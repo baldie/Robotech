@@ -35,10 +35,51 @@ elsewhere, `--file <path>` works either before or after the subcommand.
 | Finish work | `... kanban.py move "Choose game" --to Done` |
 | Retitle | `... kanban.py rename "Choose game" "Pick engine"` |
 | Delete | `... kanban.py remove "Choose game"` |
+| Describe a card | `... kanban.py body "Choose game" "Decided 2026-12-04."` |
+| Describe from stdin | `... kanban.py body "Choose game" - <<'EOF'` ... |
+| Add to a description | `... kanban.py body "Choose game" - --append` |
+| Create a column | `... kanban.py column "Needs David" --before "To Do"` |
 
 Cards are matched by id, exact title, or unique substring — so `move "constitution"`
 works. Ambiguous or missing matches are refused rather than guessed at, and the
 script sentence-cases titles to match the board's convention.
+
+## Card Bodies
+
+A card can carry description lines beneath its id comment. Write them with
+`body`, never by hand. Three constraints, established by inspecting the
+rendered board on 2026-12-04 rather than by assumption:
+
+- **Markdown does not render in bodies.** `**bold**`, `-` bullets and tables
+  all display as raw source. Card *titles* render normally. Write bodies as
+  plain sentences.
+- **Bodies are decoded as cp1252.** A UTF-8 em dash renders as mojibake even
+  though the file on disk is correct. Keep bodies ASCII. Titles are fine with
+  non-ASCII.
+- **Nothing is truncated.** A long body makes the card taller than the whole
+  column. Keep bodies to two or three lines and link out.
+
+## The `Needs David` Column
+
+The leftmost column. It holds the two kinds of work no agent can do for him:
+
+1. **Decisions to review** - a call an agent already made whose blast radius is
+   wider than the task it came from.
+2. **Decisions to make** - a judgment that is genuinely his, parked here rather
+   than blocking the agent that found it.
+
+Never block waiting on this column. Park the decision, state the assumption you
+are proceeding under, and carry on with everything that does not depend on it.
+
+The card is a pointer, not the decision. Title is the question
+(`Decide: how punishing should a run loss be?`); body is two or three ASCII
+lines plus the path to `Decisions/NNNN-topic.md`, where the full write-up lives
+and markdown actually renders. Write those files in his preferred shape:
+options, a trade-off table, and your recommendation.
+
+He answers in the file and moves the card to `Done`. **That move is the unblock
+signal** - agents picking up work should check this column for newly-Done cards
+before assuming something is still blocked.
 
 ## When to Update the Board
 
@@ -66,6 +107,6 @@ whole board back unless asked.
 
 ## Tests
 
-`python .claude/skills/kanban/test_kanban.py` — 17 tests covering id uniqueness,
+`python .claude/skills/kanban/test_kanban.py` — 28 tests covering id uniqueness,
 byte-identical round-trips, preamble and column-order preservation, CRLF handling,
 and the refusal paths. Run them after changing `kanban.py`.

@@ -77,7 +77,10 @@ class Board:
                 m = ID_RE.match(line.strip())
                 if m and current_card.id is None:
                     current_card.id = m.group(1)
-                elif line.strip():
+                else:
+                    # Keep interior blank lines - a card body can be several
+                    # paragraphs. The trailing blank (the separator before the
+                    # next card) is trimmed once the card is complete, below.
                     current_card.body.append(line)
                 continue
             if current_col is not None:
@@ -90,6 +93,10 @@ class Board:
 
         while self.preamble and self.preamble[-1] == "":
             self.preamble.pop()
+        for _, cards in self.columns:
+            for card in cards:
+                while card.body and not card.body[-1].strip():
+                    card.body.pop()
         if not self.columns:
             raise SystemExit("malformed board: no '## Column' headings found in %s" % self.path)
 
@@ -167,6 +174,19 @@ class Board:
             self.columns[ci][1].append(card)
         return card
 
+    def add_column(self, name, before=None):
+        """Create a column. Hand-editing the board to add one is what flips the
+        file to CRLF and makes the next diff a whole-file rewrite."""
+        name = " ".join(name.split())
+        if not name:
+            raise SystemExit("column name cannot be empty")
+        for existing in self.column_names():
+            if existing.lower() == name.lower():
+                raise SystemExit("a column named %r already exists" % existing)
+        at = self.find_column(before) if before else len(self.columns)
+        self.columns.insert(at, (name, []))
+        return name, at
+
     def move(self, needle, column, top=False):
         ci, card = self.find_card(needle)
         target = self.find_column(column)
@@ -180,6 +200,20 @@ class Board:
     def remove(self, needle):
         ci, card = self.find_card(needle)
         self.columns[ci][1].remove(card)
+        return card
+
+    def set_body(self, needle, text, append=False):
+        """Replace (or append to) a card's description lines."""
+        _, card = self.find_card(needle)
+        lines = text.splitlines()
+        while lines and not lines[-1].strip():
+            lines.pop()
+        while lines and not lines[0].strip():
+            lines.pop(0)
+        if append and card.body:
+            card.body = card.body + [""] + lines
+        else:
+            card.body = lines
         return card
 
     def rename(self, needle, new_title):
@@ -259,6 +293,15 @@ def main(argv=None):
     p_rm = add_sub("remove", "delete a card")
     p_rm.add_argument("card")
 
+    p_col = add_sub("column", "create a column")
+    p_col.add_argument("name")
+    p_col.add_argument("--before", default=None, help="insert before this column")
+
+    p_body = add_sub("body", "set or append a card's description")
+    p_body.add_argument("card")
+    p_body.add_argument("text", help="body markdown, or '-' to read stdin")
+    p_body.add_argument("--append", action="store_true", help="append instead of replacing")
+
     p_rn = add_sub("rename", "retitle a card")
     p_rn.add_argument("card")
     p_rn.add_argument("title")
@@ -288,6 +331,16 @@ def main(argv=None):
         card = board.remove(args.card)
         board.save()
         print("removed %r" % card.title)
+    elif args.cmd == "column":
+        name, at = board.add_column(args.name, args.before)
+        board.save()
+        print("added column %r at position %d" % (name, at))
+    elif args.cmd == "body":
+        text = sys.stdin.read() if args.text == "-" else args.text
+        card = board.set_body(args.card, text, args.append)
+        board.save()
+        print("%s body of %r (%d lines)" % (
+            "appended to" if args.append else "set", card.title, len(card.body)))
     elif args.cmd == "rename":
         old, card = board.rename(args.card, args.title)
         board.save()

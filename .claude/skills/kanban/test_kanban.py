@@ -190,5 +190,73 @@ class KanbanTest(unittest.TestCase):
         self.assertIn("#### Set up CI", text)
 
 
+    # --- body -------------------------------------------------------------
+
+    def test_body_set_and_replaced(self):
+        self.run_cmd("body", "constitution", "First draft.")
+        self.assertIn("First draft.", self.read())
+        self.run_cmd("body", "constitution", "Second draft.")
+        text = self.read()
+        self.assertIn("Second draft.", text)
+        self.assertNotIn("First draft.", text)
+
+    def test_body_append_keeps_earlier_text(self):
+        self.run_cmd("body", "constitution", "First.")
+        self.run_cmd("body", "constitution", "Second.", "--append")
+        text = self.read()
+        self.assertIn("First.", text)
+        self.assertIn("Second.", text)
+
+    def test_body_preserves_blank_lines_between_paragraphs(self):
+        two_paras = "Para one." + chr(10) + chr(10) + "Para two."
+        self.run_cmd("body", "constitution", two_paras)
+        self.assertIn(two_paras, self.read())
+        # A second no-op edit must not accumulate or drop blank lines.
+        before = self.read()
+        self.run_cmd("move", "constitution", "--to", "Done")
+        self.assertIn(two_paras, self.read())
+        self.assertEqual(before.count(chr(10) + chr(10)), self.read().count(chr(10) + chr(10)))
+
+    def test_body_survives_move_and_keeps_id(self):
+        self.run_cmd("body", "constitution", "Decision text.")
+        card_ids = self.ids()
+        self.run_cmd("move", "constitution", "--to", "Done")
+        self.assertEqual(sorted(card_ids), sorted(self.ids()))
+        self.assertIn("Decision text.", self.read())
+
+    def test_body_does_not_leak_into_next_card(self):
+        self.run_cmd("body", "constitution", "Only mine.")
+        text = self.read()
+        after = text.split("#### Ingest PocketSquire Retro")[1]
+        self.assertNotIn("Only mine.", after)
+
+    # --- column -----------------------------------------------------------
+
+    def test_column_appended_by_default(self):
+        self.run_cmd("column", "Needs David")
+        self.assertIn("## Needs David", self.read())
+        out = self.run_cmd("list")
+        self.assertLess(out.index("## Done"), out.index("## Needs David"))
+
+    def test_column_inserted_before(self):
+        self.run_cmd("column", "Needs David", "--before", "To Do")
+        out = self.run_cmd("list")
+        self.assertLess(out.index("## Needs David"), out.index("## To Do"))
+
+    def test_column_accepts_cards(self):
+        self.run_cmd("column", "Needs David", "--before", "To Do")
+        self.run_cmd("add", "Decide run length", "--to", "Needs David")
+        text = self.read()
+        self.assertLess(text.index("#### Decide run length"), text.index("## To Do"))
+
+    def test_duplicate_column_refused(self):
+        out = self.run_cmd("column", "to do", expect_fail=True)
+        self.assertIn("already exists", out)
+
+    def test_column_does_not_introduce_crlf(self):
+        self.run_cmd("column", "Needs David", "--before", "To Do")
+        self.assertNotIn(chr(13), self.read())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
