@@ -6,12 +6,12 @@
 
 ## Needs David
 
-#### Pick the hero Veritech model
-<!-- id: task-1796440647490-0 -->
-Shortlist found: all CC Attribution, downloadable, from Sketchfab. Which
-Veritech looks right is art direction, so it is David's call. Two candidates by
-the same author; metadata does not say which is Fighter mode. Open both and
-look. Full write-up with links: Decisions/0004-hero-assets.md
+#### Download the three chosen models
+<!-- id: task-1796441099340-8 -->
+Sketchfab downloads are authenticated, so an agent cannot fetch these. Needs a
+free Sketchfab login. Links are in Decisions/0004-hero-assets.md. Prefer glTF
+where offered. Drop them in assets/source/ and everything after that is
+automatable.
 
 ## To Do
 
@@ -101,3 +101,9 @@ headers from vercel.json all present. Pushes to main now deploy themselves.
 #### Create repo
 <!-- id: task-1796429700139-3 -->
 Done 2026-12-04. github.com/baldie/Robotech, main pushed and wired to Vercel.
+
+#### Pick the hero Veritech model
+<!-- id: task-1796440647490-0 -->
+Done 2026-12-04. David picked A, the armoured fighter by Crusty Bread. B is the
+same airframe unarmoured - kept in mind as a future armour-shedding state, not
+discarded. See Decisions/0004.

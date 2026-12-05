@@ -1,6 +1,6 @@
 # 0004 — Hero assets for the thin slice
 
-**Status:** needs David · **Date:** 2026-12-04 · **Raised by:** Claude
+**Status:** decided · **Date:** 2026-12-04 · **Raised by:** Claude · **Decided by:** David
 
 David chose asset strategy **B**: one real Veritech, crude SDF-1, because in
 third person the Veritech fills the frame and is the thing that has to read as
@@ -52,7 +52,33 @@ super-deformed Macross collection — including a 17k Queadluun-Rau that would
 need no decimation. It is the cheapest path and it is the wrong one: SD is
 chibi-proportioned, and the brief is awe. Cute and awe are different feelings.
 
-## What only David can decide
+## Decided
+
+David looked at both Crusty Bread Veritechs. **A is the armoured fighter, B is
+the same airframe without armour. Neither is Guardian mode.** He chose **A**.
+
+So the slice ships:
+
+| Role | Model | Author |
+|---|---|---|
+| Hero mecha | Macross Veritech Fighter Second Form (armoured) | Crusty Bread |
+| Setting | SDF-1 Macross | Hakuru15 |
+| Intruder | Meltrand Queadluun-Rau Power Armor | buritai |
+
+Two consequences worth recording.
+
+**A and B are the same airframe armoured and unarmoured.** That is a free
+visual progression nobody designed for: armour can attach or shed as a state
+change rather than a model swap, which lines up with the brain dump's
+"power-ups ... just on screen, you fly through the object." Not for the slice,
+but do not throw B away.
+
+**No Guardian model exists in this set.** Transformation is already cut from
+the slice (`CutList.md`), but when it comes back, the asset is a gap rather
+than a conversion — plan for sourcing or building it, not for reusing these.
+
+## Superseded: what only David could decide
+
 
 Which Veritech looks right is art direction, which `CONSTITUTION.md` §7 reserves
 to him. In particular: "Second Form" and "WIP" are the same author's two

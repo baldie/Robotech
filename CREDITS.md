@@ -1,0 +1,24 @@
+# Credits
+
+Third-party work used in this game, with the attribution its licence requires.
+Everything here is **CC Attribution (CC-BY)**: free to use, author must be
+credited. This file ships with the game and must stay reachable from the UI.
+
+**Agents: add an entry here in the same commit that adds the asset.** An
+uncredited CC-BY asset is a licence breach, and the breach is silent.
+
+## 3D models
+
+| Asset | Author | Licence | Source |
+|---|---|---|---|
+| Veritech fighter (armoured) | Crusty Bread | CC-BY | [Sketchfab](https://sketchfab.com/3d-models/macross-veritech-fighter-second-form-1adb9a226b404ee49f4aded7a7034dd9) |
+| SDF-1 | Hakuru15 | CC-BY | [Sketchfab](https://sketchfab.com/3d-models/sdf-1-macross-356197246a82412dba845143d95685c8) |
+| Queadluun-Rau power armour | buritai | CC-BY | [Sketchfab](https://sketchfab.com/3d-models/meltrand-queadluun-rau-power-armor-36d551e360524dfa948a681c338673cf) |
+
+## A note on the underlying designs
+
+The Veritech, the SDF-1 and the Queadluun-Rau are designs owned by Harmony
+Gold, Big West and Studio Nue. The CC-BY licences above are granted by the
+people who modelled them and cover their meshes only — they do not and cannot
+grant rights to the designs themselves. This project is non-commercial for
+exactly that reason. See `Decisions/0003-hosting-and-domain.md`.
