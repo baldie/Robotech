@@ -161,19 +161,38 @@ a generic platform reads as one. Try the cheap option first.
 
 #### Delete the comparison page and its candidates once rungs are picked
 <!-- id: task-1796470638192-2 -->
-`public/compare/` holds tens of megabytes of deliberately degraded copies of
-each model, and `public/compare.html` is the page that shows them side by side.
-Both exist to answer one question once: which quality rung each model should
-ship at.
+Once David has picked the rungs, the comparison page and everything built for
+it comes out. Recorded as a card because a review tool left in the tree becomes
+permanent by default.
 
-Once David has picked a rung per model and those values are in
-`tools/assets/config.ts`, delete both. See
-`Decisions/0006-deploying-processed-assets.md` â€” committing the processed output
-is deliberate and permanent for `public/assets/`, but explicitly **not** for
-`public/compare/`.
+**Delete:**
+- `public/compare/` â€” 151 files, ~31 MB of candidate glTF plus the viewer
+  bundle.
+- `public/compare.html` â€” the hand-written page.
+- `src/compare/viewer.ts` â€” ~700 lines of browser code that nothing else
+  imports.
+- `tools/assets/compare/` â€” the builder, the deviation engine and their tests.
+- The `assets:compare` script in `package.json`, and the `public/compare/`
+  entries in `.prettierignore` and `eslint.config.js`.
 
-Left undone, this quietly becomes 30+ MB of permanent repo weight that looks
-like it is load-bearing.
+**Keep:**
+- `public/decoders/` and `tools/assets/decoders.ts` â€” deliberately outside
+  `public/compare/` so they survive this deletion. They are the local-decoder
+  fix the game needs; see `task-1796451762198-7`.
+- Whatever rung David picks, written into `tools/assets/config.ts`.
+
+**Before deleting**, lift anything the game wants out of `viewer.ts` rather
+than copy-pasting it later: `configureDecoders` and the procedural
+`neutralEnvironment` are both game-relevant, and the environment one is tied to
+the card about PBR metals rendering black. Note that `configureDecoders`
+installs a global `Tools.ScriptPreprocessUrl` that *throws* on an unexpected
+script URL â€” correct for a review page where a failed cell is the right
+outcome, wrong for the game, where it would break play. Adapt, do not copy.
+
+Deleting `public/compare/` does not reclaim the git history it occupies. That
+was a deliberate trade (Ruling F12): the Vercel preview can only serve what the
+branch carries, and the repo already tracks `assets/source` for the same
+reason.
 
 #### Nothing runs npm run ci automatically - no GitHub Actions
 <!-- id: task-1796471703592-1 -->
