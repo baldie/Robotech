@@ -55,13 +55,31 @@ export function chaseCamera(
 	const boomOrientation = previous
 		? slerp(pose.orientation, previous.boomOrientation, remaining, Math.PI / 20)
 		: pose.orientation;
-	const offset = rotateVector(boomOrientation, { x: 0, y: 8, z: -32 });
-	const look = rotateVector(pose.orientation, { x: 0, y: 0, z: 20 });
+	// Transport the camera's up vector along the flight path. Rolling around
+	// the nose now rotates the airframe in place under a steady camera.
+	const forward = rotateVector(boomOrientation, { x: 0, y: 0, z: 1 });
+	const craftUp = rotateVector(pose.orientation, { x: 0, y: 1, z: 0 });
+	const reference = previous?.up ?? craftUp;
+	const dot = reference.x * forward.x + reference.y * forward.y + reference.z * forward.z;
+	const projected = {
+		x: reference.x - dot * forward.x,
+		y: reference.y - dot * forward.y,
+		z: reference.z - dot * forward.z
+	};
+	const length = Math.hypot(projected.x, projected.y, projected.z);
+	const up =
+		length > 0.00001
+			? { x: projected.x / length, y: projected.y / length, z: projected.z / length }
+			: craftUp;
 	const { x, y, z } = pose.position;
 	return {
-		eye: { x: x + offset.x, y: y + offset.y, z: z + offset.z },
-		target: { x: x + look.x, y: y + look.y, z: z + look.z },
-		up: rotateVector(pose.orientation, { x: 0, y: 1, z: 0 }),
+		eye: {
+			x: x - 32 * forward.x + 8 * up.x,
+			y: y - 32 * forward.y + 8 * up.y,
+			z: z - 32 * forward.z + 8 * up.z
+		},
+		target: pose.position,
+		up,
 		boomOrientation
 	};
 }

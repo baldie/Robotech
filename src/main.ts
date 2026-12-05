@@ -18,11 +18,16 @@ startMusic(music);
 const settings = { ...defaultTuning, lag: 0.12 };
 const fly = createArcadeModel(settings);
 const engine = new Engine(canvas, true);
-const game = createScene(engine);
+const loading = document.querySelector<HTMLElement>('#loading')!;
+const game = await createScene(engine).catch((error: unknown) => {
+	loading.textContent = 'Flight models could not load. Reload to retry.';
+	throw error;
+});
+loading.remove();
 const input = createFlightInput(canvas);
 function spawn(): FlightState {
 	return {
-		position: { x: 0, y: 0, z: -570 },
+		position: { x: 0, y: 0, z: -1150 },
 		orientation: { x: 0, y: 0, z: 0, w: 1 },
 		speed: (settings.minSpeed + settings.maxSpeed) / 2
 	};
@@ -90,7 +95,7 @@ engine.runRenderLoop(() => {
 			controls,
 			pad
 				? 'Left stick steer · LB/RB roll · LT/RT throttle · A boost'
-				: 'Mouse / arrows steer · Q/E roll · W/S throttle · Shift boost'
+				: 'Mouse / arrows steer · A/D roll · W/S throttle · Shift boost'
 		);
 	}
 });

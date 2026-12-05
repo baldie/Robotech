@@ -14,9 +14,11 @@
 			aria-label="Flight controls"
 			aria-describedby="controls"
 		></canvas>
+		<p role="status" id="loading">Loading Veritech and SDF-1�</p>
 		<div id="sight" aria-hidden="true"></div>
 		<div id="reticle" aria-hidden="true"></div>
 		<nav aria-label="Flight options">
+			<a href="/credits.html" target="_blank" rel="noopener">Credits</a>
 			<button id="reset" type="button">Restart pass</button>
 			<button id="music" type="button">Mute music</button>
 		</nav>
@@ -24,7 +26,7 @@
 			<div>
 				<strong id="speed">120</strong> m/s <span>Throttle <b id="throttle">50%</b></span>
 			</div>
-			<p id="controls">Mouse / arrows steer · Q/E roll · W/S throttle · Shift boost</p>
+			<p id="controls">Mouse / arrows steer · A/D roll · W/S throttle · Shift boost</p>
 		</aside>
 		<p id="mobile">Flight controls require a keyboard and mouse or a standard gamepad.</p>
 		<script type="module" src="/src/main.ts"></script>

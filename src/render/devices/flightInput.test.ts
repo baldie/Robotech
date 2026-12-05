@@ -62,7 +62,7 @@ it('holds the offset mouse turn through frames until recentered or the pointer l
 });
 
 it('accumulates throttle only on steps, and clears held flight keys when focus leaves', () => {
-	for (const code of ['KeyW', 'KeyE', 'ShiftLeft', 'ArrowUp']) emit(canvas, 'keydown', { code });
+	for (const code of ['KeyW', 'KeyD', 'ShiftLeft', 'ArrowUp']) emit(canvas, 'keydown', { code });
 	input.pollFrame();
 	input.pollFrame();
 	expect(input.throttle).toBe(0.5);

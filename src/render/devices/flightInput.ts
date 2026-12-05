@@ -6,8 +6,8 @@ const flightKeys = new Set([
 	'ArrowDown',
 	'ArrowLeft',
 	'ArrowRight',
-	'KeyQ',
-	'KeyE',
+	'KeyA',
+	'KeyD',
 	'KeyW',
 	'KeyS',
 	'ShiftLeft',
@@ -184,7 +184,7 @@ export function createFlightInput(canvas: HTMLCanvasElement) {
 		const commands = padCommands ?? {
 			pitch: clampAxis(-reticle.y + held('ArrowUp') - held('ArrowDown')),
 			yaw: clampAxis(reticle.x + held('ArrowRight') - held('ArrowLeft')),
-			roll: held('KeyE') - held('KeyQ'),
+			roll: held('KeyD') - held('KeyA'),
 			boost: keys.has('ShiftLeft') || keys.has('ShiftRight'),
 			throttleRate: held('KeyW') - held('KeyS')
 		};

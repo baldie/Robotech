@@ -157,3 +157,17 @@ button:hover {
 	outline: 1px solid #648093;
 	outline-offset: -1px;
 }
+
+#loading {
+	position: fixed;
+	left: 50%;
+	top: 40%;
+	transform: translateX(-50%);
+	padding: 1em;
+	background: #102232;
+}
+nav a {
+	align-self: center;
+	color: #c5d9e5;
+	padding: 4px;
+}

@@ -32,8 +32,8 @@ import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight.js';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight.js';
 import { appendSceneAsync } from '@babylonjs/core/Loading/sceneLoader.js';
 import { SceneLoaderFlags } from '@babylonjs/core/Loading/sceneLoaderFlags.js';
-import { RawCubeTexture } from '@babylonjs/core/Materials/Textures/rawCubeTexture.js';
-import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
+import { neutralEnvironment } from '../render/environment';
+
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
@@ -554,53 +554,6 @@ async function start(
 function note(cell: HTMLElement, text: string, bad = false): void {
 	const line = element('p', bad ? 'status bad' : 'status', text);
 	cell.append(line);
-}
-
-/**
- * A plain sky-and-ground cube for the physically based materials to reflect.
- *
- * Not decoration. Without an environment texture a PBR material with white
- * reflectivity reflects nothing, and nothing is **black** — which is exactly
- * how the Queadluun-Rau rendered the first time this page was opened. Its
- * material is `KHR_materials_pbrSpecularGlossiness` with specular 1 and
- * glossiness 1, so it is a mirror, and a mirror in an empty room is a silhouette
- * in ink. Giving the scene something to reflect shows the material for what it
- * is instead of hiding it.
- *
- * Built in code rather than loaded, so the page still needs no file it does not
- * already have. Eight pixels a face is plenty for a gradient.
- */
-function neutralEnvironment(scene: Scene): RawCubeTexture {
-	const size = 8;
-	// Face order is +X, -X, +Y, -Y, +Z, -Z.
-	const faces = [0, 1, 2, 3, 4, 5].map((face) => {
-		const pixels = new Uint8Array(size * size * 4);
-		for (let y = 0; y < size; y++) {
-			// Up on the top face, down on the bottom, a gradient on the sides.
-			const up = face === 2 ? 1 : face === 3 ? 0 : 1 - y / (size - 1);
-			const level = 38 + up * 180;
-			for (let x = 0; x < size; x++) {
-				const i = (y * size + x) * 4;
-				pixels[i] = level * 0.94;
-				pixels[i + 1] = level * 0.97;
-				pixels[i + 2] = level;
-				pixels[i + 3] = 255;
-			}
-		}
-		return pixels;
-	});
-	const texture = new RawCubeTexture(
-		scene,
-		faces,
-		size,
-		Engine.TEXTUREFORMAT_RGBA,
-		Engine.TEXTURETYPE_UNSIGNED_BYTE,
-		true,
-		false,
-		Texture.TRILINEAR_SAMPLINGMODE
-	);
-	texture.gammaSpace = true;
-	return texture;
 }
 
 /**

@@ -29,13 +29,13 @@ it('resets behind an inverted pilot using the local vertical', () => {
 	const view = chaseCamera(pose, null, 0, 0.12);
 	expect(view.eye).toEqual({ x: 0, y: -8, z: -32 });
 	expect(view.up.y).toBe(-1);
-	expect(view.target.z).toBe(20);
+	expect(view.target).toEqual(pose.position);
 });
 
 it('follows a vertical nose without substituting world up', () => {
 	const pose = { ...start, orientation: { x: -Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 } };
 	const view = chaseCamera(pose, null, 0, 0.12);
-	expect(view.target.y).toBeCloseTo(20);
+	expect(view.eye.y).toBeCloseTo(-32);
 	expect(view.eye.z).toBeCloseTo(-8);
 	expect(view.up.z).toBeCloseTo(-1);
 });
@@ -94,3 +94,20 @@ it.each([
 		}
 	}
 );
+
+it('keeps the lens aimed at the fuselage and the eye steady through a pure roll', () => {
+	const view = chaseCamera(start, null, 0, 0.12);
+	let rolling = view;
+	for (let i = 1; i <= 60; i++) {
+		const angle = (i * Math.PI) / 60;
+		rolling = chaseCamera(
+			{ ...start, orientation: { x: 0, y: 0, z: Math.sin(angle), w: Math.cos(angle) } },
+			rolling,
+			1000 / 60,
+			0.12
+		);
+		expect(rolling.eye).toEqual(view.eye);
+		expect(rolling.target).toEqual(start.position);
+		expect(rolling.up).toEqual(view.up);
+	}
+});
