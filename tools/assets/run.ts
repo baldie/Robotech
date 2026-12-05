@@ -82,7 +82,20 @@ async function processVariant(
 	await pruneMaps(doc, settings.keepMaps);
 	await resizeTextures(doc, settings.maxTextureSize);
 	await weldVertices(doc);
-	if (settings.targetTriangles !== null) await simplifyTo(doc, settings.targetTriangles);
+	if (settings.targetTriangles !== null) {
+		const { after } = await simplifyTo(doc, settings.targetTriangles);
+		// Missing the target is a tuning signal, not a failure: the simplifier
+		// stops once a mesh will not collapse further, whatever ratio it is
+		// asked for. Never silent, though — an unannounced 70% miss is how a
+		// model ships three times heavier than the config claims.
+		if (after > settings.targetTriangles * 1.1) {
+			const over = Math.round((after / settings.targetTriangles - 1) * 100);
+			console.warn(
+				`assets: ${model.id}/${variant} asked for ${settings.targetTriangles} triangles, ` +
+					`reached ${after} (${over}% over). The mesh will not simplify further.`
+			);
+		}
+	}
 	await compressTextures(doc, settings.textureCompress);
 	await compressGeometry(doc, settings.compress);
 

@@ -47,6 +47,31 @@ function extent(doc: Document): [number, number, number] {
 	return [0, 1, 2].map((i) => bounds.max[i]! - bounds.min[i]!) as [number, number, number];
 }
 
+/** Width, height and depth of one primitive's POSITION attribute, in local space. */
+function primitiveExtent(prim: Primitive): [number, number, number] {
+	const position = prim.getAttribute('POSITION');
+	if (!position) throw new Error('primitive has no POSITION');
+	const min = [Infinity, Infinity, Infinity];
+	const max = [-Infinity, -Infinity, -Infinity];
+	const element = [0, 0, 0];
+	for (let i = 0; i < position.getCount(); i++) {
+		position.getElement(i, element);
+		for (let axis = 0; axis < 3; axis++) {
+			min[axis] = Math.min(min[axis]!, element[axis]!);
+			max[axis] = Math.max(max[axis]!, element[axis]!);
+		}
+	}
+	return [max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!];
+}
+
+function trianglePrimitives(doc: Document): Primitive[] {
+	return doc
+		.getRoot()
+		.listMeshes()
+		.flatMap((mesh) => mesh.listPrimitives())
+		.filter((prim) => prim.getMode() === 4);
+}
+
 /** glTF draw mode 1. `Primitive.Mode.LINES` reads as possibly undefined here. */
 const LINES: GLTF.MeshPrimitiveMode = 1;
 
@@ -136,7 +161,15 @@ describe('simplifyTo', () => {
 			.listMeshes()
 			.flatMap((m) => m.listPrimitives())
 			.map((p) => p.getIndices()?.getCount() ?? 0);
-		await simplifyTo(doc, 90_000);
+		const { after: total } = await simplifyTo(doc, 90_000);
+		// The achieved total, not just the target. meshoptimizer will not take
+		// this model below ~150k however the error ceiling is set: sweeping
+		// SIMPLIFY_ERROR from 0.01 to 100 moves the result by 2% (152,814 ->
+		// 149,809), so the limit is the mesh, not the tolerance. Asserted so a
+		// change in either direction — a better simplifier or a worse one —
+		// shows up here rather than in the shipped bytes.
+		expect(total).toBeGreaterThan(145_000);
+		expect(total).toBeLessThan(156_000);
 		// Every part survives, and none is left with fewer than a dozen triangles.
 		expect(countPrimitives(doc)).toBe(201);
 		const after = doc
@@ -159,6 +192,40 @@ describe('simplifyTo', () => {
 		const after = extent(doc);
 		for (const axis of [0, 1, 2] as const) {
 			expect(Math.abs(after[axis] - before[axis]) / before[axis]).toBeLessThan(0.02);
+		}
+	});
+
+	it('keeps the bounding box within 2% on the 201-part model too', async () => {
+		const doc = await welded('vermillion');
+		const before = extent(doc);
+		await simplifyTo(doc, 90_000);
+		const after = extent(doc);
+		for (const axis of [0, 1, 2] as const) {
+			expect(Math.abs(after[axis] - before[axis]) / before[axis]).toBeLessThan(0.02);
+		}
+	});
+
+	it('collapses no individual part of the 201-part model', async () => {
+		// A scene-level box hides a part-level collapse: one part of a 201-part
+		// mech folding flat moves the whole model's extents by well under 2%.
+		// So this checks every primitive's own extents.
+		//
+		// The threshold is 60% retention per axis, which is a collapse detector,
+		// not a fidelity bound: a collapsed part retains ~0%, while the measured
+		// worst case here is 70.3% (two 1,886-triangle parts) with only three of
+		// 201 parts below 90%. Per-axis fidelity is genuinely looser than the
+		// scene-level 2% — see the task 3 report.
+		const doc = await welded('vermillion');
+		const before = trianglePrimitives(doc).map(primitiveExtent);
+		await simplifyTo(doc, 90_000);
+		const after = trianglePrimitives(doc).map(primitiveExtent);
+		expect(after).toHaveLength(before.length);
+		for (const [i, source] of before.entries()) {
+			for (const axis of [0, 1, 2] as const) {
+				// Skip axes a flat part has no extent on to begin with.
+				if (source[axis] < 0.001) continue;
+				expect(after[i]![axis] / source[axis]).toBeGreaterThan(0.6);
+			}
 		}
 	});
 
