@@ -6,12 +6,6 @@
 
 ## Needs David
 
-#### Set up Vercel deployment
-<!-- id: task-1796432836279-0 -->
-Needs David: one-time Vercel setup. Code and config are ready and pushed to
-main; the git integration has to be connected once by hand, then every push
-deploys itself. Steps: docs/deploy.md
-
 ## To Do
 
 #### Create Canon.md — Robotech canon reference for agents
@@ -30,9 +24,6 @@ deploys itself. Steps: docs/deploy.md
 <!-- id: task-1796432836751-1 -->
 
 ## In Progress
-
-#### Create repo
-<!-- id: task-1796429700139-3 -->
 
 ## Done
 
@@ -82,3 +73,13 @@ CRLF in the working tree; refreshed it.
 Done 2026-12-04. Vite + TypeScript + Babylon.js 9.38.1, placeholder scene
 building and serving. src/core is engine-free and lint-enforced; 6 tests pass.
 Build output is a static dist/ ready for Vercel. See Decisions/0002.
+
+#### Set up Vercel deployment
+<!-- id: task-1796432836279-0 -->
+Done 2026-12-04. Live at https://robotech.baldie.ai - DNS resolves via
+cname.vercel-dns.com, valid cert, http redirects to https with a 308, security
+headers from vercel.json all present. Pushes to main now deploy themselves.
+
+#### Create repo
+<!-- id: task-1796429700139-3 -->
+Done 2026-12-04. github.com/baldie/Robotech, main pushed and wired to Vercel.
