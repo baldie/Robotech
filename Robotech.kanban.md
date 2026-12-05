@@ -468,3 +468,7 @@ Confirmed lowercase Windows cwd breaks collection on Vitest 4.1.12. npm test and
 #### Write the flight core plan
 <!-- id: task-1796447064558-8 -->
 Plan: docs/superpowers/plans/2026-12-05-flight-core.md. Covers the first playable handling preview, device input, chase camera and live tuning against placeholder geometry.
+
+#### Build playable flight core and handling preview
+<!-- id: task-1796505341153-0 -->
+Playable on branch codex/flight-core. Vercel preview: https://robotech-git-codex-flight-core-david-baldie-s-projects.vercel.app (Vercel sign-in). Compare Baseline and Tighter camera via Tune flight; use Restart pass to repeat.
