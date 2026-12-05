@@ -36,6 +36,13 @@ Not now. Voxels would allow destructible cities but David dislikes the blocky
 look against a cel-shaded cartoon target. The thin slice is in space, so this
 does not need answering yet. Revisit when city combat is real.
 
+#### Model the launch deck and the hull breach
+<!-- id: task-1796441886924-8 -->
+Surfaced by the builder check. The deck (Prometheus, on the SDF-1 arm) and a
+breach you can fly into are not in any downloaded asset. Beats 2, 3 and 7 need
+them. Scope depends on whether beat 7 needs a real interior or a dark portal
+plus a cut to black - David's call. Not mechanical work.
+
 ## In Progress
 
 #### Write the thin slice spec

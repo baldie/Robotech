@@ -184,6 +184,48 @@ roughly 40k before it enters the repo.
 - HUD contents beyond a radar/target marker and a throttle readout.
 - Whether beat 2 is a fixed camera move or a playable idle on the deck.
 
+## Settled after the builder check
+
+A reviewer read this as the builder who would implement it. These are the calls
+made in response, each mine unless marked. The questions only David can answer
+are tracked separately in `Needs David`.
+
+**Build order is play-first, not beats-first.** The flight model, the tuning
+panel and a deployable preview come before any staging. David gets a build to
+fly against placeholder boxes early, and the handling verdict lands while it is
+still cheap to act on. The seven beats are then dressing on a core already
+known to feel right. Front-loading the beats and hoping at the end is the shape
+that failed on the previous project.
+
+**Beat 2's battle is a VFX fake.** Billboarded silhouettes, particle tracers,
+distant flashes. The asset set has exactly one capital ship and it is the one
+you are standing on. The backdrop is not built to be flown toward.
+
+**Beat 1 gets a diegetic launch input.** Browsers block audio until a user
+gesture, so a silent cold start is not a free choice. One press that reads as
+"launch" rather than as a menu satisfies both the browser and the no-menu bar.
+Cheap now, ugly retrofitted.
+
+**The slice lives on a Vercel preview URL until judged**, not on
+`robotech.baldie.ai`. Pushing to `main` is publishing (`Decisions/0003`).
+
+**Also settled by the builder, as its own calls:** reverse or logarithmic depth
+for the ~1:50,000 near/far range; render interpolation between 60 Hz sim steps
+for high-refresh displays; collision against proxy volumes rather than the hull
+mesh; a decimation toolchain for the 473k Queadluun-Rau; an instant-replay
+affordance after beat 7, since a feel verdict means flying it a dozen times;
+and a graceful desktop-only notice for anyone opening it on a phone while touch
+is cut.
+
+**New workstream this surfaced:** the deck and the breach are geometry nobody
+has. The Veritech launches from the *Prometheus*, the carrier grafted to the
+SDF-1's arm, which canonically exists only in the attack configuration — and
+nothing says which configuration the downloaded model is in. Beat 7 needs a
+hole cut into the hull and doors that close. Neither is in the asset set,
+neither is mechanical, and both sit on the critical path of the slice's first
+and last beats. Scope depends on how real beat 7 has to be, which is David's
+call.
+
 ## Open dependencies
 
 1. **Models.** David downloads the three from `Decisions/0004`

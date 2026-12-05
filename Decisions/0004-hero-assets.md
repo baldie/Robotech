@@ -41,6 +41,15 @@ Shuttle (290k, buritai), VF-1S Battroid (12.6k, EggMan28), Veritech VF-1J 2020
 
 - The SDF-1 is the single best find: 10k triangles with 84 textures is exactly
   right for a structure that is enormous but mostly seen at distance.
+
+> **Correction, 2026-12-04, from the builder check.** "Mostly seen at distance"
+> is wrong, and the thin-slice staging contradicts it in three of seven beats:
+> the player launches from its deck, chases along its hull, and flies into it.
+> 5,323 vertices across roughly 1,210 m is about one vertex every 20 m of hull,
+> and the author's own description says it is "just a quick low poly macross
+> ... not really a lot of details." The model is still the right pick; the
+> reasoning for it was not. How the hull reads up close is an open question in
+> the thin-slice design.
 - Crusty Bread's three models are one coherent set by one author, published
   2025. Visual consistency between the hero mecha and its cockpit matters more
   than either model does alone.
