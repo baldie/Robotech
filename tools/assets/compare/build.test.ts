@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, stat, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -263,15 +263,54 @@ describe('assertDeletable', () => {
 	});
 
 	// Minor F from review round 2. `mkdtemp` returns a *real* path while
-	// `tmpdir()` often returns the symlink to it — `/private/var/…` against
-	// `/var/…` on macOS, 8.3 short names on Windows. Comparing the two as
-	// strings would make every temp build throw. This is the path the test
-	// helpers and `bundleViewer` actually use, so it is the one that matters.
+	// `tmpdir()` often returns a symlink to it — `/private/var/…` against
+	// `/var/…` on macOS. Comparing the two as strings makes every temp build
+	// throw.
 	it('allows a real mkdtemp path, not just the string tmpdir() reports', async () => {
 		const real = await mkdtemp(join(tmpdir(), 'deletable-'));
 		made.push(real);
 		expect(() => assertDeletable(real)).not.toThrow();
 		expect(() => assertDeletable(join(real, 'vermillion', 'tris-90000'))).not.toThrow();
+	});
+
+	// Round 3 caught the test above being inert *here*: on Windows `mkdtemp` and
+	// `tmpdir()` come from the same TEMP string and `path.win32.relative`
+	// compares case-insensitively, so it passes against the unfixed code too. A
+	// pin that cannot fail on the machine it runs on is not a pin.
+	//
+	// This one can. It reaches a directory that genuinely is inside the temp
+	// directory by a path that is not, textually, anywhere near it — which is
+	// the actual shape of the macOS failure. Junctions need no elevation on
+	// Windows, so it runs here rather than skipping. Without `realpathSync` on
+	// both sides, `relative()` from the temp directory to this link yields a
+	// path starting `..` and `assertDeletable` throws.
+	it('follows a link into the temp directory rather than judging the path text', async () => {
+		const real = await mkdtemp(join(tmpdir(), 'deletable-real-'));
+		made.push(real);
+		// Deliberately outside the temp directory, so the string comparison the
+		// old code did would reject it.
+		const link = join(REPO_ROOT, `deletable-link-${process.pid}`);
+		try {
+			await symlink(real, link, 'junction');
+		} catch {
+			// Some CI images forbid even junctions. Fail loudly rather than
+			// passing quietly: a silent skip is how the previous version of this
+			// test hid for a whole round.
+			expect.unreachable('could not create a directory link, so this assertion could not be made');
+		}
+		try {
+			expect(() => assertDeletable(join(link, 'vermillion', 'tris-90000'))).not.toThrow();
+			// And the guard still bites through a link that leads somewhere else.
+			const outward = join(REPO_ROOT, `deletable-out-${process.pid}`);
+			await symlink(join(REPO_ROOT, 'src'), outward, 'junction');
+			try {
+				expect(() => assertDeletable(join(outward, 'core'))).toThrow(/refusing to delete/);
+			} finally {
+				await rm(outward, { recursive: true, force: true });
+			}
+		} finally {
+			await rm(link, { recursive: true, force: true });
+		}
 	});
 
 	it('refuses anywhere else, including the shipping assets and the root itself', () => {

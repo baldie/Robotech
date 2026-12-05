@@ -17,9 +17,11 @@
  *    scroll the page, horizontal drags turn the models, and tilt and zoom are
  *    sliders rather than gestures.
  *  - **Candidates load when they scroll into view.** The page is tens of
- *    megabytes of deliberately degraded copies; loading it all up front would be
- *    a page he cannot open on a phone, and nine WebGL contexts created at once
- *    is close to a browser's limit.
+ *    megabytes of deliberately degraded copies; loading it all up front is a
+ *    page he cannot open on a phone.
+ *  - **One WebGL context for the whole page**, blitted into a 2D canvas per
+ *    cell. See `theEngine` — a context per cell is what made two Queadluun-Rau
+ *    cells render perfectly and display black.
  *  - **Decoders come from this origin, never a CDN** (`Decisions/0007`). The
  *    URLs arrive in the index so they cannot drift from what was copied, and an
  *    unexpected script URL is refused rather than fetched.
@@ -226,7 +228,41 @@ function sharedEngine(): Engine {
 	// enough to be blitted. Every cell is square (`aspect-ratio: 1/1` in
 	// compare.html), so one square render target serves all of them and the
 	// blit never distorts.
-	theEngine = new Engine(theCanvas, true, { stencil: false, preserveDrawingBuffer: true }, false);
+	// No `preserveDrawingBuffer`. The blit happens in the same synchronous task
+	// as the render, so the back buffer is still intact without it, and the flag
+	// defeats the discard optimisation on the tile-based GPUs every phone has —
+	// which is the hardware this page has least evidence about.
+	theEngine = new Engine(theCanvas, true, { stencil: false }, false);
+
+	// A context loss used to blank the cell that lost it, which was ugly but
+	// honest. With one context for the page, a loss freezes all eleven cells on
+	// their last bitmap and they go on looking perfectly correct. Babylon
+	// rebuilds its resources on restore, but nothing would ask for a frame, so
+	// the stale pictures would stand indefinitely.
+	theEngine.onContextLostObservable.add(() => {
+		reportRenderFailure(new Error('the browser took the WebGL context away'));
+	});
+	theEngine.onContextRestoredObservable.add(() => {
+		renderLoopBroken = false;
+		for (const line of document.querySelectorAll('#rows > .fatal')) line.remove();
+		// Babylon rebuilds what it loaded, but it cannot rebuild a texture whose
+		// pixels only ever existed in a JavaScript array. `neutralEnvironment` is
+		// a `RawCubeTexture` built in code, and after a restore it comes back
+		// empty — so every physically based material reflects nothing, and
+		// nothing is black. That is the Queadluun-Rau failure from round 1
+		// returning by another door.
+		//
+		// Found by screenshot, not by probe, and the probe is the point: the
+		// pixel *count* barely moved (176,300 lit pixels to 172,882) because a
+		// black mirror still has specular highlights. Mean brightness of the model
+		// pixels went from 97.6 to 9.8. A counting instrument said the page was
+		// fine while it was showing three black blobs.
+		for (const viewer of viewers) {
+			viewer.scene.environmentTexture?.dispose();
+			viewer.scene.environmentTexture = neutralEnvironment(viewer.scene);
+		}
+		invalidate();
+	});
 	return theEngine;
 }
 
@@ -235,7 +271,19 @@ function sharedEngine(): Engine {
  *
  * One `setSize` for the page rather than one per cell per frame: reallocating a
  * drawing buffer eleven times a frame would cost more than the contexts did.
- * Cells differ in size by a few percent at most, so the blit is very near 1:1.
+ *
+ * **The largest cell drives the target; every smaller cell is supersampled.**
+ * Cells are not all one size and the earlier claim that they differ by "a few
+ * percent" was wrong: with `repeat(auto-fit, minmax(165px, 1fr))` under a
+ * 1400 px cap, a four-rung row is about 336 CSS px and a three-rung row about
+ * 452 — some 35% apart. That is harmless in this direction, because downscaling
+ * only adds detail.
+ *
+ * **What to watch is `MAX_RENDER_SIZE`.** Once the largest cell wants more than
+ * 1024 device pixels the target stops following it and the big cells start
+ * being *upscaled*, which is the one direction that loses silhouette — the
+ * thing this page exists to judge. Raising the page's `max-width`, or adding a
+ * two-rung row, is what would get there first.
  */
 function sizeSharedTarget(): void {
 	const engine = sharedEngine();
@@ -273,36 +321,107 @@ function invalidate(): void {
 }
 
 /**
+ * Has the render loop reported a failure already? One line, not one per frame.
+ */
+let renderLoopBroken = false;
+
+/** Says so on the page when the loop throws, instead of freezing eleven cells. */
+function reportRenderFailure(error: unknown): void {
+	if (renderLoopBroken) return;
+	renderLoopBroken = true;
+	const host = document.getElementById('rows');
+	host?.prepend(
+		element(
+			'p',
+			'fatal',
+			`Drawing failed: ${messageOf(error)}. Some pictures below may be the last ` +
+				`frame drawn rather than the current one — reload before trusting them.`
+		)
+	);
+}
+
+/**
  * The page's single render loop.
  *
  * Renders each scene that owes a frame into the shared target and blits it to
  * that cell's 2D canvas, in the same task, so the back buffer is still intact.
+ *
+ * **`beginFrame`/`endFrame` are called by hand.** Dropping
+ * `engine.runRenderLoop` dropped the only caller of them: they are reached only
+ * from `_processFrame` (`abstractEngine.pure.js:473-500`), which only runs under
+ * `runRenderLoop`. Without them `engine.frameId` never increments
+ * (`abstractEngine.pure.js:439-442`) and Babylon's frame-scoped draw caches —
+ * `Material._keepRecordedDrawReference` and `_getTexturesVersion`
+ * (`material.pure.js:501-543,560`) — treat the entire session as one eternal
+ * frame. That produced no visible defect, but a frame-scoped cache whose frame
+ * never ends is the exact shape of an intermittent stale image, and the
+ * secondary guard `_recordedDrawReferencesEpoch` only moves for sprites,
+ * particles or observers, none of which this page has.
+ *
+ * It also froze `engine.getFps()` at 60 and `getDeltaTime()` at 0, since
+ * `_measureFps` is reached only from `Engine.beginFrame`
+ * (`engine.pure.js:283-286`). An instrument that cannot return a failing answer
+ * is the mistake this page has now made twice, so it is worth naming: **no fps
+ * figure in the report came from Babylon.** They were counted with a `rAF`
+ * tick counter in the page.
+ *
+ * **The loop re-arms in a `finally`.** It is one loop for eleven cells, so a
+ * throw used to stop the whole page while every cell kept its last bitmap and
+ * went on looking correct — the failure mode this file's header says is not
+ * allowed. Concentrating eleven failure domains into one is what the rewrite
+ * bought; this is what it owes.
  */
 function renderAll(): void {
-	const engine = sharedEngine();
-	void engine;
-	for (const viewer of viewers) {
-		if (!viewer.visible || viewer.frames <= 0) continue;
-		viewer.frames--;
-		applyView(viewer);
-		viewer.scene.render();
-		const { width, height } = viewer.canvas;
-		if (width > 0 && height > 0 && theCanvas) {
-			viewer.present.clearRect(0, 0, width, height);
-			viewer.present.drawImage(theCanvas, 0, 0, renderSize, renderSize, 0, 0, width, height);
+	try {
+		// `theEngine`, not `sharedEngine()`: the loop must not be what forces a
+		// WebGL context into existence. Doing that eagerly at boot meant a device
+		// without WebGL threw inside the first rAF callback and killed the loop
+		// before any cell had asked for anything.
+		const engine = theEngine;
+		if (engine && viewers.length > 0) {
+			engine.beginFrame();
+			try {
+				for (const viewer of viewers) {
+					if (!viewer.visible || viewer.frames <= 0) continue;
+					// A scene whose effects are still compiling renders as bare
+					// background. Spending the frame budget on it would leave a cell
+					// showing nothing with its status line already removed, which is
+					// indistinguishable from a cell that is simply empty. Wait instead.
+					if (!viewer.scene.isReady()) continue;
+					viewer.frames--;
+					applyView(viewer);
+					viewer.scene.render();
+					const { width, height } = viewer.canvas;
+					if (width > 0 && height > 0 && theCanvas) {
+						viewer.present.clearRect(0, 0, width, height);
+						viewer.present.drawImage(theCanvas, 0, 0, renderSize, renderSize, 0, 0, width, height);
+					}
+				}
+			} finally {
+				engine.endFrame();
+			}
 		}
+	} catch (error) {
+		reportRenderFailure(error);
+	} finally {
+		requestAnimationFrame(renderAll);
 	}
-	requestAnimationFrame(renderAll);
 }
 
 /**
  * Drops a scene and queues its cell to load again.
  *
- * The cell's 2D canvas is left exactly as it was, so a recycled cell keeps the
- * last picture it was given rather than going blank — it is only stale, and it
- * refreshes the moment the cell is scrolled back to. That is new: when each
- * cell owned a WebGL context, recycling it really did blank the cell, which is
- * why the old limit refused to touch anything on screen.
+ * `recycle` itself leaves the cell's 2D canvas alone, but do not read that as
+ * "a recycled cell keeps its picture", which is what this comment used to claim
+ * and is not true where it would matter. Coming back, `start()` assigns
+ * `canvas.width`, and per the HTML spec that resets the bitmap even when the
+ * value is unchanged — so the picture survives only while the cell is off
+ * screen and nobody is looking at it, then goes blank with a `loading…` label
+ * exactly as before.
+ *
+ * What actually makes recycling safe is `enforceSceneLimit`: it never takes a
+ * cell that is on screen, and its limit allows for everything currently
+ * visible, so the reload happens where it cannot be seen.
  */
 function recycle(viewer: Viewer): void {
 	const at = viewers.indexOf(viewer);
@@ -524,7 +643,7 @@ interface Pending {
 const pending = new Map<Element, Pending>();
 
 /**
- * Creates engines as cells approach the viewport and stops rendering the ones
+ * Creates scenes as cells approach the viewport and stops rendering the ones
  * that have left it. `rootMargin` gives a screen of warning so a model is
  * usually there by the time it is looked at.
  */
@@ -549,7 +668,7 @@ const observer = new IntersectionObserver(
 	{ rootMargin: '400px 0px' }
 );
 
-/** Brings one cell to life: engine, scene, camera, lights, model, markers. */
+/** Brings one cell to life: scene, camera, lights, model, markers. The engine is shared. */
 async function start(
 	cell: HTMLElement,
 	{ row, candidate, canvas, status }: Pending
@@ -569,7 +688,7 @@ async function start(
 		if (!context) throw new Error('no 2d context');
 		present = context;
 	} catch (error) {
-		status.textContent = `no WebGL: ${messageOf(error)}`;
+		status.textContent = `cannot draw here: ${messageOf(error)}`;
 		status.classList.add('bad');
 		return;
 	}

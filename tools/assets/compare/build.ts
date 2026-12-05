@@ -360,18 +360,31 @@ async function buildOne(
  * tests put them.
  */
 export function assertDeletable(target: string): void {
-	// `realpathSync` on both sides, because the temp directory is a symlink on
-	// more platforms than not: on macOS `mkdtemp` returns `/private/var/…` while
-	// `tmpdir()` reports `/var/…`, so a plain string comparison would reject
-	// every temp build this function is meant to permit. Windows has the same
-	// problem through 8.3 short names. `native: false` keeps it to the symlink
-	// resolution and off the case-normalisation Windows would otherwise apply.
+	// Compare real paths, not path text. The temp directory is reached through a
+	// link on more platforms than not — on macOS `mkdtemp` returns
+	// `/private/var/…` while `tmpdir()` reports `/var/…` — so a string
+	// comparison rejects every temp build this function exists to permit.
+	//
+	// The subtlety, and the thing the first version of this got wrong: the
+	// target usually **does not exist yet**, because the caller is about to
+	// create it. `realpathSync` throws on a missing path, and falling back to
+	// the unresolved string there puts the text comparison straight back for the
+	// only case that matters. So resolve the deepest ancestor that *does* exist
+	// and re-attach the rest. Caught by a test that reaches a real temp
+	// directory through a link outside it.
 	const real = (path: string) => {
-		try {
-			return realpathSync(resolve(path));
-		} catch {
-			// A path that does not exist yet is the normal case for `target`.
-			return resolve(path);
+		let head = resolve(path);
+		const tail: string[] = [];
+		for (;;) {
+			try {
+				return join(realpathSync(head), ...tail.reverse());
+			} catch {
+				const parent = dirname(head);
+				// Reached the filesystem root without finding anything that exists.
+				if (parent === head) return resolve(path);
+				tail.push(basename(head));
+				head = parent;
+			}
 		}
 	};
 	const resolved = real(target);
