@@ -11,6 +11,9 @@ export interface ManifestEntry {
 	sourceHash: string;
 	outputs: string[];
 	bytes: number;
+	/** Triangles in the source, before any stage ran. */
+	sourceTriangles: number;
+	/** Everything below is measured on the processed output, not the source. */
 	triangles: number;
 	primitives: number;
 	images: number;

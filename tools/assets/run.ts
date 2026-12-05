@@ -1,45 +1,47 @@
-import { copyFile, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import draco3d from 'draco3dgltf';
+import { MeshoptEncoder } from 'meshoptimizer';
 import { MODELS } from './config';
 import type { ModelConfig, VariantName } from './config';
 import { hashFile, writeManifest } from './manifest';
 import type { ManifestEntry } from './manifest';
-import { compressTextures, pruneMaps, resizeTextures } from './stages';
+import {
+	compressGeometry,
+	compressTextures,
+	countPrimitives,
+	countTriangles,
+	pruneMaps,
+	resizeTextures,
+	simplifyTo,
+	weldVertices
+} from './stages';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const DEFAULT_OUT = join(REPO_ROOT, 'public/assets');
 
-interface GltfFacts {
-	triangles: number;
-	primitives: number;
-	images: number;
-}
+/**
+ * Companion files carried to the output beside the glTF. An allowlist on
+ * purpose: images are pipeline inputs that end up re-encoded inside the glTF,
+ * so copying the originals would ship every texture twice.
+ */
+const COPY_EXTENSIONS = new Set(['.txt', '.md']);
 
-interface GltfJson {
-	accessors?: { count: number }[];
-	images?: unknown[];
-	meshes?: {
-		primitives: { mode?: number; indices?: number; attributes: Record<string, number> }[];
-	}[];
-}
-
-function readFacts(json: GltfJson): GltfFacts {
-	let triangles = 0;
-	let primitives = 0;
-	for (const mesh of json.meshes ?? []) {
-		for (const prim of mesh.primitives) {
-			primitives++;
-			// Only triangle lists (mode 4, the default) are counted.
-			if ((prim.mode ?? 4) !== 4) continue;
-			const index = prim.indices ?? prim.attributes['POSITION'];
-			const count = index === undefined ? 0 : (json.accessors?.[index]?.count ?? 0);
-			triangles += Math.floor(count / 3);
-		}
-	}
-	return { triangles, primitives, images: json.images?.length ?? 0 };
+/**
+ * glTF I/O with the encoders the geometry stage defers to. Draco and meshopt
+ * compression is applied by the writer rather than by the transform, so an IO
+ * without these dependencies throws on write. One per run: each carries a wasm
+ * module.
+ */
+export async function createIO(): Promise<NodeIO> {
+	await MeshoptEncoder.ready;
+	return new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
+		'draco3d.encoder': await draco3d.createEncoderModule(),
+		'meshopt.encoder': MeshoptEncoder
+	});
 }
 
 /** Every file under dir, as sorted '/'-separated paths relative to it. */
@@ -55,6 +57,7 @@ async function listFiles(dir: string, prefix = ''): Promise<string[]> {
 }
 
 async function processVariant(
+	io: NodeIO,
 	model: ModelConfig,
 	variant: VariantName,
 	outDir: string
@@ -65,21 +68,32 @@ async function processVariant(
 	const sourceDir = dirname(sourcePath);
 	const target = join(outDir, model.id, variant);
 
-	// Stage order is fixed for the whole plan; later tasks slot in around these.
-	const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+	// Stage order is fixed for the whole plan. Later tasks fill the gaps:
+	//
+	//   prune -> pruneMaps -> resizeTextures -> bakeToRestPose (slice only) ->
+	//   joinByMaterial (slice only) -> weldVertices -> simplifyTo ->
+	//   normaliseScale -> centrePivot -> compressTextures -> compressGeometry ->
+	//   sanity
+	//
+	// weldVertices must stay ahead of simplifyTo: meshoptimizer collapses edges
+	// between shared vertices, so an unwelded mesh barely reduces.
 	const doc = await io.read(sourcePath);
+	const sourceTriangles = countTriangles(doc);
 	await pruneMaps(doc, settings.keepMaps);
 	await resizeTextures(doc, settings.maxTextureSize);
+	await weldVertices(doc);
+	if (settings.targetTriangles !== null) await simplifyTo(doc, settings.targetTriangles);
 	await compressTextures(doc, settings.textureCompress);
+	await compressGeometry(doc, settings.compress);
+
 	// Start clean so files from an earlier run (or config) never linger.
 	await rm(target, { recursive: true, force: true });
 	await mkdir(target, { recursive: true });
 	await io.write(join(target, basename(sourcePath)), doc);
 
-	// Everything else beside the glTF (notably license.txt, the CC-BY credit) travels with it.
+	// license.txt, the CC-BY credit, travels with every output.
 	for (const entry of await readdir(sourceDir, { withFileTypes: true })) {
-		const ext = extname(entry.name);
-		if (entry.isFile() && ext !== '.gltf' && ext !== '.bin') {
+		if (entry.isFile() && COPY_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
 			await copyFile(join(sourceDir, entry.name), join(target, entry.name));
 		}
 	}
@@ -88,7 +102,10 @@ async function processVariant(
 	let bytes = 0;
 	for (const rel of outputs) bytes += (await stat(join(target, rel))).size;
 
-	const facts = readFacts(JSON.parse(await readFile(sourcePath, 'utf8')) as GltfJson);
+	// Facts are measured on the processed document, not on the source JSON, so
+	// the manifest describes what was actually written. Task 7's comparison
+	// page reads them, and sourceTriangles is what the reduction is measured
+	// against.
 	return {
 		id: model.id,
 		variant,
@@ -96,7 +113,10 @@ async function processVariant(
 		sourceHash: await hashFile(sourcePath),
 		outputs,
 		bytes,
-		...facts,
+		sourceTriangles,
+		triangles: countTriangles(doc),
+		primitives: countPrimitives(doc),
+		images: doc.getRoot().listTextures().length,
 		settings
 	};
 }
@@ -115,10 +135,11 @@ export async function runPipeline(opts: {
 		if (!MODELS.some((m) => m.id === id)) throw new Error(`unknown model id '${id}'`);
 	}
 	const models = MODELS.filter((m) => !wanted || wanted.includes(m.id));
+	const io = await createIO();
 	const entries: ManifestEntry[] = [];
 	for (const model of models) {
 		for (const variant of Object.keys(model.variants) as VariantName[]) {
-			entries.push(await processVariant(model, variant, opts.outDir));
+			entries.push(await processVariant(io, model, variant, opts.outDir));
 		}
 	}
 	await writeManifest(entries, join(opts.outDir, 'manifest.json'));

@@ -24,6 +24,7 @@ function entry(id: string, variant: 'slice' | 'rig'): ManifestEntry {
 		sourceHash: '0123456789abcdef',
 		outputs: ['scene.gltf'],
 		bytes: 1,
+		sourceTriangles: 5,
 		triangles: 2,
 		primitives: 3,
 		images: 4,

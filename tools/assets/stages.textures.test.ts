@@ -106,4 +106,12 @@ describe('compressTextures', () => {
 		expect(doc.getRoot().listTextures()).toHaveLength(0);
 		expect(doc.getRoot().listExtensionsUsed()).toHaveLength(0);
 	});
+
+	it('refuses two textures that would be written to the same URI', async () => {
+		const doc = new Document();
+		const image = await png(16, 16);
+		doc.createTexture('a').setImage(image).setMimeType('image/png').setURI('shared.png');
+		doc.createTexture('b').setImage(image).setMimeType('image/jpeg').setURI('shared.jpeg');
+		await expect(compressTextures(doc, 'webp')).rejects.toThrow(/shared\.webp/);
+	});
 });
