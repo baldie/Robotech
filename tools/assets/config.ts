@@ -12,8 +12,8 @@ export interface VariantConfig {
 	/** Bake the skeleton's rest pose into the mesh and drop the skin. */
 	bakePose: boolean;
 	compress: 'draco' | 'meshopt' | 'none';
-	/** WebP needs no runtime decoder; KTX2 (etc1s/uastc) is an opt-in rung. */
-	textureCompress: 'etc1s' | 'uastc' | 'webp' | 'none';
+	/** WebP needs no runtime decoder. KTX2 is cut; see CutList.md. */
+	textureCompress: 'webp' | 'none';
 }
 
 export interface ModelConfig {

@@ -58,15 +58,9 @@ export async function resizeTextures(doc: Document, maxSize: number): Promise<vo
 	}
 }
 
-/** Re-encodes textures. KTX2 modes need an external encoder and are not available here. */
-export async function compressTextures(
-	doc: Document,
-	mode: 'etc1s' | 'uastc' | 'webp' | 'none'
-): Promise<void> {
+/** Re-encodes textures as WebP, or leaves them alone. */
+export async function compressTextures(doc: Document, mode: 'webp' | 'none'): Promise<void> {
 	if (mode === 'none') return;
-	if (mode !== 'webp') {
-		throw new Error(`texture compression '${mode}' is not implemented: KTX2 needs an encoder`);
-	}
 	const textures = doc.getRoot().listTextures();
 	if (textures.length === 0) return;
 	doc.createExtension(EXTTextureWebP).setRequired(true);
