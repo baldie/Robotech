@@ -8,6 +8,34 @@
 
 ## To Do
 
+#### Game depends on cdn.babylonjs.com to show any mech
+<!-- id: task-1796451762198-7 -->
+Found while probing Babylon's loader for the asset pipeline.
+
+Every processed model marks its compression extension as REQUIRED
+(KHR_draco_mesh_compression on the hero slice, EXT_meshopt_compression +
+KHR_mesh_quantization on the rig). Babylon fetches those decoders from
+https://cdn.babylonjs.com/<version>/ by default. The URLs do currently
+return HTTP 200, so this is not broken today - it is an availability
+dependency on a third party for the game to show anything at all.
+
+If that CDN is blocked, slow, or down, the mech does not appear. Corporate
+networks and aggressive blockers are the realistic cases, and the bar in
+CONSTITUTION.md section 4 is a friend clicking a link on an unknown device.
+
+Fix: serve the decoders from our own origin and point Babylon at them.
+    DracoDecoder / DracoCompression.Configuration -> local .wasm + wrapper
+    MeshoptCompression.Configuration -> local meshopt_decoder.js
+The npm packages already ship the files - draco3d has draco_decoder.wasm
+and draco_decoder_nodejs.js. Copy them into public/ in the asset pipeline
+or via a Vite plugin, so they deploy with the build and version together.
+
+Related and separate: Babylon cannot load these decoders at all outside a
+window or a worker ("Cannot load script ... outside of a window or a
+worker"), which is why the pipeline's own headless load check has to
+configure local decoders explicitly. That part is handled inside the
+asset pipeline plan.
+
 #### Hero skeleton may not render on low-end GPUs (90 bones)
 <!-- id: task-1796447894029-1 -->
 Found while probing Babylon's headless loader for the asset pipeline, not by
