@@ -149,6 +149,36 @@ pipeline genuinely wants them installed for its whole run.
 
 Found by the Task 6b reviewer, not by the implementer.
 
+#### Vitest intermittently fails to collect any suite on this machine
+<!-- id: task-1796473234470-7 -->
+Two agents hit this independently while building the asset pipeline, so it is
+reproducible enough to matter and not yet understood.
+
+**Symptom:** every test file fails to collect at once, with
+`Vitest failed to find the current suite`. Nothing is wrong with the tests â€” the
+same files pass on the next run with no change.
+
+**The two sightings:**
+1. `npx vitest run <fileA> <fileB>` fails reliably. Bash resolves the working
+   directory with a lowercase drive letter (`c:/Users/...`), vitest loads its
+   module graph twice off the two casings, and both files fail to collect. The
+   same files pass under `npm test`.
+2. One `npm run ci` run immediately after `prettier --write` failed all 12
+   suites this way, did not recur, and the next run was green.
+
+Sighting 1 has a plausible cause and a workaround (use `npm test`, not `npx
+vitest run` with explicit paths). Sighting 2 is unexplained â€” possibly the same
+drive-casing root cause, possibly a race against files being rewritten.
+
+**Why it is worth fixing rather than tolerating:** `npm run ci` is now the gate
+on committed generated output (`Decisions/0006`), so a test run that fails for
+environmental reasons trains whoever sees it to re-run until green. That habit
+is how a real failure gets waved through. A flaky gate is worse than a slow one.
+
+Likely fix: pin the working directory casing in `vitest.config.ts`, or set
+`test.dir` explicitly so resolution cannot depend on how the shell spelled the
+drive.
+
 ## In Progress
 
 #### Build the asset processing pipeline
