@@ -17,7 +17,7 @@
 			"realWorldLength": 14.23,
 			"sourceTriangles": 231189,
 			"dimension": "triangles",
-			"note": "Measured: the worst-deviating part is identical at 90,000 and 150,000 triangles (p95 0.428% of model length, to the last digit) because it has reached the simplifier's error ceiling, not its triangle budget. Triangles spent past 90,000 improve the parts behind it, not the worst case.",
+			"note": "Measured: the worst-deviating part deviates by exactly the same amount at 90,000 and 150,000 triangles — p95 0.428% of model length, identical to the last digit. The extra triangles improve the parts behind it, not the worst case. Why the simplifier stops there is not established.",
 			"candidates": [
 				{
 					"id": "vermillion",

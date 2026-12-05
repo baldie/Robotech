@@ -134,11 +134,12 @@ const view = {
 
 const DEFAULTS = { ...view };
 
-/** A canvas that has been given an engine, and everything needed to drive it. */
+/** A cell that has been given a scene, and everything needed to drive it. */
 interface Viewer {
 	cell: HTMLElement;
 	canvas: HTMLCanvasElement;
-	engine: Engine;
+	/** Where this cell's frame is blitted to. See `theEngine` for why. */
+	present: CanvasRenderingContext2D;
 	camera: ArcRotateCamera;
 	scene: Scene;
 	sun: DirectionalLight;
@@ -175,26 +176,95 @@ declare global {
 window.compareViewers = viewers;
 
 /**
- * How many WebGL contexts the page keeps for cells that have scrolled away.
+ * **One WebGL context for the whole page.** Every cell's scene renders into this
+ * one engine's offscreen canvas, and the frame is then blitted into the cell's
+ * own 2D canvas.
  *
- * Read the limit precisely, because the loose version of this claim was wrong
- * once already: the page holds **at most `MAX_ENGINES` off-screen contexts, plus
- * however many cells are on screen.** `enforceEngineLimit` will not blank a cell
- * the reader is looking at to meet a number, so on a desktop wide enough to show
- * ten cells at once the live count measured ten, which is correct behaviour and
- * not the cap failing. What the cap does guarantee is that the count is bounded
- * by the *viewport*, not by how many rungs exist — which is the property that
- * matters, since browsers start silently dropping the oldest context somewhere
- * around sixteen and the hero has measurements at 110,000 and 175,000 triangles
- * that nobody has put on a rung yet. Adding rungs must not be the edit that
- * makes models vanish.
+ * This is the third design for this and the first one that is correct, so the
+ * reasoning is worth keeping.
+ *
+ * A context per cell was the obvious shape and it failed twice. First it had no
+ * limit at all. Then it got a limit that could not work, because
+ * `engine.dispose()` does **not** hand the context back: Babylon only calls
+ * `WEBGL_lose_context.loseContext()` when the engine was constructed with
+ * `loseContextOnDispose` (`thinEngine.pure.js:3485-3486`), which it was not.
+ * Measured directly rather than argued: after `scene.dispose()` and
+ * `engine.dispose()` the cell's canvas still returned a context with
+ * `isContextLost() === false` that would still allocate GPU buffers. So the
+ * browser's live-context count was one per canvas ever started — bounded by the
+ * number of rungs, which is exactly the property the old comment denied.
+ *
+ * The symptom was not a crash. At eleven contexts the page ran at 3 fps and
+ * two of the three Queadluun-Rau cells — including the one rung that ships —
+ * displayed **solid black while rendering perfectly well**. `readPixels` found
+ * 425,102 non-background pixels in a cell the screen showed as empty. Every
+ * ordinary health check passed: context not lost, meshes enabled, materials
+ * fine. The image existed in GL and never reached the compositor.
+ *
+ * Capping contexts could not fix that, because at desktop width all eleven
+ * cells are legitimately on screen and this page exists to show them side by
+ * side. Fewer contexts and a complete page are not reconcilable. One context is.
+ *
+ * What this costs: a `drawImage` per cell per frame, which is a GPU blit, and
+ * `preserveDrawingBuffer` so the back buffer is still readable when we blit it.
+ * What it buys: the browser holds exactly one WebGL context no matter how many
+ * rungs anyone adds later, and 2D canvases composite the way the compositor
+ * expects. The failure is structurally gone rather than tuned out of range.
  */
-const MAX_ENGINES = 8;
+let theEngine: Engine | null = null;
+let theCanvas: HTMLCanvasElement | null = null;
 
-/** One resize listener for the page, not one per engine. */
+/** The square the shared engine renders at, in device pixels. */
+let renderSize = 0;
+const MAX_RENDER_SIZE = 1024;
+
+function sharedEngine(): Engine {
+	if (theEngine) return theEngine;
+	theCanvas = document.createElement('canvas');
+	theCanvas.width = theCanvas.height = 512;
+	// Antialiasing on and `preserveDrawingBuffer` so the frame survives long
+	// enough to be blitted. Every cell is square (`aspect-ratio: 1/1` in
+	// compare.html), so one square render target serves all of them and the
+	// blit never distorts.
+	theEngine = new Engine(theCanvas, true, { stencil: false, preserveDrawingBuffer: true }, false);
+	return theEngine;
+}
+
+/**
+ * Sizes the shared target to the largest cell on the page.
+ *
+ * One `setSize` for the page rather than one per cell per frame: reallocating a
+ * drawing buffer eleven times a frame would cost more than the contexts did.
+ * Cells differ in size by a few percent at most, so the blit is very near 1:1.
+ */
+function sizeSharedTarget(): void {
+	const engine = sharedEngine();
+	let want = 0;
+	for (const viewer of viewers) {
+		want = Math.max(want, viewer.canvas.width, viewer.canvas.height);
+	}
+	want = Math.min(MAX_RENDER_SIZE, Math.max(256, want));
+	if (want === renderSize) return;
+	renderSize = want;
+	engine.setSize(want, want);
+}
+
+/**
+ * How many scenes stay loaded at once.
+ *
+ * No longer about WebGL contexts — there is one of those now, whatever this is
+ * set to. This is a memory bound: eleven candidates are 26 MB of glTF with
+ * their textures resident, and a phone should not have to hold all of it. A
+ * recycled cell keeps the last frame it was shown, so dropping one off-screen
+ * costs a reload on the way back and nothing visible.
+ */
+const MAX_SCENES = 8;
+
+/** One resize listener for the page, not one per cell. */
 const resizers = new Map<Viewer, () => void>();
 addEventListener('resize', () => {
 	for (const resize of resizers.values()) resize();
+	sizeSharedTarget();
 });
 
 /** Asks every live viewer to draw again. Called whenever shared state moves. */
@@ -203,30 +273,74 @@ function invalidate(): void {
 }
 
 /**
- * Gives a viewer's WebGL context back and queues its cell to load again.
+ * The page's single render loop.
  *
- * Scrolling back to a recycled cell rebuilds it from `spec`, so the only cost of
- * being over the limit is a reload, never a blank canvas.
+ * Renders each scene that owes a frame into the shared target and blits it to
+ * that cell's 2D canvas, in the same task, so the back buffer is still intact.
+ */
+function renderAll(): void {
+	const engine = sharedEngine();
+	void engine;
+	for (const viewer of viewers) {
+		if (!viewer.visible || viewer.frames <= 0) continue;
+		viewer.frames--;
+		applyView(viewer);
+		viewer.scene.render();
+		const { width, height } = viewer.canvas;
+		if (width > 0 && height > 0 && theCanvas) {
+			viewer.present.clearRect(0, 0, width, height);
+			viewer.present.drawImage(theCanvas, 0, 0, renderSize, renderSize, 0, 0, width, height);
+		}
+	}
+	requestAnimationFrame(renderAll);
+}
+
+/**
+ * Drops a scene and queues its cell to load again.
+ *
+ * The cell's 2D canvas is left exactly as it was, so a recycled cell keeps the
+ * last picture it was given rather than going blank — it is only stale, and it
+ * refreshes the moment the cell is scrolled back to. That is new: when each
+ * cell owned a WebGL context, recycling it really did blank the cell, which is
+ * why the old limit refused to touch anything on screen.
  */
 function recycle(viewer: Viewer): void {
 	const at = viewers.indexOf(viewer);
 	if (at >= 0) viewers.splice(at, 1);
 	resizers.delete(viewer);
 	viewer.scene.dispose();
-	viewer.engine.dispose();
-	for (const extra of viewer.cell.querySelectorAll('.status')) extra.remove();
+	// Only the lines this viewer put there. `buildCell` may have added a
+	// permanent warning — "distortion measurement produced nothing" — and
+	// deleting that on the first recycle would quietly undo the fix that put it
+	// there, in precisely the case it exists for.
+	for (const extra of viewer.cell.querySelectorAll('.status:not(.permanent)')) extra.remove();
 	viewer.spec.status.textContent = 'not loaded yet';
 	viewer.spec.status.classList.remove('bad');
 	viewer.cell.insertBefore(viewer.spec.status, viewer.canvas.nextSibling);
 	pending.set(viewer.cell, viewer.spec);
 }
 
-/** Drops off-screen viewers, oldest first, until the page is back under the limit. */
-function enforceEngineLimit(): void {
-	while (viewers.length > MAX_ENGINES) {
+/**
+ * Drops off-screen scenes, oldest first, until the page is back under the limit.
+ *
+ * The limit is `MAX_SCENES` **or two more than are currently on screen**,
+ * whichever is larger. The flat version thrashed: a 2560 px desktop shows ten
+ * cells at once, so scrolling down evicted the hero row and scrolling back up
+ * reloaded all four of it — caught by screenshotting the page after a scroll
+ * and finding the hero's first cell empty with a `loading…` label. Nothing was
+ * broken, but a reader comparing rungs would have watched models disappear and
+ * come back for no reason they could see, which on this page is the same thing.
+ *
+ * A phone shows two cells, so there the limit stays at `MAX_SCENES` and the
+ * memory bound does its job. The headroom is spent where it is free.
+ */
+function enforceSceneLimit(): void {
+	const onScreen = viewers.filter((viewer) => viewer.visible).length;
+	const limit = Math.max(MAX_SCENES, onScreen + 2);
+	while (viewers.length > limit) {
 		const victim = viewers.find((candidate) => !candidate.visible);
-		// Everything live is on screen. Holding more contexts is better than
-		// blanking something the reader is looking at.
+		// Everything live is on screen. Holding the memory is better than showing
+		// a stale frame in a cell someone is comparing against.
 		if (!victim) return;
 		recycle(victim);
 	}
@@ -371,9 +485,11 @@ function buildCell(row: RowData, candidate: CandidateData): HTMLElement {
 	// going quiet, because quiet here is indistinguishable from the other rows.
 	if (candidate.distortionMeasured && candidate.highlights.length === 0) {
 		cell.append(
+			// `permanent` keeps `recycle` from deleting it. It is a fact about the
+			// candidate, not about this viewer's lifetime.
 			element(
 				'p',
-				'status bad',
+				'status bad permanent',
 				'distortion measurement produced nothing — treat the absence of markers here as unknown, not as clean'
 			)
 		);
@@ -427,8 +543,8 @@ const observer = new IntersectionObserver(
 				}
 			}
 		}
-		// A cell leaving the viewport is the moment a context can be given back.
-		enforceEngineLimit();
+		// A cell leaving the viewport is the moment its memory can be given back.
+		enforceSceneLimit();
 	},
 	{ rootMargin: '400px 0px' }
 );
@@ -440,11 +556,18 @@ async function start(
 ): Promise<void> {
 	status.textContent = 'loading…';
 	let engine: Engine;
+	let present: CanvasRenderingContext2D;
 	try {
-		// Antialiasing on and the device pixel ratio respected: a jagged edge is
-		// indistinguishable from a lost bevel, and silhouette is half of what this
-		// page is asking about.
-		engine = new Engine(canvas, true, { stencil: false }, true);
+		engine = sharedEngine();
+		// The device pixel ratio is respected here rather than by the engine: a
+		// jagged edge is indistinguishable from a lost bevel, and silhouette is
+		// half of what this page is asking about.
+		const ratio = Math.min(2, devicePixelRatio || 1);
+		canvas.width = Math.round(canvas.clientWidth * ratio) || 512;
+		canvas.height = Math.round(canvas.clientHeight * ratio) || 512;
+		const context = canvas.getContext('2d');
+		if (!context) throw new Error('no 2d context');
+		present = context;
 	} catch (error) {
 		status.textContent = `no WebGL: ${messageOf(error)}`;
 		status.classList.add('bad');
@@ -478,7 +601,7 @@ async function start(
 	const viewer: Viewer = {
 		cell,
 		canvas,
-		engine,
+		present,
 		camera,
 		scene,
 		sun,
@@ -491,26 +614,31 @@ async function start(
 		spec: { row, candidate, canvas, status }
 	};
 	viewers.push(viewer);
-	enforceEngineLimit();
+	enforceSceneLimit();
+	sizeSharedTarget();
 
-	engine.runRenderLoop(() => {
-		if (!viewer.visible || viewer.frames <= 0) return;
-		viewer.frames--;
-		applyView(viewer);
-		scene.render();
-	});
 	resizers.set(viewer, () => {
-		engine.resize();
+		const ratio = Math.min(2, devicePixelRatio || 1);
+		canvas.width = Math.round(canvas.clientWidth * ratio) || 512;
+		canvas.height = Math.round(canvas.clientHeight * ratio) || 512;
 		viewer.frames = 2;
 	});
 
 	try {
 		await appendSceneAsync(`./compare/${candidate.path}`, scene);
 	} catch (error) {
+		if (!viewers.includes(viewer)) return;
 		status.textContent = `failed to load: ${messageOf(error)}`;
 		status.classList.add('bad');
 		return;
 	}
+
+	// The cell may have left the viewport during that await and been recycled,
+	// in which case this viewer's scene is already disposed and its status line
+	// has been restored to "not loaded yet". Carrying on would build markers on
+	// a dead scene and delete the label `recycle` just put back, leaving a blank
+	// cell with nothing written on it.
+	if (!viewers.includes(viewer)) return;
 
 	for (const mesh of scene.meshes) viewer.original.set(mesh, mesh.material);
 
@@ -529,14 +657,22 @@ async function start(
 	// worse than no highlight, and this page is the recorded mitigation for the
 	// per-part collapse detection `CutList.md` cut, so it was carrying that load
 	// pointing the wrong way.
-	const roots = scene.meshes.filter((mesh) => mesh.parent === null);
-	const modelRoot = roots.length === 1 ? roots[0]! : null;
+	// Ask for the node by name rather than for "the only parentless mesh". The
+	// two happen to be the same here only because this glTF's own top node,
+	// `AssetRoot`, carries no mesh of its own; a file that put geometry there
+	// would silently change which node this picked, and the wrong parent is the
+	// exact failure this block exists to prevent. `AssetRoot` would also be the
+	// wrong answer: it carries a 0.7276 scale and an offset that the marker
+	// coordinates already account for, so parenting to it would apply both
+	// twice and push the cage off the airframe.
+	const modelRoot = scene.meshes.find((mesh) => mesh.name === '__root__' && mesh.parent === null);
 	if (candidate.highlights.length > 0 && !modelRoot) {
-		// Rather than guess a frame. A cage in the wrong place is the failure this
-		// whole block exists to prevent, so say so instead of drawing one.
+		// Rather than guess a frame.
+		const roots = scene.meshes.filter((mesh) => mesh.parent === null);
 		note(
 			cell,
-			`markers withheld: the loader left ${roots.length} root meshes, so their frame is not known`,
+			`markers withheld: the loader left no __root__ node (${roots.length} root meshes), ` +
+				'so their frame is not known',
 			true
 		);
 	} else {
@@ -822,6 +958,9 @@ async function boot(): Promise<void> {
 
 	for (const row of index.rows) rowsHost.append(buildRow(row));
 	installDragging(rowsHost);
+	// One loop for the page, started once. It idles at nearly no cost while
+	// every viewer's frame budget is spent.
+	requestAnimationFrame(renderAll);
 }
 
 void boot().catch((error: unknown) => {

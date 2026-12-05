@@ -262,6 +262,18 @@ describe('assertDeletable', () => {
 		).not.toThrow();
 	});
 
+	// Minor F from review round 2. `mkdtemp` returns a *real* path while
+	// `tmpdir()` often returns the symlink to it — `/private/var/…` against
+	// `/var/…` on macOS, 8.3 short names on Windows. Comparing the two as
+	// strings would make every temp build throw. This is the path the test
+	// helpers and `bundleViewer` actually use, so it is the one that matters.
+	it('allows a real mkdtemp path, not just the string tmpdir() reports', async () => {
+		const real = await mkdtemp(join(tmpdir(), 'deletable-'));
+		made.push(real);
+		expect(() => assertDeletable(real)).not.toThrow();
+		expect(() => assertDeletable(join(real, 'vermillion', 'tris-90000'))).not.toThrow();
+	});
+
 	it('refuses anywhere else, including the shipping assets and the root itself', () => {
 		expect(() => assertDeletable(join(REPO_ROOT, 'public/assets/vermillion/slice'))).toThrow(
 			/refusing to delete/
@@ -303,7 +315,19 @@ describe("the hero row's note", () => {
 		};
 		const row = index.rows.find((r) => r.id === 'vermillion');
 		expect(row, 'the hero row').toBeDefined();
-		expect(row!.note, 'the note the page prints').toMatch(/identical at 90,000 and 150,000/);
+		expect(row!.note, 'the note the page prints').toMatch(
+			/at 90,000 and 150,000 triangles.*identical to the last digit/s
+		);
+
+		// The note said "because it has reached the simplifier's error ceiling"
+		// for one round. That cause was never measured and the repo contradicts
+		// it: stages.geometry.test.ts records a sweep of SIMPLIFY_ERROR across
+		// four orders of magnitude that moved the result by 2%, so the binding
+		// constraint is the mesh, not the tolerance. Nothing on this page may
+		// assert a mechanism for the equality, because nothing here measures one.
+		expect(row!.note, 'the note must not attribute a cause it cannot show').not.toMatch(
+			/error ceiling|because it has|SIMPLIFY_ERROR/i
+		);
 
 		const worstAt = (target: number) => {
 			const candidate = row!.candidates.find((c) => c.settings.targetTriangles === target);

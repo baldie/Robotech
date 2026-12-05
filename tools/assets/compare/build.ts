@@ -28,6 +28,7 @@
  * `manifest.json` entry, and it runs the sanity checks against shipping
  * thresholds that degraded candidates are supposed to breach.
  */
+import { realpathSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
@@ -359,8 +360,23 @@ async function buildOne(
  * tests put them.
  */
 export function assertDeletable(target: string): void {
+	// `realpathSync` on both sides, because the temp directory is a symlink on
+	// more platforms than not: on macOS `mkdtemp` returns `/private/var/…` while
+	// `tmpdir()` reports `/var/…`, so a plain string comparison would reject
+	// every temp build this function is meant to permit. Windows has the same
+	// problem through 8.3 short names. `native: false` keeps it to the symlink
+	// resolution and off the case-normalisation Windows would otherwise apply.
+	const real = (path: string) => {
+		try {
+			return realpathSync(resolve(path));
+		} catch {
+			// A path that does not exist yet is the normal case for `target`.
+			return resolve(path);
+		}
+	};
+	const resolved = real(target);
 	const inside = (root: string) => {
-		const rel = relative(resolve(root), resolve(target));
+		const rel = relative(real(root), resolved);
 		return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 	};
 	if (inside(COMPARE_DIR) || inside(tmpdir())) return;
@@ -515,21 +531,39 @@ export interface CompareRow {
 }
 
 /**
- * Measured, from the committed `index.json`: `Object_335`'s p95 deviation is
+ * What is measured, and — just as importantly — what is not.
+ *
+ * **Measured**, from the committed `index.json`: `Object_335`'s p95 deviation is
  * `0.0042766363099367415` at target triangle counts 1,000, 90,000 and 150,000 —
- * bit-identical, not merely close. The part is at the simplifier's own error
- * ceiling (`SIMPLIFY_ERROR = 0.01`), which is a separate limit from the triangle
- * target, so once a part hits it a larger budget cannot move it. Spending
- * triangles past 90,000 improves the parts *behind* the worst one, never the
- * worst one. Stated here rather than in a comment because it is the row's whole
- * argument and David is the one who has to read it.
+ * bit-identical, not merely close. The actionable conclusion follows from that
+ * alone: triangles spent past 90,000 improve the parts *behind* the worst one,
+ * never the worst one.
+ *
+ * **Not measured, and previously claimed here anyway:** that the part is pinned
+ * *because* it has reached the simplifier's error ceiling. The repo already
+ * contradicts it. `stages.geometry.test.ts:160-167` records a sweep of
+ * `SIMPLIFY_ERROR` from 0.01 to 100 — ten thousandfold — that moved the result
+ * by 2% (152,814 → 149,809), so the binding constraint is the mesh, not the
+ * tolerance. A part against the error ceiling would have moved substantially.
+ *
+ * Nor can the softer version be claimed: `Object_335` is a *source* part name.
+ * `joinByMaterial` merges the hero's 201 primitives down to 54, so the part does
+ * not exist as an addressable entity in the candidate and "its geometry is
+ * unchanged between the rungs" is not a statement anything here could check.
+ * What the measurement sees is the one-sided surface distance from that source
+ * part to the nearest surviving candidate surface, and that is what the sentence
+ * now says.
+ *
+ * The cause is left open on the page, in one short clause, rather than filled in
+ * with the most plausible-sounding mechanism. That substitution is this plan's
+ * signature failure and it had reached the one page David actually reads.
  */
 const ROW_NOTES: Record<string, string> = {
 	vermillion:
-		'Measured: the worst-deviating part is identical at 90,000 and 150,000 triangles ' +
-		'(p95 0.428% of model length, to the last digit) because it has reached the ' +
-		"simplifier's error ceiling, not its triangle budget. Triangles spent past 90,000 " +
-		'improve the parts behind it, not the worst case.'
+		'Measured: the worst-deviating part deviates by exactly the same amount at 90,000 and ' +
+		'150,000 triangles — p95 0.428% of model length, identical to the last digit. The extra ' +
+		'triangles improve the parts behind it, not the worst case. Why the simplifier stops ' +
+		'there is not established.'
 };
 
 export interface CompareIndex {
@@ -613,6 +647,7 @@ async function bundleViewer(outFile: string): Promise<number> {
 		await copyFile(join(staging, 'viewer.js'), outFile);
 		return (await stat(outFile)).size;
 	} finally {
+		assertDeletable(staging);
 		await rm(staging, { recursive: true, force: true });
 	}
 }
