@@ -256,6 +256,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	const { entries, findings, budget } = await runPipeline({ outDir: DEFAULT_OUT });
 	const total = entries.reduce((sum, e) => sum + e.bytes, 0);
 	console.log(`assets: ${entries.length} variants, ${total} bytes -> ${DEFAULT_OUT}`);
+	// The line above is everything written, which is not the budgeted number.
+	const sliceBytes = entries.filter((e) => e.variant === 'slice').reduce((s, e) => s + e.bytes, 0);
+	const rigBytes = total - sliceBytes;
+	console.log(
+		`assets: slice ${sliceBytes} of ${SLICE_BUDGET_BYTES} byte budget ` +
+			`(${SLICE_BUDGET_BYTES - sliceBytes} headroom); ${rigBytes} bytes of rig excluded from the budget`
+	);
 
 	// Warnings are printed and the run goes on; a failure means the output is
 	// broken, not merely suspect, so the command stops being green. Nothing is
