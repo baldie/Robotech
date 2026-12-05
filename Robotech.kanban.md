@@ -472,3 +472,7 @@ Plan: docs/superpowers/plans/2026-12-05-flight-core.md. Covers the first playabl
 #### Build playable flight core and handling preview
 <!-- id: task-1796505341153-0 -->
 Playable on branch codex/flight-core. Vercel preview: https://robotech-git-codex-flight-core-david-baldie-s-projects.vercel.app (Vercel sign-in). Compare Baseline and Tighter camera via Tune flight; use Restart pass to repeat.
+
+#### Fly the processed Veritech past the SDF-1 with centered A/D rolls
+<!-- id: task-1796513755013-4 -->
+Flight preview uses the shipped hero and SDF-1 meshes. A/D roll left/right about the fighter centerline. Verified both directions in Edge with hardware acceleration.
