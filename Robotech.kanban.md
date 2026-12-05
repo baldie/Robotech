@@ -4,19 +4,36 @@
 
 # Robotech Board
 
+## Needs David
+
 ## To Do
-
-#### Add constitution
-<!-- id: task-1796429692377-0 -->
-
-#### Ingest PocketSquire Retro
-<!-- id: task-1796429709357-8 -->
-
-#### Choose game platform & tech
-<!-- id: task-1796430131587-1 -->
 
 #### Add .gitignore line-ending rules (.gitattributes)
 <!-- id: task-1796430544073-2 -->
+
+#### Create Canon.md — Robotech canon reference for agents
+<!-- id: task-1796432835989-9 -->
+
+#### Scaffold Vite + TypeScript + Babylon.js project
+<!-- id: task-1796432836184-9 -->
+
+#### Set up Vercel deployment
+<!-- id: task-1796432836279-0 -->
+
+#### Tracer bullet — thin end-to-end playable run
+<!-- id: task-1796432836374-2 -->
+
+#### Lock UI/menu design language and input abstraction early
+<!-- id: task-1796432836467-7 -->
+
+#### Start a running cut list document
+<!-- id: task-1796432836557-5 -->
+
+#### Script asset post-processing before the 20th asset
+<!-- id: task-1796432836658-9 -->
+
+#### Review current SOTA agent tooling and capabilities
+<!-- id: task-1796432836751-1 -->
 
 ## In Progress
 
@@ -24,3 +41,33 @@
 <!-- id: task-1796429700139-3 -->
 
 ## Done
+
+#### Choose game platform & tech
+<!-- id: task-1796430131587-1 -->
+Decided 2026-12-04. Single-player 3D roguelite in the browser: Babylon.js,
+Vite, TypeScript, Vercel. Non-commercial, shared as a URL.
+Full write-up: Decisions/0001-platform-and-tech.md
+
+#### Extend kanban.py with column creation
+<!-- id: task-1796434468085-2 -->
+Done 2026-12-04. kanban.py gained two commands: body (set or append a card's
+description, stdin via -) and column (create a column, --before to position it).
+28 tests pass.
+
+#### Add constitution
+<!-- id: task-1796429692377-0 -->
+Done 2026-12-04. CONSTITUTION.md at the repo root, imported by CLAUDE.md so it
+loads automatically. Design: docs/superpowers/specs/2026-12-04-constitution-design.md
+
+#### Create CLAUDE.md pointing at constitution and canon
+<!-- id: task-1796432836088-2 -->
+Done 2026-12-04. CLAUDE.md imports CONSTITUTION.md and indexes the repo.
+AGENTS.md added for non-Claude harnesses. Canon.md created as a stub so the
+pointer is not dangling; populating it is still open.
+
+#### Ingest PocketSquire Retro
+<!-- id: task-1796429709357-8 -->
+Done 2026-12-04. Lessons encoded in CONSTITUTION.md rather than summarised:
+felt verdict outranks measured, do not convert feel questions into metrics,
+protect David's visual/feel channel, pay foundational costs early, flag unused
+capabilities, keep a cut list. The retro stays in Artifacts as source material.
