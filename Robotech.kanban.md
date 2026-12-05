@@ -8,9 +8,6 @@
 
 ## To Do
 
-#### Create Canon.md — Robotech canon reference for agents
-<!-- id: task-1796432835989-9 -->
-
 #### Tracer bullet — thin end-to-end playable run
 <!-- id: task-1796432836374-2 -->
 
@@ -124,3 +121,6 @@ Slice is the SDF-1 launch through to the hull breach. No weapons, no damage.
 #### Script asset post-processing before the 20th asset
 <!-- id: task-1796432836658-9 -->
 Superseded by "Build the asset processing pipeline", which is the plan and the execution of exactly this. Closed rather than deleted so the original intent stays visible: script the processing before hand-tuning assets one at a time becomes the habit.
+
+#### Create Canon.md — Robotech canon reference for agents
+<!-- id: task-1796432835989-9 -->
