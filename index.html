@@ -3,13 +3,30 @@
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-		<title>Robotech</title>
+		<title>Robotech · Flight test</title>
 		<link rel="icon" href="data:," />
 		<link rel="stylesheet" href="/src/style.css" />
 	</head>
 	<body>
-		<canvas id="scene"></canvas>
-		<button id="music" type="button">Mute music</button>
+		<canvas
+			id="scene"
+			tabindex="0"
+			aria-label="Flight controls"
+			aria-describedby="controls"
+		></canvas>
+		<div id="sight" aria-hidden="true"></div>
+		<div id="reticle" aria-hidden="true"></div>
+		<nav aria-label="Flight options">
+			<button id="reset" type="button">Restart pass</button>
+			<button id="music" type="button">Mute music</button>
+		</nav>
+		<aside id="instruments" aria-label="Flight instruments">
+			<div>
+				<strong id="speed">120</strong> m/s <span>Throttle <b id="throttle">50%</b></span>
+			</div>
+			<p id="controls">Mouse / arrows steer · Q/E roll · W/S throttle · Shift boost</p>
+		</aside>
+		<p id="mobile">Flight controls require a keyboard and mouse or a standard gamepad.</p>
 		<script type="module" src="/src/main.ts"></script>
 	</body>
 </html>

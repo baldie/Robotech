@@ -1,28 +1,97 @@
 import { Engine } from '@babylonjs/core/Engines/engine';
-import { advance, createAccumulator } from './core/loop';
-import { startMusic } from './ui/music';
+import { advance, createAccumulator, STEP_MS } from './core/loop';
+import { defaultTuning, type FlightState } from './core/flight/model';
+import { createArcadeModel } from './core/flight/arcade';
+import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chase';
+import { createFlightInput } from './render/devices/flightInput';
 import { createScene } from './render/scene';
+import { startMusic } from './ui/music';
 
-const canvas = document.getElementById('scene');
-if (!(canvas instanceof HTMLCanvasElement)) {
-	throw new Error('missing #scene canvas');
+const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
+const music = document.querySelector<HTMLButtonElement>('#music')!;
+const reticle = document.querySelector<HTMLElement>('#reticle')!;
+const speed = document.querySelector<HTMLElement>('#speed')!;
+const throttle = document.querySelector<HTMLElement>('#throttle')!;
+const controls = document.querySelector<HTMLElement>('#controls')!;
+startMusic(music);
+
+const settings = { ...defaultTuning, lag: 0.12 };
+const fly = createArcadeModel(settings);
+const engine = new Engine(canvas, true);
+const game = createScene(engine);
+const input = createFlightInput(canvas);
+function spawn(): FlightState {
+	return {
+		position: { x: 0, y: 0, z: -570 },
+		orientation: { x: 0, y: 0, z: 0, w: 1 },
+		speed: (settings.minSpeed + settings.maxSpeed) / 2
+	};
 }
-
-const musicButton = document.getElementById('music');
-if (!(musicButton instanceof HTMLButtonElement)) throw new Error('missing music button');
-startMusic(musicButton);
-
-const engine = new Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true }, true);
-const game = createScene(engine, canvas);
-
+let current = spawn(),
+	previous = current;
+let camera: ChaseView | null = null;
 let accumulator = createAccumulator();
-
-engine.runRenderLoop(() => {
-	accumulator = advance(accumulator, engine.getDeltaTime());
-	for (let i = 0; i < accumulator.steps; i += 1) {
-		game.step();
-	}
-	game.render();
+let discardDelta = true;
+function reset() {
+	current = spawn();
+	previous = current;
+	camera = null;
+	accumulator = createAccumulator();
+	input.reset();
+	discardDelta = true;
+}
+document.querySelector('#reset')!.addEventListener('click', () => {
+	reset();
+	canvas.focus({ preventScroll: true });
 });
-
+if (import.meta.env.DEV || import.meta.env.VITE_FLIGHT_REVIEW === '1') {
+	void import('./ui/tuning/flightPanel').then(({ mountPanel }) => mountPanel(settings, reset));
+}
+function suspend() {
+	input.clear();
+	accumulator = createAccumulator();
+	previous = current;
+	discardDelta = true;
+}
+window.addEventListener('blur', suspend);
+window.addEventListener('focus', suspend);
+document.addEventListener('visibilitychange', suspend);
+canvas.focus({ preventScroll: true });
+let lastDevice = '';
+function show(element: HTMLElement, text: string) {
+	if (element.textContent !== text) element.textContent = text;
+}
+engine.runRenderLoop(() => {
+	if (document.hidden) return;
+	const dt = discardDelta ? 0 : engine.getDeltaTime();
+	discardDelta = false;
+	input.pollFrame();
+	accumulator = advance(accumulator, dt);
+	for (let i = 0; i < accumulator.steps; i++) {
+		previous = current;
+		current = fly(current, input.sampleStep(STEP_MS), STEP_MS);
+	}
+	const pose = interpolatePose(previous, current, accumulator.carry / STEP_MS);
+	camera = chaseCamera(pose, camera, dt, settings.lag);
+	game.render(pose, camera);
+	show(speed, String(Math.round(current.speed)));
+	show(throttle, Math.round(input.throttle * 100) + '%');
+	const pad = input.device === 'gamepad';
+	reticle.hidden = pad;
+	if (!pad) {
+		const { x, y } = input.reticle;
+		reticle.style.left = (x + 1) * 50 + '%';
+		reticle.style.top = (y + 1) * 50 + '%';
+	}
+	if (lastDevice !== input.device) {
+		lastDevice = input.device;
+		document.body.classList.toggle('pad', pad);
+		show(
+			controls,
+			pad
+				? 'Left stick steer · LB/RB roll · LT/RT throttle · A boost'
+				: 'Mouse / arrows steer · Q/E roll · W/S throttle · Shift boost'
+		);
+	}
+});
 window.addEventListener('resize', () => engine.resize());
