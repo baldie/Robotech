@@ -8,6 +8,49 @@
 
 ## To Do
 
+#### Queadluun-Rau ships as a chrome mirror - dropped specularGlossiness map
+<!-- id: task-1796496251321-0 -->
+Found by the Task 7 comparison page â€” the first defect in this project that
+only a human-visible render could have caught. Confirmed independently against
+the committed shipping asset, not just a candidate.
+
+`public/assets/meltrandi/slice/scene.gltf` has one material, using
+`KHR_materials_pbrSpecularGlossiness` with `specularFactor [1,1,1]` and
+`glossinessFactor 1`. The source material also carries a
+`specularGlossinessTexture` that varies those per pixel â€” and
+`keepMaps: ['baseColor']` in `tools/assets/config.ts` drops it. With the map
+gone the constants apply to the entire mech: energy conservation makes diffuse
+â‰ˆ albedo Ã— (1 âˆ’ specular) â‰ˆ 0, so the base colour contributes nothing and the
+surface is a pure mirror. **In a scene with no environment texture it renders
+solid black.**
+
+Invisible to every automated check we have. The asset is well-formed, loads in
+Babylon, sits inside the budget and passes the occupancy check. `stages.ts`
+records the 366 KB that dropping the map saves as a win; on this model it is
+the map that stops the whole mech being chrome.
+
+Three ways out, in my order of preference:
+
+| | Keep the map | Scale the factors down | Convert to metallic-roughness |
+|---|---|---|---|
+| Cost | +366 KB of 2,358,131 headroom | free | free, plus a baked texture |
+| Fidelity | exactly what the author shipped | a guess at the author's intent | approximation, standard and well-trodden |
+| Also fixes | this model | this model | drops a deprecated glTF extension |
+| Risk | none | picking numbers by eye is David's channel, not mine | conversion artefacts, needs the same human eye |
+
+**Recommendation: keep the map** for this model â€” the headroom is there, and it
+is the only option that does not substitute someone's judgement for the
+author's. Then consider the metallic-roughness conversion separately, because
+`KHR_materials_pbrSpecularGlossiness` is archived in glTF and only the hero and
+this model use it.
+
+Not fixed inside Task 7: the task was the comparison page, and changing how
+materials are processed alters how all four models look, which is David's
+channel per `CONSTITUTION.md` Â§7. The right move is to fix it and put it on the
+comparison page beside the current version.
+
+Related: the environment-texture card, which is the other half of this.
+
 #### Game depends on cdn.babylonjs.com to show any mech
 <!-- id: task-1796451762198-7 -->
 Found while probing Babylon's loader for the asset pipeline.
@@ -35,6 +78,31 @@ window or a worker ("Cannot load script ... outside of a window or a
 worker"), which is why the pipeline's own headless load check has to
 configure local decoders explicitly. That part is handled inside the
 asset pipeline plan.
+
+---
+
+**Update 2026-12-05, from Task 7.** Partially discharged, plus one new instance.
+
+**Discharged for the asset pipeline and the comparison page.** Ruling 2 said
+decoders must be local, never CDN. `tools/assets/decoders.ts` copies the six
+decoder files out of the installed `@babylonjs/core` package into
+`public/decoders/` (801,717 bytes) â€” they are the exact files the CDN serves,
+so this is a path change, not a substitution. The comparison page both
+configures the local path *and* installs a guard that refuses an off-origin
+decoder fetch, which it exercises at boot: 139 resources loaded, zero
+off-origin. The pattern is reusable by the game as-is.
+
+`public/decoders/` is deliberately outside `public/compare/` so it survives
+that directory's deletion.
+
+**New instance, same root cause.** Babylon's default loading screen fetches its
+logo from `cdn.babylonjs.com` when inline SVG is unavailable. Disabled on the
+comparison page. The game will meet it too unless it also replaces the default
+loading screen.
+
+**Closing this card also requires** promoting `@babylonjs/loaders` from a
+devDependency to a real dependency â€” the game needs the glTF loader at runtime,
+and it is currently only installed for the pipeline's tests.
 
 #### Hero skeleton may not render on low-end GPUs (90 bones)
 <!-- id: task-1796447894029-1 -->
@@ -178,6 +246,49 @@ is how a real failure gets waved through. A flaky gate is worse than a slow one.
 Likely fix: pin the working directory casing in `vitest.config.ts`, or set
 `test.dir` explicitly so resolution cannot depend on how the shell spelled the
 drive.
+
+#### The game needs an environment texture or every PBR metal renders black
+<!-- id: task-1796496251502-3 -->
+The other half of the Queadluun-Rau mirror finding, and the more general
+problem. A Babylon PBR material with no environment texture in the scene has
+nothing to reflect, so anything metallic and glossy renders black rather than
+metallic. This is not specific to the Queadluun-Rau â€” it is how PBR works, and
+it will apply to every mech in the game.
+
+The Task 7 comparison page builds a tiny procedural environment in code so the
+models are visible. That is a page-grade fix and should not be mistaken for a
+game-grade one: the flight core needs a real decision about environment
+lighting, which is both a look question (David's channel) and a byte-budget
+question (an `.env` or HDR cubemap is not free).
+
+Worth settling when the flight core lands rather than after, because it changes
+how every model reads and `CONSTITUTION.md` Â§8 calls this class of choice cheap
+once and brutal to retrofit.
+
+#### Sdf1 ships ~1 MB of uncompressed geometry - cheapest unclaimed byte win
+<!-- id: task-1796496338880-7 -->
+Found while ruling on a wrong claim in my own Task 7 brief. I had written that
+texture resolution dominates sdf1's bytes; it does not.
+
+The sdf1 slice is 1,021,169 bytes from only 10,454 triangles, and
+`tools/assets/config.ts` sets `compress: 'none'` for it. Measured by the Task 7
+implementer, dropping its textures 1024 -> 256 px saves 15% of the file; the
+other 85% is uncompressed vertex data. The arithmetic agrees independently â€”
+10,454 triangles with attribute seams is roughly 1 MB of positions, normals and
+UVs at 32 bytes a vertex, which is essentially the whole file.
+
+So turning on draco or meshopt for sdf1 is the cheapest unclaimed byte win in
+the pipeline, and it is a config line.
+
+**Deliberately not done yet.** There is 2,358,131 bytes of headroom under the
+10 MB budget, so it buys nothing today, and changing compression while David is
+being asked to judge the current candidates would invalidate what he is
+looking at. Worth doing the moment the budget gets tight â€” or when the SDF-1
+needs to share the budget with anything new.
+
+One caveat for whoever picks this up: draco quantization is lossy, and the
+SDF-1 is a 1,210 m object, so quantization error scales with its size. Check it
+on the comparison page rather than on the byte count alone.
 
 ## In Progress
 
