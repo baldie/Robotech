@@ -1,12 +1,26 @@
+import { PropertyType } from '@gltf-transform/core';
 import { EXTTextureWebP } from '@gltf-transform/extensions';
 import {
+	clearNodeParent,
+	clearNodeTransform,
 	draco,
 	getGLPrimitiveCount,
+	join,
 	meshopt,
+	prune,
 	simplifyPrimitive,
+	transformPrimitive,
 	weld
 } from '@gltf-transform/functions';
-import type { Document, GLTF, Material, Primitive, Texture } from '@gltf-transform/core';
+import type {
+	Document,
+	GLTF,
+	Material,
+	Node,
+	Primitive,
+	Texture,
+	mat4
+} from '@gltf-transform/core';
 import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
 import type { MapKind } from './config';
@@ -214,4 +228,175 @@ export async function compressGeometry(
 	}
 	await MeshoptEncoder.ready;
 	await doc.transform(meshopt({ encoder: MeshoptEncoder }));
+}
+
+/** Animation channels across every clip in the document. */
+export function countAnimationChannels(doc: Document): number {
+	return doc
+		.getRoot()
+		.listAnimations()
+		.reduce((total, animation) => total + animation.listChannels().length, 0);
+}
+
+/** `a * b`, both column-major 4x4 matrices. */
+function matrixProduct(a: readonly number[], b: readonly number[]): mat4 {
+	const out = new Array<number>(16);
+	for (let col = 0; col < 4; col++) {
+		for (let row = 0; row < 4; row++) {
+			let sum = 0;
+			for (let k = 0; k < 4; k++) sum += a[k * 4 + row]! * b[col * 4 + k]!;
+			out[col * 4 + row] = sum;
+		}
+	}
+	return out as mat4;
+}
+
+/** A weight this close to 1 is treated as binding a vertex to one joint alone. */
+const RIGID_WEIGHT_EPSILON = 1e-3;
+
+/**
+ * The single joint that every vertex of a primitive is bound to with full
+ * weight, so one matrix bakes the whole primitive. Null when the primitive
+ * blends between joints, or when its vertices follow different joints — neither
+ * can be baked this way.
+ */
+function rigidJoint(prim: Primitive): number | null {
+	const joints = prim.getAttribute('JOINTS_0');
+	const weights = prim.getAttribute('WEIGHTS_0');
+	if (!joints || !weights || prim.getAttribute('JOINTS_1')) return null;
+	const jointElement = [0, 0, 0, 0];
+	const weightElement = [0, 0, 0, 0];
+	let only: number | null = null;
+	for (let i = 0; i < joints.getCount(); i++) {
+		joints.getElement(i, jointElement);
+		weights.getElement(i, weightElement);
+		let bound: number | null = null;
+		for (let k = 0; k < 4; k++) {
+			if (weightElement[k]! > 1 - RIGID_WEIGHT_EPSILON) bound = jointElement[k]!;
+		}
+		if (bound === null) return null;
+		if (only === null) only = bound;
+		else if (only !== bound) return null;
+	}
+	return only;
+}
+
+/**
+ * Replaces a rigidly skinned node's vertex data with its skinned positions and
+ * drops the skin. Returns whether anything was baked.
+ *
+ * The hero is the only skinned model in the set and is rigid: one of its 201
+ * primitives carries weights, 24 vertices all bound to a single joint. Blend
+ * skinning is refused rather than approximated, because the quiet failure is a
+ * part rendered in the wrong place.
+ */
+function bakeSkinnedNode(node: Node): boolean {
+	const skin = node.getSkin();
+	if (!skin) return false;
+	// A renderer ignores a skinned node's own transform, so the baked vertices
+	// are already in world space and the node's place in the hierarchy is
+	// discarded rather than baked. That only holds if nothing hangs off it.
+	if (node.listChildren().length > 0) {
+		throw new Error(`bakeToRestPose: skinned node '${node.getName()}' has children`);
+	}
+	const joints = skin.listJoints();
+	const inverseBind = skin.getInverseBindMatrices();
+	for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+		if (!prim.getAttribute('JOINTS_0')) continue;
+		const index = rigidJoint(prim);
+		if (index === null) {
+			throw new Error(
+				`bakeToRestPose: node '${node.getName()}' is blend-skinned, which cannot be baked`
+			);
+		}
+		const joint = joints[index];
+		if (!joint) {
+			throw new Error(
+				`bakeToRestPose: node '${node.getName()}' names joint ${index} of ${joints.length}`
+			);
+		}
+		const bind = inverseBind?.getElement(index, new Array<number>(16));
+		transformPrimitive(
+			prim,
+			bind ? matrixProduct(joint.getWorldMatrix(), bind) : joint.getWorldMatrix()
+		);
+		for (const semantic of prim.listSemantics()) {
+			if (semantic.startsWith('JOINTS_') || semantic.startsWith('WEIGHTS_')) {
+				prim.setAttribute(semantic, null);
+			}
+		}
+	}
+	node.setSkin(null);
+	return true;
+}
+
+const IDENTITY: mat4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+/**
+ * Freezes the model in its rest pose: animation clips and the skin go, and each
+ * mesh node's world transform is baked into its vertex data so the node ends up
+ * a direct child of the scene with no transform.
+ *
+ * Must run before `joinByMaterial`. Nearly every part of the hero sits at a
+ * local identity and takes its placement from the bone chain above it, so a
+ * join that merged those parts first would stack 201 of them on the origin —
+ * and `join` only merges siblings, which is the other reason to flatten here.
+ *
+ * Disposing an `Animation` leaves its channels alive, and a live channel still
+ * counts as a reference to its target node: without the explicit channel and
+ * sampler disposal below, 94 dead bones survive the prune and ship.
+ */
+export async function bakeToRestPose(doc: Document): Promise<void> {
+	for (const animation of doc.getRoot().listAnimations()) {
+		for (const channel of animation.listChannels()) channel.dispose();
+		for (const sampler of animation.listSamplers()) sampler.dispose();
+		animation.dispose();
+	}
+	for (const scene of doc.getRoot().listScenes()) {
+		// Snapshot the mesh nodes first: the loop below reparents as it goes.
+		const meshNodes: Node[] = [];
+		scene.traverse((node) => {
+			if (node.getMesh()) meshNodes.push(node);
+		});
+		// Baking writes into vertex data, so two nodes sharing a mesh would both
+		// bake into the same arrays and the second would land displaced.
+		for (const node of meshNodes) {
+			const mesh = node.getMesh()!;
+			const shared = mesh
+				.listParents()
+				.some((parent) => parent.propertyType === PropertyType.NODE && parent !== node);
+			if (shared) node.setMesh(mesh.clone());
+		}
+		for (const node of meshNodes) {
+			const wasSkinned = bakeSkinnedNode(node);
+			clearNodeParent(node);
+			if (wasSkinned) {
+				node.setMatrix(IDENTITY);
+				continue;
+			}
+			clearNodeTransform(node);
+		}
+	}
+	for (const skin of doc.getRoot().listSkins()) skin.dispose();
+	// The bone chain is inert now, and an empty node still costs bytes.
+	await doc.transform(prune({ propertyTypes: [PropertyType.NODE], keepLeaves: false }));
+}
+
+/**
+ * Merges primitives that share a material, taking the hero from 201 draw calls
+ * to 54. It also turns former primitive borders into interior edges the
+ * simplifier may collapse, but that is a small effect: the hero's achieved
+ * triangle count improves only 3.6% (152,647 to 147,118). See the task 4
+ * report — the simplifier's floor is set by attribute seams inside each part,
+ * not by the borders between parts.
+ *
+ * `join` only merges siblings, skips nodes an animation targets and skips
+ * skinned nodes, so it does real work only after `bakeToRestPose`. `keepNamed`
+ * is off deliberately: every node in the source set is named, so leaving it on
+ * would merge nothing at all.
+ */
+export async function joinByMaterial(doc: Document): Promise<{ before: number; after: number }> {
+	const before = countPrimitives(doc);
+	await doc.transform(join({ keepMeshes: false, keepNamed: false }));
+	return { before, after: countPrimitives(doc) };
 }

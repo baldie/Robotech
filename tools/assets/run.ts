@@ -10,10 +10,12 @@ import type { ModelConfig, VariantName } from './config';
 import { hashFile, writeManifest } from './manifest';
 import type { ManifestEntry } from './manifest';
 import {
+	bakeToRestPose,
 	compressGeometry,
 	compressTextures,
 	countPrimitives,
 	countTriangles,
+	joinByMaterial,
 	pruneMaps,
 	resizeTextures,
 	simplifyTo,
@@ -81,6 +83,16 @@ async function processVariant(
 	const sourceTriangles = countTriangles(doc);
 	await pruneMaps(doc, settings.keepMaps);
 	await resizeTextures(doc, settings.maxTextureSize);
+	// Baking without joining would be pure loss — the rig thrown away for no
+	// draw-call saving — and joining without baking stacks the parts on the
+	// origin. Refuse the half-configured variant rather than quietly skipping.
+	if (settings.bakePose) {
+		if (!settings.join) {
+			throw new Error(`${model.id}/${variant}: bakePose needs join; baking alone discards the rig`);
+		}
+		await bakeToRestPose(doc);
+	}
+	if (settings.join) await joinByMaterial(doc);
 	await weldVertices(doc);
 	if (settings.targetTriangles !== null) {
 		const { after } = await simplifyTo(doc, settings.targetTriangles);
