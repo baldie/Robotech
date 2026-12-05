@@ -8,6 +8,8 @@ import type { VariantConfig } from './config';
 
 const settings: VariantConfig = {
 	targetTriangles: null,
+	maxTriangles: null,
+	pivot: 'centre',
 	maxTextureSize: 1024,
 	keepMaps: ['baseColor'],
 	join: false,

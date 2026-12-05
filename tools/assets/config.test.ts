@@ -10,4 +10,12 @@ describe('config', () => {
 		expect(rig.bakePose).toBe(false);
 		expect(rig.join).toBe(false);
 	});
+
+	// Free-flying craft rotate about their middle; a base pivot would swing them
+	// about their feet.
+	it('pivots every variant about its centre', () => {
+		for (const m of MODELS) {
+			for (const v of Object.values(m.variants)) expect(v.pivot, m.id).toBe('centre');
+		}
+	});
 });

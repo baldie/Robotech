@@ -5,6 +5,17 @@ export type MapKind = 'baseColor' | 'normal' | 'metallicRoughness' | 'emissive' 
 export interface VariantConfig {
 	/** Triangle budget for simplification; null leaves the mesh alone. */
 	targetTriangles: number | null;
+	/**
+	 * Ceiling the pipeline warns above. Distinct from the target: the simplifier
+	 * overshoots a target by a margin that depends on the model, so a guard has to
+	 * compare against a ceiling, not the request. Null skips the check.
+	 */
+	maxTriangles: number | null;
+	/**
+	 * Where the model's origin sits. 'centre' for anything that flies freely;
+	 * 'base' rests it on y = 0, for a model standing on a surface.
+	 */
+	pivot: 'centre' | 'base';
 	maxTextureSize: number;
 	keepMaps: MapKind[];
 	/** Merge primitives that share a material. */
@@ -42,13 +53,16 @@ export const MODELS: ModelConfig[] = [
 		realWorldLength: 14.23,
 		variants: {
 			slice: {
-				// 90_000 was tried and is unreachable: sweeping the simplifier's error
-				// from 0.01 to 100 only moved 152,814 -> 149,809, and the floor (target
-				// 1,000) is 132,574. Hard-edged geometry with split normals leaves
-				// 1.50 verts/triangle after welding. 150_000 sits above that floor and
-				// just above the ~147k produced today, so the +/-10% check is a real
-				// guard. Whether to push lower is a quality call for David (Task 7).
-				targetTriangles: 150_000,
+				// On this model the simplifier overshoots its target by a margin that
+				// shrinks as the target rises, so a higher target means a HEAVIER
+				// model. Target -> reached: 1,000 -> 132,574 (the floor); 90,000 ->
+				// 147,118; 110,000 -> 155,447; 150,000 -> 175,803; 175,000 -> 190,527.
+				// The limiter is attribute seams inside hard-edged parts. 90,000 is
+				// kept as the leanest setting that is not pathologically aggressive;
+				// maxTriangles is the guard, since the target cannot be one.
+				targetTriangles: 90_000,
+				maxTriangles: 160_000,
+				pivot: 'centre',
 				maxTextureSize: 1024,
 				keepMaps: ['baseColor'],
 				join: true,
@@ -58,6 +72,8 @@ export const MODELS: ModelConfig[] = [
 			},
 			rig: {
 				targetTriangles: null,
+				maxTriangles: null,
+				pivot: 'centre',
 				maxTextureSize: 1024,
 				keepMaps: ['baseColor', 'normal'],
 				join: false,
@@ -74,6 +90,8 @@ export const MODELS: ModelConfig[] = [
 		variants: {
 			slice: {
 				targetTriangles: null,
+				maxTriangles: null,
+				pivot: 'centre',
 				maxTextureSize: 1024,
 				keepMaps: ['baseColor'],
 				join: false,
@@ -90,6 +108,8 @@ export const MODELS: ModelConfig[] = [
 		variants: {
 			slice: {
 				targetTriangles: 40_000,
+				maxTriangles: 45_000,
+				pivot: 'centre',
 				maxTextureSize: 1024,
 				keepMaps: ['baseColor'],
 				join: false,
@@ -106,6 +126,8 @@ export const MODELS: ModelConfig[] = [
 		variants: {
 			slice: {
 				targetTriangles: null,
+				maxTriangles: null,
+				pivot: 'centre',
 				maxTextureSize: 1024,
 				keepMaps: ['baseColor'],
 				join: false,

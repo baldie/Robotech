@@ -97,21 +97,20 @@ async function processVariant(
 	await weldVertices(doc);
 	if (settings.targetTriangles !== null) {
 		const { after } = await simplifyTo(doc, settings.targetTriangles);
-		// Missing the target is a tuning signal, not a failure: the simplifier
-		// stops once a mesh will not collapse further, whatever ratio it is
-		// asked for. Never silent, though — an unannounced 70% miss is how a
-		// model ships three times heavier than the config claims.
-		if (after > settings.targetTriangles * 1.1) {
-			const over = Math.round((after / settings.targetTriangles - 1) * 100);
+		// The simplifier overshoots its target by a model-dependent margin, so the
+		// guard is the separate maxTriangles ceiling, not the request. A warning
+		// that fires on every run gets ignored; this one stays silent until the
+		// output genuinely regresses.
+		if (settings.maxTriangles !== null && after > settings.maxTriangles) {
+			const over = Math.round((after / settings.maxTriangles - 1) * 100);
 			console.warn(
-				`assets: ${model.id}/${variant} asked for ${settings.targetTriangles} triangles, ` +
-					`reached ${after} (${over}% over). The mesh will not simplify further.`
+				`assets: ${model.id}/${variant} reached ${after} triangles, ` +
+					`${over}% over its ceiling of ${settings.maxTriangles}.`
 			);
 		}
 	}
 	await normaliseScale(doc, model.realWorldLength);
-	// Every model stands on the ground at the origin.
-	await centrePivot(doc, 'base');
+	await centrePivot(doc, settings.pivot);
 	await compressTextures(doc, settings.textureCompress);
 	await compressGeometry(doc, settings.compress);
 
