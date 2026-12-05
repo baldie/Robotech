@@ -9,12 +9,32 @@ uncredited CC-BY asset is a licence breach, and the breach is silent.
 
 ## 3D models
 
-| Asset | Author | Licence | Source |
-|---|---|---|---|
-| Veritech fighter (hero) | cho3dman | CC-BY | [Sketchfab](https://sketchfab.com/3d-models/vf-1-super-valkyrie-strike-custom-heavy-arms-1c242a54990e4820a484ccfa9c0c9ff1) |
-| Veritech fighter (fallback, unused) | Crusty Bread | CC-BY | [Sketchfab](https://sketchfab.com/3d-models/macross-veritech-fighter-second-form-1adb9a226b404ee49f4aded7a7034dd9) |
-| SDF-1 | Hakuru15 | CC-BY | [Sketchfab](https://sketchfab.com/3d-models/sdf-1-macross-356197246a82412dba845143d95685c8) |
-| Queadluun-Rau power armour | buritai | CC-BY | [Sketchfab](https://sketchfab.com/3d-models/meltrand-queadluun-rau-power-armor-36d551e360524dfa948a681c338673cf) |
+CC-BY-4.0 requires the credit be reproduced wherever the work is shared.
+These are the attribution lines the authors supplied, verbatim.
+
+### Veritech fighter (hero)
+
+`assets/source/vermillion` — CC-BY-4.0
+
+> This work is based on "VF-1 Super Valkyrie Strike - Custom Heavy Arms" (https://sketchfab.com/3d-models/vf-1-super-valkyrie-strike-custom-heavy-arms-1c242a54990e4820a484ccfa9c0c9ff1) by cho3dman (https://sketchfab.com/cho3dman) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+### Veritech fighter (fallback, unused in the slice)
+
+`assets/source/veritech` — CC-BY-4.0
+
+> This work is based on "Macross Veritech Fighter Second Form" (https://sketchfab.com/3d-models/macross-veritech-fighter-second-form-1adb9a226b404ee49f4aded7a7034dd9) by Crusty Bread (https://sketchfab.com/CrustyBread) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+### SDF-1
+
+`assets/source/sdf1` — CC-BY-4.0
+
+> This work is based on "SDF-1 Macross" (https://sketchfab.com/3d-models/sdf-1-macross-356197246a82412dba845143d95685c8) by Hakuru15 (https://sketchfab.com/Hakuru15) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+### Queadluun-Rau power armour
+
+`assets/source/meltrandi` — CC-BY-4.0
+
+> This work is based on "Meltrand Queadluun-Rau Power Armor" (https://sketchfab.com/3d-models/meltrand-queadluun-rau-power-armor-36d551e360524dfa948a681c338673cf) by buritai (https://sketchfab.com/elvio.fernandez) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
 ## Audio
 
