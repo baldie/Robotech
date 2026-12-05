@@ -3,7 +3,12 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-	{ ignores: ['dist', 'node_modules', '.vercel'] },
+	{
+		// public/ holds generated output that is committed on purpose: the asset
+		// pipeline's glTF (Decisions/0006) and the comparison page's minified
+		// viewer bundle. Linting a bundler's output says nothing about this repo.
+		ignores: ['dist', 'node_modules', '.vercel', 'public']
+	},
 	js.configs.recommended,
 	...tseslint.configs.recommended,
 	{
