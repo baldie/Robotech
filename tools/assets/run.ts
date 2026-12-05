@@ -1,7 +1,7 @@
 import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { NodeIO } from '@gltf-transform/core';
+import { Logger, NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import { MeshoptEncoder } from 'meshoptimizer';
@@ -34,6 +34,15 @@ const DEFAULT_OUT = join(REPO_ROOT, 'public/assets');
  * so copying the originals would ship every texture twice.
  */
 const COPY_EXTENSIONS = new Set(['.txt', '.md']);
+
+/**
+ * Transforms narrate themselves through the document's logger — `prune` reports
+ * every property it collected, `quantize` reports every attribute it declined
+ * to pack. All of it is correct behaviour being described, and all of it sits in
+ * front of the sanity findings, which are the output worth reading. Errors still
+ * come through.
+ */
+const QUIET = new Logger(Logger.Verbosity.ERROR);
 
 /**
  * glTF I/O with the encoders the geometry stage defers to. Draco and meshopt
@@ -96,6 +105,7 @@ async function processVariant(
 	// weldVertices must stay ahead of simplifyTo: meshoptimizer collapses edges
 	// between shared vertices, so an unwelded mesh barely reduces.
 	const doc = await io.read(sourcePath);
+	doc.setLogger(QUIET);
 	// Before anything runs: half of what this records stops existing once
 	// bakeToRestPose and joinByMaterial have been through the document.
 	const source = measureSource(doc);
@@ -146,7 +156,7 @@ async function processVariant(
 
 	// After the copy loop, so it checks what was written rather than what was
 	// meant to be.
-	findings.push(...(await checkCredit(target)));
+	findings.push(...(await checkCredit(target, sourceDir)));
 
 	const outputs = await listFiles(target);
 	let bytes = 0;

@@ -404,6 +404,28 @@ describe('checkOutput', () => {
 			).toEqual([]);
 		});
 
+		it('warns rather than passing silently when a primitive blends over four joints', () => {
+			// skinnedExtent reads JOINTS_0 only, and falls back to the node transform
+			// for anything with a second influence set. Documented is not the same as
+			// reported.
+			const doc = skinnedDoc(0);
+			const prim = doc.getRoot().listMeshes()[0]!.listPrimitives()[0]!;
+			const count = prim.getAttribute('POSITION')!.getCount();
+			prim.setAttribute(
+				'JOINTS_1',
+				doc
+					.createAccessor()
+					.setType('VEC4')
+					.setArray(new Uint16Array(count * 4))
+			);
+			const findings = only(
+				checkOutput(doc, skinnedModel, variant(), measureSource(doc), 1),
+				'skin-influences'
+			);
+			expect(findings).toHaveLength(1);
+			expect(findings[0]!.severity).toBe('warn');
+		});
+
 		it('warns when a skin needs more joints than WebGL2 guarantees uniforms for', () => {
 			// The hero's 90 bones need ~360 vertex uniform vectors; WebGL2 only
 			// guarantees 256, so on a minimum-spec device the mech never renders.
@@ -438,11 +460,37 @@ describe('checkOutput', () => {
 		const cluster = (drop: number[]) => boxDoc(CLUSTER.filter((_, i) => !drop.includes(i)));
 		const clusterModel = model({ realWorldLength: 7 });
 
+		it('says nothing about occupancy once the bounding box has already failed', () => {
+			// Both grids are anchored to their own document's bounds, so losing
+			// geometry at an extremity misaligns them and the retention figure stops
+			// meaning anything. A bounds failure is the honest signal; an occupancy
+			// number beside it would only mislead.
+			const source = measureSource(slabs(10, 0));
+			const collapsed = boxDoc([
+				{ name: 'floor', boxes: [{ centre: [0, -1, 0], size: [4, 0.5, 4] }] }
+			]);
+			const findings = checkOutput(collapsed, slabModel, variant(), source, 1);
+			expect(only(findings, 'bounds').map((f) => f.severity)).toEqual(['fail']);
+			expect(only(findings, 'occupancy')).toEqual([]);
+			expect(only(findings, 'region-occupancy')).toEqual([]);
+		});
+
+		it('warns rather than passing silently when the source filled no cells', () => {
+			// A fully skinned source snapshots nothing, because getWorldMatrix cannot
+			// place a skinned primitive. Failing open without a signal is how a check
+			// quietly stops existing.
+			const doc = boxDoc([{ name: 'hull', boxes: SLAB }]);
+			const empty = measureSource(new Document());
+			const findings = only(checkOutput(doc, model(), variant(), empty, 1), 'occupancy');
+			expect(findings).toHaveLength(1);
+			expect(findings[0]!.severity).toBe('warn');
+		});
+
 		it('reports nothing when every part is still there', () => {
 			const doc = cluster([]);
 			const findings = checkOutput(doc, clusterModel, variant(), measureSource(doc), 1);
 			expect(only(findings, 'occupancy')).toEqual([]);
-			expect(only(findings, 'part-occupancy')).toEqual([]);
+			expect(only(findings, 'region-occupancy')).toEqual([]);
 		});
 
 		it('warns when a little of the source volume is no longer covered', () => {
@@ -457,10 +505,12 @@ describe('checkOutput', () => {
 		});
 
 		it('fails when much of the source volume is no longer covered', () => {
-			// Five of the eight boxes gone: 42.5% of the source cells still covered.
+			// Three of the eight boxes gone: 67.4% of the source cells still covered.
+			// Which three matters — the five that remain still reach every extreme,
+			// so the bounding box is untouched and the occupancy check still runs.
 			const source = measureSource(cluster([]));
 			const findings = only(
-				checkOutput(cluster([0, 1, 2, 3, 4]), clusterModel, variant(), source, 1),
+				checkOutput(cluster([0, 1, 2]), clusterModel, variant(), source, 1),
 				'occupancy'
 			);
 			expect(findings).toHaveLength(1);
@@ -479,36 +529,78 @@ describe('checkOutput', () => {
 			]);
 		const slabModel = model({ realWorldLength: 10 });
 
-		it('warns about a part that lost some of its volume', () => {
+		it('warns about a region a part no longer covers', () => {
 			const source = measureSource(slabs(10, 0));
 			const findings = only(
 				checkOutput(slabs(7, -1.5), slabModel, variant(), source, 1),
-				'part-occupancy'
+				'region-occupancy'
 			);
 			expect(findings).toHaveLength(1);
 			expect(findings[0]!.severity).toBe('warn');
 			expect(findings[0]!.detail).toContain('roof');
 		});
 
-		it('fails on a part that has all but vanished', () => {
+		it('fails on a region a part has all but vacated', () => {
 			const source = measureSource(slabs(10, 0));
 			const findings = only(
 				checkOutput(slabs(2, -4), slabModel, variant(), source, 1),
-				'part-occupancy'
+				'region-occupancy'
 			);
 			expect(findings).toHaveLength(1);
 			expect(findings[0]!.severity).toBe('fail');
 			expect(findings[0]!.detail).toContain('roof');
 		});
 
+		/**
+		 * The known blindness, asserted so nobody mistakes a green run for
+		 * per-part assurance. Three panels sandwiched together across the same
+		 * footprint, less than a cell apart in y: delete the middle one and the
+		 * check says nothing, because its neighbours still cover every cell it
+		 * filled. This is why per-part collapse detection is cut — see
+		 * CutList.md. If someone later makes the check more sensitive, this test
+		 * fails and tells them the limitation has moved.
+		 */
+		const sandwich = (panels: number[]) =>
+			boxDoc(
+				panels.map((y) => ({
+					name: `panel${y}`,
+					boxes: [{ centre: [0, y, 0] as Vec3, size: [10, 0.2, 10] as Vec3 }]
+				}))
+			);
+
+		it('does not detect a panel lost between two others that occupy its cells', () => {
+			const source = measureSource(sandwich([-0.3, 0, 0.3]));
+			const findings = checkOutput(
+				sandwich([-0.3, 0.3]),
+				model({ realWorldLength: 10 }),
+				variant(),
+				source,
+				1
+			);
+			expect(only(findings, 'occupancy')).toEqual([]);
+			expect(only(findings, 'region-occupancy')).toEqual([]);
+		});
+
 		it('still names the part when the output has joined its primitives away', () => {
 			const source = measureSource(slabs(10, 0));
-			// One node, one primitive, carrying only the floor: exactly what a join
-			// followed by a collapse of the roof would leave behind.
+			// One unnamed node with one primitive: the floor, plus a single post at
+			// the roof's height. That is what a join followed by a collapse of the
+			// roof leaves behind — no primitive identity to measure, and a bounding
+			// box the post keeps intact so the occupancy check still runs. The
+			// source snapshot is the only thing left that can name the roof.
 			const joined = boxDoc([
-				{ name: 'joined', boxes: [{ centre: [0, -1, 0], size: [10, 0.5, 10] }] }
+				{
+					name: 'joined',
+					boxes: [
+						{ centre: [0, -1, 0], size: [10, 0.5, 10] },
+						{ centre: [-4.75, 1, -4.75], size: [0.5, 0.5, 0.5] }
+					]
+				}
 			]);
-			const findings = only(checkOutput(joined, slabModel, variant(), source, 1), 'part-occupancy');
+			const findings = only(
+				checkOutput(joined, slabModel, variant(), source, 1),
+				'region-occupancy'
+			);
 			expect(findings).toHaveLength(1);
 			expect(findings[0]!.detail).toContain('roof');
 		});
@@ -526,25 +618,52 @@ describe('checkCredit', () => {
 		return dir;
 	};
 
+	const CREDIT = 'CC-BY-4.0, by somebody';
+
+	/** An output directory and the source directory it was copied from. */
+	async function pair(shipped: string | null, original = CREDIT) {
+		const out = await scratch();
+		const src = await scratch();
+		await writeFile(join(src, 'license.txt'), original);
+		if (shipped === null) await writeFile(join(out, 'scene.gltf'), '{}');
+		else await writeFile(join(out, 'license.txt'), shipped);
+		return { out, src };
+	}
+
 	it('fails when the CC-BY credit is missing from the output directory', async () => {
-		const dir = await scratch();
-		await writeFile(join(dir, 'scene.gltf'), '{}');
-		const findings = await checkCredit(dir);
+		const { out, src } = await pair(null);
+		const findings = await checkCredit(out, src);
 		expect(findings).toHaveLength(1);
 		expect(findings[0]!.severity).toBe('fail');
 		expect(findings[0]!.check).toBe('credit');
 	});
 
-	it('passes when license.txt sits beside the output', async () => {
-		const dir = await scratch();
-		await writeFile(join(dir, 'license.txt'), 'CC-BY-4.0, by somebody');
-		expect(await checkCredit(dir)).toEqual([]);
+	it('passes when license.txt sits beside the output, byte for byte', async () => {
+		const { out, src } = await pair(CREDIT);
+		expect(await checkCredit(out, src)).toEqual([]);
 	});
 
 	it('fails when license.txt is empty, which credits nobody', async () => {
-		const dir = await scratch();
-		await writeFile(join(dir, 'license.txt'), '   \n');
-		const findings = await checkCredit(dir);
+		const { out, src } = await pair('    ');
+		const findings = await checkCredit(out, src);
+		expect(findings).toHaveLength(1);
+		expect(findings[0]!.severity).toBe('fail');
+	});
+
+	it('fails when the shipped credit is not the source credit verbatim', async () => {
+		// CC-BY-4.0 asks for the credit as given, not a paraphrase of it.
+		const { out, src } = await pair('CC-BY-4.0, by somebody else');
+		const findings = await checkCredit(out, src);
+		expect(findings).toHaveLength(1);
+		expect(findings[0]!.severity).toBe('fail');
+		expect(findings[0]!.detail).toContain('verbatim');
+	});
+
+	it('fails when the source has no credit to check the shipped one against', async () => {
+		const out = await scratch();
+		const src = await scratch();
+		await writeFile(join(out, 'license.txt'), CREDIT);
+		const findings = await checkCredit(out, src);
 		expect(findings).toHaveLength(1);
 		expect(findings[0]!.severity).toBe('fail');
 	});

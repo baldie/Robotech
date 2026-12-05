@@ -108,18 +108,21 @@ const OCCUPANCY_WARN = 0.95;
 const OCCUPANCY_FAIL = 0.85;
 
 /**
- * Per-part share, for parts large enough to judge. Worst legitimate figure
- * measured at this resolution: 95% (one vermillion part of 41 cells); every
- * other part of every model scored 99% or 100%.
+ * Share of one source part's own cells the output must still cover, for parts
+ * large enough to judge. Worst legitimate figure measured at this resolution:
+ * 95% (one vermillion part of 41 cells); every other part of every model scored
+ * 99% or 100%.
+ *
+ * Read the limits on `region-occupancy` before trusting a green result here.
  */
-const PART_OCCUPANCY_WARN = 0.85;
-const PART_OCCUPANCY_FAIL = 0.5;
+const REGION_OCCUPANCY_WARN = 0.85;
+const REGION_OCCUPANCY_FAIL = 0.5;
 
 /**
- * Smallest part the per-part check will judge. Below four cells the retention
- * figure is too granular to mean anything: losing one cell of two reads as 50%.
+ * Smallest part this check will judge. Below four cells the retention figure is
+ * too granular to mean anything: losing one cell of two reads as 50%.
  */
-const MIN_JUDGED_CELLS = 4;
+const MIN_JUDGED_REGION_CELLS = 4;
 
 // ---------------------------------------------------------------------------
 // Geometry walking
@@ -488,12 +491,14 @@ function checkTextures(doc: Document, cfg: VariantConfig): Finding[] {
  * is the one `stages.variants.test.ts` uses: joint world matrix times inverse
  * bind matrix, blended by each vertex's weights.
  *
- * Only the first joint/weight set is read; a primitive with JOINTS_1 falls back
- * to its node transform rather than being measured half-right.
+ * Only the first joint/weight set is read. A primitive with JOINTS_1 falls back
+ * to its node transform rather than being measured half-right, and is named in
+ * `unmeasured` so the caller can say so rather than fail open.
  */
-function skinnedExtent(doc: Document): Vec3 | null {
+function skinnedExtent(doc: Document): { extent: Vec3; unmeasured: string[] } | null {
 	const min: Vec3 = [Infinity, Infinity, Infinity];
 	const max: Vec3 = [-Infinity, -Infinity, -Infinity];
+	const unmeasured: string[] = [];
 	let measured = false;
 	const cover = (p: Vec3) => {
 		measured = true;
@@ -502,11 +507,14 @@ function skinnedExtent(doc: Document): Vec3 | null {
 			max[axis] = Math.max(max[axis], p[axis]);
 		}
 	};
-	for (const { node, prim } of trianglePrimitives(doc)) {
+	for (const { node, prim, part } of trianglePrimitives(doc)) {
 		const skin = node.getSkin();
 		const joints = prim.getAttribute('JOINTS_0');
 		const weights = prim.getAttribute('WEIGHTS_0');
 		if (!skin || !joints || !weights || prim.getAttribute('JOINTS_1')) {
+			// A skinned primitive with a second influence set is the only case worth
+			// reporting: the others are simply not skinned.
+			if (skin && prim.getAttribute('JOINTS_1')) unmeasured.push(part);
 			forEachWorldTriangle(node, prim, (a, b, c) => {
 				cover(a);
 				cover(b);
@@ -541,7 +549,7 @@ function skinnedExtent(doc: Document): Vec3 | null {
 		}
 	}
 	if (!measured) return null;
-	return [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+	return { extent: [max[0] - min[0], max[1] - min[1], max[2] - min[2]], unmeasured };
 }
 
 /** `m * p` for a column-major 4x4 matrix and a point. */
@@ -637,7 +645,17 @@ function checkExtent(
 	}
 	if (doc.getRoot().listSkins().length > 0) {
 		const skinned = skinnedExtent(doc);
-		const skinnedLongest = skinned ? longestOf(skinned) : 0;
+		const skinnedLongest = skinned ? longestOf(skinned.extent) : 0;
+		if (skinned && skinned.unmeasured.length > 0) {
+			findings.push(
+				warn(
+					'skin-influences',
+					`${skinned.unmeasured.length} primitive(s) blend across more than four joints ` +
+						`(JOINTS_1), so the skinned size check measured their node transform instead: ` +
+						`${summarise(skinned.unmeasured)}`
+				)
+			);
+		}
 		if (
 			skinnedLongest > 0 &&
 			Math.abs(skinnedLongest / model.realWorldLength - 1) > SKINNED_SCALE_TOLERANCE
@@ -667,9 +685,39 @@ function checkTriangleCeiling(doc: Document, cfg: VariantConfig): Finding[] {
 	];
 }
 
-function checkOccupancy(doc: Document, source: SourceMeasurement): Finding[] {
+/**
+ * Occupancy, in two bands: how much of the source's volume the whole output
+ * still covers, and how much of it each individual source part still covers.
+ *
+ * `boundsFailed` skips the whole check, and the dependency is not incidental.
+ * Both grids are anchored to their own document's bounding box, which is the
+ * only way the source snapshot survives `normaliseScale` and `centrePivot` —
+ * but it holds only while those two are the *only* things that moved the box.
+ * Lose geometry at an extremity and the output's box shrinks, the two grids
+ * stop describing the same space, and the retention figure becomes a number
+ * with no meaning attached. Reporting it beside a `bounds` failure would be
+ * worse than reporting nothing, so when `bounds` has already failed this stays
+ * quiet and lets the louder finding stand on its own.
+ */
+function checkOccupancy(
+	doc: Document,
+	source: SourceMeasurement,
+	boundsFailed: boolean
+): Finding[] {
+	if (boundsFailed) return [];
 	const snapshot = source.occupancy;
-	if (snapshot.cells.length === 0) return [];
+	if (snapshot.cells.length === 0) {
+		// Failing open in silence is how a check quietly stops existing. Every
+		// triangle-bearing primitive in the source was skinned, so there was
+		// nothing to snapshot and nothing below ran.
+		return [
+			warn(
+				'occupancy',
+				'the source filled no grid cells, so no occupancy comparison was made; ' +
+					'every triangle primitive in it is skinned'
+			)
+		];
+	}
 	const findings: Finding[] = [];
 	const covered = occupiedCells(doc);
 	const kept = snapshot.cells.filter((c) => covered.has(c)).length;
@@ -682,27 +730,44 @@ function checkOccupancy(doc: Document, source: SourceMeasurement): Finding[] {
 			retention < OCCUPANCY_FAIL ? fail('occupancy', detail) : warn('occupancy', detail)
 		);
 	}
+	// Named for the scale it works at, not the scale it is indexed by. The cells
+	// belong to one source part, but whether they are still covered depends on
+	// every part near them, so what this detects is a *region* of the model going
+	// empty — a limb, a wing, a joined group with space of its own.
+	//
+	// A single small part vanishing inside a joined group is NOT detected. The
+	// hero's 201 parts interpenetrate, so a neighbouring panel keeps covering the
+	// cells a lost one vacated: measured at this resolution, deleting a part
+	// outright is caught for only about one part in six (21 of 125 judged parts
+	// would read below the warn line). A finer grid does not fix it — it raises
+	// the noise floor faster than it raises the signal, with legitimate
+	// simplification error reaching 20% per part by resolution 32. Per-part
+	// collapse detection is cut; see CutList.md for the two approaches a future
+	// attempt should take instead. The mitigation in the meantime is a human eye
+	// on the comparison page, which is a far better detector of a missing panel
+	// than any of this.
 	const scored = snapshot.parts
-		.filter((part) => part.cells.length >= MIN_JUDGED_CELLS)
+		.filter((part) => part.cells.length >= MIN_JUDGED_REGION_CELLS)
 		.map((part) => ({
 			name: part.name,
 			cells: part.cells.length,
 			retention: part.cells.filter((c) => covered.has(c)).length / part.cells.length
 		}))
-		.filter((part) => part.retention < PART_OCCUPANCY_WARN)
+		.filter((part) => part.retention < REGION_OCCUPANCY_WARN)
 		.sort((a, b) => a.retention - b.retention);
 	for (const severity of ['fail', 'warn'] as const) {
 		const band = scored.filter((part) =>
 			severity === 'fail'
-				? part.retention < PART_OCCUPANCY_FAIL
-				: part.retention >= PART_OCCUPANCY_FAIL
+				? part.retention < REGION_OCCUPANCY_FAIL
+				: part.retention >= REGION_OCCUPANCY_FAIL
 		);
 		if (band.length === 0) continue;
 		findings.push({
 			severity,
-			check: 'part-occupancy',
+			check: 'region-occupancy',
 			detail:
-				`${band.length} source part(s) are no longer covered where they were: ` +
+				`${band.length} region(s) of the source are no longer covered where they were, ` +
+				`named by the part that filled them: ` +
 				summarise(band.map((p) => `${p.name} (${pct(p.retention)} of ${p.cells} cells)`))
 		});
 	}
@@ -721,13 +786,19 @@ export function checkOutput(
 	source: SourceMeasurement,
 	scaleFactor: number
 ): Finding[] {
+	// Order matters once: occupancy reads whether the bounding box checks passed,
+	// because its grid alignment depends on them. See `checkOccupancy`.
+	const extent = checkExtent(doc, model, source, scaleFactor);
+	const boundsFailed = extent.some(
+		(f) => f.severity === 'fail' && (f.check === 'bounds' || f.check === 'geometry')
+	);
 	return [
 		...checkVertexData(doc),
 		...checkTextures(doc, cfg),
 		...checkSkins(doc),
 		...checkTriangleCeiling(doc, cfg),
-		...checkExtent(doc, model, source, scaleFactor),
-		...checkOccupancy(doc, source)
+		...extent,
+		...checkOccupancy(doc, source, boundsFailed)
 	];
 }
 
@@ -736,20 +807,42 @@ const CREDIT_FILE = 'license.txt';
 
 /**
  * All four source models are CC-BY-4.0, so every processed output has to keep
- * its author's verbatim credit reachable. This is a licence obligation, which
- * is why it is a failure and not a warning.
+ * its author's *verbatim* credit reachable. Present-and-non-blank is not the
+ * obligation: the bytes have to match the source's, or the credit has been
+ * edited and the licence term is broken. This is why it is a failure and not a
+ * warning.
  */
-export async function checkCredit(dir: string): Promise<Finding[]> {
-	let text: string;
+export async function checkCredit(dir: string, sourceDir: string): Promise<Finding[]> {
+	let shipped: Buffer;
 	try {
-		text = await readFile(join(dir, CREDIT_FILE), 'utf8');
+		shipped = await readFile(join(dir, CREDIT_FILE));
 	} catch {
 		return [
 			fail('credit', `${CREDIT_FILE} is missing: CC-BY-4.0 requires the credit beside the asset`)
 		];
 	}
-	if (text.trim() === '') {
+	if (shipped.toString('utf8').trim() === '') {
 		return [fail('credit', `${CREDIT_FILE} is empty, which credits nobody`)];
+	}
+	let original: Buffer;
+	try {
+		original = await readFile(join(sourceDir, CREDIT_FILE));
+	} catch {
+		return [
+			fail(
+				'credit',
+				`the source directory has no ${CREDIT_FILE}, so the shipped credit cannot be checked against it`
+			)
+		];
+	}
+	if (!shipped.equals(original)) {
+		return [
+			fail(
+				'credit',
+				`${CREDIT_FILE} is not the source's byte for byte (${shipped.byteLength} bytes ` +
+					`against ${original.byteLength}); CC-BY-4.0 requires the credit verbatim`
+			)
+		];
 	}
 	return [];
 }

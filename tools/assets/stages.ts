@@ -62,6 +62,14 @@ export const TEXTURE_SLOT_KINDS: Readonly<Record<string, MapKind>> = {
 	occlusionTexture: 'occlusion',
 	// KHR_materials_pbrSpecularGlossiness: diffuse is the albedo under another
 	// name, and specular-glossiness is the same job as metallic-roughness.
+	//
+	// Assumption, recorded because it is a semantic judgment rather than a fact:
+	// mapping specularGlossinessTexture to 'metallicRoughness' treats the two
+	// workflows as the same slot. They are not the same encoding — one packs
+	// specular colour and glossiness, the other metalness and roughness — but
+	// they answer the same question about a surface, so a config that declines
+	// metallic-roughness means to decline specular-glossiness too. If a variant
+	// ever wants one without the other, this needs a MapKind of its own.
 	diffuseTexture: 'baseColor',
 	specularGlossinessTexture: 'metallicRoughness'
 };
