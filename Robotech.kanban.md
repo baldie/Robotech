@@ -29,12 +29,12 @@ Not now. Voxels would allow destructible cities but David dislikes the blocky
 look against a cel-shaded cartoon target. The thin slice is in space, so this
 does not need answering yet. Revisit when city combat is real.
 
-#### Model the launch deck and the hull breach
+#### Stage the launch deck
 <!-- id: task-1796441886924-8 -->
-Surfaced by the builder check. The deck (Prometheus, on the SDF-1 arm) and a
-breach you can fly into are not in any downloaded asset. Beats 2, 3 and 7 need
-them. Scope depends on whether beat 7 needs a real interior or a dark portal
-plus a cut to black - David's call. Not mechanical work.
+Breach is now a portal plane, so only the deck is left. SDF-1 is confirmed in
+attack configuration so the arm exists, but a 10k-triangle hull will not have a
+flight deck. Either model a small deck prop or stage the shot tight enough that
+a generic platform reads as one. Try the cheap option first.
 
 #### Author Veritech materials and colour blocking
 <!-- id: task-1796442792612-8 -->

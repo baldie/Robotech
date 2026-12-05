@@ -24,3 +24,4 @@ short, and say *why* rather than *what*.
 | 2026-12-04 | Weapons, missiles, attacks and damage | Out of the thin slice by David's explicit call. The slice exists to prove look, feel and control response; combat would add scope without testing any of that. | Later |
 | 2026-12-04 | Battloid and Guardian transformation | Wanted ("eventually"), but the slice only needs fighter mode to answer the feel question. | Later |
 | 2026-12-04 | Destructible environments / voxels | Only matters for city combat, which the slice does not contain. David also doubts voxels suit the cartoon look. | If it earns it |
+| 2026-12-04 | A real interior beyond the hull breach | Beat 7 becomes a trigger plane and a cut to black. Keeps the only modelling task off the slice's critical path. Costs the beat its arrival; revisit if the ending reads as abrupt in play. | Later |

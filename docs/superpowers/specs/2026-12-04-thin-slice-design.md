@@ -100,7 +100,7 @@ David said explicitly he wants the UI easy to adapt. DOM wins that outright.
 | 4 | **Free flight.** The SDF-1 is right there, enormous. Nothing is asked of the player for a few seconds. | This is the slice's actual subject. Do not rush it. |
 | 5 | **Contact.** Radar tone, HUD marker, the Queadluun-Rau crosses your view. | Objective becomes obvious without text. |
 | 6 | **Chase.** It runs for the breach along a path that keeps it visible and keeps the hull in frame. | Flight under intent rather than flight for its own sake. |
-| 7 | **Entry.** It enters the breach. You follow. Doors close behind you. Cut to black. | A clean end that implies a beginning. |
+| 7 | **Entry.** It enters the breach. You follow across a trigger plane. Doors are a sound and a flash, not geometry. Cut to black. | A clean end that implies a beginning. |
 
 **Duration:** roughly 90 seconds to 3 minutes, mostly determined by how long
 beat 4 is allowed to breathe.
@@ -217,8 +217,22 @@ affordance after beat 7, since a feel verdict means flying it a dozen times;
 and a graceful desktop-only notice for anyone opening it on a phone while touch
 is cut.
 
-**New workstream this surfaced:** the deck and the breach are geometry nobody
-has. The Veritech launches from the *Prometheus*, the carrier grafted to the
+**Beat 7 is a portal, not an interior** (David, 2026-12-04). The breach is a
+dark plane on the hull with a trigger volume; the doors closing are a sound and
+a flash; the cut to black happens before anything inside is seen. The shallow
+interior is deferred to `CutList.md`. This takes the only modelling task off
+the critical path, at the cost of ending the slice on a fade rather than an
+arrival. Revisit if the ending reads as abrupt when played.
+
+**Still outstanding: the deck.** Beats 2 and 3 launch from the Prometheus on
+the SDF-1's arm. The model is confirmed to be in attack configuration, so the
+arm exists, but a 10k-triangle hull almost certainly has no flight deck or
+catapult. Either a small deck prop is modelled, or the shot is staged tight
+enough that a generic platform reads as one. The second is cheap and probably
+enough, since the camera is behind the Veritech and moving.
+
+**Originally surfaced as a larger workstream:** the deck and the breach are
+geometry nobody has. The Veritech launches from the *Prometheus*, the carrier grafted to the
 SDF-1's arm, which canonically exists only in the attack configuration — and
 nothing says which configuration the downloaded model is in. Beat 7 needs a
 hole cut into the hull and doors that close. Neither is in the asset set,
