@@ -50,7 +50,7 @@ describe('runPipeline', () => {
 
 	it('emits one manifest entry per configured variant', async () => {
 		const out = await scratch();
-		const entries = await runPipeline({ models: ['veritech', 'sdf1'], outDir: out });
+		const { entries } = await runPipeline({ models: ['veritech', 'sdf1'], outDir: out });
 		const expected = MODELS.filter((m) => m.id === 'veritech' || m.id === 'sdf1').flatMap((m) =>
 			Object.keys(m.variants).map((v) => `${m.id}/${v}`)
 		);
@@ -61,14 +61,15 @@ describe('runPipeline', () => {
 
 	it('restricts work to the ids given in opts.models', async () => {
 		const out = await scratch();
-		const entries = await runPipeline({ models: ['sdf1'], outDir: out });
+		const { entries } = await runPipeline({ models: ['sdf1'], outDir: out });
 		expect(new Set(entries.map((e) => e.id))).toEqual(new Set(['sdf1']));
 		expect(await readdir(out)).toEqual(['manifest.json', 'sdf1']);
 	});
 
 	it('records facts measured on the veritech output', async () => {
 		const out = await scratch();
-		const [entry] = await runPipeline({ models: ['veritech'], outDir: out });
+		const { entries } = await runPipeline({ models: ['veritech'], outDir: out });
+		const [entry] = entries;
 		// veritech is under its triangle budget, so the output matches the source.
 		expect(entry?.sourceTriangles).toBe(19669);
 		expect(entry?.triangles).toBe(19669);
@@ -78,17 +79,61 @@ describe('runPipeline', () => {
 
 	it('records the output facts, not the source facts, for a simplified model', async () => {
 		const out = await scratch();
-		const [entry] = await runPipeline({ models: ['meltrandi'], outDir: out });
+		const [entry] = (await runPipeline({ models: ['meltrandi'], outDir: out })).entries;
 		expect(entry?.sourceTriangles).toBe(473542);
 		expect(entry?.triangles).toBeLessThan(44000);
-		// pruneMaps drops all but the baseColor maps; the manifest must agree.
-		expect(entry?.images).toBeLessThan(3);
+		// pruneMaps drops all but the baseColor maps, extension slots included:
+		// the albedo lives on KHR_materials_pbrSpecularGlossiness as diffuseTexture
+		// and is the only map that survives keepMaps ['baseColor'].
+		expect(entry?.images).toBe(1);
 		expect(entry?.images).toBe(entry?.outputs.filter((o) => o.endsWith('.webp')).length);
+	});
+
+	/**
+	 * Carried from task 3's review: the unit tests only prove the texture stages
+	 * never *create* a texture. veritech has no images at all, and a glTF that
+	 * declares a texture extension it does not use is refused outright by some
+	 * loaders, so this asserts on the bytes that ship.
+	 */
+	it('ships veritech with no images and no texture extension', async () => {
+		const out = await scratch();
+		await runPipeline({ models: ['veritech'], outDir: out });
+		const gltf = JSON.parse(
+			await readFile(join(out, 'veritech', 'slice', 'scene.gltf'), 'utf8')
+		) as { images?: unknown[]; extensionsUsed?: string[]; extensionsRequired?: string[] };
+		expect(gltf.images).toBeUndefined();
+		expect(gltf.extensionsUsed ?? []).not.toContain('EXT_texture_webp');
+		expect(gltf.extensionsRequired ?? []).not.toContain('EXT_texture_webp');
+	});
+
+	/**
+	 * The plan's standing risk, asserted on the real pipeline rather than on a
+	 * hand-composed document: `join` only merges siblings and skips skinned
+	 * nodes, so joining before baking would merge nothing at all and leave the
+	 * 201 parts stacked on the origin. Both numbers below are only reachable
+	 * from bake-then-join.
+	 */
+	it('bakes the hero before it joins it', async () => {
+		const out = await scratch();
+		const { entries } = await runPipeline({ models: ['vermillion'], outDir: out });
+		const slice = entries.find((e) => e.variant === 'slice');
+		expect(slice?.primitives).toBe(54);
+		expect(slice?.triangles).toBe(147_118);
+		// The rig keeps all 201, which is what makes the slice figure meaningful.
+		expect(entries.find((e) => e.variant === 'rig')?.primitives).toBe(201);
+	});
+
+	it('returns a findings record for every variant it processed', async () => {
+		const out = await scratch();
+		const { entries, findings } = await runPipeline({ models: ['veritech', 'sdf1'], outDir: out });
+		expect(findings.map((f) => `${f.id}/${f.variant}`)).toEqual(
+			entries.map((e) => `${e.id}/${e.variant}`)
+		);
 	});
 
 	it('copies the CC-BY credit beside the output', async () => {
 		const out = await scratch();
-		const [entry] = await runPipeline({ models: ['veritech'], outDir: out });
+		const [entry] = (await runPipeline({ models: ['veritech'], outDir: out })).entries;
 		expect(entry?.outputs).toContain('license.txt');
 	});
 

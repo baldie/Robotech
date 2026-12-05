@@ -44,12 +44,50 @@ const CLEAR: Record<MapKind, (m: Material) => void> = {
 	occlusion: (m) => void m.setOcclusionTexture(null)
 };
 
-/** Removes texture slots not in `keep`, then drops textures nothing references. */
+/**
+ * Which `MapKind` each texture slot belongs to, keyed by the name the property
+ * graph gives the edge. Extension slots are in here too: the core five are not
+ * the whole story, and before this map existed `keepMaps: ['baseColor']` still
+ * shipped meltrandi's 366 KB `specularGlossinessTexture`, because the slot
+ * belongs to `KHR_materials_pbrSpecularGlossiness` rather than to the material.
+ *
+ * A slot missing from here is left alone rather than guessed at — see
+ * `pruneMaps` — and `checkOutput` warns about it, which is the signal to add it.
+ */
+export const TEXTURE_SLOT_KINDS: Readonly<Record<string, MapKind>> = {
+	baseColorTexture: 'baseColor',
+	normalTexture: 'normal',
+	metallicRoughnessTexture: 'metallicRoughness',
+	emissiveTexture: 'emissive',
+	occlusionTexture: 'occlusion',
+	// KHR_materials_pbrSpecularGlossiness: diffuse is the albedo under another
+	// name, and specular-glossiness is the same job as metallic-roughness.
+	diffuseTexture: 'baseColor',
+	specularGlossinessTexture: 'metallicRoughness'
+};
+
+/**
+ * Removes texture slots not in `keep`, then drops textures nothing references.
+ *
+ * Extension slots go through the property graph rather than through typed
+ * setters, because every extension spells its own, and a slot whose kind is
+ * unknown is kept: deleting a texture on a guess is worse than shipping it, and
+ * `checkOutput` raises a warning for anything retained that `keep` did not ask
+ * for.
+ */
 export async function pruneMaps(doc: Document, keep: MapKind[]): Promise<void> {
 	const kept = new Set(keep);
+	const graph = doc.getGraph();
 	for (const material of doc.getRoot().listMaterials()) {
 		for (const kind of Object.keys(SLOTS) as MapKind[]) {
 			if (!kept.has(kind) && SLOTS[kind](material)) CLEAR[kind](material);
+		}
+		for (const extension of material.listExtensions()) {
+			for (const edge of graph.listChildEdges(extension)) {
+				if (edge.getChild().propertyType !== PropertyType.TEXTURE) continue;
+				const kind = TEXTURE_SLOT_KINDS[edge.getName()];
+				if (kind && !kept.has(kind)) edge.dispose();
+			}
 		}
 	}
 	for (const texture of doc.getRoot().listTextures()) {

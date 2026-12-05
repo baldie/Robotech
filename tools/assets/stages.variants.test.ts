@@ -288,6 +288,38 @@ describe('bakeToRestPose', () => {
 		// Joint 0 translates by [3, 0, 0] and its inverse bind matrix is identity.
 		expect(getBounds(node).min[0]).toBeCloseTo(3, 5);
 	});
+
+	/**
+	 * The guard covers joints only. A plain mesh node nested under another mesh
+	 * node that was already baked would still mis-bake: clearing the first
+	 * node's parent and transform changes the second's world matrix, and nothing
+	 * here notices. No model in the source set nests mesh nodes, which is why
+	 * the narrower guard is what exists.
+	 */
+	it('refuses to bake when a mesh node is an ancestor of a joint', async () => {
+		const doc = new Document();
+		const scene = doc.createScene();
+		const mesh = () =>
+			doc.createMesh().addPrimitive(
+				doc.createPrimitive().setAttribute(
+					'POSITION',
+					doc
+						.createAccessor()
+						.setType('VEC3')
+						.setArray(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]))
+				)
+			);
+		// Hoisting 'shoulder' would move 'bone' with it, so the skinned part below
+		// would bake against a joint tree that has already shifted.
+		const bone = doc.createNode('bone').setTranslation([2, 0, 0]);
+		const shoulder = doc.createNode('shoulder').setMesh(mesh()).setTranslation([0, 5, 0]);
+		shoulder.addChild(bone);
+		scene.addChild(shoulder);
+		scene.addChild(
+			doc.createNode('skinned').setMesh(mesh()).setSkin(doc.createSkin().addJoint(bone))
+		);
+		await expect(bakeToRestPose(doc)).rejects.toThrow(/'shoulder' is an ancestor of joint 'bone'/);
+	});
 });
 
 describe('joinByMaterial', () => {

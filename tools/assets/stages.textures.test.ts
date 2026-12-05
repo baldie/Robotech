@@ -1,4 +1,5 @@
 import { Document } from '@gltf-transform/core';
+import { KHRMaterialsPBRSpecularGlossiness } from '@gltf-transform/extensions';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { compressTextures, pruneMaps, resizeTextures } from './stages';
@@ -49,6 +50,48 @@ describe('pruneMaps', () => {
 		doc.createMaterial();
 		await pruneMaps(doc, ['baseColor']);
 		expect(doc.getRoot().listTextures()).toHaveLength(0);
+	});
+
+	/**
+	 * meltrandi's albedo and its specular-glossiness map both live on
+	 * KHR_materials_pbrSpecularGlossiness rather than on the material, so the
+	 * five core slots do not see either of them. Before this, keepMaps
+	 * ['baseColor'] still shipped a 366 KB specularGlossinessTexture.
+	 */
+	async function docWithSpecularGlossiness() {
+		const doc = new Document();
+		const image = await png(8, 8);
+		const tex = (name: string) =>
+			doc.createTexture(name).setImage(image).setMimeType('image/png').setURI(`${name}.png`);
+		const specGloss = doc.createExtension(KHRMaterialsPBRSpecularGlossiness);
+		const slots = specGloss
+			.createPBRSpecularGlossiness()
+			.setDiffuseTexture(tex('diffuse'))
+			.setSpecularGlossinessTexture(tex('specGloss'));
+		const material = doc.createMaterial('painted');
+		material.setExtension('KHR_materials_pbrSpecularGlossiness', slots);
+		return { doc, slots };
+	}
+
+	it('drops an extension specular-glossiness slot keepMaps did not ask for', async () => {
+		const { doc, slots } = await docWithSpecularGlossiness();
+		await pruneMaps(doc, ['baseColor']);
+		expect(slots.getSpecularGlossinessTexture()).toBeNull();
+		// diffuse is the albedo under another name, so baseColor keeps it.
+		expect(slots.getDiffuseTexture()).not.toBeNull();
+		expect(
+			doc
+				.getRoot()
+				.listTextures()
+				.map((t) => t.getName())
+		).toEqual(['diffuse']);
+	});
+
+	it('keeps an extension slot keepMaps did ask for', async () => {
+		const { doc, slots } = await docWithSpecularGlossiness();
+		await pruneMaps(doc, ['baseColor', 'metallicRoughness']);
+		expect(slots.getSpecularGlossinessTexture()).not.toBeNull();
+		expect(doc.getRoot().listTextures()).toHaveLength(2);
 	});
 });
 

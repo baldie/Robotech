@@ -9,6 +9,8 @@ import { MODELS } from './config';
 import type { ModelConfig, VariantName } from './config';
 import { hashFile, writeManifest } from './manifest';
 import type { ManifestEntry } from './manifest';
+import { checkCredit, checkOutput, measureSource } from './sanity';
+import type { Finding } from './sanity';
 import { centrePivot, normaliseScale } from './scale';
 import {
 	bakeToRestPose,
@@ -59,12 +61,25 @@ async function listFiles(dir: string, prefix = ''): Promise<string[]> {
 	return out.sort();
 }
 
+/** Everything one variant's sanity checks had to say about it. */
+export interface VariantFindings {
+	id: string;
+	variant: VariantName;
+	findings: Finding[];
+}
+
+export interface PipelineResult {
+	entries: ManifestEntry[];
+	/** One record per variant, in the order the variants were processed. */
+	findings: VariantFindings[];
+}
+
 async function processVariant(
 	io: NodeIO,
 	model: ModelConfig,
 	variant: VariantName,
 	outDir: string
-): Promise<ManifestEntry> {
+): Promise<{ entry: ManifestEntry; findings: Finding[] }> {
 	const settings = model.variants[variant];
 	if (!settings) throw new Error(`${model.id} has no ${variant} variant`);
 	const sourcePath = join(REPO_ROOT, model.source);
@@ -81,7 +96,9 @@ async function processVariant(
 	// weldVertices must stay ahead of simplifyTo: meshoptimizer collapses edges
 	// between shared vertices, so an unwelded mesh barely reduces.
 	const doc = await io.read(sourcePath);
-	const sourceTriangles = countTriangles(doc);
+	// Before anything runs: half of what this records stops existing once
+	// bakeToRestPose and joinByMaterial have been through the document.
+	const source = measureSource(doc);
 	await pruneMaps(doc, settings.keepMaps);
 	await resizeTextures(doc, settings.maxTextureSize);
 	// Baking without joining would be pure loss — the rig thrown away for no
@@ -109,10 +126,11 @@ async function processVariant(
 			);
 		}
 	}
-	await normaliseScale(doc, model.realWorldLength);
+	const scaleFactor = await normaliseScale(doc, model.realWorldLength);
 	await centrePivot(doc, settings.pivot);
 	await compressTextures(doc, settings.textureCompress);
 	await compressGeometry(doc, settings.compress);
+	const findings = checkOutput(doc, model, settings, source, scaleFactor);
 
 	// Start clean so files from an earlier run (or config) never linger.
 	await rm(target, { recursive: true, force: true });
@@ -126,6 +144,10 @@ async function processVariant(
 		}
 	}
 
+	// After the copy loop, so it checks what was written rather than what was
+	// meant to be.
+	findings.push(...(await checkCredit(target)));
+
 	const outputs = await listFiles(target);
 	let bytes = 0;
 	for (const rel of outputs) bytes += (await stat(join(target, rel))).size;
@@ -135,24 +157,27 @@ async function processVariant(
 	// page reads them, and sourceTriangles is what the reduction is measured
 	// against.
 	return {
-		id: model.id,
-		variant,
-		source: model.source,
-		sourceHash: await hashFile(sourcePath),
-		outputs,
-		bytes,
-		sourceTriangles,
-		triangles: countTriangles(doc),
-		primitives: countPrimitives(doc),
-		images: doc.getRoot().listTextures().length,
-		settings
+		entry: {
+			id: model.id,
+			variant,
+			source: model.source,
+			sourceHash: await hashFile(sourcePath),
+			outputs,
+			bytes,
+			sourceTriangles: source.triangles,
+			triangles: countTriangles(doc),
+			primitives: countPrimitives(doc),
+			images: doc.getRoot().listTextures().length,
+			settings
+		},
+		findings
 	};
 }
 
 export async function runPipeline(opts: {
 	models?: string[];
 	outDir: string;
-}): Promise<ManifestEntry[]> {
+}): Promise<PipelineResult> {
 	const sourceRoot = resolve(REPO_ROOT, 'assets/source');
 	const rel = relative(sourceRoot, resolve(opts.outDir));
 	if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) {
@@ -165,17 +190,40 @@ export async function runPipeline(opts: {
 	const models = MODELS.filter((m) => !wanted || wanted.includes(m.id));
 	const io = await createIO();
 	const entries: ManifestEntry[] = [];
+	const findings: VariantFindings[] = [];
 	for (const model of models) {
 		for (const variant of Object.keys(model.variants) as VariantName[]) {
-			entries.push(await processVariant(io, model, variant, opts.outDir));
+			const result = await processVariant(io, model, variant, opts.outDir);
+			entries.push(result.entry);
+			findings.push({ id: model.id, variant, findings: result.findings });
 		}
 	}
 	await writeManifest(entries, join(opts.outDir, 'manifest.json'));
-	return entries;
+	return { entries, findings };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-	const entries = await runPipeline({ outDir: DEFAULT_OUT });
+	const { entries, findings } = await runPipeline({ outDir: DEFAULT_OUT });
 	const total = entries.reduce((sum, e) => sum + e.bytes, 0);
 	console.log(`assets: ${entries.length} variants, ${total} bytes -> ${DEFAULT_OUT}`);
+
+	// Warnings are printed and the run goes on; a failure means the output is
+	// broken, not merely suspect, so the command stops being green. Nothing is
+	// deleted: a broken output is easier to look at than to imagine.
+	let failed = 0;
+	for (const { id, variant, findings: list } of findings) {
+		for (const finding of list) {
+			const line = `assets: ${finding.severity} ${id}/${variant} [${finding.check}] ${finding.detail}`;
+			if (finding.severity === 'fail') {
+				failed++;
+				console.error(line);
+			} else {
+				console.warn(line);
+			}
+		}
+	}
+	if (failed > 0) {
+		console.error(`assets: ${failed} sanity check(s) failed.`);
+		process.exitCode = 1;
+	}
 }

@@ -42,6 +42,16 @@ export interface ModelConfig {
 	 * could be reached.
 	 */
 	realWorldLength: number;
+	/**
+	 * The axis `realWorldLength` is expected to land on, measured on the asset as
+	 * it ships. Canon gives a figure and names which dimension it is, but nothing
+	 * guarantees the model was built with that dimension along the same axis — so
+	 * this is pinned per model and checked, not inferred. Getting it wrong scales
+	 * the whole model by the ratio between two of its dimensions: a VF-1 with
+	 * fully extended wings has a 14.78 m wingspan against a 14.23 m length, so a
+	 * model swap could be mis-scaled by 4% in silence. See `checkOutput`.
+	 */
+	longestAxis: 'x' | 'y' | 'z';
 	variants: Partial<Record<VariantName, VariantConfig>>;
 }
 
@@ -51,6 +61,7 @@ export const MODELS: ModelConfig[] = [
 		id: 'vermillion',
 		source: 'assets/source/vermillion/scene.gltf',
 		realWorldLength: 14.23,
+		longestAxis: 'z',
 		variants: {
 			slice: {
 				// On this model the simplifier overshoots its target by a margin that
@@ -87,6 +98,7 @@ export const MODELS: ModelConfig[] = [
 		id: 'sdf1',
 		source: 'assets/source/sdf1/scene.gltf',
 		realWorldLength: 1210,
+		longestAxis: 'y',
 		variants: {
 			slice: {
 				targetTriangles: null,
@@ -105,6 +117,7 @@ export const MODELS: ModelConfig[] = [
 		id: 'meltrandi',
 		source: 'assets/source/meltrandi/scene.gltf',
 		realWorldLength: 16.75,
+		longestAxis: 'y',
 		variants: {
 			slice: {
 				targetTriangles: 40_000,
@@ -123,6 +136,7 @@ export const MODELS: ModelConfig[] = [
 		id: 'veritech',
 		source: 'assets/source/veritech/scene.gltf',
 		realWorldLength: 14.23,
+		longestAxis: 'z',
 		variants: {
 			slice: {
 				targetTriangles: null,
