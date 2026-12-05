@@ -8,6 +8,33 @@
 
 ## To Do
 
+#### Hero skeleton may not render on low-end GPUs (90 bones)
+<!-- id: task-1796447894029-1 -->
+Found while probing Babylon's headless loader for the asset pipeline, not by
+looking for it.
+
+Babylon warns on both vermillion variants: the hero's skeleton has 90 bones,
+which needs about 360 vertex uniform vectors when bone matrices are stored as
+vertex uniforms. WebGL2 / GL ES 3.0 only guarantees a minimum
+MAX_VERTEX_UNIFORM_VECTORS of 256. On a device at that minimum the mech
+silently fails to render - no error, no fallback, just an invisible mech.
+
+That is a direct hit on the CONSTITUTION.md section 4 bar: a friend clicks a
+link on an unknown device and is playing within seconds. It is also section 7's
+"adverse-condition failures" category, which is mine to report and not David's
+to notice.
+
+Fix is one line wherever the game loads a skinned model:
+    skeleton.useTextureToStoreBoneMatrices = true
+It belongs in the game's model loader, not the asset pipeline, which is why it
+is a card and not a pipeline task. Do it when the hero is first loaded into a
+scene - the flight core plan.
+
+Verify on a device reporting a low uniform-vector limit, or by clamping the
+limit in a test. Task 6 of the asset pipeline is being told to surface
+Babylon's own load warnings as sanity findings, so this class of problem gets
+caught automatically from then on.
+
 #### Tracer bullet — thin end-to-end playable run
 <!-- id: task-1796432836374-2 -->
 
