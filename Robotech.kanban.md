@@ -6,6 +6,48 @@
 
 ## Needs David
 
+#### Vite's bundle output and the game's models share the /assets/ namespace
+<!-- id: task-1796488518094-0 -->
+Found while verifying that a Vercel preview would actually serve the processed
+models. The deploy works â€” `dist/assets/` carries all 71 files, 13,582,410
+bytes, `license.txt` included. But it carries them **mixed in with Vite's own
+bundle output**:
+
+```
+dist/assets/
+  index-DF7DGSLs.css          <- Vite
+  basisTextureLoader-*.js     <- Vite
+  manifest.json               <- ours
+  meltrandi/ sdf1/ veritech/ vermillion/   <- ours
+```
+
+Vite's default `build.assetsDir` is `assets`, and the pipeline's output is
+served from `/assets/` too. Nothing collides today, and no name is at risk of
+colliding soon, so **this is a latent hazard rather than a live bug.**
+
+**Why it is worth your call rather than mine.** It decides asset URLs for the
+whole game, which is wider than the task that found it (`CONSTITUTION.md` Â§2),
+and Â§8 names the asset pipeline as a foundational cost that is cheap to settle
+once and brutal to retrofit across every screen. It is also cheap right now and
+gets steadily less cheap: the manifest, the loader paths and the comparison page
+all bake these URLs in.
+
+Two fixes, both small:
+
+| | Change Vite's `assetsDir` | Move our output to `public/models/` |
+|---|---|---|
+| Touches | `vite.config.ts`, one line | `config.ts`, the manifest, `.gitignore`, `.prettierignore`, every loader path |
+| Our asset URLs | unchanged (`/assets/...`) | all change |
+| Reads naturally | `/build/` for bundler output | `/models/` for models |
+
+**Recommendation: change Vite's `assetsDir`** (to `build` or `bundle`). It is
+one line, nothing references those hashed filenames by name, and it leaves our
+asset URLs â€” already written into a committed manifest â€” alone.
+
+Not done unilaterally because the blast radius is wider than the task, and
+because it could not be independently reviewed while the account was out of
+usage credits. Either option is reversible.
+
 ## To Do
 
 #### Game depends on cdn.babylonjs.com to show any mech
