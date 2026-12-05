@@ -1,7 +1,10 @@
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { describe, expect, it } from 'vitest';
 import { MODELS } from '../config';
+import { QUIET } from './build';
 import {
 	bakeToRestPose,
 	joinByMaterial,
@@ -19,6 +22,8 @@ import {
 	samplePart
 } from './deviation';
 import type { PartSurface, Vec3 } from './deviation';
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 /** A triangle as a part, from three corners. */
 const triangle = (name: string, a: Vec3, b: Vec3, c: Vec3): PartSurface => ({
@@ -132,16 +137,22 @@ describe('the hero', () => {
 		const hero = MODELS.find((m) => m.id === 'vermillion')!;
 		const settings = hero.variants.slice!;
 		const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+		// Joined to the repo root like build.ts does, rather than read relative to
+		// whatever directory vitest happened to start in.
+		const sourcePath = join(REPO_ROOT, hero.source);
 
-		const source = await io.read(hero.source);
+		const source = await io.read(sourcePath);
+		source.setLogger(QUIET);
 		const sourceParts = readPartSurfaces(source);
 		const scale = longestAxisOf(sourceParts);
 		expect(sourceParts).toHaveLength(200);
 
 		/** The hero through the geometry stages, at a triangle target or without one. */
 		const run = async (target: number | null) => {
-			const doc = await io.read(hero.source);
-			doc.setLogger(source.getLogger());
+			const doc = await io.read(sourcePath);
+			// `prune` narrates every property it collects. Four rungs of that is
+			// forty lines of correct behaviour burying anything worth reading.
+			doc.setLogger(QUIET);
 			await pruneMaps(doc, settings.keepMaps);
 			await resizeTextures(doc, settings.maxTextureSize);
 			await bakeToRestPose(doc);

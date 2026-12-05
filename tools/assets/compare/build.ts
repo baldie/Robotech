@@ -30,7 +30,7 @@
  */
 import { copyFile, mkdir, mkdtemp, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { basename, dirname, extname, join, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Logger } from '@gltf-transform/core';
 import type { Document, NodeIO } from '@gltf-transform/core';
@@ -68,8 +68,12 @@ export const COMPARE_DIR = join(REPO_ROOT, 'public/compare');
 /** Companion files carried beside the glTF, matching the shipping pipeline. */
 const COPY_EXTENSIONS = new Set(['.txt', '.md']);
 
-/** Transform chatter is correct behaviour being narrated; errors still print. */
-const QUIET = new Logger(Logger.Verbosity.ERROR);
+/**
+ * Transform chatter is correct behaviour being narrated; errors still print.
+ * Exported so the tests silence the same way the build does, rather than
+ * inventing a second answer to the same question.
+ */
+export const QUIET = new Logger(Logger.Verbosity.ERROR);
 
 // ---------------------------------------------------------------------------
 // Candidates
@@ -92,6 +96,15 @@ export interface Candidate {
 	primitives: number;
 	/** The source parts whose surface moved furthest, worst first. Empty unless asked for. */
 	highlights: Highlight[];
+	/**
+	 * Whether the distortion measurement was asked for and ran.
+	 *
+	 * Without this, a measurement that failed and a measurement that was never
+	 * requested both arrive as an empty list, and the page renders both as
+	 * *nothing* — a silence the reader cannot tell from the deliberate silence on
+	 * the non-hero rows. Absence is the worst way to report a broken check.
+	 */
+	distortionMeasured: boolean;
 }
 
 /** A source part worth looking at, with where to look in the candidate's own frame. */
@@ -297,7 +310,11 @@ async function buildOne(
 	await compressTextures(doc, settings.textureCompress);
 	await compressGeometry(doc, settings.compress);
 
-	// Start clean so a rung renamed or retuned leaves nothing behind.
+	// Start clean so a rung renamed or retuned leaves nothing behind — but only
+	// ever inside a directory this tool owns. `outDir` comes from the caller, and
+	// a recursive delete down the wrong path is not a mistake you get to make
+	// twice.
+	assertDeletable(target);
 	await rm(target, { recursive: true, force: true });
 	await mkdir(target, { recursive: true });
 	const written = join(target, basename(sourcePath));
@@ -323,6 +340,7 @@ async function buildOne(
 		primitives: countPrimitives(doc),
 		bytes: await directoryBytes(target),
 		settings,
+		distortionMeasured: highlightCount > 0,
 		highlights: deviations.map((d) => ({
 			...d,
 			marker: [
@@ -333,6 +351,22 @@ async function buildOne(
 			markerRadius: place.scale * d.radius
 		}))
 	};
+}
+
+/**
+ * Refuses to delete anything outside the two places candidates are ever
+ * written: `public/compare/`, and a temporary directory, which is where the
+ * tests put them.
+ */
+export function assertDeletable(target: string): void {
+	const inside = (root: string) => {
+		const rel = relative(resolve(root), resolve(target));
+		return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
+	};
+	if (inside(COMPARE_DIR) || inside(tmpdir())) return;
+	throw new Error(
+		`refusing to delete '${target}': candidates are only written under ${COMPARE_DIR} or a temp directory`
+	);
 }
 
 /** The worst `count` parts by deviation from this candidate's surface. */
@@ -470,8 +504,33 @@ export interface CompareRow {
 	realWorldLength: number;
 	sourceTriangles: number;
 	dimension: 'triangles' | 'textures' | 'none';
+	/**
+	 * One sentence of measured context for this row, shown under the heading.
+	 * For something the numbers on the cells do not say on their own — a
+	 * conclusion that needs two cells compared to see. Optional, and absent on
+	 * rows where nothing was measured.
+	 */
+	note?: string;
 	candidates: (Candidate & { caption: string; shipsToday: boolean })[];
 }
+
+/**
+ * Measured, from the committed `index.json`: `Object_335`'s p95 deviation is
+ * `0.0042766363099367415` at target triangle counts 1,000, 90,000 and 150,000 —
+ * bit-identical, not merely close. The part is at the simplifier's own error
+ * ceiling (`SIMPLIFY_ERROR = 0.01`), which is a separate limit from the triangle
+ * target, so once a part hits it a larger budget cannot move it. Spending
+ * triangles past 90,000 improves the parts *behind* the worst one, never the
+ * worst one. Stated here rather than in a comment because it is the row's whole
+ * argument and David is the one who has to read it.
+ */
+const ROW_NOTES: Record<string, string> = {
+	vermillion:
+		'Measured: the worst-deviating part is identical at 90,000 and 150,000 triangles ' +
+		'(p95 0.428% of model length, to the last digit) because it has reached the ' +
+		"simplifier's error ceiling, not its triangle budget. Triangles spent past 90,000 " +
+		'improve the parts behind it, not the worst case.'
+};
 
 export interface CompareIndex {
 	/** Where the decoders were put, relative to the site root. */
@@ -485,8 +544,20 @@ export interface CompareIndex {
 	rows: CompareRow[];
 }
 
-/** Two `VariantConfig`s with the same values in the same keys. */
-function sameSettings(a: VariantConfig, b: VariantConfig): boolean {
+/**
+ * Two `VariantConfig`s with the same values in the same keys.
+ *
+ * This decides the SHIPS TODAY badge, which is the most decision-relevant label
+ * on the page — and it fails *silently and invisibly*: a wrong `false` renders
+ * as a missing badge, which reads as "none of these ships today" rather than as
+ * a bug. Exported so the tests can hold it to that.
+ *
+ * Primitives and arrays of primitives, which is everything `VariantConfig`
+ * holds today. Anything nested added later would compare by identity and this
+ * would start returning `false`, so the tests assert the keys it covers as well
+ * as its answers.
+ */
+export function sameSettings(a: VariantConfig, b: VariantConfig): boolean {
 	const keys = [...new Set([...Object.keys(a), ...Object.keys(b)])] as (keyof VariantConfig)[];
 	return keys.every((key) => {
 		const x = a[key];
@@ -576,6 +647,7 @@ export async function buildComparePage(outDir = COMPARE_DIR): Promise<CompareInd
 			realWorldLength: model.realWorldLength,
 			sourceTriangles: source,
 			dimension: ladderDimension(ladder),
+			...(ROW_NOTES[id] ? { note: ROW_NOTES[id] } : {}),
 			candidates: candidates.map((c) => ({
 				...c,
 				caption: rungCaption(c.settings, ladder),

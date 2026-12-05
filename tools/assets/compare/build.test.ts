@@ -1,13 +1,27 @@
-import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { afterAll, describe, expect, it } from 'vitest';
 import { MODELS } from '../config';
 import type { VariantConfig } from '../config';
+import { hashFile } from '../manifest';
 import { countTriangles } from '../stages';
-import { buildCandidates } from './build';
+import {
+	assertDeletable,
+	buildCandidates,
+	COMPARE_DIR,
+	ladderDimension,
+	QUALITY_LADDER,
+	sameSettings
+} from './build';
+
+// Resolved from this file, not from the working directory: vitest's cwd is not
+// something a test should depend on.
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 
 // veritech throughout: 1.1 MB of source, 19,669 triangles, zero images. It is
 // the only model in the set a test can build several times without the suite
@@ -114,5 +128,207 @@ describe('buildCandidates', () => {
 		for (const rel of await listFiles(out)) bytes += (await stat(join(out, rel))).size;
 		expect(bytes).toBeGreaterThan(0);
 		expect(candidate.bytes).toBe(bytes);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// The claim the whole page rests on
+// ---------------------------------------------------------------------------
+
+describe('the shipping rung', () => {
+	/**
+	 * `buildOne` composes the pipeline stages by hand because `processVariant` is
+	 * module-private and does three things a candidate must not do — write to the
+	 * shipping directory, add a manifest entry, and run sanity checks against
+	 * thresholds a degraded candidate is meant to breach. The plan mandated that
+	 * composition and the mandate stands.
+	 *
+	 * What it leaves open is drift. If `processVariant` gains or reorders a
+	 * stage, this file diverges in silence and the page then shows David
+	 * candidates that are **not what ships** — which makes the page worse than
+	 * useless, because it looks authoritative. Byte-for-byte reproduction was the
+	 * evidence that the composition is right, and it was prose.
+	 *
+	 * Built fresh into a temp directory rather than compared against the
+	 * committed `public/compare/`, for two reasons: it exercises the composition
+	 * instead of comparing two files that were written by the same run, and it
+	 * survives `public/compare/` being deleted once the rungs are picked
+	 * (board card `task-1796470638192-2`). `public/assets/` is permanent
+	 * (Decisions/0006).
+	 */
+	it('reproduces the shipping slice byte for byte', async () => {
+		const hero = MODELS.find((m) => m.id === 'vermillion')!;
+		const shipped = hero.variants.slice!;
+		const out = await outDir();
+
+		const [candidate] = await buildCandidates(hero, [shipped], {
+			outDir: out,
+			budgetBytes: 0
+		});
+		expect(candidate).toBeDefined();
+
+		const built = join(out, 'vermillion', candidate!.label);
+		const ships = join(REPO_ROOT, 'public/assets/vermillion/slice');
+		// Every file, not just the glTF: the buffer is where a reordered stage
+		// would actually show up.
+		expect(await listFiles(built)).toEqual(await listFiles(ships));
+		for (const name of await listFiles(built)) {
+			expect(`${name} ${await hashFile(join(built, name))}`).toBe(
+				`${name} ${await hashFile(join(ships, name))}`
+			);
+		}
+		// And the figures the page prints are the manifest's figures.
+		expect(candidate!.triangles).toBe(147_118);
+		expect(candidate!.settings.targetTriangles).toBe(90_000);
+	});
+});
+
+// ---------------------------------------------------------------------------
+// The SHIPS TODAY badge
+// ---------------------------------------------------------------------------
+
+describe('sameSettings', () => {
+	// This decides the badge, and it fails invisibly: a wrong `false` renders as
+	// a *missing* badge, which reads as "none of these ships today" rather than
+	// as a bug.
+	const base = MODELS.find((m) => m.id === 'vermillion')!.variants.slice!;
+
+	it('holds for a structurally equal copy', () => {
+		// structuredClone rather than a spread, so this fails the day a nested
+		// object joins VariantConfig and the shallow comparison starts comparing
+		// by identity.
+		for (const model of MODELS) {
+			const shipped = model.variants.slice;
+			if (!shipped) continue;
+			expect(sameSettings(shipped, structuredClone(shipped))).toBe(true);
+		}
+	});
+
+	it('separates rungs that differ in one scalar', () => {
+		expect(sameSettings(base, { ...base, targetTriangles: 90_001 })).toBe(false);
+		expect(sameSettings(base, { ...base, maxTextureSize: 512 })).toBe(false);
+		expect(sameSettings(base, { ...base, targetTriangles: null })).toBe(false);
+		expect(sameSettings(base, { ...base, compress: 'none' })).toBe(false);
+	});
+
+	it('separates rungs that differ only inside an array', () => {
+		expect(sameSettings(base, { ...base, keepMaps: [...base.keepMaps, 'normal'] })).toBe(false);
+		expect(sameSettings(base, { ...base, keepMaps: [] })).toBe(false);
+		expect(
+			sameSettings({ ...base, keepMaps: ['normal'] }, { ...base, keepMaps: ['baseColor'] })
+		).toBe(false);
+		// Same contents, different array instance, still equal.
+		expect(sameSettings(base, { ...base, keepMaps: [...base.keepMaps] })).toBe(true);
+	});
+
+	it('covers every key of VariantConfig, so a new one cannot slip past', () => {
+		// Changing any single key must be detected. Driven off the config's own
+		// keys rather than a list written here, which would go stale.
+		for (const key of Object.keys(base) as (keyof VariantConfig)[]) {
+			const changed = { ...base, [key]: Array.isArray(base[key]) ? ['emissive'] : 'a-new-value' };
+			expect(sameSettings(base, changed as VariantConfig), `key ${key} was not compared`).toBe(
+				false
+			);
+		}
+	});
+});
+
+describe('QUALITY_LADDER', () => {
+	it('gives every model exactly one rung that ships today', () => {
+		for (const model of MODELS) {
+			const ladder = QUALITY_LADDER[model.id];
+			expect(ladder, `no ladder for ${model.id}`).toBeDefined();
+			const shipped = model.variants.slice!;
+			const matches = ladder!.filter((rung) => sameSettings(rung, shipped));
+			expect(matches, `${model.id} should have one shipping rung`).toHaveLength(1);
+		}
+	});
+
+	it('varies one dimension per model, which is what keeps the page readable', () => {
+		expect(ladderDimension(QUALITY_LADDER['vermillion']!)).toBe('triangles');
+		expect(ladderDimension(QUALITY_LADDER['meltrandi']!)).toBe('triangles');
+		expect(ladderDimension(QUALITY_LADDER['sdf1']!)).toBe('textures');
+		expect(ladderDimension(QUALITY_LADDER['veritech']!)).toBe('none');
+	});
+});
+
+describe('assertDeletable', () => {
+	// buildOne recursively deletes its target before writing. The target is built
+	// from a caller-supplied outDir.
+	it('allows the two places candidates are written', () => {
+		expect(() => assertDeletable(join(COMPARE_DIR, 'vermillion', 'tris-90000'))).not.toThrow();
+		expect(() =>
+			assertDeletable(join(tmpdir(), 'compare-x', 'veritech', 'shipping'))
+		).not.toThrow();
+	});
+
+	it('refuses anywhere else, including the shipping assets and the root itself', () => {
+		expect(() => assertDeletable(join(REPO_ROOT, 'public/assets/vermillion/slice'))).toThrow(
+			/refusing to delete/
+		);
+		expect(() => assertDeletable(join(REPO_ROOT, 'src'))).toThrow(/refusing to delete/);
+		expect(() => assertDeletable(COMPARE_DIR)).toThrow(/refusing to delete/);
+		expect(() => assertDeletable(join(COMPARE_DIR, '..', '..', 'src'))).toThrow(
+			/refusing to delete/
+		);
+	});
+});
+
+describe("the hero row's note", () => {
+	// The note on the page states a measurement as fact: the worst part's p95 is
+	// *identical* at 90,000 and 150,000 triangles. That is the kind of claim this
+	// plan has already been burned by four times — asserted because it matched
+	// expectation, with nothing that would have failed had it been false. This is
+	// that something.
+	//
+	// Its one weakness, stated rather than hidden: it reads the committed page
+	// index, so it skips once `public/compare/` is deleted (which is the plan for
+	// it, Decisions/0007). It cannot rebuild the measurement instead — two hero
+	// candidates plus per-part surface sampling is a pipeline run, not a test. So
+	// it pins the claim for exactly as long as the page the claim is printed on
+	// exists, which is the window that matters.
+	const indexPath = join(COMPARE_DIR, 'index.json');
+	const havePage = existsSync(indexPath);
+
+	it.skipIf(!havePage)('is true of the index the page is served', async () => {
+		const index = JSON.parse(await readFile(indexPath, 'utf8')) as {
+			rows: {
+				id: string;
+				note?: string;
+				candidates: {
+					settings: { targetTriangles: number | null };
+					highlights: { name: string; p95: number }[];
+				}[];
+			}[];
+		};
+		const row = index.rows.find((r) => r.id === 'vermillion');
+		expect(row, 'the hero row').toBeDefined();
+		expect(row!.note, 'the note the page prints').toMatch(/identical at 90,000 and 150,000/);
+
+		const worstAt = (target: number) => {
+			const candidate = row!.candidates.find((c) => c.settings.targetTriangles === target);
+			expect(candidate, `the target-${target} rung`).toBeDefined();
+			return candidate!.highlights[0]!;
+		};
+		const mid = worstAt(90_000);
+		const high = worstAt(150_000);
+
+		// Identical, not approximately so — that is the whole claim, and
+		// toBeCloseTo would pass on two merely similar numbers.
+		expect(high.name).toBe(mid.name);
+		expect(high.p95).toBe(mid.p95);
+		// And the figure the note quotes, rounded the way the note rounds it.
+		expect(`${(mid.p95 * 100).toFixed(3)}%`).toBe('0.428%');
+
+		// The claim is only interesting because 150,000 is really a bigger model:
+		// if the two rungs had collapsed to the same geometry the equality above
+		// would be trivially true for an uninteresting reason.
+		const triangles = (target: number) =>
+			(
+				row!.candidates.find((c) => c.settings.targetTriangles === target) as unknown as {
+					triangles: number;
+				}
+			).triangles;
+		expect(triangles(150_000)).toBeGreaterThan(triangles(90_000));
 	});
 });

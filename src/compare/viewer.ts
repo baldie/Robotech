@@ -95,6 +95,8 @@ interface CandidateData {
 	caption: string;
 	shipsToday: boolean;
 	highlights: Highlight[];
+	/** Whether the distortion measurement was asked for. See `build.ts`. */
+	distortionMeasured: boolean;
 }
 
 interface RowData {
@@ -103,6 +105,8 @@ interface RowData {
 	realWorldLength: number;
 	sourceTriangles: number;
 	dimension: 'triangles' | 'textures' | 'none';
+	/** Measured context for the row; see `ROW_NOTES` in `tools/assets/compare/build.ts`. */
+	note?: string;
 	candidates: CandidateData[];
 }
 
@@ -134,6 +138,7 @@ const DEFAULTS = { ...view };
 interface Viewer {
 	cell: HTMLElement;
 	canvas: HTMLCanvasElement;
+	engine: Engine;
 	camera: ArcRotateCamera;
 	scene: Scene;
 	sun: DirectionalLight;
@@ -145,19 +150,86 @@ interface Viewer {
 	/** Frames still owed. Rendering only when something changed keeps a phone cool. */
 	frames: number;
 	visible: boolean;
+	/** What it would take to build this viewer again, after it is recycled. */
+	spec: Pending;
 }
 
 const viewers: Viewer[] = [];
 
+/**
+ * The live viewers, reachable from a console or an automated probe.
+ *
+ * `CONSTITUTION.md` §7: debug access stays available. It also buys something
+ * specific here. A distortion marker's correctness is *not* visible to the eye
+ * on this model — every part the measurement picks out sits on the centreline
+ * or in a left/right pair, so a marker reflected in X lands on a part that looks
+ * exactly like the right one. The only honest check is to ask whether the cage's
+ * world position actually encloses the mesh it names, and that needs the scene.
+ * Exported rather than described, so the check is repeatable by anyone.
+ */
+declare global {
+	interface Window {
+		compareViewers?: Viewer[];
+	}
+}
+window.compareViewers = viewers;
+
+/**
+ * How many WebGL contexts the page keeps for cells that have scrolled away.
+ *
+ * Read the limit precisely, because the loose version of this claim was wrong
+ * once already: the page holds **at most `MAX_ENGINES` off-screen contexts, plus
+ * however many cells are on screen.** `enforceEngineLimit` will not blank a cell
+ * the reader is looking at to meet a number, so on a desktop wide enough to show
+ * ten cells at once the live count measured ten, which is correct behaviour and
+ * not the cap failing. What the cap does guarantee is that the count is bounded
+ * by the *viewport*, not by how many rungs exist — which is the property that
+ * matters, since browsers start silently dropping the oldest context somewhere
+ * around sixteen and the hero has measurements at 110,000 and 175,000 triangles
+ * that nobody has put on a rung yet. Adding rungs must not be the edit that
+ * makes models vanish.
+ */
+const MAX_ENGINES = 8;
+
 /** One resize listener for the page, not one per engine. */
-const resizers: (() => void)[] = [];
+const resizers = new Map<Viewer, () => void>();
 addEventListener('resize', () => {
-	for (const resize of resizers) resize();
+	for (const resize of resizers.values()) resize();
 });
 
 /** Asks every live viewer to draw again. Called whenever shared state moves. */
 function invalidate(): void {
 	for (const viewer of viewers) viewer.frames = 2;
+}
+
+/**
+ * Gives a viewer's WebGL context back and queues its cell to load again.
+ *
+ * Scrolling back to a recycled cell rebuilds it from `spec`, so the only cost of
+ * being over the limit is a reload, never a blank canvas.
+ */
+function recycle(viewer: Viewer): void {
+	const at = viewers.indexOf(viewer);
+	if (at >= 0) viewers.splice(at, 1);
+	resizers.delete(viewer);
+	viewer.scene.dispose();
+	viewer.engine.dispose();
+	for (const extra of viewer.cell.querySelectorAll('.status')) extra.remove();
+	viewer.spec.status.textContent = 'not loaded yet';
+	viewer.spec.status.classList.remove('bad');
+	viewer.cell.insertBefore(viewer.spec.status, viewer.canvas.nextSibling);
+	pending.set(viewer.cell, viewer.spec);
+}
+
+/** Drops off-screen viewers, oldest first, until the page is back under the limit. */
+function enforceEngineLimit(): void {
+	while (viewers.length > MAX_ENGINES) {
+		const victim = viewers.find((candidate) => !candidate.visible);
+		// Everything live is on screen. Holding more contexts is better than
+		// blanking something the reader is looking at.
+		if (!victim) return;
+		recycle(victim);
+	}
 }
 
 // ---------------------------------------------------------------------------
@@ -178,7 +250,11 @@ function configureDecoders(index: IndexData): void {
 	DracoDecoder.ResetDefault(true);
 	DracoDecoder.DefaultConfiguration = { ...index.decoders.draco };
 	MeshoptCompression.Configuration = { decoder: { ...index.decoders.meshopt } };
-	const allowed = new URL(index.decoderBase, document.baseURI).href;
+	// Trailing slash deliberately: a bare prefix match would also admit
+	// `/decoders-anything/x.js`, and this is the block most likely to be lifted
+	// into the game, where the host it runs on is not ours to reason about.
+	const base = new URL(index.decoderBase, document.baseURI).href;
+	const allowed = base.endsWith('/') ? base : `${base}/`;
 	Tools.ScriptPreprocessUrl = (url: string) => {
 		if (new URL(url, document.baseURI).href.startsWith(allowed)) return url;
 		throw new Error(
@@ -250,6 +326,9 @@ function buildRow(row: RowData): HTMLElement {
 			`${count(row.sourceTriangles)} triangles in the source · varying ${dimension}`
 		)
 	);
+	// A finding that no single cell's numbers state, so it goes next to the cells
+	// it is about rather than into a report David would have to open separately.
+	if (row.note) head.append(element('p', 'row-note finding', row.note));
 	section.append(head);
 
 	const grid = element('div', 'rungs');
@@ -287,7 +366,18 @@ function buildCell(row: RowData, candidate: CandidateData): HTMLElement {
 	);
 
 	const shown = candidate.highlights.filter((h) => h.p95 >= VISIBLE_DEVIATION);
-	if (candidate.highlights.length > 0) {
+	// Only the rows that asked for a distortion measurement say anything about
+	// one. A row that asked and got nothing back says so out loud rather than
+	// going quiet, because quiet here is indistinguishable from the other rows.
+	if (candidate.distortionMeasured && candidate.highlights.length === 0) {
+		cell.append(
+			element(
+				'p',
+				'status bad',
+				'distortion measurement produced nothing — treat the absence of markers here as unknown, not as clean'
+			)
+		);
+	} else if (candidate.highlights.length > 0) {
 		const worst = element('p', 'worst');
 		if (shown.length === 0) {
 			worst.textContent = 'no part moved measurably';
@@ -337,6 +427,8 @@ const observer = new IntersectionObserver(
 				}
 			}
 		}
+		// A cell leaving the viewport is the moment a context can be given back.
+		enforceEngineLimit();
 	},
 	{ rootMargin: '400px 0px' }
 );
@@ -386,6 +478,7 @@ async function start(
 	const viewer: Viewer = {
 		cell,
 		canvas,
+		engine,
 		camera,
 		scene,
 		sun,
@@ -394,9 +487,11 @@ async function start(
 		flatMaterial,
 		markers: [],
 		frames: 2,
-		visible: true
+		visible: true,
+		spec: { row, candidate, canvas, status }
 	};
 	viewers.push(viewer);
+	enforceEngineLimit();
 
 	engine.runRenderLoop(() => {
 		if (!viewer.visible || viewer.frames <= 0) return;
@@ -404,7 +499,7 @@ async function start(
 		applyView(viewer);
 		scene.render();
 	});
-	resizers.push(() => {
+	resizers.set(viewer, () => {
 		engine.resize();
 		viewer.frames = 2;
 	});
@@ -418,13 +513,47 @@ async function start(
 	}
 
 	for (const mesh of scene.meshes) viewer.original.set(mesh, mesh.material);
-	for (const highlight of candidate.highlights) {
-		if (highlight.p95 < VISIBLE_DEVIATION) continue;
-		viewer.markers.push(marker(scene, highlight));
+
+	// Markers are positioned in the glTF's own coordinates, which are NOT the
+	// coordinates the model is drawn in: loading a glTF into a left-handed scene
+	// makes Babylon wrap everything in a `__root__` node carrying
+	// rotation [0,1,0,0] and scale [1,1,-1], and the two compose to a mirror in
+	// X. Parenting the cage to that same node is what makes the two frames one
+	// frame — no arithmetic to get wrong, and whatever a future Babylon does to
+	// the root applies to the cage too.
+	//
+	// Caught in review, not by looking: the hero's worst parts come in
+	// left/right pairs (Object_236 at x +5.09, Object_200 at x -4.99), so an
+	// unparented cage lands squarely on the *other* one, ten metres away and on a
+	// part that looks much the same. A highlight pointing at the wrong part is
+	// worse than no highlight, and this page is the recorded mitigation for the
+	// per-part collapse detection `CutList.md` cut, so it was carrying that load
+	// pointing the wrong way.
+	const roots = scene.meshes.filter((mesh) => mesh.parent === null);
+	const modelRoot = roots.length === 1 ? roots[0]! : null;
+	if (candidate.highlights.length > 0 && !modelRoot) {
+		// Rather than guess a frame. A cage in the wrong place is the failure this
+		// whole block exists to prevent, so say so instead of drawing one.
+		note(
+			cell,
+			`markers withheld: the loader left ${roots.length} root meshes, so their frame is not known`,
+			true
+		);
+	} else {
+		for (const highlight of candidate.highlights) {
+			if (highlight.p95 < VISIBLE_DEVIATION) continue;
+			viewer.markers.push(marker(scene, highlight, modelRoot!));
+		}
 	}
 	applyShading(viewer);
 	status.remove();
 	viewer.frames = 2;
+}
+
+/** Adds a line of explanation to a cell, for a state the numbers cannot show. */
+function note(cell: HTMLElement, text: string, bad = false): void {
+	const line = element('p', bad ? 'status bad' : 'status', text);
+	cell.append(line);
 }
 
 /**
@@ -474,12 +603,19 @@ function neutralEnvironment(scene: Scene): RawCubeTexture {
 	return texture;
 }
 
-/** A wireframe cage around a part worth looking at. */
-function marker(scene: Scene, highlight: Highlight): AbstractMesh {
+/**
+ * A wireframe cage around a part worth looking at, in the model's own frame.
+ *
+ * `parent` is the node the glTF loader wrapped the model in. Everything about
+ * converting glTF coordinates into scene coordinates lives on that node, so the
+ * cage inherits the conversion instead of repeating it.
+ */
+function marker(scene: Scene, highlight: Highlight, parent: AbstractMesh): AbstractMesh {
 	// A cube of the part's own diagonal: big enough to find on a phone, small
 	// enough to point at one part rather than a region.
 	const size = Math.max(highlight.markerRadius * 1.6, 0.05);
 	const box = CreateBox(`look-${highlight.name}`, { size }, scene);
+	box.parent = parent;
 	box.position = new Vector3(...highlight.marker);
 	box.isPickable = false;
 	const material = new StandardMaterial(`look-mat-${highlight.name}`, scene);

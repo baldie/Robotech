@@ -17,6 +17,7 @@
 			"realWorldLength": 14.23,
 			"sourceTriangles": 231189,
 			"dimension": "triangles",
+			"note": "Measured: the worst-deviating part is identical at 90,000 and 150,000 triangles (p95 0.428% of model length, to the last digit) because it has reached the simplifier's error ceiling, not its triangle budget. Triangles spent past 90,000 improve the parts behind it, not the worst case.",
 			"candidates": [
 				{
 					"id": "vermillion",
@@ -38,6 +39,7 @@
 						"compress": "draco",
 						"textureCompress": "webp"
 					},
+					"distortionMeasured": true,
 					"highlights": [
 						{
 							"name": "Object_392",
@@ -123,6 +125,7 @@
 						"compress": "draco",
 						"textureCompress": "webp"
 					},
+					"distortionMeasured": true,
 					"highlights": [
 						{
 							"name": "Object_335",
@@ -208,6 +211,7 @@
 						"compress": "draco",
 						"textureCompress": "webp"
 					},
+					"distortionMeasured": true,
 					"highlights": [
 						{
 							"name": "Object_335",
@@ -293,6 +297,7 @@
 						"compress": "draco",
 						"textureCompress": "webp"
 					},
+					"distortionMeasured": true,
 					"highlights": [
 						{
 							"name": "Object_94",
@@ -387,6 +392,7 @@
 						"compress": "none",
 						"textureCompress": "webp"
 					},
+					"distortionMeasured": false,
 					"highlights": [],
 					"caption": "asked for 10,000",
 					"shipsToday": false
@@ -411,6 +417,7 @@
 						"compress": "none",
 						"textureCompress": "webp"
 					},
+					"distortionMeasured": false,
 					"highlights": [],
 					"caption": "asked for 40,000",
 					"shipsToday": true
@@ -435,6 +442,7 @@
 						"compress": "none",
 						"textureCompress": "webp"
 					},
+					"distortionMeasured": false,
 					"highlights": [],
 					"caption": "asked for 120,000",
 					"shipsToday": false
@@ -468,6 +476,7 @@
 						"compress": "none",
 						"textureCompress": "webp"
 					},
+					"distortionMeasured": false,
 					"highlights": [],
 					"caption": "textures capped at 256 px",
 					"shipsToday": false
@@ -492,6 +501,7 @@
 						"compress": "none",
 						"textureCompress": "webp"
 					},
+					"distortionMeasured": false,
 					"highlights": [],
 					"caption": "textures capped at 512 px",
 					"shipsToday": false
@@ -516,6 +526,7 @@
 						"compress": "none",
 						"textureCompress": "webp"
 					},
+					"distortionMeasured": false,
 					"highlights": [],
 					"caption": "textures capped at 1024 px",
 					"shipsToday": true
@@ -549,6 +560,7 @@
 						"compress": "none",
 						"textureCompress": "webp"
 					},
+					"distortionMeasured": false,
 					"highlights": [],
 					"caption": "shipping settings",
 					"shipsToday": true
