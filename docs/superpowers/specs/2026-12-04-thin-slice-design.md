@@ -184,6 +184,24 @@ roughly 40k before it enters the repo.
 - HUD contents beyond a radar/target marker and a throttle readout.
 - Whether beat 2 is a fixed camera move or a playable idle on the deck.
 
+## Appetite
+
+**Roughly four to six weeks, measured in David's review rounds rather than in
+calendar time.** Agent time runs in parallel and is not the constraint; his
+attention is. A round is one thing put in front of him to look at.
+
+Two checkpoints:
+
+1. **Flying within days.** Flight model, tuning panel, placeholder geometry,
+   deployed to a preview URL. The handling verdict lands while it is still
+   cheap to act on. Everything after this is dressing on a core known to feel
+   right.
+2. **The full slice**, look earned rather than faked: processed assets, a real
+   cel-shading pass, the seven beats staged, placeholder audio in.
+
+Any extension past that is a decision he makes holding a controller, not one
+that happens by drift.
+
 ## Settled after the builder check
 
 A reviewer read this as the builder who would implement it. These are the calls

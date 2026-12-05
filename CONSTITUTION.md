@@ -132,6 +132,18 @@ verifiable, which makes his channel *relatively* narrower, not wider. So:
 available. Reload stays fast. Anything that raises the cost of him sitting down
 and playing is a defect, whatever else it was.
 
+**Take it as far as you can, then show him two.** When something needs his eye,
+do not stop and ask. Do the work. Sanity-check it yourself first — you can see
+a hole in a mesh, a build that will not boot, a wing that vanished, even if you
+cannot see whether something is beautiful. Then put the surviving candidates
+side by side, with the numbers attached, in something he can open in one click.
+One look, batched, after the work rather than during it.
+
+His attention is the scarce resource here. Agent time is not. A question that
+costs him thirty seconds to answer and saves an hour is worth asking; the same
+question asked three times, or asked before the work that would have answered
+it, is not.
+
 ## 8. Practice
 
 **The way of working is itself a deliverable.** This project is a test of how
