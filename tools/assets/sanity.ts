@@ -861,10 +861,30 @@ export async function checkCredit(dir: string, sourceDir: string): Promise<Findi
  *
  * Never throws: like `checkOutput`, a broken asset comes back as a finding.
  *
+ * What it proves: the glTF parses in Babylon, the buffers resolve, the accessors
+ * build, both geometry decoders work on the real compressed data, skins and
+ * materials construct, every referenced image file is present and readable, and
+ * the result contains geometry.
+ *
+ * **Where it stops: image bytes are fetched but never decoded.** A `NullEngine`
+ * has nothing to decode them with, so a `.webp` replaced with arbitrary bytes
+ * passes this check — measured, and pinned by a test that asserts the blindness
+ * so a green verdict is never read as more assurance than it is. A *missing*
+ * image does fail, which is the more likely pipeline bug of the two. See
+ * `CutList.md` (2026-12-05) for the gap and the cheaper way to close it, which
+ * does not involve Babylon at all.
+ *
  * `decoders` names the decoders that may be used. The default is all of them;
  * the pipeline never passes anything else. Narrowing it is how the check's own
  * failure path is tested, and it is also what a machine missing one of the
  * decoder packages would look like — never a reason to fetch one.
+ *
+ * That second case is a `fail` and not the `warn` the plan's severity ruling
+ * gives to "could not be verified here", and the collapse is deliberate: a
+ * decoder package that will not load is a broken install, not an environment
+ * limitation, and it breaks the game the same way a broken asset does. The
+ * `warn` tier is for a decoder this check cannot reach *by design* — there is
+ * no such decoder today, which is why no code emits one.
  */
 export async function checkLoadsInBabylon(
 	path: string,

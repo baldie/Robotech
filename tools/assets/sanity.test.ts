@@ -2,15 +2,15 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Document, Logger } from '@gltf-transform/core';
-import type { Primitive } from '@gltf-transform/core';
+import type { NodeIO, Primitive } from '@gltf-transform/core';
 import { EXTTextureWebP, KHRMaterialsPBRSpecularGlossiness } from '@gltf-transform/extensions';
-import type { NodeIO } from '@gltf-transform/core';
+import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ModelConfig, VariantConfig } from './config';
 import { createIO } from './run';
 import { checkCredit, checkLoadsInBabylon, checkOutput, measureSource } from './sanity';
 import type { Finding, SourceMeasurement } from './sanity';
-import { compressGeometry } from './stages';
+import { compressGeometry, compressTextures } from './stages';
 
 type Vec3 = [number, number, number];
 interface Box {
@@ -709,6 +709,34 @@ describe('checkLoadsInBabylon', () => {
 		return file;
 	}
 
+	/**
+	 * The slab with a baseColor map on it, through the pipeline's own texture
+	 * stage, so the image lands beside the glTF as `base.webp` exactly the way a
+	 * real output's textures do.
+	 */
+	async function processedWithTexture(): Promise<string> {
+		const doc = boxDoc([{ name: 'hull', boxes: SLAB }]);
+		const png = await sharp({
+			create: { width: 8, height: 8, channels: 3, background: { r: 200, g: 40, b: 40 } }
+		})
+			.png()
+			.toBuffer();
+		const texture = doc
+			.createTexture('base')
+			.setImage(new Uint8Array(png))
+			.setMimeType('image/png')
+			.setURI('base.png');
+		const primitive = doc.getRoot().listMeshes()[0]!.listPrimitives()[0]!;
+		// A baseColor map with no UVs behind it makes Babylon warn, which is noise
+		// in a test that is about something else.
+		const uvs = new Float32Array(primitive.getAttribute('POSITION')!.getCount() * 2);
+		primitive
+			.setAttribute('TEXCOORD_0', doc.createAccessor().setType('VEC2').setArray(uvs))
+			.setMaterial(doc.createMaterial('hull').setBaseColorTexture(texture));
+		await compressTextures(doc, 'webp');
+		return processed('none', doc);
+	}
+
 	it('fails on a Draco-compressed file when the decoder is unavailable', async () => {
 		// `[]` is an environment with no decoder reachable at all: the check must
 		// report that rather than reach for Babylon's CDN default.
@@ -754,5 +782,35 @@ describe('checkLoadsInBabylon', () => {
 		expect(findings[0]!.severity).toBe('fail');
 		expect(findings[0]!.check).toBe('babylon-load');
 		expect(findings[0]!.detail).toContain('0 vertices');
+	});
+
+	it('fails when an image the glTF references is not beside it', async () => {
+		const file = await processedWithTexture();
+		// Present first, so the assertion below cannot be passing because the
+		// fixture was unloadable all along.
+		expect(await checkLoadsInBabylon(file)).toEqual([]);
+		await rm(join(dirname(file), 'base.webp'));
+		const findings = await checkLoadsInBabylon(file);
+		expect(findings).toHaveLength(1);
+		expect(findings[0]!.severity).toBe('fail');
+		expect(findings[0]!.check).toBe('babylon-load');
+		expect(findings[0]!.detail).toContain('base.webp');
+	});
+
+	/**
+	 * The companion to the test above, and the one that matters more: it pins the
+	 * check's blindness rather than its reach. Babylon fetches every referenced
+	 * image — which is why a *missing* one fails — but on a `NullEngine` there is
+	 * nothing to decode the bytes with, so bytes that are not an image at all
+	 * pass. See `CutList.md` (2026-12-05) and the note on `checkLoadsInBabylon`.
+	 *
+	 * Asserted rather than left as a claim in a comment: if a Babylon version
+	 * starts decoding, this test fails and tells whoever is reading that the
+	 * cut-list row has expired and a green verdict now means more than it used to.
+	 */
+	it('does not decode the images it reads, so a corrupt texture is invisible to it', async () => {
+		const file = await processedWithTexture();
+		await writeFile(join(dirname(file), 'base.webp'), 'these bytes are not a webp image');
+		expect(await checkLoadsInBabylon(file)).toEqual([]);
 	});
 });

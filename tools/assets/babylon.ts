@@ -236,7 +236,11 @@ async function localDracoConfiguration(): Promise<IDracoCodecConfiguration> {
 	};
 }
 
-/** The decoder set currently applied to Babylon's globals, as a sorted key. */
+/**
+ * The decoder set currently applied to Babylon's globals, as a sorted key, or
+ * `null` when nothing coherent is applied. Only ever written by
+ * `configureDecoders`, which treats it as a record of *completed* work.
+ */
 let applied: string | null = null;
 
 /**
@@ -246,16 +250,33 @@ let applied: string | null = null;
  * them on every change of decoder set and drops the cached decoder instances
  * that were built from the old configuration. The CDN defaults never survive a
  * call: a decoder that is not in `decoders` is left genuinely unavailable.
+ *
+ * Two deliberate properties, because getting this wrong would mean a later
+ * variant loading against `cdn.babylonjs.com` with the refusal guard uninstalled
+ * — the one outcome the plan's ruling forbids:
+ *
+ *  - **The memo records only success.** `applied` is cleared on entry and set on
+ *    the last line, so a throw anywhere in between leaves it `null` and the next
+ *    call re-attempts the whole configuration. A half-configured Babylon must
+ *    never be mistaken for a configured one. This is not hypothetical:
+ *    `localDracoConfiguration` resolves two deep subpaths inside `draco3dgltf`,
+ *    and the day that package publishes an `exports` map they stop resolving.
+ *  - **The install is atomic.** The one fallible step happens first and is the
+ *    only `await`; everything after it is synchronous and cannot throw, so the
+ *    statics move from one coherent state to another with nothing interleaved.
  */
 async function configureDecoders(decoders: readonly DecoderName[]): Promise<void> {
 	const key = [...decoders].sort().join(',');
 	if (key === applied) return;
-	applied = key;
+	applied = null;
+	const dracoConfiguration = decoders.includes('draco') ? await localDracoConfiguration() : {};
 
+	// `skipDispose` — the argument reads backwards. Disposing would tear down the
+	// previous default's worker pool, and with `numWorkers: 0` there is no pool
+	// to tear down; what dispose would otherwise reach is the emscripten module,
+	// which this process is about to build a fresh one of anyway.
 	DracoDecoder.ResetDefault(true);
-	DracoDecoder.DefaultConfiguration = decoders.includes('draco')
-		? await localDracoConfiguration()
-		: {};
+	DracoDecoder.DefaultConfiguration = dracoConfiguration;
 
 	// Babylon offers `DracoDecoder.ResetDefault` but no meshopt equivalent, and
 	// `MeshoptCompression.Default` caches its instance — and with it the result
@@ -266,6 +287,7 @@ async function configureDecoders(decoders: readonly DecoderName[]): Promise<void
 		decoder: { url: decoders.includes('meshopt') ? MESHOPT_SCRIPT : MESHOPT_SCRIPT_ABSENT }
 	};
 	Tools.LoadScript = loadLocalScript;
+	applied = key;
 }
 
 // ---------------------------------------------------------------------------

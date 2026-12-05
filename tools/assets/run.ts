@@ -145,7 +145,10 @@ async function processVariant(
 	// Start clean so files from an earlier run (or config) never linger.
 	await rm(target, { recursive: true, force: true });
 	await mkdir(target, { recursive: true });
-	await io.write(join(target, basename(sourcePath)), doc);
+	// Named once so the file the Babylon check reads below cannot drift from the
+	// file written here.
+	const written = join(target, basename(sourcePath));
+	await io.write(written, doc);
 
 	// license.txt, the CC-BY credit, travels with every output.
 	for (const entry of await readdir(sourceDir, { withFileTypes: true })) {
@@ -160,7 +163,7 @@ async function processVariant(
 
 	// And the only check that asks the runtime instead of the library that wrote
 	// the file. Also on what was written: the point is the bytes on disk.
-	findings.push(...(await checkLoadsInBabylon(join(target, basename(sourcePath)))));
+	findings.push(...(await checkLoadsInBabylon(written)));
 
 	const outputs = await listFiles(target);
 	let bytes = 0;
