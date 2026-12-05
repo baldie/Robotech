@@ -153,9 +153,6 @@ attack configuration so the arm exists, but a 10k-triangle hull will not have a
 flight deck. Either model a small deck prop or stage the shot tight enough that
 a generic platform reads as one. Try the cheap option first.
 
-#### Write the flight core plan
-<!-- id: task-1796447064558-8 -->
-
 #### Write the thin slice plan (the seven beats)
 <!-- id: task-1796447064656-5 -->
 
@@ -467,3 +464,7 @@ Likely fix: pin the working directory casing in `vitest.config.ts`, or set
 drive.
 
 Confirmed lowercase Windows cwd breaks collection on Vitest 4.1.12. npm test and test:watch now canonicalize paths before importing Vitest. Use npm test -- <paths> for targeted runs. All 157 tests passed with lowercase cwd. Post-format sighting tracked separately.
+
+#### Write the flight core plan
+<!-- id: task-1796447064558-8 -->
+Plan: docs/superpowers/plans/2026-12-05-flight-core.md. Covers the first playable handling preview, device input, chase camera and live tuning against placeholder geometry.
