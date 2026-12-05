@@ -22,3 +22,16 @@ body {
 	outline: none;
 	touch-action: none;
 }
+
+#music {
+	position: fixed;
+	top: max(1rem, env(safe-area-inset-top));
+	right: max(1rem, env(safe-area-inset-right));
+	min-height: 44px;
+	padding: 0.5rem 1rem;
+	color: white;
+	background: #101826;
+	border: 1px solid #90a9c0;
+	border-radius: 4px;
+	cursor: pointer;
+}

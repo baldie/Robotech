@@ -236,36 +236,6 @@ pipeline genuinely wants them installed for its whole run.
 
 Found by the Task 6b reviewer, not by the implementer.
 
-#### Vitest intermittently fails to collect any suite on this machine
-<!-- id: task-1796473234470-7 -->
-Two agents hit this independently while building the asset pipeline, so it is
-reproducible enough to matter and not yet understood.
-
-**Symptom:** every test file fails to collect at once, with
-`Vitest failed to find the current suite`. Nothing is wrong with the tests â€” the
-same files pass on the next run with no change.
-
-**The two sightings:**
-1. `npx vitest run <fileA> <fileB>` fails reliably. Bash resolves the working
-   directory with a lowercase drive letter (`c:/Users/...`), vitest loads its
-   module graph twice off the two casings, and both files fail to collect. The
-   same files pass under `npm test`.
-2. One `npm run ci` run immediately after `prettier --write` failed all 12
-   suites this way, did not recur, and the next run was green.
-
-Sighting 1 has a plausible cause and a workaround (use `npm test`, not `npx
-vitest run` with explicit paths). Sighting 2 is unexplained â€” possibly the same
-drive-casing root cause, possibly a race against files being rewritten.
-
-**Why it is worth fixing rather than tolerating:** `npm run ci` is now the gate
-on committed generated output (`Decisions/0006`), so a test run that fails for
-environmental reasons trains whoever sees it to re-run until green. That habit
-is how a real failure gets waved through. A flaky gate is worse than a slow one.
-
-Likely fix: pin the working directory casing in `vitest.config.ts`, or set
-`test.dir` explicitly so resolution cannot depend on how the shell spelled the
-drive.
-
 #### The game needs an environment texture or every PBR metal renders black
 <!-- id: task-1796496251502-3 -->
 The other half of the Queadluun-Rau mirror finding, and the more general
@@ -308,6 +278,10 @@ needs to share the budget with anything new.
 One caveat for whoever picks this up: draco quantization is lossy, and the
 SDF-1 is a 1,210 m object, so quantization error scales with its size. Check it
 on the comparison page rather than on the byte count alone.
+
+#### Capture the intermittent post-format Vitest collection failure
+<!-- id: task-1796503225590-1 -->
+One historical npm run ci failed to collect immediately after formatting. No independent reproduction yet. If it recurs through the canonical launcher, capture cwd, command, versions and stack before retrying.
 
 ## In Progress
 
@@ -457,3 +431,39 @@ Superseded by "Build the asset processing pipeline", which is the plan and the e
 
 #### Create Canon.md — Robotech canon reference for agents
 <!-- id: task-1796432835989-9 -->
+
+#### Play Battle Stations on game startup with a HUD mute button
+<!-- id: task-1796503026623-6 -->
+Loops at startup or on the first gesture if autoplay is blocked. DOM music button supports mouse and keyboard. Both autoplay paths and mute/unmute verified in Chromium.
+
+#### Vitest intermittently fails to collect any suite on this machine
+<!-- id: task-1796473234470-7 -->
+Two agents hit this independently while building the asset pipeline, so it is
+reproducible enough to matter and not yet understood.
+
+**Symptom:** every test file fails to collect at once, with
+`Vitest failed to find the current suite`. Nothing is wrong with the tests â€” the
+same files pass on the next run with no change.
+
+**The two sightings:**
+1. `npx vitest run <fileA> <fileB>` fails reliably. Bash resolves the working
+   directory with a lowercase drive letter (`c:/Users/...`), vitest loads its
+   module graph twice off the two casings, and both files fail to collect. The
+   same files pass under `npm test`.
+2. One `npm run ci` run immediately after `prettier --write` failed all 12
+   suites this way, did not recur, and the next run was green.
+
+Sighting 1 has a plausible cause and a workaround (use `npm test`, not `npx
+vitest run` with explicit paths). Sighting 2 is unexplained â€” possibly the same
+drive-casing root cause, possibly a race against files being rewritten.
+
+**Why it is worth fixing rather than tolerating:** `npm run ci` is now the gate
+on committed generated output (`Decisions/0006`), so a test run that fails for
+environmental reasons trains whoever sees it to re-run until green. That habit
+is how a real failure gets waved through. A flaky gate is worse than a slow one.
+
+Likely fix: pin the working directory casing in `vitest.config.ts`, or set
+`test.dir` explicitly so resolution cannot depend on how the shell spelled the
+drive.
+
+Confirmed lowercase Windows cwd breaks collection on Vitest 4.1.12. npm test and test:watch now canonicalize paths before importing Vitest. Use npm test -- <paths> for targeted runs. All 157 tests passed with lowercase cwd. Post-format sighting tracked separately.

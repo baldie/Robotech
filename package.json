@@ -16,8 +16,8 @@
 		"assets:compare": "tsx tools/assets/compare/build.ts",
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
-		"test": "vitest run --passWithNoTests",
-		"test:watch": "vitest",
+		"test": "node tools/vitest.mjs run --passWithNoTests",
+		"test:watch": "node tools/vitest.mjs",
 		"ci": "rimraf dist && npm run check && npm run lint && npm test && npm run assets && npm run assets:verify && npm run build"
 	},
 	"dependencies": {

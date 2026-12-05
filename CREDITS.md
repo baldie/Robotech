@@ -1,7 +1,7 @@
 # Credits
 
 Third-party work used in this game, with the attribution its licence requires.
-Everything here is **CC Attribution (CC-BY)**: free to use, author must be
+The 3D models here are **CC Attribution (CC-BY)**: free to use, author must be
 credited. This file ships with the game and must stay reachable from the UI.
 
 **Agents: add an entry here in the same commit that adds the asset.** An
@@ -40,6 +40,7 @@ These are the attribution lines the authors supplied, verbatim.
 
 | Asset | Author | Licence | Source |
 |---|---|---|---|
+| Battle Stations | TRONELAS MUSICA (file metadata) | Unspecified | User-supplied recording |
 | Placeholder sound effects | This project | n/a | Synthesised — `assets/audio/placeholder/README.md` |
 
 The placeholder sounds were generated from oscillators and filtered noise by a
