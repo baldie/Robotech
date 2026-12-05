@@ -124,6 +124,31 @@ a working command, and wiring CI is its own small piece of work. Flagged under
 `CONSTITUTION.md` Â§7: dependency and build hygiene is the agent channel to
 report, and David should not have to notice this one himself.
 
+#### Babylon test shims leak across test files once src/render has tests
+<!-- id: task-1796472025329-8 -->
+`tools/assets/babylon.ts` makes Babylon run headless in Node for the asset
+pipeline's load check. To do that it mutates three process-wide things and never
+restores them: `globalThis.XMLHttpRequest` (a `file://` shim),
+`Tools.LoadScript` (replaced with a registry that resolves one script from
+`node_modules` and refuses everything else), and `Logger.LogLevels`.
+
+Harmless **today**, and verified so during the Task 6b review: no test under
+`src/` imports Babylon â€” `src/core/loop.test.ts` is the only one that exists â€”
+and `vitest.config.ts` runs with per-file isolation, so the mutations cannot
+reach another test file.
+
+It stops being harmless the day `src/render` gets tests. A render test that
+imports Babylon in the same process as an asset-pipeline test would inherit a
+fake `XMLHttpRequest` and a script loader that refuses every URL, and the
+failure would look like a Babylon bug rather than test pollution.
+
+Cheapest fix when that day comes: have the shims return a restore function and
+call it in a `finally`, or move them behind a vitest `setupFiles` entry scoped
+to `tools/`. Do not fix it now â€” there is nothing to fix against, and the
+pipeline genuinely wants them installed for its whole run.
+
+Found by the Task 6b reviewer, not by the implementer.
+
 ## In Progress
 
 #### Build the asset processing pipeline
