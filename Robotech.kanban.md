@@ -6,6 +6,13 @@
 
 ## Needs David
 
+#### Pick the hero Veritech model
+<!-- id: task-1796440647490-0 -->
+Shortlist found: all CC Attribution, downloadable, from Sketchfab. Which
+Veritech looks right is art direction, so it is David's call. Two candidates by
+the same author; metadata does not say which is Fighter mode. Open both and
+look. Full write-up with links: Decisions/0004-hero-assets.md
+
 ## To Do
 
 #### Create Canon.md — Robotech canon reference for agents
