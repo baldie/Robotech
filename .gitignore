@@ -1,0 +1,35 @@
+# OS noise
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+
+# Editor / IDE
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs and temp output
+*.log
+*.tmp
+tmp/
+temp/
+
+# Secrets — never commit these
+.env
+.env.*
+!.env.example
+*.pem
+*.key
