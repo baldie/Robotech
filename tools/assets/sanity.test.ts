@@ -1,13 +1,16 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { Document } from '@gltf-transform/core';
+import { dirname, join } from 'node:path';
+import { Document, Logger } from '@gltf-transform/core';
 import type { Primitive } from '@gltf-transform/core';
 import { EXTTextureWebP, KHRMaterialsPBRSpecularGlossiness } from '@gltf-transform/extensions';
-import { afterAll, describe, expect, it } from 'vitest';
+import type { NodeIO } from '@gltf-transform/core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ModelConfig, VariantConfig } from './config';
-import { checkCredit, checkOutput, measureSource } from './sanity';
+import { createIO } from './run';
+import { checkCredit, checkLoadsInBabylon, checkOutput, measureSource } from './sanity';
 import type { Finding, SourceMeasurement } from './sanity';
+import { compressGeometry } from './stages';
 
 type Vec3 = [number, number, number];
 interface Box {
@@ -666,5 +669,90 @@ describe('checkCredit', () => {
 		const findings = await checkCredit(out, src);
 		expect(findings).toHaveLength(1);
 		expect(findings[0]!.severity).toBe('fail');
+	});
+});
+
+describe('checkLoadsInBabylon', () => {
+	const made: string[] = [];
+	afterAll(async () => {
+		await Promise.all(made.map((d) => rm(d, { recursive: true, force: true })));
+	});
+
+	let io: NodeIO;
+	beforeAll(async () => {
+		io = await createIO();
+	});
+
+	/**
+	 * The slab, compressed the way the pipeline compresses it and written as
+	 * glTF + .bin through the pipeline's own writer. Nothing here is hand-rolled
+	 * glTF: a fixture that Babylon rejects because it was built wrong would prove
+	 * nothing about the decoders.
+	 */
+	async function processed(
+		compress: 'draco' | 'meshopt' | 'none',
+		doc = boxDoc([{ name: 'hull', boxes: SLAB }])
+	): Promise<string> {
+		const dir = await mkdtemp(join(tmpdir(), 'babylon-'));
+		made.push(dir);
+		doc.setLogger(new Logger(Logger.Verbosity.ERROR));
+		// `boxDoc` builds accessors with no buffer behind them, which is fine for
+		// the in-memory checks above but not something glTF can be written from.
+		const accessors = doc.getRoot().listAccessors();
+		if (accessors.length > 0) {
+			const buffer = doc.createBuffer();
+			for (const accessor of accessors) accessor.setBuffer(buffer);
+		}
+		await compressGeometry(doc, compress);
+		const file = join(dir, 'scene.gltf');
+		await io.write(file, doc);
+		return file;
+	}
+
+	it('fails on a Draco-compressed file when the decoder is unavailable', async () => {
+		// `[]` is an environment with no decoder reachable at all: the check must
+		// report that rather than reach for Babylon's CDN default.
+		const findings = await checkLoadsInBabylon(await processed('draco'), []);
+		expect(findings).toHaveLength(1);
+		expect(findings[0]!.severity).toBe('fail');
+		expect(findings[0]!.check).toBe('babylon-load');
+		expect(findings[0]!.detail).toContain('KHR_draco_mesh_compression');
+	});
+
+	it('passes on a well-formed processed asset', async () => {
+		// The same bytes as the test above, with the local decoder available.
+		expect(await checkLoadsInBabylon(await processed('draco'))).toEqual([]);
+	});
+
+	it('passes on a meshopt-compressed file, decoded from node_modules', async () => {
+		expect(await checkLoadsInBabylon(await processed('meshopt'))).toEqual([]);
+	});
+
+	it('fails on a meshopt-compressed file when the decoder is unavailable', async () => {
+		const findings = await checkLoadsInBabylon(await processed('meshopt'), []);
+		expect(findings).toHaveLength(1);
+		expect(findings[0]!.severity).toBe('fail');
+		expect(findings[0]!.check).toBe('babylon-load');
+		expect(findings[0]!.detail).toContain('no local script is registered');
+	});
+
+	it('reports a file the runtime cannot read as a finding rather than throwing', async () => {
+		const file = await processed('none');
+		await rm(join(dirname(file), 'scene.bin'));
+		const findings = await checkLoadsInBabylon(file);
+		expect(findings).toHaveLength(1);
+		expect(findings[0]!.severity).toBe('fail');
+		expect(findings[0]!.check).toBe('babylon-load');
+		expect(findings[0]!.detail).toContain('scene.bin');
+	});
+
+	it('fails when the runtime loads the file but finds no geometry in it', async () => {
+		const empty = new Document();
+		empty.createScene();
+		const findings = await checkLoadsInBabylon(await processed('none', empty));
+		expect(findings).toHaveLength(1);
+		expect(findings[0]!.severity).toBe('fail');
+		expect(findings[0]!.check).toBe('babylon-load');
+		expect(findings[0]!.detail).toContain('0 vertices');
 	});
 });

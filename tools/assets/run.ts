@@ -9,7 +9,7 @@ import { MODELS } from './config';
 import type { ModelConfig, VariantName } from './config';
 import { hashFile, writeManifest } from './manifest';
 import type { ManifestEntry } from './manifest';
-import { checkCredit, checkOutput, measureSource } from './sanity';
+import { checkCredit, checkLoadsInBabylon, checkOutput, measureSource } from './sanity';
 import type { Finding } from './sanity';
 import { centrePivot, normaliseScale } from './scale';
 import {
@@ -157,6 +157,10 @@ async function processVariant(
 	// After the copy loop, so it checks what was written rather than what was
 	// meant to be.
 	findings.push(...(await checkCredit(target, sourceDir)));
+
+	// And the only check that asks the runtime instead of the library that wrote
+	// the file. Also on what was written: the point is the bytes on disk.
+	findings.push(...(await checkLoadsInBabylon(join(target, basename(sourcePath)))));
 
 	const outputs = await listFiles(target);
 	let bytes = 0;

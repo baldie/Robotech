@@ -1,8 +1,10 @@
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { PropertyType } from '@gltf-transform/core';
 import type { Document, Node, Primitive, Scene, Skin, Texture } from '@gltf-transform/core';
 import { getBounds } from '@gltf-transform/functions';
+import { ALL_DECODERS, loadInBabylon, messageOf } from './babylon';
+import type { DecoderName, LoadedScene } from './babylon';
 import type { ModelConfig, VariantConfig } from './config';
 import { TEXTURE_SLOT_KINDS, countTriangles } from './stages';
 
@@ -841,6 +843,47 @@ export async function checkCredit(dir: string, sourceDir: string): Promise<Findi
 				'credit',
 				`${CREDIT_FILE} is not the source's byte for byte (${shipped.byteLength} bytes ` +
 					`against ${original.byteLength}); CC-BY-4.0 requires the credit verbatim`
+			)
+		];
+	}
+	return [];
+}
+
+/**
+ * The one check that asks the actual runtime. Everything above measures the
+ * document the pipeline is about to write, with the same library that writes
+ * it; this loads the file that *was* written through Babylon's glTF loader on a
+ * headless engine. A file that round-trips through `@gltf-transform` and then
+ * throws in the game is exactly what it is here to catch, and the compressed
+ * variants make that a live risk: both Draco and meshopt need a decoder that
+ * Babylon has to obtain somehow. See `babylon.ts` for how, and why none of it
+ * touches the network.
+ *
+ * Never throws: like `checkOutput`, a broken asset comes back as a finding.
+ *
+ * `decoders` names the decoders that may be used. The default is all of them;
+ * the pipeline never passes anything else. Narrowing it is how the check's own
+ * failure path is tested, and it is also what a machine missing one of the
+ * decoder packages would look like — never a reason to fetch one.
+ */
+export async function checkLoadsInBabylon(
+	path: string,
+	decoders: readonly DecoderName[] = ALL_DECODERS
+): Promise<Finding[]> {
+	let loaded: LoadedScene;
+	try {
+		loaded = await loadInBabylon(path, decoders);
+	} catch (error) {
+		// The loader's own message, unembellished: it names the file and the
+		// reason, and anything added here would only get in the way of it.
+		return [fail('babylon-load', messageOf(error))];
+	}
+	if (loaded.vertices === 0) {
+		return [
+			fail(
+				'babylon-load',
+				`${basename(path)} loaded in Babylon with no geometry in it: ` +
+					`${loaded.meshes} mesh(es), 0 vertices`
 			)
 		];
 	}
