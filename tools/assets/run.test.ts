@@ -48,6 +48,14 @@ describe('runPipeline', () => {
 		expect(await hashTree(b)).toEqual(first);
 	});
 
+	it('reports a budget failure when the slice outweighs the limit', async () => {
+		const out = await scratch();
+		const tight = await runPipeline({ models: ['veritech'], outDir: out, budgetBytes: 1 });
+		expect(tight.budget.map((f) => f.check)).toEqual(['budget']);
+		const roomy = await runPipeline({ models: ['veritech'], outDir: out });
+		expect(roomy.budget).toEqual([]);
+	});
+
 	it('emits one manifest entry per configured variant', async () => {
 		const out = await scratch();
 		const { entries } = await runPipeline({ models: ['veritech', 'sdf1'], outDir: out });

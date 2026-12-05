@@ -1,0 +1,203 @@
+[
+	{
+		"id": "meltrandi",
+		"variant": "slice",
+		"source": "assets/source/meltrandi/scene.gltf",
+		"sourceHash": "9ddc1cf5639eb60a",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/material_0_diffuse.webp"
+		],
+		"bytes": 3096805,
+		"sourceTriangles": 473542,
+		"triangles": 39774,
+		"primitives": 5,
+		"images": 1,
+		"settings": {
+			"targetTriangles": 40000,
+			"maxTriangles": 45000,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "none",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "sdf1",
+		"variant": "slice",
+		"source": "assets/source/sdf1/scene.gltf",
+		"sourceHash": "6e3af46ee03c1dfe",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/1001_baseColor.webp",
+			"textures/1002_baseColor.webp",
+			"textures/1003_baseColor.webp",
+			"textures/1004_baseColor.webp",
+			"textures/1005_baseColor.webp",
+			"textures/1006_baseColor.webp",
+			"textures/1007_baseColor.webp",
+			"textures/1008_baseColor.webp",
+			"textures/1009_baseColor.webp",
+			"textures/1010_baseColor.webp",
+			"textures/1011_baseColor.webp",
+			"textures/1012_baseColor.webp",
+			"textures/1013_baseColor.webp",
+			"textures/1016_baseColor.webp",
+			"textures/1017_baseColor.webp",
+			"textures/1019_baseColor.webp",
+			"textures/1020_baseColor.webp",
+			"textures/1021_baseColor.webp",
+			"textures/1022_baseColor.webp"
+		],
+		"bytes": 1021169,
+		"sourceTriangles": 10454,
+		"triangles": 10454,
+		"primitives": 28,
+		"images": 19,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": null,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "none",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "veritech",
+		"variant": "slice",
+		"source": "assets/source/veritech/scene.gltf",
+		"sourceHash": "1a0d38a84cf128cf",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf"
+		],
+		"bytes": 977370,
+		"sourceTriangles": 19669,
+		"triangles": 19669,
+		"primitives": 2,
+		"images": 0,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": null,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "none",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "vermillion",
+		"variant": "rig",
+		"source": "assets/source/vermillion/scene.gltf",
+		"sourceHash": "0fdb6145a3257796",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/housing2.004_0_baseColor.webp",
+			"textures/housing2.004_0_normal.webp",
+			"textures/housing2.004_10_baseColor.webp",
+			"textures/housing2.004_11_baseColor.webp",
+			"textures/housing2.004_12_baseColor.webp",
+			"textures/housing2.004_12_normal.webp",
+			"textures/housing2.004_13_baseColor.webp",
+			"textures/housing2.004_13_normal.webp",
+			"textures/housing2.004_14_baseColor.webp",
+			"textures/housing2.004_2_baseColor.webp",
+			"textures/housing2.004_3_baseColor.webp",
+			"textures/housing2.004_3_normal.webp",
+			"textures/housing2.004_4_baseColor.webp",
+			"textures/housing2.004_4_normal.webp",
+			"textures/housing2.004_5_baseColor.webp",
+			"textures/housing2.004_6_baseColor.webp",
+			"textures/housing2.004_6_normal.webp",
+			"textures/housing2.004_7_baseColor.webp",
+			"textures/housing2.004_9_baseColor.webp",
+			"textures/housing2.004_baseColor.webp",
+			"textures/housing2.004_normal.webp"
+		],
+		"bytes": 5935437,
+		"sourceTriangles": 231189,
+		"triangles": 231189,
+		"primitives": 201,
+		"images": 21,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": null,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor",
+				"normal"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "meshopt",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "vermillion",
+		"variant": "slice",
+		"source": "assets/source/vermillion/scene.gltf",
+		"sourceHash": "0fdb6145a3257796",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/housing2.004_0_baseColor.webp",
+			"textures/housing2.004_10_baseColor.webp",
+			"textures/housing2.004_11_baseColor.webp",
+			"textures/housing2.004_12_baseColor.webp",
+			"textures/housing2.004_13_baseColor.webp",
+			"textures/housing2.004_14_baseColor.webp",
+			"textures/housing2.004_2_baseColor.webp",
+			"textures/housing2.004_3_baseColor.webp",
+			"textures/housing2.004_4_baseColor.webp",
+			"textures/housing2.004_5_baseColor.webp",
+			"textures/housing2.004_6_baseColor.webp",
+			"textures/housing2.004_7_baseColor.webp",
+			"textures/housing2.004_9_baseColor.webp",
+			"textures/housing2.004_baseColor.webp"
+		],
+		"bytes": 2546525,
+		"sourceTriangles": 231189,
+		"triangles": 147118,
+		"primitives": 54,
+		"images": 14,
+		"settings": {
+			"targetTriangles": 90000,
+			"maxTriangles": 160000,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": true,
+			"bakePose": true,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	}
+]

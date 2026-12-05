@@ -77,10 +77,41 @@ export interface VariantFindings {
 	findings: Finding[];
 }
 
+/** The slice budget: decimal megabytes, deliberately the stricter reading of "10 MB". */
+export const SLICE_BUDGET_BYTES = 10_000_000;
+
+/**
+ * Fails when the slice variants together outweigh limitBytes. Takes manifest
+ * entries rather than walking a directory so that review artifacts elsewhere
+ * under public/ can never count. Rig variants are outside the slice by
+ * definition and are excluded here, not hidden.
+ */
+export function checkBudget(entries: ManifestEntry[], limitBytes: number): Finding[] {
+	const slice = entries.filter((e) => e.variant === 'slice');
+	const total = slice.reduce((sum, e) => sum + e.bytes, 0);
+	if (total <= limitBytes) return [];
+	const largest = [...slice]
+		.sort((a, b) => b.bytes - a.bytes)
+		.slice(0, 3)
+		.map((e) => `${e.id}/${e.variant} ${e.bytes}`)
+		.join(', ');
+	return [
+		{
+			severity: 'fail',
+			check: 'budget',
+			detail:
+				`slice-only total ${total} bytes is ${total - limitBytes} over the ${limitBytes} byte budget ` +
+				`(rig variants excluded). Largest: ${largest}.`
+		}
+	];
+}
+
 export interface PipelineResult {
 	entries: ManifestEntry[];
 	/** One record per variant, in the order the variants were processed. */
 	findings: VariantFindings[];
+	/** Findings about the run as a whole rather than any one variant. */
+	budget: Finding[];
 }
 
 async function processVariant(
@@ -194,6 +225,7 @@ async function processVariant(
 export async function runPipeline(opts: {
 	models?: string[];
 	outDir: string;
+	budgetBytes?: number;
 }): Promise<PipelineResult> {
 	const sourceRoot = resolve(REPO_ROOT, 'assets/source');
 	const rel = relative(sourceRoot, resolve(opts.outDir));
@@ -216,11 +248,12 @@ export async function runPipeline(opts: {
 		}
 	}
 	await writeManifest(entries, join(opts.outDir, 'manifest.json'));
-	return { entries, findings };
+	const budget = checkBudget(entries, opts.budgetBytes ?? SLICE_BUDGET_BYTES);
+	return { entries, findings, budget };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-	const { entries, findings } = await runPipeline({ outDir: DEFAULT_OUT });
+	const { entries, findings, budget } = await runPipeline({ outDir: DEFAULT_OUT });
 	const total = entries.reduce((sum, e) => sum + e.bytes, 0);
 	console.log(`assets: ${entries.length} variants, ${total} bytes -> ${DEFAULT_OUT}`);
 
@@ -228,7 +261,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	// broken, not merely suspect, so the command stops being green. Nothing is
 	// deleted: a broken output is easier to look at than to imagine.
 	let failed = 0;
-	for (const { id, variant, findings: list } of findings) {
+	const reports = [...findings, { id: 'all', variant: '*', findings: budget }];
+	for (const { id, variant, findings: list } of reports) {
 		for (const finding of list) {
 			const line = `assets: ${finding.severity} ${id}/${variant} [${finding.check}] ${finding.detail}`;
 			if (finding.severity === 'fail') {

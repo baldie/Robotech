@@ -12,12 +12,13 @@
 		"preview": "vite preview",
 		"check": "tsc --noEmit && tsc --noEmit -p tsconfig.tools.json",
 		"assets": "tsx tools/assets/run.ts",
+		"assets:verify": "tsx tools/assets/verify-committed.ts",
 		"assets:compare": "tsx tools/assets/compare/build.ts",
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
 		"test": "vitest run --passWithNoTests",
 		"test:watch": "vitest",
-		"ci": "rimraf dist && npm run check && npm run lint && npm test && npm run build"
+		"ci": "rimraf dist && npm run check && npm run lint && npm test && npm run assets && npm run assets:verify && npm run build"
 	},
 	"dependencies": {
 		"@babylonjs/core": "^9.38.1"
