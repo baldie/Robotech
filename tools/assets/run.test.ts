@@ -1,7 +1,7 @@
-import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { MODELS } from './config';
 import { hashFile } from './manifest';
 import { runPipeline } from './run';
@@ -22,7 +22,15 @@ async function hashTree(dir: string): Promise<Record<string, string>> {
 	return result;
 }
 
-const scratch = () => mkdtemp(join(tmpdir(), 'assets-'));
+const made: string[] = [];
+const scratch = async () => {
+	const dir = await mkdtemp(join(tmpdir(), 'assets-'));
+	made.push(dir);
+	return dir;
+};
+afterAll(async () => {
+	await Promise.all(made.map((d) => rm(d, { recursive: true, force: true })));
+});
 
 describe('runPipeline', () => {
 	it('produces byte-identical output across two consecutive runs', async () => {
@@ -58,5 +66,16 @@ describe('runPipeline', () => {
 		const [entry] = await runPipeline({ models: ['veritech'], outDir: out });
 		expect(entry?.triangles).toBe(19669);
 		expect(entry?.images).toBe(0);
+	});
+
+	it('refuses an outDir inside assets/source', async () => {
+		await expect(runPipeline({ models: ['veritech'], outDir: 'assets/source/x' })).rejects.toThrow(
+			/read-only/
+		);
+	});
+
+	it('throws on an unknown model id', async () => {
+		const out = await scratch();
+		await expect(runPipeline({ models: ['nope'], outDir: out })).rejects.toThrow(/unknown model/);
 	});
 });

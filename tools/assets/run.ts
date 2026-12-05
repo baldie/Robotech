@@ -1,10 +1,13 @@
-import { copyFile, mkdir, readdir, readFile, stat } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { copyFile, mkdir, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MODELS } from './config';
 import type { ModelConfig, VariantName } from './config';
 import { hashFile, writeManifest } from './manifest';
 import type { ManifestEntry } from './manifest';
+import { compressTextures, pruneMaps, resizeTextures } from './stages';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const DEFAULT_OUT = join(REPO_ROOT, 'public/assets');
@@ -33,7 +36,7 @@ function readFacts(json: GltfJson): GltfFacts {
 			if ((prim.mode ?? 4) !== 4) continue;
 			const index = prim.indices ?? prim.attributes['POSITION'];
 			const count = index === undefined ? 0 : (json.accessors?.[index]?.count ?? 0);
-			triangles += count / 3;
+			triangles += Math.floor(count / 3);
 		}
 	}
 	return { triangles, primitives, images: json.images?.length ?? 0 };
@@ -62,15 +65,28 @@ async function processVariant(
 	const sourceDir = dirname(sourcePath);
 	const target = join(outDir, model.id, variant);
 
-	// Pass-through: later tasks replace this with the real stages.
-	const outputs = await listFiles(sourceDir);
-	let bytes = 0;
-	for (const rel of outputs) {
-		const dest = join(target, rel);
-		await mkdir(dirname(dest), { recursive: true });
-		await copyFile(join(sourceDir, rel), dest);
-		bytes += (await stat(dest)).size;
+	// Stage order is fixed for the whole plan; later tasks slot in around these.
+	const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
+	const doc = await io.read(sourcePath);
+	await pruneMaps(doc, settings.keepMaps);
+	await resizeTextures(doc, settings.maxTextureSize);
+	await compressTextures(doc, settings.textureCompress);
+	// Start clean so files from an earlier run (or config) never linger.
+	await rm(target, { recursive: true, force: true });
+	await mkdir(target, { recursive: true });
+	await io.write(join(target, basename(sourcePath)), doc);
+
+	// Everything else beside the glTF (notably license.txt, the CC-BY credit) travels with it.
+	for (const entry of await readdir(sourceDir, { withFileTypes: true })) {
+		const ext = extname(entry.name);
+		if (entry.isFile() && ext !== '.gltf' && ext !== '.bin') {
+			await copyFile(join(sourceDir, entry.name), join(target, entry.name));
+		}
 	}
+
+	const outputs = await listFiles(target);
+	let bytes = 0;
+	for (const rel of outputs) bytes += (await stat(join(target, rel))).size;
 
 	const facts = readFacts(JSON.parse(await readFile(sourcePath, 'utf8')) as GltfJson);
 	return {
@@ -89,7 +105,15 @@ export async function runPipeline(opts: {
 	models?: string[];
 	outDir: string;
 }): Promise<ManifestEntry[]> {
+	const sourceRoot = resolve(REPO_ROOT, 'assets/source');
+	const rel = relative(sourceRoot, resolve(opts.outDir));
+	if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) {
+		throw new Error(`outDir ${opts.outDir} is inside assets/source, which is read-only`);
+	}
 	const wanted = opts.models;
+	for (const id of wanted ?? []) {
+		if (!MODELS.some((m) => m.id === id)) throw new Error(`unknown model id '${id}'`);
+	}
 	const models = MODELS.filter((m) => !wanted || wanted.includes(m.id));
 	const entries: ManifestEntry[] = [];
 	for (const model of models) {
