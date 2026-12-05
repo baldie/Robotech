@@ -7,9 +7,9 @@
 		"node": ">=22.0.0 <23.0.0"
 	},
 	"scripts": {
-		"dev": "vite",
+		"dev": "node tools/dev-server.mjs dev",
 		"build": "tsc --noEmit && vite build",
-		"preview": "vite preview",
+		"preview": "node tools/dev-server.mjs preview",
 		"check": "tsc --noEmit && tsc --noEmit -p tsconfig.tools.json",
 		"assets": "tsx tools/assets/run.ts",
 		"assets:verify": "tsx tools/assets/verify-committed.ts",
