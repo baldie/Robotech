@@ -36,12 +36,13 @@ attack configuration so the arm exists, but a 10k-triangle hull will not have a
 flight deck. Either model a small deck prop or stage the shot tight enough that
 a generic platform reads as one. Try the cheap option first.
 
-#### Author Veritech materials and colour blocking
-<!-- id: task-1796442792612-8 -->
-The model has UVs but one material, no texture and no base colour, so it
-renders as a single flat object. The VF-1 reads as Robotech largely through
-its colour blocking and markings. Needs authoring. Art direction, so David
-judges the result.
+#### Build the asset processing pipeline
+<!-- id: task-1796444584918-9 -->
+110 MB of source assets against a 10 MB slice budget. Needs: per-part
+decimation (safe, the hero model is rigid not blend-skinned), texture
+downscaling, dropping metallicRoughness and most normals which cel shading
+does not want anyway, KTX2 or Draco, and baking the hero to its fighter pose
+so 201 parts merge by material into a few draw calls.
 
 ## In Progress
 

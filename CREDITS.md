@@ -11,7 +11,8 @@ uncredited CC-BY asset is a licence breach, and the breach is silent.
 
 | Asset | Author | Licence | Source |
 |---|---|---|---|
-| Veritech fighter (armoured) | Crusty Bread | CC-BY | [Sketchfab](https://sketchfab.com/3d-models/macross-veritech-fighter-second-form-1adb9a226b404ee49f4aded7a7034dd9) |
+| Veritech fighter (hero) | cho3dman | CC-BY | [Sketchfab](https://sketchfab.com/3d-models/vf-1-super-valkyrie-strike-custom-heavy-arms-1c242a54990e4820a484ccfa9c0c9ff1) |
+| Veritech fighter (fallback, unused) | Crusty Bread | CC-BY | [Sketchfab](https://sketchfab.com/3d-models/macross-veritech-fighter-second-form-1adb9a226b404ee49f4aded7a7034dd9) |
 | SDF-1 | Hakuru15 | CC-BY | [Sketchfab](https://sketchfab.com/3d-models/sdf-1-macross-356197246a82412dba845143d95685c8) |
 | Queadluun-Rau power armour | buritai | CC-BY | [Sketchfab](https://sketchfab.com/3d-models/meltrand-queadluun-rau-power-armor-36d551e360524dfa948a681c338673cf) |
 
