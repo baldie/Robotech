@@ -23,7 +23,18 @@
 #### Review current SOTA agent tooling and capabilities
 <!-- id: task-1796432836751-1 -->
 
+#### Decide the destruction model for city combat
+<!-- id: task-1796438364509-5 -->
+Not now. Voxels would allow destructible cities but David dislikes the blocky
+look against a cel-shaded cartoon target. The thin slice is in space, so this
+does not need answering yet. Revisit when city combat is real.
+
 ## In Progress
+
+#### Write the thin slice spec
+<!-- id: task-1796438364321-1 -->
+Source material: docs/seed-braindump.md (David's verbatim words, 2026-12-04).
+Slice is the SDF-1 launch through to the hull breach. No weapons, no damage.
 
 ## Done
 

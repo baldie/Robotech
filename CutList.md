@@ -21,3 +21,6 @@ short, and say *why* rather than *what*.
 - **No** — settled, do not reopen without a `Needs David` card.
 - **Later** — wanted, out of appetite for now. Genuine backlog.
 - **If it earns it** — would need evidence from play, not from planning.
+| 2026-12-04 | Weapons, missiles, attacks and damage | Out of the thin slice by David's explicit call. The slice exists to prove look, feel and control response; combat would add scope without testing any of that. | Later |
+| 2026-12-04 | Battloid and Guardian transformation | Wanted ("eventually"), but the slice only needs fighter mode to answer the feel question. | Later |
+| 2026-12-04 | Destructible environments / voxels | Only matters for city combat, which the slice does not contain. David also doubts voxels suit the cartoon look. | If it earns it |
