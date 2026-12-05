@@ -15,6 +15,9 @@
 #### Choose game platform & tech
 <!-- id: task-1796430131587-1 -->
 
+#### Add .gitignore line-ending rules (.gitattributes)
+<!-- id: task-1796430544073-2 -->
+
 ## In Progress
 
 #### Create repo
