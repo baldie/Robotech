@@ -17,9 +17,6 @@
 #### Lock UI/menu design language and input abstraction early
 <!-- id: task-1796432836467-7 -->
 
-#### Script asset post-processing before the 20th asset
-<!-- id: task-1796432836658-9 -->
-
 #### Review current SOTA agent tooling and capabilities
 <!-- id: task-1796432836751-1 -->
 
@@ -36,12 +33,13 @@ attack configuration so the arm exists, but a 10k-triangle hull will not have a
 flight deck. Either model a small deck prop or stage the shot tight enough that
 a generic platform reads as one. Try the cheap option first.
 
-## In Progress
+#### Write the flight core plan
+<!-- id: task-1796447064558-8 -->
 
-#### Write the thin slice spec
-<!-- id: task-1796438364321-1 -->
-Source material: docs/seed-braindump.md (David's verbatim words, 2026-12-04).
-Slice is the SDF-1 launch through to the hull breach. No weapons, no damage.
+#### Write the thin slice plan (the seven beats)
+<!-- id: task-1796447064656-5 -->
+
+## In Progress
 
 #### Build the asset processing pipeline
 <!-- id: task-1796444584918-9 -->
@@ -117,3 +115,12 @@ discarded. See Decisions/0004.
 #### Download the three chosen models
 <!-- id: task-1796441099340-8 -->
 Done 2026-12-04. All three in assets/source as glTF with licence files.
+
+#### Write the thin slice spec
+<!-- id: task-1796438364321-1 -->
+Source material: docs/seed-braindump.md (David's verbatim words, 2026-12-04).
+Slice is the SDF-1 launch through to the hull breach. No weapons, no damage.
+
+#### Script asset post-processing before the 20th asset
+<!-- id: task-1796432836658-9 -->
+Superseded by "Build the asset processing pipeline", which is the plan and the execution of exactly this. Closed rather than deleted so the original intent stays visible: script the processing before hand-tuning assets one at a time becomes the habit.
