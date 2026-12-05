@@ -6,13 +6,6 @@
 
 ## Needs David
 
-#### Download the three chosen models
-<!-- id: task-1796441099340-8 -->
-Sketchfab downloads are authenticated, so an agent cannot fetch these. Needs a
-free Sketchfab login. Links are in Decisions/0004-hero-assets.md. Prefer glTF
-where offered. Drop them in assets/source/ and everything after that is
-automatable.
-
 ## To Do
 
 #### Create Canon.md — Robotech canon reference for agents
@@ -42,6 +35,13 @@ Surfaced by the builder check. The deck (Prometheus, on the SDF-1 arm) and a
 breach you can fly into are not in any downloaded asset. Beats 2, 3 and 7 need
 them. Scope depends on whether beat 7 needs a real interior or a dark portal
 plus a cut to black - David's call. Not mechanical work.
+
+#### Author Veritech materials and colour blocking
+<!-- id: task-1796442792612-8 -->
+The model has UVs but one material, no texture and no base colour, so it
+renders as a single flat object. The VF-1 reads as Robotech largely through
+its colour blocking and markings. Needs authoring. Art direction, so David
+judges the result.
 
 ## In Progress
 
@@ -114,3 +114,7 @@ Done 2026-12-04. github.com/baldie/Robotech, main pushed and wired to Vercel.
 Done 2026-12-04. David picked A, the armoured fighter by Crusty Bread. B is the
 same airframe unarmoured - kept in mind as a future armour-shedding state, not
 discarded. See Decisions/0004.
+
+#### Download the three chosen models
+<!-- id: task-1796441099340-8 -->
+Done 2026-12-04. All three in assets/source as glTF with licence files.
