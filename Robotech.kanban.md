@@ -107,6 +107,23 @@ is deliberate and permanent for `public/assets/`, but explicitly **not** for
 Left undone, this quietly becomes 30+ MB of permanent repo weight that looks
 like it is load-bearing.
 
+#### Nothing runs npm run ci automatically - no GitHub Actions
+<!-- id: task-1796471703592-1 -->
+`package.json` has a `ci` script (`rimraf dist && check && lint && test && build`,
+with `assets` being inserted by the asset pipeline's Task 8). There is no
+`.github/` directory, so nothing ever runs it except an agent or David typing it.
+
+Why it matters: the asset pipeline is about to start committing generated output
+to the repo (`Decisions/0006`). The guarantee that makes that safe is that the
+committed bytes are what the pipeline actually produces â€” which is only checked
+if something checks it. A workflow running `npm run ci` plus
+`git diff --exit-code public/assets` on every push would hold that line for free.
+
+Not urgent, and deliberately not folded into the pipeline plan â€” that plan ships
+a working command, and wiring CI is its own small piece of work. Flagged under
+`CONSTITUTION.md` Â§7: dependency and build hygiene is the agent channel to
+report, and David should not have to notice this one himself.
+
 ## In Progress
 
 #### Build the asset processing pipeline
