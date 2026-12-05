@@ -114,6 +114,14 @@ export interface Highlight extends PartDeviation {
 	marker: Vec3;
 	/** Part half-diagonal in that same frame — metres. */
 	markerRadius: number;
+	/**
+	 * Part half-extent per axis in that same frame — metres.
+	 *
+	 * What the page sizes a marker from. Scale only: `place` carries no
+	 * rotation, so an axis-aligned box in the source frame is still axis-aligned
+	 * here.
+	 */
+	markerHalfExtents: Vec3;
 }
 
 export interface BuildOptions {
@@ -349,7 +357,12 @@ async function buildOne(
 				place.scale * d.centre[1] + place.offset[1],
 				place.scale * d.centre[2] + place.offset[2]
 			] as Vec3,
-			markerRadius: place.scale * d.radius
+			markerRadius: place.scale * d.radius,
+			markerHalfExtents: [
+				place.scale * d.halfExtents[0],
+				place.scale * d.halfExtents[1],
+				place.scale * d.halfExtents[2]
+			] as Vec3
 		}))
 	};
 }

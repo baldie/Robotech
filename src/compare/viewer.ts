@@ -37,9 +37,11 @@ import { SceneLoaderFlags } from '@babylonjs/core/Loading/sceneLoaderFlags.js';
 import { RawCubeTexture } from '@babylonjs/core/Materials/Textures/rawCubeTexture.js';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial.js';
+import { Constants } from '@babylonjs/core/Engines/constants.js';
 import { Color3, Color4 } from '@babylonjs/core/Maths/math.color.js';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector.js';
-import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder.js';
+import { CreateLines } from '@babylonjs/core/Meshes/Builders/linesBuilder.js';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode.js';
 import { DracoDecoder } from '@babylonjs/core/Meshes/Compression/dracoDecoder.js';
 import { MeshoptCompression } from '@babylonjs/core/Meshes/Compression/meshoptCompression.js';
 import { Tools } from '@babylonjs/core/Misc/tools.js';
@@ -85,6 +87,7 @@ interface Highlight {
 	max: number;
 	marker: [number, number, number];
 	markerRadius: number;
+	markerHalfExtents: [number, number, number];
 }
 
 interface CandidateData {
@@ -131,7 +134,12 @@ const view = {
 	beta: Math.PI / 2 - 0.35,
 	zoom: 1,
 	flat: false,
-	highlights: true
+	// Off by default. The page's first question is "does this rung look good
+	// enough", and that has to be answerable without finding a toggle first.
+	// David opened the page and read the orange cages as faults in the model,
+	// which is the worst outcome for a decoration on a page whose only job is
+	// judging model quality. Annotation is the secondary mode.
+	highlights: false
 };
 
 const DEFAULTS = { ...view };
@@ -152,6 +160,8 @@ interface Viewer {
 	markers: AbstractMesh[];
 	/** Frames still owed. Rendering only when something changed keeps a phone cool. */
 	frames: number;
+	/** Frames spent waiting for `scene.isReady()`. Capped; see `READY_FRAME_CAP`. */
+	readyWaits: number;
 	visible: boolean;
 	/** What it would take to build this viewer again, after it is recycled. */
 	spec: Pending;
@@ -207,8 +217,7 @@ window.compareViewers = viewers;
  * cells are legitimately on screen and this page exists to show them side by
  * side. Fewer contexts and a complete page are not reconcilable. One context is.
  *
- * What this costs: a `drawImage` per cell per frame, which is a GPU blit, and
- * `preserveDrawingBuffer` so the back buffer is still readable when we blit it.
+ * What this costs: a `drawImage` per cell per frame, which is a GPU blit.
  * What it buys: the browser holds exactly one WebGL context no matter how many
  * rungs anyone adds later, and 2D canvases composite the way the compositor
  * expects. The failure is structurally gone rather than tuned out of range.
@@ -224,10 +233,10 @@ function sharedEngine(): Engine {
 	if (theEngine) return theEngine;
 	theCanvas = document.createElement('canvas');
 	theCanvas.width = theCanvas.height = 512;
-	// Antialiasing on and `preserveDrawingBuffer` so the frame survives long
-	// enough to be blitted. Every cell is square (`aspect-ratio: 1/1` in
-	// compare.html), so one square render target serves all of them and the
-	// blit never distorts.
+	// Antialiasing on. Every cell is square (`aspect-ratio: 1/1` in
+	// compare.html), so one square render target serves all of them and the blit
+	// never distorts.
+	//
 	// No `preserveDrawingBuffer`. The blit happens in the same synchronous task
 	// as the render, so the back buffer is still intact without it, and the flag
 	// defeats the discard optimisation on the tile-based GPUs every phone has —
@@ -302,11 +311,23 @@ function sizeSharedTarget(): void {
  *
  * No longer about WebGL contexts — there is one of those now, whatever this is
  * set to. This is a memory bound: eleven candidates are 26 MB of glTF with
- * their textures resident, and a phone should not have to hold all of it. A
- * recycled cell keeps the last frame it was shown, so dropping one off-screen
- * costs a reload on the way back and nothing visible.
+ * their textures resident, and a phone should not have to hold all of it.
+ *
+ * Dropping an off-screen scene costs a reload on the way back. What makes that
+ * invisible is `enforceSceneLimit` never taking a cell that is on screen — not,
+ * as this comment claimed for two rounds, the cell keeping its last frame. It
+ * does not: `start()` assigns `canvas.width` on the way back, which resets the
+ * bitmap. See `recycle`.
  */
 const MAX_SCENES = 8;
+
+/**
+ * Frames a cell may wait for its effects to link before it is drawn regardless.
+ *
+ * Two seconds at 60 Hz. `KHR_parallel_shader_compile` usually finishes in a
+ * handful of frames; this is for the case where it never reports ready at all.
+ */
+const READY_FRAME_CAP = 120;
 
 /** One resize listener for the page, not one per cell. */
 const resizers = new Map<Viewer, () => void>();
@@ -386,8 +407,12 @@ function renderAll(): void {
 					// A scene whose effects are still compiling renders as bare
 					// background. Spending the frame budget on it would leave a cell
 					// showing nothing with its status line already removed, which is
-					// indistinguishable from a cell that is simply empty. Wait instead.
-					if (!viewer.scene.isReady()) continue;
+					// indistinguishable from a cell that is simply empty. Wait instead
+					// — but only for so long. Waiting without a cap just trades a
+					// partial model for a permanently blank one, which is the worse
+					// of the two failures: a partial model still shows something is
+					// wrong, and a blank cell with no label shows nothing at all.
+					if (!viewer.scene.isReady() && viewer.readyWaits++ < READY_FRAME_CAP) continue;
 					viewer.frames--;
 					applyView(viewer);
 					viewer.scene.render();
@@ -729,6 +754,7 @@ async function start(
 		flatMaterial,
 		markers: [],
 		frames: 2,
+		readyWaits: 0,
 		visible: true,
 		spec: { row, candidate, canvas, status }
 	};
@@ -797,7 +823,7 @@ async function start(
 	} else {
 		for (const highlight of candidate.highlights) {
 			if (highlight.p95 < VISIBLE_DEVIATION) continue;
-			viewer.markers.push(marker(scene, highlight, modelRoot!));
+			viewer.markers.push(marker(scene, highlight, modelRoot!, row.realWorldLength));
 		}
 	}
 	applyShading(viewer);
@@ -865,20 +891,64 @@ function neutralEnvironment(scene: Scene): RawCubeTexture {
  * converting glTF coordinates into scene coordinates lives on that node, so the
  * cage inherits the conversion instead of repeating it.
  */
-function marker(scene: Scene, highlight: Highlight, parent: AbstractMesh): AbstractMesh {
-	// A cube of the part's own diagonal: big enough to find on a phone, small
-	// enough to point at one part rather than a region.
-	const size = Math.max(highlight.markerRadius * 1.6, 0.05);
-	const box = CreateBox(`look-${highlight.name}`, { size }, scene);
-	box.parent = parent;
-	box.position = new Vector3(...highlight.marker);
-	box.isPickable = false;
-	const material = new StandardMaterial(`look-mat-${highlight.name}`, scene);
-	material.wireframe = true;
-	material.disableLighting = true;
-	material.emissiveColor = new Color3(1, 0.68, 0.1);
-	box.material = material;
-	return box;
+function marker(
+	scene: Scene,
+	highlight: Highlight,
+	parent: AbstractMesh,
+	modelLength: number
+): AbstractMesh {
+	// A ring facing the reader, not a box around the part.
+	//
+	// Three designs got here. A cube sized from the part's half-diagonal was
+	// what David saw, and he read the orange as faults *in the mesh* — on a page
+	// whose only job is judging mesh quality, which is the worst available
+	// outcome. Fitting the box to the part's real extents was the obvious fix
+	// and it did not work: measured, the fitted boxes are no smaller, because
+	// these parts genuinely are 2-3 m on a 14.23 m aircraft (`Object_77` is
+	// 2.98 x 0.44 x 2.04 m). Screenshotting it showed the deeper problem —
+	// Babylon's `wireframe` draws *triangle* edges, so every face carries a
+	// diagonal X, and a cluster of those over an airframe reads exactly like
+	// shattered geometry.
+	//
+	// A ring cannot be mistaken for part of a mech. Nothing on a Veritech is a
+	// thin circle that always faces you; it reads as a targeting reticle, which
+	// is both unambiguous as annotation and at home on this subject. It is a
+	// true polyline, so there are no triangle diagonals, and being round it is
+	// immune to the `__root__` mirror that the cages had to be parented through.
+	// A floor of 1.5% of the model, not a fixed distance in metres: the smallest
+	// highlighted parts are ~0.11 m half-extent, which on a phone is a ring a
+	// few pixels across and effectively invisible. The ring is a "look here",
+	// not a measurement of the damage — the exact figure is in the text under
+	// the cell — so making a small one findable costs nothing. Relative to the
+	// model because these range from a 14 m fighter to a 1,200 m battle
+	// fortress.
+	const radius = Math.max(
+		Math.max(...highlight.markerHalfExtents) * 1.15 + 0.04,
+		modelLength * 0.015
+	);
+	const segments = 48;
+	const points: Vector3[] = [];
+	for (let i = 0; i <= segments; i++) {
+		const t = (i / segments) * Math.PI * 2;
+		points.push(new Vector3(Math.cos(t) * radius, Math.sin(t) * radius, 0));
+	}
+	const ring = CreateLines(`look-${highlight.name}`, { points }, scene);
+	ring.parent = parent;
+	ring.position = new Vector3(...highlight.marker);
+	ring.isPickable = false;
+	// Always square to the reader, so it is a ring rather than an ellipse that
+	// could be read as a shape sitting in the scene.
+	ring.billboardMode = TransformNode.BILLBOARDMODE_ALL;
+	ring.color = new Color3(1, 0.68, 0.1);
+	// Drawn *over* the mech rather than through it. As ordinary depth-tested
+	// geometry the marker was half-buried in the airframe, which is most of what
+	// made it look like structure instead of annotation.
+	ring.renderingGroupId = 1;
+	if (ring.material) {
+		ring.material.disableDepthWrite = true;
+		ring.material.depthFunction = Constants.ALWAYS;
+	}
+	return ring;
 }
 
 // ---------------------------------------------------------------------------

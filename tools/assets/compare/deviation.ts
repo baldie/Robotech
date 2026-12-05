@@ -377,6 +377,16 @@ export interface PartDeviation {
 	centre: Vec3;
 	/** Half-diagonal of that box, in the source's own frame. */
 	radius: number;
+	/**
+	 * Half-extent of that box along each axis, in the source's own frame.
+	 *
+	 * `radius` alone cannot size a marker that hugs its part. A long thin panel
+	 * and a cube of the same diagonal share a radius, so a cube built from it is
+	 * as wide as the panel is long — which is how the hero's markers came to be
+	 * 11–19% of the aircraft and were read as defects in the model rather than
+	 * annotations on it.
+	 */
+	halfExtents: Vec3;
 }
 
 /**
@@ -433,7 +443,12 @@ export function measureDeviation(
 					bounds.max[0] - bounds.min[0],
 					bounds.max[1] - bounds.min[1],
 					bounds.max[2] - bounds.min[2]
-				) / 2
+				) / 2,
+			halfExtents: [
+				(bounds.max[0] - bounds.min[0]) / 2,
+				(bounds.max[1] - bounds.min[1]) / 2,
+				(bounds.max[2] - bounds.min[2]) / 2
+			]
 		});
 	}
 	return out.sort((a, b) => b.p95 - a.p95 || b.max - a.max);
@@ -481,7 +496,8 @@ export function deviationIfLost(
 			p95: sorted[Math.floor(0.95 * (count - 1))]! / scale,
 			max: sorted[count - 1]! / scale,
 			centre: [0, 0, 0],
-			radius: 0
+			radius: 0,
+			halfExtents: [0, 0, 0]
 		});
 	}
 	return out.sort((a, b) => b.p95 - a.p95);

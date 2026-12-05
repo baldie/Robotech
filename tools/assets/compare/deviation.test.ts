@@ -95,6 +95,30 @@ describe('deviationIfLost', () => {
 		for (const part of lost) expect(part.p95).toBeCloseTo(0.25, 6);
 	});
 
+	// `halfExtents` is what the page sizes a marker from, and the reason it
+	// exists is that `radius` could not: a flat 1x1 square and a 1x1x1 cube have
+	// the same half-diagonal, so a marker built from `radius` was as wide as a
+	// long part is long. These numbers are readable off the `square` helper —
+	// half a unit in x and y, nothing in z — which is the point: a value that
+	// drives what David sees should be checkable on paper.
+	it('reports the part box per axis, not just its diagonal', () => {
+		// `measureDeviation`, not `deviationIfLost`: the latter leaves the box
+		// zeroed because nothing reads it, and it is the former that feeds the
+		// page's markers (`build.ts` → `measureAgainstSource`). Written against
+		// the wrong one first, which is exactly what the assertion caught.
+		const parts = [square('low', 0), square('high', 0.25)];
+		const measured = measureDeviation(parts, index(parts), { scale: 1 });
+		const low = measured.find((d) => d.name === 'low')!;
+		expect(low.halfExtents[0]).toBeCloseTo(0.5, 10);
+		expect(low.halfExtents[1]).toBeCloseTo(0.5, 10);
+		// Flat: the axis a cube-shaped marker would have got wrong.
+		expect(low.halfExtents[2]).toBeCloseTo(0, 10);
+		// And the diagonal it replaces still agrees with those extents.
+		expect(low.radius).toBeCloseTo(Math.hypot(1, 1, 0) / 2, 10);
+		expect(low.centre[2]).toBeCloseTo(0, 10);
+		expect(measured.find((d) => d.name === 'high')!.centre[2]).toBeCloseTo(0.25, 10);
+	});
+
 	it('is blind to a part flush against a survivor, which is its documented limit', () => {
 		// Coincident surfaces. Delete one and the other still covers every point
 		// it occupied, so the measure reads no change — and must be reported as a
