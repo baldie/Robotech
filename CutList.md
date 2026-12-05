@@ -1,0 +1,23 @@
+# Cut list
+
+Everything deliberately cut, deferred, or shipped disabled — with the reason.
+
+Two jobs. It is the **post-launch content backlog**, and it is the **evidence of
+scope discipline**: without it, cutting well looks identical to never having had
+the idea. On the previous project the cut list existed only in David's head,
+which made months of good scope decisions invisible in the retrospective.
+
+**Agents: append here whenever you cut something, defer it, or ship it
+disabled.** Do not ask first — recording a cut is not the same as making one,
+and an unrecorded cut is the thing we are trying to prevent. Add a line, keep it
+short, and say *why* rather than *what*.
+
+| Date | Cut | Why | Revisit? |
+|---|---|---|---|
+| 2026-12-04 | Native desktop and mobile builds | The browser is the point — a friend clicks a link and plays. Native builds reintroduce installs and store review, the category that consumed ~25% of PocketSquire. | No |
+
+## Status key
+
+- **No** — settled, do not reopen without a `Needs David` card.
+- **Later** — wanted, out of appetite for now. Genuine backlog.
+- **If it earns it** — would need evidence from play, not from planning.

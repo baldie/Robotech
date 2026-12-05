@@ -11,6 +11,7 @@
 | `CONSTITUTION.md` | Principles, authority, product direction. Binding. |
 | `Canon.md` | Robotech world facts. Check before naming or inventing anything. |
 | `Decisions/` | Numbered records of decisions already made. |
+| `CutList.md` | Everything cut, deferred, or shipped disabled, and why. |
 | `Robotech.kanban.md` | The board. Shared memory for parallel agents. |
 | `docs/superpowers/specs/` | Design docs. |
 | `Artifacts/` | Reference material, including the PocketSquire retrospective. |

@@ -76,7 +76,7 @@ reads. A system that cannot be played yet is not progress.
 **Current appetite:** one biome, a few mechs, one complete run, deployed and
 playable. Then decide whether to extend. Hold this line until David moves it.
 
-**When in doubt, cut** — and record it in the cut list. That list is both the
+**When in doubt, cut** — and record it in `CutList.md`. That list is both the
 post-launch backlog and the evidence of scope discipline.
 
 **Cut variety, not volume.** Content the player *consumes* resists cutting;

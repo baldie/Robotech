@@ -8,9 +8,6 @@
 
 ## To Do
 
-#### Add .gitignore line-ending rules (.gitattributes)
-<!-- id: task-1796430544073-2 -->
-
 #### Create Canon.md — Robotech canon reference for agents
 <!-- id: task-1796432835989-9 -->
 
@@ -25,9 +22,6 @@
 
 #### Lock UI/menu design language and input abstraction early
 <!-- id: task-1796432836467-7 -->
-
-#### Start a running cut list document
-<!-- id: task-1796432836557-5 -->
 
 #### Script asset post-processing before the 20th asset
 <!-- id: task-1796432836658-9 -->
@@ -71,3 +65,14 @@ Done 2026-12-04. Lessons encoded in CONSTITUTION.md rather than summarised:
 felt verdict outranks measured, do not convert feel questions into metrics,
 protect David's visual/feel channel, pay foundational costs early, flag unused
 capabilities, keep a cut list. The retro stays in Artifacts as source material.
+
+#### Start a running cut list document
+<!-- id: task-1796432836557-5 -->
+Done 2026-12-04. CutList.md at the repo root, seeded with the native-builds cut
+from Decisions/0001. Agents append without asking.
+
+#### Add .gitignore line-ending rules (.gitattributes)
+<!-- id: task-1796430544073-2 -->
+Done 2026-12-04. All text normalised to LF, bat/cmd/ps1 kept CRLF, binary types
+marked. core.autocrlf was true on this machine and had already made kanban.py
+CRLF in the working tree; refreshed it.
