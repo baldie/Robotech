@@ -10,20 +10,22 @@ which made months of good scope decisions invisible in the retrospective.
 **Agents: append here whenever you cut something, defer it, or ship it
 disabled.** Do not ask first — recording a cut is not the same as making one,
 and an unrecorded cut is the thing we are trying to prevent. Add a line, keep it
-short, and say *why* rather than *what*.
+short, and say *why* rather than *what*. **Add the row to the bottom of the
+table, not the bottom of the file** — the status key lives below it, and rows
+appended past that heading stop rendering as a table.
 
 | Date | Cut | Why | Revisit? |
 |---|---|---|---|
 | 2026-12-04 | Native desktop and mobile builds | The browser is the point — a friend clicks a link and plays. Native builds reintroduce installs and store review, the category that consumed ~25% of PocketSquire. | No |
-
-## Status key
-
-- **No** — settled, do not reopen without a `Needs David` card.
-- **Later** — wanted, out of appetite for now. Genuine backlog.
-- **If it earns it** — would need evidence from play, not from planning.
 | 2026-12-04 | Weapons, missiles, attacks and damage | Out of the thin slice by David's explicit call. The slice exists to prove look, feel and control response; combat would add scope without testing any of that. | Later |
 | 2026-12-04 | Battloid and Guardian transformation | Wanted ("eventually"), but the slice only needs fighter mode to answer the feel question. | Later |
 | 2026-12-04 | Destructible environments / voxels | Only matters for city combat, which the slice does not contain. David also doubts voxels suit the cartoon look. | If it earns it |
 | 2026-12-04 | A real interior beyond the hull breach | Beat 7 becomes a trigger plane and a cut to black. Keeps the only modelling task off the slice's critical path. Costs the beat its arrival; revisit if the ending reads as abrupt in play. | Later |
 | 2026-12-04 | KTX2/Basis texture compression in the asset pipeline | Every encoder path needs an external binary (`toktx`, `basis_universal`) or a browser-only WASM package, and the pipeline's no-external-binaries rule exists so it runs on a fresh clone and in CI. WebP already took textures from the dominant cost to a minor one (the remaining 69 MB is geometry), and KTX2's real win is GPU memory, which the 10 MB file budget does not measure. A future attempt should start from `ktx2-encoder`. | If it earns it |
 | 2026-12-05 | Per-part collapse detection in the asset pipeline's sanity checks | `joinByMaterial` destroys primitive identity, so the occupancy grid is what is left to detect a part folding flat — and measurement says it catches region-scale loss only, roughly one lost part in six. The hero's 201 parts interpenetrate, so a neighbouring panel keeps covering the cells a lost one vacated; a finer grid raises the noise floor faster than the signal (legitimate simplification error reaches 20% per part by resolution 32). The `region-occupancy` check and its stated blindness stay, with a test that asserts the blindness so nobody reads green as assurance. A future attempt should use a one-sided distance check with its tolerance tied to the simplifier's error bound (~1% of length — tunable, unlike bin geometry), or tag primitives through `joinByMaterial` for exact detection. Mitigation meanwhile: the Task 7 comparison page puts a human eye on the hero, which beats any of these at spotting a missing panel. | If it earns it |
+
+## Status key
+
+- **No** — settled, do not reopen without a `Needs David` card.
+- **Later** — wanted, out of appetite for now. Genuine backlog.
+- **If it earns it** — would need evidence from play, not from planning.
