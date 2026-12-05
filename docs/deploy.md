@@ -1,0 +1,43 @@
+# Deploying
+
+The game is served from **robotech.baldie.ai**. See
+`Decisions/0003-hosting-and-domain.md` for why.
+
+## One-time setup (David)
+
+Vercel's Git integration needs to be connected once. After that every push to
+`main` deploys itself and nobody has to run anything.
+
+1. Go to <https://vercel.com/new> and import **`baldie/Robotech`**.
+2. Vercel reads `vercel.json`, so the build settings should already be right.
+   Confirm they read:
+   - Framework preset: **Other** (not Vite — `vercel.json` sets this explicitly)
+   - Build command: `npm run build`
+   - Output directory: `dist`
+   - Install command: `npm install`
+   - Node version: **22.x** (`package.json` pins `>=22 <23` and `.npmrc` sets
+     `engine-strict=true`, so a mismatch fails the build rather than producing
+     something subtly different)
+3. Deploy. The first build gives a `*.vercel.app` URL — check it renders a
+   rotating block on a dark ground before going further.
+4. Project → **Settings → Domains** → add `robotech.baldie.ai`.
+5. Vercel shows one DNS record to create. At whoever hosts `baldie.ai`'s DNS,
+   add it:
+   - Type **CNAME**, name **robotech**, value **cname.vercel-dns.com**
+   - (If Vercel asks for an A record instead, use the address it gives rather
+     than this one — it changes.)
+6. Wait for the domain to verify. HTTPS is issued automatically.
+
+## After that
+
+- Push to `main` deploys to production.
+- Any other branch gets a preview URL, which is the cheap way to look at
+  something before it is the thing friends see.
+- Build logs and rollbacks live in the Vercel dashboard. A bad deploy is one
+  click to revert, which is worth remembering before reaching for a hotfix.
+
+## Checking it
+
+The bar from `CONSTITUTION.md` §4 is a friend clicking a link on an unknown
+device and playing within seconds. Test it the way they will: a phone, on
+mobile data, cold cache. Not localhost.

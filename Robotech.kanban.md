@@ -6,13 +6,16 @@
 
 ## Needs David
 
+#### Set up Vercel deployment
+<!-- id: task-1796432836279-0 -->
+Needs David: one-time Vercel setup. Code and config are ready and pushed to
+main; the git integration has to be connected once by hand, then every push
+deploys itself. Steps: docs/deploy.md
+
 ## To Do
 
 #### Create Canon.md — Robotech canon reference for agents
 <!-- id: task-1796432835989-9 -->
-
-#### Set up Vercel deployment
-<!-- id: task-1796432836279-0 -->
 
 #### Tracer bullet — thin end-to-end playable run
 <!-- id: task-1796432836374-2 -->
