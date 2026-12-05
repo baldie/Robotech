@@ -238,7 +238,10 @@ export function countAnimationChannels(doc: Document): number {
 		.reduce((total, animation) => total + animation.listChannels().length, 0);
 }
 
-/** `a * b`, both column-major 4x4 matrices. */
+/**
+ * `a * b`, both column-major 4x4 matrices. Duplicated in stages.variants.test.ts
+ * on purpose: it keeps that test's placement check independent of this code.
+ */
 function matrixProduct(a: readonly number[], b: readonly number[]): mat4 {
 	const out = new Array<number>(16);
 	for (let col = 0; col < 4; col++) {
@@ -366,6 +369,22 @@ export async function bakeToRestPose(doc: Document): Promise<void> {
 				.listParents()
 				.some((parent) => parent.propertyType === PropertyType.NODE && parent !== node);
 			if (shared) node.setMesh(mesh.clone());
+		}
+		// Assumption: no mesh node is an ancestor of a joint. Clearing a mesh
+		// node's parent and transform changes its descendants' world matrices, so
+		// a later skinned bake would read a modified joint tree and misplace its
+		// part. Throw rather than bake wrong.
+		const meshNodeSet = new Set(meshNodes);
+		for (const skin of doc.getRoot().listSkins()) {
+			for (const joint of skin.listJoints()) {
+				for (let up = joint.getParentNode(); up; up = up.getParentNode()) {
+					if (meshNodeSet.has(up)) {
+						throw new Error(
+							`bakeToRestPose: mesh node '${up.getName()}' is an ancestor of joint '${joint.getName()}'`
+						);
+					}
+				}
+			}
 		}
 		for (const node of meshNodes) {
 			const wasSkinned = bakeSkinnedNode(node);

@@ -58,7 +58,10 @@ function cornerDrift(a: bbox, b: bbox): number {
 	return worst;
 }
 
-/** `a * b`, both column-major 4x4 matrices. */
+/**
+ * `a * b`, both column-major 4x4 matrices. Duplicated from stages.ts on purpose:
+ * it keeps this placement check independent of the implementation it verifies.
+ */
 function matrixProduct(a: readonly number[], b: readonly number[]): mat4 {
 	const out = new Array<number>(16);
 	for (let col = 0; col < 4; col++) {

@@ -9,6 +9,7 @@ import { MODELS } from './config';
 import type { ModelConfig, VariantName } from './config';
 import { hashFile, writeManifest } from './manifest';
 import type { ManifestEntry } from './manifest';
+import { centrePivot, normaliseScale } from './scale';
 import {
 	bakeToRestPose,
 	compressGeometry,
@@ -108,6 +109,9 @@ async function processVariant(
 			);
 		}
 	}
+	await normaliseScale(doc, model.realWorldLength);
+	// Every model stands on the ground at the origin.
+	await centrePivot(doc, 'base');
 	await compressTextures(doc, settings.textureCompress);
 	await compressGeometry(doc, settings.compress);
 

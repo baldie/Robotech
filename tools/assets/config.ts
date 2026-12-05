@@ -20,8 +20,17 @@ export interface ModelConfig {
 	id: string;
 	/** Path to the source glTF, relative to the repo root. */
 	source: string;
-	/** Real-world length in metres, for scale normalisation. Null until Task 5. */
-	realWorldLength: number | null;
+	/**
+	 * The model's largest real-world dimension in metres, which scale
+	 * normalisation fits the model's longest axis to. The name says "length" but
+	 * the axis differs by model: the SDF-1 (1210) and the VF-1 (14.23) are nose
+	 * to tail, the Female Power Armor (16.75) is standing height. In each case
+	 * the cited figure is the largest dimension. Sources and confidence are in
+	 * Canon.md, Mecha -> Dimensions. The meltrandi figure is the least certain of
+	 * the four: 17.1 m and 18.8 m are also cited, and no Robotech-specific source
+	 * could be reached.
+	 */
+	realWorldLength: number;
 	variants: Partial<Record<VariantName, VariantConfig>>;
 }
 
@@ -30,10 +39,16 @@ export const MODELS: ModelConfig[] = [
 	{
 		id: 'vermillion',
 		source: 'assets/source/vermillion/scene.gltf',
-		realWorldLength: null,
+		realWorldLength: 14.23,
 		variants: {
 			slice: {
-				targetTriangles: 90_000,
+				// 90_000 was tried and is unreachable: sweeping the simplifier's error
+				// from 0.01 to 100 only moved 152,814 -> 149,809, and the floor (target
+				// 1,000) is 132,574. Hard-edged geometry with split normals leaves
+				// 1.50 verts/triangle after welding. 150_000 sits above that floor and
+				// just above the ~147k produced today, so the +/-10% check is a real
+				// guard. Whether to push lower is a quality call for David (Task 7).
+				targetTriangles: 150_000,
 				maxTextureSize: 1024,
 				keepMaps: ['baseColor'],
 				join: true,
@@ -55,7 +70,7 @@ export const MODELS: ModelConfig[] = [
 	{
 		id: 'sdf1',
 		source: 'assets/source/sdf1/scene.gltf',
-		realWorldLength: null,
+		realWorldLength: 1210,
 		variants: {
 			slice: {
 				targetTriangles: null,
@@ -71,7 +86,7 @@ export const MODELS: ModelConfig[] = [
 	{
 		id: 'meltrandi',
 		source: 'assets/source/meltrandi/scene.gltf',
-		realWorldLength: null,
+		realWorldLength: 16.75,
 		variants: {
 			slice: {
 				targetTriangles: 40_000,
@@ -87,7 +102,7 @@ export const MODELS: ModelConfig[] = [
 	{
 		id: 'veritech',
 		source: 'assets/source/veritech/scene.gltf',
-		realWorldLength: null,
+		realWorldLength: 14.23,
 		variants: {
 			slice: {
 				targetTriangles: null,
