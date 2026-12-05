@@ -95,9 +95,42 @@ a generic platform reads as one. Try the cheap option first.
 
 #### Build the asset processing pipeline
 <!-- id: task-1796444584918-9 -->
-Plan written: docs/superpowers/plans/2026-12-04-asset-pipeline.md. Eight tasks,
-pure npm toolchain, no Blender. One review round for David at task 7, the
-side-by-side comparison page.
+Plan: docs/superpowers/plans/2026-12-04-asset-pipeline.md. Eight tasks, pure npm
+toolchain, no Blender. Executing subagent-driven on branch `asset-pipeline`.
+
+**Status 2026-12-05: Tasks 1-6a done and committed. Task 6b in flight.**
+
+Ledger (the authoritative record, git-ignored):
+`.superpowers/sdd/2026-12-04-asset-pipeline/progress.md`. Trust it and `git log`
+over anyone's recollection.
+
+Where the budget landed: 185.9 MB of source â†’ **7,641,869 bytes** slice-only
+against a 10 MB budget, 2.84 MB of headroom. The `rig` variant is excluded from
+that total by the plan. Determinism proven by running the whole pipeline twice
+and hashing every output.
+
+Decisions made during execution that outlive the plan:
+- **KTX2 is cut** (CutList.md). Every encoder path needs an external binary or
+  browser-only WASM, and the no-external-binaries rule exists so the pipeline
+  runs on a fresh clone and in CI. WebP already moved textures from dominant
+  cost to minor one.
+- **Per-part collapse detection is cut** (CutList.md). The occupancy grid proves
+  region-scale loss only â€” about one lost part in six â€” because the hero's 201
+  parts interpenetrate. The check is named `region-occupancy` for what it can
+  actually prove, with a test asserting the blindness. David's eye on the Task 7
+  comparison page is the better detector.
+- The hero stays at ~147k triangles. Three experiments (simplifier error ceiling,
+  pre-welding, join-by-material) each failed to move it; the limiter is attribute
+  seams inside each part, not the simplifier's settings. `targetTriangles` is a
+  request the simplifier overshoots; `maxTriangles` is the separate ceiling.
+- Models are normalised to real-world scale via a wrapper node, so the SDF-1 sits
+  at 85Ã— a Veritech with no loss of vertex precision. Figures and sources are in
+  Canon.md.
+
+Still to come: 6b (Babylon runtime load check), 7 (the side-by-side comparison
+page â€” this is the one that needs David's eye, and it ships as a Vercel preview
+off this branch), 8 (budget check + wire `assets` into `ci`), then the final
+whole-branch review.
 
 ## Done
 
