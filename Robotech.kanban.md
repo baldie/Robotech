@@ -91,6 +91,22 @@ a generic platform reads as one. Try the cheap option first.
 #### Write the thin slice plan (the seven beats)
 <!-- id: task-1796447064656-5 -->
 
+#### Delete the comparison page and its candidates once rungs are picked
+<!-- id: task-1796470638192-2 -->
+`public/compare/` holds tens of megabytes of deliberately degraded copies of
+each model, and `public/compare.html` is the page that shows them side by side.
+Both exist to answer one question once: which quality rung each model should
+ship at.
+
+Once David has picked a rung per model and those values are in
+`tools/assets/config.ts`, delete both. See
+`Decisions/0006-deploying-processed-assets.md` â€” committing the processed output
+is deliberate and permanent for `public/assets/`, but explicitly **not** for
+`public/compare/`.
+
+Left undone, this quietly becomes 30+ MB of permanent repo weight that looks
+like it is load-bearing.
+
 ## In Progress
 
 #### Build the asset processing pipeline
