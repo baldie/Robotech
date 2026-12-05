@@ -36,20 +36,18 @@ attack configuration so the arm exists, but a 10k-triangle hull will not have a
 flight deck. Either model a small deck prop or stage the shot tight enough that
 a generic platform reads as one. Try the cheap option first.
 
-#### Build the asset processing pipeline
-<!-- id: task-1796444584918-9 -->
-110 MB of source assets against a 10 MB slice budget. Needs: per-part
-decimation (safe, the hero model is rigid not blend-skinned), texture
-downscaling, dropping metallicRoughness and most normals which cel shading
-does not want anyway, KTX2 or Draco, and baking the hero to its fighter pose
-so 201 parts merge by material into a few draw calls.
-
 ## In Progress
 
 #### Write the thin slice spec
 <!-- id: task-1796438364321-1 -->
 Source material: docs/seed-braindump.md (David's verbatim words, 2026-12-04).
 Slice is the SDF-1 launch through to the hull breach. No weapons, no damage.
+
+#### Build the asset processing pipeline
+<!-- id: task-1796444584918-9 -->
+Plan written: docs/superpowers/plans/2026-12-04-asset-pipeline.md. Eight tasks,
+pure npm toolchain, no Blender. One review round for David at task 7, the
+side-by-side comparison page.
 
 ## Done
 
