@@ -11,9 +11,6 @@
 #### Create Canon.md — Robotech canon reference for agents
 <!-- id: task-1796432835989-9 -->
 
-#### Scaffold Vite + TypeScript + Babylon.js project
-<!-- id: task-1796432836184-9 -->
-
 #### Set up Vercel deployment
 <!-- id: task-1796432836279-0 -->
 
@@ -76,3 +73,9 @@ from Decisions/0001. Agents append without asking.
 Done 2026-12-04. All text normalised to LF, bat/cmd/ps1 kept CRLF, binary types
 marked. core.autocrlf was true on this machine and had already made kanban.py
 CRLF in the working tree; refreshed it.
+
+#### Scaffold Vite + TypeScript + Babylon.js project
+<!-- id: task-1796432836184-9 -->
+Done 2026-12-04. Vite + TypeScript + Babylon.js 9.38.1, placeholder scene
+building and serving. src/core is engine-free and lint-enforced; 6 tests pass.
+Build output is a static dist/ ready for Vercel. See Decisions/0002.
