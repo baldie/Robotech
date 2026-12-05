@@ -31,14 +31,20 @@ function entry(id: string, variant: 'slice' | 'rig', bytes: number): ManifestEnt
 	};
 }
 
+/** The single failure checkBudget is expected to return, failing the test if it is not exactly one. */
+function onlyFinding(entries: ManifestEntry[], limit: number) {
+	const findings = checkBudget(entries, limit);
+	expect(findings).toHaveLength(1);
+	return findings[0]!;
+}
+
 describe('checkBudget', () => {
 	it('fails when slice-variant outputs exceed 10 MB in total', () => {
 		const entries = [entry('a', 'slice', 6_000_000), entry('b', 'slice', 4_000_001)];
-		const findings = checkBudget(entries, 10_000_000);
-		expect(findings).toHaveLength(1);
-		expect(findings[0].severity).toBe('fail');
-		expect(findings[0].check).toBe('budget');
-		expect(findings[0].detail).toContain('10000001');
+		const finding = onlyFinding(entries, 10_000_000);
+		expect(finding.severity).toBe('fail');
+		expect(finding.check).toBe('budget');
+		expect(finding.detail).toContain('10000001');
 	});
 
 	it('passes at exactly the limit', () => {
@@ -53,7 +59,7 @@ describe('checkBudget', () => {
 
 	it('says the total is slice-only, and does not count rig bytes in it', () => {
 		const entries = [entry('a', 'slice', 11_000_000), entry('a', 'rig', 5_000_000)];
-		const detail = checkBudget(entries, 10_000_000)[0].detail;
+		const detail = onlyFinding(entries, 10_000_000).detail;
 		expect(detail).toContain('slice-only');
 		expect(detail).toContain('11000000');
 		expect(detail).not.toContain('16000000');
@@ -67,7 +73,7 @@ describe('checkBudget', () => {
 			entry('small', 'slice', 500),
 			entry('huge', 'rig', 99_000_000)
 		];
-		const detail = checkBudget(entries, 5_000_000)[0].detail;
+		const detail = onlyFinding(entries, 5_000_000).detail;
 		expect(detail).toContain('big/slice');
 		expect(detail).toContain('7000000');
 		expect(detail.indexOf('big/slice')).toBeLessThan(detail.indexOf('mid/slice'));
