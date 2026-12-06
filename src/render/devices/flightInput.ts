@@ -1,3 +1,4 @@
+import { keyPitch, wheelThrottle } from '../../core/input/desktop';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
 import {
 	defaultTouchTuning,
@@ -19,6 +20,8 @@ const flightKeys = new Set([
 	'KeyD',
 	'KeyW',
 	'KeyS',
+	'KeyR',
+	'KeyF',
 	'ShiftLeft',
 	'ShiftRight'
 ]);
@@ -80,10 +83,16 @@ function coarsePointer() {
 export interface FlightInputOptions {
 	/** Touch scheme (#76): `?touch=tilt` or the default drag. */
 	scheme?: TouchScheme;
+	/** `?pitch=invert` (#123): W noses down instead of up. */
+	invertPitch?: boolean;
+	/** `?wheel=invert` (#123): natural scrolling, swipe up to open the throttle. */
+	invertWheel?: boolean;
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
 	const scheme = opts.scheme ?? 'drag';
+	const invertPitch = opts.invertPitch ?? false;
+	const invertWheel = opts.invertWheel ?? false;
 	const touchTuning = { ...defaultTouchTuning };
 	const events = new AbortController();
 	const options = { signal: events.signal };
@@ -251,13 +260,29 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (fingers.size > 0 || performance.now() - lastTouchMs < TOUCH_MOUSE_QUIET_MS) return;
 			const box = canvas.getBoundingClientRect();
 			if (box.width === 0 || box.height === 0) return;
-			reticle = {
-				x: clampAxis(((event.clientX - box.left) * 2) / box.width - 1),
-				y: clampAxis(((event.clientY - box.top) * 2) / box.height - 1)
-			};
+			// The mouse only turns (#123): W/S pitch, so the reticle rides the horizon.
+			reticle = { x: clampAxis(((event.clientX - box.left) * 2) / box.width - 1), y: 0 };
 			useMouse();
 		},
 		options
+	);
+	// The wheel sets the throttle (#123). Only the canvas's own wheel: UI keeps its scroll.
+	canvas.addEventListener(
+		'wheel',
+		(event) => {
+			// Ctrl + wheel stays the browser's page zoom.
+			if (event.ctrlKey) return;
+			// No page scroll over the flight surface.
+			event.preventDefault();
+			// The pointer is over the game, so the wheel is the game's even while
+			// focus sits on a HUD button (Mute, Restart).
+			if (document.hidden) return;
+			const change = wheelThrottle(event, invertWheel);
+			if (change === 0) return;
+			throttle = Math.max(0, Math.min(1, throttle + change));
+			useMouse();
+		},
+		{ ...options, passive: false }
 	);
 	canvas.addEventListener('mouseleave', center, options);
 	canvas.addEventListener(
@@ -373,11 +398,19 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	function sampleStep(dtMs: number): InputIntent {
 		const steer = pointer === 'touch' ? touchNow() : null;
 		const commands = padCommands ?? {
-			pitch: clampAxis((steer ? steer.pitch : -reticle.y) + held('ArrowUp') - held('ArrowDown')),
+			pitch: clampAxis(
+				(steer?.pitch ?? 0) +
+					keyPitch(
+						keys.has('KeyW') || keys.has('ArrowUp'),
+						keys.has('KeyS') || keys.has('ArrowDown'),
+						invertPitch
+					)
+			),
 			yaw: clampAxis((steer ? steer.yaw : reticle.x) + held('ArrowRight') - held('ArrowLeft')),
 			roll: held('KeyD') - held('KeyA'),
 			boost: !!steer?.boost || keys.has('ShiftLeft') || keys.has('ShiftRight'),
-			throttleRate: clampAxis((steer?.throttleRate ?? 0) + held('KeyW') - held('KeyS'))
+			// R/F hold the throttle at the old W/S rate, for players without a wheel.
+			throttleRate: clampAxis((steer?.throttleRate ?? 0) + held('KeyR') - held('KeyF'))
 		};
 		throttle = Math.max(0, Math.min(1, throttle + (commands.throttleRate * dtMs) / 2000));
 		const { pitch, yaw, roll, boost } = commands;
