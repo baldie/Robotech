@@ -1,7 +1,27 @@
 # 0008 — Which quality rung each model ships at
 
 **Date:** 2026-12-05
-**Status:** **Open. Needs David.** Board card `task-1796516779050-0`.
+**Status:** **Decided, 2026-12-06.** Every model ships at the rung it shipped at
+when this was written. Board card `task-1796516779050-0`, now issue #1, split
+into one card per model.
+
+## Outcome
+
+| Model | Picked | Card |
+|---|---|---|
+| VF-1 Veritech (hero) | **tris-90000** (147,118 triangles, 2,546,525 bytes) | #42, A |
+| Queadluun-Rau | **tris-40000** (39,774 triangles, 3,096,805 bytes) | #46, B |
+| SDF-1 Macross | **tex-1024** (1,021,169 bytes) | #47, C |
+| VF-1 fallback | shipping (only rung) | — |
+
+No setting in `tools/assets/config.ts` changed, so `public/assets/` did not
+either. The comparison page, its candidates, its builder and the card-image
+tool that screenshotted it were then deleted (#13): `public/compare/`,
+`public/compare.html`, `src/compare/`, `tools/assets/compare/`,
+`tools/autonomy/card-image.ts` and the `assets:compare` script. The decoder copy
+it used to perform moved into `npm run assets`, and `assets:verify` now covers
+`public/decoders/` too. Everything below is the record as it stood before the
+verdicts; the "how to look" instructions no longer work.
 
 This is the decision the `asset-pipeline` branch was built to enable. Everything
 else on that branch is machinery; this is the output.

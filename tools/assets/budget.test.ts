@@ -112,24 +112,24 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 	});
 
 	it('the manifest weighs what the docblock says', () => {
-		expect(size('public/assets/manifest.json')).toBe(5_104);
+		expect(size('public/assets/manifest.json')).toBe(5_127);
 	});
 
 	it('the arithmetic in the docblock adds up', () => {
-		const slice = 7_641_869;
+		const slice = 6_960_638;
 		const mandatory = 58_569 + 192_420;
-		const manifest = 5_104;
-		expect(slice + mandatory + manifest).toBe(7_897_962);
-		expect(slice + 512_600 + manifest).toBe(8_159_573);
+		const manifest = 5_127;
+		expect(slice + mandatory + manifest).toBe(7_216_754);
+		expect(slice + 512_600 + manifest).toBe(7_478_365);
 		// And the point of the note: neither figure breaches the budget.
-		expect(8_159_573).toBeLessThan(10_000_000);
+		expect(7_478_365).toBeLessThan(10_000_000);
 	});
 
-	it('only the hero slice is draco, which is why meshopt is not mandatory', async () => {
+	it('no slice is meshopt, which is why meshopt is not mandatory', async () => {
 		const { MODELS } = await import('./config');
 		const draco = MODELS.filter((m) => m.variants.slice?.compress === 'draco').map((m) => m.id);
 		const meshoptSlices = MODELS.filter((m) => m.variants.slice?.compress === 'meshopt');
-		expect(draco).toEqual(['vermillion']);
+		expect(draco).toEqual(['vermillion', 'sdf1']);
 		expect(meshoptSlices).toEqual([]);
 	});
 });

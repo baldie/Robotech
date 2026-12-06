@@ -4,22 +4,14 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
 	{
-		// The three generated directories under public/, named individually for
+		// The two generated directories under public/, named individually for
 		// the same reason .prettierignore names them individually: a blanket
 		// `public` would also cover anything hand-written that lands there later,
 		// and this repo has already been bitten once by a tool reaching further
 		// than intended. Everything listed is committed on purpose — the asset
-		// pipeline's glTF (Decisions/0006), the comparison candidates, and
-		// third-party decoder builds — and linting a bundler's output says
-		// nothing about this repo.
-		ignores: [
-			'dist',
-			'node_modules',
-			'.vercel',
-			'public/assets',
-			'public/compare',
-			'public/decoders'
-		]
+		// pipeline's glTF (Decisions/0006) and third-party decoder builds — and
+		// linting a bundler's output says nothing about this repo.
+		ignores: ['dist', 'node_modules', '.vercel', 'public/assets', 'public/decoders']
 	},
 	js.configs.recommended,
 	...tseslint.configs.recommended,

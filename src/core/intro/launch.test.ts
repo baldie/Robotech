@@ -9,6 +9,7 @@ import {
 	createIntro,
 	defaultIntroTuning,
 	introCamera,
+	introEnabled,
 	releaseX,
 	stepIntro,
 	type IntroState
@@ -131,6 +132,19 @@ describe('the launch intro (beats 1-3)', () => {
 		}
 	});
 
+	it('fixes the release point when the stroke starts, so a radius change mid-throw cannot jump it (#89)', () => {
+		let steady = until(createIntro('deck'), 'launch').state;
+		let tuned = steady;
+		for (let i = 0; i < 60 * 60 && steady.phase !== 'flight'; i++) {
+			steady = stepIntro(steady, STEP_MS, false, tuning);
+			// The dev panel raises the graze radius a few steps into the stroke.
+			tuned = stepIntro(tuned, STEP_MS, false, tuning, i < 10 ? defaultGrazeTuning.radius : 80);
+			expect(tuned.craft).toEqual(steady.craft);
+			expect(tuned.phase).toBe(steady.phase);
+		}
+		expect(steady.phase).toBe('flight');
+	});
+
 	it('is deterministic on fixed steps', () => {
 		const a = until(createIntro('deck'), 'flight').states;
 		const b = until(createIntro('deck'), 'flight').states;
@@ -168,5 +182,19 @@ describe('the intro camera', () => {
 		const { state } = until(createIntro('deck'), 'launch');
 		expect(introCamera(state)).toBeNull();
 		expect(introCamera(until(state, 'flight').state)).toBeNull();
+	});
+});
+
+describe('introEnabled', () => {
+	it('opens with the intro by default (#65, verdict A)', () => {
+		expect(introEnabled('')).toBe(true);
+		expect(introEnabled('?roll=model')).toBe(true);
+		expect(introEnabled('?intro=1')).toBe(true);
+	});
+
+	it('skips straight to free flight with ?intro=0, the fast debug path', () => {
+		expect(introEnabled('?intro=0')).toBe(false);
+		expect(introEnabled('?stars=dense&intro=0')).toBe(false);
+		expect(introEnabled('?intro=off')).toBe(false);
 	});
 });

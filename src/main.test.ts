@@ -71,8 +71,8 @@ describe('collision wiring', () => {
 });
 
 describe('the launch intro (beats 1-3)', () => {
-	it('stays behind ?intro=1, so the default opening is unchanged until the decision card is answered', () => {
-		expect(source).toContain("new URLSearchParams(location.search).get('intro') === '1'");
+	it('opens the run by default, with ?intro=0 as the skip (#65)', () => {
+		expect(source).toContain('const intro = introEnabled(location.search);');
 		expect(source).toMatch(/const overlay = intro\s*\?\s*createIntroOverlay\(/);
 		expect(source).toContain('let opening = intro ? createIntro() : null;');
 		expect(source).toContain('startMusic(music, { onLaunch: intro, ');
@@ -114,5 +114,12 @@ describe('engine sound (#92)', () => {
 		expect(loop.slice(0, loop.indexOf('game.render('))).toContain(
 			'engineSound.update(thrust, dt);'
 		);
+	});
+});
+
+describe('the cel-cockpit HUD (Decisions/0011)', () => {
+	it('draws the speed as segment numerals that follow the text main.ts writes', () => {
+		expect(source).toContain('mountSegments(speed);');
+		expect(source).toContain('show(speed, ');
 	});
 });
