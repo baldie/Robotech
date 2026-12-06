@@ -20,6 +20,7 @@ import {
 } from './core/mission/sequencer';
 import { createTargetMarker } from './ui/hud/targetMarker';
 import { createEnding } from './ui/hud/ending';
+import { mountSegments } from './ui/hud/segments';
 import { createPadReplay } from './ui/hud/replay';
 import { createIntro, defaultIntroTuning, introCamera, stepIntro } from './core/intro/launch';
 import { createIntroOverlay } from './ui/intro';
@@ -33,6 +34,7 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const reticle = document.querySelector<HTMLElement>('#reticle')!;
 const speed = document.querySelector<HTMLElement>('#speed')!;
+mountSegments(speed);
 const throttle = document.querySelector<HTMLElement>('#throttle')!;
 const controls = document.querySelector<HTMLElement>('#controls')!;
 // Touch flight (#76): ?touch=tilt or the default drag, until the decision card is answered.

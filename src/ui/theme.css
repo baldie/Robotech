@@ -1,0 +1,304 @@
+/*
+ * The game's UI design language: "Cel cockpit" (Decisions/0011, verdict B on
+ * #63). The VF-1's instruments as a 1982 cel painter drew them: phosphor-green
+ * cut-corner frames, amber segment numerals with ghosted unlit segments, and a
+ * black ink outline on every mark that sits over the scene (the rule the 3D
+ * models follow), so it reads on a white hull and on black space alike.
+ * Motion is "on twos": stepped, never eased. Nothing blinks faster than once
+ * a second.
+ *
+ * This file is the one place for the look. src/style.css and src/ui/intro.css
+ * hold layout only and read these tokens; a new screen takes its colour, type,
+ * spacing, lines and motion from here and nowhere else.
+ */
+:root {
+	/* Colour. Every text pairing passes WCAG AA (4.5:1); the lowest is amber
+	   on --ui-fill, 10.6:1. Marks over the scene pass through their ink outline. */
+	--ui-phos: #8dffa8; /* text, labels */
+	--ui-phos-dim: #6fe08c; /* secondary text; 11.4:1 on --ui-fill */
+	--ui-amber: #ffb43c; /* numerals, titles, markers over the scene */
+	--ui-paper: #f2f6f8; /* the title, the one white on screen */
+	--ui-frame: #2fbf5a; /* panel frame line */
+	--ui-frame-dim: #1d6b36; /* quiet lines: the canvas focus edge */
+	--ui-fill: #04150b; /* panel fill */
+	--ui-fill-hover: #0c3019;
+	--ui-ghost: #0f3a1d; /* unlit LED blocks */
+	--ui-ink: #000; /* outline on every mark over the scene */
+	--ui-focus: #fff; /* focus frame; the focused control fills amber */
+	--ui-backdrop: #010805;
+
+	/* Type. Condensed system faces only: Bahnschrift (Windows 10+), DIN
+	   Alternate (macOS/iOS), Roboto Condensed (Android). No font files. */
+	--ui-font:
+		'Bahnschrift SemiCondensed', Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow',
+		sans-serif-condensed, system-ui, sans-serif;
+	--ui-step--1: 0.86rem; /* labels, hints */
+	--ui-step-0: 1rem; /* body, buttons */
+	--ui-step-1: 1.15rem; /* prompts, values */
+	--ui-step-2: 1.6rem; /* panel titles */
+	--ui-step-3: 2.1rem; /* the speed readout */
+	--ui-track: 0.1em; /* letter-spacing for uppercase labels */
+	--ui-weight: 600;
+
+	/* Space. Everything is rem, and rem follows the screen's short side. */
+	--ui-space-1: 0.25rem;
+	--ui-space-2: 0.5rem;
+	--ui-space-3: 0.75rem;
+	--ui-space-4: 1rem;
+	--ui-space-5: 1.5rem;
+	--ui-target: max(44px, 2.75rem); /* minimum touch target */
+
+	/* Line and shape */
+	--ui-line: 2px; /* panel frame */
+	--ui-cut: 0.7rem; /* cut corner */
+	--ui-ink-width: 1.5px; /* ink outline on marks over the scene */
+
+	/* Motion: on twos */
+	--ui-dur: 120ms;
+	--ui-steps: steps(3, end);
+	--ui-blink: 1.2s; /* the caret; never faster than once a second */
+
+	/* 14 px floor (phone portrait), 16 px at 1080 tall, 32 px cap (4K, a TV). */
+	font-size: clamp(14px, 1.48vmin, 32px);
+	font-family: var(--ui-font);
+	font-stretch: semi-condensed;
+	line-height: 1.4;
+	color: var(--ui-phos);
+	background: var(--ui-backdrop);
+}
+
+/* A panel: a frame line and a fill, with two cut corners. The frame is the
+   element's own background; the fill is ::before inset by the line width. */
+nav a,
+nav button,
+#instruments,
+#loading {
+	--ui-shape: polygon(
+		0 0,
+		calc(100% - var(--ui-cut)) 0,
+		100% var(--ui-cut),
+		100% 100%,
+		var(--ui-cut) 100%,
+		0 calc(100% - var(--ui-cut))
+	);
+	clip-path: var(--ui-shape);
+	background: var(--ui-frame);
+	border: 0;
+	border-radius: 0;
+	isolation: isolate;
+}
+nav a::before,
+nav button::before,
+#instruments::before,
+#loading::before {
+	content: '';
+	position: absolute;
+	inset: var(--ui-line);
+	clip-path: var(--ui-shape);
+	background: var(--ui-fill);
+	z-index: -1;
+}
+
+/* Controls */
+button,
+select {
+	font: inherit;
+	font-family: var(--ui-font);
+	color: var(--ui-phos);
+	background: var(--ui-fill);
+	border: var(--ui-line) solid var(--ui-frame);
+	border-radius: 0;
+}
+nav a,
+nav button {
+	position: relative;
+	min-height: var(--ui-target);
+	padding: 0 var(--ui-space-4);
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	text-transform: uppercase;
+	letter-spacing: var(--ui-track);
+	color: var(--ui-phos);
+	text-decoration: none;
+	transition: color var(--ui-dur) var(--ui-steps);
+}
+nav a:hover::before,
+nav button:hover::before {
+	background: var(--ui-fill-hover);
+}
+nav button:disabled {
+	color: var(--ui-phos-dim);
+	cursor: default;
+}
+nav button:disabled::before {
+	background: var(--ui-fill);
+}
+
+/* Focus: the control inverts to amber inside a white frame. Visible on the
+   panel, on black space and on a white hull (the black text inside carries it). */
+:focus-visible {
+	outline: 2px solid var(--ui-focus);
+	outline-offset: 2px;
+}
+nav a:focus-visible,
+nav button:focus-visible {
+	outline: none;
+	background: var(--ui-focus);
+	color: #000;
+}
+nav a:focus-visible::before,
+nav button:focus-visible::before {
+	background: var(--ui-amber);
+}
+#scene:focus-visible {
+	outline: 1px solid var(--ui-frame-dim);
+	outline-offset: -1px;
+}
+
+/* Instruments */
+#instruments {
+	padding: var(--ui-space-2) var(--ui-space-5) var(--ui-space-2) var(--ui-space-4);
+	color: var(--ui-phos);
+}
+#instruments .label,
+#instruments .unit {
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	text-transform: uppercase;
+	letter-spacing: var(--ui-track);
+	color: var(--ui-phos-dim);
+}
+#speed,
+#throttle {
+	color: var(--ui-amber);
+	font-weight: var(--ui-weight);
+}
+#speed {
+	font-size: var(--ui-step-3);
+	line-height: 1;
+}
+#throttle {
+	font-size: var(--ui-step-1);
+}
+/* Segment numerals (src/ui/hud/segments.ts): the text stays for screen
+   readers, the segments are what the eye reads. */
+#speed.has-segments {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.segments {
+	display: inline-block;
+	height: var(--ui-step-3);
+	color: var(--ui-amber);
+	align-self: center;
+}
+.segments svg {
+	display: block;
+	height: 100%;
+	width: auto;
+	fill: currentColor;
+}
+.segments .off {
+	opacity: 0.13;
+}
+#controls {
+	font-size: var(--ui-step--1);
+	color: var(--ui-phos-dim);
+	letter-spacing: 0.02em;
+}
+
+/* Marks over the scene: each carries a black ink outline. */
+#sight {
+	width: 5px;
+	height: 5px;
+	background: var(--ui-phos);
+	box-shadow: 0 0 0 var(--ui-ink-width) var(--ui-ink);
+}
+#reticle {
+	width: 1.4rem;
+	height: 1.4rem;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6' stroke='%23000' stroke-width='4'/%3E%3Cpath d='M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6' stroke='%238dffa8' stroke-width='1.6'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+/* Lock marker: amber brackets around a diamond. Arrow: an amber dart at the
+   screen edge. Both ink-outlined (11.9:1 against the outline). */
+#target.box {
+	width: 2.4rem;
+	height: 2.4rem;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round'%3E%3Cg stroke='%23000' stroke-width='7'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z'/%3E%3C/g%3E%3Cg stroke='%23ffb43c' stroke-width='3'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z'/%3E%3C/g%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+#target.arrow {
+	width: 1.9rem;
+	height: 1.9rem;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23ffb43c' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+
+/* Messages */
+#loading {
+	padding: var(--ui-space-3) var(--ui-space-5);
+	color: var(--ui-phos);
+	font-size: var(--ui-step-0);
+	text-transform: uppercase;
+	letter-spacing: var(--ui-track);
+}
+#door-flash {
+	background: #f4f8ff;
+}
+#cut {
+	background: var(--ui-ink);
+}
+#replay {
+	color: var(--ui-amber);
+	font-size: var(--ui-step-1);
+	font-weight: var(--ui-weight);
+	text-transform: uppercase;
+	letter-spacing: 0.14em;
+	text-align: center;
+	animation: ui-on 240ms steps(2, end) both;
+}
+#replay:empty {
+	animation: none;
+}
+/* A block caret, like a cockpit terminal waiting for input. */
+#replay:not(:empty)::after,
+.ui-caret::after {
+	content: '';
+	display: inline-block;
+	width: 0.6em;
+	height: 0.9em;
+	margin-left: 0.4em;
+	vertical-align: -0.1em;
+	background: currentColor;
+	animation: ui-caret var(--ui-blink) steps(1, end) infinite;
+}
+
+@keyframes ui-on {
+	0% {
+		opacity: 0;
+	}
+	50% {
+		opacity: 0.6;
+	}
+}
+@keyframes ui-caret {
+	50% {
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--ui-dur: 0ms;
+	}
+	*,
+	::before,
+	::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}

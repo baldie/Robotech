@@ -106,3 +106,10 @@ describe('touch flight (#76)', () => {
 		expect(source.slice(start, source.indexOf(': null', start))).toContain('input.calibrate()');
 	});
 });
+
+describe('the cel-cockpit HUD (Decisions/0011)', () => {
+	it('draws the speed as segment numerals that follow the text main.ts writes', () => {
+		expect(source).toContain('mountSegments(speed);');
+		expect(source).toContain('show(speed, ');
+	});
+});
