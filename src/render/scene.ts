@@ -7,7 +7,7 @@ import { Color3, Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Mat
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { neutralEnvironment } from './environment';
-import { WORLD_GROUP } from './groups';
+import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
 import manifest from '../../public/assets/manifest.json';
@@ -129,7 +129,7 @@ export async function createScene(
 	if (shimmerAllowed({ coarsePointer: !!coarse, look: !!exhaust.look?.shimmer, search })) {
 		createShimmer(scene, camera, exhaust.burners);
 	}
-	for (const mesh of [...hero!.meshes, ...carrier!.meshes]) mesh.renderingGroupId = WORLD_GROUP;
+	tagWorld([...hero!.meshes, ...carrier!.meshes]);
 	const aircraft = hero!.meshes[0]!;
 	// The authored fighter faces -Z in the loaded scene; flight advances along +Z.
 	const aircraftHeading = new TransformNode('Aircraft alignment', scene);

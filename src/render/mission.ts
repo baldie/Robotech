@@ -9,7 +9,7 @@ import type { Vec3 } from '../core/flight/model';
 import { SDF1_BREACH } from '../core/mission/breach';
 import type { MissionState } from '../core/mission/sequencer';
 import type { Projected } from '../ui/hud/targetMarker';
-import { WORLD_GROUP } from './groups';
+import { tagWorld, WORLD_GROUP } from './groups';
 import { QUADRONO_NOZZLES } from '../core/exhaust/nozzles';
 import type { Exhaust } from './exhaust';
 
@@ -53,7 +53,7 @@ export function createMissionView(scene: Scene, exhaust?: Exhaust): MissionView 
 			startLoad = () => undefined;
 			ImportMeshAsync('/assets/meltrandi/slice/scene.gltf', scene).then((result) => {
 				result.meshes[0]!.parent = align;
-				for (const mesh of result.meshes) mesh.renderingGroupId = WORLD_GROUP;
+				tagWorld(result.meshes);
 				// Compile its shaders now, while it is still hidden, so the first
 				// frame of contact does not stall on them (#56 review). Babylon
 				// caches the compiled effects, so the real draw reuses them.
