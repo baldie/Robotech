@@ -25,6 +25,14 @@ export function pitchInvert(search: string): boolean {
 	return new URLSearchParams(search).get('pitch') === 'invert';
 }
 
+/**
+ * `?wheel=invert` for natural scrolling (macOS, Windows precision touchpads),
+ * where pushing the fingers up reports a downward scroll.
+ */
+export function wheelInvert(search: string): boolean {
+	return new URLSearchParams(search).get('wheel') === 'invert';
+}
+
 export interface WheelReading {
 	deltaX: number;
 	deltaY: number;
@@ -39,15 +47,17 @@ export interface WheelReading {
  * Pixel deltas are taken continuously, so a trackpad's many small events add
  * up to the same travel a mouse's few big ones do.
  */
-export function wheelThrottle(event: WheelReading): number {
+export function wheelThrottle(event: WheelReading, invert = false): number {
 	// A trackpad pinch arrives as ctrl + wheel: not a throttle gesture.
 	if (event.ctrlKey) return 0;
+	// deltaMode first: Firefox reports lines only to a reader that asks for the
+	// mode before the deltas, and pixels otherwise.
+	const mode = event.deltaMode;
 	// Some browsers turn Shift + wheel (Shift is boost) into a sideways scroll.
 	const delta = event.deltaY !== 0 ? event.deltaY : event.shiftKey ? event.deltaX : 0;
 	if (delta === 0) return 0;
-	const scale =
-		event.deltaMode === 1 ? PIXELS_PER_LINE : event.deltaMode === 2 ? PIXELS_PER_PAGE : 1;
-	const notches = (-delta * scale) / PIXELS_PER_NOTCH;
+	const scale = mode === 1 ? PIXELS_PER_LINE : mode === 2 ? PIXELS_PER_PAGE : 1;
+	const notches = ((invert ? delta : -delta) * scale) / PIXELS_PER_NOTCH;
 	const capped = Math.max(-MAX_NOTCHES_PER_EVENT, Math.min(MAX_NOTCHES_PER_EVENT, notches));
 	return capped * WHEEL_STEP;
 }

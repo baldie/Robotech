@@ -99,13 +99,35 @@ it('steps the throttle on the wheel, clamped, and keeps the page from scrolling 
 	expect(input.throttle).toBe(0);
 	// Retained across steps: no rate, so a step does not move it.
 	expect(input.sampleStep(400).throttle).toBe(0);
-	// A pinch is still prevented (no page zoom) but does not move the throttle.
-	expect(wheel(-100, { ctrlKey: true }).defaultPrevented).toBe(true);
+	// Ctrl + wheel stays the browser's page zoom, and moves nothing here.
+	expect(wheel(-100, { ctrlKey: true }).defaultPrevented).toBe(false);
 	expect(input.throttle).toBe(0);
-	// Unfocused flight takes no throttle from the wheel.
+	// Focus on a HUD button (Mute) does not deaden the wheel over the game.
 	page.activeElement = new EventTarget();
 	wheel(-100);
-	expect(input.throttle).toBe(0);
+	expect(input.throttle).toBeCloseTo(0.05);
+	// A hidden tab takes nothing.
+	page.hidden = true;
+	wheel(-100);
+	expect(input.throttle).toBeCloseTo(0.05);
+});
+
+it('?wheel=invert flips the wheel for natural scrolling', () => {
+	input.dispose();
+	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { invertWheel: true });
+	emit(canvas, 'wheel', { deltaX: 0, deltaY: 100, deltaMode: 0 });
+	expect(input.throttle).toBeCloseTo(0.55);
+});
+
+it('R and F move the throttle while held, for players without a wheel', () => {
+	emit(canvas, 'keydown', { code: 'KeyR' });
+	expect(input.sampleStep(400).throttle).toBeCloseTo(0.7);
+	emit(canvas, 'keyup', { code: 'KeyR' });
+	emit(canvas, 'keydown', { code: 'KeyF' });
+	expect(input.sampleStep(2000).throttle).toBe(0);
+	// Ctrl+R still reloads: modified keys are not flight keys.
+	const reload = emit(canvas, 'keydown', { code: 'KeyR', ctrlKey: true });
+	expect(reload.defaultPrevented).toBe(false);
 });
 
 it('accumulates throttle only on steps, and clears held flight keys when focus leaves', () => {

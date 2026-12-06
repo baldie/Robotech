@@ -20,6 +20,8 @@ const flightKeys = new Set([
 	'KeyD',
 	'KeyW',
 	'KeyS',
+	'KeyR',
+	'KeyF',
 	'ShiftLeft',
 	'ShiftRight'
 ]);
@@ -83,11 +85,14 @@ export interface FlightInputOptions {
 	scheme?: TouchScheme;
 	/** `?pitch=invert` (#123): W noses down instead of up. */
 	invertPitch?: boolean;
+	/** `?wheel=invert` (#123): natural scrolling, swipe up to open the throttle. */
+	invertWheel?: boolean;
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
 	const scheme = opts.scheme ?? 'drag';
 	const invertPitch = opts.invertPitch ?? false;
+	const invertWheel = opts.invertWheel ?? false;
 	const touchTuning = { ...defaultTouchTuning };
 	const events = new AbortController();
 	const options = { signal: events.signal };
@@ -265,10 +270,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	canvas.addEventListener(
 		'wheel',
 		(event) => {
-			// No page scroll, no ctrl/pinch zoom over the flight surface.
+			// Ctrl + wheel stays the browser's page zoom.
+			if (event.ctrlKey) return;
+			// No page scroll over the flight surface.
 			event.preventDefault();
-			if (!flightFocused()) return;
-			const change = wheelThrottle(event);
+			// The pointer is over the game, so the wheel is the game's even while
+			// focus sits on a HUD button (Mute, Restart).
+			if (document.hidden) return;
+			const change = wheelThrottle(event, invertWheel);
 			if (change === 0) return;
 			throttle = Math.max(0, Math.min(1, throttle + change));
 			useMouse();
@@ -400,7 +409,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			yaw: clampAxis((steer ? steer.yaw : reticle.x) + held('ArrowRight') - held('ArrowLeft')),
 			roll: held('KeyD') - held('KeyA'),
 			boost: !!steer?.boost || keys.has('ShiftLeft') || keys.has('ShiftRight'),
-			throttleRate: steer?.throttleRate ?? 0
+			// R/F hold the throttle at the old W/S rate, for players without a wheel.
+			throttleRate: clampAxis((steer?.throttleRate ?? 0) + held('KeyR') - held('KeyF'))
 		};
 		throttle = Math.max(0, Math.min(1, throttle + (commands.throttleRate * dtMs) / 2000));
 		const { pitch, yaw, roll, boost } = commands;

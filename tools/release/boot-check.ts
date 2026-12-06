@@ -106,6 +106,9 @@ export async function bootCheck(url: string, opts: BootOptions = {}): Promise<Bo
 			page.evaluate(() => (globalThis as ReadyFlags).__robotechFrames ?? 0);
 		const before = await frames();
 		await page.locator('#scene').focus();
+		// The readout comes from the flight step, so a frozen one means the
+		// simulation stopped taking input even if frames still render.
+		const speedBefore = await page.locator('#speed').textContent();
 		// Throttle is on the mouse wheel (#123): open it up from the centre of the
 		// canvas, where the mouse holds no turn, then fly a held left turn.
 		const view = page.viewportSize();
@@ -120,6 +123,12 @@ export async function bootCheck(url: string, opts: BootOptions = {}): Promise<Bo
 		}
 		const throttle = await page.locator('#throttle').textContent();
 		if (throttle === '50%') return fail('The mouse wheel did not move the throttle off 50%');
+		const speedAfter = await page.locator('#speed').textContent();
+		if (speedAfter === speedBefore) {
+			return fail(
+				`Speed stayed at ${speedBefore} m/s with the throttle open: the flight step is not running`
+			);
+		}
 
 		const unexpected = unexpectedErrors(errors);
 		if (unexpected.length > 0) return fail(`${unexpected.length} console error(s)`);

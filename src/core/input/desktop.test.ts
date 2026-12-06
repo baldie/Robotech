@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyPitch, pitchInvert, WHEEL_STEP, wheelThrottle } from './desktop';
+import { keyPitch, pitchInvert, WHEEL_STEP, wheelInvert, wheelThrottle } from './desktop';
 
 const notch = (deltaY: number, extra = {}) => ({
 	deltaX: 0,
@@ -32,7 +32,36 @@ describe('pitchInvert', () => {
 	});
 });
 
+describe('wheelInvert', () => {
+	it('reads ?wheel=invert and nothing else', () => {
+		expect(wheelInvert('')).toBe(false);
+		expect(wheelInvert('?wheel=invert&pitch=invert')).toBe(true);
+		expect(wheelInvert('?wheel=natural')).toBe(false);
+	});
+});
+
 describe('wheelThrottle (#123)', () => {
+	it('reads deltaMode before the deltas (Firefox reports lines only then)', () => {
+		const order: string[] = [];
+		const spy = {
+			get deltaMode() {
+				order.push('mode');
+				return 1;
+			},
+			get deltaY() {
+				order.push('y');
+				return -3;
+			},
+			deltaX: 0,
+			shiftKey: false,
+			ctrlKey: false
+		};
+		expect(wheelThrottle(spy)).toBeCloseTo(0.05);
+		expect(order[0]).toBe('mode');
+	});
+	it('flips for natural scrolling when asked', () => {
+		expect(wheelThrottle(notch(100), true)).toBeCloseTo(0.05);
+	});
 	it('steps one notch per mouse-wheel click, forward to open up', () => {
 		expect(WHEEL_STEP).toBe(0.05);
 		expect(wheelThrottle(notch(-100))).toBeCloseTo(0.05);

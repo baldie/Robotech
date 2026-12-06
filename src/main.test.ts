@@ -98,6 +98,7 @@ describe('touch flight (#76)', () => {
 		expect(source).toContain('scheme: touchScheme(location.search)');
 		// #123: ?pitch=invert flips W/S.
 		expect(source).toContain('invertPitch: pitchInvert(location.search)');
+		expect(source).toContain('invertWheel: wheelInvert(location.search)');
 		expect(source.indexOf('createFlightInput(')).toBeLessThan(
 			source.indexOf('createIntroOverlay(')
 		);
