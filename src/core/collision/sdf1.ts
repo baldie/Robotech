@@ -37,7 +37,16 @@ export const sdf1Proxies: readonly Box[] = [
 	span(-551, -440, -358, -134, -111, -36),
 	span(-551, -440, -358, -134, 34, 109),
 	// Torso (1010): the main block, and the back that only its top reaches.
-	span(-575, -435, -201, 32, -54, 52),
+	// Its front 15 m is split around a notch for the breach (beat 7): the
+	// portal is a 60 x 40 m window at x -436, y -40..0, z -30..30 (mission
+	// PR #56). The notch is that window grown by the 7 m collision sphere, cut
+	// back to x -450, so a craft anywhere in the window can reach the portal
+	// plane and a few metres past it without being pushed out.
+	span(-575, -450, -201, 32, -54, 52),
+	span(-450, -435, -201, -47, -54, 52),
+	span(-450, -435, 7, 32, -54, 52),
+	span(-450, -435, -47, 7, -54, -37),
+	span(-450, -435, -47, 7, 37, 52),
 	span(-638, -575, -15, 32, -54, 52),
 	// Hips (1003, 1004).
 	span(-552, -447, -86, 37, -129, -35),

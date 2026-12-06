@@ -41,4 +41,21 @@ describe('SDF-1 proxies', () => {
 		];
 		for (const probe of probes) expect(pushOut(sdf1Proxies, probe, r)).not.toBeNull();
 	});
+
+	it('leave the breach window open so the craft can fly into the portal', () => {
+		// Portal: 60 x 40 m at x -436, y -40..0, z -30..30, facing +x (mission PR #56).
+		for (const [y, z] of [
+			[-20, 0],
+			[-40, -30],
+			[0, 30],
+			[-40, 30],
+			[0, -30]
+		] as const) {
+			const result = sweep(sdf1Proxies, { x: -300, y, z }, { x: -440, y, z }, r);
+			expect(result.normal).toBeNull();
+			expect(pushOut(sdf1Proxies, { x: -436, y, z }, r)).toBeNull();
+		}
+		// Just outside the window the chest is still solid.
+		expect(pushOut(sdf1Proxies, { x: -436, y: -60, z: 0 }, r)).not.toBeNull();
+	});
 });
