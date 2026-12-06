@@ -13,7 +13,6 @@
 		"check": "tsc --noEmit && tsc --noEmit -p tsconfig.tools.json",
 		"assets": "tsx tools/assets/run.ts",
 		"assets:verify": "tsx tools/assets/verify-committed.ts",
-		"assets:compare": "tsx tools/assets/compare/build.ts",
 		"lint": "prettier --check . && eslint .",
 		"format": "prettier --write .",
 		"test": "node tools/vitest.mjs run --passWithNoTests",

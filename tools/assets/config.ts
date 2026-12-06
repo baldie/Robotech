@@ -55,7 +55,7 @@ export interface ModelConfig {
 	variants: Partial<Record<VariantName, VariantConfig>>;
 }
 
-// Starting values; Task 7 replaces them with David's answers.
+// David's picks: hero #42 (A), Queadluun-Rau #46 (B), SDF-1 #47 (C). Decisions/0008.
 export const MODELS: ModelConfig[] = [
 	{
 		id: 'vermillion',

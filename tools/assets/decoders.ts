@@ -12,10 +12,9 @@
  * **`@babylonjs/core` already ships the exact files the CDN serves**, under
  * `assets/Draco/` and `assets/meshopt/`, so nothing is downloaded, nothing is
  * vendored into the repo by hand, and the files move in step with the Babylon
- * version in `package.json`. Copy them next to the page and point Babylon's two
- * configuration objects at the copies — see `src/compare/viewer.ts`, which also
- * installs a refusal so an unconfigured path fails loudly instead of silently
- * reaching the network.
+ * version in `package.json`. `npm run assets` copies them into `public/decoders/`
+ * and `src/render/decoders.ts` points Babylon's two configuration objects at
+ * the copies.
  *
  * This is the pattern the game itself needs for board card
  * `task-1796451762198-7` ("Game depends on cdn.babylonjs.com to show any
@@ -28,10 +27,10 @@ import { basename, join } from 'node:path';
 const require = createRequire(import.meta.url);
 
 /**
- * Where the decoders are served from, relative to the site root. Deliberately
- * outside `public/compare/`: the comparison page is temporary (board card
- * `task-1796470638192-2` deletes it once the rungs are picked) and the game
- * will want these files after it is gone.
+ * Where the decoders are served from, relative to the site root. Outside
+ * `public/assets/` so the slice budget, which sums that directory's manifest,
+ * stays a measure of models; the decoders' weight is accounted for beside
+ * `SLICE_BUDGET_BYTES` in `run.ts`.
  */
 export const DECODER_DIR = 'decoders';
 

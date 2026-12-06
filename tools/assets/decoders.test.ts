@@ -25,9 +25,7 @@ const referenced = (base: string): string[] => {
 };
 
 describe('copyBrowserDecoders', () => {
-	// This module outlives everything else Task 7 produced: public/compare/ is
-	// deleted once David picks rungs, and the board card for the game's CDN
-	// dependency points here. DECODER_SOURCES and decoderUrls are two independent
+	// The game's decoders come from here (`npm run assets`). DECODER_SOURCES and decoderUrls are two independent
 	// lists of the same filenames, so adding to one and not the other is the
 	// mistake to catch.
 	it('writes exactly the files decoderUrls tells the browser to fetch', async () => {
