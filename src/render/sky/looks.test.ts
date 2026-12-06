@@ -14,7 +14,16 @@ describe('pickLook', () => {
 	});
 
 	it('falls back to the default for missing or unknown values', () => {
-		for (const search of ['', '?', '?stars=', '?stars=z', '?stars=toString', '?other=a']) {
+		for (const search of [
+			'',
+			'?',
+			'?stars=',
+			'?stars=z',
+			'?stars=toString',
+			'?stars=constructor',
+			'?stars=__proto__',
+			'?other=a'
+		]) {
 			expect(pickLook(search)).toBe(LOOKS[DEFAULT_LOOK]);
 		}
 	});

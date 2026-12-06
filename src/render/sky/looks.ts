@@ -56,5 +56,5 @@ export const DEFAULT_LOOK: SkyLookId = 'b';
 /** Reads `stars=` from a URL query string; unknown or missing values fall back to the default. */
 export function pickLook(search: string): SkyLook {
 	const value = new URLSearchParams(search).get('stars')?.trim().toLowerCase();
-	return value && value in LOOKS ? LOOKS[value as SkyLookId] : LOOKS[DEFAULT_LOOK];
+	return value && Object.hasOwn(LOOKS, value) ? LOOKS[value as SkyLookId] : LOOKS[DEFAULT_LOOK];
 }

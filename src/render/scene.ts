@@ -47,11 +47,14 @@ export async function createScene(engine: Engine): Promise<GameScene> {
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
 	const mission = createMissionView(scene);
-	const [hero, carrier] = await Promise.all(
+	const loading = Promise.all(
 		['vermillion', 'sdf1'].map((id) =>
 			ImportMeshAsync('/assets/' + id + '/slice/scene.gltf', scene)
 		)
 	);
+	// Bake the sky while the models download: it is synchronous main-thread work.
+	createStars(scene);
+	const [hero, carrier] = await loading;
 	const aircraft = hero!.meshes[0]!;
 	// The authored fighter faces -Z in the loaded scene; flight advances along +Z.
 	const aircraftHeading = new TransformNode('Aircraft alignment', scene);
@@ -71,7 +74,6 @@ export async function createScene(engine: Engine): Promise<GameScene> {
 		}
 	}
 
-	createStars(scene);
 	return {
 		scene,
 		mission,

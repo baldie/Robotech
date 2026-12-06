@@ -14,7 +14,9 @@ import { pickLook, type SkyLook } from './looks';
 import { generateStars, type Starfield } from './starfield';
 
 const STAR_RADIUS = 5000;
-const BACKDROP_TEXELS = 128;
+// Low-frequency content sampled bilinearly: 64 px reads the same as 128 at a
+// quarter of the load-time bake, which runs on the main thread (PR #59 review).
+const BACKDROP_TEXELS = 64;
 
 const starVertex = /* glsl */ `
 precision highp float;
