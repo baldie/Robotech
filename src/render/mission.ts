@@ -2,6 +2,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
@@ -29,7 +30,11 @@ export interface MissionView {
  */
 const INTRUDER_PITCH = (70 * Math.PI) / 180;
 
-export function createMissionView(scene: Scene): MissionView {
+/** `onMeshes` hears of the intruder's meshes when they load, to light and shadow them. */
+export function createMissionView(
+	scene: Scene,
+	onMeshes?: (meshes: readonly AbstractMesh[]) => void
+): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
 	pivot.rotationQuaternion = Quaternion.Identity();
 	const align = new TransformNode('Intruder alignment', scene);
@@ -47,6 +52,7 @@ export function createMissionView(scene: Scene): MissionView {
 			ImportMeshAsync('/assets/meltrandi/slice/scene.gltf', scene).then((result) => {
 				result.meshes[0]!.parent = align;
 				for (const mesh of result.meshes) mesh.renderingGroupId = WORLD_GROUP;
+				onMeshes?.(result.meshes);
 				// Compile its shaders now, while it is still hidden, so the first
 				// frame of contact does not stall on them (#56 review). Babylon
 				// caches the compiled effects, so the real draw reuses them.
