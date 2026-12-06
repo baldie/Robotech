@@ -1,10 +1,8 @@
+/* Layout only. Colour, type, lines and motion come from the design language
+   in ./ui/theme.css (Decisions/0011). */
+@import './ui/theme.css';
 :root {
 	color-scheme: dark;
-	font:
-		15px/1.45 system-ui,
-		sans-serif;
-	background: #070c1b;
-	color: #e3f4fb;
 }
 * {
 	box-sizing: border-box;
@@ -36,51 +34,40 @@ nav,
 	position: fixed;
 }
 nav {
-	top: max(12px, env(safe-area-inset-top));
-	right: 12px;
+	top: max(0.75rem, env(safe-area-inset-top));
+	right: max(0.75rem, env(safe-area-inset-right));
 	display: flex;
-	gap: 6px;
+	gap: 0.4rem;
 	flex-wrap: wrap;
 	justify-content: end;
 }
 button,
 select {
-	font: inherit;
-	color: inherit;
-	border: 1px solid #648093;
-	border-radius: 4px;
-	background: #102232;
 	min-height: 44px;
 	padding: 0 12px;
 	cursor: pointer;
 }
-button:hover {
-	background: #1e3b50;
-}
-:focus-visible {
-	outline: 2px solid #ffd27c;
-	outline-offset: 2px;
-}
 #instruments {
-	bottom: 18px;
-	left: 16px;
+	bottom: max(1.1rem, env(safe-area-inset-bottom));
+	left: max(1rem, env(safe-area-inset-left));
 	pointer-events: none;
-	background: #091423eb;
-	border-left: 3px solid #7cd6e6;
-	padding: 8px 14px;
 	font-variant-numeric: tabular-nums;
-	max-width: calc(100% - 32px);
+	max-width: calc(100% - 2rem);
 }
-#instruments strong {
-	font-size: 1.65rem;
+#instruments > div {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 0.4rem;
 }
-#instruments span {
-	margin-left: 1em;
+#instruments .throttle {
+	margin-left: 0.8rem;
+	display: inline-flex;
+	gap: 0.4rem;
+	align-items: baseline;
 }
 #controls {
-	margin: 2px 0;
-	font-size: 0.82rem;
-	color: #c5d9e5;
+	margin: 0.15rem 0 0;
 }
 #sight,
 #reticle {
@@ -89,19 +76,6 @@ button:hover {
 	left: 50%;
 	top: 50%;
 	transform: translate(-50%, -50%);
-	border-radius: 50%;
-}
-#sight {
-	width: 4px;
-	height: 4px;
-	background: white;
-	box-shadow: 0 0 2px #102232;
-}
-#reticle {
-	width: 18px;
-	height: 18px;
-	border: 1px solid #96ebff;
-	box-shadow: 0 0 2px #041127;
 }
 #tuning {
 	right: 12px;
@@ -138,15 +112,11 @@ button:hover {
 		left: 8px;
 		right: 8px;
 	}
+	nav a,
 	nav button {
-		font-size: 0.85rem;
-		padding: 0 8px;
+		padding: 0 0.6rem;
+		font-size: var(--ui-step--1);
 	}
-}
-
-#scene:focus-visible {
-	outline: 1px solid #648093;
-	outline-offset: -1px;
 }
 
 #loading {
@@ -154,35 +124,25 @@ button:hover {
 	left: 50%;
 	top: 40%;
 	transform: translateX(-50%);
-	padding: 1em;
-	background: #102232;
+	margin: 0;
+	max-width: calc(100% - 2rem);
+	text-align: center;
 }
+/* Credits is a link, not a button, but it sits over the scene like one, so it
+   gets a button's panel and target size: bare text there failed contrast on a
+   lit hull (1.5:1). */
 nav a {
-	align-self: center;
-	color: #c5d9e5;
-	padding: 4px;
+	display: inline-flex;
+	align-items: center;
 }
-/* Mission HUD. Functional placeholders until the design language lands (#8). */
+/* Mission HUD. The look is in ./ui/theme.css. */
 #target {
 	position: fixed;
 	pointer-events: none;
 	transform: translate(-50%, -50%);
 }
-#target.box {
-	width: 26px;
-	height: 26px;
-	border: 1.5px solid #ff9a6b;
-	transform: translate(-50%, -50%) rotate(45deg);
-	box-shadow: 0 0 2px #2a0d04;
-}
 #target.arrow {
-	width: 0;
-	height: 0;
-	border-top: 8px solid transparent;
-	border-bottom: 8px solid transparent;
-	border-left: 14px solid #ff9a6b;
 	transform: translate(-50%, -50%) rotate(var(--angle, 0deg));
-	filter: drop-shadow(0 0 2px #2a0d04);
 }
 #door-flash,
 #cut {
@@ -191,12 +151,6 @@ nav a {
 	pointer-events: none;
 	opacity: 0;
 }
-#door-flash {
-	background: #f4f8ff;
-}
-#cut {
-	background: #000;
-}
 #replay {
 	position: fixed;
 	left: 50%;
@@ -204,8 +158,8 @@ nav a {
 	transform: translate(-50%, -50%);
 	margin: 0;
 	pointer-events: none;
-	color: #c5d9e5;
-	letter-spacing: 0.04em;
+	width: max-content;
+	max-width: calc(100% - 2rem);
 }
 body.ended #instruments,
 body.ended #sight,
