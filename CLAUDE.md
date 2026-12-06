@@ -28,6 +28,9 @@
 | `npm run assets:verify` | Fails if the committed output has drifted |
 | `npm run credits:verify` | Fails if the build does not serve `CREDITS.md` and link it |
 | `npm run release:boot-check -- <url>` | Loads a build headless, waits for it to draw, flies 30 s, fails on errors. The release gate runs it |
+| `npm run visual` | Screenshots `dist/` at fixed frames and compares them with `tools/visual/baselines/<platform>/`. Diffs land in `test-results/visual/`. CI runs it as the `visual` job, beside `npm run ci` |
+| `npm run visual:update` | Rewrites this machine's baselines from `dist/` |
+| `npm run visual:accept [run-id]` | Takes the branch's latest CI renders as the committed Linux baselines |
 | `npm run ci` | The whole gate, in the order CI runs it. `.github/workflows/ci.yml` runs it on every PR and push to `main` |
 
 **Never pass `--port`.** Both ports are pinned with `strictPort` in
@@ -46,6 +49,16 @@ node there may belong to another project. It identifies ours by the repo path on
 the holder's command line, which is why `tools/dev-server.mjs` launches Vite by
 absolute path. If it refuses, it prints the PID — `taskkill /PID <pid> /F` is
 then your call, not its.
+
+**Visual baselines** (#107). Only `tools/visual/baselines/linux/` is committed;
+it is what CI checks. A Windows render never matches it (the HUD's system fonts
+differ; the 3D is byte-identical), so on Windows build `main` first, run
+`npm run visual:update`, then build your change and run `npm run visual`. When
+you change visuals on purpose, the `visual` job fails with expected | actual |
+diff images in its `visual-diff` artifact: look at them, then
+`npm run visual:accept` and commit the new baselines in the same PR. Shots step a
+fake clock frame by frame (`tools/visual/capture.ts`), so the game needs no
+capture switch.
 
 ## Work lives in GitHub issues
 

@@ -1,13 +1,22 @@
 // The visual regression check (#107): screenshot the built game at fixed
-// frames and compare against committed baselines.
+// frames and compare against baselines.
 //
-//   npm run visual                 compare dist/ against the baselines
-//   npm run visual:update          rewrite the baselines from dist/
+//   npm run visual                 compare dist/ against this platform's baselines
+//   npm run visual:update          rewrite this platform's baselines from dist/
+//   npm run visual:accept [run]    take CI's Linux renders as the committed baselines
 //   … -- --only spawn,boost        a subset
 //
 // Needs `npm run build` first. Serves dist/ on an OS-assigned port, never the
 // pinned 5173/4173. On a failure it writes expected | actual | diff to
 // test-results/visual/<shot>.png, ready to attach to a PR or a decision card.
+//
+// Baselines live per platform in tools/visual/baselines/<platform>/, and only
+// linux/ is committed: that is what CI checks. Measured on 2026-12-06, the
+// SwiftShader 3D render is byte-identical between Windows and Linux CI, but the
+// HUD's system fonts are not (Bahnschrift on Windows, a DejaVu fallback on the
+// runner), so a Windows render can never match a Linux baseline. Off Linux,
+// `visual:update` before a change and `visual` after it give the same check
+// locally against a gitignored baseline.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -20,15 +29,18 @@ import { compareImages, type CompareOptions, type Image } from './compare.ts';
 import { serveDir } from './serve.ts';
 import { SHOTS } from './shots.ts';
 
-export const BASELINES = 'tools/visual/baselines';
+export const BASELINES = `tools/visual/baselines/${process.platform}`;
 export const RESULTS = 'test-results/visual';
 
 /**
- * Tuned against measured noise (see tools/visual/README in the PR, #107):
- * 16 px blocks, a block fails past a mean difference of 6/255, and no block
- * may fail.
+ * Measured noise is zero: the same build renders byte-identical shots run to
+ * run, and across Windows and Linux for the 3D. The margin is for a Chromium
+ * or SwiftShader update nudging shading. Measured damage on the spawn shot:
+ * hiding the fighter's main body + wings mesh, worst block 104/255; the Armor
+ * material turned black, 13.7; the instruments panel hidden, 81. A part small
+ * enough to score 5.1 (the 13th-widest mesh) is caught at 4 and missed at 6.
  */
-export const TOLERANCE: CompareOptions = { block: 16, blockThreshold: 6, maxBlocks: 0 };
+export const TOLERANCE: CompareOptions = { block: 16, blockThreshold: 4, maxBlocks: 0 };
 
 async function decode(png: Buffer): Promise<Image> {
 	const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -115,7 +127,12 @@ export async function runVisual(opts: Options): Promise<boolean> {
 			writeFileSync(join(RESULTS, `${shot.name}.actual.png`), png);
 			if (!existsSync(baseline)) {
 				ok = false;
-				console.log(`FAIL ${shot.name}: no baseline at ${baseline} (npm run visual:update)`);
+				console.log(
+					`FAIL ${shot.name}: no baseline at ${baseline}` +
+						(process.platform === 'linux'
+							? ' (npm run visual:accept, or visual:update)'
+							: ' (committed baselines are Linux-only: run `npm run visual:update` on a build without your change first)')
+				);
 				continue;
 			}
 			const expected = readFileSync(baseline);

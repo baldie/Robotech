@@ -24,7 +24,8 @@
 		"gh:app": "tsx tools/autonomy/app-token.ts gh",
 		"release:boot-check": "tsx tools/release/boot-check.ts",
 		"visual": "tsx tools/visual/run.ts",
-		"visual:update": "tsx tools/visual/run.ts --update"
+		"visual:update": "tsx tools/visual/run.ts --update",
+		"visual:accept": "tsx tools/visual/accept.ts"
 	},
 	"dependencies": {
 		"@babylonjs/core": "^9.38.1",
