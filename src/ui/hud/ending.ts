@@ -1,4 +1,5 @@
 import { endingVisual } from '../../core/mission/sequencer';
+import { replayPrompt } from './replay';
 
 /**
  * Beat 7's ending: the doors are a flash, then a cut to black, then the
@@ -15,11 +16,10 @@ export function createEnding(parent: HTMLElement) {
 	prompt.setAttribute('role', 'status');
 	for (const element of [flash, black]) element.setAttribute('aria-hidden', 'true');
 	parent.append(flash, black, prompt);
-	let shown = false;
 	let opacities = '';
 	return {
 		/** `msSinceEnd` is null while the run is still going. */
-		update(msSinceEnd: number | null) {
+		update(msSinceEnd: number | null, pad = false) {
 			const ended = msSinceEnd !== null;
 			const visual = ended ? endingVisual(msSinceEnd) : { flash: 0, black: 0, prompt: false };
 			const next = visual.flash.toFixed(3) + ' ' + visual.black.toFixed(3);
@@ -29,10 +29,8 @@ export function createEnding(parent: HTMLElement) {
 				black.style.opacity = visual.black.toFixed(3);
 			}
 			document.body.classList.toggle('ended', ended);
-			if (shown !== visual.prompt) {
-				shown = visual.prompt;
-				prompt.textContent = shown ? 'Press R or Restart pass to fly again' : '';
-			}
+			const text = visual.prompt ? replayPrompt(pad) : '';
+			if (prompt.textContent !== text) prompt.textContent = text;
 		}
 	};
 }

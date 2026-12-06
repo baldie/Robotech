@@ -8,9 +8,15 @@ import { createFlightInput } from './render/devices/flightInput';
 import { createScene } from './render/scene';
 import { startMusic } from './ui/music';
 import { createReadySignal } from './ui/ready';
-import { createMission, defaultMissionTuning, stepMission } from './core/mission/sequencer';
+import {
+	createMission,
+	defaultMissionTuning,
+	endingVisual,
+	stepMission
+} from './core/mission/sequencer';
 import { createTargetMarker } from './ui/hud/targetMarker';
 import { createEnding } from './ui/hud/ending';
+import { createPadReplay } from './ui/hud/replay';
 
 removeCdnDependencies();
 
@@ -50,6 +56,7 @@ let mission = createMission(),
 	missionBefore = mission;
 const marker = createTargetMarker(document.body);
 const ending = createEnding(document.body);
+const padReplay = createPadReplay();
 function reset() {
 	mission = missionBefore = createMission();
 	current = spawn();
@@ -91,6 +98,9 @@ engine.runRenderLoop(() => {
 	const dt = discardDelta ? 0 : engine.getDeltaTime();
 	discardDelta = false;
 	input.pollFrame();
+	// Polled every frame so a held button never counts as a fresh press.
+	const padRestart = padReplay.pressed(navigator.getGamepads?.() ?? []);
+	if (padRestart && mission.phase === 'ended' && endingVisual(mission.phaseMs).prompt) reset();
 	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
 		const intent = input.sampleStep(STEP_MS);
@@ -105,7 +115,7 @@ engine.runRenderLoop(() => {
 	game.render(pose, camera);
 	frame();
 	marker.update(game.mission.markerTarget(mission));
-	ending.update(mission.phase === 'ended' ? mission.phaseMs : null);
+	ending.update(mission.phase === 'ended' ? mission.phaseMs : null, input.device === 'gamepad');
 	show(speed, String(Math.round(current.speed)));
 	show(throttle, Math.round(input.throttle * 100) + '%');
 	const pad = input.device === 'gamepad';

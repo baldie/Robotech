@@ -50,6 +50,12 @@ export function createMissionView(scene: Scene): MissionView {
 		};
 	});
 
+	// A failed load must not surface as an unhandled rejection (a page error that
+	// fails the release boot check). The marker still tracks the pivot without it.
+	loaded.catch((error: unknown) => {
+		console.warn('The Queadluun-Rau did not load; the HUD marker still tracks it.', error);
+	});
+
 	// Beat 7: "a dark plane on the hull with a trigger volume". The trigger is
 	// core (crossedPortal); this is only what the player sees.
 	const { center, normal, halfWidth, halfHeight } = SDF1_BREACH;
