@@ -335,6 +335,24 @@ Draco inline in its own scene.ts and should call this module instead; and
 babylonjs/loaders is still a devDependency, which that branch's runtime import
 of the glTF loader requires promoting.
 
+Fix round, same branch. The configuring call moved from createScene to
+src/main.ts: it mutates Babylon's process-wide statics, takes no scene, and has
+to precede any load, including one from a preloader that never builds a scene.
+It no longer calls DracoDecoder.ResetDefault - once a decoder exists it has
+captured its configuration, and meshopt has no reset at all, so the precondition
+is stated instead of half-enforced. The call site is now pinned by a test
+(src/main.test.ts, on main.ts's source text, since an entry module cannot run
+headlessly).
+
+Two CDN defaults remain in Babylon and are deliberately not covered, because
+nothing in the game reaches them: KhronosTextureContainer2's jsDecoderModule
+(cdn.babylonjs.com/babylon.ktx2Decoder.js) and BasisToolsOptions' transcoder
+pair, both built from Tools._DefaultCdnUrl. Every committed texture is .webp, so
+neither decoder is ever requested. The day textures go KTX2 or Basis this needs
+a third entry in src/render/decoders.ts. Tools.ScriptBaseUrl is the broad lever
+- GetBabylonScriptURL rewrites any url starting with that default host - but it
+keeps the path, so the files would have to be served at Babylon's own paths.
+
 #### Hero skeleton may not render on low-end GPUs (90 bones)
 <!-- id: task-1796447894029-1 -->
 Found while probing Babylon's headless loader for the asset pipeline, not by
