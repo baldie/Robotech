@@ -1,9 +1,10 @@
 import type { GrazeTuning } from '../../core/collision/graze';
 import { defaultTuning, type FlightTuning } from '../../core/flight/model';
+import type { MissionTuning } from '../../core/mission/sequencer';
 
 export type Settings = { -readonly [K in keyof FlightTuning]: FlightTuning[K] } & { lag: number };
 
-export function mountPanel(settings: Settings, reset: () => void) {
+export function mountPanel(settings: Settings, reset: () => void, mission?: MissionTuning) {
 	const panel = document.createElement('section');
 	panel.id = 'tuning';
 	panel.hidden = true;
@@ -73,12 +74,54 @@ export function mountPanel(settings: Settings, reset: () => void) {
 	slider('boostSpeed', 'Boost speed', 'm/s', 40, 480, 1);
 	slider('response', 'Speed response', 's', 0.02, 1, 0.01);
 	slider('lag', 'Camera response', 's', 0.01, 0.5, 0.01);
+	if (mission) {
+		const heading = document.createElement('h2');
+		heading.textContent = 'Mission';
+		panel.append(heading);
+		// Read live by the sequencer; free flight takes effect from the next step.
+		missionSlider(mission, 'freeFlightSeconds', 'Free flight', 's', 1, 60, 1);
+		missionSlider(mission, 'intruderSpeed', 'Intruder speed', 'm/s', 20, 320, 1);
+		missionSlider(mission, 'waitDistance', 'Intruder waits beyond', 'm', 100, 2000, 10);
+	}
 	preset.onchange = () => {
 		Object.assign(settings, defaultTuning, { lag: preset.value === 'Baseline' ? 0.12 : 0.05 });
 		refresh.forEach((fn) => fn());
 		reset();
 	};
 	refresh.forEach((fn) => fn());
+
+	function missionSlider(
+		target: MissionTuning,
+		key: keyof MissionTuning,
+		label: string,
+		unit: string,
+		min: number,
+		max: number,
+		step: number
+	) {
+		const row = document.createElement('label');
+		row.textContent = label;
+		const value = document.createElement('output');
+		const input = document.createElement('input');
+		input.type = 'range';
+		input.min = String(min);
+		input.max = String(max);
+		input.step = String(step);
+		input.setAttribute('aria-label', label);
+		input.dataset.mission = key;
+		row.append(value, input);
+		panel.append(row);
+		const sync = () => {
+			input.value = String(target[key]);
+			value.value = target[key] + ' ' + unit;
+			input.setAttribute('aria-valuetext', value.value);
+		};
+		input.oninput = () => {
+			target[key] = input.valueAsNumber;
+			sync();
+		};
+		sync();
+	}
 }
 
 /** Graze feel, appended to the flight panel: shake, nose deflection and the proxy overlay. */

@@ -1,0 +1,270 @@
+import { describe, expect, it } from 'vitest';
+import { rotateVector, type Quat, type Vec3 } from '../flight/model';
+import { STEP_MS } from '../loop';
+import { SDF1_BREACH, crossedPortal } from './breach';
+import {
+	CONTACT_MS,
+	createMission,
+	defaultMissionTuning,
+	endingVisual,
+	lookRotation,
+	stepMission,
+	type MissionState,
+	type MissionTuning,
+	type PlayerPose
+} from './sequencer';
+
+const level: Quat = { x: 0, y: 0, z: 0, w: 1 };
+const spawn: PlayerPose = { position: { x: 0, y: 0, z: -1150 }, orientation: level };
+const tuning: MissionTuning = { ...defaultMissionTuning, freeFlightSeconds: 2 };
+
+function distance(a: Vec3, b: Vec3) {
+	return Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+}
+
+function run(state: MissionState, player: PlayerPose, steps: number, t = tuning) {
+	for (let i = 0; i < steps; i++) state = stepMission(state, player, STEP_MS, t);
+	return state;
+}
+
+/** Steps until the phase changes, with a ceiling so a broken machine fails rather than hangs. */
+function untilPhase(state: MissionState, player: () => PlayerPose, phase: MissionState['phase']) {
+	for (let i = 0; i < 60 * 600 && state.phase !== phase; i++) {
+		state = stepMission(state, player(), STEP_MS, tuning);
+	}
+	return state;
+}
+
+/**
+ * A stand-in pilot: holds station a fixed distance behind the intruder along
+ * its route, then flies straight through the breach once it has gone in.
+ */
+function chaseToTheEnd(start: MissionState): { states: MissionState[]; final: MissionState } {
+	let state = start;
+	let pose = spawn;
+	const states: MissionState[] = [];
+	const { center, normal } = SDF1_BREACH;
+	for (let i = 0; i < 60 * 600 && state.phase !== 'ended'; i++) {
+		if (state.intruder && !state.intruderEntered) {
+			const p = state.intruder.position;
+			const toward = {
+				x: pose.position.x - p.x,
+				y: pose.position.y - p.y,
+				z: pose.position.z - p.z
+			};
+			const d = Math.hypot(toward.x, toward.y, toward.z) || 1;
+			const keep = Math.min(d, 150);
+			pose = {
+				position: {
+					x: p.x + (toward.x / d) * keep,
+					y: p.y + (toward.y / d) * keep,
+					z: p.z + (toward.z / d) * keep
+				},
+				orientation: level
+			};
+		} else if (state.intruderEntered) {
+			// Line up 100 m out on the breach axis, then close at 3 m per step.
+			const out = Math.max(-20, (pose.position.x - center.x) * normal.x - 3);
+			pose = {
+				position: { x: center.x + normal.x * Math.min(out, 100), y: center.y, z: center.z },
+				orientation: level
+			};
+		}
+		state = stepMission(state, pose, STEP_MS, tuning);
+		states.push(state);
+	}
+	return { states, final: state };
+}
+
+describe('the mission sequencer', () => {
+	it('starts in free flight with no intruder', () => {
+		const state = createMission();
+		expect(state.phase).toBe('free-flight');
+		expect(state.intruder).toBeNull();
+	});
+
+	it('holds free flight for the tuned duration, then makes contact', () => {
+		const steps = Math.round((tuning.freeFlightSeconds * 1000) / STEP_MS);
+		const before = run(createMission(), spawn, steps - 1);
+		expect(before.phase).toBe('free-flight');
+		const after = run(before, spawn, 1);
+		expect(after.phase).toBe('contact');
+		expect(after.intruder).not.toBeNull();
+	});
+
+	it('brings the intruder in ahead of the player, inside its view', () => {
+		const contact = untilPhase(createMission(), () => spawn, 'contact');
+		const p = contact.intruder!.position;
+		// Spawn faces +Z: ahead means larger z, and within a ~45° cone.
+		const ahead = p.z - spawn.position.z;
+		expect(ahead).toBeGreaterThan(200);
+		expect(Math.abs(p.x - spawn.position.x)).toBeLessThan(ahead);
+	});
+
+	it('crosses the view from one side to the other during contact', () => {
+		const contact = untilPhase(createMission(), () => spawn, 'contact');
+		const startX = contact.intruder!.position.x;
+		const later = run(contact, spawn, Math.round(CONTACT_MS / STEP_MS) - 1);
+		expect(later.phase).toBe('contact');
+		expect(Math.sign(later.intruder!.position.x - spawn.position.x)).not.toBe(
+			Math.sign(startX - spawn.position.x)
+		);
+	});
+
+	it('moves on to the chase after contact', () => {
+		const contact = untilPhase(createMission(), () => spawn, 'contact');
+		const chase = run(contact, spawn, Math.round(CONTACT_MS / STEP_MS));
+		expect(chase.phase).toBe('chase');
+	});
+
+	it('waits for a player who has fallen behind', () => {
+		const chase = untilPhase(createMission(), () => spawn, 'chase');
+		const far: PlayerPose = { position: { x: 0, y: 5000, z: -1150 }, orientation: level };
+		const a = run(chase, far, 1);
+		const b = run(a, far, 120);
+		expect(b.phase).toBe('chase');
+		expect(b.travelled).toBe(a.travelled);
+		expect(b.intruder!.position).toEqual(a.intruder!.position);
+	});
+
+	it('runs at its tuned speed for a player who keeps up', () => {
+		const chase = untilPhase(createMission(), () => spawn, 'chase');
+		const near: PlayerPose = { position: chase.intruder!.position, orientation: level };
+		const next = stepMission(chase, near, STEP_MS, tuning);
+		expect(next.travelled - chase.travelled).toBeCloseTo(
+			(tuning.intruderSpeed * STEP_MS) / 1000,
+			6
+		);
+	});
+
+	it('ignores the breach until the intruder has gone through it', () => {
+		const chase = untilPhase(createMission(), () => spawn, 'chase');
+		const { center, normal } = SDF1_BREACH;
+		const outside: PlayerPose = {
+			position: { x: center.x + normal.x * 5, y: center.y, z: center.z },
+			orientation: level
+		};
+		const inside: PlayerPose = {
+			position: { x: center.x - normal.x * 5, y: center.y, z: center.z },
+			orientation: level
+		};
+		const a = stepMission(chase, outside, STEP_MS, tuning);
+		const b = stepMission(a, inside, STEP_MS, tuning);
+		expect(b.phase).toBe('chase');
+		expect(b.intruderEntered).toBe(false);
+	});
+
+	it('enters the breach ahead of the player and ends when the player follows', () => {
+		const { states, final } = chaseToTheEnd(createMission());
+		expect(final.phase).toBe('ended');
+		const entered = states.findIndex((s) => s.phase === 'entry');
+		const ended = states.findIndex((s) => s.phase === 'ended');
+		expect(entered).toBeGreaterThan(-1);
+		expect(ended).toBeGreaterThan(entered);
+		expect(states[entered]!.intruderEntered).toBe(true);
+		// The intruder reached the breach: it is at the portal when it goes in.
+		expect(distance(states[entered]!.intruder!.position, SDF1_BREACH.center)).toBeLessThan(10);
+	});
+
+	it('hides the intruder once it is inside', () => {
+		const { states } = chaseToTheEnd(createMission());
+		const entry = states.filter((s) => s.phase === 'entry');
+		expect(entry.length).toBeGreaterThan(0);
+		expect(entry.at(-1)!.intruder!.visible).toBe(false);
+	});
+
+	it('routes the intruder around the hull when contact happens behind the ship', () => {
+		const behind: PlayerPose = { position: { x: -900, y: 0, z: -1200 }, orientation: level };
+		const contact = untilPhase(createMission(), () => behind, 'contact');
+		const path = contact.path!;
+		// No sample of the route may pass through the hull's bounding box.
+		const inHull = path.samples.filter(
+			(p, i) =>
+				path.lengths[i]! < path.knots[path.knots.length - 4]! &&
+				p.x > -652.6 &&
+				p.x < -47.4 &&
+				Math.abs(p.y) < 605 &&
+				Math.abs(p.z) < 245.1
+		);
+		expect(inHull).toHaveLength(0);
+	});
+
+	it('is deterministic under fixed steps', () => {
+		const a = chaseToTheEnd(createMission());
+		const b = chaseToTheEnd(createMission());
+		expect(b.states).toEqual(a.states);
+	});
+
+	it('restarts from scratch: a fresh mission replays the same run', () => {
+		const first = chaseToTheEnd(createMission());
+		expect(first.final.phase).toBe('ended');
+		const replay = createMission();
+		expect(replay).toEqual(createMission());
+		expect(replay.phase).toBe('free-flight');
+		expect(replay.intruder).toBeNull();
+		expect(chaseToTheEnd(replay).states).toEqual(first.states);
+	});
+
+	it('stays ended once over', () => {
+		const { final } = chaseToTheEnd(createMission());
+		const later = run(final, spawn, 600);
+		expect(later.phase).toBe('ended');
+		expect(later.phaseMs).toBeGreaterThan(final.phaseMs);
+	});
+});
+
+describe('the portal', () => {
+	const { center, normal } = SDF1_BREACH;
+	const at = (out: number, dy = 0, dz = 0) => ({
+		x: center.x + normal.x * out,
+		y: center.y + dy,
+		z: center.z + dz
+	});
+
+	it('triggers when crossed inward through the opening', () => {
+		expect(crossedPortal(SDF1_BREACH, at(4), at(-4))).toBe(true);
+	});
+
+	it('does not trigger outward, beside the opening, or short of it', () => {
+		expect(crossedPortal(SDF1_BREACH, at(-4), at(4))).toBe(false);
+		expect(
+			crossedPortal(
+				SDF1_BREACH,
+				at(4, 0, SDF1_BREACH.halfWidth + 30),
+				at(-4, 0, SDF1_BREACH.halfWidth + 30)
+			)
+		).toBe(false);
+		expect(crossedPortal(SDF1_BREACH, at(20), at(4))).toBe(false);
+	});
+});
+
+describe('the ending', () => {
+	it('flashes, then cuts to black, then offers a replay', () => {
+		expect(endingVisual(0).flash).toBeGreaterThan(0.9);
+		expect(endingVisual(0).black).toBe(0);
+		expect(endingVisual(2000).flash).toBe(0);
+		expect(endingVisual(2000).black).toBe(1);
+		expect(endingVisual(0).prompt).toBe(false);
+		expect(endingVisual(2000).prompt).toBe(true);
+	});
+});
+
+describe('lookRotation', () => {
+	it('turns +Z onto the direction of travel with +Y kept upward', () => {
+		for (const f of [
+			{ x: 0, y: 0, z: 1 },
+			{ x: 0, y: 0, z: -1 },
+			{ x: 1, y: 0, z: 0 },
+			{ x: -0.6, y: 0.48, z: 0.64 },
+			{ x: 0, y: 1, z: 0 }
+		]) {
+			const q = lookRotation(f);
+			const forward = rotateVector(q, { x: 0, y: 0, z: 1 });
+			expect(forward.x).toBeCloseTo(f.x, 6);
+			expect(forward.y).toBeCloseTo(f.y, 6);
+			expect(forward.z).toBeCloseTo(f.z, 6);
+			expect(Math.hypot(q.x, q.y, q.z, q.w)).toBeCloseTo(1, 6);
+			if (Math.abs(f.y) < 0.9) expect(rotateVector(q, { x: 0, y: 1, z: 0 }).y).toBeGreaterThan(0);
+		}
+	});
+});

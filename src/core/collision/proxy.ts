@@ -1,5 +1,8 @@
 import { rotateVector, type Quat, type Vec3 } from '../flight/model';
 
+/** Overlaps shallower than this (metres) are rounding, not contact. */
+const SURFACE_EPSILON = 1e-6;
+
 /**
  * An oriented box: a collision proxy standing in for part of a hull. The
  * renderer never sees these; they are cheap stand-ins for a mesh that would be
@@ -60,7 +63,9 @@ function resolve(b: Box, p: Vec3, radius: number): Vec3 {
 	const distance = Math.hypot(away.x, away.y, away.z);
 	let target: Vec3;
 	if (distance > 0) {
-		if (distance >= radius) return p;
+		// Within a micrometre of the surface counts as clear: rounding must not
+		// become a contact with a noise normal (#57 review).
+		if (distance >= radius - SURFACE_EPSILON) return p;
 		const scale = radius / distance;
 		target = {
 			x: closest.x + away.x * scale,
@@ -93,7 +98,7 @@ export function pushOut(boxes: readonly Box[], p: Vec3, radius: number): PushOut
 	if (position === p) return null;
 	const d = { x: position.x - p.x, y: position.y - p.y, z: position.z - p.z };
 	const depth = Math.hypot(d.x, d.y, d.z);
-	if (depth === 0) return null;
+	if (depth < SURFACE_EPSILON) return null;
 	return {
 		position: tidy(position),
 		normal: tidy({ x: d.x / depth, y: d.y / depth, z: d.z / depth }),

@@ -58,7 +58,9 @@ export const sdf1Proxies: readonly Box[] = [
 	// runs out to x -92 and -47, the island stands above it.
 	span(-395, -92, -202, -118, -208, -120),
 	span(-364, -273, -118, -98, -208, -120),
-	span(-395, -47, -202, -118, 114, 220),
+	// Out to z 245: 1011's deck overhangs to the hull's full half-width around
+	// x -339..-260, y -126..-118 (#57 review measured vertices 18 m outside z 220).
+	span(-395, -47, -202, -118, 114, 245),
 	span(-360, -290, -118, -83, 110, 227),
 	// Elbows joining the carriers to the shoulders (1026, 1014; 1025, 1015).
 	span(-484, -395, -202, -118, -199, -128),

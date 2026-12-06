@@ -15,6 +15,14 @@ describe('pushing a sphere out of a box', () => {
 		expect(pushOut([cube], { x: 0, y: 0, z: 12 }, RADIUS)).toBeNull();
 	});
 
+	it('treats a sphere a rounding error inside the surface as clear (#57 review)', () => {
+		// One ulp of overlap used to report a contact whose normal was pure noise:
+		// a full-strength shake and a nose kick from resting on the hull.
+		expect(pushOut([cube], { x: 0, y: 0, z: 12 - 1e-12 }, RADIUS)).toBeNull();
+		const corner = 10 + (RADIUS - 1e-12) / Math.sqrt(3);
+		expect(pushOut([cube], { x: corner, y: corner, z: corner }, RADIUS)).toBeNull();
+	});
+
 	it('pushes a sphere touching a face back to the surface along the face normal', () => {
 		const hit = pushOut([cube], { x: 3, y: -4, z: 11 }, RADIUS)!;
 		expect(hit.position).toEqual({ x: 3, y: -4, z: 12 });

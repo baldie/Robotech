@@ -171,3 +171,62 @@ nav a {
 	color: #c5d9e5;
 	padding: 4px;
 }
+/* Mission HUD. Functional placeholders until the design language lands (#8). */
+#target {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -50%);
+}
+#target.box {
+	width: 26px;
+	height: 26px;
+	border: 1.5px solid #ff9a6b;
+	transform: translate(-50%, -50%) rotate(45deg);
+	box-shadow: 0 0 2px #2a0d04;
+}
+#target.arrow {
+	width: 0;
+	height: 0;
+	border-top: 8px solid transparent;
+	border-bottom: 8px solid transparent;
+	border-left: 14px solid #ff9a6b;
+	transform: translate(-50%, -50%) rotate(var(--angle, 0deg));
+	filter: drop-shadow(0 0 2px #2a0d04);
+}
+#door-flash,
+#cut {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	opacity: 0;
+}
+#door-flash {
+	background: #f4f8ff;
+}
+#cut {
+	background: #000;
+}
+#replay {
+	position: fixed;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	margin: 0;
+	pointer-events: none;
+	color: #c5d9e5;
+	letter-spacing: 0.04em;
+}
+body.ended #instruments,
+body.ended #sight,
+body.ended #reticle,
+body.ended #target {
+	visibility: hidden;
+}
+#door-flash,
+#cut {
+	z-index: 1;
+}
+nav,
+#replay {
+	z-index: 2;
+}
