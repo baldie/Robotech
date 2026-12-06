@@ -13,8 +13,7 @@ and to be shared as a URL with friends.
   run.
 - `Canon.md` — Robotech world facts.
 - `Decisions/` — numbered records of decisions already made.
-- `Robotech.kanban.md` — the board (open with the VS Code *MD Kanban*
-  extension, or `python .claude/skills/kanban/kanban.py list`).
+- GitHub issues — all work, decisions and bugs.
 - `Artifacts/` — reference material, including the PocketSquire Arena
   retrospective that informed much of the constitution.
 

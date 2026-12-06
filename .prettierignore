@@ -9,11 +9,6 @@ package-lock.json
 # rewritten - for no benefit.
 *.md
 
-# Owned by the MD Kanban extension, which requires the id comment to sit
-# immediately under its card title. Prettier inserts a blank line between them
-# and breaks the format. Edit it with .claude/skills/kanban/kanban.py.
-Robotech.kanban.md
-
 # Raw Sketchfab downloads are a read-only input; reformatting them would rewrite 110 MB.
 assets/source
 

@@ -1,8 +1,7 @@
 # Normalise everything to LF in the repository, and check it out as LF too.
 # Without this, core.autocrlf=true on Windows rewrites text files to CRLF in the
-# working tree. That breaks two things here: Robotech.kanban.md must stay LF or
-# every board edit becomes a whole-file diff, and the kanban tool round-trips
-# the board byte-for-byte.
+# working tree, which turns every edit into a whole-file diff and breaks tools
+# that round-trip files byte-for-byte.
 * text=auto eol=lf
 
 # Source and config
