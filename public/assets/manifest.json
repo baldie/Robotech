@@ -10,7 +10,7 @@
 			"scene.gltf",
 			"textures/material_0_diffuse.webp"
 		],
-		"bytes": 3096805,
+		"bytes": 3096883,
 		"sourceTriangles": 473542,
 		"triangles": 39774,
 		"primitives": 5,
@@ -58,7 +58,7 @@
 			"textures/1021_baseColor.webp",
 			"textures/1022_baseColor.webp"
 		],
-		"bytes": 1021169,
+		"bytes": 1022636,
 		"sourceTriangles": 10454,
 		"triangles": 10454,
 		"primitives": 28,
@@ -137,7 +137,7 @@
 			"textures/housing2.004_baseColor.webp",
 			"textures/housing2.004_normal.webp"
 		],
-		"bytes": 5935437,
+		"bytes": 5936057,
 		"sourceTriangles": 231189,
 		"triangles": 231189,
 		"primitives": 201,
@@ -181,7 +181,7 @@
 			"textures/housing2.004_9_baseColor.webp",
 			"textures/housing2.004_baseColor.webp"
 		],
-		"bytes": 2546525,
+		"bytes": 2547145,
 		"sourceTriangles": 231189,
 		"triangles": 147118,
 		"primitives": 54,

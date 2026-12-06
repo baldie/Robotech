@@ -87,6 +87,46 @@ describe('pruneMaps', () => {
 		).toEqual(['diffuse']);
 	});
 
+	/**
+	 * A factor multiplies its map, so dropping the map and keeping the factor
+	 * ships the factor alone. glTF defaults metallic and roughness to 1, and
+	 * meltrandi's specular and glossiness were 1: the SDF-1 shipped as rough
+	 * bare metal and the Queadluun-Rau as a black mirror, because spec-gloss
+	 * scales diffuse by (1 - specular). The map's mean is what it contributed.
+	 */
+	async function flat(r: number, g: number, b: number, alpha?: number): Promise<Uint8Array> {
+		const channels = alpha === undefined ? 3 : 4;
+		const background = alpha === undefined ? { r, g, b } : { r, g, b, alpha: alpha / 255 };
+		const buf = await sharp({ create: { width: 4, height: 4, channels, background } })
+			.png()
+			.toBuffer();
+		return new Uint8Array(buf);
+	}
+
+	it('folds a dropped metallic-roughness map into the factors', async () => {
+		const doc = new Document();
+		const mr = doc
+			.createTexture('mr')
+			.setImage(await flat(0, 102, 51))
+			.setMimeType('image/png');
+		const material = doc.createMaterial().setMetallicRoughnessTexture(mr).setRoughnessFactor(0.5);
+		await pruneMaps(doc, ['baseColor']);
+		expect(material.getMetallicFactor()).toBeCloseTo(51 / 255, 2);
+		expect(material.getRoughnessFactor()).toBeCloseTo(0.5 * (102 / 255), 2);
+	});
+
+	it('folds a dropped specular-glossiness map into the factors', async () => {
+		const { doc, slots } = await docWithSpecularGlossiness();
+		const sg = slots.getSpecularGlossinessTexture()!;
+		// meltrandi's map is grey with alpha: near-black specular, low gloss.
+		sg.setImage(await flat(10, 10, 10, 51));
+		slots.setSpecularFactor([1, 1, 1]).setGlossinessFactor(1);
+		await pruneMaps(doc, ['baseColor']);
+		const linear = Math.pow((10 / 255 + 0.055) / 1.055, 2.4);
+		for (const s of slots.getSpecularFactor()) expect(s).toBeCloseTo(linear, 3);
+		expect(slots.getGlossinessFactor()).toBeCloseTo(51 / 255, 2);
+	});
+
 	it('keeps an extension slot keepMaps did ask for', async () => {
 		const { doc, slots } = await docWithSpecularGlossiness();
 		await pruneMaps(doc, ['baseColor', 'metallicRoughness']);

@@ -21150,6 +21150,8 @@
       "name": "housing2.004",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.2654458700441847,
+        "metallicFactor": 0.9935677696676816,
         "baseColorTexture": {
           "index": 0
         }
@@ -21221,6 +21223,7 @@
       "doubleSided": true,
       "pbrMetallicRoughness": {
         "roughnessFactor": 0.5,
+        "metallicFactor": 0.08879917182174384,
         "baseColorTexture": {
           "index": 2
         }
@@ -21361,6 +21364,8 @@
       "name": "housing2.004_1",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.2654458700441847,
+        "metallicFactor": 0.9935677696676816,
         "baseColorTexture": {
           "index": 0
         }
@@ -21403,6 +21408,7 @@
       "name": "housing2.004_2",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.28223009296492035,
         "metallicFactor": 0,
         "baseColorTexture": {
           "index": 4,
@@ -21425,6 +21431,8 @@
       "name": "housing2.004_3",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.3552986145019531,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 5,
           "extensions": {
@@ -21462,6 +21470,7 @@
       "name": "housing2.004_4",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.7209370865541346,
         "metallicFactor": 0,
         "baseColorTexture": {
           "index": 7
@@ -21528,6 +21537,8 @@
       "name": "housing2.004_6",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.25882352941176473,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 10
         }
@@ -21722,6 +21733,7 @@
       "name": "housing2.004_11",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.5574719933902517,
         "metallicFactor": 0.509091,
         "baseColorTexture": {
           "index": 15
@@ -21732,6 +21744,8 @@
       "name": "housing2.004_12",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.3465661226534376,
+        "metallicFactor": 0.292985247630699,
         "baseColorTexture": {
           "index": 16
         }
