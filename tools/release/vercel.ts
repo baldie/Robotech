@@ -32,12 +32,13 @@ export function deploymentIdFromInspectorUrl(url: string): string | null {
 
 /** A non-2xx answer from the API. The message never contains the token. */
 export class VercelError extends Error {
-	constructor(
-		readonly status: number,
-		readonly apiMessage: string,
-		where: string
-	) {
+	// No parameter properties: the workflow runs this with bare node (strip-only).
+	readonly status: number;
+	readonly apiMessage: string;
+	constructor(status: number, apiMessage: string, where: string) {
 		super(`Vercel ${where} failed: ${status} ${apiMessage}`);
+		this.status = status;
+		this.apiMessage = apiMessage;
 	}
 }
 
