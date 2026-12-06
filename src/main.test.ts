@@ -71,8 +71,8 @@ describe('collision wiring', () => {
 });
 
 describe('the launch intro (beats 1-3)', () => {
-	it('stays behind ?intro=1, so the default opening is unchanged until the decision card is answered', () => {
-		expect(source).toContain("new URLSearchParams(location.search).get('intro') === '1'");
+	it('opens the run by default, with ?intro=0 as the skip (#65)', () => {
+		expect(source).toContain('const intro = introEnabled(location.search);');
 		expect(source).toMatch(/const overlay = intro\s*\?\s*createIntroOverlay\(/);
 		expect(source).toContain('let opening = intro ? createIntro() : null;');
 		expect(source).toContain('startMusic(music, { onLaunch: intro })');

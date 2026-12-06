@@ -15,3 +15,17 @@
  */
 export const BACKDROP_GROUP = 0;
 export const WORLD_GROUP = 1;
+
+/**
+ * Puts a loaded model's meshes in WORLD_GROUP. Source meshes go first, then
+ * instances: a glTF node that reuses a mesh loads as an InstancedMesh, whose
+ * renderingGroupId is its source's, and setting it to anything else logs
+ * "setting renderingGroupId of an instanced mesh has no effect" (#89). Tagging
+ * sources first means an instance only ever sees the value it already has, so
+ * the import order of the result's meshes does not matter.
+ */
+export function tagWorld(meshes: readonly { renderingGroupId: number; getClassName(): string }[]) {
+	const instance = (mesh: (typeof meshes)[number]) => mesh.getClassName() === 'InstancedMesh';
+	for (const mesh of meshes) if (!instance(mesh)) mesh.renderingGroupId = WORLD_GROUP;
+	for (const mesh of meshes) if (instance(mesh)) mesh.renderingGroupId = WORLD_GROUP;
+}

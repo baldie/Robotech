@@ -1,7 +1,9 @@
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { INTRUDER_MODEL, modelRoot } from './gameAssets';
 import { Color3, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
@@ -9,7 +11,7 @@ import type { Vec3 } from '../core/flight/model';
 import { SDF1_BREACH } from '../core/mission/breach';
 import type { MissionState } from '../core/mission/sequencer';
 import type { Projected } from '../ui/hud/targetMarker';
-import { WORLD_GROUP } from './groups';
+import { tagWorld, WORLD_GROUP } from './groups';
 import { QUADRONO_NOZZLES } from '../core/exhaust/nozzles';
 import type { Exhaust } from './exhaust';
 
@@ -31,8 +33,17 @@ export interface MissionView {
  */
 const INTRUDER_PITCH = (70 * Math.PI) / 180;
 
-/** `exhaust` gives the intruder its thrusters (#78); omitted, it flies without them. */
-export function createMissionView(scene: Scene, exhaust?: Exhaust): MissionView {
+export interface MissionViewOptions {
+	/** Gives the intruder its thrusters (#78); omitted, it flies without them. */
+	readonly exhaust?: Exhaust;
+	/** Hears of the intruder's meshes when they load, to light and shadow them (#77). */
+	readonly onMeshes?: (meshes: readonly AbstractMesh[]) => void;
+}
+
+export function createMissionView(
+	scene: Scene,
+	{ exhaust, onMeshes }: MissionViewOptions = {}
+): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
 	pivot.rotationQuaternion = Quaternion.Identity();
 	const align = new TransformNode('Intruder alignment', scene);
@@ -43,7 +54,7 @@ export function createMissionView(scene: Scene, exhaust?: Exhaust): MissionView 
 	// hides it until the intruder shows.
 	const burner =
 		exhaust?.look && exhaust.craft('Intruder', align, QUADRONO_NOZZLES, exhaust.look.quadrono);
-	// The Queadluun-Rau, processed into public/assets as 'meltrandi' (Canon.md).
+	// The Queadluun-Rau, processed into public/assets as INTRUDER_MODEL (Canon.md).
 	// It is not needed until contact, so it stays out of the initial download:
 	// 3.1 MB that would otherwise sit between the click and the first frame.
 	// Until it arrives the pivot still moves, so the HUD marker still works.
@@ -51,9 +62,10 @@ export function createMissionView(scene: Scene, exhaust?: Exhaust): MissionView 
 	const loaded = new Promise<void>((resolve, reject) => {
 		startLoad = () => {
 			startLoad = () => undefined;
-			ImportMeshAsync('/assets/meltrandi/slice/scene.gltf', scene).then((result) => {
+			ImportMeshAsync(`${modelRoot(INTRUDER_MODEL)}scene.gltf`, scene).then((result) => {
 				result.meshes[0]!.parent = align;
-				for (const mesh of result.meshes) mesh.renderingGroupId = WORLD_GROUP;
+				tagWorld(result.meshes);
+				onMeshes?.(result.meshes);
 				// Compile its shaders now, while it is still hidden, so the first
 				// frame of contact does not stall on them (#56 review). Babylon
 				// caches the compiled effects, so the real draw reuses them.

@@ -1,19 +1,20 @@
 import { storeBoneMatricesInTexture } from './boneMatrices';
 import { Camera } from '@babylonjs/core/Cameras/camera';
 import { Engine } from '@babylonjs/core/Engines/engine';
-import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
-import { Color3, Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
+import { Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0/index.js';
-import { neutralEnvironment } from './environment';
-import { WORLD_GROUP } from './groups';
+import { GAME_MODELS, GAME_VARIANT, modelRoot } from './gameAssets';
+import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
 import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
 import { createBattle } from './battle';
 import { createStars } from './sky';
+import { pickLook } from './sky/looks';
+import { createLighting } from './lighting';
 import { createExhaust } from './exhaust';
 import { createShimmer } from './exhaust/shimmer';
 import { pickBurner } from '../core/exhaust/plume';
@@ -83,20 +84,21 @@ export async function createScene(
 	camera.minZ = 0.5;
 	camera.maxZ = 30000;
 	camera.fov = 0.83;
-	const light = new HemisphericLight('key', new Vector3(0.7, 1, -0.45), scene);
-	light.intensity = 1.1;
-	light.groundColor = new Color3(0.28, 0.31, 0.4);
-	scene.environmentTexture = neutralEnvironment(scene);
-	scene.environmentIntensity = 0.85;
+	const search = (globalThis as { location?: { search?: string } }).location?.search ?? '';
+	const sky = pickLook(search);
+	// Lights, shadows, environment and exposure: `?light=` (#77).
+	const lighting = createLighting(scene, sky.backdrop);
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
 	// Afterburners: `?burner=a|b|off` (#78), the shimmer off on touch devices.
-	const search = (globalThis as { location?: { search?: string } }).location?.search ?? '';
 	const exhaust = createExhaust(scene, pickBurner(search));
-	const mission = createMissionView(scene, exhaust);
-	const models = ['vermillion', 'sdf1'];
-	const variant = 'slice';
-	const roots = models.map((id) => `/assets/${id}/${variant}/`);
+	const mission = createMissionView(scene, {
+		exhaust,
+		onMeshes: (meshes) => lighting.shade(meshes)
+	});
+	const models = GAME_MODELS;
+	const variant = GAME_VARIANT;
+	const roots = models.map(modelRoot);
 	const progress =
 		onProgress &&
 		createLoadProgress(
@@ -117,7 +119,7 @@ export async function createScene(
 		})
 	).finally(uncount);
 	// Bake the sky while the models download: it is synchronous main-thread work.
-	createStars(scene);
+	createStars(scene, sky);
 	createBattle(scene);
 	const [hero, carrier] = await loading;
 	const burner = exhaust.look
@@ -129,7 +131,8 @@ export async function createScene(
 	if (shimmerAllowed({ coarsePointer: !!coarse, look: !!exhaust.look?.shimmer, search })) {
 		createShimmer(scene, camera, exhaust.burners);
 	}
-	for (const mesh of [...hero!.meshes, ...carrier!.meshes]) mesh.renderingGroupId = WORLD_GROUP;
+	tagWorld([...hero!.meshes, ...carrier!.meshes]);
+	lighting.shade([...hero!.meshes, ...carrier!.meshes]);
 	const aircraft = hero!.meshes[0]!;
 	// The authored fighter faces -Z in the loaded scene; flight advances along +Z.
 	const aircraftHeading = new TransformNode('Aircraft alignment', scene);
