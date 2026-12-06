@@ -18,7 +18,9 @@ export function checkCanonicalCwd(
 	canonical: string,
 	facts: Record<string, string>
 ): CwdCheck {
-	if (cwd === canonical) return { ok: true };
+	// Only a difference of case breaks Vitest. A junction, subst or mapped drive
+	// resolves to a different path altogether, and works (#111 review).
+	if (cwd === canonical || cwd.toLowerCase() !== canonical.toLowerCase()) return { ok: true };
 	const lines = [
 		'Vitest was started from a working directory whose spelling differs from the one on disk:',
 		`  cwd:       ${cwd}`,

@@ -19,4 +19,10 @@ describe('checkCanonicalCwd', () => {
 	it('fails on any other segment spelled with a different case', () => {
 		expect(checkCanonicalCwd('C:\\users\\david', 'C:\\Users\\David', {}).ok).toBe(false);
 	});
+
+	it('passes a junction, subst or mapped drive: a different path, not a different spelling (#111 review)', () => {
+		expect(checkCanonicalCwd('R:\Robotech', 'C:\Users\David\Robotech', {})).toEqual({ ok: true });
+		expect(checkCanonicalCwd('C:\tmp\jbranch', 'C:\Users\David\Robotech', {})).toEqual({ ok: true });
+		expect(checkCanonicalCwd('Z:\repo', '\\server\share\repo', {})).toEqual({ ok: true });
+	});
 });
