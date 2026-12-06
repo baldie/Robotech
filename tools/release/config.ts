@@ -1,6 +1,7 @@
 /**
- * Whether a passing build is promoted to robotech.baldie.ai. Off until David
- * turns off auto-assign of the production domain in Vercel (tools/autonomy/SETUP.md):
- * while Vercel still assigns the domain itself, the gate only reports.
+ * Whether a passing build is promoted to robotech.baldie.ai. On since
+ * 2026-12-06 (#51): the bypass secret works and the gate passes. Switched on
+ * before David turns off Vercel's auto-assign of the production domain, so the
+ * site never sits frozen between the two steps (tools/autonomy/SETUP.md).
  */
-export const PROMOTE = false;
+export const PROMOTE = true;
