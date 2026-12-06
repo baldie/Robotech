@@ -140,7 +140,7 @@ engine.runRenderLoop(() => {
 		// On the deck and down the catapult the craft is on rails; the mission
 		// (free flight onward) starts the step after it clears the bow.
 		if (opening && opening.phase !== 'flight') {
-			opening = stepIntro(opening, STEP_MS, overlay!.consume(), introTuning);
+			opening = stepIntro(opening, STEP_MS, overlay!.consume(), introTuning, grazeTuning.radius);
 			current = opening.craft;
 			continue;
 		}
@@ -158,7 +158,7 @@ engine.runRenderLoop(() => {
 	const pose = interpolatePose(previous, current, accumulator.carry / STEP_MS);
 	camera =
 		(opening && introCamera(opening, introTuning)) || chaseCamera(pose, camera, dt, settings.lag);
-	if (opening) overlay!.update(opening.phase);
+	if (opening) overlay!.update(opening.phase, input.device === 'gamepad');
 	game.mission.update(missionBefore, mission, accumulator.carry / STEP_MS);
 	game.render(pose, graze.frame(camera, dt));
 	frame();

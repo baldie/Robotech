@@ -9,6 +9,7 @@ import {
 	createIntro,
 	defaultIntroTuning,
 	introCamera,
+	releaseX,
 	stepIntro,
 	type IntroState
 } from './launch';
@@ -104,8 +105,9 @@ describe('the launch intro (beats 1-3)', () => {
 		// Off the deck, not far beyond it: the step that clears is the step that hands over.
 		const x = flight.craft.position.x;
 		const prior = states[states.length - 2]!.craft.position.x;
-		expect(x).toBeGreaterThanOrEqual(PROMETHEUS_DECK.releaseX);
-		expect(prior).toBeLessThan(PROMETHEUS_DECK.releaseX);
+		const release = releaseX(defaultGrazeTuning.radius);
+		expect(x).toBeGreaterThanOrEqual(release);
+		expect(prior).toBeLessThan(release);
 		// A catapult stroke, not a takeoff roll.
 		const seconds = states.length * (STEP_MS / 1000);
 		expect(seconds).toBeGreaterThan(1.2);
@@ -116,6 +118,17 @@ describe('the launch intro (beats 1-3)', () => {
 	it('releases the craft clear of the hull, so the first free-flight step is not a graze', () => {
 		const { state } = until(createIntro('deck'), 'flight');
 		expect(clearance(state.craft.position)).toBeGreaterThan(defaultGrazeTuning.radius);
+	});
+
+	it('releases clear of the hull at any graze radius, so raising it cannot scrape the deck', () => {
+		for (const radius of [defaultGrazeTuning.radius, 12, 30, 80]) {
+			let state = until(createIntro('deck'), 'launch').state;
+			for (let i = 0; i < 60 * 60 && state.phase !== 'flight'; i++) {
+				state = stepIntro(state, STEP_MS, false, tuning, radius);
+			}
+			expect(state.phase).toBe('flight');
+			expect(clearance(state.craft.position)).toBeGreaterThan(radius);
+		}
 	});
 
 	it('is deterministic on fixed steps', () => {

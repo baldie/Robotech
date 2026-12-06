@@ -7,6 +7,8 @@ import { Color3, Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Mat
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { neutralEnvironment } from './environment';
+import { WORLD_GROUP } from './groups';
+import { createLoadProgress } from './loadProgress';
 import { createMissionView, type MissionView } from './mission';
 import { createBattle } from './battle';
 import { createStars } from './sky';
@@ -32,7 +34,7 @@ class ChaseCamera extends Camera {
 	}
 }
 
-/** `onProgress` reports the model download, 0..1, as far as the server reports sizes. */
+/** `onProgress` reports the model download, 0..1, never backward (see loadProgress). */
 export async function createScene(
 	engine: Engine,
 	onProgress?: (fraction: number) => void
@@ -52,26 +54,22 @@ export async function createScene(
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
 	const mission = createMissionView(scene);
-	const bytes = [
-		{ loaded: 0, total: 0 },
-		{ loaded: 0, total: 0 }
-	];
+	const models = ['vermillion', 'sdf1'];
+	const progress = onProgress && createLoadProgress(models.length, onProgress);
 	const loading = Promise.all(
-		['vermillion', 'sdf1'].map((id, i) =>
-			ImportMeshAsync('/assets/' + id + '/slice/scene.gltf', scene, {
-				onProgress(event) {
-					if (!onProgress || !event.lengthComputable) return;
-					bytes[i] = { loaded: event.loaded, total: event.total };
-					const total = bytes[0]!.total + bytes[1]!.total;
-					onProgress((bytes[0]!.loaded + bytes[1]!.loaded) / total);
-				}
-			})
-		)
+		models.map(async (id, i) => {
+			const result = await ImportMeshAsync('/assets/' + id + '/slice/scene.gltf', scene, {
+				onProgress: (event) => progress?.update(i, event)
+			});
+			progress?.done(i);
+			return result;
+		})
 	);
 	// Bake the sky while the models download: it is synchronous main-thread work.
 	createStars(scene);
 	createBattle(scene);
 	const [hero, carrier] = await loading;
+	for (const mesh of [...hero!.meshes, ...carrier!.meshes]) mesh.renderingGroupId = WORLD_GROUP;
 	const aircraft = hero!.meshes[0]!;
 	// The authored fighter faces -Z in the loaded scene; flight advances along +Z.
 	const aircraftHeading = new TransformNode('Aircraft alignment', scene);

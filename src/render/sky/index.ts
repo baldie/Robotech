@@ -8,6 +8,7 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import type { Scene } from '@babylonjs/core/scene';
+import { BACKDROP_GROUP } from '../groups';
 import { bakeCube } from './cube';
 import { paintBackdrop, type Backdrop } from './backdrop';
 import { pickLook, type SkyLook } from './looks';
@@ -155,6 +156,7 @@ function buildStars(scene: Scene, field: Starfield, look: SkyLook): Mesh {
 	mesh.infiniteDistance = true;
 	mesh.alwaysSelectAsActiveMesh = true;
 	mesh.alphaIndex = SKY_ALPHA_INDEX;
+	mesh.renderingGroupId = BACKDROP_GROUP;
 	mesh.isPickable = false;
 	return mesh;
 }
@@ -174,6 +176,7 @@ function buildBackdrop(scene: Scene, kind: Backdrop): Mesh {
 	box.material = material;
 	box.infiniteDistance = true;
 	box.alwaysSelectAsActiveMesh = true;
+	box.renderingGroupId = BACKDROP_GROUP;
 	box.isPickable = false;
 	return box;
 }
