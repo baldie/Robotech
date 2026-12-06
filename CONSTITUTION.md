@@ -40,11 +40,26 @@ write it down — not because you might be wrong, but because David should know.
 **Surface a decision when any of these is true:**
 - its blast radius is wider than the task it came from
 - it reverses a decision someone made deliberately
-- you had to guess at David's taste to make it
 
-Surface it as a card in the **`Needs David`** column, with the write-up in
-`Decisions/NNNN-topic.md`: options, a trade-off table, your recommendation.
-See the `kanban` skill for the mechanics.
+**On taste calls: guess, ship it reversibly, log it.** Make your best guess
+using `Taste.md`, keep it cheap to undo, and file a decision card. Stop and wait
+only when the call is **expensive to undo**, which means it:
+- deletes or replaces something David made or chose (an asset he picked, a
+  verdict, a reference);
+- changes `assets/source/`, `Canon.md` facts, or this constitution;
+- sets a foundation three or more later cards will build on (controls, camera,
+  core movement, UI design language, the art direction baseline);
+- touches hosting, domains, secrets, or anything that costs money;
+- changes what a friend sees in the first ten seconds: the title, the first
+  screen, the first moments of play.
+
+For those, do the work up to the decision, label the card `blocking`, and work
+on something else while it waits. At 3 unanswered guesses in one taste
+category, stop guessing in it.
+
+Surface a decision as a GitHub issue labelled **`decision`**: lettered options,
+a trade-off table, your recommendation. David answers on the issue with a single
+letter, from his phone. See `CLAUDE.md` for the mechanics.
 
 **Never block.** Park the decision, state the assumption you are proceeding
 under, and finish everything that does not depend on it.
@@ -57,11 +72,12 @@ Reversibility is what makes the authority above safe to grant.
 
 ## 3. What's settled
 
-`Decisions/` holds the calls that have already been made. Read it before
-reopening one.
+Settled calls live in closed **`decision`** issues, and every call that shapes
+the project rather than one asset also gets a numbered record in `Decisions/`
+linking its issue. Read both before reopening one.
 
 Settled does not mean permanent — it means the reversal is a decision in its
-own right. Take it to `Needs David`, not to a silent edit.
+own right. Take it to a `decision` issue, not to a silent edit.
 
 ## 4. Product
 
@@ -105,6 +121,11 @@ Thin on purpose. It grows from playing the game, not from planning it.
 
 - *(nothing recorded yet — the tracer bullet comes first)*
 
+**Taste is precedent.** `Taste.md` records David's verdicts and the rule each
+implies. Read it before any taste guess. Taste calls fall into fixed categories
+— materials, silhouettes, ui, colour-lighting, audio, pacing — and you may not
+invent another.
+
 Two standing rules until it fills in:
 
 **A felt verdict outranks a measured one.** If a number says the game is
@@ -115,6 +136,11 @@ someone new" is not answerable by simulation, however many runs you do. The
 previous project lost a month to exactly this, and the signal to stop was
 visible in advance: when a model cannot hit its targets and the response is to
 add more parameters, the targets are wrong.
+
+One exception, by David's decision: the critic's agreement score. It measures
+how well an agent predicts David's verdicts, not whether the game feels good,
+and it is the one number allowed to decide which taste categories still reach
+him.
 
 ## 7. David's alone
 
@@ -154,9 +180,9 @@ is worth as much as the feature you were working on.
 leverage tool was adopted by accident, two months before the end. If you notice
 a capability that fits and he isn't using it, raise it.
 
-**Keep the board current.** `Robotech.kanban.md` is shared memory for agents
-running in parallel. A decision that lives only in your context window does not
-exist.
+**Keep the issues current.** GitHub issues are the shared memory for agents
+running in parallel — work, decisions, bugs, playtests, all of it. A decision
+that lives only in your context window does not exist.
 
 **Pay foundational costs early.** Some choices are cheap to make once and
 brutal to retrofit across every screen: UI and menu design language, input

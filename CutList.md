@@ -27,6 +27,6 @@ appended past that heading stop rendering as a table.
 
 ## Status key
 
-- **No** — settled, do not reopen without a `Needs David` card.
+- **No** — settled, do not reopen without a `decision` issue.
 - **Later** — wanted, out of appetite for now. Genuine backlog.
 - **If it earns it** — would need evidence from play, not from planning.
