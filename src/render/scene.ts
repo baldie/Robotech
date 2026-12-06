@@ -5,6 +5,7 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0/index.js';
+import { GAME_MODELS, GAME_VARIANT, modelRoot } from './gameAssets';
 import { WORLD_GROUP } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
@@ -95,9 +96,9 @@ export async function createScene(
 		exhaust,
 		onMeshes: (meshes) => lighting.shade(meshes)
 	});
-	const models = ['vermillion', 'sdf1'];
-	const variant = 'slice';
-	const roots = models.map((id) => `/assets/${id}/${variant}/`);
+	const models = GAME_MODELS;
+	const variant = GAME_VARIANT;
+	const roots = models.map(modelRoot);
 	const progress =
 		onProgress &&
 		createLoadProgress(
