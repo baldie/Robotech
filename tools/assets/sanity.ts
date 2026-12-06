@@ -380,7 +380,7 @@ function checkVertexData(doc: Document): Finding[] {
 				continue;
 			}
 			const array = position.getArray();
-			if (!array || array.some((v) => !Number.isFinite(v))) broken.push(name);
+			if (!array || array.some((v: number) => !Number.isFinite(v))) broken.push(name);
 			if (!TRIANGLE_MODES.has(prim.getMode())) continue;
 			const indices = prim.getIndices();
 			if ((indices ? indices.getCount() : position.getCount()) < 3) empty.push(name);

@@ -3,7 +3,7 @@
 // Only then does the `release` job run, so a preview or stale status never
 // enters the `release` concurrency group and cancels a real check.
 //
-// Runs on plain Node 24 (erasable TypeScript, node: only). Appends
+// Runs on plain Node 26 (erasable TypeScript, node: only). Appends
 // check=true|false to $GITHUB_OUTPUT.
 import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';

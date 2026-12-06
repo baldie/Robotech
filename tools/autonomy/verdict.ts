@@ -1,5 +1,5 @@
 // Locks David's verdict on a decision card (spec §3). Runs inside GitHub
-// Actions with plain Node 24, so: erasable TypeScript only, node: built-ins only.
+// Actions with plain Node 26, so: erasable TypeScript only, node: built-ins only.
 //
 // CLI: reads ISSUE_BODY and COMMENT_BODY from the environment and appends
 // result/letter/title/note/hash/reason to $GITHUB_OUTPUT.

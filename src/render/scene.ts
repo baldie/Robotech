@@ -6,12 +6,19 @@ import { Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math'
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { WORLD_GROUP } from './groups';
-import { createLoadProgress } from './loadProgress';
+import { createLoadProgress, expectedBytes } from './loadProgress';
+// About 5 KB, bundled: the load bar needs each model's weight before its first byte.
+import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
 import { createBattle } from './battle';
 import { createStars } from './sky';
 import { pickLook } from './sky/looks';
 import { createLighting } from './lighting';
+import { createExhaust } from './exhaust';
+import { createShimmer } from './exhaust/shimmer';
+import { pickBurner } from '../core/exhaust/plume';
+import { VERITECH_NOZZLES } from '../core/exhaust/nozzles';
+import { shimmerAllowed } from '../core/exhaust/shimmer';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../core/camera/chase';
@@ -20,7 +27,8 @@ import type { FlightState } from '../core/flight/model';
 export interface GameScene {
 	readonly scene: Scene;
 	readonly mission: MissionView;
-	render(pose: FlightState, chase: ChaseView): void;
+	/** `thrust` is the fighter's engine demand, 0-1 (core/exhaust thrustTarget). */
+	render(pose: FlightState, chase: ChaseView, thrust?: number): void;
 	dispose(): void;
 }
 
@@ -32,6 +40,35 @@ class ChaseCamera extends Camera {
 		Matrix.LookAtLHToRef(this.position, this.aim, this.upVector, this.view);
 		return this.view;
 	}
+}
+
+/**
+ * Hears the progress of every file the scene loads, one request at a time, and
+ * returns the way to stop. The glTF loader opens its JSON, bin and textures
+ * through `scene._loadFile`; the progress it reports itself is one sum that
+ * misreads the total (#71). Pinned by `scene.test.ts`.
+ */
+function countRequests(
+	scene: Scene,
+	onEvent: (url: string, event: ProgressEvent) => void
+): () => void {
+	const load = scene._loadFile;
+	scene._loadFile = function (fileOrUrl, onSuccess, onProgress, ...rest) {
+		const url = typeof fileOrUrl === 'string' ? fileOrUrl : fileOrUrl.name;
+		return load.call(
+			this,
+			fileOrUrl,
+			onSuccess,
+			(event) => {
+				onEvent(url, event);
+				onProgress?.(event);
+			},
+			...rest
+		);
+	};
+	return () => {
+		scene._loadFile = load;
+	};
 }
 
 /** `onProgress` reports the model download, 0..1, never backward (see loadProgress). */
@@ -52,22 +89,47 @@ export async function createScene(
 	const lighting = createLighting(scene, sky.backdrop);
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
-	const mission = createMissionView(scene, (meshes) => lighting.shade(meshes));
+	// Afterburners: `?burner=a|b|off` (#78), the shimmer off on touch devices.
+	const exhaust = createExhaust(scene, pickBurner(search));
+	const mission = createMissionView(scene, {
+		exhaust,
+		onMeshes: (meshes) => lighting.shade(meshes)
+	});
 	const models = ['vermillion', 'sdf1'];
-	const progress = onProgress && createLoadProgress(models.length, onProgress);
+	const variant = 'slice';
+	const roots = models.map((id) => `/assets/${id}/${variant}/`);
+	const progress =
+		onProgress &&
+		createLoadProgress(
+			models.map((id) => expectedBytes(manifest, id, variant)),
+			onProgress
+		);
+	const uncount = progress
+		? countRequests(scene, (url, event) => {
+				const i = roots.findIndex((root) => url.includes(root));
+				if (i >= 0) progress.update(i, url, event);
+			})
+		: () => {};
 	const loading = Promise.all(
-		models.map(async (id, i) => {
-			const result = await ImportMeshAsync('/assets/' + id + '/slice/scene.gltf', scene, {
-				onProgress: (event) => progress?.update(i, event)
-			});
+		roots.map(async (root, i) => {
+			const result = await ImportMeshAsync(root + 'scene.gltf', scene);
 			progress?.done(i);
 			return result;
 		})
-	);
+	).finally(uncount);
 	// Bake the sky while the models download: it is synchronous main-thread work.
 	createStars(scene, sky);
 	createBattle(scene);
 	const [hero, carrier] = await loading;
+	const burner = exhaust.look
+		? exhaust.craft('Veritech', fighter, VERITECH_NOZZLES, exhaust.look.veritech)
+		: null;
+	const coarse = (globalThis as { matchMedia?: (q: string) => { matches: boolean } }).matchMedia?.(
+		'(pointer: coarse)'
+	).matches;
+	if (shimmerAllowed({ coarsePointer: !!coarse, look: !!exhaust.look?.shimmer, search })) {
+		createShimmer(scene, camera, exhaust.burners);
+	}
 	for (const mesh of [...hero!.meshes, ...carrier!.meshes]) mesh.renderingGroupId = WORLD_GROUP;
 	lighting.shade([...hero!.meshes, ...carrier!.meshes]);
 	const aircraft = hero!.meshes[0]!;
@@ -92,7 +154,8 @@ export async function createScene(
 	return {
 		scene,
 		mission,
-		render(pose, chase) {
+		render(pose, chase, thrust = 0.375) {
+			burner?.drive(thrust, engine.getDeltaTime());
 			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);
 			const q = pose.orientation;
 			fighter.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
