@@ -1,0 +1,294 @@
+/*
+ * Candidate B — "Cel cockpit". The VF-1's instrument panel as the 1982 cel
+ * painters drew it: phosphor green frames, amber segment numerals with their
+ * unlit segments ghosted, panels with cut corners, and every mark that sits
+ * over the scene drawn with a black ink outline — the same rule the 3D models
+ * follow — so it reads on a white hull and on black space alike.
+ *
+ * Motion is "on twos": stepped, never eased, like limited animation. Nothing
+ * blinks faster than once a second.
+ *
+ * Fonts: a condensed system stack (Bahnschrift ships with Windows 10+, DIN
+ * Alternate with macOS/iOS, Roboto Condensed with Android). Nothing is
+ * bundled. The segment numerals are drawn as inline SVG by the page itself
+ * (frame.html), not a font, so there is no font licence to carry.
+ */
+:root {
+	/* Colour */
+	--phos: #8dffa8;
+	--phos-dim: #6fe08c;
+	--amber: #ffb43c;
+	--frame: #2fbf5a;
+	--panel: rgb(3 16 9 / 0.9);
+	--panel-solid: #04150b;
+	--ink-line: #000;
+	/* Read by the lab's contrast table: marker colour and the outline around it. */
+	--mark: var(--amber);
+	--mark-halo: var(--ink-line);
+	--focus: #ffffff;
+	/* Type: condensed, uppercase labels, segment numerals */
+	--font:
+		'Bahnschrift SemiCondensed', Bahnschrift, 'DIN Alternate', 'Roboto Condensed', 'Arial Narrow',
+		sans-serif-condensed, system-ui, sans-serif;
+	--step-0: 0.86rem;
+	--step-1: 1rem;
+	--step-3: 2.1rem;
+	--track: 0.1em;
+	/* Line and shape */
+	--line: 2px;
+	--cut: 0.7rem;
+	/* Motion: on twos */
+	--dur: 120ms;
+	--ease: steps(3, end);
+	/* Read by frame.html: draw #speed as segment numerals. */
+	--digits: segment;
+	font-family: var(--font);
+	font-stretch: semi-condensed;
+	line-height: 1.4;
+	color: var(--phos);
+}
+
+/* A panel with two cut corners: the frame is the element's own background,
+   the fill is ::before inset by the line width, both clipped to one polygon. */
+#instruments,
+nav a,
+nav button,
+#pause,
+#pause button {
+	--shape: polygon(
+		0 0,
+		calc(100% - var(--cut)) 0,
+		100% var(--cut),
+		100% 100%,
+		var(--cut) 100%,
+		0 calc(100% - var(--cut))
+	);
+	clip-path: var(--shape);
+	background: var(--frame);
+	border: 0;
+	isolation: isolate;
+}
+#instruments::before,
+nav a::before,
+nav button::before,
+#pause::before,
+#pause button::before {
+	content: '';
+	position: absolute;
+	inset: var(--line);
+	clip-path: var(--shape);
+	background: var(--panel-solid);
+	z-index: -1;
+}
+nav button,
+#pause button {
+	position: relative;
+	padding: 0 0.9rem;
+	text-transform: uppercase;
+	letter-spacing: var(--track);
+	font-weight: 600;
+	color: var(--phos);
+	transition: color var(--dur) var(--ease);
+}
+nav button:hover::before,
+#pause button:hover::before {
+	background: #0c3019;
+}
+nav a {
+	position: relative;
+	color: var(--phos);
+	font-size: var(--step-0);
+	text-transform: uppercase;
+	letter-spacing: var(--track);
+}
+/* Focus: the control inverts to amber, and a white ink ring sits outside. */
+:focus-visible,
+.focus {
+	outline: none;
+}
+nav button:focus-visible,
+nav button.focus,
+#pause button:focus-visible,
+#pause button.focus {
+	background: var(--focus);
+	color: #000;
+}
+nav button:focus-visible::before,
+nav button.focus::before,
+#pause button:focus-visible::before,
+#pause button.focus::before {
+	background: var(--amber);
+}
+nav a:focus-visible,
+nav a.focus {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+#instruments {
+	padding: 0.45rem 1.1rem 0.5rem 0.9rem;
+}
+#instruments > div:first-child {
+	display: flex;
+	align-items: baseline;
+	gap: 0.4rem;
+	flex-wrap: wrap;
+}
+#instruments .label,
+#instruments .unit {
+	font-size: var(--step-0);
+	text-transform: uppercase;
+	letter-spacing: var(--track);
+	color: var(--phos-dim);
+	font-weight: 600;
+}
+#speed {
+	font-size: var(--step-3);
+	color: var(--amber);
+	line-height: 1;
+	align-self: center;
+}
+#speed svg {
+	height: 1em;
+	width: auto;
+	display: block;
+}
+#instruments .throttle {
+	margin-left: 0.8rem;
+	display: inline-flex;
+	gap: 0.4rem;
+	align-items: baseline;
+}
+#throttle {
+	color: var(--amber);
+	font-size: 1.15rem;
+}
+/* Throttle as a bar of lit blocks, like the VF-1's LED strips. */
+#instruments .bar {
+	height: 0.55rem;
+	margin: 0.35rem 0 0.3rem;
+	background: repeating-linear-gradient(90deg, #0f3a1d 0 0.55rem, transparent 0.55rem 0.7rem);
+}
+#instruments .bar i {
+	display: block;
+	height: 100%;
+	width: calc(var(--t) * 100%);
+	background: repeating-linear-gradient(90deg, var(--amber) 0 0.55rem, transparent 0.55rem 0.7rem);
+}
+#controls {
+	font-size: var(--step-0);
+	color: var(--phos-dim);
+	letter-spacing: 0.02em;
+}
+
+#sight {
+	width: 5px;
+	height: 5px;
+	background: var(--phos);
+	box-shadow: 0 0 0 1.5px #000;
+}
+#reticle {
+	width: 1.4rem;
+	height: 1.4rem;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6' stroke='%23000' stroke-width='4'/%3E%3Cpath d='M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6' stroke='%238dffa8' stroke-width='1.6'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+
+/* Lock marker: amber brackets around a diamond, ink-outlined. */
+#target.box {
+	width: 2.4rem;
+	height: 2.4rem;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round'%3E%3Cg stroke='%23000' stroke-width='7'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z'/%3E%3C/g%3E%3Cg stroke='%23ffb43c' stroke-width='3'%3E%3Cpath d='M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33M24 16l8 8-8 8-8-8z'/%3E%3C/g%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+#target.arrow {
+	width: 1.9rem;
+	height: 1.9rem;
+	transform: translate(-50%, -50%) rotate(var(--angle, 0deg));
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23ffb43c' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+
+#replay {
+	color: var(--amber);
+	font-size: 1.15rem;
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.14em;
+	animation: b-on 240ms steps(2, end) both;
+}
+#replay::after {
+	content: '';
+	display: inline-block;
+	width: 0.6em;
+	height: 0.9em;
+	margin-left: 0.4em;
+	vertical-align: -0.1em;
+	background: var(--amber);
+	animation: b-caret 1.2s steps(1, end) infinite;
+}
+
+body[data-screen='pause']::after {
+	content: '';
+	position: fixed;
+	inset: 0;
+	z-index: 2;
+	background:
+		repeating-linear-gradient(0deg, rgb(0 0 0 / 0.35) 0 2px, transparent 2px 4px), rgb(1 10 5 / 0.6);
+}
+#pause {
+	padding: 1.1rem 1.3rem 1rem;
+	--cut: 1.2rem;
+	animation: b-on 240ms steps(2, end) both;
+}
+#pause h2 {
+	margin: 0;
+	color: var(--amber);
+	font-size: 1.6rem;
+	text-transform: uppercase;
+	letter-spacing: 0.18em;
+	line-height: 1.1;
+}
+#pause .sub {
+	margin: 0.2rem 0 0.9rem;
+	color: var(--phos-dim);
+	font-size: var(--step-0);
+	text-transform: uppercase;
+	letter-spacing: var(--track);
+}
+#pause button {
+	--cut: 0.5rem;
+}
+#pause .hint {
+	margin: 0.9rem 0 0;
+	font-size: var(--step-0);
+	color: var(--phos-dim);
+	text-transform: uppercase;
+	letter-spacing: var(--track);
+}
+
+@keyframes b-on {
+	0% {
+		opacity: 0;
+	}
+	50% {
+		opacity: 0.6;
+	}
+}
+@keyframes b-caret {
+	50% {
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}
+.reduce-motion *,
+.reduce-motion ::after {
+	animation: none !important;
+	transition: none !important;
+}

@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="robots" content="noindex" />
+		<title>Robotech — UI lab frame</title>
+		<link rel="icon" href="data:," />
+		<link rel="stylesheet" href="base.css" />
+		<!--
+			One screen of the game's HUD in one candidate language, for /ui-lab.html
+			(issue #8). The markup mirrors index.html and the elements src/ui/hud
+			creates, ids and all, so each lang-*.css is written against the game's
+			own selectors.
+
+			Query: lang=a|b|c  screen=flight|edge|end|pause  bg=hull|space
+			       pad=1 (gamepad prompts)  rm=1 (reduced motion)  focus=nav
+			Open it on its own at any window size to see how a candidate scales.
+		--></head>
+	<body data-screen="flight">
+		<img id="scene" src="backdrop-hull.jpg" alt="" />
+		<div id="sight" aria-hidden="true"></div>
+		<div id="reticle" aria-hidden="true"></div>
+		<nav aria-label="Flight options">
+			<a href="/credits.txt" target="_blank" rel="noopener">Credits</a>
+			<button id="reset" type="button">Restart pass</button>
+			<button id="music" type="button">Mute music</button>
+		</nav>
+		<aside id="instruments" aria-label="Flight instruments">
+			<div>
+				<span class="label">Speed</span>
+				<strong id="speed">120</strong>
+				<span class="unit">m/s</span>
+				<span class="throttle"><span class="label">Throttle</span> <b id="throttle">50%</b></span>
+			</div>
+			<div class="bar" aria-hidden="true"><i style="--t: 0.5"></i></div>
+			<p id="controls">Mouse / arrows steer · A/D roll · W/S throttle · Shift boost</p>
+		</aside>
+		<div id="target" aria-hidden="true"></div>
+		<div id="cut" aria-hidden="true"></div>
+		<p id="replay" role="status" data-over="rgb(0, 0, 0)">Press R or Restart pass to fly again</p>
+		<section id="pause" aria-labelledby="pause-title">
+			<h2 id="pause-title">Paused</h2>
+			<p class="sub">Intercept · first pass</p>
+			<ul>
+				<li><button type="button" class="focus">Resume</button></li>
+				<li><button type="button">Restart pass</button></li>
+				<li><button type="button">Mute music</button></li>
+				<li><button type="button">Credits</button></li>
+			</ul>
+			<p class="hint">Esc resume · ↑↓ choose · Enter select</p>
+		</section>
+		<script type="module">
+			const q = new URLSearchParams(location.search);
+			const lang = /^[abc]$/.test(q.get('lang') ?? '') ? q.get('lang') : 'a';
+			const screen = q.get('screen') ?? 'flight';
+			const pad = q.get('pad') === '1';
+			document.body.dataset.screen = screen;
+			document.documentElement.classList.toggle('reduce-motion', q.get('rm') === '1');
+			document.getElementById('scene').src =
+				q.get('bg') === 'space' ? 'backdrop-space.jpg' : 'backdrop-hull.jpg';
+			if (pad) {
+				document.getElementById('controls').textContent =
+					'Left stick steer · LB/RB roll · LT/RT throttle · A boost';
+				document.getElementById('replay').textContent = 'Press A or Restart pass to fly again';
+				document.getElementById('reticle').hidden = true;
+			}
+			if (q.get('focus') === 'nav') document.getElementById('reset').classList.add('focus');
+
+			// Same placements src/ui/hud/targetMarker.ts would produce: a box over
+			// the lit hull (the hardest backdrop), or an arrow on the left edge.
+			const target = document.getElementById('target');
+			if (screen === 'edge') {
+				target.className = 'arrow';
+				Object.assign(target.style, { left: '4%', top: '58%' });
+				target.style.setProperty('--angle', '180deg');
+			} else {
+				target.className = 'box';
+				Object.assign(target.style, { left: '46%', top: '22%' });
+			}
+
+			const link = document.createElement('link');
+			link.rel = 'stylesheet';
+			link.href = `lang-${lang}.css`;
+			const styled = new Promise((resolve) => (link.onload = resolve));
+			document.head.append(link);
+			await styled;
+
+			// Candidate B draws the speed as segment numerals: inline SVG, unlit
+			// segments ghosted. The number stays the element's accessible name.
+			const SEGMENTS = {
+				a: '3,1 11,1 12,2 11,3 3,3 2,2',
+				b: '12,2.5 13,3.5 13,10.5 12,11.5 11,10.5 11,3.5',
+				c: '12,12.5 13,13.5 13,20.5 12,21.5 11,20.5 11,13.5',
+				d: '3,21 11,21 12,22 11,23 3,23 2,22',
+				e: '2,12.5 3,13.5 3,20.5 2,21.5 1,20.5 1,13.5',
+				f: '2,2.5 3,3.5 3,10.5 2,11.5 1,10.5 1,3.5',
+				g: '3,11 11,11 12,12 11,13 3,13 2,12'
+			};
+			const LIT = [
+				'abcdef',
+				'bc',
+				'abdeg',
+				'abcdg',
+				'bcfg',
+				'acdfg',
+				'acdefg',
+				'abc',
+				'abcdefg',
+				'abcdfg'
+			];
+			function segmentSvg(text, width = 3) {
+				const digits = text.padStart(width, ' ').split('');
+				const parts = digits.map((ch, i) => {
+					const lit = LIT[Number(ch)] ?? '';
+					const polys = Object.entries(SEGMENTS).map(
+						([name, points]) =>
+							`<polygon points="${points}" fill="currentColor" opacity="${lit.includes(name) ? 1 : 0.13}"/>`
+					);
+					return `<g transform="translate(${i * 16} 0) skewX(-8)">${polys.join('')}</g>`;
+				});
+				return `<svg viewBox="-2 0 ${width * 16} 24" aria-hidden="true">${parts.join('')}</svg>`;
+			}
+			const speed = document.getElementById('speed');
+			if (
+				getComputedStyle(document.documentElement).getPropertyValue('--digits').trim() === 'segment'
+			) {
+				speed.setAttribute('aria-label', speed.textContent + ' metres per second');
+				speed.innerHTML = segmentSvg(speed.textContent);
+			}
+
+			// Contrast, measured from computed styles (WCAG 2.2 relative luminance).
+			// Translucent panels are composited over both extremes of the scene,
+			// black space and a white hull, and the worse ratio is reported.
+			const parse = (c) => {
+				const m = c.match(/[\d.]+/g)?.map(Number) ?? [0, 0, 0, 0];
+				return { r: m[0], g: m[1], b: m[2], a: m.length > 3 ? m[3] : 1 };
+			};
+			const over = (top, under) => ({
+				r: top.r * top.a + under.r * (1 - top.a),
+				g: top.g * top.a + under.g * (1 - top.a),
+				b: top.b * top.a + under.b * (1 - top.a),
+				a: 1
+			});
+			const lum = ({ r, g, b }) => {
+				const f = (v) => ((v /= 255) <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+				return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+			};
+			const ratio = (x, y) => {
+				const [hi, lo] = [lum(x), lum(y)].sort((p, q) => q - p);
+				return (hi + 0.05) / (lo + 0.05);
+			};
+			const hex = (c) =>
+				'#' + [c.r, c.g, c.b].map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+			const BLACK = parse('rgb(0,0,0)');
+			const WHITE = parse('rgb(255,255,255)');
+			/** Background layers from the element outward, innermost first. */
+			function layers(el) {
+				const out = [];
+				for (let node = el; node && node !== document.documentElement; node = node.parentElement) {
+					const before = getComputedStyle(node, '::before');
+					if (before.position === 'absolute' && before.content !== 'none') {
+						const fill = parse(before.backgroundColor);
+						if (fill.a > 0) out.push(fill);
+					}
+					const own = parse(getComputedStyle(node).backgroundColor);
+					if (own.a > 0) out.push(own);
+					if (out.length && out[out.length - 1].a >= 1) break;
+				}
+				return out;
+			}
+			function backgroundOver(el, scene) {
+				return layers(el).reduceRight((under, layer) => over(layer, under), scene);
+			}
+			function textRow(name, el) {
+				const style = getComputedStyle(el);
+				const fg = parse(style.color);
+				const size = parseFloat(style.fontSize);
+				const bold = Number(style.fontWeight) >= 700;
+				const large = size >= 24 || (bold && size >= 18.66);
+				const scenes = el.dataset.over ? [parse(el.dataset.over)] : [BLACK, WHITE];
+				const worst = scenes
+					.map((s) => {
+						const bg = backgroundOver(el, s);
+						return { bg, value: ratio(over(fg, bg), bg) };
+					})
+					.sort((p, q) => p.value - q.value)[0];
+				const need = large ? 3 : 4.5;
+				return {
+					name,
+					kind: 'text',
+					fg: hex(fg),
+					bg: hex(worst.bg),
+					size: Math.round(size),
+					ratio: worst.value,
+					need
+				};
+			}
+			function measure() {
+				const $ = (s) => document.querySelector(s);
+				const rows = [
+					textRow('Speed numerals', $('#speed')),
+					textRow('Throttle value', $('#throttle')),
+					textRow('Unit label', $('#instruments .unit')),
+					textRow('Controls hint', $('#controls')),
+					textRow('Nav button', $('#music')),
+					textRow('Credits link', $('nav a')),
+					textRow('Replay prompt', $('#replay')),
+					textRow('Menu title', $('#pause h2')),
+					textRow('Menu subtitle', $('#pause .sub')),
+					textRow('Menu button', $('#pause li:nth-child(2) button')),
+					textRow('Menu button, focused', $('#pause button.focus')),
+					textRow('Menu hint', $('#pause .hint'))
+				];
+				const mark = parse(getColor('--mark'));
+				const halo = parse(getColor('--mark-halo'));
+				rows.push(
+					{
+						name: 'Target mark vs its outline',
+						kind: 'graphic',
+						fg: hex(mark),
+						bg: hex(halo),
+						ratio: ratio(mark, halo),
+						need: 3
+					},
+					{
+						name: 'Target mark vs white hull (no outline)',
+						kind: 'graphic',
+						fg: hex(mark),
+						bg: '#ffffff',
+						ratio: ratio(mark, WHITE),
+						need: 3
+					}
+				);
+				const focused = $('#pause button.focus');
+				const ring = parse(
+					getComputedStyle(focused).outlineStyle !== 'none'
+						? getComputedStyle(focused).outlineColor
+						: getComputedStyle(focused).backgroundColor
+				);
+				const menuBg = backgroundOver($('#pause'), BLACK);
+				rows.push({
+					name: 'Focus indicator vs menu panel',
+					kind: 'graphic',
+					fg: hex(ring),
+					bg: hex(menuBg),
+					ratio: ratio(ring, menuBg),
+					need: 3
+				});
+				return rows.map((r) => ({
+					...r,
+					ratio: Math.round(r.ratio * 100) / 100,
+					pass: r.ratio >= r.need
+				}));
+			}
+			/** Resolves a colour custom property through the browser. */
+			function getColor(prop) {
+				const probe = document.createElement('i');
+				probe.style.color = `var(${prop})`;
+				document.body.append(probe);
+				const value = getComputedStyle(probe).color;
+				probe.remove();
+				return value;
+			}
+			window.__uiLab = { lang, measure };
+			document.documentElement.dataset.ready = '1';
+		</script>
+	</body>
+</html>

@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+		<meta name="robots" content="noindex" />
+		<title>Robotech — UI design language lab</title>
+		<link rel="icon" href="data:," />
+		<style>
+			/*
+			 * A review page, not part of the game: nothing links here, and the game's
+			 * own stylesheet is untouched. Each candidate runs in its own frame
+			 * (ui-lab/frame.html) so it gets a real viewport to scale against.
+			 */
+			:root {
+				color-scheme: dark;
+				--ink: #e9ecf1;
+				--dim: #a3adbb;
+				--line: #2a2f38;
+				--panel: #16191f;
+				--mark: #ffad1a;
+				--ok: #7fe0a0;
+				--bad: #ff8a7a;
+			}
+			* {
+				box-sizing: border-box;
+			}
+			body {
+				margin: 0;
+				background: #0c0e12;
+				color: var(--ink);
+				font:
+					15px/1.5 system-ui,
+					-apple-system,
+					'Segoe UI',
+					sans-serif;
+				padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+					env(safe-area-inset-left);
+			}
+			.page {
+				max-width: 1500px;
+				margin: 0 auto;
+				padding: 16px 12px 48px;
+			}
+			h1 {
+				font-size: 20px;
+				margin: 0 0 4px;
+			}
+			h2 {
+				font-size: 17px;
+				margin: 32px 0 8px;
+			}
+			p,
+			li {
+				color: var(--dim);
+				max-width: 75ch;
+			}
+			strong,
+			b {
+				color: var(--ink);
+			}
+			a {
+				color: var(--mark);
+			}
+			#controls {
+				position: sticky;
+				top: 0;
+				z-index: 1;
+				display: flex;
+				flex-wrap: wrap;
+				gap: 6px 16px;
+				padding: 10px 0;
+				background: #0c0e12;
+				border-bottom: 1px solid var(--line);
+			}
+			fieldset {
+				border: 0;
+				margin: 0;
+				padding: 0;
+				display: flex;
+				gap: 4px;
+				align-items: center;
+				flex-wrap: wrap;
+			}
+			legend {
+				float: left;
+				margin-right: 6px;
+				color: var(--dim);
+				font-size: 13px;
+			}
+			label {
+				display: inline-flex;
+				align-items: center;
+				gap: 4px;
+				min-height: 44px;
+				padding: 0 10px;
+				border: 1px solid var(--line);
+				border-radius: 4px;
+				background: var(--panel);
+				cursor: pointer;
+			}
+			label:has(input:checked) {
+				border-color: var(--mark);
+				color: #fff;
+			}
+			label:has(input:focus-visible) {
+				outline: 2px solid var(--mark);
+				outline-offset: 2px;
+			}
+			input {
+				accent-color: var(--mark);
+			}
+			#grid {
+				display: grid;
+				grid-template-columns: repeat(3, minmax(0, 1fr));
+				gap: 16px;
+				margin-top: 16px;
+			}
+			@media (max-width: 900px) {
+				#grid {
+					grid-template-columns: 1fr;
+				}
+			}
+			.cand h3 {
+				margin: 0 0 6px;
+				font-size: 16px;
+			}
+			.cand h3 span {
+				display: inline-block;
+				min-width: 1.6em;
+				text-align: center;
+				margin-right: 6px;
+				border-radius: 4px;
+				background: var(--mark);
+				color: #111;
+			}
+			.stage {
+				position: relative;
+				width: 100%;
+				overflow: hidden;
+				background: #000;
+				border: 1px solid var(--line);
+			}
+			.stage iframe {
+				position: absolute;
+				left: 0;
+				top: 0;
+				border: 0;
+				transform-origin: 0 0;
+			}
+			.cand .blurb {
+				font-size: 14px;
+				margin: 8px 0;
+			}
+			.open {
+				font-size: 13px;
+			}
+			table {
+				width: 100%;
+				border-collapse: collapse;
+				font-size: 13px;
+				margin-top: 8px;
+				font-variant-numeric: tabular-nums;
+			}
+			th,
+			td {
+				text-align: left;
+				padding: 3px 6px;
+				border-bottom: 1px solid var(--line);
+			}
+			td.n {
+				text-align: right;
+			}
+			.swatch {
+				display: inline-block;
+				width: 0.9em;
+				height: 0.9em;
+				vertical-align: -0.1em;
+				border: 1px solid #555;
+				margin-right: 2px;
+			}
+			.pass {
+				color: var(--ok);
+			}
+			.fail {
+				color: var(--bad);
+			}
+			.wide th,
+			.wide td {
+				padding: 6px 8px;
+				vertical-align: top;
+			}
+		</style>
+	</head>
+	<body>
+		<div class="page">
+			<h1>UI design language — three candidates (issue #8)</h1>
+			<p>
+				The same HUD and the same menu, over the same frame of the real game, in three design
+				languages. Pick a screen and a size below; each frame is a real viewport at that size,
+				scaled to fit. The game itself still uses today's HUD.
+			</p>
+
+			<form id="controls" aria-label="View options">
+				<fieldset>
+					<legend>Screen</legend>
+					<label><input type="radio" name="screen" value="flight" checked /> Flight</label>
+					<label><input type="radio" name="screen" value="edge" /> Target off-screen</label>
+					<label><input type="radio" name="screen" value="pause" /> Pause menu</label>
+					<label><input type="radio" name="screen" value="end" /> End / replay</label>
+				</fieldset>
+				<fieldset>
+					<legend>Size</legend>
+					<label><input type="radio" name="size" value="1280x720" checked /> Laptop</label>
+					<label><input type="radio" name="size" value="390x844" /> Phone</label>
+					<label><input type="radio" name="size" value="844x390" /> Phone, landscape</label>
+					<label><input type="radio" name="size" value="3840x2160" /> 4K TV</label>
+				</fieldset>
+				<fieldset>
+					<legend>Backdrop</legend>
+					<label><input type="radio" name="bg" value="hull" checked /> SDF-1 hull</label>
+					<label><input type="radio" name="bg" value="space" /> Open space</label>
+				</fieldset>
+				<fieldset>
+					<legend>Options</legend>
+					<label><input type="checkbox" name="pad" /> Gamepad prompts</label>
+					<label><input type="checkbox" name="rm" /> Reduced motion</label>
+				</fieldset>
+			</form>
+
+			<div id="grid">
+				<section class="cand" data-lang="a">
+					<h3><span>A</span>Clean line</h3>
+					<div class="stage"><iframe title="Candidate A" tabindex="-1"></iframe></div>
+					<p class="blurb">
+						Today's HUD, finished: navy glass panels, cyan hairlines, the platform's own UI face,
+						soft fades. Neutral and cheap; says nothing about 1980s.
+					</p>
+					<a class="open" target="_blank">Open full size ↗</a>
+					<table aria-label="Candidate A contrast"></table>
+				</section>
+				<section class="cand" data-lang="b">
+					<h3><span>B</span>Cel cockpit</h3>
+					<div class="stage"><iframe title="Candidate B" tabindex="-1"></iframe></div>
+					<p class="blurb">
+						The VF-1's instruments as a cel painter drew them: phosphor-green frames with cut
+						corners, amber segment numerals with ghosted unlit segments, and a black ink outline on
+						every mark over the scene, like the models. Motion is stepped, "on twos".
+					</p>
+					<a class="open" target="_blank">Open full size ↗</a>
+					<table aria-label="Candidate B contrast"></table>
+				</section>
+				<section class="cand" data-lang="c">
+					<h3><span>C</span>UN Spacy briefing</h3>
+					<div class="stage"><iframe title="Candidate C" tabindex="-1"></iframe></div>
+					<p class="blurb">
+						The HUD as a military document: bone-on-slate monospace in capitals, square corners,
+						heavy rules, yellow-and-black hazard striping. Hard cuts, no easing.
+					</p>
+					<a class="open" target="_blank">Open full size ↗</a>
+					<table aria-label="Candidate C contrast"></table>
+				</section>
+			</div>
+
+			<h2>How to read the contrast tables</h2>
+			<p>
+				Measured live from each frame's computed styles with the WCAG 2.2 formula. Translucent
+				panels are composited over <b>both</b> extremes of the scene — black space and a white hull
+				— and the worse of the two is shown. Text needs 4.5:1 (3:1 when large); a graphic such as
+				the target marker or a focus ring needs 3:1 against what touches it. The target is placed
+				over the lit hull on purpose: it is the hardest place for a marker to read.
+			</p>
+
+			<h2>Shared by all three</h2>
+			<ul>
+				<li>
+					<b>Scaling.</b> Everything is in rem; the root size follows the short side of the screen —
+					14 px floor (phone portrait), 16 px at 1080 tall, 32 px cap at 2160 (a 4K TV at pixel
+					ratio 1). Touch targets never drop below 44 px. Safe-area insets are respected.
+				</li>
+				<li>
+					<b>Same selectors as the game.</b> Each candidate styles <code>#instruments</code>,
+					<code>nav</code>, <code>#target.box</code>/<code>.arrow</code>, <code>#replay</code> — the
+					ids <code>src/ui/hud</code> already creates — so adopting one is a stylesheet swap. The
+					markup adds a "Speed" label and a throttle bar, and a pause panel the game does not have
+					yet.
+				</li>
+				<li>
+					<b>Reduced motion.</b> Every animation and transition is removed under
+					<code>prefers-reduced-motion: reduce</code> (the checkbox above simulates it). Nothing
+					blinks faster than once a second in any candidate.
+				</li>
+				<li>
+					<b>Focus.</b> Every control has a visible focus state that does not rely on colour alone:
+					A and C draw a ring; B inverts the control to amber and turns its frame white. The first
+					menu item is shown focused.
+				</li>
+				<li>
+					<b>Fonts.</b> No font files are bundled, so there is no font licence to carry: A uses
+					<code>system-ui</code>, B a condensed system stack (Bahnschrift, DIN Alternate, Roboto
+					Condensed, Arial Narrow), C a monospaced one (Cascadia Mono, Consolas, SF Mono, Menlo,
+					Roboto Mono, DejaVu Sans Mono). B's segment numerals are inline SVG drawn by the page.
+					Faces differ slightly per platform; the shape of each language does not.
+				</li>
+			</ul>
+
+			<h2>Cost to apply</h2>
+			<table class="wide">
+				<thead>
+					<tr>
+						<th></th>
+						<th>A — Clean line</th>
+						<th>B — Cel cockpit</th>
+						<th>C — UN Spacy briefing</th>
+					</tr>
+				</thead>
+				<tbody>
+					<tr>
+						<th>Stylesheet</th>
+						<td>Swap the HUD rules in <code>src/style.css</code> (~180 lines)</td>
+						<td>Swap (~290 lines); cut-corner panels via <code>clip-path</code></td>
+						<td>Swap (~240 lines)</td>
+					</tr>
+					<tr>
+						<th>Script</th>
+						<td>None</td>
+						<td>
+							A ~25-line segment-numeral renderer for the speed readout (runs only when the value
+							changes)
+						</td>
+						<td>None</td>
+					</tr>
+					<tr>
+						<th>Markup</th>
+						<td colspan="3">
+							Speed label and throttle bar in <code>#instruments</code> (all three)
+						</td>
+					</tr>
+					<tr>
+						<th>Every later screen</th>
+						<td>Easiest to extend; easiest to look generic</td>
+						<td>Each new panel needs the frame + fill pair; strongest identity</td>
+						<td>Easy to extend; capitals cost reading speed in long text</td>
+					</tr>
+				</tbody>
+			</table>
+
+			<h2>Input abstraction: what #8 still needs</h2>
+			<p>
+				Flight is already device-independent: <code>InputIntent</code>
+				(<code>src/core/input/intent.ts</code>) is what the flight model reads, and
+				<code>src/render/devices/flightInput.ts</code> fills it from keyboard, mouse and a standard
+				gamepad, switching to whichever was touched last. Nothing below is built; it is the list.
+			</p>
+			<ul>
+				<li>
+					<b>Menu intents.</b> Flight intent has no <code>confirm</code>/<code>back</code>/
+					<code>up</code>/<code>down</code>/<code>pause</code>. Replay is read straight from pad
+					buttons 0 and 9 in <code>src/ui/hud/replay.ts</code> and the R key elsewhere. A small
+					<code>MenuIntent</code> beside <code>InputIntent</code> would let one menu (like the pause
+					panel here) be driven by keyboard, pad and touch alike.
+				</li>
+				<li>
+					<b>Pad focus navigation.</b> The DOM menus get keyboard focus for free; a gamepad gets
+					nothing. Spatial focus movement from the d-pad/stick onto the same buttons — with the
+					focus styles above — is the missing piece.
+				</li>
+				<li>
+					<b>Binding table and remapping.</b> Keys and pad buttons are literals inside
+					<code>flightInput.ts</code>. Moving them to one table makes the on-screen prompts (today
+					two hand-written strings in <code>main.ts</code>) derive from the bindings, and makes
+					remapping a settings screen rather than a refactor. Remapping itself can wait.
+				</li>
+				<li>
+					<b>Touch.</b> Deliberately out of the slice (the game says it needs a keyboard or pad),
+					but the constitution's bar is "a friend on an unknown device". When it comes, touch should
+					produce <code>InputIntent</code> like every other device, so nothing downstream changes.
+				</li>
+				<li>
+					<b>Prompt glyphs.</b> Prompts name buttons by Xbox letters ("Press A"). A binding table
+					would let prompts follow the connected pad's layout.
+				</li>
+			</ul>
+		</div>
+		<script type="module">
+			const form = document.getElementById('controls');
+			const cands = [...document.querySelectorAll('.cand')];
+
+			function query() {
+				const data = new FormData(form);
+				const q = new URLSearchParams({ screen: data.get('screen'), bg: data.get('bg') });
+				if (data.get('pad')) q.set('pad', '1');
+				if (data.get('rm')) q.set('rm', '1');
+				return q;
+			}
+
+			function fit() {
+				const [w, h] = new FormData(form).get('size').split('x').map(Number);
+				for (const cand of cands) {
+					const stage = cand.querySelector('.stage');
+					const frame = stage.querySelector('iframe');
+					// A portrait phone is fitted to the height too, so it stays on screen.
+					const scale = Math.min(1, stage.clientWidth / w, (innerHeight * 0.7) / h);
+					frame.style.width = w + 'px';
+					frame.style.height = h + 'px';
+					frame.style.transform = `scale(${scale})`;
+					stage.style.height = Math.ceil(h * scale) + 'px';
+				}
+			}
+
+			function cell(text, cls = '') {
+				const td = document.createElement('td');
+				td.textContent = text;
+				if (cls) td.className = cls;
+				return td;
+			}
+
+			function table(cand, rows) {
+				const t = cand.querySelector('table');
+				t.replaceChildren();
+				const head = t.createTHead().insertRow();
+				for (const h of ['Element', 'Colours', 'Ratio', 'Needs']) {
+					const th = document.createElement('th');
+					th.textContent = h;
+					head.append(th);
+				}
+				const body = t.createTBody();
+				for (const r of rows) {
+					const tr = body.insertRow();
+					tr.append(cell(r.name));
+					const sw = document.createElement('td');
+					for (const c of [r.fg, r.bg]) {
+						const s = document.createElement('span');
+						s.className = 'swatch';
+						s.style.background = c;
+						s.title = c;
+						sw.append(s);
+					}
+					tr.append(sw);
+					tr.append(cell(r.ratio.toFixed(2) + ':1', 'n ' + (r.pass ? 'pass' : 'fail')));
+					tr.append(cell((r.pass ? '✓ ' : '✗ ') + r.need + ':1', r.pass ? 'pass' : 'fail'));
+				}
+			}
+
+			function load() {
+				const q = query();
+				for (const cand of cands) {
+					const lang = cand.dataset.lang;
+					const src = `ui-lab/frame.html?lang=${lang}&${q}`;
+					const frame = cand.querySelector('iframe');
+					cand.querySelector('.open').href = src;
+					frame.onload = () => {
+						const poll = () => {
+							const lab = frame.contentWindow.__uiLab;
+							if (lab) table(cand, lab.measure());
+							else setTimeout(poll, 50);
+						};
+						poll();
+					};
+					frame.src = src;
+				}
+				fit();
+			}
+
+			form.addEventListener('change', load);
+			window.addEventListener('resize', fit);
+			load();
+		</script>
+	</body>
+</html>

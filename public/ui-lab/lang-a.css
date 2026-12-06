@@ -1,0 +1,184 @@
+/*
+ * Candidate A — "Clean line". Today's HUD, finished: the same navy glass and
+ * cyan hairlines, given one type scale, one line weight and one motion rule.
+ * The cheapest to adopt and the most neutral; it says nothing about 1980s.
+ *
+ * Fonts: the platform's own UI face (system-ui). Nothing is bundled.
+ */
+:root {
+	/* Colour */
+	--ink: #eef6fb;
+	--ink-dim: #bcd2df;
+	--panel: rgb(8 18 32 / 0.86);
+	--panel-hover: rgb(24 50 70 / 0.92);
+	--line: #6f8ea3;
+	--accent: #7fdcef;
+	--target: #ff9a6b;
+	--halo: #1b0a03;
+	/* Read by the lab's contrast table: marker colour and the outline around it. */
+	--mark: var(--target);
+	--mark-halo: var(--halo);
+	--focus: #ffd27c;
+	/* Type: one family, three steps */
+	--font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+	--step-0: 0.86rem;
+	--step-1: 1rem;
+	--step-3: 1.8rem;
+	/* Line and shape */
+	--hair: 1px;
+	--rule: 3px;
+	--radius: 0.3rem;
+	/* Motion: fades only, short, eased */
+	--dur: 160ms;
+	--ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+	font-family: var(--font);
+	line-height: 1.45;
+	color: var(--ink);
+}
+
+nav a {
+	color: var(--ink);
+	background: var(--panel);
+	border-radius: var(--radius);
+	font-size: var(--step-0);
+}
+nav button,
+#pause button {
+	border: var(--hair) solid var(--line);
+	border-radius: var(--radius);
+	background: var(--panel);
+	padding: 0 0.75rem;
+	transition: background var(--dur) var(--ease);
+}
+nav button:hover,
+#pause button:hover {
+	background: var(--panel-hover);
+}
+:focus-visible,
+.focus {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+#instruments {
+	background: var(--panel);
+	border-left: var(--rule) solid var(--accent);
+	border-radius: 0 var(--radius) var(--radius) 0;
+	padding: 0.5rem 0.9rem;
+}
+/* Today's readout reads "120 m/s  Throttle 50%": no label on the speed. */
+#instruments > div > .label:first-child {
+	display: none;
+}
+#speed {
+	font-size: var(--step-3);
+	font-weight: 600;
+}
+#instruments .throttle {
+	margin-left: 1em;
+}
+#instruments .bar {
+	height: 3px;
+	margin: 0.3rem 0 0.2rem;
+	background: rgb(127 220 239 / 0.25);
+}
+#instruments .bar i {
+	display: block;
+	height: 100%;
+	width: calc(var(--t) * 100%);
+	background: var(--accent);
+}
+#controls {
+	font-size: var(--step-0);
+	color: var(--ink-dim);
+}
+
+#sight {
+	width: 4px;
+	height: 4px;
+	border-radius: 50%;
+	background: #fff;
+	box-shadow: 0 0 2px #102232;
+}
+#reticle {
+	width: 1.15rem;
+	height: 1.15rem;
+	border-radius: 50%;
+	border: var(--hair) solid #96ebff;
+	box-shadow: 0 0 2px #041127;
+}
+
+#target.box {
+	width: 1.65rem;
+	height: 1.65rem;
+	border: 1.5px solid var(--target);
+	transform: translate(-50%, -50%) rotate(45deg);
+	box-shadow:
+		0 0 0 1px var(--halo),
+		inset 0 0 0 1px var(--halo);
+}
+#target.arrow {
+	width: 0;
+	height: 0;
+	border-top: 0.5rem solid transparent;
+	border-bottom: 0.5rem solid transparent;
+	border-left: 0.9rem solid var(--target);
+	transform: translate(-50%, -50%) rotate(var(--angle, 0deg));
+	filter: drop-shadow(0 0 1px var(--halo)) drop-shadow(0 0 1px var(--halo));
+}
+
+#replay {
+	color: var(--ink-dim);
+	font-size: var(--step-1);
+	letter-spacing: 0.04em;
+	animation: a-fade 400ms var(--ease) both;
+}
+
+body[data-screen='pause']::after {
+	content: '';
+	position: fixed;
+	inset: 0;
+	background: rgb(3 8 16 / 0.55);
+	z-index: 2;
+}
+#pause {
+	background: rgb(8 18 32 / 0.94);
+	border: var(--hair) solid var(--line);
+	border-top: var(--rule) solid var(--accent);
+	border-radius: var(--radius);
+	padding: 1.1rem 1.2rem 1rem;
+	animation: a-fade var(--dur) var(--ease) both;
+}
+#pause h2 {
+	margin: 0;
+	font-size: 1.35rem;
+	font-weight: 600;
+}
+#pause .sub {
+	margin: 0 0 0.9rem;
+	color: var(--ink-dim);
+	font-size: var(--step-0);
+}
+#pause .hint {
+	margin: 0.9rem 0 0;
+	color: var(--ink-dim);
+	font-size: var(--step-0);
+}
+
+@keyframes a-fade {
+	from {
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}
+.reduce-motion *,
+.reduce-motion ::after {
+	animation: none !important;
+	transition: none !important;
+}
