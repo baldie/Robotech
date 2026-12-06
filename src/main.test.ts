@@ -34,3 +34,15 @@ describe('the entry point', () => {
 		expect(loopStarted).toBeGreaterThan(configured);
 	});
 });
+
+describe('the ready signal', () => {
+	it('marks a frame after rendering it', () => {
+		// The release boot check waits on window.__robotechReady and counts
+		// window.__robotechFrames (spec §4); without this line no build promotes.
+		expect(source).toContain('createReadySignal(window)');
+		const loop = source.slice(source.indexOf('runRenderLoop'));
+		const rendered = loop.indexOf('game.render(');
+		expect(rendered).toBeGreaterThan(-1);
+		expect(loop.indexOf('frame();')).toBeGreaterThan(rendered);
+	});
+});
