@@ -474,6 +474,13 @@ pipeline genuinely wants them installed for its whole run.
 
 Found by the Task 6b reviewer, not by the implementer.
 
+Update 2026-12-05: that day has arrived. src/render now has two test files that
+import Babylon (boneMatrices.test.ts builds a real NullEngine scene). The full
+suite passes, 21 files and 202 tests, so per-file isolation is still holding the
+line and there is still nothing to fix - but the precondition this card was
+waiting on is gone, so the next render test that fails oddly should suspect this
+first.
+
 #### The game needs an environment texture or every PBR metal renders black
 <!-- id: task-1796496251502-3 -->
 The other half of the Queadluun-Rau mirror finding, and the more general
