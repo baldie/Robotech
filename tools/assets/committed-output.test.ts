@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { DECODER_DIR, decoderUrls } from './decoders';
 import type { ManifestEntry } from './manifest';
 import { DECODER_BASE, DECODER_URLS } from '../../src/render/decoders';
-import { GAME_MODELS, GAME_VARIANT } from '../../src/render/gameAssets';
+import { readFileSync } from 'node:fs';
+import { GAME_VARIANT, LOADED_MODELS } from '../../src/render/gameAssets';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
 
@@ -70,17 +71,25 @@ describe('the committed slice variants', () => {
 	});
 
 	it('are what the game loads, so no skinned model reaches a player (issue #6)', async () => {
-		// The test above reads the manifest; this one reads what `createScene`
-		// actually loads. Point the game at `vermillion/rig` and this goes red.
-		// Before relaxing it: CPU skinning in `src/render/boneMatrices.ts` is what
-		// keeps a 90-joint skin drawing on a device without bone textures, and it
-		// has only been seen headless with spoofed caps. Boot-check the rig first.
+		// The test above reads the manifest; this one reads what the game
+		// actually loads (the scene's models and the mission's intruder). Point
+		// any of them at `vermillion/rig` and this goes red. Before relaxing it:
+		// a 90-joint skin on a WebGL1 device without vertex texture fetch
+		// overflows the bone uniforms; see CutList.md (CPU skinning fallback).
 		expect(GAME_VARIANT).toBe('slice');
 		const entries = await manifest();
-		for (const id of GAME_MODELS) {
+		for (const id of LOADED_MODELS) {
 			const entry = entries.find((e) => e.id === id && e.variant === GAME_VARIANT);
 			expect(entry, `${id}/${GAME_VARIANT} is in the manifest`).toBeDefined();
 			expect(await skinJointCounts(entry!), `${id}/${GAME_VARIANT}`).toEqual([]);
+		}
+	});
+
+	it('are named only in gameAssets.ts, so the list above is the list the game loads (#103 review)', () => {
+		for (const file of ['src/render/scene.ts', 'src/render/mission.ts']) {
+			const source = readFileSync(file, 'utf8');
+			expect(source, file).not.toMatch(/['"`]\/assets\/[a-z0-9]+\//);
+			expect(source, file).not.toMatch(/['"](vermillion|sdf1|meltrandi|veritech)['"]/);
 		}
 	});
 

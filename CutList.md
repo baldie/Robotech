@@ -30,3 +30,4 @@ appended past that heading stop rendering as a table.
 - **No** — settled, do not reopen without a `decision` issue.
 - **Later** — wanted, out of appetite for now. Genuine backlog.
 - **If it earns it** — would need evidence from play, not from planning.
+| 2026-12-06 | CPU skinning fallback for skinned models on WebGL1 devices without vertex texture fetch (#6, PR #103) | Built, reviewed and then cut. The game loads no skinned model: every `slice` variant bakes its pose, and the hero rig's 90-joint skin moves only a 24-vertex leftover cube. The fallback protected a model nobody loads, on devices that would struggle with this scene anyway, and it had only been run headless with spoofed caps. What stays is a tripwire: `committed-output.test.ts` fails if anything in `src/render/gameAssets.ts` is skinned, and fails if `scene.ts` or `mission.ts` name an asset themselves. Restore it from PR #103's first commit when a skinned airframe ships. | When a skinned model ships |
