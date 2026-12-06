@@ -27,6 +27,16 @@
  * `Decisions/0007` (Ruling 2) and `src/compare/viewer.ts`, which does the same
  * thing for the comparison page.
  *
+ * **Two more CDN defaults exist and are not covered here**, because nothing in
+ * the game reaches them: `KhronosTextureContainer2`'s `jsDecoderModule`
+ * (`cdn.babylonjs.com/babylon.ktx2Decoder.js`) and `BasisToolsOptions`'
+ * transcoder pair, both built from `Tools._DefaultCdnUrl`. Every committed
+ * texture is `.webp`, so neither decoder is ever asked for. The day textures go
+ * KTX2 this module needs a third entry — `Tools.ScriptBaseUrl` is the broad
+ * lever, since `GetBabylonScriptURL` rewrites any URL starting with that default
+ * host, but it preserves the path, so the files would have to be served at
+ * Babylon's own paths. Recorded on the board card rather than solved blind.
+ *
  * **Why the URLs are spelled out here** rather than imported from
  * `tools/assets/decoders.ts`: `src/` must not reach into `tools/`, which is a
  * build-time module (it imports `node:fs`). `decoderUrls()` there and
@@ -71,16 +81,23 @@ export const DECODER_URLS = {
  * screen out of the picture, so nothing on the path to a visible mech is fetched
  * from `cdn.babylonjs.com`.
  *
- * Call it once, before the first load. Idempotent: `ResetDefault` drops any
- * decoder instance built against the old configuration, so a later call still
- * takes effect rather than being silently ignored by a cached decoder.
+ * **Precondition: call this before the first load.** Four assignments, so
+ * calling it again costs nothing and changes nothing — but neither decoder can
+ * be re-pointed once its cached default exists. `DracoCodec`'s constructor
+ * resolves `wasmBinaryUrl` and starts fetching it, and `MeshoptCompression`'s
+ * calls `Tools.LoadBabylonScriptAsync(decoder.url)` outright; both capture the
+ * configuration they were built with. `DracoDecoder.ResetDefault` would drop
+ * Draco's instance, but it is not used here: meshopt has no equivalent (its
+ * `_Default` is private with no reset), so the precondition holds either way,
+ * and `ResetDefault(true)` would additionally orphan the old decoder's worker
+ * pool and its `URL.createObjectURL` blob rather than dispose them. Stating the
+ * precondition is honest; half-resetting would not be.
  *
  * `numWorkers` is deliberately absent from the configuration we install —
  * `DracoCodec` falls back to its own default (`?? _GetDefaultNumWorkers()`), so
  * decoding stays on worker threads.
  */
 export function removeCdnDependencies(): void {
-	DracoDecoder.ResetDefault(true);
 	DracoDecoder.DefaultConfiguration = { ...DECODER_URLS.draco };
 	MeshoptCompression.Configuration = { decoder: { ...DECODER_URLS.meshopt } };
 	SceneLoaderFlags.ShowLoadingScreen = false;

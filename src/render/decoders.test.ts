@@ -85,28 +85,27 @@ describe('removeCdnDependencies', () => {
 		expect(DracoDecoder.DefaultConfiguration.numWorkers).toBeUndefined();
 	});
 
-	it('takes effect even if a decoder was already built from the old configuration', () => {
-		// ResetDefault drops the cached instance. Without it, a decoder built
-		// before this call keeps decoding against the configuration it captured in
-		// its constructor, and `DefaultConfiguration` would read as local while the
-		// network told a different story.
-		//
-		// Both decoders here are built from a stub module and no urls, for two
-		// reasons found by running this: `DracoCodec`'s constructor fetches
-		// `wasmBinaryUrl` immediately, so a test for the no-CDN fix must not be the
-		// thing that calls the CDN — and it resolves urls through
-		// `Tools.GetAbsoluteUrl`, which throws in Node because `/decoders/…` needs
-		// a document to resolve against. So: build, configure, read what was
-		// configured, then put the stub back to build the second one.
-		const stub = { numWorkers: 0, jsModule: async () => ({}) };
-		DracoDecoder.DefaultConfiguration = { ...stub };
-		const stale = DracoDecoder.Default;
-
+	it('changes nothing when called twice, being four assignments', () => {
 		removeCdnDependencies();
-		const configured = configuredDecoderUrls();
+		const once = configuredDecoderUrls();
+		removeCdnDependencies();
+		expect(configuredDecoderUrls()).toEqual(once);
+		expect(once.every((url) => url?.startsWith(DECODER_BASE))).toBe(true);
+	});
 
-		DracoDecoder.DefaultConfiguration = { ...stub };
-		expect(DracoDecoder.Default).not.toBe(stale);
-		expect(configured.every((url) => url?.startsWith(DECODER_BASE))).toBe(true);
+	/**
+	 * The precondition, pinned on the dependency rather than asserted about our
+	 * own code: this must run before the first load because a cached decoder
+	 * cannot be re-pointed afterwards. `DracoDecoder.ResetDefault` would drop
+	 * Draco's instance; meshopt has no equivalent, and its constructor captures
+	 * `Configuration.decoder.url` and starts loading it immediately.
+	 *
+	 * If a Babylon upgrade adds a reset to `MeshoptCompression`, this test fails
+	 * and says the precondition could be relaxed. That is the only way this fact
+	 * gets revisited — nothing else would notice.
+	 */
+	it('cannot be relaxed: meshopt has no way to drop its cached decoder', () => {
+		expect('ResetDefault' in MeshoptCompression).toBe(false);
+		expect('ResetDefault' in DracoDecoder).toBe(true);
 	});
 });
