@@ -76,13 +76,12 @@ when the choice is visual, a trade-off table, your recommendation, and what you
 already shipped as your guess. David answers with a lone letter on the first
 line; a note may follow on the next line.
 
-**Never act as David on GitHub.** Agents use `GH_TOKEN` set to a Robotech
-Runner app token. Do not use David's own `gh` login, and never post anything
-that reads as his verdict.
-
-*Until the Robotech Runner app exists* (`tools/autonomy/SETUP.md`), agents do
-not write to GitHub issues. List the issue changes you would have made in your
-hand-back for David instead.
+**Never act as David on GitHub.** Agents act as the Robotech Runner app:
+`npm run gh:app -- <gh arguments>` (e.g. `npm run gh:app -- issue list`) runs
+`gh` with a one-hour app token that never leaves the child process. Do not use
+plain `gh`, which is David's own login, and never post anything that reads as
+his verdict. `npx tsx tools/autonomy/app-token.ts --check` proves the app
+works.
 
 **Releasing a claim without a PR:** remove `in-progress` and post
 `<!-- release: <who> run=<id> -->` with one line on why. `in-progress` with no
