@@ -8,6 +8,7 @@ import type { ChaseView } from '../core/camera/chase';
 import { shakeFor, type Contact, type GrazeTuning } from '../core/collision/graze';
 import type { Box } from '../core/collision/proxy';
 import { createShake, kick, settle, shakeView } from '../core/collision/shake';
+import { WORLD_GROUP } from './groups';
 
 /** What a graze looks like: a camera jolt and a trail of hot flashes on the hull. */
 export interface GrazeFeedback {
@@ -39,6 +40,7 @@ export function createGrazeFeedback(
 	const sparks = Array.from({ length: SPARKS }, (_, i) => {
 		const mesh = CreateSphere('Graze spark ' + i, { diameter: 1, segments: 6 }, scene);
 		mesh.material = hot;
+		mesh.renderingGroupId = WORLD_GROUP;
 		mesh.isPickable = false;
 		mesh.setEnabled(false);
 		return { mesh, born: -Infinity, size: 1 };
@@ -100,6 +102,7 @@ export function createGrazeFeedback(
 					mesh.position.set(c.x, c.y, c.z);
 					mesh.rotationQuaternion = new Quaternion(q.x, q.y, q.z, q.w);
 					mesh.material = wire;
+					mesh.renderingGroupId = WORLD_GROUP;
 					mesh.isPickable = false;
 					return mesh;
 				});

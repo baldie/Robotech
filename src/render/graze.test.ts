@@ -8,6 +8,7 @@ import type { ChaseView } from '../core/camera/chase';
 import { defaultGrazeTuning } from '../core/collision/graze';
 import { sdf1Proxies } from '../core/collision/sdf1';
 import { createGrazeFeedback } from './graze';
+import { WORLD_GROUP } from './groups';
 
 const view: ChaseView = {
 	eye: { x: 0, y: 8, z: -32 },
@@ -34,6 +35,13 @@ function lit() {
 }
 
 describe('graze feedback', () => {
+	it('draws sparks and proxy outlines with the world, never behind the backdrop (#69)', () => {
+		const feedback = createGrazeFeedback(scene, sdf1Proxies, defaultGrazeTuning);
+		feedback.showProxies(true);
+		expect(scene.meshes.length).toBeGreaterThan(sdf1Proxies.length);
+		for (const mesh of scene.meshes) expect(mesh.renderingGroupId).toBe(WORLD_GROUP);
+	});
+
 	it('shows nothing and leaves the camera alone until something is hit', () => {
 		const feedback = createGrazeFeedback(scene, sdf1Proxies, defaultGrazeTuning);
 		expect(feedback.frame(view, 16)).toBe(view);

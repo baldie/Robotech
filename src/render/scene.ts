@@ -7,6 +7,7 @@ import { Color3, Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Mat
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { neutralEnvironment } from './environment';
+import { WORLD_GROUP } from './groups';
 import { createLoadProgress } from './loadProgress';
 import { createMissionView, type MissionView } from './mission';
 import { createBattle } from './battle';
@@ -68,6 +69,7 @@ export async function createScene(
 	createStars(scene);
 	createBattle(scene);
 	const [hero, carrier] = await loading;
+	for (const mesh of [...hero!.meshes, ...carrier!.meshes]) mesh.renderingGroupId = WORLD_GROUP;
 	const aircraft = hero!.meshes[0]!;
 	// The authored fighter faces -Z in the loaded scene; flight advances along +Z.
 	const aircraftHeading = new TransformNode('Aircraft alignment', scene);

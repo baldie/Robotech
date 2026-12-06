@@ -9,6 +9,7 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector2 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
+import { BACKDROP_GROUP } from '../groups';
 import {
 	generateBattle,
 	pickBattle,
@@ -193,6 +194,7 @@ function finish(mesh: Mesh, attributes: Attribute[], indices: Uint16Array): Mesh
 	mesh.setIndices(indices);
 	mesh.infiniteDistance = true;
 	mesh.alwaysSelectAsActiveMesh = true;
+	mesh.renderingGroupId = BACKDROP_GROUP;
 	mesh.isPickable = false;
 	return mesh;
 }
@@ -271,6 +273,7 @@ function buildShips(scene: Scene, plan: BattlePlan): Mesh | null {
 	mesh.material = material;
 	mesh.infiniteDistance = true;
 	mesh.alwaysSelectAsActiveMesh = true;
+	mesh.renderingGroupId = BACKDROP_GROUP;
 	mesh.isPickable = false;
 	return mesh;
 }

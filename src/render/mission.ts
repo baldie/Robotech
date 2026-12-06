@@ -9,6 +9,7 @@ import type { Vec3 } from '../core/flight/model';
 import { SDF1_BREACH } from '../core/mission/breach';
 import type { MissionState } from '../core/mission/sequencer';
 import type { Projected } from '../ui/hud/targetMarker';
+import { WORLD_GROUP } from './groups';
 
 /** What the beat sequencer puts in the world: the intruder and the breach. */
 export interface MissionView {
@@ -45,6 +46,7 @@ export function createMissionView(scene: Scene): MissionView {
 			startLoad = () => undefined;
 			ImportMeshAsync('/assets/meltrandi/slice/scene.gltf', scene).then((result) => {
 				result.meshes[0]!.parent = align;
+				for (const mesh of result.meshes) mesh.renderingGroupId = WORLD_GROUP;
 				// Compile its shaders now, while it is still hidden, so the first
 				// frame of contact does not stall on them (#56 review). Babylon
 				// caches the compiled effects, so the real draw reuses them.
@@ -71,6 +73,7 @@ export function createMissionView(scene: Scene): MissionView {
 		scene
 	);
 	portal.position.set(center.x, center.y, center.z);
+	portal.renderingGroupId = WORLD_GROUP;
 	// A plane faces -Z; turn it to face along the outward normal.
 	portal.rotation.y = Math.atan2(-normal.x, -normal.z);
 	const dark = new StandardMaterial('Breach dark', scene);

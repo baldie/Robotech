@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { createScene } from './scene';
 import { createMission } from '../core/mission/sequencer';
+import { BACKDROP_GROUP, WORLD_GROUP } from './groups';
 
 /**
  * The join between `storeBoneMatricesInTexture` and the code that has to call
@@ -91,6 +92,28 @@ describe('createScene', () => {
 		const game = await createScene(engine, (fraction) => seen.push(fraction));
 		expect(seen.length).toBeGreaterThan(0);
 		expect(seen[seen.length - 1]).toBe(1);
+		game.dispose();
+	});
+
+	it('draws the backdrop in its own group under the world, so it never covers the ship (#68 review)', async () => {
+		const game = await createScene(engine);
+		// The intruder loads after the first frame: the world group must catch it too.
+		const idle = createMission();
+		game.mission.update(idle, idle, 0);
+		await game.mission.loaded;
+		const backdrop = /^(stars|backdrop|battle )/;
+		const meshes = game.scene.meshes;
+		expect(meshes.filter((m) => backdrop.test(m.name)).length).toBeGreaterThanOrEqual(3);
+		for (const mesh of meshes) {
+			expect([mesh.name, mesh.renderingGroupId]).toEqual([
+				mesh.name,
+				backdrop.test(mesh.name) ? BACKDROP_GROUP : WORLD_GROUP
+			]);
+		}
+		expect(BACKDROP_GROUP).toBeLessThan(WORLD_GROUP);
+		// Babylon clears depth before each group: the world never tests against the sky.
+		const clear = game.scene.getAutoClearDepthStencilSetup(WORLD_GROUP);
+		expect(clear.autoClear && clear.depth).toBe(true);
 		game.dispose();
 	});
 
