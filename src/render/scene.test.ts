@@ -62,6 +62,8 @@ describe('createScene', () => {
 			expect.arrayContaining([
 				'/assets/vermillion/slice/scene.gltf',
 				'/assets/sdf1/slice/scene.gltf',
+				'/assets/meltrandi/slice/scene.gltf',
+				'Breach',
 				'stars'
 			])
 		);

@@ -1,0 +1,88 @@
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
+import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
+import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
+import type { Vec3 } from '../core/flight/model';
+import { SDF1_BREACH } from '../core/mission/breach';
+import type { MissionState } from '../core/mission/sequencer';
+import type { Projected } from '../ui/hud/targetMarker';
+
+/** What the beat sequencer puts in the world: the intruder and the breach. */
+export interface MissionView {
+	/** Pose the intruder between two sim steps. */
+	update(previous: MissionState, current: MissionState, alpha: number): void;
+	/** Where the HUD marker should point, projected with the last rendered camera. */
+	markerTarget(state: MissionState): Projected | null;
+}
+
+/*
+ * Taste call: how the Queadluun-Rau flies. The model stands upright (its
+ * 16.75 m is standing height) and already faces +Z as loaded, the direction
+ * of travel (checked by rendering it from both ends). It is pitched forward so it flies
+ * chest-down on its back thrusters rather than gliding along standing up.
+ */
+const INTRUDER_PITCH = (70 * Math.PI) / 180;
+
+export async function createMissionView(scene: Scene): Promise<MissionView> {
+	const pivot = new TransformNode('Intruder pivot', scene);
+	pivot.rotationQuaternion = Quaternion.Identity();
+	const align = new TransformNode('Intruder alignment', scene);
+	align.parent = pivot;
+	align.rotation.x = INTRUDER_PITCH;
+	// The Queadluun-Rau processed into public/assets as 'meltrandi' (Canon.md).
+	const loaded = await ImportMeshAsync('/assets/meltrandi/slice/scene.gltf', scene);
+	loaded.meshes[0]!.parent = align;
+	pivot.setEnabled(false);
+
+	// Beat 7: "a dark plane on the hull with a trigger volume". The trigger is
+	// core (crossedPortal); this is only what the player sees.
+	const { center, normal, halfWidth, halfHeight } = SDF1_BREACH;
+	const portal = CreatePlane(
+		'Breach',
+		{ width: halfWidth * 2, height: halfHeight * 2, sideOrientation: Mesh.DOUBLESIDE },
+		scene
+	);
+	portal.position.set(center.x, center.y, center.z);
+	// A plane faces -Z; turn it to face along the outward normal.
+	portal.rotation.y = Math.atan2(-normal.x, -normal.z);
+	const dark = new StandardMaterial('Breach dark', scene);
+	dark.disableLighting = true;
+	dark.diffuseColor = Color3.Black();
+	dark.specularColor = Color3.Black();
+	dark.emissiveColor = Color3.FromHexString('#020407');
+	portal.material = dark;
+
+	const world = new Vector3();
+	const out = new Vector3();
+	function project(p: Vec3): Projected {
+		world.set(p.x, p.y, p.z);
+		Vector3.TransformCoordinatesToRef(world, scene.getViewMatrix(), out);
+		const behind = out.z <= 0;
+		Vector3.TransformCoordinatesToRef(world, scene.getTransformMatrix(), out);
+		return { x: out.x, y: out.y, behind };
+	}
+
+	return {
+		update(previous, current, alpha) {
+			const now = current.intruder;
+			pivot.setEnabled(!!now?.visible);
+			if (!now?.visible) return;
+			const before = previous.intruder?.position ?? now.position;
+			pivot.position.set(
+				before.x + (now.position.x - before.x) * alpha,
+				before.y + (now.position.y - before.y) * alpha,
+				before.z + (now.position.z - before.z) * alpha
+			);
+			const q = now.orientation;
+			pivot.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+		},
+		markerTarget(state) {
+			if (state.phase === 'entry') return project(center);
+			if (state.phase !== 'contact' && state.phase !== 'chase') return null;
+			return project(pivot.position);
+		}
+	};
+}

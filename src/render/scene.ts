@@ -8,6 +8,7 @@ import { Color3, Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Mat
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { neutralEnvironment } from './environment';
+import { createMissionView, type MissionView } from './mission';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -17,6 +18,7 @@ import type { FlightState } from '../core/flight/model';
 
 export interface GameScene {
 	readonly scene: Scene;
+	readonly mission: MissionView;
 	render(pose: FlightState, chase: ChaseView): void;
 	dispose(): void;
 }
@@ -100,6 +102,7 @@ export async function createScene(engine: Engine): Promise<GameScene> {
 	scene.environmentIntensity = 0.85;
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
+	const mission = createMissionView(scene);
 	const [hero, carrier] = await Promise.all(
 		['vermillion', 'sdf1'].map((id) =>
 			ImportMeshAsync('/assets/' + id + '/slice/scene.gltf', scene)
@@ -127,6 +130,7 @@ export async function createScene(engine: Engine): Promise<GameScene> {
 	createStars(scene);
 	return {
 		scene,
+		mission: await mission,
 		render(pose, chase) {
 			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);
 			const q = pose.orientation;

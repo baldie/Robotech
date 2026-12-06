@@ -1,0 +1,70 @@
+/**
+ * Beat 5's contact cue without text: a marker over the intruder, and an arrow
+ * on the screen edge when it is out of view. Deliberately plain while the UI
+ * design language is undecided (issue #8); the look is all in style.css.
+ */
+
+/** A projected point: normalised device coordinates (y up), and whether it is behind the camera. */
+export interface Projected {
+	x: number;
+	y: number;
+	behind: boolean;
+}
+
+export interface Placement {
+	kind: 'box' | 'arrow';
+	/** Screen fractions, 0..1, y down. */
+	x: number;
+	y: number;
+	/** Arrow heading in CSS degrees: 0 points right, 90 down. */
+	angle: number;
+}
+
+export function placeMarker(target: Projected, inset = 0.06): Placement {
+	const edge = 1 - inset;
+	if (!target.behind && Math.abs(target.x) <= edge && Math.abs(target.y) <= edge) {
+		return { kind: 'box', x: (target.x + 1) / 2, y: (1 - target.y) / 2, angle: 0 };
+	}
+	// Behind the camera the projection is mirrored through the centre.
+	let dx = target.behind ? -target.x : target.x;
+	let dy = target.behind ? -target.y : target.y;
+	if (Math.hypot(dx, dy) < 1e-6) {
+		dx = 0;
+		dy = -1;
+	}
+	const k = edge / Math.max(Math.abs(dx), Math.abs(dy));
+	const ex = dx * k;
+	const ey = dy * k;
+	return {
+		kind: 'arrow',
+		x: (ex + 1) / 2,
+		y: (1 - ey) / 2,
+		angle: (Math.atan2(-ey, ex) * 180) / Math.PI
+	};
+}
+
+export function createTargetMarker(parent: HTMLElement) {
+	const marker = document.createElement('div');
+	marker.id = 'target';
+	marker.setAttribute('aria-hidden', 'true');
+	marker.hidden = true;
+	parent.append(marker);
+	let kind = '';
+	return {
+		update(target: Projected | null) {
+			if (!target) {
+				marker.hidden = true;
+				return;
+			}
+			const place = placeMarker(target);
+			marker.hidden = false;
+			if (kind !== place.kind) {
+				kind = place.kind;
+				marker.className = place.kind;
+			}
+			marker.style.left = place.x * 100 + '%';
+			marker.style.top = place.y * 100 + '%';
+			marker.style.setProperty('--angle', place.angle + 'deg');
+		}
+	};
+}
