@@ -26,7 +26,6 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - run: npm run ci
       # TEMPORARY probe for #73, removed before merge.
       - name: probe plain-node scripts
         run: |
@@ -34,3 +33,20 @@ jobs:
           node --no-warnings tools/autonomy/verdict.ts; echo "verdict exit=$?"
           cat "$GITHUB_OUTPUT"
           node --experimental-strip-types -e 'console.log("old flag accepted")' || echo "old flag rejected"
+          cat > probe.mjs <<'JS'
+          import { spawn } from 'node:child_process';
+          import { ROOT, freePort, listenersOn, imageName, commandLine, belongsToThisRepo } from './tools/dev-server.mjs';
+          const port = 41731;
+          const code = `const net=require('net');net.createServer().listen(${port},'127.0.0.1');setInterval(()=>{},1000);`;
+          const child = spawn(process.execPath, ['-e', code, ROOT], { stdio: 'ignore' });
+          await new Promise((r) => setTimeout(r, 1500));
+          const pids = listenersOn(port);
+          console.log('ROOT', ROOT, 'child', child.pid, 'listeners', pids);
+          for (const pid of pids) console.log('image', JSON.stringify(imageName(pid)), 'cmd', JSON.stringify(commandLine(pid)), 'ours', belongsToThisRepo(pid));
+          console.log('freePort', freePort(port, { log: console.log, error: console.log }));
+          console.log('after', listenersOn(port), 'exit', child.exitCode, child.signalCode);
+          child.kill('SIGKILL');
+          JS
+          node probe.mjs || true
+          rm probe.mjs
+      - run: npm run ci
