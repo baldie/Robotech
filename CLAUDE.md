@@ -28,6 +28,7 @@
 | `npm run assets:verify` | Fails if the committed output has drifted |
 | `npm run credits:verify` | Fails if the build does not serve `CREDITS.md` and link it |
 | `npm run release:boot-check -- <url>` | Loads a build headless, waits for it to draw, flies 30 s, fails on errors. The release gate runs it |
+| `npm run audio:check [-- <url or ?query>]` | Plays the built game headless and checks the engine audio is not broken: context runs after the launch press, throttle and boost move the level, no silence, no clipping, mute mutes, both codecs decode. Serves `dist/` on a free port unless given a URL. ~1–2 min; not in `ci` or the release gate (#109) |
 | `npm run ci` | The whole gate, in the order CI runs it. `.github/workflows/ci.yml` runs it on every PR and push to `main` |
 
 **Never pass `--port`.** Both ports are pinned with `strictPort` in

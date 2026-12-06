@@ -1,0 +1,67 @@
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { parseWav, withGuards } from './loops';
+import { GUARD_S, SFX_EXTENSIONS, SFX_LOOPS } from './sfx-loops';
+
+const dir = resolve(import.meta.dirname, '../../assets/audio/sfx');
+const points = JSON.parse(readFileSync(join(dir, 'loops.json'), 'utf8')) as Record<
+	string,
+	{ start: number; end: number }
+>;
+
+/**
+ * Length in seconds of an Ogg Vorbis file, from its last page's granule
+ * position over the identification header's rate: no decoder needed.
+ */
+function oggSeconds(bytes: Buffer): number {
+	const id = bytes.indexOf('\x01vorbis', 0, 'latin1');
+	const rate = bytes.readUInt32LE(id + 12);
+	const last = bytes.lastIndexOf('OggS', bytes.length, 'latin1');
+	return Number(bytes.readBigInt64LE(last + 6)) / rate;
+}
+
+/*
+ * The cheap guard on `npm run audio:sfx` (#102 review, #109): loops.json and
+ * the four encoded files are committed, because ffmpeg is not in CI. These
+ * catch a master or a recipe that changed without a re-encode.
+ */
+describe('committed engine loops', () => {
+	it('has loop points for exactly the loops encode-sfx makes', () => {
+		expect(Object.keys(points).sort()).toEqual(SFX_LOOPS.map((l) => l.name).sort());
+	});
+
+	for (const loop of SFX_LOOPS) {
+		describe(loop.name, () => {
+			const master = parseWav(readFileSync(join(dir, loop.master)));
+			const guarded = withGuards(loop.make(master), Math.round(GUARD_S * master.rate));
+			const frames = guarded.pcm.channels[0]!.length;
+
+			it('loops.json matches the guard arithmetic over the master', () => {
+				expect(points[loop.name]).toEqual({
+					start: guarded.start / master.rate,
+					end: guarded.end / master.rate
+				});
+			});
+
+			it.each(SFX_EXTENSIONS)('ships a non-empty .%s', (ext) => {
+				const file = join(dir, `${loop.name}.${ext}`);
+				expect(existsSync(file)).toBe(true);
+				expect(statSync(file).size).toBeGreaterThan(1024);
+			});
+
+			it('the .ogg is Ogg, and as long as the guarded loop it was encoded from', () => {
+				const bytes = readFileSync(join(dir, `${loop.name}.ogg`));
+				expect(bytes.subarray(0, 4).toString('latin1')).toBe('OggS');
+				// Encoder priming and padding move the length by milliseconds; a
+				// stale encode of a different loop is off by far more than a guard.
+				expect(Math.abs(oggSeconds(bytes) - frames / master.rate)).toBeLessThan(GUARD_S);
+			});
+
+			it('the .m4a is an MP4 container', () => {
+				const bytes = readFileSync(join(dir, `${loop.name}.m4a`));
+				expect(bytes.subarray(4, 8).toString('latin1')).toBe('ftyp');
+			});
+		});
+	}
+});
