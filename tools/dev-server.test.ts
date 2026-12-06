@@ -105,7 +105,9 @@ describe('dev-server port guard', () => {
 		// its Vite must not be mistaken for ours. A bare substring match did.
 		const fwd = ROOT.replace(/\\/g, '/');
 		for (const sibling of ['-old', '-asset-pipeline', '2', '_x']) {
-			expect(belongsToThisRepo(0, () => `node ${fwd}${sibling}/node_modules/vite/bin/vite.js`)).toBe(false);
+			expect(
+				belongsToThisRepo(0, () => `node ${fwd}${sibling}/node_modules/vite/bin/vite.js`)
+			).toBe(false);
 			expect(belongsToThisRepo(0, () => `node "${fwd}${sibling}"`)).toBe(false);
 		}
 	});
