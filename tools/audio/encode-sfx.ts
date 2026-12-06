@@ -17,49 +17,12 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import {
-	crossfadeLoop,
-	grainLoop,
-	parseWav,
-	seamScore,
-	wavFloat32,
-	withGuards,
-	type Pcm
-} from './loops';
+import { parseWav, seamScore, wavFloat32, withGuards, type Pcm } from './loops';
+import { GUARD_S, SFX_LOOPS } from './sfx-loops';
 
 const dir = resolve(import.meta.dirname, '../../assets/audio/sfx');
-const GUARD_S = 0.1;
 /** Above this a seam is treated as a click; see seamScore. */
 const MAX_SEAM = 2;
-
-interface Loop {
-	readonly name: string;
-	readonly master: string;
-	readonly make: (pcm: Pcm) => Pcm;
-}
-
-const LOOPS: readonly Loop[] = [
-	{
-		// Steady roar all the way through; a quarter-second crossfade hides the seam.
-		name: 'jet_engine_loop',
-		master: 'jet_engine.wav',
-		make: (pcm) => crossfadeLoop(pcm, Math.round(0.25 * pcm.rate))
-	},
-	{
-		// A one-shot: ignition, ~0.55 s of full burn from 0.30 s, then a long
-		// decay. The loop is grains of the full-burn stretch only.
-		name: 'afterburner_loop',
-		master: 'afterburner.wav',
-		make: (pcm) =>
-			grainLoop(pcm, {
-				from: Math.round(0.3 * pcm.rate),
-				to: Math.round(0.86 * pcm.rate),
-				grain: 2 * Math.round(0.1 * pcm.rate),
-				hops: 20,
-				seed: 92
-			})
-	}
-];
 
 const ENCODINGS = [
 	{ ext: 'ogg', args: ['-c:a', 'libvorbis', '-q:a', '5'] },
@@ -87,7 +50,7 @@ const work = mkdtempSync(join(tmpdir(), 'robotech-sfx-'));
 const points: Record<string, { start: number; end: number }> = {};
 const problems: string[] = [];
 try {
-	for (const loop of LOOPS) {
+	for (const loop of SFX_LOOPS) {
 		const master = parseWav(readFileSync(join(dir, loop.master)));
 		const masterFrames = master.channels[0]!.length;
 		const looped = loop.make(master);

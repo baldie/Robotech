@@ -1,0 +1,168 @@
+// What the audio smoke check (#109) treats as broken, kept apart from
+// Playwright so it can be unit tested. It catches *broken*, never judges
+// *good*: silence, clipping, a mute that does not mute, an engine that does not
+// answer the throttle, a file that will not decode. Mix balance is David's
+// (constitution §6, §7); nothing here is a target for it.
+
+/** One stretch of the master bus, linear full scale (1 = 0 dBFS). */
+export interface Level {
+	readonly rms: number;
+	readonly peak: number;
+	readonly finite: boolean;
+}
+
+/** The engine graph's AudioParams, as window.__robotechAudio.params() reads them. */
+export interface Params {
+	readonly master: number;
+	readonly jetGain: number;
+	readonly jetRate: number;
+	readonly burnerGain: number;
+	readonly burnerRate: number;
+}
+
+export interface Phase {
+	readonly level: Level;
+	readonly params: Params | null;
+}
+
+export type Decoded =
+	| {
+			readonly duration: number;
+			readonly channels: number;
+			readonly rms: number;
+			readonly peak: number;
+	  }
+	| { readonly error: string };
+
+export interface AudioMeasurements {
+	/** AudioContext state shortly after the launch press. */
+	readonly state: string;
+	/** The codec the engine loops play in. */
+	readonly codec: string | null;
+	readonly idle: Phase;
+	readonly full: Phase;
+	readonly boost: Phase;
+	readonly muted: Phase;
+	readonly unmuted: Phase;
+	/** Every encoded loop, decoded by the browser, by file name. */
+	readonly files: Readonly<Record<string, Decoded>>;
+	/** loops.json: where each loop sits in its file, in seconds. */
+	readonly loops: Readonly<Record<string, { readonly start: number; readonly end: number }>>;
+}
+
+export const dB = (linear: number): number => (linear > 0 ? 20 * Math.log10(linear) : -Infinity);
+
+/** Below this RMS a playing engine counts as silent. The engine idles near -30 dBFS. */
+export const SILENT_DBFS = -60;
+/** A muted bus must stay under this peak. */
+export const MUTED_DBFS = -80;
+/**
+ * Louder than this RMS is broken, not a mix choice: the engine is broadband
+ * roar with about 10 dB between RMS and peak, so a bus this hot clips. The
+ * loudest moment (boost) measures near -19 dBFS. Short listening windows can
+ * miss the odd peak; this cannot.
+ */
+export const LOUD_DBFS = -12;
+/** Anything at or over full scale clips at the output. */
+export const CLIP = 1;
+/** Full thrust must out-level idle by at least this; the mix gives about 6 dB. */
+export const THRUST_STEP_DB = 1;
+/** Lighting the afterburner must add at least this. */
+export const BOOST_STEP_DB = 0.5;
+/** Encoder priming may move a file's length; more than a guard band means a stale encode. */
+export const DURATION_SLACK_S = 0.1;
+
+const fmt = (linear: number) => `${dB(linear).toFixed(1)} dBFS`;
+
+export interface AudioVerdict {
+	/** Broken: any of these fails the check. */
+	readonly problems: string[];
+	/** Worth a look, not broken. */
+	readonly notes: string[];
+}
+
+/** What is broken (empty means the audio works) and what is merely worth a look. */
+export function judgeAudio(m: AudioMeasurements): AudioVerdict {
+	const problems: string[] = [];
+	const notes: string[] = [];
+	if (m.state !== 'running') {
+		problems.push(`AudioContext is '${m.state}' after the launch press, not 'running'`);
+	}
+	if (m.codec === null) problems.push('The engine loops never started playing');
+
+	const playing = { idle: m.idle, full: m.full, boost: m.boost, unmuted: m.unmuted };
+	for (const [name, { level }] of Object.entries({ ...playing, muted: m.muted })) {
+		if (!level.finite) problems.push(`${name}: the master bus carries NaN or infinite samples`);
+	}
+	for (const [name, { level }] of Object.entries(playing)) {
+		if (!(dB(level.rms) > SILENT_DBFS)) {
+			problems.push(`${name}: silent (RMS ${fmt(level.rms)}, floor ${SILENT_DBFS} dBFS)`);
+		}
+		if (!(level.peak < CLIP)) problems.push(`${name}: clips (peak ${fmt(level.peak)})`);
+		if (!(dB(level.rms) < LOUD_DBFS)) {
+			problems.push(
+				`${name}: too hot to have headroom (RMS ${fmt(level.rms)}, ceiling ${LOUD_DBFS} dBFS)`
+			);
+		}
+	}
+
+	if (!(dB(m.full.level.rms) - dB(m.idle.level.rms) >= THRUST_STEP_DB)) {
+		problems.push(
+			`full thrust (${fmt(m.full.level.rms)}) is not ${THRUST_STEP_DB} dB over idle (${fmt(m.idle.level.rms)})`
+		);
+	}
+	if (!(dB(m.boost.level.rms) - dB(m.full.level.rms) >= BOOST_STEP_DB)) {
+		problems.push(
+			`boost (${fmt(m.boost.level.rms)}) is not ${BOOST_STEP_DB} dB over full thrust (${fmt(m.full.level.rms)})`
+		);
+	}
+	const [idle, full, boost] = [m.idle.params, m.full.params, m.boost.params];
+	if (!idle || !full || !boost) problems.push('The engine graph reported no parameters');
+	else {
+		if (!(full.jetRate > idle.jetRate)) problems.push('The jet loop does not pitch up with thrust');
+		if (!(full.jetGain > idle.jetGain))
+			problems.push('The jet loop does not get louder with thrust');
+		if (!(boost.burnerGain > full.burnerGain))
+			problems.push('Boost does not light the afterburner layer');
+	}
+
+	if (!(dB(m.muted.level.peak) < MUTED_DBFS)) {
+		problems.push(
+			`muted: not silent (peak ${fmt(m.muted.level.peak)}, ceiling ${MUTED_DBFS} dBFS)`
+		);
+	}
+
+	const lengths = new Map<string, number[]>();
+	for (const [file, decoded] of Object.entries(m.files)) {
+		if ('error' in decoded) {
+			problems.push(`${file} does not decode: ${decoded.error}`);
+			continue;
+		}
+		const name = file.replace(/\.[^.]+$/, '');
+		const loop = m.loops[name];
+		if (!loop) problems.push(`${file} has no loop points in loops.json`);
+		else if (decoded.duration < loop.end) {
+			problems.push(
+				`${file} is ${decoded.duration.toFixed(3)} s, shorter than its loop end ${loop.end} s`
+			);
+		}
+		if (!(dB(decoded.rms) > SILENT_DBFS))
+			problems.push(`${file} is silent (RMS ${fmt(decoded.rms)})`);
+		// The game plays every loop well under unity gain, so a file over full
+		// scale only clips if the mix is pushed; the bus check above catches that.
+		if (!(decoded.peak < CLIP)) notes.push(`${file} peaks over full scale (${fmt(decoded.peak)})`);
+		lengths.set(name, [...(lengths.get(name) ?? []), decoded.duration]);
+	}
+	for (const name of Object.keys(m.loops)) {
+		const found = Object.keys(m.files).filter((f) => f.startsWith(name + '.'));
+		if (found.length < 2)
+			problems.push(`${name}: expected an .ogg and an .m4a, found ${found.length}`);
+		const ds = lengths.get(name) ?? [];
+		if (ds.length > 1 && Math.max(...ds) - Math.min(...ds) > DURATION_SLACK_S) {
+			problems.push(
+				`${name}: the codecs decode to different lengths (${ds.map((d) => d.toFixed(3)).join(', ')} s)`
+			);
+		}
+	}
+	return { problems, notes };
+}

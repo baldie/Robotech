@@ -6,15 +6,55 @@
 		<title>Robotech · Flight test</title>
 		<link rel="icon" href="data:," />
 		<link rel="stylesheet" href="/src/style.css" />
+		<!-- JavaScript off: the noscript line replaces a "Loading…" that would never move. -->
+		<noscript>
+			<style>
+				#intro > .intro-progress,
+				#intro > .intro-prompt {
+					display: none;
+				}
+			</style>
+		</noscript>
 	</head>
-	<body>
+	<!-- The title is the first paint (#104): the HUD stays hidden from the first
+	     frame, not from when the bundle runs. src/ui/intro.ts adopts this markup
+	     (INTRO_MARKUP there must match it), and ?intro=0 clears it below. -->
+	<body data-intro="title">
+		<section id="intro" aria-labelledby="intro-title">
+			<p class="intro-eyebrow">SDF-1 · Prometheus flight deck</p>
+			<h1 id="intro-title">Robotech</h1>
+			<p class="intro-sub">Veritech launch</p>
+			<div
+				class="intro-progress"
+				role="progressbar"
+				aria-label="Loading"
+				aria-valuemin="0"
+				aria-valuemax="100"
+				aria-valuenow="0"
+			>
+				<div></div>
+			</div>
+			<p class="intro-prompt" role="status" aria-live="polite">Loading…</p>
+			<noscript><p class="intro-prompt">Turn on JavaScript to fly.</p></noscript>
+		</section>
+		<script>
+			// ?intro=0 skips the title: clear it before the first paint. Mirrors
+			// introEnabled() in src/core/intro/launch.ts (index.test.ts holds them together).
+			(function () {
+				var raw = (new URLSearchParams(location.search).get('intro') || '').trim().toLowerCase();
+				if (raw !== '0' && raw !== 'off' && raw !== 'false') return;
+				document.body.removeAttribute('data-intro');
+				var title = document.getElementById('intro');
+				if (title) title.remove();
+			})();
+		</script>
 		<canvas
 			id="scene"
 			tabindex="0"
 			aria-label="Flight controls"
 			aria-describedby="controls"
 		></canvas>
-		<p role="status" id="loading">Loading Veritech and SDF-1�</p>
+		<p role="status" id="loading">Loading Veritech and SDF-1…</p>
 		<div id="sight" aria-hidden="true"></div>
 		<div id="reticle" aria-hidden="true"></div>
 		<nav aria-label="Flight options">
@@ -31,6 +71,30 @@
 			</div>
 			<p id="controls">Mouse / arrows steer · A/D roll · W/S throttle · Shift boost</p>
 		</aside>
+		<script>
+			// The bundle 404s or throws before main.ts can say why (#115): say it here,
+			// unless main.ts already did. LOAD_FAILED in src/ui/intro.ts mirrors the text.
+			window.addEventListener(
+				'error',
+				function (event) {
+					// Only the game's own scripts count: an extension's error, a blocked
+					// third-party script or a ResizeObserver notice must not tell a
+					// friend the game failed (#119 review).
+					var origin = window.location.origin + '/';
+					var target = event.target;
+					var url =
+						target && target.tagName ? target.tagName === 'SCRIPT' && target.src : event.filename;
+					if (typeof url !== 'string' || url.indexOf(origin) !== 0) return;
+					var prompt = document.querySelector('#intro .intro-prompt');
+					var line = prompt || document.getElementById('loading');
+					if (!line || line.textContent.indexOf('Loading') !== 0) return;
+					line.textContent = 'The game could not load. Reload to retry.';
+					var bar = prompt && document.querySelector('#intro .intro-progress');
+					if (bar) bar.hidden = true;
+				},
+				true
+			);
+		</script>
 		<script type="module" src="/src/main.ts"></script>
 	</body>
 </html>

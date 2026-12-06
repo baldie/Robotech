@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import { judgeAudio, type AudioMeasurements, type Phase } from './audio-judge';
+
+const params = (jetGain: number, jetRate: number, burnerGain = 0, master = 1) => ({
+	master,
+	jetGain,
+	jetRate,
+	burnerGain,
+	burnerRate: 0.92 + 0.12 * (burnerGain / 0.31)
+});
+
+/** What `npm run audio:check` measured on the build that closed #109. */
+const measured: AudioMeasurements = {
+	state: 'running',
+	codec: 'ogg',
+	idle: { level: { rms: 0.0321, peak: 0.0756, finite: true }, params: params(0.18, 0.8) },
+	full: { level: { rms: 0.0589, peak: 0.1663, finite: true }, params: params(0.315, 1.175) },
+	boost: { level: { rms: 0.11, peak: 0.335, finite: true }, params: params(0.36, 1.3, 0.31) },
+	muted: { level: { rms: 0, peak: 0, finite: true }, params: params(0.18, 0.8, 0, 0) },
+	unmuted: { level: { rms: 0.035, peak: 0.0909, finite: true }, params: params(0.18, 0.8) },
+	files: {
+		'jet_engine_loop.ogg': { duration: 4.95, channels: 2, peak: 0.6506, rms: 0.1767 },
+		'jet_engine_loop.m4a': { duration: 4.95, channels: 2, peak: 0.6495, rms: 0.1768 },
+		'afterburner_loop.ogg': { duration: 2.2, channels: 2, peak: 1.0562, rms: 0.2819 },
+		'afterburner_loop.m4a': { duration: 2.2, channels: 2, peak: 0.9421, rms: 0.2823 }
+	},
+	loops: { jet_engine_loop: { start: 0.1, end: 4.85 }, afterburner_loop: { start: 0.1, end: 2.1 } }
+};
+
+/** The same run with the engine gain multiplied by `gain` (what ?engine=<dB> does). */
+function atGain(gain: number): AudioMeasurements {
+	const scale = (p: Phase): Phase => ({
+		level: { ...p.level, rms: p.level.rms * gain, peak: p.level.peak * gain },
+		params: p.params && {
+			...p.params,
+			jetGain: p.params.jetGain * gain,
+			burnerGain: p.params.burnerGain * gain
+		}
+	});
+	return {
+		...measured,
+		idle: scale(measured.idle),
+		full: scale(measured.full),
+		boost: scale(measured.boost),
+		muted: scale(measured.muted),
+		unmuted: scale(measured.unmuted)
+	};
+}
+
+describe('judgeAudio', () => {
+	it('passes the build as measured, noting the afterburner file that peaks over full scale', () => {
+		const { problems, notes } = judgeAudio(measured);
+		expect(problems).toEqual([]);
+		expect(notes).toEqual([expect.stringContaining('afterburner_loop.ogg peaks over full scale')]);
+	});
+
+	it('fails an engine at gain 0: silent', () => {
+		expect(judgeAudio(atGain(0)).problems).toContainEqual(expect.stringMatching(/^idle: silent/));
+	});
+
+	it('fails an engine at gain 4 even when the windows miss every peak: too hot', () => {
+		const hot = atGain(4);
+		const missedPeaks = {
+			...hot,
+			boost: { ...hot.boost, level: { ...hot.boost.level, peak: 0.9 } }
+		};
+		expect(judgeAudio(missedPeaks).problems).toContainEqual(
+			expect.stringMatching(/^boost: too hot/)
+		);
+	});
+
+	it('fails a sample at full scale as clipping', () => {
+		const m = {
+			...measured,
+			full: { ...measured.full, level: { ...measured.full.level, peak: 1 } }
+		};
+		expect(judgeAudio(m).problems).toContainEqual(expect.stringMatching(/^full: clips/));
+	});
+
+	it('fails a context that never runs, and loops that never start', () => {
+		const { problems } = judgeAudio({ ...measured, state: 'suspended', codec: null });
+		expect(problems).toContainEqual(expect.stringContaining("'suspended'"));
+		expect(problems).toContainEqual(expect.stringContaining('never started'));
+	});
+
+	it('fails NaN on the bus', () => {
+		const m = {
+			...measured,
+			idle: { ...measured.idle, level: { ...measured.idle.level, finite: false } }
+		};
+		expect(judgeAudio(m).problems).toContainEqual(expect.stringContaining('NaN'));
+	});
+
+	it('fails an engine that does not answer the throttle, or a boost that adds nothing', () => {
+		const flat = { ...measured, full: { ...measured.idle }, boost: { ...measured.idle } };
+		const { problems } = judgeAudio(flat);
+		expect(problems).toContainEqual(expect.stringMatching(/^full thrust .* over idle/));
+		expect(problems).toContainEqual(expect.stringMatching(/^boost .* over full thrust/));
+		expect(problems).toContain('The jet loop does not pitch up with thrust');
+		expect(problems).toContain('Boost does not light the afterburner layer');
+	});
+
+	it('fails a mute that leaves sound on the bus', () => {
+		const m = { ...measured, muted: measured.idle };
+		expect(judgeAudio(m).problems).toContainEqual(expect.stringMatching(/^muted: not silent/));
+	});
+
+	it('fails a codec that will not decode, a missing codec, and a stale encode', () => {
+		const files = { ...measured.files };
+		files['jet_engine_loop.m4a'] = { error: 'EncodingError' };
+		delete files['afterburner_loop.m4a'];
+		files['afterburner_loop.ogg'] = { duration: 1.5, channels: 2, peak: 0.5, rms: 0.2 };
+		const { problems } = judgeAudio({ ...measured, files });
+		expect(problems).toContain('jet_engine_loop.m4a does not decode: EncodingError');
+		expect(problems).toContain('afterburner_loop: expected an .ogg and an .m4a, found 1');
+		expect(problems).toContainEqual(
+			expect.stringMatching(/^afterburner_loop.ogg is 1.500 s, shorter/)
+		);
+	});
+});

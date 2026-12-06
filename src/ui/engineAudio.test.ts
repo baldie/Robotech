@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createEngineAudio, type EngineAudioDeps } from './engineAudio';
+import { createEngineAudio, type AudioProbe, type EngineAudioDeps } from './engineAudio';
 import { BURNER_GAIN, engineMix } from '../core/audio/engine';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import loops from '../../assets/audio/sfx/loops.json';
@@ -33,6 +33,14 @@ class FakeSource extends FakeNode {
 		this.started = [when, offset];
 	}
 }
+class FakeAnalyser extends FakeNode {
+	fftSize = 2048;
+	samples: number[] = [];
+	getFloatTimeDomainData(out: Float32Array) {
+		out.fill(0);
+		out.set(this.samples.slice(0, out.length));
+	}
+}
 class FakeContext {
 	static made: FakeContext[] = [];
 	state = 'suspended';
@@ -49,13 +57,23 @@ class FakeContext {
 		this.gains.push(g);
 		return g;
 	}
+	analysers: FakeAnalyser[] = [];
+	createAnalyser() {
+		const a = new FakeAnalyser();
+		this.analysers.push(a);
+		return a;
+	}
 	createBufferSource() {
 		const s = new FakeSource();
 		this.sources.push(s);
 		return s;
 	}
-	decodeAudioData(data: ArrayBuffer) {
-		return Promise.resolve({ data });
+	/** Tags in the loaded data this context's decoder refuses, e.g. '.ogg'. */
+	static refuse: string[] = [];
+	decodeAudioData(data: { url?: string }) {
+		return FakeContext.refuse.some((tag) => data.url?.includes(tag))
+			? Promise.reject(new DOMException('Unable to decode audio data', 'EncodingError'))
+			: Promise.resolve({ data });
 	}
 	resume() {
 		this.resumes++;
@@ -72,16 +90,19 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function setup(search = '', overrides: Partial<EngineAudioDeps> = {}) {
 	FakeContext.made = [];
+	FakeContext.refuse = [];
 	const loaded: string[] = [];
+	let probe: AudioProbe | null = null;
 	const doc = Object.assign(new EventTarget(), { hidden: false });
 	const deps: EngineAudioDeps = {
 		createContext: () => new FakeContext() as unknown as AudioContext,
 		load: (url) => {
 			loaded.push(url);
-			return Promise.resolve(new ArrayBuffer(8));
+			return Promise.resolve(Object.assign(new ArrayBuffer(8), { url }));
 		},
 		ogg: true,
 		doc,
+		expose: (p) => (probe = p),
 		...overrides
 	};
 	const audio = createEngineAudio(search, deps);
@@ -92,7 +113,7 @@ function setup(search = '', overrides: Partial<EngineAudioDeps> = {}) {
 		const [jetSource, burnerSource] = ctx().sources;
 		return { master: master!, jet: jet!, burner: burner!, jetSource, burnerSource };
 	};
-	return { audio, ctx, nodes, loaded, doc };
+	return { audio, ctx, nodes, loaded, doc, probe: () => probe! };
 }
 
 describe('createEngineAudio', () => {
@@ -220,5 +241,88 @@ describe('createEngineAudio', () => {
 		expect(ctx().sources).toHaveLength(0);
 		expect(warn).toHaveBeenCalled();
 		expect(() => audio.update(1, 16)).not.toThrow();
+	});
+
+	it('falls back to the other codec when the browser will not decode the one it said it plays (#102 review)', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { audio, ctx, loaded, probe } = setup('', { ogg: true });
+		FakeContext.refuse = ['.ogg'];
+		audio.resume();
+		await settle();
+		expect(loaded.filter((u) => u.includes('.m4a'))).toHaveLength(2);
+		expect(ctx().sources).toHaveLength(2);
+		expect(probe().codec()).toBe('aac');
+		expect(warn).not.toHaveBeenCalled();
+	});
+
+	it('warns once and stays silent when neither codec decodes', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { audio, ctx, probe } = setup('', { ogg: false });
+		FakeContext.refuse = ['.ogg', '.m4a'];
+		audio.resume();
+		await settle();
+		expect(ctx().sources).toHaveLength(0);
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(probe().codec()).toBeNull();
+	});
+});
+
+describe('the audio probe (#109)', () => {
+	it('lists all four encoded files, whichever codec plays', () => {
+		const { probe } = setup('', { ogg: false });
+		const files = probe().files;
+		expect(Object.keys(files).sort()).toEqual([
+			'afterburner_loop.m4a',
+			'afterburner_loop.ogg',
+			'jet_engine_loop.m4a',
+			'jet_engine_loop.ogg'
+		]);
+	});
+
+	it('reports no context, no codec and no level before the launch gesture', () => {
+		const { probe } = setup();
+		expect(probe().state()).toBe('none');
+		expect(probe().codec()).toBeNull();
+		expect(probe().params()).toBeNull();
+		expect(probe().level()).toBeNull();
+	});
+
+	it('reports the context state, the codec playing and the live mix after it', async () => {
+		const { audio, probe } = setup();
+		audio.resume();
+		await settle();
+		expect(probe().state()).toBe('running');
+		expect(probe().codec()).toBe('ogg');
+		expect(probe().params()).toEqual({
+			master: 1,
+			jetGain: engineMix(0).jetGain,
+			jetRate: engineMix(0).jetRate,
+			burnerGain: 0,
+			burnerRate: engineMix(0).burnerRate
+		});
+	});
+
+	it('taps the master bus, after the mute, with one analyser made on first read', async () => {
+		const { audio, ctx, nodes, probe } = setup();
+		audio.resume();
+		await settle();
+		expect(ctx().analysers).toHaveLength(0);
+		probe().level();
+		probe().level();
+		expect(ctx().analysers).toHaveLength(1);
+		expect(nodes().master.connected).toContain(ctx().analysers[0]);
+	});
+
+	it('measures peak and RMS of the latest window, and flags NaN', async () => {
+		const { audio, ctx, probe } = setup();
+		audio.resume();
+		await settle();
+		probe().level();
+		const analyser = ctx().analysers[0]!;
+		analyser.fftSize = 4;
+		analyser.samples = [0.5, -0.5, 0.5, -1];
+		expect(probe().level()).toEqual({ peak: 1, rms: Math.sqrt(1.75 / 4), finite: true });
+		analyser.samples = [0, NaN, 0, 0];
+		expect(probe().level()!.finite).toBe(false);
 	});
 });

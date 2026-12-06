@@ -1,0 +1,199 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { introEnabled } from './core/intro/launch';
+import { INTRO_MARKUP, LOAD_FAILED, LOADING_PROMPT, NO_SCRIPT } from './ui/intro';
+
+/**
+ * `index.html` is the first paint: what a friend sees before ~330 KB of bundle
+ * has run (#104). Asserted on its text, since the tests have no DOM.
+ */
+const bytes = readFileSync(new URL('../index.html', import.meta.url));
+const html = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+/** Markup without layout: Prettier wraps index.html, not the template string. */
+const squash = (s: string) =>
+	s.replace(/\s+/g, ' ').replace(/> </g, '><').replace(/ >/g, '>').trim();
+
+describe('index.html text', () => {
+	it('is valid UTF-8 with no replacement characters (#104: "SDF-1�")', () => {
+		expect(html).not.toContain('�');
+		expect(html).toContain('Loading Veritech and SDF-1…');
+	});
+
+	it('declares its charset first thing in <head>', () => {
+		const head = html.slice(html.indexOf('<head>'));
+		expect(head).toMatch(/^<head>\s*<meta charset="utf-8" \/>/);
+	});
+});
+
+describe('the first paint', () => {
+	it('opens on the title, so the HUD is hidden before any script runs', () => {
+		expect(html).toMatch(/<body data-intro="title">/);
+	});
+
+	it('ships the title screen itself, matching what intro.ts would build', () => {
+		const section = /<section id="intro" aria-labelledby="intro-title">([\s\S]*?)<\/section>/.exec(
+			html
+		);
+		expect(section).not.toBeNull();
+		// <noscript> is index.html's alone: with scripting on it never renders.
+		const shipped = section![1]!.replace(/<noscript>[\s\S]*?<\/noscript>/, '');
+		expect(squash(shipped)).toBe(squash(INTRO_MARKUP));
+	});
+
+	it('clears the title for ?intro=0 before the HUD is parsed', () => {
+		const end = html.indexOf('</section>');
+		const script = html.indexOf('<script>', end);
+		expect(script).toBeGreaterThan(end);
+		expect(html.slice(end, script).trim()).toBe('</section>');
+		for (const hud of ['id="loading"', 'id="sight"', 'id="instruments"', '<nav'])
+			expect(html.indexOf(hud)).toBeGreaterThan(script);
+	});
+
+	it('skips exactly when introEnabled() says to', () => {
+		const code = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
+		for (const search of [
+			'',
+			'?intro=1',
+			'?roll=model',
+			'?intro=0',
+			'?stars=dense&intro=0',
+			'?intro=off',
+			'?intro=%20FALSE%20',
+			'?intro=no'
+		]) {
+			const attrs = new Set(['data-intro']);
+			let removed = false;
+			const document = {
+				body: { removeAttribute: (name: string) => attrs.delete(name) },
+				getElementById: (id: string) => (id === 'intro' ? { remove: () => (removed = true) } : null)
+			};
+			new Function('location', 'document', code)({ search }, document);
+			const skipped = !introEnabled(search);
+			expect(attrs.has('data-intro'), search).toBe(!skipped);
+			expect(removed, search).toBe(skipped);
+		}
+	});
+});
+
+/** The inline script that catches a load that dies before main.ts can say so (#115). */
+function fallbackScript(): string {
+	const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]!);
+	const code = scripts.find((s) => s.includes('could not load'));
+	expect(code, 'the load-failure script').toBeDefined();
+	return code!;
+}
+
+const ORIGIN = 'https://robotech.example';
+interface FakeError {
+	target: unknown;
+	filename?: string;
+	message?: string;
+}
+/** An uncaught error from our own bundle. */
+const OWN_THROW = { filename: `${ORIGIN}/assets/index-abc.js`, message: 'Uncaught Error: boom' };
+const OWN_SCRIPT = { tagName: 'SCRIPT', src: `${ORIGIN}/assets/index-abc.js` };
+interface Line {
+	textContent: string;
+	hidden?: boolean;
+}
+/** Runs the fallback against a fake page and returns its error listener. */
+function armFallback(nodes: { prompt?: Line; bar?: Line; loading?: Line }) {
+	let listener: ((event: FakeError) => void) | null = null;
+	let capture = false;
+	const window = {
+		location: { origin: ORIGIN },
+		addEventListener(type: string, fn: typeof listener, useCapture: boolean) {
+			if (type === 'error') [listener, capture] = [fn, useCapture];
+		}
+	};
+	const document = {
+		querySelector: (sel: string) =>
+			(sel === '#intro .intro-prompt'
+				? nodes.prompt
+				: sel === '#intro .intro-progress'
+					? nodes.bar
+					: null) ?? null,
+		getElementById: (id: string) => (id === 'loading' ? (nodes.loading ?? null) : null)
+	};
+	new Function('window', 'document', fallbackScript())(window, document);
+	expect(listener).not.toBeNull();
+	// Capture, or a <script> 404 (which does not bubble) never reaches window.
+	expect(capture).toBe(true);
+	return (target: unknown, extra: Omit<FakeError, 'target'> = OWN_THROW) =>
+		listener!({ target, ...extra });
+}
+
+describe('a load that fails before the game can say so (#115)', () => {
+	it('the prompt says it is loading before any script runs', () => {
+		expect(INTRO_MARKUP).toContain(
+			`<p class="intro-prompt" role="status" aria-live="polite">${LOADING_PROMPT}</p>`
+		);
+	});
+
+	it('tells a friend with JavaScript off what to do', () => {
+		const section = /<section id="intro"[\s\S]*?<\/section>/.exec(html)![0];
+		expect(section).toContain(`<noscript><p class="intro-prompt">${NO_SCRIPT}</p></noscript>`);
+		// ...and hides the "Loading…" that would never move.
+		const head = html.slice(0, html.indexOf('</head>'));
+		expect(head).toMatch(
+			/<noscript>\s*<style>[^<]*#intro > \.intro-prompt[^<]*<\/style>\s*<\/noscript>/
+		);
+	});
+
+	it('runs before the bundle, so it sees the bundle fail', () => {
+		const at = html.indexOf(fallbackScript());
+		expect(at).toBeGreaterThan(0);
+		expect(at).toBeLessThan(html.indexOf('<script type="module"'));
+	});
+
+	it('says the game could not load when the bundle 404s or throws', () => {
+		for (const target of [OWN_SCRIPT, {}]) {
+			const prompt = { textContent: LOADING_PROMPT };
+			const bar = { textContent: '', hidden: false };
+			armFallback({ prompt, bar })(target);
+			expect(prompt.textContent).toBe(LOAD_FAILED);
+			expect(bar.hidden).toBe(true);
+		}
+	});
+
+	it('leaves a message main.ts already wrote, and a ready prompt, alone', () => {
+		for (const said of ['This browser cannot draw 3D', 'Click or press Space to launch']) {
+			const prompt = { textContent: said };
+			armFallback({ prompt, bar: { textContent: '' } })({});
+			expect(prompt.textContent).toBe(said);
+		}
+	});
+
+	it('ignores a broken image or stylesheet', () => {
+		const prompt = { textContent: LOADING_PROMPT };
+		armFallback({ prompt })({ tagName: 'IMG' });
+		expect(prompt.textContent).toBe(LOADING_PROMPT);
+	});
+
+	it('uses the loading line when ?intro=0 removed the title', () => {
+		const loading = { textContent: 'Loading Veritech and SDF-1…' };
+		armFallback({ loading })(OWN_SCRIPT);
+		expect(loading.textContent).toBe(LOAD_FAILED);
+	});
+
+	it("ignores errors that are not the game's: extensions, third-party scripts, ResizeObserver (#119 review)", () => {
+		const cases: [unknown, Omit<FakeError, 'target'>][] = [
+			// A page-injecting extension throws in the main world.
+			[{}, { filename: 'chrome-extension://abc/inject.js', message: 'Uncaught TypeError: x' }],
+			// A blocked third-party <script> (e.g. the Vercel preview toolbar).
+			[{ tagName: 'SCRIPT', src: 'https://vercel.live/_next-live/feedback/feedback.js' }, {}],
+			// The benign loop notice, which carries no filename at all.
+			[
+				{},
+				{ filename: '', message: 'ResizeObserver loop completed with undelivered notifications.' }
+			]
+		];
+		for (const [target, extra] of cases) {
+			const prompt = { textContent: LOADING_PROMPT };
+			const bar = { textContent: '', hidden: false };
+			armFallback({ prompt, bar })(target, extra);
+			expect(prompt.textContent).toBe(LOADING_PROMPT);
+			expect(bar.hidden).toBe(false);
+		}
+	});
+});
