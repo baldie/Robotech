@@ -198,6 +198,20 @@ describe('createEngineAudio', () => {
 		expect(nodes().jet.gain.target).toBeCloseTo(engineMix(0, 10 ** (-6 / 20)).jetGain);
 	});
 
+	it('stays silent, never throws, when the browser refuses to make an AudioContext (#102 review)', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { audio } = setup('', {
+			createContext: () => {
+				throw new DOMException('blocked', 'NotSupportedError');
+			}
+		});
+		expect(() => audio.resume()).not.toThrow();
+		expect(() => audio.resume()).not.toThrow();
+		expect(() => audio.setMuted(true)).not.toThrow();
+		expect(() => audio.update(1, 16)).not.toThrow();
+		expect(warn).toHaveBeenCalledTimes(1);
+	});
+
 	it('warns and stays silent, never throws, when a file will not load', async () => {
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const { audio, ctx } = setup('', { load: () => Promise.reject(new Error('404')) });

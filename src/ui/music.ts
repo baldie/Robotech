@@ -21,6 +21,8 @@ export function startMusic(
 	music.loop = true;
 	const unlock = new AbortController();
 	let resuming = false;
+	let musicBroken = false;
+	let sfxMuted = false;
 	function resumeOnInput() {
 		if (resuming) return;
 		resuming = true;
@@ -41,8 +43,15 @@ export function startMusic(
 					resumeOnInput();
 				} else {
 					unlock.abort();
-					button.textContent = 'Music unavailable';
-					button.disabled = true;
+					if (sfx) {
+						// The music is gone but the engine still plays: the button
+						// stays its mute (#102 review).
+						musicBroken = true;
+						button.textContent = sfxMuted ? 'Unmute sound' : 'Mute sound';
+					} else {
+						button.textContent = 'Music unavailable';
+						button.disabled = true;
+					}
 				}
 			}
 		);
@@ -52,6 +61,12 @@ export function startMusic(
 	}
 	if (!onLaunch) resumeOnInput();
 	button.addEventListener('click', () => {
+		if (musicBroken) {
+			sfxMuted = !sfxMuted;
+			sfx?.setMuted(sfxMuted);
+			button.textContent = sfxMuted ? 'Unmute sound' : 'Mute sound';
+			return;
+		}
 		if (music.paused) {
 			play();
 			return;

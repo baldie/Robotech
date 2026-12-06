@@ -67,6 +67,7 @@ export function createEngineAudio(
 	let burnerRate: AudioParam | null = null;
 	let thrust = 0;
 	let muted = false;
+	let refused = false;
 
 	function loop(
 		c: AudioContext,
@@ -123,8 +124,17 @@ export function createEngineAudio(
 
 	return {
 		resume() {
+			if (refused) return;
 			if (!ctx) {
-				ctx = createContext();
+				// Privacy modes, fingerprint blockers and old WebViews can refuse
+				// an AudioContext; the game must fly on in silence (#102 review).
+				try {
+					ctx = createContext();
+				} catch (error) {
+					refused = true;
+					console.warn('Engine sound unavailable:', error);
+					return;
+				}
 				build(ctx);
 			}
 			if (ctx.state !== 'running' && !doc.hidden) void ctx.resume().catch(() => {});
