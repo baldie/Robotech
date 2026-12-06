@@ -25,9 +25,20 @@ describe('createStars', () => {
 			expect(stars.getTotalIndices()).toBe(look.count * 6);
 			expect(stars.infiniteDistance).toBe(true);
 			expect(scene.getMeshByName('backdrop') !== null).toBe(look.backdrop !== 'none');
+			// 16-bit indices, which every device can draw.
+			expect(look.count * 4).toBeLessThanOrEqual(65535);
+			expect(stars.getIndices()).toBeInstanceOf(Uint16Array);
+			// First in the transparent queue, so the sky never covers an effect.
+			expect(stars.alphaIndex).toBeLessThan(-1e9);
 			scene.render();
 			scene.dispose();
 		}
+	});
+
+	it('refuses a star count that would overflow 16-bit indices', () => {
+		const scene = new Scene(engine);
+		expect(() => createStars(scene, { ...LOOKS.a, count: 16384 })).toThrow(/16-bit/);
+		scene.dispose();
 	});
 });
 
