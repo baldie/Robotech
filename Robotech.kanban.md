@@ -309,32 +309,68 @@ loading screen.
 devDependency to a real dependency — the game needs the glTF loader at runtime,
 and it is currently only installed for the pipeline's tests.
 
+Update 2026-12-05, from branch game-loader-hardening. Discharged for the game
+itself. src/render/decoders.ts points DracoDecoder.DefaultConfiguration and
+MeshoptCompression.Configuration at /decoders/ on our own origin, and sets
+SceneLoaderFlags.ShowLoadingScreen = false so the default loading screen - the
+other cdn.babylonjs.com fetch, for its logo - is never raised. One call in
+createScene: removeCdnDependencies(). Both decoders are configured even though
+only vermillion/slice needs Draco and only vermillion/rig needs meshopt,
+because the alternative is discovering meshopt on the day the rig loads.
+
+Tests assert that Babylon 9.38.1's shipped defaults really are CDN urls and
+that ours are not, and tools/assets/committed-output.test.ts asserts the four
+urls match the filenames tools/assets/decoders.ts copies and that each file is
+committed under public/decoders/. That join is the drift risk, since src must
+not import from tools and so the filenames are stated twice.
+
+Deliberately not copied from the comparison page: its Tools.ScriptPreprocessUrl
+guard, which throws on an off-origin script url. Right for a review page where
+a dead cell is the loud outcome, wrong for the game, where it would turn an
+unconfigured Babylon helper into a run that cannot start.
+
+Stays in To Do. Three things remain: no code path in the game loads a model
+yet, so none of this has been seen in a browser; codex/flight-core configures
+Draco inline in its own scene.ts and should call this module instead; and
+babylonjs/loaders is still a devDependency, which that branch's runtime import
+of the glTF loader requires promoting.
+
 #### Hero skeleton may not render on low-end GPUs (90 bones)
 <!-- id: task-1796447894029-1 -->
 Found while probing Babylon's headless loader for the asset pipeline, not by
 looking for it.
 
-Babylon warns on both vermillion variants: the hero's skeleton has 90 bones,
-which needs about 360 vertex uniform vectors when bone matrices are stored as
-vertex uniforms. WebGL2 / GL ES 3.0 only guarantees a minimum
-MAX_VERTEX_UNIFORM_VECTORS of 256. On a device at that minimum the mech
-silently fails to render - no error, no fallback, just an invisible mech.
+The hero rig's skeleton has 90 joints, which needs about 360 vertex uniform
+vectors when bone matrices are stored as vertex uniforms. WebGL2 / GL ES 3.0
+only guarantees a minimum MAX_VERTEX_UNIFORM_VECTORS of 256. On a device at
+that minimum the mech silently fails to render - no error, no fallback, just an
+invisible mech. That is a direct hit on the CONSTITUTION.md section 4 bar, and
+section 7's "adverse-condition failures" category, which is mine to report and
+not David's to notice.
 
-That is a direct hit on the CONSTITUTION.md section 4 bar: a friend clicks a
-link on an unknown device and is playing within seconds. It is also section 7's
-"adverse-condition failures" category, which is mine to report and not David's
-to notice.
+Correction, 2026-12-05. This card used to say Babylon "warns on both vermillion
+variants". It does not. Exactly one shipped variant carries a skin -
+vermillion/rig, 90 joints - and every slice variant has zero skins. The game
+loads slice. So the defect is DORMANT, not live: it fires the moment anything
+loads rig. npm run assets prints one skin-joints warn, on vermillion/rig alone.
 
-Fix is one line wherever the game loads a skinned model:
-    skeleton.useTextureToStoreBoneMatrices = true
-It belongs in the game's model loader, not the asset pipeline, which is why it
-is a card and not a pipeline task. Do it when the hero is first loaded into a
-scene - the flight core plan.
+Implemented on branch game-loader-hardening. src/render/boneMatrices.ts sets
+useTextureToStoreBoneMatrices on every skeleton in a scene: it sweeps the ones
+already present and observes scene.onNewSkeletonAddedObservable for later ones,
+so the call is correct whether it runs before or after a load. One line in
+createScene, so the flight-core rewrite only has to keep it. Tests use a real
+NullEngine scene and real Skeletons, and switch the flag off first so an empty
+function could not pass. tools/assets/committed-output.test.ts pins that no
+slice variant carries a skin, so the day that changes is visible, not silent.
 
-Verify on a device reporting a low uniform-vector limit, or by clamping the
-limit in a test. Task 6 of the asset pipeline is being told to surface
-Babylon's own load warnings as sanity findings, so this class of problem gets
-caught automatically from then on.
+Two findings. Babylon 9.38.1 already defaults the flag to true, so the module
+is a guard against regression rather than a repair - the premise that Babylon
+defaults to vertex uniforms is wrong for this version. And the flag cannot help
+a device with no float textures, because isUsingTextureForMatrices is the flag
+AND the caps; Babylon 9.38.1 warns about that case itself.
+
+Stays in To Do: nothing in the game loads a skinned model yet, so none of this
+has been seen in a browser, and the low-uniform-limit device is still unverified.
 
 #### Tracer bullet — thin end-to-end playable run
 <!-- id: task-1796432836374-2 -->
