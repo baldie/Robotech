@@ -353,6 +353,16 @@ a third entry in src/render/decoders.ts. Tools.ScriptBaseUrl is the broad lever
 - GetBabylonScriptURL rewrites any url starting with that default host - but it
 keeps the path, so the files would have to be served at Babylon's own paths.
 
+**Merged to `main` as `d0a547b`** (2026-12-05). `npm run ci` on merged main:
+exit 0, 23 files / 209 tests, slice unchanged at 7,641,869. Reviewed
+independently; one Important finding — nothing verified that `createScene` and
+`main.ts` actually call either module, so the flight-core rewrite of `scene.ts`
+could have dropped both with a green CI — was fixed rather than deferred. Both
+call sites now have tests, each confirmed red by deleting the call.
+
+Stays in To Do: nothing in the game loads a model yet, so neither fix has been
+exercised in a browser.
+
 #### Hero skeleton may not render on low-end GPUs (90 bones)
 <!-- id: task-1796447894029-1 -->
 Found while probing Babylon's headless loader for the asset pipeline, not by
@@ -389,6 +399,16 @@ AND the caps; Babylon 9.38.1 warns about that case itself.
 
 Stays in To Do: nothing in the game loads a skinned model yet, so none of this
 has been seen in a browser, and the low-uniform-limit device is still unverified.
+
+**Merged to `main` as `d0a547b`** (2026-12-05). `npm run ci` on merged main:
+exit 0, 23 files / 209 tests, slice unchanged at 7,641,869. Reviewed
+independently; one Important finding — nothing verified that `createScene` and
+`main.ts` actually call either module, so the flight-core rewrite of `scene.ts`
+could have dropped both with a green CI — was fixed rather than deferred. Both
+call sites now have tests, each confirmed red by deleting the call.
+
+Stays in To Do: nothing in the game loads a model yet, so neither fix has been
+exercised in a browser.
 
 #### Tracer bullet — thin end-to-end playable run
 <!-- id: task-1796432836374-2 -->
