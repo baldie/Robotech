@@ -139,11 +139,13 @@ source asset.
 What the game's afterburners (#78, `src/core/exhaust/`) rest on. Little of it
 is documented; most of the look is a taste call, and is recorded as one.
 
-- **Female Power Armor: two main thrusters in a large backpack, plus many
-  vernier thrusters** for attitude control; it flies mostly on the verniers.
-  The intakes at the front of the shoulders are also used for attitude
-  control, not main thrust. [solid] Sources (Macross material; no Robotech
-  source covers it):
+- **Female Power Armor: two thruster nozzles in the backpack, plus many vernier
+  thrusters.** The source says it relies almost exclusively on the verniers for
+  flight control. It does not call the backpack nozzles the main thrusters; the
+  game treats them as such. The wiki adds that the shoulder intakes can be used
+  for attitude control. [unverified: one site, and the wiki derives from the
+  same Compendium material] Sources (Macross material; no Robotech source
+  covers it):
   <https://macross.anime.net/mecha/zentradi/aerospace_craft/QueadluunRau.html>,
   <https://macross.anime.net/wiki/Queadluun-Rau>
 - **Leg and foot thrusters on the Female Power Armor: not confirmed.** The

@@ -60,6 +60,8 @@ export function createMissionView(scene: Scene, exhaust?: Exhaust): MissionView 
 				const compiling = result.meshes.flatMap((mesh) =>
 					mesh.material ? [mesh.material.forceCompilationAsync(mesh).catch(() => undefined)] : []
 				);
+				// The plume's shader too: it was built hidden with the pivot.
+				if (burner) compiling.push(burner.compiled);
 				void Promise.all(compiling).then(() => resolve());
 			}, reject);
 		};

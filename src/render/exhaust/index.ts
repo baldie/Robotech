@@ -147,6 +147,12 @@ export interface CraftBurner {
 	drive(target: number, dtMs: number): void;
 	readonly thrust: number;
 	readonly mesh: Mesh;
+	/**
+	 * Settles once the plume shader is compiled. It is compiled when the burner
+	 * is built, so the first frame the plume shows (the intruder's, at contact)
+	 * does not stall on it (#91 review). Always resolves.
+	 */
+	readonly compiled: Promise<void>;
 	/** Plumes projected for the shimmer mask; `into` is appended to. */
 	project(scene: Scene, into: ProjectedPlume[]): void;
 }
@@ -239,6 +245,7 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 				});
 			};
 			reshape();
+			let compiled: Promise<void> = Promise.resolve();
 			if (look) {
 				const material = new ShaderMaterial(
 					name + ' afterburner',
@@ -267,6 +274,7 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 				material.setColor3('diamond', toColor(plume.diamond));
 				material.setFloat('cel', look.cel ? 1 : 0);
 				mesh.material = material;
+				compiled = material.forceCompilationAsync(mesh).catch(() => undefined);
 				// Values set before the frame land in this frame (see battle/index.ts).
 				scene.onBeforeRenderObservable.add(() => {
 					material.setArray4('shape', Array.from(table));
@@ -279,6 +287,7 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 				ndc = new Vector3();
 			const burner: CraftBurner = {
 				mesh,
+				compiled,
 				get thrust() {
 					return thrust;
 				},
