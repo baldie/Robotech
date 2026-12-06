@@ -84,6 +84,46 @@ export const BATTLE_CENTRE: Vec3 = normalize([0.24, -0.02, 1]);
 export const RDF_TRACER: Vec3 = [1, 0.84, 0.32];
 export const ZENTRAEDI_FIRE: Vec3 = [1, 0.36, 0.72];
 
+/**
+ * Line half-widths in pixels at 800 px of render height (#74: thin lines, not
+ * bars). Tracers come out 1.3-1.7 px across, the heavy beams 2.2-2.8 px.
+ */
+export const TRACER_HALF_WIDTH: readonly [number, number] = [0.65, 0.85];
+export const BEAM_HALF_WIDTH: readonly [number, number] = [1.1, 1.4];
+
+/**
+ * Which way the battle is lit from: a world direction toward the light. It is
+ * the scene's `key` light in src/render/scene.ts, which already puts the cruiser
+ * hulls' lit band on top. Explosions dissolve away from it into a crescent that
+ * faces it. The lighting pass (#77) should move this with its sun.
+ */
+export const BATTLE_LIGHT: Vec3 = normalize([0.7, 1, -0.45]);
+
+/**
+ * The explosion's dissolve: a hole centred just past the rim on the side away
+ * from the light, growing as the explosion ages, so it eats in from that side
+ * and leaves a crescent facing the light (#74). The shader reads these numbers.
+ */
+export const FLASH_HOLE_OFFSET = 1.1;
+export const FLASH_HOLE_GROWTH = 1.8;
+
+/**
+ * Whether an explosion still covers a point at age 0-1. The point is in units of
+ * the explosion's radius; `light` is the on-screen unit direction toward the light.
+ * Mirrors the flash fragment shader in index.ts.
+ */
+export function flashKeeps(
+	x: number,
+	y: number,
+	age: number,
+	light: readonly [number, number]
+): boolean {
+	if (Math.hypot(x, y) > 1) return false;
+	const hx = x + light[0] * FLASH_HOLE_OFFSET,
+		hy = y + light[1] * FLASH_HOLE_OFFSET;
+	return Math.hypot(hx, hy) >= FLASH_HOLE_GROWTH * age ** 1.5;
+}
+
 export interface ShipSpec {
 	/** Unit direction of the silhouette's centre. */
 	readonly direction: Vec3;
@@ -182,7 +222,7 @@ export function generateBattle(look: BattleLook, seed = 0x5df1): BattlePlan {
 			gatePeriod = between(1.6, 4.2),
 			gatePhase = rnd(),
 			duty = between(0.35, 0.65),
-			width = rdf ? between(1.5, 2) : between(1.8, 2.5);
+			width = rdf ? between(TRACER_HALF_WIDTH[0], 0.8) : between(0.7, TRACER_HALF_WIDTH[1]);
 		const color = rdf ? RDF_TRACER : ZENTRAEDI_FIRE;
 		for (let d = 0; d < look.dashesPerLane; d++) {
 			tracers.push({
@@ -219,7 +259,7 @@ export function generateBattle(look: BattleLook, seed = 0x5df1): BattlePlan {
 			speed: 1 / period,
 			length: 1.6,
 			sweep: BEAM_SECONDS / period,
-			width: between(3.2, 4.2),
+			width: between(BEAM_HALF_WIDTH[0], BEAM_HALF_WIDTH[1]),
 			gatePeriod: 1,
 			gatePhase: 0,
 			duty: 1,
