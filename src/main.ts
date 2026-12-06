@@ -20,6 +20,8 @@ import {
 import { createTargetMarker } from './ui/hud/targetMarker';
 import { createEnding } from './ui/hud/ending';
 import { createPadReplay } from './ui/hud/replay';
+import { createIntro, defaultIntroTuning, introCamera, stepIntro } from './core/intro/launch';
+import { createIntroOverlay } from './ui/intro';
 
 removeCdnDependencies();
 
@@ -29,17 +31,23 @@ const reticle = document.querySelector<HTMLElement>('#reticle')!;
 const speed = document.querySelector<HTMLElement>('#speed')!;
 const throttle = document.querySelector<HTMLElement>('#throttle')!;
 const controls = document.querySelector<HTMLElement>('#controls')!;
-startMusic(music);
+// Beats 1-3 (load, deck, launch) open the run only with ?intro=1 until David
+// decides whether they become the default (decision card on #11).
+const intro = new URLSearchParams(location.search).get('intro') === '1';
+const playMusic = startMusic(music, { onLaunch: intro });
+const overlay = intro ? createIntroOverlay(document.body, playMusic) : null;
 
 const settings = { ...defaultTuning, lag: 0.12 };
 const fly = createArcadeModel(settings);
 const engine = new Engine(canvas, true);
 const loading = document.querySelector<HTMLElement>('#loading')!;
-const game = await createScene(engine).catch((error: unknown) => {
+const game = await createScene(engine, overlay?.progress).catch((error: unknown) => {
 	loading.textContent = 'Flight models could not load. Reload to retry.';
+	overlay?.fail(loading.textContent);
 	throw error;
 });
 loading.remove();
+overlay?.ready();
 const grazeTuning = { ...defaultGrazeTuning };
 const collide = createGraze(sdf1Proxies, grazeTuning);
 const graze = createGrazeFeedback(game.scene, sdf1Proxies, grazeTuning);
@@ -52,7 +60,9 @@ function spawn(): FlightState {
 		speed: (settings.minSpeed + settings.maxSpeed) / 2
 	};
 }
-let current = spawn(),
+const introTuning = { ...defaultIntroTuning };
+let opening = intro ? createIntro() : null;
+let current = opening?.craft ?? spawn(),
 	previous = current;
 let camera: ChaseView | null = null;
 let accumulator = createAccumulator();
@@ -65,7 +75,9 @@ const ending = createEnding(document.body);
 const padReplay = createPadReplay();
 function reset() {
 	mission = missionBefore = createMission();
-	current = spawn();
+	// Instant replay restarts from the deck, not the title.
+	opening = intro ? createIntro('deck') : null;
+	current = opening?.craft ?? spawn();
 	previous = current;
 	camera = null;
 	accumulator = createAccumulator();
@@ -107,12 +119,21 @@ engine.runRenderLoop(() => {
 	discardDelta = false;
 	input.pollFrame();
 	// Polled every frame so a held button never counts as a fresh press.
-	const padRestart = padReplay.pressed(navigator.getGamepads?.() ?? []);
+	const pads = navigator.getGamepads?.() ?? [];
+	const padRestart = padReplay.pressed(pads);
+	overlay?.pollPads(pads);
 	if (padRestart && mission.phase === 'ended' && endingVisual(mission.phaseMs).prompt) reset();
 	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
-		const intent = input.sampleStep(STEP_MS);
 		previous = current;
+		// On the deck and down the catapult the craft is on rails; the mission
+		// (free flight onward) starts the step after it clears the bow.
+		if (opening && opening.phase !== 'flight') {
+			opening = stepIntro(opening, STEP_MS, overlay!.consume(), introTuning);
+			current = opening.craft;
+			continue;
+		}
+		const intent = input.sampleStep(STEP_MS);
 		// Collision runs with flight and freezes with it once the run ends, so a
 		// craft resting on the hull cannot shake through the ending (#57 review).
 		if (mission.phase !== 'ended') {
@@ -124,7 +145,9 @@ engine.runRenderLoop(() => {
 		mission = stepMission(mission, current, STEP_MS, missionTuning);
 	}
 	const pose = interpolatePose(previous, current, accumulator.carry / STEP_MS);
-	camera = chaseCamera(pose, camera, dt, settings.lag);
+	camera =
+		(opening && introCamera(opening, introTuning)) || chaseCamera(pose, camera, dt, settings.lag);
+	if (opening) overlay!.update(opening.phase);
 	game.mission.update(missionBefore, mission, accumulator.carry / STEP_MS);
 	game.render(pose, graze.frame(camera, dt));
 	frame();

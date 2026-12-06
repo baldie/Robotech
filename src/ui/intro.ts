@@ -1,0 +1,102 @@
+import './intro.css';
+import type { IntroPhase } from '../core/intro/launch';
+import { createPadReplay } from './hud/replay';
+
+/**
+ * Beat 1's screen (spec, "Settled after the builder check"): dark, a title, a
+ * progress line while the models load, then one launch press. The press is a
+ * real user gesture (key or click), so `onLaunch` runs inside it and can start
+ * the music. A gamepad's A or Start also launches, but browsers do not count
+ * gamepad input as a gesture, so music may wait for the Play music button.
+ */
+export interface IntroOverlay {
+	/** Load progress, 0..1. Never moves backward. */
+	progress(fraction: number): void;
+	/** The models did not load: say so where the prompt would be. */
+	fail(message: string): void;
+	/** The models are in: offer the launch press. */
+	ready(): void;
+	/** Polled every frame with the gamepads, so a held button is not a fresh press. */
+	pollPads(pads: readonly (Gamepad | null)[]): void;
+	/** True once per launch press, for the next simulation step. */
+	consume(): boolean;
+	/** Reflects the intro phase on <body data-intro>, which hides the HUD until flight. */
+	update(phase: IntroPhase): void;
+}
+
+export function createIntroOverlay(parent: HTMLElement, onLaunch: () => void): IntroOverlay {
+	const root = document.createElement('section');
+	root.id = 'intro';
+	root.setAttribute('aria-labelledby', 'intro-title');
+	root.innerHTML = `
+		<p class="intro-eyebrow">SDF-1 · Prometheus flight deck</p>
+		<h1 id="intro-title">Robotech</h1>
+		<p class="intro-sub">Veritech launch</p>
+		<div class="intro-progress" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div></div></div>
+		<p class="intro-prompt" role="status" aria-live="polite"></p>`;
+	parent.append(root);
+	const bar = root.querySelector<HTMLElement>('.intro-progress')!;
+	const fill = bar.firstElementChild as HTMLElement;
+	const prompt = root.querySelector<HTMLElement>('.intro-prompt')!;
+	const pad = createPadReplay();
+	const events = new AbortController();
+	let shown = 0;
+	let armed = false;
+	let pressed = false;
+	let phase: IntroPhase = 'title';
+	document.body.dataset['intro'] = phase;
+
+	function launch() {
+		if (!armed) return;
+		armed = false;
+		pressed = true;
+		events.abort();
+		onLaunch();
+	}
+	window.addEventListener(
+		'keydown',
+		(event) => {
+			const target = event.target as HTMLElement | null;
+			if (event.repeat || target?.closest('button, a, input, select')) return;
+			if (event.code !== 'Space' && event.code !== 'Enter') return;
+			event.preventDefault();
+			launch();
+		},
+		{ signal: events.signal }
+	);
+	root.addEventListener('click', launch, { signal: events.signal });
+
+	return {
+		progress(fraction) {
+			const next = Math.max(shown, Math.min(1, fraction));
+			if (next === shown) return;
+			shown = next;
+			fill.style.transform = `scaleX(${next.toFixed(3)})`;
+			bar.setAttribute('aria-valuenow', String(Math.round(next * 100)));
+		},
+		fail(message) {
+			bar.hidden = true;
+			prompt.textContent = message;
+		},
+		ready() {
+			this.progress(1);
+			root.classList.add('ready');
+			prompt.textContent = 'Press Space or A to launch';
+			armed = true;
+		},
+		pollPads(pads) {
+			if (pad.pressed(pads)) launch();
+		},
+		consume() {
+			const was = pressed;
+			pressed = false;
+			return was;
+		},
+		update(next) {
+			if (next === phase) return;
+			phase = next;
+			document.body.dataset['intro'] = next;
+			root.classList.toggle('gone', next !== 'title');
+		}
+	};
+}

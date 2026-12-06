@@ -61,3 +61,17 @@ describe('collision wiring', () => {
 		expect(source.match(/input\.sampleStep\(/g)).toHaveLength(1);
 	});
 });
+
+describe('the launch intro (beats 1-3)', () => {
+	it('stays behind ?intro=1, so the default opening is unchanged until the decision card is answered', () => {
+		expect(source).toContain("new URLSearchParams(location.search).get('intro') === '1'");
+		expect(source).toContain('const overlay = intro ? createIntroOverlay(');
+		expect(source).toContain('let opening = intro ? createIntro() : null;');
+		expect(source).toContain('startMusic(music, { onLaunch: intro })');
+	});
+
+	it('restarts from the deck on instant replay', () => {
+		const reset = source.slice(source.indexOf('function reset()'));
+		expect(reset.slice(0, reset.indexOf('\n}'))).toContain("createIntro('deck')");
+	});
+});
