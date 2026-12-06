@@ -86,7 +86,8 @@ describe('dev-server port guard', () => {
 		expect(await waitForListener(port, true)).toBe(true);
 
 		const log = silentLog();
-		expect(freePort(port, log)).toBe(true);
+		const freed = freePort(port, log);
+		expect(freed, log.lines.join('\n')).toBe(true);
 		expect(log.lines.join('\n')).toMatch(/freeing port/);
 		expect(listenersOn(port)).toHaveLength(0);
 	});
