@@ -56,6 +56,11 @@ export const LABELS: readonly LabelDef[] = [
 		color: '000000',
 		description: 'The boot check kept a build off production'
 	},
+	{
+		name: 'autonomy-control',
+		color: '5319e7',
+		description: 'The pinned issue: nudges, and pause / resume'
+	},
 	...TASTE_CATEGORIES.map((c) => ({
 		name: `taste:${c}`,
 		color: 'f7c6c7',

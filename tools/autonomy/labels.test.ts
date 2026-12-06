@@ -18,6 +18,7 @@ const REQUIRED = [
 	'verdict-followup',
 	'decided-by-critic',
 	'release-blocked',
+	'autonomy-control',
 	'decided:a',
 	'decided:b',
 	'decided:c',

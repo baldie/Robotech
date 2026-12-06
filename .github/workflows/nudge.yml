@@ -1,0 +1,31 @@
+# The one buzz: @mentions David on the pinned autonomy-control issue when
+# decision cards pile up (5+), age (7+ days) or block, at most once a day.
+# Spec: docs/superpowers/specs/2026-12-05-autonomy-loop-design.md §3.
+name: Decision nudge
+
+on:
+  schedule:
+    - cron: '0 16 * * *' # 08:00 Pacific
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: nudge
+
+jobs:
+  nudge:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/autonomy
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --experimental-strip-types --no-warnings tools/autonomy/nudge.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
