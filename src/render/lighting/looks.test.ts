@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LIGHTING, LIGHTINGS, pickLighting, shadowBudget, SUN_DIRECTION } from './looks';
+import {
+	DEFAULT_LIGHTING,
+	LIGHTINGS,
+	pickLighting,
+	pickShadows,
+	shadowBudget,
+	SUN_DIRECTION
+} from './looks';
 
 describe('pickLighting', () => {
 	it('reads each candidate from ?light=', () => {
@@ -53,5 +60,18 @@ describe('shadowBudget', () => {
 		expect(phone.mapSize).toBeLessThan(desktop.mapSize);
 		expect(phone.cascades).toBeLessThanOrEqual(desktop.cascades);
 		expect(phone.cascades).toBeGreaterThanOrEqual(2);
+	});
+
+	it('takes ?shadows=off|low|high over the device guess, so a phone can be checked without a rebuild', () => {
+		const phone = { cascades: true, coarsePointer: true };
+		const desktop = { cascades: true, coarsePointer: false };
+		expect(shadowBudget(phone, pickShadows('?shadows=off'))).toBeNull();
+		expect(shadowBudget(phone, pickShadows('?shadows=high'))).toEqual(shadowBudget(desktop));
+		expect(shadowBudget(desktop, pickShadows('?shadows=LOW'))).toEqual(shadowBudget(phone));
+		// WebGL 1 still draws none, whatever the URL asks.
+		expect(shadowBudget({ cascades: false, coarsePointer: false }, 'high')).toBeNull();
+		// Missing or unknown: the device decides.
+		expect(pickShadows('')).toBeNull();
+		expect(pickShadows('?shadows=ultra')).toBeNull();
 	});
 });

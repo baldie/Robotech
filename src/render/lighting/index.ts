@@ -14,6 +14,7 @@ import type { Backdrop } from '../sky/backdrop';
 import { paintSkyEnvironment } from './skyEnvironment';
 import {
 	pickLighting,
+	pickShadows,
 	shadowBudget,
 	SUN_DIRECTION,
 	type LightingLook,
@@ -108,10 +109,10 @@ export function createLighting(
 	}
 
 	const budget = look.shadows
-		? shadowBudget({
-				cascades: CascadedShadowGenerator.IsSupported,
-				coarsePointer: coarsePointer()
-			})
+		? shadowBudget(
+				{ cascades: CascadedShadowGenerator.IsSupported, coarsePointer: coarsePointer() },
+				pickShadows(currentSearch())
+			)
 		: null;
 	if (!budget || !look.shadows) return { look, shadows: null, shade: () => undefined };
 

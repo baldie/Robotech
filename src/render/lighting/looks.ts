@@ -116,10 +116,23 @@ export interface ShadowBudget {
  * game draws none rather than a single map stretched over 1.2 km of hull. Touch
  * devices, usually phones, get smaller maps and fewer cascades.
  */
-export function shadowBudget(device: {
-	readonly cascades: boolean;
-	readonly coarsePointer: boolean;
-}): ShadowBudget | null {
-	if (!device.cascades) return null;
-	return device.coarsePointer ? { mapSize: 1024, cascades: 2 } : { mapSize: 2048, cascades: 3 };
+export function shadowBudget(
+	device: { readonly cascades: boolean; readonly coarsePointer: boolean },
+	override: ShadowLevel | null = null
+): ShadowBudget | null {
+	if (!device.cascades || override === 'off') return null;
+	const low = override ? override === 'low' : device.coarsePointer;
+	return low ? { mapSize: 1024, cascades: 2 } : { mapSize: 2048, cascades: 3 };
+}
+
+export type ShadowLevel = 'off' | 'low' | 'high';
+
+/**
+ * `shadows=off|low|high` overrides the device guess. Nobody has timed shadows
+ * on a real phone yet (#86 review), so this lets one be checked without a
+ * rebuild. Missing or unknown values leave it to the device.
+ */
+export function pickShadows(search: string): ShadowLevel | null {
+	const value = new URLSearchParams(search).get('shadows')?.trim().toLowerCase();
+	return value === 'off' || value === 'low' || value === 'high' ? value : null;
 }
