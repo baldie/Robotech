@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
 	BATTLE_CENTRE,
+	BATTLE_LIGHT,
+	BEAM_HALF_WIDTH,
 	DEFAULT_BATTLE,
+	flashKeeps,
+	TRACER_HALF_WIDTH,
 	LOOKS,
 	generateBattle,
 	pickBattle,
@@ -100,11 +104,81 @@ describe('generateBattle', () => {
 			expect(t.sweep).toBeLessThanOrEqual(1);
 			expect(t.duty).toBeGreaterThan(0);
 			expect(t.duty).toBeLessThanOrEqual(1);
-			expect(t.width).toBeGreaterThanOrEqual(1);
+			expect(t.width).toBeGreaterThan(0);
 		}
 		for (const f of plan.flashes) {
 			expect(f.period).toBeGreaterThan(0.5);
 			expect(f.size).toBeGreaterThan(0);
+		}
+	});
+});
+
+describe('fire widths (#74: thin lines)', () => {
+	const isBeam = (t: { length: number }) => t.length > 1;
+
+	it('draws tracers and beams as thin lines that still cover a pixel', () => {
+		for (const look of [LOOKS.a, LOOKS.b]) {
+			const plan = generateBattle(look);
+			const tracers = plan.tracers.filter((t) => !isBeam(t));
+			const beams = plan.tracers.filter(isBeam);
+			expect(beams).toHaveLength(look.beams);
+			for (const t of tracers) {
+				expect(t.width).toBeGreaterThanOrEqual(TRACER_HALF_WIDTH[0]);
+				expect(t.width).toBeLessThanOrEqual(TRACER_HALF_WIDTH[1]);
+			}
+			for (const t of beams) {
+				expect(t.width).toBeGreaterThanOrEqual(BEAM_HALF_WIDTH[0]);
+				expect(t.width).toBeLessThanOrEqual(BEAM_HALF_WIDTH[1]);
+			}
+		}
+		// Full width at 800 px of height: a tracer under 2 px, a beam under 3,
+		// and neither below one pixel, where a line starts to break up.
+		expect(TRACER_HALF_WIDTH[1] * 2).toBeLessThanOrEqual(2);
+		expect(BEAM_HALF_WIDTH[1] * 2).toBeLessThanOrEqual(3);
+		expect(TRACER_HALF_WIDTH[0] * 2).toBeGreaterThanOrEqual(1);
+		expect(BEAM_HALF_WIDTH[0]).toBeGreaterThan(TRACER_HALF_WIDTH[1]);
+	});
+});
+
+describe('explosion dissolve (#74: a crescent, not a ring)', () => {
+	const up = [0, 1] as const;
+	const rim = (x: number, y: number) => [x * 0.97, y * 0.97] as const;
+
+	it('lights from above, agreeing with the hulls’ lit top band and the scene key', () => {
+		expect(Math.hypot(...BATTLE_LIGHT)).toBeCloseTo(1, 6);
+		expect(BATTLE_LIGHT[1]).toBeGreaterThan(0.5);
+	});
+
+	it('starts as a whole disc', () => {
+		for (const [x, y] of [[0, 0], rim(1, 0), rim(-1, 0), rim(0, 1), rim(0, -1)]) {
+			expect(flashKeeps(x!, y!, 0.05, up)).toBe(true);
+		}
+	});
+
+	it('eats in from the side away from the light, leaving a crescent with horns', () => {
+		const age = 0.75;
+		expect(flashKeeps(0, 0, age, up)).toBe(false); // the middle is gone
+		expect(flashKeeps(...rim(0, -1), age, up)).toBe(false); // so is the dark rim: not a ring
+		expect(flashKeeps(...rim(0, 1), age, up)).toBe(true); // the lit rim stays
+		expect(flashKeeps(...rim(1, 0.1), age, up)).toBe(true); // and the horns
+		expect(flashKeeps(...rim(-1, 0.1), age, up)).toBe(true);
+	});
+
+	it('turns with the light', () => {
+		const left = [-1, 0] as const;
+		expect(flashKeeps(...rim(-1, 0), 0.75, left)).toBe(true);
+		expect(flashKeeps(...rim(1, 0), 0.75, left)).toBe(false);
+	});
+
+	it('only ever shrinks as it ages', () => {
+		for (let i = 0; i <= 20; i++) {
+			const [x, y] = [Math.cos(i * 0.31) * (i / 20), Math.sin(i * 0.31) * (i / 20)];
+			let kept = true;
+			for (let age = 0; age < 1; age += 0.05) {
+				const now = flashKeeps(x, y, age, up);
+				if (!kept) expect(now).toBe(false);
+				kept = now;
+			}
 		}
 	});
 });

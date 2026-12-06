@@ -1,11 +1,11 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
-import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector2, Vector3 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBattle } from './index';
-import { generateBattle, LOOKS, shipOutline } from './plan';
+import { BATTLE_LIGHT, generateBattle, LOOKS, shipOutline } from './plan';
 
 let engine: NullEngine;
 beforeEach(() => {
@@ -79,6 +79,20 @@ describe('createBattle', () => {
 		expect((size as Vector2).x).toBeGreaterThan(0);
 		expect((size as Vector2).y).toBeGreaterThan(0);
 		expect(time).toHaveBeenCalledWith('time', expect.any(Number));
+		scene.dispose();
+	});
+
+	it('gives the explosions the battle light, so every crescent faces the same way', () => {
+		const scene = sceneWithCamera();
+		const set = vi.spyOn(ShaderMaterial.prototype, 'setVector3');
+		const meshes = createBattle(scene, LOOKS.a);
+		const flashes = meshes.find((m) => m.name === 'battle flashes')!.material as ShaderMaterial;
+		const call = set.mock.calls.find(
+			([name], i) => name === 'light' && set.mock.contexts[i] === flashes
+		);
+		expect((call?.[1] as Vector3 | undefined)?.asArray()).toEqual([...BATTLE_LIGHT]);
+		expect(flashes.options.uniforms).toContain('light');
+		set.mockRestore();
 		scene.dispose();
 	});
 });
