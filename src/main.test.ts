@@ -46,3 +46,18 @@ describe('the ready signal', () => {
 		expect(loop.indexOf('frame();')).toBeGreaterThan(rendered);
 	});
 });
+
+describe('collision wiring', () => {
+	it('runs inside the same guard as flight, so it freezes when the run ends', () => {
+		// #57 review: collide() on the frozen state can report contacts every step,
+		// shaking and sparking through the whole ending screen.
+		const guard = source.indexOf("if (mission.phase !== 'ended') {");
+		const collide = source.indexOf('collide(current, fly(current, intent');
+		const mission = source.indexOf('stepMission(mission, current');
+		expect(guard).toBeGreaterThan(-1);
+		expect(collide).toBeGreaterThan(guard);
+		expect(mission).toBeGreaterThan(collide);
+		expect(source.slice(guard, collide)).not.toContain('}');
+		expect(source.match(/input\.sampleStep\(/g)).toHaveLength(1);
+	});
+});
