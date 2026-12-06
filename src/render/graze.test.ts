@@ -1,6 +1,9 @@
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Material } from '@babylonjs/core/Materials/material';
+import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ChaseView } from '../core/camera/chase';
 import { defaultGrazeTuning } from '../core/collision/graze';
 import { sdf1Proxies } from '../core/collision/sdf1';
@@ -21,7 +24,10 @@ beforeEach(() => {
 	scene = new Scene(engine);
 });
 
-afterEach(() => engine.dispose());
+afterEach(() => {
+	vi.restoreAllMocks();
+	engine.dispose();
+});
 
 function lit() {
 	return scene.meshes.filter((m) => m.name.startsWith('Graze spark') && m.isEnabled());
@@ -52,5 +58,17 @@ describe('graze feedback', () => {
 		expect(proxies().filter((m) => m.isEnabled())).toHaveLength(sdf1Proxies.length);
 		feedback.showProxies(false);
 		expect(proxies().filter((m) => m.isEnabled())).toHaveLength(0);
+	});
+
+	it('compiles the spark shader after the first frame, before the first hit', () => {
+		const compile = vi.spyOn(Material.prototype, 'forceCompilationAsync');
+		new FreeCamera('eye', Vector3.Zero(), scene);
+		createGrazeFeedback(scene, sdf1Proxies, defaultGrazeTuning);
+		expect(compile).not.toHaveBeenCalled();
+		scene.render();
+		expect(compile).toHaveBeenCalledTimes(1);
+		expect(compile.mock.calls[0]![0].name).toMatch(/^Graze spark/);
+		scene.render();
+		expect(compile).toHaveBeenCalledTimes(1);
 	});
 });
