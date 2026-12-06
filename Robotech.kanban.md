@@ -222,6 +222,9 @@ but it has one hole, and it is the same hole five times.
 
 ## To Do
 
+#### Codex/flight-core conflicts with merged main in four files
+<!-- id: task-1796517621130-2 -->
+
 #### Game depends on cdn.babylonjs.com to show any mech
 <!-- id: task-1796451762198-7 -->
 Found while probing Babylon's loader for the asset pipeline.
