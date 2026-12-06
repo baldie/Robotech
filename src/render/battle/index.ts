@@ -22,9 +22,13 @@ import {
 // Inside the star sphere (5000) and backdrop box (6000) so the silhouettes
 // hide the stars behind them. Camera-relative, so it is never any nearer.
 const SHIP_RADIUS = 4500;
-const FIRE_RADIUS = 4400;
+/** The star shell (src/render/sky): the battle must stay inside it. */
+export const STAR_RADIUS = 5000;
+/** Gap between ships' shells, beyond the lit band's lift plus plane curvature (~15 m). */
+const RANK_STEP = 60;
+export const FIRE_RADIUS = 4400;
 /** Lit band sits this much nearer than the hull so it wins the depth test. */
-const TONE_LIFT = 30;
+export const TONE_LIFT = 30;
 
 // Cel two-tone hull: olive-slate shadow and a lit top band; far ones haze to the sky.
 const HULL_SHADOW: Vec3 = [0.13, 0.17, 0.15];
@@ -199,19 +203,33 @@ function additive(
 	return material;
 }
 
+/**
+ * Each ship gets its own shell, the farthest (rank 0, most hazed) deepest, so
+ * where two silhouettes overlap the depth test agrees with the haze (#68 review).
+ */
+export function shipRadius(rank: number, count: number): number {
+	return SHIP_RADIUS + (count - 1 - rank) * RANK_STEP;
+}
+
+/** Shader time wraps every 10 minutes: one invisible seam, and small floats on mediump GPUs. */
+export function wrapTime(seconds: number): number {
+	return seconds % 600;
+}
+
 function buildShips(scene: Scene, plan: BattlePlan): Mesh | null {
 	const positions: number[] = [],
 		colors: number[] = [],
 		indices: number[] = [];
-	for (const ship of plan.ships) {
+	for (const [rank, ship] of plan.ships.entries()) {
 		const d = ship.direction;
+		const shell = shipRadius(rank, plan.ships.length);
 		const [right, up] = tangents(d);
 		const c = Math.cos(ship.roll),
 			s = Math.sin(ship.roll);
-		const length = SHIP_RADIUS * Math.tan((ship.size * Math.PI) / 180);
+		const length = shell * Math.tan((ship.size * Math.PI) / 180);
 		const fade = ship.haze * 0.65;
 		for (const piece of shipOutline(ship.seed)) {
-			const radius = SHIP_RADIUS - piece.tone * TONE_LIFT;
+			const radius = shell - piece.tone * TONE_LIFT;
 			const tone = piece.tone ? HULL_LIT : HULL_SHADOW;
 			const base = positions.length / 3;
 			for (const [x, y] of piece.points) {
@@ -343,7 +361,7 @@ export function createBattle(scene: Scene, look: BattleLook = pickBattle(current
 			// Widths are given at 800 px of height and scale with it, like the stars.
 			const s = Math.max(1, h / 800);
 			material.setVector2('pixel', pixel.set((2 * s) / w, (2 * s) / h));
-			material.setFloat('time', time);
+			material.setFloat('time', wrapTime(time));
 		});
 	}
 	return meshes;
