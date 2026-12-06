@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { Document, Logger } from '@gltf-transform/core';
@@ -811,6 +811,23 @@ describe('checkLoadsInBabylon', () => {
 	it('does not decode the images it reads, so a corrupt texture is invisible to it', async () => {
 		const file = await processedWithTexture();
 		await writeFile(join(dirname(file), 'base.webp'), 'these bytes are not a webp image');
+		expect(await checkLoadsInBabylon(file)).toEqual([]);
+	});
+
+	/**
+	 * The third measurement `CutList.md`'s row states, which until now was the
+	 * one with nothing behind it: the row claimed "both edges are asserted by
+	 * tests" while naming three results, and truncation was only ever measured
+	 * by hand. It is also the most realistic of the three - a half-written file
+	 * keeps a valid WebP header, so any check that sniffs the magic bytes rather
+	 * than decoding would pass it too.
+	 */
+	it('does not notice an image truncated to half its length either', async () => {
+		const file = await processedWithTexture();
+		const image = join(dirname(file), 'base.webp');
+		const whole = await readFile(image);
+		expect(whole.length).toBeGreaterThan(1);
+		await writeFile(image, whole.subarray(0, Math.floor(whole.length / 2)));
 		expect(await checkLoadsInBabylon(file)).toEqual([]);
 	});
 });
