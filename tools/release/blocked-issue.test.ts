@@ -68,7 +68,10 @@ describe('syncBlockedIssue', () => {
 
 describe('blockedBody', () => {
 	it('has the commit, URL, reason, run link, and errors in a fence, capped', () => {
-		const body = blockedBody({ ...failure('aaa'), errors: Array(2000).fill('e'.repeat(100)) });
+		const body = blockedBody(
+			{ ...failure('aaa'), errors: Array(2000).fill('e'.repeat(100)) },
+			false
+		);
 		expect(body.length).toBeLessThan(60_000);
 		expect(body).toContain('aaa');
 		expect(body).toContain('https://robotech-abc.vercel.app');
@@ -77,7 +80,18 @@ describe('blockedBody', () => {
 		expect(body).toMatch(/```[\s\S]*eeee[\s\S]*```/);
 	});
 	it('cannot be broken out of its fence by an error message', () => {
-		const body = blockedBody({ ...failure('aaa'), errors: ['```\n@baldie injected'] });
+		const body = blockedBody({ ...failure('aaa'), errors: ['```\n@baldie injected'] }, false);
 		expect(body).not.toContain('```\n@baldie');
+	});
+});
+
+describe('blockedBody tells the truth about production', () => {
+	it('says the build is already live while promotion is off', () => {
+		const body = blockedBody(failure('aaa'), false);
+		expect(body).toContain('already live');
+		expect(body).not.toContain('Production stays on the last good build');
+	});
+	it('says production is held back once the gate promotes', () => {
+		expect(blockedBody(failure('aaa'), true)).toContain('Production stays on the last good build');
 	});
 });

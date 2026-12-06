@@ -24,14 +24,16 @@ export interface IssueClient {
 	close(n: number): Promise<void>;
 }
 
-export function blockedBody(f: Failure): string {
+export function blockedBody(f: Failure, promoteEnabled: boolean): string {
 	// A fence inside an error message would end ours early.
 	let errors = f.errors.map((e) => e.replace(/`{3,}/g, "'''")).join('\n');
 	if (errors.length > MAX_ERRORS_CHARS) {
 		errors = `${errors.slice(0, MAX_ERRORS_CHARS)}\n… (${f.errors.length} errors, truncated)`;
 	}
 	return [
-		'Production stays on the last good build until a newer `main` commit passes.',
+		promoteEnabled
+			? 'Production stays on the last good build until a newer `main` commit passes.'
+			: '**Promotion is off, so this build is already live on robotech.baldie.ai.** The gate only reports until auto-assign is handed to it (tools/autonomy/SETUP.md §4).',
 		'',
 		`| | |`,
 		`|---|---|`,
@@ -48,7 +50,8 @@ export function blockedBody(f: Failure): string {
 
 export async function syncBlockedIssue(
 	gh: IssueClient,
-	outcome: Outcome
+	outcome: Outcome,
+	promoteEnabled = false
 ): Promise<'created' | 'updated' | 'closed' | 'none'> {
 	const open = await gh.findOpen(LABEL);
 	if (outcome.ok) {
@@ -57,7 +60,7 @@ export async function syncBlockedIssue(
 		await gh.close(open.number);
 		return 'closed';
 	}
-	const body = blockedBody(outcome);
+	const body = blockedBody(outcome, promoteEnabled);
 	if (open) {
 		await gh.editBody(open.number, body);
 		return 'updated';

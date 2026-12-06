@@ -14,13 +14,36 @@ permissions:
   issues: write
 
 jobs:
+  # Cheap and ungrouped: asks Vercel whether this status is a production build
+  # of main's head. Only then does `release` run, so a preview of the same
+  # commit, or a late status for an older one, never enters the `release`
+  # group and cancels a real check.
+  plan:
+    if: github.event.context == 'Vercel' && github.event.state == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      check: ${{ steps.plan.outputs.check }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: tools/release
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - id: plan
+        run: node --experimental-strip-types --no-warnings tools/release/plan.ts
+        env:
+          STATUS_SHA: ${{ github.event.sha }}
+          STATUS_TARGET_URL: ${{ github.event.target_url }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+
   release:
-    # Only finished builds of commits on main. Filtering here, before the job's
-    # concurrency group, keeps a preview build from cancelling a production check.
-    if: >-
-      github.event.context == 'Vercel' &&
-      github.event.state == 'success' &&
-      contains(github.event.branches.*.name, 'main')
+    needs: plan
+    if: needs.plan.outputs.check == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
