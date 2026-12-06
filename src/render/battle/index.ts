@@ -1,0 +1,368 @@
+// The distant battle behind the SDF-1 (thin-slice spec beat 2, issue #60).
+// Three meshes on a camera-relative shell, like the sky: flat cruiser
+// silhouettes, tracer and beam lines, explosion flashes. All the motion runs
+// in the vertex shaders off one time uniform, so a frame costs three draw
+// calls and no CPU work beyond binding it. Look chosen by `?battle=`.
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { Constants } from '@babylonjs/core/Engines/constants';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Vector2 } from '@babylonjs/core/Maths/math';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { Scene } from '@babylonjs/core/scene';
+import {
+	generateBattle,
+	pickBattle,
+	shipOutline,
+	tangents,
+	type BattleLook,
+	type BattlePlan,
+	type Vec3
+} from './plan';
+
+// Inside the star sphere (5000) and backdrop box (6000) so the silhouettes
+// hide the stars behind them. Camera-relative, so it is never any nearer.
+const SHIP_RADIUS = 4500;
+/** The star shell (src/render/sky): the battle must stay inside it. */
+export const STAR_RADIUS = 5000;
+/** Gap between ships' shells, beyond the lit band's lift plus plane curvature (~15 m). */
+const RANK_STEP = 60;
+export const FIRE_RADIUS = 4400;
+/** Lit band sits this much nearer than the hull so it wins the depth test. */
+export const TONE_LIFT = 30;
+
+// Cel two-tone hull: olive-slate shadow and a lit top band; far ones haze to the sky.
+const HULL_SHADOW: Vec3 = [0.13, 0.17, 0.15];
+const HULL_LIT: Vec3 = [0.36, 0.44, 0.36];
+const HAZE: Vec3 = [0.06, 0.09, 0.13];
+
+const shipVertex = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+attribute vec3 color;
+uniform mat4 worldViewProjection;
+varying vec3 vColor;
+void main() {
+	gl_Position = worldViewProjection * vec4(position, 1.0);
+	vColor = color;
+}`;
+
+const shipFragment = /* glsl */ `
+precision highp float;
+varying vec3 vColor;
+void main() {
+	gl_FragColor = vec4(vColor, 1.0);
+}`;
+
+// A line between two points on the shell, a fixed number of pixels wide.
+const tracerVertex = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+attribute vec3 laneEnd;
+attribute vec2 corner;
+attribute vec4 motion;
+attribute vec4 gate;
+attribute vec4 color;
+uniform mat4 worldViewProjection;
+uniform vec2 pixel;
+uniform float time;
+varying vec3 vColor;
+varying vec2 vUv;
+void main() {
+	float on = step(fract(time / gate.x + gate.y), gate.z);
+	float u = fract(time * motion.y + motion.x) * (1.0 + motion.z) / color.w;
+	float head = clamp(u, 0.0, 1.0);
+	float tail = clamp(u - motion.z, 0.0, 1.0);
+	vec4 a = worldViewProjection * vec4(position, 1.0);
+	vec4 b = worldViewProjection * vec4(laneEnd, 1.0);
+	if (a.w <= 0.0 || b.w <= 0.0 || on * (head - tail) <= 0.0) {
+		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+		vColor = vec3(0.0);
+		vUv = vec2(0.0);
+		return;
+	}
+	vec4 clip = mix(a, b, mix(tail, head, corner.x));
+	vec2 d = (b.xy / b.w - a.xy / a.w) / pixel;
+	vec2 n = normalize(vec2(-d.y, d.x) + 1e-6);
+	clip.xy += n * corner.y * motion.w * pixel * clip.w;
+	gl_Position = clip;
+	vColor = color.rgb * gate.w;
+	vUv = corner;
+}`;
+
+// Cel line: a hard white-hot core inside a flat coloured sheath, dimmer to the tail.
+const tracerFragment = /* glsl */ `
+precision highp float;
+varying vec3 vColor;
+varying vec2 vUv;
+void main() {
+	float s = abs(vUv.y);
+	float core = 1.0 - step(0.4, s);
+	float edge = 1.0 - smoothstep(0.78, 1.0, s);
+	vec3 c = mix(vColor, vec3(1.0, 0.98, 0.93), core * 0.85);
+	gl_FragColor = vec4(c * edge * mix(0.2, 1.0, vUv.x), 1.0);
+}`;
+
+const LIFE = 0.32;
+// One explosion a cycle, each at a fresh hashed spot near the slot's centre.
+const flashVertex = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+attribute vec3 axisA;
+attribute vec3 axisB;
+attribute vec2 corner;
+attribute vec4 burst;
+uniform mat4 worldViewProjection;
+uniform vec2 pixel;
+uniform float time;
+varying vec2 vCorner;
+varying float vAge;
+float hash(float x) { return fract(sin(x) * 43758.5453); }
+void main() {
+	float cycle = time / burst.x + burst.y;
+	float age = fract(cycle) / ${LIFE.toFixed(2)};
+	float n = mod(floor(cycle), 997.0) + burst.w;
+	float h1 = hash(n * 12.9898), h2 = hash(n * 78.233), h3 = hash(n * 37.719);
+	vec3 p = position + axisA * (h1 * 2.0 - 1.0) + axisB * (h2 * 2.0 - 1.0);
+	vec4 clip = worldViewProjection * vec4(p, 1.0);
+	if (age >= 1.0 || clip.w <= 0.0) {
+		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+		vCorner = vec2(0.0);
+		vAge = 1.0;
+		return;
+	}
+	float size = burst.z * (0.55 + 0.9 * h3) * (0.35 + 0.65 * sqrt(age));
+	clip.xy += corner * size * pixel * clip.w;
+	gl_Position = clip;
+	vCorner = corner;
+	vAge = age;
+}`;
+
+// Cel explosion: flat white core, yellow, orange rim; it hollows into a ring as it dies.
+const flashFragment = /* glsl */ `
+precision highp float;
+varying vec2 vCorner;
+varying float vAge;
+void main() {
+	float r = length(vCorner);
+	if (r > 1.0 || r < vAge * vAge * 0.85) discard;
+	vec3 c = vec3(1.0, 0.42, 0.14);
+	if (r < 0.74) c = vec3(1.0, 0.82, 0.34);
+	if (r < 0.46 * (1.0 - vAge * 0.7)) c = vec3(1.0, 1.0, 0.96);
+	float fade = 1.0 - vAge;
+	gl_FragColor = vec4(c * fade * (0.5 + 0.7 * fade), 1.0);
+}`;
+
+/** One vertex attribute buffer, written quad by quad. */
+class Attribute {
+	readonly data: Float32Array;
+	constructor(
+		readonly kind: string,
+		readonly stride: number,
+		vertices: number
+	) {
+		this.data = new Float32Array(vertices * stride);
+	}
+	set(vertex: number, ...values: number[]): void {
+		this.data.set(values, vertex * this.stride);
+	}
+}
+
+function quadIndices(quads: number): Uint32Array {
+	const indices = new Uint32Array(quads * 6);
+	for (let i = 0; i < quads; i++) {
+		indices.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+	}
+	return indices;
+}
+
+function finish(mesh: Mesh, attributes: Attribute[], indices: Uint32Array): Mesh {
+	for (const a of attributes) mesh.setVerticesData(a.kind, a.data, false, a.stride);
+	mesh.setIndices(indices);
+	mesh.infiniteDistance = true;
+	mesh.alwaysSelectAsActiveMesh = true;
+	mesh.isPickable = false;
+	return mesh;
+}
+
+function additive(
+	scene: Scene,
+	name: string,
+	vertex: string,
+	fragment: string,
+	attributes: string[]
+) {
+	const material = new ShaderMaterial(
+		name,
+		scene,
+		{ vertexSource: vertex, fragmentSource: fragment },
+		{ attributes, uniforms: ['worldViewProjection', 'pixel', 'time'], needAlphaBlending: true }
+	);
+	material.alphaMode = Constants.ALPHA_ADD;
+	material.backFaceCulling = false;
+	material.disableDepthWrite = true;
+	return material;
+}
+
+/**
+ * Each ship gets its own shell, the farthest (rank 0, most hazed) deepest, so
+ * where two silhouettes overlap the depth test agrees with the haze (#68 review).
+ */
+export function shipRadius(rank: number, count: number): number {
+	return SHIP_RADIUS + (count - 1 - rank) * RANK_STEP;
+}
+
+/** Shader time wraps every 10 minutes: one invisible seam, and small floats on mediump GPUs. */
+export function wrapTime(seconds: number): number {
+	return seconds % 600;
+}
+
+function buildShips(scene: Scene, plan: BattlePlan): Mesh | null {
+	const positions: number[] = [],
+		colors: number[] = [],
+		indices: number[] = [];
+	for (const [rank, ship] of plan.ships.entries()) {
+		const d = ship.direction;
+		const shell = shipRadius(rank, plan.ships.length);
+		const [right, up] = tangents(d);
+		const c = Math.cos(ship.roll),
+			s = Math.sin(ship.roll);
+		const length = shell * Math.tan((ship.size * Math.PI) / 180);
+		const fade = ship.haze * 0.65;
+		for (const piece of shipOutline(ship.seed)) {
+			const radius = shell - piece.tone * TONE_LIFT;
+			const tone = piece.tone ? HULL_LIT : HULL_SHADOW;
+			const base = positions.length / 3;
+			for (const [x, y] of piece.points) {
+				const px = (x * c - y * s) * length,
+					py = (x * s + y * c) * length;
+				for (let k = 0; k < 3; k++) {
+					positions.push(d[k]! * radius + right[k]! * px + up[k]! * py);
+					colors.push(tone[k]! + (HAZE[k]! - tone[k]!) * fade);
+				}
+			}
+			for (let i = 1; i + 1 < piece.points.length; i++) indices.push(base, base + i, base + i + 1);
+		}
+	}
+	if (positions.length === 0) return null;
+	const mesh = new Mesh('battle ships', scene);
+	mesh.setVerticesData(VertexBuffer.PositionKind, positions, false, 3);
+	mesh.setVerticesData(VertexBuffer.ColorKind, colors, false, 3);
+	mesh.setIndices(indices);
+	const material = new ShaderMaterial(
+		'battle hulls',
+		scene,
+		{ vertexSource: shipVertex, fragmentSource: shipFragment },
+		{ attributes: ['position', 'color'], uniforms: ['worldViewProjection'] }
+	);
+	material.backFaceCulling = false;
+	mesh.material = material;
+	mesh.infiniteDistance = true;
+	mesh.alwaysSelectAsActiveMesh = true;
+	mesh.isPickable = false;
+	return mesh;
+}
+
+function buildTracers(scene: Scene, plan: BattlePlan): Mesh | null {
+	const n = plan.tracers.length;
+	if (n === 0) return null;
+	const v = n * 4;
+	const position = new Attribute(VertexBuffer.PositionKind, 3, v),
+		laneEnd = new Attribute('laneEnd', 3, v),
+		corner = new Attribute('corner', 2, v),
+		motion = new Attribute('motion', 4, v),
+		gate = new Attribute('gate', 4, v),
+		color = new Attribute(VertexBuffer.ColorKind, 4, v);
+	const corners = [0, -1, 1, -1, 1, 1, 0, 1];
+	plan.tracers.forEach((t, i) => {
+		for (let q = 0; q < 4; q++) {
+			const k = i * 4 + q;
+			position.set(k, ...scaled(t.from, FIRE_RADIUS));
+			laneEnd.set(k, ...scaled(t.to, FIRE_RADIUS));
+			corner.set(k, corners[q * 2]!, corners[q * 2 + 1]!);
+			motion.set(k, t.phase, t.speed, t.length, t.width);
+			gate.set(k, t.gatePeriod, t.gatePhase, t.duty, t.intensity);
+			color.set(k, ...t.color, t.sweep);
+		}
+	});
+	const mesh = new Mesh('battle fire', scene);
+	const attributes = [position, laneEnd, corner, motion, gate, color];
+	mesh.material = additive(
+		scene,
+		'battle fire',
+		tracerVertex,
+		tracerFragment,
+		attributes.map((a) => a.kind)
+	);
+	return finish(mesh, attributes, quadIndices(n));
+}
+
+function buildFlashes(scene: Scene, plan: BattlePlan): Mesh | null {
+	const n = plan.flashes.length;
+	if (n === 0) return null;
+	const v = n * 4;
+	const position = new Attribute(VertexBuffer.PositionKind, 3, v),
+		axisA = new Attribute('axisA', 3, v),
+		axisB = new Attribute('axisB', 3, v),
+		corner = new Attribute('corner', 2, v),
+		burst = new Attribute('burst', 4, v);
+	const corners = [-1, -1, 1, -1, 1, 1, -1, 1];
+	plan.flashes.forEach((f, i) => {
+		for (let q = 0; q < 4; q++) {
+			const k = i * 4 + q;
+			position.set(k, ...scaled(f.centre, FIRE_RADIUS));
+			axisA.set(k, ...scaled(f.axisA, FIRE_RADIUS));
+			axisB.set(k, ...scaled(f.axisB, FIRE_RADIUS));
+			corner.set(k, corners[q * 2]!, corners[q * 2 + 1]!);
+			burst.set(k, f.period, f.phase, f.size, f.seed);
+		}
+	});
+	const mesh = new Mesh('battle flashes', scene);
+	const attributes = [position, axisA, axisB, corner, burst];
+	mesh.material = additive(
+		scene,
+		'battle flashes',
+		flashVertex,
+		flashFragment,
+		attributes.map((a) => a.kind)
+	);
+	return finish(mesh, attributes, quadIndices(n));
+}
+
+function scaled(d: Vec3, r: number): [number, number, number] {
+	return [d[0] * r, d[1] * r, d[2] * r];
+}
+
+function currentSearch(): string {
+	return (globalThis as { location?: { search?: string } }).location?.search ?? '';
+}
+
+/** Builds the backdrop battle for a look; `?battle=off` builds nothing. */
+export function createBattle(scene: Scene, look: BattleLook = pickBattle(currentSearch())): Mesh[] {
+	const plan = generateBattle(look);
+	const ships = buildShips(scene, plan);
+	const animated = [buildTracers(scene, plan), buildFlashes(scene, plan)].filter(
+		(m): m is Mesh => m !== null
+	);
+	const meshes = ships ? [ships, ...animated] : animated;
+	if (animated.length === 0) return meshes;
+	// Seconds since the battle was built, advanced by the engine's frame time so
+	// a stalled tab resumes where it left off rather than jumping.
+	let time = 0;
+	const pixel = new Vector2();
+	scene.onBeforeRenderObservable.add(() => {
+		time += Math.min(scene.getEngine().getDeltaTime(), 100) / 1000;
+	});
+	for (const mesh of animated) {
+		const material = mesh.material as ShaderMaterial;
+		material.onBindObservable.add(() => {
+			const engine = scene.getEngine();
+			const w = engine.getRenderWidth(),
+				h = engine.getRenderHeight();
+			// Widths are given at 800 px of height and scale with it, like the stars.
+			const s = Math.max(1, h / 800);
+			material.setVector2('pixel', pixel.set((2 * s) / w, (2 * s) / h));
+			material.setFloat('time', wrapTime(time));
+		});
+	}
+	return meshes;
+}
