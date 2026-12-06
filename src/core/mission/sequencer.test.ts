@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { rotateVector, type Quat, type Vec3 } from '../flight/model';
 import { STEP_MS } from '../loop';
-import { SDF1_BREACH, crossedPortal } from './breach';
+import { shipLength, shipPoint, SPAWN_POSITION } from '../sdf1';
+import { SDF1_BREACH, SDF1_HULL, crossedPortal } from './breach';
 import {
 	CONTACT_MS,
 	createMission,
@@ -16,7 +17,18 @@ import {
 } from './sequencer';
 
 const level: Quat = { x: 0, y: 0, z: 0, w: 1 };
-const spawn: PlayerPose = { position: { x: 0, y: 0, z: -1150 }, orientation: level };
+const spawn: PlayerPose = { position: SPAWN_POSITION, orientation: level };
+const { min: lo, max: hi } = SDF1_HULL;
+/** Inside the hull's bounding box, grown by `pad`. */
+const inside = (p: Vec3, pad = 0) =>
+	p.x > lo.x - pad &&
+	p.x < hi.x + pad &&
+	p.y > lo.y - pad &&
+	p.y < hi.y + pad &&
+	p.z > lo.z - pad &&
+	p.z < hi.z + pad;
+/** The sequencer's HULL_PAD: 60 m at canon size. */
+const PAD = shipLength(60);
 const tuning: MissionTuning = { ...defaultMissionTuning, freeFlightSeconds: 2 };
 
 function distance(a: Vec3, b: Vec3) {
@@ -120,7 +132,10 @@ describe('the mission sequencer', () => {
 
 	it('waits for a player who has fallen behind', () => {
 		const chase = untilPhase(createMission(), () => spawn, 'chase');
-		const far: PlayerPose = { position: { x: 0, y: 5000, z: -1150 }, orientation: level };
+		const far: PlayerPose = {
+			position: { ...SPAWN_POSITION, y: SPAWN_POSITION.y + 5000 },
+			orientation: level
+		};
 		const a = run(chase, far, 1);
 		const b = run(a, far, 120);
 		expect(b.phase).toBe('chase');
@@ -175,66 +190,59 @@ describe('the mission sequencer', () => {
 	});
 
 	it('routes the intruder around the hull when contact happens behind the ship', () => {
-		const behind: PlayerPose = { position: { x: -900, y: 0, z: -1200 }, orientation: level };
+		const behind: PlayerPose = {
+			position: shipPoint({ x: -900, y: 0, z: -1200 }),
+			orientation: level
+		};
 		const contact = untilPhase(createMission(), () => behind, 'contact');
 		const path = contact.path!;
 		// No sample of the route may pass through the hull's bounding box.
 		const inHull = path.samples.filter(
-			(p, i) =>
-				path.lengths[i]! < path.knots[path.knots.length - 4]! &&
-				p.x > -652.6 &&
-				p.x < -47.4 &&
-				Math.abs(p.y) < 605 &&
-				Math.abs(p.z) < 245.1
+			(p, i) => path.lengths[i]! < path.knots[path.knots.length - 4]! && inside(p)
 		);
 		expect(inHull).toHaveLength(0);
 	});
 
 	it('never spawns the intruder on top of a player admiring the hull (#64 review)', () => {
 		const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-		const insidePadded = (p: Vec3) =>
-			p.x > -652.6 - 60 &&
-			p.x < -47.4 + 60 &&
-			Math.abs(p.y) < 605 + 60 &&
-			Math.abs(p.z) < 245.1 + 60;
 		// 5 m outside the padded bow face, looking straight at it.
 		const close: PlayerPose = {
-			position: { x: -47.4 + 65, y: 0, z: 0 },
+			position: { x: hi.x + PAD + 5, y: 0, z: 0 },
 			orientation: lookRotation({ x: -1, y: 0, z: 0 })
 		};
 		const poses: PlayerPose[] = [close];
 		// And a ring of poses just outside the padding, all facing the ship.
 		for (let i = 0; i < 48; i++) {
 			const a = (i / 48) * Math.PI * 2;
-			const position = { x: -350 + Math.cos(a) * 380, y: (i % 7) * 80 - 240, z: Math.sin(a) * 380 };
+			const position = shipPoint({
+				x: -350 + Math.cos(a) * 380,
+				y: (i % 7) * 80 - 240,
+				z: Math.sin(a) * 380
+			});
+			const centre = shipPoint({ x: -350, y: 0, z: 0 });
 			poses.push({
 				position,
-				orientation: lookRotation({ x: -350 - position.x, y: 0, z: -position.z })
+				orientation: lookRotation({ x: centre.x - position.x, y: 0, z: -position.z })
 			});
 		}
 		for (const pose of poses) {
 			for (const p of intruderRoute(pose).slice(0, 2)) {
-				expect(insidePadded(p)).toBe(false);
+				expect(inside(p, PAD)).toBe(false);
 				expect(dist(p, pose.position)).toBeGreaterThanOrEqual(200);
 			}
 		}
 	});
 
 	it('never brings the intruder in inside the hull, even facing it close in', () => {
-		// 150 m off the bow, looking straight at it: the usual 420 m-ahead
-		// offsets would put the intruder deep inside the ship.
+		// 150 m outside the padded bow, looking straight at it: the usual 420
+		// m-ahead offsets would put the intruder deep inside the ship.
 		const facing: PlayerPose = {
-			position: { x: 100, y: 0, z: 0 },
+			position: { x: hi.x + PAD + 150, y: 0, z: 0 },
 			orientation: lookRotation({ x: -1, y: 0, z: 0 })
 		};
-		const inside = (p: Vec3, pad = 0) =>
-			p.x > -652.6 - pad &&
-			p.x < -47.4 + pad &&
-			Math.abs(p.y) < 605 + pad &&
-			Math.abs(p.z) < 245.1 + pad;
 		const [start, cross] = intruderRoute(facing);
 		for (const p of [start!, cross!]) {
-			expect(inside(p, 60)).toBe(false);
+			expect(inside(p, PAD)).toBe(false);
 			// Still ahead of the player, where contact can be seen.
 			expect(p.x).toBeLessThan(facing.position.x);
 		}

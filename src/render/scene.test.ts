@@ -1,6 +1,8 @@
 import { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { createScene } from './scene';
@@ -165,5 +167,15 @@ describe('createScene', () => {
 		await game.mission.loaded;
 		expect(names()).toContain('/assets/meltrandi/slice/scene.gltf');
 		game.dispose();
+	});
+});
+
+describe('the SDF-1 scale (#96)', () => {
+	it('scales the loaded ship by SDF1_SCALE exactly once, multiplied into the root', () => {
+		const source = readFileSync(join(import.meta.dirname, 'scene.ts'), 'utf8');
+		expect(source.split('ship.scaling.scaleInPlace(SDF1_SCALE)')).toHaveLength(2);
+		expect(source.split('scaleInPlace(SDF1_SCALE)')).toHaveLength(2);
+		// Setting the scaling would lose the loader's handedness flip.
+		expect(source).not.toMatch(/ship\.scaling\.(set|copyFrom)/);
 	});
 });

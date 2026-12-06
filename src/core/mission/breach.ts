@@ -1,4 +1,5 @@
 import type { Vec3 } from '../flight/model';
+import { shipLength, shipPoint } from '../sdf1';
 
 /**
  * The breach the intruder runs for: a dark portal on the SDF-1's hull with a
@@ -30,19 +31,23 @@ export interface Breach {
  * sits at -445..-460. The portal plane stands at x -436, just proud of all of
  * it, so the trigger fires before any hull proxy volume can be reached. The
  * corridor in front of it along +x is clear: the arms are at y < -100.
+ *
+ * Those are canon-size figures. The ship flies at SDF1_SCALE (src/core/
+ * sdf1.ts), and the breach and hull box scale with it: the portal is a hole in
+ * the hull, so it is 5x wider too.
  */
 export const SDF1_BREACH: Breach = {
-	center: { x: -436, y: -20, z: 0 },
+	center: shipPoint({ x: -436, y: -20, z: 0 }),
 	normal: { x: 1, y: 0, z: 0 },
 	up: { x: 0, y: 1, z: 0 },
-	halfWidth: 30,
-	halfHeight: 20
+	halfWidth: shipLength(30),
+	halfHeight: shipLength(20)
 };
 
 /** Bounding box of the hull in world space, from the same measurement. */
 export const SDF1_HULL = {
-	min: { x: -652.6, y: -605, z: -245.1 },
-	max: { x: -47.4, y: 605, z: 245.1 }
+	min: shipPoint({ x: -652.6, y: -605, z: -245.1 }),
+	max: shipPoint({ x: -47.4, y: 605, z: 245.1 })
 } as const;
 
 const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;

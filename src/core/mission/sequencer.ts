@@ -12,6 +12,7 @@
  * spawns. Either way this machine starts at free flight.
  */
 import { rotateVector, type Quat, type Vec3 } from '../flight/model';
+import { shipLength } from '../sdf1';
 import { SDF1_BREACH, SDF1_HULL, crossedPortal, type Breach } from './breach';
 import { buildPath, pointAt, tangentAt, type Path } from './path';
 
@@ -38,7 +39,10 @@ export const defaultMissionTuning: MissionTuning = {
 
 /** Beat 5 lasts this long: the intruder crosses the view without waiting. */
 export const CONTACT_MS = 3000;
-/** Past the portal by this much, the intruder is wholly inside and stops drawing. */
+/**
+ * Past the portal by this much, the intruder is wholly inside and stops drawing.
+ * The intruder's size, not the ship's: it does not scale with SDF1_SCALE.
+ */
 const HIDDEN_PAST_BREACH = 20;
 
 export interface PlayerPose {
@@ -127,7 +131,8 @@ export function lookRotation(forward: Vec3): Quat {
 	return { w: (m10 - m01) / s, x: (m02 + m20) / s, y: (m12 + m21) / s, z: 0.25 * s };
 }
 
-const HULL_PAD = 60;
+/** Clearance kept around the hull's box: 60 m at canon size, scaled with the ship. */
+const HULL_PAD = shipLength(60);
 const AXES = ['x', 'y', 'z'] as const;
 const insideHull = (p: Vec3, pad = HULL_PAD) =>
 	AXES.every((a) => p[a] > SDF1_HULL.min[a] - pad && p[a] < SDF1_HULL.max[a] + pad);
@@ -216,18 +221,21 @@ function clearOfHull(point: Vec3, player: Vec3): Vec3 {
 	}
 	exits.sort((x, y) => x.move - y.move);
 	// Every face exit lies on the box surface; at least one is far from any
-	// player near the box (the box is 1,330 m tall), so this always finds one.
+	// player near the box (it is thousands of metres tall), so this always finds one.
 	return (exits.find((e) => far(e.at)) ?? exits[0]!).at;
 }
 
 /**
  * The intruder's waypoints. It appears ahead and to the right of wherever the
  * player is looking, crosses to the left (beat 5), then runs for the breach
- * and finishes on a straight 500 m run-in along the breach's normal, so the
- * hull fills the frame behind it (beat 6). When contact happens on the far
- * side of the ship, it swings around the hull rather than through it.
+ * and finishes on a straight run-in along the breach's normal (500 m at canon
+ * size), so the hull fills the frame behind it (beat 6). When contact happens
+ * on the far side of the ship, it swings around the hull rather than through
+ * it.
  *
- * Taste call: every offset below is a guess, cheap to change.
+ * Taste call: every offset below is a guess, cheap to change. The ones about
+ * the player (ahead, right, up) are the player's scale and stay as they are;
+ * the ones about the ship are canon-size figures scaled with it (shipLength).
  */
 export function intruderRoute(player: PlayerPose, breach: Breach = SDF1_BREACH): Vec3[] {
 	const q = player.orientation;
@@ -240,17 +248,17 @@ export function intruderRoute(player: PlayerPose, breach: Breach = SDF1_BREACH):
 	const start = clearOfHull(at(420, 240, 40), p);
 	const cross = clearOfHull(at(480, -240, 10), p);
 	const { center: c, normal: n } = breach;
-	const approach = add(c, scale(n, 500));
+	const approach = add(c, scale(n, shipLength(500)));
 	const route = [start, cross];
 	if (hitsHull(cross, approach)) {
 		const side = cross.z < 0 ? -1 : 1;
-		const flank = add(add(c, scale(n, 650)), { x: 0, y: 0, z: side * 450 });
+		const flank = add(add(c, scale(n, shipLength(650))), { x: 0, y: 0, z: side * shipLength(450) });
 		if (hitsHull(cross, flank)) {
-			route.push({ x: cross.x, y: cross.y, z: side * 500 });
+			route.push({ x: cross.x, y: cross.y, z: side * shipLength(500) });
 		}
 		route.push(flank);
 	}
-	route.push(approach, add(c, scale(n, 150)), c, add(c, scale(n, -60)));
+	route.push(approach, add(c, scale(n, shipLength(150))), c, add(c, scale(n, -shipLength(60))));
 	return route;
 }
 

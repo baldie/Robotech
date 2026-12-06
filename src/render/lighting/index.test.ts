@@ -5,6 +5,8 @@ import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imagePro
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createLighting } from '.';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { LIGHTINGS, SUN_DIRECTION } from './looks';
 
 // NullEngine has no GPU cube texture.
@@ -59,5 +61,15 @@ describe('createLighting', () => {
 		const lighting = createLighting(scene, 'nebula', LIGHTINGS.a);
 		expect(lighting.shadows).toBeNull();
 		expect(() => lighting.shade([])).not.toThrow();
+	});
+
+	it('splits the cascades by shadowSplits, so the fighter keeps a tight first cascade (#125 review)', () => {
+		// NullEngine cannot build a shadow map, so this reads the source.
+		const source = readFileSync(join(import.meta.dirname, 'index.ts'), 'utf8');
+		expect(source).toContain('const split = shadowSplits(budget.cascades);');
+		expect(source).toContain('shadows.shadowMaxZ = split.range;');
+		expect(source).toContain('shadows.lambda = split.lambda;');
+		expect(source.match(/shadows\.lambda =/g)).toHaveLength(1);
+		expect(source.match(/shadows\.shadowMaxZ =/g)).toHaveLength(1);
 	});
 });

@@ -120,7 +120,9 @@ export const MODELS: ModelConfig[] = [
 				// makes the Draco decoder mandatory, while meshopt would add its own.
 				// 16-bit positions cost 3,816 bytes over the default 14 and put the
 				// largest part (~750 m) on a 1.1 cm grid instead of 4.6 cm - margin
-				// for #79, which may scale the ship 5x through realWorldLength.
+				// for #79, which scales the ship 5x (#96) at runtime, not here: the
+				// asset stays at canon size (src/core/sdf1.ts, Decisions/0014). In
+				// the game the grid is about 5.5 cm.
 				compress: 'draco',
 				positionBits: 16,
 				textureCompress: 'webp'

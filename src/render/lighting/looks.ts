@@ -5,6 +5,8 @@
 // before #77 (one hemispheric light over a grey gradient). Anything else, or
 // nothing, gets the default.
 
+import { CAMERA_NEAR, shipLength } from '../../core/sdf1';
+
 export type Vec3 = readonly [number, number, number];
 
 function normalize(v: Vec3): Vec3 {
@@ -135,4 +137,44 @@ export type ShadowLevel = 'off' | 'low' | 'high';
 export function pickShadows(search: string): ShadowLevel | null {
 	const value = new URLSearchParams(search).get('shadows')?.trim().toLowerCase();
 	return value === 'off' || value === 'low' || value === 'high' ? value : null;
+}
+
+/**
+ * Far edge of cascade `index` (0-based), in view depth, as Babylon's
+ * CascadedShadowGenerator splits the range `near..far` (its `_splitFrustum`):
+ * `lambda` blends a logarithmic split (1) with a uniform one (0).
+ */
+export function cascadeSplit(
+	near: number,
+	far: number,
+	cascades: number,
+	lambda: number,
+	index: number
+): number {
+	const p = (index + 1) / cascades;
+	const log = near * (far / near) ** p;
+	const uniform = near + (far - near) * p;
+	return lambda * (log - uniform) + uniform;
+}
+
+/** The split at canon size (#77, before #79): camera near 0.5 m, shadows to 2,600 m. */
+const CANON_SPLIT = { near: 0.5, range: 2600, lambda: 0.9 } as const;
+
+/**
+ * The shadow range and split for the game's camera. The range and the near
+ * plane both grew 5x with the SDF-1 (#79), and at the old lambda the first
+ * cascade, the one the fighter sits in, grew with them: ~95 m to ~470 m on
+ * desktop, a 5x coarser fighter shadow (#125 review). So lambda is solved for
+ * the first cascade to end where it did at canon size, as near as a split can
+ * get it: on two cascades even a pure log split (lambda 1) ends at ~180 m
+ * against the canon ~162 m.
+ */
+export function shadowSplits(cascades: number): { near: number; range: number; lambda: number } {
+	const near = CAMERA_NEAR;
+	const range = shipLength(CANON_SPLIT.range);
+	const target = cascadeSplit(CANON_SPLIT.near, CANON_SPLIT.range, cascades, CANON_SPLIT.lambda, 0);
+	const log = cascadeSplit(near, range, cascades, 1, 0);
+	const uniform = cascadeSplit(near, range, cascades, 0, 0);
+	const lambda = Math.min(1, Math.max(0, (uniform - target) / (uniform - log)));
+	return { near, range, lambda };
 }

@@ -4,12 +4,15 @@ import { defaultGrazeTuning } from '../collision/graze';
 import { sdf1Proxies } from '../collision/sdf1';
 import { rotateVector, type Vec3 } from '../flight/model';
 import { STEP_MS } from '../loop';
+import { shipLength } from '../sdf1';
 import {
 	PROMETHEUS_DECK,
+	catapultX,
 	createIntro,
 	defaultIntroTuning,
 	introCamera,
 	introEnabled,
+	pickIntroTuning,
 	releaseX,
 	stepIntro,
 	type IntroState
@@ -52,23 +55,30 @@ describe('the launch intro (beats 1-3)', () => {
 		const intro = createIntro();
 		expect(intro.phase).toBe('title');
 		expect(intro.craft.speed).toBe(0);
-		expect(intro.craft.position.x).toBe(PROMETHEUS_DECK.catapultX);
+		expect(intro.craft.position.x).toBe(catapultX(tuning));
 	});
 
 	it('parks the craft on the Prometheus: over carrier 1011, the +Z arm, just above its deck', () => {
 		const { position, orientation } = createIntro().craft;
-		// The 1011 deck proxy in sdf1.ts: x -395..-47, y -202..-118, z 114..245.
-		expect(position.x).toBeGreaterThan(-290); // ahead of the island
-		expect(position.x).toBeLessThan(-47);
-		expect(position.z).toBeGreaterThan(120);
-		expect(position.z).toBeLessThan(220);
-		expect(position.y).toBeGreaterThan(-118);
-		expect(position.y).toBeLessThan(-110);
+		// The 1011 deck proxy in sdf1.ts, canon size: x -395..-47, y -202..-118,
+		// z 114..245, the island at x -360..-290. All of it scales with the ship.
+		expect(position.x).toBeGreaterThan(shipLength(-290)); // ahead of the island
+		expect(position.x).toBeLessThan(shipLength(-47));
+		expect(position.z).toBeGreaterThan(shipLength(120));
+		expect(position.z).toBeLessThan(shipLength(220));
+		// On its gear: the craft is its own size, whatever the ship's scale.
+		expect(position.y).toBeGreaterThan(shipLength(-118));
+		expect(position.y).toBeLessThan(shipLength(-118) + 8);
 		// Nose toward the bow (+X), wings level.
 		const nose = rotateVector(orientation, { x: 0, y: 0, z: 1 });
 		const up = rotateVector(orientation, { x: 0, y: 1, z: 0 });
 		expect(near(nose, { x: 1, y: 0, z: 0 })).toBe(true);
 		expect(near(up, { x: 0, y: 1, z: 0 })).toBe(true);
+	});
+
+	it('parks well back from the bow, with a real takeoff run ahead of it (#93)', () => {
+		const { position } = createIntro().craft;
+		expect(PROMETHEUS_DECK.bowX - position.x).toBeGreaterThanOrEqual(300);
 	});
 
 	it('waits on the title for as long as it takes, then the launch press goes to the deck', () => {
@@ -109,10 +119,11 @@ describe('the launch intro (beats 1-3)', () => {
 		const release = releaseX(defaultGrazeTuning.radius);
 		expect(x).toBeGreaterThanOrEqual(release);
 		expect(prior).toBeLessThan(release);
-		// A catapult stroke, not a takeoff roll.
+		// A takeoff run down the deck (#93: it started next to the edge), but not
+		// so long that the first ten seconds drag.
 		const seconds = states.length * (STEP_MS / 1000);
-		expect(seconds).toBeGreaterThan(1.2);
-		expect(seconds).toBeLessThan(3);
+		expect(seconds).toBeGreaterThan(4);
+		expect(seconds).toBeLessThan(8);
 		expect(flight.craft.speed).toBeCloseTo(tuning.launchSpeed, -1);
 	});
 
@@ -182,6 +193,54 @@ describe('the intro camera', () => {
 		const { state } = until(createIntro('deck'), 'launch');
 		expect(introCamera(state)).toBeNull();
 		expect(introCamera(until(state, 'flight').state)).toBeNull();
+	});
+});
+
+describe('the takeoff run', () => {
+	it('defaults to the tuned run, and ?run= sets it in metres from the bow', () => {
+		expect(pickIntroTuning('')).toEqual(defaultIntroTuning);
+		expect(pickIntroTuning('?run=600').takeoffRun).toBe(600);
+		expect(pickIntroTuning('?run=nonsense')).toEqual(defaultIntroTuning);
+		expect(catapultX(pickIntroTuning('?run=600'))).toBe(PROMETHEUS_DECK.bowX - 600);
+	});
+
+	it('keeps the start on the deck, ahead of the island and short of the bow', () => {
+		for (const run of [-50, 0, 10, 1e6]) {
+			const x = catapultX({ ...tuning, takeoffRun: run });
+			expect(x).toBeGreaterThan(PROMETHEUS_DECK.islandX);
+			expect(x).toBeLessThan(PROMETHEUS_DECK.bowX - 40);
+		}
+	});
+
+	it('throws the craft from wherever ?run= parks it, through the same release', () => {
+		const long = pickIntroTuning('?run=900');
+		let state = createIntro('deck', long);
+		expect(state.craft.position.x).toBe(PROMETHEUS_DECK.bowX - 900);
+		for (let i = 0; i < 60 * 60 && state.phase !== 'flight'; i++) {
+			state = stepIntro(state, STEP_MS, false, long);
+		}
+		expect(state.phase).toBe('flight');
+		expect(state.craft.position.x).toBeGreaterThanOrEqual(releaseX(defaultGrazeTuning.radius));
+		expect(state.craft.speed).toBeCloseTo(long.launchSpeed, -1);
+	});
+});
+
+describe('the takeoff run, edge cases (#125 review)', () => {
+	it('falls back to the default run for an empty or blank ?run=', () => {
+		for (const search of ['?run=', '?run=%20%20', '?run']) {
+			expect(pickIntroTuning(search)).toEqual(defaultIntroTuning);
+		}
+	});
+
+	it('keeps the camera out of the island however long the run, through the deck move and the throw', () => {
+		const longest = pickIntroTuning('?run=100000');
+		let state = createIntro('deck', longest);
+		for (let i = 0; i < 60 * 60 && state.phase !== 'flight'; i++) {
+			const view = introCamera(state, longest) ?? chaseCamera(state.craft, null, 0, 0.12);
+			expect(view.eye.x).toBeGreaterThan(PROMETHEUS_DECK.islandX + 5);
+			state = stepIntro(state, STEP_MS, false, longest);
+		}
+		expect(state.phase).toBe('flight');
 	});
 });
 

@@ -16,6 +16,7 @@ import {
 	pickLighting,
 	pickShadows,
 	shadowBudget,
+	shadowSplits,
 	SUN_DIRECTION,
 	type LightingLook,
 	type ShadowBudget,
@@ -34,8 +35,6 @@ export interface Lighting {
 
 /** Texels a face of the sky environment cube: it only has to carry broad colour. */
 const ENVIRONMENT_TEXELS = 16;
-/** Shadows reach this far from the camera: past it, the far end of the SDF-1 from spawn. */
-const SHADOW_RANGE = 2600;
 /**
  * Where the rim light comes from (toward the light): ahead of the spawn heading,
  * low and to the left, so it outlines what the sun leaves dark.
@@ -118,8 +117,11 @@ export function createLighting(
 
 	const shadows = new CascadedShadowGenerator(budget.mapSize, sun);
 	shadows.numCascades = budget.cascades;
-	shadows.shadowMaxZ = SHADOW_RANGE;
-	shadows.lambda = 0.9;
+	// Shadows reach past the far end of the SDF-1 from spawn, and the first
+	// cascade stays as tight on the fighter as at canon size (shadowSplits).
+	const split = shadowSplits(budget.cascades);
+	shadows.shadowMaxZ = split.range;
+	shadows.lambda = split.lambda;
 	shadows.stabilizeCascades = true;
 	shadows.cascadeBlendPercentage = 0.08;
 	shadows.usePercentageCloserFiltering = true;

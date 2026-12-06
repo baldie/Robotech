@@ -1,10 +1,13 @@
+import { shipPoint } from '../sdf1';
 import { box, type Box } from './proxy';
 
 /**
  * Collision proxies for the SDF-1, in world space, matching the ship as
- * src/render/scene.ts places it: the slice model at (-350, 0, 0) with the glTF
- * loader's own right-to-left-handed conversion and no further rotation or
- * scale. Moving or turning the ship there means re-measuring here.
+ * src/render/scene.ts places it: the slice model with the glTF loader's own
+ * right-to-left-handed conversion, no further rotation, scaled by SDF1_SCALE
+ * (src/core/sdf1.ts) about the world origin. The figures below are the
+ * canon-size measurement, with the ship at (-350, 0, 0); `span` scales each
+ * box. Moving or turning the ship means re-measuring here.
  *
  * Measured 2026-12-05 from public/assets/sdf1/slice/scene.gltf, loaded through
  * Babylon's glTF loader on a NullEngine (the tools/assets/babylon.ts shims),
@@ -17,15 +20,17 @@ import { box, type Box } from './proxy';
  * Each proxy is the world-space bounding box of one mesh of the model (or,
  * where one mesh's box was mostly air, of the solid part of it), rounded to the
  * metre. Material names identify the meshes. The hull is low-poly and boxy, so
- * these boxes hug it to within a few metres; the craft's collision sphere
- * (7 m) covers the difference. Detail smaller than that — the rocket plates
+ * these boxes hug it to within a few metres at canon size; the craft's
+ * collision sphere (7 m) covered the difference. At 5x that gap is up to about
+ * 25 m of air in places, on the outside: the boxes bound their meshes, so a
+ * craft can stop short of the hull but never inside it. Detail smaller than that — the rocket plates
  * between the hips (1019-1022), the leg fins (1023, 1024) — lies inside a
  * neighbouring proxy and is not modelled separately.
  */
 function span(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Box {
 	return box(
-		{ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2 },
-		{ x: (x1 - x0) / 2, y: (y1 - y0) / 2, z: (z1 - z0) / 2 }
+		shipPoint({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2 }),
+		shipPoint({ x: (x1 - x0) / 2, y: (y1 - y0) / 2, z: (z1 - z0) / 2 })
 	);
 }
 

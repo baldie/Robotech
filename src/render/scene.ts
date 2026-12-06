@@ -24,6 +24,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../core/camera/chase';
 import type { FlightState } from '../core/flight/model';
+import { CAMERA_NEAR, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
 
 export interface GameScene {
 	readonly scene: Scene;
@@ -81,7 +82,7 @@ export async function createScene(
 	storeBoneMatricesInTexture(scene);
 	scene.clearColor = new Color4(0.022, 0.041, 0.073, 1);
 	const camera = new ChaseCamera('chase', Vector3.Zero(), scene);
-	camera.minZ = 0.5;
+	camera.minZ = CAMERA_NEAR;
 	camera.maxZ = 30000;
 	camera.fov = 0.83;
 	const search = (globalThis as { location?: { search?: string } }).location?.search ?? '';
@@ -140,7 +141,10 @@ export async function createScene(
 	aircraftHeading.rotation.y = Math.PI;
 	aircraft.parent = aircraftHeading;
 	const ship = carrier!.meshes[0]!;
-	ship.position.set(-350, 0, 0);
+	// 5x its canon size (#96; src/core/sdf1.ts). Multiplied in, not set: the
+	// glTF root already carries the loader's handedness flip in its scaling.
+	ship.position.set(SDF1_POSITION.x, SDF1_POSITION.y, SDF1_POSITION.z);
+	ship.scaling.scaleInPlace(SDF1_SCALE);
 	// The slice keeps the hull albedo but drops its metallic/roughness maps.
 	// Source maps have zero metal except a few details on 1016, and mean
 	// roughness between 0.29 and 0.38. Restore those ranges for painted armor.

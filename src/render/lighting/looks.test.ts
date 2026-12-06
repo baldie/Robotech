@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+	cascadeSplit,
+	shadowSplits,
 	DEFAULT_LIGHTING,
 	LIGHTINGS,
 	pickLighting,
@@ -73,5 +75,29 @@ describe('shadowBudget', () => {
 		// Missing or unknown: the device decides.
 		expect(pickShadows('')).toBeNull();
 		expect(pickShadows('?shadows=ultra')).toBeNull();
+	});
+});
+
+describe('cascade splits (#125 review)', () => {
+	it('matches Babylon: lambda 1 is the log split, 0 the uniform split', () => {
+		expect(cascadeSplit(1, 1000, 3, 1, 0)).toBeCloseTo(10, 6);
+		expect(cascadeSplit(1, 1000, 3, 0, 0)).toBeCloseTo(1 + 999 / 3, 6);
+		expect(cascadeSplit(1, 1000, 3, 0.9, 2)).toBeCloseTo(1000, 6);
+	});
+
+	it("keeps the fighter's near cascade as tight as at canon size, on desktop and on phones", () => {
+		// Canon size (main before #79): near 0.5 m, range 2,600 m, lambda 0.9 —
+		// first cascade ~94 m with 3 cascades, ~162 m with 2.
+		for (const [cascades, limit] of [
+			[3, 120],
+			[2, 200]
+		] as const) {
+			const { near, range, lambda } = shadowSplits(cascades);
+			expect(cascadeSplit(near, range, cascades, lambda, 0)).toBeLessThanOrEqual(limit);
+			// Still reaching the far end of the ship.
+			expect(cascadeSplit(near, range, cascades, lambda, cascades - 1)).toBeCloseTo(range, 6);
+			expect(lambda).toBeGreaterThanOrEqual(0);
+			expect(lambda).toBeLessThanOrEqual(1);
+		}
 	});
 });

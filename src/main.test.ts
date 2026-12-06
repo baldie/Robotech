@@ -74,13 +74,13 @@ describe('the launch intro (beats 1-3)', () => {
 	it('opens the run by default, with ?intro=0 as the skip (#65)', () => {
 		expect(source).toContain('const intro = introEnabled(location.search);');
 		expect(source).toMatch(/const overlay = intro\s*\?\s*createIntroOverlay\(/);
-		expect(source).toContain('let opening = intro ? createIntro() : null;');
+		expect(source).toContain("let opening = intro ? createIntro('title', introTuning) : null;");
 		expect(source).toContain('startMusic(music, { onLaunch: intro, ');
 	});
 
 	it('restarts from the deck on instant replay', () => {
 		const reset = source.slice(source.indexOf('function reset()'));
-		expect(reset.slice(0, reset.indexOf('\n}'))).toContain("createIntro('deck')");
+		expect(reset.slice(0, reset.indexOf('\n}'))).toContain("createIntro('deck', introTuning)");
 	});
 });
 
