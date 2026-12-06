@@ -8,7 +8,6 @@ import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { storeBoneMatricesInTexture } from './boneMatrices';
-import { removeCdnDependencies } from './decoders';
 
 export interface GameScene {
 	readonly scene: Scene;
@@ -24,12 +23,13 @@ export interface GameScene {
  * load, render, input, resize - before any of it is worth optimising.
  */
 export function createScene(engine: Engine, canvas: HTMLCanvasElement): GameScene {
-	// Two lines, both of them defects this scene cannot show yet because it loads
-	// no models. Whatever replaces this placeholder keeps them: see
-	// `./decoders` (nothing fetched from cdn.babylonjs.com) and `./boneMatrices`
-	// (a 90-bone rig that renders nothing on a minimum-spec device).
-	removeCdnDependencies();
 	const scene = new Scene(engine);
+	// A defect this scene cannot show yet, because it loads no models: a 90-bone
+	// rig draws nothing at all on a minimum-spec device. See `./boneMatrices`.
+	// Position within this function does not matter - the call covers skeletons
+	// already in the scene and any added later - only that it happens before the
+	// first model loads. Whatever replaces this placeholder keeps it. The other
+	// half of the pair, `removeCdnDependencies`, lives in `src/main.ts`.
 	storeBoneMatricesInTexture(scene);
 	scene.clearColor = new Color4(0.02, 0.03, 0.05, 1);
 
