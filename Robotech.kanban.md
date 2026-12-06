@@ -224,6 +224,37 @@ but it has one hole, and it is the same hole five times.
 
 #### Codex/flight-core conflicts with merged main in four files
 <!-- id: task-1796517621130-2 -->
+`codex/flight-core` (7 commits, ~1,292 insertions, with tests) was built in
+parallel off `1b0102f`, before the asset pipeline merged. Merging it into
+current `main` (`21c56f2`) conflicts in **four files**:
+
+| File | Why both sides touched it |
+|---|---|
+| `vite.config.ts` | flight-core adds 9 lines; main added `assetsDir: 'bundle'`, pinned ports, and the credits plugin import |
+| `src/style.css` | flight-core restyles heavily (+166); main added the Credits link rule block |
+| `index.html` | flight-core adds markup; main added the Credits link |
+| `src/compare/viewer.ts` | both edited it |
+
+Four more files changed on both sides without conflicting, so git will merge
+them silently — worth an eye anyway: `src/main.ts`, `package.json`,
+`package-lock.json`, `Robotech.kanban.md`.
+
+**None of these is hard.** `vite.config.ts` and `index.html` are additive on
+both sides. `src/style.css` is the only one needing a decision: main's Credits
+link shares one rule block with the music button by design, and flight-core
+restyles that area — so whoever resolves it should keep the pairing or
+deliberately break it.
+
+**Not resolved here on purpose.** `codex/flight-core` is someone else's branch
+and has not had a review from me; resolving four conflicts in it unasked would
+be editing their work. Say the word and I will review it and do the
+integration.
+
+Checked with `git merge-tree --write-tree main codex/flight-core`, so this is
+the real conflict set and not a guess.
+
+`codex/music-vitest` is already contained in `main` (its startup-music and
+Vitest-collection work merged in), so only this one is outstanding.
 
 #### Game depends on cdn.babylonjs.com to show any mech
 <!-- id: task-1796451762198-7 -->
