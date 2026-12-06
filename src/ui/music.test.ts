@@ -89,4 +89,21 @@ describe('startMusic', () => {
 		await settle();
 		expect(audio.plays).toBe(2);
 	});
+	it('starts and mutes the sound effects with the music: one gesture, one mute button', async () => {
+		const button = fakeButton();
+		const calls: string[] = [];
+		const sfx = {
+			resume: () => calls.push('resume'),
+			setMuted: (muted: boolean) => calls.push(muted ? 'mute' : 'unmute')
+		};
+		const play = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx });
+		expect(calls).toEqual([]);
+		FakeAudio.allow = true;
+		play();
+		await settle();
+		expect(calls).toEqual(['resume']);
+		button.dispatchEvent(new Event('click'));
+		button.dispatchEvent(new Event('click'));
+		expect(calls).toEqual(['resume', 'mute', 'unmute']);
+	});
 });

@@ -1,0 +1,10 @@
+{
+	"jet_engine_loop": {
+		"start": 0.1,
+		"end": 4.85
+	},
+	"afterburner_loop": {
+		"start": 0.1,
+		"end": 2.1
+	}
+}

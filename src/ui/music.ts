@@ -1,5 +1,6 @@
 import ogg from '../../assets/audio/music/Battle Stations.ogg?url';
 import aac from '../../assets/audio/music/Battle Stations.m4a?url';
+import type { Sfx } from './engineAudio';
 
 /**
  * With `onLaunch`, music waits for the intro's launch press instead of trying
@@ -7,8 +8,14 @@ import aac from '../../assets/audio/music/Battle Stations.m4a?url';
  * function from inside that press, which is the user gesture browsers require.
  * A gamepad press is not a gesture, so if that play is refused, music falls
  * back to starting on the next click or key, as it does without `onLaunch`.
+ *
+ * `sfx` (the engine sound, #92) starts on the same gesture and follows the
+ * same mute button.
  */
-export function startMusic(button: HTMLButtonElement, { onLaunch = false } = {}): () => void {
+export function startMusic(
+	button: HTMLButtonElement,
+	{ onLaunch = false, sfx }: { onLaunch?: boolean; sfx?: Sfx } = {}
+): () => void {
 	const music = new Audio();
 	music.src = music.canPlayType('audio/ogg; codecs="vorbis"') ? ogg : aac;
 	music.loop = true;
@@ -22,6 +29,7 @@ export function startMusic(button: HTMLButtonElement, { onLaunch = false } = {})
 	}
 
 	function play() {
+		sfx?.resume();
 		void music.play().then(
 			() => {
 				unlock.abort();
@@ -49,6 +57,7 @@ export function startMusic(button: HTMLButtonElement, { onLaunch = false } = {})
 			return;
 		}
 		music.muted = !music.muted;
+		sfx?.setMuted(music.muted);
 		button.textContent = music.muted ? 'Unmute music' : 'Mute music';
 	});
 	if (!onLaunch) play();
