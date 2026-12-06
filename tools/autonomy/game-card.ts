@@ -36,12 +36,15 @@ for (const variant of variants) {
 		{ timeout: 180_000 }
 	);
 	// Optional "Key:ms" turn before the shot, to bring something into frame.
-	// The flight step runs on wall-clock time, so the same hold gives about
-	// the same pose at any frame rate.
+	// Only roughly repeatable: under SwiftShader a frame takes ~250 ms and the
+	// step accumulator drops time on slow frames, so the same hold can land
+	// tens of degrees apart. Check the shots before using them.
 	const turn = process.env['CARD_TURN'];
 	if (turn) {
 		const [key, ms] = turn.split(':');
 		await page.locator('#scene').focus();
+		// main.ts clears held keys on window focus, which lands a moment later.
+		await page.waitForTimeout(500);
 		await page.keyboard.down(key!);
 		await page.waitForTimeout(Number(ms));
 		await page.keyboard.up(key!);
