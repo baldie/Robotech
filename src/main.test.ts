@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import source from './main.ts?raw';
+
+/**
+ * `src/main.ts`'s wiring, asserted on its source text.
+ *
+ * It cannot be imported here and executed: it reaches for `document`, builds a
+ * real `Engine` against a WebGL canvas and starts a render loop. So this is a
+ * text assertion, which is a weaker thing than a test and is said plainly rather
+ * than dressed up — but it is a tripwire where otherwise there is none, and the
+ * thing it guards is a line that can vanish in a merge with every other test
+ * still green. `codex/flight-core` rewrites this file too.
+ *
+ * `removeCdnDependencies` is the call in question: without it the game fetches
+ * its geometry decoders and its loading-screen logo from `cdn.babylonjs.com`,
+ * and a blocked network means no mech at all. Its companion,
+ * `storeBoneMatricesInTexture`, is called from `createScene` and is tested by
+ * running it - see `src/render/scene.test.ts`.
+ */
+describe('the entry point', () => {
+	it('calls removeCdnDependencies', () => {
+		expect(source).toContain("from './render/decoders'");
+		expect(source).toContain('removeCdnDependencies();');
+	});
+
+	it('calls it before anything that could load a model', () => {
+		// A decoder cannot be re-pointed once it has been built, so the ordering is
+		// the whole point of the call being here rather than in createScene.
+		const configured = source.indexOf('removeCdnDependencies();');
+		const sceneBuilt = source.indexOf('createScene(');
+		const loopStarted = source.indexOf('runRenderLoop');
+		expect(configured).toBeGreaterThan(-1);
+		expect(sceneBuilt).toBeGreaterThan(configured);
+		expect(loopStarted).toBeGreaterThan(configured);
+	});
+});
