@@ -175,6 +175,18 @@ it('drag: a second finger moves the throttle, and the keyboard still flies after
 	expect(input.sampleStep(16).yaw).toBe(1);
 });
 
+it('drag: lifting the steering thumb leaves the lever a lever (#82 review)', () => {
+	touch('pointerdown', 1, 100, 60);
+	touch('pointerdown', 2, 180, 60);
+	touch('pointermove', 2, 180, 20);
+	touch('pointerup', 1, 100, 60);
+	expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0, boost: true });
+	// The next finger down steers; the lever still holds boost.
+	touch('pointerdown', 3, 100, 60);
+	touch('pointermove', 3, 115, 60);
+	expect(input.sampleStep(16)).toMatchObject({ yaw: 1, boost: true });
+});
+
 it('ignores a mouse pointer on the touch path', () => {
 	emit(canvas, 'pointerdown', { pointerType: 'mouse', pointerId: 1, clientX: 100, clientY: 60 });
 	expect(input.device).toBe('mouse');
@@ -196,6 +208,29 @@ it('tilt: steers relative to the attitude at calibration, one finger boosts', ()
 	// Recalibrating makes the current attitude centre.
 	input.calibrate();
 	expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+});
+
+it('tilt: a turned screen takes its centre once the grip settles, not mid-turn (#82 review)', () => {
+	const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+	try {
+		withScheme('tilt');
+		orient(40, 0);
+		input.calibrate();
+		touch('pointerdown', 1, 100, 60);
+		touch('pointerup', 1, 100, 60);
+		// The hand is mid-turn when the OS commits the rotation.
+		orient(60, 0);
+		emit(window as unknown as EventTarget, 'orientationchange', {});
+		clock.mockReturnValue(1100);
+		orient(55, 0);
+		// The grip settles at 45.
+		clock.mockReturnValue(1500);
+		orient(45, 0);
+		orient(45, 0);
+		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+	} finally {
+		clock.mockRestore();
+	}
 });
 
 it('tilt: with no sensor reading, steers like drag', () => {

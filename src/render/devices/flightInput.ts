@@ -59,6 +59,9 @@ type PermissionGate = { requestPermission?: () => Promise<string> };
 /** Compatibility mouse events trail a tap; a real mouse waits longer than this. */
 const TOUCH_MOUSE_QUIET_MS = 800;
 
+/** How long a turned screen's grip takes to settle before tilt takes it as centre. */
+const ROTATION_SETTLE_MS = 300;
+
 function screenAngle() {
 	const angle =
 		(globalThis.screen as Screen | undefined)?.orientation?.angle ??
@@ -95,10 +98,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let awaitRelease = false;
 	// Touch: fingers on the canvas in landing order, and the latest attitude.
 	let pointer: 'mouse' | 'touch' = coarsePointer() ? 'touch' : 'mouse';
-	const fingers = new Map<number, { x0: number; y0: number; x: number; y: number }>();
+	const fingers = new Map<
+		number,
+		{ x0: number; y0: number; x: number; y: number; role: 'steer' | 'lever' | 'extra' }
+	>();
 	let lastTouchMs = -Infinity;
 	let attitude: Attitude | null = null;
 	let reference: ScreenAttitude | null = null;
+	let settleUntil = 0;
 	let calibrated = false;
 	let asked = false;
 	let motionDenied = false;
@@ -144,7 +151,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			useTouch();
 			center();
 			const { clientX: x, clientY: y } = event;
-			fingers.set(event.pointerId, { x0: x, y0: y, x, y });
+			// A role is fixed on landing: the first free of steer, then lever.
+			const taken = new Set([...fingers.values()].map((f) => f.role));
+			const role = !taken.has('steer') ? 'steer' : !taken.has('lever') ? 'lever' : 'extra';
+			fingers.set(event.pointerId, { x0: x, y0: y, x, y, role });
 		},
 		options
 	);
@@ -184,20 +194,29 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (motionDenied || beta === null || gamma === null) return;
 			if (beta === undefined || gamma === undefined) return;
 			attitude = { beta, gamma };
-			reference ??= screenAttitude(attitude, screenAngle());
+			if (!reference && performance.now() >= settleUntil) {
+				reference = screenAttitude(attitude, screenAngle());
+			}
 		},
 		options
 	);
-	// A turned screen swaps the axes: hold the new grip as centre.
 	const recentre = () => {
 		reference = attitude && screenAttitude(attitude, screenAngle());
 	};
+	// A turned screen swaps the axes, so it needs a new centre. The event fires
+	// while the hand is still turning, so take the first reading after the grip
+	// has had time to settle rather than the one in flight (#82 review). Until
+	// then there is no reference and tilt steers like drag.
+	const settle = () => {
+		reference = null;
+		settleUntil = performance.now() + ROTATION_SETTLE_MS;
+	};
 	(globalThis.screen as Screen | undefined)?.orientation?.addEventListener?.(
 		'change',
-		recentre,
+		settle,
 		options
 	);
-	window.addEventListener('orientationchange', recentre, options);
+	window.addEventListener('orientationchange', settle, options);
 
 	/** Centre tilt on the current attitude, asking iOS for motion first if needed. Call from a gesture. */
 	function calibrate() {
@@ -337,7 +356,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		const commands = touchCommands(
 			{
 				scheme,
-				fingers: [...fingers.values()].map((f) => ({ dx: f.x - f.x0, dy: f.y - f.y0 })),
+				fingers: [...fingers.values()].map((f) => ({
+					dx: f.x - f.x0,
+					dy: f.y - f.y0,
+					role: f.role
+				})),
 				radius,
 				tilt,
 				throttle

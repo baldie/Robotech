@@ -105,6 +105,19 @@ describe('touchCommands, drag scheme', () => {
 		expect(drag([finger(0, 0), finger(0, 400)])).toMatchObject({ throttleRate: -1, boost: false });
 		expect(drag([finger(0, 0), finger(0, -200)])).toMatchObject({ throttleRate: 1, boost: true });
 	});
+
+	it('keeps the lever a lever when the steering finger lifts (#82 review)', () => {
+		// The lever is held at boost and the steering thumb lifts: no full nose-up.
+		const leverOnly = drag([{ dx: 0, dy: -200, role: 'lever' }]);
+		expect(leverOnly).toMatchObject({ pitch: 0, yaw: 0, throttleRate: 1, boost: true });
+		// A new finger landing then steers, and the lever keeps the throttle.
+		const resumed = drag([
+			{ dx: 0, dy: -200, role: 'lever' },
+			{ dx: 55, dy: 0, role: 'steer' }
+		]);
+		expect(resumed.yaw).toBeCloseTo(0.5);
+		expect(resumed.boost).toBe(true);
+	});
 });
 
 describe('touchCommands, tilt scheme', () => {
