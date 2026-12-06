@@ -18,7 +18,8 @@
 		"format": "prettier --write .",
 		"test": "node tools/vitest.mjs run --passWithNoTests",
 		"test:watch": "node tools/vitest.mjs",
-		"ci": "rimraf dist && npm run check && npm run lint && npm test && npm run assets && npm run assets:verify && npm run build"
+		"credits:verify": "tsx tools/check-credits.ts",
+		"ci": "rimraf dist && npm run check && npm run lint && npm test && npm run assets && npm run assets:verify && npm run build && npm run credits:verify"
 	},
 	"dependencies": {
 		"@babylonjs/core": "^9.38.1"
