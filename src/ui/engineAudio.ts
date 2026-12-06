@@ -18,12 +18,52 @@ export interface EngineAudio extends Sfx {
 	update(target: number, dtMs: number): void;
 }
 
+/** One window of the master bus, linear full scale (1 = 0 dBFS). */
+export interface AudioLevel {
+	readonly peak: number;
+	readonly rms: number;
+	/** False if any sample was NaN or infinite. */
+	readonly finite: boolean;
+}
+
+/**
+ * What the headless audio check (#109, tools/release/audio-check.ts) reads as
+ * `window.__robotechAudio`. Reading costs nothing until level() is first
+ * called, which taps the master bus with an AnalyserNode.
+ */
+export interface AudioProbe {
+	/** Built URLs of every encoded loop, by file name, so the check can decode both codecs. */
+	readonly files: Readonly<Record<string, string>>;
+	/** 'none' before the launch gesture, 'refused' if the browser would not make one, else the AudioContext's state. */
+	state(): string;
+	/** The codec the loops are playing in, once they are. */
+	codec(): 'ogg' | 'aac' | null;
+	/** The live AudioParam values; null before the graph exists. */
+	params(): {
+		master: number;
+		jetGain: number;
+		jetRate: number;
+		burnerGain: number;
+		burnerRate: number;
+	} | null;
+	/** The latest window of the master bus, after the mute; null before the graph exists. */
+	level(): AudioLevel | null;
+}
+
+declare global {
+	interface Window {
+		__robotechAudio?: AudioProbe;
+	}
+}
+
 export interface EngineAudioDeps {
 	createContext(): AudioContext;
 	load(url: string): Promise<ArrayBuffer>;
 	/** Whether the browser plays Vorbis; Safari gets AAC, as the music does. */
 	ogg: boolean;
 	doc: EventTarget & { readonly hidden: boolean };
+	/** Hands out the probe for the headless audio check. */
+	expose?: (probe: AudioProbe) => void;
 }
 
 /** Seconds AudioParams take to settle on each frame's value: smooth, no zipper noise. */
@@ -39,7 +79,8 @@ function browserDeps(): EngineAudioDeps | null {
 			return response.arrayBuffer();
 		},
 		ogg: new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '',
-		doc: document
+		doc: document,
+		expose: (probe) => (window.__robotechAudio = probe)
 	};
 }
 
@@ -59,12 +100,17 @@ export function createEngineAudio(
 	const level = pickEngineLevel(search);
 	if (level === null || !deps) return silent;
 	const { createContext, load, ogg, doc } = deps;
-	const files = Promise.all([load(ogg ? jetOgg : jetAac), load(ogg ? burnerOgg : burnerAac)]);
+	const fetchPair = (vorbis: boolean) =>
+		Promise.all([load(vorbis ? jetOgg : jetAac), load(vorbis ? burnerOgg : burnerAac)]);
+	const files = fetchPair(ogg);
 	files.catch(() => {}); // reported once the graph is built
 	let ctx: AudioContext | null = null;
 	let graph: { master: GainNode; jet: GainNode; burner: GainNode } | null = null;
 	let jetRate: AudioParam | null = null;
 	let burnerRate: AudioParam | null = null;
+	let playing: 'ogg' | 'aac' | null = null;
+	let analyser: AnalyserNode | null = null;
+	let samples: Float32Array<ArrayBuffer> | null = null;
 	let thrust = 0;
 	let muted = false;
 	let refused = false;
@@ -95,11 +141,20 @@ export function createEngineAudio(
 		jet.connect(master);
 		burner.connect(master);
 		graph = { master, jet, burner };
-		files
-			.then(([a, b]) => Promise.all([c.decodeAudioData(a), c.decodeAudioData(b)]))
+		const decode = (pair: Promise<[ArrayBuffer, ArrayBuffer]>) =>
+			pair.then(([a, b]) => Promise.all([c.decodeAudioData(a), c.decodeAudioData(b)]));
+		// canPlayType is a promise the decoder does not always keep; if the
+		// chosen codec will not load or decode, try the other once (#102 review).
+		let vorbis = ogg;
+		decode(files)
+			.catch((first: unknown) => {
+				vorbis = !ogg;
+				return decode(fetchPair(vorbis)).catch(() => Promise.reject(first));
+			})
 			.then(([a, b]) => {
 				jetRate = loop(c, a, loops.jet_engine_loop, jet);
 				burnerRate = loop(c, b, loops.afterburner_loop, burner);
+				playing = vorbis ? 'ogg' : 'aac';
 				apply(0);
 			})
 			.catch((error: unknown) => console.warn('Engine sound unavailable:', error));
@@ -116,6 +171,45 @@ export function createEngineAudio(
 		set(jetRate, mix.jetRate);
 		set(burnerRate, mix.burnerRate);
 	}
+
+	deps.expose?.({
+		files: {
+			'jet_engine_loop.ogg': jetOgg,
+			'jet_engine_loop.m4a': jetAac,
+			'afterburner_loop.ogg': burnerOgg,
+			'afterburner_loop.m4a': burnerAac
+		},
+		state: () => (refused ? 'refused' : (ctx?.state ?? 'none')),
+		codec: () => playing,
+		params: () =>
+			graph && {
+				master: graph.master.gain.value,
+				jetGain: graph.jet.gain.value,
+				jetRate: jetRate?.value ?? 0,
+				burnerGain: graph.burner.gain.value,
+				burnerRate: burnerRate?.value ?? 0
+			},
+		level() {
+			if (!ctx || !graph) return null;
+			if (!analyser) {
+				analyser = ctx.createAnalyser();
+				graph.master.connect(analyser);
+			}
+			if (samples?.length !== analyser.fftSize) samples = new Float32Array(analyser.fftSize);
+			analyser.getFloatTimeDomainData(samples);
+			let peak = 0,
+				sum = 0,
+				finite = true;
+			for (const x of samples) {
+				if (!Number.isFinite(x)) finite = false;
+				else {
+					peak = Math.max(peak, Math.abs(x));
+					sum += x * x;
+				}
+			}
+			return { peak, rms: Math.sqrt(sum / samples.length), finite };
+		}
+	});
 
 	doc.addEventListener('visibilitychange', () => {
 		if (!ctx) return;
