@@ -17,6 +17,12 @@ const STAR_RADIUS = 5000;
 // Low-frequency content sampled bilinearly: 64 px reads the same as 128 at a
 // quarter of the load-time bake, which runs on the main thread (PR #59 review).
 const BACKDROP_TEXELS = 64;
+// Four vertices a star, addressed by 16-bit indices: devices without 32-bit
+// index support (OES_element_index_uint) still draw the sky (#59 review).
+const MAX_STARS = Math.floor(65535 / 4);
+// Drawn before every other transparent mesh, so the additive stars never paint
+// over an effect that happens to sort behind them (#59 review).
+const SKY_ALPHA_INDEX = Number.MIN_SAFE_INTEGER;
 
 const starVertex = /* glsl */ `
 precision highp float;
@@ -89,11 +95,12 @@ export function glintLength(brightness: number, look: SkyLook): number {
 
 function buildStars(scene: Scene, field: Starfield, look: SkyLook): Mesh {
 	const n = field.brightness.length;
+	if (n > MAX_STARS) throw new Error(`${n} stars overflow 16-bit indices (max ${MAX_STARS})`);
 	const positions = new Float32Array(n * 12),
 		colors = new Float32Array(n * 16),
 		corners = new Float32Array(n * 8),
 		stars = new Float32Array(n * 8),
-		indices = new Uint32Array(n * 6);
+		indices = new Uint16Array(n * 6);
 	const quad = [-1, -1, 1, -1, 1, 1, -1, 1];
 	for (let i = 0; i < n; i++) {
 		const b = field.brightness[i]!;
@@ -147,6 +154,7 @@ function buildStars(scene: Scene, field: Starfield, look: SkyLook): Mesh {
 	mesh.material = material;
 	mesh.infiniteDistance = true;
 	mesh.alwaysSelectAsActiveMesh = true;
+	mesh.alphaIndex = SKY_ALPHA_INDEX;
 	mesh.isPickable = false;
 	return mesh;
 }

@@ -19,42 +19,45 @@ const FRAMES = Number(process.env['CARD_FRAMES'] ?? 40);
 const browser = await chromium.launch({ args: CHROMIUM_ARGS });
 const shots: Buffer[] = [];
 const captions: string[] = [];
-for (const variant of variants) {
-	const cut = variant.lastIndexOf('=');
-	const query = variant.slice(0, cut),
-		caption = variant.slice(cut + 1);
-	captions.push(caption);
-	const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-	page.on('pageerror', (e) => console.error(`${query}: ${e.message}`));
-	await page.goto(`http://localhost:4173/?${query}`);
-	await page.waitForFunction(
-		(min) => {
-			const g = globalThis as { __robotechReady?: boolean; __robotechFrames?: number };
-			return g.__robotechReady === true && (g.__robotechFrames ?? 0) >= min;
-		},
-		FRAMES,
-		{ timeout: 180_000 }
-	);
-	// Optional "Key:ms" turn before the shot, to bring something into frame.
-	// Only roughly repeatable: under SwiftShader a frame takes ~250 ms and the
-	// step accumulator drops time on slow frames, so the same hold can land
-	// tens of degrees apart. Check the shots before using them.
-	const turn = process.env['CARD_TURN'];
-	if (turn) {
-		const [key, ms] = turn.split(':');
-		await page.locator('#scene').focus();
-		// main.ts clears held keys on window focus, which lands a moment later.
-		await page.waitForTimeout(500);
-		await page.keyboard.down(key!);
-		await page.waitForTimeout(Number(ms));
-		await page.keyboard.up(key!);
-		await page.waitForTimeout(300);
+// Closed whatever happens, so a failed variant never strands a Chromium.
+try {
+	for (const variant of variants) {
+		const cut = variant.lastIndexOf('=');
+		const query = variant.slice(0, cut),
+			caption = variant.slice(cut + 1);
+		captions.push(caption);
+		const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+		page.on('pageerror', (e) => console.error(`${query}: ${e.message}`));
+		await page.goto(`http://localhost:4173/?${query}`);
+		await page.waitForFunction(
+			(min) => {
+				const g = globalThis as { __robotechReady?: boolean; __robotechFrames?: number };
+				return g.__robotechReady === true && (g.__robotechFrames ?? 0) >= min;
+			},
+			FRAMES,
+			{ timeout: 180_000 }
+		);
+		// Optional "Key:ms" turn before the shot, to bring something into frame.
+		// Only roughly repeatable: under SwiftShader a frame takes ~250 ms and the
+		// step accumulator drops time on slow frames, so the same hold can land
+		// tens of degrees apart. Check the shots before using them.
+		const turn = process.env['CARD_TURN'];
+		if (turn) {
+			const [key, ms] = turn.split(':');
+			await page.locator('#scene').focus();
+			// main.ts clears held keys on window focus, which lands a moment later.
+			await page.waitForTimeout(500);
+			await page.keyboard.down(key!);
+			await page.waitForTimeout(Number(ms));
+			await page.keyboard.up(key!);
+			await page.waitForTimeout(300);
+		}
+		shots.push(await page.locator('#scene').screenshot());
+		await page.close();
 	}
-	shots.push(await page.locator('#scene').screenshot());
-	await page.close();
+} finally {
+	await browser.close();
 }
-
-await browser.close();
 
 // Composed with sharp rather than a second page: a page that wide is past what
 // headless Chromium will screenshot under SwiftShader.

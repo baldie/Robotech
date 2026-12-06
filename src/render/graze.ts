@@ -43,6 +43,11 @@ export function createGrazeFeedback(
 		mesh.setEnabled(false);
 		return { mesh, born: -Infinity, size: 1 };
 	});
+	// Compile the spark shader once the first frame is out, so the first hit
+	// does not stall on it (#57 review) and the first frame does not wait for it.
+	scene.onAfterRenderObservable.addOnce(() => {
+		void hot.forceCompilationAsync(sparks[0]!.mesh).catch(() => undefined);
+	});
 	let next = 0;
 	let outlines: Mesh[] | null = null;
 

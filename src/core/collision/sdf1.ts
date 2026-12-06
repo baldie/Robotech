@@ -77,3 +77,15 @@ export const sdf1Proxies: readonly Box[] = [
 	span(-558, -487, 28, 70, -34, 40),
 	span(-532, -500, 70, 158, -14, 11)
 ];
+
+/**
+ * The same hull with the breach notch filled: the chest as solid as it looks.
+ * The notch only opens once the intruder has gone in (the mission's entry
+ * phase); before that a craft could push 8 m into the visible chest through it
+ * (#57 review). The plug's face is the notch's front, x -435, just proud of
+ * the portal plane, so the craft stops short of the trigger.
+ */
+export const sdf1SealedProxies: readonly Box[] = [
+	...sdf1Proxies,
+	span(-450, -435, -47, 7, -37, 37)
+];

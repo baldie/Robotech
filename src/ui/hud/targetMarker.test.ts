@@ -37,4 +37,17 @@ describe('placeMarker', () => {
 		expect(p.kind).toBe('arrow');
 		expect(p.y).toBeGreaterThan(0.9);
 	});
+
+	it('aims in pixels, not normalised units, on a wide screen', () => {
+		// Up and to the right by equal NDC amounts is 29.4 degrees above
+		// horizontal on a 16:9 screen, not 45.
+		const p = placeMarker({ x: 1.5, y: 1.5, behind: false }, 16 / 9);
+		expect(p.kind).toBe('arrow');
+		expect(p.angle).toBeCloseTo((Math.atan2(-1, 16 / 9) * 180) / Math.PI, 6);
+	});
+
+	it('aims in pixels on a portrait screen', () => {
+		const p = placeMarker({ x: 2, y: -1, behind: false }, 9 / 16);
+		expect(p.angle).toBeCloseTo((Math.atan2(1, 2 * (9 / 16)) * 180) / Math.PI, 6);
+	});
 });
