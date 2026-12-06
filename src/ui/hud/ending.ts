@@ -1,3 +1,4 @@
+import type { InputDevice } from '../../core/input/intent';
 import { endingVisual } from '../../core/mission/sequencer';
 import { replayPrompt } from './replay';
 
@@ -19,7 +20,7 @@ export function createEnding(parent: HTMLElement) {
 	let opacities = '';
 	return {
 		/** `msSinceEnd` is null while the run is still going. */
-		update(msSinceEnd: number | null, pad = false) {
+		update(msSinceEnd: number | null, device: InputDevice = 'mouse') {
 			const ended = msSinceEnd !== null;
 			const visual = ended ? endingVisual(msSinceEnd) : { flash: 0, black: 0, prompt: false };
 			const next = visual.flash.toFixed(3) + ' ' + visual.black.toFixed(3);
@@ -29,7 +30,7 @@ export function createEnding(parent: HTMLElement) {
 				black.style.opacity = visual.black.toFixed(3);
 			}
 			document.body.classList.toggle('ended', ended);
-			const text = visual.prompt ? replayPrompt(pad) : '';
+			const text = visual.prompt ? replayPrompt(device) : '';
 			if (prompt.textContent !== text) prompt.textContent = text;
 		}
 	};
