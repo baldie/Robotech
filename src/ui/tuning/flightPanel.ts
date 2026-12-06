@@ -1,0 +1,81 @@
+import { defaultTuning, type FlightTuning } from '../../core/flight/model';
+
+export type Settings = { -readonly [K in keyof FlightTuning]: FlightTuning[K] } & { lag: number };
+
+export function mountPanel(settings: Settings, reset: () => void) {
+	const panel = document.createElement('section');
+	panel.id = 'tuning';
+	panel.hidden = true;
+	panel.setAttribute('aria-label', 'Flight tuning');
+	const heading = document.createElement('h2');
+	heading.textContent = 'Flight tuning';
+	panel.append(heading);
+	const button = document.createElement('button');
+	button.textContent = 'Tune flight';
+	button.setAttribute('aria-controls', panel.id);
+	button.setAttribute('aria-expanded', 'false');
+	button.onclick = () => {
+		panel.hidden = !panel.hidden;
+		button.setAttribute('aria-expanded', String(!panel.hidden));
+	};
+	document.querySelector('nav')!.prepend(button);
+	document.body.append(panel);
+	const preset = document.createElement('select');
+	const presetLabel = document.createElement('label');
+	presetLabel.textContent = 'Handling preset';
+	presetLabel.append(preset);
+	panel.append(presetLabel);
+	for (const name of ['Baseline', 'Tighter camera', 'Custom']) {
+		const option = new Option(name, name);
+		option.disabled = name === 'Custom';
+		preset.add(option);
+	}
+	const refresh: Array<() => void> = [];
+	function slider(
+		key: keyof Settings,
+		label: string,
+		unit: string,
+		min: number,
+		max: number,
+		step: number
+	) {
+		const row = document.createElement('label');
+		row.textContent = label;
+		const value = document.createElement('output');
+		const input = document.createElement('input');
+		input.type = 'range';
+		input.min = String(min);
+		input.max = String(max);
+		input.step = String(step);
+		input.setAttribute('aria-label', label);
+		row.append(value, input);
+		panel.append(row);
+		refresh.push(() => {
+			input.value = String(settings[key]);
+			value.value = settings[key] + ' ' + unit;
+			input.setAttribute('aria-valuetext', value.value);
+		});
+		input.oninput = () => {
+			settings[key] = input.valueAsNumber;
+			if (key === 'minSpeed') settings.maxSpeed = Math.max(settings.minSpeed, settings.maxSpeed);
+			if (key === 'maxSpeed') settings.minSpeed = Math.min(settings.minSpeed, settings.maxSpeed);
+			settings.boostSpeed = Math.max(settings.maxSpeed, settings.boostSpeed);
+			preset.value = 'Custom';
+			refresh.forEach((fn) => fn());
+		};
+	}
+	slider('pitchRate', 'Pitch', '°/s', 15, 240, 1);
+	slider('yawRate', 'Yaw', '°/s', 15, 240, 1);
+	slider('rollRate', 'Roll', '°/s', 30, 360, 1);
+	slider('minSpeed', 'Minimum cruise', 'm/s', 0, 200, 1);
+	slider('maxSpeed', 'Maximum cruise', 'm/s', 40, 320, 1);
+	slider('boostSpeed', 'Boost speed', 'm/s', 40, 480, 1);
+	slider('response', 'Speed response', 's', 0.02, 1, 0.01);
+	slider('lag', 'Camera response', 's', 0.01, 0.5, 0.01);
+	preset.onchange = () => {
+		Object.assign(settings, defaultTuning, { lag: preset.value === 'Baseline' ? 0.12 : 0.05 });
+		refresh.forEach((fn) => fn());
+		reset();
+	};
+	refresh.forEach((fn) => fn());
+}

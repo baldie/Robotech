@@ -1,7 +1,8 @@
 import { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { createScene } from './scene';
 
 /**
@@ -19,6 +20,12 @@ import { createScene } from './scene';
  * `src/main.ts` — see `src/main.test.ts` for why that one is pinned on source
  * text instead.
  */
+// NullEngine has neither a GPU cube texture nor a browser asset transport.
+vi.mock('./environment', () => ({ neutralEnvironment: () => null }));
+vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
+	...(await original<object>()),
+	ImportMeshAsync: async (url: string, scene: Scene) => ({ meshes: [new Mesh(url, scene)] })
+}));
 let engine: NullEngine;
 
 beforeEach(() => {
@@ -31,7 +38,7 @@ afterEach(() => {
 
 describe('createScene', () => {
 	it('configures a skeleton that arrives after the scene is built', async () => {
-		const game = createScene(engine, canvas());
+		const game = await createScene(engine);
 
 		// Switched off before the scene is told about it, so this holds whether
 		// Babylon notifies synchronously or - as it does today - a macrotask later.
@@ -45,41 +52,32 @@ describe('createScene', () => {
 		game.dispose();
 	});
 
-	it('builds, steps and renders the real scene while doing it', () => {
-		const game = createScene(engine, canvas());
+	it('builds, steps and renders the flight scene while doing it', async () => {
+		const game = await createScene(engine);
 
 		// Without this, the two tests above could pass against a scene that threw
 		// halfway through being built. This is the evidence that what they are
 		// asserting about is the scene the game actually runs.
-		expect(game.scene.meshes.map((mesh) => mesh.name).sort()).toEqual(['block', 'ground']);
-		expect(game.scene.activeCamera?.name).toBe('camera');
-		game.step();
-		game.render();
+		expect(game.scene.meshes.map((mesh) => mesh.name)).toEqual(
+			expect.arrayContaining([
+				'/assets/vermillion/slice/scene.gltf',
+				'/assets/sdf1/slice/scene.gltf',
+				'stars'
+			])
+		);
+		expect(game.scene.activeCamera?.name).toBe('chase');
+		const pose = {
+			position: { x: 0, y: 0, z: 0 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			speed: 120
+		};
+		game.render(pose, {
+			eye: { x: 0, y: 8, z: -32 },
+			target: pose.position,
+			up: { x: 0, y: 1, z: 0 },
+			boomOrientation: pose.orientation
+		});
 
 		game.dispose();
 	});
 });
-
-/**
- * The canvas `createScene` wants, which it turns out nothing reads.
- *
- * `camera.attachControl(canvas, true)` is the only line in `createScene` that
- * takes it, and in Babylon 9 that parameter is named `ignored` and kept for
- * backward compatibility: the inputs attach through the engine's input element,
- * which a `NullEngine` does not have. So rather than hand-build a DOM stub whose
- * members would be a guess, this throws on **any** property access — if a future
- * Babylon starts reading the canvas, this test says which property it wanted
- * instead of silently handing it `undefined`.
- */
-function canvas(): HTMLCanvasElement {
-	const refuse = (property: string | symbol): never => {
-		throw new Error(
-			`createScene read '${String(property)}' off the canvas, which this test only ` +
-				`pretends to supply. Give the stub that member, or run this test in a DOM.`
-		);
-	};
-	return new Proxy(
-		{},
-		{ get: (_target, property) => refuse(property), has: (_target, property) => refuse(property) }
-	) as HTMLCanvasElement;
-}
