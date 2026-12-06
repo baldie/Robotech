@@ -339,18 +339,26 @@ export async function simplifyTo(
  * Declares a geometry compression extension on the document. Both encoders run
  * at write time, so the `NodeIO` doing the writing needs their dependencies
  * registered — see `createIO` in run.ts.
+ *
+ * `positionBits` overrides the library's 14-bit position quantization. Both
+ * encoders quantize against each primitive's own bounding box, so the error is
+ * a fixed fraction of the part's size and grows with any scale applied later.
+ * Omitted, the library default applies, which keeps every existing output
+ * byte-identical.
  */
 export async function compressGeometry(
 	doc: Document,
-	mode: 'draco' | 'meshopt' | 'none'
+	mode: 'draco' | 'meshopt' | 'none',
+	positionBits?: number
 ): Promise<void> {
 	if (mode === 'none' || countPrimitives(doc) === 0) return;
+	const bits = positionBits === undefined ? {} : { quantizePosition: positionBits };
 	if (mode === 'draco') {
-		await doc.transform(draco());
+		await doc.transform(draco(bits));
 		return;
 	}
 	await MeshoptEncoder.ready;
-	await doc.transform(meshopt({ encoder: MeshoptEncoder }));
+	await doc.transform(meshopt({ encoder: MeshoptEncoder, ...bits }));
 }
 
 /** Animation channels across every clip in the document. */

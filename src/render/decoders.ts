@@ -62,7 +62,7 @@ export const DECODER_BASE = '/decoders';
  *
  * Draco needs three: the WebAssembly glue, the binary it loads, and the
  * pure-JavaScript build Babylon falls back to where WebAssembly is unavailable.
- * Only the hero slice needs Draco, and only the rig needs meshopt — meshopt is
+ * The hero and SDF-1 slices need Draco, and only the rig needs meshopt — meshopt is
  * configured anyway, because the alternative is discovering it on the day
  * something loads the rig.
  */

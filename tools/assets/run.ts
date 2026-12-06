@@ -96,15 +96,15 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  *   - `public/decoders/` - 801,717 bytes committed and deployed, of which
  *     `draco_wasm_wrapper_gltf.js` (58,569) plus `draco_decoder_gltf.wasm`
  *     (192,420) = **250,989 bytes are mandatory**, because `vermillion/slice`
- *     is `compress: 'draco'` and the hero cannot be drawn without them. On a
- *     browser without WebAssembly it is `draco_decoder_gltf.js` (512,600)
- *     instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
+ *     and `sdf1/slice` are `compress: 'draco'` and neither can be drawn
+ *     without them. On a browser without WebAssembly it is
+ *     `draco_decoder_gltf.js` (512,600) instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
  *     meshopt, and the rig is outside the slice.
- *   - `public/assets/manifest.json` - 5,104 bytes, fetched to find the models,
+ *   - `public/assets/manifest.json` - 5,127 bytes, fetched to find the models,
  *     and uncounted by the check that reads it.
  *
- * So 7,641,869 budgeted is 7,897,962 bytes (7.90 MB) actually fetched, or
- * 8,159,573 (8.16 MB) on the non-WebAssembly path. The 10,000,000 budget is
+ * So 6,960,638 budgeted is 7,216,754 bytes (7.22 MB) actually fetched, or
+ * 7,478,365 (7.48 MB) on the non-WebAssembly path. The 10,000,000 budget is
  * not breached either way - this is a scope-of-claim note, not a finding, and
  * the logic is deliberately left alone. `Decisions/0006` already commits to
  * the inverse rule ("Nothing should report deployed weight as though it were
@@ -197,7 +197,7 @@ async function processVariant(
 	const scaleFactor = await normaliseScale(doc, model.realWorldLength);
 	await centrePivot(doc, settings.pivot);
 	await compressTextures(doc, settings.textureCompress);
-	await compressGeometry(doc, settings.compress);
+	await compressGeometry(doc, settings.compress, settings.positionBits);
 	const findings = checkOutput(doc, model, settings, source, scaleFactor);
 
 	// Start clean so files from an earlier run (or config) never linger.

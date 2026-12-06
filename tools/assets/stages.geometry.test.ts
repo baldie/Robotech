@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { Document } from '@gltf-transform/core';
 import type { GLTF, NodeIO, Primitive } from '@gltf-transform/core';
 import { getBounds } from '@gltf-transform/functions';
+import draco3d from 'draco3dgltf';
+import { MeshoptDecoder } from 'meshoptimizer';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createIO } from './run';
 import {
@@ -272,6 +274,58 @@ describe('compressGeometry', () => {
 		expect(doc.getRoot().listExtensionsUsed()).toHaveLength(0);
 		expect(await digest(doc)).toBe(before);
 	});
+
+	// The SDF-1 is a 1,210 m object (and #79 may scale it 5x), so the library's
+	// 14-bit default would leave a 750 m part on a 4.6 cm grid. A vertex at
+	// x = 2e-5 on a unit-wide primitive sits between the 14-bit grid
+	// (1/16383 = 6.1e-5) and the 16-bit one (1/65535 = 1.5e-5): only 16 bits
+	// land it within half a 16-bit step. Order-independent on purpose, because
+	// Draco reorders vertices.
+	for (const mode of ['draco', 'meshopt'] as const) {
+		it(`quantizes positions to the requested bits with ${mode}`, async () => {
+			const fine = 2e-5;
+			const nearest = async (bits: number | undefined): Promise<number> => {
+				const doc = new Document();
+				const buffer = doc.createBuffer();
+				const position = doc
+					.createAccessor()
+					.setType('VEC3')
+					.setBuffer(buffer)
+					.setArray(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, fine, 0, 1, 1, 1, 1, 0, 1, 1]));
+				const indices = doc
+					.createAccessor()
+					.setType('SCALAR')
+					.setBuffer(buffer)
+					.setArray(new Uint16Array([0, 1, 2, 3, 4, 5]));
+				const prim = doc.createPrimitive().setAttribute('POSITION', position).setIndices(indices);
+				doc.createScene().addChild(doc.createNode().setMesh(doc.createMesh().addPrimitive(prim)));
+				await compressGeometry(doc, mode, bits);
+				const glb = await io.writeBinary(doc);
+				await MeshoptDecoder.ready;
+				const reader = (await createIO()).registerDependencies({
+					'draco3d.decoder': await draco3d.createDecoderModule(),
+					'meshopt.decoder': MeshoptDecoder
+				});
+				const back = await reader.readBinary(glb);
+				let best = Infinity;
+				for (const node of back.getRoot().listNodes()) {
+					const p = node.getMesh()?.listPrimitives()[0]?.getAttribute('POSITION');
+					if (!p) continue;
+					// Quantized meshopt output dequantizes through the node transform,
+					// so compare world-space x.
+					const world = node.getWorldMatrix();
+					const element = [0, 0, 0];
+					for (let i = 0; i < p.getCount(); i++) {
+						p.getElement(i, element);
+						best = Math.min(best, Math.abs(element[0]! * world[0] + world[12] - fine));
+					}
+				}
+				return best;
+			};
+			expect(await nearest(16)).toBeLessThan(0.5 / 65535);
+			expect(await nearest(undefined)).toBeGreaterThan(0.5 / 65535);
+		});
+	}
 
 	it('adds no extension to a document with no geometry', async () => {
 		const doc = new Document();
