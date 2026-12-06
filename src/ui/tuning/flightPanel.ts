@@ -1,3 +1,4 @@
+import type { GrazeTuning } from '../../core/collision/graze';
 import { defaultTuning, type FlightTuning } from '../../core/flight/model';
 
 export type Settings = { -readonly [K in keyof FlightTuning]: FlightTuning[K] } & { lag: number };
@@ -78,4 +79,51 @@ export function mountPanel(settings: Settings, reset: () => void) {
 		reset();
 	};
 	refresh.forEach((fn) => fn());
+}
+
+/** Graze feel, appended to the flight panel: shake, nose deflection and the proxy overlay. */
+export function mountGrazePanel(tuning: GrazeTuning, showProxies: (visible: boolean) => void) {
+	const panel = document.querySelector<HTMLElement>('#tuning')!;
+	const heading = document.createElement('h2');
+	heading.textContent = 'Hull graze';
+	panel.append(heading);
+	function slider(
+		key: 'shakePerSpeed' | 'maxShake' | 'shakeDecay' | 'deflectRate',
+		label: string,
+		unit: string,
+		max: number,
+		step: number
+	) {
+		const row = document.createElement('label');
+		row.textContent = label;
+		const value = document.createElement('output');
+		const input = document.createElement('input');
+		input.type = 'range';
+		input.min = '0';
+		input.max = String(max);
+		input.step = String(step);
+		input.value = String(tuning[key]);
+		input.setAttribute('aria-label', label);
+		const refresh = () => {
+			value.value = tuning[key] + ' ' + unit;
+			input.setAttribute('aria-valuetext', value.value);
+		};
+		input.oninput = () => {
+			tuning[key] = input.valueAsNumber;
+			refresh();
+		};
+		refresh();
+		row.append(value, input);
+		panel.append(row);
+	}
+	slider('shakePerSpeed', 'Shake per impact speed', 'm per m/s', 0.03, 0.001);
+	slider('maxShake', 'Maximum shake', 'm', 6, 0.1);
+	slider('shakeDecay', 'Shake decay', 's', 1, 0.01);
+	slider('deflectRate', 'Nose deflect off hull', '°/s', 1080, 10);
+	const row = document.createElement('label');
+	const toggle = document.createElement('input');
+	toggle.type = 'checkbox';
+	toggle.onchange = () => showProxies(toggle.checked);
+	row.append(toggle, ' Show collision proxies');
+	panel.append(row);
 }

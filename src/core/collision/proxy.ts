@@ -1,0 +1,137 @@
+import { rotateVector, type Quat, type Vec3 } from '../flight/model';
+
+/**
+ * An oriented box: a collision proxy standing in for part of a hull. The
+ * renderer never sees these; they are cheap stand-ins for a mesh that would be
+ * far too expensive (and too jagged to slide along) to collide against.
+ */
+export interface Box {
+	center: Vec3;
+	/** Half the box's size along each of its local axes, in metres. */
+	half: Vec3;
+	/** Rotates box-local vectors into world space. */
+	orientation: Quat;
+}
+
+export interface PushOut {
+	position: Vec3;
+	/** Unit direction the sphere was pushed in, away from the hull. */
+	normal: Vec3;
+	depth: number;
+}
+
+export interface Sweep {
+	position: Vec3;
+	/** Unit direction of the total push, or null if the sweep touched nothing. */
+	normal: Vec3 | null;
+}
+
+const IDENTITY: Quat = { x: 0, y: 0, z: 0, w: 1 };
+const AXES = ['x', 'y', 'z'] as const;
+/** Resolution passes per query. Enough for a sphere wedged where boxes meet. */
+const PASSES = 4;
+
+export function box(center: Vec3, half: Vec3, orientation: Quat = IDENTITY): Box {
+	return { center, half, orientation };
+}
+
+function conjugate(q: Quat): Quat {
+	return { x: -q.x, y: -q.y, z: -q.z, w: q.w };
+}
+
+/** Drops negative zero so results compare cleanly. */
+function tidy(v: Vec3): Vec3 {
+	return { x: v.x + 0, y: v.y + 0, z: v.z + 0 };
+}
+
+/** Moves `p` out of one box to `radius` from its surface; returns p if clear. */
+function resolve(b: Box, p: Vec3, radius: number): Vec3 {
+	const local = rotateVector(conjugate(b.orientation), {
+		x: p.x - b.center.x,
+		y: p.y - b.center.y,
+		z: p.z - b.center.z
+	});
+	const closest = {
+		x: Math.max(-b.half.x, Math.min(b.half.x, local.x)),
+		y: Math.max(-b.half.y, Math.min(b.half.y, local.y)),
+		z: Math.max(-b.half.z, Math.min(b.half.z, local.z))
+	};
+	const away = { x: local.x - closest.x, y: local.y - closest.y, z: local.z - closest.z };
+	const distance = Math.hypot(away.x, away.y, away.z);
+	let target: Vec3;
+	if (distance > 0) {
+		if (distance >= radius) return p;
+		const scale = radius / distance;
+		target = {
+			x: closest.x + away.x * scale,
+			y: closest.y + away.y * scale,
+			z: closest.z + away.z * scale
+		};
+	} else {
+		// The centre is inside: leave through the nearest face.
+		let axis: (typeof AXES)[number] = 'x';
+		for (const a of AXES) {
+			if (b.half[a] - Math.abs(local[a]) < b.half[axis] - Math.abs(local[axis])) axis = a;
+		}
+		target = { ...local };
+		target[axis] = (local[axis] < 0 ? -1 : 1) * (b.half[axis] + radius);
+	}
+	const world = rotateVector(b.orientation, target);
+	return { x: b.center.x + world.x, y: b.center.y + world.y, z: b.center.z + world.z };
+}
+
+/**
+ * Pushes a sphere at `p` clear of every box. Returns null when it already was.
+ */
+export function pushOut(boxes: readonly Box[], p: Vec3, radius: number): PushOut | null {
+	let position = p;
+	for (let pass = 0; pass < PASSES; pass++) {
+		const before = position;
+		for (const b of boxes) position = resolve(b, position, radius);
+		if (before === position) break;
+	}
+	if (position === p) return null;
+	const d = { x: position.x - p.x, y: position.y - p.y, z: position.z - p.z };
+	const depth = Math.hypot(d.x, d.y, d.z);
+	if (depth === 0) return null;
+	return {
+		position: tidy(position),
+		normal: tidy({ x: d.x / depth, y: d.y / depth, z: d.z / depth }),
+		depth
+	};
+}
+
+/**
+ * Moves a sphere from `from` to `to`, resolving against the boxes in substeps
+ * no longer than half its radius. A centre that moves at most a radius per
+ * substep cannot cross the middle of any box from outside, so the push always
+ * goes back the way it came: no tunnelling at any speed. Motion along the
+ * surface survives each push, which is what makes the sphere slide.
+ */
+export function sweep(boxes: readonly Box[], from: Vec3, to: Vec3, radius: number): Sweep {
+	const delta = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+	const steps = Math.max(1, Math.ceil(Math.hypot(delta.x, delta.y, delta.z) / (radius / 2)));
+	let position = from;
+	const pushed = { x: 0, y: 0, z: 0 };
+	for (let i = 0; i < steps; i++) {
+		// Each substep carries the moves so far, so earlier pushes are kept.
+		const next = {
+			x: position.x + delta.x / steps,
+			y: position.y + delta.y / steps,
+			z: position.z + delta.z / steps
+		};
+		const hit = pushOut(boxes, next, radius);
+		position = hit ? hit.position : next;
+		if (hit) {
+			pushed.x += hit.position.x - next.x;
+			pushed.y += hit.position.y - next.y;
+			pushed.z += hit.position.z - next.z;
+		}
+	}
+	const length = Math.hypot(pushed.x, pushed.y, pushed.z);
+	if (length === 0) return { position: to, normal: null };
+	return {
+		position: tidy(position),
+		normal: tidy({ x: pushed.x / length, y: pushed.y / length, z: pushed.z / length })
+	};
+}

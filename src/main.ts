@@ -3,9 +3,12 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { advance, createAccumulator, STEP_MS } from './core/loop';
 import { defaultTuning, type FlightState } from './core/flight/model';
 import { createArcadeModel } from './core/flight/arcade';
+import { createGraze, defaultGrazeTuning } from './core/collision/graze';
+import { sdf1Proxies } from './core/collision/sdf1';
 import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chase';
 import { createFlightInput } from './render/devices/flightInput';
 import { createScene } from './render/scene';
+import { createGrazeFeedback } from './render/graze';
 import { startMusic } from './ui/music';
 import { createReadySignal } from './ui/ready';
 
@@ -28,6 +31,9 @@ const game = await createScene(engine).catch((error: unknown) => {
 	throw error;
 });
 loading.remove();
+const grazeTuning = { ...defaultGrazeTuning };
+const collide = createGraze(sdf1Proxies, grazeTuning);
+const graze = createGrazeFeedback(game.scene, sdf1Proxies, grazeTuning);
 const frame = createReadySignal(window);
 const input = createFlightInput(canvas);
 function spawn(): FlightState {
@@ -48,6 +54,7 @@ function reset() {
 	camera = null;
 	accumulator = createAccumulator();
 	input.reset();
+	graze.reset();
 	discardDelta = true;
 }
 document.querySelector('#reset')!.addEventListener('click', () => {
@@ -55,7 +62,10 @@ document.querySelector('#reset')!.addEventListener('click', () => {
 	canvas.focus({ preventScroll: true });
 });
 if (import.meta.env.DEV || import.meta.env.VITE_FLIGHT_REVIEW === '1') {
-	void import('./ui/tuning/flightPanel').then(({ mountPanel }) => mountPanel(settings, reset));
+	void import('./ui/tuning/flightPanel').then(({ mountPanel, mountGrazePanel }) => {
+		mountPanel(settings, reset);
+		mountGrazePanel(grazeTuning, graze.showProxies);
+	});
 }
 function suspend() {
 	input.clear();
@@ -79,11 +89,13 @@ engine.runRenderLoop(() => {
 	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
 		previous = current;
-		current = fly(current, input.sampleStep(STEP_MS), STEP_MS);
+		const moved = collide(current, fly(current, input.sampleStep(STEP_MS), STEP_MS), STEP_MS);
+		current = moved.state;
+		if (moved.contact) graze.contact(moved.contact);
 	}
 	const pose = interpolatePose(previous, current, accumulator.carry / STEP_MS);
 	camera = chaseCamera(pose, camera, dt, settings.lag);
-	game.render(pose, camera);
+	game.render(pose, graze.frame(camera, dt));
 	frame();
 	show(speed, String(Math.round(current.speed)));
 	show(throttle, Math.round(input.throttle * 100) + '%');

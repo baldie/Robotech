@@ -1,0 +1,109 @@
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3, Quaternion } from '@babylonjs/core/Maths/math';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { Scene } from '@babylonjs/core/scene';
+import type { ChaseView } from '../core/camera/chase';
+import { shakeFor, type Contact, type GrazeTuning } from '../core/collision/graze';
+import type { Box } from '../core/collision/proxy';
+import { createShake, kick, settle, shakeView } from '../core/collision/shake';
+
+/** What a graze looks like: a camera jolt and a trail of hot flashes on the hull. */
+export interface GrazeFeedback {
+	contact(contact: Contact): void;
+	/** Advances the effects by a display frame and returns the view to render. */
+	frame(view: ChaseView, dtMs: number): ChaseView;
+	showProxies(visible: boolean): void;
+	reset(): void;
+}
+
+const SPARKS = 10;
+const SPARK_MS = 260;
+/** A continuous scrape lays a flash this often, so it reads as a trail. */
+const SPARK_INTERVAL_MS = 45;
+
+export function createGrazeFeedback(
+	scene: Scene,
+	proxies: readonly Box[],
+	tuning: GrazeTuning
+): GrazeFeedback {
+	let shake = createShake();
+	let clock = 0;
+	let lastSpark = -Infinity;
+	const hot = new StandardMaterial('Graze spark', scene);
+	hot.disableLighting = true;
+	hot.emissiveColor = new Color3(1, 0.72, 0.38);
+	hot.diffuseColor = Color3.Black();
+	hot.specularColor = Color3.Black();
+	const sparks = Array.from({ length: SPARKS }, (_, i) => {
+		const mesh = CreateSphere('Graze spark ' + i, { diameter: 1, segments: 6 }, scene);
+		mesh.material = hot;
+		mesh.isPickable = false;
+		mesh.setEnabled(false);
+		return { mesh, born: -Infinity, size: 1 };
+	});
+	let next = 0;
+	let outlines: Mesh[] | null = null;
+
+	function hide() {
+		for (const spark of sparks) spark.mesh.setEnabled(false);
+	}
+
+	return {
+		contact(contact) {
+			shake = kick(shake, shakeFor(contact, tuning));
+			const hard = contact.impactSpeed > 40;
+			if (!hard && clock - lastSpark < SPARK_INTERVAL_MS) return;
+			lastSpark = clock;
+			const spark = sparks[next]!;
+			next = (next + 1) % SPARKS;
+			spark.born = clock;
+			spark.size = 2.5 + Math.min(6, contact.impactSpeed * 0.03);
+			spark.mesh.position.set(contact.point.x, contact.point.y, contact.point.z);
+			spark.mesh.setEnabled(true);
+		},
+		frame(view, dtMs) {
+			clock += dtMs;
+			shake = settle(shake, dtMs, tuning.shakeDecay);
+			for (const spark of sparks) {
+				if (!spark.mesh.isEnabled()) continue;
+				const age = (clock - spark.born) / SPARK_MS;
+				if (age >= 1) {
+					spark.mesh.setEnabled(false);
+					continue;
+				}
+				// Flares fast, then shrinks away as it cools.
+				spark.mesh.scaling.setAll(spark.size * (age < 0.15 ? age / 0.15 : 1 - (age - 0.15) / 0.85));
+				spark.mesh.visibility = 1 - age;
+			}
+			return shakeView(shake, view);
+		},
+		showProxies(visible) {
+			if (!outlines && visible) {
+				const wire = new StandardMaterial('Collision proxy', scene);
+				wire.wireframe = true;
+				wire.disableLighting = true;
+				wire.emissiveColor = new Color3(0.2, 1, 0.45);
+				outlines = proxies.map((proxy, i) => {
+					const mesh = CreateBox(
+						'Collision proxy ' + i,
+						{ width: proxy.half.x * 2, height: proxy.half.y * 2, depth: proxy.half.z * 2 },
+						scene
+					);
+					const { center: c, orientation: q } = proxy;
+					mesh.position.set(c.x, c.y, c.z);
+					mesh.rotationQuaternion = new Quaternion(q.x, q.y, q.z, q.w);
+					mesh.material = wire;
+					mesh.isPickable = false;
+					return mesh;
+				});
+			}
+			for (const mesh of outlines ?? []) mesh.setEnabled(visible);
+		},
+		reset() {
+			shake = createShake();
+			hide();
+		}
+	};
+}
