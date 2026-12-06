@@ -117,6 +117,8 @@ export function createIntroOverlay(
 			prompt.textContent = message;
 		},
 		ready() {
+			// The inline fallback in index.html may have hidden it on a false alarm.
+			bar.hidden = false;
 			this.progress(1);
 			root.classList.add('ready');
 			prompt.textContent = launchPrompt(inUse, scheme());

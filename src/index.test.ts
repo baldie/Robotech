@@ -83,15 +83,25 @@ function fallbackScript(): string {
 	return code!;
 }
 
+const ORIGIN = 'https://robotech.example';
+interface FakeError {
+	target: unknown;
+	filename?: string;
+	message?: string;
+}
+/** An uncaught error from our own bundle. */
+const OWN_THROW = { filename: `${ORIGIN}/assets/index-abc.js`, message: 'Uncaught Error: boom' };
+const OWN_SCRIPT = { tagName: 'SCRIPT', src: `${ORIGIN}/assets/index-abc.js` };
 interface Line {
 	textContent: string;
 	hidden?: boolean;
 }
 /** Runs the fallback against a fake page and returns its error listener. */
 function armFallback(nodes: { prompt?: Line; bar?: Line; loading?: Line }) {
-	let listener: ((event: { target: unknown }) => void) | null = null;
+	let listener: ((event: FakeError) => void) | null = null;
 	let capture = false;
 	const window = {
+		location: { origin: ORIGIN },
 		addEventListener(type: string, fn: typeof listener, useCapture: boolean) {
 			if (type === 'error') [listener, capture] = [fn, useCapture];
 		}
@@ -109,7 +119,8 @@ function armFallback(nodes: { prompt?: Line; bar?: Line; loading?: Line }) {
 	expect(listener).not.toBeNull();
 	// Capture, or a <script> 404 (which does not bubble) never reaches window.
 	expect(capture).toBe(true);
-	return (target: unknown) => listener!({ target });
+	return (target: unknown, extra: Omit<FakeError, 'target'> = OWN_THROW) =>
+		listener!({ target, ...extra });
 }
 
 describe('a load that fails before the game can say so (#115)', () => {
@@ -136,7 +147,7 @@ describe('a load that fails before the game can say so (#115)', () => {
 	});
 
 	it('says the game could not load when the bundle 404s or throws', () => {
-		for (const target of [{ tagName: 'SCRIPT' }, {}]) {
+		for (const target of [OWN_SCRIPT, {}]) {
 			const prompt = { textContent: LOADING_PROMPT };
 			const bar = { textContent: '', hidden: false };
 			armFallback({ prompt, bar })(target);
@@ -161,7 +172,28 @@ describe('a load that fails before the game can say so (#115)', () => {
 
 	it('uses the loading line when ?intro=0 removed the title', () => {
 		const loading = { textContent: 'Loading Veritech and SDF-1…' };
-		armFallback({ loading })({ tagName: 'SCRIPT' });
+		armFallback({ loading })(OWN_SCRIPT);
 		expect(loading.textContent).toBe(LOAD_FAILED);
+	});
+
+	it("ignores errors that are not the game's: extensions, third-party scripts, ResizeObserver (#119 review)", () => {
+		const cases: [unknown, Omit<FakeError, 'target'>][] = [
+			// A page-injecting extension throws in the main world.
+			[{}, { filename: 'chrome-extension://abc/inject.js', message: 'Uncaught TypeError: x' }],
+			// A blocked third-party <script> (e.g. the Vercel preview toolbar).
+			[{ tagName: 'SCRIPT', src: 'https://vercel.live/_next-live/feedback/feedback.js' }, {}],
+			// The benign loop notice, which carries no filename at all.
+			[
+				{},
+				{ filename: '', message: 'ResizeObserver loop completed with undelivered notifications.' }
+			]
+		];
+		for (const [target, extra] of cases) {
+			const prompt = { textContent: LOADING_PROMPT };
+			const bar = { textContent: '', hidden: false };
+			armFallback({ prompt, bar })(target, extra);
+			expect(prompt.textContent).toBe(LOADING_PROMPT);
+			expect(bar.hidden).toBe(false);
+		}
 	});
 });

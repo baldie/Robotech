@@ -77,8 +77,14 @@
 			window.addEventListener(
 				'error',
 				function (event) {
+					// Only the game's own scripts count: an extension's error, a blocked
+					// third-party script or a ResizeObserver notice must not tell a
+					// friend the game failed (#119 review).
+					var origin = window.location.origin + '/';
 					var target = event.target;
-					if (target && target.tagName && target.tagName !== 'SCRIPT') return;
+					var url =
+						target && target.tagName ? target.tagName === 'SCRIPT' && target.src : event.filename;
+					if (typeof url !== 'string' || url.indexOf(origin) !== 0) return;
 					var prompt = document.querySelector('#intro .intro-prompt');
 					var line = prompt || document.getElementById('loading');
 					if (!line || line.textContent.indexOf('Loading') !== 0) return;
