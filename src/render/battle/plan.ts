@@ -5,7 +5,7 @@ import { seededRandom } from '../sky/starfield';
 
 /**
  * Looks to compare in one click: `?battle=off`, `?battle=a`, `?battle=b`
- * (decision card linked from issue #60). Anything else gets the default.
+ * (issue #60, decision card #67; card letters A/B/C are off/a/b). Anything else gets the default.
  */
 export type BattleId = 'off' | 'a' | 'b';
 
@@ -78,7 +78,7 @@ export type Vec3 = readonly [number, number, number];
  * Where the battle sits: ahead of the spawn heading (+Z), right of and above
  * the SDF-1 (which sits left of that heading), so the opening view frames both.
  */
-export const BATTLE_CENTRE: Vec3 = normalize([0.42, 0.17, 1]);
+export const BATTLE_CENTRE: Vec3 = normalize([0.24, -0.02, 1]);
 
 /** Gun colours. Invented, cel-bright: the RDF fires warm tracer, the Zentraedi pink beams. */
 export const RDF_TRACER: Vec3 = [1, 0.84, 0.32];
@@ -182,7 +182,7 @@ export function generateBattle(look: BattleLook, seed = 0x5df1): BattlePlan {
 			gatePeriod = between(1.6, 4.2),
 			gatePhase = rnd(),
 			duty = between(0.35, 0.65),
-			width = rdf ? between(1.3, 1.8) : between(1.6, 2.3);
+			width = rdf ? between(1.5, 2) : between(1.8, 2.5);
 		const color = rdf ? RDF_TRACER : ZENTRAEDI_FIRE;
 		for (let d = 0; d < look.dashesPerLane; d++) {
 			tracers.push({
@@ -191,7 +191,7 @@ export function generateBattle(look: BattleLook, seed = 0x5df1): BattlePlan {
 				color,
 				phase: (d + between(-0.15, 0.15)) / look.dashesPerLane,
 				speed,
-				length: between(0.06, 0.12),
+				length: between(0.1, 0.18),
 				sweep: 1,
 				width,
 				gatePeriod,
