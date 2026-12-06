@@ -83,7 +83,7 @@ function coarsePointer() {
 export interface FlightInputOptions {
 	/** Touch scheme (#76): `?touch=tilt` or the default drag. */
 	scheme?: TouchScheme;
-	/** `?pitch=invert` (#123): W noses down instead of up. */
+	/** `?pitch=invert` (#123): W noses up instead of down (#128). */
 	invertPitch?: boolean;
 	/** `?wheel=invert` (#123): natural scrolling, swipe up to open the throttle. */
 	invertWheel?: boolean;

@@ -47,7 +47,7 @@ mountSegments(speed);
 const throttle = document.querySelector<HTMLElement>('#throttle')!;
 const controls = document.querySelector<HTMLElement>('#controls')!;
 // Touch flight (#76): drag steers by default (#83 = B); ?touch=tilt for tilt.
-// Desktop (#123): W noses up, as David asked; ?pitch=invert for stick convention,
+// Desktop (#123): W noses down, flight-stick style (#128); ?pitch=invert for W-up,
 // ?wheel=invert for natural scrolling.
 const input = createFlightInput(canvas, {
 	scheme: touchScheme(location.search),

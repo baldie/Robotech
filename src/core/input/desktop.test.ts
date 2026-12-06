@@ -10,16 +10,16 @@ const notch = (deltaY: number, extra = {}) => ({
 	...extra
 });
 
-describe('keyPitch (#123)', () => {
-	it('noses up on W and down on S, as David wrote them', () => {
-		expect(keyPitch(true, false, false)).toBe(1);
-		expect(keyPitch(false, true, false)).toBe(-1);
+describe('keyPitch (#128)', () => {
+	it('noses down on W and up on S, flight-stick style', () => {
+		expect(keyPitch(true, false, false)).toBe(-1);
+		expect(keyPitch(false, true, false)).toBe(1);
 		expect(keyPitch(true, true, false)).toBe(0);
 		expect(keyPitch(false, false, false)).toBe(0);
 	});
 	it('flips under ?pitch=invert', () => {
-		expect(keyPitch(true, false, true)).toBe(-1);
-		expect(keyPitch(false, true, true)).toBe(1);
+		expect(keyPitch(true, false, true)).toBe(1);
+		expect(keyPitch(false, true, true)).toBe(-1);
 	});
 });
 
