@@ -99,4 +99,22 @@ describe('dev-server port guard', () => {
 		expect(belongsToThisRepo(0, () => 'node node_modules/vite/bin/vite.js')).toBe(false);
 		expect(belongsToThisRepo(0, () => '')).toBe(false);
 	});
+
+	it('does not claim a sibling directory that merely starts with the repo name', () => {
+		// A git worktree is conventionally a sibling named after the branch, and
+		// its Vite must not be mistaken for ours. A bare substring match did.
+		const fwd = ROOT.replace(/\\/g, '/');
+		for (const sibling of ['-old', '-asset-pipeline', '2', '_x']) {
+			expect(belongsToThisRepo(0, () => `node ${fwd}${sibling}/node_modules/vite/bin/vite.js`)).toBe(false);
+			expect(belongsToThisRepo(0, () => `node "${fwd}${sibling}"`)).toBe(false);
+		}
+	});
+
+	it('still matches the repo root named bare, quoted, or with a trailing separator', () => {
+		const fwd = ROOT.replace(/\\/g, '/');
+		expect(belongsToThisRepo(0, () => `node vite.js --root ${fwd}`)).toBe(true);
+		expect(belongsToThisRepo(0, () => `node vite.js --root "${fwd}"`)).toBe(true);
+		expect(belongsToThisRepo(0, () => `node vite.js --root=${fwd}/`)).toBe(true);
+		expect(belongsToThisRepo(0, () => `node ${fwd}/node_modules/vite/bin/vite.js dev`)).toBe(true);
+	});
 });

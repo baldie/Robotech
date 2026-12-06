@@ -111,7 +111,25 @@ function normalisePath(value) {
 export function belongsToThisRepo(pid, cmdline = commandLine) {
 	const line = cmdline(pid);
 	if (!line) return false;
-	return normalisePath(line).includes(normalisePath(ROOT));
+	return namesPath(normalisePath(line), normalisePath(ROOT));
+}
+
+/**
+ * Whether `line` contains `root` as a whole path, not merely as a prefix of a
+ * longer name. `c:/x/robotech` is a prefix of `c:/x/robotech-old/...`, and a
+ * worktree for this repo is conventionally exactly that sort of sibling, so a
+ * bare substring test would kill someone else's Vite.
+ *
+ * The root must be preceded by the start of the line or a delimiter (space,
+ * quote, `=`), and followed by a separator, the end of the line, a space or a
+ * quote. The latter two are the repo root named on its own, e.g. `--root "..."`
+ * or as a final argument. A trailing separator on `root` (a drive root) is
+ * stripped first so it cannot demand a second one.
+ */
+function namesPath(line, root) {
+	const bare = root.replace(/\/+$/, '');
+	const escaped = bare.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+	return new RegExp(`(?:^|[\\s"'=])${escaped}(?:$|[\\s"'/])`).test(line);
 }
 
 export function kill(pid) {
