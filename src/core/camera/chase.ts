@@ -1,4 +1,5 @@
 import { rotateVector, type FlightState, type Quat, type Vec3 } from '../flight/model';
+import type { RollMode } from './roll';
 
 function slerp(a: Quat, b: Quat, fraction: number, maxArc = Math.PI): Quat {
 	const dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
@@ -45,7 +46,8 @@ export function chaseCamera(
 	pose: FlightState,
 	previous: ChaseView | null,
 	dtMs: number,
-	lagSeconds: number
+	lagSeconds: number,
+	roll: RollMode = 'world'
 ): ChaseView {
 	// Damp the boom around the ship. Translating the ship always translates the camera
 	// immediately, preserving framing even at full boost.
@@ -55,11 +57,13 @@ export function chaseCamera(
 	const boomOrientation = previous
 		? slerp(pose.orientation, previous.boomOrientation, remaining, Math.PI / 20)
 		: pose.orientation;
-	// Transport the camera's up vector along the flight path. Rolling around
-	// the nose now rotates the airframe in place under a steady camera.
 	const forward = rotateVector(boomOrientation, { x: 0, y: 0, z: 1 });
 	const craftUp = rotateVector(pose.orientation, { x: 0, y: 1, z: 0 });
-	const reference = previous?.up ?? craftUp;
+	// Rolling the world (#75): the camera's up is the craft's own, squared to the
+	// boom, so a roll turns the horizon and the airframe stays upright on screen.
+	// Rolling the model: transport the previous up along the flight path, so a
+	// roll around the nose turns the airframe in place under a steady camera.
+	const reference = roll === 'world' ? craftUp : (previous?.up ?? craftUp);
 	const dot = reference.x * forward.x + reference.y * forward.y + reference.z * forward.z;
 	const projected = {
 		x: reference.x - dot * forward.x,
