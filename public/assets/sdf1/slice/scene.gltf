@@ -1656,6 +1656,8 @@
       "name": "1010",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.29815330879361024,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 0
         }
@@ -1665,6 +1667,8 @@
       "name": "1004",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.3843135571947285,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 1
         }
@@ -1674,6 +1678,8 @@
       "name": "1006",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.384313684351304,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 2
         }
@@ -1683,6 +1689,8 @@
       "name": "1008",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.3289981206258138,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 3
         }
@@ -1697,6 +1705,8 @@
       "name": "1013",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.2983943191229128,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 4
         }
@@ -1706,6 +1716,8 @@
       "name": "1011",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.3843115114698223,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 5
         }
@@ -1715,6 +1727,8 @@
       "name": "1012",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.29852403004964195,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 6
         }
@@ -1740,6 +1754,8 @@
       "name": "1009",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.3843090244368011,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 7
         }
@@ -1749,6 +1765,8 @@
       "name": "1003",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.3843133440204695,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 8
         }
@@ -1759,6 +1777,8 @@
       "alphaMode": "BLEND",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.28457541746251724,
+        "metallicFactor": 0.06730384452670228,
         "baseColorTexture": {
           "index": 9
         }
@@ -1781,6 +1801,8 @@
       "name": "1017",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.3843106176338944,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 10
         }
@@ -1790,6 +1812,8 @@
       "name": "1002",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.3455514608644972,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 11
         }
@@ -1799,6 +1823,8 @@
       "name": "1001",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.3451581655764112,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 12
         }
@@ -1808,6 +1834,8 @@
       "name": "1005",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.384313684351304,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 13
         }
@@ -1817,6 +1845,8 @@
       "name": "1007",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.32968682307823033,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 14
         }
@@ -1831,6 +1861,8 @@
       "name": "1019",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.38431332158107384,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 15
         }
@@ -1840,6 +1872,8 @@
       "name": "1020",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.38431363573261335,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 16
         }
@@ -1849,6 +1883,8 @@
       "name": "1021",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.38425539054122626,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 17
         }
@@ -1858,6 +1894,8 @@
       "name": "1022",
       "doubleSided": true,
       "pbrMetallicRoughness": {
+        "roughnessFactor": 0.3843136656518076,
+        "metallicFactor": 0,
         "baseColorTexture": {
           "index": 18
         }

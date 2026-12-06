@@ -1,5 +1,6 @@
 import { PropertyType } from '@gltf-transform/core';
 import { EXTTextureWebP } from '@gltf-transform/extensions';
+import type { PBRSpecularGlossiness } from '@gltf-transform/extensions';
 import {
 	clearNodeParent,
 	clearNodeTransform,
@@ -87,6 +88,7 @@ export async function pruneMaps(doc: Document, keep: MapKind[]): Promise<void> {
 	const kept = new Set(keep);
 	const graph = doc.getGraph();
 	for (const material of doc.getRoot().listMaterials()) {
+		if (!kept.has('metallicRoughness')) await foldDroppedSurfaceMaps(material);
 		for (const kind of Object.keys(SLOTS) as MapKind[]) {
 			if (!kept.has(kind) && SLOTS[kind](material)) CLEAR[kind](material);
 		}
@@ -101,6 +103,56 @@ export async function pruneMaps(doc: Document, keep: MapKind[]): Promise<void> {
 	for (const texture of doc.getRoot().listTextures()) {
 		const used = texture.listParents().some((p) => p.propertyType !== 'Root');
 		if (!used) texture.dispose();
+	}
+}
+
+/** Mean of each RGBA channel, 0..1, whatever the image's own channel layout. */
+async function meanRGBA(image: Uint8Array): Promise<[number, number, number, number]> {
+	const { data, info } = await sharp(image)
+		.toColourspace('srgb')
+		.ensureAlpha()
+		.raw()
+		.toBuffer({ resolveWithObject: true });
+	const sums = [0, 0, 0, 0];
+	for (let i = 0; i < data.length; i += info.channels) {
+		for (let c = 0; c < 4; c++) sums[c]! += data[i + c]!;
+	}
+	const pixels = data.length / info.channels;
+	return sums.map((s) => s / pixels / 255) as [number, number, number, number];
+}
+
+function srgbToLinear(c: number): number {
+	return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+/**
+ * A factor multiplies its map, so dropping a surface map and keeping its factor
+ * ships the factor alone — and the factors were authored to sit under a map.
+ * glTF defaults metallic and roughness to 1, so the SDF-1's non-metallic,
+ * fairly glossy plating shipped as rough bare metal; meltrandi's specular and
+ * glossiness were 1, and spec-gloss scales diffuse by (1 - specular), so the
+ * Queadluun-Rau shipped as a black mirror. Folding the map's mean into the
+ * factor keeps what the map contributed on average, which is the most a single
+ * number can keep.
+ *
+ * Specular colour in a spec-gloss map is sRGB-encoded (glossiness, in alpha, is
+ * linear); the mean is taken before linearising, which is close enough for a
+ * stand-in value.
+ */
+async function foldDroppedSurfaceMaps(material: Material): Promise<void> {
+	const mr = material.getMetallicRoughnessTexture()?.getImage();
+	if (mr) {
+		const [, g, b] = await meanRGBA(mr);
+		material.setRoughnessFactor(material.getRoughnessFactor() * g);
+		material.setMetallicFactor(material.getMetallicFactor() * b);
+	}
+	const sg = material.getExtension<PBRSpecularGlossiness>('KHR_materials_pbrSpecularGlossiness');
+	const sgImage = sg?.getSpecularGlossinessTexture()?.getImage();
+	if (sg && sgImage) {
+		const [r, g, b, a] = await meanRGBA(sgImage);
+		const [sr, sgF, sb] = sg.getSpecularFactor();
+		sg.setSpecularFactor([sr * srgbToLinear(r), sgF * srgbToLinear(g), sb * srgbToLinear(b)]);
+		sg.setGlossinessFactor(sg.getGlossinessFactor() * a);
 	}
 }
 

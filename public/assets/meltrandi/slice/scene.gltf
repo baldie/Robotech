@@ -428,11 +428,11 @@
             1
           ],
           "specularFactor": [
-            1,
-            1,
-            1
+            0.0010012925405692788,
+            0.0010012925405692788,
+            0.0010012925405692788
           ],
-          "glossinessFactor": 1,
+          "glossinessFactor": 0.35436517678055107,
           "diffuseTexture": {
             "index": 0
           }
