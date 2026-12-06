@@ -2,18 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { blockedBody, syncBlockedIssue, type Failure, type IssueClient } from './blocked-issue.ts';
 
 function fakeIssues() {
-	const issues: { number: number; body: string; labels: string[]; open: boolean }[] = [];
+	const issues: { number: number; title: string; body: string; labels: string[]; open: boolean }[] =
+		[];
 	const comments: { number: number; body: string }[] = [];
 	const gh: IssueClient = {
 		async findOpen(label) {
 			const i = issues.find((x) => x.open && x.labels.includes(label));
 			return i ? { number: i.number } : null;
 		},
-		async create(_title, body, labels) {
-			issues.push({ number: issues.length + 1, body, labels, open: true });
+		async create(title, body, labels) {
+			issues.push({ number: issues.length + 1, title, body, labels, open: true });
 			return issues.length;
 		},
-		async editBody(n, body) {
+		async edit(n, title, body) {
+			issues[n - 1]!.title = title;
 			issues[n - 1]!.body = body;
 		},
 		async comment(n, body) {
@@ -93,5 +95,50 @@ describe('blockedBody tells the truth about production', () => {
 	});
 	it('says production is held back once the gate promotes', () => {
 		expect(blockedBody(failure('aaa'), true)).toContain('Production stays on the last good build');
+	});
+});
+
+const promoteFailure = (sha: string): Failure => ({
+	ok: false,
+	stage: 'promote',
+	sha,
+	url: 'https://robotech-abc.vercel.app',
+	reason: 'Vercel POST /v10/projects/prj/promote/dpl failed: 500 boom',
+	errors: [],
+	runUrl: 'https://github.com/baldie/Robotech/actions/runs/1'
+});
+
+describe('a failed promotion is reported as one, not as a failed boot check', () => {
+	it('says the boot check passed and names the promotion error', () => {
+		const body = blockedBody(promoteFailure('aaa'), true);
+		expect(body).toContain(
+			'Boot check passed; promotion to robotech.baldie.ai failed: Vercel POST /v10/projects/prj/promote/dpl failed: 500 boom'
+		);
+		expect(body).not.toMatch(/failed its boot check/);
+		expect(body).not.toContain('npm run release:boot-check');
+	});
+
+	it('titles a new issue as a promotion failure', async () => {
+		const f = fakeIssues();
+		await syncBlockedIssue(f.gh, promoteFailure('aaa'), true);
+		expect(f.issues[0]!.title).toMatch(/promotion/i);
+		expect(f.issues[0]!.title).not.toMatch(/boot check/);
+	});
+
+	it('retitles an open boot-failure issue when the next failure is a promotion', async () => {
+		const f = fakeIssues();
+		await syncBlockedIssue(f.gh, failure('aaa'), true);
+		expect(f.issues[0]!.title).toMatch(/boot check/);
+		expect(await syncBlockedIssue(f.gh, promoteFailure('bbb'), true)).toBe('updated');
+		expect(f.issues).toHaveLength(1);
+		expect(f.issues[0]!.title).not.toMatch(/boot check/);
+	});
+
+	it('a later promoted build closes it, saying it is live', async () => {
+		const f = fakeIssues();
+		await syncBlockedIssue(f.gh, promoteFailure('aaa'), true);
+		expect(await syncBlockedIssue(f.gh, { ok: true, sha: 'ccc' }, true)).toBe('closed');
+		expect(f.comments[0]!.body).toContain('ccc');
+		expect(f.comments[0]!.body).toContain('live on robotech.baldie.ai');
 	});
 });
