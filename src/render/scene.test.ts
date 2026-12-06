@@ -84,6 +84,16 @@ describe('createScene', () => {
 		game.dispose();
 	});
 
+	it('reports the load finished even when the server never sends a size', async () => {
+		// The mocked loader sends no progress events at all, like a response
+		// without Content-Length: the bar must still reach the end (#69).
+		const seen: number[] = [];
+		const game = await createScene(engine, (fraction) => seen.push(fraction));
+		expect(seen.length).toBeGreaterThan(0);
+		expect(seen[seen.length - 1]).toBe(1);
+		game.dispose();
+	});
+
 	it('loads the intruder after the first frame, not before it', async () => {
 		const game = await createScene(engine);
 		const names = () => game.scene.meshes.map((mesh) => mesh.name);
