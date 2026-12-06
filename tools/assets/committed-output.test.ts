@@ -1,0 +1,112 @@
+import { access, readFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { DECODER_DIR, decoderUrls } from './decoders';
+import type { ManifestEntry } from './manifest';
+import { DECODER_BASE, DECODER_URLS } from '../../src/render/decoders';
+
+const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
+
+/**
+ * The committed manifest, so this reads the set the game actually serves rather
+ * than a list written out here that could fall behind it.
+ */
+async function manifest(): Promise<ManifestEntry[]> {
+	const text = await readFile(join(REPO_ROOT, 'public/assets/manifest.json'), 'utf8');
+	return JSON.parse(text) as ManifestEntry[];
+}
+
+/**
+ * `skins` straight out of the glTF JSON rather than through `@gltf-transform`.
+ * A skin is a JSON-level fact, and the hero slice is Draco-compressed — reading
+ * it with the pipeline's `createIO` would need a decoder dependency registered
+ * to answer a question the file states outright.
+ */
+async function skinJointCounts(entry: ManifestEntry): Promise<number[]> {
+	const gltf = entry.outputs.filter((name) => name.endsWith('.gltf'));
+	// A `.glb` here would be read as "no skins" by the line below, which is the
+	// silent pass this whole file exists to prevent.
+	expect(gltf).toEqual(['scene.gltf']);
+	const path = join(REPO_ROOT, 'public/assets', entry.id, entry.variant, 'scene.gltf');
+	const doc = JSON.parse(await readFile(path, 'utf8')) as {
+		skins?: { joints?: unknown[] }[];
+	};
+	return (doc.skins ?? []).map((skin) => (skin.joints ?? []).length);
+}
+
+/**
+ * Board card `task-1796447894029-1`: a 90-joint skin needs about 360 vertex
+ * uniform vectors and WebGL2 guarantees only 256, so a minimum-spec device can
+ * draw nothing at all. `src/render/boneMatrices.ts` is the fix and it is already
+ * installed — but the reason the defect is **dormant** rather than live is that
+ * the game loads `slice` variants and not one of them is skinned.
+ *
+ * That is an assumption, not a law, so it is pinned here. If a `slice` ever
+ * arrives with a skin the flag is already in place and nothing breaks; what
+ * must not happen is that the change goes by unnoticed, because it moves a
+ * dormant adverse-condition defect onto the critical path.
+ */
+describe('the committed slice variants', () => {
+	it('carry no skin at all, which is what keeps the 90-bone defect dormant', async () => {
+		const slices = (await manifest()).filter((entry) => entry.variant === 'slice');
+		expect(slices.length).toBeGreaterThan(0);
+		for (const entry of slices) {
+			expect(await skinJointCounts(entry), `${entry.id}/slice`).toEqual([]);
+		}
+	});
+
+	it('are not the only variants, and the one with a skin is vermillion/rig', async () => {
+		// The other half of the claim. Without it, the test above would also pass
+		// on a day when nothing is skinned because nothing is rigged any more, and
+		// the bone-matrix flag would look like dead code.
+		const entries = await manifest();
+		const skinned: string[] = [];
+		for (const entry of entries) {
+			if ((await skinJointCounts(entry)).length > 0) skinned.push(`${entry.id}/${entry.variant}`);
+		}
+		expect(skinned).toEqual(['vermillion/rig']);
+	});
+
+	it('leave vermillion/rig as the only thing that would trip the uniform limit', async () => {
+		const rig = (await manifest()).find((e) => e.id === 'vermillion' && e.variant === 'rig');
+		expect(rig).toBeDefined();
+		// 90 joints, the number on the board card and in the `skin-joints` warn
+		// that `npm run assets` still prints. One warn, one variant.
+		expect(await skinJointCounts(rig!)).toEqual([90]);
+	});
+});
+
+/**
+ * Board card `task-1796451762198-7`. `src/` must not import from `tools/`, so
+ * `src/render/decoders.ts` spells the decoder urls out and `tools/assets/
+ * decoders.ts` spells the filenames out again for the copy step. Two statements
+ * of the same four filenames drift silently: `copyBrowserDecoders` would throw
+ * if Babylon renamed a file, while the game's hardcoded path would quietly 404
+ * and show no mech. This is the join between them.
+ */
+describe('the decoder urls the game configures', () => {
+	it('are the urls the pipeline copies the files to', () => {
+		expect(DECODER_BASE).toBe(`/${DECODER_DIR}`);
+		expect(DECODER_URLS.draco).toEqual(decoderUrls().draco);
+		expect(DECODER_URLS.meshopt).toEqual(decoderUrls().meshopt);
+	});
+
+	it('each name a file that is committed under public/decoders', async () => {
+		const urls = [
+			DECODER_URLS.draco.wasmUrl,
+			DECODER_URLS.draco.wasmBinaryUrl,
+			DECODER_URLS.draco.fallbackUrl,
+			DECODER_URLS.meshopt.url
+		];
+		expect(urls).toHaveLength(4);
+		for (const url of urls) {
+			// Served from the site root, so public/ + the url is the file on disk.
+			await expect(access(join(REPO_ROOT, 'public', url)), url).resolves.toBeUndefined();
+		}
+	});
+
+	it('name no cdn', () => {
+		expect(JSON.stringify(DECODER_URLS)).not.toContain('babylonjs.com');
+	});
+});
