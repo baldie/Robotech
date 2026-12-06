@@ -6,6 +6,15 @@
 		<title>Robotech · Flight test</title>
 		<link rel="icon" href="data:," />
 		<link rel="stylesheet" href="/src/style.css" />
+		<!-- JavaScript off: the noscript line replaces a "Loading…" that would never move. -->
+		<noscript>
+			<style>
+				#intro > .intro-progress,
+				#intro > .intro-prompt {
+					display: none;
+				}
+			</style>
+		</noscript>
 	</head>
 	<!-- The title is the first paint (#104): the HUD stays hidden from the first
 	     frame, not from when the bundle runs. src/ui/intro.ts adopts this markup
@@ -25,7 +34,8 @@
 			>
 				<div></div>
 			</div>
-			<p class="intro-prompt" role="status" aria-live="polite"></p>
+			<p class="intro-prompt" role="status" aria-live="polite">Loading…</p>
+			<noscript><p class="intro-prompt">Turn on JavaScript to fly.</p></noscript>
 		</section>
 		<script>
 			// ?intro=0 skips the title: clear it before the first paint. Mirrors
@@ -61,6 +71,30 @@
 			</div>
 			<p id="controls">Mouse / arrows steer · A/D roll · W/S throttle · Shift boost</p>
 		</aside>
+		<script>
+			// The bundle 404s or throws before main.ts can say why (#115): say it here,
+			// unless main.ts already did. LOAD_FAILED in src/ui/intro.ts mirrors the text.
+			window.addEventListener(
+				'error',
+				function (event) {
+					// Only the game's own scripts count: an extension's error, a blocked
+					// third-party script or a ResizeObserver notice must not tell a
+					// friend the game failed (#119 review).
+					var origin = window.location.origin + '/';
+					var target = event.target;
+					var url =
+						target && target.tagName ? target.tagName === 'SCRIPT' && target.src : event.filename;
+					if (typeof url !== 'string' || url.indexOf(origin) !== 0) return;
+					var prompt = document.querySelector('#intro .intro-prompt');
+					var line = prompt || document.getElementById('loading');
+					if (!line || line.textContent.indexOf('Loading') !== 0) return;
+					line.textContent = 'The game could not load. Reload to retry.';
+					var bar = prompt && document.querySelector('#intro .intro-progress');
+					if (bar) bar.hidden = true;
+				},
+				true
+			);
+		</script>
 		<script type="module" src="/src/main.ts"></script>
 	</body>
 </html>

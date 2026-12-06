@@ -38,6 +38,15 @@ export function launchPrompt(device: InputDevice, scheme: TouchScheme = 'drag'):
 	return 'Click or press Space to launch';
 }
 
+/** The prompt until the models are in; ready() and fail() overwrite it (#115). */
+export const LOADING_PROMPT = 'Loading…';
+/** The bundle never ran, or threw before it could say why. Mirrored in index.html. */
+export const LOAD_FAILED = 'The game could not load. Reload to retry.';
+/** No WebGL: reloading will not help, another browser might. */
+export const NO_WEBGL = 'This browser cannot draw 3D (WebGL). Try another browser.';
+/** index.html's <noscript> line. */
+export const NO_SCRIPT = 'Turn on JavaScript to fly.';
+
 /**
  * The title's contents. index.html carries the same markup so the first paint
  * is the title, not the HUD (#104); index.test.ts holds the two together.
@@ -47,7 +56,7 @@ export const INTRO_MARKUP = `
 		<h1 id="intro-title">Robotech</h1>
 		<p class="intro-sub">Veritech launch</p>
 		<div class="intro-progress" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div></div></div>
-		<p class="intro-prompt" role="status" aria-live="polite"></p>`;
+		<p class="intro-prompt" role="status" aria-live="polite">${LOADING_PROMPT}</p>`;
 
 export function createIntroOverlay(
 	parent: HTMLElement,
@@ -108,6 +117,8 @@ export function createIntroOverlay(
 			prompt.textContent = message;
 		},
 		ready() {
+			// The inline fallback in index.html may have hidden it on a false alarm.
+			bar.hidden = false;
 			this.progress(1);
 			root.classList.add('ready');
 			prompt.textContent = launchPrompt(inUse, scheme());
