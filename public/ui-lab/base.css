@@ -1,0 +1,160 @@
+/*
+ * UI lab: layout only, shared by all three candidates (issue #8).
+ *
+ * This is the structure of src/style.css — where each HUD element sits — with
+ * every colour, font, line and shape removed. The candidates (lang-a/b/c.css)
+ * supply the look through the same selectors the game uses (#instruments,
+ * nav, #target, #replay …), so adopting one is a stylesheet swap rather than a
+ * markup change. #pause is the one new element: the game has no pause panel
+ * yet, and the lab needs a menu-shaped screen to judge a language by.
+ *
+ * Scaling rule, the same for every candidate: everything is sized in rem, and
+ * the root size follows the short side of the screen — 14 px floor (a phone in
+ * portrait), 16 px at 1080 tall, 32 px cap at 2160 tall (4K at device pixel
+ * ratio 1, a TV). Touch targets never drop below 44 CSS px.
+ */
+* {
+	box-sizing: border-box;
+}
+html {
+	font-size: clamp(14px, 1.48vmin, 32px);
+	color-scheme: dark;
+}
+html,
+body {
+	height: 100%;
+	margin: 0;
+	overflow: hidden;
+	background: #000;
+}
+#scene {
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	display: block;
+}
+nav,
+#instruments,
+#target,
+#replay,
+#pause,
+#cut,
+#sight,
+#reticle {
+	position: fixed;
+}
+nav {
+	top: max(0.75rem, env(safe-area-inset-top));
+	right: 0.75rem;
+	display: flex;
+	gap: 0.4rem;
+	flex-wrap: wrap;
+	justify-content: end;
+	z-index: 2;
+}
+/* Credits is a link, not a button, but it sits over the scene like one, so it
+   gets a button's panel and target size; bare text there fails contrast on a
+   lit hull (today's game: #c5d9e5 on white, 1.5:1). */
+nav a {
+	display: inline-flex;
+	align-items: center;
+	min-height: max(44px, 2.75rem);
+	padding: 0 0.6rem;
+}
+button {
+	font: inherit;
+	color: inherit;
+	min-height: max(44px, 2.75rem);
+	cursor: pointer;
+}
+#instruments {
+	bottom: max(1.1rem, env(safe-area-inset-bottom));
+	left: 1rem;
+	max-width: calc(100% - 2rem);
+	pointer-events: none;
+	font-variant-numeric: tabular-nums;
+}
+#instruments p {
+	margin: 0;
+}
+#sight,
+#reticle {
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	pointer-events: none;
+}
+#target {
+	pointer-events: none;
+	transform: translate(-50%, -50%);
+}
+#cut {
+	inset: 0;
+	background: #000;
+	opacity: 0;
+	pointer-events: none;
+	z-index: 1;
+}
+#replay {
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	margin: 0;
+	text-align: center;
+	pointer-events: none;
+	z-index: 2;
+	width: max-content;
+	max-width: calc(100% - 2rem);
+}
+#pause {
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	width: min(26rem, calc(100% - 2rem));
+	z-index: 3;
+	margin: 0;
+}
+#pause ul {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: 0.5rem;
+}
+#pause button {
+	width: 100%;
+	text-align: left;
+}
+[hidden] {
+	display: none !important;
+}
+
+/* Screens. The lab sets body[data-screen]. */
+body:not([data-screen='end']) #replay,
+body:not([data-screen='end']) #cut {
+	display: none;
+}
+body[data-screen='end'] #cut {
+	opacity: 1;
+}
+body[data-screen='end'] #instruments,
+body[data-screen='end'] #target,
+body[data-screen='end'] #sight,
+body[data-screen='end'] #reticle,
+body[data-screen='pause'] #target,
+body[data-screen='pause'] #sight,
+body[data-screen='pause'] #reticle {
+	visibility: hidden;
+}
+body:not([data-screen='pause']) #pause {
+	display: none;
+}
+
+@media (max-width: 480px) {
+	nav {
+		left: 0.5rem;
+		right: 0.5rem;
+	}
+}

@@ -1,0 +1,236 @@
+/*
+ * Candidate C — "UN Spacy briefing". The HUD as a military document: bone
+ * text on slate, monospaced uppercase type, square corners, heavy rules, and
+ * yellow-and-black hazard striping as the only ornament. Hard cuts, no easing:
+ * things are either on screen or not.
+ *
+ * Fonts: a monospaced system stack (Cascadia Mono / Consolas on Windows, SF
+ * Mono / Menlo on Apple, DejaVu Sans Mono or Roboto Mono elsewhere). Nothing
+ * is bundled; no stencil font, because a free one good enough would be a file
+ * to license and ship.
+ */
+:root {
+	/* Colour */
+	--bone: #f1ead8;
+	--bone-dim: #c9c1ad;
+	--slate: rgb(15 19 24 / 0.92);
+	--slate-solid: #11161b;
+	--signal: #ffd21f;
+	--hazard: repeating-linear-gradient(-45deg, #ffd21f 0 0.45rem, #111 0.45rem 0.9rem);
+	--alert: #ff5a47;
+	--halo: #000;
+	/* Read by the lab's contrast table: marker colour and the outline around it. */
+	--mark: var(--alert);
+	--mark-halo: var(--halo);
+	--focus: #ffd21f;
+	/* Type: mono, uppercase, tracked */
+	--font:
+		'Cascadia Mono', Consolas, 'SF Mono', Menlo, 'Roboto Mono', 'DejaVu Sans Mono', ui-monospace,
+		monospace;
+	--step-0: 0.86rem;
+	--step-1: 0.95rem;
+	--step-3: 1.9rem;
+	--track: 0.08em;
+	/* Line and shape */
+	--rule: 3px;
+	--hair: 1px;
+	/* Motion: hard cuts, one linear wipe for panels */
+	--dur: 0ms;
+	font-family: var(--font);
+	line-height: 1.4;
+	color: var(--bone);
+	text-transform: uppercase;
+	letter-spacing: var(--track);
+}
+
+nav a {
+	color: var(--bone);
+	background: var(--slate);
+	font-size: var(--step-0);
+}
+nav button,
+#pause button {
+	background: var(--slate);
+	border: var(--hair) solid var(--bone-dim);
+	border-left: var(--rule) solid var(--signal);
+	border-radius: 0;
+	padding: 0 0.8rem;
+	font-size: var(--step-1);
+	letter-spacing: var(--track);
+	text-transform: uppercase;
+}
+nav button:hover,
+#pause button:hover {
+	background: #232a31;
+}
+:focus-visible,
+.focus {
+	outline: 3px solid var(--focus);
+	outline-offset: 2px;
+}
+nav button:focus-visible,
+nav button.focus,
+#pause button:focus-visible,
+#pause button.focus {
+	background: var(--signal);
+	color: #111;
+	outline-color: var(--bone);
+}
+
+#instruments {
+	background: var(--slate);
+	border-top: var(--rule) solid var(--signal);
+	padding: 0.45rem 0.9rem 0.5rem;
+	min-width: 17rem;
+}
+#instruments > div:first-child {
+	display: flex;
+	align-items: baseline;
+	gap: 0.5rem;
+	flex-wrap: wrap;
+}
+#instruments .label,
+#instruments .unit {
+	font-size: var(--step-0);
+	color: var(--bone-dim);
+}
+#speed {
+	font-size: var(--step-3);
+	font-weight: 700;
+	letter-spacing: 0;
+	line-height: 1;
+}
+#instruments .throttle {
+	margin-left: auto;
+	display: inline-flex;
+	gap: 0.5rem;
+	align-items: baseline;
+}
+#throttle {
+	color: var(--signal);
+}
+/* Throttle as a ruler: ticks every tenth, filled in signal yellow. */
+#instruments .bar {
+	position: relative;
+	height: 0.6rem;
+	margin: 0.35rem 0 0.25rem;
+	border-bottom: var(--hair) solid var(--bone-dim);
+	background: repeating-linear-gradient(90deg, var(--bone-dim) 0 1px, transparent 1px 10%) bottom /
+		100% 0.35rem no-repeat;
+}
+#instruments .bar i {
+	position: absolute;
+	left: 0;
+	bottom: 0;
+	height: 0.35rem;
+	width: calc(var(--t) * 100%);
+	background: var(--signal);
+}
+#controls {
+	font-size: var(--step-0);
+	color: var(--bone-dim);
+	letter-spacing: 0.04em;
+}
+
+#sight {
+	width: 4px;
+	height: 4px;
+	background: var(--bone);
+	box-shadow: 0 0 0 1px #000;
+}
+#reticle {
+	width: 1.5rem;
+	height: 1.5rem;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M12 1v6M12 17v6M1 12h6M17 12h6' stroke='%23000' stroke-width='3.5'/%3E%3Cpath d='M12 1v6M12 17v6M1 12h6M17 12h6' stroke='%23f1ead8' stroke-width='1.5'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+
+/* Target: a square with a hazard-red frame and a black halo, plus range ticks. */
+#target.box {
+	width: 2.2rem;
+	height: 2.2rem;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44' fill='none'%3E%3Cg stroke='%23000' stroke-width='6'%3E%3Cpath d='M6 6h32v32H6zM22 0v6M22 38v6M0 22h6M38 22h6'/%3E%3C/g%3E%3Cg stroke='%23ff5a47' stroke-width='2.5'%3E%3Cpath d='M6 6h32v32H6zM22 0v6M22 38v6M0 22h6M38 22h6'/%3E%3C/g%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+#target.arrow {
+	width: 1.8rem;
+	height: 1.8rem;
+	transform: translate(-50%, -50%) rotate(var(--angle, 0deg));
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M6 5h8l12 11-12 11H6l12-11z' fill='%23ff5a47' stroke='%23000' stroke-width='3' paint-order='stroke'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+
+#replay {
+	font-size: var(--step-1);
+	padding: 0.7rem 1rem;
+	border-top: 0.45rem solid transparent;
+	border-image: var(--hazard) 1;
+	border-image-width: 0.45rem 0 0 0;
+	background: var(--slate-solid);
+}
+
+body[data-screen='pause']::after {
+	content: '';
+	position: fixed;
+	inset: 0;
+	background: rgb(6 8 10 / 0.62);
+	z-index: 2;
+}
+#pause {
+	background: var(--slate-solid);
+	border: var(--hair) solid var(--bone-dim);
+	padding: 0 1.1rem 1rem;
+	animation: c-wipe 120ms linear both;
+	counter-reset: item;
+}
+#pause::before {
+	content: '';
+	display: block;
+	height: 0.55rem;
+	margin: 0 -1.1rem 0.9rem;
+	background: var(--hazard);
+}
+#pause h2 {
+	margin: 0;
+	font-size: 1.35rem;
+	letter-spacing: 0.16em;
+}
+#pause .sub {
+	margin: 0.1rem 0 0.9rem;
+	color: var(--bone-dim);
+	font-size: var(--step-0);
+	border-bottom: var(--hair) solid var(--bone-dim);
+	padding-bottom: 0.6rem;
+}
+#pause button::before {
+	counter-increment: item;
+	content: counter(item, decimal-leading-zero) '  ';
+	color: inherit;
+	opacity: 0.85;
+}
+#pause .hint {
+	margin: 0.9rem 0 0;
+	font-size: var(--step-0);
+	color: var(--bone-dim);
+}
+
+@keyframes c-wipe {
+	from {
+		clip-path: inset(0 0 100% 0);
+	}
+	to {
+		clip-path: inset(0 0 0 0);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	*,
+	::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}
+.reduce-motion *,
+.reduce-motion ::after {
+	animation: none !important;
+	transition: none !important;
+}
