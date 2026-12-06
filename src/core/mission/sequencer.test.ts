@@ -7,6 +7,7 @@ import {
 	createMission,
 	defaultMissionTuning,
 	endingVisual,
+	intruderRoute,
 	lookRotation,
 	stepMission,
 	type MissionState,
@@ -187,6 +188,60 @@ describe('the mission sequencer', () => {
 				Math.abs(p.z) < 245.1
 		);
 		expect(inHull).toHaveLength(0);
+	});
+
+	it('never spawns the intruder on top of a player admiring the hull (#64 review)', () => {
+		const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+		const insidePadded = (p: Vec3) =>
+			p.x > -652.6 - 60 &&
+			p.x < -47.4 + 60 &&
+			Math.abs(p.y) < 605 + 60 &&
+			Math.abs(p.z) < 245.1 + 60;
+		// 5 m outside the padded bow face, looking straight at it.
+		const close: PlayerPose = {
+			position: { x: -47.4 + 65, y: 0, z: 0 },
+			orientation: lookRotation({ x: -1, y: 0, z: 0 })
+		};
+		const poses: PlayerPose[] = [close];
+		// And a ring of poses just outside the padding, all facing the ship.
+		for (let i = 0; i < 48; i++) {
+			const a = (i / 48) * Math.PI * 2;
+			const position = { x: -350 + Math.cos(a) * 380, y: (i % 7) * 80 - 240, z: Math.sin(a) * 380 };
+			poses.push({
+				position,
+				orientation: lookRotation({ x: -350 - position.x, y: 0, z: -position.z })
+			});
+		}
+		for (const pose of poses) {
+			for (const p of intruderRoute(pose).slice(0, 2)) {
+				expect(insidePadded(p)).toBe(false);
+				expect(dist(p, pose.position)).toBeGreaterThanOrEqual(200);
+			}
+		}
+	});
+
+	it('never brings the intruder in inside the hull, even facing it close in', () => {
+		// 150 m off the bow, looking straight at it: the usual 420 m-ahead
+		// offsets would put the intruder deep inside the ship.
+		const facing: PlayerPose = {
+			position: { x: 100, y: 0, z: 0 },
+			orientation: lookRotation({ x: -1, y: 0, z: 0 })
+		};
+		const inside = (p: Vec3, pad = 0) =>
+			p.x > -652.6 - pad &&
+			p.x < -47.4 + pad &&
+			Math.abs(p.y) < 605 + pad &&
+			Math.abs(p.z) < 245.1 + pad;
+		const [start, cross] = intruderRoute(facing);
+		for (const p of [start!, cross!]) {
+			expect(inside(p, 60)).toBe(false);
+			// Still ahead of the player, where contact can be seen.
+			expect(p.x).toBeLessThan(facing.position.x);
+		}
+		const contact = untilPhase(createMission(), () => facing, 'contact');
+		const path = contact.path!;
+		const crossing = path.samples.filter((p, i) => path.lengths[i]! <= path.knots[1]! && inside(p));
+		expect(crossing).toHaveLength(0);
 	});
 
 	it('is deterministic under fixed steps', () => {
