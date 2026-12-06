@@ -128,6 +128,31 @@ describe('createEngineAudio', () => {
 		expect(FakeContext.made).toHaveLength(1);
 	});
 
+	it('asks for a playback audio session inside the gesture, before the AudioContext, once (#116)', () => {
+		const calls: string[] = [];
+		const { audio } = setup('', {
+			preparePlayback: () => calls.push(`session with ${FakeContext.made.length} contexts`),
+			createContext: () => {
+				calls.push('context');
+				return new FakeContext() as unknown as AudioContext;
+			}
+		});
+		expect(calls).toEqual([]);
+		audio.resume();
+		audio.resume();
+		expect(calls).toEqual(['session with 0 contexts', 'context']);
+	});
+
+	it('still makes the AudioContext when asking for the session throws (#116)', () => {
+		const { audio } = setup('', {
+			preparePlayback: () => {
+				throw new Error('no session');
+			}
+		});
+		expect(() => audio.resume()).not.toThrow();
+		expect(FakeContext.made).toHaveLength(1);
+	});
+
 	it('picks Vorbis where the browser plays it and AAC where it does not', () => {
 		expect(setup('', { ogg: true }).loaded.every((u) => u.includes('.ogg'))).toBe(true);
 		expect(setup('', { ogg: false }).loaded.every((u) => u.includes('.m4a'))).toBe(true);

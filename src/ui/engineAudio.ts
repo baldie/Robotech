@@ -5,6 +5,7 @@ import burnerAac from '../../assets/audio/sfx/afterburner_loop.m4a?url';
 import loops from '../../assets/audio/sfx/loops.json';
 import { engineMix, pickEngineLevel } from '../core/audio/engine';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
+import { preferPlaybackSession } from './audioSession';
 
 /** What the music's launch press and mute button drive (src/ui/music.ts). */
 export interface Sfx {
@@ -64,6 +65,8 @@ export interface EngineAudioDeps {
 	doc: EventTarget & { readonly hidden: boolean };
 	/** Hands out the probe for the headless audio check. */
 	expose?: (probe: AudioProbe) => void;
+	/** Called once, inside the gesture, just before the AudioContext is made (#116). */
+	preparePlayback?: () => void;
 }
 
 /** Seconds AudioParams take to settle on each frame's value: smooth, no zipper noise. */
@@ -80,7 +83,8 @@ function browserDeps(): EngineAudioDeps | null {
 		},
 		ogg: new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '',
 		doc: document,
-		expose: (probe) => (window.__robotechAudio = probe)
+		expose: (probe) => (window.__robotechAudio = probe),
+		preparePlayback: () => preferPlaybackSession(navigator)
 	};
 }
 
@@ -222,6 +226,12 @@ export function createEngineAudio(
 			if (!ctx) {
 				// Privacy modes, fingerprint blockers and old WebViews can refuse
 				// an AudioContext; the game must fly on in silence (#102 review).
+				try {
+					// So the iOS silent switch does not mute the engine (#116).
+					deps.preparePlayback?.();
+				} catch {
+					// Asking is a courtesy; the engine plays either way.
+				}
 				try {
 					ctx = createContext();
 				} catch (error) {

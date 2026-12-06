@@ -6,6 +6,7 @@
  * The masters are read, never written. For each loop this:
  *   1. builds a seamless loop (tools/audio/loops.ts),
  *   2. wraps it in guard bands of itself, so encoder priming cannot open a gap,
+ *      and applies the loop's gainDb (headroom against codec overshoot),
  *   3. encodes both formats with ffmpeg (on PATH; `winget install Gyan.FFmpeg`),
  *   4. decodes the encoded files again and fails if the seam clicks,
  *   5. writes the loop points to assets/audio/sfx/loops.json for the player.
@@ -56,12 +57,16 @@ try {
 		const looped = loop.make(master);
 		const guard = Math.round(GUARD_S * master.rate);
 		const { pcm, start, end } = withGuards(looped, guard);
+		const scale = 10 ** ((loop.gainDb ?? 0) / 20);
+		for (const channel of pcm.channels)
+			for (let i = 0; i < channel.length; i++) channel[i] = channel[i]! * scale;
 		const wav = join(work, loop.name + '.wav');
 		writeFileSync(wav, wavFloat32(pcm));
 		points[loop.name] = { start: start / pcm.rate, end: end / pcm.rate };
 		console.log(
 			`${loop.name}: from ${loop.master}, loop ${((end - start) / pcm.rate).toFixed(3)} s; ` +
-				`master as a raw loop scores ${seamScore(master, 0, masterFrames).toFixed(2)}`
+				`master as a raw loop scores ${seamScore(master, 0, masterFrames).toFixed(2)}` +
+				(loop.gainDb ? `; encoded at ${loop.gainDb} dB` : '')
 		);
 		for (const { ext, args } of ENCODINGS) {
 			const out = join(dir, `${loop.name}.${ext}`);
