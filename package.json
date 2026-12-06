@@ -23,6 +23,9 @@
 		"autonomy:migrate": "tsx tools/autonomy/migrate-board.ts",
 		"gh:app": "tsx tools/autonomy/app-token.ts gh",
 		"release:boot-check": "tsx tools/release/boot-check.ts",
+		"visual": "tsx tools/visual/run.ts",
+		"visual:update": "tsx tools/visual/run.ts --update",
+		"visual:accept": "tsx tools/visual/accept.ts",
 		"audio:check": "tsx tools/release/audio-check.ts"
 	},
 	"dependencies": {

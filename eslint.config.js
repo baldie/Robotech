@@ -11,7 +11,7 @@ export default tseslint.config(
 		// than intended. Everything listed is committed on purpose — the asset
 		// pipeline's glTF (Decisions/0006) and third-party decoder builds — and
 		// linting a bundler's output says nothing about this repo.
-		ignores: ['dist', 'node_modules', '.vercel', 'public/assets', 'public/decoders']
+		ignores: ['dist', 'test-results', 'node_modules', '.vercel', 'public/assets', 'public/decoders']
 	},
 	js.configs.recommended,
 	...tseslint.configs.recommended,

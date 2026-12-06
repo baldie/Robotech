@@ -41,6 +41,7 @@ __pycache__/
 # Node
 node_modules/
 dist/
+test-results/
 *.tsbuildinfo
 
 # Vercel
@@ -49,3 +50,7 @@ dist/
 # Superpowers plan workspaces (SDD ledgers, briefs, review packages)
 .superpowers/
 
+
+# Visual baselines: only the Linux set (what CI renders) is committed (#107).
+tools/visual/baselines/*
+!tools/visual/baselines/linux/
