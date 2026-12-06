@@ -134,6 +134,38 @@ The repo's SDF-1 model is in attack configuration — its node names are `head`,
 `torso`, `left`, `right` and `Cannon` — so the arm geometry is present in the
 source asset.
 
+### Exhaust and thrusters
+
+What the game's afterburners (#78, `src/core/exhaust/`) rest on. Little of it
+is documented; most of the look is a taste call, and is recorded as one.
+
+- **Female Power Armor: two main thrusters in a large backpack, plus many
+  vernier thrusters** for attitude control; it flies mostly on the verniers.
+  The intakes at the front of the shoulders are also used for attitude
+  control, not main thrust. [solid] Sources (Macross material; no Robotech
+  source covers it):
+  <https://macross.anime.net/mecha/zentradi/aerospace_craft/QueadluunRau.html>,
+  <https://macross.anime.net/wiki/Queadluun-Rau>
+- **Leg and foot thrusters on the Female Power Armor: not confirmed.** The
+  sources above place verniers without saying where; neither mentions the legs
+  or feet (one lists missile launchers on the outside of the legs). The game
+  puts verniers in the soles because the model has deep recesses there and
+  issue #78 asks for leg thrusters. [unverified]
+- **Exhaust colour: not documented for either craft.** No source found
+  describes the colour of the Female Power Armor's or the Veritech's exhaust
+  as animated. The game's colours (a white-gold Veritech core with pale blue
+  diamonds; short, wide, cool blue-white flares on the Female Power Armor) are
+  a taste guess on #78, not canon. The point the issue makes stands on its own:
+  the Female Power Armor is a powered suit flying on backpack thrusters and
+  verniers, not a jet, so it gets short flares rather than a long diamond
+  train. [unverified] (fandom wikis return HTTP 402 to fetches; if a Robotech
+  reference or screen capture turns up, check this.)
+- **VF-1 nozzle layout, from the repo's model:** two main engine nozzles at
+  the tail (the legs in Fighter mode), and on the FAST-pack model two booster
+  nozzles on the backpack above them. Measured off
+  `public/assets/vermillion`, see `src/core/exhaust/nozzles.ts`. [solid for
+  the model; FAST packs are an option on the real VF-1, not standard]
+
 ## Timeline and events
 
 *(empty — add events here as the game needs them)*

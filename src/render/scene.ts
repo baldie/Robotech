@@ -12,6 +12,11 @@ import { createLoadProgress } from './loadProgress';
 import { createMissionView, type MissionView } from './mission';
 import { createBattle } from './battle';
 import { createStars } from './sky';
+import { createExhaust } from './exhaust';
+import { createShimmer } from './exhaust/shimmer';
+import { pickBurner } from '../core/exhaust/plume';
+import { VERITECH_NOZZLES } from '../core/exhaust/nozzles';
+import { shimmerAllowed } from '../core/exhaust/shimmer';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../core/camera/chase';
@@ -20,7 +25,8 @@ import type { FlightState } from '../core/flight/model';
 export interface GameScene {
 	readonly scene: Scene;
 	readonly mission: MissionView;
-	render(pose: FlightState, chase: ChaseView): void;
+	/** `thrust` is the fighter's engine demand, 0-1 (core/exhaust thrustTarget). */
+	render(pose: FlightState, chase: ChaseView, thrust?: number): void;
 	dispose(): void;
 }
 
@@ -53,7 +59,10 @@ export async function createScene(
 	scene.environmentIntensity = 0.85;
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
-	const mission = createMissionView(scene);
+	// Afterburners: `?burner=a|b|off` (#78), the shimmer off on touch devices.
+	const search = (globalThis as { location?: { search?: string } }).location?.search ?? '';
+	const exhaust = createExhaust(scene, pickBurner(search));
+	const mission = createMissionView(scene, exhaust);
 	const models = ['vermillion', 'sdf1'];
 	const progress = onProgress && createLoadProgress(models.length, onProgress);
 	const loading = Promise.all(
@@ -69,6 +78,15 @@ export async function createScene(
 	createStars(scene);
 	createBattle(scene);
 	const [hero, carrier] = await loading;
+	const burner = exhaust.look
+		? exhaust.craft('Veritech', fighter, VERITECH_NOZZLES, exhaust.look.veritech)
+		: null;
+	const coarse = (globalThis as { matchMedia?: (q: string) => { matches: boolean } }).matchMedia?.(
+		'(pointer: coarse)'
+	).matches;
+	if (shimmerAllowed({ coarsePointer: !!coarse, look: !!exhaust.look?.shimmer, search })) {
+		createShimmer(scene, camera, exhaust.burners);
+	}
 	for (const mesh of [...hero!.meshes, ...carrier!.meshes]) mesh.renderingGroupId = WORLD_GROUP;
 	const aircraft = hero!.meshes[0]!;
 	// The authored fighter faces -Z in the loaded scene; flight advances along +Z.
@@ -92,7 +110,8 @@ export async function createScene(
 	return {
 		scene,
 		mission,
-		render(pose, chase) {
+		render(pose, chase, thrust = 0.375) {
+			burner?.drive(thrust, engine.getDeltaTime());
 			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);
 			const q = pose.orientation;
 			fighter.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
