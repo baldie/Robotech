@@ -60,4 +60,12 @@ describe('collision wiring', () => {
 		expect(source.slice(guard, collide)).not.toContain('}');
 		expect(source.match(/input\.sampleStep\(/g)).toHaveLength(1);
 	});
+
+	it('keeps the breach sealed until the entry phase', () => {
+		// #57 review: an always-open notch let a craft push 8 m into the chest
+		// before the intruder had gone in. sdf1.test.ts pins both proxy sets.
+		expect(source).toContain('createGraze(sdf1SealedProxies, grazeTuning)');
+		expect(source).toContain('createGraze(sdf1Proxies, grazeTuning)');
+		expect(source).toContain("mission.phase === 'entry' ? collideOpen : collideSealed");
+	});
 });
