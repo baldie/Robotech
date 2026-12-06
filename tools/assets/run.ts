@@ -47,8 +47,14 @@ const QUIET = new Logger(Logger.Verbosity.ERROR);
 /**
  * glTF I/O with the encoders the geometry stage defers to. Draco and meshopt
  * compression is applied by the writer rather than by the transform, so an IO
- * without these dependencies throws on write. One per run: each carries a wasm
- * module.
+ * without these dependencies throws on write.
+ *
+ * Each one instantiates a Draco wasm module, so they are not free. The main
+ * pipeline run makes exactly one; `buildComparePage` makes one per
+ * `buildCandidates` call plus one per model to count source triangles, which
+ * is a throwaway tool's business and not worth plumbing a shared instance
+ * through. The docblock used to claim "one per run" - true of the pipeline,
+ * never true of the comparison page.
  */
 export async function createIO(): Promise<NodeIO> {
 	await MeshoptEncoder.ready;
@@ -85,6 +91,30 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  * entries rather than walking a directory so that review artifacts elsewhere
  * under public/ can never count. Rig variants are outside the slice by
  * definition and are excluded here, not hidden.
+ *
+ * **What this number is not.** It is the sum of the slice *model* entries, not
+ * what a first load weighs. Two things the player must fetch are invisible to
+ * it:
+ *
+ *   - `public/decoders/` - 801,717 bytes committed and deployed, of which
+ *     `draco_wasm_wrapper_gltf.js` (58,569) plus `draco_decoder_gltf.wasm`
+ *     (192,420) = **250,989 bytes are mandatory**, because `vermillion/slice`
+ *     is `compress: 'draco'` and the hero cannot be drawn without them. On a
+ *     browser without WebAssembly it is `draco_decoder_gltf.js` (512,600)
+ *     instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
+ *     meshopt, and the rig is outside the slice.
+ *   - `public/assets/manifest.json` - 5,104 bytes, fetched to find the models,
+ *     and uncounted by the check that reads it.
+ *
+ * So 7,641,869 budgeted is 7,897,962 bytes (7.90 MB) actually fetched, or
+ * 8,159,573 (8.16 MB) on the non-WebAssembly path. The 10,000,000 budget is
+ * not breached either way - this is a scope-of-claim note, not a finding, and
+ * the logic is deliberately left alone. `Decisions/0006` already commits to
+ * the inverse rule ("Nothing should report deployed weight as though it were
+ * the budgeted number"); the same discipline runs in this direction.
+ *
+ * Every figure above is measured against the files on disk by
+ * `budget.test.ts`, so it cannot rot into a wrong number quietly.
  */
 export function checkBudget(entries: ManifestEntry[], limitBytes: number): Finding[] {
 	const slice = entries.filter((e) => e.variant === 'slice');

@@ -664,12 +664,35 @@ async function bundleViewer(outFile: string): Promise<number> {
 					formats: ['es'],
 					fileName: () => 'viewer.js'
 				},
-				// One file, not an entry plus a hashed chunk. The page is static HTML
-				// copied verbatim out of `public/`, so it cannot be handed a filename
-				// that changes with the content.
+				// One file at a fixed name, because the page is static HTML copied
+				// verbatim out of `public/` and cannot be handed a filename that
+				// changes with the content. Two knobs, two jobs: `entryFileNames`
+				// fixes the name against Vite's content hash, `codeSplitting: false`
+				// stops a dynamic import becoming a second chunk the HTML would not
+				// know about.
+				//
+				// Review called `codeSplitting` inert and named `inlineDynamicImports`
+				// as the real knob. It is the other way round on this toolchain:
+				// Vite 8.4 builds on Rolldown 1.3, where `output.codeSplitting`
+				// (`boolean | CodeSplittingOptions`, default true) is the current
+				// option and `inlineDynamicImports` carries
+				// "@deprecated Please use `codeSplitting: false` instead". Vite's own
+				// chunk-size warning points at `build.rolldownOptions.output.codeSplitting`.
+				// Left as it is, with the assertion below holding the claim - because
+				// an option believed to be doing something is exactly what this is.
 				rollupOptions: { output: { codeSplitting: false, entryFileNames: 'viewer.js' } }
 			}
 		});
+		// What would fail if "one file" stopped being true. Neither knob above is
+		// visible in the output until something splits, and then the page silently
+		// loads half a viewer.
+		const emitted = (await readdir(staging)).sort();
+		if (emitted.length !== 1 || emitted[0] !== 'viewer.js') {
+			throw new Error(
+				`compare: the viewer bundle split into ${emitted.length} files (${emitted.join(', ')}). ` +
+					'compare.html is static and references viewer.js alone, so it would load half a viewer.'
+			);
+		}
 		await copyFile(join(staging, 'viewer.js'), outFile);
 		return (await stat(outFile)).size;
 	} finally {
