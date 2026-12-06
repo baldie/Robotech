@@ -7,6 +7,7 @@ import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chas
 import { createFlightInput } from './render/devices/flightInput';
 import { createScene } from './render/scene';
 import { startMusic } from './ui/music';
+import { createReadySignal } from './ui/ready';
 
 removeCdnDependencies();
 
@@ -27,6 +28,7 @@ const game = await createScene(engine).catch((error: unknown) => {
 	throw error;
 });
 loading.remove();
+const frame = createReadySignal(window);
 const input = createFlightInput(canvas);
 function spawn(): FlightState {
 	return {
@@ -82,6 +84,7 @@ engine.runRenderLoop(() => {
 	const pose = interpolatePose(previous, current, accumulator.carry / STEP_MS);
 	camera = chaseCamera(pose, camera, dt, settings.lag);
 	game.render(pose, camera);
+	frame();
 	show(speed, String(Math.round(current.speed)));
 	show(throttle, Math.round(input.throttle * 100) + '%');
 	const pad = input.device === 'gamepad';
