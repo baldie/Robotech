@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { DECODER_DIR, decoderUrls } from './decoders';
 import type { ManifestEntry } from './manifest';
 import { DECODER_BASE, DECODER_URLS } from '../../src/render/decoders';
+import { GAME_MODELS, GAME_VARIANT } from '../../src/render/gameAssets';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
 
@@ -68,12 +69,46 @@ describe('the committed slice variants', () => {
 		expect(skinned).toEqual(['vermillion/rig']);
 	});
 
+	it('are what the game loads, so no skinned model reaches a player (issue #6)', async () => {
+		// The test above reads the manifest; this one reads what `createScene`
+		// actually loads. Point the game at `vermillion/rig` and this goes red.
+		// Before relaxing it: CPU skinning in `src/render/boneMatrices.ts` is what
+		// keeps a 90-joint skin drawing on a device without bone textures, and it
+		// has only been seen headless with spoofed caps. Boot-check the rig first.
+		expect(GAME_VARIANT).toBe('slice');
+		const entries = await manifest();
+		for (const id of GAME_MODELS) {
+			const entry = entries.find((e) => e.id === id && e.variant === GAME_VARIANT);
+			expect(entry, `${id}/${GAME_VARIANT} is in the manifest`).toBeDefined();
+			expect(await skinJointCounts(entry!), `${id}/${GAME_VARIANT}`).toEqual([]);
+		}
+	});
+
 	it('leave vermillion/rig as the only thing that would trip the uniform limit', async () => {
 		const rig = (await manifest()).find((e) => e.id === 'vermillion' && e.variant === 'rig');
 		expect(rig).toBeDefined();
 		// 90 joints, the number on the board card and in the `skin-joints` warn
 		// that `npm run assets` still prints. One warn, one variant.
 		expect(await skinJointCounts(rig!)).toEqual([90]);
+	});
+
+	it('bind that 90-joint skin to one 24-vertex cube, not to the visible mech', async () => {
+		// Measured for issue #6: the rig's visible parts are 200 rigid meshes moved
+		// by their nodes; the one skinned mesh is a 3.4 cm export leftover. So even
+		// where its bone uniforms overflow, a player loses nothing they could see.
+		// A re-export that skins the airframe itself turns this red, and makes the
+		// 90-bone budget matter for real.
+		const path = join(REPO_ROOT, 'public/assets/vermillion/rig/scene.gltf');
+		const doc = JSON.parse(await readFile(path, 'utf8')) as {
+			nodes: { skin?: number; mesh?: number }[];
+			meshes: { primitives: { attributes: { POSITION: number } }[] }[];
+			accessors: { count: number }[];
+		};
+		const skinnedVertices = doc.nodes
+			.filter((node) => node.skin !== undefined && node.mesh !== undefined)
+			.flatMap((node) => doc.meshes[node.mesh!]!.primitives)
+			.map((primitive) => doc.accessors[primitive.attributes.POSITION]!.count);
+		expect(skinnedVertices).toEqual([24]);
 	});
 });
 
