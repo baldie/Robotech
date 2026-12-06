@@ -152,6 +152,19 @@ void main() {
 	gl_FragColor = vec4(c * fade * (0.5 + 0.7 * fade), 1.0);
 }`;
 
+/**
+ * Every mesh here is addressed by 16-bit indices, so devices without 32-bit
+ * index support (OES_element_index_uint) still draw it, like the sky.
+ */
+const MAX_VERTICES = 65536;
+
+function indices16(indices: ArrayLike<number>, vertices: number, name: string): Uint16Array {
+	if (vertices > MAX_VERTICES) {
+		throw new Error(`${name}: ${vertices} vertices overflow 16-bit indices (max ${MAX_VERTICES})`);
+	}
+	return Uint16Array.from(indices);
+}
+
 /** One vertex attribute buffer, written quad by quad. */
 class Attribute {
 	readonly data: Float32Array;
@@ -167,15 +180,15 @@ class Attribute {
 	}
 }
 
-function quadIndices(quads: number): Uint32Array {
-	const indices = new Uint32Array(quads * 6);
+function quadIndices(quads: number, name: string): Uint16Array {
+	const indices: number[] = [];
 	for (let i = 0; i < quads; i++) {
-		indices.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
+		indices.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
 	}
-	return indices;
+	return indices16(indices, quads * 4, name);
 }
 
-function finish(mesh: Mesh, attributes: Attribute[], indices: Uint32Array): Mesh {
+function finish(mesh: Mesh, attributes: Attribute[], indices: Uint16Array): Mesh {
 	for (const a of attributes) mesh.setVerticesData(a.kind, a.data, false, a.stride);
 	mesh.setIndices(indices);
 	mesh.infiniteDistance = true;
@@ -247,7 +260,7 @@ function buildShips(scene: Scene, plan: BattlePlan): Mesh | null {
 	const mesh = new Mesh('battle ships', scene);
 	mesh.setVerticesData(VertexBuffer.PositionKind, positions, false, 3);
 	mesh.setVerticesData(VertexBuffer.ColorKind, colors, false, 3);
-	mesh.setIndices(indices);
+	mesh.setIndices(indices16(indices, positions.length / 3, 'battle ships'));
 	const material = new ShaderMaterial(
 		'battle hulls',
 		scene,
@@ -293,7 +306,7 @@ function buildTracers(scene: Scene, plan: BattlePlan): Mesh | null {
 		tracerFragment,
 		attributes.map((a) => a.kind)
 	);
-	return finish(mesh, attributes, quadIndices(n));
+	return finish(mesh, attributes, quadIndices(n, 'battle fire'));
 }
 
 function buildFlashes(scene: Scene, plan: BattlePlan): Mesh | null {
@@ -325,7 +338,7 @@ function buildFlashes(scene: Scene, plan: BattlePlan): Mesh | null {
 		flashFragment,
 		attributes.map((a) => a.kind)
 	);
-	return finish(mesh, attributes, quadIndices(n));
+	return finish(mesh, attributes, quadIndices(n, 'battle flashes'));
 }
 
 function scaled(d: Vec3, r: number): [number, number, number] {
@@ -349,20 +362,22 @@ export function createBattle(scene: Scene, look: BattleLook = pickBattle(current
 	// a stalled tab resumes where it left off rather than jumping.
 	let time = 0;
 	const pixel = new Vector2();
+	const materials = animated.map((mesh) => mesh.material as ShaderMaterial);
+	// Set before the frame, not from onBind: a material uploads its values
+	// before it notifies onBind, so those would land a frame late, and the very
+	// first frame would draw zero-width tracers (#68 review).
 	scene.onBeforeRenderObservable.add(() => {
-		time += Math.min(scene.getEngine().getDeltaTime(), 100) / 1000;
-	});
-	for (const mesh of animated) {
-		const material = mesh.material as ShaderMaterial;
-		material.onBindObservable.add(() => {
-			const engine = scene.getEngine();
-			const w = engine.getRenderWidth(),
-				h = engine.getRenderHeight();
-			// Widths are given at 800 px of height and scale with it, like the stars.
-			const s = Math.max(1, h / 800);
-			material.setVector2('pixel', pixel.set((2 * s) / w, (2 * s) / h));
+		const engine = scene.getEngine();
+		time += Math.min(engine.getDeltaTime(), 100) / 1000;
+		const w = engine.getRenderWidth(),
+			h = engine.getRenderHeight();
+		// Widths are given at 800 px of height and scale with it, like the stars.
+		const s = Math.max(1, h / 800);
+		pixel.set((2 * s) / w, (2 * s) / h);
+		for (const material of materials) {
+			material.setVector2('pixel', pixel);
 			material.setFloat('time', wrapTime(time));
-		});
-	}
+		}
+	});
 	return meshes;
 }

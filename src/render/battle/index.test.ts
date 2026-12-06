@@ -1,0 +1,84 @@
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Vector2, Vector3 } from '@babylonjs/core/Maths/math';
+import { Scene } from '@babylonjs/core/scene';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createBattle } from './index';
+import { generateBattle, LOOKS, shipOutline } from './plan';
+
+let engine: NullEngine;
+beforeEach(() => {
+	engine = new NullEngine();
+});
+afterEach(() => engine.dispose());
+
+function sceneWithCamera() {
+	const scene = new Scene(engine);
+	new FreeCamera('eye', Vector3.Zero(), scene);
+	return scene;
+}
+
+describe('createBattle', () => {
+	it('builds the planned ships, tracers and flashes, in 16-bit indices, and renders', () => {
+		for (const look of [LOOKS.a, LOOKS.b]) {
+			const scene = sceneWithCamera();
+			const plan = generateBattle(look);
+			const meshes = createBattle(scene, look);
+			const byName = (name: string) => meshes.find((m) => m.name === name)!;
+
+			const pieces = plan.ships.flatMap((ship) => shipOutline(ship.seed));
+			const shipVertices = pieces.reduce((n, p) => n + p.points.length, 0);
+			const shipIndices = pieces.reduce((n, p) => n + (p.points.length - 2) * 3, 0);
+			expect(byName('battle ships').getTotalVertices()).toBe(shipVertices);
+			expect(byName('battle ships').getTotalIndices()).toBe(shipIndices);
+			expect(byName('battle fire').getTotalVertices()).toBe(plan.tracers.length * 4);
+			expect(byName('battle fire').getTotalIndices()).toBe(plan.tracers.length * 6);
+			const flashes = meshes.find((m) => m.name === 'battle flashes');
+			expect(flashes?.getTotalVertices() ?? 0).toBe(plan.flashes.length * 4);
+			expect(flashes?.getTotalIndices() ?? 0).toBe(plan.flashes.length * 6);
+
+			for (const mesh of meshes) {
+				// 16-bit indices, which every device can draw (as the sky, #59 review).
+				expect(mesh.getIndices()).toBeInstanceOf(Uint16Array);
+				expect(mesh.infiniteDistance).toBe(true);
+			}
+			expect(() => scene.render()).not.toThrow();
+			expect(() => scene.render()).not.toThrow();
+			scene.dispose();
+		}
+	});
+
+	it('refuses a battle that would overflow 16-bit indices', () => {
+		const scene = sceneWithCamera();
+		expect(() => createBattle(scene, { ...LOOKS.a, lanes: 5000, dashesPerLane: 4 })).toThrow(
+			/16-bit/
+		);
+		scene.dispose();
+	});
+
+	it('builds nothing with ?battle=off', () => {
+		const scene = sceneWithCamera();
+		expect(createBattle(scene, LOOKS.off)).toEqual([]);
+		expect(scene.meshes).toHaveLength(0);
+		expect(() => scene.render()).not.toThrow();
+		scene.dispose();
+	});
+
+	it('sets time and pixel size before the frame draws, so the first frame has wide tracers', () => {
+		const scene = sceneWithCamera();
+		const meshes = createBattle(scene, LOOKS.a);
+		const fire = meshes.find((m) => m.name === 'battle fire')!.material as ShaderMaterial;
+		const pixel = vi.spyOn(fire, 'setVector2');
+		const time = vi.spyOn(fire, 'setFloat');
+		// Before rendering: binding the material uploads what is already set, so
+		// a value set from onBind arrives a frame late and the first frame gets 0.
+		scene.onBeforeRenderObservable.notifyObservers(scene);
+		expect(pixel).toHaveBeenCalledWith('pixel', expect.any(Vector2));
+		const [, size] = pixel.mock.calls[0]!;
+		expect((size as Vector2).x).toBeGreaterThan(0);
+		expect((size as Vector2).y).toBeGreaterThan(0);
+		expect(time).toHaveBeenCalledWith('time', expect.any(Number));
+		scene.dispose();
+	});
+});
