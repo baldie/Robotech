@@ -159,6 +159,67 @@ squarely in the column I am meant to report rather than assume covered.
 the music button top-right, sharing one CSS rule block. Nobody has looked at it
 with your eye. Two-line change if it is wrong.
 
+#### Constitution amendment: a measurement is a claim
+<!-- id: task-1796517102886-4 -->
+Write-up: `Decisions/0009-constitution-amendment-instruments.md`. Proposes one
+four-sentence rule under §8 Practice. Project-wide and permanent, which is why
+it is here rather than already in the file — §1 says the constitution is yours.
+
+**The evidence.** Executing the asset pipeline produced **five instrument
+defects** — a measuring tool reporting success on something broken. Four inside
+one task's four fix rounds: a count of viewer objects standing in for GPU
+contexts; a lit-pixel count that could not tell a correct render from a black
+mirror; `engine.getFps()` frozen at 60 because the render loop had been
+replaced; and a probe calling `getContext('webgl2')`, which *creates* a context
+on a contextless canvas — it manufactured what it counted and was right only by
+luck of timing.
+
+The fifth was mine, as controller, while auditing the fix wave that fixed this
+same bug class elsewhere. I read a UTF-8 file at the Windows locale default,
+got mojibake, and came one check away from filing a defect against the
+comparison page built for your eyes. The file was clean.
+
+Every one of the five passed a review. Every one was written by the agent whose
+work it was meant to verify.
+
+**Why it needs a rule rather than more care.** The final review's closing
+observation: the pattern has not gone, it has **retreated from the tests into
+the comments and the decision records** — which this project treats as
+authoritative. Three on this branch alone: a docblock claiming a texture resize
+kept aspect ratio *and* snapped both edges to powers of two (arithmetically
+impossible; the code silently stretched the image); `Decisions/0006` stating
+185 MB of source assets when it is 114,340,014 bytes; `CREDITS.md` claiming it
+"ships with the game and must stay reachable from the UI" while sitting at the
+repo root linked from nothing. None is a code bug. All three are false
+sentences in files we read as true.
+
+`CONSTITUTION.md` §2 says state your assumptions and §6 says don't convert a
+feel question into a metric. Neither covers this. The gap: **an agent may state
+a measurement as fact with nothing holding it, and nothing objects.**
+
+**The proposed rule, verbatim:**
+
+> **A measurement is a claim, and the instrument is part of it.** A number you
+> state as fact needs something that could not pass if it were false. This binds
+> probes, manual measurements, comments, and the files in `Decisions/` — not only
+> tests. An instrument written by the agent whose work it verifies is the weakest
+> kind, so say what it cannot see. The cheap habit that catches most of it: after
+> changing a thing, grep for the old name.
+
+| | Take as written | Shorter version | Leave out |
+|---|---|---|---|
+| Cost to you | one read | one read plus an edit | nothing |
+| Buys | binds comments and `Decisions/` explicitly, where the pattern went | the principle without the specifics that made it bite | nothing |
+| Risk | longest single rule in a file that says it is short on purpose | agents read "claim" as "test"; records stay unpinned | five occurrences in two days, and counting |
+
+**Recommendation: take it as written; if it is too long, cut the last sentence,
+not the third.** The third sentence carries the finding. The last is a habit,
+and habits live in `CLAUDE.md` anyway.
+
+This card is also me doing what §8 asks — *"if a practice here is failing, say
+so; that finding is worth as much as the feature"*. The practice did not fail,
+but it has one hole, and it is the same hole five times.
+
 ## To Do
 
 #### Game depends on cdn.babylonjs.com to show any mech

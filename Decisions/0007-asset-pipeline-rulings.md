@@ -155,3 +155,140 @@ implementers made the same class of error, and in both cases writing a demanded
 test exposed it. The standing rule this produced: **a claim stated as fact must
 be pinned by something that could not pass if the claim were false — and that
 applies to probes and manual measurements, not just to tests.**
+
+---
+
+## Rulings made during Task 7's four fix rounds
+
+Task 7 built the comparison page — the one artifact on this branch made for
+David's eyes rather than for a test. It took four fix rounds, each with an
+independent scoped re-review, which is more than every other task combined.
+
+**F12: the comparison candidates are committed, ~32 MB of git history and all.**
+A Vercel preview can only serve what the branch carries, and the page exists to
+be opened in one click. The repo already tracks 114 MB of `assets/source`, so
+the marginal cost of history is small against a precedent already set. *Cost if
+wrong: ~32 MB of permanent history for an artifact that is deleted once the
+rungs are picked. The deletion card is `task-1796470638192-2`.*
+
+**F13: the sdf1 row stays as built, and my own rationale for it was wrong.**
+I told the implementer that texture resolution dominates sdf1's bytes.
+Measurement: dropping 1024px to 256px saves 15%. The other 85% is uncompressed
+geometry. The row is still the right row — texture resolution is the only
+dimension that *varies* for a 10k-triangle model — but the reason I gave for it
+was false. *Cost if wrong: none to the page; the false premise is corrected
+here and on the board.*
+
+**F14: sdf1's real byte lever becomes a new card, not a Task 7 change.** Board
+card `task-1796496338880-7`. Roughly 1 MB of uncompressed geometry is the
+cheapest unclaimed byte win on the branch, and it is out of Task 7's scope.
+
+**F15: the plan-mandated duplication in `compare/build.ts` stands.** A reviewer
+filed the duplicated stage order as Important. The plan mandates it so the
+comparison path cannot drift under a change to the shipping path. Only the
+sha256 pin was required. *Cost if wrong: two places to edit when a stage
+changes, which the pin catches.*
+
+**F16: `decoders.ts` tests elevated from Minor to gating.** It is the module
+that stops the one page David must open from depending on a third-party CDN.
+
+**F17: Ruling 4 contradicted Step 3 of my own brief; the implementer resolved
+it correctly.** The second time two of my own rulings contradicted each other
+inside one dispatch. *This is the cost of rulings as a mechanism: they
+accumulate and they are not checked against each other. The mitigation is that
+implementers are told the brief is authoritative and to surface conflicts,
+which is what happened both times.*
+
+---
+
+## Rulings made closing the branch
+
+**The re-review package excludes `public/compare/viewer.js`.** The generated
+package was 4,852,920 bytes, of which ~4.76 MB was that one built bundle —
+17,196 changed lines of esbuild output from a 46-line change to its TypeScript
+source. The package names the file and says what produces it; everything else
+is inlined, at 94,208 bytes. *Cost if wrong: drift between the committed bundle
+and its source goes unreviewed. `npm run ci` rebuilds it, and the re-reviewer
+was told how to check parity.*
+
+**The final re-review ran on the most capable model, against the skill's own
+guidance** that scoped re-reviews of small fix diffs take a cheap-to-mid tier.
+It was the gate on a conditionally-authorized merge, there is no second fix
+wave, and the diff turned on three judgment calls rather than transcription — a
+licence claim, a destructive kill guard, and a change to texture geometry. It
+earned the choice: it overturned a finding (see M3 below) and found a live
+false-positive in the kill guard. *Cost if wrong: one expensive review seat.*
+
+**M3 was refused, and the refusal was right.** The final review said
+`output.codeSplitting` is "not a Rollup or Vite option — it is inert" and that
+`inlineDynamicImports` is the real knob. On the installed Vite 8.4.1 /
+Rolldown 1.3.4 the reverse holds: `codeSplitting` is the current typed option,
+`inlineDynamicImports` is deprecated in its favour and is *ignored* when
+`codeSplitting` is set. Implementing the finding as written would have swapped a
+live option for a deprecated one. Verified independently against the installed
+packages by the re-reviewer, not taken on the fix agent's word. *What this costs
+if the verification is itself wrong: one inert config line.*
+
+**The rung decision does not pre-pick the hero's unsimplified rung**, although
+§2 authority would allow it and it is affordable in bytes. 231,189 triangles is
+a frame-rate question that playing the flight core answers and no measurement
+does; §6 forbids converting a feel question into a metric. *Cost if wrong:
+David reads one more row of a table than he needed to.*
+
+**Three residual Minors were fixed before merge rather than filed.** The
+re-review cleared the branch to merge with them open. Two of them were not
+worth shipping: a path-prefix match that would kill a Vite running in a sibling
+directory named after a branch — which is exactly how git worktrees are named,
+in a repo that uses them — and a Credits link that 404s under `npm run dev`,
+the cheapest path for David to sit down and play. *Cost if wrong: one more
+small commit on a branch that was already clean.*
+
+---
+
+## Where I was wrong — continued
+
+**The brief-export error reached five occurrences**, not the two recorded
+above. Three times I named something as an export that was module-private or
+absent; twice I omitted real exports from a list that said "exports exactly".
+Every one was caught by an implementer or reviewer reading the actual file.
+**The rule this produced: grep the export before it goes in a brief.** A list
+of names is a claim like any other.
+
+**I parked a presentation defect on the one artifact built for David's eyes.**
+The deviation markers were coarse, and I deferred the fix with "revisit once
+David can see where they land". David then opened the page and hit exactly
+that — the markers read as orange cubes wrongly embedded in the mesh. The park
+was wrong in kind, not just in timing: a presentation defect on the artifact
+whose entire purpose is presentation is not a Minor.
+
+**And my diagnosis of it was half right.** I said the marker boxes were too
+large. Measurement said a fitted box is not smaller, and the real cause was
+that Babylon's wireframe draws *triangle* edges, so every box face carried a
+diagonal and a cluster read as shattered geometry. The fix was to stop drawing
+boxes, not to shrink them.
+
+**Five instrument defects, each reporting success on something broken.** Four
+inside Task 7's fix rounds: a count of viewer objects standing in for a count
+of GPU contexts; a lit-pixel count that could not distinguish a correct render
+from a black mirror; a frozen `engine.getFps()` reading 60 because the render
+loop had been replaced; and a context probe calling `getContext('webgl2')`,
+which *creates* a context on a contextless canvas — it manufactured what it
+counted, and returned the right answer only by luck of timing.
+
+The fifth was mine, while auditing the fix wave that fixed this exact bug
+elsewhere. I read `public/compare/index.json` with Python's `open()` and no
+encoding argument, so it decoded UTF-8 at the Windows locale default of cp1252
+and produced mojibake. I read that as the comparison page's row headings being
+corrupted and came within one check of filing it as a finding against the
+artifact built for David's eyes. Checking the bytes settled it: the file is
+valid UTF-8, and a scan of every tracked text file found **zero** with invalid
+UTF-8.
+
+**The standing rule, restated to cover what it kept escaping:** a measurement
+is a claim, the instrument is part of the claim, and a claim needs something
+that could not pass if it were false. This applies to probes, to manual
+measurements, to comments, and to decision records like this one — not only to
+tests. The final review's own closing observation was that the pattern had
+*retreated* from the tests into the comments and the records, which this repo
+treats as authoritative. It is still retreating. It went next into the
+controller's own measuring tool.
