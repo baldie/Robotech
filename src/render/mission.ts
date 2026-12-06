@@ -2,6 +2,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
@@ -31,8 +32,17 @@ export interface MissionView {
  */
 const INTRUDER_PITCH = (70 * Math.PI) / 180;
 
-/** `exhaust` gives the intruder its thrusters (#78); omitted, it flies without them. */
-export function createMissionView(scene: Scene, exhaust?: Exhaust): MissionView {
+export interface MissionViewOptions {
+	/** Gives the intruder its thrusters (#78); omitted, it flies without them. */
+	readonly exhaust?: Exhaust;
+	/** Hears of the intruder's meshes when they load, to light and shadow them (#77). */
+	readonly onMeshes?: (meshes: readonly AbstractMesh[]) => void;
+}
+
+export function createMissionView(
+	scene: Scene,
+	{ exhaust, onMeshes }: MissionViewOptions = {}
+): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
 	pivot.rotationQuaternion = Quaternion.Identity();
 	const align = new TransformNode('Intruder alignment', scene);
@@ -54,6 +64,7 @@ export function createMissionView(scene: Scene, exhaust?: Exhaust): MissionView 
 			ImportMeshAsync('/assets/meltrandi/slice/scene.gltf', scene).then((result) => {
 				result.meshes[0]!.parent = align;
 				tagWorld(result.meshes);
+				onMeshes?.(result.meshes);
 				// Compile its shaders now, while it is still hidden, so the first
 				// frame of contact does not stall on them (#56 review). Babylon
 				// caches the compiled effects, so the real draw reuses them.

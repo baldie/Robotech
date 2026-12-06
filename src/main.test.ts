@@ -92,3 +92,17 @@ describe('launching by click', () => {
 		expect(source.slice(start, source.indexOf(': null', start))).toContain('canvas.focus(');
 	});
 });
+
+describe('touch flight (#76)', () => {
+	it('picks the scheme from ?touch= and builds input before the launch overlay needs it', () => {
+		expect(source).toContain('createFlightInput(canvas, { scheme: touchScheme(location.search) })');
+		expect(source.indexOf('createFlightInput(')).toBeLessThan(
+			source.indexOf('createIntroOverlay(')
+		);
+	});
+
+	it('calibrates tilt, and asks iOS for motion, inside the launch gesture', () => {
+		const start = source.indexOf('createIntroOverlay(');
+		expect(source.slice(start, source.indexOf(': null', start))).toContain('input.calibrate()');
+	});
+});

@@ -2,6 +2,8 @@ import { RawCubeTexture } from '@babylonjs/core/Materials/Textures/rawCubeTextur
 import { Texture } from '@babylonjs/core/Materials/Textures/texture.js';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import type { Scene } from '@babylonjs/core/scene';
+
+/** The grey gradient that lit the game before #77; `?light=off` keeps it. */
 export function neutralEnvironment(scene: Scene): RawCubeTexture {
 	const size = 8;
 	// Face order is +X, -X, +Y, -Y, +Z, -Z.
@@ -21,6 +23,14 @@ export function neutralEnvironment(scene: Scene): RawCubeTexture {
 		}
 		return pixels;
 	});
+	return environmentCube(scene, faces, size);
+}
+
+/**
+ * Six sRGB RGBA faces as a mipmapped cube for PBR reflection and ambient light.
+ * Not prefiltered: at a few texels a face, Babylon's mip chain is blur enough.
+ */
+export function environmentCube(scene: Scene, faces: Uint8Array[], size: number): RawCubeTexture {
 	const texture = new RawCubeTexture(
 		scene,
 		faces,
