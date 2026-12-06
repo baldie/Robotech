@@ -1,6 +1,6 @@
 // The one buzz David gets (spec §3): when decision cards pile up, age, or block,
 // at most once a day, as a comment on the pinned autonomy-control issue.
-// Runs in GitHub Actions with plain Node 24: erasable TypeScript, node: only.
+// Runs in GitHub Actions with plain Node 26: erasable TypeScript, node: only.
 //
 // CLI: needs GH_TOKEN and GH_REPO; reads issues with `gh`, posts if due.
 import { execFileSync } from 'node:child_process';

@@ -4,7 +4,7 @@
 	"version": "0.0.1",
 	"type": "module",
 	"engines": {
-		"node": ">=22.0.0 <23.0.0"
+		"node": "22.x || 24.x || 26.x"
 	},
 	"scripts": {
 		"dev": "node tools/dev-server.mjs dev",
@@ -33,7 +33,7 @@
 		"@gltf-transform/core": "^4.5.1",
 		"@gltf-transform/extensions": "^4.5.1",
 		"@gltf-transform/functions": "^4.5.1",
-		"@types/node": "^25.9.1",
+		"@types/node": "^22.20.7",
 		"draco3dgltf": "^1.5.9",
 		"eslint": "^10.4.0",
 		"globals": "^17.6.0",

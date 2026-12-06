@@ -15,9 +15,12 @@ Vercel's Git integration needs to be connected once. After that every push to
    - Build command: `npm run build`
    - Output directory: `dist`
    - Install command: `npm install`
-   - Node version: **22.x** (`package.json` pins `>=22 <23` and `.npmrc` sets
-     `engine-strict=true`, so a mismatch fails the build rather than producing
-     something subtly different)
+   - Node version: **26.x**, the current LTS. `package.json` `engines` allows
+     `22.x || 24.x || 26.x`, and Vercel builds on the newest major that range
+     allows, so it uses 26 whatever the dashboard says. CI and the release gate
+     run 26 too. `.npmrc` sets `engine-strict=true`, so any other major fails
+     the install rather than producing something subtly different. 22 and 24
+     stay allowed only so an older local Node still installs.
 3. Deploy. The first build gives a `*.vercel.app` URL — check it renders a
    rotating block on a dark ground before going further.
 4. Project → **Settings → Domains** → add `robotech.baldie.ai`.
