@@ -30,7 +30,7 @@ import {
 	introEnabled,
 	stepIntro
 } from './core/intro/launch';
-import { createIntroOverlay } from './ui/intro';
+import { createIntroOverlay, NO_WEBGL } from './ui/intro';
 import { controlsHint } from './ui/hud/controls';
 import { touchScheme } from './core/input/touch';
 import { BOOST_THRUST, thrustTarget } from './core/exhaust/plume';
@@ -72,13 +72,23 @@ const overlay = intro
 
 const settings = { ...defaultTuning, lag: 0.12 };
 const fly = createArcadeModel(settings);
-const engine = new Engine(canvas, true);
 const loading = document.querySelector<HTMLElement>('#loading')!;
-const game = await createScene(engine, overlay?.progress).catch((error: unknown) => {
-	loading.textContent = 'Flight models could not load. Reload to retry.';
-	overlay?.fail(loading.textContent);
+/** Say why the game stopped, on the title and on the loading line (?intro=0). */
+function failLoad(message: string, error: unknown): never {
+	loading.textContent = message;
+	overlay?.fail(message);
 	throw error;
-});
+}
+// No WebGL (blocklisted GPU, acceleration off) throws here, not in createScene (#115).
+let engine: Engine;
+try {
+	engine = new Engine(canvas, true);
+} catch (error) {
+	failLoad(NO_WEBGL, error);
+}
+const game = await createScene(engine, overlay?.progress).catch((error: unknown) =>
+	failLoad('Flight models could not load. Reload to retry.', error)
+);
 loading.remove();
 overlay?.ready();
 const grazeTuning = { ...defaultGrazeTuning };
