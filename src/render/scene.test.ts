@@ -4,6 +4,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { createScene } from './scene';
+import { createMission } from '../core/mission/sequencer';
 
 /**
  * The join between `storeBoneMatricesInTexture` and the code that has to call
@@ -63,6 +64,7 @@ describe('createScene', () => {
 			expect.arrayContaining([
 				'/assets/vermillion/slice/scene.gltf',
 				'/assets/sdf1/slice/scene.gltf',
+				'Breach',
 				'stars'
 			])
 		);
@@ -79,6 +81,17 @@ describe('createScene', () => {
 			boomOrientation: pose.orientation
 		});
 
+		game.dispose();
+	});
+
+	it('loads the intruder after the first frame, not before it', async () => {
+		const game = await createScene(engine);
+		const names = () => game.scene.meshes.map((mesh) => mesh.name);
+		expect(names()).not.toContain('/assets/meltrandi/slice/scene.gltf');
+		const idle = createMission();
+		game.mission.update(idle, idle, 0);
+		await game.mission.loaded;
+		expect(names()).toContain('/assets/meltrandi/slice/scene.gltf');
 		game.dispose();
 	});
 });
