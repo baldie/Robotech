@@ -1,7 +1,12 @@
 import ogg from '../../assets/audio/music/Battle Stations.ogg?url';
 import aac from '../../assets/audio/music/Battle Stations.m4a?url';
 
-export function startMusic(button: HTMLButtonElement) {
+/**
+ * With `onLaunch`, music waits for the intro's launch press instead of trying
+ * to autoplay and starting on the first click or key: call the returned
+ * function from inside that press, which is the user gesture browsers require.
+ */
+export function startMusic(button: HTMLButtonElement, { onLaunch = false } = {}): () => void {
 	const music = new Audio();
 	music.src = music.canPlayType('audio/ogg; codecs="vorbis"') ? ogg : aac;
 	music.loop = true;
@@ -27,8 +32,10 @@ export function startMusic(button: HTMLButtonElement) {
 	function resume(event: Event) {
 		if (event.target !== button) play();
 	}
-	window.addEventListener('click', resume, { signal: unlock.signal });
-	window.addEventListener('keydown', resume, { signal: unlock.signal });
+	if (!onLaunch) {
+		window.addEventListener('click', resume, { signal: unlock.signal });
+		window.addEventListener('keydown', resume, { signal: unlock.signal });
+	}
 	button.addEventListener('click', () => {
 		if (music.paused) {
 			play();
@@ -37,5 +44,6 @@ export function startMusic(button: HTMLButtonElement) {
 		music.muted = !music.muted;
 		button.textContent = music.muted ? 'Unmute music' : 'Mute music';
 	});
-	play();
+	if (!onLaunch) play();
+	return play;
 }

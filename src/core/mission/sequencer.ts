@@ -7,8 +7,9 @@
  * player's pose. Nothing here knows about Babylon or the DOM: the renderer
  * draws `intruder`, the HUD reads `phase`, and replay is `createMission()`.
  *
- * Beats 1-3 (load screen, deck, catapult) are not built yet; the run starts in
- * free flight where the game spawns.
+ * Beats 1-3 (load screen, deck, catapult) are src/core/intro/launch.ts, behind
+ * ?intro=1 for now; without it the run starts in free flight where the game
+ * spawns. Either way this machine starts at free flight.
  */
 import { rotateVector, type Quat, type Vec3 } from '../flight/model';
 import { SDF1_BREACH, SDF1_HULL, crossedPortal, type Breach } from './breach';

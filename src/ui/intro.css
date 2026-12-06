@@ -1,0 +1,87 @@
+/* Beat 1, the title, and the HUD held back until the craft is off the deck. */
+#intro {
+	position: fixed;
+	inset: 0;
+	z-index: 2;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4rem;
+	background: radial-gradient(ellipse at 50% 45%, #0b1626 0%, #03060c 70%);
+	text-align: center;
+	transition: opacity 0.7s ease-out;
+	cursor: default;
+}
+#intro.ready {
+	cursor: pointer;
+}
+#intro.gone {
+	opacity: 0;
+	pointer-events: none;
+}
+#intro h1 {
+	margin: 0;
+	font-size: clamp(2.6rem, 9vw, 5.5rem);
+	font-weight: 800;
+	letter-spacing: 0.32em;
+	/* Letter-spacing trails the last glyph; pull it back to stay centred. */
+	margin-right: -0.32em;
+	text-transform: uppercase;
+	color: #f2f6f8;
+	text-shadow: 0 0 24px #4fb7ff55;
+}
+.intro-eyebrow,
+.intro-sub {
+	margin: 0;
+	letter-spacing: 0.24em;
+	text-transform: uppercase;
+	font-size: 0.8rem;
+	color: #8fb3c7;
+}
+.intro-sub {
+	color: #ffb35c;
+}
+.intro-progress {
+	width: min(280px, 60vw);
+	height: 2px;
+	margin-top: 2.2rem;
+	background: #1a2c3c;
+	overflow: hidden;
+}
+.intro-progress > div {
+	height: 100%;
+	background: #7cd6e6;
+	transform: scaleX(0);
+	transform-origin: left;
+	transition: transform 0.2s linear;
+}
+#intro.ready .intro-progress {
+	opacity: 0;
+	transition: opacity 0.4s;
+}
+.intro-prompt {
+	min-height: 1.5em;
+	margin: 0.8rem 0 0;
+	font-size: 1.05rem;
+	letter-spacing: 0.08em;
+	color: #e3f4fb;
+}
+#intro.ready .intro-prompt {
+	animation: intro-pulse 1.6s ease-in-out infinite;
+}
+@keyframes intro-pulse {
+	50% {
+		opacity: 0.45;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	#intro.ready .intro-prompt {
+		animation: none;
+	}
+}
+body[data-intro='title'] :is(#sight, #reticle, #instruments, nav, #loading),
+body[data-intro='deck'] :is(#sight, #reticle, #instruments, nav),
+body[data-intro='launch'] :is(#sight, #reticle, nav) {
+	visibility: hidden;
+}

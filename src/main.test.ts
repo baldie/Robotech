@@ -69,3 +69,26 @@ describe('collision wiring', () => {
 		expect(source).toContain("mission.phase === 'entry' ? collideOpen : collideSealed");
 	});
 });
+
+describe('the launch intro (beats 1-3)', () => {
+	it('stays behind ?intro=1, so the default opening is unchanged until the decision card is answered', () => {
+		expect(source).toContain("new URLSearchParams(location.search).get('intro') === '1'");
+		expect(source).toMatch(/const overlay = intro\s*\?\s*createIntroOverlay\(/);
+		expect(source).toContain('let opening = intro ? createIntro() : null;');
+		expect(source).toContain('startMusic(music, { onLaunch: intro })');
+	});
+
+	it('restarts from the deck on instant replay', () => {
+		const reset = source.slice(source.indexOf('function reset()'));
+		expect(reset.slice(0, reset.indexOf('\n}'))).toContain("createIntro('deck')");
+	});
+});
+
+describe('launching by click', () => {
+	it('hands keyboard focus back to the canvas (#66 review)', () => {
+		// Clicking the title overlay moved focus to <body>, and flight keys listen
+		// on the canvas: a click launch left the arrows and W/S dead.
+		const start = source.indexOf('createIntroOverlay(');
+		expect(source.slice(start, source.indexOf(': null', start))).toContain('canvas.focus(');
+	});
+});

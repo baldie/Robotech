@@ -32,7 +32,11 @@ class ChaseCamera extends Camera {
 	}
 }
 
-export async function createScene(engine: Engine): Promise<GameScene> {
+/** `onProgress` reports the model download, 0..1, as far as the server reports sizes. */
+export async function createScene(
+	engine: Engine,
+	onProgress?: (fraction: number) => void
+): Promise<GameScene> {
 	const scene = new Scene(engine);
 	storeBoneMatricesInTexture(scene);
 	scene.clearColor = new Color4(0.022, 0.041, 0.073, 1);
@@ -48,9 +52,20 @@ export async function createScene(engine: Engine): Promise<GameScene> {
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
 	const mission = createMissionView(scene);
+	const bytes = [
+		{ loaded: 0, total: 0 },
+		{ loaded: 0, total: 0 }
+	];
 	const loading = Promise.all(
-		['vermillion', 'sdf1'].map((id) =>
-			ImportMeshAsync('/assets/' + id + '/slice/scene.gltf', scene)
+		['vermillion', 'sdf1'].map((id, i) =>
+			ImportMeshAsync('/assets/' + id + '/slice/scene.gltf', scene, {
+				onProgress(event) {
+					if (!onProgress || !event.lengthComputable) return;
+					bytes[i] = { loaded: event.loaded, total: event.total };
+					const total = bytes[0]!.total + bytes[1]!.total;
+					onProgress((bytes[0]!.loaded + bytes[1]!.loaded) / total);
+				}
+			})
 		)
 	);
 	// Bake the sky while the models download: it is synchronous main-thread work.
