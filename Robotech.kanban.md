@@ -6,7 +6,68 @@
 
 ## Needs David
 
-## To Do
+#### Pick a quality rung for each of the four models
+<!-- id: task-1796516779050-0 -->
+This is what the whole `asset-pipeline` branch exists to produce. The decision
+record is `Decisions/0008-asset-quality-rungs.md`.
+
+**How to look:** `npm run preview`, then `http://localhost:4173/compare/`. Each
+model is a row; each cell in the row is the same model processed at a different
+setting, lit identically, side by side. The cell badged **SHIPS TODAY** is what
+the committed build currently serves. Nothing changes until you say so.
+
+Markers that show where a rung deviates most from the source are **off by
+default** — there is a toggle. They were cubes drawn in wireframe, which made
+every one look like shattered geometry (Babylon draws triangle edges, so each box
+face carried a diagonal); they are now billboarded rings. That was the "incorrect
+orange cubes" you saw, not damage to the mesh.
+
+**The rungs, measured:**
+
+| Model | Rung | Bytes | Triangles | |
+|---|---|---|---|---|
+| VF-1 Veritech (hero) | tris-1000 | 2,461,212 | 132,574 | |
+| | **tris-90000** | **2,546,525** | **147,118** | ships today |
+| | tris-150000 | 2,715,806 | 175,803 | +169,281 |
+| | tris-source | 2,947,973 | 231,189 | +401,448, no simplification |
+| Queadluun-Rau | tris-10000 | 1,022,183 | 12,512 | −2,074,622 |
+| | **tris-40000** | **3,096,805** | **39,774** | ships today |
+| | tris-120000 | 8,006,082 | 119,994 | +4,909,277 |
+| SDF-1 Macross | tex-256 | 868,975 | 10,454 | −152,194 |
+| | tex-512 | 909,695 | 10,454 | −111,474 |
+| | **tex-1024** | **1,021,169** | **10,454** | ships today |
+| VF-1 fallback | **shipping** | **977,370** | 19,669 | only rung |
+
+Today's four SHIPS TODAY rungs total exactly **7,641,869** bytes against a
+**10,000,000** byte budget: **2,358,131 bytes of headroom**.
+
+**Two things in that table worth your attention:**
+
+1. **The hero's full-detail rung is affordable.** `tris-source` — no
+   simplification at all, 231,189 triangles — costs 401,448 more bytes and still
+   leaves 1,956,683 of headroom. If the hero looks better unsimplified, you can
+   simply have it. I did not pre-pick it because 231k triangles is a frame-rate
+   question as well as a byte question, and the flight core is where that gets
+   felt.
+2. **The Queadluun-Rau's top rung is the only one that does not fit.**
+   `tris-120000` costs 4,909,277 more bytes against 2,358,131 of headroom. It is
+   on the page so you can see what is being given up, not because it is
+   available. Choosing it means cutting bytes elsewhere, and the cheapest place
+   is the SDF-1's textures (see `task-1796496338880-7`).
+
+**Measured, and the reason I am not claiming more than this:** on the hero, the
+worst-deviating part deviates by exactly the same amount at 90,000 and at
+150,000 triangles — p95 0.428% of model length, identical to the last digit. The
+extra triangles improve the parts behind the worst case, not the worst case. Why
+the simplifier stops there is not established. So the byte differences between
+the hero's rungs are real and the quality differences may be smaller than the
+numbers suggest. Your eye is the instrument here, not the table.
+
+**What I need back:** one rung per model. Reply on this card or just tell me.
+Changing a rung is a one-line settings edit plus `npm run assets`.
+
+Once the rungs are picked, `task-1796470638192-2` deletes the comparison page and
+its ~32 MB of candidates.
 
 #### Queadluun-Rau ships as a chrome mirror - dropped specularGlossiness map
 <!-- id: task-1796496251321-0 -->
@@ -50,6 +111,55 @@ channel per `CONSTITUTION.md` §7. The right move is to fix it and put it on the
 comparison page beside the current version.
 
 Related: the environment-texture card, which is the other half of this.
+
+#### Battle Stations music has no established licence
+<!-- id: task-1796516879555-3 -->
+**This is the one open licence exposure in the project**, and it is the only
+item here that no agent can close — it depends on where the file came from,
+which only you know.
+
+`assets/audio/music/Battle Stations.m4a` plays on startup (`src/ui/music.ts`)
+and is bundled into the deployed build. Its file metadata names
+**TRONELAS MUSICA**. Nothing in this repo establishes what licence it carries.
+`CREDITS.md` now records it as **"Unspecified — not cleared"** with a paragraph
+saying explicitly that bundling it has not changed that, and that nothing in the
+repo should be read as clearing it.
+
+**Why it got more exposed, not less, this week.** `CREDITS.md` used to claim it
+"ships with the game and must stay reachable from the UI" while sitting at the
+repo root, linked from nothing. That claim is now true: the build emits it as
+`credits.txt`, `index.html` links it, and `npm run credits:verify` fails the gate
+if either stops being the case. So the uncleared entry is now a click away from
+the game rather than buried in the repo. That is the right direction for the four
+CC-BY models — an uncredited CC-BY asset is a silent breach — and it is why this
+one line now wants an answer.
+
+The four 3D models are fine: all CC-BY-4.0, all attributed in the form their
+licences ask for, each with a `license.txt` travelling beside it in the build.
+The placeholder sound effects are ours, synthesised from oscillators and
+filtered noise. Neither needs anything from you.
+
+**What would close this,** easiest first:
+
+| | Cost | Result |
+|---|---|---|
+| You name the source and it is clearly usable | one line | record the licence, done |
+| Replace with a track whose licence is known | an hour of looking | clean, and probably better |
+| Cut the startup music | minutes | clean, loses something you liked enough to build a mute button for |
+| Leave it | nothing now | a known-unlicensed asset in a deployed build with a public URL |
+
+**Recommendation: tell me where it came from first.** Three of the four options
+depend on that answer, and if it turns out to be licensed the whole item
+evaporates. The project is permanently non-commercial and the audience is you and
+a few friends, which lowers the stakes considerably — but "low stakes" is not the
+same as "cleared", and `CONSTITUTION.md` §7 puts dependency and licence hygiene
+squarely in the column I am meant to report rather than assume covered.
+
+**Separate, trivial, same area:** the `Credits` link now sits top-left, mirroring
+the music button top-right, sharing one CSS rule block. Nobody has looked at it
+with your eye. Two-line change if it is wrong.
+
+## To Do
 
 #### Game depends on cdn.babylonjs.com to show any mech
 <!-- id: task-1796451762198-7 -->
@@ -285,18 +395,27 @@ One historical npm run ci failed to collect immediately after formatting. No ind
 #### Build the asset processing pipeline
 <!-- id: task-1796444584918-9 -->
 Plan: docs/superpowers/plans/2026-12-04-asset-pipeline.md. Eight tasks, pure npm
-toolchain, no Blender. Executing subagent-driven on branch `asset-pipeline`.
+toolchain, no Blender. Executed subagent-driven on branch `asset-pipeline`.
 
-**Status 2026-12-05: Tasks 1-6a done and committed. Task 6b in flight.**
+**Status 2026-12-05: all eight tasks done. Final whole-branch review returned no
+Critical and eight Important; one fix wave landed (7 commits); one scoped
+re-review is the last gate before merge to `main`.**
 
 Ledger (the authoritative record, git-ignored):
 `.superpowers/sdd/2026-12-04-asset-pipeline/progress.md`. Trust it and `git log`
-over anyone's recollection.
+over anyone's recollection. It is deleted when the branch merges, by design —
+the git history becomes the record.
 
-Where the budget landed: 185.9 MB of source → **7,641,869 bytes** slice-only
-against a 10 MB budget, 2.84 MB of headroom. The `rig` variant is excluded from
-that total by the plan. Determinism proven by running the whole pipeline twice
-and hashing every output.
+Where the budget landed: **114,340,014 bytes (109.0 MiB)** of tracked source →
+**7,641,869 bytes** slice-only against a 10,000,000 byte budget, leaving
+**2,358,131 bytes** of headroom. The `rig` variant is excluded from that total by
+the plan. Determinism proven by running the whole pipeline twice and hashing
+every output.
+
+Not counted in that 7,641,869: `public/decoders/` is 801,717 bytes across six
+files, of which roughly 251 KB of Draco decoder is a mandatory fetch before the
+hero draws anything. The slice figure is geometry and textures, not bytes over
+the wire.
 
 Decisions made during execution that outlive the plan:
 - **KTX2 is cut** (CutList.md). Every encoder path needs an external binary or
@@ -306,20 +425,25 @@ Decisions made during execution that outlive the plan:
 - **Per-part collapse detection is cut** (CutList.md). The occupancy grid proves
   region-scale loss only — about one lost part in six — because the hero's 201
   parts interpenetrate. The check is named `region-occupancy` for what it can
-  actually prove, with a test asserting the blindness. David's eye on the Task 7
+  actually prove, with a test asserting the blindness. David's eye on the
   comparison page is the better detector.
 - The hero stays at ~147k triangles. Three experiments (simplifier error ceiling,
   pre-welding, join-by-material) each failed to move it; the limiter is attribute
-  seams inside each part, not the simplifier's settings. `targetTriangles` is a
-  request the simplifier overshoots; `maxTriangles` is the separate ceiling.
+  seams inside each part, not the simplifier's settings. Why the simplifier stops
+  there is not established. `targetTriangles` is a request the simplifier
+  overshoots; `maxTriangles` is the separate ceiling.
 - Models are normalised to real-world scale via a wrapper node, so the SDF-1 sits
   at 85× a Veritech with no loss of vertex precision. Figures and sources are in
   Canon.md.
+- `vite.config.ts` `assetsDir` is `bundle`, not the default `assets`, so hashed
+  bundle chunks cannot collide with hand-placed model directories. David's call.
+- Texture resizing now holds true aspect ratio and snaps only the long edge. The
+  old code snapped both edges to powers of two and stretched anything whose ratio
+  was not already a power of two — dormant today because every current source
+  texture is square, live the moment a non-square one is downloaded.
 
-Still to come: 6b (Babylon runtime load check), 7 (the side-by-side comparison
-page — this is the one that needs David's eye, and it ships as a Vercel preview
-off this branch), 8 (budget check + wire `assets` into `ci`), then the final
-whole-branch review.
+The comparison page is the deliverable that needs David's eye, and it carries its
+own card in `Needs David`.
 
 ## Done
 
