@@ -6,6 +6,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { MODELS } from './config';
+import { copyBrowserDecoders, DECODER_DIR } from './decoders';
 import type { ModelConfig, VariantName } from './config';
 import { hashFile, writeManifest } from './manifest';
 import type { ManifestEntry } from './manifest';
@@ -49,12 +50,8 @@ const QUIET = new Logger(Logger.Verbosity.ERROR);
  * compression is applied by the writer rather than by the transform, so an IO
  * without these dependencies throws on write.
  *
- * Each one instantiates a Draco wasm module, so they are not free. The main
- * pipeline run makes exactly one; `buildComparePage` makes one per
- * `buildCandidates` call plus one per model to count source triangles, which
- * is a throwaway tool's business and not worth plumbing a shared instance
- * through. The docblock used to claim "one per run" - true of the pipeline,
- * never true of the comparison page.
+ * Each one instantiates a Draco wasm module, so they are not free. A pipeline
+ * run makes exactly one.
  */
 export async function createIO(): Promise<NodeIO> {
 	await MeshoptEncoder.ready;
@@ -231,9 +228,8 @@ async function processVariant(
 	for (const rel of outputs) bytes += (await stat(join(target, rel))).size;
 
 	// Facts are measured on the processed document, not on the source JSON, so
-	// the manifest describes what was actually written. Task 7's comparison
-	// page reads them, and sourceTriangles is what the reduction is measured
-	// against.
+	// the manifest describes what was actually written. sourceTriangles is what
+	// the reduction is measured against.
 	return {
 		entry: {
 			id: model.id,
@@ -284,6 +280,11 @@ export async function runPipeline(opts: {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 	const { entries, findings, budget } = await runPipeline({ outDir: DEFAULT_OUT });
+	// The game serves Babylon's geometry decoders from its own origin
+	// (src/render/decoders.ts). Copied on every run so they move in step with the
+	// installed @babylonjs/core; assets:verify catches a copy nobody committed.
+	const decoders = await copyBrowserDecoders(join(REPO_ROOT, 'public', DECODER_DIR));
+	console.log(`assets: ${decoders.length} decoder files -> public/${DECODER_DIR}`);
 	const total = entries.reduce((sum, e) => sum + e.bytes, 0);
 	console.log(`assets: ${entries.length} variants, ${total} bytes -> ${DEFAULT_OUT}`);
 	// The line above is everything written, which is not the budgeted number.

@@ -8,14 +8,15 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
  * `git diff --exit-code` is not enough on its own: it is blind to files the
  * pipeline newly creates, which are untracked rather than modified.
  *
- * Returns porcelain lines for everything under public/assets that differs from
- * HEAD (modified, deleted, staged, untracked); empty means no drift. Throws if
+ * Returns porcelain lines for everything under public/assets and public/decoders
+ * (both written by `npm run assets`) that differs from HEAD (modified, deleted,
+ * staged, untracked); empty means no drift. Throws if
  * git cannot be run, so a missing git can never read as "no drift".
  */
 export function findDrift(repoDir: string): string[] {
 	const out = execFileSync(
 		'git',
-		['status', '--porcelain', '--untracked-files=all', '--', 'public/assets'],
+		['status', '--porcelain', '--untracked-files=all', '--', 'public/assets', 'public/decoders'],
 		{ cwd: repoDir, encoding: 'utf8' }
 	);
 	// Not trim(): porcelain lines start with a significant space (" M").
@@ -26,7 +27,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	const repoRoot = resolve(fileURLToPath(import.meta.url), '../../..');
 	const drift = findDrift(repoRoot);
 	if (drift.length > 0) {
-		console.error(`assets: public/assets differs from what is committed:\n${drift.join('\n')}`);
+		console.error(
+			`assets: public/assets or public/decoders differs from what is committed:\n${drift.join('\n')}`
+		);
 		console.error('assets: re-run `npm run assets` and commit the result (see Decisions/0006).');
 		process.exitCode = 1;
 	}
