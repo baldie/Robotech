@@ -1,6 +1,8 @@
 import './intro.css';
 import type { IntroPhase } from '../core/intro/launch';
 import { createPadReplay } from './hud/replay';
+import type { InputDevice } from '../core/input/intent';
+import type { TouchScheme } from '../core/input/touch';
 
 /**
  * Beat 1's screen (spec, "Settled after the builder check"): dark, a title, a
@@ -24,15 +26,25 @@ export interface IntroOverlay {
 	 * Reflects the intro phase on <body data-intro>, which hides the HUD until
 	 * flight, and names the launch input for the device in use.
 	 */
-	update(phase: IntroPhase, pad: boolean): void;
+	update(phase: IntroPhase, device: InputDevice): void;
 }
 
-/** The launch prompt names only what works on the device in use; a tap is a click. */
-export function launchPrompt(pad: boolean): string {
-	return pad ? 'Press A to launch' : 'Click or press Space to launch';
+/**
+ * The launch prompt names only what works on the device in use. A touch player
+ * gets the one line they need to fly as well (#76): no tutorial wall.
+ */
+export function launchPrompt(device: InputDevice, scheme: TouchScheme = 'drag'): string {
+	if (device === 'gamepad') return 'Press A to launch';
+	if (device === 'touch') return `Tap to launch · ${scheme} to steer`;
+	return 'Click or press Space to launch';
 }
 
-export function createIntroOverlay(parent: HTMLElement, onLaunch: () => void): IntroOverlay {
+export function createIntroOverlay(
+	parent: HTMLElement,
+	onLaunch: () => void,
+	device: InputDevice = 'mouse',
+	scheme: () => TouchScheme = () => 'drag'
+): IntroOverlay {
 	const root = document.createElement('section');
 	root.id = 'intro';
 	root.setAttribute('aria-labelledby', 'intro-title');
@@ -52,7 +64,7 @@ export function createIntroOverlay(parent: HTMLElement, onLaunch: () => void): I
 	let armed = false;
 	let pressed = false;
 	let phase: IntroPhase = 'title';
-	let padInUse = false;
+	let inUse = device;
 	document.body.dataset['intro'] = phase;
 
 	function launch() {
@@ -90,7 +102,7 @@ export function createIntroOverlay(parent: HTMLElement, onLaunch: () => void): I
 		ready() {
 			this.progress(1);
 			root.classList.add('ready');
-			prompt.textContent = launchPrompt(padInUse);
+			prompt.textContent = launchPrompt(inUse, scheme());
 			armed = true;
 		},
 		pollPads(pads) {
@@ -101,9 +113,9 @@ export function createIntroOverlay(parent: HTMLElement, onLaunch: () => void): I
 			pressed = false;
 			return was;
 		},
-		update(next, pad) {
-			if (armed && pad !== padInUse) prompt.textContent = launchPrompt(pad);
-			padInUse = pad;
+		update(next, device) {
+			if (armed && device !== inUse) prompt.textContent = launchPrompt(device, scheme());
+			inUse = device;
 			if (next === phase) return;
 			phase = next;
 			document.body.dataset['intro'] = next;
