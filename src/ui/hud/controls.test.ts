@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { controlsHint } from './controls';
 
 describe('controlsHint', () => {
-	it('keeps the desktop and pad lines', () => {
+	it('keeps the desktop (#123) and pad lines', () => {
 		expect(controlsHint('mouse', 'drag')).toBe(
-			'Mouse / arrows steer · A/D roll · W/S throttle · Shift boost'
+			'Mouse turn · W/S pitch · A/D roll · Wheel throttle · Shift boost'
 		);
 		expect(controlsHint('gamepad', 'tilt')).toBe(
 			'Left stick steer · LB/RB roll · LT/RT throttle · A boost'

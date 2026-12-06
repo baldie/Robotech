@@ -49,10 +49,11 @@ afterEach(() => {
 
 it('holds the offset mouse turn through frames until recentered or the pointer leaves', () => {
 	emit(canvas, 'mousemove', { clientX: 170, clientY: 55 });
-	expect(input.reticle).toEqual({ x: 0.5, y: -0.5 });
+	// The mouse only turns (#123): the reticle rides the horizon line.
+	expect(input.reticle).toEqual({ x: 0.5, y: 0 });
 	for (let i = 0; i < 4; i++) {
 		input.pollFrame();
-		expect(input.sampleStep(16)).toMatchObject({ yaw: 0.5, pitch: 0.5 });
+		expect(input.sampleStep(16)).toMatchObject({ yaw: 0.5, pitch: 0 });
 	}
 	emit(canvas, 'mousemove', { clientX: 120, clientY: 80 });
 	expect(input.sampleStep(16).yaw).toBe(0);
@@ -61,15 +62,62 @@ it('holds the offset mouse turn through frames until recentered or the pointer l
 	expect(input.sampleStep(16).yaw).toBe(0);
 });
 
+it('W noses up, S noses down, and the arrows agree (#123)', () => {
+	emit(canvas, 'keydown', { code: 'KeyW' });
+	expect(input.sampleStep(400)).toMatchObject({ pitch: 1, throttle: 0.5 });
+	emit(canvas, 'keyup', { code: 'KeyW' });
+	emit(canvas, 'keydown', { code: 'KeyS' });
+	expect(input.sampleStep(16).pitch).toBe(-1);
+	emit(canvas, 'keyup', { code: 'KeyS' });
+	emit(canvas, 'keydown', { code: 'ArrowUp' });
+	expect(input.sampleStep(16).pitch).toBe(1);
+	emit(canvas, 'keydown', { code: 'KeyS' });
+	expect(input.sampleStep(16).pitch).toBe(0);
+});
+
+it('?pitch=invert flips W/S and the arrows together', () => {
+	input.dispose();
+	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { invertPitch: true });
+	emit(canvas, 'keydown', { code: 'KeyW' });
+	expect(input.sampleStep(16).pitch).toBe(-1);
+	emit(canvas, 'keyup', { code: 'KeyW' });
+	emit(canvas, 'keydown', { code: 'ArrowDown' });
+	expect(input.sampleStep(16).pitch).toBe(1);
+});
+
+it('steps the throttle on the wheel, clamped, and keeps the page from scrolling (#123)', () => {
+	const wheel = (deltaY: number, fields = {}) =>
+		emit(canvas, 'wheel', { deltaX: 0, deltaY, deltaMode: 0, ...fields });
+	const click = wheel(-100);
+	expect(click.defaultPrevented).toBe(true);
+	expect(input.throttle).toBeCloseTo(0.55);
+	// The wheel takes the throttle back from a pad.
+	expect(input.device).toBe('mouse');
+	for (let i = 0; i < 20; i++) wheel(-100);
+	expect(input.throttle).toBe(1);
+	for (let i = 0; i < 40; i++) wheel(100);
+	expect(input.throttle).toBe(0);
+	// Retained across steps: no rate, so a step does not move it.
+	expect(input.sampleStep(400).throttle).toBe(0);
+	// A pinch is still prevented (no page zoom) but does not move the throttle.
+	expect(wheel(-100, { ctrlKey: true }).defaultPrevented).toBe(true);
+	expect(input.throttle).toBe(0);
+	// Unfocused flight takes no throttle from the wheel.
+	page.activeElement = new EventTarget();
+	wheel(-100);
+	expect(input.throttle).toBe(0);
+});
+
 it('accumulates throttle only on steps, and clears held flight keys when focus leaves', () => {
-	for (const code of ['KeyW', 'KeyD', 'ShiftLeft', 'ArrowUp']) emit(canvas, 'keydown', { code });
+	for (const code of ['KeyD', 'ShiftLeft', 'ArrowUp']) emit(canvas, 'keydown', { code });
 	input.pollFrame();
 	input.pollFrame();
 	expect(input.throttle).toBe(0.5);
-	expect(input.sampleStep(400)).toMatchObject({ throttle: 0.7, pitch: 1, roll: 1, boost: true });
+	expect(input.sampleStep(400)).toMatchObject({ throttle: 0.5, pitch: 1, roll: 1, boost: true });
+	emit(canvas, 'wheel', { deltaX: 0, deltaY: -200, deltaMode: 0 });
 	emit(canvas, 'blur');
 	page.activeElement = new EventTarget();
-	expect(input.sampleStep(400)).toEqual({ throttle: 0.7, pitch: 0, yaw: 0, roll: 0, boost: false });
+	expect(input.sampleStep(400)).toEqual({ throttle: 0.6, pitch: 0, yaw: 0, roll: 0, boost: false });
 	emit(canvas, 'mousemove', { clientX: 220, clientY: 80 });
 	expect(input.sampleStep(16).yaw).toBe(0);
 	input.reset();

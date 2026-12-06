@@ -74,19 +74,19 @@ async function listen(page: Page, ms: number): Promise<Phase> {
 	};
 }
 
-async function throttleTo(page: Page, key: 'KeyW' | 'KeyS', text: string): Promise<void> {
+/** Rolls the mouse wheel (#123) from the canvas centre, where it holds no turn. */
+async function throttleTo(page: Page, direction: 'up' | 'down', text: string): Promise<void> {
 	await page.locator('#scene').focus();
-	await page.keyboard.down(key);
-	try {
-		// A string, not a function: tools have no DOM types.
-		await page.waitForFunction(
-			`document.querySelector('#throttle')?.textContent === ${JSON.stringify(text)}`,
-			null,
-			{ timeout: STEP_TIMEOUT_MS }
-		);
-	} finally {
-		await page.keyboard.up(key);
-	}
+	const view = page.viewportSize();
+	if (view) await page.mouse.move(view.width / 2, view.height / 2);
+	// 5% a click: 25 clicks cross the whole range from anywhere.
+	for (let i = 0; i < 25; i++) await page.mouse.wheel(0, direction === 'up' ? -100 : 100);
+	// A string, not a function: tools have no DOM types.
+	await page.waitForFunction(
+		`document.querySelector('#throttle')?.textContent === ${JSON.stringify(text)}`,
+		null,
+		{ timeout: STEP_TIMEOUT_MS }
+	);
 }
 
 /**
@@ -157,7 +157,7 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 	await probe('level()'); // the first read makes the analyser; let it fill
 	const files = (await probe('files')) as Record<string, string> | undefined;
 
-	await throttleTo(page, 'KeyW', '100%');
+	await throttleTo(page, 'up', '100%');
 	await page.waitForTimeout(SETTLE_MS);
 	const full = await listen(page, LISTEN_MS);
 
@@ -166,7 +166,7 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 	const boost = await listen(page, LISTEN_MS);
 	await page.keyboard.up('ShiftLeft');
 
-	await throttleTo(page, 'KeyS', '0%');
+	await throttleTo(page, 'down', '0%');
 	await page.waitForTimeout(SETTLE_MS);
 	const idle = await listen(page, LISTEN_MS);
 

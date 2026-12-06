@@ -8,5 +8,5 @@ export function controlsHint(device: InputDevice, scheme: TouchScheme): string {
 		return scheme === 'tilt'
 			? 'Tilt to steer · hold to boost · two fingers brake'
 			: 'Drag to steer · second finger up/down throttle';
-	return 'Mouse / arrows steer · A/D roll · W/S throttle · Shift boost';
+	return 'Mouse turn · W/S pitch · A/D roll · Wheel throttle · Shift boost';
 }
