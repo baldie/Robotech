@@ -34,7 +34,9 @@ import { SPAWN_POSITION } from './core/sdf1';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
 import { controlsHint } from './ui/hud/controls';
 import { touchScheme } from './core/input/touch';
-import { pitchInvert, wheelInvert } from './core/input/desktop';
+import { browserStore, loadPrefs, savePrefs } from './core/input/prefs';
+import { KEYS } from './core/input/bindings';
+import { createSettingsMenu } from './ui/settings/menu';
 import { BOOST_THRUST, thrustTarget } from './core/exhaust/plume';
 
 removeCdnDependencies();
@@ -47,12 +49,13 @@ mountSegments(speed);
 const throttle = document.querySelector<HTMLElement>('#throttle')!;
 const controls = document.querySelector<HTMLElement>('#controls')!;
 // Touch flight (#76): drag steers by default (#83 = B); ?touch=tilt for tilt.
-// Desktop (#123): W noses down, flight-stick style (#128); ?pitch=invert for W-up,
-// ?wheel=invert for natural scrolling.
+// Desktop (#123): W noses down, flight-stick style (#128). The settings menu's
+// invert toggles are stored; ?pitch=invert (W-up) and ?wheel=invert (natural
+// scrolling) override them.
+const prefs = loadPrefs(browserStore(), location.search);
 const input = createFlightInput(canvas, {
 	scheme: touchScheme(location.search),
-	invertPitch: pitchInvert(location.search),
-	invertWheel: wheelInvert(location.search)
+	...prefs
 });
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(location.search);
@@ -162,12 +165,34 @@ function suspend() {
 	previous = current;
 	discardDelta = true;
 }
+// The settings menu (#128) pauses the run while it is open. Not on the title or
+// during the launch: the first ten seconds stay as they were.
+let paused = false;
+const menu = createSettingsMenu({
+	prefs,
+	onPrefs(next) {
+		input.setInvert(next);
+		savePrefs(browserStore(), next);
+	},
+	scheme: () => input.touchScheme,
+	canOpen: () => !document.body.dataset['intro'] || document.body.dataset['intro'] === 'flight',
+	onOpen() {
+		paused = true;
+		suspend();
+	},
+	onClose() {
+		paused = false;
+		suspend();
+		canvas.focus({ preventScroll: true });
+	}
+});
 window.addEventListener('blur', suspend);
 window.addEventListener('focus', suspend);
 document.addEventListener('visibilitychange', suspend);
 // Instant replay (spec, "Settled after the builder check"): R once the run has ended.
 window.addEventListener('keydown', (event) => {
-	if (event.code === 'KeyR' && !event.repeat && mission.phase === 'ended') reset();
+	const replay = (KEYS.replay as readonly string[]).includes(event.code);
+	if (replay && !event.repeat && !menu.open && mission.phase === 'ended') reset();
 });
 canvas.focus({ preventScroll: true });
 let lastHint = '';
@@ -176,14 +201,17 @@ function show(element: HTMLElement, text: string) {
 }
 engine.runRenderLoop(() => {
 	if (document.hidden) return;
-	const dt = discardDelta ? 0 : engine.getDeltaTime();
+	// Paused: the scene still draws, frozen, behind the menu.
+	const dt = discardDelta || paused ? 0 : engine.getDeltaTime();
 	discardDelta = false;
-	input.pollFrame();
+	if (!paused) input.pollFrame();
 	// Polled every frame so a held button never counts as a fresh press.
 	const pads = navigator.getGamepads?.() ?? [];
 	const padRestart = padReplay.pressed(pads);
+	menu.pollPads(pads, mission.phase !== 'ended');
 	overlay?.pollPads(pads);
-	if (padRestart && mission.phase === 'ended' && endingVisual(mission.phaseMs).prompt) reset();
+	if (padRestart && !paused && mission.phase === 'ended' && endingVisual(mission.phaseMs).prompt)
+		reset();
 	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
 		previous = current;

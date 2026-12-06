@@ -61,7 +61,7 @@ describe('startMusic', () => {
 		win.dispatchEvent(new Event('click'));
 		await settle();
 		expect(audio.plays).toBe(2);
-		expect(button.textContent).toBe('Mute music');
+		expect(button.textContent).toBe('Mute sound');
 		win.dispatchEvent(new Event('keydown'));
 		expect(audio.plays).toBe(2);
 	});
@@ -87,7 +87,7 @@ describe('startMusic', () => {
 		win.dispatchEvent(new Event('keydown'));
 		await settle();
 		expect(audio.plays).toBe(2);
-		expect(button.textContent).toBe('Mute music');
+		expect(button.textContent).toBe('Mute sound');
 		// One-shot: once it plays, later input leaves it alone.
 		win.dispatchEvent(new Event('click'));
 		await settle();

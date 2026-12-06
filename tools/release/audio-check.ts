@@ -170,13 +170,14 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 	await page.waitForTimeout(SETTLE_MS);
 	const idle = await listen(page, LISTEN_MS);
 
-	// The one mute button: music and engine together (src/ui/music.ts). `force`
-	// skips the wait for a stable layout, which takes seconds at software
-	// frame rates; it is still a real mouse click.
-	await page.locator('#music').click({ force: true });
+	// The one mute button: music and engine together (src/ui/music.ts). It
+	// lives in the settings menu (#128), which pauses the run, so it is clicked
+	// in place rather than through the menu: the engine keeps its level.
+	const mute = () => page.locator('#music').evaluate((button) => (button as HTMLElement).click());
+	await mute();
 	await page.waitForTimeout(SETTLE_MS / 2);
 	const muted = await listen(page, LISTEN_MS / 2);
-	await page.locator('#music').click({ force: true });
+	await mute();
 	await page.waitForTimeout(SETTLE_MS / 2);
 	const unmuted = await listen(page, LISTEN_MS / 2);
 	await page.locator('#scene').focus();

@@ -96,9 +96,9 @@ describe('launching by click', () => {
 describe('touch flight (#76)', () => {
 	it('picks the scheme from ?touch= and builds input before the launch overlay needs it', () => {
 		expect(source).toContain('scheme: touchScheme(location.search)');
-		// #123: ?pitch=invert flips W/S.
-		expect(source).toContain('invertPitch: pitchInvert(location.search)');
-		expect(source).toContain('invertWheel: wheelInvert(location.search)');
+		// #128: stored invert settings, with ?pitch=invert and ?wheel=invert on top (prefs.ts).
+		expect(source).toContain('const prefs = loadPrefs(browserStore(), location.search)');
+		expect(source.indexOf('loadPrefs(')).toBeLessThan(source.indexOf('createFlightInput('));
 		expect(source.indexOf('createFlightInput(')).toBeLessThan(
 			source.indexOf('createIntroOverlay(')
 		);

@@ -1,5 +1,6 @@
 import type { IntroPhase } from '../core/intro/launch';
 import { createPadReplay } from './hud/replay';
+import { KEYS, keyOf, PAD, padOf } from '../core/input/bindings';
 import type { InputDevice } from '../core/input/intent';
 import type { TouchScheme } from '../core/input/touch';
 
@@ -33,9 +34,9 @@ export interface IntroOverlay {
  * gets the one line they need to fly as well (#76): no tutorial wall.
  */
 export function launchPrompt(device: InputDevice, scheme: TouchScheme = 'drag'): string {
-	if (device === 'gamepad') return 'Press A to launch';
+	if (device === 'gamepad') return `Press ${padOf('launch')} to launch`;
 	if (device === 'touch') return `Tap to launch · ${scheme} to steer`;
-	return 'Click or press Space to launch';
+	return `Click or press ${keyOf('launch')} to launch`;
 }
 
 /** The prompt until the models are in; ready() and fail() overwrite it (#115). */
@@ -75,7 +76,7 @@ export function createIntroOverlay(
 	const bar = root.querySelector<HTMLElement>('.intro-progress')!;
 	const fill = bar.firstElementChild as HTMLElement;
 	const prompt = root.querySelector<HTMLElement>('.intro-prompt')!;
-	const pad = createPadReplay();
+	const pad = createPadReplay(PAD.launch);
 	const events = new AbortController();
 	let shown = 0;
 	let armed = false;
@@ -96,7 +97,7 @@ export function createIntroOverlay(
 		(event) => {
 			const target = event.target as HTMLElement | null;
 			if (event.repeat || target?.closest('button, a, input, select')) return;
-			if (event.code !== 'Space' && event.code !== 'Enter') return;
+			if (!(KEYS.launch as readonly string[]).includes(event.code)) return;
 			event.preventDefault();
 			launch();
 		},

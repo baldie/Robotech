@@ -164,7 +164,8 @@ it('uses deliberate changes to select the controller and falls back on disconnec
 	input.pollFrame();
 	expect(input.device).toBe('gamepad');
 	expect(input.sampleStep(400)).toMatchObject({
-		pitch: 1,
+		// Stick forward noses down, flight-stick style (#128).
+		pitch: -1,
 		yaw: 0,
 		boost: true,
 		roll: 1,
@@ -362,4 +363,45 @@ it("tilt: Chromium's 'prompt' answer keeps tilt, steered by readings", async () 
 	touch('pointerup', 1, 100, 60);
 	orient(55, 0);
 	expect(input.sampleStep(16).pitch).toBeGreaterThan(0.3);
+});
+
+it('takes the settings menu’s invert toggles at once (#128)', () => {
+	emit(canvas, 'keydown', { code: 'KeyW' });
+	expect(input.sampleStep(16).pitch).toBe(-1);
+	input.setInvert({ invertPitch: true, invertWheel: true });
+	expect(input.sampleStep(16).pitch).toBe(1);
+	emit(canvas, 'wheel', { deltaX: 0, deltaY: 100, deltaMode: 0 });
+	expect(input.throttle).toBeCloseTo(0.55);
+	input.setInvert({ invertPitch: false, invertWheel: false });
+	expect(input.sampleStep(16).pitch).toBe(-1);
+});
+
+it('leaves Esc to the page: it opens the menu, not a flight command', () => {
+	expect(emit(canvas, 'keydown', { code: 'Escape' }).defaultPrevented).toBe(false);
+});
+
+it('pitches the pad flight-stick style, and the invert setting flips it with the keys (#128)', () => {
+	const stickPad = pad(0, 0, -1);
+	pads = [stickPad];
+	input.pollFrame();
+	expect(input.device).toBe('gamepad');
+	// Forward (axis -1) noses down, as W does.
+	expect(input.sampleStep(16).pitch).toBe(-1);
+	stickPad.axes[1] = 1;
+	input.pollFrame();
+	expect(input.sampleStep(16).pitch).toBe(1);
+	input.setInvert({ invertPitch: true, invertWheel: false });
+	input.pollFrame();
+	expect(input.sampleStep(16).pitch).toBe(-1);
+	stickPad.axes[1] = -1;
+	input.pollFrame();
+	expect(input.sampleStep(16).pitch).toBe(1);
+});
+
+it('?pitch=invert flips the pad as well as the keys', () => {
+	input.dispose();
+	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { invertPitch: true });
+	pads = [pad(0, 0, -1)];
+	input.pollFrame();
+	expect(input.sampleStep(16).pitch).toBe(1);
 });
