@@ -30,7 +30,9 @@ instead of 1,210 m. This is a recorded departure from canon (constitution §5).
   intruder's hiding depth, the intruder's spawn offsets from the player and
   `MIN_SPAWN_DISTANCE`.
 - Things that are the ship's size do: the hull pad and the intruder's run-in
-  and flanking offsets around the hull, the shadow range.
+  and flanking offsets around the hull, the shadow range, and the camera's
+  near plane (0.5 m to 2.5 m), so depth precision on the hull, now five
+  times farther off, is what it was at canon size.
 
 ## Consequences
 
