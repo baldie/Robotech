@@ -3,13 +3,11 @@ import { Camera } from '@babylonjs/core/Cameras/camera';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3, Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { neutralEnvironment } from './environment';
-import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { createStars } from './sky';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../core/camera/chase';
@@ -29,60 +27,6 @@ class ChaseCamera extends Camera {
 		Matrix.LookAtLHToRef(this.position, this.aim, this.upVector, this.view);
 		return this.view;
 	}
-}
-
-function paint(scene: Scene, name: string, hex: string, glow = 0): StandardMaterial {
-	const m = new StandardMaterial(name, scene);
-	m.diffuseColor = Color3.FromHexString(hex);
-	m.emissiveColor = m.diffuseColor.scale(glow);
-	m.specularColor.set(0.12, 0.15, 0.18);
-	return m;
-}
-
-// A fixed celestial sphere follows the camera in translation; banking rotates the star field.
-function createStars(scene: Scene) {
-	let seed = 7301;
-	const random = () => {
-		seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-		return seed / 4294967296;
-	};
-	const positions: number[] = [],
-		colors: number[] = [],
-		indices: number[] = [];
-	for (let i = 0; i < 2300; i++) {
-		const y = random() * 2 - 1,
-			angle = random() * Math.PI * 2,
-			radial = Math.sqrt(1 - y * y);
-		const center = new Vector3(Math.cos(angle) * radial, y, Math.sin(angle) * radial).scaleInPlace(
-			5500
-		);
-		const right = new Vector3(-Math.sin(angle), 0, Math.cos(angle));
-		const up = Vector3.Cross(center, right).normalize();
-		const size = 2.5 + random() ** 3 * 7;
-		const tone = 0.28 + random() * 0.65;
-		for (const [dx, dy] of [
-			[0, 1],
-			[-0.88, -0.6],
-			[0.88, -0.6]
-		] as const) {
-			const p = center.add(right.scale(dx * size)).addInPlace(up.scale(dy * size));
-			positions.push(p.x, p.y, p.z);
-			colors.push(tone * 0.84, tone * 0.91, tone, 1);
-		}
-		indices.push(i * 3, i * 3 + 1, i * 3 + 2);
-	}
-	const stars = new Mesh('stars', scene);
-	const vertices = new VertexData();
-	vertices.positions = positions;
-	vertices.indices = indices;
-	vertices.colors = colors;
-	vertices.applyToMesh(stars);
-	const glow = paint(scene, 'starlight', '#ffffff', 1);
-	glow.backFaceCulling = false;
-	glow.disableLighting = true;
-	stars.material = glow;
-	stars.infiniteDistance = true;
-	return stars;
 }
 
 export async function createScene(engine: Engine): Promise<GameScene> {
