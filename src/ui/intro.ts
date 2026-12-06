@@ -7,7 +7,7 @@ import { createPadReplay } from './hud/replay';
  * progress line while the models load, then one launch press. The press is a
  * real user gesture (key or click), so `onLaunch` runs inside it and can start
  * the music. A gamepad's A or Start also launches, but browsers do not count
- * gamepad input as a gesture, so music may wait for the Play music button.
+ * gamepad input as a gesture, so music may wait for the next click or key.
  */
 export interface IntroOverlay {
 	/** Load progress, 0..1. Never moves backward. */
@@ -20,8 +20,16 @@ export interface IntroOverlay {
 	pollPads(pads: readonly (Gamepad | null)[]): void;
 	/** True once per launch press, for the next simulation step. */
 	consume(): boolean;
-	/** Reflects the intro phase on <body data-intro>, which hides the HUD until flight. */
-	update(phase: IntroPhase): void;
+	/**
+	 * Reflects the intro phase on <body data-intro>, which hides the HUD until
+	 * flight, and names the launch input for the device in use.
+	 */
+	update(phase: IntroPhase, pad: boolean): void;
+}
+
+/** The launch prompt names only what works on the device in use; a tap is a click. */
+export function launchPrompt(pad: boolean): string {
+	return pad ? 'Press A to launch' : 'Click or press Space to launch';
 }
 
 export function createIntroOverlay(parent: HTMLElement, onLaunch: () => void): IntroOverlay {
@@ -44,6 +52,7 @@ export function createIntroOverlay(parent: HTMLElement, onLaunch: () => void): I
 	let armed = false;
 	let pressed = false;
 	let phase: IntroPhase = 'title';
+	let padInUse = false;
 	document.body.dataset['intro'] = phase;
 
 	function launch() {
@@ -81,7 +90,7 @@ export function createIntroOverlay(parent: HTMLElement, onLaunch: () => void): I
 		ready() {
 			this.progress(1);
 			root.classList.add('ready');
-			prompt.textContent = 'Press Space or A to launch';
+			prompt.textContent = launchPrompt(padInUse);
 			armed = true;
 		},
 		pollPads(pads) {
@@ -92,7 +101,9 @@ export function createIntroOverlay(parent: HTMLElement, onLaunch: () => void): I
 			pressed = false;
 			return was;
 		},
-		update(next) {
+		update(next, pad) {
+			if (armed && pad !== padInUse) prompt.textContent = launchPrompt(pad);
+			padInUse = pad;
 			if (next === phase) return;
 			phase = next;
 			document.body.dataset['intro'] = next;
