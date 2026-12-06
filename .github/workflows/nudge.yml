@@ -5,7 +5,7 @@ name: Decision nudge
 
 on:
   schedule:
-    - cron: '0 16 * * *' # 08:00 Pacific
+    - cron: '0 16 * * *' # 08:00 PST / 09:00 PDT
   workflow_dispatch:
 
 permissions:

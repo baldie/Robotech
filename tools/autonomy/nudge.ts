@@ -15,6 +15,19 @@ export interface OpenDecision {
 export const NUDGE_AT_COUNT = 5;
 export const NUDGE_AT_DAYS = 7;
 const DAY = 86_400_000;
+/** Under 24h, so a late cron run yesterday cannot make today's skip. */
+const MIN_GAP = 20 * 3_600_000;
+const MARKER = '<!-- autonomy-nudge -->';
+/** The login gh reports for comments made with a workflow's GITHUB_TOKEN. */
+const BOT = 'github-actions';
+
+/** When the workflow bot last nudged. Anyone else's marker is ignored. */
+export function lastNudgeAt(
+	comments: { author: string; body: string; createdAt: string }[]
+): string | null {
+	const own = comments.filter((c) => c.author === BOT && c.body.includes(MARKER));
+	return own.length > 0 ? own[own.length - 1]!.createdAt : null;
+}
 
 export function decideNudge(input: {
 	decisions: OpenDecision[];
@@ -27,7 +40,8 @@ export function decideNudge(input: {
 		ages.length >= NUDGE_AT_COUNT ||
 		ages.some((d) => d.days >= NUDGE_AT_DAYS) ||
 		ages.some((d) => d.blocking);
-	const recentlyNudged = input.lastNudgeAt !== null && now - Date.parse(input.lastNudgeAt) < DAY;
+	const recentlyNudged =
+		input.lastNudgeAt !== null && now - Date.parse(input.lastNudgeAt) < MIN_GAP;
 	const lines = [...ages]
 		.sort((a, b) => b.days - a.days)
 		.map((d) => `- #${d.number}, ${Math.floor(d.days)}d old${d.blocking ? ' — **blocking**' : ''}`);
@@ -38,7 +52,7 @@ export function decideNudge(input: {
 			'',
 			...lines,
 			'',
-			'<!-- autonomy-nudge -->'
+			MARKER
 		].join('\n')
 	};
 }
@@ -85,13 +99,18 @@ function main(): void {
 	if (control.length === 0) throw new Error('no open issue labelled autonomy-control');
 	const issue = control[0]!.number;
 	const comments = JSON.parse(gh(['issue', 'view', String(issue), '--json', 'comments'])) as {
-		comments: { body: string; createdAt: string }[];
+		comments: { author: { login: string } | null; body: string; createdAt: string }[];
 	};
-	const last = comments.comments.filter((c) => c.body.includes('<!-- autonomy-nudge -->')).pop();
 	const result = decideNudge({
 		decisions,
 		now: new Date().toISOString(),
-		lastNudgeAt: last?.createdAt ?? null
+		lastNudgeAt: lastNudgeAt(
+			comments.comments.map((c) => ({
+				author: c.author?.login ?? '',
+				body: c.body,
+				createdAt: c.createdAt
+			}))
+		)
 	});
 	console.log(result.send ? `nudging on #${issue}` : 'no nudge due');
 	if (result.send) gh(['issue', 'comment', String(issue), '--body', result.message]);

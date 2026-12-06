@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideNudge } from './nudge.ts';
+import { decideNudge, lastNudgeAt } from './nudge.ts';
 
 const NOW = '2026-12-10T15:00:00Z';
 const d = (number: number, daysOld: number, blocking = false) => ({
@@ -56,5 +56,26 @@ describe('decideNudge', () => {
 
 	it('stays quiet with nothing open', () => {
 		expect(decideNudge({ decisions: [], now: NOW, lastNudgeAt: null }).send).toBe(false);
+	});
+
+	it('still nudges the next day when yesterday ran late (cron jitter)', () => {
+		const lastNudgeAt = new Date(Date.parse(NOW) - 23 * 3_600_000).toISOString();
+		expect(decideNudge({ decisions: [d(9, 10)], now: NOW, lastNudgeAt }).send).toBe(true);
+	});
+});
+
+describe('lastNudgeAt', () => {
+	const MARK = 'x <!-- autonomy-nudge -->';
+	it('counts only the workflow bot’s own nudges, not a stranger’s marker', () => {
+		expect(
+			lastNudgeAt([
+				{ author: 'github-actions', body: MARK, createdAt: '2026-12-08T16:00:00Z' },
+				{ author: 'some-stranger', body: MARK, createdAt: '2026-12-10T14:00:00Z' },
+				{ author: 'github-actions', body: 'unrelated', createdAt: '2026-12-10T14:30:00Z' }
+			])
+		).toBe('2026-12-08T16:00:00Z');
+	});
+	it('is null when the bot never nudged', () => {
+		expect(lastNudgeAt([{ author: 'baldie', body: MARK, createdAt: NOW }])).toBeNull();
 	});
 });

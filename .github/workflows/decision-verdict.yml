@@ -13,8 +13,10 @@ permissions:
   contents: read
   issues: write
 
+# David's comments queue in their own group, so a stranger's comment can never
+# cancel his pending verdict.
 concurrency:
-  group: verdict-${{ github.event.issue.number }}
+  group: verdict-${{ github.event.issue.number }}-${{ github.event.comment.user.id == 3288637 }}
 
 jobs:
   lock:
@@ -36,6 +38,7 @@ jobs:
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
           COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_USER_ID: ${{ github.event.comment.user.id }}
 
       - name: Lock it
         if: steps.verdict.outputs.result == 'locked'
@@ -50,13 +53,16 @@ jobs:
           HASH: ${{ steps.verdict.outputs.hash }}
         run: |
           chosen="decided:$(printf '%s' "$LETTER" | tr 'A-Z' 'a-z')"
-          for old in $(gh issue view "$NUMBER" --json labels --jq '.labels[].name | select(startswith("decided:"))'); do
+          # Read first, so a failed read stops the step instead of being hidden
+          # inside a for loop's word list.
+          current=$(gh issue view "$NUMBER" --json labels --jq '.labels[].name | select(startswith("decided:"))')
+          for old in $current; do
             [ "$old" = "$chosen" ] || gh issue edit "$NUMBER" --remove-label "$old"
           done
           gh issue edit "$NUMBER" --add-label "$chosen"
           {
             printf 'Locked: **%s — %s**.\n' "$LETTER" "$TITLE"
-            [ -n "$NOTE" ] && printf '\n> %s\n' "$NOTE"
+            if [ -n "$NOTE" ]; then printf '\n'; printf '%s\n' "$NOTE" | sed 's/^/> /'; fi
             printf '\nCard body hash `%s`. Reply again with another letter to change it.\n' "$HASH"
           } > "$RUNNER_TEMP/confirm.md"
           gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/confirm.md"

@@ -9,6 +9,11 @@ import { pathToFileURL } from 'node:url';
 
 export const DAVID_ID = 3288637;
 
+/** Second gate behind the workflow's `if:`; the id arrives as a string. */
+export function isDavid(userId: string): boolean {
+	return userId === String(DAVID_ID);
+}
+
 export interface Option {
 	letter: string;
 	title: string;
@@ -17,24 +22,28 @@ export interface Option {
 export type Verdict =
 	{ ok: true; letter: string; title: string; note: string } | { ok: false; reason: string };
 
-const OPTIONS_RE = /<!--\s*options:\s*([\s\S]*?)-->/;
+const OPTIONS_RE = /<!--\s*options:\s*([\s\S]*?)-->/g;
 const VERDICT_RE = /^\s*([A-Za-z])\s*[.:)\-–—]?\s*$/;
+/** Letters that have a `decided:` label in labels.ts. */
+const LETTERS = 'ABCDE';
 
 export function parseOptions(cardBody: string): Option[] | null {
-	const m = OPTIONS_RE.exec(cardBody);
+	// The last marker wins, so an example quoted earlier in the card cannot.
+	const m = [...cardBody.matchAll(OPTIONS_RE)].pop();
 	if (!m) return null;
 	const options = m[1]!
 		.split('|')
 		.map((part) => /^\s*([A-Za-z])\s*=\s*(.+?)\s*$/.exec(part))
 		.filter((x): x is RegExpExecArray => x !== null)
-		.map((x) => ({ letter: x[1]!.toUpperCase(), title: x[2]! }));
+		.map((x) => ({ letter: x[1]!.toUpperCase(), title: x[2]! }))
+		.filter((o) => LETTERS.includes(o.letter));
 	return options.length > 0 ? options : null;
 }
 
 export function parseVerdict(comment: string, options: Option[]): Verdict {
 	const letters = options.map((o) => o.letter).join(', ');
 	const help = `Reply with a lone letter (${letters}) on the first line; a note may follow on the next line.`;
-	const lines = comment.replace(/\r\n/g, '\n').split('\n');
+	const lines = comment.replace(/\r\n/g, '\n').trimStart().split('\n');
 	const m = VERDICT_RE.exec(lines[0] ?? '');
 	if (!m) return { ok: false, reason: `That did not lock a verdict. ${help}` };
 	const letter = m[1]!.toUpperCase();
@@ -60,6 +69,10 @@ function output(fields: Record<string, string>): void {
 }
 
 function main(): void {
+	if (!isDavid(process.env['COMMENT_USER_ID'] ?? '')) {
+		output({ result: 'ignored' });
+		return;
+	}
 	const card = process.env['ISSUE_BODY'] ?? '';
 	const comment = process.env['COMMENT_BODY'] ?? '';
 	const options = parseOptions(card);
