@@ -72,6 +72,17 @@ The full set is `tools/autonomy/labels.ts`. Do not invent labels (but see `syste
 Renew the lease while working; take nothing under a live claim; an expired
 lease is free. When you finish, the PR that closes the issue releases it.
 
+**`in-progress` means an agent is working on it now, nothing else.** When the
+work is done and the PR waits on David (a decision card, a merge word), release
+the claim at once: remove `in-progress` and post
+`<!-- release: <who> run=<id> -->` with `Waiting on #<card>: <one line>`. The
+open PR is what stops another agent duplicating the work, so link it in the
+release. Whoever picks the issue back up after the verdict claims it again.
+
+**Keep work running.** While any unblocked `task` or `bug` exists, agents
+should be working on it. A queue with only blocked work is the one time to go
+idle, and then say which cards it is waiting on.
+
 **Filing a decision card:** lettered options (A, B, …), one composed image
 when the choice is visual, a trade-off table, your recommendation, and what you
 already shipped as your guess. File it as the app with labels `decision` (plus
@@ -86,8 +97,11 @@ the option's title and a hash of the card body, and closes it. Do not edit a
 card's options after it is answered: the hash is how a change is caught.
 
 **Images for cards** go on the `decision-media` branch, never `main`:
-`tools/autonomy/card-image.ts` renders two comparison-page cells into one A|B
-PNG; upload it as the app with the contents API (`branch=decision-media`) and
+`tools/autonomy/game-card.ts` screenshots the real game under two to five URL
+variants (`?stars=a`, `?battle=b`, …) from the same spawn pose and composes
+one labelled A|B PNG. It needs `npm run preview` on :4173. (The comparison
+page and its `card-image.ts` were deleted in #13; both are in git history if an
+asset-rung comparison is ever needed again.) Upload it as the app with the contents API (`branch=decision-media`) and
 link the `raw.githubusercontent.com` URL. The repo is public, so it renders in
 the GitHub mobile app.
 

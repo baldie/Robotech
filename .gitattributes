@@ -52,7 +52,7 @@
 # WebAssembly is binary; without this, `* text=auto` has to guess.
 *.wasm  binary
 
-# Verbatim third-party copies made by `npm run assets:compare` from node_modules.
+# Verbatim third-party copies made by `npm run assets` from node_modules.
 # Normalising their line endings would make the committed bytes differ from what
 # the copy writes, so every rerun would show them as modified.
 public/decoders/** -text

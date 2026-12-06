@@ -17,15 +17,15 @@
  *    spinner from `cdn.babylonjs.com/Assets/` wherever `window.SVGSVGElement`
  *    is missing, and `appendSceneAsync`/`ImportMeshAsync` raise it unless
  *    `SceneLoaderFlags.ShowLoadingScreen` is off. Off is also the right call on
- *    its own merits: on the comparison page the default overlay read as a large
- *    translucent shape sitting on the model, indistinguishable from a broken
- *    asset.
+ *    its own merits: on the (since deleted) comparison page the default overlay
+ *    read as a large translucent shape sitting on the model, indistinguishable
+ *    from a broken asset.
  *
  * The files themselves are already served from `public/decoders/`, copied out
  * of the installed `@babylonjs/core` by `tools/assets/decoders.ts` — the exact
  * bytes the CDN serves, so this is a path change and not a substitution. See
- * `Decisions/0007` (Ruling 2) and `src/compare/viewer.ts`, which does the same
- * thing for the comparison page.
+ * `Decisions/0007` (Ruling 2). `npm run assets` refreshes the copies on every run and `assets:verify` fails
+ * if they drift from what is committed.
  *
  * **Two more CDN defaults exist and are not covered here**, because nothing in
  * the game reaches them: `KhronosTextureContainer2`'s `jsDecoderModule`
@@ -44,12 +44,11 @@
  * `tools/assets/committed-output.test.ts` asserts they agree and that every one
  * of them exists under `public/decoders/`.
  *
- * **Not copied from the comparison page:** its `Tools.ScriptPreprocessUrl`
- * guard, which *throws* on any script URL outside the decoder directory. That
- * is right for a review page where a dead cell is the loud, correct outcome,
+ * **Not copied from the deleted comparison page** (#13): its
+ * `Tools.ScriptPreprocessUrl` guard, which *throws* on any script URL outside
+ * the decoder directory. That is right for a review page where a dead cell is the loud, correct outcome,
  * and wrong for the game, where it would turn a Babylon version that reaches
- * for an unconfigured helper into a run that cannot start. Noted on the board
- * card for the comparison page's deletion: adapt, do not copy.
+ * for an unconfigured helper into a run that cannot start. Adapt, do not copy.
  */
 import { SceneLoaderFlags } from '@babylonjs/core/Loading/sceneLoaderFlags';
 import { DracoDecoder } from '@babylonjs/core/Meshes/Compression/dracoDecoder';

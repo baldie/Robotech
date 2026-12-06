@@ -131,3 +131,165 @@ it('allows mouse takeover despite a held pad, then suppresses held boost across 
 	input.pollFrame();
 	expect(input.sampleStep(16).boost).toBe(true);
 });
+
+// Touch (#76). The canvas is 200x100, so a full drag is 0.15 x 100 = 15 px.
+function touch(type: string, id: number, x: number, y: number) {
+	return emit(canvas, type, { pointerType: 'touch', pointerId: id, clientX: x, clientY: y });
+}
+function orient(beta: number | null, gamma: number | null) {
+	emit(window as unknown as EventTarget, 'deviceorientation', { beta, gamma });
+}
+function withScheme(scheme: 'tilt' | 'drag') {
+	input.dispose();
+	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { scheme });
+}
+
+it('drag: steers by the first finger from where it landed, with no mouse reticle jump', () => {
+	const down = touch('pointerdown', 1, 100, 60);
+	expect(down.defaultPrevented).toBe(true);
+	expect(input.device).toBe('touch');
+	expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+	touch('pointermove', 1, 115, 45);
+	expect(input.sampleStep(16)).toMatchObject({ pitch: 1, yaw: 1 });
+	// The reticle shows the stick, so a touch player sees where they steer.
+	expect(input.reticle).toEqual({ x: 1, y: -1 });
+	// A compatibility mousemove from the same tap must not grab the mouse.
+	emit(canvas, 'mousemove', { clientX: 20, clientY: 30 });
+	expect(input.device).toBe('touch');
+	touch('pointerup', 1, 115, 45);
+	expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+});
+
+it('drag: a second finger moves the throttle, and the keyboard still flies afterwards', () => {
+	touch('pointerdown', 1, 100, 60);
+	touch('pointerdown', 2, 180, 60);
+	touch('pointermove', 2, 180, 45);
+	expect(input.sampleStep(400).throttle).toBeCloseTo(0.7);
+	touch('pointermove', 2, 180, 20);
+	expect(input.sampleStep(16).boost).toBe(true);
+	touch('pointercancel', 2, 180, 20);
+	touch('pointerup', 1, 100, 60);
+	// A desktop with a touchscreen: the keys still fly after a touch.
+	emit(canvas, 'keydown', { code: 'ArrowRight' });
+	expect(input.device).toBe('mouse');
+	expect(input.sampleStep(16).yaw).toBe(1);
+});
+
+it('drag: lifting the steering thumb leaves the lever a lever (#82 review)', () => {
+	touch('pointerdown', 1, 100, 60);
+	touch('pointerdown', 2, 180, 60);
+	touch('pointermove', 2, 180, 20);
+	touch('pointerup', 1, 100, 60);
+	expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0, boost: true });
+	// The next finger down steers; the lever still holds boost.
+	touch('pointerdown', 3, 100, 60);
+	touch('pointermove', 3, 115, 60);
+	expect(input.sampleStep(16)).toMatchObject({ yaw: 1, boost: true });
+});
+
+it('ignores a mouse pointer on the touch path', () => {
+	emit(canvas, 'pointerdown', { pointerType: 'mouse', pointerId: 1, clientX: 100, clientY: 60 });
+	expect(input.device).toBe('mouse');
+});
+
+it('tilt: steers relative to the attitude at calibration, one finger boosts', () => {
+	withScheme('tilt');
+	orient(40, 0);
+	input.calibrate();
+	touch('pointerdown', 1, 100, 60);
+	expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0, boost: true });
+	touch('pointerup', 1, 100, 60);
+	orient(52, 0);
+	const pulled = input.sampleStep(16);
+	expect(pulled.pitch).toBeGreaterThan(0.3);
+	expect(pulled.boost).toBe(false);
+	orient(40, 20);
+	expect(input.sampleStep(16).yaw).toBeGreaterThan(0.3);
+	// Recalibrating makes the current attitude centre.
+	input.calibrate();
+	expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+});
+
+it('tilt: a turned screen takes its centre once the grip settles, not mid-turn (#82 review)', () => {
+	const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+	try {
+		withScheme('tilt');
+		orient(40, 0);
+		input.calibrate();
+		touch('pointerdown', 1, 100, 60);
+		touch('pointerup', 1, 100, 60);
+		// The hand is mid-turn when the OS commits the rotation.
+		orient(60, 0);
+		emit(window as unknown as EventTarget, 'orientationchange', {});
+		clock.mockReturnValue(1100);
+		orient(55, 0);
+		// The grip settles at 45.
+		clock.mockReturnValue(1500);
+		orient(45, 0);
+		orient(45, 0);
+		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+	} finally {
+		clock.mockRestore();
+	}
+});
+
+it('tilt: with no sensor reading, steers like drag', () => {
+	withScheme('tilt');
+	orient(null, null);
+	touch('pointerdown', 1, 100, 60);
+	touch('pointermove', 1, 115, 60);
+	expect(input.sampleStep(16)).toMatchObject({ yaw: 1, boost: false });
+});
+
+it('tilt: asks iOS for motion permission from the calibrating gesture, and drags if refused', async () => {
+	let answer: (value: string) => void = () => {};
+	const requestPermission = vi.fn(() => new Promise<string>((resolve) => (answer = resolve)));
+	vi.stubGlobal('DeviceOrientationEvent', { requestPermission });
+	withScheme('tilt');
+	input.calibrate();
+	input.calibrate();
+	expect(requestPermission).toHaveBeenCalledTimes(1);
+	answer('denied');
+	await Promise.resolve();
+	await Promise.resolve();
+	orient(40, 0);
+	touch('pointerdown', 1, 100, 60);
+	touch('pointermove', 1, 115, 60);
+	expect(input.sampleStep(16)).toMatchObject({ yaw: 1, boost: false });
+});
+
+it('tilt: the first touch calibrates and asks, when no launch tap came first', () => {
+	const requestPermission = vi.fn(() => Promise.resolve('granted'));
+	vi.stubGlobal('DeviceOrientationEvent', { requestPermission });
+	withScheme('tilt');
+	touch('pointerdown', 1, 100, 60);
+	touch('pointerup', 1, 100, 60);
+	// iOS counts touchend, not pointerup, as the gesture that may ask.
+	expect(requestPermission).not.toHaveBeenCalled();
+	emit(canvas, 'touchend');
+	expect(requestPermission).toHaveBeenCalledTimes(1);
+});
+
+it('drag never asks for motion permission', () => {
+	const requestPermission = vi.fn(() => Promise.resolve('granted'));
+	vi.stubGlobal('DeviceOrientationEvent', { requestPermission });
+	input.calibrate();
+	touch('pointerdown', 1, 100, 60);
+	touch('pointerup', 1, 100, 60);
+	emit(canvas, 'touchend');
+	expect(requestPermission).not.toHaveBeenCalled();
+});
+
+it("tilt: Chromium's 'prompt' answer keeps tilt, steered by readings", async () => {
+	vi.stubGlobal('DeviceOrientationEvent', { requestPermission: () => Promise.resolve('prompt') });
+	withScheme('tilt');
+	orient(40, 0);
+	input.calibrate();
+	await Promise.resolve();
+	await Promise.resolve();
+	expect(input.touchScheme).toBe('tilt');
+	touch('pointerdown', 1, 100, 60);
+	touch('pointerup', 1, 100, 60);
+	orient(55, 0);
+	expect(input.sampleStep(16).pitch).toBeGreaterThan(0.3);
+});

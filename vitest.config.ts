@@ -1,4 +1,18 @@
+import { realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import process from 'node:process';
 import { defineConfig } from 'vitest/config';
+
+import { checkCanonicalCwd } from './tools/vitest-cwd.ts';
+
+// Refuse a mis-cased working directory instead of failing every suite (#18).
+const cwdCheck = checkCanonicalCwd(process.cwd(), realpathSync.native(process.cwd()), {
+	argv: process.argv.join(' '),
+	node: process.version,
+	vitest: (createRequire(import.meta.url)('vitest/package.json') as { version: string }).version,
+	platform: process.platform
+});
+if (!cwdCheck.ok) throw new Error(cwdCheck.message);
 
 export default defineConfig({
 	test: {

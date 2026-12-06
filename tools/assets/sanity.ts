@@ -746,7 +746,7 @@ function checkOccupancy(
 	// simplification error reaching 20% per part by resolution 32. Per-part
 	// collapse detection is cut; see CutList.md for the two approaches a future
 	// attempt should take instead. The mitigation in the meantime is a human eye
-	// on the comparison page, which is a far better detector of a missing panel
+	// on the model in play, which is a far better detector of a missing panel
 	// than any of this.
 	const scored = snapshot.parts
 		.filter((part) => part.cells.length >= MIN_JUDGED_REGION_CELLS)
