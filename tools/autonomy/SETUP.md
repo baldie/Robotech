@@ -67,9 +67,17 @@ the headless check needs a way past it:
 
 The gate then reports on every build of `main` without changing production.
 
-**b. Hand promotion to the gate (1 min, only after a green run).** Vercel →
-project → **Settings → Environments → Production** → turn off **Auto-assign
-Custom Production Domains**. Tell the agent; it switches `PROMOTE` on in
-`tools/release/config.ts`. Do not do this before the gate is green on a real
-build: with auto-assign off and promotion still off, the site freezes on its
-current build.
+**b. Hand promotion to the gate (1 min).** `PROMOTE` is on in
+`tools/release/config.ts` (#51), so the gate promotes every passing build of
+`main`. Now take the job away from Vercel: project → **Settings → Environments
+→ Production** → turn off **Auto-assign Custom Production Domains**.
+
+- **Order no longer matters.** While auto-assign is still on, a passing build
+  is already production; the gate notices and logs "already production"
+  instead of failing. Nothing freezes and no false "Release blocked" issue is
+  filed either way.
+- **After the first gated promotion, confirm the Auto-assign toggle is still
+  off.** Until it is, a build that fails the boot check still goes live.
+- **An Instant Rollback in Vercel lasts only until the next passing `main`
+  build:** the gate promotes that build over it. To hold production on an old
+  build, revert on `main` instead (or set `PROMOTE = false`).

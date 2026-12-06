@@ -34,6 +34,7 @@ import { SPAWN_POSITION } from './core/sdf1';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
 import { controlsHint } from './ui/hud/controls';
 import { touchScheme } from './core/input/touch';
+import { pitchInvert, wheelInvert } from './core/input/desktop';
 import { BOOST_THRUST, thrustTarget } from './core/exhaust/plume';
 
 removeCdnDependencies();
@@ -46,7 +47,13 @@ mountSegments(speed);
 const throttle = document.querySelector<HTMLElement>('#throttle')!;
 const controls = document.querySelector<HTMLElement>('#controls')!;
 // Touch flight (#76): drag steers by default (#83 = B); ?touch=tilt for tilt.
-const input = createFlightInput(canvas, { scheme: touchScheme(location.search) });
+// Desktop (#123): W noses up, as David asked; ?pitch=invert for stick convention,
+// ?wheel=invert for natural scrolling.
+const input = createFlightInput(canvas, {
+	scheme: touchScheme(location.search),
+	invertPitch: pitchInvert(location.search),
+	invertWheel: wheelInvert(location.search)
+});
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(location.search);
 // Rolling turns the world by default (#75); ?roll=model restores the level

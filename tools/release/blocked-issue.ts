@@ -1,13 +1,19 @@
 // The one open `release-blocked` issue (spec §4): created on the first failed
-// boot check, updated in place on later ones, closed by the next good build.
+// boot check or promotion, updated in place on later ones, closed by the next
+// good build.
 import { execFileSync } from 'node:child_process';
 
 export const LABEL = 'release-blocked';
-const TITLE = 'Release blocked: the latest main build failed its boot check';
+const TITLES = {
+	boot: 'Release blocked: the latest main build failed its boot check',
+	promote: 'Release blocked: promotion to robotech.baldie.ai failed'
+} as const;
 const MAX_ERRORS_CHARS = 20_000;
 
 export interface Failure {
 	ok: false;
+	/** Which step failed. A promotion failure means the boot check passed. Default 'boot'. */
+	stage?: 'boot' | 'promote';
 	sha: string;
 	url: string;
 	reason: string;
@@ -19,7 +25,7 @@ export type Outcome = { ok: true; sha: string } | Failure;
 export interface IssueClient {
 	findOpen(label: string): Promise<{ number: number } | null>;
 	create(title: string, body: string, labels: string[]): Promise<number>;
-	editBody(n: number, body: string): Promise<void>;
+	edit(n: number, title: string, body: string): Promise<void>;
 	comment(n: number, body: string): Promise<void>;
 	close(n: number): Promise<void>;
 }
@@ -30,16 +36,30 @@ export function blockedBody(f: Failure, promoteEnabled: boolean): string {
 	if (errors.length > MAX_ERRORS_CHARS) {
 		errors = `${errors.slice(0, MAX_ERRORS_CHARS)}\n… (${f.errors.length} errors, truncated)`;
 	}
-	return [
-		promoteEnabled
-			? 'Production stays on the last good build until a newer `main` commit passes.'
-			: '**Promotion is off, so this build is already live on robotech.baldie.ai.** The gate only reports until auto-assign is handed to it (tools/autonomy/SETUP.md §4).',
-		'',
+	const table = [
 		`| | |`,
 		`|---|---|`,
 		`| Commit | \`${f.sha}\` |`,
 		`| Deployment | ${f.url} |`,
-		`| Run | ${f.runUrl} |`,
+		`| Run | ${f.runUrl} |`
+	];
+	if (f.stage === 'promote') {
+		return [
+			`Boot check passed; promotion to robotech.baldie.ai failed: ${f.reason}`,
+			'',
+			'Production stays on whatever Vercel was serving before. The next passing `main` build tries the promotion again; check the Vercel project (token, Settings → Environments → Production) if it keeps failing.',
+			'',
+			...table,
+			'',
+			'This issue is updated in place on each failure and closed by the next build that passes and goes live.'
+		].join('\n');
+	}
+	return [
+		promoteEnabled
+			? 'Production stays on the last good build until a newer `main` commit passes (once Vercel auto-assign is off: tools/autonomy/SETUP.md §4).'
+			: '**Promotion is off, so this build is already live on robotech.baldie.ai.** The gate only reports until auto-assign is handed to it (tools/autonomy/SETUP.md §4).',
+		'',
+		...table,
 		'',
 		`**Why:** ${f.reason}`,
 		'',
@@ -56,16 +76,22 @@ export async function syncBlockedIssue(
 	const open = await gh.findOpen(LABEL);
 	if (outcome.ok) {
 		if (!open) return 'none';
-		await gh.comment(open.number, `Fixed: \`${outcome.sha}\` passed the boot check.`);
+		await gh.comment(
+			open.number,
+			promoteEnabled
+				? `Fixed: \`${outcome.sha}\` passed the boot check and is live on robotech.baldie.ai.`
+				: `Fixed: \`${outcome.sha}\` passed the boot check.`
+		);
 		await gh.close(open.number);
 		return 'closed';
 	}
+	const title = TITLES[outcome.stage ?? 'boot'];
 	const body = blockedBody(outcome, promoteEnabled);
 	if (open) {
-		await gh.editBody(open.number, body);
+		await gh.edit(open.number, title, body);
 		return 'updated';
 	}
-	await gh.create(TITLE, body, [LABEL]);
+	await gh.create(title, body, [LABEL]);
 	return 'created';
 }
 
@@ -98,8 +124,8 @@ export function ghIssueClient(): IssueClient {
 			).trim();
 			return Number(url.split('/').pop());
 		},
-		async editBody(n, body) {
-			gh(['issue', 'edit', String(n), '--body-file', '-'], body);
+		async edit(n, title, body) {
+			gh(['issue', 'edit', String(n), '--title', title, '--body-file', '-'], body);
 		},
 		async comment(n, body) {
 			gh(['issue', 'comment', String(n), '--body-file', '-'], body);
