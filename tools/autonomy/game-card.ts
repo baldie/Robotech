@@ -4,9 +4,11 @@
 //   npx tsx tools/autonomy/game-card.ts <out.png> <query>=<caption> <query>=<caption> […]
 //   e.g. game-card.ts sky.png "stars=a=Dense points" "stars=b=Nebula band"
 // The caption is everything after the last '='. Needs `npm run preview` on :4173.
+// Shots skip the launch intro (`intro=0`) unless the query sets `intro=` itself.
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { CHROMIUM_ARGS } from '../release/boot-check.ts';
+import { cardQuery } from './card-query.ts';
 
 const [out, ...variants] = process.argv.slice(2);
 if (!out || variants.length < 2 || variants.length > 5) {
@@ -27,7 +29,7 @@ try {
 		captions.push(caption);
 		const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 		page.on('pageerror', (e) => console.error(`${query}: ${e.message}`));
-		await page.goto(`http://localhost:4173/?${query}`);
+		await page.goto(`http://localhost:4173/?${cardQuery(query)}`);
 		await page.waitForFunction(
 			(min) => {
 				const g = globalThis as { __robotechReady?: boolean; __robotechFrames?: number };

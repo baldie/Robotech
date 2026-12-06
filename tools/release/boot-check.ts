@@ -25,6 +25,8 @@ export const CHROMIUM_ARGS = [
 	'--enable-unsafe-swiftshader'
 ];
 const MIN_FRAMES = 30;
+/** Deck shot (4 s) plus catapult (~2 s), with room for a slow software renderer. */
+const INTRO_TIMEOUT_MS = 60_000;
 /** What src/ui/ready.ts puts on window; restated because tools have no DOM types. */
 interface ReadyFlags {
 	__robotechReady?: boolean;
@@ -80,6 +82,24 @@ export async function bootCheck(url: string, opts: BootOptions = {}): Promise<Bo
 				`The game did not report ${MIN_FRAMES} rendered frames within ${readyTimeout / 1000}s` +
 					(status ? ` (loading line: "${status}")` : '')
 			);
+		}
+
+		// The launch intro is the default opening (#65): launch the way a friend
+		// does, with one press, and wait out the deck shot and the catapult, so
+		// the gate covers the path players take. A build without the intro
+		// (?intro=0) has no overlay and goes straight to flight.
+		if ((await page.locator('#intro').count()) > 0) {
+			await page.keyboard.press('Space');
+			try {
+				// A string, not a function: tools have no DOM types.
+				await page.waitForFunction("document.body.dataset.intro === 'flight'", null, {
+					timeout: INTRO_TIMEOUT_MS
+				});
+			} catch {
+				return fail(
+					`The launch intro did not reach free flight within ${INTRO_TIMEOUT_MS / 1000}s of the launch press`
+				);
+			}
 		}
 
 		const frames = (): Promise<number> =>

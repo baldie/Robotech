@@ -18,6 +18,16 @@ import type { FlightState, Quat, Vec3 } from '../flight/model';
 
 export type IntroPhase = 'title' | 'deck' | 'launch' | 'flight';
 
+/**
+ * Beats 1-3 open every run (#65, verdict A; Decisions/0010). `?intro=0` (or
+ * `off`/`false`) skips straight to free flight: the fast reload for debugging
+ * flight, which constitution §7 keeps cheap.
+ */
+export function introEnabled(search: string): boolean {
+	const raw = new URLSearchParams(search).get('intro')?.trim().toLowerCase();
+	return raw !== '0' && raw !== 'off' && raw !== 'false';
+}
+
 export interface IntroTuning {
 	/** Beat 2's camera move. Brief: establish scale, then go. */
 	deckSeconds: number;
@@ -72,6 +82,12 @@ export interface IntroState {
 	readonly phaseMs: number;
 	/** Where the craft is. In 'flight' this is the pose handed to the flight model. */
 	readonly craft: FlightState;
+	/**
+	 * The launch's release point (releaseX), fixed on the stroke's first step
+	 * so a graze radius changed mid-throw in the dev panel cannot make the
+	 * stroke jump (#89). Unset before the launch.
+	 */
+	readonly release?: number;
 }
 
 function parked(): FlightState {
@@ -110,7 +126,7 @@ export function stepIntro(
 				: { ...state, phase: 'launch', phaseMs: 0 };
 		case 'launch': {
 			// Constant acceleration over the stroke, reaching launchSpeed at release.
-			const release = releaseX(grazeRadius);
+			const release = state.release ?? releaseX(grazeRadius);
 			const stroke = release - PROMETHEUS_DECK.catapultX;
 			const accel = (tuning.launchSpeed * tuning.launchSpeed) / (2 * stroke);
 			const t = phaseMs / 1000;
@@ -121,7 +137,7 @@ export function stepIntro(
 				speed: accel * t
 			};
 			const clear = craft.position.x >= release;
-			return { phase: clear ? 'flight' : 'launch', phaseMs: clear ? 0 : phaseMs, craft };
+			return { phase: clear ? 'flight' : 'launch', phaseMs: clear ? 0 : phaseMs, craft, release };
 		}
 		case 'flight':
 			return { ...state, phaseMs };

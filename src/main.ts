@@ -21,7 +21,13 @@ import {
 import { createTargetMarker } from './ui/hud/targetMarker';
 import { createEnding } from './ui/hud/ending';
 import { createPadReplay } from './ui/hud/replay';
-import { createIntro, defaultIntroTuning, introCamera, stepIntro } from './core/intro/launch';
+import {
+	createIntro,
+	defaultIntroTuning,
+	introCamera,
+	introEnabled,
+	stepIntro
+} from './core/intro/launch';
 import { createIntroOverlay } from './ui/intro';
 import { controlsHint } from './ui/hud/controls';
 import { touchScheme } from './core/input/touch';
@@ -35,11 +41,10 @@ const reticle = document.querySelector<HTMLElement>('#reticle')!;
 const speed = document.querySelector<HTMLElement>('#speed')!;
 const throttle = document.querySelector<HTMLElement>('#throttle')!;
 const controls = document.querySelector<HTMLElement>('#controls')!;
-// Touch flight (#76): ?touch=tilt or the default drag, until the decision card is answered.
+// Touch flight (#76): drag steers by default (#83 = B); ?touch=tilt for tilt.
 const input = createFlightInput(canvas, { scheme: touchScheme(location.search) });
-// Beats 1-3 (load, deck, launch) open the run only with ?intro=1 until David
-// decides whether they become the default (decision card on #11).
-const intro = new URLSearchParams(location.search).get('intro') === '1';
+// Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
+const intro = introEnabled(location.search);
 // Rolling turns the world by default (#75); ?roll=model restores the level
 // camera and ?lean=<deg> sets the model's lean, until David answers the card.
 const rollLook = pickRoll(location.search);
