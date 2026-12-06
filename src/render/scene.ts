@@ -7,6 +7,8 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { storeBoneMatricesInTexture } from './boneMatrices';
+import { removeCdnDependencies } from './decoders';
 
 export interface GameScene {
 	readonly scene: Scene;
@@ -22,7 +24,13 @@ export interface GameScene {
  * load, render, input, resize - before any of it is worth optimising.
  */
 export function createScene(engine: Engine, canvas: HTMLCanvasElement): GameScene {
+	// Two lines, both of them defects this scene cannot show yet because it loads
+	// no models. Whatever replaces this placeholder keeps them: see
+	// `./decoders` (nothing fetched from cdn.babylonjs.com) and `./boneMatrices`
+	// (a 90-bone rig that renders nothing on a minimum-spec device).
+	removeCdnDependencies();
 	const scene = new Scene(engine);
+	storeBoneMatricesInTexture(scene);
 	scene.clearColor = new Color4(0.02, 0.03, 0.05, 1);
 
 	const camera = new ArcRotateCamera(
