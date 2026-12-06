@@ -23,6 +23,12 @@ export interface VariantConfig {
 	/** Bake the skeleton's rest pose into the mesh and drop the skin. */
 	bakePose: boolean;
 	compress: 'draco' | 'meshopt' | 'none';
+	/**
+	 * Position quantization bits for `compress`; omitted means the library's 14.
+	 * The error is a fraction of each part's own size, so a very large model, or
+	 * one that may be scaled up later, wants more. Ignored when compress is none.
+	 */
+	positionBits?: number;
 	/** WebP needs no runtime decoder. KTX2 is cut; see CutList.md. */
 	textureCompress: 'webp' | 'none';
 }
@@ -55,7 +61,7 @@ export interface ModelConfig {
 	variants: Partial<Record<VariantName, VariantConfig>>;
 }
 
-// Starting values; Task 7 replaces them with David's answers.
+// David's picks: hero #42 (A), Queadluun-Rau #46 (B), SDF-1 #47 (C). Decisions/0008.
 export const MODELS: ModelConfig[] = [
 	{
 		id: 'vermillion',
@@ -108,7 +114,15 @@ export const MODELS: ModelConfig[] = [
 				keepMaps: ['baseColor'],
 				join: false,
 				bakePose: false,
-				compress: 'none',
+				// #17: geometry was 82% of this file uncompressed. Draco, not meshopt:
+				// measured on this model, Draco geometry is 157,796 bytes against
+				// meshopt's 266,945 (uncompressed: 841,192), and the hero slice already
+				// makes the Draco decoder mandatory, while meshopt would add its own.
+				// 16-bit positions cost 3,816 bytes over the default 14 and put the
+				// largest part (~750 m) on a 1.1 cm grid instead of 4.6 cm - margin
+				// for #79, which may scale the ship 5x through realWorldLength.
+				compress: 'draco',
+				positionBits: 16,
 				textureCompress: 'webp'
 			}
 		}

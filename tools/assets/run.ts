@@ -6,6 +6,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { MODELS } from './config';
+import { copyBrowserDecoders, DECODER_DIR } from './decoders';
 import type { ModelConfig, VariantName } from './config';
 import { hashFile, writeManifest } from './manifest';
 import type { ManifestEntry } from './manifest';
@@ -49,12 +50,8 @@ const QUIET = new Logger(Logger.Verbosity.ERROR);
  * compression is applied by the writer rather than by the transform, so an IO
  * without these dependencies throws on write.
  *
- * Each one instantiates a Draco wasm module, so they are not free. The main
- * pipeline run makes exactly one; `buildComparePage` makes one per
- * `buildCandidates` call plus one per model to count source triangles, which
- * is a throwaway tool's business and not worth plumbing a shared instance
- * through. The docblock used to claim "one per run" - true of the pipeline,
- * never true of the comparison page.
+ * Each one instantiates a Draco wasm module, so they are not free. A pipeline
+ * run makes exactly one.
  */
 export async function createIO(): Promise<NodeIO> {
 	await MeshoptEncoder.ready;
@@ -99,15 +96,15 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  *   - `public/decoders/` - 801,717 bytes committed and deployed, of which
  *     `draco_wasm_wrapper_gltf.js` (58,569) plus `draco_decoder_gltf.wasm`
  *     (192,420) = **250,989 bytes are mandatory**, because `vermillion/slice`
- *     is `compress: 'draco'` and the hero cannot be drawn without them. On a
- *     browser without WebAssembly it is `draco_decoder_gltf.js` (512,600)
- *     instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
+ *     and `sdf1/slice` are `compress: 'draco'` and neither can be drawn
+ *     without them. On a browser without WebAssembly it is
+ *     `draco_decoder_gltf.js` (512,600) instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
  *     meshopt, and the rig is outside the slice.
- *   - `public/assets/manifest.json` - 5,104 bytes, fetched to find the models,
+ *   - `public/assets/manifest.json` - 5,127 bytes, fetched to find the models,
  *     and uncounted by the check that reads it.
  *
- * So 7,641,869 budgeted is 7,897,962 bytes (7.90 MB) actually fetched, or
- * 8,159,573 (8.16 MB) on the non-WebAssembly path. The 10,000,000 budget is
+ * So 6,960,638 budgeted is 7,216,754 bytes (7.22 MB) actually fetched, or
+ * 7,478,365 (7.48 MB) on the non-WebAssembly path. The 10,000,000 budget is
  * not breached either way - this is a scope-of-claim note, not a finding, and
  * the logic is deliberately left alone. `Decisions/0006` already commits to
  * the inverse rule ("Nothing should report deployed weight as though it were
@@ -200,7 +197,7 @@ async function processVariant(
 	const scaleFactor = await normaliseScale(doc, model.realWorldLength);
 	await centrePivot(doc, settings.pivot);
 	await compressTextures(doc, settings.textureCompress);
-	await compressGeometry(doc, settings.compress);
+	await compressGeometry(doc, settings.compress, settings.positionBits);
 	const findings = checkOutput(doc, model, settings, source, scaleFactor);
 
 	// Start clean so files from an earlier run (or config) never linger.
@@ -231,9 +228,8 @@ async function processVariant(
 	for (const rel of outputs) bytes += (await stat(join(target, rel))).size;
 
 	// Facts are measured on the processed document, not on the source JSON, so
-	// the manifest describes what was actually written. Task 7's comparison
-	// page reads them, and sourceTriangles is what the reduction is measured
-	// against.
+	// the manifest describes what was actually written. sourceTriangles is what
+	// the reduction is measured against.
 	return {
 		entry: {
 			id: model.id,
@@ -284,6 +280,11 @@ export async function runPipeline(opts: {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
 	const { entries, findings, budget } = await runPipeline({ outDir: DEFAULT_OUT });
+	// The game serves Babylon's geometry decoders from its own origin
+	// (src/render/decoders.ts). Copied on every run so they move in step with the
+	// installed @babylonjs/core; assets:verify catches a copy nobody committed.
+	const decoders = await copyBrowserDecoders(join(REPO_ROOT, 'public', DECODER_DIR));
+	console.log(`assets: ${decoders.length} decoder files -> public/${DECODER_DIR}`);
 	const total = entries.reduce((sum, e) => sum + e.bytes, 0);
 	console.log(`assets: ${entries.length} variants, ${total} bytes -> ${DEFAULT_OUT}`);
 	// The line above is everything written, which is not the budgeted number.

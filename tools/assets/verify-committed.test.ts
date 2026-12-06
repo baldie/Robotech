@@ -32,6 +32,7 @@ beforeEach(async () => {
 	git(repo, 'init', '-q');
 	await put(repo, 'public/assets/a/scene.gltf', '{}\n');
 	await put(repo, 'public/assets/manifest.json', '[]\n');
+	await put(repo, 'public/decoders/meshopt_decoder.js', 'm\n');
 	await put(repo, 'src/other.ts', 'x\n');
 	git(repo, 'add', '-A');
 	git(repo, 'commit', '-q', '-m', 'base');
@@ -61,6 +62,17 @@ describe('findDrift', () => {
 		expect(() => git(repo, 'diff', '--exit-code', 'public/assets')).not.toThrow();
 		const drift = findDrift(repo);
 		expect(drift).toEqual(['?? public/assets/b/new.bin']);
+	});
+
+	// `npm run assets` also copies Babylon's decoders into public/decoders, so a
+	// Babylon upgrade that changes them must not deploy stale copies silently.
+	it('reports drift in public/decoders too', async () => {
+		await put(repo, 'public/decoders/meshopt_decoder.js', 'changed\n');
+		await put(repo, 'public/decoders/new.wasm', 'n');
+		expect(findDrift(repo)).toEqual([
+			' M public/decoders/meshopt_decoder.js',
+			'?? public/decoders/new.wasm'
+		]);
 	});
 
 	it('ignores a dirty file outside public/assets', async () => {

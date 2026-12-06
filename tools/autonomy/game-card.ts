@@ -1,6 +1,5 @@
 // Screenshot the real game under two to five URL variants from the same spawn
 // pose and compose them into one labelled A|B|… image for a decision card.
-// card-image.ts does the same for comparison-page cells.
 //
 //   npx tsx tools/autonomy/game-card.ts <out.png> <query>=<caption> <query>=<caption> […]
 //   e.g. game-card.ts sky.png "stars=a=Dense points" "stars=b=Nebula band"
