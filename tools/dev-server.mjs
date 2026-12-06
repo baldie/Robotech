@@ -180,7 +180,7 @@ export function freePort(port, log = console) {
 		// Refuse anything that is not node. A stale vite is ours to clean up; an
 		// unrelated program that happens to hold the port is not, and killing it
 		// would be a nasty surprise.
-		if (!/^node(\.exe)?$/i.test(name)) {
+		if (!isNodeImage(name)) {
 			log.error(
 				`dev-server: port ${port} is held by PID ${pid} (${name || 'unknown'}), which is not node. ` +
 					`Refusing to kill it - stop it yourself or change the port in vite.config.ts.`
