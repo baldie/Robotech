@@ -21,8 +21,9 @@ describe('checkCanonicalCwd', () => {
 	});
 
 	it('passes a junction, subst or mapped drive: a different path, not a different spelling (#111 review)', () => {
-		expect(checkCanonicalCwd('R:\Robotech', 'C:\Users\David\Robotech', {})).toEqual({ ok: true });
-		expect(checkCanonicalCwd('C:\tmp\jbranch', 'C:\Users\David\Robotech', {})).toEqual({ ok: true });
-		expect(checkCanonicalCwd('Z:\repo', '\\server\share\repo', {})).toEqual({ ok: true });
+		const real = 'C:\\Users\\David\\Robotech';
+		expect(checkCanonicalCwd('R:\\Robotech', real, {})).toEqual({ ok: true });
+		expect(checkCanonicalCwd('C:\\tmp\\jbranch', real, {})).toEqual({ ok: true });
+		expect(checkCanonicalCwd('Z:\\repo', '\\\\server\\share\\repo', {})).toEqual({ ok: true });
 	});
 });
