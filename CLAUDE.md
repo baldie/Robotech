@@ -27,6 +27,7 @@
 | `npm run assets` | Rebuilds `public/assets/` from `assets/source/` |
 | `npm run assets:verify` | Fails if the committed output has drifted |
 | `npm run credits:verify` | Fails if the build does not serve `CREDITS.md` and link it |
+| `npm run release:boot-check -- <url>` | Loads a build headless, waits for it to draw, flies 30 s, fails on errors. The release gate runs it |
 | `npm run ci` | The whole gate, in the order CI runs it |
 
 **Never pass `--port`.** Both ports are pinned with `strictPort` in

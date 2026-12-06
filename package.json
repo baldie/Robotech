@@ -21,7 +21,8 @@
 		"credits:verify": "tsx tools/check-credits.ts",
 		"ci": "rimraf dist && npm run check && npm run lint && npm test && npm run assets && npm run assets:verify && npm run build && npm run credits:verify",
 		"autonomy:migrate": "tsx tools/autonomy/migrate-board.ts",
-		"gh:app": "tsx tools/autonomy/app-token.ts gh"
+		"gh:app": "tsx tools/autonomy/app-token.ts gh",
+		"release:boot-check": "tsx tools/release/boot-check.ts"
 	},
 	"dependencies": {
 		"@babylonjs/core": "^9.38.1",
