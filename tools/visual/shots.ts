@@ -9,13 +9,13 @@ import type { Shot } from './capture.ts';
 export const SHOTS: Shot[] = [
 	{
 		name: 'title',
-		about: "The title screen a friend's link opens on",
+		about: "The title screen a friend's link opens on, the battle above the SDF-1's arm",
 		query: '',
 		frame: 10
 	},
 	{
 		name: 'spawn',
-		about: 'Free flight at the spawn pose: Veritech, SDF-1, battle backdrop, stars, HUD',
+		about: 'Free flight at the spawn pose: Veritech, SDF-1, stars, HUD',
 		query: 'intro=0',
 		frame: 30
 	},

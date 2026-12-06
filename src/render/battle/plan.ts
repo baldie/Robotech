@@ -5,15 +5,30 @@ import { SUN_DIRECTION } from '../lighting/looks';
 import { seededRandom } from '../sky/starfield';
 
 /**
- * Looks to compare in one click: `?battle=off`, `?battle=a`, `?battle=b`
- * (issue #60, decision card #67; card letters A/B/C are off/a/b). Anything else gets the default.
+ * Looks to compare in one click: `?battle=off|a|b|c|d`. A and B are the free-
+ * flight battle of #60 (decision card #67, David chose "Restrained", now A),
+ * ahead of the `?intro=0` spawn. C and D (#126) move it to the two moments
+ * David named: behind the SDF-1 in the opening view, and straight off the bow
+ * during the takeoff. Anything else gets the default.
  */
-export type BattleId = 'off' | 'a' | 'b';
+export type BattleId = 'off' | 'a' | 'b' | 'c' | 'd';
 
-export interface BattleLook {
-	readonly id: BattleId;
-	readonly name: string;
-	/** Distant Zentraedi cruiser silhouettes. */
+/** One near cruiser placed by hand, so the shot is composed rather than rolled. */
+export interface HeroShip {
+	/** Degrees across and up from the front's centre. */
+	readonly x: number;
+	readonly y: number;
+	/** Angular length in degrees. */
+	readonly size: number;
+	/** Roll in the view plane, radians. */
+	readonly roll: number;
+}
+
+/** One theatre of the battle, laid out around a direction. */
+export interface BattleFront {
+	/** Unit direction the front is centred on. */
+	readonly centre: Vec3;
+	/** Distant Zentraedi cruiser silhouettes, besides the hero. */
 	readonly ships: number;
 	/** Gunfire lanes, and tracer dashes travelling each lane at once. */
 	readonly lanes: number;
@@ -24,62 +39,168 @@ export interface BattleLook {
 	readonly flashes: number;
 	/** Seconds between one slot's explosions, min and max. */
 	readonly flashPeriod: readonly [number, number];
-	/** Half-extent of the battle, in degrees across and up. */
+	/** Half-extent of the front, in degrees across and up. */
 	readonly spread: readonly [number, number];
+	/**
+	 * How near the front looks: multiplies cruiser lengths, explosion sizes and
+	 * how far fire carries. Line widths stay thin whatever it is (#74).
+	 */
+	readonly scale: number;
+	readonly hero?: HeroShip;
 }
 
+export interface BattleLook {
+	readonly id: BattleId;
+	readonly name: string;
+	readonly fronts: readonly BattleFront[];
+}
+
+export type Vec3 = readonly [number, number, number];
+
+/**
+ * Where the free-flight battle (A, B) sits: ahead of the `?intro=0` spawn
+ * heading (+Z), right of and above the SDF-1 (which sits left of that
+ * heading), so that view frames both.
+ */
+export const BATTLE_CENTRE: Vec3 = normalize([0.24, -0.02, 1]);
+
+const DEG = Math.PI / 180;
+
+/** A world direction from a compass bearing (0 = +Z, 90 = +X) and an elevation, in degrees. */
+export function bearing(yaw: number, pitch: number): Vec3 {
+	return [
+		Math.sin(yaw * DEG) * Math.cos(pitch * DEG),
+		Math.sin(pitch * DEG),
+		Math.cos(yaw * DEG) * Math.cos(pitch * DEG)
+	];
+}
+
+/**
+ * Off the bow: the takeoff runs along +X (src/core/intro/launch.ts). The chase
+ * seat looks 14 degrees down at the fighter, so the sky above the deck's edge
+ * runs from about 4 degrees below the horizon to 10 above it: the front sits
+ * on the horizon and its hero fills that band, right of the fighter's tail.
+ */
+export const BOW_FRONT_CENTRE: Vec3 = bearing(90, 0);
+/**
+ * The opening view looks back at the SDF-1 along bearing -115, 15 up (the
+ * title camera, introCamera). The ship fills its middle; the open sky is
+ * above its left arm, at about bearing -138, 27 up. The fire spills behind the
+ * hull, which draws over it, so the battle reads as beyond the ship.
+ */
+export const OPENING_FRONT_CENTRE: Vec3 = bearing(-136, 26);
+
+/** The #60 battle, unchanged, as one front. */
+const freeFlight = (f: Omit<BattleFront, 'centre' | 'scale' | 'hero'>): BattleFront => ({
+	...f,
+	centre: BATTLE_CENTRE,
+	scale: 1
+});
+
 export const LOOKS: Readonly<Record<BattleId, BattleLook>> = {
-	off: {
-		id: 'off',
-		name: 'No battle',
-		ships: 0,
-		lanes: 0,
-		dashesPerLane: 0,
-		beams: 0,
-		flashes: 0,
-		flashPeriod: [1, 1],
-		spread: [0, 0]
-	},
+	off: { id: 'off', name: 'No battle', fronts: [] },
 	a: {
 		id: 'a',
 		name: 'Restrained',
-		ships: 3,
-		lanes: 9,
-		dashesPerLane: 3,
-		beams: 1,
-		flashes: 4,
-		flashPeriod: [2.2, 4.5],
-		spread: [24, 9]
+		fronts: [
+			freeFlight({
+				ships: 3,
+				lanes: 9,
+				dashesPerLane: 3,
+				beams: 1,
+				flashes: 4,
+				flashPeriod: [2.2, 4.5],
+				spread: [24, 9]
+			})
+		]
 	},
 	b: {
 		id: 'b',
 		name: 'Busy',
-		ships: 6,
-		lanes: 26,
-		dashesPerLane: 4,
-		beams: 3,
-		flashes: 11,
-		flashPeriod: [1.1, 3],
-		spread: [34, 13]
+		fronts: [
+			freeFlight({
+				ships: 6,
+				lanes: 26,
+				dashesPerLane: 4,
+				beams: 3,
+				flashes: 11,
+				flashPeriod: [1.1, 3],
+				spread: [34, 13]
+			})
+		]
+	},
+	// Restrained density (#67's verdict), but near and framed.
+	c: {
+		id: 'c',
+		name: 'Framed',
+		fronts: [
+			{
+				centre: BOW_FRONT_CENTRE,
+				ships: 4,
+				lanes: 12,
+				dashesPerLane: 3,
+				beams: 2,
+				flashes: 7,
+				flashPeriod: [1.8, 4],
+				spread: [36, 8],
+				scale: 1.8,
+				hero: { x: 12, y: 3, size: 26, roll: -0.05 }
+			},
+			{
+				centre: OPENING_FRONT_CENTRE,
+				ships: 3,
+				lanes: 8,
+				dashesPerLane: 3,
+				beams: 1,
+				flashes: 5,
+				flashPeriod: [1.8, 4],
+				spread: [30, 10],
+				scale: 1.6,
+				hero: { x: -6, y: 3, size: 24, roll: 0.08 }
+			}
+		]
+	},
+	// The same composition pulled nearer still, and a little busier.
+	d: {
+		id: 'd',
+		name: 'Up close',
+		fronts: [
+			{
+				centre: BOW_FRONT_CENTRE,
+				ships: 5,
+				lanes: 16,
+				dashesPerLane: 3,
+				beams: 3,
+				flashes: 10,
+				flashPeriod: [1.4, 3.4],
+				spread: [40, 9],
+				scale: 2.2,
+				hero: { x: 9, y: 4, size: 38, roll: -0.05 }
+			},
+			{
+				centre: OPENING_FRONT_CENTRE,
+				ships: 4,
+				lanes: 11,
+				dashesPerLane: 3,
+				beams: 2,
+				flashes: 7,
+				flashPeriod: [1.4, 3.4],
+				spread: [34, 12],
+				scale: 2,
+				hero: { x: -8, y: 4, size: 32, roll: 0.08 }
+			}
+		]
 	}
 };
 
-/** The guess that ships until David answers the card. */
-export const DEFAULT_BATTLE: BattleId = 'a';
+/** The guess that ships until David answers the card (#126). */
+export const DEFAULT_BATTLE: BattleId = 'c';
 
 /** Reads `battle=` from a URL query string; unknown or missing values fall back to the default. */
 export function pickBattle(search: string): BattleLook {
 	const value = new URLSearchParams(search).get('battle')?.trim().toLowerCase();
 	return value && Object.hasOwn(LOOKS, value) ? LOOKS[value as BattleId] : LOOKS[DEFAULT_BATTLE];
 }
-
-export type Vec3 = readonly [number, number, number];
-
-/**
- * Where the battle sits: ahead of the spawn heading (+Z), right of and above
- * the SDF-1 (which sits left of that heading), so the opening view frames both.
- */
-export const BATTLE_CENTRE: Vec3 = normalize([0.24, -0.02, 1]);
 
 /** Gun colours. Invented, cel-bright: the RDF fires warm tracer, the Zentraedi pink beams. */
 export const RDF_TRACER: Vec3 = [1, 0.84, 0.32];
@@ -175,31 +296,48 @@ export interface BattlePlan {
 	readonly flashes: readonly FlashSpec[];
 }
 
-const DEG = Math.PI / 180;
+/** How far the hero cruiser fades toward the sky: 0 is full tone. Taste call (#126). */
+export const HERO_HAZE = 0.25;
 /** How long a heavy beam takes to lance out and retract. */
 const BEAM_SECONDS = 0.7;
 
 export function generateBattle(look: BattleLook, seed = 0x5df1): BattlePlan {
 	const rnd = seededRandom(seed);
+	const plan: { ships: ShipSpec[]; tracers: TracerSpec[]; flashes: FlashSpec[] } = {
+		ships: [],
+		tracers: [],
+		flashes: []
+	};
+	// One random stream across the fronts, so a one-front look lays out as it did before #126.
+	for (const front of look.fronts) {
+		const part = generateFront(front, rnd);
+		plan.ships.push(...part.ships);
+		plan.tracers.push(...part.tracers);
+		plan.flashes.push(...part.flashes);
+	}
+	return plan;
+}
+
+function generateFront(front: BattleFront, rnd: () => number): BattlePlan {
 	const between = (lo: number, hi: number) => lo + (hi - lo) * rnd();
-	const [right, up] = tangents(BATTLE_CENTRE);
-	const [spreadX, spreadY] = look.spread;
+	const centre = front.centre;
+	const [right, up] = tangents(centre);
+	const [spreadX, spreadY] = front.spread;
+	const k = front.scale;
 	/** A direction offset from the centre by degrees across and up. */
 	const at = (x: number, y: number): Vec3 =>
-		normalize(
-			add(BATTLE_CENTRE, add(scale(right, Math.tan(x * DEG)), scale(up, Math.tan(y * DEG))))
-		);
+		normalize(add(centre, add(scale(right, Math.tan(x * DEG)), scale(up, Math.tan(y * DEG)))));
 
 	// The Zentraedi line holds the far (right) side; the RDF fights from the
-	// SDF-1's side, so their fire crosses in the middle.
+	// other, so their fire crosses in the middle.
 	const ships: ShipSpec[] = [];
-	for (let i = 0; i < look.ships; i++) {
+	for (let i = 0; i < front.ships; i++) {
 		const x = between(0.05, 1) * spreadX;
 		const y = between(-0.8, 0.8) * spreadY;
 		const haze = rnd();
 		ships.push({
 			direction: at(x, y),
-			size: (6.5 - haze * 3.5) * between(0.8, 1.15),
+			size: (6.5 - haze * 3.5) * between(0.8, 1.15) * k,
 			roll: between(-0.12, 0.12),
 			haze,
 			seed: Math.floor(rnd() * 0xffffffff)
@@ -207,13 +345,25 @@ export function generateBattle(look: BattleLook, seed = 0x5df1): BattlePlan {
 	}
 	// Draw the farthest first so nearer silhouettes overlap them.
 	ships.sort((p, q) => q.haze - p.haze);
+	// The hero comes last, over everything: the nearest ship, though a touch of
+	// haze keeps it reading as a vast ship far off rather than a model up close.
+	const hero = front.hero;
+	if (hero) {
+		ships.push({
+			direction: at(hero.x, hero.y),
+			size: hero.size,
+			roll: hero.roll,
+			haze: HERO_HAZE,
+			seed: Math.floor(rnd() * 0xffffffff)
+		});
+	}
 
 	const tracers: TracerSpec[] = [];
-	for (let lane = 0; lane < look.lanes; lane++) {
+	for (let lane = 0; lane < front.lanes; lane++) {
 		const rdf = lane % 2 === 0;
 		const fromX = (rdf ? between(-1, 0.1) : between(-0.1, 1)) * spreadX;
 		const fromY = between(-1, 1) * spreadY;
-		const reach = between(4, 13);
+		const reach = between(4, 13) * k;
 		const angle = between(-0.55, 0.55) + (rdf ? 0 : Math.PI);
 		const toX = fromX + Math.cos(angle) * reach;
 		const toY = fromY + Math.sin(angle) * reach;
@@ -225,12 +375,12 @@ export function generateBattle(look: BattleLook, seed = 0x5df1): BattlePlan {
 			duty = between(0.35, 0.65),
 			width = rdf ? between(TRACER_HALF_WIDTH[0], 0.8) : between(0.7, TRACER_HALF_WIDTH[1]);
 		const color = rdf ? RDF_TRACER : ZENTRAEDI_FIRE;
-		for (let d = 0; d < look.dashesPerLane; d++) {
+		for (let d = 0; d < front.dashesPerLane; d++) {
 			tracers.push({
 				from,
 				to,
 				color,
-				phase: (d + between(-0.15, 0.15)) / look.dashesPerLane,
+				phase: (d + between(-0.15, 0.15)) / front.dashesPerLane,
 				speed,
 				length: between(0.1, 0.18),
 				sweep: 1,
@@ -244,12 +394,14 @@ export function generateBattle(look: BattleLook, seed = 0x5df1): BattlePlan {
 	}
 
 	// Heavy beams: a long pink lance from a cruiser bow across the field, rarely.
-	for (let b = 0; b < look.beams; b++) {
-		const ship = ships[b % Math.max(1, ships.length)];
+	// With a hero, it fires first: the nearest gun is the one you want to see.
+	const gunners = hero ? [...ships].reverse() : ships;
+	for (let b = 0; b < front.beams; b++) {
+		const ship = gunners[b % Math.max(1, gunners.length)];
 		const from = ship ? ship.direction : at(spreadX * 0.6, 0);
-		const reach = between(18, 30);
+		const reach = between(18, 30) * k;
 		const angle = Math.PI + between(-0.25, 0.25);
-		const [fx, fy] = offsetOf(from, right, up);
+		const [fx, fy] = offsetOf(from, centre, right, up);
 		const period = between(5, 9);
 		tracers.push({
 			from,
@@ -269,19 +421,19 @@ export function generateBattle(look: BattleLook, seed = 0x5df1): BattlePlan {
 	}
 
 	const flashes: FlashSpec[] = [];
-	for (let f = 0; f < look.flashes; f++) {
+	for (let f = 0; f < front.flashes; f++) {
 		const x = between(-0.9, 0.9) * spreadX;
 		const y = between(-0.85, 0.85) * spreadY;
 		const centre = at(x, y);
 		const [a, b] = tangents(centre);
-		const jitter = Math.tan(between(2.5, 5) * DEG);
+		const jitter = Math.tan(between(2.5, 5) * k * DEG);
 		flashes.push({
 			centre,
 			axisA: scale(a, jitter),
 			axisB: scale(b, jitter * 0.6),
-			period: between(look.flashPeriod[0], look.flashPeriod[1]),
+			period: between(front.flashPeriod[0], front.flashPeriod[1]),
 			phase: rnd(),
-			size: between(9, 24),
+			size: between(9, 24) * k,
 			seed: rnd() * 100
 		});
 	}
@@ -399,9 +551,9 @@ export function shipOutline(seed: number): ShipPiece[] {
 	];
 }
 
-/** Where a direction sits relative to the battle centre, in degrees across and up. */
-function offsetOf(d: Vec3, right: Vec3, up: Vec3): [number, number] {
-	const z = dot(d, BATTLE_CENTRE);
+/** Where a direction sits relative to a front's centre, in degrees across and up. */
+function offsetOf(d: Vec3, centre: Vec3, right: Vec3, up: Vec3): [number, number] {
+	const z = dot(d, centre);
 	return [Math.atan(dot(d, right) / z) / DEG, Math.atan(dot(d, up) / z) / DEG];
 }
 
