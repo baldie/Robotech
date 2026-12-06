@@ -41,6 +41,7 @@ __pycache__/
 # Node
 node_modules/
 dist/
+test-results/
 *.tsbuildinfo
 
 # Vercel
