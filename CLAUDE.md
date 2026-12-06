@@ -28,7 +28,7 @@
 | `npm run assets:verify` | Fails if the committed output has drifted |
 | `npm run credits:verify` | Fails if the build does not serve `CREDITS.md` and link it |
 | `npm run release:boot-check -- <url>` | Loads a build headless, waits for it to draw, flies 30 s, fails on errors. The release gate runs it |
-| `npm run ci` | The whole gate, in the order CI runs it |
+| `npm run ci` | The whole gate, in the order CI runs it. `.github/workflows/ci.yml` runs it on every PR and push to `main` |
 
 **Never pass `--port`.** Both ports are pinned with `strictPort` in
 `vite.config.ts`, so a run either gets its own port or fails. That is
