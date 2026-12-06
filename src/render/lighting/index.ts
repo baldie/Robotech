@@ -9,7 +9,6 @@ import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { shipLength } from '../../core/sdf1';
 import { environmentCube, neutralEnvironment } from '../environment';
 import type { Backdrop } from '../sky/backdrop';
 import { paintSkyEnvironment } from './skyEnvironment';
@@ -17,6 +16,7 @@ import {
 	pickLighting,
 	pickShadows,
 	shadowBudget,
+	shadowSplits,
 	SUN_DIRECTION,
 	type LightingLook,
 	type ShadowBudget,
@@ -35,11 +35,6 @@ export interface Lighting {
 
 /** Texels a face of the sky environment cube: it only has to carry broad colour. */
 const ENVIRONMENT_TEXELS = 16;
-/**
- * Shadows reach this far from the camera: past it, the far end of the SDF-1
- * from spawn. 2,600 m at canon size, scaled with the ship (#96).
- */
-const SHADOW_RANGE = shipLength(2600);
 /**
  * Where the rim light comes from (toward the light): ahead of the spawn heading,
  * low and to the left, so it outlines what the sun leaves dark.
@@ -122,8 +117,11 @@ export function createLighting(
 
 	const shadows = new CascadedShadowGenerator(budget.mapSize, sun);
 	shadows.numCascades = budget.cascades;
-	shadows.shadowMaxZ = SHADOW_RANGE;
-	shadows.lambda = 0.9;
+	// Shadows reach past the far end of the SDF-1 from spawn, and the first
+	// cascade stays as tight on the fighter as at canon size (shadowSplits).
+	const split = shadowSplits(budget.cascades);
+	shadows.shadowMaxZ = split.range;
+	shadows.lambda = split.lambda;
 	shadows.stabilizeCascades = true;
 	shadows.cascadeBlendPercentage = 0.08;
 	shadows.usePercentageCloserFiltering = true;

@@ -24,7 +24,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../core/camera/chase';
 import type { FlightState } from '../core/flight/model';
-import { SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
+import { CAMERA_NEAR, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
 
 export interface GameScene {
 	readonly scene: Scene;
@@ -82,11 +82,7 @@ export async function createScene(
 	storeBoneMatricesInTexture(scene);
 	scene.clearColor = new Color4(0.022, 0.041, 0.073, 1);
 	const camera = new ChaseCamera('chase', Vector3.Zero(), scene);
-	// Depth precision falls off with the square of distance over the near
-	// plane: the near plane grows with the ship (0.5 m at canon size) so the
-	// 5x hull, five times farther off, resolves as finely as it did (#79).
-	// Nothing comes nearer than the chase seat's 30 m but the hull itself.
-	camera.minZ = 0.5 * SDF1_SCALE;
+	camera.minZ = CAMERA_NEAR;
 	camera.maxZ = 30000;
 	camera.fov = 0.83;
 	const search = (globalThis as { location?: { search?: string } }).location?.search ?? '';

@@ -36,3 +36,12 @@ export const SDF1_POSITION: Vec3 = shipPoint({ x: -350, y: 0, z: 0 });
  * and to the left.
  */
 export const SPAWN_POSITION: Vec3 = shipPoint({ x: 0, y: 0, z: -1150 });
+
+/**
+ * The chase camera's near plane. Depth precision falls off with the square of
+ * distance over it, so it grows with the ship (0.5 m at canon size): the 5x
+ * hull, five times farther off, resolves as finely as it did (#79). Nothing
+ * comes nearer than the chase seat's 30 m but the hull itself. The shadow
+ * cascades split from it too (render/lighting/looks.ts shadowSplits).
+ */
+export const CAMERA_NEAR = 0.5 * SDF1_SCALE;

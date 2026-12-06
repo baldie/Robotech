@@ -55,7 +55,9 @@ export const defaultIntroTuning: IntroTuning = {
 
 /** `?run=<metres>` sets the takeoff run, to try other starts on a phone (#93). */
 export function pickIntroTuning(search: string): IntroTuning {
-	const run = Number(new URLSearchParams(search).get('run') ?? NaN);
+	// Blank or missing reads as unset: Number('') is 0, which would clamp to MIN_RUN.
+	const raw = new URLSearchParams(search).get('run')?.trim();
+	const run = raw ? Number(raw) : NaN;
 	return Number.isFinite(run)
 		? { ...defaultIntroTuning, takeoffRun: run }
 		: { ...defaultIntroTuning };
@@ -79,9 +81,15 @@ export const PROMETHEUS_DECK = {
 	z: shipLength(170)
 } as const;
 
-/** The shortest run catapultX allows, and the clearance it keeps from the island. */
+/** The shortest run catapultX allows. */
 const MIN_RUN = 50;
-const ISLAND_CLEARANCE = 30;
+/**
+ * The chase seat, where the deck move ends and the throw is watched from: 32 m
+ * behind the craft. Declared here because the island clearance depends on it.
+ */
+const SEAT = { azimuth: Math.PI, radius: 32, height: 8, lift: 0 };
+/** Room kept between the island and the camera behind a craft parked at the longest run. */
+const ISLAND_CLEARANCE = SEAT.radius + 10;
 
 /** Where the craft parks: `takeoffRun` short of the bow, kept on the deck in front of the island. */
 export function catapultX(tuning: IntroTuning): number {
@@ -199,7 +207,6 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
  * Azimuth is measured from the nose toward +Z. Taste call: every number.
  */
 const OPENING = { azimuth: (25 * Math.PI) / 180, radius: 45, height: 1.5, lift: 14 };
-const SEAT = { azimuth: Math.PI, radius: 32, height: 8, lift: 0 };
 const UP: Vec3 = { x: 0, y: 1, z: 0 };
 
 /** The scripted camera for the title and deck beats; null once the chase camera has it. */

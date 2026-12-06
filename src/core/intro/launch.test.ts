@@ -225,6 +225,25 @@ describe('the takeoff run', () => {
 	});
 });
 
+describe('the takeoff run, edge cases (#125 review)', () => {
+	it('falls back to the default run for an empty or blank ?run=', () => {
+		for (const search of ['?run=', '?run=%20%20', '?run']) {
+			expect(pickIntroTuning(search)).toEqual(defaultIntroTuning);
+		}
+	});
+
+	it('keeps the camera out of the island however long the run, through the deck move and the throw', () => {
+		const longest = pickIntroTuning('?run=100000');
+		let state = createIntro('deck', longest);
+		for (let i = 0; i < 60 * 60 && state.phase !== 'flight'; i++) {
+			const view = introCamera(state, longest) ?? chaseCamera(state.craft, null, 0, 0.12);
+			expect(view.eye.x).toBeGreaterThan(PROMETHEUS_DECK.islandX + 5);
+			state = stepIntro(state, STEP_MS, false, longest);
+		}
+		expect(state.phase).toBe('flight');
+	});
+});
+
 describe('introEnabled', () => {
 	it('opens with the intro by default (#65, verdict A)', () => {
 		expect(introEnabled('')).toBe(true);
