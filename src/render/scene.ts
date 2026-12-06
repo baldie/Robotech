@@ -8,7 +8,9 @@ import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { neutralEnvironment } from './environment';
 import { WORLD_GROUP } from './groups';
-import { createLoadProgress } from './loadProgress';
+import { createLoadProgress, expectedBytes } from './loadProgress';
+// About 5 KB, bundled: the load bar needs each model's weight before its first byte.
+import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
 import { createBattle } from './battle';
 import { createStars } from './sky';
@@ -40,6 +42,35 @@ class ChaseCamera extends Camera {
 	}
 }
 
+/**
+ * Hears the progress of every file the scene loads, one request at a time, and
+ * returns the way to stop. The glTF loader opens its JSON, bin and textures
+ * through `scene._loadFile`; the progress it reports itself is one sum that
+ * misreads the total (#71). Pinned by `scene.test.ts`.
+ */
+function countRequests(
+	scene: Scene,
+	onEvent: (url: string, event: ProgressEvent) => void
+): () => void {
+	const load = scene._loadFile;
+	scene._loadFile = function (fileOrUrl, onSuccess, onProgress, ...rest) {
+		const url = typeof fileOrUrl === 'string' ? fileOrUrl : fileOrUrl.name;
+		return load.call(
+			this,
+			fileOrUrl,
+			onSuccess,
+			(event) => {
+				onEvent(url, event);
+				onProgress?.(event);
+			},
+			...rest
+		);
+	};
+	return () => {
+		scene._loadFile = load;
+	};
+}
+
 /** `onProgress` reports the model download, 0..1, never backward (see loadProgress). */
 export async function createScene(
 	engine: Engine,
@@ -64,16 +95,27 @@ export async function createScene(
 	const exhaust = createExhaust(scene, pickBurner(search));
 	const mission = createMissionView(scene, exhaust);
 	const models = ['vermillion', 'sdf1'];
-	const progress = onProgress && createLoadProgress(models.length, onProgress);
+	const variant = 'slice';
+	const roots = models.map((id) => `/assets/${id}/${variant}/`);
+	const progress =
+		onProgress &&
+		createLoadProgress(
+			models.map((id) => expectedBytes(manifest, id, variant)),
+			onProgress
+		);
+	const uncount = progress
+		? countRequests(scene, (url, event) => {
+				const i = roots.findIndex((root) => url.includes(root));
+				if (i >= 0) progress.update(i, url, event);
+			})
+		: () => {};
 	const loading = Promise.all(
-		models.map(async (id, i) => {
-			const result = await ImportMeshAsync('/assets/' + id + '/slice/scene.gltf', scene, {
-				onProgress: (event) => progress?.update(i, event)
-			});
+		roots.map(async (root, i) => {
+			const result = await ImportMeshAsync(root + 'scene.gltf', scene);
 			progress?.done(i);
 			return result;
 		})
-	);
+	).finally(uncount);
 	// Bake the sky while the models download: it is synchronous main-thread work.
 	createStars(scene);
 	createBattle(scene);
