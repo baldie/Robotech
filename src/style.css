@@ -1,6 +1,9 @@
 /* Layout only. Colour, type, lines and motion come from the design language
    in ./ui/theme.css (Decisions/0011). */
 @import './ui/theme.css';
+/* In the stylesheet, not imported by intro.ts, so the title and the hidden HUD
+   are in the first paint rather than after the bundle runs (#104). */
+@import './ui/intro.css';
 :root {
 	color-scheme: dark;
 }
