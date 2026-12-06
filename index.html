@@ -7,14 +7,44 @@
 		<link rel="icon" href="data:," />
 		<link rel="stylesheet" href="/src/style.css" />
 	</head>
-	<body>
+	<!-- The title is the first paint (#104): the HUD stays hidden from the first
+	     frame, not from when the bundle runs. src/ui/intro.ts adopts this markup
+	     (INTRO_MARKUP there must match it), and ?intro=0 clears it below. -->
+	<body data-intro="title">
+		<section id="intro" aria-labelledby="intro-title">
+			<p class="intro-eyebrow">SDF-1 · Prometheus flight deck</p>
+			<h1 id="intro-title">Robotech</h1>
+			<p class="intro-sub">Veritech launch</p>
+			<div
+				class="intro-progress"
+				role="progressbar"
+				aria-label="Loading"
+				aria-valuemin="0"
+				aria-valuemax="100"
+				aria-valuenow="0"
+			>
+				<div></div>
+			</div>
+			<p class="intro-prompt" role="status" aria-live="polite"></p>
+		</section>
+		<script>
+			// ?intro=0 skips the title: clear it before the first paint. Mirrors
+			// introEnabled() in src/core/intro/launch.ts (index.test.ts holds them together).
+			(function () {
+				var raw = (new URLSearchParams(location.search).get('intro') || '').trim().toLowerCase();
+				if (raw !== '0' && raw !== 'off' && raw !== 'false') return;
+				document.body.removeAttribute('data-intro');
+				var title = document.getElementById('intro');
+				if (title) title.remove();
+			})();
+		</script>
 		<canvas
 			id="scene"
 			tabindex="0"
 			aria-label="Flight controls"
 			aria-describedby="controls"
 		></canvas>
-		<p role="status" id="loading">Loading Veritech and SDF-1�</p>
+		<p role="status" id="loading">Loading Veritech and SDF-1…</p>
 		<div id="sight" aria-hidden="true"></div>
 		<div id="reticle" aria-hidden="true"></div>
 		<nav aria-label="Flight options">
