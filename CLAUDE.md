@@ -72,6 +72,17 @@ The full set is `tools/autonomy/labels.ts`. Do not invent labels (but see `syste
 Renew the lease while working; take nothing under a live claim; an expired
 lease is free. When you finish, the PR that closes the issue releases it.
 
+**`in-progress` means an agent is working on it now, nothing else.** When the
+work is done and the PR waits on David (a decision card, a merge word), release
+the claim at once: remove `in-progress` and post
+`<!-- release: <who> run=<id> -->` with `Waiting on #<card>: <one line>`. The
+open PR is what stops another agent duplicating the work, so link it in the
+release. Whoever picks the issue back up after the verdict claims it again.
+
+**Keep work running.** While any unblocked `task` or `bug` exists, agents
+should be working on it. A queue with only blocked work is the one time to go
+idle, and then say which cards it is waiting on.
+
 **Filing a decision card:** lettered options (A, B, …), one composed image
 when the choice is visual, a trade-off table, your recommendation, and what you
 already shipped as your guess. File it as the app with labels `decision` (plus
