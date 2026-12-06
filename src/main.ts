@@ -23,6 +23,7 @@ import { createEnding } from './ui/hud/ending';
 import { createPadReplay } from './ui/hud/replay';
 import { createIntro, defaultIntroTuning, introCamera, stepIntro } from './core/intro/launch';
 import { createIntroOverlay } from './ui/intro';
+import { BOOST_THRUST, thrustTarget } from './core/exhaust/plume';
 
 removeCdnDependencies();
 
@@ -82,7 +83,8 @@ let current = opening?.craft ?? spawn(),
 	previous = current;
 let camera: ChaseView | null = null;
 let heldRoll = 0,
-	lean = 0;
+	lean = 0,
+	boosting = false;
 let accumulator = createAccumulator();
 let discardDelta = true;
 const missionTuning = { ...defaultMissionTuning };
@@ -99,6 +101,7 @@ function reset() {
 	previous = current;
 	camera = null;
 	heldRoll = lean = 0;
+	boosting = false;
 	accumulator = createAccumulator();
 	input.reset();
 	graze.reset();
@@ -155,6 +158,7 @@ engine.runRenderLoop(() => {
 		}
 		const intent = input.sampleStep(STEP_MS);
 		heldRoll = mission.phase === 'ended' ? 0 : intent.roll;
+		boosting = mission.phase !== 'ended' && intent.boost;
 		// Collision runs with flight and freezes with it once the run ends, so a
 		// craft resting on the hull cannot shake through the ending (#57 review).
 		if (mission.phase !== 'ended') {
@@ -172,9 +176,13 @@ engine.runRenderLoop(() => {
 	lean = stepLean(lean, heldRoll, dt, maxLean);
 	if (opening) overlay!.update(opening.phase, input.device === 'gamepad');
 	game.mission.update(missionBefore, mission, accumulator.carry / STEP_MS);
+	// The catapult stroke runs at full burner; the deck idles at the throttle.
+	const thrust =
+		opening?.phase === 'launch' ? BOOST_THRUST : thrustTarget(input.throttle, boosting);
 	game.render(
 		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
-		graze.frame(camera, dt)
+		graze.frame(camera, dt),
+		thrust
 	);
 	frame();
 	marker.update(game.mission.markerTarget(mission));

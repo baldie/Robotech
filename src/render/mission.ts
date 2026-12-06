@@ -10,6 +10,8 @@ import { SDF1_BREACH } from '../core/mission/breach';
 import type { MissionState } from '../core/mission/sequencer';
 import type { Projected } from '../ui/hud/targetMarker';
 import { WORLD_GROUP } from './groups';
+import { QUADRONO_NOZZLES } from '../core/exhaust/nozzles';
+import type { Exhaust } from './exhaust';
 
 /** What the beat sequencer puts in the world: the intruder and the breach. */
 export interface MissionView {
@@ -29,13 +31,18 @@ export interface MissionView {
  */
 const INTRUDER_PITCH = (70 * Math.PI) / 180;
 
-export function createMissionView(scene: Scene): MissionView {
+/** `exhaust` gives the intruder its thrusters (#78); omitted, it flies without them. */
+export function createMissionView(scene: Scene, exhaust?: Exhaust): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
 	pivot.rotationQuaternion = Quaternion.Identity();
 	const align = new TransformNode('Intruder alignment', scene);
 	align.parent = pivot;
 	align.rotation.x = INTRUDER_PITCH;
 	pivot.setEnabled(false);
+	// Built now, not on load: it does not depend on the model, and the pivot
+	// hides it until the intruder shows.
+	const burner =
+		exhaust?.look && exhaust.craft('Intruder', align, QUADRONO_NOZZLES, exhaust.look.quadrono);
 	// The Queadluun-Rau, processed into public/assets as 'meltrandi' (Canon.md).
 	// It is not needed until contact, so it stays out of the initial download:
 	// 3.1 MB that would otherwise sit between the click and the first frame.
@@ -53,6 +60,8 @@ export function createMissionView(scene: Scene): MissionView {
 				const compiling = result.meshes.flatMap((mesh) =>
 					mesh.material ? [mesh.material.forceCompilationAsync(mesh).catch(() => undefined)] : []
 				);
+				// The plume's shader too: it was built hidden with the pivot.
+				if (burner) compiling.push(burner.compiled);
 				void Promise.all(compiling).then(() => resolve());
 			}, reject);
 		};
@@ -106,6 +115,9 @@ export function createMissionView(scene: Scene): MissionView {
 				before.y + (now.position.y - before.y) * alpha,
 				before.z + (now.position.z - before.z) * alpha
 			);
+			// Full thrust while it flies its route; a low burn while it waits.
+			const moving = current.travelled !== previous.travelled;
+			if (burner) burner.drive(moving ? 0.75 : 0.2, scene.getEngine().getDeltaTime());
 			const q = now.orientation;
 			pivot.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
 		},
