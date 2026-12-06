@@ -9,6 +9,7 @@ import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
+import { shipLength } from '../../core/sdf1';
 import { environmentCube, neutralEnvironment } from '../environment';
 import type { Backdrop } from '../sky/backdrop';
 import { paintSkyEnvironment } from './skyEnvironment';
@@ -34,8 +35,11 @@ export interface Lighting {
 
 /** Texels a face of the sky environment cube: it only has to carry broad colour. */
 const ENVIRONMENT_TEXELS = 16;
-/** Shadows reach this far from the camera: past it, the far end of the SDF-1 from spawn. */
-const SHADOW_RANGE = 2600;
+/**
+ * Shadows reach this far from the camera: past it, the far end of the SDF-1
+ * from spawn. 2,600 m at canon size, scaled with the ship (#96).
+ */
+const SHADOW_RANGE = shipLength(2600);
 /**
  * Where the rim light comes from (toward the light): ahead of the spawn heading,
  * low and to the left, so it outlines what the sun leaves dark.

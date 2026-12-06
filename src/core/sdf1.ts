@@ -1,0 +1,38 @@
+import type { Vec3 } from './flight/model';
+
+/**
+ * The SDF-1 flies at five times its canon size: about 6 km standing, against
+ * Canon.md's 1,210 m. David's verdict B on #96, a recorded canon departure
+ * (Decisions/0014). Change it here and everything measured from the ship
+ * follows: the rendered model, the collision proxies, the breach, the
+ * Prometheus deck, the spawn and the shadow range.
+ *
+ * The asset itself stays at canon size (tools/assets/config.ts checks it
+ * against Canon.md); scene.ts scales the loaded model by this at runtime.
+ */
+export const SDF1_SCALE = 5;
+
+/**
+ * A point measured on the canon-size ship, as it stood at (-350, 0, 0), in
+ * world space at SDF1_SCALE. The ship scales about the world origin, so the
+ * figures measured on 2026-12-05 (sdf1.ts, breach.ts) stay the source of
+ * truth and every derived position is one multiplication away from them.
+ */
+export function shipPoint(p: Vec3): Vec3 {
+	return { x: p.x * SDF1_SCALE, y: p.y * SDF1_SCALE, z: p.z * SDF1_SCALE };
+}
+
+/** A length measured on the canon-size ship, at SDF1_SCALE. */
+export function shipLength(metres: number): number {
+	return metres * SDF1_SCALE;
+}
+
+/** Where scene.ts puts the model's root: it was measured at (-350, 0, 0). */
+export const SDF1_POSITION: Vec3 = shipPoint({ x: -350, y: 0, z: 0 });
+
+/**
+ * The free-flight spawn (`?intro=0`): the same view of the ship as at canon
+ * size, from (0, 0, -1150) on that scale, so the whole hull is in frame ahead
+ * and to the left.
+ */
+export const SPAWN_POSITION: Vec3 = shipPoint({ x: 0, y: 0, z: -1150 });

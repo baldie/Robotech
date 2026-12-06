@@ -108,6 +108,16 @@ For reference, that puts the SDF-1 at roughly **85×** the length of a Veritech
 in Fighter mode. A Veritech alongside it is a speck, and the game should sell
 that rather than quietly fudge it.
 
+> **In this game: the SDF-1 is 5× its canon size, about 6,050 m.** A
+> deliberate departure from the 1,210 m above, which stays the canon fact.
+> David decided it on [#96](https://github.com/baldie/Robotech/issues/96)
+> (option B) after the canon-size ship read too small; see
+> `Decisions/0014-sdf1-scale.md`. The asset is still built and checked at
+> 1,210 m; the game scales it at runtime by `SDF1_SCALE` in `src/core/sdf1.ts`.
+> In the game the ship is roughly **425×** a Veritech's length. Anything
+> checked against canon size (the Prometheus deck, the arms, the breach) is
+> measured on the canon-size model and scaled with it.
+
 ### The SDF-1's arms
 
 The SDF-1 reconfigures. In its **attack configuration** (the humanoid-ish

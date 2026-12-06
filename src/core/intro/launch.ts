@@ -15,6 +15,7 @@
 import type { ChaseView } from '../camera/chase';
 import { defaultGrazeTuning } from '../collision/graze';
 import type { FlightState, Quat, Vec3 } from '../flight/model';
+import { shipLength } from '../sdf1';
 
 export type IntroPhase = 'title' | 'deck' | 'launch' | 'flight';
 
@@ -33,30 +34,61 @@ export interface IntroTuning {
 	deckSeconds: number;
 	/** Speed at the bow, m/s. The flight model's 50% throttle cruise is 120. */
 	launchSpeed: number;
+	/**
+	 * Metres of deck between the parked craft and the bow: the takeoff run.
+	 * David on #93: it started "right next to the edge". Clamped to the deck by
+	 * catapultX.
+	 */
+	takeoffRun: number;
 }
 
-/** Taste call: both values are guesses, cheap to change. */
+/**
+ * Taste call: every value is a guess, cheap to change. The 350 m run takes
+ * about 6 s at a constant pull to launchSpeed: long enough to feel the deck
+ * go by under the hull, short enough that the first ten seconds do not drag.
+ */
 export const defaultIntroTuning: IntroTuning = {
 	deckSeconds: 4,
-	launchSpeed: 120
+	launchSpeed: 120,
+	takeoffRun: 350
 };
+
+/** `?run=<metres>` sets the takeoff run, to try other starts on a phone (#93). */
+export function pickIntroTuning(search: string): IntroTuning {
+	const run = Number(new URLSearchParams(search).get('run') ?? NaN);
+	return Number.isFinite(run)
+		? { ...defaultIntroTuning, takeoffRun: run }
+		: { ...defaultIntroTuning };
+}
 
 /**
  * The Prometheus is the SDF-1's left arm (Canon.md). The model faces +X, so
  * its left is +Z: carrier 1011, whose collision proxy (src/core/collision/
- * sdf1.ts) spans x -395..-47, y -202..-118, z 114..245, with the island at
- * x -360..-290. The deck runs bow-out along +X.
+ * sdf1.ts) spans x -395..-47, y -202..-118, z 114..245 at canon size, with the
+ * island at x -360..-290. The deck runs bow-out along +X. Every figure is
+ * scaled with the ship (SDF1_SCALE, #96).
  */
 export const PROMETHEUS_DECK = {
 	/** Top of the 1011 deck proxy. */
-	top: -118,
+	top: shipLength(-118),
 	/** Forward edge of the deck, and of the whole ship: nothing of the hull lies beyond it. */
-	bowX: -47,
-	/** The catapult's start, in front of the island. */
-	catapultX: -170,
+	bowX: shipLength(-47),
+	/** The island's forward face: the takeoff run starts in front of it. */
+	islandX: shipLength(-290),
 	/** Down the middle of the deck's main width (z 120..220). */
-	z: 170
+	z: shipLength(170)
 } as const;
+
+/** The shortest run catapultX allows, and the clearance it keeps from the island. */
+const MIN_RUN = 50;
+const ISLAND_CLEARANCE = 30;
+
+/** Where the craft parks: `takeoffRun` short of the bow, kept on the deck in front of the island. */
+export function catapultX(tuning: IntroTuning): number {
+	const longest = PROMETHEUS_DECK.bowX - PROMETHEUS_DECK.islandX - ISLAND_CLEARANCE;
+	const run = Math.min(longest, Math.max(MIN_RUN, tuning.takeoffRun));
+	return PROMETHEUS_DECK.bowX - run;
+}
 
 /** Clearance beyond the graze sphere at the handover. Taste call. */
 const RELEASE_MARGIN = 3;
@@ -88,12 +120,14 @@ export interface IntroState {
 	 * stroke jump (#89). Unset before the launch.
 	 */
 	readonly release?: number;
+	/** Where the stroke began, fixed with `release` on its first step. Unset before. */
+	readonly start?: FlightState;
 }
 
-function parked(): FlightState {
+function parked(tuning: IntroTuning): FlightState {
 	return {
 		position: {
-			x: PROMETHEUS_DECK.catapultX,
+			x: catapultX(tuning),
 			y: PROMETHEUS_DECK.top + RIDE_HEIGHT,
 			z: PROMETHEUS_DECK.z
 		},
@@ -103,8 +137,11 @@ function parked(): FlightState {
 }
 
 /** `'deck'` skips the title: instant replay restarts from the deck. */
-export function createIntro(from: 'title' | 'deck' = 'title'): IntroState {
-	return { phase: from, phaseMs: 0, craft: parked() };
+export function createIntro(
+	from: 'title' | 'deck' = 'title',
+	tuning: IntroTuning = defaultIntroTuning
+): IntroState {
+	return { phase: from, phaseMs: 0, craft: parked(tuning) };
 }
 
 const EPSILON_MS = 1e-6;
@@ -126,18 +163,25 @@ export function stepIntro(
 				: { ...state, phase: 'launch', phaseMs: 0 };
 		case 'launch': {
 			// Constant acceleration over the stroke, reaching launchSpeed at release.
+			// The craft still stands where it parked on the stroke's first step.
 			const release = state.release ?? releaseX(grazeRadius);
-			const stroke = release - PROMETHEUS_DECK.catapultX;
+			const start = state.start ?? state.craft;
+			const stroke = release - start.position.x;
 			const accel = (tuning.launchSpeed * tuning.launchSpeed) / (2 * stroke);
 			const t = phaseMs / 1000;
-			const start = parked();
 			const craft: FlightState = {
 				...start,
 				position: { ...start.position, x: start.position.x + 0.5 * accel * t * t },
 				speed: accel * t
 			};
 			const clear = craft.position.x >= release;
-			return { phase: clear ? 'flight' : 'launch', phaseMs: clear ? 0 : phaseMs, craft, release };
+			return {
+				phase: clear ? 'flight' : 'launch',
+				phaseMs: clear ? 0 : phaseMs,
+				craft,
+				release,
+				start
+			};
 		}
 		case 'flight':
 			return { ...state, phaseMs };

@@ -25,11 +25,12 @@ import { mountSegments } from './ui/hud/segments';
 import { createPadReplay } from './ui/hud/replay';
 import {
 	createIntro,
-	defaultIntroTuning,
 	introCamera,
 	introEnabled,
+	pickIntroTuning,
 	stepIntro
 } from './core/intro/launch';
+import { SPAWN_POSITION } from './core/sdf1';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
 import { controlsHint } from './ui/hud/controls';
 import { touchScheme } from './core/input/touch';
@@ -101,13 +102,14 @@ const graze = createGrazeFeedback(game.scene, sdf1Proxies, grazeTuning);
 const frame = createReadySignal(window);
 function spawn(): FlightState {
 	return {
-		position: { x: 0, y: 0, z: -1150 },
+		position: { ...SPAWN_POSITION },
 		orientation: { x: 0, y: 0, z: 0, w: 1 },
 		speed: (settings.minSpeed + settings.maxSpeed) / 2
 	};
 }
-const introTuning = { ...defaultIntroTuning };
-let opening = intro ? createIntro() : null;
+// ?run=<metres> moves the start along the Prometheus deck (#93).
+const introTuning = pickIntroTuning(location.search);
+let opening = intro ? createIntro('title', introTuning) : null;
 let current = opening?.craft ?? spawn(),
 	previous = current;
 let camera: ChaseView | null = null;
@@ -125,7 +127,7 @@ const padReplay = createPadReplay();
 function reset() {
 	mission = missionBefore = createMission();
 	// Instant replay restarts from the deck, not the title.
-	opening = intro ? createIntro('deck') : null;
+	opening = intro ? createIntro('deck', introTuning) : null;
 	current = opening?.craft ?? spawn();
 	previous = current;
 	camera = null;
