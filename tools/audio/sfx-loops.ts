@@ -4,6 +4,7 @@
  * sfx-loops.test.ts, which checks the committed loops.json and encoded files
  * against this arithmetic without ffmpeg.
  */
+import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
 import { crossfadeLoop, grainLoop, type Pcm } from './loops';
 
 /** Seconds of guard band either side of each loop; see withGuards. */
@@ -13,6 +14,11 @@ export interface SfxLoop {
 	readonly name: string;
 	readonly master: string;
 	readonly make: (pcm: Pcm) => Pcm;
+	/**
+	 * dB applied before encoding, for headroom against codec overshoot. The
+	 * game must give it back in its gain constant, or the mix changes.
+	 */
+	readonly gainDb?: number;
 }
 
 export const SFX_LOOPS: readonly SfxLoop[] = [
@@ -27,6 +33,8 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 		// decay. The loop is grains of the full-burn stretch only.
 		name: 'afterburner_loop',
 		master: 'afterburner.wav',
+		// Near full scale already; Vorbis overshot to +0.5 dBFS (#117).
+		gainDb: -BURNER_HEADROOM_DB,
 		make: (pcm) =>
 			grainLoop(pcm, {
 				from: Math.round(0.3 * pcm.rate),

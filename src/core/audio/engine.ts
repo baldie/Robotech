@@ -22,8 +22,14 @@ export interface EngineMix {
  */
 /** Jet loop gain at full thrust. */
 export const JET_GAIN = 0.36;
-/** Afterburner loop gain fully lit. */
-export const BURNER_GAIN = 0.31;
+/**
+ * dB the afterburner loop is encoded under its master (tools/audio/sfx-loops.ts
+ * reads this), because Vorbis overshoot took it past full scale (#117).
+ * BURNER_GAIN gives it back, so what the player hears is unchanged.
+ */
+export const BURNER_HEADROOM_DB = 1.5;
+/** Afterburner loop gain fully lit: 0.31 against the master, plus the encoding headroom. */
+export const BURNER_GAIN = 0.31 * 10 ** (BURNER_HEADROOM_DB / 20);
 /** Jet gain at idle, as a fraction of JET_GAIN. */
 const IDLE_GAIN = 0.5;
 /** Jet loop playbackRate at idle and at full thrust: about -4 to +4.5 semitones. */

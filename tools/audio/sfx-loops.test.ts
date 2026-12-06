@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseWav, withGuards } from './loops';
+import { BURNER_GAIN, BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
 import { GUARD_S, SFX_EXTENSIONS, SFX_LOOPS } from './sfx-loops';
 
 const dir = resolve(import.meta.dirname, '../../assets/audio/sfx');
@@ -29,6 +30,14 @@ function oggSeconds(bytes: Buffer): number {
 describe('committed engine loops', () => {
 	it('has loop points for exactly the loops encode-sfx makes', () => {
 		expect(Object.keys(points).sort()).toEqual(SFX_LOOPS.map((l) => l.name).sort());
+	});
+
+	it('encodes the afterburner with headroom the game gives back exactly (#117)', () => {
+		const burner = SFX_LOOPS.find((l) => l.name === 'afterburner_loop')!;
+		expect(burner.gainDb).toBe(-BURNER_HEADROOM_DB);
+		expect(BURNER_HEADROOM_DB).toBeGreaterThanOrEqual(1);
+		// The level the player hears: file gain times in-game gain, as before #117.
+		expect(BURNER_GAIN * 10 ** (burner.gainDb! / 20)).toBeCloseTo(0.31, 6);
 	});
 
 	for (const loop of SFX_LOOPS) {
