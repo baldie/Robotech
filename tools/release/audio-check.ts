@@ -173,7 +173,7 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 	// The one mute button: music and engine together (src/ui/music.ts). It
 	// lives in the settings menu (#128), which pauses the run, so it is clicked
 	// in place rather than through the menu: the engine keeps its level.
-	const mute = () => page.locator('#music').evaluate((button) => (button as HTMLElement).click());
+	const mute = () => page.locator('#music').evaluate((button: { click(): void }) => button.click());
 	await mute();
 	await page.waitForTimeout(SETTLE_MS / 2);
 	const muted = await listen(page, LISTEN_MS / 2);
