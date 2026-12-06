@@ -17,6 +17,19 @@ import re
 import sys
 import time
 
+# `body <card> -` reads the text from stdin, and on Windows Python picks the
+# console codepage (cp1252 here) for it, not UTF-8. An em dash piped in then
+# decodes as three cp1252 characters and gets re-encoded as UTF-8 mojibake -
+# which is exactly how 64 corrupted sequences got into the board. The file
+# read/write paths already pin encoding="utf-8"; this pins the third one.
+# Guarded because a replaced stdin (a StringIO under test, a closed handle)
+# has no reconfigure.
+if hasattr(sys.stdin, "reconfigure"):
+    try:
+        sys.stdin.reconfigure(encoding="utf-8")
+    except (ValueError, OSError):
+        pass
+
 DEFAULT_BOARD = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "Robotech.kanban.md"
 )

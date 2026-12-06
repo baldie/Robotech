@@ -1,0 +1,13 @@
+{
+	"extends": "./tsconfig.json",
+	"compilerOptions": {
+		"lib": ["ES2022"],
+		"types": ["node"],
+		// `tools/dev-server.mjs` is plain node on purpose - `npm run dev` runs it
+		// with `node`, one hop, no loader. allowJs is what lets
+		// `dev-server.test.ts` import it; checkJs stays off, so this widens what
+		// tsc will resolve without pulling untyped JS into the gate.
+		"allowJs": true
+	},
+	"include": ["tools"]
+}

@@ -1,0 +1,492 @@
+import { PropertyType } from '@gltf-transform/core';
+import { EXTTextureWebP } from '@gltf-transform/extensions';
+import {
+	clearNodeParent,
+	clearNodeTransform,
+	draco,
+	getGLPrimitiveCount,
+	join,
+	meshopt,
+	prune,
+	simplifyPrimitive,
+	transformPrimitive,
+	weld
+} from '@gltf-transform/functions';
+import type {
+	Document,
+	GLTF,
+	Material,
+	Node,
+	Primitive,
+	Texture,
+	mat4
+} from '@gltf-transform/core';
+import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
+import sharp from 'sharp';
+import type { MapKind } from './config';
+
+const WEBP = 'image/webp';
+const WEBP_QUALITY = 80;
+
+const SLOTS: Record<MapKind, (m: Material) => Texture | null> = {
+	baseColor: (m) => m.getBaseColorTexture(),
+	normal: (m) => m.getNormalTexture(),
+	metallicRoughness: (m) => m.getMetallicRoughnessTexture(),
+	emissive: (m) => m.getEmissiveTexture(),
+	occlusion: (m) => m.getOcclusionTexture()
+};
+
+const CLEAR: Record<MapKind, (m: Material) => void> = {
+	baseColor: (m) => void m.setBaseColorTexture(null),
+	normal: (m) => void m.setNormalTexture(null),
+	metallicRoughness: (m) => void m.setMetallicRoughnessTexture(null),
+	emissive: (m) => void m.setEmissiveTexture(null),
+	occlusion: (m) => void m.setOcclusionTexture(null)
+};
+
+/**
+ * Which `MapKind` each texture slot belongs to, keyed by the name the property
+ * graph gives the edge. Extension slots are in here too: the core five are not
+ * the whole story, and before this map existed `keepMaps: ['baseColor']` still
+ * shipped meltrandi's 366 KB `specularGlossinessTexture`, because the slot
+ * belongs to `KHR_materials_pbrSpecularGlossiness` rather than to the material.
+ *
+ * A slot missing from here is left alone rather than guessed at — see
+ * `pruneMaps` — and `checkOutput` warns about it, which is the signal to add it.
+ */
+export const TEXTURE_SLOT_KINDS: Readonly<Record<string, MapKind>> = {
+	baseColorTexture: 'baseColor',
+	normalTexture: 'normal',
+	metallicRoughnessTexture: 'metallicRoughness',
+	emissiveTexture: 'emissive',
+	occlusionTexture: 'occlusion',
+	// KHR_materials_pbrSpecularGlossiness: diffuse is the albedo under another
+	// name, and specular-glossiness is the same job as metallic-roughness.
+	//
+	// Assumption, recorded because it is a semantic judgment rather than a fact:
+	// mapping specularGlossinessTexture to 'metallicRoughness' treats the two
+	// workflows as the same slot. They are not the same encoding — one packs
+	// specular colour and glossiness, the other metalness and roughness — but
+	// they answer the same question about a surface, so a config that declines
+	// metallic-roughness means to decline specular-glossiness too. If a variant
+	// ever wants one without the other, this needs a MapKind of its own.
+	diffuseTexture: 'baseColor',
+	specularGlossinessTexture: 'metallicRoughness'
+};
+
+/**
+ * Removes texture slots not in `keep`, then drops textures nothing references.
+ *
+ * Extension slots go through the property graph rather than through typed
+ * setters, because every extension spells its own, and a slot whose kind is
+ * unknown is kept: deleting a texture on a guess is worse than shipping it, and
+ * `checkOutput` raises a warning for anything retained that `keep` did not ask
+ * for.
+ */
+export async function pruneMaps(doc: Document, keep: MapKind[]): Promise<void> {
+	const kept = new Set(keep);
+	const graph = doc.getGraph();
+	for (const material of doc.getRoot().listMaterials()) {
+		for (const kind of Object.keys(SLOTS) as MapKind[]) {
+			if (!kept.has(kind) && SLOTS[kind](material)) CLEAR[kind](material);
+		}
+		for (const extension of material.listExtensions()) {
+			for (const edge of graph.listChildEdges(extension)) {
+				if (edge.getChild().propertyType !== PropertyType.TEXTURE) continue;
+				const kind = TEXTURE_SLOT_KINDS[edge.getName()];
+				if (kind && !kept.has(kind)) edge.dispose();
+			}
+		}
+	}
+	for (const texture of doc.getRoot().listTextures()) {
+		const used = texture.listParents().some((p) => p.propertyType !== 'Root');
+		if (!used) texture.dispose();
+	}
+}
+
+function powerOfTwoAtMost(n: number): number {
+	return 2 ** Math.max(0, Math.floor(Math.log2(n)));
+}
+
+/**
+ * Clamps the longest edge to the largest power of two that fits inside
+ * `maxSize`, then derives the other edge from the true aspect ratio - so the
+ * short edge is usually *not* a power of two. Textures already within
+ * `maxSize` are left untouched.
+ *
+ * Power-of-two on *both* edges and a preserved aspect ratio are incompatible
+ * unless the ratio is itself a power of two, and the previous version resolved
+ * that silently in favour of the snap, with `fit: 'fill'`. `1200x800 @1024`
+ * became `1024x512`, stretching the image under UVs authored for 3:2;
+ * `4096x3000 @1024` *upscaled* the short edge to 1024, spending bytes against
+ * the budget to overshoot the fit. Both are invisible to every automated check
+ * and land squarely in the owner's visual channel, which is why the fit wins.
+ *
+ * Nothing downstream needs power-of-two anyway: the target is WebGL2 and the
+ * outputs are WebP, both of which mipmap non-power-of-two textures. The snap
+ * on the long edge survives only because it costs nothing wherever
+ * `maxTextureSize` is itself a power of two, and `powerOfTwoAtMost` keeps the
+ * long edge inside `maxSize` where it is not - the test's `@1000` case holds
+ * that, so this does not depend on the rung values staying as they are.
+ *
+ * Every source texture today is square, so this distinction is dormant and a
+ * square fixture cannot hold it. `stages.textures.test.ts` pins `1200x800`
+ * and `4096x3000` precisely because the next download is what this is for.
+ */
+export async function resizeTextures(doc: Document, maxSize: number): Promise<void> {
+	for (const texture of doc.getRoot().listTextures()) {
+		const image = texture.getImage();
+		if (!image) continue;
+		const { width, height } = await sharp(image).metadata();
+		if (!width || !height || Math.max(width, height) <= maxSize) continue;
+		const longEdge = powerOfTwoAtMost(maxSize);
+		const scale = longEdge / Math.max(width, height);
+		// `fit: 'fill'` would stretch, but these dimensions already are the true
+		// ratio to within the half-pixel of rounding, so there is nothing to
+		// stretch; it only stops sharp letterboxing or cropping that rounding.
+		const w = width >= height ? longEdge : Math.max(1, Math.round(width * scale));
+		const h = height > width ? longEdge : Math.max(1, Math.round(height * scale));
+		const resized = await sharp(image).resize(w, h, { fit: 'fill' }).toBuffer();
+		texture.setImage(new Uint8Array(resized));
+	}
+}
+
+/** Re-encodes textures as WebP, or leaves them alone. */
+export async function compressTextures(doc: Document, mode: 'webp' | 'none'): Promise<void> {
+	if (mode === 'none') return;
+	const textures = doc.getRoot().listTextures();
+	if (textures.length === 0) return;
+	doc.createExtension(EXTTextureWebP).setRequired(true);
+	// The writer keys images by URI, so a.png and a.jpeg both becoming a.webp
+	// would silently overwrite one with the other. Refuse instead.
+	const taken = new Set(textures.map((t) => t.getURI()).filter((uri) => uri !== ''));
+	for (const texture of textures) {
+		const image = texture.getImage();
+		if (!image || texture.getMimeType() === WEBP) continue;
+		const webp = await sharp(image).webp({ quality: WEBP_QUALITY }).toBuffer();
+		texture.setImage(new Uint8Array(webp)).setMimeType(WEBP);
+		const uri = texture.getURI();
+		if (!uri) continue;
+		const next = uri.replace(/\.[^./]+$/, '') + '.webp';
+		if (next !== uri && taken.has(next)) {
+			throw new Error(`compressTextures: two textures would both be written to '${next}'`);
+		}
+		taken.delete(uri);
+		taken.add(next);
+		texture.setURI(next);
+	}
+}
+
+/**
+ * glTF draw modes that produce triangles: TRIANGLES, TRIANGLE_STRIP and
+ * TRIANGLE_FAN. Spelled as numbers because `Primitive.Mode` is a plain record,
+ * which `noUncheckedIndexedAccess` widens to `| undefined`. Line and point
+ * primitives are counted as primitives but never simplified.
+ */
+const TRIANGLE_MODES: ReadonlySet<GLTF.MeshPrimitiveMode> = new Set([4, 5, 6]);
+
+function listTrianglePrimitives(doc: Document): Primitive[] {
+	return doc
+		.getRoot()
+		.listMeshes()
+		.flatMap((mesh) => mesh.listPrimitives())
+		.filter((prim) => TRIANGLE_MODES.has(prim.getMode()));
+}
+
+/** Primitives across every mesh, whatever their draw mode. */
+export function countPrimitives(doc: Document): number {
+	return doc
+		.getRoot()
+		.listMeshes()
+		.reduce((total, mesh) => total + mesh.listPrimitives().length, 0);
+}
+
+/** Triangles across every mesh. Line and point primitives contribute nothing. */
+export function countTriangles(doc: Document): number {
+	return listTrianglePrimitives(doc).reduce((total, prim) => total + getGLPrimitiveCount(prim), 0);
+}
+
+/**
+ * Merges bitwise identical vertices and gives every primitive an index buffer.
+ * Must run before `simplifyTo`: meshoptimizer collapses edges between shared
+ * vertices, so an unwelded primitive barely reduces at all.
+ */
+export async function weldVertices(doc: Document): Promise<void> {
+	await doc.transform(weld());
+}
+
+/**
+ * Ceiling on simplification error, as a fraction of each mesh's radius. The
+ * ratio is the control; this is only the guard that stops a part deforming to
+ * reach it. meshoptimizer's own default of 0.0001 quits so early that a
+ * 473k-triangle model stops at 267k, and past 0.01 a higher ceiling buys
+ * nothing — both measured on the source set.
+ */
+const SIMPLIFY_ERROR = 0.01;
+
+/** Floor per primitive, so a 201-part model still has 201 parts afterwards. */
+const MIN_TRIANGLES_PER_PRIMITIVE = 12;
+
+function keepCount(triangles: number, ratio: number): number {
+	return Math.min(triangles, Math.max(MIN_TRIANGLES_PER_PRIMITIVE, Math.floor(triangles * ratio)));
+}
+
+/** The largest ratio whose per-primitive keep counts still fit the budget. */
+function solveRatio(counts: number[], targetTriangles: number): number {
+	const total = (ratio: number) => counts.reduce((sum, c) => sum + keepCount(c, ratio), 0);
+	let low = 0;
+	let high = 1;
+	// 40 halvings resolve the ratio far finer than a triangle, and the search
+	// reads only triangle counts, so it is both cheap and deterministic.
+	for (let i = 0; i < 40; i++) {
+		const mid = (low + high) / 2;
+		if (total(mid) > targetTriangles) high = mid;
+		else low = mid;
+	}
+	return low;
+}
+
+/**
+ * Decimates geometry towards `targetTriangles`, reducing every primitive by the
+ * same proportion so a many-part model keeps its part proportions. Primitives
+ * are simplified one at a time rather than through the `simplify` transform,
+ * which applies a single ratio and disposes any primitive it collapses to
+ * nothing — that would quietly delete the small parts of a 201-part mech.
+ *
+ * A model already at or under the target is left exactly as it is.
+ */
+export async function simplifyTo(
+	doc: Document,
+	targetTriangles: number
+): Promise<{ before: number; after: number }> {
+	const before = countTriangles(doc);
+	if (before <= targetTriangles) return { before, after: before };
+	await MeshoptSimplifier.ready;
+	const primitives = listTrianglePrimitives(doc);
+	const ratio = solveRatio(
+		primitives.map((prim) => getGLPrimitiveCount(prim)),
+		targetTriangles
+	);
+	for (const prim of primitives) {
+		const triangles = getGLPrimitiveCount(prim);
+		const keep = keepCount(triangles, ratio);
+		if (keep >= triangles) continue;
+		if (!prim.getIndices()) {
+			throw new Error('simplifyTo: primitive has no indices; run weldVertices first');
+		}
+		simplifyPrimitive(prim, {
+			simplifier: MeshoptSimplifier,
+			ratio: keep / triangles,
+			error: SIMPLIFY_ERROR
+		});
+	}
+	return { before, after: countTriangles(doc) };
+}
+
+/**
+ * Declares a geometry compression extension on the document. Both encoders run
+ * at write time, so the `NodeIO` doing the writing needs their dependencies
+ * registered — see `createIO` in run.ts.
+ */
+export async function compressGeometry(
+	doc: Document,
+	mode: 'draco' | 'meshopt' | 'none'
+): Promise<void> {
+	if (mode === 'none' || countPrimitives(doc) === 0) return;
+	if (mode === 'draco') {
+		await doc.transform(draco());
+		return;
+	}
+	await MeshoptEncoder.ready;
+	await doc.transform(meshopt({ encoder: MeshoptEncoder }));
+}
+
+/** Animation channels across every clip in the document. */
+export function countAnimationChannels(doc: Document): number {
+	return doc
+		.getRoot()
+		.listAnimations()
+		.reduce((total, animation) => total + animation.listChannels().length, 0);
+}
+
+/**
+ * `a * b`, both column-major 4x4 matrices. Duplicated in stages.variants.test.ts
+ * on purpose: it keeps that test's placement check independent of this code.
+ */
+function matrixProduct(a: readonly number[], b: readonly number[]): mat4 {
+	const out = new Array<number>(16);
+	for (let col = 0; col < 4; col++) {
+		for (let row = 0; row < 4; row++) {
+			let sum = 0;
+			for (let k = 0; k < 4; k++) sum += a[k * 4 + row]! * b[col * 4 + k]!;
+			out[col * 4 + row] = sum;
+		}
+	}
+	return out as mat4;
+}
+
+/** A weight this close to 1 is treated as binding a vertex to one joint alone. */
+const RIGID_WEIGHT_EPSILON = 1e-3;
+
+/**
+ * The single joint that every vertex of a primitive is bound to with full
+ * weight, so one matrix bakes the whole primitive. Null when the primitive
+ * blends between joints, or when its vertices follow different joints — neither
+ * can be baked this way.
+ */
+function rigidJoint(prim: Primitive): number | null {
+	const joints = prim.getAttribute('JOINTS_0');
+	const weights = prim.getAttribute('WEIGHTS_0');
+	if (!joints || !weights || prim.getAttribute('JOINTS_1')) return null;
+	const jointElement = [0, 0, 0, 0];
+	const weightElement = [0, 0, 0, 0];
+	let only: number | null = null;
+	for (let i = 0; i < joints.getCount(); i++) {
+		joints.getElement(i, jointElement);
+		weights.getElement(i, weightElement);
+		let bound: number | null = null;
+		for (let k = 0; k < 4; k++) {
+			if (weightElement[k]! > 1 - RIGID_WEIGHT_EPSILON) bound = jointElement[k]!;
+		}
+		if (bound === null) return null;
+		if (only === null) only = bound;
+		else if (only !== bound) return null;
+	}
+	return only;
+}
+
+/**
+ * Replaces a rigidly skinned node's vertex data with its skinned positions and
+ * drops the skin. Returns whether anything was baked.
+ *
+ * The hero is the only skinned model in the set and is rigid: one of its 201
+ * primitives carries weights, 24 vertices all bound to a single joint. Blend
+ * skinning is refused rather than approximated, because the quiet failure is a
+ * part rendered in the wrong place.
+ */
+function bakeSkinnedNode(node: Node): boolean {
+	const skin = node.getSkin();
+	if (!skin) return false;
+	// A renderer ignores a skinned node's own transform, so the baked vertices
+	// are already in world space and the node's place in the hierarchy is
+	// discarded rather than baked. That only holds if nothing hangs off it.
+	if (node.listChildren().length > 0) {
+		throw new Error(`bakeToRestPose: skinned node '${node.getName()}' has children`);
+	}
+	const joints = skin.listJoints();
+	const inverseBind = skin.getInverseBindMatrices();
+	for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+		if (!prim.getAttribute('JOINTS_0')) continue;
+		const index = rigidJoint(prim);
+		if (index === null) {
+			throw new Error(
+				`bakeToRestPose: node '${node.getName()}' is blend-skinned, which cannot be baked`
+			);
+		}
+		const joint = joints[index];
+		if (!joint) {
+			throw new Error(
+				`bakeToRestPose: node '${node.getName()}' names joint ${index} of ${joints.length}`
+			);
+		}
+		const bind = inverseBind?.getElement(index, new Array<number>(16));
+		transformPrimitive(
+			prim,
+			bind ? matrixProduct(joint.getWorldMatrix(), bind) : joint.getWorldMatrix()
+		);
+		for (const semantic of prim.listSemantics()) {
+			if (semantic.startsWith('JOINTS_') || semantic.startsWith('WEIGHTS_')) {
+				prim.setAttribute(semantic, null);
+			}
+		}
+	}
+	node.setSkin(null);
+	return true;
+}
+
+const IDENTITY: mat4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+
+/**
+ * Freezes the model in its rest pose: animation clips and the skin go, and each
+ * mesh node's world transform is baked into its vertex data so the node ends up
+ * a direct child of the scene with no transform.
+ *
+ * Must run before `joinByMaterial`. Nearly every part of the hero sits at a
+ * local identity and takes its placement from the bone chain above it, so a
+ * join that merged those parts first would stack 201 of them on the origin —
+ * and `join` only merges siblings, which is the other reason to flatten here.
+ *
+ * Disposing an `Animation` leaves its channels alive, and a live channel still
+ * counts as a reference to its target node: without the explicit channel and
+ * sampler disposal below, 94 dead bones survive the prune and ship.
+ */
+export async function bakeToRestPose(doc: Document): Promise<void> {
+	for (const animation of doc.getRoot().listAnimations()) {
+		for (const channel of animation.listChannels()) channel.dispose();
+		for (const sampler of animation.listSamplers()) sampler.dispose();
+		animation.dispose();
+	}
+	for (const scene of doc.getRoot().listScenes()) {
+		// Snapshot the mesh nodes first: the loop below reparents as it goes.
+		const meshNodes: Node[] = [];
+		scene.traverse((node) => {
+			if (node.getMesh()) meshNodes.push(node);
+		});
+		// Baking writes into vertex data, so two nodes sharing a mesh would both
+		// bake into the same arrays and the second would land displaced.
+		for (const node of meshNodes) {
+			const mesh = node.getMesh()!;
+			const shared = mesh
+				.listParents()
+				.some((parent) => parent.propertyType === PropertyType.NODE && parent !== node);
+			if (shared) node.setMesh(mesh.clone());
+		}
+		// Assumption: no mesh node is an ancestor of a joint. Clearing a mesh
+		// node's parent and transform changes its descendants' world matrices, so
+		// a later skinned bake would read a modified joint tree and misplace its
+		// part. Throw rather than bake wrong.
+		const meshNodeSet = new Set(meshNodes);
+		for (const skin of doc.getRoot().listSkins()) {
+			for (const joint of skin.listJoints()) {
+				for (let up = joint.getParentNode(); up; up = up.getParentNode()) {
+					if (meshNodeSet.has(up)) {
+						throw new Error(
+							`bakeToRestPose: mesh node '${up.getName()}' is an ancestor of joint '${joint.getName()}'`
+						);
+					}
+				}
+			}
+		}
+		for (const node of meshNodes) {
+			const wasSkinned = bakeSkinnedNode(node);
+			clearNodeParent(node);
+			if (wasSkinned) {
+				node.setMatrix(IDENTITY);
+				continue;
+			}
+			clearNodeTransform(node);
+		}
+	}
+	for (const skin of doc.getRoot().listSkins()) skin.dispose();
+	// The bone chain is inert now, and an empty node still costs bytes.
+	await doc.transform(prune({ propertyTypes: [PropertyType.NODE], keepLeaves: false }));
+}
+
+/**
+ * Merges primitives that share a material, taking the hero from 201 draw calls
+ * to 54. It also turns former primitive borders into interior edges the
+ * simplifier may collapse, but that is a small effect: the hero's achieved
+ * triangle count improves only 3.6% (152,647 to 147,118). See the task 4
+ * report — the simplifier's floor is set by attribute seams inside each part,
+ * not by the borders between parts.
+ *
+ * `join` only merges siblings, skips nodes an animation targets and skips
+ * skinned nodes, so it does real work only after `bakeToRestPose`. `keepNamed`
+ * is off deliberately: every node in the source set is named, so leaving it on
+ * would merge nothing at all.
+ */
+export async function joinByMaterial(doc: Document): Promise<{ before: number; after: number }> {
+	const before = countPrimitives(doc);
+	await doc.transform(join({ keepMeshes: false, keepNamed: false }));
+	return { before, after: countPrimitives(doc) };
+}

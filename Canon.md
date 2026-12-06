@@ -4,28 +4,139 @@ Robotech world facts, so agents can make independent decisions without getting
 the IP wrong. See `CONSTITUTION.md` §5 for the fidelity rule: real Robotech
 things must be accurate, invented things must belong.
 
-**This file is a stub.** It is here so the constitution's pointer is not
-dangling. Populating it is tracked on the board
-(`Create Canon.md — Robotech canon reference for agents`).
-
 When you research a canon fact in order to use it, add it here rather than
-letting the next agent re-derive it. Record the source alongside the fact.
+letting the next agent re-derive it. **Record the source alongside the fact,
+and say how confident it is.** A number with no source is how a generic mech
+game starts.
 
-## Factions
+Confidence markers used below: **[solid]** multiple independent sources agree ·
+**[contested]** sources disagree, the chosen value and the alternatives are
+both recorded · **[unverified]** believed true, not yet checked against a
+source.
 
-*(empty)*
-
-## Mecha
-
-*(empty)*
-
-## Timeline and events
-
-*(empty)*
+---
 
 ## Terminology
 
-*(empty)*
+**The trap:** Robotech is Harmony Gold's adaptation of three unrelated Japanese
+series, and it renamed almost everything in *Super Dimension Fortress Macross*.
+Most reference material online is Macross, not Robotech. Using a Macross term
+in player-facing text is exactly the "generic mech game wearing Robotech names"
+decay the constitution warns about — only backwards.
+
+**Use the Robotech column. Always.**
+
+| Robotech (use this) | Macross (do not use) |
+|---|---|
+| Zentraedi | Zentradi |
+| Veritech Fighter | Variable Fighter |
+| Battloid | Battroid |
+| Guardian | GERWALK |
+| Female Power Armor / Quadrono power armor | Queadluun-Rau |
+| Quadrono Battalion | Meltrandi |
+| Robotechnology | Overtechnology |
+| Protoculture | — (different meaning entirely in Macross) |
+
+The three mecha modes, in Robotech names, are **Fighter**, **Guardian** and
+**Battloid**. [solid]
+
+Note on this repo: the asset folder `assets/source/meltrandi/` is named after
+the Macross term because that is what the Sketchfab author called the upload.
+The folder name is an implementation detail. Nothing the player sees should
+say "Meltrandi".
+
+## Factions
+
+- **United Nations Spacy / Robotech Defense Force (RDF)** — the human side.
+  [solid]
+- **Zentraedi** — giant humanoid alien warrior race, cloned, bred for war.
+  Their male and female forces are segregated. [solid]
+- **Quadrono Battalion** — the Zentraedi female power-armor unit. Led by
+  **Miriya Parina Sterling**, first officer to Commander Azonia and held to be
+  the greatest Zentraedi warrior; she later defects to the RDF after marrying
+  Max Sterling. The Female Power Armor is their mecha. [solid]
+  <https://robotech.fandom.com/wiki/Miriya_Sterling>
+- **Botoru Battalion** — Khyron's unit. Relevant here only because it is the
+  unit the Quadrono is most often confused with. [solid]
+
+**Unit colours, which matter for texturing:** Quadrono Battalion power armor is
+**blue**; Botoru Battalion is **green**. If the Female Power Armor in this game
+is meant to be Quadrono — and it should be, that is the one with a named ace
+and a reason to be here — it is blue, not green. [solid]
+
+Do not write "Milia Fallyna Jenius" anywhere. That is the Macross character
+Miriya was adapted from, and sources mix the two constantly.
+
+## Mecha
+
+### Dimensions
+
+These are the numbers the asset pipeline normalises models against
+(`tools/assets/config.ts`, `realWorldLength`). Scale is one of the few things
+that makes a scene feel real or feel like toys, and all three of these are
+*largest dimension*, which is not the same axis for each.
+
+| Mecha | Figure | Which axis | Confidence |
+|---|---|---|---|
+| SDF-1 | **1,210 m** | length | [solid] |
+| VF-1 Valkyrie, Fighter mode | **14.23 m** | length | [solid] |
+| Female Power Armor | **16.75 m** | height | [contested] |
+
+- **SDF-1: 1,210 m.** The Macross Compendium gives 1210 × 496 × 312
+  (L × W × H), and RPG reference material repeats 1,210 m. A figure of
+  1,200 m circulates but appears only as a rounded or post-refit
+  approximation. Source:
+  <https://macross.anime.net/mecha/united_nations/ships/macross/index.html>
+
+- **VF-1 Valkyrie: 14.23 m in Fighter mode.** The other two modes are
+  **11.3 m** (Guardian) and **4.0 m** (Battloid) — note that Battloid's 4.0 m
+  is a *length*, not its standing height, which is why mode figures cannot be
+  compared directly. Source:
+  <https://en.wikipedia.org/wiki/VF-1_Valkyrie>
+
+- **Female Power Armor: 16.75 m, contested.** The Macross Compendium gives
+  16.75 m overall height with a bracketed alternate of 18.8 m, and the movie
+  specification gives 17.1 m. Mass 32,500 kg. **No Robotech-specific figure has
+  been confirmed** — the two Robotech sources both failed to retrieve
+  (oocities.org refused the connection; robotech.fandom.com returns HTTP 402).
+  16.75 m is in use because it is the best-sourced of the three, not because
+  the question is closed. If a Robotech technical reference turns up, check it
+  and update this row. Source:
+  <https://macross.anime.net/mecha/zentradi/aerospace_craft/QueadluunRau.html>
+
+For reference, that puts the SDF-1 at roughly **85×** the length of a Veritech
+in Fighter mode. A Veritech alongside it is a speck, and the game should sell
+that rather than quietly fudge it.
+
+### The SDF-1's arms
+
+The SDF-1 reconfigures. In its **attack configuration** (the humanoid-ish
+standing form it adopts for combat) two ships dock as its arms:
+
+- **Prometheus** — a supercarrier (hull number CVS-101). This is the
+  **aircraft carrier arm**, it docks as the **left arm**, and it is where
+  Veritechs launch from. [solid]
+- **Daedalus** — an amphibious assault ship (hull number SLV-111). It docks as
+  the **right arm**, and it is the arm used for the *Daedalus Attack*: the
+  SDF-1 gathers its Pinpoint Barriers at the ship's bow, punches it straight
+  into an enemy hull, and unloads Destroids inside. [solid]
+
+Sources: <https://robotech.fandom.com/wiki/Daedalus>,
+<https://robotech.com/roboverse/term/daedalus-maneuver>,
+<https://macross.fandom.com/wiki/CVS-101_Prometheus>. The *Macross* movie
+differs — there the Prometheus does not dock as an arm at all — but the series
+continuity Robotech adapts is the one above.
+
+The hero's carrier launch in the thin slice launches from the **Prometheus**,
+not the Daedalus. The Prometheus is the one with a flight deck.
+
+The repo's SDF-1 model is in attack configuration — its node names are `head`,
+`torso`, `left`, `right` and `Cannon` — so the arm geometry is present in the
+source asset.
+
+## Timeline and events
+
+*(empty — add events here as the game needs them)*
 
 ## Established for this game
 

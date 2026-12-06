@@ -45,3 +45,7 @@ dist/
 
 # Vercel
 .vercel/
+
+# Superpowers plan workspaces (SDD ledgers, briefs, review packages)
+.superpowers/
+

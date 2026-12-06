@@ -14,7 +14,13 @@
 		"verbatimModuleSyntax": true,
 		"isolatedModules": true,
 		"skipLibCheck": true,
-		"noEmit": true
+		"noEmit": true,
+		// Lets `vite.config.ts` import `./tools/credits-plugin.ts` with its
+		// extension. Rolldown warns on the extensionless form, and that warning
+		// appears on every build. Purely permissive - it allows the extension,
+		// it does not require it - and safe only because `noEmit` is on, since
+		// tsc cannot rewrite a `.ts` specifier in emitted output.
+		"allowImportingTsExtensions": true
 	},
 	"include": ["src", "*.config.ts"]
 }

@@ -1,0 +1,154 @@
+export type VariantName = 'slice' | 'rig';
+
+export type MapKind = 'baseColor' | 'normal' | 'metallicRoughness' | 'emissive' | 'occlusion';
+
+export interface VariantConfig {
+	/** Triangle budget for simplification; null leaves the mesh alone. */
+	targetTriangles: number | null;
+	/**
+	 * Ceiling the pipeline warns above. Distinct from the target: the simplifier
+	 * overshoots a target by a margin that depends on the model, so a guard has to
+	 * compare against a ceiling, not the request. Null skips the check.
+	 */
+	maxTriangles: number | null;
+	/**
+	 * Where the model's origin sits. 'centre' for anything that flies freely;
+	 * 'base' rests it on y = 0, for a model standing on a surface.
+	 */
+	pivot: 'centre' | 'base';
+	maxTextureSize: number;
+	keepMaps: MapKind[];
+	/** Merge primitives that share a material. */
+	join: boolean;
+	/** Bake the skeleton's rest pose into the mesh and drop the skin. */
+	bakePose: boolean;
+	compress: 'draco' | 'meshopt' | 'none';
+	/** WebP needs no runtime decoder. KTX2 is cut; see CutList.md. */
+	textureCompress: 'webp' | 'none';
+}
+
+export interface ModelConfig {
+	id: string;
+	/** Path to the source glTF, relative to the repo root. */
+	source: string;
+	/**
+	 * The model's largest real-world dimension in metres, which scale
+	 * normalisation fits the model's longest axis to. The name says "length" but
+	 * the axis differs by model: the SDF-1 (1210) and the VF-1 (14.23) are nose
+	 * to tail, the Female Power Armor (16.75) is standing height. In each case
+	 * the cited figure is the largest dimension. Sources and confidence are in
+	 * Canon.md, Mecha -> Dimensions. The meltrandi figure is the least certain of
+	 * the four: 17.1 m and 18.8 m are also cited, and no Robotech-specific source
+	 * could be reached.
+	 */
+	realWorldLength: number;
+	/**
+	 * The axis `realWorldLength` is expected to land on, measured on the asset as
+	 * it ships. Canon gives a figure and names which dimension it is, but nothing
+	 * guarantees the model was built with that dimension along the same axis — so
+	 * this is pinned per model and checked, not inferred. Getting it wrong scales
+	 * the whole model by the ratio between two of its dimensions: a VF-1 with
+	 * fully extended wings has a 14.78 m wingspan against a 14.23 m length, so a
+	 * model swap could be mis-scaled by 4% in silence. See `checkOutput`.
+	 */
+	longestAxis: 'x' | 'y' | 'z';
+	variants: Partial<Record<VariantName, VariantConfig>>;
+}
+
+// Starting values; Task 7 replaces them with David's answers.
+export const MODELS: ModelConfig[] = [
+	{
+		id: 'vermillion',
+		source: 'assets/source/vermillion/scene.gltf',
+		realWorldLength: 14.23,
+		longestAxis: 'z',
+		variants: {
+			slice: {
+				// On this model the simplifier overshoots its target by a margin that
+				// shrinks as the target rises, so a higher target means a HEAVIER
+				// model. Target -> reached: 1,000 -> 132,574 (the floor); 90,000 ->
+				// 147,118; 110,000 -> 155,447; 150,000 -> 175,803; 175,000 -> 190,527.
+				// The limiter is attribute seams inside hard-edged parts. 90,000 is
+				// kept as the leanest setting that is not pathologically aggressive;
+				// maxTriangles is the guard, since the target cannot be one.
+				targetTriangles: 90_000,
+				maxTriangles: 160_000,
+				pivot: 'centre',
+				maxTextureSize: 1024,
+				keepMaps: ['baseColor'],
+				join: true,
+				bakePose: true,
+				compress: 'draco',
+				textureCompress: 'webp'
+			},
+			rig: {
+				targetTriangles: null,
+				maxTriangles: null,
+				pivot: 'centre',
+				maxTextureSize: 1024,
+				keepMaps: ['baseColor', 'normal'],
+				join: false,
+				bakePose: false,
+				compress: 'meshopt',
+				textureCompress: 'webp'
+			}
+		}
+	},
+	{
+		id: 'sdf1',
+		source: 'assets/source/sdf1/scene.gltf',
+		realWorldLength: 1210,
+		longestAxis: 'y',
+		variants: {
+			slice: {
+				targetTriangles: null,
+				maxTriangles: null,
+				pivot: 'centre',
+				maxTextureSize: 1024,
+				keepMaps: ['baseColor'],
+				join: false,
+				bakePose: false,
+				compress: 'none',
+				textureCompress: 'webp'
+			}
+		}
+	},
+	{
+		id: 'meltrandi',
+		source: 'assets/source/meltrandi/scene.gltf',
+		realWorldLength: 16.75,
+		longestAxis: 'y',
+		variants: {
+			slice: {
+				targetTriangles: 40_000,
+				maxTriangles: 45_000,
+				pivot: 'centre',
+				maxTextureSize: 1024,
+				keepMaps: ['baseColor'],
+				join: false,
+				bakePose: false,
+				compress: 'none',
+				textureCompress: 'webp'
+			}
+		}
+	},
+	{
+		id: 'veritech',
+		source: 'assets/source/veritech/scene.gltf',
+		realWorldLength: 14.23,
+		longestAxis: 'z',
+		variants: {
+			slice: {
+				targetTriangles: null,
+				maxTriangles: null,
+				pivot: 'centre',
+				maxTextureSize: 1024,
+				keepMaps: ['baseColor'],
+				join: false,
+				bakePose: false,
+				compress: 'none',
+				textureCompress: 'webp'
+			}
+		}
+	}
+];

@@ -22,3 +22,30 @@ body {
 	outline: none;
 	touch-action: none;
 }
+
+/* Both overlay controls share one shape so there is one thing to restyle when
+   the UI language is settled, rather than two that have drifted. 44px is the
+   minimum comfortable touch target. */
+#music,
+#credits {
+	position: fixed;
+	top: max(1rem, env(safe-area-inset-top));
+	min-height: 44px;
+	padding: 0.5rem 1rem;
+	color: white;
+	background: #101826;
+	border: 1px solid #90a9c0;
+	border-radius: 4px;
+	cursor: pointer;
+}
+
+#music {
+	right: max(1rem, env(safe-area-inset-right));
+}
+
+#credits {
+	left: max(1rem, env(safe-area-inset-left));
+	display: flex;
+	align-items: center;
+	text-decoration: none;
+}

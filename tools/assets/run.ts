@@ -1,0 +1,317 @@
+import { copyFile, mkdir, readdir, rm, stat } from 'node:fs/promises';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Logger, NodeIO } from '@gltf-transform/core';
+import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
+import draco3d from 'draco3dgltf';
+import { MeshoptEncoder } from 'meshoptimizer';
+import { MODELS } from './config';
+import type { ModelConfig, VariantName } from './config';
+import { hashFile, writeManifest } from './manifest';
+import type { ManifestEntry } from './manifest';
+import { checkCredit, checkLoadsInBabylon, checkOutput, measureSource } from './sanity';
+import type { Finding } from './sanity';
+import { centrePivot, normaliseScale } from './scale';
+import {
+	bakeToRestPose,
+	compressGeometry,
+	compressTextures,
+	countPrimitives,
+	countTriangles,
+	joinByMaterial,
+	pruneMaps,
+	resizeTextures,
+	simplifyTo,
+	weldVertices
+} from './stages';
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
+const DEFAULT_OUT = join(REPO_ROOT, 'public/assets');
+
+/**
+ * Companion files carried to the output beside the glTF. An allowlist on
+ * purpose: images are pipeline inputs that end up re-encoded inside the glTF,
+ * so copying the originals would ship every texture twice.
+ */
+const COPY_EXTENSIONS = new Set(['.txt', '.md']);
+
+/**
+ * Transforms narrate themselves through the document's logger — `prune` reports
+ * every property it collected, `quantize` reports every attribute it declined
+ * to pack. All of it is correct behaviour being described, and all of it sits in
+ * front of the sanity findings, which are the output worth reading. Errors still
+ * come through.
+ */
+const QUIET = new Logger(Logger.Verbosity.ERROR);
+
+/**
+ * glTF I/O with the encoders the geometry stage defers to. Draco and meshopt
+ * compression is applied by the writer rather than by the transform, so an IO
+ * without these dependencies throws on write.
+ *
+ * Each one instantiates a Draco wasm module, so they are not free. The main
+ * pipeline run makes exactly one; `buildComparePage` makes one per
+ * `buildCandidates` call plus one per model to count source triangles, which
+ * is a throwaway tool's business and not worth plumbing a shared instance
+ * through. The docblock used to claim "one per run" - true of the pipeline,
+ * never true of the comparison page.
+ */
+export async function createIO(): Promise<NodeIO> {
+	await MeshoptEncoder.ready;
+	return new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
+		'draco3d.encoder': await draco3d.createEncoderModule(),
+		'meshopt.encoder': MeshoptEncoder
+	});
+}
+
+/** Every file under dir, as sorted '/'-separated paths relative to it. */
+async function listFiles(dir: string, prefix = ''): Promise<string[]> {
+	const out: string[] = [];
+	const entries = await readdir(join(dir, prefix), { withFileTypes: true });
+	for (const e of entries) {
+		const rel = prefix ? `${prefix}/${e.name}` : e.name;
+		if (e.isDirectory()) out.push(...(await listFiles(dir, rel)));
+		else out.push(rel);
+	}
+	return out.sort();
+}
+
+/** Everything one variant's sanity checks had to say about it. */
+export interface VariantFindings {
+	id: string;
+	variant: VariantName;
+	findings: Finding[];
+}
+
+/** The slice budget: decimal megabytes, deliberately the stricter reading of "10 MB". */
+export const SLICE_BUDGET_BYTES = 10_000_000;
+
+/**
+ * Fails when the slice variants together outweigh limitBytes. Takes manifest
+ * entries rather than walking a directory so that review artifacts elsewhere
+ * under public/ can never count. Rig variants are outside the slice by
+ * definition and are excluded here, not hidden.
+ *
+ * **What this number is not.** It is the sum of the slice *model* entries, not
+ * what a first load weighs. Two things the player must fetch are invisible to
+ * it:
+ *
+ *   - `public/decoders/` - 801,717 bytes committed and deployed, of which
+ *     `draco_wasm_wrapper_gltf.js` (58,569) plus `draco_decoder_gltf.wasm`
+ *     (192,420) = **250,989 bytes are mandatory**, because `vermillion/slice`
+ *     is `compress: 'draco'` and the hero cannot be drawn without them. On a
+ *     browser without WebAssembly it is `draco_decoder_gltf.js` (512,600)
+ *     instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
+ *     meshopt, and the rig is outside the slice.
+ *   - `public/assets/manifest.json` - 5,104 bytes, fetched to find the models,
+ *     and uncounted by the check that reads it.
+ *
+ * So 7,641,869 budgeted is 7,897,962 bytes (7.90 MB) actually fetched, or
+ * 8,159,573 (8.16 MB) on the non-WebAssembly path. The 10,000,000 budget is
+ * not breached either way - this is a scope-of-claim note, not a finding, and
+ * the logic is deliberately left alone. `Decisions/0006` already commits to
+ * the inverse rule ("Nothing should report deployed weight as though it were
+ * the budgeted number"); the same discipline runs in this direction.
+ *
+ * Every figure above is measured against the files on disk by
+ * `budget.test.ts`, so it cannot rot into a wrong number quietly.
+ */
+export function checkBudget(entries: ManifestEntry[], limitBytes: number): Finding[] {
+	const slice = entries.filter((e) => e.variant === 'slice');
+	const total = slice.reduce((sum, e) => sum + e.bytes, 0);
+	if (total <= limitBytes) return [];
+	const largest = [...slice]
+		.sort((a, b) => b.bytes - a.bytes)
+		.slice(0, 3)
+		.map((e) => `${e.id}/${e.variant} ${e.bytes}`)
+		.join(', ');
+	return [
+		{
+			severity: 'fail',
+			check: 'budget',
+			detail:
+				`slice-only total ${total} bytes is ${total - limitBytes} over the ${limitBytes} byte budget ` +
+				`(rig variants excluded). Largest: ${largest}.`
+		}
+	];
+}
+
+export interface PipelineResult {
+	entries: ManifestEntry[];
+	/** One record per variant, in the order the variants were processed. */
+	findings: VariantFindings[];
+	/** Findings about the run as a whole rather than any one variant. */
+	budget: Finding[];
+}
+
+async function processVariant(
+	io: NodeIO,
+	model: ModelConfig,
+	variant: VariantName,
+	outDir: string
+): Promise<{ entry: ManifestEntry; findings: Finding[] }> {
+	const settings = model.variants[variant];
+	if (!settings) throw new Error(`${model.id} has no ${variant} variant`);
+	const sourcePath = join(REPO_ROOT, model.source);
+	const sourceDir = dirname(sourcePath);
+	const target = join(outDir, model.id, variant);
+
+	// Stage order is fixed for the whole plan. Later tasks fill the gaps:
+	//
+	//   prune -> pruneMaps -> resizeTextures -> bakeToRestPose (slice only) ->
+	//   joinByMaterial (slice only) -> weldVertices -> simplifyTo ->
+	//   normaliseScale -> centrePivot -> compressTextures -> compressGeometry ->
+	//   sanity
+	//
+	// weldVertices must stay ahead of simplifyTo: meshoptimizer collapses edges
+	// between shared vertices, so an unwelded mesh barely reduces.
+	const doc = await io.read(sourcePath);
+	doc.setLogger(QUIET);
+	// Before anything runs: half of what this records stops existing once
+	// bakeToRestPose and joinByMaterial have been through the document.
+	const source = measureSource(doc);
+	await pruneMaps(doc, settings.keepMaps);
+	await resizeTextures(doc, settings.maxTextureSize);
+	// Baking without joining would be pure loss — the rig thrown away for no
+	// draw-call saving — and joining without baking stacks the parts on the
+	// origin. Refuse the half-configured variant rather than quietly skipping.
+	if (settings.bakePose) {
+		if (!settings.join) {
+			throw new Error(`${model.id}/${variant}: bakePose needs join; baking alone discards the rig`);
+		}
+		await bakeToRestPose(doc);
+	}
+	if (settings.join) await joinByMaterial(doc);
+	await weldVertices(doc);
+	if (settings.targetTriangles !== null) {
+		const { after } = await simplifyTo(doc, settings.targetTriangles);
+		// The simplifier overshoots its target by a model-dependent margin, so the
+		// guard is the separate maxTriangles ceiling, not the request. A warning
+		// that fires on every run gets ignored; this one stays silent until the
+		// output genuinely regresses.
+		if (settings.maxTriangles !== null && after > settings.maxTriangles) {
+			const over = Math.round((after / settings.maxTriangles - 1) * 100);
+			console.warn(
+				`assets: ${model.id}/${variant} reached ${after} triangles, ` +
+					`${over}% over its ceiling of ${settings.maxTriangles}.`
+			);
+		}
+	}
+	const scaleFactor = await normaliseScale(doc, model.realWorldLength);
+	await centrePivot(doc, settings.pivot);
+	await compressTextures(doc, settings.textureCompress);
+	await compressGeometry(doc, settings.compress);
+	const findings = checkOutput(doc, model, settings, source, scaleFactor);
+
+	// Start clean so files from an earlier run (or config) never linger.
+	await rm(target, { recursive: true, force: true });
+	await mkdir(target, { recursive: true });
+	// Named once so the file the Babylon check reads below cannot drift from the
+	// file written here.
+	const written = join(target, basename(sourcePath));
+	await io.write(written, doc);
+
+	// license.txt, the CC-BY credit, travels with every output.
+	for (const entry of await readdir(sourceDir, { withFileTypes: true })) {
+		if (entry.isFile() && COPY_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
+			await copyFile(join(sourceDir, entry.name), join(target, entry.name));
+		}
+	}
+
+	// After the copy loop, so it checks what was written rather than what was
+	// meant to be.
+	findings.push(...(await checkCredit(target, sourceDir)));
+
+	// And the only check that asks the runtime instead of the library that wrote
+	// the file. Also on what was written: the point is the bytes on disk.
+	findings.push(...(await checkLoadsInBabylon(written)));
+
+	const outputs = await listFiles(target);
+	let bytes = 0;
+	for (const rel of outputs) bytes += (await stat(join(target, rel))).size;
+
+	// Facts are measured on the processed document, not on the source JSON, so
+	// the manifest describes what was actually written. Task 7's comparison
+	// page reads them, and sourceTriangles is what the reduction is measured
+	// against.
+	return {
+		entry: {
+			id: model.id,
+			variant,
+			source: model.source,
+			sourceHash: await hashFile(sourcePath),
+			outputs,
+			bytes,
+			sourceTriangles: source.triangles,
+			triangles: countTriangles(doc),
+			primitives: countPrimitives(doc),
+			images: doc.getRoot().listTextures().length,
+			settings
+		},
+		findings
+	};
+}
+
+export async function runPipeline(opts: {
+	models?: string[];
+	outDir: string;
+	budgetBytes?: number;
+}): Promise<PipelineResult> {
+	const sourceRoot = resolve(REPO_ROOT, 'assets/source');
+	const rel = relative(sourceRoot, resolve(opts.outDir));
+	if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) {
+		throw new Error(`outDir ${opts.outDir} is inside assets/source, which is read-only`);
+	}
+	const wanted = opts.models;
+	for (const id of wanted ?? []) {
+		if (!MODELS.some((m) => m.id === id)) throw new Error(`unknown model id '${id}'`);
+	}
+	const models = MODELS.filter((m) => !wanted || wanted.includes(m.id));
+	const io = await createIO();
+	const entries: ManifestEntry[] = [];
+	const findings: VariantFindings[] = [];
+	for (const model of models) {
+		for (const variant of Object.keys(model.variants) as VariantName[]) {
+			const result = await processVariant(io, model, variant, opts.outDir);
+			entries.push(result.entry);
+			findings.push({ id: model.id, variant, findings: result.findings });
+		}
+	}
+	await writeManifest(entries, join(opts.outDir, 'manifest.json'));
+	const budget = checkBudget(entries, opts.budgetBytes ?? SLICE_BUDGET_BYTES);
+	return { entries, findings, budget };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+	const { entries, findings, budget } = await runPipeline({ outDir: DEFAULT_OUT });
+	const total = entries.reduce((sum, e) => sum + e.bytes, 0);
+	console.log(`assets: ${entries.length} variants, ${total} bytes -> ${DEFAULT_OUT}`);
+	// The line above is everything written, which is not the budgeted number.
+	const sliceBytes = entries.filter((e) => e.variant === 'slice').reduce((s, e) => s + e.bytes, 0);
+	const rigBytes = total - sliceBytes;
+	console.log(
+		`assets: slice ${sliceBytes} of ${SLICE_BUDGET_BYTES} byte budget ` +
+			`(${SLICE_BUDGET_BYTES - sliceBytes} headroom); ${rigBytes} bytes of rig excluded from the budget`
+	);
+
+	// Warnings are printed and the run goes on; a failure means the output is
+	// broken, not merely suspect, so the command stops being green. Nothing is
+	// deleted: a broken output is easier to look at than to imagine.
+	let failed = 0;
+	const reports = [...findings, { id: 'all', variant: '*', findings: budget }];
+	for (const { id, variant, findings: list } of reports) {
+		for (const finding of list) {
+			const line = `assets: ${finding.severity} ${id}/${variant} [${finding.check}] ${finding.detail}`;
+			if (finding.severity === 'fail') {
+				failed++;
+				console.error(line);
+			} else {
+				console.warn(line);
+			}
+		}
+	}
+	if (failed > 0) {
+		console.error(`assets: ${failed} sanity check(s) failed.`);
+		process.exitCode = 1;
+	}
+}

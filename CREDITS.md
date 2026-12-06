@@ -1,8 +1,15 @@
 # Credits
 
 Third-party work used in this game, with the attribution its licence requires.
-Everything here is **CC Attribution (CC-BY)**: free to use, author must be
-credited. This file ships with the game and must stay reachable from the UI.
+The 3D models here are **CC Attribution (CC-BY)**: free to use, author must be
+credited.
+
+This file ships with the game: the build emits it as `credits.txt` and
+`index.html` links to it, so it is one click from the game. That is enforced -
+`npm run credits:verify` runs after the build in `npm run ci` and fails if the
+served copy is not byte-identical to this one, or if nothing in the UI links
+it. The sentence used to say the same thing with nothing holding it, and it was
+false for the whole branch.
 
 **Agents: add an entry here in the same commit that adds the asset.** An
 uncredited CC-BY asset is a licence breach, and the breach is silent.
@@ -40,7 +47,13 @@ These are the attribution lines the authors supplied, verbatim.
 
 | Asset | Author | Licence | Source |
 |---|---|---|---|
+| Battle Stations | TRONELAS MUSICA (file metadata) | **Unspecified — not cleared** | User-supplied recording |
 | Placeholder sound effects | This project | n/a | Synthesised — `assets/audio/placeholder/README.md` |
+
+"Unspecified" above means exactly that: nobody has established what licence
+the startup music carries, and bundling it into the deployed build (see
+`src/ui/music.ts`) has not changed that. Nothing in this repo should be read as
+clearing it. Only David can resolve it, from where the file came from.
 
 The placeholder sounds were generated from oscillators and filtered noise by a
 script in this repo. No sample libraries, no recordings, nothing from Macross
