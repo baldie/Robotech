@@ -50,3 +50,26 @@ Once step 1 is done, with your go-ahead given in the approved spec:
 - the `main` ruleset (pull request required, no force push, no deletion; you on
   the bypass list);
 - the "Robotech" project board with auto-add.
+
+## 4. Release gate (slice 3)
+
+Done: `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` are Actions
+secrets.
+
+**a. Bypass secret (2 min).** Deployment URLs sit behind Vercel's login, so
+the headless check needs a way past it:
+
+1. Vercel → the Robotech project → **Settings → Deployment Protection**.
+2. **Protection Bypass for Automation → Add Secret** (leave the value blank to
+   let Vercel generate one) → **Save**, then copy the secret.
+3. GitHub → repo **Settings → Secrets and variables → Actions → New repository
+   secret**: name `VERCEL_AUTOMATION_BYPASS_SECRET`, paste the value.
+
+The gate then reports on every build of `main` without changing production.
+
+**b. Hand promotion to the gate (1 min, only after a green run).** Vercel →
+project → **Settings → Environments → Production** → turn off **Auto-assign
+Custom Production Domains**. Tell the agent; it switches `PROMOTE` on in
+`tools/release/config.ts`. Do not do this before the gate is green on a real
+build: with auto-assign off and promotion still off, the site freezes on its
+current build.

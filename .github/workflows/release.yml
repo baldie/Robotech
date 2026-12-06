@@ -1,0 +1,47 @@
+# The release gate: when Vercel reports a finished build of main, load it in a
+# headless browser, and promote it to robotech.baldie.ai only if it boots, draws
+# and flies. Spec: docs/superpowers/specs/2026-12-05-autonomy-loop-design.md §4.
+#
+# Vercel posts a commit status (context "Vercel"), not a GitHub deployment, so
+# this listens to `status`. Event values reach scripts only through env.
+name: Release gate
+
+on:
+  status:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  release:
+    # Only finished builds of commits on main. Filtering here, before the job's
+    # concurrency group, keeps a preview build from cancelling a production check.
+    if: >-
+      github.event.context == 'Vercel' &&
+      github.event.state == 'success' &&
+      contains(github.event.branches.*.name, 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: release
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npx tsx tools/release/run.ts
+        env:
+          STATUS_SHA: ${{ github.event.sha }}
+          STATUS_TARGET_URL: ${{ github.event.target_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}

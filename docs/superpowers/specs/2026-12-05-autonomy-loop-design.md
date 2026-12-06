@@ -264,9 +264,14 @@ the fallback is deploying from the Action with `vercel deploy --prebuilt --prod
 
 - In Vercel's project settings, production deployments stop auto-assigning
   `robotech.baldie.ai` (staged production, available on all plans).
-- An Action on `deployment_status` success for `main` (concurrency group
-  `release`, newer runs cancel older) runs the boot check against the
-  deployment URL, then `vercel promote`.
+- An Action on Vercel's commit **status** (context `Vercel`, state success,
+  commit on `main`; concurrency group `release`, newer runs cancel older) finds
+  the deployment through Vercel's API, runs the boot check against its URL,
+  then promotes it through the API. *(Corrected 2026-12-05 while planning slice
+  3: Vercel posts commit statuses, not GitHub deployments, so
+  `deployment_status` never fires; and deployment URLs sit behind Vercel
+  Authentication, so the check sends a Protection Bypass for Automation
+  secret.)*
 - **The boot check** is Playwright with Chromium launched for software WebGL
   (`--use-gl=angle --use-angle=swiftshader-webgl --enable-unsafe-swiftshader`;
   Chromium no longer falls back to SwiftShader on its own). It waits for an
