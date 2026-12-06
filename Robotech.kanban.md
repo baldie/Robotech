@@ -453,60 +453,68 @@ One historical npm run ci failed to collect immediately after formatting. No ind
 
 ## In Progress
 
+## Done
+
 #### Build the asset processing pipeline
 <!-- id: task-1796444584918-9 -->
-Plan: docs/superpowers/plans/2026-12-04-asset-pipeline.md. Eight tasks, pure npm
-toolchain, no Blender. Executed subagent-driven on branch `asset-pipeline`.
+Plan: `docs/superpowers/plans/2026-12-04-asset-pipeline.md`. Eight tasks, pure
+npm toolchain, no Blender. Executed subagent-driven on branch `asset-pipeline`.
 
-**Status 2026-12-05: all eight tasks done. Final whole-branch review returned no
-Critical and eight Important; one fix wave landed (7 commits); one scoped
-re-review is the last gate before merge to `main`.**
+**Done 2026-12-05. Merged to `main` as `21c56f2` (59 commits).** `main` is merged
+locally and **not pushed** — pushing `main` was the one thing not authorised, so
+it waits on David. The branch is pushed at `438ca3c`, so the Vercel preview
+reflects the final state.
 
-Ledger (the authoritative record, git-ignored):
-`.superpowers/sdd/2026-12-04-asset-pipeline/progress.md`. Trust it and `git log`
-over anyone's recollection. It is deleted when the branch merges, by design —
-the git history becomes the record.
+`npm run ci` on merged `main`: exit 0, 18 files / 183 tests. Slice
+**7,641,869 of 10,000,000** bytes, **2,358,131 headroom** — unchanged across
+five fix rounds and two fix waves, which is the only reason to trust it. One
+expected warn (`skin-joints`, card `task-1796447894029-1`).
 
-Where the budget landed: **114,340,014 bytes (109.0 MiB)** of tracked source →
-**7,641,869 bytes** slice-only against a 10,000,000 byte budget, leaving
-**2,358,131 bytes** of headroom. The `rig` variant is excluded from that total by
-the plan. Determinism proven by running the whole pipeline twice and hashing
-every output.
+Not counted in that total: `public/decoders/` is 801,717 bytes, ~251 KB of it a
+mandatory Draco fetch before the hero draws anything. The budget measures
+geometry and textures, not bytes over the wire. Now stated at `checkBudget`
+itself and pinned by a test.
 
-Not counted in that 7,641,869: `public/decoders/` is 801,717 bytes across six
-files, of which roughly 251 KB of Draco decoder is a mandatory fetch before the
-hero draws anything. The slice figure is geometry and textures, not bytes over
-the wire.
+**Reviews:** eight task reviews, four fix rounds on Task 7 alone, one
+whole-branch review (no Critical, eight Important), one fix wave closing all
+eight, one scoped re-review verifying it, then three residual Minors fixed
+rather than shipped. Two of those three were live on this machine, not
+hypothetical: `tools/dev-server.mjs` matched a path *prefix*, so running
+`npm run dev` here would have killed a Vite running in `Robotech-flight` or
+`Robotech-music` — both real sibling worktrees.
+
+**Every ruling** taken on David's behalf is in
+`Decisions/0007-asset-pipeline-rulings.md`, including where I was wrong. The
+git-ignored ledger it came from is deleted, by design.
+
+**What this branch produced that still needs David** — four cards in
+`Needs David`: the rung choice (`Decisions/0008`), the Queadluun-Rau chrome
+mirror, the unlicensed startup music, and a proposed constitution amendment
+(`Decisions/0009`).
 
 Decisions made during execution that outlive the plan:
-- **KTX2 is cut** (CutList.md). Every encoder path needs an external binary or
+- **KTX2 is cut** (`CutList.md`). Every encoder path needs an external binary or
   browser-only WASM, and the no-external-binaries rule exists so the pipeline
   runs on a fresh clone and in CI. WebP already moved textures from dominant
   cost to minor one.
-- **Per-part collapse detection is cut** (CutList.md). The occupancy grid proves
-  region-scale loss only — about one lost part in six — because the hero's 201
-  parts interpenetrate. The check is named `region-occupancy` for what it can
-  actually prove, with a test asserting the blindness. David's eye on the
-  comparison page is the better detector.
-- The hero stays at ~147k triangles. Three experiments (simplifier error ceiling,
-  pre-welding, join-by-material) each failed to move it; the limiter is attribute
-  seams inside each part, not the simplifier's settings. Why the simplifier stops
-  there is not established. `targetTriangles` is a request the simplifier
-  overshoots; `maxTriangles` is the separate ceiling.
-- Models are normalised to real-world scale via a wrapper node, so the SDF-1 sits
-  at 85× a Veritech with no loss of vertex precision. Figures and sources are in
-  Canon.md.
+- **Per-part collapse detection is cut** (`CutList.md`). The occupancy grid
+  proves region-scale loss only — about one lost part in six — because the
+  hero's 201 parts interpenetrate. The check is named `region-occupancy` for
+  what it can actually prove, with a test asserting the blindness.
+- The hero stays at ~147k triangles. Three experiments (error ceiling,
+  pre-welding, join-by-material) each failed to move it; the limiter is
+  attribute seams inside each part. Why the simplifier stops there is not
+  established.
+- Models are normalised to real-world scale via a wrapper node, so the SDF-1
+  sits at 85× a Veritech with no loss of vertex precision. Figures in `Canon.md`.
 - `vite.config.ts` `assetsDir` is `bundle`, not the default `assets`, so hashed
   bundle chunks cannot collide with hand-placed model directories. David's call.
 - Texture resizing now holds true aspect ratio and snaps only the long edge. The
-  old code snapped both edges to powers of two and stretched anything whose ratio
-  was not already a power of two — dormant today because every current source
-  texture is square, live the moment a non-square one is downloaded.
-
-The comparison page is the deliverable that needs David's eye, and it carries its
-own card in `Needs David`.
-
-## Done
+  old code snapped both edges to powers of two and stretched anything whose
+  ratio was not already one — dormant today because every current source texture
+  is square, live the moment a non-square one is downloaded.
+- `CREDITS.md` now actually ships: emitted as `credits.txt`, linked from the UI,
+  and `npm run credits:verify` fails the gate if either stops being true.
 
 #### Vite's bundle output moved out of the /assets/ namespace
 <!-- id: task-1796488518094-0 -->
