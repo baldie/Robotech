@@ -73,8 +73,25 @@ lease is free. When you finish, the PR that closes the issue releases it.
 
 **Filing a decision card:** lettered options (A, B, …), one composed image
 when the choice is visual, a trade-off table, your recommendation, and what you
-already shipped as your guess. David answers with a lone letter on the first
-line; a note may follow on the next line.
+already shipped as your guess. File it as the app with labels `decision` (plus
+`taste:<category>` or `blocking` as they apply), and put the options marker in
+the body — without it, nothing locks:
+
+    <!-- options: A=Keep today's level | B=No simplification -->
+
+David answers with a lone letter on the first line; a note may follow. The
+`Lock decision verdict` Action then labels it `decided:<letter>`, confirms with
+the option's title and a hash of the card body, and closes it. Do not edit a
+card's options after it is answered: the hash is how a change is caught.
+
+**Images for cards** go on the `decision-media` branch, never `main`:
+`tools/autonomy/card-image.ts` renders two comparison-page cells into one A|B
+PNG; upload it as the app with the contents API (`branch=decision-media`) and
+link the `raw.githubusercontent.com` URL. The repo is public, so it renders in
+the GitHub mobile app.
+
+**Pause or resume the autonomous runner** by commenting `pause` or `resume` on
+the pinned issue labelled `autonomy-control`. The daily nudge posts there too.
 
 **Never act as David on GitHub.** Agents act as the Robotech Runner app:
 `npm run gh:app -- <gh arguments>` (e.g. `npm run gh:app -- issue list`) runs
