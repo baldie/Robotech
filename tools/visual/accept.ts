@@ -1,7 +1,7 @@
 // Takes CI's renders as the committed Linux baselines (#107).
 //
-//   npm run visual:accept              the latest CI run of the current branch
-//   npm run visual:accept -- <run-id>  a given run
+//   npm run visual:accept              the finished CI run of this commit (HEAD)
+//   npm run visual:accept -- <run-id>  a given run, which must also be of HEAD
 //
 // CI's `visual` job uploads every shot it took as the `visual-diff` artifact,
 // pass or fail. A deliberate visual change is: push, look at the failing
@@ -12,6 +12,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SHOTS } from './shots.ts';
+import { pickRun, REPO, type ApiRun } from './accept-run.ts';
 
 const LINUX = 'tools/visual/baselines/linux';
 
@@ -27,28 +28,19 @@ function gh(args: string[]): string {
 	return result.stdout.trim();
 }
 
-let run = process.argv[2];
-if (!run) {
-	const branch = spawnSync('git', ['branch', '--show-current'], { encoding: 'utf8' }).stdout.trim();
-	run = gh([
-		'run',
-		'list',
-		'--workflow',
-		'CI',
-		'--branch',
-		branch,
-		'--limit',
-		'1',
-		'--json',
-		'databaseId',
-		'--jq',
-		'.[0].databaseId'
-	]);
-	if (!run) {
-		console.error(`No CI run found for branch ${branch}.`);
-		process.exit(1);
-	}
+// Only this commit's own finished run, from this repo: never a fork's, never
+// an older push's (#113 review). A run id given by hand is checked the same way.
+const head = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
+const runs = JSON.parse(
+	gh(['api', `repos/${REPO}/actions/runs?head_sha=${head}&per_page=50`, '--jq', '.workflow_runs'])
+) as ApiRun[];
+const wanted = process.argv[2];
+const picked = pickRun(wanted ? runs.filter((r) => String(r.id) === wanted) : runs, head);
+if (!picked.ok) {
+	console.error(`visual:accept: ${picked.reason}`);
+	process.exit(1);
 }
+const run = String(picked.id);
 const dir = mkdtempSync(join(tmpdir(), 'visual-accept-'));
 try {
 	gh(['run', 'download', run, '-n', 'visual-diff', '-D', dir]);

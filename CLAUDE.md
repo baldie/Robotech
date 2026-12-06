@@ -30,7 +30,7 @@
 | `npm run release:boot-check -- <url>` | Loads a build headless, waits for it to draw, flies 30 s, fails on errors. The release gate runs it |
 | `npm run visual` | Screenshots `dist/` at fixed frames and compares them with `tools/visual/baselines/<platform>/`. Diffs land in `test-results/visual/`. CI runs it as the `visual` job, beside `npm run ci` |
 | `npm run visual:update` | Rewrites this machine's baselines from `dist/` |
-| `npm run visual:accept [run-id]` | Takes the branch's latest CI renders as the committed Linux baselines |
+| `npm run visual:accept [run-id]` | Takes the finished CI renders of this commit (HEAD, this repo only) as the committed Linux baselines |
 | `npm run audio:check [-- <url or ?query>]` | Plays the built game headless and checks the engine audio is not broken: context runs after the launch press, throttle and boost move the level, no silence, no clipping, mute mutes, both codecs decode. Serves `dist/` on a free port unless given a URL. ~1–2 min; not in `ci` or the release gate (#109) |
 | `npm run ci` | The whole gate, in the order CI runs it. `.github/workflows/ci.yml` runs it on every PR and push to `main` |
 
@@ -60,6 +60,12 @@ diff images in its `visual-diff` artifact: look at them, then
 `npm run visual:accept` and commit the new baselines in the same PR. Shots step a
 fake clock frame by frame (`tools/visual/capture.ts`), so the game needs no
 capture switch.
+
+**A red `visual` job blocks the merge**, the same as a red `ci`, unless the same
+PR commits accepted baselines and the PR shows the expected | actual | diff images
+for the change. Every shot failing at once on HUD text, with no change to the
+UI, usually means the runner image changed its fallback font: accept, and say so
+in the PR.
 
 ## Work lives in GitHub issues
 
