@@ -16,6 +16,8 @@ export interface MissionView {
 	update(previous: MissionState, current: MissionState, alpha: number): void;
 	/** Where the HUD marker should point, projected with the last rendered camera. */
 	markerTarget(state: MissionState): Projected | null;
+	/** Settles once the intruder model has loaded. Loading starts on the first update. */
+	readonly loaded: Promise<void>;
 }
 
 /*
@@ -26,16 +28,27 @@ export interface MissionView {
  */
 const INTRUDER_PITCH = (70 * Math.PI) / 180;
 
-export async function createMissionView(scene: Scene): Promise<MissionView> {
+export function createMissionView(scene: Scene): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
 	pivot.rotationQuaternion = Quaternion.Identity();
 	const align = new TransformNode('Intruder alignment', scene);
 	align.parent = pivot;
 	align.rotation.x = INTRUDER_PITCH;
-	// The Queadluun-Rau processed into public/assets as 'meltrandi' (Canon.md).
-	const loaded = await ImportMeshAsync('/assets/meltrandi/slice/scene.gltf', scene);
-	loaded.meshes[0]!.parent = align;
 	pivot.setEnabled(false);
+	// The Queadluun-Rau, processed into public/assets as 'meltrandi' (Canon.md).
+	// It is not needed until contact, so it stays out of the initial download:
+	// 3.1 MB that would otherwise sit between the click and the first frame.
+	// Until it arrives the pivot still moves, so the HUD marker still works.
+	let startLoad: () => void = () => undefined;
+	const loaded = new Promise<void>((resolve, reject) => {
+		startLoad = () => {
+			startLoad = () => undefined;
+			ImportMeshAsync('/assets/meltrandi/slice/scene.gltf', scene).then((result) => {
+				result.meshes[0]!.parent = align;
+				resolve();
+			}, reject);
+		};
+	});
 
 	// Beat 7: "a dark plane on the hull with a trigger volume". The trigger is
 	// core (crossedPortal); this is only what the player sees.
@@ -66,7 +79,9 @@ export async function createMissionView(scene: Scene): Promise<MissionView> {
 	}
 
 	return {
+		loaded,
 		update(previous, current, alpha) {
+			startLoad();
 			const now = current.intruder;
 			pivot.setEnabled(!!now?.visible);
 			if (!now?.visible) return;

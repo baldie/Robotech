@@ -130,7 +130,7 @@ export async function createScene(engine: Engine): Promise<GameScene> {
 	createStars(scene);
 	return {
 		scene,
-		mission: await mission,
+		mission,
 		render(pose, chase) {
 			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);
 			const q = pose.orientation;
