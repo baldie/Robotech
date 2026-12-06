@@ -32,7 +32,19 @@ function gh(args: string[]): string {
 // an older push's (#113 review). A run id given by hand is checked the same way.
 const head = spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout.trim();
 const runs = JSON.parse(
-	gh(['api', `repos/${REPO}/actions/runs?head_sha=${head}&per_page=50`, '--jq', '.workflow_runs'])
+	// Query as -f fields, not `?a=1&b=2`: on Windows gh runs through cmd, where `&` splits the line.
+	gh([
+		'api',
+		'-X',
+		'GET',
+		`repos/${REPO}/actions/runs`,
+		'-f',
+		`head_sha=${head}`,
+		'-f',
+		'per_page=50',
+		'--jq',
+		'.workflow_runs'
+	])
 ) as ApiRun[];
 const wanted = process.argv[2];
 const picked = pickRun(wanted ? runs.filter((r) => String(r.id) === wanted) : runs, head);
