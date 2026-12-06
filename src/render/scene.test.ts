@@ -25,9 +25,16 @@ import { BACKDROP_GROUP, WORLD_GROUP } from './groups';
 // NullEngine has neither a GPU cube texture nor a browser asset transport.
 vi.mock('./environment', () => ({ neutralEnvironment: () => null }));
 vi.mock('./sky/cube', () => ({ bakeCube: () => ({ isReady: () => true }) }));
+/** Set by a test to stand in for the glTF loader's file requests. */
+const loader = vi.hoisted(() => ({
+	files: undefined as ((scene: Scene, url: string) => Promise<void>) | undefined
+}));
 vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 	...(await original<object>()),
-	ImportMeshAsync: async (url: string, scene: Scene) => ({ meshes: [new Mesh(url, scene)] })
+	ImportMeshAsync: async (url: string, scene: Scene) => {
+		await loader.files?.(scene, url);
+		return { meshes: [new Mesh(url, scene)] };
+	}
 }));
 let engine: NullEngine;
 
@@ -36,6 +43,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	loader.files = undefined;
+	vi.restoreAllMocks();
 	engine.dispose();
 });
 
@@ -92,6 +101,36 @@ describe('createScene', () => {
 		const game = await createScene(engine, (fraction) => seen.push(fraction));
 		expect(seen.length).toBeGreaterThan(0);
 		expect(seen[seen.length - 1]).toBe(1);
+		game.dispose();
+	});
+
+	it('does not read full when only the glTF JSON has arrived (#71)', async () => {
+		// The glTF loader opens its JSON, then its bin, through the scene, and
+		// sums them itself: once the JSON is in, that sum says loaded === total.
+		// The bar must count each request against the model's real weight.
+		vi.spyOn(Scene.prototype, '_loadFile').mockImplementation((url, _onSuccess, onProgress) => {
+			const json = String(url).endsWith('.gltf');
+			const [loaded, total] = json ? [94_628, 94_628] : [500_000, 1_130_845];
+			onProgress?.({ lengthComputable: true, loaded, total } as ProgressEvent);
+			return {} as ReturnType<Scene['_loadFile']>;
+		});
+		const seen: number[] = [];
+		let afterJson = 0;
+		loader.files = async (scene, url) => {
+			scene._loadFile(url, () => {});
+			// Both models' JSON is in before either bin reports.
+			await Promise.resolve();
+			afterJson ||= seen[seen.length - 1] ?? 0;
+			scene._loadFile(url.replace('scene.gltf', 'scene.bin'), () => {});
+		};
+		const game = await createScene(engine, (fraction) => seen.push(fraction));
+		expect(afterJson).toBeGreaterThan(0);
+		expect(afterJson).toBeLessThan(0.1);
+		// The bins moved it on, and only the loaded scene filled it.
+		expect(seen[seen.length - 2]).toBeGreaterThan(afterJson);
+		expect(seen[seen.length - 2]).toBeLessThan(1);
+		expect(seen[seen.length - 1]).toBe(1);
+		for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThan(seen[i - 1]!);
 		game.dispose();
 	});
 
