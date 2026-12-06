@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+import {
+	defaultTouchTuning as tuning,
+	screenAttitude,
+	tiltStick,
+	touchCommands,
+	touchScheme,
+	type Finger
+} from './touch';
+
+const deg = Math.PI / 180;
+
+describe('touchScheme', () => {
+	it('defaults to drag and accepts tilt or drag from ?touch=', () => {
+		expect(touchScheme('')).toBe('drag');
+		expect(touchScheme('?touch=tilt')).toBe('tilt');
+		expect(touchScheme('?intro=1&touch=drag')).toBe('drag');
+		expect(touchScheme('?touch=nonsense')).toBe('drag');
+	});
+});
+
+describe('screenAttitude', () => {
+	it('reads a phone flat on a table as level', () => {
+		const flat = screenAttitude({ beta: 0, gamma: 0 }, 0);
+		expect(flat.pitch).toBeCloseTo(0);
+		expect(flat.bank).toBeCloseTo(0);
+	});
+
+	it('reads an upright portrait phone as pitched 90 degrees', () => {
+		expect(screenAttitude({ beta: 90, gamma: 0 }, 0).pitch).toBeCloseTo(90 * deg);
+	});
+
+	it('banks right when the right edge of the screen goes down, in portrait', () => {
+		expect(screenAttitude({ beta: 40, gamma: 20 }, 0).bank).toBeGreaterThan(0.2);
+		expect(screenAttitude({ beta: 40, gamma: -20 }, 0).bank).toBeLessThan(-0.2);
+	});
+
+	it('swaps the axes in landscape: rolling about the long edge pitches, beta banks', () => {
+		// Angle 90: turned counter-clockwise, so the device's top is at screen left.
+		// Device x (its short edge) now points up the screen.
+		const lifted = screenAttitude({ beta: 0, gamma: -40 }, 90);
+		expect(lifted.pitch).toBeCloseTo(40 * deg);
+		expect(Math.abs(lifted.bank)).toBeLessThan(1e-9);
+		// The device top (screen left) goes up => the screen's right edge goes down.
+		expect(screenAttitude({ beta: 20, gamma: -40 }, 90).bank).toBeGreaterThan(0.1);
+		// Angle 270 is the mirror image.
+		expect(screenAttitude({ beta: 0, gamma: 40 }, 270).pitch).toBeCloseTo(40 * deg);
+		expect(screenAttitude({ beta: -20, gamma: 40 }, 270).bank).toBeGreaterThan(0.1);
+	});
+});
+
+describe('tiltStick', () => {
+	const held = { pitch: 35 * deg, bank: 0 };
+
+	it('is centred at the attitude captured at launch, inside the deadzone', () => {
+		expect(tiltStick(held, held, tuning)).toEqual({ pitch: 0, yaw: 0 });
+		expect(tiltStick({ pitch: held.pitch + 2 * deg, bank: -2 * deg }, held, tuning)).toEqual({
+			pitch: 0,
+			yaw: 0
+		});
+	});
+
+	it('pulls back for nose up and banks right for a right turn, clamped at full', () => {
+		const back = tiltStick({ pitch: held.pitch + 10 * deg, bank: 0 }, held, tuning);
+		expect(back.pitch).toBeGreaterThan(0);
+		expect(back.pitch).toBeLessThan(1);
+		const right = tiltStick({ pitch: held.pitch, bank: 12 * deg }, held, tuning);
+		expect(right.yaw).toBeGreaterThan(0);
+		const hard = tiltStick({ pitch: held.pitch - 80 * deg, bank: -70 * deg }, held, tuning);
+		expect(hard).toEqual({ pitch: -1, yaw: -1 });
+	});
+
+	it('takes the short way round when pitch crosses the +/-180 seam', () => {
+		const ref = { pitch: 175 * deg, bank: 0 };
+		const over = tiltStick({ pitch: -175 * deg, bank: 0 }, ref, tuning);
+		expect(over.pitch).toBeGreaterThan(0);
+		expect(over.pitch).toBeLessThan(1);
+	});
+});
+
+const finger = (dx: number, dy: number): Finger => ({ dx, dy });
+const R = 100;
+
+describe('touchCommands, drag scheme', () => {
+	const drag = (fingers: Finger[], throttle = 0.5) =>
+		touchCommands({ scheme: 'drag', fingers, radius: R, tilt: null, throttle }, tuning);
+
+	it('does nothing with no finger down, and keeps the throttle where it is', () => {
+		expect(drag([], 0.8)).toEqual({ pitch: 0, yaw: 0, roll: 0, throttleRate: 0, boost: false });
+	});
+
+	it('steers by the first finger offset from where it landed: up is nose up, like the mouse', () => {
+		expect(drag([finger(0, 0)])).toMatchObject({ pitch: 0, yaw: 0 });
+		expect(drag([finger(5, -5)])).toMatchObject({ pitch: 0, yaw: 0 });
+		const half = drag([finger(55, -55)]);
+		expect(half.yaw).toBeCloseTo(0.5);
+		expect(half.pitch).toBeCloseTo(0.5);
+		expect(drag([finger(-400, 400)])).toMatchObject({ pitch: -1, yaw: -1 });
+	});
+
+	it('uses a second finger as a throttle lever, boosting past the gate', () => {
+		const up = drag([finger(0, 0), finger(0, -55)]);
+		expect(up.throttleRate).toBeCloseTo(0.5);
+		expect(up.boost).toBe(false);
+		expect(drag([finger(0, 0), finger(0, 400)])).toMatchObject({ throttleRate: -1, boost: false });
+		expect(drag([finger(0, 0), finger(0, -200)])).toMatchObject({ throttleRate: 1, boost: true });
+	});
+});
+
+describe('touchCommands, tilt scheme', () => {
+	const tilt = { pitch: 10 * deg, yaw: 0 };
+	const fly = (fingers: Finger[], throttle = 0.5, reading: typeof tilt | null = tilt) =>
+		touchCommands({ scheme: 'tilt', fingers, radius: R, tilt: reading, throttle }, tuning);
+
+	it('steers by tilt and ignores where fingers slide', () => {
+		const out = fly([finger(300, 300)]);
+		expect(out.pitch).toBe(tilt.pitch);
+		expect(out.yaw).toBe(0);
+	});
+
+	it('boosts while one finger is held and brakes with two', () => {
+		expect(fly([]).boost).toBe(false);
+		expect(fly([finger(0, 0)]).boost).toBe(true);
+		expect(fly([finger(0, 0), finger(0, 0)])).toMatchObject({ boost: false, throttleRate: -1 });
+	});
+
+	it('eases the throttle back to cruise once the brake is released', () => {
+		expect(fly([], 0.5).throttleRate).toBe(0);
+		expect(fly([], 0.1).throttleRate).toBeGreaterThan(0);
+		expect(fly([], 0.9).throttleRate).toBeLessThan(0);
+	});
+
+	it('falls back to drag steering when no orientation reading has arrived', () => {
+		const out = fly([finger(55, 0)], 0.5, null);
+		expect(out.yaw).toBeCloseTo(0.5);
+		expect(out.boost).toBe(false);
+	});
+});

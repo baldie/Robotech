@@ -1,4 +1,13 @@
-import type { InputIntent } from '../../core/input/intent';
+import type { InputDevice, InputIntent } from '../../core/input/intent';
+import {
+	defaultTouchTuning,
+	screenAttitude,
+	tiltStick,
+	touchCommands,
+	type Attitude,
+	type ScreenAttitude,
+	type TouchScheme
+} from '../../core/input/touch';
 
 type Commands = Omit<InputIntent, 'throttle'> & { throttleRate: number };
 const flightKeys = new Set([
@@ -45,7 +54,34 @@ function moved(a: Commands, b: Commands) {
 	);
 }
 
-export function createFlightInput(canvas: HTMLCanvasElement) {
+/** iOS 13+ gates motion behind a prompt that only a user gesture may raise. */
+type PermissionGate = { requestPermission?: () => Promise<string> };
+/** Compatibility mouse events trail a tap; a real mouse waits longer than this. */
+const TOUCH_MOUSE_QUIET_MS = 800;
+
+function screenAngle() {
+	const angle =
+		(globalThis.screen as Screen | undefined)?.orientation?.angle ??
+		(globalThis as { orientation?: number }).orientation ??
+		0;
+	return Number(angle) || 0;
+}
+function coarsePointer() {
+	try {
+		return globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches ?? false;
+	} catch {
+		return false;
+	}
+}
+
+export interface FlightInputOptions {
+	/** Touch scheme (#76): `?touch=tilt` or the default drag. */
+	scheme?: TouchScheme;
+}
+
+export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
+	const scheme = opts.scheme ?? 'drag';
+	const touchTuning = { ...defaultTouchTuning };
 	const events = new AbortController();
 	const options = { signal: events.signal };
 	const keys = new Set<string>();
@@ -57,32 +93,143 @@ export function createFlightInput(canvas: HTMLCanvasElement) {
 	let throttle = 0.5;
 	let reticle = { x: 0, y: 0 };
 	let awaitRelease = false;
+	// Touch: fingers on the canvas in landing order, and the latest attitude.
+	let pointer: 'mouse' | 'touch' = coarsePointer() ? 'touch' : 'mouse';
+	const fingers = new Map<number, { x0: number; y0: number; x: number; y: number }>();
+	let lastTouchMs = -Infinity;
+	let attitude: Attitude | null = null;
+	let reference: ScreenAttitude | null = null;
+	let calibrated = false;
+	let asked = false;
+	let motionDenied = false;
+	let touchStick = { x: 0, y: 0 };
 
 	const flightFocused = () =>
 		!document.hidden &&
 		document.hasFocus() &&
 		(document.activeElement === canvas || document.activeElement === document.body);
-	function useMouse() {
+	function dropPad() {
 		activePad = null;
 		padCommands = undefined;
+	}
+	function useMouse() {
+		dropPad();
+		pointer = 'mouse';
+	}
+	function useTouch() {
+		dropPad();
+		pointer = 'touch';
+		lastTouchMs = performance.now();
 	}
 	function center() {
 		reticle = { x: 0, y: 0 };
 	}
 	function clear() {
 		keys.clear();
+		fingers.clear();
 		center();
-		useMouse();
+		dropPad();
 		history.clear();
 		blocked.clear();
 		awaitRelease = true;
 	}
 
-	canvas.addEventListener('pointerdown', () => canvas.focus({ preventScroll: true }), options);
+	canvas.addEventListener(
+		'pointerdown',
+		(event) => {
+			canvas.focus({ preventScroll: true });
+			if (event.pointerType !== 'touch') return;
+			// Cancelling the touch's pointerdown also cancels its compatibility mouse events.
+			event.preventDefault();
+			useTouch();
+			center();
+			const { clientX: x, clientY: y } = event;
+			fingers.set(event.pointerId, { x0: x, y0: y, x, y });
+		},
+		options
+	);
+	canvas.addEventListener(
+		'pointermove',
+		(event) => {
+			const finger = fingers.get(event.pointerId);
+			if (!finger) return;
+			lastTouchMs = performance.now();
+			finger.x = event.clientX;
+			finger.y = event.clientY;
+		},
+		options
+	);
+	const lift = (event: PointerEvent) => {
+		if (fingers.delete(event.pointerId)) lastTouchMs = performance.now();
+	};
+	canvas.addEventListener('pointerup', lift, options);
+	canvas.addEventListener('pointercancel', lift, options);
+	// No scrolling, zooming, callout or magnifier on the canvas: belt to the CSS braces.
+	const stopGesture = (event: Event) => event.preventDefault();
+	canvas.addEventListener('touchstart', stopGesture, { ...options, passive: false });
+	canvas.addEventListener('touchmove', stopGesture, { ...options, passive: false });
+	// iOS only lets touchend (not pointerup) raise the motion prompt. Without the
+	// launch intro, the first tap on the canvas is the calibrating gesture.
+	canvas.addEventListener(
+		'touchend',
+		() => {
+			if (!calibrated) calibrate();
+		},
+		options
+	);
+	window.addEventListener(
+		'deviceorientation',
+		(event) => {
+			const { beta, gamma } = event as DeviceOrientationEvent;
+			if (motionDenied || beta === null || gamma === null) return;
+			if (beta === undefined || gamma === undefined) return;
+			attitude = { beta, gamma };
+			reference ??= screenAttitude(attitude, screenAngle());
+		},
+		options
+	);
+	// A turned screen swaps the axes: hold the new grip as centre.
+	const recentre = () => {
+		reference = attitude && screenAttitude(attitude, screenAngle());
+	};
+	(globalThis.screen as Screen | undefined)?.orientation?.addEventListener?.(
+		'change',
+		recentre,
+		options
+	);
+	window.addEventListener('orientationchange', recentre, options);
+
+	/** Centre tilt on the current attitude, asking iOS for motion first if needed. Call from a gesture. */
+	function calibrate() {
+		if (scheme !== 'tilt') return;
+		calibrated = true;
+		recentre();
+		const gate = (globalThis as { DeviceOrientationEvent?: PermissionGate }).DeviceOrientationEvent;
+		if (asked || typeof gate?.requestPermission !== 'function') return;
+		asked = true;
+		gate.requestPermission().then(
+			(state) => {
+				// Chromium answers 'prompt' when it has nothing to ask: readings decide then.
+				if (state === 'denied') {
+					motionDenied = true;
+					attitude = null;
+				} else if (state !== 'granted') {
+					asked = false;
+				}
+			},
+			// Outside a gesture iOS rejects rather than answers: try again on the next tap.
+			() => {
+				asked = false;
+				calibrated = false;
+			}
+		);
+	}
+
 	canvas.addEventListener(
 		'mousemove',
 		(event) => {
 			if (!flightFocused()) return;
+			if (fingers.size > 0 || performance.now() - lastTouchMs < TOUCH_MOUSE_QUIET_MS) return;
 			const box = canvas.getBoundingClientRect();
 			if (box.width === 0 || box.height === 0) return;
 			reticle = {
@@ -180,13 +327,34 @@ export function createFlightInput(canvas: HTMLCanvasElement) {
 	}
 
 	const held = (key: string) => Number(keys.has(key));
+	function touchNow(): Commands {
+		const box = canvas.getBoundingClientRect();
+		const radius = Math.max(1, Math.min(box.width, box.height) * touchTuning.radiusFraction);
+		const tilt =
+			scheme === 'tilt' && !motionDenied && attitude && reference
+				? tiltStick(screenAttitude(attitude, screenAngle()), reference, touchTuning)
+				: null;
+		const commands = touchCommands(
+			{
+				scheme,
+				fingers: [...fingers.values()].map((f) => ({ dx: f.x - f.x0, dy: f.y - f.y0 })),
+				radius,
+				tilt,
+				throttle
+			},
+			touchTuning
+		);
+		touchStick = { x: commands.yaw, y: commands.pitch === 0 ? 0 : -commands.pitch };
+		return commands;
+	}
 	function sampleStep(dtMs: number): InputIntent {
+		const steer = pointer === 'touch' ? touchNow() : null;
 		const commands = padCommands ?? {
-			pitch: clampAxis(-reticle.y + held('ArrowUp') - held('ArrowDown')),
-			yaw: clampAxis(reticle.x + held('ArrowRight') - held('ArrowLeft')),
+			pitch: clampAxis((steer ? steer.pitch : -reticle.y) + held('ArrowUp') - held('ArrowDown')),
+			yaw: clampAxis((steer ? steer.yaw : reticle.x) + held('ArrowRight') - held('ArrowLeft')),
 			roll: held('KeyD') - held('KeyA'),
-			boost: keys.has('ShiftLeft') || keys.has('ShiftRight'),
-			throttleRate: held('KeyW') - held('KeyS')
+			boost: !!steer?.boost || keys.has('ShiftLeft') || keys.has('ShiftRight'),
+			throttleRate: clampAxis((steer?.throttleRate ?? 0) + held('KeyW') - held('KeyS'))
 		};
 		throttle = Math.max(0, Math.min(1, throttle + (commands.throttleRate * dtMs) / 2000));
 		const { pitch, yaw, roll, boost } = commands;
@@ -199,19 +367,26 @@ export function createFlightInput(canvas: HTMLCanvasElement) {
 		reset() {
 			clear();
 			throttle = 0.5;
+			recentre();
+		},
+		calibrate,
+		/** The touch scheme in force: tilt only while a usable reading exists. */
+		get touchScheme(): TouchScheme {
+			return scheme === 'tilt' && !motionDenied ? 'tilt' : 'drag';
 		},
 		dispose() {
 			events.abort();
 			clear();
 		},
-		get device(): 'mouse' | 'gamepad' {
-			return activePad === null ? 'mouse' : 'gamepad';
+		get device(): InputDevice {
+			return activePad === null ? pointer : 'gamepad';
 		},
 		get throttle() {
 			return throttle;
 		},
+		/** Where the player aims: the mouse, or the touch stick's deflection. */
 		get reticle() {
-			return reticle;
+			return pointer === 'touch' ? touchStick : reticle;
 		}
 	};
 }

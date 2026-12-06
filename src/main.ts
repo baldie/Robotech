@@ -22,6 +22,8 @@ import { createEnding } from './ui/hud/ending';
 import { createPadReplay } from './ui/hud/replay';
 import { createIntro, defaultIntroTuning, introCamera, stepIntro } from './core/intro/launch';
 import { createIntroOverlay } from './ui/intro';
+import { controlsHint } from './ui/hud/controls';
+import { touchScheme } from './core/input/touch';
 
 removeCdnDependencies();
 
@@ -31,6 +33,8 @@ const reticle = document.querySelector<HTMLElement>('#reticle')!;
 const speed = document.querySelector<HTMLElement>('#speed')!;
 const throttle = document.querySelector<HTMLElement>('#throttle')!;
 const controls = document.querySelector<HTMLElement>('#controls')!;
+// Touch flight (#76): ?touch=tilt or the default drag, until the decision card is answered.
+const input = createFlightInput(canvas, { scheme: touchScheme(location.search) });
 // Beats 1-3 (load, deck, launch) open the run only with ?intro=1 until David
 // decides whether they become the default (decision card on #11).
 const intro = new URLSearchParams(location.search).get('intro') === '1';
@@ -38,10 +42,17 @@ const playMusic = startMusic(music, { onLaunch: intro });
 // A click on the overlay moves focus to <body>; flight keys listen on the
 // canvas, so hand focus back as the craft launches (#66 review).
 const overlay = intro
-	? createIntroOverlay(document.body, () => {
-			playMusic();
-			canvas.focus({ preventScroll: true });
-		})
+	? createIntroOverlay(
+			document.body,
+			() => {
+				playMusic();
+				canvas.focus({ preventScroll: true });
+				// The launch tap is the gesture iOS needs for motion, and tilt's centre.
+				input.calibrate();
+			},
+			input.device,
+			() => input.touchScheme
+		)
 	: null;
 
 const settings = { ...defaultTuning, lag: 0.12 };
@@ -63,7 +74,6 @@ const collide: Graze = (before, after, dtMs) =>
 	(mission.phase === 'entry' ? collideOpen : collideSealed)(before, after, dtMs);
 const graze = createGrazeFeedback(game.scene, sdf1Proxies, grazeTuning);
 const frame = createReadySignal(window);
-const input = createFlightInput(canvas);
 function spawn(): FlightState {
 	return {
 		position: { x: 0, y: 0, z: -1150 },
@@ -120,7 +130,7 @@ window.addEventListener('keydown', (event) => {
 	if (event.code === 'KeyR' && !event.repeat && mission.phase === 'ended') reset();
 });
 canvas.focus({ preventScroll: true });
-let lastDevice = '';
+let lastHint = '';
 function show(element: HTMLElement, text: string) {
 	if (element.textContent !== text) element.textContent = text;
 }
@@ -158,12 +168,12 @@ engine.runRenderLoop(() => {
 	const pose = interpolatePose(previous, current, accumulator.carry / STEP_MS);
 	camera =
 		(opening && introCamera(opening, introTuning)) || chaseCamera(pose, camera, dt, settings.lag);
-	if (opening) overlay!.update(opening.phase, input.device === 'gamepad');
+	if (opening) overlay!.update(opening.phase, input.device);
 	game.mission.update(missionBefore, mission, accumulator.carry / STEP_MS);
 	game.render(pose, graze.frame(camera, dt));
 	frame();
 	marker.update(game.mission.markerTarget(mission));
-	ending.update(mission.phase === 'ended' ? mission.phaseMs : null, input.device === 'gamepad');
+	ending.update(mission.phase === 'ended' ? mission.phaseMs : null, input.device);
 	show(speed, String(Math.round(current.speed)));
 	show(throttle, Math.round(input.throttle * 100) + '%');
 	const pad = input.device === 'gamepad';
@@ -173,15 +183,11 @@ engine.runRenderLoop(() => {
 		reticle.style.left = (x + 1) * 50 + '%';
 		reticle.style.top = (y + 1) * 50 + '%';
 	}
-	if (lastDevice !== input.device) {
-		lastDevice = input.device;
+	const hint = controlsHint(input.device, input.touchScheme);
+	if (lastHint !== hint) {
+		lastHint = hint;
 		document.body.classList.toggle('pad', pad);
-		show(
-			controls,
-			pad
-				? 'Left stick steer · LB/RB roll · LT/RT throttle · A boost'
-				: 'Mouse / arrows steer · A/D roll · W/S throttle · Shift boost'
-		);
+		show(controls, hint);
 	}
 });
 window.addEventListener('resize', () => engine.resize());
