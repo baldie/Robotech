@@ -93,6 +93,20 @@ describe('launching by click', () => {
 	});
 });
 
+describe('touch flight (#76)', () => {
+	it('picks the scheme from ?touch= and builds input before the launch overlay needs it', () => {
+		expect(source).toContain('createFlightInput(canvas, { scheme: touchScheme(location.search) })');
+		expect(source.indexOf('createFlightInput(')).toBeLessThan(
+			source.indexOf('createIntroOverlay(')
+		);
+	});
+
+	it('calibrates tilt, and asks iOS for motion, inside the launch gesture', () => {
+		const start = source.indexOf('createIntroOverlay(');
+		expect(source.slice(start, source.indexOf(': null', start))).toContain('input.calibrate()');
+	});
+});
+
 describe('engine sound (#92)', () => {
 	it('starts and mutes with the music, and follows the thrust the plumes are drawn from', () => {
 		expect(source).toContain('sfx: engineSound');

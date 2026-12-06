@@ -6,3 +6,6 @@ export interface InputIntent {
 	throttle: number;
 	boost: boolean;
 }
+
+/** What the player is flying with: it picks the prompts and the HUD's reticle. */
+export type InputDevice = 'mouse' | 'gamepad' | 'touch';

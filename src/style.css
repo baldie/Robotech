@@ -14,6 +14,9 @@ body {
 	height: 100%;
 	margin: 0;
 	overflow: hidden;
+	/* Touch flight (#76): no page pan, pinch or double-tap zoom under a thumb. */
+	touch-action: none;
+	overscroll-behavior: none;
 }
 #scene {
 	display: block;
@@ -21,11 +24,15 @@ body {
 	height: 100%;
 	outline: none;
 	touch-action: none;
+	/* A held thumb is boost: no text selection, callout or magnifier. */
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
 }
 nav,
 #tuning,
-#instruments,
-#mobile {
+#instruments {
 	position: fixed;
 }
 nav {
@@ -107,6 +114,7 @@ button:hover {
 	padding: 14px;
 	border-radius: 4px;
 	z-index: 1;
+	touch-action: pan-y;
 }
 #tuning h2 {
 	font-size: 1.1rem;
@@ -124,23 +132,6 @@ button:hover {
 #tuning output {
 	float: right;
 	font-variant-numeric: tabular-nums;
-}
-#mobile {
-	display: none;
-	bottom: 85px;
-	left: 16px;
-	right: 16px;
-	background: #0e2031;
-	padding: 8px;
-	pointer-events: none;
-}
-@media (hover: none) and (pointer: coarse) {
-	#mobile {
-		display: block;
-	}
-	body.pad #mobile {
-		display: none;
-	}
 }
 @media (max-width: 480px) {
 	nav {
