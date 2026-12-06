@@ -44,8 +44,7 @@ Tell the agent the App ID. Nothing else.
 
 ## 3. Agent finishes the rest
 
-Once step 1 is done the agent runs, under your login and with your go-ahead
-already given in the approved spec:
+Once step 1 is done, with your go-ahead given in the approved spec:
 
 - the label set and the migration of every board card to issues;
 - the `main` ruleset (pull request required, no force push, no deletion; you on

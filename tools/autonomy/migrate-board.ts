@@ -4,6 +4,7 @@
 //
 //   npx tsx tools/autonomy/migrate-board.ts            # dry run
 //   npx tsx tools/autonomy/migrate-board.ts --apply    # create issues
+//   npx tsx tools/autonomy/migrate-board.ts --apply --sync  # also rewrite stale ones
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { mergeBoards, parseBoard, toIssueSpec, type Card, type IssueSpec } from './board.ts';
@@ -12,6 +13,7 @@ import { LABELS } from './labels.ts';
 
 /** Most advanced first: the first copy of a card wins. */
 export const BOARD_REFS = [
+	'main',
 	'asset-pipeline',
 	'codex/flight-core',
 	'codex/music-vitest',
@@ -32,21 +34,38 @@ export async function ensureLabels(gh: GhClient): Promise<string[]> {
 export interface MigrationResult {
 	created: number[];
 	skipped: string[];
+	updated: number[];
 	wouldCreate: string[];
 }
+
+const sameLabels = (a: string[], b: string[]): boolean =>
+	a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
 
 const markerOf = (key: string): string => `<!-- kanban-id: ${key} -->`;
 
 export async function migrate(
 	gh: GhClient,
 	specs: IssueSpec[],
-	opts: { apply: boolean }
+	opts: { apply: boolean; sync?: boolean }
 ): Promise<MigrationResult> {
-	const bodies = (await gh.listIssueBodies()).map((i) => i.body);
-	const result: MigrationResult = { created: [], skipped: [], wouldCreate: [] };
+	const existing = await gh.listIssues();
+	const result: MigrationResult = { created: [], skipped: [], updated: [], wouldCreate: [] };
 	for (const spec of specs) {
-		if (bodies.some((b) => b.includes(markerOf(spec.key)))) {
+		const found = existing.find((i) => i.body.includes(markerOf(spec.key)));
+		if (found) {
 			result.skipped.push(spec.key);
+			if (opts.apply && opts.sync) {
+				let changed = false;
+				if (found.body !== spec.body || !sameLabels(found.labels, spec.labels)) {
+					await gh.updateIssue(found.number, { body: spec.body, labels: spec.labels });
+					changed = true;
+				}
+				if (found.closed !== spec.closed) {
+					await gh.setClosed(found.number, spec.closed);
+					changed = true;
+				}
+				if (changed) result.updated.push(found.number);
+			}
 			continue;
 		}
 		if (!opts.apply) {
@@ -54,7 +73,7 @@ export async function migrate(
 			continue;
 		}
 		const number = await gh.createIssue(spec);
-		if (spec.closed) await gh.closeIssue(number);
+		if (spec.closed) await gh.setClosed(number, true);
 		result.created.push(number);
 	}
 	return result;
@@ -67,6 +86,7 @@ function readBoard(ref: string): Card[] | null {
 
 async function main(): Promise<void> {
 	const apply = process.argv.includes('--apply');
+	const sync = process.argv.includes('--sync');
 	const repoFlag = process.argv.indexOf('--repo');
 	const repo = repoFlag > -1 ? process.argv[repoFlag + 1]! : 'baldie/Robotech';
 
@@ -89,9 +109,9 @@ async function main(): Promise<void> {
 	const gh = ghCli(repo);
 	const labels = await ensureLabels(gh);
 	console.log(`labels created: ${labels.length}`);
-	const result = await migrate(gh, specs, { apply: true });
+	const result = await migrate(gh, specs, { apply: true, sync });
 	console.log(
-		`issues created: ${result.created.length}, already migrated: ${result.skipped.length}`
+		`issues created: ${result.created.length}, already migrated: ${result.skipped.length}, updated: ${result.updated.join(', ') || 'none'}`
 	);
 }
 

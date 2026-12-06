@@ -13,8 +13,10 @@ const HISTORICAL = [
 ];
 
 describe('the retired kanban board', () => {
-	it('is not mentioned outside historical records', () => {
-		const out = spawnSync('git', ['grep', '-il', 'kanban'], { encoding: 'utf8' });
+	it.each(['kanban', 'Needs David'])('%s is not mentioned outside historical records', (term) => {
+		const out = spawnSync('git', ['grep', '-il', term], { encoding: 'utf8' });
+		// 0 = matches, 1 = none; anything else means the grep itself failed.
+		expect([0, 1]).toContain(out.status);
 		const live = out.stdout
 			.split('\n')
 			.filter(Boolean)

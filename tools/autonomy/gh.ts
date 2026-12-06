@@ -4,12 +4,20 @@ import { spawnSync } from 'node:child_process';
 import type { IssueSpec } from './board.ts';
 import type { LabelDef } from './labels.ts';
 
+export interface ExistingIssue {
+	number: number;
+	body: string;
+	labels: string[];
+	closed: boolean;
+}
+
 export interface GhClient {
 	listLabels(): Promise<string[]>;
 	createLabel(l: LabelDef): Promise<void>;
-	listIssueBodies(): Promise<{ number: number; body: string }[]>;
+	listIssues(): Promise<ExistingIssue[]>;
 	createIssue(s: IssueSpec): Promise<number>;
-	closeIssue(n: number): Promise<void>;
+	updateIssue(n: number, u: { body: string; labels: string[] }): Promise<void>;
+	setClosed(n: number, closed: boolean): Promise<void>;
 }
 
 function gh(args: string[], input?: string): string {
@@ -42,21 +50,28 @@ export function ghCli(repo: string): GhClient {
 				l.description
 			]);
 		},
-		listIssueBodies: async () =>
-			JSON.parse(
-				gh([
-					'issue',
-					'list',
-					'--repo',
-					repo,
-					'--state',
-					'all',
-					'--limit',
-					'5000',
-					'--json',
-					'number,body'
-				])
-			) as { number: number; body: string }[],
+		listIssues: async () =>
+			(
+				JSON.parse(
+					gh([
+						'issue',
+						'list',
+						'--repo',
+						repo,
+						'--state',
+						'all',
+						'--limit',
+						'5000',
+						'--json',
+						'number,body,labels,state'
+					])
+				) as { number: number; body: string; labels: { name: string }[]; state: string }[]
+			).map((i) => ({
+				number: i.number,
+				body: i.body,
+				labels: i.labels.map((l) => l.name),
+				closed: i.state === 'CLOSED'
+			})),
 		createIssue: async (s) => {
 			const args = ['issue', 'create', '--repo', repo, '--title', s.title, '--body-file', '-'];
 			for (const label of s.labels) args.push('--label', label);
@@ -65,8 +80,23 @@ export function ghCli(repo: string): GhClient {
 			if (!Number.isInteger(number)) throw new Error(`could not read issue number from: ${url}`);
 			return number;
 		},
-		closeIssue: async (n) => {
-			gh(['issue', 'close', String(n), '--repo', repo, '--reason', 'completed']);
+		updateIssue: async (n, u) => {
+			const current = JSON.parse(
+				gh(['issue', 'view', String(n), '--repo', repo, '--json', 'labels'])
+			) as { labels: { name: string }[] };
+			const args = ['issue', 'edit', String(n), '--repo', repo, '--body-file', '-'];
+			for (const l of current.labels) {
+				if (!u.labels.includes(l.name)) args.push('--remove-label', l.name);
+			}
+			for (const l of u.labels) args.push('--add-label', l);
+			gh(args, u.body);
+		},
+		setClosed: async (n, closed) => {
+			gh(
+				closed
+					? ['issue', 'close', String(n), '--repo', repo, '--reason', 'completed']
+					: ['issue', 'reopen', String(n), '--repo', repo]
+			);
 		}
 	};
 }

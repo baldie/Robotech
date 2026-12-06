@@ -1,5 +1,5 @@
 // The fixed label set. Kinds come from the autonomy spec §2; agents must not
-// invent labels outside this list. Applied with `npm run autonomy:labels`.
+// invent labels outside this list. Applied by `npm run autonomy:migrate -- --apply`.
 
 export interface LabelDef {
 	name: string;
