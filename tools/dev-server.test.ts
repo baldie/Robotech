@@ -1,0 +1,102 @@
+// The case that matters here is not a unit of logic, it is a real OS process
+// holding a real port: before this, `npm run dev` killed any node on 5173, and
+// 5173 is Vite's universal default. So these tests start actual node processes
+// that listen, and drive the real `freePort` against them.
+
+import { spawn, type ChildProcess } from 'node:child_process';
+import net from 'node:net';
+import process from 'node:process';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { ROOT, belongsToThisRepo, commandLine, freePort, listenersOn } from './dev-server.mjs';
+
+/** A node process that listens on `port`, with `marker` on its command line. */
+function holder(port: number, marker: string): ChildProcess {
+	// The marker is passed as an argv entry, so it lands on the command line
+	// verbatim - which is exactly what `belongsToThisRepo` reads.
+	const code = `const net=require('net');net.createServer().listen(${port},'127.0.0.1');setInterval(()=>{},1000);`;
+	return spawn(process.execPath, ['-e', code, marker], { stdio: 'ignore' });
+}
+
+async function waitForListener(port: number, want: boolean): Promise<boolean> {
+	for (let i = 0; i < 100; i++) {
+		if (listenersOn(port).length > 0 === want) return true;
+		await new Promise((r) => setTimeout(r, 100));
+	}
+	return false;
+}
+
+async function freePortNumber(): Promise<number> {
+	return await new Promise<number>((resolve, reject) => {
+		const probe = net.createServer();
+		probe.on('error', reject);
+		probe.listen(0, '127.0.0.1', () => {
+			const address = probe.address();
+			const port = typeof address === 'object' && address ? address.port : 0;
+			probe.close(() => resolve(port));
+		});
+	});
+}
+
+function silentLog() {
+	const lines: string[] = [];
+	const record = (message: string): void => {
+		lines.push(message);
+	};
+	return { lines, log: record, error: record };
+}
+
+describe('dev-server port guard', () => {
+	const spawned: ChildProcess[] = [];
+	afterEach(() => {
+		for (const child of spawned.splice(0)) {
+			try {
+				child.kill('SIGKILL');
+			} catch {
+				// Already gone - that is the success path for one of these tests.
+			}
+		}
+	});
+
+	it('refuses a node holding the port whose command line is not this repo', async () => {
+		const port = await freePortNumber();
+		const child = holder(port, 'some-other-vite-project');
+		spawned.push(child);
+		expect(await waitForListener(port, true)).toBe(true);
+
+		const log = silentLog();
+		expect(freePort(port, log)).toBe(false);
+		expect(log.lines.join('\n')).toMatch(/Refusing to kill it/);
+		// The point of the whole fix: it is still running.
+		expect(listenersOn(port)).toContain(child.pid);
+		expect(child.killed).toBe(false);
+	});
+
+	it('kills a node holding the port whose command line is this repo', async () => {
+		const port = await freePortNumber();
+		const child = holder(port, ROOT);
+		spawned.push(child);
+		expect(await waitForListener(port, true)).toBe(true);
+
+		const log = silentLog();
+		expect(freePort(port, log)).toBe(true);
+		expect(log.lines.join('\n')).toMatch(/freeing port/);
+		expect(listenersOn(port)).toHaveLength(0);
+	});
+
+	it('reads a real command line for a real pid', () => {
+		// If this ever returns '' the guard refuses everything and `npm run dev`
+		// stops clearing its own orphans, so it is worth one assertion.
+		expect(commandLine(process.pid)).not.toBe('');
+	});
+
+	it('matches case and separator variants of the repo path', () => {
+		const back = ROOT.replace(/\//g, '\\');
+		expect(belongsToThisRepo(0, () => `node ${back}\\node_modules\\vite\\bin\\vite.js`)).toBe(true);
+		if (process.platform === 'win32') {
+			expect(belongsToThisRepo(0, () => `node ${ROOT.toUpperCase()}/x.js`)).toBe(true);
+		}
+		expect(belongsToThisRepo(0, () => 'node node_modules/vite/bin/vite.js')).toBe(false);
+		expect(belongsToThisRepo(0, () => '')).toBe(false);
+	});
+});

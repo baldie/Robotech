@@ -10,22 +10,25 @@
 // Two different things can block a start, and they need different handling:
 //
 //   1. Something is listening on the port. Only a process actually holding the
-//      port matters, so that is the only thing killed, and only if it is node -
-//      an unrelated program on 4173 is the user's business, not ours.
+//      port matters, and only if it is node *and* its command line names this
+//      repo. 5173 is Vite's universal default, so "a node on 5173" is not
+//      evidence that it is ours; before the command-line check this script
+//      would kill any other Vite project on the machine with one console.log
+//      and no prompt. Anything else is printed and refused.
 //   2. Vite's own command-lock refuses a second dev/preview for this project
-//      even on a different port. That one is bypassed rather than resolved,
-//      because identifying "a vite for this project" means matching process
-//      working directories, which is fragile on every platform. Freeing the port
-//      we actually want is the part that matters.
+//      even on a different port. That one is bypassed rather than resolved.
+//      Freeing the port we actually want is the part that matters.
 
 import { spawn, spawnSync } from 'node:child_process';
+import path from 'node:path';
 import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 
-const MODE = process.argv[2] === 'dev' ? 'dev' : 'preview';
-const PORT = MODE === 'dev' ? 5173 : 4173;
+/** Repo root, from this file's own location rather than cwd. */
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /** PIDs listening on `port`, by whatever the platform offers. */
-function listenersOn(port) {
+export function listenersOn(port) {
 	if (process.platform === 'win32') {
 		const out = spawnSync('netstat', ['-ano'], { encoding: 'utf8' }).stdout ?? '';
 		const pids = new Set();
@@ -48,7 +51,7 @@ function listenersOn(port) {
 }
 
 /** The executable name for `pid`, or '' if it cannot be determined. */
-function imageName(pid) {
+export function imageName(pid) {
 	if (process.platform === 'win32') {
 		const out = spawnSync('tasklist', ['/FI', `PID eq ${pid}`, '/NH', '/FO', 'CSV'], {
 			encoding: 'utf8'
@@ -59,7 +62,59 @@ function imageName(pid) {
 	return (out ?? '').trim();
 }
 
-function kill(pid) {
+/** The full command line for `pid`, or '' if it cannot be determined. */
+export function commandLine(pid) {
+	if (process.platform === 'win32') {
+		const out = spawnSync(
+			'powershell',
+			[
+				'-NoProfile',
+				'-NonInteractive',
+				'-Command',
+				`(Get-CimInstance Win32_Process -Filter "ProcessId=${Number(pid)}").CommandLine`
+			],
+			{ encoding: 'utf8' }
+		).stdout;
+		return (out ?? '').trim();
+	}
+	const out = spawnSync('ps', ['-p', String(pid), '-o', 'args='], { encoding: 'utf8' }).stdout;
+	return (out ?? '').trim();
+}
+
+/** Compare paths the way the OS does: separator- and (on Windows) case-blind. */
+function normalisePath(value) {
+	const slashed = value.replace(/\\/g, '/');
+	return process.platform === 'win32' ? slashed.toLowerCase() : slashed;
+}
+
+/**
+ * Whether `pid`'s command line names this repo.
+ *
+ * A substring match on the repo root is enough to be *safe* even where it is
+ * not enough to be *complete*: a false negative costs the user one manual
+ * taskkill with the PID already printed, a false positive kills someone
+ * else's work. That asymmetry is the whole argument for matching here rather
+ * than trusting the port.
+ *
+ * It is complete for every process this script starts, because `start()`
+ * passes vite's entry as an absolute path precisely so that the command line
+ * identifies itself. A vite started some other way with only relative paths
+ * on its command line is refused rather than killed.
+ *
+ * `cmdline` is injectable so the test can exercise the matching without
+ * needing a process that holds a real port.
+ */
+/**
+ * @param {number} pid
+ * @param {(pid: number) => string} cmdline
+ */
+export function belongsToThisRepo(pid, cmdline = commandLine) {
+	const line = cmdline(pid);
+	if (!line) return false;
+	return normalisePath(line).includes(normalisePath(ROOT));
+}
+
+export function kill(pid) {
 	if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(pid), '/F', '/T']);
 	else {
 		try {
@@ -70,41 +125,90 @@ function kill(pid) {
 	}
 }
 
-const holders = listenersOn(PORT);
-for (const pid of holders) {
-	const name = imageName(pid);
-	// Refuse anything that is not node. A stale vite is ours to clean up; an
-	// unrelated program that happens to hold the port is not, and killing it
-	// would be a nasty surprise.
-	if (!/^node(\.exe)?$/i.test(name)) {
-		console.error(
-			`dev-server: port ${PORT} is held by PID ${pid} (${name || 'unknown'}), which is not node. ` +
-				`Refusing to kill it - stop it yourself or change the port in vite.config.ts.`
-		);
-		process.exit(1);
-	}
-	console.log(`dev-server: freeing port ${PORT} from stale node PID ${pid}`);
-	kill(pid);
+function sleep(ms) {
+	// Blocking sleep without a process launch. The previous version spawned a
+	// whole node just to run setTimeout, up to ~30 launches for a 5s wait.
+	Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 
-// Killing is not instant on Windows: the socket lingers briefly after taskkill
-// returns, and binding too early fails the same way a live server would.
-if (holders.length > 0) {
-	const deadline = Date.now() + 5000;
-	while (listenersOn(PORT).length > 0 && Date.now() < deadline) {
-		spawnSync(process.execPath, ['-e', 'setTimeout(()=>{},150)']);
+/**
+ * Frees `port` if this repo is holding it. Returns true when the port is free.
+ *
+ * Residual risk, unclosed on purpose: a PID can be recycled between
+ * `listenersOn` and `kill`, so in principle the kill lands on a different
+ * process. The window is narrowed - the command line is read, and the port
+ * holder re-confirmed, immediately before the kill rather than from the
+ * original listing - but not closed, because no cross-platform way exists to
+ * kill a PID conditional on its identity. For the recycled PID to be killed
+ * it would have to be node *and* have this repo's path on its command line,
+ * which makes the residual case very close to the intended one.
+ *
+ * @param {number} port
+ * @param {{ log: (message: string) => void, error: (message: string) => void }} log
+ */
+export function freePort(port, log = console) {
+	const holders = listenersOn(port);
+	for (const pid of holders) {
+		const name = imageName(pid);
+		// Refuse anything that is not node. A stale vite is ours to clean up; an
+		// unrelated program that happens to hold the port is not, and killing it
+		// would be a nasty surprise.
+		if (!/^node(\.exe)?$/i.test(name)) {
+			log.error(
+				`dev-server: port ${port} is held by PID ${pid} (${name || 'unknown'}), which is not node. ` +
+					`Refusing to kill it - stop it yourself or change the port in vite.config.ts.`
+			);
+			return false;
+		}
+		if (!belongsToThisRepo(pid)) {
+			log.error(
+				`dev-server: port ${port} is held by node PID ${pid}, whose command line does not ` +
+					`mention ${ROOT}. ${port === 5173 ? '5173 is Vite’s default port, so this is ' : ''}` +
+					`probably another project. Refusing to kill it - stop it yourself, or stop this one ` +
+					`and start that one again from here.`
+			);
+			return false;
+		}
+		// Re-confirm the holder after the identity check, to narrow the TOCTOU
+		// window rather than killing on the strength of the original listing.
+		if (!listenersOn(port).includes(pid)) continue;
+		log.log(`dev-server: freeing port ${port} from stale node PID ${pid}`);
+		kill(pid);
 	}
-	if (listenersOn(PORT).length > 0) {
-		console.error(`dev-server: port ${PORT} is still held after 5s. Not starting.`);
-		process.exit(1);
+
+	// Killing is not instant on Windows: the socket lingers briefly after
+	// taskkill returns, and binding too early fails the same way a live server
+	// would.
+	if (holders.length > 0) {
+		const deadline = Date.now() + 5000;
+		while (listenersOn(port).length > 0 && Date.now() < deadline) sleep(150);
+		if (listenersOn(port).length > 0) {
+			log.error(`dev-server: port ${port} is still held after 5s. Not starting.`);
+			return false;
+		}
 	}
+	return true;
 }
 
-const args = MODE === 'dev' ? ['--bypass-lock'] : ['preview', '--bypass-lock'];
-const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', ...args], {
-	stdio: 'inherit',
-	shell: false
-});
-vite.on('exit', (code, signal) => {
-	process.exit(signal ? 1 : (code ?? 0));
-});
+function start(mode) {
+	const port = mode === 'dev' ? 5173 : 4173;
+	if (!freePort(port)) process.exit(1);
+
+	// Absolute, not `node_modules/vite/bin/vite.js`: the command line is what
+	// `belongsToThisRepo` reads on the next run, so it has to name this repo.
+	const viteBin = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
+	const args = mode === 'dev' ? ['--bypass-lock'] : ['preview', '--bypass-lock'];
+	const vite = spawn(process.execPath, [viteBin, ...args], {
+		cwd: ROOT,
+		stdio: 'inherit',
+		shell: false
+	});
+	vite.on('exit', (code, signal) => {
+		process.exit(signal ? 1 : (code ?? 0));
+	});
+}
+
+// Importable for tests; only the direct invocation starts a server.
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+	start(process.argv[2] === 'dev' ? 'dev' : 'preview');
+}
