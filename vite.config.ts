@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite';
 
-import { credits } from './tools/credits-plugin';
+import { credits } from './tools/credits-plugin.ts';
 
 export default defineConfig({
 	plugins: [credits()],
