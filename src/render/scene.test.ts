@@ -23,6 +23,7 @@ import { createMission } from '../core/mission/sequencer';
  */
 // NullEngine has neither a GPU cube texture nor a browser asset transport.
 vi.mock('./environment', () => ({ neutralEnvironment: () => null }));
+vi.mock('./sky/cube', () => ({ bakeCube: () => ({ isReady: () => true }) }));
 vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 	...(await original<object>()),
 	ImportMeshAsync: async (url: string, scene: Scene) => ({ meshes: [new Mesh(url, scene)] })
