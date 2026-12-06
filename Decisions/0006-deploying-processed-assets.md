@@ -57,7 +57,8 @@ not `public/assets/`, for two reasons:
 
 Once David has picked a rung per model and those settings are in `config.ts`,
 `public/compare/` and the `compare.html` page get deleted. A board card tracks
-that so it does not quietly become permanent.
+that so it does not quietly become permanent. (Done 2026-12-06, #13; see
+`Decisions/0008`.)
 
 ## Correction, 2026-12-05 — inputs to this decision that were wrong
 

@@ -86,8 +86,11 @@ the option's title and a hash of the card body, and closes it. Do not edit a
 card's options after it is answered: the hash is how a change is caught.
 
 **Images for cards** go on the `decision-media` branch, never `main`:
-`tools/autonomy/card-image.ts` renders two comparison-page cells into one A|B
-PNG; upload it as the app with the contents API (`branch=decision-media`) and
+`tools/autonomy/game-card.ts` screenshots the real game under two to five URL
+variants (`?stars=a`, `?battle=b`, …) from the same spawn pose and composes
+one labelled A|B PNG. It needs `npm run preview` on :4173. (The comparison
+page and its `card-image.ts` were deleted in #13; both are in git history if an
+asset-rung comparison is ever needed again.) Upload it as the app with the contents API (`branch=decision-media`) and
 link the `raw.githubusercontent.com` URL. The repo is public, so it renders in
 the GitHub mobile app.
 
