@@ -27,14 +27,14 @@ jobs:
       contains(github.event.issue.labels.*.name, 'decision')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: tools/autonomy
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version: 26
       - id: verdict
-        run: node --experimental-strip-types --no-warnings tools/autonomy/verdict.ts
+        run: node --no-warnings tools/autonomy/verdict.ts
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
           COMMENT_BODY: ${{ github.event.comment.body }}
