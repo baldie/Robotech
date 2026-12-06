@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pushOut, sweep } from './proxy';
-import { sdf1Proxies } from './sdf1';
+import { sdf1Proxies, sdf1SealedProxies } from './sdf1';
 import { defaultGrazeTuning } from './graze';
 
 const r = defaultGrazeTuning.radius;
@@ -57,5 +57,20 @@ describe('SDF-1 proxies', () => {
 		}
 		// Just outside the window the chest is still solid.
 		expect(pushOut(sdf1Proxies, { x: -436, y: -60, z: 0 }, r)).not.toBeNull();
+	});
+
+	it('keep the breach shut until it opens, so the chest is solid before the entry phase', () => {
+		for (const [y, z] of [
+			[-20, 0],
+			[-40, -30],
+			[0, 30]
+		] as const) {
+			const result = sweep(sdf1SealedProxies, { x: -300, y, z }, { x: -440, y, z }, r);
+			expect(result.normal).not.toBeNull();
+			// Stopped short of the portal plane, not 8 m into the visible chest.
+			expect(result.position.x).toBeGreaterThan(-436);
+		}
+		// Sealed is the open set plus a plug: nothing else differs.
+		expect(sdf1SealedProxies.slice(0, sdf1Proxies.length)).toEqual(sdf1Proxies);
 	});
 });

@@ -127,8 +127,13 @@ export function lookRotation(forward: Vec3): Quat {
 	return { w: (m10 - m01) / s, x: (m02 + m20) / s, y: (m12 + m21) / s, z: 0.25 * s };
 }
 
+const HULL_PAD = 60;
+const AXES = ['x', 'y', 'z'] as const;
+const insideHull = (p: Vec3, pad = HULL_PAD) =>
+	AXES.every((a) => p[a] > SDF1_HULL.min[a] - pad && p[a] < SDF1_HULL.max[a] + pad);
+
 /** Slab test: does the segment a-b pass through the hull box grown by `pad`? */
-function hitsHull(a: Vec3, b: Vec3, pad = 60): boolean {
+function hitsHull(a: Vec3, b: Vec3, pad = HULL_PAD): boolean {
 	let t0 = 0,
 		t1 = 1;
 	for (const axis of ['x', 'y', 'z'] as const) {
@@ -149,6 +154,72 @@ function hitsHull(a: Vec3, b: Vec3, pad = 60): boolean {
 	return true;
 }
 
+/** Contact must never begin on top of the camera (#64 review). */
+const MIN_SPAWN_DISTANCE = 200;
+
+/**
+ * A waypoint that would sit inside the padded hull box is moved clear of it.
+ * First choice: pull it back towards the player until it clears the box, so it
+ * stays in front of them and in view. If that would leave it closer than
+ * MIN_SPAWN_DISTANCE (the player is admiring the hull close in), or the player
+ * is inside the padding, it leaves through the box face that moves it least
+ * while keeping that distance (#56 and #64 reviews).
+ */
+function clearOfHull(point: Vec3, player: Vec3): Vec3 {
+	if (!insideHull(point)) return point;
+	const margin = 1;
+	const far = (p: Vec3) =>
+		Math.hypot(p.x - player.x, p.y - player.y, p.z - player.z) >= MIN_SPAWN_DISTANCE;
+	if (!insideHull(player)) {
+		let t = Infinity,
+			face: (typeof AXES)[number] = 'x';
+		for (const a of AXES) {
+			const d = player[a] - point[a];
+			let ta = Infinity;
+			if (d > 0) ta = (SDF1_HULL.max[a] + HULL_PAD + margin - point[a]) / d;
+			if (d < 0) ta = (SDF1_HULL.min[a] - HULL_PAD - margin - point[a]) / d;
+			if (ta < t) {
+				t = ta;
+				face = a;
+			}
+		}
+		const pulled = add(
+			point,
+			scale({ x: player.x - point.x, y: player.y - point.y, z: player.z - point.z }, t)
+		);
+		if (far(pulled)) return pulled;
+		// Too close: slide it across the face it came out of, away from the
+		// player, until it is MIN_SPAWN_DISTANCE off. Both waypoints then sit on
+		// the same outside plane, so the stretch between them cannot cut a corner
+		// of the hull. Left stays left, right stays right.
+		const h = Math.abs(pulled[face] - player[face]);
+		const reach = Math.sqrt(Math.max(0, MIN_SPAWN_DISTANCE ** 2 - h * h)) + margin;
+		const side = { x: pulled.x - player.x, y: pulled.y - player.y, z: pulled.z - player.z };
+		side[face] = 0;
+		let len = Math.hypot(side.x, side.y, side.z);
+		if (len < 1e-6) {
+			side[face === 'y' ? 'x' : 'y'] = 1;
+			len = 1;
+		}
+		const slid = { ...pulled };
+		for (const a of AXES) if (a !== face) slid[a] = player[a] + (side[a] / len) * reach;
+		return slid;
+	}
+	const exits: { at: Vec3; move: number }[] = [];
+	for (const a of AXES) {
+		for (const [edge, out] of [
+			[SDF1_HULL.min[a] - HULL_PAD - margin, -1],
+			[SDF1_HULL.max[a] + HULL_PAD + margin, 1]
+		] as const) {
+			exits.push({ at: { ...point, [a]: edge }, move: (edge - point[a]) * out });
+		}
+	}
+	exits.sort((x, y) => x.move - y.move);
+	// Every face exit lies on the box surface; at least one is far from any
+	// player near the box (the box is 1,330 m tall), so this always finds one.
+	return (exits.find((e) => far(e.at)) ?? exits[0]!).at;
+}
+
 /**
  * The intruder's waypoints. It appears ahead and to the right of wherever the
  * player is looking, crosses to the left (beat 5), then runs for the breach
@@ -166,8 +237,8 @@ export function intruderRoute(player: PlayerPose, breach: Breach = SDF1_BREACH):
 	const up = rotateVector(q, { x: 0, y: 1, z: 0 });
 	const at = (f: number, r: number, u: number) =>
 		add(add(add(p, scale(fwd, f)), scale(right, r)), scale(up, u));
-	const start = at(420, 240, 40);
-	const cross = at(480, -240, 10);
+	const start = clearOfHull(at(420, 240, 40), p);
+	const cross = clearOfHull(at(480, -240, 10), p);
 	const { center: c, normal: n } = breach;
 	const approach = add(c, scale(n, 500));
 	const route = [start, cross];

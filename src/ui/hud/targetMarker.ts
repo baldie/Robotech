@@ -20,7 +20,12 @@ export interface Placement {
 	angle: number;
 }
 
-export function placeMarker(target: Projected, inset = 0.06): Placement {
+/**
+ * `aspect` is the viewport's width over its height: the edge point is found in
+ * normalised coordinates, but the arrow's heading must be measured in pixels or
+ * it drifts up to ~30 degrees off on a wide or portrait screen.
+ */
+export function placeMarker(target: Projected, aspect = 1, inset = 0.06): Placement {
 	const edge = 1 - inset;
 	if (!target.behind && Math.abs(target.x) <= edge && Math.abs(target.y) <= edge) {
 		return { kind: 'box', x: (target.x + 1) / 2, y: (1 - target.y) / 2, angle: 0 };
@@ -39,7 +44,7 @@ export function placeMarker(target: Projected, inset = 0.06): Placement {
 		kind: 'arrow',
 		x: (ex + 1) / 2,
 		y: (1 - ey) / 2,
-		angle: (Math.atan2(-ey, ex) * 180) / Math.PI
+		angle: (Math.atan2(-ey, ex * aspect) * 180) / Math.PI
 	};
 }
 
@@ -56,7 +61,7 @@ export function createTargetMarker(parent: HTMLElement) {
 				marker.hidden = true;
 				return;
 			}
-			const place = placeMarker(target);
+			const place = placeMarker(target, window.innerWidth / Math.max(1, window.innerHeight));
 			marker.hidden = false;
 			if (kind !== place.kind) {
 				kind = place.kind;

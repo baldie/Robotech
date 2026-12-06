@@ -3,8 +3,8 @@ import { Engine } from '@babylonjs/core/Engines/engine';
 import { advance, createAccumulator, STEP_MS } from './core/loop';
 import { defaultTuning, type FlightState } from './core/flight/model';
 import { createArcadeModel } from './core/flight/arcade';
-import { createGraze, defaultGrazeTuning } from './core/collision/graze';
-import { sdf1Proxies } from './core/collision/sdf1';
+import { createGraze, defaultGrazeTuning, type Graze } from './core/collision/graze';
+import { sdf1Proxies, sdf1SealedProxies } from './core/collision/sdf1';
 import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chase';
 import { createFlightInput } from './render/devices/flightInput';
 import { createScene } from './render/scene';
@@ -56,7 +56,11 @@ const game = await createScene(engine, overlay?.progress).catch((error: unknown)
 loading.remove();
 overlay?.ready();
 const grazeTuning = { ...defaultGrazeTuning };
-const collide = createGraze(sdf1Proxies, grazeTuning);
+const collideSealed = createGraze(sdf1SealedProxies, grazeTuning);
+const collideOpen = createGraze(sdf1Proxies, grazeTuning);
+// The breach notch is solid until the intruder has gone in (#57 review).
+const collide: Graze = (before, after, dtMs) =>
+	(mission.phase === 'entry' ? collideOpen : collideSealed)(before, after, dtMs);
 const graze = createGrazeFeedback(game.scene, sdf1Proxies, grazeTuning);
 const frame = createReadySignal(window);
 const input = createFlightInput(canvas);

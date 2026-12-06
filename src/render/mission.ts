@@ -16,7 +16,7 @@ export interface MissionView {
 	update(previous: MissionState, current: MissionState, alpha: number): void;
 	/** Where the HUD marker should point, projected with the last rendered camera. */
 	markerTarget(state: MissionState): Projected | null;
-	/** Settles once the intruder model has loaded. Loading starts on the first update. */
+	/** Settles once the intruder model has loaded and its shaders compiled. Loading starts on the first update. */
 	readonly loaded: Promise<void>;
 }
 
@@ -45,7 +45,13 @@ export function createMissionView(scene: Scene): MissionView {
 			startLoad = () => undefined;
 			ImportMeshAsync('/assets/meltrandi/slice/scene.gltf', scene).then((result) => {
 				result.meshes[0]!.parent = align;
-				resolve();
+				// Compile its shaders now, while it is still hidden, so the first
+				// frame of contact does not stall on them (#56 review). Babylon
+				// caches the compiled effects, so the real draw reuses them.
+				const compiling = result.meshes.flatMap((mesh) =>
+					mesh.material ? [mesh.material.forceCompilationAsync(mesh).catch(() => undefined)] : []
+				);
+				void Promise.all(compiling).then(() => resolve());
 			}, reject);
 		};
 	});

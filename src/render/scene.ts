@@ -8,6 +8,7 @@ import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { neutralEnvironment } from './environment';
 import { createMissionView, type MissionView } from './mission';
+import { createBattle } from './battle';
 import { createStars } from './sky';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
@@ -69,6 +70,7 @@ export async function createScene(
 	);
 	// Bake the sky while the models download: it is synchronous main-thread work.
 	createStars(scene);
+	createBattle(scene);
 	const [hero, carrier] = await loading;
 	const aircraft = hero!.meshes[0]!;
 	// The authored fighter faces -Z in the loaded scene; flight advances along +Z.
