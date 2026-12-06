@@ -107,6 +107,9 @@ export function thrustTarget(throttle: number, boost: boolean): number {
 	return Math.max(0, Math.min(1, throttle)) * THROTTLE_THRUST;
 }
 
+/** Seconds for the plume (and the engine sound) to spool toward a new thrust. */
+export const SPOOL_SECONDS = 0.18;
+
 /** Eases thrust toward its target with time constant `tau` seconds, so the plume spools rather than snaps. */
 export function stepThrust(current: number, target: number, dtMs: number, tau: number): number {
 	const blend = tau > 0 ? -Math.expm1(-dtMs / 1000 / tau) : 1;
@@ -140,9 +143,19 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 	return t * t * (3 - 2 * t);
 }
 
+/**
+ * How hard the boost-only nozzles burn at craft thrust `thrust`, 0-1: dark on
+ * the throttle alone, lit as boost takes thrust past it. The afterburner sound
+ * (#92) follows this too, so what you see and what you hear agree.
+ */
+export function afterburnerLevel(thrust: number): number {
+	const t = Math.max(0, Math.min(1, thrust));
+	return t * smoothstep(THROTTLE_THRUST + 0.03, BOOST_THRUST, t);
+}
+
 /** How hard a nozzle in `group` burns at craft thrust `thrust`. */
 function groupThrust(thrust: number, group: NozzleGroup): number {
-	if (group === 'boost') return thrust * smoothstep(THROTTLE_THRUST + 0.03, BOOST_THRUST, thrust);
+	if (group === 'boost') return afterburnerLevel(thrust);
 	if (group === 'vernier') return thrust * 0.55;
 	return thrust;
 }

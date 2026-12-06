@@ -11,6 +11,7 @@ import { createFlightInput } from './render/devices/flightInput';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { startMusic } from './ui/music';
+import { createEngineAudio } from './ui/engineAudio';
 import { createReadySignal } from './ui/ready';
 import {
 	createMission,
@@ -51,7 +52,8 @@ const intro = introEnabled(location.search);
 // camera and ?lean=<deg> sets the model's lean, until David answers the card.
 const rollLook = pickRoll(location.search);
 const maxLean = (rollLook.leanDeg * Math.PI) / 180;
-const playMusic = startMusic(music, { onLaunch: intro });
+const engineSound = createEngineAudio(location.search);
+const playMusic = startMusic(music, { onLaunch: intro, sfx: engineSound });
 // A click on the overlay moves focus to <body>; flight keys listen on the
 // canvas, so hand focus back as the craft launches (#66 review).
 const overlay = intro
@@ -196,6 +198,7 @@ engine.runRenderLoop(() => {
 	// The catapult stroke runs at full burner; the deck idles at the throttle.
 	const thrust =
 		opening?.phase === 'launch' ? BOOST_THRUST : thrustTarget(input.throttle, boosting);
+	engineSound.update(thrust, dt);
 	game.render(
 		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
 		graze.frame(camera, dt),

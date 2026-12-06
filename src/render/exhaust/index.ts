@@ -22,6 +22,7 @@ import type { Nozzle, NozzleGroup } from '../../core/exhaust/nozzles';
 import {
 	DIAMOND_SLOTS,
 	plumeShape,
+	SPOOL_SECONDS,
 	stepThrust,
 	type BurnerLook,
 	type CraftPlume,
@@ -33,8 +34,6 @@ import { WORLD_GROUP } from '../groups';
 const GROUPS: readonly NozzleGroup[] = ['main', 'boost', 'vernier'];
 /** Body, exit glow, then the diamonds. */
 const SLOTS = 2 + DIAMOND_SLOTS;
-/** Seconds for the plume to spool toward a new thrust. */
-const SPOOL = 0.18;
 
 const vertex = /* glsl */ `
 precision highp float;
@@ -292,7 +291,7 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 					return thrust;
 				},
 				drive(target, dtMs) {
-					const next = stepThrust(thrust, target, dtMs, SPOOL);
+					const next = stepThrust(thrust, target, dtMs, SPOOL_SECONDS);
 					if (next === thrust) return;
 					thrust = next;
 					reshape();

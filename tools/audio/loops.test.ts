@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import {
+	crossfadeLoop,
+	grainLoop,
+	parseWav,
+	seamScore,
+	withGuards,
+	wavFloat32,
+	type Pcm
+} from './loops';
+
+/** Seeded white noise, so the tests are deterministic. */
+function noise(frames: number, seed = 1): Float32Array {
+	const out = new Float32Array(frames);
+	let s = seed;
+	for (let i = 0; i < frames; i++) {
+		s = (s * 1664525 + 1013904223) >>> 0;
+		out[i] = s / 2 ** 31 - 1;
+	}
+	return out;
+}
+
+/** Noise through a one-pole low-pass: band-limited like a jet roar, so a seam jump stands out. */
+function roar(frames: number, seed = 1): Float32Array {
+	const n = noise(frames, seed);
+	let y = 0;
+	return n.map((x) => (y += 0.05 * (x - y)));
+}
+
+function rms(x: Float32Array): number {
+	return Math.sqrt(x.reduce((a, v) => a + v * v, 0) / x.length);
+}
+
+const pcm = (...channels: Float32Array[]): Pcm => ({ rate: 1000, channels });
+
+describe('crossfadeLoop', () => {
+	it('shortens by the fade and wraps continuously: the last frame is followed by the one after it in the source', () => {
+		const x = Float32Array.from({ length: 100 }, (_, i) => i);
+		const out = crossfadeLoop(pcm(x), 10).channels[0]!;
+		expect(out.length).toBe(90);
+		// Past the fade the source is untouched.
+		expect([...out.slice(10)]).toEqual([...x.slice(10, 90)]);
+		// The fade starts as the source tail, which continues from the loop's last frame.
+		expect(Math.abs(out[0]! - x[90]!)).toBeLessThan(0.5);
+		expect(out[89]).toBe(x[89]);
+	});
+
+	it('removes a seam click that the raw loop has', () => {
+		const x = roar(4000);
+		x.fill(0.8, 3990); // a jump at the very end
+		expect(seamScore(pcm(x), 0, 4000)).toBeGreaterThan(3);
+		const out = crossfadeLoop(pcm(x), 400);
+		expect(seamScore(out, 0, out.channels[0]!.length)).toBeLessThan(2);
+	});
+});
+
+describe('grainLoop', () => {
+	const source = roar(3000, 7);
+	const options = { from: 500, to: 2500, grain: 200, hops: 20, seed: 3 };
+
+	it('is hops half-grains long, deterministic per seed, and keeps the level', () => {
+		const a = grainLoop(pcm(source), options).channels[0]!;
+		const b = grainLoop(pcm(source), options).channels[0]!;
+		expect(a.length).toBe(2000);
+		expect([...a]).toEqual([...b]);
+		expect(rms(a) / rms(source.subarray(500, 2500))).toBeGreaterThan(0.8);
+		expect(rms(a) / rms(source.subarray(500, 2500))).toBeLessThan(1.25);
+	});
+
+	it('loops without a click', () => {
+		const out = grainLoop(pcm(source), options);
+		expect(seamScore(out, 0, 2000)).toBeLessThan(2);
+	});
+
+	it('uses the same offsets for every channel, so the stereo image holds', () => {
+		const out = grainLoop(pcm(source, source), options);
+		expect([...out.channels[1]!]).toEqual([...out.channels[0]!]);
+	});
+
+	it('rejects a region shorter than a grain', () => {
+		expect(() => grainLoop(pcm(source), { ...options, from: 0, to: 100 })).toThrow();
+	});
+});
+
+describe('withGuards', () => {
+	it('pads the loop with its own tail before and head after, so loop points can drift by up to the guard', () => {
+		const x = Float32Array.from({ length: 10 }, (_, i) => i);
+		const { pcm: out, start, end } = withGuards(pcm(x), 3);
+		expect([...out.channels[0]!]).toEqual([7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2]);
+		expect([start, end]).toEqual([3, 13]);
+	});
+});
+
+describe('seamScore', () => {
+	it('is near 1 for a whole number of sine cycles and large for a jump', () => {
+		const sine = Float32Array.from({ length: 1000 }, (_, i) =>
+			Math.sin((2 * Math.PI * 5 * i) / 1000)
+		);
+		expect(seamScore(pcm(sine), 0, 1000)).toBeLessThan(1.5);
+		expect(seamScore(pcm(sine), 0, 980)).toBeGreaterThan(3);
+	});
+});
+
+describe('wav round trip', () => {
+	it('writes 32-bit float and reads it back', () => {
+		const x = Float32Array.from([0, 0.5, -0.25, 1]);
+		const back = parseWav(wavFloat32({ rate: 48000, channels: [x, x] }));
+		expect(back.rate).toBe(48000);
+		expect([...back.channels[1]!]).toEqual([...x]);
+	});
+});

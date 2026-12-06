@@ -49,11 +49,16 @@ These are the attribution lines the authors supplied, verbatim.
 |---|---|---|---|
 | Battle Stations | TRONELAS MUSICA (file metadata) | **Unspecified — not cleared** | User-supplied recording |
 | Placeholder sound effects | This project | n/a | Synthesised — `assets/audio/placeholder/README.md` |
+| Jet engine and afterburner (`assets/audio/sfx/`) | David (recorded/sourced by the project owner) | **Unspecified — source not recorded** | User-supplied WAV masters; the shipped loops are derived from them by `npm run audio:sfx` |
 
 "Unspecified" above means exactly that: nobody has established what licence
 the startup music carries, and bundling it into the deployed build (see
 `src/ui/music.ts`) has not changed that. Nothing in this repo should be read as
 clearing it. Only David can resolve it, from where the file came from.
+
+The same goes for the two engine recordings: David supplied them, and where
+they came from is not recorded yet. If they are from a sound library, its name
+and licence belong in the table above.
 
 The placeholder sounds were generated from oscillators and filtered noise by a
 script in this repo. No sample libraries, no recordings, nothing from Macross

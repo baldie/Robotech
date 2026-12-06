@@ -1,0 +1,211 @@
+/**
+ * Seamless loops for the engine sounds (#92). Pure functions over PCM, so they
+ * can be tested without ffmpeg; tools/audio/encode-sfx.ts does the file work.
+ *
+ * Everything here makes a derived copy. David's WAV masters are never written.
+ */
+
+/** Planar PCM, -1..1 per sample. */
+export interface Pcm {
+	readonly rate: number;
+	readonly channels: readonly Float32Array[];
+}
+
+const frames = (pcm: Pcm) => pcm.channels[0]?.length ?? 0;
+
+/**
+ * Loops `pcm` by crossfading its last `fade` frames into its first, equal power
+ * (the content is broadband roar, which is uncorrelated across the fade). The
+ * result is `fade` frames shorter, and its last frame is followed, in the
+ * source, by the one its first frame starts from, so the wrap is continuous by
+ * construction.
+ */
+export function crossfadeLoop(pcm: Pcm, fade: number): Pcm {
+	const n = frames(pcm);
+	if (fade <= 0 || 2 * fade > n) throw new Error(`fade ${fade} does not fit ${n} frames`);
+	const length = n - fade;
+	return {
+		rate: pcm.rate,
+		channels: pcm.channels.map((x) => {
+			const out = x.slice(0, length);
+			for (let i = 0; i < fade; i++) {
+				const t = ((i + 0.5) / fade) * (Math.PI / 2);
+				out[i] = x[i]! * Math.sin(t) + x[length + i]! * Math.cos(t);
+			}
+			return out;
+		})
+	};
+}
+
+export interface GrainOptions {
+	/** First source frame grains may start from. */
+	readonly from: number;
+	/** Grains end at or before this frame. */
+	readonly to: number;
+	/** Grain length in frames; grains overlap by half. */
+	readonly grain: number;
+	/** Grains in the loop; the loop is hops * grain / 2 frames. */
+	readonly hops: number;
+	readonly seed: number;
+}
+
+/** Small seeded PRNG (mulberry32), 0..1. */
+function random(seed: number): () => number {
+	let a = seed >>> 0;
+	return () => {
+		a = (a + 0x6d2b79f5) >>> 0;
+		let t = a;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+/**
+ * Builds a loop from a short steady stretch of a one-shot (the afterburner's
+ * sustain is about half a second). Grains taken from seeded random points in
+ * [from, to) are overlap-added on a circle with a sine window, which keeps the
+ * power constant for uncorrelated content and makes the wrap seamless. Random
+ * offsets keep the result from repeating at the grain rate.
+ */
+export function grainLoop(pcm: Pcm, { from, to, grain, hops, seed }: GrainOptions): Pcm {
+	if (to - from < grain) throw new Error(`region ${from}..${to} is shorter than a grain`);
+	if (grain % 2 || hops < 2) throw new Error('grain must be even and hops at least 2');
+	const hop = grain / 2;
+	const length = hops * hop;
+	const next = random(seed);
+	const offsets = Array.from({ length: hops }, () =>
+		Math.floor(from + next() * (to - from - grain + 1))
+	);
+	const window = Float32Array.from({ length: grain }, (_, n) =>
+		Math.sin((Math.PI * (n + 0.5)) / grain)
+	);
+	return {
+		rate: pcm.rate,
+		channels: pcm.channels.map((x) => {
+			const out = new Float32Array(length);
+			offsets.forEach((offset, k) => {
+				for (let n = 0; n < grain; n++) out[(k * hop + n) % length]! += x[offset + n]! * window[n]!;
+			});
+			return out;
+		})
+	};
+}
+
+/**
+ * Wraps a loop in `guard` frames of itself either side, and says where the
+ * loop sits. A decoder that leaves encoder priming in shifts every sample by
+ * the same few milliseconds; with the guards the loop points still land on
+ * continuous audio, so it stays seamless and only its phase moves.
+ */
+export function withGuards(pcm: Pcm, guard: number): { pcm: Pcm; start: number; end: number } {
+	const n = frames(pcm);
+	if (guard > n) throw new Error('guard longer than the loop');
+	return {
+		pcm: {
+			rate: pcm.rate,
+			channels: pcm.channels.map((x) => {
+				const out = new Float32Array(n + 2 * guard);
+				out.set(x.subarray(n - guard), 0);
+				out.set(x, guard);
+				out.set(x.subarray(0, guard), guard + n);
+				return out;
+			})
+		},
+		start: guard,
+		end: guard + n
+	};
+}
+
+/**
+ * How much the loop seam in [start, end) stands out: the largest second
+ * difference within a few frames of the wrap, over the 99.9th percentile of
+ * second differences elsewhere in the loop. A click is a spike in exactly
+ * that measure; about 1 or below is inaudible.
+ */
+export function seamScore(pcm: Pcm, start: number, end: number): number {
+	const length = end - start;
+	const near = 4;
+	let seam = 0;
+	const rest: number[] = [];
+	for (const x of pcm.channels) {
+		const at = (i: number) => x[start + ((i + length) % length)]!;
+		for (let i = 0; i < length; i++) {
+			const d2 = Math.abs(at(i + 1) - 2 * at(i) + at(i - 1));
+			const fromSeam = Math.min(i, length - 1 - i);
+			if (fromSeam <= near) seam = Math.max(seam, d2);
+			else rest.push(d2);
+		}
+	}
+	rest.sort((a, b) => a - b);
+	const reference = rest[Math.floor(rest.length * 0.999)] ?? 0;
+	return reference > 0 ? seam / reference : seam > 0 ? Infinity : 0;
+}
+
+/** Reads 16-bit PCM or 32-bit float WAV (plain or WAVE_FORMAT_EXTENSIBLE). */
+export function parseWav(bytes: Uint8Array): Pcm {
+	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+	const tag = (at: number) => String.fromCharCode(...bytes.subarray(at, at + 4));
+	if (tag(0) !== 'RIFF' || tag(8) !== 'WAVE') throw new Error('not a WAV file');
+	let format = 0,
+		count = 0,
+		rate = 0,
+		bits = 0;
+	let data: DataView | null = null;
+	for (let at = 12; at + 8 <= bytes.length;) {
+		const size = view.getUint32(at + 4, true);
+		if (tag(at) === 'fmt ') {
+			format = view.getUint16(at + 8, true);
+			count = view.getUint16(at + 10, true);
+			rate = view.getUint32(at + 12, true);
+			bits = view.getUint16(at + 22, true);
+			if (format === 0xfffe) format = view.getUint16(at + 32, true);
+		} else if (tag(at) === 'data') {
+			data = new DataView(bytes.buffer, bytes.byteOffset + at + 8, size);
+		}
+		at += 8 + size + (size & 1);
+	}
+	if (!data) throw new Error('WAV has no data chunk');
+	const float = format === 3 && bits === 32;
+	if (!float && !(format === 1 && bits === 16)) {
+		throw new Error(`unsupported WAV: format ${format}, ${bits} bits`);
+	}
+	const width = bits / 8;
+	const n = Math.floor(data.byteLength / width / count);
+	const channels = Array.from({ length: count }, () => new Float32Array(n));
+	for (let i = 0; i < n; i++) {
+		for (let c = 0; c < count; c++) {
+			const at = (i * count + c) * width;
+			channels[c]![i] = float ? data.getFloat32(at, true) : data.getInt16(at, true) / 32768;
+		}
+	}
+	return { rate, channels };
+}
+
+/** Interleaved 32-bit float WAV, so nothing is requantised before the encoder. */
+export function wavFloat32(pcm: Pcm): Uint8Array {
+	const count = pcm.channels.length;
+	const n = frames(pcm);
+	const bytes = new Uint8Array(44 + n * count * 4);
+	const view = new DataView(bytes.buffer);
+	const tag = (at: number, s: string) =>
+		[...s].forEach((ch, i) => (bytes[at + i] = ch.charCodeAt(0)));
+	tag(0, 'RIFF');
+	view.setUint32(4, bytes.length - 8, true);
+	tag(8, 'WAVE');
+	tag(12, 'fmt ');
+	view.setUint32(16, 16, true);
+	view.setUint16(20, 3, true);
+	view.setUint16(22, count, true);
+	view.setUint32(24, pcm.rate, true);
+	view.setUint32(28, pcm.rate * count * 4, true);
+	view.setUint16(32, count * 4, true);
+	view.setUint16(34, 32, true);
+	tag(36, 'data');
+	view.setUint32(40, n * count * 4, true);
+	for (let i = 0; i < n; i++) {
+		for (let c = 0; c < count; c++)
+			view.setFloat32(44 + (i * count + c) * 4, pcm.channels[c]![i]!, true);
+	}
+	return bytes;
+}

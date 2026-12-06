@@ -5,6 +5,8 @@ import { startMusic } from './music';
 class FakeAudio {
 	static instances: FakeAudio[] = [];
 	static allow = false;
+	/** Set to fail play() the way a broken or missing file does. */
+	static broken = false;
 	src = '';
 	loop = false;
 	muted = false;
@@ -18,6 +20,7 @@ class FakeAudio {
 	}
 	play() {
 		this.plays++;
+		if (FakeAudio.broken) return Promise.reject(new DOMException('no source', 'NotSupportedError'));
 		if (!FakeAudio.allow) {
 			return Promise.reject(new DOMException('no gesture', 'NotAllowedError'));
 		}
@@ -40,6 +43,7 @@ describe('startMusic', () => {
 	beforeEach(() => {
 		FakeAudio.instances = [];
 		FakeAudio.allow = false;
+		FakeAudio.broken = false;
 		win = new EventTarget();
 		vi.stubGlobal('Audio', FakeAudio);
 		vi.stubGlobal('window', win);
@@ -88,5 +92,54 @@ describe('startMusic', () => {
 		win.dispatchEvent(new Event('click'));
 		await settle();
 		expect(audio.plays).toBe(2);
+	});
+	it('starts and mutes the sound effects with the music: one gesture, one mute button', async () => {
+		const button = fakeButton();
+		const calls: string[] = [];
+		const sfx = {
+			resume: () => calls.push('resume'),
+			setMuted: (muted: boolean) => calls.push(muted ? 'mute' : 'unmute')
+		};
+		const play = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx });
+		expect(calls).toEqual([]);
+		FakeAudio.allow = true;
+		play();
+		await settle();
+		expect(calls).toEqual(['resume']);
+		button.dispatchEvent(new Event('click'));
+		button.dispatchEvent(new Event('click'));
+		expect(calls).toEqual(['resume', 'mute', 'unmute']);
+	});
+
+	it('keeps the button working for the sound effects when the music file fails (#102 review)', async () => {
+		const button = fakeButton();
+		const calls: string[] = [];
+		const sfx = {
+			resume: () => calls.push('resume'),
+			setMuted: (muted: boolean) => calls.push(muted ? 'mute' : 'unmute')
+		};
+		FakeAudio.broken = true;
+		const play = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx });
+		play();
+		await settle();
+		expect(button.disabled).toBe(false);
+		expect(button.textContent).toBe('Mute sound');
+		const plays = FakeAudio.instances[0]!.plays;
+		button.dispatchEvent(new Event('click'));
+		expect(calls).toEqual(['resume', 'mute']);
+		expect(button.textContent).toBe('Unmute sound');
+		button.dispatchEvent(new Event('click'));
+		expect(calls).toEqual(['resume', 'mute', 'unmute']);
+		expect(FakeAudio.instances[0]!.plays).toBe(plays);
+	});
+
+	it('still disables the button when the music fails and there are no sound effects', async () => {
+		const button = fakeButton();
+		FakeAudio.broken = true;
+		const play = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true });
+		play();
+		await settle();
+		expect(button.disabled).toBe(true);
+		expect(button.textContent).toBe('Music unavailable');
 	});
 });
