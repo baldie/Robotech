@@ -1,6 +1,7 @@
 // The distant battle (thin-slice spec beat 2): a VFX fake on a camera-relative
 // shell, never something you can fly to. This file is the seeded layout, kept
 // free of Babylon so it can be tested in node; index.ts turns it into meshes.
+import { SUN_DIRECTION } from '../lighting/looks';
 import { seededRandom } from '../sky/starfield';
 
 /**
@@ -93,11 +94,11 @@ export const BEAM_HALF_WIDTH: readonly [number, number] = [1.1, 1.4];
 
 /**
  * Which way the battle is lit from: a world direction toward the light. It is
- * the scene's `key` light in src/render/scene.ts, which already puts the cruiser
- * hulls' lit band on top. Explosions dissolve away from it into a crescent that
- * faces it. The lighting pass (#77) should move this with its sun.
+ * the sun of the lighting pass (#77, src/render/lighting/looks.ts), which also
+ * puts the cruiser hulls' lit band on top. Explosions dissolve away from it
+ * into a crescent that faces it. Derived, not copied, so the two never drift.
  */
-export const BATTLE_LIGHT: Vec3 = normalize([0.7, 1, -0.45]);
+export const BATTLE_LIGHT: Vec3 = SUN_DIRECTION;
 
 /**
  * The explosion's dissolve: a hole centred just past the rim on the side away

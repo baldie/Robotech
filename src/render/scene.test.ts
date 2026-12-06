@@ -23,7 +23,7 @@ import { BACKDROP_GROUP, WORLD_GROUP } from './groups';
  * text instead.
  */
 // NullEngine has neither a GPU cube texture nor a browser asset transport.
-vi.mock('./environment', () => ({ neutralEnvironment: () => null }));
+vi.mock('./environment', () => ({ neutralEnvironment: () => null, environmentCube: () => null }));
 vi.mock('./sky/cube', () => ({ bakeCube: () => ({ isReady: () => true }) }));
 /** Set by a test to stand in for the glTF loader's file requests. */
 const loader = vi.hoisted(() => ({

@@ -1,6 +1,7 @@
 // The painted backdrop behind the stars, baked once at load into a small cube
 // map: zero downloaded bytes and one texture sample per pixel at run time.
 // Kept free of Babylon so it can be tested in node.
+import { SUN_DIRECTION } from '../lighting/looks';
 import { BAND_NORMAL, seededRandom } from './starfield';
 
 export type Backdrop = 'nebula' | 'navy';
@@ -8,8 +9,8 @@ type Rgb = [number, number, number];
 
 /** The scene's clear colour; the nebula's empty sky matches look A exactly. */
 export const SPACE: Readonly<Rgb> = [0.022, 0.041, 0.073];
-/** Where the key light comes from in scene.ts; the navy look brightens toward it. */
-const KEY_LIGHT = normalize([0.7, 1, -0.45]);
+/** The navy look brightens toward the sun. */
+const KEY_LIGHT = SUN_DIRECTION;
 
 function normalize(v: Rgb): Rgb {
 	const l = Math.hypot(v[0], v[1], v[2]);
