@@ -10,17 +10,17 @@
 
 #### Queadluun-Rau ships as a chrome mirror - dropped specularGlossiness map
 <!-- id: task-1796496251321-0 -->
-Found by the Task 7 comparison page â€” the first defect in this project that
+Found by the Task 7 comparison page — the first defect in this project that
 only a human-visible render could have caught. Confirmed independently against
 the committed shipping asset, not just a candidate.
 
 `public/assets/meltrandi/slice/scene.gltf` has one material, using
 `KHR_materials_pbrSpecularGlossiness` with `specularFactor [1,1,1]` and
 `glossinessFactor 1`. The source material also carries a
-`specularGlossinessTexture` that varies those per pixel â€” and
+`specularGlossinessTexture` that varies those per pixel — and
 `keepMaps: ['baseColor']` in `tools/assets/config.ts` drops it. With the map
 gone the constants apply to the entire mech: energy conservation makes diffuse
-â‰ˆ albedo Ã— (1 âˆ’ specular) â‰ˆ 0, so the base colour contributes nothing and the
+≈ albedo × (1 − specular) ≈ 0, so the base colour contributes nothing and the
 surface is a pure mirror. **In a scene with no environment texture it renders
 solid black.**
 
@@ -38,7 +38,7 @@ Three ways out, in my order of preference:
 | Also fixes | this model | this model | drops a deprecated glTF extension |
 | Risk | none | picking numbers by eye is David's channel, not mine | conversion artefacts, needs the same human eye |
 
-**Recommendation: keep the map** for this model â€” the headroom is there, and it
+**Recommendation: keep the map** for this model — the headroom is there, and it
 is the only option that does not substitute someone's judgement for the
 author's. Then consider the metallic-roughness conversion separately, because
 `KHR_materials_pbrSpecularGlossiness` is archived in glTF and only the hero and
@@ -46,7 +46,7 @@ this model use it.
 
 Not fixed inside Task 7: the task was the comparison page, and changing how
 materials are processed alters how all four models look, which is David's
-channel per `CONSTITUTION.md` Â§7. The right move is to fix it and put it on the
+channel per `CONSTITUTION.md` §7. The right move is to fix it and put it on the
 comparison page beside the current version.
 
 Related: the environment-texture card, which is the other half of this.
@@ -86,7 +86,7 @@ asset pipeline plan.
 **Discharged for the asset pipeline and the comparison page.** Ruling 2 said
 decoders must be local, never CDN. `tools/assets/decoders.ts` copies the six
 decoder files out of the installed `@babylonjs/core` package into
-`public/decoders/` (801,717 bytes) â€” they are the exact files the CDN serves,
+`public/decoders/` (801,717 bytes) — they are the exact files the CDN serves,
 so this is a path change, not a substitution. The comparison page both
 configures the local path *and* installs a guard that refuses an off-origin
 decoder fetch, which it exercises at boot: 139 resources loaded, zero
@@ -101,7 +101,7 @@ comparison page. The game will meet it too unless it also replaces the default
 loading screen.
 
 **Closing this card also requires** promoting `@babylonjs/loaders` from a
-devDependency to a real dependency â€” the game needs the glTF loader at runtime,
+devDependency to a real dependency — the game needs the glTF loader at runtime,
 and it is currently only installed for the pipeline's tests.
 
 #### Hero skeleton may not render on low-end GPUs (90 bones)
@@ -163,17 +163,17 @@ it comes out. Recorded as a card because a review tool left in the tree becomes
 permanent by default.
 
 **Delete:**
-- `public/compare/` â€” 151 files, ~31 MB of candidate glTF plus the viewer
+- `public/compare/` — 151 files, ~31 MB of candidate glTF plus the viewer
   bundle.
-- `public/compare.html` â€” the hand-written page.
-- `src/compare/viewer.ts` â€” ~700 lines of browser code that nothing else
+- `public/compare.html` — the hand-written page.
+- `src/compare/viewer.ts` — ~700 lines of browser code that nothing else
   imports.
-- `tools/assets/compare/` â€” the builder, the deviation engine and their tests.
+- `tools/assets/compare/` — the builder, the deviation engine and their tests.
 - The `assets:compare` script in `package.json`, and the `public/compare/`
   entries in `.prettierignore` and `eslint.config.js`.
 
 **Keep:**
-- `public/decoders/` and `tools/assets/decoders.ts` â€” deliberately outside
+- `public/decoders/` and `tools/assets/decoders.ts` — deliberately outside
   `public/compare/` so they survive this deletion. They are the local-decoder
   fix the game needs; see `task-1796451762198-7`.
 - Whatever rung David picks, written into `tools/assets/config.ts`.
@@ -183,7 +183,7 @@ than copy-pasting it later: `configureDecoders` and the procedural
 `neutralEnvironment` are both game-relevant, and the environment one is tied to
 the card about PBR metals rendering black. Note that `configureDecoders`
 installs a global `Tools.ScriptPreprocessUrl` that *throws* on an unexpected
-script URL â€” correct for a review page where a failed cell is the right
+script URL — correct for a review page where a failed cell is the right
 outcome, wrong for the game, where it would break play. Adapt, do not copy.
 
 Deleting `public/compare/` does not reclaim the git history it occupies. That
@@ -199,13 +199,13 @@ with `assets` being inserted by the asset pipeline's Task 8). There is no
 
 Why it matters: the asset pipeline is about to start committing generated output
 to the repo (`Decisions/0006`). The guarantee that makes that safe is that the
-committed bytes are what the pipeline actually produces â€” which is only checked
+committed bytes are what the pipeline actually produces — which is only checked
 if something checks it. A workflow running `npm run ci` plus
 `git diff --exit-code public/assets` on every push would hold that line for free.
 
-Not urgent, and deliberately not folded into the pipeline plan â€” that plan ships
+Not urgent, and deliberately not folded into the pipeline plan — that plan ships
 a working command, and wiring CI is its own small piece of work. Flagged under
-`CONSTITUTION.md` Â§7: dependency and build hygiene is the agent channel to
+`CONSTITUTION.md` §7: dependency and build hygiene is the agent channel to
 report, and David should not have to notice this one himself.
 
 #### Babylon test shims leak across test files once src/render has tests
@@ -217,7 +217,7 @@ restores them: `globalThis.XMLHttpRequest` (a `file://` shim),
 `node_modules` and refuses everything else), and `Logger.LogLevels`.
 
 Harmless **today**, and verified so during the Task 6b review: no test under
-`src/` imports Babylon â€” `src/core/loop.test.ts` is the only one that exists â€”
+`src/` imports Babylon — `src/core/loop.test.ts` is the only one that exists —
 and `vitest.config.ts` runs with per-file isolation, so the mutations cannot
 reach another test file.
 
@@ -228,7 +228,7 @@ failure would look like a Babylon bug rather than test pollution.
 
 Cheapest fix when that day comes: have the shims return a restore function and
 call it in a `finally`, or move them behind a vitest `setupFiles` entry scoped
-to `tools/`. Do not fix it now â€” there is nothing to fix against, and the
+to `tools/`. Do not fix it now — there is nothing to fix against, and the
 pipeline genuinely wants them installed for its whole run.
 
 Found by the Task 6b reviewer, not by the implementer.
@@ -238,7 +238,7 @@ Found by the Task 6b reviewer, not by the implementer.
 The other half of the Queadluun-Rau mirror finding, and the more general
 problem. A Babylon PBR material with no environment texture in the scene has
 nothing to reflect, so anything metallic and glossy renders black rather than
-metallic. This is not specific to the Queadluun-Rau â€” it is how PBR works, and
+metallic. This is not specific to the Queadluun-Rau — it is how PBR works, and
 it will apply to every mech in the game.
 
 The Task 7 comparison page builds a tiny procedural environment in code so the
@@ -248,7 +248,7 @@ lighting, which is both a look question (David's channel) and a byte-budget
 question (an `.env` or HDR cubemap is not free).
 
 Worth settling when the flight core lands rather than after, because it changes
-how every model reads and `CONSTITUTION.md` Â§8 calls this class of choice cheap
+how every model reads and `CONSTITUTION.md` §8 calls this class of choice cheap
 once and brutal to retrofit.
 
 #### Sdf1 ships ~1 MB of uncompressed geometry - cheapest unclaimed byte win
@@ -259,7 +259,7 @@ texture resolution dominates sdf1's bytes; it does not.
 The sdf1 slice is 1,021,169 bytes from only 10,454 triangles, and
 `tools/assets/config.ts` sets `compress: 'none'` for it. Measured by the Task 7
 implementer, dropping its textures 1024 -> 256 px saves 15% of the file; the
-other 85% is uncompressed vertex data. The arithmetic agrees independently â€”
+other 85% is uncompressed vertex data. The arithmetic agrees independently —
 10,454 triangles with attribute seams is roughly 1 MB of positions, normals and
 UVs at 32 bytes a vertex, which is essentially the whole file.
 
@@ -269,7 +269,7 @@ the pipeline, and it is a config line.
 **Deliberately not done yet.** There is 2,358,131 bytes of headroom under the
 10 MB budget, so it buys nothing today, and changing compression while David is
 being asked to judge the current candidates would invalidate what he is
-looking at. Worth doing the moment the budget gets tight â€” or when the SDF-1
+looking at. Worth doing the moment the budget gets tight — or when the SDF-1
 needs to share the budget with anything new.
 
 One caveat for whoever picks this up: draco quantization is lossy, and the
@@ -293,7 +293,7 @@ Ledger (the authoritative record, git-ignored):
 `.superpowers/sdd/2026-12-04-asset-pipeline/progress.md`. Trust it and `git log`
 over anyone's recollection.
 
-Where the budget landed: 185.9 MB of source â†’ **7,641,869 bytes** slice-only
+Where the budget landed: 185.9 MB of source → **7,641,869 bytes** slice-only
 against a 10 MB budget, 2.84 MB of headroom. The `rig` variant is excluded from
 that total by the plan. Determinism proven by running the whole pipeline twice
 and hashing every output.
@@ -304,7 +304,7 @@ Decisions made during execution that outlive the plan:
   runs on a fresh clone and in CI. WebP already moved textures from dominant
   cost to minor one.
 - **Per-part collapse detection is cut** (CutList.md). The occupancy grid proves
-  region-scale loss only â€” about one lost part in six â€” because the hero's 201
+  region-scale loss only — about one lost part in six — because the hero's 201
   parts interpenetrate. The check is named `region-occupancy` for what it can
   actually prove, with a test asserting the blindness. David's eye on the Task 7
   comparison page is the better detector.
@@ -313,11 +313,11 @@ Decisions made during execution that outlive the plan:
   seams inside each part, not the simplifier's settings. `targetTriangles` is a
   request the simplifier overshoots; `maxTriangles` is the separate ceiling.
 - Models are normalised to real-world scale via a wrapper node, so the SDF-1 sits
-  at 85Ã— a Veritech with no loss of vertex precision. Figures and sources are in
+  at 85× a Veritech with no loss of vertex precision. Figures and sources are in
   Canon.md.
 
 Still to come: 6b (Babylon runtime load check), 7 (the side-by-side comparison
-page â€” this is the one that needs David's eye, and it ships as a Vercel preview
+page — this is the one that needs David's eye, and it ships as a Vercel preview
 off this branch), 8 (budget check + wire `assets` into `ci`), then the final
 whole-branch review.
 
@@ -325,7 +325,7 @@ whole-branch review.
 
 #### Vite's bundle output moved out of the /assets/ namespace
 <!-- id: task-1796488518094-0 -->
-**Decided 2026-12-05: David chose `assetsDir: 'bundle'`** â€” the recommended
+**Decided 2026-12-05: David chose `assetsDir: 'bundle'`** — the recommended
 option. Done in `vite.config.ts`, one line plus the comment explaining why the
 bundle moved rather than the models.
 
@@ -333,9 +333,9 @@ The namespaces are now clean: `dist/bundle/` holds Vite's hashed chunks and the
 CSS, `dist/assets/` holds only `manifest.json` and the four model directories.
 Verified after the change: `npm run ci` exit 0, 133/133 tests, slice still
 7,641,869 of 10,000,000 bytes, `dist/assets/` still 71 files / 13,582,410 bytes
-with `license.txt` travelling, and `dist/index.html` references `/bundle/â€¦`.
+with `license.txt` travelling, and `dist/index.html` references `/bundle/…`.
 
-Our model URLs are unchanged, which was the point â€” `manifest.json` is committed
+Our model URLs are unchanged, which was the point — `manifest.json` is committed
 and already names them.
 
 **Original write-up, for the record.** Found while verifying that a Vercel
@@ -343,8 +343,8 @@ preview would actually serve the processed models. The deploy worked, but
 carried the models mixed in with Vite's own bundle output, because Vite's
 default `build.assetsDir` is `assets` and the pipeline writes to `public/assets/`.
 Nothing collided and no name was close to colliding, so it was a latent hazard
-rather than a live bug â€” but it decided asset URLs for the whole game, which is
-wider than the task that found it (`CONSTITUTION.md` Â§2), and Â§8 names the asset
+rather than a live bug — but it decided asset URLs for the whole game, which is
+wider than the task that found it (`CONSTITUTION.md` §2), and §8 names the asset
 pipeline as a foundational cost that is cheap to settle once and brutal to
 retrofit. The alternative considered and not taken was moving our output to
 `public/models/`, which reads more naturally but changes every asset URL,
@@ -439,7 +439,7 @@ Two agents hit this independently while building the asset pipeline, so it is
 reproducible enough to matter and not yet understood.
 
 **Symptom:** every test file fails to collect at once, with
-`Vitest failed to find the current suite`. Nothing is wrong with the tests â€” the
+`Vitest failed to find the current suite`. Nothing is wrong with the tests — the
 same files pass on the next run with no change.
 
 **The two sightings:**
@@ -451,7 +451,7 @@ same files pass on the next run with no change.
    suites this way, did not recur, and the next run was green.
 
 Sighting 1 has a plausible cause and a workaround (use `npm test`, not `npx
-vitest run` with explicit paths). Sighting 2 is unexplained â€” possibly the same
+vitest run` with explicit paths). Sighting 2 is unexplained — possibly the same
 drive-casing root cause, possibly a race against files being rewritten.
 
 **Why it is worth fixing rather than tolerating:** `npm run ci` is now the gate
