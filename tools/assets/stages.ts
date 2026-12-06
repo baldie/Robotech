@@ -104,13 +104,34 @@ export async function pruneMaps(doc: Document, keep: MapKind[]): Promise<void> {
 	}
 }
 
-function nearestPowerOfTwo(n: number): number {
-	return 2 ** Math.max(0, Math.round(Math.log2(n)));
+function powerOfTwoAtMost(n: number): number {
+	return 2 ** Math.max(0, Math.floor(Math.log2(n)));
 }
 
 /**
- * Clamps the longest edge to `maxSize`, keeping aspect ratio and snapping each
- * edge to a power of two. Textures already within `maxSize` are left untouched.
+ * Clamps the longest edge to the largest power of two that fits inside
+ * `maxSize`, then derives the other edge from the true aspect ratio - so the
+ * short edge is usually *not* a power of two. Textures already within
+ * `maxSize` are left untouched.
+ *
+ * Power-of-two on *both* edges and a preserved aspect ratio are incompatible
+ * unless the ratio is itself a power of two, and the previous version resolved
+ * that silently in favour of the snap, with `fit: 'fill'`. `1200x800 @1024`
+ * became `1024x512`, stretching the image under UVs authored for 3:2;
+ * `4096x3000 @1024` *upscaled* the short edge to 1024, spending bytes against
+ * the budget to overshoot the fit. Both are invisible to every automated check
+ * and land squarely in the owner's visual channel, which is why the fit wins.
+ *
+ * Nothing downstream needs power-of-two anyway: the target is WebGL2 and the
+ * outputs are WebP, both of which mipmap non-power-of-two textures. The snap
+ * on the long edge survives only because it costs nothing wherever
+ * `maxTextureSize` is itself a power of two, and `powerOfTwoAtMost` keeps the
+ * long edge inside `maxSize` where it is not - the test's `@1000` case holds
+ * that, so this does not depend on the rung values staying as they are.
+ *
+ * Every source texture today is square, so this distinction is dormant and a
+ * square fixture cannot hold it. `stages.textures.test.ts` pins `1200x800`
+ * and `4096x3000` precisely because the next download is what this is for.
  */
 export async function resizeTextures(doc: Document, maxSize: number): Promise<void> {
 	for (const texture of doc.getRoot().listTextures()) {
@@ -118,9 +139,13 @@ export async function resizeTextures(doc: Document, maxSize: number): Promise<vo
 		if (!image) continue;
 		const { width, height } = await sharp(image).metadata();
 		if (!width || !height || Math.max(width, height) <= maxSize) continue;
-		const scale = maxSize / Math.max(width, height);
-		const w = Math.min(maxSize, nearestPowerOfTwo(width * scale));
-		const h = Math.min(maxSize, nearestPowerOfTwo(height * scale));
+		const longEdge = powerOfTwoAtMost(maxSize);
+		const scale = longEdge / Math.max(width, height);
+		// `fit: 'fill'` would stretch, but these dimensions already are the true
+		// ratio to within the half-pixel of rounding, so there is nothing to
+		// stretch; it only stops sharp letterboxing or cropping that rounding.
+		const w = width >= height ? longEdge : Math.max(1, Math.round(width * scale));
+		const h = height > width ? longEdge : Math.max(1, Math.round(height * scale));
 		const resized = await sharp(image).resize(w, h, { fit: 'fill' }).toBuffer();
 		texture.setImage(new Uint8Array(resized));
 	}

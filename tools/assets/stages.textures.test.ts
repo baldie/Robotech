@@ -96,15 +96,47 @@ describe('pruneMaps', () => {
 });
 
 describe('resizeTextures', () => {
-	it('clamps the longest edge to maxSize and preserves aspect ratio', async () => {
+	async function resizedTo(
+		width: number,
+		height: number,
+		maxSize: number
+	): Promise<[number | undefined, number | undefined]> {
 		const doc = new Document();
 		const t = doc
 			.createTexture()
-			.setImage(await png(4096, 2048))
+			.setImage(await png(width, height))
 			.setMimeType('image/png');
-		await resizeTextures(doc, 1024);
+		await resizeTextures(doc, maxSize);
 		const meta = await sharp(t.getImage() as Uint8Array).metadata();
-		expect([meta.width, meta.height]).toEqual([1024, 512]);
+		return [meta.width, meta.height];
+	}
+
+	it('clamps the longest edge to maxSize and preserves aspect ratio', async () => {
+		// A power-of-two ratio, so this case passes either way - it cannot tell
+		// a true aspect fit from a per-edge power-of-two snap. The two below can.
+		expect(await resizedTo(4096, 2048, 1024)).toEqual([1024, 512]);
+	});
+
+	/**
+	 * The two cases that separate the documented fit from a per-edge
+	 * power-of-two snap. Under the old snap these were 1024x512 (aspect 1.5
+	 * silently stretched to 2.0) and 1024x1024 (the short edge *upscaled* past
+	 * the fit, inflating bytes). Every source texture today is square, so only
+	 * a fixture like these holds the docblock honest for the next download.
+	 */
+	it('derives the short edge from the true ratio, not a power of two', async () => {
+		// 1200x800 is 3:2. 1024 / 1200 * 800 = 682.67 -> 683.
+		expect(await resizedTo(1200, 800, 1024)).toEqual([1024, 683]);
+	});
+
+	it('never upscales the short edge to reach a power of two', async () => {
+		// 4096x3000 at quarter scale is 1024x750, and 750 stays 750.
+		expect(await resizedTo(4096, 3000, 1024)).toEqual([1024, 750]);
+	});
+
+	it('keeps the long edge inside maxSize when maxSize is not a power of two', async () => {
+		// Largest power of two at most 1000 is 512; 512 / 4096 * 2048 = 256.
+		expect(await resizedTo(4096, 2048, 1000)).toEqual([512, 256]);
 	});
 
 	it('leaves a texture already under maxSize untouched', async () => {
