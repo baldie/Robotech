@@ -27,3 +27,10 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run ci
+      # TEMPORARY probe for #73, removed before merge.
+      - name: probe plain-node scripts
+        run: |
+          node -v
+          node --no-warnings tools/autonomy/verdict.ts; echo "verdict exit=$?"
+          cat "$GITHUB_OUTPUT"
+          node --experimental-strip-types -e 'console.log("old flag accepted")' || echo "old flag rejected"
