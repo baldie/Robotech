@@ -317,7 +317,7 @@ async function buildOne(
 	await normaliseScale(doc, model.realWorldLength);
 	await centrePivot(doc, settings.pivot);
 	await compressTextures(doc, settings.textureCompress);
-	await compressGeometry(doc, settings.compress);
+	await compressGeometry(doc, settings.compress, settings.positionBits);
 
 	// Start clean so a rung renamed or retuned leaves nothing behind — but only
 	// ever inside a directory this tool owns. `outDir` comes from the caller, and
