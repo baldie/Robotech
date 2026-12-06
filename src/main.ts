@@ -8,6 +8,15 @@ import { createFlightInput } from './render/devices/flightInput';
 import { createScene } from './render/scene';
 import { startMusic } from './ui/music';
 import { createReadySignal } from './ui/ready';
+import {
+	createMission,
+	defaultMissionTuning,
+	endingVisual,
+	stepMission
+} from './core/mission/sequencer';
+import { createTargetMarker } from './ui/hud/targetMarker';
+import { createEnding } from './ui/hud/ending';
+import { createPadReplay } from './ui/hud/replay';
 
 removeCdnDependencies();
 
@@ -42,7 +51,14 @@ let current = spawn(),
 let camera: ChaseView | null = null;
 let accumulator = createAccumulator();
 let discardDelta = true;
+const missionTuning = { ...defaultMissionTuning };
+let mission = createMission(),
+	missionBefore = mission;
+const marker = createTargetMarker(document.body);
+const ending = createEnding(document.body);
+const padReplay = createPadReplay();
 function reset() {
+	mission = missionBefore = createMission();
 	current = spawn();
 	previous = current;
 	camera = null;
@@ -55,7 +71,9 @@ document.querySelector('#reset')!.addEventListener('click', () => {
 	canvas.focus({ preventScroll: true });
 });
 if (import.meta.env.DEV || import.meta.env.VITE_FLIGHT_REVIEW === '1') {
-	void import('./ui/tuning/flightPanel').then(({ mountPanel }) => mountPanel(settings, reset));
+	void import('./ui/tuning/flightPanel').then(({ mountPanel }) =>
+		mountPanel(settings, reset, missionTuning)
+	);
 }
 function suspend() {
 	input.clear();
@@ -66,6 +84,10 @@ function suspend() {
 window.addEventListener('blur', suspend);
 window.addEventListener('focus', suspend);
 document.addEventListener('visibilitychange', suspend);
+// Instant replay (spec, "Settled after the builder check"): R once the run has ended.
+window.addEventListener('keydown', (event) => {
+	if (event.code === 'KeyR' && !event.repeat && mission.phase === 'ended') reset();
+});
 canvas.focus({ preventScroll: true });
 let lastDevice = '';
 function show(element: HTMLElement, text: string) {
@@ -76,15 +98,24 @@ engine.runRenderLoop(() => {
 	const dt = discardDelta ? 0 : engine.getDeltaTime();
 	discardDelta = false;
 	input.pollFrame();
+	// Polled every frame so a held button never counts as a fresh press.
+	const padRestart = padReplay.pressed(navigator.getGamepads?.() ?? []);
+	if (padRestart && mission.phase === 'ended' && endingVisual(mission.phaseMs).prompt) reset();
 	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
+		const intent = input.sampleStep(STEP_MS);
 		previous = current;
-		current = fly(current, input.sampleStep(STEP_MS), STEP_MS);
+		if (mission.phase !== 'ended') current = fly(current, intent, STEP_MS);
+		missionBefore = mission;
+		mission = stepMission(mission, current, STEP_MS, missionTuning);
 	}
 	const pose = interpolatePose(previous, current, accumulator.carry / STEP_MS);
 	camera = chaseCamera(pose, camera, dt, settings.lag);
+	game.mission.update(missionBefore, mission, accumulator.carry / STEP_MS);
 	game.render(pose, camera);
 	frame();
+	marker.update(game.mission.markerTarget(mission));
+	ending.update(mission.phase === 'ended' ? mission.phaseMs : null, input.device === 'gamepad');
 	show(speed, String(Math.round(current.speed)));
 	show(throttle, Math.round(input.throttle * 100) + '%');
 	const pad = input.device === 'gamepad';

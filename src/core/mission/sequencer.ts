@@ -1,0 +1,270 @@
+/**
+ * The slice's beat sequencer (spec, "The slice, beat by beat", beats 4-7).
+ *
+ *   free-flight -> contact -> chase -> entry -> ended
+ *
+ * A pure state machine stepped once per fixed simulation step with the
+ * player's pose. Nothing here knows about Babylon or the DOM: the renderer
+ * draws `intruder`, the HUD reads `phase`, and replay is `createMission()`.
+ *
+ * Beats 1-3 (load screen, deck, catapult) are not built yet; the run starts in
+ * free flight where the game spawns.
+ */
+import { rotateVector, type Quat, type Vec3 } from '../flight/model';
+import { SDF1_BREACH, SDF1_HULL, crossedPortal, type Breach } from './breach';
+import { buildPath, pointAt, tangentAt, type Path } from './path';
+
+export type Phase = 'free-flight' | 'contact' | 'chase' | 'entry' | 'ended';
+
+export interface MissionTuning {
+	/** Beat 4. The slice's actual subject: do not rush it. */
+	freeFlightSeconds: number;
+	/** Intruder cruise along its route, metres/second. */
+	intruderSpeed: number;
+	/**
+	 * Beyond this distance from the player the intruder holds position ("losing
+	 * the intruder means it waits"). It runs at full speed inside half of it and
+	 * slows linearly in between.
+	 */
+	waitDistance: number;
+}
+
+export const defaultMissionTuning: MissionTuning = {
+	freeFlightSeconds: 12,
+	intruderSpeed: 110,
+	waitDistance: 700
+};
+
+/** Beat 5 lasts this long: the intruder crosses the view without waiting. */
+export const CONTACT_MS = 3000;
+/** Past the portal by this much, the intruder is wholly inside and stops drawing. */
+const HIDDEN_PAST_BREACH = 20;
+
+export interface PlayerPose {
+	position: Vec3;
+	orientation: Quat;
+}
+
+export interface Intruder {
+	position: Vec3;
+	/** Rotates craft space (+Z forward, +Y up) into world space, like FlightState. */
+	orientation: Quat;
+	visible: boolean;
+}
+
+export interface MissionState {
+	readonly phase: Phase;
+	/** Time spent in the current phase. */
+	readonly phaseMs: number;
+	readonly elapsedMs: number;
+	/** The intruder's route, built at contact from where the player is looking. */
+	readonly path: Path | null;
+	/** Arc length the intruder has covered along `path`. */
+	readonly travelled: number;
+	/** Arc length at which the route passes through the breach. */
+	readonly breachAt: number;
+	readonly intruder: Intruder | null;
+	readonly intruderEntered: boolean;
+	/** Player position at the previous step, for the trigger-plane crossing test. */
+	readonly player: Vec3 | null;
+}
+
+export function createMission(): MissionState {
+	return {
+		phase: 'free-flight',
+		phaseMs: 0,
+		elapsedMs: 0,
+		path: null,
+		travelled: 0,
+		breachAt: 0,
+		intruder: null,
+		intruderEntered: false,
+		player: null
+	};
+}
+
+const EPSILON_MS = 1e-6;
+const add = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
+const scale = (a: Vec3, k: number): Vec3 => ({ x: a.x * k, y: a.y * k, z: a.z * k });
+const distance = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+/** Quaternion that turns +Z onto `forward`, keeping +Y as close to world up as it can. */
+export function lookRotation(forward: Vec3): Quat {
+	const f = forward;
+	let r = { x: f.z, y: 0, z: -f.x }; // cross(worldUp, f)
+	let rl = Math.hypot(r.x, r.z);
+	if (rl < 1e-6) {
+		r = { x: 1, y: 0, z: 0 };
+		rl = 1;
+	}
+	r = { x: r.x / rl, y: 0, z: r.z / rl };
+	const u = { x: f.y * r.z - f.z * r.y, y: f.z * r.x - f.x * r.z, z: f.x * r.y - f.y * r.x };
+	// Columns r, u, f form the rotation matrix.
+	const m00 = r.x,
+		m01 = u.x,
+		m02 = f.x;
+	const m10 = r.y,
+		m11 = u.y,
+		m12 = f.y;
+	const m20 = r.z,
+		m21 = u.z,
+		m22 = f.z;
+	const trace = m00 + m11 + m22;
+	if (trace > 0) {
+		const s = 0.5 / Math.sqrt(trace + 1);
+		return { w: 0.25 / s, x: (m21 - m12) * s, y: (m02 - m20) * s, z: (m10 - m01) * s };
+	}
+	if (m00 > m11 && m00 > m22) {
+		const s = 2 * Math.sqrt(1 + m00 - m11 - m22);
+		return { w: (m21 - m12) / s, x: 0.25 * s, y: (m01 + m10) / s, z: (m02 + m20) / s };
+	}
+	if (m11 > m22) {
+		const s = 2 * Math.sqrt(1 + m11 - m00 - m22);
+		return { w: (m02 - m20) / s, x: (m01 + m10) / s, y: 0.25 * s, z: (m12 + m21) / s };
+	}
+	const s = 2 * Math.sqrt(1 + m22 - m00 - m11);
+	return { w: (m10 - m01) / s, x: (m02 + m20) / s, y: (m12 + m21) / s, z: 0.25 * s };
+}
+
+/** Slab test: does the segment a-b pass through the hull box grown by `pad`? */
+function hitsHull(a: Vec3, b: Vec3, pad = 60): boolean {
+	let t0 = 0,
+		t1 = 1;
+	for (const axis of ['x', 'y', 'z'] as const) {
+		const lo = SDF1_HULL.min[axis] - pad;
+		const hi = SDF1_HULL.max[axis] + pad;
+		const d = b[axis] - a[axis];
+		if (Math.abs(d) < 1e-9) {
+			if (a[axis] < lo || a[axis] > hi) return false;
+			continue;
+		}
+		let near = (lo - a[axis]) / d;
+		let far = (hi - a[axis]) / d;
+		if (near > far) [near, far] = [far, near];
+		t0 = Math.max(t0, near);
+		t1 = Math.min(t1, far);
+		if (t0 > t1) return false;
+	}
+	return true;
+}
+
+/**
+ * The intruder's waypoints. It appears ahead and to the right of wherever the
+ * player is looking, crosses to the left (beat 5), then runs for the breach
+ * and finishes on a straight 500 m run-in along the breach's normal, so the
+ * hull fills the frame behind it (beat 6). When contact happens on the far
+ * side of the ship, it swings around the hull rather than through it.
+ *
+ * Taste call: every offset below is a guess, cheap to change.
+ */
+export function intruderRoute(player: PlayerPose, breach: Breach = SDF1_BREACH): Vec3[] {
+	const q = player.orientation;
+	const p = player.position;
+	const fwd = rotateVector(q, { x: 0, y: 0, z: 1 });
+	const right = rotateVector(q, { x: 1, y: 0, z: 0 });
+	const up = rotateVector(q, { x: 0, y: 1, z: 0 });
+	const at = (f: number, r: number, u: number) =>
+		add(add(add(p, scale(fwd, f)), scale(right, r)), scale(up, u));
+	const start = at(420, 240, 40);
+	const cross = at(480, -240, 10);
+	const { center: c, normal: n } = breach;
+	const approach = add(c, scale(n, 500));
+	const route = [start, cross];
+	if (hitsHull(cross, approach)) {
+		const side = cross.z < 0 ? -1 : 1;
+		const flank = add(add(c, scale(n, 650)), { x: 0, y: 0, z: side * 450 });
+		if (hitsHull(cross, flank)) {
+			route.push({ x: cross.x, y: cross.y, z: side * 500 });
+		}
+		route.push(flank);
+	}
+	route.push(approach, add(c, scale(n, 150)), c, add(c, scale(n, -60)));
+	return route;
+}
+
+function place(path: Path, travelled: number, visible: boolean): Intruder {
+	return {
+		position: pointAt(path, travelled),
+		orientation: lookRotation(tangentAt(path, travelled)),
+		visible
+	};
+}
+
+export function stepMission(
+	state: MissionState,
+	player: PlayerPose,
+	dtMs: number,
+	tuning: MissionTuning,
+	breach: Breach = SDF1_BREACH
+): MissionState {
+	const phaseMs = state.phaseMs + dtMs;
+	const base = { ...state, phaseMs, elapsedMs: state.elapsedMs + dtMs, player: player.position };
+	const stride = (tuning.intruderSpeed * dtMs) / 1000;
+	switch (state.phase) {
+		case 'free-flight': {
+			if (phaseMs < tuning.freeFlightSeconds * 1000 - EPSILON_MS) return base;
+			const route = intruderRoute(player, breach);
+			const path = buildPath(route);
+			return {
+				...base,
+				phase: 'contact',
+				phaseMs: 0,
+				path,
+				travelled: 0,
+				breachAt: path.knots[route.length - 2]!,
+				intruder: place(path, 0, true)
+			};
+		}
+		case 'contact': {
+			const path = state.path!;
+			const travelled = state.travelled + stride;
+			const next = { ...base, travelled, intruder: place(path, travelled, true) };
+			return phaseMs < CONTACT_MS - EPSILON_MS ? next : { ...next, phase: 'chase', phaseMs: 0 };
+		}
+		case 'chase': {
+			const path = state.path!;
+			const gap = distance(player.position, state.intruder!.position);
+			const full = tuning.waitDistance / 2;
+			const pace = Math.max(
+				0,
+				Math.min(1, (tuning.waitDistance - gap) / (tuning.waitDistance - full))
+			);
+			if (pace === 0) return base;
+			const travelled = Math.min(state.travelled + stride * pace, path.total);
+			const next = { ...base, travelled, intruder: place(path, travelled, true) };
+			if (travelled < state.breachAt) return next;
+			return { ...next, phase: 'entry', phaseMs: 0, intruderEntered: true };
+		}
+		case 'entry': {
+			const path = state.path!;
+			const travelled = Math.min(state.travelled + stride, path.total);
+			const inside = travelled < state.breachAt + HIDDEN_PAST_BREACH;
+			const next = { ...base, travelled, intruder: place(path, travelled, inside) };
+			if (state.player && crossedPortal(breach, state.player, player.position)) {
+				return { ...next, phase: 'ended', phaseMs: 0 };
+			}
+			return next;
+		}
+		case 'ended':
+			return { ...base, player: state.player };
+	}
+}
+
+export interface EndingVisual {
+	/** Opacity of the door flash. */
+	flash: number;
+	/** Opacity of the cut to black. */
+	black: number;
+	/** Whether to offer the replay. */
+	prompt: boolean;
+}
+
+/** Beat 7's ending, by time since the player crossed the portal. Taste call: timings. */
+export function endingVisual(msSinceEnd: number): EndingVisual {
+	const clamp = (v: number) => Math.max(0, Math.min(1, v));
+	return {
+		flash: msSinceEnd < 60 ? 1 : clamp(1 - (msSinceEnd - 60) / 240),
+		black: clamp((msSinceEnd - 120) / 300),
+		prompt: msSinceEnd >= 1200
+	};
+}
