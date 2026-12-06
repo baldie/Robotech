@@ -62,6 +62,15 @@ export function imageName(pid) {
 	return (out ?? '').trim();
 }
 
+/**
+ * Whether an `imageName` is node. Windows reports `node.exe`, macOS the full
+ * path, and Linux `ps -o comm=` the name of the main thread, which Node 26
+ * set to `node-MainThread` (it was `node` before).
+ */
+export function isNodeImage(name) {
+	return /^node(\.exe|-MainThread)?$/i.test(name.split(/[\\/]/).pop() ?? '');
+}
+
 /** The full command line for `pid`, or '' if it cannot be determined. */
 export function commandLine(pid) {
 	if (process.platform === 'win32') {

@@ -8,7 +8,14 @@ import net from 'node:net';
 import process from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { ROOT, belongsToThisRepo, commandLine, freePort, listenersOn } from './dev-server.mjs';
+import {
+	ROOT,
+	belongsToThisRepo,
+	commandLine,
+	freePort,
+	isNodeImage,
+	listenersOn
+} from './dev-server.mjs';
 
 /** A node process that listens on `port`, with `marker` on its command line. */
 function holder(port: number, marker: string): ChildProcess {
@@ -118,5 +125,28 @@ describe('dev-server port guard', () => {
 		expect(belongsToThisRepo(0, () => `node vite.js --root "${fwd}"`)).toBe(true);
 		expect(belongsToThisRepo(0, () => `node vite.js --root=${fwd}/`)).toBe(true);
 		expect(belongsToThisRepo(0, () => `node ${fwd}/node_modules/vite/bin/vite.js dev`)).toBe(true);
+	});
+});
+
+describe('isNodeImage', () => {
+	it('accepts the names node reports on each platform', () => {
+		// Windows tasklist, Linux ps before Node 26, macOS ps (full path), and
+		// Linux ps from Node 26 on, which reports the main thread's name.
+		for (const name of [
+			'node.exe',
+			'NODE.EXE',
+			'node',
+			'/usr/local/bin/node',
+			'C:\\nodejs\\node.exe',
+			'node-MainThread'
+		]) {
+			expect(isNodeImage(name), name).toBe(true);
+		}
+	});
+
+	it('refuses anything else', () => {
+		for (const name of ['', 'python', 'nodemon', 'nginx', 'node-gyp', 'MainThread', 'nodexexe']) {
+			expect(isNodeImage(name), name).toBe(false);
+		}
 	});
 });
