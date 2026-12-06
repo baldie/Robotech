@@ -6,11 +6,14 @@
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import { Vector2 } from '@babylonjs/core/Maths/math';
+import { Vector2, Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { BACKDROP_GROUP } from '../groups';
 import {
+	BATTLE_LIGHT,
+	FLASH_HOLE_GROWTH,
+	FLASH_HOLE_OFFSET,
 	generateBattle,
 	pickBattle,
 	shipOutline,
@@ -90,16 +93,16 @@ void main() {
 	vUv = corner;
 }`;
 
-// Cel line: a hard white-hot core inside a flat coloured sheath, dimmer to the tail.
+// A line only a pixel or two across (#74), so no core-and-sheath split to
+// resolve: white-hot down the middle into its colour at the edge, dimmer to the tail.
 const tracerFragment = /* glsl */ `
 precision highp float;
 varying vec3 vColor;
 varying vec2 vUv;
 void main() {
 	float s = abs(vUv.y);
-	float core = 1.0 - step(0.4, s);
-	float edge = 1.0 - smoothstep(0.78, 1.0, s);
-	vec3 c = mix(vColor, vec3(1.0, 0.98, 0.93), core * 0.85);
+	float edge = 1.0 - smoothstep(0.85, 1.0, s);
+	vec3 c = mix(vColor, vec3(1.0, 0.98, 0.93), 0.6 * (1.0 - s));
 	gl_FragColor = vec4(c * edge * mix(0.2, 1.0, vUv.x), 1.0);
 }`;
 
@@ -115,7 +118,9 @@ attribute vec4 burst;
 uniform mat4 worldViewProjection;
 uniform vec2 pixel;
 uniform float time;
+uniform vec3 light;
 varying vec2 vCorner;
+varying vec2 vLight;
 varying float vAge;
 float hash(float x) { return fract(sin(x) * 43758.5453); }
 void main() {
@@ -128,9 +133,14 @@ void main() {
 	if (age >= 1.0 || clip.w <= 0.0) {
 		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 		vCorner = vec2(0.0);
+		vLight = vec2(0.0, 1.0);
 		vAge = 1.0;
 		return;
 	}
+	// Which way the light lies on screen from here: the battle light carried
+	// through the same projection, so the crescents turn as the camera rolls.
+	vec4 lit = worldViewProjection * vec4(p + light * 200.0, 1.0);
+	vLight = normalize((lit.xy / lit.w - clip.xy / clip.w) / pixel + vec2(0.0, 1e-6));
 	float size = burst.z * (0.55 + 0.9 * h3) * (0.35 + 0.65 * sqrt(age));
 	clip.xy += corner * size * pixel * clip.w;
 	gl_Position = clip;
@@ -138,17 +148,23 @@ void main() {
 	vAge = age;
 }`;
 
-// Cel explosion: flat white core, yellow, orange rim; it hollows into a ring as it dies.
+// Cel explosion: flat white core, yellow, orange rim. As it dies a hole eats in
+// from the side away from the light, leaving a crescent that faces it (#74);
+// flashKeeps in plan.ts is the same test, under unit tests. The bands drift
+// toward the light with it, so the hot core stays in the crescent.
 const flashFragment = /* glsl */ `
 precision highp float;
 varying vec2 vCorner;
+varying vec2 vLight;
 varying float vAge;
 void main() {
 	float r = length(vCorner);
-	if (r > 1.0 || r < vAge * vAge * 0.85) discard;
+	float hole = ${FLASH_HOLE_GROWTH.toFixed(3)} * pow(vAge, 1.5);
+	if (r > 1.0 || length(vCorner + vLight * ${FLASH_HOLE_OFFSET.toFixed(3)}) < hole) discard;
+	float b = length(vCorner - vLight * 0.55 * vAge);
 	vec3 c = vec3(1.0, 0.42, 0.14);
-	if (r < 0.74) c = vec3(1.0, 0.82, 0.34);
-	if (r < 0.46 * (1.0 - vAge * 0.7)) c = vec3(1.0, 1.0, 0.96);
+	if (b < 0.74) c = vec3(1.0, 0.82, 0.34);
+	if (b < 0.46 * (1.0 - vAge * 0.7)) c = vec3(1.0, 1.0, 0.96);
 	float fade = 1.0 - vAge;
 	gl_FragColor = vec4(c * fade * (0.5 + 0.7 * fade), 1.0);
 }`;
@@ -210,7 +226,11 @@ function additive(
 		name,
 		scene,
 		{ vertexSource: vertex, fragmentSource: fragment },
-		{ attributes, uniforms: ['worldViewProjection', 'pixel', 'time'], needAlphaBlending: true }
+		{
+			attributes,
+			uniforms: ['worldViewProjection', 'pixel', 'time', 'light'],
+			needAlphaBlending: true
+		}
 	);
 	material.alphaMode = Constants.ALPHA_ADD;
 	material.backFaceCulling = false;
@@ -334,13 +354,16 @@ function buildFlashes(scene: Scene, plan: BattlePlan): Mesh | null {
 	});
 	const mesh = new Mesh('battle flashes', scene);
 	const attributes = [position, axisA, axisB, corner, burst];
-	mesh.material = additive(
+	const material = additive(
 		scene,
 		'battle flashes',
 		flashVertex,
 		flashFragment,
 		attributes.map((a) => a.kind)
 	);
+	// Constant, so set once here, well before the first frame binds it.
+	material.setVector3('light', new Vector3(...BATTLE_LIGHT));
+	mesh.material = material;
 	return finish(mesh, attributes, quadIndices(n, 'battle flashes'));
 }
 
