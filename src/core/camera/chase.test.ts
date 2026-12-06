@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { chaseCamera, interpolatePose } from './chase';
-import { defaultTuning, type FlightState } from '../flight/model';
+import { defaultTuning, rotateVector, type FlightState } from '../flight/model';
 import { createArcadeModel } from '../flight/arcade';
 
 const start: FlightState = {
@@ -55,13 +55,17 @@ it('damps the chase offset equally at 30 and 120 display frames per second', () 
 });
 
 it.each([
-	[1, 0, 0],
-	[-1, 0, 0],
-	[1, 1, 1],
-	[-1, 1, -1]
-])(
-	'keeps the entire fighter in frame at full rates for pitch %s yaw %s roll %s',
-	(pitch, yaw, roll) => {
+	[1, 0, 0, 'model'],
+	[-1, 0, 0, 'model'],
+	[1, 1, 1, 'model'],
+	[-1, 1, -1, 'model'],
+	[0, 0, 1, 'world'],
+	[1, 0, 0, 'world'],
+	[1, 1, 1, 'world'],
+	[-1, 1, -1, 'world']
+] as const)(
+	'keeps the entire fighter in frame at full rates for pitch %s yaw %s roll %s, rolling the %s',
+	(pitch, yaw, roll, mode) => {
 		const fly = createArcadeModel({
 			...defaultTuning,
 			pitchRate: 240,
@@ -70,10 +74,10 @@ it.each([
 		});
 		const dt = 1000 / 60;
 		let pose = start;
-		let view = chaseCamera(start, null, 0, 0.5);
+		let view = chaseCamera(start, null, 0, 0.5, mode);
 		for (let i = 0; i < 240; i++) {
 			pose = fly(pose, { pitch, yaw, roll, boost: true, throttle: 1 }, dt);
-			view = chaseCamera(pose, view, dt, 0.5);
+			view = chaseCamera(pose, view, dt, 0.5, mode);
 			const ship = [
 				pose.position.x - view.eye.x,
 				pose.position.y - view.eye.y,
@@ -95,8 +99,8 @@ it.each([
 	}
 );
 
-it('keeps the lens aimed at the fuselage and the eye steady through a pure roll', () => {
-	const view = chaseCamera(start, null, 0, 0.12);
+it('rolling the model: keeps the lens aimed at the fuselage and the eye steady through a pure roll', () => {
+	const view = chaseCamera(start, null, 0, 0.12, 'model');
 	let rolling = view;
 	for (let i = 1; i <= 60; i++) {
 		const angle = (i * Math.PI) / 60;
@@ -104,10 +108,57 @@ it('keeps the lens aimed at the fuselage and the eye steady through a pure roll'
 			{ ...start, orientation: { x: 0, y: 0, z: Math.sin(angle), w: Math.cos(angle) } },
 			rolling,
 			1000 / 60,
-			0.12
+			0.12,
+			'model'
 		);
 		expect(rolling.eye).toEqual(view.eye);
 		expect(rolling.target).toEqual(start.position);
 		expect(rolling.up).toEqual(view.up);
 	}
+});
+
+it('rolling the world: banks the camera with the fighter through a pure roll', () => {
+	let view = chaseCamera(start, null, 0, 0.12, 'world');
+	for (let i = 1; i <= 60; i++) {
+		const angle = (i * Math.PI) / 60;
+		const orientation = { x: 0, y: 0, z: Math.sin(angle), w: Math.cos(angle) };
+		view = chaseCamera({ ...start, orientation }, view, 1000 / 60, 0.12, 'world');
+		const craftUp = rotateVector(orientation, { x: 0, y: 1, z: 0 });
+		expect(view.up.x).toBeCloseTo(craftUp.x, 10);
+		expect(view.up.y).toBeCloseTo(craftUp.y, 10);
+		expect(view.up.z).toBeCloseTo(craftUp.z, 10);
+		// The eye rides the same seat above and behind, in the craft's frame.
+		expect(view.eye.x).toBeCloseTo(8 * craftUp.x, 10);
+		expect(view.eye.y).toBeCloseTo(8 * craftUp.y, 10);
+		expect(view.eye.z).toBeCloseTo(-32, 10);
+		expect(view.target).toEqual(start.position);
+	}
+});
+
+it('rolling the world: keeps the up vector square to the lagging boom through a pitch', () => {
+	const fly = createArcadeModel(defaultTuning);
+	let pose = start;
+	let view = chaseCamera(start, null, 0, 0.12, 'world');
+	for (let i = 0; i < 60; i++) {
+		pose = fly(pose, { pitch: 1, yaw: 0, roll: 1, boost: false, throttle: 0.5 }, 1000 / 60);
+		view = chaseCamera(pose, view, 1000 / 60, 0.12, 'world');
+		const forward = rotateVector(view.boomOrientation, { x: 0, y: 0, z: 1 });
+		const { up } = view;
+		expect(Math.hypot(up.x, up.y, up.z)).toBeCloseTo(1, 10);
+		expect(up.x * forward.x + up.y * forward.y + up.z * forward.z).toBeCloseTo(0, 10);
+		const craftUp = rotateVector(pose.orientation, { x: 0, y: 1, z: 0 });
+		expect(up.x * craftUp.x + up.y * craftUp.y + up.z * craftUp.z).toBeGreaterThan(0.95);
+	}
+});
+
+it('rolling the world: picks up level from a scripted camera with no jump', () => {
+	const handoff = {
+		eye: { x: 0, y: 8, z: -32 },
+		target: start.position,
+		up: { x: 0, y: 1, z: 0 },
+		boomOrientation: start.orientation
+	};
+	const view = chaseCamera(start, handoff, 1000 / 60, 0.12, 'world');
+	expect(view.eye).toEqual(handoff.eye);
+	expect(view.up).toEqual(handoff.up);
 });

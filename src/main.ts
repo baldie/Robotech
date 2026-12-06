@@ -6,6 +6,7 @@ import { createArcadeModel } from './core/flight/arcade';
 import { createGraze, defaultGrazeTuning, type Graze } from './core/collision/graze';
 import { sdf1Proxies, sdf1SealedProxies } from './core/collision/sdf1';
 import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chase';
+import { leanOrientation, pickRoll, stepLean } from './core/camera/roll';
 import { createFlightInput } from './render/devices/flightInput';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
@@ -34,6 +35,10 @@ const controls = document.querySelector<HTMLElement>('#controls')!;
 // Beats 1-3 (load, deck, launch) open the run only with ?intro=1 until David
 // decides whether they become the default (decision card on #11).
 const intro = new URLSearchParams(location.search).get('intro') === '1';
+// Rolling turns the world by default (#75); ?roll=model restores the level
+// camera and ?lean=<deg> sets the model's lean, until David answers the card.
+const rollLook = pickRoll(location.search);
+const maxLean = (rollLook.leanDeg * Math.PI) / 180;
 const playMusic = startMusic(music, { onLaunch: intro });
 // A click on the overlay moves focus to <body>; flight keys listen on the
 // canvas, so hand focus back as the craft launches (#66 review).
@@ -76,6 +81,8 @@ let opening = intro ? createIntro() : null;
 let current = opening?.craft ?? spawn(),
 	previous = current;
 let camera: ChaseView | null = null;
+let heldRoll = 0,
+	lean = 0;
 let accumulator = createAccumulator();
 let discardDelta = true;
 const missionTuning = { ...defaultMissionTuning };
@@ -91,6 +98,7 @@ function reset() {
 	current = opening?.craft ?? spawn();
 	previous = current;
 	camera = null;
+	heldRoll = lean = 0;
 	accumulator = createAccumulator();
 	input.reset();
 	graze.reset();
@@ -108,6 +116,7 @@ if (import.meta.env.DEV || import.meta.env.VITE_FLIGHT_REVIEW === '1') {
 }
 function suspend() {
 	input.clear();
+	heldRoll = 0;
 	accumulator = createAccumulator();
 	previous = current;
 	discardDelta = true;
@@ -145,6 +154,7 @@ engine.runRenderLoop(() => {
 			continue;
 		}
 		const intent = input.sampleStep(STEP_MS);
+		heldRoll = mission.phase === 'ended' ? 0 : intent.roll;
 		// Collision runs with flight and freezes with it once the run ends, so a
 		// craft resting on the hull cannot shake through the ending (#57 review).
 		if (mission.phase !== 'ended') {
@@ -157,10 +167,15 @@ engine.runRenderLoop(() => {
 	}
 	const pose = interpolatePose(previous, current, accumulator.carry / STEP_MS);
 	camera =
-		(opening && introCamera(opening, introTuning)) || chaseCamera(pose, camera, dt, settings.lag);
+		(opening && introCamera(opening, introTuning)) ||
+		chaseCamera(pose, camera, dt, settings.lag, rollLook.mode);
+	lean = stepLean(lean, heldRoll, dt, maxLean);
 	if (opening) overlay!.update(opening.phase, input.device === 'gamepad');
 	game.mission.update(missionBefore, mission, accumulator.carry / STEP_MS);
-	game.render(pose, graze.frame(camera, dt));
+	game.render(
+		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
+		graze.frame(camera, dt)
+	);
 	frame();
 	marker.update(game.mission.markerTarget(mission));
 	ending.update(mission.phase === 'ended' ? mission.phaseMs : null, input.device === 'gamepad');
