@@ -56,3 +56,10 @@ it('leans the model about its own nose, the same way the flight model rolls', ()
 	expect(up.y).toBeCloseTo(Math.cos(0.2));
 	expect(leanOrientation(level, 0)).toEqual(level);
 });
+
+it('honours a changed default mode, so answering #84 is a one-line edit (#85 review)', () => {
+	const modelFirst = { mode: 'model', leanDeg: 10 } as const;
+	expect(pickRoll('', modelFirst)).toEqual({ mode: 'model', leanDeg: 0 });
+	expect(pickRoll('?roll=world', modelFirst)).toEqual({ mode: 'world', leanDeg: 10 });
+	expect(pickRoll('?roll=world&lean=20', modelFirst)).toEqual({ mode: 'world', leanDeg: 20 });
+});
