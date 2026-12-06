@@ -35,7 +35,14 @@ const controls = document.querySelector<HTMLElement>('#controls')!;
 // decides whether they become the default (decision card on #11).
 const intro = new URLSearchParams(location.search).get('intro') === '1';
 const playMusic = startMusic(music, { onLaunch: intro });
-const overlay = intro ? createIntroOverlay(document.body, playMusic) : null;
+// A click on the overlay moves focus to <body>; flight keys listen on the
+// canvas, so hand focus back as the craft launches (#66 review).
+const overlay = intro
+	? createIntroOverlay(document.body, () => {
+			playMusic();
+			canvas.focus({ preventScroll: true });
+		})
+	: null;
 
 const settings = { ...defaultTuning, lag: 0.12 };
 const fly = createArcadeModel(settings);

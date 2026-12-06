@@ -97,6 +97,9 @@ export function createIntroOverlay(parent: HTMLElement, onLaunch: () => void): I
 			phase = next;
 			document.body.dataset['intro'] = next;
 			root.classList.toggle('gone', next !== 'title');
+			// Faded out is not gone for a screen reader: take it out of the tree too.
+			root.toggleAttribute('inert', next !== 'title');
+			root.setAttribute('aria-hidden', String(next !== 'title'));
 		}
 	};
 }
