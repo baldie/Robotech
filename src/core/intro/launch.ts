@@ -13,6 +13,7 @@
  * During the intro the craft is on rails: no flight model, no collision.
  */
 import type { ChaseView } from '../camera/chase';
+import { defaultGrazeTuning } from '../collision/graze';
 import type { FlightState, Quat, Vec3 } from '../flight/model';
 
 export type IntroPhase = 'title' | 'deck' | 'launch' | 'flight';
@@ -39,15 +40,26 @@ export const defaultIntroTuning: IntroTuning = {
 export const PROMETHEUS_DECK = {
 	/** Top of the 1011 deck proxy. */
 	top: -118,
-	/** Forward edge of the deck. */
+	/** Forward edge of the deck, and of the whole ship: nothing of the hull lies beyond it. */
 	bowX: -47,
 	/** The catapult's start, in front of the island. */
 	catapultX: -170,
 	/** Down the middle of the deck's main width (z 120..220). */
-	z: 170,
-	/** The step the craft passes this, it is off the deck and clear of the 7 m graze sphere. */
-	releaseX: -37
+	z: 170
 } as const;
+
+/** Clearance beyond the graze sphere at the handover. Taste call. */
+const RELEASE_MARGIN = 3;
+
+/**
+ * The step the craft passes this, it is off the deck and its graze sphere is
+ * clear of the hull: the bow is the ship's forward-most point, so anything this
+ * far past it is more than `grazeRadius` from every proxy. Derived from the
+ * live radius so raising it in tuning cannot make the first flight step scrape.
+ */
+export function releaseX(grazeRadius: number): number {
+	return PROMETHEUS_DECK.bowX + grazeRadius + RELEASE_MARGIN;
+}
 
 /** Craft origin above the deck surface: the fighter sits on its gear. Taste call. */
 const RIDE_HEIGHT = 3;
@@ -85,7 +97,8 @@ export function stepIntro(
 	state: IntroState,
 	dtMs: number,
 	launchPressed: boolean,
-	tuning: IntroTuning
+	tuning: IntroTuning,
+	grazeRadius: number = defaultGrazeTuning.radius
 ): IntroState {
 	const phaseMs = state.phaseMs + dtMs;
 	switch (state.phase) {
@@ -97,7 +110,8 @@ export function stepIntro(
 				: { ...state, phase: 'launch', phaseMs: 0 };
 		case 'launch': {
 			// Constant acceleration over the stroke, reaching launchSpeed at release.
-			const stroke = PROMETHEUS_DECK.releaseX - PROMETHEUS_DECK.catapultX;
+			const release = releaseX(grazeRadius);
+			const stroke = release - PROMETHEUS_DECK.catapultX;
 			const accel = (tuning.launchSpeed * tuning.launchSpeed) / (2 * stroke);
 			const t = phaseMs / 1000;
 			const start = parked();
@@ -106,7 +120,7 @@ export function stepIntro(
 				position: { ...start.position, x: start.position.x + 0.5 * accel * t * t },
 				speed: accel * t
 			};
-			const clear = craft.position.x >= PROMETHEUS_DECK.releaseX;
+			const clear = craft.position.x >= release;
 			return { phase: clear ? 'flight' : 'launch', phaseMs: clear ? 0 : phaseMs, craft };
 		}
 		case 'flight':

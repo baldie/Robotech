@@ -140,7 +140,7 @@ engine.runRenderLoop(() => {
 		// On the deck and down the catapult the craft is on rails; the mission
 		// (free flight onward) starts the step after it clears the bow.
 		if (opening && opening.phase !== 'flight') {
-			opening = stepIntro(opening, STEP_MS, overlay!.consume(), introTuning);
+			opening = stepIntro(opening, STEP_MS, overlay!.consume(), introTuning, grazeTuning.radius);
 			current = opening.craft;
 			continue;
 		}
