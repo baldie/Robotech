@@ -136,9 +136,11 @@ const view = {
 	flat: false,
 	// Off by default. The page's first question is "does this rung look good
 	// enough", and that has to be answerable without finding a toggle first.
-	// David opened the page and read the orange cages as faults in the model,
-	// which is the worst outcome for a decoration on a page whose only job is
-	// judging model quality. Annotation is the secondary mode.
+	// David opened the page and read the orange markers — wireframe cages at the
+	// time — as faults in the model, which is the worst outcome for a decoration
+	// on a page whose only job is judging model quality. They are rings now, for
+	// that reason, but the toggle still defaults off. Annotation is the
+	// secondary mode.
 	highlights: false
 };
 
@@ -176,8 +178,9 @@ const viewers: Viewer[] = [];
  * specific here. A distortion marker's correctness is *not* visible to the eye
  * on this model — every part the measurement picks out sits on the centreline
  * or in a left/right pair, so a marker reflected in X lands on a part that looks
- * exactly like the right one. The only honest check is to ask whether the cage's
- * world position actually encloses the mesh it names, and that needs the scene.
+ * exactly like the right one. The only honest check is to ask whether the
+ * marker's world position actually sits on the mesh it names, and that needs
+ * the scene.
  * Exported rather than described, so the check is repeatable by anyone.
  */
 declare global {
@@ -412,7 +415,19 @@ function renderAll(): void {
 					// partial model for a permanently blank one, which is the worse
 					// of the two failures: a partial model still shows something is
 					// wrong, and a blank cell with no label shows nothing at all.
-					if (!viewer.scene.isReady() && viewer.readyWaits++ < READY_FRAME_CAP) continue;
+					//
+					// That argument only held while crossing the cap produced a
+					// *labelled* partial model. It did not: `start` removes the status
+					// line on a successful load, so a scene whose effects never link
+					// drew bare background with nothing written on it — the exact
+					// blank unlabelled cell this comment says must not happen. So the
+					// label goes back on, once, at the moment the cap is crossed.
+					if (!viewer.scene.isReady()) {
+						if (viewer.readyWaits++ < READY_FRAME_CAP) continue;
+						if (viewer.readyWaits === READY_FRAME_CAP + 1) {
+							note(viewer.cell, 'shaders never reported ready: this cell may be incomplete', true);
+						}
+					}
 					viewer.frames--;
 					applyView(viewer);
 					viewer.scene.render();
@@ -791,13 +806,15 @@ async function start(
 	// coordinates the model is drawn in: loading a glTF into a left-handed scene
 	// makes Babylon wrap everything in a `__root__` node carrying
 	// rotation [0,1,0,0] and scale [1,1,-1], and the two compose to a mirror in
-	// X. Parenting the cage to that same node is what makes the two frames one
+	// X. Parenting the marker to that same node is what makes the two frames one
 	// frame — no arithmetic to get wrong, and whatever a future Babylon does to
-	// the root applies to the cage too.
+	// the root applies to the marker too. The ring itself is round and
+	// billboarded, so the mirror no longer distorts it; its *position* still
+	// comes through this node, which is what the parenting is for.
 	//
 	// Caught in review, not by looking: the hero's worst parts come in
 	// left/right pairs (Object_236 at x +5.09, Object_200 at x -4.99), so an
-	// unparented cage lands squarely on the *other* one, ten metres away and on a
+	// unparented marker lands squarely on the *other* one, ten metres away and on a
 	// part that looks much the same. A highlight pointing at the wrong part is
 	// worse than no highlight, and this page is the recorded mitigation for the
 	// per-part collapse detection `CutList.md` cut, so it was carrying that load
@@ -809,7 +826,7 @@ async function start(
 	// exact failure this block exists to prevent. `AssetRoot` would also be the
 	// wrong answer: it carries a 0.7276 scale and an offset that the marker
 	// coordinates already account for, so parenting to it would apply both
-	// twice and push the cage off the airframe.
+	// twice and push the marker off the airframe.
 	const modelRoot = scene.meshes.find((mesh) => mesh.name === '__root__' && mesh.parent === null);
 	if (candidate.highlights.length > 0 && !modelRoot) {
 		// Rather than guess a frame.
@@ -885,11 +902,14 @@ function neutralEnvironment(scene: Scene): RawCubeTexture {
 }
 
 /**
- * A wireframe cage around a part worth looking at, in the model's own frame.
+ * A billboarded ring marking a part worth looking at, in the model's own frame.
  *
  * `parent` is the node the glTF loader wrapped the model in. Everything about
  * converting glTF coordinates into scene coordinates lives on that node, so the
- * cage inherits the conversion instead of repeating it.
+ * ring inherits the conversion instead of repeating it.
+ *
+ * It was a wireframe cage until `9a748ca`; see the reasoning in the body for
+ * why it is not one any more.
  */
 function marker(
 	scene: Scene,
@@ -969,7 +989,7 @@ function applyShading(viewer: Viewer): void {
 	for (const [mesh, material] of viewer.original) {
 		mesh.material = view.flat ? viewer.flatMaterial : material;
 	}
-	for (const box of viewer.markers) box.setEnabled(view.highlights);
+	for (const ring of viewer.markers) ring.setEnabled(view.highlights);
 	viewer.frames = 2;
 }
 
