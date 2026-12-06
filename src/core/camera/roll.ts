@@ -19,15 +19,15 @@ export const DEFAULT_ROLL: RollLook = { mode: 'world', leanDeg: 10 };
 const MAX_LEAN_DEG = 45;
 
 /** Reads `roll=world|model` and `lean=<degrees>` from a URL query string. */
-export function pickRoll(search: string): RollLook {
+export function pickRoll(search: string, defaults: RollLook = DEFAULT_ROLL): RollLook {
 	const query = new URLSearchParams(search);
-	if (query.get('roll')?.trim().toLowerCase() === 'model') return { mode: 'model', leanDeg: 0 };
+	const raw = query.get('roll')?.trim().toLowerCase();
+	const mode: RollMode = raw === 'model' || raw === 'world' ? raw : defaults.mode;
+	if (mode === 'model') return { mode, leanDeg: 0 };
 	const lean = Number.parseFloat(query.get('lean') ?? '');
 	return {
-		mode: 'world',
-		leanDeg: Number.isFinite(lean)
-			? Math.max(0, Math.min(MAX_LEAN_DEG, lean))
-			: DEFAULT_ROLL.leanDeg
+		mode,
+		leanDeg: Number.isFinite(lean) ? Math.max(0, Math.min(MAX_LEAN_DEG, lean)) : defaults.leanDeg
 	};
 }
 
