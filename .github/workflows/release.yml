@@ -45,7 +45,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.check == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     concurrency:
       group: release
       cancel-in-progress: true
