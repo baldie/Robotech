@@ -94,8 +94,11 @@
 	background: currentColor;
 	animation: ui-caret var(--ui-blink) steps(1, end) infinite;
 }
-body[data-intro='title'] :is(#sight, #reticle, #instruments, nav, #loading),
-body[data-intro='deck'] :is(#sight, #reticle, #instruments, nav),
-body[data-intro='launch'] :is(#sight, #reticle, nav) {
+body[data-intro='title'] :is(#sight, #reticle, #instruments, #fps, nav, #loading),
+body[data-intro='deck'] :is(#sight, #reticle, #instruments, #fps, nav),
+body[data-intro='launch'] :is(#sight, #reticle, #fps, nav),
+/* Loading, or stopped on a failure (no WebGL, a load error): main.ts removes
+   #loading once the game runs, and only then does the frame rate mean anything. */
+#loading ~ #fps {
 	visibility: hidden;
 }
