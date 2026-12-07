@@ -405,3 +405,106 @@ it('?pitch=invert flips the pad as well as the keys', () => {
 	input.pollFrame();
 	expect(input.sampleStep(16).pitch).toBe(1);
 });
+
+// Tilt by default on phones (#182).
+it('tilt: denied motion falls back to drag and says so', async () => {
+	vi.stubGlobal('DeviceOrientationEvent', { requestPermission: () => Promise.resolve('denied') });
+	withScheme('tilt');
+	expect(input.tiltUnavailable).toBe(false);
+	input.calibrate();
+	await Promise.resolve();
+	await Promise.resolve();
+	expect(input.touchScheme).toBe('drag');
+	expect(input.tiltUnavailable).toBe(true);
+});
+
+it('tilt: no sensor reading soon after the launch tap falls back to drag, and a late reading restores tilt', () => {
+	const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+	try {
+		withScheme('tilt');
+		input.calibrate();
+		expect(input.touchScheme).toBe('tilt');
+		clock.mockReturnValue(1000 + 1400);
+		expect(input.touchScheme).toBe('tilt');
+		clock.mockReturnValue(1000 + 1600);
+		expect(input.touchScheme).toBe('drag');
+		expect(input.tiltUnavailable).toBe(true);
+		orient(40, 0);
+		expect(input.touchScheme).toBe('tilt');
+		expect(input.tiltUnavailable).toBe(false);
+	} finally {
+		clock.mockRestore();
+	}
+});
+
+it('tilt: waits for the iOS prompt before counting a missing reading against the sensor', async () => {
+	const clock = vi.spyOn(performance, 'now').mockReturnValue(1000);
+	let answer: (value: string) => void = () => {};
+	vi.stubGlobal('DeviceOrientationEvent', {
+		requestPermission: () => new Promise<string>((resolve) => (answer = resolve))
+	});
+	try {
+		withScheme('tilt');
+		input.calibrate();
+		// The player reads the prompt for a while.
+		clock.mockReturnValue(9000);
+		expect(input.touchScheme).toBe('tilt');
+		answer('granted');
+		await Promise.resolve();
+		await Promise.resolve();
+		clock.mockReturnValue(9500);
+		expect(input.touchScheme).toBe('tilt');
+		clock.mockReturnValue(11000);
+		expect(input.touchScheme).toBe('drag');
+	} finally {
+		clock.mockRestore();
+	}
+});
+
+it('drag never reports tilt as unavailable', () => {
+	expect(input.touchScheme).toBe('drag');
+	expect(input.tiltUnavailable).toBe(false);
+});
+
+it('recentre() takes the current attitude as centre without asking for motion', () => {
+	const requestPermission = vi.fn(() => Promise.resolve('granted'));
+	vi.stubGlobal('DeviceOrientationEvent', { requestPermission });
+	withScheme('tilt');
+	orient(40, 0);
+	touch('pointerdown', 1, 100, 60);
+	touch('pointerup', 1, 100, 60);
+	orient(60, 0);
+	expect(input.sampleStep(16).pitch).toBeGreaterThan(0.3);
+	input.recentre();
+	expect(input.sampleStep(16).pitch).toBe(0);
+	expect(requestPermission).not.toHaveBeenCalled();
+});
+
+it('setScheme switches drag and tilt at once, and a fresh tilt asks again', async () => {
+	const requestPermission = vi.fn(() => Promise.resolve('denied'));
+	vi.stubGlobal('DeviceOrientationEvent', { requestPermission });
+	withScheme('drag');
+	expect(input.touchScheme).toBe('drag');
+	input.setScheme('tilt');
+	input.calibrate();
+	await Promise.resolve();
+	await Promise.resolve();
+	expect(input.touchScheme).toBe('drag');
+	requestPermission.mockImplementation(() => Promise.resolve('granted'));
+	input.setScheme('drag');
+	input.setScheme('tilt');
+	expect(input.touchScheme).toBe('tilt');
+	orient(40, 0);
+	input.calibrate();
+	await Promise.resolve();
+	await Promise.resolve();
+	expect(requestPermission).toHaveBeenCalledTimes(2);
+	orient(60, 0);
+	touch('pointerdown', 1, 100, 60);
+	touch('pointerup', 1, 100, 60);
+	expect(input.sampleStep(16).pitch).toBeGreaterThan(0.3);
+	input.setScheme('drag');
+	touch('pointerdown', 2, 100, 60);
+	touch('pointermove', 2, 115, 60);
+	expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 1 });
+});

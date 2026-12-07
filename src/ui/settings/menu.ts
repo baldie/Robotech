@@ -4,7 +4,10 @@ import {
 	PREF_PARAMS,
 	togglePref,
 	type ControlPrefs,
-	type PrefOverrides
+	type PrefDefaults,
+	type PrefKey,
+	type PrefOverrides,
+	type SavedPrefs
 } from '../../core/input/prefs';
 import type { TouchScheme } from '../../core/input/touch';
 import { createMenuController, createMenuFocus, type MenuVia } from './controller';
@@ -12,8 +15,8 @@ import { createMenuController, createMenuFocus, type MenuVia } from './controlle
 /**
  * The settings menu (#128), the game's first menu (#99). Esc, a pad's Start or
  * the HUD's Menu button opens it, and the game pauses while it is open. It
- * holds the invert toggles, the one mute button (#105), the controls list and
- * the credits.
+ * holds the invert toggles, the tilt switch on touch screens (#182), the one
+ * mute button (#105), the controls list and the credits.
  *
  * A modal <dialog>: the page behind it is inert and focus stays inside. The
  * behaviour (Esc, the pad, the close request, focus) is `controller.ts`, tested
@@ -21,13 +24,22 @@ import { createMenuController, createMenuFocus, type MenuVia } from './controlle
  */
 export interface SettingsMenuOptions {
 	/** What is stored. */
-	saved: ControlPrefs;
-	/** What the link forces (`?pitch=`, `?wheel=`): shown, locked, never stored. */
+	saved: SavedPrefs;
+	/** What the link forces (`?pitch=`, `?wheel=`, `?touch=`): shown, locked, never stored. */
 	overrides: PrefOverrides;
-	/** The player flipped a setting: fly with `effective`, store `saved`. */
-	onPrefs(effective: ControlPrefs, saved: ControlPrefs): void;
+	/** The device's defaults, for a setting the player has not chosen. */
+	defaults: PrefDefaults;
+	/**
+	 * The player flipped a setting: fly with `effective`, store `saved`. Called
+	 * inside the click, so it may ask iOS for motion.
+	 */
+	onPrefs(effective: ControlPrefs, saved: SavedPrefs): void;
 	/** The touch scheme in force, for the touch column. */
 	scheme(): TouchScheme;
+	/** Whether to offer the tilt switch: a touch screen. */
+	touch(): boolean;
+	/** Tilt is on but motion is refused or missing, so drag steers. */
+	tiltUnavailable(): boolean;
 	/** Whether the menu may open now (`menuMayOpen`). */
 	canOpen(via: MenuVia): boolean;
 	onOpen(): void;
@@ -36,24 +48,27 @@ export interface SettingsMenuOptions {
 
 const ABOUT = {
 	invertPitch: ['W noses down, S noses up', 'W noses up, S noses down'],
-	invertWheel: ['Scroll up to open the throttle', 'Natural scrolling: swipe up to open']
+	invertWheel: ['Scroll up to open the throttle', 'Natural scrolling: swipe up to open'],
+	tilt: ['Drag a finger to steer', 'Tilt the phone to steer']
 } as const;
+const KEYS: readonly PrefKey[] = ['invertPitch', 'invertWheel', 'tilt'];
 
 export function createSettingsMenu(options: SettingsMenuOptions) {
 	const dialog = document.querySelector<HTMLDialogElement>('#settings')!;
 	const opener = document.querySelector<HTMLButtonElement>('#menu')!;
 	const resume = dialog.querySelector<HTMLButtonElement>('#resume')!;
 	const table = dialog.querySelector<HTMLTableElement>('#controls-list')!;
-	const toggles = {
+	const toggles: Record<PrefKey, HTMLButtonElement> = {
 		invertPitch: dialog.querySelector<HTMLButtonElement>('#invert-pitch')!,
-		invertWheel: dialog.querySelector<HTMLButtonElement>('#invert-wheel')!
+		invertWheel: dialog.querySelector<HTMLButtonElement>('#invert-wheel')!,
+		tilt: dialog.querySelector<HTMLButtonElement>('#tilt-steer')!
 	};
-	const { overrides } = options;
+	const { overrides, defaults } = options;
 	let saved = { ...options.saved };
 
 	function render() {
-		const prefs = effectivePrefs(saved, overrides);
-		for (const key of ['invertPitch', 'invertWheel'] as const) {
+		const prefs = effectivePrefs(saved, overrides, defaults);
+		for (const key of KEYS) {
 			const button = toggles[key];
 			const forced = overrides[key] !== undefined;
 			button.setAttribute('aria-checked', String(prefs[key]));
@@ -62,21 +77,29 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 			button.querySelector('b')!.textContent = prefs[key] ? 'On' : 'Off';
 			const about = document.getElementById(button.getAttribute('aria-describedby')!);
 			if (about) {
-				const said = `?${PREF_PARAMS[key]}=${prefs[key] ? 'invert' : 'normal'}`;
+				const { name, on, off } = PREF_PARAMS[key];
+				const said = `?${name}=${prefs[key] ? on : off}`;
+				const blocked = key === 'tilt' && prefs.tilt && options.tiltUnavailable();
 				about.textContent =
-					ABOUT[key][prefs[key] ? 1 : 0] + (forced ? ` · set by the link (${said})` : '');
+					(blocked ? 'Motion is off on this device: drag steers' : ABOUT[key][prefs[key] ? 1 : 0]) +
+					(forced ? ` · set by the link (${said})` : '');
 			}
 		}
+		// Tilt means nothing without a touch screen.
+		const touch = options.touch();
+		toggles.tilt.hidden = !touch;
+		const tiltAbout = document.getElementById(toggles.tilt.getAttribute('aria-describedby')!);
+		if (tiltAbout) tiltAbout.hidden = !touch;
 		renderControls(table, controlRows(options.scheme(), prefs.invertPitch));
 	}
 
-	for (const key of ['invertPitch', 'invertWheel'] as const) {
+	for (const key of KEYS) {
 		toggles[key].addEventListener('click', () => {
-			const next = togglePref(saved, overrides, key);
+			const next = togglePref(saved, overrides, key, defaults);
 			if (!next) return;
 			saved = next;
+			options.onPrefs(effectivePrefs(saved, overrides, defaults), { ...saved });
 			render();
-			options.onPrefs(effectivePrefs(saved, overrides), { ...saved });
 		});
 	}
 

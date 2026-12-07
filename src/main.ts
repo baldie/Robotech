@@ -11,6 +11,7 @@ import { leanOrientation, stepLean } from './core/camera/roll';
 import {
 	canReplay,
 	catapultFired,
+	controlHandedOver,
 	createRun,
 	msSinceEnd,
 	runThrust,
@@ -20,6 +21,7 @@ import {
 	type RunRules
 } from './core/run';
 import { createFlightInput } from './render/devices/flightInput';
+import { isPhone } from './render/devices/phone';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { startMusic } from './ui/music';
@@ -37,7 +39,6 @@ import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
-import { touchScheme } from './core/input/touch';
 import {
 	browserStore,
 	effectivePrefs,
@@ -55,15 +56,18 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const instruments = mountInstruments(document);
 const fps = mountFps(document, location.search);
-// Touch flight (#76): drag steers by default (#83 = B); ?touch=tilt for tilt.
+// Touch flight (#76): tilt steers by default on a phone (#182), drag elsewhere;
+// the menu's switch stores the player's pick, and ?touch=tilt|drag forces it.
 // Desktop (#123): W noses down, flight-stick style (#128). The settings menu's
 // invert toggles are stored; ?pitch= and ?wheel= (invert or normal) override
 // them for the visit without being stored.
 const savedPrefs = loadSaved(browserStore());
 const prefOverrides = urlOverrides(location.search);
+const prefDefaults = { tilt: isPhone() };
+const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
 const input = createFlightInput(canvas, {
-	scheme: touchScheme(location.search),
-	...effectivePrefs(savedPrefs, prefOverrides)
+	...startPrefs,
+	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(location.search);
@@ -78,7 +82,8 @@ const overlay = intro
 			() => {
 				playMusic();
 				canvas.focus({ preventScroll: true });
-				// The launch tap is the gesture iOS needs for motion, and tilt's centre.
+				// The launch tap is the gesture iOS needs for motion. Tilt centres here
+				// for now, and again when the craft leaves the catapult (#182).
 				input.calibrate();
 			},
 			input.device,
@@ -168,11 +173,17 @@ let paused = false;
 const menu = createSettingsMenu({
 	saved: savedPrefs,
 	overrides: prefOverrides,
+	defaults: prefDefaults,
 	onPrefs(effective, saved) {
 		input.setInvert(effective);
+		input.setScheme(effective.tilt ? 'tilt' : 'drag');
+		// The switch's click is a gesture: iOS may ask for motion inside it (#182).
+		input.calibrate();
 		savePrefs(browserStore(), saved);
 	},
 	scheme: () => input.touchScheme,
+	touch: () => isPhone() || input.device === 'touch',
+	tiltUnavailable: () => input.tiltUnavailable,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	onOpen() {
 		paused = true;
@@ -181,6 +192,8 @@ const menu = createSettingsMenu({
 	onClose() {
 		paused = false;
 		suspend();
+		// Resuming hands control back: tilt centres on the phone as it is held now.
+		input.recentre();
 		// Flight keys listen on the canvas (flightInput.ts), and focus left in the
 		// closed dialog would leave W/S and the arrows dead until a click.
 		canvas.focus({ preventScroll: true });
@@ -212,6 +225,8 @@ engine.runRenderLoop(() => {
 		const step = stepRun(run, runInput, rules);
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
 		if (catapultFired(run, step.run)) engineSound.catapult();
+		// Control is the player's now: tilt's neutral is how they hold the phone (#182).
+		if (controlHandedOver(run, step.run)) input.recentre();
 		run = step.run;
 		if (step.contact) graze.contact(step.contact);
 	}
@@ -244,6 +259,7 @@ engine.runRenderLoop(() => {
 		throttle: input.throttle,
 		device: input.device,
 		scheme: input.touchScheme,
+		tiltUnavailable: input.tiltUnavailable,
 		reticle: input.reticle
 	});
 	// The raw delta, not the game's: a paused menu still draws frames (#167).

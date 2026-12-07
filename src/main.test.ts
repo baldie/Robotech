@@ -82,11 +82,13 @@ describe('launching by click', () => {
 });
 
 describe('touch flight (#76)', () => {
-	it('picks the scheme from ?touch= and builds input before the launch overlay needs it', () => {
-		expect(source).toContain('scheme: touchScheme(location.search)');
+	it('picks the scheme from the prefs and builds input before the launch overlay needs it', () => {
+		// #182: tilt by default on a phone; a stored pick or ?touch= wins (prefs.ts).
+		expect(source).toContain('const prefDefaults = { tilt: isPhone() }');
+		expect(source).toContain("scheme: startPrefs.tilt ? 'tilt' : 'drag'");
 		// #128: stored invert settings, with ?pitch=invert and ?wheel=invert on top (prefs.ts).
 		// Stored and link settings stay apart (#131 review): only the saved ones are stored.
-		expect(source).toContain('...effectivePrefs(savedPrefs, prefOverrides)');
+		expect(source).toContain('effectivePrefs(savedPrefs, prefOverrides, prefDefaults)');
 		expect(source).toContain('savePrefs(browserStore(), saved)');
 		expect(source.indexOf('loadSaved(')).toBeLessThan(source.indexOf('createFlightInput('));
 		expect(source.indexOf('createFlightInput(')).toBeLessThan(
@@ -97,6 +99,19 @@ describe('touch flight (#76)', () => {
 	it('calibrates tilt, and asks iOS for motion, inside the launch gesture', () => {
 		const start = source.indexOf('createIntroOverlay(');
 		expect(source.slice(start, source.indexOf(': null', start))).toContain('input.calibrate()');
+	});
+
+	it('centres tilt when control is handed over, and when the menu resumes (#182)', () => {
+		expect(source).toContain('if (controlHandedOver(run, step.run)) input.recentre();');
+		const close = source.slice(source.indexOf('onClose() {'));
+		expect(close.slice(0, close.indexOf('\n\t}'))).toContain('input.recentre()');
+	});
+
+	it('the menu switch changes the scheme and asks for motion inside its click (#182)', () => {
+		const prefs = source.slice(source.indexOf('onPrefs(effective, saved) {'));
+		const body = prefs.slice(0, prefs.indexOf('\n\t}'));
+		expect(body).toContain("input.setScheme(effective.tilt ? 'tilt' : 'drag')");
+		expect(body).toContain('input.calibrate()');
 	});
 });
 
