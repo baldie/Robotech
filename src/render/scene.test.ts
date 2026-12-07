@@ -10,6 +10,7 @@ import { createMission } from '../core/mission/sequencer';
 import { BACKDROP_GROUP, WORLD_GROUP } from './groups';
 import { CRAFTS, INTRUDER_CRAFT, PLAYER_CRAFT, type CraftId } from '../core/craft';
 import { LOADED_MODELS, modelRoot } from './gameAssets';
+import { BACKDROP_SETTLED, type SettledTarget } from './settle';
 
 // NullEngine has neither a GPU cube texture nor a browser asset transport.
 vi.mock('./cube', () => ({ bakeCube: () => ({ isReady: () => true }) }));
@@ -24,6 +25,18 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 		return { meshes: [new Mesh(url, scene)] };
 	}
 }));
+/** Set by a test to make the Earth's maps never arrive. */
+const earthLoad = vi.hoisted(() => ({ hang: false }));
+vi.mock('./earth', async (original) => {
+	const real = await original<typeof import('./earth')>();
+	return {
+		...real,
+		createEarth: (...args: Parameters<typeof real.createEarth>) => {
+			const earth = real.createEarth(...args);
+			return earth && earthLoad.hang ? { ...earth, ready: new Promise<void>(() => {}) } : earth;
+		}
+	};
+});
 let engine: NullEngine;
 
 beforeEach(() => {
@@ -32,6 +45,8 @@ beforeEach(() => {
 
 afterEach(() => {
 	loader.files = undefined;
+	earthLoad.hang = false;
+	delete (globalThis as SettledTarget)[BACKDROP_SETTLED];
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 	engine.dispose();
@@ -79,6 +94,33 @@ describe('createScene', () => {
 		game.scene.dispose();
 	});
 
+	it('starts the game without the Earth: a hung map never holds the loading screen (#161 review)', async () => {
+		earthLoad.hang = true;
+		const seen: number[] = [];
+		const hung = Symbol('hung');
+		const result = await Promise.race([
+			createScene(engine, (fraction) => seen.push(fraction)),
+			new Promise<typeof hung>((resolve) => setTimeout(() => resolve(hung), 3000))
+		]);
+		expect(result).not.toBe(hung);
+		// The bar ends with the models, and the scene is handed over with it:
+		// nothing is left to sit at 100% waiting for a decorative image.
+		expect(seen[seen.length - 1]).toBe(1);
+		// The visual capture's flag stays down, so it is the capture that waits.
+		expect((globalThis as SettledTarget)[BACKDROP_SETTLED]).toBeFalsy();
+		if (result !== hung) result.scene.dispose();
+	});
+
+	it('raises the backdrop flag once the Earth has settled, so the visual capture can wait on it', async () => {
+		const game = await createScene(engine);
+		// NullEngine has no image transport: the maps fail at once, and failed is settled.
+		for (let i = 0; i < 50 && !(globalThis as SettledTarget)[BACKDROP_SETTLED]; i++) {
+			await new Promise((resolve) => setTimeout(resolve, 20));
+		}
+		expect((globalThis as SettledTarget)[BACKDROP_SETTLED]).toBe(true);
+		game.scene.dispose();
+	});
+
 	it('does not read full when only the glTF JSON has arrived (#71)', async () => {
 		// The glTF loader opens its JSON, then its bin, through the scene, and
 		// sums them itself: once the JSON is in, that sum says loaded === total.
@@ -115,7 +157,7 @@ describe('createScene', () => {
 		const idle = createMission();
 		game.mission.update(idle, idle, 0);
 		await game.mission.loaded;
-		const backdrop = /^(stars|backdrop|battle )/;
+		const backdrop = /^(stars|backdrop|battle |earth$)/;
 		const meshes = game.scene.meshes;
 		expect(meshes.filter((m) => backdrop.test(m.name)).length).toBeGreaterThanOrEqual(3);
 		for (const mesh of meshes) {

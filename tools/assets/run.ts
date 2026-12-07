@@ -7,6 +7,7 @@ import draco3d from 'draco3dgltf';
 import { MeshoptEncoder } from 'meshoptimizer';
 import { MODELS } from './config';
 import { copyBrowserDecoders, DECODER_DIR } from './decoders';
+import { buildEarth } from './earth';
 import type { ModelConfig, VariantName } from './config';
 import { hashFile, writeManifest } from './manifest';
 import type { ManifestEntry } from './manifest';
@@ -285,6 +286,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	// installed @babylonjs/core; assets:verify catches a copy nobody committed.
 	const decoders = await copyBrowserDecoders(join(REPO_ROOT, 'public', DECODER_DIR));
 	console.log(`assets: ${decoders.length} decoder files -> public/${DECODER_DIR}`);
+	// The Earth backdrop's maps (#153): images, not glTF, so outside the manifest.
+	const earth = await buildEarth(REPO_ROOT, DEFAULT_OUT);
+	const earthBytes = earth.reduce((sum, e) => sum + e.bytes, 0);
+	console.log(`assets: earth ${earth.length} files, ${earthBytes} bytes -> public/assets/earth`);
 	const total = entries.reduce((sum, e) => sum + e.bytes, 0);
 	console.log(`assets: ${entries.length} variants, ${total} bytes -> ${DEFAULT_OUT}`);
 	// The line above is everything written, which is not the budgeted number.

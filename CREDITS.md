@@ -43,6 +43,14 @@ These are the attribution lines the authors supplied, verbatim.
 
 > This work is based on "Meltrand Queadluun-Rau Power Armor" (https://sketchfab.com/3d-models/meltrand-queadluun-rau-power-armor-36d551e360524dfa948a681c338673cf) by buritai (https://sketchfab.com/elvio.fernandez) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
+## Textures
+
+| Asset | Author | Licence | Source |
+|---|---|---|---|
+| Earth day map, night lights, clouds and specular (ocean) mask, 2K (`assets/source/earth`) | Solar System Scope | CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/) | https://www.solarsystemscope.com/textures/ |
+
+> Earth textures by Solar System Scope (https://www.solarsystemscope.com/textures/), licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). The game ships derivatives: resized, levelled, and the night lights and ocean mask packed into one image.
+
 ## Audio
 
 | Asset | Author | Licence | Source |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shotDeadlineMs } from './capture.ts';
+import { BACKDROP_WAIT_MS, shotDeadlineMs, waitForBackdrop } from './capture.ts';
 import { SHOTS } from './shots.ts';
 
 describe('shotDeadlineMs', () => {
@@ -20,5 +20,28 @@ describe('shotDeadlineMs', () => {
 	it('all shots together fit inside the visual job with room for setup', () => {
 		const total = SHOTS.reduce((sum, s) => sum + shotDeadlineMs(s), 0);
 		expect(total).toBeLessThanOrEqual(25 * 60_000);
+	});
+});
+
+describe('waitForBackdrop (#161 review)', () => {
+	/** Just the part of a Playwright page it uses: the flag, read per poll. */
+	const page = (raisedAfter: number) => {
+		let polls = 0;
+		return { evaluate: async () => ++polls > raisedAfter };
+	};
+
+	it('returns once the game raises the backdrop flag', async () => {
+		expect(await waitForBackdrop(page(2), 2_000, 5)).toBe(true);
+	});
+
+	it('gives up after its timeout rather than hang on a stalled image', async () => {
+		const start = Date.now();
+		expect(await waitForBackdrop(page(Infinity), 100, 5)).toBe(false);
+		expect(Date.now() - start).toBeLessThan(1_000);
+	});
+
+	it('waits about 8 s at most, well inside every shot deadline', () => {
+		expect(BACKDROP_WAIT_MS).toBeLessThanOrEqual(8_000);
+		for (const shot of SHOTS) expect(BACKDROP_WAIT_MS).toBeLessThan(shotDeadlineMs(shot) / 4);
 	});
 });
