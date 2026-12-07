@@ -8,7 +8,7 @@ export interface Shake {
 }
 
 /** Below this the shake is invisible at the chase distance, so it stops. */
-const REST = 0.01;
+export const REST = 0.01;
 
 export function createShake(): Shake {
 	return { amplitude: 0, time: 0 };

@@ -4,7 +4,10 @@ import burnerOgg from '../../assets/audio/sfx/afterburner_loop.ogg?url';
 import burnerAac from '../../assets/audio/sfx/afterburner_loop.m4a?url';
 import intruderOgg from '../../assets/audio/sfx/meltrandi_flight_loop.ogg?url';
 import intruderAac from '../../assets/audio/sfx/meltrandi_flight_loop.m4a?url';
+import catapultOgg from '../../assets/audio/sfx/catapult.ogg?url';
+import catapultAac from '../../assets/audio/sfx/catapult.m4a?url';
 import loops from '../../assets/audio/sfx/loops.json';
+import { CATAPULT_GAIN, CATAPULT_OFFSET } from '../core/audio/catapult';
 import { engineMix, pickEngineLevel } from '../core/audio/engine';
 import { pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
@@ -22,6 +25,8 @@ export interface EngineAudio extends Sfx {
 	update(target: number, dtMs: number): void;
 	/** Every frame: the intruder's flight sound (core/audio/intruder intruderVoice). */
 	intruder(voice: IntruderVoice): void;
+	/** The catapult fires (core/run catapultFired, #168): plays its one-shot once. */
+	catapult(): void;
 }
 
 /** One window of the master bus, linear full scale (1 = 0 dBFS). */
@@ -56,7 +61,54 @@ export interface AudioProbe {
 	} | null;
 	/** The latest window of the master bus, after the mute; null before the graph exists. */
 	level(): AudioLevel | null;
+	/**
+	 * Starts holding the master bus's peak on the audio thread (#168 review),
+	 * where a busy main thread cannot miss a sample. Resolves false where the
+	 * browser has no AudioWorklet or before the graph exists. Arms once.
+	 */
+	holdPeak(): Promise<boolean>;
+	/**
+	 * The bus since holdPeak, as far as the audio thread has reported: its
+	 * peak and RMS, and the span covered (`from`, `to`) and the last kick's
+	 * start (`kickAt`), in context seconds. Null before it is armed.
+	 */
+	heldPeak(): HeldPeak | null;
+	/** How many times the catapult's one-shot has started (#168). */
+	catapults(): number;
 }
+
+export interface HeldPeak extends AudioLevel {
+	readonly from: number;
+	readonly to: number;
+	readonly kickAt: number | null;
+}
+
+/**
+ * The peak hold's processor, loaded from a Blob only when the audio check
+ * arms it: never in play. Posts its running totals every 16 render quanta.
+ */
+const PEAK_PROCESSOR = `
+registerProcessor('robotech-peak', class extends AudioWorkletProcessor {
+	peak = 0; sumSquares = 0; frames = 0; finite = true; blocks = 0;
+	process(inputs) {
+		const input = inputs[0] ?? [];
+		let n = 0;
+		for (const channel of input) {
+			n = channel.length;
+			for (const x of channel) {
+				if (!Number.isFinite(x)) { this.finite = false; continue; }
+				const a = Math.abs(x);
+				if (a > this.peak) this.peak = a;
+				this.sumSquares += x * x / input.length;
+			}
+		}
+		this.frames += n || 128;
+		if (++this.blocks % 16 === 0)
+			this.port.postMessage({ peak: this.peak, sumSquares: this.sumSquares, frames: this.frames, finite: this.finite });
+		return true;
+	}
+});
+`;
 
 declare global {
 	interface Window {
@@ -76,12 +128,22 @@ export interface EngineAudioDeps {
 	preparePlayback?: () => void;
 }
 
+/** What the peak hold's processor posts: running totals since it was armed. */
+interface HeldTotals {
+	peak: number;
+	sumSquares: number;
+	frames: number;
+	finite: boolean;
+}
+
 /** Seconds AudioParams take to settle on each frame's value: smooth, no zipper noise. */
 const GLIDE = 0.03;
 /** A thrust change smaller than this is inaudible: a settled engine sets no params. */
 const SETTLED = 1e-4;
 /** The intruder's gain and pan settle a little slower: a hidden intruder fades, it does not cut. */
 const INTRUDER_GLIDE = 0.05;
+/** A kick that decodes later than this short of the sound's end is dropped: only its tail is left. */
+const CATAPULT_TAIL = 0.3;
 
 function browserDeps(): EngineAudioDeps | null {
 	if (typeof AudioContext === 'undefined') return null;
@@ -99,15 +161,26 @@ function browserDeps(): EngineAudioDeps | null {
 	};
 }
 
-const silent: EngineAudio = { resume() {}, setMuted() {}, update() {}, intruder() {} };
+const silent: EngineAudio = {
+	resume() {},
+	setMuted() {},
+	update() {},
+	intruder() {},
+	catapult() {}
+};
 
-/** A looped file and where its loop sits (loops.json). */
-interface Layer {
+/** An encoded file, in both codecs. */
+interface Sound {
 	readonly name: string;
 	readonly ogg: string;
 	readonly aac: string;
+}
+/** A looped file and where its loop sits (loops.json). */
+interface Layer extends Sound {
 	readonly at: { readonly start: number; readonly end: number };
 }
+/** The catapult's kick (#168): played whole, once per launch. */
+const CATAPULT: Sound = { name: 'catapult', ogg: catapultOgg, aac: catapultAac };
 const JET: Layer = { name: 'jet_engine_loop', ogg: jetOgg, aac: jetAac, at: loops.jet_engine_loop };
 const BURNER: Layer = {
 	name: 'afterburner_loop',
@@ -126,7 +199,8 @@ const INTRUDER: Layer = {
  * The player's engine sound (#92): the jet loop, pitched and levelled by
  * thrust, with the afterburner loop on top while boost lights the burners.
  * The intruder's flight loop (#145) shares the context and the master gain,
- * so the one mute and the hidden-tab suspend cover it too.
+ * so the one mute and the hidden-tab suspend cover it too, as they cover the
+ * catapult's one-shot (#168), which plays with the engine and at its trim.
  * Files load at once; the graph is built on the first resume(), which the
  * music calls from the launch press, so it needs no gesture of its own.
  * `?engine=off` turns the engine off, `?engine=<dB>` trims it;
@@ -144,8 +218,9 @@ export function createEngineAudio(
 		...(level === null ? [] : [JET, BURNER]),
 		...(intruderLevel === null ? [] : [INTRUDER])
 	];
-	const fetchLayer = (layer: Layer, vorbis: boolean) => load(vorbis ? layer.ogg : layer.aac);
-	const files = layers.map((layer) => fetchLayer(layer, ogg));
+	const sounds: Sound[] = [...layers, ...(level === null ? [] : [CATAPULT])];
+	const fetchLayer = (sound: Sound, vorbis: boolean) => load(vorbis ? sound.ogg : sound.aac);
+	const files = sounds.map((sound) => fetchLayer(sound, ogg));
 	for (const file of files) file.catch(() => {}); // reported once the graph is built
 	let ctx: AudioContext | null = null;
 	let graph: {
@@ -154,7 +229,18 @@ export function createEngineAudio(
 		burner: GainNode;
 		intruder: GainNode;
 		pan: StereoPannerNode | null;
+		catapult: GainNode;
 	} | null = null;
+	/** The catapult's decoded buffer, once it is. */
+	let kick: AudioBuffer | null = null;
+	let kicks = 0;
+	/** The audio check's peak hold (#168 review): armed once, and what it last reported. */
+	let hold: Promise<boolean> | null = null;
+	let held: Omit<HeldPeak, 'kickAt'> | null = null;
+	/** When the last kick started, context time. */
+	let kickAt: number | null = null;
+	/** When a kick came before the buffer decoded (context time); null if none waits. */
+	let pendingKick: number | null = null;
 	/** Each layer's playbackRate, once its loop plays. */
 	const rates = new Map<Layer, AudioParam>();
 	const rate = (layer: Layer) => rates.get(layer) ?? null;
@@ -203,7 +289,10 @@ export function createEngineAudio(
 			intruder.connect(pan);
 			pan.connect(master);
 		} else intruder.connect(master);
-		graph = { master, jet, burner, intruder, pan };
+		const catapult = c.createGain();
+		catapult.gain.value = CATAPULT_GAIN * (level ?? 0);
+		catapult.connect(master);
+		graph = { master, jet, burner, intruder, pan, catapult };
 		const out = new Map([
 			[JET, jet],
 			[BURNER, burner],
@@ -212,7 +301,7 @@ export function createEngineAudio(
 		// canPlayType is a promise the decoder does not always keep; if the
 		// chosen codec will not load or decode, try the other once (#102 review).
 		// Each layer settles on its own, so one bad file silences only itself.
-		const decodeLayer = (layer: Layer, i: number) =>
+		const decodeLayer = (layer: Sound, i: number) =>
 			files[i]!.then((data) => c.decodeAudioData(data))
 				.then((buffer) => ({ buffer, vorbis: ogg }))
 				.catch((first: unknown) =>
@@ -221,17 +310,28 @@ export function createEngineAudio(
 						.then((buffer) => ({ buffer, vorbis: !ogg }))
 						.catch(() => Promise.reject(first))
 				);
-		void Promise.allSettled(layers.map(decodeLayer)).then((results) => {
+		void Promise.allSettled(sounds.map(decodeLayer)).then((results) => {
 			const failed: string[] = [];
 			const errors: unknown[] = [];
 			results.forEach((result, i) => {
-				const layer = layers[i]!;
+				const sound = sounds[i]!;
 				if (result.status === 'rejected') {
-					failed.push(layer.name);
+					failed.push(sound.name);
 					errors.push(result.reason);
 					return;
 				}
-				rates.set(layer, loop(c, result.value.buffer, layer.at, out.get(layer)!));
+				if (sound === CATAPULT) {
+					kick = result.value.buffer;
+					if (pendingKick !== null) {
+						// The stroke has already started: join it where the sound would be.
+						const late = c.currentTime - pendingKick;
+						pendingKick = null;
+						if (late < kick.duration - CATAPULT_OFFSET - CATAPULT_TAIL) playKick(late);
+					}
+				} else {
+					const layer = sound as Layer;
+					rates.set(layer, loop(c, result.value.buffer, layer.at, out.get(layer)!));
+				}
 				playing ??= result.value.vorbis ? 'ogg' : 'aac';
 			});
 			if (failed.length) console.warn(`Engine sound: ${failed.join(', ')} unavailable:`, ...errors);
@@ -239,6 +339,18 @@ export function createEngineAudio(
 			voiced = null;
 			speak(0);
 		});
+	}
+
+	/** Starts the catapult's one-shot, `late` seconds into it, and lets it go when it ends. */
+	function playKick(late: number) {
+		if (!ctx || !graph || !kick) return;
+		const source = ctx.createBufferSource();
+		source.buffer = kick;
+		source.connect(graph.catapult);
+		source.onended = () => source.disconnect();
+		source.start(ctx.currentTime, CATAPULT_OFFSET + late);
+		kickAt = ctx.currentTime - late;
+		kicks++;
 	}
 
 	function apply(glide: number) {
@@ -280,6 +392,8 @@ export function createEngineAudio(
 			'jet_engine_loop.m4a': jetAac,
 			'afterburner_loop.ogg': burnerOgg,
 			'afterburner_loop.m4a': burnerAac,
+			'catapult.ogg': catapultOgg,
+			'catapult.m4a': catapultAac,
 			'meltrandi_flight_loop.ogg': intruderOgg,
 			'meltrandi_flight_loop.m4a': intruderAac
 		},
@@ -314,7 +428,41 @@ export function createEngineAudio(
 				}
 			}
 			return { peak, rms: Math.sqrt(sum / samples.length), finite };
-		}
+		},
+		catapults: () => kicks,
+		holdPeak() {
+			if (!ctx || !graph || typeof AudioWorkletNode === 'undefined' || !ctx.audioWorklet) {
+				return Promise.resolve(false);
+			}
+			const c = ctx,
+				master = graph.master;
+			hold ??= c.audioWorklet
+				.addModule(URL.createObjectURL(new Blob([PEAK_PROCESSOR], { type: 'text/javascript' })))
+				.then(() => {
+					const node = new AudioWorkletNode(c, 'robotech-peak');
+					held = { peak: 0, rms: 0, finite: true, from: c.currentTime, to: c.currentTime };
+					const from = held.from;
+					node.port.onmessage = ({ data }: MessageEvent<HeldTotals>) => {
+						held = {
+							peak: data.peak,
+							rms: data.frames ? Math.sqrt(data.sumSquares / data.frames) : 0,
+							finite: data.finite,
+							from,
+							to: from + data.frames / c.sampleRate
+						};
+					};
+					// Pulled through a silent gain: a node that reaches no output is not run.
+					const sink = c.createGain();
+					sink.gain.value = 0;
+					node.connect(sink);
+					sink.connect(c.destination);
+					master.connect(node);
+					return true;
+				})
+				.catch(() => false);
+			return hold;
+		},
+		heldPeak: () => held && { ...held, kickAt }
 	});
 
 	doc.addEventListener('visibilitychange', () => {
@@ -356,6 +504,13 @@ export function createEngineAudio(
 		intruder(next) {
 			voice = next;
 			speak(INTRUDER_GLIDE);
+		},
+		catapult() {
+			if (!ctx || !graph) return;
+			// Decoding starts at the launch press, a whole deck beat before the
+			// stroke; on a slow device it may still be going, so the kick waits.
+			if (!kick) pendingKick = ctx.currentTime;
+			else playKick(0);
 		}
 	};
 }

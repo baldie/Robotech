@@ -15,7 +15,8 @@ import {
 	pickIntroTuning,
 	releaseX,
 	stepIntro,
-	type IntroState
+	type IntroState,
+	type IntroTuning
 } from './launch';
 
 const tuning = defaultIntroTuning;
@@ -124,9 +125,39 @@ describe('the launch intro (beats 1-3)', () => {
 		// A takeoff run down the deck (#93: it started next to the edge), but not
 		// so long that the first ten seconds drag.
 		const seconds = states.length * (STEP_MS / 1000);
-		expect(seconds).toBeGreaterThan(4);
+		expect(seconds).toBeGreaterThan(3.5);
 		expect(seconds).toBeLessThan(8);
 		expect(flight.craft.speed).toBeCloseTo(tuning.launchSpeed, -1);
+	});
+
+	it('throws harder than the old constant pull: a faster stroke, front-loaded (#168)', () => {
+		const stroke = (t: IntroTuning) => {
+			let state = createIntro('deck', t);
+			const speeds: number[] = [];
+			for (let i = 0; i < 60 * 60 && state.phase !== 'flight'; i++) {
+				state = stepIntro(state, STEP_MS, false, t, R);
+				if (state.phase === 'launch' || state.phase === 'flight') speeds.push(state.craft.speed);
+			}
+			return { seconds: (speeds.length - 1) * (STEP_MS / 1000), speeds, end: state };
+		};
+		const now = stroke(tuning);
+		const before = stroke({ ...tuning, stroke: 1 });
+		// The old pull: about 6 s at a constant 20 m/s^2 over the 360 m stroke.
+		expect(before.seconds).toBeGreaterThan(5.8);
+		expect(before.seconds).toBeLessThan(6.2);
+		// Now about 4.2 s, to the same speed at the same release.
+		expect(now.seconds).toBeGreaterThan(3.9);
+		expect(now.seconds).toBeLessThan(4.5);
+		expect(now.end.craft.speed).toBeCloseTo(tuning.launchSpeed, -1);
+		expect(now.end.craft.position.x).toBeGreaterThanOrEqual(releaseX(R));
+		// The kick: half launch speed inside the first second, which the old pull took 3 s to reach.
+		expect(now.speeds[60]!).toBeGreaterThan(tuning.launchSpeed / 2);
+		expect(before.speeds[60]!).toBeLessThan(tuning.launchSpeed / 4);
+		// Hardest at the kick, easing off, still pulling at release.
+		const accel = now.speeds.slice(1).map((v, i) => v - now.speeds[i]!);
+		expect(accel[0]!).toBeGreaterThan(accel[60]!);
+		expect(accel[60]!).toBeGreaterThan(accel[accel.length - 3]!);
+		expect(accel[accel.length - 3]!).toBeGreaterThan(0);
 	});
 
 	it('releases the craft clear of the hull, so the first free-flight step is not a graze', () => {
@@ -203,6 +234,11 @@ describe('the takeoff run', () => {
 		expect(pickIntroTuning('')).toEqual(defaultIntroTuning);
 		expect(pickIntroTuning('?run=600').takeoffRun).toBe(600);
 		expect(pickIntroTuning('?run=nonsense')).toEqual(defaultIntroTuning);
+		expect(pickIntroTuning('?run=600&stroke=1')).toEqual({
+			...defaultIntroTuning,
+			takeoffRun: 600,
+			stroke: 1
+		});
 		expect(catapultX(pickIntroTuning('?run=600'))).toBe(PROMETHEUS_DECK.bowX - 600);
 	});
 
@@ -243,6 +279,19 @@ describe('the takeoff run, edge cases (#125 review)', () => {
 			state = stepIntro(state, STEP_MS, false, longest, R);
 		}
 		expect(state.phase).toBe('flight');
+	});
+});
+
+describe('?stroke= (#168)', () => {
+	it('sets the stroke curve; 1 is the old constant pull', () => {
+		expect(pickIntroTuning('?stroke=1').stroke).toBe(1);
+		expect(pickIntroTuning('?stroke=0.6').stroke).toBe(0.6);
+	});
+
+	it('ignores a curve that would not reach the bow, or is not a number', () => {
+		for (const search of ['?stroke=', '?stroke=0', '?stroke=-1', '?stroke=abc', '?stroke=9']) {
+			expect(pickIntroTuning(search).stroke).toBe(defaultIntroTuning.stroke);
+		}
 	});
 });
 

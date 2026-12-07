@@ -3,7 +3,15 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseWav, withGuards } from './loops';
 import { BURNER_GAIN, BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
-import { blockAlignedFade, CODEC_BLOCK, GUARD_S, SFX_EXTENSIONS, SFX_LOOPS } from './sfx-loops';
+import { CATAPULT_OFFSET } from '../../src/core/audio/catapult';
+import {
+	blockAlignedFade,
+	CODEC_BLOCK,
+	GUARD_S,
+	SFX_EXTENSIONS,
+	SFX_LOOPS,
+	SFX_ONESHOTS
+} from './sfx-loops';
 
 const dir = resolve(import.meta.dirname, '../../assets/audio/sfx');
 const points = JSON.parse(readFileSync(join(dir, 'loops.json'), 'utf8')) as Record<
@@ -73,6 +81,46 @@ describe('committed engine loops', () => {
 			});
 		});
 	}
+});
+
+describe('committed one-shots (#168)', () => {
+	for (const shot of SFX_ONESHOTS) {
+		describe(shot.name, () => {
+			const master = parseWav(readFileSync(join(dir, shot.master)));
+			const seconds = master.channels[0]!.length / master.rate;
+
+			it.each(SFX_EXTENSIONS)('ships a non-empty .%s', (ext) => {
+				const file = join(dir, `${shot.name}.${ext}`);
+				expect(existsSync(file)).toBe(true);
+				expect(statSync(file).size).toBeGreaterThan(1024);
+			});
+
+			it('the .ogg is Ogg, and as long as its master', () => {
+				const bytes = readFileSync(join(dir, `${shot.name}.ogg`));
+				expect(bytes.subarray(0, 4).toString('latin1')).toBe('OggS');
+				expect(Math.abs(oggSeconds(bytes) - seconds)).toBeLessThan(GUARD_S);
+			});
+
+			it('the .m4a is an MP4 container', () => {
+				const bytes = readFileSync(join(dir, `${shot.name}.m4a`));
+				expect(bytes.subarray(4, 8).toString('latin1')).toBe('ftyp');
+			});
+		});
+	}
+
+	it('starts the catapult just short of its hit, so the sound lands on the jolt', () => {
+		const pcm = parseWav(readFileSync(join(dir, 'catapult.wav')));
+		// The first sample within 20 dB of the recording's peak is the hit.
+		let peak = 0;
+		for (const channel of pcm.channels) for (const x of channel) peak = Math.max(peak, Math.abs(x));
+		let hit = Infinity;
+		for (const channel of pcm.channels) {
+			const i = channel.findIndex((x) => Math.abs(x) > peak / 10);
+			if (i >= 0) hit = Math.min(hit, i / pcm.rate);
+		}
+		expect(CATAPULT_OFFSET).toBeLessThan(hit);
+		expect(hit - CATAPULT_OFFSET).toBeLessThan(0.02);
+	});
 });
 
 describe('blockAlignedFade', () => {

@@ -168,6 +168,77 @@ describe('judgeAudio', () => {
 			expect.stringMatching(/^intruder: .*gain/)
 		);
 	});
+	it('judges one-shots (#168) without loop points, but still both codecs, and not silent', () => {
+		const shots: AudioMeasurements = {
+			...measured,
+			oneShots: ['catapult'],
+			catapults: 1,
+			files: {
+				...measured.files,
+				'catapult.ogg': { duration: 1.48, channels: 2, peak: 0.72, rms: 0.1 },
+				'catapult.m4a': { duration: 1.49, channels: 2, peak: 0.7, rms: 0.1 }
+			}
+		};
+		expect(judgeAudio(shots).problems).toEqual([]);
+		const oggOnly = Object.fromEntries(
+			Object.entries(shots.files).filter(([file]) => file !== 'catapult.m4a')
+		);
+		expect(judgeAudio({ ...shots, files: oggOnly }).problems).toContainEqual(
+			expect.stringMatching(/^catapult: expected an .ogg and an .m4a/)
+		);
+		const quiet = { ...shots.files['catapult.ogg']!, rms: 0 };
+		expect(
+			judgeAudio({ ...shots, files: { ...shots.files, 'catapult.ogg': quiet } }).problems
+		).toContainEqual(expect.stringMatching(/^catapult.ogg is silent/));
+	});
+
+	it('fails a catapult stroke that clips the bus, or is silent, or carries NaN (#168 review)', () => {
+		const kick = (peak: number, rms = 0.1, finite = true): AudioMeasurements => ({
+			...measured,
+			kick: { level: { peak, rms, finite }, params: measured.boost.params }
+		});
+		expect(judgeAudio(kick(0.8)).problems).toEqual([]);
+		expect(judgeAudio(kick(1)).problems).toContainEqual(expect.stringMatching(/^kick: clips/));
+		expect(judgeAudio(kick(0.8, 0)).problems).toContainEqual(
+			expect.stringMatching(/^kick: silent/)
+		);
+		expect(judgeAudio(kick(0.8, 0.1, false)).problems).toContainEqual(
+			expect.stringMatching(/^kick: the master bus carries NaN/)
+		);
+		expect(judgeAudio({ ...measured, kick: null }).problems).toContainEqual(
+			expect.stringMatching(/^The catapult stroke was never heard/)
+		);
+	});
+
+	it('fails a stroke hold that does not span the kick and the stroke after it', () => {
+		const kick = (from: number, to: number, kickAt: number | null): AudioMeasurements => ({
+			...measured,
+			kick: {
+				level: { peak: 0.5, rms: 0.1, finite: true },
+				params: measured.boost.params,
+				held: { from, to, kickAt }
+			}
+		});
+		expect(judgeAudio(kick(2, 7.6, 6)).problems).toEqual([]);
+		expect(judgeAudio(kick(6.5, 9, 6)).problems).toContainEqual(
+			expect.stringMatching(/^kick: the hold started after the kick/)
+		);
+		expect(judgeAudio(kick(2, 7, 6)).problems).toContainEqual(
+			expect.stringMatching(/^kick: the hold covers 1.0 s after the kick, not 1.5/)
+		);
+		expect(judgeAudio(kick(2, 9, null)).problems).toContainEqual(
+			expect.stringMatching(/^kick: the hold saw no kick/)
+		);
+	});
+
+	it('fails a launch where the catapult did not fire exactly once (#168)', () => {
+		for (const catapults of [0, 2]) {
+			expect(judgeAudio({ ...measured, catapults }).problems).toContainEqual(
+				expect.stringMatching(/^The catapult played \d+ times? in one launch/)
+			);
+		}
+		expect(judgeAudio({ ...measured, catapults: 1 }).problems).toEqual([]);
+	});
 });
 
 describe('intruderUrl', () => {

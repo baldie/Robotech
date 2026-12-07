@@ -23,7 +23,8 @@ import { WORLD_GROUP } from '../groups';
 
 export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 
-function prefersReducedMotion(): boolean {
+/** The page's `prefers-reduced-motion`; false where it cannot be asked. */
+export function prefersReducedMotion(): boolean {
 	try {
 		return globalThis.matchMedia?.(REDUCED_MOTION_QUERY).matches ?? false;
 	} catch {

@@ -4,6 +4,7 @@ import { BURNER_GAIN, engineMix } from '../core/audio/engine';
 import { INTRUDER_GAIN } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import loops from '../../assets/audio/sfx/loops.json';
+import { CATAPULT_GAIN, CATAPULT_OFFSET } from '../core/audio/catapult';
 
 /** An AudioParam that remembers where it was last told to go. */
 class FakeParam {
@@ -33,6 +34,11 @@ class FakeSource extends FakeNode {
 	start(when: number, offset: number) {
 		this.started = [when, offset];
 	}
+	onended: (() => void) | null = null;
+	disconnected = false;
+	disconnect() {
+		this.disconnected = true;
+	}
 }
 class FakePanner extends FakeNode {
 	pan = new FakeParam();
@@ -53,6 +59,9 @@ class FakeContext {
 	gains: FakeGain[] = [];
 	sources: FakeSource[] = [];
 	resumes = 0;
+	sampleRate = 48_000;
+	/** Absent unless a test gives the context worklets. */
+	audioWorklet?: { modules: string[]; addModule(url: string): Promise<void> };
 	constructor() {
 		FakeContext.made.push(this);
 	}
@@ -83,7 +92,7 @@ class FakeContext {
 	decodeAudioData(data: { url?: string }) {
 		return FakeContext.refuse.some((tag) => data.url?.includes(tag))
 			? Promise.reject(new DOMException('Unable to decode audio data', 'EncodingError'))
-			: Promise.resolve({ data });
+			: Promise.resolve({ data, duration: 1.48 });
 	}
 	resume() {
 		this.resumes++;
@@ -97,6 +106,19 @@ class FakeContext {
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Stands in for AudioWorkletNode: what it was made with, and its port. */
+class FakeWorkletNode extends FakeNode {
+	static made: FakeWorkletNode[] = [];
+	port: { onmessage: ((event: { data: unknown }) => void) | null } = { onmessage: null };
+	constructor(
+		readonly context: FakeContext,
+		readonly name: string
+	) {
+		super();
+		FakeWorkletNode.made.push(this);
+	}
+}
 
 function setup(search = '', overrides: Partial<EngineAudioDeps> = {}) {
 	FakeContext.made = [];
@@ -146,7 +168,7 @@ describe('createEngineAudio', () => {
 
 	it('fetches at once but makes no AudioContext before the first gesture, and only one after', () => {
 		const { audio, loaded } = setup();
-		expect(loaded).toHaveLength(3);
+		expect(loaded).toHaveLength(4);
 		expect(FakeContext.made).toHaveLength(0);
 		audio.resume();
 		audio.resume();
@@ -311,7 +333,7 @@ describe('createEngineAudio', () => {
 		FakeContext.refuse = ['.ogg'];
 		audio.resume();
 		await settle();
-		expect(loaded.filter((u) => u.includes('.m4a'))).toHaveLength(3);
+		expect(loaded.filter((u) => u.includes('.m4a'))).toHaveLength(4);
 		expect(ctx().sources).toHaveLength(3);
 		expect(probe().codec()).toBe('aac');
 		expect(warn).not.toHaveBeenCalled();
@@ -329,6 +351,119 @@ describe('createEngineAudio', () => {
 	});
 });
 
+describe('the catapult (#168)', () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	/** The sources the catapult started: the only ones that do not loop. */
+	const shots = (ctx: FakeContext) => ctx.sources.filter((s) => !s.loop);
+
+	it('loads with the engine, in the codec the engine plays', () => {
+		const vorbis = setup('', { ogg: true }).loaded.filter((u) => u.includes('catapult'));
+		expect(vorbis).toHaveLength(1);
+		expect(vorbis[0]).toContain('.ogg');
+		const aac = setup('', { ogg: false }).loaded.filter((u) => u.includes('catapult'));
+		expect(aac).toHaveLength(1);
+		expect(aac[0]).toContain('.m4a');
+	});
+
+	it('plays once per call, whole, from just short of its hit, through its gain into the master', async () => {
+		const { audio, ctx, nodes, probe } = setup();
+		audio.resume();
+		await settle();
+		expect(shots(ctx())).toHaveLength(0);
+		ctx().currentTime = 4.2;
+		audio.catapult();
+		const [shot] = shots(ctx());
+		expect(shots(ctx())).toHaveLength(1);
+		expect(shot!.started).toEqual([4.2, CATAPULT_OFFSET]);
+		const gain = shot!.connected[0] as FakeGain;
+		expect(gain.gain.value).toBeCloseTo(CATAPULT_GAIN);
+		expect(gain.connected).toEqual([nodes().master]);
+		expect(probe().catapults()).toBe(1);
+	});
+
+	it('plays again on the next launch: a replay', async () => {
+		const { audio, ctx, probe } = setup();
+		audio.resume();
+		await settle();
+		audio.catapult();
+		audio.catapult();
+		expect(shots(ctx())).toHaveLength(2);
+		expect(probe().catapults()).toBe(2);
+	});
+
+	it('is silent, and never throws, before the launch press', async () => {
+		const { audio, probe } = setup();
+		expect(() => audio.catapult()).not.toThrow();
+		audio.resume();
+		await settle();
+		expect(probe().catapults()).toBe(0);
+	});
+
+	it('plays a kick that came before its decode as soon as it decodes, caught up to the stroke', async () => {
+		const { audio, ctx, probe } = setup();
+		audio.resume();
+		ctx().currentTime = 4;
+		audio.catapult();
+		expect(probe().catapults()).toBe(0);
+		ctx().currentTime = 4.3;
+		await settle();
+		expect(probe().catapults()).toBe(1);
+		const [shot] = shots(ctx());
+		expect(shot!.started![0]).toBe(4.3);
+		expect(shot!.started![1]).toBeCloseTo(CATAPULT_OFFSET + 0.3, 9);
+	});
+
+	it('drops a kick whose sound would be over by the time it decodes', async () => {
+		const { audio, ctx, probe } = setup();
+		audio.resume();
+		ctx().currentTime = 4;
+		audio.catapult();
+		ctx().currentTime = 6;
+		await settle();
+		expect(probe().catapults()).toBe(0);
+	});
+
+	it('lets each finished kick go: disconnected when it ends', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.catapult();
+		const [shot] = shots(ctx());
+		expect(shot!.disconnected).toBe(false);
+		shot!.onended!();
+		expect(shot!.disconnected).toBe(true);
+	});
+
+	it('is trimmed by ?engine=<dB> and silenced, never loaded, by ?engine=off', async () => {
+		const trimmed = setup('?engine=-6');
+		trimmed.audio.resume();
+		await settle();
+		trimmed.audio.catapult();
+		const gain = shots(trimmed.ctx())[0]!.connected[0] as FakeGain;
+		expect(gain.gain.value).toBeCloseTo(CATAPULT_GAIN * 10 ** (-6 / 20));
+
+		const off = setup('?engine=off');
+		expect(off.loaded.some((u) => u.includes('catapult'))).toBe(false);
+		off.audio.resume();
+		await settle();
+		off.audio.catapult();
+		expect(shots(off.ctx())).toHaveLength(0);
+	});
+
+	it('leaves the loops playing when it will not decode', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { audio, ctx } = setup();
+		FakeContext.refuse = ['catapult'];
+		audio.resume();
+		await settle();
+		expect(ctx().sources).toHaveLength(3);
+		expect(() => audio.catapult()).not.toThrow();
+		expect(ctx().sources).toHaveLength(3);
+		expect(String(warn.mock.calls[0]![0])).toContain('catapult');
+	});
+});
+
 describe('the audio probe (#109)', () => {
 	it('lists every encoded file, whichever codec plays', () => {
 		const { probe } = setup('', { ogg: false });
@@ -336,14 +471,16 @@ describe('the audio probe (#109)', () => {
 		expect(Object.keys(files).sort()).toEqual([
 			'afterburner_loop.m4a',
 			'afterburner_loop.ogg',
+			'catapult.m4a',
+			'catapult.ogg',
 			'jet_engine_loop.m4a',
 			'jet_engine_loop.ogg',
 			'meltrandi_flight_loop.m4a',
 			'meltrandi_flight_loop.ogg'
 		]);
-		expect(Object.keys(loops).sort()).toEqual(
-			[...new Set(Object.keys(files).map((f) => f.replace(/\.[^.]+$/, '')))].sort()
-		);
+		const names = new Set(Object.keys(files).map((f) => f.replace(/\.[^.]+$/, '')));
+		names.delete('catapult');
+		expect(Object.keys(loops).sort()).toEqual([...names].sort());
 	});
 
 	it('reports no context, no codec and no level before the launch gesture', () => {
@@ -380,6 +517,80 @@ describe('the audio probe (#109)', () => {
 		probe().level();
 		expect(ctx().analysers).toHaveLength(1);
 		expect(nodes().master.connected).toContain(ctx().analysers[0]);
+	});
+
+	describe('peak hold on the audio thread (#168 review)', () => {
+		afterEach(() => {
+			vi.unstubAllGlobals();
+			FakeWorkletNode.made = [];
+		});
+
+		async function armed() {
+			vi.stubGlobal('AudioWorkletNode', FakeWorkletNode);
+			const made = setup();
+			made.audio.resume();
+			await settle();
+			const ctx = made.ctx();
+			ctx.audioWorklet = {
+				modules: [],
+				addModule(url) {
+					this.modules.push(url);
+					return Promise.resolve();
+				}
+			};
+			ctx.currentTime = 2;
+			const ok = await made.probe().holdPeak();
+			return { ...made, ok, node: FakeWorkletNode.made[0]! };
+		}
+
+		it('is null until armed, and reports nothing before the first block', async () => {
+			const { probe, ok } = await armed();
+			expect(ok).toBe(true);
+			expect(probe().heldPeak()).toEqual({
+				peak: 0,
+				rms: 0,
+				finite: true,
+				from: 2,
+				to: 2,
+				kickAt: null
+			});
+			expect(setup().probe().heldPeak()).toBeNull();
+		});
+
+		it('taps the master bus through a worklet that is pulled by a silent path', async () => {
+			const { ctx, nodes, node } = await armed();
+			expect(ctx().audioWorklet!.modules).toHaveLength(1);
+			expect(node.name).toBe('robotech-peak');
+			expect(nodes().master.connected).toContain(node);
+			const sink = node.connected[0] as FakeGain;
+			expect(sink.gain.value).toBe(0);
+			expect(sink.connected).toEqual([ctx().destination]);
+		});
+
+		it('holds what the audio thread reports, and when the kick started, in context time', async () => {
+			const { audio, ctx, probe, node } = await armed();
+			ctx().currentTime = 6;
+			audio.catapult();
+			node.port.onmessage!({ data: { peak: 0.4, sumSquares: 48, frames: 4800, finite: true } });
+			expect(probe().heldPeak()).toEqual({
+				peak: 0.4,
+				rms: Math.sqrt(48 / 4800),
+				finite: true,
+				from: 2,
+				to: 2.1,
+				kickAt: 6
+			});
+		});
+
+		it('arms once, and declines where the browser has no worklets', async () => {
+			const { probe } = await armed();
+			expect(await probe().holdPeak()).toBe(true);
+			expect(FakeWorkletNode.made).toHaveLength(1);
+			const plain = setup();
+			plain.audio.resume();
+			await settle();
+			expect(await plain.probe().holdPeak()).toBe(false);
+		});
 	});
 
 	it('measures peak and RMS of the latest window, and flags NaN', async () => {
