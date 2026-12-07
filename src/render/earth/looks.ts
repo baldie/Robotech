@@ -42,14 +42,19 @@ export const EARTHS: Readonly<Record<EarthId, EarthLook | null>> = {
 	// sky left of the ship and runs on behind it, and the planet fills the
 	// lower half of the view. Its centre is far below, so the part in frame is
 	// the day side, toward the sun.
+	//
+	// Over the Gulf of Mexico (#170). At (8 N, 150 E) the frame held only the
+	// open western Pacific, so all a player saw was cloud on blue: no land.
+	// From here the opening frame holds Mexico, the Gulf and the Caribbean, and
+	// flying round brings in Florida and Central America.
 	a: {
 		id: 'a',
 		name: 'Low orbit: the limb behind the ship',
 		yaw: -125,
 		pitch: -35,
 		angularRadius: 62,
-		lat: 8,
-		lon: 150,
+		lat: 12,
+		lon: -90,
 		roll: 0
 	},
 	// High orbit: the whole globe, a disc 44 degrees across in the open sky
@@ -79,6 +84,31 @@ export function pickEarth(search: string): EarthLook | null {
 /** How far the atmosphere's glow reaches past the limb, in Earth radii. Taste call. */
 export const ATMOSPHERE = 0.025;
 
+/**
+ * The blue haze over the surface (#170): a thin floor where the ground faces
+ * the viewer, thickening toward the limb. The floor was 0.12, which washed the
+ * dark ocean to the pale blue of thin cloud, so the two could not be told apart.
+ */
+export const HAZE = { floor: 0.04, limb: 0.7, power: 4 } as const;
+
+/** How much haze lies over a point seen at `graze` (0 head on, 1 edge on), before the dusk fade. */
+export function haze(graze: number): number {
+	return Math.min(1, Math.max(0, HAZE.floor + graze ** HAZE.power * HAZE.limb));
+}
+
+/**
+ * The cloud map's cover is eased through these edges (#170): the faint veils
+ * below the lower one clear away, so open sea reads as sea, and the cores
+ * above the upper one are solid.
+ */
+export const CLOUD_EDGES = [0.1, 0.9] as const;
+
+/** How much a cloud map value covers the ground: the shader's smoothstep through CLOUD_EDGES. */
+export function cloudCover(value: number): number {
+	const t = Math.min(1, Math.max(0, (value - CLOUD_EDGES[0]) / (CLOUD_EDGES[1] - CLOUD_EDGES[0])));
+	return t * t * (3 - 2 * t);
+}
+
 const DEG = Math.PI / 180;
 
 /** Unit direction from the viewer to the planet's centre. */
@@ -93,6 +123,14 @@ export function earthCentre(look: EarthLook): Vec3 {
  */
 export function earthDistance(look: EarthLook): number {
 	return 1 / Math.sin(look.angularRadius * DEG);
+}
+
+/**
+ * Degrees of arc on the globe from the facing point to the horizon: all of the
+ * planet this viewer can ever see, whichever way they turn. acos(1 / distance).
+ */
+export function horizonArc(look: EarthLook): number {
+	return 90 - look.angularRadius;
 }
 
 /** Half the angle the drawn cap covers: the disc plus the atmosphere's glow, with a margin. */

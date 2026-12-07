@@ -18,6 +18,7 @@ import { pickBattle } from './battle/plan';
 import { isLowPower } from './devices/phone';
 import { createStars } from './sky';
 import { createEarth } from './earth';
+import { pickEarthRes } from './earth/files';
 import { pickEarth } from './earth/looks';
 import { announceSettled } from './settle';
 import { SPACE } from './sky/backdrop';
@@ -48,7 +49,7 @@ export interface GameScene {
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`, `?hulls=`, `?canopy=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer. */
 	readonly lowPower?: boolean;
@@ -150,7 +151,7 @@ export async function createScene(
 	const battle = loadBattle(scene, pickBattle(search), { hulls: pickHulls(search), lowPower });
 	// Earth behind the SDF-1 (#153; `?earth=off` for none). Its maps pop in when
 	// they arrive: the game never waits on a decorative load (settle.ts).
-	const earth = createEarth(scene, pickEarth(search), { lowPower });
+	const earth = createEarth(scene, pickEarth(search), { lowPower, res: pickEarthRes(search) });
 	// Decorative loads the capture waits for, and play never does (settle.ts).
 	void announceSettled([earth?.ready, battle.hulls]);
 	// Speed motes (#154; `?motes=a|b|off`).

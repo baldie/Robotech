@@ -3,6 +3,8 @@
 // covering just the disc and its glow, traces each pixel's view ray against a
 // unit sphere (looks.ts traceEarth), so the limb is exact at any angular size
 // and every number in the shader is near 1. One draw call, three textures.
+// The day map may be a window of the globe and the clouds a band of it
+// (files.ts, `?earthres=`); the shader maps into either.
 //
 // Draw order inside BACKDROP_GROUP:
 //   - the backdrop box and the battle's hulls are opaque, so they draw first;
@@ -16,8 +18,10 @@
 // the depth test keeps the hulls in front of it, along any ray.
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
-import { Vector3 } from '@babylonjs/core/Maths/math';
+import { Vector2, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import type { Scene } from '@babylonjs/core/scene';
@@ -26,14 +30,17 @@ import { tangents } from '../battle/plan';
 import { BACKDROP_GROUP } from '../groups';
 import { SUN_DIRECTION } from '../lighting/looks';
 import { SKY_ALPHA_INDEX, STAR_RADIUS } from '../sky';
-import { earthFiles } from './files';
+import { redRows } from './clouds';
+import { earthFiles, pickEarthRes, type EarthRes } from './files';
 import {
 	ATMOSPHERE,
 	capAngle,
+	CLOUD_EDGES,
 	earthCentre,
 	earthDistance,
 	earthFrame,
 	frameUniform,
+	HAZE,
 	POLE_EPSILON,
 	type EarthLook
 } from './looks';
@@ -69,12 +76,20 @@ uniform vec3 centre;
 uniform float range;
 uniform vec3 sun;
 uniform float cloudShift;
+// Where the day map sits on the globe (u0, v0, du, dv), and the clouds in latitude (v0, dv).
+uniform vec4 dayRect;
+uniform vec2 cloudBand;
 varying vec3 vDirection;
 
 const float PI = 3.14159265;
 const float ATMOSPHERE = ${ATMOSPHERE.toFixed(4)};
 const vec3 SKY = vec3(0.32, 0.58, 1.0);
 const float POLE_EPSILON = ${POLE_EPSILON.toExponential(1)};
+const float HAZE_FLOOR = ${HAZE.floor.toFixed(3)};
+const float HAZE_LIMB = ${HAZE.limb.toFixed(3)};
+const float HAZE_POWER = ${HAZE.power.toFixed(1)};
+const float CLOUD_LOW = ${CLOUD_EDGES[0].toFixed(3)};
+const float CLOUD_HIGH = ${CLOUD_EDGES[1].toFixed(3)};
 
 // Longitude wraps at the map's edge. Mip selection takes the derivative of u,
 // which jumps by 1 across the wrap and would draw a seam of the smallest mip:
@@ -108,10 +123,16 @@ void main() {
 	float u = atan(g.z, gx) / (2.0 * PI) + 0.5;
 	float v = asin(clamp(g.y, -1.0, 1.0)) / PI + 0.5;
 	vec2 uv = pickU(u, v);
+	// A window never crosses the date line (files.ts mapWindow), so inside it
+	// u runs straight, with no wrap to pick round.
+	vec2 dayUv = dayRect.z < 1.0 ? (vec2(u, v) - dayRect.xy) / dayRect.zw : uv;
 	vec2 cuv = pickU(u + cloudShift, v);
+	cuv.y = (cuv.y - cloudBand.x) / cloudBand.y;
 
-	vec3 ground = pow(texture2D(dayMap, uv).rgb, vec3(2.2));
-	float cloud = texture2D(cloudMap, cuv).r;
+	vec3 ground = pow(texture2D(dayMap, dayUv).rgb, vec3(2.2));
+	// Alpha from the cloud map's brightness, eased so faint veils clear off the
+	// sea and the cores stay solid; laid over the ground below.
+	float cloud = smoothstep(CLOUD_LOW, CLOUD_HIGH, texture2D(cloudMap, cuv).r);
 	vec2 night = texture2D(lightMap, uv).rg;
 
 	float lit = clamp(mu, 0.0, 1.0);
@@ -130,7 +151,7 @@ void main() {
 	// little past the terminator.
 	float graze = 1.0 - clamp(dot(n, toEye), 0.0, 1.0);
 	float dusk = smoothstep(-0.2, 0.25, mu);
-	surface = mix(surface, SKY * dusk, clamp(0.12 + pow(graze, 3.0) * 0.7, 0.0, 1.0) * dusk);
+	surface = mix(surface, SKY * dusk, clamp(HAZE_FLOOR + pow(graze, HAZE_POWER) * HAZE_LIMB, 0.0, 1.0) * dusk);
 
 	// The glow beyond the limb, lit where the limb is.
 	float halo = exp(-max(q - 1.0, 0.0) / (ATMOSPHERE * 0.45)) * smoothstep(-0.25, 0.2, mu);
@@ -175,6 +196,34 @@ function buildCap(scene: Scene, centre: readonly [number, number, number], angle
 	return mesh;
 }
 
+/** Fetches an image and uploads its red channel alone, as an R8 texture with mips. */
+async function oneChannel(url: string, scene: Scene): Promise<RawTexture> {
+	const response = await fetch(url);
+	if (!response.ok) throw new Error(`earth: ${url}: ${response.status}`);
+	const bitmap = await createImageBitmap(await response.blob(), {
+		premultiplyAlpha: 'none',
+		colorSpaceConversion: 'none'
+	});
+	const { width, height } = bitmap;
+	const canvas = new OffscreenCanvas(width, height);
+	const context = canvas.getContext('2d', { willReadFrequently: true });
+	if (!context) throw new Error('earth: no 2D context to decode the clouds');
+	context.drawImage(bitmap, 0, 0);
+	bitmap.close();
+	const red = redRows(context.getImageData(0, 0, width, height).data, width, height);
+	return new RawTexture(
+		red,
+		width,
+		height,
+		Constants.TEXTUREFORMAT_R,
+		scene,
+		true,
+		false,
+		Texture.TRILINEAR_SAMPLINGMODE,
+		Constants.TEXTURETYPE_UNSIGNED_BYTE
+	);
+}
+
 export interface Earth {
 	readonly mesh: Mesh;
 	/** Settles once its maps are in, loaded or failed. Nothing in the game waits on it; the visual capture does (settle.ts). */
@@ -185,14 +234,23 @@ export interface Earth {
 export function createEarth(
 	scene: Scene,
 	look: EarthLook | null,
-	{ lowPower = false }: { lowPower?: boolean } = {}
+	{ lowPower = false, res = pickEarthRes('') }: { lowPower?: boolean; res?: EarthRes } = {}
 ): Earth | null {
 	if (!look) return null;
 	const centre = earthCentre(look);
 	const mesh = buildCap(scene, centre, capAngle(look));
-	const files = earthFiles(lowPower);
+	const engine = scene.getEngine();
+	const files = earthFiles(lowPower, res, look, engine.getCaps().maxTextureSize);
 	const loads: Promise<void>[] = [];
-	const texture = (url: string) => {
+	// Longitude wraps round the globe, but a window of it stops at its edges, or
+	// the coarse mips would blend its east edge into its west. Latitude stops.
+	const sample = (map: BaseTexture, window: boolean) => {
+		map.wrapU = window ? Texture.CLAMP_ADDRESSMODE : Texture.WRAP_ADDRESSMODE;
+		map.wrapV = Texture.CLAMP_ADDRESSMODE;
+		map.anisotropicFilteringLevel = 8;
+		return map;
+	};
+	const texture = (url: string, window = false) => {
 		let settle!: () => void;
 		loads.push(new Promise<void>((resolve) => (settle = resolve)));
 		const map = new Texture(
@@ -204,11 +262,7 @@ export function createEarth(
 			() => settle(),
 			() => settle()
 		);
-		// Longitude wraps; latitude stops at the poles.
-		map.wrapU = Texture.WRAP_ADDRESSMODE;
-		map.wrapV = Texture.CLAMP_ADDRESSMODE;
-		map.anisotropicFilteringLevel = 8;
-		return map;
+		return sample(map, window);
 	};
 	const material = new ShaderMaterial(
 		'earth',
@@ -216,19 +270,53 @@ export function createEarth(
 		{ vertexSource: vertex, fragmentSource: EARTH_FRAGMENT },
 		{
 			attributes: ['position'],
-			uniforms: ['worldViewProjection', 'frame', 'centre', 'range', 'sun', 'cloudShift'],
+			uniforms: [
+				'worldViewProjection',
+				'frame',
+				'centre',
+				'range',
+				'sun',
+				'cloudShift',
+				'dayRect',
+				'cloudBand'
+			],
 			samplers: ['dayMap', 'cloudMap', 'lightMap'],
 			needAlphaBlending: true
 		}
 	);
-	material.setTexture('dayMap', texture(files.day));
-	material.setTexture('cloudMap', texture(files.clouds));
+	material.setTexture('dayMap', texture(files.day, files.dayRect[2] < 1));
+	// The cloud map is one channel. On WebGL2 it goes up as R8, a quarter of the
+	// memory of the RGBA a decoded image takes (#175 review); WebGL1 has no R8,
+	// and a raw upload there would skip Babylon's resize of a non-square map.
+	if (engine.version >= 2) {
+		// Clear sky until the clouds are in, so the sampler is never unbound.
+		const clear = new RawTexture(new Uint8Array(1), 1, 1, Constants.TEXTUREFORMAT_R, scene, false);
+		material.setTexture('cloudMap', clear);
+		loads.push(
+			oneChannel(files.clouds, scene).then(
+				(map) => {
+					material.setTexture('cloudMap', sample(map, false));
+					clear.dispose();
+				},
+				() => {
+					// Fall back to the ordinary upload, and wait for it.
+					material.setTexture('cloudMap', texture(files.clouds));
+					clear.dispose();
+					return loads[loads.length - 1];
+				}
+			)
+		);
+	} else {
+		material.setTexture('cloudMap', texture(files.clouds));
+	}
 	material.setTexture('lightMap', texture(files.lights));
 	material.setMatrix3x3('frame', frameUniform(earthFrame(look)));
 	material.setVector3('centre', new Vector3(...centre));
 	material.setFloat('range', earthDistance(look));
 	material.setVector3('sun', new Vector3(...SUN_DIRECTION));
 	material.setFloat('cloudShift', 0);
+	material.setVector4('dayRect', new Vector4(...files.dayRect));
+	material.setVector2('cloudBand', new Vector2(...files.cloudBand));
 	material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
 	material.backFaceCulling = false;
 	material.disableDepthWrite = true;

@@ -56,9 +56,9 @@ beyond this note.
 
 | Asset | Author | Licence | Source |
 |---|---|---|---|
-| Earth day map, night lights, clouds and specular (ocean) mask, 2K (`assets/source/earth`) | Solar System Scope | CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/) | https://www.solarsystemscope.com/textures/ |
+| Earth day map, night lights, clouds and specular (ocean) mask, 2K; day map and clouds, 8K (`assets/source/earth`) | Solar System Scope | CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/) | https://www.solarsystemscope.com/textures/ |
 
-> Earth textures by Solar System Scope (https://www.solarsystemscope.com/textures/), licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). The game ships derivatives: resized, levelled, and the night lights and ocean mask packed into one image.
+> Earth textures by Solar System Scope (https://www.solarsystemscope.com/textures/), licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). The game ships derivatives: resized, cut to the part of the globe the game shows, levelled, and the night lights and ocean mask packed into one image.
 
 ## Audio
 
