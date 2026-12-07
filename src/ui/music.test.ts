@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startMusic } from './music';
+import type { Sfx } from './engineAudio';
 
 /** Just enough of <audio> for startMusic: play() resolves or rejects as told. */
 class FakeAudio {
@@ -12,6 +13,7 @@ class FakeAudio {
 	muted = false;
 	paused = true;
 	plays = 0;
+	currentTime = 0;
 	constructor() {
 		FakeAudio.instances.push(this);
 	}
@@ -80,7 +82,10 @@ describe('startMusic', () => {
 
 	it('on launch, a press that was no gesture (a gamepad) leaves a resume on the next click or key', async () => {
 		const button = fakeButton();
-		const play = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx: quiet });
+		const { play } = startMusic(button as unknown as HTMLButtonElement, {
+			onLaunch: true,
+			sfx: quiet
+		});
 		const audio = FakeAudio.instances[0]!;
 		play();
 		await settle();
@@ -103,7 +108,7 @@ describe('startMusic', () => {
 			resume: () => calls.push('resume'),
 			setMuted: (muted: boolean) => calls.push(muted ? 'mute' : 'unmute')
 		};
-		const play = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx });
+		const { play } = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx });
 		expect(calls).toEqual([]);
 		FakeAudio.allow = true;
 		play();
@@ -122,7 +127,7 @@ describe('startMusic', () => {
 			setMuted: (muted: boolean) => calls.push(muted ? 'mute' : 'unmute')
 		};
 		FakeAudio.broken = true;
-		const play = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx });
+		const { play } = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx });
 		play();
 		await settle();
 		expect(button.disabled).toBe(false);
@@ -134,5 +139,105 @@ describe('startMusic', () => {
 		button.dispatchEvent(new Event('click'));
 		expect(calls).toEqual(['resume', 'mute', 'unmute']);
 		expect(FakeAudio.instances[0]!.plays).toBe(plays);
+	});
+
+	describe('restart (#181)', () => {
+		/** A started run with the music some way in. */
+		async function playing(sfx: Sfx = quiet) {
+			const button = fakeButton();
+			const music = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx });
+			const audio = FakeAudio.instances[0]!;
+			FakeAudio.allow = true;
+			music.play();
+			await settle();
+			audio.currentTime = 42;
+			return { button, music, audio };
+		}
+
+		it('plays the music from the beginning again, as a launch does', async () => {
+			const { music, audio } = await playing();
+			music.restart();
+			expect(audio.currentTime).toBe(0);
+			expect(audio.paused).toBe(false);
+		});
+
+		it('leaves a muted player muted, and does not touch the engine', async () => {
+			const calls: string[] = [];
+			const sfx = {
+				resume: () => calls.push('resume'),
+				setMuted: (muted: boolean) => calls.push(muted ? 'mute' : 'unmute')
+			};
+			const { button, music, audio } = await playing(sfx);
+			button.dispatchEvent(new Event('click'));
+			expect(audio.muted).toBe(true);
+			calls.length = 0;
+			music.restart();
+			expect(audio.currentTime).toBe(0);
+			expect(audio.muted).toBe(true);
+			expect(button.textContent).toBe('Unmute sound');
+			// The engine's context, suspended in a hidden tab, is left to engineAudio.
+			expect(calls).toEqual([]);
+		});
+
+		it('a double restart is one restart', async () => {
+			const { music, audio } = await playing();
+			const plays = audio.plays;
+			music.restart();
+			audio.currentTime = 0.2;
+			music.restart();
+			expect(audio.currentTime).toBe(0);
+			expect(audio.plays).toBe(plays);
+		});
+
+		it('before the music could play, rewinds and leaves the start to the next gesture', async () => {
+			const button = fakeButton();
+			const music = startMusic(button as unknown as HTMLButtonElement, {
+				onLaunch: true,
+				sfx: quiet
+			});
+			const audio = FakeAudio.instances[0]!;
+			music.play();
+			await settle();
+			expect(button.textContent).toBe('Play music');
+			music.restart();
+			expect(audio.currentTime).toBe(0);
+			expect(audio.plays).toBe(1);
+			FakeAudio.allow = true;
+			win.dispatchEvent(new Event('keydown'));
+			await settle();
+			expect(audio.paused).toBe(false);
+			expect(audio.currentTime).toBe(0);
+		});
+
+		it('a restart while play() is still pending still starts from the beginning', async () => {
+			const button = fakeButton();
+			const music = startMusic(button as unknown as HTMLButtonElement, {
+				onLaunch: true,
+				sfx: quiet
+			});
+			const audio = FakeAudio.instances[0]!;
+			FakeAudio.allow = true;
+			music.play();
+			audio.currentTime = 3;
+			music.restart();
+			await settle();
+			expect(audio.currentTime).toBe(0);
+			expect(audio.paused).toBe(false);
+		});
+
+		it('does nothing when the music file failed', async () => {
+			const button = fakeButton();
+			FakeAudio.broken = true;
+			const music = startMusic(button as unknown as HTMLButtonElement, {
+				onLaunch: true,
+				sfx: quiet
+			});
+			music.play();
+			await settle();
+			const plays = FakeAudio.instances[0]!.plays;
+			expect(() => music.restart()).not.toThrow();
+			expect(FakeAudio.instances[0]!.plays).toBe(plays);
+			expect(button.textContent).toBe('Mute sound');
+		});
 	});
 });
