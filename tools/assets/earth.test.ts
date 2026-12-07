@@ -4,7 +4,14 @@ import { basename, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { earthFiles } from '../../src/render/earth/files';
+import {
+	EARTH_RES,
+	earthFiles,
+	mapWindow,
+	WINDOW_SOURCE_WIDTH,
+	WINDOWED_LOOKS
+} from '../../src/render/earth/files';
+import { EARTHS } from '../../src/render/earth/looks';
 import { buildEarth, EARTH_SOURCE, type EarthOutput } from './earth';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
@@ -30,11 +37,17 @@ describe('buildEarth (#153)', () => {
 		return [...data.subarray(i, i + info.channels)];
 	};
 
-	it('writes every file the game asks for, on either device, and the credit', () => {
+	const urls = (files: ReturnType<typeof earthFiles>) => [files.day, files.clouds, files.lights];
+
+	it('writes every file the game asks for, on either device, at every resolution and look, and the credit', () => {
 		const names = written.map((w) => w.file);
 		for (const lowPower of [false, true]) {
-			for (const url of Object.values(earthFiles(lowPower))) {
-				expect(names).toContain(basename(url));
+			for (const res of EARTH_RES) {
+				for (const look of Object.values(EARTHS)) {
+					for (const url of urls(earthFiles(lowPower, res, look))) {
+						expect(names).toContain(basename(url));
+					}
+				}
 			}
 		}
 		expect(names).toContain('license.txt');
@@ -47,20 +60,41 @@ describe('buildEarth (#153)', () => {
 		expect(source.toString()).toContain('CC-BY-4.0');
 	});
 
-	it('keeps the maps equirectangular, twice as wide as high', async () => {
-		for (const { file } of written.filter((w) => w.file.endsWith('.webp'))) {
+	it('keeps the whole-globe maps equirectangular, twice as wide as high', async () => {
+		for (const { file } of written.filter((w) => /^(day|clouds|lights)-\d+\.webp$/.test(w.file))) {
 			const { width, height } = await sharp(await readFile(join(out, 'earth', file))).metadata();
 			expect(width, file).toBe(height! * 2);
 		}
 	});
 
-	it('stays small: the deploy is near its storage cap', () => {
+	it('cuts each 8K window to the rectangle the shader maps it to (#170)', async () => {
+		for (const id of WINDOWED_LOOKS) {
+			const window = mapWindow(EARTHS[id]!, WINDOW_SOURCE_WIDTH)!;
+			const day = await sharp(await readFile(join(out, 'earth', `day-8k-${id}.webp`))).metadata();
+			expect([day.width, day.height]).toEqual([window.width, window.height]);
+			const clouds = await sharp(
+				await readFile(join(out, 'earth', `clouds-8k-${id}.webp`))
+			).metadata();
+			// The clouds run the whole way round: they drift east.
+			expect([clouds.width, clouds.height]).toEqual([WINDOW_SOURCE_WIDTH, window.height]);
+		}
+	});
+
+	it('stays within its download budget on every device and resolution', () => {
+		const bytes = (files: ReturnType<typeof earthFiles>) =>
+			urls(files)
+				.map((url) => written.find((w) => w.file === basename(url))!.bytes)
+				.reduce((a, b) => a + b, 0);
+		// A phone gets the 1K globe: about 260 KB.
+		expect(bytes(earthFiles(true))).toBeLessThan(300_000);
+		// A desktop: about 0.66 MB at 2K, 2.1-2.2 MB at 4K or 8K (#170 card).
+		for (const res of EARTH_RES) {
+			for (const look of Object.values(EARTHS)) {
+				expect(bytes(earthFiles(false, res, look)), `${res} ${look?.id}`).toBeLessThan(2_500_000);
+			}
+		}
 		const total = written.reduce((sum, w) => sum + w.bytes, 0);
-		expect(total).toBeLessThan(900_000);
-		const phone = Object.values(earthFiles(true)).map(
-			(url) => written.find((w) => w.file === basename(url))!.bytes
-		);
-		expect(phone.reduce((a, b) => a + b, 0)).toBeLessThan(300_000);
+		expect(total).toBeLessThan(5_500_000);
 	});
 
 	it('packs the night lights in red and the ocean mask in green', async () => {
