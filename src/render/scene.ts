@@ -10,7 +10,8 @@ import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
 import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
-import { createBattle } from './battle';
+import { loadBattle } from './battle';
+import { pickHulls } from './battle/fleet';
 import { pickBattle } from './battle/plan';
 import { isLowPower } from './devices/phone';
 import { createStars } from './sky';
@@ -136,8 +137,9 @@ export async function createScene(
 	).finally(uncount);
 	// Bake the sky while the models download: it is synchronous main-thread work.
 	createStars(scene);
-	createBattle(scene, pickBattle(search));
-	const [hero, carrier] = await loading;
+	// The battle's 3D hulls (#155; `?hulls=flat` for the silhouettes) load beside the models.
+	const battle = loadBattle(scene, pickBattle(search), { hulls: pickHulls(search), lowPower });
+	const [[hero, carrier]] = await Promise.all([loading, battle]);
 	const burner = exhaust.look
 		? exhaust.craft('Veritech', fighter, VERITECH_NOZZLES, exhaust.look.veritech)
 		: null;

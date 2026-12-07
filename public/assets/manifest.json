@@ -1,5 +1,40 @@
 [
 	{
+		"id": "flagship",
+		"variant": "slice",
+		"source": "assets/source/flagship/scene.gltf",
+		"sourceHash": "2734a43502244465",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/hull_base.webp",
+			"textures/hull_lights.webp",
+			"textures/hull_normal.webp"
+		],
+		"bytes": 596595,
+		"sourceTriangles": 88474,
+		"triangles": 88474,
+		"primitives": 2,
+		"images": 3,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 95000,
+			"pivot": "centre",
+			"maxTextureSize": 2048,
+			"keepMaps": [
+				"baseColor",
+				"normal",
+				"emissive"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"positionBits": 16,
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "meltrandi",
 		"variant": "slice",
 		"source": "assets/source/meltrandi/scene.gltf",

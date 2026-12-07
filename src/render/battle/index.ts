@@ -8,7 +8,9 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector2, Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { Scene } from '@babylonjs/core/scene';
+import { FLEET_MODEL, modelRoot } from '../gameAssets';
 import { BACKDROP_GROUP } from '../groups';
 import { STAR_RADIUS } from '../sky';
 import type { Vec3 } from '../vec3';
@@ -23,6 +25,8 @@ import {
 	type BattlePlan,
 	type ShipSpec
 } from './plan';
+import { HULLS, type HullsLook } from './fleet';
+import { buildFleet, prepareTemplates } from './hulls';
 
 // Inside the star sphere (STAR_RADIUS) and backdrop box so the silhouettes
 // hide the stars behind them. Camera-relative, so it is never any nearer.
@@ -400,10 +404,21 @@ function scaled(d: Vec3, r: number): [number, number, number] {
 	return [d[0] * r, d[1] * r, d[2] * r];
 }
 
-/** Builds the backdrop battle for a look (`pickBattle`); `?battle=off` builds nothing. */
-export function createBattle(scene: Scene, look: BattleLook): Mesh[] {
+export interface BattleOptions {
+	/** Flat silhouettes or the 3D flagship (`?hulls=`, fleet.ts); flat when omitted. */
+	readonly hulls?: HullsLook;
+	/** A low-power device (devices/phone.ts isLowPower) gets the light model only. */
+	readonly lowPower?: boolean;
+}
+
+/**
+ * Builds the backdrop battle for a look (`pickBattle`); `?battle=off` builds
+ * nothing. The gunfire and explosions are built here at once; the hulls too
+ * when they are flat. 3D hulls need the model, so loadBattle adds them.
+ */
+export function createBattle(scene: Scene, look: BattleLook, options: BattleOptions = {}): Mesh[] {
 	const plan = generateBattle(look);
-	const ships = buildShips(scene, plan);
+	const ships = options.hulls?.model ? null : buildShips(scene, plan);
 	const animated = [buildTracers(scene, plan), buildFlashes(scene, plan)].filter(
 		(m): m is Mesh => m !== null
 	);
@@ -431,4 +446,48 @@ export function createBattle(scene: Scene, look: BattleLook): Mesh[] {
 		}
 	});
 	return meshes;
+}
+
+/** Depth the 3D hulls may draw into: behind the gunfire, in front of the stars (#132). */
+export const HULL_NEAR = FIRE_RADIUS + 20;
+export const HULL_FAR = STAR_RADIUS - STAR_MARGIN;
+
+/**
+ * The battle with its hulls (#155): createBattle, then, for a 3D look, the
+ * flagship model loaded and cloned once per planned ship. Resolves once every
+ * hull is in, so the first frame already has them. If the model cannot be
+ * had, the battle keeps the flat silhouettes rather than losing its ships.
+ */
+export async function loadBattle(
+	scene: Scene,
+	look: BattleLook,
+	options: BattleOptions = {}
+): Promise<Mesh[]> {
+	const hulls = options.hulls ?? HULLS.flat;
+	const meshes = createBattle(scene, look, options);
+	const plan = generateBattle(look);
+	if (!hulls.model || plan.ships.length === 0) return meshes;
+	let ships: Mesh[] | null = null;
+	try {
+		const result = await ImportMeshAsync(`${modelRoot(FLEET_MODEL)}scene.gltf`, scene);
+		const templates = prepareTemplates(result.meshes);
+		if (templates) {
+			ships = buildFleet(plan, templates, {
+				look: hulls,
+				lowPower: options.lowPower ?? false,
+				near: HULL_NEAR,
+				far: HULL_FAR,
+				hazeColor: HAZE,
+				// Lighter than the silhouettes (0.65): a lit hull already falls off into shadow.
+				hazeMax: 0.4
+			});
+		}
+	} catch (error) {
+		console.warn('battle: the flagship model did not load; keeping the silhouettes', error);
+	}
+	if (!ships || ships.length === 0) {
+		const flat = buildShips(scene, plan);
+		ships = flat ? [flat] : [];
+	}
+	return [...ships, ...meshes];
 }

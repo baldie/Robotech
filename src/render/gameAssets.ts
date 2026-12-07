@@ -12,9 +12,11 @@
 export const GAME_MODELS = ['vermillion', 'sdf1'] as const;
 /** The Queadluun-Rau (Canon.md), loaded by the mission when it starts. */
 export const INTRUDER_MODEL = 'meltrandi';
+/** The backdrop battle's Zentraedi flagship (#155), loaded by src/render/battle. */
+export const FLEET_MODEL = 'flagship';
 export const GAME_VARIANT = 'slice';
 /** Everything a player's browser can load. */
-export const LOADED_MODELS: readonly string[] = [...GAME_MODELS, INTRUDER_MODEL];
+export const LOADED_MODELS: readonly string[] = [...GAME_MODELS, INTRUDER_MODEL, FLEET_MODEL];
 
 export function modelRoot(id: string): string {
 	return `/assets/${id}/${GAME_VARIANT}/`;

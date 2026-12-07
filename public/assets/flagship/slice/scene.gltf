@@ -1,0 +1,254 @@
+{
+  "asset": {
+    "generator": "glTF-Transform v4.5.1",
+    "version": "2.0"
+  },
+  "accessors": [
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 241818
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 43492,
+      "max": [
+        2012,
+        367.568359375,
+        284.98699951171875
+      ],
+      "min": [
+        -2012,
+        -342.18988037109375,
+        -284.6158447265625
+      ]
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 43492
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 43492
+    },
+    {
+      "type": "SCALAR",
+      "componentType": 5123,
+      "count": 22059
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 4376,
+      "max": [
+        2012,
+        346.34893798828125,
+        284.93212890625
+      ],
+      "min": [
+        -2012,
+        -342.1888732910156,
+        -284.43511962890625
+      ]
+    },
+    {
+      "type": "VEC3",
+      "componentType": 5126,
+      "count": 4376
+    },
+    {
+      "type": "VEC2",
+      "componentType": 5126,
+      "count": 4376
+    }
+  ],
+  "bufferViews": [
+    {
+      "buffer": 0,
+      "byteOffset": 0,
+      "byteLength": 169317
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 169317,
+      "byteLength": 24659
+    }
+  ],
+  "samplers": [
+    {
+      "wrapS": 10497,
+      "wrapT": 10497
+    }
+  ],
+  "textures": [
+    {
+      "sampler": 0,
+      "extensions": {
+        "EXT_texture_webp": {
+          "source": 0
+        }
+      }
+    },
+    {
+      "sampler": 0,
+      "extensions": {
+        "EXT_texture_webp": {
+          "source": 2
+        }
+      }
+    },
+    {
+      "sampler": 0,
+      "extensions": {
+        "EXT_texture_webp": {
+          "source": 1
+        }
+      }
+    }
+  ],
+  "images": [
+    {
+      "name": "hull base",
+      "mimeType": "image/webp",
+      "uri": "textures/hull_base.webp"
+    },
+    {
+      "name": "hull normal",
+      "mimeType": "image/webp",
+      "uri": "textures/hull_normal.webp"
+    },
+    {
+      "name": "hull lights",
+      "mimeType": "image/webp",
+      "uri": "textures/hull_lights.webp"
+    }
+  ],
+  "buffers": [
+    {
+      "uri": "scene.bin",
+      "byteLength": 193976
+    }
+  ],
+  "materials": [
+    {
+      "name": "flagship hull",
+      "pbrMetallicRoughness": {
+        "roughnessFactor": 0.55,
+        "metallicFactor": 0.3,
+        "baseColorTexture": {
+          "index": 0
+        }
+      },
+      "emissiveFactor": [
+        1,
+        1,
+        1
+      ],
+      "emissiveTexture": {
+        "index": 1
+      },
+      "normalTexture": {
+        "index": 2
+      }
+    }
+  ],
+  "meshes": [
+    {
+      "name": "flagship lod0",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 1,
+            "NORMAL": 2,
+            "TEXCOORD_0": 3
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 0,
+          "extensions": {
+            "KHR_draco_mesh_compression": {
+              "bufferView": 0,
+              "attributes": {
+                "POSITION": 0,
+                "NORMAL": 1,
+                "TEXCOORD_0": 2
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "flagship lod1",
+      "primitives": [
+        {
+          "attributes": {
+            "POSITION": 5,
+            "NORMAL": 6,
+            "TEXCOORD_0": 7
+          },
+          "mode": 4,
+          "material": 0,
+          "indices": 4,
+          "extensions": {
+            "KHR_draco_mesh_compression": {
+              "bufferView": 1,
+              "attributes": {
+                "POSITION": 0,
+                "NORMAL": 1,
+                "TEXCOORD_0": 2
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "name": "flagship",
+      "children": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "flagship lod0",
+      "mesh": 0
+    },
+    {
+      "name": "flagship lod1",
+      "mesh": 1
+    },
+    {
+      "name": "AssetRoot",
+      "translation": [
+        0,
+        -12.689239501953125,
+        -0.185577392578125
+      ],
+      "children": [
+        0
+      ]
+    }
+  ],
+  "scenes": [
+    {
+      "name": "flagship",
+      "nodes": [
+        3
+      ]
+    }
+  ],
+  "extensionsUsed": [
+    "EXT_texture_webp",
+    "KHR_draco_mesh_compression"
+  ],
+  "extensionsRequired": [
+    "EXT_texture_webp",
+    "KHR_draco_mesh_compression"
+  ]
+}
