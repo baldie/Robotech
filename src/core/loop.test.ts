@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { advance, createAccumulator, MAX_FRAME_MS, STEP_MS } from './loop';
+import { advance, createAccumulator, frameDelta, MAX_FRAME_MS, STEP_MS } from './loop';
 
 describe('advance', () => {
 	it('produces no steps until a full step has accumulated', () => {
@@ -52,6 +52,21 @@ describe('advance', () => {
 			const a = advance(start, bad);
 			expect(a.steps).toBe(0);
 			expect(a.carry).toBeCloseTo(start.carry);
+		}
+	});
+});
+
+describe('frameDelta: the pause (#128)', () => {
+	it('feeds the sim no time while paused or after a discard, and the frame time otherwise', () => {
+		expect(frameDelta(16, { paused: false, discard: false })).toBe(16);
+		expect(frameDelta(16, { paused: true, discard: false })).toBe(0);
+		expect(frameDelta(16, { paused: false, discard: true })).toBe(0);
+	});
+	it('so a paused frame runs no flight steps, however long it lasts', () => {
+		let acc = createAccumulator();
+		for (let i = 0; i < 120; i++) {
+			acc = advance(acc, frameDelta(100, { paused: true, discard: false }));
+			expect(acc.steps).toBe(0);
 		}
 	});
 });

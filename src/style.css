@@ -178,3 +178,91 @@ nav,
 #replay {
 	z-index: 2;
 }
+
+/* The settings menu (#128). The look is in ./ui/theme.css. The dialog itself
+   does not scroll (its frame is a ::before), its body does. */
+#settings {
+	position: fixed;
+	inset: 0;
+	margin: auto;
+	width: min(44rem, calc(100% - 1.5rem));
+	max-width: none;
+	max-height: calc(100% - 1.5rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+	padding: 0;
+	overflow: hidden;
+	flex-direction: column;
+}
+#settings[open] {
+	display: flex;
+}
+#settings .settings-body {
+	overflow: auto;
+	overscroll-behavior: contain;
+	touch-action: pan-y;
+	padding: var(--ui-space-4) var(--ui-space-5) var(--ui-space-2);
+	min-height: 0;
+}
+#settings section {
+	margin-top: var(--ui-space-4);
+}
+#settings section > button {
+	display: flex;
+	width: 100%;
+	justify-content: space-between;
+	align-items: center;
+	gap: var(--ui-space-4);
+	margin-top: var(--ui-space-3);
+}
+#settings .settings-about {
+	margin: var(--ui-space-1) 0 0;
+}
+#controls-list {
+	width: 100%;
+	border-collapse: collapse;
+	margin-top: var(--ui-space-2);
+}
+#controls-list :is(th, td) {
+	text-align: left;
+	vertical-align: top;
+	padding: var(--ui-space-1) var(--ui-space-3) var(--ui-space-1) 0;
+}
+#settings .settings-actions {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--ui-space-3);
+	padding: var(--ui-space-3) var(--ui-space-5) var(--ui-space-4);
+	flex-wrap: wrap;
+}
+#settings .settings-actions > * {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: 1 1 8rem;
+}
+/* A phone: each control row stacks, every cell naming its device. */
+@media (max-width: 600px) {
+	#controls-list thead {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	#controls-list tr {
+		display: block;
+		padding: var(--ui-space-2) 0;
+	}
+	#controls-list :is(th, td) {
+		display: block;
+		padding: 0;
+	}
+	#controls-list td::before {
+		content: attr(data-device) ' · ';
+	}
+	#settings .settings-body {
+		padding: var(--ui-space-3) var(--ui-space-4) var(--ui-space-2);
+	}
+	#settings .settings-actions {
+		padding: var(--ui-space-3) var(--ui-space-4);
+	}
+}

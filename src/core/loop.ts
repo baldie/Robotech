@@ -52,3 +52,11 @@ export function advance(previous: Accumulator, deltaMs: number): Accumulator {
 
 	return { carry: total - steps * STEP_MS, steps, clamped };
 }
+
+/**
+ * The time a frame feeds the sim: none while the settings menu pauses the run
+ * (#128) or on the frame after a suspend, the frame time otherwise.
+ */
+export function frameDelta(rawMs: number, state: { paused: boolean; discard: boolean }): number {
+	return state.paused || state.discard ? 0 : rawMs;
+}

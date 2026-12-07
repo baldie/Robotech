@@ -58,10 +58,58 @@
 		<div id="sight" aria-hidden="true"></div>
 		<div id="reticle" aria-hidden="true"></div>
 		<nav aria-label="Flight options">
-			<a href="/credits.txt" target="_blank" rel="noopener">Credits</a>
 			<button id="reset" type="button">Restart pass</button>
-			<button id="music" type="button">Mute music</button>
+			<button
+				id="menu"
+				type="button"
+				aria-haspopup="dialog"
+				aria-controls="settings"
+				aria-expanded="false"
+				aria-keyshortcuts="Escape"
+			>
+				Menu
+			</button>
 		</nav>
+		<!-- The settings menu (#128): Esc, Start or the Menu button opens it and
+		     pauses the run. src/ui/settings/menu.ts drives it. -->
+		<dialog id="settings" aria-labelledby="settings-title">
+			<div class="settings-body">
+				<h2 id="settings-title">Paused</h2>
+				<section aria-labelledby="settings-options">
+					<h3 id="settings-options">Settings</h3>
+					<button
+						id="invert-pitch"
+						type="button"
+						role="switch"
+						aria-checked="false"
+						aria-describedby="invert-pitch-about"
+					>
+						<span>Invert pitch</span><b aria-hidden="true">Off</b>
+					</button>
+					<p id="invert-pitch-about" class="settings-about">W noses down, S noses up</p>
+					<button
+						id="invert-wheel"
+						type="button"
+						role="switch"
+						aria-checked="false"
+						aria-describedby="invert-wheel-about"
+					>
+						<span>Invert wheel</span><b aria-hidden="true">Off</b>
+					</button>
+					<p id="invert-wheel-about" class="settings-about">Scroll up to open the throttle</p>
+					<button id="music" type="button">Mute sound</button>
+					<p class="settings-about">Music and engine together</p>
+				</section>
+				<section aria-labelledby="settings-controls">
+					<h3 id="settings-controls">Controls</h3>
+					<table id="controls-list"></table>
+				</section>
+			</div>
+			<div class="settings-actions">
+				<a href="/credits.txt" target="_blank" rel="noopener">Credits</a>
+				<button id="resume" type="button" autofocus>Resume</button>
+			</div>
+		</dialog>
 		<aside id="instruments" aria-label="Flight instruments">
 			<div>
 				<span class="label">Speed</span>
