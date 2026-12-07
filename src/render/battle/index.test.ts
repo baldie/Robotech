@@ -1,10 +1,12 @@
+import { Constants } from '@babylonjs/core/Engines/constants';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector2, Vector3 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createBattle } from './index';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { createBattle, FIRE_RADIUS, STAR_MARGIN, STAR_RADIUS } from './index';
 import { BATTLE_LIGHT, generateBattle, LOOKS, shipOutline } from './plan';
 
 let engine: NullEngine;
@@ -21,7 +23,7 @@ function sceneWithCamera() {
 
 describe('createBattle', () => {
 	it('builds the planned ships, tracers and flashes, in 16-bit indices, and renders', () => {
-		for (const look of [LOOKS.a, LOOKS.b]) {
+		for (const look of [LOOKS.a, LOOKS.b, LOOKS.c, LOOKS.d]) {
 			const scene = sceneWithCamera();
 			const plan = generateBattle(look);
 			const meshes = createBattle(scene, look);
@@ -51,10 +53,37 @@ describe('createBattle', () => {
 
 	it('refuses a battle that would overflow 16-bit indices', () => {
 		const scene = sceneWithCamera();
-		expect(() => createBattle(scene, { ...LOOKS.a, lanes: 5000, dashesPerLane: 4 })).toThrow(
-			/16-bit/
-		);
+		const flood = { ...LOOKS.a.fronts[0]!, lanes: 5000, dashesPerLane: 4 };
+		expect(() => createBattle(scene, { ...LOOKS.a, fronts: [flood] })).toThrow(/16-bit/);
 		scene.dispose();
+	});
+
+	it('paints the hulls in draw order, so a near cruiser’s far ends cannot sink behind another (#126)', () => {
+		const scene = sceneWithCamera();
+		const meshes = createBattle(scene, LOOKS.d);
+		const hulls = meshes.find((m) => m.name === 'battle ships')!.material!;
+		expect(hulls.depthFunction).toBe(Constants.ALWAYS);
+		scene.dispose();
+	});
+
+	it('keeps every hull vertex inside the stars and behind the fire, in every look (#132 review)', () => {
+		for (const look of Object.values(LOOKS)) {
+			if (look.fronts.length === 0) continue;
+			const scene = sceneWithCamera();
+			const ships = createBattle(scene, look).find((m) => m.name === 'battle ships')!;
+			const p = ships.getVerticesData(VertexBuffer.PositionKind)!;
+			let far = 0,
+				near = Infinity;
+			for (let i = 0; i < p.length; i += 3) {
+				const r = Math.hypot(p[i]!, p[i + 1]!, p[i + 2]!);
+				far = Math.max(far, r);
+				near = Math.min(near, r);
+			}
+			// A flat cruiser's ends lie farther than its shell; a star there would speck through it.
+			expect(far, look.id).toBeLessThanOrEqual(STAR_RADIUS - STAR_MARGIN);
+			expect(near, look.id).toBeGreaterThan(FIRE_RADIUS);
+			scene.dispose();
+		}
 	});
 
 	it('builds nothing with ?battle=off', () => {

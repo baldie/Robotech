@@ -20,6 +20,7 @@ import {
 	tangents,
 	type BattleLook,
 	type BattlePlan,
+	type ShipSpec,
 	type Vec3
 } from './plan';
 
@@ -30,6 +31,8 @@ const SHIP_RADIUS = 4500;
 export const STAR_RADIUS = 5000;
 /** Gap between ships' shells, beyond the lit band's lift plus plane curvature (~15 m). */
 const RANK_STEP = 60;
+/** Room kept between the deepest ship and the star shell. */
+export const STAR_MARGIN = 50;
 export const FIRE_RADIUS = 4400;
 /** Lit band sits this much nearer than the hull so it wins the depth test. */
 export const TONE_LIFT = 30;
@@ -240,10 +243,33 @@ function additive(
 
 /**
  * Each ship gets its own shell, the farthest (rank 0, most hazed) deepest, so
- * where two silhouettes overlap the depth test agrees with the haze (#68 review).
+ * where two silhouettes overlap the depth agrees with the haze (#68 review).
+ * The shells squeeze together for a crowded look so the deepest stays inside
+ * the stars, which it must hide.
  */
 export function shipRadius(rank: number, count: number): number {
-	return SHIP_RADIUS + (count - 1 - rank) * RANK_STEP;
+	const step =
+		count > 1 ? Math.min(RANK_STEP, (STAR_RADIUS - STAR_MARGIN - SHIP_RADIUS) / (count - 1)) : 0;
+	return SHIP_RADIUS + (count - 1 - rank) * step;
+}
+
+/**
+ * The deepest shell a ship can sit on with its whole outline inside the stars
+ * (#132 review). A silhouette is flat, so its ends lie farther than its shell
+ * by a factor that depends only on its angular size and shape: a cruiser tens
+ * of degrees long would otherwise reach past the star shell, and stars,
+ * depth-tested against it, would speck through its prow and stern. Painting in
+ * draw order means pulling a ship nearer never changes what covers what.
+ */
+export function fitShell(ship: ShipSpec): number {
+	const span = Math.tan((ship.size * Math.PI) / 180);
+	let stretch = 1;
+	for (const piece of shipOutline(ship.seed)) {
+		for (const [x, y] of piece.points) {
+			stretch = Math.max(stretch, Math.hypot(1, x * span, y * span));
+		}
+	}
+	return (STAR_RADIUS - STAR_MARGIN) / stretch;
 }
 
 /** Shader time wraps every 10 minutes: one invisible seam, and small floats on mediump GPUs. */
@@ -257,7 +283,7 @@ function buildShips(scene: Scene, plan: BattlePlan): Mesh | null {
 		indices: number[] = [];
 	for (const [rank, ship] of plan.ships.entries()) {
 		const d = ship.direction;
-		const shell = shipRadius(rank, plan.ships.length);
+		const shell = Math.min(shipRadius(rank, plan.ships.length), fitShell(ship));
 		const [right, up] = tangents(d);
 		const c = Math.cos(ship.roll),
 			s = Math.sin(ship.roll);
@@ -290,6 +316,11 @@ function buildShips(scene: Scene, plan: BattlePlan): Mesh | null {
 		{ attributes: ['position', 'color'], uniforms: ['worldViewProjection'] }
 	);
 	material.backFaceCulling = false;
+	// Painted in order, farthest ship first and each lit band after its hull,
+	// rather than depth-tested: a near cruiser tens of degrees long is a flat
+	// plane whose ends lie deeper than the shells behind it (#126). It still
+	// writes depth, so it hides the stars.
+	material.depthFunction = Constants.ALWAYS;
 	mesh.material = material;
 	mesh.infiniteDistance = true;
 	mesh.alwaysSelectAsActiveMesh = true;

@@ -87,7 +87,7 @@ const MIN_RUN = 50;
  * The chase seat, where the deck move ends and the throw is watched from: 32 m
  * behind the craft. Declared here because the island clearance depends on it.
  */
-const SEAT = { azimuth: Math.PI, radius: 32, height: 8, lift: 0 };
+export const SEAT = { azimuth: Math.PI, radius: 32, height: 8, lift: 0 } as const;
 /** Room kept between the island and the camera behind a craft parked at the longest run. */
 const ISLAND_CLEARANCE = SEAT.radius + 10;
 

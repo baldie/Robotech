@@ -144,6 +144,31 @@ The repo's SDF-1 model is in attack configuration — its node names are `head`,
 `torso`, `left`, `right` and `Cannon` — so the arm geometry is present in the
 source asset.
 
+### Zentraedi warships
+
+What the battle backdrop (#60, #126; `src/render/battle/`) depicts.
+
+- **Zentraedi Destroyer (Thuverl Salan): 2,300 m long.** Robotech's own
+  database calls it the *Zentraedi Destroyer*, with the aliases *Thuverl Salan*
+  and *Heavy Cruiser*: 2,300 × 880 × 756 m (L × W × H), "the best candidate for
+  the title of standard Zentraedi battle vessel", forming "the backbone of the
+  Zentraedi fleet". Source: <https://robotech.com/roboverse/mecha/zentraedi-destroyer>
+  [solid]. The Macross Compendium agrees on 2300 × 880 but gives 410 m high,
+  heads its entry "approximately 2000 (length)" and calls it the standard
+  battleship: <https://macross.anime.net/mecha/zentradi/ships/ThuverlSalan.html>.
+  Use 2,300 m. A 1.5 km figure for it circulates; neither source supports it.
+- **Who fights:** Zentraedi warships against the SDF-1 and the RDF (Factions,
+  above). [solid]
+- **Hull colour: not documented** by either source. The game's olive-slate is
+  a taste guess from memory of the animation. [unverified]
+
+In this game the backdrop's cruisers are flat silhouettes of no one class, and
+nothing the player sees names them. Their angular sizes are consistent with
+destroyer-class ships kilometres away: a 2.3 km hull spans 26 degrees from about
+5 km off, the largest the game draws one. Call
+them Zentraedi warships, destroyers or cruisers; never use a Macross-only name
+in player-facing text.
+
 ### Exhaust and thrusters
 
 What the game's afterburners (#78, `src/core/exhaust/`) rest on. Little of it

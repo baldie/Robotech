@@ -15,7 +15,7 @@ export const SHOTS: Shot[] = [
 	},
 	{
 		name: 'spawn',
-		about: 'Free flight at the spawn pose: Veritech, SDF-1, battle backdrop, stars, HUD',
+		about: 'Free flight at the spawn pose: Veritech, SDF-1, stars, HUD',
 		query: 'intro=0',
 		frame: 30
 	},
@@ -35,7 +35,8 @@ export const SHOTS: Shot[] = [
 	},
 	{
 		name: 'deck',
-		about: 'The deck shot after the launch press: the fighter on the Prometheus beside the SDF-1',
+		about:
+			'The deck shot after the launch press: the fighter on the Prometheus beside the SDF-1, the battle above its arm',
 		query: '',
 		steps: [{ frame: 5, press: ['Space'] }],
 		frame: 60
