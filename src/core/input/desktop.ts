@@ -24,19 +24,6 @@ export function keyPitch(forward: boolean, back: boolean, invert: boolean): numb
 	return invert ? -pitch : pitch;
 }
 
-/** `?pitch=invert` makes W nose up, the way #123 first shipped it. */
-export function pitchInvert(search: string): boolean {
-	return new URLSearchParams(search).get('pitch') === 'invert';
-}
-
-/**
- * `?wheel=invert` for natural scrolling (macOS, Windows precision touchpads),
- * where pushing the fingers up reports a downward scroll.
- */
-export function wheelInvert(search: string): boolean {
-	return new URLSearchParams(search).get('wheel') === 'invert';
-}
-
 export interface WheelReading {
 	deltaX: number;
 	deltaY: number;

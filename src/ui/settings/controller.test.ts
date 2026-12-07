@@ -1,0 +1,244 @@
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createMenuController, createMenuFocus, menuMayOpen, type MenuVia } from './controller';
+
+/** A <dialog> as far as the controller sees one: open, showModal, close → 'close'. */
+class FakeDialog extends EventTarget {
+	open = false;
+	showModal() {
+		if (this.open) throw new Error('already open');
+		this.open = true;
+	}
+	close() {
+		if (!this.open) return;
+		this.open = false;
+		this.dispatchEvent(new Event('close'));
+	}
+}
+
+function key(code: string, fields: Partial<KeyboardEvent> = {}) {
+	return Object.assign(new Event('keydown', { cancelable: true }), {
+		code,
+		repeat: false,
+		shiftKey: false,
+		...fields
+	});
+}
+function pad(pressed: number[] = []) {
+	return {
+		connected: true,
+		mapping: 'standard',
+		axes: [0, 0, 0, 0],
+		buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: pressed.includes(i), value: 0 }))
+	} as unknown as Gamepad;
+}
+
+let clock: number;
+let dialog: FakeDialog;
+let win: EventTarget;
+let doc: EventTarget & { pointerLockElement: unknown };
+let log: string[];
+let allowed: (via: MenuVia) => boolean;
+let menu: ReturnType<typeof createMenuController>;
+
+beforeEach(() => {
+	clock = 1000;
+	dialog = new FakeDialog();
+	win = new EventTarget();
+	doc = Object.assign(new EventTarget(), { pointerLockElement: null as unknown });
+	log = [];
+	allowed = () => true;
+	menu = createMenuController({
+		dialog,
+		win,
+		doc,
+		now: () => clock,
+		canOpen: (via) => allowed(via),
+		onOpen: () => log.push('open'),
+		onClose: () => log.push('close'),
+		focus: {
+			first: () => log.push('focus first'),
+			move: (to) => log.push('move ' + to),
+			activate: () => log.push('activate'),
+			trapTab: () => log.push('tab')
+		}
+	});
+});
+
+describe('the settings menu controller (#128)', () => {
+	it('opens on Esc, focuses the first control, and closes on the next Esc', () => {
+		const press = key('Escape');
+		win.dispatchEvent(press);
+		expect(press.defaultPrevented).toBe(true);
+		expect(menu.open).toBe(true);
+		expect(log).toEqual(['open', 'focus first']);
+		clock += 400;
+		const again = key('Escape');
+		win.dispatchEvent(again);
+		// Prevented, so the browser raises no close request of its own as well.
+		expect(again.defaultPrevented).toBe(true);
+		expect(menu.open).toBe(false);
+		expect(log.at(-1)).toBe('close');
+	});
+
+	it('takes one press once: within 250 ms a second Esc neither closes nor reopens', () => {
+		win.dispatchEvent(key('Escape'));
+		clock += 100;
+		win.dispatchEvent(key('Escape'));
+		expect(menu.open).toBe(true);
+		clock += 200;
+		win.dispatchEvent(key('Escape'));
+		expect(menu.open).toBe(false);
+		clock += 100;
+		win.dispatchEvent(key('Escape'));
+		expect(menu.open).toBe(false);
+		clock += 300;
+		win.dispatchEvent(key('Escape'));
+		expect(menu.open).toBe(true);
+	});
+
+	it('ignores a held Esc (key repeat)', () => {
+		win.dispatchEvent(key('Escape', { repeat: true }));
+		expect(menu.open).toBe(false);
+	});
+
+	it('answers a close request (cancel) by preventing it and hiding itself', () => {
+		menu.show('button');
+		clock += 400;
+		const cancel = new Event('cancel', { cancelable: true });
+		dialog.dispatchEvent(cancel);
+		expect(cancel.defaultPrevented).toBe(true);
+		expect(menu.open).toBe(false);
+		expect(log).toEqual(['open', 'focus first', 'close']);
+	});
+
+	it('reports every way out through onClose, even a close it did not start', () => {
+		menu.show('button');
+		dialog.close();
+		expect(log.at(-1)).toBe('close');
+	});
+
+	it('does not open where canOpen says no', () => {
+		allowed = () => false;
+		win.dispatchEvent(key('Escape'));
+		menu.show('button');
+		menu.pollPads([pad([9])]);
+		expect(menu.open).toBe(false);
+		expect(log).toEqual([]);
+	});
+
+	it('moves focus with the arrow keys and wraps Tab while open, and leaves them alone when shut', () => {
+		win.dispatchEvent(key('ArrowDown'));
+		win.dispatchEvent(key('Tab'));
+		expect(log).toEqual([]);
+		menu.show('button');
+		const down = key('ArrowDown');
+		win.dispatchEvent(down);
+		expect(down.defaultPrevented).toBe(true);
+		win.dispatchEvent(key('ArrowUp'));
+		win.dispatchEvent(key('Tab'));
+		expect(log.slice(2)).toEqual(['move down', 'move up', 'tab']);
+	});
+
+	it('opens and closes from a pad: Start opens, D-pad moves, A activates, B closes', () => {
+		menu.pollPads([pad([9])]);
+		expect(menu.open).toBe(true);
+		// Start still held: not a second press, so it cannot close what it opened.
+		menu.pollPads([pad([9])]);
+		expect(menu.open).toBe(true);
+		menu.pollPads([pad()]);
+		menu.pollPads([pad([13])]);
+		menu.pollPads([pad([0])]);
+		menu.pollPads([pad([1])]);
+		expect(menu.open).toBe(false);
+		expect(log).toEqual(['open', 'focus first', 'move down', 'activate', 'close']);
+	});
+
+	it('closes on Start too, once released and pressed again', () => {
+		menu.pollPads([pad([9])]);
+		menu.pollPads([pad()]);
+		menu.pollPads([pad([9])]);
+		expect(menu.open).toBe(false);
+	});
+
+	it('asks canOpen for the pad separately, so Start can stay the replay at the end of a run', () => {
+		allowed = (via) => via !== 'pad';
+		menu.pollPads([pad([9])]);
+		expect(menu.open).toBe(false);
+		win.dispatchEvent(key('Escape'));
+		expect(menu.open).toBe(true);
+	});
+
+	it('opens when the browser releases a pointer lock (the Esc it ate), once', () => {
+		doc.pointerLockElement = {};
+		doc.dispatchEvent(new Event('pointerlockchange'));
+		expect(menu.open).toBe(false);
+		doc.pointerLockElement = null;
+		doc.dispatchEvent(new Event('pointerlockchange'));
+		expect(menu.open).toBe(true);
+		// The same Esc arriving as a keydown too must not close it again.
+		clock += 50;
+		win.dispatchEvent(key('Escape'));
+		expect(menu.open).toBe(true);
+	});
+});
+
+describe('menuMayOpen (#128: the first ten seconds stay as they were)', () => {
+	it('stays shut on the title, the deck and the launch', () => {
+		for (const intro of ['title', 'deck', 'launch'])
+			for (const via of ['key', 'pad', 'button'] as const)
+				expect(menuMayOpen(intro, false, via)).toBe(false);
+	});
+	it('opens in flight, with or without the intro', () => {
+		for (const via of ['key', 'pad', 'button'] as const) {
+			expect(menuMayOpen('flight', false, via)).toBe(true);
+			expect(menuMayOpen(undefined, false, via)).toBe(true);
+		}
+	});
+	it('at the end of a run, opens from the keyboard and button but not Start, which is the replay', () => {
+		expect(menuMayOpen('flight', true, 'key')).toBe(true);
+		expect(menuMayOpen('flight', true, 'button')).toBe(true);
+		expect(menuMayOpen('flight', true, 'pad')).toBe(false);
+	});
+});
+
+describe('createMenuFocus', () => {
+	function targets(names: string[], log: string[]) {
+		return names.map((name) => ({
+			name,
+			focus: () => log.push('focus ' + name),
+			click: () => log.push('click ' + name)
+		}));
+	}
+	it('A presses the focused control, or focuses the first when focus is elsewhere', () => {
+		const log: string[] = [];
+		const list = targets(['pitch', 'wheel', 'resume'], log);
+		let active: unknown = list[1];
+		const focus = createMenuFocus(
+			() => list,
+			() => active
+		);
+		focus.activate();
+		active = { name: 'body' };
+		focus.activate();
+		expect(log).toEqual(['click wheel', 'focus pitch']);
+	});
+	it('moves and wraps, and Tab wraps at both ends', () => {
+		const log: string[] = [];
+		const list = targets(['a', 'b', 'c'], log);
+		let active: unknown = list[2];
+		const focus = createMenuFocus(
+			() => list,
+			() => active
+		);
+		focus.move('down');
+		active = list[0];
+		focus.move('up');
+		const back = { shiftKey: true, preventDefault: () => log.push('prevented') };
+		focus.trapTab(back);
+		active = list[2];
+		focus.trapTab({ shiftKey: false, preventDefault: () => log.push('prevented') });
+		active = list[1];
+		focus.trapTab({ shiftKey: false, preventDefault: () => log.push('prevented') });
+		expect(log).toEqual(['focus a', 'focus c', 'prevented', 'focus c', 'prevented', 'focus a']);
+	});
+});

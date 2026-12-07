@@ -97,8 +97,10 @@ describe('touch flight (#76)', () => {
 	it('picks the scheme from ?touch= and builds input before the launch overlay needs it', () => {
 		expect(source).toContain('scheme: touchScheme(location.search)');
 		// #128: stored invert settings, with ?pitch=invert and ?wheel=invert on top (prefs.ts).
-		expect(source).toContain('const prefs = loadPrefs(browserStore(), location.search)');
-		expect(source.indexOf('loadPrefs(')).toBeLessThan(source.indexOf('createFlightInput('));
+		// Stored and link settings stay apart (#131 review): only the saved ones are stored.
+		expect(source).toContain('...effectivePrefs(savedPrefs, prefOverrides)');
+		expect(source).toContain('savePrefs(browserStore(), saved)');
+		expect(source.indexOf('loadSaved(')).toBeLessThan(source.indexOf('createFlightInput('));
 		expect(source.indexOf('createFlightInput(')).toBeLessThan(
 			source.indexOf('createIntroOverlay(')
 		);
@@ -124,5 +126,25 @@ describe('the cel-cockpit HUD (Decisions/0011)', () => {
 	it('draws the speed as segment numerals that follow the text main.ts writes', () => {
 		expect(source).toContain('mountSegments(speed);');
 		expect(source).toContain('show(speed, ');
+	});
+});
+
+describe('the settings menu pause (#128)', () => {
+	it('feeds the sim no time and reads no flight input while paused', () => {
+		expect(source).toContain(
+			'frameDelta(engine.getDeltaTime(), { paused, discard: discardDelta })'
+		);
+		expect(source).toContain('if (!paused) input.pollFrame();');
+		expect(source).toMatch(/onOpen\(\) \{\s*paused = true;/);
+		expect(source).toMatch(/onClose\(\) \{\s*paused = false;/);
+	});
+	it('asks menuMayOpen, with the intro phase and the end of the run', () => {
+		expect(source).toContain(
+			"canOpen: (via) => menuMayOpen(document.body.dataset['intro'], mission.phase === 'ended', via)"
+		);
+	});
+	it('keeps the replay away from a press meant for the menu', () => {
+		expect(source).toContain('!menu.open && mission.phase');
+		expect(source).toContain('padRestart && !paused');
 	});
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyPitch, pitchInvert, WHEEL_STEP, wheelInvert, wheelThrottle } from './desktop';
+import { keyPitch, WHEEL_STEP, wheelThrottle } from './desktop';
 
 const notch = (deltaY: number, extra = {}) => ({
 	deltaX: 0,
@@ -20,23 +20,6 @@ describe('keyPitch (#128)', () => {
 	it('flips under ?pitch=invert', () => {
 		expect(keyPitch(true, false, true)).toBe(1);
 		expect(keyPitch(false, true, true)).toBe(-1);
-	});
-});
-
-describe('pitchInvert', () => {
-	it('reads ?pitch=invert and nothing else', () => {
-		expect(pitchInvert('')).toBe(false);
-		expect(pitchInvert('?pitch=invert')).toBe(true);
-		expect(pitchInvert('?touch=tilt&pitch=invert')).toBe(true);
-		expect(pitchInvert('?pitch=normal')).toBe(false);
-	});
-});
-
-describe('wheelInvert', () => {
-	it('reads ?wheel=invert and nothing else', () => {
-		expect(wheelInvert('')).toBe(false);
-		expect(wheelInvert('?wheel=invert&pitch=invert')).toBe(true);
-		expect(wheelInvert('?wheel=natural')).toBe(false);
 	});
 });
 
