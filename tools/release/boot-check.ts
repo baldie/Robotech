@@ -8,6 +8,7 @@
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { diagnoseUrl, unexpectedErrors } from './console.ts';
+import { introWait } from './intro-wait.ts';
 
 export type BootResult =
 	{ ok: true; frames: number } | { ok: false; reason: string; errors: string[] };
@@ -25,8 +26,6 @@ export const CHROMIUM_ARGS = [
 	'--enable-unsafe-swiftshader'
 ];
 const MIN_FRAMES = 30;
-/** Deck shot (4 s) plus catapult (~2 s), with room for a slow software renderer. */
-const INTRO_TIMEOUT_MS = 60_000;
 /** What src/ui/ready.ts puts on window; restated because tools have no DOM types. */
 interface ReadyFlags {
 	__robotechReady?: boolean;
@@ -89,16 +88,40 @@ export async function bootCheck(url: string, opts: BootOptions = {}): Promise<Bo
 		// the gate covers the path players take. A build without the intro
 		// (?intro=0) has no overlay and goes straight to flight.
 		if ((await page.locator('#intro').count()) > 0) {
-			await page.keyboard.press('Space');
-			try {
+			const count = (): Promise<number> =>
+				page.evaluate(() => (globalThis as ReadyFlags).__robotechFrames ?? 0);
+			const inFlight = (): Promise<boolean> =>
 				// A string, not a function: tools have no DOM types.
-				await page.waitForFunction("document.body.dataset.intro === 'flight'", null, {
-					timeout: INTRO_TIMEOUT_MS
-				});
-			} catch {
-				return fail(
-					`The launch intro did not reach free flight within ${INTRO_TIMEOUT_MS / 1000}s of the launch press`
-				);
+				page.evaluate("document.body.dataset.intro === 'flight'") as Promise<boolean>;
+			await page.keyboard.press('Space');
+			const start = Date.now();
+			const first = await count();
+			let seen = first;
+			let lastFrameAt = start;
+			// Frames, not just seconds: see intro-wait.ts (#130).
+			for (;;) {
+				if (await inFlight()) break;
+				const now = Date.now();
+				const n = await count();
+				if (n !== seen) {
+					seen = n;
+					lastFrameAt = now;
+				}
+				const progress = {
+					elapsedMs: now - start,
+					frames: n - first,
+					msSinceLastFrame: now - lastFrameAt
+				};
+				if (introWait(progress) === 'fail') {
+					return fail(
+						`The launch intro did not reach free flight: ${(progress.elapsedMs / 1000).toFixed(0)}s and ` +
+							`${progress.frames} frames after the launch press` +
+							(progress.msSinceLastFrame > 5_000
+								? `, no new frame for ${(progress.msSinceLastFrame / 1000).toFixed(0)}s`
+								: '')
+					);
+				}
+				await page.waitForTimeout(250);
 			}
 		}
 
