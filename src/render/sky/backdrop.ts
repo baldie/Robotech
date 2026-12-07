@@ -1,21 +1,14 @@
-// The painted backdrop behind the stars, baked once at load into a small cube
-// map: zero downloaded bytes and one texture sample per pixel at run time.
+// The painted nebula behind the stars (#58, B), baked once at load into a
+// small cube map: zero downloaded bytes and one texture sample per pixel at
+// run time. The same paint, brightened, is the scene's environment map.
 // Kept free of Babylon so it can be tested in node.
-import { SUN_DIRECTION } from '../lighting/looks';
+import { normalize, type Vec3 } from '../vec3';
 import { BAND_NORMAL, seededRandom } from './starfield';
 
-export type Backdrop = 'nebula' | 'navy';
 type Rgb = [number, number, number];
 
-/** The scene's clear colour; the nebula's empty sky matches look A exactly. */
-export const SPACE: Readonly<Rgb> = [0.022, 0.041, 0.073];
-/** The navy look brightens toward the sun. */
-const KEY_LIGHT = SUN_DIRECTION;
-
-function normalize(v: Rgb): Rgb {
-	const l = Math.hypot(v[0], v[1], v[2]);
-	return [v[0] / l, v[1] / l, v[2] / l];
-}
+/** Empty space: the scene's clear colour, and the nebula's sky away from the band. */
+export const SPACE: Vec3 = [0.022, 0.041, 0.073];
 
 const smoothstep = (a: number, b: number, x: number) => {
 	const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
@@ -58,7 +51,7 @@ function valueNoise(seed: number): (x: number, y: number, z: number) => number {
 	};
 }
 
-function fbm(noise: (x: number, y: number, z: number) => number, d: Rgb, scale: number) {
+function fbm(noise: (x: number, y: number, z: number) => number, d: Vec3, scale: number) {
 	let sum = 0,
 		amp = 0.5,
 		f = scale;
@@ -89,20 +82,7 @@ export function faceDirection(face: number, x: number, y: number, size: number):
 }
 
 /** Colour of the backdrop in direction `d` (unit vector), sRGB 0-1. */
-export function backdropShader(kind: Backdrop, seed = 4410): (d: Rgb) => Rgb {
-	if (kind === 'navy') {
-		// A clean cel-style gradient: deep navy away from the sun, a brighter
-		// cobalt toward it.
-		const dark: Rgb = [0.008, 0.018, 0.07],
-			light: Rgb = [0.07, 0.15, 0.36];
-		return (d) => {
-			const t = Math.pow(
-				(d[0] * KEY_LIGHT[0] + d[1] * KEY_LIGHT[1] + d[2] * KEY_LIGHT[2] + 1) / 2,
-				2
-			);
-			return [0, 1, 2].map((k) => dark[k]! + (light[k]! - dark[k]!) * t) as Rgb;
-		};
-	}
+export function backdropShader(seed = 4410): (d: Vec3) => Rgb {
 	const clouds = valueNoise(seed),
 		lanes = valueNoise(seed + 1),
 		hue = valueNoise(seed + 2);
@@ -131,18 +111,22 @@ export function backdropShader(kind: Backdrop, seed = 4410): (d: Rgb) => Rgb {
 	};
 }
 
-/** Six RGBA faces, `size` texels square, ready for a RawCubeTexture. */
-export function paintBackdrop(kind: Backdrop, size: number, seed?: number): Uint8Array[] {
-	const shade = backdropShader(kind, seed);
+/**
+ * Six sRGB RGBA faces, `size` texels square, in WebGL face order, ready for
+ * bakeCube. `gain` brightens the paint, which is near black, so the
+ * environment map made from it can light anything at all.
+ */
+export function paintBackdrop(size: number, gain = 1, seed?: number): Uint8Array[] {
+	const shade = backdropShader(seed);
 	return [0, 1, 2, 3, 4, 5].map((face) => {
 		const pixels = new Uint8Array(size * size * 4);
 		for (let y = 0; y < size; y++) {
 			for (let x = 0; x < size; x++) {
 				const c = shade(faceDirection(face, x, y, size));
 				const i = (y * size + x) * 4;
-				pixels[i] = Math.round(Math.min(1, Math.max(0, c[0])) * 255);
-				pixels[i + 1] = Math.round(Math.min(1, Math.max(0, c[1])) * 255);
-				pixels[i + 2] = Math.round(Math.min(1, Math.max(0, c[2])) * 255);
+				for (let k = 0; k < 3; k++) {
+					pixels[i + k] = Math.round(Math.min(1, Math.max(0, c[k]! * gain)) * 255);
+				}
 				pixels[i + 3] = 255;
 			}
 		}

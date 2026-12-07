@@ -10,10 +10,7 @@ import { join } from 'node:path';
 import { LIGHTINGS, SUN_DIRECTION } from './looks';
 
 // NullEngine has no GPU cube texture.
-vi.mock('../environment', () => ({
-	neutralEnvironment: () => null,
-	environmentCube: () => null
-}));
+vi.mock('../cube', () => ({ bakeCube: () => null }));
 
 let engine: NullEngine;
 let scene: Scene;
@@ -25,7 +22,7 @@ afterEach(() => engine.dispose());
 
 describe('createLighting', () => {
 	it('keeps the setup before #77 for ?light=off', () => {
-		const lighting = createLighting(scene, 'nebula', LIGHTINGS.off);
+		const lighting = createLighting(scene, LIGHTINGS.off);
 		expect(scene.lights.map((l) => l.name)).toEqual(['key']);
 		expect(scene.lights[0]).toBeInstanceOf(HemisphericLight);
 		expect(scene.environmentIntensity).toBe(0.85);
@@ -34,7 +31,7 @@ describe('createLighting', () => {
 	});
 
 	it('shines the sun along SUN_DIRECTION, tone mapped with ACES', () => {
-		createLighting(scene, 'nebula', LIGHTINGS.a);
+		createLighting(scene, LIGHTINGS.a);
 		const sun = scene.getLightByName('sun') as DirectionalLight;
 		expect(sun).toBeInstanceOf(DirectionalLight);
 		const d = sun.direction.normalizeToNew();
@@ -49,16 +46,16 @@ describe('createLighting', () => {
 	});
 
 	it('gives A a fill and a rim, and B the sun alone', () => {
-		createLighting(scene, 'nebula', LIGHTINGS.a);
+		createLighting(scene, LIGHTINGS.a);
 		expect(scene.lights.map((l) => l.name)).toEqual(['sun', 'fill', 'rim']);
 		const other = new Scene(engine);
-		createLighting(other, 'nebula', LIGHTINGS.b);
+		createLighting(other, LIGHTINGS.b);
 		expect(other.lights.map((l) => l.name)).toEqual(['sun']);
 	});
 
 	it('draws no shadows where cascades are unsupported, and shading is then a no-op', () => {
 		// NullEngine reports no cascaded shadow support, like WebGL 1.
-		const lighting = createLighting(scene, 'nebula', LIGHTINGS.a);
+		const lighting = createLighting(scene, LIGHTINGS.a);
 		expect(lighting.shadows).toBeNull();
 		expect(() => lighting.shade([])).not.toThrow();
 	});

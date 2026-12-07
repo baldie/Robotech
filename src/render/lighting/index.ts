@@ -9,18 +9,17 @@ import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent';
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { environmentCube, neutralEnvironment } from '../environment';
-import type { Backdrop } from '../sky/backdrop';
-import { paintSkyEnvironment } from './skyEnvironment';
+import { bakeCube } from '../cube';
+import { neutralEnvironment } from '../environment';
+import { paintBackdrop } from '../sky/backdrop';
+import type { Vec3 } from '../vec3';
 import {
-	pickLighting,
-	pickShadows,
 	shadowBudget,
 	shadowSplits,
 	SUN_DIRECTION,
 	type LightingLook,
 	type ShadowBudget,
-	type Vec3
+	type ShadowLevel
 } from './looks';
 
 export { SUN_DIRECTION } from './looks';
@@ -41,25 +40,17 @@ const ENVIRONMENT_TEXELS = 16;
  */
 const RIM_FROM: Vec3 = [-0.45, -0.25, 1];
 
-function currentSearch(): string {
-	return (globalThis as { location?: { search?: string } }).location?.search ?? '';
-}
-
-function coarsePointer(): boolean {
-	return (
-		(globalThis as { matchMedia?: (q: string) => { matches: boolean } }).matchMedia?.(
-			'(pointer: coarse)'
-		).matches ?? false
-	);
-}
-
 const color = (c: Vec3) => new Color3(c[0], c[1], c[2]);
 const toward = (v: Vec3) => new Vector3(-v[0], -v[1], -v[2]).normalize();
 
+/**
+ * `device.lowPower` gets the smaller shadow budget; `device.shadows` (`?shadows=`)
+ * overrides that guess.
+ */
 export function createLighting(
 	scene: Scene,
-	backdrop: Backdrop | 'none',
-	look: LightingLook = pickLighting(currentSearch())
+	look: LightingLook,
+	device: { readonly lowPower?: boolean; readonly shadows?: ShadowLevel | null } = {}
 ): Lighting {
 	const processing = scene.imageProcessingConfiguration;
 	processing.toneMappingEnabled = look.toneMapping;
@@ -71,10 +62,11 @@ export function createLighting(
 	scene.environmentTexture =
 		environment.source === 'grey'
 			? neutralEnvironment(scene)
-			: environmentCube(
+			: bakeCube(
 					scene,
-					paintSkyEnvironment(backdrop, ENVIRONMENT_TEXELS, environment.gain),
-					ENVIRONMENT_TEXELS
+					paintBackdrop(ENVIRONMENT_TEXELS, environment.gain),
+					ENVIRONMENT_TEXELS,
+					true
 				);
 	scene.environmentIntensity = environment.intensity;
 
@@ -109,8 +101,8 @@ export function createLighting(
 
 	const budget = look.shadows
 		? shadowBudget(
-				{ cascades: CascadedShadowGenerator.IsSupported, coarsePointer: coarsePointer() },
-				pickShadows(currentSearch())
+				{ cascades: CascadedShadowGenerator.IsSupported, lowPower: !!device.lowPower },
+				device.shadows ?? null
 			)
 		: null;
 	if (!budget || !look.shadows) return { look, shadows: null, shade: () => undefined };

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../flight/model';
-import { nozzleBasis, QUADRONO_NOZZLES, VERITECH_NOZZLES, type Nozzle } from './nozzles';
+import { QUADRONO_NOZZLES, VERITECH_NOZZLES, type Nozzle } from './nozzles';
 
 const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
 const length = (a: Vec3) => Math.sqrt(dot(a, a));
@@ -77,22 +77,5 @@ describe('Female Power Armor nozzles (measured off public/assets/meltrandi, upri
 		const legs = QUADRONO_NOZZLES.filter((n) => n.group === 'vernier');
 		expect(legs).toHaveLength(2);
 		for (const n of legs) expect(n.position.y).toBeLessThan(-7.5);
-	});
-});
-
-describe('nozzleBasis', () => {
-	it('returns an orthonormal frame around the thrust axis', () => {
-		for (const axis of [
-			{ x: 0, y: 0, z: -1 },
-			{ x: 0, y: -1, z: 0 },
-			{ x: 0.6, y: -0.8, z: 0 }
-		]) {
-			const { side, up } = nozzleBasis(axis);
-			expect(length(side)).toBeCloseTo(1, 9);
-			expect(length(up)).toBeCloseTo(1, 9);
-			expect(dot(side, axis)).toBeCloseTo(0, 9);
-			expect(dot(up, axis)).toBeCloseTo(0, 9);
-			expect(dot(side, up)).toBeCloseTo(0, 9);
-		}
 	});
 });

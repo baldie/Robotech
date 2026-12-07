@@ -3,15 +3,16 @@
 // free of Babylon so it can be tested in node; index.ts turns it into meshes.
 import { SUN_DIRECTION } from '../lighting/looks';
 import { seededRandom } from '../sky/starfield';
+import { normalize, type Vec3 } from '../vec3';
 
 /**
- * Looks to compare in one click: `?battle=off|a|b|c|d`. A and B are the free-
- * flight battle of #60 (decision card #67, David chose "Restrained", now A),
- * ahead of the `?intro=0` spawn. C and D (#126) move it to the two moments
+ * Looks to compare in one click: `?battle=off|a|c|d`. A is the free-flight
+ * battle of #60 at the density David chose on #67 ("Restrained"), ahead of the
+ * `?intro=0` spawn. C and D (#126, card #133) move it to the two moments
  * David named: behind the SDF-1 in the opening view, and straight off the bow
  * during the takeoff. Anything else gets the default.
  */
-export type BattleId = 'off' | 'a' | 'b' | 'c' | 'd';
+export type BattleId = 'off' | 'a' | 'c' | 'd';
 
 /** One near cruiser placed by hand, so the shot is composed rather than rolled. */
 export interface HeroShip {
@@ -55,10 +56,8 @@ export interface BattleLook {
 	readonly fronts: readonly BattleFront[];
 }
 
-export type Vec3 = readonly [number, number, number];
-
 /**
- * Where the free-flight battle (A, B) sits: ahead of the `?intro=0` spawn
+ * Where the free-flight battle (A) sits: ahead of the `?intro=0` spawn
  * heading (+Z), right of and above the SDF-1 (which sits left of that
  * heading), so that view frames both.
  */
@@ -81,52 +80,33 @@ export function bearing(yaw: number, pitch: number): Vec3 {
  * runs from about 4 degrees below the horizon to 10 above it: the front sits
  * on the horizon and its hero fills that band, right of the fighter's tail.
  */
-export const BOW_FRONT_CENTRE: Vec3 = bearing(90, 0);
+const BOW_FRONT_CENTRE: Vec3 = bearing(90, 0);
 /**
  * The opening view looks back at the SDF-1 along bearing -115, 15 up (the
  * title camera, introCamera). The ship fills its middle; the open sky is
  * above its left arm, at about bearing -138, 27 up. The fire spills behind the
  * hull, which draws over it, so the battle reads as beyond the ship.
  */
-export const OPENING_FRONT_CENTRE: Vec3 = bearing(-136, 26);
-
-/** The #60 battle, unchanged, as one front. */
-const freeFlight = (f: Omit<BattleFront, 'centre' | 'scale' | 'hero'>): BattleFront => ({
-	...f,
-	centre: BATTLE_CENTRE,
-	scale: 1
-});
+const OPENING_FRONT_CENTRE: Vec3 = bearing(-136, 26);
 
 export const LOOKS: Readonly<Record<BattleId, BattleLook>> = {
 	off: { id: 'off', name: 'No battle', fronts: [] },
+	// The #60 battle, unchanged, as one front.
 	a: {
 		id: 'a',
 		name: 'Restrained',
 		fronts: [
-			freeFlight({
+			{
 				ships: 3,
 				lanes: 9,
 				dashesPerLane: 3,
 				beams: 1,
 				flashes: 4,
 				flashPeriod: [2.2, 4.5],
-				spread: [24, 9]
-			})
-		]
-	},
-	b: {
-		id: 'b',
-		name: 'Busy',
-		fronts: [
-			freeFlight({
-				ships: 6,
-				lanes: 26,
-				dashesPerLane: 4,
-				beams: 3,
-				flashes: 11,
-				flashPeriod: [1.1, 3],
-				spread: [34, 13]
-			})
+				spread: [24, 9],
+				centre: BATTLE_CENTRE,
+				scale: 1
+			}
 		]
 	},
 	// Restrained density (#67's verdict), but near and framed.
@@ -203,8 +183,8 @@ export function pickBattle(search: string): BattleLook {
 }
 
 /** Gun colours. Invented, cel-bright: the RDF fires warm tracer, the Zentraedi pink beams. */
-export const RDF_TRACER: Vec3 = [1, 0.84, 0.32];
-export const ZENTRAEDI_FIRE: Vec3 = [1, 0.36, 0.72];
+const RDF_TRACER: Vec3 = [1, 0.84, 0.32];
+const ZENTRAEDI_FIRE: Vec3 = [1, 0.36, 0.72];
 
 /**
  * Line half-widths in pixels at 800 px of render height (#74: thin lines, not
@@ -297,7 +277,7 @@ export interface BattlePlan {
 }
 
 /** How far the hero cruiser fades toward the sky: 0 is full tone. Taste call (#126). */
-export const HERO_HAZE = 0.25;
+const HERO_HAZE = 0.25;
 /** How long a heavy beam takes to lance out and retract. */
 const BEAM_SECONDS = 0.7;
 
@@ -575,8 +555,4 @@ function dot(a: Vec3, b: Vec3): number {
 }
 function cross(a: Vec3, b: Vec3): Vec3 {
 	return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
-export function normalize(a: Vec3): Vec3 {
-	const l = Math.hypot(a[0], a[1], a[2]);
-	return [a[0] / l, a[1] / l, a[2] / l];
 }

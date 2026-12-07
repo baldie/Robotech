@@ -70,20 +70,3 @@ export const QUADRONO_NOZZLES: readonly Nozzle[] = [
 	...pair(0.9, 1.0, -4.1, unit(0, -1, -0.35), 0.6, 'main'),
 	...pair(1.8, -8.2, -0.9, unit(0, -1, 0), 0.65, 'vernier')
 ];
-
-/** Two unit vectors that, with `axis`, make an orthonormal frame. */
-export function nozzleBasis(axis: Vec3): { side: Vec3; up: Vec3 } {
-	// Any vector not parallel to the axis seeds the cross products.
-	const seed = Math.abs(axis.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 };
-	const side = unit(
-		seed.y * axis.z - seed.z * axis.y,
-		seed.z * axis.x - seed.x * axis.z,
-		seed.x * axis.y - seed.y * axis.x
-	);
-	const up = {
-		x: axis.y * side.z - axis.z * side.y,
-		y: axis.z * side.x - axis.x * side.z,
-		z: axis.x * side.y - axis.y * side.x
-	};
-	return { side, up };
-}

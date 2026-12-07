@@ -6,7 +6,8 @@ import { Vector2, Vector3 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
-import { createBattle, FIRE_RADIUS, STAR_MARGIN, STAR_RADIUS } from './index';
+import { STAR_RADIUS } from '../sky';
+import { createBattle, FIRE_RADIUS, STAR_MARGIN } from './index';
 import { BATTLE_LIGHT, generateBattle, LOOKS, shipOutline } from './plan';
 
 let engine: NullEngine;
@@ -23,7 +24,7 @@ function sceneWithCamera() {
 
 describe('createBattle', () => {
 	it('builds the planned ships, tracers and flashes, in 16-bit indices, and renders', () => {
-		for (const look of [LOOKS.a, LOOKS.b, LOOKS.c, LOOKS.d]) {
+		for (const look of [LOOKS.a, LOOKS.c, LOOKS.d]) {
 			const scene = sceneWithCamera();
 			const plan = generateBattle(look);
 			const meshes = createBattle(scene, look);

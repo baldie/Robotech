@@ -2,15 +2,15 @@ import { describe, expect, it } from 'vitest';
 import {
 	BOOST_THRUST,
 	DIAMOND_SLOTS,
+	BURNER,
 	pickBurner,
 	plumeShape,
 	stepThrust,
 	thrustTarget,
-	BURNERS,
 	type PlumeShape
 } from './plume';
 
-const look = BURNERS.a.veritech;
+const look = BURNER.veritech;
 const lit = (shape: PlumeShape) => shape.diamonds.filter((d) => d.brightness > 0);
 
 describe('thrustTarget', () => {
@@ -112,23 +112,21 @@ describe('plumeShape', () => {
 		expect(main.brightness).toBeLessThan(full.brightness);
 	});
 
-	it('draws no diamonds for a look that has none', () => {
-		expect(lit(plumeShape(1, 'main', BURNERS.b.veritech))).toHaveLength(
-			BURNERS.b.veritech.diamonds
-		);
+	it('draws the look’s diamonds, and none for a look that has none', () => {
+		expect(lit(plumeShape(1, 'main', look))).toHaveLength(look.diamonds);
 		expect(lit(plumeShape(1, 'main', { ...look, diamonds: 0 }))).toHaveLength(0);
 	});
 });
 
 describe('pickBurner', () => {
-	it('defaults to a', () => {
-		expect(pickBurner('')!.id).toBe('a');
-		expect(pickBurner('?burner=zzz')!.id).toBe('a');
+	it('draws the soft glow #90 chose, whatever else the query says', () => {
+		for (const search of ['', '?burner=zzz', '?burner=a', '?burner=b']) {
+			expect(pickBurner(search)).toBe(BURNER);
+		}
 	});
 
-	it('reads a, b and off', () => {
-		expect(pickBurner('?burner=b')!.id).toBe('b');
-		expect(pickBurner('?burner=A')!.id).toBe('a');
+	it('draws no afterburners with ?burner=off, a debug switch', () => {
 		expect(pickBurner('?burner=off')).toBeNull();
+		expect(pickBurner('?burner=%20OFF%20')).toBeNull();
 	});
 });

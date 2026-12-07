@@ -2,7 +2,7 @@
 // pose and compose them into one labelled A|B|… image for a decision card.
 //
 //   npx tsx tools/autonomy/game-card.ts <out.png> <query>=<caption> <query>=<caption> […]
-//   e.g. game-card.ts sky.png "stars=a=Dense points" "stars=b=Nebula band"
+//   e.g. game-card.ts light.png "light=a=Sun with sky fill" "light=b=Hard sun"
 // The caption is everything after the last '='. Serves ./dist on a free port,
 // so run `npm run build` first; parallel agents never collide on :4173.
 // Shots skip the launch intro (`intro=0`) unless the query sets `intro=` itself.

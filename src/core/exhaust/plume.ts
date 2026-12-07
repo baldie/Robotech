@@ -26,34 +26,27 @@ export interface CraftPlume {
 	readonly width: number;
 }
 
-export type BurnerId = 'a' | 'b';
-
+/** The afterburners of every craft in the game. */
 export interface BurnerLook {
-	readonly id: BurnerId;
-	readonly name: string;
-	/** Draw the screen-space heat shimmer where the device can afford it. */
-	readonly shimmer: boolean;
-	/** Hard-edged, flat cel shapes instead of soft additive glows. */
-	readonly cel: boolean;
 	readonly veritech: CraftPlume;
 	readonly quadrono: CraftPlume;
 }
 
-/** Diamond billboards per nozzle the renderer allocates; looks use up to this many. */
+/** Diamond billboards per nozzle the renderer allocates; a plume uses up to this many. */
 export const DIAMOND_SLOTS = 6;
 /** Thrust with boost held. The throttle alone tops out below it. */
 export const BOOST_THRUST = 1;
 const THROTTLE_THRUST = 0.75;
 
 /*
- * Taste call (taste:colour-lighting, card on #78). Canon.md records what the
- * sources give and what they do not: colour is not documented for either
- * craft, so both palettes are guesses. The Veritech burns like the jet it is,
+ * The soft glow with diamonds and heat shimmer, David's pick on #90. Canon.md
+ * records what the sources give and what they do not: colour is not
+ * documented for either craft, so both palettes are invented. The Veritech burns like the jet it is,
  * a white-gold core with pale blue diamonds. The Female Power Armor is not a
  * jet (Canon.md): its thrusters are drawn as short, wide, cool flares with a
  * single weak cell rather than a long diamond train.
  */
-const VERITECH_SOFT: CraftPlume = {
+const VERITECH: CraftPlume = {
 	core: [1, 0.93, 0.78],
 	edge: [1, 0.5, 0.18],
 	diamond: [0.7, 0.85, 1],
@@ -61,7 +54,7 @@ const VERITECH_SOFT: CraftPlume = {
 	length: 15,
 	width: 1.1
 };
-const QUADRONO_SOFT: CraftPlume = {
+const QUADRONO: CraftPlume = {
 	core: [0.92, 0.97, 1],
 	edge: [0.35, 0.6, 1],
 	diamond: [0.75, 0.9, 1],
@@ -70,35 +63,12 @@ const QUADRONO_SOFT: CraftPlume = {
 	width: 1.4
 };
 
-export const BURNERS: Readonly<Record<BurnerId, BurnerLook>> = {
-	a: {
-		id: 'a',
-		name: 'Soft glow, diamonds, shimmer',
-		shimmer: true,
-		cel: false,
-		veritech: VERITECH_SOFT,
-		quadrono: QUADRONO_SOFT
-	},
-	b: {
-		id: 'b',
-		name: 'Flat cel flame, no shimmer',
-		shimmer: false,
-		cel: true,
-		veritech: { ...VERITECH_SOFT, diamonds: 3, length: 12, edge: [1, 0.62, 0.2] },
-		quadrono: { ...QUADRONO_SOFT, length: 8 }
-	}
-};
+export const BURNER: BurnerLook = { veritech: VERITECH, quadrono: QUADRONO };
 
-/** The guess that ships until David answers the card on #78. */
-export const DEFAULT_BURNER: BurnerId = 'a';
-
-/** Reads `burner=a|b|off`; `off` draws no afterburners, anything else unknown gets the default. */
+/** `?burner=off` draws no afterburners, a debug switch; anything else draws them. */
 export function pickBurner(search: string): BurnerLook | null {
 	const value = new URLSearchParams(search).get('burner')?.trim().toLowerCase();
-	if (value === 'off') return null;
-	return value && Object.hasOwn(BURNERS, value)
-		? BURNERS[value as BurnerId]
-		: BURNERS[DEFAULT_BURNER];
+	return value === 'off' ? null : BURNER;
 }
 
 /** Engine demand, 0-1: the throttle runs up to 0.75 and boost takes it to 1. */
