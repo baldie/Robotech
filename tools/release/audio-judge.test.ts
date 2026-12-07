@@ -180,7 +180,9 @@ describe('judgeAudio', () => {
 			}
 		};
 		expect(judgeAudio(shots).problems).toEqual([]);
-		const { 'catapult.m4a': _, ...oggOnly } = shots.files;
+		const oggOnly = Object.fromEntries(
+			Object.entries(shots.files).filter(([file]) => file !== 'catapult.m4a')
+		);
 		expect(judgeAudio({ ...shots, files: oggOnly }).problems).toContainEqual(
 			expect.stringMatching(/^catapult: expected an .ogg and an .m4a/)
 		);
