@@ -25,6 +25,13 @@ export interface VariantConfig {
 	 * not have fails the run. Omitted keeps every material as the source has it.
 	 */
 	opaque?: string[];
+	/**
+	 * Materials, by name, to alpha-test at the given cutoff instead of blending
+	 * (#177): for alpha that is a real cut-out, such as a decal. A masked mesh
+	 * writes depth, so it cannot draw its own far faces over its near ones the
+	 * way a blended one can (#169). A name the model does not have fails the run.
+	 */
+	mask?: Record<string, number>;
 	/** Merge primitives that share a material. */
 	join: boolean;
 	/** Bake the skeleton's rest pose into the mesh and drop the skin. */
@@ -68,6 +75,14 @@ export interface ModelConfig {
 	variants: Partial<Record<VariantName, VariantConfig>>;
 }
 
+/** The VF-1's insignia decals and their alpha cutoff (#177); see the slice below. */
+const DECAL_MASK: Record<string, number> = {
+	'housing2.004_5': 0.5,
+	'housing2.004_7': 0.5,
+	'housing2.004_10': 0.5,
+	'housing2.004_14': 0.5
+};
+
 // David's picks: hero #42 (A), Queadluun-Rau #46 (B), SDF-1 #47 (C). Decisions/0008.
 export const MODELS: ModelConfig[] = [
 	{
@@ -89,6 +104,12 @@ export const MODELS: ModelConfig[] = [
 				pivot: 'centre',
 				maxTextureSize: 1024,
 				keepMaps: ['baseColor'],
+				// #177: the insignia decals (UN Spacy roundel, the Skull Squadron
+				// emblems) come BLEND, and their alpha is a real cut-out: opaque, they
+				// show square backgrounds. Masked at the glTF default of 0.5 they keep
+				// their shapes and write depth; only their edges lose their soft pixel.
+				// Window.008, the canopy, stays BLEND: it is transmissive by design.
+				mask: DECAL_MASK,
 				join: true,
 				bakePose: true,
 				compress: 'draco',
@@ -100,6 +121,7 @@ export const MODELS: ModelConfig[] = [
 				pivot: 'centre',
 				maxTextureSize: 1024,
 				keepMaps: ['baseColor', 'normal'],
+				mask: DECAL_MASK,
 				join: false,
 				bakePose: false,
 				compress: 'meshopt',
