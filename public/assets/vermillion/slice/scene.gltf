@@ -2725,7 +2725,8 @@
     },
     {
       "name": "housing2.004_5",
-      "alphaMode": "BLEND",
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.5,
       "doubleSided": true,
       "pbrMetallicRoughness": {
         "roughnessFactor": 0.5,
@@ -2793,7 +2794,8 @@
     },
     {
       "name": "housing2.004_7",
-      "alphaMode": "BLEND",
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.5,
       "doubleSided": true,
       "pbrMetallicRoughness": {
         "roughnessFactor": 0.5,
@@ -2917,7 +2919,8 @@
     },
     {
       "name": "housing2.004_10",
-      "alphaMode": "BLEND",
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.5,
       "doubleSided": true,
       "pbrMetallicRoughness": {
         "roughnessFactor": 0.5,
@@ -3010,7 +3013,8 @@
     },
     {
       "name": "housing2.004_14",
-      "alphaMode": "BLEND",
+      "alphaMode": "MASK",
+      "alphaCutoff": 0.5,
       "doubleSided": true,
       "pbrMetallicRoughness": {
         "roughnessFactor": 0.5,

@@ -133,6 +133,41 @@ export function makeOpaque(doc: Document, names: readonly string[]): string[] {
 	return changed;
 }
 
+/**
+ * Sets the named materials' alphaMode to MASK at the given cutoff; returns the
+ * names it changed. Throws on a name the document does not have, as makeOpaque
+ * does, and on a cutoff outside 0..1.
+ *
+ * For alpha that is a real cut-out: the VF-1's insignia decals (#177) are BLEND
+ * in the source, and drawn opaque they show their square backgrounds. Masked,
+ * they keep their shapes, write depth like the hull they sit on, and leave the
+ * blended pass (and its per-frame sort) to the canopy.
+ */
+export function makeMask(doc: Document, cutoffs: Readonly<Record<string, number>>): string[] {
+	const materials = doc.getRoot().listMaterials();
+	const names = Object.keys(cutoffs);
+	const missing = names.filter((name) => !materials.some((m) => m.getName() === name));
+	if (missing.length > 0) {
+		throw new Error(`makeMask: no material named ${missing.join(', ')}`);
+	}
+	for (const name of names) {
+		const cutoff = cutoffs[name]!;
+		if (!(cutoff >= 0 && cutoff <= 1)) {
+			throw new Error(`makeMask: ${name} cutoff ${cutoff} is outside 0..1`);
+		}
+	}
+	const changed: string[] = [];
+	for (const material of materials) {
+		const cutoff = cutoffs[material.getName()];
+		if (cutoff === undefined) continue;
+		if (material.getAlphaMode() !== 'MASK' || material.getAlphaCutoff() !== cutoff) {
+			changed.push(material.getName());
+		}
+		material.setAlphaMode('MASK').setAlphaCutoff(cutoff);
+	}
+	return changed;
+}
+
 /** Mean of each RGBA channel, 0..1, whatever the image's own channel layout. */
 async function meanRGBA(image: Uint8Array): Promise<[number, number, number, number]> {
 	const { data, info } = await sharp(image)

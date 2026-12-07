@@ -188,3 +188,40 @@ describe('the committed sdf1 slice', () => {
 		expect(translucent.map((m) => m.name)).toEqual([]);
 	});
 });
+
+/**
+ * #177, the same fault as #169 on the player's own fighter. The VF-1 source
+ * ships its insignia decals (housing2.004_5, _7, _10, _14) as double-sided
+ * BLEND. Their alpha is a real cut-out, so they are masked rather than made
+ * opaque; masked, they write depth and cannot draw over themselves.
+ *
+ * The one material allowed to blend is Window.008, the canopy: it is glass,
+ * transmissive by design, and src/render/canopy.ts depends on it.
+ */
+describe.each(['slice', 'rig'])('the committed vermillion %s', (variant) => {
+	const read = async () => {
+		const path = join(REPO_ROOT, 'public/assets/vermillion', variant, 'scene.gltf');
+		return JSON.parse(await readFile(path, 'utf8')) as {
+			materials: { name?: string; alphaMode?: string; alphaCutoff?: number }[];
+		};
+	};
+
+	it('blends only the canopy, so every other part writes depth', async () => {
+		const doc = await read();
+		const blended = doc.materials.filter((m) => m.alphaMode === 'BLEND').map((m) => m.name);
+		expect(blended).toEqual(['Window.008']);
+	});
+
+	it('masks the insignia decals at 0.5, keeping their cut-outs', async () => {
+		const doc = await read();
+		const masked = doc.materials
+			.filter((m) => m.alphaMode === 'MASK')
+			.map((m) => [m.name, m.alphaCutoff ?? 0.5]);
+		expect(masked).toEqual([
+			['housing2.004_5', 0.5],
+			['housing2.004_7', 0.5],
+			['housing2.004_10', 0.5],
+			['housing2.004_14', 0.5]
+		]);
+	});
+});

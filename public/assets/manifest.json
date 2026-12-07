@@ -180,7 +180,7 @@
 			"textures/housing2.004_baseColor.webp",
 			"textures/housing2.004_normal.webp"
 		],
-		"bytes": 5936057,
+		"bytes": 5936157,
 		"sourceTriangles": 231189,
 		"triangles": 231189,
 		"primitives": 201,
@@ -194,6 +194,12 @@
 				"baseColor",
 				"normal"
 			],
+			"mask": {
+				"housing2.004_5": 0.5,
+				"housing2.004_7": 0.5,
+				"housing2.004_10": 0.5,
+				"housing2.004_14": 0.5
+			},
 			"join": false,
 			"bakePose": false,
 			"compress": "meshopt",
@@ -224,7 +230,7 @@
 			"textures/housing2.004_9_baseColor.webp",
 			"textures/housing2.004_baseColor.webp"
 		],
-		"bytes": 2547145,
+		"bytes": 2547245,
 		"sourceTriangles": 231189,
 		"triangles": 147118,
 		"primitives": 54,
@@ -237,6 +243,12 @@
 			"keepMaps": [
 				"baseColor"
 			],
+			"mask": {
+				"housing2.004_5": 0.5,
+				"housing2.004_7": 0.5,
+				"housing2.004_10": 0.5,
+				"housing2.004_14": 0.5
+			},
 			"join": true,
 			"bakePose": true,
 			"compress": "draco",
