@@ -110,7 +110,9 @@
 				"baseColor",
 				"emissive"
 			],
-			"opaque": true,
+			"opaque": [
+				"1016"
+			],
 			"join": false,
 			"bakePose": false,
 			"compress": "draco",

@@ -1,10 +1,10 @@
-import { readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { VariantConfig } from './config';
 import type { ManifestEntry } from './manifest';
-import { checkBudget } from './run';
+import { SLICE_BUDGET_BYTES, checkBudget } from './run';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
 
@@ -112,17 +112,31 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 	});
 
 	it('the manifest weighs what the docblock says', () => {
-		expect(size('public/assets/manifest.json')).toBe(5_973);
+		expect(size('public/assets/manifest.json')).toBe(5_986);
 	});
 
-	it('the arithmetic in the docblock adds up', () => {
-		const slice = 7_563_301;
-		const mandatory = 58_569 + 192_420;
-		const manifest = 5_973;
-		expect(slice + mandatory + manifest).toBe(7_820_263);
-		expect(slice + 512_600 + manifest).toBe(8_081_874);
+	it('the arithmetic in the docblock adds up, from the real slice', () => {
+		// Summed from the committed manifest and the files on disk, not typed in,
+		// so a re-run of the pipeline cannot leave the docblock's figures behind.
+		const entries = JSON.parse(
+			readFileSync(join(REPO_ROOT, 'public/assets/manifest.json'), 'utf8')
+		) as ManifestEntry[];
+		const slice = entries.filter((e) => e.variant === 'slice').reduce((sum, e) => sum + e.bytes, 0);
+		const mandatory =
+			size('public/decoders/draco_wasm_wrapper_gltf.js') + size('public/decoders/draco_decoder_gltf.wasm');
+		const manifest = size('public/assets/manifest.json');
+		const fetched = slice + mandatory + manifest;
+		const noWasm = slice + size('public/decoders/draco_decoder_gltf.js') + manifest;
+		// The docblock wraps its sentences over ` * ` lines: read it as one line.
+		const docblock = readFileSync(join(REPO_ROOT, 'tools/assets/run.ts'), 'utf8').replace(
+			/\s*\n\s*\*\s*/g,
+			' '
+		);
+		const n = (x: number) => x.toLocaleString('en-US');
+		expect(docblock).toContain(`So ${n(slice)} budgeted is ${n(fetched)} bytes`);
+		expect(docblock).toContain(`or ${n(noWasm)} (`);
 		// And the point of the note: neither figure breaches the budget.
-		expect(8_081_874).toBeLessThan(10_000_000);
+		expect(Math.max(fetched, noWasm)).toBeLessThan(SLICE_BUDGET_BYTES);
 	});
 
 	it('no slice is meshopt, which is why meshopt is not mandatory', async () => {

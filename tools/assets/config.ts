@@ -19,10 +19,12 @@ export interface VariantConfig {
 	maxTextureSize: number;
 	keepMaps: MapKind[];
 	/**
-	 * Draw every material opaque, whatever its alphaMode (#169). For a model
-	 * whose alpha is decoration rather than cut-outs; omitted keeps the source's.
+	 * Materials, by name, to draw opaque whatever their alphaMode (#169): for
+	 * alpha that is decoration rather than a cut-out. Only the named ones, so a
+	 * real cut-out elsewhere in the model keeps its alpha; a name the model does
+	 * not have fails the run. Omitted keeps every material as the source has it.
 	 */
-	opaque?: boolean;
+	opaque?: string[];
 	/** Merge primitives that share a material. */
 	join: boolean;
 	/** Bake the skeleton's rest pose into the mesh and drop the skin. */
@@ -124,7 +126,7 @@ export const MODELS: ModelConfig[] = [
 				// albedo's alpha. Blended, it writes no depth, its inner faces draw
 				// over its outer walls and the tower reads as hollow. Opaque, the
 				// glass is a lit window (the emissive map above).
-				opaque: true,
+				opaque: ['1016'],
 				join: false,
 				bakePose: false,
 				// #17: geometry was 82% of this file uncompressed. Draco, not meshopt:
