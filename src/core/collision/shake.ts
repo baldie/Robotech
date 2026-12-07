@@ -1,4 +1,5 @@
 import type { ChaseView } from '../camera/chase';
+import { cross, decay, length, sub } from '../math';
 
 /** A decaying camera jolt. Amplitude in metres of aim offset, time in ms. */
 export interface Shake {
@@ -20,7 +21,7 @@ export function kick(shake: Shake, amplitude: number): Shake {
 
 export function settle(shake: Shake, dtMs: number, decaySeconds: number): Shake {
 	if (shake.amplitude === 0) return shake;
-	const amplitude = shake.amplitude * Math.exp(-dtMs / (decaySeconds * 1000));
+	const amplitude = shake.amplitude * decay(dtMs, decaySeconds);
 	return { amplitude: amplitude < REST ? 0 : amplitude, time: shake.time + dtMs };
 }
 
@@ -36,21 +37,16 @@ export function shakeView(shake: Shake, view: ChaseView): ChaseView {
 	const a = shake.amplitude * Math.SQRT1_2;
 	const across = a * (0.6 * Math.sin(t * 0.071 + 1.3) + 0.4 * Math.sin(t * 0.113 + 0.4));
 	const lift = a * (0.6 * Math.sin(t * 0.083 + 2.1) + 0.4 * Math.sin(t * 0.127 + 5.2));
-	const f = {
-		x: view.target.x - view.eye.x,
-		y: view.target.y - view.eye.y,
-		z: view.target.z - view.eye.z
-	};
 	const { up } = view;
 	// right = up x forward, normalised.
-	const r = { x: up.y * f.z - up.z * f.y, y: up.z * f.x - up.x * f.z, z: up.x * f.y - up.y * f.x };
-	const length = Math.hypot(r.x, r.y, r.z) || 1;
+	const r = cross(up, sub(view.target, view.eye));
+	const size = length(r) || 1;
 	return {
 		...view,
 		target: {
-			x: view.target.x + (r.x / length) * across + up.x * lift,
-			y: view.target.y + (r.y / length) * across + up.y * lift,
-			z: view.target.z + (r.z / length) * across + up.z * lift
+			x: view.target.x + (r.x / size) * across + up.x * lift,
+			y: view.target.y + (r.y / size) * across + up.y * lift,
+			z: view.target.z + (r.z / size) * across + up.z * lift
 		}
 	};
 }

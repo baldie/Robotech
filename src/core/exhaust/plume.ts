@@ -5,6 +5,8 @@
  * Lengths, sizes and offsets are in nozzle radii, so one rule serves a 0.42 m
  * FAST pack booster and a 0.65 m foot vernier alike.
  */
+import { CRAFTS, type CraftId } from '../craft';
+import { approach, clamp, smoothstep } from '../math';
 import type { NozzleGroup } from './nozzles';
 
 /** Rough RGB, 0-1, for the shaders. */
@@ -26,11 +28,8 @@ export interface CraftPlume {
 	readonly width: number;
 }
 
-/** The afterburners of every craft in the game. */
-export interface BurnerLook {
-	readonly veritech: CraftPlume;
-	readonly quadrono: CraftPlume;
-}
+/** The afterburners of every craft in the game, by craft id. */
+export type BurnerLook = Readonly<Record<CraftId, CraftPlume>>;
 
 /** Diamond billboards per nozzle the renderer allocates; a plume uses up to this many. */
 export const DIAMOND_SLOTS = 6;
@@ -38,32 +37,10 @@ export const DIAMOND_SLOTS = 6;
 export const BOOST_THRUST = 1;
 const THROTTLE_THRUST = 0.75;
 
-/*
- * The soft glow with diamonds and heat shimmer, David's pick on #90. Canon.md
- * records what the sources give and what they do not: colour is not
- * documented for either craft, so both palettes are invented. The Veritech burns like the jet it is,
- * a white-gold core with pale blue diamonds. The Female Power Armor is not a
- * jet (Canon.md): its thrusters are drawn as short, wide, cool flares with a
- * single weak cell rather than a long diamond train.
- */
-const VERITECH: CraftPlume = {
-	core: [1, 0.93, 0.78],
-	edge: [1, 0.5, 0.18],
-	diamond: [0.7, 0.85, 1],
-	diamonds: 5,
-	length: 15,
-	width: 1.1
-};
-const QUADRONO: CraftPlume = {
-	core: [0.92, 0.97, 1],
-	edge: [0.35, 0.6, 1],
-	diamond: [0.75, 0.9, 1],
-	diamonds: 1,
-	length: 10,
-	width: 1.4
-};
-
-export const BURNER: BurnerLook = { veritech: VERITECH, quadrono: QUADRONO };
+/** Each craft's own plume, from the craft table. */
+export const BURNER = Object.fromEntries(
+	Object.entries(CRAFTS).map(([id, craft]) => [id, craft.plume])
+) as BurnerLook;
 
 /** `?burner=off` draws no afterburners, a debug switch; anything else draws them. */
 export function pickBurner(search: string): BurnerLook | null {
@@ -74,7 +51,7 @@ export function pickBurner(search: string): BurnerLook | null {
 /** Engine demand, 0-1: the throttle runs up to 0.75 and boost takes it to 1. */
 export function thrustTarget(throttle: number, boost: boolean): number {
 	if (boost) return BOOST_THRUST;
-	return Math.max(0, Math.min(1, throttle)) * THROTTLE_THRUST;
+	return clamp(throttle, 0, 1) * THROTTLE_THRUST;
 }
 
 /** Seconds for the plume (and the engine sound) to spool toward a new thrust. */
@@ -82,8 +59,7 @@ export const SPOOL_SECONDS = 0.18;
 
 /** Eases thrust toward its target with time constant `tau` seconds, so the plume spools rather than snaps. */
 export function stepThrust(current: number, target: number, dtMs: number, tau: number): number {
-	const blend = tau > 0 ? -Math.expm1(-dtMs / 1000 / tau) : 1;
-	return current + (target - current) * blend;
+	return approach(current, target, dtMs, tau);
 }
 
 export interface Diamond {
@@ -108,18 +84,13 @@ export interface PlumeShape {
 	readonly diamonds: readonly Diamond[];
 }
 
-function smoothstep(edge0: number, edge1: number, x: number): number {
-	const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-	return t * t * (3 - 2 * t);
-}
-
 /**
  * How hard the boost-only nozzles burn at craft thrust `thrust`, 0-1: dark on
  * the throttle alone, lit as boost takes thrust past it. The afterburner sound
  * (#92) follows this too, so what you see and what you hear agree.
  */
 export function afterburnerLevel(thrust: number): number {
-	const t = Math.max(0, Math.min(1, thrust));
+	const t = clamp(thrust, 0, 1);
 	return t * smoothstep(THROTTLE_THRUST + 0.03, BOOST_THRUST, t);
 }
 
@@ -132,7 +103,7 @@ function groupThrust(thrust: number, group: NozzleGroup): number {
 
 /** The plume a nozzle in `group` shows at craft thrust `thrust` (0-1). */
 export function plumeShape(thrust: number, group: NozzleGroup, plume: CraftPlume): PlumeShape {
-	const e = Math.max(0, Math.min(1, groupThrust(thrust, group)));
+	const e = clamp(groupThrust(thrust, group), 0, 1);
 	// Main engines and verniers keep a pilot glow at idle; boosters go dark.
 	const idle = group === 'boost' ? 0 : 0.15;
 	const lit = e > 0 || idle > 0;

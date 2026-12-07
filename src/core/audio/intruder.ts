@@ -7,7 +7,7 @@
  * `?intruder=<dB>` trims the whole thing (`?intruder=off` silences it), and
  * `?rolloff=<dB per doubling>` tries another slope.
  */
-import type { Vec3 } from '../flight/model';
+import { cross, dot, length, sub, type Vec3 } from '../math';
 import type { MissionState } from '../mission/sequencer';
 import { pickLevel } from './engine';
 
@@ -90,20 +90,13 @@ export function intruderVoice(
 		y: from.y + (it.position.y - from.y) * alpha,
 		z: from.z + (it.position.z - from.z) * alpha
 	};
-	const d = { x: at.x - ear.eye.x, y: at.y - ear.eye.y, z: at.z - ear.eye.z };
-	const distance = Math.hypot(d.x, d.y, d.z);
+	const d = sub(at, ear.eye);
+	const distance = length(d);
 	const gain = INTRUDER_GAIN * intruderFalloff(distance, rolloff);
 	// Right = up x forward (+X when looking down +Z with +Y up).
-	const f = {
-		x: ear.target.x - ear.eye.x,
-		y: ear.target.y - ear.eye.y,
-		z: ear.target.z - ear.eye.z
-	};
-	const u = ear.up;
-	const r = { x: u.y * f.z - u.z * f.y, y: u.z * f.x - u.x * f.z, z: u.x * f.y - u.y * f.x };
-	const rl = Math.hypot(r.x, r.y, r.z);
-	const side =
-		distance > 1e-6 && rl > 1e-9 ? (r.x * d.x + r.y * d.y + r.z * d.z) / (rl * distance) : 0;
+	const r = cross(ear.up, sub(ear.target, ear.eye));
+	const rl = length(r);
+	const side = distance > 1e-6 && rl > 1e-9 ? dot(r, d) / (rl * distance) : 0;
 	return { gain, pan: PAN_WIDTH * side };
 }
 

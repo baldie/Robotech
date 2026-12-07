@@ -207,6 +207,8 @@ engine.runRenderLoop(() => {
 	}
 	const alpha = accumulator.carry / STEP_MS;
 	const pose = interpolatePose(run.craftBefore, run.craft, alpha);
+	// A reset clears the chase camera: the motes take the jump as a cut (#154).
+	game.motes.frame(dt, camera === null);
 	camera =
 		(run.intro && introCamera(run.intro, rules.intro!)) ||
 		chaseCamera(pose, camera, dt, flightTuning.lag);

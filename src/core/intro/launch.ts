@@ -13,7 +13,8 @@
  * During the intro the craft is on rails: no flight model, no collision.
  */
 import { CHASE_BOOM, type ChaseView } from '../camera/chase';
-import type { FlightState, Quat, Vec3 } from '../flight/model';
+import type { FlightState } from '../flight/model';
+import { EPSILON_MS, smoothstep, type Quat, type Vec3 } from '../math';
 import { shipLength } from '../sdf1';
 
 export type IntroPhase = 'title' | 'deck' | 'launch' | 'flight';
@@ -156,8 +157,6 @@ export function createIntro(
 	return { phase: from, phaseMs: 0, craft: parked(tuning) };
 }
 
-const EPSILON_MS = 1e-6;
-
 export function stepIntro(
 	state: IntroState,
 	dtMs: number,
@@ -200,7 +199,6 @@ export function stepIntro(
 	}
 }
 
-const smooth = (t: number) => t * t * (3 - 2 * t);
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /*
@@ -220,7 +218,7 @@ export function introCamera(
 ): ChaseView | null {
 	if (state.phase !== 'title' && state.phase !== 'deck') return null;
 	const t =
-		state.phase === 'title' ? 0 : smooth(Math.min(1, state.phaseMs / (tuning.deckSeconds * 1000)));
+		state.phase === 'title' ? 0 : smoothstep(0, 1, state.phaseMs / (tuning.deckSeconds * 1000));
 	const a = lerp(OPENING.azimuth, SEAT.azimuth, t);
 	const r = lerp(OPENING.radius, SEAT.radius, t);
 	const h = lerp(OPENING.height, SEAT.height, t);

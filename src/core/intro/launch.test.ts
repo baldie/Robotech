@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { chaseCamera } from '../camera/chase';
 import { defaultGrazeTuning } from '../collision/graze';
 import { sdf1Proxies } from '../collision/sdf1';
-import { rotateVector, type Vec3 } from '../flight/model';
+import { rotateVector, type Vec3 } from '../math';
 import { STEP_MS } from '../loop';
 import { shipLength } from '../sdf1';
 import {

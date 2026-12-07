@@ -1,4 +1,5 @@
-import { rotateVector, type FlightState, type Quat, type Vec3 } from '../flight/model';
+import type { FlightState } from '../flight/model';
+import { decay, dot, rotateVector, type Quat, type Vec3 } from '../math';
 
 function slerp(a: Quat, b: Quat, fraction: number, maxArc = Math.PI): Quat {
 	const dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
@@ -58,7 +59,7 @@ export function chaseCamera(
 	// immediately, preserving framing even at full boost.
 	// Limit the initial arc before damping. This bounds framing through high-rate loops
 	// and preserves the exponential response when a display frame is subdivided.
-	const remaining = lagSeconds <= 0 ? 0 : Math.exp(-dtMs / (lagSeconds * 1000));
+	const remaining = decay(dtMs, lagSeconds);
 	const boomOrientation = previous
 		? slerp(pose.orientation, previous.boomOrientation, remaining, Math.PI / 20)
 		: pose.orientation;
@@ -66,11 +67,11 @@ export function chaseCamera(
 	const craftUp = rotateVector(pose.orientation, { x: 0, y: 1, z: 0 });
 	// The world rolls (#84 = A): the camera's up is the craft's own, squared to
 	// the boom, so a roll turns the horizon and the airframe stays upright on screen.
-	const dot = craftUp.x * forward.x + craftUp.y * forward.y + craftUp.z * forward.z;
+	const along = dot(craftUp, forward);
 	const projected = {
-		x: craftUp.x - dot * forward.x,
-		y: craftUp.y - dot * forward.y,
-		z: craftUp.z - dot * forward.z
+		x: craftUp.x - along * forward.x,
+		y: craftUp.y - along * forward.y,
+		z: craftUp.z - along * forward.z
 	};
 	const length = Math.hypot(projected.x, projected.y, projected.z);
 	const up =
