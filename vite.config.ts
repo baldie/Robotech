@@ -5,13 +5,8 @@ import { credits } from './tools/credits-plugin.ts';
 export default defineConfig({
 	plugins: [credits()],
 	define: {
-		'import.meta.env.VITE_FLIGHT_REVIEW': JSON.stringify(
-			process.env.VITE_FLIGHT_REVIEW ??
-				(process.env.VERCEL_ENV === 'preview' &&
-				process.env.VERCEL_GIT_COMMIT_REF === 'codex/flight-core'
-					? '1'
-					: '0')
-		)
+		// VITE_FLIGHT_REVIEW=1 ships the dev tuning panel in a built preview.
+		'import.meta.env.VITE_FLIGHT_REVIEW': JSON.stringify(process.env.VITE_FLIGHT_REVIEW ?? '0')
 	},
 	build: {
 		target: 'es2022',

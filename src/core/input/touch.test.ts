@@ -78,7 +78,13 @@ describe('tiltStick', () => {
 	});
 });
 
-const finger = (dx: number, dy: number): Finger => ({ dx, dy });
+/** Roles in landing order, as flightInput.ts assigns them: steer, then lever. */
+const finger = (dx: number, dy: number, role: Finger['role'] = 'steer'): Finger => ({
+	dx,
+	dy,
+	role
+});
+const lever = (dx: number, dy: number) => finger(dx, dy, 'lever');
 const R = 100;
 
 describe('touchCommands, drag scheme', () => {
@@ -99,22 +105,19 @@ describe('touchCommands, drag scheme', () => {
 	});
 
 	it('uses a second finger as a throttle lever, boosting past the gate', () => {
-		const up = drag([finger(0, 0), finger(0, -55)]);
+		const up = drag([finger(0, 0), lever(0, -55)]);
 		expect(up.throttleRate).toBeCloseTo(0.5);
 		expect(up.boost).toBe(false);
-		expect(drag([finger(0, 0), finger(0, 400)])).toMatchObject({ throttleRate: -1, boost: false });
-		expect(drag([finger(0, 0), finger(0, -200)])).toMatchObject({ throttleRate: 1, boost: true });
+		expect(drag([finger(0, 0), lever(0, 400)])).toMatchObject({ throttleRate: -1, boost: false });
+		expect(drag([finger(0, 0), lever(0, -200)])).toMatchObject({ throttleRate: 1, boost: true });
 	});
 
 	it('keeps the lever a lever when the steering finger lifts (#82 review)', () => {
 		// The lever is held at boost and the steering thumb lifts: no full nose-up.
-		const leverOnly = drag([{ dx: 0, dy: -200, role: 'lever' }]);
+		const leverOnly = drag([lever(0, -200)]);
 		expect(leverOnly).toMatchObject({ pitch: 0, yaw: 0, throttleRate: 1, boost: true });
 		// A new finger landing then steers, and the lever keeps the throttle.
-		const resumed = drag([
-			{ dx: 0, dy: -200, role: 'lever' },
-			{ dx: 55, dy: 0, role: 'steer' }
-		]);
+		const resumed = drag([lever(0, -200), finger(55, 0)]);
 		expect(resumed.yaw).toBeCloseTo(0.5);
 		expect(resumed.boost).toBe(true);
 	});
@@ -134,7 +137,7 @@ describe('touchCommands, tilt scheme', () => {
 	it('boosts while one finger is held and brakes with two', () => {
 		expect(fly([]).boost).toBe(false);
 		expect(fly([finger(0, 0)]).boost).toBe(true);
-		expect(fly([finger(0, 0), finger(0, 0)])).toMatchObject({ boost: false, throttleRate: -1 });
+		expect(fly([finger(0, 0), lever(0, 0)])).toMatchObject({ boost: false, throttleRate: -1 });
 	});
 
 	it('eases the throttle back to cruise once the brake is released', () => {

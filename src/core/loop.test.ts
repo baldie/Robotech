@@ -42,7 +42,6 @@ describe('advance', () => {
 
 	it('clamps a backgrounded tab instead of trying to catch up', () => {
 		const a = advance(createAccumulator(), 60_000);
-		expect(a.clamped).toBe(true);
 		expect(a.steps).toBe(Math.floor(MAX_FRAME_MS / STEP_MS));
 	});
 

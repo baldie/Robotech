@@ -35,7 +35,6 @@ function pad(pressed: number[] = []) {
 let clock: number;
 let dialog: FakeDialog;
 let win: EventTarget;
-let doc: EventTarget & { pointerLockElement: unknown };
 let log: string[];
 let allowed: (via: MenuVia) => boolean;
 let menu: ReturnType<typeof createMenuController>;
@@ -44,13 +43,11 @@ beforeEach(() => {
 	clock = 1000;
 	dialog = new FakeDialog();
 	win = new EventTarget();
-	doc = Object.assign(new EventTarget(), { pointerLockElement: null as unknown });
 	log = [];
 	allowed = () => true;
 	menu = createMenuController({
 		dialog,
 		win,
-		doc,
 		now: () => clock,
 		canOpen: (via) => allowed(via),
 		onOpen: () => log.push('open'),
@@ -164,19 +161,6 @@ describe('the settings menu controller (#128)', () => {
 		allowed = (via) => via !== 'pad';
 		menu.pollPads([pad([9])]);
 		expect(menu.open).toBe(false);
-		win.dispatchEvent(key('Escape'));
-		expect(menu.open).toBe(true);
-	});
-
-	it('opens when the browser releases a pointer lock (the Esc it ate), once', () => {
-		doc.pointerLockElement = {};
-		doc.dispatchEvent(new Event('pointerlockchange'));
-		expect(menu.open).toBe(false);
-		doc.pointerLockElement = null;
-		doc.dispatchEvent(new Event('pointerlockchange'));
-		expect(menu.open).toBe(true);
-		// The same Esc arriving as a keydown too must not close it again.
-		clock += 50;
 		win.dispatchEvent(key('Escape'));
 		expect(menu.open).toBe(true);
 	});

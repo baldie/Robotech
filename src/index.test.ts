@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { introEnabled } from './core/intro/launch';
-import { INTRO_MARKUP, LOAD_FAILED, LOADING_PROMPT, NO_SCRIPT } from './ui/intro';
+import { LOAD_FAILED, LOADING_PROMPT, NO_SCRIPT } from './ui/intro';
 
 /**
  * `index.html` is the first paint: what a friend sees before ~330 KB of bundle
@@ -9,9 +9,6 @@ import { INTRO_MARKUP, LOAD_FAILED, LOADING_PROMPT, NO_SCRIPT } from './ui/intro
  */
 const bytes = readFileSync(new URL('../index.html', import.meta.url));
 const html = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-/** Markup without layout: Prettier wraps index.html, not the template string. */
-const squash = (s: string) =>
-	s.replace(/\s+/g, ' ').replace(/> </g, '><').replace(/ >/g, '>').trim();
 
 describe('index.html text', () => {
 	it('is valid UTF-8 with no replacement characters (#104: "SDF-1�")', () => {
@@ -30,16 +27,6 @@ describe('the first paint', () => {
 		expect(html).toMatch(/<body data-intro="title">/);
 	});
 
-	it('ships the title screen itself, matching what intro.ts would build', () => {
-		const section = /<section id="intro" aria-labelledby="intro-title">([\s\S]*?)<\/section>/.exec(
-			html
-		);
-		expect(section).not.toBeNull();
-		// <noscript> is index.html's alone: with scripting on it never renders.
-		const shipped = section![1]!.replace(/<noscript>[\s\S]*?<\/noscript>/, '');
-		expect(squash(shipped)).toBe(squash(INTRO_MARKUP));
-	});
-
 	it('clears the title for ?intro=0 before the HUD is parsed', () => {
 		const end = html.indexOf('</section>');
 		const script = html.indexOf('<script>', end);
@@ -54,7 +41,7 @@ describe('the first paint', () => {
 		for (const search of [
 			'',
 			'?intro=1',
-			'?roll=model',
+			'?touch=tilt',
 			'?intro=0',
 			'?stars=dense&intro=0',
 			'?intro=off',
@@ -125,7 +112,7 @@ function armFallback(nodes: { prompt?: Line; bar?: Line; loading?: Line }) {
 
 describe('a load that fails before the game can say so (#115)', () => {
 	it('the prompt says it is loading before any script runs', () => {
-		expect(INTRO_MARKUP).toContain(
+		expect(html).toContain(
 			`<p class="intro-prompt" role="status" aria-live="polite">${LOADING_PROMPT}</p>`
 		);
 	});

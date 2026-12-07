@@ -200,8 +200,21 @@ describe('createEngineAudio', () => {
 		for (let i = 0; i < 200; i++) audio.update(1, 16);
 		audio.resume();
 		await settle();
-		audio.update(1, 0);
-		expect(nodes().jetSource!.playbackRate.target).toBeCloseTo(engineMix(1).jetRate, 3);
+		// Set outright as the loops start, not glided up from idle.
+		expect(nodes().jetSource!.playbackRate.value).toBeCloseTo(engineMix(1).jetRate, 3);
+	});
+
+	it('sets no params while the thrust holds steady', async () => {
+		const { audio, nodes } = setup();
+		audio.resume();
+		await settle();
+		for (let i = 0; i < 600; i++) audio.update(0.5, 16);
+		const { jet } = nodes();
+		const calls = vi.spyOn(jet.gain, 'setTargetAtTime');
+		for (let i = 0; i < 60; i++) audio.update(0.5, 16);
+		expect(calls).not.toHaveBeenCalled();
+		audio.update(1, 16);
+		expect(calls).toHaveBeenCalledTimes(1);
 	});
 
 	it('mutes and unmutes through the master gain, even when muted before it exists', async () => {
@@ -240,8 +253,7 @@ describe('createEngineAudio', () => {
 		const { audio, nodes } = setup('?engine=-6');
 		audio.resume();
 		await settle();
-		audio.update(0, 16);
-		expect(nodes().jet.gain.target).toBeCloseTo(engineMix(0, 10 ** (-6 / 20)).jetGain);
+		expect(nodes().jet.gain.value).toBeCloseTo(engineMix(0, 10 ** (-6 / 20)).jetGain);
 	});
 
 	it('stays silent, never throws, when the browser refuses to make an AudioContext (#102 review)', () => {

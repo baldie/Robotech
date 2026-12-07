@@ -12,8 +12,7 @@
  * Pure and stepped on fixed simulation steps, like the mission sequencer.
  * During the intro the craft is on rails: no flight model, no collision.
  */
-import type { ChaseView } from '../camera/chase';
-import { defaultGrazeTuning } from '../collision/graze';
+import { CHASE_BOOM, type ChaseView } from '../camera/chase';
 import type { FlightState, Quat, Vec3 } from '../flight/model';
 import { shipLength } from '../sdf1';
 
@@ -84,10 +83,15 @@ export const PROMETHEUS_DECK = {
 /** The shortest run catapultX allows. */
 const MIN_RUN = 50;
 /**
- * The chase seat, where the deck move ends and the throw is watched from: 32 m
- * behind the craft. Declared here because the island clearance depends on it.
+ * The chase seat (CHASE_BOOM), where the deck move ends and the throw is
+ * watched from, as an orbit around the craft. The island clearance depends on it.
  */
-export const SEAT = { azimuth: Math.PI, radius: 32, height: 8, lift: 0 } as const;
+export const SEAT = {
+	azimuth: Math.PI,
+	radius: CHASE_BOOM.back,
+	height: CHASE_BOOM.up,
+	lift: 0
+} as const;
 /** Room kept between the island and the camera behind a craft parked at the longest run. */
 const ISLAND_CLEARANCE = SEAT.radius + 10;
 
@@ -159,7 +163,7 @@ export function stepIntro(
 	dtMs: number,
 	launchPressed: boolean,
 	tuning: IntroTuning,
-	grazeRadius: number = defaultGrazeTuning.radius
+	grazeRadius: number
 ): IntroState {
 	const phaseMs = state.phaseMs + dtMs;
 	switch (state.phase) {

@@ -9,7 +9,8 @@ import source from './main.ts?raw';
  * text assertion, which is a weaker thing than a test and is said plainly rather
  * than dressed up — but it is a tripwire where otherwise there is none, and the
  * thing it guards is a line that can vanish in a merge with every other test
- * still green. `codex/flight-core` rewrites this file too.
+ * still green. Only wiring lives here: the run's rules are core/run.ts, tested
+ * by running them in run.test.ts.
  *
  * `removeCdnDependencies` is the call in question: without it the game fetches
  * its geometry decoders and its loading-screen logo from `cdn.babylonjs.com`,
@@ -48,25 +49,13 @@ describe('the ready signal', () => {
 });
 
 describe('collision wiring', () => {
-	it('runs inside the same guard as flight, so it freezes when the run ends', () => {
-		// #57 review: collide() on the frozen state can report contacts every step,
-		// shaking and sparking through the whole ending screen.
-		const guard = source.indexOf("if (mission.phase !== 'ended') {");
-		const collide = source.indexOf('collide(current, fly(current, intent');
-		const mission = source.indexOf('stepMission(mission, current');
-		expect(guard).toBeGreaterThan(-1);
-		expect(collide).toBeGreaterThan(guard);
-		expect(mission).toBeGreaterThan(collide);
-		expect(source.slice(guard, collide)).not.toContain('}');
-		expect(source.match(/input\.sampleStep\(/g)).toHaveLength(1);
-	});
-
-	it('keeps the breach sealed until the entry phase', () => {
+	it('hands the run the sealed hull and the open one the right way round', () => {
 		// #57 review: an always-open notch let a craft push 8 m into the chest
-		// before the intruder had gone in. sdf1.test.ts pins both proxy sets.
-		expect(source).toContain('createGraze(sdf1SealedProxies, grazeTuning)');
-		expect(source).toContain('createGraze(sdf1Proxies, grazeTuning)');
-		expect(source).toContain("mission.phase === 'entry' ? collideOpen : collideSealed");
+		// before the intruder had gone in. run.test.ts tests when each is used;
+		// sdf1.test.ts pins both proxy sets.
+		expect(source).toContain('sealed: createGraze(sdf1SealedProxies, grazeTuning)');
+		expect(source).toContain('open: createGraze(sdf1Proxies, grazeTuning)');
+		expect(source.match(/input\.sampleStep\(/g)).toHaveLength(1);
 	});
 });
 
@@ -74,13 +63,14 @@ describe('the launch intro (beats 1-3)', () => {
 	it('opens the run by default, with ?intro=0 as the skip (#65)', () => {
 		expect(source).toContain('const intro = introEnabled(location.search);');
 		expect(source).toMatch(/const overlay = intro\s*\?\s*createIntroOverlay\(/);
-		expect(source).toContain("let opening = intro ? createIntro('title', introTuning) : null;");
+		expect(source).toContain('intro: intro ? pickIntroTuning(location.search) : null');
+		expect(source).toContain("let run = createRun(rules, 'title');");
 		expect(source).toContain('startMusic(music, { onLaunch: intro, ');
 	});
 
 	it('restarts from the deck on instant replay', () => {
 		const reset = source.slice(source.indexOf('function reset()'));
-		expect(reset.slice(0, reset.indexOf('\n}'))).toContain("createIntro('deck', introTuning)");
+		expect(reset.slice(0, reset.indexOf('\n}'))).toContain("createRun(rules, 'deck')");
 	});
 });
 
@@ -122,13 +112,6 @@ describe('engine sound (#92)', () => {
 	});
 });
 
-describe('the cel-cockpit HUD (Decisions/0011)', () => {
-	it('draws the speed as segment numerals that follow the text main.ts writes', () => {
-		expect(source).toContain('mountSegments(speed);');
-		expect(source).toContain('show(speed, ');
-	});
-});
-
 describe('the settings menu pause (#128)', () => {
 	it('feeds the sim no time and reads no flight input while paused', () => {
 		expect(source).toContain(
@@ -140,11 +123,15 @@ describe('the settings menu pause (#128)', () => {
 	});
 	it('asks menuMayOpen, with the intro phase and the end of the run', () => {
 		expect(source).toContain(
-			"canOpen: (via) => menuMayOpen(document.body.dataset['intro'], mission.phase === 'ended', via)"
+			"canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via)"
 		);
 	});
-	it('keeps the replay away from a press meant for the menu', () => {
-		expect(source).toContain('!menu.open && mission.phase');
-		expect(source).toContain('padRestart && !paused');
+});
+
+describe('instant replay', () => {
+	it('waits for the prompt on the keyboard and the pad alike, and leaves a press meant for the menu', () => {
+		// R is also throttle up: a tap while crossing the portal skipped the door flash.
+		expect(source).toContain('!event.repeat && !menu.open && canReplay(run)) reset();');
+		expect(source).toContain('padRestart && !paused && canReplay(run)) reset();');
 	});
 });

@@ -71,6 +71,8 @@ export interface EngineAudioDeps {
 
 /** Seconds AudioParams take to settle on each frame's value: smooth, no zipper noise. */
 const GLIDE = 0.03;
+/** A thrust change smaller than this is inaudible: a settled engine sets no params. */
+const SETTLED = 1e-4;
 
 function browserDeps(): EngineAudioDeps | null {
 	if (typeof AudioContext === 'undefined') return null;
@@ -116,6 +118,8 @@ export function createEngineAudio(
 	let analyser: AnalyserNode | null = null;
 	let samples: Float32Array<ArrayBuffer> | null = null;
 	let thrust = 0;
+	/** The thrust the params were last set from; NaN before the graph plays. */
+	let applied = NaN;
 	let muted = false;
 	let refused = false;
 
@@ -166,6 +170,7 @@ export function createEngineAudio(
 
 	function apply(glide: number) {
 		if (!ctx || !graph) return;
+		applied = thrust;
 		const mix = engineMix(thrust, level!);
 		const t = ctx.currentTime;
 		const set = (param: AudioParam | null, value: number) =>
@@ -249,7 +254,7 @@ export function createEngineAudio(
 		},
 		update(target, dtMs) {
 			thrust = stepThrust(thrust, target, dtMs, SPOOL_SECONDS);
-			apply(GLIDE);
+			if (!(Math.abs(thrust - applied) < SETTLED)) apply(GLIDE);
 		}
 	};
 }
