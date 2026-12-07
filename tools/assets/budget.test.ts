@@ -123,7 +123,8 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 		) as ManifestEntry[];
 		const slice = entries.filter((e) => e.variant === 'slice').reduce((sum, e) => sum + e.bytes, 0);
 		const mandatory =
-			size('public/decoders/draco_wasm_wrapper_gltf.js') + size('public/decoders/draco_decoder_gltf.wasm');
+			size('public/decoders/draco_wasm_wrapper_gltf.js') +
+			size('public/decoders/draco_decoder_gltf.wasm');
 		const manifest = size('public/assets/manifest.json');
 		const fetched = slice + mandatory + manifest;
 		const noWasm = slice + size('public/decoders/draco_decoder_gltf.js') + manifest;
