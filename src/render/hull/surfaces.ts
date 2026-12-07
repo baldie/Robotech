@@ -1,20 +1,23 @@
 // SDF-1 surface variety (#183): the hull detail (looks.ts, #144) drew one
 // plating over the whole ship. This varies it by part:
 //
-// - the carriers' decks get a flight-deck surface: deck slabs, a matte
-//   non-skid grain, tie-down points, wear and skid streaks, and on the
-//   Prometheus the catapult track and its launch lane;
-// - the sides get flush panels with rivet rows and inset access hatches;
+// - the Prometheus's deck gets a flight-deck surface: deck slabs, a matte
+//   non-skid grain, tie-down points, wear and skid streaks, the catapult
+//   track and its launch lane;
+// - the Daedalus's flat deck (an amphibious assault ship, not a carrier:
+//   Canon.md) gets the same slabs, grain and wear, and no flight-deck fittings;
+// - the sides get large panels whose seams read from the spawn, 6 km out,
+//   with access hatches, and plates and rivet rows inside them up close;
 // - the bridge tower and head get tall narrow panels, the gun booms long
 //   plates with ring bands.
 //
 // Telling the parts apart: material first, then the world normal. Every mesh
 // of the model has one material and every material one part (the collision
 // proxies in src/core/collision/sdf1.ts name them), so the material says
-// "carrier", "tower" or "boom" for free, as a shader define. Within a carrier
-// the deck is the up-facing faces: the normal tells deck from side. Neither
-// alone works: by material, a carrier's flanks would be runway; by normal,
-// every shoulder top and hip ledge would be.
+// "carrier", "assault", "tower" or "boom" for free, as a shader define. On
+// the two arm ships the deck is the up-facing faces at deck height: the
+// normal tells deck from side. Neither alone works: by material, the ships'
+// flanks would be runway; by normal, every shoulder top and hip ledge would be.
 //
 // Like the plating, all of it is procedural in world space: no textures, no
 // draw calls, nothing in assets/source. A taste call (constitution §2):
@@ -61,21 +64,21 @@ export interface PartLook {
 	readonly rivets: Rivets | null;
 	readonly access: AccessPanels | null;
 	/**
-	 * Share of the hull look's per-plate tone to keep, 0-1. Lined-up plates
-	 * with a tone each read as a checkerboard, where staggered ones read as
-	 * brickwork, so the panelled parts keep less of it.
+	 * Albedo variation per panel (the `sections` cells), +- this. Kept subtle:
+	 * lined-up panels with a strong tone each read as a checkerboard, so the
+	 * seams carry the panelling and the tone only breaks up the flat paint.
 	 */
 	readonly tone: number;
 }
 
-/** The flight deck: the up-facing faces of the two carriers. */
+/** A deck: the up-facing faces of an arm ship at deck height. */
 export interface DeckLook {
 	/** Deck slabs: unstaggered, joints straight across and along the deck. */
 	readonly slabs: SeamLayer;
 	/** Non-skid grain: albedo variation +- this, at `grainSize` metres. */
 	readonly grain: number;
 	readonly grainSize: number;
-	/** Share of the hull look's per-slab tone to keep, 0-1. */
+	/** Albedo variation per slab, +- this. */
 	readonly tone: number;
 	/** Roughness added over the 0.35 paint: non-skid is matte. */
 	readonly roughness: number;
@@ -98,8 +101,11 @@ export type SurfaceId = 'off' | 'a' | 'b';
 export interface SurfaceLook {
 	readonly id: SurfaceId;
 	readonly name: string;
+	/** The Prometheus's flight deck. */
 	readonly deck: DeckLook | null;
-	/** Carrier flanks and every part not named below. */
+	/** The Daedalus's flat deck: no tie-downs, no catapult. */
+	readonly flatDeck: DeckLook | null;
+	/** The arm ships' flanks and every part not named below. */
 	readonly sides: PartLook | null;
 	/** The bridge tower and head (1016-1018). */
 	readonly tower: PartLook | null;
@@ -107,10 +113,10 @@ export interface SurfaceLook {
 	readonly booms: PartLook | null;
 }
 
-export type Part = 'hull' | 'carrier' | 'tower' | 'boom';
+export type Part = 'hull' | 'carrier' | 'assault' | 'tower' | 'boom';
 
 const PARTS: Readonly<Record<string, Part>> = {
-	'1009': 'carrier',
+	'1009': 'assault',
 	'1011': 'carrier',
 	'1016': 'tower',
 	'1017': 'tower',
@@ -140,36 +146,40 @@ export const CATAPULT = {
 // A long-axis layer: one set of seams only, the other spaced past any part.
 const RINGS = 4096;
 
+// The sides at three ranges. Panels (sections) about 27 x 14 px from the
+// spawn, with 2.5 m seams that darken a pixel there by about a sixth: what
+// reads as panelling at flying distance. Plates with rivet rows inside them
+// on a close pass; fine plating only near the camera.
 const SIDES: PartLook = {
-	sections: { size: [320, 160], width: 2, depth: 0.28, bevel: 0.25 },
+	sections: { size: [192, 96], width: 2.5, depth: 0.5, bevel: 0.3, stagger: false },
 	plates: { size: [24, 12], width: 0.35, depth: 0.22, bevel: 0.2, stagger: false },
 	fine: { size: [8, 4], width: 0.15, depth: 0.08, bevel: 0.1 },
 	rivets: { spacing: 1.5, radius: 0.16, inset: 0.6, depth: 0.35 },
-	access: { size: [24, 12], share: 0.2, inset: 2.5, width: 0.25, depth: 0.35, tone: 0.1 },
-	tone: 0.35
+	access: { size: [64, 48], share: 0.25, inset: 8, width: 1.5, depth: 0.45, tone: 0.14 },
+	tone: 0.05
 };
 
 const TOWER: PartLook = {
-	sections: { size: [RINGS, 30], width: 1.2, depth: 0.3, bevel: 0.25 },
+	sections: { size: [RINGS, 40], width: 2.5, depth: 0.5, bevel: 0.3 },
 	plates: { size: [4, 15], width: 0.25, depth: 0.2, bevel: 0.18, stagger: false },
 	fine: null,
 	rivets: { spacing: 1.2, radius: 0.14, inset: 0.45, depth: 0.3 },
 	access: null,
-	tone: 0.25
+	tone: 0.04
 };
 
 const BOOMS: PartLook = {
-	sections: { size: [RINGS, 120], width: 3, depth: 0.4, bevel: 0.3 },
-	plates: { size: [24, 60], width: 0.4, depth: 0.2, bevel: 0.2, stagger: false },
+	sections: { size: [RINGS, 120], width: 5, depth: 0.55, bevel: 0.3 },
+	plates: { size: [24, 60], width: 0.8, depth: 0.3, bevel: 0.2, stagger: false },
 	fine: { size: [8, 10], width: 0.15, depth: 0.08, bevel: 0.1 },
 	rivets: null,
-	access: { size: [24, 60], share: 0.12, inset: 3, width: 0.3, depth: 0.3, tone: 0.08 },
-	tone: 0.2
+	access: { size: [24, 60], share: 0.15, inset: 3, width: 0.8, depth: 0.4, tone: 0.1 },
+	tone: 0.04
 };
 
 const DECK: DeckLook = {
 	slabs: { size: [30, 15], width: 0.3, depth: 0.25, bevel: 0.12, stagger: false },
-	tone: 0.5,
+	tone: 0.03,
 	grain: 0.12,
 	grainSize: 0.9,
 	roughness: 0.25,
@@ -179,11 +189,21 @@ const DECK: DeckLook = {
 	catapult: true
 };
 
+// The deck keeps the paint's sheen and its navy: the same layout, barely
+// worn, so it reads as a painted ship's deck, not a road.
+const PAINTED_DECK: DeckLook = { ...DECK, grain: 0.05, roughness: 0.05, wear: 0.2, skid: 0.2 };
+
+/** The Daedalus's deck: the same surface, without a carrier's tie-downs, catapult and skid marks. */
+function flat(deck: DeckLook): DeckLook {
+	return { ...deck, tieDowns: null, catapult: false, skid: 0 };
+}
+
 export const SURFACES: Readonly<Record<SurfaceId, SurfaceLook>> = {
 	off: {
 		id: 'off',
 		name: 'Uniform plating (#144)',
 		deck: null,
+		flatDeck: null,
 		sides: null,
 		tower: null,
 		booms: null
@@ -192,6 +212,7 @@ export const SURFACES: Readonly<Record<SurfaceId, SurfaceLook>> = {
 		id: 'a',
 		name: 'Flight deck, panelled hull',
 		deck: DECK,
+		flatDeck: flat(DECK),
 		sides: SIDES,
 		tower: TOWER,
 		booms: BOOMS
@@ -199,9 +220,8 @@ export const SURFACES: Readonly<Record<SurfaceId, SurfaceLook>> = {
 	b: {
 		id: 'b',
 		name: 'Painted navy deck, panelled hull',
-		// The deck keeps the paint's sheen and its navy: the same layout,
-		// barely worn, so it reads as a painted ship's deck, not a road.
-		deck: { ...DECK, grain: 0.05, roughness: 0.05, wear: 0.2, skid: 0.2 },
+		deck: PAINTED_DECK,
+		flatDeck: flat(PAINTED_DECK),
 		sides: SIDES,
 		tower: TOWER,
 		booms: BOOMS
@@ -238,6 +258,7 @@ export function surfaceForDevice(surface: SurfaceLook, lowPower: boolean): Surfa
 	return {
 		...surface,
 		deck: surface.deck ? { ...surface.deck, grain: 0, tieDowns: null } : null,
+		flatDeck: surface.flatDeck ? { ...surface.flatDeck, grain: 0 } : null,
 		sides: part(surface.sides),
 		tower: part(surface.tower),
 		booms: part(surface.booms)

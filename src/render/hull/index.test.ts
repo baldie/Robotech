@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import '@babylonjs/core/Shaders/pbr.fragment';
 import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
-import { ROUGHNESS_POINT, hullShader } from './index';
+import { ROUGHNESS_POINT, hullPartDefine, hullShader } from './index';
 import { HULLS } from './looks';
 import { SURFACES, surfaceForDevice } from './surfaces';
 
@@ -40,8 +40,9 @@ describe('hullShader with surfaces (#183)', () => {
 			expect(a.beforeLights).toContain(part);
 		}
 		expect(a.beforeLights).toMatch(
-			/if \(sy > 0\.5 && vNormalW\.y > 0\.0 && vPositionW\.y < -575\.0\)/
+			/if \(sy > 0\.5 && vNormalW\.y > 0\.0 && vPositionW\.y > -605\.0 && vPositionW\.y < -575\.0\)/
 		);
+		expect(a.beforeLights).toContain('#elif HULLPART == 4');
 		expect(a.beforeLights).toContain('hullRivets(hp');
 		expect(a.beforeLights).toContain('hullHatch(hp');
 		expect(a.beforeLights).toContain('hullDot(d');
@@ -51,6 +52,35 @@ describe('hullShader with surfaces (#183)', () => {
 		const body = a.beforeLights;
 		const branch = body.indexOf('#if HULLPART');
 		expect(body.lastIndexOf('fwidth(')).toBeLessThan(branch);
+		// The helper functions are called inside the branches, so none may take one.
+		const defs = a.definitions;
+		const helpers = defs.slice(defs.indexOf('#ifdef HULLDETAIL'), defs.lastIndexOf('#endif'));
+		expect(helpers).toContain('hullSeams');
+		expect(helpers).not.toMatch(/fwidth|dFdx|dFdy/);
+	});
+
+	it('gives the Daedalus its flat deck: no tie-downs, no catapult', () => {
+		const body = a.beforeLights;
+		const flat = body.slice(
+			body.indexOf('#elif HULLPART == 4'),
+			body.indexOf('#else', body.indexOf('#elif HULLPART == 4'))
+		);
+		expect(flat).toContain('Non-skid');
+		expect(flat).not.toContain('Tie-down');
+		expect(flat).not.toContain('catapult');
+	});
+
+	it('cuts deeper seams for the weathered hull than the plated one', () => {
+		const depth = (s: string) =>
+			Number(
+				/hullSeams\(hp, hfw, vec2\(192\.0, 96\.0\)[^;]*;\s*hullDark = [^*]*\* \(1\.0 - s\.x \* ([\d.]+)\)/.exec(
+					s
+				)![1]
+			);
+		const b = depth(hullShader(HULLS.b, SURFACES.a).beforeLights);
+		const c = depth(hullShader(HULLS.c, SURFACES.a).beforeLights);
+		expect(c).toBeGreaterThan(b);
+		expect(c).toBeLessThanOrEqual(0.85);
 	});
 
 	it('leaves the shader as it was without one', () => {
@@ -58,6 +88,15 @@ describe('hullShader with surfaces (#183)', () => {
 		expect(plain.definitions).not.toContain('#define HULLSURFACE');
 		expect(plain.beforeLights).not.toContain('HULLPART');
 		expect(hullShader(HULLS.b, null)).toEqual(plain);
+	});
+
+	it('sets the part define only when a surface is on', () => {
+		expect(hullPartDefine('1011', SURFACES.a)).toBe(1);
+		expect(hullPartDefine('1009', SURFACES.a)).toBe(4);
+		expect(hullPartDefine('1016', SURFACES.a)).toBe(2);
+		expect(hullPartDefine('1001', SURFACES.a)).toBe(3);
+		expect(hullPartDefine('1010', SURFACES.a)).toBe(0);
+		for (const m of ['1011', '1009', '1016', '1001']) expect(hullPartDefine(m, null)).toBe(0);
 	});
 
 	it('drops the rivets, tie-downs and grain on low power', () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { rotateVector } from './math';
 import { SDF1_BREACH } from './mission/breach';
-import { SPAWN_POSITION, pickSpawn } from './sdf1';
+import { SPAWN_POSITION, pickSpawn, shipPoint } from './sdf1';
 
 describe('pickSpawn (?at=, a debug pose for ?intro=0)', () => {
 	it('defaults to the free-flight spawn, facing +Z', () => {
@@ -23,6 +23,17 @@ describe('pickSpawn (?at=, a debug pose for ?intro=0)', () => {
 		const nose = rotateVector(orientation, { x: 0, y: 0, z: 1 });
 		const cos = (nose.x * to.x + nose.y * to.y + nose.z * to.z) / range;
 		expect(cos).toBeGreaterThan(0.9);
+	});
+
+	it('?at=flank sits off the Prometheus flank, side-on and nose on it (#183)', () => {
+		const { position, orientation } = pickSpawn('?at=flank');
+		// The carrier's outer face is canon z 245 (collision/sdf1.ts), its hull y -202..-118.
+		const face = shipPoint({ x: -220, y: -160, z: 245 });
+		const to = { x: face.x - position.x, y: face.y - position.y, z: face.z - position.z };
+		expect(-to.z).toBeGreaterThan(800);
+		expect(-to.z).toBeLessThan(2000);
+		const nose = rotateVector(orientation, { x: 0, y: 0, z: 1 });
+		expect(nose.z).toBeCloseTo(-1);
 	});
 
 	it('returns a copy the caller can keep', () => {

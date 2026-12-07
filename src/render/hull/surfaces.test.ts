@@ -27,9 +27,10 @@ describe('pickSurface (?surface=, #183)', () => {
 });
 
 describe('parts', () => {
-	it('tells the carriers, the tower and the gun booms by material', () => {
+	it('tells the Prometheus, the Daedalus, the tower and the gun booms by material', () => {
 		expect(partOf('1011')).toBe('carrier');
-		expect(partOf('1009')).toBe('carrier');
+		// The Daedalus is an amphibious assault ship (Canon.md), not a carrier.
+		expect(partOf('1009')).toBe('assault');
 		for (const m of ['1016', '1017', '1018']) expect(partOf(m)).toBe('tower');
 		for (const m of ['1001', '1002']) expect(partOf(m)).toBe('boom');
 		for (const m of ['1010', '1007', '1012', 'toString']) expect(partOf(m)).toBe('hull');
@@ -44,6 +45,36 @@ describe('the looks', () => {
 			expect(SURFACES[id].deck).not.toBeNull();
 			expect(SURFACES[id].sides?.rivets).not.toBeNull();
 			expect(SURFACES[id].sides?.access).not.toBeNull();
+		}
+	});
+
+	it('give the Daedalus a flat deck: plated and worn, but no tie-downs or launch lane', () => {
+		for (const id of ['a', 'b'] as const) {
+			const flat = SURFACES[id].flatDeck!;
+			expect(flat).not.toBeNull();
+			expect(flat.tieDowns).toBeNull();
+			expect(flat.catapult).toBe(false);
+			expect(flat.slabs).toBeDefined();
+		}
+		expect(SURFACES.off.flatDeck).toBeNull();
+	});
+
+	it('panel the sides so they read side-on from the spawn, about 6 km out', () => {
+		// At the spawn the hull is ~6 km away; at fov 0.83 on 720 px a pixel is ~7 m.
+		const pixel = (2 * 6000 * Math.tan(0.83 / 2)) / 720;
+		for (const id of ['a', 'b'] as const) {
+			const sides = SURFACES[id].sides!;
+			const panels = sides.sections!;
+			// Panels at least ten pixels across, lined up, and seams that darken a
+			// pixel by at least a tenth: what carries the read at that range.
+			expect(Math.min(...panels.size) / pixel).toBeGreaterThan(10);
+			expect(panels.stagger).toBe(false);
+			expect(Math.min(1, panels.width / pixel) * panels.depth).toBeGreaterThan(0.1);
+			// Hatches at least four pixels across inside their outline.
+			const hatch = sides.access!;
+			expect((Math.min(...hatch.size) - 2 * hatch.inset) / pixel).toBeGreaterThan(4);
+			// Tone stays subtle: the seams carry it, not a checkerboard.
+			expect(sides.tone).toBeLessThanOrEqual(0.08);
 		}
 	});
 
@@ -78,6 +109,7 @@ describe('the looks', () => {
 		expect(cheap.sides?.rivets).toBeNull();
 		expect(cheap.sides?.fine).toBeNull();
 		expect(cheap.sides?.access).toBe(SURFACES.b.sides?.access);
+		expect(cheap.flatDeck?.grain).toBe(0);
 		expect(surfaceForDevice(SURFACES.b, false)).toBe(SURFACES.b);
 		expect(surfaceForDevice(SURFACES.off, true)).toBe(SURFACES.off);
 	});

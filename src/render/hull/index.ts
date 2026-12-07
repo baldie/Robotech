@@ -24,6 +24,7 @@ import {
 	hullActive,
 	paintsOf,
 	toLinear,
+	HULLS,
 	type HullLook,
 	type Paint,
 	type SeamLayer
@@ -38,7 +39,7 @@ import {
 } from './surfaces';
 import { PROMETHEUS_DECK } from '../../core/intro/launch';
 
-/** The carriers' flight decks, world y: both stand at the Prometheus's height. */
+/** The arm ships' decks, world y: the Daedalus's stands at the Prometheus's height. */
 const DECK_TOP = PROMETHEUS_DECK.top;
 
 const f = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
@@ -67,7 +68,7 @@ vec4 hullSeams(vec2 p, vec2 fwp, vec2 size, float width, float stagger, out vec2
 	// A half-plate stagger reads as brickwork.
 	q.x += stagger * hullHash(vec2(floor(q.y), size.x));
 	cell = floor(q);
-	// The unstaggered footprint: the stagger's jump at each row would spike fwidth.
+	// The unstaggered footprint: the stagger's jump at each row would spike a screen-space derivative.
 	vec2 fw = max(fwp / size, vec2(1e-5));
 	vec2 fr = fract(q);
 	vec2 d = min(fr, 1.0 - fr);
@@ -112,15 +113,29 @@ const vec2Of = (v: readonly number[]) => `vec2(${f(v[0]!)}, ${f(v[1]!)})`;
 const darken = (cover: string, depth: number) =>
 	`hullDark = 1.0 - (1.0 - hullDark) * (1.0 - ${cover} * ${f(depth)});`;
 
-function layerCode(name: string, layer: SeamLayer | null): string {
+/**
+ * How much deeper than the plated look (`?hull=b`) a hull look cuts its
+ * seams: the weathered look (`c`) cuts them about 1.6 times as deep, and the
+ * surfaces follow it, so `?hull=b` and `c` still differ with a surface on.
+ */
+export function seamWeight(look: HullLook): number {
+	const plated = HULLS.b.sections?.depth ?? 1;
+	return look.sections ? look.sections.depth / plated : 1;
+}
+
+/** A seam, rivet or hatch depth at a weight, kept short of black. */
+const weigh = (depth: number, weight: number) => Math.min(0.85, depth * weight);
+
+/** One layer of seams. `toneCell`: its cells carry the per-plate tone. */
+function layerCode(layer: SeamLayer | null, toneCell = false, weight = 1): string {
 	if (!layer) return '';
 	return `
 	{
 		vec2 c;
 		vec4 s = hullSeams(hp, hfw, ${vec2Of(layer.size)}, ${f(layer.width)}, ${layer.stagger === false ? '0.0' : '1.0'}, c);
-		${darken('s.x', layer.depth)}
+		${darken('s.x', weigh(layer.depth, weight))}
 		hullTilt += s.yz * ${f(layer.bevel)};
-		${name === 'plates' ? 'hullCell = c; hullCellFade = s.w;' : ''}
+		${toneCell ? 'hullCell = c; hullCellFade = s.w;' : ''}
 	}`;
 }
 
@@ -128,21 +143,26 @@ function layerCode(name: string, layer: SeamLayer | null): string {
 const dotCover = (count: number, area: number, radius: number) =>
 	(count * Math.PI * radius * radius) / area;
 
-/** One part's plating: its seam layers, then rivets and hatches. */
-export function partCode(part: PartLook): string {
+/**
+ * One part's plating: its seam layers, then rivets and hatches. The tone
+ * varies per panel (`sections`) where there are panels, so it follows the
+ * seams that read at a distance rather than tiling the plates.
+ */
+export function partCode(part: PartLook, weight = 1): string {
+	const panels = !!part.sections;
 	let code =
-		layerCode('sections', part.sections) +
-		layerCode('plates', part.plates) +
-		layerCode('fine', part.fine) +
+		layerCode(part.sections, panels, weight) +
+		layerCode(part.plates, !panels, weight) +
+		layerCode(part.fine, false, weight) +
 		`
-	hullCellFade *= ${f(part.tone)};`;
+	hullTone = ${f(part.tone)};`;
 	const r = part.rivets,
 		plates = part.plates;
 	if (r && plates) {
 		const [x, y] = plates.size;
 		const avg = dotCover((2 * (x + y)) / r.spacing, x * y, r.radius);
 		code += `
-	${darken(`hullRivets(hp, hfwm, ${vec2Of(plates.size)}, ${f(r.spacing)}, ${f(r.radius)}, ${f(r.inset)}, ${f(avg)})`, r.depth)}`;
+	${darken(`hullRivets(hp, hfwm, ${vec2Of(plates.size)}, ${f(r.spacing)}, ${f(r.radius)}, ${f(r.inset)}, ${f(avg)})`, weigh(r.depth, weight))}`;
 	}
 	const h = part.access;
 	if (h) {
@@ -152,7 +172,7 @@ export function partCode(part: PartLook): string {
 		code += `
 	{
 		vec2 h = hullHatch(hp, hfwm, ${vec2Of(h.size)}, ${f(h.share)}, ${f(h.inset)}, ${f(h.width)}, vec2(${f(line)}, ${f((h.share * inner) / (x * y))}));
-		${darken('h.x', h.depth)}
+		${darken('h.x', weigh(h.depth, weight))}
 		surfaceAlbedo *= 1.0 - ${f(h.tone)} * h.y;
 	}`;
 	}
@@ -165,16 +185,17 @@ const LANE_PAINT = PAINT.grey.map((c) => toLinear(c) * 0.8);
 const BARE_DECK = [70, 76, 88].map(toLinear);
 
 /** The flight deck. Runs where hp is the world xz: x along the deck, y (world z) across it. */
-export function deckCode(deck: DeckLook): string {
+export function deckCode(deck: DeckLook, weight = 1): string {
 	const slabs = deck.slabs;
 	let code = `
 	{
 		vec2 c;
 		vec4 s = hullSeams(hp, hfw, ${vec2Of(slabs.size)}, ${f(slabs.width)}, 0.0, c);
-		${darken('s.x', slabs.depth)}
+		${darken('s.x', weigh(slabs.depth, weight))}
 		hullTilt += s.yz * ${f(slabs.bevel)};
-		hullCell = c; hullCellFade = s.w * ${f(deck.tone)};
+		hullCell = c; hullCellFade = s.w;
 	}
+	hullTone = ${f(deck.tone)};
 	hullSheen += ${f(deck.roughness)};`;
 	if (deck.grain > 0) {
 		const g = deck.grainSize;
@@ -196,7 +217,7 @@ export function deckCode(deck: DeckLook): string {
 		vec2 q = hp / ${vec2Of(t.spacing)};
 		q.x += 0.5 * mod(floor(q.y), 2.0);
 		float d = length((fract(q) - 0.5) * ${vec2Of(t.spacing)});
-		${darken(`hullDot(d, ${f(t.radius)}, hfwm, ${f(dotCover(1, x * y, t.radius))})`, t.depth)}
+		${darken(`hullDot(d, ${f(t.radius)}, hfwm, ${f(dotCover(1, x * y, t.radius))})`, weigh(t.depth, weight))}
 	}`;
 	}
 	const cat = deck.catapult;
@@ -244,33 +265,38 @@ export function deckCode(deck: DeckLook): string {
 
 /**
  * The plating the material's part gets. HULLPART is the define each material
- * sets from its name (surfaces.ts partOf); on a carrier the up-facing faces at
+ * sets from its name (surfaces.ts partOf); on either arm ship the up-facing faces at
  * deck level are deck, the rest sides.
  */
 function surfaceCode(look: HullLook, surface: SurfaceLook): string {
-	const base = {
-		sections: look.sections,
-		plates: look.plates,
-		fine: look.fine,
-		rivets: null,
-		access: null,
-		tone: 1
-	};
-	const sides = partCode(surface.sides ?? base);
-	return `
-#if HULLPART == 1
-	if (sy > 0.5 && vNormalW.y > 0.0 && vPositionW.y < ${f(DECK_TOP + 15)}) {
-		${surface.deck ? deckCode(surface.deck) : sides}
+	const w = seamWeight(look);
+	const sides = surface.sides ? partCode(surface.sides, w) : plainCode(look);
+	// Up-facing faces within 15 m of deck height: the deck, not the island's
+	// roof above it nor any ledge of the hull below.
+	const deck = `sy > 0.5 && vNormalW.y > 0.0 && vPositionW.y > ${f(DECK_TOP - 15)} && vPositionW.y < ${f(DECK_TOP + 15)}`;
+	const onDeck = (d: DeckLook | null) => `
+	if (${deck}) {
+		${d ? deckCode(d, w) : sides}
 	} else {
 		${sides}
-	}
+	}`;
+	return `
+#if HULLPART == 1
+	${onDeck(surface.deck)}
+#elif HULLPART == 4
+	${onDeck(surface.flatDeck)}
 #elif HULLPART == 2
-	${surface.tower ? partCode(surface.tower) : sides}
+	${surface.tower ? partCode(surface.tower, w) : sides}
 #elif HULLPART == 3
-	${surface.booms ? partCode(surface.booms) : sides}
+	${surface.booms ? partCode(surface.booms, w) : sides}
 #else
 	${sides}
 #endif`;
+}
+
+/** The uniform plating of #144: the hull look's own layers, tone on its plates. */
+function plainCode(look: HullLook): string {
+	return layerCode(look.sections) + layerCode(look.plates, true) + layerCode(look.fine);
 }
 
 /**
@@ -345,6 +371,7 @@ float hullSheen = 0.0;
 	vec3 hu = sx * vec3(0.0, 0.0, 1.0) + (1.0 - sx) * vec3(1.0, 0.0, 0.0);
 	vec3 hv = sy * vec3(0.0, 0.0, 1.0) + (1.0 - sy) * vec3(0.0, 1.0, 0.0);
 	float hullDark = 0.0;
+	float hullTone = ${f(look.tone)};
 	vec2 hullTilt = vec2(0.0);
 	vec2 hullCell = vec2(0.0);
 	float hullCellFade = 0.0;
@@ -352,10 +379,10 @@ float hullSheen = 0.0;
 	// branch below, as derivatives inside a branch are undefined.
 	vec2 hfw = max(fwidth(hp), vec2(1e-4));
 	float hfwm = max(hfw.x, hfw.y);
-	${surface ? surfaceCode(look, surface) : layerCode('sections', look.sections) + layerCode('plates', look.plates) + layerCode('fine', look.fine)}
+	${surface ? surfaceCode(look, surface) : plainCode(look)}
 	float hullVary = (hullHash(hullCell + floor(hp / 4096.0)) - 0.5) * 2.0 * hullCellFade;
 	float hullGrime = ${look.grime > 0 ? `${f(look.grime)} * smoothstep(0.35, 0.85, 0.65 * hullNoise(hp / 310.0) + 0.35 * hullNoise(hp / 77.0))` : '0.0'};
-	surfaceAlbedo *= (1.0 - hullDark) * (1.0 + ${f(look.tone)} * hullVary) * (1.0 - hullGrime);
+	surfaceAlbedo *= (1.0 - hullDark) * (1.0 + hullTone * hullVary) * (1.0 - hullGrime);
 	hullSheen += ${f(look.sheen)} * hullVary + 0.5 * hullGrime;
 	normalW = normalize(normalW + hu * hullTilt.x + hv * hullTilt.y);
 }
@@ -373,11 +400,26 @@ class HullDefines extends MaterialDefines {
 	HULLPAINT = false;
 	/** 0 none, 1 cyan, 2 slate: the one accent a mask adds to navy, grey and red. */
 	HULLACCENT = 0;
-	/** The material's part (surfaces.ts partOf): 0 hull, 1 carrier, 2 tower, 3 boom. */
+	/** The material's part (surfaces.ts partOf): 0 hull, 1 carrier, 2 tower, 3 boom, 4 assault ship. */
 	HULLPART = 0;
 }
 
-const PART_DEFINE: Readonly<Record<Part, number>> = { hull: 0, carrier: 1, tower: 2, boom: 3 };
+const PART_DEFINE: Readonly<Record<Part, number>> = {
+	hull: 0,
+	carrier: 1,
+	tower: 2,
+	boom: 3,
+	assault: 4
+};
+
+/**
+ * The HULLPART define for a material: its part with a surface on, 0 without
+ * one, so the uniform plating compiles one program per paint set rather than
+ * one per part.
+ */
+export function hullPartDefine(material: string, surface: SurfaceLook | null): number {
+	return surface ? PART_DEFINE[partOf(material)] : 0;
+}
 
 const ACCENTS: Partial<Record<Paint, number>> = { cyan: 1, slate: 2 };
 
@@ -393,7 +435,7 @@ class HullDetailPlugin extends MaterialPluginBase {
 	private readonly paints: readonly Paint[] | null;
 	private readonly part: number;
 
-	constructor(material: Material, paints: readonly Paint[] | null) {
+	constructor(material: Material, paints: readonly Paint[] | null, part: number) {
 		super(material, 'HullDetail', 300, {
 			HULLDETAIL: false,
 			HULLPAINT: false,
@@ -401,7 +443,7 @@ class HullDetailPlugin extends MaterialPluginBase {
 			HULLPART: 0
 		});
 		this.paints = paints;
-		this.part = PART_DEFINE[partOf(material.name)];
+		this.part = part;
 		this._enable(true);
 	}
 
@@ -460,7 +502,17 @@ export function applyHull(
 	if ((meshes[0]?.getScene().getEngine().version ?? 0) < 2) return 0;
 	HullDetailPlugin.code = hullShader(look, surface);
 	for (const material of materials) {
-		new HullDetailPlugin(material, look.crispPaint ? paintsOf(material.name) : null);
+		new HullDetailPlugin(
+			material,
+			look.crispPaint ? paintsOf(material.name) : null,
+			hullPartDefine(material.name, surface)
+		);
+	}
+	// Compile every part's program now, at load, so the first sight of a
+	// part in flight does not hitch on its shader.
+	for (const material of materials) {
+		const mesh = meshes.find((m) => m.material === material);
+		if (mesh) void material.forceCompilationAsync(mesh).catch(() => undefined);
 	}
 	return materials.size;
 }
