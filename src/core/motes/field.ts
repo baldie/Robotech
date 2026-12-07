@@ -11,7 +11,7 @@
  * one draw call, nothing allocated per frame. This module is the engine-free
  * half, tested in node.
  */
-import type { Vec3 } from '../flight/model';
+import { smoothstep, type Vec3 } from '../math';
 
 export interface MoteSpec {
 	/** Motes in the box. */
@@ -102,11 +102,6 @@ const mod = (a: number, b: number) => a - b * Math.floor(a / b);
 export function wrapAround(seed: Vec3, eye: Vec3, box: number): Vec3 {
 	const axis = (s: number, e: number) => e + mod(s * box - e + box / 2, box) - box / 2;
 	return { x: axis(seed.x, eye.x), y: axis(seed.y, eye.y), z: axis(seed.z, eye.z) };
-}
-
-function smoothstep(edge0: number, edge1: number, x: number): number {
-	const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-	return t * t * (3 - 2 * t);
 }
 
 /** Brightness by distance from the eye: none at the lens, none by the edge of the box. */
