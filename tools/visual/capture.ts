@@ -54,6 +54,18 @@ async function stepTo(page: Page, target: number, deadline: number): Promise<voi
 	}
 }
 
+/**
+ * Each shot's capture deadline, scaled to the frames it steps (#150). A flat
+ * 180 s let the 60-frame deck shot time out on a slow runner (~3.2 s a frame)
+ * while a 10-frame shot had ten times the room it needed.
+ */
+export const DEADLINE_BASE_MS = 30_000;
+export const DEADLINE_PER_FRAME_MS = 7_000;
+
+export function shotDeadlineMs(shot: Pick<Shot, 'frame'>): number {
+	return DEADLINE_BASE_MS + shot.frame * DEADLINE_PER_FRAME_MS;
+}
+
 export interface Captured {
 	png: Buffer;
 	errors: string[];
@@ -63,7 +75,7 @@ export async function capture(
 	browser: Browser,
 	baseUrl: string,
 	shot: Shot,
-	timeoutMs = 180_000
+	timeoutMs = shotDeadlineMs(shot)
 ): Promise<Captured> {
 	const context = await browser.newContext({
 		viewport: { width: 1280, height: 720 },
