@@ -1,7 +1,7 @@
 /**
  * Beat 5's contact cue without text: a marker over the intruder, and an arrow
- * on the screen edge when it is out of view. Deliberately plain while the UI
- * design language is undecided (issue #8); the look is all in style.css.
+ * on the screen edge when it is out of view. The look is in src/ui/theme.css
+ * (Decisions/0011, #63).
  */
 
 /** A projected point: normalised device coordinates (y up), and whether it is behind the camera. */
@@ -55,6 +55,9 @@ export function createTargetMarker(parent: HTMLElement) {
 	marker.hidden = true;
 	parent.append(marker);
 	let kind = '';
+	let left = '',
+		top = '',
+		angle = '';
 	return {
 		update(target: Projected | null) {
 			if (!target) {
@@ -67,9 +70,12 @@ export function createTargetMarker(parent: HTMLElement) {
 				kind = place.kind;
 				marker.className = place.kind;
 			}
-			marker.style.left = place.x * 100 + '%';
-			marker.style.top = place.y * 100 + '%';
-			marker.style.setProperty('--angle', place.angle + 'deg');
+			const nextLeft = place.x * 100 + '%';
+			const nextTop = place.y * 100 + '%';
+			const nextAngle = place.angle + 'deg';
+			if (nextLeft !== left) marker.style.left = left = nextLeft;
+			if (nextTop !== top) marker.style.top = top = nextTop;
+			if (nextAngle !== angle) marker.style.setProperty('--angle', (angle = nextAngle));
 		}
 	};
 }

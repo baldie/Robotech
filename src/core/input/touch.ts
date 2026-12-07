@@ -1,6 +1,6 @@
 /**
- * Touch flight with nothing drawn on screen (#76). Two schemes, chosen by
- * `?touch=` until David answers the decision card:
+ * Touch flight with nothing drawn on screen (#76). Two schemes: drag by default
+ * (#83 = B), and tilt with `?touch=tilt` (Decisions/0012):
  *
  * - **drag** (default): an invisible relative stick. The first finger steers by
  *   its offset from where it landed; a second finger is a throttle lever, up
@@ -113,12 +113,11 @@ export interface Finger {
 	dx: number;
 	dy: number;
 	/**
-	 * The drag scheme's job for this finger, fixed when it lands. Without it the
-	 * first finger steers and the second is the lever; with it, lifting the
+	 * The drag scheme's job for this finger, fixed when it lands, so lifting the
 	 * steering thumb leaves the lever a lever rather than promoting it to the
 	 * stick, which read its boost offset as full nose-up (#82 review).
 	 */
-	role?: 'steer' | 'lever' | 'extra';
+	role: 'steer' | 'lever' | 'extra';
 }
 
 export interface TouchInput {
@@ -153,9 +152,8 @@ export function touchCommands(input: TouchInput, tuning: TouchTuning): TouchComm
 			throttleRate: brake ? -1 : clamp((0.5 - input.throttle) * tuning.cruiseReturn)
 		};
 	}
-	const roled = fingers.some((f) => f.role !== undefined);
-	const steer = roled ? fingers.find((f) => f.role === 'steer') : fingers[0];
-	const lever = roled ? fingers.find((f) => f.role === 'lever') : fingers[1];
+	const steer = fingers.find((f) => f.role === 'steer');
+	const lever = fingers.find((f) => f.role === 'lever');
 	const travel = lever ? -lever.dy / radius : 0;
 	return {
 		pitch: steer ? axis(-steer.dy / radius, tuning.dragDeadzone, 1) : 0,

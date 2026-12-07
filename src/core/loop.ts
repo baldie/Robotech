@@ -26,12 +26,10 @@ export interface Accumulator {
 	readonly carry: number;
 	/** Whole fixed steps to run this frame. */
 	readonly steps: number;
-	/** True when time was discarded because the frame exceeded MAX_FRAME_MS. */
-	readonly clamped: boolean;
 }
 
 export function createAccumulator(): Accumulator {
-	return { carry: 0, steps: 0, clamped: false };
+	return { carry: 0, steps: 0 };
 }
 
 /**
@@ -42,15 +40,13 @@ export function createAccumulator(): Accumulator {
  */
 export function advance(previous: Accumulator, deltaMs: number): Accumulator {
 	if (!Number.isFinite(deltaMs) || deltaMs <= 0) {
-		return { carry: previous.carry, steps: 0, clamped: false };
+		return { carry: previous.carry, steps: 0 };
 	}
 
-	const clamped = deltaMs > MAX_FRAME_MS;
-	const usable = clamped ? MAX_FRAME_MS : deltaMs;
-	const total = previous.carry + usable;
+	const total = previous.carry + Math.min(deltaMs, MAX_FRAME_MS);
 	const steps = Math.floor(total / STEP_MS);
 
-	return { carry: total - steps * STEP_MS, steps, clamped };
+	return { carry: total - steps * STEP_MS, steps };
 }
 
 /**

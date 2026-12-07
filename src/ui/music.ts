@@ -14,7 +14,7 @@ import type { Sfx } from './engineAudio';
  */
 export function startMusic(
 	button: HTMLButtonElement,
-	{ onLaunch = false, sfx }: { onLaunch?: boolean; sfx?: Sfx } = {}
+	{ onLaunch = false, sfx }: { onLaunch?: boolean; sfx: Sfx }
 ): () => void {
 	const music = new Audio();
 	music.src = music.canPlayType('audio/ogg; codecs="vorbis"') ? ogg : aac;
@@ -31,7 +31,7 @@ export function startMusic(
 	}
 
 	function play() {
-		sfx?.resume();
+		sfx.resume();
 		void music.play().then(
 			() => {
 				unlock.abort();
@@ -43,15 +43,10 @@ export function startMusic(
 					resumeOnInput();
 				} else {
 					unlock.abort();
-					if (sfx) {
-						// The music is gone but the engine still plays: the button
-						// stays its mute (#102 review).
-						musicBroken = true;
-						button.textContent = sfxMuted ? 'Unmute sound' : 'Mute sound';
-					} else {
-						button.textContent = 'Music unavailable';
-						button.disabled = true;
-					}
+					// The music is gone but the engine still plays: the button
+					// stays its mute (#102 review).
+					musicBroken = true;
+					button.textContent = sfxMuted ? 'Unmute sound' : 'Mute sound';
 				}
 			}
 		);
@@ -63,7 +58,7 @@ export function startMusic(
 	button.addEventListener('click', () => {
 		if (musicBroken) {
 			sfxMuted = !sfxMuted;
-			sfx?.setMuted(sfxMuted);
+			sfx.setMuted(sfxMuted);
 			button.textContent = sfxMuted ? 'Unmute sound' : 'Mute sound';
 			return;
 		}
@@ -72,7 +67,7 @@ export function startMusic(
 			return;
 		}
 		music.muted = !music.muted;
-		sfx?.setMuted(music.muted);
+		sfx.setMuted(music.muted);
 		button.textContent = music.muted ? 'Unmute sound' : 'Mute sound';
 	});
 	if (!onLaunch) play();

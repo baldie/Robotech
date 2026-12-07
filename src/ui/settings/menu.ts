@@ -88,7 +88,6 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	const controller = createMenuController({
 		dialog,
 		win: window,
-		doc: document,
 		canOpen: options.canOpen,
 		focus: { ...focus, first: () => resume.focus() },
 		onOpen() {

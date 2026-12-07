@@ -36,6 +36,9 @@ function fakeButton() {
 	return button;
 }
 
+/** Sound effects nobody listens to, for the tests about the music alone. */
+const quiet = { resume() {}, setMuted() {} };
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('startMusic', () => {
@@ -52,7 +55,7 @@ describe('startMusic', () => {
 
 	it('by default tries at once, then retries on the next click until it plays', async () => {
 		const button = fakeButton();
-		startMusic(button as unknown as HTMLButtonElement);
+		startMusic(button as unknown as HTMLButtonElement, { sfx: quiet });
 		await settle();
 		const audio = FakeAudio.instances[0]!;
 		expect(audio.plays).toBe(1);
@@ -68,7 +71,7 @@ describe('startMusic', () => {
 
 	it('on launch, waits for the launch press: no autoplay and no click listener before it', async () => {
 		const button = fakeButton();
-		startMusic(button as unknown as HTMLButtonElement, { onLaunch: true });
+		startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx: quiet });
 		win.dispatchEvent(new Event('click'));
 		win.dispatchEvent(new Event('keydown'));
 		await settle();
@@ -77,7 +80,7 @@ describe('startMusic', () => {
 
 	it('on launch, a press that was no gesture (a gamepad) leaves a resume on the next click or key', async () => {
 		const button = fakeButton();
-		const play = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true });
+		const play = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx: quiet });
 		const audio = FakeAudio.instances[0]!;
 		play();
 		await settle();
@@ -131,15 +134,5 @@ describe('startMusic', () => {
 		button.dispatchEvent(new Event('click'));
 		expect(calls).toEqual(['resume', 'mute', 'unmute']);
 		expect(FakeAudio.instances[0]!.plays).toBe(plays);
-	});
-
-	it('still disables the button when the music fails and there are no sound effects', async () => {
-		const button = fakeButton();
-		FakeAudio.broken = true;
-		const play = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true });
-		play();
-		await settle();
-		expect(button.disabled).toBe(true);
-		expect(button.textContent).toBe('Music unavailable');
 	});
 });

@@ -1,5 +1,4 @@
 import { rotateVector, type FlightState, type Quat, type Vec3 } from '../flight/model';
-import type { RollMode } from './roll';
 
 function slerp(a: Quat, b: Quat, fraction: number, maxArc = Math.PI): Quat {
 	const dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
@@ -42,12 +41,18 @@ export interface ChaseView {
 	boomOrientation: Quat;
 }
 
+/**
+ * The chase seat: the eye sits this far behind the craft along the boom and
+ * this far above it along the camera's up. The intro's deck move ends here
+ * (core/intro/launch SEAT), so the throw needs no cut.
+ */
+export const CHASE_BOOM = { back: 32, up: 8 } as const;
+
 export function chaseCamera(
 	pose: FlightState,
 	previous: ChaseView | null,
 	dtMs: number,
-	lagSeconds: number,
-	roll: RollMode = 'world'
+	lagSeconds: number
 ): ChaseView {
 	// Damp the boom around the ship. Translating the ship always translates the camera
 	// immediately, preserving framing even at full boost.
@@ -59,16 +64,13 @@ export function chaseCamera(
 		: pose.orientation;
 	const forward = rotateVector(boomOrientation, { x: 0, y: 0, z: 1 });
 	const craftUp = rotateVector(pose.orientation, { x: 0, y: 1, z: 0 });
-	// Rolling the world (#75): the camera's up is the craft's own, squared to the
-	// boom, so a roll turns the horizon and the airframe stays upright on screen.
-	// Rolling the model: transport the previous up along the flight path, so a
-	// roll around the nose turns the airframe in place under a steady camera.
-	const reference = roll === 'world' ? craftUp : (previous?.up ?? craftUp);
-	const dot = reference.x * forward.x + reference.y * forward.y + reference.z * forward.z;
+	// The world rolls (#84 = A): the camera's up is the craft's own, squared to
+	// the boom, so a roll turns the horizon and the airframe stays upright on screen.
+	const dot = craftUp.x * forward.x + craftUp.y * forward.y + craftUp.z * forward.z;
 	const projected = {
-		x: reference.x - dot * forward.x,
-		y: reference.y - dot * forward.y,
-		z: reference.z - dot * forward.z
+		x: craftUp.x - dot * forward.x,
+		y: craftUp.y - dot * forward.y,
+		z: craftUp.z - dot * forward.z
 	};
 	const length = Math.hypot(projected.x, projected.y, projected.z);
 	const up =
@@ -76,11 +78,12 @@ export function chaseCamera(
 			? { x: projected.x / length, y: projected.y / length, z: projected.z / length }
 			: craftUp;
 	const { x, y, z } = pose.position;
+	const { back, up: lift } = CHASE_BOOM;
 	return {
 		eye: {
-			x: x - 32 * forward.x + 8 * up.x,
-			y: y - 32 * forward.y + 8 * up.y,
-			z: z - 32 * forward.z + 8 * up.z
+			x: x - back * forward.x + lift * up.x,
+			y: y - back * forward.y + lift * up.y,
+			z: z - back * forward.z + lift * up.z
 		},
 		target: pose.position,
 		up,

@@ -69,7 +69,6 @@
 
 /* A panel: a frame line and a fill, with two cut corners. The frame is the
    element's own background; the fill is ::before inset by the line width. */
-nav a,
 nav button,
 #settings,
 #settings a,
@@ -90,7 +89,6 @@ nav button,
 	border-radius: 0;
 	isolation: isolate;
 }
-nav a::before,
 nav button::before,
 #settings::before,
 #settings a::before,
@@ -106,8 +104,7 @@ nav button::before,
 }
 
 /* Controls */
-button,
-select {
+button {
 	font: inherit;
 	font-family: var(--ui-font);
 	color: var(--ui-phos);
@@ -115,7 +112,6 @@ select {
 	border: var(--ui-line) solid var(--ui-frame);
 	border-radius: 0;
 }
-nav a,
 nav button,
 #settings a,
 #settings button {
@@ -130,18 +126,15 @@ nav button,
 	text-decoration: none;
 	transition: color var(--ui-dur) var(--ui-steps);
 }
-nav a:hover::before,
 nav button:hover::before,
 #settings a:hover::before,
 #settings button:hover::before {
 	background: var(--ui-fill-hover);
 }
-nav button:disabled,
 #settings button:disabled {
 	color: var(--ui-phos-dim);
 	cursor: default;
 }
-nav button:disabled::before,
 #settings button:disabled::before {
 	background: var(--ui-fill);
 }
@@ -152,7 +145,6 @@ nav button:disabled::before,
 	outline: 2px solid var(--ui-focus);
 	outline-offset: 2px;
 }
-nav a:focus-visible,
 nav button:focus-visible,
 #settings a:focus-visible,
 #settings button:focus-visible {
@@ -160,7 +152,6 @@ nav button:focus-visible,
 	background: var(--ui-focus);
 	color: #000;
 }
-nav a:focus-visible::before,
 nav button:focus-visible::before,
 #settings a:focus-visible::before,
 #settings button:focus-visible::before {

@@ -1,0 +1,245 @@
+import { describe, expect, it } from 'vitest';
+import { defaultGrazeTuning, type Contact, type Graze } from './collision/graze';
+import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
+import { createArcadeModel } from './flight/arcade';
+import { defaultTuning, type FlightModel } from './flight/model';
+import type { InputIntent } from './input/intent';
+import { defaultIntroTuning } from './intro/launch';
+import { buildPath } from './mission/path';
+import {
+	createMission,
+	defaultMissionTuning,
+	intruderRoute,
+	type MissionState
+} from './mission/sequencer';
+import { STEP_MS } from './loop';
+import { SPAWN_POSITION } from './sdf1';
+import {
+	canReplay,
+	createRun,
+	msSinceEnd,
+	runThrust,
+	stepRun,
+	suspendRun,
+	type Run,
+	type RunInput,
+	type RunRules
+} from './run';
+
+const passThrough: Graze = (_, after) => ({ state: after, contact: null });
+
+function rules(over: Partial<RunRules> = {}): RunRules {
+	return {
+		fly: createArcadeModel(defaultTuning),
+		hull: { sealed: passThrough, open: passThrough },
+		flight: { ...defaultTuning },
+		graze: { ...defaultGrazeTuning },
+		mission: { ...defaultMissionTuning },
+		intro: { ...defaultIntroTuning },
+		...over
+	};
+}
+
+const held: InputIntent = { pitch: 0, yaw: 0, roll: 0.5, throttle: 0.5, boost: true };
+
+/** A player who records which of their devices the run read. */
+function player(pressLaunch = false) {
+	const reads: string[] = [];
+	const input: RunInput = {
+		launch() {
+			reads.push('launch');
+			return pressLaunch;
+		},
+		intent() {
+			reads.push('intent');
+			return held;
+		}
+	};
+	return { input, reads };
+}
+
+function steps(run: Run, input: RunInput, n: number, r = rules()): Run {
+	for (let i = 0; i < n; i++) run = stepRun(run, input, r).run;
+	return run;
+}
+
+/** A mission past the chase: the intruder has gone through the breach. */
+function entryMission(): MissionState {
+	const route = intruderRoute({
+		position: SPAWN_POSITION,
+		orientation: { x: 0, y: 0, z: 0, w: 1 }
+	});
+	const path = buildPath(route);
+	const breachAt = path.knots[route.length - 2]!;
+	return { ...createMission(), phase: 'entry', path, breachAt, travelled: breachAt };
+}
+
+const ended = (phaseMs = 0): MissionState => ({ ...createMission(), phase: 'ended', phaseMs });
+
+describe('a run with the launch intro (#65)', () => {
+	it('opens on the title, parked on the deck, and waits there for the launch press', () => {
+		const start = createRun(rules(), 'title');
+		expect(start.intro?.phase).toBe('title');
+		const { input, reads } = player(false);
+		const waited = steps(start, input, 600);
+		expect(waited.intro?.phase).toBe('title');
+		expect(waited.craft).toEqual(start.craft);
+		expect(new Set(reads)).toEqual(new Set(['launch']));
+	});
+
+	it('restarts from the deck on instant replay, not the title', () => {
+		expect(createRun(rules(), 'deck').intro?.phase).toBe('deck');
+	});
+
+	it('keeps the craft on rails, with no flight input and no mission, until it clears the bow', () => {
+		const { input, reads } = player(true);
+		let run = createRun(rules(), 'title');
+		for (let i = 0; i < 60 * 60 && run.intro?.phase !== 'flight'; i++) {
+			run = stepRun(run, input, rules()).run;
+		}
+		expect(run.intro?.phase).toBe('flight');
+		expect(reads).not.toContain('intent');
+		expect(run.mission).toEqual(createMission());
+
+		// The step after the handover flies from where the catapult let go.
+		reads.length = 0;
+		const handover = run.craft;
+		const next = stepRun(run, input, rules()).run;
+		expect(reads).toEqual(['intent']);
+		expect(next.craftBefore).toBe(handover);
+		expect(next.craft.position.x).toBeGreaterThan(handover.position.x);
+		expect(next.mission.phaseMs).toBeCloseTo(STEP_MS);
+		expect(next.roll).toBe(held.roll);
+		expect(next.boost).toBe(true);
+	});
+
+	it('draws between the last two steps on the rails too', () => {
+		const { input } = player(true);
+		const run = steps(createRun(rules(), 'deck'), input, 60 * 5);
+		expect(run.intro?.phase).toBe('launch');
+		const next = stepRun(run, input, rules()).run;
+		expect(next.craftBefore).toBe(run.craft);
+		expect(next.craft.position.x).toBeGreaterThan(run.craft.position.x);
+	});
+});
+
+describe('a run without the intro (?intro=0)', () => {
+	it('starts in free flight at the spawn point, at mid cruise', () => {
+		const r = rules({ intro: null });
+		const run = createRun(r, 'title');
+		expect(run.intro).toBeNull();
+		expect(run.craft.position).toEqual(SPAWN_POSITION);
+		expect(run.craft.speed).toBe((r.flight.minSpeed + r.flight.maxSpeed) / 2);
+		const { input, reads } = player();
+		stepRun(run, input, r);
+		expect(reads).toEqual(['intent']);
+	});
+
+	it('takes the spawn speed from the live flight tuning (the dev panel edits it)', () => {
+		const r = rules({ intro: null });
+		r.flight.maxSpeed = 300;
+		expect(createRun(r, 'deck').craft.speed).toBe((r.flight.minSpeed + 300) / 2);
+	});
+});
+
+describe('hull collision', () => {
+	function recording() {
+		const used: string[] = [];
+		const hull = {
+			sealed: ((before, after, dt) => (
+				used.push('sealed'),
+				passThrough(before, after, dt)
+			)) as Graze,
+			open: ((before, after, dt) => (used.push('open'), passThrough(before, after, dt))) as Graze
+		};
+		return { used, r: rules({ intro: null, hull }) };
+	}
+
+	it('keeps the breach sealed until the intruder has gone in (#57 review)', () => {
+		const { used, r } = recording();
+		const { input } = player();
+		stepRun(createRun(r, 'title'), input, r);
+		expect(used).toEqual(['sealed']);
+		used.length = 0;
+		stepRun({ ...createRun(r, 'title'), mission: entryMission() }, input, r);
+		expect(used).toEqual(['open']);
+	});
+
+	it('hands back the contact a step made, for the shake and sparks', () => {
+		const contact: Contact = {
+			point: SPAWN_POSITION,
+			normal: { x: 0, y: 1, z: 0 },
+			impactSpeed: 40
+		};
+		const r = rules({
+			intro: null,
+			hull: { sealed: (_, s) => ({ state: s, contact }), open: passThrough }
+		});
+		expect(stepRun(createRun(r, 'title'), player().input, r).contact).toBe(contact);
+	});
+
+	it('freezes flight and collision once the run ends, so a craft on the hull cannot shake through the ending (#57 review)', () => {
+		const contact: Contact = {
+			point: SPAWN_POSITION,
+			normal: { x: 0, y: 1, z: 0 },
+			impactSpeed: 40
+		};
+		const always: Graze = (_, s) => ({ state: s, contact });
+		const fly: FlightModel = () => {
+			throw new Error('flew after the end');
+		};
+		const r = rules({ intro: null, fly, hull: { sealed: always, open: always } });
+		const run = { ...createRun(r, 'title'), mission: ended(), roll: 1, boost: true };
+		const step = stepRun(run, player().input, r);
+		expect(step.contact).toBeNull();
+		expect(step.run.craft).toBe(run.craft);
+		expect(step.run.roll).toBe(0);
+		expect(step.run.boost).toBe(false);
+		expect(step.run.mission.phaseMs).toBeCloseTo(STEP_MS);
+	});
+});
+
+describe('the ending and the replay', () => {
+	const at = (mission: MissionState) => ({ ...createRun(rules(), 'title'), mission });
+
+	it('counts time since the end, and nothing while the run is going', () => {
+		expect(msSinceEnd(at(createMission()))).toBeNull();
+		expect(msSinceEnd(at(ended(500)))).toBe(500);
+	});
+
+	it('offers the replay only once the prompt shows, so a held R cannot skip the door flash', () => {
+		expect(canReplay(at(createMission()))).toBe(false);
+		expect(canReplay(at(ended(0)))).toBe(false);
+		expect(canReplay(at(ended(1199)))).toBe(false);
+		expect(canReplay(at(ended(1200)))).toBe(true);
+	});
+});
+
+describe('engine thrust', () => {
+	it('runs at full burner down the catapult and at the throttle otherwise', () => {
+		const { input } = player(true);
+		const deck = createRun(rules(), 'deck');
+		expect(runThrust(deck, 0.3)).toBe(thrustTarget(0.3, false));
+		const stroke = steps(deck, input, 60 * 5);
+		expect(stroke.intro?.phase).toBe('launch');
+		expect(runThrust(stroke, 0.3)).toBe(BOOST_THRUST);
+	});
+
+	it('follows boost while flying', () => {
+		const r = rules({ intro: null });
+		const flying = stepRun(createRun(r, 'title'), player().input, r).run;
+		expect(runThrust(flying, 0.3)).toBe(thrustTarget(0.3, true));
+	});
+});
+
+describe('suspendRun (blur, hidden tab, the settings menu)', () => {
+	it('lets go of the roll and draws the craft where it stands', () => {
+		const r = rules({ intro: null });
+		const flying = steps(createRun(r, 'title'), player().input, 3, r);
+		expect(flying.roll).toBe(held.roll);
+		const held2 = suspendRun(flying);
+		expect(held2.roll).toBe(0);
+		expect(held2.craftBefore).toBe(flying.craft);
+		expect(held2.craft).toBe(flying.craft);
+	});
+});

@@ -49,7 +49,7 @@ export function segmentSvg(text: string, width = 3): string {
 
 /**
  * Shows `source`'s number as segments in a sibling, and keeps following it.
- * `source` keeps its text, so it stays the accessible value and main.ts keeps
+ * `source` keeps its text, so it stays the accessible value and the HUD keeps
  * writing plain text into it; the theme hides it visually once this runs.
  */
 export function mountSegments(source: HTMLElement, width = 3): void {

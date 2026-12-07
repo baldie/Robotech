@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import { controlsHint } from './controls';
+import { createInstruments, type Readings } from './instruments';
+
+/** Elements that count their writes. */
+function elements() {
+	const writes: string[] = [];
+	const text = (name: string) => {
+		let value: string | null = '';
+		return {
+			get textContent() {
+				return value;
+			},
+			set textContent(next: string | null) {
+				writes.push(name);
+				value = next;
+			}
+		};
+	};
+	let hidden = false;
+	const style = { left: '', top: '' };
+	const reticle = {
+		get hidden() {
+			return hidden;
+		},
+		set hidden(next: boolean) {
+			writes.push('reticle');
+			hidden = next;
+		},
+		style
+	};
+	const parts = {
+		speed: text('speed'),
+		throttle: text('throttle'),
+		controls: text('controls'),
+		reticle
+	};
+	return { parts, writes, style };
+}
+
+const flying: Readings = {
+	speed: 119.6,
+	throttle: 0.5,
+	device: 'mouse',
+	scheme: 'drag',
+	reticle: { x: 0, y: -0.5 }
+};
+
+describe('the flight instruments', () => {
+	it('shows speed, throttle, the reticle and the controls line for the device', () => {
+		const { parts, style } = elements();
+		createInstruments(parts).update(flying);
+		expect(parts.speed.textContent).toBe('120');
+		expect(parts.throttle.textContent).toBe('50%');
+		expect(style).toEqual({ left: '50%', top: '25%' });
+		expect(parts.reticle.hidden).toBe(false);
+		expect(parts.controls.textContent).toBe(controlsHint('mouse', 'drag'));
+	});
+
+	it('hides the reticle and swaps the controls line for a pad', () => {
+		const { parts } = elements();
+		const hud = createInstruments(parts);
+		hud.update(flying);
+		hud.update({ ...flying, device: 'gamepad' });
+		expect(parts.reticle.hidden).toBe(true);
+		expect(parts.controls.textContent).toBe(controlsHint('gamepad', 'drag'));
+	});
+
+	it('writes nothing on a frame where nothing changed', () => {
+		const { parts, writes } = elements();
+		const hud = createInstruments(parts);
+		hud.update(flying);
+		writes.length = 0;
+		hud.update({ ...flying, speed: 120.2 });
+		expect(writes).toEqual([]);
+	});
+});
