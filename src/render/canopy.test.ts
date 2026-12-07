@@ -8,19 +8,28 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { TransmissionHelper } from '@babylonjs/loaders/glTF/2.0/Extensions/transmissionHelper';
 import { PBRMaterialLoadingAdapter } from '@babylonjs/loaders/glTF/2.0/pbrMaterialLoadingAdapter';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CANOPY_LOOKS, DEFAULT_CANOPY, LOW_POWER_CANOPY, pickCanopy, tuneCanopy } from './canopy';
 
 let engine: NullEngine;
 let scene: Scene;
 
 beforeEach(() => {
+	// Babylon defers through TimingTools.SetImmediate, a setTimeout. Faked, the
+	// tests decide when deferred work runs instead of racing it (#173).
+	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 	engine = new NullEngine();
 	scene = new Scene(engine);
 	new FreeCamera('eye', new Vector3(0, 0, -10), scene);
 });
 
-afterEach(() => engine.dispose());
+afterEach(() => {
+	engine.dispose();
+	// Babylon's SetImmediate queue is module-wide and schedules a timer only
+	// when it is empty: drop a pending fake timer and the queue stalls for good.
+	vi.runAllTimers();
+	vi.useRealTimers();
+});
 
 function box(name: string): Mesh {
 	const mesh = CreateBox(name, {}, scene);
@@ -46,8 +55,14 @@ function fighterAndBackdrop() {
 	return { hull, canopy, glass, earth, helper };
 }
 
-// Two macrotasks: the helper defers through Tools.SetImmediate.
-const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
+/**
+ * Runs every deferred step to the end. A mesh reaches the helper in two
+ * chained SetImmediate hops (the scene announces it a tick late, then the
+ * helper sorts it a tick after that), so one real 10 ms timer raced them and
+ * lost whenever the event loop stalled (#173). Draining the fake timers runs
+ * however many hops there are, in order.
+ */
+const tick = () => vi.runAllTimersAsync();
 
 /** The target the glass samples, reached the public way. */
 function targetOf(glass: PBRMaterial): RenderTargetTexture {
