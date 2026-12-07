@@ -1,6 +1,7 @@
 // The audio smoke check (#109): load a build in headless Chromium, launch the
 // way a player does, then drive the throttle, boost and mute while reading the
-// master bus through window.__robotechAudio (src/ui/engineAudio.ts). Every
+// master bus through window.__robotechAudio (src/ui/engineAudio.ts). First it
+// waits for the intruder's flight sound (#145) and listens to that. Every
 // encoded loop, both codecs, is also decoded in a blank page. It catches
 // broken audio, never judges good audio; tools/release/audio-judge.ts says
 // what broken means.
@@ -28,6 +29,12 @@ const SETTLE_MS = 800;
 /** How long each phase is listened to. */
 const LISTEN_MS = 1000;
 const STEP_TIMEOUT_MS = 20_000;
+/**
+ * The intruder appears 12 s into free flight (core/mission/sequencer), about
+ * 500 m ahead. Room for a slow software renderer, whose game clock can run
+ * well behind the wall clock.
+ */
+const INTRUDER_TIMEOUT_MS = 60_000;
 
 /** What src/ui/engineAudio.ts puts on window; restated because tools have no DOM types. */
 interface Probe {
@@ -156,6 +163,21 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 		.catch(() => {});
 	const codec = (await probe('codec()')) as string | null;
 	await probe('level()'); // the first read makes the analyser; let it fill
+
+	// The intruder's flight sound (#145), through the same master bus, first:
+	// it plays from contact, and the check flies straight on, so afterwards
+	// the craft has long left it behind and it has faded out. About 500 m off,
+	// it sits near the idle engine's level, under full thrust and boost.
+	const contact = await page
+		.waitForFunction('(globalThis.__robotechAudio?.params()?.intruderGain ?? 0) > 1e-3', null, {
+			timeout: INTRUDER_TIMEOUT_MS
+		})
+		.then(
+			() => true,
+			() => false
+		);
+	const intruder = contact ? await listen(page, LISTEN_MS) : null;
+
 	const files = (await probe('files')) as Record<string, string> | undefined;
 
 	await throttleTo(page, 'up', '100%');
@@ -191,6 +213,7 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 		boost,
 		muted,
 		unmuted,
+		intruder,
 		files: files ? await decodeAll(page.context(), page.url(), files) : {},
 		loops: JSON.parse(await readFile(loopsFile, 'utf8')) as AudioMeasurements['loops']
 	};

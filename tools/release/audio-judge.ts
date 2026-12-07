@@ -18,6 +18,9 @@ export interface Params {
 	readonly jetRate: number;
 	readonly burnerGain: number;
 	readonly burnerRate: number;
+	/** The intruder's flight loop (#145). */
+	readonly intruderGain?: number;
+	readonly intruderPan?: number;
 }
 
 export interface Phase {
@@ -44,6 +47,11 @@ export interface AudioMeasurements {
 	readonly boost: Phase;
 	readonly muted: Phase;
 	readonly unmuted: Phase;
+	/**
+	 * The bus once the intruder's flight sound has started (#145): null if it
+	 * was waited for and never started, absent if it was not listened for.
+	 */
+	readonly intruder?: Phase | null;
 	/** Every encoded loop, decoded by the browser, by file name. */
 	readonly files: Readonly<Record<string, Decoded>>;
 	/** loops.json: where each loop sits in its file, in seconds. */
@@ -90,7 +98,14 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 	}
 	if (m.codec === null) problems.push('The engine loops never started playing');
 
-	const playing = { idle: m.idle, full: m.full, boost: m.boost, unmuted: m.unmuted };
+	if (m.intruder === null) problems.push("The intruder's flight sound never started");
+	const playing = {
+		idle: m.idle,
+		full: m.full,
+		boost: m.boost,
+		unmuted: m.unmuted,
+		...(m.intruder ? { intruder: m.intruder } : {})
+	};
 	for (const [name, { level }] of Object.entries({ ...playing, muted: m.muted })) {
 		if (!level.finite) problems.push(`${name}: the master bus carries NaN or infinite samples`);
 	}

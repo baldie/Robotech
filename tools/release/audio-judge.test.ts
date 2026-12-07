@@ -117,4 +117,23 @@ describe('judgeAudio', () => {
 			expect.stringMatching(/^afterburner_loop.ogg is 1.500 s, shorter/)
 		);
 	});
+
+	it('judges the intruder (#145) when it was listened for: it must sound, and not clip', () => {
+		const heard: Phase = {
+			level: { rms: 0.05, peak: 0.2, finite: true },
+			params: { ...params(0.18, 0.8), intruderGain: 0.1, intruderPan: 0.2 }
+		};
+		expect(judgeAudio({ ...measured, intruder: heard }).problems).toEqual([]);
+		expect(judgeAudio({ ...measured, intruder: null }).problems).toContainEqual(
+			expect.stringMatching(/intruder.*never/i)
+		);
+		const clipped = { ...heard, level: { ...heard.level, peak: 1.2 } };
+		expect(judgeAudio({ ...measured, intruder: clipped }).problems).toContainEqual(
+			expect.stringMatching(/^intruder: clips/)
+		);
+		const nan = { ...heard, level: { ...heard.level, finite: false } };
+		expect(judgeAudio({ ...measured, intruder: nan }).problems).toContainEqual(
+			expect.stringMatching(/^intruder: .*NaN/)
+		);
+	});
 });
