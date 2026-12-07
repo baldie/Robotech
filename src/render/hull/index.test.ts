@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { hullShader } from './index';
+import '@babylonjs/core/Shaders/pbr.fragment';
+import { ShaderStore } from '@babylonjs/core/Engines/shaderStore';
+import { ROUGHNESS_POINT, hullShader } from './index';
 import { HULLS } from './looks';
 
 describe('hullShader (#144)', () => {
@@ -25,5 +27,15 @@ describe('hullShader (#144)', () => {
 		expect(definitions).toContain('#if HULLACCENT == 1');
 		expect(definitions).toContain('const vec3 hullPaint[HULLPAINTS]');
 		expect(definitions).not.toContain('188');
+	});
+});
+
+describe('the roughness splice point', () => {
+	it('still matches the line in the Babylon PBR fragment shader', () => {
+		const source = ShaderStore.ShadersStore['pbrPixelShader'];
+		expect(source).toBeDefined();
+		// The plugin manager strips the leading '!' and reads the rest as a regex.
+		const point = new RegExp(ROUGHNESS_POINT.slice(1));
+		expect(source!.match(new RegExp(point, 'g'))).toHaveLength(1);
 	});
 });

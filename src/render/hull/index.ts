@@ -8,6 +8,10 @@
 // sets of seams across a slope). Every seam is box-filtered against the
 // pixel's footprint, and each layer fades to its average once its plates are
 // a few pixels across, so nothing shimmers or moirés kilometres out.
+//
+// The seams are laid out in world space (vPositionW), not on the model: they
+// assume the SDF-1 never moves or turns. If it ever does, project from the
+// mesh's local position instead, or the plating will slide across the hull.
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { MaterialDefines } from '@babylonjs/core/Materials/materialDefines';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
@@ -74,6 +78,15 @@ function layerCode(name: string, layer: SeamLayer | null): string {
 	}`;
 }
 
+/**
+ * Where the roughness variation is spliced into Babylon's PBR fragment shader:
+ * the line that reads roughness out of the reflectivity block. A regex, so a
+ * Babylon upgrade that rewrites that line drops the variation silently;
+ * index.test.ts checks it still matches.
+ */
+export const ROUGHNESS_POINT =
+	'!float microSurface=reflectivityOut\\.microSurface;float roughness=reflectivityOut\\.roughness;';
+
 /** The GLSL the plugin injects for one look; exported for the tests. */
 export function hullShader(look: HullLook): {
 	definitions: string;
@@ -114,11 +127,16 @@ float hullSheen = 0.0;
 	float t = clamp(dot(surfaceAlbedo - pa, ab) / max(dot(ab, ab), 1e-6), 0.0, 1.0);
 	float tw = max(fwidth(t), 1e-3);
 	vec3 snapped = mix(pa, pb, smoothstep(0.5 - tw, 0.5 + tw, t));
+#ifdef ALBEDO
 	// Up close a texel spans many pixels and the snapped edge shows the
 	// bilinear staircase of a 1,024 px mask; there the seams carry the
-	// detail, so the snap fades out once a texel is past about 6 px.
+	// detail, so the snap fades out as a texel grows from about 4 px across
+	// (0.25 texels per pixel, full snap) to about 12 px (0.08, none).
 	vec2 texels = fwidth(vAlbedoUV) * 1024.0;
 	surfaceAlbedo = mix(surfaceAlbedo, snapped, smoothstep(0.08, 0.25, max(texels.x, texels.y)));
+#else
+	surfaceAlbedo = snapped;
+#endif
 #endif
 	vec3 an = abs(vNormalW);
 	float sx = step(an.y, an.x) * step(an.z, an.x);
@@ -196,8 +214,7 @@ class HullDetailPlugin extends MaterialPluginBase {
 		return {
 			CUSTOM_FRAGMENT_DEFINITIONS: code.definitions,
 			CUSTOM_FRAGMENT_BEFORE_LIGHTS: code.beforeLights,
-			'!float microSurface=reflectivityOut\\.microSurface;float roughness=reflectivityOut\\.roughness;':
-				code.roughness
+			[ROUGHNESS_POINT]: code.roughness
 		};
 	}
 }
@@ -212,9 +229,12 @@ export function applyHull(meshes: readonly AbstractMesh[], look: HullLook): numb
 	for (const mesh of meshes) {
 		if (mesh.material instanceof PBRMaterial) materials.add(mesh.material);
 	}
-	// The slice drops the emissive maps (only cyan window lights, mostly black)
-	// but keeps the factor of 1 on 1007, 1008 and 1016: without the map those
-	// glow white all over, which is why the legs read as flat blown-out blocks.
+	// A material with an emissive factor but no emissive map glows evenly all
+	// over. The slice keeps the maps of 1007, 1008 and 1016 (black but for the
+	// cyan windows; tools/assets/config.ts), so they keep their factor and only
+	// the windows glow. Before #144 the maps were dropped and the factor kept,
+	// and the legs and bridge read as flat white blocks; this guards against
+	// that ever coming back.
 	for (const material of materials) {
 		if (!material.emissiveTexture) material.emissiveColor.set(0, 0, 0);
 	}

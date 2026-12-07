@@ -8,9 +8,10 @@
 // this touches assets/source: the detail is procedural, in world space, and
 // costs shader instructions, not textures or draw calls.
 //
-// Every look but 'off' also turns off the white glow the slice left on the
-// legs and bridge (index.ts applyHull): their emissive maps were dropped, the
-// factor of 1 was not.
+// The slice keeps the emissive maps of 1007, 1008 and 1016 (tools/assets/
+// config.ts), so only the cyan windows glow. Every look but 'off' also zeroes
+// the emissive factor of any hull material that has no map (index.ts
+// applyHull): before #144 the maps were dropped and the legs glowed white.
 //
 // A taste call (constitution §2: guess, ship reversibly, log it). `?hull=off`
 // is the hull before #144; the others are the candidates on its decision card.
