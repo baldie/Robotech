@@ -31,6 +31,7 @@ import { createTargetMarker } from './ui/hud/targetMarker';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { mountFps } from './ui/hud/fps';
+import { mountHandover } from './ui/hud/handover';
 import { createPadReplay } from './ui/hud/replay';
 import { introCamera, introEnabled, pickIntroTuning } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
@@ -55,6 +56,8 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const instruments = mountInstruments(document);
 const fps = mountFps(document, location.search);
+// The handover from the catapult to free flight (#180); ?cue= picks the cue.
+const handover = mountHandover(document, location.search);
 // Touch flight (#76): drag steers by default (#83 = B); ?touch=tilt for tilt.
 // Desktop (#123): W noses down, flight-stick style (#128). The settings menu's
 // invert toggles are stored; ?pitch= and ?wheel= (invert or normal) override
@@ -223,7 +226,10 @@ engine.runRenderLoop(() => {
 		(run.intro && introCamera(run.intro, rules.intro!)) ||
 		chaseCamera(pose, camera, dt, flightTuning.lag);
 	lean = stepLean(lean, run.roll, dt);
-	if (run.intro) overlay!.update(run.intro.phase, input.device);
+	if (run.intro) {
+		overlay!.update(run.intro.phase, input.device);
+		handover.update(run.intro.phase, dt);
+	}
 	game.mission.update(run.missionBefore, run.mission, alpha);
 	const thrust = runThrust(run, input.throttle);
 	engineSound.update(thrust, dt);

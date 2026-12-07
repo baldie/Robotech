@@ -370,6 +370,64 @@ nav button:focus-visible::before,
 	animation: ui-caret var(--ui-blink) steps(1, end) infinite;
 }
 
+/* The handover callout (#180): amber over the scene, so it carries the ink
+   outline, between two phosphor rules. It powers up with the HUD and steps out. */
+#handover {
+	color: var(--ui-amber);
+	font-size: var(--ui-step-2);
+	font-weight: var(--ui-weight);
+	text-transform: uppercase;
+	letter-spacing: 0.24em;
+	-webkit-text-stroke: 0.08em var(--ui-ink);
+	paint-order: stroke fill;
+	text-shadow: 0.06em 0.06em 0 var(--ui-ink);
+}
+#handover:not(:empty)::before,
+#handover:not(:empty)::after {
+	content: '';
+	width: 2.5rem;
+	height: var(--ui-line);
+	background: var(--ui-phos);
+	box-shadow: 0 0 0 var(--ui-ink-width) var(--ui-ink);
+}
+#handover:not(:empty) {
+	animation: ui-power 360ms both;
+}
+#handover.leaving {
+	animation: ui-power-off 240ms both;
+}
+
+/* Powering up on twos: three held steps, no ease and no blink. */
+@keyframes ui-power {
+	0% {
+		opacity: 0;
+		animation-timing-function: steps(1, end);
+	}
+	33% {
+		opacity: 0.35;
+		animation-timing-function: steps(1, end);
+	}
+	67% {
+		opacity: 0.7;
+		animation-timing-function: steps(1, end);
+	}
+	100% {
+		opacity: 1;
+	}
+}
+@keyframes ui-power-off {
+	0% {
+		opacity: 0.6;
+		animation-timing-function: steps(1, end);
+	}
+	50% {
+		opacity: 0.25;
+		animation-timing-function: steps(1, end);
+	}
+	100% {
+		opacity: 0;
+	}
+}
 @keyframes ui-on {
 	0% {
 		opacity: 0;
