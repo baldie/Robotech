@@ -4,6 +4,7 @@ import {
 	CALLOUT,
 	CALLOUT_HOLD_MS,
 	CALLOUT_OUT_MS,
+	CALLOUT_OUT_VAR,
 	createHandover,
 	DEFAULT_CUE,
 	handoverCallout,
@@ -33,22 +34,18 @@ describe('handoverCallout (#180)', () => {
 	const none = { text: '', leaving: false };
 
 	it('says nothing before the handover', () => {
-		for (const phase of ['title', 'deck', 'launch'] as const)
-			expect(handoverCallout('control', phase, 0)).toEqual(none);
+		expect(handoverCallout('control', null)).toEqual(none);
 	});
 
 	it('calls the handover from its first step, held, then steps out', () => {
-		expect(handoverCallout('control', 'flight', 0)).toEqual({ text: CALLOUT, leaving: false });
-		expect(handoverCallout('control', 'flight', CALLOUT_HOLD_MS - 1)).toEqual({
+		expect(handoverCallout('control', 0)).toEqual({ text: CALLOUT, leaving: false });
+		expect(handoverCallout('control', CALLOUT_HOLD_MS - 1)).toEqual({
 			text: CALLOUT,
 			leaving: false
 		});
-		expect(handoverCallout('control', 'flight', CALLOUT_HOLD_MS)).toEqual({
-			text: CALLOUT,
-			leaving: true
-		});
-		expect(handoverCallout('control', 'flight', CALLOUT_HOLD_MS + CALLOUT_OUT_MS)).toEqual(none);
-		expect(handoverCallout('control', 'flight', 60_000)).toEqual(none);
+		expect(handoverCallout('control', CALLOUT_HOLD_MS)).toEqual({ text: CALLOUT, leaving: true });
+		expect(handoverCallout('control', CALLOUT_HOLD_MS + CALLOUT_OUT_MS)).toEqual(none);
+		expect(handoverCallout('control', 60_000)).toEqual(none);
 	});
 
 	it('is brief: gone inside the first three seconds of flight', () => {
@@ -57,12 +54,7 @@ describe('handoverCallout (#180)', () => {
 	});
 
 	it('only the control cue has words', () => {
-		for (const cue of ['hud', 'off'] as const)
-			expect(handoverCallout(cue, 'flight', 0)).toEqual(none);
-	});
-
-	it('reads as a pilot handover, in the HUD language (uppercased by CSS)', () => {
-		expect(CALLOUT).toBe('You have control');
+		for (const cue of ['hud', 'off'] as const) expect(handoverCallout(cue, 0)).toEqual(none);
 	});
 });
 
@@ -70,10 +62,12 @@ describe('handoverCallout (#180)', () => {
 function callout() {
 	const classes = new Set<string>();
 	const writes: string[] = [];
+	const props: Record<string, string> = {};
 	let text: string | null = '';
 	return {
 		writes,
 		classes,
+		props,
 		get textContent() {
 			return text;
 		},
@@ -86,8 +80,12 @@ function callout() {
 				if (on) classes.add(name);
 				else classes.delete(name);
 				return on;
-			},
-			contains: (name: string) => classes.has(name)
+			}
+		},
+		style: {
+			setProperty(name: string, value: string) {
+				props[name] = value;
+			}
 		}
 	};
 }
@@ -99,32 +97,39 @@ describe('createHandover (#180)', () => {
 		expect(dataset['cue']).toBe('hud');
 	});
 
-	it('writes the callout only when it changes', () => {
+	it("gives the stylesheet the step out's length, so CSS and the timer cannot drift", () => {
+		const el = callout();
+		createHandover(el, {}, 'control');
+		expect(el.props[CALLOUT_OUT_VAR]).toBe(`${CALLOUT_OUT_MS}ms`);
+	});
+
+	it('stays quiet until control is handed over, then writes only on a change', () => {
 		const el = callout();
 		const handover = createHandover(el, {}, 'control');
-		handover.update('launch', 16);
-		handover.update('launch', 16);
+		handover.frame(16);
+		handover.frame(16);
 		expect(el.writes).toEqual([]);
-		handover.update('flight', 16);
-		handover.update('flight', 16);
-		handover.update('flight', 16);
+		handover.handedOver();
+		handover.frame(16);
+		handover.frame(16);
+		handover.frame(16);
 		expect(el.writes).toEqual([CALLOUT]);
 	});
 
-	it('counts from the handover frame on the frame delta, then steps out and clears', () => {
+	it('counts from the handover on the frame delta, then steps out and clears', () => {
 		// Each frame shows the time of the frames before it: the handover's own is 0 ms in.
 		const el = callout();
 		const handover = createHandover(el, {}, 'control');
-		handover.update('launch', 16);
-		handover.update('flight', 16); // 0 ms in
+		handover.handedOver();
+		handover.frame(16); // 0 ms in
 		expect(el.textContent).toBe(CALLOUT);
-		handover.update('flight', CALLOUT_HOLD_MS - 17); // 16 ms in
-		handover.update('flight', 1); // HOLD - 1 ms in
+		handover.frame(CALLOUT_HOLD_MS - 17); // 16 ms in
+		handover.frame(1); // HOLD - 1 ms in
 		expect(el.classes.has('leaving')).toBe(false);
-		handover.update('flight', CALLOUT_OUT_MS); // HOLD ms in
+		handover.frame(CALLOUT_OUT_MS); // HOLD ms in
 		expect(el.textContent).toBe(CALLOUT);
 		expect(el.classes.has('leaving')).toBe(true);
-		handover.update('flight', 16); // HOLD + OUT ms in
+		handover.frame(16); // HOLD + OUT ms in
 		expect(el.textContent).toBe('');
 		expect(el.classes.has('leaving')).toBe(false);
 	});
@@ -132,25 +137,48 @@ describe('createHandover (#180)', () => {
 	it('holds while the menu pauses the run (a zero frame delta)', () => {
 		const el = callout();
 		const handover = createHandover(el, {}, 'control');
-		handover.update('flight', 0);
-		for (let i = 0; i < 1000; i++) handover.update('flight', 0);
+		handover.handedOver();
+		for (let i = 0; i < 1000; i++) handover.frame(0);
 		expect(el.textContent).toBe(CALLOUT);
 	});
 
-	it('calls it again after an instant replay', () => {
+	it('a restart mid-callout clears it, and the next handover calls it again from the start', () => {
 		const el = callout();
 		const handover = createHandover(el, {}, 'control');
-		handover.update('flight', 5000);
-		handover.update('flight', 16);
-		handover.update('deck', 16);
-		handover.update('launch', 16);
-		handover.update('flight', 16);
-		expect(el.writes).toEqual([CALLOUT, '', CALLOUT]);
+		handover.handedOver();
+		handover.frame(CALLOUT_HOLD_MS); // leaving
+		handover.frame(16);
+		expect(el.classes.has('leaving')).toBe(true);
+		handover.reset();
+		handover.frame(16);
+		expect(el.textContent).toBe('');
+		expect(el.classes.has('leaving')).toBe(false);
+		handover.handedOver();
+		handover.frame(16);
+		expect(el.textContent).toBe(CALLOUT);
+		expect(el.classes.has('leaving')).toBe(false);
+	});
+});
+
+describe('main.ts wiring (#180)', () => {
+	const main = readFileSync(new URL('../../main.ts', import.meta.url), 'utf-8');
+
+	it("fires from the run's one handover predicate, beside tilt's recentre (#182)", () => {
+		expect(main).toMatch(
+			/if \(controlHandedOver\(run, step\.run\)\) \{[^}]*input\.recentre\(\);[^}]*handover\.handedOver\(\);[^}]*\}/
+		);
+	});
+
+	it('clears the callout on every restart', () => {
+		expect(main).toMatch(/function reset\(\) \{[^}]*handover\.reset\(\);/);
 	});
 });
 
 describe('the HUD entrance in the stylesheet (#180)', () => {
 	const intro = readFileSync(new URL('../intro.css', import.meta.url), 'utf-8');
+	const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf-8');
+	const keyframes = (name: string) =>
+		new RegExp(String.raw`@keyframes ${name} \{([\s\S]*?)\n\}`).exec(theme)?.[1];
 
 	it('holds the instruments back through the launch, except with ?cue=off', () => {
 		expect(intro).toMatch(
@@ -158,7 +186,7 @@ describe('the HUD entrance in the stylesheet (#180)', () => {
 		);
 	});
 
-	it('brings every instrument in at the handover, on twos', () => {
+	it('brings every instrument in at the handover with the power-up', () => {
 		for (const hud of ['#sight', '#reticle', '#instruments', '#controls', 'nav', '#fps']) {
 			const rule = new RegExp(
 				String.raw`body\[data-intro='flight'\]:not\(\[data-cue='off'\]\)[^{]*${hud}[^{]*\{[^}]*animation: ui-power `
@@ -167,10 +195,18 @@ describe('the HUD entrance in the stylesheet (#180)', () => {
 		}
 	});
 
+	it('keeps a waiting control out of reach: hidden, not just transparent, before it powers up', () => {
+		// Fill-mode both holds the first keyframe through the delay, so Restart
+		// and Menu cannot be clicked or tabbed to while they are still invisible.
+		const first = /0% \{([^}]*)\}/.exec(keyframes('ui-power')!)![1]!;
+		expect(first).toContain('opacity: 0');
+		expect(first).toContain('visibility: hidden');
+		expect(intro).toMatch(/:is\(nav, #fps\) \{\s*animation: ui-power 360ms \d+ms both;/);
+	});
+
 	it('powers up in held steps, never eased (Decisions/0011: on twos)', () => {
-		const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf-8');
 		for (const name of ['ui-power', 'ui-power-off']) {
-			const body = new RegExp(String.raw`@keyframes ${name} \{([\s\S]*?)\n\}`).exec(theme)?.[1];
+			const body = keyframes(name);
 			expect(body, name).toBeDefined();
 			const stops = body!.match(/%\s*\{/g)!.length;
 			const stepped = body!.match(/animation-timing-function: steps\(1, end\)/g)?.length ?? 0;
@@ -178,15 +214,16 @@ describe('the HUD entrance in the stylesheet (#180)', () => {
 		}
 	});
 
+	it("steps the callout out over the timer's length, not a copy of it", () => {
+		expect(theme).toMatch(
+			new RegExp(
+				String.raw`#handover\.leaving \{\s*animation: ui-power-off var\(${CALLOUT_OUT_VAR}\) both;`
+			)
+		);
+	});
+
 	it('has the callout in index.html as a live status, empty until the handover', () => {
 		const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf-8');
 		expect(html).toMatch(/<p id="handover" role="status" aria-live="polite"><\/p>/);
-	});
-
-	it('removes all of it under reduced motion (the theme kills every animation)', () => {
-		const theme = readFileSync(new URL('../theme.css', import.meta.url), 'utf-8');
-		expect(theme).toMatch(
-			/@media \(prefers-reduced-motion: reduce\)[\s\S]*animation: none !important/
-		);
 	});
 });

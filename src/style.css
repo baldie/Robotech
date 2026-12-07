@@ -237,6 +237,10 @@ nav,
 #settings .settings-about {
 	margin: var(--ui-space-1) 0 0;
 }
+/* The tilt switch shows on touch screens only (#182). */
+#settings section > [hidden] {
+	display: none;
+}
 #controls-list {
 	width: 100%;
 	border-collapse: collapse;

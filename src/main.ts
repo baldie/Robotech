@@ -11,6 +11,7 @@ import { leanOrientation, stepLean } from './core/camera/roll';
 import {
 	canReplay,
 	catapultFired,
+	controlHandedOver,
 	createRun,
 	msSinceEnd,
 	runThrust,
@@ -20,6 +21,7 @@ import {
 	type RunRules
 } from './core/run';
 import { createFlightInput } from './render/devices/flightInput';
+import { isPhone } from './render/devices/phone';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { startMusic } from './ui/music';
@@ -38,7 +40,6 @@ import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
-import { touchScheme } from './core/input/touch';
 import {
 	browserStore,
 	effectivePrefs,
@@ -48,6 +49,7 @@ import {
 } from './core/input/prefs';
 import { KEYS } from './core/input/bindings';
 import { createSettingsMenu } from './ui/settings/menu';
+import { applyPrefs } from './ui/settings/applyPrefs';
 import { menuMayOpen } from './ui/settings/controller';
 
 removeCdnDependencies();
@@ -58,30 +60,35 @@ const instruments = mountInstruments(document);
 const fps = mountFps(document, location.search);
 // The handover from the catapult to free flight (#180); ?cue= picks the cue.
 const handover = mountHandover(document, location.search);
-// Touch flight (#76): drag steers by default (#83 = B); ?touch=tilt for tilt.
+// Touch flight (#76): tilt steers by default on phones and tablets, the
+// touch-first devices isPhone() matches (#182), and drag elsewhere;
+// the menu's switch stores the player's pick, and ?touch=tilt|drag forces it.
 // Desktop (#123): W noses down, flight-stick style (#128). The settings menu's
 // invert toggles are stored; ?pitch= and ?wheel= (invert or normal) override
 // them for the visit without being stored.
 const savedPrefs = loadSaved(browserStore());
 const prefOverrides = urlOverrides(location.search);
+const prefDefaults = { tilt: isPhone() };
+const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
 const input = createFlightInput(canvas, {
-	scheme: touchScheme(location.search),
-	...effectivePrefs(savedPrefs, prefOverrides)
+	...startPrefs,
+	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(location.search);
 const engineSound = createEngineAudio(location.search);
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(location.search);
-const playMusic = startMusic(music, { onLaunch: intro, sfx: engineSound });
+const soundtrack = startMusic(music, { onLaunch: intro, sfx: engineSound });
 // A click on the overlay moves focus to <body>; flight keys listen on the
 // canvas, so hand focus back as the craft launches (#66 review).
 const overlay = intro
 	? createIntroOverlay(
 			() => {
-				playMusic();
+				soundtrack.play();
 				canvas.focus({ preventScroll: true });
-				// The launch tap is the gesture iOS needs for motion, and tilt's centre.
+				// The launch tap is the gesture iOS needs for motion. Tilt centres here
+				// for now, and again when the craft leaves the catapult (#182).
 				input.calibrate();
 			},
 			input.device,
@@ -147,6 +154,9 @@ function reset() {
 	accumulator = createAccumulator();
 	input.reset();
 	graze.reset();
+	handover.reset();
+	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
+	soundtrack.restart();
 	discardDelta = true;
 }
 document.querySelector('#reset')!.addEventListener('click', () => {
@@ -171,11 +181,12 @@ let paused = false;
 const menu = createSettingsMenu({
 	saved: savedPrefs,
 	overrides: prefOverrides,
-	onPrefs(effective, saved) {
-		input.setInvert(effective);
-		savePrefs(browserStore(), saved);
-	},
+	defaults: prefDefaults,
+	// The switch's click is a gesture: turning tilt on may ask iOS for motion (#182).
+	onPrefs: applyPrefs(input, (saved) => savePrefs(browserStore(), saved)),
 	scheme: () => input.touchScheme,
+	touch: () => isPhone() || input.device === 'touch',
+	tiltUnavailable: () => input.tiltUnavailable,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	onOpen() {
 		paused = true;
@@ -184,6 +195,8 @@ const menu = createSettingsMenu({
 	onClose() {
 		paused = false;
 		suspend();
+		// Resuming hands control back: tilt centres on the device as it is held now.
+		input.recentre();
 		// Flight keys listen on the canvas (flightInput.ts), and focus left in the
 		// closed dialog would leave W/S and the arrows dead until a click.
 		canvas.focus({ preventScroll: true });
@@ -215,6 +228,12 @@ engine.runRenderLoop(() => {
 		const step = stepRun(run, runInput, rules);
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
 		if (catapultFired(run, step.run)) engineSound.catapult();
+		// Control is the player's now: tilt's neutral is how they hold the device
+		// (#182), and the HUD calls it (#180).
+		if (controlHandedOver(run, step.run)) {
+			input.recentre();
+			handover.handedOver();
+		}
 		run = step.run;
 		if (step.contact) graze.contact(step.contact);
 	}
@@ -226,10 +245,8 @@ engine.runRenderLoop(() => {
 		(run.intro && introCamera(run.intro, rules.intro!)) ||
 		chaseCamera(pose, camera, dt, flightTuning.lag);
 	lean = stepLean(lean, run.roll, dt);
-	if (run.intro) {
-		overlay!.update(run.intro.phase, input.device);
-		handover.update(run.intro.phase, dt);
-	}
+	if (run.intro) overlay!.update(run.intro.phase, input.device);
+	handover.frame(dt);
 	game.mission.update(run.missionBefore, run.mission, alpha);
 	const thrust = runThrust(run, input.throttle);
 	engineSound.update(thrust, dt);
@@ -250,6 +267,7 @@ engine.runRenderLoop(() => {
 		throttle: input.throttle,
 		device: input.device,
 		scheme: input.touchScheme,
+		tiltUnavailable: input.tiltUnavailable,
 		reticle: input.reticle
 	});
 	// The raw delta, not the game's: a paused menu still draws frames (#167).

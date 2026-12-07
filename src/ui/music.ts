@@ -12,10 +12,22 @@ import type { Sfx } from './engineAudio';
  * `sfx` (the engine sound, #92) starts on the same gesture and follows the
  * same mute button.
  */
+export interface Music {
+	/** Start the music; call it from inside a user gesture (see above). */
+	play(): void;
+	/**
+	 * A restart or replay (#181): the music starts over from the top, as on a
+	 * launch. It only rewinds: mute stays as the player left it, the engine
+	 * (and its hidden-tab suspend) is untouched, and music still waiting for a
+	 * gesture still waits, so it starts from the top when it gets one.
+	 */
+	restart(): void;
+}
+
 export function startMusic(
 	button: HTMLButtonElement,
 	{ onLaunch = false, sfx }: { onLaunch?: boolean; sfx: Sfx }
-): () => void {
+): Music {
 	const music = new Audio();
 	music.src = music.canPlayType('audio/ogg; codecs="vorbis"') ? ogg : aac;
 	music.loop = true;
@@ -71,5 +83,9 @@ export function startMusic(
 		button.textContent = music.muted ? 'Unmute sound' : 'Mute sound';
 	});
 	if (!onLaunch) play();
-	return play;
+	function restart() {
+		if (musicBroken) return;
+		music.currentTime = 0;
+	}
+	return { play, restart };
 }

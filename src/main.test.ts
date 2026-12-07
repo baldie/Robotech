@@ -82,11 +82,13 @@ describe('launching by click', () => {
 });
 
 describe('touch flight (#76)', () => {
-	it('picks the scheme from ?touch= and builds input before the launch overlay needs it', () => {
-		expect(source).toContain('scheme: touchScheme(location.search)');
+	it('picks the scheme from the prefs and builds input before the launch overlay needs it', () => {
+		// #182: tilt by default on phones and tablets; a stored pick or ?touch= wins (prefs.ts).
+		expect(source).toContain('const prefDefaults = { tilt: isPhone() }');
+		expect(source).toContain("scheme: startPrefs.tilt ? 'tilt' : 'drag'");
 		// #128: stored invert settings, with ?pitch=invert and ?wheel=invert on top (prefs.ts).
 		// Stored and link settings stay apart (#131 review): only the saved ones are stored.
-		expect(source).toContain('...effectivePrefs(savedPrefs, prefOverrides)');
+		expect(source).toContain('effectivePrefs(savedPrefs, prefOverrides, prefDefaults)');
 		expect(source).toContain('savePrefs(browserStore(), saved)');
 		expect(source.indexOf('loadSaved(')).toBeLessThan(source.indexOf('createFlightInput('));
 		expect(source.indexOf('createFlightInput(')).toBeLessThan(
@@ -97,6 +99,20 @@ describe('touch flight (#76)', () => {
 	it('calibrates tilt, and asks iOS for motion, inside the launch gesture', () => {
 		const start = source.indexOf('createIntroOverlay(');
 		expect(source.slice(start, source.indexOf(': null', start))).toContain('input.calibrate()');
+	});
+
+	it('centres tilt when control is handed over, and when the menu resumes (#182)', () => {
+		// The handover itself is controlHandedOver's test (core/run.test.ts).
+		expect(source).toMatch(
+			/if \(controlHandedOver\(run, step\.run\)\) \{[^}]*input\.recentre\(\);[^}]*\}/
+		);
+		expect(source).toMatch(/onClose\(\) \{[^}]*input\.recentre\(\);[^}]*\}/);
+	});
+
+	it('hands the menu switch to applyPrefs (#182; behaviour in applyPrefs.test.ts)', () => {
+		expect(source).toContain(
+			'onPrefs: applyPrefs(input, (saved) => savePrefs(browserStore(), saved))'
+		);
 	});
 });
 
