@@ -4,7 +4,7 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0/index.js';
-import { GAME_MODELS, GAME_VARIANT, modelRoot } from './gameAssets';
+import { CARRIER_MODEL, GAME_MODELS, GAME_VARIANT, modelRoot } from './gameAssets';
 import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
@@ -22,11 +22,11 @@ import { pickLighting, pickShadows } from './lighting/looks';
 import { createExhaust } from './exhaust';
 import { createShimmer } from './exhaust/shimmer';
 import { pickBurner } from '../core/exhaust/plume';
-import { VERITECH_NOZZLES } from '../core/exhaust/nozzles';
 import { shimmerAllowed } from '../core/exhaust/shimmer';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../core/camera/chase';
+import { CRAFTS, PLAYER_CRAFT } from '../core/craft';
 import type { FlightState } from '../core/flight/model';
 import { CAMERA_NEAR, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
 
@@ -137,22 +137,26 @@ export async function createScene(
 	// Bake the sky while the models download: it is synchronous main-thread work.
 	createStars(scene);
 	createBattle(scene, pickBattle(search));
-	const [hero, carrier] = await loading;
+	const results = await loading;
+	const loaded = (id: string) => results[models.indexOf(id)]!;
+	const craft = CRAFTS[PLAYER_CRAFT];
+	const hero = loaded(craft.model);
+	const carrier = loaded(CARRIER_MODEL);
+	// The model and its plumes hang off one node that turns the model into flight.
+	const aircraftHeading = new TransformNode('Aircraft alignment', scene);
+	aircraftHeading.parent = fighter;
+	const { x, y, z, w } = craft.alignment;
+	aircraftHeading.rotationQuaternion = new Quaternion(x, y, z, w);
 	const burner = exhaust.look
-		? exhaust.craft('Veritech', fighter, VERITECH_NOZZLES, exhaust.look.veritech)
+		? exhaust.craft(PLAYER_CRAFT, aircraftHeading, craft.nozzles, exhaust.look[PLAYER_CRAFT])
 		: null;
 	if (shimmerAllowed({ lowPower, burners: !!exhaust.look, search })) {
 		createShimmer(scene, camera, exhaust.burners);
 	}
-	tagWorld([...hero!.meshes, ...carrier!.meshes]);
-	lighting.shade([...hero!.meshes, ...carrier!.meshes]);
-	const aircraft = hero!.meshes[0]!;
-	// The authored fighter faces -Z in the loaded scene; flight advances along +Z.
-	const aircraftHeading = new TransformNode('Aircraft alignment', scene);
-	aircraftHeading.parent = fighter;
-	aircraftHeading.rotation.y = Math.PI;
-	aircraft.parent = aircraftHeading;
-	const ship = carrier!.meshes[0]!;
+	tagWorld([...hero.meshes, ...carrier.meshes]);
+	lighting.shade([...hero.meshes, ...carrier.meshes]);
+	hero.meshes[0]!.parent = aircraftHeading;
+	const ship = carrier.meshes[0]!;
 	// 5x its canon size (#96; src/core/sdf1.ts). Multiplied in, not set: the
 	// glTF root already carries the loader's handedness flip in its scaling.
 	ship.position.set(SDF1_POSITION.x, SDF1_POSITION.y, SDF1_POSITION.z);
@@ -160,7 +164,7 @@ export async function createScene(
 	// The slice keeps the hull albedo but drops its metallic/roughness maps.
 	// Source maps have zero metal except a few details on 1016, and mean
 	// roughness between 0.29 and 0.38. Restore those ranges for painted armor.
-	for (const mesh of carrier!.meshes) {
+	for (const mesh of carrier.meshes) {
 		const material = mesh.material;
 		if (material instanceof PBRMaterial && !material.metallicTexture) {
 			material.metallic = material.name === '1016' ? 0.067 : 0;
@@ -168,7 +172,7 @@ export async function createScene(
 		}
 	}
 	// Seams, plate tone and crisp paint (#144; `?hull=off` for the bare hull).
-	applyHull(carrier!.meshes, hullForDevice(pickHull(search), lowPower));
+	applyHull(carrier.meshes, hullForDevice(pickHull(search), lowPower));
 
 	return {
 		scene,

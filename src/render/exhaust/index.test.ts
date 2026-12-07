@@ -6,7 +6,7 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, expect, it, vi } from 'vitest';
-import { QUADRONO_NOZZLES } from '../../core/exhaust/nozzles';
+import { CRAFTS } from '../../core/craft';
 import { BURNER } from '../../core/exhaust/plume';
 import { createExhaust } from './index';
 
@@ -19,7 +19,12 @@ it('compiles a plume shader when the burner is built, so the first frame it show
 	try {
 		const exhaust = createExhaust(scene, BURNER);
 		const parent = new TransformNode('pivot', scene);
-		const burner = exhaust.craft('Intruder', parent, QUADRONO_NOZZLES, exhaust.look!.quadrono);
+		const burner = exhaust.craft(
+			'Intruder',
+			parent,
+			CRAFTS.quadrono.nozzles,
+			exhaust.look!.quadrono
+		);
 		expect(compile).toHaveBeenCalledWith(burner.mesh);
 		await expect(burner.compiled).resolves.toBeUndefined();
 	} finally {
@@ -36,7 +41,7 @@ it('hands the material one shape table and updates it in place, so a frame alloc
 	try {
 		const exhaust = createExhaust(scene, BURNER);
 		const parent = new TransformNode('pivot', scene);
-		const burner = exhaust.craft('Veritech', parent, QUADRONO_NOZZLES, BURNER.veritech);
+		const burner = exhaust.craft('Veritech', parent, CRAFTS.quadrono.nozzles, BURNER.veritech);
 		new FreeCamera('eye', new Vector3(0, 0, -30), scene);
 		scene.render();
 		scene.render();
