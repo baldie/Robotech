@@ -103,7 +103,9 @@ describe('touch flight (#76)', () => {
 
 	it('centres tilt when control is handed over, and when the menu resumes (#182)', () => {
 		// The handover itself is controlHandedOver's test (core/run.test.ts).
-		expect(source).toContain('if (controlHandedOver(run, step.run)) input.recentre();');
+		expect(source).toMatch(
+			/if \(controlHandedOver\(run, step\.run\)\) \{[^}]*input\.recentre\(\);[^}]*\}/
+		);
 		expect(source).toMatch(/onClose\(\) \{[^}]*input\.recentre\(\);[^}]*\}/);
 	});
 
