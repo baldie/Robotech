@@ -1,7 +1,8 @@
 // The audio smoke check (#109): load a build in headless Chromium, launch the
 // way a player does, then drive the throttle, boost and mute while reading the
-// master bus through window.__robotechAudio (src/ui/engineAudio.ts). First it
-// waits for the intruder's flight sound (#145) and listens to that. Every
+// master bus through window.__robotechAudio (src/ui/engineAudio.ts). A second
+// page, loaded with ?engine=off, waits for the intruder's flight sound (#145)
+// and listens to it alone. Every
 // encoded loop, both codecs, is also decoded in a blank page. It catches
 // broken audio, never judges good audio; tools/release/audio-judge.ts says
 // what broken means.
@@ -15,6 +16,7 @@ import { chromium, type BrowserContext, type Page } from 'playwright';
 import { serveDir } from '../visual/serve.ts';
 import { CHROMIUM_ARGS } from './boot-check.ts';
 import {
+	intruderUrl,
 	judgeAudio,
 	type AudioMeasurements,
 	type Decoded,
@@ -164,20 +166,6 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 	const codec = (await probe('codec()')) as string | null;
 	await probe('level()'); // the first read makes the analyser; let it fill
 
-	// The intruder's flight sound (#145), through the same master bus, first:
-	// it plays from contact, and the check flies straight on, so afterwards
-	// the craft has long left it behind and it has faded out. About 500 m off,
-	// it sits near the idle engine's level, under full thrust and boost.
-	const contact = await page
-		.waitForFunction('(globalThis.__robotechAudio?.params()?.intruderGain ?? 0) > 1e-3', null, {
-			timeout: INTRUDER_TIMEOUT_MS
-		})
-		.then(
-			() => true,
-			() => false
-		);
-	const intruder = contact ? await listen(page, LISTEN_MS) : null;
-
 	const files = (await probe('files')) as Record<string, string> | undefined;
 
 	await throttleTo(page, 'up', '100%');
@@ -213,7 +201,6 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 		boost,
 		muted,
 		unmuted,
-		intruder,
 		files: files ? await decodeAll(page.context(), page.url(), files) : {},
 		loops: JSON.parse(await readFile(loopsFile, 'utf8')) as AudioMeasurements['loops']
 	};
@@ -229,13 +216,48 @@ export type AudioResult =
 			measurements?: AudioMeasurements;
 	  };
 
-/** Runs the check on a page in free flight; times itself, so the cost stays visible. */
-export async function audioCheck(page: Page): Promise<AudioResult> {
+/**
+ * Waits on a page in free flight for the intruder's sound to start (contact),
+ * then listens; null if it never does.
+ */
+export async function measureIntruder(page: Page): Promise<Phase | null> {
+	// Tap the bus before contact, as measureAudio does before its first phase:
+	// an analyser first made once the loop is already up read silence here.
+	await probeLevel(page);
+	const contact = await page
+		.waitForFunction('(globalThis.__robotechAudio?.params()?.intruderGain ?? 0) > 1e-3', null, {
+			timeout: INTRUDER_TIMEOUT_MS
+		})
+		.then(
+			() => true,
+			() => false
+		);
+	if (!contact) return null;
+	await page.waitForTimeout(SETTLE_MS / 4);
+	return listen(page, LISTEN_MS);
+}
+
+const probeLevel = (page: Page) => page.evaluate('globalThis.__robotechAudio?.level()');
+
+/**
+ * Runs the check on a page in free flight; times itself, so the cost stays
+ * visible. `openIntruder`, when given, launches a second page with the engine
+ * off (see intruderUrl). It is opened after the engine is measured, never
+ * alongside: the intruder must be caught at contact, before a craft flying
+ * straight on leaves it behind, and two pages would compete for focus.
+ */
+export async function audioCheck(
+	page: Page,
+	openIntruder?: () => Promise<Page>
+): Promise<AudioResult> {
 	const started = Date.now();
 	if (!(await page.evaluate('!!globalThis.__robotechAudio'))) {
 		return { ok: false, reason: 'The build exposes no window.__robotechAudio', problems: [] };
 	}
-	const measurements = await measureAudio(page);
+	const measurements: AudioMeasurements = {
+		...(await measureAudio(page)),
+		...(openIntruder ? { intruder: await measureIntruder(await openIntruder()) } : {})
+	};
 	const { problems, notes } = judgeAudio(measurements);
 	const ms = Date.now() - started;
 	return problems.length
@@ -267,8 +289,20 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	try {
 		const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
 		const page = await context.newPage();
-		await launch(page, given ?? served!.url + arg);
-		result = await audioCheck(page);
+		const url = given ?? served!.url + arg;
+		await launch(page, url);
+		const alone = intruderUrl(url);
+		result = await audioCheck(
+			page,
+			alone
+				? async () => {
+						await page.close();
+						const second = await context.newPage();
+						await launch(second, alone);
+						return second;
+					}
+				: undefined
+		);
 	} catch (e) {
 		result = { ok: false, reason: (e as Error).message.split('\n')[0]!, problems: [] };
 	} finally {

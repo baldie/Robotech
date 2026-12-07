@@ -437,8 +437,12 @@ describe('the intruder flight sound (#145)', () => {
 		await settle();
 		audio.intruder({ gain: 0.3, pan: 0 });
 		const calls = vi.spyOn(nodes().intruder.gain, 'setTargetAtTime');
+		const panCalls = vi.spyOn(nodes().pan.pan, 'setTargetAtTime');
 		for (let i = 0; i < 10; i++) audio.intruder({ gain: 0.3, pan: 0 });
 		expect(calls).not.toHaveBeenCalled();
+		expect(panCalls).not.toHaveBeenCalled();
+		audio.intruder({ gain: 0.3, pan: 0.5 });
+		expect(panCalls).toHaveBeenCalledTimes(1);
 	});
 
 	it('scales by ?intruder=<dB> and is never loaded with ?intruder=off', async () => {
@@ -452,6 +456,27 @@ describe('the intruder flight sound (#145)', () => {
 		off.audio.resume();
 		await settle();
 		expect(off.ctx().sources).toHaveLength(2);
+	});
+
+	it('leaves the engine playing when the intruder file will not decode in either codec', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { audio, ctx, nodes, probe } = setup();
+		FakeContext.refuse = ['meltrandi'];
+		audio.resume();
+		await settle();
+		await settle();
+		const { jetSource, burnerSource, intruderSource } = nodes();
+		expect(jetSource).toBeDefined();
+		expect(burnerSource).toBeDefined();
+		expect(intruderSource).toBeUndefined();
+		expect(ctx().sources).toHaveLength(2);
+		expect(probe().codec()).toBe('ogg');
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(String(warn.mock.calls[0]![0])).toContain('meltrandi_flight_loop');
+		expect(String(warn.mock.calls[0]![0])).not.toContain('jet_engine_loop');
+		// A voice for a loop that is not there sets nothing and throws nothing.
+		expect(() => audio.intruder({ gain: 0.5, pan: 0 })).not.toThrow();
+		expect(nodes().intruder.gain.target).toBeNull();
 	});
 
 	it('still plays with the engine off', async () => {

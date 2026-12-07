@@ -103,13 +103,24 @@ const silent: EngineAudio = { resume() {}, setMuted() {}, update() {}, intruder(
 
 /** A looped file and where its loop sits (loops.json). */
 interface Layer {
+	readonly name: string;
 	readonly ogg: string;
 	readonly aac: string;
 	readonly at: { readonly start: number; readonly end: number };
 }
-const JET: Layer = { ogg: jetOgg, aac: jetAac, at: loops.jet_engine_loop };
-const BURNER: Layer = { ogg: burnerOgg, aac: burnerAac, at: loops.afterburner_loop };
-const INTRUDER: Layer = { ogg: intruderOgg, aac: intruderAac, at: loops.meltrandi_flight_loop };
+const JET: Layer = { name: 'jet_engine_loop', ogg: jetOgg, aac: jetAac, at: loops.jet_engine_loop };
+const BURNER: Layer = {
+	name: 'afterburner_loop',
+	ogg: burnerOgg,
+	aac: burnerAac,
+	at: loops.afterburner_loop
+};
+const INTRUDER: Layer = {
+	name: 'meltrandi_flight_loop',
+	ogg: intruderOgg,
+	aac: intruderAac,
+	at: loops.meltrandi_flight_loop
+};
 
 /**
  * The player's engine sound (#92): the jet loop, pitched and levelled by
@@ -133,10 +144,9 @@ export function createEngineAudio(
 		...(level === null ? [] : [JET, BURNER]),
 		...(intruderLevel === null ? [] : [INTRUDER])
 	];
-	const fetchAll = (vorbis: boolean) =>
-		Promise.all(layers.map((layer) => load(vorbis ? layer.ogg : layer.aac)));
-	const files = fetchAll(ogg);
-	files.catch(() => {}); // reported once the graph is built
+	const fetchLayer = (layer: Layer, vorbis: boolean) => load(vorbis ? layer.ogg : layer.aac);
+	const files = layers.map((layer) => fetchLayer(layer, ogg));
+	for (const file of files) file.catch(() => {}); // reported once the graph is built
 	let ctx: AudioContext | null = null;
 	let graph: {
 		master: GainNode;
@@ -145,8 +155,9 @@ export function createEngineAudio(
 		intruder: GainNode;
 		pan: StereoPannerNode | null;
 	} | null = null;
-	let jetRate: AudioParam | null = null;
-	let burnerRate: AudioParam | null = null;
+	/** Each layer's playbackRate, once its loop plays. */
+	const rates = new Map<Layer, AudioParam>();
+	const rate = (layer: Layer) => rates.get(layer) ?? null;
 	/** The intruder's voice as last given, and as last applied (null before the loops play). */
 	let voice: IntruderVoice = { gain: 0, pan: 0 };
 	let voiced: IntruderVoice | null = null;
@@ -193,27 +204,41 @@ export function createEngineAudio(
 			pan.connect(master);
 		} else intruder.connect(master);
 		graph = { master, jet, burner, intruder, pan };
-		const decode = (all: Promise<ArrayBuffer[]>) =>
-			all.then((data) => Promise.all(data.map((d) => c.decodeAudioData(d))));
+		const out = new Map([
+			[JET, jet],
+			[BURNER, burner],
+			[INTRUDER, intruder]
+		]);
 		// canPlayType is a promise the decoder does not always keep; if the
 		// chosen codec will not load or decode, try the other once (#102 review).
-		let vorbis = ogg;
-		decode(files)
-			.catch((first: unknown) => {
-				vorbis = !ogg;
-				return decode(fetchAll(vorbis)).catch(() => Promise.reject(first));
-			})
-			.then((buffers) => {
-				const rates = layers.map((layer, i) =>
-					loop(c, buffers[i]!, layer.at, layer === JET ? jet : layer === BURNER ? burner : intruder)
+		// Each layer settles on its own, so one bad file silences only itself.
+		const decodeLayer = (layer: Layer, i: number) =>
+			files[i]!.then((data) => c.decodeAudioData(data))
+				.then((buffer) => ({ buffer, vorbis: ogg }))
+				.catch((first: unknown) =>
+					fetchLayer(layer, !ogg)
+						.then((data) => c.decodeAudioData(data))
+						.then((buffer) => ({ buffer, vorbis: !ogg }))
+						.catch(() => Promise.reject(first))
 				);
-				if (level !== null) [jetRate = null, burnerRate = null] = rates;
-				playing = vorbis ? 'ogg' : 'aac';
-				apply(0);
-				voiced = null;
-				speak(0);
-			})
-			.catch((error: unknown) => console.warn('Engine sound unavailable:', error));
+		void Promise.allSettled(layers.map(decodeLayer)).then((results) => {
+			const failed: string[] = [];
+			const errors: unknown[] = [];
+			results.forEach((result, i) => {
+				const layer = layers[i]!;
+				if (result.status === 'rejected') {
+					failed.push(layer.name);
+					errors.push(result.reason);
+					return;
+				}
+				rates.set(layer, loop(c, result.value.buffer, layer.at, out.get(layer)!));
+				playing ??= result.value.vorbis ? 'ogg' : 'aac';
+			});
+			if (failed.length) console.warn(`Engine sound: ${failed.join(', ')} unavailable:`, ...errors);
+			apply(0);
+			voiced = null;
+			speak(0);
+		});
 	}
 
 	function apply(glide: number) {
@@ -225,13 +250,13 @@ export function createEngineAudio(
 			glide > 0 ? param?.setTargetAtTime(value, t, glide) : param && (param.value = value);
 		set(graph.jet.gain, mix.jetGain);
 		set(graph.burner.gain, mix.burnerGain);
-		set(jetRate, mix.jetRate);
-		set(burnerRate, mix.burnerRate);
+		set(rate(JET), mix.jetRate);
+		set(rate(BURNER), mix.burnerRate);
 	}
 
 	/** Sends the intruder's voice to the graph once its loop plays, if it moved. */
 	function speak(glide: number) {
-		if (!ctx || !graph || !playing || intruderLevel === null) return;
+		if (!ctx || !graph || !rates.has(INTRUDER) || intruderLevel === null) return;
 		if (
 			voiced &&
 			Math.abs(voice.gain - voiced.gain) < SETTLED &&
@@ -264,9 +289,9 @@ export function createEngineAudio(
 			graph && {
 				master: graph.master.gain.value,
 				jetGain: graph.jet.gain.value,
-				jetRate: jetRate?.value ?? 0,
+				jetRate: rate(JET)?.value ?? 0,
 				burnerGain: graph.burner.gain.value,
-				burnerRate: burnerRate?.value ?? 0,
+				burnerRate: rate(BURNER)?.value ?? 0,
 				intruderGain: graph.intruder.gain.value,
 				intruderPan: graph.pan?.pan.value ?? 0
 			},
