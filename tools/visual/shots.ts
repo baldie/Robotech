@@ -9,7 +9,7 @@ import type { Shot } from './capture.ts';
 export const SHOTS: Shot[] = [
 	{
 		name: 'title',
-		about: "The title screen a friend's link opens on, the battle above the SDF-1's arm",
+		about: "The title screen a friend's link opens on",
 		query: '',
 		frame: 10
 	},
@@ -28,7 +28,8 @@ export const SHOTS: Shot[] = [
 	},
 	{
 		name: 'deck',
-		about: 'The deck shot after the launch press: the fighter on the Prometheus beside the SDF-1',
+		about:
+			'The deck shot after the launch press: the fighter on the Prometheus beside the SDF-1, the battle above its arm',
 		query: '',
 		steps: [{ frame: 5, press: ['Space'] }],
 		frame: 60
