@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createFpsReadout, FPS_WINDOW_MS, fpsEnabled } from './fps';
+import { createFpsReadout, fpsEnabled } from './fps';
 
 /** A text element that counts its writes. */
 function text() {
@@ -79,10 +79,14 @@ describe('the FPS readout (#167)', () => {
 	it('drops a gap of a second or more (a hidden tab) rather than averaging it in', () => {
 		const value = text();
 		const readout = createFpsReadout(value);
-		run(readout, 30, 1000 / 60);
+		// Averaged in, the gap would close the window at about 6 fps.
+		run(readout, 29, 1000 / 60);
 		readout.frame(5000);
+		readout.frame(1000 / 60);
+		expect(value.textContent).toBe('--');
 		run(readout, 30, 1000 / 60);
 		expect(value.textContent).toBe('60');
+		expect(value.writes).toEqual(['--', '60']);
 	});
 
 	it('ignores a zero or negative delta', () => {
@@ -92,10 +96,6 @@ describe('the FPS readout (#167)', () => {
 		readout.frame(-5);
 		run(readout, 30, 1000 / 60);
 		expect(value.textContent).toBe('60');
-	});
-
-	it('averages over a window of about half a second', () => {
-		expect(FPS_WINDOW_MS).toBe(500);
 	});
 });
 

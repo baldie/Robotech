@@ -227,6 +227,9 @@ nav button:focus-visible::before,
 	color: var(--ui-phos-dim);
 }
 #fps-value {
+	/* Three digits wide, so the panel does not jump between 59 and 120. */
+	min-width: 3ch;
+	text-align: right;
 	font-size: var(--ui-step-0);
 	font-weight: var(--ui-weight);
 	color: var(--ui-amber);

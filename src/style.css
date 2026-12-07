@@ -51,11 +51,6 @@ nav,
 #fps[hidden] {
 	display: none;
 }
-#fps-value {
-	/* Three digits wide, so the panel does not jump between 59 and 120. */
-	min-width: 3ch;
-	text-align: right;
-}
 nav {
 	top: max(0.75rem, env(safe-area-inset-top));
 	right: max(0.75rem, env(safe-area-inset-right));

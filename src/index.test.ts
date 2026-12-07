@@ -36,15 +36,23 @@ describe('the first paint', () => {
 			expect(html.indexOf(hud)).toBeGreaterThan(script);
 	});
 
-	it('hides the FPS readout on the title and the deck, as it hides the instruments (#167)', () => {
+	it('hides the FPS readout through the title, the deck and the launch (#167)', () => {
 		const css = readFileSync(new URL('./ui/intro.css', import.meta.url), 'utf-8');
-		for (const phase of ['title', 'deck']) {
+		for (const phase of ['title', 'deck', 'launch']) {
 			const rule = new RegExp(String.raw`body\[data-intro='${phase}'\] :is\(([^)]*)\)`).exec(
 				css
 			)![1]!;
 			expect(rule, phase).toContain('#fps');
-			expect(rule, phase).toContain('#instruments');
+			expect(rule, phase).toContain('#sight');
 		}
+	});
+
+	it('hides the FPS readout while loading or stopped on a failure (#167 review)', () => {
+		// main.ts removes #loading once the game runs; until then it holds the
+		// loading line or the failure (no WebGL, a load error).
+		const css = readFileSync(new URL('./ui/intro.css', import.meta.url), 'utf-8');
+		expect(css).toMatch(/#loading ~ #fps\s*\{\s*visibility: hidden;/);
+		expect(html.indexOf('id="loading"')).toBeLessThan(html.indexOf('id="fps"'));
 	});
 
 	it('skips exactly when introEnabled() says to', () => {
