@@ -16,6 +16,7 @@ import { STEP_MS } from './loop';
 import { SPAWN_POSITION, pickSpawn } from './sdf1';
 import {
 	canReplay,
+	catapultFired,
 	createRun,
 	msSinceEnd,
 	runThrust,
@@ -120,6 +121,46 @@ describe('a run with the launch intro (#65)', () => {
 		const next = stepRun(run, input, rules()).run;
 		expect(next.craftBefore).toBe(run.craft);
 		expect(next.craft.position.x).toBeGreaterThan(run.craft.position.x);
+	});
+});
+
+describe('the catapult kick (#168)', () => {
+	/** Steps a run until it hands over, counting the steps the catapult fires on. */
+	function kicks(run: Run, input: RunInput) {
+		let fired = 0;
+		for (let i = 0; i < 60 * 60 && run.intro?.phase !== 'flight'; i++) {
+			const next = stepRun(run, input, rules()).run;
+			if (catapultFired(run, next)) {
+				fired++;
+				expect(next.intro?.phase).toBe('launch');
+				expect(next.intro?.phaseMs).toBe(0);
+			}
+			run = next;
+		}
+		// And never again in flight.
+		for (let i = 0; i < 120; i++) {
+			const next = stepRun(run, input, rules()).run;
+			if (catapultFired(run, next)) fired++;
+			run = next;
+		}
+		return fired;
+	}
+
+	it('fires once per launch, on the step the stroke starts', () => {
+		const { input } = player(true);
+		expect(kicks(createRun(rules(), 'title'), input)).toBe(1);
+	});
+
+	it('fires again on instant replay, which starts from the deck', () => {
+		const { input } = player(true);
+		expect(kicks(createRun(rules(), 'title'), input)).toBe(1);
+		expect(kicks(createRun(rules(), 'deck'), input)).toBe(1);
+	});
+
+	it('never fires without the intro', () => {
+		const run = createRun(rules({ intro: null }), 'title');
+		const { input } = player(true);
+		expect(catapultFired(run, stepRun(run, input, rules({ intro: null })).run)).toBe(false);
 	});
 });
 

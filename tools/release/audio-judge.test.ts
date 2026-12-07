@@ -168,6 +168,36 @@ describe('judgeAudio', () => {
 			expect.stringMatching(/^intruder: .*gain/)
 		);
 	});
+	it('judges one-shots (#168) without loop points, but still both codecs, and not silent', () => {
+		const shots: AudioMeasurements = {
+			...measured,
+			oneShots: ['catapult'],
+			catapults: 1,
+			files: {
+				...measured.files,
+				'catapult.ogg': { duration: 1.48, channels: 2, peak: 0.72, rms: 0.1 },
+				'catapult.m4a': { duration: 1.49, channels: 2, peak: 0.7, rms: 0.1 }
+			}
+		};
+		expect(judgeAudio(shots).problems).toEqual([]);
+		const { 'catapult.m4a': _, ...oggOnly } = shots.files;
+		expect(judgeAudio({ ...shots, files: oggOnly }).problems).toContainEqual(
+			expect.stringMatching(/^catapult: expected an .ogg and an .m4a/)
+		);
+		const quiet = { ...shots.files['catapult.ogg']!, rms: 0 };
+		expect(
+			judgeAudio({ ...shots, files: { ...shots.files, 'catapult.ogg': quiet } }).problems
+		).toContainEqual(expect.stringMatching(/^catapult.ogg is silent/));
+	});
+
+	it('fails a launch where the catapult did not fire exactly once (#168)', () => {
+		for (const catapults of [0, 2]) {
+			expect(judgeAudio({ ...measured, catapults }).problems).toContainEqual(
+				expect.stringMatching(/^The catapult played \d+ times? in one launch/)
+			);
+		}
+		expect(judgeAudio({ ...measured, catapults: 1 }).problems).toEqual([]);
+	});
 });
 
 describe('intruderUrl', () => {

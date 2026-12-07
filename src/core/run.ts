@@ -137,6 +137,15 @@ export function canReplay(run: Run): boolean {
 	return ms !== null && endingVisual(ms).prompt;
 }
 
+/**
+ * Whether the catapult fired between two consecutive steps: the stroke starts.
+ * main.ts plays the catapult sound on it (#168), once per launch, and a replay
+ * from the deck fires it again.
+ */
+export function catapultFired(before: Run, after: Run): boolean {
+	return after.intro?.phase === 'launch' && before.intro?.phase !== 'launch';
+}
+
 /** The engine demand the plumes and the engine sound follow. */
 export function runThrust(run: Run, throttle: number): number {
 	// The catapult stroke runs at full burner; the deck idles at the throttle.

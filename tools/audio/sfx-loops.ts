@@ -1,5 +1,6 @@
 /**
- * The engine loops (#92) and the intruder's (#145): which master each is cut from and how. Shared by
+ * The engine loops (#92) and the intruder's (#145): which master each is cut from and how;
+ * and the one-shots (#168), encoded whole. Shared by
  * tools/audio/encode-sfx.ts, which encodes them with ffmpeg, and by
  * sfx-loops.test.ts, which checks the committed loops.json and encoded files
  * against this arithmetic without ffmpeg.
@@ -55,6 +56,20 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 		master: 'meltrandi_flight.wav',
 		make: (pcm) => crossfadeLoop(pcm, blockAlignedFade(pcm.channels[0]!.length, 0.3 * pcm.rate))
 	}
+];
+
+/** A sound played once, whole, as recorded: no loop, no guard bands. */
+export interface SfxOneShot {
+	readonly name: string;
+	readonly master: string;
+	/** dB applied before encoding, as SfxLoop's. */
+	readonly gainDb?: number;
+}
+
+export const SFX_ONESHOTS: readonly SfxOneShot[] = [
+	// The catapult's kick (#168): 1.48 s, the shuttle's hit 30 ms in, peaking
+	// at -2.3 dBFS, decayed by 1.3 s. Encoded as recorded.
+	{ name: 'catapult', master: 'catapult.wav' }
 ];
 
 /** Vorbis's long-block hop and AAC's frame: both 1024 samples. */

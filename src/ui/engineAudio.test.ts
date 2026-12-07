@@ -4,6 +4,7 @@ import { BURNER_GAIN, engineMix } from '../core/audio/engine';
 import { INTRUDER_GAIN } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import loops from '../../assets/audio/sfx/loops.json';
+import { CATAPULT_GAIN, CATAPULT_OFFSET } from '../core/audio/catapult';
 
 /** An AudioParam that remembers where it was last told to go. */
 class FakeParam {
@@ -146,7 +147,7 @@ describe('createEngineAudio', () => {
 
 	it('fetches at once but makes no AudioContext before the first gesture, and only one after', () => {
 		const { audio, loaded } = setup();
-		expect(loaded).toHaveLength(3);
+		expect(loaded).toHaveLength(4);
 		expect(FakeContext.made).toHaveLength(0);
 		audio.resume();
 		audio.resume();
@@ -311,7 +312,7 @@ describe('createEngineAudio', () => {
 		FakeContext.refuse = ['.ogg'];
 		audio.resume();
 		await settle();
-		expect(loaded.filter((u) => u.includes('.m4a'))).toHaveLength(3);
+		expect(loaded.filter((u) => u.includes('.m4a'))).toHaveLength(4);
 		expect(ctx().sources).toHaveLength(3);
 		expect(probe().codec()).toBe('aac');
 		expect(warn).not.toHaveBeenCalled();
@@ -329,6 +330,88 @@ describe('createEngineAudio', () => {
 	});
 });
 
+describe('the catapult (#168)', () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	/** The sources the catapult started: the only ones that do not loop. */
+	const shots = (ctx: FakeContext) => ctx.sources.filter((s) => !s.loop);
+
+	it('loads with the engine, in the codec the engine plays', () => {
+		const vorbis = setup('', { ogg: true }).loaded.filter((u) => u.includes('catapult'));
+		expect(vorbis).toHaveLength(1);
+		expect(vorbis[0]).toContain('.ogg');
+		const aac = setup('', { ogg: false }).loaded.filter((u) => u.includes('catapult'));
+		expect(aac).toHaveLength(1);
+		expect(aac[0]).toContain('.m4a');
+	});
+
+	it('plays once per call, whole, from just short of its hit, through its gain into the master', async () => {
+		const { audio, ctx, nodes, probe } = setup();
+		audio.resume();
+		await settle();
+		expect(shots(ctx())).toHaveLength(0);
+		ctx().currentTime = 4.2;
+		audio.catapult();
+		const [shot] = shots(ctx());
+		expect(shots(ctx())).toHaveLength(1);
+		expect(shot!.started).toEqual([4.2, CATAPULT_OFFSET]);
+		const gain = shot!.connected[0] as FakeGain;
+		expect(gain.gain.value).toBeCloseTo(CATAPULT_GAIN);
+		expect(gain.connected).toEqual([nodes().master]);
+		expect(probe().catapults()).toBe(1);
+	});
+
+	it('plays again on the next launch: a replay', async () => {
+		const { audio, ctx, probe } = setup();
+		audio.resume();
+		await settle();
+		audio.catapult();
+		audio.catapult();
+		expect(shots(ctx())).toHaveLength(2);
+		expect(probe().catapults()).toBe(2);
+	});
+
+	it('is silent, and never throws, before the launch press or before it decodes', async () => {
+		const { audio, probe } = setup();
+		expect(() => audio.catapult()).not.toThrow();
+		expect(probe().catapults()).toBe(0);
+		audio.resume();
+		audio.catapult();
+		expect(probe().catapults()).toBe(0);
+		await settle();
+		audio.catapult();
+		expect(probe().catapults()).toBe(1);
+	});
+
+	it('is trimmed by ?engine=<dB> and silenced, never loaded, by ?engine=off', async () => {
+		const trimmed = setup('?engine=-6');
+		trimmed.audio.resume();
+		await settle();
+		trimmed.audio.catapult();
+		const gain = shots(trimmed.ctx())[0]!.connected[0] as FakeGain;
+		expect(gain.gain.value).toBeCloseTo(CATAPULT_GAIN * 10 ** (-6 / 20));
+
+		const off = setup('?engine=off');
+		expect(off.loaded.some((u) => u.includes('catapult'))).toBe(false);
+		off.audio.resume();
+		await settle();
+		off.audio.catapult();
+		expect(shots(off.ctx())).toHaveLength(0);
+	});
+
+	it('leaves the loops playing when it will not decode', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { audio, ctx } = setup();
+		FakeContext.refuse = ['catapult'];
+		audio.resume();
+		await settle();
+		expect(ctx().sources).toHaveLength(3);
+		expect(() => audio.catapult()).not.toThrow();
+		expect(ctx().sources).toHaveLength(3);
+		expect(String(warn.mock.calls[0]![0])).toContain('catapult');
+	});
+});
+
 describe('the audio probe (#109)', () => {
 	it('lists every encoded file, whichever codec plays', () => {
 		const { probe } = setup('', { ogg: false });
@@ -336,14 +419,16 @@ describe('the audio probe (#109)', () => {
 		expect(Object.keys(files).sort()).toEqual([
 			'afterburner_loop.m4a',
 			'afterburner_loop.ogg',
+			'catapult.m4a',
+			'catapult.ogg',
 			'jet_engine_loop.m4a',
 			'jet_engine_loop.ogg',
 			'meltrandi_flight_loop.m4a',
 			'meltrandi_flight_loop.ogg'
 		]);
-		expect(Object.keys(loops).sort()).toEqual(
-			[...new Set(Object.keys(files).map((f) => f.replace(/\.[^.]+$/, '')))].sort()
-		);
+		const names = new Set(Object.keys(files).map((f) => f.replace(/\.[^.]+$/, '')));
+		names.delete('catapult');
+		expect(Object.keys(loops).sort()).toEqual([...names].sort());
 	});
 
 	it('reports no context, no codec and no level before the launch gesture', () => {

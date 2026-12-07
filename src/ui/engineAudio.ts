@@ -4,7 +4,10 @@ import burnerOgg from '../../assets/audio/sfx/afterburner_loop.ogg?url';
 import burnerAac from '../../assets/audio/sfx/afterburner_loop.m4a?url';
 import intruderOgg from '../../assets/audio/sfx/meltrandi_flight_loop.ogg?url';
 import intruderAac from '../../assets/audio/sfx/meltrandi_flight_loop.m4a?url';
+import catapultOgg from '../../assets/audio/sfx/catapult.ogg?url';
+import catapultAac from '../../assets/audio/sfx/catapult.m4a?url';
 import loops from '../../assets/audio/sfx/loops.json';
+import { CATAPULT_GAIN, CATAPULT_OFFSET } from '../core/audio/catapult';
 import { engineMix, pickEngineLevel } from '../core/audio/engine';
 import { pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
@@ -22,6 +25,8 @@ export interface EngineAudio extends Sfx {
 	update(target: number, dtMs: number): void;
 	/** Every frame: the intruder's flight sound (core/audio/intruder intruderVoice). */
 	intruder(voice: IntruderVoice): void;
+	/** The catapult fires (core/run catapultFired, #168): plays its one-shot once. */
+	catapult(): void;
 }
 
 /** One window of the master bus, linear full scale (1 = 0 dBFS). */
@@ -56,6 +61,8 @@ export interface AudioProbe {
 	} | null;
 	/** The latest window of the master bus, after the mute; null before the graph exists. */
 	level(): AudioLevel | null;
+	/** How many times the catapult's one-shot has started (#168). */
+	catapults(): number;
 }
 
 declare global {
@@ -99,15 +106,26 @@ function browserDeps(): EngineAudioDeps | null {
 	};
 }
 
-const silent: EngineAudio = { resume() {}, setMuted() {}, update() {}, intruder() {} };
+const silent: EngineAudio = {
+	resume() {},
+	setMuted() {},
+	update() {},
+	intruder() {},
+	catapult() {}
+};
 
-/** A looped file and where its loop sits (loops.json). */
-interface Layer {
+/** An encoded file, in both codecs. */
+interface Sound {
 	readonly name: string;
 	readonly ogg: string;
 	readonly aac: string;
+}
+/** A looped file and where its loop sits (loops.json). */
+interface Layer extends Sound {
 	readonly at: { readonly start: number; readonly end: number };
 }
+/** The catapult's kick (#168): played whole, once per launch. */
+const CATAPULT: Sound = { name: 'catapult', ogg: catapultOgg, aac: catapultAac };
 const JET: Layer = { name: 'jet_engine_loop', ogg: jetOgg, aac: jetAac, at: loops.jet_engine_loop };
 const BURNER: Layer = {
 	name: 'afterburner_loop',
@@ -126,7 +144,8 @@ const INTRUDER: Layer = {
  * The player's engine sound (#92): the jet loop, pitched and levelled by
  * thrust, with the afterburner loop on top while boost lights the burners.
  * The intruder's flight loop (#145) shares the context and the master gain,
- * so the one mute and the hidden-tab suspend cover it too.
+ * so the one mute and the hidden-tab suspend cover it too, as they cover the
+ * catapult's one-shot (#168), which plays with the engine and at its trim.
  * Files load at once; the graph is built on the first resume(), which the
  * music calls from the launch press, so it needs no gesture of its own.
  * `?engine=off` turns the engine off, `?engine=<dB>` trims it;
@@ -144,8 +163,9 @@ export function createEngineAudio(
 		...(level === null ? [] : [JET, BURNER]),
 		...(intruderLevel === null ? [] : [INTRUDER])
 	];
-	const fetchLayer = (layer: Layer, vorbis: boolean) => load(vorbis ? layer.ogg : layer.aac);
-	const files = layers.map((layer) => fetchLayer(layer, ogg));
+	const sounds: Sound[] = [...layers, ...(level === null ? [] : [CATAPULT])];
+	const fetchLayer = (sound: Sound, vorbis: boolean) => load(vorbis ? sound.ogg : sound.aac);
+	const files = sounds.map((sound) => fetchLayer(sound, ogg));
 	for (const file of files) file.catch(() => {}); // reported once the graph is built
 	let ctx: AudioContext | null = null;
 	let graph: {
@@ -154,7 +174,11 @@ export function createEngineAudio(
 		burner: GainNode;
 		intruder: GainNode;
 		pan: StereoPannerNode | null;
+		catapult: GainNode;
 	} | null = null;
+	/** The catapult's decoded buffer, once it is. */
+	let kick: AudioBuffer | null = null;
+	let kicks = 0;
 	/** Each layer's playbackRate, once its loop plays. */
 	const rates = new Map<Layer, AudioParam>();
 	const rate = (layer: Layer) => rates.get(layer) ?? null;
@@ -203,7 +227,10 @@ export function createEngineAudio(
 			intruder.connect(pan);
 			pan.connect(master);
 		} else intruder.connect(master);
-		graph = { master, jet, burner, intruder, pan };
+		const catapult = c.createGain();
+		catapult.gain.value = CATAPULT_GAIN * (level ?? 0);
+		catapult.connect(master);
+		graph = { master, jet, burner, intruder, pan, catapult };
 		const out = new Map([
 			[JET, jet],
 			[BURNER, burner],
@@ -212,7 +239,7 @@ export function createEngineAudio(
 		// canPlayType is a promise the decoder does not always keep; if the
 		// chosen codec will not load or decode, try the other once (#102 review).
 		// Each layer settles on its own, so one bad file silences only itself.
-		const decodeLayer = (layer: Layer, i: number) =>
+		const decodeLayer = (layer: Sound, i: number) =>
 			files[i]!.then((data) => c.decodeAudioData(data))
 				.then((buffer) => ({ buffer, vorbis: ogg }))
 				.catch((first: unknown) =>
@@ -221,17 +248,21 @@ export function createEngineAudio(
 						.then((buffer) => ({ buffer, vorbis: !ogg }))
 						.catch(() => Promise.reject(first))
 				);
-		void Promise.allSettled(layers.map(decodeLayer)).then((results) => {
+		void Promise.allSettled(sounds.map(decodeLayer)).then((results) => {
 			const failed: string[] = [];
 			const errors: unknown[] = [];
 			results.forEach((result, i) => {
-				const layer = layers[i]!;
+				const sound = sounds[i]!;
 				if (result.status === 'rejected') {
-					failed.push(layer.name);
+					failed.push(sound.name);
 					errors.push(result.reason);
 					return;
 				}
-				rates.set(layer, loop(c, result.value.buffer, layer.at, out.get(layer)!));
+				if (sound === CATAPULT) kick = result.value.buffer;
+				else {
+					const layer = sound as Layer;
+					rates.set(layer, loop(c, result.value.buffer, layer.at, out.get(layer)!));
+				}
 				playing ??= result.value.vorbis ? 'ogg' : 'aac';
 			});
 			if (failed.length) console.warn(`Engine sound: ${failed.join(', ')} unavailable:`, ...errors);
@@ -280,6 +311,8 @@ export function createEngineAudio(
 			'jet_engine_loop.m4a': jetAac,
 			'afterburner_loop.ogg': burnerOgg,
 			'afterburner_loop.m4a': burnerAac,
+			'catapult.ogg': catapultOgg,
+			'catapult.m4a': catapultAac,
 			'meltrandi_flight_loop.ogg': intruderOgg,
 			'meltrandi_flight_loop.m4a': intruderAac
 		},
@@ -314,7 +347,8 @@ export function createEngineAudio(
 				}
 			}
 			return { peak, rms: Math.sqrt(sum / samples.length), finite };
-		}
+		},
+		catapults: () => kicks
 	});
 
 	doc.addEventListener('visibilitychange', () => {
@@ -356,6 +390,14 @@ export function createEngineAudio(
 		intruder(next) {
 			voice = next;
 			speak(INTRUDER_GLIDE);
+		},
+		catapult() {
+			if (!ctx || !graph || !kick) return;
+			const source = ctx.createBufferSource();
+			source.buffer = kick;
+			source.connect(graph.catapult);
+			source.start(ctx.currentTime, CATAPULT_OFFSET);
+			kicks++;
 		}
 	};
 }

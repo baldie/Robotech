@@ -2,8 +2,9 @@
 // way a player does, then drive the throttle, boost and mute while reading the
 // master bus through window.__robotechAudio (src/ui/engineAudio.ts). A second
 // page, loaded with ?engine=off, waits for the intruder's flight sound (#145)
-// and listens to it alone. Every
-// encoded loop, both codecs, is also decoded in a blank page. It catches
+// and listens to it alone. The catapult (#168) must have fired once in the
+// launch. Every encoded loop and one-shot, both codecs, is also decoded in a
+// blank page. It catches
 // broken audio, never judges good audio; tools/release/audio-judge.ts says
 // what broken means.
 //
@@ -24,6 +25,7 @@ import {
 	type Phase
 } from './audio-judge.ts';
 import { passIntro, waitForFrames } from './frames.ts';
+import { SFX_ONESHOTS } from '../audio/sfx-loops.ts';
 
 const loopsFile = resolve(import.meta.dirname, '../../assets/audio/sfx/loops.json');
 /** Spool (0.18 s) and parameter glide, three times over, with room for a slow software renderer. */
@@ -45,6 +47,7 @@ interface Probe {
 	codec(): string | null;
 	params(): Phase['params'];
 	level(): Level | null;
+	catapults(): number;
 }
 type Win = { __robotechAudio?: Probe };
 interface OfflineGlobal {
@@ -167,6 +170,8 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 	await probe('level()'); // the first read makes the analyser; let it fill
 
 	const files = (await probe('files')) as Record<string, string> | undefined;
+	// The launch is over: the catapult fired on its stroke, once (#168).
+	const catapults = (await probe('catapults?.()')) as number | undefined;
 
 	await throttleTo(page, 'up', '100%');
 	await page.waitForTimeout(SETTLE_MS);
@@ -202,7 +207,9 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 		muted,
 		unmuted,
 		files: files ? await decodeAll(page.context(), page.url(), files) : {},
-		loops: JSON.parse(await readFile(loopsFile, 'utf8')) as AudioMeasurements['loops']
+		loops: JSON.parse(await readFile(loopsFile, 'utf8')) as AudioMeasurements['loops'],
+		oneShots: SFX_ONESHOTS.map((shot) => shot.name),
+		...(catapults === undefined ? {} : { catapults })
 	};
 }
 

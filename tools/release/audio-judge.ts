@@ -53,10 +53,14 @@ export interface AudioMeasurements {
 	 * waited for and never started, absent if it was not listened for.
 	 */
 	readonly intruder?: Phase | null;
-	/** Every encoded loop, decoded by the browser, by file name. */
+	/** Every encoded loop and one-shot, decoded by the browser, by file name. */
 	readonly files: Readonly<Record<string, Decoded>>;
 	/** loops.json: where each loop sits in its file, in seconds. */
 	readonly loops: Readonly<Record<string, { readonly start: number; readonly end: number }>>;
+	/** Sounds played whole, with no loop points (#168, tools/audio/sfx-loops SFX_ONESHOTS). */
+	readonly oneShots?: readonly string[];
+	/** Times the catapult's one-shot started in the one launch (#168); absent if not read. */
+	readonly catapults?: number;
 }
 
 export const dB = (linear: number): number => (linear > 0 ? 20 * Math.log10(linear) : -Infinity);
@@ -99,6 +103,11 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 	}
 	if (m.codec === null) problems.push('The engine loops never started playing');
 
+	if (m.catapults !== undefined && m.catapults !== 1) {
+		problems.push(
+			`The catapult played ${m.catapults} time${m.catapults === 1 ? '' : 's'} in one launch, not once`
+		);
+	}
 	if (m.intruder === null) problems.push("The intruder's flight sound never started");
 	if (m.intruder) {
 		// Only the intruder may be playing, or the engine could pass for it.
@@ -156,6 +165,7 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 		);
 	}
 
+	const oneShots = m.oneShots ?? [];
 	const lengths = new Map<string, number[]>();
 	for (const [file, decoded] of Object.entries(m.files)) {
 		if ('error' in decoded) {
@@ -164,7 +174,9 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 		}
 		const name = file.replace(/\.[^.]+$/, '');
 		const loop = m.loops[name];
-		if (!loop) problems.push(`${file} has no loop points in loops.json`);
+		if (oneShots.includes(name)) {
+			// Played whole: no loop points to fall short of.
+		} else if (!loop) problems.push(`${file} has no loop points in loops.json`);
 		else if (decoded.duration < loop.end) {
 			problems.push(
 				`${file} is ${decoded.duration.toFixed(3)} s, shorter than its loop end ${loop.end} s`
@@ -177,7 +189,7 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 		if (!(decoded.peak < CLIP)) notes.push(`${file} peaks over full scale (${fmt(decoded.peak)})`);
 		lengths.set(name, [...(lengths.get(name) ?? []), decoded.duration]);
 	}
-	for (const name of Object.keys(m.loops)) {
+	for (const name of [...Object.keys(m.loops), ...oneShots]) {
 		const found = Object.keys(m.files).filter((f) => f.startsWith(name + '.'));
 		if (found.length < 2)
 			problems.push(`${name}: expected an .ogg and an .m4a, found ${found.length}`);

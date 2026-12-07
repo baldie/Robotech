@@ -10,6 +10,7 @@ import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chas
 import { leanOrientation, stepLean } from './core/camera/roll';
 import {
 	canReplay,
+	catapultFired,
 	createRun,
 	msSinceEnd,
 	runThrust,
@@ -31,6 +32,9 @@ import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { createPadReplay } from './ui/hud/replay';
 import { introCamera, introEnabled, pickIntroTuning } from './core/intro/launch';
+import { catapultShudder, pickShudderScale } from './core/intro/shudder';
+import { shakeView } from './core/collision/shake';
+import { prefersReducedMotion } from './render/motes';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
 import { touchScheme } from './core/input/touch';
 import {
@@ -120,6 +124,8 @@ const runInput: RunInput = {
 	intent: () => input.sampleStep(STEP_MS)
 };
 const graze = createGrazeFeedback(game.scene, sdf1Proxies, grazeTuning);
+// The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
+const shudder = pickShudderScale(location.search, prefersReducedMotion());
 const frame = createReadySignal(window);
 let run = createRun(rules, 'title');
 let camera: ChaseView | null = null;
@@ -202,6 +208,8 @@ engine.runRenderLoop(() => {
 	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
 		const step = stepRun(run, runInput, rules);
+		// The kick: the sound's hit lands on the shudder's jolt (#168).
+		if (catapultFired(run, step.run)) engineSound.catapult();
 		run = step.run;
 		if (step.contact) graze.contact(step.contact);
 	}
@@ -223,7 +231,7 @@ engine.runRenderLoop(() => {
 	);
 	game.render(
 		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
-		graze.frame(camera, dt),
+		graze.frame(shakeView(catapultShudder(run.intro, accumulator.carry, shudder), camera), dt),
 		thrust
 	);
 	frame();

@@ -40,27 +40,48 @@ export interface IntroTuning {
 	 * catapultX.
 	 */
 	takeoffRun: number;
+	/**
+	 * The stroke's speed curve: speed goes as (t / T)^stroke, reaching
+	 * launchSpeed at release. 1 is a constant pull; lower front-loads it, a
+	 * hard kick easing off, and shortens the stroke to (1 + stroke) / 2 of the
+	 * constant pull's time over the same deck to the same speed (#168).
+	 */
+	stroke: number;
 }
 
 /**
- * Taste call: every value is a guess, cheap to change. The 350 m run takes
- * about 6 s at a constant pull to launchSpeed: long enough to feel the deck
- * go by under the hull, short enough that the first ten seconds do not drag.
+ * Taste call: every value is a guess, cheap to change. The 350 m run took
+ * about 6 s at a constant pull to launchSpeed; David on #168 wanted it faster.
+ * A stroke of 0.4 takes it in about 4.2 s, half the speed in the first second,
+ * and keeps launchSpeed at the 50% cruise so the handover does not brake.
  */
 export const defaultIntroTuning: IntroTuning = {
 	deckSeconds: 4,
 	launchSpeed: 120,
-	takeoffRun: 350
+	takeoffRun: 350,
+	stroke: 0.4
 };
 
-/** `?run=<metres>` sets the takeoff run, to try other starts on a phone (#93). */
+/** The stroke curves `?stroke=` accepts: above 0 or it never moves, at most 3 or it barely does. */
+const STROKE_RANGE = [0, 3] as const;
+
+/**
+ * `?run=<metres>` sets the takeoff run, to try other starts on a phone (#93);
+ * `?stroke=<curve>` the stroke's curve (#168), `?stroke=1` the old constant pull.
+ */
 export function pickIntroTuning(search: string): IntroTuning {
+	const params = new URLSearchParams(search);
 	// Blank or missing reads as unset: Number('') is 0, which would clamp to MIN_RUN.
-	const raw = new URLSearchParams(search).get('run')?.trim();
-	const run = raw ? Number(raw) : NaN;
-	return Number.isFinite(run)
-		? { ...defaultIntroTuning, takeoffRun: run }
-		: { ...defaultIntroTuning };
+	const read = (key: string) => {
+		const raw = params.get(key)?.trim();
+		return raw ? Number(raw) : NaN;
+	};
+	const tuning = { ...defaultIntroTuning };
+	const run = read('run');
+	if (Number.isFinite(run)) tuning.takeoffRun = run;
+	const stroke = read('stroke');
+	if (stroke > STROKE_RANGE[0] && stroke <= STROKE_RANGE[1]) tuning.stroke = stroke;
+	return tuning;
 }
 
 /**
@@ -173,17 +194,20 @@ export function stepIntro(
 				? { ...state, phaseMs }
 				: { ...state, phase: 'launch', phaseMs: 0 };
 		case 'launch': {
-			// Constant acceleration over the stroke, reaching launchSpeed at release.
-			// The craft still stands where it parked on the stroke's first step.
+			// Speed goes as (t / T)^p, reaching launchSpeed at release after T
+			// seconds; distance, its integral, as (t / T)^(p + 1). p = 1 is a
+			// constant pull. The craft still stands where it parked on the
+			// stroke's first step.
 			const release = state.release ?? releaseX(grazeRadius);
 			const start = state.start ?? state.craft;
 			const stroke = release - start.position.x;
-			const accel = (tuning.launchSpeed * tuning.launchSpeed) / (2 * stroke);
-			const t = phaseMs / 1000;
+			const p = tuning.stroke;
+			const T = ((1 + p) * stroke) / tuning.launchSpeed;
+			const u = phaseMs / 1000 / T;
 			const craft: FlightState = {
 				...start,
-				position: { ...start.position, x: start.position.x + 0.5 * accel * t * t },
-				speed: accel * t
+				position: { ...start.position, x: start.position.x + stroke * u ** (1 + p) },
+				speed: tuning.launchSpeed * u ** p
 			};
 			const clear = craft.position.x >= release;
 			return {
