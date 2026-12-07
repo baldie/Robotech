@@ -5,6 +5,7 @@
  * Lengths, sizes and offsets are in nozzle radii, so one rule serves a 0.42 m
  * FAST pack booster and a 0.65 m foot vernier alike.
  */
+import { CRAFTS, type CraftId } from '../craft';
 import { approach, clamp, smoothstep } from '../math';
 import type { NozzleGroup } from './nozzles';
 
@@ -27,11 +28,8 @@ export interface CraftPlume {
 	readonly width: number;
 }
 
-/** The afterburners of every craft in the game. */
-export interface BurnerLook {
-	readonly veritech: CraftPlume;
-	readonly quadrono: CraftPlume;
-}
+/** The afterburners of every craft in the game, by craft id. */
+export type BurnerLook = Readonly<Record<CraftId, CraftPlume>>;
 
 /** Diamond billboards per nozzle the renderer allocates; a plume uses up to this many. */
 export const DIAMOND_SLOTS = 6;
@@ -39,32 +37,10 @@ export const DIAMOND_SLOTS = 6;
 export const BOOST_THRUST = 1;
 const THROTTLE_THRUST = 0.75;
 
-/*
- * The soft glow with diamonds and heat shimmer, David's pick on #90. Canon.md
- * records what the sources give and what they do not: colour is not
- * documented for either craft, so both palettes are invented. The Veritech burns like the jet it is,
- * a white-gold core with pale blue diamonds. The Female Power Armor is not a
- * jet (Canon.md): its thrusters are drawn as short, wide, cool flares with a
- * single weak cell rather than a long diamond train.
- */
-const VERITECH: CraftPlume = {
-	core: [1, 0.93, 0.78],
-	edge: [1, 0.5, 0.18],
-	diamond: [0.7, 0.85, 1],
-	diamonds: 5,
-	length: 15,
-	width: 1.1
-};
-const QUADRONO: CraftPlume = {
-	core: [0.92, 0.97, 1],
-	edge: [0.35, 0.6, 1],
-	diamond: [0.75, 0.9, 1],
-	diamonds: 1,
-	length: 10,
-	width: 1.4
-};
-
-export const BURNER: BurnerLook = { veritech: VERITECH, quadrono: QUADRONO };
+/** Each craft's own plume, from the craft table. */
+export const BURNER = Object.fromEntries(
+	Object.entries(CRAFTS).map(([id, craft]) => [id, craft.plume])
+) as BurnerLook;
 
 /** `?burner=off` draws no afterburners, a debug switch; anything else draws them. */
 export function pickBurner(search: string): BurnerLook | null {

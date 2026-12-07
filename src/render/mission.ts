@@ -1,5 +1,5 @@
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { INTRUDER_MODEL, modelRoot } from './gameAssets';
+import { modelRoot } from './gameAssets';
 import { Color3, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
@@ -12,7 +12,7 @@ import { SDF1_BREACH } from '../core/mission/breach';
 import type { MissionState } from '../core/mission/sequencer';
 import type { Projected } from '../ui/hud/targetMarker';
 import { tagWorld, WORLD_GROUP } from './groups';
-import { QUADRONO_NOZZLES } from '../core/exhaust/nozzles';
+import { CRAFTS, INTRUDER_CRAFT } from '../core/craft';
 import type { Exhaust } from './exhaust';
 
 /** What the beat sequencer puts in the world: the intruder and the breach. */
@@ -24,14 +24,6 @@ export interface MissionView {
 	/** Settles once the intruder model has loaded and its shaders compiled. Loading starts on the first update. */
 	readonly loaded: Promise<void>;
 }
-
-/*
- * Taste call: how the Queadluun-Rau flies. The model stands upright (its
- * 16.75 m is standing height) and already faces +Z as loaded, the direction
- * of travel (checked by rendering it from both ends). It is pitched forward so it flies
- * chest-down on its back thrusters rather than gliding along standing up.
- */
-const INTRUDER_PITCH = (70 * Math.PI) / 180;
 
 export interface MissionViewOptions {
 	/** Gives the intruder its thrusters (#78); omitted, it flies without them. */
@@ -46,15 +38,18 @@ export function createMissionView(
 ): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
 	pivot.rotationQuaternion = Quaternion.Identity();
+	const craft = CRAFTS[INTRUDER_CRAFT];
 	const align = new TransformNode('Intruder alignment', scene);
 	align.parent = pivot;
-	align.rotation.x = INTRUDER_PITCH;
+	const { x, y, z, w } = craft.alignment;
+	align.rotationQuaternion = new Quaternion(x, y, z, w);
 	pivot.setEnabled(false);
 	// Built now, not on load: it does not depend on the model, and the pivot
 	// hides it until the intruder shows.
 	const burner =
-		exhaust?.look && exhaust.craft('Intruder', align, QUADRONO_NOZZLES, exhaust.look.quadrono);
-	// The Queadluun-Rau, processed into public/assets as INTRUDER_MODEL (Canon.md).
+		exhaust?.look &&
+		exhaust.craft(INTRUDER_CRAFT, pivot, craft.nozzles, exhaust.look[INTRUDER_CRAFT]);
+	// The Queadluun-Rau (Canon.md), processed into public/assets as its craft's model.
 	// It is not needed until contact, so it stays out of the initial download:
 	// 3.1 MB that would otherwise sit between the click and the first frame.
 	// Until it arrives the pivot still moves, so the HUD marker still works.
@@ -62,7 +57,7 @@ export function createMissionView(
 	const loaded = new Promise<void>((resolve, reject) => {
 		startLoad = () => {
 			startLoad = () => undefined;
-			ImportMeshAsync(`${modelRoot(INTRUDER_MODEL)}scene.gltf`, scene).then((result) => {
+			ImportMeshAsync(`${modelRoot(craft.model)}scene.gltf`, scene).then((result) => {
 				result.meshes[0]!.parent = align;
 				tagWorld(result.meshes);
 				onMeshes?.(result.meshes);

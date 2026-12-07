@@ -17,56 +17,20 @@ export interface Nozzle {
 	readonly group: NozzleGroup;
 }
 
-function unit(x: number, y: number, z: number): Vec3 {
+/** A unit vector along (x, y, z), for writing nozzle directions. */
+export function unit(x: number, y: number, z: number): Vec3 {
 	const l = Math.hypot(x, y, z);
 	return { x: x / l, y: y / l, z: z / l };
 }
 
-function pair(
+/** A nozzle and its mirror image across x = 0, for craft that are left-right symmetric. */
+export function pair(
 	x: number,
 	y: number,
 	z: number,
 	direction: Vec3,
 	radius: number,
 	group: NozzleGroup
-) {
+): Nozzle[] {
 	return [-1, 1].map((side) => ({ position: { x: side * x, y, z }, direction, radius, group }));
 }
-
-/**
- * The Veritech flown by main.ts (`public/assets/vermillion`, a VF-1 with FAST
- * packs), in the flight pivot's frame: nose +Z, which is the loaded model
- * turned half round, so (x, y, -z) of the glTF.
- *
- * Measured from the processed geometry, not guessed: the rear-most ring of the
- * `Engine_Nozzle.003` mesh sits at glTF z = 7.12 (the tail of a 14.23 m model),
- * centred at x = -1.09 and 1.25 (the model is 0.08 m off-centre; the mean is
- * used), y = -0.94, about 0.6 m across. The FAST pack's
- * `FastPackBoostNozzle` exits are at glTF z = 3.1-3.2, x = +-1.23, y = 1.5-1.8,
- * about 0.45 m across, also facing aft. Re-measure if the model changes.
- */
-export const VERITECH_NOZZLES: readonly Nozzle[] = [
-	...pair(1.17, -0.94, -7.12, unit(0, 0, -1), 0.6, 'main'),
-	...pair(1.23, 1.7, -3.2, unit(0, 0, -1), 0.42, 'boost')
-];
-
-/**
- * The Female Power Armor (`public/assets/meltrandi`), in the intruder's
- * alignment frame before mission.ts pitches it into flight: standing upright,
- * facing +Z, feet at y = -8.4.
- *
- * Sources give it two main thrusters in its large backpack plus verniers
- * (Canon.md, Female Power Armor exhaust). The mesh is a single-texture scan
- * with no named parts, so the exits come from the geometry: the backpack is
- * the block behind the torso (rear face at z = -5.1, x = +-2.4), and its
- * underside drops lowest (y = 0.7-1.1) at x = -0.8..0.4, z = -3.6..-4.4: the
- * two main nozzles sit there side by side, firing down and slightly aft.
- * Each sole has deep recesses (up to 3 m into the foot) around x = +-1.4..2.2,
- * the leg verniers, firing straight down. Pitched 70 degrees into flight,
- * both point backward. Positions are the least certain in this file: a
- * scan-like mesh hides its nozzles, so check them in the game.
- */
-export const QUADRONO_NOZZLES: readonly Nozzle[] = [
-	...pair(0.9, 1.0, -4.1, unit(0, -1, -0.35), 0.6, 'main'),
-	...pair(1.8, -8.2, -0.9, unit(0, -1, 0), 0.65, 'vernier')
-];
