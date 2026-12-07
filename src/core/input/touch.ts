@@ -1,24 +1,22 @@
 /**
- * Touch flight with nothing drawn on screen (#76). Two schemes: drag by default
- * (#83 = B), and tilt with `?touch=tilt` (Decisions/0012):
+ * Touch flight with nothing drawn on screen (#76). Two schemes: tilt by default
+ * on phones and tablets (#182, Decisions/0012), drag otherwise. The settings menu switches
+ * them and `?touch=tilt|drag` forces one (prefs.ts):
  *
- * - **drag** (default): an invisible relative stick. The first finger steers by
+ * - **drag**: an invisible relative stick. The first finger steers by
  *   its offset from where it landed; a second finger is a throttle lever, up
  *   for faster, down for slower, and pushed past the gate it boosts.
- * - **tilt**: hold the phone like a yoke. Attitude relative to the one captured
- *   at launch steers; one finger held boosts, two fingers brake, and the
- *   throttle eases back to cruise when they lift. With no orientation reading
- *   (no sensor, permission refused) it steers like drag instead.
+ * - **tilt**: hold the phone or tablet like a yoke. Attitude relative to the
+ *   centre taken at handover steers; one finger held boosts, two fingers
+ *   brake, and the throttle eases back to cruise when they lift. Waiting for
+ *   its first reading it holds level; once motion is refused or the sensor is
+ *   silent, it steers like drag instead.
  *
  * Engine-free: the DOM wiring is `src/render/devices/flightInput.ts`.
  */
 import { clamp } from '../math';
 
 export type TouchScheme = 'tilt' | 'drag';
-
-export function touchScheme(search: string): TouchScheme {
-	return new URLSearchParams(search).get('touch') === 'tilt' ? 'tilt' : 'drag';
-}
 
 export interface TouchTuning {
 	/** Fraction of the drag radius that reads as centred. */

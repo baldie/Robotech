@@ -59,6 +59,13 @@ const TOUCH_MOUSE_QUIET_MS = 800;
 /** How long a turned screen's grip takes to settle before tilt takes it as centre. */
 const ROTATION_SETTLE_MS = 300;
 
+/**
+ * How long tilt waits for a first sensor reading, once allowed, before it
+ * calls the sensor missing and steers by drag (#182). Readings arrive at 60 Hz
+ * where there is a sensor; a device with none (or a desktop) never sends one.
+ */
+const NO_READING_MS = 1500;
+
 function screenAngle() {
 	const angle =
 		(globalThis.screen as Screen | undefined)?.orientation?.angle ??
@@ -68,7 +75,7 @@ function screenAngle() {
 }
 
 export interface FlightInputOptions {
-	/** Touch scheme (#76): `?touch=tilt` or the default drag. */
+	/** Touch scheme (#76): tilt by default on phones and tablets (#182), else drag; `?touch=` or the menu. */
 	scheme?: TouchScheme;
 	/** `?pitch=invert` (#123): W and the stick forward nose up instead of down (#128). */
 	invertPitch?: boolean;
@@ -77,7 +84,7 @@ export interface FlightInputOptions {
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
-	const scheme = opts.scheme ?? 'drag';
+	let scheme = opts.scheme ?? 'drag';
 	let invertPitch = opts.invertPitch ?? false;
 	let invertWheel = opts.invertWheel ?? false;
 	const touchTuning = { ...defaultTouchTuning };
@@ -105,6 +112,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let calibrated = false;
 	let asked = false;
 	let motionDenied = false;
+	// When tilt began waiting for its first reading: null until motion is allowed.
+	let waitingSince: number | null = null;
 	let touchStick = { x: 0, y: 0 };
 
 	const flightFocused = () =>
@@ -202,7 +211,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// A turned screen swaps the axes, so it needs a new centre. The event fires
 	// while the hand is still turning, so take the first reading after the grip
 	// has had time to settle rather than the one in flight (#82 review). Until
-	// then there is no reference and tilt steers like drag.
+	// then there is no reference and tilt holds level.
 	const settle = () => {
 		reference = null;
 		settleUntil = performance.now() + ROTATION_SETTLE_MS;
@@ -214,22 +223,30 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	);
 	window.addEventListener('orientationchange', settle, options);
 
-	/** Centre tilt on the current attitude, asking iOS for motion first if needed. Call from a gesture. */
-	function calibrate() {
-		if (scheme !== 'tilt') return;
+	/**
+	 * Centre tilt on the current attitude, asking iOS for motion first if needed.
+	 * Call from a gesture. Settles once any answer is in, so a caller can show it.
+	 */
+	function calibrate(): Promise<void> {
+		if (scheme !== 'tilt') return Promise.resolve();
 		calibrated = true;
 		recentre();
 		const gate = (globalThis as { DeviceOrientationEvent?: PermissionGate }).DeviceOrientationEvent;
-		if (asked || typeof gate?.requestPermission !== 'function') return;
+		if (typeof gate?.requestPermission !== 'function') {
+			waitingSince ??= performance.now();
+			return Promise.resolve();
+		}
+		if (asked) return Promise.resolve();
 		asked = true;
-		gate.requestPermission().then(
+		return gate.requestPermission().then(
 			(state) => {
 				// Chromium answers 'prompt' when it has nothing to ask: readings decide then.
 				if (state === 'denied') {
 					motionDenied = true;
 					attitude = null;
-				} else if (state !== 'granted') {
-					asked = false;
+				} else {
+					waitingSince ??= performance.now();
+					if (state !== 'granted') asked = false;
 				}
 			},
 			// Outside a gesture iOS rejects rather than answers: try again on the next tap.
@@ -362,10 +379,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	function touchNow(): Commands {
 		const box = canvas.getBoundingClientRect();
 		const radius = Math.max(1, Math.min(box.width, box.height) * touchTuning.radiusFraction);
-		const tilt =
-			scheme === 'tilt' && !motionDenied && attitude && reference
+		// Tilt that is wanted and not yet known impossible holds level until it has
+		// a reading and a centre, so the fingers do what the tilt hint says
+		// (#182 review). Once it is known impossible, drag steers.
+		const tilt = !tiltReady()
+			? null
+			: attitude && reference
 				? tiltStick(screenAttitude(attitude, screenAngle()), reference, touchTuning)
-				: null;
+				: { pitch: 0, yaw: 0 };
 		const commands = touchCommands(
 			{
 				scheme,
@@ -382,6 +403,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		);
 		touchStick = { x: commands.yaw, y: commands.pitch === 0 ? 0 : -commands.pitch };
 		return commands;
+	}
+	/** Tilt is wanted and not known to be impossible: no refusal, no silent sensor. */
+	function tiltReady() {
+		if (scheme !== 'tilt' || motionDenied) return false;
+		if (attitude || waitingSince === null) return true;
+		return performance.now() - waitingSince < NO_READING_MS;
 	}
 	function sampleStep(dtMs: number): InputIntent {
 		const steer = pointer === 'touch' ? touchNow() : null;
@@ -411,6 +438,21 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			recentre();
 		},
 		calibrate,
+		/** Centre tilt on how the device is held now: control is handed over (#182). */
+		recentre,
+		/**
+		 * The settings menu's tilt switch (#182). A fresh tilt forgets an earlier
+		 * refusal and asks again at the next calibrate(), which must be a gesture.
+		 */
+		setScheme(next: TouchScheme): boolean {
+			if (next === scheme) return false;
+			scheme = next;
+			calibrated = false;
+			asked = false;
+			motionDenied = false;
+			waitingSince = null;
+			return true;
+		},
 		/** The settings menu's invert toggles (#128) take effect at once. */
 		setInvert(prefs: { invertPitch: boolean; invertWheel: boolean }) {
 			invertPitch = prefs.invertPitch;
@@ -418,7 +460,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		},
 		/** The touch scheme in force: tilt only while a usable reading exists. */
 		get touchScheme(): TouchScheme {
-			return scheme === 'tilt' && !motionDenied ? 'tilt' : 'drag';
+			return tiltReady() ? 'tilt' : 'drag';
+		},
+		/** Tilt was wanted, but motion is refused or the sensor silent: drag steers (#182). */
+		get tiltUnavailable() {
+			return scheme === 'tilt' && !tiltReady();
 		},
 		dispose() {
 			events.abort();

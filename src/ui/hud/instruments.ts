@@ -11,6 +11,8 @@ export interface Readings {
 	throttle: number;
 	device: InputDevice;
 	scheme: TouchScheme;
+	/** Tilt was wanted but drag steers: no motion (#182). */
+	tiltUnavailable?: boolean;
 	/** The mouse reticle, in normalised screen coordinates (-1..1, y down). */
 	reticle: { x: number; y: number };
 }
@@ -53,10 +55,10 @@ export function createInstruments(elements: {
 				if (reticle.style.left !== left) reticle.style.left = left;
 				if (reticle.style.top !== top) reticle.style.top = top;
 			}
-			const key = now.device + ' ' + now.scheme;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable}`;
 			if (key !== hintFor) {
 				hintFor = key;
-				show(controls, controlsHint(now.device, now.scheme));
+				show(controls, controlsHint(now.device, now.scheme, now.tiltUnavailable));
 			}
 		}
 	};

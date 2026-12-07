@@ -17,6 +17,7 @@ import { SPAWN_POSITION, pickSpawn } from './sdf1';
 import {
 	canReplay,
 	catapultFired,
+	controlHandedOver,
 	createRun,
 	msSinceEnd,
 	runThrust,
@@ -324,5 +325,25 @@ describe('suspendRun (blur, hidden tab, the settings menu)', () => {
 		expect(held2.roll).toBe(0);
 		expect(held2.craftBefore).toBe(flying.craft);
 		expect(held2.craft).toBe(flying.craft);
+	});
+});
+
+describe('the handover (#182)', () => {
+	it('fires once, on the step the craft leaves the rails', () => {
+		const { input } = player(true);
+		let run = createRun(rules(), 'title');
+		const at: string[] = [];
+		for (let i = 0; i < 60 * 60; i++) {
+			const next = stepRun(run, input, rules()).run;
+			if (controlHandedOver(run, next)) at.push(`${run.intro?.phase}->${next.intro?.phase}`);
+			run = next;
+		}
+		expect(at).toEqual(['launch->flight']);
+	});
+	it('never fires for a run without the intro', () => {
+		const { input } = player(true);
+		const r = rules({ intro: null });
+		const run = createRun(r, 'deck');
+		expect(controlHandedOver(run, stepRun(run, input, r).run)).toBe(false);
 	});
 });

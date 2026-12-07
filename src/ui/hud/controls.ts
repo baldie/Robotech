@@ -7,12 +7,17 @@ import type { TouchScheme } from '../../core/input/touch';
  * Keys and buttons come from the binding table (#99); the full list is in the
  * settings menu.
  */
-export function controlsHint(device: InputDevice, scheme: TouchScheme): string {
+export function controlsHint(
+	device: InputDevice,
+	scheme: TouchScheme,
+	/** Tilt was wanted but motion is refused or missing (#182). */
+	tiltUnavailable = false
+): string {
 	if (device === 'gamepad')
 		return `Left stick steer · ${padOf('rollLeft')}/${padOf('rollRight')} roll · ${padOf('throttleDown')}/${padOf('throttleUp')} throttle · ${padOf('boost')} boost`;
 	if (device === 'touch')
 		return scheme === 'tilt'
 			? 'Tilt to steer · hold to boost · two fingers brake'
-			: 'Drag to steer · second finger up/down throttle';
+			: `${tiltUnavailable ? 'Motion off: drag' : 'Drag'} to steer · second finger up/down throttle`;
 	return `Mouse turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} pitch · ${keyOf('rollLeft')}/${keyOf('rollRight')} roll · Wheel throttle · ${keyOf('boost')} boost`;
 }

@@ -4,20 +4,10 @@ import {
 	screenAttitude,
 	tiltStick,
 	touchCommands,
-	touchScheme,
 	type Finger
 } from './touch';
 
 const deg = Math.PI / 180;
-
-describe('touchScheme', () => {
-	it('defaults to drag and accepts tilt or drag from ?touch=', () => {
-		expect(touchScheme('')).toBe('drag');
-		expect(touchScheme('?touch=tilt')).toBe('tilt');
-		expect(touchScheme('?intro=1&touch=drag')).toBe('drag');
-		expect(touchScheme('?touch=nonsense')).toBe('drag');
-	});
-});
 
 describe('screenAttitude', () => {
 	it('reads a phone flat on a table as level', () => {
