@@ -112,7 +112,7 @@ describe('createScene', () => {
 		const idle = createMission();
 		game.mission.update(idle, idle, 0);
 		await game.mission.loaded;
-		const backdrop = /^(stars|backdrop|battle )/;
+		const backdrop = /^(stars|backdrop|battle |earth$)/;
 		const meshes = game.scene.meshes;
 		expect(meshes.filter((m) => backdrop.test(m.name)).length).toBeGreaterThanOrEqual(3);
 		for (const mesh of meshes) {

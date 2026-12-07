@@ -23,7 +23,7 @@ const BACKDROP_TEXELS = 64;
 const MAX_STARS = Math.floor(65535 / 4);
 // Drawn before every other transparent mesh, so the additive stars never paint
 // over an effect that happens to sort behind them (#59 review).
-const SKY_ALPHA_INDEX = Number.MIN_SAFE_INTEGER;
+export const SKY_ALPHA_INDEX = Number.MIN_SAFE_INTEGER;
 
 const starVertex = /* glsl */ `
 precision highp float;

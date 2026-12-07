@@ -1,0 +1,11 @@
+Texture Information:
+* title:	Earth texture maps (2K): day map, night map, clouds, normal map, specular map
+* source:	https://www.solarsystemscope.com/textures/
+* author:	Solar System Scope (https://www.solarsystemscope.com/)
+
+Texture License:
+* license type:	CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited.
+
+Credit:
+Earth textures by Solar System Scope (https://www.solarsystemscope.com/textures/), licensed under CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). The game ships derivatives: the day map and clouds resized, the night lights and the specular (ocean) mask levelled and packed into one image.

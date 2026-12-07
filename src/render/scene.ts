@@ -14,6 +14,8 @@ import { createBattle } from './battle';
 import { pickBattle } from './battle/plan';
 import { isLowPower } from './devices/phone';
 import { createStars } from './sky';
+import { createEarth } from './earth';
+import { pickEarth } from './earth/looks';
 import { SPACE } from './sky/backdrop';
 import { createLighting } from './lighting';
 import { applyHull } from './hull';
@@ -39,7 +41,7 @@ export interface GameScene {
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?earth=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer. */
 	readonly lowPower?: boolean;
@@ -137,7 +139,10 @@ export async function createScene(
 	// Bake the sky while the models download: it is synchronous main-thread work.
 	createStars(scene);
 	createBattle(scene, pickBattle(search));
+	// Earth behind the SDF-1 (#153; `?earth=off` for none), its maps beside the models'.
+	const earth = createEarth(scene, pickEarth(search), { lowPower });
 	const [hero, carrier] = await loading;
+	await earth?.ready;
 	const burner = exhaust.look
 		? exhaust.craft('Veritech', fighter, VERITECH_NOZZLES, exhaust.look.veritech)
 		: null;
