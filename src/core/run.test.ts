@@ -13,7 +13,7 @@ import {
 	type MissionState
 } from './mission/sequencer';
 import { STEP_MS } from './loop';
-import { SPAWN_POSITION } from './sdf1';
+import { SPAWN_POSITION, pickSpawn } from './sdf1';
 import {
 	canReplay,
 	createRun,
@@ -139,6 +139,13 @@ describe('a run without the intro (?intro=0)', () => {
 		const r = rules({ intro: null });
 		r.flight.maxSpeed = 300;
 		expect(createRun(r, 'deck').craft.speed).toBe((r.flight.minSpeed + 300) / 2);
+	});
+
+	it('starts at the rules’ spawn pose when one is given (?at=)', () => {
+		const spawn = pickSpawn('?at=breach');
+		const run = createRun(rules({ intro: null, spawn }), 'title');
+		expect(run.craft.position).toEqual(spawn.position);
+		expect(run.craft.orientation).toEqual(spawn.orientation);
 	});
 });
 

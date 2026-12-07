@@ -16,6 +16,8 @@ import { isLowPower } from './devices/phone';
 import { createStars } from './sky';
 import { SPACE } from './sky/backdrop';
 import { createLighting } from './lighting';
+import { applyHull } from './hull';
+import { hullForDevice, pickHull } from './hull/looks';
 import { pickLighting, pickShadows } from './lighting/looks';
 import { createExhaust } from './exhaust';
 import { createShimmer } from './exhaust/shimmer';
@@ -37,7 +39,7 @@ export interface GameScene {
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer. */
 	readonly lowPower?: boolean;
@@ -165,6 +167,8 @@ export async function createScene(
 			material.roughness = 0.35;
 		}
 	}
+	// Seams, plate tone and crisp paint (#144; `?hull=off` for the bare hull).
+	applyHull(carrier!.meshes, hullForDevice(pickHull(search), lowPower));
 
 	return {
 		scene,

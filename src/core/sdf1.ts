@@ -1,4 +1,4 @@
-import type { Vec3 } from './flight/model';
+import type { Quat, Vec3 } from './flight/model';
 
 /**
  * The SDF-1 flies at five times its canon size: about 6 km standing, against
@@ -45,3 +45,27 @@ export const SPAWN_POSITION: Vec3 = shipPoint({ x: 0, y: 0, z: -1150 });
  * cascades split from it too (render/lighting/looks.ts shadowSplits).
  */
 export const CAMERA_NEAR = 0.5 * SDF1_SCALE;
+
+export interface SpawnPose {
+	position: Vec3;
+	orientation: Quat;
+}
+
+/**
+ * Where `?intro=0` starts. `?at=breach` is a debug pose: about 1.5 km out in
+ * front of the breach (mission/breach.ts, portal at canon x -436, y -20),
+ * nose on it, for looking at the hull up close without the flight there.
+ * Anything else is the free-flight spawn.
+ */
+export function pickSpawn(search: string): SpawnPose {
+	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
+	if (at === 'breach') {
+		// Turned -90 degrees about +Y: the nose (+Z) points down -X, at the hull.
+		const half = Math.SQRT1_2;
+		return {
+			position: shipPoint({ x: -436 + 300, y: 10, z: 60 }),
+			orientation: { x: 0, y: -half, z: 0, w: half }
+		};
+	}
+	return { position: { ...SPAWN_POSITION }, orientation: { x: 0, y: 0, z: 0, w: 1 } };
+}

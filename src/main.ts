@@ -5,6 +5,7 @@ import { defaultTuning } from './core/flight/model';
 import { createArcadeModel } from './core/flight/arcade';
 import { createGraze, defaultGrazeTuning } from './core/collision/graze';
 import { sdf1Proxies, sdf1SealedProxies } from './core/collision/sdf1';
+import { pickSpawn } from './core/sdf1';
 import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chase';
 import { leanOrientation, stepLean } from './core/camera/roll';
 import {
@@ -107,7 +108,9 @@ const rules: RunRules = {
 	graze: grazeTuning,
 	mission: { ...defaultMissionTuning },
 	// ?run=<metres> moves the start along the Prometheus deck (#93).
-	intro: intro ? pickIntroTuning(location.search) : null
+	intro: intro ? pickIntroTuning(location.search) : null,
+	// ?at=breach starts ?intro=0 in front of the breach, to look at the hull (#144).
+	spawn: pickSpawn(location.search)
 };
 const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,
