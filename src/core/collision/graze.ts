@@ -1,5 +1,15 @@
-import { rotateVector, type FlightState, type Quat, type Vec3 } from '../flight/model';
-import { sweep, type Box } from './proxy';
+import type { FlightState } from '../flight/model';
+import {
+	cross,
+	dot,
+	length,
+	multiply,
+	normalizeQuat,
+	rotateVector,
+	type Quat,
+	type Vec3
+} from '../math';
+import { bounds, clearOf, sweep, type Box } from './proxy';
 
 /**
  * Hitting the SDF-1 is a graze: the craft is pushed back to the surface and
@@ -45,19 +55,6 @@ export interface GrazeResult {
 
 export type Graze = (previous: FlightState, next: FlightState, dtMs: number) => GrazeResult;
 
-function dot(a: Vec3, b: Vec3) {
-	return a.x * b.x + a.y * b.y + a.z * b.z;
-}
-
-function multiply(a: Quat, b: Quat): Quat {
-	return {
-		x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
-		y: a.w * b.y + a.y * b.w + a.z * b.x - a.x * b.z,
-		z: a.w * b.z + a.z * b.w + a.x * b.y - a.y * b.x,
-		w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z
-	};
-}
-
 function along(v: Vec3, n: Vec3): Vec3 {
 	const d = dot(v, n);
 	return { x: v.x - d * n.x, y: v.y - d * n.y, z: v.z - d * n.z };
@@ -72,25 +69,19 @@ function deflect(orientation: Quat, normal: Vec3, maxAngle: number): Quat {
 	if (dot(forward, normal) >= 0) return orientation;
 	let goal = along(forward, normal);
 	// Head-on there is no along-hull direction to prefer: pull up, as a pilot would.
-	if (Math.hypot(goal.x, goal.y, goal.z) < 1e-3) {
+	if (length(goal) < 1e-3) {
 		goal = along(rotateVector(orientation, { x: 0, y: 1, z: 0 }), normal);
 	}
-	const length = Math.hypot(goal.x, goal.y, goal.z);
-	if (length === 0) return orientation;
-	goal = { x: goal.x / length, y: goal.y / length, z: goal.z / length };
-	const axis = {
-		x: forward.y * goal.z - forward.z * goal.y,
-		y: forward.z * goal.x - forward.x * goal.z,
-		z: forward.x * goal.y - forward.y * goal.x
-	};
-	const sine = Math.hypot(axis.x, axis.y, axis.z);
+	const size = length(goal);
+	if (size === 0) return orientation;
+	goal = { x: goal.x / size, y: goal.y / size, z: goal.z / size };
+	const axis = cross(forward, goal);
+	const sine = length(axis);
 	if (sine < 1e-9) return orientation;
 	const angle = Math.min(Math.atan2(sine, dot(forward, goal)), maxAngle);
 	const s = Math.sin(angle / 2) / sine;
 	const turn = { x: axis.x * s, y: axis.y * s, z: axis.z * s, w: Math.cos(angle / 2) };
-	const q = multiply(turn, orientation);
-	const n = Math.hypot(q.x, q.y, q.z, q.w);
-	return { x: q.x / n, y: q.y / n, z: q.z / n, w: q.w / n };
+	return normalizeQuat(multiply(turn, orientation));
 }
 
 /**
@@ -98,7 +89,11 @@ function deflect(orientation: Quat, normal: Vec3, maxAngle: number): Quat {
  * with the state before and after its step.
  */
 export function createGraze(proxies: readonly Box[], tuning: GrazeTuning): Graze {
+	const around = bounds(proxies);
 	return (previous, next, dtMs) => {
+		if (clearOf(around, previous.position, next.position, tuning.radius)) {
+			return { state: next, contact: null };
+		}
 		const result = sweep(proxies, previous.position, next.position, tuning.radius);
 		if (!result.normal) return { state: next, contact: null };
 		const normal = result.normal;

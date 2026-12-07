@@ -5,6 +5,7 @@
  * Lengths, sizes and offsets are in nozzle radii, so one rule serves a 0.42 m
  * FAST pack booster and a 0.65 m foot vernier alike.
  */
+import { approach, clamp, smoothstep } from '../math';
 import type { NozzleGroup } from './nozzles';
 
 /** Rough RGB, 0-1, for the shaders. */
@@ -74,7 +75,7 @@ export function pickBurner(search: string): BurnerLook | null {
 /** Engine demand, 0-1: the throttle runs up to 0.75 and boost takes it to 1. */
 export function thrustTarget(throttle: number, boost: boolean): number {
 	if (boost) return BOOST_THRUST;
-	return Math.max(0, Math.min(1, throttle)) * THROTTLE_THRUST;
+	return clamp(throttle, 0, 1) * THROTTLE_THRUST;
 }
 
 /** Seconds for the plume (and the engine sound) to spool toward a new thrust. */
@@ -82,8 +83,7 @@ export const SPOOL_SECONDS = 0.18;
 
 /** Eases thrust toward its target with time constant `tau` seconds, so the plume spools rather than snaps. */
 export function stepThrust(current: number, target: number, dtMs: number, tau: number): number {
-	const blend = tau > 0 ? -Math.expm1(-dtMs / 1000 / tau) : 1;
-	return current + (target - current) * blend;
+	return approach(current, target, dtMs, tau);
 }
 
 export interface Diamond {
@@ -108,18 +108,13 @@ export interface PlumeShape {
 	readonly diamonds: readonly Diamond[];
 }
 
-function smoothstep(edge0: number, edge1: number, x: number): number {
-	const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-	return t * t * (3 - 2 * t);
-}
-
 /**
  * How hard the boost-only nozzles burn at craft thrust `thrust`, 0-1: dark on
  * the throttle alone, lit as boost takes thrust past it. The afterburner sound
  * (#92) follows this too, so what you see and what you hear agree.
  */
 export function afterburnerLevel(thrust: number): number {
-	const t = Math.max(0, Math.min(1, thrust));
+	const t = clamp(thrust, 0, 1);
 	return t * smoothstep(THROTTLE_THRUST + 0.03, BOOST_THRUST, t);
 }
 
@@ -132,7 +127,7 @@ function groupThrust(thrust: number, group: NozzleGroup): number {
 
 /** The plume a nozzle in `group` shows at craft thrust `thrust` (0-1). */
 export function plumeShape(thrust: number, group: NozzleGroup, plume: CraftPlume): PlumeShape {
-	const e = Math.max(0, Math.min(1, groupThrust(thrust, group)));
+	const e = clamp(groupThrust(thrust, group), 0, 1);
 	// Main engines and verniers keep a pilot glow at idle; boosters go dark.
 	const idle = group === 'boost' ? 0 : 0.15;
 	const lit = e > 0 || idle > 0;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createArcadeModel } from '../flight/arcade';
-import { defaultTuning, rotateVector, type FlightState } from '../flight/model';
+import { defaultTuning, type FlightState } from '../flight/model';
+import { rotateVector } from '../math';
 import type { InputIntent } from '../input/intent';
 import { STEP_MS } from '../loop';
 import { createGraze, defaultGrazeTuning, shakeFor } from './graze';

@@ -1,4 +1,4 @@
-import type { Vec3 } from '../flight/model';
+import type { Vec3 } from '../math';
 
 /**
  * Which throttle a nozzle answers to. `main` runs with the throttle, `boost`

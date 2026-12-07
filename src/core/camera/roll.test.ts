@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { LEAN_DEG, leanOrientation, stepLean } from './roll';
-import { rotateVector } from '../flight/model';
+import { rotateVector } from '../math';
 
 it('leans the model 10 degrees into a held roll by default (#84 = A)', () => {
 	expect(LEAN_DEG).toBe(10);

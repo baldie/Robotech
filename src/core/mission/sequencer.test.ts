@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rotateVector, type Quat, type Vec3 } from '../flight/model';
+import { rotateVector, type Quat, type Vec3 } from '../math';
 import { STEP_MS } from '../loop';
 import { shipLength, shipPoint, SPAWN_POSITION } from '../sdf1';
 import { SDF1_BREACH, SDF1_HULL, crossedPortal } from './breach';

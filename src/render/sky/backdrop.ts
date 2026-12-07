@@ -2,6 +2,7 @@
 // small cube map: zero downloaded bytes and one texture sample per pixel at
 // run time. The same paint, brightened, is the scene's environment map.
 // Kept free of Babylon so it can be tested in node.
+import { smoothstep } from '../../core/math';
 import { normalize, type Vec3 } from '../vec3';
 import { BAND_NORMAL, seededRandom } from './starfield';
 
@@ -9,11 +10,6 @@ type Rgb = [number, number, number];
 
 /** Empty space: the scene's clear colour, and the nebula's sky away from the band. */
 export const SPACE: Vec3 = [0.022, 0.041, 0.073];
-
-const smoothstep = (a: number, b: number, x: number) => {
-	const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
-	return t * t * (3 - 2 * t);
-};
 
 /** Seeded 3D value noise on a 256-entry lattice, roughly 0-1. */
 function valueNoise(seed: number): (x: number, y: number, z: number) => number {

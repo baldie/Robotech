@@ -1,4 +1,4 @@
-import type { Vec3 } from '../flight/model';
+import { add, length, scale, sub, type Vec3 } from '../math';
 
 /**
  * A route through space, sampled once and then walked by arc length.
@@ -16,10 +16,6 @@ export interface Path {
 	readonly total: number;
 }
 
-const add = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
-const sub = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x - b.x, y: a.y - b.y, z: a.z - b.z });
-const scale = (a: Vec3, k: number): Vec3 => ({ x: a.x * k, y: a.y * k, z: a.z * k });
-const length = (a: Vec3) => Math.hypot(a.x, a.y, a.z);
 const mix = (a: Vec3, b: Vec3, wa: number, wb: number) => add(scale(a, wa), scale(b, wb));
 
 function segment(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, u: number): Vec3 {

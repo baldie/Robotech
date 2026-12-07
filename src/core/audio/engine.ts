@@ -5,6 +5,7 @@
  * plumes (core/exhaust/plume).
  */
 import { afterburnerLevel } from '../exhaust/plume';
+import { clamp } from '../math';
 
 export interface EngineMix {
 	/** playbackRate of the jet loop: pitch and tempo together, as a turbine spools. */
@@ -38,7 +39,7 @@ const FULL_RATE = 1.3;
 
 /** The mix at eased thrust `thrust` (0-1); `level` scales both gains. */
 export function engineMix(thrust: number, level = 1): EngineMix {
-	const t = Math.max(0, Math.min(1, thrust));
+	const t = clamp(thrust, 0, 1);
 	const burner = afterburnerLevel(t);
 	return {
 		jetRate: IDLE_RATE + (FULL_RATE - IDLE_RATE) * t,

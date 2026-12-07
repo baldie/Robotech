@@ -12,7 +12,7 @@ import {
 	type Ear
 } from './intruder';
 import { createMission, defaultMissionTuning, type MissionState } from '../mission/sequencer';
-import type { Vec3 } from '../flight/model';
+import type { Vec3 } from '../math';
 
 const dB = (x: number) => 20 * Math.log10(x);
 
