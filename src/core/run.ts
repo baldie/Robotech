@@ -146,6 +146,14 @@ export function catapultFired(before: Run, after: Run): boolean {
 	return after.intro?.phase === 'launch' && before.intro?.phase !== 'launch';
 }
 
+/**
+ * Whether the player took the controls between two consecutive steps: the
+ * craft left the rails. main.ts centres tilt on the phone's pose here (#182).
+ */
+export function controlHandedOver(before: Run, after: Run): boolean {
+	return onRails(before) && !onRails(after);
+}
+
 /** The engine demand the plumes and the engine sound follow. */
 export function runThrust(run: Run, throttle: number): number {
 	// The catapult stroke runs at full burner; the deck idles at the throttle.

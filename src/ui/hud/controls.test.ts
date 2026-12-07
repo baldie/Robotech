@@ -14,4 +14,10 @@ describe('controlsHint', () => {
 		expect(controlsHint('touch', 'drag')).toBe('Drag to steer · second finger up/down throttle');
 		expect(controlsHint('touch', 'tilt')).toBe('Tilt to steer · hold to boost · two fingers brake');
 	});
+	it('says when tilt was wanted but motion is off, and drag steers instead (#182)', () => {
+		expect(controlsHint('touch', 'drag', true)).toBe(
+			'Motion off: drag to steer · second finger up/down throttle'
+		);
+		expect(controlsHint('mouse', 'drag', true)).toBe(controlsHint('mouse', 'drag'));
+	});
 });
