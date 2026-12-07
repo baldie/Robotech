@@ -1,0 +1,178 @@
+import { KEYS } from '../../core/input/bindings';
+import { createPadMenu, stepFocus } from '../../core/input/menu';
+
+/**
+ * The settings menu's behaviour (#128, #99), apart from its markup so it can be
+ * tested without a browser: when it opens and closes, what Esc, a pad and a
+ * close request do, and where focus goes. `menu.ts` binds it to the page.
+ */
+
+/** How the player asked for the menu. */
+export type MenuVia = 'key' | 'pad' | 'button';
+
+/** One Esc may both release pointer lock and arrive as a keydown: take it once. */
+export const ONE_PRESS_MS = 250;
+
+/**
+ * Whether the menu may open now. Never on the title, the deck or the launch:
+ * the first ten seconds stay as they were (#128). At the end of a run a pad's
+ * Start is the replay, so only the keyboard and the button open it there.
+ */
+export function menuMayOpen(intro: string | undefined, ended: boolean, via: MenuVia): boolean {
+	if (intro !== undefined && intro !== 'flight') return false;
+	return !(ended && via === 'pad');
+}
+
+/** A <dialog> as far as the controller needs one. */
+export interface DialogLike extends EventTarget {
+	readonly open: boolean;
+	showModal(): void;
+	close(): void;
+}
+
+export interface MenuFocus {
+	/** Focus the control the menu opens on. */
+	first(): void;
+	move(to: 'up' | 'down'): void;
+	/** A pad's A: press the focused control. */
+	activate(): void;
+	trapTab(event: { shiftKey: boolean; preventDefault(): void }): void;
+}
+
+export interface MenuControllerOptions {
+	dialog: DialogLike;
+	/** Where keydowns arrive: window. */
+	win: EventTarget;
+	/** Where pointer lock is reported: document. */
+	doc: EventTarget & { readonly pointerLockElement: unknown };
+	focus: MenuFocus;
+	canOpen(via: MenuVia): boolean;
+	onOpen(): void;
+	/** Every way out (Resume, Esc, B, a close request) ends here. */
+	onClose(): void;
+	now?: () => number;
+}
+
+const isMenuKey = (code: string) => (KEYS.menu as readonly string[]).includes(code);
+
+export function createMenuController(options: MenuControllerOptions) {
+	const { dialog, win, doc, focus } = options;
+	const now = options.now ?? (() => performance.now());
+	const pad = createPadMenu();
+	let toggledAt = -Infinity;
+	let locked = false;
+	const settled = () => now() - toggledAt > ONE_PRESS_MS;
+
+	function show(via: MenuVia) {
+		if (dialog.open || !options.canOpen(via)) return;
+		toggledAt = now();
+		dialog.showModal();
+		options.onOpen();
+		focus.first();
+	}
+	function hide() {
+		if (!dialog.open) return;
+		toggledAt = now();
+		dialog.close();
+	}
+	dialog.addEventListener('close', () => options.onClose());
+	// Esc while open is a close request too: answer it here, so the guard holds.
+	dialog.addEventListener('cancel', (event) => {
+		event.preventDefault();
+		if (settled()) hide();
+	});
+
+	win.addEventListener(
+		'keydown',
+		(raw) => {
+			const event = raw as KeyboardEvent;
+			if (dialog.open) {
+				if (event.code === 'Tab') focus.trapTab(event);
+				else if (event.code === 'ArrowDown' || event.code === 'ArrowUp') {
+					event.preventDefault();
+					focus.move(event.code === 'ArrowDown' ? 'down' : 'up');
+				}
+				if (!isMenuKey(event.code)) return;
+				// Prevented, so the browser raises no close request of its own as well.
+				event.preventDefault();
+				if (!event.repeat && settled()) hide();
+				return;
+			}
+			if (event.repeat || !isMenuKey(event.code) || !settled()) return;
+			event.preventDefault();
+			show('key');
+		},
+		true
+	);
+	// With the pointer locked, the browser eats the Esc that unlocks it, so the
+	// unlock is the press. The game does not lock the pointer today; this keeps
+	// Esc opening the menu if mouse-look ever comes back (#128).
+	doc.addEventListener('pointerlockchange', () => {
+		const lockedNow = doc.pointerLockElement !== null;
+		if (locked && !lockedNow && settled()) show('key');
+		locked = lockedNow;
+	});
+
+	return {
+		get open() {
+			return dialog.open;
+		},
+		show,
+		hide,
+		/** Every frame, open or not, so a held button is never a fresh press. */
+		pollPads(pads: readonly (Gamepad | null)[]) {
+			const intents = pad.poll(pads);
+			if (!dialog.open) {
+				if (intents.includes('menu')) show('pad');
+				return;
+			}
+			for (const intent of intents) {
+				if (intent === 'up' || intent === 'down') focus.move(intent);
+				else if (intent === 'confirm') focus.activate();
+				else if (intent === 'back') {
+					hide();
+					return;
+				}
+			}
+		}
+	};
+}
+
+/** Something focus can land on: a button or a link. */
+export interface FocusTarget {
+	focus(): void;
+	click(): void;
+}
+
+/** Focus moves over `list()`, the menu's visible, enabled controls in order. */
+export function createMenuFocus(list: () => FocusTarget[], active: () => unknown): MenuFocus {
+	const at = () => list().indexOf(active() as FocusTarget);
+	return {
+		first() {
+			list()[0]?.focus();
+		},
+		move(to) {
+			const items = list();
+			items[stepFocus(at(), items.length, to)]?.focus();
+		},
+		activate() {
+			const items = list();
+			const index = at();
+			// Focus outside the controls (a click on the panel moved it): A lands first.
+			if (index < 0) items[0]?.focus();
+			else items[index]!.click();
+		},
+		trapTab(event) {
+			const items = list();
+			if (items.length === 0) return;
+			const index = at();
+			if (event.shiftKey && index <= 0) {
+				event.preventDefault();
+				items[items.length - 1]!.focus();
+			} else if (!event.shiftKey && (index === items.length - 1 || index < 0)) {
+				event.preventDefault();
+				items[0]!.focus();
+			}
+		}
+	};
+}

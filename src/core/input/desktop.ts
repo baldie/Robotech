@@ -1,6 +1,7 @@
 /**
- * Desktop flight mapping (#123, David 2026-12-06): W noses up, S noses down,
- * the mouse wheel sets the throttle, and the mouse turns.
+ * Desktop flight mapping (#123, David 2026-12-06): the mouse wheel sets the
+ * throttle and the mouse turns. W noses down and S noses up, flight-stick style
+ * (#128, David 2026-12-06, reversing #123's W-up).
  */
 
 /** Throttle change per mouse-wheel click. */
@@ -14,23 +15,13 @@ const PIXELS_PER_PAGE = 800;
 /** No single event moves the throttle more than this many notches. */
 const MAX_NOTCHES_PER_EVENT = 3;
 
-/** W/S (and arrows) to a pitch command: +1 is nose up. `invert` swaps them. */
-export function keyPitch(up: boolean, down: boolean, invert: boolean): number {
-	const pitch = Number(up) - Number(down);
-	return invert ? -pitch : pitch;
-}
-
-/** `?pitch=invert` makes W nose down, as on a flight-sim stick. */
-export function pitchInvert(search: string): boolean {
-	return new URLSearchParams(search).get('pitch') === 'invert';
-}
-
 /**
- * `?wheel=invert` for natural scrolling (macOS, Windows precision touchpads),
- * where pushing the fingers up reports a downward scroll.
+ * W/S (and the arrows) to a pitch command, where +1 is nose up. Forward (W, Up)
+ * pushes the stick: nose down. `invert` swaps them, so W noses up.
  */
-export function wheelInvert(search: string): boolean {
-	return new URLSearchParams(search).get('wheel') === 'invert';
+export function keyPitch(forward: boolean, back: boolean, invert: boolean): number {
+	const pitch = Number(back) - Number(forward);
+	return invert ? -pitch : pitch;
 }
 
 export interface WheelReading {

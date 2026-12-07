@@ -1,0 +1,163 @@
+import type { TouchScheme } from './touch';
+
+/**
+ * The one binding table (#99): every key and pad button the game reads, and
+ * the words the prompts and the controls list show for them. The device layer
+ * (`src/render/devices/flightInput.ts`), the menu, the launch and the replay
+ * read their inputs here, and every prompt is built from the same entries, so
+ * a binding and its label cannot drift apart. Remapping can come later as a
+ * write to this table rather than a refactor.
+ */
+
+/** Keyboard actions, by `KeyboardEvent.code`. */
+export const KEYS = {
+	/** W pushes the stick: nose down (#128). */
+	pitchForward: ['KeyW', 'ArrowUp'],
+	pitchBack: ['KeyS', 'ArrowDown'],
+	yawLeft: ['ArrowLeft'],
+	yawRight: ['ArrowRight'],
+	rollLeft: ['KeyA'],
+	rollRight: ['KeyD'],
+	/** R/F hold the throttle open or closed, for players without a wheel. */
+	throttleUp: ['KeyR'],
+	throttleDown: ['KeyF'],
+	boost: ['ShiftLeft', 'ShiftRight'],
+	/** Opens the settings menu and closes it again (#128). */
+	menu: ['Escape'],
+	/** Fly again, once the run has ended. */
+	replay: ['KeyR'],
+	/** Launch from the title. */
+	launch: ['Space', 'Enter']
+} as const satisfies Record<string, readonly string[]>;
+
+export type KeyAction = keyof typeof KEYS;
+
+/** The keys that fly the craft: the canvas swallows these and nothing else. */
+export const FLIGHT_KEYS: ReadonlySet<string> = new Set(
+	(
+		[
+			'pitchForward',
+			'pitchBack',
+			'yawLeft',
+			'yawRight',
+			'rollLeft',
+			'rollRight',
+			'throttleUp',
+			'throttleDown',
+			'boost'
+		] as const
+	).flatMap((action) => KEYS[action])
+);
+
+/** Standard-mapping gamepad buttons (w3c.github.io/gamepad/#remapping). */
+export const PAD = {
+	boost: [0],
+	rollLeft: [4],
+	rollRight: [5],
+	throttleDown: [6],
+	throttleUp: [7],
+	/** Start opens the menu in flight. */
+	menu: [9],
+	confirm: [0],
+	/** B or Start closes the menu. */
+	back: [1, 9],
+	up: [12],
+	down: [13],
+	replay: [0, 9],
+	launch: [0, 9]
+} as const satisfies Record<string, readonly number[]>;
+
+export type PadAction = keyof typeof PAD;
+
+/** The stick: left stick x turns, y pitches. */
+export const PAD_AXES = { yaw: 0, pitch: 1 } as const;
+
+const PAD_NAMES: Record<number, string> = {
+	0: 'A',
+	1: 'B',
+	2: 'X',
+	3: 'Y',
+	4: 'LB',
+	5: 'RB',
+	6: 'LT',
+	7: 'RT',
+	8: 'Back',
+	9: 'Start',
+	12: 'D-pad up',
+	13: 'D-pad down',
+	14: 'D-pad left',
+	15: 'D-pad right'
+};
+
+/** What a key is called on screen: `KeyW` is W, `ShiftLeft` is Shift. */
+export function keyName(code: string): string {
+	if (code.startsWith('Key')) return code.slice(3);
+	if (code.startsWith('Digit')) return code.slice(5);
+	if (code.startsWith('Arrow'))
+		return { Up: '↑', Down: '↓', Left: '←', Right: '→' }[code.slice(5)]!;
+	if (code.startsWith('Shift')) return 'Shift';
+	if (code === 'Escape') return 'Esc';
+	return code;
+}
+
+/** The first key of an action, by name: the one a prompt shows. */
+export const keyOf = (action: KeyAction) => keyName(KEYS[action][0]);
+/** The first pad button of an action, by name. */
+export const padOf = (action: PadAction) => PAD_NAMES[PAD[action][0]]!;
+
+/** One row of the controls list: what it does, and how on each device. */
+export interface ControlRow {
+	action: string;
+	keys: string;
+	pad: string;
+	touch: string;
+}
+
+/**
+ * The controls list in the settings menu, built from the table above. The
+ * pitch row follows the invert toggle, and the touch column the scheme in force.
+ */
+export function controlRows(scheme: TouchScheme, invertPitch: boolean): ControlRow[] {
+	const tilt = scheme === 'tilt';
+	const [down, up] = invertPitch
+		? (['pitchBack', 'pitchForward'] as const)
+		: (['pitchForward', 'pitchBack'] as const);
+	return [
+		{
+			action: 'Turn',
+			keys: `Mouse · ${keyOf('yawLeft')} ${keyOf('yawRight')}`,
+			pad: 'Left stick',
+			touch: tilt ? 'Tilt left / right' : 'Drag left / right'
+		},
+		{
+			action: 'Nose down / up',
+			keys: `${keyOf(down)} / ${keyOf(up)} · ${keyName(KEYS[down][1])} ${keyName(KEYS[up][1])}`,
+			pad: invertPitch ? 'Left stick back / forward' : 'Left stick forward / back',
+			touch: tilt ? 'Tip top edge away / toward you' : 'Drag down / up'
+		},
+		{
+			action: 'Roll',
+			keys: `${keyOf('rollLeft')} / ${keyOf('rollRight')}`,
+			pad: `${padOf('rollLeft')} / ${padOf('rollRight')}`,
+			touch: '—'
+		},
+		{
+			action: 'Throttle',
+			keys: `Wheel · ${keyOf('throttleUp')} / ${keyOf('throttleDown')}`,
+			pad: `${padOf('throttleDown')} / ${padOf('throttleUp')}`,
+			touch: tilt ? 'Two fingers brake' : 'Second finger up / down'
+		},
+		{
+			action: 'Boost',
+			keys: keyOf('boost'),
+			pad: padOf('boost'),
+			touch: tilt ? 'Hold one finger' : 'Second finger far up'
+		},
+		{
+			action: 'Menu',
+			keys: keyOf('menu'),
+			pad: padOf('menu'),
+			touch: 'Menu button'
+		}
+	];
+}

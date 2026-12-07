@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyPitch, pitchInvert, WHEEL_STEP, wheelInvert, wheelThrottle } from './desktop';
+import { keyPitch, WHEEL_STEP, wheelThrottle } from './desktop';
 
 const notch = (deltaY: number, extra = {}) => ({
 	deltaX: 0,
@@ -10,33 +10,16 @@ const notch = (deltaY: number, extra = {}) => ({
 	...extra
 });
 
-describe('keyPitch (#123)', () => {
-	it('noses up on W and down on S, as David wrote them', () => {
-		expect(keyPitch(true, false, false)).toBe(1);
-		expect(keyPitch(false, true, false)).toBe(-1);
+describe('keyPitch (#128)', () => {
+	it('noses down on W and up on S, flight-stick style', () => {
+		expect(keyPitch(true, false, false)).toBe(-1);
+		expect(keyPitch(false, true, false)).toBe(1);
 		expect(keyPitch(true, true, false)).toBe(0);
 		expect(keyPitch(false, false, false)).toBe(0);
 	});
 	it('flips under ?pitch=invert', () => {
-		expect(keyPitch(true, false, true)).toBe(-1);
-		expect(keyPitch(false, true, true)).toBe(1);
-	});
-});
-
-describe('pitchInvert', () => {
-	it('reads ?pitch=invert and nothing else', () => {
-		expect(pitchInvert('')).toBe(false);
-		expect(pitchInvert('?pitch=invert')).toBe(true);
-		expect(pitchInvert('?touch=tilt&pitch=invert')).toBe(true);
-		expect(pitchInvert('?pitch=normal')).toBe(false);
-	});
-});
-
-describe('wheelInvert', () => {
-	it('reads ?wheel=invert and nothing else', () => {
-		expect(wheelInvert('')).toBe(false);
-		expect(wheelInvert('?wheel=invert&pitch=invert')).toBe(true);
-		expect(wheelInvert('?wheel=natural')).toBe(false);
+		expect(keyPitch(true, false, true)).toBe(1);
+		expect(keyPitch(false, true, true)).toBe(-1);
 	});
 });
 

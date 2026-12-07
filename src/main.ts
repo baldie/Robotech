@@ -1,6 +1,6 @@
 import { removeCdnDependencies } from './render/decoders';
 import { Engine } from '@babylonjs/core/Engines/engine';
-import { advance, createAccumulator, STEP_MS } from './core/loop';
+import { advance, createAccumulator, frameDelta, STEP_MS } from './core/loop';
 import { defaultTuning, type FlightState } from './core/flight/model';
 import { createArcadeModel } from './core/flight/arcade';
 import { createGraze, defaultGrazeTuning, type Graze } from './core/collision/graze';
@@ -34,7 +34,16 @@ import { SPAWN_POSITION } from './core/sdf1';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
 import { controlsHint } from './ui/hud/controls';
 import { touchScheme } from './core/input/touch';
-import { pitchInvert, wheelInvert } from './core/input/desktop';
+import {
+	browserStore,
+	effectivePrefs,
+	loadSaved,
+	savePrefs,
+	urlOverrides
+} from './core/input/prefs';
+import { KEYS } from './core/input/bindings';
+import { createSettingsMenu } from './ui/settings/menu';
+import { menuMayOpen } from './ui/settings/controller';
 import { BOOST_THRUST, thrustTarget } from './core/exhaust/plume';
 
 removeCdnDependencies();
@@ -47,12 +56,14 @@ mountSegments(speed);
 const throttle = document.querySelector<HTMLElement>('#throttle')!;
 const controls = document.querySelector<HTMLElement>('#controls')!;
 // Touch flight (#76): drag steers by default (#83 = B); ?touch=tilt for tilt.
-// Desktop (#123): W noses up, as David asked; ?pitch=invert for stick convention,
-// ?wheel=invert for natural scrolling.
+// Desktop (#123): W noses down, flight-stick style (#128). The settings menu's
+// invert toggles are stored; ?pitch= and ?wheel= (invert or normal) override
+// them for the visit without being stored.
+const savedPrefs = loadSaved(browserStore());
+const prefOverrides = urlOverrides(location.search);
 const input = createFlightInput(canvas, {
 	scheme: touchScheme(location.search),
-	invertPitch: pitchInvert(location.search),
-	invertWheel: wheelInvert(location.search)
+	...effectivePrefs(savedPrefs, prefOverrides)
 });
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(location.search);
@@ -162,12 +173,37 @@ function suspend() {
 	previous = current;
 	discardDelta = true;
 }
+// The settings menu (#128) pauses the run while it is open. Not on the title or
+// during the launch: the first ten seconds stay as they were.
+let paused = false;
+const menu = createSettingsMenu({
+	saved: savedPrefs,
+	overrides: prefOverrides,
+	onPrefs(effective, saved) {
+		input.setInvert(effective);
+		savePrefs(browserStore(), saved);
+	},
+	scheme: () => input.touchScheme,
+	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], mission.phase === 'ended', via),
+	onOpen() {
+		paused = true;
+		suspend();
+	},
+	onClose() {
+		paused = false;
+		suspend();
+		// Flight keys listen on the canvas (flightInput.ts), and focus left in the
+		// closed dialog would leave W/S and the arrows dead until a click.
+		canvas.focus({ preventScroll: true });
+	}
+});
 window.addEventListener('blur', suspend);
 window.addEventListener('focus', suspend);
 document.addEventListener('visibilitychange', suspend);
 // Instant replay (spec, "Settled after the builder check"): R once the run has ended.
 window.addEventListener('keydown', (event) => {
-	if (event.code === 'KeyR' && !event.repeat && mission.phase === 'ended') reset();
+	const replay = (KEYS.replay as readonly string[]).includes(event.code);
+	if (replay && !event.repeat && !menu.open && mission.phase === 'ended') reset();
 });
 canvas.focus({ preventScroll: true });
 let lastHint = '';
@@ -176,14 +212,17 @@ function show(element: HTMLElement, text: string) {
 }
 engine.runRenderLoop(() => {
 	if (document.hidden) return;
-	const dt = discardDelta ? 0 : engine.getDeltaTime();
+	// Paused: the scene still draws, frozen, behind the menu.
+	const dt = frameDelta(engine.getDeltaTime(), { paused, discard: discardDelta });
 	discardDelta = false;
-	input.pollFrame();
+	if (!paused) input.pollFrame();
 	// Polled every frame so a held button never counts as a fresh press.
 	const pads = navigator.getGamepads?.() ?? [];
 	const padRestart = padReplay.pressed(pads);
+	menu.pollPads(pads);
 	overlay?.pollPads(pads);
-	if (padRestart && mission.phase === 'ended' && endingVisual(mission.phaseMs).prompt) reset();
+	if (padRestart && !paused && mission.phase === 'ended' && endingVisual(mission.phaseMs).prompt)
+		reset();
 	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
 		previous = current;

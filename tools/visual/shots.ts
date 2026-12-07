@@ -27,6 +27,13 @@ export const SHOTS: Shot[] = [
 		frame: 50
 	},
 	{
+		name: 'menu',
+		about: 'The settings menu (#128) over the paused flight: toggles, mute, controls, credits',
+		query: 'intro=0',
+		steps: [{ frame: 20, press: ['Escape'] }],
+		frame: 30
+	},
+	{
 		name: 'deck',
 		about:
 			'The deck shot after the launch press: the fighter on the Prometheus beside the SDF-1, the battle above its arm',

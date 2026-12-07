@@ -1,0 +1,153 @@
+import { controlRows } from '../../core/input/bindings';
+import {
+	effectivePrefs,
+	PREF_PARAMS,
+	togglePref,
+	type ControlPrefs,
+	type PrefOverrides
+} from '../../core/input/prefs';
+import type { TouchScheme } from '../../core/input/touch';
+import { createMenuController, createMenuFocus, type MenuVia } from './controller';
+
+/**
+ * The settings menu (#128), the game's first menu (#99). Esc, a pad's Start or
+ * the HUD's Menu button opens it, and the game pauses while it is open. It
+ * holds the invert toggles, the one mute button (#105), the controls list and
+ * the credits.
+ *
+ * A modal <dialog>: the page behind it is inert and focus stays inside. The
+ * behaviour (Esc, the pad, the close request, focus) is `controller.ts`, tested
+ * without a browser; this file binds it to the markup in index.html.
+ */
+export interface SettingsMenuOptions {
+	/** What is stored. */
+	saved: ControlPrefs;
+	/** What the link forces (`?pitch=`, `?wheel=`): shown, locked, never stored. */
+	overrides: PrefOverrides;
+	/** The player flipped a setting: fly with `effective`, store `saved`. */
+	onPrefs(effective: ControlPrefs, saved: ControlPrefs): void;
+	/** The touch scheme in force, for the touch column. */
+	scheme(): TouchScheme;
+	/** Whether the menu may open now (`menuMayOpen`). */
+	canOpen(via: MenuVia): boolean;
+	onOpen(): void;
+	onClose(): void;
+}
+
+const ABOUT = {
+	invertPitch: ['W noses down, S noses up', 'W noses up, S noses down'],
+	invertWheel: ['Scroll up to open the throttle', 'Natural scrolling: swipe up to open']
+} as const;
+
+export function createSettingsMenu(options: SettingsMenuOptions) {
+	const dialog = document.querySelector<HTMLDialogElement>('#settings')!;
+	const opener = document.querySelector<HTMLButtonElement>('#menu')!;
+	const resume = dialog.querySelector<HTMLButtonElement>('#resume')!;
+	const table = dialog.querySelector<HTMLTableElement>('#controls-list')!;
+	const toggles = {
+		invertPitch: dialog.querySelector<HTMLButtonElement>('#invert-pitch')!,
+		invertWheel: dialog.querySelector<HTMLButtonElement>('#invert-wheel')!
+	};
+	const { overrides } = options;
+	let saved = { ...options.saved };
+
+	function render() {
+		const prefs = effectivePrefs(saved, overrides);
+		for (const key of ['invertPitch', 'invertWheel'] as const) {
+			const button = toggles[key];
+			const forced = overrides[key] !== undefined;
+			button.setAttribute('aria-checked', String(prefs[key]));
+			// A link's setting shows as it flies, and cannot be flipped from here.
+			button.disabled = forced;
+			button.querySelector('b')!.textContent = prefs[key] ? 'On' : 'Off';
+			const about = document.getElementById(button.getAttribute('aria-describedby')!);
+			if (about) {
+				const said = `?${PREF_PARAMS[key]}=${prefs[key] ? 'invert' : 'normal'}`;
+				about.textContent =
+					ABOUT[key][prefs[key] ? 1 : 0] + (forced ? ` · set by the link (${said})` : '');
+			}
+		}
+		renderControls(table, controlRows(options.scheme(), prefs.invertPitch));
+	}
+
+	for (const key of ['invertPitch', 'invertWheel'] as const) {
+		toggles[key].addEventListener('click', () => {
+			const next = togglePref(saved, overrides, key);
+			if (!next) return;
+			saved = next;
+			render();
+			options.onPrefs(effectivePrefs(saved, overrides), { ...saved });
+		});
+	}
+
+	const focusables = () =>
+		[...dialog.querySelectorAll<HTMLElement>('button:not(:disabled), a[href]')].filter(
+			(element) => element.getClientRects().length > 0
+		);
+	const focus = createMenuFocus(focusables, () => document.activeElement);
+	const controller = createMenuController({
+		dialog,
+		win: window,
+		doc: document,
+		canOpen: options.canOpen,
+		focus: { ...focus, first: () => resume.focus() },
+		onOpen() {
+			render();
+			opener.setAttribute('aria-expanded', 'true');
+			options.onOpen();
+		},
+		onClose() {
+			opener.setAttribute('aria-expanded', 'false');
+			options.onClose();
+		}
+	});
+
+	opener.addEventListener('click', () => controller.show('button'));
+	resume.addEventListener('click', controller.hide);
+	// A click on the backdrop (outside the panel) resumes, as Esc does.
+	dialog.addEventListener('click', (event) => {
+		if (event.target !== dialog) return;
+		const box = dialog.getBoundingClientRect();
+		const inside =
+			event.clientX >= box.left &&
+			event.clientX <= box.right &&
+			event.clientY >= box.top &&
+			event.clientY <= box.bottom;
+		if (!inside) controller.hide();
+	});
+
+	render();
+	return controller;
+}
+
+function renderControls(table: HTMLTableElement, rows: ReturnType<typeof controlRows>) {
+	const head = ['Action', 'Keys & mouse', 'Gamepad', 'Touch'];
+	const cell = (tag: 'th' | 'td', text: string, label?: string) => {
+		const element = document.createElement(tag);
+		element.textContent = text;
+		if (label) element.dataset['device'] = label;
+		return element;
+	};
+	const thead = document.createElement('thead');
+	const top = document.createElement('tr');
+	for (const text of head) {
+		const th = cell('th', text);
+		th.scope = 'col';
+		top.append(th);
+	}
+	thead.append(top);
+	const tbody = document.createElement('tbody');
+	for (const row of rows) {
+		const tr = document.createElement('tr');
+		const name = cell('th', row.action);
+		name.scope = 'row';
+		tr.append(
+			name,
+			cell('td', row.keys, head[1]),
+			cell('td', row.pad, head[2]),
+			cell('td', row.touch, head[3])
+		);
+		tbody.append(tr);
+	}
+	table.replaceChildren(thead, tbody);
+}

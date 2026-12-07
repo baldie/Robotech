@@ -35,7 +35,7 @@ export function startMusic(
 		void music.play().then(
 			() => {
 				unlock.abort();
-				button.textContent = music.muted ? 'Unmute music' : 'Mute music';
+				button.textContent = music.muted ? 'Unmute sound' : 'Mute sound';
 			},
 			(error: unknown) => {
 				if (error instanceof DOMException && error.name === 'NotAllowedError') {
@@ -73,7 +73,7 @@ export function startMusic(
 		}
 		music.muted = !music.muted;
 		sfx?.setMuted(music.muted);
-		button.textContent = music.muted ? 'Unmute music' : 'Mute music';
+		button.textContent = music.muted ? 'Unmute sound' : 'Mute sound';
 	});
 	if (!onLaunch) play();
 	return play;

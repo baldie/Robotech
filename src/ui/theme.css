@@ -71,6 +71,9 @@
    element's own background; the fill is ::before inset by the line width. */
 nav a,
 nav button,
+#settings,
+#settings a,
+#settings button,
 #instruments,
 #loading {
 	--ui-shape: polygon(
@@ -89,6 +92,9 @@ nav button,
 }
 nav a::before,
 nav button::before,
+#settings::before,
+#settings a::before,
+#settings button::before,
 #instruments::before,
 #loading::before {
 	content: '';
@@ -110,7 +116,9 @@ select {
 	border-radius: 0;
 }
 nav a,
-nav button {
+nav button,
+#settings a,
+#settings button {
 	position: relative;
 	min-height: var(--ui-target);
 	padding: 0 var(--ui-space-4);
@@ -123,14 +131,18 @@ nav button {
 	transition: color var(--ui-dur) var(--ui-steps);
 }
 nav a:hover::before,
-nav button:hover::before {
+nav button:hover::before,
+#settings a:hover::before,
+#settings button:hover::before {
 	background: var(--ui-fill-hover);
 }
-nav button:disabled {
+nav button:disabled,
+#settings button:disabled {
 	color: var(--ui-phos-dim);
 	cursor: default;
 }
-nav button:disabled::before {
+nav button:disabled::before,
+#settings button:disabled::before {
 	background: var(--ui-fill);
 }
 
@@ -141,13 +153,17 @@ nav button:disabled::before {
 	outline-offset: 2px;
 }
 nav a:focus-visible,
-nav button:focus-visible {
+nav button:focus-visible,
+#settings a:focus-visible,
+#settings button:focus-visible {
 	outline: none;
 	background: var(--ui-focus);
 	color: #000;
 }
 nav a:focus-visible::before,
-nav button:focus-visible::before {
+nav button:focus-visible::before,
+#settings a:focus-visible::before,
+#settings button:focus-visible::before {
 	background: var(--ui-amber);
 }
 #scene:focus-visible {
@@ -209,6 +225,69 @@ nav button:focus-visible::before {
 	font-size: var(--ui-step--1);
 	color: var(--ui-phos-dim);
 	letter-spacing: 0.02em;
+}
+
+/* The settings menu (#128): one panel over the frozen scene. No blur, no
+   glass: the scene dims behind it, and the panel is the cockpit's own. */
+#settings {
+	color: var(--ui-phos);
+	font-size: var(--ui-step-0);
+}
+#settings::backdrop {
+	background: rgb(1 8 5 / 0.62);
+}
+#settings h2 {
+	margin: 0;
+	font-size: var(--ui-step-2);
+	font-weight: var(--ui-weight);
+	text-transform: uppercase;
+	letter-spacing: 0.14em;
+	color: var(--ui-amber);
+}
+#settings h3,
+#controls-list thead th {
+	margin: 0;
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	text-transform: uppercase;
+	letter-spacing: var(--ui-track);
+	color: var(--ui-phos-dim);
+}
+#settings h3 {
+	padding-bottom: var(--ui-space-1);
+	border-bottom: 1px solid var(--ui-frame-dim);
+}
+/* A switch's state reads as an amber lamp label: ON lit, OFF ghosted. */
+#settings [role='switch'] b {
+	font-weight: var(--ui-weight);
+	color: var(--ui-phos-dim);
+}
+#settings [role='switch'][aria-checked='true'] b {
+	color: var(--ui-amber);
+}
+#settings [role='switch']:focus-visible b {
+	color: #000;
+}
+#settings .settings-about {
+	font-size: var(--ui-step--1);
+	color: var(--ui-phos-dim);
+}
+#controls-list {
+	font-size: var(--ui-step--1);
+	color: var(--ui-phos);
+}
+#controls-list tbody th {
+	font-weight: var(--ui-weight);
+	color: var(--ui-amber);
+	text-transform: uppercase;
+	letter-spacing: var(--ui-track);
+	white-space: nowrap;
+}
+#controls-list tbody tr + tr {
+	border-top: 1px solid var(--ui-ghost);
+}
+#controls-list td::before {
+	color: var(--ui-phos-dim);
 }
 
 /* Marks over the scene: each carries a black ink outline. */

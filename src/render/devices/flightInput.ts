@@ -1,3 +1,4 @@
+import { FLIGHT_KEYS, KEYS, PAD, PAD_AXES, type KeyAction } from '../../core/input/bindings';
 import { keyPitch, wheelThrottle } from '../../core/input/desktop';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
 import {
@@ -11,20 +12,6 @@ import {
 } from '../../core/input/touch';
 
 type Commands = Omit<InputIntent, 'throttle'> & { throttleRate: number };
-const flightKeys = new Set([
-	'ArrowUp',
-	'ArrowDown',
-	'ArrowLeft',
-	'ArrowRight',
-	'KeyA',
-	'KeyD',
-	'KeyW',
-	'KeyS',
-	'KeyR',
-	'KeyF',
-	'ShiftLeft',
-	'ShiftRight'
-]);
 const clampAxis = (value: number) => Math.max(-1, Math.min(1, value));
 
 function stick(value = 0) {
@@ -32,14 +19,20 @@ function stick(value = 0) {
 	return Math.sign(value) * ((Math.min(1, Math.abs(value)) - 0.15) / 0.85);
 }
 
-function readPad(pad: Gamepad): Commands {
-	const button = (index: number) => pad.buttons[index]?.value ?? 0;
+/**
+ * A standard pad. The stick pitches flight-stick style (#128): forward (axis
+ * negative) noses down, matching W, and the invert setting flips both.
+ */
+function readPad(pad: Gamepad, invertPitch: boolean): Commands {
+	const pitch = stick(pad.axes[PAD_AXES.pitch] ?? 0);
+	const button = (action: 'rollLeft' | 'rollRight' | 'throttleUp' | 'throttleDown') =>
+		Math.max(0, ...PAD[action].map((index) => pad.buttons[index]?.value ?? 0));
 	return {
-		yaw: stick(pad.axes[0]),
-		pitch: stick(-(pad.axes[1] ?? 0)),
-		roll: button(5) - button(4),
-		throttleRate: button(7) - button(6),
-		boost: pad.buttons[0]?.pressed ?? false
+		yaw: stick(pad.axes[PAD_AXES.yaw]),
+		pitch: invertPitch ? -pitch : pitch,
+		roll: button('rollRight') - button('rollLeft'),
+		throttleRate: button('throttleUp') - button('throttleDown'),
+		boost: PAD.boost.some((index) => pad.buttons[index]?.pressed ?? false)
 	};
 }
 
@@ -83,7 +76,7 @@ function coarsePointer() {
 export interface FlightInputOptions {
 	/** Touch scheme (#76): `?touch=tilt` or the default drag. */
 	scheme?: TouchScheme;
-	/** `?pitch=invert` (#123): W noses down instead of up. */
+	/** `?pitch=invert` (#123): W and the stick forward nose up instead of down (#128). */
 	invertPitch?: boolean;
 	/** `?wheel=invert` (#123): natural scrolling, swipe up to open the throttle. */
 	invertWheel?: boolean;
@@ -91,8 +84,8 @@ export interface FlightInputOptions {
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
 	const scheme = opts.scheme ?? 'drag';
-	const invertPitch = opts.invertPitch ?? false;
-	const invertWheel = opts.invertWheel ?? false;
+	let invertPitch = opts.invertPitch ?? false;
+	let invertWheel = opts.invertWheel ?? false;
 	const touchTuning = { ...defaultTouchTuning };
 	const events = new AbortController();
 	const options = { signal: events.signal };
@@ -293,7 +286,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				event.ctrlKey ||
 				event.altKey ||
 				event.metaKey ||
-				!flightKeys.has(event.code)
+				!FLIGHT_KEYS.has(event.code)
 			)
 				return;
 			event.preventDefault();
@@ -340,7 +333,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		const connected = new Map<number, Commands>();
 		for (const pad of pads) {
 			if (!pad?.connected || pad.mapping !== 'standard') continue;
-			const commands = readPad(pad);
+			const commands = readPad(pad, invertPitch);
 			connected.set(pad.index, commands);
 			if (awaitRelease && active(commands)) blocked.add(pad.index);
 			if (!active(commands)) blocked.delete(pad.index);
@@ -370,7 +363,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		padCommands = activePad === null ? undefined : connected.get(activePad);
 	}
 
-	const held = (key: string) => Number(keys.has(key));
+	const down = (action: KeyAction) => KEYS[action].some((code) => keys.has(code));
+	const held = (action: KeyAction) => Number(down(action));
 	function touchNow(): Commands {
 		const box = canvas.getBoundingClientRect();
 		const radius = Math.max(1, Math.min(box.width, box.height) * touchTuning.radiusFraction);
@@ -399,18 +393,15 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		const steer = pointer === 'touch' ? touchNow() : null;
 		const commands = padCommands ?? {
 			pitch: clampAxis(
-				(steer?.pitch ?? 0) +
-					keyPitch(
-						keys.has('KeyW') || keys.has('ArrowUp'),
-						keys.has('KeyS') || keys.has('ArrowDown'),
-						invertPitch
-					)
+				(steer?.pitch ?? 0) + keyPitch(down('pitchForward'), down('pitchBack'), invertPitch)
 			),
-			yaw: clampAxis((steer ? steer.yaw : reticle.x) + held('ArrowRight') - held('ArrowLeft')),
-			roll: held('KeyD') - held('KeyA'),
-			boost: !!steer?.boost || keys.has('ShiftLeft') || keys.has('ShiftRight'),
+			yaw: clampAxis((steer ? steer.yaw : reticle.x) + held('yawRight') - held('yawLeft')),
+			roll: held('rollRight') - held('rollLeft'),
+			boost: !!steer?.boost || down('boost'),
 			// R/F hold the throttle at the old W/S rate, for players without a wheel.
-			throttleRate: clampAxis((steer?.throttleRate ?? 0) + held('KeyR') - held('KeyF'))
+			throttleRate: clampAxis(
+				(steer?.throttleRate ?? 0) + held('throttleUp') - held('throttleDown')
+			)
 		};
 		throttle = Math.max(0, Math.min(1, throttle + (commands.throttleRate * dtMs) / 2000));
 		const { pitch, yaw, roll, boost } = commands;
@@ -426,6 +417,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			recentre();
 		},
 		calibrate,
+		/** The settings menu's invert toggles (#128) take effect at once. */
+		setInvert(prefs: { invertPitch: boolean; invertWheel: boolean }) {
+			invertPitch = prefs.invertPitch;
+			invertWheel = prefs.invertWheel;
+		},
 		/** The touch scheme in force: tilt only while a usable reading exists. */
 		get touchScheme(): TouchScheme {
 			return scheme === 'tilt' && !motionDenied ? 'tilt' : 'drag';
