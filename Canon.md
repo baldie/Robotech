@@ -253,11 +253,59 @@ is documented; most of the look is a taste call, and is recorded as one.
 
 ## Timeline and events
 
-*(empty — add events here as the game needs them)*
+### The SDF-1 at Earth, 2010-2011
+
+What the Earth backdrop (#153, `src/render/earth/`) rests on. Dates are
+Robotech's own timeline; episode numbers are the Macross Saga's.
+
+- **March 2010: the SDF-1 returns to Earth**, punching through the Zentraedi
+  blockade and landing in the Pacific. Earlier that year it had been hiding in
+  the asteroid belt; the whole voyage back from Pluto took about a year after
+  the February 2009 fold. Source: <https://robotech.com/roboverse/timeline>
+  [solid]. Episode 13, "Blue Wind": Azonia halts Khyron's attack, letting the
+  SDF-1 re-enter Earth's atmosphere safely; episode 14, "Gloval's Report", is
+  the crew celebrating the arrival. Source:
+  <https://en.wikipedia.org/wiki/List_of_Robotech_episodes> [solid]
+- **March-June 2010: the ship stays at Earth.** Gloval and Lisa Hayes petition
+  the Alaska command to land the civilians and are refused (episode 15,
+  "Homecoming"); Khyron attacks again (16, "Battle Cry"); the barrier overloads
+  over Toronto (19, "Bursting Point"). Sources: the two above. [solid]
+- **June 2010: the SDF-1 leaves Earth's atmosphere**, under the United Earth
+  Council's order to "remove your vessel from any proximity to the earth"
+  (episode 20, "Paradise Lost"). Breetai returns to Earth with the Imperial
+  Class fleet. Sources: <https://robotech.com/roboverse/timeline>,
+  <https://robotech.com/roboverse/episode/paradise-lost> [solid]. Where
+  exactly it holds station after that, orbit or farther out, neither source
+  says. [unverified]
+- **March 2011: a major Zentraedi assault** uses the Daedalus Attack to get
+  inside the SDF-1 and badly damages Macross City; many Zentraedi defect
+  (episodes 22-23, "Battle Hymn", "Reckless"). Source: the timeline. [solid]
+- **April 2011: Dolza's Main Fleet, over four million warships, arrives in
+  Earth orbit** and destroys over 70% of the planet's surface (the "Rain of
+  Death", episode 27, "Force of Arms"). Source: the timeline. [solid] The
+  fleet size is "over four million" there and "five million" in the episode
+  list. [contested]
+
+**What this means for the game's Earth.** Every engagement near Earth in
+canon falls between March 2010 and April 2011, before the Rain of Death, so
+the planet the player sees is **intact**: blue oceans, cloud, ice caps, city
+lights on the night side. A scorched Earth would belong only after April 2011,
+which is the end of the war, not this game's battle. The game shows the SDF-1
+in orbit with Earth filling much of the sky, which fits the return through the
+blockade (March 2010) and the months the ship was kept near Earth. Canon puts
+the ship on the surface or in the atmosphere for part of that time; the game's
+orbital setting is a choice within the period, not a canon claim about a
+particular episode.
+
+The Earth texture is Solar System Scope's real-world map (CREDITS.md). Canon
+gives no reason Earth's geography would differ in 2010-2011.
 
 ## Established for this game
 
 Invented material that is now fixed — once something ships in the game, later
 agents must treat it as settled rather than reinventing it.
 
-*(empty)*
+- **The battle is in Earth orbit (#153).** Earth looms behind the SDF-1 in
+  the opening view, intact, before the Rain of Death (see Timeline above). How
+  high the orbit is (how large Earth looks) is a taste call on #153's decision
+  card, not canon.

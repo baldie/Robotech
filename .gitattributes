@@ -48,6 +48,8 @@
 *.ktx2  binary
 *.basis binary
 *.bin    binary
+*.tif   binary
+*.tiff  binary
 
 # WebAssembly is binary; without this, `* text=auto` has to guess.
 *.wasm  binary
