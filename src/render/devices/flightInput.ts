@@ -1,6 +1,7 @@
 import { FLIGHT_KEYS, KEYS, PAD, PAD_AXES, type KeyAction } from '../../core/input/bindings';
 import { keyPitch, wheelThrottle } from '../../core/input/desktop';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
+import { isPhone } from './phone';
 import {
 	defaultTouchTuning,
 	screenAttitude,
@@ -65,13 +66,6 @@ function screenAngle() {
 		0;
 	return Number(angle) || 0;
 }
-function coarsePointer() {
-	try {
-		return globalThis.matchMedia?.('(hover: none) and (pointer: coarse)').matches ?? false;
-	} catch {
-		return false;
-	}
-}
 
 export interface FlightInputOptions {
 	/** Touch scheme (#76): `?touch=tilt` or the default drag. */
@@ -99,7 +93,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let reticle = { x: 0, y: 0 };
 	let awaitRelease = false;
 	// Touch: fingers on the canvas in landing order, and the latest attitude.
-	let pointer: 'mouse' | 'touch' = coarsePointer() ? 'touch' : 'mouse';
+	let pointer: 'mouse' | 'touch' = isPhone() ? 'touch' : 'mouse';
 	const fingers = new Map<
 		number,
 		{ x0: number; y0: number; x: number; y: number; role: 'steer' | 'lever' | 'extra' }

@@ -13,9 +13,7 @@ import source from './main.ts?raw';
  *
  * `removeCdnDependencies` is the call in question: without it the game fetches
  * its geometry decoders and its loading-screen logo from `cdn.babylonjs.com`,
- * and a blocked network means no mech at all. Its companion,
- * `storeBoneMatricesInTexture`, is called from `createScene` and is tested by
- * running it - see `src/render/scene.test.ts`.
+ * and a blocked network means no mech at all.
  */
 describe('the entry point', () => {
 	it('calls removeCdnDependencies', () => {

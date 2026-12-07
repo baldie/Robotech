@@ -13,9 +13,9 @@ import {
 	LOOKS,
 	generateBattle,
 	pickBattle,
-	shipOutline,
-	type Vec3
+	shipOutline
 } from './plan';
+import type { Vec3 } from '../vec3';
 
 const DEG = Math.PI / 180;
 const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -25,11 +25,11 @@ const SPAWN_TO_SDF1: Vec3 = [-350 / Math.hypot(350, 1150), 0, 1150 / Math.hypot(
 
 describe('pickBattle', () => {
 	it('reads each look from ?battle=', () => {
-		for (const id of ['off', 'a', 'b', 'c', 'd']) expect(pickBattle(`?battle=${id}`).id).toBe(id);
+		for (const id of ['off', 'a', 'c', 'd']) expect(pickBattle(`?battle=${id}`).id).toBe(id);
 	});
 
 	it('tolerates case, whitespace and other parameters', () => {
-		expect(pickBattle('?stars=c&battle=B').id).toBe('b');
+		expect(pickBattle('?light=b&battle=C').id).toBe('c');
 		expect(pickBattle('?battle=%20OFF%20').id).toBe('off');
 	});
 
@@ -38,6 +38,7 @@ describe('pickBattle', () => {
 			'',
 			'?',
 			'?battle=',
+			'?battle=b',
 			'?battle=e',
 			'?battle=toString',
 			'?battle=constructor',
@@ -62,14 +63,14 @@ describe('generateBattle', () => {
 		for (const look of Object.values(LOOKS)) {
 			expect(generateBattle(look, 7)).toEqual(generateBattle(look, 7));
 		}
-		expect(generateBattle(LOOKS.b, 7)).not.toEqual(generateBattle(LOOKS.b, 8));
+		expect(generateBattle(LOOKS.a, 7)).not.toEqual(generateBattle(LOOKS.a, 8));
 	});
 
 	it('builds nothing when off', () => {
 		expect(generateBattle(LOOKS.off)).toEqual({ ships: [], tracers: [], flashes: [] });
 	});
 
-	it('makes each look’s counts, and B is busier than A', () => {
+	it('makes each look’s counts', () => {
 		const sum = (look: BattleLook, count: (f: BattleFront) => number) =>
 			look.fronts.reduce((n, f) => n + count(f), 0);
 		for (const look of Object.values(LOOKS)) {
@@ -78,10 +79,6 @@ describe('generateBattle', () => {
 			expect(plan.tracers).toHaveLength(sum(look, (f) => f.lanes * f.dashesPerLane + f.beams));
 			expect(plan.flashes).toHaveLength(sum(look, (f) => f.flashes));
 		}
-		const a = generateBattle(LOOKS.a),
-			b = generateBattle(LOOKS.b);
-		expect(b.tracers.length).toBeGreaterThan(a.tracers.length);
-		expect(b.flashes.length).toBeGreaterThan(a.flashes.length);
 	});
 
 	it('keeps everything on unit directions within its front', () => {
@@ -102,18 +99,17 @@ describe('generateBattle', () => {
 		}
 	});
 
-	it('lays out A and B exactly as before #126, so the card compares against today', () => {
-		const hash = (id: 'a' | 'b') =>
+	it('lays out A exactly as before #126, so the card compares against today', () => {
+		const hash = (id: 'a') =>
 			createHash('sha256')
 				.update(JSON.stringify(generateBattle(LOOKS[id])))
 				.digest('hex')
 				.slice(0, 16);
 		expect(hash('a')).toBe('cafe7e41ed675a30');
-		expect(hash('b')).toBe('88e3a4f416bc0653');
 	});
 
-	it('keeps the free-flight looks A and B clear of the SDF-1 at the spawn', () => {
-		for (const look of [LOOKS.a, LOOKS.b]) {
+	it('keeps the free-flight look A clear of the SDF-1 at the spawn', () => {
+		for (const look of [LOOKS.a]) {
 			const plan = generateBattle(look);
 			const directions = [
 				...plan.ships.map((s) => s.direction),
@@ -133,7 +129,7 @@ describe('generateBattle', () => {
 	});
 
 	it('keeps animation parameters in the ranges the shaders assume', () => {
-		const plan = generateBattle(LOOKS.b);
+		const plan = generateBattle(LOOKS.d);
 		for (const t of plan.tracers) {
 			expect(t.speed).toBeGreaterThan(0);
 			expect(t.gatePeriod).toBeGreaterThan(0);

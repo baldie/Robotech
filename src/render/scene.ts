@@ -1,4 +1,3 @@
-import { storeBoneMatricesInTexture } from './boneMatrices';
 import { Camera } from '@babylonjs/core/Cameras/camera';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
@@ -12,9 +11,12 @@ import { createLoadProgress, expectedBytes } from './loadProgress';
 import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
 import { createBattle } from './battle';
+import { pickBattle } from './battle/plan';
+import { isPhone } from './devices/phone';
 import { createStars } from './sky';
-import { pickLook } from './sky/looks';
+import { SPACE } from './sky/backdrop';
 import { createLighting } from './lighting';
+import { pickLighting, pickShadows } from './lighting/looks';
 import { createExhaust } from './exhaust';
 import { createShimmer } from './exhaust/shimmer';
 import { pickBurner } from '../core/exhaust/plume';
@@ -30,8 +32,15 @@ export interface GameScene {
 	readonly scene: Scene;
 	readonly mission: MissionView;
 	/** `thrust` is the fighter's engine demand, 0-1 (core/exhaust thrustTarget). */
-	render(pose: FlightState, chase: ChaseView, thrust?: number): void;
-	dispose(): void;
+	render(pose: FlightState, chase: ChaseView, thrust: number): void;
+}
+
+/** What picks the looks. Both default from the page; tests pass their own. */
+export interface SceneOptions {
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`. */
+	readonly search?: string;
+	/** A phone (devices/phone.ts) gets the cheaper shadows and no heat shimmer. */
+	readonly phone?: boolean;
 }
 
 class ChaseCamera extends Camera {
@@ -76,22 +85,26 @@ function countRequests(
 /** `onProgress` reports the model download, 0..1, never backward (see loadProgress). */
 export async function createScene(
 	engine: Engine,
-	onProgress?: (fraction: number) => void
+	onProgress?: (fraction: number) => void,
+	{
+		search = (globalThis as { location?: { search?: string } }).location?.search ?? '',
+		phone = isPhone()
+	}: SceneOptions = {}
 ): Promise<GameScene> {
 	const scene = new Scene(engine);
-	storeBoneMatricesInTexture(scene);
-	scene.clearColor = new Color4(0.022, 0.041, 0.073, 1);
+	scene.clearColor = new Color4(SPACE[0], SPACE[1], SPACE[2], 1);
 	const camera = new ChaseCamera('chase', Vector3.Zero(), scene);
 	camera.minZ = CAMERA_NEAR;
 	camera.maxZ = 30000;
 	camera.fov = 0.83;
-	const search = (globalThis as { location?: { search?: string } }).location?.search ?? '';
-	const sky = pickLook(search);
-	// Lights, shadows, environment and exposure: `?light=` (#77).
-	const lighting = createLighting(scene, sky.backdrop);
+	// Lights, shadows, environment and exposure: `?light=` (#77), `?shadows=`.
+	const lighting = createLighting(scene, pickLighting(search), {
+		phone,
+		shadows: pickShadows(search)
+	});
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
-	// Afterburners: `?burner=a|b|off` (#78), the shimmer off on touch devices.
+	// Afterburners (#78; `?burner=off` for none), the shimmer off on phones.
 	const exhaust = createExhaust(scene, pickBurner(search));
 	const mission = createMissionView(scene, {
 		exhaust,
@@ -120,16 +133,13 @@ export async function createScene(
 		})
 	).finally(uncount);
 	// Bake the sky while the models download: it is synchronous main-thread work.
-	createStars(scene, sky);
-	createBattle(scene);
+	createStars(scene);
+	createBattle(scene, pickBattle(search));
 	const [hero, carrier] = await loading;
 	const burner = exhaust.look
 		? exhaust.craft('Veritech', fighter, VERITECH_NOZZLES, exhaust.look.veritech)
 		: null;
-	const coarse = (globalThis as { matchMedia?: (q: string) => { matches: boolean } }).matchMedia?.(
-		'(pointer: coarse)'
-	).matches;
-	if (shimmerAllowed({ coarsePointer: !!coarse, look: !!exhaust.look?.shimmer, search })) {
+	if (shimmerAllowed({ phone, burners: !!exhaust.look, search })) {
 		createShimmer(scene, camera, exhaust.burners);
 	}
 	tagWorld([...hero!.meshes, ...carrier!.meshes]);
@@ -159,7 +169,7 @@ export async function createScene(
 	return {
 		scene,
 		mission,
-		render(pose, chase, thrust = 0.375) {
+		render(pose, chase, thrust) {
 			burner?.drive(thrust, engine.getDeltaTime());
 			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);
 			const q = pose.orientation;
@@ -173,7 +183,6 @@ export async function createScene(
 					: Camera.FOVMODE_HORIZONTAL_FIXED;
 			camera.getViewMatrix(true);
 			scene.render();
-		},
-		dispose: () => scene.dispose()
+		}
 	};
 }

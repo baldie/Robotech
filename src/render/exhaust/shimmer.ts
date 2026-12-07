@@ -16,8 +16,8 @@
  *
  * Attaching any post-process moves the scene into an offscreen target, which
  * loses the canvas's MSAA. The pass asks for 4 samples on WebGL2 to keep edges
- * as they were. Off on touch devices (shimmerAllowed): that target and the
- * full-screen pass are the cost the issue asked to keep off phones.
+ * as they were. Off on phones (shimmerAllowed): that target and the
+ * full-screen pass are the cost the issue asked to keep off them.
  */
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import { Effect } from '@babylonjs/core/Materials/effect';
@@ -70,18 +70,8 @@ void main() {
 	gl_FragColor = texture2D(textureSampler, uv);
 }`;
 
-export interface Shimmer {
-	readonly postProcess: PostProcess;
-	/** Plumes in the mask last frame, for measurement. */
-	readonly visible: number;
-	dispose(): void;
-}
-
-export function createShimmer(
-	scene: Scene,
-	camera: Camera,
-	burners: readonly CraftBurner[]
-): Shimmer {
+/** Lives as long as the camera: nothing in the game turns it off once on. */
+export function createShimmer(scene: Scene, camera: Camera, burners: readonly CraftBurner[]): void {
 	const engine = scene.getEngine();
 	const postProcess = new PostProcess(
 		'heat shimmer',
@@ -108,15 +98,5 @@ export function createShimmer(
 		effect.setFloat('count', packed.count);
 		effect.setFloat('time', time);
 		effect.setFloat('aspect', engine.getRenderWidth() / Math.max(1, engine.getRenderHeight()));
-	};
-	return {
-		postProcess,
-		get visible() {
-			return packed?.count ?? 0;
-		},
-		dispose() {
-			camera.detachPostProcess(postProcess);
-			postProcess.dispose(camera);
-		}
 	};
 }

@@ -10,25 +10,23 @@ import { Vector2, Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { BACKDROP_GROUP } from '../groups';
+import { STAR_RADIUS } from '../sky';
+import type { Vec3 } from '../vec3';
 import {
 	BATTLE_LIGHT,
 	FLASH_HOLE_GROWTH,
 	FLASH_HOLE_OFFSET,
 	generateBattle,
-	pickBattle,
 	shipOutline,
 	tangents,
 	type BattleLook,
 	type BattlePlan,
-	type ShipSpec,
-	type Vec3
+	type ShipSpec
 } from './plan';
 
-// Inside the star sphere (5000) and backdrop box (6000) so the silhouettes
+// Inside the star sphere (STAR_RADIUS) and backdrop box so the silhouettes
 // hide the stars behind them. Camera-relative, so it is never any nearer.
 const SHIP_RADIUS = 4500;
-/** The star shell (src/render/sky): the battle must stay inside it. */
-export const STAR_RADIUS = 5000;
 /** Gap between ships' shells, beyond the lit band's lift plus plane curvature (~15 m). */
 const RANK_STEP = 60;
 /** Room kept between the deepest ship and the star shell. */
@@ -261,7 +259,7 @@ export function shipRadius(rank: number, count: number): number {
  * depth-tested against it, would speck through its prow and stern. Painting in
  * draw order means pulling a ship nearer never changes what covers what.
  */
-export function fitShell(ship: ShipSpec): number {
+function fitShell(ship: ShipSpec): number {
 	const span = Math.tan((ship.size * Math.PI) / 180);
 	let stretch = 1;
 	for (const piece of shipOutline(ship.seed)) {
@@ -402,12 +400,8 @@ function scaled(d: Vec3, r: number): [number, number, number] {
 	return [d[0] * r, d[1] * r, d[2] * r];
 }
 
-function currentSearch(): string {
-	return (globalThis as { location?: { search?: string } }).location?.search ?? '';
-}
-
-/** Builds the backdrop battle for a look; `?battle=off` builds nothing. */
-export function createBattle(scene: Scene, look: BattleLook = pickBattle(currentSearch())): Mesh[] {
+/** Builds the backdrop battle for a look (`pickBattle`); `?battle=off` builds nothing. */
+export function createBattle(scene: Scene, look: BattleLook): Mesh[] {
 	const plan = generateBattle(look);
 	const ships = buildShips(scene, plan);
 	const animated = [buildTracers(scene, plan), buildFlashes(scene, plan)].filter(

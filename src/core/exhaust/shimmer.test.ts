@@ -49,16 +49,16 @@ describe('packShimmer', () => {
 });
 
 describe('shimmerAllowed', () => {
-	it('runs on a fine pointer and stays off on touch devices', () => {
-		expect(shimmerAllowed({ coarsePointer: false, look: true })).toBe(true);
-		expect(shimmerAllowed({ coarsePointer: true, look: true })).toBe(false);
-		expect(shimmerAllowed({ coarsePointer: false, look: false })).toBe(false);
+	it('runs where burners draw, and stays off on phones', () => {
+		expect(shimmerAllowed({ phone: false, burners: true })).toBe(true);
+		expect(shimmerAllowed({ phone: true, burners: true })).toBe(false);
+		expect(shimmerAllowed({ phone: false, burners: false })).toBe(false);
 	});
 
 	it('honours ?shimmer=0 and ?shimmer=1 over the device guess', () => {
-		expect(shimmerAllowed({ coarsePointer: false, look: true, search: '?shimmer=0' })).toBe(false);
-		expect(shimmerAllowed({ coarsePointer: true, look: true, search: '?shimmer=1' })).toBe(true);
-		// A look without shimmer stays without it.
-		expect(shimmerAllowed({ coarsePointer: false, look: false, search: '?shimmer=1' })).toBe(false);
+		expect(shimmerAllowed({ phone: false, burners: true, search: '?shimmer=0' })).toBe(false);
+		expect(shimmerAllowed({ phone: true, burners: true, search: '?shimmer=1' })).toBe(true);
+		// With ?burner=off there is no plume to shimmer.
+		expect(shimmerAllowed({ phone: false, burners: false, search: '?shimmer=1' })).toBe(false);
 	});
 });

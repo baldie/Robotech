@@ -65,19 +65,19 @@ export function packShimmer(
 }
 
 /**
- * Whether to run the shimmer pass. Off on touch devices, which stand in for
- * phones: a full-screen pass that also turns on an offscreen render target is
- * the cost the issue asked to keep off them. The fallback there is no shimmer;
- * the plumes and diamonds still draw. `?shimmer=0|1` overrides the guess.
+ * Whether to run the shimmer pass. Off on phones: a full-screen pass that also
+ * turns on an offscreen render target is the cost the issue asked to keep off
+ * them. The fallback there is no shimmer; the plumes and diamonds still draw.
+ * `?shimmer=0|1` overrides the guess. Never without `burners` (`?burner=off`).
  */
 export function shimmerAllowed(options: {
-	coarsePointer: boolean;
-	look: boolean;
+	phone: boolean;
+	burners: boolean;
 	search?: string;
 }): boolean {
-	if (!options.look) return false;
+	if (!options.burners) return false;
 	const forced = new URLSearchParams(options.search ?? '').get('shimmer');
 	if (forced === '0') return false;
 	if (forced === '1') return true;
-	return !options.coarsePointer;
+	return !options.phone;
 }

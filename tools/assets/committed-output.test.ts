@@ -38,16 +38,15 @@ async function skinJointCounts(entry: ManifestEntry): Promise<number[]> {
 }
 
 /**
- * Board card `task-1796447894029-1`: a 90-joint skin needs about 360 vertex
- * uniform vectors and WebGL2 guarantees only 256, so a minimum-spec device can
- * draw nothing at all. `src/render/boneMatrices.ts` is the fix and it is already
- * installed — but the reason the defect is **dormant** rather than live is that
- * the game loads `slice` variants and not one of them is skinned.
+ * A 90-joint skin needs about 360 vertex uniform vectors and WebGL2 guarantees
+ * only 256, so a minimum-spec device could draw nothing at all. Babylon keeps
+ * bone matrices in a texture by default (`useTextureToStoreBoneMatrices`), but
+ * the reason the defect is **dormant** rather than live is that the game loads
+ * `slice` variants and not one of them is skinned.
  *
- * That is an assumption, not a law, so it is pinned here. If a `slice` ever
- * arrives with a skin the flag is already in place and nothing breaks; what
- * must not happen is that the change goes by unnoticed, because it moves a
- * dormant adverse-condition defect onto the critical path.
+ * That is an assumption, not a law, so it is pinned here. What must not happen
+ * is that a skinned `slice` goes by unnoticed, because it moves a dormant
+ * adverse-condition defect onto the critical path.
  */
 describe('the committed slice variants', () => {
 	it('carry no skin at all, which is what keeps the 90-bone defect dormant', async () => {
@@ -61,7 +60,7 @@ describe('the committed slice variants', () => {
 	it('are not the only variants, and the one with a skin is vermillion/rig', async () => {
 		// The other half of the claim. Without it, the test above would also pass
 		// on a day when nothing is skinned because nothing is rigged any more, and
-		// the bone-matrix flag would look like dead code.
+		// this guard would be watching nothing.
 		const entries = await manifest();
 		const skinned: string[] = [];
 		for (const entry of entries) {

@@ -1,24 +1,19 @@
-// Lighting candidates (#77), kept free of Babylon so they can be tested in
-// node; index.ts turns one into lights, shadows and image processing.
+// Lighting looks (#77), kept free of Babylon so they can be tested in node;
+// index.ts turns one into lights, shadows and image processing.
 //
-// Compare in one click: `?light=a`, `?light=b`, and `?light=off` for the setup
-// before #77 (one hemispheric light over a grey gradient). Anything else, or
-// nothing, gets the default.
+// A is the baseline David chose (#87, Decisions/0013). `?light=b` and
+// `?light=off` (the setup before #77: one hemispheric light over a grey
+// gradient) stay reachable for comparison, as that record says. Anything
+// else, or nothing, gets A.
 
 import { CAMERA_NEAR, shipLength } from '../../core/sdf1';
-
-export type Vec3 = readonly [number, number, number];
-
-function normalize(v: Vec3): Vec3 {
-	const l = Math.hypot(v[0], v[1], v[2]);
-	return [v[0] / l, v[1] / l, v[2] / l];
-}
+import { normalize, type Vec3 } from '../vec3';
 
 /**
  * Unit vector from the scene toward the sun, in world space. The one place the
  * sun's direction is written down: the key light shines along its negative,
- * the navy sky (`?stars=c`) brightens toward it, and anything lit in the
- * backdrop (the battle's explosion crescents, #74) should face it.
+ * and anything lit in the backdrop (the battle's explosion crescents, #74)
+ * should face it.
  *
  * Up, to the right of and behind the spawn heading (+Z), so the side of the
  * SDF-1 the player sees first is lit, and the light rakes across it from above.
@@ -97,7 +92,7 @@ export const LIGHTINGS: Readonly<Record<LightingId, LightingLook>> = {
 	}
 };
 
-/** The guess that ships until David answers the card. */
+/** David's verdict on #87 (Decisions/0013). */
 export const DEFAULT_LIGHTING: LightingId = 'a';
 
 /** Reads `light=` from a URL query string; unknown or missing values fall back to the default. */
@@ -115,15 +110,15 @@ export interface ShadowBudget {
 
 /**
  * How much shadow a device gets. Cascaded shadows need WebGL 2; without it the
- * game draws none rather than a single map stretched over 1.2 km of hull. Touch
- * devices, usually phones, get smaller maps and fewer cascades.
+ * game draws none rather than a single map stretched over 1.2 km of hull, and
+ * phones (devices/phone.ts) get smaller maps and fewer cascades.
  */
 export function shadowBudget(
-	device: { readonly cascades: boolean; readonly coarsePointer: boolean },
+	device: { readonly cascades: boolean; readonly phone: boolean },
 	override: ShadowLevel | null = null
 ): ShadowBudget | null {
 	if (!device.cascades || override === 'off') return null;
-	const low = override ? override === 'low' : device.coarsePointer;
+	const low = override ? override === 'low' : device.phone;
 	return low ? { mapSize: 1024, cascades: 2 } : { mapSize: 2048, cascades: 3 };
 }
 

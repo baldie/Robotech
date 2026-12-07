@@ -30,8 +30,8 @@ describe('faceDirection', () => {
 
 describe('paintBackdrop', () => {
 	it('paints six opaque square faces, reproducibly', () => {
-		const a = paintBackdrop('nebula', 16),
-			b = paintBackdrop('nebula', 16);
+		const a = paintBackdrop(16),
+			b = paintBackdrop(16);
 		expect(a).toHaveLength(6);
 		for (const face of a) {
 			expect(face.length).toBe(16 * 16 * 4);
@@ -41,7 +41,7 @@ describe('paintBackdrop', () => {
 	});
 
 	it('keeps the nebula faint: dark away from the band, brighter on it', () => {
-		const shade = backdropShader('nebula');
+		const shade = backdropShader();
 		const off = shade(BAND_NORMAL as [number, number, number]);
 		off.forEach((c, k) => expect(c).toBeCloseTo(SPACE[k]!, 3));
 		// Average along the band beats the empty sky, and never glares.
@@ -63,10 +63,23 @@ describe('paintBackdrop', () => {
 		expect(sum / 64).toBeGreaterThan((SPACE[0] + SPACE[1] + SPACE[2]) * 1.5);
 	});
 
-	it('brightens the navy gradient toward the key light', () => {
-		const shade = backdropShader('navy');
-		const toward = shade([0.7 / 1.3, 1 / 1.3, -0.45 / 1.3]);
-		const away = shade([-0.7 / 1.3, -1 / 1.3, 0.45 / 1.3]);
-		expect(toward[2]).toBeGreaterThan(away[2] * 3);
+	it('brightens by the gain for the environment map, and never overflows a byte', () => {
+		const sky = paintBackdrop(8);
+		const env = paintBackdrop(8, 2);
+		let brighter = 0;
+		for (let f = 0; f < 6; f++) {
+			for (let i = 0; i < sky[f]!.length; i += 4) {
+				for (let c = 0; c < 3; c++) {
+					const expected = Math.min(255, sky[f]![i + c]! * 2);
+					expect(Math.abs(env[f]![i + c]! - expected)).toBeLessThanOrEqual(2);
+					if (env[f]![i + c]! > sky[f]![i + c]!) brighter++;
+				}
+				expect(env[f]![i + 3]).toBe(255);
+			}
+		}
+		expect(brighter).toBeGreaterThan(0);
+		for (const face of paintBackdrop(4, 100)) {
+			for (const v of face) expect(v).toBeLessThanOrEqual(255);
+		}
 	});
 });
