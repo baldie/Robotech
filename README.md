@@ -19,4 +19,5 @@ and to be shared as a URL with friends.
 
 ## Status
 
-Greenfield. Planning and process are in place; the game is not scaffolded yet.
+The thin slice is built and playable: launch off the SDF-1 and fly. Run it
+locally with `npm run dev`.

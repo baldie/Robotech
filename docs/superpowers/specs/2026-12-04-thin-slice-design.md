@@ -1,6 +1,6 @@
 # Design — The thin slice
 
-**Date:** 2026-12-04 · **Status:** draft, awaiting David's approval
+**Date:** 2026-12-04 · **Status:** built
 **Source material:** `docs/seed-braindump.md` (his verbatim words)
 
 ## Intent
