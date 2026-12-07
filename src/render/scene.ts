@@ -11,6 +11,8 @@ import { createLoadProgress, expectedBytes } from './loadProgress';
 import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
 import { createBattle } from './battle';
+import { createMotes } from './motes';
+import { pickMotes } from '../core/motes/field';
 import { pickBattle } from './battle/plan';
 import { isLowPower } from './devices/phone';
 import { createStars } from './sky';
@@ -39,7 +41,7 @@ export interface GameScene {
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer. */
 	readonly lowPower?: boolean;
@@ -137,6 +139,9 @@ export async function createScene(
 	// Bake the sky while the models download: it is synchronous main-thread work.
 	createStars(scene);
 	createBattle(scene, pickBattle(search));
+	// Speed motes (#154; `?motes=a|b|off`).
+	const motes = pickMotes(search);
+	if (motes) createMotes(scene, camera, motes, { lowPower });
 	const [hero, carrier] = await loading;
 	const burner = exhaust.look
 		? exhaust.craft('Veritech', fighter, VERITECH_NOZZLES, exhaust.look.veritech)
