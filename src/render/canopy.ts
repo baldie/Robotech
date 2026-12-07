@@ -3,30 +3,70 @@
 // TransmissionHelper: a 1024 px, 4x MSAA, half-float, mipmapped render target
 // that redraws every opaque mesh in the scene each frame, Earth and SDF-1
 // included, for the canopy to sample. That second pass was the "scene renders
-// twice" of #164: it doubled every draw for a few hundred pixels of glass.
+// twice" of #164.
 //
-// Through the canopy the player sees the cockpit and the fighter's own hull,
-// so the pass keeps only those. Behind them the glass shows the clear colour,
-// the near-black of space. `?canopy=scene` restores the helper's full pass.
+// The looks below trade what the glass could show for what the pass costs
+// (`?canopy=`). Refraction through a canopy is soft, so a small target that
+// refreshes every other frame keeps the whole scene behind the glass for about
+// what the fighter-only pass costs. Most of the old cost was the target's fill
+// (1024 px, 4x MSAA, a mip chain), not its draws. On the deck and in flight
+// over the Earth, the three looks match today's frame within 3/255 (#165).
 //
-// The full pass also widened the stars: sky/index.ts sets their pixel size in
-// onBind, which lands one bind late, so the screen drew them with the size
-// worked out for the square 1024 px target, 1.6x too wide.
-import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
+// The target is reached the public way, through the glass material, and
+// re-tuned whenever the helper builds a new one (it does on a size change, or
+// when a later load finds its target disposed).
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
-import type { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
 
-export type CanopyLook = 'fighter' | 'scene';
-
-export function pickCanopy(search: string): CanopyLook {
-	return new URLSearchParams(search).get('canopy') === 'scene' ? 'scene' : 'fighter';
+export interface CanopyLook {
+	readonly id: CanopyId;
+	readonly name: string;
+	/** Every opaque mesh behind the glass, or only the fighter's own. */
+	readonly everything: boolean;
+	/** Target size in pixels, its MSAA samples, and frames per refresh. */
+	readonly size: number;
+	readonly samples: number;
+	readonly refreshRate: number;
 }
 
-/** The loader's helper, kept on the scene (@babylonjs/loaders transmissionHelper). */
-interface WithTransmission {
-	_transmissionHelper?: { getOpaqueTarget(): Texture | null };
+export type CanopyId = 'scene' | 'soft' | 'fighter';
+
+export const CANOPY_LOOKS: Readonly<Record<CanopyId, CanopyLook>> = {
+	scene: {
+		id: 'scene',
+		name: "The loader's pass: whole scene, 1024 px, 4x MSAA, every frame",
+		everything: true,
+		size: 1024,
+		samples: 4,
+		refreshRate: 1
+	},
+	soft: {
+		id: 'soft',
+		name: 'Whole scene, 256 px, no MSAA, every other frame',
+		everything: true,
+		size: 256,
+		samples: 1,
+		refreshRate: 2
+	},
+	fighter: {
+		id: 'fighter',
+		name: 'The fighter only, 256 px, no MSAA, every other frame',
+		everything: false,
+		size: 256,
+		samples: 1,
+		refreshRate: 2
+	}
+};
+
+export const DEFAULT_CANOPY: CanopyId = 'soft';
+export const LOW_POWER_CANOPY: CanopyId = 'fighter';
+
+export function pickCanopy(search: string, lowPower: boolean): CanopyLook {
+	const id = new URLSearchParams(search).get('canopy');
+	if (id && id in CANOPY_LOOKS) return CANOPY_LOOKS[id as CanopyId];
+	return CANOPY_LOOKS[lowPower ? LOW_POWER_CANOPY : DEFAULT_CANOPY];
 }
 
 function refracts(mesh: AbstractMesh): boolean {
@@ -35,11 +75,25 @@ function refracts(mesh: AbstractMesh): boolean {
 }
 
 /**
- * Narrows the canopy's background pass to `meshes`, the fighter, less its
- * glass. Does nothing when no loaded model asked for transmission.
+ * Holds the canopy's background pass to `look`. `fighter` is the player's
+ * craft, glass included. Checked before every frame, so it holds whenever the
+ * helper sorts its meshes (a tick after the load) or rebuilds its target.
  */
-export function confineRefraction(scene: Scene, meshes: readonly AbstractMesh[]): void {
-	const target = (scene as Scene & WithTransmission)._transmissionHelper?.getOpaqueTarget();
-	if (target instanceof RenderTargetTexture)
-		target.renderList = meshes.filter((mesh) => !refracts(mesh));
+export function tuneCanopy(scene: Scene, fighter: readonly AbstractMesh[], look: CanopyLook): void {
+	const glass = fighter
+		.filter(refracts)
+		.map((mesh) => mesh.material as PBRMaterial)
+		.filter((material, i, all) => all.indexOf(material) === i);
+	if (glass.length === 0) return;
+	const own = fighter.filter((mesh) => !refracts(mesh));
+	scene.onBeforeRenderObservable.add(() => {
+		for (const material of glass) {
+			const target = material.subSurface.refractionTexture;
+			if (!(target instanceof RenderTargetTexture)) continue;
+			if (!look.everything && target.renderList !== own) target.renderList = own;
+			if (target.getRenderSize() !== look.size) target.resize(look.size);
+			if (target.samples !== look.samples) target.samples = look.samples;
+			if (target.refreshRate !== look.refreshRate) target.refreshRate = look.refreshRate;
+		}
+	});
 }

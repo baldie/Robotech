@@ -23,7 +23,7 @@ import { announceSettled } from './settle';
 import { SPACE } from './sky/backdrop';
 import { createLighting } from './lighting';
 import { applyHull } from './hull';
-import { confineRefraction, pickCanopy } from './canopy';
+import { pickCanopy, tuneCanopy } from './canopy';
 import { hullForDevice, pickHull } from './hull/looks';
 import { pickLighting, pickShadows } from './lighting/looks';
 import { createExhaust } from './exhaust';
@@ -172,8 +172,8 @@ export async function createScene(
 	if (shimmerAllowed({ lowPower, burners: !!exhaust.look, search })) {
 		createShimmer(scene, camera, exhaust.burners);
 	}
-	// The canopy's refraction pass draws the fighter, not the whole scene again (#164; `?canopy=scene`).
-	if (pickCanopy(search) === 'fighter') confineRefraction(scene, hero.meshes);
+	// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
+	tuneCanopy(scene, hero.meshes, pickCanopy(search, lowPower));
 	tagWorld([...hero.meshes, ...carrier.meshes]);
 	lighting.shade([...hero.meshes, ...carrier.meshes]);
 	hero.meshes[0]!.parent = aircraftHeading;
