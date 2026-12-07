@@ -70,13 +70,13 @@ const intro = introEnabled(location.search);
 const engineSound = createEngineAudio(location.search);
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(location.search);
-const playMusic = startMusic(music, { onLaunch: intro, sfx: engineSound });
+const soundtrack = startMusic(music, { onLaunch: intro, sfx: engineSound });
 // A click on the overlay moves focus to <body>; flight keys listen on the
 // canvas, so hand focus back as the craft launches (#66 review).
 const overlay = intro
 	? createIntroOverlay(
 			() => {
-				playMusic();
+				soundtrack.play();
 				canvas.focus({ preventScroll: true });
 				// The launch tap is the gesture iOS needs for motion, and tilt's centre.
 				input.calibrate();
@@ -144,6 +144,8 @@ function reset() {
 	accumulator = createAccumulator();
 	input.reset();
 	graze.reset();
+	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
+	soundtrack.restart();
 	discardDelta = true;
 }
 document.querySelector('#reset')!.addEventListener('click', () => {
