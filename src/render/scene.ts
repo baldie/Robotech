@@ -11,7 +11,7 @@ import { createLoadProgress, expectedBytes } from './loadProgress';
 import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
 import { createBattle } from './battle';
-import { createMotes } from './motes';
+import { createMotes, NO_MOTES, type Motes } from './motes';
 import { pickMotes } from '../core/motes/field';
 import { pickBattle } from './battle/plan';
 import { isLowPower } from './devices/phone';
@@ -35,6 +35,8 @@ import { CAMERA_NEAR, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
 export interface GameScene {
 	readonly scene: Scene;
 	readonly mission: MissionView;
+	/** Speed motes (#154): main.ts hands them the game's dt and its resets. */
+	readonly motes: Pick<Motes, 'frame'>;
 	/** `thrust` is the fighter's engine demand, 0-1 (core/exhaust thrustTarget). */
 	render(pose: FlightState, chase: ChaseView, thrust: number): void;
 }
@@ -140,8 +142,8 @@ export async function createScene(
 	createStars(scene);
 	createBattle(scene, pickBattle(search));
 	// Speed motes (#154; `?motes=a|b|off`).
-	const motes = pickMotes(search);
-	if (motes) createMotes(scene, camera, motes, { lowPower });
+	const moteLook = pickMotes(search);
+	const motes = moteLook ? createMotes(scene, camera, moteLook, { lowPower }) : NO_MOTES;
 	const [hero, carrier] = await loading;
 	const burner = exhaust.look
 		? exhaust.craft('Veritech', fighter, VERITECH_NOZZLES, exhaust.look.veritech)
@@ -178,6 +180,7 @@ export async function createScene(
 	return {
 		scene,
 		mission,
+		motes,
 		render(pose, chase, thrust) {
 			burner?.drive(thrust, engine.getDeltaTime());
 			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);

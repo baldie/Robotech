@@ -4,13 +4,13 @@ import {
 	MAX_MOTES,
 	MOTES,
 	createMoteMotion,
+	cutMoteMotion,
 	generateMotes,
 	moteCount,
 	moteFade,
 	pickMotes,
 	speedFade,
 	stepMoteMotion,
-	TELEPORT_SPEED,
 	wrapAround
 } from './field';
 
@@ -121,20 +121,38 @@ describe('stepMoteMotion', () => {
 		expect(motion.velocity.x).toBe(0);
 	});
 
-	it('does not move on a zero-length frame', () => {
+	it('holds its velocity through a paused frame, so the menu does not fade the field', () => {
+		let motion = stepMoteMotion(createMoteMotion(), { x: 0, y: 0, z: 0 }, 16);
+		for (let i = 1; i <= 60; i++) motion = stepMoteMotion(motion, { x: 0, y: 0, z: i * 2 }, 16);
+		const before = { ...motion.velocity };
+		// The game passes dt 0 while paused (core/loop frameDelta); the camera stands still.
+		for (let i = 0; i < 120; i++) motion = stepMoteMotion(motion, { x: 0, y: 0, z: 120 }, 0);
+		expect(motion.velocity).toEqual(before);
+	});
+
+	it('follows the eye through a zero-length frame without counting the move', () => {
 		let motion = stepMoteMotion(createMoteMotion(), { x: 0, y: 0, z: 0 }, 16);
 		motion = stepMoteMotion(motion, { x: 0, y: 0, z: 1 }, 16);
 		const before = { ...motion.velocity };
-		const same = stepMoteMotion(motion, { x: 0, y: 0, z: 5 }, 0);
-		expect(same.velocity).toEqual(before);
+		motion = stepMoteMotion(motion, { x: 0, y: 0, z: 500 }, 0);
+		expect(motion.velocity).toEqual(before);
+		expect(motion.eye).toEqual({ x: 0, y: 0, z: 500 });
+		// The next real frame measures from where the eye now is, not across the jump.
+		motion = stepMoteMotion(motion, { x: 0, y: 0, z: 500 }, 16);
+		expect(motion.velocity.z).toBeLessThan(before.z);
 	});
 
-	it('treats a jump faster than any craft as a cut, not a streak', () => {
-		let motion = stepMoteMotion(createMoteMotion(), { x: 0, y: 0, z: 0 }, 16);
-		motion = stepMoteMotion(motion, { x: 0, y: 0, z: 2 }, 16);
-		const cut = stepMoteMotion(motion, { x: 0, y: 0, z: TELEPORT_SPEED }, 16);
-		expect(cut.velocity).toEqual({ x: 0, y: 0, z: 0 });
-		expect(cut.eye).toEqual({ x: 0, y: 0, z: TELEPORT_SPEED });
+	it('cuts on a reset whatever the jump, at any frame rate', () => {
+		for (const jump of [0.5, 5, 30, 5000]) {
+			let motion = stepMoteMotion(createMoteMotion(), { x: 0, y: 0, z: 0 }, 4);
+			for (let i = 1; i <= 60; i++) motion = stepMoteMotion(motion, { x: 0, y: 0, z: i }, 4);
+			motion = cutMoteMotion(motion, { x: 0, y: 0, z: 60 + jump });
+			expect(motion.velocity).toEqual({ x: 0, y: 0, z: 0 });
+			expect(motion.eye).toEqual({ x: 0, y: 0, z: 60 + jump });
+			// The frame after the cut measures from the new eye.
+			motion = stepMoteMotion(motion, { x: 0, y: 0, z: 60 + jump }, 4);
+			expect(motion.velocity).toEqual({ x: 0, y: 0, z: 0 });
+		}
 	});
 
 	it('updates in place, so a frame allocates nothing', () => {

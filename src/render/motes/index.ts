@@ -4,7 +4,7 @@
 // stretches along the camera's motion. Nothing is allocated per frame.
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import { Vector2, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
+import { Vector3, Vector4 } from '@babylonjs/core/Maths/math';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
@@ -12,6 +12,7 @@ import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { Scene } from '@babylonjs/core/scene';
 import {
 	createMoteMotion,
+	cutMoteMotion,
 	generateMotes,
 	moteCount,
 	speedFade,
@@ -102,6 +103,27 @@ void main() {
 	gl_FragColor = vec4(color * (i * trail * vAlpha * level), 1.0);
 }`;
 
+/**
+ * After the sky (Number.MIN_SAFE_INTEGER) and before the distance-sorted
+ * effects such as the plumes, which keep Babylon's default. Additive, so the
+ * order changes nothing among the motes themselves.
+ */
+export const MOTES_ALPHA_INDEX = 0;
+
+export interface Motes {
+	readonly mesh: Mesh;
+	/**
+	 * Called once a game frame, before the scene draws, with the game's frame
+	 * time (core/loop frameDelta: 0 while paused) and whether the camera cut
+	 * this frame (a reset). The engine's own clock keeps running behind the
+	 * menu, so the motes never read it.
+	 */
+	frame(dtMs: number, cut: boolean): void;
+}
+
+/** For `?motes=off`: the hook in main.ts stays the same. */
+export const NO_MOTES: Pick<Motes, 'frame'> = { frame() {} };
+
 export interface MotesOptions {
 	readonly lowPower: boolean;
 	/** Defaults to the page's `prefers-reduced-motion`. */
@@ -117,7 +139,7 @@ export function createMotes(
 	camera: Camera,
 	spec: MoteSpec,
 	{ lowPower, reducedMotion = prefersReducedMotion() }: MotesOptions
-): Mesh {
+): Motes {
 	const n = moteCount(spec, { lowPower, reducedMotion });
 	const field = generateMotes(n);
 	const positions = new Float32Array(n * 12),
@@ -170,35 +192,51 @@ export function createMotes(
 	material.setColor3('color', new Color3(...spec.color));
 
 	const eye = new Vector3(),
-		velocity = new Vector3(),
-		pixel = new Vector2();
+		velocity = new Vector3();
 	const motion = createMoteMotion();
-	let level = 0;
+	let level = 0,
+		frameMs = 0,
+		cutNext = false;
 	scene.onBeforeRenderObservable.add(() => {
+		// The camera is posed for this frame by now (scene.ts render).
 		const at = camera.position;
-		stepMoteMotion(motion, at, scene.getEngine().getDeltaTime());
+		if (cutNext) cutMoteMotion(motion, at);
+		else stepMoteMotion(motion, at, frameMs);
+		cutNext = false;
+		frameMs = 0;
 		const v = motion.velocity;
 		eye.copyFrom(at);
 		velocity.set(v.x, v.y, v.z);
 		level = spec.intensity * speedFade(Math.hypot(v.x, v.y, v.z));
 		mesh.isVisible = level > 0;
 	});
+	// Straight to the effect: ShaderMaterial uploads its stored values before
+	// onBind runs, so material.setX here would land a frame late.
 	material.onBindObservable.add(() => {
+		const effect = material.getEffect();
+		if (!effect) return;
 		const engine = scene.getEngine();
 		const w = engine.getRenderWidth(),
 			h = engine.getRenderHeight();
 		// Pixels at 800 px of render height, as the stars measure them.
 		const scale = Math.max(1, h / 800);
-		material.setVector2('pixel', pixel.set((2 * scale) / w, (2 * scale) / h));
-		material.setFloat('focal', scene.getProjectionMatrix().m[5]!);
-		material.setVector3('eye', eye);
-		material.setVector3('velocity', velocity);
-		material.setFloat('level', level);
+		effect.setFloat2('pixel', (2 * scale) / w, (2 * scale) / h);
+		effect.setFloat('focal', scene.getProjectionMatrix().m[5]!);
+		effect.setVector3('eye', eye);
+		effect.setVector3('velocity', velocity);
+		effect.setFloat('level', level);
 	});
 	mesh.material = material;
 	mesh.alwaysSelectAsActiveMesh = true;
 	mesh.renderingGroupId = WORLD_GROUP;
+	mesh.alphaIndex = MOTES_ALPHA_INDEX;
 	mesh.isPickable = false;
 	mesh.isVisible = false;
-	return mesh;
+	return {
+		mesh,
+		frame(dtMs, cut) {
+			frameMs = dtMs;
+			cutNext ||= cut;
+		}
+	};
 }

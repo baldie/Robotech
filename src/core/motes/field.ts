@@ -122,8 +122,6 @@ export function speedFade(speed: number): number {
 	return smoothstep(SPEED_FADE[0], SPEED_FADE[1], speed);
 }
 
-/** Faster than any craft flies (boost is 320 m/s): a camera cut, a reset. */
-export const TELEPORT_SPEED = 2000;
 /** Time constant of the velocity filter, seconds: hides frame-time jitter. */
 export const VELOCITY_SMOOTHING = 0.08;
 
@@ -149,30 +147,40 @@ function setVec(to: Vec3, x: number, y: number, z: number) {
 /**
  * Follows the eye's real motion, frame to frame, in place (nothing allocated a
  * frame). Measured from the camera rather than read from the flight model, so
- * the streaks match what the screen does: the on-rails launch streaks, the
- * frozen ending does not, and a reset's jump is dropped rather than drawn as
- * one enormous streak.
+ * the streaks match what the screen does: the on-rails launch streaks and the
+ * frozen ending does not.
+ *
+ * `dtMs` is the game's frame time (core/loop frameDelta), which is 0 while the
+ * game is paused or a frame is discarded. Such a frame moves the eye along but
+ * keeps the velocity: the field holds still behind the menu rather than fading.
  */
 export function stepMoteMotion(motion: MoteMotion, eye: Vec3, dtMs: number): MoteMotion {
 	const last = motion.eye,
 		v = motion.velocity;
-	if (!motion.started) {
+	if (!motion.started || dtMs <= 0) {
 		motion.started = true;
 		setVec(last, eye.x, eye.y, eye.z);
 		return motion;
 	}
-	if (dtMs <= 0) return motion;
 	const dt = dtMs / 1000;
 	const rx = (eye.x - last.x) / dt,
 		ry = (eye.y - last.y) / dt,
 		rz = (eye.z - last.z) / dt;
 	setVec(last, eye.x, eye.y, eye.z);
-	if (Math.hypot(rx, ry, rz) >= TELEPORT_SPEED) {
-		setVec(v, 0, 0, 0);
-		return motion;
-	}
 	const k = -Math.expm1(-dt / VELOCITY_SMOOTHING);
 	setVec(v, v.x + (rx - v.x) * k, v.y + (ry - v.y) * k, v.z + (rz - v.z) * k);
+	return motion;
+}
+
+/**
+ * A camera cut (a reset): the eye is somewhere new and nothing moved to get
+ * there. Explicit rather than guessed from the jump's speed, which would
+ * depend on the frame rate.
+ */
+export function cutMoteMotion(motion: MoteMotion, eye: Vec3): MoteMotion {
+	motion.started = true;
+	setVec(motion.eye, eye.x, eye.y, eye.z);
+	setVec(motion.velocity, 0, 0, 0);
 	return motion;
 }
 
