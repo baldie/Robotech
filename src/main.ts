@@ -29,6 +29,7 @@ import { defaultMissionTuning } from './core/mission/sequencer';
 import { createTargetMarker } from './ui/hud/targetMarker';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
+import { mountFps } from './ui/hud/fps';
 import { createPadReplay } from './ui/hud/replay';
 import { introCamera, introEnabled, pickIntroTuning } from './core/intro/launch';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
@@ -49,6 +50,7 @@ removeCdnDependencies();
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const instruments = mountInstruments(document);
+const fps = mountFps(document, location.search);
 // Touch flight (#76): drag steers by default (#83 = B); ?touch=tilt for tilt.
 // Desktop (#123): W noses down, flight-stick style (#128). The settings menu's
 // invert toggles are stored; ?pitch= and ?wheel= (invert or normal) override
@@ -236,5 +238,7 @@ engine.runRenderLoop(() => {
 		scheme: input.touchScheme,
 		reticle: input.reticle
 	});
+	// The raw delta, not the game's: a paused menu still draws frames (#167).
+	fps.frame(engine.getDeltaTime());
 });
 window.addEventListener('resize', () => engine.resize());

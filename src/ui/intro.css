@@ -94,8 +94,8 @@
 	background: currentColor;
 	animation: ui-caret var(--ui-blink) steps(1, end) infinite;
 }
-body[data-intro='title'] :is(#sight, #reticle, #instruments, nav, #loading),
-body[data-intro='deck'] :is(#sight, #reticle, #instruments, nav),
+body[data-intro='title'] :is(#sight, #reticle, #instruments, #fps, nav, #loading),
+body[data-intro='deck'] :is(#sight, #reticle, #instruments, #fps, nav),
 body[data-intro='launch'] :is(#sight, #reticle, nav) {
 	visibility: hidden;
 }

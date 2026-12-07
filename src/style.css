@@ -33,8 +33,28 @@ body {
 }
 nav,
 #tuning,
-#instruments {
+#instruments,
+#fps {
 	position: fixed;
+}
+/* The frame rate (#167), across from the nav. */
+#fps {
+	top: max(0.75rem, env(safe-area-inset-top));
+	left: max(0.75rem, env(safe-area-inset-left));
+	margin: 0;
+	pointer-events: none;
+	font-variant-numeric: tabular-nums;
+	display: flex;
+	align-items: baseline;
+	gap: 0.35rem;
+}
+#fps[hidden] {
+	display: none;
+}
+#fps-value {
+	/* Three digits wide, so the panel does not jump between 59 and 120. */
+	min-width: 3ch;
+	text-align: right;
 }
 nav {
 	top: max(0.75rem, env(safe-area-inset-top));

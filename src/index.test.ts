@@ -32,8 +32,19 @@ describe('the first paint', () => {
 		const script = html.indexOf('<script>', end);
 		expect(script).toBeGreaterThan(end);
 		expect(html.slice(end, script).trim()).toBe('</section>');
-		for (const hud of ['id="loading"', 'id="sight"', 'id="instruments"', '<nav'])
+		for (const hud of ['id="loading"', 'id="sight"', 'id="instruments"', 'id="fps"', '<nav'])
 			expect(html.indexOf(hud)).toBeGreaterThan(script);
+	});
+
+	it('hides the FPS readout on the title and the deck, as it hides the instruments (#167)', () => {
+		const css = readFileSync(new URL('./ui/intro.css', import.meta.url), 'utf-8');
+		for (const phase of ['title', 'deck']) {
+			const rule = new RegExp(String.raw`body\[data-intro='${phase}'\] :is\(([^)]*)\)`).exec(
+				css
+			)![1]!;
+			expect(rule, phase).toContain('#fps');
+			expect(rule, phase).toContain('#instruments');
+		}
 	});
 
 	it('skips exactly when introEnabled() says to', () => {

@@ -74,6 +74,7 @@ nav button,
 #settings a,
 #settings button,
 #instruments,
+#fps,
 #loading {
 	--ui-shape: polygon(
 		0 0,
@@ -94,6 +95,7 @@ nav button::before,
 #settings a::before,
 #settings button::before,
 #instruments::before,
+#fps::before,
 #loading::before {
 	content: '';
 	position: absolute;
@@ -211,6 +213,23 @@ nav button:focus-visible::before,
 }
 .segments .off {
 	opacity: 0.13;
+}
+/* The frame rate (#167): the instruments' panel, a size down, so it reads at a
+   glance and never competes with the speed. */
+#fps {
+	padding: var(--ui-space-1) var(--ui-space-3);
+	color: var(--ui-phos);
+}
+#fps .label {
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	letter-spacing: var(--ui-track);
+	color: var(--ui-phos-dim);
+}
+#fps-value {
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	color: var(--ui-amber);
 }
 #controls {
 	font-size: var(--ui-step--1);
