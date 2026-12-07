@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning } from '../collision/graze';
+import { REST } from '../collision/shake';
 import { STEP_MS } from '../loop';
 import { createIntro, defaultIntroTuning, stepIntro, type IntroState } from './launch';
 import { catapultShudder, defaultShudder, pickShudderScale, shudderAt } from './shudder';
@@ -32,10 +33,19 @@ describe('the catapult shudder (#168)', () => {
 		}
 	});
 
-	it('still shudders halfway down the deck, and has all but died by the bow', () => {
-		// A shake under 0.01 m of aim stops (core/collision/shake REST).
-		expect(shudderAt(2000)).toBeGreaterThan(0.05);
-		expect(shudderAt(4200)).toBeLessThan(0.05);
+	it('still shudders halfway down the deck, and has come to rest by the handover', () => {
+		// The stroke's real length, step by step, to the handover.
+		const launch = until(createIntro('deck'), 'launch');
+		let state = launch;
+		let ms = 0;
+		while (state.phase === 'launch') {
+			ms = state.phaseMs;
+			state = stepIntro(state, STEP_MS, false, defaultIntroTuning, R);
+		}
+		expect(shudderAt(ms / 2)).toBeGreaterThan(4 * REST);
+		// Under REST a graze shake stops (core/collision/shake), so the cut to
+		// no shake at the handover is one nobody can see.
+		expect(shudderAt(ms)).toBeLessThan(REST);
 	});
 
 	it('scales the whole envelope, to nothing at 0', () => {

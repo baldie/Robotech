@@ -26,7 +26,15 @@ export interface Params {
 export interface Phase {
 	readonly level: Level;
 	readonly params: Params | null;
+	/**
+	 * For a level held on the audio thread (#168 review): the span it covers
+	 * and when the catapult's kick started, in context seconds.
+	 */
+	readonly held?: { readonly from: number; readonly to: number; readonly kickAt: number | null };
 }
+
+/** How long after the kick the stroke's hold must reach: the catapult's sound. */
+export const KICK_SPAN_S = 1.5;
 
 export type Decoded =
 	| {
@@ -61,6 +69,12 @@ export interface AudioMeasurements {
 	readonly oneShots?: readonly string[];
 	/** Times the catapult's one-shot started in the one launch (#168); absent if not read. */
 	readonly catapults?: number;
+	/**
+	 * The bus from the catapult's kick through the stroke (#168 review): the
+	 * one-shot over the jet and the full burner. Null if the stroke was
+	 * listened for and never came, absent if not listened for.
+	 */
+	readonly kick?: Phase | null;
 }
 
 export const dB = (linear: number): number => (linear > 0 ? 20 * Math.log10(linear) : -Infinity);
@@ -107,6 +121,25 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 		problems.push(
 			`The catapult played ${m.catapults} time${m.catapults === 1 ? '' : 's'} in one launch, not once`
 		);
+	}
+	if (m.kick === null) problems.push('The catapult stroke was never heard');
+	if (m.kick) {
+		const { level } = m.kick;
+		if (!level.finite) problems.push('kick: the master bus carries NaN or infinite samples');
+		if (!(dB(level.rms) > SILENT_DBFS)) {
+			problems.push(`kick: silent (RMS ${fmt(level.rms)}, floor ${SILENT_DBFS} dBFS)`);
+		}
+		if (!(level.peak < CLIP)) problems.push(`kick: clips (peak ${fmt(level.peak)})`);
+		const { held } = m.kick;
+		if (held) {
+			if (held.kickAt === null) problems.push('kick: the hold saw no kick');
+			else if (held.from > held.kickAt) problems.push('kick: the hold started after the kick');
+			else if (!(held.to - held.kickAt >= KICK_SPAN_S)) {
+				problems.push(
+					`kick: the hold covers ${(held.to - held.kickAt).toFixed(1)} s after the kick, not ${KICK_SPAN_S}`
+				);
+			}
+		}
 	}
 	if (m.intruder === null) problems.push("The intruder's flight sound never started");
 	if (m.intruder) {

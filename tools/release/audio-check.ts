@@ -17,6 +17,7 @@ import { chromium, type BrowserContext, type Page } from 'playwright';
 import { serveDir } from '../visual/serve.ts';
 import { CHROMIUM_ARGS } from './boot-check.ts';
 import {
+	KICK_SPAN_S,
 	intruderUrl,
 	judgeAudio,
 	type AudioMeasurements,
@@ -48,6 +49,8 @@ interface Probe {
 	params(): Phase['params'];
 	level(): Level | null;
 	catapults(): number;
+	holdPeak(): Promise<boolean>;
+	heldPeak(): (Level & NonNullable<Phase['held']>) | null;
 }
 type Win = { __robotechAudio?: Probe };
 interface OfflineGlobal {
@@ -255,7 +258,8 @@ const probeLevel = (page: Page) => page.evaluate('globalThis.__robotechAudio?.le
  */
 export async function audioCheck(
 	page: Page,
-	openIntruder?: () => Promise<Page>
+	openIntruder?: () => Promise<Page>,
+	kick?: Phase | null
 ): Promise<AudioResult> {
 	const started = Date.now();
 	if (!(await page.evaluate('!!globalThis.__robotechAudio'))) {
@@ -263,6 +267,7 @@ export async function audioCheck(
 	}
 	const measurements: AudioMeasurements = {
 		...(await measureAudio(page)),
+		...(kick === undefined ? {} : { kick }),
 		...(openIntruder ? { intruder: await measureIntruder(await openIntruder()) } : {})
 	};
 	const { problems, notes } = judgeAudio(measurements);
@@ -278,11 +283,66 @@ export async function audioCheck(
 		: { ok: true, ms, notes, measurements };
 }
 
-/** Loads `url`, waits for the game to draw, launches with one press and waits for free flight. */
-export async function launch(page: Page, url: string): Promise<void> {
+/** The deck beat is 4 s of game time, which a slow software renderer stretches. */
+const KICK_TIMEOUT_MS = 90_000;
+
+/**
+ * Listens through the catapult stroke (#168): the one-shot over the jet and
+ * the full burner, the loudest the bus gets. A slow software renderer can
+ * hold the main thread for over a second, so the analyser's 43 ms windows
+ * would miss the hit; the probe holds the peak on the audio thread instead.
+ * Armed straight after the launch press, a whole deck beat before the kick;
+ * read once the hold reaches KICK_SPAN_S past it. Null if the kick never
+ * came or the hold could not be armed.
+ */
+export async function listenKick(page: Page): Promise<Phase | null> {
+	const armed = await page
+		.waitForFunction("globalThis.__robotechAudio?.state() === 'running'", null, {
+			timeout: STEP_TIMEOUT_MS
+		})
+		.then(() => page.evaluate('globalThis.__robotechAudio.holdPeak()') as Promise<boolean>)
+		.catch(() => false);
+	if (!armed) return null;
+	const done = await page
+		.waitForFunction(
+			`(() => {
+				const h = globalThis.__robotechAudio.heldPeak();
+				return h && h.kickAt !== null && h.to >= h.kickAt + ${KICK_SPAN_S};
+			})()`,
+			null,
+			{ timeout: KICK_TIMEOUT_MS, polling: 100 }
+		)
+		.then(
+			() => true,
+			() => false
+		);
+	if (!done) return null;
+	const held = (await page.evaluate('globalThis.__robotechAudio.heldPeak()')) as ReturnType<
+		Probe['heldPeak']
+	>;
+	if (!held) return null;
+	const params = (await page.evaluate('globalThis.__robotechAudio.params()')) as Phase['params'];
+	const { peak, rms, finite, from, to, kickAt } = held;
+	return { level: { peak, rms, finite }, params, held: { from, to, kickAt } };
+}
+
+/**
+ * Loads `url`, waits for the game to draw, launches with one press and waits
+ * for free flight. With `kick`, listens to the catapult stroke on the way and
+ * returns it: null if it never came, undefined if there was no intro to hear.
+ */
+export async function launch(
+	page: Page,
+	url: string,
+	kick = false
+): Promise<Phase | null | undefined> {
 	await page.goto(url, { waitUntil: 'load' });
-	const failed = (await waitForFrames(page, 30, 120_000)) ?? (await passIntro(page));
+	let heard: Phase | null | undefined;
+	const failed =
+		(await waitForFrames(page, 30, 120_000)) ??
+		(await passIntro(page, kick ? async () => void (heard = await listenKick(page)) : undefined));
 	if (failed) throw new Error(failed);
+	return heard;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -297,7 +357,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });
 		const page = await context.newPage();
 		const url = given ?? served!.url + arg;
-		await launch(page, url);
+		// The intro's stroke is listened to on the way (#168 review); ?intro=0 has none.
+		const kick = await launch(page, url, true);
 		const alone = intruderUrl(url);
 		result = await audioCheck(
 			page,
@@ -308,7 +369,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 						await launch(second, alone);
 						return second;
 					}
-				: undefined
+				: undefined,
+			kick
 		);
 	} catch (e) {
 		result = { ok: false, reason: (e as Error).message.split('\n')[0]!, problems: [] };

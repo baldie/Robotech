@@ -61,9 +61,54 @@ export interface AudioProbe {
 	} | null;
 	/** The latest window of the master bus, after the mute; null before the graph exists. */
 	level(): AudioLevel | null;
+	/**
+	 * Starts holding the master bus's peak on the audio thread (#168 review),
+	 * where a busy main thread cannot miss a sample. Resolves false where the
+	 * browser has no AudioWorklet or before the graph exists. Arms once.
+	 */
+	holdPeak(): Promise<boolean>;
+	/**
+	 * The bus since holdPeak, as far as the audio thread has reported: its
+	 * peak and RMS, and the span covered (`from`, `to`) and the last kick's
+	 * start (`kickAt`), in context seconds. Null before it is armed.
+	 */
+	heldPeak(): HeldPeak | null;
 	/** How many times the catapult's one-shot has started (#168). */
 	catapults(): number;
 }
+
+export interface HeldPeak extends AudioLevel {
+	readonly from: number;
+	readonly to: number;
+	readonly kickAt: number | null;
+}
+
+/**
+ * The peak hold's processor, loaded from a Blob only when the audio check
+ * arms it: never in play. Posts its running totals every 16 render quanta.
+ */
+const PEAK_PROCESSOR = `
+registerProcessor('robotech-peak', class extends AudioWorkletProcessor {
+	peak = 0; sumSquares = 0; frames = 0; finite = true; blocks = 0;
+	process(inputs) {
+		const input = inputs[0] ?? [];
+		let n = 0;
+		for (const channel of input) {
+			n = channel.length;
+			for (const x of channel) {
+				if (!Number.isFinite(x)) { this.finite = false; continue; }
+				const a = Math.abs(x);
+				if (a > this.peak) this.peak = a;
+				this.sumSquares += x * x / input.length;
+			}
+		}
+		this.frames += n || 128;
+		if (++this.blocks % 16 === 0)
+			this.port.postMessage({ peak: this.peak, sumSquares: this.sumSquares, frames: this.frames, finite: this.finite });
+		return true;
+	}
+});
+`;
 
 declare global {
 	interface Window {
@@ -83,12 +128,22 @@ export interface EngineAudioDeps {
 	preparePlayback?: () => void;
 }
 
+/** What the peak hold's processor posts: running totals since it was armed. */
+interface HeldTotals {
+	peak: number;
+	sumSquares: number;
+	frames: number;
+	finite: boolean;
+}
+
 /** Seconds AudioParams take to settle on each frame's value: smooth, no zipper noise. */
 const GLIDE = 0.03;
 /** A thrust change smaller than this is inaudible: a settled engine sets no params. */
 const SETTLED = 1e-4;
 /** The intruder's gain and pan settle a little slower: a hidden intruder fades, it does not cut. */
 const INTRUDER_GLIDE = 0.05;
+/** A kick that decodes later than this short of the sound's end is dropped: only its tail is left. */
+const CATAPULT_TAIL = 0.3;
 
 function browserDeps(): EngineAudioDeps | null {
 	if (typeof AudioContext === 'undefined') return null;
@@ -179,6 +234,13 @@ export function createEngineAudio(
 	/** The catapult's decoded buffer, once it is. */
 	let kick: AudioBuffer | null = null;
 	let kicks = 0;
+	/** The audio check's peak hold (#168 review): armed once, and what it last reported. */
+	let hold: Promise<boolean> | null = null;
+	let held: Omit<HeldPeak, 'kickAt'> | null = null;
+	/** When the last kick started, context time. */
+	let kickAt: number | null = null;
+	/** When a kick came before the buffer decoded (context time); null if none waits. */
+	let pendingKick: number | null = null;
 	/** Each layer's playbackRate, once its loop plays. */
 	const rates = new Map<Layer, AudioParam>();
 	const rate = (layer: Layer) => rates.get(layer) ?? null;
@@ -258,8 +320,15 @@ export function createEngineAudio(
 					errors.push(result.reason);
 					return;
 				}
-				if (sound === CATAPULT) kick = result.value.buffer;
-				else {
+				if (sound === CATAPULT) {
+					kick = result.value.buffer;
+					if (pendingKick !== null) {
+						// The stroke has already started: join it where the sound would be.
+						const late = c.currentTime - pendingKick;
+						pendingKick = null;
+						if (late < kick.duration - CATAPULT_OFFSET - CATAPULT_TAIL) playKick(late);
+					}
+				} else {
 					const layer = sound as Layer;
 					rates.set(layer, loop(c, result.value.buffer, layer.at, out.get(layer)!));
 				}
@@ -270,6 +339,18 @@ export function createEngineAudio(
 			voiced = null;
 			speak(0);
 		});
+	}
+
+	/** Starts the catapult's one-shot, `late` seconds into it, and lets it go when it ends. */
+	function playKick(late: number) {
+		if (!ctx || !graph || !kick) return;
+		const source = ctx.createBufferSource();
+		source.buffer = kick;
+		source.connect(graph.catapult);
+		source.onended = () => source.disconnect();
+		source.start(ctx.currentTime, CATAPULT_OFFSET + late);
+		kickAt = ctx.currentTime - late;
+		kicks++;
 	}
 
 	function apply(glide: number) {
@@ -348,7 +429,40 @@ export function createEngineAudio(
 			}
 			return { peak, rms: Math.sqrt(sum / samples.length), finite };
 		},
-		catapults: () => kicks
+		catapults: () => kicks,
+		holdPeak() {
+			if (!ctx || !graph || typeof AudioWorkletNode === 'undefined' || !ctx.audioWorklet) {
+				return Promise.resolve(false);
+			}
+			const c = ctx,
+				master = graph.master;
+			hold ??= c.audioWorklet
+				.addModule(URL.createObjectURL(new Blob([PEAK_PROCESSOR], { type: 'text/javascript' })))
+				.then(() => {
+					const node = new AudioWorkletNode(c, 'robotech-peak');
+					held = { peak: 0, rms: 0, finite: true, from: c.currentTime, to: c.currentTime };
+					const from = held.from;
+					node.port.onmessage = ({ data }: MessageEvent<HeldTotals>) => {
+						held = {
+							peak: data.peak,
+							rms: data.frames ? Math.sqrt(data.sumSquares / data.frames) : 0,
+							finite: data.finite,
+							from,
+							to: from + data.frames / c.sampleRate
+						};
+					};
+					// Pulled through a silent gain: a node that reaches no output is not run.
+					const sink = c.createGain();
+					sink.gain.value = 0;
+					node.connect(sink);
+					sink.connect(c.destination);
+					master.connect(node);
+					return true;
+				})
+				.catch(() => false);
+			return hold;
+		},
+		heldPeak: () => held && { ...held, kickAt }
 	});
 
 	doc.addEventListener('visibilitychange', () => {
@@ -392,12 +506,11 @@ export function createEngineAudio(
 			speak(INTRUDER_GLIDE);
 		},
 		catapult() {
-			if (!ctx || !graph || !kick) return;
-			const source = ctx.createBufferSource();
-			source.buffer = kick;
-			source.connect(graph.catapult);
-			source.start(ctx.currentTime, CATAPULT_OFFSET);
-			kicks++;
+			if (!ctx || !graph) return;
+			// Decoding starts at the launch press, a whole deck beat before the
+			// stroke; on a slow device it may still be going, so the kick waits.
+			if (!kick) pendingKick = ctx.currentTime;
+			else playKick(0);
 		}
 	};
 }

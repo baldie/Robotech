@@ -34,6 +34,11 @@ class FakeSource extends FakeNode {
 	start(when: number, offset: number) {
 		this.started = [when, offset];
 	}
+	onended: (() => void) | null = null;
+	disconnected = false;
+	disconnect() {
+		this.disconnected = true;
+	}
 }
 class FakePanner extends FakeNode {
 	pan = new FakeParam();
@@ -54,6 +59,9 @@ class FakeContext {
 	gains: FakeGain[] = [];
 	sources: FakeSource[] = [];
 	resumes = 0;
+	sampleRate = 48_000;
+	/** Absent unless a test gives the context worklets. */
+	audioWorklet?: { modules: string[]; addModule(url: string): Promise<void> };
 	constructor() {
 		FakeContext.made.push(this);
 	}
@@ -84,7 +92,7 @@ class FakeContext {
 	decodeAudioData(data: { url?: string }) {
 		return FakeContext.refuse.some((tag) => data.url?.includes(tag))
 			? Promise.reject(new DOMException('Unable to decode audio data', 'EncodingError'))
-			: Promise.resolve({ data });
+			: Promise.resolve({ data, duration: 1.48 });
 	}
 	resume() {
 		this.resumes++;
@@ -98,6 +106,19 @@ class FakeContext {
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** Stands in for AudioWorkletNode: what it was made with, and its port. */
+class FakeWorkletNode extends FakeNode {
+	static made: FakeWorkletNode[] = [];
+	port: { onmessage: ((event: { data: unknown }) => void) | null } = { onmessage: null };
+	constructor(
+		readonly context: FakeContext,
+		readonly name: string
+	) {
+		super();
+		FakeWorkletNode.made.push(this);
+	}
+}
 
 function setup(search = '', overrides: Partial<EngineAudioDeps> = {}) {
 	FakeContext.made = [];
@@ -371,16 +392,47 @@ describe('the catapult (#168)', () => {
 		expect(probe().catapults()).toBe(2);
 	});
 
-	it('is silent, and never throws, before the launch press or before it decodes', async () => {
+	it('is silent, and never throws, before the launch press', async () => {
 		const { audio, probe } = setup();
 		expect(() => audio.catapult()).not.toThrow();
-		expect(probe().catapults()).toBe(0);
 		audio.resume();
+		await settle();
+		expect(probe().catapults()).toBe(0);
+	});
+
+	it('plays a kick that came before its decode as soon as it decodes, caught up to the stroke', async () => {
+		const { audio, ctx, probe } = setup();
+		audio.resume();
+		ctx().currentTime = 4;
 		audio.catapult();
 		expect(probe().catapults()).toBe(0);
+		ctx().currentTime = 4.3;
+		await settle();
+		expect(probe().catapults()).toBe(1);
+		const [shot] = shots(ctx());
+		expect(shot!.started![0]).toBe(4.3);
+		expect(shot!.started![1]).toBeCloseTo(CATAPULT_OFFSET + 0.3, 9);
+	});
+
+	it('drops a kick whose sound would be over by the time it decodes', async () => {
+		const { audio, ctx, probe } = setup();
+		audio.resume();
+		ctx().currentTime = 4;
+		audio.catapult();
+		ctx().currentTime = 6;
+		await settle();
+		expect(probe().catapults()).toBe(0);
+	});
+
+	it('lets each finished kick go: disconnected when it ends', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
 		await settle();
 		audio.catapult();
-		expect(probe().catapults()).toBe(1);
+		const [shot] = shots(ctx());
+		expect(shot!.disconnected).toBe(false);
+		shot!.onended!();
+		expect(shot!.disconnected).toBe(true);
 	});
 
 	it('is trimmed by ?engine=<dB> and silenced, never loaded, by ?engine=off', async () => {
@@ -465,6 +517,80 @@ describe('the audio probe (#109)', () => {
 		probe().level();
 		expect(ctx().analysers).toHaveLength(1);
 		expect(nodes().master.connected).toContain(ctx().analysers[0]);
+	});
+
+	describe('peak hold on the audio thread (#168 review)', () => {
+		afterEach(() => {
+			vi.unstubAllGlobals();
+			FakeWorkletNode.made = [];
+		});
+
+		async function armed() {
+			vi.stubGlobal('AudioWorkletNode', FakeWorkletNode);
+			const made = setup();
+			made.audio.resume();
+			await settle();
+			const ctx = made.ctx();
+			ctx.audioWorklet = {
+				modules: [],
+				addModule(url) {
+					this.modules.push(url);
+					return Promise.resolve();
+				}
+			};
+			ctx.currentTime = 2;
+			const ok = await made.probe().holdPeak();
+			return { ...made, ok, node: FakeWorkletNode.made[0]! };
+		}
+
+		it('is null until armed, and reports nothing before the first block', async () => {
+			const { probe, ok } = await armed();
+			expect(ok).toBe(true);
+			expect(probe().heldPeak()).toEqual({
+				peak: 0,
+				rms: 0,
+				finite: true,
+				from: 2,
+				to: 2,
+				kickAt: null
+			});
+			expect(setup().probe().heldPeak()).toBeNull();
+		});
+
+		it('taps the master bus through a worklet that is pulled by a silent path', async () => {
+			const { ctx, nodes, node } = await armed();
+			expect(ctx().audioWorklet!.modules).toHaveLength(1);
+			expect(node.name).toBe('robotech-peak');
+			expect(nodes().master.connected).toContain(node);
+			const sink = node.connected[0] as FakeGain;
+			expect(sink.gain.value).toBe(0);
+			expect(sink.connected).toEqual([ctx().destination]);
+		});
+
+		it('holds what the audio thread reports, and when the kick started, in context time', async () => {
+			const { audio, ctx, probe, node } = await armed();
+			ctx().currentTime = 6;
+			audio.catapult();
+			node.port.onmessage!({ data: { peak: 0.4, sumSquares: 48, frames: 4800, finite: true } });
+			expect(probe().heldPeak()).toEqual({
+				peak: 0.4,
+				rms: Math.sqrt(48 / 4800),
+				finite: true,
+				from: 2,
+				to: 2.1,
+				kickAt: 6
+			});
+		});
+
+		it('arms once, and declines where the browser has no worklets', async () => {
+			const { probe } = await armed();
+			expect(await probe().holdPeak()).toBe(true);
+			expect(FakeWorkletNode.made).toHaveLength(1);
+			const plain = setup();
+			plain.audio.resume();
+			await settle();
+			expect(await plain.probe().holdPeak()).toBe(false);
+		});
 	});
 
 	it('measures peak and RMS of the latest window, and flags NaN', async () => {

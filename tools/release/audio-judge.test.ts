@@ -192,6 +192,45 @@ describe('judgeAudio', () => {
 		).toContainEqual(expect.stringMatching(/^catapult.ogg is silent/));
 	});
 
+	it('fails a catapult stroke that clips the bus, or is silent, or carries NaN (#168 review)', () => {
+		const kick = (peak: number, rms = 0.1, finite = true): AudioMeasurements => ({
+			...measured,
+			kick: { level: { peak, rms, finite }, params: measured.boost.params }
+		});
+		expect(judgeAudio(kick(0.8)).problems).toEqual([]);
+		expect(judgeAudio(kick(1)).problems).toContainEqual(expect.stringMatching(/^kick: clips/));
+		expect(judgeAudio(kick(0.8, 0)).problems).toContainEqual(
+			expect.stringMatching(/^kick: silent/)
+		);
+		expect(judgeAudio(kick(0.8, 0.1, false)).problems).toContainEqual(
+			expect.stringMatching(/^kick: the master bus carries NaN/)
+		);
+		expect(judgeAudio({ ...measured, kick: null }).problems).toContainEqual(
+			expect.stringMatching(/^The catapult stroke was never heard/)
+		);
+	});
+
+	it('fails a stroke hold that does not span the kick and the stroke after it', () => {
+		const kick = (from: number, to: number, kickAt: number | null): AudioMeasurements => ({
+			...measured,
+			kick: {
+				level: { peak: 0.5, rms: 0.1, finite: true },
+				params: measured.boost.params,
+				held: { from, to, kickAt }
+			}
+		});
+		expect(judgeAudio(kick(2, 7.6, 6)).problems).toEqual([]);
+		expect(judgeAudio(kick(6.5, 9, 6)).problems).toContainEqual(
+			expect.stringMatching(/^kick: the hold started after the kick/)
+		);
+		expect(judgeAudio(kick(2, 7, 6)).problems).toContainEqual(
+			expect.stringMatching(/^kick: the hold covers 1.0 s after the kick, not 1.5/)
+		);
+		expect(judgeAudio(kick(2, 9, null)).problems).toContainEqual(
+			expect.stringMatching(/^kick: the hold saw no kick/)
+		);
+	});
+
 	it('fails a launch where the catapult did not fire exactly once (#168)', () => {
 		for (const catapults of [0, 2]) {
 			expect(judgeAudio({ ...measured, catapults }).problems).toContainEqual(
