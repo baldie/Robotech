@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FIRE_RADIUS, shipRadius, STAR_RADIUS, TONE_LIFT, wrapTime } from './index';
+import { STAR_RADIUS } from '../sky';
+import { FIRE_RADIUS, shipRadius, TONE_LIFT, wrapTime } from './index';
 
 describe('ship layering (#68 review)', () => {
 	it('puts each farther ship on its own deeper shell, so depth agrees with draw order', () => {

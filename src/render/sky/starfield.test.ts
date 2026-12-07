@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { LOOKS } from './looks';
-import { BAND_NORMAL, BAND_SIGMA, generateStars } from './starfield';
+import { BAND_NORMAL, BAND_SIGMA, generateStars, SKY, type StarSpec } from './starfield';
+
+/** No band: every star uniform on the sphere. */
+const UNIFORM: StarSpec = { ...SKY, bandShare: 0 };
 
 const bandLatitude = (d: Float32Array, i: number) =>
 	Math.asin(
@@ -8,8 +10,8 @@ const bandLatitude = (d: Float32Array, i: number) =>
 	);
 
 describe('generateStars', () => {
-	it('makes the look’s number of stars, on the unit sphere, in range', () => {
-		for (const look of Object.values(LOOKS)) {
+	it('makes the spec’s number of stars, on the unit sphere, in range', () => {
+		for (const look of [SKY, UNIFORM]) {
 			const field = generateStars(look);
 			expect(field.brightness.length).toBe(look.count);
 			expect(field.directions.length).toBe(look.count * 3);
@@ -28,16 +30,16 @@ describe('generateStars', () => {
 	});
 
 	it('is reproducible for a seed and differs across seeds', () => {
-		const a = generateStars(LOOKS.b, 11),
-			b = generateStars(LOOKS.b, 11),
-			c = generateStars(LOOKS.b, 12);
+		const a = generateStars(SKY, 11),
+			b = generateStars(SKY, 11),
+			c = generateStars(SKY, 12);
 		expect(a.directions).toEqual(b.directions);
 		expect(a.brightness).toEqual(b.brightness);
 		expect(a.directions).not.toEqual(c.directions);
 	});
 
 	it('is mostly faint stars with a few bright ones, like the real sky', () => {
-		const { brightness } = generateStars(LOOKS.a);
+		const { brightness } = generateStars();
 		const share = (lo: number) => brightness.filter((b) => b >= lo).length / brightness.length;
 		expect(share(0.25)).toBeLessThan(0.15);
 		expect(share(0.8)).toBeGreaterThan(0);
@@ -45,7 +47,7 @@ describe('generateStars', () => {
 	});
 
 	it('pulls the band share of stars toward the galactic plane', () => {
-		const near = (look: typeof LOOKS.a) => {
+		const near = (look: StarSpec) => {
 			const field = generateStars(look);
 			let n = 0;
 			for (let i = 0; i < look.count; i++)
@@ -53,16 +55,16 @@ describe('generateStars', () => {
 			return n / look.count;
 		};
 		// Uniform stars: sin(0.16) of the sphere, about 16%.
-		expect(near(LOOKS.a)).toBeCloseTo(Math.sin(BAND_SIGMA), 1);
+		expect(near(UNIFORM)).toBeCloseTo(Math.sin(BAND_SIGMA), 1);
 		// Plus 45% drawn from the band, about 68% of which land within one sigma.
-		expect(near(LOOKS.b)).toBeGreaterThan(0.35);
+		expect(near(SKY)).toBeGreaterThan(0.35);
 	});
 
-	it('leans colours from white by the look’s tint', () => {
-		const spread = (look: typeof LOOKS.a) => {
+	it('leans colours from white by the tint', () => {
+		const spread = (look: StarSpec) => {
 			const { colors } = generateStars(look);
 			return Math.min(...colors);
 		};
-		expect(spread(LOOKS.a)).toBeLessThan(spread(LOOKS.c));
+		expect(spread(SKY)).toBeLessThan(spread({ ...SKY, tint: 0.35 }));
 	});
 });

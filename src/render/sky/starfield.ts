@@ -1,5 +1,17 @@
 // Seeded star generation, kept free of Babylon so it can be tested in node.
-import type { SkyLook } from './looks';
+import { normalize, type Vec3 } from '../vec3';
+
+export interface StarSpec {
+	/** Stars on the celestial sphere. */
+	readonly count: number;
+	/** Share of stars pulled into the galactic band, 0 for none. */
+	readonly bandShare: number;
+	/** How far star colours lean from white toward their temperature tint, 0-1. */
+	readonly tint: number;
+}
+
+/** The sky David chose on #58: B, stars with a nebula band. */
+export const SKY: StarSpec = { count: 14000, bandShare: 0.45, tint: 0.55 };
 
 export interface Starfield {
 	/** Unit directions, xyz per star. */
@@ -15,7 +27,7 @@ export interface Starfield {
  * direction the player faces at spawn, tilted so it crosses the view on a
  * diagonal behind the SDF-1.
  */
-export const BAND_NORMAL: readonly [number, number, number] = normalize([0.62, 0.78, 0.08]);
+export const BAND_NORMAL: Vec3 = normalize([0.62, 0.78, 0.08]);
 /** Angular half-width (radians, one sigma) of the band's star concentration. */
 export const BAND_SIGMA = 0.16;
 
@@ -36,11 +48,6 @@ export function seededRandom(seed: number): () => number {
 		s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
 		return s / 4294967296;
 	};
-}
-
-function normalize(v: readonly [number, number, number]): [number, number, number] {
-	const l = Math.hypot(v[0], v[1], v[2]);
-	return [v[0] / l, v[1] / l, v[2] / l];
 }
 
 /** Standard normal sample (Box-Muller). */
@@ -71,9 +78,9 @@ function sampleBrightness(random: () => number): number {
 	return Math.log(ratio) / Math.log(400);
 }
 
-export function generateStars(look: SkyLook, seed = 7301): Starfield {
+export function generateStars(spec: StarSpec = SKY, seed = 7301): Starfield {
 	const random = seededRandom(seed);
-	const { count } = look;
+	const { count } = spec;
 	const directions = new Float32Array(count * 3);
 	const colors = new Float32Array(count * 3);
 	const brightness = new Float32Array(count);
@@ -81,7 +88,7 @@ export function generateStars(look: SkyLook, seed = 7301): Starfield {
 	const totalWeight = TEMPERATURES.reduce((sum, t) => sum + t[0], 0);
 	for (let i = 0; i < count; i++) {
 		let dir: [number, number, number];
-		if (random() < look.bandShare) {
+		if (random() < spec.bandShare) {
 			const longitude = random() * Math.PI * 2;
 			const latitude = gaussian(random) * BAND_SIGMA;
 			const c = Math.cos(latitude),
@@ -107,7 +114,7 @@ export function generateStars(look: SkyLook, seed = 7301): Starfield {
 			pick -= t[0];
 			if (pick <= 0) break;
 		}
-		for (let k = 0; k < 3; k++) colors[i * 3 + k] = 1 + (tone[k + 1]! - 1) * look.tint;
+		for (let k = 0; k < 3; k++) colors[i * 3 + k] = 1 + (tone[k + 1]! - 1) * spec.tint;
 		brightness[i] = sampleBrightness(random);
 	}
 	return { directions, colors, brightness };

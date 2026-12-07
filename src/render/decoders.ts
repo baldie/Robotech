@@ -1,8 +1,8 @@
 /**
  * Everything the game fetches before a mech appears comes from this origin.
  *
- * Board card `task-1796451762198-7`. Two separate fetches of
- * `cdn.babylonjs.com`, both on the critical path to showing anything at all:
+ * Babylon would otherwise make two separate fetches of `cdn.babylonjs.com`,
+ * both on the critical path to showing anything at all:
  *
  *  - **Geometry decoders.** `vermillion/slice` — the hero, and what the game
  *    loads — marks `KHR_draco_mesh_compression` as *required*, and
@@ -16,16 +16,14 @@
  *  - **The loading screen's logo.** `DefaultLoadingScreen` sources its logo and
  *    spinner from `cdn.babylonjs.com/Assets/` wherever `window.SVGSVGElement`
  *    is missing, and `appendSceneAsync`/`ImportMeshAsync` raise it unless
- *    `SceneLoaderFlags.ShowLoadingScreen` is off. Off is also the right call on
- *    its own merits: on the (since deleted) comparison page the default overlay
- *    read as a large translucent shape sitting on the model, indistinguishable
- *    from a broken asset.
+ *    `SceneLoaderFlags.ShowLoadingScreen` is off. The game draws its own
+ *    loading overlay, so off is right on its own merits too.
  *
  * The files themselves are already served from `public/decoders/`, copied out
  * of the installed `@babylonjs/core` by `tools/assets/decoders.ts` — the exact
  * bytes the CDN serves, so this is a path change and not a substitution. See
- * `Decisions/0007` (Ruling 2). `npm run assets` refreshes the copies on every run and `assets:verify` fails
- * if they drift from what is committed.
+ * `Decisions/0007` (Ruling 2). `npm run assets` refreshes the copies on every
+ * run and `assets:verify` fails if they drift from what is committed.
  *
  * **Two more CDN defaults exist and are not covered here**, because nothing in
  * the game reaches them: `KhronosTextureContainer2`'s `jsDecoderModule`
@@ -35,7 +33,7 @@
  * KTX2 this module needs a third entry — `Tools.ScriptBaseUrl` is the broad
  * lever, since `GetBabylonScriptURL` rewrites any URL starting with that default
  * host, but it preserves the path, so the files would have to be served at
- * Babylon's own paths. Recorded on the board card rather than solved blind.
+ * Babylon's own paths.
  *
  * **Why the URLs are spelled out here** rather than imported from
  * `tools/assets/decoders.ts`: `src/` must not reach into `tools/`, which is a
@@ -44,11 +42,9 @@
  * `tools/assets/committed-output.test.ts` asserts they agree and that every one
  * of them exists under `public/decoders/`.
  *
- * **Not copied from the deleted comparison page** (#13): its
- * `Tools.ScriptPreprocessUrl` guard, which *throws* on any script URL outside
- * the decoder directory. That is right for a review page where a dead cell is the loud, correct outcome,
- * and wrong for the game, where it would turn a Babylon version that reaches
- * for an unconfigured helper into a run that cannot start. Adapt, do not copy.
+ * **No `Tools.ScriptPreprocessUrl` guard** that throws on script URLs outside
+ * the decoder directory: in the game it would turn a Babylon version that
+ * reaches for an unconfigured helper into a run that cannot start.
  */
 import { SceneLoaderFlags } from '@babylonjs/core/Loading/sceneLoaderFlags';
 import { DracoDecoder } from '@babylonjs/core/Meshes/Compression/dracoDecoder';

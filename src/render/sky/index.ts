@@ -1,6 +1,6 @@
-// The space backdrop: point stars that hold a minimum on-screen size so they
-// never alias, over an optional painted backdrop. Look chosen by `?stars=`
-// (see looks.ts). Everything is generated at load; nothing is downloaded.
+// The space backdrop (#58, B): point stars that hold a minimum on-screen size
+// so they never alias, over a painted nebula. Everything is generated at load;
+// nothing is downloaded.
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector2 } from '@babylonjs/core/Maths/math';
@@ -9,12 +9,12 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import type { Scene } from '@babylonjs/core/scene';
 import { BACKDROP_GROUP } from '../groups';
-import { bakeCube } from './cube';
-import { paintBackdrop, type Backdrop } from './backdrop';
-import { pickLook, type SkyLook } from './looks';
-import { generateStars, type Starfield } from './starfield';
+import { bakeCube } from '../cube';
+import { paintBackdrop } from './backdrop';
+import { generateStars, SKY, type StarSpec, type Starfield } from './starfield';
 
-const STAR_RADIUS = 5000;
+/** The star shell's radius. Anything drawn in front of the stars sits inside it. */
+export const STAR_RADIUS = 5000;
 // Low-frequency content sampled bilinearly: 64 px reads the same as 128 at a
 // quarter of the load-time bake, which runs on the main thread (PR #59 review).
 const BACKDROP_TEXELS = 64;
@@ -30,19 +30,19 @@ precision highp float;
 attribute vec3 position;
 attribute vec4 color;
 attribute vec2 corner;
-attribute vec2 star;
+attribute float radius;
 uniform mat4 worldViewProjection;
 uniform vec2 pixel;
 varying vec4 vColor;
 varying vec2 vPx;
-varying vec2 vStar;
+varying float vRadius;
 void main() {
 	vec4 clip = worldViewProjection * vec4(position, 1.0);
-	float extent = max(star.x * 3.0, star.y);
+	float extent = radius * 3.0;
 	clip.xy += corner * extent * pixel * clip.w;
 	gl_Position = clip;
 	vPx = corner * extent;
-	vStar = star;
+	vRadius = radius;
 	vColor = color;
 }`;
 
@@ -50,15 +50,9 @@ const starFragment = /* glsl */ `
 precision highp float;
 varying vec4 vColor;
 varying vec2 vPx;
-varying vec2 vStar;
+varying float vRadius;
 void main() {
-	float i = exp(-1.6 * dot(vPx, vPx) / (vStar.x * vStar.x));
-	if (vStar.y > 0.0) {
-		vec2 a = abs(vPx);
-		float sx = exp(-a.y * a.y / 0.45) * max(0.0, 1.0 - a.x / vStar.y);
-		float sy = exp(-a.x * a.x / 0.45) * max(0.0, 1.0 - a.y / vStar.y);
-		i += (sx * sx + sy * sy) * 0.9;
-	}
+	float i = exp(-1.6 * dot(vPx, vPx) / (vRadius * vRadius));
 	gl_FragColor = vec4(vColor.rgb * (vColor.a * i), 1.0);
 }`;
 
@@ -88,25 +82,18 @@ export function starRadius(brightness: number): number {
 	return 0.9 + 1.9 * brightness * brightness;
 }
 
-/** Four-point glint length in pixels, or 0 for none. */
-export function glintLength(brightness: number, look: SkyLook): number {
-	if (look.glintAbove >= 1 || brightness <= look.glintAbove) return 0;
-	return 7 + 16 * ((brightness - look.glintAbove) / (1 - look.glintAbove));
-}
-
-function buildStars(scene: Scene, field: Starfield, look: SkyLook): Mesh {
+function buildStars(scene: Scene, field: Starfield): Mesh {
 	const n = field.brightness.length;
 	if (n > MAX_STARS) throw new Error(`${n} stars overflow 16-bit indices (max ${MAX_STARS})`);
 	const positions = new Float32Array(n * 12),
 		colors = new Float32Array(n * 16),
 		corners = new Float32Array(n * 8),
-		stars = new Float32Array(n * 8),
+		radii = new Float32Array(n * 4),
 		indices = new Uint16Array(n * 6);
 	const quad = [-1, -1, 1, -1, 1, 1, -1, 1];
 	for (let i = 0; i < n; i++) {
 		const b = field.brightness[i]!;
 		const radius = starRadius(b),
-			glint = glintLength(b, look),
 			intensity = 0.38 + 0.62 * Math.pow(b, 0.9);
 		for (let v = 0; v < 4; v++) {
 			const k = i * 4 + v;
@@ -117,8 +104,7 @@ function buildStars(scene: Scene, field: Starfield, look: SkyLook): Mesh {
 			colors[k * 4 + 3] = intensity;
 			corners[k * 2] = quad[v * 2]!;
 			corners[k * 2 + 1] = quad[v * 2 + 1]!;
-			stars[k * 2] = radius;
-			stars[k * 2 + 1] = glint;
+			radii[k] = radius;
 		}
 		indices.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
 	}
@@ -126,7 +112,7 @@ function buildStars(scene: Scene, field: Starfield, look: SkyLook): Mesh {
 	mesh.setVerticesData(VertexBuffer.PositionKind, positions, false, 3);
 	mesh.setVerticesData(VertexBuffer.ColorKind, colors, false, 4);
 	mesh.setVerticesData('corner', corners, false, 2);
-	mesh.setVerticesData('star', stars, false, 2);
+	mesh.setVerticesData('radius', radii, false, 1);
 	mesh.setIndices(indices);
 
 	const material = new ShaderMaterial(
@@ -134,7 +120,7 @@ function buildStars(scene: Scene, field: Starfield, look: SkyLook): Mesh {
 		scene,
 		{ vertexSource: starVertex, fragmentSource: starFragment },
 		{
-			attributes: ['position', 'color', 'corner', 'star'],
+			attributes: ['position', 'color', 'corner', 'radius'],
 			uniforms: ['worldViewProjection', 'pixel'],
 			needAlphaBlending: true
 		}
@@ -161,8 +147,8 @@ function buildStars(scene: Scene, field: Starfield, look: SkyLook): Mesh {
 	return mesh;
 }
 
-function buildBackdrop(scene: Scene, kind: Backdrop): Mesh {
-	const texture = bakeCube(scene, paintBackdrop(kind, BACKDROP_TEXELS), BACKDROP_TEXELS);
+function buildBackdrop(scene: Scene): Mesh {
+	const texture = bakeCube(scene, paintBackdrop(BACKDROP_TEXELS), BACKDROP_TEXELS);
 	const material = new ShaderMaterial(
 		'backdrop',
 		scene,
@@ -181,12 +167,8 @@ function buildBackdrop(scene: Scene, kind: Backdrop): Mesh {
 	return box;
 }
 
-function currentSearch(): string {
-	return (globalThis as { location?: { search?: string } }).location?.search ?? '';
-}
-
 /** A fixed celestial sphere follows the camera in translation; banking rotates the star field. */
-export function createStars(scene: Scene, look: SkyLook = pickLook(currentSearch())): Mesh {
-	if (look.backdrop !== 'none') buildBackdrop(scene, look.backdrop);
-	return buildStars(scene, generateStars(look), look);
+export function createStars(scene: Scene, stars: StarSpec = SKY): Mesh {
+	buildBackdrop(scene);
+	return buildStars(scene, generateStars(stars));
 }

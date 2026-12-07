@@ -92,7 +92,6 @@ precision highp float;
 uniform vec3 core;
 uniform vec3 edge;
 uniform vec3 diamond;
-uniform float cel;
 varying vec2 vUv;
 varying float vKind;
 varying float vBright;
@@ -103,36 +102,20 @@ void main() {
 	if (vKind < 0.5) {
 		float v = clamp(vUv.y, 0.0, 1.0);
 		float u = abs(vUv.x);
-		if (cel > 0.5) {
-			float outer = step(u, 0.85 * (1.0 - 0.7 * v)) * step(v, 0.97);
-			float inner = step(u, 0.4 * (1.0 - v)) * step(v, 0.6);
-			colour = mix(edge, core, inner);
-			k = outer * (0.75 + 0.25 * inner);
-		} else {
-			float fall = pow(1.0 - v, 1.6);
-			float width = exp(-u * u * 4.0);
-			float centre = exp(-u * u * 25.0) * (1.0 - v);
-			colour = mix(edge, core, centre);
-			k = fall * width;
-		}
+		float fall = pow(1.0 - v, 1.6);
+		float width = exp(-u * u * 4.0);
+		float centre = exp(-u * u * 25.0) * (1.0 - v);
+		colour = mix(edge, core, centre);
+		k = fall * width;
 	} else if (vKind < 1.5) {
 		float d = length(vUv);
-		if (cel > 0.5) {
-			k = step(d, 0.55) * 0.9 + step(d, 0.3) * 0.4;
-			colour = mix(edge, core, step(d, 0.3));
-		} else {
-			k = exp(-d * d * 5.0);
-			colour = mix(edge, core, exp(-d * d * 12.0));
-		}
+		k = exp(-d * d * 5.0);
+		colour = mix(edge, core, exp(-d * d * 12.0));
 	} else {
 		// Rhombus side-on, disc end-on.
 		float d = mix(length(vUv), abs(vUv.x) + abs(vUv.y), vSide);
-		if (cel > 0.5) {
-			k = step(d, 0.7);
-		} else {
-			k = smoothstep(1.0, 0.15, d);
-			k *= k;
-		}
+		k = smoothstep(1.0, 0.15, d);
+		k *= k;
 		colour = mix(diamond, vec3(1.0), 0.35 * k);
 	}
 	k *= vBright;
@@ -208,13 +191,19 @@ function buildMesh(name: string, scene: Scene, nozzles: readonly Nozzle[]): Mesh
 	return mesh;
 }
 
-function writeShape(table: Float32Array, group: number, shape: PlumeShape) {
+/** Writes one vec4 of the shape table in place. */
+function put(table: number[], at: number, x: number, y: number, z: number) {
+	table[at] = x;
+	table[at + 1] = y;
+	table[at + 2] = z;
+	table[at + 3] = 0;
+}
+
+function writeShape(table: number[], group: number, shape: PlumeShape) {
 	const base = group * SLOTS * 4;
-	table.set([shape.length, shape.width, shape.brightness, 0], base);
-	table.set([0, 1.6 * shape.width, shape.glow, 0], base + 4);
-	shape.diamonds.forEach((d, i) =>
-		table.set([d.offset, d.size, d.brightness, 0], base + (2 + i) * 4)
-	);
+	put(table, base, shape.length, shape.width, shape.brightness);
+	put(table, base + 4, 0, 1.6 * shape.width, shape.glow);
+	shape.diamonds.forEach((d, i) => put(table, base + (2 + i) * 4, d.offset, d.size, d.brightness));
 }
 
 /** `look` null (`?burner=off`) builds nothing and returns burners that only track thrust. */
@@ -233,7 +222,9 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 			const mesh = buildMesh(name + ' afterburners', scene, look ? nozzles : []);
 			mesh.parent = parent;
 			mesh.setEnabled(!!look);
-			const table = new Float32Array(GROUPS.length * SLOTS * 4);
+			// One array for the material's life: reshape writes it in place and
+			// the material uploads it at every bind, so a frame allocates nothing.
+			const table: number[] = new Array<number>(GROUPS.length * SLOTS * 4).fill(0);
 			const shapes = new Map<NozzleGroup, PlumeShape>();
 			let thrust = 0;
 			const reshape = () => {
@@ -252,16 +243,7 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 					{ vertexSource: vertex, fragmentSource: fragment },
 					{
 						attributes: ['position', 'axis', 'corner', 'slot'],
-						uniforms: [
-							'worldView',
-							'projection',
-							'shape',
-							'time',
-							'core',
-							'edge',
-							'diamond',
-							'cel'
-						],
+						uniforms: ['worldView', 'projection', 'shape', 'time', 'core', 'edge', 'diamond'],
 						needAlphaBlending: true
 					}
 				);
@@ -271,14 +253,11 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 				material.setColor3('core', toColor(plume.core));
 				material.setColor3('edge', toColor(plume.edge));
 				material.setColor3('diamond', toColor(plume.diamond));
-				material.setFloat('cel', look.cel ? 1 : 0);
+				material.setArray4('shape', table);
 				mesh.material = material;
 				compiled = material.forceCompilationAsync(mesh).catch(() => undefined);
 				// Values set before the frame land in this frame (see battle/index.ts).
-				scene.onBeforeRenderObservable.add(() => {
-					material.setArray4('shape', Array.from(table));
-					material.setFloat('time', time);
-				});
+				scene.onBeforeRenderObservable.add(() => material.setFloat('time', time));
 			}
 			const world = new Vector3(),
 				end = new Vector3(),
