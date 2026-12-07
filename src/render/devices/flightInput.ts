@@ -62,7 +62,7 @@ const ROTATION_SETTLE_MS = 300;
 /**
  * How long tilt waits for a first sensor reading, once allowed, before it
  * calls the sensor missing and steers by drag (#182). Readings arrive at 60 Hz
- * where there is a sensor; a phone with none (or a desktop) never sends one.
+ * where there is a sensor; a device with none (or a desktop) never sends one.
  */
 const NO_READING_MS = 1500;
 
@@ -75,7 +75,7 @@ function screenAngle() {
 }
 
 export interface FlightInputOptions {
-	/** Touch scheme (#76): tilt by default on a phone (#182), else drag; `?touch=` or the menu. */
+	/** Touch scheme (#76): tilt by default on phones and tablets (#182), else drag; `?touch=` or the menu. */
 	scheme?: TouchScheme;
 	/** `?pitch=invert` (#123): W and the stick forward nose up instead of down (#128). */
 	invertPitch?: boolean;
@@ -211,7 +211,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// A turned screen swaps the axes, so it needs a new centre. The event fires
 	// while the hand is still turning, so take the first reading after the grip
 	// has had time to settle rather than the one in flight (#82 review). Until
-	// then there is no reference and tilt steers like drag.
+	// then there is no reference and tilt holds level.
 	const settle = () => {
 		reference = null;
 		settleUntil = performance.now() + ROTATION_SETTLE_MS;
@@ -223,19 +223,22 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	);
 	window.addEventListener('orientationchange', settle, options);
 
-	/** Centre tilt on the current attitude, asking iOS for motion first if needed. Call from a gesture. */
-	function calibrate() {
-		if (scheme !== 'tilt') return;
+	/**
+	 * Centre tilt on the current attitude, asking iOS for motion first if needed.
+	 * Call from a gesture. Settles once any answer is in, so a caller can show it.
+	 */
+	function calibrate(): Promise<void> {
+		if (scheme !== 'tilt') return Promise.resolve();
 		calibrated = true;
 		recentre();
 		const gate = (globalThis as { DeviceOrientationEvent?: PermissionGate }).DeviceOrientationEvent;
 		if (typeof gate?.requestPermission !== 'function') {
 			waitingSince ??= performance.now();
-			return;
+			return Promise.resolve();
 		}
-		if (asked) return;
+		if (asked) return Promise.resolve();
 		asked = true;
-		gate.requestPermission().then(
+		return gate.requestPermission().then(
 			(state) => {
 				// Chromium answers 'prompt' when it has nothing to ask: readings decide then.
 				if (state === 'denied') {
@@ -376,10 +379,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	function touchNow(): Commands {
 		const box = canvas.getBoundingClientRect();
 		const radius = Math.max(1, Math.min(box.width, box.height) * touchTuning.radiusFraction);
-		const tilt =
-			tiltReady() && attitude && reference
+		// Tilt that is wanted and not yet known impossible holds level until it has
+		// a reading and a centre, so the fingers do what the tilt hint says
+		// (#182 review). Once it is known impossible, drag steers.
+		const tilt = !tiltReady()
+			? null
+			: attitude && reference
 				? tiltStick(screenAttitude(attitude, screenAngle()), reference, touchTuning)
-				: null;
+				: { pitch: 0, yaw: 0 };
 		const commands = touchCommands(
 			{
 				scheme,
@@ -431,19 +438,20 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			recentre();
 		},
 		calibrate,
-		/** Centre tilt on how the phone is held now: control is handed over (#182). */
+		/** Centre tilt on how the device is held now: control is handed over (#182). */
 		recentre,
 		/**
 		 * The settings menu's tilt switch (#182). A fresh tilt forgets an earlier
 		 * refusal and asks again at the next calibrate(), which must be a gesture.
 		 */
-		setScheme(next: TouchScheme) {
-			if (next === scheme) return;
+		setScheme(next: TouchScheme): boolean {
+			if (next === scheme) return false;
 			scheme = next;
 			calibrated = false;
 			asked = false;
 			motionDenied = false;
 			waitingSince = null;
+			return true;
 		},
 		/** The settings menu's invert toggles (#128) take effect at once. */
 		setInvert(prefs: { invertPitch: boolean; invertWheel: boolean }) {

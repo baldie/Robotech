@@ -25,17 +25,24 @@ HUD choice assume this scheme. Reversing it is a decision card, not an edit.
 - **C, both, offered on the launch screen.** That adds a choice to the first
   screen.
 
-## Amendment, #182: tilt by default on phones
+## Amendment, #182: tilt by default on phones and tablets
 
-David asked for tilt to be on by default when a phone is detected (`isPhone`).
-This reverses the default above for phones only; everywhere else drag still
-steers, and the no-on-screen-controls rule stands.
+David asked for tilt to be on by default on mobile. The test is `isPhone`, a
+touch-first device (coarse pointer, no hover), so phones **and tablets** (iPad,
+Android tablets) get tilt. Everywhere else drag still steers, and the
+no-on-screen-controls rule stands. This reverses the default above for
+touch-first devices only.
 
 - The launch tap is the gesture that asks iOS for motion, so the prompt comes
   after the friend has already chosen to play rather than as a wall before it.
-- Refused permission, or no sensor reading within 1.5 s, falls back to drag;
-  the controls line says `Motion off: drag to steer`.
-- Tilt centres on the pose the phone is held in when the craft leaves the
+- Until the first reading arrives (the iOS prompt is open, or the sensor has
+  not spoken yet) tilt holds level and one finger boosts, as its hint says.
+- Refused permission, or no sensor reading within 1.5 s of motion being
+  allowed, falls back to drag; the controls line says `Motion off: drag to steer`.
+- Tilt centres on the pose the device is held in when the craft leaves the
   catapult, and again whenever the settings menu resumes.
 - The settings menu has a **Tilt to steer** switch on touch screens. A pick is
   stored and beats the device default; `?touch=tilt|drag` forces it for a visit.
+- Until the player flips the switch, nothing about tilt is stored and the
+  device decides on every visit. Clearing site data returns a player to that
+  state: the device decides again, whatever they had picked.

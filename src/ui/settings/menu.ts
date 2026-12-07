@@ -31,9 +31,10 @@ export interface SettingsMenuOptions {
 	defaults: PrefDefaults;
 	/**
 	 * The player flipped a setting: fly with `effective`, store `saved`. Called
-	 * inside the click, so it may ask iOS for motion.
+	 * inside the click, so it may ask iOS for motion; the menu redraws once the
+	 * returned promise settles, to show a refusal at once.
 	 */
-	onPrefs(effective: ControlPrefs, saved: SavedPrefs): void;
+	onPrefs(effective: ControlPrefs, saved: SavedPrefs): Promise<void> | void;
 	/** The touch scheme in force, for the touch column. */
 	scheme(): TouchScheme;
 	/** Whether to offer the tilt switch: a touch screen. */
@@ -49,7 +50,7 @@ export interface SettingsMenuOptions {
 const ABOUT = {
 	invertPitch: ['W noses down, S noses up', 'W noses up, S noses down'],
 	invertWheel: ['Scroll up to open the throttle', 'Natural scrolling: swipe up to open'],
-	tilt: ['Drag a finger to steer', 'Tilt the phone to steer']
+	tilt: ['Drag a finger to steer', 'Tilt the device to steer']
 } as const;
 const KEYS: readonly PrefKey[] = ['invertPitch', 'invertWheel', 'tilt'];
 
@@ -98,8 +99,9 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 			const next = togglePref(saved, overrides, key, defaults);
 			if (!next) return;
 			saved = next;
-			options.onPrefs(effectivePrefs(saved, overrides, defaults), { ...saved });
+			const answered = options.onPrefs(effectivePrefs(saved, overrides, defaults), { ...saved });
 			render();
+			void Promise.resolve(answered).then(render, render);
 		});
 	}
 

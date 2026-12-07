@@ -7,14 +7,15 @@
  * What is stored and what the link says are kept apart: a link's override
  * holds for that visit only and never reaches storage (#131 review).
  *
- * Tilt to steer (#182) has no fixed default: it is on for a phone and off
- * elsewhere until the player picks, and then the pick holds. So the store keeps
+ * Tilt to steer (#182) has no fixed default: it is on for phones and tablets
+ * (touch-first devices, `isPhone`) and off elsewhere until the player picks,
+ * and then the pick holds. So the store keeps
  * `tilt: null` until the player chooses, and the device default fills it in.
  */
 export interface ControlPrefs {
 	invertPitch: boolean;
 	invertWheel: boolean;
-	/** Touch steering by tilting the phone rather than dragging. */
+	/** Touch steering by tilting the device rather than dragging. */
 	tilt: boolean;
 }
 export type PrefKey = keyof ControlPrefs;

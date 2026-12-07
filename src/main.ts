@@ -48,6 +48,7 @@ import {
 } from './core/input/prefs';
 import { KEYS } from './core/input/bindings';
 import { createSettingsMenu } from './ui/settings/menu';
+import { applyPrefs } from './ui/settings/applyPrefs';
 import { menuMayOpen } from './ui/settings/controller';
 
 removeCdnDependencies();
@@ -56,7 +57,8 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const instruments = mountInstruments(document);
 const fps = mountFps(document, location.search);
-// Touch flight (#76): tilt steers by default on a phone (#182), drag elsewhere;
+// Touch flight (#76): tilt steers by default on phones and tablets, the
+// touch-first devices isPhone() matches (#182), and drag elsewhere;
 // the menu's switch stores the player's pick, and ?touch=tilt|drag forces it.
 // Desktop (#123): W noses down, flight-stick style (#128). The settings menu's
 // invert toggles are stored; ?pitch= and ?wheel= (invert or normal) override
@@ -174,13 +176,8 @@ const menu = createSettingsMenu({
 	saved: savedPrefs,
 	overrides: prefOverrides,
 	defaults: prefDefaults,
-	onPrefs(effective, saved) {
-		input.setInvert(effective);
-		input.setScheme(effective.tilt ? 'tilt' : 'drag');
-		// The switch's click is a gesture: iOS may ask for motion inside it (#182).
-		input.calibrate();
-		savePrefs(browserStore(), saved);
-	},
+	// The switch's click is a gesture: turning tilt on may ask iOS for motion (#182).
+	onPrefs: applyPrefs(input, (saved) => savePrefs(browserStore(), saved)),
 	scheme: () => input.touchScheme,
 	touch: () => isPhone() || input.device === 'touch',
 	tiltUnavailable: () => input.tiltUnavailable,
@@ -192,7 +189,7 @@ const menu = createSettingsMenu({
 	onClose() {
 		paused = false;
 		suspend();
-		// Resuming hands control back: tilt centres on the phone as it is held now.
+		// Resuming hands control back: tilt centres on the device as it is held now.
 		input.recentre();
 		// Flight keys listen on the canvas (flightInput.ts), and focus left in the
 		// closed dialog would leave W/S and the arrows dead until a click.
@@ -225,7 +222,7 @@ engine.runRenderLoop(() => {
 		const step = stepRun(run, runInput, rules);
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
 		if (catapultFired(run, step.run)) engineSound.catapult();
-		// Control is the player's now: tilt's neutral is how they hold the phone (#182).
+		// Control is the player's now: tilt's neutral is how they hold the device (#182).
 		if (controlHandedOver(run, step.run)) input.recentre();
 		run = step.run;
 		if (step.contact) graze.contact(step.contact);
