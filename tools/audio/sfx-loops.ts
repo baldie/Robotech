@@ -1,5 +1,5 @@
 /**
- * The engine loops (#92): which master each is cut from and how. Shared by
+ * The engine loops (#92) and the intruder's (#145): which master each is cut from and how. Shared by
  * tools/audio/encode-sfx.ts, which encodes them with ffmpeg, and by
  * sfx-loops.test.ts, which checks the committed loops.json and encoded files
  * against this arithmetic without ffmpeg.
@@ -43,8 +43,32 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 				hops: 20,
 				seed: 92
 			})
+	},
+	{
+		// The intruder's flight (#145): a steady 3 s drone, looped like the jet.
+		// It is dark (little above 2 kHz), so codec noise alone at the seam reads
+		// as a click: unaligned, Vorbis scored 6. A loop of whole codec blocks
+		// takes Vorbis to 0.3. AAC's rate control makes its seam a matter of
+		// luck (0.5 to 8.6 over nearby lengths); 0.3 s scores 0.5, and the
+		// encode step fails if a different ffmpeg moves it past MAX_SEAM.
+		name: 'meltrandi_flight_loop',
+		master: 'meltrandi_flight.wav',
+		make: (pcm) => crossfadeLoop(pcm, blockAlignedFade(pcm.channels[0]!.length, 0.3 * pcm.rate))
 	}
 ];
+
+/** Vorbis's long-block hop and AAC's frame: both 1024 samples. */
+export const CODEC_BLOCK = 1024;
+
+/**
+ * The crossfade nearest `fade` frames, rounded up, that leaves a loop of whole
+ * CODEC_BLOCKs. The guard bands repeat the loop's ends, so the encoder then
+ * sees the same samples in the same block positions either side of the seam,
+ * codes them alike, and the decoded wrap is as continuous as the source.
+ */
+export function blockAlignedFade(frames: number, fade: number): number {
+	return frames - CODEC_BLOCK * Math.floor((frames - fade) / CODEC_BLOCK);
+}
 
 /** The two encodings every loop ships in, as src/ui/engineAudio.ts loads them. */
 export const SFX_EXTENSIONS = ['ogg', 'm4a'] as const;

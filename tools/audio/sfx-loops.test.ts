@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseWav, withGuards } from './loops';
 import { BURNER_GAIN, BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
-import { GUARD_S, SFX_EXTENSIONS, SFX_LOOPS } from './sfx-loops';
+import { blockAlignedFade, CODEC_BLOCK, GUARD_S, SFX_EXTENSIONS, SFX_LOOPS } from './sfx-loops';
 
 const dir = resolve(import.meta.dirname, '../../assets/audio/sfx');
 const points = JSON.parse(readFileSync(join(dir, 'loops.json'), 'utf8')) as Record<
@@ -73,4 +73,19 @@ describe('committed engine loops', () => {
 			});
 		});
 	}
+});
+
+describe('blockAlignedFade', () => {
+	it('leaves a loop of whole codec blocks, fading at least as long as asked', () => {
+		for (const [frames, fade] of [
+			[144_000, 14_400],
+			[144_000, 12_000],
+			[100_000, 1]
+		] as const) {
+			const got = blockAlignedFade(frames, fade);
+			expect((frames - got) % CODEC_BLOCK).toBe(0);
+			expect(got).toBeGreaterThanOrEqual(fade);
+			expect(got - fade).toBeLessThan(CODEC_BLOCK);
+		}
+	});
 });

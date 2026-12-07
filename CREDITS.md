@@ -49,14 +49,15 @@ These are the attribution lines the authors supplied, verbatim.
 |---|---|---|---|
 | Battle Stations | TRONELAS MUSICA (file metadata) | **Unspecified — not cleared** | User-supplied recording |
 | Jet engine and afterburner (`assets/audio/sfx/`) | David (recorded/sourced by the project owner) | **Unspecified — source not recorded** | User-supplied WAV masters; the shipped loops are derived from them by `npm run audio:sfx` |
+| Intruder flight, `meltrandi_flight.wav` (`assets/audio/sfx/`) | Unknown | **Unspecified — not cleared** | unknown — asked David in #145. User-supplied WAV master; the shipped loop is derived from it by `npm run audio:sfx` |
 
 "Unspecified" above means exactly that: nobody has established what licence
 the startup music carries, and bundling it into the deployed build (see
 `src/ui/music.ts`) has not changed that. Nothing in this repo should be read as
 clearing it. Only David can resolve it, from where the file came from.
 
-The same goes for the two engine recordings: David supplied them, and where
-they came from is not recorded yet. If they are from a sound library, its name
+The same goes for the two engine recordings and the intruder's flight sound:
+David supplied them, and where they came from is not recorded yet. If they are from a sound library, its name
 and licence belong in the table above.
 
 ## A note on the underlying designs

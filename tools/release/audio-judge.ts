@@ -18,6 +18,9 @@ export interface Params {
 	readonly jetRate: number;
 	readonly burnerGain: number;
 	readonly burnerRate: number;
+	/** The intruder's flight loop (#145). */
+	readonly intruderGain?: number;
+	readonly intruderPan?: number;
 }
 
 export interface Phase {
@@ -44,6 +47,12 @@ export interface AudioMeasurements {
 	readonly boost: Phase;
 	readonly muted: Phase;
 	readonly unmuted: Phase;
+	/**
+	 * The bus once the intruder's flight sound has started (#145), on a page
+	 * loaded with `?engine=off` so it is the only sound there: null if it was
+	 * waited for and never started, absent if it was not listened for.
+	 */
+	readonly intruder?: Phase | null;
 	/** Every encoded loop, decoded by the browser, by file name. */
 	readonly files: Readonly<Record<string, Decoded>>;
 	/** loops.json: where each loop sits in its file, in seconds. */
@@ -90,7 +99,22 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 	}
 	if (m.codec === null) problems.push('The engine loops never started playing');
 
-	const playing = { idle: m.idle, full: m.full, boost: m.boost, unmuted: m.unmuted };
+	if (m.intruder === null) problems.push("The intruder's flight sound never started");
+	if (m.intruder) {
+		// Only the intruder may be playing, or the engine could pass for it.
+		const p = m.intruder.params;
+		if (!p || p.jetGain > 0 || p.burnerGain > 0) {
+			problems.push('intruder: not heard alone; the engine was playing (load it with ?engine=off)');
+		}
+		if (!((p?.intruderGain ?? 0) > 0)) problems.push('intruder: its gain never came up');
+	}
+	const playing = {
+		idle: m.idle,
+		full: m.full,
+		boost: m.boost,
+		unmuted: m.unmuted,
+		...(m.intruder ? { intruder: m.intruder } : {})
+	};
 	for (const [name, { level }] of Object.entries({ ...playing, muted: m.muted })) {
 		if (!level.finite) problems.push(`${name}: the master bus carries NaN or infinite samples`);
 	}
@@ -165,4 +189,16 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 		}
 	}
 	return { problems, notes };
+}
+
+/**
+ * Where the intruder (#145) is listened to: the same build with `?engine=off`,
+ * so the intruder is the only sound on the bus. Null when the query turns the
+ * intruder off, which is then not judged at all.
+ */
+export function intruderUrl(url: string): string | null {
+	const u = new URL(url);
+	if (u.searchParams.get('intruder')?.trim().toLowerCase() === 'off') return null;
+	u.searchParams.set('engine', 'off');
+	return u.href;
 }

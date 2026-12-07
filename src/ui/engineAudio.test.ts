@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEngineAudio, type AudioProbe, type EngineAudioDeps } from './engineAudio';
 import { BURNER_GAIN, engineMix } from '../core/audio/engine';
+import { INTRUDER_GAIN } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import loops from '../../assets/audio/sfx/loops.json';
 
@@ -33,6 +34,9 @@ class FakeSource extends FakeNode {
 		this.started = [when, offset];
 	}
 }
+class FakePanner extends FakeNode {
+	pan = new FakeParam();
+}
 class FakeAnalyser extends FakeNode {
 	fftSize = 2048;
 	samples: number[] = [];
@@ -56,6 +60,12 @@ class FakeContext {
 		const g = new FakeGain();
 		this.gains.push(g);
 		return g;
+	}
+	panners: FakePanner[] = [];
+	createStereoPanner() {
+		const p = new FakePanner();
+		this.panners.push(p);
+		return p;
 	}
 	analysers: FakeAnalyser[] = [];
 	createAnalyser() {
@@ -107,11 +117,26 @@ function setup(search = '', overrides: Partial<EngineAudioDeps> = {}) {
 	};
 	const audio = createEngineAudio(search, deps);
 	const ctx = () => FakeContext.made[0]!;
-	/** [master, jet, burner]: the order the graph is built in. */
+	/** [master, jet, burner, intruder]: the order the graph is built in. */
 	const nodes = () => {
-		const [master, jet, burner] = ctx().gains;
-		const [jetSource, burnerSource] = ctx().sources;
-		return { master: master!, jet: jet!, burner: burner!, jetSource, burnerSource };
+		const [master, jet, burner, intruder] = ctx().gains;
+		const sources = ctx().sources;
+		const playing = (to: FakeGain) =>
+			sources.find(
+				(s) =>
+					s.connected.includes(to) ||
+					s.connected.some((n) => (n as FakeNode).connected?.includes(to))
+			);
+		return {
+			master: master!,
+			jet: jet!,
+			burner: burner!,
+			intruder: intruder!,
+			pan: ctx().panners[0]!,
+			jetSource: playing(jet!),
+			burnerSource: playing(burner!),
+			intruderSource: sources.find((s) => s.connected.includes(intruder!))
+		};
 	};
 	return { audio, ctx, nodes, loaded, doc, probe: () => probe! };
 }
@@ -121,7 +146,7 @@ describe('createEngineAudio', () => {
 
 	it('fetches at once but makes no AudioContext before the first gesture, and only one after', () => {
 		const { audio, loaded } = setup();
-		expect(loaded).toHaveLength(2);
+		expect(loaded).toHaveLength(3);
 		expect(FakeContext.made).toHaveLength(0);
 		audio.resume();
 		audio.resume();
@@ -240,8 +265,8 @@ describe('createEngineAudio', () => {
 		expect(ctx().state).toBe('running');
 	});
 
-	it('does nothing at all with ?engine=off', () => {
-		const { audio, loaded } = setup('?engine=off');
+	it('does nothing at all with ?engine=off&intruder=off', () => {
+		const { audio, loaded } = setup('?engine=off&intruder=off');
 		audio.resume();
 		audio.update(1, 16);
 		audio.setMuted(true);
@@ -286,8 +311,8 @@ describe('createEngineAudio', () => {
 		FakeContext.refuse = ['.ogg'];
 		audio.resume();
 		await settle();
-		expect(loaded.filter((u) => u.includes('.m4a'))).toHaveLength(2);
-		expect(ctx().sources).toHaveLength(2);
+		expect(loaded.filter((u) => u.includes('.m4a'))).toHaveLength(3);
+		expect(ctx().sources).toHaveLength(3);
 		expect(probe().codec()).toBe('aac');
 		expect(warn).not.toHaveBeenCalled();
 	});
@@ -305,15 +330,20 @@ describe('createEngineAudio', () => {
 });
 
 describe('the audio probe (#109)', () => {
-	it('lists all four encoded files, whichever codec plays', () => {
+	it('lists every encoded file, whichever codec plays', () => {
 		const { probe } = setup('', { ogg: false });
 		const files = probe().files;
 		expect(Object.keys(files).sort()).toEqual([
 			'afterburner_loop.m4a',
 			'afterburner_loop.ogg',
 			'jet_engine_loop.m4a',
-			'jet_engine_loop.ogg'
+			'jet_engine_loop.ogg',
+			'meltrandi_flight_loop.m4a',
+			'meltrandi_flight_loop.ogg'
 		]);
+		expect(Object.keys(loops).sort()).toEqual(
+			[...new Set(Object.keys(files).map((f) => f.replace(/\.[^.]+$/, '')))].sort()
+		);
 	});
 
 	it('reports no context, no codec and no level before the launch gesture', () => {
@@ -335,7 +365,9 @@ describe('the audio probe (#109)', () => {
 			jetGain: engineMix(0).jetGain,
 			jetRate: engineMix(0).jetRate,
 			burnerGain: 0,
-			burnerRate: engineMix(0).burnerRate
+			burnerRate: engineMix(0).burnerRate,
+			intruderGain: 0,
+			intruderPan: 0
 		});
 	});
 
@@ -361,5 +393,110 @@ describe('the audio probe (#109)', () => {
 		expect(probe().level()).toEqual({ peak: 1, rms: Math.sqrt(1.75 / 4), finite: true });
 		analyser.samples = [0, NaN, 0, 0];
 		expect(probe().level()!.finite).toBe(false);
+	});
+});
+
+describe('the intruder flight sound (#145)', () => {
+	it('loops through its own gain and panner into the master, so mute covers it', async () => {
+		const { audio, nodes } = setup();
+		audio.resume();
+		await settle();
+		const { intruderSource, intruder, pan, master } = nodes();
+		expect(intruderSource!.loop).toBe(true);
+		expect([intruderSource!.loopStart, intruderSource!.loopEnd]).toEqual([
+			loops.meltrandi_flight_loop.start,
+			loops.meltrandi_flight_loop.end
+		]);
+		expect(intruderSource!.connected).toEqual([intruder]);
+		expect(intruder.connected).toEqual([pan]);
+		expect(pan.connected).toEqual([master]);
+	});
+
+	it('starts silent, then glides to each voice it is given', async () => {
+		const { audio, nodes } = setup();
+		audio.resume();
+		await settle();
+		expect(nodes().intruder.gain.value).toBe(0);
+		audio.intruder({ gain: 0.4, pan: -0.3 });
+		expect(nodes().intruder.gain.target).toBeCloseTo(0.4);
+		expect(nodes().pan.pan.target).toBeCloseTo(-0.3);
+	});
+
+	it('holds a voice given before the loops start and sets it outright when they do', async () => {
+		const { audio, nodes } = setup();
+		audio.intruder({ gain: INTRUDER_GAIN, pan: 0.2 });
+		audio.resume();
+		await settle();
+		expect(nodes().intruder.gain.value).toBeCloseTo(INTRUDER_GAIN);
+		expect(nodes().pan.pan.value).toBeCloseTo(0.2);
+	});
+
+	it('sets no params while the voice holds', async () => {
+		const { audio, nodes } = setup();
+		audio.resume();
+		await settle();
+		audio.intruder({ gain: 0.3, pan: 0 });
+		const calls = vi.spyOn(nodes().intruder.gain, 'setTargetAtTime');
+		const panCalls = vi.spyOn(nodes().pan.pan, 'setTargetAtTime');
+		for (let i = 0; i < 10; i++) audio.intruder({ gain: 0.3, pan: 0 });
+		expect(calls).not.toHaveBeenCalled();
+		expect(panCalls).not.toHaveBeenCalled();
+		audio.intruder({ gain: 0.3, pan: 0.5 });
+		expect(panCalls).toHaveBeenCalledTimes(1);
+	});
+
+	it('scales by ?intruder=<dB> and is never loaded with ?intruder=off', async () => {
+		const trimmed = setup('?intruder=-6');
+		trimmed.audio.resume();
+		await settle();
+		trimmed.audio.intruder({ gain: 0.5, pan: 0 });
+		expect(trimmed.nodes().intruder.gain.target).toBeCloseTo(0.5 * 10 ** (-6 / 20));
+		const off = setup('?intruder=off');
+		expect(off.loaded.some((u) => u.includes('meltrandi'))).toBe(false);
+		off.audio.resume();
+		await settle();
+		expect(off.ctx().sources).toHaveLength(2);
+	});
+
+	it('leaves the engine playing when the intruder file will not decode in either codec', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { audio, ctx, nodes, probe } = setup();
+		FakeContext.refuse = ['meltrandi'];
+		audio.resume();
+		await settle();
+		await settle();
+		const { jetSource, burnerSource, intruderSource } = nodes();
+		expect(jetSource).toBeDefined();
+		expect(burnerSource).toBeDefined();
+		expect(intruderSource).toBeUndefined();
+		expect(ctx().sources).toHaveLength(2);
+		expect(probe().codec()).toBe('ogg');
+		expect(warn).toHaveBeenCalledTimes(1);
+		expect(String(warn.mock.calls[0]![0])).toContain('meltrandi_flight_loop');
+		expect(String(warn.mock.calls[0]![0])).not.toContain('jet_engine_loop');
+		// A voice for a loop that is not there sets nothing and throws nothing.
+		expect(() => audio.intruder({ gain: 0.5, pan: 0 })).not.toThrow();
+		expect(nodes().intruder.gain.target).toBeNull();
+	});
+
+	it('still plays with the engine off', async () => {
+		const { audio, ctx, loaded, nodes } = setup('?engine=off');
+		expect(loaded).toHaveLength(1);
+		audio.resume();
+		await settle();
+		expect(ctx().sources).toHaveLength(1);
+		audio.update(1, 16);
+		expect(nodes().jet.gain.value).toBe(0);
+		audio.intruder({ gain: 0.5, pan: 0 });
+		expect(nodes().intruder.gain.target).toBeCloseTo(0.5);
+	});
+
+	it('reports its live gain and pan to the probe', async () => {
+		const { audio, nodes, probe } = setup();
+		audio.resume();
+		await settle();
+		nodes().intruder.gain.value = 0.25;
+		nodes().pan.pan.value = -0.1;
+		expect(probe().params()).toMatchObject({ intruderGain: 0.25, intruderPan: -0.1 });
 	});
 });
