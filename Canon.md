@@ -137,6 +137,12 @@ that rather than quietly fudge it.
   hull carries (an emblem, hull number or lettering) or where. The surface
   detail added in #144 is seams, plate tone and paint edges only, so nothing
   is invented. If a reference turns up, check it before adding any. [unverified]
+- **Flight-deck surface (#183): generic, not canon.** The carriers' decks get
+  deck slabs, non-skid, tie-downs and wear, and the Prometheus a catapult
+  track with a dashed launch lane in the hull's own grey
+  (`src/render/hull/surfaces.ts`). These are the working surface any carrier
+  deck has, not identifying markings: no emblem, number or lettering is added.
+  The model's own white deck lines stay as they are.
 
 ### The SDF-1's arms
 

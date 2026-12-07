@@ -28,6 +28,18 @@ import {
 	type Paint,
 	type SeamLayer
 } from './looks';
+import {
+	CATAPULT,
+	partOf,
+	type DeckLook,
+	type Part,
+	type PartLook,
+	type SurfaceLook
+} from './surfaces';
+import { PROMETHEUS_DECK } from '../../core/intro/launch';
+
+/** The carriers' flight decks, world y: both stand at the Prometheus's height. */
+const DECK_TOP = PROMETHEUS_DECK.top;
 
 const f = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 const vec3 = (c: readonly number[]) => `vec3(${c.map(f).join(', ')})`;
@@ -46,15 +58,17 @@ float hullNoise(vec2 p) {
 vec2 hullCover(vec2 d, vec2 w, vec2 fw) {
 	return clamp((min(d + 0.5 * fw, w) - max(d - 0.5 * fw, -w)) / fw, 0.0, 1.0);
 }
-// One layer of staggered plates. x: seam darkness 0-1; yz: bevel tilt along
-// the two plate axes; w: the layer's fade (1 near, 0 once plates are ~3 px).
-vec4 hullSeams(vec2 p, vec2 size, float width, out vec2 cell) {
+// One layer of plates; rows shifted by a random amount when stagger is 1.
+// fwp is the pixel's footprint on p in metres, taken once outside any branch.
+// x: seam darkness 0-1; yz: bevel tilt along the two plate axes; w: the
+// layer's fade (1 near, 0 once plates are ~3 px).
+vec4 hullSeams(vec2 p, vec2 fwp, vec2 size, float width, float stagger, out vec2 cell) {
 	vec2 q = p / size;
-	// Rows shift by a random amount: a half-plate stagger reads as brickwork.
-	q.x += hullHash(vec2(floor(q.y), size.x));
+	// A half-plate stagger reads as brickwork.
+	q.x += stagger * hullHash(vec2(floor(q.y), size.x));
 	cell = floor(q);
 	// The unstaggered footprint: the stagger's jump at each row would spike fwidth.
-	vec2 fw = max(fwidth(p / size), vec2(1e-5));
+	vec2 fw = max(fwp / size, vec2(1e-5));
 	vec2 fr = fract(q);
 	vec2 d = min(fr, 1.0 - fr);
 	vec2 w = vec2(0.5 * width) / size;
@@ -64,18 +78,199 @@ vec4 hullSeams(vec2 p, vec2 size, float width, out vec2 cell) {
 	vec2 toward = sign(fr - 0.5);
 	return vec4(1.0 - (1.0 - line.x) * (1.0 - line.y), toward * band, fade);
 }
+#ifdef HULLSURFACE
+// Cover of a round dot of radius r, d metres from its centre, against a
+// footprint fw: filtered at the edge, and faded to avg, its mean cover over
+// the pattern, once it is under about three pixels across.
+float hullDot(float d, float r, float fw, float avg) {
+	float near = 1.0 - smoothstep(0.25, 0.6, fw / r);
+	return mix(avg, 1.0 - smoothstep(r - 0.5 * fw, r + 0.5 * fw, d), near);
+}
+// Rivet rows along both sides of every seam of an unstaggered plate grid.
+float hullRivets(vec2 p, float fw, vec2 size, float spacing, float r, float inset, float avg) {
+	vec2 l = fract(p / size) * size;
+	vec2 e = min(l, size - l) - inset;
+	vec2 a = (fract(p / spacing) - 0.5) * spacing;
+	return hullDot(min(length(vec2(e.x, a.y)), length(vec2(a.x, e.y))), r, fw, avg);
+}
+// An outlined hatch inset in some cells of a grid. x: outline cover; y: inside.
+vec2 hullHatch(vec2 p, float fw, vec2 size, float share, float inset, float width, vec2 avg) {
+	vec2 q = p / size;
+	float pick = step(hullHash(floor(q) + 17.0), share);
+	vec2 l = fract(q) * size;
+	vec2 m = min(l, size - l);
+	float e = min(m.x, m.y) - inset;
+	float line = pick * hullCover(vec2(abs(e)), vec2(0.5 * width), vec2(fw)).x;
+	float inside = pick * smoothstep(-0.5 * fw, 0.5 * fw, e);
+	return mix(avg, vec2(line, inside), 1.0 - smoothstep(0.15, 0.35, fw / min(size.x, size.y)));
+}
+#endif
 `;
+
+const vec2Of = (v: readonly number[]) => `vec2(${f(v[0]!)}, ${f(v[1]!)})`;
+/** Darkens by a cover 0-1 at this depth, as seams combine. */
+const darken = (cover: string, depth: number) =>
+	`hullDark = 1.0 - (1.0 - hullDark) * (1.0 - ${cover} * ${f(depth)});`;
 
 function layerCode(name: string, layer: SeamLayer | null): string {
 	if (!layer) return '';
 	return `
 	{
 		vec2 c;
-		vec4 s = hullSeams(hp, vec2(${f(layer.size[0])}, ${f(layer.size[1])}), ${f(layer.width)}, c);
-		hullDark = 1.0 - (1.0 - hullDark) * (1.0 - s.x * ${f(layer.depth)});
+		vec4 s = hullSeams(hp, hfw, ${vec2Of(layer.size)}, ${f(layer.width)}, ${layer.stagger === false ? '0.0' : '1.0'}, c);
+		${darken('s.x', layer.depth)}
 		hullTilt += s.yz * ${f(layer.bevel)};
 		${name === 'plates' ? 'hullCell = c; hullCellFade = s.w;' : ''}
 	}`;
+}
+
+/** Mean cover of a pattern of dots: count of them over area, times one dot's area. */
+const dotCover = (count: number, area: number, radius: number) =>
+	(count * Math.PI * radius * radius) / area;
+
+/** One part's plating: its seam layers, then rivets and hatches. */
+export function partCode(part: PartLook): string {
+	let code =
+		layerCode('sections', part.sections) +
+		layerCode('plates', part.plates) +
+		layerCode('fine', part.fine) +
+		`
+	hullCellFade *= ${f(part.tone)};`;
+	const r = part.rivets,
+		plates = part.plates;
+	if (r && plates) {
+		const [x, y] = plates.size;
+		const avg = dotCover((2 * (x + y)) / r.spacing, x * y, r.radius);
+		code += `
+	${darken(`hullRivets(hp, hfwm, ${vec2Of(plates.size)}, ${f(r.spacing)}, ${f(r.radius)}, ${f(r.inset)}, ${f(avg)})`, r.depth)}`;
+	}
+	const h = part.access;
+	if (h) {
+		const [x, y] = h.size;
+		const inner = (x - 2 * h.inset) * (y - 2 * h.inset);
+		const line = (h.share * 2 * (x + y - 4 * h.inset) * h.width) / (x * y);
+		code += `
+	{
+		vec2 h = hullHatch(hp, hfwm, ${vec2Of(h.size)}, ${f(h.share)}, ${f(h.inset)}, ${f(h.width)}, vec2(${f(line)}, ${f((h.share * inner) / (x * y))}));
+		${darken('h.x', h.depth)}
+		surfaceAlbedo *= 1.0 - ${f(h.tone)} * h.y;
+	}`;
+	}
+	return code;
+}
+
+/** The light grey of the hull paint, worn a little, for the launch lane's dashes. */
+const LANE_PAINT = PAINT.grey.map((c) => toLinear(c) * 0.8);
+/** Scuffed deck: the navy worn toward bare metal, sRGB (70, 76, 88). */
+const BARE_DECK = [70, 76, 88].map(toLinear);
+
+/** The flight deck. Runs where hp is the world xz: x along the deck, y (world z) across it. */
+export function deckCode(deck: DeckLook): string {
+	const slabs = deck.slabs;
+	let code = `
+	{
+		vec2 c;
+		vec4 s = hullSeams(hp, hfw, ${vec2Of(slabs.size)}, ${f(slabs.width)}, 0.0, c);
+		${darken('s.x', slabs.depth)}
+		hullTilt += s.yz * ${f(slabs.bevel)};
+		hullCell = c; hullCellFade = s.w * ${f(deck.tone)};
+	}
+	hullSheen += ${f(deck.roughness)};`;
+	if (deck.grain > 0) {
+		const g = deck.grainSize;
+		code += `
+	{
+		// Non-skid: two octaves of grain, gone to its mean once under a pixel or so.
+		float g = 0.6 * hullNoise(hp / ${f(g)}) + 0.4 * hullNoise(hp / ${f(g * 0.37)} + 7.0) - 0.5;
+		g *= 1.0 - smoothstep(0.3, 0.8, hfwm / ${f(g)});
+		surfaceAlbedo *= 1.0 + ${f(2 * deck.grain)} * g;
+		hullSheen += ${f(deck.grain)} * g;
+	}`;
+	}
+	const t = deck.tieDowns;
+	if (t) {
+		const [x, y] = t.spacing;
+		code += `
+	{
+		// Tie-down points, every other row shifted half a step.
+		vec2 q = hp / ${vec2Of(t.spacing)};
+		q.x += 0.5 * mod(floor(q.y), 2.0);
+		float d = length((fract(q) - 0.5) * ${vec2Of(t.spacing)});
+		${darken(`hullDot(d, ${f(t.radius)}, hfwm, ${f(dotCover(1, x * y, t.radius))})`, t.depth)}
+	}`;
+	}
+	const cat = deck.catapult;
+	// The lane: on the Prometheus only, between the track's ends.
+	const lane = cat
+		? `step(${f(CATAPULT.x0)}, hp.x) * step(hp.x, ${f(CATAPULT.x1)}) * (1.0 - smoothstep(${f(CATAPULT.lane - 4)}, ${f(CATAPULT.lane + 4)}, abs(hp.y - ${f(CATAPULT.z)})))`
+		: '0.0';
+	if (deck.wear > 0) {
+		code += `
+	{
+		// Scuffed patches: the navy worn toward bare deck, most down the launch lane.
+		float w = 0.75 * hullNoise(hp / vec2(70.0, 25.0)) + 0.25 * hullNoise(hp / 23.0 + 3.1);
+		w = smoothstep(0.5, 0.85, w + 0.35 * ${lane});
+		surfaceAlbedo = max(surfaceAlbedo, mix(surfaceAlbedo, ${vec3(BARE_DECK)}, ${f(deck.wear)} * w));
+	}`;
+	}
+	if (deck.skid > 0) {
+		code += `
+	{
+		// Skid and blast streaks: long down the deck, narrow across it.
+		float k = hullNoise(vec2(hp.x / 140.0, hp.y / 2.5));
+		k = mix(0.5, k, 1.0 - smoothstep(0.3, 0.8, hfw.y / 2.5));
+		k = smoothstep(0.6, 0.85, k) * smoothstep(0.35, 0.65, hullNoise(hp / vec2(260.0, 60.0) + 5.3));
+		surfaceAlbedo *= 1.0 - ${f(deck.skid)} * k;
+	}`;
+	}
+	if (cat) {
+		code += `
+	if (hp.x > ${f(CATAPULT.x0)} && hp.x < ${f(CATAPULT.x1)}) {
+		float dz = abs(hp.y - ${f(CATAPULT.z)});
+		// The track: a dark slot between two steel rails.
+		float slot = hullCover(vec2(dz), vec2(0.3), hfw.yy).x;
+		float rails = hullCover(vec2(abs(dz - 0.7)), vec2(0.12), hfw.yy).x;
+		${darken('slot', 0.8)}
+		surfaceAlbedo = mix(surfaceAlbedo, vec3(0.1), 0.8 * rails);
+		hullSheen -= 0.25 * rails;
+		// The lane's edges: dashed, 12 m on, 8 m off, in the hull's grey.
+		float dash = hullCover(vec2(abs(fract(hp.x / 20.0) - 0.5)), vec2(0.3), vec2(hfw.x / 20.0)).x;
+		float edge = hullCover(vec2(abs(dz - ${f(CATAPULT.lane)})), vec2(0.35), hfw.yy).x;
+		surfaceAlbedo = mix(surfaceAlbedo, ${vec3(LANE_PAINT)}, 0.9 * dash * edge);
+	}`;
+	}
+	return code;
+}
+
+/**
+ * The plating the material's part gets. HULLPART is the define each material
+ * sets from its name (surfaces.ts partOf); on a carrier the up-facing faces at
+ * deck level are deck, the rest sides.
+ */
+function surfaceCode(look: HullLook, surface: SurfaceLook): string {
+	const base = {
+		sections: look.sections,
+		plates: look.plates,
+		fine: look.fine,
+		rivets: null,
+		access: null,
+		tone: 1
+	};
+	const sides = partCode(surface.sides ?? base);
+	return `
+#if HULLPART == 1
+	if (sy > 0.5 && vNormalW.y > 0.0 && vPositionW.y < ${f(DECK_TOP + 15)}) {
+		${surface.deck ? deckCode(surface.deck) : sides}
+	} else {
+		${sides}
+	}
+#elif HULLPART == 2
+	${surface.tower ? partCode(surface.tower) : sides}
+#elif HULLPART == 3
+	${surface.booms ? partCode(surface.booms) : sides}
+#else
+	${sides}
+#endif`;
 }
 
 /**
@@ -87,8 +282,11 @@ function layerCode(name: string, layer: SeamLayer | null): string {
 export const ROUGHNESS_POINT =
 	'!float microSurface=reflectivityOut\\.microSurface;float roughness=reflectivityOut\\.roughness;';
 
-/** The GLSL the plugin injects for one look; exported for the tests. */
-export function hullShader(look: HullLook): {
+/** The GLSL the plugin injects for one look, and its surfaces if any; exported for the tests. */
+export function hullShader(
+	look: HullLook,
+	surface: SurfaceLook | null = null
+): {
 	definitions: string;
 	beforeLights: string;
 	roughness: string;
@@ -97,6 +295,7 @@ export function hullShader(look: HullLook): {
 	const base = BASE_PAINT.map(paint).join(', ');
 	const definitions = `
 #ifdef HULLDETAIL
+${surface ? '#define HULLSURFACE' : ''}
 ${FUNCTIONS}
 #if HULLACCENT == 1
 #define HULLPAINTS ${BASE_PAINT.length + 1}
@@ -149,13 +348,15 @@ float hullSheen = 0.0;
 	vec2 hullTilt = vec2(0.0);
 	vec2 hullCell = vec2(0.0);
 	float hullCellFade = 0.0;
-	${layerCode('sections', look.sections)}
-	${layerCode('plates', look.plates)}
-	${layerCode('fine', look.fine)}
+	// The pixel's footprint on the plating, metres: taken here, outside every
+	// branch below, as derivatives inside a branch are undefined.
+	vec2 hfw = max(fwidth(hp), vec2(1e-4));
+	float hfwm = max(hfw.x, hfw.y);
+	${surface ? surfaceCode(look, surface) : layerCode('sections', look.sections) + layerCode('plates', look.plates) + layerCode('fine', look.fine)}
 	float hullVary = (hullHash(hullCell + floor(hp / 4096.0)) - 0.5) * 2.0 * hullCellFade;
 	float hullGrime = ${look.grime > 0 ? `${f(look.grime)} * smoothstep(0.35, 0.85, 0.65 * hullNoise(hp / 310.0) + 0.35 * hullNoise(hp / 77.0))` : '0.0'};
 	surfaceAlbedo *= (1.0 - hullDark) * (1.0 + ${f(look.tone)} * hullVary) * (1.0 - hullGrime);
-	hullSheen = ${f(look.sheen)} * hullVary + 0.5 * hullGrime;
+	hullSheen += ${f(look.sheen)} * hullVary + 0.5 * hullGrime;
 	normalW = normalize(normalW + hu * hullTilt.x + hv * hullTilt.y);
 }
 #endif`;
@@ -172,7 +373,11 @@ class HullDefines extends MaterialDefines {
 	HULLPAINT = false;
 	/** 0 none, 1 cyan, 2 slate: the one accent a mask adds to navy, grey and red. */
 	HULLACCENT = 0;
+	/** The material's part (surfaces.ts partOf): 0 hull, 1 carrier, 2 tower, 3 boom. */
+	HULLPART = 0;
 }
+
+const PART_DEFINE: Readonly<Record<Part, number>> = { hull: 0, carrier: 1, tower: 2, boom: 3 };
 
 const ACCENTS: Partial<Record<Paint, number>> = { cyan: 1, slate: 2 };
 
@@ -186,10 +391,17 @@ class HullDetailPlugin extends MaterialPluginBase {
 	 */
 	static code: HullCode | null = null;
 	private readonly paints: readonly Paint[] | null;
+	private readonly part: number;
 
 	constructor(material: Material, paints: readonly Paint[] | null) {
-		super(material, 'HullDetail', 300, { HULLDETAIL: false, HULLPAINT: false, HULLACCENT: 0 });
+		super(material, 'HullDetail', 300, {
+			HULLDETAIL: false,
+			HULLPAINT: false,
+			HULLACCENT: 0,
+			HULLPART: 0
+		});
 		this.paints = paints;
+		this.part = PART_DEFINE[partOf(material.name)];
 		this._enable(true);
 	}
 
@@ -202,6 +414,7 @@ class HullDetailPlugin extends MaterialPluginBase {
 		defines.HULLPAINT = !!this.paints;
 		const accent = this.paints?.[BASE_PAINT.length];
 		defines.HULLACCENT = accent ? (ACCENTS[accent] ?? 0) : 0;
+		defines.HULLPART = this.part;
 	}
 
 	override getClassName(): string {
@@ -220,10 +433,15 @@ class HullDetailPlugin extends MaterialPluginBase {
 }
 
 /**
- * Puts the look on every PBR material of the SDF-1's meshes; returns how many
- * materials it touched. 'off' touches none.
+ * Puts the look on every PBR material of the SDF-1's meshes, with the surface
+ * variety by part (#183) when given one; returns how many materials it
+ * touched. 'off' touches none.
  */
-export function applyHull(meshes: readonly AbstractMesh[], look: HullLook): number {
+export function applyHull(
+	meshes: readonly AbstractMesh[],
+	look: HullLook,
+	surface: SurfaceLook | null = null
+): number {
 	if (!hullActive(look)) return 0;
 	const materials = new Set<PBRMaterial>();
 	for (const mesh of meshes) {
@@ -240,7 +458,7 @@ export function applyHull(meshes: readonly AbstractMesh[], look: HullLook): numb
 	}
 	// The shader uses GLSL ES 3 (array constructors); WebGL 1 keeps the plain hull.
 	if ((meshes[0]?.getScene().getEngine().version ?? 0) < 2) return 0;
-	HullDetailPlugin.code = hullShader(look);
+	HullDetailPlugin.code = hullShader(look, surface);
 	for (const material of materials) {
 		new HullDetailPlugin(material, look.crispPaint ? paintsOf(material.name) : null);
 	}
