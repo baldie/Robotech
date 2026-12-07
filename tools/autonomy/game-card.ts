@@ -3,11 +3,15 @@
 //
 //   npx tsx tools/autonomy/game-card.ts <out.png> <query>=<caption> <query>=<caption> […]
 //   e.g. game-card.ts sky.png "stars=a=Dense points" "stars=b=Nebula band"
-// The caption is everything after the last '='. Needs `npm run preview` on :4173.
+// The caption is everything after the last '='. Serves ./dist on a free port,
+// so run `npm run build` first; parallel agents never collide on :4173.
 // Shots skip the launch intro (`intro=0`) unless the query sets `intro=` itself.
+import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import sharp from 'sharp';
 import { CHROMIUM_ARGS } from '../release/boot-check.ts';
+import { waitForFrames } from '../release/frames.ts';
+import { serveDir } from '../visual/serve.ts';
 import { cardQuery } from './card-query.ts';
 
 const [out, ...variants] = process.argv.slice(2);
@@ -17,6 +21,7 @@ if (!out || variants.length < 2 || variants.length > 5) {
 }
 const FRAMES = Number(process.env['CARD_FRAMES'] ?? 40);
 
+const served = await serveDir(resolve(import.meta.dirname, '../../dist'));
 const browser = await chromium.launch({ args: CHROMIUM_ARGS });
 const shots: Buffer[] = [];
 const captions: string[] = [];
@@ -29,15 +34,9 @@ try {
 		captions.push(caption);
 		const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 		page.on('pageerror', (e) => console.error(`${query}: ${e.message}`));
-		await page.goto(`http://localhost:4173/?${cardQuery(query)}`);
-		await page.waitForFunction(
-			(min) => {
-				const g = globalThis as { __robotechReady?: boolean; __robotechFrames?: number };
-				return g.__robotechReady === true && (g.__robotechFrames ?? 0) >= min;
-			},
-			FRAMES,
-			{ timeout: 180_000 }
-		);
+		await page.goto(`${served.url}?${cardQuery(query)}`);
+		const notReady = await waitForFrames(page, FRAMES, 180_000);
+		if (notReady) throw new Error(`${query}: ${notReady}`);
 		// Optional "Key:ms" turn before the shot, to bring something into frame.
 		// Only roughly repeatable: under SwiftShader a frame takes ~250 ms and the
 		// step accumulator drops time on slow frames, so the same hold can land
@@ -58,6 +57,7 @@ try {
 	}
 } finally {
 	await browser.close();
+	await served.close();
 }
 
 // Composed with sharp rather than a second page: a page that wide is past what

@@ -8,13 +8,8 @@
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
 import { diagnoseUrl, unexpectedErrors } from './console.ts';
-import {
-	PROBE_TIMEOUT_MS,
-	type IntroProgress,
-	flightWait,
-	introWait,
-	withTimeout
-} from './intro-wait.ts';
+import { describeProgress, frameCount, passIntro, pollFrames, waitForFrames } from './frames.ts';
+import { PROBE_TIMEOUT_MS, flightWait } from './intro-wait.ts';
 
 export type BootResult =
 	{ ok: true; frames: number } | { ok: false; reason: string; errors: string[] };
@@ -32,11 +27,6 @@ export const CHROMIUM_ARGS = [
 	'--enable-unsafe-swiftshader'
 ];
 const MIN_FRAMES = 30;
-/** What src/ui/ready.ts puts on window; restated because tools have no DOM types. */
-interface ReadyFlags {
-	__robotechReady?: boolean;
-	__robotechFrames?: number;
-}
 
 export async function bootCheck(url: string, opts: BootOptions = {}): Promise<BootResult> {
 	const readyTimeout = opts.readyTimeoutMs ?? 120_000;
@@ -71,90 +61,12 @@ export async function bootCheck(url: string, opts: BootOptions = {}): Promise<Bo
 		const wall = diagnoseUrl(page.url());
 		if (wall) return fail(wall);
 
-		try {
-			await page.waitForFunction(
-				(min) => {
-					const g = globalThis as ReadyFlags;
-					return g.__robotechReady === true && (g.__robotechFrames ?? 0) >= min;
-				},
-				MIN_FRAMES,
-				{ timeout: readyTimeout }
-			);
-		} catch {
-			const status = await page
-				.locator('#loading')
-				.textContent()
-				.catch(() => null);
-			return fail(
-				`The game did not report ${MIN_FRAMES} rendered frames within ${readyTimeout / 1000}s` +
-					(status ? ` (loading line: "${status}")` : '')
-			);
-		}
-
-		// Each probe has its own timeout: page.evaluate has none, so a page whose
-		// main thread locked up would otherwise hang until the job is killed.
-		const count = (): Promise<number> =>
-			withTimeout(
-				page.evaluate(() => (globalThis as ReadyFlags).__robotechFrames ?? 0),
-				PROBE_TIMEOUT_MS,
-				'The page'
-			);
-		// Polls until `decide` says done or fail; frames, not just seconds (#130).
-		const poll = async (
-			decide: (p: IntroProgress) => 'wait' | 'done' | 'fail',
-			arrived: () => Promise<boolean> = async () => false
-		): Promise<IntroProgress & { ok: boolean }> => {
-			const start = Date.now();
-			const first = await count();
-			let seen = first;
-			let lastFrameAt = start;
-			for (;;) {
-				const now = Date.now();
-				const n = await count();
-				if (n !== seen) {
-					seen = n;
-					lastFrameAt = now;
-				}
-				const p = {
-					elapsedMs: now - start,
-					frames: n - first,
-					msSinceLastFrame: now - lastFrameAt
-				};
-				if (await arrived()) return { ...p, ok: true };
-				const verdict = decide(p);
-				if (verdict !== 'wait') return { ...p, ok: verdict === 'done' };
-				await page.waitForTimeout(250);
-			}
-		};
-		const describe = (p: IntroProgress): string =>
-			`${(p.elapsedMs / 1000).toFixed(0)}s and ${p.frames} frames` +
-			(p.msSinceLastFrame > 5_000
-				? `, no new frame for ${(p.msSinceLastFrame / 1000).toFixed(0)}s`
-				: '');
+		const notReady = await waitForFrames(page, MIN_FRAMES, readyTimeout);
+		if (notReady) return fail(notReady);
 
 		try {
-			// The launch intro is the default opening (#65): launch the way a friend
-			// does, with one press, and wait out the deck shot and the catapult, so
-			// the gate covers the path players take. A build without the intro
-			// (?intro=0) has no overlay and goes straight to flight.
-			if ((await page.locator('#intro').count()) > 0) {
-				await page.keyboard.press('Space');
-				const intro = await poll(
-					(p) => introWait(p),
-					// A string, not a function: tools have no DOM types.
-					() =>
-						withTimeout(
-							page.evaluate("document.body.dataset.intro === 'flight'") as Promise<boolean>,
-							PROBE_TIMEOUT_MS,
-							'The page'
-						)
-				);
-				if (!intro.ok) {
-					return fail(
-						`The launch intro did not reach free flight: ${describe(intro)} after the launch press`
-					);
-				}
-			}
+			const intro = await passIntro(page);
+			if (intro) return fail(intro);
 
 			await page.locator('#scene').focus();
 			// The readout comes from the flight step, so a frozen one means the
@@ -166,9 +78,9 @@ export async function bootCheck(url: string, opts: BootOptions = {}): Promise<Bo
 			if (view) await page.mouse.move(view.width / 2, view.height / 2);
 			for (let i = 0; i < 10; i++) await page.mouse.wheel(0, -100);
 			await page.keyboard.down('ArrowLeft');
-			const flight = await poll((p) => flightWait(p, flightMs));
+			const flight = await pollFrames(page, (p) => flightWait(p, flightMs));
 			await page.keyboard.up('ArrowLeft');
-			if (!flight.ok) return fail(`Rendering stalled in flight: ${describe(flight)}`);
+			if (!flight.ok) return fail(`Rendering stalled in flight: ${describeProgress(flight)}`);
 			const throttle = await page.locator('#throttle').textContent();
 			if (throttle === '50%') return fail('The mouse wheel did not move the throttle off 50%');
 			const speedAfter = await page.locator('#speed').textContent();
@@ -184,7 +96,7 @@ export async function bootCheck(url: string, opts: BootOptions = {}): Promise<Bo
 
 		const unexpected = unexpectedErrors(errors);
 		if (unexpected.length > 0) return fail(`${unexpected.length} console error(s)`);
-		return { ok: true, frames: await count() };
+		return { ok: true, frames: await frameCount(page) };
 	} finally {
 		await browser.close();
 	}
