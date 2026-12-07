@@ -21,6 +21,7 @@ import {
 	countPrimitives,
 	countTriangles,
 	joinByMaterial,
+	makeOpaque,
 	pruneMaps,
 	resizeTextures,
 	simplifyTo,
@@ -101,11 +102,11 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  *     be drawn without them. On a browser without WebAssembly it is
  *     `draco_decoder_gltf.js` (512,600) instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
  *     meshopt, and the rig is outside the slice.
- *   - `public/assets/manifest.json` - 5,954 bytes, fetched to find the models,
+ *   - `public/assets/manifest.json` - 5,986 bytes, fetched to find the models,
  *     and uncounted by the check that reads it.
  *
- * So 7,563,329 budgeted is 7,820,272 bytes (7.82 MB) actually fetched, or
- * 8,081,883 (8.08 MB) on the non-WebAssembly path. The 10,000,000 budget is
+ * So 7,563,301 budgeted is 7,820,276 bytes (7.82 MB) actually fetched, or
+ * 8,081,887 (8.08 MB) on the non-WebAssembly path. The 10,000,000 budget is
  * not breached either way - this is a scope-of-claim note, not a finding, and
  * the logic is deliberately left alone. `Decisions/0006` already commits to
  * the inverse rule ("Nothing should report deployed weight as though it were
@@ -156,7 +157,7 @@ async function processVariant(
 
 	// Stage order is fixed for the whole plan. Later tasks fill the gaps:
 	//
-	//   prune -> pruneMaps -> resizeTextures -> bakeToRestPose (slice only) ->
+	//   prune -> pruneMaps -> makeOpaque -> resizeTextures -> bakeToRestPose (slice only) ->
 	//   joinByMaterial (slice only) -> weldVertices -> simplifyTo ->
 	//   normaliseScale -> centrePivot -> compressTextures -> compressGeometry ->
 	//   sanity
@@ -169,6 +170,17 @@ async function processVariant(
 	// bakeToRestPose and joinByMaterial have been through the document.
 	const source = measureSource(doc);
 	await pruneMaps(doc, settings.keepMaps);
+	if (settings.opaque) {
+		let changed: string[];
+		try {
+			changed = makeOpaque(doc, settings.opaque);
+		} catch (error) {
+			throw new Error(`${model.id}/${variant}: ${(error as Error).message}`, { cause: error });
+		}
+		if (changed.length > 0) {
+			console.log(`assets: ${model.id}/${variant} drawn opaque: ${changed.join(', ')}`);
+		}
+	}
 	await resizeTextures(doc, settings.maxTextureSize);
 	// Baking without joining would be pure loss — the rig thrown away for no
 	// draw-call saving — and joining without baking stacks the parts on the

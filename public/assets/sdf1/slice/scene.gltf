@@ -1491,7 +1491,6 @@
     },
     {
       "name": "1016",
-      "alphaMode": "BLEND",
       "doubleSided": true,
       "pbrMetallicRoughness": {
         "roughnessFactor": 0.28457541746251724,

@@ -18,6 +18,13 @@ export interface VariantConfig {
 	pivot: 'centre' | 'base';
 	maxTextureSize: number;
 	keepMaps: MapKind[];
+	/**
+	 * Materials, by name, to draw opaque whatever their alphaMode (#169): for
+	 * alpha that is decoration rather than a cut-out. Only the named ones, so a
+	 * real cut-out elsewhere in the model keeps its alpha; a name the model does
+	 * not have fails the run. Omitted keeps every material as the source has it.
+	 */
+	opaque?: string[];
 	/** Merge primitives that share a material. */
 	join: boolean;
 	/** Bake the skeleton's rest pose into the mesh and drop the skin. */
@@ -115,6 +122,11 @@ export const MODELS: ModelConfig[] = [
 				// and their maps are black but for the cyan bridge and sensor windows.
 				// Without the maps the factor lights the whole part.
 				keepMaps: ['baseColor', 'emissive'],
+				// #169: 1016, the bridge tower, is BLEND for the glass strip in its
+				// albedo's alpha. Blended, it writes no depth, its inner faces draw
+				// over its outer walls and the tower reads as hollow. Opaque, the
+				// glass is a lit window (the emissive map above).
+				opaque: ['1016'],
 				join: false,
 				bakePose: false,
 				// #17: geometry was 82% of this file uncompressed. Draco, not meshopt:

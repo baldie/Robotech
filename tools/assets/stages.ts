@@ -106,6 +106,33 @@ export async function pruneMaps(doc: Document, keep: MapKind[]): Promise<void> {
 	}
 }
 
+/**
+ * Sets the named materials' alphaMode to OPAQUE; returns the names it changed.
+ * Throws on a name the document does not have, so a renamed or dropped part
+ * fails the run instead of quietly shipping blended again.
+ *
+ * For alpha that is decoration, not a cut-out: the SDF-1's bridge tower (1016)
+ * is BLEND for a glass strip in its albedo's alpha, and Babylon draws a blended
+ * mesh without writing depth, so the tower's own inner faces drew over its
+ * outer walls and the hull read as hollow (#169). Opaque, the glass is a lit
+ * window and the tower writes depth and casts its shadow like every other part.
+ * Only named materials, so a real cut-out elsewhere keeps its alpha.
+ */
+export function makeOpaque(doc: Document, names: readonly string[]): string[] {
+	const materials = doc.getRoot().listMaterials();
+	const missing = names.filter((name) => !materials.some((m) => m.getName() === name));
+	if (missing.length > 0) {
+		throw new Error(`makeOpaque: no material named ${missing.join(', ')}`);
+	}
+	const changed: string[] = [];
+	for (const material of materials) {
+		if (!names.includes(material.getName()) || material.getAlphaMode() === 'OPAQUE') continue;
+		material.setAlphaMode('OPAQUE');
+		changed.push(material.getName());
+	}
+	return changed;
+}
+
 /** Mean of each RGBA channel, 0..1, whatever the image's own channel layout. */
 async function meanRGBA(image: Uint8Array): Promise<[number, number, number, number]> {
 	const { data, info } = await sharp(image)
