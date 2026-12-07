@@ -1,0 +1,43 @@
+// Decorative loads never hold up the game (#161 review). The Earth's maps, and
+// anything else the backdrop fetches only to look good, pop in when they
+// arrive: a stalled image must not leave a friend at the loading screen.
+//
+// Only the visual capture needs them in before the first frame, for
+// determinism. So the scene announces when they have settled, on
+// `window.__robotechBackdropSettled`, and the capture waits on that flag, with
+// its own timeout (tools/visual/capture.ts waitForBackdrop). The game itself
+// never waits, and needs no switch to know it is being captured.
+//
+// To add a decorative load: put its promise in the list scene.ts hands to
+// announceSettled. Failed counts as settled.
+
+export const BACKDROP_SETTLED = '__robotechBackdropSettled';
+
+export interface SettledTarget {
+	[BACKDROP_SETTLED]?: boolean;
+}
+
+/** True if `promise` settles (either way) within `ms`, false if not. Never rejects. */
+export function settleWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
+	return new Promise((resolve) => {
+		const timer = setTimeout(() => resolve(false), ms);
+		const done = () => {
+			clearTimeout(timer);
+			resolve(true);
+		};
+		promise.then(done, done);
+	});
+}
+
+/**
+ * Raises the flag on `target` once every load in `loads` has settled; null and
+ * undefined entries (a look that is off) count as settled. Returns at once in
+ * effect: the promise it gives back is only for tests to await.
+ */
+export async function announceSettled(
+	loads: readonly (Promise<unknown> | null | undefined)[],
+	target: SettledTarget = globalThis as SettledTarget
+): Promise<void> {
+	await Promise.allSettled(loads.filter((load) => load != null));
+	target[BACKDROP_SETTLED] = true;
+}

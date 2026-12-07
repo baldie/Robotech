@@ -174,6 +174,21 @@ export function frameUniform(frame: Mat3): Float32Array {
 	return out;
 }
 
+/** Below this, a direction is taken to be on the pole, where longitude has no value. */
+export const POLE_EPSILON = 1e-6;
+
+/**
+ * The map coordinates of a direction in the globe's frame, as the fragment
+ * shader computes them: u is longitude (0 E at 0.5, east increasing), v is
+ * latitude (north at 1, Babylon's default invertY puts the image's top there).
+ */
+export function globeUv(g: Vec3): [number, number] {
+	const gx = Math.abs(g[0]) + Math.abs(g[2]) < POLE_EPSILON ? POLE_EPSILON : g[0];
+	const u = Math.atan2(g[2], gx) / (2 * Math.PI) + 0.5;
+	const v = Math.asin(Math.max(-1, Math.min(1, g[1]))) / Math.PI + 0.5;
+	return [u, v];
+}
+
 /**
  * Where a view ray from the viewer meets the globe: its outward unit normal in
  * world space, or null for a miss. The same trace as the fragment shader in

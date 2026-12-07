@@ -4,7 +4,7 @@ import { SDF1_POSITION } from '../../core/sdf1';
 import { STAR_MARGIN } from '../battle';
 import { STAR_RADIUS } from '../sky';
 import { normalize, type Vec3 } from '../vec3';
-import { EARTH_SHELL } from './index';
+import { EARTH_SHELL, EARTH_FRAGMENT } from './index';
 import { earthFiles } from './files';
 import {
 	capAngle,
@@ -14,6 +14,7 @@ import {
 	earthFrame,
 	EARTHS,
 	frameUniform,
+	globeUv,
 	pickEarth,
 	sunlight,
 	surfacePoint,
@@ -75,8 +76,17 @@ describe('earthFrame', () => {
 		});
 		it(`${look.id}: uniform is the same matrix, column-major`, () => {
 			const m = frameUniform(frame);
-			expect(m[1]).toBeCloseTo(frame[1][0], 6);
-			expect(m[3]).toBeCloseTo(frame[0][1], 6);
+			expect(m).toHaveLength(9);
+			for (let row = 0; row < 3; row++) {
+				for (let col = 0; col < 3; col++) {
+					expect(m[col * 3 + row], `row ${row} col ${col}`).toBeCloseTo(frame[row]![col]!, 6);
+				}
+			}
+			// And as GLSL applies it, mat3 * v: column-major, so the same as toGlobe.
+			const v = normalize([0.3, -0.5, 0.8]);
+			const glsl = [0, 1, 2].map((row) => m[row]! * v[0] + m[3 + row]! * v[1] + m[6 + row]! * v[2]);
+			const want = toGlobe(frame, v);
+			for (let k = 0; k < 3; k++) expect(glsl[k]).toBeCloseTo(want[k]!, 6);
 		});
 	}
 });
@@ -150,5 +160,29 @@ describe('earthFiles', () => {
 		expect(earthFiles(true).day).toBe('/assets/earth/day-1024.webp');
 		expect(earthFiles(true).clouds).toBe('/assets/earth/clouds-1024.webp');
 		expect(earthFiles(false).lights).toBe(earthFiles(true).lights);
+	});
+});
+
+describe("globeUv (the shader's map lookup)", () => {
+	it('maps the globe onto the equirectangular map: 0 E in the middle, north at the top', () => {
+		const [u, v] = globeUv(surfacePoint(0, 0));
+		expect(u).toBeCloseTo(0.5, 9);
+		expect(v).toBeCloseTo(0.5, 9);
+		expect(globeUv(surfacePoint(0, 90))[0]).toBeCloseTo(0.75, 9);
+		expect(globeUv(surfacePoint(45, 0))[1]).toBeCloseTo(0.75, 9);
+	});
+
+	it('stays finite at the poles, where atan(0, 0) is undefined in GLSL (#161 review)', () => {
+		for (const pole of [
+			[0, 1, 0],
+			[0, -1, 0]
+		] as Vec3[]) {
+			const [u, v] = globeUv(pole);
+			expect(Number.isFinite(u)).toBe(true);
+			expect(v).toBeCloseTo(pole[1] > 0 ? 1 : 0, 9);
+		}
+		// The shader carries the same guard.
+		expect(EARTH_FRAGMENT).toMatch(/POLE_EPSILON/);
+		expect(EARTH_FRAGMENT).not.toMatch(/atan\(g\.z,\s*g\.x\)/);
 	});
 });

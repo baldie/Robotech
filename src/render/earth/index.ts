@@ -34,6 +34,7 @@ import {
 	earthDistance,
 	earthFrame,
 	frameUniform,
+	POLE_EPSILON,
 	type EarthLook
 } from './looks';
 
@@ -57,7 +58,7 @@ void main() {
 
 // Colour work is in linear light, out to sRGB at the end, then premultiplied:
 // the backdrop's other shaders write sRGB straight, outside image processing.
-const fragment = /* glsl */ `
+export const EARTH_FRAGMENT = /* glsl */ `
 #extension GL_OES_standard_derivatives : enable
 precision highp float;
 uniform sampler2D dayMap;
@@ -73,6 +74,7 @@ varying vec3 vDirection;
 const float PI = 3.14159265;
 const float ATMOSPHERE = ${ATMOSPHERE.toFixed(4)};
 const vec3 SKY = vec3(0.32, 0.58, 1.0);
+const float POLE_EPSILON = ${POLE_EPSILON.toExponential(1)};
 
 // Longitude wraps at the map's edge. Mip selection takes the derivative of u,
 // which jumps by 1 across the wrap and would draw a seam of the smallest mip:
@@ -101,7 +103,9 @@ void main() {
 	float mu = dot(n, sun);
 
 	vec3 g = frame * n;
-	float u = atan(g.z, g.x) / (2.0 * PI) + 0.5;
+	// atan(0, 0) is undefined in GLSL: at a pole, nudge x off zero (looks.ts globeUv).
+	float gx = abs(g.x) + abs(g.z) < POLE_EPSILON ? POLE_EPSILON : g.x;
+	float u = atan(g.z, gx) / (2.0 * PI) + 0.5;
 	float v = asin(clamp(g.y, -1.0, 1.0)) / PI + 0.5;
 	vec2 uv = pickU(u, v);
 	vec2 cuv = pickU(u + cloudShift, v);
@@ -173,7 +177,7 @@ function buildCap(scene: Scene, centre: readonly [number, number, number], angle
 
 export interface Earth {
 	readonly mesh: Mesh;
-	/** Settles once its maps are in, loaded or failed: the planet never holds up the game. */
+	/** Settles once its maps are in, loaded or failed. Nothing in the game waits on it; the visual capture does (settle.ts). */
 	readonly ready: Promise<void>;
 }
 
@@ -209,7 +213,7 @@ export function createEarth(
 	const material = new ShaderMaterial(
 		'earth',
 		scene,
-		{ vertexSource: vertex, fragmentSource: fragment },
+		{ vertexSource: vertex, fragmentSource: EARTH_FRAGMENT },
 		{
 			attributes: ['position'],
 			uniforms: ['worldViewProjection', 'frame', 'centre', 'range', 'sun', 'cloudShift'],

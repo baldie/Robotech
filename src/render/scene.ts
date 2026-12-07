@@ -16,6 +16,7 @@ import { isLowPower } from './devices/phone';
 import { createStars } from './sky';
 import { createEarth } from './earth';
 import { pickEarth } from './earth/looks';
+import { announceSettled } from './settle';
 import { SPACE } from './sky/backdrop';
 import { createLighting } from './lighting';
 import { applyHull } from './hull';
@@ -139,10 +140,11 @@ export async function createScene(
 	// Bake the sky while the models download: it is synchronous main-thread work.
 	createStars(scene);
 	createBattle(scene, pickBattle(search));
-	// Earth behind the SDF-1 (#153; `?earth=off` for none), its maps beside the models'.
+	// Earth behind the SDF-1 (#153; `?earth=off` for none). Its maps pop in when
+	// they arrive: the game never waits on a decorative load (settle.ts).
 	const earth = createEarth(scene, pickEarth(search), { lowPower });
+	void announceSettled([earth?.ready]);
 	const results = await loading;
-	await earth?.ready;
 	const loaded = (id: string) => results[models.indexOf(id)]!;
 	const craft = CRAFTS[PLAYER_CRAFT];
 	const hero = loaded(craft.model);

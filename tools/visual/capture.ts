@@ -8,6 +8,7 @@
 // time. Frame N of a shot is then the same frame on every run, and nothing
 // about it reaches a friend's build.
 import type { Browser, Page } from 'playwright';
+import { BACKDROP_SETTLED, settleWithin } from '../../src/render/settle.ts';
 
 /** One frame of fake time: the clock fires `requestAnimationFrame` every 16 ms. */
 export const FRAME_MS = 16;
@@ -66,6 +67,33 @@ export function shotDeadlineMs(shot: Pick<Shot, 'frame'>): number {
 	return DEADLINE_BASE_MS + shot.frame * DEADLINE_PER_FRAME_MS;
 }
 
+/**
+ * How long a shot waits for the backdrop's decorative loads (the Earth's
+ * maps) before its first frame. The game never waits for them (#161 review);
+ * a shot must, or it would catch them on whatever frame they happened to land.
+ * Bounded, so a stalled image costs a shot 8 s, never the whole job.
+ */
+export const BACKDROP_WAIT_MS = 8_000;
+
+/** Waits in real time for the game's backdrop flag (src/render/settle.ts); false on timeout. */
+export async function waitForBackdrop(
+	page: { evaluate(expression: string): Promise<unknown> },
+	timeoutMs = BACKDROP_WAIT_MS,
+	pollMs = 100
+): Promise<boolean> {
+	let stop = false;
+	// Polled from node with node's timers: the page's own are the fake clock's.
+	const raised = (async () => {
+		while (!stop) {
+			if ((await page.evaluate(`globalThis.${BACKDROP_SETTLED} === true`)) === true) return;
+			await new Promise((resolve) => setTimeout(resolve, pollMs));
+		}
+	})();
+	const settled = await settleWithin(raised, timeoutMs);
+	stop = true;
+	return settled;
+}
+
 export interface Captured {
 	png: Buffer;
 	errors: string[];
@@ -94,6 +122,11 @@ export async function capture(
 		await page.clock.pauseAt(1000);
 		await page.goto(baseUrl + (shot.query ? `?${shot.query}` : ''), { waitUntil: 'load' });
 		const deadline = Date.now() + timeoutMs;
+		if (!(await waitForBackdrop(page))) {
+			errors.push(
+				`backdrop not settled after ${BACKDROP_WAIT_MS} ms: the shot may catch it loading`
+			);
+		}
 		await page.locator('#scene').focus();
 		for (const step of shot.steps ?? []) {
 			await stepTo(page, step.frame, deadline);
