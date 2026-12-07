@@ -449,7 +449,8 @@ export interface ShipPiece {
 }
 
 /**
- * A long Zentraedi-cruiser outline from convex pieces: a tapering hull, a split
+ * A long Zentraedi-warship outline (Canon.md, Zentraedi warships: the 2.3 km
+ * destroyer is the fleet's standard) from convex pieces: a tapering hull, a split
  * prow, a dorsal tower, fins. Not any one canon class; it has to read as a
  * hostile warship at a few degrees across, and nothing more.
  */

@@ -5,7 +5,8 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector2, Vector3 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createBattle } from './index';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { createBattle, FIRE_RADIUS, STAR_MARGIN, STAR_RADIUS } from './index';
 import { BATTLE_LIGHT, generateBattle, LOOKS, shipOutline } from './plan';
 
 let engine: NullEngine;
@@ -63,6 +64,26 @@ describe('createBattle', () => {
 		const hulls = meshes.find((m) => m.name === 'battle ships')!.material!;
 		expect(hulls.depthFunction).toBe(Constants.ALWAYS);
 		scene.dispose();
+	});
+
+	it('keeps every hull vertex inside the stars and behind the fire, in every look (#132 review)', () => {
+		for (const look of Object.values(LOOKS)) {
+			if (look.fronts.length === 0) continue;
+			const scene = sceneWithCamera();
+			const ships = createBattle(scene, look).find((m) => m.name === 'battle ships')!;
+			const p = ships.getVerticesData(VertexBuffer.PositionKind)!;
+			let far = 0,
+				near = Infinity;
+			for (let i = 0; i < p.length; i += 3) {
+				const r = Math.hypot(p[i]!, p[i + 1]!, p[i + 2]!);
+				far = Math.max(far, r);
+				near = Math.min(near, r);
+			}
+			// A flat cruiser's ends lie farther than its shell; a star there would speck through it.
+			expect(far, look.id).toBeLessThanOrEqual(STAR_RADIUS - STAR_MARGIN);
+			expect(near, look.id).toBeGreaterThan(FIRE_RADIUS);
+			scene.dispose();
+		}
 	});
 
 	it('builds nothing with ?battle=off', () => {

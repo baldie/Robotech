@@ -20,6 +20,7 @@ import {
 	tangents,
 	type BattleLook,
 	type BattlePlan,
+	type ShipSpec,
 	type Vec3
 } from './plan';
 
@@ -31,7 +32,7 @@ export const STAR_RADIUS = 5000;
 /** Gap between ships' shells, beyond the lit band's lift plus plane curvature (~15 m). */
 const RANK_STEP = 60;
 /** Room kept between the deepest ship and the star shell. */
-const STAR_MARGIN = 50;
+export const STAR_MARGIN = 50;
 export const FIRE_RADIUS = 4400;
 /** Lit band sits this much nearer than the hull so it wins the depth test. */
 export const TONE_LIFT = 30;
@@ -252,6 +253,25 @@ export function shipRadius(rank: number, count: number): number {
 	return SHIP_RADIUS + (count - 1 - rank) * step;
 }
 
+/**
+ * The deepest shell a ship can sit on with its whole outline inside the stars
+ * (#132 review). A silhouette is flat, so its ends lie farther than its shell
+ * by a factor that depends only on its angular size and shape: a cruiser tens
+ * of degrees long would otherwise reach past the star shell, and stars,
+ * depth-tested against it, would speck through its prow and stern. Painting in
+ * draw order means pulling a ship nearer never changes what covers what.
+ */
+export function fitShell(ship: ShipSpec): number {
+	const span = Math.tan((ship.size * Math.PI) / 180);
+	let stretch = 1;
+	for (const piece of shipOutline(ship.seed)) {
+		for (const [x, y] of piece.points) {
+			stretch = Math.max(stretch, Math.hypot(1, x * span, y * span));
+		}
+	}
+	return (STAR_RADIUS - STAR_MARGIN) / stretch;
+}
+
 /** Shader time wraps every 10 minutes: one invisible seam, and small floats on mediump GPUs. */
 export function wrapTime(seconds: number): number {
 	return seconds % 600;
@@ -263,7 +283,7 @@ function buildShips(scene: Scene, plan: BattlePlan): Mesh | null {
 		indices: number[] = [];
 	for (const [rank, ship] of plan.ships.entries()) {
 		const d = ship.direction;
-		const shell = shipRadius(rank, plan.ships.length);
+		const shell = Math.min(shipRadius(rank, plan.ships.length), fitShell(ship));
 		const [right, up] = tangents(d);
 		const c = Math.cos(ship.roll),
 			s = Math.sin(ship.roll);

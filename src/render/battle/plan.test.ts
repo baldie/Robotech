@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { createIntro, introCamera } from '../../core/intro/launch';
+import { createIntro, introCamera, SEAT } from '../../core/intro/launch';
 import {
 	BATTLE_CENTRE,
 	BATTLE_LIGHT,
@@ -180,10 +180,15 @@ describe('framing (#126: the two cinematic moments)', () => {
 	];
 	const opening = toward.map((x) => x / length(toward)) as unknown as Vec3;
 	/**
-	 * The chase seat during the takeoff: down the deck along +X, looking 8 m
-	 * down onto the fighter from 32 m behind it (src/core/intro/launch.ts).
+	 * The chase seat during the takeoff: behind the fighter on the deck (nose
+	 * along +X), looking down onto it from SEAT's height (src/core/intro/launch.ts).
 	 */
-	const seat: Vec3 = [32 / Math.hypot(32, 8), -8 / Math.hypot(32, 8), 0];
+	const back: Vec3 = [
+		-Math.cos(SEAT.azimuth) * SEAT.radius,
+		-SEAT.height,
+		-Math.sin(SEAT.azimuth) * SEAT.radius
+	];
+	const seat = back.map((x) => x / length(back)) as unknown as Vec3;
 
 	for (const id of ['c', 'd'] as const) {
 		const plan = generateBattle(LOOKS[id]);
