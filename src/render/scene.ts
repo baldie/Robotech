@@ -11,6 +11,8 @@ import { createLoadProgress, expectedBytes } from './loadProgress';
 import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
 import { createBattle } from './battle';
+import { createMotes, NO_MOTES, type Motes } from './motes';
+import { pickMotes } from '../core/motes/field';
 import { pickBattle } from './battle/plan';
 import { isLowPower } from './devices/phone';
 import { createStars } from './sky';
@@ -33,13 +35,15 @@ import { CAMERA_NEAR, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
 export interface GameScene {
 	readonly scene: Scene;
 	readonly mission: MissionView;
+	/** Speed motes (#154): main.ts hands them the game's dt and its resets. */
+	readonly motes: Pick<Motes, 'frame'>;
 	/** `thrust` is the fighter's engine demand, 0-1 (core/exhaust thrustTarget). */
 	render(pose: FlightState, chase: ChaseView, thrust: number): void;
 }
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer. */
 	readonly lowPower?: boolean;
@@ -137,6 +141,9 @@ export async function createScene(
 	// Bake the sky while the models download: it is synchronous main-thread work.
 	createStars(scene);
 	createBattle(scene, pickBattle(search));
+	// Speed motes (#154; `?motes=a|b|off`).
+	const moteLook = pickMotes(search);
+	const motes = moteLook ? createMotes(scene, camera, moteLook, { lowPower }) : NO_MOTES;
 	const results = await loading;
 	const loaded = (id: string) => results[models.indexOf(id)]!;
 	const craft = CRAFTS[PLAYER_CRAFT];
@@ -177,6 +184,7 @@ export async function createScene(
 	return {
 		scene,
 		mission,
+		motes,
 		render(pose, chase, thrust) {
 			burner?.drive(thrust, engine.getDeltaTime());
 			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);
