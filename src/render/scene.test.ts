@@ -23,6 +23,12 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 	ImportMeshAsync: async (url: string, scene: Scene) => {
 		await loader.files?.(scene, url);
 		return { meshes: [new Mesh(url, scene)] };
+	},
+	// The battle's flagship (#155): an empty container unless a test holds it back.
+	LoadAssetContainerAsync: async (url: string, scene: Scene) => {
+		await loader.files?.(scene, url);
+		const { AssetContainer } = await import('@babylonjs/core/assetContainer');
+		return new AssetContainer(scene);
 	}
 }));
 /** Set by a test to make the Earth's maps never arrive. */
@@ -207,6 +213,24 @@ describe('createScene', () => {
 		game.mission.update(idle, idle, 0);
 		await game.mission.loaded;
 		expect(names()).toContain('/assets/meltrandi/slice/scene.gltf');
+		game.scene.dispose();
+	});
+});
+
+describe('the battle hulls (#155 review)', () => {
+	it('does not hold the first frame for the 3D hulls: the silhouettes stand in', async () => {
+		// A stalled flagship request must not freeze boot. Earlier tests' scenes
+		// may still raise the capture's flag as they settle: let them, then clear it.
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		delete (globalThis as SettledTarget)[BACKDROP_SETTLED];
+		loader.files = (_scene, url) =>
+			url.includes('/flagship/') ? new Promise(() => {}) : Promise.resolve();
+		const game = await createScene(engine);
+		expect(game.scene.meshes.some((mesh) => mesh.name === 'battle ships')).toBe(true);
+		expect(game.scene.meshes.some((mesh) => mesh.name.startsWith('battle hull'))).toBe(false);
+		// The capture's flag waits for the hulls too.
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		expect((globalThis as SettledTarget)[BACKDROP_SETTLED]).toBeFalsy();
 		game.scene.dispose();
 	});
 });

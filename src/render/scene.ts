@@ -10,7 +10,8 @@ import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
 import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
-import { createBattle } from './battle';
+import { loadBattle } from './battle';
+import { pickHulls } from './battle/fleet';
 import { createMotes, NO_MOTES, type Motes } from './motes';
 import { pickMotes } from '../core/motes/field';
 import { pickBattle } from './battle/plan';
@@ -46,7 +47,7 @@ export interface GameScene {
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`, `?hulls=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer. */
 	readonly lowPower?: boolean;
@@ -143,11 +144,14 @@ export async function createScene(
 	).finally(uncount);
 	// Bake the sky while the models download: it is synchronous main-thread work.
 	createStars(scene);
-	createBattle(scene, pickBattle(search));
+	// The battle's silhouettes now; its 3D hulls (#155; `?hulls=flat` for none)
+	// swap in when the flagship arrives. The first frame never waits for them.
+	const battle = loadBattle(scene, pickBattle(search), { hulls: pickHulls(search), lowPower });
 	// Earth behind the SDF-1 (#153; `?earth=off` for none). Its maps pop in when
 	// they arrive: the game never waits on a decorative load (settle.ts).
 	const earth = createEarth(scene, pickEarth(search), { lowPower });
-	void announceSettled([earth?.ready]);
+	// Decorative loads the capture waits for, and play never does (settle.ts).
+	void announceSettled([earth?.ready, battle.hulls]);
 	// Speed motes (#154; `?motes=a|b|off`).
 	const moteLook = pickMotes(search);
 	const motes = moteLook ? createMotes(scene, camera, moteLook, { lowPower }) : NO_MOTES;

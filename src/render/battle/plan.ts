@@ -237,6 +237,8 @@ export interface ShipSpec {
 	readonly haze: number;
 	/** Seed for its outline. */
 	readonly seed: number;
+	/** The front's hand-placed hero (BattleFront.hero), drawn at full detail (#155). */
+	readonly hero?: boolean;
 }
 
 export interface TracerSpec {
@@ -334,7 +336,8 @@ function generateFront(front: BattleFront, rnd: () => number): BattlePlan {
 			size: hero.size,
 			roll: hero.roll,
 			haze: HERO_HAZE,
-			seed: Math.floor(rnd() * 0xffffffff)
+			seed: Math.floor(rnd() * 0xffffffff),
+			hero: true
 		});
 	}
 

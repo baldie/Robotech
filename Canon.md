@@ -179,15 +179,43 @@ What the battle backdrop (#60, #126; `src/render/battle/`) depicts.
   Use 2,300 m. A 1.5 km figure for it circulates; neither source supports it.
 - **Who fights:** Zentraedi warships against the SDF-1 and the RDF (Factions,
   above). [solid]
-- **Hull colour: not documented** by either source. The game's olive-slate is
-  a taste guess from memory of the animation. [unverified]
+- **Zentraedi Flagship: 4,024 m long.** Robotech's database lists the
+  *Zentraedi Flagship* (alias *Nupetiet Vergnitzs*) at 4,024 × 601 × 653 m
+  (L × W × H) and 170,000,000 t, with a crew of 3,100 plus 4,000 pilots and
+  8,000 troops. It calls the class the flagship of the Zentraedi armada,
+  built for command and control, and names Breetai's ship as the one that
+  mattered most to Earth: it served briefly as Earth's flagship before the
+  SDF-3. Armament: six main particle cannon (four at the nose corners, two on
+  the upper forward hull), about 200 beam turrets, torpedo tubes and missile
+  turrets. Source: <https://robotech.com/roboverse/mecha/zentraedi-flagship>
+  [solid]. The Macross Compendium gives about 4000 × 600 × 620 m and the same
+  170,000,000 t: <https://macross.anime.net/mecha/zentradi/ships/nupetiet_vergnitzs/index.html>
+  [solid, agrees within 5%]. Use 4,024 m.
+- **Flagship appearance:** the database's own views show a long, slender,
+  rounded hull, several times longer than it is deep, its skin lumpy and
+  pitted rather than flat-plated; a screen capture there shows a grey-green
+  hull with a band of blue light and amber lights along its underside. [solid
+  for the outline; colour from one capture] A fan reference says the main gun
+  fires with the hull's two sections separated horizontally, and that Zentraedi
+  capital-ship armour is generally dark green:
+  <https://www.oocities.org/tokyo/harbor/6827/CapitalShips.htm> [unverified].
+- **Hull colour: not documented** in words by either primary source. The
+  game's grey-green is a taste guess from the database capture above.
+  [unverified]
 
-In this game the backdrop's cruisers are flat silhouettes of no one class, and
-nothing the player sees names them. Their angular sizes are consistent with
-destroyer-class ships kilometres away: a 2.3 km hull spans 26 degrees from about
-5 km off, the largest the game draws one. Call
-them Zentraedi warships, destroyers or cruisers; never use a Macross-only name
-in player-facing text.
+The game's backdrop warships (#155) are an **original model** in the
+Zentraedi idiom, built at the flagship's 4,024 m by `tools/flagship/` (no
+drawing or third-party model was copied): a long organic hull with a split
+prow, a ventral keel, a dorsal command tower, swept fins and an engine
+cluster, painted grey-green with amber window rows and blue strip lights. It
+is about 4,024 × 570 × 710 m, a little deeper than the canon ship. It stands
+for the fleet as a whole, so the smaller, more distant ships are the same
+hull drawn smaller. `?hulls=flat` keeps the flat silhouettes of no one class
+that came before it. Nothing the player sees names them. A 2.3 km destroyer
+spans 26 degrees from about 5 km off; the hero hulls (24-38 degrees) read as
+the 4 km flagship 7-12 km away. Every ship in the battle is this one hull,
+so call them Zentraedi warships, not any one named ship: no ship there is
+Breetai's. Never use a Macross-only name in player-facing text.
 
 ### Exhaust and thrusters
 

@@ -15,10 +15,12 @@ import { CRAFTS, PLAYER_CRAFT } from '../core/craft';
 export const CARRIER_MODEL = 'sdf1';
 /** Loaded by `createScene` before the first frame: the player's craft and the carrier. */
 export const GAME_MODELS: readonly string[] = [CRAFTS[PLAYER_CRAFT].model, CARRIER_MODEL];
+/** The backdrop battle's Zentraedi flagship (#155), loaded by src/render/battle. */
+export const FLEET_MODEL = 'flagship';
 export const GAME_VARIANT = 'slice';
-/** Everything a player's browser can load: the scene's models and every craft's. */
+/** Everything a player's browser can load: the scene's models, every craft's and the fleet's. */
 export const LOADED_MODELS: readonly string[] = [
-	...new Set([...GAME_MODELS, ...Object.values(CRAFTS).map((craft) => craft.model)])
+	...new Set([...GAME_MODELS, ...Object.values(CRAFTS).map((craft) => craft.model), FLEET_MODEL])
 ];
 
 export function modelRoot(id: string): string {
