@@ -11,7 +11,7 @@
  * open every run; with ?intro=0 the run starts in free flight where the game
  * spawns. Either way this machine starts at free flight.
  */
-import { rotateVector, type Quat, type Vec3 } from '../flight/model';
+import { EPSILON_MS, add, clamp, cross, rotateVector, scale, type Quat, type Vec3 } from '../math';
 import { shipLength } from '../sdf1';
 import { SDF1_BREACH, SDF1_HULL, crossedPortal } from './breach';
 import { buildPath, pointAt, tangentAt, type Path } from './path';
@@ -84,9 +84,6 @@ export function createMission(): MissionState {
 	};
 }
 
-const EPSILON_MS = 1e-6;
-const add = (a: Vec3, b: Vec3): Vec3 => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z });
-const scale = (a: Vec3, k: number): Vec3 => ({ x: a.x * k, y: a.y * k, z: a.z * k });
 const distance = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 /** Quaternion that turns +Z onto `forward`, keeping +Y as close to world up as it can. */
@@ -99,7 +96,7 @@ export function lookRotation(forward: Vec3): Quat {
 		rl = 1;
 	}
 	r = { x: r.x / rl, y: 0, z: r.z / rl };
-	const u = { x: f.y * r.z - f.z * r.y, y: f.z * r.x - f.x * r.z, z: f.x * r.y - f.y * r.x };
+	const u = cross(f, r);
 	// Columns r, u, f form the rotation matrix.
 	const m00 = r.x,
 		m01 = u.x,
@@ -300,10 +297,7 @@ export function stepMission(
 			const path = state.path!;
 			const gap = distance(player.position, state.intruder!.position);
 			const full = tuning.waitDistance / 2;
-			const pace = Math.max(
-				0,
-				Math.min(1, (tuning.waitDistance - gap) / (tuning.waitDistance - full))
-			);
+			const pace = clamp((tuning.waitDistance - gap) / (tuning.waitDistance - full), 0, 1);
 			if (pace === 0) return base;
 			const travelled = Math.min(state.travelled + stride * pace, path.total);
 			const next = { ...base, travelled, intruder: place(path, travelled, true) };
@@ -336,10 +330,9 @@ export interface EndingVisual {
 
 /** Beat 7's ending, by time since the player crossed the portal. Taste call: timings. */
 export function endingVisual(msSinceEnd: number): EndingVisual {
-	const clamp = (v: number) => Math.max(0, Math.min(1, v));
 	return {
-		flash: msSinceEnd < 60 ? 1 : clamp(1 - (msSinceEnd - 60) / 240),
-		black: clamp((msSinceEnd - 120) / 300),
+		flash: msSinceEnd < 60 ? 1 : clamp(1 - (msSinceEnd - 60) / 240, 0, 1),
+		black: clamp((msSinceEnd - 120) / 300, 0, 1),
 		prompt: msSinceEnd >= 1200
 	};
 }

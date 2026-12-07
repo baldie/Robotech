@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Vec3 } from '../flight/model';
+import type { Vec3 } from '../math';
 import { QUADRONO_NOZZLES, VERITECH_NOZZLES, type Nozzle } from './nozzles';
 
 const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;

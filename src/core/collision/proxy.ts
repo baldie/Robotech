@@ -1,4 +1,4 @@
-import { rotateVector, type Quat, type Vec3 } from '../flight/model';
+import { rotateVector, type Quat, type Vec3 } from '../math';
 
 /** Overlaps shallower than this (metres) are rounding, not contact. */
 const SURFACE_EPSILON = 1e-6;
@@ -139,4 +139,43 @@ export function sweep(boxes: readonly Box[], from: Vec3, to: Vec3, radius: numbe
 		position: tidy(position),
 		normal: tidy({ x: pushed.x / length, y: pushed.y / length, z: pushed.z / length })
 	};
+}
+
+/** An axis-aligned box, world space. */
+export interface Bounds {
+	min: Vec3;
+	max: Vec3;
+}
+
+/** The axis-aligned box around every proxy. Proxies are fixed, so build it once. */
+export function bounds(boxes: readonly Box[]): Bounds {
+	const min = { x: Infinity, y: Infinity, z: Infinity };
+	const max = { x: -Infinity, y: -Infinity, z: -Infinity };
+	for (const b of boxes) {
+		// A box's reach along a world axis is the sum of its half-sizes projected onto it.
+		const ax = rotateVector(b.orientation, { x: b.half.x, y: 0, z: 0 });
+		const ay = rotateVector(b.orientation, { x: 0, y: b.half.y, z: 0 });
+		const az = rotateVector(b.orientation, { x: 0, y: 0, z: b.half.z });
+		for (const a of AXES) {
+			const reach = Math.abs(ax[a]) + Math.abs(ay[a]) + Math.abs(az[a]);
+			min[a] = Math.min(min[a], b.center[a] - reach);
+			max[a] = Math.max(max[a], b.center[a] + reach);
+		}
+	}
+	return { min, max };
+}
+
+/** Slack beyond the radius for the rounding of sweep's substeps, metres. */
+const CLEAR_MARGIN = 1;
+
+/**
+ * True when a sphere moving from `from` to `to` stays more than `radius` from
+ * the bounds the whole way, so `sweep` would find nothing. A cheap test to run
+ * first: far from the ship it saves every substep's allocations.
+ */
+export function clearOf(b: Bounds, from: Vec3, to: Vec3, radius: number): boolean {
+	const pad = radius + CLEAR_MARGIN;
+	return AXES.some(
+		(a) => Math.max(from[a], to[a]) < b.min[a] - pad || Math.min(from[a], to[a]) > b.max[a] + pad
+	);
 }
