@@ -1,4 +1,4 @@
-import type { Quat, Vec3 } from './flight/model';
+import type { Quat, Vec3 } from './math';
 
 /**
  * The SDF-1 flies at five times its canon size: about 6 km standing, against

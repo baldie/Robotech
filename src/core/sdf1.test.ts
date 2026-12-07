@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rotateVector } from './flight/model';
+import { rotateVector } from './math';
 import { SDF1_BREACH } from './mission/breach';
 import { SPAWN_POSITION, pickSpawn } from './sdf1';
 

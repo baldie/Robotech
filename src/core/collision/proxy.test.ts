@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
-import { box, pushOut, sweep, type Box } from './proxy';
+import { rotateVector } from '../math';
+import { bounds, box, clearOf, pushOut, sweep, type Box } from './proxy';
 
 const cube = box({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 });
 const RADIUS = 2;
@@ -115,5 +116,65 @@ describe('sweeping a sphere along a step', () => {
 		const result = sweep([cube], { x: 0, y: 0, z: 20 }, { x: 5, y: 0, z: 20 }, RADIUS);
 		expect(result.normal).toBeNull();
 		expect(result.position).toEqual({ x: 5, y: 0, z: 20 });
+	});
+});
+
+describe('the union bounds early-out', () => {
+	const tilted = box(
+		{ x: 40, y: -10, z: 5 },
+		{ x: 6, y: 2, z: 9 },
+		{ x: 0.2, y: 0.4, z: -0.1, w: Math.sqrt(1 - 0.04 - 0.16 - 0.01) }
+	);
+	const boxes = [cube, tilted];
+
+	it('holds every corner of every box', () => {
+		const b = bounds(boxes);
+		for (const p of boxes) {
+			for (const sx of [-1, 1])
+				for (const sy of [-1, 1])
+					for (const sz of [-1, 1]) {
+						const c = rotateVector(p.orientation, {
+							x: sx * p.half.x,
+							y: sy * p.half.y,
+							z: sz * p.half.z
+						});
+						for (const a of ['x', 'y', 'z'] as const) {
+							expect(p.center[a] + c[a]).toBeGreaterThanOrEqual(b.min[a] - 1e-9);
+							expect(p.center[a] + c[a]).toBeLessThanOrEqual(b.max[a] + 1e-9);
+						}
+					}
+		}
+	});
+
+	it('only skips steps that the full sweep finds clear', () => {
+		const b = bounds(boxes);
+		let seed = 7;
+		const random = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1;
+		let skipped = 0;
+		for (let i = 0; i < 4000; i++) {
+			const from = { x: 30 + random() * 40, y: random() * 40, z: random() * 40 };
+			const to = {
+				x: from.x + random() * 10,
+				y: from.y + random() * 10,
+				z: from.z + random() * 10
+			};
+			if (!clearOf(b, from, to, RADIUS)) continue;
+			skipped++;
+			const result = sweep(boxes, from, to, RADIUS);
+			expect(result.normal).toBeNull();
+			expect(result.position).toBe(to);
+		}
+		// The sample must exercise both sides of the test.
+		expect(skipped).toBeGreaterThan(200);
+		expect(skipped).toBeLessThan(3800);
+	});
+
+	it('does not skip a step that grazes a box', () => {
+		expect(clearOf(bounds([cube]), { x: 0, y: 0, z: 12.5 }, { x: 8, y: 0, z: 11.5 }, RADIUS)).toBe(
+			false
+		);
+		expect(clearOf(bounds([cube]), { x: 0, y: 0, z: 40 }, { x: 0, y: 0, z: 30 }, RADIUS)).toBe(
+			true
+		);
 	});
 });

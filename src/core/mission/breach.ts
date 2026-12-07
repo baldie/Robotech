@@ -1,4 +1,4 @@
-import type { Vec3 } from '../flight/model';
+import { cross, dot, type Vec3 } from '../math';
 import { shipLength, shipPoint } from '../sdf1';
 
 /**
@@ -50,8 +50,6 @@ export const SDF1_HULL = {
 	max: shipPoint({ x: -47.4, y: 605, z: 245.1 })
 } as const;
 
-const dot = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
-
 /** True when the step from `from` to `to` passes inward through the opening. */
 export function crossedPortal(breach: Breach, from: Vec3, to: Vec3): boolean {
 	const { center: c, normal: n, up } = breach;
@@ -64,11 +62,7 @@ export function crossedPortal(breach: Breach, from: Vec3, to: Vec3): boolean {
 		y: from.y + (to.y - from.y) * t - c.y,
 		z: from.z + (to.z - from.z) * t - c.z
 	};
-	const side = {
-		x: n.y * up.z - n.z * up.y,
-		y: n.z * up.x - n.x * up.z,
-		z: n.x * up.y - n.y * up.x
-	};
+	const side = cross(n, up);
 	return (
 		Math.abs(dot(hit, up)) <= breach.halfHeight && Math.abs(dot(hit, side)) <= breach.halfWidth
 	);

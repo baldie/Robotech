@@ -12,6 +12,7 @@
  *
  * Engine-free: the DOM wiring is `src/render/devices/flightInput.ts`.
  */
+import { clamp } from '../math';
 
 export type TouchScheme = 'tilt' | 'drag';
 
@@ -59,13 +60,12 @@ export interface ScreenAttitude {
 }
 
 const deg = Math.PI / 180;
-const clamp = (value: number) => Math.max(-1, Math.min(1, value));
 
 /** A dead-zoned, rescaled and clamped axis. Exactly 0 inside the deadzone. */
 function axis(value: number, deadzone: number, full: number) {
 	const size = Math.abs(value);
 	if (size <= deadzone) return 0;
-	return clamp((Math.sign(value) * (size - deadzone)) / (full - deadzone));
+	return clamp((Math.sign(value) * (size - deadzone)) / (full - deadzone), -1, 1);
 }
 
 /**
@@ -84,7 +84,7 @@ export function screenAttitude({ beta, gamma }: Attitude, screenAngle: number): 
 	const uz = Math.cos(g) * Math.cos(b);
 	const sx = ux * Math.cos(a) - uy * Math.sin(a);
 	const sy = ux * Math.sin(a) + uy * Math.cos(a);
-	return { pitch: Math.atan2(sy, uz), bank: Math.asin(Math.max(-1, Math.min(1, -sx))) };
+	return { pitch: Math.atan2(sy, uz), bank: Math.asin(clamp(-sx, -1, 1)) };
 }
 
 function wrap(angle: number) {
@@ -149,7 +149,7 @@ export function touchCommands(input: TouchInput, tuning: TouchTuning): TouchComm
 			yaw: input.tilt.yaw,
 			roll: 0,
 			boost: fingers.length === 1,
-			throttleRate: brake ? -1 : clamp((0.5 - input.throttle) * tuning.cruiseReturn)
+			throttleRate: brake ? -1 : clamp((0.5 - input.throttle) * tuning.cruiseReturn, -1, 1)
 		};
 	}
 	const steer = fingers.find((f) => f.role === 'steer');

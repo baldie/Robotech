@@ -4,9 +4,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { createScene } from './scene';
 import { createMission } from '../core/mission/sequencer';
 import { BACKDROP_GROUP, WORLD_GROUP } from './groups';
+import { CRAFTS, INTRUDER_CRAFT, PLAYER_CRAFT, type CraftId } from '../core/craft';
+import { LOADED_MODELS, modelRoot } from './gameAssets';
 
 // NullEngine has neither a GPU cube texture nor a browser asset transport.
 vi.mock('./cube', () => ({ bakeCube: () => ({ isReady: () => true }) }));
@@ -162,6 +165,36 @@ describe('createScene', () => {
 		game.mission.update(idle, idle, 0);
 		await game.mission.loaded;
 		expect(names()).toContain('/assets/meltrandi/slice/scene.gltf');
+		game.scene.dispose();
+	});
+});
+
+describe('the craft table (#152)', () => {
+	it('lists every craft model among the models a browser can load', () => {
+		for (const craft of Object.values(CRAFTS)) expect(LOADED_MODELS).toContain(craft.model);
+	});
+
+	it('hangs each craft model off a node turned by its alignment, and its plumes off the pivot', async () => {
+		const game = await createScene(engine);
+		game.mission.update(createMission(), createMission(), 0);
+		await game.mission.loaded;
+		const check = (id: CraftId) => {
+			const craft = CRAFTS[id];
+			const model = game.scene.getMeshByName(`${modelRoot(craft.model)}scene.gltf`)!;
+			const plumes = game.scene.getMeshByName(`${id} afterburners`)!;
+			expect(model, id).toBeTruthy();
+			expect(plumes.parent, id).toBe(model.parent!.parent);
+			const q = (model.parent as TransformNode).rotationQuaternion!;
+			expect([q.x, q.y, q.z, q.w], id).toEqual([
+				craft.alignment.x,
+				craft.alignment.y,
+				craft.alignment.z,
+				craft.alignment.w
+			]);
+			expect(plumes.getTotalVertices(), id).toBeGreaterThan(0);
+		};
+		check(PLAYER_CRAFT);
+		check(INTRUDER_CRAFT);
 		game.scene.dispose();
 	});
 });
