@@ -8,10 +8,10 @@
 //   npm run audio:check              serves ./dist on a free port (run `npm run build` first)
 //   npm run audio:check -- <url>     checks a running build
 import { readFile } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
-import { extname, join, normalize, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium, type BrowserContext, type Page } from 'playwright';
+import { serveDir } from '../visual/serve.ts';
 import { CHROMIUM_ARGS } from './boot-check.ts';
 import {
 	judgeAudio,
@@ -20,6 +20,7 @@ import {
 	type Level,
 	type Phase
 } from './audio-judge.ts';
+import { passIntro, waitForFrames } from './frames.ts';
 
 const loopsFile = resolve(import.meta.dirname, '../../assets/audio/sfx/loops.json');
 /** Spool (0.18 s) and parameter glide, three times over, with room for a slow software renderer. */
@@ -225,58 +226,11 @@ export async function audioCheck(page: Page): Promise<AudioResult> {
 		: { ok: true, ms, notes, measurements };
 }
 
-const TYPES: Record<string, string> = {
-	'.html': 'text/html',
-	'.js': 'text/javascript',
-	'.css': 'text/css',
-	'.json': 'application/json',
-	'.wasm': 'application/wasm',
-	'.ogg': 'audio/ogg',
-	'.m4a': 'audio/mp4'
-};
-
-/** Serves `root` on a port the OS picks, so parallel agents never collide on 4173. */
-export function serveDir(root: string): Promise<{ url: string; server: Server }> {
-	const server = createServer((req, res) => {
-		const path = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname);
-		const file = join(root, normalize(path.endsWith('/') ? path + 'index.html' : path));
-		if (!file.startsWith(root)) {
-			res.writeHead(403).end();
-			return;
-		}
-		readFile(file).then(
-			(body) =>
-				res
-					.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
-					.end(body),
-			() => res.writeHead(404).end()
-		);
-	});
-	return new Promise((done) =>
-		server.listen(0, '127.0.0.1', () => {
-			const address = server.address();
-			const port = typeof address === 'object' && address ? address.port : 0;
-			done({ url: `http://127.0.0.1:${port}/`, server });
-		})
-	);
-}
-
 /** Loads `url`, waits for the game to draw, launches with one press and waits for free flight. */
 export async function launch(page: Page, url: string): Promise<void> {
 	await page.goto(url, { waitUntil: 'load' });
-	await page.waitForFunction(
-		'globalThis.__robotechReady === true && globalThis.__robotechFrames >= 30',
-		null,
-		{
-			timeout: 120_000
-		}
-	);
-	if ((await page.locator('#intro').count()) > 0) {
-		await page.keyboard.press('Space');
-		await page.waitForFunction("document.body.dataset.intro === 'flight'", null, {
-			timeout: 60_000
-		});
-	}
+	const failed = (await waitForFrames(page, 30, 120_000)) ?? (await passIntro(page));
+	if (failed) throw new Error(failed);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -296,7 +250,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		result = { ok: false, reason: (e as Error).message.split('\n')[0]!, problems: [] };
 	} finally {
 		await browser.close();
-		served?.server.close();
+		await served?.close();
 	}
 	console.log(JSON.stringify(result, null, 2));
 	process.exit(result.ok ? 0 : 1);

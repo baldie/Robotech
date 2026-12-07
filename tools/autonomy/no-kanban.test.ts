@@ -9,7 +9,7 @@ const HISTORICAL = [
 	/^docs\/superpowers\/specs\//,
 	/^Artifacts\//,
 	/^Decisions\//,
-	/^tools\/autonomy\// // the migration tool names the old file
+	/^tools\/autonomy\/no-kanban\.test\.ts$/ // this test names what it guards against
 ];
 
 describe('the retired kanban board', () => {
