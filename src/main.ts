@@ -33,6 +33,7 @@ import { createTargetMarker } from './ui/hud/targetMarker';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { mountFps } from './ui/hud/fps';
+import { mountHandover } from './ui/hud/handover';
 import { createPadReplay } from './ui/hud/replay';
 import { introCamera, introEnabled, pickIntroTuning } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
@@ -57,6 +58,8 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const instruments = mountInstruments(document);
 const fps = mountFps(document, location.search);
+// The handover from the catapult to free flight (#180); ?cue= picks the cue.
+const handover = mountHandover(document, location.search);
 // Touch flight (#76): tilt steers by default on phones and tablets, the
 // touch-first devices isPhone() matches (#182), and drag elsewhere;
 // the menu's switch stores the player's pick, and ?touch=tilt|drag forces it.
@@ -151,6 +154,7 @@ function reset() {
 	accumulator = createAccumulator();
 	input.reset();
 	graze.reset();
+	handover.reset();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
 	soundtrack.restart();
 	discardDelta = true;
@@ -224,8 +228,12 @@ engine.runRenderLoop(() => {
 		const step = stepRun(run, runInput, rules);
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
 		if (catapultFired(run, step.run)) engineSound.catapult();
-		// Control is the player's now: tilt's neutral is how they hold the device (#182).
-		if (controlHandedOver(run, step.run)) input.recentre();
+		// Control is the player's now: tilt's neutral is how they hold the device
+		// (#182), and the HUD calls it (#180).
+		if (controlHandedOver(run, step.run)) {
+			input.recentre();
+			handover.handedOver();
+		}
 		run = step.run;
 		if (step.contact) graze.contact(step.contact);
 	}
@@ -238,6 +246,7 @@ engine.runRenderLoop(() => {
 		chaseCamera(pose, camera, dt, flightTuning.lag);
 	lean = stepLean(lean, run.roll, dt);
 	if (run.intro) overlay!.update(run.intro.phase, input.device);
+	handover.frame(dt);
 	game.mission.update(run.missionBefore, run.mission, alpha);
 	const thrust = runThrust(run, input.throttle);
 	engineSound.update(thrust, dt);
