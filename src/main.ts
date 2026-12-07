@@ -23,6 +23,7 @@ import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
+import { intruderVoice, pickRolloff } from './core/audio/intruder';
 import { createReadySignal } from './ui/ready';
 import { defaultMissionTuning } from './core/mission/sequencer';
 import { createTargetMarker } from './ui/hud/targetMarker';
@@ -61,6 +62,8 @@ const input = createFlightInput(canvas, {
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(location.search);
 const engineSound = createEngineAudio(location.search);
+// ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
+const intruderRolloff = pickRolloff(location.search);
 const playMusic = startMusic(music, { onLaunch: intro, sfx: engineSound });
 // A click on the overlay moves focus to <body>; flight keys listen on the
 // canvas, so hand focus back as the craft launches (#66 review).
@@ -212,6 +215,10 @@ engine.runRenderLoop(() => {
 	game.mission.update(run.missionBefore, run.mission, alpha);
 	const thrust = runThrust(run, input.throttle);
 	engineSound.update(thrust, dt);
+	// Heard from the camera, where the player's eye is (#145).
+	engineSound.intruder(
+		intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
+	);
 	game.render(
 		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
 		graze.frame(camera, dt),

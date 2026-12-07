@@ -50,7 +50,12 @@ export function engineMix(thrust: number, level = 1): EngineMix {
 
 /** Reads `engine=off` (no engine sound, null) or `engine=<dB>` (a trim); anything else is unity. */
 export function pickEngineLevel(search: string): number | null {
-	const value = new URLSearchParams(search).get('engine')?.trim().toLowerCase();
+	return pickLevel(search, 'engine');
+}
+
+/** Reads `<key>=off` (null) or `<key>=<dB>` (a linear trim); anything else is unity. */
+export function pickLevel(search: string, key: string): number | null {
+	const value = new URLSearchParams(search).get(key)?.trim().toLowerCase();
 	if (value === 'off') return null;
 	const db = value ? Number(value) : NaN;
 	return Number.isFinite(db) ? 10 ** (db / 20) : 1;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { judgeAudio, type AudioMeasurements, type Phase } from './audio-judge';
+import { intruderUrl, judgeAudio, type AudioMeasurements, type Phase } from './audio-judge';
 
 const params = (jetGain: number, jetRate: number, burnerGain = 0, master = 1) => ({
 	master,
@@ -116,5 +116,68 @@ describe('judgeAudio', () => {
 		expect(problems).toContainEqual(
 			expect.stringMatching(/^afterburner_loop.ogg is 1.500 s, shorter/)
 		);
+	});
+
+	it('judges the intruder (#145) when it was listened for: it must sound, and not clip', () => {
+		// Taken with ?engine=off: the intruder alone on the bus.
+		const heard: Phase = {
+			level: { rms: 0.05, peak: 0.2, finite: true },
+			params: { ...params(0, 0), intruderGain: 0.1, intruderPan: 0.2 }
+		};
+		expect(judgeAudio({ ...measured, intruder: heard }).problems).toEqual([]);
+		expect(judgeAudio({ ...measured, intruder: null }).problems).toContainEqual(
+			expect.stringMatching(/intruder.*never/i)
+		);
+		const clipped = { ...heard, level: { ...heard.level, peak: 1.2 } };
+		expect(judgeAudio({ ...measured, intruder: clipped }).problems).toContainEqual(
+			expect.stringMatching(/^intruder: clips/)
+		);
+		const nan = { ...heard, level: { ...heard.level, finite: false } };
+		expect(judgeAudio({ ...measured, intruder: nan }).problems).toContainEqual(
+			expect.stringMatching(/^intruder: .*NaN/)
+		);
+	});
+
+	it('fails an intruder reading the engine could have made: it must be heard alone', () => {
+		// The engine's own idle level, with the intruder's gain up but its loop silent.
+		const engineOnly: Phase = {
+			level: measured.idle.level,
+			params: { ...measured.idle.params!, intruderGain: 0.1, intruderPan: 0 }
+		};
+		expect(judgeAudio({ ...measured, intruder: engineOnly }).problems).toContainEqual(
+			expect.stringMatching(/^intruder: .*engine/)
+		);
+	});
+
+	it('fails an intruder whose gain is up but whose loop is silent on the bus', () => {
+		const cut: Phase = {
+			level: { rms: 0, peak: 0, finite: true },
+			params: { ...params(0, 0), intruderGain: 0.1, intruderPan: 0 }
+		};
+		expect(judgeAudio({ ...measured, intruder: cut }).problems).toContainEqual(
+			expect.stringMatching(/^intruder: silent/)
+		);
+	});
+
+	it('fails an intruder reading taken before its gain came up', () => {
+		const early: Phase = {
+			level: { rms: 0.05, peak: 0.2, finite: true },
+			params: { ...params(0, 0), intruderGain: 0, intruderPan: 0 }
+		};
+		expect(judgeAudio({ ...measured, intruder: early }).problems).toContainEqual(
+			expect.stringMatching(/^intruder: .*gain/)
+		);
+	});
+});
+
+describe('intruderUrl', () => {
+	it('loads the same build with the engine off, keeping the rest of the query', () => {
+		expect(intruderUrl('http://127.0.0.1:5000/')).toBe('http://127.0.0.1:5000/?engine=off');
+		expect(intruderUrl('http://h/?engine=-6&intro=1')).toBe('http://h/?engine=off&intro=1');
+	});
+
+	it('skips the intruder when the query turns it off', () => {
+		expect(intruderUrl('http://h/?intruder=off')).toBeNull();
+		expect(intruderUrl('http://h/?intruder=OFF')).toBeNull();
 	});
 });

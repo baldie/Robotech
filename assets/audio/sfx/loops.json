@@ -6,5 +6,9 @@
 	"afterburner_loop": {
 		"start": 0.1,
 		"end": 2.1
+	},
+	"meltrandi_flight_loop": {
+		"start": 0.1,
+		"end": 2.788
 	}
 }
