@@ -153,3 +153,22 @@ describe('the decoder urls the game configures', () => {
 		expect(JSON.stringify(DECODER_URLS)).not.toContain('babylonjs.com');
 	});
 });
+
+/**
+ * The SDF-1's window lights (#144, review of #149). 1007, 1008 and 1016 carry
+ * an emissive factor of 1 and an emissive map that is black but for the cyan
+ * bridge and sensor windows. Without the map the factor lights the whole
+ * part, and render/hull's applyHull zeroes it, so the windows go dark too.
+ */
+describe('the committed sdf1 slice', () => {
+	it('keeps the emissive maps that light the windows', async () => {
+		const path = join(REPO_ROOT, 'public/assets/sdf1/slice/scene.gltf');
+		const doc = JSON.parse(await readFile(path, 'utf8')) as {
+			materials: { name?: string; emissiveTexture?: { index: number } }[];
+		};
+		for (const name of ['1007', '1008', '1016']) {
+			const material = doc.materials.find((m) => m.name === name);
+			expect(material?.emissiveTexture, name).toBeDefined();
+		}
+	});
+});

@@ -111,7 +111,10 @@ export const MODELS: ModelConfig[] = [
 				maxTriangles: null,
 				pivot: 'centre',
 				maxTextureSize: 1024,
-				keepMaps: ['baseColor'],
+				// Emissive (#144): 1007, 1008 and 1016 carry an emissive factor of 1,
+				// and their maps are black but for the cyan bridge and sensor windows.
+				// Without the maps the factor lights the whole part.
+				keepMaps: ['baseColor', 'emissive'],
 				join: false,
 				bakePose: false,
 				// #17: geometry was 82% of this file uncompressed. Draco, not meshopt:
