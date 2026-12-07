@@ -48,7 +48,7 @@ export function createMissionView(
 	// hides it until the intruder shows.
 	const burner =
 		exhaust?.look &&
-		exhaust.craft(INTRUDER_CRAFT, align, craft.nozzles, exhaust.look[INTRUDER_CRAFT]);
+		exhaust.craft(INTRUDER_CRAFT, pivot, craft.nozzles, exhaust.look[INTRUDER_CRAFT]);
 	// The Queadluun-Rau (Canon.md), processed into public/assets as its craft's model.
 	// It is not needed until contact, so it stays out of the initial download:
 	// 3.1 MB that would otherwise sit between the click and the first frame.

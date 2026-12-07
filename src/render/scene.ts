@@ -142,13 +142,13 @@ export async function createScene(
 	const craft = CRAFTS[PLAYER_CRAFT];
 	const hero = loaded(craft.model);
 	const carrier = loaded(CARRIER_MODEL);
-	// The model and its plumes hang off one node that turns the model into flight.
+	// The model hangs off a node that turns it into flight; the plumes off the pivot.
 	const aircraftHeading = new TransformNode('Aircraft alignment', scene);
 	aircraftHeading.parent = fighter;
 	const { x, y, z, w } = craft.alignment;
 	aircraftHeading.rotationQuaternion = new Quaternion(x, y, z, w);
 	const burner = exhaust.look
-		? exhaust.craft(PLAYER_CRAFT, aircraftHeading, craft.nozzles, exhaust.look[PLAYER_CRAFT])
+		? exhaust.craft(PLAYER_CRAFT, fighter, craft.nozzles, exhaust.look[PLAYER_CRAFT])
 		: null;
 	if (shimmerAllowed({ lowPower, burners: !!exhaust.look, search })) {
 		createShimmer(scene, camera, exhaust.burners);

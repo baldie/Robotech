@@ -174,7 +174,7 @@ describe('the craft table (#152)', () => {
 		for (const craft of Object.values(CRAFTS)) expect(LOADED_MODELS).toContain(craft.model);
 	});
 
-	it('hangs each craft model and its plumes off one node turned by its alignment', async () => {
+	it('hangs each craft model off a node turned by its alignment, and its plumes off the pivot', async () => {
 		const game = await createScene(engine);
 		game.mission.update(createMission(), createMission(), 0);
 		await game.mission.loaded;
@@ -183,7 +183,7 @@ describe('the craft table (#152)', () => {
 			const model = game.scene.getMeshByName(`${modelRoot(craft.model)}scene.gltf`)!;
 			const plumes = game.scene.getMeshByName(`${id} afterburners`)!;
 			expect(model, id).toBeTruthy();
-			expect(plumes.parent, id).toBe(model.parent);
+			expect(plumes.parent, id).toBe(model.parent!.parent);
 			const q = (model.parent as TransformNode).rotationQuaternion!;
 			expect([q.x, q.y, q.z, q.w], id).toEqual([
 				craft.alignment.x,

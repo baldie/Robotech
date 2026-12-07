@@ -22,8 +22,6 @@ function mirrored(list: readonly Nozzle[]) {
 }
 
 const IDS = Object.keys(CRAFTS) as CraftId[];
-/** A nozzle as it flies: through the craft's alignment into the flight frame. */
-const flown = (id: CraftId, v: Vec3) => rotateVector(CRAFTS[id].alignment, v);
 
 it('flies the player and the intruder from the table', () => {
 	expect(IDS).toContain(PLAYER_CRAFT);
@@ -59,7 +57,7 @@ describe.each(IDS)('%s', (id) => {
 	it('come in left-right pairs', () => mirrored(list));
 });
 
-describe('Veritech nozzles (measured off public/assets/vermillion; checked in flight: nose +Z)', () => {
+describe('Veritech nozzles (measured off public/assets/vermillion; flight frame: nose +Z)', () => {
 	const nozzles = CRAFTS.veritech.nozzles;
 
 	it('puts the two main engines at the tail, firing aft', () => {
@@ -67,8 +65,8 @@ describe('Veritech nozzles (measured off public/assets/vermillion; checked in fl
 		expect(main).toHaveLength(2);
 		for (const n of main) {
 			// The model is 14.23 m long and centred, so the tail is at z = -7.1.
-			expect(flown('veritech', n.position).z).toBeLessThan(-6.5);
-			expect(flown('veritech', n.direction).z).toBeCloseTo(-1);
+			expect(n.position.z).toBeLessThan(-6.5);
+			expect(n.direction.z).toBeCloseTo(-1);
 		}
 	});
 
@@ -76,35 +74,40 @@ describe('Veritech nozzles (measured off public/assets/vermillion; checked in fl
 		const boost = nozzles.filter((n) => n.group === 'boost');
 		expect(boost).toHaveLength(2);
 		for (const n of boost) {
-			expect(flown('veritech', n.position).z).toBeGreaterThan(-4);
+			expect(n.position.z).toBeGreaterThan(-4);
 			expect(n.position.y).toBeGreaterThan(1);
 		}
 	});
 
-	it('turns half round exactly, so the flight frame is the measured one negated', () => {
-		for (const n of nozzles) {
-			const p = flown('veritech', n.position);
-			expect([p.x, p.y, p.z]).toEqual([-n.position.x, n.position.y, -n.position.z]);
-		}
+	it('turns the measurement half round exactly, adding no rounding', () => {
+		expect(nozzles.map((n) => [n.position.x, n.position.y, n.position.z])).toEqual([
+			[1.17, -0.94, -7.12],
+			[-1.17, -0.94, -7.12],
+			[1.23, 1.7, -3.2],
+			[-1.23, 1.7, -3.2]
+		]);
 	});
 });
 
 describe('Female Power Armor nozzles (measured off public/assets/meltrandi, upright, facing +Z)', () => {
 	const nozzles = CRAFTS.quadrono.nozzles;
+	const { x, y, z, w } = CRAFTS.quadrono.alignment;
+	/** Back from flight into the frame they were measured in. */
+	const measured = (v: Vec3) => rotateVector({ x: -x, y: -y, z: -z, w }, v);
 
 	it('has two main backpack nozzles behind the torso', () => {
 		const main = nozzles.filter((n) => n.group === 'main');
 		expect(main).toHaveLength(2);
-		for (const n of main) expect(n.position.z).toBeLessThan(-3);
+		for (const n of main) expect(measured(n.position).z).toBeLessThan(-3);
 	});
 
 	it('fires every nozzle mostly backward once pitched into flight', () => {
-		for (const n of nozzles) expect(flown('quadrono', n.direction).z).toBeLessThan(-0.7);
+		for (const n of nozzles) expect(n.direction.z).toBeLessThan(-0.7);
 	});
 
 	it('puts the leg verniers at the feet', () => {
 		const legs = nozzles.filter((n) => n.group === 'vernier');
 		expect(legs).toHaveLength(2);
-		for (const n of legs) expect(n.position.y).toBeLessThan(-7.5);
+		for (const n of legs) expect(measured(n.position).y).toBeLessThan(-7.5);
 	});
 });

@@ -4,7 +4,7 @@
  * Engine-free; src/render reads it. Adding a craft is one entry here plus its
  * processed asset under public/assets.
  */
-import { type Quat } from './math';
+import { rotateVector, type Quat } from './math';
 import { pair, unit, type Nozzle } from './exhaust/nozzles';
 import type { CraftPlume } from './exhaust/plume';
 
@@ -13,10 +13,10 @@ export interface Craft {
 	readonly model: string;
 	/**
 	 * Turns the model, as Babylon loads it, into the flight frame: nose +Z,
-	 * up +Y. The model and its plumes both hang off a node with this rotation.
+	 * up +Y. The model hangs off a node with this rotation under the craft's pivot.
 	 */
 	readonly alignment: Quat;
-	/** Exhaust nozzles, in the model's frame as loaded: before `alignment`. */
+	/** Exhaust nozzles in the flight frame; the plumes hang off the pivot itself. */
 	readonly nozzles: readonly Nozzle[];
 	/** How its exhaust looks (core/exhaust/plume.ts). */
 	readonly plume: CraftPlume;
@@ -26,6 +26,23 @@ export interface Craft {
 function pitch(degrees: number): Quat {
 	const half = (degrees * Math.PI) / 360;
 	return { x: Math.sin(half), y: 0, z: 0, w: Math.cos(half) };
+}
+
+/**
+ * Takes nozzles measured on the model as loaded and turns them into the flight
+ * frame by the craft's alignment. Plumes hang off the pivot, not the turned
+ * model, because the plume shader keys its flicker to each nozzle's local x.
+ */
+function craft(measured: Craft): Craft {
+	const turn = (v: Nozzle['position']) => rotateVector(measured.alignment, v);
+	return {
+		...measured,
+		nozzles: measured.nozzles.map((n) => ({
+			...n,
+			position: turn(n.position),
+			direction: turn(n.direction)
+		}))
+	};
 }
 
 /*
@@ -50,7 +67,7 @@ const TABLE = {
 	 *
 	 * It burns like the jet it is: a white-gold core with pale blue diamonds.
 	 */
-	veritech: {
+	veritech: craft({
 		model: 'vermillion',
 		alignment: { x: 0, y: 1, z: 0, w: 0 },
 		nozzles: [
@@ -65,7 +82,7 @@ const TABLE = {
 			length: 15,
 			width: 1.1
 		}
-	},
+	}),
 	/**
 	 * The Female Power Armor, the Queadluun-Rau of the Quadrono Battalion
 	 * (Canon.md; `public/assets/meltrandi`). As loaded it stands upright, facing
@@ -87,7 +104,7 @@ const TABLE = {
 	 * It is not a jet (Canon.md): its thrusters are drawn as short, wide, cool
 	 * flares with a single weak cell rather than a long diamond train.
 	 */
-	quadrono: {
+	quadrono: craft({
 		model: 'meltrandi',
 		alignment: pitch(70),
 		nozzles: [
@@ -102,7 +119,7 @@ const TABLE = {
 			length: 10,
 			width: 1.4
 		}
-	}
+	})
 } satisfies Record<string, Craft>;
 
 export type CraftId = keyof typeof TABLE;
