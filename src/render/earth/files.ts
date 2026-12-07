@@ -2,16 +2,20 @@
 // (tools/assets/earth.ts), so a renamed file or a moved window fails a test
 // rather than a load.
 //
-// Map resolution is a taste call on its own card (#170), behind `?earthres=`:
-//   2k  the whole globe at 2048 x 1024: the game before #170.
+// Map resolution is a taste call on its own card (#176), behind `?earthres=`.
+// Only the maps differ: the framing, haze and clouds of #170 hold at all three.
+//   2k  the whole globe at 2048 x 1024, the maps the game had before #170.
 //   4k  the whole globe at 4096 x 2048.
 //   8k  the 8K source, cut to the window the look can ever show. Earth's
 //       orientation is fixed (looks.ts earthFrame), so from low orbit only a
 //       cap 28 degrees round the facing point is ever on screen: the day map
 //       ships just that. The clouds drift in longitude, so they ship the cap's
-//       band of latitude, all the way round.
+//       band of latitude, all the way round. On WebGL2 the clouds go up as
+//       one byte a pixel (index.ts), which keeps that band to 14 MiB: as RGBA
+//       it was 57 (#175 review). A look with no window gets the 2K globe.
 // A low-power device (devices/phone.ts isLowPower) gets the 1K globe whatever
-// the switch says.
+// the switch says, and a GPU whose largest texture is smaller than the maps
+// steps down until they fit.
 import { horizonArc, type EarthId, type EarthLook } from './looks';
 
 /** Under public/assets, beside the models. */
@@ -25,6 +29,11 @@ export type EarthSize = (typeof EARTH_SIZES)[number];
 export const WINDOW_SOURCE_WIDTH = 8192;
 /** Looks the pipeline cuts an 8K window for. `b` sees half the globe, so a window saves little. */
 export const WINDOWED_LOOKS: readonly EarthId[] = ['a'];
+/**
+ * The width of the map the 8k option's cloud band is cut from. 4096 was tried
+ * (#175 review): a quarter of the memory again, but the clouds visibly soften.
+ */
+export const CLOUD_BAND_WIDTH = 8192;
 /** Degrees past the horizon a window reaches, so filtering never samples its edge. */
 export const WINDOW_MARGIN = 2;
 
@@ -94,15 +103,22 @@ export interface EarthFiles {
 	readonly dayRect: readonly [number, number, number, number];
 	/** Where the cloud map sits in latitude: v0, dv. It always runs the whole way round. */
 	readonly cloudBand: readonly [number, number];
+	/** The widest of the maps, in pixels: what the GPU's largest texture must hold. */
+	readonly widest: number;
 }
 
 const WHOLE = [0, 0, 1, 1] as const;
 
-/** The URLs, and where each map sits on the globe, for one device, resolution and look. */
+/**
+ * The URLs, and where each map sits on the globe, for one device, resolution
+ * and look. `maxTextureSize` is the GPU's (engine.getCaps()); past it the next
+ * resolution down is used, so a weak GPU gets softer maps rather than none.
+ */
 export function earthFiles(
 	lowPower: boolean,
 	res: EarthRes = DEFAULT_EARTH_RES,
 	look: EarthLook | null = null,
+	maxTextureSize = Infinity,
 	base = '/assets/'
 ): EarthFiles {
 	const dir = `${base}${EARTH_DIR}/`;
@@ -112,19 +128,31 @@ export function earthFiles(
 		clouds: `${dir}clouds-${size}.webp`,
 		lights,
 		dayRect: WHOLE,
-		cloudBand: [0, 1]
+		cloudBand: [0, 1],
+		widest: size
 	});
-	if (lowPower) return globe(1024);
-	if (res === '2k') return globe(2048);
-	const window =
-		look && WINDOWED_LOOKS.includes(look.id) ? mapWindow(look, WINDOW_SOURCE_WIDTH) : null;
-	if (res === '4k' || !look || !window) return globe(4096);
-	const rect = windowRect(window, WINDOW_SOURCE_WIDTH);
-	return {
-		day: `${dir}day-8k-${look.id}.webp`,
-		clouds: `${dir}clouds-8k-${look.id}.webp`,
-		lights,
-		dayRect: rect,
-		cloudBand: [rect[1], rect[3]]
+	const choose = (r: EarthRes): EarthFiles => {
+		if (lowPower) return globe(1024);
+		if (r === '2k') return globe(2048);
+		if (r === '4k') return globe(4096);
+		const window =
+			look && WINDOWED_LOOKS.includes(look.id) ? mapWindow(look, WINDOW_SOURCE_WIDTH) : null;
+		const band = look && window ? mapWindow(look, CLOUD_BAND_WIDTH) : null;
+		if (!look || !window || !band) return globe(2048);
+		const rect = windowRect(window, WINDOW_SOURCE_WIDTH);
+		const bandRect = windowRect(band, CLOUD_BAND_WIDTH);
+		return {
+			day: `${dir}day-8k-${look.id}.webp`,
+			clouds: `${dir}clouds-band-${look.id}.webp`,
+			lights,
+			dayRect: rect,
+			cloudBand: [bandRect[1], bandRect[3]],
+			widest: Math.max(window.width, CLOUD_BAND_WIDTH)
+		};
 	};
+	for (const r of EARTH_RES.slice(0, EARTH_RES.indexOf(res) + 1).reverse()) {
+		const files = choose(r);
+		if (files.widest <= maxTextureSize) return files;
+	}
+	return globe(1024);
 }

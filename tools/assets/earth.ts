@@ -11,8 +11,9 @@
 //   day-8k-<look>.webp  the 8K day map cut to the window that look can ever
 //                       show (files.ts mapWindow): Earth's orientation is
 //                       fixed, so the rest of the globe never reaches the screen.
-//   clouds-8k-<look>.webp  the 8K clouds over that window's band of latitude,
-//                       all the way round, since the clouds drift east.
+//   clouds-band-<look>.webp  the clouds over that window's band of latitude,
+//                       all the way round, since they drift east; at
+//                       files.ts CLOUD_BAND_WIDTH.
 //   clouds-<size>.webp  the cloud cover, grey, lossy; its own image because
 //                       lossy WebP is YUV 4:2:0, and packing independent data
 //                       in R, G and B bleeds one channel into another (measured:
@@ -27,6 +28,7 @@ import { copyFile, mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp, { type Sharp } from 'sharp';
 import {
+	CLOUD_BAND_WIDTH,
 	EARTH_DIR,
 	EARTH_SIZES,
 	mapWindow,
@@ -160,10 +162,19 @@ export async function buildEarth(repoRoot: string, outDir: string): Promise<Eart
 				.extract({ left: window.x, top: window.y, width: window.width, height: window.height })
 				.webp({ quality: DAY_QUALITY })
 		);
+		const band = mapWindow(EARTHS[id]!, CLOUD_BAND_WIDTH)!;
+		const clouds4k = await sharp(cloudCover8k, cloud8kRaw)
+			.resize(CLOUD_BAND_WIDTH, CLOUD_BAND_WIDTH / 2, { fit: 'fill' })
+			// One channel out, as it came in: sharp writes raw output as sRGB otherwise.
+			.extractChannel(0)
+			.raw()
+			.toBuffer();
 		await write(
-			`clouds-8k-${id}.webp`,
-			sharp(cloudCover8k, cloud8kRaw)
-				.extract({ left: 0, top: window.y, width: clouds8k.width, height: window.height })
+			`clouds-band-${id}.webp`,
+			sharp(clouds4k, {
+				raw: { width: CLOUD_BAND_WIDTH, height: CLOUD_BAND_WIDTH / 2, channels: 1 }
+			})
+				.extract({ left: 0, top: band.y, width: CLOUD_BAND_WIDTH, height: band.height })
 				.webp({ quality: CLOUD_QUALITY })
 		);
 	}

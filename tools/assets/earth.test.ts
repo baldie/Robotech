@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+	CLOUD_BAND_WIDTH,
 	EARTH_RES,
 	earthFiles,
 	mapWindow,
@@ -73,10 +74,41 @@ describe('buildEarth (#153)', () => {
 			const day = await sharp(await readFile(join(out, 'earth', `day-8k-${id}.webp`))).metadata();
 			expect([day.width, day.height]).toEqual([window.width, window.height]);
 			const clouds = await sharp(
-				await readFile(join(out, 'earth', `clouds-8k-${id}.webp`))
+				await readFile(join(out, 'earth', `clouds-band-${id}.webp`))
 			).metadata();
-			// The clouds run the whole way round: they drift east.
-			expect([clouds.width, clouds.height]).toEqual([WINDOW_SOURCE_WIDTH, window.height]);
+			// The clouds run the whole way round, since they drift east.
+			const band = mapWindow(EARTHS[id]!, CLOUD_BAND_WIDTH)!;
+			expect([clouds.width, clouds.height]).toEqual([CLOUD_BAND_WIDTH, band.height]);
+		}
+	});
+
+	it('cuts the cloud band from the same clouds as the whole globe (#175 review)', async () => {
+		const grey = async (file: string) => {
+			const { data, info } = await sharp(await readFile(join(out, 'earth', file)))
+				.extractChannel(0)
+				.raw()
+				.toBuffer({ resolveWithObject: true });
+			return { data, width: info.width };
+		};
+		const whole = await grey('clouds-4096.webp');
+		for (const id of WINDOWED_LOOKS) {
+			const band = mapWindow(EARTHS[id]!, CLOUD_BAND_WIDTH)!;
+			const cut = await grey(`clouds-band-${id}.webp`);
+			// Lossy both ways, and resampled: compare the mean difference. A band
+			// read with the wrong channel count stripes, and differs by about 75.
+			let diff = 0,
+				n = 0;
+			for (let y = 0; y < band.height; y += 7) {
+				for (let x = 0; x < CLOUD_BAND_WIDTH; x += 13) {
+					// The same point on the globe in each map.
+					const k = whole.width / CLOUD_BAND_WIDTH;
+					const wy = Math.floor((band.y + y + 0.5) * k),
+						wx = Math.floor((x + 0.5) * k);
+					diff += Math.abs(cut.data[y * cut.width + x]! - whole.data[wy * whole.width + wx]!);
+					n++;
+				}
+			}
+			expect(diff / n, id).toBeLessThan(10);
 		}
 	});
 

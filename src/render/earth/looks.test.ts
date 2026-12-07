@@ -7,7 +7,9 @@ import { STAR_MARGIN } from '../battle';
 import { STAR_RADIUS } from '../sky';
 import { normalize, type Vec3 } from '../vec3';
 import { EARTH_SHELL, EARTH_FRAGMENT } from './index';
+import { redRows } from './clouds';
 import {
+	CLOUD_BAND_WIDTH,
 	DEFAULT_EARTH_RES,
 	earthFiles,
 	mapWindow,
@@ -19,6 +21,7 @@ import {
 import {
 	capAngle,
 	CLOUD_EDGES,
+	cloudCover,
 	DEFAULT_EARTH,
 	earthCentre,
 	earthDistance,
@@ -185,13 +188,37 @@ describe('earthFiles', () => {
 		expect(earthFiles(false, '4k', a).clouds).toBe('/assets/earth/clouds-4096.webp');
 		expect(earthFiles(false, '4k', a).cloudBand).toEqual([0, 1]);
 	});
-	it('serves 8K as the window a look can show, and the whole 4K globe where it has none', () => {
+	it('serves 8K as the window a look can show, with the clouds a band round the globe', () => {
 		const files = earthFiles(false, '8k', a);
 		expect(files.day).toBe('/assets/earth/day-8k-a.webp');
-		expect(files.clouds).toBe('/assets/earth/clouds-8k-a.webp');
+		expect(files.clouds).toBe('/assets/earth/clouds-band-a.webp');
 		expect(files.dayRect[2]).toBeLessThan(0.25);
-		expect(files.cloudBand).toEqual([files.dayRect[1], files.dayRect[3]]);
-		expect(earthFiles(false, '8k', b).day).toBe('/assets/earth/day-4096.webp');
+		// The band covers the same latitudes, snapped to its own map's pixels.
+		const band = windowRect(mapWindow(a, CLOUD_BAND_WIDTH)!, CLOUD_BAND_WIDTH);
+		expect(files.cloudBand).toEqual([band[1], band[3]]);
+		expect(files.cloudBand[0]).toBeLessThanOrEqual(files.dayRect[1]);
+		expect(files.cloudBand[0] + files.cloudBand[1]).toBeGreaterThanOrEqual(
+			files.dayRect[1] + files.dayRect[3]
+		);
+		expect(files.widest).toBe(CLOUD_BAND_WIDTH);
+	});
+	it('gives a look with no window the 2K globe under 8k, not two 4K maps (#175 review)', () => {
+		const files = earthFiles(false, '8k', b);
+		expect(files.day).toBe('/assets/earth/day-2048.webp');
+		expect(files.clouds).toBe('/assets/earth/clouds-2048.webp');
+	});
+	it("steps down a resolution when the GPU's largest texture is smaller than the maps", () => {
+		expect(earthFiles(false, '8k', a, 8192).day).toBe('/assets/earth/day-8k-a.webp');
+		expect(earthFiles(false, '8k', a, 4096).day).toBe('/assets/earth/day-4096.webp');
+		expect(earthFiles(false, '8k', a, 2048).day).toBe('/assets/earth/day-2048.webp');
+		expect(earthFiles(false, '4k', a, 2048).day).toBe('/assets/earth/day-2048.webp');
+		expect(earthFiles(false, '2k', a, 1024).day).toBe('/assets/earth/day-1024.webp');
+		// Whatever it picks fits.
+		for (const max of [1024, 2048, 4096, 16384]) {
+			for (const res of ['2k', '4k', '8k'] as const) {
+				expect(earthFiles(false, res, a, max).widest).toBeLessThanOrEqual(max);
+			}
+		}
 	});
 	it('reads ?earthres=, falling back to the default', () => {
 		expect(pickEarthRes('?earthres=2K')).toBe('2k');
@@ -325,18 +352,34 @@ describe('the surface reads under the clouds (#170: "only the cloud cover shows"
 	});
 
 	it('keeps the haze thin where the ground faces the viewer, and thick at the limb', () => {
+		// The shader draws with these exact numbers, in this formula.
+		expect(EARTH_FRAGMENT).toContain(`const float HAZE_FLOOR = ${HAZE.floor.toFixed(3)};`);
+		expect(EARTH_FRAGMENT).toContain(`const float HAZE_LIMB = ${HAZE.limb.toFixed(3)};`);
+		expect(EARTH_FRAGMENT).toContain(`const float HAZE_POWER = ${HAZE.power.toFixed(1)};`);
+		expect(EARTH_FRAGMENT).toContain('HAZE_FLOOR + pow(graze, HAZE_POWER) * HAZE_LIMB');
 		const grazes = hits.map(({ ray, n }) => 1 - Math.max(0, -dot(ray, n))).sort((p, q) => p - q);
 		const median = grazes[Math.floor(grazes.length / 2)]!;
 		// Clear ocean under 0.12 of sky blue read as thin cloud (#170).
 		expect(haze(median)).toBeLessThan(0.1);
 		expect(haze(1)).toBeGreaterThan(0.5);
-		expect(EARTH_FRAGMENT).toContain(HAZE.floor.toFixed(3));
 	});
 
 	it('eases the cloud cover, so faint veils clear off the sea', () => {
-		expect(CLOUD_EDGES[0]).toBeGreaterThan(0);
-		expect(CLOUD_EDGES[1]).toBeLessThan(1);
-		expect(EARTH_FRAGMENT).toMatch(/smoothstep\(CLOUD_LOW, CLOUD_HIGH/);
+		// Clear sky and faint veils leave the ground bare; thick cloud covers it.
+		expect(cloudCover(0)).toBe(0);
+		expect(cloudCover(0.08)).toBe(0);
+		expect(cloudCover(0.2)).toBeLessThan(0.05);
+		expect(cloudCover(0.5)).toBeCloseTo(0.5, 9);
+		expect(cloudCover(0.92)).toBe(1);
+		for (let v = 0; v < 1; v += 0.05) {
+			expect(cloudCover(v + 0.05)).toBeGreaterThanOrEqual(cloudCover(v));
+		}
+		// And the shader eases with the same edges, on the cloud map's value.
+		expect(EARTH_FRAGMENT).toContain(`const float CLOUD_LOW = ${CLOUD_EDGES[0].toFixed(3)};`);
+		expect(EARTH_FRAGMENT).toContain(`const float CLOUD_HIGH = ${CLOUD_EDGES[1].toFixed(3)};`);
+		expect(EARTH_FRAGMENT).toMatch(
+			/float cloud = smoothstep\(CLOUD_LOW, CLOUD_HIGH, texture2D\(cloudMap, cuv\)\.r\);/
+		);
 	});
 });
 
@@ -361,5 +404,15 @@ describe("globeUv (the shader's map lookup)", () => {
 		// The shader carries the same guard.
 		expect(EARTH_FRAGMENT).toMatch(/POLE_EPSILON/);
 		expect(EARTH_FRAGMENT).not.toMatch(/atan\(g\.z,\s*g\.x\)/);
+	});
+});
+
+describe('redRows (the clouds as one byte a pixel, #175 review)', () => {
+	it('keeps the red channel and turns the rows over, so the top row lands at v = 1', () => {
+		// 2 x 2 RGBA: top row red 10, 20; bottom row red 30, 40.
+		const rgba = Uint8ClampedArray.from([
+			10, 1, 1, 255, 20, 1, 1, 255, 30, 1, 1, 255, 40, 1, 1, 255
+		]);
+		expect([...redRows(rgba, 2, 2)]).toEqual([30, 40, 10, 20]);
 	});
 });

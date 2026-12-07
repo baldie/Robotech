@@ -103,6 +103,12 @@ export function haze(graze: number): number {
  */
 export const CLOUD_EDGES = [0.1, 0.9] as const;
 
+/** How much a cloud map value covers the ground: the shader's smoothstep through CLOUD_EDGES. */
+export function cloudCover(value: number): number {
+	const t = Math.min(1, Math.max(0, (value - CLOUD_EDGES[0]) / (CLOUD_EDGES[1] - CLOUD_EDGES[0])));
+	return t * t * (3 - 2 * t);
+}
+
 const DEG = Math.PI / 180;
 
 /** Unit direction from the viewer to the planet's centre. */
