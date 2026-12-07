@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { INTRO_FRAME_BUDGET, INTRO_STALL_MS, INTRO_WALL_MS, introWait } from './intro-wait.ts';
+import {
+	FLIGHT_CEILING_MS,
+	FLIGHT_MIN_FRAMES,
+	INTRO_CEILING_MS,
+	INTRO_FRAME_BUDGET,
+	INTRO_STALL_MS,
+	INTRO_WALL_MS,
+	flightWait,
+	introWait,
+	withTimeout
+} from './intro-wait.ts';
 
 // Measured on the #130 build: the intro needs 42 frames from the launch press
 // to free flight, because the game advances at most 250 ms of sim per frame.
@@ -38,5 +48,51 @@ describe('introWait', () => {
 
 	it('has a hard ceiling under the 15-minute release job', () => {
 		expect(introWait({ elapsedMs: 8 * 60_000, frames: 50, msSinceLastFrame: 1_000 })).toBe('fail');
+	});
+});
+
+describe('flightWait', () => {
+	const at = (elapsedMs: number, frames: number, msSinceLastFrame = 500) =>
+		flightWait({ elapsedMs, frames, msSinceLastFrame }, 30_000);
+
+	it('flies for at least the asked time, even with frames to spare', () => {
+		expect(at(10_000, 600)).toBe('wait');
+		expect(at(30_000, 600)).toBe('done');
+	});
+
+	it('keeps flying on a slow renderer until it has drawn enough frames (#134 review)', () => {
+		// ~0.6 fps: 30 s gives 18 frames, which used to fail as "stalled".
+		expect(at(30_000, 18, 1_700)).toBe('wait');
+		expect(at(52_000, FLIGHT_MIN_FRAMES, 1_700)).toBe('done');
+	});
+
+	it('fails when frames stop arriving', () => {
+		expect(at(40_000, 10, INTRO_STALL_MS)).toBe('fail');
+	});
+
+	it('fails at its ceiling', () => {
+		expect(at(FLIGHT_CEILING_MS, 20)).toBe('fail');
+	});
+
+	it('a long BOOT_FLIGHT_MS can still finish', () => {
+		const long = FLIGHT_CEILING_MS + 30_000;
+		expect(flightWait({ elapsedMs: long, frames: 900, msSinceLastFrame: 16 }, long)).toBe('done');
+	});
+});
+
+describe('withTimeout', () => {
+	it('passes a value through', async () => {
+		await expect(withTimeout(Promise.resolve(7), 50, 'probe')).resolves.toBe(7);
+	});
+
+	it('rejects a call that never answers, so a frozen page cannot hang the job', async () => {
+		await expect(withTimeout(new Promise(() => {}), 20, 'probe')).rejects.toThrow(
+			/probe did not answer within/
+		);
+	});
+
+	it('the worst case fits inside the release job with room for setup', () => {
+		const worst = 2 * 120_000 + INTRO_CEILING_MS + FLIGHT_CEILING_MS;
+		expect(worst).toBeLessThanOrEqual(12 * 60_000);
 	});
 });
