@@ -175,7 +175,7 @@ async function processVariant(
 		try {
 			changed = makeOpaque(doc, settings.opaque);
 		} catch (error) {
-			throw new Error(`${model.id}/${variant}: ${(error as Error).message}`);
+			throw new Error(`${model.id}/${variant}: ${(error as Error).message}`, { cause: error });
 		}
 		if (changed.length > 0) {
 			console.log(`assets: ${model.id}/${variant} drawn opaque: ${changed.join(', ')}`);
