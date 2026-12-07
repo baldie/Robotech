@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { InputIntent } from '../input/intent';
 import { STEP_MS } from '../loop';
 import { createArcadeModel } from './arcade';
-import { defaultTuning, rotateVector, type FlightState } from './model';
+import { rotateVector } from '../math';
+import { defaultTuning, type FlightState } from './model';
 
 const start: FlightState = {
 	position: { x: 0, y: 0, z: 0 },

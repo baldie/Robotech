@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { chaseCamera, interpolatePose } from './chase';
-import { defaultTuning, rotateVector, type FlightState } from '../flight/model';
+import { defaultTuning, type FlightState } from '../flight/model';
+import { rotateVector } from '../math';
 import { createArcadeModel } from '../flight/arcade';
 
 const start: FlightState = {
