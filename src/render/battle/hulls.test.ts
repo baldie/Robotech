@@ -6,6 +6,8 @@ import { Vector3 } from '@babylonjs/core/Maths/math';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
+import { AssetContainer } from '@babylonjs/core/assetContainer';
+import type { LoadAssetContainerOptions } from '@babylonjs/core/Loading/sceneLoader';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BACKDROP_GROUP } from '../groups';
 import { HULLS } from './fleet';
@@ -14,13 +16,46 @@ import { HULL_FAR, HULL_NEAR } from './index';
 import { generateBattle, LOOKS } from './plan';
 
 const importer = vi.hoisted(() => ({
-	result: null as null | (() => Promise<{ meshes: Mesh[] }>)
+	/** Stands in for the flagship's container load; an empty file when unset. */
+	result: null as null | (() => Promise<AssetContainer>),
+	/** The options the battle loaded the flagship with. */
+	options: null as null | LoadAssetContainerOptions
 }));
 vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 	...(await original<object>()),
-	ImportMeshAsync: async (url: string, scene: Scene) =>
-		importer.result ? importer.result() : { meshes: [new Mesh(url, scene)] }
+	LoadAssetContainerAsync: async (
+		url: string,
+		scene: Scene,
+		options: LoadAssetContainerOptions
+	) => {
+		importer.options = options;
+		if (importer.result) return importer.result();
+		return inContainer(scene, [new Mesh(url, scene)]);
+	}
 }));
+
+/** Moves meshes, their materials and textures out of the scene into a container, as a container load leaves them. */
+function inContainer(scene: Scene, meshes: Mesh[]): AssetContainer {
+	const container = new AssetContainer(scene);
+	for (const mesh of meshes) {
+		scene.removeMesh(mesh);
+		container.meshes.push(mesh);
+		const material = mesh.material;
+		if (material && !container.materials.includes(material)) {
+			scene.removeMaterial(material);
+			container.materials.push(material);
+			for (const texture of material.getActiveTextures()) {
+				scene.removeTexture(texture);
+				container.textures.push(texture);
+			}
+		}
+	}
+	return container;
+}
+
+/** What the scene holds of the flagship file itself, rather than the hulls cloned from it. */
+const flagshipLeft = (scene: Scene) =>
+	scene.meshes.filter((m) => m.name === '__root__' || m.name.includes('flagship lod'));
 
 let engine: NullEngine;
 let scene: Scene;
@@ -31,6 +66,7 @@ beforeEach(() => {
 });
 afterEach(() => {
 	importer.result = null;
+	importer.options = null;
 	scene.dispose();
 	engine.dispose();
 });
@@ -62,13 +98,22 @@ describe('prepareTemplates', () => {
 	it('keeps both levels of detail, hidden in the backdrop group, and drops the rest', () => {
 		const meshes = fakeFlagship();
 		const templates = prepareTemplates(meshes)!;
-		expect(templates.map((m) => m.name)).toEqual(LOD_NAMES.map((n) => `battle ${n}`));
-		for (const t of templates) {
+		expect([templates.full!.name, templates.light.name]).toEqual(
+			LOD_NAMES.map((n) => `battle ${n}`)
+		);
+		for (const t of [templates.full!, templates.light]) {
 			expect(t.parent).toBeNull();
 			expect(t.isEnabled()).toBe(false);
 			expect(t.renderingGroupId).toBe(BACKDROP_GROUP);
 		}
 		expect(meshes[0]!.isDisposed()).toBe(true);
+	});
+
+	it('makes do with the light model alone, as a low-power load leaves it', () => {
+		const [root, , light] = fakeFlagship();
+		const templates = prepareTemplates([root!, light!])!;
+		expect(templates.full).toBeNull();
+		expect(templates.light).toBe(light);
 	});
 
 	it('gives up on a file without them, disposing what it loaded', () => {
@@ -81,8 +126,8 @@ describe('prepareTemplates', () => {
 describe('buildFleet', () => {
 	it('places one lit hull per planned ship, heroes at full detail, each with its depth slice', () => {
 		const plan = generateBattle(LOOKS.d);
-		const [full, light] = prepareTemplates(fakeFlagship())!;
-		const ships = buildFleet(plan, [full, light], options);
+		const { full, light } = prepareTemplates(fakeFlagship())!;
+		const ships = buildFleet(plan, { full, light }, options);
 		expect(ships).toHaveLength(plan.ships.length);
 		for (const [i, ship] of ships.entries()) {
 			expect(ship.name).toMatch(/^battle hull/);
@@ -90,7 +135,7 @@ describe('buildFleet', () => {
 			expect(ship.renderingGroupId).toBe(BACKDROP_GROUP);
 			expect(ship.isPickable).toBe(false);
 			expect(ship.isEnabled()).toBe(true);
-			expect(ship.geometry).toBe((plan.ships[i]!.hero ? full : light).geometry);
+			expect(ship.geometry).toBe((plan.ships[i]!.hero ? full! : light).geometry);
 			const plugin = ship.material!.pluginManager!.getPlugin<FleetPlugin>('FleetSlice')!;
 			const [, , near, far] = plugin.slice;
 			expect(near).toBeGreaterThanOrEqual(HULL_NEAR - 1e-6);
@@ -100,12 +145,21 @@ describe('buildFleet', () => {
 		expect(() => scene.render()).not.toThrow();
 	});
 
-	it('draws only the light model and drops the normal map on a low-power device', () => {
+	it('draws only the light model, and frees the full one, on a low-power device', () => {
 		const plan = generateBattle(LOOKS.c);
-		const [full, light] = prepareTemplates(fakeFlagship())!;
-		const ships = buildFleet(plan, [full, light], { ...options, lowPower: true });
+		const { full, light } = prepareTemplates(fakeFlagship())!;
+		const ships = buildFleet(plan, { full, light }, { ...options, lowPower: true });
 		for (const ship of ships) expect(ship.geometry).toBe(light.geometry);
-		expect((full.material as PBRMaterial).bumpTexture).toBeNull();
+		expect(full!.isDisposed()).toBe(true);
+		expect((light.material as PBRMaterial).bumpTexture).toBeNull();
+	});
+
+	it('builds every ship from the light model when the full one was never loaded', () => {
+		const plan = generateBattle(LOOKS.c);
+		const [root, , light] = fakeFlagship();
+		const ships = buildFleet(plan, prepareTemplates([root!, light!])!, options);
+		expect(ships).toHaveLength(plan.ships.length);
+		for (const ship of ships) expect(ship.geometry).toBe(light!.geometry);
 	});
 
 	it('takes the paint candidate as a tint', () => {
@@ -120,37 +174,107 @@ describe('buildFleet', () => {
 });
 
 describe('loadBattle', () => {
-	it('keeps the flat silhouettes when the model has no hulls in it', async () => {
+	const shipsIn = (scene: Scene) => scene.meshes.filter((m) => m.name.startsWith('battle hull'));
+	const flatIn = (scene: Scene) =>
+		scene.meshes.filter((m) => m.name === 'battle ships' && !m.isDisposed());
+
+	it('shows the flat silhouettes at once, before the model arrives (#155 review)', async () => {
+		importer.result = () => new Promise(() => {});
 		const { loadBattle } = await import('./index');
-		const meshes = await loadBattle(scene, LOOKS.c, { hulls: HULLS.a });
-		expect(meshes.some((m) => m.name === 'battle ships')).toBe(true);
-		expect(meshes.some((m) => m.name.startsWith('battle hull'))).toBe(false);
+		loadBattle(scene, LOOKS.c, { hulls: HULLS.a });
+		expect(flatIn(scene)).toHaveLength(1);
+		expect(shipsIn(scene)).toHaveLength(0);
 	});
 
-	it('keeps the flat silhouettes when the model fails to load', async () => {
-		importer.result = () => Promise.reject(new Error('offline'));
+	it('swaps the silhouettes for the 3D hulls once the model is in', async () => {
+		importer.result = async () => inContainer(scene, fakeFlagship());
+		const { loadBattle } = await import('./index');
+		const plan = generateBattle(LOOKS.c);
+		const battle = loadBattle(scene, LOOKS.c, { hulls: HULLS.a });
+		expect(await battle.hulls).toBe(true);
+		expect(shipsIn(scene)).toHaveLength(plan.ships.length);
+		expect(flatIn(scene)).toHaveLength(0);
+		expect(flagshipLeft(scene).filter((m) => m.isEnabled())).toHaveLength(0);
+		expect(scene.meshes.some((m) => m.name === '__root__')).toBe(false);
+	});
+
+	it('keeps the flat silhouettes when the model has no hulls in it', async () => {
+		const { loadBattle } = await import('./index');
+		const battle = loadBattle(scene, LOOKS.c, { hulls: HULLS.a });
+		expect(await battle.hulls).toBe(false);
+		expect(flatIn(scene)).toHaveLength(1);
+		expect(shipsIn(scene)).toHaveLength(0);
+		expect(scene.meshes.some((m) => m.name.includes('flagship'))).toBe(false);
+	});
+
+	it('leaves nothing of the model behind when the load fails after its meshes exist (#155 review)', async () => {
+		importer.result = async () => {
+			inContainer(scene, fakeFlagship());
+			throw new Error('texture failed');
+		};
 		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const { loadBattle } = await import('./index');
-		const meshes = await loadBattle(scene, LOOKS.c, { hulls: HULLS.a });
-		expect(meshes.some((m) => m.name === 'battle ships')).toBe(true);
+		const battle = loadBattle(scene, LOOKS.c, { hulls: HULLS.a });
+		expect(await battle.hulls).toBe(false);
+		expect(flagshipLeft(scene)).toHaveLength(0);
+		expect(flatIn(scene)).toHaveLength(1);
 		expect(warn).toHaveBeenCalled();
 		warn.mockRestore();
 	});
 
-	it('builds the 3D hulls from the model, and no flat ones', async () => {
-		importer.result = async () => ({ meshes: fakeFlagship() });
+	it('disposes the loaded file when building the fleet fails', async () => {
+		importer.result = async () => {
+			const meshes = fakeFlagship();
+			for (const m of meshes) m.material = null;
+			return inContainer(scene, meshes);
+		};
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
 		const { loadBattle } = await import('./index');
-		const plan = generateBattle(LOOKS.c);
-		const meshes = await loadBattle(scene, LOOKS.c, { hulls: HULLS.a });
-		expect(meshes.filter((m) => m.name.startsWith('battle hull'))).toHaveLength(plan.ships.length);
-		expect(meshes.some((m) => m.name === 'battle ships')).toBe(false);
-		expect(scene.meshes.some((m) => m.name === '__root__')).toBe(false);
+		expect(await loadBattle(scene, LOOKS.c, { hulls: HULLS.a }).hulls).toBe(false);
+		expect(flagshipLeft(scene)).toHaveLength(0);
+		expect(flatIn(scene)).toHaveLength(1);
+		warn.mockRestore();
+	});
+
+	it('on a low-power device, never decodes the full model or fetches the normal map', async () => {
+		importer.result = async () => {
+			const [root, , light] = fakeFlagship();
+			return inContainer(scene, [root!, light!]);
+		};
+		const { loadBattle } = await import('./index');
+		expect(await loadBattle(scene, LOOKS.c, { hulls: HULLS.a, lowPower: true }).hulls).toBe(true);
+		const onParsed = (
+			importer.options?.pluginOptions as { gltf?: { onParsed?: (d: unknown) => void } }
+		)?.gltf?.onParsed;
+		expect(onParsed).toBeTypeOf('function');
+		const json = {
+			nodes: [
+				{ name: 'flagship' },
+				{ name: 'flagship lod0', mesh: 0 },
+				{ name: 'flagship lod1', mesh: 1 }
+			],
+			materials: [{ normalTexture: { index: 1 }, pbrMetallicRoughness: {} }]
+		};
+		onParsed!({ json });
+		expect(json.nodes[1]).not.toHaveProperty('mesh');
+		expect(json.nodes[2]).toHaveProperty('mesh', 1);
+		expect(json.materials[0]).not.toHaveProperty('normalTexture');
+	});
+
+	it('loads the whole file on a desktop', async () => {
+		const { loadBattle } = await import('./index');
+		await loadBattle(scene, LOOKS.c, { hulls: HULLS.a }).hulls;
+		expect(
+			(importer.options?.pluginOptions as { gltf?: { onParsed?: unknown } })?.gltf?.onParsed
+		).toBeUndefined();
 	});
 
 	it('builds flat hulls without loading anything for ?hulls=flat', async () => {
 		importer.result = () => Promise.reject(new Error('should not load'));
 		const { loadBattle } = await import('./index');
-		const meshes = await loadBattle(scene, LOOKS.c, { hulls: HULLS.flat });
-		expect(meshes.some((m) => m.name === 'battle ships')).toBe(true);
+		const battle = loadBattle(scene, LOOKS.c, { hulls: HULLS.flat });
+		expect(await battle.hulls).toBe(false);
+		expect(importer.options).toBeNull();
+		expect(flatIn(scene)).toHaveLength(1);
 	});
 });

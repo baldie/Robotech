@@ -24,7 +24,7 @@ import { createGrazeFeedback } from './render/graze';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
 import { intruderVoice, pickRolloff } from './core/audio/intruder';
-import { createReadySignal } from './ui/ready';
+import { createReadySignal, signalBackdrop } from './ui/ready';
 import { defaultMissionTuning } from './core/mission/sequencer';
 import { createTargetMarker } from './ui/hud/targetMarker';
 import { createEnding } from './ui/hud/ending';
@@ -121,6 +121,7 @@ const runInput: RunInput = {
 };
 const graze = createGrazeFeedback(game.scene, sdf1Proxies, grazeTuning);
 const frame = createReadySignal(window);
+void signalBackdrop(window, game.backdrop);
 let run = createRun(rules, 'title');
 let camera: ChaseView | null = null;
 let lean = 0;

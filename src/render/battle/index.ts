@@ -8,7 +8,8 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector2, Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
+import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import type { Scene } from '@babylonjs/core/scene';
 import { FLEET_MODEL, modelRoot } from '../gameAssets';
 import { BACKDROP_GROUP } from '../groups';
@@ -26,7 +27,7 @@ import {
 	type ShipSpec
 } from './plan';
 import { HULLS, type HullsLook } from './fleet';
-import { buildFleet, prepareTemplates } from './hulls';
+import { buildFleet, LOD_NAMES, prepareTemplates } from './hulls';
 
 // Inside the star sphere (STAR_RADIUS) and backdrop box so the silhouettes
 // hide the stars behind them. Camera-relative, so it is never any nearer.
@@ -279,6 +280,9 @@ export function wrapTime(seconds: number): number {
 	return seconds % 600;
 }
 
+/** The flat silhouettes' mesh: the 3D hulls replace it when they load. */
+const FLAT_SHIPS = 'battle ships';
+
 function buildShips(scene: Scene, plan: BattlePlan): Mesh | null {
 	const positions: number[] = [],
 		colors: number[] = [],
@@ -307,10 +311,10 @@ function buildShips(scene: Scene, plan: BattlePlan): Mesh | null {
 		}
 	}
 	if (positions.length === 0) return null;
-	const mesh = new Mesh('battle ships', scene);
+	const mesh = new Mesh(FLAT_SHIPS, scene);
 	mesh.setVerticesData(VertexBuffer.PositionKind, positions, false, 3);
 	mesh.setVerticesData(VertexBuffer.ColorKind, colors, false, 3);
-	mesh.setIndices(indices16(indices, positions.length / 3, 'battle ships'));
+	mesh.setIndices(indices16(indices, positions.length / 3, FLAT_SHIPS));
 	const material = new ShaderMaterial(
 		'battle hulls',
 		scene,
@@ -452,42 +456,82 @@ export function createBattle(scene: Scene, look: BattleLook, options: BattleOpti
 export const HULL_NEAR = FIRE_RADIUS + 20;
 export const HULL_FAR = STAR_RADIUS - STAR_MARGIN;
 
+/** The battle as `loadBattle` starts it. */
+export interface LoadingBattle {
+	/** Settles once the battle has its final ships: true for the 3D hulls, false if the silhouettes stay. Never rejects. */
+	readonly hulls: Promise<boolean>;
+}
+
 /**
- * The battle with its hulls (#155): createBattle, then, for a 3D look, the
- * flagship model loaded and cloned once per planned ship. Resolves once every
- * hull is in, so the first frame already has them. If the model cannot be
- * had, the battle keeps the flat silhouettes rather than losing its ships.
+ * The battle with its hulls (#155): createBattle with the flat silhouettes at
+ * once, then, for a 3D look, the flagship model loaded and cloned once per
+ * planned ship, swapped in for the silhouettes when it arrives. Boot never
+ * waits for it (#155 review): a stalled request leaves the silhouettes up.
  */
-export async function loadBattle(
+export function loadBattle(
 	scene: Scene,
 	look: BattleLook,
 	options: BattleOptions = {}
-): Promise<Mesh[]> {
+): LoadingBattle {
 	const hulls = options.hulls ?? HULLS.flat;
-	const meshes = createBattle(scene, look, options);
+	createBattle(scene, look, { ...options, hulls: HULLS.flat });
 	const plan = generateBattle(look);
-	if (!hulls.model || plan.ships.length === 0) return meshes;
-	let ships: Mesh[] | null = null;
+	if (!hulls.model || plan.ships.length === 0) return { hulls: Promise.resolve(false) };
+	return { hulls: loadHulls(scene, plan, hulls, options.lowPower ?? false) };
+}
+
+/** On a low-power device: no full model to decode and no normal map to fetch. */
+function lightOnly(data: unknown): void {
+	const json = (data as { json?: GltfJson }).json;
+	for (const node of json?.nodes ?? []) if (node.name === LOD_NAMES[0]) delete node.mesh;
+	for (const material of json?.materials ?? []) delete material.normalTexture;
+}
+
+interface GltfJson {
+	nodes?: { name?: string; mesh?: number }[];
+	materials?: { normalTexture?: unknown }[];
+}
+
+async function loadHulls(
+	scene: Scene,
+	plan: BattlePlan,
+	look: HullsLook,
+	lowPower: boolean
+): Promise<boolean> {
+	// Into a container, so a load that fails part way leaves nothing in the scene.
+	let container: AssetContainer | null = null;
 	try {
-		const result = await ImportMeshAsync(`${modelRoot(FLEET_MODEL)}scene.gltf`, scene);
-		const templates = prepareTemplates(result.meshes);
-		if (templates) {
-			ships = buildFleet(plan, templates, {
-				look: hulls,
-				lowPower: options.lowPower ?? false,
-				near: HULL_NEAR,
-				far: HULL_FAR,
-				hazeColor: HAZE,
-				// Lighter than the silhouettes (0.65): a lit hull already falls off into shadow.
-				hazeMax: 0.4
-			});
+		container = await LoadAssetContainerAsync(`${modelRoot(FLEET_MODEL)}scene.gltf`, scene, {
+			pluginOptions: { gltf: lowPower ? { onParsed: lightOnly } : {} }
+		});
+		if (scene.isDisposed) {
+			container.dispose();
+			return false;
 		}
+		container.addAllToScene();
+		const templates = prepareTemplates(container.meshes);
+		if (!templates) {
+			container.dispose();
+			return false;
+		}
+		const ships = buildFleet(plan, templates, {
+			look,
+			lowPower,
+			near: HULL_NEAR,
+			far: HULL_FAR,
+			hazeColor: HAZE,
+			// Lighter than the silhouettes (0.65): a lit hull already falls off into shadow.
+			hazeMax: 0.4
+		});
+		if (ships.length === 0) {
+			container.dispose();
+			return false;
+		}
+		scene.getMeshByName(FLAT_SHIPS)?.dispose(false, true);
+		return true;
 	} catch (error) {
 		console.warn('battle: the flagship model did not load; keeping the silhouettes', error);
+		container?.dispose();
+		return false;
 	}
-	if (!ships || ships.length === 0) {
-		const flat = buildShips(scene, plan);
-		ships = flat ? [flat] : [];
-	}
-	return [...ships, ...meshes];
 }

@@ -38,13 +38,18 @@ export interface GameScene {
 	readonly mission: MissionView;
 	/** Speed motes (#154): main.ts hands them the game's dt and its resets. */
 	readonly motes: Pick<Motes, 'frame'>;
+	/**
+	 * Settles when the backdrop has its final ships (#155): the 3D hulls, or the
+	 * silhouettes kept. Play never waits for it; the visual capture does.
+	 */
+	readonly backdrop: Promise<void>;
 	/** `thrust` is the fighter's engine demand, 0-1 (core/exhaust thrustTarget). */
 	render(pose: FlightState, chase: ChaseView, thrust: number): void;
 }
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?hulls=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer. */
 	readonly lowPower?: boolean;
@@ -141,12 +146,13 @@ export async function createScene(
 	).finally(uncount);
 	// Bake the sky while the models download: it is synchronous main-thread work.
 	createStars(scene);
-	// The battle's 3D hulls (#155; `?hulls=flat` for the silhouettes) load beside the models.
+	// The battle's silhouettes now; its 3D hulls (#155; `?hulls=flat` for none)
+	// swap in when the flagship arrives. The first frame never waits for them.
 	const battle = loadBattle(scene, pickBattle(search), { hulls: pickHulls(search), lowPower });
 	// Speed motes (#154; `?motes=a|b|off`).
 	const moteLook = pickMotes(search);
 	const motes = moteLook ? createMotes(scene, camera, moteLook, { lowPower }) : NO_MOTES;
-	const [results] = await Promise.all([loading, battle]);
+	const results = await loading;
 	const loaded = (id: string) => results[models.indexOf(id)]!;
 	const craft = CRAFTS[PLAYER_CRAFT];
 	const hero = loaded(craft.model);
@@ -187,6 +193,7 @@ export async function createScene(
 		scene,
 		mission,
 		motes,
+		backdrop: battle.hulls.then(() => undefined),
 		render(pose, chase, thrust) {
 			burner?.drive(thrust, engine.getDeltaTime());
 			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);

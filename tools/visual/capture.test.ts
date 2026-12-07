@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { shotDeadlineMs } from './capture.ts';
+import { settleWithin, shotDeadlineMs } from './capture.ts';
 import { SHOTS } from './shots.ts';
 
 describe('shotDeadlineMs', () => {
@@ -20,5 +20,25 @@ describe('shotDeadlineMs', () => {
 	it('all shots together fit inside the visual job with room for setup', () => {
 		const total = SHOTS.reduce((sum, s) => sum + shotDeadlineMs(s), 0);
 		expect(total).toBeLessThanOrEqual(25 * 60_000);
+	});
+});
+
+describe('settleWithin (#155 review)', () => {
+	it('passes a value through when the promise settles in time', async () => {
+		await expect(settleWithin(Promise.resolve(7), 1000)).resolves.toEqual({
+			settled: true,
+			value: 7
+		});
+	});
+
+	it('gives up after the timeout instead of hanging', async () => {
+		await expect(settleWithin(new Promise(() => {}), 5)).resolves.toEqual({ settled: false });
+	});
+
+	it('treats a rejection as settled, never throwing', async () => {
+		await expect(settleWithin(Promise.reject(new Error('x')), 1000)).resolves.toEqual({
+			settled: true,
+			value: undefined
+		});
 	});
 });

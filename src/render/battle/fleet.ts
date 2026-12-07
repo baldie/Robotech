@@ -7,6 +7,7 @@
 // nothing on screen, only its depth: that is what lets a 4 km hull 38 degrees
 // long keep real self-occlusion while it, and every ship behind it, fits in
 // the few hundred metres between the gunfire shell and the stars.
+import { CAMERA_NEAR } from '../../core/sdf1';
 import { seededRandom } from '../sky/starfield';
 import { normalize, type Vec3 } from '../vec3';
 import { tangents, type ShipSpec } from './plan';
@@ -133,25 +134,46 @@ export function radialRange(pose: ShipPose, half: Vec3): [number, number] {
 }
 
 /**
- * Splits the depth between `near` and `far` into one slice per ship, deepest
- * first in plan order (farthest-looking ships first, the hero last), so where
- * two hulls overlap the nearer-looking one always wins. Each slice is sized by
- * the ship's angular length: the hero gets the most depth precision.
+ * The depth buffer's step `d` metres from the eye: 24 bits over the
+ * camera's near plane (scene.ts), so about d² / (near · 2²⁴). WebGL gives 24
+ * bits wherever it gives a depth buffer at all in practice.
+ */
+export function depthStep(d: number): number {
+	return (d * d) / (CAMERA_NEAR * 2 ** 24);
+}
+
+/** Room between two ships' slices: ten depth steps at the back of the band (#155 review). */
+export const DEPTH_GAP = 6;
+
+/**
+ * Splits the depth between `near` and `far` into one slice per ship, back
+ * to front across every front: the haziest (farthest-looking) ships deepest,
+ * the heroes nearest, so where two hulls overlap the nearer-looking one
+ * always wins. Each slice is sized by the ship's angular length: the heroes
+ * get the most depth precision. Returned in plan order.
  */
 export function depthSlices(
-	ships: readonly Pick<ShipSpec, 'size'>[],
+	ships: readonly Pick<ShipSpec, 'size' | 'haze' | 'hero'>[],
 	near: number,
 	far: number,
-	gap = 2
+	gap = DEPTH_GAP
 ): [number, number][] {
 	const weights = ships.map((s) => Math.max(s.size, 3));
 	const total = weights.reduce((a, b) => a + b, 0);
 	const room = far - near - gap * Math.max(ships.length - 1, 0);
-	const slices: [number, number][] = [];
+	const order = ships
+		.map((_, i) => i)
+		.sort((i, j) => {
+			const p = ships[i]!,
+				q = ships[j]!;
+			if (!!p.hero !== !!q.hero) return p.hero ? 1 : -1;
+			return q.haze - p.haze || i - j;
+		});
+	const slices: [number, number][] = new Array(ships.length);
 	let at = far;
-	for (const w of weights) {
-		const width = (room * w) / total;
-		slices.push([at - width, at]);
+	for (const i of order) {
+		const width = (room * weights[i]!) / total;
+		slices[i] = [at - width, at];
 		at -= width + gap;
 	}
 	return slices;

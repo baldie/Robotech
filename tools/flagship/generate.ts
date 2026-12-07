@@ -5,6 +5,12 @@
 //
 // Then `npm run assets` takes it through the pipeline like any other model.
 // The output is committed; this script is how it was made and how to change it.
+//
+// The committed assets/source/flagship is the truth, not this script. The
+// geometry is checked against it (generate.test.ts), but the maps go through
+// sharp's JPEG and PNG encoders, so a regeneration on another libvips version
+// can differ by a few bytes: `npm run assets:verify` guards the pipeline from
+// the committed source onward, not this step.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +24,9 @@ const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 export const OUT = join(REPO, 'assets/source/flagship');
 export const MAP_WIDTH = 2048;
 export const MAP_HEIGHT = 1024;
+/** The lights map is mostly black: half the size is enough, and a quarter of the memory (#155 review). */
+export const LIGHTS_WIDTH = 1024;
+export const LIGHTS_HEIGHT = 512;
 
 export const LICENSE = `Model Information:
 * title:	Zentraedi flagship (backdrop)
@@ -41,11 +50,16 @@ function bounds(mesh: MeshData): { min: number[]; max: number[] } {
 	return { min, max };
 }
 
-async function main(): Promise<void> {
-	const lods = [
+/** Both levels of detail, by the node names the game looks for (src/render/battle/hulls.ts). */
+export function buildLods(): { name: string; mesh: MeshData }[] {
+	return [
 		{ name: 'flagship lod0', mesh: buildShip(LOD0) },
 		{ name: 'flagship lod1', mesh: buildShip(LOD1) }
 	];
+}
+
+async function main(): Promise<void> {
+	const lods = buildLods();
 	for (const { name, mesh } of lods) {
 		const b = bounds(mesh);
 		const size = b.max.map((m, k) => (m - b.min[k]!).toFixed(0));
@@ -64,6 +78,7 @@ async function main(): Promise<void> {
 		.jpeg({ quality: 95, chromaSubsampling: '4:4:4' })
 		.toBuffer();
 	const emissive = await sharp(Buffer.from(maps.emissive), raw)
+		.resize(LIGHTS_WIDTH, LIGHTS_HEIGHT, { kernel: 'lanczos3' })
 		.png({ compressionLevel: 9 })
 		.toBuffer();
 
@@ -105,4 +120,4 @@ async function main(): Promise<void> {
 	console.log(`wrote ${OUT} (${LENGTH} m)`);
 }
 
-await main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

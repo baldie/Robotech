@@ -213,9 +213,9 @@ for the fleet as a whole, so the smaller, more distant ships are the same
 hull drawn smaller. `?hulls=flat` keeps the flat silhouettes of no one class
 that came before it. Nothing the player sees names them. A 2.3 km destroyer
 spans 26 degrees from about 5 km off; the hero hulls (24-38 degrees) read as
-the 4 km flagship 7-12 km away. Call them Zentraedi warships, the Zentraedi
-flagship or Breetai's flagship; never use a Macross-only name in
-player-facing text.
+the 4 km flagship 7-12 km away. Every ship in the battle is this one hull,
+so call them Zentraedi warships, not any one named ship: no ship there is
+Breetai's. Never use a Macross-only name in player-facing text.
 
 ### Exhaust and thrusters
 

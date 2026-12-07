@@ -3,6 +3,8 @@ import { STAR_RADIUS } from '../sky';
 import {
 	attitudeOf,
 	depthSlices,
+	depthStep,
+	DEPTH_GAP,
 	HERO_ATTITUDE,
 	HULLS,
 	pickHulls,
@@ -81,9 +83,23 @@ describe('depth slices', () => {
 				expect(near).toBeGreaterThanOrEqual(HULL_NEAR - 1e-6);
 				expect(far).toBeLessThanOrEqual(HULL_FAR + 1e-6);
 				expect(far).toBeGreaterThan(near);
-				// Each later (nearer-looking) ship lies wholly in front of the one before.
-				if (i > 0) expect(far).toBeLessThan(slices[i - 1]![0]);
 			}
+			// Back to front across every front (#155 review): a hazier ship lies
+			// wholly behind a clearer one, and every hero in front of every other ship.
+			const nearer = (a: (typeof ships)[number], b: (typeof ships)[number]) =>
+				a.hero === b.hero ? a.haze < b.haze : !!a.hero;
+			for (const [i, a] of ships.entries()) {
+				for (const [j, b] of ships.entries()) {
+					if (nearer(a, b))
+						expect(slices[i]![1], `${look.id} ${i} over ${j}`).toBeLessThan(slices[j]![0]);
+				}
+			}
+			// Gaps a 24-bit depth buffer can tell apart at this range with margin (~0.5 m a step).
+			const sorted = [...slices].sort((p, q) => p[0] - q[0]);
+			for (let i = 1; i < sorted.length; i++) {
+				expect(sorted[i]![0] - sorted[i - 1]![1]).toBeGreaterThanOrEqual(DEPTH_GAP - 1e-6);
+			}
+			expect(DEPTH_GAP).toBeGreaterThanOrEqual(10 * depthStep(HULL_FAR));
 			// The hero has the deepest slice of its front, for the most depth precision.
 			for (const [i, ship] of ships.entries()) {
 				if (!ship.hero) continue;

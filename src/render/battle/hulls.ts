@@ -112,20 +112,27 @@ export interface FleetOptions {
 	readonly hazeMax: number;
 }
 
+/** The flagship's levels of detail. A low-power load never decodes the full one. */
+export interface Templates {
+	readonly full: Mesh | null;
+	readonly light: Mesh;
+}
+
 /**
- * Takes the loaded flagship apart into its two levels of detail, each baked
- * into world space with the loader's handedness flip, and disposes the rest.
- * Returns null when the file holds neither: the caller keeps the silhouettes.
+ * Takes the loaded flagship apart into its levels of detail, each baked into
+ * world space with the loader's handedness flip, and disposes the rest.
+ * Returns null when the file has no light model: the caller keeps the silhouettes.
  */
-export function prepareTemplates(meshes: readonly AbstractMesh[]): [Mesh, Mesh] | null {
+export function prepareTemplates(meshes: readonly AbstractMesh[]): Templates | null {
 	const find = (name: string) =>
 		meshes.find((m): m is Mesh => m instanceof Mesh && m.name === name && m.getTotalVertices() > 0);
-	const lods = LOD_NAMES.map(find);
-	if (!lods[0] || !lods[1]) {
+	const [full, light] = LOD_NAMES.map(find);
+	if (!light) {
 		for (const m of meshes) m.dispose(false, true);
 		return null;
 	}
-	for (const lod of lods as Mesh[]) {
+	const lods = full ? [full, light] : [light];
+	for (const lod of lods) {
 		lod.computeWorldMatrix(true);
 		lod.setParent(null);
 		lod.bakeCurrentTransformIntoVertices();
@@ -135,29 +142,30 @@ export function prepareTemplates(meshes: readonly AbstractMesh[]): [Mesh, Mesh] 
 		lod.setEnabled(false);
 	}
 	for (const m of meshes) if (!lods.includes(m as Mesh)) m.dispose(true);
-	return lods as [Mesh, Mesh];
+	return { full: full ?? null, light };
 }
 
 /**
  * One clone per planned ship. Heroes get the full model; the rest, and every
- * ship on a low-power device, the light one. The model is bow +X, crown +Y
- * after the bake.
+ * ship on a low-power device, the light one, and there the full one is freed.
+ * The model is bow +X, crown +Y after the bake. Throws if the model has no
+ * PBR material; the caller then keeps the silhouettes.
  */
-export function buildFleet(
-	plan: BattlePlan,
-	templates: [Mesh, Mesh],
-	options: FleetOptions
-): Mesh[] {
-	const [full, light] = templates;
-	const extent = full.getBoundingInfo().boundingBox.extendSize;
+export function buildFleet(plan: BattlePlan, templates: Templates, options: FleetOptions): Mesh[] {
+	const { light } = templates;
+	const full = options.lowPower ? null : templates.full;
+	if (options.lowPower) templates.full?.dispose(false, false);
+	// Both levels share one outline; the full one's bounds are the truer.
+	const extent = (full ?? light).getBoundingInfo().boundingBox.extendSize;
 	const half: Vec3 = [extent.x, extent.y, extent.z];
 	const length = extent.x * 2;
 	const slices = depthSlices(plan.ships, options.near, options.far);
-	const material = full.material;
-	if (!(material instanceof PBRMaterial)) return [];
+	const material = light.material;
+	if (!(material instanceof PBRMaterial)) throw new Error('the flagship has no PBR material');
 	material.albedoColor = new Color3(...options.look.tint);
 	if (options.lowPower) {
-		// The relief is lost at this size on a phone screen; keep the memory.
+		// The relief is lost at this size on a phone screen. The load already
+		// skips the normal map there (index.ts); this covers a file that has it.
 		material.bumpTexture?.dispose();
 		material.bumpTexture = null;
 	}
@@ -165,7 +173,7 @@ export function buildFleet(
 	plan.ships.forEach((ship, rank) => {
 		const hero = ship.hero === true;
 		const pose = shipPose(ship, hero ? HERO_ATTITUDE : attitudeOf(ship.seed), length);
-		const template = hero && !options.lowPower ? full : light;
+		const template = hero && full ? full : light;
 		const mesh = template.clone(`battle hull ${rank}`, null, true, false);
 		mesh.setEnabled(true);
 		mesh.position.set(...pose.position);

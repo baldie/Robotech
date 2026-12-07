@@ -12,7 +12,7 @@
 			"textures/hull_lights.webp",
 			"textures/hull_normal.webp"
 		],
-		"bytes": 596595,
+		"bytes": 586723,
 		"sourceTriangles": 88474,
 		"triangles": 88474,
 		"primitives": 2,
