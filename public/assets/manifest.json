@@ -96,7 +96,7 @@
 			"textures/1021_baseColor.webp",
 			"textures/1022_baseColor.webp"
 		],
-		"bytes": 355208,
+		"bytes": 355180,
 		"sourceTriangles": 10454,
 		"triangles": 10454,
 		"primitives": 28,
@@ -110,6 +110,7 @@
 				"baseColor",
 				"emissive"
 			],
+			"opaque": true,
 			"join": false,
 			"bakePose": false,
 			"compress": "draco",

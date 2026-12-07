@@ -2,7 +2,7 @@ import { Document } from '@gltf-transform/core';
 import { KHRMaterialsPBRSpecularGlossiness } from '@gltf-transform/extensions';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { compressTextures, pruneMaps, resizeTextures } from './stages';
+import { compressTextures, makeOpaque, pruneMaps, resizeTextures } from './stages';
 
 async function png(width: number, height: number): Promise<Uint8Array> {
 	const buf = await sharp({
@@ -228,5 +228,27 @@ describe('compressTextures', () => {
 		doc.createTexture('a').setImage(image).setMimeType('image/png').setURI('shared.png');
 		doc.createTexture('b').setImage(image).setMimeType('image/jpeg').setURI('shared.jpeg');
 		await expect(compressTextures(doc, 'webp')).rejects.toThrow(/shared\.webp/);
+	});
+});
+
+/**
+ * #169: the SDF-1's bridge tower (1016) shipped as BLEND for the one glass
+ * strip in its albedo's alpha. A blended mesh writes no depth, so the tower's
+ * own inner faces drew over its outer walls and the hull read as hollow.
+ */
+describe('makeOpaque', () => {
+	it('turns every blended or masked material opaque', () => {
+		const doc = new Document();
+		const blend = doc.createMaterial('glass').setAlphaMode('BLEND');
+		const mask = doc.createMaterial('grille').setAlphaMode('MASK').setAlphaCutoff(0.3);
+		const plain = doc.createMaterial('hull');
+		expect(makeOpaque(doc)).toEqual(['glass', 'grille']);
+		for (const material of [blend, mask, plain]) expect(material.getAlphaMode()).toBe('OPAQUE');
+	});
+
+	it('leaves a document with nothing translucent alone', () => {
+		const doc = new Document();
+		doc.createMaterial('hull');
+		expect(makeOpaque(doc)).toEqual([]);
 	});
 });

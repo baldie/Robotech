@@ -106,6 +106,26 @@ export async function pruneMaps(doc: Document, keep: MapKind[]): Promise<void> {
 	}
 }
 
+/**
+ * Sets every material's alphaMode to OPAQUE; returns the names it changed.
+ *
+ * For a model whose alpha is decoration, not cut-outs: the SDF-1's bridge tower
+ * (1016) is BLEND for a glass strip in its albedo's alpha, and Babylon draws a
+ * blended mesh without writing depth, so the tower's own inner faces drew over
+ * its outer walls and the hull read as hollow (#169). Opaque, the glass is a
+ * lit window and the tower writes depth and casts its shadow like every other
+ * part.
+ */
+export function makeOpaque(doc: Document): string[] {
+	const changed: string[] = [];
+	for (const material of doc.getRoot().listMaterials()) {
+		if (material.getAlphaMode() === 'OPAQUE') continue;
+		material.setAlphaMode('OPAQUE');
+		changed.push(material.getName());
+	}
+	return changed;
+}
+
 /** Mean of each RGBA channel, 0..1, whatever the image's own channel layout. */
 async function meanRGBA(image: Uint8Array): Promise<[number, number, number, number]> {
 	const { data, info } = await sharp(image)

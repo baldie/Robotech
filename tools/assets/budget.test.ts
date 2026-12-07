@@ -112,17 +112,17 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 	});
 
 	it('the manifest weighs what the docblock says', () => {
-		expect(size('public/assets/manifest.json')).toBe(5_954);
+		expect(size('public/assets/manifest.json')).toBe(5_973);
 	});
 
 	it('the arithmetic in the docblock adds up', () => {
-		const slice = 7_573_201;
+		const slice = 7_563_301;
 		const mandatory = 58_569 + 192_420;
-		const manifest = 5_954;
-		expect(slice + mandatory + manifest).toBe(7_830_144);
-		expect(slice + 512_600 + manifest).toBe(8_091_755);
+		const manifest = 5_973;
+		expect(slice + mandatory + manifest).toBe(7_820_263);
+		expect(slice + 512_600 + manifest).toBe(8_081_874);
 		// And the point of the note: neither figure breaches the budget.
-		expect(8_091_755).toBeLessThan(10_000_000);
+		expect(8_081_874).toBeLessThan(10_000_000);
 	});
 
 	it('no slice is meshopt, which is why meshopt is not mandatory', async () => {

@@ -171,4 +171,20 @@ describe('the committed sdf1 slice', () => {
 			expect(material?.emissiveTexture, name).toBeDefined();
 		}
 	});
+
+	/**
+	 * #169: the bridge tower (1016) shipped as BLEND for the glass strip in its
+	 * albedo's alpha. Babylon draws a blended mesh without writing depth, so the
+	 * tower's inner faces drew over its outer walls: the hull read as hollow,
+	 * with the glass's light-blue triangles showing through. Drawn opaque, the
+	 * glass is a lit window.
+	 */
+	it('blends no material, so every part writes depth', async () => {
+		const path = join(REPO_ROOT, 'public/assets/sdf1/slice/scene.gltf');
+		const doc = JSON.parse(await readFile(path, 'utf8')) as {
+			materials: { name?: string; alphaMode?: string }[];
+		};
+		const translucent = doc.materials.filter((m) => (m.alphaMode ?? 'OPAQUE') !== 'OPAQUE');
+		expect(translucent.map((m) => m.name)).toEqual([]);
+	});
 });
