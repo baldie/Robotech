@@ -26,6 +26,8 @@ export interface SeamLayer {
 	readonly depth: number;
 	/** How far the plate edges tilt into the seam, for the sun to catch, 0-1. */
 	readonly bevel: number;
+	/** Shift each row by a random amount, as brickwork (the default); false lines the plates up. */
+	readonly stagger?: boolean;
 }
 
 export type HullId = 'off' | 'a' | 'b' | 'c';
