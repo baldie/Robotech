@@ -23,7 +23,7 @@ import {
 	type MissionState,
 	type MissionTuning
 } from './mission/sequencer';
-import { SPAWN_POSITION } from './sdf1';
+import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 
 export interface RunRules {
 	readonly fly: FlightModel;
@@ -38,6 +38,8 @@ export interface RunRules {
 	readonly mission: MissionTuning;
 	/** Beats 1-3 (#65); null when `?intro=0` skips them. */
 	readonly intro: IntroTuning | null;
+	/** Where a run without the intro starts (`?at=`, core/sdf1 pickSpawn); the spawn point if absent. */
+	readonly spawn?: SpawnPose;
 }
 
 export interface Run {
@@ -75,8 +77,8 @@ export function createRun(rules: RunRules, from: 'title' | 'deck'): Run {
 	const intro = rules.intro ? createIntro(from, rules.intro) : null;
 	const { minSpeed, maxSpeed } = rules.flight;
 	const craft = intro?.craft ?? {
-		position: { ...SPAWN_POSITION },
-		orientation: { x: 0, y: 0, z: 0, w: 1 },
+		position: { ...(rules.spawn?.position ?? SPAWN_POSITION) },
+		orientation: { ...(rules.spawn?.orientation ?? { x: 0, y: 0, z: 0, w: 1 }) },
 		speed: (minSpeed + maxSpeed) / 2
 	};
 	const mission = createMission();

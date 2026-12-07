@@ -118,6 +118,26 @@ that rather than quietly fudge it.
 > checked against canon size (the Prometheus deck, the arms, the breach) is
 > measured on the canon-size model and scaled with it.
 
+### The SDF-1's paint and markings
+
+- **Colours: not documented by any source found.** The Macross Compendium's
+  class page (<https://macross.anime.net/wiki/Macross_Class>) gives history,
+  dimensions and armament, nothing on paint; the Robotech database and the
+  fandom wikis were unreachable (fandom returns HTTP 402). A modeller's forum
+  thread describes the ship's look in the series as "blue/white", which is a
+  fan's description, not a reference. [unverified]
+- **What the game uses: the repo model's own paint** (`assets/source/sdf1`,
+  Hakuru15, CC-BY-4.0), measured on its textures on 2026-12-06 (#144): light
+  grey (sRGB 188,188,188) and dark navy (16,23,41) over nearly all of it, red
+  (198,5,5) bands on the carrier arms and torso, with cyan and slate on the
+  bridge windows and sensors. That matches the light-grey-and-dark-blue ship
+  with red accents remembered from the animation. `src/render/hull/looks.ts`
+  `PAINT` holds those values. [unverified as canon; solid as the model's]
+- **Markings: none in the game.** No source found documents which markings the
+  hull carries (an emblem, hull number or lettering) or where. The surface
+  detail added in #144 is seams, plate tone and paint edges only, so nothing
+  is invented. If a reference turns up, check it before adding any. [unverified]
+
 ### The SDF-1's arms
 
 The SDF-1 reconfigures. In its **attack configuration** (the humanoid-ish

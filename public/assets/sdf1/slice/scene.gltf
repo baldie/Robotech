@@ -1243,6 +1243,30 @@
           "source": 18
         }
       }
+    },
+    {
+      "sampler": 0,
+      "extensions": {
+        "EXT_texture_webp": {
+          "source": 19
+        }
+      }
+    },
+    {
+      "sampler": 0,
+      "extensions": {
+        "EXT_texture_webp": {
+          "source": 20
+        }
+      }
+    },
+    {
+      "sampler": 0,
+      "extensions": {
+        "EXT_texture_webp": {
+          "source": 21
+        }
+      }
     }
   ],
   "images": [
@@ -1261,6 +1285,10 @@
     {
       "mimeType": "image/webp",
       "uri": "textures/1008_baseColor.webp"
+    },
+    {
+      "mimeType": "image/webp",
+      "uri": "textures/1008_emissive.webp"
     },
     {
       "mimeType": "image/webp",
@@ -1288,6 +1316,10 @@
     },
     {
       "mimeType": "image/webp",
+      "uri": "textures/1016_emissive.webp"
+    },
+    {
+      "mimeType": "image/webp",
       "uri": "textures/1017_baseColor.webp"
     },
     {
@@ -1305,6 +1337,10 @@
     {
       "mimeType": "image/webp",
       "uri": "textures/1007_baseColor.webp"
+    },
+    {
+      "mimeType": "image/webp",
+      "uri": "textures/1007_emissive.webp"
     },
     {
       "mimeType": "image/webp",
@@ -1377,7 +1413,10 @@
         1,
         1,
         1
-      ]
+      ],
+      "emissiveTexture": {
+        "index": 4
+      }
     },
     {
       "name": "1013",
@@ -1386,7 +1425,7 @@
         "roughnessFactor": 0.2983943191229128,
         "metallicFactor": 0,
         "baseColorTexture": {
-          "index": 4
+          "index": 5
         }
       }
     },
@@ -1397,7 +1436,7 @@
         "roughnessFactor": 0.3843115114698223,
         "metallicFactor": 0,
         "baseColorTexture": {
-          "index": 5
+          "index": 6
         }
       }
     },
@@ -1408,7 +1447,7 @@
         "roughnessFactor": 0.29852403004964195,
         "metallicFactor": 0,
         "baseColorTexture": {
-          "index": 6
+          "index": 7
         }
       }
     },
@@ -1435,7 +1474,7 @@
         "roughnessFactor": 0.3843090244368011,
         "metallicFactor": 0,
         "baseColorTexture": {
-          "index": 7
+          "index": 8
         }
       }
     },
@@ -1446,7 +1485,7 @@
         "roughnessFactor": 0.3843133440204695,
         "metallicFactor": 0,
         "baseColorTexture": {
-          "index": 8
+          "index": 9
         }
       }
     },
@@ -1458,14 +1497,17 @@
         "roughnessFactor": 0.28457541746251724,
         "metallicFactor": 0.06730384452670228,
         "baseColorTexture": {
-          "index": 9
+          "index": 10
         }
       },
       "emissiveFactor": [
         1,
         1,
         1
-      ]
+      ],
+      "emissiveTexture": {
+        "index": 11
+      }
     },
     {
       "name": "1018",
@@ -1482,7 +1524,7 @@
         "roughnessFactor": 0.3843106176338944,
         "metallicFactor": 0,
         "baseColorTexture": {
-          "index": 10
+          "index": 12
         }
       }
     },
@@ -1493,7 +1535,7 @@
         "roughnessFactor": 0.3455514608644972,
         "metallicFactor": 0,
         "baseColorTexture": {
-          "index": 11
+          "index": 13
         }
       }
     },
@@ -1504,7 +1546,7 @@
         "roughnessFactor": 0.3451581655764112,
         "metallicFactor": 0,
         "baseColorTexture": {
-          "index": 12
+          "index": 14
         }
       }
     },
@@ -1515,7 +1557,7 @@
         "roughnessFactor": 0.384313684351304,
         "metallicFactor": 0,
         "baseColorTexture": {
-          "index": 13
+          "index": 15
         }
       }
     },
@@ -1526,14 +1568,17 @@
         "roughnessFactor": 0.32968682307823033,
         "metallicFactor": 0,
         "baseColorTexture": {
-          "index": 14
+          "index": 16
         }
       },
       "emissiveFactor": [
         1,
         1,
         1
-      ]
+      ],
+      "emissiveTexture": {
+        "index": 17
+      }
     },
     {
       "name": "1019",
@@ -1542,7 +1587,7 @@
         "roughnessFactor": 0.38431332158107384,
         "metallicFactor": 0,
         "baseColorTexture": {
-          "index": 15
+          "index": 18
         }
       }
     },
@@ -1553,7 +1598,7 @@
         "roughnessFactor": 0.38431363573261335,
         "metallicFactor": 0,
         "baseColorTexture": {
-          "index": 16
+          "index": 19
         }
       }
     },
@@ -1564,7 +1609,7 @@
         "roughnessFactor": 0.38425539054122626,
         "metallicFactor": 0,
         "baseColorTexture": {
-          "index": 17
+          "index": 20
         }
       }
     },
@@ -1575,7 +1620,7 @@
         "roughnessFactor": 0.3843136656518076,
         "metallicFactor": 0,
         "baseColorTexture": {
-          "index": 18
+          "index": 21
         }
       }
     },
