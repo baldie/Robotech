@@ -12,7 +12,7 @@ import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
 import { createBattle } from './battle';
 import { pickBattle } from './battle/plan';
-import { isPhone } from './devices/phone';
+import { isLowPower } from './devices/phone';
 import { createStars } from './sky';
 import { SPACE } from './sky/backdrop';
 import { createLighting } from './lighting';
@@ -39,8 +39,8 @@ export interface GameScene {
 export interface SceneOptions {
 	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`. */
 	readonly search?: string;
-	/** A phone (devices/phone.ts) gets the cheaper shadows and no heat shimmer. */
-	readonly phone?: boolean;
+	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer. */
+	readonly lowPower?: boolean;
 }
 
 class ChaseCamera extends Camera {
@@ -88,7 +88,7 @@ export async function createScene(
 	onProgress?: (fraction: number) => void,
 	{
 		search = (globalThis as { location?: { search?: string } }).location?.search ?? '',
-		phone = isPhone()
+		lowPower = isLowPower()
 	}: SceneOptions = {}
 ): Promise<GameScene> {
 	const scene = new Scene(engine);
@@ -99,12 +99,12 @@ export async function createScene(
 	camera.fov = 0.83;
 	// Lights, shadows, environment and exposure: `?light=` (#77), `?shadows=`.
 	const lighting = createLighting(scene, pickLighting(search), {
-		phone,
+		lowPower,
 		shadows: pickShadows(search)
 	});
 	const fighter = new TransformNode('Flight pivot', scene);
 	fighter.rotationQuaternion = Quaternion.Identity();
-	// Afterburners (#78; `?burner=off` for none), the shimmer off on phones.
+	// Afterburners (#78; `?burner=off` for none), the shimmer off on low-power devices.
 	const exhaust = createExhaust(scene, pickBurner(search));
 	const mission = createMissionView(scene, {
 		exhaust,
@@ -139,7 +139,7 @@ export async function createScene(
 	const burner = exhaust.look
 		? exhaust.craft('Veritech', fighter, VERITECH_NOZZLES, exhaust.look.veritech)
 		: null;
-	if (shimmerAllowed({ phone, burners: !!exhaust.look, search })) {
+	if (shimmerAllowed({ lowPower, burners: !!exhaust.look, search })) {
 		createShimmer(scene, camera, exhaust.burners);
 	}
 	tagWorld([...hero!.meshes, ...carrier!.meshes]);

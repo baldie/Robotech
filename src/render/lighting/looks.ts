@@ -111,14 +111,14 @@ export interface ShadowBudget {
 /**
  * How much shadow a device gets. Cascaded shadows need WebGL 2; without it the
  * game draws none rather than a single map stretched over 1.2 km of hull, and
- * phones (devices/phone.ts) get smaller maps and fewer cascades.
+ * low-power devices (devices/phone.ts isLowPower) get smaller maps and fewer cascades.
  */
 export function shadowBudget(
-	device: { readonly cascades: boolean; readonly phone: boolean },
+	device: { readonly cascades: boolean; readonly lowPower: boolean },
 	override: ShadowLevel | null = null
 ): ShadowBudget | null {
 	if (!device.cascades || override === 'off') return null;
-	const low = override ? override === 'low' : device.phone;
+	const low = override ? override === 'low' : device.lowPower;
 	return low ? { mapSize: 1024, cascades: 2 } : { mapSize: 2048, cascades: 3 };
 }
 

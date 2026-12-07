@@ -16,7 +16,7 @@
  *
  * Attaching any post-process moves the scene into an offscreen target, which
  * loses the canvas's MSAA. The pass asks for 4 samples on WebGL2 to keep edges
- * as they were. Off on phones (shimmerAllowed): that target and the
+ * as they were. Off on low-power devices (shimmerAllowed): that target and the
  * full-screen pass are the cost the issue asked to keep off them.
  */
 import type { Camera } from '@babylonjs/core/Cameras/camera';

@@ -53,25 +53,25 @@ describe('SUN_DIRECTION', () => {
 
 describe('shadowBudget', () => {
 	it('drops shadows where cascades are unsupported (WebGL 1)', () => {
-		expect(shadowBudget({ cascades: false, phone: false })).toBeNull();
+		expect(shadowBudget({ cascades: false, lowPower: false })).toBeNull();
 	});
 
 	it('spends less on phones than on desktop', () => {
-		const desktop = shadowBudget({ cascades: true, phone: false })!;
-		const phone = shadowBudget({ cascades: true, phone: true })!;
+		const desktop = shadowBudget({ cascades: true, lowPower: false })!;
+		const phone = shadowBudget({ cascades: true, lowPower: true })!;
 		expect(phone.mapSize).toBeLessThan(desktop.mapSize);
 		expect(phone.cascades).toBeLessThanOrEqual(desktop.cascades);
 		expect(phone.cascades).toBeGreaterThanOrEqual(2);
 	});
 
 	it('takes ?shadows=off|low|high over the device guess, so a phone can be checked without a rebuild', () => {
-		const phone = { cascades: true, phone: true };
-		const desktop = { cascades: true, phone: false };
+		const phone = { cascades: true, lowPower: true };
+		const desktop = { cascades: true, lowPower: false };
 		expect(shadowBudget(phone, pickShadows('?shadows=off'))).toBeNull();
 		expect(shadowBudget(phone, pickShadows('?shadows=high'))).toEqual(shadowBudget(desktop));
 		expect(shadowBudget(desktop, pickShadows('?shadows=LOW'))).toEqual(shadowBudget(phone));
 		// WebGL 1 still draws none, whatever the URL asks.
-		expect(shadowBudget({ cascades: false, phone: false }, 'high')).toBeNull();
+		expect(shadowBudget({ cascades: false, lowPower: false }, 'high')).toBeNull();
 		// Missing or unknown: the device decides.
 		expect(pickShadows('')).toBeNull();
 		expect(pickShadows('?shadows=ultra')).toBeNull();

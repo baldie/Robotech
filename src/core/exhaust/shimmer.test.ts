@@ -50,15 +50,15 @@ describe('packShimmer', () => {
 
 describe('shimmerAllowed', () => {
 	it('runs where burners draw, and stays off on phones', () => {
-		expect(shimmerAllowed({ phone: false, burners: true })).toBe(true);
-		expect(shimmerAllowed({ phone: true, burners: true })).toBe(false);
-		expect(shimmerAllowed({ phone: false, burners: false })).toBe(false);
+		expect(shimmerAllowed({ lowPower: false, burners: true })).toBe(true);
+		expect(shimmerAllowed({ lowPower: true, burners: true })).toBe(false);
+		expect(shimmerAllowed({ lowPower: false, burners: false })).toBe(false);
 	});
 
 	it('honours ?shimmer=0 and ?shimmer=1 over the device guess', () => {
-		expect(shimmerAllowed({ phone: false, burners: true, search: '?shimmer=0' })).toBe(false);
-		expect(shimmerAllowed({ phone: true, burners: true, search: '?shimmer=1' })).toBe(true);
+		expect(shimmerAllowed({ lowPower: false, burners: true, search: '?shimmer=0' })).toBe(false);
+		expect(shimmerAllowed({ lowPower: true, burners: true, search: '?shimmer=1' })).toBe(true);
 		// With ?burner=off there is no plume to shimmer.
-		expect(shimmerAllowed({ phone: false, burners: false, search: '?shimmer=1' })).toBe(false);
+		expect(shimmerAllowed({ lowPower: false, burners: false, search: '?shimmer=1' })).toBe(false);
 	});
 });

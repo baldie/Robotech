@@ -44,13 +44,13 @@ const color = (c: Vec3) => new Color3(c[0], c[1], c[2]);
 const toward = (v: Vec3) => new Vector3(-v[0], -v[1], -v[2]).normalize();
 
 /**
- * `device.phone` gets the smaller shadow budget; `device.shadows` (`?shadows=`)
+ * `device.lowPower` gets the smaller shadow budget; `device.shadows` (`?shadows=`)
  * overrides that guess.
  */
 export function createLighting(
 	scene: Scene,
 	look: LightingLook,
-	device: { readonly phone?: boolean; readonly shadows?: ShadowLevel | null } = {}
+	device: { readonly lowPower?: boolean; readonly shadows?: ShadowLevel | null } = {}
 ): Lighting {
 	const processing = scene.imageProcessingConfiguration;
 	processing.toneMappingEnabled = look.toneMapping;
@@ -101,7 +101,7 @@ export function createLighting(
 
 	const budget = look.shadows
 		? shadowBudget(
-				{ cascades: CascadedShadowGenerator.IsSupported, phone: !!device.phone },
+				{ cascades: CascadedShadowGenerator.IsSupported, lowPower: !!device.lowPower },
 				device.shadows ?? null
 			)
 		: null;

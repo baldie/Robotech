@@ -30,6 +30,7 @@ beforeEach(() => {
 afterEach(() => {
 	loader.files = undefined;
 	vi.restoreAllMocks();
+	vi.unstubAllGlobals();
 	engine.dispose();
 });
 
@@ -136,6 +137,21 @@ describe('createScene', () => {
 		expect(battle(off)).toBe(0);
 		expect(off.scene.getLightByName('key')).not.toBeNull();
 		expect(off.scene.getLightByName('sun')).toBeNull();
+		shown.scene.dispose();
+		off.scene.dispose();
+	});
+
+	it('keeps the heat shimmer off a coarse pointer that can hover: the budget errs cheap', async () => {
+		const shimmer = (game: { scene: Scene }) =>
+			game.scene.activeCamera!._postProcesses.filter((p) => p?.name === 'heat shimmer').length;
+		const desktop = await createScene(engine);
+		expect(shimmer(desktop)).toBe(1);
+		desktop.scene.dispose();
+		// A touch screen that also reports hover: an S-Pen phone, a TV browser.
+		vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+		const pen = await createScene(engine);
+		expect(shimmer(pen)).toBe(0);
+		pen.scene.dispose();
 	});
 
 	it('loads the intruder after the first frame, not before it', async () => {
