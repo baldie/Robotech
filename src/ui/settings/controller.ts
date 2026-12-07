@@ -10,7 +10,7 @@ import { createPadMenu, stepFocus } from '../../core/input/menu';
 /** How the player asked for the menu. */
 export type MenuVia = 'key' | 'pad' | 'button';
 
-/** One Esc may both release pointer lock and arrive as a keydown: take it once. */
+/** A second Esc within this long of a toggle is the same press: take it once. */
 export const ONE_PRESS_MS = 250;
 
 /**
@@ -43,8 +43,6 @@ export interface MenuControllerOptions {
 	dialog: DialogLike;
 	/** Where keydowns arrive: window. */
 	win: EventTarget;
-	/** Where pointer lock is reported: document. */
-	doc: EventTarget & { readonly pointerLockElement: unknown };
 	focus: MenuFocus;
 	canOpen(via: MenuVia): boolean;
 	onOpen(): void;
@@ -56,11 +54,10 @@ export interface MenuControllerOptions {
 const isMenuKey = (code: string) => (KEYS.menu as readonly string[]).includes(code);
 
 export function createMenuController(options: MenuControllerOptions) {
-	const { dialog, win, doc, focus } = options;
+	const { dialog, win, focus } = options;
 	const now = options.now ?? (() => performance.now());
 	const pad = createPadMenu();
 	let toggledAt = -Infinity;
-	let locked = false;
 	const settled = () => now() - toggledAt > ONE_PRESS_MS;
 
 	function show(via: MenuVia) {
@@ -104,14 +101,6 @@ export function createMenuController(options: MenuControllerOptions) {
 		},
 		true
 	);
-	// With the pointer locked, the browser eats the Esc that unlocks it, so the
-	// unlock is the press. The game does not lock the pointer today; this keeps
-	// Esc opening the menu if mouse-look ever comes back (#128).
-	doc.addEventListener('pointerlockchange', () => {
-		const lockedNow = doc.pointerLockElement !== null;
-		if (locked && !lockedNow && settled()) show('key');
-		locked = lockedNow;
-	});
 
 	return {
 		get open() {

@@ -19,9 +19,11 @@ import {
 } from './launch';
 
 const tuning = defaultIntroTuning;
+/** The live graze radius the launch releases the craft clear of. */
+const R = defaultGrazeTuning.radius;
 
 function run(state: IntroState, steps: number, launch = false) {
-	for (let i = 0; i < steps; i++) state = stepIntro(state, STEP_MS, launch, tuning);
+	for (let i = 0; i < steps; i++) state = stepIntro(state, STEP_MS, launch, tuning, R);
 	return state;
 }
 
@@ -29,7 +31,7 @@ function run(state: IntroState, steps: number, launch = false) {
 function until(state: IntroState, phase: IntroState['phase']) {
 	const states: IntroState[] = [];
 	for (let i = 0; i < 60 * 60 && state.phase !== phase; i++) {
-		state = stepIntro(state, STEP_MS, false, tuning);
+		state = stepIntro(state, STEP_MS, false, tuning, R);
 		states.push(state);
 	}
 	return { state, states };
@@ -84,7 +86,7 @@ describe('the launch intro (beats 1-3)', () => {
 	it('waits on the title for as long as it takes, then the launch press goes to the deck', () => {
 		const waited = run(createIntro(), 60 * 120);
 		expect(waited.phase).toBe('title');
-		const pressed = stepIntro(waited, STEP_MS, true, tuning);
+		const pressed = stepIntro(waited, STEP_MS, true, tuning, R);
 		expect(pressed.phase).toBe('deck');
 		expect(pressed.phaseMs).toBe(0);
 	});
@@ -147,7 +149,7 @@ describe('the launch intro (beats 1-3)', () => {
 		let steady = until(createIntro('deck'), 'launch').state;
 		let tuned = steady;
 		for (let i = 0; i < 60 * 60 && steady.phase !== 'flight'; i++) {
-			steady = stepIntro(steady, STEP_MS, false, tuning);
+			steady = stepIntro(steady, STEP_MS, false, tuning, R);
 			// The dev panel raises the graze radius a few steps into the stroke.
 			tuned = stepIntro(tuned, STEP_MS, false, tuning, i < 10 ? defaultGrazeTuning.radius : 80);
 			expect(tuned.craft).toEqual(steady.craft);
@@ -217,7 +219,7 @@ describe('the takeoff run', () => {
 		let state = createIntro('deck', long);
 		expect(state.craft.position.x).toBe(PROMETHEUS_DECK.bowX - 900);
 		for (let i = 0; i < 60 * 60 && state.phase !== 'flight'; i++) {
-			state = stepIntro(state, STEP_MS, false, long);
+			state = stepIntro(state, STEP_MS, false, long, R);
 		}
 		expect(state.phase).toBe('flight');
 		expect(state.craft.position.x).toBeGreaterThanOrEqual(releaseX(defaultGrazeTuning.radius));
@@ -238,7 +240,7 @@ describe('the takeoff run, edge cases (#125 review)', () => {
 		for (let i = 0; i < 60 * 60 && state.phase !== 'flight'; i++) {
 			const view = introCamera(state, longest) ?? chaseCamera(state.craft, null, 0, 0.12);
 			expect(view.eye.x).toBeGreaterThan(PROMETHEUS_DECK.islandX + 5);
-			state = stepIntro(state, STEP_MS, false, longest);
+			state = stepIntro(state, STEP_MS, false, longest, R);
 		}
 		expect(state.phase).toBe('flight');
 	});
@@ -247,7 +249,7 @@ describe('the takeoff run, edge cases (#125 review)', () => {
 describe('introEnabled', () => {
 	it('opens with the intro by default (#65, verdict A)', () => {
 		expect(introEnabled('')).toBe(true);
-		expect(introEnabled('?roll=model')).toBe(true);
+		expect(introEnabled('?touch=tilt')).toBe(true);
 		expect(introEnabled('?intro=1')).toBe(true);
 	});
 

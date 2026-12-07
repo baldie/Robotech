@@ -18,6 +18,7 @@ export function createEnding(parent: HTMLElement) {
 	for (const element of [flash, black]) element.setAttribute('aria-hidden', 'true');
 	parent.append(flash, black, prompt);
 	let opacities = '';
+	let shownEnded = false;
 	return {
 		/** `msSinceEnd` is null while the run is still going. */
 		update(msSinceEnd: number | null, device: InputDevice = 'mouse') {
@@ -29,7 +30,10 @@ export function createEnding(parent: HTMLElement) {
 				flash.style.opacity = visual.flash.toFixed(3);
 				black.style.opacity = visual.black.toFixed(3);
 			}
-			document.body.classList.toggle('ended', ended);
+			if (ended !== shownEnded) {
+				shownEnded = ended;
+				document.body.classList.toggle('ended', ended);
+			}
 			const text = visual.prompt ? replayPrompt(device) : '';
 			if (prompt.textContent !== text) prompt.textContent = text;
 		}

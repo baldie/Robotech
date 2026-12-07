@@ -13,7 +13,7 @@
  */
 import { rotateVector, type Quat, type Vec3 } from '../flight/model';
 import { shipLength } from '../sdf1';
-import { SDF1_BREACH, SDF1_HULL, crossedPortal, type Breach } from './breach';
+import { SDF1_BREACH, SDF1_HULL, crossedPortal } from './breach';
 import { buildPath, pointAt, tangentAt, type Path } from './path';
 
 export type Phase = 'free-flight' | 'contact' | 'chase' | 'entry' | 'ended';
@@ -61,7 +61,6 @@ export interface MissionState {
 	readonly phase: Phase;
 	/** Time spent in the current phase. */
 	readonly phaseMs: number;
-	readonly elapsedMs: number;
 	/** The intruder's route, built at contact from where the player is looking. */
 	readonly path: Path | null;
 	/** Arc length the intruder has covered along `path`. */
@@ -69,7 +68,6 @@ export interface MissionState {
 	/** Arc length at which the route passes through the breach. */
 	readonly breachAt: number;
 	readonly intruder: Intruder | null;
-	readonly intruderEntered: boolean;
 	/** Player position at the previous step, for the trigger-plane crossing test. */
 	readonly player: Vec3 | null;
 }
@@ -78,12 +76,10 @@ export function createMission(): MissionState {
 	return {
 		phase: 'free-flight',
 		phaseMs: 0,
-		elapsedMs: 0,
 		path: null,
 		travelled: 0,
 		breachAt: 0,
 		intruder: null,
-		intruderEntered: false,
 		player: null
 	};
 }
@@ -134,16 +130,16 @@ export function lookRotation(forward: Vec3): Quat {
 /** Clearance kept around the hull's box: 60 m at canon size, scaled with the ship. */
 const HULL_PAD = shipLength(60);
 const AXES = ['x', 'y', 'z'] as const;
-const insideHull = (p: Vec3, pad = HULL_PAD) =>
-	AXES.every((a) => p[a] > SDF1_HULL.min[a] - pad && p[a] < SDF1_HULL.max[a] + pad);
+const insideHull = (p: Vec3) =>
+	AXES.every((a) => p[a] > SDF1_HULL.min[a] - HULL_PAD && p[a] < SDF1_HULL.max[a] + HULL_PAD);
 
-/** Slab test: does the segment a-b pass through the hull box grown by `pad`? */
-function hitsHull(a: Vec3, b: Vec3, pad = HULL_PAD): boolean {
+/** Slab test: does the segment a-b pass through the hull box grown by HULL_PAD? */
+function hitsHull(a: Vec3, b: Vec3): boolean {
 	let t0 = 0,
 		t1 = 1;
-	for (const axis of ['x', 'y', 'z'] as const) {
-		const lo = SDF1_HULL.min[axis] - pad;
-		const hi = SDF1_HULL.max[axis] + pad;
+	for (const axis of AXES) {
+		const lo = SDF1_HULL.min[axis] - HULL_PAD;
+		const hi = SDF1_HULL.max[axis] + HULL_PAD;
 		const d = b[axis] - a[axis];
 		if (Math.abs(d) < 1e-9) {
 			if (a[axis] < lo || a[axis] > hi) return false;
@@ -237,7 +233,7 @@ function clearOfHull(point: Vec3, player: Vec3): Vec3 {
  * the player (ahead, right, up) are the player's scale and stay as they are;
  * the ones about the ship are canon-size figures scaled with it (shipLength).
  */
-export function intruderRoute(player: PlayerPose, breach: Breach = SDF1_BREACH): Vec3[] {
+export function intruderRoute(player: PlayerPose): Vec3[] {
 	const q = player.orientation;
 	const p = player.position;
 	const fwd = rotateVector(q, { x: 0, y: 0, z: 1 });
@@ -247,7 +243,7 @@ export function intruderRoute(player: PlayerPose, breach: Breach = SDF1_BREACH):
 		add(add(add(p, scale(fwd, f)), scale(right, r)), scale(up, u));
 	const start = clearOfHull(at(420, 240, 40), p);
 	const cross = clearOfHull(at(480, -240, 10), p);
-	const { center: c, normal: n } = breach;
+	const { center: c, normal: n } = SDF1_BREACH;
 	const approach = add(c, scale(n, shipLength(500)));
 	const route = [start, cross];
 	if (hitsHull(cross, approach)) {
@@ -274,16 +270,15 @@ export function stepMission(
 	state: MissionState,
 	player: PlayerPose,
 	dtMs: number,
-	tuning: MissionTuning,
-	breach: Breach = SDF1_BREACH
+	tuning: MissionTuning
 ): MissionState {
 	const phaseMs = state.phaseMs + dtMs;
-	const base = { ...state, phaseMs, elapsedMs: state.elapsedMs + dtMs, player: player.position };
+	const base = { ...state, phaseMs, player: player.position };
 	const stride = (tuning.intruderSpeed * dtMs) / 1000;
 	switch (state.phase) {
 		case 'free-flight': {
 			if (phaseMs < tuning.freeFlightSeconds * 1000 - EPSILON_MS) return base;
-			const route = intruderRoute(player, breach);
+			const route = intruderRoute(player);
 			const path = buildPath(route);
 			return {
 				...base,
@@ -313,14 +308,14 @@ export function stepMission(
 			const travelled = Math.min(state.travelled + stride * pace, path.total);
 			const next = { ...base, travelled, intruder: place(path, travelled, true) };
 			if (travelled < state.breachAt) return next;
-			return { ...next, phase: 'entry', phaseMs: 0, intruderEntered: true };
+			return { ...next, phase: 'entry', phaseMs: 0 };
 		}
 		case 'entry': {
 			const path = state.path!;
 			const travelled = Math.min(state.travelled + stride, path.total);
 			const inside = travelled < state.breachAt + HIDDEN_PAST_BREACH;
 			const next = { ...base, travelled, intruder: place(path, travelled, inside) };
-			if (state.player && crossedPortal(breach, state.player, player.position)) {
+			if (state.player && crossedPortal(SDF1_BREACH, state.player, player.position)) {
 				return { ...next, phase: 'ended', phaseMs: 0 };
 			}
 			return next;

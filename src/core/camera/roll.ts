@@ -1,35 +1,12 @@
 import type { Quat } from '../flight/model';
 
 /**
- * Who rolls on screen when the fighter rolls (#75). `world`: the chase camera
- * banks with the fighter, so the horizon, stars and SDF-1 turn while the model
- * only leans a little toward the input. `model`: the camera stays level and the
- * airframe turns under it, as before #75.
+ * The world rolls when the fighter rolls (#84 = A): the chase camera banks with
+ * it, so the horizon, stars and SDF-1 turn, while the model only leans this far
+ * toward the held roll.
  */
-export type RollMode = 'world' | 'model';
-
-export interface RollLook {
-	mode: RollMode;
-	/** The model's extra lean toward a held roll, in degrees. Zero when the model rolls. */
-	leanDeg: number;
-}
-
-/** The guess that ships until David answers the card on #75. */
-export const DEFAULT_ROLL: RollLook = { mode: 'world', leanDeg: 10 };
-const MAX_LEAN_DEG = 45;
-
-/** Reads `roll=world|model` and `lean=<degrees>` from a URL query string. */
-export function pickRoll(search: string, defaults: RollLook = DEFAULT_ROLL): RollLook {
-	const query = new URLSearchParams(search);
-	const raw = query.get('roll')?.trim().toLowerCase();
-	const mode: RollMode = raw === 'model' || raw === 'world' ? raw : defaults.mode;
-	if (mode === 'model') return { mode, leanDeg: 0 };
-	const lean = Number.parseFloat(query.get('lean') ?? '');
-	return {
-		mode,
-		leanDeg: Number.isFinite(lean) ? Math.max(0, Math.min(MAX_LEAN_DEG, lean)) : defaults.leanDeg
-	};
-}
+export const LEAN_DEG = 10;
+const MAX_LEAN = (LEAN_DEG * Math.PI) / 180;
 
 /** How fast the lean follows the stick, in seconds. Taste call. */
 const LEAN_RESPONSE = 0.12;
@@ -39,7 +16,7 @@ const LEAN_RESPONSE = 0.12;
  * radians with the flight model's sign: holding roll +1 turns the craft by a
  * negative angle about its nose (arcade.ts), so it leans to -maxLean.
  */
-export function stepLean(lean: number, roll: number, dtMs: number, maxLean: number): number {
+export function stepLean(lean: number, roll: number, dtMs: number, maxLean = MAX_LEAN): number {
 	const target = -roll * maxLean;
 	return target + (lean - target) * Math.exp(-dtMs / (LEAN_RESPONSE * 1000));
 }

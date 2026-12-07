@@ -58,7 +58,8 @@ function chaseToTheEnd(start: MissionState): { states: MissionState[]; final: Mi
 	const states: MissionState[] = [];
 	const { center, normal } = SDF1_BREACH;
 	for (let i = 0; i < 60 * 600 && state.phase !== 'ended'; i++) {
-		if (state.intruder && !state.intruderEntered) {
+		const entered = state.phase === 'entry';
+		if (state.intruder && !entered) {
 			const p = state.intruder.position;
 			const toward = {
 				x: pose.position.x - p.x,
@@ -75,7 +76,7 @@ function chaseToTheEnd(start: MissionState): { states: MissionState[]; final: Mi
 				},
 				orientation: level
 			};
-		} else if (state.intruderEntered) {
+		} else if (entered) {
 			// Line up 100 m out on the breach axis, then close at 3 m per step.
 			const out = Math.max(-20, (pose.position.x - center.x) * normal.x - 3);
 			pose = {
@@ -167,7 +168,6 @@ describe('the mission sequencer', () => {
 		const a = stepMission(chase, outside, STEP_MS, tuning);
 		const b = stepMission(a, inside, STEP_MS, tuning);
 		expect(b.phase).toBe('chase');
-		expect(b.intruderEntered).toBe(false);
 	});
 
 	it('enters the breach ahead of the player and ends when the player follows', () => {
@@ -177,7 +177,6 @@ describe('the mission sequencer', () => {
 		const ended = states.findIndex((s) => s.phase === 'ended');
 		expect(entered).toBeGreaterThan(-1);
 		expect(ended).toBeGreaterThan(entered);
-		expect(states[entered]!.intruderEntered).toBe(true);
 		// The intruder reached the breach: it is at the portal when it goes in.
 		expect(distance(states[entered]!.intruder!.position, SDF1_BREACH.center)).toBeLessThan(10);
 	});
