@@ -3,7 +3,6 @@
 // nothing is downloaded.
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import { Vector2 } from '@babylonjs/core/Maths/math';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
@@ -128,15 +127,19 @@ function buildStars(scene: Scene, field: Starfield): Mesh {
 	material.alphaMode = Constants.ALPHA_ADD;
 	material.backFaceCulling = false;
 	material.disableDepthWrite = true;
-	const pixel = new Vector2();
+	// Straight to the effect: ShaderMaterial uploads its stored values before
+	// onBind runs, so material.setVector2 here would land a bind late, with the
+	// size of whatever pass drew the stars before (#166).
 	material.onBindObservable.add(() => {
+		const effect = material.getEffect();
+		if (!effect) return;
 		const engine = scene.getEngine();
 		const w = engine.getRenderWidth(),
 			h = engine.getRenderHeight();
 		// Stars keep their size relative to the screen, never below the 800 px
 		// baseline, so high-DPI screens do not shrink them into aliasing.
 		const scale = Math.max(1, h / 800);
-		material.setVector2('pixel', pixel.set((2 * scale) / w, (2 * scale) / h));
+		effect.setFloat2('pixel', (2 * scale) / w, (2 * scale) / h);
 	});
 	mesh.material = material;
 	mesh.infiniteDistance = true;

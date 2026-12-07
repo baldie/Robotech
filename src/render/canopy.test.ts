@@ -1,0 +1,169 @@
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
+import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Scene } from '@babylonjs/core/scene';
+import { TransmissionHelper } from '@babylonjs/loaders/glTF/2.0/Extensions/transmissionHelper';
+import { PBRMaterialLoadingAdapter } from '@babylonjs/loaders/glTF/2.0/pbrMaterialLoadingAdapter';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { CANOPY_LOOKS, DEFAULT_CANOPY, LOW_POWER_CANOPY, pickCanopy, tuneCanopy } from './canopy';
+
+let engine: NullEngine;
+let scene: Scene;
+
+beforeEach(() => {
+	engine = new NullEngine();
+	scene = new Scene(engine);
+	new FreeCamera('eye', new Vector3(0, 0, -10), scene);
+});
+
+afterEach(() => engine.dispose());
+
+function box(name: string): Mesh {
+	const mesh = CreateBox(name, {}, scene);
+	mesh.material = new PBRMaterial(name, scene);
+	return mesh;
+}
+
+/**
+ * The fighter as the glTF loader leaves it: hull, a transmissive canopy, and
+ * the helper, which sorts the meshes and hands the glass its target a tick
+ * later. tuneCanopy runs before that tick, as scene.ts may.
+ */
+function fighterAndBackdrop() {
+	const hull = box('hull');
+	const canopy = box('canopy');
+	const glass = canopy.material as PBRMaterial;
+	glass.subSurface.isRefractionEnabled = true;
+	glass.subSurface.refractionIntensity = 0.9;
+	const earth = box('earth');
+	// What KHR_materials_transmission does on load (ensureTransmissionHelper).
+	const helper = new TransmissionHelper({}, scene);
+	helper.addMaterialImpl({ materialClass: PBRMaterial, adapterClass: PBRMaterialLoadingAdapter });
+	return { hull, canopy, glass, earth, helper };
+}
+
+// Two macrotasks: the helper defers through Tools.SetImmediate.
+const tick = () => new Promise((resolve) => setTimeout(resolve, 10));
+
+/** The target the glass samples, reached the public way. */
+function targetOf(glass: PBRMaterial): RenderTargetTexture {
+	const target = glass.subSurface.refractionTexture;
+	if (!(target instanceof RenderTargetTexture)) throw new Error('the glass has no target');
+	return target;
+}
+
+/** How many times each mesh is drawn in one frame, over every pass. */
+function drawsPerFrame(meshes: readonly Mesh[]): number[] {
+	// The first frame compiles: the canopy and its target join from the second.
+	scene.render();
+	const counts = meshes.map(() => 0);
+	const observers = meshes.map((mesh, i) => mesh.onBeforeRenderObservable.add(() => counts[i]!++));
+	scene.render();
+	observers.forEach((o, i) => meshes[i]!.onBeforeRenderObservable.remove(o));
+	return counts;
+}
+
+describe('tuneCanopy (#164)', () => {
+	it('fighter: draws the rest of the scene once a frame, not again for the canopy', async () => {
+		const { hull, canopy, earth } = fighterAndBackdrop();
+		await tick();
+		// What the helper does left alone: every opaque mesh drawn twice.
+		expect(drawsPerFrame([earth])).toEqual([2]);
+
+		tuneCanopy(scene, [hull, canopy], CANOPY_LOOKS.fighter);
+
+		expect(drawsPerFrame([earth, canopy])).toEqual([1, 1]);
+	});
+
+	it('fighter: still refracts the fighter itself through the canopy', async () => {
+		const { hull, canopy, glass } = fighterAndBackdrop();
+		tuneCanopy(scene, [hull, canopy], CANOPY_LOOKS.fighter);
+		await tick();
+
+		expect(drawsPerFrame([hull])).toEqual([2]);
+		expect(targetOf(glass).renderList?.map((m) => m.name)).toEqual(['hull']);
+	});
+
+	it('fighter: a mesh added later stays out of the canopy pass', async () => {
+		const { hull, canopy } = fighterAndBackdrop();
+		tuneCanopy(scene, [hull, canopy], CANOPY_LOOKS.fighter);
+		await tick();
+		scene.render();
+
+		const late = box('intruder');
+		await tick();
+
+		expect(drawsPerFrame([late])).toEqual([1]);
+	});
+
+	it('a cheaper full-scene look keeps every mesh, late ones too, in a smaller target', async () => {
+		const look = CANOPY_LOOKS.soft;
+		const { hull, canopy, glass } = fighterAndBackdrop();
+		tuneCanopy(scene, [hull, canopy], look);
+		await tick();
+		box('intruder');
+		await tick();
+		scene.render();
+
+		const target = targetOf(glass);
+		expect(target.renderList?.map((m) => m.name)).toEqual(
+			expect.arrayContaining(['hull', 'earth', 'intruder'])
+		);
+		expect(target.getRenderSize()).toBe(look.size);
+		expect(target.samples).toBe(look.samples);
+		expect(target.refreshRate).toBe(look.refreshRate);
+	});
+
+	it('survives the helper re-creating its target', async () => {
+		const { hull, canopy, glass, earth, helper } = fighterAndBackdrop();
+		tuneCanopy(scene, [hull, canopy], CANOPY_LOOKS.fighter);
+		await tick();
+		scene.render();
+		const first = targetOf(glass);
+
+		// A size change rebuilds the target and re-points the glass at the new one.
+		helper.updateOptions({ renderSize: 2048 });
+		expect(targetOf(glass)).not.toBe(first);
+
+		expect(drawsPerFrame([earth])).toEqual([1]);
+		expect(targetOf(glass).renderList?.map((m) => m.name)).toEqual(['hull']);
+		expect(targetOf(glass).getRenderSize()).toBe(CANOPY_LOOKS.fighter.size);
+	});
+
+	it('scene: leaves the helper as the loader set it up', async () => {
+		const { hull, canopy, glass, earth } = fighterAndBackdrop();
+		tuneCanopy(scene, [hull, canopy], CANOPY_LOOKS.scene);
+		await tick();
+
+		expect(drawsPerFrame([earth])).toEqual([2]);
+		expect(targetOf(glass).getRenderSize()).toBe(1024);
+		expect(targetOf(glass).samples).toBe(4);
+	});
+
+	it('does nothing when no model asked for transmission', () => {
+		const hull = box('hull');
+		expect(() => tuneCanopy(scene, [hull], CANOPY_LOOKS.fighter)).not.toThrow();
+		expect(drawsPerFrame([hull])).toEqual([1]);
+	});
+});
+
+describe('pickCanopy', () => {
+	it('takes ?canopy=, else the default, else on low power the cheapest look', () => {
+		expect(pickCanopy('?canopy=scene', false)).toBe(CANOPY_LOOKS.scene);
+		expect(pickCanopy('?canopy=fighter', true)).toBe(CANOPY_LOOKS.fighter);
+		expect(pickCanopy('', false)).toBe(CANOPY_LOOKS[DEFAULT_CANOPY]);
+		expect(pickCanopy('?canopy=nonsense', false)).toBe(CANOPY_LOOKS[DEFAULT_CANOPY]);
+		expect(pickCanopy('', true)).toBe(CANOPY_LOOKS[LOW_POWER_CANOPY]);
+	});
+
+	it('the low-power look is the cheapest per frame', () => {
+		const cost = (l: (typeof CANOPY_LOOKS)[keyof typeof CANOPY_LOOKS]) =>
+			(l.size * l.size * l.samples) / l.refreshRate;
+		const cheapest = Math.min(...Object.values(CANOPY_LOOKS).map(cost));
+		expect(cost(CANOPY_LOOKS[LOW_POWER_CANOPY])).toBe(cheapest);
+	});
+});

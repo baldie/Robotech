@@ -23,6 +23,7 @@ import { announceSettled } from './settle';
 import { SPACE } from './sky/backdrop';
 import { createLighting } from './lighting';
 import { applyHull } from './hull';
+import { pickCanopy, tuneCanopy } from './canopy';
 import { hullForDevice, pickHull } from './hull/looks';
 import { pickLighting, pickShadows } from './lighting/looks';
 import { createExhaust } from './exhaust';
@@ -47,7 +48,7 @@ export interface GameScene {
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`, `?hulls=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`, `?hulls=`, `?canopy=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer. */
 	readonly lowPower?: boolean;
@@ -171,6 +172,8 @@ export async function createScene(
 	if (shimmerAllowed({ lowPower, burners: !!exhaust.look, search })) {
 		createShimmer(scene, camera, exhaust.burners);
 	}
+	// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
+	tuneCanopy(scene, hero.meshes, pickCanopy(search, lowPower));
 	tagWorld([...hero.meshes, ...carrier.meshes]);
 	lighting.shade([...hero.meshes, ...carrier.meshes]);
 	hero.meshes[0]!.parent = aircraftHeading;
