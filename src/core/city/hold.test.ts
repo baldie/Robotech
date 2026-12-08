@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning } from '../collision/graze';
+import { createShield, defaultShieldTuning } from '../collision/shield';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultGravity } from '../flight/gravity';
 import { defaultTuning } from '../flight/model';
@@ -185,7 +186,7 @@ describe('the hold is sealed (#295)', () => {
 		within(run, pilot(boost(1), [0]), r, 60 * 6);
 	});
 
-	it('puts a craft that starts a step inside a slab back just inside, heading and speed kept, as a graze', () => {
+	it('puts a craft that starts a step inside a slab back just inside, heading and speed kept', () => {
 		const orientation = lookRotation({ x: 1, y: 0, z: 0 });
 		const radius = defaultGrazeTuning.radius;
 		for (const [where, from, to] of [
@@ -204,7 +205,29 @@ describe('the hold is sealed (#295)', () => {
 			expect(Math.abs(p.z), where).toBeLessThanOrEqual(z1 - radius);
 			expect(out.state.speed).toBe(300);
 			expect(out.state.orientation).toEqual(orientation);
-			expect(out.contact, where).not.toBeNull();
 		}
+	});
+
+	it('puts it back silently: a correction alone is no contact and drains no shield', () => {
+		// Far outside the hold, past its slabs: the sweep finds nothing, only the net moves it.
+		const orientation = lookRotation({ x: 1, y: 0, z: 0 });
+		const out = graze(
+			{ position: { x: 0, y: -200, z: 0 }, orientation, speed: 300 },
+			{ position: { x: 5, y: -201, z: 0 }, orientation, speed: 300 },
+			1000 / 60
+		);
+		expect(out.state.position.y).toBe(defaultGrazeTuning.radius);
+		expect(out.contact).toBeNull();
+		const r = cityRules({
+			intro: null,
+			guardian: null,
+			shield: { ...defaultShieldTuning },
+			spawn: pose({ x: 0, y: -200, z: 0 }, { x: 1, y: 0, z: 0 })
+		});
+		const step = stepRun(start(r), pilot(boost(0)), r);
+		expect(step.run.craft.position.y).toBeGreaterThan(0);
+		expect(step.contact).toBeNull();
+		expect(step.hit).toBeNull();
+		expect(step.run.shield).toEqual(createShield());
 	});
 });

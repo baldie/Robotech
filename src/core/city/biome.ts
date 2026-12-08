@@ -1,4 +1,4 @@
-import { clamp, dot, length, rotateVector, scale, sub, type Vec3 } from '../math';
+import { clamp, type Vec3 } from '../math';
 import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
 import type { SpawnPose } from '../sdf1';
@@ -227,30 +227,17 @@ export function cityCollider(layout: CityLayout, tuning: GrazeTuning): CityColli
 /**
  * The safety net (#295): whatever got it there, a craft outside the hold is
  * put back just inside the nearest surface in the same step, heading and speed
- * kept, as a graze, so the shield flashes. The sweep never needs it; a step
- * that starts inside a slab (a form handing over, a reset) would.
+ * kept. Silently: the gap is ours, so the correction is no contact of its own
+ * and costs no shield; a contact the sweep found passes on unchanged.
  */
 export function contain(result: GrazeResult, radius: number): GrazeResult {
 	const p = result.state.position;
 	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
-	const inside = {
-		x: clamp(p.x, x0 + radius, x1 - WINDOW_DEPTH - radius),
-		y: clamp(p.y, radius, ceiling - girderDepth - radius),
-		z: clamp(p.z, z0 + radius, z1 - radius)
-	};
-	const push = sub(inside, p);
-	const depth = length(push);
-	if (depth === 0) return result;
-	const normal = scale(push, 1 / depth);
-	const forward = rotateVector(result.state.orientation, { x: 0, y: 0, z: 1 });
-	return {
-		state: { ...result.state, position: inside },
-		contact: {
-			point: sub(inside, scale(normal, radius)),
-			normal,
-			impactSpeed: Math.max(0, -dot(forward, normal)) * result.state.speed
-		}
-	};
+	const x = clamp(p.x, x0 + radius, x1 - WINDOW_DEPTH - radius);
+	const y = clamp(p.y, radius, ceiling - girderDepth - radius);
+	const z = clamp(p.z, z0 + radius, z1 - radius);
+	if (x === p.x && y === p.y && z === p.z) return result;
+	return { state: { ...result.state, position: { x, y, z } }, contact: result.contact };
 }
 
 export function createCityGraze(layout: CityLayout, tuning: GrazeTuning): Graze {
