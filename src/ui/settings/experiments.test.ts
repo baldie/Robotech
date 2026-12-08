@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choice, toggle } from '../../core/experiments';
+import { choice, EXPERIMENTS, toggle } from '../../core/experiments';
 import { experimentRow, focusAfterHide } from './experiments';
 
 const city = toggle({
@@ -54,6 +54,30 @@ describe('an Experimental row (#255)', () => {
 		expect(experimentRow(gravity, '', {}, { gravity: 'b' }).about).toBe(
 			'How it falls · #254 · B · Slow after reload'
 		);
+	});
+});
+
+describe('the Experimental section as it ships (#302)', () => {
+	it('offers only the undecided switches, all off on a fresh load', () => {
+		const rows = EXPERIMENTS.map((e) => ({ label: e.label, ...experimentRow(e, '', {}, {}) }));
+		expect(rows.map((r) => r.label)).toEqual([
+			'Inside a building',
+			'Follow the intruder in',
+			'Stray salvo',
+			'Impact frames'
+		]);
+		for (const row of rows) expect(row).toMatchObject({ state: 'Off', checked: false });
+	});
+	it('no longer offers the decided ones: the city, the autopilot, the tactical intruder, Guardian', () => {
+		const labels = EXPERIMENTS.map((e) => e.label);
+		for (const gone of [
+			'Macross City',
+			'Autopilot and arrival',
+			'Tactical intruder',
+			'Guardian mode'
+		]) {
+			expect(labels).not.toContain(gone);
+		}
 	});
 });
 

@@ -65,6 +65,7 @@ import {
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
 import { pickGuardian } from './core/guardian/mode';
+import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
 import { GAME_VARIANT, GUARDIAN_VARIANT } from './render/gameAssets';
 import { shakeView } from './core/collision/shake';
@@ -131,24 +132,26 @@ const biome = pickBiome(search);
 const scent = pickScent(search);
 // Guardian (#218, #251), city only and always there: one press (E, the pad's Y, the Transform
 // button) turns the fighter into Guardian and back. ?guardian=off is a debug kill switch.
-const guardianTuning = pickGuardian(search, biome);
+// A page that opens in the city has it from boot; a run that arrives there
+// fetches it on the way in (#302, guardianLoad below).
+let guardianTuning = pickGuardian(search, biome);
 // Guardian's movement, camera and transform are their own chunks, fetched
-// only in the city, like the city's.
-const guardianCode = guardianTuning
-	? await Promise.all([
-			import('./core/guardian/guardian'),
-			import('./core/guardian/view'),
-			import('./render/transform')
-		]).then(([core, view, transform]) => ({ core, view, transform }))
-	: null;
+// only for the city, like the city's.
+const importGuardianCode = () =>
+	Promise.all([
+		import('./core/guardian/guardian'),
+		import('./core/guardian/view'),
+		import('./render/transform')
+	]).then(([core, view, transform]) => ({ core, view, transform }));
+let guardianCode = guardianTuning ? await importGuardianCode() : null;
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
-// Macross City (#216; its Experimental switch, or ?biome=city) flies the fighter
-// inside the city instead: no intro, no mission, the city's own collision. The
-// default is the space run.
+// Every page opens on the space run, which reaches Macross City through the
+// arrival (#215, #302). ?biome=city (#216) is a debug start in the city: no
+// intro, no mission, the city's own collision.
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(search);
 const engineSound = createEngineAudio(search);
@@ -262,11 +265,11 @@ const spaceRules: RunRules = {
 	intro: intro ? pickIntroTuning(search) : null,
 	// ?at=breach starts ?intro=0 in front of the breach, to look at the hull (#144).
 	spawn: pickSpawn(search),
-	// The mission, the autopilot and arrival (#200, #215; its Experimental switch,
-	// or ?autopilot=on) and ?mission=entry; the city has none (pick.ts).
+	// The mission, the autopilot and arrival (#200, #215; the default since #302,
+	// ?arrival=off and ?autopilot=off for debug) and ?mission=entry; the city has none (pick.ts).
 	...missionRules('space', search),
-	// The tactical intruder (#192): off by default; its Experimental switch (#255)
-	// or ?enemy=utility. Space only: the city has no intruder.
+	// The tactical intruder (#192; the default since #302, ?enemy=off for the old
+	// route-running one). It flies the space run's chase; the city has no chase.
 	intruderAi: pickIntruderAi(search),
 	// The landing gear comes and goes on its own (#229), over the city's boxes in
 	// the city; ?gear=off leaves it as modelled.
@@ -276,16 +279,60 @@ const spaceRules: RunRules = {
 let rules: RunRules = city
 	? cityRules(city, arrivalCity?.breach ?? null, arrivalCity?.route ?? null)
 	: spaceRules;
+// Guardian for a run that arrives (#302): its code and the hero's guardian
+// variant, fetched once as the autopilot takes the craft in (or at the
+// crossing, whichever comes first), swapped in under the arrival's black. A
+// space-only run never fetches them; a failed fetch leaves the city to the fighter.
+const guardianLoad = createGuardianLoad(
+	!guardianCode && pickGuardian(search, 'city')
+		? async () => {
+				const [code, swap] = await Promise.all([
+					importGuardianCode(),
+					import('./render/transform').then(({ createTransformView }) =>
+						game.loadCraft(GUARDIAN_VARIANT, createTransformView)
+					)
+				]);
+				return { code, swap };
+			}
+		: null,
+	(message, error) => console.error(message, error)
+);
+const transformButton = document.querySelector<HTMLButtonElement>('#transform')!;
+transformButton.addEventListener('click', () => {
+	input.pressTransform();
+	// Back to the canvas, so the flight keys keep working after a click.
+	canvas.focus({ preventScroll: true });
+});
+/** Guardian is there in the city, and only there: its key, pad button and Transform button. */
+function offerGuardian(on: boolean) {
+	input.setGuardian(on);
+	transformButton.hidden = !on;
+}
 // The arrival's city (#215): its code is fetched as the craft crosses the
 // breach, built once the black is down, and entered (core/arrival/flow).
 const arrivalFlow = createArrivalFlow({
-	load: () => import('./render/arrival'),
-	build: ({ loadArrivalCity }) => loadArrivalCity(game.scene, search, cityOptions),
-	enter(built: ArrivalCity, from) {
-		arrivalCity = built;
+	load: () =>
+		Promise.all([import('./render/arrival'), guardianLoad.start()]).then(([arrival, guardian]) => ({
+			arrival,
+			guardian
+		})),
+	build: ({ arrival, guardian }) => ({
+		city: arrival.loadArrivalCity(game.scene, search, cityOptions),
+		guardian
+	}),
+	enter(built, from) {
+		arrivalCity = built.city;
 		game.showSpace(false);
-		built.show(true);
-		rules = cityRules(built.city, built.breach, built.route);
+		built.city.show(true);
+		// The first arrival swaps the hero for its guardian variant, under the black.
+		if (built.guardian && !guardianCode) {
+			built.guardian.swap();
+			guardianCode = built.guardian.code;
+			guardianTuning = pickGuardian(search, 'city');
+			seat = guardianCode.view.pickSeat(search);
+		}
+		rules = cityRules(built.city.city, built.city.breach, built.city.route);
+		offerGuardian(!!rules.guardian);
 		camera = null;
 		holdAt = null;
 		accumulator = createAccumulator();
@@ -294,24 +341,17 @@ const arrivalFlow = createArrivalFlow({
 	// A replay after the arrival goes back to space and the deck.
 	leave(built) {
 		rules = spaceRules;
-		built.show(false);
+		offerGuardian(false);
+		built.city.show(false);
 		game.showSpace(true);
 	},
 	log: (message, error) => console.error(message, error)
 });
-const transformButton = document.querySelector<HTMLButtonElement>('#transform')!;
-if (rules.guardian) {
-	transformButton.hidden = false;
-	transformButton.addEventListener('click', () => {
-		input.pressTransform();
-		// Back to the canvas, so the flight keys keep working after a click.
-		canvas.focus({ preventScroll: true });
-	});
-}
+transformButton.hidden = !rules.guardian;
 // Guardian's thuds (#218): the landing and the footfalls jolt the camera.
 let thud = createShake();
 // ?seat=<degrees> swings the camera round the craft, to judge Guardian side on.
-const seat = guardianCode ? guardianCode.view.pickSeat(search) : null;
+let seat = guardianCode ? guardianCode.view.pickSeat(search) : null;
 const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,
 	intent: () => input.sampleStep(STEP_MS),
@@ -396,7 +436,7 @@ const menu = createSettingsMenu({
 	scheme: () => input.touchScheme,
 	touch: () => isPhone() || input.device === 'touch',
 	tiltUnavailable: () => input.tiltUnavailable,
-	guardian: !!rules.guardian,
+	guardian: () => !!rules.guardian,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	experiments: {
 		registry: EXPERIMENTS,
@@ -452,6 +492,8 @@ engine.runRenderLoop(() => {
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
 		if (catapultFired(run, step.run)) engineSound.catapult();
 		if (doorsShut(run, step.run)) engineSound.doors();
+		// The autopilot takes the craft in: fetch Guardian for the city now (#302).
+		if (step.run.autopilot && !run.autopilot && step.run.arrives) void guardianLoad.start();
 		// Control is the player's now: tilt's neutral is how they hold the device
 		// (#182); the HUD powers up on its own, with no words (#187).
 		if (controlHandedOver(run, step.run)) {

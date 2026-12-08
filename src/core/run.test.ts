@@ -840,6 +840,36 @@ describe('the arrival in the city (#215)', () => {
 		expect(later.craft.position.y).toBeLessThan(at.craft.position.y);
 	});
 
+	it('transforms to Guardian once the arrival hands over, not during the descent (#302)', () => {
+		const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 50000, y: 30, z: 50000 });
+		const r = city({
+			guardian: { tuning: { ...defaultGuardianTuning }, ground: [street], step: stepGuardian }
+		});
+		let step = 0;
+		const level: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false };
+		const pressing: RunInput = { launch: () => false, intent: () => level, transform: () => true };
+		const start = createRun(r, 'arrival', 150);
+		expect(start.mode).toMatchObject({ form: 'fighter', progress: 0 });
+		// Pressed all the way down the descent: the route flies it, the press is not read.
+		let run = start;
+		while (run.arrival!.phase === 'descent' && step++ < 60 * 20)
+			run = stepRun(run, pressing, r).run;
+		expect(run.mode).toMatchObject({ form: 'fighter', progress: 0 });
+		run = until(run, r, (now) => now.arrival!.phase === 'flight', level);
+		// Handed over: one press, and it comes down on the street as Guardian.
+		let pressed = false;
+		const press: RunInput = {
+			launch: () => false,
+			intent: () => level,
+			transform: () => (pressed ? false : (pressed = true))
+		};
+		for (let i = 0; i < 60 * 20 && !(run.mode?.grounded ?? false); i++) {
+			run = stepRun(run, press, r).run;
+		}
+		expect(run.mode).toMatchObject({ form: 'guardian', progress: 1, grounded: true });
+		expect(run.craft.position.y).toBeCloseTo(defaultGuardianTuning.footHeight, 3);
+	});
+
 	it('runs no gravity in space, or with ?gravity=off', () => {
 		const r = rules({ intro: null });
 		const slow: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };

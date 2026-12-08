@@ -2,7 +2,8 @@ import { Camera } from '@babylonjs/core/Cameras/camera';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
-import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
+import { ImportMeshAsync, LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
+import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { CARRIER_MODEL, GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
 import { tagWorld } from './groups';
@@ -48,8 +49,8 @@ import type { Biome } from '../core/city/pick';
 import { CRAFTS, PLAYER_CRAFT } from '../core/craft';
 import type { FlightState } from '../core/flight/model';
 import type { GearPose } from '../core/gear/gear';
-import { createGearView } from './gear';
-import type { createTransformView } from './transform';
+import { createGearView, type GearView } from './gear';
+import type { createTransformView, TransformView } from './transform';
 import type { Gait } from '../core/guardian/guardian';
 import { CAMERA_NEAR, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
 
@@ -76,6 +77,13 @@ export interface GameScene {
 	 * brings them back as they were.
 	 */
 	showSpace(on: boolean): void;
+	/**
+	 * Fetches another variant of the player's craft, out of the scene: Guardian's
+	 * (#302), for a run that arrives in the city after booting in space. The
+	 * returned swap puts it in place of the craft flying now, with `transform`
+	 * built from its clips; main.ts calls it under the arrival's black.
+	 */
+	loadCraft(variant: string, transform: typeof createTransformView): Promise<() => void>;
 }
 
 /** What picks the looks. Both default from the page; tests pass their own. */
@@ -100,6 +108,9 @@ export interface SceneOptions {
 	 */
 	readonly transform?: typeof createTransformView | null;
 }
+
+/** The walk standing still: no swing, no bob. */
+const AT_REST: Gait = { right: 0, left: 0, bob: 0 };
 
 class ChaseCamera extends Camera {
 	readonly aim = Vector3.Zero();
@@ -254,20 +265,40 @@ export async function createScene(
 	// Bloom on bright highlights (#196; `?bloom=a|b|off`), none on low power.
 	// After the shimmer, so it glows the distorted frame.
 	createBloom(scene, camera, pickBloom(search, lowPower));
-	// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
-	tuneCanopy(scene, hero.meshes, pickCanopy(search, lowPower), mission.masked);
-	tagWorld([...hero.meshes, ...(carrier ?? [])]);
-	lighting.shade([...hero.meshes, ...(carrier ?? [])]);
-	hero.meshes[0]!.parent = aircraftHeading;
-	// With the autopilot the fighter flies on into the hold: draw it after the city.
-	if (autopilot) mission.drawOverBreach(hero.meshes);
-	// The landing gear's pivots (#229), turned each frame from the run's gear.
-	const gearView = createGearView(hero.transformNodes);
-	// The transformation (#218), scrubbed by the run; only the guardian variant has it.
-	for (const group of hero.animationGroups ?? []) group.stop();
-	const transform = makeTransform ? makeTransform(hero.animationGroups ?? []) : null;
+	const canopyLook = pickCanopy(search, lowPower);
+	let heroMeshes: readonly AbstractMesh[] = [];
+	let dropCanopy = () => {};
+	let gearView: GearView | null = null;
+	let transform: TransformView | null = null;
 	let posed = 0;
+	/** Hangs a loaded craft under the flight pivot and wires its canopy, gear and transform. */
+	function fit(
+		meshes: readonly AbstractMesh[],
+		nodes: readonly TransformNode[],
+		groups: readonly AnimationGroup[],
+		make: typeof createTransformView | null
+	) {
+		heroMeshes = meshes;
+		dropCanopy();
+		// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
+		dropCanopy = tuneCanopy(scene, meshes, canopyLook, mission.masked);
+		tagWorld(meshes);
+		lighting.shade(meshes);
+		meshes[0]!.parent = aircraftHeading;
+		// With the autopilot the fighter flies on into the hold: draw it after the city.
+		if (autopilot) mission.drawOverBreach(meshes);
+		// The landing gear's pivots (#229), turned each frame from the run's gear.
+		gearView = createGearView(nodes);
+		// The transformation (#218), scrubbed by the run; only the guardian variant has it.
+		for (const group of groups) group.stop();
+		transform = make ? make(groups) : null;
+		posed = 0;
+		aircraftHeading.position.y = 0;
+	}
+	fit(hero.meshes, hero.transformNodes, hero.animationGroups ?? [], makeTransform);
 	if (carrier) {
+		tagWorld(carrier);
+		lighting.shade(carrier);
 		const ship = carrier[0]!;
 		// 5x its canon size (#96; src/core/sdf1.ts). Multiplied in, not set: the
 		// glTF root already carries the loader's handedness flip in its scaling.
@@ -297,6 +328,18 @@ export async function createScene(
 		scene,
 		mission,
 		motes,
+		async loadCraft(variant, make) {
+			const root = variantRoot(craftModel, variant);
+			// A container stays out of the scene until the swap: nothing pops in at the origin.
+			const container = await LoadAssetContainerAsync(root + 'scene.gltf', scene);
+			return () => {
+				const old = heroMeshes[0];
+				container.addAllToScene();
+				fit(container.meshes, container.transformNodes, container.animationGroups, make);
+				// The old craft's root takes its parts, materials and textures with it.
+				old?.dispose(false, true);
+			};
+		},
 		showSpace(on) {
 			// The breach's smoke and sparks are not meshes: they stop with it.
 			mission.breachEffects(on);
@@ -317,10 +360,12 @@ export async function createScene(
 			// gear doors ride on the legs), so its pose wins while it transforms.
 			if (gear) gearView?.pose(gear);
 			const progress = transform && form ? form.progress : 0;
-			// Once more on the frame it is back to Fighter, to put every part home.
-			if (transform && form && (progress > 0 || posed > 0)) {
-				transform.pose(progress, form.gait);
-				aircraftHeading.position.y = form.gait.bob;
+			// Once more on the frame it is back to Fighter, to put every part home:
+			// a replay out of the city (#302) passes no form, mid-transform or not.
+			if (transform && (progress > 0 || posed > 0)) {
+				const gait = form?.gait ?? AT_REST;
+				transform.pose(progress, gait);
+				aircraftHeading.position.y = gait.bob;
 			}
 			posed = progress;
 			// The main nozzles are the feet in Guardian: the burner catches as the legs fold.

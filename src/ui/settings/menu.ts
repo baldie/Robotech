@@ -42,8 +42,8 @@ export interface SettingsMenuOptions {
 	scheme(): TouchScheme;
 	/** Whether to offer the tilt switch: a touch screen. */
 	touch(): boolean;
-	/** Guardian mode is on (#218): the controls list names the transform. */
-	guardian?: boolean;
+	/** Guardian is there now (#218; in the city, #302): the controls list names the transform. */
+	guardian?: () => boolean;
 	/** Tilt is on but motion is refused or missing, so drag steers. */
 	tiltUnavailable(): boolean;
 	/** Whether the menu may open now (`menuMayOpen`). */
@@ -111,7 +111,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 		const tiltAbout = document.getElementById(toggles.tilt.getAttribute('aria-describedby')!);
 		if (tiltAbout) tiltAbout.hidden = !touch;
 		experiments.render();
-		renderControls(table, controlRows(options.scheme(), prefs.invertPitch, options.guardian));
+		renderControls(table, controlRows(options.scheme(), prefs.invertPitch, options.guardian?.()));
 	}
 
 	for (const key of KEYS) {

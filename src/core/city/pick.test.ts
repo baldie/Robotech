@@ -18,7 +18,10 @@ describe('missionRules', () => {
 		expect(missionRules('space', '?autopilot=on').gravity).toBeNull();
 		expect(missionRules('space', '?autopilot=on').arrives).toBe(true);
 		expect(missionRules('space', '?autopilot=on&arrival=off').arrives).toBe(false);
-		expect(missionRules('space', '').arrives).toBe(false);
+		// The arrival is how the game plays now (#302): a fresh load goes on into the city.
+		expect(missionRules('space', '').arrives).toBe(true);
+		expect(missionRules('space', '').autopilot).not.toBeNull();
+		expect(missionRules('space', '?autopilot=off').arrives).toBe(false);
 	});
 
 	it('gives the city gravity, unless ?gravity=off (#215)', () => {

@@ -245,15 +245,15 @@ export function arrivalCamera(
 }
 
 /**
- * The arrival comes with the way in it follows: `?autopilot=on` (#200) gets
- * it, unless `?arrival=off` asks for #200's cut to black. `?arrival=on` turns
- * both on, and so does `?scent=on` (#226). Off by default, like the autopilot: it changes beat 7's ending.
+ * The arrival is how the game plays (#302, David's verdict on #215): the run
+ * goes on through the breach into Macross City. Debug words: `?arrival=off`
+ * for #200's cut to black, and `?autopilot=off`, which takes the way in with
+ * it; `?arrival=on` turns both back on.
  */
 export function pickArrival(search: string): boolean {
 	const params = new URLSearchParams(search);
-	const arrival = params.get('arrival')?.trim().toLowerCase();
-	if (arrival === 'off') return false;
-	const on = (key: string) => params.get(key)?.trim().toLowerCase() === 'on';
-	// The scent into the city (#226) is the arrival's, so it brings it.
-	return arrival === 'on' || on('autopilot') || on('scent');
+	const said = (key: string) => params.get(key)?.trim().toLowerCase();
+	const arrival = said('arrival');
+	if (arrival === 'on') return true;
+	return arrival !== 'off' && said('autopilot') !== 'off';
 }

@@ -89,7 +89,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let scheme = opts.scheme ?? 'drag';
 	let invertPitch = opts.invertPitch ?? false;
 	let invertWheel = opts.invertWheel ?? false;
-	const guardian = opts.guardian ?? false;
+	let guardian = opts.guardian ?? false;
 	const transformKey = (code: string) =>
 		guardian && (KEYS.transform as readonly string[]).includes(code);
 	const touchTuning = { ...defaultTouchTuning };
@@ -462,6 +462,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		/** The on-screen Transform button (#218), for touch and mouse alike. */
 		pressTransform() {
 			transformPending = true;
+		},
+		/**
+		 * Guardian comes and goes with the city (#302): on as an arrival enters
+		 * it, off as a replay leaves. A press left over never carries across.
+		 */
+		setGuardian(on: boolean) {
+			guardian = on;
+			transformPending = false;
 		},
 		/** Centre tilt on how the device is held now: control is handed over (#182). */
 		recentre,

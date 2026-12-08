@@ -2,8 +2,8 @@
  * Experimental features (#255): what David should try before it is decided,
  * switched in the menu's Experimental section rather than hidden in a link.
  *
- * Each experiment stands for one URL word the game already reads (`?biome=city`,
- * `?autopilot=on`), so the pickers stay as they are: at boot, what the player
+ * Each experiment stands for one URL word the game already reads (`?scent=on`,
+ * `?stray=on`), so the pickers stay as they are: at boot, what the player
  * stored is added to the link (`experimentSearch`) and the game reads that.
  * The link still wins, so the word stays a debug alias for tests, capture and
  * a shared bug report.
@@ -71,43 +71,21 @@ export function choice(
 
 /** What ships behind the Experimental section. Everything is off by default. */
 export const EXPERIMENTS: readonly Experiment[] = [
-	toggle({
-		param: 'biome',
-		on: 'city',
-		label: 'Macross City',
-		about: 'Start in Macross City instead of the space run',
-		issue: 216
-	}),
-	// `?at=inside`, the interior's own capture pose: `?interior=<n>` still picks a building.
+	// `?at=inside`, the interior's own capture pose, opens in the city (core/city/pick);
+	// `?interior=<n>` still picks a building.
 	toggle({
 		param: 'at',
 		on: 'inside',
 		label: 'Inside a building',
-		about: 'In Macross City: look round one building’s inside, floor by floor',
+		about: 'Open in Macross City and look round one building’s inside, floor by floor',
 		issue: 217
 	}),
-	// `?autopilot=on` brings the arrival with it (#215); `?arrival=on|off` stay debug words.
-	toggle({
-		param: 'autopilot',
-		on: 'on',
-		label: 'Autopilot and arrival',
-		about: 'Space run: the autopilot flies you through the breach, down into Macross City',
-		issue: 215
-	}),
-	toggle({
-		param: 'enemy',
-		on: 'utility',
-		label: 'Tactical intruder',
-		about: 'Space run: the intruder presses, baits and breaks off instead of running its route',
-		issue: 192
-	}),
-	// `?scent=on` brings the autopilot and the arrival with it (#226).
+	// `?scent=on`: the guide in the city, after the arrival every run now has (#302).
 	toggle({
 		param: 'scent',
 		on: 'on',
 		label: 'Follow the intruder in',
-		about:
-			'Space run: the autopilot flies you through the breach, and the intruder leads you on into Macross City',
+		about: 'Macross City: the intruder drops through the breach ahead of you and leads you on',
 		issue: 226
 	}),
 	toggle({

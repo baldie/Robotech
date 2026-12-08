@@ -50,6 +50,18 @@ const gravity = choice({
 });
 const registry: readonly Experiment[] = [city, pilot, gravity];
 
+describe('switches David has decided (#302)', () => {
+	it('drops what a player stored for them: the city, the autopilot and the tactical intruder', () => {
+		const store = memory(
+			JSON.stringify({ biome: 'city', autopilot: 'on', enemy: 'utility', stray: 'on' })
+		);
+		const stored = loadExperiments(store);
+		expect(stored).toEqual({ stray: 'on' });
+		// A stale stored `biome: city` must not open the page in the city.
+		expect(experimentSearch('', stored)).toBe('?stray=on');
+	});
+});
+
 describe('the experiment registry (#255)', () => {
 	it('builds a switch as two options, off first: off is today, the link has no word', () => {
 		expect(city.options).toEqual([
@@ -63,11 +75,14 @@ describe('the experiment registry (#255)', () => {
 	});
 	it('ships the features on trial today, all off', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
-		expect(params).toContain('biome');
-		expect(params).toContain('autopilot');
-		expect(params).toContain('at'); // the building interiors (#217), ?at=inside
-		expect(params).not.toContain('guardian'); // decided (#251): always on in the city
-		expect(params).toContain('enemy'); // the tactical intruder (#192)
+		// Only what is still undecided (#302): the building interiors (#217, ?at=inside),
+		// the guide into the city (#226), the stray salvo (#262) and impact frames (#263).
+		expect([...params].sort()).toEqual(['at', 'impact', 'scent', 'stray']);
+		// Decided, and how the game plays now: Guardian (#251), the city reached
+		// through the arrival (#216, #215) and the tactical intruder (#192).
+		for (const decided of ['guardian', 'biome', 'autopilot', 'enemy']) {
+			expect(params).not.toContain(decided);
+		}
 		expect(new Set(params).size).toBe(params.length);
 		for (const e of EXPERIMENTS) {
 			expect(e.options[0]!.value, e.param).toBeNull();

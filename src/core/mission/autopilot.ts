@@ -1,7 +1,7 @@
 /**
  * The autopilot handoff into the hull (#200): once the player is close enough
- * to the open breach, control goes and the Veritech flies itself in. First cut,
- * behind `?autopilot=on`; off, nothing here runs.
+ * to the open breach, control goes and the Veritech flies itself in. On by
+ * default since #302; `?autopilot=off` turns it off, and then nothing here runs.
  *
  * The trigger is proximity, not a precise spot (David, #200): a cone opening
  * out of the breach along its normal. Inside it, heading in, the run stops
@@ -79,14 +79,16 @@ export const defaultAutopilotTuning: AutopilotTuning = {
 };
 
 /**
- * `?autopilot=on` turns the handoff on; so does `?arrival=on` (#215), the
- * arrival in the city it leads to. Anything else leaves today's ending.
+ * The handoff is how the game plays (#302, David's verdict on #215): the
+ * autopilot takes the craft through the breach. `?autopilot=off` is a debug
+ * kill switch for #200's old ending, unless `?arrival=on` asks for the arrival
+ * the autopilot leads to.
  */
 export function pickAutopilot(search: string): AutopilotTuning | null {
 	const params = new URLSearchParams(search);
-	const on = (key: string) => params.get(key)?.trim().toLowerCase() === 'on';
-	// The scent into the city (#226) needs the arrival, which needs the autopilot.
-	return on('autopilot') || on('arrival') || on('scent') ? { ...defaultAutopilotTuning } : null;
+	const said = (key: string) => params.get(key)?.trim().toLowerCase();
+	const off = said('autopilot') === 'off' && said('arrival') !== 'on';
+	return off ? null : { ...defaultAutopilotTuning };
 }
 
 const forwardOf = (craft: FlightState) => rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });

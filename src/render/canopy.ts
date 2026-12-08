@@ -78,20 +78,21 @@ function refracts(mesh: AbstractMesh): boolean {
  * Holds the canopy's background pass to `look`. `fighter` is the player's
  * craft, glass included. Checked before every frame, so it holds whenever the
  * helper sorts its meshes (a tick after the load) or rebuilds its target.
+ * Returns the way to stop, for a craft swapped out (#302).
  */
 export function tuneCanopy(
 	scene: Scene,
 	fighter: readonly AbstractMesh[],
 	look: CanopyLook,
 	skip: readonly AbstractMesh[] = []
-): void {
+): () => void {
 	const glass = fighter
 		.filter(refracts)
 		.map((mesh) => mesh.material as PBRMaterial)
 		.filter((material, i, all) => all.indexOf(material) === i);
-	if (glass.length === 0) return;
+	if (glass.length === 0) return () => {};
 	const own = fighter.filter((mesh) => !refracts(mesh));
-	scene.onBeforeRenderObservable.add(() => {
+	const observer = scene.onBeforeRenderObservable.add(() => {
 		for (const material of glass) {
 			const target = material.subSurface.refractionTexture;
 			if (!(target instanceof RenderTargetTexture)) continue;
@@ -111,4 +112,5 @@ export function tuneCanopy(
 			if (target.refreshRate !== look.refreshRate) target.refreshRate = look.refreshRate;
 		}
 	});
+	return () => scene.onBeforeRenderObservable.remove(observer);
 }

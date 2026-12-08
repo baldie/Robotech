@@ -16,6 +16,11 @@ describe('pickBiome', () => {
 		expect(pickBiome('?biome=city')).toBe('city');
 		expect(pickBiome('?intro=0&biome=CITY')).toBe('city');
 	});
+	it('opens in the city to look inside a building (#217): the interior is there, not in space', () => {
+		expect(pickBiome('?at=inside')).toBe('city');
+		expect(pickBiome('?interior=3')).toBe('city');
+		expect(pickBiome('?at=breach')).toBe('space');
+	});
 });
 
 describe('pickCitySeed', () => {
