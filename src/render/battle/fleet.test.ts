@@ -23,12 +23,31 @@ const len = (a: Vec3) => Math.hypot(...a);
 const HALF: Vec3 = [2012, 315, 291];
 
 describe('pickHulls', () => {
-	it('reads ?hulls=, defaulting to the 3D model', () => {
-		expect(pickHulls('').id).toBe('a');
+	it('reads ?hulls=, defaulting to the downloaded model for the heroes in its own paint (#212)', () => {
+		expect(pickHulls('').id).toBe('n');
 		expect(pickHulls('?hulls=flat').model).toBe(false);
 		expect(pickHulls('?hulls=B').id).toBe('b');
-		expect(pickHulls('?hulls=nonsense').id).toBe('a');
+		expect(pickHulls('?hulls=nonsense').id).toBe('n');
 		expect(HULLS.a.model && HULLS.b.model).toBe(true);
+	});
+
+	it('keeps today’s look behind ?hulls=gen, and a, b and flat as they were (#212)', () => {
+		for (const id of ['gen', 'a', 'b', 'flat'] as const) expect(HULLS[id].heroes).toBe('generated');
+		expect({ ...HULLS.gen, id: 'a', name: '' }).toEqual({ ...HULLS.a, name: '' });
+	});
+
+	it('draws the heroes from the downloaded model, authored or in the grey-green of #163', () => {
+		expect(HULLS.n.heroes).toBe('nupetiet');
+		expect(HULLS.n.heroPaint).toBeNull();
+		expect(HULLS.ng.heroes).toBe('nupetiet');
+		const paint = HULLS.ng.heroPaint!;
+		// Greener than it is red or blue, and as bright as the map it recolours.
+		expect(paint[1]).toBeGreaterThan(paint[0]);
+		expect(paint[1]).toBeGreaterThan(paint[2]);
+		expect(0.2126 * paint[0] + 0.7152 * paint[1] + 0.0722 * paint[2]).toBeCloseTo(1, 2);
+		// The smaller ships keep the generated hull in #163's verdict, grey-green.
+		expect(HULLS.n.tint).toEqual(HULLS.a.tint);
+		expect(HULLS.ng.tint).toEqual(HULLS.a.tint);
 	});
 });
 

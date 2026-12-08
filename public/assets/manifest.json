@@ -65,6 +65,74 @@
 		}
 	},
 	{
+		"id": "nupetiet",
+		"variant": "lite",
+		"source": "assets/source/Nupetitet/scene.gltf",
+		"sourceHash": "419f18281cfef652",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/neptunian_baseColor.webp"
+		],
+		"bytes": 71837,
+		"sourceTriangles": 78862,
+		"triangles": 12080,
+		"primitives": 5,
+		"images": 1,
+		"settings": {
+			"targetTriangles": 12000,
+			"maxTriangles": 20000,
+			"pivot": "centre",
+			"maxTextureSize": 256,
+			"keepMaps": [
+				"baseColor"
+			],
+			"metallic": {
+				"neptunian": 0
+			},
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"positionBits": 16,
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "nupetiet",
+		"variant": "slice",
+		"source": "assets/source/Nupetitet/scene.gltf",
+		"sourceHash": "419f18281cfef652",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/neptunian_baseColor.webp"
+		],
+		"bytes": 273370,
+		"sourceTriangles": 78862,
+		"triangles": 78862,
+		"primitives": 5,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 85000,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"metallic": {
+				"neptunian": 0
+			},
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"positionBits": 16,
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "sdf1",
 		"variant": "slice",
 		"source": "assets/source/sdf1/scene.gltf",

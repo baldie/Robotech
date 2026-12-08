@@ -25,6 +25,7 @@ import {
 	makeOpaque,
 	pruneMaps,
 	resizeTextures,
+	setMetallic,
 	simplifyTo,
 	weldVertices
 } from './stages';
@@ -99,19 +100,23 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  *   - `public/decoders/` - 801,717 bytes committed and deployed, of which
  *     `draco_wasm_wrapper_gltf.js` (58,569) plus `draco_decoder_gltf.wasm`
  *     (192,420) = **250,989 bytes are mandatory**, because `vermillion/slice`,
- *     `sdf1/slice` and `flagship/slice` are `compress: 'draco'` and none can
- *     be drawn without them. On a browser without WebAssembly it is
+ *     `sdf1/slice`, `flagship/slice` and `nupetiet/slice` are
+ *     `compress: 'draco'` and none can be drawn without them. On a browser without WebAssembly it is
  *     `draco_decoder_gltf.js` (512,600) instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
  *     meshopt, and the rig is outside the slice.
- *   - `public/assets/manifest.json` - 6,242 bytes, fetched to find the models,
+ *   - `public/assets/manifest.json` - 7,576 bytes, fetched to find the models,
  *     and uncounted by the check that reads it.
  *
- * So 7,563,401 budgeted is 7,820,632 bytes (7.82 MB) actually fetched, or
- * 8,082,243 (8.08 MB) on the non-WebAssembly path. The 10,000,000 budget is
+ * So 7,836,771 budgeted is 8,095,336 bytes (8.10 MB) actually fetched, or
+ * 8,356,947 (8.36 MB) on the non-WebAssembly path. The 10,000,000 budget is
  * not breached either way - this is a scope-of-claim note, not a finding, and
  * the logic is deliberately left alone. `Decisions/0006` already commits to
  * the inverse rule ("Nothing should report deployed weight as though it were
  * the budgeted number"); the same discipline runs in this direction.
+ *
+ * `lite` variants are left out for the opposite reason to the rig: a
+ * low-power device loads one *instead of* its slice (#212), so counting both
+ * would charge one ship twice. Each is far lighter than its slice.
  *
  * Every figure above is measured against the files on disk by
  * `budget.test.ts`, so it cannot rot into a wrong number quietly.
@@ -131,7 +136,7 @@ export function checkBudget(entries: ManifestEntry[], limitBytes: number): Findi
 			check: 'budget',
 			detail:
 				`slice-only total ${total} bytes is ${total - limitBytes} over the ${limitBytes} byte budget ` +
-				`(rig variants excluded). Largest: ${largest}.`
+				`(rig and lite variants excluded). Largest: ${largest}.`
 		}
 	];
 }
@@ -158,7 +163,7 @@ async function processVariant(
 
 	// Stage order is fixed for the whole plan. Later tasks fill the gaps:
 	//
-	//   prune -> pruneMaps -> makeOpaque -> makeMask -> resizeTextures -> bakeToRestPose (slice only) ->
+	//   prune -> pruneMaps -> makeOpaque -> makeMask -> setMetallic -> resizeTextures -> bakeToRestPose (slice only) ->
 	//   joinByMaterial (slice only) -> weldVertices -> simplifyTo ->
 	//   normaliseScale -> centrePivot -> compressTextures -> compressGeometry ->
 	//   sanity
@@ -191,6 +196,17 @@ async function processVariant(
 		}
 		if (changed.length > 0) {
 			console.log(`assets: ${model.id}/${variant} alpha-tested: ${changed.join(', ')}`);
+		}
+	}
+	if (settings.metallic) {
+		let changed: string[];
+		try {
+			changed = setMetallic(doc, settings.metallic);
+		} catch (error) {
+			throw new Error(`${model.id}/${variant}: ${(error as Error).message}`, { cause: error });
+		}
+		if (changed.length > 0) {
+			console.log(`assets: ${model.id}/${variant} metallic set: ${changed.join(', ')}`);
 		}
 	}
 	await resizeTextures(doc, settings.maxTextureSize);
@@ -318,10 +334,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	console.log(`assets: ${entries.length} variants, ${total} bytes -> ${DEFAULT_OUT}`);
 	// The line above is everything written, which is not the budgeted number.
 	const sliceBytes = entries.filter((e) => e.variant === 'slice').reduce((s, e) => s + e.bytes, 0);
-	const rigBytes = total - sliceBytes;
+	const otherBytes = total - sliceBytes;
 	console.log(
 		`assets: slice ${sliceBytes} of ${SLICE_BUDGET_BYTES} byte budget ` +
-			`(${SLICE_BUDGET_BYTES - sliceBytes} headroom); ${rigBytes} bytes of rig excluded from the budget`
+			`(${SLICE_BUDGET_BYTES - sliceBytes} headroom); ${otherBytes} bytes of rig and lite excluded from the budget`
 	);
 
 	// Warnings are printed and the run goes on; a failure means the output is

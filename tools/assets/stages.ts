@@ -168,6 +168,36 @@ export function makeMask(doc: Document, cutoffs: Readonly<Record<string, number>
 	return changed;
 }
 
+/**
+ * Overrides the metallic factor of the named materials (#212), for a model
+ * that leaves it to glTF's default of 1 without a metallic map to go under it:
+ * a fully metallic surface reflects only its environment, and the battle's is
+ * black space, so the hull drew near black. Only the named materials change;
+ * a name the model does not have fails the run.
+ */
+export function setMetallic(doc: Document, factors: Readonly<Record<string, number>>): string[] {
+	const materials = doc.getRoot().listMaterials();
+	const names = Object.keys(factors);
+	const missing = names.filter((name) => !materials.some((m) => m.getName() === name));
+	if (missing.length > 0) {
+		throw new Error(`setMetallic: no material named ${missing.join(', ')}`);
+	}
+	for (const name of names) {
+		const factor = factors[name]!;
+		if (!(factor >= 0 && factor <= 1)) {
+			throw new Error(`setMetallic: ${name} metallic ${factor} is outside 0..1`);
+		}
+	}
+	const changed: string[] = [];
+	for (const material of materials) {
+		const factor = factors[material.getName()];
+		if (factor === undefined) continue;
+		if (material.getMetallicFactor() !== factor) changed.push(material.getName());
+		material.setMetallicFactor(factor);
+	}
+	return changed;
+}
+
 /** Mean of each RGBA channel, 0..1, whatever the image's own channel layout. */
 async function meanRGBA(image: Uint8Array): Promise<[number, number, number, number]> {
 	const { data, info } = await sharp(image)
