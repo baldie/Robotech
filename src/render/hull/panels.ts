@@ -1,4 +1,4 @@
-// Futuristic hull panelling (#207): two candidate looks for the SDF-1's
+// Futuristic hull panelling (#207): three looks for the SDF-1's
 // sides, tower and gun booms, after David's references
 // (assets/reference/wall_panel_external.jpg, wall_panel_internal.jpg).
 //
@@ -10,9 +10,10 @@
 // machines each piece:
 //
 // - a: machined strips: a vertical grain of tall strips of uneven width, after
-//   wall_panel_external.jpg; up close, chamfered inset channels, bolt pairs,
-//   and detail tiles drawn after the references;
-// - b: smooth plates: large plates with a few long, thin, dark panel lines,
+//   wall_panel_external.jpg; up close, chamfered inset channels and bolt pairs;
+// - b: trim-sheet panels: a's strips with a detail tile in most of them, drawn
+//   after the references; David's pick on #209, the default;
+// - c: smooth plates: large plates with a few long, thin, dark panel lines,
 //   anime style, and the tiles scattered sparsely.
 //
 // No tone or sheen per piece: that jitter is what turned #183's grid into a
@@ -20,8 +21,7 @@
 //
 // All procedural, in world space, like the rest of the hull detail (index.ts):
 // no textures, no downloads, no draw calls. `?panels=old` is the #183 plating.
-// A taste call (constitution §2): the default is the guess shipped while the
-// card waits; the deck is not touched (decision #188).
+// The default is David's verdict on #209 (b); the deck is not touched (decision #188).
 import {
 	MOTIFS,
 	MOTIF_HALF,
@@ -69,7 +69,7 @@ export interface PanelPart {
 	readonly motifs: (MotifRule & { readonly depth: number }) | null;
 }
 
-export type PanelsId = 'old' | 'a' | 'b';
+export type PanelsId = 'old' | 'a' | 'b' | 'c';
 
 export interface PanelSet {
 	readonly id: PanelsId;
@@ -85,16 +85,8 @@ export interface PanelSet {
 // A grain, after wall_panel_external.jpg: most cuts are vertical lines, so a
 // hull side is tall strips of uneven width, each cut across only now and then
 // and never in step with its neighbours. No courses. Roots are tall, so their
-// own edges (the one regular line here) come every 700-odd metres.
-//
-// Up close, the strips carry the references' machinery: an inset channel with
-// chamfered corners, bolt pairs, and in half of them a detail tile (vent slats,
-// perforations, a clipped-corner hatch, a bent channel, a louvred grille or a
-// bezel). From the deck the tiles are a few pixels and fade to their mean, so
-// they cost the distant look nothing. A look with tiles and no channels (#207's
-// first card, option B) read the same as this one from the deck: CutList.md.
-const TILES = { share: 0.5, kinds: [...MOTIFS], margin: 4, minHalf: 3, scale: 2, depth: 0.65 };
-
+// own edges (the one regular line here) come every 700-odd metres. Up close,
+// an inset channel with chamfered corners and bolt pairs.
 const A_SIDES: PanelPart = {
 	split: {
 		root: [320, 768],
@@ -110,9 +102,9 @@ const A_SIDES: PanelPart = {
 	seams: [1.6, 1.4, 1.2, 0.9, 0.7, 0.5],
 	depth: 0.5,
 	bevel: 0.3,
-	frame: { inset: 3.2, width: 0.6, chamfer: 5, depth: 0.45, share: 0.6, raise: 0.05 },
+	frame: { inset: 3.2, width: 0.6, chamfer: 5, depth: 0.45, share: 0.75, raise: 0.05 },
 	bolts: { radius: 0.75, inset: 1.6, gap: 2.2, depth: 0.5 },
-	motifs: TILES
+	motifs: null
 };
 
 const A_TOWER: PanelPart = {
@@ -132,7 +124,28 @@ const A_BOOMS: PanelPart = {
 	seams: [1.6, 1.3, 1.0, 0.7]
 };
 
-// --- b: smooth plates, sparse detail ------------------------------------------
+// --- b: trim-sheet panels (David's pick, #209) --------------------------------
+
+// a's strips, with a detail tile in most of them, drawn after the references:
+// vent slats, perforations, a clipped-corner hatch, a bent channel, a louvred
+// grille or a bezel, turned to the strip and mirrored at random. Twice the
+// references' size at the hull's 5x scale, so they read on a close pass; from
+// the deck they are a few pixels and fade to their mean, so there the strips
+// carry the look.
+const TILES = { share: 0.85, kinds: [...MOTIFS], margin: 3, minHalf: 3, scale: 2, depth: 0.65 };
+
+const B_SIDES: PanelPart = {
+	...A_SIDES,
+	salt: 4,
+	frame: { ...A_SIDES.frame!, share: 0.3 },
+	motifs: TILES
+};
+
+const B_TOWER: PanelPart = { ...A_TOWER, salt: 5, frame: B_SIDES.frame, motifs: TILES };
+
+const B_BOOMS: PanelPart = { ...A_BOOMS, salt: 6, frame: B_SIDES.frame, motifs: TILES };
+
+// --- c: smooth plates, sparse detail ------------------------------------------
 
 // Large plates cut by shape, not grain, with a few long thin dark panel lines,
 // anime style, and a sparse scatter of the same tiles.
@@ -145,7 +158,7 @@ const SPARSE = {
 	depth: 0.55
 };
 
-const B_SIDES: PanelPart = {
+const C_SIDES: PanelPart = {
 	split: {
 		root: [1024, 640],
 		levels: 6,
@@ -165,33 +178,34 @@ const B_SIDES: PanelPart = {
 	motifs: SPARSE
 };
 
-const B_TOWER: PanelPart = {
-	...B_SIDES,
-	split: { ...B_SIDES.split, root: [256, 448], levels: 5 },
+const C_TOWER: PanelPart = {
+	...C_SIDES,
+	split: { ...C_SIDES.split, root: [256, 448], levels: 5 },
 	salt: 8,
 	seams: [1.0, 1.0, 0.8, 0.6, 0.5]
 };
 
-const B_BOOMS: PanelPart = {
-	...B_SIDES,
-	split: { ...B_SIDES.split, root: [256, 1536], levels: 4, minSize: 48, across: 0.1 },
+const C_BOOMS: PanelPart = {
+	...C_SIDES,
+	split: { ...C_SIDES.split, root: [256, 1536], levels: 4, minSize: 48, across: 0.1 },
 	salt: 9
 };
 
 export const PANELS: Readonly<Record<PanelsId, PanelSet>> = {
 	old: { id: 'old', name: "Today's plating (#183)", sides: null, tower: null, booms: null },
-	a: { id: 'a', name: 'Machined strips', sides: A_SIDES, tower: A_TOWER, booms: A_BOOMS },
-	b: {
-		id: 'b',
+	a: { id: 'a', name: 'Machined panels', sides: A_SIDES, tower: A_TOWER, booms: A_BOOMS },
+	b: { id: 'b', name: 'Trim-sheet panels', sides: B_SIDES, tower: B_TOWER, booms: B_BOOMS },
+	c: {
+		id: 'c',
 		name: 'Smooth plates, sparse detail',
-		sides: B_SIDES,
-		tower: B_TOWER,
-		booms: B_BOOMS
+		sides: C_SIDES,
+		tower: C_TOWER,
+		booms: C_BOOMS
 	}
 };
 
-/** The guess shipped while the card waits (#207). */
-export const DEFAULT_PANELS: PanelsId = 'a';
+/** David's verdict on #209: B, trim-sheet panels. */
+export const DEFAULT_PANELS: PanelsId = 'b';
 
 /** Reads `panels=` from a URL query string; unknown or missing values fall back to the default. */
 export function pickPanels(search: string): PanelSet {
