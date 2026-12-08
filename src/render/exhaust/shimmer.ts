@@ -12,7 +12,7 @@
  *    or a DefaultRenderingPipeline), the shimmer must run first, on the scene
  *    colour, so the grade applies once to the distorted picture. `attach`
  *    inserts at index 0 of the camera's chain for that reason; a pipeline
- *    attached afterwards appends behind it. Bloom, if added, belongs after too.
+ *    attached afterwards appends behind it. Bloom (#196, bloom/index.ts) does.
  *
  * Attaching any post-process moves the scene into an offscreen target, which
  * loses the canvas's MSAA. The pass asks for 4 samples on WebGL2 to keep edges

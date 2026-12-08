@@ -28,6 +28,9 @@ import {
 } from './plan';
 import { HULLS, type HullsLook } from './fleet';
 import { buildFleet, LOD_NAMES, prepareTemplates } from './hulls';
+import { additive, Attribute, finish, indices16, quadIndices } from './buffers';
+import { buildDebris, buildSalvos, FLASH_PLACE, HASH } from './effects';
+import { generateSalvos } from './salvos';
 
 // Inside the star sphere (STAR_RADIUS) and backdrop box so the silhouettes
 // hide the stars behind them. Camera-relative, so it is never any nearer.
@@ -112,7 +115,6 @@ void main() {
 	gl_FragColor = vec4(c * edge * mix(0.2, 1.0, vUv.x), 1.0);
 }`;
 
-const LIFE = 0.32;
 // One explosion a cycle, each at a fresh hashed spot near the slot's centre.
 const flashVertex = /* glsl */ `
 precision highp float;
@@ -128,14 +130,9 @@ uniform vec3 light;
 varying vec2 vCorner;
 varying vec2 vLight;
 varying float vAge;
-float hash(float x) { return fract(sin(x) * 43758.5453); }
+${HASH}
 void main() {
-	float cycle = time / burst.x + burst.y;
-	float age = fract(cycle) / ${LIFE.toFixed(2)};
-	float n = mod(floor(cycle), 997.0) + burst.w;
-	float h1 = hash(n * 12.9898), h2 = hash(n * 78.233), h3 = hash(n * 37.719);
-	vec3 p = position + axisA * (h1 * 2.0 - 1.0) + axisB * (h2 * 2.0 - 1.0);
-	vec4 clip = worldViewProjection * vec4(p, 1.0);
+${FLASH_PLACE}	vec4 clip = worldViewProjection * vec4(p, 1.0);
 	if (age >= 1.0 || clip.w <= 0.0) {
 		gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 		vCorner = vec2(0.0);
@@ -174,75 +171,6 @@ void main() {
 	float fade = 1.0 - vAge;
 	gl_FragColor = vec4(c * fade * (0.5 + 0.7 * fade), 1.0);
 }`;
-
-/**
- * Every mesh here is addressed by 16-bit indices, so devices without 32-bit
- * index support (OES_element_index_uint) still draw it, like the sky.
- */
-const MAX_VERTICES = 65536;
-
-function indices16(indices: ArrayLike<number>, vertices: number, name: string): Uint16Array {
-	if (vertices > MAX_VERTICES) {
-		throw new Error(`${name}: ${vertices} vertices overflow 16-bit indices (max ${MAX_VERTICES})`);
-	}
-	return Uint16Array.from(indices);
-}
-
-/** One vertex attribute buffer, written quad by quad. */
-class Attribute {
-	readonly data: Float32Array;
-	constructor(
-		readonly kind: string,
-		readonly stride: number,
-		vertices: number
-	) {
-		this.data = new Float32Array(vertices * stride);
-	}
-	set(vertex: number, ...values: number[]): void {
-		this.data.set(values, vertex * this.stride);
-	}
-}
-
-function quadIndices(quads: number, name: string): Uint16Array {
-	const indices: number[] = [];
-	for (let i = 0; i < quads; i++) {
-		indices.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
-	}
-	return indices16(indices, quads * 4, name);
-}
-
-function finish(mesh: Mesh, attributes: Attribute[], indices: Uint16Array): Mesh {
-	for (const a of attributes) mesh.setVerticesData(a.kind, a.data, false, a.stride);
-	mesh.setIndices(indices);
-	mesh.infiniteDistance = true;
-	mesh.alwaysSelectAsActiveMesh = true;
-	mesh.renderingGroupId = BACKDROP_GROUP;
-	mesh.isPickable = false;
-	return mesh;
-}
-
-function additive(
-	scene: Scene,
-	name: string,
-	vertex: string,
-	fragment: string,
-	attributes: string[]
-) {
-	const material = new ShaderMaterial(
-		name,
-		scene,
-		{ vertexSource: vertex, fragmentSource: fragment },
-		{
-			attributes,
-			uniforms: ['worldViewProjection', 'pixel', 'time', 'light'],
-			needAlphaBlending: true
-		}
-	);
-	material.alphaMode = Constants.ALPHA_ADD;
-	material.backFaceCulling = false;
-	material.disableDepthWrite = true;
-	return material;
-}
 
 /**
  * Each ship gets its own shell, the farthest (rank 0, most hazed) deepest, so
@@ -411,8 +339,12 @@ function scaled(d: Vec3, r: number): [number, number, number] {
 export interface BattleOptions {
 	/** Flat silhouettes or the 3D flagship (`?hulls=`, fleet.ts); flat when omitted. */
 	readonly hulls?: HullsLook;
-	/** A low-power device (devices/phone.ts isLowPower) gets the light model only. */
+	/** A low-power device (devices/phone.ts isLowPower) gets the light model only, and half the missiles. */
 	readonly lowPower?: boolean;
+	/** Sparks, ember rings and halos after each flash (#197, `?explosions=off` for none); on when omitted. */
+	readonly explosions?: boolean;
+	/** Missile salvos with smoke trails (#197, `?salvos=off` for none); on when omitted. */
+	readonly salvos?: boolean;
 }
 
 /**
@@ -423,7 +355,14 @@ export interface BattleOptions {
 export function createBattle(scene: Scene, look: BattleLook, options: BattleOptions = {}): Mesh[] {
 	const plan = generateBattle(look);
 	const ships = options.hulls?.model ? null : buildShips(scene, plan);
-	const animated = [buildTracers(scene, plan), buildFlashes(scene, plan)].filter(
+	const lowPower = options.lowPower ?? false;
+	const salvos =
+		options.salvos === false
+			? []
+			: buildSalvos(scene, generateSalvos(look, plan, { lowPower }), FIRE_RADIUS, { lowPower });
+	const debris =
+		options.explosions === false ? null : buildDebris(scene, plan.flashes, FIRE_RADIUS);
+	const animated = [buildTracers(scene, plan), buildFlashes(scene, plan), debris, ...salvos].filter(
 		(m): m is Mesh => m !== null
 	);
 	const meshes = ships ? [ships, ...animated] : animated;
