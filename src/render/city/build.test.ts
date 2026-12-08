@@ -19,6 +19,24 @@ describe('buildCity', () => {
 		expect(total(lite)).toBeLessThan(300_000);
 	});
 
+	it('holds the budget for the worst of seeds 0-39, and the city at 16 draw calls', () => {
+		let worstFull = 0,
+			worstLite = 0;
+		for (let seed = 0; seed < 40; seed++) {
+			const l = cityLayout(seed);
+			const f = buildCity(l, { lowPower: false });
+			const w = buildCity(l, { lowPower: true });
+			worstFull = Math.max(worstFull, total(f));
+			worstLite = Math.max(worstLite, total(w));
+			// One draw call per tile, the hold, the lane paint, the window glass and the signs.
+			expect(f.tiles.filter((t) => t.indices.length).length + 3 + (f.signs.length ? 1 : 0)).toBe(
+				16
+			);
+		}
+		expect(worstFull).toBeLessThan(450_000);
+		expect(worstLite).toBeLessThan(300_000);
+	}, 60_000);
+
 	it('keeps every vertex attribute in step', () => {
 		for (const g of [...full.tiles, full.hold, full.markings]) {
 			const n = g.vertexCount;

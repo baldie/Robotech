@@ -155,6 +155,13 @@ describe('interiorFor', () => {
 		}
 	});
 
+	it('gives a corner lobby with 5.35 m flats a street door (seed 16, building 308)', () => {
+		// A door with 1.5 m of wall each side needs 5.4 m: a tighter side still takes one.
+		const inside = interiorFor(cityLayout(16), 308);
+		expect(inside.doors.length).toBeGreaterThan(0);
+		expect(inside.doors.every((d) => d.street)).toBe(true);
+	});
+
 	it('lines shop units up with the shopfront bays, each with its own street door', () => {
 		const shops = all.filter((i) => i.floors[0]!.plan === 'shops');
 		expect(shops.length).toBeGreaterThan(10);

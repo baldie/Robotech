@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { rotateVector } from '../math';
 import { defaultGrazeTuning } from '../collision/graze';
-import { cityCollider, cityProxies, citySpawn, createCityGraze } from './biome';
+import { heightAbove } from '../gear/gear';
+import { BARRIER, cityCollider, cityProxies, citySpawn, createCityGraze } from './biome';
 import { pickBiome, pickCitySeed } from './pick';
 import { CITY, cityLayout, pilasters, WINDOW_DEPTH } from './layout';
 
@@ -83,6 +84,7 @@ describe('the city collision', () => {
 				city.bridges.length +
 				hw.spans.length +
 				hw.pylons.length +
+				hw.spans.length * 2 +
 				gantries +
 				pilasters().length * 2 +
 				6
@@ -102,6 +104,32 @@ describe('the city collision', () => {
 		const under = graze(state(s.x, 16, s.z - 0.5), state(s.x, 16, s.z + 0.5), 16);
 		const nearPylon = hw.pylons.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < 12);
 		if (!nearPylon) expect(under.contact).toBeNull();
+	});
+
+	it('lets a walker stand on the road at deck height, and still walls the road in at the barriers', () => {
+		const hw = city.highway!;
+		for (const s of hw.spans) {
+			// Standing on the road: the nearest ground under a foot above the deck is the deck.
+			expect(heightAbove(proxies, { x: s.x, y: hw.y + 5, z: s.z })).toBeCloseTo(5, 5);
+		}
+		// Walking in from the side at deck height meets a barrier box.
+		const s = hw.spans[3]!;
+		const side = (across: number) => ({
+			x: s.x + across * Math.cos(s.yaw),
+			z: s.z - across * Math.sin(s.yaw)
+		});
+		const edge = side(hw.width / 2 - 0.1);
+		const hit = proxies.some((b) => {
+			const lo = b.center.y - b.half.y,
+				hi = b.center.y + b.half.y;
+			return (
+				lo <= hw.y + 0.5 &&
+				hi >= hw.y + BARRIER - 0.01 &&
+				Math.abs(b.center.x - edge.x) < 2 &&
+				Math.abs(b.center.z - edge.z) < 2
+			);
+		});
+		expect(hit).toBe(true);
 	});
 
 	it("stops a craft at a gantry's beam, and a Guardian's sphere passes under it", () => {
