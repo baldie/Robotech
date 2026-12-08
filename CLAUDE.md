@@ -123,7 +123,10 @@ one labelled A|B PNG. It serves `dist/` itself on a free port, so `npm run build
 page and its `card-image.ts` were deleted in #13; both are in git history if an
 asset-rung comparison is ever needed again.) Upload it as the app with the contents API (`branch=decision-media`) and
 link the `raw.githubusercontent.com` URL. The repo is public, so it renders in
-the GitHub mobile app.
+the GitHub mobile app. When a look must be judged at several ranges,
+`tools/autonomy/range-card.ts` lays variants out as rows against the spawn, a
+close pass about 150 m off the hull (`?at=close`) and the deck shot, stepped on
+the fake clock like the visual check.
 
 **Pause or resume the autonomous runner** by commenting `pause` or `resume` on
 the pinned issue labelled `autonomy-control`. The daily nudge posts there too.
