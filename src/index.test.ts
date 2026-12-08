@@ -70,7 +70,12 @@ describe('the first paint', () => {
 			'?biome=city',
 			'?biome=%20CITY',
 			'?biome=space',
-			'?biome='
+			'?biome=',
+			'?at=inside',
+			'?at=%20INSIDE',
+			'?at=breach',
+			'?interior=3',
+			'?interior=%20'
 		];
 		const stores: (string | null | 'throws')[] = [
 			null,
@@ -78,6 +83,10 @@ describe('the first paint', () => {
 			'{"biome":"space"}',
 			'{"autopilot":"on"}',
 			'{"biome":7}',
+			'{"at":"inside"}',
+			'{"at":" INSIDE "}',
+			'{"at":"breach"}',
+			'{"at":7}',
 			'{nope',
 			'null',
 			'throws'

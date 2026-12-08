@@ -42,9 +42,9 @@ export interface SettingsMenuOptions {
 	scheme(): TouchScheme;
 	/** Whether to offer the tilt switch: a touch screen. */
 	touch(): boolean;
-	/** Guardian mode is on (#218): the controls list names the transform. */
-	guardian?: boolean;
-	/** Battloid mode is on (#219): the controls list names the stand. */
+	/** Guardian is there now (#218; in the city, #302): the controls list names the transform. */
+	guardian?: () => boolean;
+	/** Battloid mode is on (#219): the controls list names the stand, with Guardian. */
 	battloid?: boolean;
 	/** Tilt is on but motion is refused or missing, so drag steers. */
 	tiltUnavailable(): boolean;
@@ -115,7 +115,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 		experiments.render();
 		renderControls(
 			table,
-			controlRows(options.scheme(), prefs.invertPitch, options.guardian, options.battloid)
+			controlRows(options.scheme(), prefs.invertPitch, options.guardian?.(), options.battloid)
 		);
 	}
 

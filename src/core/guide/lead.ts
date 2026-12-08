@@ -123,8 +123,7 @@ export function stepLead(
 
 /**
  * The scent into the city (#226): its Experimental switch, or `?scent=on`.
- * It brings the autopilot and the arrival with it (mission/autopilot,
- * arrival/arrival), so the switch alone is enough to play it.
+ * It adds the guide to the arrival, which every run has now (#302).
  */
 export function pickScent(search: string): boolean {
 	return new URLSearchParams(search).get('scent')?.trim().toLowerCase() === 'on';
