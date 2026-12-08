@@ -44,6 +44,7 @@ import { clearTrail, createTrail, dropCrumb } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
 import type { Path } from './core/mission/path';
 import { turnRate } from './core/audio/ambience';
+import { alarmDue, formChanged, gearTurned } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
 import { SDF1_BREACH } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
@@ -161,7 +162,8 @@ const input = createFlightInput(canvas, {
 // default is the space run.
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(search);
-const engineSound = createEngineAudio(search);
+// Guardian's footsteps (#310) are fetched only where Guardian is.
+const engineSound = createEngineAudio(search, undefined, { footsteps: !!guardianTuning });
 // The graze shield (#190): a bubble and a hit sound on every graze; ?shield=off for
 // neither. It is the player's health too (#227): it drains, refills, and with it
 // down a hit lands hard. ?shield=off turns that off with it.
@@ -390,6 +392,7 @@ function reset() {
 	soundtrack.restart();
 	// The doors' slam must not play on into the new run (#234 review).
 	engineSound.stopDoors();
+	engineSound.film.stop();
 	discardDelta = true;
 }
 document.querySelector('#reset')!.addEventListener('click', () => {
@@ -474,6 +477,7 @@ engine.runRenderLoop(() => {
 	accumulator = advance(accumulator, dt);
 	for (let i = 0; i < accumulator.steps; i++) {
 		const step = stepRun(run, runInput, rules);
+		const prev = run;
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
 		if (catapultFired(run, step.run)) engineSound.catapult();
 		if (doorsShut(run, step.run)) engineSound.doors();
@@ -513,9 +517,14 @@ engine.runRenderLoop(() => {
 			const hit = landed ?? (step.guardian.footfall ? footfallThud : null);
 			if (hit) {
 				thud = kick(thud, hit.shake);
-				engineSound.thud(hit.sound);
+				// David's film footstep (#310), heavier for a landing.
+				engineSound.film.footfall(hit.sound, landed !== null);
 			}
 		}
+		// The film clips' triggers (#310): the transform's and the gear's actuator, the SDF-1's alarm.
+		if (formChanged(prev.mode, run.mode)) engineSound.film.transform();
+		if (gearTurned(prev.gear, run.gear)) engineSound.film.gear();
+		if (alarmDue(prev, run)) engineSound.film.alarm();
 		if (step.contact) graze.contact(step.contact);
 		if (step.hit) {
 			shieldSound.hit(step.hit.strength);
@@ -611,6 +620,8 @@ engine.runRenderLoop(() => {
 	}
 	const thrust = runThrust(run, input.throttle);
 	engineSound.update(thrust, dt);
+	// Boost's ignition and the battle's distant fire (#310).
+	engineSound.film.frame(run.boost, dt);
 	// Banking and turning whoosh (#228): the held roll or yaw is the turn rate (core/flight/arcade).
 	engineSound.bank(turnRate(run.roll, run.yaw), dt);
 	// Heard from the camera, where the player's eye is (#145).

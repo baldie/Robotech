@@ -248,6 +248,24 @@ describe('judgeAudio', () => {
 	});
 });
 
+describe("David's film clips (#310)", () => {
+	it('passes one alarm in the launch and an ignition on boost; no deck, no alarm to count', () => {
+		expect(judgeAudio({ ...measured, film: { alarms: 1, ignitions: 1 } }).problems).toEqual([]);
+		expect(judgeAudio({ ...measured, film: { alarms: null, ignitions: 2 } }).problems).toEqual([]);
+	});
+
+	it('fails an alarm that never sounded, or sounded twice, and a boost with no ignition', () => {
+		for (const alarms of [0, 2]) {
+			expect(judgeAudio({ ...measured, film: { alarms, ignitions: 1 } }).problems).toContainEqual(
+				expect.stringMatching(/^The SDF-1 alarm sounded \d+ times/)
+			);
+		}
+		expect(judgeAudio({ ...measured, film: { alarms: 1, ignitions: 0 } }).problems).toEqual([
+			"Boost never played the afterburner's ignition"
+		]);
+	});
+});
+
 describe('space ambience (#228)', () => {
 	const ambience = (rms: number, ambienceGain = 0.35): Phase => ({
 		level: { rms, peak: rms * 6, finite: true },
@@ -306,13 +324,13 @@ describe('space ambience (#228)', () => {
 
 describe('intruderUrl', () => {
 	it('loads the same build with the engine, ambience and whoosh off, keeping the rest of the query', () => {
-		const alone = 'engine=off&ambience=off&whoosh=off';
+		const alone = 'engine=off&ambience=off&whoosh=off&film=off';
 		expect(intruderUrl('http://127.0.0.1:5000/')).toBe(`http://127.0.0.1:5000/?${alone}`);
 		expect(intruderUrl('http://h/?engine=-6&intro=1')).toBe(
-			'http://h/?engine=off&intro=1&ambience=off&whoosh=off'
+			'http://h/?engine=off&intro=1&ambience=off&whoosh=off&film=off'
 		);
 		expect(intruderUrl('http://h/?ambience=-3')).toBe(
-			'http://h/?ambience=off&engine=off&whoosh=off'
+			'http://h/?ambience=off&engine=off&whoosh=off&film=off'
 		);
 	});
 

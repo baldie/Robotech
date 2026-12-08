@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest';
+import {
+	alarmDue,
+	BATTLE_GAP_S,
+	BURNER_GAP_MS,
+	BATTLE_IDLE,
+	FILM_CLIPS,
+	FILM_USES,
+	filmGain,
+	formChanged,
+	gearTurned,
+	nextVariant,
+	pickFilmLevel,
+	scheduleBattle,
+	stepBurner,
+	BURNER_IDLE,
+	type FilmClip
+} from './film';
+
+/** A seeded stand-in for Math.random, so the schedule is repeatable. */
+function seeded(seed: number): () => number {
+	let a = seed >>> 0;
+	return () => {
+		a = (a + 0x6d2b79f5) >>> 0;
+		let t = a;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+describe("David's film clips (#310)", () => {
+	it('lists the ten files he supplied, by name', () => {
+		expect(Object.keys(FILM_CLIPS).sort()).toEqual([
+			'actuator',
+			'afterburner',
+			'afterburner2',
+			'big_explosion',
+			'big_explosion2',
+			'gunfire',
+			'machine_gun',
+			'machine_gun_fire',
+			'mech_footstep',
+			'sdf1_alarm'
+		]);
+	});
+
+	it('lands each use at its target loudness, whatever the clip measured', () => {
+		for (const use of Object.values(FILM_USES)) {
+			for (const clip of use.clips) {
+				const gain = filmGain(clip, use.lufs);
+				const heard = FILM_CLIPS[clip].lufs + 20 * Math.log10(gain);
+				expect(heard).toBeCloseTo(use.lufs, 6);
+			}
+		}
+	});
+
+	it('never takes a clip past full scale on its own: every gain leaves headroom', () => {
+		for (const use of Object.values(FILM_USES)) {
+			for (const clip of use.clips) {
+				const peak = FILM_CLIPS[clip].peakDb + 20 * Math.log10(filmGain(clip, use.lufs));
+				// The loudest use, boost's ignition, peaks about 10 dB under full scale alone.
+				expect(peak).toBeLessThan(-6);
+			}
+		}
+	});
+
+	it('sits every use under the music (-14.8 LUFS): effects, not the score', () => {
+		for (const use of Object.values(FILM_USES)) expect(use.lufs).toBeLessThan(-17);
+	});
+});
+
+describe('nextVariant', () => {
+	it('alternates between the two takes of one sound', () => {
+		const clips: readonly FilmClip[] = ['afterburner', 'afterburner2'];
+		let n = 0;
+		const got = Array.from({ length: 4 }, () => clips[nextVariant(clips, n++)]);
+		expect(got).toEqual(['afterburner', 'afterburner2', 'afterburner', 'afterburner2']);
+	});
+});
+
+describe('pickFilmLevel', () => {
+	it('reads ?film=off as none, a dB value as a trim, anything else as unity', () => {
+		expect(pickFilmLevel('?film=off')).toBeNull();
+		expect(pickFilmLevel('?film=-6')).toBeCloseTo(0.501, 3);
+		expect(pickFilmLevel('')).toBe(1);
+	});
+});
+
+describe('stepBurner: the boost ignition', () => {
+	it('fires once as boost lights, and not again while it is held', () => {
+		let state = BURNER_IDLE;
+		const fired: boolean[] = [];
+		for (const boost of [false, true, true, true]) {
+			const step = stepBurner(state, boost, 16);
+			state = step.state;
+			fired.push(step.ignite);
+		}
+		expect(fired).toEqual([false, true, false, false]);
+	});
+
+	it('says to cut the ignition when boost lets go', () => {
+		let state = stepBurner(BURNER_IDLE, true, 16).state;
+		const step = stepBurner(state, false, 16);
+		state = step.state;
+		expect(step.release).toBe(true);
+		expect(stepBurner(state, false, 16).release).toBe(false);
+	});
+
+	it('does not stutter on a boost tapped faster than BURNER_GAP_MS', () => {
+		let state = stepBurner(BURNER_IDLE, true, 16).state;
+		state = stepBurner(state, false, 16).state;
+		expect(stepBurner(state, true, 16).ignite).toBe(false);
+		state = stepBurner(state, false, BURNER_GAP_MS).state;
+		expect(stepBurner(state, true, 16).ignite).toBe(true);
+	});
+});
+
+describe('scheduleBattle: the battle ambience fire', () => {
+	it('waits for the bed to fade in, then fires now and then, never closer than the gap', () => {
+		const random = seeded(310);
+		let state = BATTLE_IDLE;
+		const times: number[] = [];
+		for (let ms = 0; ms < 120_000; ms += 50) {
+			const step = scheduleBattle(state, 50, random);
+			state = step.state;
+			if (step.shot) times.push(ms / 1000);
+		}
+		expect(times[0]).toBeGreaterThanOrEqual(BATTLE_GAP_S[0]);
+		for (let i = 1; i < times.length; i++) {
+			expect(times[i]! - times[i - 1]!).toBeGreaterThanOrEqual(BATTLE_GAP_S[0] - 0.05);
+			expect(times[i]! - times[i - 1]!).toBeLessThanOrEqual(BATTLE_GAP_S[1] + 0.05);
+		}
+	});
+
+	it('plays every gun and both explosions, panned across the field, quieter than the bed’s loudest', () => {
+		const random = seeded(7);
+		let state = BATTLE_IDLE;
+		const seen = new Set<FilmClip>();
+		for (let i = 0; i < 20_000; i++) {
+			const step = scheduleBattle(state, 50, random);
+			state = step.state;
+			if (!step.shot) continue;
+			seen.add(step.shot.clip);
+			expect(Math.abs(step.shot.pan)).toBeLessThanOrEqual(0.8);
+			expect(step.shot.gain).toBeGreaterThan(0);
+			expect(step.shot.gain).toBeLessThanOrEqual(1);
+		}
+		expect([...seen].sort()).toEqual(
+			['big_explosion', 'big_explosion2', 'gunfire', 'machine_gun', 'machine_gun_fire'].sort()
+		);
+	});
+});
+
+describe('the triggers, between two steps', () => {
+	it('sounds the alarm as the deck beat starts, and as the arrival comes down', () => {
+		expect(alarmDue({ intro: { phase: 'title' } }, { intro: { phase: 'deck' } })).toBe(true);
+		expect(alarmDue({ intro: { phase: 'deck' } }, { intro: { phase: 'deck' } })).toBe(false);
+		expect(alarmDue({ arrival: { ms: 0 } }, { arrival: { ms: 16 } })).toBe(true);
+		expect(alarmDue({ arrival: { ms: 16 } }, { arrival: { ms: 32 } })).toBe(false);
+		expect(alarmDue({ intro: null, arrival: null }, { intro: null, arrival: null })).toBe(false);
+	});
+
+	it('turns the actuator on a transform press, either way', () => {
+		expect(formChanged({ form: 'fighter' }, { form: 'guardian' })).toBe(true);
+		expect(formChanged({ form: 'guardian' }, { form: 'battloid' })).toBe(true);
+		expect(formChanged({ form: 'guardian' }, { form: 'guardian' })).toBe(false);
+		expect(formChanged(null, null)).toBe(false);
+	});
+
+	it('turns the actuator when the gear starts to move, either way', () => {
+		expect(gearTurned({ down: true }, { down: false })).toBe(true);
+		expect(gearTurned({ down: false }, { down: true })).toBe(true);
+		expect(gearTurned({ down: true }, { down: true })).toBe(false);
+		expect(gearTurned(null, null)).toBe(false);
+	});
+});

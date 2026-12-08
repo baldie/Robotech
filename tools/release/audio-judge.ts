@@ -103,6 +103,12 @@ export interface AudioMeasurements {
 	/** Times the catapult's one-shot started in the one launch (#168); absent if not read. */
 	readonly catapults?: number;
 	/**
+	 * David's film clips (#310), as counted by the probe: alarms sounded by the
+	 * end of the launch (null when the run had no deck beat to sound one), and
+	 * boost ignitions by the end of the boost phase. Absent with `?film=off`.
+	 */
+	readonly film?: { readonly alarms: number | null; readonly ignitions: number };
+	/**
 	 * The bus from the catapult's kick through the stroke (#168 review): the
 	 * one-shot over the jet and the full burner. Null if the stroke was
 	 * listened for and never came, absent if not listened for.
@@ -173,6 +179,12 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 		);
 	}
 	if (m.kick === null) problems.push('The catapult stroke was never heard');
+	if (m.film) {
+		if (m.film.alarms !== null && m.film.alarms !== 1) {
+			problems.push(`The SDF-1 alarm sounded ${m.film.alarms} times in one launch, not once`);
+		}
+		if (m.film.ignitions < 1) problems.push("Boost never played the afterburner's ignition");
+	}
 	if (m.kick) {
 		const { level } = m.kick;
 		if (!level.finite) problems.push('kick: the master bus carries NaN or infinite samples');
@@ -368,5 +380,7 @@ export function intruderUrl(url: string): string | null {
 	// The ambience and the whoosh (#228) would pass for it too.
 	u.searchParams.set('ambience', 'off');
 	u.searchParams.set('whoosh', 'off');
+	// So would David's film clips (#310): the alarm, the battle's distant fire.
+	u.searchParams.set('film', 'off');
 	return u.href;
 }

@@ -1,0 +1,216 @@
+/**
+ * David's film sound effects (#310): ten clips he took from The Super Dimension
+ * Fortress Macross: Do You Remember Love? (1984), credited in CREDITS.md, and
+ * where each one plays, placed by its name as he asked. Engine-free;
+ * src/ui/filmAudio.ts plays what this says, on the engine's bus, so the Sound
+ * mute (#293) and the hidden-tab suspend cover every one.
+ *
+ * Taste call (taste:audio): every level below is a guess, cheap to change.
+ * David chose the sounds and their places; the levels are ours.
+ * `?film=off` silences all ten and `?film=<dB>` trims them (debug and the
+ * audio check, never the way to play).
+ */
+import { pickLevel } from './engine';
+
+/**
+ * The clips as supplied (assets/audio/sfx/<name>.ogg), measured with ffmpeg's
+ * ebur128 over the whole file: integrated loudness, sample peak, length. All
+ * are 44.1 kHz stereo and cut hard at both ends, so every play fades in and
+ * out over a few milliseconds (FILM_FADE_IN_S, FILM_FADE_OUT_S).
+ */
+export const FILM_CLIPS = {
+	actuator: { lufs: -13.0, peakDb: -4.6, seconds: 1.116 },
+	afterburner: { lufs: -12.0, peakDb: -2.3, seconds: 2.215 },
+	afterburner2: { lufs: -9.2, peakDb: -1.7, seconds: 1.51 },
+	big_explosion: { lufs: -8.9, peakDb: -2.0, seconds: 3.5 },
+	big_explosion2: { lufs: -7.0, peakDb: -1.4, seconds: 5.021 },
+	gunfire: { lufs: -7.4, peakDb: -1.4, seconds: 1.419 },
+	machine_gun: { lufs: -8.2, peakDb: -1.6, seconds: 1.701 },
+	machine_gun_fire: { lufs: -9.2, peakDb: -2.8, seconds: 2.12 },
+	mech_footstep: { lufs: -18.1, peakDb: -7.3, seconds: 1.001 },
+	sdf1_alarm: { lufs: -14.1, peakDb: -6.2, seconds: 3.505 }
+} as const;
+
+export type FilmClip = keyof typeof FILM_CLIPS;
+export const FILM_CLIP_NAMES = Object.keys(FILM_CLIPS) as FilmClip[];
+
+/** A place a clip plays: which clips take turns there, and how loud it lands (LUFS). */
+export interface FilmUse {
+	readonly clips: readonly FilmClip[];
+	readonly lufs: number;
+}
+
+/*
+ * Levels against the mix as it stands (core/audio/engine, ambience, catapult):
+ * the music -14.8 LUFS, the jet about -24 at half throttle, the afterburner
+ * loop about -19 at full boost, the catapult's kick about -23, the battle bed
+ * about -41 with its loudest second near -34. The film clips were mastered
+ * hot (-7 to -13 LUFS), so every gain here turns them down.
+ */
+export const FILM_USES = {
+	/** Boost lighting (afterburner, afterburner2 in turn): a roar over the burner loop, then the loop carries it. */
+	boost: { clips: ['afterburner', 'afterburner2'], lufs: -20 },
+	/** The SDF-1's alarm: heard from the cockpit, well under the music. */
+	alarm: { clips: ['sdf1_alarm'], lufs: -25 },
+	/** Guardian and Battloid transforms: the joints driving, about level with the jet. */
+	transform: { clips: ['actuator'], lufs: -22 },
+	/** The landing gear going up or down: the same actuator, smaller. */
+	gear: { clips: ['actuator'], lufs: -28 },
+	/** A Guardian or Battloid foot at full strength (core/guardian/view footfallThudAt): the catapult kick's level. */
+	footfall: { clips: ['mech_footstep'], lufs: -21 },
+	/** Distant guns in the battle ambience, before its gain and low-pass. */
+	battleGun: { clips: ['gunfire', 'machine_gun', 'machine_gun_fire'], lufs: -37 },
+	/** Distant explosions in the battle ambience: a thump over the bed, never over the engine. */
+	battleBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -33 },
+	/** The seam for a hit that destroys (core/combat/damage 'killed'): near, over the engine. */
+	kill: { clips: ['big_explosion', 'big_explosion2'], lufs: -19 },
+	/** The seam for the player's gun (#220): one burst per call, over the engine. */
+	playerGun: { clips: ['gunfire'], lufs: -21 }
+} as const satisfies Record<string, FilmUse>;
+
+export type FilmUseName = keyof typeof FILM_USES;
+
+/** The linear gain that lands `clip` at `lufs`. */
+export function filmGain(clip: FilmClip, lufs: number): number {
+	return 10 ** ((lufs - FILM_CLIPS[clip].lufs) / 20);
+}
+
+/** Which of a use's clips plays the `n`th time: two takes of one sound alternate. */
+export function nextVariant(clips: readonly FilmClip[], n: number): number {
+	return n % clips.length;
+}
+
+/** Seconds every play fades in over, and out over at its end: the clips are cut hard. */
+export const FILM_FADE_IN_S = 0.005;
+export const FILM_FADE_OUT_S = 0.04;
+
+/**
+ * Where a footfall starts in mech_footstep.ogg, seconds: the clip opens on
+ * about 0.3 s of the film's room before the foot lands, which would put the
+ * thud a third of a second behind the camera's jolt.
+ */
+export const FOOTSTEP_OFFSET = 0.28;
+/** A landing plays the footstep slower: heavier, and lower, than a stride. */
+export const LANDING_RATE = 0.85;
+
+/** Reads `film=off` (null) or `film=<dB>` (a trim); anything else is unity. */
+export function pickFilmLevel(search: string): number | null {
+	return pickLevel(search, 'film');
+}
+
+/** The boost ignition's state: whether boost is held, and ms since the last ignition. */
+export interface BurnerState {
+	readonly lit: boolean;
+	readonly sinceMs: number;
+}
+
+export const BURNER_IDLE: BurnerState = { lit: false, sinceMs: Infinity };
+/** A boost tapped again sooner than this does not re-ignite: no stutter. */
+export const BURNER_GAP_MS = 900;
+/** Seconds the ignition takes to fall away once boost lets go: the burner loop fades with it. */
+export const BURNER_RELEASE_S = 0.12;
+
+/** One step of boost: `ignite` as it lights, `release` as it lets go. */
+export function stepBurner(
+	state: BurnerState,
+	boost: boolean,
+	dtMs: number
+): { state: BurnerState; ignite: boolean; release: boolean } {
+	const sinceMs = state.sinceMs + (dtMs > 0 ? dtMs : 0);
+	if (boost && !state.lit) {
+		const ignite = sinceMs >= BURNER_GAP_MS;
+		return { state: { lit: true, sinceMs: ignite ? 0 : sinceMs }, ignite, release: false };
+	}
+	if (!boost && state.lit) return { state: { lit: false, sinceMs }, ignite: false, release: true };
+	return { state: { ...state, sinceMs }, ignite: false, release: false };
+}
+
+/** Seconds between two shots of the battle's distant fire, least and most. */
+export const BATTLE_GAP_S = [4, 11] as const;
+/** Share of the distant shots that are explosions; the rest are guns. */
+const BLAST_SHARE = 0.35;
+/** How far either side the distant fire is panned. */
+const BATTLE_PAN = 0.8;
+/** A shot's distance, as dB under its use's level: some nearer, some further. */
+const BATTLE_SPREAD_DB = 8;
+/** playbackRate range: no two shots quite alike. */
+const BATTLE_RATE = [0.9, 1.04] as const;
+
+/** One distant shot to play. */
+export interface BattleShot {
+	readonly clip: FilmClip;
+	/** Linear gain, before the ambience's own gain and low-pass. */
+	readonly gain: number;
+	readonly pan: number;
+	readonly rate: number;
+}
+
+/** Ms to the next distant shot; NaN before the first is drawn. */
+export interface BattleState {
+	readonly leftMs: number;
+}
+
+export const BATTLE_IDLE: BattleState = { leftMs: NaN };
+
+function gap(random: () => number): number {
+	return 1000 * (BATTLE_GAP_S[0] + (BATTLE_GAP_S[1] - BATTLE_GAP_S[0]) * random());
+}
+
+/**
+ * Advances the battle ambience's distant fire by a frame (#310): every few
+ * seconds, a gun burst or an explosion somewhere off in the battle, panned
+ * and at a distance. The first waits a whole gap, so the bed has faded in.
+ */
+export function scheduleBattle(
+	state: BattleState,
+	dtMs: number,
+	random: () => number = Math.random
+): { state: BattleState; shot: BattleShot | null } {
+	const before = Number.isNaN(state.leftMs) ? gap(random) : state.leftMs;
+	const leftMs = before - (dtMs > 0 ? dtMs : 0);
+	if (leftMs > 0) return { state: { leftMs }, shot: null };
+	const use = random() < BLAST_SHARE ? FILM_USES.battleBlast : FILM_USES.battleGun;
+	const clip = use.clips[Math.min(use.clips.length - 1, Math.floor(random() * use.clips.length))]!;
+	const lufs = use.lufs - BATTLE_SPREAD_DB * random();
+	return {
+		state: { leftMs: leftMs + gap(random) },
+		shot: {
+			clip,
+			gain: filmGain(clip, lufs),
+			pan: BATTLE_PAN * (2 * random() - 1),
+			rate: BATTLE_RATE[0] + (BATTLE_RATE[1] - BATTLE_RATE[0]) * random()
+		}
+	};
+}
+
+/** What alarmDue reads of a run (core/run Run). */
+interface AlarmView {
+	readonly intro?: { readonly phase: string } | null;
+	readonly arrival?: { readonly ms: number } | null;
+}
+
+/**
+ * Whether the SDF-1's alarm sounds between two steps: as the deck beat starts
+ * (the launch, after the press), and as the arrival starts down through the
+ * city's broken ceiling (the breach into Macross City, #215).
+ */
+export function alarmDue(before: AlarmView, after: AlarmView): boolean {
+	if (after.intro?.phase === 'deck' && before.intro?.phase !== 'deck') return true;
+	return before.arrival?.ms === 0 && (after.arrival?.ms ?? 0) > 0;
+}
+
+/** Whether a transform press landed between two steps (core/guardian/mode form). */
+export function formChanged(
+	before: { readonly form: string } | null,
+	after: { readonly form: string } | null
+): boolean {
+	return !!before && !!after && before.form !== after.form;
+}
+
+/** Whether the landing gear (core/gear) started to move between two steps. */
+export function gearTurned(
+	before: { readonly down: boolean } | null,
+	after: { readonly down: boolean } | null
+): boolean {
+	return !!before && !!after && before.down !== after.down;
+}
