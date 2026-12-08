@@ -46,7 +46,7 @@ const uniforms = [
 	'curtainTint'
 ];
 
-function cityMaterial(scene: Scene, name: string, look: CityLook): ShaderMaterial {
+export function cityMaterial(scene: Scene, name: string, look: CityLook): ShaderMaterial {
 	const m = new ShaderMaterial(
 		name,
 		scene,
@@ -63,7 +63,7 @@ function cityMaterial(scene: Scene, name: string, look: CityLook): ShaderMateria
 	return m;
 }
 
-function toMesh(geo: Geo, name: string, scene: Scene): Mesh {
+export function toMesh(geo: Geo, name: string, scene: Scene): Mesh {
 	const mesh = new Mesh(name, scene);
 	const data = new VertexData();
 	data.positions = geo.positions;

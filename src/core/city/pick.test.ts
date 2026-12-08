@@ -3,7 +3,7 @@ import { defaultMissionTuning } from '../mission/sequencer';
 import { box } from '../collision/proxy';
 import { sdf1Proxies, sdf1SealedProxies } from '../collision/sdf1';
 import { heightAbove } from '../gear/gear';
-import { gearRules, missionRules } from './pick';
+import { gearRules, missionRules, wantsInterior } from './pick';
 
 describe('missionRules', () => {
 	it('passes the space run its debug starts', () => {
@@ -40,5 +40,15 @@ describe('gearRules', () => {
 	it('is off with ?gear=off, either way', () => {
 		expect(gearRules('?gear=off', ground)).toBeNull();
 		expect(gearRules('?gear=off', null)).toBeNull();
+	});
+});
+
+describe('wantsInterior', () => {
+	it('is asked for by ?interior= or ?at=inside, and by nothing else (#217)', () => {
+		expect(wantsInterior('?biome=city&interior=4')).toBe(true);
+		expect(wantsInterior('?biome=city&at=inside')).toBe(true);
+		expect(wantsInterior('?biome=city&at=street')).toBe(false);
+		expect(wantsInterior('?biome=city&interior=')).toBe(false);
+		expect(wantsInterior('')).toBe(false);
 	});
 });

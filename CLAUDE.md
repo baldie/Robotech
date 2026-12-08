@@ -16,6 +16,7 @@
 | GitHub issues | All work, decisions, bugs and playtests. Shared memory for parallel agents. |
 | `docs/superpowers/specs/` | Design docs. |
 | `Artifacts/` | Reference material, including the PocketSquire retrospective. |
+| `docs/direction/` | Shared ledger for David, Muse, Tower and Lark: priorities, work in flight, Lark's ideas and research. Workers can ignore it |
 | `Reference/` | Visual reference images by category, indexed in its `README.md`. Check it before creating any visual asset. |
 
 ## Mechanics
@@ -84,6 +85,8 @@ debug/test alias. Everything applies on reload; the menu offers it in one tap.
 URL switches are still right for debug and test-only use: capture poses
 (`?at=`), seeds, `?x=off` kill switches, `?intro=0`, CI. Never make one the
 only way to reach a feature.
+
+**Tower** is the coordinating agent; **Lark** (`.claude/agents/lark.md`) is the creative director and files `idea` issues. Worker agents do not need `docs/direction/`.
 
 ## Work lives in GitHub issues
 
