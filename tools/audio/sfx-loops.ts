@@ -69,7 +69,10 @@ export interface SfxOneShot {
 export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// The catapult's kick (#168): 1.48 s, the shuttle's hit 30 ms in, peaking
 	// at -2.3 dBFS, decayed by 1.3 s. Encoded as recorded.
-	{ name: 'catapult', master: 'catapult.wav' }
+	{ name: 'catapult', master: 'catapult.wav' },
+	// The shield hit (#190): SpritePilot's "Shield hit" (CC0), a placeholder.
+	// 1 s mono, peaking at -5.5 dBFS. Encoded as downloaded.
+	{ name: 'shield_hit', master: 'shield_hit.wav' }
 ];
 
 /** Vorbis's long-block hop and AAC's frame: both 1024 samples. */

@@ -1,0 +1,125 @@
+# Taste
+
+David's verdicts on taste calls, and the rule each one seems to imply. Read it
+before any taste guess (constitution §2, §6). It is precedent, not principle.
+
+**The verdict is David's; the rule is ours.** Each entry gives the card, his
+letter and the option's title (from the `Lock decision verdict` comment), and his
+note verbatim if he wrote one. The line marked *Rule (agent inference)* is an
+agent's reading of the verdict, not his words. Weigh it, argue with it, and
+replace it when a later verdict shows it was wrong.
+
+**How it stays current.** Whoever applies a verdict adds its entry here in the
+same PR. A changed verdict (a new letter on a closed card) replaces the entry,
+because the latest letter stands. Only David's verdicts go in; cards without a
+`decided:<letter>` label stay out.
+
+## Status (2026-12-08)
+
+The constitution stops guessing in a category at three unanswered guesses. Open
+`decision` cards per category today:
+
+| Category | Verdicts | Overrode the recommendation | Open guesses |
+|---|---|---|---|
+| materials | 4 | 3 | 0 |
+| silhouettes | 5 | 0 | 0 |
+| ui | 5 | 3 | 0 |
+| colour-lighting | 9 | 0 | 1 (#233) |
+| audio | 2 | 1 | 0 |
+| pacing | 4 | 0 | 1 (#235, `blocking`) |
+
+No category is at the limit. Recount with
+`npm run gh:app -- issue list --state open --label decision --json number,labels`.
+
+---
+
+## materials
+
+- **[#209](https://github.com/baldie/Robotech/issues/209) SDF-1 hull panelling: B, Trim-sheet panels.** Recommendation was A (machined panels). No note.
+  *Rule (agent inference):* up close, the hull should be busy with machinery (vents, hatches, louvres), not clean and bare. Risk of greeble noise is acceptable.
+- **[#188](https://github.com/baldie/Robotech/issues/188) SDF-1 surfaces by part: B, Painted navy deck, panelled hull.** Recommendation was A (worn flight deck). No note.
+  *Rule (agent inference):* the deck reads as a painted navy deck rather than a scuffed runway; per-part surfaces are wanted, but wear stops short of the deck.
+- **[#148](https://github.com/baldie/Robotech/issues/148) SDF-1 hull detail: C, Weathered.** Recommendation was B (plated). No note.
+  *Rule (agent inference):* the SDF-1 should look used and lived-in: deeper seams and patchy grime over clean plating.
+- **[#47](https://github.com/baldie/Robotech/issues/47) SDF-1 texture size: C, 1024 px textures (today).** Matched the recommendation. No note.
+  *Rule (agent inference):* do not save small download bytes on the thing the player flies closest to.
+
+## silhouettes
+
+- **[#214](https://github.com/baldie/Robotech/issues/214) Hero warships: A, Downloaded model, its own paint (shipped).** Matched the recommendation. No note.
+  *Rule (agent inference):* a real model in its own paint beats a generated hull or a uniform fleet colour; hero ships may stand apart from the rest.
+- **[#202](https://github.com/baldie/Robotech/issues/202) The SDF-1 breach: A, Torn hole with the city inside.** Matched the recommendation. No note.
+  *Rule (agent inference):* show the story in the geometry; a visible wound with life inside beats an abstract placeholder.
+- **[#163](https://github.com/baldie/Robotech/issues/163) Zentraedi backdrop warships: A, Lit 3D grey-green (shipped).** Matched the recommendation. No note.
+  *Rule (agent inference):* backdrop ships are lit 3D, not flat cut-outs, in the Zentraedi grey-green of `Canon.md`.
+- **[#46](https://github.com/baldie/Robotech/issues/46) Queadluun-Rau detail: B, 40k triangles (today).** Matched the recommendation. No note.
+  *Rule (agent inference):* take the middle rung that looks undamaged and fits the budget; do not chase triangles past it.
+- **[#42](https://github.com/baldie/Robotech/issues/42) Hero VF-1 detail: A, keep today's level (147k triangles).** Matched the recommendation. No note. (Before the lock Action; title from the card body.)
+  *Rule (agent inference):* detail nobody can see in flight is not worth frame time on a friend's device.
+
+## ui
+
+- **[#187](https://github.com/baldie/Robotech/issues/187) 'You have control' cue: B, Power-up, no words.** Recommendation was A (power-up and callout). No note.
+  *Rule (agent inference):* let motion and the HUD carry a cue; no text callouts over the scene.
+- **[#140](https://github.com/baldie/Robotech/issues/140) Browser tab title: B, Robotech.** Recommendation was C (Robotech · Veritech launch). No note.
+  *Rule (agent inference):* plain names; no subtitles or descriptors in what a friend sees first.
+- **[#139](https://github.com/baldie/Robotech/issues/139) Tilt steering: C, Offer tilt as a toggle in the settings menu.** Recommendation was B (remove tilt). No note.
+  *Rule (agent inference):* a working alternative control earns a settings toggle rather than deletion or a hidden URL switch.
+- **[#83](https://github.com/baldie/Robotech/issues/83) Touch flight default: B, Drag steers by default.** Matched the recommendation. No note.
+  *Rule (agent inference):* the default must work on every phone with no permission prompt in the first seconds.
+- **[#63](https://github.com/baldie/Robotech/issues/63) UI design language: B, Cel cockpit.** Matched the recommendation. No note. (See `Decisions/0011`.)
+  *Rule (agent inference):* UI carries the 1980s cartoon: phosphor-green frames, amber segment numerals, black ink outlines, stepped "on twos" motion.
+
+## colour-lighting
+
+- **[#203](https://github.com/baldie/Robotech/issues/203) Bloom strength: B, Strong bloom.** Matched the recommendation. No note.
+  *Rule (agent inference):* glow should read at full-frame size, not only side by side; err bright on emissives, keep the hull and clouds unbloomed.
+- **[#176](https://github.com/baldie/Robotech/issues/176) Earth map resolution: C, 8K window.** Matched the recommendation. No note.
+  *Rule (agent inference):* sharpness of what is on screen matters; clever streaming is welcome when it buys it.
+- **[#160](https://github.com/baldie/Robotech/issues/160) Earth size: A, Low orbit, the limb behind the ship.** Matched the recommendation. No note.
+  *Rule (agent inference):* Earth looms; from the deck it fills the background rather than sitting beside the ship.
+- **[#138](https://github.com/baldie/Robotech/issues/138) Comparison lighting looks: B, Remove them.** Matched the recommendation. No note.
+  *Rule (agent inference):* once a look is decided, remove the losing URL switches rather than keep them around.
+- **[#133](https://github.com/baldie/Robotech/issues/133) Battle backdrop placement: B, Framed: a cruiser above the SDF-1 and one off the bow.** Matched the recommendation. No note.
+  *Rule (agent inference):* compose the backdrop into the frames the player actually sees, without crowding the SDF-1 or the fighter.
+- **[#90](https://github.com/baldie/Robotech/issues/90) Afterburner: A, Soft glow, diamonds and shimmer.** Matched the recommendation. No note.
+  *Rule (agent inference):* effects may be soft and luminous rather than flat cel; feedback (diamonds stretching on boost) is valued.
+- **[#87](https://github.com/baldie/Robotech/issues/87) Lighting baseline: A, Sun with sky fill.** Matched the recommendation. No note.
+  *Rule (agent inference):* the craft you follow stays readable on its shadow side; no hard black shadows.
+- **[#67](https://github.com/baldie/Robotech/issues/67) Distant battle: B, Restrained.** Matched the recommendation. No note.
+  *Rule (agent inference):* the war is present but never steals the eye from the target. (#205 later added debris and missiles within this restraint.)
+- **[#58](https://github.com/baldie/Robotech/issues/58) Space backdrop: B, Stars with nebula band.** Matched the recommendation. No note.
+  *Rule (agent inference):* the sky should read as a place, but stay dark enough that the hull wins.
+
+## audio
+
+- **[#147](https://github.com/baldie/Robotech/issues/147) Intruder sound falloff: A, 4.5 dB per doubling (shipped).** Matched the recommendation. No note.
+  *Rule (agent inference):* audibility through play beats physical realism; keep a swing you can steer by.
+- **[#105](https://github.com/baldie/Robotech/issues/105) Mute: B, Separate music and sound buttons.** Recommendation was A (one button). No note.
+  *Rule (agent inference):* give the player separate control over music and sound, even at the cost of a second button.
+
+## pacing
+
+- **[#205](https://github.com/baldie/Robotech/issues/205) Battle effects: B, Explosion debris and missile salvos.** Matched the recommendation. No note.
+  *Rule (agent inference):* the series' signature images (missile swarms) belong in the game; motion in the opening view is wanted.
+- **[#158](https://github.com/baldie/Robotech/issues/158) Speed motes: A, Fine dust (shipped).** Matched the recommendation. No note.
+  *Rule (agent inference):* speed cues stay light and fine, not chunky.
+- **[#84](https://github.com/baldie/Robotech/issues/84) Rolling: A, World rolls, 10° lean.** Matched the recommendation. No note.
+  *Rule (agent inference):* the world turns; the fighter only leans a little.
+- **[#65](https://github.com/baldie/Robotech/issues/65) Opening: A, Ship the intro as the default opening.** Matched the recommendation. No note.
+  *Rule (agent inference):* a few seconds of awe before control are worth it; do not add a skip before it has been judged in play.
+
+## uncategorised
+
+Decided cards with no `taste:<category>` label. Not taste precedent in the
+constitution's sense, kept here so the record is complete.
+
+- **[#96](https://github.com/baldie/Robotech/issues/96) SDF-1 size: B, Scale it 5x as a canon departure.** Recommendation was A (keep 1,210 m). No note.
+  *Rule (agent inference):* felt scale can outrank a canon number, as a deliberate and recorded departure.
+- **[#4](https://github.com/baldie/Robotech/issues/4) Constitution amendment: B, Add it without the last sentence.** Recommendation was A. His first reply, before the letter: "Shorter version".
+  *Rule (agent inference):* shorter wording wins in the constitution.
+- **[#3](https://github.com/baldie/Robotech/issues/3) Battle Stations music: D, It is licensed (source in note).** Note: "Robotech original music © Harmony Gold Music, Inc. / Harmony Gold USA, Inc."
+  *Rule (agent inference):* none; a fact about the asset's source, not a taste call.
+
+[#45](https://github.com/baldie/Robotech/issues/45) (a throwaway test of the
+verdict lock, decided A) is left out: it records no verdict on the game.
