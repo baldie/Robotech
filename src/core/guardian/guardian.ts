@@ -148,15 +148,25 @@ export function stepGuardian(
 		...s,
 		position: { ...s.position, y: s.position.y + lift }
 	});
-	const hit = world.graze(raise(craft), raise(moved), dtMs).state.position;
+	const raised = raise(moved);
+	const hit = world.graze(raise(craft), raised, dtMs).state.position;
 	const position = { x: hit.x, y: moved.position.y, z: hit.z };
+	// Except from above: a ceiling or an overhang pushing the sphere down stops
+	// the climb, so hovering or taking off never carries it through (#295).
+	if (hit.y < raised.position.y - 1e-6) {
+		position.y = hit.y - lift;
+		vy = Math.min(vy, 0);
+	}
 	// Below the sphere, the legs: anything taller than a step stops them.
 	const soleBefore = Math.min(craft.position.y, position.y) - t.footHeight;
 	footWalls(world.ground, position, soleBefore + t.stepUp, soleBefore + t.footHeight * 2);
 
-	// The ground under the soles, found from a step's height above them.
+	// The ground under the soles, found from a step's height above where they
+	// were or are, whichever is higher: a fall of more than a step's height in
+	// one step still finds the surface it passed (#295).
 	const sole = position.y - t.footHeight;
-	const probe = { x: position.x, y: sole + t.stepUp, z: position.z };
+	const from = Math.max(sole, craft.position.y - t.footHeight);
+	const probe = { x: position.x, y: from + t.stepUp, z: position.z };
 	const top = probe.y - heightAbove(world.ground, probe);
 	let isGrounded = false;
 	let landed: number | null = null;
@@ -224,6 +234,10 @@ function footWalls(
 		const ox = r.x + FOOT_RADIUS - Math.abs(dx);
 		const oz = r.z + FOOT_RADIUS - Math.abs(dz);
 		if (ox <= 0 || oz <= 0) continue;
+		// Legs deeper in than their own reach did not walk into it this step:
+		// they are inside it, which is the ground's business, never a shove
+		// across a whole slab and out of the hold (#295).
+		if (Math.min(ox, oz) > 2 * FOOT_RADIUS) continue;
 		if (ox < oz) p.x += Math.sign(dx || 1) * ox;
 		else p.z += Math.sign(dz || 1) * oz;
 	}

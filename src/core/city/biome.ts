@@ -1,5 +1,5 @@
-import type { Vec3 } from '../math';
-import { createGraze, type Graze, type GrazeTuning } from '../collision/graze';
+import { clamp, dot, length, rotateVector, scale, sub, type Vec3 } from '../math';
+import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
 import type { SpawnPose } from '../sdf1';
 import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
@@ -219,9 +219,38 @@ export function cityCollider(layout: CityLayout, tuning: GrazeTuning): CityColli
 		const r = tuning.radius + 1;
 		if (clear(a, r) && clear(first.state.position, r)) return first;
 		const walls = hold(previous, first.state, dtMs);
-		return walls.contact ? walls : first;
+		return contain(walls.contact ? walls : first, tuning.radius);
 	};
 	return { near, graze };
+}
+
+/**
+ * The safety net (#295): whatever got it there, a craft outside the hold is
+ * put back just inside the nearest surface in the same step, heading and speed
+ * kept, as a graze, so the shield flashes. The sweep never needs it; a step
+ * that starts inside a slab (a form handing over, a reset) would.
+ */
+export function contain(result: GrazeResult, radius: number): GrazeResult {
+	const p = result.state.position;
+	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
+	const inside = {
+		x: clamp(p.x, x0 + radius, x1 - WINDOW_DEPTH - radius),
+		y: clamp(p.y, radius, ceiling - girderDepth - radius),
+		z: clamp(p.z, z0 + radius, z1 - radius)
+	};
+	const push = sub(inside, p);
+	const depth = length(push);
+	if (depth === 0) return result;
+	const normal = scale(push, 1 / depth);
+	const forward = rotateVector(result.state.orientation, { x: 0, y: 0, z: 1 });
+	return {
+		state: { ...result.state, position: inside },
+		contact: {
+			point: sub(inside, scale(normal, radius)),
+			normal,
+			impactSpeed: Math.max(0, -dot(forward, normal)) * result.state.speed
+		}
+	};
 }
 
 export function createCityGraze(layout: CityLayout, tuning: GrazeTuning): Graze {
