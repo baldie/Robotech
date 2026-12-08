@@ -214,6 +214,9 @@ uniform mat4 worldViewProjection;
 uniform vec2 pixel;
 uniform float time;`;
 
+/** A missile head's radius in pixels at 800 px of render height. */
+const HEAD_SIZE = 1.7;
+
 /** Smoke ribbon segments per missile; a low-power device gets fewer. */
 export const SMOKE_SEGMENTS = 16;
 export const SMOKE_SEGMENTS_LOW = 8;
@@ -293,7 +296,7 @@ void main() {
 		vCorner = vec2(0.0); vAge = 1.0; vKind = 0.0; vColor = vec3(0.0);
 		return;
 	}
-	float size = impact ? spin.w * (0.4 + 0.6 * sqrt(age)) : 1.7;
+	float size = impact ? spin.w * (0.4 + 0.6 * sqrt(age)) : ${f(HEAD_SIZE)};
 	clip.xy += corner * size * pixel * clip.w;
 	gl_Position = clip;
 	vCorner = corner;

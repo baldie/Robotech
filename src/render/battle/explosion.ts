@@ -1,7 +1,7 @@
 // The backdrop battle's explosions after the flash (#197): sparks flung out,
 // an ember ring that lingers, and a brief wash of light over the hulls near
 // it. Engine-free so the stages are tested in node; the debris shader in
-// index.ts reads these numbers and mirrors these curves.
+// effects.ts reads these numbers and mirrors these curves.
 //
 // Ages are in units of the core flash's life: 0 is the pop, 1 is when the
 // cel flash (index.ts flashFragment) has dissolved. Distances are in units

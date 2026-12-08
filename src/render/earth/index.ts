@@ -12,7 +12,9 @@
 //   - the stars draw next, the first of the transparents (SKY_ALPHA_INDEX).
 //   - Earth right after them, over them: inside the disc it is fully opaque,
 //     so no star shows through, and past the limb the glow fades over them.
-//   - the battle's fire and flashes last (default alphaIndex), and nearer.
+//   - the battle's missile smoke (#197) next (alphaIndex 0, battle/effects.ts),
+//     alpha-blended, so the fire lands over it.
+//   - the battle's fire, flashes, debris and missile heads last (default alphaIndex), and nearer.
 // Its shell lies past every hull's farthest point (battle/index.ts fitShell
 // keeps those inside STAR_RADIUS - STAR_MARGIN) and inside the star shell, so
 // the depth test keeps the hulls in front of it, along any ray.

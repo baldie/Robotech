@@ -2,7 +2,7 @@
 // two sides on curling smoke trails and end in small explosions. Backdrop
 // only: the player's own weapons stay cut (CutList.md, 2026-12-04).
 //
-// Engine-free, so the schedule and the arcs are tested in node; index.ts
+// Engine-free, so the schedule and the arcs are tested in node; effects.ts
 // draws them on the fire shell, all motion in the vertex shader off the one
 // battle clock, which the visual capture's fake clock steps (#107).
 //
@@ -20,6 +20,8 @@ export function pickSalvos(search: string): boolean {
 	return new URLSearchParams(search).get('salvos')?.trim().toLowerCase() !== 'off';
 }
 
+/** The battle shader clock's wrap, in seconds (index.ts wrapTime). */
+export const SHADER_CLOCK = 600;
 /** Seconds a puff of smoke lasts after the missile has passed it. */
 export const SMOKE_LIFE = 2.2;
 /** Seconds a missile's impact burst lasts. */
@@ -67,8 +69,7 @@ export interface SalvoSpec {
 	readonly phase: number;
 	readonly missiles: readonly MissileSpec[];
 	readonly color: Vec3;
-	/** Head radius and smoke half-width in pixels at 800 px of render height. */
-	readonly headSize: number;
+	/** Smoke half-width in pixels at 800 px of render height. */
 	readonly smokeWidth: number;
 	/** Impact radius in pixels at 800 px of render height. */
 	readonly impactSize: number;
@@ -106,7 +107,7 @@ export function smokeFade(age: number): number {
 /**
  * A point on a missile's arc, as a unit direction: a quadratic curve through
  * its control point, plus a curl that swings either side and dies away at
- * both ends. The salvo vertex shader in index.ts computes the same.
+ * both ends. The salvo vertex shaders in effects.ts compute the same.
  */
 export function arcPoint(
 	from: Vec3,
@@ -156,12 +157,14 @@ export function generateSalvos(
 		);
 		const count = front.salvos ?? SALVOS_PER_FRONT;
 		const perSalvo = lowPower ? Math.ceil(MISSILES_PER_SALVO / 2) : MISSILES_PER_SALVO;
-		for (let s = 0; s < count && budget >= perSalvo; s++) {
+		// The budget counts full salvos either way, so a low-power device fires
+		// from the same launchers on the same schedule, only with fewer missiles.
+		for (let s = 0; s < count && budget >= MISSILES_PER_SALVO; s++) {
 			const side: Side = s % 2 === 0 ? 'rdf' : 'zentraedi';
-			const salvo = generateSalvo(front, ships, side, s, perSalvo, rnd);
+			const salvo = generateSalvo(front, ships, side, s, rnd);
 			if (!salvo) continue;
-			salvos.push(salvo);
-			budget -= perSalvo;
+			salvos.push({ ...salvo, missiles: salvo.missiles.slice(0, perSalvo) });
+			budget -= MISSILES_PER_SALVO;
 		}
 	}
 	return salvos;
@@ -172,7 +175,6 @@ function generateSalvo(
 	ships: BattlePlan['ships'],
 	side: Side,
 	index: number,
-	perSalvo: number,
 	rnd: () => number
 ): SalvoSpec | null {
 	const between = (lo: number, hi: number) => lo + (hi - lo) * rnd();
@@ -212,7 +214,7 @@ function generateSalvo(
 	const across = normalize(cross(mid, along));
 	const missiles: MissileSpec[] = [];
 	const stagger = between(0.07, 0.12);
-	for (let m = 0; m < perSalvo; m++) {
+	for (let m = 0; m < MISSILES_PER_SALVO; m++) {
 		const to = nudge(target, between(-scatter, scatter), between(-scatter, scatter) * 0.6);
 		// Each missile its own bend, so the salvo fans out of the launcher.
 		const bend = Math.tan(chord * (loft + between(-0.12, 0.12)));
@@ -227,7 +229,11 @@ function generateSalvo(
 		});
 	}
 	const longest = Math.max(...missiles.map((m) => m.delay + m.flight));
-	const period = Math.max(between(7, 11), longest + SMOKE_LIFE + 0.5);
+	// A whole number of salvos in the shader clock's 600 s (index.ts wrapTime),
+	// so nothing in flight jumps when it wraps. Rounding only shortens the wait
+	// by a fraction of one period, never below the salvo's own length.
+	const raw = Math.max(between(7, 11), longest + SMOKE_LIFE + 0.5);
+	const period = SHADER_CLOCK / Math.floor(SHADER_CLOCK / raw);
 	return {
 		side,
 		from,
@@ -235,7 +241,6 @@ function generateSalvo(
 		phase: index === 0 ? FIRST_SALVO_AT / period : rnd(),
 		missiles,
 		color: side === 'rdf' ? RDF_HEAD : ZENTRAEDI_HEAD,
-		headSize: 1.6,
 		smokeWidth: between(1.1, 1.4),
 		impactSize: between(5, 8) * k
 	};

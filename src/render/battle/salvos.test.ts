@@ -163,6 +163,36 @@ describe('generateSalvos', () => {
 		}
 	});
 
+	it('every salvo repeats a whole number of times in the shader clock, so the 600 s wrap is seamless', () => {
+		for (const id of ['a', 'c', 'd'] as const) {
+			for (const lowPower of [false, true]) {
+				for (const salvo of salvosFor(id, lowPower)) {
+					const repeats = 600 / salvo.period;
+					expect(Math.abs(repeats - Math.round(repeats))).toBeLessThan(1e-9);
+					// The clock seen just before and just after the wrap agrees.
+					const m = salvo.missiles[0]!;
+					expect(missileClock(salvo, m, 0)).toBeCloseTo(missileClock(salvo, m, 600), 6);
+				}
+			}
+		}
+	});
+
+	it('a low-power device gets the same launchers, periods and phases, just fewer missiles', () => {
+		for (const id of ['a', 'c', 'd'] as const) {
+			const full = salvosFor(id),
+				low = salvosFor(id, true);
+			expect(low.length).toBe(full.length);
+			low.forEach((salvo, i) => {
+				const f = full[i]!;
+				expect(salvo.side).toBe(f.side);
+				expect(salvo.from).toEqual(f.from);
+				expect(salvo.period).toBe(f.period);
+				expect(salvo.phase).toBe(f.phase);
+				expect(salvo.missiles).toEqual(f.missiles.slice(0, salvo.missiles.length));
+			});
+		}
+	});
+
 	it('stays under the cap, and a low-power device gets fewer', () => {
 		for (const id of ['a', 'c', 'd'] as const) {
 			const count = (s: SalvoSpec[]) => s.reduce((n, x) => n + x.missiles.length, 0);
