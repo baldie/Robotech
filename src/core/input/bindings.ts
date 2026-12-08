@@ -22,7 +22,7 @@ export const KEYS = {
 	throttleUp: ['KeyR'],
 	throttleDown: ['KeyF'],
 	boost: ['ShiftLeft', 'ShiftRight'],
-	/** Fighter to Guardian and back (#218, `?guardian=on`): one press, beside WASD. Space stays the page's. */
+	/** Fighter to Guardian and back (#218): one press, beside WASD. Space stays the page's. */
 	transform: ['KeyE'],
 	/** Guardian to Battloid and back (#219, Battloid mode): beside E, the other side of W. */
 	stand: ['KeyQ'],

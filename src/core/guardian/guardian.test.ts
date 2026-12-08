@@ -67,11 +67,14 @@ describe('its weight', () => {
 });
 
 describe('pickGuardian', () => {
-	it('is off unless asked for, and only in the city', () => {
-		expect(pickGuardian('', 'city')).toBeNull();
-		expect(pickGuardian('?guardian=on', 'space')).toBeNull();
-		expect(pickGuardian('?guardian=off', 'city')).toBeNull();
+	it('is always there in the city, and only there (#251: no switch)', () => {
+		expect(pickGuardian('', 'city')).toEqual(defaultGuardianTuning);
 		expect(pickGuardian('?guardian=on', 'city')).toEqual(defaultGuardianTuning);
+		expect(pickGuardian('', 'space')).toBeNull();
+		expect(pickGuardian('?guardian=on', 'space')).toBeNull();
+	});
+	it('keeps ?guardian=off as a debug kill switch', () => {
+		expect(pickGuardian('?guardian=off', 'city')).toBeNull();
 	});
 });
 

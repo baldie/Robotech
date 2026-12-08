@@ -84,8 +84,9 @@ const TABLE = {
 		}
 	}),
 	/**
-	 * The Female Power Armor, the Queadluun-Rau of the Quadrono Battalion
-	 * (Canon.md; `public/assets/meltrandi`). As loaded it stands upright, facing
+	 * The Female Power Armor, the Queadluun-Rau, in the model author's own grey
+	 * and olive paint, which is no Zentraedi unit's (#277, Canon.md; the model
+	 * is `public/assets/meltrandi`). As loaded it stands upright, facing
 	 * +Z (checked by rendering it from both ends), feet at y = -8.4. Taste call:
 	 * it is pitched 70 degrees forward, so it flies chest-down on its back
 	 * thrusters rather than gliding along standing up.
@@ -104,7 +105,7 @@ const TABLE = {
 	 * It is not a jet (Canon.md): its thrusters are drawn as short, wide, cool
 	 * flares with a single weak cell rather than a long diamond train.
 	 */
-	quadrono: craft({
+	queadluun: craft({
 		model: 'meltrandi',
 		alignment: pitch(70),
 		nozzles: [
@@ -128,4 +129,4 @@ export const CRAFTS: Readonly<Record<CraftId, Craft>> = TABLE;
 /** The craft the player flies. */
 export const PLAYER_CRAFT: CraftId = 'veritech';
 /** The craft the mission's intruder flies. */
-export const INTRUDER_CRAFT: CraftId = 'quadrono';
+export const INTRUDER_CRAFT: CraftId = 'queadluun';

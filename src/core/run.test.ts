@@ -36,6 +36,8 @@ import { ceilingBreach } from './arrival/ceiling';
 import { cityLayout, CITY } from './city/layout';
 import { defaultGravity } from './flight/gravity';
 import { endingVisual } from './mission/sequencer';
+import { LEAD } from './guide/lead';
+import { boulevardZ, leadRoute } from './guide/route';
 import { rotateVector } from './math';
 import {
 	arrivalDue,
@@ -677,7 +679,7 @@ describe('the autopilot handoff (#200, ?autopilot=on)', () => {
 	});
 });
 
-describe('Guardian mode in the run (#218, ?guardian=on)', () => {
+describe('Guardian mode in the run (#218)', () => {
 	const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
 	const guardianRules = (over: Partial<RunRules> = {}) =>
 		rules({
@@ -915,6 +917,53 @@ describe('the arrival in the city (#215)', () => {
 		expect(run.craft.position.y).toBeGreaterThanOrEqual(8);
 		expect(run.craft.position.y).toBeLessThan(20);
 		expect(run.gear!.down).toBe(true);
+	});
+});
+
+describe('the intruder leading the arrival in (#226)', () => {
+	const layout = cityLayout(7);
+	const breach = ceilingBreach(layout);
+	const lead = leadRoute(breach, boulevardZ(layout, breach));
+	const city = (over: Partial<RunRules> = {}) =>
+		rules({
+			intro: null,
+			mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+			gravity: { ...defaultGravity },
+			arrival: breach,
+			lead,
+			...over
+		});
+	const level: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0.6, boost: false };
+	const pilot: RunInput = { launch: () => false, intent: () => level };
+
+	it('keeps radar contact through the breach: ahead of the player from the black to the stick, and on', () => {
+		const r = city();
+		let run = createRun(r, 'arrival', 150);
+		expect(run.lead).not.toBeNull();
+		let handedOver = false;
+		for (let i = 0; i < 60 * 10; i++) {
+			const next = stepRun(run, pilot, r).run;
+			handedOver ||= controlHandedOver(run, next);
+			run = next;
+			const ahead = sub(run.lead!.position, run.craft.position);
+			const nose = rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
+			// In front of the nose, and never further than it waits at.
+			expect(dot(ahead, nose)).toBeGreaterThan(0);
+			expect(Math.hypot(ahead.x, ahead.y, ahead.z)).toBeLessThan(LEAD.wait + 1);
+		}
+		expect(handedOver).toBe(true);
+	});
+
+	it('has no intruder in the city without its switch, nor in space', () => {
+		expect(createRun(city({ lead: null }), 'arrival', 150).lead).toBeNull();
+		expect(createRun(city(), 'title').lead).toBeNull();
+	});
+
+	it('holds still while the run is suspended', () => {
+		const r = city();
+		const run = steps(createRun(r, 'arrival', 150), pilot, 30, r);
+		const held = suspendRun(run);
+		expect(held.lead!.before).toEqual(held.lead!.position);
 	});
 });
 

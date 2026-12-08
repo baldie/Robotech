@@ -40,6 +40,14 @@ decay the constitution warns about — only backwards.
 The three mecha modes, in Robotech names, are **Fighter**, **Guardian** and
 **Battloid**. [solid]
 
+Note on this repo (#277): the intruder in the game is **a Queadluun-Rau
+power armour in a non-canon paint scheme**, not a Quadrono Battalion machine.
+The model we ship, "Meltrand Queadluun-Rau Power Armor" by buritai (CC-BY-4.0,
+see `CREDITS.md`), is the right mecha in the author's own grey and olive with
+yellow accents. David chose to keep that paint (#277, B) rather than recolour
+it to Quadrono blue, so the game does not claim a unit for it and names no
+ace as its pilot. The craft id is `queadluun`.
+
 Note on this repo: the asset folder `assets/source/meltrandi/` is named after
 the Macross term because that is what the Sketchfab author called the upload.
 The folder name is an implementation detail. Nothing the player sees should
@@ -60,9 +68,9 @@ say "Meltrandi".
   unit the Quadrono is most often confused with. [solid]
 
 **Unit colours, which matter for texturing:** Quadrono Battalion power armor is
-**blue**; Botoru Battalion is **green**. If the Female Power Armor in this game
-is meant to be Quadrono — and it should be, that is the one with a named ace
-and a reason to be here — it is blue, not green. [solid]
+**blue**; Botoru Battalion is **green**. A Female Power Armor
+painted as Quadrono would be blue, not green. The intruder in this game is not
+painted as one (see the note above, #277). [solid]
 
 Do not write "Milia Fallyna Jenius" anywhere. That is the Macross character
 Miriya was adapted from, and sources mix the two constantly.

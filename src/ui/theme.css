@@ -342,6 +342,45 @@ nav button:focus-visible::before,
 	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23ffb43c' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
+/* The intruder's call (#226): when the player has lost the scent, an amber
+   ring steps out from the marker on twos, twice. Two names, so a call that
+   comes while one is playing starts it over. */
+#target[data-ping]::after {
+	content: '';
+	position: absolute;
+	inset: -0.2rem;
+	border: 0.2rem solid var(--ui-amber);
+	box-shadow:
+		0 0 0 var(--ui-ink-width) var(--ui-ink),
+		inset 0 0 0 var(--ui-ink-width) var(--ui-ink);
+	opacity: 0;
+}
+#target[data-ping='a']::after {
+	animation: ui-ping-a 0.6s steps(4, end) 2 both;
+}
+#target[data-ping='b']::after {
+	animation: ui-ping-b 0.6s steps(4, end) 2 both;
+}
+@keyframes ui-ping-a {
+	from {
+		opacity: 1;
+		transform: scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: scale(2.8);
+	}
+}
+@keyframes ui-ping-b {
+	from {
+		opacity: 1;
+		transform: scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: scale(2.8);
+	}
+}
 
 /* Messages */
 #loading {
@@ -356,6 +395,27 @@ nav button:focus-visible::before,
 }
 #cut {
 	background: var(--ui-ink);
+}
+/* The ink impact frame (#263): the scene thresholded to two tones, lit
+   shapes inked black on a hot white-amber field, and brush focus lines. */
+body.impact #scene {
+	filter: grayscale(1) brightness(3) contrast(12) invert(1);
+}
+/* Multiplied as a whole: the overlay is its own stacking context, so a
+   child's blend would only see the overlay. Ink stays ink, white takes the heat. */
+#impact-frame {
+	mix-blend-mode: multiply;
+}
+#impact-frame .heat {
+	background: radial-gradient(circle at 50% 55%, #fffaf0 0 22%, #ffd27a 48%, var(--ui-amber) 85%);
+}
+/* Two uneven fans of thin wedges, so the lines don't read as a ruled pattern. */
+#impact-frame .lines {
+	background:
+		repeating-conic-gradient(from 3deg at 50% 55%, var(--ui-ink) 0 0.9deg, transparent 0.9deg 7deg),
+		repeating-conic-gradient(from 0deg at 50% 55%, var(--ui-ink) 0 0.5deg, transparent 0.5deg 11deg);
+	-webkit-mask-image: radial-gradient(circle at 50% 55%, transparent 38%, #000 80%);
+	mask-image: radial-gradient(circle at 50% 55%, transparent 38%, #000 80%);
 }
 #replay {
 	color: var(--ui-amber);

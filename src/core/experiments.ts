@@ -78,13 +78,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Start in Macross City instead of the space run',
 		issue: 216
 	}),
-	toggle({
-		param: 'guardian',
-		on: 'on',
-		label: 'Guardian mode',
-		about: 'In Macross City: E, the pad’s Y or Transform turns the fighter to Guardian and back',
-		issue: 218
-	}),
 	// Rides on Guardian: it reads no biome of its own (core/guardian/mode pickBattloid).
 	toggle({
 		param: 'battloid',
@@ -117,12 +110,29 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Space run: the intruder presses, baits and breaks off instead of running its route',
 		issue: 192
 	}),
+	// `?scent=on` brings the autopilot and the arrival with it (#226).
+	toggle({
+		param: 'scent',
+		on: 'on',
+		label: 'Follow the intruder in',
+		about:
+			'Space run: the autopilot flies you through the breach, and the intruder leads you on into Macross City',
+		issue: 226
+	}),
 	toggle({
 		param: 'stray',
 		on: 'on',
 		label: 'Stray salvo',
 		about: 'Space run: a stray Zentraedi missile swarm curls past your nose early in free flight',
 		issue: 262
+	}),
+	// `?impact=on` (core/feel/hitstop).
+	toggle({
+		param: 'impact',
+		on: 'on',
+		label: 'Impact frames',
+		about: 'A hard hit on the hull freezes the frame for an instant and flashes an ink frame',
+		issue: 263
 	})
 ];
 

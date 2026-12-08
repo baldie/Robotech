@@ -38,7 +38,11 @@ import { defaultShieldTuning, pickShield } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
-import { intruderVoice, pickRolloff } from './core/audio/intruder';
+import { intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
+import { leadCalled, pickScent } from './core/guide/lead';
+import { clearTrail, createTrail, dropCrumb } from './core/guide/trail';
+import { createTrailView } from './render/guide/trail';
+import type { Path } from './core/mission/path';
 import { turnRate } from './core/audio/ambience';
 import { createReadySignal } from './ui/ready';
 import { SDF1_BREACH } from './core/mission/breach';
@@ -65,6 +69,16 @@ import { createShake, kick, settle } from './core/collision/shake';
 import { BATTLOID_VARIANT, GAME_VARIANT, GUARDIAN_VARIANT } from './render/gameAssets';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
+import {
+	createHitStop,
+	defaultHitStopTuning,
+	hitStopFlash,
+	hitStopFrozen,
+	pickHitStop,
+	startHitStop,
+	tickHitStop
+} from './core/feel/hitstop';
+import { createImpactFrame } from './ui/hud/impactFrame';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
 import {
 	browserStore,
@@ -112,8 +126,11 @@ const prefOverrides = urlOverrides(search);
 const prefDefaults = { tilt: isPhone() };
 const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
 const biome = pickBiome(search);
-// Guardian (#218; its Experimental switch, or ?guardian=on), city only: one press (E, the pad's Y, the Transform
-// button) turns the fighter into Guardian and back. Off by default.
+// The scent into the city (#226; its Experimental switch, or ?scent=on): the
+// intruder comes through the ceiling ahead of the arrival and leads it on.
+const scent = pickScent(search);
+// Guardian (#218, #251), city only and always there: one press (E, the pad's Y, the Transform
+// button) turns the fighter into Guardian and back. ?guardian=off is a debug kill switch.
 const guardianOnly = pickGuardian(search, biome);
 // Battloid (#219; its Experimental switch, or ?battloid=on): wherever Guardian
 // runs, a second press (Q, the pad's X, the Battloid button) stands it up into
@@ -125,7 +142,7 @@ const guardianTuning =
 		? { ...guardianOnly, battloid: { ...defaultBattloidTuning } }
 		: guardianOnly;
 // Guardian's movement, camera and transform are their own chunks, fetched
-// only when it is on, like the city's.
+// only in the city, like the city's.
 const guardianCode = guardianTuning
 	? await Promise.all([
 			import('./core/guardian/guardian'),
@@ -225,7 +242,7 @@ overlay?.ready();
  * city's collision, its ground under the gear, gravity, and the ceiling it
  * comes in through when it arrives.
  */
-function cityRules(city: CityBiome, breach: CeilingBreach | null): RunRules {
+function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | null): RunRules {
 	return {
 		...spaceRules,
 		// Looking round a building's inside (#217; its switch, ?interior= or ?at=inside): the fighter waits where it spawned.
@@ -238,6 +255,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null): RunRules {
 		...(city.interior ? { gravity: null } : {}),
 		gear: gearRules(search, city.proxies),
 		arrival: breach,
+		// The intruder leading the arrival on through the city (#226).
+		lead: scent && breach ? route : null,
 		// Guardian mode (#218) stands on the city's boxes.
 		guardian:
 			guardianTuning && guardianCode
@@ -269,7 +288,9 @@ const spaceRules: RunRules = {
 	gear: gearRules(search, null)
 };
 /** The rules the run plays by now: space's, or the city's once it is there. */
-let rules: RunRules = city ? cityRules(city, arrivalCity?.breach ?? null) : spaceRules;
+let rules: RunRules = city
+	? cityRules(city, arrivalCity?.breach ?? null, arrivalCity?.route ?? null)
+	: spaceRules;
 // The arrival's city (#215): its code is fetched as the craft crosses the
 // breach, built once the black is down, and entered (core/arrival/flow).
 const arrivalFlow = createArrivalFlow({
@@ -279,7 +300,7 @@ const arrivalFlow = createArrivalFlow({
 		arrivalCity = built;
 		game.showSpace(false);
 		built.show(true);
-		rules = cityRules(built.city, built.breach);
+		rules = cityRules(built.city, built.breach, built.route);
 		camera = null;
 		holdAt = null;
 		accumulator = createAccumulator();
@@ -330,6 +351,9 @@ const stray =
 		? createStraySalvo(game.scene, { lowPower: isLowPower() })
 		: null;
 let strayShots = 0;
+// The intruder's wake through the city (#226): one ribbon, built only with its switch.
+const leadTrail = scent ? createTrail() : null;
+const trailView = leadTrail ? createTrailView(game.scene, leadTrail) : null;
 const frame = createReadySignal(window);
 let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
@@ -342,6 +366,10 @@ let accumulator = createAccumulator();
 let discardDelta = true;
 const marker = createTargetMarker(document.body);
 const ending = createEnding(document.body);
+// Hit-stop and the ink impact frame (#263; its Experimental switch, or
+// ?impact=on): a hard shield hit freezes everything for an instant. Off by default.
+const impactFrame = pickHitStop(search) ? createImpactFrame(document.body) : null;
+let hitStop = createHitStop();
 const padReplay = createPadReplay();
 function reset() {
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
@@ -352,6 +380,7 @@ function reset() {
 	holdAt = null;
 	lean = 0;
 	accumulator = createAccumulator();
+	hitStop = createHitStop();
 	input.reset();
 	graze.reset();
 	shield?.reset();
@@ -429,8 +458,11 @@ window.addEventListener('keydown', (event) => {
 canvas.focus({ preventScroll: true });
 engine.runRenderLoop(() => {
 	if (document.hidden) return;
+	// A hit-stop (#263) holds everything as the paused menu does, for an instant.
+	if (impactFrame) hitStop = tickHitStop(hitStop, engine.getDeltaTime());
+	const frozen = hitStopFrozen(hitStop);
 	// Paused: the scene still draws, frozen, behind the menu.
-	const dt = frameDelta(engine.getDeltaTime(), { paused, discard: discardDelta });
+	const dt = frameDelta(engine.getDeltaTime(), { paused: paused || frozen, discard: discardDelta });
 	discardDelta = false;
 	if (!paused) input.pollFrame();
 	// Polled every frame so a held button never counts as a fresh press.
@@ -465,6 +497,11 @@ engine.runRenderLoop(() => {
 			);
 			engineSound.salvo();
 		}
+		// Off the scent too long (#226): the intruder calls, from its side.
+		if (leadCalled(run.lead, step.run.lead)) {
+			marker.ping();
+			engineSound.ping();
+		}
 		run = step.run;
 		if (step.guardian && rules.guardian && guardianCode) {
 			const { landingThud, footfallThudAt } = guardianCode.view;
@@ -487,8 +524,17 @@ engine.runRenderLoop(() => {
 				graze.jolt(shieldTuning.downShake);
 				shieldSound.warn();
 			}
+			// A hard hit stops the world here (#263): the rest of this frame's
+			// steps are dropped, not caught up.
+			if (impactFrame) {
+				const before = hitStop;
+				hitStop = startHitStop(hitStop, step.hit, defaultHitStopTuning, prefersReducedMotion());
+				if (hitStop !== before) break;
+			}
 		}
 	}
+	const impact = hitStopFlash(hitStop);
+	impactFrame?.show(impact);
 	// The arrival's city (#215): fetched as the craft crosses, built under the
 	// black, then entered; a failure offers the replay (core/arrival/flow).
 	const handoff = arrivalFlow.frame(run, paused);
@@ -497,7 +543,9 @@ engine.runRenderLoop(() => {
 	if (handoff.slow) discardDelta = true;
 	const alpha = accumulator.carry / STEP_MS;
 	const pose = interpolatePose(run.craftBefore, run.craft, alpha);
-	shield?.frame(pose.position, run.shield, run.clock);
+	// The impact frame inks the fighter; the bubble's flare would swallow it whole.
+	if (impact) shield?.reset();
+	else shield?.frame(pose.position, run.shield, run.clock);
 	stray?.frame(dt);
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(dt, camera === null);
@@ -541,7 +589,20 @@ engine.runRenderLoop(() => {
 	if (run.doors) game.mission.doors(ended === null ? 0 : doorsClosed(ended));
 	lean = stepLean(lean, run.roll, dt);
 	if (run.intro) overlay!.update(run.intro.phase, input.device);
-	game.mission.update(run.missionBefore, run.mission, alpha);
+	// The intruder leading the way in (#226), and its wake; else the mission's.
+	const lead = run.lead;
+	const leadAt = lead && {
+		x: lead.before.x + (lead.position.x - lead.before.x) * alpha,
+		y: lead.before.y + (lead.position.y - lead.before.y) * alpha,
+		z: lead.before.z + (lead.position.z - lead.before.z) * alpha
+	};
+	if (lead) game.mission.lead(lead.before, lead.position, lead.orientation, alpha, lead.moving);
+	else game.mission.update(run.missionBefore, run.mission, alpha);
+	if (leadTrail && trailView) {
+		if (leadAt) dropCrumb(leadTrail, leadAt.x, leadAt.y, leadAt.z, run.clock);
+		else clearTrail(leadTrail);
+		trailView.frame(leadAt, camera.eye, run.clock);
+	}
 	// What the tactical intruder is doing, for a headless check or a bug report.
 	if (rules.intruderAi) {
 		const brain = run.mission.tactics?.brain;
@@ -554,7 +615,9 @@ engine.runRenderLoop(() => {
 	engineSound.bank(turnRate(run.roll, run.yaw), dt);
 	// Heard from the camera, where the player's eye is (#145).
 	engineSound.intruder(
-		intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
+		leadAt
+			? voiceAt(leadAt, camera, intruderRolloff)
+			: intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
 	);
 	const view = graze.frame(
 		shakeView(catapultShudder(run.intro, accumulator.carry, shudder), eye),
@@ -575,7 +638,7 @@ engine.runRenderLoop(() => {
 			}
 	);
 	frame();
-	marker.update(game.mission.markerTarget(run.mission));
+	marker.update(run.lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission));
 	ending.update(ended, input.device, run.doors, {
 		arrives: run.arrives,
 		cover: run.arrival ? arrivalCover(run.arrival) : 0

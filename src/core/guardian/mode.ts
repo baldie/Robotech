@@ -155,13 +155,14 @@ export function pickBattloid(search: string): boolean {
 }
 
 /**
- * `?guardian=on` (#218), and only in the city (`?biome=city`): there is no
- * ground in space. Off by default: it is a foundation waiting on David's card.
+ * Guardian is always there in the city (#251, David's verdict A; its
+ * Experimental switch is gone), and only there: there is no ground in space.
+ * `?guardian=off` stays as a debug kill switch.
  */
 export function pickGuardian(search: string, biome: Biome): GuardianTuning | null {
 	if (biome !== 'city') return null;
 	const raw = new URLSearchParams(search).get('guardian')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true' ? { ...defaultGuardianTuning } : null;
+	return raw === 'off' || raw === '0' || raw === 'false' ? null : { ...defaultGuardianTuning };
 }
 
 export type Form = 'fighter' | 'guardian' | 'battloid';
