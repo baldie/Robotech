@@ -170,7 +170,10 @@ describe('hit-stop and the impact frame (#263)', () => {
 			'const impactFrame = pickHitStop(search) ? createImpactFrame(document.body) : null;'
 		);
 		expect(source).toContain('const frozen = hitStopFrozen(hitStop);');
-		expect(source).toContain('impactFrame?.show(hitStopFlash(hitStop));');
+		expect(source).toContain('const impact = hitStopFlash(hitStop);');
+		expect(source).toContain('impactFrame?.show(impact);');
+		// The bubble's flare would swallow the inked fighter: hidden for the flash only.
+		expect(source).toContain('if (impact) shield?.reset();');
 	});
 	it('starts on the shield hit, honours reduced motion, and drops the rest of the frame', () => {
 		expect(source).toMatch(

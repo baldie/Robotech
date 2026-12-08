@@ -448,7 +448,8 @@ engine.runRenderLoop(() => {
 			}
 		}
 	}
-	impactFrame?.show(hitStopFlash(hitStop));
+	const impact = hitStopFlash(hitStop);
+	impactFrame?.show(impact);
 	// The arrival's city (#215): fetched as the craft crosses, built under the
 	// black, then entered; a failure offers the replay (core/arrival/flow).
 	const handoff = arrivalFlow.frame(run, paused);
@@ -457,7 +458,9 @@ engine.runRenderLoop(() => {
 	if (handoff.slow) discardDelta = true;
 	const alpha = accumulator.carry / STEP_MS;
 	const pose = interpolatePose(run.craftBefore, run.craft, alpha);
-	shield?.frame(pose.position, run.shield, run.clock);
+	// The impact frame inks the fighter; the bubble's flare would swallow it whole.
+	if (impact) shield?.reset();
+	else shield?.frame(pose.position, run.shield, run.clock);
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(dt, camera === null);
 	camera =

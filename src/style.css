@@ -193,6 +193,9 @@ body.ended #target {
 	#impact-frame.on {
 		display: none;
 	}
+	body.impact #scene {
+		filter: none;
+	}
 }
 #impact-frame > div {
 	position: absolute;
