@@ -67,6 +67,7 @@ describe('the experiment registry (#255)', () => {
 		expect(params).toContain('autopilot');
 		expect(params).toContain('at'); // the building interiors (#217), ?at=inside
 		expect(params).toContain('guardian'); // #218
+		expect(params).toContain('battloid'); // #219
 		expect(params).toContain('enemy'); // the tactical intruder (#192)
 		expect(new Set(params).size).toBe(params.length);
 		for (const e of EXPERIMENTS) {

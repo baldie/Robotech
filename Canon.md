@@ -110,6 +110,22 @@ that makes a scene feel real or feel like toys, and all three of these are
   [unverified] Guardian's 11.3 m figure is a length; the game's model stands
   about 9 m tall in it, soles to the top of its FAST pack.
 
+- **Battloid, the VF-1's robot mode (#219).** A humanoid of about **12.7 m**
+  (12.68 m tall, 7.3 m wide, 4 m deep): the fighter folded up into a robot.
+  The legs are the engines, straight now and bending the right way; the sides
+  of the nose become the chest and shoulders, where the arms attach; the laser
+  turret becomes the head. Source:
+  <https://en.wikipedia.org/wiki/VF-1_Valkyrie> (Macross material; the airframe
+  is the same in Robotech). [solid] Head lasers by variant, in Robotech too:
+  one on the VF-1A, two on the VF-1J (one each side of the head), four on the
+  VF-1S. [solid] The gun pod is the GU-11, a three-barrelled 55 mm with 200
+  rounds; the page does not say how Battloid holds it. [unverified against a
+  Robotech source] The game's Battloid is the rest of the source rig's own clip
+  (`tools/assets/config.ts`, `VF1_BATTLOID`): the gun pod in the right hand, the
+  wings folded on the back. The model stands about 14 m from its soles to the
+  top of its head lasers, about 10% over canon, at the fighter's canon 14.23 m;
+  the 4.0 m Battloid figure is its depth, not a height.
+
 - **Female Power Armor: 16.75 m, contested.** The Macross Compendium gives
   16.75 m overall height with a bracketed alternate of 18.8 m, and the movie
   specification gives 17.1 m. Mass 32,500 kg. **No Robotech-specific figure has

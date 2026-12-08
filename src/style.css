@@ -181,13 +181,22 @@ body.ended #target {
 }
 nav,
 #replay,
-#transform {
+#transform,
+#stand {
 	z-index: 2;
 }
 /* Guardian's transform (#218): bottom right, under the thumb on a phone. */
 #transform {
 	position: fixed;
 	bottom: max(1.1rem, env(safe-area-inset-bottom));
+	right: max(1rem, env(safe-area-inset-right));
+	min-height: 56px;
+	padding: 0 1.2rem;
+}
+/* Battloid's stand (#219): stacked over Transform, under the same thumb. */
+#stand {
+	position: fixed;
+	bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + 56px + 0.6rem);
 	right: max(1rem, env(safe-area-inset-right));
 	min-height: 56px;
 	padding: 0 1.2rem;

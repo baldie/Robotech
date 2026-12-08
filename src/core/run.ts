@@ -51,6 +51,7 @@ import type { stepGuardian } from './guardian/guardian';
 import {
 	createMode,
 	grounded,
+	standForm,
 	toggleForm,
 	type GuardianTuning,
 	type ModeState
@@ -180,6 +181,8 @@ export interface RunInput {
 	intent(): InputIntent;
 	/** The transform press (#218), consumed; absent reads as never pressed. */
 	transform?(): boolean;
+	/** The stand press (#219, Guardian to Battloid and back), consumed; absent reads as never pressed. */
+	stand?(): boolean;
 }
 
 export interface RunStep {
@@ -311,6 +314,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const press = input.transform?.() ?? false;
 	let mode = run.mode && press && live ? toggleForm(run.mode) : run.mode;
 	const guardian = rules.guardian;
+	// The stand press (#219) only with Battloid in the tuning, and not on the
+	// same step as a transform press: that one wins.
+	const stand = input.stand?.() ?? false;
+	if (mode && stand && !press && live && guardian?.tuning.battloid) mode = standForm(mode);
 	if (guardian && mode && live && grounded(mode)) {
 		const step = guardian.step(mode, craft, intent, STEP_MS, guardian.tuning, {
 			graze: rules.hull.sealed,

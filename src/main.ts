@@ -60,9 +60,9 @@ import {
 } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
-import { pickGuardian } from './core/guardian/mode';
+import { defaultBattloidTuning, pickBattloid, pickGuardian } from './core/guardian/mode';
 import { createShake, kick, settle } from './core/collision/shake';
-import { GAME_VARIANT, GUARDIAN_VARIANT } from './render/gameAssets';
+import { BATTLOID_VARIANT, GAME_VARIANT, GUARDIAN_VARIANT } from './render/gameAssets';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
@@ -114,7 +114,16 @@ const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
 const biome = pickBiome(search);
 // Guardian (#218; its Experimental switch, or ?guardian=on), city only: one press (E, the pad's Y, the Transform
 // button) turns the fighter into Guardian and back. Off by default.
-const guardianTuning = pickGuardian(search, biome);
+const guardianOnly = pickGuardian(search, biome);
+// Battloid (#219; its Experimental switch, or ?battloid=on): wherever Guardian
+// runs, a second press (Q, the pad's X, the Battloid button) stands it up into
+// the full robot and back. It rides on Guardian's tuning, so it follows
+// Guardian wherever Guardian is picked. Off by default.
+const battloidOn = pickBattloid(search);
+const guardianTuning =
+	guardianOnly && battloidOn
+		? { ...guardianOnly, battloid: { ...defaultBattloidTuning } }
+		: guardianOnly;
 // Guardian's movement, camera and transform are their own chunks, fetched
 // only when it is on, like the city's.
 const guardianCode = guardianTuning
@@ -126,6 +135,7 @@ const guardianCode = guardianTuning
 	: null;
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
+	battloid: !!guardianTuning?.battloid,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
@@ -180,8 +190,13 @@ try {
 const game = await createScene(engine, overlay?.progress, {
 	biome,
 	search,
-	// Guardian loads the hero with its transformation kept (tools/assets, #218).
-	craftVariant: guardianTuning ? GUARDIAN_VARIANT : GAME_VARIANT,
+	// Guardian loads the hero with its transformation kept (tools/assets, #218);
+	// Battloid, with the whole of it (#219).
+	craftVariant: guardianTuning?.battloid
+		? BATTLOID_VARIANT
+		: guardianTuning
+			? GUARDIAN_VARIANT
+			: GAME_VARIANT,
 	transform: guardianCode?.transform.createTransformView ?? null
 }).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
 const grazeTuning = { ...defaultGrazeTuning };
@@ -287,6 +302,14 @@ if (rules.guardian) {
 		canvas.focus({ preventScroll: true });
 	});
 }
+const standButton = document.querySelector<HTMLButtonElement>('#stand')!;
+if (rules.guardian?.tuning.battloid) {
+	standButton.hidden = false;
+	standButton.addEventListener('click', () => {
+		input.pressStand();
+		canvas.focus({ preventScroll: true });
+	});
+}
 // Guardian's thuds (#218): the landing and the footfalls jolt the camera.
 let thud = createShake();
 // ?seat=<degrees> swings the camera round the craft, to judge Guardian side on.
@@ -294,7 +317,8 @@ const seat = guardianCode ? guardianCode.view.pickSeat(search) : null;
 const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,
 	intent: () => input.sampleStep(STEP_MS),
-	transform: () => input.consumeTransform()
+	transform: () => input.consumeTransform(),
+	stand: () => input.consumeStand()
 };
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
@@ -368,6 +392,7 @@ const menu = createSettingsMenu({
 	touch: () => isPhone() || input.device === 'touch',
 	tiltUnavailable: () => input.tiltUnavailable,
 	guardian: !!rules.guardian,
+	battloid: !!rules.guardian?.tuning.battloid,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	experiments: {
 		registry: EXPERIMENTS,
@@ -442,7 +467,8 @@ engine.runRenderLoop(() => {
 		}
 		run = step.run;
 		if (step.guardian && rules.guardian && guardianCode) {
-			const { landingThud, footfallThud } = guardianCode.view;
+			const { landingThud, footfallThudAt } = guardianCode.view;
+			const footfallThud = footfallThudAt(run.mode?.stand ?? 0);
 			const landed =
 				step.guardian.landed === null
 					? null
@@ -491,7 +517,10 @@ engine.runRenderLoop(() => {
 	thud = settle(thud, dt, 0.18);
 	const street =
 		run.mode && guardianCode
-			? shakeView(thud, guardianCode.view.streetView(camera, pose, run.mode.progress))
+			? shakeView(
+					thud,
+					guardianCode.view.streetView(camera, pose, run.mode.progress, run.mode.stand)
+				)
 			: camera;
 	const eye =
 		seat === null || !guardianCode ? street : guardianCode.view.orbit(street, pose.position, seat);
@@ -541,6 +570,7 @@ engine.runRenderLoop(() => {
 			rules.guardian &&
 			guardianCode && {
 				progress: run.mode.progress,
+				stand: run.mode.stand,
 				gait: guardianCode.core.gait(run.mode, rules.guardian.tuning)
 			}
 	);
@@ -557,7 +587,8 @@ engine.runRenderLoop(() => {
 		scheme: input.touchScheme,
 		tiltUnavailable: input.tiltUnavailable,
 		reticle: input.reticle,
-		guardian: !!rules.guardian
+		guardian: !!rules.guardian,
+		battloid: !!rules.guardian?.tuning.battloid
 	});
 	// The raw delta, not the game's: a paused menu still draws frames (#167).
 	fps.frame(engine.getDeltaTime());

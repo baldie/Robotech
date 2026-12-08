@@ -14,16 +14,19 @@ import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Gait } from '../core/guardian/guardian';
 
-/** The clip's name in the asset (tools/assets/config.ts VF1_GUARDIAN). */
-export const GUARDIAN_CLIP = 'Guardian';
+import { BATTLOID_CLIP, BATTLOID_MARKS, GUARDIAN_CLIP } from './transformMarks';
+
+export { BATTLOID_CLIP, BATTLOID_MARKS, GUARDIAN_CLIP };
 
 export interface TransformView {
 	/**
-	 * Poses the model at `progress` (0 Fighter .. 1 Guardian), legs swung by
-	 * `gait`. It writes every part the clip holds, the main gear doors
-	 * included, so call it after the gear view (render/scene.ts does).
+	 * Poses the model at `progress` (0 Fighter .. 1 Guardian) and `stand` (0
+	 * Guardian .. 1 Battloid, #219; held at Guardian on the `guardian` asset,
+	 * which has no Battloid), legs swung by `gait`. It writes every part the
+	 * clip holds, the main gear doors included, so call it after the gear view
+	 * (render/scene.ts does).
 	 */
-	pose(progress: number, gait: Gait): void;
+	pose(progress: number, gait: Gait, stand?: number): void;
 }
 
 interface Track {
@@ -51,15 +54,31 @@ export function legOf(name: string): 'R' | 'L' | null {
 /** The hip each leg swings about: the upper leg's pivot. */
 const HIPS = { R: /LEG\.UPPER\.R_/, L: /LEG\.UPPER\.L_/ } as const;
 
+/**
+ * The clip's time (seconds) for a form: the Guardian half of the Battloid
+ * clip runs 0..`guardian`, and standing runs `stand`..`battloid` (the hold
+ * between is skipped). On the Guardian clip, progress is the whole clip.
+ */
+export function clipSeconds(battloid: boolean, progress: number, stand: number): number | null {
+	if (!battloid) return null;
+	const m = BATTLOID_MARKS;
+	const s = Math.max(0, Math.min(1, stand));
+	if (s > 0) return m.stand + (m.battloid - m.stand) * s;
+	return Math.max(0, Math.min(1, progress)) * m.guardian;
+}
+
 /** Null, with a warning, when the model has no transform clip: it stays a fighter on screen. */
 export function createTransformView(groups: readonly AnimationGroup[]): TransformView | null {
-	const group = groups.find((g) => g.name === GUARDIAN_CLIP);
+	// The battloid asset carries the whole transform (#219); the guardian one its first half.
+	const group =
+		groups.find((g) => g.name === BATTLOID_CLIP) ?? groups.find((g) => g.name === GUARDIAN_CLIP);
 	if (!group) {
 		console.warn(
 			`transform: the hero has no '${GUARDIAN_CLIP}' clip; it stays a fighter on screen`
 		);
 		return null;
 	}
+	const battloid = group.name === BATTLOID_CLIP;
 	group.stop();
 	const byNode = new Map<
 		TransformNode,
@@ -81,8 +100,12 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	const offset = new Vector3();
 	const centre = { R: new Vector3(), L: new Vector3() };
 	return {
-		pose(progress, gait) {
-			const frame = Math.max(0, Math.min(1, progress)) * last;
+		pose(progress, gait, stand = 0) {
+			const seconds = clipSeconds(battloid, progress, stand);
+			const frame =
+				seconds === null
+					? Math.max(0, Math.min(1, progress)) * last
+					: (seconds / BATTLOID_MARKS.battloid) * last;
 			for (const leg of ['R', 'L'] as const) {
 				const h = hips[leg]?.position?.evaluate(frame);
 				if (h) centre[leg].copyFrom(h);

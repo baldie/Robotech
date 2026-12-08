@@ -1,3 +1,4 @@
+import { BATTLOID_CLIP, BATTLOID_MARKS } from '../../src/render/transformMarks';
 import type { TransformClip } from './transform';
 
 /**
@@ -7,7 +8,7 @@ import type { TransformClip } from './transform';
  * slice with its Fighter-to-Guardian transformation kept; the game loads it
  * instead of the slice only with `?guardian=on`.
  */
-export type VariantName = 'slice' | 'rig' | 'lite' | 'guardian';
+export type VariantName = 'slice' | 'rig' | 'lite' | 'guardian' | 'battloid';
 
 export type MapKind = 'baseColor' | 'normal' | 'metallicRoughness' | 'emissive' | 'occlusion';
 
@@ -144,6 +145,19 @@ const VF1_GUARDIAN: TransformClip = {
 	carry: ['GearDoor.MainL', 'GearDoor.MainR']
 };
 
+/**
+ * The whole of the same clip, Fighter to Guardian to Battloid (#219): the
+ * Guardian half above, the hold, then the machine standing up, done by 15.9 s.
+ * One clip, so one set of pivots serves both transforms; the game reads where
+ * Guardian ends and Battloid starts from `BATTLOID_MARKS` (output seconds,
+ * render/transform.ts), and tools/assets/battloid-pose.test.ts checks them.
+ */
+const VF1_BATTLOID: TransformClip = {
+	...VF1_GUARDIAN,
+	to: VF1_GUARDIAN.from + BATTLOID_MARKS.battloid - VF1_GUARDIAN.lead,
+	name: BATTLOID_CLIP
+};
+
 // David's picks: hero #42 (A), Queadluun-Rau #46 (B), SDF-1 #47 (C). Decisions/0008.
 export const MODELS: ModelConfig[] = [
 	{
@@ -191,6 +205,22 @@ export const MODELS: ModelConfig[] = [
 				bakePose: true,
 				articulate: VF1_GEAR,
 				transform: VF1_GUARDIAN,
+				compress: 'draco',
+				textureCompress: 'webp'
+			},
+			// The slice with the whole transform, Battloid too (#219): loaded only
+			// with Battloid mode on (its Experimental switch), instead of guardian.
+			battloid: {
+				targetTriangles: 90_000,
+				maxTriangles: 160_000,
+				pivot: 'centre',
+				maxTextureSize: 1024,
+				keepMaps: ['baseColor'],
+				mask: DECAL_MASK,
+				join: true,
+				bakePose: true,
+				articulate: VF1_GEAR,
+				transform: VF1_BATTLOID,
 				compress: 'draco',
 				textureCompress: 'webp'
 			},
