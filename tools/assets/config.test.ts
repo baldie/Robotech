@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { GEAR_PARTS } from '../../src/core/gear/gear';
 import { MODELS } from './config';
 
 describe('config', () => {
@@ -17,5 +18,11 @@ describe('config', () => {
 		for (const m of MODELS) {
 			for (const v of Object.values(m.variants)) expect(v.pivot, m.id).toBe('centre');
 		}
+	});
+
+	// The game finds the gear's pivots by name (src/render/gear.ts, #229).
+	it('keeps the parts the game turns as the hero slice gear', () => {
+		const slice = MODELS.find((m) => m.id === 'vermillion')!.variants.slice!;
+		expect(Object.keys(slice.articulate ?? {}).sort()).toEqual([...GEAR_PARTS].sort());
 	});
 });

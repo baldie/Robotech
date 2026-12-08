@@ -23,7 +23,7 @@ import {
 } from './core/run';
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
-import { missionRules, pickBiome } from './core/city/pick';
+import { gearRules, missionRules, pickBiome } from './core/city/pick';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { createShieldBubble } from './render/shield';
@@ -32,6 +32,7 @@ import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
 import { intruderVoice, pickRolloff } from './core/audio/intruder';
+import { turnRate } from './core/audio/ambience';
 import { createReadySignal } from './ui/ready';
 import { SDF1_BREACH } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
@@ -44,6 +45,7 @@ import { mountHandover } from './ui/hud/handover';
 import { createPadReplay } from './ui/hud/replay';
 import { introCamera, introEnabled, pickIntroTuning } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
+import { gearPose } from './core/gear/gear';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
@@ -157,7 +159,10 @@ const rules: RunRules = {
 	// ?at=breach starts ?intro=0 in front of the breach, to look at the hull (#144).
 	spawn: city ? city.spawn : pickSpawn(location.search),
 	// The mission, ?autopilot=on (#200) and ?mission=entry; the city has none (pick.ts).
-	...missionRules(biome, location.search)
+	...missionRules(biome, location.search),
+	// The landing gear comes and goes on its own (#229), over the city's boxes in
+	// the city; ?gear=off leaves it as modelled.
+	gear: gearRules(location.search, city ? city.proxies : null)
 };
 const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,
@@ -302,6 +307,8 @@ engine.runRenderLoop(() => {
 	game.mission.update(run.missionBefore, run.mission, alpha);
 	const thrust = runThrust(run, input.throttle);
 	engineSound.update(thrust, dt);
+	// Banking and turning whoosh (#228): the held roll or yaw is the turn rate (core/flight/arcade).
+	engineSound.bank(turnRate(run.roll, run.yaw), dt);
 	// Heard from the camera, where the player's eye is (#145).
 	engineSound.intruder(
 		intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
@@ -309,7 +316,8 @@ engine.runRenderLoop(() => {
 	game.render(
 		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
 		graze.frame(shakeView(catapultShudder(run.intro, accumulator.carry, shudder), camera), dt),
-		thrust
+		thrust,
+		run.gear && gearPose(run.gear.extension)
 	);
 	frame();
 	marker.update(game.mission.markerTarget(run.mission));

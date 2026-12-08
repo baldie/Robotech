@@ -1,4 +1,7 @@
 import type { RunRules } from '../run';
+import type { Box } from '../collision/proxy';
+import { sdf1Proxies, sdf1SealedProxies } from '../collision/sdf1';
+import { pickGear } from '../gear/gear';
 import { pickAutopilot } from '../mission/autopilot';
 import { defaultMissionTuning, pickMissionStart } from '../mission/sequencer';
 
@@ -48,4 +51,22 @@ export function missionRules(
 		autopilot: pickAutopilot(search),
 		missionStart: pickMissionStart(search)
 	};
+}
+
+/**
+ * The landing gear's rules (#229): what it measures height over. In space,
+ * the SDF-1's hull as the run collides with it; in the city (`cityBoxes`),
+ * the city's own boxes, so it comes down over streets and roofs and never
+ * over the hidden ship. Null with `?gear=off`.
+ */
+export function gearRules(
+	search: string,
+	cityBoxes: readonly Box[] | null
+): NonNullable<RunRules['gear']> | null {
+	const tuning = pickGear(search);
+	if (!tuning) return null;
+	const ground = cityBoxes
+		? { sealed: cityBoxes, open: cityBoxes }
+		: { sealed: sdf1SealedProxies, open: sdf1Proxies };
+	return { tuning, ground };
 }

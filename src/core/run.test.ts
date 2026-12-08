@@ -18,7 +18,9 @@ import {
 	type MissionState
 } from './mission/sequencer';
 import { STEP_MS } from './loop';
-import { SPAWN_POSITION, pickSpawn } from './sdf1';
+import { sdf1Proxies, sdf1SealedProxies } from './collision/sdf1';
+import { defaultGearTuning } from './gear/gear';
+import { SPAWN_POSITION, pickSpawn, shipPoint } from './sdf1';
 import {
 	canReplay,
 	catapultFired,
@@ -48,7 +50,7 @@ function rules(over: Partial<RunRules> = {}): RunRules {
 	};
 }
 
-const held: InputIntent = { pitch: 0, yaw: 0, roll: 0.5, throttle: 0.5, boost: true };
+const held: InputIntent = { pitch: 0, yaw: -0.25, roll: 0.5, throttle: 0.5, boost: true };
 
 /** A player who records which of their devices the run read. */
 function player(pressLaunch = false) {
@@ -118,6 +120,8 @@ describe('a run with the launch intro (#65)', () => {
 		expect(next.craft.position.x).toBeGreaterThan(handover.position.x);
 		expect(next.mission.phaseMs).toBeCloseTo(STEP_MS);
 		expect(next.roll).toBe(held.roll);
+		// The yaw too: tilt and drag turn by it alone, and it whooshes (#228).
+		expect(next.yaw).toBe(held.yaw);
 		expect(next.boost).toBe(true);
 	});
 
@@ -279,11 +283,12 @@ describe('hull collision', () => {
 			throw new Error('flew after the end');
 		};
 		const r = rules({ intro: null, fly, hull: { sealed: always, open: always } });
-		const run = { ...createRun(r, 'title'), mission: ended(), roll: 1, boost: true };
+		const run = { ...createRun(r, 'title'), mission: ended(), roll: 1, yaw: 1, boost: true };
 		const step = stepRun(run, player().input, r);
 		expect(step.contact).toBeNull();
 		expect(step.run.craft).toBe(run.craft);
 		expect(step.run.roll).toBe(0);
+		expect(step.run.yaw).toBe(0);
 		expect(step.run.boost).toBe(false);
 		expect(step.run.mission.phaseMs).toBeCloseTo(STEP_MS);
 	});
@@ -329,6 +334,7 @@ describe('suspendRun (blur, hidden tab, the settings menu)', () => {
 		expect(flying.roll).toBe(held.roll);
 		const held2 = suspendRun(flying);
 		expect(held2.roll).toBe(0);
+		expect(held2.yaw).toBe(0);
 		expect(held2.craftBefore).toBe(flying.craft);
 		expect(held2.craft).toBe(flying.craft);
 	});
@@ -351,6 +357,74 @@ describe('the handover (#182)', () => {
 		const r = rules({ intro: null });
 		const run = createRun(r, 'deck');
 		expect(controlHandedOver(run, stepRun(run, input, r).run)).toBe(false);
+	});
+});
+
+describe('the landing gear in the run (#229)', () => {
+	const ground = sdf1SealedProxies;
+	const withGear = (over: Partial<RunRules> = {}) =>
+		rules({
+			gear: { tuning: { ...defaultGearTuning }, ground: { sealed: ground, open: ground } },
+			...over
+		});
+
+	it('is absent without gear rules: ?gear=off', () => {
+		expect(createRun(rules(), 'deck').gear).toBeNull();
+	});
+
+	it('starts down on the deck, and up with the intro skipped', () => {
+		expect(createRun(withGear(), 'deck').gear).toEqual({ down: true, extension: 1 });
+		expect(createRun(withGear({ intro: null }), 'deck').gear).toEqual({
+			down: false,
+			extension: 0
+		});
+	});
+
+	it('is down on the deck every replay, and tucked away after the launch', () => {
+		const r = withGear();
+		let run = createRun(r, 'deck');
+		const { input } = player(true);
+		for (let i = 0; i < 60 * 60 && run.intro!.phase !== 'flight'; i++) {
+			run = stepRun(run, input, r).run;
+		}
+		expect(run.gear!.down).toBe(false);
+		for (let i = 0; i < 60 * 3; i++) run = stepRun(run, input, r).run;
+		expect(run.gear!.extension).toBe(0);
+		expect(createRun(r, 'deck').gear).toEqual({ down: true, extension: 1 });
+	});
+});
+
+describe('the landing gear at the breach (#239 review)', () => {
+	it('stays up through the portal and the ending: the open hull is no ground', () => {
+		const r = rules({
+			intro: null,
+			gear: {
+				tuning: { ...defaultGearTuning },
+				ground: { sealed: sdf1SealedProxies, open: sdf1Proxies }
+			}
+		});
+		const level: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false };
+		const input: RunInput = { launch: () => false, intent: () => level };
+		const craft = {
+			position: shipPoint({ x: -435.5, y: -20, z: 0 }),
+			// Nose along -X: a yaw of -90 degrees.
+			orientation: { x: 0, y: -Math.SQRT1_2, z: 0, w: Math.SQRT1_2 },
+			speed: 120
+		};
+		let run: Run = {
+			...createRun(r, 'deck'),
+			mission: entryMission(),
+			craft,
+			craftBefore: craft,
+			gear: { down: false, extension: 0 }
+		};
+		for (let i = 0; i < 600 && run.mission.phase !== 'ended'; i++) {
+			run = stepRun(run, input, r).run;
+			expect(run.gear!.extension, `step ${i}`).toBe(0);
+		}
+		expect(run.mission.phase).toBe('ended');
+		run = steps(run, input, 60, r);
+		expect(run.gear!.extension).toBe(0);
 	});
 });
 
@@ -421,6 +495,27 @@ describe('the autopilot handoff (#200, ?autopilot=on)', () => {
 		const through = run.craft.position;
 		const later = steps(run, pilot(hard), 30, r);
 		expect(dot(sub(later.craft.position, through), N)).toBeLessThan(-30);
+	});
+
+	it('keeps the landing gear up while it flies the craft in and the doors close (#239 review)', () => {
+		const r = on({
+			spawn: lined(400),
+			gear: {
+				tuning: { ...defaultGearTuning },
+				ground: { sealed: sdf1SealedProxies, open: sdf1Proxies }
+			}
+		});
+		let run: Run = {
+			...createRun(r, 'title'),
+			mission: entryMission(),
+			gear: { down: false, extension: 0 }
+		};
+		for (let i = 0; i < 60 * 20 && run.mission.phase !== 'ended'; i++) {
+			run = stepRun(run, pilot(hard), r).run;
+			expect(run.gear!.extension, `step ${i}`).toBe(0);
+		}
+		expect(run.mission.phase).toBe('ended');
+		expect(steps(run, pilot(hard), 120, r).gear!.extension).toBe(0);
 	});
 
 	it('coasts a craft in that crossed under its own control, with the doors on', () => {

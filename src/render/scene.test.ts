@@ -22,7 +22,7 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 	...(await original<object>()),
 	ImportMeshAsync: async (url: string, scene: Scene) => {
 		await loader.files?.(scene, url);
-		return { meshes: [new Mesh(url, scene)] };
+		return { meshes: [new Mesh(url, scene)], transformNodes: [] };
 	},
 	// The battle's flagship (#155): an empty container unless a test holds it back.
 	LoadAssetContainerAsync: async (url: string, scene: Scene) => {

@@ -104,11 +104,11 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  *     `compress: 'draco'` and none can be drawn without them. On a browser without WebAssembly it is
  *     `draco_decoder_gltf.js` (512,600) instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
  *     meshopt, and the rig is outside the slice.
- *   - `public/assets/manifest.json` - 7,576 bytes, fetched to find the models,
+ *   - `public/assets/manifest.json` - 7,915 bytes, fetched to find the models,
  *     and uncounted by the check that reads it.
  *
- * So 7,836,771 budgeted is 8,095,336 bytes (8.10 MB) actually fetched, or
- * 8,356,947 (8.36 MB) on the non-WebAssembly path. The 10,000,000 budget is
+ * So 7,866,081 budgeted is 8,124,985 bytes (8.12 MB) actually fetched, or
+ * 8,386,596 (8.39 MB) on the non-WebAssembly path. The 10,000,000 budget is
  * not breached either way - this is a scope-of-claim note, not a finding, and
  * the logic is deliberately left alone. `Decisions/0006` already commits to
  * the inverse rule ("Nothing should report deployed weight as though it were
@@ -245,7 +245,9 @@ async function processVariant(
 		if (!settings.join) {
 			throw new Error(`${model.id}/${variant}: bakePose needs join; baking alone discards the rig`);
 		}
-		await bakeToRestPose(doc);
+		await bakeToRestPose(doc, settings.articulate);
+	} else if (settings.articulate) {
+		throw new Error(`${model.id}/${variant}: articulate needs bakePose`);
 	}
 	if (settings.join) await joinByMaterial(doc);
 	await weldVertices(doc);
