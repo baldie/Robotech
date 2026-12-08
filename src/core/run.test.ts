@@ -677,7 +677,7 @@ describe('the autopilot handoff (#200, ?autopilot=on)', () => {
 	});
 });
 
-describe('Guardian mode in the run (#218, ?guardian=on)', () => {
+describe('Guardian mode in the run (#218)', () => {
 	const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
 	const guardianRules = (over: Partial<RunRules> = {}) =>
 		rules({

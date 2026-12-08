@@ -40,7 +40,7 @@ work is shared. These are the attribution lines the authors supplied, verbatim.
 
 ### Queadluun-Rau power armour
 
-`assets/source/meltrandi` — CC-BY-4.0
+`assets/source/meltrandi` — CC-BY-4.0. Used in the author's own paint, not recoloured (#277).
 
 > This work is based on "Meltrand Queadluun-Rau Power Armor" (https://sketchfab.com/3d-models/meltrand-queadluun-rau-power-armor-36d551e360524dfa948a681c338673cf) by buritai (https://sketchfab.com/elvio.fernandez) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 

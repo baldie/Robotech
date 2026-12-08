@@ -90,8 +90,8 @@ describe('Veritech nozzles (measured off public/assets/vermillion; flight frame:
 });
 
 describe('Female Power Armor nozzles (measured off public/assets/meltrandi, upright, facing +Z)', () => {
-	const nozzles = CRAFTS.quadrono.nozzles;
-	const { x, y, z, w } = CRAFTS.quadrono.alignment;
+	const nozzles = CRAFTS.queadluun.nozzles;
+	const { x, y, z, w } = CRAFTS.queadluun.alignment;
 	/** Back from flight into the frame they were measured in. */
 	const measured = (v: Vec3) => rotateVector({ x: -x, y: -y, z: -z, w }, v);
 

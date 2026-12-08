@@ -21,12 +21,12 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 
 | Category | Verdicts | Overrode the recommendation | Open guesses |
 |---|---|---|---|
-| materials | 5 | 3 | 0 |
+| materials | 6 | 4 | 0 |
 | silhouettes | 5 | 0 | 0 |
 | ui | 5 | 3 | 0 |
 | colour-lighting | 10 | 0 | 0 |
 | audio | 2 | 1 | 0 |
-| pacing | 5 | 0 | 0 |
+| pacing | 6 | 0 | 0 |
 
 No category is at the limit. Recount with
 `npm run gh:app -- issue list --state open --label decision --json number,labels`.
@@ -43,6 +43,8 @@ still get cards.
 
 ## materials
 
+- **[#277](https://github.com/baldie/Robotech/issues/277) Intruder colour: B, Keep the paint, drop the Quadrono claim.** Recommendation was A (recolour to Quadrono blue). Override. No note.
+  *Rule (agent inference):* a model's own paint is allowed to stand; correct the claim in the words and the code rather than recolouring the asset to fit it.
 - **[#242](https://github.com/baldie/Robotech/issues/242) Macross City's look: A, Pastel, inked.** Matched the recommendation. No note.
   *Rule (agent inference):* the city reads as the show's cels: the reference stills' pastels with dark ink edges, even if the lines busy the far roofscape; not flat low-poly, not louder than the source.
 - **[#209](https://github.com/baldie/Robotech/issues/209) SDF-1 hull panelling: B, Trim-sheet panels.** Recommendation was A (machined panels). No note.
@@ -115,6 +117,8 @@ still get cards.
 
 ## pacing
 
+- **[#251](https://github.com/baldie/Robotech/issues/251) Guardian movement: A, Stomping walker, as shipped.** Matched the recommendation. No note. David played it at the city's gravity of 9.81 m/s^2, so that stands.
+  *Rule (agent inference):* a heavy, footfall-driven walk over a floaty one; once a feature is played and liked, drop its Options switch and make it the default.
 - **[#192](https://github.com/baldie/Robotech/issues/192) Tactical intruder: guess, not yet seen by David.** Off by default (`?enemy=utility` until the Options toggle lands). It presses a player who is not aiming at it (crosses ahead of the nose), swings back for one who has dropped back, slips sideways out of the sights of one who is, breaks off and runs when the player is on top of it, and hugs the hull when outgunned with the hull at hand. It presses a weak player whatever their aim: from 40% shield (where the shield starts to flicker), all-out at 15%, inside 900 m and hardest inside 300 m. It holds a move at least 1.4 s and changes only for one scoring 0.15 better; it decides 10 times a second. The numbers are `src/core/ai/behaviour.ts`, `src/core/ai/brain.ts` and `defaultIntruderAi` in `src/core/mission/tactics.ts`.
   *Rule (agent inference):* an enemy should read as having a plan, and commit to it; a duel, not a slot machine.
 - **[#235](https://github.com/baldie/Robotech/issues/235) Damage model: B, Hidden hits-to-kill, regenerating shield, no death yet.** Matched the recommendation. No note.
