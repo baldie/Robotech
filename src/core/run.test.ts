@@ -13,9 +13,9 @@ import {
 	type MissionState
 } from './mission/sequencer';
 import { STEP_MS } from './loop';
-import { sdf1SealedProxies } from './collision/sdf1';
+import { sdf1Proxies, sdf1SealedProxies } from './collision/sdf1';
 import { defaultGearTuning } from './gear/gear';
-import { SPAWN_POSITION, pickSpawn } from './sdf1';
+import { SPAWN_POSITION, pickSpawn, shipPoint } from './sdf1';
 import {
 	canReplay,
 	catapultFired,
@@ -353,7 +353,10 @@ describe('the handover (#182)', () => {
 describe('the landing gear in the run (#229)', () => {
 	const ground = sdf1SealedProxies;
 	const withGear = (over: Partial<RunRules> = {}) =>
-		rules({ gear: { tuning: { ...defaultGearTuning }, ground }, ...over });
+		rules({
+			gear: { tuning: { ...defaultGearTuning }, ground: { sealed: ground, open: ground } },
+			...over
+		});
 
 	it('is absent without gear rules: ?gear=off', () => {
 		expect(createRun(rules(), 'deck').gear).toBeNull();
@@ -378,5 +381,39 @@ describe('the landing gear in the run (#229)', () => {
 		for (let i = 0; i < 60 * 3; i++) run = stepRun(run, input, r).run;
 		expect(run.gear!.extension).toBe(0);
 		expect(createRun(r, 'deck').gear).toEqual({ down: true, extension: 1 });
+	});
+});
+
+describe('the landing gear at the breach (#239 review)', () => {
+	it('stays up through the portal and the ending: the open hull is no ground', () => {
+		const r = rules({
+			intro: null,
+			gear: {
+				tuning: { ...defaultGearTuning },
+				ground: { sealed: sdf1SealedProxies, open: sdf1Proxies }
+			}
+		});
+		const level: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false };
+		const input: RunInput = { launch: () => false, intent: () => level };
+		const craft = {
+			position: shipPoint({ x: -435.5, y: -20, z: 0 }),
+			// Nose along -X: a yaw of -90 degrees.
+			orientation: { x: 0, y: -Math.SQRT1_2, z: 0, w: Math.SQRT1_2 },
+			speed: 120
+		};
+		let run: Run = {
+			...createRun(r, 'deck'),
+			mission: entryMission(),
+			craft,
+			craftBefore: craft,
+			gear: { down: false, extension: 0 }
+		};
+		for (let i = 0; i < 600 && run.mission.phase !== 'ended'; i++) {
+			run = stepRun(run, input, r).run;
+			expect(run.gear!.extension, `step ${i}`).toBe(0);
+		}
+		expect(run.mission.phase).toBe('ended');
+		run = steps(run, input, 60, r);
+		expect(run.gear!.extension).toBe(0);
 	});
 });

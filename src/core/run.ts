@@ -44,9 +44,13 @@ export interface RunRules {
 	readonly spawn?: SpawnPose;
 	/**
 	 * The landing gear (#229): its tuning, and the surfaces it measures height
-	 * over. Absent or null with `?gear=off`, which leaves the model as authored.
+	 * over: the same hull the run collides with, sealed and then open (#239
+	 * review). Absent or null with `?gear=off`, which leaves the model as authored.
 	 */
-	readonly gear?: { readonly tuning: GearTuning; readonly ground: readonly Box[] } | null;
+	readonly gear?: {
+		readonly tuning: GearTuning;
+		readonly ground: { readonly sealed: readonly Box[]; readonly open: readonly Box[] };
+	} | null;
 }
 
 export interface Run {
@@ -92,7 +96,11 @@ export function createRun(rules: RunRules, from: 'title' | 'deck'): Run {
 	};
 	const mission = createMission();
 	const gear = rules.gear
-		? createGear(craft.speed, heightAbove(rules.gear.ground, craft.position), rules.gear.tuning)
+		? createGear(
+				craft.speed,
+				heightAbove(rules.gear.ground.sealed, craft.position),
+				rules.gear.tuning
+			)
 		: null;
 	return {
 		intro,
@@ -106,10 +114,20 @@ export function createRun(rules: RunRules, from: 'title' | 'deck'): Run {
 	};
 }
 
-/** The gear after one step, from where the craft is now. Rails or not: it follows the craft. */
-function nextGear(gear: GearState | null, craft: FlightState, rules: RunRules): GearState | null {
-	if (!gear || !rules.gear) return gear;
-	const height = heightAbove(rules.gear.ground, craft.position);
+/**
+ * The gear after one step, from where the craft is now. Rails or not: it follows
+ * the craft, over the hull the run collides with. It holds once the run has
+ * ended, so the doors cannot open through the ending (#239 review).
+ */
+function nextGear(
+	gear: GearState | null,
+	craft: FlightState,
+	mission: MissionState,
+	rules: RunRules
+): GearState | null {
+	if (!gear || !rules.gear || !flying(mission)) return gear;
+	const ground = breachOpen(mission) ? rules.gear.ground.open : rules.gear.ground.sealed;
+	const height = heightAbove(ground, craft.position);
 	return stepGear(gear, craft.speed, height, STEP_MS, rules.gear.tuning);
 }
 
@@ -128,7 +146,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 				intro,
 				craftBefore: run.craft,
 				craft: intro.craft,
-				gear: nextGear(run.gear, intro.craft, rules)
+				gear: nextGear(run.gear, intro.craft, run.mission, rules)
 			},
 			contact: null
 		};
@@ -150,7 +168,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 			mission: stepMission(run.mission, craft, STEP_MS, rules.mission),
 			roll: live ? intent.roll : 0,
 			boost: live && intent.boost,
-			gear: nextGear(run.gear, craft, rules)
+			gear: nextGear(run.gear, craft, run.mission, rules)
 		},
 		contact
 	};

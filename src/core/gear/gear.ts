@@ -57,7 +57,9 @@ export function pickGear(search: string): GearTuning | null {
 /**
  * Clearance (m) from `p` straight down to the nearest surface beneath it:
  * the top of a proxy box whose footprint it is over. Infinity with nothing
- * beneath. Each box counts by its world-aligned extent, which is exact for the
+ * beneath. A box `p` is inside is no ground: the proxies bound their meshes
+ * loosely, and a craft inside one (the breach's plug, #239 review) is not
+ * sitting on it. Each box counts by its world-aligned extent, which is exact for the
  * SDF-1's proxies (all axis-aligned) and generous for a turned one.
  */
 export function heightAbove(boxes: readonly Box[], p: Vec3): number {
@@ -74,8 +76,9 @@ export function heightAbove(boxes: readonly Box[], p: Vec3): number {
 		const ry = ax.y + ay.y + az.y;
 		const rz = ax.z + ay.z + az.z;
 		if (Math.abs(p.x - b.center.x) > rx || Math.abs(p.z - b.center.z) > rz) continue;
-		if (p.y < b.center.y - ry) continue;
-		best = Math.min(best, Math.max(0, p.y - (b.center.y + ry)));
+		const top = b.center.y + ry;
+		if (p.y < top) continue;
+		best = Math.min(best, p.y - top);
 	}
 	return best;
 }
@@ -128,18 +131,26 @@ export type GearPart = (typeof GEAR_PARTS)[number];
 const X: Vec3 = { x: 1, y: 0, z: 0 };
 const Z: Vec3 = { x: 0, y: 0, z: 1 };
 const QUARTER = Math.PI / 2;
+/**
+ * How far a leg folds toward its bay: 48 degrees, not a full quarter turn.
+ * The legs are longer than their bays, so folded further they break through
+ * the belly and the top of the leg pods (rendered close up, #239 review). Below
+ * this they are hidden behind shut doors (`legsShown`), so the fold reads as
+ * going into the bay without ever being seen inside the skin.
+ */
+const LEG_FOLD = (48 * Math.PI) / 180;
 
 /**
  * Each part's turn away from the model as authored, in the glTF's own frame
- * (+y up, nose toward -z), right-handed. Legs: the turn when stowed. Doors: the
+ * (+y up, nose toward -z), right-handed. Legs: the turn when folded (LEG_FOLD). Doors: the
  * turn when open. Hinges were measured on the source rig: every door hinges on
  * its outboard (or forward) edge, and each bay lies to one side of its leg's
  * hinge, which picks the way the leg swings: the nose leg aft, the main legs
  * forward. Signs are checked by gear.test.ts against which way each part moves.
  */
 const SWING: Record<GearPart, { axis: Vec3; angle: number }> = {
-	'Gear.Nose': { axis: X, angle: -QUARTER },
-	'Gear.Main': { axis: X, angle: QUARTER },
+	'Gear.Nose': { axis: X, angle: -LEG_FOLD },
+	'Gear.Main': { axis: X, angle: LEG_FOLD },
 	'GearDoor.NoseFront': { axis: X, angle: QUARTER },
 	'GearDoor.NoseL': { axis: Z, angle: QUARTER },
 	'GearDoor.NoseR': { axis: Z, angle: -QUARTER },

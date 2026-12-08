@@ -134,7 +134,7 @@ const rules: RunRules = {
 	// The landing gear comes and goes on its own (#229); ?gear=off leaves it as modelled.
 	gear: (() => {
 		const tuning = pickGear(location.search);
-		return tuning && { tuning, ground: sdf1SealedProxies };
+		return tuning && { tuning, ground: { sealed: sdf1SealedProxies, open: sdf1Proxies } };
 	})()
 };
 const runInput: RunInput = {

@@ -45,6 +45,10 @@ describe('heightAbove (#229)', () => {
 		expect(heightAbove(deck, { x: 0, y: -40, z: 0 })).toBe(Infinity);
 	});
 
+	it('is no ground from inside a box', () => {
+		expect(heightAbove(deck, { x: 0, y: -5, z: 0 })).toBe(Infinity);
+	});
+
 	it('takes the nearest of stacked surfaces', () => {
 		const island = box({ x: 0, y: 10, z: 0 }, { x: 5, y: 10, z: 5 });
 		expect(heightAbove([...deck, island], { x: 0, y: 30, z: 0 })).toBeCloseTo(10, 9);
@@ -162,12 +166,16 @@ describe('gearPose (#229)', () => {
 		expect(down('GearDoor.MainL', { x: 0.7, y: 0, z: 0 }).y).toBeLessThan(-0.69);
 		expect(down('GearDoor.MainR', { x: -0.7, y: 0, z: 0 }).y).toBeLessThan(-0.69);
 		expect(down('GearDoor.NoseFront', { x: 0, y: 0, z: 0.5 }).y).toBeLessThan(-0.49);
-		// Stowed, a leg's wheel (straight below the hinge when down) lies level.
+		// Stowed, a leg folds 48 degrees toward its bay and no further: past that
+		// it breaks through the belly skin (#239 review). Its wheel, straight
+		// below the hinge when down, swings aft (nose) or forward (main).
 		const up = gearPose(0.0001);
 		const wheel = { x: 0, y: -3, z: 0 };
-		expect(Math.abs(rotateVector(up.turn['Gear.Nose'], wheel).y)).toBeLessThan(0.1);
-		expect(rotateVector(up.turn['Gear.Nose'], wheel).z).toBeGreaterThan(2.9);
-		expect(rotateVector(up.turn['Gear.Main'], wheel).z).toBeLessThan(-2.9);
+		const nose = rotateVector(up.turn['Gear.Nose'], wheel);
+		const main = rotateVector(up.turn['Gear.Main'], wheel);
+		expect(nose.y).toBeCloseTo(-3 * Math.cos((48 * Math.PI) / 180), 6);
+		expect(nose.z).toBeCloseTo(3 * Math.sin((48 * Math.PI) / 180), 6);
+		expect(main.z).toBeCloseTo(-3 * Math.sin((48 * Math.PI) / 180), 6);
 	});
 
 	it('opens the doors before the legs move, and closes them after', () => {
