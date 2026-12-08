@@ -45,6 +45,12 @@ export interface MissionViewOptions {
 	readonly reducedMotion?: boolean;
 	/** The doors that close behind the craft (#200, `?autopilot=on`). */
 	readonly doors?: boolean;
+	/**
+	 * Whether the intruder's model may load (default true). The city (#244) has
+	 * no mission, so it never shows and its 3 MB never downloads; `loaded` then
+	 * never settles.
+	 */
+	readonly intruder?: boolean;
 }
 
 export function createMissionView(
@@ -55,7 +61,8 @@ export function createMissionView(
 		breach = DEFAULT_BREACH,
 		lowPower = false,
 		reducedMotion = false,
-		doors = false
+		doors = false,
+		intruder = true
 	}: MissionViewOptions = {}
 ): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
@@ -77,6 +84,7 @@ export function createMissionView(
 	// Until it arrives the pivot still moves, so the HUD marker still works.
 	let startLoad: () => void = () => undefined;
 	const loaded = new Promise<void>((resolve, reject) => {
+		if (!intruder) return;
 		startLoad = () => {
 			startLoad = () => undefined;
 			ImportMeshAsync(`${modelRoot(craft.model)}scene.gltf`, scene).then((result) => {

@@ -6,7 +6,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { BACKDROP_GROUP, WORLD_GROUP } from '../groups';
 import { cityLayout } from '../../core/city/layout';
 import { createCity } from './index';
-import { CITY_LOOKS } from './looks';
+import { CITY_LOOK } from './looks';
 
 describe('createCity', () => {
 	const engine = new NullEngine();
@@ -15,7 +15,7 @@ describe('createCity', () => {
 	fighter.renderingGroupId = WORLD_GROUP;
 	const battle = new Mesh('battle hull', scene);
 	battle.renderingGroupId = BACKDROP_GROUP;
-	const view = createCity(scene, cityLayout(3), { lowPower: true, look: CITY_LOOKS.a });
+	const view = createCity(scene, cityLayout(3), { lowPower: true, look: CITY_LOOK });
 
 	it('lets go of its vertex arrays once they are on the GPU', () => {
 		expect(view.meshes.length).toBeGreaterThan(10);

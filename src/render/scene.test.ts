@@ -246,6 +246,36 @@ describe('createScene', () => {
 	});
 });
 
+describe('the city biome (#244)', () => {
+	it('never downloads the SDF-1 or the intruder: the city is inside the one and never meets the other', async () => {
+		const requested: string[] = [];
+		loader.files = async (_scene, url) => void requested.push(url);
+		const seen: number[] = [];
+		const game = await createScene(engine, (fraction) => seen.push(fraction), { biome: 'city' });
+		const idle = createMission();
+		for (let i = 0; i < 3; i++) game.mission.update(idle, idle, 0);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(requested).toContain('/assets/vermillion/slice/scene.gltf');
+		expect(requested.some((url) => url.includes('/sdf1/'))).toBe(false);
+		expect(requested.some((url) => url.includes('/meltrandi/'))).toBe(false);
+		// The load bar still ends, over the one model it waited for.
+		expect(seen[seen.length - 1]).toBe(1);
+		game.scene.dispose();
+	});
+
+	it('still loads both in space', async () => {
+		const requested: string[] = [];
+		loader.files = async (_scene, url) => void requested.push(url);
+		const game = await createScene(engine);
+		const idle = createMission();
+		game.mission.update(idle, idle, 0);
+		await game.mission.loaded;
+		expect(requested).toContain('/assets/sdf1/slice/scene.gltf');
+		expect(requested).toContain('/assets/meltrandi/slice/scene.gltf');
+		game.scene.dispose();
+	});
+});
+
 describe('the battle hulls (#155 review)', () => {
 	it('does not hold the first frame for the 3D hulls: the silhouettes stand in', async () => {
 		// A stalled flagship request must not freeze boot. Earlier tests' scenes

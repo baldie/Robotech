@@ -137,7 +137,7 @@ describe('the graze shield (#190)', () => {
 		const reset = source.slice(source.indexOf('function reset()'));
 		expect(reset.slice(0, reset.indexOf('}'))).toContain('shield?.reset();');
 		expect(reset.slice(0, reset.indexOf('}'))).toContain('shieldSound.stop();');
-		expect(source).toContain('defaultShieldTuning }, grazeTuning.radius, shieldStyle)');
+		expect(source).toContain('defaultShieldTuning }, grazeTuning.radius)');
 	});
 });
 

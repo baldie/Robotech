@@ -428,7 +428,7 @@ describe('shieldUrl', () => {
 		expect(shieldUrl('http://h/?engine=-6&intro=1&at=flank')).toBe(
 			'http://h/?engine=-6&intro=0&at=close'
 		);
-		expect(shieldUrl('http://h/?shield=smooth')).toBe('http://h/?shield=smooth&intro=0&at=close');
+		expect(shieldUrl('http://h/?shield=on')).toBe('http://h/?shield=on&intro=0&at=close');
 	});
 
 	it('is null when the query turns the shield off', () => {
