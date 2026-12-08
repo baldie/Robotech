@@ -21,8 +21,8 @@ import { buildPath, pointAt, sampledPath, type Path } from '../mission/path';
 export const LEAD_ROUTE = {
 	/** Height over the boulevard it cruises at. */
 	cruise: 48,
-	/** Where it is down to cruise: this far along the hold past the arrival's end. */
-	settle: 650,
+	/** It is down to cruise this far before the blocks end at the esplanade. */
+	level: 300,
 	/** Waypoints down the boulevard, this far apart. */
 	spacing: 200,
 	/** Its last point: this far in front of the window wall, this high. */
@@ -46,24 +46,18 @@ export function leadRoute(breach: CeilingBreach, boulevard: number): Path {
 	const end = pointAt(arrival, arrival.total);
 	// A point back along the arrival, so the curve leaves its end on its heading.
 	const back = pointAt(arrival, arrival.total - 120);
-	const along = (dx: number, y: number): Vec3 => ({ x: end.x + dx, y, z: boulevard });
-	const mid = (end.y + LEAD_ROUTE.cruise) / 2;
-	const waypoints = [
-		back,
-		end,
-		along(LEAD_ROUTE.settle * 0.45, mid),
-		along(LEAD_ROUTE.settle, LEAD_ROUTE.cruise)
-	];
-	// Level down the boulevard: points every `spacing` hold the curve at cruise
-	// (one long span between two would sag toward the gantries).
+	// A steady glide down the hold, the boulevard under it, into its canyon at
+	// the far end: shallow enough (about 10 degrees) to stay in the chase view
+	// of a player flying level behind it. Points every `spacing` hold the curve
+	// to the line (one long span would sag toward the gantries).
 	const blockEnd = CITY.x1 - CITY.esplanade;
-	for (
-		let x = end.x + LEAD_ROUTE.settle + LEAD_ROUTE.spacing;
-		x < blockEnd;
-		x += LEAD_ROUTE.spacing
-	) {
-		waypoints.push({ x, y: LEAD_ROUTE.cruise, z: boulevard });
+	const low = blockEnd - LEAD_ROUTE.level;
+	const waypoints: Vec3[] = [back, end];
+	for (let x = end.x + LEAD_ROUTE.spacing; x < low; x += LEAD_ROUTE.spacing) {
+		const t = (x - end.x) / (low - end.x);
+		waypoints.push({ x, y: end.y + (LEAD_ROUTE.cruise - end.y) * t, z: boulevard });
 	}
+	waypoints.push({ x: low, y: LEAD_ROUTE.cruise, z: boulevard });
 	waypoints.push(
 		{ x: blockEnd, y: LEAD_ROUTE.cruise, z: boulevard },
 		{ x: CITY.x1 - LEAD_ROUTE.glass, y: LEAD_ROUTE.end, z: boulevard }

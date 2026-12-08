@@ -59,13 +59,20 @@ describe('the lead route (#226)', () => {
 		expect(end.x).toBeGreaterThan(CITY.x1 - CITY.esplanade);
 		expect(end.x).toBeLessThan(CITY.x1);
 		expect(end.z).toBeCloseTo(boulevard, 6);
-		// From where it reaches cruise, it stays in the boulevard's canyon.
-		for (let s = ARRIVAL.length + LEAD_ROUTE.settle + 200; s < route.total; s += 20) {
+		// Past the arrival, it keeps to the boulevard's line, gliding down gently:
+		// under 12 degrees, so it stays in view of a player flying level behind it.
+		let last = pointAt(route, ARRIVAL.length);
+		for (let s = ARRIVAL.length + 20; s < route.total; s += 20) {
 			const p = pointAt(route, s);
 			expect(Math.abs(p.z - boulevard)).toBeLessThan(1);
+			expect(p.y).toBeLessThan(CITY.ceiling - 100);
 			expect(p.y).toBeGreaterThan(30);
-			expect(p.y).toBeLessThan(80);
+			const drop = last.y - p.y;
+			expect(drop / Math.hypot(p.x - last.x, drop)).toBeLessThan(Math.sin((12 * Math.PI) / 180));
+			last = p;
 		}
+		// Down into the canyon by the end of the blocks.
+		expect(pointAt(route, route.total - 150).y).toBeLessThan(LEAD_ROUTE.cruise + 15);
 	});
 
 	it('never goes back on itself or through the floor', () => {
