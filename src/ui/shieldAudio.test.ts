@@ -148,6 +148,18 @@ describe('the shield hit sound (#190)', () => {
 		expect(a!.source.disconnected && a!.gain.disconnected).toBe(true);
 	});
 
+	it('cuts a sounding hit on restart, so its tail does not play over the deck (#232 review)', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.hit(1);
+		audio.stop();
+		const [a] = voices(ctx());
+		expect(a!.gain.gain.target).toBe(0);
+		// Nothing sounding: a stop before any hit, or a second one, is harmless.
+		expect(() => audio.stop()).not.toThrow();
+	});
+
 	it('drops a hit that comes before the sound has decoded', () => {
 		const { audio, ctx } = setup();
 		audio.resume();

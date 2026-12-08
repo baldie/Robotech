@@ -11,26 +11,51 @@
  */
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import { Color3, Vector3 } from '@babylonjs/core/Maths/math';
+import { Color3, Vector2, Vector3 } from '@babylonjs/core/Maths/math';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import type { Scene } from '@babylonjs/core/scene';
-import type { Contact } from '../core/collision/graze';
+import { defaultGrazeTuning, type Contact } from '../core/collision/graze';
 import {
 	createShield,
 	shieldLook,
 	touchShield,
 	type ShieldHit,
+	type ShieldLook,
 	type ShieldStyle,
 	type ShieldTuning
 } from '../core/collision/shield';
 import type { Vec3 } from '../core/math';
 import { WORLD_GROUP } from './groups';
 
+/** Half the VF-1's 14.8 m span, metres. */
+const HALF_SPAN = 7.4;
+/** How far the bubble stands off the larger of the collision sphere and the wings, metres. */
+const CLEARANCE = 1.1;
+
 /**
- * The bubble's radius, metres: the collision sphere (7 m, core/collision/graze)
- * plus room for the VF-1's 14.8 m span, so it wraps the whole fighter.
+ * The bubble's radius for a collision sphere of `grazeRadius` metres
+ * (core/collision/graze GrazeTuning.radius): just outside it and the wing
+ * tips, so it wraps the whole fighter and follows the sphere if it is retuned.
  */
-export const SHIELD_RADIUS = 8.5;
+export function shieldRadius(grazeRadius: number): number {
+	return Math.max(grazeRadius, HALF_SPAN) + CLEARANCE;
+}
+
+/** The bubble at the default collision sphere: 8.5 m. */
+export const SHIELD_RADIUS = shieldRadius(defaultGrazeTuning.radius);
+
+/**
+ * Where on the bubble the flare's hot core sits, as `facing` (the cosine from
+ * the contact direction). The graze holds the craft `grazeRadius` off the
+ * hull, so bubble fragments past `plane` are behind it and never drawn (#232
+ * review). The core rises from `from` to full at `peak`, just short of the
+ * hull, so it reads as the shell pressed against the surface.
+ */
+export function spotWindow(grazeRadius: number): { from: number; peak: number; plane: number } {
+	const plane = grazeRadius / shieldRadius(grazeRadius);
+	const peak = plane - 0.04;
+	return { from: Math.max(0.35, plane - 0.2), peak, plane };
+}
 
 /** Below this the bubble is invisible, so it is not drawn. */
 const DARK = 0.004;
@@ -59,6 +84,7 @@ uniform float flare;
 uniform vec3 tint;
 uniform vec3 hot;
 uniform float banded;
+uniform vec2 spotAt; // from, peak: see spotWindow
 varying vec3 vNormal;
 varying vec3 vPosition;
 // Flat bands, as a cel shader steps its light.
@@ -71,10 +97,10 @@ void main() {
 	vec3 v = normalize(eye - vPosition);
 	// Bright at the silhouette, clear in the middle: the fighter stays in view.
 	float rim = pow(1.0 - abs(dot(n, v)), 2.5);
-	// The contact: a hot core and a wider ring around it, on the side that hit.
+	// The contact: a hot core up against the hull and a wider ring around it.
 	float facing = dot(n, toward);
-	float spot = smoothstep(0.55, 1.0, facing);
-	float ring = smoothstep(0.25, 0.6, facing) * (1.0 - smoothstep(0.6, 0.85, facing));
+	float spot = smoothstep(spotAt.x, spotAt.y, facing);
+	float ring = smoothstep(spotAt.x - 0.3, spotAt.x, facing) * (1.0 - spot);
 	float k = shell * bands(rim, 4.0) + flare * (bands(spot, 3.0) * 1.25 + ring * 0.4);
 	if (k <= 0.003) discard;
 	vec3 colour = mix(tint, hot, clamp(flare * spot * 1.4, 0.0, 1.0));
@@ -84,8 +110,11 @@ void main() {
 export interface ShieldBubble {
 	/** Every graze contact; returns the hit when one fires (sound it). */
 	contact(contact: Contact): ShieldHit | null;
-	/** Advances the bubble a display frame and places it on the fighter. */
-	frame(position: Vec3, dtMs: number): void;
+	/**
+	 * Draws the contacts since the last frame, places the bubble on the
+	 * fighter, then advances it `dtMs`. Returns what it drew.
+	 */
+	frame(position: Vec3, dtMs: number): ShieldLook;
 	reset(): void;
 }
 
@@ -96,11 +125,16 @@ const HOT = new Color3(0.85, 0.95, 1);
 export function createShieldBubble(
 	scene: Scene,
 	tuning: ShieldTuning,
+	grazeRadius: number,
 	style: ShieldStyle = 'banded'
 ): ShieldBubble {
 	let shield = createShield();
 	let clock = 0;
-	const mesh = CreateSphere('Graze shield', { diameter: 2 * SHIELD_RADIUS, segments: 24 }, scene);
+	const mesh = CreateSphere(
+		'Graze shield',
+		{ diameter: 2 * shieldRadius(grazeRadius), segments: 24 },
+		scene
+	);
 	mesh.renderingGroupId = WORLD_GROUP;
 	mesh.isPickable = false;
 	mesh.receiveShadows = false;
@@ -120,7 +154,8 @@ export function createShieldBubble(
 				'flare',
 				'tint',
 				'hot',
-				'banded'
+				'banded',
+				'spotAt'
 			],
 			needAlphaBlending: true
 		}
@@ -132,6 +167,8 @@ export function createShieldBubble(
 	material.setColor3('tint', TINT);
 	material.setColor3('hot', HOT);
 	material.setFloat('banded', style === 'banded' ? 1 : 0);
+	const spot = spotWindow(grazeRadius);
+	material.setVector2('spotAt', new Vector2(spot.from, spot.peak));
 	mesh.material = material;
 	const toward = new Vector3(0, 0, 1);
 	scene.onBeforeRenderObservable.add(() => {
@@ -150,16 +187,19 @@ export function createShieldBubble(
 			return touched.hit;
 		},
 		frame(position, dtMs) {
-			clock += dtMs;
+			// Drawn at the clock the frame's contacts were stamped with, so a
+			// hit shows at full flare on its first frame (#232 review).
 			const look = shieldLook(shield, clock, tuning);
+			clock += dtMs;
 			const lit = look.shell > DARK || look.flare > DARK;
 			mesh.setEnabled(lit);
-			if (!lit) return;
+			if (!lit) return look;
 			mesh.position.set(position.x, position.y, position.z);
 			toward.set(look.direction.x, look.direction.y, look.direction.z);
 			material.setVector3('toward', toward);
 			material.setFloat('shell', look.shell);
 			material.setFloat('flare', look.flare);
+			return look;
 		},
 		reset() {
 			shield = createShield();

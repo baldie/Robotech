@@ -146,7 +146,7 @@ const runInput: RunInput = {
 };
 const graze = createGrazeFeedback(game.scene, sdf1Proxies, grazeTuning);
 const shield = shieldStyle
-	? createShieldBubble(game.scene, { ...defaultShieldTuning }, shieldStyle)
+	? createShieldBubble(game.scene, { ...defaultShieldTuning }, grazeTuning.radius, shieldStyle)
 	: null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(location.search, prefersReducedMotion());
@@ -167,6 +167,7 @@ function reset() {
 	input.reset();
 	graze.reset();
 	shield?.reset();
+	shieldSound.stop();
 	handover.reset();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
 	soundtrack.restart();

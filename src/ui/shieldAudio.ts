@@ -8,6 +8,8 @@ import { preferPlaybackSession } from './audioSession';
 export interface ShieldAudio extends Sfx {
 	/** A shield hit (core/collision/shield touchShield) of `strength`, 0-1. */
 	hit(strength: number): void;
+	/** Cuts whatever is still sounding: a restart (#232 review). */
+	stop(): void;
 }
 
 export type ShieldAudioDeps = Pick<
@@ -44,7 +46,7 @@ export function chainSfx(...all: Sfx[]): Sfx {
 	};
 }
 
-const silent: ShieldAudio = { resume() {}, setMuted() {}, hit() {} };
+const silent: ShieldAudio = { resume() {}, setMuted() {}, hit() {}, stop() {} };
 
 /**
  * The shield hit's one-shot. Kept out of src/ui/engineAudio.ts, with its own
@@ -109,6 +111,10 @@ export function createShieldAudio(
 		setMuted(value) {
 			muted = value;
 			if (ctx && master) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.02);
+		},
+		stop() {
+			if (ctx) last?.gain.setTargetAtTime(0, ctx.currentTime, CUT);
+			last = null;
 		},
 		hit(strength) {
 			// A hit before the sound is ready is dropped: late, it would not match the flare.
