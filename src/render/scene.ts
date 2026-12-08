@@ -148,9 +148,13 @@ export async function createScene(
 		lowPower,
 		reducedMotion: prefersReducedMotion(),
 		// The doors behind the craft come with the autopilot (#200, `?autopilot=on`).
-		doors: autopilot
+		doors: autopilot,
+		// The city has no mission (core/city/pick.ts): the intruder never shows there.
+		intruder: biome !== 'city'
 	});
-	const models = GAME_MODELS;
+	// The city is inside the ship: its hull is all around, never in view, so the
+	// city never downloads it (#244).
+	const models = biome === 'city' ? GAME_MODELS.filter((id) => id !== CARRIER_MODEL) : GAME_MODELS;
 	const variant = GAME_VARIANT;
 	const roots = models.map(modelRoot);
 	const progress =
@@ -197,7 +201,8 @@ export async function createScene(
 	const loaded = (id: string) => results[models.indexOf(id)]!;
 	const craft = CRAFTS[PLAYER_CRAFT];
 	const hero = loaded(craft.model);
-	const carrier = loaded(CARRIER_MODEL);
+	// Null in the city (#244), which never loads it.
+	const carrier = models.includes(CARRIER_MODEL) ? loaded(CARRIER_MODEL).meshes : null;
 	// The model hangs off a node that turns it into flight; the plumes off the pivot.
 	const aircraftHeading = new TransformNode('Aircraft alignment', scene);
 	aircraftHeading.parent = fighter;
@@ -214,36 +219,36 @@ export async function createScene(
 	createBloom(scene, camera, pickBloom(search, lowPower));
 	// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
 	tuneCanopy(scene, hero.meshes, pickCanopy(search, lowPower), mission.masked);
-	tagWorld([...hero.meshes, ...carrier.meshes]);
-	lighting.shade([...hero.meshes, ...carrier.meshes]);
+	tagWorld([...hero.meshes, ...(carrier ?? [])]);
+	lighting.shade([...hero.meshes, ...(carrier ?? [])]);
 	hero.meshes[0]!.parent = aircraftHeading;
 	// With the autopilot the fighter flies on into the hold: draw it after the city.
 	if (autopilot) mission.drawOverBreach(hero.meshes);
 	// The landing gear's pivots (#229), turned each frame from the run's gear.
 	const gearView = createGearView(hero.transformNodes);
-	const ship = carrier.meshes[0]!;
-	// 5x its canon size (#96; src/core/sdf1.ts). Multiplied in, not set: the
-	// glTF root already carries the loader's handedness flip in its scaling.
-	ship.position.set(SDF1_POSITION.x, SDF1_POSITION.y, SDF1_POSITION.z);
-	ship.scaling.scaleInPlace(SDF1_SCALE);
-	// The slice keeps the hull albedo but drops its metallic/roughness maps.
-	// Source maps have zero metal except a few details on 1016, and mean
-	// roughness between 0.29 and 0.38. Restore those ranges for painted armor.
-	for (const mesh of carrier.meshes) {
-		const material = mesh.material;
-		if (material instanceof PBRMaterial && !material.metallicTexture) {
-			material.metallic = material.name === '1016' ? 0.067 : 0;
-			material.roughness = 0.35;
+	if (carrier) {
+		const ship = carrier[0]!;
+		// 5x its canon size (#96; src/core/sdf1.ts). Multiplied in, not set: the
+		// glTF root already carries the loader's handedness flip in its scaling.
+		ship.position.set(SDF1_POSITION.x, SDF1_POSITION.y, SDF1_POSITION.z);
+		ship.scaling.scaleInPlace(SDF1_SCALE);
+		// The slice keeps the hull albedo but drops its metallic/roughness maps.
+		// Source maps have zero metal except a few details on 1016, and mean
+		// roughness between 0.29 and 0.38. Restore those ranges for painted armor.
+		for (const mesh of carrier) {
+			const material = mesh.material;
+			if (material instanceof PBRMaterial && !material.metallicTexture) {
+				material.metallic = material.name === '1016' ? 0.067 : 0;
+				material.roughness = 0.35;
+			}
 		}
+		// Seams, plate tone and crisp paint (#144; `?hull=off` for the bare hull),
+		// varied by part: flight deck, panelled sides (#183; `?surface=off` for uniform),
+		// the sides, tower and booms cut into machined panels (#207; `?panels=old` for #183's).
+		const hull = hullForDevice(pickHull(search), lowPower);
+		const surface = surfaceFor(hull, surfaceForDevice(pickSurface(search), lowPower));
+		applyHull(carrier, hull, surface, panelsForDevice(pickPanels(search), lowPower));
 	}
-	// Seams, plate tone and crisp paint (#144; `?hull=off` for the bare hull),
-	// varied by part: flight deck, panelled sides (#183; `?surface=off` for uniform),
-	// the sides, tower and booms cut into machined panels (#207; `?panels=old` for #183's).
-	const hull = hullForDevice(pickHull(search), lowPower);
-	const surface = surfaceFor(hull, surfaceForDevice(pickSurface(search), lowPower));
-	applyHull(carrier.meshes, hull, surface, panelsForDevice(pickPanels(search), lowPower));
-	// The city is inside the ship: the hull is all around it, never in view.
-	if (biome === 'city') for (const mesh of carrier.meshes) mesh.setEnabled(false);
 
 	return {
 		scene,

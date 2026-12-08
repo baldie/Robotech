@@ -4,10 +4,10 @@ import type { Sfx } from './engineAudio';
 
 /**
  * With `onLaunch`, music waits for the intro's launch press instead of trying
- * to autoplay and starting on the first click or key: call the returned
+ * to autoplay and starting on the first click, key or tap: call the returned
  * function from inside that press, which is the user gesture browsers require.
  * A gamepad press is not a gesture, so if that play is refused, music falls
- * back to starting on the next click or key, as it does without `onLaunch`.
+ * back to starting on the next click, key or tap, as it does without `onLaunch`.
  *
  * `sfx` (the engine sound, #92) starts on the same gesture and follows the
  * same mute button.
@@ -38,8 +38,12 @@ export function startMusic(
 	function resumeOnInput() {
 		if (resuming) return;
 		resuming = true;
-		window.addEventListener('click', resume, { signal: unlock.signal });
-		window.addEventListener('keydown', resume, { signal: unlock.signal });
+		// A tap too (#244): the flight canvas cancels a touch's pointerdown and
+		// touchstart, so a phone with no launch press (`?intro=0`, `?biome=city`)
+		// sends no click. Its lift still arrives, and is a gesture.
+		for (const type of ['click', 'keydown', 'pointerup', 'touchend']) {
+			window.addEventListener(type, resume, { signal: unlock.signal });
+		}
 	}
 
 	function play() {
