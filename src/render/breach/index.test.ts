@@ -1,0 +1,160 @@
+import { Constants } from '@babylonjs/core/Engines/constants';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import type { Material } from '@babylonjs/core/Materials/material';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { Scene } from '@babylonjs/core/scene';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { SDF1_BREACH } from '../../core/mission/breach';
+import { WORLD_GROUP } from '../groups';
+import { breachRank, createBreach } from './index';
+
+let engine: NullEngine;
+let scene: Scene;
+const options = { lowPower: false, reducedMotion: false };
+
+/**
+ * Builds the breach against a WebGL context whose real attributes say whether
+ * it got a stencil buffer, then puts NullEngine's own context back for drawing.
+ */
+function build(look: 'torn' | 'box', stencil = true) {
+	const holder = engine as unknown as { _gl: unknown };
+	const own = holder._gl;
+	holder._gl = { getContextAttributes: () => ({ stencil }) };
+	try {
+		return createBreach(scene, look, options);
+	} finally {
+		holder._gl = own;
+	}
+}
+
+beforeEach(() => {
+	engine = new NullEngine();
+	scene = new Scene(engine);
+});
+afterEach(() => {
+	scene.dispose();
+	engine.dispose();
+});
+
+const mesh = (name: string): AbstractMesh => {
+	const found = scene.getMeshByName(name);
+	if (!found) throw new Error(`no mesh ${name}`);
+	return found;
+};
+const material = (name: string): Material => mesh(name).material!;
+/** The opaque order the breach sets for the world group, if any (Babylon keeps it private). */
+const customOrder = () =>
+	(
+		scene.renderingManager as unknown as {
+			_customOpaqueSortCompareFn: Record<number, unknown>;
+		}
+	)._customOpaqueSortCompareFn[WORLD_GROUP];
+
+describe('createBreach, torn', () => {
+	it('writes the hole into the stencil without colour or depth', () => {
+		build('torn');
+		const hole = material('Breach');
+		expect(hole.disableColorWrite).toBe(true);
+		expect(hole.disableDepthWrite).toBe(true);
+		expect(hole.stencil.enabled).toBe(true);
+		expect(hole.stencil.func).toBe(Constants.ALWAYS);
+		expect(hole.stencil.funcRef).toBe(1);
+		expect(hole.stencil.opStencilDepthPass).toBe(Constants.REPLACE);
+		expect(hole.stencil.opDepthFail).toBe(Constants.KEEP);
+	});
+
+	it('resets depth only inside the hole, and draws the city only there', () => {
+		build('torn');
+		const reset = material('Breach depth reset');
+		expect(reset.disableColorWrite).toBe(true);
+		expect(reset.disableDepthWrite).toBe(false);
+		expect(reset.depthFunction).toBe(Constants.ALWAYS);
+		for (const name of [
+			'Breach depth reset',
+			'Breach floor',
+			'Breach hold',
+			'Breach backdrop',
+			'Breach towers'
+		]) {
+			const s = material(name).stencil;
+			expect(s.enabled).toBe(true);
+			expect(s.func).toBe(Constants.EQUAL);
+			expect(s.funcRef).toBe(1);
+			expect(s.opStencilDepthPass).toBe(Constants.KEEP);
+		}
+	});
+
+	it('draws the hole, then the reset, then the city, then the lip, after the rest of the world', () => {
+		build('torn');
+		const hull = scene.getMeshByName('Breach floor')!.clone('hull stand-in', null)!;
+		const rank = (name: string) => breachRank(mesh(name));
+		expect(breachRank(hull)).toBe(0);
+		expect(rank('Breach')).toBeGreaterThan(0);
+		expect(rank('Breach depth reset')).toBeGreaterThan(rank('Breach'));
+		for (const city of ['Breach floor', 'Breach hold', 'Breach backdrop', 'Breach towers']) {
+			expect(rank(city)).toBeGreaterThan(rank('Breach depth reset'));
+			expect(rank('Breach flange')).toBeGreaterThan(rank(city));
+		}
+		expect(rank('Breach plates')).toBe(rank('Breach flange'));
+		expect(customOrder()).toBeTypeOf('function');
+	});
+
+	it('stops watching for the camera once the textures are in (#201 review)', async () => {
+		new FreeCamera('eye', new Vector3(0, 0, -5750), scene);
+		const view = build('torn');
+		const watching = scene.onBeforeRenderObservable.observers.length;
+		// One texture job a frame; NullEngine has no canvas, so each settles at once.
+		for (let i = 0; i < 5; i++) scene.render();
+		await view.ready;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(scene.onBeforeRenderObservable.observers.length).toBe(watching - 1);
+	});
+
+	it('names the stencilled meshes, so the canopy pass can leave them out', () => {
+		const view = build('torn');
+		const names = view.masked.map((m) => m.name).sort();
+		expect(names).toEqual(
+			[
+				'Breach',
+				'Breach depth reset',
+				'Breach floor',
+				'Breach hold',
+				'Breach backdrop',
+				'Breach towers'
+			].sort()
+		);
+	});
+});
+
+function expectTheOldBox(masked: readonly AbstractMesh[]) {
+	const portal = mesh('Breach');
+	portal.computeWorldMatrix(true);
+	const size = portal.getBoundingInfo().boundingBox.extendSizeWorld;
+	// 300 x 200 m, standing in the plane x = centre.x.
+	expect(size.x).toBeCloseTo(0, 3);
+	expect(size.z * 2).toBeCloseTo(SDF1_BREACH.halfWidth * 2, 3);
+	expect(size.y * 2).toBeCloseTo(SDF1_BREACH.halfHeight * 2, 3);
+	expect(portal.position.x).toBe(SDF1_BREACH.center.x);
+	expect(portal.material).toBeInstanceOf(StandardMaterial);
+	expect(portal.material!.stencil.enabled).toBe(false);
+	expect(masked).toEqual([]);
+	expect(scene.getMeshByName('Breach towers')).toBeNull();
+	expect(customOrder()).toBeUndefined();
+}
+
+describe('createBreach, box', () => {
+	it('?breach=off builds exactly the old plane, with no custom draw order', () => {
+		const view = build('box');
+		expectTheOldBox(view.masked);
+	});
+
+	it('falls back to the box when the context got no stencil buffer, whatever was asked for (#201 review)', () => {
+		// The engine asked for one (the default), so isStencilEnable still says yes.
+		expect(engine.isStencilEnable).toBe(true);
+		const view = build('torn', false);
+		expectTheOldBox(view.masked);
+	});
+});

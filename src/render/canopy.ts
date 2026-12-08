@@ -79,7 +79,12 @@ function refracts(mesh: AbstractMesh): boolean {
  * craft, glass included. Checked before every frame, so it holds whenever the
  * helper sorts its meshes (a tick after the load) or rebuilds its target.
  */
-export function tuneCanopy(scene: Scene, fighter: readonly AbstractMesh[], look: CanopyLook): void {
+export function tuneCanopy(
+	scene: Scene,
+	fighter: readonly AbstractMesh[],
+	look: CanopyLook,
+	skip: readonly AbstractMesh[] = []
+): void {
 	const glass = fighter
 		.filter(refracts)
 		.map((mesh) => mesh.material as PBRMaterial)
@@ -91,6 +96,16 @@ export function tuneCanopy(scene: Scene, fighter: readonly AbstractMesh[], look:
 			const target = material.subSurface.refractionTexture;
 			if (!(target instanceof RenderTargetTexture)) continue;
 			if (!look.everything && target.renderList !== own) target.renderList = own;
+			// Meshes that only draw right through a stencil (the breach's city, #195):
+			// the target has none, so they would cover the view. The helper adds every
+			// new mesh to its list, so they are taken out each frame.
+			const list = target.renderList;
+			if (list && list !== own) {
+				for (const mesh of skip) {
+					const i = list.indexOf(mesh);
+					if (i >= 0) list.splice(i, 1);
+				}
+			}
 			if (target.getRenderSize() !== look.size) target.resize(look.size);
 			if (target.samples !== look.samples) target.samples = look.samples;
 			if (target.refreshRate !== look.refreshRate) target.refreshRate = look.refreshRate;

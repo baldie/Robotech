@@ -12,7 +12,8 @@ import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
 import { loadBattle } from './battle';
 import { pickHulls } from './battle/fleet';
-import { createMotes, NO_MOTES, type Motes } from './motes';
+import { createMotes, NO_MOTES, prefersReducedMotion, type Motes } from './motes';
+import { pickBreach } from '../core/breach/look';
 import { pickMotes } from '../core/motes/field';
 import { pickBattle } from './battle/plan';
 import { pickExplosions } from './battle/explosion';
@@ -22,7 +23,7 @@ import { createStars } from './sky';
 import { createEarth } from './earth';
 import { pickEarthRes } from './earth/files';
 import { pickEarth } from './earth/looks';
-import { announceSettled } from './settle';
+import { announceSettled, BREACH_SETTLED } from './settle';
 import { SPACE } from './sky/backdrop';
 import { createLighting } from './lighting';
 import { applyHull } from './hull';
@@ -55,7 +56,7 @@ export interface GameScene {
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`, `?breach=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer or bloom. */
 	readonly lowPower?: boolean;
@@ -124,9 +125,13 @@ export async function createScene(
 	fighter.rotationQuaternion = Quaternion.Identity();
 	// Afterburners (#78; `?burner=off` for none), the shimmer off on low-power devices.
 	const exhaust = createExhaust(scene, pickBurner(search));
+	// The breach (#195; `?breach=off` for the old dark plane) comes with the mission.
 	const mission = createMissionView(scene, {
 		exhaust,
-		onMeshes: (meshes) => lighting.shade(meshes)
+		onMeshes: (meshes) => lighting.shade(meshes),
+		breach: pickBreach(search),
+		lowPower,
+		reducedMotion: prefersReducedMotion()
 	});
 	const models = GAME_MODELS;
 	const variant = GAME_VARIANT;
@@ -166,6 +171,8 @@ export async function createScene(
 	const earth = createEarth(scene, pickEarth(search), { lowPower, res: pickEarthRes(search) });
 	// Decorative loads the capture waits for, and play never does (settle.ts).
 	void announceSettled([earth?.ready, battle.hulls]);
+	// The breach's city paints a few frames in, so it has its own flag (settle.ts).
+	void announceSettled([mission.breachReady], undefined, BREACH_SETTLED);
 	// Speed motes (#154; `?motes=a|b|off`).
 	const moteLook = pickMotes(search);
 	const motes = moteLook ? createMotes(scene, camera, moteLook, { lowPower }) : NO_MOTES;
@@ -189,7 +196,7 @@ export async function createScene(
 	// After the shimmer, so it glows the distorted frame.
 	createBloom(scene, camera, pickBloom(search, lowPower));
 	// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
-	tuneCanopy(scene, hero.meshes, pickCanopy(search, lowPower));
+	tuneCanopy(scene, hero.meshes, pickCanopy(search, lowPower), mission.masked);
 	tagWorld([...hero.meshes, ...carrier.meshes]);
 	lighting.shade([...hero.meshes, ...carrier.meshes]);
 	hero.meshes[0]!.parent = aircraftHeading;
