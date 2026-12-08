@@ -24,6 +24,8 @@ export interface MissionView {
 	readonly loaded: Promise<void>;
 	/** The breach's stencilled meshes, which the canopy's pass must not draw (render/breach). */
 	readonly masked: readonly AbstractMesh[];
+	/** Settles once the breach's painted textures are up, or failed (render/breach). */
+	readonly breachReady: Promise<void>;
 }
 
 export interface MissionViewOptions {
@@ -114,6 +116,7 @@ export function createMissionView(
 	return {
 		loaded,
 		masked: breachView.masked,
+		breachReady: breachView.ready,
 		update(previous, current, alpha) {
 			startLoad();
 			const now = current.intruder;

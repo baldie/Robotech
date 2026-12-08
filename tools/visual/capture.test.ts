@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { BACKDROP_WAIT_MS, shotDeadlineMs, waitForBackdrop } from './capture.ts';
+import {
+	BACKDROP_WAIT_MS,
+	BREACH_WAIT_FRAME,
+	breachWaitFrame,
+	shotDeadlineMs,
+	waitForBackdrop,
+	waitForFlag
+} from './capture.ts';
 import { SHOTS } from './shots.ts';
 
 describe('shotDeadlineMs', () => {
@@ -43,5 +50,38 @@ describe('waitForBackdrop (#161 review)', () => {
 	it('waits about 8 s at most, well inside every shot deadline', () => {
 		expect(BACKDROP_WAIT_MS).toBeLessThanOrEqual(8_000);
 		for (const shot of SHOTS) expect(BACKDROP_WAIT_MS).toBeLessThan(shotDeadlineMs(shot) / 4);
+	});
+});
+
+describe('the breach wait (#201 review)', () => {
+	it('waits for the named flag, and gives up on time', async () => {
+		const seen: string[] = [];
+		const page = {
+			evaluate: async (expression: string) => {
+				seen.push(expression);
+				return seen.length > 2;
+			}
+		};
+		expect(await waitForFlag(page, '__robotechBreachSettled', 2_000, 5)).toBe(true);
+		expect(seen[0]).toContain('__robotechBreachSettled');
+		const stalled = { evaluate: async () => false };
+		expect(await waitForFlag(stalled, '__robotechBreachSettled', 100, 5)).toBe(false);
+	});
+
+	it('waits once every paint job has been queued, before any shot input or shot frame', () => {
+		// The breach queues its four texture jobs one a frame from the first frame.
+		expect(BREACH_WAIT_FRAME).toBeGreaterThanOrEqual(5);
+		for (const shot of SHOTS) {
+			const at = breachWaitFrame(shot);
+			expect(at).not.toBeNull();
+			expect(at!).toBeLessThanOrEqual(shot.frame);
+			for (const step of shot.steps ?? []) expect(at!).toBeLessThanOrEqual(step.frame);
+		}
+	});
+
+	it('does not wait in a shot too short to have queued the jobs', () => {
+		expect(breachWaitFrame({ frame: 3, steps: [] })).toBeNull();
+		// Nor one with input before it: stepping past that input would overshoot.
+		expect(breachWaitFrame({ frame: 30, steps: [{ frame: 2, press: ['Space'] }] })).toBeNull();
 	});
 });

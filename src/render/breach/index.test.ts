@@ -4,6 +4,8 @@ import type { Material } from '@babylonjs/core/Materials/material';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Scene } from '@babylonjs/core/scene';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SDF1_BREACH } from '../../core/mission/breach';
 import { WORLD_GROUP } from '../groups';
@@ -13,14 +15,24 @@ let engine: NullEngine;
 let scene: Scene;
 const options = { lowPower: false, reducedMotion: false };
 
-function stencil(enabled: boolean) {
-	Object.defineProperty(engine, 'isStencilEnable', { get: () => enabled, configurable: true });
+/**
+ * Builds the breach against a WebGL context whose real attributes say whether
+ * it got a stencil buffer, then puts NullEngine's own context back for drawing.
+ */
+function build(look: 'torn' | 'box', stencil = true) {
+	const holder = engine as unknown as { _gl: unknown };
+	const own = holder._gl;
+	holder._gl = { getContextAttributes: () => ({ stencil }) };
+	try {
+		return createBreach(scene, look, options);
+	} finally {
+		holder._gl = own;
+	}
 }
 
 beforeEach(() => {
 	engine = new NullEngine();
 	scene = new Scene(engine);
-	stencil(true);
 });
 afterEach(() => {
 	scene.dispose();
@@ -43,7 +55,7 @@ const customOrder = () =>
 
 describe('createBreach, torn', () => {
 	it('writes the hole into the stencil without colour or depth', () => {
-		createBreach(scene, 'torn', options);
+		build('torn');
 		const hole = material('Breach');
 		expect(hole.disableColorWrite).toBe(true);
 		expect(hole.disableDepthWrite).toBe(true);
@@ -55,7 +67,7 @@ describe('createBreach, torn', () => {
 	});
 
 	it('resets depth only inside the hole, and draws the city only there', () => {
-		createBreach(scene, 'torn', options);
+		build('torn');
 		const reset = material('Breach depth reset');
 		expect(reset.disableColorWrite).toBe(true);
 		expect(reset.disableDepthWrite).toBe(false);
@@ -76,7 +88,7 @@ describe('createBreach, torn', () => {
 	});
 
 	it('draws the hole, then the reset, then the city, then the lip, after the rest of the world', () => {
-		createBreach(scene, 'torn', options);
+		build('torn');
 		const hull = scene.getMeshByName('Breach floor')!.clone('hull stand-in', null)!;
 		const rank = (name: string) => breachRank(mesh(name));
 		expect(breachRank(hull)).toBe(0);
@@ -90,8 +102,19 @@ describe('createBreach, torn', () => {
 		expect(customOrder()).toBeTypeOf('function');
 	});
 
+	it('stops watching for the camera once the textures are in (#201 review)', async () => {
+		new FreeCamera('eye', new Vector3(0, 0, -5750), scene);
+		const view = build('torn');
+		const watching = scene.onBeforeRenderObservable.observers.length;
+		// One texture job a frame; NullEngine has no canvas, so each settles at once.
+		for (let i = 0; i < 5; i++) scene.render();
+		await view.ready;
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(scene.onBeforeRenderObservable.observers.length).toBe(watching - 1);
+	});
+
 	it('names the stencilled meshes, so the canopy pass can leave them out', () => {
-		const view = createBreach(scene, 'torn', options);
+		const view = build('torn');
 		const names = view.masked.map((m) => m.name).sort();
 		expect(names).toEqual(
 			[
@@ -124,13 +147,14 @@ function expectTheOldBox(masked: readonly AbstractMesh[]) {
 
 describe('createBreach, box', () => {
 	it('?breach=off builds exactly the old plane, with no custom draw order', () => {
-		const view = createBreach(scene, 'box', options);
+		const view = build('box');
 		expectTheOldBox(view.masked);
 	});
 
-	it('falls back to the box where there is no stencil buffer (#201 review)', () => {
-		stencil(false);
-		const view = createBreach(scene, 'torn', options);
+	it('falls back to the box when the context got no stencil buffer, whatever was asked for (#201 review)', () => {
+		// The engine asked for one (the default), so isStencilEnable still says yes.
+		expect(engine.isStencilEnable).toBe(true);
+		const view = build('torn', false);
 		expectTheOldBox(view.masked);
 	});
 });

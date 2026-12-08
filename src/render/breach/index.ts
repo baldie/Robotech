@@ -44,7 +44,7 @@ import { paintLater, placeholder, type PaintOptions } from './textures';
 export interface BreachView {
 	/** Meshes drawn through the stencil: a pass without one (the canopy's) must skip them. */
 	readonly masked: readonly AbstractMesh[];
-	/** Settles once the city's painted textures are up (or failed). */
+	/** Settles once the city's painted textures are up (or failed); scene.ts raises the capture's breach flag on it. */
 	readonly ready: Promise<void>;
 }
 
@@ -60,8 +60,20 @@ export interface BreachOptions {
 export function createBreach(scene: Scene, look: BreachLook, options: BreachOptions): BreachView {
 	// Without a stencil buffer the city would draw unmasked, a box sticking out of
 	// the ship's back and sides (#201 review): fall back to the old plane.
-	const torn = look === 'torn' && scene.getEngine().isStencilEnable;
+	const torn = look === 'torn' && hasStencil(scene);
 	return torn ? createTorn(scene, options) : createBox(scene);
+}
+
+/**
+ * Whether the drawing buffer really has a stencil. `isStencilEnable` only
+ * echoes what the engine asked for (yes, by default), so the context's own
+ * attributes decide; an engine with no context (NullEngine) falls back to it.
+ */
+function hasStencil(scene: Scene): boolean {
+	const engine = scene.getEngine();
+	const gl = (engine as unknown as { _gl?: WebGLRenderingContext | null })._gl;
+	const attributes = gl?.getContextAttributes?.();
+	return attributes ? attributes.stencil === true : engine.isStencilEnable;
 }
 
 /** Beat 7's dark plane on the hull, as it was before #195. */
@@ -499,6 +511,8 @@ function createTorn(
 		painting.hurry();
 		scene.onBeforeRenderObservable.remove(nearing);
 	});
+	// Once they are all in there is nothing left to hurry.
+	void painting.ready.then(() => scene.onBeforeRenderObservable.remove(nearing));
 	for (const mesh of city) {
 		world(mesh);
 		rank(mesh, 3);

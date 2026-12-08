@@ -8,7 +8,7 @@
 // time. Frame N of a shot is then the same frame on every run, and nothing
 // about it reaches a friend's build.
 import type { Browser, Page } from 'playwright';
-import { BACKDROP_SETTLED, settleWithin } from '../../src/render/settle.ts';
+import { BACKDROP_SETTLED, BREACH_SETTLED, settleWithin } from '../../src/render/settle.ts';
 
 /** One frame of fake time: the clock fires `requestAnimationFrame` every 16 ms. */
 export const FRAME_MS = 16;
@@ -76,8 +76,33 @@ export function shotDeadlineMs(shot: Pick<Shot, 'frame'>): number {
 export const BACKDROP_WAIT_MS = 8_000;
 
 /** Waits in real time for the game's backdrop flag (src/render/settle.ts); false on timeout. */
-export async function waitForBackdrop(
+export function waitForBackdrop(
 	page: { evaluate(expression: string): Promise<unknown> },
+	timeoutMs = BACKDROP_WAIT_MS,
+	pollMs = 100
+): Promise<boolean> {
+	return waitForFlag(page, BACKDROP_SETTLED, timeoutMs, pollMs);
+}
+
+/**
+ * The frame the capture waits on the breach's painted city (#201 review): it
+ * queues its four texture jobs one a frame from the first frame, so by frame 5
+ * all are painting, and their uploads finish in real time. Waiting here, before
+ * any shot's input and its shot frame, keeps a slow runner from catching the
+ * placeholder. No shot's inputs or frames move.
+ */
+export const BREACH_WAIT_FRAME = 5;
+
+/** Where a shot waits for the breach, or null if it ends before the jobs are queued. */
+export function breachWaitFrame(shot: Pick<Shot, 'frame' | 'steps'>): number | null {
+	const early = (shot.steps ?? []).some((step) => step.frame < BREACH_WAIT_FRAME);
+	return shot.frame >= BREACH_WAIT_FRAME && !early ? BREACH_WAIT_FRAME : null;
+}
+
+/** Waits in real time for a flag the game raises on window; false on timeout. */
+export async function waitForFlag(
+	page: { evaluate(expression: string): Promise<unknown> },
+	flag: string,
 	timeoutMs = BACKDROP_WAIT_MS,
 	pollMs = 100
 ): Promise<boolean> {
@@ -85,7 +110,7 @@ export async function waitForBackdrop(
 	// Polled from node with node's timers: the page's own are the fake clock's.
 	const raised = (async () => {
 		while (!stop) {
-			if ((await page.evaluate(`globalThis.${BACKDROP_SETTLED} === true`)) === true) return;
+			if ((await page.evaluate(`globalThis.${flag} === true`)) === true) return;
 			await new Promise((resolve) => setTimeout(resolve, pollMs));
 		}
 	})();
@@ -128,6 +153,15 @@ export async function capture(
 			);
 		}
 		await page.locator('#scene').focus();
+		const breachAt = breachWaitFrame(shot);
+		if (breachAt !== null) {
+			await stepTo(page, breachAt, deadline);
+			if (!(await waitForFlag(page, BREACH_SETTLED))) {
+				errors.push(
+					`breach not settled after ${BACKDROP_WAIT_MS} ms: the shot may catch its placeholder`
+				);
+			}
+		}
 		for (const step of shot.steps ?? []) {
 			await stepTo(page, step.frame, deadline);
 			for (const key of step.press ?? []) await page.keyboard.press(key);

@@ -23,7 +23,7 @@ import { createStars } from './sky';
 import { createEarth } from './earth';
 import { pickEarthRes } from './earth/files';
 import { pickEarth } from './earth/looks';
-import { announceSettled } from './settle';
+import { announceSettled, BREACH_SETTLED } from './settle';
 import { SPACE } from './sky/backdrop';
 import { createLighting } from './lighting';
 import { applyHull } from './hull';
@@ -170,6 +170,8 @@ export async function createScene(
 	const earth = createEarth(scene, pickEarth(search), { lowPower, res: pickEarthRes(search) });
 	// Decorative loads the capture waits for, and play never does (settle.ts).
 	void announceSettled([earth?.ready, battle.hulls]);
+	// The breach's city paints a few frames in, so it has its own flag (settle.ts).
+	void announceSettled([mission.breachReady], undefined, BREACH_SETTLED);
 	// Speed motes (#154; `?motes=a|b|off`).
 	const moteLook = pickMotes(search);
 	const motes = moteLook ? createMotes(scene, camera, moteLook, { lowPower }) : NO_MOTES;

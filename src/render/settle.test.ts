@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { announceSettled, BACKDROP_SETTLED, settleWithin, type SettledTarget } from './settle';
+import {
+	announceSettled,
+	BACKDROP_SETTLED,
+	BREACH_SETTLED,
+	settleWithin,
+	type SettledTarget
+} from './settle';
 
 const later = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
 const never = () => new Promise<void>(() => {});
@@ -35,6 +41,21 @@ describe('announceSettled', () => {
 		const target: SettledTarget = {};
 		void announceSettled([never()], target);
 		await later();
+		expect(target[BACKDROP_SETTLED]).toBeFalsy();
+	});
+});
+
+describe('announceSettled, the breach flag (#201 review)', () => {
+	it('raises its own flag, and leaves the backdrop flag alone', async () => {
+		const target: SettledTarget = {};
+		let finish!: () => void;
+		const painting = new Promise<void>((resolve) => (finish = resolve));
+		const done = announceSettled([painting], target, BREACH_SETTLED);
+		await later();
+		expect(target[BREACH_SETTLED]).toBeFalsy();
+		finish();
+		await done;
+		expect(target[BREACH_SETTLED]).toBe(true);
 		expect(target[BACKDROP_SETTLED]).toBeFalsy();
 	});
 });

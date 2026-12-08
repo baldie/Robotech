@@ -10,7 +10,7 @@ import { createMission } from '../core/mission/sequencer';
 import { BACKDROP_GROUP, WORLD_GROUP } from './groups';
 import { CRAFTS, INTRUDER_CRAFT, PLAYER_CRAFT, type CraftId } from '../core/craft';
 import { LOADED_MODELS, modelRoot } from './gameAssets';
-import { BACKDROP_SETTLED, type SettledTarget } from './settle';
+import { BACKDROP_SETTLED, BREACH_SETTLED, type SettledTarget } from './settle';
 
 // NullEngine has neither a GPU cube texture nor a browser asset transport.
 vi.mock('./cube', () => ({ bakeCube: () => ({ isReady: () => true }) }));
@@ -53,6 +53,7 @@ afterEach(() => {
 	loader.files = undefined;
 	earthLoad.hang = false;
 	delete (globalThis as SettledTarget)[BACKDROP_SETTLED];
+	delete (globalThis as SettledTarget)[BREACH_SETTLED];
 	vi.restoreAllMocks();
 	vi.unstubAllGlobals();
 	engine.dispose();
@@ -124,6 +125,17 @@ describe('createScene', () => {
 			await new Promise((resolve) => setTimeout(resolve, 20));
 		}
 		expect((globalThis as SettledTarget)[BACKDROP_SETTLED]).toBe(true);
+		game.scene.dispose();
+	});
+
+	it('raises the breach flag once its painted textures are in, a few frames after boot (#201 review)', async () => {
+		const game = await createScene(engine);
+		const flag = () => (globalThis as SettledTarget)[BREACH_SETTLED];
+		expect(flag()).toBeFalsy();
+		// One texture job a frame; NullEngine has no canvas, so each settles at once.
+		for (let i = 0; i < 5; i++) game.scene.render();
+		for (let i = 0; i < 50 && !flag(); i++) await new Promise((r) => setTimeout(r, 10));
+		expect(flag()).toBe(true);
 		game.scene.dispose();
 	});
 

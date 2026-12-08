@@ -58,8 +58,19 @@ function domCanvas(width: number, height: number): CanvasLike | null {
  */
 export function frameByFrame(scene: Scene): (job: () => void) => void {
 	const queue: (() => void)[] = [];
-	scene.onAfterRenderObservable.add(() => queue.shift()?.());
-	return (job) => queue.push(job);
+	let observer: ReturnType<typeof scene.onAfterRenderObservable.add> | null = null;
+	const next = () => {
+		queue.shift()?.();
+		// Nothing left: stop listening to every frame until a job comes.
+		if (queue.length === 0 && observer) {
+			scene.onAfterRenderObservable.remove(observer);
+			observer = null;
+		}
+	};
+	return (job) => {
+		queue.push(job);
+		observer ??= scene.onAfterRenderObservable.add(next);
+	};
 }
 
 /** A 1 x 1 dark stand-in while the real textures paint. */
@@ -79,43 +90,57 @@ export function paintLater(
 	function run(job: PaintJob) {
 		if (!pending.delete(job)) return;
 		const finish = done[jobs.indexOf(job)]!;
-		const canvas = make(job.width, job.height);
-		const ctx = canvas?.getContext('2d');
-		if (!canvas || !ctx) {
-			finish();
-			return;
-		}
-		job.paint(ctx, job.width, job.height);
-		canvas.toBlob((blob) => {
-			const release = () => {
-				canvas.width = 0;
-				canvas.height = 0;
-			};
-			if (!blob) {
-				release();
+		let canvas: CanvasLike | null = null;
+		const release = () => {
+			if (!canvas) return;
+			canvas.width = 0;
+			canvas.height = 0;
+		};
+		try {
+			canvas = make(job.width, job.height);
+			const ctx = canvas?.getContext('2d');
+			if (!canvas || !ctx) {
 				finish();
 				return;
 			}
-			// Kept, not revoked: a lost context reloads the texture from it.
-			const url = URL.createObjectURL(blob);
-			const texture: Texture = new Texture(url, scene, {
-				noMipmap: false,
-				invertY: true,
-				samplingMode: Texture.TRILINEAR_SAMPLINGMODE,
-				forcedExtension: '.png',
-				onLoad: () => {
-					job.use(texture);
+			job.paint(ctx, job.width, job.height);
+			const painted = canvas;
+			painted.toBlob((blob) => {
+				release();
+				if (!blob) {
 					finish();
-				},
-				onError: () => finish()
-			});
-			const mode = job.wrap ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE;
-			texture.wrapU = mode;
-			texture.wrapV = mode;
-			texture.anisotropicFilteringLevel = 8;
-			texture.name = job.name;
+					return;
+				}
+				// Kept while the texture lives: a lost context reloads it from the URL.
+				const url = URL.createObjectURL(blob);
+				const texture: Texture = new Texture(url, scene, {
+					noMipmap: false,
+					invertY: true,
+					samplingMode: Texture.TRILINEAR_SAMPLINGMODE,
+					forcedExtension: '.png',
+					onLoad: () => {
+						job.use(texture);
+						finish();
+					},
+					onError: () => {
+						// The placeholder stays; nothing keeps the failed image.
+						texture.dispose();
+						URL.revokeObjectURL(url);
+						finish();
+					}
+				});
+				const mode = job.wrap ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE;
+				texture.wrapU = mode;
+				texture.wrapV = mode;
+				texture.anisotropicFilteringLevel = 8;
+				texture.name = job.name;
+			}, 'image/png');
+		} catch (error) {
+			// Runs inside a frame: a throw here would stop the render loop.
+			console.warn(`The breach's ${job.name} texture did not paint; the placeholder stays.`, error);
 			release();
-		}, 'image/png');
+			finish();
+		}
 	}
 
 	for (const job of jobs) schedule(() => run(job));

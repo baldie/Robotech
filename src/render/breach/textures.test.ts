@@ -5,6 +5,7 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { InternalTexture } from '@babylonjs/core/Materials/Textures/internalTexture';
 import { frameByFrame, paintLater, type CanvasLike } from './textures';
 
 let engine: NullEngine;
@@ -28,7 +29,7 @@ function fakeCanvas(width: number, height: number): CanvasLike {
 	};
 }
 
-/** Collects scheduled jobs so a test decides when "idle" comes. */
+/** Collects scheduled jobs so a test decides when they run (frameByFrame in the game). */
 function manualSchedule() {
 	const queue: (() => void)[] = [];
 	return {
@@ -42,18 +43,18 @@ function manualSchedule() {
 describe('paintLater', () => {
 	it('paints nothing during the call: boot never waits on the city (#201 review)', () => {
 		const paint = vi.fn();
-		const idle = manualSchedule();
+		const later = manualSchedule();
 		paintLater(scene, [{ name: 'x', paint, width: 64, height: 32, wrap: false, use: () => {} }], {
 			make: fakeCanvas,
-			schedule: idle.schedule
+			schedule: later.schedule
 		});
 		expect(paint).not.toHaveBeenCalled();
-		idle.runAll();
+		later.runAll();
 		expect(paint).toHaveBeenCalledOnce();
 	});
 
 	it('uploads the canvas the right way up, and lets the canvas go afterwards', async () => {
-		const idle = manualSchedule();
+		const later = manualSchedule();
 		const made: CanvasLike[] = [];
 		const used: BaseTexture[] = [];
 		const { ready } = paintLater(
@@ -82,10 +83,10 @@ describe('paintLater', () => {
 					made.push(canvas);
 					return canvas;
 				},
-				schedule: idle.schedule
+				schedule: later.schedule
 			}
 		);
-		idle.runAll();
+		later.runAll();
 		await ready;
 		expect(used).toHaveLength(2);
 		for (const texture of used) {
@@ -100,27 +101,27 @@ describe('paintLater', () => {
 
 	it('paints everything left at once when hurried, as the camera nears', () => {
 		const paint = vi.fn();
-		const idle = manualSchedule();
-		const later = paintLater(
+		const clock = manualSchedule();
+		const painting = paintLater(
 			scene,
 			[{ name: 'x', paint, width: 8, height: 8, wrap: true, use: () => {} }],
-			{ make: fakeCanvas, schedule: idle.schedule }
+			{ make: fakeCanvas, schedule: clock.schedule }
 		);
-		later.hurry();
+		painting.hurry();
 		expect(paint).toHaveBeenCalledOnce();
-		idle.runAll();
+		clock.runAll();
 		expect(paint).toHaveBeenCalledOnce();
 	});
 
 	it('settles without a canvas (no DOM), keeping the placeholder', async () => {
 		const use = vi.fn();
-		const idle = manualSchedule();
+		const later = manualSchedule();
 		const { ready } = paintLater(
 			scene,
 			[{ name: 'x', paint: () => {}, width: 8, height: 8, wrap: true, use }],
-			{ make: () => null, schedule: idle.schedule }
+			{ make: () => null, schedule: later.schedule }
 		);
-		idle.runAll();
+		later.runAll();
 		await ready;
 		expect(use).not.toHaveBeenCalled();
 	});
@@ -140,5 +141,84 @@ describe('frameByFrame', () => {
 		expect(ran).toEqual([1, 2]);
 		scene.render();
 		expect(ran).toEqual([1, 2]);
+	});
+});
+
+describe('paintLater, when things go wrong (#201 review)', () => {
+	const job = (over: Partial<Parameters<typeof paintLater>[1][number]> = {}) => ({
+		name: 'x',
+		paint: () => {},
+		width: 8,
+		height: 8,
+		wrap: true,
+		use: vi.fn(),
+		...over
+	});
+
+	it('survives a painter that throws: warns, lets the canvas go, and settles', async () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const canvas = fakeCanvas(8, 8);
+		const later = manualSchedule();
+		const bad = job({
+			paint: () => {
+				throw new Error('no 2D context today');
+			}
+		});
+		const { ready } = paintLater(scene, [bad], { make: () => canvas, schedule: later.schedule });
+		expect(() => later.runAll()).not.toThrow();
+		await ready;
+		expect(warn).toHaveBeenCalled();
+		expect(canvas.width * canvas.height).toBe(0);
+		expect(bad.use).not.toHaveBeenCalled();
+	});
+
+	it('settles when the canvas will not encode (toBlob gives null), and lets it go', async () => {
+		const canvas: CanvasLike = { ...fakeCanvas(8, 8), toBlob: (done) => done(null) };
+		const later = manualSchedule();
+		const quiet = job();
+		const { ready } = paintLater(scene, [quiet], { make: () => canvas, schedule: later.schedule });
+		later.runAll();
+		await ready;
+		expect(canvas.width * canvas.height).toBe(0);
+		expect(quiet.use).not.toHaveBeenCalled();
+	});
+
+	it('settles when the image will not load, disposing the texture and revoking its URL', async () => {
+		const revoke = vi.spyOn(URL, 'revokeObjectURL');
+		vi.spyOn(engine, 'createTexture').mockImplementation(((...args: unknown[]) => {
+			const onError = args[6] as ((message?: string) => void) | null;
+			setTimeout(() => onError?.('decode failed'));
+			return new InternalTexture(engine, 1);
+		}) as never);
+		const disposed = vi.spyOn(Texture.prototype, 'dispose');
+		const later = manualSchedule();
+		const broken = job();
+		const { ready } = paintLater(scene, [broken], { make: fakeCanvas, schedule: later.schedule });
+		later.runAll();
+		await ready;
+		expect(broken.use).not.toHaveBeenCalled();
+		expect(revoke).toHaveBeenCalledOnce();
+		expect(disposed).toHaveBeenCalled();
+	});
+});
+
+describe('frameByFrame, tidying up (#201 review)', () => {
+	it('stops listening to frames once its queue is empty, and starts again for a new job', async () => {
+		new FreeCamera('eye', Vector3.Zero(), scene);
+		// Babylon drops an observer that removes itself mid-notify a tick later.
+		const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+		const before = scene.onAfterRenderObservable.observers.length;
+		const schedule = frameByFrame(scene);
+		schedule(() => {});
+		expect(scene.onAfterRenderObservable.observers.length).toBe(before + 1);
+		scene.render();
+		await tick();
+		expect(scene.onAfterRenderObservable.observers.length).toBe(before);
+		const ran = vi.fn();
+		schedule(ran);
+		scene.render();
+		expect(ran).toHaveBeenCalledOnce();
+		await tick();
+		expect(scene.onAfterRenderObservable.observers.length).toBe(before);
 	});
 });
