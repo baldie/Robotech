@@ -75,23 +75,38 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		param: 'biome',
 		on: 'city',
 		label: 'Macross City',
-		about: 'Fly over Macross City instead of the space run',
+		about: 'Start in Macross City instead of the space run',
 		issue: 216
 	}),
 	toggle({
-		param: 'autopilot',
+		param: 'guardian',
 		on: 'on',
-		label: 'Breach autopilot',
-		about: 'Space run: the autopilot takes you in through the breach, and the doors shut',
-		issue: 200
+		label: 'Guardian mode',
+		about: 'In Macross City: E, the pad’s Y or Transform turns the fighter to Guardian and back',
+		issue: 218
 	}),
 	// `?at=inside`, the interior's own capture pose: `?interior=<n>` still picks a building.
 	toggle({
 		param: 'at',
 		on: 'inside',
 		label: 'Inside a building',
-		about: 'With Macross City on: look round one building’s inside, floor by floor',
+		about: 'In Macross City: look round one building’s inside, floor by floor',
 		issue: 217
+	}),
+	// `?autopilot=on` brings the arrival with it (#215); `?arrival=on|off` stay debug words.
+	toggle({
+		param: 'autopilot',
+		on: 'on',
+		label: 'Autopilot and arrival',
+		about: 'Space run: the autopilot flies you through the breach, down into Macross City',
+		issue: 215
+	}),
+	toggle({
+		param: 'enemy',
+		on: 'utility',
+		label: 'Tactical intruder',
+		about: 'Space run: the intruder presses, baits and breaks off instead of running its route',
+		issue: 192
 	})
 ];
 

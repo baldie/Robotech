@@ -129,17 +129,20 @@ describe('engine sound (#92)', () => {
 	});
 });
 
-describe('the graze shield (#190)', () => {
-	it('lights the bubble and sounds the hit from every graze contact, and clears on reset', () => {
-		const step = source.slice(source.indexOf('if (step.contact)'));
-		expect(step.slice(0, step.indexOf('}'))).toMatch(
-			/graze\.contact\(step\.contact\);\s*const hit = shield\?\.contact\(step\.contact\);\s*if \(hit\) shieldSound\.hit\(hit\.strength\);/
+describe('the graze shield (#190), the player’s health (#227)', () => {
+	it('sounds every shield hit the run fires, lands a hit with it down hard, and clears on reset', () => {
+		expect(source).toContain('if (step.contact) graze.contact(step.contact);');
+		const step = source.slice(source.indexOf('if (step.hit)'));
+		expect(step.slice(0, step.indexOf('const handoff'))).toMatch(
+			/shieldSound\.hit\(step\.hit\.strength\);[\s\S]*if \(step\.hit\.down\) \{[\s\S]*graze\.jolt\(shieldTuning\.downShake\);\s*shieldSound\.warn\(\);/
 		);
-		expect(source).toContain('shield?.frame(pose.position, dt);');
+		// The run owns the shield; the bubble draws it at the run's clock.
+		expect(source).toContain('shield?.frame(pose.position, run.shield, run.clock);');
+		expect(source).toContain('shield: shieldOn ? shieldTuning : null,');
+		expect(source).toContain('createShieldBubble(game.scene, shieldTuning, grazeTuning.radius)');
 		const reset = source.slice(source.indexOf('function reset()'));
 		expect(reset.slice(0, reset.indexOf('}'))).toContain('shield?.reset();');
 		expect(reset.slice(0, reset.indexOf('}'))).toContain('shieldSound.stop();');
-		expect(source).toContain('defaultShieldTuning }, grazeTuning.radius)');
 	});
 });
 
@@ -164,5 +167,29 @@ describe('instant replay', () => {
 		// R is also throttle up: a tap while crossing the portal skipped the door flash.
 		expect(source).toContain('!event.repeat && !menu.open && canReplay(run)) reset();');
 		expect(source).toContain('padRestart && !paused && canReplay(run)) reset();');
+	});
+});
+
+describe('the arrival in the city (#215)', () => {
+	it('fetches the city only when it is needed: no static import into the space boot', () => {
+		expect(source).toContain("import('./render/arrival')");
+		expect(source).not.toMatch(/^import \{[^}]*\} from '\.\/render\/arrival';/m);
+		expect(source).not.toMatch(/^import \{[^}]*\} from '\.\/render\/city\/biome';/m);
+	});
+
+	it('hands the loop to the arrival flow, which builds under the black and enters the city', () => {
+		const loop = source.slice(source.indexOf('runRenderLoop'));
+		expect(loop).toContain('arrivalFlow.frame(run, paused)');
+		expect(source).toContain("createRun(rules, 'arrival', from.craft.speed)");
+		expect(source).toMatch(/enter\([^)]*\) \{[\s\S]*game\.showSpace\(false\)/);
+	});
+
+	it('a restart leaves the city only through the flow: ?biome=city stays put (#253 review)', () => {
+		const reset = source.slice(source.indexOf('function reset()'));
+		const body = reset.slice(0, reset.indexOf('\n}'));
+		expect(body).toContain('arrivalFlow.reset();');
+		expect(body).not.toContain('spaceRules');
+		const leave = source.slice(source.indexOf('leave(built)'));
+		expect(leave).toMatch(/rules = spaceRules;[\s\S]*game\.showSpace\(true\)/);
 	});
 });

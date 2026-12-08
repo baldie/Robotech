@@ -32,7 +32,7 @@ export function createBreachEffects(
 	scene: Scene,
 	outline: readonly Point2[],
 	budget: BreachBudget
-): void {
+): { enable(on: boolean): void } {
 	const frame = breachFrame(SDF1_BREACH);
 	const { normal, up } = SDF1_BREACH;
 	const n = new Vector3(normal.x, normal.y, normal.z);
@@ -125,9 +125,12 @@ export function createBreachEffects(
 
 	let awake = false;
 	let untilBurst = 0;
+	// Off while the breach is put away (inside the city, #215): the camera can be
+	// within range of the wound there, through the hold's walls.
+	let enabled = true;
 	scene.onBeforeRenderObservable.add(() => {
 		const eye = scene.activeCamera?.globalPosition;
-		const now = !!eye && effectsAwake(eye);
+		const now = enabled && !!eye && effectsAwake(eye);
 		if (now !== awake) {
 			awake = now;
 			if (awake) {
@@ -146,4 +149,9 @@ export function createBreachEffects(
 			untilBurst = 0.25 + Math.random() * 0.9;
 		}
 	});
+	return {
+		enable(on) {
+			enabled = on;
+		}
+	};
 }

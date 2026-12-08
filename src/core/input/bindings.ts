@@ -22,6 +22,8 @@ export const KEYS = {
 	throttleUp: ['KeyR'],
 	throttleDown: ['KeyF'],
 	boost: ['ShiftLeft', 'ShiftRight'],
+	/** Fighter to Guardian and back (#218, `?guardian=on`): one press, beside WASD. Space stays the page's. */
+	transform: ['KeyE'],
 	/** Opens the settings menu and closes it again (#128). */
 	menu: ['Escape'],
 	/** Fly again, once the run has ended. */
@@ -32,7 +34,11 @@ export const KEYS = {
 
 export type KeyAction = keyof typeof KEYS;
 
-/** The keys that fly the craft: the canvas swallows these and nothing else. */
+/**
+ * The keys that fly the craft: the canvas swallows these and nothing else.
+ * The transform key is not one: the device layer takes it only with Guardian
+ * mode on (#252 review), so without it E stays the page's.
+ */
 export const FLIGHT_KEYS: ReadonlySet<string> = new Set(
 	(
 		[
@@ -52,6 +58,8 @@ export const FLIGHT_KEYS: ReadonlySet<string> = new Set(
 /** Standard-mapping gamepad buttons (w3c.github.io/gamepad/#remapping). */
 export const PAD = {
 	boost: [0],
+	/** Y transforms (#218). */
+	transform: [3],
 	rollLeft: [4],
 	rollRight: [5],
 	throttleDown: [6],
@@ -117,11 +125,26 @@ export interface ControlRow {
  * The controls list in the settings menu, built from the table above. The
  * pitch row follows the invert toggle, and the touch column the scheme in force.
  */
-export function controlRows(scheme: TouchScheme, invertPitch: boolean): ControlRow[] {
+export function controlRows(
+	scheme: TouchScheme,
+	invertPitch: boolean,
+	/** Guardian mode is on (#218): the transform gets a row. */
+	guardian = false
+): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const [down, up] = invertPitch
 		? (['pitchBack', 'pitchForward'] as const)
 		: (['pitchForward', 'pitchBack'] as const);
+	const transform: ControlRow[] = guardian
+		? [
+				{
+					action: 'Transform',
+					keys: keyOf('transform'),
+					pad: padOf('transform'),
+					touch: 'Transform button'
+				}
+			]
+		: [];
 	return [
 		{
 			action: 'Turn',
@@ -153,6 +176,7 @@ export function controlRows(scheme: TouchScheme, invertPitch: boolean): ControlR
 			pad: padOf('boost'),
 			touch: tilt ? 'Hold one finger' : 'Second finger far up'
 		},
+		...transform,
 		{
 			action: 'Menu',
 			keys: keyOf('menu'),

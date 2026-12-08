@@ -1,9 +1,13 @@
+import type { TransformClip } from './transform';
+
 /**
  * `slice` is what the game loads; `rig` keeps the hero's skeleton for later
  * work; `lite` is a model's low-power form (#212), which a low-power device
- * loads instead of its slice, never as well.
+ * loads instead of its slice, never as well. `guardian` (#218) is the hero's
+ * slice with its Fighter-to-Guardian transformation kept; the game loads it
+ * instead of the slice only with `?guardian=on`.
  */
-export type VariantName = 'slice' | 'rig' | 'lite';
+export type VariantName = 'slice' | 'rig' | 'lite' | 'guardian';
 
 export type MapKind = 'baseColor' | 'normal' | 'metallicRoughness' | 'emissive' | 'occlusion';
 
@@ -55,6 +59,11 @@ export interface VariantConfig {
 	 * it. Needs bakePose. A bone the model does not have fails the run.
 	 */
 	articulate?: Record<string, string>;
+	/**
+	 * A transformation clip sampled from the source and kept on its own pivots
+	 * (#218, tools/assets/transform.ts). Needs bakePose.
+	 */
+	transform?: TransformClip;
 	compress: 'draco' | 'meshopt' | 'none';
 	/**
 	 * Position quantization bits for `compress`; omitted means the library's 14.
@@ -117,6 +126,24 @@ const DECAL_MASK: Record<string, number> = {
 	'housing2.004_14': 0.5
 };
 
+/**
+ * The Fighter-to-Guardian half of the source rig's transformation clip (#218).
+ * `__ActionLegGERWALKgunner` runs 16.8 s: the gear stows by 3.6 s, the legs
+ * swing down from 6.4 s, the arms bring the gun pod round into the right hand
+ * by 10.4 s, it holds Guardian to 12.4 s, and Battloid follows. The window
+ * stops in the hold. (GERWALK is the Macross word; Canon.md, Guardian.)
+ */
+const VF1_GUARDIAN: TransformClip = {
+	clip: '__ActionLegGERWALKgunner',
+	from: 6.3,
+	to: 10.8,
+	step: 0.1,
+	lead: 0.4,
+	name: 'Guardian',
+	// The main gear doors hang off the lower legs.
+	carry: ['GearDoor.MainL', 'GearDoor.MainR']
+};
+
 // David's picks: hero #42 (A), Queadluun-Rau #46 (B), SDF-1 #47 (C). Decisions/0008.
 export const MODELS: ModelConfig[] = [
 	{
@@ -147,6 +174,23 @@ export const MODELS: ModelConfig[] = [
 				join: true,
 				bakePose: true,
 				articulate: VF1_GEAR,
+				compress: 'draco',
+				textureCompress: 'webp'
+			},
+			// The slice, transformable (#218): every part the Guardian clip moves
+			// is kept as a pivot, so it joins less and draws more. Loaded only
+			// with ?guardian=on, instead of the slice.
+			guardian: {
+				targetTriangles: 90_000,
+				maxTriangles: 160_000,
+				pivot: 'centre',
+				maxTextureSize: 1024,
+				keepMaps: ['baseColor'],
+				mask: DECAL_MASK,
+				join: true,
+				bakePose: true,
+				articulate: VF1_GEAR,
+				transform: VF1_GUARDIAN,
 				compress: 'draco',
 				textureCompress: 'webp'
 			},

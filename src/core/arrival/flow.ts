@@ -1,0 +1,84 @@
+/**
+ * The handoff from the space run to the arrival in the city (#215), frame by
+ * frame: fetch the city's code as the craft crosses the breach, build the city
+ * once the doors' black is all the way down, then enter it. main.ts supplies
+ * the engine-side steps; the order, and what happens when one of them fails,
+ * live here where a test can run them.
+ *
+ * - Nothing happens while the menu is open: the build is half a second of
+ *   main-thread work, and must not land under the menu.
+ * - A fetch that fails, or a build that throws, never strands the player in
+ *   the black: the run drops its arrival and the replay prompt shows. The
+ *   next run fetches again.
+ * - Only an arrival is undone by a replay: a city the page opened in
+ *   (`?biome=city`) stays.
+ */
+import { arrivalDue, msSinceEnd, type Run } from '../run';
+
+export interface ArrivalFlowDeps<Module, City> {
+	/** Fetches the city's code (a lazy chunk). */
+	load(): Promise<Module>;
+	/** Builds the city, hidden. Slow, and may throw. */
+	build(module: Module): City;
+	/** Hides space, shows the city, takes its rules: the arrival run to play now. */
+	enter(city: City, from: Run): Run;
+	/** Puts space back and hides the city: a replay after an arrival. */
+	leave(city: City): void;
+	log(message: string, error: unknown): void;
+}
+
+export interface ArrivalFlowFrame {
+	/** The run to play on with: the same one, the arrival's, or one that gave up on it. */
+	readonly run: Run;
+	/** A slow step ran this frame (the build, the switch): the frame's time should not be flown. */
+	readonly slow: boolean;
+}
+
+export function createArrivalFlow<Module, City>(deps: ArrivalFlowDeps<Module, City>) {
+	let module: Module | null = null;
+	let fetching: Promise<unknown> | null = null;
+	let city: City | null = null;
+	let failed = false;
+	let arrived = false;
+	const giveUp = (run: Run): ArrivalFlowFrame => ({ run: { ...run, arrives: false }, slow: false });
+	return {
+		/** Whether the run went into the city, so a replay must come back out. */
+		get arrived() {
+			return arrived;
+		},
+		frame(run: Run, paused: boolean): ArrivalFlowFrame {
+			const still = { run, slow: false };
+			if (paused || !run.arrives || msSinceEnd(run) === null) return still;
+			if (failed) return giveUp(run);
+			fetching ??= deps.load().then(
+				(loaded) => (module = loaded),
+				(error: unknown) => {
+					deps.log('The city could not load; the replay stays.', error);
+					failed = true;
+				}
+			);
+			if (!arrivalDue(run) || !module) return still;
+			if (!city) {
+				try {
+					city = deps.build(module);
+				} catch (error) {
+					deps.log('The city could not be built; the replay stays.', error);
+					failed = true;
+					return giveUp(run);
+				}
+				return { run, slow: true };
+			}
+			arrived = true;
+			return { run: deps.enter(city, run), slow: true };
+		},
+		/** A replay: back out of the city if the run arrived in it, and try again next time. */
+		reset() {
+			if (failed) {
+				failed = false;
+				if (!module) fetching = null;
+			}
+			if (arrived && city) deps.leave(city);
+			arrived = false;
+		}
+	};
+}

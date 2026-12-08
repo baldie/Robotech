@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { chaseCamera } from '../camera/chase';
+import type { FlightState } from '../flight/model';
+import { defaultGuardianTuning } from './guardian';
+import { footfallThud, landingThud, orbit, pickSeat, streetView } from './view';
+
+const east = { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 };
+const pose: FlightState = { position: { x: 100, y: 4, z: 50 }, orientation: east, speed: 0 };
+const chase = chaseCamera(pose, null, 16, 0.12);
+
+describe('streetView (#218)', () => {
+	it('is the chase seat while it is a fighter', () => {
+		expect(streetView(chase, pose, 0)).toEqual(chase);
+	});
+
+	it('in Guardian sits closer, looks over the machine down the street ahead', () => {
+		const view = streetView(chase, pose, 1);
+		const behind = (v: typeof chase) => pose.position.x - v.eye.x;
+		expect(behind(view)).toBeLessThan(behind(chase));
+		expect(behind(view)).toBeGreaterThan(12);
+		// Its eye above the cockpit; the aim down the street, past the machine.
+		expect(view.eye.y).toBeGreaterThan(pose.position.y + 4);
+		expect(view.target.x).toBeGreaterThan(pose.position.x + 10);
+		expect(view.up).toEqual(chase.up);
+	});
+
+	it('eases between the two through the transform', () => {
+		const half = streetView(chase, pose, 0.5);
+		const full = streetView(chase, pose, 1);
+		expect(half.eye.x).toBeGreaterThan(chase.eye.x);
+		expect(half.eye.x).toBeLessThan(full.eye.x);
+	});
+});
+
+describe('the thuds (#218)', () => {
+	it('lands harder the faster it comes down; a step off a kerb is no thud', () => {
+		const t = defaultGuardianTuning;
+		expect(landingThud(t.thudSpeed - 0.1, t)).toBeNull();
+		const soft = landingThud(8, t)!;
+		const hard = landingThud(30, t)!;
+		expect(hard.shake).toBeGreaterThan(soft.shake);
+		expect(hard.sound).toBeGreaterThan(soft.sound);
+		expect(hard.sound).toBeLessThanOrEqual(1);
+		expect(landingThud(500, t)!.sound).toBe(1);
+	});
+
+	it('stomps smaller than any landing', () => {
+		const t = defaultGuardianTuning;
+		expect(footfallThud.shake).toBeLessThan(landingThud(t.thudSpeed, t)!.shake);
+		expect(footfallThud.sound).toBeLessThan(landingThud(t.thudSpeed, t)!.sound);
+		expect(footfallThud.sound).toBeLessThan(1);
+	});
+});
+
+describe('the debug seat (?seat=, #218)', () => {
+	it('reads degrees, and nothing without it', () => {
+		expect(pickSeat('')).toBeNull();
+		expect(pickSeat('?seat=90')).toBe(90);
+		expect(pickSeat('?seat=side')).toBeNull();
+	});
+
+	it('swings the eye round the craft, keeping its distance and height', () => {
+		const side = orbit(chase, pose.position, 90);
+		const flat = (v: { x: number; z: number }) => Math.hypot(v.x - 100, v.z - 50);
+		expect(flat(side.eye)).toBeCloseTo(flat(chase.eye), 6);
+		expect(side.eye.y).toBeCloseTo(chase.eye.y, 6);
+		// Chase sits west of an east-facing craft; a quarter turn puts it to one side.
+		expect(Math.abs(side.eye.x - 100)).toBeLessThan(1e-6);
+		expect(orbit(chase, pose.position, 0)).toEqual(chase);
+	});
+});

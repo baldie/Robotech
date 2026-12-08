@@ -94,6 +94,22 @@ that makes a scene feel real or feel like toys, and all three of these are
   compared directly. Source:
   <https://en.wikipedia.org/wiki/VF-1_Valkyrie>
 
+- **Guardian, the VF-1's middle mode (#218).** The legs are the engines
+  and intakes, swung down and forward under the fuselage. The arms are stowed
+  between the engines in Fighter mode and fold out from behind the legs. The
+  hands hold the gun pod like a very large rifle. The mode was meant for landing
+  in a combat zone able to defend itself. It proved useful low and slow in the
+  air and for flanking on the ground: a walker that can still fly. Source:
+  <https://en.wikipedia.org/wiki/VF-1_Valkyrie>. That is Macross material, but
+  the airframe and its modes are the same in Robotech. [solid] The page lists
+  the gun pod as a three-barrelled 55 mm with 200 rounds, and does not say where
+  it rides in Fighter mode. [unverified against a Robotech source] The game's
+  transform is the source rig's own clip (`tools/assets/config.ts`,
+  `VF1_GUARDIAN`). The page does not say Guardian hovers on its leg thrusters.
+  The game lets boost hold it up in the air, and that part is invented.
+  [unverified] Guardian's 11.3 m figure is a length; the game's model stands
+  about 9 m tall in it, soles to the top of its FAST pack.
+
 - **Female Power Armor: 16.75 m, contested.** The Macross Compendium gives
   16.75 m overall height with a bracketed alternate of 18.8 m, and the movie
   specification gives 17.1 m. Mass 32,500 kg. **No Robotech-specific figure has

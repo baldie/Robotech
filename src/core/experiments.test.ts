@@ -61,11 +61,13 @@ describe('the experiment registry (#255)', () => {
 		expect(gravity.options.map((o) => o.value)).toEqual([null, 'b', 'c']);
 		expect(gravity.options[0]!.label).toBe('A');
 	});
-	it('ships with Macross City and the breach autopilot, both off', () => {
+	it('ships the features on trial today, all off', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
 		expect(params).toContain('biome');
 		expect(params).toContain('autopilot');
 		expect(params).toContain('at'); // the building interiors (#217), ?at=inside
+		expect(params).toContain('guardian'); // #218
+		expect(params).toContain('enemy'); // the tactical intruder (#192)
 		expect(new Set(params).size).toBe(params.length);
 		for (const e of EXPERIMENTS) {
 			expect(e.options[0]!.value, e.param).toBeNull();

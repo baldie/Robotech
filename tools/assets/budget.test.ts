@@ -117,7 +117,7 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 	});
 
 	it('the manifest weighs what the docblock says', () => {
-		expect(size('public/assets/manifest.json')).toBe(7_915);
+		expect(size('public/assets/manifest.json')).toBe(9_811);
 	});
 
 	it('the arithmetic in the docblock adds up, from the real slice', () => {
@@ -183,5 +183,25 @@ describe('checkLiteSizes', () => {
 		) as ManifestEntry[];
 		expect(entries.some((e) => e.variant === 'lite')).toBe(true);
 		expect(checkLiteSizes(entries)).toEqual([]);
+	});
+});
+
+describe('the hero guardian variant (#218, #252 review)', () => {
+	/**
+	 * Its pivots cannot be merged further: join already merges each pivot's
+	 * meshes by material, and most of the 39 pivots carry several of the
+	 * model's ~50 materials. So the draw count is pinned here: a change that
+	 * splits more parts shows up as a failing number, not as a slow phone.
+	 * The low-power form is a follow-up (guardian-lite).
+	 */
+	it('draws in 151 primitives against the slice 66, and stays near the slice in bytes', () => {
+		const entries = JSON.parse(
+			readFileSync(join(REPO_ROOT, 'public/assets/manifest.json'), 'utf8')
+		) as ManifestEntry[];
+		const find = (variant: string) =>
+			entries.find((e) => e.id === 'vermillion' && e.variant === variant)!;
+		expect(find('guardian').primitives).toBe(151);
+		expect(find('slice').primitives).toBe(66);
+		expect(find('guardian').bytes).toBeLessThan(find('slice').bytes * 1.2);
 	});
 });

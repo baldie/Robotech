@@ -59,6 +59,8 @@ export interface BreachView {
 	doors(closed: number): void;
 	/** Draws these meshes after the city, so they show inside the hole (#200). Does nothing for the plain plane. */
 	drawOver(meshes: readonly AbstractMesh[]): void;
+	/** Runs or stops the smoke and sparks: off while the breach is put away in the city (#215). */
+	effects(on: boolean): void;
 }
 
 export interface BreachOptions {
@@ -109,7 +111,7 @@ function createBox(scene: Scene): BreachView {
 	dark.specularColor = Color3.Black();
 	dark.emissiveColor = Color3.FromHexString('#020407');
 	portal.material = dark;
-	return { masked: [], ready: Promise.resolve(), doors() {}, drawOver() {} };
+	return { masked: [], ready: Promise.resolve(), doors() {}, drawOver() {}, effects() {} };
 }
 
 /** Draw order among the world's opaque meshes: everything else first, then these by rank. */
@@ -591,7 +593,7 @@ function createTorn(
 	}
 	shutTo(0);
 
-	createBreachEffects(scene, outline, budget);
+	const effects = createBreachEffects(scene, outline, budget);
 
 	function tearMesh(
 		name: string,
@@ -626,6 +628,7 @@ function createTorn(
 		doors: shutTo,
 		drawOver(meshes) {
 			for (const mesh of meshes) rank(mesh, 5);
-		}
+		},
+		effects: (on) => effects.enable(on)
 	};
 }

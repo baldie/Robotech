@@ -11,11 +11,25 @@
  * open every run; with ?intro=0 the run starts in free flight where the game
  * spawns. Either way this machine starts at free flight.
  */
-import { EPSILON_MS, add, clamp, cross, rotateVector, scale, type Quat, type Vec3 } from '../math';
+import {
+	EPSILON_MS,
+	add,
+	clamp,
+	cross,
+	decay,
+	length,
+	rotateVector,
+	scale,
+	slerp,
+	sub,
+	type Quat,
+	type Vec3
+} from '../math';
 import { SPAWN_POSITION, shipLength } from '../sdf1';
 import { SDF1_BREACH, SDF1_HULL, crossedPortal } from './breach';
 import { DOORS_HOLD_MS, DOORS_MS } from './doors';
 import { buildPath, pointAt, tangentAt, type Path } from './path';
+import { createTactics, outsideHull, stepTactics, type IntruderAi, type Tactics } from './tactics';
 
 export type Phase = 'free-flight' | 'contact' | 'chase' | 'entry' | 'ended';
 
@@ -71,6 +85,8 @@ export interface MissionState {
 	readonly intruder: Intruder | null;
 	/** Player position at the previous step, for the trigger-plane crossing test. */
 	readonly player: Vec3 | null;
+	/** The tactical intruder's state (#192) through the chase; null when it is off. */
+	readonly tactics: Tactics | null;
 }
 
 export type MissionStart = 'free-flight' | 'entry';
@@ -93,7 +109,8 @@ export function createMission(start: MissionStart = 'free-flight'): MissionState
 		travelled: 0,
 		breachAt: 0,
 		intruder: null,
-		player: null
+		player: null,
+		tactics: null
 	};
 	if (start === 'free-flight') return fresh;
 	// The route it would have flown from the spawn, walked to its end inside.
@@ -291,11 +308,62 @@ function place(path: Path, travelled: number, visible: boolean): Intruder {
 	};
 }
 
+/** How quickly the tactical intruder turns to face where it is going, seconds. */
+const TURN_TAU = 0.35;
+
+/**
+ * The chase with the tactical intruder (#192, tactics.ts): the brain picks the
+ * move, the route stays its spine, and it goes in at the breach as before.
+ */
+function chaseWithTactics(
+	state: MissionState,
+	base: MissionState,
+	player: PlayerPose,
+	dtMs: number,
+	tuning: MissionTuning,
+	ai: IntruderAi,
+	foe: number
+): MissionState {
+	const path = state.path!;
+	const intruder = state.intruder!;
+	const route = pointAt(path, state.travelled);
+	const { tactics, pace } = stepTactics(
+		state.tactics ?? createTactics(),
+		{
+			route,
+			intruder: intruder.position,
+			player,
+			remaining: state.breachAt - state.travelled,
+			wait: tuning.waitDistance,
+			foe
+		},
+		dtMs,
+		ai
+	);
+	const stride = (tuning.intruderSpeed * dtMs) / 1000;
+	const travelled = Math.min(state.travelled + stride * pace, path.total);
+	const spine = pointAt(path, travelled);
+	const offset = add(spine, tactics.offset);
+	// Off its route it stays clear of the hull; on it, the route already does.
+	const position = length(tactics.offset) > 1e-6 ? outsideHull(offset, ai.coverPad / 2) : offset;
+	const moved = sub(position, intruder.position);
+	const facing =
+		length(moved) > 1e-3 ? lookRotation(scale(moved, 1 / length(moved))) : intruder.orientation;
+	// Capped so a reversal reads as a turn, not a snap.
+	const orientation = slerp(intruder.orientation, facing, 1 - decay(dtMs, TURN_TAU), 0.1);
+	const next = { ...base, travelled, tactics, intruder: { position, orientation, visible: true } };
+	if (travelled < state.breachAt) return next;
+	return { ...next, phase: 'entry', phaseMs: 0 };
+}
+
 export function stepMission(
 	state: MissionState,
 	player: PlayerPose,
 	dtMs: number,
-	tuning: MissionTuning
+	tuning: MissionTuning,
+	ai: IntruderAi | null = null,
+	/** The player's shield, 0-1 (#227), for the tactical intruder: it presses a weak player. */
+	foe = 1
 ): MissionState {
 	const phaseMs = state.phaseMs + dtMs;
 	const base = { ...state, phaseMs, player: player.position };
@@ -322,6 +390,7 @@ export function stepMission(
 			return phaseMs < CONTACT_MS - EPSILON_MS ? next : { ...next, phase: 'chase', phaseMs: 0 };
 		}
 		case 'chase': {
+			if (ai) return chaseWithTactics(state, base, player, dtMs, tuning, ai, foe);
 			const path = state.path!;
 			const gap = distance(player.position, state.intruder!.position);
 			const full = tuning.waitDistance / 2;
@@ -347,6 +416,9 @@ export function stepMission(
 	}
 }
 
+/** How long the black waits for the city before it offers the replay instead (#215). */
+export const ARRIVAL_STALL_MS = 12_000;
+
 export interface EndingVisual {
 	/** Opacity of the door flash. */
 	flash: number;
@@ -359,12 +431,16 @@ export interface EndingVisual {
 /**
  * Beat 7's ending, by time since the player crossed the portal. Taste call: timings.
  * With `doors` (#200, `?autopilot=on`) the doors are seen closing, so there is
- * no flash, and the black and the replay wait until they have met.
+ * no flash, and the black and the replay wait until they have met. With
+ * `arrives` (#215) the black holds for the city instead of offering the replay.
  */
-export function endingVisual(msSinceEnd: number, doors = false): EndingVisual {
+export function endingVisual(msSinceEnd: number, doors = false, arrives = false): EndingVisual {
 	if (doors) {
 		const shut = msSinceEnd - DOORS_MS - DOORS_HOLD_MS;
-		return { flash: 0, black: clamp(shut / 300, 0, 1), prompt: shut >= 1000 };
+		// With the arrival (#215) the black is the city's load cover: no replay,
+		// unless the city never comes (a failed or stalled load).
+		const prompt = shut >= (arrives ? ARRIVAL_STALL_MS : 1000);
+		return { flash: 0, black: clamp(shut / 300, 0, 1), prompt };
 	}
 	return {
 		flash: msSinceEnd < 60 ? 1 : clamp(1 - (msSinceEnd - 60) / 240, 0, 1),

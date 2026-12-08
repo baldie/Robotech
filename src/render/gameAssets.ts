@@ -20,6 +20,8 @@ export const FLEET_MODEL = 'flagship';
 /** The battle's hero warships (#212): David's download, at the flagship's canon length. */
 export const HERO_FLEET_MODEL = 'nupetiet';
 export const GAME_VARIANT = 'slice';
+/** The hero with its transformation kept (#218), loaded instead of its slice with `?guardian=on`. */
+export const GUARDIAN_VARIANT = 'guardian';
 /** What a low-power device loads instead of a model's slice, where the model has one (#212). */
 export const LOW_POWER_VARIANT = 'lite';
 /** Everything a player's browser can load: the scene's models, every craft's and the fleet's. */

@@ -21,3 +21,17 @@ export function shieldHitGain(strength: number): number {
 	if (!(strength > 0)) return 0;
 	return SHIELD_HIT_GAIN * Math.min(1, strength) ** 0.7;
 }
+
+/*
+ * The shield-down warning (#227, #235 verdict B): a hit with the shield down
+ * sounds it, over the hit. A placeholder synthesised in the page, two short
+ * square beeps like the Cel cockpit's warning panel, until David picks one
+ * (taste:audio). Square waves are loud for their gain: 0.12 sits under the hit.
+ */
+export const WARNING = {
+	hz: 880,
+	gain: 0.12,
+	/** Each beep, then the gap after it, seconds. */
+	beep: 0.08,
+	gap: 0.06
+} as const;
