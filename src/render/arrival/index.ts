@@ -13,6 +13,8 @@ import type { Arrival, CeilingBreach } from '../../core/arrival/arrival';
 import { ceilingBreach } from '../../core/arrival/ceiling';
 import { debrisAt, debrisClock, looseDebris } from '../../core/arrival/debris';
 import { cityLayout } from '../../core/city/layout';
+import { boulevardZ, leadRoute } from '../../core/guide/route';
+import type { Path } from '../../core/mission/path';
 import type { GrazeTuning } from '../../core/collision/graze';
 import { loadCityBiome, type CityBiome } from '../city/biome';
 import { WORLD_GROUP } from '../groups';
@@ -21,6 +23,8 @@ import { holeGeometry } from './hole';
 export interface ArrivalCity {
 	readonly city: CityBiome;
 	readonly breach: CeilingBreach;
+	/** The way the intruder leads the arrival on through the city (#226, core/guide/route). */
+	readonly route: Path;
 	/** Shows or hides the whole city, its light included: a replay goes back to space. */
 	show(on: boolean): void;
 	/** Poses the falling plates for the arrival now; null hides them. */
@@ -66,7 +70,8 @@ export function loadArrivalCity(
 	const city = loadCityBiome(scene, search, options);
 	const lights = scene.lights.filter((light) => !lightsBefore.has(light));
 	// The layout again, from the seed (pure and quick): where the ceiling's bays are.
-	const breach = ceilingBreach(cityLayout(city.seed));
+	const layout = cityLayout(city.seed);
+	const breach = ceilingBreach(layout);
 	const hole = holeMesh(scene, breach);
 	const pieces = looseDebris(breach);
 	const plateMaterial = unlit(scene, 'Ceiling debris', new Color3(0.22, 0.24, 0.24));
@@ -92,6 +97,7 @@ export function loadArrivalCity(
 	return {
 		city,
 		breach,
+		route: leadRoute(breach, boulevardZ(layout, breach)),
 		show,
 		frame(arrival) {
 			const t = arrival && debrisClock(arrival);
