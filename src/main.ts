@@ -21,7 +21,8 @@ import {
 	type RunRules
 } from './core/run';
 import { createFlightInput } from './render/devices/flightInput';
-import { isPhone } from './render/devices/phone';
+import { isLowPower, isPhone } from './render/devices/phone';
+import { pickBiome } from './core/city/pick';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { startMusic } from './ui/music';
@@ -74,6 +75,9 @@ const input = createFlightInput(canvas, {
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
+// ?biome=city (#216) flies the fighter inside Macross City instead: no intro,
+// no mission, the city's own collision. The default is the space run.
+const biome = pickBiome(location.search);
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(location.search);
 const engineSound = createEngineAudio(location.search);
@@ -111,25 +115,37 @@ try {
 } catch (error) {
 	failLoad(NO_WEBGL, error);
 }
-const game = await createScene(engine, overlay?.progress).catch((error: unknown) =>
+const game = await createScene(engine, overlay?.progress, { biome }).catch((error: unknown) =>
 	failLoad('Flight models could not load. Reload to retry.', error)
 );
+const grazeTuning = { ...defaultGrazeTuning };
+// The city's code is its own chunk, fetched only here (render/city/biome.ts).
+const city =
+	biome === 'city'
+		? await import('./render/city/biome')
+				.then(({ loadCityBiome }) =>
+					loadCityBiome(game.scene, location.search, { lowPower: isLowPower(), graze: grazeTuning })
+				)
+				.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
+		: null;
 loading.remove();
 overlay?.ready();
-const grazeTuning = { ...defaultGrazeTuning };
 const rules: RunRules = {
 	fly: createArcadeModel(flightTuning),
-	hull: {
-		sealed: createGraze(sdf1SealedProxies, grazeTuning),
-		open: createGraze(sdf1Proxies, grazeTuning)
-	},
+	hull: city
+		? { sealed: city.graze, open: city.graze }
+		: {
+				sealed: createGraze(sdf1SealedProxies, grazeTuning),
+				open: createGraze(sdf1Proxies, grazeTuning)
+			},
 	flight: flightTuning,
 	graze: grazeTuning,
-	mission: { ...defaultMissionTuning },
+	// In the city the mission never leaves free flight: no intruder, no breach.
+	mission: { ...defaultMissionTuning, ...(city ? { freeFlightSeconds: Infinity } : {}) },
 	// ?run=<metres> moves the start along the Prometheus deck (#93).
 	intro: intro ? pickIntroTuning(location.search) : null,
 	// ?at=breach starts ?intro=0 in front of the breach, to look at the hull (#144).
-	spawn: pickSpawn(location.search)
+	spawn: city ? city.spawn : pickSpawn(location.search)
 };
 const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,

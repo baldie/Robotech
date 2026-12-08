@@ -38,11 +38,14 @@
 			<noscript><p class="intro-prompt">Turn on JavaScript to fly.</p></noscript>
 		</section>
 		<script>
-			// ?intro=0 skips the title: clear it before the first paint. Mirrors
-			// introEnabled() in src/core/intro/launch.ts (index.test.ts holds them together).
+			// ?intro=0 skips the title, and so does ?biome=city: clear it before the
+			// first paint. Mirrors introEnabled() in src/core/intro/launch.ts
+			// (index.test.ts holds them together).
 			(function () {
-				var raw = (new URLSearchParams(location.search).get('intro') || '').trim().toLowerCase();
-				if (raw !== '0' && raw !== 'off' && raw !== 'false') return;
+				var query = new URLSearchParams(location.search);
+				var raw = (query.get('intro') || '').trim().toLowerCase();
+				var city = (query.get('biome') || '').trim().toLowerCase() === 'city';
+				if (!city && raw !== '0' && raw !== 'off' && raw !== 'false') return;
 				document.body.removeAttribute('data-intro');
 				var title = document.getElementById('intro');
 				if (title) title.remove();

@@ -16,15 +16,18 @@ import { CHASE_BOOM, type ChaseView } from '../camera/chase';
 import type { FlightState } from '../flight/model';
 import { EPSILON_MS, smoothstep, type Quat, type Vec3 } from '../math';
 import { shipLength } from '../sdf1';
+import { pickBiome } from '../city/pick';
 
 export type IntroPhase = 'title' | 'deck' | 'launch' | 'flight';
 
 /**
  * Beats 1-3 open every run (#65, verdict A; Decisions/0010). `?intro=0` (or
  * `off`/`false`) skips straight to free flight: the fast reload for debugging
- * flight, which constitution §7 keeps cheap.
+ * flight, which constitution §7 keeps cheap. `?biome=city` (#216) has no
+ * intro either: the fighter starts inside Macross City.
  */
 export function introEnabled(search: string): boolean {
+	if (pickBiome(search) === 'city') return false;
 	const raw = new URLSearchParams(search).get('intro')?.trim().toLowerCase();
 	return raw !== '0' && raw !== 'off' && raw !== 'false';
 }

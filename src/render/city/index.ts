@@ -1,0 +1,258 @@
+// Macross City (#216): the shell the interior biome stands on, drawn from a
+// seeded layout (core/city/layout) as a dozen merged tiles in one cel shader,
+// the hold around it, lane paint, shop lettering and the window wall's glass.
+// Loaded only for `?biome=city` (main.ts imports this module on demand), so
+// the space boot path never pays for it.
+//
+// The window wall is a gap in the hold with a faint pane over it: the sky,
+// Earth and the battle draw in the backdrop group before the world
+// (render/groups.ts), so through the glass the fight goes on, unchanged.
+import { Constants } from '@babylonjs/core/Engines/constants';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
+import { Color3, Vector3 } from '@babylonjs/core/Maths/math';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import type { Scene } from '@babylonjs/core/scene';
+import { CITY, SIGN_LABELS, WHITE_DRAGON, type CityLayout } from '../../core/city/layout';
+import { WORLD_GROUP } from '../groups';
+import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
+import { Geo, rgb } from './geometry';
+import { CITY_FRAGMENT, CITY_VERTEX, GLASS_FRAGMENT, SIGN_FRAGMENT, SIMPLE_VERTEX } from './shader';
+import type { CityLook } from './looks';
+
+export interface CityView {
+	readonly meshes: readonly Mesh[];
+	/** What the city costs: triangles and meshes (one draw call each when in view). */
+	readonly stats: { readonly triangles: number; readonly meshes: number };
+}
+
+export interface CityOptions {
+	readonly lowPower: boolean;
+	readonly look: CityLook;
+}
+
+const uniforms = [
+	'world',
+	'viewProjection',
+	'eye',
+	'key',
+	'haze',
+	'hazeRange',
+	'ink',
+	'bands',
+	'glassTint',
+	'curtainTint'
+];
+
+function cityMaterial(scene: Scene, name: string, look: CityLook): ShaderMaterial {
+	const m = new ShaderMaterial(
+		name,
+		scene,
+		{ vertexSource: CITY_VERTEX, fragmentSource: CITY_FRAGMENT },
+		{ attributes: ['position', 'normal', 'color', 'uv', 'uv2', 'face'], uniforms }
+	);
+	m.setVector3('key', new Vector3(...look.key).normalize());
+	m.setVector3('haze', new Vector3(...look.haze));
+	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
+	m.setVector3('ink', new Vector3(look.ink, look.inkWidth, look.inkFade));
+	m.setVector3('bands', new Vector3(...look.bands));
+	m.setVector3('glassTint', new Vector3(...look.glass));
+	m.setVector3('curtainTint', new Vector3(...look.curtain));
+	return m;
+}
+
+function toMesh(geo: Geo, name: string, scene: Scene): Mesh {
+	const mesh = new Mesh(name, scene);
+	const data = new VertexData();
+	data.positions = geo.positions;
+	data.normals = geo.normals;
+	data.colors = geo.colors;
+	data.uvs = geo.uvs;
+	data.uvs2 = geo.uv2s;
+	data.indices = geo.indices;
+	data.applyToMesh(mesh, false);
+	if (geo.faces.length) mesh.setVerticesData('face', geo.faces, false, 4);
+	mesh.renderingGroupId = WORLD_GROUP;
+	mesh.isPickable = false;
+	mesh.freezeWorldMatrix();
+	mesh.doNotSyncBoundingInfo = true;
+	return mesh;
+}
+
+export function createCity(
+	scene: Scene,
+	layout: CityLayout,
+	{ lowPower, look }: CityOptions
+): CityView {
+	const geometry = buildCity(layout, { lowPower, palette: look.palette });
+	const material = cityMaterial(scene, 'City', look);
+	const paint = cityMaterial(scene, 'City paint', look);
+	// Lane paint lies on the road: pulled forward in depth instead of lifted off it.
+	paint.zOffset = -2;
+	// Daylight for the PBR fighter, which the space lights leave dark in here.
+	const daylight = new HemisphericLight('City daylight', new Vector3(0.2, 1, 0.1), scene);
+	daylight.intensity = look.daylight;
+	daylight.diffuse = new Color3(1, 0.98, 0.94);
+	daylight.groundColor = new Color3(0.45, 0.47, 0.5);
+	daylight.specular = Color3.Black();
+	const meshes: Mesh[] = [];
+	geometry.tiles.forEach((tile, i) => {
+		if (!tile.indices.length) return;
+		const mesh = toMesh(tile, `City tile ${i}`, scene);
+		mesh.material = material;
+		meshes.push(mesh);
+	});
+	const hold = toMesh(geometry.hold, 'City hold', scene);
+	hold.material = material;
+	// The hold encloses the camera: never culled.
+	hold.alwaysSelectAsActiveMesh = true;
+	meshes.push(hold);
+	const lanes = toMesh(geometry.markings, 'City lanes', scene);
+	lanes.material = paint;
+	meshes.push(lanes);
+
+	meshes.push(windowGlass(scene, layout, look));
+	const signs = signMesh(scene, geometry.signs, look);
+	if (signs) meshes.push(signs);
+
+	const signMaterial = (signs?.material as ShaderMaterial | undefined) ?? null;
+	// The eye uniform follows the camera, for the ink's fade and the haze.
+	const eye = new Vector3();
+	scene.onBeforeRenderObservable.add(() => {
+		const camera = scene.activeCamera;
+		if (!camera) return;
+		eye.copyFrom(camera.globalPosition);
+		material.setVector3('eye', eye);
+		paint.setVector3('eye', eye);
+		signMaterial?.setVector3('eye', eye);
+	});
+
+	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
+	return { meshes, stats: { triangles, meshes: meshes.length } };
+}
+
+function windowGlass(scene: Scene, layout: CityLayout, look: CityLook): Mesh {
+	const g = new Geo();
+	const ww = layout.windowWall;
+	const x = ww.x - 3;
+	// Faces the city (-x).
+	g.quad(
+		[x, ww.sill, CITY.z1],
+		[x, ww.sill, CITY.z0],
+		[x, CITY.ceiling, CITY.z0],
+		[x, CITY.ceiling, CITY.z1],
+		{
+			color: [1, 1, 1],
+			pattern: 0
+		}
+	);
+	const mesh = toMesh(g, 'City window glass', scene);
+	const m = new ShaderMaterial(
+		'City window glass',
+		scene,
+		{ vertexSource: SIMPLE_VERTEX, fragmentSource: GLASS_FRAGMENT },
+		{
+			attributes: ['position', 'uv', 'color'],
+			uniforms: ['world', 'viewProjection', 'tint', 'alpha'],
+			needAlphaBlending: true
+		}
+	);
+	m.setVector3('tint', new Vector3(...look.windowTint));
+	m.setFloat('alpha', look.windowAlpha);
+	m.alphaMode = Constants.ALPHA_COMBINE;
+	m.backFaceCulling = false;
+	mesh.material = m;
+	mesh.alwaysSelectAsActiveMesh = true;
+	return mesh;
+}
+
+/** Atlas cells: one label each, white letters on clear. */
+const ATLAS_W = 1024;
+const ATLAS_H = 512;
+const CELL_W = 256;
+const CELL_H = 64;
+const LABELS: readonly string[] = [...SIGN_LABELS, WHITE_DRAGON];
+
+function signAtlas(scene: Scene): DynamicTexture {
+	const texture = new DynamicTexture(
+		'City signs',
+		{ width: ATLAS_W, height: ATLAS_H },
+		scene,
+		true
+	);
+	const ctx = texture.getContext() as unknown as CanvasRenderingContext2D;
+	ctx.clearRect(0, 0, ATLAS_W, ATLAS_H);
+	ctx.fillStyle = '#ffffff';
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	LABELS.forEach((label, i) => {
+		const cx = (i % 4) * CELL_W + CELL_W / 2;
+		const cy = Math.floor(i / 4) * CELL_H + CELL_H / 2;
+		let size = 46;
+		ctx.font = `bold ${size}px "Trebuchet MS", "Arial Rounded MT Bold", sans-serif`;
+		const fit = (CELL_W - 20) / Math.max(1, ctx.measureText(label).width);
+		if (fit < 1) {
+			size = Math.floor(size * fit);
+			ctx.font = `bold ${size}px "Trebuchet MS", "Arial Rounded MT Bold", sans-serif`;
+		}
+		ctx.fillText(label, cx, cy + 2);
+	});
+	texture.update(true);
+	texture.hasAlpha = true;
+	return texture;
+}
+
+function signMesh(scene: Scene, signs: CityLayout['signs'], look: CityLook): Mesh | null {
+	if (!signs.length) return null;
+	const g = new Geo();
+	for (const s of signs) {
+		const i = LABELS.indexOf(s.label);
+		if (i < 0) continue;
+		const u0 = ((i % 4) * CELL_W) / ATLAS_W;
+		const u1 = u0 + CELL_W / ATLAS_W;
+		// DynamicTexture is flipped: row 0 is the top of the canvas.
+		const v1 = 1 - (Math.floor(i / 4) * CELL_H) / ATLAS_H;
+		const v0 = v1 - CELL_H / ATLAS_H;
+		// Lettering fills the board's width at the cell's 4:1, centred.
+		const w = s.width * 0.92;
+		const h = Math.min(s.height * 0.9, w / 4);
+		const z = SIGN_DEPTH + 0.06;
+		const y = s.height / 2;
+		g.place = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, size: 1 };
+		g.quad(
+			[w / 2, y - h / 2, z],
+			[-w / 2, y - h / 2, z],
+			[-w / 2, y + h / 2, z],
+			[w / 2, y + h / 2, z],
+			{
+				color: rgb(SIGN_INKS[s.style] ?? '#ffffff'),
+				pattern: 0
+			},
+			[
+				[u0, v0],
+				[u1, v0],
+				[u1, v1],
+				[u0, v1]
+			]
+		);
+	}
+	const mesh = toMesh(g, 'City signs', scene);
+	const m = new ShaderMaterial(
+		'City signs',
+		scene,
+		{ vertexSource: SIMPLE_VERTEX, fragmentSource: SIGN_FRAGMENT },
+		{
+			attributes: ['position', 'uv', 'color'],
+			uniforms: ['world', 'viewProjection', 'eye', 'haze', 'hazeRange'],
+			samplers: ['atlas']
+		}
+	);
+	m.setTexture('atlas', signAtlas(scene));
+	m.setVector3('haze', new Vector3(...look.haze));
+	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
+	m.zOffset = -1;
+	mesh.material = m;
+	return mesh;
+}

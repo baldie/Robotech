@@ -41,6 +41,7 @@ import { shimmerAllowed } from '../core/exhaust/shimmer';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../core/camera/chase';
+import type { Biome } from '../core/city/pick';
 import { CRAFTS, PLAYER_CRAFT } from '../core/craft';
 import type { FlightState } from '../core/flight/model';
 import { CAMERA_NEAR, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
@@ -60,6 +61,11 @@ export interface SceneOptions {
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer or bloom. */
 	readonly lowPower?: boolean;
+	/**
+	 * `'city'` (#216, `?biome=city`): the fighter flies inside Macross City, so the
+	 * SDF-1's hull and its breach are not drawn. main.ts adds the city itself.
+	 */
+	readonly biome?: Biome;
 }
 
 class ChaseCamera extends Camera {
@@ -107,7 +113,8 @@ export async function createScene(
 	onProgress?: (fraction: number) => void,
 	{
 		search = (globalThis as { location?: { search?: string } }).location?.search ?? '',
-		lowPower = isLowPower()
+		lowPower = isLowPower(),
+		biome = 'space'
 	}: SceneOptions = {}
 ): Promise<GameScene> {
 	const scene = new Scene(engine);
@@ -129,7 +136,8 @@ export async function createScene(
 	const mission = createMissionView(scene, {
 		exhaust,
 		onMeshes: (meshes) => lighting.shade(meshes),
-		breach: pickBreach(search),
+		// Inside the city the breach is out of sight: the cheap plane, not the torn hole.
+		breach: biome === 'city' ? 'box' : pickBreach(search),
 		lowPower,
 		reducedMotion: prefersReducedMotion()
 	});
@@ -221,6 +229,8 @@ export async function createScene(
 	const hull = hullForDevice(pickHull(search), lowPower);
 	const surface = surfaceFor(hull, surfaceForDevice(pickSurface(search), lowPower));
 	applyHull(carrier.meshes, hull, surface, panelsForDevice(pickPanels(search), lowPower));
+	// The city is inside the ship: the hull is all around it, never in view.
+	if (biome === 'city') for (const mesh of carrier.meshes) mesh.setEnabled(false);
 
 	return {
 		scene,

@@ -1,0 +1,432 @@
+// Flat arrays for the city's merged meshes (#216): no Babylon here, so the
+// counts and the winding are testable in node. index.ts hands the arrays to
+// Babylon. Every face carries what the cel shader (shader.ts) needs to draw
+// its windows and ink lines without textures: its size in metres, its own
+// (u, v) in metres, the height its bottom edge stands at, and a pattern.
+
+/** What the fragment shader paints on a face. Keep in step with shader.ts. */
+export const P = {
+	plain: 0,
+	ribbon: 1,
+	grid: 2,
+	fins: 3,
+	curtain: 4,
+	panel: 5,
+	banded: 6,
+	road: 9,
+	paving: 10,
+	grass: 11,
+	plating: 12,
+	ceiling: 13,
+	roof: 14,
+	pad: 15,
+	grille: 16,
+	light: 17,
+	glass: 18,
+	foliage: 19
+} as const;
+export type Pattern = (typeof P)[keyof typeof P];
+
+export type RGB = readonly [number, number, number];
+export type V3 = readonly [number, number, number];
+
+export interface FaceStyle {
+	readonly color: RGB;
+	readonly pattern: Pattern;
+	/** Shop fronts on the bottom storey. */
+	readonly shops?: boolean;
+	/** 0-1, varies windows and glints per building. */
+	readonly seed?: number;
+	/** Outline the face's edges (default true). */
+	readonly ink?: boolean;
+}
+
+/** Which faces of a box to emit. */
+export interface BoxFaces {
+	readonly top?: boolean;
+	readonly bottom?: boolean;
+	readonly sides?: boolean;
+}
+
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const crossV = (a: V3, b: V3): V3 => [
+	a[1] * b[2] - a[2] * b[1],
+	a[2] * b[0] - a[0] * b[2],
+	a[0] * b[1] - a[1] * b[0]
+];
+const norm = (a: V3): V3 => {
+	const l = Math.hypot(a[0], a[1], a[2]) || 1;
+	return [a[0] / l, a[1] / l, a[2] / l];
+};
+
+/** A placement for a prop: local x/z turned by yaw about +y (yaw 0 keeps +z), scaled, moved. */
+export interface Place {
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly yaw: number;
+	readonly size: number;
+}
+export const IDENTITY: Place = { x: 0, y: 0, z: 0, yaw: 0, size: 1 };
+
+export class Geo {
+	readonly positions: number[] = [];
+	readonly normals: number[] = [];
+	readonly colors: number[] = [];
+	readonly uvs: number[] = [];
+	/** x: the face bottom's height in the world; y: the per-building seed. */
+	readonly uv2s: number[] = [];
+	/** Face width, height (metres), pattern, flags (1 = shops, 2 = no ink). */
+	readonly faces: number[] = [];
+	readonly indices: number[] = [];
+	place: Place = IDENTITY;
+
+	get vertexCount(): number {
+		return this.positions.length / 3;
+	}
+	get triangleCount(): number {
+		return this.indices.length / 3;
+	}
+
+	private toWorld(p: V3): V3 {
+		const { x, y, z, yaw, size } = this.place;
+		const c = Math.cos(yaw),
+			s = Math.sin(yaw);
+		const lx = p[0] * size,
+			lz = p[2] * size;
+		return [x + c * lx + s * lz, y + p[1] * size, z - s * lx + c * lz];
+	}
+	private turn(n: V3): V3 {
+		const c = Math.cos(this.place.yaw),
+			s = Math.sin(this.place.yaw);
+		return [c * n[0] + s * n[2], n[1], -s * n[0] + c * n[2]];
+	}
+
+	/**
+	 * A flat quad, corners anticlockwise seen from the side it faces. (u, v)
+	 * run along a->b and a->d, in metres; `w`, `h` are the face's size for the ink.
+	 */
+	quad(a: V3, b: V3, c: V3, d: V3, style: FaceStyle, uvs?: readonly [number, number][]) {
+		const wa = this.toWorld(a),
+			wb = this.toWorld(b),
+			wc = this.toWorld(c),
+			wd = this.toWorld(d);
+		const n = norm(crossV(sub(wd, wa), sub(wb, wa)));
+		const w = Math.hypot(...sub(wb, wa));
+		const h = Math.hypot(...sub(wd, wa));
+		const base = Math.min(wa[1], wb[1]);
+		const corner = uvs ?? [
+			[0, 0],
+			[w, 0],
+			[w, h],
+			[0, h]
+		];
+		const start = this.vertexCount;
+		[wa, wb, wc, wd].forEach((p, i) => {
+			this.push(p, n, style, corner[i]!, w, h, base);
+		});
+		this.tri(start, start + 1, start + 2);
+		this.tri(start, start + 2, start + 3);
+	}
+
+	/** A box, x/y/z ranges in local space. Side walls run u around, v up from y0. */
+	box(
+		x0: number,
+		x1: number,
+		y0: number,
+		y1: number,
+		z0: number,
+		z1: number,
+		side: FaceStyle,
+		top: FaceStyle = side,
+		faces: BoxFaces = {}
+	) {
+		const { top: t = true, bottom = false, sides = true } = faces;
+		if (sides) {
+			this.quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], side); // -z
+			this.quad([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], side); // +x
+			this.quad([x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1], side); // +z
+			this.quad([x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], side); // -x
+		}
+		if (t) this.quad([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], top);
+		if (bottom) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0], side);
+	}
+
+	/**
+	 * A box whose top drops toward one side: the slanted glass crowns of the
+	 * reference stills. `drop` lowers the top edge on `side`.
+	 */
+	wedge(
+		x0: number,
+		x1: number,
+		y0: number,
+		y1: number,
+		z0: number,
+		z1: number,
+		side: 'x0' | 'x1' | 'z0' | 'z1',
+		drop: number,
+		walls: FaceStyle,
+		roof: FaceStyle
+	) {
+		const h = (x: number, z: number) =>
+			y1 -
+			((side === 'x0' && x === x0) ||
+			(side === 'x1' && x === x1) ||
+			(side === 'z0' && z === z0) ||
+			(side === 'z1' && z === z1)
+				? drop
+				: 0);
+		const wall = (ax: number, az: number, bx: number, bz: number) => {
+			const ha = h(ax, az),
+				hb = h(bx, bz);
+			const w = Math.hypot(bx - ax, bz - az);
+			this.quad([ax, y0, az], [bx, y0, bz], [bx, hb, bz], [ax, ha, az], walls, [
+				[0, 0],
+				[w, 0],
+				[w, hb - y0],
+				[0, ha - y0]
+			]);
+		};
+		wall(x0, z0, x1, z0);
+		wall(x1, z0, x1, z1);
+		wall(x1, z1, x0, z1);
+		wall(x0, z1, x0, z0);
+		this.quad(
+			[x0, h(x0, z0), z0],
+			[x1, h(x1, z0), z0],
+			[x1, h(x1, z1), z1],
+			[x0, h(x0, z1), z1],
+			roof
+		);
+	}
+
+	/**
+	 * A box with its four upright corners cut off by `cut`: eight flat walls, each
+	 * inked, and a flat octagonal roof.
+	 */
+	chamfered(
+		x0: number,
+		x1: number,
+		y0: number,
+		y1: number,
+		z0: number,
+		z1: number,
+		cut: number,
+		wall: FaceStyle,
+		roof: FaceStyle
+	) {
+		// Clockwise seen from above, like the cylinder's ring: so each wall winds as a box's.
+		const ring: [number, number][] = [
+			[x0 + cut, z1],
+			[x1 - cut, z1],
+			[x1, z1 - cut],
+			[x1, z0 + cut],
+			[x1 - cut, z0],
+			[x0 + cut, z0],
+			[x0, z0 + cut],
+			[x0, z1 - cut]
+		];
+		for (let i = 0; i < 8; i++) {
+			const [ax, az] = ring[i]!;
+			const [bx, bz] = ring[(i + 1) % 8]!;
+			this.quad([bx, y0, bz], [ax, y0, az], [ax, y1, az], [bx, y1, bz], wall);
+		}
+		const c = this.vertexCount;
+		const up: V3 = [0, 1, 0];
+		const flat = { ...roof, ink: false };
+		const mid = this.toWorld([(x0 + x1) / 2, y1, (z0 + z1) / 2]);
+		this.push(mid, up, flat, [0, 0], 0, 0, mid[1]);
+		for (const [x, z] of ring) {
+			const p = this.toWorld([x, y1, z]);
+			this.push(p, up, flat, [p[0] - mid[0], p[2] - mid[2]], 0, 0, p[1]);
+		}
+		for (let i = 0; i < 8; i++) this.tri(c, c + 1 + ((i + 1) % 8), c + 1 + i);
+	}
+
+	/** An upright cylinder with smooth sides and a flat cap. */
+	cylinder(
+		cx: number,
+		cz: number,
+		rx: number,
+		rz: number,
+		y0: number,
+		y1: number,
+		sides: number,
+		wall: FaceStyle,
+		cap: FaceStyle | null = wall
+	) {
+		const ring: V3[] = [];
+		for (let i = 0; i <= sides; i++) {
+			const a = (i / sides) * Math.PI * 2;
+			ring.push([cx + Math.sin(a) * rx, 0, cz + Math.cos(a) * rz]);
+		}
+		const around = Math.PI * (rx + rz);
+		const height = y1 - y0;
+		const start = this.vertexCount;
+		for (let i = 0; i <= sides; i++) {
+			const p = ring[i]!;
+			const a = (i / sides) * Math.PI * 2;
+			const n = this.turn(norm([Math.sin(a) / rx, 0, Math.cos(a) / rz]));
+			const u = (i / sides) * around;
+			const low = this.toWorld([p[0], y0, p[2]]);
+			const high = this.toWorld([p[0], y1, p[2]]);
+			// Width 0: no ink down the seams of a round wall.
+			this.push(low, n, wall, [u, 0], 0, height * this.place.size, low[1]);
+			this.push(high, n, wall, [u, height * this.place.size], 0, height * this.place.size, low[1]);
+		}
+		for (let i = 0; i < sides; i++) {
+			// Same turn as the box's quads, seen from outside.
+			const a = start + i * 2,
+				b = a + 2;
+			this.tri(a, a + 1, b);
+			this.tri(a + 1, b + 1, b);
+		}
+		if (cap) {
+			const centre = this.toWorld([cx, y1, cz]);
+			const up: V3 = [0, 1, 0];
+			const c0 = this.vertexCount;
+			this.push(centre, up, { ...cap, ink: false }, [0, 0], 0, 0, centre[1]);
+			for (let i = 0; i <= sides; i++) {
+				const p = this.toWorld([ring[i]![0], y1, ring[i]![2]]);
+				this.push(p, up, { ...cap, ink: false }, [p[0] - centre[0], p[2] - centre[2]], 0, 0, p[1]);
+			}
+			for (let i = 0; i < sides; i++) this.tri(c0, c0 + 2 + i, c0 + 1 + i);
+		}
+	}
+
+	/** A pyramid on a rectangle: skylights. */
+	pyramid(
+		x0: number,
+		x1: number,
+		y0: number,
+		y1: number,
+		z0: number,
+		z1: number,
+		style: FaceStyle
+	) {
+		const apex: V3 = [(x0 + x1) / 2, y1, (z0 + z1) / 2];
+		const corners: V3[] = [
+			[x0, y0, z0],
+			[x1, y0, z0],
+			[x1, y0, z1],
+			[x0, y0, z1]
+		];
+		for (let i = 0; i < 4; i++) {
+			const a = this.toWorld(corners[i]!),
+				b = this.toWorld(corners[(i + 1) % 4]!),
+				c = this.toWorld(apex);
+			const n = norm(crossV(sub(c, a), sub(b, a)));
+			const w = Math.hypot(...sub(b, a));
+			const s = this.vertexCount;
+			const flat = { ...style, ink: false };
+			this.push(a, n, flat, [0, 0], w, 0, a[1]);
+			this.push(b, n, flat, [w, 0], w, 0, a[1]);
+			this.push(c, n, flat, [w / 2, y1 - y0], w, 0, a[1]);
+			this.tri(s, s + 1, s + 2);
+		}
+	}
+
+	/** A smooth low-poly blob (an icosahedron, optionally split once): foliage. */
+	blob(cx: number, cy: number, cz: number, r: number, ry: number, style: FaceStyle, detail = 0) {
+		const t = (1 + Math.sqrt(5)) / 2;
+		let verts: V3[] = [
+			[-1, t, 0],
+			[1, t, 0],
+			[-1, -t, 0],
+			[1, -t, 0],
+			[0, -1, t],
+			[0, 1, t],
+			[0, -1, -t],
+			[0, 1, -t],
+			[t, 0, -1],
+			[t, 0, 1],
+			[-t, 0, -1],
+			[-t, 0, 1]
+		].map((v) => norm(v as unknown as V3));
+		let tris: [number, number, number][] = [
+			[0, 11, 5],
+			[0, 5, 1],
+			[0, 1, 7],
+			[0, 7, 10],
+			[0, 10, 11],
+			[1, 5, 9],
+			[5, 11, 4],
+			[11, 10, 2],
+			[10, 7, 6],
+			[7, 1, 8],
+			[3, 9, 4],
+			[3, 4, 2],
+			[3, 2, 6],
+			[3, 6, 8],
+			[3, 8, 9],
+			[4, 9, 5],
+			[2, 4, 11],
+			[6, 2, 10],
+			[8, 6, 7],
+			[9, 8, 1]
+		];
+		for (let k = 0; k < detail; k++) {
+			const mids = new Map<string, number>();
+			const mid = (a: number, b: number) => {
+				const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+				let i = mids.get(key);
+				if (i === undefined) {
+					const p = verts[a]!,
+						q = verts[b]!;
+					i = verts.length;
+					verts = [...verts, norm([p[0] + q[0], p[1] + q[1], p[2] + q[2]])];
+					mids.set(key, i);
+				}
+				return i;
+			};
+			const next: [number, number, number][] = [];
+			for (const [a, b, c] of tris) {
+				const ab = mid(a, b),
+					bc = mid(b, c),
+					ca = mid(c, a);
+				next.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+			}
+			tris = next;
+		}
+		const start = this.vertexCount;
+		const flat = { ...style, ink: false };
+		for (const v of verts) {
+			const p = this.toWorld([cx + v[0] * r, cy + v[1] * ry, cz + v[2] * r]);
+			this.push(p, this.turn(v), flat, [v[0] * r, v[1] * ry], 0, 0, p[1]);
+		}
+		// The icosahedron above winds clockwise seen from outside: swap to match quads.
+		for (const [a, b, c] of tris) this.tri(start + a, start + c, start + b);
+	}
+
+	private push(
+		p: V3,
+		n: V3,
+		style: FaceStyle,
+		uv: readonly [number, number],
+		w: number,
+		h: number,
+		base: number
+	) {
+		this.positions.push(p[0], p[1], p[2]);
+		this.normals.push(n[0], n[1], n[2]);
+		this.colors.push(style.color[0], style.color[1], style.color[2], 1);
+		this.uvs.push(uv[0], uv[1]);
+		this.uv2s.push(base, style.seed ?? 0);
+		const flags = (style.shops ? 1 : 0) + (style.ink === false ? 2 : 0);
+		this.faces.push(w, h, style.pattern, flags);
+	}
+
+	private tri(a: number, b: number, c: number) {
+		this.indices.push(a, b, c);
+	}
+}
+
+/** '#rrggbb' to 0-1 floats. */
+export function rgb(hex: string): RGB {
+	const n = parseInt(hex.slice(1), 16);
+	return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+export function scaleRGB(c: RGB, k: number): RGB {
+	return [c[0] * k, c[1] * k, c[2] * k];
+}
