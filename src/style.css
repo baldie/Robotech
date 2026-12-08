@@ -169,22 +169,6 @@ button {
 	width: max-content;
 	max-width: calc(100% - 2rem);
 }
-/* The handover callout (#180): above the sight, clear of the craft. */
-#handover {
-	position: fixed;
-	left: 50%;
-	top: 30%;
-	transform: translate(-50%, -50%);
-	margin: 0;
-	pointer-events: none;
-	width: max-content;
-	max-width: calc(100% - 2rem);
-	display: flex;
-	align-items: center;
-	gap: var(--ui-space-4);
-	text-align: center;
-	z-index: 2;
-}
 body.ended #instruments,
 body.ended #sight,
 body.ended #reticle,
