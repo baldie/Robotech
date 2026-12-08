@@ -24,6 +24,8 @@ export const KEYS = {
 	boost: ['ShiftLeft', 'ShiftRight'],
 	/** Fighter to Guardian and back (#218): one press, beside WASD. Space stays the page's. */
 	transform: ['KeyE'],
+	/** Guardian to Battloid and back (#219, Battloid mode): beside E, the other side of W. */
+	stand: ['KeyQ'],
 	/** Opens the settings menu and closes it again (#128). */
 	menu: ['Escape'],
 	/** Fly again, once the run has ended. */
@@ -60,6 +62,8 @@ export const PAD = {
 	boost: [0],
 	/** Y transforms (#218). */
 	transform: [3],
+	/** X stands Guardian up into Battloid and back (#219), beside Y. */
+	stand: [2],
 	rollLeft: [4],
 	rollRight: [5],
 	throttleDown: [6],
@@ -129,7 +133,9 @@ export function controlRows(
 	scheme: TouchScheme,
 	invertPitch: boolean,
 	/** Guardian mode is on (#218): the transform gets a row. */
-	guardian = false
+	guardian = false,
+	/** Battloid mode is on too (#219): the stand gets a row. */
+	battloid = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const [down, up] = invertPitch
@@ -142,7 +148,17 @@ export function controlRows(
 					keys: keyOf('transform'),
 					pad: padOf('transform'),
 					touch: 'Transform button'
-				}
+				},
+				...(battloid
+					? [
+							{
+								action: 'Battloid',
+								keys: keyOf('stand'),
+								pad: padOf('stand'),
+								touch: 'Battloid button'
+							}
+						]
+					: [])
 			]
 		: [];
 	return [

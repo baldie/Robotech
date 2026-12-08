@@ -29,7 +29,7 @@ import { STEP_MS } from './loop';
 import { sdf1Proxies, sdf1SealedProxies } from './collision/sdf1';
 import { defaultGearTuning } from './gear/gear';
 import { box, type Box } from './collision/proxy';
-import { defaultGuardianTuning, stepGuardian } from './guardian/guardian';
+import { defaultBattloidTuning, defaultGuardianTuning, stepGuardian } from './guardian/guardian';
 import { SPAWN_POSITION, pickSpawn, shipPoint } from './sdf1';
 import { ARRIVAL } from './arrival/arrival';
 import { ceilingBreach } from './arrival/ceiling';
@@ -690,13 +690,18 @@ describe('Guardian mode in the run (#218)', () => {
 			gear: { tuning: { ...defaultGearTuning }, ground: { sealed: [street], open: [street] } },
 			...over
 		});
-	/** A pilot holding the stick still at half throttle, pressing transform on the steps listed. */
-	function pilot(presses: number[] = []) {
+	/**
+	 * A pilot holding the stick still at half throttle, pressing transform on
+	 * the steps listed, and stand (#219) on the `stands` steps.
+	 */
+	function pilot(presses: number[] = [], stands: number[] = [], pitch = 0) {
 		let step = 0;
+		let standStep = 0;
 		const input: RunInput = {
 			launch: () => false,
-			intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false }),
-			transform: () => presses.includes(step++)
+			intent: () => ({ pitch, yaw: 0, roll: 0, throttle: 0.5, boost: false }),
+			transform: () => presses.includes(step++),
+			stand: () => stands.includes(standStep++)
 		};
 		return input;
 	}
@@ -728,8 +733,9 @@ describe('Guardian mode in the run (#218)', () => {
 		expect(out.run.mode).toMatchObject({ form: 'guardian', progress: 1, grounded: true });
 		expect(out.run.craft.position.y).toBeCloseTo(defaultGuardianTuning.footHeight, 3);
 		expect(out.thuds).toHaveLength(1);
-		// Planted and walking at half throttle: it stomps.
-		expect(out.footfalls).toBeGreaterThan(0);
+		// Planted at half throttle with the stick centred: it stands still (#296).
+		expect(out.footfalls).toBe(0);
+		expect(Math.abs(out.run.craft.speed)).toBeLessThan(1);
 		// The gear is away while the legs are down.
 		expect(out.run.gear?.extension).toBe(0);
 		// No roll held, and none reported to the lean.
@@ -752,6 +758,37 @@ describe('Guardian mode in the run (#218)', () => {
 		expect(out.mode).toMatchObject({ form: 'fighter', progress: 0 });
 		expect(out.craft.position.y).toBeGreaterThan(30);
 		expect(out.craft.speed).toBeGreaterThanOrEqual(r.flight.minSpeed);
+	});
+
+	it('walks on the stick and stomps (#296: only on the stick)', () => {
+		const r = guardianRules();
+		const landed = fly(createRun(r, 'deck'), pilot([0]), 60 * 4, r).run;
+		const out = fly(landed, pilot([], [], -1), 60 * 2, r);
+		expect(out.footfalls).toBeGreaterThan(0);
+		expect(out.run.craft.speed).toBeGreaterThan(10);
+	});
+
+	it('ignores the stand press without Battloid (#219)', () => {
+		const r = guardianRules();
+		const landed = fly(createRun(r, 'deck'), pilot([0]), 60 * 4, r).run;
+		const out = fly(landed, pilot([], [0]), 60 * 3, r).run;
+		expect(out.mode).toMatchObject({ form: 'guardian', stand: 0 });
+	});
+
+	it('stands Guardian up into Battloid with the stand press, and back (#219)', () => {
+		const tuning = { ...defaultGuardianTuning, battloid: { ...defaultBattloidTuning } };
+		const r = guardianRules({ guardian: { tuning, ground: [street], step: stepGuardian } });
+		const landed = fly(createRun(r, 'deck'), pilot([0]), 60 * 4, r).run;
+		const up = fly(landed, pilot([], [0]), 60 * 2, r);
+		expect(up.run.mode).toMatchObject({ form: 'battloid', stand: 1, grounded: true });
+		expect(up.run.craft.position.y).toBeCloseTo(defaultBattloidTuning.footHeight, 3);
+		expect(up.thuds.filter((v) => v > defaultGuardianTuning.thudSpeed)).toEqual([]);
+		const down = fly(up.run, pilot([], [0]), 60 * 2, r).run;
+		expect(down.mode).toMatchObject({ form: 'guardian', stand: 0, grounded: true });
+		// And the transform press takes off from Battloid.
+		const off = fly(up.run, pilot([0]), 60 * 4, r).run;
+		expect(off.mode).toMatchObject({ form: 'fighter', progress: 0, stand: 0 });
+		expect(off.craft.speed).toBeGreaterThanOrEqual(r.flight.minSpeed);
 	});
 
 	it('runs the engine low on the ground and at full burner for the takeoff', () => {

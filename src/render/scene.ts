@@ -62,14 +62,15 @@ export interface GameScene {
 	/**
 	 * `thrust` is the fighter's engine demand, 0-1 (core/exhaust thrustTarget).
 	 * `gear` poses the landing gear (#229); null leaves it as modelled (`?gear=off`).
-	 * `form` is the transform (#218): 0 Fighter .. 1 Guardian, and the walk.
+	 * `form` is the transform (#218): 0 Fighter .. 1 Guardian, and the walk;
+	 * `stand`, 0 Guardian .. 1 Battloid (#219), absent without Battloid.
 	 */
 	render(
 		pose: FlightState,
 		chase: ChaseView,
 		thrust: number,
 		gear?: GearPose | null,
-		form?: { readonly progress: number; readonly gait: Gait } | null
+		form?: { readonly progress: number; readonly stand?: number; readonly gait: Gait } | null
 	): void;
 	/**
 	 * Shows or hides what only space has: the SDF-1's hull and its breach (#215).
@@ -98,8 +99,9 @@ export interface SceneOptions {
 	 */
 	readonly biome?: Biome;
 	/**
-	 * Which variant of the player's craft to load: `'guardian'` (#218,
-	 * the city) keeps its transformation. The slice otherwise.
+	 * Which variant of the player's craft to load: `'guardian'` (#218, the
+	 * city) keeps its transformation, `'battloid'` (#219) the whole of it. The
+	 * slice otherwise.
 	 */
 	readonly craftVariant?: string;
 	/**
@@ -364,7 +366,7 @@ export async function createScene(
 			// a replay out of the city (#302) passes no form, mid-transform or not.
 			if (transform && (progress > 0 || posed > 0)) {
 				const gait = form?.gait ?? AT_REST;
-				transform.pose(progress, gait);
+				transform.pose(progress, gait, form?.stand ?? 0);
 				aircraftHeading.position.y = gait.bob;
 			}
 			posed = progress;

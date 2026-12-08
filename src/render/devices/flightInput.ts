@@ -83,6 +83,8 @@ export interface FlightInputOptions {
 	invertWheel?: boolean;
 	/** Guardian mode is on (#218): E and the pad's Y transform. Otherwise both stay inert. */
 	guardian?: boolean;
+	/** Battloid mode is on too (#219): Q and the pad's X stand it up. Otherwise both stay inert. */
+	battloid?: boolean;
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
@@ -92,6 +94,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let guardian = opts.guardian ?? false;
 	const transformKey = (code: string) =>
 		guardian && (KEYS.transform as readonly string[]).includes(code);
+	const battloidOn = opts.battloid ?? false;
+	let battloid = guardian && battloidOn;
+	const standKey = (code: string) => battloid && (KEYS.stand as readonly string[]).includes(code);
 	const touchTuning = { ...defaultTouchTuning };
 	const events = new AbortController();
 	const options = { signal: events.signal };
@@ -123,6 +128,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// The transform press (#218): one per key press, pad press or button tap.
 	let transformPending = false;
 	const padTransformHeld = new Set<number>();
+	// The stand press (#219), the same way.
+	let standPending = false;
+	const padStandHeld = new Set<number>();
 
 	const flightFocused = () =>
 		!document.hidden &&
@@ -146,6 +154,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	}
 	function clear() {
 		transformPending = false;
+		standPending = false;
 		keys.clear();
 		fingers.clear();
 		center();
@@ -306,13 +315,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				event.ctrlKey ||
 				event.altKey ||
 				event.metaKey ||
-				!(FLIGHT_KEYS.has(event.code) || transformKey(event.code))
+				!(FLIGHT_KEYS.has(event.code) || transformKey(event.code) || standKey(event.code))
 			)
 				return;
 			event.preventDefault();
 			if (!event.repeat) {
 				keys.add(event.code);
 				if (transformKey(event.code)) transformPending = true;
+				if (standKey(event.code)) standPending = true;
 				useMouse();
 			}
 		},
@@ -361,6 +371,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (transform && !padTransformHeld.has(pad.index) && !awaitRelease) transformPending = true;
 			if (transform) padTransformHeld.add(pad.index);
 			else padTransformHeld.delete(pad.index);
+			const stand = battloid && PAD.stand.some((index) => pad.buttons[index]?.pressed ?? false);
+			if (stand && !padStandHeld.has(pad.index) && !awaitRelease) standPending = true;
+			if (stand) padStandHeld.add(pad.index);
+			else padStandHeld.delete(pad.index);
 			if (awaitRelease && active(commands)) blocked.add(pad.index);
 			if (!active(commands)) blocked.delete(pad.index);
 			if (blocked.has(pad.index)) continue;
@@ -463,13 +477,25 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		pressTransform() {
 			transformPending = true;
 		},
+		/** The stand press (#219), once: true at most once per press. */
+		consumeStand(): boolean {
+			const pressed = standPending;
+			standPending = false;
+			return pressed;
+		},
+		/** The on-screen Battloid button (#219). */
+		pressStand() {
+			standPending = true;
+		},
 		/**
 		 * Guardian comes and goes with the city (#302): on as an arrival enters
 		 * it, off as a replay leaves. A press left over never carries across.
 		 */
 		setGuardian(on: boolean) {
 			guardian = on;
+			battloid = on && battloidOn;
 			transformPending = false;
+			standPending = false;
 		},
 		/** Centre tilt on how the device is held now: control is handed over (#182). */
 		recentre,

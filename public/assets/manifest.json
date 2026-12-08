@@ -219,6 +219,76 @@
 	},
 	{
 		"id": "vermillion",
+		"variant": "battloid",
+		"source": "assets/source/vermillion/scene.gltf",
+		"sourceHash": "0fdb6145a3257796",
+		"outputs": [
+			"license.txt",
+			"scene.bin",
+			"scene.gltf",
+			"textures/housing2.004_0_baseColor.webp",
+			"textures/housing2.004_10_baseColor.webp",
+			"textures/housing2.004_11_baseColor.webp",
+			"textures/housing2.004_12_baseColor.webp",
+			"textures/housing2.004_13_baseColor.webp",
+			"textures/housing2.004_14_baseColor.webp",
+			"textures/housing2.004_2_baseColor.webp",
+			"textures/housing2.004_3_baseColor.webp",
+			"textures/housing2.004_4_baseColor.webp",
+			"textures/housing2.004_5_baseColor.webp",
+			"textures/housing2.004_6_baseColor.webp",
+			"textures/housing2.004_7_baseColor.webp",
+			"textures/housing2.004_9_baseColor.webp",
+			"textures/housing2.004_baseColor.webp"
+		],
+		"bytes": 2992304,
+		"sourceTriangles": 231189,
+		"triangles": 151504,
+		"primitives": 177,
+		"images": 14,
+		"settings": {
+			"targetTriangles": 90000,
+			"maxTriangles": 160000,
+			"pivot": "centre",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"mask": {
+				"housing2.004_5": 0.5,
+				"housing2.004_7": 0.5,
+				"housing2.004_10": 0.5,
+				"housing2.004_14": 0.5
+			},
+			"join": true,
+			"bakePose": true,
+			"articulate": {
+				"Gear.Nose": "Bone.gearFRONT_202",
+				"Gear.Main": "Bone.gearRear_3",
+				"GearDoor.NoseFront": "Bone.gearDOOR.FRONT_184",
+				"GearDoor.NoseL": "Bone.gearDOOR.L_192",
+				"GearDoor.NoseR": "Bone.gearDOOR.R_194",
+				"GearDoor.MainL": "Bone.GearDOORrear.L_135",
+				"GearDoor.MainR": "Bone.GearDOORrear.R_13"
+			},
+			"transform": {
+				"clip": "__ActionLegGERWALKgunner",
+				"from": 6.3,
+				"to": 15.999999999999998,
+				"step": 0.1,
+				"lead": 0.4,
+				"name": "Battloid",
+				"carry": [
+					"GearDoor.MainL",
+					"GearDoor.MainR"
+				]
+			},
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
+		"id": "vermillion",
 		"variant": "guardian",
 		"source": "assets/source/vermillion/scene.gltf",
 		"sourceHash": "0fdb6145a3257796",

@@ -26,14 +26,19 @@ import type { FlightState } from '../flight/model';
 import { heightAbove } from '../gear/gear';
 import type { InputIntent } from '../input/intent';
 import { approach, clamp, multiply, rotateVector, slerp, type Quat } from '../math';
-import type { GuardianTuning, ModeState } from './mode';
+import { tuningAt, type GuardianTuning, type ModeState } from './mode';
 
 export {
 	createMode,
+	defaultBattloidTuning,
 	defaultGuardianTuning,
 	grounded,
+	pickBattloid,
 	pickGuardian,
+	standForm,
 	toggleForm,
+	tuningAt,
+	type BattloidTuning,
 	type Form,
 	type GuardianTuning,
 	type ModeState
@@ -86,14 +91,25 @@ export function stepGuardian(
 	craft: FlightState,
 	intent: InputIntent,
 	dtMs: number,
-	t: GuardianTuning,
+	tuning: GuardianTuning,
 	world: GuardianWorld
 ): GuardianStep {
 	const dt = dtMs / 1000;
-	const rate = dt / t.transformSeconds;
-	const toGuardian = mode.form === 'guardian';
-	const progress = clamp(mode.progress + (toGuardian ? rate : -rate), 0, 1);
+	// The two unfoldings run in order: the legs come down (progress) before it
+	// stands (#219), and it crouches before the legs fold. Battloid's stand runs
+	// on its own clock.
+	const toGuardian = mode.form !== 'fighter';
+	const rate = dt / tuning.transformSeconds;
+	const standRate = tuning.battloid ? dt / tuning.battloid.transformSeconds : 1;
+	let progress = mode.progress;
+	let stand = mode.stand;
+	if (mode.form === 'battloid' && progress >= 1) stand = Math.min(1, stand + standRate);
+	else if (stand > 0) stand = Math.max(0, stand - standRate);
+	else progress = clamp(progress + (toGuardian ? rate : -rate), 0, 1);
 	const taking = !toGuardian;
+	// Guardian's numbers, Battloid's eased in as it stands.
+	const t = tuningAt(tuning, stand);
+	const was = tuningAt(tuning, mode.stand);
 
 	// Heading: both turn inputs steer; nothing rolls.
 	const turn = clamp(intent.yaw + intent.roll, -1, 1) * ((t.turnRate * Math.PI) / 180) * dt;
@@ -119,7 +135,10 @@ export function stepGuardian(
 		orientation = slerp(craft.orientation, pitchUp(flat, lift), -Math.expm1(-dt / 0.08));
 	} else {
 		const dash = intent.boost && mode.grounded;
-		const drive = clamp(intent.throttle - intent.pitch, -1, 1);
+		// The stick (W/S, the pad's and the touch stick's forward) walks it, and
+		// nothing else: the throttle is the fighter's and stays where flight
+		// left it, so it would walk on its own (#296). Let go and it stands.
+		const drive = clamp(-intent.pitch, -1, 1);
 		const target = dash ? t.dashSpeed : drive >= 0 ? drive * t.walkSpeed : drive * t.reverseSpeed;
 		speed = approach(speed, target, dtMs, mode.grounded ? t.groundResponse : t.airResponse);
 		vy -= t.gravity * dt;
@@ -131,12 +150,15 @@ export function stepGuardian(
 	}
 
 	const ahead = rotateVector(flat, { x: 0, y: 0, z: 1 });
+	// Crouching on its feet (#219): the pivot comes down with the legs, so the
+	// soles stay on the street rather than the machine dropping onto it.
+	const crouch = mode.grounded ? Math.max(0, was.footHeight - t.footHeight) : 0;
 	const moved: FlightState = {
 		orientation,
 		speed,
 		position: {
 			x: craft.position.x + ahead.x * speed * dt,
-			y: craft.position.y + vy * dt,
+			y: craft.position.y + vy * dt - crouch,
 			z: craft.position.z + ahead.z * speed * dt
 		}
 	};
@@ -158,14 +180,14 @@ export function stepGuardian(
 		vy = Math.min(vy, 0);
 	}
 	// Below the sphere, the legs: anything taller than a step stops them.
-	const soleBefore = Math.min(craft.position.y, position.y) - t.footHeight;
+	const soleBefore = Math.min(craft.position.y - was.footHeight, position.y - t.footHeight);
 	footWalls(world.ground, position, soleBefore + t.stepUp, soleBefore + t.footHeight * 2);
 
 	// The ground under the soles, found from a step's height above where they
 	// were or are, whichever is higher: a fall of more than a step's height in
 	// one step still finds the surface it passed (#295).
 	const sole = position.y - t.footHeight;
-	const from = Math.max(sole, craft.position.y - t.footHeight);
+	const from = Math.max(sole, craft.position.y - was.footHeight);
 	const probe = { x: position.x, y: from + t.stepUp, z: position.z };
 	const top = probe.y - heightAbove(world.ground, probe);
 	let isGrounded = false;
@@ -189,6 +211,7 @@ export function stepGuardian(
 		mode: {
 			form: mode.form,
 			progress,
+			stand,
 			vy,
 			grounded: isGrounded,
 			stride,
@@ -256,8 +279,9 @@ export interface Gait {
  * stride, legs at full spread and the body at its lowest; mid-stride the legs
  * pass and the body rides highest.
  */
-export function gait(mode: ModeState, t: GuardianTuning): Gait {
+export function gait(mode: ModeState, tuning: GuardianTuning): Gait {
 	if (mode.gait === 0) return { right: 0, left: 0, bob: 0 };
+	const t = tuningAt(tuning, mode.stand);
 	const phase = Math.PI * mode.stride;
 	const right = t.swing * mode.gait * Math.cos(phase);
 	return {

@@ -13,13 +13,16 @@ export function controlsHint(
 	/** Tilt was wanted but motion is refused or missing (#182). */
 	tiltUnavailable = false,
 	/** Guardian mode is on (#218): name the transform. Touch has its button. */
-	guardian = false
+	guardian = false,
+	/** Battloid mode is on too (#219): name the stand. */
+	battloid = false
 ): string {
+	const stand = (key: string) => (guardian && battloid ? ` · ${key} Battloid` : '');
 	if (device === 'gamepad')
-		return `Left stick steer · ${padOf('rollLeft')}/${padOf('rollRight')} roll · ${padOf('throttleDown')}/${padOf('throttleUp')} throttle · ${padOf('boost')} boost${guardian ? ` · ${padOf('transform')} transform` : ''}`;
+		return `Left stick steer · ${padOf('rollLeft')}/${padOf('rollRight')} roll · ${padOf('throttleDown')}/${padOf('throttleUp')} throttle · ${padOf('boost')} boost${guardian ? ` · ${padOf('transform')} transform` : ''}${stand(padOf('stand'))}`;
 	if (device === 'touch')
 		return scheme === 'tilt'
 			? 'Tilt to steer · hold to boost · two fingers brake'
 			: `${tiltUnavailable ? 'Motion off: drag' : 'Drag'} to steer · second finger up/down throttle`;
-	return `Mouse turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} pitch · ${keyOf('rollLeft')}/${keyOf('rollRight')} roll · Wheel throttle · ${keyOf('boost')} boost${guardian ? ` · ${keyOf('transform')} transform` : ''}`;
+	return `Mouse turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} pitch · ${keyOf('rollLeft')}/${keyOf('rollRight')} roll · Wheel throttle · ${keyOf('boost')} boost${guardian ? ` · ${keyOf('transform')} transform` : ''}${stand(keyOf('stand'))}`;
 }

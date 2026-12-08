@@ -69,6 +69,7 @@ still get cards.
 - **[#42](https://github.com/baldie/Robotech/issues/42) Hero VF-1 detail: A, keep today's level (147k triangles).** Matched the recommendation. No note. (Before the lock Action; title from the card body.)
   *Rule (agent inference):* detail nobody can see in flight is not worth frame time on a friend's device.
 - *Guess, not yet seen by David* (#243, Macross City round two). One elevated highway per city: a 14 m deck, its top at 27 m (a fighter flying the street at 16 m and a Guardian both pass under), in through the hold's far wall over a side street, a 70 m curve over a cleared corner block, then across the boulevard to a long wall, on T-headed pylons about every 46 m. Signal gantries over the boulevard, one on each approach to every crossing, the beam at 24 m: about twice a real one, as the streets are. Corner lobbies on about one square corner lot in eight: a two-storey 16-sided glass drum with the block standing over it. Roofs: domes on about a third of round towers and one roof in twelve otherwise, an "H" in every helipad ring, and billboards on legs on about one roof in eight (invented names only). Cars: six wedges in ten, a long low sedan in four, a van in six of the rest. All in `src/core/city/layout.ts`.
+- *Guess, not yet seen by David* ([#219](https://github.com/baldie/Robotech/issues/219), Options > Experimental > Battloid mode, off by default). Battloid is the source rig's own clip past Guardian: it stands up in 1.3 s, gun pod in the right hand, wings folded on the back, about 14 m tall. The camera sits over its right shoulder, about head height, 19 m back and 5.5 m to the side, aimed down the street, so the robot stands to the left of the view rather than filling it with its backpack. In `BATTLOID_SEAT`, `src/core/guardian/view.ts`.
 
 ## ui
 
@@ -141,6 +142,8 @@ still get cards.
   *Rule (agent inference):* the world turns; the fighter only leans a little.
 - **[#65](https://github.com/baldie/Robotech/issues/65) Opening: A, Ship the intro as the default opening.** Matched the recommendation. No note.
   *Rule (agent inference):* a few seconds of awe before control are worth it; do not add a skip before it has been judged in play.
+
+- *Guess, not yet seen by David* ([#219](https://github.com/baldie/Robotech/issues/219), Battloid mode). Taller, slower, heavier than Guardian: 15 m/s walk (Guardian 26), 7 m/s back, 95°/s turn (Guardian 80: agile on its feet), 0.6 s to reach speed, about 1.6 footfalls a second on a 6.5 m stride, each a harder jolt than Guardian's (shake 0.55, sound 0.5). Boost skates it at 40 m/s. It steps up 1.6 m kerbs. In `defaultBattloidTuning`, `src/core/guardian/mode.ts`.
 
 ## uncategorised
 

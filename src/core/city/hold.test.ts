@@ -4,7 +4,7 @@ import { createShield, defaultShieldTuning } from '../collision/shield';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultGravity } from '../flight/gravity';
 import { defaultTuning } from '../flight/model';
-import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
+import { defaultBattloidTuning, defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import type { InputIntent } from '../input/intent';
 import { defaultIntroTuning } from '../intro/launch';
 import { defaultMissionTuning, lookRotation } from '../mission/sequencer';
@@ -229,5 +229,62 @@ describe('the hold is sealed (#295)', () => {
 		expect(step.contact).toBeNull();
 		expect(step.hit).toBeNull();
 		expect(step.run.shield).toEqual(createShield());
+	});
+});
+
+describe('the hold holds Battloid too (#219, on the same swept probe)', () => {
+	const battloid = (over: Partial<RunRules> = {}) =>
+		cityRules({
+			guardian: {
+				tuning: { ...defaultGuardianTuning, battloid: { ...defaultBattloidTuning } },
+				ground: proxies,
+				step: stepGuardian
+			},
+			...over
+		});
+	/** Holding `intent`, pressing stand (Q) on the steps listed. */
+	const standing = (intent: InputIntent, stands: number[], presses: number[] = []): RunInput => {
+		let step = 0;
+		let standStep = 0;
+		return {
+			launch: () => false,
+			intent: () => intent,
+			transform: () => presses.includes(step++),
+			stand: () => stands.includes(standStep++)
+		};
+	};
+
+	it('stands up out of a full-boost dive, whenever the press: it lands on the street in Battloid', () => {
+		const r = battloid({
+			intro: null,
+			spawn: pose({ x: -900, y: 300, z: boulevard }, { x: 0.15, y: -1, z: 0 })
+		});
+		for (let press = 30; press < 58; press += 3) {
+			const run = within(start(r), standing(boost(0), [press]), r, 60 * 4);
+			expect(run.mode, `press at step ${press}`).toMatchObject({
+				form: 'battloid',
+				grounded: true
+			});
+			expect(run.craft.position.y).toBeCloseTo(defaultBattloidTuning.footHeight, 3);
+		}
+	});
+
+	for (const [name, nose] of [
+		['far wall', { x: -1, y: 0, z: 0 }],
+		['side wall', { x: 0, y: 0, z: 1 }]
+	] as const) {
+		it(`holds a Battloid hovering at a dash into the ${name}`, () => {
+			const r = battloid({ intro: null, spawn: pose({ x: 0, y: roof - 40, z: 0 }, nose) });
+			within(start(r), standing(boost(0), [0]), r, 60 * 40);
+		});
+	}
+
+	it('holds a Battloid taking off into the ceiling', () => {
+		const r = battloid({
+			intro: null,
+			spawn: pose({ x: -900, y: roof - 20, z: boulevard }, { x: 1, y: 0, z: 0 })
+		});
+		const climb: InputIntent = { pitch: -1, yaw: 0, roll: 0, throttle: 1, boost: true };
+		within(start(r), standing(climb, [0], [60]), r, 60 * 8);
 	});
 });

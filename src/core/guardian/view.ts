@@ -12,7 +12,18 @@ import type { GuardianTuning } from './guardian';
  * flight's chase boom (32 m back, 8 up), so the machine is big in a small
  * street, and aimed down the street past it rather than at its back. Taste call.
  */
-export const STREET_SEAT = { back: 22, up: 6.5, aimAhead: 12, aimUp: 2.5 } as const;
+export const STREET_SEAT = { back: 22, up: 6.5, aimAhead: 12, aimUp: 2.5, side: 0 } as const;
+
+/**
+ * Battloid's seat (#219): over the standing robot's right shoulder, at about
+ * its head (the pivot is 11.4 m up, the head about 2.5 m over it), aimed down
+ * the street ahead rather than at its back, so the street is at eye level, the
+ * buildings tower, and the robot stands to one side of the view, its head and
+ * gun arm in silhouette rather than a wall of backpack. The gun pod is in the
+ * right hand, so the shoulder is where the gun (#220) will want the eye.
+ * Taste call (silhouettes, ship-and-log).
+ */
+export const BATTLOID_SEAT = { back: 19, up: 3, aimAhead: 30, aimUp: -2, side: 5.5 } as const;
 
 const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => ({
 	x: a.x + (b.x - a.x) * t,
@@ -22,25 +33,43 @@ const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => ({
 
 /**
  * The chase view, eased toward the street seat as the transform runs (0 the
- * flight chase, 1 Guardian). In Guardian the craft is level, so its own
+ * flight chase, 1 Guardian), and on to Battloid's as it stands (`stand`, 0
+ * Guardian .. 1 Battloid, #219). In Guardian the craft is level, so its own
  * forward is the street's.
  */
-export function streetView(chase: ChaseView, pose: FlightState, progress: number): ChaseView {
+export function streetView(
+	chase: ChaseView,
+	pose: FlightState,
+	progress: number,
+	stand = 0
+): ChaseView {
 	const t = smoothstep(0, 1, progress);
 	if (t === 0) return chase;
+	const k = smoothstep(0, 1, stand);
+	const mix = (key: keyof typeof STREET_SEAT) =>
+		STREET_SEAT[key] + (BATTLOID_SEAT[key] - STREET_SEAT[key]) * k;
+	const seat = {
+		back: mix('back'),
+		up: mix('up'),
+		aimAhead: mix('aimAhead'),
+		aimUp: mix('aimUp'),
+		side: mix('side')
+	};
 	const f = rotateVector(pose.orientation, { x: 0, y: 0, z: 1 });
 	const flat = Math.hypot(f.x, f.z) || 1;
 	const ahead = { x: f.x / flat, y: 0, z: f.z / flat };
+	// To the machine's right, as seen from behind it.
+	const right = { x: ahead.z, z: -ahead.x };
 	const p = pose.position;
 	const eye = {
-		x: p.x - ahead.x * STREET_SEAT.back,
-		y: p.y + STREET_SEAT.up,
-		z: p.z - ahead.z * STREET_SEAT.back
+		x: p.x - ahead.x * seat.back + right.x * seat.side,
+		y: p.y + seat.up,
+		z: p.z - ahead.z * seat.back + right.z * seat.side
 	};
 	const target = {
-		x: p.x + ahead.x * STREET_SEAT.aimAhead,
-		y: p.y + STREET_SEAT.aimUp,
-		z: p.z + ahead.z * STREET_SEAT.aimAhead
+		x: p.x + ahead.x * seat.aimAhead + right.x * seat.side,
+		y: p.y + seat.aimUp,
+		z: p.z + ahead.z * seat.aimAhead + right.z * seat.side
 	};
 	return {
 		...chase,
@@ -57,6 +86,19 @@ export interface Thud {
 
 /** Each footfall while it walks. Taste call. */
 export const footfallThud: Thud = { shake: 0.35, sound: 0.35 };
+
+/** Battloid's footfall (#219): the whole weight on one foot. Taste call. */
+export const battloidFootfallThud: Thud = { shake: 0.55, sound: 0.5 };
+
+/** The footfall at `stand` (0 Guardian .. 1 Battloid). */
+export function footfallThudAt(stand: number): Thud {
+	if (stand <= 0) return footfallThud;
+	const k = Math.min(1, stand);
+	return {
+		shake: footfallThud.shake + (battloidFootfallThud.shake - footfallThud.shake) * k,
+		sound: footfallThud.sound + (battloidFootfallThud.sound - footfallThud.sound) * k
+	};
+}
 
 /**
  * A landing at `speed` m/s down: nothing below the tuning's thudSpeed (a step
