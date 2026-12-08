@@ -27,6 +27,7 @@ import { applyHull } from './hull';
 import { pickCanopy, tuneCanopy } from './canopy';
 import { hullForDevice, pickHull } from './hull/looks';
 import { pickSurface, surfaceFor, surfaceForDevice } from './hull/surfaces';
+import { panelsForDevice, pickPanels } from './hull/panels';
 import { pickLighting, pickShadows } from './lighting/looks';
 import { createExhaust } from './exhaust';
 import { createShimmer } from './exhaust/shimmer';
@@ -200,10 +201,11 @@ export async function createScene(
 		}
 	}
 	// Seams, plate tone and crisp paint (#144; `?hull=off` for the bare hull),
-	// varied by part: flight deck, panelled sides (#183; `?surface=off` for uniform).
+	// varied by part: flight deck, panelled sides (#183; `?surface=off` for uniform),
+	// the sides, tower and booms cut into machined panels (#207; `?panels=old` for #183's).
 	const hull = hullForDevice(pickHull(search), lowPower);
 	const surface = surfaceFor(hull, surfaceForDevice(pickSurface(search), lowPower));
-	applyHull(carrier.meshes, hull, surface);
+	applyHull(carrier.meshes, hull, surface, panelsForDevice(pickPanels(search), lowPower));
 
 	return {
 		scene,
