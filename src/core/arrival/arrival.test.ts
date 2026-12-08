@@ -182,21 +182,20 @@ describe('arrivalCamera', () => {
 });
 
 describe('pickArrival', () => {
-	it('is off by default', () => {
-		expect(pickArrival('')).toBe(false);
-	});
-
-	it('comes with ?autopilot=on, the way in it follows', () => {
+	it('is on by default (#302, David’s verdict on #215)', () => {
+		expect(pickArrival('')).toBe(true);
 		expect(pickArrival('?autopilot=on')).toBe(true);
-		expect(pickArrival('?autopilot=on&arrival=off')).toBe(false);
-	});
-
-	it('?arrival=on turns it on by itself', () => {
-		expect(pickArrival('?arrival=on')).toBe(true);
-	});
-
-	it('comes with ?scent=on (#226), unless ?arrival=off', () => {
 		expect(pickArrival('?scent=on')).toBe(true);
-		expect(pickArrival('?scent=on&arrival=off')).toBe(false);
+	});
+
+	it('?arrival=off asks for #200’s cut to black; so does ?autopilot=off', () => {
+		expect(pickArrival('?arrival=off')).toBe(false);
+		expect(pickArrival('?autopilot=on&arrival=off')).toBe(false);
+		expect(pickArrival('?autopilot=off')).toBe(false);
+	});
+
+	it('?arrival=on turns it on whatever the autopilot word says', () => {
+		expect(pickArrival('?arrival=on')).toBe(true);
+		expect(pickArrival('?autopilot=off&arrival=on')).toBe(true);
 	});
 });

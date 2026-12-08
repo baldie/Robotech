@@ -11,7 +11,7 @@
  * Guardian and back (guardian/guardian): from the press until it is a fighter
  * at rest again, that steps the craft instead of the flight model.
  *
- * With `?autopilot=on` (#200) the entry phase can take control back: in the
+ * With the autopilot (#200, on by default since #302) the entry phase can take control back: in the
  * cone in front of the open breach the craft flies itself in
  * (mission/autopilot), and once it is through the doors close behind it
  * (mission/doors) before the cut to black.
@@ -112,11 +112,11 @@ export interface RunRules {
 		readonly tuning: GearTuning;
 		readonly ground: { readonly sealed: readonly Box[]; readonly open: readonly Box[] };
 	} | null;
-	/** The handoff into the hull and the doors (#200, `?autopilot=on`); absent or null for today's ending. */
+	/** The handoff into the hull and the doors (#200, on by default since #302); absent or null for #200's old ending. */
 	readonly autopilot?: AutopilotTuning | null;
 	/** `?mission=entry` starts with the breach open (sequencer pickMissionStart); free flight if absent. */
 	readonly missionStart?: MissionStart;
-	/** The tactical intruder (#192, mission/tactics); absent or null for today's chase. */
+	/** The tactical intruder (#192, mission/tactics; the default since #302); absent or null for the old route-running chase. */
 	readonly intruderAi?: IntruderAi | null;
 	/**
 	 * Guardian mode (#218, #251, in the city): its tuning and what it
@@ -133,7 +133,7 @@ export interface RunRules {
 	/** The city's torn ceiling, which a run `from: 'arrival'` comes down through (#215). */
 	readonly arrival?: CeilingBreach | null;
 	/**
-	 * The space run goes on into the city (#215, `?autopilot=on` or `?arrival=on`):
+	 * The space run goes on into the city (#215; the default since #302, `?arrival=off` for none):
 	 * after the doors the black holds for it instead of offering the replay.
 	 */
 	readonly arrives?: boolean;
