@@ -192,21 +192,23 @@ export function createMode(): ModeState {
 }
 
 /**
- * The transform press: between flying and walking. A fighter heads for
- * Guardian; Guardian or Battloid heads for the fighter (Battloid crouches into
- * Guardian on the way).
+ * The transform's tap (#218, #315): a fighter heads for Guardian; Guardian
+ * flies back to the fighter; Battloid crouches down to Guardian, one step.
  */
-export function toggleForm(mode: ModeState): ModeState {
-	return { ...mode, form: mode.form === 'fighter' ? 'guardian' : 'fighter' };
+export function tapForm(mode: ModeState): ModeState {
+	const form =
+		mode.form === 'fighter' ? 'guardian' : mode.form === 'guardian' ? 'fighter' : 'guardian';
+	return { ...mode, form };
 }
 
 /**
- * The stand press (#219): between Guardian and Battloid. Battloid crouches
- * back to Guardian; anything else heads for Battloid, a fighter through
- * Guardian. Only with Battloid on (core/run checks the tuning).
+ * The transform's hold (#315, only with Battloid on; core/run checks the
+ * tuning): a fighter or Guardian heads for Battloid, a fighter through
+ * Guardian. Held in Battloid it goes all the way back to the fighter,
+ * crouching through Guardian on the way: the hold always means the far end.
  */
-export function standForm(mode: ModeState): ModeState {
-	return { ...mode, form: mode.form === 'battloid' ? 'guardian' : 'battloid' };
+export function holdForm(mode: ModeState): ModeState {
+	return { ...mode, form: mode.form === 'battloid' ? 'fighter' : 'battloid' };
 }
 
 /** Whether this module steps the craft: anything but a fighter at rest. */

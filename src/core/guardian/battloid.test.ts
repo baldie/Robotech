@@ -18,9 +18,9 @@ import {
 	grounded,
 	heading,
 	pickBattloid,
-	standForm,
+	holdForm,
 	stepGuardian,
-	toggleForm,
+	tapForm,
 	tuningAt,
 	type GuardianTuning,
 	type GuardianWorld,
@@ -55,7 +55,7 @@ function run(mode: ModeState, craft: FlightState, intent: InputIntent, seconds: 
 	return { mode, craft, footfalls, impacts, heights };
 }
 
-const guardian = (): ModeState => ({ ...toggleForm(createMode()), progress: 1, grounded: true });
+const guardian = (): ModeState => ({ ...tapForm(createMode()), progress: 1, grounded: true });
 const battloid = (): ModeState => ({ ...guardian(), form: 'battloid', stand: 1 });
 const at = (footHeight: number): FlightState => ({
 	position: { x: 0, y: footHeight, z: 0 },
@@ -76,17 +76,17 @@ describe('the forms', () => {
 		expect(createMode()).toMatchObject({ form: 'fighter', progress: 0, stand: 0 });
 	});
 
-	it('stands Guardian up into Battloid and back with its own press', () => {
-		expect(standForm(guardian()).form).toBe('battloid');
-		expect(standForm(battloid()).form).toBe('guardian');
+	it('stands Guardian up on a hold, and crouches on a tap (#315)', () => {
+		expect(holdForm(guardian()).form).toBe('battloid');
+		expect(tapForm(battloid()).form).toBe('guardian');
 	});
 
 	it('goes from a fighter straight for Battloid, through Guardian', () => {
-		expect(standForm(createMode()).form).toBe('battloid');
+		expect(holdForm(createMode()).form).toBe('battloid');
 	});
 
-	it('takes off from Battloid with the transform press, as from Guardian', () => {
-		expect(toggleForm(battloid()).form).toBe('fighter');
+	it('goes all the way back to the fighter on a hold in Battloid (#315)', () => {
+		expect(holdForm(battloid()).form).toBe('fighter');
 	});
 
 	it('is on its feet while Battloid or standing up', () => {
@@ -98,7 +98,7 @@ describe('the forms', () => {
 describe('standing up and crouching', () => {
 	it('rises to Battloid height on the spot, without leaving the street or thudding', () => {
 		const { mode, craft, impacts } = run(
-			standForm(guardian()),
+			holdForm(guardian()),
 			at(tuning.footHeight),
 			still,
 			b.transformSeconds + 0.1
@@ -110,7 +110,7 @@ describe('standing up and crouching', () => {
 
 	it('crouches back to Guardian height, staying planted', () => {
 		const { mode, craft, impacts, heights } = run(
-			standForm(battloid()),
+			tapForm(battloid()),
 			at(b.footHeight),
 			still,
 			b.transformSeconds + 0.1
@@ -125,11 +125,11 @@ describe('standing up and crouching', () => {
 
 	it('from a fighter, unfolds into Guardian first and then stands', () => {
 		const craft = { ...at(200), speed: 60 };
-		const half = run(standForm(createMode()), craft, still, tuning.transformSeconds / 2);
+		const half = run(holdForm(createMode()), craft, still, tuning.transformSeconds / 2);
 		expect(half.mode.progress).toBeGreaterThan(0.3);
 		expect(half.mode.stand).toBe(0);
 		const done = run(
-			standForm(createMode()),
+			holdForm(createMode()),
 			craft,
 			still,
 			tuning.transformSeconds + b.transformSeconds + 0.1
@@ -138,11 +138,11 @@ describe('standing up and crouching', () => {
 	});
 
 	it('takes off from Battloid: it crouches into Guardian, then folds into a climbing fighter', () => {
-		const mid = run(toggleForm(battloid()), at(b.footHeight), still, b.transformSeconds / 2);
+		const mid = run(holdForm(battloid()), at(b.footHeight), still, b.transformSeconds / 2);
 		expect(mid.mode.progress).toBe(1);
 		expect(mid.mode.stand).toBeGreaterThan(0);
 		const done = run(
-			toggleForm(battloid()),
+			holdForm(battloid()),
 			at(b.footHeight),
 			still,
 			b.transformSeconds + tuning.transformSeconds + 0.1
@@ -205,7 +205,7 @@ describe('standing still (#296)', () => {
 
 	it('a fighter transformed at speed, with everything let go, comes to rest and stays', () => {
 		const craft = { ...at(tuning.footHeight + 2), speed: 120 };
-		const { craft: after, mode } = run(toggleForm(createMode()), craft, cruise, 8);
+		const { craft: after, mode } = run(tapForm(createMode()), craft, cruise, 8);
 		expect(mode.grounded).toBe(true);
 		expect(after.speed).toBeCloseTo(0, 2);
 		const later = run(mode, after, cruise, 2);

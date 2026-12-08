@@ -14,7 +14,7 @@ import {
 	level,
 	pickGuardian,
 	stepGuardian,
-	toggleForm,
+	tapForm,
 	type GuardianWorld,
 	type ModeState
 } from './guardian';
@@ -53,7 +53,7 @@ function run(
 	return { mode, craft, footfalls, impacts };
 }
 
-const guardian = (): ModeState => ({ ...toggleForm(createMode()), progress: 1, grounded: true });
+const guardian = (): ModeState => ({ ...tapForm(createMode()), progress: 1, grounded: true });
 const standing = (): FlightState => ({
 	position: { x: 0, y: tuning.footHeight, z: 0 },
 	orientation: east,
@@ -82,17 +82,17 @@ describe('the transform', () => {
 	it('starts in Fighter and one press heads for Guardian; another heads back', () => {
 		const mode = createMode();
 		expect(mode).toMatchObject({ form: 'fighter', progress: 0 });
-		expect(toggleForm(mode).form).toBe('guardian');
-		expect(toggleForm(toggleForm(mode)).form).toBe('fighter');
+		expect(tapForm(mode).form).toBe('guardian');
+		expect(tapForm(tapForm(mode)).form).toBe('fighter');
 	});
 
 	it('takes transformSeconds each way, and reverses mid-way from where it is', () => {
 		const craft = { ...standing(), position: { x: 0, y: 200, z: 0 }, speed: 60 };
-		const half = run(toggleForm(createMode()), craft, still, tuning.transformSeconds / 2);
+		const half = run(tapForm(createMode()), craft, still, tuning.transformSeconds / 2);
 		expect(half.mode.progress).toBeCloseTo(0.5, 1);
-		const back = run(toggleForm(half.mode), half.craft, still, tuning.transformSeconds / 4);
+		const back = run(tapForm(half.mode), half.craft, still, tuning.transformSeconds / 4);
 		expect(back.mode.progress).toBeCloseTo(0.25, 1);
-		const done = run(toggleForm(createMode()), craft, still, tuning.transformSeconds + 0.05);
+		const done = run(tapForm(createMode()), craft, still, tuning.transformSeconds + 0.05);
 		expect(done.mode.progress).toBe(1);
 	});
 });
@@ -123,7 +123,7 @@ describe('Guardian on the ground', () => {
 			orientation: { x: 0.3 / n, y: 0.5 / n, z: 0.4 / n, w: 0.7 / n },
 			speed: 80
 		};
-		const { craft: after } = run(toggleForm(createMode()), craft, still, tuning.transformSeconds);
+		const { craft: after } = run(tapForm(createMode()), craft, still, tuning.transformSeconds);
 		expect(up(after.orientation).y).toBeGreaterThan(0.999);
 	});
 
@@ -171,7 +171,7 @@ describe('Guardian on the ground', () => {
 describe('taking off', () => {
 	it('leaves the street climbing, at flying speed, by the end of the transform', () => {
 		const { mode, craft } = run(
-			toggleForm(guardian()),
+			tapForm(guardian()),
 			standing(),
 			{ ...still, throttle: 0.5 },
 			tuning.transformSeconds + 0.05
