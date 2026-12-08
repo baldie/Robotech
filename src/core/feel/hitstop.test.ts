@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { hitStrength } from '../collision/shield';
+import {
+	createHitStop,
+	defaultHitStopTuning,
+	hitStopFlash,
+	hitStopFrozen,
+	isHardHit,
+	pickHitStop,
+	startHitStop,
+	tickHitStop,
+	type HitStop
+} from './hitstop';
+
+const tuning = defaultHitStopTuning;
+const FRAME = 1000 / 60;
+const hard = { strength: 1 };
+const light = { strength: hitStrength(10) };
+
+/** Runs frames of `ms` and records whether each was frozen and flashed. */
+function frames(stop: HitStop, count: number, ms = FRAME) {
+	const out: { frozen: boolean; flash: boolean }[] = [];
+	for (let i = 0; i < count; i++) {
+		stop = tickHitStop(stop, ms);
+		out.push({ frozen: hitStopFrozen(stop), flash: hitStopFlash(stop) });
+	}
+	return { stop, out };
+}
+
+describe('the hard-graze threshold', () => {
+	it('is a hit strength from #284/#227, met only by a near-head-on hit', () => {
+		expect(isHardHit(hitStrength(200), tuning)).toBe(true);
+		expect(isHardHit(hitStrength(90), tuning)).toBe(true);
+		expect(isHardHit(hitStrength(80), tuning)).toBe(false);
+		// A glancing scrape (strength 0.35) never freezes.
+		expect(isHardHit(hitStrength(0), tuning)).toBe(false);
+	});
+
+	it('does not start on a light graze', () => {
+		const stop = startHitStop(createHitStop(), light, tuning, false);
+		expect(stop).toEqual(createHitStop());
+		expect(hitStopFlash(stop)).toBe(false);
+		expect(frames(stop, 1).out[0]!.frozen).toBe(false);
+	});
+
+	it('is not frozen before any hit', () => {
+		expect(frames(createHitStop(), 3).out.every((f) => !f.frozen && !f.flash)).toBe(true);
+	});
+});
+
+describe('the freeze', () => {
+	it('holds the sim about 50 ms, three frames at 60 Hz, then lets it run', () => {
+		const stop = startHitStop(createHitStop(), hard, tuning, false);
+		const { out } = frames(stop, 5);
+		expect(out.map((f) => f.frozen)).toEqual([true, true, true, false, false]);
+	});
+
+	it('keeps the same length at 120 Hz and 30 Hz', () => {
+		const stop = startHitStop(createHitStop(), hard, tuning, false);
+		const fast = frames(stop, 8, FRAME / 2).out.filter((f) => f.frozen).length;
+		expect(fast * (FRAME / 2)).toBeCloseTo(50, 0);
+		// At 30 Hz one frame is already 33 ms: one frozen frame, not two.
+		const slow = frames(stop, 4, FRAME * 2).out.filter((f) => f.frozen).length;
+		expect(slow).toBe(1);
+	});
+
+	it('is in the brief’s 50-80 ms window, counting the hit frame held on screen', () => {
+		expect(tuning.freezeMs).toBeGreaterThanOrEqual(50);
+		expect(tuning.freezeMs + FRAME).toBeLessThanOrEqual(80);
+	});
+
+	it('gives the time back as nothing: the first frame after runs at the frame’s own delta', () => {
+		// No catch-up: the frozen frames are simply not simulated, so input
+		// sampled after the freeze is acted on at once.
+		const stop = startHitStop(createHitStop(), hard, tuning, false);
+		const { stop: after } = frames(stop, 3);
+		expect(hitStopFrozen(tickHitStop(after, FRAME))).toBe(false);
+	});
+});
+
+describe('the impact frame', () => {
+	it('shows on the hit frame and the next, two frames at 60 Hz', () => {
+		const stop = startHitStop(createHitStop(), hard, tuning, false);
+		expect(hitStopFlash(stop)).toBe(true);
+		expect(frames(stop, 4).out.map((f) => f.flash)).toEqual([true, false, false, false]);
+	});
+});
+
+describe('the cooldown', () => {
+	it('allows no second freeze within 600 ms of the first, however hard', () => {
+		let stop = startHitStop(createHitStop(), hard, tuning, false);
+		stop = frames(stop, 30).stop; // 500 ms
+		const again = startHitStop(stop, hard, tuning, false);
+		expect(again).toBe(stop);
+		expect(hitStopFlash(again)).toBe(false);
+	});
+
+	it('allows the next once the cooldown has passed', () => {
+		let stop = startHitStop(createHitStop(), hard, tuning, false);
+		stop = frames(stop, 37).stop; // 616 ms
+		const again = startHitStop(stop, hard, tuning, false);
+		expect(hitStopFlash(again)).toBe(true);
+		expect(frames(again, 1).out[0]!.frozen).toBe(true);
+	});
+
+	it('is long enough that the shield’s 250 ms debounce cannot strobe it', () => {
+		expect(tuning.cooldownMs).toBeGreaterThanOrEqual(600);
+	});
+});
+
+describe('reduced motion', () => {
+	it('skips the flash and keeps a shorter freeze', () => {
+		const stop = startHitStop(createHitStop(), hard, tuning, true);
+		expect(hitStopFlash(stop)).toBe(false);
+		const { out } = frames(stop, 4);
+		expect(out.every((f) => !f.flash)).toBe(true);
+		const frozen = out.filter((f) => f.frozen).length;
+		expect(frozen).toBeGreaterThan(0);
+		expect(frozen).toBeLessThan(3);
+	});
+});
+
+describe('pickHitStop', () => {
+	it('is off unless the Experimental switch (or its debug word) says on', () => {
+		expect(pickHitStop('')).toBe(false);
+		expect(pickHitStop('?impact=off')).toBe(false);
+		expect(pickHitStop('?impact=on')).toBe(true);
+		expect(pickHitStop('?impact=ON')).toBe(true);
+	});
+});

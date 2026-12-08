@@ -396,6 +396,27 @@ nav button:focus-visible::before,
 #cut {
 	background: var(--ui-ink);
 }
+/* The ink impact frame (#263): the scene thresholded to two tones, lit
+   shapes inked black on a hot white-amber field, and brush focus lines. */
+body.impact #scene {
+	filter: grayscale(1) brightness(3) contrast(12) invert(1);
+}
+/* Multiplied as a whole: the overlay is its own stacking context, so a
+   child's blend would only see the overlay. Ink stays ink, white takes the heat. */
+#impact-frame {
+	mix-blend-mode: multiply;
+}
+#impact-frame .heat {
+	background: radial-gradient(circle at 50% 55%, #fffaf0 0 22%, #ffd27a 48%, var(--ui-amber) 85%);
+}
+/* Two uneven fans of thin wedges, so the lines don't read as a ruled pattern. */
+#impact-frame .lines {
+	background:
+		repeating-conic-gradient(from 3deg at 50% 55%, var(--ui-ink) 0 0.9deg, transparent 0.9deg 7deg),
+		repeating-conic-gradient(from 0deg at 50% 55%, var(--ui-ink) 0 0.5deg, transparent 0.5deg 11deg);
+	-webkit-mask-image: radial-gradient(circle at 50% 55%, transparent 38%, #000 80%);
+	mask-image: radial-gradient(circle at 50% 55%, transparent 38%, #000 80%);
+}
 #replay {
 	color: var(--ui-amber);
 	font-size: var(--ui-step-1);

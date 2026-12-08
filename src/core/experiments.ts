@@ -78,13 +78,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Start in Macross City instead of the space run',
 		issue: 216
 	}),
-	toggle({
-		param: 'guardian',
-		on: 'on',
-		label: 'Guardian mode',
-		about: 'In Macross City: E, the pad’s Y or Transform turns the fighter to Guardian and back',
-		issue: 218
-	}),
 	// `?at=inside`, the interior's own capture pose: `?interior=<n>` still picks a building.
 	toggle({
 		param: 'at',
@@ -123,6 +116,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		label: 'Stray salvo',
 		about: 'Space run: a stray Zentraedi missile swarm curls past your nose early in free flight',
 		issue: 262
+	}),
+	// `?impact=on` (core/feel/hitstop).
+	toggle({
+		param: 'impact',
+		on: 'on',
+		label: 'Impact frames',
+		about: 'A hard hit on the hull freezes the frame for an instant and flashes an ink frame',
+		issue: 263
 	})
 ];
 
