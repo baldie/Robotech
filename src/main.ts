@@ -46,6 +46,10 @@ import { createPadReplay } from './ui/hud/replay';
 import { introCamera, introEnabled, pickIntroTuning } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
+import { gait, pickGuardian } from './core/guardian/guardian';
+import { footfallThud, landingThud, orbit, pickSeat, streetView } from './core/guardian/view';
+import { createShake, kick, settle } from './core/collision/shake';
+import { GAME_VARIANT, GUARDIAN_VARIANT } from './render/gameAssets';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
@@ -86,6 +90,9 @@ const input = createFlightInput(canvas, {
 // ?biome=city (#216) flies the fighter inside Macross City instead: no intro,
 // no mission, the city's own collision. The default is the space run.
 const biome = pickBiome(location.search);
+// ?guardian=on (#218), city only: one press (E, the pad's Y, the Transform
+// button) turns the fighter into Guardian and back. Off by default.
+const guardianTuning = pickGuardian(location.search, biome);
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(location.search);
 const engineSound = createEngineAudio(location.search);
@@ -129,9 +136,11 @@ try {
 } catch (error) {
 	failLoad(NO_WEBGL, error);
 }
-const game = await createScene(engine, overlay?.progress, { biome }).catch((error: unknown) =>
-	failLoad('Flight models could not load. Reload to retry.', error)
-);
+const game = await createScene(engine, overlay?.progress, {
+	biome,
+	// Guardian loads the hero with its transformation kept (tools/assets, #218).
+	craftVariant: guardianTuning ? GUARDIAN_VARIANT : GAME_VARIANT
+}).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
 const grazeTuning = { ...defaultGrazeTuning };
 // The city's code is its own chunk, fetched only here (render/city/biome.ts).
 const city =
@@ -162,11 +171,27 @@ const rules: RunRules = {
 	...missionRules(biome, location.search),
 	// The landing gear comes and goes on its own (#229), over the city's boxes in
 	// the city; ?gear=off leaves it as modelled.
-	gear: gearRules(location.search, city ? city.proxies : null)
+	gear: gearRules(location.search, city ? city.proxies : null),
+	// Guardian mode (#218) stands on the city's boxes.
+	guardian: guardianTuning && city ? { tuning: guardianTuning, ground: city.proxies } : null
 };
+const transformButton = document.querySelector<HTMLButtonElement>('#transform')!;
+if (rules.guardian) {
+	transformButton.hidden = false;
+	transformButton.addEventListener('click', () => {
+		input.pressTransform();
+		// Back to the canvas, so the flight keys keep working after a click.
+		canvas.focus({ preventScroll: true });
+	});
+}
+// Guardian's thuds (#218): the landing and the footfalls jolt the camera.
+let thud = createShake();
+// ?seat=<degrees> swings the camera round the craft, to judge Guardian side on.
+const seat = rules.guardian ? pickSeat(location.search) : null;
 const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,
-	intent: () => input.sampleStep(STEP_MS)
+	intent: () => input.sampleStep(STEP_MS),
+	transform: () => input.consumeTransform()
 };
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);
 const shield = shieldStyle
@@ -187,6 +212,7 @@ const ending = createEnding(document.body);
 const padReplay = createPadReplay();
 function reset() {
 	run = createRun(rules, 'deck');
+	thud = createShake();
 	camera = null;
 	holdAt = null;
 	lean = 0;
@@ -230,6 +256,7 @@ const menu = createSettingsMenu({
 	scheme: () => input.touchScheme,
 	touch: () => isPhone() || input.device === 'touch',
 	tiltUnavailable: () => input.tiltUnavailable,
+	guardian: !!rules.guardian,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	onOpen() {
 		paused = true;
@@ -279,6 +306,17 @@ engine.runRenderLoop(() => {
 			handover.handedOver();
 		}
 		run = step.run;
+		if (step.guardian && rules.guardian) {
+			const landed =
+				step.guardian.landed === null
+					? null
+					: landingThud(step.guardian.landed, rules.guardian.tuning);
+			const hit = landed ?? (step.guardian.footfall ? footfallThud : null);
+			if (hit) {
+				thud = kick(thud, hit.shake);
+				engineSound.thud(hit.sound);
+			}
+		}
 		if (step.contact) {
 			graze.contact(step.contact);
 			const hit = shield?.contact(step.contact);
@@ -293,6 +331,10 @@ engine.runRenderLoop(() => {
 	camera =
 		(run.intro && introCamera(run.intro, rules.intro!)) ||
 		chaseCamera(pose, camera, dt, flightTuning.lag);
+	// Guardian (#218): the street seat, and its feet's jolts.
+	thud = settle(thud, dt, 0.18);
+	const street = run.mode ? shakeView(thud, streetView(camera, pose, run.mode.progress)) : camera;
+	const view = seat === null ? street : orbit(street, pose.position, seat);
 	// The autopilot flies the craft in; the chase seat stays outside to watch
 	// it go and the doors close (#200).
 	const ended = msSinceEnd(run);
@@ -315,20 +357,23 @@ engine.runRenderLoop(() => {
 	);
 	game.render(
 		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
-		graze.frame(shakeView(catapultShudder(run.intro, accumulator.carry, shudder), camera), dt),
+		graze.frame(shakeView(catapultShudder(run.intro, accumulator.carry, shudder), view), dt),
 		thrust,
-		run.gear && gearPose(run.gear.extension)
+		run.gear && gearPose(run.gear.extension),
+		run.mode &&
+			rules.guardian && { progress: run.mode.progress, gait: gait(run.mode, rules.guardian.tuning) }
 	);
 	frame();
 	marker.update(game.mission.markerTarget(run.mission));
 	ending.update(ended, input.device, run.doors);
 	instruments.update({
-		speed: run.craft.speed,
+		speed: Math.abs(run.craft.speed),
 		throttle: input.throttle,
 		device: input.device,
 		scheme: input.touchScheme,
 		tiltUnavailable: input.tiltUnavailable,
-		reticle: input.reticle
+		reticle: input.reticle,
+		guardian: !!rules.guardian
 	});
 	// The raw delta, not the game's: a paused menu still draws frames (#167).
 	fps.frame(engine.getDeltaTime());

@@ -7,6 +7,10 @@
  *   intro: title -> deck -> launch -> (flight)   on rails, no flight model
  *   mission: free-flight -> contact -> chase -> entry -> ended
  *
+ * With `?guardian=on` in the city (#218) a press transforms the craft into
+ * Guardian and back (guardian/guardian): from the press until it is a fighter
+ * at rest again, that steps the craft instead of the flight model.
+ *
  * With `?autopilot=on` (#200) the entry phase can take control back: in the
  * cone in front of the open breach the craft flies itself in
  * (mission/autopilot), and once it is through the doors close behind it
@@ -19,6 +23,14 @@ import type { Contact, Graze, GrazeTuning } from './collision/graze';
 import type { Box } from './collision/proxy';
 import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
+import {
+	createMode,
+	grounded,
+	stepGuardian,
+	toggleForm,
+	type GuardianTuning,
+	type ModeState
+} from './guardian/guardian';
 import type { FlightModel, FlightState, FlightTuning } from './flight/model';
 import type { InputIntent } from './input/intent';
 import { createIntro, stepIntro, type IntroState, type IntroTuning } from './intro/launch';
@@ -71,6 +83,11 @@ export interface RunRules {
 	readonly autopilot?: AutopilotTuning | null;
 	/** `?mission=entry` starts with the breach open (sequencer pickMissionStart); free flight if absent. */
 	readonly missionStart?: MissionStart;
+	/**
+	 * Guardian mode (#218, `?guardian=on` in the city): its tuning and what it
+	 * stands on. Absent or null: the craft is a fighter only, and the press does nothing.
+	 */
+	readonly guardian?: { readonly tuning: GuardianTuning; readonly ground: readonly Box[] } | null;
 }
 
 export interface Run {
@@ -94,6 +111,8 @@ export interface Run {
 	readonly autopilot: Autopilot | null;
 	/** Whether the ending is the doors closing (#200) rather than the flash. */
 	readonly doors: boolean;
+	/** Fighter or Guardian, and the transform between (#218); null without `?guardian=on`. */
+	readonly mode: ModeState | null;
 }
 
 /**
@@ -103,12 +122,16 @@ export interface Run {
 export interface RunInput {
 	launch(): boolean;
 	intent(): InputIntent;
+	/** The transform press (#218), consumed; absent reads as never pressed. */
+	transform?(): boolean;
 }
 
 export interface RunStep {
 	readonly run: Run;
 	/** The hull contact this step made, if any. */
 	readonly contact: Contact | null;
+	/** What Guardian's feet did this step (#218), while it steps the craft. */
+	readonly guardian?: { readonly footfall: boolean; readonly landed: number | null };
 }
 
 /** `'deck'` is the instant replay: it skips the title. */
@@ -139,7 +162,8 @@ export function createRun(rules: RunRules, from: 'title' | 'deck'): Run {
 		boost: false,
 		autopilot: null,
 		doors: !!rules.autopilot,
-		gear
+		gear,
+		mode: rules.guardian ? createMode() : null
 	};
 }
 
@@ -160,9 +184,12 @@ function nextGear(
 	gear: GearState | null,
 	craft: FlightState,
 	mission: MissionState,
-	rules: RunRules
+	rules: RunRules,
+	mode: ModeState | null = null
 ): GearState | null {
 	if (!gear || !rules.gear || !flying(mission)) return gear;
+	// Away while Guardian's legs are down (#218): it stands on its feet.
+	if (grounded(mode)) return { down: false, extension: 0 };
 	const height = heightAbove(gearGround(mission, rules.gear.ground), craft.position);
 	return stepGear(gear, craft.speed, height, STEP_MS, rules.gear.tuning);
 }
@@ -192,6 +219,36 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const live = flying(run.mission);
 	let craft = run.craft;
 	let contact: Contact | null = null;
+	// The transform press is read every step too, and only counts with the switch.
+	const press = input.transform?.() ?? false;
+	let mode = run.mode && press && live ? toggleForm(run.mode) : run.mode;
+	const guardian = rules.guardian;
+	if (guardian && mode && live && grounded(mode)) {
+		const step = stepGuardian(mode, craft, intent, STEP_MS, guardian.tuning, {
+			graze: rules.hull.sealed,
+			grazeRadius: rules.graze.radius,
+			ground: guardian.ground,
+			minSpeed: rules.flight.minSpeed
+		});
+		mode = step.mode;
+		return {
+			run: {
+				...run,
+				craftBefore: run.craft,
+				craft: step.craft,
+				missionBefore: run.mission,
+				mission: stepMission(run.mission, step.craft, STEP_MS, rules.mission),
+				// Nothing rolls under gravity, and the turn is the heading's own.
+				roll: 0,
+				yaw: 0,
+				boost: intent.boost,
+				mode,
+				gear: nextGear(run.gear, step.craft, run.mission, rules, mode)
+			},
+			contact: null,
+			guardian: { footfall: step.footfall, landed: step.landed }
+		};
+	}
 	let autopilot = run.autopilot;
 	const pilot = rules.autopilot;
 	if (pilot && !autopilot && breachOpen(run.mission) && inBreachCone(craft, SDF1_BREACH, pilot)) {
@@ -219,7 +276,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 			yaw: flown ? intent.yaw : 0,
 			boost: flown && intent.boost,
 			autopilot,
-			gear: nextGear(run.gear, craft, run.mission, rules)
+			mode,
+			gear: nextGear(run.gear, craft, run.mission, rules, mode)
 		},
 		contact
 	};
@@ -261,7 +319,14 @@ export function controlHandedOver(before: Run, after: Run): boolean {
 /** The engine demand the plumes and the engine sound follow. */
 export function runThrust(run: Run, throttle: number): number {
 	// The catapult stroke runs at full burner; the deck idles at the throttle.
-	return run.intro?.phase === 'launch' ? BOOST_THRUST : thrustTarget(throttle, run.boost);
+	if (run.intro?.phase === 'launch') return BOOST_THRUST;
+	// Guardian (#218): the takeoff is full burner as the legs fold; on its feet
+	// the engines idle under the walk, and boost is the thrusters' skate or hover.
+	if (grounded(run.mode)) {
+		if (run.mode!.form === 'fighter') return BOOST_THRUST;
+		return run.boost ? thrustTarget(1, false) : thrustTarget(0, false);
+	}
+	return thrustTarget(throttle, run.boost);
 }
 
 /** A pause (blur, hidden tab, the menu): let go of the stick and draw the craft where it stands. */

@@ -4,7 +4,7 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0/index.js';
-import { CARRIER_MODEL, GAME_MODELS, GAME_VARIANT, modelRoot } from './gameAssets';
+import { CARRIER_MODEL, GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
 import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
@@ -47,6 +47,8 @@ import { CRAFTS, PLAYER_CRAFT } from '../core/craft';
 import type { FlightState } from '../core/flight/model';
 import type { GearPose } from '../core/gear/gear';
 import { createGearView } from './gear';
+import { createTransformView } from './transform';
+import type { Gait } from '../core/guardian/guardian';
 import { CAMERA_NEAR, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
 
 export interface GameScene {
@@ -57,8 +59,15 @@ export interface GameScene {
 	/**
 	 * `thrust` is the fighter's engine demand, 0-1 (core/exhaust thrustTarget).
 	 * `gear` poses the landing gear (#229); null leaves it as modelled (`?gear=off`).
+	 * `form` is the transform (#218): 0 Fighter .. 1 Guardian, and the walk.
 	 */
-	render(pose: FlightState, chase: ChaseView, thrust: number, gear?: GearPose | null): void;
+	render(
+		pose: FlightState,
+		chase: ChaseView,
+		thrust: number,
+		gear?: GearPose | null,
+		form?: { readonly progress: number; readonly gait: Gait } | null
+	): void;
 }
 
 /** What picks the looks. Both default from the page; tests pass their own. */
@@ -72,6 +81,11 @@ export interface SceneOptions {
 	 * SDF-1's hull and its breach are not drawn. main.ts adds the city itself.
 	 */
 	readonly biome?: Biome;
+	/**
+	 * Which variant of the player's craft to load: `'guardian'` (#218,
+	 * `?guardian=on`) keeps its transformation. The slice otherwise.
+	 */
+	readonly craftVariant?: string;
 }
 
 class ChaseCamera extends Camera {
@@ -120,7 +134,8 @@ export async function createScene(
 	{
 		search = (globalThis as { location?: { search?: string } }).location?.search ?? '',
 		lowPower = isLowPower(),
-		biome = 'space'
+		biome = 'space',
+		craftVariant = GAME_VARIANT
 	}: SceneOptions = {}
 ): Promise<GameScene> {
 	const scene = new Scene(engine);
@@ -151,12 +166,13 @@ export async function createScene(
 		doors: autopilot
 	});
 	const models = GAME_MODELS;
-	const variant = GAME_VARIANT;
-	const roots = models.map(modelRoot);
+	const craftModel = CRAFTS[PLAYER_CRAFT].model;
+	const variantOf = (id: string) => (id === craftModel ? craftVariant : GAME_VARIANT);
+	const roots = models.map((id) => variantRoot(id, variantOf(id)));
 	const progress =
 		onProgress &&
 		createLoadProgress(
-			models.map((id) => expectedBytes(manifest, id, variant)),
+			models.map((id) => expectedBytes(manifest, id, variantOf(id))),
 			onProgress
 		);
 	const uncount = progress
@@ -221,6 +237,11 @@ export async function createScene(
 	if (autopilot) mission.drawOverBreach(hero.meshes);
 	// The landing gear's pivots (#229), turned each frame from the run's gear.
 	const gearView = createGearView(hero.transformNodes);
+	// The transformation (#218), scrubbed by the run; only the guardian variant has it.
+	for (const group of hero.animationGroups ?? []) group.stop();
+	const transform =
+		craftVariant === GAME_VARIANT ? null : createTransformView(hero.animationGroups ?? []);
+	let posed = 0;
 	const ship = carrier.meshes[0]!;
 	// 5x its canon size (#96; src/core/sdf1.ts). Multiplied in, not set: the
 	// glTF root already carries the loader's handedness flip in its scaling.
@@ -249,9 +270,21 @@ export async function createScene(
 		scene,
 		mission,
 		motes,
-		render(pose, chase, thrust, gear) {
+		render(pose, chase, thrust, gear, form) {
 			burner?.drive(thrust, engine.getDeltaTime());
 			if (gear) gearView?.pose(gear);
+			const progress = transform && form ? form.progress : 0;
+			// Once more on the frame it is back to Fighter, to put every part home.
+			if (transform && form && (progress > 0 || posed > 0)) {
+				transform.pose(progress, form.gait);
+				aircraftHeading.position.y = form.gait.bob;
+			}
+			posed = progress;
+			// The main nozzles are the feet in Guardian: the burner catches as the legs fold.
+			if (burner) {
+				const lit = progress < 0.12;
+				if (burner.mesh.isEnabled() !== lit && exhaust.look) burner.mesh.setEnabled(lit);
+			}
 			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);
 			const q = pose.orientation;
 			fighter.rotationQuaternion!.set(q.x, q.y, q.z, q.w);

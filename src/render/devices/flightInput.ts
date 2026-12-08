@@ -115,6 +115,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// When tilt began waiting for its first reading: null until motion is allowed.
 	let waitingSince: number | null = null;
 	let touchStick = { x: 0, y: 0 };
+	// The transform press (#218): one per key press, pad press or button tap.
+	let transformPending = false;
+	const padTransformHeld = new Set<number>();
 
 	const flightFocused = () =>
 		!document.hidden &&
@@ -137,6 +140,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		reticle = { x: 0, y: 0 };
 	}
 	function clear() {
+		transformPending = false;
 		keys.clear();
 		fingers.clear();
 		center();
@@ -303,6 +307,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			event.preventDefault();
 			if (!event.repeat) {
 				keys.add(event.code);
+				if ((KEYS.transform as readonly string[]).includes(event.code)) transformPending = true;
 				useMouse();
 			}
 		},
@@ -346,6 +351,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (!pad?.connected || pad.mapping !== 'standard') continue;
 			const commands = readPad(pad, invertPitch);
 			connected.set(pad.index, commands);
+			const transform = PAD.transform.some((index) => pad.buttons[index]?.pressed ?? false);
+			if (transform && !padTransformHeld.has(pad.index) && !awaitRelease) transformPending = true;
+			if (transform) padTransformHeld.add(pad.index);
+			else padTransformHeld.delete(pad.index);
 			if (awaitRelease && active(commands)) blocked.add(pad.index);
 			if (!active(commands)) blocked.delete(pad.index);
 			if (blocked.has(pad.index)) continue;
@@ -438,6 +447,16 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			recentre();
 		},
 		calibrate,
+		/** The transform press (#218), once: true at most once per press. */
+		consumeTransform(): boolean {
+			const pressed = transformPending;
+			transformPending = false;
+			return pressed;
+		},
+		/** The on-screen Transform button (#218), for touch and mouse alike. */
+		pressTransform() {
+			transformPending = true;
+		},
 		/** Centre tilt on how the device is held now: control is handed over (#182). */
 		recentre,
 		/**

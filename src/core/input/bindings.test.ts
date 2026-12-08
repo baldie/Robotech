@@ -60,3 +60,21 @@ describe('controlRows (#128)', () => {
 		expect(controlRows('drag', false)[0]!.touch).toBe('Drag left / right');
 	});
 });
+
+describe('the transform (#218)', () => {
+	it('is E on the keyboard and Y on the pad, and flies like any flight key', () => {
+		expect(KEYS.transform).toEqual(['KeyE']);
+		expect(PAD.transform).toEqual([3]);
+		expect(FLIGHT_KEYS.has('KeyE')).toBe(true);
+	});
+	it('gets a row in the controls list only where it works', () => {
+		expect(controlRows('drag', false).map((r) => r.action)).not.toContain('Transform');
+		const rows = controlRows('tilt', false, true);
+		expect(rows.find((r) => r.action === 'Transform')).toEqual({
+			action: 'Transform',
+			keys: 'E',
+			pad: 'Y',
+			touch: 'Transform button'
+		});
+	});
+});
