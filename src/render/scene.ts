@@ -14,6 +14,7 @@ import { loadBattle } from './battle';
 import { pickHulls } from './battle/fleet';
 import { createMotes, NO_MOTES, prefersReducedMotion, type Motes } from './motes';
 import { pickBreach } from '../core/breach/look';
+import { pickAutopilot } from '../core/mission/autopilot';
 import { pickMotes } from '../core/motes/field';
 import { pickBattle } from './battle/plan';
 import { pickExplosions } from './battle/explosion';
@@ -61,7 +62,7 @@ export interface GameScene {
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`, `?breach=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`, `?breach=`, `?autopilot=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer or bloom. */
 	readonly lowPower?: boolean;
@@ -130,13 +131,16 @@ export async function createScene(
 	fighter.rotationQuaternion = Quaternion.Identity();
 	// Afterburners (#78; `?burner=off` for none), the shimmer off on low-power devices.
 	const exhaust = createExhaust(scene, pickBurner(search));
+	const autopilot = pickAutopilot(search) !== null;
 	// The breach (#195; `?breach=off` for the old dark plane) comes with the mission.
 	const mission = createMissionView(scene, {
 		exhaust,
 		onMeshes: (meshes) => lighting.shade(meshes),
 		breach: pickBreach(search),
 		lowPower,
-		reducedMotion: prefersReducedMotion()
+		reducedMotion: prefersReducedMotion(),
+		// The doors behind the craft come with the autopilot (#200, `?autopilot=on`).
+		doors: autopilot
 	});
 	const models = GAME_MODELS;
 	const variant = GAME_VARIANT;
@@ -205,6 +209,8 @@ export async function createScene(
 	tagWorld([...hero.meshes, ...carrier.meshes]);
 	lighting.shade([...hero.meshes, ...carrier.meshes]);
 	hero.meshes[0]!.parent = aircraftHeading;
+	// With the autopilot the fighter flies on into the hold: draw it after the city.
+	if (autopilot) mission.drawOverBreach(hero.meshes);
 	// The landing gear's pivots (#229), turned each frame from the run's gear.
 	const gearView = createGearView(hero.transformNodes);
 	const ship = carrier.meshes[0]!;

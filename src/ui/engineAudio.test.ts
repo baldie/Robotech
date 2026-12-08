@@ -4,7 +4,7 @@ import { BURNER_GAIN, engineMix } from '../core/audio/engine';
 import { INTRUDER_GAIN } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import loops from '../../assets/audio/sfx/loops.json';
-import { CATAPULT_GAIN, CATAPULT_OFFSET } from '../core/audio/catapult';
+import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
 
 /** An AudioParam that remembers where it was last told to go. */
 class FakeParam {
@@ -35,6 +35,10 @@ class FakeSource extends FakeNode {
 		this.started = [when, offset];
 	}
 	onended: (() => void) | null = null;
+	stoppedAt: number | null = null;
+	stop(when = 0) {
+		this.stoppedAt = when;
+	}
 	disconnected = false;
 	disconnect() {
 		this.disconnected = true;
@@ -461,6 +465,57 @@ describe('the catapult (#168)', () => {
 		expect(() => audio.catapult()).not.toThrow();
 		expect(ctx().sources).toHaveLength(3);
 		expect(String(warn.mock.calls[0]![0])).toContain('catapult');
+	});
+});
+
+describe('the doors shutting (#200)', () => {
+	const shots = (ctx: FakeContext) => ctx.sources.filter((s) => !s.loop);
+
+	it('plays the catapult’s hit slowed down, through its gain, without counting as a launch', async () => {
+		const { audio, ctx, nodes, probe } = setup();
+		audio.resume();
+		await settle();
+		ctx().currentTime = 9;
+		audio.doors();
+		const [shot] = shots(ctx());
+		expect(shots(ctx())).toHaveLength(1);
+		expect(shot!.started).toEqual([9, CATAPULT_OFFSET]);
+		expect(shot!.playbackRate.value).toBe(DOORS_RATE);
+		expect(DOORS_RATE).toBeLessThan(1);
+		const fade = shot!.connected[0] as FakeGain;
+		const gain = fade.connected[0] as FakeGain;
+		expect(gain.connected).toEqual([nodes().master]);
+		expect(probe().catapults()).toBe(0);
+	});
+
+	it('fades out and stops when the run restarts, so it does not play on into the next (#234 review)', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		ctx().currentTime = 9;
+		audio.doors();
+		const [shot] = shots(ctx());
+		ctx().currentTime = 9.5;
+		audio.stopDoors();
+		const fade = shot!.connected[0] as FakeGain;
+		expect(fade.gain.target).toBe(0);
+		expect(shot!.stoppedAt).not.toBeNull();
+		expect(shot!.stoppedAt!).toBeGreaterThanOrEqual(9.5);
+		expect(shot!.stoppedAt!).toBeLessThan(9.8);
+		expect(() => audio.stopDoors()).not.toThrow();
+	});
+
+	it('is silent, and never throws, before the sound has decoded or with the engine off', async () => {
+		const { audio, ctx } = setup();
+		expect(() => audio.doors()).not.toThrow();
+		audio.resume();
+		audio.doors();
+		await settle();
+		expect(shots(ctx())).toHaveLength(0);
+		const off = setup('?engine=off');
+		off.audio.resume();
+		await settle();
+		expect(() => off.audio.doors()).not.toThrow();
 	});
 });
 

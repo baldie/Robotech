@@ -5,11 +5,16 @@ import { createArcadeModel } from './flight/arcade';
 import { defaultTuning, type FlightModel } from './flight/model';
 import type { InputIntent } from './input/intent';
 import { defaultIntroTuning } from './intro/launch';
+import { add, dot, scale, sub } from './math';
+import { defaultAutopilotTuning } from './mission/autopilot';
+import { SDF1_BREACH } from './mission/breach';
+import { DOORS_MS } from './mission/doors';
 import { buildPath } from './mission/path';
 import {
 	createMission,
 	defaultMissionTuning,
 	intruderRoute,
+	lookRotation,
 	type MissionState
 } from './mission/sequencer';
 import { STEP_MS } from './loop';
@@ -21,6 +26,7 @@ import {
 	catapultFired,
 	controlHandedOver,
 	createRun,
+	doorsShut,
 	msSinceEnd,
 	runThrust,
 	stepRun,
@@ -415,5 +421,141 @@ describe('the landing gear at the breach (#239 review)', () => {
 		expect(run.mission.phase).toBe('ended');
 		run = steps(run, input, 60, r);
 		expect(run.gear!.extension).toBe(0);
+	});
+});
+
+describe('the autopilot handoff (#200, ?autopilot=on)', () => {
+	const { center: C, normal: N } = SDF1_BREACH;
+	/** Lined up on the breach, `out` metres in front of it, nose in. */
+	const lined = (out: number) => ({
+		position: add(C, scale(N, out)),
+		orientation: lookRotation(scale(N, -1))
+	});
+	const on = (over: Partial<RunRules> = {}) =>
+		rules({ intro: null, autopilot: { ...defaultAutopilotTuning }, ...over });
+	const hard: InputIntent = { pitch: 1, yaw: -1, roll: 1, throttle: 1, boost: true };
+	const pilot = (intent: InputIntent): RunInput => ({ launch: () => false, intent: () => intent });
+
+	it('is off unless the rules carry it: today’s run is untouched', () => {
+		const r = rules({ intro: null, spawn: lined(300) });
+		const run = { ...createRun(r, 'title'), mission: entryMission() };
+		const step = stepRun(run, pilot(hard), r).run;
+		expect(step.autopilot).toBeNull();
+		expect(step.doors).toBe(false);
+		expect(step.roll).toBe(hard.roll);
+	});
+
+	it('does not take control before the breach is open', () => {
+		const r = on({ spawn: lined(300) });
+		const step = stepRun(createRun(r, 'title'), pilot(hard), r).run;
+		expect(step.autopilot).toBeNull();
+		expect(step.roll).toBe(hard.roll);
+	});
+
+	it('does not take control outside the cone', () => {
+		const r = on({ spawn: lined(defaultAutopilotTuning.range + 200) });
+		const step = stepRun({ ...createRun(r, 'title'), mission: entryMission() }, pilot(hard), r).run;
+		expect(step.autopilot).toBeNull();
+	});
+
+	it('takes control in the cone and stops flying the player’s intent', () => {
+		const r = on({ spawn: lined(400) });
+		const start = { ...createRun(r, 'title'), mission: entryMission() };
+		const reads: string[] = [];
+		const counting = (intent: InputIntent): RunInput => ({
+			launch: () => false,
+			intent: () => (reads.push('intent'), intent)
+		});
+		let a = start;
+		let b = start;
+		for (let i = 0; i < 30; i++) {
+			a = stepRun(a, counting(hard), r).run;
+			b = stepRun(b, pilot({ ...hard, pitch: -1, yaw: 1, roll: -1, boost: false }), r).run;
+		}
+		expect(a.autopilot).not.toBeNull();
+		expect(a.craft).toEqual(b.craft);
+		expect(a.roll).toBe(0);
+		expect(a.boost).toBe(false);
+		// Still read, so nothing banks up behind the handoff.
+		expect(reads).toHaveLength(30);
+	});
+
+	it('flies through the opening, ends the run there, and keeps flying in as the doors close', () => {
+		const r = on({ spawn: lined(400) });
+		let run = { ...createRun(r, 'title'), mission: entryMission() };
+		for (let i = 0; i < 60 * 20 && run.mission.phase !== 'ended'; i++) {
+			run = stepRun(run, pilot(hard), r).run;
+		}
+		expect(run.mission.phase).toBe('ended');
+		expect(run.doors).toBe(true);
+		const through = run.craft.position;
+		const later = steps(run, pilot(hard), 30, r);
+		expect(dot(sub(later.craft.position, through), N)).toBeLessThan(-30);
+	});
+
+	it('keeps the landing gear up while it flies the craft in and the doors close (#239 review)', () => {
+		const r = on({
+			spawn: lined(400),
+			gear: {
+				tuning: { ...defaultGearTuning },
+				ground: { sealed: sdf1SealedProxies, open: sdf1Proxies }
+			}
+		});
+		let run: Run = {
+			...createRun(r, 'title'),
+			mission: entryMission(),
+			gear: { down: false, extension: 0 }
+		};
+		for (let i = 0; i < 60 * 20 && run.mission.phase !== 'ended'; i++) {
+			run = stepRun(run, pilot(hard), r).run;
+			expect(run.gear!.extension, `step ${i}`).toBe(0);
+		}
+		expect(run.mission.phase).toBe('ended');
+		expect(steps(run, pilot(hard), 120, r).gear!.extension).toBe(0);
+	});
+
+	it('coasts a craft in that crossed under its own control, with the doors on', () => {
+		const r = on({ spawn: lined(-5) });
+		const run = { ...createRun(r, 'title'), mission: ended() };
+		const next = stepRun(run, pilot(hard), r).run;
+		expect(next.autopilot).toBeNull();
+		expect(dot(sub(next.craft.position, run.craft.position), N)).toBeLessThan(0);
+	});
+
+	it('holds the replay until the doors have shut and the black is down', () => {
+		const r = on();
+		const at = (mission: MissionState) => ({ ...createRun(r, 'title'), mission });
+		expect(canReplay(at(ended(1200)))).toBe(false);
+		expect(canReplay(at(ended(DOORS_MS)))).toBe(false);
+		expect(canReplay(at(ended(DOORS_MS + 3000)))).toBe(true);
+	});
+
+	it('says when the doors meet, once', () => {
+		const r = on({ spawn: lined(-5) });
+		let run = { ...createRun(r, 'title'), mission: ended() };
+		let sealed = 0;
+		for (let i = 0; i < 60 * 4; i++) {
+			const next = stepRun(run, pilot(hard), r).run;
+			if (doorsShut(run, next)) {
+				sealed++;
+				expect(msSinceEnd(next)).toBeGreaterThanOrEqual(DOORS_MS);
+			}
+			run = next;
+		}
+		expect(sealed).toBe(1);
+		const off = rules({ intro: null });
+		let plain = { ...createRun(off, 'title'), mission: ended() };
+		for (let i = 0; i < 60 * 4; i++) {
+			const next = stepRun(plain, pilot(hard), off).run;
+			expect(doorsShut(plain, next)).toBe(false);
+			plain = next;
+		}
+	});
+
+	it('starts with the breach open on ?mission=entry', () => {
+		expect(createRun(rules({ intro: null, missionStart: 'entry' }), 'title').mission.phase).toBe(
+			'entry'
+		);
+		expect(createRun(rules({ intro: null }), 'deck').mission).toEqual(createMission());
 	});
 });

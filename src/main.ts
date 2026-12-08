@@ -13,6 +13,7 @@ import {
 	catapultFired,
 	controlHandedOver,
 	createRun,
+	doorsShut,
 	msSinceEnd,
 	runThrust,
 	stepRun,
@@ -24,11 +25,18 @@ import { createFlightInput } from './render/devices/flightInput';
 import { isPhone } from './render/devices/phone';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
+import { createShieldBubble } from './render/shield';
+import { defaultShieldTuning, pickShield } from './core/collision/shield';
+import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
 import { intruderVoice, pickRolloff } from './core/audio/intruder';
 import { createReadySignal } from './ui/ready';
-import { defaultMissionTuning } from './core/mission/sequencer';
+import { defaultMissionTuning, pickMissionStart } from './core/mission/sequencer';
+import { pickAutopilot } from './core/mission/autopilot';
+import { SDF1_BREACH } from './core/mission/breach';
+import { doorsClosed } from './core/mission/doors';
+import { holdLine, holdOutside, type Hold } from './core/camera/hold';
 import { createTargetMarker } from './ui/hud/targetMarker';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
@@ -78,9 +86,15 @@ const input = createFlightInput(canvas, {
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(location.search);
 const engineSound = createEngineAudio(location.search);
+// The graze shield (#190): a bubble and a hit sound on every graze; ?shield=off for
+// neither, ?shield=smooth for the bubble without its cel bands.
+const shieldStyle = pickShield(location.search);
+const shieldSound = createShieldAudio(shieldStyle !== null);
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(location.search);
-const soundtrack = startMusic(music, { onLaunch: intro, sfx: engineSound });
+// One launch press and one mute for every sound (#190).
+const sfx = chainSfx(engineSound, shieldSound);
+const soundtrack = startMusic(music, { onLaunch: intro, sfx });
 // A click on the overlay moves focus to <body>; flight keys listen on the
 // canvas, so hand focus back as the craft launches (#66 review).
 const overlay = intro
@@ -131,6 +145,10 @@ const rules: RunRules = {
 	intro: intro ? pickIntroTuning(location.search) : null,
 	// ?at=breach starts ?intro=0 in front of the breach, to look at the hull (#144).
 	spawn: pickSpawn(location.search),
+	// ?autopilot=on: the handoff into the hull and the doors behind it (#200).
+	autopilot: pickAutopilot(location.search),
+	// ?mission=entry starts with the breach open, to fly the way in without the chase.
+	missionStart: pickMissionStart(location.search),
 	// The landing gear comes and goes on its own (#229); ?gear=off leaves it as modelled.
 	gear: (() => {
 		const tuning = pickGear(location.search);
@@ -142,11 +160,16 @@ const runInput: RunInput = {
 	intent: () => input.sampleStep(STEP_MS)
 };
 const graze = createGrazeFeedback(game.scene, sdf1Proxies, grazeTuning);
+const shield = shieldStyle
+	? createShieldBubble(game.scene, { ...defaultShieldTuning }, grazeTuning.radius, shieldStyle)
+	: null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(location.search, prefersReducedMotion());
 const frame = createReadySignal(window);
 let run = createRun(rules, 'title');
 let camera: ChaseView | null = null;
+/** Where the chase eye stops outside the breach (#200), set as the hold starts. */
+let holdAt: Hold | null = null;
 let lean = 0;
 let accumulator = createAccumulator();
 let discardDelta = true;
@@ -156,13 +179,18 @@ const padReplay = createPadReplay();
 function reset() {
 	run = createRun(rules, 'deck');
 	camera = null;
+	holdAt = null;
 	lean = 0;
 	accumulator = createAccumulator();
 	input.reset();
 	graze.reset();
+	shield?.reset();
+	shieldSound.stop();
 	handover.reset();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
 	soundtrack.restart();
+	// The doors' slam must not play on into the new run (#234 review).
+	engineSound.stopDoors();
 	discardDelta = true;
 }
 document.querySelector('#reset')!.addEventListener('click', () => {
@@ -234,6 +262,7 @@ engine.runRenderLoop(() => {
 		const step = stepRun(run, runInput, rules);
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
 		if (catapultFired(run, step.run)) engineSound.catapult();
+		if (doorsShut(run, step.run)) engineSound.doors();
 		// Control is the player's now: tilt's neutral is how they hold the device
 		// (#182), and the HUD calls it (#180).
 		if (controlHandedOver(run, step.run)) {
@@ -241,15 +270,28 @@ engine.runRenderLoop(() => {
 			handover.handedOver();
 		}
 		run = step.run;
-		if (step.contact) graze.contact(step.contact);
+		if (step.contact) {
+			graze.contact(step.contact);
+			const hit = shield?.contact(step.contact);
+			if (hit) shieldSound.hit(hit.strength);
+		}
 	}
 	const alpha = accumulator.carry / STEP_MS;
 	const pose = interpolatePose(run.craftBefore, run.craft, alpha);
+	shield?.frame(pose.position, dt);
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(dt, camera === null);
 	camera =
 		(run.intro && introCamera(run.intro, rules.intro!)) ||
 		chaseCamera(pose, camera, dt, flightTuning.lag);
+	// The autopilot flies the craft in; the chase seat stays outside to watch
+	// it go and the doors close (#200).
+	const ended = msSinceEnd(run);
+	if (run.doors && (run.autopilot || ended !== null)) {
+		holdAt ??= holdLine(camera, SDF1_BREACH);
+		camera = holdOutside(camera, SDF1_BREACH, holdAt);
+	}
+	if (run.doors) game.mission.doors(ended === null ? 0 : doorsClosed(ended));
 	lean = stepLean(lean, run.roll, dt);
 	if (run.intro) overlay!.update(run.intro.phase, input.device);
 	handover.frame(dt);
@@ -268,7 +310,7 @@ engine.runRenderLoop(() => {
 	);
 	frame();
 	marker.update(game.mission.markerTarget(run.mission));
-	ending.update(msSinceEnd(run), input.device);
+	ending.update(ended, input.device, run.doors);
 	instruments.update({
 		speed: run.craft.speed,
 		throttle: input.throttle,
