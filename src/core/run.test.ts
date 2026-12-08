@@ -20,6 +20,8 @@ import {
 import { STEP_MS } from './loop';
 import { sdf1Proxies, sdf1SealedProxies } from './collision/sdf1';
 import { defaultGearTuning } from './gear/gear';
+import { box, type Box } from './collision/proxy';
+import { defaultGuardianTuning, stepGuardian } from './guardian/guardian';
 import { SPAWN_POSITION, pickSpawn, shipPoint } from './sdf1';
 import { ARRIVAL } from './arrival/arrival';
 import { ceilingBreach } from './arrival/ceiling';
@@ -568,6 +570,90 @@ describe('the autopilot handoff (#200, ?autopilot=on)', () => {
 			'entry'
 		);
 		expect(createRun(rules({ intro: null }), 'deck').mission).toEqual(createMission());
+	});
+});
+
+describe('Guardian mode in the run (#218, ?guardian=on)', () => {
+	const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
+	const guardianRules = (over: Partial<RunRules> = {}) =>
+		rules({
+			intro: null,
+			spawn: { position: { x: 0, y: 30, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+			mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+			guardian: { tuning: { ...defaultGuardianTuning }, ground: [street], step: stepGuardian },
+			gear: { tuning: { ...defaultGearTuning }, ground: { sealed: [street], open: [street] } },
+			...over
+		});
+	/** A pilot holding the stick still at half throttle, pressing transform on the steps listed. */
+	function pilot(presses: number[] = []) {
+		let step = 0;
+		const input: RunInput = {
+			launch: () => false,
+			intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false }),
+			transform: () => presses.includes(step++)
+		};
+		return input;
+	}
+	const fly = (run: Run, input: RunInput, n: number, r: RunRules) => {
+		const out = { run, footfalls: 0, thuds: [] as number[] };
+		for (let i = 0; i < n; i++) {
+			const step = stepRun(out.run, input, r);
+			out.run = step.run;
+			if (step.guardian?.footfall) out.footfalls++;
+			if (step.guardian?.landed != null) out.thuds.push(step.guardian.landed);
+		}
+		return out;
+	};
+
+	it('has no mode without the switch, and the press does nothing', () => {
+		const r = guardianRules({ guardian: null });
+		const run = createRun(r, 'deck');
+		expect(run.mode).toBeNull();
+		const after = fly(run, pilot([0]), 30, r).run;
+		expect(after.mode).toBeNull();
+		expect(after.craft.speed).toBeGreaterThan(40);
+	});
+
+	it('flies as a fighter until the press, then transforms, falls and lands with a thud', () => {
+		const r = guardianRules();
+		const run = createRun(r, 'deck');
+		expect(run.mode).toMatchObject({ form: 'fighter', progress: 0 });
+		const out = fly(run, pilot([10]), 60 * 4, r);
+		expect(out.run.mode).toMatchObject({ form: 'guardian', progress: 1, grounded: true });
+		expect(out.run.craft.position.y).toBeCloseTo(defaultGuardianTuning.footHeight, 3);
+		expect(out.thuds).toHaveLength(1);
+		// Planted and walking at half throttle: it stomps.
+		expect(out.footfalls).toBeGreaterThan(0);
+		// The gear is away while the legs are down.
+		expect(out.run.gear?.extension).toBe(0);
+		// No roll held, and none reported to the lean.
+		expect(out.run.roll).toBe(0);
+	});
+
+	it('stows the gear over its own cycle as the legs come down, not in one frame (#252 review)', () => {
+		const r = guardianRules();
+		const run = { ...createRun(r, 'deck'), gear: { down: true, extension: 1 } };
+		const first = fly(run, pilot([0]), 1, r).run;
+		expect(first.gear!.extension).toBeGreaterThan(0.95);
+		const later = fly(first, pilot(), Math.ceil(defaultGearTuning.cycleSeconds * 60) + 1, r).run;
+		expect(later.gear!.extension).toBe(0);
+	});
+
+	it('takes off with the second press and hands back to the flight model', () => {
+		const r = guardianRules();
+		const landed = fly(createRun(r, 'deck'), pilot([0]), 60 * 4, r).run;
+		const out = fly(landed, pilot([0]), 60 * 3, r).run;
+		expect(out.mode).toMatchObject({ form: 'fighter', progress: 0 });
+		expect(out.craft.position.y).toBeGreaterThan(30);
+		expect(out.craft.speed).toBeGreaterThanOrEqual(r.flight.minSpeed);
+	});
+
+	it('runs the engine low on the ground and at full burner for the takeoff', () => {
+		const r = guardianRules();
+		const landed = fly(createRun(r, 'deck'), pilot([0]), 60 * 4, r).run;
+		expect(runThrust(landed, 0.5)).toBeLessThan(thrustTarget(0.5, false));
+		const leaving = fly(landed, pilot([0]), 10, r).run;
+		expect(runThrust(leaving, 0.5)).toBe(BOOST_THRUST);
 	});
 });
 

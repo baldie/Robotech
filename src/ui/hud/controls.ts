@@ -11,13 +11,15 @@ export function controlsHint(
 	device: InputDevice,
 	scheme: TouchScheme,
 	/** Tilt was wanted but motion is refused or missing (#182). */
-	tiltUnavailable = false
+	tiltUnavailable = false,
+	/** Guardian mode is on (#218): name the transform. Touch has its button. */
+	guardian = false
 ): string {
 	if (device === 'gamepad')
-		return `Left stick steer · ${padOf('rollLeft')}/${padOf('rollRight')} roll · ${padOf('throttleDown')}/${padOf('throttleUp')} throttle · ${padOf('boost')} boost`;
+		return `Left stick steer · ${padOf('rollLeft')}/${padOf('rollRight')} roll · ${padOf('throttleDown')}/${padOf('throttleUp')} throttle · ${padOf('boost')} boost${guardian ? ` · ${padOf('transform')} transform` : ''}`;
 	if (device === 'touch')
 		return scheme === 'tilt'
 			? 'Tilt to steer · hold to boost · two fingers brake'
 			: `${tiltUnavailable ? 'Motion off: drag' : 'Drag'} to steer · second finger up/down throttle`;
-	return `Mouse turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} pitch · ${keyOf('rollLeft')}/${keyOf('rollRight')} roll · Wheel throttle · ${keyOf('boost')} boost`;
+	return `Mouse turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} pitch · ${keyOf('rollLeft')}/${keyOf('rollRight')} roll · Wheel throttle · ${keyOf('boost')} boost${guardian ? ` · ${keyOf('transform')} transform` : ''}`;
 }

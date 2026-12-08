@@ -14,6 +14,7 @@ import type { ManifestEntry } from './manifest';
 import { checkCredit, checkLoadsInBabylon, checkOutput, measureSource } from './sanity';
 import type { Finding } from './sanity';
 import { centrePivot, normaliseScale } from './scale';
+import { sampleTransform, writeTransform } from './transform';
 import {
 	bakeToRestPose,
 	compressGeometry,
@@ -104,11 +105,11 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  *     `compress: 'draco'` and none can be drawn without them. On a browser without WebAssembly it is
  *     `draco_decoder_gltf.js` (512,600) instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
  *     meshopt, and the rig is outside the slice.
- *   - `public/assets/manifest.json` - 7,915 bytes, fetched to find the models,
+ *   - `public/assets/manifest.json` - 9,811 bytes, fetched to find the models,
  *     and uncounted by the check that reads it.
  *
- * So 7,866,081 budgeted is 8,124,985 bytes (8.12 MB) actually fetched, or
- * 8,386,596 (8.39 MB) on the non-WebAssembly path. The 10,000,000 budget is
+ * So 7,866,081 budgeted is 8,126,881 bytes (8.12 MB) actually fetched, or
+ * 8,388,492 (8.39 MB) on the non-WebAssembly path. The 10,000,000 budget is
  * not breached either way - this is a scope-of-claim note, not a finding, and
  * the logic is deliberately left alone. `Decisions/0006` already commits to
  * the inverse rule ("Nothing should report deployed weight as though it were
@@ -116,7 +117,9 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  *
  * `lite` variants are left out for the opposite reason to the rig: a
  * low-power device loads one *instead of* its slice (#212), so counting both
- * would charge one ship twice. Each is far lighter than its slice.
+ * would charge one ship twice. Each is far lighter than its slice. The hero's
+ * `guardian` variant (#218) is left out the same way: `?guardian=on` loads it
+ * instead of the hero's slice, never as well.
  *
  * Every figure above is measured against the files on disk by
  * `budget.test.ts`, so it cannot rot into a wrong number quietly.
@@ -245,9 +248,20 @@ async function processVariant(
 		if (!settings.join) {
 			throw new Error(`${model.id}/${variant}: bakePose needs join; baking alone discards the rig`);
 		}
-		await bakeToRestPose(doc, settings.articulate);
-	} else if (settings.articulate) {
-		throw new Error(`${model.id}/${variant}: articulate needs bakePose`);
+		// The transformation clip (#218) is read before the bake throws the
+		// animations away, and written back onto the pivots it asked for.
+		const transform = settings.transform
+			? sampleTransform(doc, settings.transform, settings.articulate)
+			: null;
+		await bakeToRestPose(doc, { ...settings.articulate, ...transform?.parts });
+		if (transform) {
+			writeTransform(doc, transform);
+			console.log(
+				`assets: ${model.id}/${variant} keeps ${Object.keys(transform.parts).length} transform pivots`
+			);
+		}
+	} else if (settings.articulate || settings.transform) {
+		throw new Error(`${model.id}/${variant}: articulate and transform need bakePose`);
 	}
 	if (settings.join) await joinByMaterial(doc);
 	await weldVertices(doc);
@@ -370,7 +384,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	const otherBytes = total - sliceBytes;
 	console.log(
 		`assets: slice ${sliceBytes} of ${SLICE_BUDGET_BYTES} byte budget ` +
-			`(${SLICE_BUDGET_BYTES - sliceBytes} headroom); ${otherBytes} bytes of rig and lite excluded from the budget`
+			`(${SLICE_BUDGET_BYTES - sliceBytes} headroom); ${otherBytes} bytes of rig, lite and guardian excluded from the budget`
 	);
 
 	// Warnings are printed and the run goes on; a failure means the output is
