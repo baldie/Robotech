@@ -5,7 +5,10 @@
 import {
 	CITY,
 	PALETTE,
+	PILASTER,
+	pilasters,
 	SIDEWALK,
+	WINDOW_DEPTH,
 	type Building,
 	type CityLayout,
 	type Part,
@@ -543,20 +546,21 @@ function holdShell(layout: CityLayout, g: Geo) {
 	);
 	const girder = face(C.girder, P.plain);
 	// Main girders across the hold, ribs along it, pilasters down the walls.
-	for (let x = x0 + 80; x < x1 - 20; x += 160) {
+	for (const x of pilasters()) {
 		g.box(x - 5, x + 5, ceiling - girderDepth, ceiling, z0, z1, girder, girder, {
 			top: false,
 			bottom: true
 		});
 		for (const z of [z0, z1]) {
 			const inward = z === z0 ? 1 : -1;
+			const d = PILASTER.depth;
 			g.box(
-				x - 6,
-				x + 6,
+				x - PILASTER.half,
+				x + PILASTER.half,
 				0,
 				ceiling,
-				Math.min(z, z + inward * 8),
-				Math.max(z, z + inward * 8),
+				Math.min(z, z + inward * d),
+				Math.max(z, z + inward * d),
 				girder,
 				girder,
 				{ top: false }
@@ -572,11 +576,11 @@ function holdShell(layout: CityLayout, g: Geo) {
 	// The window wall: a sill, then mullions and transoms with the glass between.
 	const ww = layout.windowWall;
 	const frame = face(C.frame, P.plain);
-	g.box(ww.x - 6, ww.x, 0, ww.sill, z0, z1, face(C.wall, P.plating), frame);
+	g.box(ww.x - WINDOW_DEPTH, ww.x, 0, ww.sill, z0, z1, face(C.wall, P.plating), frame);
 	for (const z of [z0, ...ww.columns, z1]) {
 		const w = z === z0 || z === z1 ? 8 : 3;
 		g.box(
-			ww.x - 6,
+			ww.x - WINDOW_DEPTH,
 			ww.x,
 			ww.sill,
 			ceiling,

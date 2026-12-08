@@ -69,23 +69,86 @@ export interface Place {
 }
 export const IDENTITY: Place = { x: 0, y: 0, z: 0, yaw: 0, size: 1 };
 
+type Typed = Float32Array | Uint32Array;
+
+/** A typed array that grows by doubling. */
+class Grow<T extends Typed> {
+	private data: T;
+	length = 0;
+	constructor(private readonly make: { new (n: number): T }) {
+		this.data = new make(1024);
+	}
+	private room(k: number) {
+		if (this.length + k <= this.data.length) return;
+		const next = new this.make(Math.max(this.data.length * 2, this.length + k));
+		next.set(this.data);
+		this.data = next;
+	}
+	push2(a: number, b: number) {
+		this.room(2);
+		this.data[this.length++] = a;
+		this.data[this.length++] = b;
+	}
+	push3(a: number, b: number, c: number) {
+		this.room(3);
+		this.data[this.length++] = a;
+		this.data[this.length++] = b;
+		this.data[this.length++] = c;
+	}
+	push4(a: number, b: number, c: number, d: number) {
+		this.room(4);
+		this.data[this.length++] = a;
+		this.data[this.length++] = b;
+		this.data[this.length++] = c;
+		this.data[this.length++] = d;
+	}
+	view(): T {
+		return this.data.subarray(0, this.length) as T;
+	}
+}
+
 export class Geo {
-	readonly positions: number[] = [];
-	readonly normals: number[] = [];
-	readonly colors: number[] = [];
-	readonly uvs: number[] = [];
-	/** x: the face bottom's height in the world; y: the per-building seed. */
-	readonly uv2s: number[] = [];
-	/** Face width, height (metres), pattern, flags (1 = shops, 2 = no ink). */
-	readonly faces: number[] = [];
-	readonly indices: number[] = [];
+	// Typed and grown by doubling, never arrays of doubles: a desktop city is
+	// half a million vertices, and these go to the GPU as they are.
+	private readonly pos = new Grow(Float32Array);
+	private readonly nrm = new Grow(Float32Array);
+	private readonly col = new Grow(Float32Array);
+	private readonly uv = new Grow(Float32Array);
+	private readonly uv2 = new Grow(Float32Array);
+	private readonly fac = new Grow(Float32Array);
+	private readonly idx = new Grow(Uint32Array);
 	place: Place = IDENTITY;
 
+	/** Views on the storage: writes through them land in the geometry. */
+	get positions(): Float32Array {
+		return this.pos.view();
+	}
+	get normals(): Float32Array {
+		return this.nrm.view();
+	}
+	get colors(): Float32Array {
+		return this.col.view();
+	}
+	get uvs(): Float32Array {
+		return this.uv.view();
+	}
+	/** x: the face bottom's height in the world; y: the per-building seed. */
+	get uv2s(): Float32Array {
+		return this.uv2.view();
+	}
+	/** Face width, height (metres), pattern, flags (1 = shops, 2 = no ink). */
+	get faces(): Float32Array {
+		return this.fac.view();
+	}
+	get indices(): Uint32Array {
+		return this.idx.view();
+	}
+
 	get vertexCount(): number {
-		return this.positions.length / 3;
+		return this.pos.length / 3;
 	}
 	get triangleCount(): number {
-		return this.indices.length / 3;
+		return this.idx.length / 3;
 	}
 
 	private toWorld(p: V3): V3 {
@@ -407,17 +470,17 @@ export class Geo {
 		h: number,
 		base: number
 	) {
-		this.positions.push(p[0], p[1], p[2]);
-		this.normals.push(n[0], n[1], n[2]);
-		this.colors.push(style.color[0], style.color[1], style.color[2], 1);
-		this.uvs.push(uv[0], uv[1]);
-		this.uv2s.push(base, style.seed ?? 0);
+		this.pos.push3(p[0], p[1], p[2]);
+		this.nrm.push3(n[0], n[1], n[2]);
+		this.col.push4(style.color[0], style.color[1], style.color[2], 1);
+		this.uv.push2(uv[0], uv[1]);
+		this.uv2.push2(base, style.seed ?? 0);
 		const flags = (style.shops ? 1 : 0) + (style.ink === false ? 2 : 0);
-		this.faces.push(w, h, style.pattern, flags);
+		this.fac.push4(w, h, style.pattern, flags);
 	}
 
 	private tri(a: number, b: number, c: number) {
-		this.indices.push(a, b, c);
+		this.idx.push3(a, b, c);
 	}
 }
 

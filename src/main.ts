@@ -163,7 +163,7 @@ const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,
 	intent: () => input.sampleStep(STEP_MS)
 };
-const graze = createGrazeFeedback(game.scene, sdf1Proxies, grazeTuning);
+const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);
 const shield = shieldStyle
 	? createShieldBubble(game.scene, { ...defaultShieldTuning }, grazeTuning.radius, shieldStyle)
 	: null;

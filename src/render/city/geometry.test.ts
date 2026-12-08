@@ -54,9 +54,19 @@ describe('Geo', () => {
 		const g = new Geo();
 		g.box(0, 10, 4, 24, 0, 6, { ...style, shops: true });
 		// First face, -z: 10 wide, 20 tall, standing at y 4.
-		expect(g.faces.slice(0, 4)).toEqual([10, 20, P.plain, 1]);
+		expect(Array.from(g.faces.slice(0, 4))).toEqual([10, 20, P.plain, 1]);
 		expect(g.uv2s[0]).toBe(4);
-		expect(g.uvs.slice(0, 8)).toEqual([0, 0, 10, 0, 10, 20, 0, 20]);
+		expect(Array.from(g.uvs.slice(0, 8))).toEqual([0, 0, 10, 0, 10, 20, 0, 20]);
+	});
+
+	it('collects into typed arrays, ready to upload without a copy into doubles', () => {
+		const g = new Geo();
+		for (let i = 0; i < 400; i++) g.box(i, i + 1, 0, 1, 0, 1, style);
+		expect(g.positions).toBeInstanceOf(Float32Array);
+		expect(g.indices).toBeInstanceOf(Uint32Array);
+		expect(g.positions.length).toBe(g.vertexCount * 3);
+		expect(g.indices.length).toBe(g.triangleCount * 3);
+		expect(g.positions[g.positions.length - 3]).toBe(399);
 	});
 
 	it('reads hex colours', () => {

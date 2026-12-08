@@ -32,6 +32,18 @@ export const CITY = {
 	floor: 4
 } as const;
 
+/** How deep the window wall's sill and frame stand in from the hold's end. */
+export const WINDOW_DEPTH = 6;
+/** The pilasters down both long walls: half-width along x, depth off the wall. */
+export const PILASTER = { half: 6, depth: 8 } as const;
+
+/** Where the main girders cross the hold, and the pilasters under their ends stand: x of each. */
+export function pilasters(): number[] {
+	const out: number[] = [];
+	for (let x = CITY.x0 + 80; x < CITY.x1 - 20; x += 160) out.push(x);
+	return out;
+}
+
 /** Clear air kept between the highest thing on any roof and the girders. */
 export const AIRSPACE = 220;
 /** The tallest roof, clutter included, stays under this. */

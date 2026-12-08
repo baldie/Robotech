@@ -3,7 +3,8 @@
 // separate chunk the space boot never downloads.
 import type { Scene } from '@babylonjs/core/scene';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
-import { citySpawn, createCityGraze } from '../../core/city/biome';
+import { cityProxies, citySpawn, createCityGraze } from '../../core/city/biome';
+import type { Box } from '../../core/collision/proxy';
 import { cityLayout } from '../../core/city/layout';
 import { pickCitySeed } from '../../core/city/pick';
 import type { SpawnPose } from '../../core/sdf1';
@@ -15,6 +16,8 @@ export interface CityBiome {
 	readonly spawn: SpawnPose;
 	/** The hull graze, against the city's buildings, walkways and hold. */
 	readonly graze: Graze;
+	/** The boxes it grazes, for the debug overlay (render/graze). */
+	readonly proxies: readonly Box[];
 	readonly view: CityView;
 }
 
@@ -30,5 +33,11 @@ export function loadCityBiome(
 	console.info(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
-	return { seed, spawn: citySpawn(layout, search), graze: createCityGraze(layout, graze), view };
+	return {
+		seed,
+		spawn: citySpawn(layout, search),
+		graze: createCityGraze(layout, graze),
+		proxies: cityProxies(layout),
+		view
+	};
 }

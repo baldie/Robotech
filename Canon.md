@@ -366,12 +366,16 @@ What the city shell (#216, `src/core/city/`, `?biome=city`) rests on.
   and the ship's girders where the sky would be. Source: the stills in
   `Reference/city-exteriors/`. [solid]
 - **The White Dragon** is the Chinese restaurant Lynn Minmei's aunt and
-  uncle run in Macross City; Minmei persuades them to reopen it in the
-  rebuilt city (episode 5, "Transformation"). In *Macross* it is the
-  Nyan-Nyan. Sources: <https://robotech.com/roboverse/episode/transformation>;
-  the Macross wiki's Nyan-Nyan article, which names White Dragon as the
-  Robotech equivalent. [solid] The game hangs one
-  "WHITE DRAGON" sign on the boulevard.
+  uncle run in Macross City. In *Macross* it is the Nyan-Nyan.
+  - The reopening is episode 5, "Transformation". robotech.com's synopsis
+    (<https://robotech.com/roboverse/episode/transformation>, "EP 5") reads:
+    "Reunited with her aunt and uncle at their restaurant, Lynn Minmei
+    persuades them to reopen." [solid] (Checked 2026-12-08 after a review
+    remembered it as episodes 6-8.)
+  - That page does not name the restaurant. The name comes from the Macross
+    wiki's Nyan-Nyan article, which gives White Dragon as the Robotech
+    equivalent. [unverified] against a Robotech-side source.
+  - The game hangs one "WHITE DRAGON" sign on the boulevard.
 - **The March 2011 assault badly damages it** (see Timeline above). The
   game's city is shown intact and evacuated in a rush, before the damage.
 

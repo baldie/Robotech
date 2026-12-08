@@ -27,7 +27,7 @@ describe('buildCity', () => {
 			expect(g.uvs.length).toBe(n * 2);
 			expect(g.uv2s.length).toBe(n * 2);
 			expect(g.faces.length).toBe(n * 4);
-			expect(Math.max(...g.indices)).toBeLessThan(n);
+			expect(g.indices.reduce((m, i) => Math.max(m, i), 0)).toBeLessThan(n);
 		}
 	});
 

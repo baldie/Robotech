@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { rotateVector } from '../math';
 import { defaultGrazeTuning } from '../collision/graze';
-import { cityProxies, citySpawn, createCityGraze } from './biome';
+import { cityCollider, cityProxies, citySpawn, createCityGraze } from './biome';
 import { pickBiome, pickCitySeed } from './pick';
-import { CITY, cityLayout } from './layout';
+import { CITY, cityLayout, pilasters, WINDOW_DEPTH } from './layout';
 
 const city = cityLayout(7);
 
@@ -58,9 +58,35 @@ describe('the city collision', () => {
 		speed: 100
 	});
 
-	it('has a box for every building part, the hold and the walkways', () => {
+	it('has a box for every building part, the walkways, the pilasters and the hold', () => {
 		const parts = city.buildings.reduce((n, b) => n + b.parts.length, 0);
-		expect(proxies.length).toBe(parts + city.bridges.length + 6);
+		expect(proxies.length).toBe(parts + city.bridges.length + pilasters().length * 2 + 6);
+	});
+
+	it('grazes the pilasters down the long walls', () => {
+		const px = pilasters()[1]!;
+		const result = graze(state(px - 20, 200, CITY.z0 + 10), state(px + 20, 200, CITY.z0 + 9), 16);
+		expect(result.contact).not.toBeNull();
+	});
+
+	it("grazes the window wall's frame, not the glass behind it", () => {
+		const y = 200;
+		const result = graze(
+			state(CITY.x1 - WINDOW_DEPTH - 12, y, 0),
+			state(CITY.x1 - WINDOW_DEPTH - 2, y, 0),
+			16
+		);
+		expect(result.contact).not.toBeNull();
+		expect(result.state.position.x).toBeLessThanOrEqual(
+			CITY.x1 - WINDOW_DEPTH - defaultGrazeTuning.radius + 1e-6
+		);
+	});
+
+	it('reuses one graze per grid cell instead of building one a step', () => {
+		const collider = cityCollider(city, defaultGrazeTuning);
+		const a = collider.near({ x: 10, y: 100, z: 10 });
+		expect(collider.near({ x: 30, y: 300, z: 40 })).toBe(a);
+		expect(collider.near({ x: 510, y: 100, z: 10 })).not.toBe(a);
 	});
 
 	it('slides a craft off a building it flies into', () => {

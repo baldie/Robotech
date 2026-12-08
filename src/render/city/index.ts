@@ -74,6 +74,9 @@ function toMesh(geo: Geo, name: string, scene: Scene): Mesh {
 	data.indices = geo.indices;
 	data.applyToMesh(mesh, false);
 	if (geo.faces.length) mesh.setVerticesData('face', geo.faces, false, 4);
+	// On the GPU now: let go of the CPU copies. Babylon keeps a non-updatable
+	// buffer's data for life otherwise, tens of megabytes for a whole city.
+	mesh.geometry?.clearCachedData();
 	mesh.renderingGroupId = WORLD_GROUP;
 	mesh.isPickable = false;
 	mesh.freezeWorldMatrix();
@@ -92,6 +95,8 @@ export function createCity(
 	// Lane paint lies on the road: pulled forward in depth instead of lifted off it.
 	paint.zOffset = -2;
 	// Daylight for the PBR fighter, which the space lights leave dark in here.
+	// Only the world in here: not the backdrop seen through the window.
+	const lit = scene.meshes.filter((m) => m.renderingGroupId === WORLD_GROUP);
 	const daylight = new HemisphericLight('City daylight', new Vector3(0.2, 1, 0.1), scene);
 	daylight.intensity = look.daylight;
 	daylight.diffuse = new Color3(1, 0.98, 0.94);
@@ -117,6 +122,7 @@ export function createCity(
 	const signs = signMesh(scene, geometry.signs, look);
 	if (signs) meshes.push(signs);
 
+	daylight.includedOnlyMeshes = [...lit, ...meshes];
 	const signMaterial = (signs?.material as ShaderMaterial | undefined) ?? null;
 	// The eye uniform follows the camera, for the ink's fade and the haze.
 	const eye = new Vector3();
@@ -205,7 +211,9 @@ function signAtlas(scene: Scene): DynamicTexture {
 }
 
 function signMesh(scene: Scene, signs: CityLayout['signs'], look: CityLook): Mesh | null {
-	if (!signs.length) return null;
+	// No canvas to letter them on (node, the tests): the boards still stand.
+	const canvas = typeof document !== 'undefined' || typeof OffscreenCanvas !== 'undefined';
+	if (!signs.length || !canvas) return null;
 	const g = new Geo();
 	for (const s of signs) {
 		const i = LABELS.indexOf(s.label);
