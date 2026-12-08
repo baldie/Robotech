@@ -16,6 +16,8 @@
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
 import type { Contact, Graze, GrazeTuning } from './collision/graze';
+import type { Box } from './collision/proxy';
+import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
 import type { FlightModel, FlightState, FlightTuning } from './flight/model';
 import type { InputIntent } from './input/intent';
@@ -56,6 +58,15 @@ export interface RunRules {
 	readonly intro: IntroTuning | null;
 	/** Where a run without the intro starts (`?at=`, core/sdf1 pickSpawn); the spawn point if absent. */
 	readonly spawn?: SpawnPose;
+	/**
+	 * The landing gear (#229): its tuning, and the surfaces it measures height
+	 * over: the same hull the run collides with, sealed and then open (#239
+	 * review). Absent or null with `?gear=off`, which leaves the model as authored.
+	 */
+	readonly gear?: {
+		readonly tuning: GearTuning;
+		readonly ground: { readonly sealed: readonly Box[]; readonly open: readonly Box[] };
+	} | null;
 	/** The handoff into the hull and the doors (#200, `?autopilot=on`); absent or null for today's ending. */
 	readonly autopilot?: AutopilotTuning | null;
 	/** `?mission=entry` starts with the breach open (sequencer pickMissionStart); free flight if absent. */
@@ -77,6 +88,8 @@ export interface Run {
 	readonly yaw: number;
 	/** Boost held on the last step. False once the run ends. */
 	readonly boost: boolean;
+	/** The landing gear (#229); null with `?gear=off`. */
+	readonly gear: GearState | null;
 	/** Flying the craft in, once it has taken over (#200); null while the player flies. */
 	readonly autopilot: Autopilot | null;
 	/** Whether the ending is the doors closing (#200) rather than the flash. */
@@ -108,6 +121,13 @@ export function createRun(rules: RunRules, from: 'title' | 'deck'): Run {
 		speed: (minSpeed + maxSpeed) / 2
 	};
 	const mission = createMission(rules.missionStart);
+	const gear = rules.gear
+		? createGear(
+				craft.speed,
+				heightAbove(gearGround(mission, rules.gear.ground), craft.position),
+				rules.gear.tuning
+			)
+		: null;
 	return {
 		intro,
 		mission,
@@ -118,8 +138,33 @@ export function createRun(rules: RunRules, from: 'title' | 'deck'): Run {
 		yaw: 0,
 		boost: false,
 		autopilot: null,
-		doors: !!rules.autopilot
+		doors: !!rules.autopilot,
+		gear
 	};
+}
+
+/** The hull the run collides with in this phase: the gear measures height over it. */
+function gearGround(
+	mission: MissionState,
+	ground: { readonly sealed: readonly Box[]; readonly open: readonly Box[] }
+): readonly Box[] {
+	return breachOpen(mission) ? ground.open : ground.sealed;
+}
+
+/**
+ * The gear after one step, from where the craft is now. Rails or not: it follows
+ * the craft, over the hull the run collides with. It holds once the run has
+ * ended, so the doors cannot open through the ending (#239 review).
+ */
+function nextGear(
+	gear: GearState | null,
+	craft: FlightState,
+	mission: MissionState,
+	rules: RunRules
+): GearState | null {
+	if (!gear || !rules.gear || !flying(mission)) return gear;
+	const height = heightAbove(gearGround(mission, rules.gear.ground), craft.position);
+	return stepGear(gear, craft.speed, height, STEP_MS, rules.gear.tuning);
 }
 
 const onRails = (run: Run) => run.intro !== null && run.intro.phase !== 'flight';
@@ -131,7 +176,16 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (onRails(run)) {
 		// The mission (free flight onward) starts the step after the craft clears the bow.
 		const intro = stepIntro(run.intro!, STEP_MS, input.launch(), rules.intro!, rules.graze.radius);
-		return { run: { ...run, intro, craftBefore: run.craft, craft: intro.craft }, contact: null };
+		return {
+			run: {
+				...run,
+				intro,
+				craftBefore: run.craft,
+				craft: intro.craft,
+				gear: nextGear(run.gear, intro.craft, run.mission, rules)
+			},
+			contact: null
+		};
 	}
 	// Read even when the autopilot flies, so nothing banks up behind the handoff.
 	const intent = input.intent();
@@ -164,7 +218,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 			roll: flown ? intent.roll : 0,
 			yaw: flown ? intent.yaw : 0,
 			boost: flown && intent.boost,
-			autopilot
+			autopilot,
+			gear: nextGear(run.gear, craft, run.mission, rules)
 		},
 		contact
 	};

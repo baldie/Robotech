@@ -46,6 +46,7 @@ import { mountHandover } from './ui/hud/handover';
 import { createPadReplay } from './ui/hud/replay';
 import { introCamera, introEnabled, pickIntroTuning } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
+import { gearPose, pickGear } from './core/gear/gear';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
@@ -148,7 +149,12 @@ const rules: RunRules = {
 	// ?autopilot=on: the handoff into the hull and the doors behind it (#200).
 	autopilot: pickAutopilot(location.search),
 	// ?mission=entry starts with the breach open, to fly the way in without the chase.
-	missionStart: pickMissionStart(location.search)
+	missionStart: pickMissionStart(location.search),
+	// The landing gear comes and goes on its own (#229); ?gear=off leaves it as modelled.
+	gear: (() => {
+		const tuning = pickGear(location.search);
+		return tuning && { tuning, ground: { sealed: sdf1SealedProxies, open: sdf1Proxies } };
+	})()
 };
 const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,
@@ -302,7 +308,8 @@ engine.runRenderLoop(() => {
 	game.render(
 		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
 		graze.frame(shakeView(catapultShudder(run.intro, accumulator.carry, shudder), camera), dt),
-		thrust
+		thrust,
+		run.gear && gearPose(run.gear.extension)
 	);
 	frame();
 	marker.update(game.mission.markerTarget(run.mission));

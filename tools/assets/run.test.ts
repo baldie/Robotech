@@ -125,8 +125,9 @@ describe('runPipeline', () => {
 		const out = await scratch();
 		const { entries } = await runPipeline({ models: ['vermillion'], outDir: out });
 		const slice = entries.find((e) => e.variant === 'slice');
-		expect(slice?.primitives).toBe(54);
-		expect(slice?.triangles).toBe(147_118);
+		// 54 joined, plus 12 the gear keeps apart on its own pivots (#229).
+		expect(slice?.primitives).toBe(66);
+		expect(slice?.triangles).toBe(147_493);
 		// The rig keeps all 201, which is what makes the slice figure meaningful.
 		expect(entries.find((e) => e.variant === 'rig')?.primitives).toBe(201);
 	});

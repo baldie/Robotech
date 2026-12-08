@@ -48,6 +48,13 @@ export interface VariantConfig {
 	join: boolean;
 	/** Bake the skeleton's rest pose into the mesh and drop the skin. */
 	bakePose: boolean;
+	/**
+	 * Parts kept movable through the bake (#229): part name -> the source node
+	 * (a bone) whose subtree it is. Each becomes a node of that name at the
+	 * bone's position, its meshes baked in place under it, so the game can turn
+	 * it. Needs bakePose. A bone the model does not have fails the run.
+	 */
+	articulate?: Record<string, string>;
 	compress: 'draco' | 'meshopt' | 'none';
 	/**
 	 * Position quantization bits for `compress`; omitted means the library's 14.
@@ -87,6 +94,21 @@ export interface ModelConfig {
 	variants: Partial<Record<VariantName, VariantConfig>>;
 }
 
+/**
+ * The VF-1's landing gear and its doors (#229), named as src/core/gear/gear.ts
+ * GEAR_PARTS. The source rig's bones; the source has no clip that moves them.
+ * As authored the gear is down and the doors are shut.
+ */
+const VF1_GEAR: Record<string, string> = {
+	'Gear.Nose': 'Bone.gearFRONT_202',
+	'Gear.Main': 'Bone.gearRear_3',
+	'GearDoor.NoseFront': 'Bone.gearDOOR.FRONT_184',
+	'GearDoor.NoseL': 'Bone.gearDOOR.L_192',
+	'GearDoor.NoseR': 'Bone.gearDOOR.R_194',
+	'GearDoor.MainL': 'Bone.GearDOORrear.L_135',
+	'GearDoor.MainR': 'Bone.GearDOORrear.R_13'
+};
+
 /** The VF-1's insignia decals and their alpha cutoff (#177); see the slice below. */
 const DECAL_MASK: Record<string, number> = {
 	'housing2.004_5': 0.5,
@@ -124,6 +146,7 @@ export const MODELS: ModelConfig[] = [
 				mask: DECAL_MASK,
 				join: true,
 				bakePose: true,
+				articulate: VF1_GEAR,
 				compress: 'draco',
 				textureCompress: 'webp'
 			},
