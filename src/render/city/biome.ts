@@ -9,7 +9,7 @@ import { cityLayout } from '../../core/city/layout';
 import { pickCitySeed } from '../../core/city/pick';
 import type { SpawnPose } from '../../core/sdf1';
 import { createCity, type CityView } from './index';
-import { pickCityLook } from './looks';
+import { CITY_LOOK } from './looks';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -29,7 +29,7 @@ export function loadCityBiome(
 	// A new city every visit unless `?cityseed=` pins one.
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
 	const layout = cityLayout(seed);
-	const view = createCity(scene, layout, { lowPower, look: pickCityLook(search) });
+	const view = createCity(scene, layout, { lowPower, look: CITY_LOOK });
 	console.info(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);

@@ -90,9 +90,9 @@ const biome = pickBiome(location.search);
 const intro = introEnabled(location.search);
 const engineSound = createEngineAudio(location.search);
 // The graze shield (#190): a bubble and a hit sound on every graze; ?shield=off for
-// neither, ?shield=smooth for the bubble without its cel bands.
-const shieldStyle = pickShield(location.search);
-const shieldSound = createShieldAudio(shieldStyle !== null);
+// neither.
+const shieldOn = pickShield(location.search);
+const shieldSound = createShieldAudio(shieldOn);
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(location.search);
 // One launch press and one mute for every sound (#190).
@@ -169,8 +169,8 @@ const runInput: RunInput = {
 	intent: () => input.sampleStep(STEP_MS)
 };
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);
-const shield = shieldStyle
-	? createShieldBubble(game.scene, { ...defaultShieldTuning }, grazeTuning.radius, shieldStyle)
+const shield = shieldOn
+	? createShieldBubble(game.scene, { ...defaultShieldTuning }, grazeTuning.radius)
 	: null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(location.search, prefersReducedMotion());

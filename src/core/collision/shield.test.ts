@@ -171,11 +171,11 @@ describe('the graze shield (#190)', () => {
 });
 
 describe('pickShield', () => {
-	it('is the banded shell by default, smooth with ?shield=smooth, none with ?shield=off', () => {
-		expect(pickShield('')).toBe('banded');
-		expect(pickShield('?shield=on')).toBe('banded');
-		expect(pickShield('?shield=smooth')).toBe('smooth');
-		expect(pickShield('?shield=off')).toBeNull();
-		expect(pickShield('?intro=0&shield=OFF')).toBeNull();
+	it('is on by default and off only with ?shield=off', () => {
+		expect(pickShield('')).toBe(true);
+		expect(pickShield('?shield=on')).toBe(true);
+		expect(pickShield('?shield=smooth')).toBe(true);
+		expect(pickShield('?shield=off')).toBe(false);
+		expect(pickShield('?intro=0&shield=OFF')).toBe(false);
 	});
 });
