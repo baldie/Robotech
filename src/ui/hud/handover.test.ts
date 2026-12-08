@@ -11,7 +11,7 @@ describe('main.ts wiring (#180, #187)', () => {
 	});
 
 	it("has no words at the handover: David's verdict on #187 was B, the HUD powers up alone", () => {
-		expect(main).not.toMatch(/ui\/hud\/handover|handover\.(?:frame|reset|handedOver)/);
+		expect(main).not.toMatch(/ui\/hud\/handover|handover\.(?:frame|reset|handedOver)/);
 		expect(main).not.toMatch(/\?cue=/);
 	});
 });
