@@ -162,7 +162,13 @@ GitHub decides the merge, not the agent. The `main` ruleset requires four
 checks on the PR's head commit: `ci` and `visual` (the CI workflow),
 `path-guard` (its own workflow) and `review` (a commit status set by the app).
 
-1. The coordinator reviews the PR at its head commit.
+Only the coordinator (Tower) runs `review:status`. No other agent sets
+`review`, on its own PR or anyone's.
+
+1. The coordinator reviews the PR at its head commit. It fails any diff that
+   edits a `Taste.md` line not marked as a guess not yet seen by David: his
+   verdicts there are his, and agents only add or adjust their own unseen
+   guesses.
 2. It sets `review` on exactly that commit, as the app:
    `npm run review:status -- <n> success --sha <reviewed sha> -m "No Critical or Important findings"`,
    or `failure` with the findings in one line. `success` needs `--sha` and is
@@ -172,11 +178,14 @@ checks on the PR's head commit: `ci` and `visual` (the CI workflow),
    commits, not squash: that is how `main`'s history reads. Never a plain
    `pr merge` without `--auto`.
 
-**`path-guard` fails any PR touching** `.github/**`, `tools/autonomy/**`,
-`CONSTITUTION.md`, `CLAUDE.md`, `AGENTS.md`, `Canon.md`, `Taste.md` or
-`vercel.json` (the list is in `tools/autonomy/path-guard.ts`). Auto-merge never
-takes those: David merges them by hand. Keep such edits in their own small PR,
-so they do not hold up game work.
+**Guarded paths:** `.github/**`, `tools/autonomy/**`, `CONSTITUTION.md`,
+`CLAUDE.md`, `AGENTS.md`, `Canon.md` and `vercel.json` (the list is in
+`tools/autonomy/path-guard.ts`). The `path-guard` check fails a PR touching
+any of them, and `review:status` refuses `success` on one. The second is the
+hard guard: a PR runs its own copy of the path-guard workflow, so it could
+switch that check off, but not the helper. Auto-merge never takes those PRs:
+David merges them by hand. Keep such edits in their own small PR, so they do
+not hold up game work.
 
 **This file churns. `CONSTITUTION.md` does not.** Put operational detail here;
 leave the principles where they are.

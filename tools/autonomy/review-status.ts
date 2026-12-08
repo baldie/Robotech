@@ -10,8 +10,13 @@
 // `review` status, which the ruleset shows as "Expected" and blocks on, so a
 // review never carries over to code it did not see. `success` therefore needs
 // the SHA that was reviewed, and is refused if the PR has moved past it.
+//
+// `success` is also refused on any PR that touches a guarded path. This is the
+// hard guard: the path-guard workflow runs the PR's own copy of itself, so a
+// PR can switch that one off, but it cannot change this script's copy.
 import { pathToFileURL } from 'node:url';
 import { APP, mintInstallationToken } from './app-token.ts';
+import { judge, type PrFile } from './path-guard.ts';
 
 export const CONTEXT = 'review';
 /** GitHub rejects a longer status description. */
@@ -89,7 +94,9 @@ export function planStatus(args: ReviewArgs, headSha: string): Plan {
 }
 
 export interface ReviewApi {
-	getPull(pr: number): Promise<{ state: string; head: { sha: string } }>;
+	getPull(pr: number): Promise<{ state: string; head: { sha: string }; changed_files: number }>;
+	/** The files API, one array per page. */
+	listFiles(pr: number): Promise<PrFile[][]>;
 	postStatus(sha: string, body: StatusBody): Promise<void>;
 }
 
@@ -98,6 +105,15 @@ export async function setReviewStatus(args: ReviewArgs, api: ReviewApi): Promise
 	if (pull.state !== 'open') throw new Error(`#${args.pr} is ${pull.state}; nothing to review`);
 	const plan = planStatus(args, pull.head.sha);
 	if (!plan.ok) throw new Error(plan.reason);
+	if (plan.body.state === 'success') {
+		const v = judge(await api.listFiles(args.pr), pull.changed_files);
+		if (v.reason) throw new Error(v.reason);
+		if (!v.ok) {
+			throw new Error(
+				`#${args.pr} touches guarded paths (${v.guarded.join(', ')}), so review stays off success: David merges it by hand.`
+			);
+		}
+	}
 	await api.postStatus(plan.sha, plan.body);
 	return `${CONTEXT} = ${plan.body.state} on #${args.pr} at ${plan.sha.slice(0, 7)}${
 		plan.body.description ? `: ${plan.body.description}` : ''
@@ -122,6 +138,14 @@ function appApi(token: string): ReviewApi {
 	}
 	return {
 		getPull: (pr) => call(`/pulls/${pr}`),
+		listFiles: async (pr) => {
+			const pages: PrFile[][] = [];
+			for (let page = 1; ; page++) {
+				const files = await call<PrFile[]>(`/pulls/${pr}/files?per_page=100&page=${page}`);
+				pages.push(files);
+				if (files.length < 100) return pages;
+			}
+		},
 		postStatus: async (sha, body) => {
 			await call(`/statuses/${sha}`, { method: 'POST', body });
 		}

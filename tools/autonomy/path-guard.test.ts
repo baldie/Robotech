@@ -11,7 +11,6 @@ describe('isGuarded', () => {
 		'CLAUDE.md',
 		'AGENTS.md',
 		'Canon.md',
-		'Taste.md',
 		'vercel.json',
 		// Case-folded: on Windows these would overwrite the real files.
 		'claude.md',
@@ -28,6 +27,8 @@ describe('isGuarded', () => {
 		'docs/CLAUDE.md',
 		'Decisions/0001.md',
 		'CutList.md',
+		// Agents log unseen guesses here (#256); the reviewer checks the lines.
+		'Taste.md',
 		'README.md',
 		'public/vercel.json',
 		'github/x.yml'
@@ -38,9 +39,9 @@ describe('isGuarded', () => {
 
 describe('guardedPaths', () => {
 	it('returns the guarded ones, once each, in order', () => {
-		expect(guardedPaths(['src/a.ts', 'CLAUDE.md', 'Taste.md', 'CLAUDE.md'])).toEqual([
+		expect(guardedPaths(['src/a.ts', 'CLAUDE.md', 'Canon.md', 'CLAUDE.md'])).toEqual([
 			'CLAUDE.md',
-			'Taste.md'
+			'Canon.md'
 		]);
 	});
 });

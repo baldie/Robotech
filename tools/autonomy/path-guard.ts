@@ -12,15 +12,11 @@ import { pathToFileURL } from 'node:url';
 
 /** Folders guarded with everything under them. */
 const GUARDED_DIRS = ['.github/', 'tools/autonomy/'];
-/** Files guarded at the repo root only. */
-const GUARDED_FILES = [
-	'CONSTITUTION.md',
-	'CLAUDE.md',
-	'AGENTS.md',
-	'Canon.md',
-	'Taste.md',
-	'vercel.json'
-];
+/**
+ * Files guarded at the repo root only. Not Taste.md: agents log unseen guesses
+ * there (#256), and the reviewer fails any other edit to it.
+ */
+const GUARDED_FILES = ['CONSTITUTION.md', 'CLAUDE.md', 'AGENTS.md', 'Canon.md', 'vercel.json'];
 
 /** Case-folded on purpose: on Windows `claude.md` would overwrite `CLAUDE.md`. */
 export function isGuarded(path: string): boolean {

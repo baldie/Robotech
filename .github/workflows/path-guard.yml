@@ -1,12 +1,13 @@
 # Fails when a pull request touches a path only David merges (#106): the
 # workflows, the autonomy tooling, the constitution, CLAUDE.md, AGENTS.md,
-# Canon.md, Taste.md and vercel.json. The `main` ruleset requires this check,
+# Canon.md and vercel.json. The `main` ruleset requires this check,
 # so auto-merge never takes those PRs; David merges them by hand.
 #
 # No model, no PR code runs: the guard list and script come from the base
 # commit, and the changed files from the API, so a PR cannot edit the list it
-# is judged by. (A PR can still edit this file: pull_request runs the PR's copy
-# of the workflow. That is one reason .github/ is on the list for review.)
+# is judged by. A PR can still edit this file (pull_request runs the PR's copy
+# of the workflow), so this is the early signal; the hard guard is
+# `npm run review:status`, which refuses success on a guarded diff.
 name: Path guard
 
 on:

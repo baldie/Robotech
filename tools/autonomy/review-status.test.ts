@@ -87,10 +87,16 @@ describe('planStatus', () => {
 });
 
 describe('setReviewStatus', () => {
-	function fakeApi(pull: { state: string; head: string }) {
+	function fakeApi(pull: { state: string; head: string; files?: string[]; changed?: number }) {
+		const files = pull.files ?? ['src/a.ts'];
 		const posted: { sha: string; body: unknown }[] = [];
 		const api: ReviewApi = {
-			getPull: async () => ({ state: pull.state, head: { sha: pull.head } }),
+			getPull: async () => ({
+				state: pull.state,
+				head: { sha: pull.head },
+				changed_files: pull.changed ?? files.length
+			}),
+			listFiles: async () => [files.map((filename) => ({ filename }))],
 			postStatus: async (sha, body) => {
 				posted.push({ sha, body });
 			}
@@ -124,5 +130,33 @@ describe('setReviewStatus', () => {
 			setReviewStatus({ pr: 9, state: 'success', sha: 'deadbeef', description: 'x' }, api)
 		).rejects.toThrow(/moved/);
 		expect(posted).toEqual([]);
+	});
+
+	// The workflow runs the PR's own copy of path-guard.yml, so a PR can switch
+	// it off. `review` is the hard guard: it never passes a guarded diff.
+	it('refuses success on a PR that touches a guarded path', async () => {
+		const { api, posted } = fakeApi({
+			state: 'open',
+			head: HEAD,
+			files: ['src/a.ts', '.github/workflows/path-guard.yml']
+		});
+		await expect(
+			setReviewStatus({ pr: 9, state: 'success', sha: HEAD, description: 'clean' }, api)
+		).rejects.toThrow(/guarded.*\.github\/workflows\/path-guard\.yml.*David merges/s);
+		expect(posted).toEqual([]);
+	});
+
+	it('refuses success when the file list is truncated', async () => {
+		const { api, posted } = fakeApi({ state: 'open', head: HEAD, changed: 3001 });
+		await expect(
+			setReviewStatus({ pr: 9, state: 'success', sha: HEAD, description: 'clean' }, api)
+		).rejects.toThrow(/1 of 3001/);
+		expect(posted).toEqual([]);
+	});
+
+	it('still posts failure on a guarded PR', async () => {
+		const { api, posted } = fakeApi({ state: 'open', head: HEAD, files: ['CLAUDE.md'] });
+		await setReviewStatus({ pr: 9, state: 'failure', description: '1 Important' }, api);
+		expect(posted).toHaveLength(1);
 	});
 });
