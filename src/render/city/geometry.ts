@@ -316,11 +316,13 @@ export class Geo {
 		y1: number,
 		sides: number,
 		wall: FaceStyle,
-		cap: FaceStyle | null = wall
+		cap: FaceStyle | null = wall,
+		/** Turns the ring about its axis, radians. */
+		turn = 0
 	) {
 		const ring: V3[] = [];
 		for (let i = 0; i <= sides; i++) {
-			const a = (i / sides) * Math.PI * 2;
+			const a = (i / sides) * Math.PI * 2 + turn;
 			ring.push([cx + Math.sin(a) * rx, 0, cz + Math.cos(a) * rz]);
 		}
 		const around = Math.PI * (rx + rz);
@@ -328,7 +330,7 @@ export class Geo {
 		const start = this.vertexCount;
 		for (let i = 0; i <= sides; i++) {
 			const p = ring[i]!;
-			const a = (i / sides) * Math.PI * 2;
+			const a = (i / sides) * Math.PI * 2 + turn;
 			const n = this.turn(norm([Math.sin(a) / rx, 0, Math.cos(a) / rz]));
 			const u = (i / sides) * around;
 			const low = this.toWorld([p[0], y0, p[2]]);

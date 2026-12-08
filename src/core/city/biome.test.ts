@@ -37,12 +37,28 @@ describe('citySpawn', () => {
 		expect(nose.x).toBeCloseTo(1, 6);
 	});
 
+	it('has a capture pose looking at the highway, above its deck', () => {
+		const hw = city.highway!;
+		const pose = citySpawn(city, '?at=highway');
+		expect(pose.position.y).toBeGreaterThan(hw.y + 10);
+		const nose = rotateVector(pose.orientation, { x: 0, y: 0, z: 1 });
+		const near = hw.spans.some((s) => {
+			const dx = s.x - pose.position.x,
+				dz = s.z - pose.position.z;
+			const d = Math.hypot(dx, dz);
+			return d < 300 && (dx * nose.x + dz * nose.z) / d > 0.9;
+		});
+		expect(near).toBe(true);
+	});
+
 	it('has debug poses down in the street and by the window wall', () => {
 		const street = citySpawn(city, '?at=street').position;
 		expect(street.y).toBeLessThan(25);
 		const boulevard = city.streets.find((s) => s.median > 0)!;
 		expect(Math.abs(street.z - boulevard.at)).toBeLessThan(boulevard.width / 2 - 4);
 		expect(Math.abs(street.z - boulevard.at)).toBeGreaterThan(boulevard.median / 2 + 3);
+		// Never right under a signal gantry, which would fill the chase camera's view.
+		for (const g of city.gantries) expect(Math.abs(g.x0 - street.x)).toBeGreaterThan(30);
 		const window = citySpawn(city, '?at=window').position;
 		expect(window.x).toBeGreaterThan(CITY.x1 - CITY.esplanade - 300);
 		expect(window.x).toBeLessThan(CITY.x1 - 100);
@@ -58,9 +74,48 @@ describe('the city collision', () => {
 		speed: 100
 	});
 
-	it('has a box for every building part, the walkways, the pilasters and the hold', () => {
+	it('has a box for every building part, the walkways, the highway, the gantries, the pilasters and the hold', () => {
 		const parts = city.buildings.reduce((n, b) => n + b.parts.length, 0);
-		expect(proxies.length).toBe(parts + city.bridges.length + pilasters().length * 2 + 6);
+		const hw = city.highway!;
+		const gantries = city.gantries.reduce((n, g) => n + 1 + g.posts.length, 0);
+		expect(proxies.length).toBe(
+			parts +
+				city.bridges.length +
+				hw.spans.length +
+				hw.pylons.length +
+				gantries +
+				pilasters().length * 2 +
+				6
+		);
+	});
+
+	it("stops a craft at the highway's pylons and deck, and lets it fly under the deck", () => {
+		const hw = city.highway!;
+		const p = hw.pylons[2]!;
+		const hitPylon = graze(state(p.x - 20, 8, p.z), state(p.x + 2, 8, p.z), 16);
+		expect(hitPylon.contact).not.toBeNull();
+		const s = hw.spans[3]!;
+		const down = graze(state(s.x, hw.y + 20, s.z), state(s.x, hw.y - 1, s.z), 16);
+		expect(down.contact).not.toBeNull();
+		expect(down.state.position.y).toBeGreaterThan(hw.y);
+		// Under the deck at street height, between the pylons: clear.
+		const under = graze(state(s.x, 16, s.z - 0.5), state(s.x, 16, s.z + 0.5), 16);
+		const nearPylon = hw.pylons.some((q) => Math.hypot(q.x - s.x, q.z - s.z) < 12);
+		if (!nearPylon) expect(under.contact).toBeNull();
+	});
+
+	it("stops a craft at a gantry's beam, and a Guardian's sphere passes under it", () => {
+		const g = city.gantries[0]!;
+		const x = (g.x0 + g.x1) / 2;
+		const lane = g.posts[0]! + 10;
+		const hit = graze(
+			state(x - 20, (g.y0 + g.y1) / 2, lane),
+			state(x + 2, (g.y0 + g.y1) / 2, lane),
+			16
+		);
+		expect(hit.contact).not.toBeNull();
+		const low = graze(state(x - 20, 16, lane), state(x + 20, 16, lane), 16);
+		expect(low.contact).toBeNull();
 	});
 
 	it('grazes the pilasters down the long walls', () => {
