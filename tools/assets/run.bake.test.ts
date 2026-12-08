@@ -132,6 +132,8 @@ describe('runPipeline', () => {
 		expect(entries.find((e) => e.variant === 'rig')?.primitives).toBe(201);
 		// The Guardian variant keeps its 32 transform pivots apart (#218, #258).
 		expect(entries.find((e) => e.variant === 'guardian')?.primitives).toBe(151);
+		// Battloid keeps the whole transform's 43 (#219).
+		expect(entries.find((e) => e.variant === 'battloid')?.primitives).toBe(177);
 	}, 120_000); // vermillion now also bakes and samples the guardian variant
 
 	it('returns a findings record for every variant it processed', async () => {

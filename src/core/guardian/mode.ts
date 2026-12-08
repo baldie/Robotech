@@ -49,6 +49,34 @@ export interface GuardianTuning {
 	/** Taking off: the climb (m/s) and nose-up (degrees) it leaves the street with. */
 	takeoffClimb: number;
 	takeoffPitch: number;
+	/**
+	 * Battloid (#219): present only with Battloid mode on, and then the stand
+	 * press stands Guardian up into it. Absent, there is no third form.
+	 */
+	battloid?: BattloidTuning;
+}
+
+/**
+ * Battloid's own numbers (#219): what changes when Guardian stands up. Each
+ * replaces Guardian's, eased in as it stands (`tuningAt`). Taste guesses
+ * (silhouettes and pacing, ship-and-log): taller, slower, heavier footfalls.
+ */
+export interface BattloidTuning {
+	/** Seconds to stand up from Guardian, or to crouch back. */
+	transformSeconds: number;
+	/** The pivot's height above the soles in the Battloid pose, off the `battloid` asset. */
+	footHeight: number;
+	walkSpeed: number;
+	reverseSpeed: number;
+	dashSpeed: number;
+	turnRate: number;
+	groundResponse: number;
+	stepUp: number;
+	strideLength: number;
+	maxCadence: number;
+	turnStride: number;
+	swing: number;
+	bob: number;
 }
 
 export const defaultGuardianTuning: GuardianTuning = {
@@ -74,6 +102,58 @@ export const defaultGuardianTuning: GuardianTuning = {
 	takeoffPitch: 14
 };
 
+export const defaultBattloidTuning: BattloidTuning = {
+	transformSeconds: 1.3,
+	footHeight: 11.37,
+	walkSpeed: 15,
+	reverseSpeed: 7,
+	dashSpeed: 40,
+	turnRate: 95,
+	groundResponse: 0.6,
+	stepUp: 1.6,
+	strideLength: 6.5,
+	maxCadence: 1.6,
+	turnStride: 4,
+	swing: 0.42,
+	bob: 0.5
+};
+
+/**
+ * The tuning in force at `stand` (0 Guardian .. 1 Battloid): Battloid's
+ * numbers eased in over Guardian's. Without Battloid, Guardian's as they are.
+ */
+export function tuningAt(t: GuardianTuning, stand: number): GuardianTuning {
+	const b = t.battloid;
+	if (!b || stand <= 0) return t;
+	const k = Math.min(1, stand);
+	const mix = (key: keyof BattloidTuning) => t[key] + (b[key] - t[key]) * k;
+	return {
+		...t,
+		footHeight: mix('footHeight'),
+		walkSpeed: mix('walkSpeed'),
+		reverseSpeed: mix('reverseSpeed'),
+		dashSpeed: mix('dashSpeed'),
+		turnRate: mix('turnRate'),
+		groundResponse: mix('groundResponse'),
+		stepUp: mix('stepUp'),
+		strideLength: mix('strideLength'),
+		maxCadence: mix('maxCadence'),
+		turnStride: mix('turnStride'),
+		swing: mix('swing'),
+		bob: mix('bob')
+	};
+}
+
+/**
+ * Battloid mode (#219): its Experimental switch, or `?battloid=on` as the
+ * debug word. It adds a form to Guardian wherever Guardian runs, so it reads
+ * no biome of its own: main.ts gives it to whatever has Guardian.
+ */
+export function pickBattloid(search: string): boolean {
+	const raw = new URLSearchParams(search).get('battloid')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
 /**
  * Guardian is always there in the city (#251, David's verdict A; its
  * Experimental switch is gone), and only there: there is no ground in space.
@@ -85,13 +165,18 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 	return raw === 'off' || raw === '0' || raw === 'false' ? null : { ...defaultGuardianTuning };
 }
 
-export type Form = 'fighter' | 'guardian';
+export type Form = 'fighter' | 'guardian' | 'battloid';
 
 export interface ModeState {
 	/** The form it is headed for: the last press decides. */
 	readonly form: Form;
 	/** 0 is Fighter, 1 is Guardian; the transform runs between. */
 	readonly progress: number;
+	/**
+	 * 0 is Guardian, 1 is Battloid (#219): the second unfolding, which runs
+	 * only with the legs fully down (progress 1). Always 0 without Battloid.
+	 */
+	readonly stand: number;
 	/** Vertical speed, m/s, while this steps the craft. */
 	readonly vy: number;
 	/** Feet on something. */
@@ -103,15 +188,28 @@ export interface ModeState {
 }
 
 export function createMode(): ModeState {
-	return { form: 'fighter', progress: 0, vy: 0, grounded: false, stride: 0, gait: 0 };
+	return { form: 'fighter', progress: 0, stand: 0, vy: 0, grounded: false, stride: 0, gait: 0 };
 }
 
-/** The transform press: head for the other form, from wherever the transform is. */
+/**
+ * The transform press: between flying and walking. A fighter heads for
+ * Guardian; Guardian or Battloid heads for the fighter (Battloid crouches into
+ * Guardian on the way).
+ */
 export function toggleForm(mode: ModeState): ModeState {
 	return { ...mode, form: mode.form === 'fighter' ? 'guardian' : 'fighter' };
 }
 
+/**
+ * The stand press (#219): between Guardian and Battloid. Battloid crouches
+ * back to Guardian; anything else heads for Battloid, a fighter through
+ * Guardian. Only with Battloid on (core/run checks the tuning).
+ */
+export function standForm(mode: ModeState): ModeState {
+	return { ...mode, form: mode.form === 'battloid' ? 'guardian' : 'battloid' };
+}
+
 /** Whether this module steps the craft: anything but a fighter at rest. */
 export function grounded(mode: ModeState | null): boolean {
-	return !!mode && (mode.form === 'guardian' || mode.progress > 0);
+	return !!mode && (mode.form !== 'fighter' || mode.progress > 0 || mode.stand > 0);
 }

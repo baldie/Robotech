@@ -32,3 +32,15 @@ describe('controlsHint with Guardian mode (#218)', () => {
 		expect(controlsHint('touch', 'drag', false, true)).toBe(controlsHint('touch', 'drag'));
 	});
 });
+
+describe('controlsHint with Battloid mode (#219)', () => {
+	it('adds the stand beside the transform', () => {
+		expect(controlsHint('mouse', 'drag', false, true, true)).toMatch(
+			/ · E transform · Q Battloid$/
+		);
+		expect(controlsHint('gamepad', 'drag', false, true, true)).toMatch(
+			/ · Y transform · X Battloid$/
+		);
+		expect(controlsHint('touch', 'drag', false, true, true)).toBe(controlsHint('touch', 'drag'));
+	});
+});

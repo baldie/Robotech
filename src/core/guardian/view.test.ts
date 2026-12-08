@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { chaseCamera } from '../camera/chase';
 import type { FlightState } from '../flight/model';
 import { defaultGuardianTuning } from './guardian';
-import { footfallThud, landingThud, orbit, pickSeat, streetView } from './view';
+import { footfallThud, footfallThudAt, landingThud, orbit, pickSeat, streetView } from './view';
 
 const east = { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 };
 const pose: FlightState = { position: { x: 100, y: 4, z: 50 }, orientation: east, speed: 0 };
@@ -67,5 +67,42 @@ describe('the debug seat (?seat=, #218)', () => {
 		// Chase sits west of an east-facing craft; a quarter turn puts it to one side.
 		expect(Math.abs(side.eye.x - 100)).toBeLessThan(1e-6);
 		expect(orbit(chase, pose.position, 0)).toEqual(chase);
+	});
+});
+
+describe('the Battloid seat (#219)', () => {
+	const standingPose: FlightState = { ...pose, position: { x: 100, y: 11.37, z: 50 } };
+	it('is the Guardian seat until it stands', () => {
+		expect(streetView(chase, pose, 1, 0)).toEqual(streetView(chase, pose, 1));
+	});
+
+	it('stands behind the robot at its head, looking down the street ahead', () => {
+		const view = streetView(chase, standingPose, 1, 1);
+		const behind = pose.position.x - view.eye.x;
+		expect(behind).toBeGreaterThan(12);
+		// About the robot's head height, a little over it.
+		expect(view.eye.y - standingPose.position.y).toBeGreaterThan(0);
+		expect(view.eye.y - standingPose.position.y).toBeLessThan(5);
+		// Aimed ahead and level-ish: the street at eye level, not the robot's back.
+		expect(view.target.x).toBeGreaterThan(standingPose.position.x + 15);
+		expect(Math.abs(view.target.y - view.eye.y)).toBeLessThan(6);
+	});
+
+	it('stomps harder as it stands', () => {
+		expect(footfallThudAt(0)).toEqual(footfallThud);
+		expect(footfallThudAt(1).shake).toBeGreaterThan(footfallThud.shake);
+		expect(footfallThudAt(1).sound).toBeGreaterThan(footfallThud.sound);
+	});
+});
+
+describe('the Battloid shoulder (#219)', () => {
+	it('sits to the right of the robot, looking parallel to its heading', () => {
+		const standingPose: FlightState = { ...pose, position: { x: 100, y: 11.37, z: 50 } };
+		const view = streetView(chase, standingPose, 1, 1);
+		// Facing +X, the right hand is -Z.
+		expect(view.eye.z).toBeLessThan(standingPose.position.z - 3);
+		expect(view.target.z).toBeCloseTo(view.eye.z, 6);
+		// Guardian stays centred.
+		expect(streetView(chase, pose, 1).eye.z).toBeCloseTo(pose.position.z, 6);
 	});
 });

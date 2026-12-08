@@ -588,3 +588,24 @@ it('takes E as the transform with Guardian mode on, once per press (#218)', () =
 	expect(input.consumeTransform()).toBe(true);
 	expect(input.consumeTransform()).toBe(false);
 });
+
+it('leaves Q inert without Battloid mode (#219)', () => {
+	input.dispose();
+	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
+	expect(emit(canvas, 'keydown', { code: 'KeyQ' }).defaultPrevented).toBe(false);
+	expect(input.consumeStand()).toBe(false);
+});
+
+it('takes Q and the pad X as the stand with Battloid mode on, once per press (#219)', () => {
+	input.dispose();
+	input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+		guardian: true,
+		battloid: true
+	});
+	expect(emit(canvas, 'keydown', { code: 'KeyQ' }).defaultPrevented).toBe(true);
+	expect(input.consumeStand()).toBe(true);
+	expect(input.consumeStand()).toBe(false);
+	expect(input.consumeTransform()).toBe(false);
+	input.pressStand();
+	expect(input.consumeStand()).toBe(true);
+});

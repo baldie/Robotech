@@ -127,13 +127,13 @@ describe('Guardian on the ground', () => {
 		expect(up(after.orientation).y).toBeGreaterThan(0.999);
 	});
 
-	it('walks at the throttle, and the stick pushes it forward from a standstill', () => {
+	it('walks on the stick alone: the flight throttle does not walk it (#296)', () => {
 		const open = run(guardian(), standing(), { ...still, throttle: 1 }, 3);
-		expect(open.craft.speed).toBeCloseTo(tuning.walkSpeed, 0);
-		expect(forward(open.craft.orientation).x).toBeCloseTo(1, 6);
-		expect(open.craft.position.x).toBeGreaterThan(tuning.walkSpeed * 2);
+		expect(open.craft.speed).toBeCloseTo(0, 3);
 		const pushed = run(guardian(), standing(), { ...still, pitch: -1 }, 3);
 		expect(pushed.craft.speed).toBeCloseTo(tuning.walkSpeed, 0);
+		expect(forward(pushed.craft.orientation).x).toBeCloseTo(1, 6);
+		expect(pushed.craft.position.x).toBeGreaterThan(tuning.walkSpeed * 2);
 		const pulled = run(guardian(), standing(), { ...still, pitch: 1 }, 3);
 		expect(pulled.craft.speed).toBeCloseTo(-tuning.reverseSpeed, 0);
 		const idle = run(guardian(), standing(), still, 3);
@@ -141,11 +141,11 @@ describe('Guardian on the ground', () => {
 	});
 
 	it('stomps: footfalls at a heavy cadence while walking, none standing or skating', () => {
-		const walk = run(guardian(), standing(), { ...still, throttle: 1 }, 4);
+		const walk = run(guardian(), standing(), { ...still, pitch: -1 }, 4);
 		expect(walk.footfalls).toBeGreaterThanOrEqual(6);
 		expect(walk.footfalls).toBeLessThanOrEqual(Math.ceil(4 * tuning.maxCadence) + 1);
 		expect(run(guardian(), standing(), still, 4).footfalls).toBe(0);
-		const skate = run(guardian(), standing(), { ...still, throttle: 1, boost: true }, 4);
+		const skate = run(guardian(), standing(), { ...still, boost: true }, 4);
 		expect(skate.craft.speed).toBeCloseTo(tuning.dashSpeed, 0);
 		expect(skate.footfalls).toBe(0);
 	});
@@ -155,7 +155,7 @@ describe('Guardian on the ground', () => {
 		const wall = box({ x: 60, y: 50, z: 0 }, { x: 20, y: 50, z: 100 });
 		const graze = createGraze([wall], defaultGrazeTuning);
 		const w = world({ graze, ground: [street, wall] });
-		const { craft } = run(guardian(), standing(), { ...still, throttle: 1 }, 5, w);
+		const { craft } = run(guardian(), standing(), { ...still, pitch: -1 }, 5, w);
 		expect(craft.position.x).toBeLessThan(40);
 		expect(craft.position.y).toBeCloseTo(tuning.footHeight, 3);
 	});
@@ -210,7 +210,7 @@ describe('ledges (#252 review)', () => {
 		return run(
 			guardian(),
 			standing(),
-			{ ...still, throttle: 1 },
+			{ ...still, pitch: -1 },
 			4,
 			world({ graze, ground: [street, block] })
 		);

@@ -78,6 +78,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Start in Macross City instead of the space run',
 		issue: 216
 	}),
+	// Rides on Guardian: it reads no biome of its own (core/guardian/mode pickBattloid).
+	toggle({
+		param: 'battloid',
+		on: 'on',
+		label: 'Battloid mode',
+		about:
+			'In Guardian: Q, the pad’s X or the Battloid button stands it up into the full robot and back',
+		issue: 219
+	}),
 	// `?at=inside`, the interior's own capture pose: `?interior=<n>` still picks a building.
 	toggle({
 		param: 'at',

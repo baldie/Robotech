@@ -117,7 +117,7 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 	});
 
 	it('the manifest weighs what the docblock says', () => {
-		expect(size('public/assets/manifest.json')).toBe(9_811);
+		expect(size('public/assets/manifest.json')).toBe(11_721);
 	});
 
 	it('the arithmetic in the docblock adds up, from the real slice', () => {
@@ -203,5 +203,20 @@ describe('the hero guardian variant (#218, #252 review)', () => {
 		expect(find('guardian').primitives).toBe(151);
 		expect(find('slice').primitives).toBe(66);
 		expect(find('guardian').bytes).toBeLessThan(find('slice').bytes * 1.2);
+	});
+
+	/**
+	 * Battloid (#219) keeps every part the whole transform moves: 43 pivots,
+	 * 26 more draws than Guardian. Loaded only with Battloid mode on, instead
+	 * of the guardian variant.
+	 */
+	it('battloid draws in 177 primitives, and stays near the slice in bytes', () => {
+		const entries = JSON.parse(
+			readFileSync(join(REPO_ROOT, 'public/assets/manifest.json'), 'utf8')
+		) as ManifestEntry[];
+		const find = (variant: string) =>
+			entries.find((e) => e.id === 'vermillion' && e.variant === variant)!;
+		expect(find('battloid').primitives).toBe(177);
+		expect(find('battloid').bytes).toBeLessThan(find('slice').bytes * 1.2);
 	});
 });
