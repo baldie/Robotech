@@ -35,6 +35,7 @@
 | `npm run visual:update` | Rewrites this machine's baselines from `dist/` |
 | `npm run visual:accept [run-id]` | Takes the finished CI renders of this commit (HEAD, this repo only) as the committed Linux baselines |
 | `npm run audio:check [-- <url or ?query>]` | Plays the built game headless and checks the engine audio is not broken: context runs after the launch press, throttle and boost move the level, no silence, no clipping, mute mutes, both codecs decode, and the intruder sounds on its own (a second launch with `?engine=off`, skipped with `?intruder=off`). Serves `dist/` on a free port unless given a URL. ~2–3 min; not in `ci` or the release gate (#109) |
+| `npm run ai:bench` | Times the enemy AI (#192): ten tactical intruders per fixed step, and one utility scoring. Not in `ci`: the timing is the machine's |
 | `npm run ci` | The whole gate, in the order CI runs it. `.github/workflows/ci.yml` runs it on every PR and push to `main` |
 
 **Never pass `--port`.** Both ports are pinned with `strictPort` in

@@ -297,7 +297,13 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 				craftBefore: run.craft,
 				craft: step.craft,
 				missionBefore: run.mission,
-				mission: stepMission(run.mission, step.craft, STEP_MS, rules.mission, rules.intruderAi ?? null),
+				mission: stepMission(
+					run.mission,
+					step.craft,
+					STEP_MS,
+					rules.mission,
+					rules.intruderAi ?? null
+				),
 				// Nothing rolls under gravity, and the turn is the heading's own.
 				roll: 0,
 				yaw: 0,
