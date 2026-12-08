@@ -39,11 +39,11 @@ import { SDF1_HULL } from './breach';
 import type { PlayerPose } from './sequencer';
 
 /**
- * Whether the tactical intruder is on when nothing asks for it. Players turn
- * it on with the menu's Experimental switch "Tactical intruder" (#255), which
- * feeds `?enemy=utility`.
+ * Whether the tactical intruder is on when nothing asks for it: it is how the
+ * game plays (#302, David's verdict on #192). `?enemy=off` brings back the old
+ * route-running intruder, which the sequencer's tests still fly.
  */
-export const ENEMY_AI_DEFAULT = false;
+export const ENEMY_AI_DEFAULT = true;
 
 export interface IntruderAi {
 	readonly brain: BrainTuning;
@@ -92,8 +92,8 @@ export const defaultIntruderAi: IntruderAi = {
 };
 
 /**
- * `?enemy=utility` turns it on and `?enemy=off` off, for debug and capture;
- * otherwise `fallback`. The Experimental switch feeds the same word (#255).
+ * `?enemy=off` turns it off and `?enemy=utility` on, for debug and capture;
+ * otherwise `fallback`.
  */
 export function pickIntruderAi(search: string, fallback = ENEMY_AI_DEFAULT): IntruderAi | null {
 	const value = new URLSearchParams(search).get('enemy')?.trim().toLowerCase();

@@ -19,9 +19,11 @@ const player = { position: { x: 0, y: 0, z: 0 }, orientation: level };
 const open: Vec3 = { x: 0, y: 0, z: -6000 };
 
 describe('picking the intruder AI', () => {
-	it('ships off until it is switched on', () => {
-		expect(ENEMY_AI_DEFAULT).toBe(false);
-		expect(pickIntruderAi('')).toBeNull();
+	it('ships on (#302); ?enemy=off turns it off', () => {
+		// David's verdict on #192 (#302): the tactical intruder is how the game plays.
+		expect(ENEMY_AI_DEFAULT).toBe(true);
+		expect(pickIntruderAi('')).toEqual(defaultIntruderAi);
+		expect(pickIntruderAi('?enemy=off')).toBeNull();
 	});
 
 	it('takes ?enemy=utility as a debug alias, and ?enemy=off as a kill switch', () => {
