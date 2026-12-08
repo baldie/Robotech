@@ -130,7 +130,9 @@ describe('runPipeline', () => {
 		expect(slice?.triangles).toBe(147_493);
 		// The rig keeps all 201, which is what makes the slice figure meaningful.
 		expect(entries.find((e) => e.variant === 'rig')?.primitives).toBe(201);
-	});
+		// The Guardian variant keeps its 32 transform pivots apart (#218, #258).
+		expect(entries.find((e) => e.variant === 'guardian')?.primitives).toBe(151);
+	}, 120_000); // vermillion now also bakes and samples the guardian variant
 
 	it('returns a findings record for every variant it processed', async () => {
 		const out = await scratch();

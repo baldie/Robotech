@@ -196,8 +196,17 @@ body.ended #target {
 	z-index: 1;
 }
 nav,
-#replay {
+#replay,
+#transform {
 	z-index: 2;
+}
+/* Guardian's transform (#218): bottom right, under the thumb on a phone. */
+#transform {
+	position: fixed;
+	bottom: max(1.1rem, env(safe-area-inset-bottom));
+	right: max(1rem, env(safe-area-inset-right));
+	min-height: 56px;
+	padding: 0 1.2rem;
 }
 
 /* The settings menu (#128). The look is in ./ui/theme.css. The dialog itself

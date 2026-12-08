@@ -21,7 +21,7 @@ import {
 	WHOOSH_IDLE,
 	type WhooshState
 } from '../core/audio/ambience';
-import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
+import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE, THUD_RATE } from '../core/audio/catapult';
 import { engineMix, pickEngineLevel } from '../core/audio/engine';
 import { pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
@@ -47,6 +47,8 @@ export interface EngineAudio extends Sfx {
 	doors(): void;
 	/** A restart: the door sound fades out rather than play on into the new run. */
 	stopDoors(): void;
+	/** Guardian's foot comes down, or it lands (#218): the catapult's hit, lower, at `strength` (0..1). */
+	thud(strength: number): void;
 }
 
 /** One window of the master bus, linear full scale (1 = 0 dBFS). */
@@ -199,7 +201,8 @@ const silent: EngineAudio = {
 	catapult() {},
 	bank() {},
 	doors() {},
-	stopDoors() {}
+	stopDoors() {},
+	thud() {}
 };
 
 /** An encoded file, in both codecs. */
@@ -664,6 +667,22 @@ export function createEngineAudio(
 			doorSound.fade.gain.setTargetAtTime(0, t, 0.03);
 			doorSound.source.stop(t + 0.15);
 			doorSound = null;
+		},
+		thud(strength) {
+			// Like the doors: a late thud is worse than none.
+			if (!ctx || !graph || !kick) return;
+			const source = ctx.createBufferSource();
+			source.buffer = kick;
+			source.playbackRate.value = THUD_RATE;
+			const level = ctx.createGain();
+			level.gain.value = Math.max(0, Math.min(1, strength));
+			source.connect(level);
+			level.connect(graph.catapult);
+			source.onended = () => {
+				source.disconnect();
+				level.disconnect();
+			};
+			source.start(ctx.currentTime, CATAPULT_OFFSET);
 		},
 		catapult() {
 			if (!ctx || !graph) return;

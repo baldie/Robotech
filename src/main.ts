@@ -50,6 +50,9 @@ import { createPadReplay } from './ui/hud/replay';
 import { introCamera, introEnabled, pickIntroTuning } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
+import { pickGuardian } from './core/guardian/mode';
+import { createShake, kick, settle } from './core/collision/shake';
+import { GAME_VARIANT, GUARDIAN_VARIANT } from './render/gameAssets';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
@@ -83,13 +86,26 @@ const savedPrefs = loadSaved(browserStore());
 const prefOverrides = urlOverrides(location.search);
 const prefDefaults = { tilt: isPhone() };
 const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
+const biome = pickBiome(location.search);
+// ?guardian=on (#218), city only: one press (E, the pad's Y, the Transform
+// button) turns the fighter into Guardian and back. Off by default.
+const guardianTuning = pickGuardian(location.search, biome);
+// Guardian's movement, camera and transform are their own chunks, fetched
+// only when it is on, like the city's.
+const guardianCode = guardianTuning
+	? await Promise.all([
+			import('./core/guardian/guardian'),
+			import('./core/guardian/view'),
+			import('./render/transform')
+		]).then(([core, view, transform]) => ({ core, view, transform }))
+	: null;
 const input = createFlightInput(canvas, {
+	guardian: !!guardianTuning,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
 // ?biome=city (#216) flies the fighter inside Macross City instead: no intro,
 // no mission, the city's own collision. The default is the space run.
-const biome = pickBiome(location.search);
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(location.search);
 const engineSound = createEngineAudio(location.search);
@@ -135,9 +151,12 @@ try {
 } catch (error) {
 	failLoad(NO_WEBGL, error);
 }
-const game = await createScene(engine, overlay?.progress, { biome }).catch((error: unknown) =>
-	failLoad('Flight models could not load. Reload to retry.', error)
-);
+const game = await createScene(engine, overlay?.progress, {
+	biome,
+	// Guardian loads the hero with its transformation kept (tools/assets, #218).
+	craftVariant: guardianTuning ? GUARDIAN_VARIANT : GAME_VARIANT,
+	transform: guardianCode?.transform.createTransformView ?? null
+}).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
 const grazeTuning = { ...defaultGrazeTuning };
 // The city's code is its own chunk, fetched only here (render/city/biome.ts).
 // `?biome=city&at=arrival` (#215) opens on the arrival through the ceiling, to
@@ -177,7 +196,12 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null): RunRules {
 		// The waiting fighter must not sink while the eye looks round (#217).
 		...(city.interior ? { gravity: null } : {}),
 		gear: gearRules(location.search, city.proxies),
-		arrival: breach
+		arrival: breach,
+		// Guardian mode (#218) stands on the city's boxes.
+		guardian:
+			guardianTuning && guardianCode
+				? { tuning: guardianTuning, ground: city.proxies, step: guardianCode.core.stepGuardian }
+				: null
 	};
 }
 const spaceRules: RunRules = {
@@ -224,9 +248,23 @@ const arrivalFlow = createArrivalFlow({
 	},
 	log: (message, error) => console.error(message, error)
 });
+const transformButton = document.querySelector<HTMLButtonElement>('#transform')!;
+if (rules.guardian) {
+	transformButton.hidden = false;
+	transformButton.addEventListener('click', () => {
+		input.pressTransform();
+		// Back to the canvas, so the flight keys keep working after a click.
+		canvas.focus({ preventScroll: true });
+	});
+}
+// Guardian's thuds (#218): the landing and the footfalls jolt the camera.
+let thud = createShake();
+// ?seat=<degrees> swings the camera round the craft, to judge Guardian side on.
+const seat = guardianCode ? guardianCode.view.pickSeat(location.search) : null;
 const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,
-	intent: () => input.sampleStep(STEP_MS)
+	intent: () => input.sampleStep(STEP_MS),
+	transform: () => input.consumeTransform()
 };
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
@@ -249,6 +287,7 @@ function reset() {
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
 	arrivalFlow.reset();
 	run = startArriving ? createRun(rules, 'arrival', 150) : createRun(rules, 'deck');
+	thud = createShake();
 	camera = null;
 	holdAt = null;
 	lean = 0;
@@ -292,6 +331,7 @@ const menu = createSettingsMenu({
 	scheme: () => input.touchScheme,
 	touch: () => isPhone() || input.device === 'touch',
 	tiltUnavailable: () => input.tiltUnavailable,
+	guardian: !!rules.guardian,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	onOpen() {
 		paused = true;
@@ -342,6 +382,18 @@ engine.runRenderLoop(() => {
 			if (!step.run.arrival) handover.handedOver();
 		}
 		run = step.run;
+		if (step.guardian && rules.guardian && guardianCode) {
+			const { landingThud, footfallThud } = guardianCode.view;
+			const landed =
+				step.guardian.landed === null
+					? null
+					: landingThud(step.guardian.landed, rules.guardian.tuning);
+			const hit = landed ?? (step.guardian.footfall ? footfallThud : null);
+			if (hit) {
+				thud = kick(thud, hit.shake);
+				engineSound.thud(hit.sound);
+			}
+		}
 		if (step.contact) graze.contact(step.contact);
 		if (step.hit) {
 			shieldSound.hit(step.hit.strength);
@@ -375,6 +427,14 @@ engine.runRenderLoop(() => {
 				chaseCamera(pose, null, dt, flightTuning.lag)
 			)) ||
 		chaseCamera(pose, camera, dt, flightTuning.lag);
+	// Guardian (#218): the street seat, and its feet's jolts.
+	thud = settle(thud, dt, 0.18);
+	const street =
+		run.mode && guardianCode
+			? shakeView(thud, guardianCode.view.streetView(camera, pose, run.mode.progress))
+			: camera;
+	const eye =
+		seat === null || !guardianCode ? street : guardianCode.view.orbit(street, pose.position, seat);
 	arrivalCity?.frame(run.arrival);
 	// The HUD rides the descent hidden and powers up at the handover, as it
 	// does off the catapult (ui/intro.css, #180).
@@ -403,7 +463,7 @@ engine.runRenderLoop(() => {
 		intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
 	);
 	const view = graze.frame(
-		shakeView(catapultShudder(run.intro, accumulator.carry, shudder), camera),
+		shakeView(catapultShudder(run.intro, accumulator.carry, shudder), eye),
 		dt
 	);
 	game.render(
@@ -411,7 +471,13 @@ engine.runRenderLoop(() => {
 		// ?interior= (#217): a free eye inside one building instead of the chase seat.
 		city?.interior?.view(dt) ?? view,
 		thrust,
-		run.gear && gearPose(run.gear.extension)
+		run.gear && gearPose(run.gear.extension),
+		run.mode &&
+			rules.guardian &&
+			guardianCode && {
+				progress: run.mode.progress,
+				gait: guardianCode.core.gait(run.mode, rules.guardian.tuning)
+			}
 	);
 	frame();
 	marker.update(game.mission.markerTarget(run.mission));
@@ -420,12 +486,13 @@ engine.runRenderLoop(() => {
 		cover: run.arrival ? arrivalCover(run.arrival) : 0
 	});
 	instruments.update({
-		speed: run.craft.speed,
+		speed: Math.abs(run.craft.speed),
 		throttle: input.throttle,
 		device: input.device,
 		scheme: input.touchScheme,
 		tiltUnavailable: input.tiltUnavailable,
-		reticle: input.reticle
+		reticle: input.reticle,
+		guardian: !!rules.guardian
 	});
 	// The raw delta, not the game's: a paused menu still draws frames (#167).
 	fps.frame(engine.getDeltaTime());

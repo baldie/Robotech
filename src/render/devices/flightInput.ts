@@ -81,12 +81,17 @@ export interface FlightInputOptions {
 	invertPitch?: boolean;
 	/** `?wheel=invert` (#123): natural scrolling, swipe up to open the throttle. */
 	invertWheel?: boolean;
+	/** Guardian mode is on (#218): E and the pad's Y transform. Otherwise both stay inert. */
+	guardian?: boolean;
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
 	let scheme = opts.scheme ?? 'drag';
 	let invertPitch = opts.invertPitch ?? false;
 	let invertWheel = opts.invertWheel ?? false;
+	const guardian = opts.guardian ?? false;
+	const transformKey = (code: string) =>
+		guardian && (KEYS.transform as readonly string[]).includes(code);
 	const touchTuning = { ...defaultTouchTuning };
 	const events = new AbortController();
 	const options = { signal: events.signal };
@@ -115,6 +120,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// When tilt began waiting for its first reading: null until motion is allowed.
 	let waitingSince: number | null = null;
 	let touchStick = { x: 0, y: 0 };
+	// The transform press (#218): one per key press, pad press or button tap.
+	let transformPending = false;
+	const padTransformHeld = new Set<number>();
 
 	const flightFocused = () =>
 		!document.hidden &&
@@ -137,6 +145,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		reticle = { x: 0, y: 0 };
 	}
 	function clear() {
+		transformPending = false;
 		keys.clear();
 		fingers.clear();
 		center();
@@ -297,12 +306,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				event.ctrlKey ||
 				event.altKey ||
 				event.metaKey ||
-				!FLIGHT_KEYS.has(event.code)
+				!(FLIGHT_KEYS.has(event.code) || transformKey(event.code))
 			)
 				return;
 			event.preventDefault();
 			if (!event.repeat) {
 				keys.add(event.code);
+				if (transformKey(event.code)) transformPending = true;
 				useMouse();
 			}
 		},
@@ -346,6 +356,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (!pad?.connected || pad.mapping !== 'standard') continue;
 			const commands = readPad(pad, invertPitch);
 			connected.set(pad.index, commands);
+			const transform =
+				guardian && PAD.transform.some((index) => pad.buttons[index]?.pressed ?? false);
+			if (transform && !padTransformHeld.has(pad.index) && !awaitRelease) transformPending = true;
+			if (transform) padTransformHeld.add(pad.index);
+			else padTransformHeld.delete(pad.index);
 			if (awaitRelease && active(commands)) blocked.add(pad.index);
 			if (!active(commands)) blocked.delete(pad.index);
 			if (blocked.has(pad.index)) continue;
@@ -438,6 +453,16 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			recentre();
 		},
 		calibrate,
+		/** The transform press (#218), once: true at most once per press. */
+		consumeTransform(): boolean {
+			const pressed = transformPending;
+			transformPending = false;
+			return pressed;
+		},
+		/** The on-screen Transform button (#218), for touch and mouse alike. */
+		pressTransform() {
+			transformPending = true;
+		},
 		/** Centre tilt on how the device is held now: control is handed over (#182). */
 		recentre,
 		/**
