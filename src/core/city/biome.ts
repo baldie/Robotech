@@ -72,23 +72,45 @@ export const BARRIER = 1.2;
 /** A highway pylon's half-width. */
 export const PYLON = 1.5;
 
+/** A highway barrier's width (render/city/build draws them 0.5 m at each edge of the deck). */
+const BARRIER_WIDTH = 0.5;
+
 /**
- * The highway (#243): each deck span a box turned to its heading, deck to
- * barrier top, and each pylon a column from the street to the deck. The
- * Guardian stands on the deck and walks into the columns like any wall.
+ * The highway (#243): each deck span a road slab (deck underside to road
+ * surface) turned to its heading, with a barrier box along each edge standing
+ * BARRIER above it, and each pylon a column from the street to the deck. The
+ * Guardian stands on the road, not the barrier tops, and walks into the
+ * barriers and the columns like any wall.
  */
 function highwayBoxes(layout: CityLayout): Box[] {
 	const hw = layout.highway;
 	if (!hw) return [];
-	const y0 = hw.y - hw.depth,
-		y1 = hw.y + BARRIER;
-	const out: Box[] = hw.spans.map((s) =>
-		box(
-			{ x: s.x, y: (y0 + y1) / 2, z: s.z },
-			{ x: hw.width / 2, y: (y1 - y0) / 2, z: s.length / 2 },
-			{ x: 0, y: Math.sin(s.yaw / 2), z: 0, w: Math.cos(s.yaw / 2) }
-		)
-	);
+	const y0 = hw.y - hw.depth;
+	const out: Box[] = [];
+	for (const s of hw.spans) {
+		const yaw = { x: 0, y: Math.sin(s.yaw / 2), z: 0, w: Math.cos(s.yaw / 2) };
+		const at = (across: number) => ({
+			x: s.x + across * Math.cos(s.yaw),
+			z: s.z - across * Math.sin(s.yaw)
+		});
+		out.push(
+			box(
+				{ x: s.x, y: (y0 + hw.y) / 2, z: s.z },
+				{ x: hw.width / 2, y: hw.depth / 2, z: s.length / 2 },
+				yaw
+			)
+		);
+		for (const side of [-1, 1]) {
+			const c = at(side * (hw.width / 2 - BARRIER_WIDTH / 2));
+			out.push(
+				box(
+					{ x: c.x, y: hw.y + BARRIER / 2, z: c.z },
+					{ x: BARRIER_WIDTH / 2, y: BARRIER / 2, z: s.length / 2 },
+					yaw
+				)
+			);
+		}
+	}
 	for (const p of hw.pylons)
 		out.push(span(p.x - PYLON, p.x + PYLON, 0, y0, p.z - PYLON, p.z + PYLON));
 	return out;

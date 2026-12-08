@@ -801,6 +801,16 @@ function groundFloor(
 				});
 			}
 		}
+		// A short flat (a corner lobby's 5.35 m) cannot keep 1.5 m of wall either side of the
+		// door: then the door stands centred, with whatever wall the side has left.
+		if (!part.shops && !candidates.length && l >= STREET_DOOR.width + 2) {
+			candidates.push({
+				u0: l / 2 - STREET_DOOR.width / 2,
+				u1: l / 2 + STREET_DOOR.width / 2,
+				y0: GROUND,
+				y1: GROUND + STREET_DOOR.height
+			});
+		}
 		const span = candidates.find((c) => approachClear(frame, f, c));
 		if (span) doors.push({ facet: i, span, shop: false });
 	}
