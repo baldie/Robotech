@@ -21,8 +21,10 @@ import {
 	defaultMissionTuning,
 	intruderRoute,
 	lookRotation,
+	stepMission,
 	type MissionState
 } from './mission/sequencer';
+import { defaultIntruderAi } from './mission/tactics';
 import { STEP_MS } from './loop';
 import { sdf1Proxies, sdf1SealedProxies } from './collision/sdf1';
 import { defaultGearTuning } from './gear/gear';
@@ -310,6 +312,21 @@ describe('hull collision', () => {
 			expect(step.hit!.down).toBe(false);
 			run = step.run;
 			expect(shieldFraction(run.shield, run.clock, defaultShieldTuning)).toBeCloseTo(0.8, 9);
+		});
+
+		it('tells the tactical intruder how weak the player is (#192)', () => {
+			const pose = { position: SPAWN_POSITION, orientation: { x: 0, y: 0, z: 0, w: 1 } };
+			let mission = createMission();
+			while (mission.phase !== 'chase') {
+				mission = stepMission(mission, pose, STEP_MS, defaultMissionTuning);
+			}
+			const pressed = (shield: ShieldTuning | null) => {
+				const r = scraping(shield);
+				const withAi = { ...r, intruderAi: defaultIntruderAi };
+				const run = steps({ ...createRun(withAi, 'title'), mission }, player().input, 60, withAi);
+				return run.mission.tactics!.brain.scores!.attack;
+			};
+			expect(pressed({ ...defaultShieldTuning })).toBeGreaterThan(pressed(null) + 0.2);
 		});
 
 		it('keeps its clock in steps, and stops it with the run', () => {

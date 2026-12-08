@@ -35,6 +35,7 @@
 | `npm run visual:update` | Rewrites this machine's baselines from `dist/` |
 | `npm run visual:accept [run-id]` | Takes the finished CI renders of this commit (HEAD, this repo only) as the committed Linux baselines |
 | `npm run audio:check [-- <url or ?query>]` | Plays the built game headless and checks the engine audio is not broken: context runs after the launch press, throttle and boost move the level, no silence, no clipping, mute mutes, both codecs decode, and the intruder sounds on its own (a second launch with `?engine=off`, skipped with `?intruder=off`). Serves `dist/` on a free port unless given a URL. ~2–3 min; not in `ci` or the release gate (#109) |
+| `npm run ai:bench` | Times the enemy AI (#192): ten tactical intruders per fixed step, and one utility scoring. Not in `ci`: the timing is the machine's |
 | `npm run ci` | The whole gate, in the order CI runs it. `.github/workflows/ci.yml` runs it on every PR and push to `main` |
 
 **Never pass `--port`.** Both ports are pinned with `strictPort` in
@@ -69,6 +70,22 @@ PR commits accepted baselines and the PR shows the expected | actual | diff imag
 for the change. Every shot failing at once on HUD text, with no change to the
 UI, usually means the runner image changed its fallback font: accept, and say so
 in the PR.
+
+## Features go behind Options toggles
+
+David's rule (#255): a feature he should try or choose (off by default, or an
+A/B look for an open card) gets a switch in the menu's **Experimental**
+section, never only a URL query string. Adding one is one entry in
+`EXPERIMENTS` (`src/core/experiments.ts`): the URL word it stands for, a label,
+one line, the issue. `toggle()` for on/off, `choice()` for A/B/C, first option
+being what ships today. Delete the entry once the feature is decided. Stored
+picks become their URL word at boot (`experimentSearch`), so the game's
+pickers read them unchanged, and a word in the link still wins: that is the
+debug/test alias. Everything applies on reload; the menu offers it in one tap.
+
+URL switches are still right for debug and test-only use: capture poses
+(`?at=`), seeds, `?x=off` kill switches, `?intro=0`, CI. Never make one the
+only way to reach a feature.
 
 **Tower** is the coordinating agent; **Lark** (`.claude/agents/lark.md`) is the creative director and files `idea` issues. Worker agents do not need `docs/direction/`.
 
