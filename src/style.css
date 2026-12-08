@@ -153,7 +153,8 @@ button {
 	transform: translate(-50%, -50%) rotate(var(--angle, 0deg));
 }
 #door-flash,
-#cut {
+#cut,
+#impact-frame {
 	position: fixed;
 	inset: 0;
 	pointer-events: none;
@@ -176,8 +177,26 @@ body.ended #target {
 	visibility: hidden;
 }
 #door-flash,
-#cut {
+#cut,
+#impact-frame {
 	z-index: 1;
+}
+/* The impact frame (#263): shown for two frames on a hard hit, never under reduced motion. */
+#impact-frame {
+	display: none;
+	opacity: 1;
+}
+#impact-frame.on {
+	display: block;
+}
+@media (prefers-reduced-motion: reduce) {
+	#impact-frame.on {
+		display: none;
+	}
+}
+#impact-frame > div {
+	position: absolute;
+	inset: 0;
 }
 nav,
 #replay,

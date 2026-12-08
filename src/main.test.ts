@@ -151,7 +151,7 @@ describe('the graze shield (#190), the player’s health (#227)', () => {
 describe('the settings menu pause (#128)', () => {
 	it('feeds the sim no time and reads no flight input while paused', () => {
 		expect(source).toContain(
-			'frameDelta(engine.getDeltaTime(), { paused, discard: discardDelta })'
+			'frameDelta(engine.getDeltaTime(), { paused: paused || frozen, discard: discardDelta })'
 		);
 		expect(source).toContain('if (!paused) input.pollFrame();');
 		expect(source).toMatch(/onOpen\(\) \{\s*paused = true;/);
@@ -161,6 +161,23 @@ describe('the settings menu pause (#128)', () => {
 		expect(source).toContain(
 			"canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via)"
 		);
+	});
+});
+
+describe('hit-stop and the impact frame (#263)', () => {
+	it('is built only when its switch is on, and freezes the sim as the pause does', () => {
+		expect(source).toContain(
+			'const impactFrame = pickHitStop(search) ? createImpactFrame(document.body) : null;'
+		);
+		expect(source).toContain('const frozen = hitStopFrozen(hitStop);');
+		expect(source).toContain('impactFrame?.show(hitStopFlash(hitStop));');
+	});
+	it('starts on the shield hit, honours reduced motion, and drops the rest of the frame', () => {
+		expect(source).toMatch(
+			/startHitStop\(hitStop, step\.hit, defaultHitStopTuning, prefersReducedMotion\(\)\);\s*if \(hitStop !== before\) break;/
+		);
+		const reset = source.slice(source.indexOf('function reset()'));
+		expect(reset.slice(0, reset.indexOf('}'))).toContain('hitStop = createHitStop();');
 	});
 });
 

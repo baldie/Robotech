@@ -55,6 +55,16 @@ import { createShake, kick, settle } from './core/collision/shake';
 import { GAME_VARIANT, GUARDIAN_VARIANT } from './render/gameAssets';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
+import {
+	createHitStop,
+	defaultHitStopTuning,
+	hitStopFlash,
+	hitStopFrozen,
+	pickHitStop,
+	startHitStop,
+	tickHitStop
+} from './core/feel/hitstop';
+import { createImpactFrame } from './ui/hud/impactFrame';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
 import {
 	browserStore,
@@ -297,6 +307,10 @@ let accumulator = createAccumulator();
 let discardDelta = true;
 const marker = createTargetMarker(document.body);
 const ending = createEnding(document.body);
+// Hit-stop and the ink impact frame (#263; its Experimental switch, or
+// ?impact=on): a hard shield hit freezes everything for an instant. Off by default.
+const impactFrame = pickHitStop(search) ? createImpactFrame(document.body) : null;
+let hitStop = createHitStop();
 const padReplay = createPadReplay();
 function reset() {
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
@@ -307,6 +321,7 @@ function reset() {
 	holdAt = null;
 	lean = 0;
 	accumulator = createAccumulator();
+	hitStop = createHitStop();
 	input.reset();
 	graze.reset();
 	shield?.reset();
@@ -379,8 +394,11 @@ window.addEventListener('keydown', (event) => {
 canvas.focus({ preventScroll: true });
 engine.runRenderLoop(() => {
 	if (document.hidden) return;
+	// A hit-stop (#263) holds everything as the paused menu does, for an instant.
+	if (impactFrame) hitStop = tickHitStop(hitStop, engine.getDeltaTime());
+	const frozen = hitStopFrozen(hitStop);
 	// Paused: the scene still draws, frozen, behind the menu.
-	const dt = frameDelta(engine.getDeltaTime(), { paused, discard: discardDelta });
+	const dt = frameDelta(engine.getDeltaTime(), { paused: paused || frozen, discard: discardDelta });
 	discardDelta = false;
 	if (!paused) input.pollFrame();
 	// Polled every frame so a held button never counts as a fresh press.
@@ -421,8 +439,16 @@ engine.runRenderLoop(() => {
 				graze.jolt(shieldTuning.downShake);
 				shieldSound.warn();
 			}
+			// A hard hit stops the world here (#263): the rest of this frame's
+			// steps are dropped, not caught up.
+			if (impactFrame) {
+				const before = hitStop;
+				hitStop = startHitStop(hitStop, step.hit, defaultHitStopTuning, prefersReducedMotion());
+				if (hitStop !== before) break;
+			}
 		}
 	}
+	impactFrame?.show(hitStopFlash(hitStop));
 	// The arrival's city (#215): fetched as the craft crosses, built under the
 	// black, then entered; a failure offers the replay (core/arrival/flow).
 	const handoff = arrivalFlow.frame(run, paused);

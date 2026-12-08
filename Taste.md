@@ -104,6 +104,7 @@ still get cards.
 - **[#58](https://github.com/baldie/Robotech/issues/58) Space backdrop: B, Stars with nebula band.** Matched the recommendation. No note.
   *Rule (agent inference):* the sky should read as a place, but stay dark enough that the hull wins.
 - *Guess, not yet seen by David* (#243). Awnings striped canvas white against teal (the reference still's), red, blue, ochre or violet, with a plain valance and a darker underside; every traffic light held on red, lit, the amber and green dark (a city stopped in a rush); the highway a pale blue-grey concrete (`inside_sdf_1_11_large.jpg`); domes in a palette pastel three steps from their building's. All in `src/render/city/build.ts`.
+- *Guess, not yet seen by David* (#263). The ink impact frame: for two frames (30 ms) on a hard hit the scene is thresholded to two tones, the lit fighter and hull inked black on a white-hot centre fading to the HUD amber (`#ffb43c`), with uneven fans of thin black focus lines closing in from the edges round a clear centre. Off by default (Options, Experimental, Impact frames). The look is `#impact-frame` in `src/ui/theme.css`.
 
 ## audio
 
@@ -119,6 +120,7 @@ still get cards.
 - **[#235](https://github.com/baldie/Robotech/issues/235) Damage model: B, Hidden hits-to-kill, regenerating shield, no death yet.** Matched the recommendation. No note.
   *Rule (agent inference):* combat stays forgiving and readable without numbers: the world and the shield show damage, no bars, and nothing ends the run until the roguelite loop decides it.
 - *Guess, not yet seen by David* (#227, building #235 B). The shield's numbers: five full hits empty it; a hull graze drains its strength (0.35 for a glancing scrape, 1 head-on), so a scrape along the hull empties it in about 3.5 s and full-burner hits in about 1.25 s; it refills after 3 s with no hits, from empty in 1.5 s more; below 40% it flickers on twos; it dims to 35% of its brightness near empty and is dark when down. A hit with it down shakes the camera at 3 (a graze tops out at 2), knocks the nose 6° off the hull and sounds a two-beep warning (placeholder, `taste:audio`). Enemy tiers and weapon damage are the card's: grunt 6, heavy 18, leader 60, breakable 1; round 1, missile 6; smoke at half. All in `src/core/collision/shield.ts` (`defaultShieldTuning`) and `src/core/combat/damage.ts`.
+- *Guess, not yet seen by David* (#263). Hit-stop: a shield hit of strength 0.8 or more (90 m/s into the hull: near head-on at cruise, never a scrape along it) drops 50 ms of sim time, so the hit frame holds about 67 ms on screen, then play resumes at the same speed with no catch-up; never twice within 600 ms; under reduced motion a 25 ms freeze and no flash. Off by default (Options, Experimental, Impact frames). All in `defaultHitStopTuning`, `src/core/feel/hitstop.ts`.
 
 - **[#205](https://github.com/baldie/Robotech/issues/205) Battle effects: B, Explosion debris and missile salvos.** Matched the recommendation. No note.
   *Rule (agent inference):* the series' signature images (missile swarms) belong in the game; motion in the opening view is wanted.
