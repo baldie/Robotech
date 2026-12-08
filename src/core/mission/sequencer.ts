@@ -12,8 +12,9 @@
  * spawns. Either way this machine starts at free flight.
  */
 import { EPSILON_MS, add, clamp, cross, rotateVector, scale, type Quat, type Vec3 } from '../math';
-import { shipLength } from '../sdf1';
+import { SPAWN_POSITION, shipLength } from '../sdf1';
 import { SDF1_BREACH, SDF1_HULL, crossedPortal } from './breach';
+import { DOORS_HOLD_MS, DOORS_MS } from './doors';
 import { buildPath, pointAt, tangentAt, type Path } from './path';
 
 export type Phase = 'free-flight' | 'contact' | 'chase' | 'entry' | 'ended';
@@ -72,8 +73,20 @@ export interface MissionState {
 	readonly player: Vec3 | null;
 }
 
-export function createMission(): MissionState {
-	return {
+export type MissionStart = 'free-flight' | 'entry';
+
+/**
+ * `?mission=entry` is a debug start (#200): the breach open and the intruder
+ * already gone in, as if the chase had just ended, so the way in can be flown
+ * without the chase. With `?intro=0&at=breach` the player starts lined up on it.
+ */
+export function pickMissionStart(search: string): MissionStart {
+	const value = new URLSearchParams(search).get('mission')?.trim().toLowerCase();
+	return value === 'entry' ? 'entry' : 'free-flight';
+}
+
+export function createMission(start: MissionStart = 'free-flight'): MissionState {
+	const fresh: MissionState = {
 		phase: 'free-flight',
 		phaseMs: 0,
 		path: null,
@@ -81,6 +94,21 @@ export function createMission(): MissionState {
 		breachAt: 0,
 		intruder: null,
 		player: null
+	};
+	if (start === 'free-flight') return fresh;
+	// The route it would have flown from the spawn, walked to its end inside.
+	const route = intruderRoute({
+		position: SPAWN_POSITION,
+		orientation: { x: 0, y: 0, z: 0, w: 1 }
+	});
+	const path = buildPath(route);
+	return {
+		...fresh,
+		phase: 'entry',
+		path,
+		travelled: path.total,
+		breachAt: path.knots[route.length - 2]!,
+		intruder: place(path, path.total, false)
 	};
 }
 
@@ -328,8 +356,16 @@ export interface EndingVisual {
 	prompt: boolean;
 }
 
-/** Beat 7's ending, by time since the player crossed the portal. Taste call: timings. */
-export function endingVisual(msSinceEnd: number): EndingVisual {
+/**
+ * Beat 7's ending, by time since the player crossed the portal. Taste call: timings.
+ * With `doors` (#200, `?autopilot=on`) the doors are seen closing, so there is
+ * no flash, and the black and the replay wait until they have met.
+ */
+export function endingVisual(msSinceEnd: number, doors = false): EndingVisual {
+	if (doors) {
+		const shut = msSinceEnd - DOORS_MS - DOORS_HOLD_MS;
+		return { flash: 0, black: clamp(shut / 300, 0, 1), prompt: shut >= 1000 };
+	}
 	return {
 		flash: msSinceEnd < 60 ? 1 : clamp(1 - (msSinceEnd - 60) / 240, 0, 1),
 		black: clamp((msSinceEnd - 120) / 300, 0, 1),

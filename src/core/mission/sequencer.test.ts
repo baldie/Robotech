@@ -10,6 +10,7 @@ import {
 	endingVisual,
 	intruderRoute,
 	lookRotation,
+	pickMissionStart,
 	stepMission,
 	type MissionState,
 	type MissionTuning,
@@ -328,5 +329,26 @@ describe('lookRotation', () => {
 			expect(Math.hypot(q.x, q.y, q.z, q.w)).toBeCloseTo(1, 6);
 			if (Math.abs(f.y) < 0.9) expect(rotateVector(q, { x: 0, y: 1, z: 0 }).y).toBeGreaterThan(0);
 		}
+	});
+});
+
+describe('?mission=entry', () => {
+	it('is the only start it picks besides the default', () => {
+		expect(pickMissionStart('')).toBe('free-flight');
+		expect(pickMissionStart('?mission=chase')).toBe('free-flight');
+		expect(pickMissionStart('?intro=0&mission=entry')).toBe('entry');
+	});
+
+	it('starts with the breach open and the intruder already gone in', () => {
+		const state = createMission('entry');
+		expect(state.phase).toBe('entry');
+		expect(state.intruder?.visible).toBe(false);
+		const next = stepMission(state, spawn, STEP_MS, tuning);
+		expect(next.phase).toBe('entry');
+		expect(next.intruder?.visible).toBe(false);
+	});
+
+	it('leaves the default start as it was', () => {
+		expect(createMission('free-flight')).toEqual(createMission());
 	});
 });

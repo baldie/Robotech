@@ -26,6 +26,10 @@ export interface MissionView {
 	readonly masked: readonly AbstractMesh[];
 	/** Settles once the breach's painted textures are up, or failed (render/breach). */
 	readonly breachReady: Promise<void>;
+	/** How shut the doors behind the craft are, 0 to 1 (#200); nothing without them. */
+	doors(closed: number): void;
+	/** Draws the player's craft after the city, so it is seen flying in (#200). */
+	drawOverBreach(meshes: readonly AbstractMesh[]): void;
 }
 
 export interface MissionViewOptions {
@@ -37,6 +41,8 @@ export interface MissionViewOptions {
 	readonly breach?: BreachLook;
 	readonly lowPower?: boolean;
 	readonly reducedMotion?: boolean;
+	/** The doors that close behind the craft (#200, `?autopilot=on`). */
+	readonly doors?: boolean;
 }
 
 export function createMissionView(
@@ -46,7 +52,8 @@ export function createMissionView(
 		onMeshes,
 		breach = DEFAULT_BREACH,
 		lowPower = false,
-		reducedMotion = false
+		reducedMotion = false,
+		doors = false
 	}: MissionViewOptions = {}
 ): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
@@ -100,7 +107,8 @@ export function createMissionView(
 	const breachView = createBreach(scene, breach, {
 		lowPower,
 		reducedMotion,
-		onMeshes
+		onMeshes,
+		doors
 	});
 
 	const world = new Vector3();
@@ -117,6 +125,8 @@ export function createMissionView(
 		loaded,
 		masked: breachView.masked,
 		breachReady: breachView.ready,
+		doors: (closed) => breachView.doors(closed),
+		drawOverBreach: (meshes) => breachView.drawOver(meshes),
 		update(previous, current, alpha) {
 			startLoad();
 			const now = current.intruder;

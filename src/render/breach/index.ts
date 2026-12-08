@@ -13,6 +13,13 @@
 //   3. the city   - drawn only where the stencil is 1, depth-tested among itself
 //   4. the lip    - the torn flange and the bent plates, ordinary lit metal
 //
+// With `?autopilot=on` (#200) two more ranks join:
+//
+//   3.5 the doors - two plates sliding shut behind the craft, drawn only where
+//                   the stencil is 1, so they come out of the hole's own edges
+//   5   the craft - the player's fighter, after the city, so it is seen flying
+//                   in among the towers rather than cut off at the plane
+//
 // So the city is seen only through the hole, and anything in front of it (the
 // fighter, the intruder) still covers it. Smoke and sparks are particles, drawn
 // after the opaque pass. Plumes and motes come after that, untouched.
@@ -23,6 +30,7 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import type { Material } from '@babylonjs/core/Materials/material';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Color3, Vector3 } from '@babylonjs/core/Maths/math';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -35,6 +43,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { cityLayout, HOLD } from '../../core/breach/city';
 import { breachBudget, effectsAwake, type BreachLook } from '../../core/breach/look';
 import { breachFrame, flange, shards, tornOutline, type TearMesh } from '../../core/breach/tear';
+import { doorPlate, doorShift } from '../../core/breach/doors';
 import { SDF1_BREACH } from '../../core/mission/breach';
 import { WORLD_GROUP } from '../groups';
 import { createBreachEffects } from './effects';
@@ -46,6 +55,10 @@ export interface BreachView {
 	readonly masked: readonly AbstractMesh[];
 	/** Settles once the city's painted textures are up (or failed); scene.ts raises the capture's breach flag on it. */
 	readonly ready: Promise<void>;
+	/** How shut the doors are, 0 open to 1 sealed (#200). Does nothing without them. */
+	doors(closed: number): void;
+	/** Draws these meshes after the city, so they show inside the hole (#200). Does nothing for the plain plane. */
+	drawOver(meshes: readonly AbstractMesh[]): void;
 }
 
 export interface BreachOptions {
@@ -55,6 +68,8 @@ export interface BreachOptions {
 	readonly onMeshes?: ((meshes: readonly AbstractMesh[]) => void) | undefined;
 	/** How the city's textures get painted; tests stand in a canvas and a clock. */
 	readonly paint?: PaintOptions;
+	/** Builds the doors that close behind the craft (#200, `?autopilot=on`). */
+	readonly doors?: boolean;
 }
 
 export function createBreach(scene: Scene, look: BreachLook, options: BreachOptions): BreachView {
@@ -94,7 +109,7 @@ function createBox(scene: Scene): BreachView {
 	dark.specularColor = Color3.Black();
 	dark.emissiveColor = Color3.FromHexString('#020407');
 	portal.material = dark;
-	return { masked: [], ready: Promise.resolve() };
+	return { masked: [], ready: Promise.resolve(), doors() {}, drawOver() {} };
 }
 
 /** Draw order among the world's opaque meshes: everything else first, then these by rank. */
@@ -167,7 +182,7 @@ void main() {
 	gl_FragColor = vec4(mix(c, haze, f), 1.0);
 }`;
 
-function stencilled(material: ShaderMaterial | StandardMaterial, op: 'write' | 'test') {
+function stencilled(material: Material, op: 'write' | 'test') {
 	const s = material.stencil;
 	s.enabled = true;
 	s.mask = 0xff;
@@ -323,7 +338,7 @@ function block(
 
 function createTorn(
 	scene: Scene,
-	{ lowPower, reducedMotion, onMeshes, paint }: BreachOptions
+	{ lowPower, reducedMotion, onMeshes, paint, doors = false }: BreachOptions
 ): BreachView {
 	const budget = breachBudget({ lowPower, reducedMotion });
 	const outline = tornOutline();
@@ -536,9 +551,53 @@ function createTorn(
 	}
 	onMeshes?.(lip);
 
+	// 3.5: the doors (#200), only with the autopilot. Hull plating, a shade
+	// darker than the paint round the hole, seen only through it.
+	const plates: { mesh: Mesh; side: -1 | 1 }[] = [];
+	if (doors) {
+		const steel = new PBRMaterial('Breach doors', scene);
+		steel.albedoColor = Color3.White();
+		steel.metallic = 0.2;
+		steel.roughness = 0.5;
+		steel.backFaceCulling = false;
+		steel.twoSidedLighting = true;
+		stencilled(steel, 'test');
+		const plating = { paint: [0.5, 0.51, 0.54], soot: [0.06, 0.055, 0.05] };
+		for (const side of [-1, 1] as const) {
+			const mesh = tearMesh(
+				`Breach door ${side < 0 ? 'left' : 'right'}`,
+				doorPlate(outline, side),
+				plating
+			);
+			mesh.material = steel;
+			world(mesh);
+			rank(mesh, 3.5);
+			plates.push({ mesh, side });
+		}
+		onMeshes?.(plates.map((p) => p.mesh));
+	}
+	const across = (() => {
+		const o = frame.at(0, 0, 0);
+		const u = frame.at(1, 0, 0);
+		return new Vector3(u.x - o.x, u.y - o.y, u.z - o.z);
+	})();
+	function shutTo(closed: number) {
+		for (const { mesh, side } of plates) {
+			const shift = doorShift(closed, side, outline);
+			mesh.position.copyFrom(across).scaleInPlace(shift);
+			// Wholly hidden behind the hull while open: no draw at all.
+			mesh.setEnabled(closed > 0);
+		}
+	}
+	shutTo(0);
+
 	createBreachEffects(scene, outline, budget);
 
-	function tearMesh(name: string, tear: TearMesh): Mesh {
+	function tearMesh(
+		name: string,
+		tear: TearMesh,
+		{ paint, soot } = { paint: [0.6, 0.61, 0.64], soot: [0.05, 0.045, 0.04] }
+	): Mesh {
 		const positions: number[] = [];
 		const colors: number[] = [];
 		for (let i = 0; i < tear.positions.length; i += 3) {
@@ -546,8 +605,6 @@ function createTorn(
 			positions.push(p.x, p.y, p.z);
 			// Hull paint where it is whole, scorched to near black at the lip.
 			const burn = tear.shade[i / 3]!;
-			const paint = [0.6, 0.61, 0.64],
-				soot = [0.05, 0.045, 0.04];
 			for (let k = 0; k < 3; k++) colors.push(paint[k]! + (soot[k]! - paint[k]!) * burn);
 			colors.push(1);
 		}
@@ -563,5 +620,12 @@ function createTorn(
 		return mesh;
 	}
 
-	return { masked: [hole, reset, ...city], ready: painting.ready };
+	return {
+		masked: [hole, reset, ...city, ...plates.map((p) => p.mesh)],
+		ready: painting.ready,
+		doors: shutTo,
+		drawOver(meshes) {
+			for (const mesh of meshes) rank(mesh, 5);
+		}
+	};
 }

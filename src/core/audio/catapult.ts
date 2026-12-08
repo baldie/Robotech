@@ -18,3 +18,12 @@ export const CATAPULT_OFFSET = 0.02;
  * `?engine=` trims it with the engine, and `?engine=off` silences it too.
  */
 export const CATAPULT_GAIN = 0.6;
+
+/*
+ * The doors shutting behind the craft (#200, `?autopilot=on`) reuse the
+ * catapult's recording rather than a new file: played at 0.6 speed its hit
+ * drops by nearly an octave and stretches to about 2.5 s, a heavy steel
+ * closure rather than a shuttle. Taste call (taste:audio), same gain as the
+ * launch. Played on the step the plates meet (core/run doorsShut).
+ */
+export const DOORS_RATE = 0.6;
