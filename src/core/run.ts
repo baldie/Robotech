@@ -7,6 +7,11 @@
  *   intro: title -> deck -> launch -> (flight)   on rails, no flight model
  *   mission: free-flight -> contact -> chase -> entry -> ended
  *
+ * With `?autopilot=on` (#200) the entry phase can take control back: in the
+ * cone in front of the open breach the craft flies itself in
+ * (mission/autopilot), and once it is through the doors close behind it
+ * (mission/doors) before the cut to black.
+ *
  * Engine-free and stepped on fixed simulation steps. main.ts steps it and
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
@@ -17,9 +22,20 @@ import type { InputIntent } from './input/intent';
 import { createIntro, stepIntro, type IntroState, type IntroTuning } from './intro/launch';
 import { STEP_MS } from './loop';
 import {
+	coast,
+	engageAutopilot,
+	inBreachCone,
+	stepAutopilot,
+	type Autopilot,
+	type AutopilotTuning
+} from './mission/autopilot';
+import { SDF1_BREACH } from './mission/breach';
+import { doorsSealed } from './mission/doors';
+import {
 	createMission,
 	endingVisual,
 	stepMission,
+	type MissionStart,
 	type MissionState,
 	type MissionTuning
 } from './mission/sequencer';
@@ -40,6 +56,10 @@ export interface RunRules {
 	readonly intro: IntroTuning | null;
 	/** Where a run without the intro starts (`?at=`, core/sdf1 pickSpawn); the spawn point if absent. */
 	readonly spawn?: SpawnPose;
+	/** The handoff into the hull and the doors (#200, `?autopilot=on`); absent or null for today's ending. */
+	readonly autopilot?: AutopilotTuning | null;
+	/** `?mission=entry` starts with the breach open (sequencer pickMissionStart); free flight if absent. */
+	readonly missionStart?: MissionStart;
 }
 
 export interface Run {
@@ -57,6 +77,10 @@ export interface Run {
 	readonly yaw: number;
 	/** Boost held on the last step. False once the run ends. */
 	readonly boost: boolean;
+	/** Flying the craft in, once it has taken over (#200); null while the player flies. */
+	readonly autopilot: Autopilot | null;
+	/** Whether the ending is the doors closing (#200) rather than the flash. */
+	readonly doors: boolean;
 }
 
 /**
@@ -83,7 +107,7 @@ export function createRun(rules: RunRules, from: 'title' | 'deck'): Run {
 		orientation: { ...(rules.spawn?.orientation ?? { x: 0, y: 0, z: 0, w: 1 }) },
 		speed: (minSpeed + maxSpeed) / 2
 	};
-	const mission = createMission();
+	const mission = createMission(rules.missionStart);
 	return {
 		intro,
 		mission,
@@ -92,7 +116,9 @@ export function createRun(rules: RunRules, from: 'title' | 'deck'): Run {
 		craftBefore: craft,
 		roll: 0,
 		yaw: 0,
-		boost: false
+		boost: false,
+		autopilot: null,
+		doors: !!rules.autopilot
 	};
 }
 
@@ -107,14 +133,27 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		const intro = stepIntro(run.intro!, STEP_MS, input.launch(), rules.intro!, rules.graze.radius);
 		return { run: { ...run, intro, craftBefore: run.craft, craft: intro.craft }, contact: null };
 	}
+	// Read even when the autopilot flies, so nothing banks up behind the handoff.
 	const intent = input.intent();
 	const live = flying(run.mission);
 	let craft = run.craft;
 	let contact: Contact | null = null;
-	if (live) {
+	let autopilot = run.autopilot;
+	const pilot = rules.autopilot;
+	if (pilot && !autopilot && breachOpen(run.mission) && inBreachCone(craft, SDF1_BREACH, pilot)) {
+		autopilot = engageAutopilot(craft, SDF1_BREACH, pilot);
+	}
+	if (pilot && autopilot) {
+		// Scripted, through the middle of the opening: no hull to collide with.
+		({ autopilot, craft } = stepAutopilot(autopilot, craft, STEP_MS, pilot));
+	} else if (live) {
 		const collide = breachOpen(run.mission) ? rules.hull.open : rules.hull.sealed;
 		({ state: craft, contact } = collide(craft, rules.fly(craft, intent, STEP_MS), STEP_MS));
+	} else if (pilot) {
+		// Crossed under its own control: it carries on in while the doors close.
+		craft = coast(craft, STEP_MS);
 	}
+	const flown = live && !autopilot;
 	return {
 		run: {
 			...run,
@@ -122,9 +161,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 			craft,
 			missionBefore: run.mission,
 			mission: stepMission(run.mission, craft, STEP_MS, rules.mission),
-			roll: live ? intent.roll : 0,
-			yaw: live ? intent.yaw : 0,
-			boost: live && intent.boost
+			roll: flown ? intent.roll : 0,
+			yaw: flown ? intent.yaw : 0,
+			boost: flown && intent.boost,
+			autopilot
 		},
 		contact
 	};
@@ -138,7 +178,12 @@ export function msSinceEnd(run: Run): number | null {
 /** Instant replay waits for its prompt, so a press cannot skip the door flash. */
 export function canReplay(run: Run): boolean {
 	const ms = msSinceEnd(run);
-	return ms !== null && endingVisual(ms).prompt;
+	return ms !== null && endingVisual(ms, run.doors).prompt;
+}
+
+/** Whether the doors met between two consecutive steps (#200): main.ts plays their sound. */
+export function doorsShut(before: Run, after: Run): boolean {
+	return after.doors && doorsSealed(msSinceEnd(before), msSinceEnd(after));
 }
 
 /**

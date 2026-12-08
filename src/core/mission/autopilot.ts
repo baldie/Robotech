@@ -1,0 +1,211 @@
+/**
+ * The autopilot handoff into the hull (#200): once the player is close enough
+ * to the open breach, control goes and the Veritech flies itself in. First cut,
+ * behind `?autopilot=on`; off, nothing here runs.
+ *
+ * The trigger is proximity, not a precise spot (David, #200): a cone opening
+ * out of the breach along its normal. Inside it, heading in, the run stops
+ * flying the player's intent and walks the craft along a route from where it
+ * is to the centre of the opening, then on into the hold. There is no hand
+ * back yet: the run ends at the portal, as before, and the doors close behind
+ * the craft (doors.ts). The arrival inside is #215's.
+ *
+ * Engine-free and stepped on fixed simulation steps, like the rest of core.
+ */
+import type { FlightState } from '../flight/model';
+import {
+	add,
+	approach,
+	clamp,
+	cross,
+	multiply,
+	normalizeQuat,
+	type Quat,
+	decay,
+	dot,
+	length,
+	rotateVector,
+	scale,
+	slerp,
+	sub,
+	type Vec3
+} from '../math';
+import type { Breach } from './breach';
+import { pointAt, sampledPath, tangentAt, type Path } from './path';
+import { lookRotation } from './sequencer';
+
+export interface AutopilotTuning {
+	/** How far out along the breach's normal the cone reaches, metres. */
+	range: number;
+	/** The cone's half-angle about the normal, degrees. */
+	halfAngle: number;
+	/**
+	 * The cone's radius at the portal plane, metres. The torn hole is about
+	 * 150 x 115 m with its teeth pulled in to about 46 m off centre; 30 keeps a
+	 * craft caught close in clear of the lip as it is steered to the centre.
+	 */
+	apex: number;
+	/** The slowest the autopilot flies, metres/second: a crawl in would be a cutscene. */
+	speedFloor: number;
+	/** Where the route ends, this far inside the plane; the craft flies straight on from there. */
+	inside: number;
+	/** Time constant the wings level with, seconds. The nose follows the route exactly. */
+	levelSeconds: number;
+	/** Time constant a slow craft gathers speed to the floor with, seconds. */
+	rampSeconds: number;
+	/**
+	 * How far off the breach's inward normal the nose may point and still be
+	 * taken, degrees. Close in, a craft flying across the opening would need a
+	 * turn tighter than any the route could fly without a lurch.
+	 */
+	maxNoseAngle: number;
+}
+
+/*
+ * Taste call (taste:pacing), every figure a guess cheap to change. 600 m out at
+ * 25 degrees is the issue's first suggestion. At the cruise speed (120 m/s)
+ * that is five seconds of the hull growing in the frame with no hand on the
+ * stick; at full throttle three.
+ */
+export const defaultAutopilotTuning: AutopilotTuning = {
+	range: 600,
+	halfAngle: 25,
+	apex: 30,
+	speedFloor: 120,
+	inside: 150,
+	levelSeconds: 0.35,
+	rampSeconds: 0.6,
+	maxNoseAngle: 65
+};
+
+/** `?autopilot=on` turns the handoff on; anything else leaves today's ending. */
+export function pickAutopilot(search: string): AutopilotTuning | null {
+	const value = new URLSearchParams(search).get('autopilot')?.trim().toLowerCase();
+	return value === 'on' ? { ...defaultAutopilotTuning } : null;
+}
+
+const forwardOf = (craft: FlightState) => rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
+
+/**
+ * Whether the craft is in the cone in front of the breach and closing on it.
+ * A craft flying away from the opening keeps its controls even inside the cone:
+ * taking the stick from someone turning away would read as a bug.
+ */
+export function inBreachCone(craft: FlightState, breach: Breach, tuning: AutopilotTuning): boolean {
+	const offset = sub(craft.position, breach.center);
+	const out = dot(offset, breach.normal);
+	if (!(out > 0 && out <= tuning.range)) return false;
+	const across = length(sub(offset, scale(breach.normal, out)));
+	const radius = tuning.apex + out * Math.tan((tuning.halfAngle * Math.PI) / 180);
+	if (across > radius) return false;
+	const nose = forwardOf(craft);
+	if (-dot(nose, breach.normal) < Math.cos((tuning.maxNoseAngle * Math.PI) / 180)) return false;
+	return dot(nose, sub(breach.center, craft.position)) > 0;
+}
+
+const SAMPLES = 64;
+
+/**
+ * From the craft's pose to the centre of the opening and on inside: a cubic
+ * Bezier that leaves along the craft's nose and arrives along the inward
+ * normal, then a straight run `inside` metres into the hold. The run-in shape
+ * is the intruder's (sequencer intruderRoute): square on through the middle.
+ */
+export function autopilotRoute(craft: FlightState, breach: Breach, tuning: AutopilotTuning): Path {
+	const p0 = craft.position;
+	const c = breach.center;
+	const reach = length(sub(c, p0));
+	// Handles a third of the way: the curve bends gently and cannot loop.
+	const handle = reach / 3;
+	const p1 = add(p0, scale(forwardOf(craft), handle));
+	const p2 = add(c, scale(breach.normal, handle));
+	const samples: Vec3[] = [];
+	for (let i = 0; i <= SAMPLES; i++) {
+		const t = i / SAMPLES;
+		const u = 1 - t;
+		samples.push(
+			add(
+				add(scale(p0, u * u * u), scale(p1, 3 * u * u * t)),
+				add(scale(p2, 3 * u * t * t), scale(c, t * t * t))
+			)
+		);
+	}
+	const end = add(c, scale(breach.normal, -tuning.inside));
+	const straight = 8;
+	for (let i = 1; i <= straight; i++) samples.push(add(c, scale(sub(end, c), i / straight)));
+	return sampledPath(samples);
+}
+
+export interface Autopilot {
+	readonly path: Path;
+	/** Arc length covered along `path`; past its end the craft flies straight on. */
+	readonly travelled: number;
+	/** The speed now, metres/second. */
+	readonly speed: number;
+	/** The speed it gathers to and holds: the craft's own, or the floor if that is faster. */
+	readonly cruise: number;
+}
+
+export function engageAutopilot(
+	craft: FlightState,
+	breach: Breach,
+	tuning: AutopilotTuning
+): Autopilot {
+	return {
+		path: autopilotRoute(craft, breach, tuning),
+		travelled: 0,
+		speed: craft.speed,
+		cruise: Math.max(craft.speed, tuning.speedFloor)
+	};
+}
+
+/** One fixed step along the route. The player's intent is not an input. */
+export function stepAutopilot(
+	autopilot: Autopilot,
+	craft: FlightState,
+	dtMs: number,
+	tuning: AutopilotTuning
+): { autopilot: Autopilot; craft: FlightState } {
+	const { path, cruise } = autopilot;
+	// A slow craft gathers speed: a jump to the floor in one step would be a lurch.
+	const speed = approach(autopilot.speed, cruise, dtMs, tuning.rampSeconds);
+	const travelled = autopilot.travelled + (speed * dtMs) / 1000;
+	const along = clamp(travelled, 0, path.total);
+	const heading = tangentAt(path, along);
+	const position = add(pointAt(path, along), scale(heading, travelled - along));
+	// The nose follows the route exactly (no crabbing round a tight curve): the
+	// smallest turn that puts it there. The route leaves along the craft's nose,
+	// so the first step barely turns it. The roll is eased level, not snapped.
+	const aligned = multiply(arc(forwardOf(craft), heading), craft.orientation);
+	const orientation = normalizeQuat(
+		slerp(aligned, lookRotation(heading), 1 - decay(dtMs, tuning.levelSeconds))
+	);
+	return {
+		autopilot: { ...autopilot, travelled, speed },
+		craft: { position, orientation, speed }
+	};
+}
+
+/** The shortest rotation taking unit vector `from` onto unit vector `to`. */
+function arc(from: Vec3, to: Vec3): Quat {
+	const d = dot(from, to);
+	if (d < -0.999999) {
+		// Opposite: half a turn about any axis square to both.
+		const axis =
+			Math.abs(from.x) < 0.9
+				? cross(from, { x: 1, y: 0, z: 0 })
+				: cross(from, { x: 0, y: 1, z: 0 });
+		const n = length(axis);
+		return { x: axis.x / n, y: axis.y / n, z: axis.z / n, w: 0 };
+	}
+	const c = cross(from, to);
+	return normalizeQuat({ x: c.x, y: c.y, z: c.z, w: 1 + d });
+}
+
+/** A craft that crossed under its own control, with the doors on: it coasts on in. */
+export function coast(craft: FlightState, dtMs: number): FlightState {
+	return {
+		...craft,
+		position: add(craft.position, scale(forwardOf(craft), (craft.speed * dtMs) / 1000))
+	};
+}
