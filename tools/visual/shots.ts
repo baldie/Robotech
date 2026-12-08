@@ -3,27 +3,39 @@ import type { Shot } from './capture.ts';
 /** The city every city shot is of: a new seed would be a new city, not a regression. */
 const CITY_SEED = 5;
 
+export interface VisualShot extends Shot {
+	/** Measured CI seconds, used only to balance the parallel runners (shard.ts). */
+	seconds: number;
+}
+
 /**
  * The fixed shots (#107). Few on purpose: each costs about a second a frame
  * under SwiftShader, and each baseline is one more file to refresh when a
  * deliberate visual change lands. Add a shot when something broke that none
  * of these would have shown.
+ *
+ * `seconds` is what the shot took on a GitHub runner (CI run 48138368006,
+ * 2026-12-08). It only balances the parallel CI runners (shard.ts); a rough
+ * guess is fine for a new shot.
  */
-export const SHOTS: Shot[] = [
+export const SHOTS: VisualShot[] = [
 	{
 		name: 'title',
+		seconds: 23,
 		about: "The title screen a friend's link opens on",
 		query: '',
 		frame: 10
 	},
 	{
 		name: 'spawn',
+		seconds: 26,
 		about: 'Free flight at the spawn pose: Veritech, SDF-1, stars, HUD',
 		query: 'intro=0',
 		frame: 30
 	},
 	{
 		name: 'boost',
+		seconds: 39,
 		about: 'The afterburner plume at boost',
 		query: 'intro=0',
 		steps: [{ frame: 5, down: ['ShiftLeft'] }],
@@ -31,6 +43,7 @@ export const SHOTS: Shot[] = [
 	},
 	{
 		name: 'menu',
+		seconds: 27,
 		about: 'The settings menu (#128) over the paused flight: toggles, mute, controls, credits',
 		query: 'intro=0',
 		steps: [{ frame: 20, press: ['Escape'] }],
@@ -38,11 +51,16 @@ export const SHOTS: Shot[] = [
 	},
 	{
 		name: 'deck',
+		seconds: 60,
 		about:
 			'The deck shot after the launch press: the fighter on the Prometheus beside the SDF-1, the battle above its arm',
 		query: '',
+		// 48 ms frames (#287): the slowest shot by far at 60 frames of 16 ms
+		// (87-174 s on CI). The launch press still lands at frame 5, after the
+		// breach has settled; the shot is 864 ms after it, as before to a frame.
+		frameMs: 48,
 		steps: [{ frame: 5, press: ['Space'] }],
-		frame: 60
+		frame: 23
 	},
 	// Macross City (#216, `?biome=city`), one pinned city (#244). Three poses,
 	// because each shows what the others cannot: the roofs and the hold's
@@ -51,6 +69,7 @@ export const SHOTS: Shot[] = [
 	// so more frames only cost CI time.
 	{
 		name: 'city-roofs',
+		seconds: 14,
 		about:
 			'Macross City from its spawn over the roofs: buildings, roof clutter, the hold and its girders',
 		query: `biome=city&cityseed=${CITY_SEED}`,
@@ -58,6 +77,7 @@ export const SHOTS: Shot[] = [
 	},
 	{
 		name: 'city-street',
+		seconds: 14,
 		about:
 			'Macross City down the boulevard at Guardian height: facades, shopfronts, kerb clutter, cars',
 		query: `biome=city&cityseed=${CITY_SEED}&at=street`,
@@ -65,6 +85,7 @@ export const SHOTS: Shot[] = [
 	},
 	{
 		name: 'city-window',
+		seconds: 11,
 		about: "Macross City's window wall, with the battle and the Earth through the glass",
 		query: `biome=city&cityseed=${CITY_SEED}&at=window`,
 		frame: 12

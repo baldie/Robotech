@@ -33,6 +33,13 @@ export interface Shot {
 	steps?: Step[];
 	/** The frame the screenshot is taken on. */
 	frame: number;
+	/**
+	 * Fake time per frame, if not one 16 ms rAF tick (#287). A longer frame
+	 * jumps the clock (`fastForward`) so one frame renders where `runFor` would
+	 * render several: the game's fixed-step core catches up, so the shot needs
+	 * a third of the frames, and under SwiftShader frames are the cost.
+	 */
+	frameMs?: number;
 }
 
 /** What src/ui/ready.ts puts on window; restated because tools have no DOM types. */
@@ -45,13 +52,19 @@ const frames = (page: Page): Promise<number> =>
 	page.evaluate(() => (globalThis as ReadyFlags).__robotechFrames ?? 0);
 
 /** Advances fake time one frame at a time until `target` frames have rendered. */
-async function stepTo(page: Page, target: number, deadline: number): Promise<void> {
+async function stepTo(
+	page: Page,
+	target: number,
+	deadline: number,
+	frameMs = FRAME_MS
+): Promise<void> {
 	for (;;) {
 		const n = await frames(page);
 		if (n === target) return;
 		if (n > target) throw new Error(`overshot: frame ${n}, wanted ${target}`);
 		if (Date.now() > deadline) throw new Error(`stuck at frame ${n}, wanted ${target}`);
-		await page.clock.runFor(FRAME_MS);
+		if (frameMs === FRAME_MS) await page.clock.runFor(FRAME_MS);
+		else await page.clock.fastForward(frameMs);
 	}
 }
 
@@ -155,7 +168,7 @@ export async function capture(
 		await page.locator('#scene').focus();
 		const breachAt = breachWaitFrame(shot);
 		if (breachAt !== null) {
-			await stepTo(page, breachAt, deadline);
+			await stepTo(page, breachAt, deadline, shot.frameMs);
 			if (!(await waitForFlag(page, BREACH_SETTLED))) {
 				errors.push(
 					`breach not settled after ${BACKDROP_WAIT_MS} ms: the shot may catch its placeholder`
@@ -163,11 +176,11 @@ export async function capture(
 			}
 		}
 		for (const step of shot.steps ?? []) {
-			await stepTo(page, step.frame, deadline);
+			await stepTo(page, step.frame, deadline, shot.frameMs);
 			for (const key of step.press ?? []) await page.keyboard.press(key);
 			for (const key of step.down ?? []) await page.keyboard.down(key);
 		}
-		await stepTo(page, shot.frame, deadline);
+		await stepTo(page, shot.frame, deadline, shot.frameMs);
 		const png = await page.screenshot({ animations: 'disabled', caret: 'hide' });
 		return { png, errors };
 	} finally {

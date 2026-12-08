@@ -5,6 +5,7 @@
 //   npm run visual:update          rewrite this platform's baselines from dist/
 //   npm run visual:accept [run]    take CI's Linux renders as the committed baselines
 //   … -- --only spawn,boost        a subset
+//   … -- --shard 2/3               one of CI's parallel runners' share (shard.ts)
 //
 // Needs `npm run build` first. Serves dist/ on an OS-assigned port, never the
 // pinned 5173/4173. On a failure it writes expected | actual | diff to
@@ -26,6 +27,7 @@ import { CHROMIUM_ARGS } from '../release/boot-check.ts';
 import { unexpectedErrors } from '../release/console.ts';
 import { capture } from './capture.ts';
 import { compareImages, type CompareOptions, type Image } from './compare.ts';
+import { parseShard, shardOf, type Shard } from './shard.ts';
 import { serveDir } from './serve.ts';
 import { SHOTS } from './shots.ts';
 
@@ -91,6 +93,7 @@ async function triptych(
 export interface Options {
 	update: boolean;
 	only?: string[] | undefined;
+	shard?: Shard | undefined;
 	dist?: string;
 }
 
@@ -100,7 +103,13 @@ export async function runVisual(opts: Options): Promise<boolean> {
 		console.error(`No build in ${dist}/. Run \`npm run build\` first.`);
 		return false;
 	}
-	const shots = SHOTS.filter((s) => !opts.only || opts.only.includes(s.name));
+	const mine = opts.shard ? shardOf(SHOTS, opts.shard.index, opts.shard.count) : SHOTS;
+	const shots = mine.filter((s) => !opts.only || opts.only.includes(s.name));
+	if (opts.shard) {
+		console.log(
+			`shard ${opts.shard.index}/${opts.shard.count}: ${shots.map((s) => s.name).join(', ')}`
+		);
+	}
 	mkdirSync(BASELINES, { recursive: true });
 	mkdirSync(RESULTS, { recursive: true });
 	const served = await serveDir(dist);
@@ -159,9 +168,11 @@ export async function runVisual(opts: Options): Promise<boolean> {
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	const args = process.argv.slice(2);
 	const onlyAt = args.indexOf('--only');
+	const shardAt = args.indexOf('--shard');
 	const ok = await runVisual({
 		update: args.includes('--update'),
-		only: onlyAt >= 0 ? args[onlyAt + 1]?.split(',') : undefined
+		only: onlyAt >= 0 ? args[onlyAt + 1]?.split(',') : undefined,
+		shard: shardAt >= 0 ? parseShard(args[shardAt + 1] ?? '') : undefined
 	});
 	process.exit(ok ? 0 : 1);
 }

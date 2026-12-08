@@ -26,17 +26,29 @@
 | `npm run dev` | Dev server, **always** `http://localhost:5173` |
 | `npm run preview` | Serves `dist/`, **always** `http://localhost:4173` |
 | `npm run build` | Typecheck, then Vite build into `dist/` |
-| `npm test` | Vitest once. `npm run test:watch` to watch |
+| `npm test` | Vitest once, every test. `npm run test:watch` to watch. `npm run test:bake` runs only the `*.bake.test.ts` files, the ones that bake real models |
 | `npm run assets` | Rebuilds `public/assets/` from `assets/source/` |
 | `npm run assets:verify` | Fails if the committed output has drifted |
 | `npm run credits:verify` | Fails if the build does not serve `CREDITS.md` and link it |
 | `npm run release:boot-check -- <url>` | Loads a build headless, waits for it to draw, flies 30 s, fails on errors. The release gate runs it |
-| `npm run visual` | Screenshots `dist/` at fixed frames and compares them with `tools/visual/baselines/<platform>/`. Diffs land in `test-results/visual/`. CI runs it as the `visual` job, beside `npm run ci` |
+| `npm run visual` | Screenshots `dist/` at fixed frames and compares them with `tools/visual/baselines/<platform>/`. Diffs land in `test-results/visual/`. CI runs it beside `ci`, split over three runners (`-- --shard i/3`), reporting as the one `visual` check |
 | `npm run visual:update` | Rewrites this machine's baselines from `dist/` |
 | `npm run visual:accept [run-id]` | Takes the finished CI renders of this commit (HEAD, this repo only) as the committed Linux baselines |
 | `npm run audio:check [-- <url or ?query>]` | Plays the built game headless and checks the engine audio is not broken: context runs after the launch press, throttle and boost move the level, no silence, no clipping, mute mutes, both codecs decode, and the intruder sounds on its own (a second launch with `?engine=off`, skipped with `?intruder=off`). Serves `dist/` on a free port unless given a URL. ~2–3 min; not in `ci` or the release gate (#109) |
 | `npm run ai:bench` | Times the enemy AI (#192): ten tactical intruders per fixed step, and one utility scoring. Not in `ci`: the timing is the machine's |
-| `npm run ci` | The whole gate, in the order CI runs it. `.github/workflows/ci.yml` runs it on every PR and push to `main` |
+| `npm run ci:fast` | **The edit loop.** Typecheck, format, lint and every test but `*.bake.test.ts`, in parallel, with caches: ~15–20 s. No asset bake, build or visual (#287) |
+| `npm run ci` | The whole gate. Run it once before you push. `.github/workflows/ci.yml` runs the same stages on every PR and push to `main` |
+
+**What a PR re-checks** (#287). `tools/ci/scope.ts` reads the PR's diff. The
+asset tier (`*.bake.test.ts`, `assets`, `assets:verify`) runs only when the
+pipeline, `assets/`, `public/assets/`, `public/decoders/`, the deps, or a file
+they import changed. The visual shots run only when something the built game or
+its harness is made of changed (`src/` but its tests, `public/`, `index.html`,
+the build config, the deps, `tools/visual`, `tools/release`, a `tools/` file the
+game imports). A push to `main`, or a change to `ci.yml` or `tools/ci/`, runs
+everything. A skipped tier skips its steps, never its job, so `ci` and `visual`
+always report; never give `ci.yml` a `paths:` filter. A test that bakes real
+models is named `*.bake.test.ts`, so the edit loop leaves it out.
 
 **Never pass `--port`.** Both ports are pinned with `strictPort` in
 `vite.config.ts`, so a run either gets its own port or fails. That is

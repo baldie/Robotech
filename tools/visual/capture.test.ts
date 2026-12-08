@@ -11,9 +11,10 @@ import { SHOTS } from './shots.ts';
 
 describe('shotDeadlineMs', () => {
 	it('scales with the frames a shot steps, so long shots get room (#150)', () => {
-		// The deck shot steps 60 frames and took up to 190 s on a slow runner.
+		// The deck shot stepped 60 frames and took up to 190 s on a slow runner;
+		// at 48 ms a frame it steps 23 (#287), each costing what a frame did.
 		const deck = SHOTS.find((s) => s.name === 'deck')!;
-		expect(shotDeadlineMs(deck)).toBeGreaterThanOrEqual(300_000);
+		expect(shotDeadlineMs(deck)).toBeGreaterThanOrEqual(30_000 + 23 * 6_400);
 		const title = SHOTS.find((s) => s.name === 'title')!;
 		expect(shotDeadlineMs(title)).toBeLessThan(shotDeadlineMs(deck));
 	});

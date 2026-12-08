@@ -9,7 +9,12 @@ import { dirname, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const ROOT = resolve(__dirname, '..');
-const ENTRIES = ['tools/release/plan.ts', 'tools/autonomy/nudge.ts', 'tools/autonomy/verdict.ts'];
+const ENTRIES = [
+	'tools/release/plan.ts',
+	'tools/autonomy/nudge.ts',
+	'tools/autonomy/verdict.ts',
+	'tools/ci/scope.ts'
+];
 
 function closure(entry: string): string[] {
 	const seen = new Set<string>();
