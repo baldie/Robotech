@@ -69,6 +69,16 @@ import { createShake, kick, settle } from './core/collision/shake';
 import { GAME_VARIANT, GUARDIAN_VARIANT } from './render/gameAssets';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
+import {
+	createHitStop,
+	defaultHitStopTuning,
+	hitStopFlash,
+	hitStopFrozen,
+	pickHitStop,
+	startHitStop,
+	tickHitStop
+} from './core/feel/hitstop';
+import { createImpactFrame } from './ui/hud/impactFrame';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
 import {
 	browserStore,
@@ -119,11 +129,11 @@ const biome = pickBiome(search);
 // The scent into the city (#226; its Experimental switch, or ?scent=on): the
 // intruder comes through the ceiling ahead of the arrival and leads it on.
 const scent = pickScent(search);
-// Guardian (#218; its Experimental switch, or ?guardian=on), city only: one press (E, the pad's Y, the Transform
-// button) turns the fighter into Guardian and back. Off by default.
+// Guardian (#218, #251), city only and always there: one press (E, the pad's Y, the Transform
+// button) turns the fighter into Guardian and back. ?guardian=off is a debug kill switch.
 const guardianTuning = pickGuardian(search, biome);
 // Guardian's movement, camera and transform are their own chunks, fetched
-// only when it is on, like the city's.
+// only in the city, like the city's.
 const guardianCode = guardianTuning
 	? await Promise.all([
 			import('./core/guardian/guardian'),
@@ -332,6 +342,10 @@ let accumulator = createAccumulator();
 let discardDelta = true;
 const marker = createTargetMarker(document.body);
 const ending = createEnding(document.body);
+// Hit-stop and the ink impact frame (#263; its Experimental switch, or
+// ?impact=on): a hard shield hit freezes everything for an instant. Off by default.
+const impactFrame = pickHitStop(search) ? createImpactFrame(document.body) : null;
+let hitStop = createHitStop();
 const padReplay = createPadReplay();
 function reset() {
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
@@ -342,6 +356,7 @@ function reset() {
 	holdAt = null;
 	lean = 0;
 	accumulator = createAccumulator();
+	hitStop = createHitStop();
 	input.reset();
 	graze.reset();
 	shield?.reset();
@@ -418,8 +433,11 @@ window.addEventListener('keydown', (event) => {
 canvas.focus({ preventScroll: true });
 engine.runRenderLoop(() => {
 	if (document.hidden) return;
+	// A hit-stop (#263) holds everything as the paused menu does, for an instant.
+	if (impactFrame) hitStop = tickHitStop(hitStop, engine.getDeltaTime());
+	const frozen = hitStopFrozen(hitStop);
 	// Paused: the scene still draws, frozen, behind the menu.
-	const dt = frameDelta(engine.getDeltaTime(), { paused, discard: discardDelta });
+	const dt = frameDelta(engine.getDeltaTime(), { paused: paused || frozen, discard: discardDelta });
 	discardDelta = false;
 	if (!paused) input.pollFrame();
 	// Polled every frame so a held button never counts as a fresh press.
@@ -480,8 +498,17 @@ engine.runRenderLoop(() => {
 				graze.jolt(shieldTuning.downShake);
 				shieldSound.warn();
 			}
+			// A hard hit stops the world here (#263): the rest of this frame's
+			// steps are dropped, not caught up.
+			if (impactFrame) {
+				const before = hitStop;
+				hitStop = startHitStop(hitStop, step.hit, defaultHitStopTuning, prefersReducedMotion());
+				if (hitStop !== before) break;
+			}
 		}
 	}
+	const impact = hitStopFlash(hitStop);
+	impactFrame?.show(impact);
 	// The arrival's city (#215): fetched as the craft crosses, built under the
 	// black, then entered; a failure offers the replay (core/arrival/flow).
 	const handoff = arrivalFlow.frame(run, paused);
@@ -490,7 +517,9 @@ engine.runRenderLoop(() => {
 	if (handoff.slow) discardDelta = true;
 	const alpha = accumulator.carry / STEP_MS;
 	const pose = interpolatePose(run.craftBefore, run.craft, alpha);
-	shield?.frame(pose.position, run.shield, run.clock);
+	// The impact frame inks the fighter; the bubble's flare would swallow it whole.
+	if (impact) shield?.reset();
+	else shield?.frame(pose.position, run.shield, run.clock);
 	stray?.frame(dt);
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(dt, camera === null);

@@ -22,7 +22,7 @@ export const KEYS = {
 	throttleUp: ['KeyR'],
 	throttleDown: ['KeyF'],
 	boost: ['ShiftLeft', 'ShiftRight'],
-	/** Fighter to Guardian and back (#218, `?guardian=on`): one press, beside WASD. Space stays the page's. */
+	/** Fighter to Guardian and back (#218): one press, beside WASD. Space stays the page's. */
 	transform: ['KeyE'],
 	/** Opens the settings menu and closes it again (#128). */
 	menu: ['Escape'],

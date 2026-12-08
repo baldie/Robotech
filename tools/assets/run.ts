@@ -118,7 +118,7 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  * `lite` variants are left out for the opposite reason to the rig: a
  * low-power device loads one *instead of* its slice (#212), so counting both
  * would charge one ship twice. Each is far lighter than its slice. The hero's
- * `guardian` variant (#218) is left out the same way: `?guardian=on` loads it
+ * `guardian` variant (#218) is left out the same way: the city loads it
  * instead of the hero's slice, never as well.
  *
  * Every figure above is measured against the files on disk by

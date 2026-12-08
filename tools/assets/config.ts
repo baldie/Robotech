@@ -5,7 +5,7 @@ import type { TransformClip } from './transform';
  * work; `lite` is a model's low-power form (#212), which a low-power device
  * loads instead of its slice, never as well. `guardian` (#218) is the hero's
  * slice with its Fighter-to-Guardian transformation kept; the game loads it
- * instead of the slice only with `?guardian=on`.
+ * instead of the slice only in the city.
  */
 export type VariantName = 'slice' | 'rig' | 'lite' | 'guardian';
 
@@ -179,7 +179,7 @@ export const MODELS: ModelConfig[] = [
 			},
 			// The slice, transformable (#218): every part the Guardian clip moves
 			// is kept as a pivot, so it joins less and draws more. Loaded only
-			// with ?guardian=on, instead of the slice.
+			// in the city, instead of the slice.
 			guardian: {
 				targetTriangles: 90_000,
 				maxTriangles: 160_000,

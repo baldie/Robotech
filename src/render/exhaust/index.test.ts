@@ -22,8 +22,8 @@ it('compiles a plume shader when the burner is built, so the first frame it show
 		const burner = exhaust.craft(
 			'Intruder',
 			parent,
-			CRAFTS.quadrono.nozzles,
-			exhaust.look!.quadrono
+			CRAFTS.queadluun.nozzles,
+			exhaust.look!.queadluun
 		);
 		expect(compile).toHaveBeenCalledWith(burner.mesh);
 		await expect(burner.compiled).resolves.toBeUndefined();
@@ -41,7 +41,7 @@ it('hands the material one shape table and updates it in place, so a frame alloc
 	try {
 		const exhaust = createExhaust(scene, BURNER);
 		const parent = new TransformNode('pivot', scene);
-		const burner = exhaust.craft('Veritech', parent, CRAFTS.quadrono.nozzles, BURNER.veritech);
+		const burner = exhaust.craft('Veritech', parent, CRAFTS.queadluun.nozzles, BURNER.veritech);
 		new FreeCamera('eye', new Vector3(0, 0, -30), scene);
 		scene.render();
 		scene.render();

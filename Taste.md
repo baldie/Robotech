@@ -21,12 +21,12 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 
 | Category | Verdicts | Overrode the recommendation | Open guesses |
 |---|---|---|---|
-| materials | 5 | 3 | 0 |
+| materials | 6 | 4 | 0 |
 | silhouettes | 5 | 0 | 0 |
 | ui | 5 | 3 | 0 |
 | colour-lighting | 10 | 0 | 0 |
 | audio | 2 | 1 | 0 |
-| pacing | 5 | 0 | 0 |
+| pacing | 6 | 0 | 0 |
 
 No category is at the limit. Recount with
 `npm run gh:app -- issue list --state open --label decision --json number,labels`.
@@ -43,6 +43,8 @@ still get cards.
 
 ## materials
 
+- **[#277](https://github.com/baldie/Robotech/issues/277) Intruder colour: B, Keep the paint, drop the Quadrono claim.** Recommendation was A (recolour to Quadrono blue). Override. No note.
+  *Rule (agent inference):* a model's own paint is allowed to stand; correct the claim in the words and the code rather than recolouring the asset to fit it.
 - **[#242](https://github.com/baldie/Robotech/issues/242) Macross City's look: A, Pastel, inked.** Matched the recommendation. No note.
   *Rule (agent inference):* the city reads as the show's cels: the reference stills' pastels with dark ink edges, even if the lines busy the far roofscape; not flat low-poly, not louder than the source.
 - **[#209](https://github.com/baldie/Robotech/issues/209) SDF-1 hull panelling: B, Trim-sheet panels.** Recommendation was A (machined panels). No note.
@@ -106,6 +108,7 @@ still get cards.
 - **[#58](https://github.com/baldie/Robotech/issues/58) Space backdrop: B, Stars with nebula band.** Matched the recommendation. No note.
   *Rule (agent inference):* the sky should read as a place, but stay dark enough that the hull wins.
 - *Guess, not yet seen by David* (#243). Awnings striped canvas white against teal (the reference still's), red, blue, ochre or violet, with a plain valance and a darker underside; every traffic light held on red, lit, the amber and green dark (a city stopped in a rush); the highway a pale blue-grey concrete (`inside_sdf_1_11_large.jpg`); domes in a palette pastel three steps from their building's. All in `src/render/city/build.ts`.
+- *Guess, not yet seen by David* (#263). The ink impact frame: for two frames (30 ms) on a hard hit the scene is thresholded to two tones, the lit fighter and hull inked black on a white-hot centre fading to the HUD amber (`#ffb43c`), with uneven fans of thin black focus lines closing in from the edges round a clear centre. Off by default (Options, Experimental, Impact frames). The look is `#impact-frame` in `src/ui/theme.css`.
 
 ## audio
 
@@ -116,12 +119,15 @@ still get cards.
 
 ## pacing
 
+- **[#251](https://github.com/baldie/Robotech/issues/251) Guardian movement: A, Stomping walker, as shipped.** Matched the recommendation. No note. David played it at the city's gravity of 9.81 m/s^2, so that stands.
+  *Rule (agent inference):* a heavy, footfall-driven walk over a floaty one; once a feature is played and liked, drop its Options switch and make it the default.
 - *Guess, not yet seen by David* ([#226](https://github.com/baldie/Robotech/issues/226), Options > Experimental > Follow the intruder in, off by default). On the arrival the intruder rides the same route 130 m ahead of the player, so it breaks through the ceiling first; then it glides steadily down the boulevard's line (about 10°, so it stays in the chase view of a player flying level), into the canyon at 48 m (above the gantries and the highway, below the towers) for the last blocks, to the window wall, where it waits. It runs at 210 m/s inside 180 m of the player, slowing to a stop at 650 m, so a follower trails it by about 300 m. Off the scent (it more than 60° off the nose, or more than 520 m away) for 4 s, it calls: a two-note blip from its side and a ring off its marker, again every 4 s while it lasts. `LEAD` in `src/core/guide/lead.ts`, `LEAD_ROUTE` in `src/core/guide/route.ts`.
 - **[#192](https://github.com/baldie/Robotech/issues/192) Tactical intruder: guess, not yet seen by David.** Off by default (`?enemy=utility` until the Options toggle lands). It presses a player who is not aiming at it (crosses ahead of the nose), swings back for one who has dropped back, slips sideways out of the sights of one who is, breaks off and runs when the player is on top of it, and hugs the hull when outgunned with the hull at hand. It presses a weak player whatever their aim: from 40% shield (where the shield starts to flicker), all-out at 15%, inside 900 m and hardest inside 300 m. It holds a move at least 1.4 s and changes only for one scoring 0.15 better; it decides 10 times a second. The numbers are `src/core/ai/behaviour.ts`, `src/core/ai/brain.ts` and `defaultIntruderAi` in `src/core/mission/tactics.ts`.
   *Rule (agent inference):* an enemy should read as having a plan, and commit to it; a duel, not a slot machine.
 - **[#235](https://github.com/baldie/Robotech/issues/235) Damage model: B, Hidden hits-to-kill, regenerating shield, no death yet.** Matched the recommendation. No note.
   *Rule (agent inference):* combat stays forgiving and readable without numbers: the world and the shield show damage, no bars, and nothing ends the run until the roguelite loop decides it.
 - *Guess, not yet seen by David* (#227, building #235 B). The shield's numbers: five full hits empty it; a hull graze drains its strength (0.35 for a glancing scrape, 1 head-on), so a scrape along the hull empties it in about 3.5 s and full-burner hits in about 1.25 s; it refills after 3 s with no hits, from empty in 1.5 s more; below 40% it flickers on twos; it dims to 35% of its brightness near empty and is dark when down. A hit with it down shakes the camera at 3 (a graze tops out at 2), knocks the nose 6° off the hull and sounds a two-beep warning (placeholder, `taste:audio`). Enemy tiers and weapon damage are the card's: grunt 6, heavy 18, leader 60, breakable 1; round 1, missile 6; smoke at half. All in `src/core/collision/shield.ts` (`defaultShieldTuning`) and `src/core/combat/damage.ts`.
+- *Guess, not yet seen by David* (#263). Hit-stop: a shield hit of strength 0.8 or more (90 m/s into the hull: near head-on at cruise, never a scrape along it) drops 50 ms of sim time, so the hit frame holds about 67 ms on screen, then play resumes at the same speed with no catch-up; never twice within 600 ms; under reduced motion a 25 ms freeze and no flash. Off by default (Options, Experimental, Impact frames). All in `defaultHitStopTuning`, `src/core/feel/hitstop.ts`.
 
 - *Guess, not yet seen by David* ([#262](https://github.com/baldie/Robotech/issues/262), Options > Experimental > Stray salvo, off by default). Once a run, 6 s into free flight (the contact beat is at 12 s, so it is gone before the intruder shows), ten Zentraedi missiles (five on a phone) cross ahead of the nose left to right and climbing, each on its own corkscrew (10-22 m wide, 1.5-3.2 turns), launched 0.05-0.08 s apart, each flight 2.6-3 s. The swarm's middle passes 150-300 m off the nose, further at speed; no missile comes within 100 m of a craft flying straight on. Nothing hits the player. `src/core/stray/salvo.ts`.
   *Rule (agent inference):* the war comes close in the first minute without asking anything of the player, and steps aside before the target arrives.
