@@ -118,11 +118,24 @@ describe('touch flight (#76)', () => {
 
 describe('engine sound (#92)', () => {
 	it('starts and mutes with the music, and follows the thrust the plumes are drawn from', () => {
-		expect(source).toContain('sfx: engineSound');
+		expect(source).toContain('const sfx = chainSfx(engineSound, shieldSound);');
+		expect(source).toContain('startMusic(music, { onLaunch: intro, sfx })');
 		const loop = source.slice(source.indexOf('const thrust ='));
 		expect(loop.slice(0, loop.indexOf('game.render('))).toContain(
 			'engineSound.update(thrust, dt);'
 		);
+	});
+});
+
+describe('the graze shield (#190)', () => {
+	it('lights the bubble and sounds the hit from every graze contact, and clears on reset', () => {
+		const step = source.slice(source.indexOf('if (step.contact)'));
+		expect(step.slice(0, step.indexOf('}'))).toMatch(
+			/graze\.contact\(step\.contact\);\s*const hit = shield\?\.contact\(step\.contact\);\s*if \(hit\) shieldSound\.hit\(hit\.strength\);/
+		);
+		expect(source).toContain('shield?.frame(pose.position, dt);');
+		const reset = source.slice(source.indexOf('function reset()'));
+		expect(reset.slice(0, reset.indexOf('}'))).toContain('shield?.reset();');
 	});
 });
 

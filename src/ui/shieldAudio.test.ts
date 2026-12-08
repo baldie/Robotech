@@ -1,0 +1,218 @@
+import { describe, expect, it, vi } from 'vitest';
+import { shieldHitGain } from '../core/audio/shield';
+import { chainSfx, createShieldAudio, type ShieldAudioDeps } from './shieldAudio';
+
+class FakeParam {
+	value = 0;
+	target: number | null = null;
+	setTargetAtTime(target: number) {
+		this.target = target;
+	}
+}
+class FakeNode {
+	connected: unknown[] = [];
+	disconnected = false;
+	connect(to: unknown) {
+		this.connected.push(to);
+		return to;
+	}
+	disconnect() {
+		this.disconnected = true;
+	}
+}
+class FakeGain extends FakeNode {
+	gain = new FakeParam();
+}
+class FakeSource extends FakeNode {
+	buffer: unknown = null;
+	started: number | null = null;
+	onended: (() => void) | null = null;
+	start(when: number) {
+		this.started = when;
+	}
+}
+class FakeContext {
+	state = 'suspended';
+	currentTime = 0;
+	destination = new FakeNode();
+	gains: FakeGain[] = [];
+	sources: FakeSource[] = [];
+	refuse: string[] = [];
+	createGain() {
+		const g = new FakeGain();
+		this.gains.push(g);
+		return g;
+	}
+	createBufferSource() {
+		const s = new FakeSource();
+		this.sources.push(s);
+		return s;
+	}
+	decodeAudioData(data: { url?: string }) {
+		return this.refuse.some((tag) => data.url?.includes(tag))
+			? Promise.reject(new Error('cannot decode'))
+			: Promise.resolve({ data, duration: 1 });
+	}
+	resume() {
+		this.state = 'running';
+		return Promise.resolve();
+	}
+	suspend() {
+		this.state = 'suspended';
+		return Promise.resolve();
+	}
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function setup(overrides: Partial<ShieldAudioDeps> = {}, refuse: string[] = []) {
+	const loaded: string[] = [];
+	const made: FakeContext[] = [];
+	const doc = Object.assign(new EventTarget(), { hidden: false });
+	const deps: ShieldAudioDeps = {
+		createContext: () => {
+			const c = new FakeContext();
+			c.refuse = refuse;
+			made.push(c);
+			return c as unknown as AudioContext;
+		},
+		load: (url) => {
+			loaded.push(url);
+			return Promise.resolve(Object.assign(new ArrayBuffer(8), { url }));
+		},
+		ogg: true,
+		doc,
+		...overrides
+	};
+	const audio = createShieldAudio(true, deps);
+	return { audio, loaded, made, doc, ctx: () => made[0]! };
+}
+
+/** The voices the hits started: each source plays into its own gain. */
+const voices = (c: FakeContext) =>
+	c.sources.map((s) => ({ source: s, gain: s.connected[0] as FakeGain }));
+
+describe('the shield hit sound (#190)', () => {
+	it('makes nothing with ?shield=off', () => {
+		const load = vi.fn();
+		const createContext = vi.fn();
+		const audio = createShieldAudio(false, {
+			load,
+			createContext,
+			ogg: true,
+			doc: Object.assign(new EventTarget(), { hidden: false })
+		});
+		audio.resume();
+		audio.hit(1);
+		expect(load).not.toHaveBeenCalled();
+		expect(createContext).not.toHaveBeenCalled();
+	});
+
+	it('loads the Vorbis file, or AAC where the browser has no Vorbis', () => {
+		expect(setup({ ogg: true }).loaded).toEqual([expect.stringContaining('shield_hit')]);
+		expect(setup({ ogg: true }).loaded[0]).toMatch(/\.ogg/);
+		expect(setup({ ogg: false }).loaded[0]).toMatch(/\.m4a/);
+	});
+
+	it('makes no context before the launch press, and plays nothing', () => {
+		const { audio, made } = setup();
+		audio.hit(1);
+		expect(made).toHaveLength(0);
+	});
+
+	it('plays a hit once the sound is decoded, at the strength’s gain, into the master', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.hit(1);
+		audio.hit(0.4);
+		const [a, b] = voices(ctx());
+		expect(a!.source.started).toBe(0);
+		expect(a!.gain.gain.value).toBeCloseTo(shieldHitGain(1), 9);
+		expect(b!.gain.gain.value).toBeCloseTo(shieldHitGain(0.4), 9);
+		const master = ctx().gains[0]!;
+		expect(a!.gain.connected).toContain(master);
+		expect(master.connected).toContain(ctx().destination);
+	});
+
+	it('cuts the hit still sounding when the next starts: a scrape does not pile up', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.hit(1);
+		audio.hit(1);
+		const [a, b] = voices(ctx());
+		expect(a!.gain.gain.target).toBe(0);
+		expect(b!.gain.gain.target).toBeNull();
+		a!.source.onended!();
+		expect(a!.source.disconnected && a!.gain.disconnected).toBe(true);
+	});
+
+	it('drops a hit that comes before the sound has decoded', () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		audio.hit(1);
+		expect(ctx().sources).toHaveLength(0);
+	});
+
+	it('mutes and unmutes with the rest of the sound', async () => {
+		const { audio, ctx } = setup();
+		audio.setMuted(true);
+		audio.resume();
+		await settle();
+		expect(ctx().gains[0]!.gain.value).toBe(0);
+		audio.setMuted(false);
+		expect(ctx().gains[0]!.gain.target).toBe(1);
+		audio.setMuted(true);
+		expect(ctx().gains[0]!.gain.target).toBe(0);
+	});
+
+	it('suspends with a hidden tab', () => {
+		const { audio, ctx, doc } = setup();
+		audio.resume();
+		expect(ctx().state).toBe('running');
+		doc.hidden = true;
+		doc.dispatchEvent(new Event('visibilitychange'));
+		expect(ctx().state).toBe('suspended');
+	});
+
+	it('tries the other codec once if the first will not decode', async () => {
+		const { audio, ctx, loaded } = setup({}, ['.ogg']);
+		audio.resume();
+		await settle();
+		await settle();
+		expect(loaded.at(-1)).toMatch(/\.m4a/);
+		audio.hit(1);
+		expect(ctx().sources).toHaveLength(1);
+	});
+
+	it('flies on in silence if the browser refuses a context', () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { audio } = setup({
+			createContext: () => {
+				throw new Error('no audio');
+			}
+		});
+		expect(() => {
+			audio.resume();
+			audio.resume();
+			audio.hit(1);
+		}).not.toThrow();
+		expect(warn).toHaveBeenCalledTimes(1);
+		warn.mockRestore();
+	});
+});
+
+describe('chainSfx', () => {
+	it('resumes and mutes every sound it holds, in order', () => {
+		const calls: string[] = [];
+		const sfx = (name: string) => ({
+			resume: () => calls.push(name + ' resume'),
+			setMuted: (m: boolean) => calls.push(`${name} ${m ? 'mute' : 'unmute'}`)
+		});
+		const both = chainSfx(sfx('engine'), sfx('shield'));
+		both.resume();
+		both.setMuted(true);
+		expect(calls).toEqual(['engine resume', 'shield resume', 'engine mute', 'shield mute']);
+	});
+});
