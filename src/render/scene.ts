@@ -15,6 +15,8 @@ import { pickHulls } from './battle/fleet';
 import { createMotes, NO_MOTES, type Motes } from './motes';
 import { pickMotes } from '../core/motes/field';
 import { pickBattle } from './battle/plan';
+import { pickExplosions } from './battle/explosion';
+import { pickSalvos } from './battle/salvos';
 import { isLowPower } from './devices/phone';
 import { createStars } from './sky';
 import { createEarth } from './earth';
@@ -151,7 +153,13 @@ export async function createScene(
 	createStars(scene);
 	// The battle's silhouettes now; its 3D hulls (#155; `?hulls=flat` for none)
 	// swap in when the flagship arrives. The first frame never waits for them.
-	const battle = loadBattle(scene, pickBattle(search), { hulls: pickHulls(search), lowPower });
+	const battle = loadBattle(scene, pickBattle(search), {
+		hulls: pickHulls(search),
+		lowPower,
+		// Explosion debris and missile salvos (#197; `?explosions=off`, `?salvos=off`).
+		explosions: pickExplosions(search),
+		salvos: pickSalvos(search)
+	});
 	// Earth behind the SDF-1 (#153; `?earth=off` for none). Its maps pop in when
 	// they arrive: the game never waits on a decorative load (settle.ts).
 	const earth = createEarth(scene, pickEarth(search), { lowPower, res: pickEarthRes(search) });

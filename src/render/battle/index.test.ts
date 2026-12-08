@@ -9,6 +9,8 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { STAR_RADIUS } from '../sky';
 import { createBattle, FIRE_RADIUS, STAR_MARGIN } from './index';
 import { BATTLE_LIGHT, generateBattle, LOOKS, shipOutline } from './plan';
+import { DEBRIS_QUADS, SMOKE_SEGMENTS, SMOKE_SEGMENTS_LOW } from './effects';
+import { generateSalvos } from './salvos';
 
 let engine: NullEngine;
 beforeEach(() => {
@@ -50,6 +52,54 @@ describe('createBattle', () => {
 			expect(() => scene.render()).not.toThrow();
 			scene.dispose();
 		}
+	});
+
+	it('adds explosion debris and missile salvos, each one mesh, and renders (#197)', () => {
+		const scene = sceneWithCamera();
+		const look = LOOKS.c;
+		const plan = generateBattle(look);
+		const missiles = generateSalvos(look, plan, { lowPower: false }).reduce(
+			(n, s) => n + s.missiles.length,
+			0
+		);
+		const meshes = createBattle(scene, look);
+		const byName = (name: string) => meshes.find((m) => m.name === name);
+		expect(byName('battle debris')!.getTotalVertices()).toBe(
+			plan.flashes.length * DEBRIS_QUADS * 4
+		);
+		expect(byName('battle smoke')!.getTotalVertices()).toBe(missiles * (SMOKE_SEGMENTS + 1) * 2);
+		expect(byName('battle missiles')!.getTotalVertices()).toBe(missiles * 8);
+		for (const name of ['battle debris', 'battle smoke', 'battle missiles']) {
+			expect(byName(name)!.getIndices()).toBeInstanceOf(Uint16Array);
+			expect(byName(name)!.infiniteDistance).toBe(true);
+		}
+		// The smoke draws first, so the fire lands over it.
+		expect(byName('battle smoke')!.alphaIndex).toBeLessThan(byName('battle fire')!.alphaIndex);
+		expect(() => scene.render()).not.toThrow();
+		scene.dispose();
+	});
+
+	it('a low-power device gets half the missiles and coarser smoke', () => {
+		const scene = sceneWithCamera();
+		const look = LOOKS.c;
+		const missiles = generateSalvos(look, generateBattle(look), { lowPower: true }).reduce(
+			(n, s) => n + s.missiles.length,
+			0
+		);
+		const smoke = createBattle(scene, look, { lowPower: true }).find(
+			(m) => m.name === 'battle smoke'
+		)!;
+		expect(smoke.getTotalVertices()).toBe(missiles * (SMOKE_SEGMENTS_LOW + 1) * 2);
+		scene.dispose();
+	});
+
+	it('?explosions=off and ?salvos=off build exactly the battle of before #197', () => {
+		const scene = sceneWithCamera();
+		const names = createBattle(scene, LOOKS.c, { explosions: false, salvos: false }).map(
+			(m) => m.name
+		);
+		expect(names).toEqual(['battle ships', 'battle fire', 'battle flashes']);
+		scene.dispose();
 	});
 
 	it('refuses a battle that would overflow 16-bit indices', () => {
