@@ -16,6 +16,7 @@ import {
 	type MissionTuning,
 	type PlayerPose
 } from './sequencer';
+import { defaultIntruderAi, outsideHull, type IntruderAi } from './tactics';
 
 const level: Quat = { x: 0, y: 0, z: 0, w: 1 };
 const spawn: PlayerPose = { position: SPAWN_POSITION, orientation: level };
@@ -53,7 +54,11 @@ function untilPhase(state: MissionState, player: () => PlayerPose, phase: Missio
  * A stand-in pilot: holds station a fixed distance behind the intruder along
  * its route, then flies straight through the breach once it has gone in.
  */
-function chaseToTheEnd(start: MissionState): { states: MissionState[]; final: MissionState } {
+function chaseToTheEnd(
+	start: MissionState,
+	ai: IntruderAi | null = null,
+	aim: (i: number, toward: Quat) => Quat = () => level
+): { states: MissionState[]; final: MissionState } {
 	let state = start;
 	let pose = spawn;
 	const states: MissionState[] = [];
@@ -75,7 +80,7 @@ function chaseToTheEnd(start: MissionState): { states: MissionState[]; final: Mi
 					y: p.y + (toward.y / d) * keep,
 					z: p.z + (toward.z / d) * keep
 				},
-				orientation: level
+				orientation: aim(i, lookRotation({ x: -toward.x / d, y: -toward.y / d, z: -toward.z / d }))
 			};
 		} else if (entered) {
 			// Line up 100 m out on the breach axis, then close at 3 m per step.
@@ -85,7 +90,7 @@ function chaseToTheEnd(start: MissionState): { states: MissionState[]; final: Mi
 				orientation: level
 			};
 		}
-		state = stepMission(state, pose, STEP_MS, tuning);
+		state = stepMission(state, pose, STEP_MS, tuning, ai);
 		states.push(state);
 	}
 	return { states, final: state };
@@ -350,5 +355,76 @@ describe('?mission=entry', () => {
 
 	it('leaves the default start as it was', () => {
 		expect(createMission('free-flight')).toEqual(createMission());
+	});
+});
+
+describe('the tactical intruder (#192)', () => {
+	const ai = defaultIntruderAi;
+	/** A pilot who keeps the intruder in their sights, then looks away for a while, by turns. */
+	const fickle = (i: number, toward: Quat) => (Math.floor(i / 300) % 2 === 0 ? toward : level);
+
+	it('is off unless asked for: the chase is as it was', () => {
+		const { states } = chaseToTheEnd(createMission());
+		expect(states.every((s) => s.tactics === null)).toBe(true);
+	});
+
+	it('still ends the run: it reaches the breach and goes in at the portal', () => {
+		const { states, final } = chaseToTheEnd(createMission(), ai, fickle);
+		expect(final.phase).toBe('ended');
+		const entered = states.findIndex((s) => s.phase === 'entry');
+		expect(entered).toBeGreaterThan(0);
+		expect(distance(states[entered]!.intruder!.position, SDF1_BREACH.center)).toBeLessThan(10);
+	});
+
+	it('is deterministic under fixed steps', () => {
+		const a = chaseToTheEnd(createMission(), ai, fickle);
+		const b = chaseToTheEnd(createMission(), ai, fickle);
+		expect(b.states).toEqual(a.states);
+	});
+
+	it('reads as a plan: it uses more than one move, and leaves its route to do it', () => {
+		const { states } = chaseToTheEnd(createMission(), ai, fickle);
+		const actions = new Set(states.map((s) => s.tactics?.brain.action).filter(Boolean));
+		expect(actions.size).toBeGreaterThanOrEqual(2);
+		const off = Math.max(
+			...states.map((s) =>
+				s.tactics ? Math.hypot(s.tactics.offset.x, s.tactics.offset.y, s.tactics.offset.z) : 0
+			)
+		);
+		expect(off).toBeGreaterThan(100);
+	});
+
+	it('never changes its engage move before it has held it for the hold time', () => {
+		const { states } = chaseToTheEnd(createMission(), ai, fickle);
+		let held = 0;
+		for (let i = 1; i < states.length; i++) {
+			const a = states[i - 1]!.tactics?.brain;
+			const b = states[i]!.tactics?.brain;
+			if (!a || !b) continue;
+			held += STEP_MS;
+			if (a.mode === 'engage' && b.mode === 'engage' && a.action !== b.action) {
+				expect(held).toBeGreaterThanOrEqual(ai.brain.holdMs - 1e-6);
+			}
+			if (a.action !== b.action || a.mode !== b.mode) held = 0;
+		}
+	});
+
+	it('turns smoothly and never flies through the hull', () => {
+		const { states } = chaseToTheEnd(createMission(), ai, fickle);
+		for (let i = 1; i < states.length; i++) {
+			const s = states[i]!;
+			if (s.phase !== 'chase') continue;
+			const q = s.intruder!.orientation;
+			expect(Math.hypot(q.x, q.y, q.z, q.w)).toBeCloseTo(1, 6);
+			const p = s.intruder!.position;
+			// Before its run-in it is clear of the hull's box.
+			if (s.tactics && s.breachAt - s.travelled > ai.homeRun) {
+				expect(outsideHull(p, 0)).toEqual(p);
+			}
+			const before = states[i - 1]!.intruder!.orientation;
+			const turn = Math.abs(q.x * before.x + q.y * before.y + q.z * before.z + q.w * before.w);
+			// Less than about 6 degrees a step.
+			expect(turn).toBeGreaterThan(Math.cos((3 * Math.PI) / 180));
+		}
 	});
 });

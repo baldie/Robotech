@@ -41,6 +41,7 @@ import {
 	type MissionState,
 	type MissionTuning
 } from './mission/sequencer';
+import type { IntruderAi } from './mission/tactics';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 
 export interface RunRules {
@@ -71,6 +72,8 @@ export interface RunRules {
 	readonly autopilot?: AutopilotTuning | null;
 	/** `?mission=entry` starts with the breach open (sequencer pickMissionStart); free flight if absent. */
 	readonly missionStart?: MissionStart;
+	/** The tactical intruder (#192, mission/tactics); absent or null for today's chase. */
+	readonly intruderAi?: IntruderAi | null;
 }
 
 export interface Run {
@@ -214,7 +217,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 			craftBefore: run.craft,
 			craft,
 			missionBefore: run.mission,
-			mission: stepMission(run.mission, craft, STEP_MS, rules.mission),
+			mission: stepMission(run.mission, craft, STEP_MS, rules.mission, rules.intruderAi ?? null),
 			roll: flown ? intent.roll : 0,
 			yaw: flown ? intent.yaw : 0,
 			boost: flown && intent.boost,

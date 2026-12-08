@@ -112,6 +112,8 @@ still get cards.
 
 ## pacing
 
+- **[#192](https://github.com/baldie/Robotech/issues/192) Tactical intruder: guess, not yet seen by David.** Off by default (`?enemy=utility` until the Options toggle lands). It presses a player who is not aiming at it (crosses ahead of the nose), swings back for one who has dropped back, slips sideways out of the sights of one who is, breaks off and runs when the player is on top of it, and hugs the hull when outgunned with the hull at hand. It holds a move at least 1.4 s and changes only for one scoring 0.15 better; it decides 10 times a second. The numbers are `src/core/ai/behaviour.ts`, `src/core/ai/brain.ts` and `defaultIntruderAi` in `src/core/mission/tactics.ts`.
+  *Rule (agent inference):* an enemy should read as having a plan, and commit to it; a duel, not a slot machine.
 - **[#205](https://github.com/baldie/Robotech/issues/205) Battle effects: B, Explosion debris and missile salvos.** Matched the recommendation. No note.
   *Rule (agent inference):* the series' signature images (missile swarms) belong in the game; motion in the opening view is wanted.
 - **[#158](https://github.com/baldie/Robotech/issues/158) Speed motes: A, Fine dust (shipped).** Matched the recommendation. No note.

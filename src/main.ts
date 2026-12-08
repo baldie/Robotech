@@ -24,6 +24,7 @@ import {
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
 import { gearRules, missionRules, pickBiome } from './core/city/pick';
+import { pickIntruderAi } from './core/mission/tactics';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { createShieldBubble } from './render/shield';
@@ -160,6 +161,9 @@ const rules: RunRules = {
 	spawn: city ? city.spawn : pickSpawn(location.search),
 	// The mission, ?autopilot=on (#200) and ?mission=entry; the city has none (pick.ts).
 	...missionRules(biome, location.search),
+	// The tactical intruder (#192): off by default; ?enemy=utility for now, an
+	// Options toggle once #255's registry lands. The city has no intruder.
+	intruderAi: city ? null : pickIntruderAi(location.search),
 	// The landing gear comes and goes on its own (#229), over the city's boxes in
 	// the city; ?gear=off leaves it as modelled.
 	gear: gearRules(location.search, city ? city.proxies : null)
@@ -305,6 +309,12 @@ engine.runRenderLoop(() => {
 	if (run.intro) overlay!.update(run.intro.phase, input.device);
 	handover.frame(dt);
 	game.mission.update(run.missionBefore, run.mission, alpha);
+	// What the tactical intruder is doing, for a headless check or a bug report.
+	if (rules.intruderAi) {
+		const brain = run.mission.tactics?.brain;
+		const doing = brain ? `${brain.mode}:${brain.action ?? '-'}` : '';
+		if (document.body.dataset['intruder'] !== doing) document.body.dataset['intruder'] = doing;
+	}
 	const thrust = runThrust(run, input.throttle);
 	engineSound.update(thrust, dt);
 	// Banking and turning whoosh (#228): the held roll or yaw is the turn rate (core/flight/arcade).
