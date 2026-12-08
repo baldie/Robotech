@@ -30,6 +30,8 @@ import { pickSurface, surfaceFor, surfaceForDevice } from './hull/surfaces';
 import { pickLighting, pickShadows } from './lighting/looks';
 import { createExhaust } from './exhaust';
 import { createShimmer } from './exhaust/shimmer';
+import { createBloom } from './bloom';
+import { pickBloom } from './bloom/looks';
 import { pickBurner } from '../core/exhaust/plume';
 import { shimmerAllowed } from '../core/exhaust/shimmer';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -50,9 +52,9 @@ export interface GameScene {
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`. */
 	readonly search?: string;
-	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer. */
+	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer or bloom. */
 	readonly lowPower?: boolean;
 }
 
@@ -174,6 +176,9 @@ export async function createScene(
 	if (shimmerAllowed({ lowPower, burners: !!exhaust.look, search })) {
 		createShimmer(scene, camera, exhaust.burners);
 	}
+	// Bloom on bright highlights (#196; `?bloom=a|b|off`), none on low power.
+	// After the shimmer, so it glows the distorted frame.
+	createBloom(scene, camera, pickBloom(search, lowPower));
 	// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
 	tuneCanopy(scene, hero.meshes, pickCanopy(search, lowPower));
 	tagWorld([...hero.meshes, ...carrier.meshes]);
