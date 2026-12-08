@@ -90,6 +90,19 @@ export function intruderVoice(
 		y: from.y + (it.position.y - from.y) * alpha,
 		z: from.z + (it.position.z - from.z) * alpha
 	};
+	return voiceAt(at, ear, rolloff);
+}
+
+/**
+ * The intruder's voice heard from `ear` with it at `at`: the chase's, and the
+ * one leading the way into the city (#226, core/guide/lead).
+ */
+export function voiceAt(
+	at: Vec3,
+	ear: Ear | null,
+	rolloff = ROLLOFF_DB_PER_DOUBLING
+): IntruderVoice {
+	if (!ear) return SILENT;
 	const d = sub(at, ear.eye);
 	const distance = length(d);
 	const gain = INTRUDER_GAIN * intruderFalloff(distance, rolloff);

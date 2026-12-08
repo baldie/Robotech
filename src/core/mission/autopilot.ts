@@ -85,7 +85,8 @@ export const defaultAutopilotTuning: AutopilotTuning = {
 export function pickAutopilot(search: string): AutopilotTuning | null {
 	const params = new URLSearchParams(search);
 	const on = (key: string) => params.get(key)?.trim().toLowerCase() === 'on';
-	return on('autopilot') || on('arrival') ? { ...defaultAutopilotTuning } : null;
+	// The scent into the city (#226) needs the arrival, which needs the autopilot.
+	return on('autopilot') || on('arrival') || on('scent') ? { ...defaultAutopilotTuning } : null;
 }
 
 const forwardOf = (craft: FlightState) => rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });

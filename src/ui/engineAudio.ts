@@ -56,7 +56,25 @@ export interface EngineAudio extends Sfx {
 	salvo(): void;
 	/** Guardian's foot comes down, or it lands (#218): the catapult's hit, lower, at `strength` (0..1). */
 	thud(strength: number): void;
+	/**
+	 * The intruder calls a player who has lost its scent (#226, core/guide/lead):
+	 * a two-note radar blip, from its side (through the intruder's panner).
+	 */
+	ping(): void;
 }
+
+/**
+ * Taste call (taste:audio): the call's blip, synthesised so it needs no file.
+ * Two short sine notes, high then a fifth down, quiet: about the intruder's
+ * own level at 300 m, so it reads as a distant contact, not an alarm.
+ */
+export const PING = {
+	notes: [1320, 880] as const,
+	/** Seconds between the notes' starts, and each note's ring. */
+	gap: 0.16,
+	ring: 0.32,
+	gain: 0.12
+} as const;
 
 /** One window of the master bus, linear full scale (1 = 0 dBFS). */
 export interface AudioLevel {
@@ -210,7 +228,8 @@ const silent: EngineAudio = {
 	doors() {},
 	stopDoors() {},
 	thud() {},
-	salvo() {}
+	salvo() {},
+	ping() {}
 };
 
 /** An encoded file, in both codecs. */
@@ -721,6 +740,35 @@ export function createEngineAudio(
 				whooshes++;
 			}
 			whooshGain = STRAY_GAIN * whooshLevel;
+		},
+		ping() {
+			// Like the doors: a late call is worse than none. Off with ?intruder=off.
+			if (!ctx || !graph || intruderLevel === null || ctx.state !== 'running') return;
+			if (typeof ctx.createOscillator !== 'function') return;
+			const t = ctx.currentTime;
+			const level = ctx.createGain();
+			level.gain.value = PING.gain * intruderLevel;
+			level.connect(graph.pan ?? graph.master);
+			let playing = PING.notes.length;
+			PING.notes.forEach((hz, i) => {
+				const at = t + i * PING.gap;
+				const note = ctx!.createGain();
+				note.gain.setValueAtTime(0, at);
+				note.gain.linearRampToValueAtTime(1, at + 0.006);
+				note.gain.setTargetAtTime(0, at + 0.006, PING.ring / 4);
+				note.connect(level);
+				const tone = ctx!.createOscillator();
+				tone.type = 'sine';
+				tone.frequency.value = hz;
+				tone.connect(note);
+				tone.onended = () => {
+					tone.disconnect();
+					note.disconnect();
+					if (--playing === 0) level.disconnect();
+				};
+				tone.start(at);
+				tone.stop(at + PING.ring);
+			});
 		},
 		catapult() {
 			if (!ctx || !graph) return;

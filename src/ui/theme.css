@@ -342,6 +342,45 @@ nav button:focus-visible::before,
 	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23ffb43c' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
+/* The intruder's call (#226): when the player has lost the scent, an amber
+   ring steps out from the marker on twos, twice. Two names, so a call that
+   comes while one is playing starts it over. */
+#target[data-ping]::after {
+	content: '';
+	position: absolute;
+	inset: -0.2rem;
+	border: 0.2rem solid var(--ui-amber);
+	box-shadow:
+		0 0 0 var(--ui-ink-width) var(--ui-ink),
+		inset 0 0 0 var(--ui-ink-width) var(--ui-ink);
+	opacity: 0;
+}
+#target[data-ping='a']::after {
+	animation: ui-ping-a 0.6s steps(4, end) 2 both;
+}
+#target[data-ping='b']::after {
+	animation: ui-ping-b 0.6s steps(4, end) 2 both;
+}
+@keyframes ui-ping-a {
+	from {
+		opacity: 1;
+		transform: scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: scale(2.8);
+	}
+}
+@keyframes ui-ping-b {
+	from {
+		opacity: 1;
+		transform: scale(1);
+	}
+	to {
+		opacity: 0;
+		transform: scale(2.8);
+	}
+}
 
 /* Messages */
 #loading {

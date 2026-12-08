@@ -53,6 +53,11 @@ describe('pickAutopilot', () => {
 		expect(pickAutopilot('?arrival=on')).toEqual(defaultAutopilotTuning);
 		expect(pickAutopilot('?arrival=off')).toBeNull();
 	});
+
+	it('comes with ?scent=on, the intruder leading the arrival in (#226)', () => {
+		expect(pickAutopilot('?scent=on')).toEqual(defaultAutopilotTuning);
+		expect(pickAutopilot('?scent=off')).toBeNull();
+	});
 });
 
 describe('the trigger cone', () => {

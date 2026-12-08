@@ -7,7 +7,7 @@
  *   intro: title -> deck -> launch -> (flight)   on rails, no flight model
  *   mission: free-flight -> contact -> chase -> entry -> ended
  *
- * With `?guardian=on` in the city (#218) a press transforms the craft into
+ * In the city (#218, #251) a press transforms the craft into
  * Guardian and back (guardian/guardian): from the press until it is a fighter
  * at rest again, that steps the craft instead of the flight model.
  *
@@ -78,6 +78,8 @@ import {
 	type MissionTuning
 } from './mission/sequencer';
 import type { IntruderAi } from './mission/tactics';
+import type { Path } from './mission/path';
+import { createLead, stepLead, type Lead } from './guide/lead';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 
 export interface RunRules {
@@ -116,7 +118,7 @@ export interface RunRules {
 	/** The tactical intruder (#192, mission/tactics); absent or null for today's chase. */
 	readonly intruderAi?: IntruderAi | null;
 	/**
-	 * Guardian mode (#218, `?guardian=on` in the city): its tuning and what it
+	 * Guardian mode (#218, #251, in the city): its tuning and what it
 	 * stands on, and its step (guardian/guardian, loaded only when it is on).
 	 * Absent or null: the craft is a fighter only, and the press does nothing.
 	 */
@@ -134,6 +136,11 @@ export interface RunRules {
 	 * after the doors the black holds for it instead of offering the replay.
 	 */
 	readonly arrives?: boolean;
+	/**
+	 * The scent into the city (#226; its Experimental switch): the route the
+	 * intruder leads the arrival down (guide/route). Absent or null: no intruder in the city.
+	 */
+	readonly lead?: Path | null;
 }
 
 export interface Run {
@@ -157,7 +164,7 @@ export interface Run {
 	readonly autopilot: Autopilot | null;
 	/** Whether the ending is the doors closing (#200) rather than the flash. */
 	readonly doors: boolean;
-	/** Fighter or Guardian, and the transform between (#218); null without `?guardian=on`. */
+	/** Fighter or Guardian, and the transform between (#218); null outside the city. */
 	readonly mode: ModeState | null;
 	/** Whether the ending's black holds for the arrival in the city (#215). */
 	readonly arrives: boolean;
@@ -169,6 +176,8 @@ export interface Run {
 	readonly shield: ShieldState;
 	/** Simulated time since the run began, ms: the shield's clock. Stops when the run is suspended. */
 	readonly clock: number;
+	/** The intruder leading the way in (#226); null in any run without it. */
+	readonly lead: Lead | null;
 }
 
 /**
@@ -241,7 +250,8 @@ export function createRun(
 		gear,
 		shield: createShield(),
 		clock: 0,
-		mode: rules.guardian ? createMode() : null
+		mode: rules.guardian ? createMode() : null,
+		lead: arriving && rules.lead ? createLead(rules.lead, arriving.arrival) : null
 	};
 }
 
@@ -279,6 +289,16 @@ const flying = (mission: MissionState) => mission.phase !== 'ended';
 const breachOpen = (mission: MissionState) => mission.phase === 'entry';
 
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
+	const step = stepBody(run, input, rules);
+	if (!step.run.lead || !rules.lead) return step;
+	const { craft, arrival } = step.run;
+	return {
+		...step,
+		run: { ...step.run, lead: stepLead(step.run.lead, rules.lead, craft, arrival, STEP_MS) }
+	};
+}
+
+function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (onRails(run)) {
 		// The mission (free flight onward) starts the step after the craft clears the bow.
 		const intro = stepIntro(run.intro!, STEP_MS, input.launch(), rules.intro!, rules.graze.radius);
@@ -511,5 +531,6 @@ export function runThrust(run: Run, throttle: number): number {
 
 /** A pause (blur, hidden tab, the menu): let go of the stick and draw the craft where it stands. */
 export function suspendRun(run: Run): Run {
-	return { ...run, craftBefore: run.craft, roll: 0, yaw: 0 };
+	const lead = run.lead && { ...run.lead, before: run.lead.position };
+	return { ...run, craftBefore: run.craft, roll: 0, yaw: 0, lead };
 }

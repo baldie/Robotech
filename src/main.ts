@@ -38,7 +38,11 @@ import { defaultShieldTuning, pickShield } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
-import { intruderVoice, pickRolloff } from './core/audio/intruder';
+import { intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
+import { leadCalled, pickScent } from './core/guide/lead';
+import { clearTrail, createTrail, dropCrumb } from './core/guide/trail';
+import { createTrailView } from './render/guide/trail';
+import type { Path } from './core/mission/path';
 import { turnRate } from './core/audio/ambience';
 import { createReadySignal } from './ui/ready';
 import { SDF1_BREACH } from './core/mission/breach';
@@ -112,6 +116,9 @@ const prefOverrides = urlOverrides(search);
 const prefDefaults = { tilt: isPhone() };
 const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
 const biome = pickBiome(search);
+// The scent into the city (#226; its Experimental switch, or ?scent=on): the
+// intruder comes through the ceiling ahead of the arrival and leads it on.
+const scent = pickScent(search);
 // Guardian (#218, #251), city only and always there: one press (E, the pad's Y, the Transform
 // button) turns the fighter into Guardian and back. ?guardian=off is a debug kill switch.
 const guardianTuning = pickGuardian(search, biome);
@@ -210,7 +217,7 @@ overlay?.ready();
  * city's collision, its ground under the gear, gravity, and the ceiling it
  * comes in through when it arrives.
  */
-function cityRules(city: CityBiome, breach: CeilingBreach | null): RunRules {
+function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | null): RunRules {
 	return {
 		...spaceRules,
 		// Looking round a building's inside (#217; its switch, ?interior= or ?at=inside): the fighter waits where it spawned.
@@ -223,6 +230,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null): RunRules {
 		...(city.interior ? { gravity: null } : {}),
 		gear: gearRules(search, city.proxies),
 		arrival: breach,
+		// The intruder leading the arrival on through the city (#226).
+		lead: scent && breach ? route : null,
 		// Guardian mode (#218) stands on the city's boxes.
 		guardian:
 			guardianTuning && guardianCode
@@ -254,7 +263,9 @@ const spaceRules: RunRules = {
 	gear: gearRules(search, null)
 };
 /** The rules the run plays by now: space's, or the city's once it is there. */
-let rules: RunRules = city ? cityRules(city, arrivalCity?.breach ?? null) : spaceRules;
+let rules: RunRules = city
+	? cityRules(city, arrivalCity?.breach ?? null, arrivalCity?.route ?? null)
+	: spaceRules;
 // The arrival's city (#215): its code is fetched as the craft crosses the
 // breach, built once the black is down, and entered (core/arrival/flow).
 const arrivalFlow = createArrivalFlow({
@@ -264,7 +275,7 @@ const arrivalFlow = createArrivalFlow({
 		arrivalCity = built;
 		game.showSpace(false);
 		built.show(true);
-		rules = cityRules(built.city, built.breach);
+		rules = cityRules(built.city, built.breach, built.route);
 		camera = null;
 		holdAt = null;
 		accumulator = createAccumulator();
@@ -306,6 +317,9 @@ const stray =
 		? createStraySalvo(game.scene, { lowPower: isLowPower() })
 		: null;
 let strayShots = 0;
+// The intruder's wake through the city (#226): one ribbon, built only with its switch.
+const leadTrail = scent ? createTrail() : null;
+const trailView = leadTrail ? createTrailView(game.scene, leadTrail) : null;
 const frame = createReadySignal(window);
 let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
@@ -440,6 +454,11 @@ engine.runRenderLoop(() => {
 			);
 			engineSound.salvo();
 		}
+		// Off the scent too long (#226): the intruder calls, from its side.
+		if (leadCalled(run.lead, step.run.lead)) {
+			marker.ping();
+			engineSound.ping();
+		}
 		run = step.run;
 		if (step.guardian && rules.guardian && guardianCode) {
 			const { landingThud, footfallThud } = guardianCode.view;
@@ -512,7 +531,20 @@ engine.runRenderLoop(() => {
 	if (run.doors) game.mission.doors(ended === null ? 0 : doorsClosed(ended));
 	lean = stepLean(lean, run.roll, dt);
 	if (run.intro) overlay!.update(run.intro.phase, input.device);
-	game.mission.update(run.missionBefore, run.mission, alpha);
+	// The intruder leading the way in (#226), and its wake; else the mission's.
+	const lead = run.lead;
+	const leadAt = lead && {
+		x: lead.before.x + (lead.position.x - lead.before.x) * alpha,
+		y: lead.before.y + (lead.position.y - lead.before.y) * alpha,
+		z: lead.before.z + (lead.position.z - lead.before.z) * alpha
+	};
+	if (lead) game.mission.lead(lead.before, lead.position, lead.orientation, alpha, lead.moving);
+	else game.mission.update(run.missionBefore, run.mission, alpha);
+	if (leadTrail && trailView) {
+		if (leadAt) dropCrumb(leadTrail, leadAt.x, leadAt.y, leadAt.z, run.clock);
+		else clearTrail(leadTrail);
+		trailView.frame(leadAt, camera.eye, run.clock);
+	}
 	// What the tactical intruder is doing, for a headless check or a bug report.
 	if (rules.intruderAi) {
 		const brain = run.mission.tactics?.brain;
@@ -525,7 +557,9 @@ engine.runRenderLoop(() => {
 	engineSound.bank(turnRate(run.roll, run.yaw), dt);
 	// Heard from the camera, where the player's eye is (#145).
 	engineSound.intruder(
-		intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
+		leadAt
+			? voiceAt(leadAt, camera, intruderRolloff)
+			: intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
 	);
 	const view = graze.frame(
 		shakeView(catapultShudder(run.intro, accumulator.carry, shudder), eye),
@@ -545,7 +579,7 @@ engine.runRenderLoop(() => {
 			}
 	);
 	frame();
-	marker.update(game.mission.markerTarget(run.mission));
+	marker.update(run.lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission));
 	ending.update(ended, input.device, run.doors, {
 		arrives: run.arrives,
 		cover: run.arrival ? arrivalCover(run.arrival) : 0
