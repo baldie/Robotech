@@ -65,7 +65,7 @@ describe('the launch intro (beats 1-3)', () => {
 		expect(source).toMatch(/const overlay = intro\s*\?\s*createIntroOverlay\(/);
 		expect(source).toContain('intro: intro ? pickIntroTuning(search) : null');
 		expect(source).toContain("let run = createRun(rules, 'title');");
-		expect(source).toContain('startMusic(music, { onLaunch: intro, ');
+		expect(source).toContain('startMusic(music, soundMute, { onLaunch: intro, ');
 	});
 
 	it('restarts from the deck on instant replay', () => {
@@ -121,7 +121,9 @@ describe('touch flight (#76)', () => {
 describe('engine sound (#92)', () => {
 	it('starts and mutes with the music, and follows the thrust the plumes are drawn from', () => {
 		expect(source).toContain('const sfx = chainSfx(engineSound, shieldSound);');
-		expect(source).toContain('startMusic(music, { onLaunch: intro, sfx })');
+		expect(source).toContain(
+			'startMusic(music, soundMute, { onLaunch: intro, sfx, store: browserStore() })'
+		);
 		const loop = source.slice(source.indexOf('const thrust ='));
 		expect(loop.slice(0, loop.indexOf('game.render('))).toContain(
 			'engineSound.update(thrust, dt);'

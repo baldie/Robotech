@@ -83,6 +83,7 @@ const bootExperiments = loadExperiments(browserStore());
 const search = experimentSearch(location.search, bootExperiments);
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
+const soundMute = document.querySelector<HTMLButtonElement>('#sound')!;
 const instruments = mountInstruments(document);
 const fps = mountFps(document, search);
 // Touch flight (#76): tilt steers by default on phones and tablets, the
@@ -127,9 +128,9 @@ const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(search);
-// One launch press and one mute for every sound (#190).
+// One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
 const sfx = chainSfx(engineSound, shieldSound);
-const soundtrack = startMusic(music, { onLaunch: intro, sfx });
+const soundtrack = startMusic(music, soundMute, { onLaunch: intro, sfx, store: browserStore() });
 // A click on the overlay moves focus to <body>; flight keys listen on the
 // canvas, so hand focus back as the craft launches (#66 review).
 const overlay = intro
