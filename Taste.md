@@ -83,6 +83,7 @@ still get cards.
 
 ## colour-lighting
 
+- *Guess, not yet seen by David* ([#262](https://github.com/baldie/Robotech/issues/262), the stray salvo). Pink-rimmed white-hot heads (the battle's Zentraedi head colour) on smoke that starts warm white off the motor and cools to pale grey as it fades over 2 s. The smoke is world-sized (1.4 m half-width, spreading to three times that), so flying into the hanging trails fills the screen with broad translucent bands for a second. `src/render/battle/stray.ts`.
 - **[#233](https://github.com/baldie/Robotech/issues/233) Graze shield bubble: A, Banded shell.** Matched the recommendation. No note.
   *Rule (agent inference):* gameplay effects may be stepped and graphic like a cel when the steps carry information (the rings place the hit); soft glow is not the default for everything.
 - **[#203](https://github.com/baldie/Robotech/issues/203) Bloom strength: B, Strong bloom.** Matched the recommendation. No note.
@@ -119,6 +120,9 @@ still get cards.
 - **[#235](https://github.com/baldie/Robotech/issues/235) Damage model: B, Hidden hits-to-kill, regenerating shield, no death yet.** Matched the recommendation. No note.
   *Rule (agent inference):* combat stays forgiving and readable without numbers: the world and the shield show damage, no bars, and nothing ends the run until the roguelite loop decides it.
 - *Guess, not yet seen by David* (#227, building #235 B). The shield's numbers: five full hits empty it; a hull graze drains its strength (0.35 for a glancing scrape, 1 head-on), so a scrape along the hull empties it in about 3.5 s and full-burner hits in about 1.25 s; it refills after 3 s with no hits, from empty in 1.5 s more; below 40% it flickers on twos; it dims to 35% of its brightness near empty and is dark when down. A hit with it down shakes the camera at 3 (a graze tops out at 2), knocks the nose 6° off the hull and sounds a two-beep warning (placeholder, `taste:audio`). Enemy tiers and weapon damage are the card's: grunt 6, heavy 18, leader 60, breakable 1; round 1, missile 6; smoke at half. All in `src/core/collision/shield.ts` (`defaultShieldTuning`) and `src/core/combat/damage.ts`.
+
+- *Guess, not yet seen by David* ([#262](https://github.com/baldie/Robotech/issues/262), Options > Experimental > Stray salvo, off by default). Once a run, 6 s into free flight (the contact beat is at 12 s, so it is gone before the intruder shows), ten Zentraedi missiles (five on a phone) cross ahead of the nose left to right and climbing, each on its own corkscrew (10-22 m wide, 1.5-3.2 turns), launched 0.05-0.08 s apart, each flight 2.6-3 s. The swarm's middle passes 150-300 m off the nose, further at speed; no missile comes within 100 m of a craft flying straight on. Nothing hits the player. `src/core/stray/salvo.ts`.
+  *Rule (agent inference):* the war comes close in the first minute without asking anything of the player, and steps aside before the target arrives.
 
 - **[#205](https://github.com/baldie/Robotech/issues/205) Battle effects: B, Explosion debris and missile salvos.** Matched the recommendation. No note.
   *Rule (agent inference):* the series' signature images (missile swarms) belong in the game; motion in the opening view is wanted.

@@ -31,6 +31,22 @@ export const WHOOSH_GAIN = 0.3;
  * half-throttle jet, and its loudest thump stays about 10 dB under it, and
  * further under the afterburner: always there, never competing.
  */
+/**
+ * A stray salvo crossing the nose (#262): the whoosh an octave down, and
+ * again lower and a beat later, stacked into a hiss and rumble. Seconds after
+ * it fires that each starts: the missiles come on screen from the left.
+ */
+export const STRAY_LAYERS = [
+	{ rate: 0.5, at: 0.3 },
+	{ rate: 0.38, at: 0.45 }
+] as const;
+/** The stack's level on the whoosh bus: louder than a bank, it is a whole swarm. */
+export const STRAY_GAIN = 0.8;
+/** Panned from this far left to as far right, from and to these seconds after it fires. */
+export const STRAY_PAN = 0.8;
+export const STRAY_PAN_FROM = 0.3;
+export const STRAY_PAN_TO = 2.4;
+
 export const AMBIENCE_GAIN = 0.7;
 /** The battle is far off: its crackle is filtered away, leaving thumps and rumble. */
 export const AMBIENCE_LOWPASS_HZ = 1800;

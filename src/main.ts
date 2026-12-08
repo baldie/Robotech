@@ -32,6 +32,8 @@ import type { ArrivalCity } from './render/arrival';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { createShieldBubble } from './render/shield';
+import { createStraySalvo } from './render/battle/stray';
+import { generateStray, pickStray, strayDue } from './core/stray/salvo';
 import { defaultShieldTuning, pickShield } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
@@ -285,6 +287,12 @@ const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies,
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(search, prefersReducedMotion());
+// The stray salvo (#262): space only, off unless its Experimental switch is on.
+const stray =
+	pickStray(search) && biome !== 'city'
+		? createStraySalvo(game.scene, { lowPower: isLowPower() })
+		: null;
+let strayShots = 0;
 const frame = createReadySignal(window);
 let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
@@ -310,6 +318,7 @@ function reset() {
 	input.reset();
 	graze.reset();
 	shield?.reset();
+	stray?.reset();
 	shieldSound.stop();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
 	soundtrack.restart();
@@ -400,6 +409,21 @@ engine.runRenderLoop(() => {
 		if (controlHandedOver(run, step.run)) {
 			input.recentre();
 		}
+		// A stray Zentraedi salvo (#262; its Experimental switch) crosses the nose
+		// once a run, before the intruder's contact beat.
+		if (stray && !step.run.arrival && strayDue(run.mission, step.run.mission)) {
+			const { position, orientation, speed } = step.run.craft;
+			stray.fire(
+				generateStray(++strayShots, {
+					speed,
+					lowPower: isLowPower(),
+					reducedMotion: prefersReducedMotion()
+				}),
+				position,
+				orientation
+			);
+			engineSound.salvo();
+		}
 		run = step.run;
 		if (step.guardian && rules.guardian && guardianCode) {
 			const { landingThud, footfallThud } = guardianCode.view;
@@ -432,6 +456,7 @@ engine.runRenderLoop(() => {
 	const alpha = accumulator.carry / STEP_MS;
 	const pose = interpolatePose(run.craftBefore, run.craft, alpha);
 	shield?.frame(pose.position, run.shield, run.clock);
+	stray?.frame(dt);
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(dt, camera === null);
 	camera =

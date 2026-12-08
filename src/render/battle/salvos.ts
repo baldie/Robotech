@@ -41,7 +41,7 @@ export const FIRST_SALVO_AT = 0.9;
 
 /** Missile head colours: the RDF's warm, the Zentraedi's their pink (plan.ts gun colours). */
 const RDF_HEAD: Vec3 = [1, 0.9, 0.55];
-const ZENTRAEDI_HEAD: Vec3 = [1, 0.5, 0.8];
+export const ZENTRAEDI_HEAD: Vec3 = [1, 0.5, 0.8];
 
 export type Side = 'rdf' | 'zentraedi';
 
