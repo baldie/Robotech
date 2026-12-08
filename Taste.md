@@ -31,6 +31,14 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 No category is at the limit. Recount with
 `npm run gh:app -- issue list --state open --label decision --json number,labels`.
 
+**Fewer cards (David, 2026-12-08, [#256](https://github.com/baldie/Robotech/issues/256)).**
+In colour-lighting, silhouettes and pacing every verdict below matched the
+recommendation: 10 of 10, 5 of 5 and 4 of 4, 19 of 19 in all. (The request said
+18; the entries below count 19.) In those three categories agents now ship
+their best guess and log it here, marked *guess, not yet seen by David*, with no
+card unless it is `blocking`. Materials, ui and audio, where he overrode 7 of 12,
+still get cards.
+
 ---
 
 ## materials

@@ -25,8 +25,11 @@ describe('shotDeadlineMs', () => {
 	});
 
 	it('all shots together fit inside the visual job with room for setup', () => {
+		// The job's timeout-minutes is 40 (ci.yml): 10 left for npm ci, the
+		// browser install and the build. Raised from 25 of 35 for the city's
+		// three shots (#244); real runs take a third of their deadlines.
 		const total = SHOTS.reduce((sum, s) => sum + shotDeadlineMs(s), 0);
-		expect(total).toBeLessThanOrEqual(25 * 60_000);
+		expect(total).toBeLessThanOrEqual(30 * 60_000);
 	});
 });
 
