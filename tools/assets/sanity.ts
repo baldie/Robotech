@@ -808,8 +808,8 @@ export function checkOutput(
 const CREDIT_FILE = 'license.txt';
 
 /**
- * All four source models are CC-BY-4.0, so every processed output has to keep
- * its author's *verbatim* credit reachable. Present-and-non-blank is not the
+ * The downloaded source models are CC-BY-4.0, or CC-BY-NC-SA-4.0 (#212), so
+ * every processed output has to keep its author's *verbatim* credit reachable. Present-and-non-blank is not the
  * obligation: the bytes have to match the source's, or the credit has been
  * edited and the licence term is broken. This is why it is a failure and not a
  * warning.
