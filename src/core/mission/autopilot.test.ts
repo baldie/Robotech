@@ -41,22 +41,17 @@ const craft = (position: Vec3, orientation: Quat = inward, speed = 150): FlightS
 const forward = (q: Quat) => rotateVector(q, { x: 0, y: 0, z: 1 });
 
 describe('pickAutopilot', () => {
-	it('is off unless the URL says ?autopilot=on', () => {
-		expect(pickAutopilot('')).toBeNull();
-		expect(pickAutopilot('?autopilot=off')).toBeNull();
-		expect(pickAutopilot('?autopilot=yes')).toBeNull();
+	it('is on by default (#302, David’s verdict on #215)', () => {
+		expect(pickAutopilot('')).toEqual(defaultAutopilotTuning);
 		expect(pickAutopilot('?autopilot=on')).toEqual(defaultAutopilotTuning);
 		expect(pickAutopilot('?intro=0&autopilot=ON')).toEqual(defaultAutopilotTuning);
-	});
-
-	it('comes with ?arrival=on, the arrival it leads to (#215)', () => {
-		expect(pickAutopilot('?arrival=on')).toEqual(defaultAutopilotTuning);
-		expect(pickAutopilot('?arrival=off')).toBeNull();
-	});
-
-	it('comes with ?scent=on, the intruder leading the arrival in (#226)', () => {
 		expect(pickAutopilot('?scent=on')).toEqual(defaultAutopilotTuning);
-		expect(pickAutopilot('?scent=off')).toBeNull();
+	});
+
+	it('keeps ?autopilot=off as a debug kill switch, unless ?arrival=on asks for it', () => {
+		expect(pickAutopilot('?autopilot=off')).toBeNull();
+		expect(pickAutopilot('?autopilot=OFF')).toBeNull();
+		expect(pickAutopilot('?autopilot=off&arrival=on')).toEqual(defaultAutopilotTuning);
 	});
 });
 

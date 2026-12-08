@@ -38,23 +38,27 @@
 			<noscript><p class="intro-prompt">Turn on JavaScript to fly.</p></noscript>
 		</section>
 		<script>
-			// ?intro=0 skips the title, and so does Macross City (?biome=city, or its
-			// Experimental switch, #255): clear it before the first paint. Mirrors
+			// ?intro=0 skips the title, and so does a page that opens in Macross City
+			// (?biome=city; looking inside a building, ?at=inside or ?interior=, or its
+			// Experimental switch, #217): clear it before the first paint. Mirrors
 			// introEnabled(experimentSearch(...)) in src/core/intro/launch.ts and
 			// src/core/experiments.ts (index.test.ts holds them together).
 			(function () {
 				var query = new URLSearchParams(location.search);
 				var raw = (query.get('intro') || '').trim().toLowerCase();
-				var biome = query.get('biome');
-				if (biome === null) {
+				var at = query.get('at');
+				if (at === null) {
 					try {
 						var stored = JSON.parse(localStorage.getItem('robotech.experiments') || '{}');
-						biome = stored && typeof stored.biome === 'string' ? stored.biome : '';
+						at = stored && typeof stored.at === 'string' ? stored.at : '';
 					} catch (error) {
-						biome = '';
+						at = '';
 					}
 				}
-				var city = biome.trim().toLowerCase() === 'city';
+				var city =
+					(query.get('biome') || '').trim().toLowerCase() === 'city' ||
+					!!(query.get('interior') || '').trim() ||
+					at.trim().toLowerCase() === 'inside';
 				// "Reload to apply" (#290) leaves a one-shot flag; main.ts consumes it.
 				var once = false;
 				try {
