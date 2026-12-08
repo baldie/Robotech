@@ -4,7 +4,7 @@ import { BURNER_GAIN, engineMix } from '../core/audio/engine';
 import { INTRUDER_GAIN } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import loops from '../../assets/audio/sfx/loops.json';
-import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
+import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE, THUD_RATE } from '../core/audio/catapult';
 import { AMBIENCE_GAIN, AMBIENCE_LOWPASS_HZ, WHOOSH_GAIN } from '../core/audio/ambience';
 
 /** An AudioParam that remembers where it was last told to go. */
@@ -961,5 +961,31 @@ describe('space ambience (#228)', () => {
 		expect(ambience().connected).toContain(ctx().analysers[0]);
 		probe().level('ambience');
 		expect(ctx().analysers).toHaveLength(1);
+	});
+});
+
+describe('Guardian’s thuds (#218)', () => {
+	const shots = (ctx: FakeContext) => ctx.sources.filter((s) => !s.loop);
+
+	it('plays the catapult’s hit lower still, at the thud’s strength, without counting as a launch', async () => {
+		const { audio, ctx, nodes, probe } = setup();
+		audio.resume();
+		await settle();
+		ctx().currentTime = 4;
+		audio.thud(0.5);
+		const [shot] = shots(ctx());
+		expect(shot!.started).toEqual([4, CATAPULT_OFFSET]);
+		expect(shot!.playbackRate.value).toBe(THUD_RATE);
+		expect(THUD_RATE).toBeLessThan(DOORS_RATE);
+		const level = shot!.connected[0] as FakeGain;
+		expect(level.gain.value).toBe(0.5);
+		expect((level.connected[0] as FakeGain).connected).toEqual([nodes().master]);
+		expect(probe().catapults()).toBe(0);
+	});
+
+	it('is silent, and never throws, before the sound has decoded', () => {
+		const { audio, ctx } = setup();
+		expect(() => audio.thud(1)).not.toThrow();
+		expect(ctx).toBeDefined();
 	});
 });

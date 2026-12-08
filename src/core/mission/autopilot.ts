@@ -78,10 +78,14 @@ export const defaultAutopilotTuning: AutopilotTuning = {
 	maxNoseAngle: 65
 };
 
-/** `?autopilot=on` turns the handoff on; anything else leaves today's ending. */
+/**
+ * `?autopilot=on` turns the handoff on; so does `?arrival=on` (#215), the
+ * arrival in the city it leads to. Anything else leaves today's ending.
+ */
 export function pickAutopilot(search: string): AutopilotTuning | null {
-	const value = new URLSearchParams(search).get('autopilot')?.trim().toLowerCase();
-	return value === 'on' ? { ...defaultAutopilotTuning } : null;
+	const params = new URLSearchParams(search);
+	const on = (key: string) => params.get(key)?.trim().toLowerCase() === 'on';
+	return on('autopilot') || on('arrival') ? { ...defaultAutopilotTuning } : null;
 }
 
 const forwardOf = (craft: FlightState) => rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });

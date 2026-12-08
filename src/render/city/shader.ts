@@ -3,11 +3,15 @@
 // from each face's own metres (geometry.ts), so a whole tile of buildings is
 // one draw call with no textures. Periodic patterns are box-filtered against
 // the pixel's footprint and settle to their average as they shrink, the way
-// the hull's seams do (render/hull), so a far facade never shimmers.
+// the hull's seams do (render/hull), so a far facade never shimmers. The
+// windows' numbers come from core/city/facade.ts, the table the building
+// interiors (#217) cut their windows from: change them there.
 //
 // Unlit by the scene's lights on purpose: the interior is lit as though by
 // day (David, 2026-12-07) from the ceiling, one fixed key, and the bands are
 // the look, not a light rig.
+
+import { glassExpression, glassGate, shopExpression, shopGate } from '../../core/city/facade';
 
 export const CITY_VERTEX = /* glsl */ `
 precision highp float;
@@ -90,36 +94,36 @@ void main() {
 	if (wall && pattern >= 1.0 && pattern <= 6.0) {
 		if (pattern < 1.5) {
 			// Ribbon windows: a dark band along every storey.
-			glass = pulse(y, 1.2, 3.0, 4.0, fy) * (1.0 - pulse(uv.x, 0.0, 0.25, 6.0, fw.x));
+			glass = ${glassExpression('ribbon')};
 		} else if (pattern < 2.5) {
 			// Punched windows, few and large.
-			glass = pulse(uv.x, 1.0, 3.0, 4.5, fw.x) * pulse(y, 1.2, 2.9, 4.0, fy);
+			glass = ${glassExpression('grid')};
 		} else if (pattern < 3.5) {
 			// Vertical fins: tall glass strips between solid piers.
-			glass = pulse(uv.x, 0.8, 2.4, 3.0, fw.x) * (1.0 - pulse(y, 0.0, 0.7, 4.0, fy));
+			glass = ${glassExpression('fins')};
 		} else if (pattern < 4.5) {
-			glass = (1.0 - pulse(uv.x, 0.0, 0.2, 2.0, fw.x)) * (1.0 - pulse(y, 0.0, 0.3, 4.0, fy));
+			glass = ${glassExpression('curtain')};
 			glassColor = curtainTint;
 		} else if (pattern < 5.5) {
 			// Big flat panels, mostly wall, one wide window to each.
 			float seams = max(pulse(uv.x, 0.0, 0.18, 8.0, fw.x), pulse(y, 0.0, 0.18, 8.0, fy));
 			albedo *= 1.0 - 0.22 * seams;
-			glass = pulse(uv.x, 1.6, 6.4, 8.0, fw.x) * pulse(y, 4.8, 7.0, 8.0, fy);
+			glass = ${glassExpression('panel')};
 		} else {
 			// Ribbon windows over a coloured band: the stills' striped blocks.
-			glass = pulse(y, 1.5, 3.0, 4.0, fy) * (1.0 - pulse(uv.x, 0.0, 0.25, 6.0, fw.x));
+			glass = ${glassExpression('banded')};
 			float band = pulse(y, 3.25, 4.0, 4.0, fy);
 			albedo = mix(albedo, vec3(0.32, 0.43, 0.76), 0.8 * band);
 		}
 		// Nothing above the roof line's last half storey, nothing on the street floor.
-		glass *= step(4.2, y) * (1.0 - step(vExtra.x + vFace.y - 0.6, y));
+		glass *= ${glassGate()};
 		// A few panes catch the light differently, per building.
 		vec2 cell = floor(vec2(uv.x / 3.2, y / 4.0));
 		glassColor *= 0.88 + 0.24 * hash(cell + vExtra.y * 91.0);
 	}
-	if (wall && shops && y < 4.4) {
+	if (wall && shops && ${shopGate()}) {
 		// Shopfronts: wide panes, a coloured fascia above them.
-		float pane = pulse(uv.x, 0.4, 5.6, 6.0, fw.x) * pulse(y, 0.3, 3.3, 100.0, fy);
+		float pane = ${shopExpression()};
 		glass = max(glass, pane);
 		glassColor = vec3(0.42, 0.62, 0.66);
 		float fascia = pulse(y, 3.5, 4.3, 100.0, fy);

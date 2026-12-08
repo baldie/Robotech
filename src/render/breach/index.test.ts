@@ -210,3 +210,28 @@ describe('the doors behind the craft (#200)', () => {
 		expect(scene.getMeshByName('Breach door left')).toBeNull();
 	});
 });
+
+describe('the breach effects inside the city (#253 review)', () => {
+	it('stop when the breach is put away, and come back with it', () => {
+		new FreeCamera('eye', new Vector3(SDF1_BREACH.center.x + 200, SDF1_BREACH.center.y, 0), scene);
+		const view = build('torn');
+		scene.render();
+		// Emitting: started and not stopped (a stopped system stays "started" in Babylon).
+		const stopped = (p: unknown) => (p as { _stopped: boolean })._stopped;
+		const started = () => scene.particleSystems.filter((p) => p.isStarted() && !stopped(p)).length;
+		expect(scene.particleSystems.length).toBeGreaterThan(0);
+		expect(started()).toBe(scene.particleSystems.length);
+		view.effects(false);
+		scene.render();
+		expect(started()).toBe(0);
+		scene.render();
+		expect(started()).toBe(0);
+		view.effects(true);
+		scene.render();
+		expect(started()).toBe(scene.particleSystems.length);
+	});
+
+	it('the plain plane has none, and takes the call', () => {
+		expect(() => build('box').effects(false)).not.toThrow();
+	});
+});

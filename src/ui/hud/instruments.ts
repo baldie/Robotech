@@ -15,6 +15,8 @@ export interface Readings {
 	tiltUnavailable?: boolean;
 	/** The mouse reticle, in normalised screen coordinates (-1..1, y down). */
 	reticle: { x: number; y: number };
+	/** Guardian mode is on (#218): the hint names the transform. */
+	guardian?: boolean;
 }
 
 /** As much of an element as the instruments write to. */
@@ -55,10 +57,10 @@ export function createInstruments(elements: {
 				if (reticle.style.left !== left) reticle.style.left = left;
 				if (reticle.style.top !== top) reticle.style.top = top;
 			}
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian}`;
 			if (key !== hintFor) {
 				hintFor = key;
-				show(controls, controlsHint(now.device, now.scheme, now.tiltUnavailable));
+				show(controls, controlsHint(now.device, now.scheme, now.tiltUnavailable, now.guardian));
 			}
 		}
 	};

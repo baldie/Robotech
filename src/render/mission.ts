@@ -30,6 +30,8 @@ export interface MissionView {
 	doors(closed: number): void;
 	/** Draws the player's craft after the city, so it is seen flying in (#200). */
 	drawOverBreach(meshes: readonly AbstractMesh[]): void;
+	/** Runs or stops the breach's smoke and sparks (#215: off inside the city). */
+	breachEffects(on: boolean): void;
 }
 
 export interface MissionViewOptions {
@@ -135,6 +137,7 @@ export function createMissionView(
 		breachReady: breachView.ready,
 		doors: (closed) => breachView.doors(closed),
 		drawOverBreach: (meshes) => breachView.drawOver(meshes),
+		breachEffects: (on) => breachView.effects(on),
 		update(previous, current, alpha) {
 			startLoad();
 			const now = current.intruder;
