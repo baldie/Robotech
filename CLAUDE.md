@@ -118,6 +118,13 @@ David answers with a lone letter on the first line; a note may follow. The
 the option's title and a hash of the card body, and closes it. Do not edit a
 card's options after it is answered: the hash is how a change is caught.
 
+**Fewer cards** (David, 2026-12-08, #256). In `colour-lighting`, `silhouettes`
+and `pacing` his verdict has matched the recommendation every time (`Taste.md`).
+There, ship your best guess, log it in the PR and in `Taste.md` as a guess not
+yet seen by David, and file no card unless it is `blocking`. Cards still go to
+him for `materials`, `ui` and `audio`. He plays every merge; silence means
+aligned.
+
 **Images for cards** go on the `decision-media` branch, never `main`:
 `tools/autonomy/game-card.ts` screenshots the real game under two to five URL
 variants (`?battle=c`, `?battle=d`, …) from the same spawn pose and composes
