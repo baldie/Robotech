@@ -50,6 +50,19 @@ export function buildPath(points: readonly Vec3[], samplesPerSegment = 48): Path
 	}
 	knots.push(samples.length);
 	samples.push(points[points.length - 1]!);
+	return sampledPath(samples, knots);
+}
+
+/**
+ * A path through points already sampled finely enough to walk as straight
+ * spans. `knots` are sample indices to report arc lengths for; the first and
+ * last sample by default.
+ */
+export function sampledPath(
+	samples: readonly Vec3[],
+	knots: readonly number[] = [0, samples.length - 1]
+): Path {
+	if (samples.length < 2) throw new Error('A path needs at least two samples');
 	const lengths = [0];
 	for (let i = 1; i < samples.length; i++) {
 		lengths.push(lengths[i - 1]! + length(sub(samples[i]!, samples[i - 1]!)));

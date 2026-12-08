@@ -10,6 +10,7 @@
 |---|---|
 | `CONSTITUTION.md` | Principles, authority, product direction. Binding. |
 | `Canon.md` | Robotech world facts. Check before naming or inventing anything. |
+| `Taste.md` | David's taste verdicts by category, with the rule each implies. Read before any taste guess. |
 | `Decisions/` | Numbered records of decisions already made. |
 | `CutList.md` | Everything cut, deferred, or shipped disabled, and why. |
 | GitHub issues | All work, decisions, bugs and playtests. Shared memory for parallel agents. |

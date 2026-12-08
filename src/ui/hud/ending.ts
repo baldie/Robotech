@@ -20,10 +20,12 @@ export function createEnding(parent: HTMLElement) {
 	let opacities = '';
 	let shownEnded = false;
 	return {
-		/** `msSinceEnd` is null while the run is still going. */
-		update(msSinceEnd: number | null, device: InputDevice = 'mouse') {
+		/** `msSinceEnd` is null while the run is still going. `doors`: the ending waits for them (#200). */
+		update(msSinceEnd: number | null, device: InputDevice = 'mouse', doors = false) {
 			const ended = msSinceEnd !== null;
-			const visual = ended ? endingVisual(msSinceEnd) : { flash: 0, black: 0, prompt: false };
+			const visual = ended
+				? endingVisual(msSinceEnd, doors)
+				: { flash: 0, black: 0, prompt: false };
 			const next = visual.flash.toFixed(3) + ' ' + visual.black.toFixed(3);
 			if (next !== opacities) {
 				opacities = next;

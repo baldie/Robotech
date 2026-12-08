@@ -1,3 +1,7 @@
+import type { RunRules } from '../run';
+import { pickAutopilot } from '../mission/autopilot';
+import { defaultMissionTuning, pickMissionStart } from '../mission/sequencer';
+
 /**
  * Which biome a page opens in. `?biome=city` (#216) drops the fighter into
  * Macross City in today's flight model, to fly over and look at; everything
@@ -20,4 +24,28 @@ export function pickCitySeed(search: string, fallback: () => number): number {
 	const value = new URLSearchParams(search).get('cityseed')?.trim();
 	const n = value ? Number(value) : NaN;
 	return Number.isInteger(n) ? n : fallback();
+}
+
+/**
+ * The mission rules for a biome. The city has no mission yet: it stays in
+ * free flight for good, and `?mission=entry` and `?autopilot=on` (#200),
+ * which aim at the SDF-1's breach, are ignored there; an entry-phase run in
+ * the city could never end.
+ */
+export function missionRules(
+	biome: Biome,
+	search: string
+): Pick<RunRules, 'mission' | 'autopilot' | 'missionStart'> {
+	if (biome === 'city') {
+		return {
+			mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+			autopilot: null,
+			missionStart: 'free-flight'
+		};
+	}
+	return {
+		mission: { ...defaultMissionTuning },
+		autopilot: pickAutopilot(search),
+		missionStart: pickMissionStart(search)
+	};
 }
