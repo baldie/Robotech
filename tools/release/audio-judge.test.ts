@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { intruderUrl, judgeAudio, type AudioMeasurements, type Phase } from './audio-judge';
+import {
+	intruderUrl,
+	judgeAudio,
+	shieldUrl,
+	type AudioMeasurements,
+	type Phase,
+	type ShieldMeasurements
+} from './audio-judge';
 
 const params = (jetGain: number, jetRate: number, burnerGain = 0, master = 1) => ({
 	master,
@@ -312,5 +319,120 @@ describe('intruderUrl', () => {
 	it('skips the intruder when the query turns it off', () => {
 		expect(intruderUrl('http://h/?intruder=off')).toBeNull();
 		expect(intruderUrl('http://h/?intruder=OFF')).toBeNull();
+	});
+});
+
+describe('the shield hit (#241)', () => {
+	/** As the check measured it: the hit on a graze at ?at=close, then muted through a second graze. */
+	const shield: ShieldMeasurements = {
+		state: 'running',
+		codec: 'ogg',
+		graze: {
+			hits: 2,
+			hit: { rms: 0.062, peak: 0.223, finite: true },
+			mutedGain: 0,
+			mutedHits: 1,
+			muted: { rms: 0, peak: 0, finite: true }
+		}
+	};
+	const files = {
+		...measured.files,
+		'shield_hit.ogg': { duration: 1, channels: 1, peak: 0.53, rms: 0.08 },
+		'shield_hit.m4a': { duration: 1.02, channels: 1, peak: 0.53, rms: 0.08 }
+	};
+	const withShield = (s: ShieldMeasurements | null): AudioMeasurements => ({
+		...measured,
+		files,
+		oneShots: ['shield_hit'],
+		shield: s
+	});
+	const graze = shield.graze!;
+
+	it('passes the shield as measured', () => {
+		expect(judgeAudio(withShield(shield)).problems).toEqual([]);
+	});
+
+	it('is not judged when it was not listened for (?shield=off)', () => {
+		expect(judgeAudio(measured).problems).toEqual([]);
+	});
+
+	it('fails a build with no shield probe', () => {
+		expect(judgeAudio(withShield(null)).problems).toEqual([
+			'The build exposes no window.__robotechShield'
+		]);
+	});
+
+	it('fails a shield context that is not running after the launch press', () => {
+		expect(judgeAudio(withShield({ ...shield, state: 'suspended' })).problems).toEqual([
+			"shield: AudioContext is 'suspended' after the launch press, not 'running'"
+		]);
+	});
+
+	it('fails a hit sound that never decoded', () => {
+		expect(judgeAudio(withShield({ ...shield, codec: null })).problems).toEqual([
+			'shield: the hit sound never decoded'
+		]);
+	});
+
+	it('fails a graze that never played a hit', () => {
+		expect(judgeAudio(withShield({ ...shield, graze: null })).problems).toEqual([
+			'shield: a graze never played the hit'
+		]);
+	});
+
+	it('fails a shield that was never grazed: its hit and mute went unheard (#246 review)', () => {
+		const noGraze: ShieldMeasurements = { state: shield.state, codec: shield.codec };
+		expect(judgeAudio(withShield(noGraze)).problems).toEqual([
+			'shield: no graze was provoked, so its hit and mute went unheard'
+		]);
+	});
+
+	it('fails a hit that never reached the bus, or clips there', () => {
+		const silent = { ...graze, hit: { rms: 0, peak: 0, finite: true } };
+		expect(judgeAudio(withShield({ ...shield, graze: silent })).problems).toEqual([
+			expect.stringMatching(/^shield: the hit never reached the bus/)
+		]);
+		const hot = { ...graze, hit: { rms: 0.5, peak: 1, finite: true } };
+		expect(judgeAudio(withShield({ ...shield, graze: hot })).problems).toEqual([
+			expect.stringMatching(/^shield: the hit clips/)
+		]);
+		const nan = { ...graze, hit: { ...graze.hit, finite: false } };
+		expect(judgeAudio(withShield({ ...shield, graze: nan })).problems).toEqual([
+			'shield: the bus carries NaN or infinite samples'
+		]);
+	});
+
+	it('fails a mute that leaves the shield sounding', () => {
+		const loud = { ...graze, muted: { rms: 0.05, peak: 0.2, finite: true } };
+		expect(judgeAudio(withShield({ ...shield, graze: loud })).problems).toEqual([
+			expect.stringMatching(/^shield: muted, not silent/)
+		]);
+		const open = { ...graze, mutedGain: 1 };
+		expect(judgeAudio(withShield({ ...shield, graze: open })).problems).toEqual([
+			'shield: the mute left its gain at 1'
+		]);
+	});
+
+	it('fails a mute that no hit was played through: a quiet bus proves nothing (#246 review)', () => {
+		// Chromium leaves an idle GainNode's value where it was: no hit, no glide.
+		const quiet = { ...graze, mutedHits: 0, mutedGain: 1 };
+		expect(judgeAudio(withShield({ ...shield, graze: quiet })).problems).toEqual([
+			'shield: no hit landed while muted, so the mute went unheard'
+		]);
+	});
+});
+
+describe('shieldUrl', () => {
+	it('starts at the close pass, which grazes the hull, keeping the rest of the query', () => {
+		expect(shieldUrl('http://h/')).toBe('http://h/?intro=0&at=close');
+		expect(shieldUrl('http://h/?engine=-6&intro=1&at=flank')).toBe(
+			'http://h/?engine=-6&intro=0&at=close'
+		);
+		expect(shieldUrl('http://h/?shield=smooth')).toBe('http://h/?shield=smooth&intro=0&at=close');
+	});
+
+	it('is null when the query turns the shield off', () => {
+		expect(shieldUrl('http://h/?shield=off')).toBeNull();
+		expect(shieldUrl('http://h/?shield=OFF')).toBeNull();
 	});
 });

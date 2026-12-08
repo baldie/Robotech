@@ -4,7 +4,10 @@
 // page, loaded with ?engine=off, waits for the intruder's flight sound (#145)
 // and listens to it alone. The catapult (#168) must have fired once in the
 // launch. The battle ambience (#228) is read on its own tap under the engine,
-// and a roll of the craft must whoosh. Every encoded loop and one-shot, both
+// and a roll of the craft must whoosh. The shield's hit (#241), on its own
+// context and probe (window.__robotechShield), must run after the launch press;
+// a third page, started on a close pass that grazes the hull, must hear a hit
+// and a mute that silences it. Every encoded loop and one-shot, both
 // codecs, is also decoded in a blank page. It catches
 // broken audio, never judges good audio; tools/release/audio-judge.ts says
 // what broken means.
@@ -21,10 +24,12 @@ import {
 	KICK_SPAN_S,
 	intruderUrl,
 	judgeAudio,
+	shieldUrl,
 	type AudioMeasurements,
 	type Decoded,
 	type Level,
-	type Phase
+	type Phase,
+	type ShieldMeasurements
 } from './audio-judge.ts';
 import { passIntro, waitForFrames } from './frames.ts';
 import { SFX_ONESHOTS } from '../audio/sfx-loops.ts';
@@ -57,6 +62,35 @@ interface Probe {
 	heldPeak(layer?: 'whoosh'): (Level & NonNullable<Phase['held']>) | null;
 }
 type Win = { __robotechAudio?: Probe };
+
+/**
+ * Watches the shield's bus (src/ui/shieldAudio.ts ShieldProbe) from the page's
+ * first moment, as an init script: the close pass grazes the hull within its
+ * first frames, before a check could start listening. Every 50 ms, between
+ * the frames of a slow software renderer, it reads the probe's ~0.7 s window
+ * and keeps the loudest. In 'hit' mode only windows read after hit number
+ * `since` count; in 'muted' mode every window does. Never part of the game.
+ */
+const SHIELD_WATCH = `
+globalThis.__shieldWatch = { mode: 'hit', since: 0, reads: 0, peak: 0, rms: 0, finite: true };
+setInterval(() => {
+	const p = globalThis.__robotechShield, w = globalThis.__shieldWatch;
+	const level = p?.level();
+	if (!level || (w.mode === 'hit' && p.hits() <= w.since)) return;
+	w.reads++;
+	w.peak = Math.max(w.peak, level.peak);
+	w.rms = Math.max(w.rms, level.rms);
+	w.finite = w.finite && level.finite;
+}, 50);
+`;
+/** The probe's level window: 32768 samples, 0.74 s at 44.1 kHz, with room. */
+const SHIELD_WINDOW_MS = 800;
+/** Windows read before a phase of the shield's bus is taken: well over 0.2 s. */
+const SHIELD_READS = 6;
+/** How long a restarted close pass may take to graze, on a slow software renderer. */
+const GRAZE_TIMEOUT_MS = 60_000;
+/** Restarts tried for a graze that did not come (#246 review): the muted one must be heard. */
+const GRAZE_RESTARTS = 3;
 interface OfflineGlobal {
 	OfflineAudioContext: new (
 		channels: number,
@@ -185,7 +219,11 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 	const on = (key: string) => search.get(key)?.trim().toLowerCase() !== 'off';
 	if (on('ambience')) await probe("level('ambience')");
 
-	const files = (await probe('files')) as Record<string, string> | undefined;
+	const engineFiles = (await probe('files')) as Record<string, string> | undefined;
+	// The shield's hit (#241) has its own context and probe; ?shield=off has neither.
+	const fromShield = on('shield') ? await shieldState(page) : undefined;
+	const shield = fromShield?.shield;
+	const files = engineFiles && { ...engineFiles, ...fromShield?.files };
 	// The launch is over: the catapult fired on its stroke, once (#168).
 	const catapults = (await probe('catapults?.()')) as number | undefined;
 
@@ -270,12 +308,134 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 		unmuted,
 		files: files ? await decodeAll(page.context(), page.url(), files) : {},
 		loops: JSON.parse(await readFile(loopsFile, 'utf8')) as AudioMeasurements['loops'],
-		oneShots: SFX_ONESHOTS.map((shot) => shot.name),
+		// ?shield=off loads no shield file and exposes no probe: nothing to decode.
+		oneShots: SFX_ONESHOTS.map((shot) => shot.name).filter(
+			(name) => name !== 'shield_hit' || on('shield')
+		),
 		...(catapults === undefined ? {} : { catapults }),
 		...(ambience ? { ambience } : {}),
 		...(roll ? { roll } : {}),
-		...(whooshes ? { whooshes } : {})
+		...(whooshes ? { whooshes } : {}),
+		...(shield === undefined ? {} : { shield })
 	};
+}
+
+/**
+ * The shield's context and decode (#241) on a page past the launch press,
+ * and its files. Null if the build exposes no probe.
+ */
+export async function shieldState(
+	page: Page
+): Promise<{ shield: ShieldMeasurements | null; files: Record<string, string> }> {
+	if (!(await page.evaluate('!!globalThis.__robotechShield'))) return { shield: null, files: {} };
+	// The context resumes asynchronously after the press, as the engine's does (listenKick).
+	await page
+		.waitForFunction("globalThis.__robotechShield.state() === 'running'", null, {
+			timeout: STEP_TIMEOUT_MS
+		})
+		.catch(() => {});
+	const state = String(await page.evaluate('globalThis.__robotechShield.state()'));
+	await page
+		.waitForFunction('globalThis.__robotechShield.codec() != null', null, {
+			timeout: STEP_TIMEOUT_MS
+		})
+		.catch(() => {});
+	const codec = (await page.evaluate('globalThis.__robotechShield.codec()')) as string | null;
+	const files = (await page.evaluate('globalThis.__robotechShield.files')) as Record<
+		string,
+		string
+	>;
+	return { shield: { state, codec }, files };
+}
+
+/** Waits for `n` more windows of the watched shield bus, then reads the loudest so far. */
+async function watched(page: Page, n: number): Promise<Level> {
+	const from = (await page.evaluate('globalThis.__shieldWatch.reads')) as number;
+	await page
+		.waitForFunction(`globalThis.__shieldWatch.reads >= ${from + n}`, null, {
+			timeout: STEP_TIMEOUT_MS,
+			polling: 100
+		})
+		.catch(() => {});
+	const { peak, rms, finite } = (await page.evaluate('globalThis.__shieldWatch')) as Level;
+	return { peak, rms, finite };
+}
+
+/**
+ * Waits for the shield's hit count to pass `since`. If no graze comes on its
+ * own, restarts the run (the Restart button), which puts the craft back on
+ * the close pass to graze again and keeps the mute, up to GRAZE_RESTARTS
+ * times. False if none came.
+ */
+async function grazed(page: Page, since: number): Promise<boolean> {
+	const past = (ms: number) =>
+		page
+			.waitForFunction(`globalThis.__robotechShield.hits() > ${since}`, null, {
+				timeout: ms,
+				polling: 100
+			})
+			.then(
+				() => true,
+				() => false
+			);
+	if (await past(STEP_TIMEOUT_MS / 4)) return true;
+	for (let i = 0; i < GRAZE_RESTARTS; i++) {
+		await page.locator('#reset').evaluate((button: { click(): void }) => button.click());
+		if (await past(GRAZE_TIMEOUT_MS)) return true;
+	}
+	return false;
+}
+
+/**
+ * On a page opened by openGraze: a graze must play the hit on the shield's
+ * bus, and the mute must silence it, heard through another graze if one
+ * comes. Null if no hit ever played.
+ */
+export async function measureGraze(
+	page: Page
+): Promise<NonNullable<ShieldMeasurements['graze']> | null> {
+	if (!(await page.evaluate('!!globalThis.__robotechShield'))) return null;
+	// ?intro=0 has no launch press: any key starts the sound, as for a player.
+	await page.locator('#scene').focus();
+	await page.keyboard.press('KeyX');
+	if (!(await grazed(page, 0))) return null;
+	const hit = await watched(page, SHIELD_READS);
+	const hits = (await page.evaluate('globalThis.__robotechShield.hits()')) as number;
+
+	const mute = () => page.locator('#music').evaluate((button: { click(): void }) => button.click());
+	// Until the music plays, the button starts it rather than muting (src/ui/music.ts).
+	await page
+		.waitForFunction("document.querySelector('#music')?.textContent === 'Mute sound'", null, {
+			timeout: STEP_TIMEOUT_MS
+		})
+		.catch(() => {});
+	await mute();
+	// Past a whole window after the mute, so no window read from here holds the
+	// unmuted hit's tail (it did, on one run: #246 review).
+	await page.waitForTimeout(SETTLE_MS / 2 + SHIELD_WINDOW_MS);
+	// Windows read once the next hit starts: the muted bus must stay silent through it.
+	const since = (await page.evaluate(`(() => {
+		const n = globalThis.__robotechShield.hits();
+		globalThis.__shieldWatch = { mode: 'hit', since: n, reads: 0, peak: 0, rms: 0, finite: true };
+		return n;
+	})()`)) as number;
+	await grazed(page, since);
+	const muted = await watched(page, SHIELD_READS);
+	const mutedHits = ((await page.evaluate('globalThis.__robotechShield.hits()')) as number) - since;
+	// Read after the muted hit: Chromium does not run an idle GainNode's glide.
+	const mutedGain = (await page.evaluate('globalThis.__robotechShield.gain()')) as number | null;
+	await mute();
+	return { hits, hit, mutedGain, mutedHits, muted };
+}
+
+/**
+ * Loads the close pass (shieldUrl) on `page` with the shield watch in place
+ * from its first moment, since the spawn grazes the hull at once.
+ */
+export async function openGraze(page: Page, url: string): Promise<Page> {
+	await page.addInitScript(SHIELD_WATCH);
+	await launch(page, url);
+	return page;
 }
 
 export type AudioResult =
@@ -321,17 +481,25 @@ const probeLevel = (page: Page) => page.evaluate('globalThis.__robotechAudio?.le
 export async function audioCheck(
 	page: Page,
 	openIntruder?: () => Promise<Page>,
-	kick?: Phase | null
+	kick?: Phase | null,
+	openShield?: () => Promise<Page>
 ): Promise<AudioResult> {
 	const started = Date.now();
 	if (!(await page.evaluate('!!globalThis.__robotechAudio'))) {
 		return { ok: false, reason: 'The build exposes no window.__robotechAudio', problems: [] };
 	}
-	const measurements: AudioMeasurements = {
-		...(await measureAudio(page)),
+	const measured = await measureAudio(page);
+	let measurements: AudioMeasurements = {
+		...measured,
 		...(kick === undefined ? {} : { kick }),
 		...(openIntruder ? { intruder: await measureIntruder(await openIntruder()) } : {})
 	};
+	if (measured.shield && openShield) {
+		measurements = {
+			...measurements,
+			shield: { ...measured.shield, graze: await measureGraze(await openShield()) }
+		};
+	}
 	const { problems, notes } = judgeAudio(measurements);
 	const ms = Date.now() - started;
 	return problems.length
@@ -422,17 +590,24 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		// The intro's stroke is listened to on the way (#168 review); ?intro=0 has none.
 		const kick = await launch(page, url, true);
 		const alone = intruderUrl(url);
+		const close = shieldUrl(url);
+		// One page at a time: each is closed as the next opens.
+		let open = page;
+		const next = async () => {
+			await open.close();
+			return (open = await context.newPage());
+		};
 		result = await audioCheck(
 			page,
 			alone
 				? async () => {
-						await page.close();
-						const second = await context.newPage();
+						const second = await next();
 						await launch(second, alone);
 						return second;
 					}
 				: undefined,
-			kick
+			kick,
+			close ? async () => openGraze(await next(), close) : undefined
 		);
 	} catch (e) {
 		result = { ok: false, reason: (e as Error).message.split('\n')[0]!, problems: [] };
