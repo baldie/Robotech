@@ -205,6 +205,23 @@ describe('createScene', () => {
 		pen.scene.dispose();
 	});
 
+	it('leaves only the shimmer on the camera on low power and with ?bloom=off (#206)', async () => {
+		const names = (game: { scene: Scene }) =>
+			game.scene.activeCamera!._postProcesses.filter((p) => !!p).map((p) => p!.name);
+		const desktop = await createScene(engine, undefined, { search: '' });
+		expect(names(desktop)[0]).toBe('heat shimmer');
+		expect(names(desktop).length).toBeGreaterThan(1);
+		desktop.scene.dispose();
+		for (const options of [
+			{ search: '?shimmer=1', lowPower: true },
+			{ search: '?bloom=off', lowPower: false }
+		]) {
+			const game = await createScene(engine, undefined, options);
+			expect(names(game)).toEqual(['heat shimmer']);
+			game.scene.dispose();
+		}
+	});
+
 	it('loads the intruder after the first frame, not before it', async () => {
 		const game = await createScene(engine);
 		const names = () => game.scene.meshes.map((mesh) => mesh.name);

@@ -76,10 +76,60 @@ export function bloomThreshold(look: BloomLook): number {
 const MIN_KERNEL = 4;
 
 /**
- * The blur kernel in pixels of the full-size frame for a render `height` px
- * tall. Babylon's kernel is in pixels, so a fixed one would glow twice as wide
- * on a 720p window as on a 1440p one.
+ * Above this render height the blur runs at half the look's scale (#206): a
+ * 2160p frame at the look's scale would pay about eight times the 1080p blur
+ * (four times the texels, twice the taps per texel). Halved, it pays about the
+ * 1080p cost, and the glow keeps its size: the kernel halves with the scale.
  */
-export function bloomKernel(look: BloomLook, height: number): number {
-	return Math.max(MIN_KERNEL, Math.round(look.kernel * height));
+export const HIGH_RES_HEIGHT = 1440;
+
+/** Resolution of the blur targets relative to the frame, for a render `height` px tall. */
+export function bloomScale(look: BloomLook, height: number): number {
+	return height > HIGH_RES_HEIGHT ? look.scale / 2 : look.scale;
+}
+
+/**
+ * The blur kernel Babylon actually compiles for a requested one, in blur
+ * texels: its ThinBlurPostProcess._nearestBestKernel, copied so the choice can
+ * be made (and tested) before Babylon sees it. The best kernels are 4n+1 (5, 9,
+ * 13...): they need the fewest taps, (n+1)/2 with linear sampling.
+ */
+export function bestBlurKernel(texels: number): number {
+	const v = Math.round(Math.max(texels, 1));
+	for (const k of [v, v - 1, v + 1, v - 2, v + 2]) {
+		if (k % 2 !== 0 && Math.floor(k / 2) % 2 === 0 && k > 0) return Math.max(k, 3);
+	}
+	return Math.max(v, 3);
+}
+
+/** Texture reads per pixel in one blur pass (X or Y) of a best `texels` kernel. */
+export function blurTaps(texels: number): number {
+	return (bestBlurKernel(texels) + 1) / 2;
+}
+
+/**
+ * The blur kernel to hand Babylon's BloomEffect for a render `height` px tall
+ * and blur `scale` (bloomScale), in pixels of the full-size frame. A fixed
+ * kernel would glow twice as wide on a 720p window as on a 1440p one, so it
+ * follows the height.
+ *
+ * It is quantised so `kernel × scale` is already one of Babylon's best kernels
+ * (#206). Each distinct compiled kernel is a shader program, and Babylon
+ * rebuilds the blur's parameters whenever the requested kernel changes at all,
+ * so a resize that lands on the same compiled kernel must not change this
+ * value. At the look's own scale the result compiles to exactly the kernel the
+ * unquantised height × fraction did before, so the glow does not shift.
+ *
+ * The glow is the same fraction of the frame on WebGL2. On WebGL1 Babylon
+ * floors the blur targets to a power of two (alwaysForcePOT), the kernel is
+ * counted in those larger texels, and the glow can come out up to about twice
+ * as wide.
+ */
+export function bloomKernel(
+	look: BloomLook,
+	height: number,
+	scale: number = bloomScale(look, height)
+): number {
+	const ideal = Math.max(MIN_KERNEL, Math.round(look.kernel * height));
+	return bestBlurKernel(Math.round(ideal * scale)) / scale;
 }
