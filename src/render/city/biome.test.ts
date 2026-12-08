@@ -16,7 +16,7 @@ describe('loadCityBiome', () => {
 		expect(city.interior).toBeNull();
 	});
 
-	it('builds one building inside, and only that one, for ?interior=', () => {
+	it('builds one building inside, and only that one, for ?interior=, once its code has loaded', async () => {
 		const scene = new Scene(new NullEngine());
 		const before = scene.meshes.length;
 		const plain = loadCityBiome(scene, '?cityseed=3', {
@@ -29,13 +29,26 @@ describe('loadCityBiome', () => {
 			graze: defaultGrazeTuning
 		});
 		expect(plain.interior).toBeNull();
-		expect(city.interior!.building).toBe(4);
-		expect(city.interior!.interiors.built).toBe(1);
+		// Until its chunk arrives the chase seat carries on.
+		expect(city.interior!.view(16)).toBeNull();
+		const debug = (await city.interior!.ready)!;
+		expect(debug.building).toBe(4);
+		expect(debug.interiors.built).toBe(1);
 		const added = scene.meshes.length - before - 2 * cityMeshes;
-		expect(added).toBe(city.interior!.meshes.meshes.length);
-		const view = city.interior!.view(16);
-		expect(view.eye.y).toBeGreaterThan(4);
+		expect(added).toBe(debug.meshes.meshes.length);
+		expect(city.interior!.view(16)!.eye.y).toBeGreaterThan(4);
 		city.interior!.dispose();
 		expect(scene.meshes.length - before).toBe(2 * cityMeshes);
+		expect(city.interior!.view(16)).toBeNull();
+	});
+
+	it('loads nothing for a building that is not there', async () => {
+		const scene = new Scene(new NullEngine());
+		const city = loadCityBiome(scene, '?cityseed=3&interior=999999', {
+			lowPower: true,
+			graze: defaultGrazeTuning
+		});
+		expect(await city.interior!.ready).toBeNull();
+		expect(city.interior!.view(16)).toBeNull();
 	});
 });

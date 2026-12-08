@@ -21,7 +21,6 @@ import {
 	touchShield,
 	type ShieldHit,
 	type ShieldLook,
-	type ShieldStyle,
 	type ShieldTuning
 } from '../core/collision/shield';
 import type { Vec3 } from '../core/math';
@@ -83,13 +82,11 @@ uniform float shell;
 uniform float flare;
 uniform vec3 tint;
 uniform vec3 hot;
-uniform float banded;
 uniform vec2 spotAt; // from, peak: see spotWindow
 varying vec3 vNormal;
 varying vec3 vPosition;
 // Flat bands, as a cel shader steps its light.
 float bands(float x, float n) {
-	if (banded < 0.5) return clamp(x, 0.0, 1.0);
 	return floor(clamp(x, 0.0, 0.999) * n + 0.5) / n;
 }
 void main() {
@@ -125,8 +122,7 @@ const HOT = new Color3(0.85, 0.95, 1);
 export function createShieldBubble(
 	scene: Scene,
 	tuning: ShieldTuning,
-	grazeRadius: number,
-	style: ShieldStyle = 'banded'
+	grazeRadius: number
 ): ShieldBubble {
 	let shield = createShield();
 	let clock = 0;
@@ -154,7 +150,6 @@ export function createShieldBubble(
 				'flare',
 				'tint',
 				'hot',
-				'banded',
 				'spotAt'
 			],
 			needAlphaBlending: true
@@ -166,7 +161,6 @@ export function createShieldBubble(
 	material.disableDepthWrite = true;
 	material.setColor3('tint', TINT);
 	material.setColor3('hot', HOT);
-	material.setFloat('banded', style === 'banded' ? 1 : 0);
 	const spot = spotWindow(grazeRadius);
 	material.setVector2('spotAt', new Vector2(spot.from, spot.peak));
 	mesh.material = material;

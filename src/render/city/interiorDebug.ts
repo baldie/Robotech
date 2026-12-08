@@ -13,6 +13,7 @@ import {
 	createInteriors,
 	interiorViewpoint,
 	type InteriorAim,
+	pickInteriorView,
 	type InteriorView,
 	type Interiors
 } from '../../core/city/interior';
@@ -132,4 +133,15 @@ export function startInteriorDebug(
 			if (camera) camera.minZ = near;
 		}
 	};
+}
+
+/** What the URL asks for, if it names a building that exists: the entry point biome.ts loads on demand. */
+export function startInteriorFromSearch(
+	scene: Scene,
+	search: string,
+	layout: CityLayout,
+	look: CityLook
+): InteriorDebug | null {
+	const pick = pickInteriorView(search, layout);
+	return pick ? startInteriorDebug(scene, layout, look, pick) : null;
 }

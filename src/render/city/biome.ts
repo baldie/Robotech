@@ -5,13 +5,13 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
 import { cityProxies, citySpawn, createCityGraze } from '../../core/city/biome';
 import type { Box } from '../../core/collision/proxy';
-import { pickInteriorView } from '../../core/city/interior';
 import { cityLayout } from '../../core/city/layout';
-import { pickCitySeed } from '../../core/city/pick';
+import { pickCitySeed, wantsInterior } from '../../core/city/pick';
+import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
 import { createCity, type CityView } from './index';
-import { startInteriorDebug, type InteriorDebug } from './interiorDebug';
-import { pickCityLook } from './looks';
+import type { InteriorDebug } from './interiorDebug';
+import { CITY_LOOK } from './looks';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -25,7 +25,18 @@ export interface CityBiome {
 	 * `?interior=<building>` or `?at=inside` (#217): one building's inside, built
 	 * on demand, and a free camera in it. Null on every other visit.
 	 */
-	readonly interior: InteriorDebug | null;
+	readonly interior: InteriorHandle | null;
+}
+
+/**
+ * The inside view while its code loads (its own chunk: a plain city visit never
+ * downloads it). `view` is null until it is ready, and the chase seat carries on.
+ */
+export interface InteriorHandle {
+	view(dtMs: number): ChaseView | null;
+	/** The debug view once loaded, or null if the URL named no building. */
+	readonly ready: Promise<InteriorDebug | null>;
+	dispose(): void;
 }
 
 export function loadCityBiome(
@@ -36,8 +47,7 @@ export function loadCityBiome(
 	// A new city every visit unless `?cityseed=` pins one.
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
 	const layout = cityLayout(seed);
-	const look = pickCityLook(search);
-	const view = createCity(scene, layout, { lowPower, look });
+	const view = createCity(scene, layout, { lowPower, look: CITY_LOOK });
 	console.info(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
@@ -47,16 +57,29 @@ export function loadCityBiome(
 		graze: createCityGraze(layout, graze),
 		proxies: cityProxies(layout),
 		view,
-		interior: interiorDebug(scene, search, layout, look)
+		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null
 	};
 }
 
-function interiorDebug(
+function interiorHandle(
 	scene: Scene,
 	search: string,
-	layout: ReturnType<typeof cityLayout>,
-	look: ReturnType<typeof pickCityLook>
-): InteriorDebug | null {
-	const pick = pickInteriorView(search, layout);
-	return pick ? startInteriorDebug(scene, layout, look, pick) : null;
+	layout: ReturnType<typeof cityLayout>
+): InteriorHandle {
+	let debug: InteriorDebug | null = null;
+	let disposed = false;
+	const ready = import('./interiorDebug').then(({ startInteriorFromSearch }) => {
+		if (disposed) return null;
+		debug = startInteriorFromSearch(scene, search, layout, CITY_LOOK);
+		return debug;
+	});
+	return {
+		ready,
+		view: (dtMs) => debug?.view(dtMs) ?? null,
+		dispose() {
+			disposed = true;
+			debug?.dispose();
+			debug = null;
+		}
+	};
 }

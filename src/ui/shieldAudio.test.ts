@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { shieldHitGain } from '../core/audio/shield';
-import { chainSfx, createShieldAudio, type ShieldAudioDeps } from './shieldAudio';
+import { chainSfx, createShieldAudio, type ShieldAudioDeps, type ShieldProbe } from './shieldAudio';
 
 class FakeParam {
 	value = 0;
@@ -179,6 +179,19 @@ describe('the shield hit sound (#190)', () => {
 		expect(ctx().gains[0]!.gain.target).toBe(0);
 	});
 
+	it('starts a hit at no gain while muted: an idle master may not have glided down (#246 review)', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.setMuted(true);
+		audio.hit(1);
+		audio.setMuted(false);
+		audio.hit(1);
+		const [muted, open] = voices(ctx());
+		expect(muted!.gain.gain.value).toBe(0);
+		expect(open!.gain.gain.value).toBeCloseTo(shieldHitGain(1), 9);
+	});
+
 	it('suspends with a hidden tab', () => {
 		const { audio, ctx, doc } = setup();
 		audio.resume();
@@ -212,6 +225,78 @@ describe('the shield hit sound (#190)', () => {
 		}).not.toThrow();
 		expect(warn).toHaveBeenCalledTimes(1);
 		warn.mockRestore();
+	});
+});
+
+describe('the shield probe for the audio check (#241)', () => {
+	function probed(overrides: Partial<ShieldAudioDeps> = {}, refuse: string[] = []) {
+		let probe: ShieldProbe | undefined;
+		const s = setup({ expose: (p) => (probe = p), ...overrides }, refuse);
+		return { ...s, probe: () => probe! };
+	}
+
+	it('lists both codecs of the hit, for the check to decode', () => {
+		const { probe } = probed();
+		expect(Object.keys(probe().files).sort()).toEqual(['shield_hit.m4a', 'shield_hit.ogg']);
+		expect(probe().files['shield_hit.ogg']).toMatch(/\.ogg/);
+		expect(probe().files['shield_hit.m4a']).toMatch(/\.m4a/);
+	});
+
+	it("reports 'none' before the launch press, then the context's state", () => {
+		const { audio, probe } = probed();
+		expect(probe().state()).toBe('none');
+		expect(probe().level()).toBeNull();
+		audio.resume();
+		expect(probe().state()).toBe('running');
+	});
+
+	it("reports 'refused' when the browser will not make a context", () => {
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { audio, probe } = probed({
+			createContext: () => {
+				throw new Error('no audio');
+			}
+		});
+		audio.resume();
+		expect(probe().state()).toBe('refused');
+		warn.mockRestore();
+	});
+
+	it('names the codec once the hit has decoded, the fallback if it took that', async () => {
+		const first = probed();
+		expect(first.probe().codec()).toBeNull();
+		first.audio.resume();
+		await settle();
+		expect(first.probe().codec()).toBe('ogg');
+
+		const fallback = probed({}, ['.ogg']);
+		fallback.audio.resume();
+		await settle();
+		await settle();
+		expect(fallback.probe().codec()).toBe('aac');
+	});
+
+	it('counts the hits that played, not the ones dropped before the decode', async () => {
+		const { audio, probe } = probed();
+		audio.resume();
+		audio.hit(1); // dropped: not decoded yet
+		await settle();
+		audio.hit(1);
+		audio.hit(0); // no strength, no sound
+		audio.hit(0.5);
+		expect(probe().hits()).toBe(2);
+	});
+
+	it('reads the master gain, which the mute takes to 0', async () => {
+		const { audio, probe, ctx } = probed();
+		expect(probe().gain()).toBeNull();
+		audio.resume();
+		await settle();
+		expect(probe().gain()).toBe(1);
+		audio.setMuted(true);
+		// The fake param only records its target; a real one glides there.
+		ctx().gains[0]!.gain.value = ctx().gains[0]!.gain.target!;
+		expect(probe().gain()).toBe(0);
 	});
 });
 
