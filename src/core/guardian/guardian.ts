@@ -187,7 +187,7 @@ export function stepGuardian(
 	// were or are, whichever is higher: a fall of more than a step's height in
 	// one step still finds the surface it passed (#295).
 	const sole = position.y - t.footHeight;
-	const from = Math.max(sole, craft.position.y - t.footHeight);
+	const from = Math.max(sole, craft.position.y - was.footHeight);
 	const probe = { x: position.x, y: from + t.stepUp, z: position.z };
 	const top = probe.y - heightAbove(world.ground, probe);
 	let isGrounded = false;
