@@ -1,17 +1,16 @@
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { modelRoot } from './gameAssets';
-import { Color3, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
+import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
-import { CreatePlane } from '@babylonjs/core/Meshes/Builders/planeBuilder';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Vec3 } from '../core/math';
 import { SDF1_BREACH } from '../core/mission/breach';
 import type { MissionState } from '../core/mission/sequencer';
 import type { Projected } from '../ui/hud/targetMarker';
-import { tagWorld, WORLD_GROUP } from './groups';
+import { tagWorld } from './groups';
+import { createBreach } from './breach';
+import { DEFAULT_BREACH, type BreachLook } from '../core/breach/look';
 import { CRAFTS, INTRUDER_CRAFT } from '../core/craft';
 import type { Exhaust } from './exhaust';
 
@@ -23,6 +22,8 @@ export interface MissionView {
 	markerTarget(state: MissionState): Projected | null;
 	/** Settles once the intruder model has loaded and its shaders compiled. Loading starts on the first update. */
 	readonly loaded: Promise<void>;
+	/** The breach's stencilled meshes, which the canopy's pass must not draw (render/breach). */
+	readonly masked: readonly AbstractMesh[];
 }
 
 export interface MissionViewOptions {
@@ -30,11 +31,21 @@ export interface MissionViewOptions {
 	readonly exhaust?: Exhaust;
 	/** Hears of the intruder's meshes when they load, to light and shadow them (#77). */
 	readonly onMeshes?: (meshes: readonly AbstractMesh[]) => void;
+	/** How the breach looks (#195; `?breach=off` for the old dark plane). */
+	readonly breach?: BreachLook;
+	readonly lowPower?: boolean;
+	readonly reducedMotion?: boolean;
 }
 
 export function createMissionView(
 	scene: Scene,
-	{ exhaust, onMeshes }: MissionViewOptions = {}
+	{
+		exhaust,
+		onMeshes,
+		breach = DEFAULT_BREACH,
+		lowPower = false,
+		reducedMotion = false
+	}: MissionViewOptions = {}
 ): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
 	pivot.rotationQuaternion = Quaternion.Identity();
@@ -80,24 +91,15 @@ export function createMissionView(
 		console.warn('The Queadluun-Rau did not load; the HUD marker still tracks it.', error);
 	});
 
-	// Beat 7: "a dark plane on the hull with a trigger volume". The trigger is
-	// core (crossedPortal); this is only what the player sees.
-	const { center, normal, halfWidth, halfHeight } = SDF1_BREACH;
-	const portal = CreatePlane(
-		'Breach',
-		{ width: halfWidth * 2, height: halfHeight * 2, sideOrientation: Mesh.DOUBLESIDE },
-		scene
-	);
-	portal.position.set(center.x, center.y, center.z);
-	portal.renderingGroupId = WORLD_GROUP;
-	// A plane faces -Z; turn it to face along the outward normal.
-	portal.rotation.y = Math.atan2(-normal.x, -normal.z);
-	const dark = new StandardMaterial('Breach dark', scene);
-	dark.disableLighting = true;
-	dark.diffuseColor = Color3.Black();
-	dark.specularColor = Color3.Black();
-	dark.emissiveColor = Color3.FromHexString('#020407');
-	portal.material = dark;
+	// Beat 7's breach: the torn hole with the city inside (#195), or the old
+	// dark plane (`?breach=off`). The trigger is core (crossedPortal); this is
+	// only what the player sees.
+	const { center } = SDF1_BREACH;
+	const breachView = createBreach(scene, breach, {
+		lowPower,
+		reducedMotion,
+		onMeshes
+	});
 
 	const world = new Vector3();
 	const out = new Vector3();
@@ -111,6 +113,7 @@ export function createMissionView(
 
 	return {
 		loaded,
+		masked: breachView.masked,
 		update(previous, current, alpha) {
 			startLoad();
 			const now = current.intruder;

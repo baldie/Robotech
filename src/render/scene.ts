@@ -12,7 +12,8 @@ import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
 import { loadBattle } from './battle';
 import { pickHulls } from './battle/fleet';
-import { createMotes, NO_MOTES, type Motes } from './motes';
+import { createMotes, NO_MOTES, prefersReducedMotion, type Motes } from './motes';
+import { pickBreach } from '../core/breach/look';
 import { pickMotes } from '../core/motes/field';
 import { pickBattle } from './battle/plan';
 import { isLowPower } from './devices/phone';
@@ -50,7 +51,7 @@ export interface GameScene {
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?breach=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer. */
 	readonly lowPower?: boolean;
@@ -119,9 +120,13 @@ export async function createScene(
 	fighter.rotationQuaternion = Quaternion.Identity();
 	// Afterburners (#78; `?burner=off` for none), the shimmer off on low-power devices.
 	const exhaust = createExhaust(scene, pickBurner(search));
+	// The breach (#195; `?breach=off` for the old dark plane) comes with the mission.
 	const mission = createMissionView(scene, {
 		exhaust,
-		onMeshes: (meshes) => lighting.shade(meshes)
+		onMeshes: (meshes) => lighting.shade(meshes),
+		breach: pickBreach(search),
+		lowPower,
+		reducedMotion: prefersReducedMotion()
 	});
 	const models = GAME_MODELS;
 	const variant = GAME_VARIANT;
@@ -175,7 +180,7 @@ export async function createScene(
 		createShimmer(scene, camera, exhaust.burners);
 	}
 	// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
-	tuneCanopy(scene, hero.meshes, pickCanopy(search, lowPower));
+	tuneCanopy(scene, hero.meshes, pickCanopy(search, lowPower), mission.masked);
 	tagWorld([...hero.meshes, ...carrier.meshes]);
 	lighting.shade([...hero.meshes, ...carrier.meshes]);
 	hero.meshes[0]!.parent = aircraftHeading;
