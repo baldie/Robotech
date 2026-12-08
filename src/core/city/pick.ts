@@ -33,6 +33,16 @@ export function pickCitySeed(search: string, fallback: () => number): number {
 }
 
 /**
+ * Macross City's levels (#297): terraces, cuts, more bridges and the elevated
+ * tram. Options > Experimental > City levels is the way in; `?levels=on` is
+ * its debug word (capture, tests).
+ */
+export function pickLevels(search: string): boolean {
+	const raw = new URLSearchParams(search).get('levels')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * Does the URL ask to look inside a building (#217)? `?interior=<building>` or
  * `?at=inside`. Cheap on purpose: the interior code is its own chunk, fetched
  * only when this says yes (render/city/biome.ts). Debug aliases; the Options

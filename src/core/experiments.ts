@@ -112,6 +112,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Guardian and Battloid load the phone’s lighter model, fewer draws, on any device',
 		issue: 258
 	}),
+	// `?levels=on` (core/city/pick, core/city/levels).
+	toggle({
+		param: 'levels',
+		on: 'on',
+		label: 'City levels',
+		about: 'Macross City: raised terraces, sunken streets, more bridges and an elevated tram',
+		issue: 297
+	}),
 	// `?impact=on` (core/feel/hitstop).
 	toggle({
 		param: 'impact',

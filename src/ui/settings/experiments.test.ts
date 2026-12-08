@@ -66,6 +66,7 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Follow the intruder in',
 			'Stray salvo',
 			'Light transforming fighter',
+			'City levels',
 			'Impact frames'
 		]);
 		for (const row of rows) expect(row).toMatchObject({ state: 'Off', checked: false });

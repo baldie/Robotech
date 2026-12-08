@@ -23,6 +23,8 @@ attribute vec2 uv2;
 attribute vec4 face;
 uniform mat4 world;
 uniform mat4 viewProjection;
+// How far along x the tram's train is from where it was built (#297): faces flagged 4 ride it.
+uniform float tram;
 varying vec3 vPos;
 varying vec3 vNormal;
 varying vec3 vColor;
@@ -30,7 +32,9 @@ varying vec2 vUV;
 varying vec2 vExtra;
 varying vec4 vFace;
 void main() {
-	vec4 p = world * vec4(position, 1.0);
+	vec3 at = position;
+	if (face.w > 3.5) at.x += tram;
+	vec4 p = world * vec4(at, 1.0);
 	vPos = p.xyz;
 	vNormal = normalize(mat3(world) * normal);
 	vColor = color.rgb;
@@ -80,7 +84,7 @@ void main() {
 	float pattern = floor(vFace.z + 0.5);
 	float flags = floor(vFace.w + 0.5);
 	bool shops = mod(flags, 2.0) > 0.5;
-	bool noInk = flags > 1.5;
+	bool noInk = mod(floor(flags / 2.0 + 0.01), 2.0) > 0.5;
 	vec2 uv = vUV;
 	vec2 fw = fwidth(uv);
 	float y = vExtra.x + uv.y;
