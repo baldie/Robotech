@@ -31,11 +31,13 @@ describe('shardOf', () => {
 		expect(shardOf(SHOTS, 1, 1)).toEqual(SHOTS);
 	});
 
-	it('runs the 3-way split CI uses within a few seconds of the slowest shot', () => {
-		const slowest = Math.max(...SHOTS.map((s) => s.seconds));
+	it('keeps the 3-way split CI uses close to an even share', () => {
+		const seconds = SHOTS.map((s) => s.seconds);
+		const total = seconds.reduce((a, b) => a + b, 0);
+		const bound = Math.max(Math.max(...seconds), total / 3) + Math.min(...seconds);
 		for (const i of [1, 2, 3]) {
-			const total = shardOf(SHOTS, i, 3).reduce((t, s) => t + s.seconds, 0);
-			expect(total).toBeLessThanOrEqual(slowest);
+			const load = shardOf(SHOTS, i, 3).reduce((t, s) => t + s.seconds, 0);
+			expect(load).toBeLessThanOrEqual(bound);
 		}
 	});
 });

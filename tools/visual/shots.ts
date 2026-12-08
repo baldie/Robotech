@@ -51,12 +51,16 @@ export const SHOTS: VisualShot[] = [
 	},
 	{
 		name: 'deck',
-		seconds: 87,
+		seconds: 60,
 		about:
 			'The deck shot after the launch press: the fighter on the Prometheus beside the SDF-1, the battle above its arm',
 		query: '',
+		// 48 ms frames (#287): the slowest shot by far at 60 frames of 16 ms
+		// (87-174 s on CI). The launch press still lands at frame 5, after the
+		// breach has settled; the shot is 864 ms after it, as before to a frame.
+		frameMs: 48,
 		steps: [{ frame: 5, press: ['Space'] }],
-		frame: 60
+		frame: 23
 	},
 	// Macross City (#216, `?biome=city`), one pinned city (#244). Three poses,
 	// because each shows what the others cannot: the roofs and the hold's
