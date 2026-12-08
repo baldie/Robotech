@@ -347,6 +347,9 @@ export function stepMission(
 	}
 }
 
+/** How long the black waits for the city before it offers the replay instead (#215). */
+export const ARRIVAL_STALL_MS = 12_000;
+
 export interface EndingVisual {
 	/** Opacity of the door flash. */
 	flash: number;
@@ -359,12 +362,16 @@ export interface EndingVisual {
 /**
  * Beat 7's ending, by time since the player crossed the portal. Taste call: timings.
  * With `doors` (#200, `?autopilot=on`) the doors are seen closing, so there is
- * no flash, and the black and the replay wait until they have met.
+ * no flash, and the black and the replay wait until they have met. With
+ * `arrives` (#215) the black holds for the city instead of offering the replay.
  */
-export function endingVisual(msSinceEnd: number, doors = false): EndingVisual {
+export function endingVisual(msSinceEnd: number, doors = false, arrives = false): EndingVisual {
 	if (doors) {
 		const shut = msSinceEnd - DOORS_MS - DOORS_HOLD_MS;
-		return { flash: 0, black: clamp(shut / 300, 0, 1), prompt: shut >= 1000 };
+		// With the arrival (#215) the black is the city's load cover: no replay,
+		// unless the city never comes (a failed or stalled load).
+		const prompt = shut >= (arrives ? ARRIVAL_STALL_MS : 1000);
+		return { flash: 0, black: clamp(shut / 300, 0, 1), prompt };
 	}
 	return {
 		flash: msSinceEnd < 60 ? 1 : clamp(1 - (msSinceEnd - 60) / 240, 0, 1),
