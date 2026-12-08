@@ -97,7 +97,10 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// The banking whoosh (#228): "Whoosh Fast Pass-By" by Qvantor (Freesound
 	// 877978, CC0), 1.31 s, an airy rush left to right, loudest 0.2-0.4 s in,
 	// peaking at -2.1 dBFS. Encoded as recorded.
-	{ name: 'whoosh', master: 'whoosh.wav' }
+	{ name: 'whoosh', master: 'whoosh.wav' },
+	// The shield hit (#190): SpritePilot's "Shield hit" (CC0), a placeholder.
+	// 1 s mono, peaking at -5.5 dBFS. Encoded as downloaded.
+	{ name: 'shield_hit', master: 'shield_hit.wav' }
 ];
 
 /** Vorbis's long-block hop and AAC's frame: both 1024 samples. */

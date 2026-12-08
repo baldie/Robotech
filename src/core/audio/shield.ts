@@ -1,0 +1,23 @@
+/**
+ * The shield hit (#190): a one-shot on every graze hit (core/collision/shield
+ * touchShield), played by src/ui/shieldAudio.ts.
+ *
+ * Placeholder sound until David picks one: SpritePilot's "Shield hit", CC0.
+ */
+
+/*
+ * Taste call (taste:audio). The recording measures -17.9 LUFS over its 1 s,
+ * peaking at -5.5 dBFS. At 0.45 (-6.9 dB) a full-strength hit sits about level
+ * with the jet loop (about -22 LUFS), under the catapult's kick (0.6), so it
+ * reads as a jolt over the engine and does not bury it. `?shield=off` silences it.
+ */
+export const SHIELD_HIT_GAIN = 0.45;
+
+/**
+ * The gain for a hit of `strength` (0-1, core/collision/shield hitStrength).
+ * Eased, so a glancing hit is softer by a few dB, not lost.
+ */
+export function shieldHitGain(strength: number): number {
+	if (!(strength > 0)) return 0;
+	return SHIELD_HIT_GAIN * Math.min(1, strength) ** 0.7;
+}
