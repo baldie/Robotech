@@ -150,7 +150,15 @@ export function createMissionView(
 				before.z + (now.position.z - before.z) * alpha
 			);
 			// Full thrust while it flies its route; a low burn while it waits.
-			const moving = current.travelled !== previous.travelled;
+			// The tactical intruder (#192) can move while holding its place on the route.
+			const moving =
+				current.travelled !== previous.travelled ||
+				(!!previous.intruder &&
+					Math.hypot(
+						now.position.x - previous.intruder.position.x,
+						now.position.y - previous.intruder.position.y,
+						now.position.z - previous.intruder.position.z
+					) > 0.05);
 			if (burner) burner.drive(moving ? 0.75 : 0.2, scene.getEngine().getDeltaTime());
 			const q = now.orientation;
 			pivot.rotationQuaternion!.set(q.x, q.y, q.z, q.w);

@@ -37,6 +37,7 @@ import type { Contact, Graze, GrazeTuning } from './collision/graze';
 import {
 	createShield,
 	knockNose,
+	shieldFraction,
 	touchShield,
 	type ShieldHit,
 	type ShieldState,
@@ -76,6 +77,7 @@ import {
 	type MissionState,
 	type MissionTuning
 } from './mission/sequencer';
+import type { IntruderAi } from './mission/tactics';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 
 export interface RunRules {
@@ -111,6 +113,8 @@ export interface RunRules {
 	readonly autopilot?: AutopilotTuning | null;
 	/** `?mission=entry` starts with the breach open (sequencer pickMissionStart); free flight if absent. */
 	readonly missionStart?: MissionStart;
+	/** The tactical intruder (#192, mission/tactics); absent or null for today's chase. */
+	readonly intruderAi?: IntruderAi | null;
 	/**
 	 * Guardian mode (#218, `?guardian=on` in the city): its tuning and what it
 	 * stands on, and its step (guardian/guardian, loaded only when it is on).
@@ -321,7 +325,14 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 				craftBefore: run.craft,
 				craft: step.craft,
 				missionBefore: run.mission,
-				mission: stepMission(run.mission, step.craft, STEP_MS, rules.mission),
+				mission: stepMission(
+					run.mission,
+					step.craft,
+					STEP_MS,
+					rules.mission,
+					rules.intruderAi ?? null,
+					foe(run.shield, clock, rules)
+				),
 				// Nothing rolls under gravity, and the turn is the heading's own.
 				roll: 0,
 				yaw: 0,
@@ -372,7 +383,14 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 			craftBefore: run.craft,
 			craft,
 			missionBefore: run.mission,
-			mission: stepMission(run.mission, craft, STEP_MS, rules.mission),
+			mission: stepMission(
+				run.mission,
+				craft,
+				STEP_MS,
+				rules.mission,
+				rules.intruderAi ?? null,
+				foe(shield, clock, rules)
+			),
 			roll: flown ? intent.roll : 0,
 			yaw: flown ? intent.yaw : 0,
 			boost: flown && intent.boost,
@@ -387,6 +405,11 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		contact,
 		hit
 	};
+}
+
+/** The player's shield, 0-1, as an enemy reads it (#192): full with no shield. */
+function foe(shield: ShieldState, clock: number, rules: RunRules): number {
+	return rules.shield ? shieldFraction(shield, clock, rules.shield) : 1;
 }
 
 /** A step down the arrival's route: on rails, so no stick, no gravity and no hull. */
