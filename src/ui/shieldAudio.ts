@@ -205,7 +205,9 @@ export function createShieldAudio(
 			if (gain <= 0) return;
 			last?.gain.setTargetAtTime(0, ctx.currentTime, CUT);
 			const voice = ctx.createGain();
-			voice.gain.value = gain;
+			// Muted, the voice is silent itself: Chromium does not run an idle master's
+			// glide to 0, so the first tens of ms of a hit after a quiet mute leaked (#246 review).
+			voice.gain.value = muted ? 0 : gain;
 			voice.connect(master);
 			const source = ctx.createBufferSource();
 			source.buffer = buffer;

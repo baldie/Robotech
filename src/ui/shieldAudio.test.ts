@@ -179,6 +179,19 @@ describe('the shield hit sound (#190)', () => {
 		expect(ctx().gains[0]!.gain.target).toBe(0);
 	});
 
+	it('starts a hit at no gain while muted: an idle master may not have glided down (#246 review)', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.setMuted(true);
+		audio.hit(1);
+		audio.setMuted(false);
+		audio.hit(1);
+		const [muted, open] = voices(ctx());
+		expect(muted!.gain.gain.value).toBe(0);
+		expect(open!.gain.gain.value).toBeCloseTo(shieldHitGain(1), 9);
+	});
+
 	it('suspends with a hidden tab', () => {
 		const { audio, ctx, doc } = setup();
 		audio.resume();

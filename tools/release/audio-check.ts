@@ -68,8 +68,8 @@ type Win = { __robotechAudio?: Probe };
  * first moment, as an init script: the close pass grazes the hull within its
  * first frames, before a check could start listening. Every 50 ms, between
  * the frames of a slow software renderer, it reads the probe's ~0.7 s window
- * and keeps the loudest. In 'hit' mode only windows read after a hit count;
- * in 'muted' mode every window does. Never part of the game.
+ * and keeps the loudest. In 'hit' mode only windows read after hit number
+ * `since` count; in 'muted' mode every window does. Never part of the game.
  */
 const SHIELD_WATCH = `
 globalThis.__shieldWatch = { mode: 'hit', since: 0, reads: 0, peak: 0, rms: 0, finite: true };
@@ -83,6 +83,8 @@ setInterval(() => {
 	w.finite = w.finite && level.finite;
 }, 50);
 `;
+/** The probe's level window: 32768 samples, 0.74 s at 44.1 kHz, with room. */
+const SHIELD_WINDOW_MS = 800;
 /** Windows read before a phase of the shield's bus is taken: well over 0.2 s. */
 const SHIELD_READS = 6;
 /** How long a restarted close pass may take to graze, on a slow software renderer. */
@@ -408,11 +410,13 @@ export async function measureGraze(
 		})
 		.catch(() => {});
 	await mute();
-	await page.waitForTimeout(SETTLE_MS / 2);
-	// From here every window counts: the muted bus must stay silent through the next graze.
+	// Past a whole window after the mute, so no window read from here holds the
+	// unmuted hit's tail (it did, on one run: #246 review).
+	await page.waitForTimeout(SETTLE_MS / 2 + SHIELD_WINDOW_MS);
+	// Windows read once the next hit starts: the muted bus must stay silent through it.
 	const since = (await page.evaluate(`(() => {
 		const n = globalThis.__robotechShield.hits();
-		globalThis.__shieldWatch = { mode: 'muted', since: n, reads: 0, peak: 0, rms: 0, finite: true };
+		globalThis.__shieldWatch = { mode: 'hit', since: n, reads: 0, peak: 0, rms: 0, finite: true };
 		return n;
 	})()`)) as number;
 	await grazed(page, since);
