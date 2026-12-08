@@ -1,6 +1,6 @@
 import shieldOgg from '../../assets/audio/sfx/shield_hit.ogg?url';
 import shieldAac from '../../assets/audio/sfx/shield_hit.m4a?url';
-import { shieldHitGain } from '../core/audio/shield';
+import { shieldHitGain, WARNING } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { preferPlaybackSession } from './audioSession';
 
@@ -8,6 +8,8 @@ import { preferPlaybackSession } from './audioSession';
 export interface ShieldAudio extends Sfx {
 	/** A shield hit (core/collision/shield touchShield) of `strength`, 0-1. */
 	hit(strength: number): void;
+	/** The shield is down and a hit landed (#227): two short beeps. */
+	warn(): void;
 	/** Cuts whatever is still sounding: a restart (#232 review). */
 	stop(): void;
 }
@@ -83,7 +85,7 @@ export function chainSfx(...all: Sfx[]): Sfx {
 	};
 }
 
-const silent: ShieldAudio = { resume() {}, setMuted() {}, hit() {}, stop() {} };
+const silent: ShieldAudio = { resume() {}, setMuted() {}, hit() {}, warn() {}, stop() {} };
 
 /**
  * The shield hit's one-shot. Kept out of src/ui/engineAudio.ts, with its own
@@ -197,6 +199,29 @@ export function createShieldAudio(
 		stop() {
 			if (ctx) last?.gain.setTargetAtTime(0, ctx.currentTime, CUT);
 			last = null;
+		},
+		warn() {
+			// Synthesised, so it needs no decode; muted, it is not started at all.
+			if (!ctx || !master || muted) return;
+			const t = ctx.currentTime;
+			const { beep, gap, gain, hz } = WARNING;
+			const voice = ctx.createGain();
+			voice.gain.value = 0;
+			voice.gain.setValueAtTime(gain, t);
+			voice.gain.setValueAtTime(0, t + beep);
+			voice.gain.setValueAtTime(gain, t + beep + gap);
+			voice.gain.setValueAtTime(0, t + 2 * beep + gap);
+			voice.connect(master);
+			const tone = ctx.createOscillator();
+			tone.type = 'square';
+			tone.frequency.value = hz;
+			tone.connect(voice);
+			tone.onended = () => {
+				tone.disconnect();
+				voice.disconnect();
+			};
+			tone.start(t);
+			tone.stop(t + 2 * beep + gap + 0.02);
 		},
 		hit(strength) {
 			// A hit before the sound is ready is dropped: late, it would not match the flare.

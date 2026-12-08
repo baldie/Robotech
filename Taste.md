@@ -26,7 +26,7 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 | ui | 5 | 3 | 0 |
 | colour-lighting | 10 | 0 | 0 |
 | audio | 2 | 1 | 0 |
-| pacing | 4 | 0 | 1 (#235, `blocking`) |
+| pacing | 5 | 0 | 0 |
 
 No category is at the limit. Recount with
 `npm run gh:app -- issue list --state open --label decision --json number,labels`.
@@ -111,6 +111,10 @@ still get cards.
   *Rule (agent inference):* give the player separate control over music and sound, even at the cost of a second button.
 
 ## pacing
+
+- **[#235](https://github.com/baldie/Robotech/issues/235) Damage model: B, Hidden hits-to-kill, regenerating shield, no death yet.** Matched the recommendation. No note.
+  *Rule (agent inference):* combat stays forgiving and readable without numbers: the world and the shield show damage, no bars, and nothing ends the run until the roguelite loop decides it.
+- *Guess, not yet seen by David* (#227, building #235 B). The shield's numbers: five full hits empty it; a hull graze drains its strength (0.35 for a glancing scrape, 1 head-on), so a scrape along the hull empties it in about 3.5 s and full-burner hits in about 1.25 s; it refills after 3 s with no hits, from empty in 1.5 s more; below 40% it flickers on twos; it dims to 35% of its brightness near empty and is dark when down. A hit with it down shakes the camera at 3 (a graze tops out at 2), knocks the nose 6° off the hull and sounds a two-beep warning (placeholder, `taste:audio`). Enemy tiers and weapon damage are the card's: grunt 6, heavy 18, leader 60, breakable 1; round 1, missile 6; smoke at half. All in `src/core/collision/shield.ts` (`defaultShieldTuning`) and `src/core/combat/damage.ts`.
 
 - **[#205](https://github.com/baldie/Robotech/issues/205) Battle effects: B, Explosion debris and missile salvos.** Matched the recommendation. No note.
   *Rule (agent inference):* the series' signature images (missile swarms) belong in the game; motion in the opening view is wanted.

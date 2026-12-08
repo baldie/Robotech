@@ -127,17 +127,20 @@ describe('engine sound (#92)', () => {
 	});
 });
 
-describe('the graze shield (#190)', () => {
-	it('lights the bubble and sounds the hit from every graze contact, and clears on reset', () => {
-		const step = source.slice(source.indexOf('if (step.contact)'));
-		expect(step.slice(0, step.indexOf('}'))).toMatch(
-			/graze\.contact\(step\.contact\);\s*const hit = shield\?\.contact\(step\.contact\);\s*if \(hit\) shieldSound\.hit\(hit\.strength\);/
+describe('the graze shield (#190), the player’s health (#227)', () => {
+	it('sounds every shield hit the run fires, lands a hit with it down hard, and clears on reset', () => {
+		expect(source).toContain('if (step.contact) graze.contact(step.contact);');
+		const step = source.slice(source.indexOf('if (step.hit)'));
+		expect(step.slice(0, step.indexOf('const handoff'))).toMatch(
+			/shieldSound\.hit\(step\.hit\.strength\);[\s\S]*if \(step\.hit\.down\) \{[\s\S]*graze\.jolt\(shieldTuning\.downShake\);\s*shieldSound\.warn\(\);/
 		);
-		expect(source).toContain('shield?.frame(pose.position, dt);');
+		// The run owns the shield; the bubble draws it at the run's clock.
+		expect(source).toContain('shield?.frame(pose.position, run.shield, run.clock);');
+		expect(source).toContain('shield: shieldOn ? shieldTuning : null,');
+		expect(source).toContain('createShieldBubble(game.scene, shieldTuning, grazeTuning.radius)');
 		const reset = source.slice(source.indexOf('function reset()'));
 		expect(reset.slice(0, reset.indexOf('}'))).toContain('shield?.reset();');
 		expect(reset.slice(0, reset.indexOf('}'))).toContain('shieldSound.stop();');
-		expect(source).toContain('defaultShieldTuning }, grazeTuning.radius)');
 	});
 });
 
