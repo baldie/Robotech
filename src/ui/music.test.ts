@@ -71,6 +71,25 @@ describe('startMusic', () => {
 		expect(audio.plays).toBe(2);
 	});
 
+	it('without the launch press, a tap starts it too: a touch never sends a click (#244)', async () => {
+		// The flight canvas cancels touchstart and the touch's pointerdown
+		// (flightInput.ts), so a phone sends no click and no key. Its lift does
+		// arrive, and touchend and a touch's pointerup are gestures.
+		for (const lift of ['touchend', 'pointerup']) {
+			FakeAudio.instances = [];
+			FakeAudio.allow = false;
+			const button = fakeButton();
+			startMusic(button as unknown as HTMLButtonElement, { sfx: quiet });
+			await settle();
+			const audio = FakeAudio.instances[0]!;
+			FakeAudio.allow = true;
+			win.dispatchEvent(new Event(lift));
+			await settle();
+			expect(audio.plays, lift).toBe(2);
+			expect(button.textContent, lift).toBe('Mute sound');
+		}
+	});
+
 	it('on launch, waits for the launch press: no autoplay and no click listener before it', async () => {
 		const button = fakeButton();
 		startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx: quiet });

@@ -1,7 +1,7 @@
 import shieldOgg from '../../assets/audio/sfx/shield_hit.ogg?url';
 import shieldAac from '../../assets/audio/sfx/shield_hit.m4a?url';
 import { shieldHitGain } from '../core/audio/shield';
-import type { EngineAudioDeps, Sfx } from './engineAudio';
+import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { preferPlaybackSession } from './audioSession';
 
 /** The shield's hit sound (#190), driven by the same launch press and mute as the engine. */
@@ -12,10 +12,46 @@ export interface ShieldAudio extends Sfx {
 	stop(): void;
 }
 
+/**
+ * What the headless audio check (#241, tools/release/audio-check.ts) reads as
+ * `window.__robotechShield`: the shield has its own context, so it is not on
+ * the engine's probe. Reading costs nothing until level() is first called.
+ */
+export interface ShieldProbe {
+	/** Built URLs of the hit in both codecs, by file name, so the check can decode them. */
+	readonly files: Readonly<Record<string, string>>;
+	/** 'none' before the launch press, 'refused' if the browser would not make one, else the context's state. */
+	state(): string;
+	/** The codec the hit decoded in, once it has. */
+	codec(): 'ogg' | 'aac' | null;
+	/** How many hits have started playing. */
+	hits(): number;
+	/**
+	 * The master gain, which the mute takes to 0; null before the graph exists.
+	 * Chromium runs the glide only while a hit plays through it: read it then.
+	 */
+	gain(): number | null;
+	/**
+	 * The latest ~0.7 s of the shield's master, after the mute; null before
+	 * the graph exists. Long, so a slow main thread reading it now and then
+	 * still catches a hit.
+	 */
+	level(): AudioLevel | null;
+}
+
+declare global {
+	interface Window {
+		__robotechShield?: ShieldProbe;
+	}
+}
+
 export type ShieldAudioDeps = Pick<
 	EngineAudioDeps,
 	'createContext' | 'load' | 'ogg' | 'doc' | 'preparePlayback'
->;
+> & {
+	/** Hands out the probe for the headless audio check. */
+	expose?: (probe: ShieldProbe) => void;
+};
 
 /**
  * Seconds a sounding hit takes to fall away when the next one starts: a scrape
@@ -34,6 +70,7 @@ function browserDeps(): ShieldAudioDeps | null {
 		},
 		ogg: new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '',
 		doc: document,
+		expose: (probe) => (window.__robotechShield = probe),
 		preparePlayback: () => preferPlaybackSession(navigator)
 	};
 }
@@ -70,6 +107,10 @@ export function createShieldAudio(
 	let refused = false;
 	/** The hit still sounding, to cut when the next one starts. */
 	let last: GainNode | null = null;
+	let codec: 'ogg' | 'aac' | null = null;
+	let hits = 0;
+	let analyser: AnalyserNode | null = null;
+	let samples: Float32Array<ArrayBuffer> | null = null;
 
 	function build(c: AudioContext) {
 		master = c.createGain();
@@ -78,14 +119,55 @@ export function createShieldAudio(
 		// If the codec canPlayType chose will not load or decode, try the other once.
 		void file
 			.then((data) => c.decodeAudioData(data))
-			.catch(() => load(ogg ? shieldAac : shieldOgg).then((data) => c.decodeAudioData(data)))
-			.then((decoded) => (buffer = decoded))
+			.then(
+				(decoded) => ({ decoded, codec: ogg ? ('ogg' as const) : ('aac' as const) }),
+				() =>
+					load(ogg ? shieldAac : shieldOgg)
+						.then((data) => c.decodeAudioData(data))
+						.then((decoded) => ({ decoded, codec: ogg ? ('aac' as const) : ('ogg' as const) }))
+			)
+			.then((got) => {
+				buffer = got.decoded;
+				codec = got.codec;
+			})
 			.catch((error: unknown) => console.warn('Shield sound unavailable:', error));
 	}
 
 	doc.addEventListener('visibilitychange', () => {
 		if (!ctx) return;
 		void (doc.hidden ? ctx.suspend() : ctx.resume()).catch(() => {});
+	});
+
+	deps.expose?.({
+		files: {
+			'shield_hit.ogg': shieldOgg,
+			'shield_hit.m4a': shieldAac
+		},
+		state: () => (refused ? 'refused' : (ctx?.state ?? 'none')),
+		codec: () => codec,
+		hits: () => hits,
+		gain: () => master?.gain.value ?? null,
+		level() {
+			if (!ctx || !master) return null;
+			if (!analyser) {
+				analyser = ctx.createAnalyser();
+				analyser.fftSize = 32768;
+				master.connect(analyser);
+			}
+			if (samples?.length !== analyser.fftSize) samples = new Float32Array(analyser.fftSize);
+			analyser.getFloatTimeDomainData(samples);
+			let peak = 0,
+				sum = 0,
+				finite = true;
+			for (const x of samples) {
+				if (!Number.isFinite(x)) finite = false;
+				else {
+					peak = Math.max(peak, Math.abs(x));
+					sum += x * x;
+				}
+			}
+			return { peak, rms: Math.sqrt(sum / samples.length), finite };
+		}
 	});
 
 	return {
@@ -123,7 +205,9 @@ export function createShieldAudio(
 			if (gain <= 0) return;
 			last?.gain.setTargetAtTime(0, ctx.currentTime, CUT);
 			const voice = ctx.createGain();
-			voice.gain.value = gain;
+			// Muted, the voice is silent itself: Chromium does not run an idle master's
+			// glide to 0, so the first tens of ms of a hit after a quiet mute leaked (#246 review).
+			voice.gain.value = muted ? 0 : gain;
 			voice.connect(master);
 			const source = ctx.createBufferSource();
 			source.buffer = buffer;
@@ -135,6 +219,7 @@ export function createShieldAudio(
 			};
 			source.start(ctx.currentTime);
 			last = voice;
+			hits++;
 		}
 	};
 }

@@ -108,15 +108,10 @@ export function shieldLook(shield: ShieldState, atMs: number, tuning: ShieldTuni
 	return { shell, flare, direction: shield.direction };
 }
 
-/** How the bubble is drawn: in flat cel bands (the guess) or as a smooth glow. */
-export type ShieldStyle = 'banded' | 'smooth';
-
 /**
- * `?shield=off` turns the bubble and its sound off; `?shield=smooth` draws the
- * bubble without its bands (taste card, #190); anything else is the banded shell.
+ * `?shield=off` turns the bubble and its sound off; anything else keeps them.
+ * The bubble is always the banded shell (#233 verdict A).
  */
-export function pickShield(search: string): ShieldStyle | null {
-	const value = new URLSearchParams(search).get('shield')?.trim().toLowerCase();
-	if (value === 'off') return null;
-	return value === 'smooth' ? 'smooth' : 'banded';
+export function pickShield(search: string): boolean {
+	return new URLSearchParams(search).get('shield')?.trim().toLowerCase() !== 'off';
 }

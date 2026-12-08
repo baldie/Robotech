@@ -21,20 +21,30 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 
 | Category | Verdicts | Overrode the recommendation | Open guesses |
 |---|---|---|---|
-| materials | 4 | 3 | 0 |
+| materials | 5 | 3 | 0 |
 | silhouettes | 5 | 0 | 0 |
 | ui | 5 | 3 | 0 |
-| colour-lighting | 9 | 0 | 1 (#233) |
+| colour-lighting | 10 | 0 | 0 |
 | audio | 2 | 1 | 0 |
 | pacing | 4 | 0 | 1 (#235, `blocking`) |
 
 No category is at the limit. Recount with
 `npm run gh:app -- issue list --state open --label decision --json number,labels`.
 
+**Fewer cards (David, 2026-12-08, [#256](https://github.com/baldie/Robotech/issues/256)).**
+In colour-lighting, silhouettes and pacing every verdict below matched the
+recommendation: 10 of 10, 5 of 5 and 4 of 4, 19 of 19 in all. (The request said
+18; the entries below count 19.) In those three categories agents now ship
+their best guess and log it here, marked *guess, not yet seen by David*, with no
+card unless it is `blocking`. Materials, ui and audio, where he overrode 7 of 12,
+still get cards.
+
 ---
 
 ## materials
 
+- **[#242](https://github.com/baldie/Robotech/issues/242) Macross City's look: A, Pastel, inked.** Matched the recommendation. No note.
+  *Rule (agent inference):* the city reads as the show's cels: the reference stills' pastels with dark ink edges, even if the lines busy the far roofscape; not flat low-poly, not louder than the source.
 - **[#209](https://github.com/baldie/Robotech/issues/209) SDF-1 hull panelling: B, Trim-sheet panels.** Recommendation was A (machined panels). No note.
   *Rule (agent inference):* up close, the hull should be busy with machinery (vents, hatches, louvres), not clean and bare. Risk of greeble noise is acceptable.
 - **[#188](https://github.com/baldie/Robotech/issues/188) SDF-1 surfaces by part: B, Painted navy deck, panelled hull.** Recommendation was A (worn flight deck). No note.
@@ -72,6 +82,8 @@ No category is at the limit. Recount with
 
 ## colour-lighting
 
+- **[#233](https://github.com/baldie/Robotech/issues/233) Graze shield bubble: A, Banded shell.** Matched the recommendation. No note.
+  *Rule (agent inference):* gameplay effects may be stepped and graphic like a cel when the steps carry information (the rings place the hit); soft glow is not the default for everything.
 - **[#203](https://github.com/baldie/Robotech/issues/203) Bloom strength: B, Strong bloom.** Matched the recommendation. No note.
   *Rule (agent inference):* glow should read at full-frame size, not only side by side; err bright on emissives, keep the hull and clouds unbloomed.
 - **[#176](https://github.com/baldie/Robotech/issues/176) Earth map resolution: C, 8K window.** Matched the recommendation. No note.
