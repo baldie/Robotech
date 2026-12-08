@@ -259,3 +259,59 @@ export function introCamera(
 		boomOrientation: state.craft.orientation
 	};
 }
+
+/** The one-shot flag "Reload to apply" leaves for the next boot (#290). */
+export const SKIP_INTRO_KEY = 'robotech.skipIntro';
+
+type FlagStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+/** `sessionStorage`, or null where touching it throws (storage blocked). */
+export function sessionStore(): FlagStore | null {
+	try {
+		return globalThis.sessionStorage ?? null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Ask the next boot to skip the title once, like `?intro=0`: the menu's
+ * "Reload to apply" lands the player back in flight. Never throws: blocked
+ * storage just means the title shows again.
+ */
+export function markSkipIntroOnce(store: FlagStore | null | undefined): void {
+	try {
+		store?.setItem(SKIP_INTRO_KEY, '1');
+	} catch {
+		// Nothing to do: the title shows.
+	}
+}
+
+/** Whether the flag is set, leaving it be (the first-paint script's own check is the same). */
+export function skipIntroOnce(store: FlagStore | null | undefined): boolean {
+	try {
+		return store?.getItem(SKIP_INTRO_KEY) === '1';
+	} catch {
+		return false;
+	}
+}
+
+/** Read the flag and clear it, so a later plain reload shows the title again. */
+export function consumeSkipIntroOnce(store: FlagStore | null | undefined): boolean {
+	const skip = skipIntroOnce(store);
+	try {
+		store?.removeItem(SKIP_INTRO_KEY);
+	} catch {
+		// Nothing to do.
+	}
+	return skip;
+}
+
+/** The link as the boot reads it: with the flag consumed, `?intro=0` unless the link already says. */
+export function withSkipIntro(search: string, skip: boolean): string {
+	if (!skip) return search;
+	const params = new URLSearchParams(search);
+	if (params.has('intro')) return search;
+	params.set('intro', '0');
+	return `?${params.toString()}`;
+}

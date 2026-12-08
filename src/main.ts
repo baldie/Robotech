@@ -49,7 +49,15 @@ import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { mountFps } from './ui/hud/fps';
 import { createPadReplay } from './ui/hud/replay';
-import { introCamera, introEnabled, pickIntroTuning } from './core/intro/launch';
+import {
+	consumeSkipIntroOnce,
+	introCamera,
+	introEnabled,
+	markSkipIntroOnce,
+	pickIntroTuning,
+	sessionStore,
+	withSkipIntro
+} from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
 import { pickGuardian } from './core/guardian/mode';
@@ -82,7 +90,12 @@ removeCdnDependencies();
 // this, so a stored experiment reads as its link word (?biome=city), and a
 // word in the link still wins for the visit.
 const bootExperiments = loadExperiments(browserStore());
-const search = experimentSearch(location.search, bootExperiments);
+// "Reload to apply" (#290) leaves a one-shot flag that reads as ?intro=0, so a
+// reload lands back in flight; consumed here, a later plain reload shows the title.
+const search = withSkipIntro(
+	experimentSearch(location.search, bootExperiments),
+	consumeSkipIntroOnce(sessionStore())
+);
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const soundMute = document.querySelector<HTMLButtonElement>('#sound')!;
@@ -361,7 +374,10 @@ const menu = createSettingsMenu({
 		search: location.search,
 		booted: bootExperiments,
 		save: (stored) => saveExperiments(browserStore(), stored),
-		reload: () => location.reload()
+		reload: () => {
+			markSkipIntroOnce(sessionStore());
+			location.reload();
+		}
 	},
 	onOpen() {
 		paused = true;

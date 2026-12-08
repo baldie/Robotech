@@ -60,7 +60,10 @@ describe('collision wiring', () => {
 describe('the launch intro (beats 1-3)', () => {
 	it('opens the run by default, with ?intro=0 as the skip (#65)', () => {
 		// `search` is the link plus the stored Experimental switches (#255).
-		expect(source).toContain('const search = experimentSearch(location.search, bootExperiments);');
+		expect(source).toContain('experimentSearch(location.search, bootExperiments)');
+		// "Reload to apply" leaves a one-shot flag that reads as ?intro=0 (#290).
+		expect(source).toContain('consumeSkipIntroOnce(sessionStore())');
+		expect(source).toContain('markSkipIntroOnce(sessionStore());');
 		expect(source).toContain('const intro = introEnabled(search);');
 		expect(source).toMatch(/const overlay = intro\s*\?\s*createIntroOverlay\(/);
 		expect(source).toContain('intro: intro ? pickIntroTuning(search) : null');

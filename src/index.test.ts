@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { EXPERIMENTS_KEY, experimentSearch, loadExperiments } from './core/experiments';
-import { introEnabled } from './core/intro/launch';
+import { SKIP_INTRO_KEY, introEnabled } from './core/intro/launch';
 import { LOAD_FAILED, LOADING_PROMPT, NO_SCRIPT } from './ui/intro';
 
 /**
@@ -98,13 +98,48 @@ describe('the first paint', () => {
 					getElementById: (id: string) =>
 						id === 'intro' ? { remove: () => (removed = true) } : null
 				};
-				new Function('location', 'document', 'localStorage', code)({ search }, document, store);
+				new Function('location', 'document', 'localStorage', 'sessionStorage', code)(
+					{ search },
+					document,
+					store,
+					null
+				);
 				const skipped = !introEnabled(experimentSearch(search, loadExperiments(store)));
 				const label = `${search} with ${String(raw)}`;
 				expect(attrs.has('data-intro'), label).toBe(!skipped);
 				expect(removed, label).toBe(skipped);
 			}
 		}
+	});
+
+	it('skips the title once when the reload flag is set, and not when storage throws (#290)', () => {
+		const code = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
+		const run = (session: unknown) => {
+			const attrs = new Set(['data-intro']);
+			const document = {
+				body: { removeAttribute: (name: string) => attrs.delete(name) },
+				getElementById: () => ({ remove: () => {} })
+			};
+			const local = { getItem: () => null };
+			new Function('location', 'document', 'localStorage', 'sessionStorage', code)(
+				{ search: '' },
+				document,
+				local,
+				session
+			);
+			return !attrs.has('data-intro');
+		};
+		const set = { getItem: (k: string) => (k === SKIP_INTRO_KEY ? '1' : null) };
+		const unset = { getItem: () => null };
+		const throws = {
+			getItem: () => {
+				throw new Error('SecurityError');
+			}
+		};
+		expect(run(set)).toBe(true);
+		expect(run(unset)).toBe(false);
+		expect(run(throws)).toBe(false);
+		expect(run(null)).toBe(false);
 	});
 });
 
