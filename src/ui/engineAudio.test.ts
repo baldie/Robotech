@@ -35,6 +35,10 @@ class FakeSource extends FakeNode {
 		this.started = [when, offset];
 	}
 	onended: (() => void) | null = null;
+	stoppedAt: number | null = null;
+	stop(when = 0) {
+		this.stoppedAt = when;
+	}
 	disconnected = false;
 	disconnect() {
 		this.disconnected = true;
@@ -478,9 +482,27 @@ describe('the doors shutting (#200)', () => {
 		expect(shot!.started).toEqual([9, CATAPULT_OFFSET]);
 		expect(shot!.playbackRate.value).toBe(DOORS_RATE);
 		expect(DOORS_RATE).toBeLessThan(1);
-		const gain = shot!.connected[0] as FakeGain;
+		const fade = shot!.connected[0] as FakeGain;
+		const gain = fade.connected[0] as FakeGain;
 		expect(gain.connected).toEqual([nodes().master]);
 		expect(probe().catapults()).toBe(0);
+	});
+
+	it('fades out and stops when the run restarts, so it does not play on into the next (#234 review)', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		ctx().currentTime = 9;
+		audio.doors();
+		const [shot] = shots(ctx());
+		ctx().currentTime = 9.5;
+		audio.stopDoors();
+		const fade = shot!.connected[0] as FakeGain;
+		expect(fade.gain.target).toBe(0);
+		expect(shot!.stoppedAt).not.toBeNull();
+		expect(shot!.stoppedAt!).toBeGreaterThanOrEqual(9.5);
+		expect(shot!.stoppedAt!).toBeLessThan(9.8);
+		expect(() => audio.stopDoors()).not.toThrow();
 	});
 
 	it('is silent, and never throws, before the sound has decoded or with the engine off', async () => {

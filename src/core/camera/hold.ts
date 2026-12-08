@@ -21,21 +21,33 @@ import type { ChaseView } from './chase';
 export const HOLD_OUT = 180;
 /** The run-out the eye slows over, metres. */
 const SOFT = 40;
-/** The nearest line a late start can set. */
+/** A hold that starts close to the plane slows over this much, at least. */
+const SHORTEST = 8;
+/** The nearest line a late start sets with the full run-out. */
 const NEAREST = 10;
 
-/**
- * The line to hold, decided once as the hold starts: HOLD_OUT, or short of
- * where the eye already is, so that starting it never moves the camera.
- */
-export function holdLine(view: ChaseView, breach: Breach): number {
-	const out = dot(sub(view.eye, breach.center), breach.normal);
-	return Math.min(HOLD_OUT, Math.max(NEAREST, out - SOFT));
+/** Where the eye comes to rest and the run-out it slows over, decided once as the hold starts. */
+export interface Hold {
+	readonly line: number;
+	readonly soft: number;
 }
 
-export function holdOutside(view: ChaseView, breach: Breach, line: number): ChaseView {
+/**
+ * The hold for a view, decided once as it starts: HOLD_OUT, or short of
+ * where the eye already is, so that starting it never moves the camera. A
+ * start close to the plane (a craft that crossed under its own control has its
+ * eye about one boom, 32 m, out) shortens the run-out rather than move the
+ * line forward under the eye: it may come to rest a few metres inside.
+ */
+export function holdLine(view: ChaseView, breach: Breach): Hold {
 	const out = dot(sub(view.eye, breach.center), breach.normal);
-	if (out >= line + SOFT) return view;
-	const held = line + SOFT * Math.exp((out - line) / SOFT - 1);
+	const soft = Math.min(SOFT, Math.max(SHORTEST, out - NEAREST));
+	return { line: Math.min(HOLD_OUT, out - soft), soft };
+}
+
+export function holdOutside(view: ChaseView, breach: Breach, { line, soft }: Hold): ChaseView {
+	const out = dot(sub(view.eye, breach.center), breach.normal);
+	if (out >= line + soft) return view;
+	const held = line + soft * Math.exp((out - line) / soft - 1);
 	return { ...view, eye: add(view.eye, scale(breach.normal, held - out)) };
 }

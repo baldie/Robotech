@@ -17,12 +17,14 @@ const out = (v: ChaseView) => dot(sub(v.eye, C), N);
 describe('holding the chase seat outside the breach (#200)', () => {
 	it('leaves a view well clear of the hold line exactly as it was', () => {
 		const v = view(at(900, 40));
-		expect(holdOutside(v, SDF1_BREACH, 300)).toBe(v);
+		expect(holdOutside(v, SDF1_BREACH, { line: 300, soft: 40 })).toBe(v);
 	});
 
 	it('never lets the eye past the hold line, however far the craft goes', () => {
 		for (const o of [250, 200, 100, 0, -500, -5000]) {
-			expect(out(holdOutside(view(at(o)), SDF1_BREACH, 200))).toBeGreaterThan(200 - 1e-9);
+			expect(out(holdOutside(view(at(o)), SDF1_BREACH, { line: 200, soft: 40 }))).toBeGreaterThan(
+				200 - 1e-9
+			);
 		}
 	});
 
@@ -30,7 +32,7 @@ describe('holding the chase seat outside the breach (#200)', () => {
 		let last = Infinity;
 		let lastStep = Infinity;
 		for (let o = 400; o > -400; o -= 5) {
-			const held = out(holdOutside(view(at(o, 30)), SDF1_BREACH, 200));
+			const held = out(holdOutside(view(at(o, 30)), SDF1_BREACH, { line: 200, soft: 40 }));
 			const step = last - held;
 			if (last !== Infinity) {
 				expect(step).toBeGreaterThanOrEqual(0);
@@ -44,7 +46,7 @@ describe('holding the chase seat outside the breach (#200)', () => {
 
 	it('moves only along the normal: the eye keeps its place across the opening and its aim', () => {
 		const v = view(at(50, 30));
-		const held = holdOutside(v, SDF1_BREACH, 200);
+		const held = holdOutside(v, SDF1_BREACH, { line: 200, soft: 40 });
 		expect(held.eye.z).toBeCloseTo(v.eye.z, 9);
 		expect(held.eye.y).toBeCloseTo(v.eye.y, 9);
 		expect(held.target).toBe(v.target);
@@ -52,10 +54,31 @@ describe('holding the chase seat outside the breach (#200)', () => {
 	});
 
 	it('takes its line from where the eye is when it starts, so starting never jumps', () => {
-		expect(holdLine(view(at(2000)), SDF1_BREACH)).toBe(HOLD_OUT);
+		expect(holdLine(view(at(2000)), SDF1_BREACH).line).toBe(HOLD_OUT);
 		const close = view(at(120));
 		const line = holdLine(close, SDF1_BREACH);
-		expect(line).toBeLessThan(120);
+		expect(line.line).toBeLessThan(120);
 		expect(holdOutside(close, SDF1_BREACH, line)).toBe(close);
+	});
+
+	it('starts without a jump even with the eye close to the plane, then eases (#234 review)', () => {
+		for (const start of [32, 20, 10, 0]) {
+			const first = view(at(start, 30));
+			const line = holdLine(first, SDF1_BREACH);
+			expect(holdOutside(first, SDF1_BREACH, line).eye).toEqual(first.eye);
+			let last = out(first);
+			let lastStep = Infinity;
+			for (let o = start - 2; o > start - 400; o -= 2) {
+				const held = out(holdOutside(view(at(o, 30)), SDF1_BREACH, line));
+				const step = last - held;
+				expect(step).toBeGreaterThanOrEqual(0);
+				expect(step).toBeLessThanOrEqual(2 + 1e-9);
+				expect(step).toBeLessThanOrEqual(lastStep + 1e-9);
+				lastStep = step;
+				last = held;
+			}
+			// It comes to rest, no more than one full run-out on from where it started.
+			expect(start - last).toBeLessThanOrEqual(40);
+		}
 	});
 });

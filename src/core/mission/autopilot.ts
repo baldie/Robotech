@@ -15,7 +15,12 @@
 import type { FlightState } from '../flight/model';
 import {
 	add,
+	approach,
 	clamp,
+	cross,
+	multiply,
+	normalizeQuat,
+	type Quat,
 	decay,
 	dot,
 	length,
@@ -44,8 +49,16 @@ export interface AutopilotTuning {
 	speedFloor: number;
 	/** Where the route ends, this far inside the plane; the craft flies straight on from there. */
 	inside: number;
-	/** Time constant the wings level and the nose follows the route with, seconds. */
+	/** Time constant the wings level with, seconds. The nose follows the route exactly. */
 	levelSeconds: number;
+	/** Time constant a slow craft gathers speed to the floor with, seconds. */
+	rampSeconds: number;
+	/**
+	 * How far off the breach's inward normal the nose may point and still be
+	 * taken, degrees. Close in, a craft flying across the opening would need a
+	 * turn tighter than any the route could fly without a lurch.
+	 */
+	maxNoseAngle: number;
 }
 
 /*
@@ -60,7 +73,9 @@ export const defaultAutopilotTuning: AutopilotTuning = {
 	apex: 30,
 	speedFloor: 120,
 	inside: 150,
-	levelSeconds: 0.35
+	levelSeconds: 0.35,
+	rampSeconds: 0.6,
+	maxNoseAngle: 65
 };
 
 /** `?autopilot=on` turns the handoff on; anything else leaves today's ending. */
@@ -83,7 +98,9 @@ export function inBreachCone(craft: FlightState, breach: Breach, tuning: Autopil
 	const across = length(sub(offset, scale(breach.normal, out)));
 	const radius = tuning.apex + out * Math.tan((tuning.halfAngle * Math.PI) / 180);
 	if (across > radius) return false;
-	return dot(forwardOf(craft), sub(breach.center, craft.position)) > 0;
+	const nose = forwardOf(craft);
+	if (-dot(nose, breach.normal) < Math.cos((tuning.maxNoseAngle * Math.PI) / 180)) return false;
+	return dot(nose, sub(breach.center, craft.position)) > 0;
 }
 
 const SAMPLES = 64;
@@ -123,8 +140,10 @@ export interface Autopilot {
 	readonly path: Path;
 	/** Arc length covered along `path`; past its end the craft flies straight on. */
 	readonly travelled: number;
-	/** Held from the moment it engaged. */
+	/** The speed now, metres/second. */
 	readonly speed: number;
+	/** The speed it gathers to and holds: the craft's own, or the floor if that is faster. */
+	readonly cruise: number;
 }
 
 export function engageAutopilot(
@@ -135,7 +154,8 @@ export function engageAutopilot(
 	return {
 		path: autopilotRoute(craft, breach, tuning),
 		travelled: 0,
-		speed: Math.max(craft.speed, tuning.speedFloor)
+		speed: craft.speed,
+		cruise: Math.max(craft.speed, tuning.speedFloor)
 	};
 }
 
@@ -146,19 +166,40 @@ export function stepAutopilot(
 	dtMs: number,
 	tuning: AutopilotTuning
 ): { autopilot: Autopilot; craft: FlightState } {
-	const { path, speed } = autopilot;
+	const { path, cruise } = autopilot;
+	// A slow craft gathers speed: a jump to the floor in one step would be a lurch.
+	const speed = approach(autopilot.speed, cruise, dtMs, tuning.rampSeconds);
 	const travelled = autopilot.travelled + (speed * dtMs) / 1000;
 	const along = clamp(travelled, 0, path.total);
 	const heading = tangentAt(path, along);
 	const position = add(pointAt(path, along), scale(heading, travelled - along));
-	// Eased, not set: the nose already points along the route where it starts,
-	// so what this mostly turns is the roll, which would otherwise snap level.
-	const orientation = slerp(
-		craft.orientation,
-		lookRotation(heading),
-		1 - decay(dtMs, tuning.levelSeconds)
+	// The nose follows the route exactly (no crabbing round a tight curve): the
+	// smallest turn that puts it there. The route leaves along the craft's nose,
+	// so the first step barely turns it. The roll is eased level, not snapped.
+	const aligned = multiply(arc(forwardOf(craft), heading), craft.orientation);
+	const orientation = normalizeQuat(
+		slerp(aligned, lookRotation(heading), 1 - decay(dtMs, tuning.levelSeconds))
 	);
-	return { autopilot: { ...autopilot, travelled }, craft: { position, orientation, speed } };
+	return {
+		autopilot: { ...autopilot, travelled, speed },
+		craft: { position, orientation, speed }
+	};
+}
+
+/** The shortest rotation taking unit vector `from` onto unit vector `to`. */
+function arc(from: Vec3, to: Vec3): Quat {
+	const d = dot(from, to);
+	if (d < -0.999999) {
+		// Opposite: half a turn about any axis square to both.
+		const axis =
+			Math.abs(from.x) < 0.9
+				? cross(from, { x: 1, y: 0, z: 0 })
+				: cross(from, { x: 0, y: 1, z: 0 });
+		const n = length(axis);
+		return { x: axis.x / n, y: axis.y / n, z: axis.z / n, w: 0 };
+	}
+	const c = cross(from, to);
+	return normalizeQuat({ x: c.x, y: c.y, z: c.z, w: 1 + d });
 }
 
 /** A craft that crossed under its own control, with the doors on: it coasts on in. */

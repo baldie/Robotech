@@ -29,6 +29,8 @@ export interface EngineAudio extends Sfx {
 	catapult(): void;
 	/** The doors behind the craft meet (core/run doorsShut, #200): the catapult's hit, slowed. */
 	doors(): void;
+	/** A restart: the door sound fades out rather than play on into the new run. */
+	stopDoors(): void;
 }
 
 /** One window of the master bus, linear full scale (1 = 0 dBFS). */
@@ -169,7 +171,8 @@ const silent: EngineAudio = {
 	update() {},
 	intruder() {},
 	catapult() {},
-	doors() {}
+	doors() {},
+	stopDoors() {}
 };
 
 /** An encoded file, in both codecs. */
@@ -237,6 +240,8 @@ export function createEngineAudio(
 	/** The catapult's decoded buffer, once it is. */
 	let kick: AudioBuffer | null = null;
 	let kicks = 0;
+	/** The door sound while it plays (#200), so a restart can stop it. */
+	let doorSound: { source: AudioBufferSourceNode; fade: GainNode } | null = null;
 	/** The audio check's peak hold (#168 review): armed once, and what it last reported. */
 	let hold: Promise<boolean> | null = null;
 	let held: Omit<HeldPeak, 'kickAt'> | null = null;
@@ -514,9 +519,26 @@ export function createEngineAudio(
 			const source = ctx.createBufferSource();
 			source.buffer = kick;
 			source.playbackRate.value = DOORS_RATE;
-			source.connect(graph.catapult);
-			source.onended = () => source.disconnect();
+			// Its own fader, so a restart can let it go without touching the catapult's.
+			const fade = ctx.createGain();
+			fade.gain.value = 1;
+			source.connect(fade);
+			fade.connect(graph.catapult);
+			const playing = { source, fade };
+			doorSound = playing;
+			source.onended = () => {
+				source.disconnect();
+				fade.disconnect();
+				if (doorSound === playing) doorSound = null;
+			};
 			source.start(ctx.currentTime, CATAPULT_OFFSET);
+		},
+		stopDoors() {
+			if (!ctx || !doorSound) return;
+			const t = ctx.currentTime;
+			doorSound.fade.gain.setTargetAtTime(0, t, 0.03);
+			doorSound.source.stop(t + 0.15);
+			doorSound = null;
 		},
 		catapult() {
 			if (!ctx || !graph) return;

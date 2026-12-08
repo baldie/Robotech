@@ -18,7 +18,8 @@ import {
 	engageAutopilot,
 	inBreachCone,
 	pickAutopilot,
-	stepAutopilot
+	stepAutopilot,
+	type Autopilot
 } from './autopilot';
 import { SDF1_BREACH, crossedPortal } from './breach';
 import { pointAt, tangentAt } from './path';
@@ -106,13 +107,12 @@ describe('the route in', () => {
 });
 
 describe('flying the route', () => {
-	it('flies the craft in on its own, keeping at least the floor speed', () => {
+	it('flies the craft in on its own, keeping to the floor speed at most', () => {
 		const start = craft(at(400, 80, 40), inward, 50);
 		let pilot = engageAutopilot(start, SDF1_BREACH, tuning);
-		expect(pilot.speed).toBe(tuning.speedFloor);
 		let state = start;
 		let crossedAt = -1;
-		for (let i = 0; i < 60 * 10 && crossedAt < 0; i++) {
+		for (let i = 0; i < 60 * 15 && crossedAt < 0; i++) {
 			const next = stepAutopilot(pilot, state, STEP_MS, tuning);
 			const moved = length(sub(next.craft.position, state.position));
 			expect(moved).toBeLessThanOrEqual((tuning.speedFloor * STEP_MS) / 1000 + 1e-6);
@@ -123,11 +123,56 @@ describe('flying the route', () => {
 		expect(crossedAt).toBeGreaterThan(0);
 		// Nose along the run-in by the time it is through.
 		expect(dot(forward(state.orientation), N)).toBeLessThan(-0.95);
-		expect(state.speed).toBe(tuning.speedFloor);
+		expect(state.speed).toBeCloseTo(tuning.speedFloor, 0);
+	});
+
+	it('ramps a slow craft up to the floor speed rather than jumping to it (#234 review)', () => {
+		const start = craft(at(400), inward, 40);
+		let pilot = engageAutopilot(start, SDF1_BREACH, tuning);
+		const first = stepAutopilot(pilot, start, STEP_MS, tuning);
+		const dt = STEP_MS / 1000;
+		expect(length(sub(first.craft.position, start.position))).toBeLessThanOrEqual((40 + 5) * dt);
+		let state = first.craft;
+		pilot = first.autopilot;
+		let last = state.speed;
+		for (let i = 0; i < 60 * 3; i++) {
+			({ autopilot: pilot, craft: state } = stepAutopilot(pilot, state, STEP_MS, tuning));
+			expect(state.speed).toBeGreaterThanOrEqual(last);
+			expect(state.speed - last).toBeLessThan(5);
+			last = state.speed;
+		}
+		expect(state.speed).toBeGreaterThan(tuning.speedFloor - 1);
+		expect(state.speed).toBeLessThanOrEqual(tuning.speedFloor);
 	});
 
 	it('keeps a faster craft at its own speed', () => {
-		expect(engageAutopilot(craft(at(400), inward, 260), SDF1_BREACH, tuning).speed).toBe(260);
+		const start = craft(at(400), inward, 260);
+		const pilot = engageAutopilot(start, SDF1_BREACH, tuning);
+		expect(stepAutopilot(pilot, start, STEP_MS, tuning).craft.speed).toBe(260);
+	});
+
+	it('never crabs: the nose stays on the route, or a craft too far off it is not taken (#234 review)', () => {
+		const angle = (deg: number) => {
+			const r = (deg * Math.PI) / 180;
+			// Off the inward normal towards the centre: the craft sits at +across.
+			return lookRotation(add(scale(N, -Math.cos(r)), scale(SIDE, -Math.sin(r))));
+		};
+		const noseOff = (state: FlightState, pilot: Autopilot) => {
+			const t = tangentAt(pilot.path, Math.min(pilot.travelled, pilot.path.total));
+			return (Math.acos(Math.min(1, dot(forward(state.orientation), t))) * 180) / Math.PI;
+		};
+		for (const deg of [0, 30, 50, 80]) {
+			const start = craft(at(5, 32), angle(deg));
+			if (!inBreachCone(start, SDF1_BREACH, tuning)) continue;
+			let pilot = engageAutopilot(start, SDF1_BREACH, tuning);
+			let state = start;
+			for (let i = 0; i < 60 * 2; i++) {
+				({ autopilot: pilot, craft: state } = stepAutopilot(pilot, state, STEP_MS, tuning));
+				expect(noseOff(state, pilot)).toBeLessThan(30);
+			}
+		}
+		expect(inBreachCone(craft(at(5, 32), angle(80)), SDF1_BREACH, tuning)).toBe(false);
+		expect(inBreachCone(craft(at(300), angle(40)), SDF1_BREACH, tuning)).toBe(true);
 	});
 
 	it('flies straight on past the end of the route', () => {

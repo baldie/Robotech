@@ -33,7 +33,7 @@ import { defaultMissionTuning, pickMissionStart } from './core/mission/sequencer
 import { pickAutopilot } from './core/mission/autopilot';
 import { SDF1_BREACH } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
-import { holdLine, holdOutside } from './core/camera/hold';
+import { holdLine, holdOutside, type Hold } from './core/camera/hold';
 import { createTargetMarker } from './ui/hud/targetMarker';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
@@ -151,7 +151,7 @@ const frame = createReadySignal(window);
 let run = createRun(rules, 'title');
 let camera: ChaseView | null = null;
 /** Where the chase eye stops outside the breach (#200), set as the hold starts. */
-let holdAt: number | null = null;
+let holdAt: Hold | null = null;
 let lean = 0;
 let accumulator = createAccumulator();
 let discardDelta = true;
@@ -169,6 +169,8 @@ function reset() {
 	handover.reset();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
 	soundtrack.restart();
+	// The doors' slam must not play on into the new run (#234 review).
+	engineSound.stopDoors();
 	discardDelta = true;
 }
 document.querySelector('#reset')!.addEventListener('click', () => {
