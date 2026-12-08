@@ -39,6 +39,7 @@ import { createBloom } from './bloom';
 import { pickBloom } from './bloom/looks';
 import { pickBurner } from '../core/exhaust/plume';
 import { shimmerAllowed } from '../core/exhaust/shimmer';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../core/camera/chase';
@@ -68,6 +69,12 @@ export interface GameScene {
 		gear?: GearPose | null,
 		form?: { readonly progress: number; readonly gait: Gait } | null
 	): void;
+	/**
+	 * Shows or hides what only space has: the SDF-1's hull and its breach (#215).
+	 * Inside the city they are all around the fighter, never in view; a replay
+	 * brings them back as they were.
+	 */
+	showSpace(on: boolean): void;
 }
 
 /** What picks the looks. Both default from the page; tests pass their own. */
@@ -160,6 +167,7 @@ export async function createScene(
 	// Afterburners (#78; `?burner=off` for none), the shimmer off on low-power devices.
 	const exhaust = createExhaust(scene, pickBurner(search));
 	const autopilot = pickAutopilot(search) !== null;
+	const beforeMission = new Set(scene.meshes);
 	// The breach (#195; `?breach=off` for the old dark plane) comes with the mission.
 	const mission = createMissionView(scene, {
 		exhaust,
@@ -173,6 +181,8 @@ export async function createScene(
 		// The city has no mission (core/city/pick.ts): the intruder never shows there.
 		intruder: biome !== 'city'
 	});
+	// The breach's meshes, made just now: hidden with the hull inside the city.
+	const breachMeshes = scene.meshes.filter((mesh) => !beforeMission.has(mesh));
 	// The city is inside the ship: its hull is all around, never in view, so the
 	// city never downloads it (#244).
 	const models = biome === 'city' ? GAME_MODELS.filter((id) => id !== CARRIER_MODEL) : GAME_MODELS;
@@ -276,10 +286,26 @@ export async function createScene(
 		applyHull(carrier, hull, surface, panelsForDevice(pickPanels(search), lowPower));
 	}
 
+	// What showSpace(false) hid, and whether each was on, to put back as it was.
+	let hidden: Map<AbstractMesh, boolean> | null = null;
 	return {
 		scene,
 		mission,
 		motes,
+		showSpace(on) {
+			// The breach's smoke and sparks are not meshes: they stop with it.
+			mission.breachEffects(on);
+			if (!on && !hidden) {
+				hidden = new Map();
+				for (const mesh of [...(carrier ?? []), ...breachMeshes]) {
+					hidden.set(mesh, mesh.isEnabled(false));
+					mesh.setEnabled(false);
+				}
+			} else if (on && hidden) {
+				for (const [mesh, enabled] of hidden) mesh.setEnabled(enabled);
+				hidden = null;
+			}
+		},
 		render(pose, chase, thrust, gear, form) {
 			burner?.drive(thrust, engine.getDeltaTime());
 			// The gear first: the clip then takes back the parts it holds (the main

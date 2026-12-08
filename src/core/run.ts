@@ -16,10 +16,25 @@
  * (mission/autopilot), and once it is through the doors close behind it
  * (mission/doors) before the cut to black.
  *
+ * With the arrival on (#215) the black after the doors is held while the city
+ * loads, and main.ts starts a run `from: 'arrival'` in it with the city's
+ * rules: the craft comes down through the ceiling on rails (arrival/arrival),
+ * then gravity (flight/gravity) and the stick are handed over.
+ *
  * Engine-free and stepped on fixed simulation steps. main.ts steps it and
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
+import {
+	ARRIVAL,
+	controlWeight,
+	createArrival,
+	onRoute,
+	stepArrival,
+	type Arrival,
+	type CeilingBreach
+} from './arrival/arrival';
 import type { Contact, Graze, GrazeTuning } from './collision/graze';
+import { stepGravity, type GravityTuning } from './flight/gravity';
 import type { Box } from './collision/proxy';
 import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
@@ -93,6 +108,15 @@ export interface RunRules {
 		readonly ground: readonly Box[];
 		readonly step: typeof stepGuardian;
 	} | null;
+	/** Weight (#215): the city's, unless `?gravity=off`. Absent or null in space. */
+	readonly gravity?: GravityTuning | null;
+	/** The city's torn ceiling, which a run `from: 'arrival'` comes down through (#215). */
+	readonly arrival?: CeilingBreach | null;
+	/**
+	 * The space run goes on into the city (#215, `?autopilot=on` or `?arrival=on`):
+	 * after the doors the black holds for it instead of offering the replay.
+	 */
+	readonly arrives?: boolean;
 }
 
 export interface Run {
@@ -118,6 +142,12 @@ export interface Run {
 	readonly doors: boolean;
 	/** Fighter or Guardian, and the transform between (#218); null without `?guardian=on`. */
 	readonly mode: ModeState | null;
+	/** Whether the ending's black holds for the arrival in the city (#215). */
+	readonly arrives: boolean;
+	/** Coming down into the city (#215); null in any other run. Rests at 'flight'. */
+	readonly arrival: Arrival | null;
+	/** Gravity's sink, metres/second down (flight/gravity); 0 without gravity. */
+	readonly fall: number;
 }
 
 /**
@@ -139,15 +169,27 @@ export interface RunStep {
 	readonly guardian?: { readonly footfall: boolean; readonly landed: number | null };
 }
 
-/** `'deck'` is the instant replay: it skips the title. */
-export function createRun(rules: RunRules, from: 'title' | 'deck'): Run {
-	const intro = rules.intro ? createIntro(from, rules.intro) : null;
+/**
+ * `'deck'` is the instant replay: it skips the title. `'arrival'` (#215) comes
+ * down into the city through `rules.arrival`, at `entrySpeed`, the speed the
+ * craft crossed the breach at; it has no intro.
+ */
+export function createRun(
+	rules: RunRules,
+	from: 'title' | 'deck' | 'arrival',
+	entrySpeed = 0
+): Run {
+	const arriving =
+		from === 'arrival' && rules.arrival ? createArrival(rules.arrival, entrySpeed) : null;
+	const intro =
+		rules.intro && !arriving ? createIntro(from === 'title' ? 'title' : 'deck', rules.intro) : null;
 	const { minSpeed, maxSpeed } = rules.flight;
-	const craft = intro?.craft ?? {
-		position: { ...(rules.spawn?.position ?? SPAWN_POSITION) },
-		orientation: { ...(rules.spawn?.orientation ?? { x: 0, y: 0, z: 0, w: 1 }) },
-		speed: (minSpeed + maxSpeed) / 2
-	};
+	const craft = arriving?.craft ??
+		intro?.craft ?? {
+			position: { ...(rules.spawn?.position ?? SPAWN_POSITION) },
+			orientation: { ...(rules.spawn?.orientation ?? { x: 0, y: 0, z: 0, w: 1 }) },
+			speed: (minSpeed + maxSpeed) / 2
+		};
 	const mission = createMission(rules.missionStart);
 	const gear = rules.gear
 		? createGear(
@@ -167,6 +209,9 @@ export function createRun(rules: RunRules, from: 'title' | 'deck'): Run {
 		boost: false,
 		autopilot: null,
 		doors: !!rules.autopilot,
+		arrives: !!rules.autopilot && !!rules.arrives,
+		arrival: arriving?.arrival ?? null,
+		fall: 0,
 		gear,
 		mode: rules.guardian ? createMode() : null
 	};
@@ -221,8 +266,14 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		};
 	}
 	// Read even when the autopilot flies, so nothing banks up behind the handoff.
-	const intent = input.intent();
+	const read = input.intent();
+	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null };
+	const arrival = run.arrival && stepArrival(run.arrival, run.craft, STEP_MS).arrival;
+	const intent = run.arrival
+		? weighed(read, run.craft.speed, controlWeight(run.arrival), rules)
+		: read;
 	const live = flying(run.mission);
+	let fall = run.fall;
 	let craft = run.craft;
 	let contact: Contact | null = null;
 	// The transform press is read every step too, and only counts with the switch.
@@ -248,6 +299,9 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 				roll: 0,
 				yaw: 0,
 				boost: intent.boost,
+				arrival,
+				// Standing, it carries its own weight: no wing sink to carry back into flight.
+				fall: 0,
 				mode,
 				gear: nextGear(run.gear, step.craft, run.mission, rules, mode)
 			},
@@ -265,7 +319,9 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		({ autopilot, craft } = stepAutopilot(autopilot, craft, STEP_MS, pilot));
 	} else if (live) {
 		const collide = breachOpen(run.mission) ? rules.hull.open : rules.hull.sealed;
-		({ state: craft, contact } = collide(craft, rules.fly(craft, intent, STEP_MS), STEP_MS));
+		let moved = rules.fly(craft, intent, STEP_MS);
+		if (rules.gravity) ({ craft: moved, fall } = stepGravity(moved, fall, STEP_MS, rules.gravity));
+		({ state: craft, contact } = collide(craft, moved, STEP_MS));
 	} else if (pilot) {
 		// Crossed under its own control: it carries on in while the doors close.
 		craft = coast(craft, STEP_MS);
@@ -282,10 +338,50 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 			yaw: flown ? intent.yaw : 0,
 			boost: flown && intent.boost,
 			autopilot,
+			arrival,
+			fall,
 			mode,
 			gear: nextGear(run.gear, craft, run.mission, rules, mode)
 		},
 		contact
+	};
+}
+
+/** A step down the arrival's route: on rails, so no stick, no gravity and no hull. */
+function descend(run: Run, rules: RunRules): Run {
+	const { arrival, craft } = stepArrival(run.arrival!, run.craft, STEP_MS);
+	// Off the rails, gravity takes it with a sink it settles out of.
+	const fall = onRoute(arrival) || !rules.gravity ? 0 : ARRIVAL.settleFall;
+	return {
+		...run,
+		arrival,
+		craftBefore: run.craft,
+		craft,
+		missionBefore: run.mission,
+		mission: stepMission(run.mission, craft, STEP_MS, rules.mission),
+		roll: 0,
+		yaw: 0,
+		boost: false,
+		fall,
+		gear: nextGear(run.gear, craft, run.mission, rules)
+	};
+}
+
+/**
+ * The stick as the handover lets it through (#215): `weight` of the turn, and
+ * a throttle that starts at the speed the craft came down at, so taking the
+ * controls does not brake or lurch it. Boost waits for half the stick.
+ */
+function weighed(intent: InputIntent, speed: number, weight: number, rules: RunRules): InputIntent {
+	if (weight >= 1) return intent;
+	const { minSpeed, maxSpeed } = rules.flight;
+	const held = Math.min(1, Math.max(0, (speed - minSpeed) / (maxSpeed - minSpeed)));
+	return {
+		pitch: intent.pitch * weight,
+		yaw: intent.yaw * weight,
+		roll: intent.roll * weight,
+		throttle: held + (intent.throttle - held) * weight,
+		boost: intent.boost && weight >= 0.5
 	};
 }
 
@@ -297,7 +393,17 @@ export function msSinceEnd(run: Run): number | null {
 /** Instant replay waits for its prompt, so a press cannot skip the door flash. */
 export function canReplay(run: Run): boolean {
 	const ms = msSinceEnd(run);
-	return ms !== null && endingVisual(ms, run.doors).prompt;
+	return ms !== null && endingVisual(ms, run.doors, run.arrives).prompt;
+}
+
+/**
+ * Whether the space run is done and the city should take over (#215): the
+ * doors have shut and the black is all the way down. main.ts then starts the
+ * run `from: 'arrival'` as soon as the city is up.
+ */
+export function arrivalDue(run: Run): boolean {
+	const ms = msSinceEnd(run);
+	return run.arrives && ms !== null && endingVisual(ms, run.doors, true).black >= 1;
 }
 
 /** Whether the doors met between two consecutive steps (#200): main.ts plays their sound. */
@@ -319,7 +425,9 @@ export function catapultFired(before: Run, after: Run): boolean {
  * craft left the rails. main.ts centres tilt on the phone's pose here (#182).
  */
 export function controlHandedOver(before: Run, after: Run): boolean {
-	return onRails(before) && !onRails(after);
+	return (
+		(onRails(before) && !onRails(after)) || (onRoute(before.arrival) && !onRoute(after.arrival))
+	);
 }
 
 /** The engine demand the plumes and the engine sound follow. */

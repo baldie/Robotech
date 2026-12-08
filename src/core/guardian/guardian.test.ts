@@ -4,6 +4,7 @@ import { box, type Box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import type { InputIntent } from '../input/intent';
 import { STEP_MS } from '../loop';
+import { G } from '../arrival/debris';
 import { rotateVector, type Quat } from '../math';
 import {
 	createMode,
@@ -57,6 +58,12 @@ const standing = (): FlightState => ({
 	position: { x: 0, y: tuning.footHeight, z: 0 },
 	orientation: east,
 	speed: 0
+});
+
+describe('its weight', () => {
+	it("is the city's gravity (#215's G), not a second constant (#252 review)", () => {
+		expect(defaultGuardianTuning.gravity).toBe(G);
+	});
 });
 
 describe('pickGuardian', () => {

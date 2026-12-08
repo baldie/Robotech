@@ -3,12 +3,13 @@
  * whether it is on, and the run's `mode` field. The movement itself
  * (./guardian) and its camera and thuds (./view) load only when it is on.
  */
+import { G } from '../arrival/debris';
 import type { Biome } from '../city/pick';
 
 export interface GuardianTuning {
 	/** Seconds for the whole transform, either way. */
 	transformSeconds: number;
-	/** m/s^2. Heavier than Earth's on purpose: a machine that drops, not one that floats. */
+	/** m/s^2: the city's own (#215, arrival/debris G), so a Guardian falls as the debris does. */
 	gravity: number;
 	/** Ground speed (m/s) at full throttle, or with the stick pushed forward. */
 	walkSpeed: number;
@@ -52,7 +53,7 @@ export interface GuardianTuning {
 
 export const defaultGuardianTuning: GuardianTuning = {
 	transformSeconds: 1.1,
-	gravity: 22,
+	gravity: G,
 	walkSpeed: 26,
 	reverseSpeed: 10,
 	dashSpeed: 55,
