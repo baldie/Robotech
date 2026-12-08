@@ -247,11 +247,13 @@ export function arrivalCamera(
 /**
  * The arrival comes with the way in it follows: `?autopilot=on` (#200) gets
  * it, unless `?arrival=off` asks for #200's cut to black. `?arrival=on` turns
- * both on. Off by default, like the autopilot: it changes beat 7's ending.
+ * both on, and so does `?scent=on` (#226). Off by default, like the autopilot: it changes beat 7's ending.
  */
 export function pickArrival(search: string): boolean {
 	const params = new URLSearchParams(search);
 	const arrival = params.get('arrival')?.trim().toLowerCase();
 	if (arrival === 'off') return false;
-	return arrival === 'on' || params.get('autopilot')?.trim().toLowerCase() === 'on';
+	const on = (key: string) => params.get(key)?.trim().toLowerCase() === 'on';
+	// The scent into the city (#226) is the arrival's, so it brings it.
+	return arrival === 'on' || on('autopilot') || on('scent');
 }

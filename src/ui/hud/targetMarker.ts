@@ -55,10 +55,15 @@ export function createTargetMarker(parent: HTMLElement) {
 	marker.hidden = true;
 	parent.append(marker);
 	let kind = '';
+	let pings = 0;
 	let left = '',
 		top = '',
 		angle = '';
 	return {
+		/** The intruder calls (#226): a ring steps out from the marker. */
+		ping() {
+			marker.dataset['ping'] = pings++ % 2 ? 'b' : 'a';
+		},
 		update(target: Projected | null) {
 			if (!target) {
 				marker.hidden = true;

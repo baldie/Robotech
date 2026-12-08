@@ -4,7 +4,7 @@ import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import type { Vec3 } from '../core/math';
+import type { Quat, Vec3 } from '../core/math';
 import { SDF1_BREACH } from '../core/mission/breach';
 import type { MissionState } from '../core/mission/sequencer';
 import type { Projected } from '../ui/hud/targetMarker';
@@ -20,6 +20,15 @@ export interface MissionView {
 	update(previous: MissionState, current: MissionState, alpha: number): void;
 	/** Where the HUD marker should point, projected with the last rendered camera. */
 	markerTarget(state: MissionState): Projected | null;
+	/**
+	 * Poses the intruder leading the way into the city (#226, core/guide/lead)
+	 * between two sim steps; null hides it. Instead of `update` while it leads.
+	 */
+	lead(before: Vec3, now: Vec3, orientation: Quat, alpha: number, moving: boolean): void;
+	/** The intruder where it was last drawn, for the HUD marker; null while it is hidden. */
+	intruderTarget(): Projected | null;
+	/** The intruder's pivot: its model and thrusters hang off it. */
+	readonly intruder: TransformNode;
 	/** Settles once the intruder model has loaded and its shaders compiled. Loading starts on the first update. */
 	readonly loaded: Promise<void>;
 	/** The breach's stencilled meshes, which the canopy's pass must not draw (render/breach). */
@@ -131,6 +140,17 @@ export function createMissionView(
 		return { x: out.x, y: out.y, behind };
 	}
 
+	/** Places the intruder between two steps; full thrust while it flies, a low burn while it waits. */
+	function pose(before: Vec3, now: Vec3, q: Quat, alpha: number, moving: boolean) {
+		pivot.position.set(
+			before.x + (now.x - before.x) * alpha,
+			before.y + (now.y - before.y) * alpha,
+			before.z + (now.z - before.z) * alpha
+		);
+		if (burner) burner.drive(moving ? 0.75 : 0.2, scene.getEngine().getDeltaTime());
+		pivot.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+	}
+
 	return {
 		loaded,
 		masked: breachView.masked,
@@ -138,17 +158,20 @@ export function createMissionView(
 		doors: (closed) => breachView.doors(closed),
 		drawOverBreach: (meshes) => breachView.drawOver(meshes),
 		breachEffects: (on) => breachView.effects(on),
+		intruder: pivot,
+		lead(before, now, orientation, alpha, moving) {
+			startLoad();
+			pivot.setEnabled(true);
+			pose(before, now, orientation, alpha, moving);
+		},
+		intruderTarget() {
+			return pivot.isEnabled(false) ? project(pivot.position) : null;
+		},
 		update(previous, current, alpha) {
 			startLoad();
 			const now = current.intruder;
 			pivot.setEnabled(!!now?.visible);
 			if (!now?.visible) return;
-			const before = previous.intruder?.position ?? now.position;
-			pivot.position.set(
-				before.x + (now.position.x - before.x) * alpha,
-				before.y + (now.position.y - before.y) * alpha,
-				before.z + (now.position.z - before.z) * alpha
-			);
 			// Full thrust while it flies its route; a low burn while it waits.
 			// The tactical intruder (#192) can move while holding its place on the route.
 			const moving =
@@ -159,9 +182,13 @@ export function createMissionView(
 						now.position.y - previous.intruder.position.y,
 						now.position.z - previous.intruder.position.z
 					) > 0.05);
-			if (burner) burner.drive(moving ? 0.75 : 0.2, scene.getEngine().getDeltaTime());
-			const q = now.orientation;
-			pivot.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+			pose(
+				previous.intruder?.position ?? now.position,
+				now.position,
+				now.orientation,
+				alpha,
+				moving
+			);
 		},
 		markerTarget(state) {
 			if (state.phase === 'entry') return project(center);

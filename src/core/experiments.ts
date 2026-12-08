@@ -108,6 +108,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Space run: the intruder presses, baits and breaks off instead of running its route',
 		issue: 192
 	}),
+	// `?scent=on` brings the autopilot and the arrival with it (#226).
+	toggle({
+		param: 'scent',
+		on: 'on',
+		label: 'Follow the intruder in',
+		about:
+			'Space run: the autopilot flies you through the breach, and the intruder leads you on into Macross City',
+		issue: 226
+	}),
 	toggle({
 		param: 'stray',
 		on: 'on',

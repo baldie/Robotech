@@ -194,4 +194,9 @@ describe('pickArrival', () => {
 	it('?arrival=on turns it on by itself', () => {
 		expect(pickArrival('?arrival=on')).toBe(true);
 	});
+
+	it('comes with ?scent=on (#226), unless ?arrival=off', () => {
+		expect(pickArrival('?scent=on')).toBe(true);
+		expect(pickArrival('?scent=on&arrival=off')).toBe(false);
+	});
 });
