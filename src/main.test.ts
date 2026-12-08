@@ -59,9 +59,11 @@ describe('collision wiring', () => {
 
 describe('the launch intro (beats 1-3)', () => {
 	it('opens the run by default, with ?intro=0 as the skip (#65)', () => {
-		expect(source).toContain('const intro = introEnabled(location.search);');
+		// `search` is the link plus the stored Experimental switches (#255).
+		expect(source).toContain('const search = experimentSearch(location.search, bootExperiments);');
+		expect(source).toContain('const intro = introEnabled(search);');
 		expect(source).toMatch(/const overlay = intro\s*\?\s*createIntroOverlay\(/);
-		expect(source).toContain('intro: intro ? pickIntroTuning(location.search) : null');
+		expect(source).toContain('intro: intro ? pickIntroTuning(search) : null');
 		expect(source).toContain("let run = createRun(rules, 'title');");
 		expect(source).toContain('startMusic(music, { onLaunch: intro, ');
 	});

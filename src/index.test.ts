@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { EXPERIMENTS_KEY, experimentSearch, loadExperiments } from './core/experiments';
 import { introEnabled } from './core/intro/launch';
 import { LOAD_FAILED, LOADING_PROMPT, NO_SCRIPT } from './ui/intro';
 
@@ -55,9 +56,9 @@ describe('the first paint', () => {
 		expect(html.indexOf('id="loading"')).toBeLessThan(html.indexOf('id="fps"'));
 	});
 
-	it('skips exactly when introEnabled() says to', () => {
+	it('skips exactly when introEnabled() says to, with the stored experiments (#255)', () => {
 		const code = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
-		for (const search of [
+		const searches = [
 			'',
 			'?intro=1',
 			'?touch=tilt',
@@ -68,18 +69,41 @@ describe('the first paint', () => {
 			'?intro=no',
 			'?biome=city',
 			'?biome=%20CITY',
-			'?biome=space'
-		]) {
-			const attrs = new Set(['data-intro']);
-			let removed = false;
-			const document = {
-				body: { removeAttribute: (name: string) => attrs.delete(name) },
-				getElementById: (id: string) => (id === 'intro' ? { remove: () => (removed = true) } : null)
-			};
-			new Function('location', 'document', code)({ search }, document);
-			const skipped = !introEnabled(search);
-			expect(attrs.has('data-intro'), search).toBe(!skipped);
-			expect(removed, search).toBe(skipped);
+			'?biome=space',
+			'?biome='
+		];
+		const stores: (string | null | 'throws')[] = [
+			null,
+			'{"biome":"city"}',
+			'{"biome":"space"}',
+			'{"autopilot":"on"}',
+			'{"biome":7}',
+			'{nope',
+			'null',
+			'throws'
+		];
+		for (const search of searches) {
+			for (const raw of stores) {
+				const store = {
+					getItem: (key: string) => {
+						if (raw === 'throws') throw new Error('SecurityError');
+						return key === EXPERIMENTS_KEY ? raw : null;
+					},
+					setItem: () => {}
+				};
+				const attrs = new Set(['data-intro']);
+				let removed = false;
+				const document = {
+					body: { removeAttribute: (name: string) => attrs.delete(name) },
+					getElementById: (id: string) =>
+						id === 'intro' ? { remove: () => (removed = true) } : null
+				};
+				new Function('location', 'document', 'localStorage', code)({ search }, document, store);
+				const skipped = !introEnabled(experimentSearch(search, loadExperiments(store)));
+				const label = `${search} with ${String(raw)}`;
+				expect(attrs.has('data-intro'), label).toBe(!skipped);
+				expect(removed, label).toBe(skipped);
+			}
 		}
 	});
 });

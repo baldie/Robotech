@@ -71,6 +71,22 @@ for the change. Every shot failing at once on HUD text, with no change to the
 UI, usually means the runner image changed its fallback font: accept, and say so
 in the PR.
 
+## Features go behind Options toggles
+
+David's rule (#255): a feature he should try or choose (off by default, or an
+A/B look for an open card) gets a switch in the menu's **Experimental**
+section, never only a URL query string. Adding one is one entry in
+`EXPERIMENTS` (`src/core/experiments.ts`): the URL word it stands for, a label,
+one line, the issue. `toggle()` for on/off, `choice()` for A/B/C, first option
+being what ships today. Delete the entry once the feature is decided. Stored
+picks become their URL word at boot (`experimentSearch`), so the game's
+pickers read them unchanged, and a word in the link still wins: that is the
+debug/test alias. Everything applies on reload; the menu offers it in one tap.
+
+URL switches are still right for debug and test-only use: capture poses
+(`?at=`), seeds, `?x=off` kill switches, `?intro=0`, CI. Never make one the
+only way to reach a feature.
+
 **Tower** is the coordinating agent; **Lark** (`.claude/agents/lark.md`) is the creative director and files `idea` issues. Worker agents do not need `docs/direction/`.
 
 ## Work lives in GitHub issues
