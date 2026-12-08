@@ -133,6 +133,25 @@ describe('tuneCanopy (#164)', () => {
 		expect(target.refreshRate).toBe(look.refreshRate);
 	});
 
+	it('keeps the stencilled meshes out of a full-scene pass, late ones too (#195)', async () => {
+		const { hull, canopy, glass } = fighterAndBackdrop();
+		// The breach's city draws only through a stencil the target does not have.
+		const early = box('breach city');
+		const late = box('breach towers');
+		tuneCanopy(scene, [hull, canopy], CANOPY_LOOKS.soft, [early, late]);
+		await tick();
+		scene.render();
+		const names = () => targetOf(glass).renderList?.map((m) => m.name);
+		expect(names()).toEqual(expect.arrayContaining(['hull', 'earth']));
+		expect(names()).not.toContain('breach city');
+		expect(names()).not.toContain('breach towers');
+		// A material change makes the helper file the mesh again.
+		late.material = new PBRMaterial('swapped', scene);
+		await tick();
+		scene.render();
+		expect(names()).not.toContain('breach towers');
+	});
+
 	it('survives the helper re-creating its target', async () => {
 		const { hull, canopy, glass, earth, helper } = fighterAndBackdrop();
 		tuneCanopy(scene, [hull, canopy], CANOPY_LOOKS.fighter);

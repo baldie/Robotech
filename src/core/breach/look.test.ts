@@ -41,6 +41,16 @@ describe('breachBudget', () => {
 		}
 	});
 
+	it('bursts the sparks normally, and lets them trickle steadily for prefers-reduced-motion (#201 review)', () => {
+		expect(full.sparkBursts).toBe(true);
+		const calm = breachBudget({ lowPower: false, reducedMotion: true });
+		expect(calm.sparkBursts).toBe(false);
+		// A slow steady trickle: no flashes, a few sparks a second.
+		expect(calm.sparkRate).toBeGreaterThan(0);
+		expect(calm.sparkRate).toBeLessThanOrEqual(8);
+		expect(breachBudget({ lowPower: true, reducedMotion: true }).sparkBursts).toBe(false);
+	});
+
 	it('halves the flicker of the sparks for prefers-reduced-motion', () => {
 		const calm = breachBudget({ lowPower: false, reducedMotion: true });
 		expect(calm.sparks).toBe(Math.round(full.sparks / 2));

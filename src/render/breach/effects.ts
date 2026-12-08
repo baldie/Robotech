@@ -93,7 +93,8 @@ export function createBreachEffects(
 	sparks.updateSpeed = 1 / 60;
 	sparks.minLifeTime = 0.3;
 	sparks.maxLifeTime = 0.9;
-	sparks.emitRate = 0;
+	// Bursts below, or a steady trickle under reduced motion.
+	sparks.emitRate = budget.sparkBursts ? 0 : budget.sparkRate;
 	sparks.minEmitPower = 30;
 	sparks.maxEmitPower = 90;
 	sparks.minSize = 0.6;
@@ -107,7 +108,9 @@ export function createBreachEffects(
 	const spots = [3, 11, 19, 26, 34, 41].filter((i) => i < outline.length);
 	let spot = 0;
 	sparks.startPositionFunction = (_m, position) => {
-		lip(spots[spot]! + (Math.random() < 0.5 ? 0 : 1), position, radial);
+		// A trickle wanders between the hot spots; a burst comes from one.
+		const at = budget.sparkBursts ? spot : Math.floor(Math.random() * spots.length);
+		lip(spots[at]! + (Math.random() < 0.5 ? 0 : 1), position, radial);
 	};
 	sparks.startDirectionFunction = (_m, direction) => {
 		direction.copyFrom(n).scaleInPlace(0.6 + 0.6 * Math.random());
@@ -135,7 +138,7 @@ export function createBreachEffects(
 				sparks.stop();
 			}
 		}
-		if (!awake) return;
+		if (!awake || !budget.sparkBursts) return;
 		untilBurst -= scene.getEngine().getDeltaTime() / 1000;
 		if (untilBurst <= 0) {
 			spot = Math.floor(Math.random() * spots.length);

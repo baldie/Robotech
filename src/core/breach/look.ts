@@ -23,6 +23,9 @@ export interface BreachBudget {
 	readonly smoke: number;
 	/** Live sparks. */
 	readonly sparks: number;
+	/** Sparks in bursts (flashes), or a steady trickle at `sparkRate` a second. */
+	readonly sparkBursts: boolean;
+	readonly sparkRate: number;
 	/** The city backdrop's texture, in pixels. */
 	readonly backdrop: { readonly width: number; readonly height: number };
 }
@@ -30,7 +33,8 @@ export interface BreachBudget {
 /**
  * What the wound may cost. The backdrop stays high resolution on every device
  * (the player flies right up to it); a low-power one gets half of it and
- * fewer particles, and prefers-reduced-motion halves the flicker of the sparks.
+ * fewer particles. prefers-reduced-motion halves the sparks and drops the
+ * bursts: they trickle out steadily instead of flashing (#201 review).
  */
 export function breachBudget({
 	lowPower,
@@ -43,6 +47,8 @@ export function breachBudget({
 	return {
 		smoke: lowPower ? 20 : 48,
 		sparks: reducedMotion ? Math.round(sparks / 2) : sparks,
+		sparkBursts: !reducedMotion,
+		sparkRate: reducedMotion ? 6 : 0,
 		backdrop: lowPower ? { width: 2048, height: 512 } : { width: 4096, height: 1024 }
 	};
 }

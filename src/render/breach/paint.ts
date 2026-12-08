@@ -131,7 +131,8 @@ export const paintBackdrop: Painter = (ctx, width, height) => {
 
 /**
  * A tower facade tile: 16 x 16 window cells on dark cladding. The first few
- * pixels of each cell are cladding, so (0, 0) samples it (the roofs use that).
+ * pixels of each cell are cladding, so the tile's bottom-left corner
+ * (uv near 0, 0 once uploaded the right way up) samples it: the roofs use that.
  */
 export const paintWindows: Painter = (ctx, width, height) => {
 	const rnd = seeded(1954);
@@ -193,19 +194,3 @@ export const paintCeiling: Painter = (ctx, width, height) => {
 		ctx.fillRect((i + 0.5) * (width / 8) - 3, height * 0.5 - 2, 6, 4);
 	}
 };
-
-/** A canvas painted by `paint`, or null where there is no DOM (tests). */
-export function paintCanvas(
-	paint: Painter,
-	width: number,
-	height: number
-): HTMLCanvasElement | null {
-	if (typeof document === 'undefined') return null;
-	const canvas = document.createElement('canvas');
-	canvas.width = width;
-	canvas.height = height;
-	const ctx = canvas.getContext('2d');
-	if (!ctx) return null;
-	paint(ctx, width, height);
-	return canvas;
-}

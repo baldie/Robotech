@@ -23,9 +23,6 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
-import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
-import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Color3, Vector3 } from '@babylonjs/core/Maths/math';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -36,23 +33,19 @@ import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { cityLayout, HOLD } from '../../core/breach/city';
-import { breachBudget, type BreachLook } from '../../core/breach/look';
+import { breachBudget, effectsAwake, type BreachLook } from '../../core/breach/look';
 import { breachFrame, flange, shards, tornOutline, type TearMesh } from '../../core/breach/tear';
 import { SDF1_BREACH } from '../../core/mission/breach';
 import { WORLD_GROUP } from '../groups';
 import { createBreachEffects } from './effects';
-import {
-	paintBackdrop,
-	paintCanvas,
-	paintCeiling,
-	paintStreets,
-	paintWindows,
-	type Painter
-} from './paint';
+import { paintBackdrop, paintCeiling, paintStreets, paintWindows } from './paint';
+import { paintLater, placeholder, type PaintOptions } from './textures';
 
 export interface BreachView {
 	/** Meshes drawn through the stencil: a pass without one (the canopy's) must skip them. */
 	readonly masked: readonly AbstractMesh[];
+	/** Settles once the city's painted textures are up (or failed): the visual capture waits on it. */
+	readonly ready: Promise<void>;
 }
 
 export interface BreachOptions {
@@ -60,10 +53,15 @@ export interface BreachOptions {
 	readonly reducedMotion: boolean;
 	/** Hears of the lit meshes (the torn lip), to light and shadow them like the hull. */
 	readonly onMeshes?: ((meshes: readonly AbstractMesh[]) => void) | undefined;
+	/** How the city's textures get painted; tests stand in a canvas and a clock. */
+	readonly paint?: PaintOptions;
 }
 
 export function createBreach(scene: Scene, look: BreachLook, options: BreachOptions): BreachView {
-	return look === 'box' ? createBox(scene) : createTorn(scene, options);
+	// Without a stencil buffer the city would draw unmasked, a box sticking out of
+	// the ship's back and sides (#201 review): fall back to the old plane.
+	const torn = look === 'torn' && scene.getEngine().isStencilEnable;
+	return torn ? createTorn(scene, options) : createBox(scene);
 }
 
 /** Beat 7's dark plane on the hull, as it was before #195. */
@@ -84,12 +82,16 @@ function createBox(scene: Scene): BreachView {
 	dark.specularColor = Color3.Black();
 	dark.emissiveColor = Color3.FromHexString('#020407');
 	portal.material = dark;
-	return { masked: [] };
+	return { masked: [], ready: Promise.resolve() };
 }
 
 /** Draw order among the world's opaque meshes: everything else first, then these by rank. */
 const ranks = new WeakMap<AbstractMesh, number>();
 const ordered = new WeakSet<Scene>();
+/** Where a mesh falls in that order: 0 for the rest of the world, then hole, reset, city, lip. */
+export function breachRank(mesh: AbstractMesh): number {
+	return ranks.get(mesh) ?? 0;
+}
 function rank(mesh: AbstractMesh, value: number) {
 	ranks.set(mesh, value);
 	const scene = mesh.getScene();
@@ -188,28 +190,6 @@ function plainMaterial(scene: Scene, name: string, far: boolean): ShaderMaterial
 		stencilled(material, 'write');
 	}
 	return material;
-}
-
-/** A painted texture, or a flat colour where there is no canvas (tests). */
-function painted(
-	scene: Scene,
-	name: string,
-	paint: Painter,
-	width: number,
-	height: number,
-	wrap: boolean
-): BaseTexture {
-	const canvas = paintCanvas(paint, width, height);
-	if (!canvas) {
-		return RawTexture.CreateRGBATexture(new Uint8Array([20, 22, 28, 255]), 1, 1, scene, false);
-	}
-	const texture = new DynamicTexture(name, canvas, scene, true, Texture.TRILINEAR_SAMPLINGMODE);
-	texture.update(false);
-	texture.anisotropicFilteringLevel = 8;
-	const mode = wrap ? Texture.WRAP_ADDRESSMODE : Texture.CLAMP_ADDRESSMODE;
-	texture.wrapU = mode;
-	texture.wrapV = mode;
-	return texture;
 }
 
 /** Haze colour of the hold's air, and where it starts and ends, in metres in. */
@@ -315,7 +295,7 @@ function block(
 	face([u1, d0], [u1, d1], d1 - d0, 0.72);
 	face([u0, d1], [u0, d0], d1 - d0, 0.72);
 	face([u1, d1], [u0, d1], u1 - u0, 0.5);
-	// The roof samples the cladding at the tile's corner.
+	// The roof samples the cladding at the tile's bottom-left corner (paint.ts).
 	const roof: [number, number] = [0.002, 0.002];
 	b.quad(
 		[
@@ -331,7 +311,7 @@ function block(
 
 function createTorn(
 	scene: Scene,
-	{ lowPower, reducedMotion, onMeshes }: BreachOptions
+	{ lowPower, reducedMotion, onMeshes, paint }: BreachOptions
 ): BreachView {
 	const budget = breachBudget({ lowPower, reducedMotion });
 	const outline = tornOutline();
@@ -365,17 +345,8 @@ function createTorn(
 
 	// 3: the city. The hold first: floor, ceiling, walls, the far city.
 	const { floor, ceiling, halfWidth, back } = HOLD;
-	const streets = painted(scene, 'Breach streets', paintStreets, 512, 512, true);
-	const plating = painted(scene, 'Breach plating', paintCeiling, 256, 256, true);
-	const far = painted(
-		scene,
-		'Breach city',
-		paintBackdrop,
-		budget.backdrop.width,
-		budget.backdrop.height,
-		false
-	);
-	const windows = painted(scene, 'Breach windows', paintWindows, 512, 512, true);
+	// The textures paint after boot (textures.ts); a dark placeholder until then.
+	const blank = placeholder(scene);
 	const hazy = { near: 300, far: back * 1.1, amount: 0.7 };
 
 	const ground = new Builder();
@@ -470,11 +441,64 @@ function createTorn(
 		backdrop.mesh('Breach backdrop', scene),
 		towers.mesh('Breach towers', scene)
 	];
-	city[0]!.material = cityMaterial(scene, 'Breach floor', streets, hazy);
-	city[1]!.material = cityMaterial(scene, 'Breach hold', plating, hazy);
+	const floorMaterial = cityMaterial(scene, 'Breach floor', blank, hazy);
+	const holdMaterial = cityMaterial(scene, 'Breach hold', blank, hazy);
 	// The far city carries its own haze.
-	city[2]!.material = cityMaterial(scene, 'Breach backdrop', far, { ...hazy, amount: 0 });
-	city[3]!.material = cityMaterial(scene, 'Breach towers', windows, hazy);
+	const farMaterial = cityMaterial(scene, 'Breach backdrop', blank, { ...hazy, amount: 0 });
+	const towerMaterial = cityMaterial(scene, 'Breach towers', blank, hazy);
+	city[0]!.material = floorMaterial;
+	city[1]!.material = holdMaterial;
+	city[2]!.material = farMaterial;
+	city[3]!.material = towerMaterial;
+	const onto = (material: ShaderMaterial) => (texture: BaseTexture) =>
+		material.setTexture('map', texture);
+	const painting = paintLater(
+		scene,
+		[
+			{
+				name: 'Breach windows',
+				paint: paintWindows,
+				width: 512,
+				height: 512,
+				wrap: true,
+				use: onto(towerMaterial)
+			},
+			{
+				name: 'Breach streets',
+				paint: paintStreets,
+				width: 512,
+				height: 512,
+				wrap: true,
+				use: onto(floorMaterial)
+			},
+			{
+				name: 'Breach plating',
+				paint: paintCeiling,
+				width: 256,
+				height: 256,
+				wrap: true,
+				use: onto(holdMaterial)
+			},
+			{
+				name: 'Breach city',
+				paint: paintBackdrop,
+				width: budget.backdrop.width,
+				height: budget.backdrop.height,
+				wrap: false,
+				use: onto(farMaterial)
+			}
+		],
+		paint
+	);
+	// Idle time nearly always comes first; if the camera gets close before it
+	// does, paint now rather than show the placeholder up close. Close means
+	// the particles' range: the deck (1.9 km) is outside it, so boot never paints.
+	const nearing = scene.onBeforeRenderObservable.add(() => {
+		const eye = scene.activeCamera?.globalPosition;
+		if (!eye || !effectsAwake(eye)) return;
+		painting.hurry();
+		scene.onBeforeRenderObservable.remove(nearing);
+	});
 	for (const mesh of city) {
 		world(mesh);
 		rank(mesh, 3);
@@ -525,5 +549,5 @@ function createTorn(
 		return mesh;
 	}
 
-	return { masked: [hole, reset, ...city] };
+	return { masked: [hole, reset, ...city], ready: painting.ready };
 }
