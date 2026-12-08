@@ -1,9 +1,11 @@
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { paintLater, type CanvasLike } from './textures';
+import { frameByFrame, paintLater, type CanvasLike } from './textures';
 
 let engine: NullEngine;
 let scene: Scene;
@@ -121,5 +123,22 @@ describe('paintLater', () => {
 		idle.runAll();
 		await ready;
 		expect(use).not.toHaveBeenCalled();
+	});
+});
+
+describe('frameByFrame', () => {
+	it('runs nothing until the scene draws, then one job a frame (#201: the capture steps frames, not timers)', () => {
+		new FreeCamera('eye', Vector3.Zero(), scene);
+		const ran: number[] = [];
+		const schedule = frameByFrame(scene);
+		schedule(() => ran.push(1));
+		schedule(() => ran.push(2));
+		expect(ran).toEqual([]);
+		scene.render();
+		expect(ran).toEqual([1]);
+		scene.render();
+		expect(ran).toEqual([1, 2]);
+		scene.render();
+		expect(ran).toEqual([1, 2]);
 	});
 });

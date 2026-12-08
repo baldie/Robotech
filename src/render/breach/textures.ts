@@ -1,6 +1,6 @@
 // The city's painted textures arrive after boot (#201 review): the scene starts
-// on a placeholder, and each canvas is painted on an idle moment (or at once,
-// when the camera nears the breach), encoded off the main thread by toBlob, and
+// on a placeholder, and each canvas is painted after a frame has drawn, one a
+// frame (or all at once, when the camera nears the breach), encoded off the main thread by toBlob, and
 // uploaded as an ordinary image texture. The canvas is then let go: Babylon
 // keeps the blob's URL, not 16 MB of pixels, for a context-loss rebuild.
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
@@ -31,7 +31,7 @@ export interface PaintJob {
 export interface PaintOptions {
 	/** Makes a canvas, or null where there is no DOM. */
 	readonly make?: (width: number, height: number) => CanvasLike | null;
-	/** Runs a job at an idle moment. */
+	/** Runs a job later; by default one a frame once the scene draws (frameByFrame). */
 	readonly schedule?: (job: () => void) => void;
 }
 
@@ -50,11 +50,16 @@ function domCanvas(width: number, height: number): CanvasLike | null {
 	return canvas;
 }
 
-function whenIdle(job: () => void): void {
-	const idle = (globalThis as { requestIdleCallback?: (cb: () => void, o?: object) => number })
-		.requestIdleCallback;
-	if (idle) idle(job, { timeout: 4000 });
-	else setTimeout(job, 0);
+/**
+ * Runs queued jobs one per drawn frame, after the frame. Frames, not timers or
+ * idle callbacks: boot is over by the first frame, and the visual capture
+ * (tools/visual/capture.ts) steps frames on a paused fake clock, under which a
+ * timer would never fire and an idle callback would land on no fixed frame.
+ */
+export function frameByFrame(scene: Scene): (job: () => void) => void {
+	const queue: (() => void)[] = [];
+	scene.onAfterRenderObservable.add(() => queue.shift()?.());
+	return (job) => queue.push(job);
 }
 
 /** A 1 x 1 dark stand-in while the real textures paint. */
@@ -65,7 +70,7 @@ export function placeholder(scene: Scene): BaseTexture {
 export function paintLater(
 	scene: Scene,
 	jobs: readonly PaintJob[],
-	{ make = domCanvas, schedule = whenIdle }: PaintOptions = {}
+	{ make = domCanvas, schedule = frameByFrame(scene) }: PaintOptions = {}
 ): PaintLater {
 	const pending = new Set<PaintJob>(jobs);
 	const done: (() => void)[] = [];

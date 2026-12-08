@@ -44,7 +44,7 @@ import { paintLater, placeholder, type PaintOptions } from './textures';
 export interface BreachView {
 	/** Meshes drawn through the stencil: a pass without one (the canopy's) must skip them. */
 	readonly masked: readonly AbstractMesh[];
-	/** Settles once the city's painted textures are up (or failed): the visual capture waits on it. */
+	/** Settles once the city's painted textures are up (or failed). */
 	readonly ready: Promise<void>;
 }
 
@@ -490,9 +490,9 @@ function createTorn(
 		],
 		paint
 	);
-	// Idle time nearly always comes first; if the camera gets close before it
-	// does, paint now rather than show the placeholder up close. Close means
-	// the particles' range: the deck (1.9 km) is outside it, so boot never paints.
+	// One texture a frame after boot (textures.ts); if the camera starts close
+	// (a debug pose), paint them all now rather than show the placeholder up
+	// close. Close means the particles' range: the deck (1.9 km) is outside it.
 	const nearing = scene.onBeforeRenderObservable.add(() => {
 		const eye = scene.activeCamera?.globalPosition;
 		if (!eye || !effectsAwake(eye)) return;

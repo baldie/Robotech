@@ -169,7 +169,7 @@ export async function createScene(
 	// they arrive: the game never waits on a decorative load (settle.ts).
 	const earth = createEarth(scene, pickEarth(search), { lowPower, res: pickEarthRes(search) });
 	// Decorative loads the capture waits for, and play never does (settle.ts).
-	void announceSettled([earth?.ready, battle.hulls, mission.breachReady]);
+	void announceSettled([earth?.ready, battle.hulls]);
 	// Speed motes (#154; `?motes=a|b|off`).
 	const moteLook = pickMotes(search);
 	const motes = moteLook ? createMotes(scene, camera, moteLook, { lowPower }) : NO_MOTES;
