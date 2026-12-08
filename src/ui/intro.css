@@ -98,28 +98,28 @@ body[data-intro='title'] :is(#sight, #reticle, #instruments, #fps, nav, #loading
 body[data-intro='deck'] :is(#sight, #reticle, #instruments, #fps, nav),
 body[data-intro='launch'] :is(#sight, #reticle, #fps, nav),
 /* #180: the instruments ride the launch hidden too, so the whole HUD comes in
-   at the handover. ?cue=off keeps them up through the launch, as before. */
-body[data-intro='launch']:not([data-cue='off']) #instruments,
+   at the handover (#187: powered up, no words). */
+body[data-intro='launch'] #instruments,
 /* Loading, or stopped on a failure (no WebGL, a load error): main.ts removes
    #loading once the game runs, and only then does the frame rate mean anything. */
 #loading ~ #fps {
 	visibility: hidden;
 }
 
-/* The handover (#180, src/ui/hud/handover.ts): the step control passes to the
+/* The handover (#180, #187): the step control passes to the
    player, the HUD powers up on twos, one instrument after another: the sight
    and reticle first, then the instruments and their hint, then the corners.
-   ?cue=off skips it. Like every animation, it is gone under reduced motion
+   Like every animation, it is gone under reduced motion
    (theme.css): the HUD simply appears. */
-body[data-intro='flight']:not([data-cue='off']) :is(#sight, #reticle) {
+body[data-intro='flight'] :is(#sight, #reticle) {
 	animation: ui-power 360ms both;
 }
-body[data-intro='flight']:not([data-cue='off']) #instruments {
+body[data-intro='flight'] #instruments {
 	animation: ui-power 360ms 240ms both;
 }
-body[data-intro='flight']:not([data-cue='off']) #controls {
+body[data-intro='flight'] #controls {
 	animation: ui-power 360ms 600ms both;
 }
-body[data-intro='flight']:not([data-cue='off']) :is(nav, #fps) {
+body[data-intro='flight'] :is(nav, #fps) {
 	animation: ui-power 360ms 840ms both;
 }
