@@ -65,7 +65,10 @@ describe('the first paint', () => {
 			'?stars=dense&intro=0',
 			'?intro=off',
 			'?intro=%20FALSE%20',
-			'?intro=no'
+			'?intro=no',
+			'?biome=city',
+			'?biome=%20CITY',
+			'?biome=space'
 		]) {
 			const attrs = new Set(['data-intro']);
 			let removed = false;

@@ -1,0 +1,795 @@
+import { seeded } from '../breach/random';
+
+/**
+ * Macross City inside the SDF-1 (#216): the shell the interior biome stands
+ * on. Engine-free and seeded: the same seed is the same city, a new seed a new
+ * one (street rhythm, buildings, roofs and clutter all reroll).
+ *
+ * The frame is the city's own: metres, y up from the street, x along the hold
+ * toward the window wall at +x, z across it. The hold is not measured from the
+ * SDF-1 model: the city is its own biome (render/city), and its size is a
+ * guess at what reads as a city at the ship's 5x scale (Decisions/0014),
+ * cheap to change here.
+ *
+ * Scale is the mecha's: a Guardian stands 11.3 m and a Battloid 4.0 m
+ * (Canon.md). Floors are 4 m, streets at least two Guardians wide.
+ */
+export const GUARDIAN_HEIGHT = 11.3;
+export const BATTLOID_HEIGHT = 4;
+
+export const CITY = {
+	x0: -1200,
+	x1: 1200,
+	z0: -700,
+	z1: 700,
+	/** The ceiling plate's underside, above the street. */
+	ceiling: 440,
+	/** How far the ceiling's main girders hang below it. */
+	girderDepth: 18,
+	/** Open promenade between the last street and the window wall. */
+	esplanade: 120,
+	/** Storey height: the facades' window rhythm follows it. */
+	floor: 4
+} as const;
+
+/** How deep the window wall's sill and frame stand in from the hold's end. */
+export const WINDOW_DEPTH = 6;
+/** The pilasters down both long walls: half-width along x, depth off the wall. */
+export const PILASTER = { half: 6, depth: 8 } as const;
+
+/** Where the main girders cross the hold, and the pilasters under their ends stand: x of each. */
+export function pilasters(): number[] {
+	const out: number[] = [];
+	for (let x = CITY.x0 + 80; x < CITY.x1 - 20; x += 160) out.push(x);
+	return out;
+}
+
+/** Clear air kept between the highest thing on any roof and the girders. */
+export const AIRSPACE = 220;
+/** The tallest roof, clutter included, stays under this. */
+const MAX_TOP = CITY.ceiling - CITY.girderDepth - AIRSPACE;
+
+export const SIDEWALK = 6;
+const STREET = 26;
+const AVENUE = 32;
+const BOULEVARD = 52;
+const MEDIAN = 10;
+const PERIMETER = 30;
+
+export interface Rect {
+	readonly x0: number;
+	readonly x1: number;
+	readonly z0: number;
+	readonly z1: number;
+}
+
+export interface Street {
+	/** 'x': runs along x, at z = `at`. 'z': runs along z, at x = `at`. */
+	readonly axis: 'x' | 'z';
+	readonly at: number;
+	readonly width: number;
+	/** Planted median down the middle; 0 for none. */
+	readonly median: number;
+	readonly from: number;
+	readonly to: number;
+}
+
+export type Facade = 'plain' | 'ribbon' | 'grid' | 'fins' | 'curtain' | 'panel' | 'banded';
+/** `chamfer`: a box with its four upright corners cut off, by `chamfer` metres. */
+export type Shape = 'box' | 'cylinder' | 'wedge' | 'chamfer';
+
+export interface Part extends Rect {
+	readonly shape: Shape;
+	readonly y0: number;
+	readonly y1: number;
+	readonly facade: Facade;
+	/** Index into PALETTE. */
+	readonly color: number;
+	/** Shop fronts along the bottom storey. */
+	readonly shops: boolean;
+	/** Chamfer only: how much is cut off each corner. */
+	readonly chamfer?: number;
+	/** Wedge only: the side whose top edge drops, and by how much. */
+	readonly slope?: { readonly side: 'x0' | 'x1' | 'z0' | 'z1'; readonly drop: number };
+}
+
+export type Archetype = 'block' | 'stepped' | 'podium' | 'round' | 'wedge' | 'chamfer';
+export type Roof = 'plant' | 'garden' | 'glass' | 'pad' | 'bare';
+
+export interface Building {
+	readonly lot: Rect;
+	readonly archetype: Archetype;
+	readonly roof: Roof;
+	/** Bottom to top; each stands on the one below. */
+	readonly parts: readonly Part[];
+	/** A raised rim round the top roof. */
+	readonly parapet: boolean;
+}
+
+export type PropKind =
+	| 'lamp'
+	| 'hydrant'
+	| 'crate'
+	| 'canister'
+	| 'tree'
+	| 'planter'
+	| 'car'
+	| 'bench'
+	| 'ac'
+	| 'tank'
+	| 'skylight'
+	| 'mast'
+	| 'vent'
+	| 'shrub';
+
+export interface Prop {
+	readonly kind: PropKind;
+	readonly x: number;
+	/** The ground (or roof) it stands on. */
+	readonly y: number;
+	readonly z: number;
+	/** Radians about +y. */
+	readonly yaw: number;
+	/** Size multiplier on the kind's own. */
+	readonly size: number;
+	/** Top of the prop above `y`, for clearance checks. */
+	readonly height: number;
+	/** Index into PALETTE, for the props that take a body colour. */
+	readonly color: number;
+}
+
+/** A raised walkway over a street, between two buildings. */
+export interface Bridge extends Rect {
+	/** Deck height. */
+	readonly y: number;
+	readonly axis: 'x' | 'z';
+}
+
+export interface Sign {
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	/** Outward facing direction about +y, radians (0 = +z). */
+	readonly yaw: number;
+	readonly width: number;
+	readonly height: number;
+	readonly label: string;
+	/** Index into SIGN_COLOURS. */
+	readonly style: number;
+}
+
+export interface WindowWall {
+	readonly x: number;
+	/** The solid wall below the glass. */
+	readonly sill: number;
+	/** z of each vertical mullion. */
+	readonly columns: readonly number[];
+	/** y of each horizontal transom. */
+	readonly rows: readonly number[];
+}
+
+/** Parks and plazas: open blocks. */
+export interface Open extends Rect {
+	readonly kind: 'park' | 'plaza';
+}
+
+export interface CityLayout {
+	readonly seed: number;
+	readonly streets: readonly Street[];
+	readonly buildings: readonly Building[];
+	readonly open: readonly Open[];
+	readonly props: readonly Prop[];
+	readonly bridges: readonly Bridge[];
+	readonly signs: readonly Sign[];
+	readonly windowWall: WindowWall;
+}
+
+/**
+ * Pastels and creams off the reference stills (Reference/city-exteriors):
+ * lavender, periwinkle, cream, peach, mint, powder blue, ochre, salmon, the
+ * pale greys and the off-white. Hex, so core stays engine-free.
+ */
+export const PALETTE = [
+	'#bdb5ea',
+	'#93a3e3',
+	'#efe2c2',
+	'#f1bd8f',
+	'#b7e2cd',
+	'#b9d3ec',
+	'#e3b25e',
+	'#eba6a9',
+	'#d9d8cf',
+	'#f2efe6',
+	'#c9dfa3',
+	'#a9b8c6'
+] as const;
+
+/** Invented shop names, kept short and of the period, and the White Dragon (Canon.md). */
+export const SIGN_LABELS = [
+	'CAFE',
+	'BOOKS',
+	'RADIO',
+	'HOTEL',
+	'FLOWERS',
+	'BANK',
+	'RECORDS',
+	'BAKERY',
+	'TAILOR',
+	'CINEMA',
+	'PHOTO',
+	'NOODLES',
+	'DELI',
+	'TOYS',
+	'SHOES',
+	'PHARMACY',
+	'DINER',
+	'GAMES',
+	'MARKET',
+	'TV'
+] as const;
+export const WHITE_DRAGON = 'WHITE DRAGON';
+export const SIGN_STYLES = 6;
+
+type Rnd = () => number;
+
+const range = (rnd: Rnd, a: number, b: number) => a + (b - a) * rnd();
+const pick = <T>(rnd: Rnd, list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
+
+/** Street centres across one axis, perimeter to perimeter. */
+function streetLines(
+	rnd: Rnd,
+	from: number,
+	to: number,
+	minBlock: number,
+	maxBlock: number,
+	width: () => number
+): { at: number; width: number }[] {
+	const lines = [{ at: from + PERIMETER / 2, width: PERIMETER }];
+	let edge = from + PERIMETER;
+	for (;;) {
+		const w = width();
+		const at = edge + range(rnd, minBlock, maxBlock) + w / 2;
+		if (at + w / 2 + minBlock > to - PERIMETER) break;
+		lines.push({ at, width: w });
+		edge = at + w / 2;
+	}
+	lines.push({ at: to - PERIMETER / 2, width: PERIMETER });
+	return lines;
+}
+
+function inset(r: Rect, by: number): Rect {
+	return { x0: r.x0 + by, x1: r.x1 - by, z0: r.z0 + by, z1: r.z1 - by };
+}
+
+/** Splits a span into pieces no narrower than `min`, about `target` long, with gaps. */
+function split(rnd: Rnd, a: number, b: number, min: number, target: number): [number, number][] {
+	const len = b - a;
+	const n = Math.max(1, Math.min(Math.floor(len / min), Math.round(len / target)));
+	const cuts = [a];
+	for (let i = 1; i < n; i++) cuts.push(a + (len * i) / n + range(rnd, -0.2, 0.2) * (len / n));
+	cuts.push(b);
+	const out: [number, number][] = [];
+	for (let i = 0; i < n; i++) {
+		const gap = i < n - 1 && rnd() < 0.5 ? range(rnd, 2, 5) : 0;
+		out.push([cuts[i]!, cuts[i + 1]! - gap]);
+	}
+	return out;
+}
+
+const storeys = (h: number) => Math.max(1, Math.round(h / CITY.floor)) * CITY.floor;
+
+/**
+ * How tall a lot builds. The stills' downtown is mostly four to twelve
+ * storeys, chunky rather than slender, with the odd tower; downtown (the
+ * middle, the boulevard) rises highest.
+ */
+function heightAt(rnd: Rnd, x: number, z: number): number {
+	const centre =
+		1 - Math.min(1, Math.hypot(x / (CITY.x1 - CITY.x0), (z / (CITY.z1 - CITY.z0)) * 1.4) * 1.6);
+	if (rnd() < 0.05 + 0.1 * centre) return storeys(range(rnd, 70, MAX_TOP - 30));
+	return storeys(14 + 46 * rnd() ** 1.6 * (0.55 + 0.45 * centre));
+}
+
+function partOf(
+	r: Rect,
+	y0: number,
+	y1: number,
+	facade: Facade,
+	color: number,
+	extra: Partial<Pick<Part, 'shape' | 'shops' | 'slope' | 'chamfer'>> = {}
+): Part {
+	return {
+		x0: r.x0,
+		x1: r.x1,
+		z0: r.z0,
+		z1: r.z1,
+		y0,
+		y1,
+		facade,
+		color,
+		shape: extra.shape ?? 'box',
+		shops: extra.shops ?? false,
+		...(extra.slope ? { slope: extra.slope } : {}),
+		...(extra.chamfer ? { chamfer: extra.chamfer } : {})
+	};
+}
+
+const FACADES: readonly Facade[] = [
+	'ribbon',
+	'ribbon',
+	'banded',
+	'banded',
+	'panel',
+	'panel',
+	'panel',
+	'grid',
+	'fins',
+	'curtain'
+];
+
+function building(rnd: Rnd, lot: Rect, onStreet: boolean): Building {
+	const w = lot.x1 - lot.x0;
+	const d = lot.z1 - lot.z0;
+	const cx = (lot.x0 + lot.x1) / 2;
+	const cz = (lot.z0 + lot.z1) / 2;
+	const h = heightAt(rnd, cx, cz);
+	const color = Math.floor(rnd() * PALETTE.length);
+	const accent = (color + 1 + Math.floor(rnd() * (PALETTE.length - 1))) % PALETTE.length;
+	const facade = pick(rnd, FACADES);
+	const shops = onStreet && rnd() < 0.75;
+	const parts: Part[] = [];
+	let archetype: Archetype;
+	const roll = rnd();
+	const square = Math.min(w, d) / Math.max(w, d);
+	if (roll < 0.1 && square > 0.7 && Math.min(w, d) >= 22 && h <= 100) {
+		archetype = 'round';
+		const base = Math.min(h, storeys(range(rnd, 8, 16)));
+		parts.push(partOf(lot, 0, base, 'plain', accent, { shops }));
+		const s = Math.min(w, d) * range(rnd, 0.72, 0.9);
+		const core = {
+			x0: cx - s / 2,
+			x1: cx + s / 2,
+			z0: cz - s / 2,
+			z1: cz + s / 2
+		};
+		parts.push(partOf(core, base, Math.max(base + 8, h), 'curtain', color, { shape: 'cylinder' }));
+	} else if (roll < 0.32 && h >= 36 && Math.min(w, d) >= 30) {
+		archetype = 'podium';
+		const base = storeys(range(rnd, 8, 16));
+		parts.push(partOf(lot, 0, base, rnd() < 0.5 ? 'plain' : 'ribbon', accent, { shops }));
+		const m = range(rnd, 4, Math.min(w, d) * 0.25);
+		parts.push(partOf(inset(lot, m), base, h, facade, color));
+	} else if (roll < 0.55 && h >= 28 && Math.min(w, d) >= 24) {
+		archetype = 'stepped';
+		const tiers = h > 70 && Math.min(w, d) > 34 ? 3 : 2;
+		let r = lot;
+		let y = 0;
+		for (let t = 0; t < tiers; t++) {
+			const top = t === tiers - 1 ? h : storeys(y + (h - y) * range(rnd, 0.45, 0.7));
+			parts.push(partOf(r, y, top, facade, t % 2 ? accent : color, { shops: t === 0 && shops }));
+			y = top;
+			const m = Math.min((r.x1 - r.x0) * 0.18, (r.z1 - r.z0) * 0.18, range(rnd, 3, 8));
+			// Step in on two sides only, now and then: a corner tower.
+			r = rnd() < 0.5 ? inset(r, m) : { x0: r.x0 + m * 2, x1: r.x1, z0: r.z0, z1: r.z1 - m * 2 };
+		}
+	} else if (roll < 0.66 && Math.min(w, d) >= 20) {
+		archetype = 'chamfer';
+		const cut = Math.min(w, d) * range(rnd, 0.12, 0.25);
+		parts.push(partOf(lot, 0, h, facade, color, { shape: 'chamfer', shops, chamfer: cut }));
+	} else if (roll < 0.76 && h <= 90) {
+		archetype = 'wedge';
+		const side = pick(rnd, ['x0', 'x1', 'z0', 'z1'] as const);
+		const run = side[0] === 'x' ? w : d;
+		const drop = Math.min(h * 0.4, run * range(rnd, 0.3, 0.6));
+		parts.push(
+			partOf(lot, 0, h, rnd() < 0.5 ? 'curtain' : facade, color, {
+				shape: 'wedge',
+				shops,
+				slope: { side, drop }
+			})
+		);
+	} else {
+		archetype = 'block';
+		parts.push(partOf(lot, 0, h, facade, color, { shops }));
+		// A crown on some: a plant room or a narrower top storey.
+		if (rnd() < 0.3 && Math.min(w, d) > 20) {
+			const m = Math.min(w, d) * range(rnd, 0.15, 0.3);
+			parts.push(partOf(inset(lot, m), h, h + storeys(range(rnd, 4, 9)), 'plain', accent));
+		}
+	}
+	const sloped = archetype === 'wedge';
+	const roofRoll = rnd();
+	const roof: Roof = sloped
+		? 'bare'
+		: archetype === 'round'
+			? roofRoll < 0.5
+				? 'pad'
+				: 'plant'
+			: roofRoll < 0.5
+				? 'plant'
+				: roofRoll < 0.68
+					? 'glass'
+					: roofRoll < 0.82
+						? 'garden'
+						: roofRoll < 0.9
+							? 'pad'
+							: 'bare';
+	const rimmed = !sloped && archetype !== 'round' && parts.at(-1)!.shape !== 'chamfer';
+	return { lot, archetype, roof, parts, parapet: rimmed && rnd() < 0.55 };
+}
+
+function roofProps(rnd: Rnd, b: Building, props: Prop[]) {
+	const top = b.parts.at(-1)!;
+	if (top.shape === 'wedge') return;
+	const y = top.y1;
+	const room = Math.min(MAX_TOP - y, 12);
+	const margin = Math.max(2.5, top.chamfer ?? 0);
+	const w = top.x1 - top.x0 - margin * 2;
+	const d = top.z1 - top.z0 - margin * 2;
+	if (w < 4 || d < 4) return;
+	const at = () => ({ x: top.x0 + margin + rnd() * w, z: top.z0 + margin + rnd() * d });
+	const yaw = rnd() < 0.5 ? 0 : Math.PI / 2;
+	const add = (kind: PropKind, size: number, height: number, color = 8) => {
+		if (height * size > room) return;
+		props.push({ kind, ...at(), y, yaw, size, height: height * size, color });
+	};
+	const area = w * d;
+	switch (b.roof) {
+		case 'plant': {
+			const n = Math.min(10, 2 + Math.floor(area / 250));
+			for (let i = 0; i < n; i++) add('ac', range(rnd, 0.8, 1.4), 2.4, 8);
+			if (rnd() < 0.7) add('tank', range(rnd, 0.8, 1.3), 5.5, 11);
+			if (rnd() < 0.5) add('vent', range(rnd, 0.8, 1.2), 1.6, 8);
+			if (rnd() < 0.35) add('mast', range(rnd, 0.8, 1.4), 8, 9);
+			break;
+		}
+		case 'glass': {
+			const s = Math.min(w, d) * range(rnd, 0.3, 0.55);
+			props.push({
+				kind: 'skylight',
+				x: (top.x0 + top.x1) / 2,
+				z: (top.z0 + top.z1) / 2,
+				y,
+				yaw,
+				size: s,
+				height: Math.min(s * 0.45, room),
+				color: 5
+			});
+			add('ac', 1, 2.4, 8);
+			break;
+		}
+		case 'garden': {
+			const n = Math.min(8, 1 + Math.floor(area / 200));
+			for (let i = 0; i < n; i++) add('shrub', range(rnd, 0.8, 1.5), 3, 10);
+			add('ac', 1, 2.4, 8);
+			break;
+		}
+		case 'pad':
+			add('vent', 1, 1.6, 8);
+			if (rnd() < 0.5) add('mast', 1, 8, 9);
+			break;
+		case 'bare':
+			if (rnd() < 0.5) add('ac', 1, 2.4, 8);
+			break;
+	}
+}
+
+/** Kerb-side clutter along one side of one block: lamps, hydrant, trees, crates, cars. */
+function frontage(
+	rnd: Rnd,
+	props: Prop[],
+	along: 'x' | 'z',
+	from: number,
+	to: number,
+	kerb: number,
+	out: number,
+	trees: boolean
+) {
+	// `kerb`: the kerb line; `out`: +1 if the street lies to +z/+x of it.
+	const put = (kind: PropKind, s: number, off: number, extra: Partial<Prop> = {}) => {
+		const c = kerb - out * off;
+		const yaw = along === 'x' ? 0 : Math.PI / 2;
+		props.push({
+			kind,
+			x: along === 'x' ? s : c,
+			z: along === 'x' ? c : s,
+			y: 0,
+			yaw,
+			size: 1,
+			height: 6,
+			color: 9,
+			...extra
+		});
+	};
+	const lampStep = range(rnd, 26, 34);
+	for (let s = from + 6; s < to - 4; s += lampStep) put('lamp', s, 1.2, { height: 7.5 });
+	if (rnd() < 0.8) put('hydrant', range(rnd, from + 4, to - 4), 1.6, { height: 1 });
+	if (trees)
+		for (let s = from + 12; s < to - 8; s += 18)
+			put('tree', s, 2.6, { height: 9, size: range(rnd, 0.85, 1.2) });
+	// Dropped in a rush: crates and canisters in heaps against the shopfronts.
+	const heaps = Math.floor(rnd() * 3);
+	for (let h = 0; h < heaps; h++) {
+		const s = range(rnd, from + 3, to - 3);
+		const n = 1 + Math.floor(rnd() * 4);
+		for (let i = 0; i < n; i++) {
+			const kind: PropKind = rnd() < 0.55 ? 'crate' : 'canister';
+			put(kind, s + range(rnd, -2.5, 2.5), SIDEWALK - range(rnd, 0.8, 2), {
+				yaw: rnd() * Math.PI,
+				size: range(rnd, 0.8, 1.3),
+				height: kind === 'crate' ? 1.4 : 1.3,
+				color: Math.floor(rnd() * PALETTE.length)
+			});
+		}
+	}
+	if (rnd() < 0.25) put('bench', range(rnd, from + 5, to - 5), SIDEWALK - 1, { height: 1 });
+}
+
+/** Abandoned cars along one street, stopped where their drivers left them. */
+function cars(rnd: Rnd, props: Prop[], s: Street) {
+	const lanes = s.width - s.median;
+	const half = s.median / 2;
+	const len = s.to - s.from;
+	const n = Math.floor((len / 70) * range(rnd, 0.5, 1.3));
+	for (let i = 0; i < n; i++) {
+		const along = range(rnd, s.from + 20, s.to - 20);
+		const side = rnd() < 0.5 ? -1 : 1;
+		const offset = side * (half + range(rnd, 2, lanes / 2 - 2.5));
+		const heading = (side > 0 ? 0 : Math.PI) + range(rnd, -0.45, 0.45);
+		props.push({
+			kind: 'car',
+			x: s.axis === 'x' ? along : s.at + offset,
+			z: s.axis === 'x' ? s.at + offset : along,
+			y: 0,
+			yaw: (s.axis === 'x' ? Math.PI / 2 : 0) + heading,
+			size: 1,
+			height: 1.6,
+			color: Math.floor(rnd() * PALETTE.length)
+		});
+	}
+}
+
+export function cityLayout(seed: number): CityLayout {
+	const rnd = seeded(seed);
+	const blockEnd = CITY.x1 - CITY.esplanade;
+	// Along x: the long blocks; across: shorter ones, and the boulevard nearest the middle.
+	const zLines = streetLines(rnd, CITY.z0, CITY.z1, 70, 120, () => (rnd() < 0.3 ? AVENUE : STREET));
+	const mid = zLines
+		.slice(1, -1)
+		.reduce((best, l) => (Math.abs(l.at) < Math.abs(best.at) ? l : best), zLines[1]!);
+	mid.width = BOULEVARD;
+	const xLines = streetLines(rnd, CITY.x0, blockEnd, 90, 170, () =>
+		rnd() < 0.25 ? AVENUE : STREET
+	);
+	const streets: Street[] = [
+		...zLines.map((l) => ({
+			axis: 'x' as const,
+			at: l.at,
+			width: l.width,
+			median: l === mid ? MEDIAN : 0,
+			from: CITY.x0,
+			to: blockEnd
+		})),
+		...xLines.map((l) => ({
+			axis: 'z' as const,
+			at: l.at,
+			width: l.width,
+			median: 0,
+			from: CITY.z0,
+			to: CITY.z1
+		}))
+	];
+
+	const buildings: Building[] = [];
+	const open: Open[] = [];
+	const props: Prop[] = [];
+	const signs: Sign[] = [];
+	for (let i = 0; i + 1 < xLines.length; i++) {
+		for (let j = 0; j + 1 < zLines.length; j++) {
+			const block: Rect = {
+				x0: xLines[i]!.at + xLines[i]!.width / 2,
+				x1: xLines[i + 1]!.at - xLines[i + 1]!.width / 2,
+				z0: zLines[j]!.at + zLines[j]!.width / 2,
+				z1: zLines[j + 1]!.at - zLines[j + 1]!.width / 2
+			};
+			// Sidewalk dressing on all four sides.
+			const leafy = rnd() < 0.45;
+			frontage(rnd, props, 'x', block.x0, block.x1, block.z0, -1, leafy);
+			frontage(rnd, props, 'x', block.x0, block.x1, block.z1, 1, leafy);
+			frontage(rnd, props, 'z', block.z0, block.z1, block.x0, -1, false);
+			frontage(rnd, props, 'z', block.z0, block.z1, block.x1, 1, false);
+			const ground = inset(block, SIDEWALK);
+			const kind = rnd();
+			if (kind < 0.06) {
+				open.push({ ...ground, kind: 'park' });
+				for (let t = 0; t < 14; t++) {
+					props.push({
+						kind: 'tree',
+						x: range(rnd, ground.x0 + 4, ground.x1 - 4),
+						z: range(rnd, ground.z0 + 4, ground.z1 - 4),
+						y: 0,
+						yaw: rnd() * 6.28,
+						size: range(rnd, 0.9, 1.5),
+						height: 13,
+						color: 10
+					});
+				}
+				continue;
+			}
+			if (kind < 0.09) {
+				open.push({ ...ground, kind: 'plaza' });
+				for (let t = 0; t < 6; t++) {
+					props.push({
+						kind: 'planter',
+						x: range(rnd, ground.x0 + 5, ground.x1 - 5),
+						z: range(rnd, ground.z0 + 5, ground.z1 - 5),
+						y: 0,
+						yaw: 0,
+						size: range(rnd, 1, 1.6),
+						height: 9,
+						color: 2
+					});
+				}
+				continue;
+			}
+			// Lots: split along x, then across z when the block is deep.
+			const deep = ground.z1 - ground.z0 > 64;
+			const rows: [number, number][] = deep
+				? split(rnd, ground.z0, ground.z1, 26, (ground.z1 - ground.z0) / 2)
+				: [[ground.z0, ground.z1]];
+			for (const [z0, z1] of rows) {
+				for (const [x0, x1] of split(rnd, ground.x0, ground.x1, 20, range(rnd, 28, 55))) {
+					const lot = { x0, x1, z0, z1 };
+					const b = building(rnd, lot, true);
+					buildings.push(b);
+					roofProps(rnd, b, props);
+					if (b.parts[0]!.shops) shopSigns(rnd, b, ground, signs);
+				}
+			}
+		}
+	}
+	// Every street gets its abandoned cars; the boulevard's median its trees.
+	for (const s of streets) {
+		cars(rnd, props, s);
+		if (s.median > 0) {
+			for (let x = s.from + 8; x < s.to - 8; x += 14) {
+				props.push({
+					kind: 'tree',
+					x,
+					z: s.at,
+					y: 0,
+					yaw: rnd() * 6.28,
+					size: range(rnd, 0.9, 1.2),
+					height: 10,
+					color: 10
+				});
+			}
+		}
+	}
+	// The esplanade by the window: planters and benches to stand and watch from.
+	for (let z = CITY.z0 + 40; z < CITY.z1 - 40; z += 46) {
+		props.push({
+			kind: 'planter',
+			x: blockEnd + 40,
+			z,
+			y: 0,
+			yaw: 0,
+			size: 1.3,
+			height: 9,
+			color: 2
+		});
+		props.push({
+			kind: 'bench',
+			x: CITY.x1 - 18,
+			z: z + 20,
+			y: 0,
+			yaw: Math.PI / 2,
+			size: 1,
+			height: 1,
+			color: 9
+		});
+		props.push({
+			kind: 'lamp',
+			x: CITY.x1 - 10,
+			z: z + 8,
+			y: 0,
+			yaw: Math.PI / 2,
+			size: 1,
+			height: 7.5,
+			color: 9
+		});
+	}
+	// The White Dragon (Canon.md): Minmei's family restaurant, on the boulevard.
+	const onBoulevard = signs
+		.map((s, i) => ({ s, i }))
+		.filter(({ s }) => Math.abs(Math.abs(s.z - mid.at) - mid.width / 2 - SIDEWALK) < 2);
+	const dragon = onBoulevard.length ? onBoulevard[Math.floor(onBoulevard.length * 0.4)]!.i : 0;
+	if (signs[dragon]) signs[dragon] = { ...signs[dragon], label: WHITE_DRAGON, style: 0 };
+
+	return {
+		seed,
+		streets,
+		buildings,
+		open,
+		props,
+		bridges: bridges(rnd, buildings, streets),
+		signs,
+		windowWall: windowWall()
+	};
+}
+
+/** A sign over the shopfronts on each side of the lot that faces a street. */
+function shopSigns(rnd: Rnd, b: Building, ground: Rect, signs: Sign[]) {
+	const base = b.parts[0]!;
+	const sides: { yaw: number; x: number; z: number; span: number }[] = [];
+	const cx = (base.x0 + base.x1) / 2;
+	const cz = (base.z0 + base.z1) / 2;
+	if (base.z0 <= ground.z0 + 0.01)
+		sides.push({ yaw: Math.PI, x: cx, z: base.z0, span: base.x1 - base.x0 });
+	if (base.z1 >= ground.z1 - 0.01)
+		sides.push({ yaw: 0, x: cx, z: base.z1, span: base.x1 - base.x0 });
+	if (base.x0 <= ground.x0 + 0.01)
+		sides.push({ yaw: -Math.PI / 2, x: base.x0, z: cz, span: base.z1 - base.z0 });
+	if (base.x1 >= ground.x1 - 0.01)
+		sides.push({ yaw: Math.PI / 2, x: base.x1, z: cz, span: base.z1 - base.z0 });
+	for (const s of sides) {
+		if (rnd() < 0.3) continue;
+		const width = Math.min(s.span * range(rnd, 0.4, 0.7), 22);
+		const shift = range(rnd, -0.25, 0.25) * (s.span - width);
+		const ax = Math.cos(s.yaw);
+		const az = -Math.sin(s.yaw);
+		signs.push({
+			x: s.x + ax * shift,
+			z: s.z + az * shift,
+			y: range(rnd, 4.6, 5.4),
+			yaw: s.yaw,
+			width,
+			height: range(rnd, 1.6, 2.6),
+			label: pick(rnd, SIGN_LABELS),
+			style: 1 + Math.floor(rnd() * (SIGN_STYLES - 1))
+		});
+	}
+}
+
+/** Walkways across the narrower streets, where two buildings face each other tall enough. */
+function bridges(rnd: Rnd, buildings: readonly Building[], streets: readonly Street[]): Bridge[] {
+	const out: Bridge[] = [];
+	const minHeight = 24;
+	for (const s of streets) {
+		if (s.median > 0 || s.width > AVENUE) continue;
+		const edgeA = s.at - s.width / 2 - SIDEWALK;
+		const edgeB = s.at + s.width / 2 + SIDEWALK;
+		const lo = s.axis === 'x' ? 'z1' : 'x1';
+		const hi = s.axis === 'x' ? 'z0' : 'x0';
+		const a0 = s.axis === 'x' ? 'x0' : 'z0';
+		const a1 = s.axis === 'x' ? 'x1' : 'z1';
+		const sideA = buildings.filter((b) => Math.abs(b.parts[0]![lo] - edgeA) < 0.01);
+		const sideB = buildings.filter((b) => Math.abs(b.parts[0]![hi] - edgeB) < 0.01);
+		for (const a of sideA) {
+			if (rnd() > 0.2) continue;
+			const pa = a.parts[0]!;
+			const b = sideB.find(
+				(c) => Math.min(c.parts[0]![a1], pa[a1]) - Math.max(c.parts[0]![a0], pa[a0]) > 10
+			);
+			if (!b || b.parts[0]!.y1 < minHeight || pa.y1 < minHeight) continue;
+			const pb = b.parts[0]!;
+			const mid = (Math.max(pa[a0], pb[a0]) + Math.min(pa[a1], pb[a1])) / 2;
+			const y = storeys(range(rnd, 16, Math.min(pa.y1, pb.y1, 32) - 3));
+			const half = 3;
+			out.push(
+				s.axis === 'x'
+					? { axis: 'z', x0: mid - half, x1: mid + half, z0: pa.z1, z1: pb.z0, y }
+					: { axis: 'x', x0: pa.x1, x1: pb.x0, z0: mid - half, z1: mid + half, y }
+			);
+		}
+	}
+	return out;
+}
+
+function windowWall(): WindowWall {
+	const columns: number[] = [];
+	for (let z = CITY.z0 + 70; z < CITY.z1 - 20; z += 70) columns.push(z);
+	const rows: number[] = [];
+	for (let y = 90; y < CITY.ceiling - 20; y += 85) rows.push(y);
+	return { x: CITY.x1, sill: 14, columns, rows };
+}

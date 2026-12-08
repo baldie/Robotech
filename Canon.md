@@ -351,6 +351,34 @@ particular episode.
 The Earth texture is Solar System Scope's real-world map (CREDITS.md). Canon
 gives no reason Earth's geography would differ in 2010-2011.
 
+### Macross City inside the SDF-1
+
+What the city shell (#216, `src/core/city/`, `?biome=city`) rests on.
+
+- **Macross City was rebuilt inside the SDF-1.** The civilians of Macross
+  Island, carried off by the space fold, rebuilt their city in the ship's
+  hold: streets, shops and homes under the hull's ceiling. Source:
+  robotech.com's Roboverse entry,
+  <https://robotech.com/roboverse/term/macross-city>, and the stills in
+  `Reference/city-exteriors/`. [solid]
+- **The look:** pastel and cream blocks of the early-1980s futurist kind,
+  wide grey streets with painted arrows, trees in planters, raised walkways,
+  and the ship's girders where the sky would be. Source: the stills in
+  `Reference/city-exteriors/`. [solid]
+- **The White Dragon** is the Chinese restaurant Lynn Minmei's aunt and
+  uncle run in Macross City. In *Macross* it is the Nyan-Nyan.
+  - The reopening is episode 5, "Transformation". robotech.com's synopsis
+    (<https://robotech.com/roboverse/episode/transformation>, "EP 5") reads:
+    "Reunited with her aunt and uncle at their restaurant, Lynn Minmei
+    persuades them to reopen." [solid] (Checked 2026-12-08 after a review
+    remembered it as episodes 6-8.)
+  - That page does not name the restaurant. The name comes from the Macross
+    wiki's Nyan-Nyan article, which gives White Dragon as the Robotech
+    equivalent. [unverified] against a Robotech-side source.
+  - The game hangs one "WHITE DRAGON" sign on the boulevard.
+- **The March 2011 assault badly damages it** (see Timeline above). The
+  game's city is shown intact and evacuated in a rush, before the damage.
+
 ## Established for this game
 
 Invented material that is now fixed — once something ships in the game, later
@@ -360,3 +388,10 @@ agents must treat it as settled rather than reinventing it.
   the opening view, intact, before the Rain of Death (see Timeline above). How
   high the orbit is (how large Earth looks) is a taste call on #153's decision
   card, not canon.
+- **Macross City's size and layout (#216).** Canon gives no dimensions for
+  the city or the hold. The game's hold is 2.4 km by 1.4 km with the ceiling
+  440 m up (inside the 5x ship of Decisions/0014), a seeded street grid
+  around one planted boulevard, and one end of the hold a window wall onto
+  space, through which the battle shows. Street props are scaled to the
+  mecha: streets at least two Guardians (11.3 m) wide, walkways high enough
+  for one beneath. The shop names other than the White Dragon are invented.

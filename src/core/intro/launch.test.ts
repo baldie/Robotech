@@ -307,4 +307,10 @@ describe('introEnabled', () => {
 		expect(introEnabled('?stars=dense&intro=0')).toBe(false);
 		expect(introEnabled('?intro=off')).toBe(false);
 	});
+
+	it('has no intro in the city biome (#216): the fighter starts inside', () => {
+		expect(introEnabled('?biome=city')).toBe(false);
+		expect(introEnabled('?biome=City&intro=1')).toBe(false);
+		expect(introEnabled('?biome=space')).toBe(true);
+	});
 });

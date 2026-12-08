@@ -1,0 +1,72 @@
+import type { RunRules } from '../run';
+import type { Box } from '../collision/proxy';
+import { sdf1Proxies, sdf1SealedProxies } from '../collision/sdf1';
+import { pickGear } from '../gear/gear';
+import { pickAutopilot } from '../mission/autopilot';
+import { defaultMissionTuning, pickMissionStart } from '../mission/sequencer';
+
+/**
+ * Which biome a page opens in. `?biome=city` (#216) drops the fighter into
+ * Macross City in today's flight model, to fly over and look at; everything
+ * else is the space run a friend's link opens. The arrival that will join
+ * them is #215. Its own small module: main.ts reads it on every boot, and the
+ * city itself (layout, collision, rendering) loads only when asked for.
+ */
+export type Biome = 'space' | 'city';
+
+export function pickBiome(search: string): Biome {
+	const value = new URLSearchParams(search).get('biome')?.trim().toLowerCase();
+	return value === 'city' ? 'city' : 'space';
+}
+
+/**
+ * The city's seed: `?cityseed=<n>` pins one, for a screenshot or a bug report;
+ * otherwise `fallback` (each visit a new city).
+ */
+export function pickCitySeed(search: string, fallback: () => number): number {
+	const value = new URLSearchParams(search).get('cityseed')?.trim();
+	const n = value ? Number(value) : NaN;
+	return Number.isInteger(n) ? n : fallback();
+}
+
+/**
+ * The mission rules for a biome. The city has no mission yet: it stays in
+ * free flight for good, and `?mission=entry` and `?autopilot=on` (#200),
+ * which aim at the SDF-1's breach, are ignored there; an entry-phase run in
+ * the city could never end.
+ */
+export function missionRules(
+	biome: Biome,
+	search: string
+): Pick<RunRules, 'mission' | 'autopilot' | 'missionStart'> {
+	if (biome === 'city') {
+		return {
+			mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+			autopilot: null,
+			missionStart: 'free-flight'
+		};
+	}
+	return {
+		mission: { ...defaultMissionTuning },
+		autopilot: pickAutopilot(search),
+		missionStart: pickMissionStart(search)
+	};
+}
+
+/**
+ * The landing gear's rules (#229): what it measures height over. In space,
+ * the SDF-1's hull as the run collides with it; in the city (`cityBoxes`),
+ * the city's own boxes, so it comes down over streets and roofs and never
+ * over the hidden ship. Null with `?gear=off`.
+ */
+export function gearRules(
+	search: string,
+	cityBoxes: readonly Box[] | null
+): NonNullable<RunRules['gear']> | null {
+	const tuning = pickGear(search);
+	if (!tuning) return null;
+	const ground = cityBoxes
+		? { sealed: cityBoxes, open: cityBoxes }
+		: { sealed: sdf1SealedProxies, open: sdf1Proxies };
+	return { tuning, ground };
+}

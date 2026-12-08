@@ -22,7 +22,8 @@ import {
 	type RunRules
 } from './core/run';
 import { createFlightInput } from './render/devices/flightInput';
-import { isPhone } from './render/devices/phone';
+import { isLowPower, isPhone } from './render/devices/phone';
+import { gearRules, missionRules, pickBiome } from './core/city/pick';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { createShieldBubble } from './render/shield';
@@ -33,8 +34,6 @@ import { createEngineAudio } from './ui/engineAudio';
 import { intruderVoice, pickRolloff } from './core/audio/intruder';
 import { turnRate } from './core/audio/ambience';
 import { createReadySignal } from './ui/ready';
-import { defaultMissionTuning, pickMissionStart } from './core/mission/sequencer';
-import { pickAutopilot } from './core/mission/autopilot';
 import { SDF1_BREACH } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
 import { holdLine, holdOutside, type Hold } from './core/camera/hold';
@@ -46,7 +45,7 @@ import { mountHandover } from './ui/hud/handover';
 import { createPadReplay } from './ui/hud/replay';
 import { introCamera, introEnabled, pickIntroTuning } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
-import { gearPose, pickGear } from './core/gear/gear';
+import { gearPose } from './core/gear/gear';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
@@ -84,6 +83,9 @@ const input = createFlightInput(canvas, {
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
+// ?biome=city (#216) flies the fighter inside Macross City instead: no intro,
+// no mission, the city's own collision. The default is the space run.
+const biome = pickBiome(location.search);
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(location.search);
 const engineSound = createEngineAudio(location.search);
@@ -127,40 +129,46 @@ try {
 } catch (error) {
 	failLoad(NO_WEBGL, error);
 }
-const game = await createScene(engine, overlay?.progress).catch((error: unknown) =>
+const game = await createScene(engine, overlay?.progress, { biome }).catch((error: unknown) =>
 	failLoad('Flight models could not load. Reload to retry.', error)
 );
+const grazeTuning = { ...defaultGrazeTuning };
+// The city's code is its own chunk, fetched only here (render/city/biome.ts).
+const city =
+	biome === 'city'
+		? await import('./render/city/biome')
+				.then(({ loadCityBiome }) =>
+					loadCityBiome(game.scene, location.search, { lowPower: isLowPower(), graze: grazeTuning })
+				)
+				.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
+		: null;
 loading.remove();
 overlay?.ready();
-const grazeTuning = { ...defaultGrazeTuning };
 const rules: RunRules = {
 	fly: createArcadeModel(flightTuning),
-	hull: {
-		sealed: createGraze(sdf1SealedProxies, grazeTuning),
-		open: createGraze(sdf1Proxies, grazeTuning)
-	},
+	hull: city
+		? { sealed: city.graze, open: city.graze }
+		: {
+				sealed: createGraze(sdf1SealedProxies, grazeTuning),
+				open: createGraze(sdf1Proxies, grazeTuning)
+			},
 	flight: flightTuning,
 	graze: grazeTuning,
-	mission: { ...defaultMissionTuning },
 	// ?run=<metres> moves the start along the Prometheus deck (#93).
 	intro: intro ? pickIntroTuning(location.search) : null,
 	// ?at=breach starts ?intro=0 in front of the breach, to look at the hull (#144).
-	spawn: pickSpawn(location.search),
-	// ?autopilot=on: the handoff into the hull and the doors behind it (#200).
-	autopilot: pickAutopilot(location.search),
-	// ?mission=entry starts with the breach open, to fly the way in without the chase.
-	missionStart: pickMissionStart(location.search),
-	// The landing gear comes and goes on its own (#229); ?gear=off leaves it as modelled.
-	gear: (() => {
-		const tuning = pickGear(location.search);
-		return tuning && { tuning, ground: { sealed: sdf1SealedProxies, open: sdf1Proxies } };
-	})()
+	spawn: city ? city.spawn : pickSpawn(location.search),
+	// The mission, ?autopilot=on (#200) and ?mission=entry; the city has none (pick.ts).
+	...missionRules(biome, location.search),
+	// The landing gear comes and goes on its own (#229), over the city's boxes in
+	// the city; ?gear=off leaves it as modelled.
+	gear: gearRules(location.search, city ? city.proxies : null)
 };
 const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,
 	intent: () => input.sampleStep(STEP_MS)
 };
-const graze = createGrazeFeedback(game.scene, sdf1Proxies, grazeTuning);
+const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);
 const shield = shieldStyle
 	? createShieldBubble(game.scene, { ...defaultShieldTuning }, grazeTuning.radius, shieldStyle)
 	: null;

@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest';
+import { defaultMissionTuning } from '../mission/sequencer';
+import { box } from '../collision/proxy';
+import { sdf1Proxies, sdf1SealedProxies } from '../collision/sdf1';
+import { heightAbove } from '../gear/gear';
+import { gearRules, missionRules } from './pick';
+
+describe('missionRules', () => {
+	it('passes the space run its debug starts', () => {
+		const rules = missionRules('space', '?mission=entry&autopilot=on');
+		expect(rules.missionStart).toBe('entry');
+		expect(rules.autopilot).not.toBeNull();
+		expect(rules.mission).toEqual(defaultMissionTuning);
+	});
+
+	it('keeps the city in free flight forever, whatever the URL asks', () => {
+		const rules = missionRules('city', '?mission=entry&autopilot=on');
+		expect(rules.missionStart).toBe('free-flight');
+		expect(rules.autopilot).toBeNull();
+		expect(rules.mission.freeFlightSeconds).toBe(Infinity);
+	});
+});
+
+describe('gearRules', () => {
+	const ground = [box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 })];
+
+	it('measures the space run over the SDF-1', () => {
+		const rules = gearRules('?', null)!;
+		expect(rules.ground.sealed).toBe(sdf1SealedProxies);
+		expect(rules.ground.open).toBe(sdf1Proxies);
+	});
+
+	it('measures the city over its own boxes, so the gear drops over streets and roofs', () => {
+		const rules = gearRules('?', ground)!;
+		expect(rules.ground.sealed).toBe(ground);
+		expect(rules.ground.open).toBe(ground);
+		expect(heightAbove(rules.ground.sealed, { x: 10, y: 20, z: 10 })).toBeCloseTo(20, 6);
+	});
+
+	it('is off with ?gear=off, either way', () => {
+		expect(gearRules('?gear=off', ground)).toBeNull();
+		expect(gearRules('?gear=off', null)).toBeNull();
+	});
+});

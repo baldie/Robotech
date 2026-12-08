@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest';
+import { Geo, P, rgb, type FaceStyle } from './geometry';
+
+const style: FaceStyle = { color: [1, 1, 1], pattern: P.plain };
+
+/**
+ * Every triangle must turn the same way relative to its normal, or culling
+ * eats half the city. The convention: a triangle faces -cross(b - a, c - a).
+ */
+function windingAgrees(g: Geo): string[] {
+	const bad: string[] = [];
+	const at = (i: number) => [g.positions[i * 3]!, g.positions[i * 3 + 1]!, g.positions[i * 3 + 2]!];
+	for (let t = 0; t < g.indices.length; t += 3) {
+		const [a, b, c] = [g.indices[t]!, g.indices[t + 1]!, g.indices[t + 2]!];
+		const pa = at(a),
+			pb = at(b),
+			pc = at(c);
+		const u = [pb[0]! - pa[0]!, pb[1]! - pa[1]!, pb[2]! - pa[2]!];
+		const v = [pc[0]! - pa[0]!, pc[1]! - pa[1]!, pc[2]! - pa[2]!];
+		const facing = [
+			-(u[1]! * v[2]! - u[2]! * v[1]!),
+			-(u[2]! * v[0]! - u[0]! * v[2]!),
+			-(u[0]! * v[1]! - u[1]! * v[0]!)
+		];
+		const n = [0, 1, 2].map(
+			(k) => g.normals[a * 3 + k]! + g.normals[b * 3 + k]! + g.normals[c * 3 + k]!
+		);
+		if (facing[0]! * n[0]! + facing[1]! * n[1]! + facing[2]! * n[2]! <= 0) bad.push(`tri ${t / 3}`);
+	}
+	return bad;
+}
+
+describe('Geo', () => {
+	it('builds a box of outward faces, five without the bottom', () => {
+		const g = new Geo();
+		g.box(0, 10, 0, 20, 0, 5, style);
+		expect(g.triangleCount).toBe(10);
+		expect(windingAgrees(g)).toEqual([]);
+	});
+
+	it('winds every shape the same way, placed and turned', () => {
+		const g = new Geo();
+		g.place = { x: 30, y: 2, z: -8, yaw: 0.7, size: 1.3 };
+		g.box(-1, 1, 0, 3, -2, 2, style, style, { bottom: true });
+		g.wedge(0, 8, 0, 12, 0, 6, 'x1', 4, style, style);
+		g.cylinder(0, 0, 3, 3, 0, 9, 12, style);
+		g.pyramid(0, 4, 0, 2, 0, 4, style);
+		g.chamfered(0, 20, 0, 30, 0, 14, 3, style, style);
+		g.blob(0, 5, 0, 2, 1.5, style, 1);
+		expect(windingAgrees(g)).toEqual([]);
+	});
+
+	it('gives side walls their size in metres and their height in the world', () => {
+		const g = new Geo();
+		g.box(0, 10, 4, 24, 0, 6, { ...style, shops: true });
+		// First face, -z: 10 wide, 20 tall, standing at y 4.
+		expect(Array.from(g.faces.slice(0, 4))).toEqual([10, 20, P.plain, 1]);
+		expect(g.uv2s[0]).toBe(4);
+		expect(Array.from(g.uvs.slice(0, 8))).toEqual([0, 0, 10, 0, 10, 20, 0, 20]);
+	});
+
+	it('collects into typed arrays, ready to upload without a copy into doubles', () => {
+		const g = new Geo();
+		for (let i = 0; i < 400; i++) g.box(i, i + 1, 0, 1, 0, 1, style);
+		expect(g.positions).toBeInstanceOf(Float32Array);
+		expect(g.indices).toBeInstanceOf(Uint32Array);
+		expect(g.positions.length).toBe(g.vertexCount * 3);
+		expect(g.indices.length).toBe(g.triangleCount * 3);
+		expect(g.positions[g.positions.length - 3]).toBe(399);
+	});
+
+	it('reads hex colours', () => {
+		expect(rgb('#ff8000')).toEqual([1, 128 / 255, 0]);
+	});
+});
