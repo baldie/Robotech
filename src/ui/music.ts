@@ -1,6 +1,7 @@
 import ogg from '../../assets/audio/music/Battle Stations.ogg?url';
 import aac from '../../assets/audio/music/Battle Stations.m4a?url';
 import type { Sfx } from './engineAudio';
+import { loadMute, saveMute } from '../core/audio/mutePrefs';
 
 /**
  * With `onLaunch`, music waits for the intro's launch press instead of trying
@@ -9,8 +10,9 @@ import type { Sfx } from './engineAudio';
  * A gamepad press is not a gesture, so if that play is refused, music falls
  * back to starting on the next click, key or tap, as it does without `onLaunch`.
  *
- * `sfx` (the engine sound, #92) starts on the same gesture and follows the
- * same mute button.
+ * `sfx` (every sound effect) starts on the same gesture. The music and the
+ * sound effects each have their own mute button (#274, #105 B), each kept in
+ * `store`; neither touches the other.
  */
 export interface Music {
 	/** Start the music; call it from inside a user gesture (see above). */
@@ -24,17 +26,26 @@ export interface Music {
 	restart(): void;
 }
 
+type Store = Parameters<typeof loadMute>[0];
+
 export function startMusic(
 	button: HTMLButtonElement,
-	{ onLaunch = false, sfx }: { onLaunch?: boolean; sfx: Sfx }
+	soundButton: HTMLButtonElement,
+	{ onLaunch = false, sfx, store }: { onLaunch?: boolean; sfx: Sfx; store?: Store }
 ): Music {
+	const mutes = loadMute(store);
 	const music = new Audio();
+	music.muted = mutes.music;
+	sfx.setMuted(mutes.sound);
+	const soundLabel = () => (mutes.sound ? 'Unmute sound' : 'Mute sound');
+	const musicLabel = () => (mutes.music ? 'Unmute music' : 'Mute music');
+	soundButton.textContent = soundLabel();
+	button.textContent = musicLabel();
 	music.src = music.canPlayType('audio/ogg; codecs="vorbis"') ? ogg : aac;
 	music.loop = true;
 	const unlock = new AbortController();
 	let resuming = false;
 	let musicBroken = false;
-	let sfxMuted = false;
 	function resumeOnInput() {
 		if (resuming) return;
 		resuming = true;
@@ -51,7 +62,7 @@ export function startMusic(
 		void music.play().then(
 			() => {
 				unlock.abort();
-				button.textContent = music.muted ? 'Unmute sound' : 'Mute sound';
+				button.textContent = musicLabel();
 			},
 			(error: unknown) => {
 				if (error instanceof DOMException && error.name === 'NotAllowedError') {
@@ -59,10 +70,10 @@ export function startMusic(
 					resumeOnInput();
 				} else {
 					unlock.abort();
-					// The music is gone but the engine still plays: the button
-					// stays its mute (#102 review).
+					// The music is gone; the sound effects still play on their own button.
 					musicBroken = true;
-					button.textContent = sfxMuted ? 'Unmute sound' : 'Mute sound';
+					button.textContent = 'Music unavailable';
+					button.disabled = true;
 				}
 			}
 		);
@@ -72,19 +83,21 @@ export function startMusic(
 	}
 	if (!onLaunch) resumeOnInput();
 	button.addEventListener('click', () => {
-		if (musicBroken) {
-			sfxMuted = !sfxMuted;
-			sfx.setMuted(sfxMuted);
-			button.textContent = sfxMuted ? 'Unmute sound' : 'Mute sound';
-			return;
-		}
+		if (musicBroken) return;
 		if (music.paused) {
 			play();
 			return;
 		}
-		music.muted = !music.muted;
-		sfx.setMuted(music.muted);
-		button.textContent = music.muted ? 'Unmute sound' : 'Mute sound';
+		mutes.music = !mutes.music;
+		music.muted = mutes.music;
+		button.textContent = musicLabel();
+		saveMute(store, mutes);
+	});
+	soundButton.addEventListener('click', () => {
+		mutes.sound = !mutes.sound;
+		sfx.setMuted(mutes.sound);
+		soundButton.textContent = soundLabel();
+		saveMute(store, mutes);
 	});
 	if (!onLaunch) play();
 	function restart() {

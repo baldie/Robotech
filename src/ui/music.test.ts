@@ -41,6 +41,8 @@ function fakeButton() {
 /** Sound effects nobody listens to, for the tests about the music alone. */
 const quiet = { resume() {}, setMuted() {} };
 
+const sound = () => fakeButton() as unknown as HTMLButtonElement;
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe('startMusic', () => {
@@ -57,7 +59,7 @@ describe('startMusic', () => {
 
 	it('by default tries at once, then retries on the next click until it plays', async () => {
 		const button = fakeButton();
-		startMusic(button as unknown as HTMLButtonElement, { sfx: quiet });
+		startMusic(button as unknown as HTMLButtonElement, sound(), { sfx: quiet });
 		await settle();
 		const audio = FakeAudio.instances[0]!;
 		expect(audio.plays).toBe(1);
@@ -66,7 +68,7 @@ describe('startMusic', () => {
 		win.dispatchEvent(new Event('click'));
 		await settle();
 		expect(audio.plays).toBe(2);
-		expect(button.textContent).toBe('Mute sound');
+		expect(button.textContent).toBe('Mute music');
 		win.dispatchEvent(new Event('keydown'));
 		expect(audio.plays).toBe(2);
 	});
@@ -79,20 +81,20 @@ describe('startMusic', () => {
 			FakeAudio.instances = [];
 			FakeAudio.allow = false;
 			const button = fakeButton();
-			startMusic(button as unknown as HTMLButtonElement, { sfx: quiet });
+			startMusic(button as unknown as HTMLButtonElement, sound(), { sfx: quiet });
 			await settle();
 			const audio = FakeAudio.instances[0]!;
 			FakeAudio.allow = true;
 			win.dispatchEvent(new Event(lift));
 			await settle();
 			expect(audio.plays, lift).toBe(2);
-			expect(button.textContent, lift).toBe('Mute sound');
+			expect(button.textContent, lift).toBe('Mute music');
 		}
 	});
 
 	it('on launch, waits for the launch press: no autoplay and no click listener before it', async () => {
 		const button = fakeButton();
-		startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx: quiet });
+		startMusic(button as unknown as HTMLButtonElement, sound(), { onLaunch: true, sfx: quiet });
 		win.dispatchEvent(new Event('click'));
 		win.dispatchEvent(new Event('keydown'));
 		await settle();
@@ -101,7 +103,7 @@ describe('startMusic', () => {
 
 	it('on launch, a press that was no gesture (a gamepad) leaves a resume on the next click or key', async () => {
 		const button = fakeButton();
-		const { play } = startMusic(button as unknown as HTMLButtonElement, {
+		const { play } = startMusic(button as unknown as HTMLButtonElement, sound(), {
 			onLaunch: true,
 			sfx: quiet
 		});
@@ -114,57 +116,119 @@ describe('startMusic', () => {
 		win.dispatchEvent(new Event('keydown'));
 		await settle();
 		expect(audio.plays).toBe(2);
-		expect(button.textContent).toBe('Mute sound');
+		expect(button.textContent).toBe('Mute music');
 		// One-shot: once it plays, later input leaves it alone.
 		win.dispatchEvent(new Event('click'));
 		await settle();
 		expect(audio.plays).toBe(2);
 	});
-	it('starts and mutes the sound effects with the music: one gesture, one mute button', async () => {
+	it('starts the sound effects on the launch press; the Sound button mutes them, not the music', async () => {
+		const button = fakeButton();
+		const soundButton = fakeButton();
+		const calls: string[] = [];
+		const sfx = {
+			resume: () => calls.push('resume'),
+			setMuted: (muted: boolean) => calls.push(muted ? 'mute' : 'unmute')
+		};
+		const { play } = startMusic(
+			button as unknown as HTMLButtonElement,
+			soundButton as unknown as HTMLButtonElement,
+			{ onLaunch: true, sfx }
+		);
+		expect(calls).toEqual(['unmute']);
+		FakeAudio.allow = true;
+		play();
+		await settle();
+		soundButton.dispatchEvent(new Event('click'));
+		expect(soundButton.textContent).toBe('Unmute sound');
+		expect(FakeAudio.instances[0]!.muted).toBe(false);
+		expect(button.textContent).toBe('Mute music');
+		soundButton.dispatchEvent(new Event('click'));
+		expect(calls).toEqual(['unmute', 'resume', 'mute', 'unmute']);
+	});
+
+	it('the Music button mutes the music and leaves the sound effects alone', async () => {
 		const button = fakeButton();
 		const calls: string[] = [];
 		const sfx = {
 			resume: () => calls.push('resume'),
 			setMuted: (muted: boolean) => calls.push(muted ? 'mute' : 'unmute')
 		};
-		const { play } = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx });
-		expect(calls).toEqual([]);
+		const { play } = startMusic(button as unknown as HTMLButtonElement, sound(), {
+			onLaunch: true,
+			sfx
+		});
 		FakeAudio.allow = true;
 		play();
 		await settle();
-		expect(calls).toEqual(['resume']);
 		button.dispatchEvent(new Event('click'));
-		button.dispatchEvent(new Event('click'));
-		expect(calls).toEqual(['resume', 'mute', 'unmute']);
+		expect(FakeAudio.instances[0]!.muted).toBe(true);
+		expect(calls).toEqual(['unmute', 'resume']);
 	});
 
-	it('keeps the button working for the sound effects when the music file fails (#102 review)', async () => {
+	it('keeps both mutes and restores them on the next visit', async () => {
+		const data = new Map<string, string>();
+		const store = {
+			getItem: (k: string) => data.get(k) ?? null,
+			setItem: (k: string, v: string) => void data.set(k, v)
+		};
 		const button = fakeButton();
+		const soundButton = fakeButton();
+		const { play } = startMusic(
+			button as unknown as HTMLButtonElement,
+			soundButton as unknown as HTMLButtonElement,
+			{ onLaunch: true, sfx: quiet, store }
+		);
+		FakeAudio.allow = true;
+		play();
+		await settle();
+		button.dispatchEvent(new Event('click'));
+		soundButton.dispatchEvent(new Event('click'));
+
+		const calls: string[] = [];
+		const again = fakeButton();
+		const againSound = fakeButton();
+		startMusic(again as unknown as HTMLButtonElement, againSound as unknown as HTMLButtonElement, {
+			onLaunch: true,
+			sfx: { resume() {}, setMuted: (m: boolean) => calls.push(m ? 'mute' : 'unmute') },
+			store
+		});
+		expect(FakeAudio.instances[1]!.muted).toBe(true);
+		expect(again.textContent).toBe('Unmute music');
+		expect(againSound.textContent).toBe('Unmute sound');
+		expect(calls).toEqual(['mute']);
+	});
+
+	it('when the music file fails, the Music button gives up and the Sound button still works (#102 review)', async () => {
+		const button = fakeButton();
+		const soundButton = fakeButton();
 		const calls: string[] = [];
 		const sfx = {
 			resume: () => calls.push('resume'),
 			setMuted: (muted: boolean) => calls.push(muted ? 'mute' : 'unmute')
 		};
 		FakeAudio.broken = true;
-		const { play } = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx });
+		const { play } = startMusic(
+			button as unknown as HTMLButtonElement,
+			soundButton as unknown as HTMLButtonElement,
+			{ onLaunch: true, sfx }
+		);
 		play();
 		await settle();
-		expect(button.disabled).toBe(false);
-		expect(button.textContent).toBe('Mute sound');
-		const plays = FakeAudio.instances[0]!.plays;
-		button.dispatchEvent(new Event('click'));
-		expect(calls).toEqual(['resume', 'mute']);
-		expect(button.textContent).toBe('Unmute sound');
-		button.dispatchEvent(new Event('click'));
-		expect(calls).toEqual(['resume', 'mute', 'unmute']);
-		expect(FakeAudio.instances[0]!.plays).toBe(plays);
+		expect(button.disabled).toBe(true);
+		soundButton.dispatchEvent(new Event('click'));
+		expect(calls).toEqual(['unmute', 'resume', 'mute']);
+		expect(soundButton.textContent).toBe('Unmute sound');
 	});
 
 	describe('restart (#181)', () => {
 		/** A started run with the music some way in. */
 		async function playing(sfx: Sfx = quiet) {
 			const button = fakeButton();
-			const music = startMusic(button as unknown as HTMLButtonElement, { onLaunch: true, sfx });
+			const music = startMusic(button as unknown as HTMLButtonElement, sound(), {
+				onLaunch: true,
+				sfx
+			});
 			const audio = FakeAudio.instances[0]!;
 			FakeAudio.allow = true;
 			music.play();
@@ -193,7 +257,7 @@ describe('startMusic', () => {
 			music.restart();
 			expect(audio.currentTime).toBe(0);
 			expect(audio.muted).toBe(true);
-			expect(button.textContent).toBe('Unmute sound');
+			expect(button.textContent).toBe('Unmute music');
 			// The engine's context, suspended in a hidden tab, is left to engineAudio.
 			expect(calls).toEqual([]);
 		});
@@ -210,7 +274,7 @@ describe('startMusic', () => {
 
 		it('before the music could play, rewinds and leaves the start to the next gesture', async () => {
 			const button = fakeButton();
-			const music = startMusic(button as unknown as HTMLButtonElement, {
+			const music = startMusic(button as unknown as HTMLButtonElement, sound(), {
 				onLaunch: true,
 				sfx: quiet
 			});
@@ -230,7 +294,7 @@ describe('startMusic', () => {
 
 		it('a restart while play() is still pending still starts from the beginning', async () => {
 			const button = fakeButton();
-			const music = startMusic(button as unknown as HTMLButtonElement, {
+			const music = startMusic(button as unknown as HTMLButtonElement, sound(), {
 				onLaunch: true,
 				sfx: quiet
 			});
@@ -247,7 +311,7 @@ describe('startMusic', () => {
 		it('does nothing when the music file failed', async () => {
 			const button = fakeButton();
 			FakeAudio.broken = true;
-			const music = startMusic(button as unknown as HTMLButtonElement, {
+			const music = startMusic(button as unknown as HTMLButtonElement, sound(), {
 				onLaunch: true,
 				sfx: quiet
 			});
@@ -256,7 +320,7 @@ describe('startMusic', () => {
 			const plays = FakeAudio.instances[0]!.plays;
 			expect(() => music.restart()).not.toThrow();
 			expect(FakeAudio.instances[0]!.plays).toBe(plays);
-			expect(button.textContent).toBe('Mute sound');
+			expect(button.textContent).toBe('Music unavailable');
 		});
 	});
 });
