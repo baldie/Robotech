@@ -87,14 +87,21 @@ export interface Part extends Rect {
 	readonly color: number;
 	/** Shop fronts along the bottom storey. */
 	readonly shops: boolean;
+	/**
+	 * Cylinder only: turned half a side and widened so four of its sixteen sides
+	 * lie flat on its rect's edges, where a street door can open (#243 lobbies).
+	 */
+	readonly flush?: boolean;
 	/** Chamfer only: how much is cut off each corner. */
 	readonly chamfer?: number;
 	/** Wedge only: the side whose top edge drops, and by how much. */
 	readonly slope?: { readonly side: 'x0' | 'x1' | 'z0' | 'z1'; readonly drop: number };
 }
 
-export type Archetype = 'block' | 'stepped' | 'podium' | 'round' | 'wedge' | 'chamfer';
-export type Roof = 'plant' | 'garden' | 'glass' | 'pad' | 'bare';
+/** `lobby` (#243): a round glass lobby on a street corner, a block standing over it. */
+export type Archetype = 'block' | 'stepped' | 'podium' | 'round' | 'wedge' | 'chamfer' | 'lobby';
+/** `pad`: a helipad, its ring and "H" painted on. `dome`: a dome on a low drum. */
+export type Roof = 'plant' | 'garden' | 'glass' | 'pad' | 'dome' | 'bare';
 
 export interface Building {
 	readonly lot: Rect;
@@ -120,7 +127,14 @@ export type PropKind =
 	| 'skylight'
 	| 'mast'
 	| 'vent'
-	| 'shrub';
+	| 'shrub'
+	/** A traffic light on a street corner, its arm out over the road. */
+	| 'signal'
+	/** The show's long low sedan, and a van: the cars that are not the wedge. */
+	| 'sedan'
+	| 'van'
+	/** A roof dome on its drum; `size` is its radius in metres. */
+	| 'dome';
 
 export interface Prop {
 	readonly kind: PropKind;
@@ -156,6 +170,59 @@ export interface Sign {
 	readonly label: string;
 	/** Index into SIGN_COLOURS. */
 	readonly style: number;
+	/** A billboard on legs on a roof's street edge, not a board on a shopfront. */
+	readonly roof?: boolean;
+}
+
+/** A straight piece of the elevated highway's deck: its centre, heading and length. */
+export interface DeckSpan {
+	readonly x: number;
+	readonly z: number;
+	/** The heading of its length about +y, radians (0 = +z, like a prop's yaw). */
+	readonly yaw: number;
+	readonly length: number;
+}
+
+/**
+ * The elevated highway (#243): out of the hold's far wall along one street,
+ * round a curve over a corner block, then across the city to a long wall.
+ */
+export interface Highway {
+	readonly width: number;
+	/** The deck's top. */
+	readonly y: number;
+	/** The deck's thickness: its underside is `y - depth`. */
+	readonly depth: number;
+	readonly spans: readonly DeckSpan[];
+	/** Where its columns stand. */
+	readonly pylons: readonly { readonly x: number; readonly z: number }[];
+}
+
+/** An overhead signal gantry across the boulevard (#243): the beam's footprint, its height and its posts. */
+export interface Gantry extends Rect {
+	readonly y0: number;
+	readonly y1: number;
+	/** z of each upright: one on each sidewalk, one on the median. */
+	readonly posts: readonly number[];
+	/** Which way along x its signal heads face: toward the traffic coming at them. */
+	readonly facing: 1 | -1;
+}
+
+/** A striped awning over a shopfront (#243), in the frame of the wall it hangs from. */
+export interface Awning {
+	readonly x: number;
+	readonly z: number;
+	/** Outward from the wall, like a sign's. */
+	readonly yaw: number;
+	readonly width: number;
+	/** How far it reaches out over the sidewalk. */
+	readonly depth: number;
+	/** Its top edge, against the wall. */
+	readonly y: number;
+	/** How far its front edge hangs below `y`. */
+	readonly drop: number;
+	/** Index into the awning colours (render/city/build). */
+	readonly style: number;
 }
 
 export interface WindowWall {
@@ -182,6 +249,10 @@ export interface CityLayout {
 	readonly bridges: readonly Bridge[];
 	readonly signs: readonly Sign[];
 	readonly windowWall: WindowWall;
+	/** Null only if no street suits it, which the grid's sizes make rare. */
+	readonly highway: Highway | null;
+	readonly gantries: readonly Gantry[];
+	readonly awnings: readonly Awning[];
 }
 
 /**
@@ -229,6 +300,19 @@ export const SIGN_LABELS = [
 ] as const;
 export const WHITE_DRAGON = 'WHITE DRAGON';
 export const SIGN_STYLES = 6;
+/** Rooftop billboards: invented names, no real brands, no show logos. */
+export const ROOF_LABELS = [
+	'ORBIT',
+	'STARLIGHT',
+	'SKYWAY',
+	'COMET',
+	'METEOR',
+	'HOTEL',
+	'CINEMA'
+] as const;
+export const AWNING_STYLES = 5;
+/** The glass of a corner lobby: the mint of the reference still's (PALETTE index). */
+const LOBBY_GLASS = 4;
 
 type Rnd = () => number;
 
@@ -296,7 +380,7 @@ function partOf(
 	y1: number,
 	facade: Facade,
 	color: number,
-	extra: Partial<Pick<Part, 'shape' | 'shops' | 'slope' | 'chamfer'>> = {}
+	extra: Partial<Pick<Part, 'shape' | 'shops' | 'slope' | 'chamfer' | 'flush'>> = {}
 ): Part {
 	return {
 		x0: r.x0,
@@ -310,7 +394,8 @@ function partOf(
 		shape: extra.shape ?? 'box',
 		shops: extra.shops ?? false,
 		...(extra.slope ? { slope: extra.slope } : {}),
-		...(extra.chamfer ? { chamfer: extra.chamfer } : {})
+		...(extra.chamfer ? { chamfer: extra.chamfer } : {}),
+		...(extra.flush ? { flush: true } : {})
 	};
 }
 
@@ -327,7 +412,7 @@ const FACADES: readonly Facade[] = [
 	'curtain'
 ];
 
-function building(rnd: Rnd, lot: Rect, onStreet: boolean): Building {
+function building(rnd: Rnd, lot: Rect, onStreet: boolean, corner = false): Building {
 	const w = lot.x1 - lot.x0;
 	const d = lot.z1 - lot.z0;
 	const cx = (lot.x0 + lot.x1) / 2;
@@ -341,7 +426,14 @@ function building(rnd: Rnd, lot: Rect, onStreet: boolean): Building {
 	let archetype: Archetype;
 	const roll = rnd();
 	const square = Math.min(w, d) / Math.max(w, d);
-	if (roll < 0.1 && square > 0.7 && Math.min(w, d) >= 22 && h <= 100) {
+	if (corner && rnd() < 0.12 && square > 0.75 && Math.min(w, d) >= 20 && h <= 100) {
+		// The round glass lobby of city_street_3.jpg: two storeys of glass drum on
+		// the corner, the block standing over it and overhanging its curve.
+		archetype = 'lobby';
+		const glass = CITY.floor * 2;
+		parts.push(partOf(lot, 0, glass, 'curtain', LOBBY_GLASS, { shape: 'cylinder', flush: true }));
+		parts.push(partOf(lot, glass, Math.max(h, glass + 12), facade, color));
+	} else if (roll < 0.1 && square > 0.7 && Math.min(w, d) >= 22 && h <= 100) {
 		archetype = 'round';
 		const base = Math.min(h, storeys(range(rnd, 8, 16)));
 		parts.push(partOf(lot, 0, base, 'plain', accent, { shops }));
@@ -402,18 +494,22 @@ function building(rnd: Rnd, lot: Rect, onStreet: boolean): Building {
 	const roof: Roof = sloped
 		? 'bare'
 		: archetype === 'round'
-			? roofRoll < 0.5
+			? roofRoll < 0.4
 				? 'pad'
-				: 'plant'
-			: roofRoll < 0.5
+				: roofRoll < 0.75
+					? 'dome'
+					: 'plant'
+			: roofRoll < 0.44
 				? 'plant'
-				: roofRoll < 0.68
+				: roofRoll < 0.6
 					? 'glass'
-					: roofRoll < 0.82
+					: roofRoll < 0.74
 						? 'garden'
-						: roofRoll < 0.9
+						: roofRoll < 0.82
 							? 'pad'
-							: 'bare';
+							: roofRoll < 0.9
+								? 'dome'
+								: 'bare';
 	const rimmed = !sloped && archetype !== 'round' && parts.at(-1)!.shape !== 'chamfer';
 	return { lot, archetype, roof, parts, parapet: rimmed && rnd() < 0.55 };
 }
@@ -462,6 +558,23 @@ function roofProps(rnd: Rnd, b: Building, props: Prop[]) {
 			const n = Math.min(8, 1 + Math.floor(area / 200));
 			for (let i = 0; i < n; i++) add('shrub', range(rnd, 0.8, 1.5), 3, 10);
 			add('ac', 1, 2.4, 8);
+			break;
+		}
+		case 'dome': {
+			// A dome on a low drum, in the middle: sized in metres, like the skylight.
+			const r = Math.min(Math.min(w, d) * range(rnd, 0.28, 0.4), 16, (room - 1.5) / 0.75);
+			if (r < 3) break;
+			props.push({
+				kind: 'dome',
+				x: (top.x0 + top.x1) / 2,
+				z: (top.z0 + top.z1) / 2,
+				y,
+				yaw,
+				size: r,
+				height: 1.5 + r * 0.75,
+				color: (top.color + 3) % PALETTE.length
+			});
+			if (rnd() < 0.5) add('ac', 1, 2.4, 8);
 			break;
 		}
 		case 'pad':
@@ -536,14 +649,16 @@ function cars(rnd: Rnd, props: Prop[], s: Street) {
 		const side = rnd() < 0.5 ? -1 : 1;
 		const offset = side * (half + range(rnd, 2, lanes / 2 - 2.5));
 		const heading = (side > 0 ? 0 : Math.PI) + range(rnd, -0.45, 0.45);
+		const shape = rnd();
+		const kind: PropKind = shape < 0.6 ? 'car' : shape < 0.85 ? 'sedan' : 'van';
 		props.push({
-			kind: 'car',
+			kind,
 			x: s.axis === 'x' ? along : s.at + offset,
 			z: s.axis === 'x' ? s.at + offset : along,
 			y: 0,
 			yaw: (s.axis === 'x' ? Math.PI / 2 : 0) + heading,
 			size: 1,
-			height: 1.6,
+			height: kind === 'van' ? 2.5 : kind === 'sedan' ? 1.3 : 1.6,
 			color: Math.floor(rnd() * PALETTE.length)
 		});
 	}
@@ -579,11 +694,14 @@ export function cityLayout(seed: number): CityLayout {
 			to: CITY.z1
 		}))
 	];
+	const road = highway(rnd, zLines, xLines, mid);
+	const underDeck = (r: Rect) => !!road && road.spans.some((s) => hitsSpan(s, road.width + 6, r));
 
 	const buildings: Building[] = [];
 	const open: Open[] = [];
 	const props: Prop[] = [];
 	const signs: Sign[] = [];
+	const awnings: Awning[] = [];
 	for (let i = 0; i + 1 < xLines.length; i++) {
 		for (let j = 0; j + 1 < zLines.length; j++) {
 			const block: Rect = {
@@ -640,10 +758,16 @@ export function cityLayout(seed: number): CityLayout {
 			for (const [z0, z1] of rows) {
 				for (const [x0, x1] of split(rnd, ground.x0, ground.x1, 20, range(rnd, 28, 55))) {
 					const lot = { x0, x1, z0, z1 };
-					const b = building(rnd, lot, true);
+					// The highway's curve sweeps over a corner block: nothing builds under it.
+					if (underDeck(lot)) continue;
+					const corner =
+						(x0 <= ground.x0 + 0.01 || x1 >= ground.x1 - 0.01) &&
+						(z0 <= ground.z0 + 0.01 || z1 >= ground.z1 - 0.01);
+					const b = building(rnd, lot, true, corner);
 					buildings.push(b);
 					roofProps(rnd, b, props);
-					if (b.parts[0]!.shops) shopSigns(rnd, b, ground, signs);
+					if (b.parts[0]!.shops) shopSigns(rnd, b, ground, signs, awnings);
+					if (rnd() < 0.12) roofSign(rnd, b, ground, signs);
 				}
 			}
 		}
@@ -702,24 +826,194 @@ export function cityLayout(seed: number): CityLayout {
 	// The White Dragon (Canon.md): Minmei's family restaurant, on the boulevard.
 	const onBoulevard = signs
 		.map((s, i) => ({ s, i }))
-		.filter(({ s }) => Math.abs(Math.abs(s.z - mid.at) - mid.width / 2 - SIDEWALK) < 2);
+		.filter(({ s }) => !s.roof && Math.abs(Math.abs(s.z - mid.at) - mid.width / 2 - SIDEWALK) < 2);
 	const dragon = onBoulevard.length ? onBoulevard[Math.floor(onBoulevard.length * 0.4)]!.i : 0;
 	if (signs[dragon]) signs[dragon] = { ...signs[dragon], label: WHITE_DRAGON, style: 0 };
 
+	signals(zLines, xLines, props);
+	const gantries = signalGantries(
+		streets,
+		streets.find((s) => s.median > 0)!
+	).filter((g) => !underDeck(g));
+	// Clear the highway's columns of street clutter, and its deck of walkways.
+	const clear = (p: Prop) =>
+		p.y > 0 || !road || road.pylons.every((y) => Math.hypot(p.x - y.x, p.z - y.z) > 5);
 	return {
 		seed,
 		streets,
 		buildings,
 		open,
-		props,
-		bridges: bridges(rnd, buildings, streets),
+		props: props.filter(clear),
+		bridges: bridges(rnd, buildings, streets).filter((b) => !underDeck(b)),
 		signs,
-		windowWall: windowWall()
+		windowWall: windowWall(),
+		highway: road,
+		gantries,
+		awnings
 	};
 }
 
+const HIGHWAY = { width: 14, y: 27, depth: 2.4, radius: 70, piece: 48, pylonStep: 46 } as const;
+
+/** Does a deck span, `width` wide, overlap an upright rectangle (seen from above)? */
+export function hitsSpan(s: DeckSpan, width: number, r: Rect): boolean {
+	const ax = Math.sin(s.yaw),
+		az = Math.cos(s.yaw);
+	const l = s.length / 2,
+		w = width / 2;
+	const corners: [number, number][] = [
+		[s.x + ax * l + az * w, s.z + az * l - ax * w],
+		[s.x + ax * l - az * w, s.z + az * l + ax * w],
+		[s.x - ax * l - az * w, s.z - az * l + ax * w],
+		[s.x - ax * l + az * w, s.z - az * l - ax * w]
+	];
+	const rect: [number, number][] = [
+		[r.x0, r.z0],
+		[r.x1, r.z0],
+		[r.x1, r.z1],
+		[r.x0, r.z1]
+	];
+	// Separating axes: the rectangle's two, then the span's two.
+	for (const [nx, nz] of [
+		[1, 0],
+		[0, 1],
+		[ax, az],
+		[az, -ax]
+	] as const) {
+		const p = corners.map(([x, z]) => x * nx + z * nz);
+		const q = rect.map(([x, z]) => x * nx + z * nz);
+		if (Math.max(...p) <= Math.min(...q) || Math.max(...q) <= Math.min(...p)) return false;
+	}
+	return true;
+}
+
+/**
+ * The elevated highway of inside_sdf_1_11_large.jpg (#243): in through the
+ * hold's -x wall over one street, a curve over the corner block where it meets
+ * a cross street, then down that street over the boulevard to the far long
+ * wall. Its deck clears a fighter flying the street at 16 m and a Guardian.
+ */
+function highway(
+	rnd: Rnd,
+	along: readonly { at: number; width: number }[],
+	across: readonly { at: number; width: number }[],
+	mid: { at: number }
+): Highway | null {
+	const { width, radius: R, piece, pylonStep } = HIGHWAY;
+	const posts = pilasters();
+	const runs = along.slice(1, -1).filter((l) => l !== mid && Math.abs(l.at - mid.at) > 100);
+	const turns = across
+		.slice(2, -2)
+		.filter(
+			(l) =>
+				l.at - R > CITY.x0 + 250 &&
+				posts.every((x) => Math.abs(x - l.at) > PILASTER.half + width / 2 + 4)
+		);
+	if (!runs.length || !turns.length) return null;
+	const S = pick(rnd, runs);
+	const T = pick(rnd, turns);
+	// Toward the boulevard and over it, to the long wall beyond.
+	const dir = S.at < mid.at ? 1 : -1;
+	const spans: DeckSpan[] = [];
+	const pylons: { x: number; z: number }[] = [];
+	const inRoad = (
+		x: number,
+		z: number,
+		lines: readonly { at: number; width: number }[],
+		axis: 'x' | 'z'
+	) => lines.some((l) => Math.abs((axis === 'x' ? x : z) - l.at) < l.width / 2 + 4);
+	const straight = (ax: number, az: number, bx: number, bz: number) => {
+		const len = Math.hypot(bx - ax, bz - az);
+		const n = Math.max(1, Math.ceil(len / piece));
+		const yaw = Math.atan2(bx - ax, bz - az);
+		for (let i = 0; i < n; i++) {
+			const t = (i + 0.5) / n;
+			spans.push({ x: ax + (bx - ax) * t, z: az + (bz - az) * t, yaw, length: len / n });
+		}
+		// Columns down the street's crown, never in a crossing, clear of the walls.
+		for (let d = 30; d < len - 20; d += pylonStep) {
+			const x = ax + ((bx - ax) * d) / len;
+			const z = az + ((bz - az) * d) / len;
+			const crossing = ax === bx ? inRoad(x, z, along, 'z') : inRoad(x, z, across, 'x');
+			if (!crossing) pylons.push({ x, z });
+		}
+	};
+	straight(CITY.x0, S.at, T.at - R, S.at);
+	// The curve: about a centre on the corner block, from heading +x to heading along z.
+	const cx = T.at - R,
+		cz = S.at + dir * R;
+	const n = 9;
+	const step = Math.PI / 2 / n;
+	const chord = 2 * (R + width / 2) * Math.sin(step / 2) + 0.4;
+	for (let i = 0; i < n; i++) {
+		const t = (i + 0.5) * step;
+		const x = cx + R * Math.sin(t),
+			z = cz - dir * R * Math.cos(t);
+		spans.push({ x, z, yaw: Math.atan2(Math.cos(t), dir * Math.sin(t)), length: chord });
+		if (i % 3 === 1) pylons.push({ x, z });
+	}
+	straight(T.at, cz, T.at, dir > 0 ? CITY.z1 : CITY.z0);
+	return { width, y: HIGHWAY.y, depth: HIGHWAY.depth, spans, pylons };
+}
+
+const GANTRY = { y0: 24, y1: 25.4, half: 0.6, back: 10, out: 2.5 } as const;
+
+/**
+ * Signal gantries over the boulevard (city_street_3.jpg has one in frame), one
+ * at every crossing. At the mecha's scale the streets are twice
+ * a real one's, and so is the beam: a Guardian walks under it, and so does a
+ * fighter flying the street at 16 m.
+ */
+function signalGantries(streets: readonly Street[], b: Street): Gantry[] {
+	const out: Gantry[] = [];
+	const z0 = b.at - b.width / 2 - GANTRY.out,
+		z1 = b.at + b.width / 2 + GANTRY.out;
+	streets
+		.filter((s) => s.axis === 'z')
+		.forEach((c, i) => {
+			// One a crossing, on alternate sides: two would roof the boulevard over.
+			const side = i % 2 ? 1 : -1;
+			const x = c.at + side * (c.width / 2 + GANTRY.back);
+			if (x < b.from + 20 || x > b.to - 5) return;
+			out.push({
+				x0: x - GANTRY.half,
+				x1: x + GANTRY.half,
+				z0,
+				z1,
+				y0: GANTRY.y0,
+				y1: GANTRY.y1,
+				posts: [z0 + GANTRY.half, b.at, z1 - GANTRY.half],
+				facing: side
+			});
+		});
+	return out;
+}
+
+/** Traffic lights on two opposite corners of every crossing inside the perimeter. */
+function signals(
+	along: readonly { at: number; width: number }[],
+	across: readonly { at: number; width: number }[],
+	props: Prop[]
+) {
+	for (const a of along.slice(1, -1))
+		for (const c of across.slice(1, -1))
+			for (const s of [-1, 1]) {
+				props.push({
+					kind: 'signal',
+					x: c.at + s * (c.width / 2 + 1.2),
+					z: a.at + s * (a.width / 2 + 1.2),
+					y: 0,
+					// The arm reaches out over the street along x.
+					yaw: s > 0 ? Math.PI : 0,
+					size: 1,
+					height: 6.5,
+					color: 9
+				});
+			}
+}
+
 /** A sign over the shopfronts on each side of the lot that faces a street. */
-function shopSigns(rnd: Rnd, b: Building, ground: Rect, signs: Sign[]) {
+function shopSigns(rnd: Rnd, b: Building, ground: Rect, signs: Sign[], awnings: Awning[]) {
 	const base = b.parts[0]!;
 	const sides: { yaw: number; x: number; z: number; span: number }[] = [];
 	const cx = (base.x0 + base.x1) / 2;
@@ -733,6 +1027,21 @@ function shopSigns(rnd: Rnd, b: Building, ground: Rect, signs: Sign[]) {
 	if (base.x1 >= ground.x1 - 0.01)
 		sides.push({ yaw: Math.PI / 2, x: base.x1, z: cz, span: base.z1 - base.z0 });
 	for (const s of sides) {
+		// A striped awning over the shop windows, now and then (inside_sdf_1_4_large.jpg).
+		if (rnd() < 0.22) {
+			const width = Math.min(s.span * range(rnd, 0.35, 0.6), 16);
+			const shift = range(rnd, -0.3, 0.3) * (s.span - width);
+			awnings.push({
+				x: s.x + Math.cos(s.yaw) * shift,
+				z: s.z - Math.sin(s.yaw) * shift,
+				yaw: s.yaw,
+				width,
+				depth: range(rnd, 1.8, 2.8),
+				y: 4.2,
+				drop: 0.9,
+				style: Math.floor(rnd() * AWNING_STYLES)
+			});
+		}
 		if (rnd() < 0.3) continue;
 		const width = Math.min(s.span * range(rnd, 0.4, 0.7), 22);
 		const shift = range(rnd, -0.25, 0.25) * (s.span - width);
@@ -750,6 +1059,45 @@ function shopSigns(rnd: Rnd, b: Building, ground: Rect, signs: Sign[]) {
 		});
 	}
 }
+
+/** A billboard on legs at a flat roof's street edge, facing the street. */
+function roofSign(rnd: Rnd, b: Building, ground: Rect, signs: Sign[]) {
+	const top = b.parts.at(-1)!;
+	if (top.shape !== 'box' || b.roof === 'pad' || b.roof === 'glass') return;
+	const base = b.parts[0]!;
+	const sides: { yaw: number; x: number; z: number; span: number }[] = [];
+	const cx = (top.x0 + top.x1) / 2,
+		cz = (top.z0 + top.z1) / 2;
+	const back = 1.5;
+	if (base.z0 <= ground.z0 + 0.01)
+		sides.push({ yaw: Math.PI, x: cx, z: top.z0 + back, span: top.x1 - top.x0 });
+	if (base.z1 >= ground.z1 - 0.01)
+		sides.push({ yaw: 0, x: cx, z: top.z1 - back, span: top.x1 - top.x0 });
+	if (base.x0 <= ground.x0 + 0.01)
+		sides.push({ yaw: -Math.PI / 2, x: top.x0 + back, z: cz, span: top.z1 - top.z0 });
+	if (base.x1 >= ground.x1 - 0.01)
+		sides.push({ yaw: Math.PI / 2, x: top.x1 - back, z: cz, span: top.z1 - top.z0 });
+	if (!sides.length) return;
+	const s = pick(rnd, sides);
+	const width = Math.min(s.span * range(rnd, 0.5, 0.75), 20);
+	const height = width * 0.28;
+	const y = top.y1 + 2.5;
+	if (width < 8 || y + height > MAX_TOP) return;
+	// Back from the edge, its lettering on the street side: the board's front faces out.
+	signs.push({
+		x: s.x - Math.sin(s.yaw) * SIGN_BACK,
+		z: s.z - Math.cos(s.yaw) * SIGN_BACK,
+		y,
+		yaw: s.yaw,
+		width,
+		height,
+		label: pick(rnd, ROOF_LABELS),
+		style: 1 + Math.floor(rnd() * (SIGN_STYLES - 1)),
+		roof: true
+	});
+}
+/** How far a roof sign's board stands in from where it is measured. */
+const SIGN_BACK = 0.5;
 
 /** Walkways across the narrower streets, where two buildings face each other tall enough. */
 function bridges(rnd: Rnd, buildings: readonly Building[], streets: readonly Street[]): Bridge[] {

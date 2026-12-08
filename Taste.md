@@ -66,6 +66,7 @@ still get cards.
   *Rule (agent inference):* take the middle rung that looks undamaged and fits the budget; do not chase triangles past it.
 - **[#42](https://github.com/baldie/Robotech/issues/42) Hero VF-1 detail: A, keep today's level (147k triangles).** Matched the recommendation. No note. (Before the lock Action; title from the card body.)
   *Rule (agent inference):* detail nobody can see in flight is not worth frame time on a friend's device.
+- *Guess, not yet seen by David* (#243, Macross City round two). One elevated highway per city: a 14 m deck, its top at 27 m (a fighter flying the street at 16 m and a Guardian both pass under), in through the hold's far wall over a side street, a 70 m curve over a cleared corner block, then across the boulevard to a long wall, on T-headed pylons about every 46 m. Signal gantries over the boulevard, one on each approach to every crossing, the beam at 24 m: about twice a real one, as the streets are. Corner lobbies on about one square corner lot in eight: a two-storey 16-sided glass drum with the block standing over it. Roofs: domes on about a third of round towers and one roof in twelve otherwise, an "H" in every helipad ring, and billboards on legs on about one roof in eight (invented names only). Cars: six wedges in ten, a long low sedan in four, a van in six of the rest. All in `src/core/city/layout.ts`.
 
 ## ui
 
@@ -102,6 +103,7 @@ still get cards.
   *Rule (agent inference):* the war is present but never steals the eye from the target. (#205 later added debris and missiles within this restraint.)
 - **[#58](https://github.com/baldie/Robotech/issues/58) Space backdrop: B, Stars with nebula band.** Matched the recommendation. No note.
   *Rule (agent inference):* the sky should read as a place, but stay dark enough that the hull wins.
+- *Guess, not yet seen by David* (#243). Awnings striped canvas white against teal (the reference still's), red, blue, ochre or violet, with a plain valance and a darker underside; every traffic light held on red, lit, the amber and green dark (a city stopped in a rush); the highway a pale blue-grey concrete (`inside_sdf_1_11_large.jpg`); domes in a palette pastel three steps from their building's. All in `src/render/city/build.ts`.
 
 ## audio
 

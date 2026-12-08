@@ -15,7 +15,13 @@ import { Color3, Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { CITY, SIGN_LABELS, WHITE_DRAGON, type CityLayout } from '../../core/city/layout';
+import {
+	CITY,
+	ROOF_LABELS,
+	SIGN_LABELS,
+	WHITE_DRAGON,
+	type CityLayout
+} from '../../core/city/layout';
 import { WORLD_GROUP } from '../groups';
 import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
 import { Geo, rgb } from './geometry';
@@ -179,7 +185,7 @@ const ATLAS_W = 1024;
 const ATLAS_H = 512;
 const CELL_W = 256;
 const CELL_H = 64;
-const LABELS: readonly string[] = [...SIGN_LABELS, WHITE_DRAGON];
+const LABELS: readonly string[] = [...new Set([...SIGN_LABELS, WHITE_DRAGON, ...ROOF_LABELS])];
 
 function signAtlas(scene: Scene): DynamicTexture {
 	const texture = new DynamicTexture(
