@@ -281,6 +281,18 @@ nav button:focus-visible::before,
 #settings [role='switch']:focus-visible b {
 	color: #000;
 }
+/* An Experimental choice (#255) always names its option: lit. */
+#experiments button:not([role='switch']) b {
+	font-weight: var(--ui-weight);
+	color: var(--ui-amber);
+}
+#experiments button:not([role='switch']):focus-visible b {
+	color: #000;
+}
+/* Reload to apply (#255): shows only while a change waits, lit to be seen. */
+#settings #experiments-reload:not(:focus-visible) {
+	color: var(--ui-amber);
+}
 #settings .settings-about {
 	font-size: var(--ui-step--1);
 	color: var(--ui-phos-dim);
