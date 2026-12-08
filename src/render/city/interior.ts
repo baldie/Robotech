@@ -9,6 +9,7 @@
 // away, so a window cut here looks straight out at the street.
 import {
 	SKIN,
+	SLAB,
 	minusRect,
 	type Flight,
 	type Interior,
@@ -186,9 +187,10 @@ function flight(g: Geo, f: Flight) {
 	];
 	const top = face(C.tread, P.plain);
 	const front = face(C.riser, P.plain);
-	for (let i = 0; i < f.steps; i++) {
+	// The riser up to the landing is the landing's own edge: drawing it here too would fight it (#311).
+	for (let i = 0; i < f.steps - 1; i++) {
 		const m = i * tread;
-		// The riser up to tread i (the last one up to the landing).
+		// The riser up to tread i.
 		panel(
 			g,
 			point(m, -1),
@@ -206,13 +208,14 @@ function flight(g: Geo, f: Flight) {
 				top
 			);
 	}
-	// The soffit under the flight: one slanted face, down.
+	// The soffit under the flight: one slanted face, down, a slab's depth under
+	// the nosings, so at each end it meets the landing's underside edge to edge.
 	const a = point(0, -1),
 		b = point(0, 1),
 		c = point(run, 1),
 		e = point(run, -1);
-	const y0 = f.y0 - 0.25,
-		y1 = f.y1 - 0.25;
+	const y0 = f.y0 - SLAB,
+		y1 = f.y1 - SLAB;
 	const soffit = face(C.soffit, P.plain);
 	// Turn it to face down: quad's normal is cross(d - a, b - a).
 	const pts: [number, number, number][] = [
@@ -232,7 +235,7 @@ function flight(g: Geo, f: Flight) {
 
 function landing(g: Geo, l: Landing) {
 	const style = face(C.tread, P.plain);
-	g.box(l.x0, l.x1, l.y - 0.2, l.y, l.z0, l.z1, face(C.soffit, P.plain), style, { bottom: true });
+	g.box(l.x0, l.x1, l.y - SLAB, l.y, l.z0, l.z1, face(C.soffit, P.plain), style, { bottom: true });
 }
 
 /** The street door as seen from outside: a leaf in the opening and a lintel over it. */

@@ -31,11 +31,15 @@ export interface InteriorDebug {
 }
 
 /** What a headless check drives, on window. */
+type Vec3 = { x: number; y: number; z: number };
+
 interface DebugHandle {
 	__robotechInterior?: {
 		building: number;
 		floors: number;
 		goto(floor: number, aim: InteriorAim): void;
+		/** Stands the eye at a point looking at another: for capture scripts. */
+		look(eye: Vec3, target: Vec3): void;
 	};
 }
 
@@ -96,6 +100,9 @@ export function startInteriorDebug(
 		floors: inside.floors.length,
 		goto: (k, aim) => {
 			eye = goto(k, aim);
+		},
+		look: (from, to) => {
+			eye = freeEyeLooking(from, to);
 		}
 	};
 

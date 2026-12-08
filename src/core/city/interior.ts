@@ -145,7 +145,7 @@ export interface Stair {
 	readonly levels: readonly number[];
 	/** Two per storey: up to the half landing, then on up. */
 	readonly flights: readonly Flight[];
-	/** Half landings, and landings on storeys with no floor of their own. */
+	/** Half landings, and a landing inside the core's door on every storey above the street, SLAB deep. */
 	readonly landings: readonly Landing[];
 	readonly boxes: readonly Box[];
 }
@@ -903,7 +903,7 @@ const RISERS = 10;
 const LANDING_NEAR = 1.4;
 const INNER = { a: CORE.a - CORE_WALL, b0: CORE.b0 + CORE_WALL, b1: CORE.b1 - CORE_WALL };
 
-function stairOf(frame: Frame, levels: readonly number[], floorLevels: ReadonlySet<number>): Stair {
+function stairOf(frame: Frame, levels: readonly number[]): Stair {
 	const run = TREAD * (RISERS - 1);
 	const foot = INNER.b0 + LANDING_NEAR;
 	const flightW = INNER.a - 0.1;
@@ -951,13 +951,12 @@ function stairOf(frame: Frame, levels: readonly number[], floorLevels: ReadonlyS
 		}
 		const landing = rectToWorld(frame, -INNER.a, INNER.a, foot + run, INNER.b1);
 		landings.push({ ...landing, y: half });
-		boxes.push(rectBox(landing, half - 0.2, half));
-		// A storey with no floor of its own (over a double-height lobby) still lands.
-		if (!floorLevels.has(k + 1)) {
-			const near = rectToWorld(frame, -INNER.a, INNER.a, INNER.b0, foot);
-			landings.push({ ...near, y: y1 });
-			boxes.push(rectBox(near, y1 - 0.2, y1));
-		}
+		boxes.push(rectBox(landing, half - SLAB, half));
+		// Every storey lands inside the core's door, a slab as deep as the floor's: its
+		// edge closes the stair hole's open side, and the flights' soffits run into it (#311).
+		const near = rectToWorld(frame, -INNER.a, INNER.a, INNER.b0, foot);
+		landings.push({ ...near, y: y1 });
+		boxes.push(rectBox(near, y1 - SLAB, y1));
 	}
 	return {
 		core: rectToWorld(frame, -CORE.a, CORE.a, CORE.b0, CORE.b1),
@@ -969,37 +968,144 @@ function stairOf(frame: Frame, levels: readonly number[], floorLevels: ReadonlyS
 	};
 }
 
-/** The core's walls on one floor, the door at the bottom onto the spine, and the wall between the flights. */
-function coreWalls(frame: Frame, y0: number, y1: number): Partition[] {
+/**
+ * The core's walls on one floor, the door at the bottom onto the spine, and
+ * the wall between the flights. Front and back run the core's full width and
+ * the sides stand between them, so each corner is filled once (#311). They
+ * rise from the floor to `top`, the floor above's top where there is one: the
+ * stair hole takes the slab away inside the core, and a wall that stopped at
+ * the ceiling would leave a band open onto the rooms at every storey.
+ */
+function coreWalls(frame: Frame, y0: number, top: number): Partition[] {
 	const w = (a: XZ, b: XZ, gaps: Gap[] = []): Partition => ({
 		kind: 'core',
 		a: toWorld(frame, a),
 		b: toWorld(frame, b),
 		y0,
-		y1,
+		y1: top,
 		thickness: CORE_WALL,
 		gaps
 	});
 	const t = CORE_WALL / 2;
 	const door = 1.2;
-	const front = 2 * (CORE.a - t);
 	return [
 		w(
-			[-CORE.a + t, CORE.b0 + t],
-			[CORE.a - t, CORE.b0 + t],
-			[{ from: front / 2 - door / 2, to: front / 2 + door / 2, top: y0 + INNER_DOOR.height }]
+			[-CORE.a, CORE.b0 + t],
+			[CORE.a, CORE.b0 + t],
+			[{ from: CORE.a - door / 2, to: CORE.a + door / 2, top: y0 + INNER_DOOR.height }]
 		),
-		w([-CORE.a + t, CORE.b1 - t], [CORE.a - t, CORE.b1 - t]),
-		w([-CORE.a + t, CORE.b0 + t], [-CORE.a + t, CORE.b1 - t]),
-		w([CORE.a - t, CORE.b0 + t], [CORE.a - t, CORE.b1 - t]),
+		w([-CORE.a, CORE.b1 - t], [CORE.a, CORE.b1 - t]),
+		w([-CORE.a + t, INNER.b0], [-CORE.a + t, INNER.b1]),
+		w([CORE.a - t, INNER.b0], [CORE.a - t, INNER.b1]),
 		// Between the flights, up the well: the stair's own spine.
 		w([0, INNER.b0 + LANDING_NEAR], [0, INNER.b0 + LANDING_NEAR + TREAD * (RISERS - 1)])
 	];
 }
 
-/** The hole a floor leaves over the flights. */
+/**
+ * Where two inside walls meet, make them meet once (#311). Every plan lays
+ * its walls centre line to centre line, so a wall running into another
+ * poked half its thickness into it, and two walls ending at one corner
+ * overlapped inside it and left a notch outside. Here a wall that ends on
+ * another's side stops at its face (a T), and at a corner (an L) one wall
+ * runs on to the other's outer face while the other stops at its inner one.
+ * Walls run along x or z; a slanted one is left as it is.
+ */
+export function joinWalls(walls: readonly Partition[]): Partition[] {
+	const eps = 1e-6;
+	interface Run {
+		/** 0: along x, 1: along z. */
+		axis: 0 | 1;
+		/** The other coordinate: the centre line. */
+		at: number;
+		lo: number;
+		hi: number;
+		t: number;
+	}
+	const runs: (Run | null)[] = walls.map((w) => {
+		const axis: 0 | 1 | null =
+			Math.abs(w.a[1] - w.b[1]) < eps ? 0 : Math.abs(w.a[0] - w.b[0]) < eps ? 1 : null;
+		if (axis === null) return null;
+		return {
+			axis,
+			at: w.a[axis === 0 ? 1 : 0],
+			lo: Math.min(w.a[axis], w.b[axis]),
+			hi: Math.max(w.a[axis], w.b[axis]),
+			t: w.thickness / 2
+		};
+	});
+	/** Does `w`'s end at `end` (its coordinate along w) stand on `v`'s centre band and within its run? */
+	const endsOn = (w: Run, end: number, v: Run) =>
+		Math.abs(end - v.at) <= v.t + eps && w.at >= v.lo - eps && w.at <= v.hi + eps;
+	/** Does another wall carry wall `i`'s line on from its end at `end`? */
+	const continues = (i: number, end: number) => {
+		const w = runs[i]!;
+		return runs.some(
+			(r, k) =>
+				r &&
+				k !== i &&
+				r.axis === w.axis &&
+				Math.abs(r.at - w.at) < eps &&
+				(Math.abs(r.lo - end) < eps || Math.abs(r.hi - end) < eps)
+		);
+	};
+	// New end positions, along each wall's own axis, by wall: [lo, hi].
+	const ends = runs.map((r) => (r ? [r.lo, r.hi] : null));
+	const set = (i: number, which: 0 | 1, value: number) => {
+		const e = ends[i]!;
+		e[which] = value;
+	};
+	for (let i = 0; i < runs.length; i++)
+		for (let j = 0; j < runs.length; j++) {
+			const w = runs[i],
+				v = runs[j];
+			if (!w || !v || i === j || w.axis === v.axis) continue;
+			if (walls[i]!.y1 <= walls[j]!.y0 || walls[j]!.y1 <= walls[i]!.y0) continue;
+			for (const which of [0, 1] as const) {
+				const end = which ? w.hi : w.lo;
+				if (!endsOn(w, end, v)) continue;
+				// Which way w runs from this end: into the wall's own length.
+				const inward = which ? -1 : 1;
+				const vEnd =
+					Math.abs(v.lo - w.at) <= w.t + eps ? 0 : Math.abs(v.hi - w.at) <= w.t + eps ? 1 : -1;
+				if (vEnd >= 0 && endsOn(v, vEnd ? v.hi : v.lo, w)) {
+					// An L. If either wall goes on past the corner in a wall of its own
+					// line, the other is a T into it; else the wall listed first runs
+					// to the outer face and the other stops at its inner one.
+					const wOn = continues(i, end),
+						vOn = continues(j, vEnd ? v.hi : v.lo);
+					if (wOn && !vOn) continue;
+					if (vOn || i > j) set(i, which, v.at + inward * v.t);
+					else set(i, which, v.at - inward * v.t);
+				} else set(i, which, v.at + inward * v.t);
+			}
+		}
+	return walls.map((w, i) => {
+		const r = runs[i],
+			e = ends[i];
+		if (!r || !e) return w;
+		const axis = r.axis;
+		const aIsLo = w.a[axis] <= w.b[axis];
+		const [na, nb] = aIsLo ? [e[0]!, e[1]!] : [e[1]!, e[0]!];
+		const shift = Math.abs(na - w.a[axis]);
+		const moved = aIsLo ? na - w.a[axis] : w.a[axis] - na;
+		const l = Math.abs(nb - na);
+		const point = (m: number): XZ => (axis === 0 ? [m, r.at] : [r.at, m]);
+		if (shift < eps && Math.abs(nb - w.b[axis]) < eps) return w;
+		return {
+			...w,
+			a: point(na),
+			b: point(nb),
+			gaps: w.gaps
+				.map((g) => ({ ...g, from: g.from - moved, to: g.to - moved }))
+				.filter((g) => g.from >= 0 && g.to <= l)
+		};
+	});
+}
+
+/** The hole a floor leaves inside the core: the flights, and the landing at the door the stair brings. */
 function stairHole(frame: Frame): Rect {
-	return rectToWorld(frame, -INNER.a, INNER.a, INNER.b0 + LANDING_NEAR, INNER.b1);
+	return rectToWorld(frame, -INNER.a, INNER.a, INNER.b0, INNER.b1);
 }
 
 // ---------------------------------------------------------------- collision
@@ -1213,7 +1319,8 @@ export function interiorFor(layout: CityLayout, id: number): Interior {
 			else planHall(ctx);
 		}
 		lastPart = slot.part;
-		walls.push(...coreWalls(frame, slot.y, ceiling));
+		// The core rises to the next floor's top, through the slab the stair hole leaves open.
+		walls.push(...coreWalls(frame, slot.y, slots[i + 1]?.y ?? ceiling));
 		plans.push(plan);
 		const doorSpans = i === 0 ? doors : [];
 		const perimeter = facets.map((f, fi) =>
@@ -1235,7 +1342,7 @@ export function interiorFor(layout: CityLayout, id: number): Interior {
 			floorHole: i > 0 ? stairHole(frame) : null,
 			ceilingHole: null,
 			perimeter,
-			walls,
+			walls: joinWalls(walls),
 			columns,
 			lights: lightsFor(frame, room, walls)
 		});
@@ -1250,8 +1357,7 @@ export function interiorFor(layout: CityLayout, id: number): Interior {
 		const roof = !next || next.part !== f.part;
 		return { ...f, boxes: floorBoxes(f, roof) };
 	});
-	const floorLevels = new Set(floors.map((f) => f.level));
-	const stair = stairOf(frame, levels, floorLevels);
+	const stair = stairOf(frame, levels);
 
 	const groundFacets = facetsByPart[floors[0]!.part]!;
 	const streetDoors: StreetDoor[] = doors.map((d) => {
