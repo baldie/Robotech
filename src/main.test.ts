@@ -188,3 +188,10 @@ describe('the arrival in the city (#215)', () => {
 		expect(leave).toMatch(/rules = spaceRules;[\s\S]*game\.showSpace\(true\)/);
 	});
 });
+
+describe('the arrival handover has no words (#187 verdict B, #253)', () => {
+	it('powers the HUD up without calling "You have control" after the descent', () => {
+		const loop = source.slice(source.indexOf('runRenderLoop'));
+		expect(loop).toMatch(/if \(!step\.run\.arrival\) handover\.handedOver\(\);/);
+	});
+});

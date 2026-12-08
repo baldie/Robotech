@@ -330,10 +330,11 @@ engine.runRenderLoop(() => {
 		if (catapultFired(run, step.run)) engineSound.catapult();
 		if (doorsShut(run, step.run)) engineSound.doors();
 		// Control is the player's now: tilt's neutral is how they hold the device
-		// (#182), and the HUD calls it (#180).
+		// (#182), and the HUD calls it (#180). The arrival's handover has no
+		// words, David's #187 verdict B: its HUD powers up on its own (data-intro).
 		if (controlHandedOver(run, step.run)) {
 			input.recentre();
-			handover.handedOver();
+			if (!step.run.arrival) handover.handedOver();
 		}
 		run = step.run;
 		if (step.contact) {
