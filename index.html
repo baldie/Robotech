@@ -55,7 +55,19 @@
 					}
 				}
 				var city = biome.trim().toLowerCase() === 'city';
-				if (!city && raw !== '0' && raw !== 'off' && raw !== 'false') return;
+				// "Reload to apply" (#290) leaves a one-shot flag; main.ts consumes it.
+				var once = false;
+				try {
+					once = sessionStorage.getItem('robotech.skipIntro') === '1';
+				} catch (error) {}
+				if (
+					!city &&
+					!(once && !query.has('intro')) &&
+					raw !== '0' &&
+					raw !== 'off' &&
+					raw !== 'false'
+				)
+					return;
 				document.body.removeAttribute('data-intro');
 				var title = document.getElementById('intro');
 				if (title) title.remove();

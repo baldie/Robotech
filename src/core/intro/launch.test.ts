@@ -11,7 +11,12 @@ import {
 	createIntro,
 	defaultIntroTuning,
 	introCamera,
+	SKIP_INTRO_KEY,
+	consumeSkipIntroOnce,
 	introEnabled,
+	markSkipIntroOnce,
+	skipIntroOnce,
+	withSkipIntro,
 	pickIntroTuning,
 	releaseX,
 	stepIntro,
@@ -312,5 +317,57 @@ describe('introEnabled', () => {
 		expect(introEnabled('?biome=city')).toBe(false);
 		expect(introEnabled('?biome=City&intro=1')).toBe(false);
 		expect(introEnabled('?biome=space')).toBe(true);
+	});
+});
+
+describe('the skip-once flag (#290)', () => {
+	const memory = () => {
+		const data = new Map<string, string>();
+		return {
+			getItem: (k: string) => data.get(k) ?? null,
+			setItem: (k: string, v: string) => void data.set(k, v),
+			removeItem: (k: string) => void data.delete(k),
+			data
+		};
+	};
+	const blocked = {
+		getItem: () => {
+			throw new Error('SecurityError');
+		},
+		setItem: () => {
+			throw new Error('SecurityError');
+		},
+		removeItem: () => {
+			throw new Error('SecurityError');
+		}
+	};
+
+	it('is consumed once: the next plain boot shows the title', () => {
+		const store = memory();
+		markSkipIntroOnce(store);
+		expect(store.data.get(SKIP_INTRO_KEY)).toBe('1');
+		expect(skipIntroOnce(store)).toBe(true);
+		expect(consumeSkipIntroOnce(store)).toBe(true);
+		expect(consumeSkipIntroOnce(store)).toBe(false);
+	});
+
+	it('is not set on a first visit', () => {
+		expect(consumeSkipIntroOnce(memory())).toBe(false);
+		expect(consumeSkipIntroOnce(null)).toBe(false);
+	});
+
+	it('falls back to the title when storage is blocked', () => {
+		expect(() => markSkipIntroOnce(blocked)).not.toThrow();
+		expect(skipIntroOnce(blocked)).toBe(false);
+		expect(consumeSkipIntroOnce(blocked)).toBe(false);
+		expect(() => markSkipIntroOnce(null)).not.toThrow();
+	});
+
+	it('reads as ?intro=0 once consumed, and leaves the link alone otherwise', () => {
+		expect(introEnabled(withSkipIntro('', true))).toBe(false);
+		expect(withSkipIntro('?stars=dense', true)).toBe('?stars=dense&intro=0');
+		expect(withSkipIntro('?intro=1', true)).toBe('?intro=1');
+		expect(withSkipIntro('?stars=dense', false)).toBe('?stars=dense');
+		expect(introEnabled(withSkipIntro('', false))).toBe(true);
 	});
 });

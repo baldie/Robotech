@@ -12,7 +12,7 @@ import {
 import type { TouchScheme } from '../../core/input/touch';
 import { createMenuController, createMenuFocus, type MenuVia } from './controller';
 import { stepExperiment, type Experiment, type StoredExperiments } from '../../core/experiments';
-import { experimentRow } from './experiments';
+import { experimentRow, focusAfterHide } from './experiments';
 
 /**
  * The settings menu (#128), the game's first menu (#99). Esc, a pad's Start or
@@ -194,13 +194,13 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 		button.addEventListener('click', () => {
 			stored = stepExperiment(stored, experiment);
 			options.save(stored);
-			render();
+			render(rows.findIndex((row) => row.button === button));
 		});
 		return { experiment, button, lamp, about };
 	});
 	reload.addEventListener('click', () => options.reload());
 
-	function render() {
+	function render(changed = -1) {
 		let pending = false;
 		for (const { experiment, button, lamp, about } of rows) {
 			const row = experimentRow(experiment, search, booted, stored);
@@ -212,7 +212,16 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 			about.textContent = row.about;
 			pending ||= row.pending;
 		}
+		const hadFocus = reload.contains(document.activeElement) || changed >= 0;
 		reload.hidden = !pending;
+		// A hidden button drops focus to the page: keep it on the row that was changed (#290).
+		if (reload.hidden && hadFocus) {
+			const at = focusAfterHide(
+				rows.map((row) => row.button.disabled),
+				changed < 0 ? rows.length - 1 : changed
+			);
+			if (at !== null) rows[at]!.button.focus();
+		}
 	}
 	render();
 	return { render };
