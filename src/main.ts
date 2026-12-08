@@ -68,7 +68,7 @@ import { gearPose } from './core/gear/gear';
 import { defaultBattloidTuning, pickBattloid, pickGuardian } from './core/guardian/mode';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
-import { BATTLOID_VARIANT, GAME_VARIANT, GUARDIAN_VARIANT } from './render/gameAssets';
+import { GAME_VARIANT, pickHeroLite, transformVariant } from './render/gameAssets';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
 import {
@@ -143,6 +143,9 @@ const battloidOn = pickBattloid(search);
 const withBattloid = (tuning: ReturnType<typeof pickGuardian>) =>
 	tuning && battloidOn ? { ...tuning, battloid: { ...defaultBattloidTuning } } : tuning;
 let guardianTuning = withBattloid(pickGuardian(search, biome));
+// The hero's lite transformable form (#258): a low-power device's, or anyone's
+// with its Experimental switch (?herolite=on).
+const heroLite = pickHeroLite(search, isLowPower());
 // Guardian's movement, camera and transform are their own chunks, fetched
 // only for the city, like the city's.
 const importGuardianCode = () =>
@@ -212,12 +215,10 @@ const game = await createScene(engine, overlay?.progress, {
 	biome,
 	search,
 	// Guardian loads the hero with its transformation kept (tools/assets, #218);
-	// Battloid, with the whole of it (#219).
-	craftVariant: guardianTuning?.battloid
-		? BATTLOID_VARIANT
-		: guardianTuning
-			? GUARDIAN_VARIANT
-			: GAME_VARIANT,
+	// Battloid, with the whole of it (#219); a low-power device, their lite forms (#258).
+	craftVariant: guardianTuning
+		? transformVariant(!!guardianTuning.battloid, heroLite)
+		: GAME_VARIANT,
 	transform: guardianCode?.transform.createTransformView ?? null
 }).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
 const grazeTuning = { ...defaultGrazeTuning };
@@ -305,7 +306,7 @@ const guardianLoad = createGuardianLoad(
 				const [code, swap] = await Promise.all([
 					importGuardianCode(),
 					import('./render/transform').then(({ createTransformView }) =>
-						game.loadCraft(battloidOn ? BATTLOID_VARIANT : GUARDIAN_VARIANT, createTransformView)
+						game.loadCraft(transformVariant(battloidOn, heroLite), createTransformView)
 					)
 				]);
 				return { code, swap };
