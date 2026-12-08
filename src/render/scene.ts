@@ -39,6 +39,7 @@ import { createBloom } from './bloom';
 import { pickBloom } from './bloom/looks';
 import { pickBurner } from '../core/exhaust/plume';
 import { shimmerAllowed } from '../core/exhaust/shimmer';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../core/camera/chase';
@@ -59,6 +60,12 @@ export interface GameScene {
 	 * `gear` poses the landing gear (#229); null leaves it as modelled (`?gear=off`).
 	 */
 	render(pose: FlightState, chase: ChaseView, thrust: number, gear?: GearPose | null): void;
+	/**
+	 * Shows or hides what only space has: the SDF-1's hull and its breach (#215).
+	 * Inside the city they are all around the fighter, never in view; a replay
+	 * brings them back as they were.
+	 */
+	showSpace(on: boolean): void;
 }
 
 /** What picks the looks. Both default from the page; tests pass their own. */
@@ -139,6 +146,7 @@ export async function createScene(
 	// Afterburners (#78; `?burner=off` for none), the shimmer off on low-power devices.
 	const exhaust = createExhaust(scene, pickBurner(search));
 	const autopilot = pickAutopilot(search) !== null;
+	const beforeMission = new Set(scene.meshes);
 	// The breach (#195; `?breach=off` for the old dark plane) comes with the mission.
 	const mission = createMissionView(scene, {
 		exhaust,
@@ -150,6 +158,8 @@ export async function createScene(
 		// The doors behind the craft come with the autopilot (#200, `?autopilot=on`).
 		doors: autopilot
 	});
+	// The breach's meshes, made just now: hidden with the hull inside the city.
+	const breachMeshes = scene.meshes.filter((mesh) => !beforeMission.has(mesh));
 	const models = GAME_MODELS;
 	const variant = GAME_VARIANT;
 	const roots = models.map(modelRoot);
@@ -245,10 +255,24 @@ export async function createScene(
 	// The city is inside the ship: the hull is all around it, never in view.
 	if (biome === 'city') for (const mesh of carrier.meshes) mesh.setEnabled(false);
 
+	// What showSpace(false) hid, and whether each was on, to put back as it was.
+	let hidden: Map<AbstractMesh, boolean> | null = null;
 	return {
 		scene,
 		mission,
 		motes,
+		showSpace(on) {
+			if (!on && !hidden) {
+				hidden = new Map();
+				for (const mesh of [...carrier.meshes, ...breachMeshes]) {
+					hidden.set(mesh, mesh.isEnabled(false));
+					mesh.setEnabled(false);
+				}
+			} else if (on && hidden) {
+				for (const [mesh, enabled] of hidden) mesh.setEnabled(enabled);
+				hidden = null;
+			}
+		},
 		render(pose, chase, thrust, gear) {
 			burner?.drive(thrust, engine.getDeltaTime());
 			if (gear) gearView?.pose(gear);

@@ -4,6 +4,7 @@ import { box } from '../collision/proxy';
 import { sdf1Proxies, sdf1SealedProxies } from '../collision/sdf1';
 import { heightAbove } from '../gear/gear';
 import { gearRules, missionRules } from './pick';
+import { defaultGravity } from '../flight/gravity';
 
 describe('missionRules', () => {
 	it('passes the space run its debug starts', () => {
@@ -11,6 +12,19 @@ describe('missionRules', () => {
 		expect(rules.missionStart).toBe('entry');
 		expect(rules.autopilot).not.toBeNull();
 		expect(rules.mission).toEqual(defaultMissionTuning);
+	});
+
+	it('gives space no gravity, and goes on into the city with the autopilot (#215)', () => {
+		expect(missionRules('space', '?autopilot=on').gravity).toBeNull();
+		expect(missionRules('space', '?autopilot=on').arrives).toBe(true);
+		expect(missionRules('space', '?autopilot=on&arrival=off').arrives).toBe(false);
+		expect(missionRules('space', '').arrives).toBe(false);
+	});
+
+	it('gives the city gravity, unless ?gravity=off (#215)', () => {
+		expect(missionRules('city', '').gravity).toEqual(defaultGravity);
+		expect(missionRules('city', '?gravity=off').gravity).toBeNull();
+		expect(missionRules('city', '?autopilot=on').arrives).toBe(false);
 	});
 
 	it('keeps the city in free flight forever, whatever the URL asks', () => {

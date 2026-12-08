@@ -164,3 +164,23 @@ describe('instant replay', () => {
 		expect(source).toContain('padRestart && !paused && canReplay(run)) reset();');
 	});
 });
+
+describe('the arrival in the city (#215)', () => {
+	it('fetches the city only when it is needed: no static import into the space boot', () => {
+		expect(source).toContain("import('./render/arrival')");
+		expect(source).not.toMatch(/^import \{[^}]*\} from '\.\/render\/arrival';/m);
+		expect(source).not.toMatch(/^import \{[^}]*\} from '\.\/render\/city\/biome';/m);
+	});
+
+	it('builds the city under the black, then starts the arrival run in it', () => {
+		const loop = source.slice(source.indexOf('runRenderLoop'));
+		expect(loop).toContain('arrivalDue(run)');
+		expect(loop).toContain("createRun(rules, 'arrival', run.craft.speed)");
+		expect(loop).toContain('game.showSpace(false)');
+	});
+
+	it('goes back to space on a replay', () => {
+		const reset = source.slice(source.indexOf('function backToSpace()'));
+		expect(reset).toMatch(/rules = spaceRules;[\s\S]*game\.showSpace\(true\)/);
+	});
+});
