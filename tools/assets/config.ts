@@ -227,7 +227,7 @@ export const MODELS: ModelConfig[] = [
 		// The battle's large Zentraedi warships (#212): David's download, "Nupetitet
 		// Vergnitz" by cardo2014, CC-BY-NC-SA-4.0 (CREDITS.md). The heroes use it
 		// at the flagship's 4,024 m (Canon.md, Zentraedi warships); the generated
-		// flagship above stays for the smaller ships. Bow +Z in the source, the
+		// flagship above stays for the smaller ships. Bow -Z in the source, the
 		// open jaws; src/render/battle/hulls.ts turns it to the fleet's bow +X.
 		id: 'nupetiet',
 		source: 'assets/source/Nupetitet/scene.gltf',

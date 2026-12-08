@@ -141,6 +141,34 @@ export function checkBudget(entries: ManifestEntry[], limitBytes: number): Findi
 	];
 }
 
+/**
+ * Fails any `lite` variant heavier than its model's slice, or with no slice
+ * at all (#213 review). The budget leaves `lite` out because a low-power
+ * device loads it instead of the slice; that only holds while it is lighter.
+ */
+export function checkLiteSizes(entries: ManifestEntry[]): Finding[] {
+	const findings: Finding[] = [];
+	for (const lite of entries.filter((e) => e.variant === 'lite')) {
+		const slice = entries.find((e) => e.id === lite.id && e.variant === 'slice');
+		if (!slice) {
+			findings.push({
+				severity: 'fail',
+				check: 'budget',
+				detail: `${lite.id}/lite ${lite.bytes} bytes has no slice to stand in for`
+			});
+		} else if (lite.bytes > slice.bytes) {
+			findings.push({
+				severity: 'fail',
+				check: 'budget',
+				detail:
+					`${lite.id}/lite ${lite.bytes} bytes is heavier than its slice (${slice.bytes}), ` +
+					`so the budget is wrong to leave it out`
+			});
+		}
+	}
+	return findings;
+}
+
 export interface PipelineResult {
 	entries: ManifestEntry[];
 	/** One record per variant, in the order the variants were processed. */
@@ -315,7 +343,10 @@ export async function runPipeline(opts: {
 		}
 	}
 	await writeManifest(entries, join(opts.outDir, 'manifest.json'));
-	const budget = checkBudget(entries, opts.budgetBytes ?? SLICE_BUDGET_BYTES);
+	const budget = [
+		...checkBudget(entries, opts.budgetBytes ?? SLICE_BUDGET_BYTES),
+		...checkLiteSizes(entries)
+	];
 	return { entries, findings, budget };
 }
 

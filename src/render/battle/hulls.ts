@@ -144,8 +144,8 @@ export interface Templates {
 
 /**
  * Where the downloaded model's bow points once loaded: its source has the bow,
- * the open jaws, along glTF +Z, and the loader's handedness flip turns that
- * into Babylon -Z.
+ * the open jaws, along glTF -Z, and the loader's handedness conversion (a
+ * mirror in X) leaves it at Babylon -Z. hulls.test.ts pins it.
  */
 export const HERO_BOW = new Vector3(0, 0, -1);
 

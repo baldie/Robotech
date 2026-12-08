@@ -439,6 +439,24 @@ function trimFlagship(dropFull: boolean, dropNormals: boolean) {
 	};
 }
 
+/**
+ * How long the fleet waits for the hero model once the flagship is in (#213
+ * review). A stalled request then costs the heroes their model, never the
+ * whole 3D fleet or the backdrop's settle flag; a late arrival is freed.
+ */
+export const HERO_WAIT_MS = 4000;
+
+/** The hero load, or null once `ms` have passed without it. */
+function heroWithin(load: Promise<Mesh | null>, ms: number): Promise<Mesh | null> {
+	return new Promise((resolve) => {
+		const timer = setTimeout(() => resolve(null), ms);
+		void load.then((hero) => {
+			clearTimeout(timer);
+			resolve(hero);
+		});
+	});
+}
+
 interface GltfJson {
 	nodes?: { name?: string; mesh?: number }[];
 	materials?: { normalTexture?: unknown }[];
@@ -456,23 +474,34 @@ async function loadHulls(
 	const heroLoad = heroes ? loadHero(scene, lowPower) : Promise.resolve(null);
 	// Into a container, so a load that fails part way leaves nothing in the scene.
 	let container: AssetContainer | null = null;
-	let hero: Mesh | null = null;
+	// The hero the fleet took, if any. Any other the load yields, late or after
+	// a failure, is freed when it lands (finally, below).
+	let taken: Mesh | null = null;
+	const free = () => {
+		taken?.dispose(false, true);
+		taken = null;
+	};
 	try {
+		// Both files load side by side, so the full flagship is dropped before
+		// the hero's fate is known: if the hero then fails, the heroes fall back
+		// to the light flagship (#213 review). Waiting for the hero first would
+		// serialise the two downloads for every player to spare a rare failure.
 		const dropFull = lowPower || heroes;
 		container = await LoadAssetContainerAsync(`${modelRoot(FLEET_MODEL)}scene.gltf`, scene, {
 			pluginOptions: { gltf: dropFull ? { onParsed: trimFlagship(dropFull, lowPower) } : {} }
 		});
-		hero = await heroLoad;
+		const hero = await heroWithin(heroLoad, HERO_WAIT_MS);
+		taken = hero;
 		if (scene.isDisposed) {
 			container.dispose();
-			hero?.dispose(false, true);
+			free();
 			return false;
 		}
 		container.addAllToScene();
 		const templates = prepareTemplates(container.meshes);
 		if (!templates) {
 			container.dispose();
-			hero?.dispose(false, true);
+			free();
 			return false;
 		}
 		const ships = buildFleet(
@@ -490,6 +519,7 @@ async function loadHulls(
 		);
 		if (ships.length === 0) {
 			container.dispose();
+			free();
 			return false;
 		}
 		scene.getMeshByName(FLAT_SHIPS)?.dispose(false, true);
@@ -497,8 +527,13 @@ async function loadHulls(
 	} catch (error) {
 		console.warn('battle: the flagship model did not load; keeping the silhouettes', error);
 		container?.dispose();
-		hero?.dispose(false, true);
+		free();
 		return false;
+	} finally {
+		const kept = taken;
+		void heroLoad.then((h) => {
+			if (h && h !== kept) h.dispose(false, true);
+		});
 	}
 }
 
