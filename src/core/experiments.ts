@@ -104,6 +104,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Space run: a stray Zentraedi missile swarm curls past your nose early in free flight',
 		issue: 262
 	}),
+	// `?levels=on` (core/city/pick, core/city/levels).
+	toggle({
+		param: 'levels',
+		on: 'on',
+		label: 'City levels',
+		about: 'Macross City: raised terraces, sunken streets, more bridges and an elevated tram',
+		issue: 297
+	}),
 	// `?impact=on` (core/feel/hitstop).
 	toggle({
 		param: 'impact',

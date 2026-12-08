@@ -435,3 +435,11 @@ agents must treat it as settled rather than reinventing it.
   space, through which the battle shows. Street props are scaled to the
   mecha: streets at least two Guardians (11.3 m) wide, walkways high enough
   for one beneath. The shop names other than the White Dragon are invented.
+- **Macross City's levels and tram (#297, behind Options > Experimental > City
+  levels).** No canon source found shows transit inside the SDF-1's hold, so
+  the elevated tram is invented: a slim straddle beam on pylons down one
+  street, three stations under canopies, a three-car cream-and-teal train.
+  The raised districts, cuts and road bridges follow the stills' raised decks
+  (`Reference/city-exteriors/robotech_com_macross_city_streets.jpg`,
+  `city_street.jpg`); the hold's floor is a deck, so every change of level is
+  built structure and nothing goes below the street.

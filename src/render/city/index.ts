@@ -22,6 +22,7 @@ import {
 	WHITE_DRAGON,
 	type CityLayout
 } from '../../core/city/layout';
+import { levelsOf, trainAt } from '../../core/city/levels';
 import { WORLD_GROUP } from '../groups';
 import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
 import { Geo, rgb } from './geometry';
@@ -49,7 +50,8 @@ const uniforms = [
 	'ink',
 	'bands',
 	'glassTint',
-	'curtainTint'
+	'curtainTint',
+	'tram'
 ];
 
 export function cityMaterial(scene: Scene, name: string, look: CityLook): ShaderMaterial {
@@ -66,6 +68,7 @@ export function cityMaterial(scene: Scene, name: string, look: CityLook): Shader
 	m.setVector3('bands', new Vector3(...look.bands));
 	m.setVector3('glassTint', new Vector3(...look.glass));
 	m.setVector3('curtainTint', new Vector3(...look.curtain));
+	m.setFloat('tram', 0);
 	return m;
 }
 
@@ -132,7 +135,15 @@ export function createCity(
 	const signMaterial = (signs?.material as ShaderMaterial | undefined) ?? null;
 	// The eye uniform follows the camera, for the ink's fade and the haze.
 	const eye = new Vector3();
+	// The tram's train (#297) runs on the frame clock, from its first station.
+	const line = levelsOf(layout).tram;
+	const rest = line?.stations[0] ? (line.stations[0].x0 + line.stations[0].x1) / 2 : 0;
+	let seconds = 0;
 	scene.onBeforeRenderObservable.add(() => {
+		if (line) {
+			seconds += Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
+			material.setFloat('tram', trainAt(line, seconds) - rest);
+		}
 		const camera = scene.activeCamera;
 		if (!camera) return;
 		eye.copyFrom(camera.globalPosition);

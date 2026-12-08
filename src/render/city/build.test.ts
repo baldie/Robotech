@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cityLayout } from '../../core/city/layout';
+import { macrossCity } from '../../core/city/levels';
 import { buildCity, TILES_X, TILES_Z, triangleCounts } from './build';
 
 const layout = cityLayout(5);
@@ -19,18 +20,19 @@ describe('buildCity', () => {
 		expect(total(lite)).toBeLessThan(300_000);
 	});
 
-	it('holds the budget at the worst of seeds 0-39, and the city at 16 draw calls', () => {
+	it('holds the budget at the worst of seeds 0-39, levels on, and the city at 16 draw calls', () => {
 		let worstFull = 0,
 			worstLite = 0;
-		// Measured over seeds 0-39: 29 is the heaviest full city (421,942), 27 the heaviest
-		// low-power one (219,744); 11, 5 and 2 are the next heaviest. Re-measure if a round adds geometry.
-		for (const seed of [29, 27, 11, 5]) {
-			const l = cityLayout(seed);
+		// Measured over seeds 0-39 with the levels on (#297), which only add: 29 is the
+		// heaviest full city (426,960), 27 the heaviest low-power one (223,738); 11 is the
+		// next heaviest of both (424,348 and 223,176). Re-measure if a round adds geometry.
+		for (const seed of [29, 27, 11]) {
+			const l = macrossCity(seed, { levels: true });
 			const f = buildCity(l, { lowPower: false });
 			const w = buildCity(l, { lowPower: true });
 			worstFull = Math.max(worstFull, total(f));
 			worstLite = Math.max(worstLite, total(w));
-			// One draw call per tile, the hold, the lane paint, the window glass and the signs.
+			// One draw call per tile, the hold (the tram's train rides in it), the lane paint, the window glass and the signs.
 			expect(f.tiles.filter((t) => t.indices.length).length + 3 + (f.signs.length ? 1 : 0)).toBe(
 				16
 			);
@@ -55,5 +57,17 @@ describe('buildCity', () => {
 		expect(full.markings.triangleCount).toBeGreaterThan(1000);
 		for (let i = 1; i < full.markings.positions.length; i += 3)
 			expect(full.markings.positions[i]).toBeCloseTo(0.01, 6);
+	});
+
+	it('draws the tram’s train in the hold, flagged to ride the shader’s offset, and nothing else so (#297)', () => {
+		const levels = buildCity(macrossCity(5, { levels: true }), { lowPower: true });
+		const moving = (g: (typeof levels.tiles)[number]) => {
+			let n = 0;
+			for (let i = 3; i < g.faces.length; i += 4) if (g.faces[i]! >= 4) n++;
+			return n;
+		};
+		expect(moving(levels.hold)).toBeGreaterThan(50);
+		for (const t of levels.tiles) expect(moving(t)).toBe(0);
+		expect(moving(full.hold)).toBe(0);
 	});
 });

@@ -30,6 +30,18 @@ import {
 	type RGB
 } from './geometry';
 import { BARRIER, PYLON } from '../../core/city/biome';
+import {
+	groundAt,
+	levelsOf,
+	OVERPASS,
+	TRAIN_LENGTH,
+	TRAM,
+	type Overpass,
+	type Ramp,
+	type Side,
+	type Terrace,
+	type Tram
+} from '../../core/city/levels';
 
 /** Which props a device draws. Low power drops the small clutter and coarsens the trees. */
 export interface BuildOptions {
@@ -138,6 +150,7 @@ export function buildCity(
 	for (const b of layout.bridges) bridge(tile((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), b);
 	if (layout.highway) highway(tile, layout.highway);
 	for (const g of layout.gantries) gantry(tile((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2), g);
+	levels(layout, tile, hold);
 	for (const a of layout.awnings) awning(tile(a.x, a.z), a, lowPower);
 	for (const s of layout.signs) board(tile(s.x, s.z), s);
 	lanes(layout, markings);
@@ -174,6 +187,9 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 			const bx1 = across[i + 1]!.at - across[i + 1]!.width / 2;
 			const bz0 = along[k]!.at + along[k]!.width / 2;
 			const bz1 = along[k + 1]!.at - along[k + 1]!.width / 2;
+			// A raised block is its terrace or deck (levels, below).
+			if (groundAt(layout, (bx0 + bx1) / 2, (bz0 + bz1) / 2) > 0 && raisedBlock(layout, bx0, bz0))
+				continue;
 			tile((bx0 + bx1) / 2, (bz0 + bz1) / 2).box(
 				bx0,
 				bx1,
@@ -187,17 +203,10 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 	}
 	for (const o of layout.open) {
 		const g = tile((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2);
+		// On a terrace or a deck: the lawn on its top.
+		const y = groundAt(layout, (o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) || kerb;
 		if (o.kind === 'park')
-			g.box(
-				o.x0,
-				o.x1,
-				kerb,
-				kerb + 0.35,
-				o.z0,
-				o.z1,
-				face(C.planter, P.plain),
-				face(C.grass, P.grass)
-			);
+			g.box(o.x0, o.x1, y, y + 0.35, o.z0, o.z1, face(C.planter, P.plain), face(C.grass, P.grass));
 	}
 	for (const s of layout.streets.filter((m) => m.median > 0)) {
 		for (let x = s.from; x < s.to; x += 300) {
@@ -224,10 +233,10 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 	}
 }
 
-function partStyle(p: Part, seed: number, top: boolean): [FaceStyle, FaceStyle] {
+function partStyle(p: Part, seed: number, top: boolean, ground: number): [FaceStyle, FaceStyle] {
 	const color = palette[p.color]!;
 	const pattern: Pattern = P[p.facade];
-	const walls = face(color, pattern, { shops: p.shops, seed });
+	const walls = face(color, pattern, { shops: p.shops, seed, ground });
 	const roof = face(top ? C.roof : scaleRGB(color, 0.95), P.roof, { seed });
 	return [walls, roof];
 }
@@ -236,7 +245,7 @@ function building(g: Geo, b: Building, index: number) {
 	const seed = (((index * 0.61803398875) % 1) + 1) % 1;
 	b.parts.forEach((p, i) => {
 		const top = i === b.parts.length - 1;
-		const [walls, roofFace] = partStyle(p, seed, top);
+		const [walls, roofFace] = partStyle(p, seed, top, b.parts[0]!.y0);
 		const roof =
 			top && b.roof === 'garden'
 				? face(C.grass, P.grass, { seed })
@@ -808,3 +817,296 @@ export function triangleCounts(geometry: CityGeometry): {
 }
 
 export { SIDEWALK };
+
+/** Is the block whose corner is (x0, z0) a terrace or a deck, sidewalks and all? */
+function raisedBlock(layout: CityLayout, x0: number, z0: number): boolean {
+	return levelsOf(layout).terraces.some(
+		(t) => Math.abs(t.x0 - x0) < 0.01 && Math.abs(t.z0 - z0) < 0.01
+	);
+}
+
+const L = {
+	/** Retaining walls: a warm pale stone, plated in panels. */
+	wall: rgb('#cdc6b4'),
+	/** A deck's sides: the planters' cream. */
+	deck: rgb('#e6dcc3'),
+	tread: rgb('#dcd6c8'),
+	rail: rgb('#eef0ec'),
+	/** The tram's cars: cream with a teal band, the awnings' teal; its stations' canopies in salmon. */
+	car: rgb('#f2efe6'),
+	band: rgb('#3f9c9a'),
+	canopy: rgb('#eba6a9')
+} as const;
+
+/** The levels (#297): terraces, decks, ramps and stairs, road bridges over the cuts, the tram. */
+function levels(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: Geo) {
+	const lv = levelsOf(layout);
+	for (const t of lv.terraces)
+		terrace(tile((t.x0 + t.x1) / 2, (t.z0 + t.z1) / 2), t, lv.ramps, lv.overpasses);
+	for (const r of lv.ramps) ramp(tile((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2), r);
+	for (const o of lv.overpasses) overpass(tile((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2), o);
+	if (lv.tram) tram(tile, hold, lv.tram);
+}
+
+const RAIL = { height: 1.1, thick: 0.3 } as const;
+
+/**
+ * A terrace or a deck: solid to its top, its walls plated, its top paved (a
+ * district, a plaza) or the lawn's to lay (a park: ground() lays it), and a
+ * balustrade round its edge, open where a ramp, stairs or a road bridge meet it.
+ */
+function terrace(g: Geo, t: Terrace, ramps: readonly Ramp[], overpasses: readonly Overpass[]) {
+	const side = face(t.kind === 'district' ? L.wall : L.deck, P.plating);
+	g.box(t.x0, t.x1, 0, t.y, t.z0, t.z1, side, face(C.paving, P.paving));
+	const rail = face(L.rail, P.grille);
+	const y0 = t.y,
+		y1 = t.y + RAIL.height,
+		w = RAIL.thick;
+	for (const s of ['x0', 'x1', 'z0', 'z1'] as const) {
+		const alongX = s[0] === 'z';
+		const edge = t[s];
+		const lo = alongX ? t.x0 : t.z0;
+		const hi = alongX ? t.x1 : t.z1;
+		const gaps: [number, number][] = [];
+		for (const r of ramps) {
+			if (r.wall !== opposite(s) || Math.abs(r[opposite(s)] - edge) > 0.01) continue;
+			const a = alongX ? r.x0 : r.z0;
+			const b = alongX ? r.x1 : r.z1;
+			const open = (b - a) * 0.4;
+			gaps.push(r.high[1] === '1' ? [b - open, b + 0.5] : [a - 0.5, a + open]);
+		}
+		for (const o of overpasses) {
+			if (Math.abs(o[opposite(s)] - edge) > 0.01) continue;
+			gaps.push(alongX ? [o.x0, o.x1] : [o.z0, o.z1]);
+		}
+		gaps.sort((p, q) => p[0] - q[0]);
+		let at = lo;
+		const run = (a: number, b: number) => {
+			if (b - a < 0.5) return;
+			const inward = s[1] === '0' ? 1 : -1;
+			const c0 = Math.min(edge, edge + inward * w),
+				c1 = Math.max(edge, edge + inward * w);
+			if (alongX) g.box(a, b, y0, y1, c0, c1, rail);
+			else g.box(c0, c1, y0, y1, a, b, rail);
+		};
+		for (const [a, b] of gaps) {
+			if (a > at) run(at, Math.min(a, hi));
+			at = Math.max(at, b);
+		}
+		if (at < hi) run(at, hi);
+	}
+}
+
+const opposite = (s: Side): Side =>
+	s === 'x0' ? 'x1' : s === 'x1' ? 'x0' : s === 'z0' ? 'z1' : 'z0';
+
+/**
+ * A road ramp, smooth over its collision's staircase, its outer side walled
+ * and railed; or a flight of stairs, drawn as the very steps it collides as.
+ * Both stand against a terrace's wall, which hides their inner side.
+ */
+function ramp(g: Geo, r: Ramp) {
+	const alongX = r.high[0] === 'x';
+	const up = r.high[1] === '1';
+	// Local frame: s along the climb (0 low, len high), c across from the wall (0) out (wid).
+	const len = alongX ? r.x1 - r.x0 : r.z1 - r.z0;
+	const wid = alongX ? r.z1 - r.z0 : r.x1 - r.x0;
+	const sx = (s: number) => (alongX ? (up ? r.x0 + s : r.x1 - s) : 0);
+	const sz = (s: number) => (!alongX ? (up ? r.z0 + s : r.z1 - s) : 0);
+	const wallAt = r[r.wall];
+	const outSign = r.wall[1] === '0' ? 1 : -1;
+	const P3 = (s: number, y: number, c: number): [number, number, number] =>
+		alongX ? [sx(s), y, wallAt + outSign * c] : [wallAt + outSign * c, y, sz(s)];
+	// Winding: the quads below are written for one handedness; mirror when it flips.
+	const flip = (up ? 1 : -1) * outSign * (alongX ? -1 : 1) < 0;
+	const quad = (
+		a: [number, number, number],
+		b: [number, number, number],
+		c: [number, number, number],
+		d: [number, number, number],
+		st: FaceStyle
+	) => (flip ? g.quad(a, d, c, b, st) : g.quad(a, b, c, d, st));
+	const wall = face(L.wall, P.plating);
+	if (r.kind === 'road') {
+		quad(
+			P3(0, r.y0, wid),
+			P3(len, r.y1, wid),
+			P3(len, r.y1, 0),
+			P3(0, r.y0, 0),
+			face(C.road, P.road, { ink: false })
+		);
+		// The outer side: a wall under the slope.
+		quad(P3(0, 0, wid), P3(len, 0, wid), P3(len, r.y1, wid), P3(0, r.y0 + 0.01, wid), wall);
+		// The high end's face.
+		quad(P3(len, 0, wid), P3(len, 0, 0), P3(len, r.y1, 0), P3(len, r.y1, wid), wall);
+		// Its balustrade, both faces.
+		const rail = face(L.rail, P.plain);
+		const h = RAIL.height;
+		quad(P3(0, r.y0 + h, wid), P3(len, r.y1 + h, wid), P3(len, r.y1, wid), P3(0, r.y0, wid), rail);
+		quad(
+			P3(0, r.y0, wid - 0.05),
+			P3(len, r.y1, wid - 0.05),
+			P3(len, r.y1 + h, wid - 0.05),
+			P3(0, r.y0 + h, wid - 0.05),
+			rail
+		);
+		return;
+	}
+	const n = Math.max(1, Math.ceil((r.y1 - r.y0) / r.riser - 1e-9));
+	const run = len / n;
+	const tread = face(L.tread, P.plain);
+	for (let k = 0; k < n; k++) {
+		const y = r.y0 + ((k + 1) * (r.y1 - r.y0)) / n;
+		const yb = r.y0 + (k * (r.y1 - r.y0)) / n;
+		const s0 = k * run,
+			s1 = s0 + run;
+		quad(P3(s0, y, wid), P3(s1, y, wid), P3(s1, y, 0), P3(s0, y, 0), tread);
+		// Riser, facing down the flight.
+		quad(P3(s0, yb, wid), P3(s0, y, wid), P3(s0, y, 0), P3(s0, yb, 0), tread);
+		// The outer side of this step, down to the street.
+		quad(P3(s0, 0, wid), P3(s1, 0, wid), P3(s1, y, wid), P3(s0, y, wid), wall);
+	}
+	quad(P3(len, 0, wid), P3(len, 0, 0), P3(len, r.y1, 0), P3(len, r.y1, wid), wall);
+}
+
+/** A road bridge across a cut: its slab, road on top, a balustrade down each side. */
+function overpass(g: Geo, o: Overpass) {
+	const side = face(L.wall, P.plating);
+	g.box(
+		o.x0,
+		o.x1,
+		o.y - OVERPASS.depth,
+		o.y,
+		o.z0,
+		o.z1,
+		side,
+		face(C.road, P.road, { ink: false }),
+		{
+			bottom: true
+		}
+	);
+	const rail = face(L.rail, P.grille);
+	const y0 = o.y,
+		y1 = o.y + RAIL.height,
+		w = RAIL.thick;
+	if (o.axis === 'x') {
+		g.box(o.x0, o.x1, y0, y1, o.z0, o.z0 + w, rail);
+		g.box(o.x0, o.x1, y0, y1, o.z1 - w, o.z1, rail);
+	} else {
+		g.box(o.x0, o.x0 + w, y0, y1, o.z0, o.z1, rail);
+		g.box(o.x1 - w, o.x1, y0, y1, o.z0, o.z1, rail);
+	}
+}
+
+/**
+ * The elevated tram (#297): a slim beam on T-headed pylons down the street's
+ * crown, stations with platforms either side under a canopy, and the train,
+ * drawn once in the hold's mesh (which is never culled) at the first station:
+ * the shader slides it along x by the `tram` uniform (index.ts).
+ */
+function tram(tile: (x: number, z: number) => Geo, hold: Geo, t: Tram) {
+	const beam = face(C.concrete, P.plain);
+	const { y, z } = t;
+	const half = TRAM.beam / 2;
+	const under = y - TRAM.depth;
+	// The beam in pieces, so each tile holds its own.
+	const piece = 120;
+	for (let x = t.x0; x < t.x1 - 0.01; x += piece) {
+		const end = Math.min(t.x1, x + piece);
+		tile((x + end) / 2, z).box(x, end, under, y, z - half, z + half, beam, beam, { bottom: true });
+	}
+	const pylon = face(C.pylon, P.plain);
+	for (const x of t.pylons) {
+		const g = tile(x, z);
+		g.box(
+			x - TRAM.pylon,
+			x + TRAM.pylon,
+			0,
+			under - 1.4,
+			z - TRAM.pylon,
+			z + TRAM.pylon,
+			pylon,
+			pylon,
+			{
+				top: false
+			}
+		);
+		g.box(x - 1, x + 1, under - 1.4, under, z - 3, z + 3, pylon, pylon, {
+			top: false,
+			bottom: true
+		});
+	}
+	const edge = half + 0.3;
+	const deck = face(C.deck, P.plain);
+	const canopy = face(L.canopy, P.plain);
+	const post = face(C.pole, P.plain);
+	for (const s of t.stations) {
+		const g = tile((s.x0 + s.x1) / 2, z);
+		for (const side of [-1, 1]) {
+			const a = z + side * edge,
+				b = z + side * (edge + TRAM.platform);
+			const z0 = Math.min(a, b),
+				z1 = Math.max(a, b);
+			g.box(s.x0, s.x1, y - 1, y + TRAM.floor, z0, z1, deck, face(C.paving, P.paving), {
+				bottom: true
+			});
+			const pz = side > 0 ? z1 - 0.4 : z0;
+			for (let x = s.x0 + 3; x < s.x1 - 2; x += 13)
+				g.box(x, x + 0.4, y + TRAM.floor, y + TRAM.canopy, pz, pz + 0.4, post, post, {
+					top: false
+				});
+			// A low wall along the platform's outer edge.
+			const wz = side > 0 ? z1 - 0.3 : z0;
+			g.box(
+				s.x0,
+				s.x1,
+				y + TRAM.floor,
+				y + TRAM.floor + RAIL.height,
+				wz,
+				wz + 0.3,
+				face(L.rail, P.grille)
+			);
+		}
+		const reach = edge + TRAM.platform;
+		const roof = y + TRAM.canopy;
+		g.box(s.x0 + 2, s.x1 - 2, roof, roof + 0.6, z - reach, z + reach, canopy, canopy, {
+			bottom: true
+		});
+	}
+	train(hold, t);
+}
+
+/**
+ * The train, at rest at the first station: rounded-ended cream cars straddling
+ * the beam, a teal band under a strip of windows down each side.
+ */
+function train(g: Geo, t: Tram) {
+	const first = t.stations[0];
+	const mid = first ? (first.x0 + first.x1) / 2 : (t.x0 + t.x1) / 2;
+	const { car } = TRAM;
+	const body = face(L.car, P.plain, { moving: true });
+	const band = face(L.band, P.plain, { moving: true, ink: false });
+	const glass = face(C.glass, P.glass, { moving: true, ink: false });
+	const y0 = t.y - car.skirt,
+		y1 = t.y + car.height;
+	const w = car.width / 2;
+	let x = mid - TRAIN_LENGTH / 2;
+	for (let i = 0; i < TRAM.cars; i++) {
+		const x0 = x,
+			x1 = x + car.length;
+		g.chamfered(x0, x1, y0, y1, t.z - w, t.z + w, 1.1, body, body);
+		// Windows and the band, a hair proud of each side.
+		for (const side of [-1, 1]) {
+			const zf = t.z + side * (w + 0.02);
+			const strip = (ya: number, yb: number, st: FaceStyle) => {
+				const a = x0 + 1.4,
+					b = x1 - 1.4;
+				if (side > 0) g.quad([b, ya, zf], [a, ya, zf], [a, yb, zf], [b, yb, zf], st);
+				else g.quad([a, ya, zf], [b, ya, zf], [b, yb, zf], [a, yb, zf], st);
+			};
+			strip(t.y + 1.6, t.y + 3.0, glass);
+			strip(t.y + 0.6, t.y + 1.2, band);
+		}
+		x = x1 + car.gap;
+	}
+}

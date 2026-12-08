@@ -1,4 +1,5 @@
 import { seeded } from '../breach/random';
+import type { Levels } from './levels';
 
 /**
  * Macross City inside the SDF-1 (#216): the shell the interior biome stands
@@ -253,6 +254,8 @@ export interface CityLayout {
 	readonly highway: Highway | null;
 	readonly gantries: readonly Gantry[];
 	readonly awnings: readonly Awning[];
+	/** Terraces, ramps, cuts and the tram (#297): only with the Options toggle on (levels.ts). */
+	readonly levels?: Levels;
 }
 
 /**

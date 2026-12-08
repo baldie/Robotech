@@ -12,7 +12,6 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Arrival, CeilingBreach } from '../../core/arrival/arrival';
 import { ceilingBreach } from '../../core/arrival/ceiling';
 import { debrisAt, debrisClock, looseDebris } from '../../core/arrival/debris';
-import { cityLayout } from '../../core/city/layout';
 import { boulevardZ, leadRoute } from '../../core/guide/route';
 import type { Path } from '../../core/mission/path';
 import type { GrazeTuning } from '../../core/collision/graze';
@@ -69,8 +68,8 @@ export function loadArrivalCity(
 	const lightsBefore = new Set(scene.lights);
 	const city = loadCityBiome(scene, search, options);
 	const lights = scene.lights.filter((light) => !lightsBefore.has(light));
-	// The layout again, from the seed (pure and quick): where the ceiling's bays are.
-	const layout = cityLayout(city.seed);
+	// Where the ceiling's bays are, over the city as built.
+	const layout = city.layout;
 	const breach = ceilingBreach(layout);
 	const hole = holeMesh(scene, breach);
 	const pieces = looseDebris(breach);
