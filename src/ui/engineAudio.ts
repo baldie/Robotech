@@ -18,6 +18,11 @@ import {
 	pickAmbienceLevel,
 	pickWhooshLevel,
 	stepWhoosh,
+	STRAY_GAIN,
+	STRAY_LAYERS,
+	STRAY_PAN,
+	STRAY_PAN_FROM,
+	STRAY_PAN_TO,
 	WHOOSH_IDLE,
 	type WhooshState
 } from '../core/audio/ambience';
@@ -47,6 +52,8 @@ export interface EngineAudio extends Sfx {
 	doors(): void;
 	/** A restart: the door sound fades out rather than play on into the new run. */
 	stopDoors(): void;
+	/** A stray salvo crosses the nose (#262): the whoosh, lowered and stacked, panned left to right. */
+	salvo(): void;
 	/** Guardian's foot comes down, or it lands (#218): the catapult's hit, lower, at `strength` (0..1). */
 	thud(strength: number): void;
 }
@@ -202,7 +209,8 @@ const silent: EngineAudio = {
 	bank() {},
 	doors() {},
 	stopDoors() {},
-	thud() {}
+	thud() {},
+	salvo() {}
 };
 
 /** An encoded file, in both codecs. */
@@ -683,6 +691,36 @@ export function createEngineAudio(
 				level.disconnect();
 			};
 			source.start(ctx.currentTime, CATAPULT_OFFSET);
+		},
+		salvo() {
+			// Like a bank's whoosh: one that comes late is worse than none.
+			if (!ctx || !graph || !rush || whooshLevel === null || ctx.state !== 'running') return;
+			const t = ctx.currentTime;
+			const level = ctx.createGain();
+			level.gain.value = STRAY_GAIN;
+			const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
+			if (pan) {
+				pan.pan.setValueAtTime(-STRAY_PAN, t + STRAY_PAN_FROM);
+				pan.pan.linearRampToValueAtTime(STRAY_PAN, t + STRAY_PAN_TO);
+				level.connect(pan);
+				pan.connect(graph.whoosh);
+			} else level.connect(graph.whoosh);
+			let playing = STRAY_LAYERS.length;
+			for (const layer of STRAY_LAYERS) {
+				const source = ctx.createBufferSource();
+				source.buffer = rush;
+				source.playbackRate.value = layer.rate;
+				source.connect(level);
+				source.onended = () => {
+					source.disconnect();
+					if (--playing > 0) return;
+					level.disconnect();
+					pan?.disconnect();
+				};
+				source.start(t + layer.at);
+				whooshes++;
+			}
+			whooshGain = STRAY_GAIN * whooshLevel;
 		},
 		catapult() {
 			if (!ctx || !graph) return;

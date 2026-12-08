@@ -107,6 +107,13 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		label: 'Tactical intruder',
 		about: 'Space run: the intruder presses, baits and breaks off instead of running its route',
 		issue: 192
+	}),
+	toggle({
+		param: 'stray',
+		on: 'on',
+		label: 'Stray salvo',
+		about: 'Space run: a stray Zentraedi missile swarm curls past your nose early in free flight',
+		issue: 262
 	})
 ];
 
