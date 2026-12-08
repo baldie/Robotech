@@ -17,6 +17,8 @@ import {
 	HALO_PEAK,
 	HALO_RADIUS,
 	RING_END,
+	RING_GROWTH,
+	RING_PEAK,
 	RING_START,
 	SPARK_LENGTH,
 	SPARK_LIFE,
@@ -98,11 +100,11 @@ ${FLASH_PLACE}
 	} else if (part.x < 1.5) {
 		// The ember ring: a band widening out of the dying core.
 		float a = (age - ${f(RING_START)}) / ${f(RING_END - RING_START)};
-		float radius = 0.85 + 1.05 * sqrt(max(a, 0.0));
+		float radius = 0.85 + ${f(RING_GROWTH)} * sqrt(max(a, 0.0));
 		float width = 0.06 + 0.16 * (1.0 - a);
 		offset = corner * (radius + width) * size;
 		vInner = (radius - width) / (radius + width);
-		vFade = a < 0.0 || a >= 1.0 ? 0.0 : 0.55 * pow(1.0 - a, 1.5);
+		vFade = a < 0.0 || a >= 1.0 ? 0.0 : ${f(RING_PEAK)} * pow(1.0 - a, 1.5);
 	} else {
 		// The halo: a brief wash of the blast's light over what is around it.
 		float a = age / ${f(HALO_LIFE)};

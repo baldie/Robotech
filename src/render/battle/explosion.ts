@@ -25,6 +25,9 @@ export const SPARK_LENGTH = 0.55;
 
 export const RING_START = 0.3;
 export const RING_END = 2.1;
+/** How far the ring widens past the core's rim, and how bright it starts: an afterglow, not a shockwave. */
+export const RING_GROWTH = 0.7;
+export const RING_PEAK = 0.42;
 export const HALO_LIFE = 0.16;
 /** The halo's radius in flash radii: wide enough to catch the hulls around it. */
 export const HALO_RADIUS = 3.4;
@@ -66,9 +69,9 @@ export function ringAt(age: number): RingStage {
 	const a = (age - RING_START) / (RING_END - RING_START);
 	if (a < 0 || a >= 1) return { radius: 0, width: 0, fade: 0 };
 	return {
-		radius: 0.85 + 1.05 * Math.sqrt(a),
+		radius: 0.85 + RING_GROWTH * Math.sqrt(a),
 		width: 0.06 + 0.16 * (1 - a),
-		fade: 0.55 * (1 - a) ** 1.5
+		fade: RING_PEAK * (1 - a) ** 1.5
 	};
 }
 
