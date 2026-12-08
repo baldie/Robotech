@@ -19,6 +19,7 @@ import type {
 	Material,
 	Node,
 	Primitive,
+	Scene,
 	Texture,
 	mat4
 } from '@gltf-transform/core';
@@ -558,6 +559,43 @@ function bakeSkinnedNode(node: Node): boolean {
 
 const IDENTITY: mat4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
+interface Pivot {
+	/** The source node (a bone) whose subtree moves as one part. */
+	readonly bone: Node;
+	/** The new node the part hangs from, at the bone's world position. */
+	readonly node: Node;
+}
+
+/**
+ * One pivot node per articulated part (#229), added to the scene at its bone's
+ * world position with no rotation or scale, so a renderer turns the part about
+ * the model's own axes. Throws on a bone name the model does not have.
+ */
+function articulationPivots(
+	doc: Document,
+	scene: Scene,
+	parts: Readonly<Record<string, string>>
+): Pivot[] {
+	const nodes = doc.getRoot().listNodes();
+	return Object.entries(parts).map(([name, boneName]) => {
+		const bone = nodes.find((n) => n.getName() === boneName);
+		if (!bone) throw new Error(`bakeToRestPose: no node named '${boneName}' for part '${name}'`);
+		const w = bone.getWorldMatrix();
+		const node = doc.createNode(name).setTranslation([w[12], w[13], w[14]]);
+		scene.addChild(node);
+		return { bone, node };
+	});
+}
+
+/** The pivot of the nearest articulated bone above `node`, if any. */
+function pivotOf(node: Node, pivots: readonly Pivot[]): Pivot | undefined {
+	for (let up = node.getParentNode(); up; up = up.getParentNode()) {
+		const pivot = pivots.find((p) => p.bone === up);
+		if (pivot) return pivot;
+	}
+	return undefined;
+}
+
 /**
  * Freezes the model in its rest pose: animation clips and the skin go, and each
  * mesh node's world transform is baked into its vertex data so the node ends up
@@ -571,8 +609,17 @@ const IDENTITY: mat4 = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
  * Disposing an `Animation` leaves its channels alive, and a live channel still
  * counts as a reference to its target node: without the explicit channel and
  * sampler disposal below, 94 dead bones survive the prune and ship.
+ *
+ * `parts` names subtrees to keep movable (#229), part name -> bone name: every
+ * mesh under that bone is baked into the frame of a new node, named for the
+ * part, at the bone's world position. Its vertices stay exactly where they were;
+ * only the pivot node moves them. The landing gear is the use: the slice stays
+ * skinless and joined, and the gear can still swing.
  */
-export async function bakeToRestPose(doc: Document): Promise<void> {
+export async function bakeToRestPose(
+	doc: Document,
+	parts: Readonly<Record<string, string>> = {}
+): Promise<void> {
 	for (const animation of doc.getRoot().listAnimations()) {
 		for (const channel of animation.listChannels()) channel.dispose();
 		for (const sampler of animation.listSamplers()) sampler.dispose();
@@ -609,11 +656,30 @@ export async function bakeToRestPose(doc: Document): Promise<void> {
 				}
 			}
 		}
+		const pivots = articulationPivots(doc, scene, parts);
 		for (const node of meshNodes) {
+			// Found before clearNodeParent cuts the node from its bone.
+			const pivot = pivotOf(node, pivots);
+			if (pivot && node.getSkin()) {
+				throw new Error(`bakeToRestPose: articulated node '${node.getName()}' is skinned`);
+			}
 			const wasSkinned = bakeSkinnedNode(node);
 			clearNodeParent(node);
 			if (wasSkinned) {
 				node.setMatrix(IDENTITY);
+				continue;
+			}
+			if (pivot) {
+				// Into the pivot's frame: the world matrix less the hinge's position.
+				const [px, py, pz] = pivot.node.getTranslation();
+				const m = node.getMatrix();
+				m[12] -= px;
+				m[13] -= py;
+				m[14] -= pz;
+				node.setMatrix(m);
+				clearNodeTransform(node);
+				scene.removeChild(node);
+				pivot.node.addChild(node);
 				continue;
 			}
 			clearNodeTransform(node);

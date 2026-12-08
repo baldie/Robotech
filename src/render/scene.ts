@@ -44,6 +44,8 @@ import { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../core/camera/chase';
 import { CRAFTS, PLAYER_CRAFT } from '../core/craft';
 import type { FlightState } from '../core/flight/model';
+import type { GearPose } from '../core/gear/gear';
+import { createGearView } from './gear';
 import { CAMERA_NEAR, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
 
 export interface GameScene {
@@ -51,8 +53,11 @@ export interface GameScene {
 	readonly mission: MissionView;
 	/** Speed motes (#154): main.ts hands them the game's dt and its resets. */
 	readonly motes: Pick<Motes, 'frame'>;
-	/** `thrust` is the fighter's engine demand, 0-1 (core/exhaust thrustTarget). */
-	render(pose: FlightState, chase: ChaseView, thrust: number): void;
+	/**
+	 * `thrust` is the fighter's engine demand, 0-1 (core/exhaust thrustTarget).
+	 * `gear` poses the landing gear (#229); null leaves it as modelled (`?gear=off`).
+	 */
+	render(pose: FlightState, chase: ChaseView, thrust: number, gear?: GearPose | null): void;
 }
 
 /** What picks the looks. Both default from the page; tests pass their own. */
@@ -206,6 +211,8 @@ export async function createScene(
 	hero.meshes[0]!.parent = aircraftHeading;
 	// With the autopilot the fighter flies on into the hold: draw it after the city.
 	if (autopilot) mission.drawOverBreach(hero.meshes);
+	// The landing gear's pivots (#229), turned each frame from the run's gear.
+	const gearView = createGearView(hero.transformNodes);
 	const ship = carrier.meshes[0]!;
 	// 5x its canon size (#96; src/core/sdf1.ts). Multiplied in, not set: the
 	// glTF root already carries the loader's handedness flip in its scaling.
@@ -232,8 +239,9 @@ export async function createScene(
 		scene,
 		mission,
 		motes,
-		render(pose, chase, thrust) {
+		render(pose, chase, thrust, gear) {
 			burner?.drive(thrust, engine.getDeltaTime());
+			if (gear) gearView?.pose(gear);
 			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);
 			const q = pose.orientation;
 			fighter.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
