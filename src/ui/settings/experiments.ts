@@ -41,3 +41,15 @@ export function experimentRow(
 		about: words.join(' · ')
 	};
 }
+
+/**
+ * Where focus goes when the Reload button hides (#290): the toggle that was
+ * changed, or failing that (it is disabled) the next enabled row, then the
+ * one before. `disabled` is each row's state in order; null when none can take it.
+ */
+export function focusAfterHide(disabled: readonly boolean[], changed: number): number | null {
+	if (changed >= 0 && changed < disabled.length && !disabled[changed]) return changed;
+	for (let i = changed + 1; i < disabled.length; i++) if (!disabled[i]) return i;
+	for (let i = Math.min(changed, disabled.length) - 1; i >= 0; i--) if (!disabled[i]) return i;
+	return null;
+}

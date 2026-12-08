@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { choice, toggle } from '../../core/experiments';
-import { experimentRow } from './experiments';
+import { experimentRow, focusAfterHide } from './experiments';
 
 const city = toggle({
 	param: 'biome',
@@ -54,5 +54,21 @@ describe('an Experimental row (#255)', () => {
 		expect(experimentRow(gravity, '', {}, { gravity: 'b' }).about).toBe(
 			'How it falls · #254 · B · Slow after reload'
 		);
+	});
+});
+
+describe('focusAfterHide (#290)', () => {
+	it('keeps focus on the toggle that was changed', () => {
+		expect(focusAfterHide([false, false, false], 1)).toBe(1);
+	});
+
+	it('moves to the next enabled row when that toggle cannot take focus', () => {
+		expect(focusAfterHide([false, true, false], 1)).toBe(2);
+		expect(focusAfterHide([false, true, true], 1)).toBe(0);
+	});
+
+	it('has nowhere to go when every row is locked', () => {
+		expect(focusAfterHide([true, true], 0)).toBeNull();
+		expect(focusAfterHide([], 0)).toBeNull();
 	});
 });
