@@ -15,6 +15,7 @@
 | GitHub issues | All work, decisions, bugs and playtests. Shared memory for parallel agents. |
 | `docs/superpowers/specs/` | Design docs. |
 | `Artifacts/` | Reference material, including the PocketSquire retrospective. |
+| `Reference/` | Visual reference images by category, indexed in its `README.md`. Check it before creating any visual asset. |
 
 ## Mechanics
 
