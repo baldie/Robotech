@@ -1,6 +1,6 @@
 import { PropertyType } from '@gltf-transform/core';
 import { EXTTextureWebP } from '@gltf-transform/extensions';
-import type { PBRSpecularGlossiness } from '@gltf-transform/extensions';
+import type { PBRSpecularGlossiness, Specular } from '@gltf-transform/extensions';
 import {
 	clearNodeParent,
 	clearNodeTransform,
@@ -197,6 +197,134 @@ export function setMetallic(doc: Document, factors: Readonly<Record<string, numb
 		material.setMetallicFactor(factor);
 	}
 	return changed;
+}
+
+/** What two materials may differ in and still be drawn as one (#258). */
+const COLOUR_ONLY = new Set(['name', 'extras', 'baseColorFactor', 'roughnessFactor']);
+
+/**
+ * Folds materials that differ only in their base colour factor into one, and
+ * carries each one's colour on its vertices instead (COLOR_0, which glTF
+ * multiplies into the base colour exactly as it does the factor), so a later
+ * `joinByMaterial` leaves one draw where there were several (#258). Returns the
+ * material count before and after.
+ *
+ * Everything else about two materials (maps, metallic, extensions, alpha mode)
+ * must be equal for them to merge, but for roughness, which may differ by up
+ * to `roughness`: no vertex attribute carries it, so a merged group takes the
+ * roughness of its most-drawn member. 0 merges only exact matches, and leaves
+ * the look exactly as it was.
+ *
+ * A colour the vertices already carry is multiplied by the factor, as the
+ * renderer would have done. Written as VEC3: a VEC4 colour makes Babylon blend
+ * the mesh, and these are opaque (every vertex alpha in the hero is 1).
+ * Blended materials, and any whose factor has an alpha below 1, are left
+ * alone: the factor's alpha is the point of them. Identical materials merge
+ * with no colour written at all. A KHR_materials_specular left at its defaults
+ * is dropped first: it draws exactly as no extension does, and would keep two
+ * otherwise equal materials apart.
+ *
+ * A primitive whose material reads no map also loses its texture coordinates:
+ * nothing samples them, and the join keeps primitives apart whose attributes
+ * differ, so a stray TEXCOORD_1 on one part would cost a draw of its own.
+ */
+export function mergeByVertexColour(
+	doc: Document,
+	{ roughness = 0 }: { roughness?: number } = {}
+): { before: number; after: number } {
+	const prims = doc
+		.getRoot()
+		.listMeshes()
+		.flatMap((mesh) => mesh.listPrimitives());
+	const uses = new Map<Material, number>();
+	for (const prim of prims) {
+		const material = prim.getMaterial();
+		if (material) uses.set(material, (uses.get(material) ?? 0) + 1);
+	}
+	const materials = doc.getRoot().listMaterials();
+	const before = materials.length;
+	for (const material of materials) dropDefaultSpecular(material);
+	// Most-drawn first, so each group is led by the member whose roughness it keeps.
+	const ranked = [...materials].sort((a, b) => (uses.get(b) ?? 0) - (uses.get(a) ?? 0));
+	const groups: Material[][] = [];
+	for (const material of ranked) {
+		if (material.getAlphaMode() === 'BLEND' || material.getBaseColorFactor()[3] !== 1) continue;
+		const group = groups.find(
+			([lead]) =>
+				lead!.equals(material, COLOUR_ONLY) &&
+				Math.abs(lead!.getRoughnessFactor() - material.getRoughnessFactor()) <= roughness
+		);
+		if (group) group.push(material);
+		else groups.push([material]);
+	}
+	const buffer = doc.getRoot().listBuffers()[0] ?? doc.createBuffer();
+	for (const group of groups) {
+		if (group.length < 2) continue;
+		const [kept] = group as [Material];
+		const factor = (m: Material) => m.getBaseColorFactor().join();
+		const coloured = group.some((m) => factor(m) !== factor(kept));
+		for (const prim of prims) {
+			const material = prim.getMaterial();
+			if (!material || !group.includes(material)) continue;
+			if (coloured) colourVertices(doc, buffer, prim, material.getBaseColorFactor());
+			prim.setMaterial(kept);
+		}
+		if (coloured) kept.setBaseColorFactor([1, 1, 1, 1]);
+		for (const gone of group.slice(1)) gone.dispose();
+	}
+	for (const prim of prims) {
+		const material = prim.getMaterial();
+		if (!material || readsMaps(doc, material)) continue;
+		for (const semantic of prim.listSemantics()) {
+			if (semantic.startsWith('TEXCOORD_')) prim.setAttribute(semantic, null);
+		}
+	}
+	return { before, after: doc.getRoot().listMaterials().length };
+}
+
+/** Removes a KHR_materials_specular that holds only the extension's defaults, which draw as none. */
+function dropDefaultSpecular(material: Material): void {
+	const specular = material.getExtension<Specular>('KHR_materials_specular');
+	if (
+		specular &&
+		specular.getSpecularFactor() === 1 &&
+		specular.getSpecularColorFactor().every((c) => c === 1) &&
+		!specular.getSpecularTexture() &&
+		!specular.getSpecularColorTexture()
+	) {
+		material.setExtension('KHR_materials_specular', null);
+	}
+}
+
+/** Whether a material, or any of its extensions, references a texture. */
+function readsMaps(doc: Document, material: Material): boolean {
+	const graph = doc.getGraph();
+	const textured = (p: Parameters<typeof graph.listChildren>[0]) =>
+		graph.listChildren(p).some((c) => c.propertyType === PropertyType.TEXTURE);
+	return textured(material) || material.listExtensions().some(textured);
+}
+
+/** Writes `factor` (times any colour already there) onto a primitive's vertices, as VEC3. */
+function colourVertices(
+	doc: Document,
+	buffer: ReturnType<Document['createBuffer']>,
+	prim: Primitive,
+	factor: readonly number[]
+): void {
+	const position = prim.getAttribute('POSITION');
+	if (!position) return;
+	const count = position.getCount();
+	const existing = prim.getAttribute('COLOR_0');
+	const array = new Float32Array(count * 3);
+	const el = [1, 1, 1, 1];
+	for (let i = 0; i < count; i++) {
+		if (existing) existing.getElement(i, el);
+		for (let k = 0; k < 3; k++) array[i * 3 + k] = el[k]! * factor[k]!;
+	}
+	prim.setAttribute(
+		'COLOR_0',
+		doc.createAccessor().setType('VEC3').setArray(array).setBuffer(buffer)
+	);
 }
 
 /** Mean of each RGBA channel, 0..1, whatever the image's own channel layout. */

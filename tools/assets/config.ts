@@ -6,9 +6,13 @@ import type { TransformClip } from './transform';
  * work; `lite` is a model's low-power form (#212), which a low-power device
  * loads instead of its slice, never as well. `guardian` (#218) is the hero's
  * slice with its Fighter-to-Guardian transformation kept; the game loads it
- * instead of the slice only in the city.
+ * instead of the slice only in the city. `battloid` (#219) keeps the whole
+ * transform. `guardian-lite` and `battloid-lite` (#258) are those two with
+ * their flat colours folded into one material, which a low-power device loads
+ * instead.
  */
-export type VariantName = 'slice' | 'rig' | 'lite' | 'guardian' | 'battloid';
+export type VariantName =
+	'slice' | 'rig' | 'lite' | 'guardian' | 'battloid' | 'guardian-lite' | 'battloid-lite';
 
 export type MapKind = 'baseColor' | 'normal' | 'metallicRoughness' | 'emissive' | 'occlusion';
 
@@ -49,6 +53,14 @@ export interface VariantConfig {
 	 * not have fails the run.
 	 */
 	metallic?: Record<string, number>;
+	/**
+	 * Fold materials that differ only in their base colour into one, the colour
+	 * moving onto the vertices (#258, stages.ts mergeByVertexColour), so the join
+	 * leaves fewer draws. `roughness` is how far apart two materials' roughness
+	 * may be and still merge (0: exact matches only). Needs join. Omitted keeps
+	 * every material.
+	 */
+	vertexColours?: { roughness: number };
 	/** Merge primitives that share a material. */
 	join: boolean;
 	/** Bake the skeleton's rest pose into the mesh and drop the skin. */
@@ -217,6 +229,42 @@ export const MODELS: ModelConfig[] = [
 				maxTextureSize: 1024,
 				keepMaps: ['baseColor'],
 				mask: DECAL_MASK,
+				join: true,
+				bakePose: true,
+				articulate: VF1_GEAR,
+				transform: VF1_BATTLOID,
+				compress: 'draco',
+				textureCompress: 'webp'
+			},
+			// The low-power forms of the two above (#258): the same pivots and clip,
+			// with every material that differs only in its colour (and in roughness
+			// by 0.15 at most: 0.43 and 0.6 read as the 0.5 they join) folded into
+			// one, the colour carried on the vertices. guardian 151 draws -> 83,
+			// battloid 177 -> 95. A device that is low-power (devices/phone.ts) or has
+			// the Experimental switch on loads these instead.
+			'guardian-lite': {
+				targetTriangles: 90_000,
+				maxTriangles: 160_000,
+				pivot: 'centre',
+				maxTextureSize: 1024,
+				keepMaps: ['baseColor'],
+				mask: DECAL_MASK,
+				vertexColours: { roughness: 0.15 },
+				join: true,
+				bakePose: true,
+				articulate: VF1_GEAR,
+				transform: VF1_GUARDIAN,
+				compress: 'draco',
+				textureCompress: 'webp'
+			},
+			'battloid-lite': {
+				targetTriangles: 90_000,
+				maxTriangles: 160_000,
+				pivot: 'centre',
+				maxTextureSize: 1024,
+				keepMaps: ['baseColor'],
+				mask: DECAL_MASK,
+				vertexColours: { roughness: 0.15 },
 				join: true,
 				bakePose: true,
 				articulate: VF1_GEAR,

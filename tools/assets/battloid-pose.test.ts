@@ -62,12 +62,13 @@ function span(doc: Document): { low: number; high: number } {
  * `BATTLOID_MARKS`, and stands with its pivot `footHeight` above the street,
  * so both have to be the committed asset's.
  */
-describe('the committed vermillion battloid', () => {
+// And its lite form (#258), which a low-power device loads instead: same pivots, same clip.
+describe.each(['battloid', 'battloid-lite'])('the committed vermillion %s', (variant) => {
 	it('is the fighter at 0, Guardian at its marks, and Battloid at the end, on core footHeights', async () => {
 		const io = new NodeIO()
 			.registerExtensions(ALL_EXTENSIONS)
 			.registerDependencies({ 'draco3d.decoder': await draco3d.createDecoderModule() });
-		const doc = await io.read(join(REPO_ROOT, 'public/assets/vermillion/battloid/scene.gltf'));
+		const doc = await io.read(join(REPO_ROOT, 'public/assets/vermillion', variant, 'scene.gltf'));
 		poseAt(doc, 0);
 		expect(span(doc).low).toBeCloseTo(-2.59, 1);
 		poseAt(doc, BATTLOID_MARKS.guardian);

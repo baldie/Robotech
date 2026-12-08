@@ -76,9 +76,17 @@ describe('the experiment registry (#255)', () => {
 	it('ships the features on trial today, all off', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
 		// Only what is still undecided (#302): the building interiors (#217, ?at=inside),
-		// the guide into the city (#226), the stray salvo (#262), impact frames (#263), Battloid (#219)
-		// and the city's levels (#297).
-		expect([...params].sort()).toEqual(['at', 'battloid', 'impact', 'levels', 'scent', 'stray']);
+		// the guide into the city (#226), the stray salvo (#262), impact frames (#263), Battloid (#219),
+		// the light transforming fighter (#258) and the city's levels (#297).
+		expect([...params].sort()).toEqual([
+			'at',
+			'battloid',
+			'herolite',
+			'impact',
+			'levels',
+			'scent',
+			'stray'
+		]);
 		// Decided, and how the game plays now: Guardian (#251), the city reached
 		// through the arrival (#216, #215) and the tactical intruder (#192).
 		for (const decided of ['guardian', 'biome', 'autopilot', 'enemy']) {

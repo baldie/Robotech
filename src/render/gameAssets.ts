@@ -26,6 +26,28 @@ export const GUARDIAN_VARIANT = 'guardian';
 export const BATTLOID_VARIANT = 'battloid';
 /** What a low-power device loads instead of a model's slice, where the model has one (#212). */
 export const LOW_POWER_VARIANT = 'lite';
+
+/**
+ * The hero's transformable variant (#218, #219), or its lite form (#258): the
+ * same pivots and clip, with its flat-colour materials folded into one
+ * (tools/assets mergeByVertexColour), so 83 draws instead of guardian's 151.
+ */
+export function transformVariant(battloid: boolean, lite: boolean): string {
+	const variant = battloid ? BATTLOID_VARIANT : GUARDIAN_VARIANT;
+	return lite ? `${variant}-lite` : variant;
+}
+
+/**
+ * Whether the hero transforms in its lite form (#258): on a low-power device
+ * (devices/phone.ts isLowPower), or anywhere with its Experimental switch
+ * (`?herolite=on`). `?herolite=off` is the debug kill switch.
+ */
+export function pickHeroLite(search: string, lowPower: boolean): boolean {
+	const said = new URLSearchParams(search).get('herolite')?.trim().toLowerCase();
+	if (said === 'on') return true;
+	if (said === 'off') return false;
+	return lowPower;
+}
 /** Everything a player's browser can load: the scene's models, every craft's and the fleet's. */
 export const LOADED_MODELS: readonly string[] = [
 	...new Set([

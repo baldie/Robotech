@@ -24,6 +24,7 @@ import {
 	joinByMaterial,
 	makeMask,
 	makeOpaque,
+	mergeByVertexColour,
 	pruneMaps,
 	resizeTextures,
 	setMetallic,
@@ -105,11 +106,11 @@ export const SLICE_BUDGET_BYTES = 10_000_000;
  *     `compress: 'draco'` and none can be drawn without them. On a browser without WebAssembly it is
  *     `draco_decoder_gltf.js` (512,600) instead. `meshopt_decoder.js` is not mandatory: only the rig variant is
  *     meshopt, and the rig is outside the slice.
- *   - `public/assets/manifest.json` - 11,721 bytes, fetched to find the models,
+ *   - `public/assets/manifest.json` - 15,635 bytes, fetched to find the models,
  *     and uncounted by the check that reads it.
  *
- * So 7,866,081 budgeted is 8,128,791 bytes (8.13 MB) actually fetched, or
- * 8,390,402 (8.39 MB) on the non-WebAssembly path. The 10,000,000 budget is
+ * So 7,866,081 budgeted is 8,132,705 bytes (8.13 MB) actually fetched, or
+ * 8,394,316 (8.39 MB) on the non-WebAssembly path. The 10,000,000 budget is
  * not breached either way - this is a scope-of-claim note, not a finding, and
  * the logic is deliberately left alone. `Decisions/0006` already commits to
  * the inverse rule ("Nothing should report deployed weight as though it were
@@ -196,7 +197,7 @@ async function processVariant(
 	//
 	//   prune -> pruneMaps -> makeOpaque -> makeMask -> setMetallic -> resizeTextures -> bakeToRestPose (slice only) ->
 	//   joinByMaterial (slice only) -> weldVertices -> simplifyTo ->
-	//   normaliseScale -> centrePivot -> compressTextures -> compressGeometry ->
+	//   mergeByVertexColour -> joinByMaterial (vertexColours only) -> normaliseScale -> centrePivot -> compressTextures -> compressGeometry ->
 	//   sanity
 	//
 	// weldVertices must stay ahead of simplifyTo: meshoptimizer collapses edges
@@ -263,6 +264,9 @@ async function processVariant(
 	} else if (settings.articulate || settings.transform) {
 		throw new Error(`${model.id}/${variant}: articulate and transform need bakePose`);
 	}
+	if (settings.vertexColours && !settings.join) {
+		throw new Error(`${model.id}/${variant}: vertexColours needs join; it saves nothing alone`);
+	}
 	if (settings.join) await joinByMaterial(doc);
 	await weldVertices(doc);
 	if (settings.targetTriangles !== null) {
@@ -278,6 +282,14 @@ async function processVariant(
 					`${over}% over its ceiling of ${settings.maxTriangles}.`
 			);
 		}
+	}
+	// After the simplifier, so the lite form keeps exactly the geometry of the
+	// variant it stands in for (#258): merged first, the larger joined parts
+	// simplify differently and the nose cone shows its facets.
+	if (settings.vertexColours) {
+		const { before, after } = mergeByVertexColour(doc, settings.vertexColours);
+		await joinByMaterial(doc);
+		console.log(`assets: ${model.id}/${variant} materials ${before} -> ${after} by vertex colour`);
 	}
 	const scaleFactor = await normaliseScale(doc, model.realWorldLength);
 	await centrePivot(doc, settings.pivot);
