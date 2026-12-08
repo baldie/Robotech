@@ -50,6 +50,18 @@ describe('pickSpawn (?at=, a debug pose for ?intro=0)', () => {
 		expect(nose.z).toBeCloseTo(-1);
 	});
 
+	it('?at=close sits about 150 m off the Prometheus flank, looking along it (#207)', () => {
+		const { position, orientation } = pickSpawn('?at=close');
+		const face = shipPoint({ x: -220, y: -160, z: 245 });
+		expect(position.z - face.z).toBeGreaterThan(100);
+		expect(position.z - face.z).toBeLessThan(180);
+		expect(position.y).toBeCloseTo(face.y);
+		const nose = rotateVector(orientation, { x: 0, y: 0, z: 1 });
+		// Toward the flank, and down its length at a slant.
+		expect(nose.z).toBeLessThan(-0.5);
+		expect(nose.x).toBeGreaterThan(0.3);
+	});
+
 	it('returns a copy the caller can keep', () => {
 		const a = pickSpawn('');
 		a.position.x = 1;

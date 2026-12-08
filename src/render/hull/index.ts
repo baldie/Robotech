@@ -38,6 +38,14 @@ import {
 	type SurfaceLook
 } from './surfaces';
 import { PROMETHEUS_DECK } from '../../core/intro/launch';
+import {
+	MOTIF_FUNCTIONS,
+	PANEL_FUNCTIONS,
+	panelCode,
+	panelsActive,
+	panelsHaveTiles,
+	type PanelSet
+} from './panels';
 
 /** The arm ships' decks, world y: the Daedalus's stands at the Prometheus's height. */
 const DECK_TOP = PROMETHEUS_DECK.top;
@@ -268,9 +276,14 @@ export function deckCode(deck: DeckLook, weight = 1): string {
  * sets from its name (surfaces.ts partOf); on either arm ship the up-facing faces at
  * deck level are deck, the rest sides.
  */
-function surfaceCode(look: HullLook, surface: SurfaceLook): string {
+function surfaceCode(look: HullLook, surface: SurfaceLook, panels: PanelSet | null): string {
 	const w = seamWeight(look);
-	const sides = surface.sides ? partCode(surface.sides, w) : plainCode(look);
+	// The panelling of #207 where the set has one for the part, else #183's plating.
+	const plating = (part: PartLook | null, panel: PanelSet['sides'] | undefined) =>
+		panel ? panelCode(panel, w) : part ? partCode(part, w) : null;
+	const sides = plating(surface.sides, panels?.sides) ?? plainCode(look);
+	const tower = plating(surface.tower, panels?.tower) ?? sides;
+	const booms = plating(surface.booms, panels?.booms) ?? sides;
 	// Up-facing faces within 15 m of deck height: the deck, not the island's
 	// roof above it nor any ledge of the hull below.
 	const deck = `sy > 0.5 && vNormalW.y > 0.0 && vPositionW.y > ${f(DECK_TOP - 15)} && vPositionW.y < ${f(DECK_TOP + 15)}`;
@@ -286,9 +299,9 @@ function surfaceCode(look: HullLook, surface: SurfaceLook): string {
 #elif HULLPART == 4
 	${onDeck(surface.flatDeck)}
 #elif HULLPART == 2
-	${surface.tower ? partCode(surface.tower, w) : sides}
+	${tower}
 #elif HULLPART == 3
-	${surface.booms ? partCode(surface.booms, w) : sides}
+	${booms}
 #else
 	${sides}
 #endif`;
@@ -311,7 +324,8 @@ export const ROUGHNESS_POINT =
 /** The GLSL the plugin injects for one look, and its surfaces if any; exported for the tests. */
 export function hullShader(
 	look: HullLook,
-	surface: SurfaceLook | null = null
+	surface: SurfaceLook | null = null,
+	panels: PanelSet | null = null
 ): {
 	definitions: string;
 	beforeLights: string;
@@ -323,6 +337,14 @@ export function hullShader(
 #ifdef HULLDETAIL
 ${surface ? '#define HULLSURFACE' : ''}
 ${FUNCTIONS}
+${
+	surface && panelsActive(panels)
+		? `#ifdef HULLSURFACE
+${PANEL_FUNCTIONS}
+${panelsHaveTiles(panels) ? MOTIF_FUNCTIONS : ''}
+#endif`
+		: ''
+}
 #if HULLACCENT == 1
 #define HULLPAINTS ${BASE_PAINT.length + 1}
 const vec3 hullPaint[HULLPAINTS] = vec3[](${base}, ${paint('cyan')});
@@ -379,7 +401,7 @@ float hullSheen = 0.0;
 	// branch below, as derivatives inside a branch are undefined.
 	vec2 hfw = max(fwidth(hp), vec2(1e-4));
 	float hfwm = max(hfw.x, hfw.y);
-	${surface ? surfaceCode(look, surface) : plainCode(look)}
+	${surface ? surfaceCode(look, surface, panelsActive(panels) ? panels : null) : plainCode(look)}
 	float hullVary = (hullHash(hullCell + floor(hp / 4096.0)) - 0.5) * 2.0 * hullCellFade;
 	float hullGrime = ${look.grime > 0 ? `${f(look.grime)} * smoothstep(0.35, 0.85, 0.65 * hullNoise(hp / 310.0) + 0.35 * hullNoise(hp / 77.0))` : '0.0'};
 	surfaceAlbedo *= (1.0 - hullDark) * (1.0 + hullTone * hullVary) * (1.0 - hullGrime);
@@ -476,13 +498,15 @@ class HullDetailPlugin extends MaterialPluginBase {
 
 /**
  * Puts the look on every PBR material of the SDF-1's meshes, with the surface
- * variety by part (#183) when given one; returns how many materials it
+ * variety by part (#183) when given one, and the panelling of #207 over its
+ * sides, tower and booms when given a set; returns how many materials it
  * touched. 'off' touches none.
  */
 export function applyHull(
 	meshes: readonly AbstractMesh[],
 	look: HullLook,
-	surface: SurfaceLook | null = null
+	surface: SurfaceLook | null = null,
+	panels: PanelSet | null = null
 ): number {
 	if (!hullActive(look)) return 0;
 	const materials = new Set<PBRMaterial>();
@@ -500,7 +524,7 @@ export function applyHull(
 	}
 	// The shader uses GLSL ES 3 (array constructors); WebGL 1 keeps the plain hull.
 	if ((meshes[0]?.getScene().getEngine().version ?? 0) < 2) return 0;
-	HullDetailPlugin.code = hullShader(look, surface);
+	HullDetailPlugin.code = hullShader(look, surface, panels);
 	for (const material of materials) {
 		new HullDetailPlugin(
 			material,

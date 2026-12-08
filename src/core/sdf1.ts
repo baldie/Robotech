@@ -59,6 +59,8 @@ export interface SpawnPose {
  * little above its centre so the fighter does not cover it.
  * `?at=flank` is another: about 1.2 km off the Prometheus's outer flank,
  * turned to face it, for the hull side-on at a middle distance (#183).
+ * `?at=close` is about 150 m off the same flank, looking down its length at
+ * a slant, for the plating on a close pass (#207).
  * Anything else is the free-flight spawn.
  */
 export function pickSpawn(search: string): SpawnPose {
@@ -83,6 +85,15 @@ export function pickSpawn(search: string): SpawnPose {
 		return {
 			position: shipPoint({ x: -220, y: -150, z: 245 + 240 }),
 			orientation: { x: 0, y: 1, z: 0, w: 0 }
+		};
+	}
+	if (at === 'close') {
+		// Turned 160 degrees about +Y: the nose (+Z) points at the flank (-Z) and a
+		// little along it (+X). The chase eye is 32 m further back: about 150 m out.
+		const turn = (160 * Math.PI) / 360;
+		return {
+			position: shipPoint({ x: -260, y: -160, z: 245 + 24 }),
+			orientation: { x: 0, y: Math.sin(turn), z: 0, w: Math.cos(turn) }
 		};
 	}
 	return { position: { ...SPAWN_POSITION }, orientation: { x: 0, y: 0, z: 0, w: 1 } };
