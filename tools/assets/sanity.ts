@@ -490,7 +490,7 @@ function checkTextures(doc: Document, cfg: VariantConfig): Finding[] {
  * World-space bounds with linear blend skinning applied, which is where a
  * renderer actually draws the mesh. `getBounds` reads node transforms and
  * ignores skins, so for a rig it measures the wrong thing entirely. The method
- * is the one `stages.variants.test.ts` uses: joint world matrix times inverse
+ * is the one `stages.variants.bake.test.ts` uses: joint world matrix times inverse
  * bind matrix, blended by each vertex's weights.
  *
  * Only the first joint/weight set is read. A primitive with JOINTS_1 falls back

@@ -1,6 +1,17 @@
-# The whole gate, on every pull request and every push to main: typecheck,
-# lint, tests, the asset pipeline and its drift check, the build, and credits.
-# `npm run ci` is the single source of truth for what "green" means.
+# The per-PR gate, on every pull request and every push to main (#287).
+#
+# `ci` runs what `npm run ci` runs, as steps: `npm run ci:fast` (typecheck,
+# format, lint, every test but the ones that bake real models), then the asset
+# tier (`*.bake.test.ts`, the bake and the drift check), then the build and
+# credits:verify.
+# `visual` screenshots the built game against tools/visual/baselines (#107),
+# split across three runners beside the gate.
+#
+# tools/ci/scope.ts decides, per pull request, whether the asset tier and the
+# visual shots can be reached by the change at all; a docs-only or tests-only PR
+# skips them. A push to main always runs everything. A skipped tier skips its
+# steps, never its job, so `ci` and `visual` always report: a required check
+# that never runs counts as missing. Never put a `paths:` filter on this file.
 name: CI
 
 on:
@@ -20,34 +31,98 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      # Depth 2: a PR checks out its merge commit, whose first parent is the base.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
+      - id: scope
+        run: node --no-warnings tools/ci/scope.ts
       - run: npm ci
-      - run: npm run ci
+      - run: npm run ci:fast
+      - name: Asset pipeline (tests, bake, drift check)
+        if: steps.scope.outputs.assets == 'true'
+        run: npm run test:bake && npm run assets && npm run assets:verify
+      - name: Asset pipeline skipped (nothing it reads changed)
+        if: steps.scope.outputs.assets != 'true'
+        run: echo "tools/ci/scope.ts found no change the asset pipeline can see"
+      - run: npm run build
+      - run: npm run credits:verify
 
-  # Screenshots of the built game at fixed frames against the committed
-  # baselines in tools/visual/baselines (#107). Its own job, so it runs beside
-  # the gate rather than after it. On a failure the expected | actual | diff
-  # images are uploaded as the `visual-diff` artifact.
-  visual:
+  # One shard of the visual shots (tools/visual/shard.ts splits them by
+  # measured seconds). Each uploads every shot it took; `visual` merges them
+  # into the one `visual-diff` artifact that `npm run visual:accept` reads.
+  visual-shard:
+    name: visual ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    outputs:
+      ran: ${{ steps.scope.outputs.visual }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
       - uses: actions/setup-node@v7
         with:
           node-version: 26
           cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run build
-      - run: npm run visual
-      - if: always()
+      - id: scope
+        run: node --no-warnings tools/ci/scope.ts
+      - if: steps.scope.outputs.visual == 'true'
+        run: npm ci
+      - id: pw
+        if: steps.scope.outputs.visual == 'true'
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      # The browser download is cached; the OS packages and fonts are not, so
+      # the HUD's fallback font is the runner's own, as the baselines expect.
+      - if: steps.scope.outputs.visual == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      # Only the headless shell: it is what `chromium.launch()` runs headless.
+      - if: steps.scope.outputs.visual == 'true'
+        run: npx playwright install --with-deps --only-shell chromium
+      - if: steps.scope.outputs.visual == 'true'
+        run: npm run build
+      - if: steps.scope.outputs.visual == 'true'
+        run: npm run visual -- --shard ${{ matrix.shard }}/3
+      - if: always() && steps.scope.outputs.visual == 'true'
         uses: actions/upload-artifact@v7
         with:
-          name: visual-diff
+          name: visual-diff-${{ matrix.shard }}
           path: test-results/visual
           if-no-files-found: ignore
+      - name: Visual check skipped (nothing the game is built from changed)
+        if: steps.scope.outputs.visual != 'true'
+        run: echo "tools/ci/scope.ts found no change that can reach the built game"
+
+  # The required check: green only when every shard is. On a failure the
+  # expected | actual | diff images are in the `visual-diff` artifact.
+  visual:
+    needs: visual-shard
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - if: needs.visual-shard.outputs.ran == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact/merge@v7
+        with:
+          name: visual-diff
+          pattern: visual-diff-*
+          delete-merged: true
+      - run: |
+          if [ "$RESULT" != "success" ]; then
+            echo "visual shards: $RESULT"
+            exit 1
+          fi
+        env:
+          RESULT: ${{ needs.visual-shard.result }}
