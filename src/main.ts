@@ -194,7 +194,12 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null): RunRules {
 		// The waiting fighter must not sink while the eye looks round (#217).
 		...(city.interior ? { gravity: null } : {}),
 		gear: gearRules(location.search, city.proxies),
-		arrival: breach
+		arrival: breach,
+		// Guardian mode (#218) stands on the city's boxes.
+		guardian:
+			guardianTuning && guardianCode
+				? { tuning: guardianTuning, ground: city.proxies, step: guardianCode.core.stepGuardian }
+				: null
 	};
 }
 const spaceRules: RunRules = {

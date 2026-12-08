@@ -19,5 +19,7 @@ describe('Guardian loads only when it is on (#252 review)', () => {
 			expect(found, file).toEqual([]);
 		}
 		expect(source('../../main.ts')).toContain("import('./core/guardian/guardian')");
+		// And the city's rules hand the loaded step to the run (lost once in a merge).
+		expect(source('../../main.ts')).toMatch(/guardian:[^;]*guardianCode\.core\.stepGuardian/);
 	});
 });
