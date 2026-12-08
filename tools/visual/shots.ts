@@ -1,5 +1,8 @@
 import type { Shot } from './capture.ts';
 
+/** The city every city shot is of: a new seed would be a new city, not a regression. */
+const CITY_SEED = 5;
+
 /**
  * The fixed shots (#107). Few on purpose: each costs about a second a frame
  * under SwiftShader, and each baseline is one more file to refresh when a
@@ -40,5 +43,29 @@ export const SHOTS: Shot[] = [
 		query: '',
 		steps: [{ frame: 5, press: ['Space'] }],
 		frame: 60
+	},
+	// Macross City (#216, `?biome=city`), one pinned city (#244). Three poses,
+	// because each shows what the others cannot: the roofs and the hold's
+	// ceiling, the street-level facades and clutter, and the window wall with
+	// the battle through it.
+	{
+		name: 'city-roofs',
+		about:
+			'Macross City from its spawn over the roofs: buildings, roof clutter, the hold and its girders',
+		query: `biome=city&cityseed=${CITY_SEED}`,
+		frame: 24
+	},
+	{
+		name: 'city-street',
+		about:
+			'Macross City down the boulevard at Guardian height: facades, shopfronts, kerb clutter, cars',
+		query: `biome=city&cityseed=${CITY_SEED}&at=street`,
+		frame: 24
+	},
+	{
+		name: 'city-window',
+		about: "Macross City's window wall, with the battle and the Earth through the glass",
+		query: `biome=city&cityseed=${CITY_SEED}&at=window`,
+		frame: 24
 	}
 ];
