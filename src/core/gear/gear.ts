@@ -59,12 +59,28 @@ export function pickGear(search: string): GearTuning | null {
  * the top of a proxy box whose footprint it is over. Infinity with nothing
  * beneath. A box `p` is inside is no ground: the proxies bound their meshes
  * loosely, and a craft inside one (the breach's plug, #239 review) is not
- * sitting on it. Each box counts by its world-aligned extent, which is exact for the
- * SDF-1's proxies (all axis-aligned) and generous for a turned one.
+ * sitting on it. An axis-aligned box counts by its extent; one turned about +y
+ * only (the highway's spans and barriers) by its true footprint, so a narrow
+ * barrier does not claim the road beside it. Any other tilt counts by its
+ * world-aligned extent, which is generous.
  */
 export function heightAbove(boxes: readonly Box[], p: Vec3): number {
 	let best = Infinity;
 	for (const b of boxes) {
+		const q = b.orientation;
+		if (Math.abs(q.x) < 1e-9 && Math.abs(q.z) < 1e-9) {
+			// Turned about +y only: the point's offset in the box's own frame.
+			const yaw = 2 * Math.atan2(q.y, q.w);
+			const dx = p.x - b.center.x,
+				dz = p.z - b.center.z;
+			const lx = dx * Math.cos(yaw) - dz * Math.sin(yaw);
+			const lz = dx * Math.sin(yaw) + dz * Math.cos(yaw);
+			if (Math.abs(lx) > b.half.x || Math.abs(lz) > b.half.z) continue;
+			const top = b.center.y + b.half.y;
+			if (p.y < top) continue;
+			best = Math.min(best, p.y - top);
+			continue;
+		}
 		const reach = (axis: Vec3) => {
 			const v = rotateVector(b.orientation, axis);
 			return { x: Math.abs(v.x), y: Math.abs(v.y), z: Math.abs(v.z) };
