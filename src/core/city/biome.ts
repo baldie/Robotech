@@ -1,5 +1,5 @@
-import type { Vec3 } from '../math';
-import { createGraze, type Graze, type GrazeTuning } from '../collision/graze';
+import { clamp, type Vec3 } from '../math';
+import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
 import type { SpawnPose } from '../sdf1';
 import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
@@ -219,9 +219,25 @@ export function cityCollider(layout: CityLayout, tuning: GrazeTuning): CityColli
 		const r = tuning.radius + 1;
 		if (clear(a, r) && clear(first.state.position, r)) return first;
 		const walls = hold(previous, first.state, dtMs);
-		return walls.contact ? walls : first;
+		return contain(walls.contact ? walls : first, tuning.radius);
 	};
 	return { near, graze };
+}
+
+/**
+ * The safety net (#295): whatever got it there, a craft outside the hold is
+ * put back just inside the nearest surface in the same step, heading and speed
+ * kept. Silently: the gap is ours, so the correction is no contact of its own
+ * and costs no shield; a contact the sweep found passes on unchanged.
+ */
+export function contain(result: GrazeResult, radius: number): GrazeResult {
+	const p = result.state.position;
+	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
+	const x = clamp(p.x, x0 + radius, x1 - WINDOW_DEPTH - radius);
+	const y = clamp(p.y, radius, ceiling - girderDepth - radius);
+	const z = clamp(p.z, z0 + radius, z1 - radius);
+	if (x === p.x && y === p.y && z === p.z) return result;
+	return { state: { ...result.state, position: { x, y, z } }, contact: result.contact };
 }
 
 export function createCityGraze(layout: CityLayout, tuning: GrazeTuning): Graze {
