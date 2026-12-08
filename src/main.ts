@@ -129,11 +129,11 @@ const biome = pickBiome(search);
 // The scent into the city (#226; its Experimental switch, or ?scent=on): the
 // intruder comes through the ceiling ahead of the arrival and leads it on.
 const scent = pickScent(search);
-// Guardian (#218; its Experimental switch, or ?guardian=on), city only: one press (E, the pad's Y, the Transform
-// button) turns the fighter into Guardian and back. Off by default.
+// Guardian (#218, #251), city only and always there: one press (E, the pad's Y, the Transform
+// button) turns the fighter into Guardian and back. ?guardian=off is a debug kill switch.
 const guardianTuning = pickGuardian(search, biome);
 // Guardian's movement, camera and transform are their own chunks, fetched
-// only when it is on, like the city's.
+// only in the city, like the city's.
 const guardianCode = guardianTuning
 	? await Promise.all([
 			import('./core/guardian/guardian'),

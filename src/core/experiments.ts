@@ -78,13 +78,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Start in Macross City instead of the space run',
 		issue: 216
 	}),
-	toggle({
-		param: 'guardian',
-		on: 'on',
-		label: 'Guardian mode',
-		about: 'In Macross City: E, the pad’s Y or Transform turns the fighter to Guardian and back',
-		issue: 218
-	}),
 	// `?at=inside`, the interior's own capture pose: `?interior=<n>` still picks a building.
 	toggle({
 		param: 'at',

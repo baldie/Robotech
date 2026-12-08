@@ -91,7 +91,7 @@ export interface SceneOptions {
 	readonly biome?: Biome;
 	/**
 	 * Which variant of the player's craft to load: `'guardian'` (#218,
-	 * `?guardian=on`) keeps its transformation. The slice otherwise.
+	 * the city) keeps its transformation. The slice otherwise.
 	 */
 	readonly craftVariant?: string;
 	/**

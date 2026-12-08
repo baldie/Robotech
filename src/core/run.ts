@@ -7,7 +7,7 @@
  *   intro: title -> deck -> launch -> (flight)   on rails, no flight model
  *   mission: free-flight -> contact -> chase -> entry -> ended
  *
- * With `?guardian=on` in the city (#218) a press transforms the craft into
+ * In the city (#218, #251) a press transforms the craft into
  * Guardian and back (guardian/guardian): from the press until it is a fighter
  * at rest again, that steps the craft instead of the flight model.
  *
@@ -118,7 +118,7 @@ export interface RunRules {
 	/** The tactical intruder (#192, mission/tactics); absent or null for today's chase. */
 	readonly intruderAi?: IntruderAi | null;
 	/**
-	 * Guardian mode (#218, `?guardian=on` in the city): its tuning and what it
+	 * Guardian mode (#218, #251, in the city): its tuning and what it
 	 * stands on, and its step (guardian/guardian, loaded only when it is on).
 	 * Absent or null: the craft is a fighter only, and the press does nothing.
 	 */
@@ -164,7 +164,7 @@ export interface Run {
 	readonly autopilot: Autopilot | null;
 	/** Whether the ending is the doors closing (#200) rather than the flash. */
 	readonly doors: boolean;
-	/** Fighter or Guardian, and the transform between (#218); null without `?guardian=on`. */
+	/** Fighter or Guardian, and the transform between (#218); null outside the city. */
 	readonly mode: ModeState | null;
 	/** Whether the ending's black holds for the arrival in the city (#215). */
 	readonly arrives: boolean;
