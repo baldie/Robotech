@@ -322,6 +322,58 @@ describe('bakeToRestPose', () => {
 	});
 });
 
+describe('bakeToRestPose with articulated parts (#229)', () => {
+	const NOSE = { 'Gear.Nose': 'Bone.gearFRONT_202' };
+
+	it('keeps a named part on a pivot at its bone, every vertex where it was', async () => {
+		const doc = await source('vermillion');
+		const before = meshNodeBounds(doc);
+		const bone = doc
+			.getRoot()
+			.listNodes()
+			.find((n) => n.getName() === 'Bone.gearFRONT_202')!;
+		const hinge = bone.getWorldMatrix().slice(12, 15);
+		await bakeToRestPose(doc, NOSE);
+		const scene = doc.getRoot().getDefaultScene()!;
+		const pivot = scene.listChildren().find((n) => n.getName() === 'Gear.Nose')!;
+		expect(pivot).toBeDefined();
+		expect(pivot.getMesh()).toBeNull();
+		// Translation only, so a renderer turns the part about the source's own axes.
+		expect(pivot.getRotation()).toEqual([0, 0, 0, 1]);
+		expect(pivot.getScale()).toEqual([1, 1, 1]);
+		pivot.getTranslation().forEach((v, i) => expect(v).toBeCloseTo(hinge[i]!, 5));
+		// The nose leg, its wheel strut, the strut's bar and the wheel: six meshes.
+		const parts = pivot.listChildren();
+		expect(parts).toHaveLength(6);
+		for (const part of parts) {
+			expect(part.getMatrix()).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+			expect(
+				cornerDrift(before.get(part.getName())!, getBounds(part)),
+				part.getName()
+			).toBeLessThan(1e-3);
+		}
+		// Everything else is hoisted as before.
+		expect(scene.listChildren()).toHaveLength(201 - 6 + 1);
+	});
+
+	it('refuses a part whose node the model does not have', async () => {
+		const doc = await source('vermillion');
+		await expect(bakeToRestPose(doc, { 'Gear.Nose': 'Bone.nothing' })).rejects.toThrow(
+			/no node named 'Bone.nothing'/
+		);
+	});
+
+	it('survives the join as its own node', async () => {
+		const doc = await source('vermillion');
+		await bakeToRestPose(doc, NOSE);
+		await joinByMaterial(doc);
+		const scene = doc.getRoot().getDefaultScene()!;
+		const pivot = scene.listChildren().find((n) => n.getName() === 'Gear.Nose')!;
+		expect(pivot.listChildren().length).toBeGreaterThan(0);
+		expect(countTriangles(doc)).toBe(231_189);
+	});
+});
+
 describe('joinByMaterial', () => {
 	it('keeps the triangle count and the bounding box', async () => {
 		const doc = await source('vermillion');

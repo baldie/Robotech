@@ -11,6 +11,8 @@
  * draws it; a rule that depends on the phase lives here, not in the render loop.
  */
 import type { Contact, Graze, GrazeTuning } from './collision/graze';
+import type { Box } from './collision/proxy';
+import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
 import type { FlightModel, FlightState, FlightTuning } from './flight/model';
 import type { InputIntent } from './input/intent';
@@ -40,6 +42,11 @@ export interface RunRules {
 	readonly intro: IntroTuning | null;
 	/** Where a run without the intro starts (`?at=`, core/sdf1 pickSpawn); the spawn point if absent. */
 	readonly spawn?: SpawnPose;
+	/**
+	 * The landing gear (#229): its tuning, and the surfaces it measures height
+	 * over. Absent or null with `?gear=off`, which leaves the model as authored.
+	 */
+	readonly gear?: { readonly tuning: GearTuning; readonly ground: readonly Box[] } | null;
 }
 
 export interface Run {
@@ -55,6 +62,8 @@ export interface Run {
 	readonly roll: number;
 	/** Boost held on the last step. False once the run ends. */
 	readonly boost: boolean;
+	/** The landing gear (#229); null with `?gear=off`. */
+	readonly gear: GearState | null;
 }
 
 /**
@@ -82,6 +91,9 @@ export function createRun(rules: RunRules, from: 'title' | 'deck'): Run {
 		speed: (minSpeed + maxSpeed) / 2
 	};
 	const mission = createMission();
+	const gear = rules.gear
+		? createGear(craft.speed, heightAbove(rules.gear.ground, craft.position), rules.gear.tuning)
+		: null;
 	return {
 		intro,
 		mission,
@@ -89,8 +101,16 @@ export function createRun(rules: RunRules, from: 'title' | 'deck'): Run {
 		craft,
 		craftBefore: craft,
 		roll: 0,
-		boost: false
+		boost: false,
+		gear
 	};
+}
+
+/** The gear after one step, from where the craft is now. Rails or not: it follows the craft. */
+function nextGear(gear: GearState | null, craft: FlightState, rules: RunRules): GearState | null {
+	if (!gear || !rules.gear) return gear;
+	const height = heightAbove(rules.gear.ground, craft.position);
+	return stepGear(gear, craft.speed, height, STEP_MS, rules.gear.tuning);
 }
 
 const onRails = (run: Run) => run.intro !== null && run.intro.phase !== 'flight';
@@ -102,7 +122,16 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (onRails(run)) {
 		// The mission (free flight onward) starts the step after the craft clears the bow.
 		const intro = stepIntro(run.intro!, STEP_MS, input.launch(), rules.intro!, rules.graze.radius);
-		return { run: { ...run, intro, craftBefore: run.craft, craft: intro.craft }, contact: null };
+		return {
+			run: {
+				...run,
+				intro,
+				craftBefore: run.craft,
+				craft: intro.craft,
+				gear: nextGear(run.gear, intro.craft, rules)
+			},
+			contact: null
+		};
 	}
 	const intent = input.intent();
 	const live = flying(run.mission);
@@ -120,7 +149,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 			missionBefore: run.mission,
 			mission: stepMission(run.mission, craft, STEP_MS, rules.mission),
 			roll: live ? intent.roll : 0,
-			boost: live && intent.boost
+			boost: live && intent.boost,
+			gear: nextGear(run.gear, craft, rules)
 		},
 		contact
 	};

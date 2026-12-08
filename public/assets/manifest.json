@@ -298,10 +298,10 @@
 			"textures/housing2.004_9_baseColor.webp",
 			"textures/housing2.004_baseColor.webp"
 		],
-		"bytes": 2547245,
+		"bytes": 2576555,
 		"sourceTriangles": 231189,
-		"triangles": 147118,
-		"primitives": 54,
+		"triangles": 147493,
+		"primitives": 66,
 		"images": 14,
 		"settings": {
 			"targetTriangles": 90000,
@@ -319,6 +319,15 @@
 			},
 			"join": true,
 			"bakePose": true,
+			"articulate": {
+				"Gear.Nose": "Bone.gearFRONT_202",
+				"Gear.Main": "Bone.gearRear_3",
+				"GearDoor.NoseFront": "Bone.gearDOOR.FRONT_184",
+				"GearDoor.NoseL": "Bone.gearDOOR.L_192",
+				"GearDoor.NoseR": "Bone.gearDOOR.R_194",
+				"GearDoor.MainL": "Bone.GearDOORrear.L_135",
+				"GearDoor.MainR": "Bone.GearDOORrear.R_13"
+			},
 			"compress": "draco",
 			"textureCompress": "webp"
 		}

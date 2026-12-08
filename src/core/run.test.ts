@@ -13,6 +13,8 @@ import {
 	type MissionState
 } from './mission/sequencer';
 import { STEP_MS } from './loop';
+import { sdf1SealedProxies } from './collision/sdf1';
+import { defaultGearTuning } from './gear/gear';
 import { SPAWN_POSITION, pickSpawn } from './sdf1';
 import {
 	canReplay,
@@ -345,5 +347,36 @@ describe('the handover (#182)', () => {
 		const r = rules({ intro: null });
 		const run = createRun(r, 'deck');
 		expect(controlHandedOver(run, stepRun(run, input, r).run)).toBe(false);
+	});
+});
+
+describe('the landing gear in the run (#229)', () => {
+	const ground = sdf1SealedProxies;
+	const withGear = (over: Partial<RunRules> = {}) =>
+		rules({ gear: { tuning: { ...defaultGearTuning }, ground }, ...over });
+
+	it('is absent without gear rules: ?gear=off', () => {
+		expect(createRun(rules(), 'deck').gear).toBeNull();
+	});
+
+	it('starts down on the deck, and up with the intro skipped', () => {
+		expect(createRun(withGear(), 'deck').gear).toEqual({ down: true, extension: 1 });
+		expect(createRun(withGear({ intro: null }), 'deck').gear).toEqual({
+			down: false,
+			extension: 0
+		});
+	});
+
+	it('is down on the deck every replay, and tucked away after the launch', () => {
+		const r = withGear();
+		let run = createRun(r, 'deck');
+		const { input } = player(true);
+		for (let i = 0; i < 60 * 60 && run.intro!.phase !== 'flight'; i++) {
+			run = stepRun(run, input, r).run;
+		}
+		expect(run.gear!.down).toBe(false);
+		for (let i = 0; i < 60 * 3; i++) run = stepRun(run, input, r).run;
+		expect(run.gear!.extension).toBe(0);
+		expect(createRun(r, 'deck').gear).toEqual({ down: true, extension: 1 });
 	});
 });

@@ -37,6 +37,7 @@ import { mountHandover } from './ui/hud/handover';
 import { createPadReplay } from './ui/hud/replay';
 import { introCamera, introEnabled, pickIntroTuning } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
+import { gearPose, pickGear } from './core/gear/gear';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
@@ -129,7 +130,12 @@ const rules: RunRules = {
 	// ?run=<metres> moves the start along the Prometheus deck (#93).
 	intro: intro ? pickIntroTuning(location.search) : null,
 	// ?at=breach starts ?intro=0 in front of the breach, to look at the hull (#144).
-	spawn: pickSpawn(location.search)
+	spawn: pickSpawn(location.search),
+	// The landing gear comes and goes on its own (#229); ?gear=off leaves it as modelled.
+	gear: (() => {
+		const tuning = pickGear(location.search);
+		return tuning && { tuning, ground: sdf1SealedProxies };
+	})()
 };
 const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,
@@ -257,7 +263,8 @@ engine.runRenderLoop(() => {
 	game.render(
 		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
 		graze.frame(shakeView(catapultShudder(run.intro, accumulator.carry, shudder), camera), dt),
-		thrust
+		thrust,
+		run.gear && gearPose(run.gear.extension)
 	);
 	frame();
 	marker.update(game.mission.markerTarget(run.mission));
