@@ -47,7 +47,7 @@ import { CRAFTS, PLAYER_CRAFT } from '../core/craft';
 import type { FlightState } from '../core/flight/model';
 import type { GearPose } from '../core/gear/gear';
 import { createGearView } from './gear';
-import { createTransformView } from './transform';
+import type { createTransformView } from './transform';
 import type { Gait } from '../core/guardian/guardian';
 import { CAMERA_NEAR, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
 
@@ -86,6 +86,11 @@ export interface SceneOptions {
 	 * `?guardian=on`) keeps its transformation. The slice otherwise.
 	 */
 	readonly craftVariant?: string;
+	/**
+	 * Builds the transform's view from the hero's clips (render/transform,
+	 * #218): passed in by main.ts, which loads that module only with Guardian on.
+	 */
+	readonly transform?: typeof createTransformView | null;
 }
 
 class ChaseCamera extends Camera {
@@ -135,7 +140,8 @@ export async function createScene(
 		search = (globalThis as { location?: { search?: string } }).location?.search ?? '',
 		lowPower = isLowPower(),
 		biome = 'space',
-		craftVariant = GAME_VARIANT
+		craftVariant = GAME_VARIANT,
+		transform: makeTransform = null
 	}: SceneOptions = {}
 ): Promise<GameScene> {
 	const scene = new Scene(engine);
@@ -239,8 +245,7 @@ export async function createScene(
 	const gearView = createGearView(hero.transformNodes);
 	// The transformation (#218), scrubbed by the run; only the guardian variant has it.
 	for (const group of hero.animationGroups ?? []) group.stop();
-	const transform =
-		craftVariant === GAME_VARIANT ? null : createTransformView(hero.animationGroups ?? []);
+	const transform = makeTransform ? makeTransform(hero.animationGroups ?? []) : null;
 	let posed = 0;
 	const ship = carrier.meshes[0]!;
 	// 5x its canon size (#96; src/core/sdf1.ts). Multiplied in, not set: the
@@ -272,6 +277,8 @@ export async function createScene(
 		motes,
 		render(pose, chase, thrust, gear, form) {
 			burner?.drive(thrust, engine.getDeltaTime());
+			// The gear first: the clip then takes back the parts it holds (the main
+			// gear doors ride on the legs), so its pose wins while it transforms.
 			if (gear) gearView?.pose(gear);
 			const progress = transform && form ? form.progress : 0;
 			// Once more on the frame it is back to Fighter, to put every part home.

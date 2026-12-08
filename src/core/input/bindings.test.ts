@@ -62,10 +62,11 @@ describe('controlRows (#128)', () => {
 });
 
 describe('the transform (#218)', () => {
-	it('is E on the keyboard and Y on the pad, and flies like any flight key', () => {
+	it('is E on the keyboard and Y on the pad, outside the always-on flight keys', () => {
 		expect(KEYS.transform).toEqual(['KeyE']);
 		expect(PAD.transform).toEqual([3]);
-		expect(FLIGHT_KEYS.has('KeyE')).toBe(true);
+		// Taken only with Guardian on (render/devices/flightInput).
+		expect(FLIGHT_KEYS.has('KeyE')).toBe(false);
 	});
 	it('gets a row in the controls list only where it works', () => {
 		expect(controlRows('drag', false).map((r) => r.action)).not.toContain('Transform');

@@ -193,3 +193,32 @@ describe('level', () => {
 		expect(heading(q)).toBeCloseTo(Math.PI / 2, 9);
 	});
 });
+
+describe('ledges (#252 review)', () => {
+	const walkInto = (block: Box) => {
+		const graze = createGraze([block], defaultGrazeTuning);
+		return run(
+			guardian(),
+			standing(),
+			{ ...still, throttle: 1 },
+			4,
+			world({ graze, ground: [street, block] })
+		);
+	};
+
+	it('is stopped by a block taller than stepUp, with no landing thuds', () => {
+		const block = box({ x: 40, y: 2, z: 0 }, { x: 10, y: 2, z: 50 });
+		const { craft, impacts } = walkInto(block);
+		expect(craft.position.x).toBeLessThan(33);
+		expect(craft.position.y).toBeCloseTo(tuning.footHeight, 3);
+		expect(impacts.filter((v) => v > tuning.thudSpeed)).toEqual([]);
+	});
+
+	it('steps up onto a kerb no taller than stepUp, quietly', () => {
+		const kerb = box({ x: 130, y: 0.5, z: 0 }, { x: 100, y: 0.5, z: 50 });
+		const { craft, impacts } = walkInto(kerb);
+		expect(craft.position.x).toBeGreaterThan(40);
+		expect(craft.position.y).toBeCloseTo(tuning.footHeight + 1, 3);
+		expect(impacts.filter((v) => v > tuning.thudSpeed)).toEqual([]);
+	});
+});

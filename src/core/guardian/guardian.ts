@@ -15,124 +15,29 @@
  * it never pitches or rolls under gravity, so the player never wonders which
  * way is up.
  *
- * Every number in `defaultGuardianTuning` is a taste guess (#218's card).
+ * Every number in `defaultGuardianTuning` (./mode) is a taste guess (#251).
+ *
+ * Loaded only with Guardian mode on (main.ts imports it dynamically, like the
+ * city): the run reaches it through `rules.guardian.step`.
  */
-import type { Biome } from '../city/pick';
 import type { Graze } from '../collision/graze';
 import type { Box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import { heightAbove } from '../gear/gear';
 import type { InputIntent } from '../input/intent';
 import { approach, clamp, multiply, rotateVector, slerp, type Quat } from '../math';
+import type { GuardianTuning, ModeState } from './mode';
 
-export interface GuardianTuning {
-	/** Seconds for the whole transform, either way. */
-	transformSeconds: number;
-	/** m/s^2. Heavier than Earth's on purpose: a machine that drops, not one that floats. */
-	gravity: number;
-	/** Ground speed (m/s) at full throttle, or with the stick pushed forward. */
-	walkSpeed: number;
-	/** Pulling the stick back walks it backward, this fast. */
-	reverseSpeed: number;
-	/** Boost on the ground: the thrusters skate it, feet planted. */
-	dashSpeed: number;
-	/** Degrees per second, from the turn and the roll inputs alike. */
-	turnRate: number;
-	/** Seconds to reach a new ground speed: the weight. */
-	groundResponse: number;
-	/** Seconds to shed speed in the air: the transform is an air brake. */
-	airResponse: number;
-	/** Upward m/s^2 from the leg thrusters while boost is held in the air. */
-	hoverThrust: number;
-	/** Seconds for a banked fighter to level out into Guardian. */
-	levelSeconds: number;
-	/**
-	 * Height (m) of the pivot (the model's centre) above the soles in the
-	 * Guardian pose, measured off the `guardian` asset (#218).
-	 */
-	footHeight: number;
-	/** A ledge this high (m) is stepped onto rather than walked into. */
-	stepUp: number;
-	/** Metres per footfall at a slow walk. */
-	strideLength: number;
-	/** The most footfalls a second: faster than this the stride lengthens instead. */
-	maxCadence: number;
-	/** Turning in place stomps too: metres of stride per radian turned. */
-	turnStride: number;
-	/** How far (radians) each leg swings fore and aft about its hip. */
-	swing: number;
-	/** How far (m) the body drops onto each footfall. */
-	bob: number;
-	/** Landing slower than this (m/s) is a step down, not a thud. */
-	thudSpeed: number;
-	/** Taking off: the climb (m/s) and nose-up (degrees) it leaves the street with. */
-	takeoffClimb: number;
-	takeoffPitch: number;
-}
-
-export const defaultGuardianTuning: GuardianTuning = {
-	transformSeconds: 1.1,
-	gravity: 22,
-	walkSpeed: 26,
-	reverseSpeed: 10,
-	dashSpeed: 55,
-	turnRate: 80,
-	groundResponse: 0.45,
-	airResponse: 0.9,
-	hoverThrust: 19,
-	levelSeconds: 0.18,
-	footHeight: 6.47,
-	stepUp: 1.2,
-	strideLength: 7,
-	maxCadence: 2.2,
-	turnStride: 5,
-	swing: 0.32,
-	bob: 0.35,
-	thudSpeed: 4,
-	takeoffClimb: 14,
-	takeoffPitch: 14
-};
-
-/**
- * `?guardian=on` (#218), and only in the city (`?biome=city`): there is no
- * ground in space. Off by default: it is a foundation waiting on David's card.
- */
-export function pickGuardian(search: string, biome: Biome): GuardianTuning | null {
-	if (biome !== 'city') return null;
-	const raw = new URLSearchParams(search).get('guardian')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true' ? { ...defaultGuardianTuning } : null;
-}
-
-export type Form = 'fighter' | 'guardian';
-
-export interface ModeState {
-	/** The form it is headed for: the last press decides. */
-	readonly form: Form;
-	/** 0 is Fighter, 1 is Guardian; the transform runs between. */
-	readonly progress: number;
-	/** Vertical speed, m/s, while this steps the craft. */
-	readonly vy: number;
-	/** Feet on something. */
-	readonly grounded: boolean;
-	/** Footfalls so far, fractional: the walk cycle's phase. */
-	readonly stride: number;
-	/** 0..1: how much the legs are walking, eased so they settle when it stops. */
-	readonly gait: number;
-}
-
-export function createMode(): ModeState {
-	return { form: 'fighter', progress: 0, vy: 0, grounded: false, stride: 0, gait: 0 };
-}
-
-/** The transform press: head for the other form, from wherever the transform is. */
-export function toggleForm(mode: ModeState): ModeState {
-	return { ...mode, form: mode.form === 'fighter' ? 'guardian' : 'fighter' };
-}
-
-/** Whether this module steps the craft: anything but a fighter at rest. */
-export function grounded(mode: ModeState | null): boolean {
-	return !!mode && (mode.form === 'guardian' || mode.progress > 0);
-}
+export {
+	createMode,
+	defaultGuardianTuning,
+	grounded,
+	pickGuardian,
+	toggleForm,
+	type Form,
+	type GuardianTuning,
+	type ModeState
+} from './mode';
 
 /** A level craft turned `psi` radians about +Y: nose +Z swung toward +X. */
 export function level(psi: number): Quat {
@@ -235,15 +140,19 @@ export function stepGuardian(
 			z: craft.position.z + ahead.z * speed * dt
 		}
 	};
-	// The graze's sphere rides on the feet, high enough to miss the street: it
-	// stops walls, and the ground below is the feet's business.
-	const lift = Math.max(0, world.grazeRadius + 0.5 - t.footHeight);
+	// The graze's sphere rides above a step's height: it stops what the body
+	// would hit, and only sideways. Height is the feet's business, so a sphere
+	// riding up over an edge never lifts the machine (#252 review).
+	const lift = Math.max(0, world.grazeRadius + t.stepUp + 0.3 - t.footHeight);
 	const raise = (s: FlightState): FlightState => ({
 		...s,
 		position: { ...s.position, y: s.position.y + lift }
 	});
 	const hit = world.graze(raise(craft), raise(moved), dtMs).state.position;
-	const position = { x: hit.x, y: hit.y - lift, z: hit.z };
+	const position = { x: hit.x, y: moved.position.y, z: hit.z };
+	// Below the sphere, the legs: anything taller than a step stops them.
+	const soleBefore = Math.min(craft.position.y, position.y) - t.footHeight;
+	footWalls(world.ground, position, soleBefore + t.stepUp, soleBefore + t.footHeight * 2);
 
 	// The ground under the soles, found from a step's height above them.
 	const sole = position.y - t.footHeight;
@@ -279,6 +188,45 @@ export function stepGuardian(
 		footfall,
 		landed
 	};
+}
+
+/** How far (m) the legs reach out from the pivot, seen from above. */
+export const FOOT_RADIUS = 3.5;
+
+/** A box's half extents along the world axes (exact for axis-aligned boxes, generous for turned ones). */
+function reach(b: Box) {
+	const along = (axis: { x: number; y: number; z: number }) => {
+		const v = rotateVector(b.orientation, axis);
+		return { x: Math.abs(v.x), y: Math.abs(v.y), z: Math.abs(v.z) };
+	};
+	const ax = along({ x: b.half.x, y: 0, z: 0 });
+	const ay = along({ x: 0, y: b.half.y, z: 0 });
+	const az = along({ x: 0, y: 0, z: b.half.z });
+	return { x: ax.x + ay.x + az.x, y: ax.y + ay.y + az.y, z: ax.z + ay.z + az.z };
+}
+
+/**
+ * Pushes `p` sideways out of every box that stands taller than `above` and
+ * starts below `below` (the legs' span), by the legs' reach: out along the
+ * shallower side, so it slides along a wall rather than sticking.
+ */
+function footWalls(
+	boxes: readonly Box[],
+	p: { x: number; z: number },
+	above: number,
+	below: number
+) {
+	for (const b of boxes) {
+		const r = reach(b);
+		if (b.center.y + r.y <= above || b.center.y - r.y >= below) continue;
+		const dx = p.x - b.center.x;
+		const dz = p.z - b.center.z;
+		const ox = r.x + FOOT_RADIUS - Math.abs(dx);
+		const oz = r.z + FOOT_RADIUS - Math.abs(dz);
+		if (ox <= 0 || oz <= 0) continue;
+		if (ox < oz) p.x += Math.sign(dx || 1) * ox;
+		else p.z += Math.sign(dz || 1) * oz;
+	}
 }
 
 export interface Gait {

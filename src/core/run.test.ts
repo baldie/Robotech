@@ -21,7 +21,7 @@ import { STEP_MS } from './loop';
 import { sdf1Proxies, sdf1SealedProxies } from './collision/sdf1';
 import { defaultGearTuning } from './gear/gear';
 import { box, type Box } from './collision/proxy';
-import { defaultGuardianTuning } from './guardian/guardian';
+import { defaultGuardianTuning, stepGuardian } from './guardian/guardian';
 import { SPAWN_POSITION, pickSpawn, shipPoint } from './sdf1';
 import {
 	canReplay,
@@ -573,7 +573,7 @@ describe('Guardian mode in the run (#218, ?guardian=on)', () => {
 			intro: null,
 			spawn: { position: { x: 0, y: 30, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
 			mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
-			guardian: { tuning: { ...defaultGuardianTuning }, ground: [street] },
+			guardian: { tuning: { ...defaultGuardianTuning }, ground: [street], step: stepGuardian },
 			gear: { tuning: { ...defaultGearTuning }, ground: { sealed: [street], open: [street] } },
 			...over
 		});
@@ -621,6 +621,15 @@ describe('Guardian mode in the run (#218, ?guardian=on)', () => {
 		expect(out.run.gear?.extension).toBe(0);
 		// No roll held, and none reported to the lean.
 		expect(out.run.roll).toBe(0);
+	});
+
+	it('stows the gear over its own cycle as the legs come down, not in one frame (#252 review)', () => {
+		const r = guardianRules();
+		const run = { ...createRun(r, 'deck'), gear: { down: true, extension: 1 } };
+		const first = fly(run, pilot([0]), 1, r).run;
+		expect(first.gear!.extension).toBeGreaterThan(0.95);
+		const later = fly(first, pilot(), Math.ceil(defaultGearTuning.cycleSeconds * 60) + 1, r).run;
+		expect(later.gear!.extension).toBe(0);
 	});
 
 	it('takes off with the second press and hands back to the flight model', () => {

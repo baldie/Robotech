@@ -81,12 +81,17 @@ export interface FlightInputOptions {
 	invertPitch?: boolean;
 	/** `?wheel=invert` (#123): natural scrolling, swipe up to open the throttle. */
 	invertWheel?: boolean;
+	/** Guardian mode is on (#218): E and the pad's Y transform. Otherwise both stay inert. */
+	guardian?: boolean;
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
 	let scheme = opts.scheme ?? 'drag';
 	let invertPitch = opts.invertPitch ?? false;
 	let invertWheel = opts.invertWheel ?? false;
+	const guardian = opts.guardian ?? false;
+	const transformKey = (code: string) =>
+		guardian && (KEYS.transform as readonly string[]).includes(code);
 	const touchTuning = { ...defaultTouchTuning };
 	const events = new AbortController();
 	const options = { signal: events.signal };
@@ -301,13 +306,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				event.ctrlKey ||
 				event.altKey ||
 				event.metaKey ||
-				!FLIGHT_KEYS.has(event.code)
+				!(FLIGHT_KEYS.has(event.code) || transformKey(event.code))
 			)
 				return;
 			event.preventDefault();
 			if (!event.repeat) {
 				keys.add(event.code);
-				if ((KEYS.transform as readonly string[]).includes(event.code)) transformPending = true;
+				if (transformKey(event.code)) transformPending = true;
 				useMouse();
 			}
 		},
@@ -351,7 +356,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (!pad?.connected || pad.mapping !== 'standard') continue;
 			const commands = readPad(pad, invertPitch);
 			connected.set(pad.index, commands);
-			const transform = PAD.transform.some((index) => pad.buttons[index]?.pressed ?? false);
+			const transform =
+				guardian && PAD.transform.some((index) => pad.buttons[index]?.pressed ?? false);
 			if (transform && !padTransformHeld.has(pad.index) && !awaitRelease) transformPending = true;
 			if (transform) padTransformHeld.add(pad.index);
 			else padTransformHeld.delete(pad.index);

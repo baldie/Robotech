@@ -18,10 +18,12 @@ import type { Gait } from '../core/guardian/guardian';
 export const GUARDIAN_CLIP = 'Guardian';
 
 export interface TransformView {
-	/** Poses the model at `progress` (0 Fighter .. 1 Guardian), legs swung by `gait`. */
+	/**
+	 * Poses the model at `progress` (0 Fighter .. 1 Guardian), legs swung by
+	 * `gait`. It writes every part the clip holds, the main gear doors
+	 * included, so call it after the gear view (render/scene.ts does).
+	 */
 	pose(progress: number, gait: Gait): void;
-	/** The clip's parts: the gear view must leave these alone while the clip holds them. */
-	readonly parts: ReadonlySet<TransformNode>;
 }
 
 interface Track {
@@ -79,7 +81,6 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	const offset = new Vector3();
 	const centre = { R: new Vector3(), L: new Vector3() };
 	return {
-		parts: new Set(tracks.map((t) => t.node)),
 		pose(progress, gait) {
 			const frame = Math.max(0, Math.min(1, progress)) * last;
 			for (const leg of ['R', 'L'] as const) {

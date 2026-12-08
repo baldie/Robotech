@@ -23,14 +23,14 @@ import type { Contact, Graze, GrazeTuning } from './collision/graze';
 import type { Box } from './collision/proxy';
 import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
+import type { stepGuardian } from './guardian/guardian';
 import {
 	createMode,
 	grounded,
-	stepGuardian,
 	toggleForm,
 	type GuardianTuning,
 	type ModeState
-} from './guardian/guardian';
+} from './guardian/mode';
 import type { FlightModel, FlightState, FlightTuning } from './flight/model';
 import type { InputIntent } from './input/intent';
 import { createIntro, stepIntro, type IntroState, type IntroTuning } from './intro/launch';
@@ -85,9 +85,14 @@ export interface RunRules {
 	readonly missionStart?: MissionStart;
 	/**
 	 * Guardian mode (#218, `?guardian=on` in the city): its tuning and what it
-	 * stands on. Absent or null: the craft is a fighter only, and the press does nothing.
+	 * stands on, and its step (guardian/guardian, loaded only when it is on).
+	 * Absent or null: the craft is a fighter only, and the press does nothing.
 	 */
-	readonly guardian?: { readonly tuning: GuardianTuning; readonly ground: readonly Box[] } | null;
+	readonly guardian?: {
+		readonly tuning: GuardianTuning;
+		readonly ground: readonly Box[];
+		readonly step: typeof stepGuardian;
+	} | null;
 }
 
 export interface Run {
@@ -188,8 +193,9 @@ function nextGear(
 	mode: ModeState | null = null
 ): GearState | null {
 	if (!gear || !rules.gear || !flying(mission)) return gear;
-	// Away while Guardian's legs are down (#218): it stands on its feet.
-	if (grounded(mode)) return { down: false, extension: 0 };
+	// Away while Guardian's legs are down (#218): it stands on its feet. Over
+	// the gear's own cycle, as if far above anything (#252 review).
+	if (grounded(mode)) return stepGear(gear, craft.speed, Infinity, STEP_MS, rules.gear.tuning);
 	const height = heightAbove(gearGround(mission, rules.gear.ground), craft.position);
 	return stepGear(gear, craft.speed, height, STEP_MS, rules.gear.tuning);
 }
@@ -224,7 +230,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	let mode = run.mode && press && live ? toggleForm(run.mode) : run.mode;
 	const guardian = rules.guardian;
 	if (guardian && mode && live && grounded(mode)) {
-		const step = stepGuardian(mode, craft, intent, STEP_MS, guardian.tuning, {
+		const step = guardian.step(mode, craft, intent, STEP_MS, guardian.tuning, {
 			graze: rules.hull.sealed,
 			grazeRadius: rules.graze.radius,
 			ground: guardian.ground,

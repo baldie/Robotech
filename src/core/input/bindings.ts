@@ -34,7 +34,11 @@ export const KEYS = {
 
 export type KeyAction = keyof typeof KEYS;
 
-/** The keys that fly the craft: the canvas swallows these and nothing else. */
+/**
+ * The keys that fly the craft: the canvas swallows these and nothing else.
+ * The transform key is not one: the device layer takes it only with Guardian
+ * mode on (#252 review), so without it E stays the page's.
+ */
 export const FLIGHT_KEYS: ReadonlySet<string> = new Set(
 	(
 		[
@@ -46,8 +50,7 @@ export const FLIGHT_KEYS: ReadonlySet<string> = new Set(
 			'rollRight',
 			'throttleUp',
 			'throttleDown',
-			'boost',
-			'transform'
+			'boost'
 		] as const
 	).flatMap((action) => KEYS[action])
 );
