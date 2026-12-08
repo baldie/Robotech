@@ -20,8 +20,17 @@ import {
 import { STEP_MS } from './loop';
 import { sdf1Proxies, sdf1SealedProxies } from './collision/sdf1';
 import { defaultGearTuning } from './gear/gear';
+import { box, type Box } from './collision/proxy';
+import { defaultGuardianTuning, stepGuardian } from './guardian/guardian';
 import { SPAWN_POSITION, pickSpawn, shipPoint } from './sdf1';
+import { ARRIVAL } from './arrival/arrival';
+import { ceilingBreach } from './arrival/ceiling';
+import { cityLayout, CITY } from './city/layout';
+import { defaultGravity } from './flight/gravity';
+import { endingVisual } from './mission/sequencer';
+import { rotateVector } from './math';
 import {
+	arrivalDue,
 	canReplay,
 	catapultFired,
 	controlHandedOver,
@@ -561,5 +570,232 @@ describe('the autopilot handoff (#200, ?autopilot=on)', () => {
 			'entry'
 		);
 		expect(createRun(rules({ intro: null }), 'deck').mission).toEqual(createMission());
+	});
+});
+
+describe('Guardian mode in the run (#218, ?guardian=on)', () => {
+	const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
+	const guardianRules = (over: Partial<RunRules> = {}) =>
+		rules({
+			intro: null,
+			spawn: { position: { x: 0, y: 30, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+			mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+			guardian: { tuning: { ...defaultGuardianTuning }, ground: [street], step: stepGuardian },
+			gear: { tuning: { ...defaultGearTuning }, ground: { sealed: [street], open: [street] } },
+			...over
+		});
+	/** A pilot holding the stick still at half throttle, pressing transform on the steps listed. */
+	function pilot(presses: number[] = []) {
+		let step = 0;
+		const input: RunInput = {
+			launch: () => false,
+			intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false }),
+			transform: () => presses.includes(step++)
+		};
+		return input;
+	}
+	const fly = (run: Run, input: RunInput, n: number, r: RunRules) => {
+		const out = { run, footfalls: 0, thuds: [] as number[] };
+		for (let i = 0; i < n; i++) {
+			const step = stepRun(out.run, input, r);
+			out.run = step.run;
+			if (step.guardian?.footfall) out.footfalls++;
+			if (step.guardian?.landed != null) out.thuds.push(step.guardian.landed);
+		}
+		return out;
+	};
+
+	it('has no mode without the switch, and the press does nothing', () => {
+		const r = guardianRules({ guardian: null });
+		const run = createRun(r, 'deck');
+		expect(run.mode).toBeNull();
+		const after = fly(run, pilot([0]), 30, r).run;
+		expect(after.mode).toBeNull();
+		expect(after.craft.speed).toBeGreaterThan(40);
+	});
+
+	it('flies as a fighter until the press, then transforms, falls and lands with a thud', () => {
+		const r = guardianRules();
+		const run = createRun(r, 'deck');
+		expect(run.mode).toMatchObject({ form: 'fighter', progress: 0 });
+		const out = fly(run, pilot([10]), 60 * 4, r);
+		expect(out.run.mode).toMatchObject({ form: 'guardian', progress: 1, grounded: true });
+		expect(out.run.craft.position.y).toBeCloseTo(defaultGuardianTuning.footHeight, 3);
+		expect(out.thuds).toHaveLength(1);
+		// Planted and walking at half throttle: it stomps.
+		expect(out.footfalls).toBeGreaterThan(0);
+		// The gear is away while the legs are down.
+		expect(out.run.gear?.extension).toBe(0);
+		// No roll held, and none reported to the lean.
+		expect(out.run.roll).toBe(0);
+	});
+
+	it('stows the gear over its own cycle as the legs come down, not in one frame (#252 review)', () => {
+		const r = guardianRules();
+		const run = { ...createRun(r, 'deck'), gear: { down: true, extension: 1 } };
+		const first = fly(run, pilot([0]), 1, r).run;
+		expect(first.gear!.extension).toBeGreaterThan(0.95);
+		const later = fly(first, pilot(), Math.ceil(defaultGearTuning.cycleSeconds * 60) + 1, r).run;
+		expect(later.gear!.extension).toBe(0);
+	});
+
+	it('takes off with the second press and hands back to the flight model', () => {
+		const r = guardianRules();
+		const landed = fly(createRun(r, 'deck'), pilot([0]), 60 * 4, r).run;
+		const out = fly(landed, pilot([0]), 60 * 3, r).run;
+		expect(out.mode).toMatchObject({ form: 'fighter', progress: 0 });
+		expect(out.craft.position.y).toBeGreaterThan(30);
+		expect(out.craft.speed).toBeGreaterThanOrEqual(r.flight.minSpeed);
+	});
+
+	it('runs the engine low on the ground and at full burner for the takeoff', () => {
+		const r = guardianRules();
+		const landed = fly(createRun(r, 'deck'), pilot([0]), 60 * 4, r).run;
+		expect(runThrust(landed, 0.5)).toBeLessThan(thrustTarget(0.5, false));
+		const leaving = fly(landed, pilot([0]), 10, r).run;
+		expect(runThrust(leaving, 0.5)).toBe(BOOST_THRUST);
+	});
+});
+
+describe('the arrival in the city (#215)', () => {
+	const breach = ceilingBreach(cityLayout(7));
+	const city = (over: Partial<RunRules> = {}) =>
+		rules({
+			intro: null,
+			mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+			gravity: { ...defaultGravity },
+			arrival: breach,
+			...over
+		});
+	const hard: InputIntent = { pitch: 1, yaw: 0, roll: 0, throttle: 1, boost: false };
+	const pilot = (intent: InputIntent): RunInput => ({ launch: () => false, intent: () => intent });
+	const until = (run: Run, r: RunRules, stop: (run: Run) => boolean, intent = hard) => {
+		for (let i = 0; i < 60 * 20 && !stop(run); i++) run = stepRun(run, pilot(intent), r).run;
+		return run;
+	};
+
+	it('starts above the ceiling, on the route, with no stick', () => {
+		const r = city();
+		const run = createRun(r, 'arrival', 150);
+		expect(run.arrival!.phase).toBe('descent');
+		expect(run.craft.position.y).toBeGreaterThan(CITY.ceiling);
+		expect(run.craft.speed).toBe(150);
+		const next = stepRun(run, pilot(hard), r).run;
+		expect(next.roll).toBe(0);
+		expect(next.boost).toBe(false);
+	});
+
+	it('flies the route whatever the stick says, and hands over level over the roofs', () => {
+		const r = city();
+		const a = until(createRun(r, 'arrival', 150), r, (run) => run.arrival!.phase !== 'descent');
+		const b = until(createRun(r, 'arrival', 150), r, (run) => run.arrival!.phase !== 'descent', {
+			...hard,
+			pitch: -1,
+			roll: 1
+		});
+		expect(a.craft).toEqual(b.craft);
+		expect(a.craft.position.y).toBeGreaterThan(260);
+	});
+
+	it('says the player has the controls when the route ends, once', () => {
+		const r = city();
+		let run = createRun(r, 'arrival', 150);
+		let handed = 0;
+		for (let i = 0; i < 60 * 8; i++) {
+			const next = stepRun(run, pilot(hard), r).run;
+			if (controlHandedOver(run, next)) {
+				handed++;
+				expect(run.arrival!.phase).toBe('descent');
+			}
+			run = next;
+		}
+		expect(handed).toBe(1);
+	});
+
+	it('weighs the stick in over the handover: half way, the pull is partial', () => {
+		const r = city();
+		const at = until(createRun(r, 'arrival', 150), r, (run) => run.arrival!.phase === 'handover');
+		const nose = (run: Run) => rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }).y;
+		const first = stepRun(at, pilot(hard), r).run;
+		const later = until(at, r, (run) => run.arrival!.phase === 'flight');
+		const full = stepRun(later, pilot(hard), r).run;
+		// Pitch up from about level: the first step barely answers, a handed-over one fully.
+		expect(nose(first) - nose(at)).toBeLessThan((nose(full) - nose(later)) * 0.2);
+	});
+
+	it('takes gravity over with a sink, which settles at cruise', () => {
+		const r = city();
+		const at = until(createRun(r, 'arrival', 150), r, (run) => run.arrival!.phase === 'handover');
+		const level: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0.6, boost: false };
+		const next = stepRun(at, pilot(level), r).run;
+		expect(next.fall).toBeGreaterThan(ARRIVAL.settleFall * 0.9);
+		const later = until(next, r, (run) => run.arrival!.ms > at.arrival!.ms + 3000, level);
+		expect(later.fall).toBeLessThan(0.5);
+		expect(later.craft.position.y).toBeLessThan(at.craft.position.y);
+	});
+
+	it('runs no gravity in space, or with ?gravity=off', () => {
+		const r = rules({ intro: null });
+		const slow: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
+		const run = steps(createRun(r, 'title'), pilot(slow), 120, r);
+		expect(run.craft.position.y).toBeCloseTo(SPAWN_POSITION.y, 6);
+		expect(run.fall).toBe(0);
+	});
+
+	it('pulls a slow craft down in the city straight from ?biome=city, no arrival needed', () => {
+		const r = city({
+			arrival: null,
+			spawn: { position: { x: 0, y: 300, z: 0 }, orientation: lookRotation({ x: 1, y: 0, z: 0 }) }
+		});
+		const slow: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
+		const run = steps(createRun(r, 'title'), pilot(slow), 180, r);
+		expect(run.arrival).toBeNull();
+		expect(run.craft.position.y).toBeLessThan(270);
+	});
+
+	it('brings the gear down over a street as gravity takes a slow craft down to it', () => {
+		const street = {
+			center: { x: 0, y: -30, z: 0 },
+			half: { x: 2000, y: 30, z: 2000 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 }
+		};
+		const floor: Graze = (_, after) =>
+			after.position.y < 8
+				? { state: { ...after, position: { ...after.position, y: 8 } }, contact: null }
+				: { state: after, contact: null };
+		const r = city({
+			arrival: null,
+			hull: { sealed: floor, open: floor },
+			spawn: { position: { x: 0, y: 60, z: 0 }, orientation: lookRotation({ x: 1, y: 0, z: 0 }) },
+			gear: { tuning: { ...defaultGearTuning }, ground: { sealed: [street], open: [street] } }
+		});
+		const slow: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
+		const run = steps(createRun(r, 'title'), pilot(slow), 60 * 4, r);
+		expect(run.craft.position.y).toBeGreaterThanOrEqual(8);
+		expect(run.craft.position.y).toBeLessThan(20);
+		expect(run.gear!.down).toBe(true);
+	});
+});
+
+describe('the space run holding its black for the arrival (#215)', () => {
+	const r = rules({ intro: null, autopilot: { ...defaultAutopilotTuning }, arrives: true });
+	const at = (ms: number) => ({ ...createRun(r, 'title'), mission: ended(ms) });
+
+	it('offers no replay while it waits: the city is coming', () => {
+		expect(canReplay(at(DOORS_MS + 3000))).toBe(false);
+		expect(endingVisual(DOORS_MS + 3000, true, true).prompt).toBe(false);
+	});
+
+	it('falls back to the replay if the city never comes', () => {
+		expect(canReplay(at(DOORS_MS + 20_000))).toBe(true);
+	});
+
+	it('is due once the doors have shut and the black is all the way down', () => {
+		expect(arrivalDue(at(DOORS_MS))).toBe(false);
+		const black = (ms: number) => endingVisual(ms, true, true).black;
+		let ms = DOORS_MS;
+		while (black(ms) < 1) ms += STEP_MS;
+		expect(arrivalDue(at(ms))).toBe(true);
+		expect(arrivalDue({ ...at(ms), arrives: false })).toBe(false);
 	});
 });

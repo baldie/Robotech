@@ -21,3 +21,14 @@ describe('controlsHint', () => {
 		expect(controlsHint('mouse', 'drag', true)).toBe(controlsHint('mouse', 'drag'));
 	});
 });
+
+describe('controlsHint with Guardian mode (#218)', () => {
+	it('adds the transform where it works', () => {
+		expect(controlsHint('mouse', 'drag', false, true)).toBe(
+			'Mouse turn · W/S pitch · A/D roll · Wheel throttle · Shift boost · E transform'
+		);
+		expect(controlsHint('gamepad', 'drag', false, true)).toMatch(/ · Y transform$/);
+		// Touch has its button on screen.
+		expect(controlsHint('touch', 'drag', false, true)).toBe(controlsHint('touch', 'drag'));
+	});
+});

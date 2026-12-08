@@ -4,7 +4,7 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import '@babylonjs/loaders/glTF/2.0/index.js';
-import { CARRIER_MODEL, GAME_MODELS, GAME_VARIANT, modelRoot } from './gameAssets';
+import { CARRIER_MODEL, GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
 import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
@@ -39,6 +39,7 @@ import { createBloom } from './bloom';
 import { pickBloom } from './bloom/looks';
 import { pickBurner } from '../core/exhaust/plume';
 import { shimmerAllowed } from '../core/exhaust/shimmer';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../core/camera/chase';
@@ -47,6 +48,8 @@ import { CRAFTS, PLAYER_CRAFT } from '../core/craft';
 import type { FlightState } from '../core/flight/model';
 import type { GearPose } from '../core/gear/gear';
 import { createGearView } from './gear';
+import type { createTransformView } from './transform';
+import type { Gait } from '../core/guardian/guardian';
 import { CAMERA_NEAR, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
 
 export interface GameScene {
@@ -57,8 +60,21 @@ export interface GameScene {
 	/**
 	 * `thrust` is the fighter's engine demand, 0-1 (core/exhaust thrustTarget).
 	 * `gear` poses the landing gear (#229); null leaves it as modelled (`?gear=off`).
+	 * `form` is the transform (#218): 0 Fighter .. 1 Guardian, and the walk.
 	 */
-	render(pose: FlightState, chase: ChaseView, thrust: number, gear?: GearPose | null): void;
+	render(
+		pose: FlightState,
+		chase: ChaseView,
+		thrust: number,
+		gear?: GearPose | null,
+		form?: { readonly progress: number; readonly gait: Gait } | null
+	): void;
+	/**
+	 * Shows or hides what only space has: the SDF-1's hull and its breach (#215).
+	 * Inside the city they are all around the fighter, never in view; a replay
+	 * brings them back as they were.
+	 */
+	showSpace(on: boolean): void;
 }
 
 /** What picks the looks. Both default from the page; tests pass their own. */
@@ -72,6 +88,16 @@ export interface SceneOptions {
 	 * SDF-1's hull and its breach are not drawn. main.ts adds the city itself.
 	 */
 	readonly biome?: Biome;
+	/**
+	 * Which variant of the player's craft to load: `'guardian'` (#218,
+	 * `?guardian=on`) keeps its transformation. The slice otherwise.
+	 */
+	readonly craftVariant?: string;
+	/**
+	 * Builds the transform's view from the hero's clips (render/transform,
+	 * #218): passed in by main.ts, which loads that module only with Guardian on.
+	 */
+	readonly transform?: typeof createTransformView | null;
 }
 
 class ChaseCamera extends Camera {
@@ -120,7 +146,9 @@ export async function createScene(
 	{
 		search = (globalThis as { location?: { search?: string } }).location?.search ?? '',
 		lowPower = isLowPower(),
-		biome = 'space'
+		biome = 'space',
+		craftVariant = GAME_VARIANT,
+		transform: makeTransform = null
 	}: SceneOptions = {}
 ): Promise<GameScene> {
 	const scene = new Scene(engine);
@@ -139,6 +167,7 @@ export async function createScene(
 	// Afterburners (#78; `?burner=off` for none), the shimmer off on low-power devices.
 	const exhaust = createExhaust(scene, pickBurner(search));
 	const autopilot = pickAutopilot(search) !== null;
+	const beforeMission = new Set(scene.meshes);
 	// The breach (#195; `?breach=off` for the old dark plane) comes with the mission.
 	const mission = createMissionView(scene, {
 		exhaust,
@@ -152,15 +181,18 @@ export async function createScene(
 		// The city has no mission (core/city/pick.ts): the intruder never shows there.
 		intruder: biome !== 'city'
 	});
+	// The breach's meshes, made just now: hidden with the hull inside the city.
+	const breachMeshes = scene.meshes.filter((mesh) => !beforeMission.has(mesh));
 	// The city is inside the ship: its hull is all around, never in view, so the
 	// city never downloads it (#244).
 	const models = biome === 'city' ? GAME_MODELS.filter((id) => id !== CARRIER_MODEL) : GAME_MODELS;
-	const variant = GAME_VARIANT;
-	const roots = models.map(modelRoot);
+	const craftModel = CRAFTS[PLAYER_CRAFT].model;
+	const variantOf = (id: string) => (id === craftModel ? craftVariant : GAME_VARIANT);
+	const roots = models.map((id) => variantRoot(id, variantOf(id)));
 	const progress =
 		onProgress &&
 		createLoadProgress(
-			models.map((id) => expectedBytes(manifest, id, variant)),
+			models.map((id) => expectedBytes(manifest, id, variantOf(id))),
 			onProgress
 		);
 	const uncount = progress
@@ -226,6 +258,10 @@ export async function createScene(
 	if (autopilot) mission.drawOverBreach(hero.meshes);
 	// The landing gear's pivots (#229), turned each frame from the run's gear.
 	const gearView = createGearView(hero.transformNodes);
+	// The transformation (#218), scrubbed by the run; only the guardian variant has it.
+	for (const group of hero.animationGroups ?? []) group.stop();
+	const transform = makeTransform ? makeTransform(hero.animationGroups ?? []) : null;
+	let posed = 0;
 	if (carrier) {
 		const ship = carrier[0]!;
 		// 5x its canon size (#96; src/core/sdf1.ts). Multiplied in, not set: the
@@ -250,13 +286,43 @@ export async function createScene(
 		applyHull(carrier, hull, surface, panelsForDevice(pickPanels(search), lowPower));
 	}
 
+	// What showSpace(false) hid, and whether each was on, to put back as it was.
+	let hidden: Map<AbstractMesh, boolean> | null = null;
 	return {
 		scene,
 		mission,
 		motes,
-		render(pose, chase, thrust, gear) {
+		showSpace(on) {
+			// The breach's smoke and sparks are not meshes: they stop with it.
+			mission.breachEffects(on);
+			if (!on && !hidden) {
+				hidden = new Map();
+				for (const mesh of [...(carrier ?? []), ...breachMeshes]) {
+					hidden.set(mesh, mesh.isEnabled(false));
+					mesh.setEnabled(false);
+				}
+			} else if (on && hidden) {
+				for (const [mesh, enabled] of hidden) mesh.setEnabled(enabled);
+				hidden = null;
+			}
+		},
+		render(pose, chase, thrust, gear, form) {
 			burner?.drive(thrust, engine.getDeltaTime());
+			// The gear first: the clip then takes back the parts it holds (the main
+			// gear doors ride on the legs), so its pose wins while it transforms.
 			if (gear) gearView?.pose(gear);
+			const progress = transform && form ? form.progress : 0;
+			// Once more on the frame it is back to Fighter, to put every part home.
+			if (transform && form && (progress > 0 || posed > 0)) {
+				transform.pose(progress, form.gait);
+				aircraftHeading.position.y = form.gait.bob;
+			}
+			posed = progress;
+			// The main nozzles are the feet in Guardian: the burner catches as the legs fold.
+			if (burner) {
+				const lit = progress < 0.12;
+				if (burner.mesh.isEnabled() !== lit && exhaust.look) burner.mesh.setEnabled(lit);
+			}
 			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);
 			const q = pose.orientation;
 			fighter.rotationQuaternion!.set(q.x, q.y, q.z, q.w);

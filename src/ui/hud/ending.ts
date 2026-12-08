@@ -20,12 +20,22 @@ export function createEnding(parent: HTMLElement) {
 	let opacities = '';
 	let shownEnded = false;
 	return {
-		/** `msSinceEnd` is null while the run is still going. `doors`: the ending waits for them (#200). */
-		update(msSinceEnd: number | null, device: InputDevice = 'mouse', doors = false) {
+		/**
+		 * `msSinceEnd` is null while the run is still going. `doors`: the ending
+		 * waits for them (#200). `arrives`: the black holds for the city instead
+		 * of offering the replay, and `cover` is the black over the arrival as it
+		 * lifts (#215).
+		 */
+		update(
+			msSinceEnd: number | null,
+			device: InputDevice = 'mouse',
+			doors = false,
+			{ arrives = false, cover = 0 }: { arrives?: boolean; cover?: number } = {}
+		) {
 			const ended = msSinceEnd !== null;
 			const visual = ended
-				? endingVisual(msSinceEnd, doors)
-				: { flash: 0, black: 0, prompt: false };
+				? endingVisual(msSinceEnd, doors, arrives)
+				: { flash: 0, black: cover, prompt: false };
 			const next = visual.flash.toFixed(3) + ' ' + visual.black.toFixed(3);
 			if (next !== opacities) {
 				opacities = next;

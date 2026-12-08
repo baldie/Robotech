@@ -27,3 +27,11 @@ export const CATAPULT_GAIN = 0.6;
  * launch. Played on the step the plates meet (core/run doorsShut).
  */
 export const DOORS_RATE = 0.6;
+
+/*
+ * Guardian's footfalls and landings (#218, `?guardian=on`) reuse it too, lower
+ * still: at 0.42 speed the shuttle's hit is a dull, heavy thump, well over an
+ * octave down. Each plays at its own strength (core/guardian thudStrength).
+ * Taste call (taste:audio), a placeholder like the doors.
+ */
+export const THUD_RATE = 0.42;

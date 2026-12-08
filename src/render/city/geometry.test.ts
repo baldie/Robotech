@@ -31,6 +31,23 @@ function windingAgrees(g: Geo): string[] {
 }
 
 describe('Geo', () => {
+	it('lays flat polygons facing up or down, whichever way their outline runs', () => {
+		const square = [
+			[0, 0],
+			[4, 0],
+			[4, 3],
+			[0, 3]
+		] as const;
+		for (const outline of [square, [...square].reverse()])
+			for (const up of [true, false]) {
+				const g = new Geo();
+				g.flat(outline, 2, up, style);
+				expect(g.triangleCount).toBe(2);
+				expect(windingAgrees(g)).toEqual([]);
+				expect(Math.sign(g.normals[1]!)).toBe(up ? 1 : -1);
+			}
+	});
+
 	it('builds a box of outward faces, five without the bottom', () => {
 		const g = new Geo();
 		g.box(0, 10, 0, 20, 0, 5, style);

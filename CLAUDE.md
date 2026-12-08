@@ -16,6 +16,7 @@
 | GitHub issues | All work, decisions, bugs and playtests. Shared memory for parallel agents. |
 | `docs/superpowers/specs/` | Design docs. |
 | `Artifacts/` | Reference material, including the PocketSquire retrospective. |
+| `docs/direction/` | Shared ledger for David, Muse, Tower and Lark: priorities, work in flight, Lark's ideas and research. Workers can ignore it |
 | `Reference/` | Visual reference images by category, indexed in its `README.md`. Check it before creating any visual asset. |
 
 ## Mechanics
@@ -68,6 +69,8 @@ PR commits accepted baselines and the PR shows the expected | actual | diff imag
 for the change. Every shot failing at once on HUD text, with no change to the
 UI, usually means the runner image changed its fallback font: accept, and say so
 in the PR.
+
+**Tower** is the coordinating agent; **Lark** (`.claude/agents/lark.md`) is the creative director and files `idea` issues. Worker agents do not need `docs/direction/`.
 
 ## Work lives in GitHub issues
 

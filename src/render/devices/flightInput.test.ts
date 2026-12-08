@@ -571,3 +571,20 @@ it('calibrate() settles once iOS has answered, so the menu can show a refusal at
 	await settled;
 	expect(input.tiltUnavailable).toBe(true);
 });
+
+it('leaves E inert without Guardian mode: the pad stays the device, the page keeps the key (#252 review)', () => {
+	pads = [pad(0, 0, -1)];
+	input.pollFrame();
+	expect(input.device).toBe('gamepad');
+	expect(emit(canvas, 'keydown', { code: 'KeyE' }).defaultPrevented).toBe(false);
+	expect(input.device).toBe('gamepad');
+	expect(input.consumeTransform()).toBe(false);
+});
+
+it('takes E as the transform with Guardian mode on, once per press (#218)', () => {
+	input.dispose();
+	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
+	expect(emit(canvas, 'keydown', { code: 'KeyE' }).defaultPrevented).toBe(true);
+	expect(input.consumeTransform()).toBe(true);
+	expect(input.consumeTransform()).toBe(false);
+});

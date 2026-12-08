@@ -48,6 +48,11 @@ describe('pickAutopilot', () => {
 		expect(pickAutopilot('?autopilot=on')).toEqual(defaultAutopilotTuning);
 		expect(pickAutopilot('?intro=0&autopilot=ON')).toEqual(defaultAutopilotTuning);
 	});
+
+	it('comes with ?arrival=on, the arrival it leads to (#215)', () => {
+		expect(pickAutopilot('?arrival=on')).toEqual(defaultAutopilotTuning);
+		expect(pickAutopilot('?arrival=off')).toBeNull();
+	});
 });
 
 describe('the trigger cone', () => {
