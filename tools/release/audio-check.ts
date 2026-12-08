@@ -215,6 +215,13 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 	if (on('whoosh')) {
 		await page.locator('#scene').focus();
 		await page.keyboard.down('KeyD');
+		// Listen from the whoosh's start, not the key's: a slow software renderer
+		// can take a few frames to roll past the trigger, and the rush is short.
+		await page
+			.waitForFunction('(globalThis.__robotechAudio?.whooshes?.().count ?? 0) > 0', null, {
+				timeout: STEP_TIMEOUT_MS
+			})
+			.catch(() => {});
 		roll = await listen(page, LISTEN_MS / 2, undefined, 'whoosh');
 		await page.keyboard.up('KeyD');
 		whooshes = (await probe('whooshes?.()')) as typeof whooshes;
