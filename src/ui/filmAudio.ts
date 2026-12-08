@@ -76,6 +76,8 @@ export interface FilmOptions {
 	/** Whether Guardian is in this run (#218): only then is the footstep fetched (#310). */
 	readonly footsteps: boolean;
 	readonly random?: () => number;
+	/** The page's clock, ms (performance.now). */
+	readonly now?: () => number;
 }
 
 /** What main.ts drives: every place a film clip plays (core/audio/film FILM_USES). */
@@ -109,8 +111,11 @@ export interface FilmAudio extends FilmControls {
 	plays(): Readonly<Record<FilmUseName, number>>;
 }
 
-/** A late alarm still plays if it is no later than this: it is long, and a beat late is fine. */
-const ALARM_LATE_S = 1;
+/**
+ * A late alarm still plays if it is no later than this, joined where it would
+ * be: it is 3.5 s long, and the deck beat it sounds over is 4 s.
+ */
+const ALARM_LATE_S = 2;
 
 interface Voice {
 	readonly source: AudioBufferSourceNode;
@@ -127,6 +132,7 @@ interface Voice {
 export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio {
 	const { load, ogg } = deps;
 	const random = options.random ?? Math.random;
+	const now = options.now ?? (() => performance.now());
 	const level = options.level;
 	const fetched = new Map<FilmClip, Promise<ArrayBuffer>>();
 	const buffers = new Map<FilmClip, AudioBuffer>();
@@ -142,7 +148,11 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	let burner = BURNER_IDLE;
 	let ignition: Voice | null = null;
 	let battle = BATTLE_IDLE;
-	/** An alarm asked for before its clip decoded: when, context time. */
+	/**
+	 * An alarm asked for before it could play: when, on the page's clock (ms).
+	 * Not the context's: that does not run before the launch press makes it,
+	 * nor while it starts.
+	 */
 	let pendingAlarm: number | null = null;
 
 	function fetchClip(clip: FilmClip): Promise<ArrayBuffer> {
@@ -180,7 +190,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	function soundPendingAlarm() {
 		if (pendingAlarm === null || !ctx || ctx.state !== 'running' || !buffers.has('sdf1_alarm'))
 			return;
-		const late = Math.max(0, ctx.currentTime - pendingAlarm);
+		const late = Math.max(0, (now() - pendingAlarm) / 1000);
 		pendingAlarm = null;
 		if (late <= ALARM_LATE_S) playUse('alarm', { offset: late });
 	}
@@ -299,8 +309,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			}
 		},
 		alarm() {
-			if (!ctx) return;
-			pendingAlarm = ctx.currentTime;
+			pendingAlarm = now();
 			soundPendingAlarm();
 		},
 		transform() {

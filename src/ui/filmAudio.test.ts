@@ -84,6 +84,7 @@ function setup({
 	random = (): number => 0.5
 } = {}) {
 	const loaded: FilmClip[] = [];
+	const clock = { ms: 0 };
 	const film = createFilmAudio(
 		{
 			load: (url) => {
@@ -92,7 +93,7 @@ function setup({
 			},
 			ogg: true
 		},
-		{ level: 1, ambience, footsteps, random }
+		{ level: 1, ambience, footsteps, random, now: () => clock.ms }
 	);
 	const ctx = new Context();
 	const master = new Node();
@@ -103,7 +104,7 @@ function setup({
 		await settle();
 	};
 	const played = () => ctx.sources.map((s) => s.buffer!.clip);
-	return { film, ctx, master, far, loaded, attach, played };
+	return { film, ctx, master, far, loaded, attach, played, clock };
 }
 
 describe('createFilmAudio (#310)', () => {
@@ -147,18 +148,32 @@ describe('createFilmAudio (#310)', () => {
 	});
 
 	it('sounds an alarm asked for while the context is still starting, once it runs', async () => {
-		const { film, ctx, attach, played } = setup({ ambience: null });
+		const { film, ctx, attach, played, clock } = setup({ ambience: null });
 		await attach();
 		ctx.state = 'suspended';
 		film.alarm();
 		expect(played()).toEqual([]);
 		ctx.state = 'running';
-		ctx.currentTime = 0.2;
+		clock.ms = 200;
 		film.frame(false, 16);
 		expect(played()).toEqual(['sdf1_alarm']);
 		expect(ctx.sources[0]!.started![1]).toBeCloseTo(0.2, 9);
 		film.frame(false, 16);
 		expect(played()).toHaveLength(1);
+	});
+
+	it('sounds an alarm asked for before the launch press made the context, if it comes soon', async () => {
+		const early = setup({ ambience: null });
+		early.film.alarm();
+		await early.attach();
+		early.film.frame(false, 16);
+		expect(early.played()).toEqual(['sdf1_alarm']);
+		const stale = setup({ ambience: null });
+		stale.film.alarm();
+		stale.clock.ms = 5000;
+		await stale.attach();
+		stale.film.frame(false, 16);
+		expect(stale.played()).toEqual([]);
 	});
 
 	it('plays a footfall from the foot’s landing, at its strength, and a landing slower', async () => {
