@@ -25,6 +25,20 @@ describe('pickSpawn (?at=, a debug pose for ?intro=0)', () => {
 		expect(cos).toBeGreaterThan(0.9);
 	});
 
+	it('?at=wound sits close in front of the breach, square on and nose on it (#195)', () => {
+		const { position, orientation } = pickSpawn('?at=wound');
+		const c = SDF1_BREACH.center;
+		const to = { x: c.x - position.x, y: c.y - position.y, z: c.z - position.z };
+		const range = Math.hypot(to.x, to.y, to.z);
+		// Close, square on: the whole hole and the hull around it in view.
+		expect(range).toBeGreaterThan(1000);
+		expect(range).toBeLessThan(1500);
+		expect(Math.abs(position.z - c.z)).toBeLessThan(100);
+		const nose = rotateVector(orientation, { x: 0, y: 0, z: 1 });
+		const cos = (nose.x * to.x + nose.y * to.y + nose.z * to.z) / range;
+		expect(cos).toBeGreaterThan(0.97);
+	});
+
 	it('?at=flank sits off the Prometheus flank, side-on and nose on it (#183)', () => {
 		const { position, orientation } = pickSpawn('?at=flank');
 		// The carrier's outer face is canon z 245 (collision/sdf1.ts), its hull y -202..-118.

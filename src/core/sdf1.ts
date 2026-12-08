@@ -55,6 +55,8 @@ export interface SpawnPose {
  * Where `?intro=0` starts. `?at=breach` is a debug pose: about 1.5 km out in
  * front of the breach (mission/breach.ts, portal at canon x -436, y -20),
  * nose on it, for looking at the hull up close without the flight there.
+ * `?at=wound` is for the torn hole (#195): about 1.3 km out, square on, a
+ * little above its centre so the fighter does not cover it.
  * `?at=flank` is another: about 1.2 km off the Prometheus's outer flank,
  * turned to face it, for the hull side-on at a middle distance (#183).
  * Anything else is the free-flight spawn.
@@ -66,6 +68,13 @@ export function pickSpawn(search: string): SpawnPose {
 		const half = Math.SQRT1_2;
 		return {
 			position: shipPoint({ x: -436 + 300, y: 10, z: 60 }),
+			orientation: { x: 0, y: -half, z: 0, w: half }
+		};
+	}
+	if (at === 'wound') {
+		const half = Math.SQRT1_2;
+		return {
+			position: shipPoint({ x: -436 + 260, y: -12, z: 4 }),
 			orientation: { x: 0, y: -half, z: 0, w: half }
 		};
 	}

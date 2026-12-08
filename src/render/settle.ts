@@ -10,11 +10,19 @@
 //
 // To add a decorative load: put its promise in the list scene.ts hands to
 // announceSettled. Failed counts as settled.
+//
+// The breach's painted city (#195) has a flag of its own, BREACH_SETTLED. Its
+// textures paint one a frame after the first frames draw (render/breach/
+// textures.ts), so they cannot be in before the first frame like the
+// backdrop; the capture steps to the frame where every job has been queued
+// and waits on this flag there (capture.ts BREACH_WAIT_FRAME).
 
 export const BACKDROP_SETTLED = '__robotechBackdropSettled';
+export const BREACH_SETTLED = '__robotechBreachSettled';
 
 export interface SettledTarget {
 	[BACKDROP_SETTLED]?: boolean;
+	[BREACH_SETTLED]?: boolean;
 }
 
 /** True if `promise` settles (either way) within `ms`, false if not. Never rejects. */
@@ -30,14 +38,15 @@ export function settleWithin(promise: Promise<unknown>, ms: number): Promise<boo
 }
 
 /**
- * Raises the flag on `target` once every load in `loads` has settled; null and
+ * Raises `flag` (the backdrop's by default) on `target` once every load in `loads` has settled; null and
  * undefined entries (a look that is off) count as settled. Returns at once in
  * effect: the promise it gives back is only for tests to await.
  */
 export async function announceSettled(
 	loads: readonly (Promise<unknown> | null | undefined)[],
-	target: SettledTarget = globalThis as SettledTarget
+	target: SettledTarget = globalThis as SettledTarget,
+	flag: typeof BACKDROP_SETTLED | typeof BREACH_SETTLED = BACKDROP_SETTLED
 ): Promise<void> {
 	await Promise.allSettled(loads.filter((load) => load != null));
-	target[BACKDROP_SETTLED] = true;
+	target[flag] = true;
 }
