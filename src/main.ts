@@ -166,10 +166,14 @@ overlay?.ready();
 function cityRules(city: CityBiome, breach: CeilingBreach | null): RunRules {
 	return {
 		...spaceRules,
+		// Looking round a building's inside (#217, ?interior=): the fighter waits where it spawned.
+		fly: city.interior ? (state) => state : spaceRules.fly,
 		hull: { sealed: city.graze, open: city.graze },
 		intro: null,
 		spawn: city.spawn,
 		...missionRules('city', location.search),
+		// The waiting fighter must not sink while the eye looks round (#217).
+		...(city.interior ? { gravity: null } : {}),
 		gear: gearRules(location.search, city.proxies),
 		arrival: breach
 	};
@@ -393,9 +397,14 @@ engine.runRenderLoop(() => {
 	engineSound.intruder(
 		intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
 	);
+	const view = graze.frame(
+		shakeView(catapultShudder(run.intro, accumulator.carry, shudder), camera),
+		dt
+	);
 	game.render(
 		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
-		graze.frame(shakeView(catapultShudder(run.intro, accumulator.carry, shudder), camera), dt),
+		// ?interior= (#217): a free eye inside one building instead of the chase seat.
+		city?.interior?.view(dt) ?? view,
 		thrust,
 		run.gear && gearPose(run.gear.extension)
 	);
