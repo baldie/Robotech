@@ -26,11 +26,13 @@ import {
 	WHOOSH_IDLE,
 	type WhooshState
 } from '../core/audio/ambience';
-import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE, THUD_RATE } from '../core/audio/catapult';
+import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
 import { engineMix, pickEngineLevel } from '../core/audio/engine';
+import { pickFilmLevel, type FilmUseName } from '../core/audio/film';
 import { pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import { preferPlaybackSession } from './audioSession';
+import { createFilmAudio, filmFiles, type FilmControls } from './filmAudio';
 
 /** What the music's launch press and mute button drive (src/ui/music.ts). */
 export interface Sfx {
@@ -54,8 +56,13 @@ export interface EngineAudio extends Sfx {
 	stopDoors(): void;
 	/** A stray salvo crosses the nose (#262): the whoosh, lowered and stacked, panned left to right. */
 	salvo(): void;
-	/** Guardian's foot comes down, or it lands (#218): the catapult's hit, lower, at `strength` (0..1). */
-	thud(strength: number): void;
+	/**
+	 * David's film clips (#310, src/ui/filmAudio.ts): boost's ignition, the
+	 * alarm, the transforms and gear, Guardian's and Battloid's feet (which
+	 * replace #218's slowed catapult), the battle's distant fire, and the
+	 * seams for kills and the player's gun.
+	 */
+	readonly film: FilmControls;
 	/**
 	 * The intruder calls a player who has lost its scent (#226, core/guide/lead):
 	 * a two-note radar blip, from its side (through the intruder's panner).
@@ -132,6 +139,8 @@ export interface AudioProbe {
 	catapults(): number;
 	/** How many whooshes have started (#228), and the gain the last one played at. */
 	whooshes(): { readonly count: number; readonly gain: number };
+	/** How many times each film use has started a clip (#310); absent with `?film=off`. */
+	film?(): Readonly<Record<FilmUseName, number>>;
 }
 
 export interface HeldPeak extends AudioLevel {
@@ -218,7 +227,19 @@ function browserDeps(): EngineAudioDeps | null {
 	};
 }
 
+const silentFilm: FilmControls = {
+	frame() {},
+	alarm() {},
+	transform() {},
+	gear() {},
+	footfall() {},
+	kill() {},
+	gun() {},
+	stop() {}
+};
+
 const silent: EngineAudio = {
+	film: silentFilm,
 	resume() {},
 	setMuted() {},
 	update() {},
@@ -227,7 +248,6 @@ const silent: EngineAudio = {
 	bank() {},
 	doors() {},
 	stopDoors() {},
-	thud() {},
 	salvo() {},
 	ping() {}
 };
@@ -276,21 +296,32 @@ const WHOOSH: Sound = { name: 'whoosh', ogg: whooshOgg, aac: whooshAac };
  * Files load at once; the graph is built on the first resume(), which the
  * music calls from the launch press, so it needs no gesture of its own.
  * The battle ambience and the banking whoosh (#228) join the same bus.
+ * David's film clips (#310) play on the same bus too (src/ui/filmAudio.ts).
  * `?engine=off` turns the engine off, `?engine=<dB>` trims it;
- * `?intruder=`, `?ambience=` and `?whoosh=` do the same for theirs.
+ * `?intruder=`, `?ambience=`, `?whoosh=` and `?film=` do the same for theirs.
+ * `footsteps`: whether Guardian is in this run, so its feet are fetched (#310).
  */
 export function createEngineAudio(
 	search: string,
-	deps: EngineAudioDeps | null = browserDeps()
+	deps: EngineAudioDeps | null = browserDeps(),
+	{ footsteps = false }: { footsteps?: boolean } = {}
 ): EngineAudio {
 	const level = pickEngineLevel(search);
 	const intruderLevel = pickIntruderLevel(search);
 	const ambienceLevel = pickAmbienceLevel(search);
 	const whooshLevel = pickWhooshLevel(search);
-	if ([level, intruderLevel, ambienceLevel, whooshLevel].every((l) => l === null) || !deps) {
+	const filmLevel = pickFilmLevel(search);
+	if (
+		[level, intruderLevel, ambienceLevel, whooshLevel, filmLevel].every((l) => l === null) ||
+		!deps
+	) {
 		return silent;
 	}
 	const { createContext, load, ogg, doc } = deps;
+	const film =
+		filmLevel === null
+			? null
+			: createFilmAudio({ load, ogg }, { level: filmLevel, ambience: ambienceLevel, footsteps });
 	const layers = [
 		...(level === null ? [] : [JET, BURNER]),
 		...(intruderLevel === null ? [] : [INTRUDER]),
@@ -402,6 +433,8 @@ export function createEngineAudio(
 		whoosh.gain.value = whooshLevel ?? 0;
 		whoosh.connect(master);
 		graph = { master, jet, burner, intruder, pan, catapult, ambience, whoosh };
+		// The film clips (#310): on the master, the battle's distant fire through the ambience's low-pass.
+		film?.attach(c, master, ambienceIn);
 		const out = new Map<Layer, AudioNode>([
 			[JET, jet],
 			[BURNER, burner],
@@ -539,7 +572,8 @@ export function createEngineAudio(
 			'battle_ambience_loop.ogg': battleOgg,
 			'battle_ambience_loop.m4a': battleAac,
 			'whoosh.ogg': whooshOgg,
-			'whoosh.m4a': whooshAac
+			'whoosh.m4a': whooshAac,
+			...(film ? filmFiles() : {})
 		},
 		state: () => (refused ? 'refused' : (ctx?.state ?? 'none')),
 		codec: () => playing,
@@ -579,6 +613,7 @@ export function createEngineAudio(
 		},
 		catapults: () => kicks,
 		whooshes: () => ({ count: whooshes, gain: whooshGain }),
+		...(film ? { film: () => film.plays() } : {}),
 		holdPeak(layer) {
 			if (!ctx || !graph || typeof AudioWorkletNode === 'undefined' || !ctx.audioWorklet) {
 				return Promise.resolve(false);
@@ -629,6 +664,7 @@ export function createEngineAudio(
 	});
 
 	return {
+		film: film ?? silentFilm,
 		resume() {
 			if (refused) return;
 			if (!ctx) {
@@ -694,22 +730,6 @@ export function createEngineAudio(
 			doorSound.fade.gain.setTargetAtTime(0, t, 0.03);
 			doorSound.source.stop(t + 0.15);
 			doorSound = null;
-		},
-		thud(strength) {
-			// Like the doors: a late thud is worse than none.
-			if (!ctx || !graph || !kick) return;
-			const source = ctx.createBufferSource();
-			source.buffer = kick;
-			source.playbackRate.value = THUD_RATE;
-			const level = ctx.createGain();
-			level.gain.value = Math.max(0, Math.min(1, strength));
-			source.connect(level);
-			level.connect(graph.catapult);
-			source.onended = () => {
-				source.disconnect();
-				level.disconnect();
-			};
-			source.start(ctx.currentTime, CATAPULT_OFFSET);
 		},
 		salvo() {
 			// Like a bank's whoosh: one that comes late is worse than none.

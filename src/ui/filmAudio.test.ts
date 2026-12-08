@@ -1,0 +1,229 @@
+import { describe, expect, it } from 'vitest';
+import { createFilmAudio, filmFiles, FILM_URLS } from './filmAudio';
+import {
+	BURNER_GAP_MS,
+	FILM_CLIP_NAMES,
+	FILM_FADE_IN_S,
+	FILM_USES,
+	FOOTSTEP_OFFSET,
+	LANDING_RATE,
+	filmGain,
+	type FilmClip
+} from '../core/audio/film';
+
+class Param {
+	value = 0;
+	events: [string, number, number][] = [];
+	setValueAtTime(v: number, t: number) {
+		this.events.push(['set', v, t]);
+	}
+	linearRampToValueAtTime(v: number, t: number) {
+		this.events.push(['ramp', v, t]);
+	}
+	setTargetAtTime(v: number, t: number) {
+		this.events.push(['target', v, t]);
+	}
+	cancelScheduledValues(t: number) {
+		this.events.push(['cancel', 0, t]);
+	}
+}
+class Node {
+	connected: unknown[] = [];
+	connect(to: unknown) {
+		this.connected.push(to);
+		return to;
+	}
+	disconnect() {}
+}
+class Gain extends Node {
+	gain = new Param();
+}
+class Panner extends Node {
+	pan = new Param();
+}
+class Source extends Node {
+	buffer: { clip: FilmClip; duration: number } | null = null;
+	playbackRate = new Param();
+	started: [number, number] | null = null;
+	stoppedAt: number | null = null;
+	onended: (() => void) | null = null;
+	start(t: number, offset: number) {
+		this.started = [t, offset];
+	}
+	stop(t: number) {
+		this.stoppedAt = t;
+	}
+}
+class Context {
+	state = 'running';
+	currentTime = 0;
+	sources: Source[] = [];
+	createGain() {
+		return new Gain();
+	}
+	createStereoPanner() {
+		return new Panner();
+	}
+	createBufferSource() {
+		const s = new Source();
+		this.sources.push(s);
+		return s;
+	}
+	decodeAudioData(data: { clip: FilmClip }) {
+		return Promise.resolve({ clip: data.clip, duration: 2 });
+	}
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const clipOf = (url: string) =>
+	FILM_CLIP_NAMES.find((c) => FILM_URLS[c].ogg === url || FILM_URLS[c].aac === url)!;
+
+function setup({
+	footsteps = false,
+	ambience = 1 as number | null,
+	random = (): number => 0.5
+} = {}) {
+	const loaded: FilmClip[] = [];
+	const clock = { ms: 0 };
+	const film = createFilmAudio(
+		{
+			load: (url) => {
+				loaded.push(clipOf(url));
+				return Promise.resolve(Object.assign(new ArrayBuffer(8), { clip: clipOf(url) }));
+			},
+			ogg: true
+		},
+		{ level: 1, ambience, footsteps, random, now: () => clock.ms }
+	);
+	const ctx = new Context();
+	const master = new Node();
+	const far = new Node();
+	const attach = async () => {
+		film.attach(ctx as unknown as AudioContext, master as never, far as never);
+		await settle();
+		await settle();
+	};
+	const played = () => ctx.sources.map((s) => s.buffer!.clip);
+	return { film, ctx, master, far, loaded, attach, played, clock };
+}
+
+describe('createFilmAudio (#310)', () => {
+	it('fetches only the alarm at boot, the rest at the launch press, the footstep only with Guardian', async () => {
+		const space = setup();
+		expect(space.loaded).toEqual(['sdf1_alarm']);
+		await space.attach();
+		expect(space.loaded).not.toContain('mech_footstep');
+		expect(new Set(space.loaded).size).toBe(FILM_CLIP_NAMES.length - 1);
+		const city = setup({ footsteps: true });
+		await city.attach();
+		expect(city.loaded).toContain('mech_footstep');
+	});
+
+	it('fades every clip in from silence to its use’s gain: they are cut hard', async () => {
+		const { film, ctx, master, attach } = setup();
+		await attach();
+		ctx.currentTime = 3;
+		film.transform();
+		const [source] = ctx.sources;
+		const env = source!.connected[0] as Gain;
+		expect(env.connected).toEqual([master]);
+		expect(env.gain.events[0]).toEqual(['set', 0, 3]);
+		expect(env.gain.events[1]![0]).toBe('ramp');
+		expect(env.gain.events[1]![1]).toBeCloseTo(filmGain('actuator', FILM_USES.transform.lufs), 9);
+		expect(env.gain.events[1]![2]).toBeCloseTo(3 + FILM_FADE_IN_S, 9);
+		expect(env.gain.events.at(-1)).toEqual(['ramp', 0, 5]);
+	});
+
+	it('lights boost with the two afterburner takes in turn, and cuts the roar when boost lets go', async () => {
+		const { film, ctx, attach, played } = setup({ ambience: null });
+		await attach();
+		film.frame(true, 16);
+		film.frame(true, 16);
+		expect(played()).toEqual(['afterburner']);
+		film.frame(false, 16);
+		expect(ctx.sources[0]!.stoppedAt).not.toBeNull();
+		film.frame(false, BURNER_GAP_MS);
+		film.frame(true, 16);
+		expect(played()).toEqual(['afterburner', 'afterburner2']);
+	});
+
+	it('sounds an alarm asked for while the context is still starting, once it runs', async () => {
+		const { film, ctx, attach, played, clock } = setup({ ambience: null });
+		await attach();
+		ctx.state = 'suspended';
+		film.alarm();
+		expect(played()).toEqual([]);
+		ctx.state = 'running';
+		clock.ms = 200;
+		film.frame(false, 16);
+		expect(played()).toEqual(['sdf1_alarm']);
+		expect(ctx.sources[0]!.started![1]).toBeCloseTo(0.2, 9);
+		film.frame(false, 16);
+		expect(played()).toHaveLength(1);
+	});
+
+	it('sounds an alarm asked for before the launch press made the context, if it comes soon', async () => {
+		const early = setup({ ambience: null });
+		early.film.alarm();
+		await early.attach();
+		early.film.frame(false, 16);
+		expect(early.played()).toEqual(['sdf1_alarm']);
+		const stale = setup({ ambience: null });
+		stale.film.alarm();
+		stale.clock.ms = 5000;
+		await stale.attach();
+		stale.film.frame(false, 16);
+		expect(stale.played()).toEqual([]);
+	});
+
+	it('plays a footfall from the foot’s landing, at its strength, and a landing slower', async () => {
+		const { film, ctx, attach } = setup({ footsteps: true, ambience: null });
+		await attach();
+		film.footfall(0.5, false);
+		film.footfall(1, true);
+		const [step, land] = ctx.sources;
+		expect(step!.started![1]).toBe(FOOTSTEP_OFFSET);
+		expect(step!.playbackRate.value).toBe(1);
+		expect(land!.playbackRate.value).toBe(LANDING_RATE);
+		const gain = (s: Source) => (s.connected[0] as Gain).gain.events[1]![1];
+		expect(gain(step!)).toBeCloseTo(gain(land!) / 2, 9);
+	});
+
+	it('fires the battle’s distant shots through the ambience’s low-pass, panned', async () => {
+		const { film, ctx, far, attach } = setup({ random: () => 0.9 });
+		await attach();
+		for (let i = 0; i < 400; i++) film.frame(false, 50);
+		expect(ctx.sources.length).toBeGreaterThan(0);
+		const panner = (ctx.sources[0]!.connected[0] as Gain).connected[0] as Panner;
+		expect(panner.pan.value).not.toBe(0);
+		expect(panner.connected).toEqual([far]);
+	});
+
+	it('fires nothing distant with the ambience off', async () => {
+		const { film, ctx, attach } = setup({ ambience: null });
+		await attach();
+		for (let i = 0; i < 400; i++) film.frame(false, 50);
+		expect(ctx.sources).toHaveLength(0);
+	});
+
+	it('keeps the seams for kills and the player’s gun (#220) playable, and counts each use', async () => {
+		const { film, attach, played } = setup({ ambience: null });
+		await attach();
+		film.kill();
+		film.kill();
+		film.gun();
+		expect(played()).toEqual(['big_explosion', 'big_explosion2', 'gunfire']);
+	});
+
+	it('lets everything still sounding fall away on a restart', async () => {
+		const { film, ctx, attach } = setup({ ambience: null });
+		await attach();
+		film.alarm();
+		film.stop();
+		expect(ctx.sources[0]!.stoppedAt).not.toBeNull();
+	});
+
+	it('names both codecs of all ten for the audio check', () => {
+		expect(Object.keys(filmFiles())).toHaveLength(20);
+	});
+});

@@ -4,7 +4,7 @@ import { BURNER_GAIN, engineMix } from '../core/audio/engine';
 import { INTRUDER_GAIN } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import loops from '../../assets/audio/sfx/loops.json';
-import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE, THUD_RATE } from '../core/audio/catapult';
+import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
 import {
 	AMBIENCE_GAIN,
 	AMBIENCE_LOWPASS_HZ,
@@ -201,8 +201,11 @@ function setup(search = '', overrides: Partial<EngineAudioDeps> = {}, space = fa
 		expose: (p) => (probe = p),
 		...overrides
 	};
-	const quiet = space ? search : `${search || '?'}${search ? '&' : ''}ambience=off&whoosh=off`;
-	const audio = createEngineAudio(quiet, deps);
+	// David's film clips (#310) have their own tests (filmAudio.test.ts).
+	const quiet = space
+		? `${search || '?'}${search ? '&' : ''}film=off`
+		: `${search || '?'}${search ? '&' : ''}ambience=off&whoosh=off&film=off`;
+	const audio = createEngineAudio(quiet, deps, { footsteps: true });
 	const ctx = () => FakeContext.made[0]!;
 	/** [master, jet, burner, intruder]: the order the graph is built in. */
 	const nodes = () => {
@@ -1066,28 +1069,33 @@ describe('space ambience (#228)', () => {
 	});
 });
 
-describe('Guardian’s thuds (#218)', () => {
-	const shots = (ctx: FakeContext) => ctx.sources.filter((s) => !s.loop);
-
-	it('plays the catapult’s hit lower still, at the thud’s strength, without counting as a launch', async () => {
-		const { audio, ctx, nodes, probe } = setup();
+describe('the film clips on the engine’s bus (#310)', () => {
+	it('plays a footfall on the master, through the one mute', async () => {
+		const { audio, ctx, nodes } = setup('?film=0', {}, false);
 		audio.resume();
 		await settle();
 		ctx().currentTime = 4;
-		audio.thud(0.5);
-		const [shot] = shots(ctx());
-		expect(shot!.started).toEqual([4, CATAPULT_OFFSET]);
-		expect(shot!.playbackRate.value).toBe(THUD_RATE);
-		expect(THUD_RATE).toBeLessThan(DOORS_RATE);
-		const level = shot!.connected[0] as FakeGain;
-		expect(level.gain.value).toBe(0.5);
-		expect((level.connected[0] as FakeGain).connected).toEqual([nodes().master]);
-		expect(probe().catapults()).toBe(0);
+		audio.film.footfall(1, false);
+		await settle();
+		audio.film.footfall(1, false);
+		const shot = ctx().sources.find((s) => s.started?.[0] === 4 && !s.loop);
+		expect(shot).toBeDefined();
+		const env = shot!.connected[0] as FakeGain;
+		expect(env.connected).toEqual([nodes().master]);
 	});
 
-	it('is silent, and never throws, before the sound has decoded', () => {
-		const { audio, ctx } = setup();
-		expect(() => audio.thud(1)).not.toThrow();
-		expect(ctx).toBeDefined();
+	it('lists every film file for the audio check, and how often each use played', async () => {
+		const { audio, probe } = setup('?film=0', {}, false);
+		expect(Object.keys(probe().files)).toContain('sdf1_alarm.m4a');
+		expect(Object.keys(probe().files)).toContain('mech_footstep.ogg');
+		audio.resume();
+		await settle();
+		expect(probe().film?.().footfall).toBe(0);
+	});
+
+	it('is a silent seam, never throwing, with ?film=off', () => {
+		const { audio, probe } = setup();
+		expect(() => audio.film.footfall(1, true)).not.toThrow();
+		expect(probe().film).toBeUndefined();
 	});
 });

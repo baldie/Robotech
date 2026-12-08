@@ -9,9 +9,11 @@ import {
 	CODEC_BLOCK,
 	GUARD_S,
 	SFX_EXTENSIONS,
+	SFX_FILM,
 	SFX_LOOPS,
 	SFX_ONESHOTS
 } from './sfx-loops';
+import { FILM_CLIPS } from '../../src/core/audio/film';
 
 const dir = resolve(import.meta.dirname, '../../assets/audio/sfx');
 const points = JSON.parse(readFileSync(join(dir, 'loops.json'), 'utf8')) as Record<
@@ -121,6 +123,31 @@ describe('committed one-shots (#168)', () => {
 		expect(CATAPULT_OFFSET).toBeLessThan(hit);
 		expect(hit - CATAPULT_OFFSET).toBeLessThan(0.02);
 	});
+});
+
+describe("David's film clips (#310)", () => {
+	for (const name of SFX_FILM) {
+		describe(name, () => {
+			it('ships its .ogg master and an AAC copy', () => {
+				for (const ext of SFX_EXTENSIONS) {
+					const file = join(dir, `${name}.${ext}`);
+					expect(existsSync(file)).toBe(true);
+					expect(statSync(file).size).toBeGreaterThan(1024);
+				}
+			});
+
+			it('the .ogg is Ogg, as long as core/audio/film measured it', () => {
+				const bytes = readFileSync(join(dir, `${name}.ogg`));
+				expect(bytes.subarray(0, 4).toString('latin1')).toBe('OggS');
+				expect(Math.abs(oggSeconds(bytes) - FILM_CLIPS[name].seconds)).toBeLessThan(GUARD_S);
+			});
+
+			it('the .m4a is an MP4 container', () => {
+				const bytes = readFileSync(join(dir, `${name}.m4a`));
+				expect(bytes.subarray(4, 8).toString('latin1')).toBe('ftyp');
+			});
+		});
+	}
 });
 
 describe('blockAlignedFade', () => {

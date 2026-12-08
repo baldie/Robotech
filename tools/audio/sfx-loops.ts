@@ -6,6 +6,7 @@
  * against this arithmetic without ffmpeg.
  */
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
+import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
 import { compress, crossfadeLoop, grainLoop, mono, type Pcm } from './loops';
 
 /** Seconds of guard band either side of each loop; see withGuards. */
@@ -102,6 +103,16 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// 1 s mono, peaking at -5.5 dBFS. Encoded as downloaded.
 	{ name: 'shield_hit', master: 'shield_hit.wav' }
 ];
+
+/**
+ * David's film clips (#310), supplied as Ogg Vorbis: each `<name>.ogg` is its
+ * own master and ships as it is, never re-encoded (a second Vorbis pass would
+ * only lose quality). encode-sfx.ts encodes the AAC copy from it, `<name>.m4a`,
+ * for Safari and iOS, at FILM_AAC_BITRATE: the masters are about 112 kb/s,
+ * so more would only spend bytes.
+ */
+export const SFX_FILM: readonly FilmClip[] = FILM_CLIP_NAMES;
+export const FILM_AAC_BITRATE = '128k';
 
 /** Vorbis's long-block hop and AAC's frame: both 1024 samples. */
 export const CODEC_BLOCK = 1024;

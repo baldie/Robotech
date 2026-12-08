@@ -97,6 +97,16 @@ The same goes for the two engine recordings and the intruder's flight sound:
 David supplied them, and where they came from is not recorded yet. If they are from a sound library, its name
 and licence belong in the table above.
 
+### Film sound effects (#310)
+
+Ten clips David took from the film **The Super Dimension Fortress Macross: Do You Remember Love?** (超時空要塞マクロス 愛・おぼえていますか, 1984). The film is © 1984 Big West (ビックウエスト). It was produced by Big West, Tatsunoko Production, Mainichi Broadcasting System (MBS) and Shogakukan, animated by Tatsunoko Production from Studio Nue's original work with Artland's cooperation, and distributed by Toho. The clips are **used without permission** in a non-commercial fan project (`CONSTITUTION.md` §1). No licence has been granted, and nothing here claims one.
+
+| Asset | Author | Licence | Source |
+|---|---|---|---|
+| `actuator.ogg`, `afterburner.ogg`, `afterburner2.ogg`, `big_explosion.ogg`, `big_explosion2.ogg`, `gunfire.ogg`, `machine_gun.ogg`, `machine_gun_fire.ogg`, `mech_footstep.ogg`, `sdf1_alarm.ogg` (`assets/audio/sfx/`) | The Super Dimension Fortress Macross: Do You Remember Love? (1984), © 1984 Big West | **None: used without permission**, non-commercial fan use | Clipped from the film by David (#310). Each .ogg ships as supplied; its .m4a copy is encoded from it by `npm run audio:sfx` |
+
+Sources for the rights holders: the film's copyright line, "(C) 1984 ビックウエスト", on https://anime.eiga.com/program/102523/; its production companies, studios and distributor on https://ja.wikipedia.org/wiki/超時空要塞マクロス_愛・おぼえていますか (both read 2026-12-08).
+
 ## A note on the underlying designs
 
 The Veritech, the SDF-1, the Queadluun-Rau and the Zentraedi flagship are

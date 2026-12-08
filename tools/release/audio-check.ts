@@ -7,7 +7,9 @@
 // and a roll of the craft must whoosh. The shield's hit (#241), on its own
 // context and probe (window.__robotechShield), must run after the launch press;
 // a third page, started on a close pass that grazes the hull, must hear a hit
-// and a mute that silences it. Every encoded loop and one-shot, both
+// and a mute that silences it. David's film clips (#310) ride the engine's bus:
+// the SDF-1's alarm must sound once on the deck and boost must play the
+// afterburner's ignition. Every encoded loop and one-shot, both
 // codecs, is also decoded in a blank page. It catches
 // broken audio, never judges good audio; tools/release/audio-judge.ts says
 // what broken means.
@@ -32,7 +34,7 @@ import {
 	type ShieldMeasurements
 } from './audio-judge.ts';
 import { passIntro, waitForFrames } from './frames.ts';
-import { SFX_ONESHOTS } from '../audio/sfx-loops.ts';
+import { SFX_FILM, SFX_ONESHOTS } from '../audio/sfx-loops.ts';
 
 const loopsFile = resolve(import.meta.dirname, '../../assets/audio/sfx/loops.json');
 /** Spool (0.18 s) and parameter glide, three times over, with room for a slow software renderer. */
@@ -58,6 +60,8 @@ interface Probe {
 	level(layer?: 'ambience' | 'whoosh'): Level | null;
 	catapults(): number;
 	whooshes?(): { count: number; gain: number };
+	/** How often each film use played (#310); absent with ?film=off. */
+	film?(): { alarm: number; boost: number };
 	holdPeak(layer?: 'whoosh'): Promise<boolean>;
 	heldPeak(layer?: 'whoosh'): (Level & NonNullable<Phase['held']>) | null;
 }
@@ -226,6 +230,10 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 	const files = engineFiles && { ...engineFiles, ...fromShield?.files };
 	// The launch is over: the catapult fired on its stroke, once (#168).
 	const catapults = (await probe('catapults?.()')) as number | undefined;
+	// And the SDF-1's alarm sounded on the deck, once (#310); with ?intro=0 there was no deck.
+	const filmOn = on('film') && (await page.evaluate('!!globalThis.__robotechAudio?.film'));
+	const deck = search.get('intro') !== '0';
+	const alarms = filmOn && deck ? ((await probe('film().alarm')) as number) : null;
 
 	await throttleTo(page, 'up', '100%');
 	await page.waitForTimeout(SETTLE_MS);
@@ -235,6 +243,8 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 	await page.waitForTimeout(SETTLE_MS);
 	const boost = await listen(page, LISTEN_MS);
 	await page.keyboard.up('ShiftLeft');
+	// Boost lit the afterburner's ignition (#310), heard in that phase.
+	const ignitions = filmOn ? ((await probe('film().boost')) as number) : 0;
 
 	await throttleTo(page, 'down', '0%');
 	await page.waitForTimeout(SETTLE_MS);
@@ -317,9 +327,14 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 		files: files ? await decodeAll(page.context(), page.url(), files) : {},
 		loops: JSON.parse(await readFile(loopsFile, 'utf8')) as AudioMeasurements['loops'],
 		// ?shield=off loads no shield file and exposes no probe: nothing to decode.
-		oneShots: SFX_ONESHOTS.map((shot) => shot.name).filter(
-			(name) => name !== 'shield_hit' || on('shield')
-		),
+		oneShots: [
+			...SFX_ONESHOTS.map((shot) => shot.name).filter(
+				(name) => name !== 'shield_hit' || on('shield')
+			),
+			// David's film clips (#310), played whole; ?film=off exposes none.
+			...(filmOn ? SFX_FILM : [])
+		],
+		...(filmOn ? { film: { alarms, ignitions } } : {}),
 		...(catapults === undefined ? {} : { catapults }),
 		...(ambience ? { ambience } : {}),
 		...(roll ? { roll } : {}),
