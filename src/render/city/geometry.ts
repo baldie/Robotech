@@ -357,6 +357,31 @@ export class Geo {
 		}
 	}
 
+	/**
+	 * A flat convex polygon at height y, facing up or down: floors and ceilings
+	 * inside (#217). (u, v) are world x and z, so a pattern runs on across pieces.
+	 */
+	flat(points: readonly (readonly [number, number])[], y: number, up: boolean, style: FaceStyle) {
+		if (points.length < 3) return;
+		const n: V3 = [0, up ? 1 : -1, 0];
+		const plain = { ...style, ink: false };
+		const start = this.vertexCount;
+		for (const [x, z] of points) {
+			const p = this.toWorld([x, y, z]);
+			this.push(p, this.turn(n), plain, [p[0], p[2]], 0, 0, p[1]);
+		}
+		// Wind each triangle to face `n`, whichever way the outline runs.
+		const [ax, az] = points[0]!;
+		const [bx, bz] = points[1]!;
+		const [cx, cz] = points[2]!;
+		const ccw = (bx - ax) * (cz - az) - (bz - az) * (cx - ax) > 0;
+		for (let i = 1; i + 1 < points.length; i++) {
+			// Same convention as quad(): a triangle (a, b, c) faces cross(c - a, b - a).
+			if (ccw === up) this.tri(start, start + i, start + i + 1);
+			else this.tri(start, start + i + 1, start + i);
+		}
+	}
+
 	/** A pyramid on a rectangle: skylights. */
 	pyramid(
 		x0: number,

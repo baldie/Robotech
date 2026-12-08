@@ -30,6 +30,17 @@ export function pickCitySeed(search: string, fallback: () => number): number {
 }
 
 /**
+ * Does the URL ask to look inside a building (#217)? `?interior=<building>` or
+ * `?at=inside`. Cheap on purpose: the interior code is its own chunk, fetched
+ * only when this says yes (render/city/biome.ts). Debug aliases; the Options
+ * toggle (#255) is the way in for players.
+ */
+export function wantsInterior(search: string): boolean {
+	const params = new URLSearchParams(search);
+	return !!params.get('interior')?.trim() || params.get('at')?.trim().toLowerCase() === 'inside';
+}
+
+/**
  * The mission rules for a biome. The city has no mission yet: it stays in
  * free flight for good, and `?mission=entry` and `?autopilot=on` (#200),
  * which aim at the SDF-1's breach, are ignored there; an entry-phase run in
