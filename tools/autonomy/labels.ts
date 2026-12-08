@@ -22,6 +22,7 @@ const VERDICT_LETTERS = ['a', 'b', 'c', 'd', 'e'] as const;
 
 export const LABELS: readonly LabelDef[] = [
 	{ name: 'task', color: '1d76db', description: 'Planned work' },
+	{ name: 'idea', color: 'fef2c0', description: 'A creative-direction proposal from Lark' },
 	{ name: 'decision', color: 'd93f0b', description: 'Needs a verdict from David' },
 	{
 		name: 'blocking',

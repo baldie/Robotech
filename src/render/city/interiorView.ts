@@ -1,0 +1,82 @@
+// One building's inside on screen (#217): the arrays from interior.ts as two
+// meshes, the cel shader for the skeleton and a faint pane for the glass.
+// Made on demand and disposed when done; nothing in the city's boot calls it.
+import { Constants } from '@babylonjs/core/Engines/constants';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Vector3 } from '@babylonjs/core/Maths/math';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { Scene } from '@babylonjs/core/scene';
+import type { Interior } from '../../core/city/interior';
+import type { Building } from '../../core/city/layout';
+import { cityMaterial, toMesh } from './index';
+import { buildInterior } from './interior';
+import type { CityLook } from './looks';
+import { SIMPLE_VERTEX } from './shader';
+
+export interface InteriorMeshes {
+	readonly meshes: readonly Mesh[];
+	readonly stats: { readonly triangles: number; readonly meshes: number };
+	dispose(): void;
+}
+
+const PANE_FRAGMENT = /* glsl */ `
+precision highp float;
+varying vec3 vPos;
+varying vec2 vUV;
+varying vec3 vColor;
+uniform float alpha;
+void main() {
+	// A faint pane with one cel glint across it.
+	float s = fract((vUV.x + vUV.y * 0.8) / 3.0);
+	float glint = step(0.1, s) * step(s, 0.18);
+	gl_FragColor = vec4(mix(vColor, vec3(1.0), 0.6 * glint), alpha + 0.2 * glint);
+}`;
+
+export function createInteriorView(
+	scene: Scene,
+	inside: Interior,
+	building: Building,
+	look: CityLook
+): InteriorMeshes {
+	const geometry = buildInterior(inside, building, { palette: look.palette });
+	const material = cityMaterial(scene, `Interior ${inside.id}`, look);
+	const solid = toMesh(geometry.solid, `Interior ${inside.id}`, scene);
+	solid.material = material;
+	const meshes: Mesh[] = [solid];
+	if (geometry.glass.indices.length) {
+		const glass = toMesh(geometry.glass, `Interior ${inside.id} glass`, scene);
+		const pane = new ShaderMaterial(
+			`Interior ${inside.id} glass`,
+			scene,
+			{ vertexSource: SIMPLE_VERTEX, fragmentSource: PANE_FRAGMENT },
+			{
+				attributes: ['position', 'uv', 'color'],
+				uniforms: ['world', 'viewProjection', 'alpha'],
+				needAlphaBlending: true
+			}
+		);
+		pane.setFloat('alpha', 0.16);
+		pane.alphaMode = Constants.ALPHA_COMBINE;
+		glass.material = pane;
+		meshes.push(glass);
+	}
+	const eye = new Vector3();
+	const follow = scene.onBeforeRenderObservable.add(() => {
+		const camera = scene.activeCamera;
+		if (!camera) return;
+		eye.copyFrom(camera.globalPosition);
+		material.setVector3('eye', eye);
+	});
+	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
+	return {
+		meshes,
+		stats: { triangles, meshes: meshes.length },
+		dispose() {
+			scene.onBeforeRenderObservable.remove(follow);
+			for (const m of meshes) {
+				m.material?.dispose();
+				m.dispose();
+			}
+		}
+	};
+}

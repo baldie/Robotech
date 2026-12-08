@@ -164,7 +164,8 @@ const city =
 loading.remove();
 overlay?.ready();
 const rules: RunRules = {
-	fly: createArcadeModel(flightTuning),
+	// Looking round a building's inside (#217, ?interior=): the fighter waits where it spawned.
+	fly: city?.interior ? (state) => state : createArcadeModel(flightTuning),
 	hull: city
 		? { sealed: city.graze, open: city.graze }
 		: {
@@ -351,7 +352,7 @@ engine.runRenderLoop(() => {
 		run.mode && guardianCode
 			? shakeView(thud, guardianCode.view.streetView(camera, pose, run.mode.progress))
 			: camera;
-	const view =
+	const eye =
 		seat === null || !guardianCode ? street : guardianCode.view.orbit(street, pose.position, seat);
 	// The autopilot flies the craft in; the chase seat stays outside to watch
 	// it go and the doors close (#200).
@@ -373,9 +374,14 @@ engine.runRenderLoop(() => {
 	engineSound.intruder(
 		intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
 	);
+	const view = graze.frame(
+		shakeView(catapultShudder(run.intro, accumulator.carry, shudder), eye),
+		dt
+	);
 	game.render(
 		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
-		graze.frame(shakeView(catapultShudder(run.intro, accumulator.carry, shudder), view), dt),
+		// ?interior= (#217): a free eye inside one building instead of the chase seat.
+		city?.interior?.view(dt) ?? view,
 		thrust,
 		run.gear && gearPose(run.gear.extension),
 		run.mode &&
