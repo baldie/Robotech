@@ -1,12 +1,12 @@
 /**
- * The engine loops (#92) and the intruder's (#145): which master each is cut from and how;
- * and the one-shots (#168), encoded whole. Shared by
+ * The engine loops (#92), the intruder's (#145) and the battle ambience (#228): which master each is cut from and how;
+ * and the one-shots (#168, the whoosh #228), encoded whole. Shared by
  * tools/audio/encode-sfx.ts, which encodes them with ffmpeg, and by
  * sfx-loops.test.ts, which checks the committed loops.json and encoded files
  * against this arithmetic without ffmpeg.
  */
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
-import { crossfadeLoop, grainLoop, type Pcm } from './loops';
+import { compress, crossfadeLoop, grainLoop, type Pcm } from './loops';
 
 /** Seconds of guard band either side of each loop; see withGuards. */
 export const GUARD_S = 0.1;
@@ -55,8 +55,30 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 		name: 'meltrandi_flight_loop',
 		master: 'meltrandi_flight.wav',
 		make: (pcm) => crossfadeLoop(pcm, blockAlignedFade(pcm.channels[0]!.length, 0.3 * pcm.rate))
+	},
+	{
+		// The distant battle (#228): "Multiple Explosions/Fireworks Noisy" by
+		// Rudmer_Rotteveel (Freesound 334040, CC0), 52 s of fireworks at many
+		// distances over a far-off highway's hiss. As recorded it swings 20 LU and
+		// one pop reaches full scale, so its loudest moments are compressed (no
+		// make-up gain): -30.4 LUFS becomes about -37.7, its peak -5.8 dBFS. Then
+		// the whole recording loops, a long crossfade hiding the seam in the hiss.
+		name: 'battle_ambience_loop',
+		master: 'battle_ambience.wav',
+		make: (pcm) => {
+			const quiet = compress(pcm, AMBIENCE_COMPRESSION);
+			return crossfadeLoop(quiet, blockAlignedFade(quiet.channels[0]!.length, 2 * pcm.rate));
+		}
 	}
 ];
+
+/** How the battle recording is levelled before it loops (#228). Taste call (taste:audio). */
+export const AMBIENCE_COMPRESSION = {
+	thresholdDb: -30,
+	ratio: 4,
+	attackS: 0.005,
+	releaseS: 0.3
+} as const;
 
 /** A sound played once, whole, as recorded: no loop, no guard bands. */
 export interface SfxOneShot {
@@ -69,7 +91,11 @@ export interface SfxOneShot {
 export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// The catapult's kick (#168): 1.48 s, the shuttle's hit 30 ms in, peaking
 	// at -2.3 dBFS, decayed by 1.3 s. Encoded as recorded.
-	{ name: 'catapult', master: 'catapult.wav' }
+	{ name: 'catapult', master: 'catapult.wav' },
+	// The banking whoosh (#228): "Whoosh Fast Pass-By" by Qvantor (Freesound
+	// 877978, CC0), 1.31 s, an airy rush left to right, loudest 0.2-0.4 s in,
+	// peaking at -2.1 dBFS. Encoded as recorded.
+	{ name: 'whoosh', master: 'whoosh.wav' }
 ];
 
 /** Vorbis's long-block hop and AAC's frame: both 1024 samples. */

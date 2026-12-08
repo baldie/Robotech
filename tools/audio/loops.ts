@@ -37,6 +37,42 @@ export function crossfadeLoop(pcm: Pcm, fade: number): Pcm {
 	};
 }
 
+export interface CompressOptions {
+	/** Level, dBFS, over which the gain comes down. */
+	readonly thresholdDb: number;
+	/** dB in over the threshold for each dB out. */
+	readonly ratio: number;
+	/** Seconds the detector takes to follow a rise, and a fall. */
+	readonly attackS: number;
+	readonly releaseS: number;
+}
+
+/**
+ * A feed-forward compressor with no make-up gain (#228): it only ever turns
+ * down. The channels share one peak detector, so a pop on one side turns both
+ * down alike and the stereo image holds still. Used to take the edge off a
+ * field recording's loudest moments, so a quiet bed never jumps out.
+ */
+export function compress(pcm: Pcm, options: CompressOptions): Pcm {
+	const { thresholdDb, ratio, attackS, releaseS } = options;
+	const n = frames(pcm);
+	const attack = Math.exp(-1 / (attackS * pcm.rate));
+	const release = Math.exp(-1 / (releaseS * pcm.rate));
+	const threshold = 10 ** (thresholdDb / 20);
+	const slope = 1 - 1 / ratio;
+	const out = pcm.channels.map((x) => x.slice());
+	let env = 0;
+	for (let i = 0; i < n; i++) {
+		let a = 0;
+		for (const x of pcm.channels) a = Math.max(a, Math.abs(x[i]!));
+		env = a + (env - a) * (a > env ? attack : release);
+		if (env <= threshold) continue;
+		const gain = (threshold / env) ** slope;
+		for (const channel of out) channel[i] = channel[i]! * gain;
+	}
+	return { rate: pcm.rate, channels: out };
+}
+
 export interface GrainOptions {
 	/** First source frame grains may start from. */
 	readonly from: number;

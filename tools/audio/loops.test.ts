@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	compress,
 	crossfadeLoop,
 	grainLoop,
 	parseWav,
@@ -51,6 +52,41 @@ describe('crossfadeLoop', () => {
 		expect(seamScore(pcm(x), 0, 4000)).toBeGreaterThan(3);
 		const out = crossfadeLoop(pcm(x), 400);
 		expect(seamScore(out, 0, out.channels[0]!.length)).toBeLessThan(2);
+	});
+});
+
+describe('compress', () => {
+	const rate = 8000;
+	const sine = (amp: number, frames: number) =>
+		Float32Array.from({ length: frames }, (_, i) => amp * Math.sin((2 * Math.PI * 200 * i) / rate));
+	const peakDb = (x: Float32Array) =>
+		20 * Math.log10(x.reduce((a, v) => Math.max(a, Math.abs(v)), 0));
+	const options = { thresholdDb: -20, ratio: 4, attackS: 0.005, releaseS: 0.2 };
+
+	it('leaves anything under the threshold exactly as it was', () => {
+		const x = sine(0.05, rate); // -26 dBFS
+		expect([...compress({ rate, channels: [x] }, options).channels[0]!]).toEqual([...x]);
+	});
+
+	it('turns a level over the threshold down by the ratio, once settled', () => {
+		const x = sine(0.5, rate); // -6 dBFS: 14 dB over, so 10.5 dB down
+		const out = compress({ rate, channels: [x] }, options).channels[0]!;
+		expect(peakDb(out.slice(rate / 2))).toBeCloseTo(-6 - 14 * 0.75, 0);
+	});
+
+	it('links the channels: a pop on one side turns both down alike, so the image does not move', () => {
+		const loud = sine(0.5, rate);
+		const quiet = sine(0.05, rate);
+		const [l, r] = compress({ rate, channels: [loud, quiet] }, options).channels;
+		const i = rate - 7;
+		expect(l![i]! / loud[i]!).toBeCloseTo(r![i]! / quiet[i]!, 6);
+	});
+
+	it('makes a copy, never writing the master', () => {
+		const x = sine(0.5, 100);
+		const before = [...x];
+		compress({ rate, channels: [x] }, options);
+		expect([...x]).toEqual(before);
 	});
 });
 

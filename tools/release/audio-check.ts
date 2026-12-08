@@ -3,8 +3,9 @@
 // master bus through window.__robotechAudio (src/ui/engineAudio.ts). A second
 // page, loaded with ?engine=off, waits for the intruder's flight sound (#145)
 // and listens to it alone. The catapult (#168) must have fired once in the
-// launch. Every encoded loop and one-shot, both codecs, is also decoded in a
-// blank page. It catches
+// launch. The battle ambience (#228) is read on its own tap under the engine,
+// and a roll of the craft must whoosh. Every encoded loop and one-shot, both
+// codecs, is also decoded in a blank page. It catches
 // broken audio, never judges good audio; tools/release/audio-judge.ts says
 // what broken means.
 //
@@ -47,8 +48,9 @@ interface Probe {
 	state(): string;
 	codec(): string | null;
 	params(): Phase['params'];
-	level(): Level | null;
+	level(layer?: 'ambience' | 'whoosh'): Level | null;
 	catapults(): number;
+	whooshes?(): { count: number; gain: number };
 	holdPeak(): Promise<boolean>;
 	heldPeak(): (Level & NonNullable<Phase['held']>) | null;
 }
@@ -68,17 +70,20 @@ interface OfflineGlobal {
 }
 
 /** Listens to the master bus for `ms` and folds the windows into one level. */
-async function listen(page: Page, ms: number): Promise<Phase> {
-	const { levels, params } = await page.evaluate(async (ms) => {
-		const probe = (globalThis as unknown as Win).__robotechAudio!;
-		const levels: (Level | null)[] = [];
-		const end = performance.now() + ms;
-		do {
-			levels.push(probe.level());
-			await new Promise((r) => setTimeout(r, 40));
-		} while (performance.now() < end);
-		return { levels, params: probe.params() };
-	}, ms);
+async function listen(page: Page, ms: number, layer?: 'ambience'): Promise<Phase> {
+	const { levels, params } = await page.evaluate(
+		async ([ms, layer]) => {
+			const probe = (globalThis as unknown as Win).__robotechAudio!;
+			const levels: (Level | null)[] = [];
+			const end = performance.now() + ms;
+			do {
+				levels.push(probe.level(layer));
+				await new Promise((r) => setTimeout(r, 40));
+			} while (performance.now() < end);
+			return { levels, params: probe.params() };
+		},
+		[ms, layer] as const
+	);
 	const got = levels.filter((l): l is Level => l !== null);
 	return {
 		level: {
@@ -171,6 +176,9 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 		.catch(() => {});
 	const codec = (await probe('codec()')) as string | null;
 	await probe('level()'); // the first read makes the analyser; let it fill
+	const search = new URL(page.url()).searchParams;
+	const on = (key: string) => search.get(key)?.trim().toLowerCase() !== 'off';
+	if (on('ambience')) await probe("level('ambience')");
 
 	const files = (await probe('files')) as Record<string, string> | undefined;
 	// The launch is over: the catapult fired on its stroke, once (#168).
@@ -188,6 +196,19 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 	await throttleTo(page, 'down', '0%');
 	await page.waitForTimeout(SETTLE_MS);
 	const idle = await listen(page, LISTEN_MS);
+
+	// The battle under the engine (#228), on its own tap: long since faded up.
+	const ambience = on('ambience') ? await listen(page, LISTEN_MS, 'ambience') : undefined;
+	// A hard roll whooshes (#228); the bus is listened to through it.
+	let roll: Phase | undefined;
+	let whooshes: { count: number; gain: number } | undefined;
+	if (on('whoosh')) {
+		await page.locator('#scene').focus();
+		await page.keyboard.down('KeyD');
+		roll = await listen(page, LISTEN_MS / 2);
+		await page.keyboard.up('KeyD');
+		whooshes = (await probe('whooshes?.()')) as typeof whooshes;
+	}
 
 	// The one mute button: music and engine together (src/ui/music.ts). It
 	// lives in the settings menu (#128), which pauses the run, so it is clicked
@@ -212,7 +233,10 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 		files: files ? await decodeAll(page.context(), page.url(), files) : {},
 		loops: JSON.parse(await readFile(loopsFile, 'utf8')) as AudioMeasurements['loops'],
 		oneShots: SFX_ONESHOTS.map((shot) => shot.name),
-		...(catapults === undefined ? {} : { catapults })
+		...(catapults === undefined ? {} : { catapults }),
+		...(ambience ? { ambience } : {}),
+		...(roll ? { roll } : {}),
+		...(whooshes ? { whooshes } : {})
 	};
 }
 

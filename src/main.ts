@@ -250,6 +250,8 @@ engine.runRenderLoop(() => {
 	game.mission.update(run.missionBefore, run.mission, alpha);
 	const thrust = runThrust(run, input.throttle);
 	engineSound.update(thrust, dt);
+	// Banking whooshes (#228): the held roll is the roll rate (core/flight/arcade).
+	engineSound.bank(run.roll, dt);
 	// Heard from the camera, where the player's eye is (#145).
 	engineSound.intruder(
 		intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
