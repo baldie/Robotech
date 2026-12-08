@@ -10,5 +10,9 @@
 	"meltrandi_flight_loop": {
 		"start": 0.1,
 		"end": 2.788
+	},
+	"battle_ambience_loop": {
+		"start": 0.1,
+		"end": 50.53374149659864
 	}
 }

@@ -84,6 +84,8 @@ export interface Run {
 	readonly craftBefore: FlightState;
 	/** The roll held on the last step, which the model leans into. Zero once the run ends. */
 	readonly roll: number;
+	/** The yaw held on the last step: with the roll, how hard the craft turns (#228). Zero once the run ends. */
+	readonly yaw: number;
 	/** Boost held on the last step. False once the run ends. */
 	readonly boost: boolean;
 	/** The landing gear (#229); null with `?gear=off`. */
@@ -133,6 +135,7 @@ export function createRun(rules: RunRules, from: 'title' | 'deck'): Run {
 		craft,
 		craftBefore: craft,
 		roll: 0,
+		yaw: 0,
 		boost: false,
 		autopilot: null,
 		doors: !!rules.autopilot,
@@ -213,6 +216,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 			missionBefore: run.mission,
 			mission: stepMission(run.mission, craft, STEP_MS, rules.mission),
 			roll: flown ? intent.roll : 0,
+			yaw: flown ? intent.yaw : 0,
 			boost: flown && intent.boost,
 			autopilot,
 			gear: nextGear(run.gear, craft, run.mission, rules)
@@ -260,7 +264,7 @@ export function runThrust(run: Run, throttle: number): number {
 	return run.intro?.phase === 'launch' ? BOOST_THRUST : thrustTarget(throttle, run.boost);
 }
 
-/** A pause (blur, hidden tab, the menu): let go of the roll and draw the craft where it stands. */
+/** A pause (blur, hidden tab, the menu): let go of the stick and draw the craft where it stands. */
 export function suspendRun(run: Run): Run {
-	return { ...run, craftBefore: run.craft, roll: 0 };
+	return { ...run, craftBefore: run.craft, roll: 0, yaw: 0 };
 }

@@ -6,7 +6,21 @@ import intruderOgg from '../../assets/audio/sfx/meltrandi_flight_loop.ogg?url';
 import intruderAac from '../../assets/audio/sfx/meltrandi_flight_loop.m4a?url';
 import catapultOgg from '../../assets/audio/sfx/catapult.ogg?url';
 import catapultAac from '../../assets/audio/sfx/catapult.m4a?url';
+import battleOgg from '../../assets/audio/sfx/battle_ambience_loop.ogg?url';
+import battleAac from '../../assets/audio/sfx/battle_ambience_loop.m4a?url';
+import whooshOgg from '../../assets/audio/sfx/whoosh.ogg?url';
+import whooshAac from '../../assets/audio/sfx/whoosh.m4a?url';
 import loops from '../../assets/audio/sfx/loops.json';
+import {
+	AMBIENCE_FADE_IN_S,
+	AMBIENCE_GAIN,
+	AMBIENCE_LOWPASS_HZ,
+	pickAmbienceLevel,
+	pickWhooshLevel,
+	stepWhoosh,
+	WHOOSH_IDLE,
+	type WhooshState
+} from '../core/audio/ambience';
 import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
 import { engineMix, pickEngineLevel } from '../core/audio/engine';
 import { pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
@@ -27,6 +41,8 @@ export interface EngineAudio extends Sfx {
 	intruder(voice: IntruderVoice): void;
 	/** The catapult fires (core/run catapultFired, #168): plays its one-shot once. */
 	catapult(): void;
+	/** Every frame: the turn (core/audio/ambience turnRate, -1..1) and the frame time; banking whooshes (#228). */
+	bank(turn: number, dtMs: number): void;
 	/** The doors behind the craft meet (core/run doorsShut, #200): the catapult's hit, slowed. */
 	doors(): void;
 	/** A restart: the door sound fades out rather than play on into the new run. */
@@ -62,23 +78,33 @@ export interface AudioProbe {
 		burnerRate: number;
 		intruderGain: number;
 		intruderPan: number;
+		/** The battle ambience's gain (#228): 0 until its loop plays, then fading in. */
+		ambienceGain: number;
 	} | null;
-	/** The latest window of the master bus, after the mute; null before the graph exists. */
-	level(): AudioLevel | null;
+	/**
+	 * The latest window of the master bus, after the mute; null before the
+	 * graph exists. Given a layer (#228), that layer's own output before the
+	 * master, so a quiet bed can be heard apart from the engine over it.
+	 */
+	level(layer?: 'ambience' | 'whoosh'): AudioLevel | null;
 	/**
 	 * Starts holding the master bus's peak on the audio thread (#168 review),
 	 * where a busy main thread cannot miss a sample. Resolves false where the
 	 * browser has no AudioWorklet or before the graph exists. Arms once.
+	 * Given 'whoosh' (#228 review), holds that layer's own tap instead, so a
+	 * short whoosh is heard however busy the main thread is.
 	 */
-	holdPeak(): Promise<boolean>;
+	holdPeak(layer?: 'whoosh'): Promise<boolean>;
 	/**
 	 * The bus since holdPeak, as far as the audio thread has reported: its
 	 * peak and RMS, and the span covered (`from`, `to`) and the last kick's
 	 * start (`kickAt`), in context seconds. Null before it is armed.
 	 */
-	heldPeak(): HeldPeak | null;
+	heldPeak(layer?: 'whoosh'): HeldPeak | null;
 	/** How many times the catapult's one-shot has started (#168). */
 	catapults(): number;
+	/** How many whooshes have started (#228), and the gain the last one played at. */
+	whooshes(): { readonly count: number; readonly gain: number };
 }
 
 export interface HeldPeak extends AudioLevel {
@@ -171,6 +197,7 @@ const silent: EngineAudio = {
 	update() {},
 	intruder() {},
 	catapult() {},
+	bank() {},
 	doors() {},
 	stopDoors() {}
 };
@@ -200,6 +227,15 @@ const INTRUDER: Layer = {
 	aac: intruderAac,
 	at: loops.meltrandi_flight_loop
 };
+/** The distant battle (#228): looped under everything from the launch press. */
+const AMBIENCE: Layer = {
+	name: 'battle_ambience_loop',
+	ogg: battleOgg,
+	aac: battleAac,
+	at: loops.battle_ambience_loop
+};
+/** The banking whoosh (#228): played whole, each time a bank calls for one. */
+const WHOOSH: Sound = { name: 'whoosh', ogg: whooshOgg, aac: whooshAac };
 
 /**
  * The player's engine sound (#92): the jet loop, pitched and levelled by
@@ -209,8 +245,9 @@ const INTRUDER: Layer = {
  * catapult's one-shot (#168), which plays with the engine and at its trim.
  * Files load at once; the graph is built on the first resume(), which the
  * music calls from the launch press, so it needs no gesture of its own.
+ * The battle ambience and the banking whoosh (#228) join the same bus.
  * `?engine=off` turns the engine off, `?engine=<dB>` trims it;
- * `?intruder=` does the same for the intruder.
+ * `?intruder=`, `?ambience=` and `?whoosh=` do the same for theirs.
  */
 export function createEngineAudio(
 	search: string,
@@ -218,13 +255,22 @@ export function createEngineAudio(
 ): EngineAudio {
 	const level = pickEngineLevel(search);
 	const intruderLevel = pickIntruderLevel(search);
-	if ((level === null && intruderLevel === null) || !deps) return silent;
+	const ambienceLevel = pickAmbienceLevel(search);
+	const whooshLevel = pickWhooshLevel(search);
+	if ([level, intruderLevel, ambienceLevel, whooshLevel].every((l) => l === null) || !deps) {
+		return silent;
+	}
 	const { createContext, load, ogg, doc } = deps;
 	const layers = [
 		...(level === null ? [] : [JET, BURNER]),
-		...(intruderLevel === null ? [] : [INTRUDER])
+		...(intruderLevel === null ? [] : [INTRUDER]),
+		...(ambienceLevel === null ? [] : [AMBIENCE])
 	];
-	const sounds: Sound[] = [...layers, ...(level === null ? [] : [CATAPULT])];
+	const sounds: Sound[] = [
+		...layers,
+		...(level === null ? [] : [CATAPULT]),
+		...(whooshLevel === null ? [] : [WHOOSH])
+	];
 	const fetchLayer = (sound: Sound, vorbis: boolean) => load(vorbis ? sound.ogg : sound.aac);
 	const files = sounds.map((sound) => fetchLayer(sound, ogg));
 	for (const file of files) file.catch(() => {}); // reported once the graph is built
@@ -236,15 +282,23 @@ export function createEngineAudio(
 		intruder: GainNode;
 		pan: StereoPannerNode | null;
 		catapult: GainNode;
+		ambience: GainNode;
+		whoosh: GainNode;
 	} | null = null;
+	/** The whoosh's decoded buffer, once it is; how many have played, and the last one's gain (#228). */
+	let rush: AudioBuffer | null = null;
+	let whooshes = 0;
+	let whooshGain = 0;
+	let bankState: WhooshState = WHOOSH_IDLE;
 	/** The catapult's decoded buffer, once it is. */
 	let kick: AudioBuffer | null = null;
 	let kicks = 0;
 	/** The door sound while it plays (#200), so a restart can stop it. */
 	let doorSound: { source: AudioBufferSourceNode; fade: GainNode } | null = null;
-	/** The audio check's peak hold (#168 review): armed once, and what it last reported. */
-	let hold: Promise<boolean> | null = null;
-	let held: Omit<HeldPeak, 'kickAt'> | null = null;
+	/** The audio check's peak holds (#168 review), by tap: each armed once, and what it last reported. */
+	let worklet: Promise<void> | null = null;
+	const holds = new Map<'master' | 'whoosh', Promise<boolean>>();
+	const helds = new Map<'master' | 'whoosh', Omit<HeldPeak, 'kickAt'>>();
 	/** When the last kick started, context time. */
 	let kickAt: number | null = null;
 	/** When a kick came before the buffer decoded (context time); null if none waits. */
@@ -256,7 +310,8 @@ export function createEngineAudio(
 	let voice: IntruderVoice = { gain: 0, pan: 0 };
 	let voiced: IntruderVoice | null = null;
 	let playing: 'ogg' | 'aac' | null = null;
-	let analyser: AnalyserNode | null = null;
+	/** The audio check's taps, by the node each listens to: made on first read. */
+	const analysers = new Map<AudioNode, AnalyserNode>();
 	let samples: Float32Array<ArrayBuffer> | null = null;
 	let thrust = 0;
 	/** The thrust the params were last set from; NaN before the graph plays. */
@@ -268,7 +323,7 @@ export function createEngineAudio(
 		c: AudioContext,
 		buffer: AudioBuffer,
 		at: { start: number; end: number },
-		out: GainNode
+		out: AudioNode
 	) {
 		const source = c.createBufferSource();
 		source.buffer = buffer;
@@ -300,11 +355,28 @@ export function createEngineAudio(
 		const catapult = c.createGain();
 		catapult.gain.value = CATAPULT_GAIN * (level ?? 0);
 		catapult.connect(master);
-		graph = { master, jet, burner, intruder, pan, catapult };
-		const out = new Map([
+		// The battle is far off: a low-pass takes its crackle away (#228). Every
+		// current browser has a BiquadFilterNode; without one it plays unfiltered.
+		const ambience = c.createGain();
+		ambience.gain.value = 0;
+		ambience.connect(master);
+		let ambienceIn: AudioNode = ambience;
+		if (typeof c.createBiquadFilter === 'function') {
+			const far = c.createBiquadFilter();
+			far.type = 'lowpass';
+			far.frequency.value = AMBIENCE_LOWPASS_HZ;
+			far.connect(ambience);
+			ambienceIn = far;
+		}
+		const whoosh = c.createGain();
+		whoosh.gain.value = whooshLevel ?? 0;
+		whoosh.connect(master);
+		graph = { master, jet, burner, intruder, pan, catapult, ambience, whoosh };
+		const out = new Map<Layer, AudioNode>([
 			[JET, jet],
 			[BURNER, burner],
-			[INTRUDER, intruder]
+			[INTRUDER, intruder],
+			[AMBIENCE, ambienceIn]
 		]);
 		// canPlayType is a promise the decoder does not always keep; if the
 		// chosen codec will not load or decode, try the other once (#102 review).
@@ -318,34 +390,45 @@ export function createEngineAudio(
 						.then((buffer) => ({ buffer, vorbis: !ogg }))
 						.catch(() => Promise.reject(first))
 				);
-		void Promise.allSettled(sounds.map(decodeLayer)).then((results) => {
-			const failed: string[] = [];
-			const errors: unknown[] = [];
-			results.forEach((result, i) => {
-				const sound = sounds[i]!;
-				if (result.status === 'rejected') {
-					failed.push(sound.name);
-					errors.push(result.reason);
-					return;
-				}
+		// Each sound starts as soon as it decodes (#228 review): the 1 MB battle
+		// loop must never hold back the engine or the catapult's kick.
+		const started = sounds.map((sound, i) =>
+			decodeLayer(sound, i).then(({ buffer, vorbis }) => {
+				playing ??= vorbis ? 'ogg' : 'aac';
 				if (sound === CATAPULT) {
-					kick = result.value.buffer;
+					kick = buffer;
 					if (pendingKick !== null) {
 						// The stroke has already started: join it where the sound would be.
 						const late = c.currentTime - pendingKick;
 						pendingKick = null;
 						if (late < kick.duration - CATAPULT_OFFSET - CATAPULT_TAIL) playKick(late);
 					}
-				} else {
-					const layer = sound as Layer;
-					rates.set(layer, loop(c, result.value.buffer, layer.at, out.get(layer)!));
+					return;
 				}
-				playing ??= result.value.vorbis ? 'ogg' : 'aac';
-			});
+				if (sound === WHOOSH) {
+					rush = buffer;
+					return;
+				}
+				const layer = sound as Layer;
+				rates.set(layer, loop(c, buffer, layer.at, out.get(layer)!));
+				// Found, not switched on: the battle fades up as the launch begins.
+				if (layer === AMBIENCE) {
+					ambience.gain.setTargetAtTime(
+						AMBIENCE_GAIN * (ambienceLevel ?? 0),
+						c.currentTime,
+						AMBIENCE_FADE_IN_S / 3
+					);
+				}
+				apply(0);
+				voiced = null;
+				speak(0);
+			})
+		);
+		// One warning, once everything has settled, naming whatever would not play.
+		void Promise.allSettled(started).then((results) => {
+			const failed = results.flatMap((r, i) => (r.status === 'rejected' ? [sounds[i]!.name] : []));
+			const errors = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
 			if (failed.length) console.warn(`Engine sound: ${failed.join(', ')} unavailable:`, ...errors);
-			apply(0);
-			voiced = null;
-			speak(0);
 		});
 	}
 
@@ -359,6 +442,25 @@ export function createEngineAudio(
 		source.start(ctx.currentTime, CATAPULT_OFFSET + late);
 		kickAt = ctx.currentTime - late;
 		kicks++;
+	}
+
+	/** Plays one whoosh (#228) at `gain` and `rate`, and lets it go when it ends. */
+	function playWhoosh(gain: number, rate: number) {
+		if (!ctx || !graph || !rush || ctx.state !== 'running') return;
+		const source = ctx.createBufferSource();
+		source.buffer = rush;
+		source.playbackRate.value = rate;
+		const shot = ctx.createGain();
+		shot.gain.value = gain;
+		source.connect(shot);
+		shot.connect(graph.whoosh);
+		source.onended = () => {
+			source.disconnect();
+			shot.disconnect();
+		};
+		source.start(ctx.currentTime);
+		whooshes++;
+		whooshGain = gain * (whooshLevel ?? 0);
 	}
 
 	function apply(glide: number) {
@@ -403,7 +505,11 @@ export function createEngineAudio(
 			'catapult.ogg': catapultOgg,
 			'catapult.m4a': catapultAac,
 			'meltrandi_flight_loop.ogg': intruderOgg,
-			'meltrandi_flight_loop.m4a': intruderAac
+			'meltrandi_flight_loop.m4a': intruderAac,
+			'battle_ambience_loop.ogg': battleOgg,
+			'battle_ambience_loop.m4a': battleAac,
+			'whoosh.ogg': whooshOgg,
+			'whoosh.m4a': whooshAac
 		},
 		state: () => (refused ? 'refused' : (ctx?.state ?? 'none')),
 		codec: () => playing,
@@ -415,13 +521,17 @@ export function createEngineAudio(
 				burnerGain: graph.burner.gain.value,
 				burnerRate: rate(BURNER)?.value ?? 0,
 				intruderGain: graph.intruder.gain.value,
-				intruderPan: graph.pan?.pan.value ?? 0
+				intruderPan: graph.pan?.pan.value ?? 0,
+				ambienceGain: graph.ambience.gain.value
 			},
-		level() {
+		level(layer) {
 			if (!ctx || !graph) return null;
+			const tap = layer ? graph[layer] : graph.master;
+			let analyser = analysers.get(tap);
 			if (!analyser) {
 				analyser = ctx.createAnalyser();
-				graph.master.connect(analyser);
+				tap.connect(analyser);
+				analysers.set(tap, analyser);
 			}
 			if (samples?.length !== analyser.fftSize) samples = new Float32Array(analyser.fftSize);
 			analyser.getFloatTimeDomainData(samples);
@@ -438,39 +548,49 @@ export function createEngineAudio(
 			return { peak, rms: Math.sqrt(sum / samples.length), finite };
 		},
 		catapults: () => kicks,
-		holdPeak() {
+		whooshes: () => ({ count: whooshes, gain: whooshGain }),
+		holdPeak(layer) {
 			if (!ctx || !graph || typeof AudioWorkletNode === 'undefined' || !ctx.audioWorklet) {
 				return Promise.resolve(false);
 			}
 			const c = ctx,
-				master = graph.master;
-			hold ??= c.audioWorklet
-				.addModule(URL.createObjectURL(new Blob([PEAK_PROCESSOR], { type: 'text/javascript' })))
-				.then(() => {
-					const node = new AudioWorkletNode(c, 'robotech-peak');
-					held = { peak: 0, rms: 0, finite: true, from: c.currentTime, to: c.currentTime };
-					const from = held.from;
-					node.port.onmessage = ({ data }: MessageEvent<HeldTotals>) => {
-						held = {
-							peak: data.peak,
-							rms: data.frames ? Math.sqrt(data.sumSquares / data.frames) : 0,
-							finite: data.finite,
-							from,
-							to: from + data.frames / c.sampleRate
+				key = layer ?? 'master',
+				tap = graph[key];
+			worklet ??= c.audioWorklet.addModule(
+				URL.createObjectURL(new Blob([PEAK_PROCESSOR], { type: 'text/javascript' }))
+			);
+			const hold =
+				holds.get(key) ??
+				worklet
+					.then(() => {
+						const node = new AudioWorkletNode(c, 'robotech-peak');
+						const from = c.currentTime;
+						helds.set(key, { peak: 0, rms: 0, finite: true, from, to: from });
+						node.port.onmessage = ({ data }: MessageEvent<HeldTotals>) => {
+							helds.set(key, {
+								peak: data.peak,
+								rms: data.frames ? Math.sqrt(data.sumSquares / data.frames) : 0,
+								finite: data.finite,
+								from,
+								to: from + data.frames / c.sampleRate
+							});
 						};
-					};
-					// Pulled through a silent gain: a node that reaches no output is not run.
-					const sink = c.createGain();
-					sink.gain.value = 0;
-					node.connect(sink);
-					sink.connect(c.destination);
-					master.connect(node);
-					return true;
-				})
-				.catch(() => false);
+						// Pulled through a silent gain: a node that reaches no output is not run.
+						const sink = c.createGain();
+						sink.gain.value = 0;
+						node.connect(sink);
+						sink.connect(c.destination);
+						tap.connect(node);
+						return true;
+					})
+					.catch(() => false);
+			holds.set(key, hold);
 			return hold;
 		},
-		heldPeak: () => held && { ...held, kickAt }
+		heldPeak(layer) {
+			const held = helds.get(layer ?? 'master');
+			return held ? { ...held, kickAt } : null;
+		}
 	});
 
 	doc.addEventListener('visibilitychange', () => {
@@ -512,6 +632,11 @@ export function createEngineAudio(
 		intruder(next) {
 			voice = next;
 			speak(INTRUDER_GLIDE);
+		},
+		bank(turn, dtMs) {
+			const step = stepWhoosh(bankState, turn, dtMs);
+			bankState = step.state;
+			if (step.whoosh && whooshLevel !== null) playWhoosh(step.whoosh.gain, step.whoosh.rate);
 		},
 		doors() {
 			// Not worth catching up: a door sound that comes late is worse than none.
