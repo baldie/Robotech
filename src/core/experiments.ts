@@ -123,6 +123,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		label: 'Stray salvo',
 		about: 'Space run: a stray Zentraedi missile swarm curls past your nose early in free flight',
 		issue: 262
+	}),
+	// `?impact=on` (core/feel/hitstop).
+	toggle({
+		param: 'impact',
+		on: 'on',
+		label: 'Impact frames',
+		about: 'A hard hit on the hull freezes the frame for an instant and flashes an ink frame',
+		issue: 263
 	})
 ];
 
