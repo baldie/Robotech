@@ -380,9 +380,11 @@ describe('the shield hit (#241)', () => {
 		]);
 	});
 
-	it('judges decode and state alone when no graze was provoked', () => {
+	it('fails a shield that was never grazed: its hit and mute went unheard (#246 review)', () => {
 		const noGraze: ShieldMeasurements = { state: shield.state, codec: shield.codec };
-		expect(judgeAudio(withShield(noGraze)).problems).toEqual([]);
+		expect(judgeAudio(withShield(noGraze)).problems).toEqual([
+			'shield: no graze was provoked, so its hit and mute went unheard'
+		]);
 	});
 
 	it('fails a hit that never reached the bus, or clips there', () => {
@@ -411,12 +413,12 @@ describe('the shield hit (#241)', () => {
 		]);
 	});
 
-	it('notes a mute that no hit was played through, whose gain cannot be read', () => {
+	it('fails a mute that no hit was played through: a quiet bus proves nothing (#246 review)', () => {
 		// Chromium leaves an idle GainNode's value where it was: no hit, no glide.
 		const quiet = { ...graze, mutedHits: 0, mutedGain: 1 };
-		const { problems, notes } = judgeAudio(withShield({ ...shield, graze: quiet }));
-		expect(problems).toEqual([]);
-		expect(notes).toContainEqual(expect.stringMatching(/^shield: no hit landed while muted/));
+		expect(judgeAudio(withShield({ ...shield, graze: quiet })).problems).toEqual([
+			'shield: no hit landed while muted, so the mute went unheard'
+		]);
 	});
 });
 

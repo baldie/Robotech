@@ -60,7 +60,7 @@ export interface ShieldMeasurements {
 	readonly codec: string | null;
 	/**
 	 * A page started on a close pass that grazes the hull (shieldUrl): null if
-	 * no hit ever played there, absent if no graze was provoked.
+	 * no hit ever played there. Absent, it was not provoked: that fails too.
 	 */
 	readonly graze?: {
 		/** Hits started before the mute. */
@@ -217,7 +217,7 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 		}
 	}
 	if (m.shield === null) problems.push('The build exposes no window.__robotechShield');
-	if (m.shield) judgeShield(m.shield, problems, notes);
+	if (m.shield) judgeShield(m.shield, problems);
 	const playing = {
 		...(m.roll ? { roll: m.roll } : {}),
 		idle: m.idle,
@@ -305,12 +305,15 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 	return { problems, notes };
 }
 
-function judgeShield(s: ShieldMeasurements, problems: string[], notes: string[]): void {
+function judgeShield(s: ShieldMeasurements, problems: string[]): void {
 	if (s.state !== 'running') {
 		problems.push(`shield: AudioContext is '${s.state}' after the launch press, not 'running'`);
 	}
 	if (s.codec === null) problems.push('shield: the hit sound never decoded');
 	if (s.graze === null) problems.push('shield: a graze never played the hit');
+	if (s.graze === undefined) {
+		problems.push('shield: no graze was provoked, so its hit and mute went unheard');
+	}
 	if (!s.graze) return;
 	const { hit, muted, mutedGain, mutedHits } = s.graze;
 	if (!hit.finite || !muted.finite)
@@ -327,9 +330,9 @@ function judgeShield(s: ShieldMeasurements, problems: string[], notes: string[])
 		);
 	}
 	if (mutedHits === 0) {
-		// Chromium does not run an idle GainNode's glide, so with no hit through
-		// it the gain still reads its old value: only the quiet bus is evidence.
-		notes.push('shield: no hit landed while muted; the mute was judged on a quiet bus alone');
+		// A bus is quiet with no hit whether the mute works or not; and Chromium
+		// does not run an idle GainNode's glide, so its gain proves nothing either.
+		problems.push('shield: no hit landed while muted, so the mute went unheard');
 	} else if (mutedGain === null || !(mutedGain < 1e-3)) {
 		// The gain glides to 0 in 20 ms; the check reads it long after.
 		problems.push(`shield: the mute left its gain at ${mutedGain}`);

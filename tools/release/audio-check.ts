@@ -87,6 +87,8 @@ setInterval(() => {
 const SHIELD_READS = 6;
 /** How long a restarted close pass may take to graze, on a slow software renderer. */
 const GRAZE_TIMEOUT_MS = 60_000;
+/** Restarts tried for a graze that did not come (#246 review): the muted one must be heard. */
+const GRAZE_RESTARTS = 3;
 interface OfflineGlobal {
 	OfflineAudioContext: new (
 		channels: number,
@@ -320,10 +322,16 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
  * The shield's context and decode (#241) on a page past the launch press,
  * and its files. Null if the build exposes no probe.
  */
-async function shieldState(
+export async function shieldState(
 	page: Page
 ): Promise<{ shield: ShieldMeasurements | null; files: Record<string, string> }> {
 	if (!(await page.evaluate('!!globalThis.__robotechShield'))) return { shield: null, files: {} };
+	// The context resumes asynchronously after the press, as the engine's does (listenKick).
+	await page
+		.waitForFunction("globalThis.__robotechShield.state() === 'running'", null, {
+			timeout: STEP_TIMEOUT_MS
+		})
+		.catch(() => {});
 	const state = String(await page.evaluate('globalThis.__robotechShield.state()'));
 	await page
 		.waitForFunction('globalThis.__robotechShield.codec() != null', null, {
@@ -354,7 +362,8 @@ async function watched(page: Page, n: number): Promise<Level> {
 /**
  * Waits for the shield's hit count to pass `since`. If no graze comes on its
  * own, restarts the run (the Restart button), which puts the craft back on
- * the close pass to graze again and keeps the mute. False if none came.
+ * the close pass to graze again and keeps the mute, up to GRAZE_RESTARTS
+ * times. False if none came.
  */
 async function grazed(page: Page, since: number): Promise<boolean> {
 	const past = (ms: number) =>
@@ -368,8 +377,11 @@ async function grazed(page: Page, since: number): Promise<boolean> {
 				() => false
 			);
 	if (await past(STEP_TIMEOUT_MS / 4)) return true;
-	await page.locator('#reset').evaluate((button: { click(): void }) => button.click());
-	return past(GRAZE_TIMEOUT_MS);
+	for (let i = 0; i < GRAZE_RESTARTS; i++) {
+		await page.locator('#reset').evaluate((button: { click(): void }) => button.click());
+		if (await past(GRAZE_TIMEOUT_MS)) return true;
+	}
+	return false;
 }
 
 /**
