@@ -192,7 +192,9 @@ export function stepExperiment(
 		experiment.options[
 			(optionIndex(experiment, stored[experiment.param]) + 1) % experiment.options.length
 		]!;
-	const { [experiment.param]: _dropped, ...rest } = stored;
+	const rest = Object.fromEntries(
+		Object.entries(stored).filter(([param]) => param !== experiment.param)
+	);
 	return next.value === null ? rest : { ...rest, [experiment.param]: next.value };
 }
 
