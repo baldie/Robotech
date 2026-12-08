@@ -47,6 +47,7 @@ import { doorPlate, doorShift } from '../../core/breach/doors';
 import { SDF1_BREACH } from '../../core/mission/breach';
 import { WORLD_GROUP } from '../groups';
 import { createBreachEffects } from './effects';
+import { CITY_LOOK } from '../city/looks';
 import { paintBackdrop, paintCeiling, paintStreets, paintWindows } from './paint';
 import { paintLater, placeholder, type PaintOptions } from './textures';
 
@@ -221,8 +222,8 @@ function plainMaterial(scene: Scene, name: string, far: boolean): ShaderMaterial
 	return material;
 }
 
-/** Haze colour of the hold's air, and where it starts and ends, in metres in. */
-const HAZE = new Vector3(0.11, 0.095, 0.085);
+/** Haze colour of the hold's air: the city's own (#301). */
+const HAZE = new Vector3(...CITY_LOOK.haze);
 
 function cityMaterial(
 	scene: Scene,
@@ -376,7 +377,7 @@ function createTorn(
 	const { floor, ceiling, halfWidth, back } = HOLD;
 	// The textures paint after boot (textures.ts); a dark placeholder until then.
 	const blank = placeholder(scene);
-	const hazy = { near: 300, far: back * 1.1, amount: 0.7 };
+	const hazy = { near: 300, far: back * 1.1, amount: CITY_LOOK.hazeRange[2] };
 
 	const ground = new Builder();
 	const tile = 400;

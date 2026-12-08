@@ -7,6 +7,7 @@ import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import type { Scene } from '@babylonjs/core/scene';
+import { CITY_LOOK } from '../city/looks';
 import type { Painter } from './paint';
 
 /** The part of an HTMLCanvasElement used here, so tests can stand one in. */
@@ -73,9 +74,15 @@ export function frameByFrame(scene: Scene): (job: () => void) => void {
 	};
 }
 
-/** A 1 x 1 dark stand-in while the real textures paint. */
+/** A 1 x 1 stand-in, the city's haze, while the real textures paint (#301). */
 export function placeholder(scene: Scene): BaseTexture {
-	return RawTexture.CreateRGBATexture(new Uint8Array([20, 22, 28, 255]), 1, 1, scene, false);
+	return RawTexture.CreateRGBATexture(
+		new Uint8Array([...CITY_LOOK.haze.map((v) => Math.round(v * 255)), 255]),
+		1,
+		1,
+		scene,
+		false
+	);
 }
 
 export function paintLater(
