@@ -3,6 +3,7 @@ import { LABELS, TASTE_CATEGORIES } from './labels.ts';
 
 const REQUIRED = [
 	'task',
+	'idea',
 	'decision',
 	'blocking',
 	'bug',
