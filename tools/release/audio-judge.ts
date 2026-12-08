@@ -49,6 +49,33 @@ export type Decoded =
 	  }
 	| { readonly error: string };
 
+/**
+ * The shield's hit sound (#241), read from window.__robotechShield: the
+ * shield plays through its own small context, off the engine's probe.
+ */
+export interface ShieldMeasurements {
+	/** Its AudioContext's state shortly after the launch press. */
+	readonly state: string;
+	/** The codec its hit decoded in, null if it never did. */
+	readonly codec: string | null;
+	/**
+	 * A page started on a close pass that grazes the hull (shieldUrl): null if
+	 * no hit ever played there, absent if no graze was provoked.
+	 */
+	readonly graze?: {
+		/** Hits started before the mute. */
+		readonly hits: number;
+		/** The shield's own bus, loudest window from the first hit on. */
+		readonly hit: Level;
+		/** Its master gain once muted. */
+		readonly mutedGain: number | null;
+		/** Hits started while muted: 0 means the mute was heard on a quiet bus only. */
+		readonly mutedHits: number;
+		/** The shield's bus, loudest window while muted. */
+		readonly muted: Level;
+	} | null;
+}
+
 export interface AudioMeasurements {
 	/** AudioContext state shortly after the launch press. */
 	readonly state: string;
@@ -88,6 +115,8 @@ export interface AudioMeasurements {
 	readonly roll?: Phase;
 	/** Whooshes started by that roll, and the last one's gain (#228); absent if not read. */
 	readonly whooshes?: { readonly count: number; readonly gain: number };
+	/** The shield's hit (#241): null if the build exposes no probe, absent with ?shield=off. */
+	readonly shield?: ShieldMeasurements | null;
 }
 
 export const dB = (linear: number): number => (linear > 0 ? 20 * Math.log10(linear) : -Infinity);
@@ -187,6 +216,8 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 			);
 		}
 	}
+	if (m.shield === null) problems.push('The build exposes no window.__robotechShield');
+	if (m.shield) judgeShield(m.shield, problems, notes);
 	const playing = {
 		...(m.roll ? { roll: m.roll } : {}),
 		idle: m.idle,
@@ -272,6 +303,50 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 		}
 	}
 	return { problems, notes };
+}
+
+function judgeShield(s: ShieldMeasurements, problems: string[], notes: string[]): void {
+	if (s.state !== 'running') {
+		problems.push(`shield: AudioContext is '${s.state}' after the launch press, not 'running'`);
+	}
+	if (s.codec === null) problems.push('shield: the hit sound never decoded');
+	if (s.graze === null) problems.push('shield: a graze never played the hit');
+	if (!s.graze) return;
+	const { hit, muted, mutedGain, mutedHits } = s.graze;
+	if (!hit.finite || !muted.finite)
+		problems.push('shield: the bus carries NaN or infinite samples');
+	if (!(dB(hit.peak) > SILENT_DBFS)) {
+		problems.push(
+			`shield: the hit never reached the bus (peak ${fmt(hit.peak)}, floor ${SILENT_DBFS} dBFS)`
+		);
+	}
+	if (!(hit.peak < CLIP)) problems.push(`shield: the hit clips (peak ${fmt(hit.peak)})`);
+	if (!(dB(muted.peak) < MUTED_DBFS)) {
+		problems.push(
+			`shield: muted, not silent (peak ${fmt(muted.peak)}, ceiling ${MUTED_DBFS} dBFS)`
+		);
+	}
+	if (mutedHits === 0) {
+		// Chromium does not run an idle GainNode's glide, so with no hit through
+		// it the gain still reads its old value: only the quiet bus is evidence.
+		notes.push('shield: no hit landed while muted; the mute was judged on a quiet bus alone');
+	} else if (mutedGain === null || !(mutedGain < 1e-3)) {
+		// The gain glides to 0 in 20 ms; the check reads it long after.
+		problems.push(`shield: the mute left its gain at ${mutedGain}`);
+	}
+}
+
+/**
+ * Where the shield's hit (#241) is provoked: the same build started on the
+ * close pass (`?intro=0&at=close`), whose spawn grazes the hull at once. Null
+ * when the query turns the shield off, which is then not judged at all.
+ */
+export function shieldUrl(url: string): string | null {
+	const u = new URL(url);
+	if (u.searchParams.get('shield')?.trim().toLowerCase() === 'off') return null;
+	u.searchParams.set('intro', '0');
+	u.searchParams.set('at', 'close');
+	return u.href;
 }
 
 /**
