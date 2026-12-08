@@ -5,6 +5,7 @@ import { INTRUDER_GAIN } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import loops from '../../assets/audio/sfx/loops.json';
 import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
+import { AMBIENCE_GAIN, AMBIENCE_LOWPASS_HZ, WHOOSH_GAIN } from '../core/audio/ambience';
 
 /** An AudioParam that remembers where it was last told to go. */
 class FakeParam {
@@ -23,6 +24,10 @@ class FakeNode {
 }
 class FakeGain extends FakeNode {
 	gain = new FakeParam();
+	disconnected = false;
+	disconnect() {
+		this.disconnected = true;
+	}
 }
 class FakeSource extends FakeNode {
 	buffer: unknown = null;
@@ -46,6 +51,10 @@ class FakeSource extends FakeNode {
 }
 class FakePanner extends FakeNode {
 	pan = new FakeParam();
+}
+class FakeFilter extends FakeNode {
+	type = '';
+	frequency = new FakeParam();
 }
 class FakeAnalyser extends FakeNode {
 	fftSize = 2048;
@@ -79,6 +88,12 @@ class FakeContext {
 		const p = new FakePanner();
 		this.panners.push(p);
 		return p;
+	}
+	filters: FakeFilter[] = [];
+	createBiquadFilter() {
+		const f = new FakeFilter();
+		this.filters.push(f);
+		return f;
 	}
 	analysers: FakeAnalyser[] = [];
 	createAnalyser() {
@@ -124,7 +139,11 @@ class FakeWorkletNode extends FakeNode {
 	}
 }
 
-function setup(search = '', overrides: Partial<EngineAudioDeps> = {}) {
+/**
+ * The battle ambience and the whoosh (#228) are kept out of the engine's tests,
+ * so those stay about the engine; their own tests pass `space: true`.
+ */
+function setup(search = '', overrides: Partial<EngineAudioDeps> = {}, space = false) {
 	FakeContext.made = [];
 	FakeContext.refuse = [];
 	const loaded: string[] = [];
@@ -141,7 +160,8 @@ function setup(search = '', overrides: Partial<EngineAudioDeps> = {}) {
 		expose: (p) => (probe = p),
 		...overrides
 	};
-	const audio = createEngineAudio(search, deps);
+	const quiet = space ? search : `${search || '?'}${search ? '&' : ''}ambience=off&whoosh=off`;
+	const audio = createEngineAudio(quiet, deps);
 	const ctx = () => FakeContext.made[0]!;
 	/** [master, jet, burner, intruder]: the order the graph is built in. */
 	const nodes = () => {
@@ -523,18 +543,25 @@ describe('the audio probe (#109)', () => {
 	it('lists every encoded file, whichever codec plays', () => {
 		const { probe } = setup('', { ogg: false });
 		const files = probe().files;
-		expect(Object.keys(files).sort()).toEqual([
-			'afterburner_loop.m4a',
-			'afterburner_loop.ogg',
-			'catapult.m4a',
-			'catapult.ogg',
-			'jet_engine_loop.m4a',
-			'jet_engine_loop.ogg',
-			'meltrandi_flight_loop.m4a',
-			'meltrandi_flight_loop.ogg'
-		]);
+		expect(Object.keys(files).sort()).toEqual(
+			[
+				'afterburner_loop.m4a',
+				'afterburner_loop.ogg',
+				'catapult.m4a',
+				'catapult.ogg',
+				'jet_engine_loop.m4a',
+				'jet_engine_loop.ogg',
+				'meltrandi_flight_loop.m4a',
+				'meltrandi_flight_loop.ogg',
+				'battle_ambience_loop.m4a',
+				'battle_ambience_loop.ogg',
+				'whoosh.m4a',
+				'whoosh.ogg'
+			].sort()
+		);
 		const names = new Set(Object.keys(files).map((f) => f.replace(/\.[^.]+$/, '')));
 		names.delete('catapult');
+		names.delete('whoosh');
 		expect(Object.keys(loops).sort()).toEqual([...names].sort());
 	});
 
@@ -559,7 +586,8 @@ describe('the audio probe (#109)', () => {
 			burnerGain: 0,
 			burnerRate: engineMix(0).burnerRate,
 			intruderGain: 0,
-			intruderPan: 0
+			intruderPan: 0,
+			ambienceGain: 0
 		});
 	});
 
@@ -635,6 +663,24 @@ describe('the audio probe (#109)', () => {
 				to: 2.1,
 				kickAt: 6
 			});
+		});
+
+		it("holds the whoosh's own tap apart from the master (#228 review)", async () => {
+			const { ctx, probe, node } = await armed();
+			ctx().currentTime = 3;
+			expect(await probe().holdPeak('whoosh')).toBe(true);
+			expect(await probe().holdPeak('whoosh')).toBe(true);
+			expect(FakeWorkletNode.made).toHaveLength(2);
+			expect(ctx().audioWorklet!.modules).toHaveLength(1);
+			const tap = FakeWorkletNode.made[1]!;
+			// The whoosh bus: the gain built after the ambience's (see 'space ambience').
+			expect(ctx().gains[6]!.connected).toContain(tap);
+			tap.port.onmessage!({ data: { peak: 0.2, sumSquares: 4, frames: 4800, finite: true } });
+			expect(probe().heldPeak('whoosh')).toMatchObject({ peak: 0.2, from: 3, to: 3.1 });
+			// The master's hold is its own.
+			node.port.onmessage!({ data: { peak: 0.5, sumSquares: 1, frames: 480, finite: true } });
+			expect(probe().heldPeak()).toMatchObject({ peak: 0.5 });
+			expect(probe().heldPeak('whoosh')).toMatchObject({ peak: 0.2 });
 		});
 
 		it('arms once, and declines where the browser has no worklets', async () => {
@@ -764,5 +810,156 @@ describe('the intruder flight sound (#145)', () => {
 		nodes().intruder.gain.value = 0.25;
 		nodes().pan.pan.value = -0.1;
 		expect(probe().params()).toMatchObject({ intruderGain: 0.25, intruderPan: -0.1 });
+	});
+});
+
+describe('space ambience (#228)', () => {
+	afterEach(() => vi.restoreAllMocks());
+
+	/** [master, jet, burner, intruder, catapult, ambience, whoosh bus], then one gain per whoosh. */
+	const space = (search = '') => {
+		const s = setup(search, {}, true);
+		const gains = () => s.ctx().gains;
+		return {
+			...s,
+			ambience: () => gains()[5]!,
+			whooshBus: () => gains()[6]!,
+			ambienceSource: () =>
+				s.ctx().sources.find((src) => src.loopEnd === loops.battle_ambience_loop.end),
+			whooshSources: () => s.ctx().sources.filter((src) => !src.loop)
+		};
+	};
+
+	it('loads the battle and the whoosh with the engine, and neither with =off', () => {
+		expect(space().loaded.filter((u) => /battle_ambience|whoosh/.test(u))).toHaveLength(2);
+		expect(space('?ambience=off&whoosh=off').loaded).toHaveLength(4);
+		const alone = space('?engine=off&intruder=off&whoosh=off');
+		expect(alone.loaded).toHaveLength(1);
+		expect(alone.loaded[0]).toContain('battle_ambience_loop');
+	});
+
+	it('starts the engine and the kick without waiting for the battle file (#228 review)', async () => {
+		const { audio, nodes, probe } = setup(
+			'',
+			{
+				load: (url) =>
+					url.includes('battle_ambience_loop')
+						? new Promise<ArrayBuffer>(() => {}) // a slow phone: never arrives
+						: Promise.resolve(Object.assign(new ArrayBuffer(8), { url }))
+			},
+			true
+		);
+		audio.resume();
+		await settle();
+		audio.catapult();
+		expect(nodes().jetSource!.playbackRate.value).toBeCloseTo(engineMix(0).jetRate);
+		expect(probe().catapults()).toBe(1);
+		expect(probe().codec()).toBe('ogg');
+	});
+
+	it('does nothing at all with every layer off', () => {
+		const { audio, loaded } = space('?engine=off&intruder=off&ambience=off&whoosh=off');
+		audio.resume();
+		audio.bank(1, 16);
+		expect(loaded).toHaveLength(0);
+		expect(FakeContext.made).toHaveLength(0);
+	});
+
+	it('starts the battle only after the launch press, then fades it up through the low-pass', async () => {
+		const { audio, ctx, ambience, ambienceSource, probe } = space();
+		await settle();
+		expect(FakeContext.made).toHaveLength(0);
+		audio.resume();
+		await settle();
+		const source = ambienceSource()!;
+		expect(source.loop).toBe(true);
+		expect(source.started).toEqual([0, loops.battle_ambience_loop.start]);
+		const filter = ctx().filters[0]!;
+		expect(source.connected).toEqual([filter]);
+		expect(filter.type).toBe('lowpass');
+		expect(filter.frequency.value).toBe(AMBIENCE_LOWPASS_HZ);
+		expect(filter.connected).toEqual([ambience()]);
+		// Faded, not switched: it starts silent and heads for its level.
+		expect(ambience().gain.value).toBe(0);
+		expect(ambience().gain.target).toBeCloseTo(AMBIENCE_GAIN);
+		// Through the master, so the one mute covers it.
+		expect(ambience().connected).toContain(ctx().gains[0]);
+		expect(probe().params()?.ambienceGain).toBe(0);
+	});
+
+	it('trims the battle by ?ambience=<dB>, and plays unfiltered where there is no BiquadFilterNode', async () => {
+		const { audio, ambience } = space('?ambience=-6');
+		audio.resume();
+		await settle();
+		expect(ambience().gain.target).toBeCloseTo(AMBIENCE_GAIN * 10 ** (-6 / 20));
+
+		const bare = setup(
+			'',
+			{
+				createContext: () => {
+					const c = new FakeContext();
+					(c as { createBiquadFilter?: unknown }).createBiquadFilter = undefined;
+					return c as unknown as AudioContext;
+				}
+			},
+			true
+		);
+		bare.audio.resume();
+		await settle();
+		const source = bare.ctx().sources.find((s) => s.loopEnd === loops.battle_ambience_loop.end);
+		expect(source!.connected).toEqual([bare.ctx().gains[5]]);
+	});
+
+	it('whooshes once as a bank starts, through the master, scaled by the roll rate', async () => {
+		const { audio, ctx, whooshBus, whooshSources, probe } = space();
+		audio.resume();
+		await settle();
+		audio.bank(0, 16);
+		audio.bank(1, 16);
+		for (let i = 0; i < 30; i++) audio.bank(1, 16);
+		const shots = whooshSources();
+		expect(shots).toHaveLength(1);
+		const shot = shots[0]!.connected[0] as FakeGain;
+		expect(shot.gain.value).toBeCloseTo(WHOOSH_GAIN);
+		expect(shot.connected).toEqual([whooshBus()]);
+		expect(whooshBus().connected).toContain(ctx().gains[0]);
+		expect(probe().whooshes()).toEqual({ count: 1, gain: WHOOSH_GAIN });
+		// Gone when it ends: nothing is left hanging on the bus.
+		shots[0]!.onended!();
+		expect(shots[0]!.disconnected).toBe(true);
+		expect(shot.disconnected).toBe(true);
+	});
+
+	it('is silent before the launch press, and with ?whoosh=off', async () => {
+		const before = space();
+		before.audio.bank(0, 16);
+		before.audio.bank(1, 16);
+		expect(FakeContext.made).toHaveLength(0);
+		const off = space('?whoosh=off');
+		off.audio.resume();
+		await settle();
+		off.audio.bank(0, 16);
+		off.audio.bank(1, 16);
+		expect(off.whooshSources()).toHaveLength(0);
+		expect(off.loaded.some((u) => u.includes('whoosh'))).toBe(false);
+	});
+
+	it('trims the whoosh by ?whoosh=<dB>', async () => {
+		const { audio, probe } = space('?whoosh=-6');
+		audio.resume();
+		await settle();
+		audio.bank(0, 16);
+		audio.bank(1, 16);
+		expect(probe().whooshes().gain).toBeCloseTo(WHOOSH_GAIN * 10 ** (-6 / 20));
+	});
+
+	it('taps the battle apart from the master for the audio check', async () => {
+		const { audio, ctx, ambience, probe } = space();
+		audio.resume();
+		await settle();
+		expect(probe().level('ambience')).toMatchObject({ peak: 0, finite: true });
+		expect(ambience().connected).toContain(ctx().analysers[0]);
+		probe().level('ambience');
+		expect(ctx().analysers).toHaveLength(1);
 	});
 });

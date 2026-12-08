@@ -241,10 +241,72 @@ describe('judgeAudio', () => {
 	});
 });
 
+describe('space ambience (#228)', () => {
+	const ambience = (rms: number, ambienceGain = 0.35): Phase => ({
+		level: { rms, peak: rms * 6, finite: true },
+		params: { ...params(0.18, 0.8), ambienceGain }
+	});
+	const roll: Phase = {
+		level: { rms: 0.04, peak: 0.2, finite: true },
+		params: params(0.18, 0.8)
+	};
+
+	it('passes a battle heard on its tap and a roll that whooshed', () => {
+		const m = { ...measured, ambience: ambience(0.0006), roll, whooshes: { count: 1, gain: 0.3 } };
+		expect(judgeAudio(m).problems).toEqual([]);
+	});
+
+	it('passes a quiet stretch of the battle, which is sparse, but not a dead one', () => {
+		expect(judgeAudio({ ...measured, ambience: ambience(1e-4) }).problems).toEqual([]);
+		expect(judgeAudio({ ...measured, ambience: ambience(0) }).problems).toContainEqual(
+			expect.stringMatching(/^ambience: silent/)
+		);
+	});
+
+	it('fails a battle whose gain never came up', () => {
+		expect(judgeAudio({ ...measured, ambience: ambience(0.001, 0) }).problems).toContainEqual(
+			'ambience: its gain never came up'
+		);
+	});
+
+	it('fails a roll that never whooshed, or whooshed at no gain', () => {
+		expect(
+			judgeAudio({ ...measured, roll, whooshes: { count: 0, gain: 0 } }).problems
+		).toContainEqual('roll: a hard roll never whooshed');
+		expect(
+			judgeAudio({ ...measured, roll, whooshes: { count: 2, gain: 0 } }).problems
+		).toContainEqual('roll: the whoosh played at no gain');
+	});
+
+	it('fails a whoosh that is counted but never reaches its tap', () => {
+		const deaf = { ...roll, tap: { rms: 0, peak: 0, finite: true } };
+		expect(
+			judgeAudio({ ...measured, roll: deaf, whooshes: { count: 1, gain: 0.3 } }).problems
+		).toContainEqual(expect.stringMatching(/^roll: the whoosh never reached the bus/));
+		const heard = { ...roll, tap: { rms: 0.01, peak: 0.1, finite: true } };
+		expect(
+			judgeAudio({ ...measured, roll: heard, whooshes: { count: 1, gain: 0.3 } }).problems
+		).toEqual([]);
+	});
+
+	it('fails a roll that clips the bus', () => {
+		const hot = { ...roll, level: { ...roll.level, peak: 1.2 } };
+		expect(judgeAudio({ ...measured, roll: hot }).problems).toContainEqual(
+			expect.stringMatching(/^roll: clips/)
+		);
+	});
+});
+
 describe('intruderUrl', () => {
-	it('loads the same build with the engine off, keeping the rest of the query', () => {
-		expect(intruderUrl('http://127.0.0.1:5000/')).toBe('http://127.0.0.1:5000/?engine=off');
-		expect(intruderUrl('http://h/?engine=-6&intro=1')).toBe('http://h/?engine=off&intro=1');
+	it('loads the same build with the engine, ambience and whoosh off, keeping the rest of the query', () => {
+		const alone = 'engine=off&ambience=off&whoosh=off';
+		expect(intruderUrl('http://127.0.0.1:5000/')).toBe(`http://127.0.0.1:5000/?${alone}`);
+		expect(intruderUrl('http://h/?engine=-6&intro=1')).toBe(
+			'http://h/?engine=off&intro=1&ambience=off&whoosh=off'
+		);
+		expect(intruderUrl('http://h/?ambience=-3')).toBe(
+			'http://h/?ambience=off&engine=off&whoosh=off'
+		);
 	});
 
 	it('skips the intruder when the query turns it off', () => {

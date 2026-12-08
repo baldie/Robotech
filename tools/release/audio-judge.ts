@@ -21,6 +21,8 @@ export interface Params {
 	/** The intruder's flight loop (#145). */
 	readonly intruderGain?: number;
 	readonly intruderPan?: number;
+	/** The battle ambience's gain (#228). */
+	readonly ambienceGain?: number;
 }
 
 export interface Phase {
@@ -31,6 +33,8 @@ export interface Phase {
 	 * and when the catapult's kick started, in context seconds.
 	 */
 	readonly held?: { readonly from: number; readonly to: number; readonly kickAt: number | null };
+	/** A layer's own tap, read alongside the master (#228 review: the whoosh during the roll). */
+	readonly tap?: Level;
 }
 
 /** How long after the kick the stroke's hold must reach: the catapult's sound. */
@@ -75,6 +79,15 @@ export interface AudioMeasurements {
 	 * listened for and never came, absent if not listened for.
 	 */
 	readonly kick?: Phase | null;
+	/**
+	 * The battle ambience (#228) on its own tap, before the master, with the
+	 * engine at idle over it. Absent if it was not listened for.
+	 */
+	readonly ambience?: Phase;
+	/** The master bus while the craft rolls hard (#228); absent if not listened for. */
+	readonly roll?: Phase;
+	/** Whooshes started by that roll, and the last one's gain (#228); absent if not read. */
+	readonly whooshes?: { readonly count: number; readonly gain: number };
 }
 
 export const dB = (linear: number): number => (linear > 0 ? 20 * Math.log10(linear) : -Infinity);
@@ -96,6 +109,12 @@ export const CLIP = 1;
 export const THRUST_STEP_DB = 1;
 /** Lighting the afterburner must add at least this. */
 export const BOOST_STEP_DB = 0.5;
+/**
+ * Below this RMS the battle ambience (#228) is dead, not quiet. It is a
+ * sparse recording, whose gaps between distant thumps fall near -65 dBFS on
+ * its tap, so the engine's silence floor would fail it on a quiet second.
+ */
+export const AMBIENCE_SILENT_DBFS = -90;
 /** Encoder priming may move a file's length; more than a guard band means a stale encode. */
 export const DURATION_SLACK_S = 0.1;
 
@@ -150,7 +169,26 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 		}
 		if (!((p?.intruderGain ?? 0) > 0)) problems.push('intruder: its gain never came up');
 	}
+	if (m.ambience) {
+		const { level, params } = m.ambience;
+		if (!level.finite) problems.push('ambience: the battle carries NaN or infinite samples');
+		if (!((params?.ambienceGain ?? 0) > 0)) problems.push('ambience: its gain never came up');
+		if (!(dB(level.rms) > AMBIENCE_SILENT_DBFS)) {
+			problems.push(`ambience: silent (RMS ${fmt(level.rms)}, floor ${AMBIENCE_SILENT_DBFS} dBFS)`);
+		}
+		if (!(level.peak < CLIP)) problems.push(`ambience: clips (peak ${fmt(level.peak)})`);
+	}
+	if (m.whooshes) {
+		if (m.whooshes.count < 1) problems.push('roll: a hard roll never whooshed');
+		else if (!(m.whooshes.gain > 0)) problems.push('roll: the whoosh played at no gain');
+		else if (m.roll?.tap && !(dB(m.roll.tap.peak) > SILENT_DBFS)) {
+			problems.push(
+				`roll: the whoosh never reached the bus (tap peak ${fmt(m.roll.tap.peak)}, floor ${SILENT_DBFS} dBFS)`
+			);
+		}
+	}
 	const playing = {
+		...(m.roll ? { roll: m.roll } : {}),
 		idle: m.idle,
 		full: m.full,
 		boost: m.boost,
@@ -237,7 +275,8 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 }
 
 /**
- * Where the intruder (#145) is listened to: the same build with `?engine=off`,
+ * Where the intruder (#145) is listened to: the same build with `?engine=off`
+ * (and the ambience and whoosh off, #228),
  * so the intruder is the only sound on the bus. Null when the query turns the
  * intruder off, which is then not judged at all.
  */
@@ -245,5 +284,8 @@ export function intruderUrl(url: string): string | null {
 	const u = new URL(url);
 	if (u.searchParams.get('intruder')?.trim().toLowerCase() === 'off') return null;
 	u.searchParams.set('engine', 'off');
+	// The ambience and the whoosh (#228) would pass for it too.
+	u.searchParams.set('ambience', 'off');
+	u.searchParams.set('whoosh', 'off');
 	return u.href;
 }
