@@ -89,8 +89,10 @@ a constraint, not an aspiration — it vetoes designs.
 then widen it. Scope expands based on how the game feels, never on how the plan
 reads. A system that cannot be played yet is not progress.
 
-**Current appetite:** one biome, a few mechs, one complete run, deployed and
-playable. Then decide whether to extend. Hold this line until David moves it.
+**Current appetite:** a few mechs, one complete run, deployed and playable.
+Then decide whether to extend. Hold this line until David moves it. He moved it
+on 2026-12-08 ([#256](https://github.com/baldie/Robotech/issues/256)): "The new
+biome, transformation, on foot travel, weapons are all in scope now."
 
 **When in doubt, cut** — and record it in `CutList.md`. That list is both the
 post-launch backlog and the evidence of scope discipline.
