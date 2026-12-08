@@ -19,7 +19,19 @@ export const INTRUDER_BEHAVIOUR: Behaviour = {
 			{ input: 'distance', curve: { kind: 'bell', low: 80, peak: 300, high: 650 } },
 			{ input: 'health', curve: { kind: 'ramp', from: 0.2, to: 0.6 } },
 			{ input: 'ammo', curve: { kind: 'ramp', from: 0, to: 0.3 } }
-		]
+		],
+		/**
+		 * Presses a weak player whatever their aim: from 40% shield, where it
+		 * starts to flicker, to all-out at 15%, inside 900 m and hardest inside
+		 * 300 m. A guess, not yet seen by David.
+		 */
+		or: {
+			weight: 1,
+			considerations: [
+				{ input: 'foe', curve: { kind: 'ramp', from: 0.4, to: 0.15 } },
+				{ input: 'distance', curve: { kind: 'ramp', from: 900, to: 300 } }
+			]
+		}
 	},
 	/** Baits: swings back towards a player who has dropped back. */
 	approach: {

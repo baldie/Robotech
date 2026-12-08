@@ -10,6 +10,7 @@ const situation: Situation = {
 	health: 1,
 	ammo: 1,
 	allies: 0,
+	foe: 1,
 	cover: 0,
 	can: { thrusters: true, flying: true, boss: false }
 };

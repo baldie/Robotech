@@ -321,7 +321,8 @@ function chaseWithTactics(
 	player: PlayerPose,
 	dtMs: number,
 	tuning: MissionTuning,
-	ai: IntruderAi
+	ai: IntruderAi,
+	foe: number
 ): MissionState {
 	const path = state.path!;
 	const intruder = state.intruder!;
@@ -333,7 +334,8 @@ function chaseWithTactics(
 			intruder: intruder.position,
 			player,
 			remaining: state.breachAt - state.travelled,
-			wait: tuning.waitDistance
+			wait: tuning.waitDistance,
+			foe
 		},
 		dtMs,
 		ai
@@ -359,7 +361,9 @@ export function stepMission(
 	player: PlayerPose,
 	dtMs: number,
 	tuning: MissionTuning,
-	ai: IntruderAi | null = null
+	ai: IntruderAi | null = null,
+	/** The player's shield, 0-1 (#227), for the tactical intruder: it presses a weak player. */
+	foe = 1
 ): MissionState {
 	const phaseMs = state.phaseMs + dtMs;
 	const base = { ...state, phaseMs, player: player.position };
@@ -386,7 +390,7 @@ export function stepMission(
 			return phaseMs < CONTACT_MS - EPSILON_MS ? next : { ...next, phase: 'chase', phaseMs: 0 };
 		}
 		case 'chase': {
-			if (ai) return chaseWithTactics(state, base, player, dtMs, tuning, ai);
+			if (ai) return chaseWithTactics(state, base, player, dtMs, tuning, ai, foe);
 			const path = state.path!;
 			const gap = distance(player.position, state.intruder!.position);
 			const full = tuning.waitDistance / 2;

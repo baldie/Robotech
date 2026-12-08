@@ -134,8 +134,16 @@ function nearestOnHull(p: Vec3, pad: number): Vec3 {
 	};
 }
 
-/** What the intruder senses, once per decision. It has no gun and takes no hits yet. */
-export function senseIntruder(intruder: Vec3, player: PlayerPose, ai: IntruderAi): Situation {
+/**
+ * What the intruder senses, once per decision. It has no gun and takes no hits
+ * yet. `foe` is the player's shield, 0-1 (#227); full when there is none.
+ */
+export function senseIntruder(
+	intruder: Vec3,
+	player: PlayerPose,
+	ai: IntruderAi,
+	foe = 1
+): Situation {
 	const toward = sub(intruder, player.position);
 	const distance = length(toward);
 	const forward = rotateVector(player.orientation, { x: 0, y: 0, z: 1 });
@@ -148,6 +156,7 @@ export function senseIntruder(intruder: Vec3, player: PlayerPose, ai: IntruderAi
 		ammo: 1,
 		allies: 0,
 		cover: curve({ kind: 'ramp', from: ai.coverRange, to: ai.coverPad }, hull),
+		foe,
 		can: ai.can
 	};
 }
@@ -197,6 +206,8 @@ export interface TacticsInput {
 	readonly remaining: number;
 	/** The mission's wait distance (MissionTuning). */
 	readonly wait: number;
+	/** The player's shield, 0-1 (#227); full if absent. */
+	readonly foe?: number;
 }
 
 export interface TacticsStep {
@@ -244,7 +255,7 @@ export function stepTactics(
 	const brain = stepBrain(
 		t.brain,
 		dtMs,
-		() => senseIntruder(intruder, player, ai),
+		() => senseIntruder(intruder, player, ai, input.foe),
 		treeFor(ai.behaviour),
 		ai.brain,
 		facts

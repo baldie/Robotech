@@ -108,8 +108,10 @@ const input = createFlightInput(canvas, {
 const intro = introEnabled(location.search);
 const engineSound = createEngineAudio(location.search);
 // The graze shield (#190): a bubble and a hit sound on every graze; ?shield=off for
-// neither.
+// neither. It is the player's health too (#227): it drains, refills, and with it
+// down a hit lands hard. ?shield=off turns that off with it.
 const shieldOn = pickShield(location.search);
+const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(location.search);
@@ -208,6 +210,7 @@ const spaceRules: RunRules = {
 	},
 	flight: flightTuning,
 	graze: grazeTuning,
+	shield: shieldOn ? shieldTuning : null,
 	// ?run=<metres> moves the start along the Prometheus deck (#93).
 	intro: intro ? pickIntroTuning(location.search) : null,
 	// ?at=breach starts ?intro=0 in front of the breach, to look at the hull (#144).
@@ -265,9 +268,7 @@ const runInput: RunInput = {
 	transform: () => input.consumeTransform()
 };
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);
-const shield = shieldOn
-	? createShieldBubble(game.scene, { ...defaultShieldTuning }, grazeTuning.radius)
-	: null;
+const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(location.search, prefersReducedMotion());
 const frame = createReadySignal(window);
@@ -391,10 +392,14 @@ engine.runRenderLoop(() => {
 				engineSound.thud(hit.sound);
 			}
 		}
-		if (step.contact) {
-			graze.contact(step.contact);
-			const hit = shield?.contact(step.contact);
-			if (hit) shieldSound.hit(hit.strength);
+		if (step.contact) graze.contact(step.contact);
+		if (step.hit) {
+			shieldSound.hit(step.hit.strength);
+			// The shield is down (#227): the hit lands hard. The run knocked the nose.
+			if (step.hit.down) {
+				graze.jolt(shieldTuning.downShake);
+				shieldSound.warn();
+			}
 		}
 	}
 	// The arrival's city (#215): fetched as the craft crosses, built under the
@@ -405,7 +410,7 @@ engine.runRenderLoop(() => {
 	if (handoff.slow) discardDelta = true;
 	const alpha = accumulator.carry / STEP_MS;
 	const pose = interpolatePose(run.craftBefore, run.craft, alpha);
-	shield?.frame(pose.position, dt);
+	shield?.frame(pose.position, run.shield, run.clock);
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(dt, camera === null);
 	camera =

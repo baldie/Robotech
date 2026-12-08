@@ -58,6 +58,25 @@ describe('graze feedback', () => {
 		expect(feedback.frame(view, 16)).toBe(view);
 	});
 
+	it('jolts the aim harder for a hit with the shield down (#227), then settles', () => {
+		const soft = createGrazeFeedback(scene, sdf1Proxies, defaultGrazeTuning);
+		soft.contact(contact);
+		const hard = createGrazeFeedback(scene, sdf1Proxies, defaultGrazeTuning);
+		hard.contact(contact);
+		hard.jolt(3);
+		const offset = (v: ChaseView) => Math.hypot(v.target.x, v.target.y - 0, v.target.z);
+		// Compared over a few frames: the shake is two sines, any one frame may cross zero.
+		let a = 0,
+			b = 0;
+		for (let i = 0; i < 6; i++) {
+			a = Math.max(a, offset(soft.frame(view, 16)));
+			b = Math.max(b, offset(hard.frame(view, 16)));
+		}
+		expect(b).toBeGreaterThan(a);
+		for (let i = 0; i < 200; i++) hard.frame(view, 16);
+		expect(hard.frame(view, 16)).toBe(view);
+	});
+
 	it('draws the proxies only when asked', () => {
 		const feedback = createGrazeFeedback(scene, sdf1Proxies, defaultGrazeTuning);
 		const proxies = () => scene.meshes.filter((m) => m.name.startsWith('Collision proxy'));

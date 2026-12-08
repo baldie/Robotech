@@ -34,6 +34,15 @@ import {
 	type CeilingBreach
 } from './arrival/arrival';
 import type { Contact, Graze, GrazeTuning } from './collision/graze';
+import {
+	createShield,
+	knockNose,
+	shieldFraction,
+	touchShield,
+	type ShieldHit,
+	type ShieldState,
+	type ShieldTuning
+} from './collision/shield';
 import { stepGravity, type GravityTuning } from './flight/gravity';
 import type { Box } from './collision/proxy';
 import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
@@ -81,6 +90,11 @@ export interface RunRules {
 	/** The tunings are read live: the dev panel edits them in place. */
 	readonly flight: FlightTuning;
 	readonly graze: GrazeTuning;
+	/**
+	 * The shield (#190), which is the player's health (#227, #235 verdict B).
+	 * Absent or null with `?shield=off`: no drain, no hits, no knock.
+	 */
+	readonly shield?: ShieldTuning | null;
 	readonly mission: MissionTuning;
 	/** Beats 1-3 (#65); null when `?intro=0` skips them. */
 	readonly intro: IntroTuning | null;
@@ -151,6 +165,10 @@ export interface Run {
 	readonly arrival: Arrival | null;
 	/** Gravity's sink, metres/second down (flight/gravity); 0 without gravity. */
 	readonly fall: number;
+	/** The shield, the player's health (#227): read it with shieldFraction at `clock`. */
+	readonly shield: ShieldState;
+	/** Simulated time since the run began, ms: the shield's clock. Stops when the run is suspended. */
+	readonly clock: number;
 }
 
 /**
@@ -168,6 +186,11 @@ export interface RunStep {
 	readonly run: Run;
 	/** The hull contact this step made, if any. */
 	readonly contact: Contact | null;
+	/**
+	 * The shield hit that contact fired, if any (debounced: a scrape fires one
+	 * every 250 ms). `down` means it landed with the shield down, hard.
+	 */
+	readonly hit: ShieldHit | null;
 	/** What Guardian's feet did this step (#218), while it steps the craft. */
 	readonly guardian?: { readonly footfall: boolean; readonly landed: number | null };
 }
@@ -216,6 +239,8 @@ export function createRun(
 		arrival: arriving?.arrival ?? null,
 		fall: 0,
 		gear,
+		shield: createShield(),
+		clock: 0,
 		mode: rules.guardian ? createMode() : null
 	};
 }
@@ -263,14 +288,17 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 				intro,
 				craftBefore: run.craft,
 				craft: intro.craft,
-				gear: nextGear(run.gear, intro.craft, run.mission, rules)
+				gear: nextGear(run.gear, intro.craft, run.mission, rules),
+				clock: run.clock + STEP_MS
 			},
-			contact: null
+			contact: null,
+			hit: null
 		};
 	}
 	// Read even when the autopilot flies, so nothing banks up behind the handoff.
 	const read = input.intent();
-	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null };
+	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
+	const clock = run.clock + STEP_MS;
 	const arrival = run.arrival && stepArrival(run.arrival, run.craft, STEP_MS).arrival;
 	const intent = run.arrival
 		? weighed(read, run.craft.speed, controlWeight(run.arrival), rules)
@@ -302,7 +330,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 					step.craft,
 					STEP_MS,
 					rules.mission,
-					rules.intruderAi ?? null
+					rules.intruderAi ?? null,
+					foe(run.shield, clock, rules)
 				),
 				// Nothing rolls under gravity, and the turn is the heading's own.
 				roll: 0,
@@ -312,9 +341,11 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 				// Standing, it carries its own weight: no wing sink to carry back into flight.
 				fall: 0,
 				mode,
-				gear: nextGear(run.gear, step.craft, run.mission, rules, mode)
+				gear: nextGear(run.gear, step.craft, run.mission, rules, mode),
+				clock
 			},
 			contact: null,
+			hit: null,
 			guardian: { footfall: step.footfall, landed: step.landed }
 		};
 	}
@@ -335,6 +366,16 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		// Crossed under its own control: it carries on in while the doors close.
 		craft = coast(craft, STEP_MS);
 	}
+	let shield = run.shield;
+	let hit: ShieldHit | null = null;
+	if (contact && rules.shield) {
+		({ shield, hit } = touchShield(shield, contact, clock, rules.shield));
+		// With the shield down the hull lands hard: the nose is knocked off it.
+		if (hit?.down) {
+			const angle = (rules.shield.downKnockDeg * Math.PI) / 180;
+			craft = { ...craft, orientation: knockNose(craft.orientation, hit.direction, angle) };
+		}
+	}
 	const flown = live && !autopilot;
 	return {
 		run: {
@@ -342,7 +383,14 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 			craftBefore: run.craft,
 			craft,
 			missionBefore: run.mission,
-			mission: stepMission(run.mission, craft, STEP_MS, rules.mission, rules.intruderAi ?? null),
+			mission: stepMission(
+				run.mission,
+				craft,
+				STEP_MS,
+				rules.mission,
+				rules.intruderAi ?? null,
+				foe(shield, clock, rules)
+			),
 			roll: flown ? intent.roll : 0,
 			yaw: flown ? intent.yaw : 0,
 			boost: flown && intent.boost,
@@ -350,10 +398,18 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 			arrival,
 			fall,
 			mode,
-			gear: nextGear(run.gear, craft, run.mission, rules, mode)
+			gear: nextGear(run.gear, craft, run.mission, rules, mode),
+			shield,
+			clock
 		},
-		contact
+		contact,
+		hit
 	};
+}
+
+/** The player's shield, 0-1, as an enemy reads it (#192): full with no shield. */
+function foe(shield: ShieldState, clock: number, rules: RunRules): number {
+	return rules.shield ? shieldFraction(shield, clock, rules.shield) : 1;
 }
 
 /** A step down the arrival's route: on rails, so no stick, no gravity and no hull. */
@@ -372,7 +428,8 @@ function descend(run: Run, rules: RunRules): Run {
 		yaw: 0,
 		boost: false,
 		fall,
-		gear: nextGear(run.gear, craft, run.mission, rules)
+		gear: nextGear(run.gear, craft, run.mission, rules),
+		clock: run.clock + STEP_MS
 	};
 }
 

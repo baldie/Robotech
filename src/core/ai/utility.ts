@@ -45,6 +45,8 @@ export interface Situation {
 	readonly allies: number;
 	/** How close cover is, 0 (none in reach) to 1 (right there). */
 	readonly cover: number;
+	/** The player's health, 0-1: their shield (#227), so an enemy presses one who is weak. */
+	readonly foe: number;
 	readonly can: Capabilities;
 }
 
@@ -70,11 +72,15 @@ export interface Consideration {
 /**
  * One action's rule: its weight times the product of its considerations. With
  * `needs`, an enemy without that capability scores it at `without` times as much.
+ * With `or`, a second clause scored the same way, and the rule takes the better
+ * of the two: a product can only hold an action back, so a reason that should
+ * override the others ("the player is weak: press") needs a clause of its own.
  */
 export interface Rule {
 	readonly weight: number;
 	readonly considerations: readonly Consideration[];
 	readonly needs?: { readonly capability: keyof Capabilities; readonly without: number };
+	readonly or?: Rule;
 }
 
 /** The behaviour examples: one rule per action. Data, so a designer edits it, not code. */
@@ -86,6 +92,7 @@ export function scoreRule(rule: Rule, s: Situation): number {
 	let score = rule.weight;
 	for (const c of rule.considerations) score *= curve(c.curve, s[c.input]);
 	if (rule.needs && !s.can[rule.needs.capability]) score *= rule.needs.without;
+	if (rule.or) score = Math.max(score, scoreRule(rule.or, s));
 	return clamp(score, 0, 1);
 }
 

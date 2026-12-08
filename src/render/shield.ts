@@ -1,7 +1,9 @@
 /**
  * The graze shield's bubble (#190): a shell around the fighter that lights on
- * a graze, flares at the contact and fades once the scrape ends. When it
- * lights comes from src/core/collision/shield.ts; this only draws it.
+ * a graze, flares at the contact and fades once the scrape ends. It also
+ * shows the player's health (#227): fainter as it drains, flickering when
+ * low, dark when down. The state is the run's (core/run.ts, from
+ * core/collision/shield.ts); this only draws it.
  *
  * Drawn like the plumes (exhaust/index.ts): additive, no depth write, never a
  * shadow caster, outside the scene's image processing. Its brightness is cut
@@ -14,13 +16,11 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Color3, Vector2, Vector3 } from '@babylonjs/core/Maths/math';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import type { Scene } from '@babylonjs/core/scene';
-import { defaultGrazeTuning, type Contact } from '../core/collision/graze';
+import { defaultGrazeTuning } from '../core/collision/graze';
 import {
-	createShield,
 	shieldLook,
-	touchShield,
-	type ShieldHit,
 	type ShieldLook,
+	type ShieldState,
 	type ShieldTuning
 } from '../core/collision/shield';
 import type { Vec3 } from '../core/math';
@@ -105,13 +105,13 @@ void main() {
 }`;
 
 export interface ShieldBubble {
-	/** Every graze contact; returns the hit when one fires (sound it). */
-	contact(contact: Contact): ShieldHit | null;
 	/**
-	 * Draws the contacts since the last frame, places the bubble on the
-	 * fighter, then advances it `dtMs`. Returns what it drew.
+	 * Draws the run's shield as it is at `atMs` (the run's clock, which its
+	 * hits are stamped with, so a hit shows at full flare on its first frame,
+	 * #232 review), on the fighter at `position`. Returns what it drew.
 	 */
-	frame(position: Vec3, dtMs: number): ShieldLook;
+	frame(position: Vec3, shield: ShieldState, atMs: number): ShieldLook;
+	/** Hides it until the next frame that lights it. */
 	reset(): void;
 }
 
@@ -124,8 +124,6 @@ export function createShieldBubble(
 	tuning: ShieldTuning,
 	grazeRadius: number
 ): ShieldBubble {
-	let shield = createShield();
-	let clock = 0;
 	const mesh = CreateSphere(
 		'Graze shield',
 		{ diameter: 2 * shieldRadius(grazeRadius), segments: 24 },
@@ -175,16 +173,8 @@ export function createShieldBubble(
 	});
 
 	return {
-		contact(contact) {
-			const touched = touchShield(shield, contact, clock, tuning);
-			shield = touched.shield;
-			return touched.hit;
-		},
-		frame(position, dtMs) {
-			// Drawn at the clock the frame's contacts were stamped with, so a
-			// hit shows at full flare on its first frame (#232 review).
-			const look = shieldLook(shield, clock, tuning);
-			clock += dtMs;
+		frame(position, shield, atMs) {
+			const look = shieldLook(shield, atMs, tuning);
 			const lit = look.shell > DARK || look.flare > DARK;
 			mesh.setEnabled(lit);
 			if (!lit) return look;
@@ -196,7 +186,6 @@ export function createShieldBubble(
 			return look;
 		},
 		reset() {
-			shield = createShield();
 			mesh.setEnabled(false);
 		}
 	};

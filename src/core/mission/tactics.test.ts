@@ -34,6 +34,11 @@ describe('picking the intruder AI', () => {
 describe('sensing the player', () => {
 	const ai = defaultIntruderAi;
 
+	it("reads the player's shield, full when it is not given", () => {
+		expect(senseIntruder({ x: 0, y: 0, z: 250 }, player, ai).foe).toBe(1);
+		expect(senseIntruder({ x: 0, y: 0, z: 250 }, player, ai, 0.2).foe).toBe(0.2);
+	});
+
 	it('feels threatened when the player aims at it from close in', () => {
 		const ahead = senseIntruder({ x: 0, y: 0, z: 250 }, player, ai);
 		expect(ahead.distance).toBeCloseTo(250);
@@ -65,6 +70,7 @@ describe('the intruder tree', () => {
 		health: 1,
 		ammo: 1,
 		allies: 0,
+		foe: 1,
 		cover: 0,
 		can: defaultIntruderAi.can
 	});
@@ -162,5 +168,18 @@ describe('steering the intruder', () => {
 		const lost = { position: { x: 0, y: 0, z: -6000 + 5000 }, orientation: level };
 		const { paces } = fly(2, lost);
 		expect(paces.at(-1)).toBe(0);
+	});
+
+	it('presses a player whose shield is low, though they have it in their sights', () => {
+		const aiming = { position: { x: 0, y: 0, z: -6200 }, orientation: level };
+		const decide = (foe: number) =>
+			stepTactics(
+				createTactics(),
+				{ route: open, intruder: open, player: aiming, remaining: 1e5, wait, foe },
+				STEP_MS,
+				ai
+			).tactics.brain.action;
+		expect(decide(0.1)).toBe('attack');
+		expect(decide(1)).not.toBe('attack');
 	});
 });

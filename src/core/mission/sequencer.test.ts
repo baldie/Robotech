@@ -57,7 +57,8 @@ function untilPhase(state: MissionState, player: () => PlayerPose, phase: Missio
 function chaseToTheEnd(
 	start: MissionState,
 	ai: IntruderAi | null = null,
-	aim: (i: number, toward: Quat) => Quat = () => level
+	aim: (i: number, toward: Quat) => Quat = () => level,
+	foe = 1
 ): { states: MissionState[]; final: MissionState } {
 	let state = start;
 	let pose = spawn;
@@ -90,7 +91,7 @@ function chaseToTheEnd(
 				orientation: level
 			};
 		}
-		state = stepMission(state, pose, STEP_MS, tuning, ai);
+		state = stepMission(state, pose, STEP_MS, tuning, ai, foe);
 		states.push(state);
 	}
 	return { states, final: state };
@@ -426,5 +427,14 @@ describe('the tactical intruder (#192)', () => {
 			// Less than about 6 degrees a step.
 			expect(turn).toBeGreaterThan(Math.cos((3 * Math.PI) / 180));
 		}
+	});
+
+	it("presses harder when the player's shield is low", () => {
+		const attacking = (foe: number) => {
+			const { states } = chaseToTheEnd(createMission(), ai, (_, toward) => toward, foe);
+			const engaged = states.filter((s) => s.tactics?.brain.mode === 'engage');
+			return engaged.filter((s) => s.tactics!.brain.action === 'attack').length / engaged.length;
+		};
+		expect(attacking(0.1)).toBeGreaterThan(attacking(1) + 0.3);
 	});
 });

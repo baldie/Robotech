@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, best, curve, scoreActions, type Behaviour, type Situation } from './utility';
+import {
+	ACTIONS,
+	best,
+	curve,
+	scoreActions,
+	scoreRule,
+	type Behaviour,
+	type Situation
+} from './utility';
 import { INTRUDER_BEHAVIOUR } from './behaviour';
 
 const calm: Situation = {
@@ -8,6 +16,7 @@ const calm: Situation = {
 	health: 1,
 	ammo: 1,
 	allies: 0,
+	foe: 1,
 	cover: 0,
 	can: { thrusters: true, flying: true, boss: false }
 };
@@ -93,6 +102,30 @@ describe('the utility scorer', () => {
 			retreat: { weight: 1, considerations: [] }
 		};
 		expect(best(scoreActions(coward, { ...calm, distance: 300 }))).toBe('retreat');
+	});
+
+	it('presses a player whose shield is low, even under their guns', () => {
+		const aimedAt = { ...calm, threat: 0.8, distance: 200 };
+		expect(best(scoreActions(INTRUDER_BEHAVIOUR, { ...aimedAt, foe: 0.1 }))).toBe('attack');
+		expect(best(scoreActions(INTRUDER_BEHAVIOUR, { ...aimedAt, foe: 1 }))).not.toBe('attack');
+	});
+
+	it('leaves a player alone whose shield is still healthy', () => {
+		const aimedAt = { ...calm, threat: 0.8, distance: 200 };
+		expect(best(scoreActions(INTRUDER_BEHAVIOUR, { ...aimedAt, foe: 0.6 }))).not.toBe('attack');
+	});
+
+	it("takes the better of a rule's clauses", () => {
+		const rule = {
+			weight: 0.5,
+			considerations: [],
+			or: {
+				weight: 0.9,
+				considerations: [{ input: 'foe', curve: { kind: 'ramp', from: 1, to: 0 } }]
+			}
+		} as const;
+		expect(scoreRule(rule, { ...calm, foe: 1 })).toBeCloseTo(0.5);
+		expect(scoreRule(rule, { ...calm, foe: 0 })).toBeCloseTo(0.9);
 	});
 
 	it('breaks an exact tie in the fixed action order', () => {
