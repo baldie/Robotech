@@ -13,7 +13,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
-import sharp from 'sharp';
+import sharp, { type OverlayOptions } from 'sharp';
 import { CHROMIUM_ARGS } from '../release/boot-check.ts';
 import { capture, type Shot } from '../visual/capture.ts';
 import { serveDir } from '../visual/serve.ts';
@@ -76,7 +76,7 @@ const text = (w: number, h: number, body: string, size: number, anchor = 'start'
 	Buffer.from(
 		`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><text x="${x}" y="${h / 2 + size / 3}" font-family="Segoe UI, system-ui, sans-serif" font-size="${size}" fill="#eee" text-anchor="${anchor}">${escape(body)}</text></svg>`
 	);
-const layers: sharp.OverlayOptions[] = [];
+const layers: OverlayOptions[] = [];
 COLUMNS.forEach((label, c) => {
 	layers.push({
 		input: text(W, HEAD, label, 24, 'middle', W / 2),
