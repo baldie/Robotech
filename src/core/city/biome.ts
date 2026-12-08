@@ -9,7 +9,8 @@ import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layo
  * window wall, well above the roofs, flying toward the glass and the battle.
  * `?at=` picks a debug pose, like the space run's: `street` down in the
  * boulevard's lanes at Guardian height, `window` on the esplanade facing the
- * window wall, `roofs` (the default) over the roofs.
+ * window wall, `highway` back along the elevated highway facing its curve,
+ * `roofs` (the default) over the roofs.
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
@@ -19,7 +20,17 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const orientation = { x: 0, y: half, z: 0, w: half };
 	if (at === 'street') {
 		const lane = boulevard.at + boulevard.median / 2 + (boulevard.width - boulevard.median) / 4;
-		return { position: { x: CITY.x0 + 260, y: 16, z: lane }, orientation };
+		// Forward of any signal gantry overhead or just behind, which would fill the chase camera's view.
+		let x = CITY.x0 + 260;
+		while (layout.gantries.some((g) => g.x0 > x - 70 && g.x0 < x + 31)) x += 10;
+		return { position: { x, y: 16, z: lane }, orientation };
+	}
+	const hw = layout.highway;
+	if (at === 'highway' && hw) {
+		// Capture pose (#243): back along the highway's first street, above its deck, the curve ahead.
+		const curve = hw.spans.filter((s) => Math.abs(Math.sin(2 * s.yaw)) > 0.2);
+		const mid = curve[Math.floor(curve.length / 2)] ?? hw.spans[0]!;
+		return { position: { x: mid.x - 200, y: hw.y + 30, z: hw.spans[0]!.z }, orientation };
 	}
 	if (at === 'window') {
 		// Down the boulevard, the window wall filling the end of it.
@@ -36,21 +47,61 @@ const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: nu
 
 /**
  * Collision boxes for the city: every building part (a cylinder or a wedge by
- * its bounding box), the walkways, the pilasters down the long walls, and last
- * the hold's six slabs (street, ceiling at the girders' underside, the walls;
- * the window end's stands at the frame's face). Props are too small to graze.
+ * its bounding box), the walkways, the highway and the signal gantries (#243),
+ * the pilasters down the long walls, and last the hold's six slabs (street,
+ * ceiling at the girders' underside, the walls; the window end's stands at the
+ * frame's face). Props, awnings and signs are too small to graze.
  */
 export function cityProxies(layout: CityLayout): Box[] {
 	const out: Box[] = [];
 	for (const b of layout.buildings)
 		for (const p of b.parts) out.push(span(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1));
 	for (const b of layout.bridges) out.push(span(b.x0, b.x1, b.y - 1, b.y + 1.5, b.z0, b.z1));
+	out.push(...highwayBoxes(layout), ...gantryBoxes(layout));
 	const { z0, z1, ceiling } = CITY;
 	for (const x of pilasters()) {
 		out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z0, z0 + PILASTER.depth));
 		out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z1 - PILASTER.depth, z1));
 	}
 	out.push(...holdSlabs());
+	return out;
+}
+
+/** How high the highway's barriers stand over its deck (render/city/build draws them). */
+export const BARRIER = 1.2;
+/** A highway pylon's half-width. */
+export const PYLON = 1.5;
+
+/**
+ * The highway (#243): each deck span a box turned to its heading, deck to
+ * barrier top, and each pylon a column from the street to the deck. The
+ * Guardian stands on the deck and walks into the columns like any wall.
+ */
+function highwayBoxes(layout: CityLayout): Box[] {
+	const hw = layout.highway;
+	if (!hw) return [];
+	const y0 = hw.y - hw.depth,
+		y1 = hw.y + BARRIER;
+	const out: Box[] = hw.spans.map((s) =>
+		box(
+			{ x: s.x, y: (y0 + y1) / 2, z: s.z },
+			{ x: hw.width / 2, y: (y1 - y0) / 2, z: s.length / 2 },
+			{ x: 0, y: Math.sin(s.yaw / 2), z: 0, w: Math.cos(s.yaw / 2) }
+		)
+	);
+	for (const p of hw.pylons)
+		out.push(span(p.x - PYLON, p.x + PYLON, 0, y0, p.z - PYLON, p.z + PYLON));
+	return out;
+}
+
+/** Each signal gantry's beam, and its posts from the street up to it. */
+function gantryBoxes(layout: CityLayout): Box[] {
+	const out: Box[] = [];
+	for (const g of layout.gantries) {
+		out.push(span(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1));
+		const x = (g.x0 + g.x1) / 2;
+		for (const z of g.posts) out.push(span(x - 0.4, x + 0.4, 0, g.y0, z - 0.4, z + 0.4));
+	}
 	return out;
 }
 
@@ -67,6 +118,14 @@ function holdSlabs(): Box[] {
 		span(x0, end, 0, ceiling, z0 - t, z0),
 		span(x0, end, 0, ceiling, z1, z1 + t)
 	];
+}
+
+/** A box's half-size along world x and z: turned about +y only (the highway's spans). */
+function extent(b: Box): [number, number] {
+	const yaw = 2 * Math.atan2(b.orientation.y, b.orientation.w);
+	const c = Math.abs(Math.cos(yaw)),
+		s = Math.abs(Math.sin(yaw));
+	return [c * b.half.x + s * b.half.z, s * b.half.x + c * b.half.z];
 }
 
 const CELL = 100;
@@ -106,13 +165,15 @@ export function cityCollider(layout: CityLayout, tuning: GrazeTuning): CityColli
 		if (!graze) {
 			const cx = Math.floor(p.x / CELL) * CELL;
 			const cz = Math.floor(p.z / CELL) * CELL;
-			const mine = solids.filter(
-				(b) =>
-					b.center.x + b.half.x >= cx - REACH &&
-					b.center.x - b.half.x <= cx + CELL + REACH &&
-					b.center.z + b.half.z >= cz - REACH &&
-					b.center.z - b.half.z <= cz + CELL + REACH
-			);
+			const mine = solids.filter((b) => {
+				const [ex, ez] = extent(b);
+				return (
+					b.center.x + ex >= cx - REACH &&
+					b.center.x - ex <= cx + CELL + REACH &&
+					b.center.z + ez >= cz - REACH &&
+					b.center.z - ez <= cz + CELL + REACH
+				);
+			});
 			graze = createGraze(mine, tuning);
 			cells.set(key, graze);
 		}

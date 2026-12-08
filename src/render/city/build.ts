@@ -9,7 +9,10 @@ import {
 	pilasters,
 	SIDEWALK,
 	WINDOW_DEPTH,
+	type Awning,
 	type Building,
+	type Gantry,
+	type Highway,
 	type CityLayout,
 	type Part,
 	type Prop,
@@ -26,6 +29,7 @@ import {
 	type Pattern,
 	type RGB
 } from './geometry';
+import { BARRIER, PYLON } from '../../core/city/biome';
 
 /** Which props a device draws. Low power drops the small clutter and coarsens the trees. */
 export interface BuildOptions {
@@ -70,8 +74,26 @@ const C = {
 	roof: rgb('#cfccc4'),
 	paint: rgb('#f4f4ee'),
 	yellow: rgb('#f2c94c'),
-	tyre: rgb('#3a3d44')
+	tyre: rgb('#3a3d44'),
+	/** The highway's concrete: the pale blue-grey of inside_sdf_1_11_large.jpg. */
+	concrete: rgb('#c3cbd2'),
+	pylon: rgb('#b3bcc4'),
+	housing: rgb('#3e4a4c'),
+	red: rgb('#ff4a3c'),
+	amber: rgb('#8a6a2a'),
+	green: rgb('#2f5a44'),
+	canvas: rgb('#f6f1e4'),
+	dome: rgb('#e9e4d6')
 } as const;
+
+/** Awning stripes, each against the canvas white (core AWNING_STYLES): teal as in the reference still, then red, blue, ochre, violet. */
+export const AWNING_COLOURS: readonly RGB[] = [
+	'#3f9c9a',
+	'#d8544c',
+	'#4f78c4',
+	'#e3a73e',
+	'#8a6fc4'
+].map(rgb);
 
 let palette: RGB[] = PALETTE.map(rgb);
 const face = (color: RGB, pattern: Pattern, extra: Partial<FaceStyle> = {}): FaceStyle => ({
@@ -114,6 +136,9 @@ export function buildCity(
 		prop(tile(p.x, p.z), p, lowPower);
 	}
 	for (const b of layout.bridges) bridge(tile((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), b);
+	if (layout.highway) highway(tile, layout.highway);
+	for (const g of layout.gantries) gantry(tile((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2), g);
+	for (const a of layout.awnings) awning(tile(a.x, a.z), a, lowPower);
 	for (const s of layout.signs) board(tile(s.x, s.z), s);
 	lanes(layout, markings);
 	holdShell(layout, hold);
@@ -220,16 +245,19 @@ function building(g: Geo, b: Building, index: number) {
 					: roofFace;
 		if (p.shape === 'cylinder') {
 			const sides = 16;
+			// Flush: four sides flat on the lot's edges (core/city/interior facetsOf matches).
+			const grow = p.flush ? 1 / Math.cos(Math.PI / sides) : 1;
 			g.cylinder(
 				(p.x0 + p.x1) / 2,
 				(p.z0 + p.z1) / 2,
-				(p.x1 - p.x0) / 2,
-				(p.z1 - p.z0) / 2,
+				((p.x1 - p.x0) / 2) * grow,
+				((p.z1 - p.z0) / 2) * grow,
 				p.y0,
 				p.y1,
 				sides,
 				walls,
-				roof
+				roof,
+				p.flush ? Math.PI / sides : 0
 			);
 		} else if (p.shape === 'chamfer') {
 			g.chamfered(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, p.chamfer ?? 4, walls, roof);
@@ -261,6 +289,108 @@ function building(g: Geo, b: Building, index: number) {
 		g.box(t.x0, t.x0 + w, y0, y1, t.z0 + w, t.z1 - w, rim);
 		g.box(t.x1 - w, t.x1, y0, y1, t.z0 + w, t.z1 - w, rim);
 	}
+	if (b.roof === 'pad') helipadH(g, b.parts.at(-1)!);
+}
+
+/** The "H" inside a helipad's ring, painted on the roof. */
+function helipadH(g: Geo, t: Part) {
+	const cx = (t.x0 + t.x1) / 2,
+		cz = (t.z0 + t.z1) / 2;
+	const h = Math.min(t.x1 - t.x0, t.z1 - t.z0) * 0.3;
+	const bar = h * 0.2;
+	const y = t.y1 + 0.03;
+	const paint = face(C.paint, P.plain, { ink: false });
+	const up = (x0: number, x1: number, z0: number, z1: number) =>
+		g.quad([x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1], paint);
+	up(cx - h * 0.5, cx - h * 0.5 + bar, cz - h * 0.5, cz + h * 0.5);
+	up(cx + h * 0.5 - bar, cx + h * 0.5, cz - h * 0.5, cz + h * 0.5);
+	up(cx - h * 0.5 + bar, cx + h * 0.5 - bar, cz - bar / 2, cz + bar / 2);
+}
+
+/** The elevated highway (#243): deck, barriers, and T-headed pylons under it. */
+function highway(tile: (x: number, z: number) => Geo, hw: Highway) {
+	const side = face(C.concrete, P.plain);
+	const top = face(C.road, P.road, { ink: false });
+	const barrier = face(C.frame, P.plain);
+	const w = hw.width / 2;
+	const under = hw.y - hw.depth;
+	for (const s of hw.spans) {
+		const g = tile(s.x, s.z);
+		g.place = { x: s.x, y: 0, z: s.z, yaw: s.yaw, size: 1 };
+		const l = s.length / 2;
+		g.box(-w, w, under, hw.y, -l, l, side, top, { bottom: true });
+		g.box(-w, -w + 0.5, hw.y, hw.y + BARRIER, -l, l, barrier);
+		g.box(w - 0.5, w, hw.y, hw.y + BARRIER, -l, l, barrier);
+		g.place = IDENTITY;
+	}
+	const pylon = face(C.pylon, P.plain);
+	for (const p of hw.pylons) {
+		// Turned to the span it holds up: its cap runs across the deck.
+		const s = hw.spans.reduce((a, b) =>
+			Math.hypot(b.x - p.x, b.z - p.z) < Math.hypot(a.x - p.x, a.z - p.z) ? b : a
+		);
+		const g = tile(p.x, p.z);
+		g.place = { x: p.x, y: 0, z: p.z, yaw: s.yaw, size: 1 };
+		g.box(-PYLON, PYLON, 0, under - 1.6, -PYLON, PYLON, pylon, pylon, { top: false });
+		g.box(-w + 1, w - 1, under - 1.6, under, -1.2, 1.2, pylon, pylon, { top: false, bottom: true });
+		g.place = IDENTITY;
+	}
+}
+
+/** A signal head: a dark housing, red lit above amber and green, its lamps facing `facing` along local x. */
+function signalHead(g: Geo, x: number, y: number, z: number, facing: number) {
+	const housing = face(C.housing, P.plain);
+	g.box(x - 0.45, x + 0.45, y - 2.6, y, z - 0.5, z + 0.5, housing, housing, { bottom: true });
+	const fx = x + facing * 0.47;
+	const lamp = (yy: number, c: RGB, lit: boolean) => {
+		const st = face(c, lit ? P.light : P.plain, { ink: false });
+		const [a, b] = facing > 0 ? [z - 0.3, z + 0.3] : [z + 0.3, z - 0.3];
+		g.quad([fx, yy - 0.3, a], [fx, yy - 0.3, b], [fx, yy + 0.3, b], [fx, yy + 0.3, a], st);
+	};
+	// Stopped in a rush: every light in the city held on red.
+	lamp(y - 0.5, C.red, true);
+	lamp(y - 1.3, C.amber, false);
+	lamp(y - 2.1, C.green, false);
+}
+
+/** A signal gantry over the boulevard: posts, the beam, and a head over each lane pair. */
+function gantry(g: Geo, gt: Gantry) {
+	const pole = face(C.pole, P.plain);
+	const x = (gt.x0 + gt.x1) / 2;
+	for (const z of gt.posts)
+		g.box(x - 0.4, x + 0.4, 0, gt.y0, z - 0.4, z + 0.4, pole, pole, { top: false });
+	g.box(gt.x0, gt.x1, gt.y0, gt.y1, gt.z0, gt.z1, pole, pole, { bottom: true });
+	const mid = gt.posts[1]!;
+	const kerb = gt.posts[0]!;
+	const lane = Math.abs(mid - kerb);
+	for (const side of [-1, 1])
+		for (const k of [0.35, 0.7]) {
+			const z = mid + side * lane * k;
+			g.box(x - 0.08, x + 0.08, gt.y0 - 0.8, gt.y0, z - 0.08, z + 0.08, pole, pole, { top: false });
+			signalHead(g, x, gt.y0 - 0.8, z, gt.facing);
+		}
+}
+
+/** A striped awning over a shopfront, sloping out and down, with a striped valance and a plain underside. */
+function awning(g: Geo, a: Awning, lowPower: boolean) {
+	g.place = { x: a.x, y: 0, z: a.z, yaw: a.yaw, size: 1 };
+	const stripe = AWNING_COLOURS[a.style % AWNING_COLOURS.length]!;
+	const top = a.y,
+		low = a.y - a.drop,
+		d = a.depth;
+	const w = a.width / 2;
+	const n = lowPower ? 1 : Math.max(3, Math.round(a.width / 1.4) | 1);
+	for (let i = 0; i < n; i++) {
+		const xa = -w + (a.width * i) / n,
+			xb = -w + (a.width * (i + 1)) / n;
+		const st = face(i % 2 && !lowPower ? C.canvas : stripe, P.plain, { ink: false });
+		g.quad([xb, low, d], [xa, low, d], [xa, top, 0.05], [xb, top, 0.05], st);
+	}
+	const valance = face(stripe, P.plain, { ink: false });
+	g.quad([w, low - 0.5, d], [-w, low - 0.5, d], [-w, low, d], [w, low, d], valance);
+	const under = face(scaleRGB(stripe, 0.7), P.plain);
+	g.quad([-w, low, d], [w, low, d], [w, top, 0.05], [-w, top, 0.05], under);
+	g.place = IDENTITY;
 }
 
 /** One prop, built in its own frame: +z is its front (or its length). */
@@ -271,7 +401,7 @@ function prop(g: Geo, p: Prop, lowPower: boolean) {
 		case 'lamp': {
 			// The tall white T-lamps of the reference streets, the arm over the road.
 			const pole = face(C.pole, P.plain);
-			g.box(-0.15, 0.15, 0, 7.5, -0.15, 0.15, pole, pole);
+			g.box(-0.15, 0.15, 0, 7.5, -0.15, 0.15, pole, pole, { top: false });
 			g.box(-0.12, 0.12, 7.2, 7.5, 0, 2.6, pole, pole);
 			g.box(-0.35, 0.35, 6.9, 7.2, 1.7, 2.7, face(C.light, P.light, { ink: false }), pole, {
 				top: false,
@@ -331,7 +461,45 @@ function prop(g: Geo, p: Prop, lowPower: boolean) {
 				[-0.85, 1.4],
 				[0.85, 1.4]
 			] as const)
-				g.box(x - 0.15, x + 0.15, 0, 0.6, z - 0.35, z + 0.35, tyre, tyre);
+				g.box(x - 0.15, x + 0.15, 0, 0.6, z - 0.35, z + 0.35, tyre, tyre, { top: false });
+			break;
+		}
+		case 'sedan': {
+			// The show's long low sedan: a flat body, a low glasshouse set back.
+			const paint = face(body, P.plain);
+			g.box(-1, 1, 0.3, 0.85, -2.7, 2.7, paint, paint);
+			g.box(-0.85, 0.85, 0.85, 1.3, -1.2, 0.9, face(C.glass, P.glass), paint);
+			wheels(g, 0.95, 1.8);
+			break;
+		}
+		case 'van': {
+			const paint = face(body, P.plain);
+			g.box(-1.05, 1.05, 0.4, 2.5, -2.3, 2.3, paint, paint);
+			g.quad(
+				[0.9, 1.4, 2.32],
+				[-0.9, 1.4, 2.32],
+				[-0.9, 2.25, 2.32],
+				[0.9, 2.25, 2.32],
+				face(C.glass, P.glass, { ink: false })
+			);
+			wheels(g, 0.95, 1.5);
+			break;
+		}
+		case 'signal': {
+			// A corner traffic light: a white pole, its arm out over the road, the head facing the traffic.
+			const pole = face(C.pole, P.plain);
+			g.box(-0.15, 0.15, 0, 6.5, -0.15, 0.15, pole, pole, { top: false });
+			g.box(-0.1, 0.1, 6.2, 6.4, 0, 3.6, pole, pole);
+			signalHead(g, 0, 6.2, 3.2, 1);
+			break;
+		}
+		case 'dome': {
+			// Sized in metres already: undo the prop scale. A drum, then the dome on it.
+			const r = p.size;
+			g.place = { ...g.place, size: 1 };
+			const drum = face(C.dome, P.plain);
+			g.cylinder(0, 0, r * 1.04, r * 1.04, 0, 1.5, 12, drum, null);
+			g.blob(0, 1.5, 0, r, r * 0.75, face(body, P.plain), lowPower ? 0 : 1);
 			break;
 		}
 		case 'bench':
@@ -396,11 +564,26 @@ function bridge(g: Geo, b: CityLayout['bridges'][number]) {
 	}
 }
 
-/** The board behind each sign's lettering; the lettering is index.ts's. */
+/** Four flattened wheels, `x` out from the middle and `z` fore and aft. */
+function wheels(g: Geo, x: number, z: number) {
+	const tyre = face(C.tyre, P.plain, { ink: false });
+	for (const sx of [-1, 1])
+		for (const sz of [-1, 1])
+			g.box(sx * x - 0.15, sx * x + 0.15, 0, 0.55, sz * z - 0.35, sz * z + 0.35, tyre, tyre, {
+				top: false
+			});
+}
+
+/** The board behind each sign's lettering; the lettering is index.ts's. A roof sign stands on legs. */
 function board(g: Geo, s: Sign) {
 	g.place = { x: s.x, y: s.y, z: s.z, yaw: s.yaw, size: 1 };
 	const style = face(SIGN_BOARDS[s.style] ?? C.paint, P.plain);
 	g.box(-s.width / 2, s.width / 2, 0, s.height, 0, SIGN_DEPTH, style, style, { bottom: true });
+	if (s.roof) {
+		const leg = face(rgb('#e6e6e2'), P.plain);
+		for (const x of [-s.width / 3, s.width / 3])
+			g.box(x - 0.2, x + 0.2, -2.5, 0, -0.2, 0.2, leg, leg, { top: false });
+	}
 	g.place = IDENTITY;
 }
 

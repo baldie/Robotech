@@ -86,6 +86,8 @@ export interface AudioMeasurements {
 	readonly boost: Phase;
 	readonly muted: Phase;
 	readonly unmuted: Phase;
+	/** With only the Music button pressed (#274): the sound effects still play. Absent if not listened for. */
+	readonly musicMuted?: Phase;
 	/**
 	 * The bus once the intruder's flight sound has started (#145), on a page
 	 * loaded with `?engine=off` so it is the only sound there: null if it was
@@ -224,6 +226,7 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 		full: m.full,
 		boost: m.boost,
 		unmuted: m.unmuted,
+		...(m.musicMuted ? { musicMuted: m.musicMuted } : {}),
 		...(m.intruder ? { intruder: m.intruder } : {})
 	};
 	for (const [name, { level }] of Object.entries({ ...playing, muted: m.muted })) {

@@ -382,12 +382,15 @@ export function facetsOf(p: Part, streets: (a: XZ, b: XZ, out: XZ) => boolean): 
 		const sides = 16;
 		const cx = (p.x0 + p.x1) / 2,
 			cz = (p.z0 + p.z1) / 2;
-		const rx = (p.x1 - p.x0) / 2,
-			rz = (p.z1 - p.z0) / 2;
+		// A flush drum's sides sit flat on its rect: the same turn and widening as render/city/build.
+		const grow = p.flush ? 1 / Math.cos(Math.PI / sides) : 1;
+		const turn = p.flush ? Math.PI / sides : 0;
+		const rx = ((p.x1 - p.x0) / 2) * grow,
+			rz = ((p.z1 - p.z0) / 2) * grow;
 		const around = Math.PI * (rx + rz);
 		const ring: XZ[] = [];
 		for (let i = 0; i <= sides; i++) {
-			const t = (i / sides) * Math.PI * 2;
+			const t = (i / sides) * Math.PI * 2 + turn;
 			ring.push([cx + Math.sin(t) * rx, cz + Math.cos(t) * rz]);
 		}
 		for (let i = 0; i < sides; i++) {

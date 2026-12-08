@@ -286,16 +286,23 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 		whooshes = (await probe('whooshes?.()')) as typeof whooshes;
 	}
 
-	// The one mute button: music and engine together (src/ui/music.ts). It
-	// lives in the settings menu (#128), which pauses the run, so it is clicked
-	// in place rather than through the menu: the engine keeps its level.
-	const mute = () => page.locator('#music').evaluate((button: { click(): void }) => button.click());
+	// The Sound mute (src/ui/music.ts, #274) silences every effect. The buttons
+	// live in the settings menu (#128), which pauses the run, so they are
+	// clicked in place rather than through the menu: the engine keeps its level.
+	const mute = () => page.locator('#sound').evaluate((button: { click(): void }) => button.click());
 	await mute();
 	await page.waitForTimeout(SETTLE_MS / 2);
 	const muted = await listen(page, LISTEN_MS / 2);
 	await mute();
 	await page.waitForTimeout(SETTLE_MS / 2);
 	const unmuted = await listen(page, LISTEN_MS / 2);
+	// The Music mute must leave the effects playing.
+	const muteMusic = () =>
+		page.locator('#music').evaluate((button: { click(): void }) => button.click());
+	await muteMusic();
+	await page.waitForTimeout(SETTLE_MS / 2);
+	const musicMuted = await listen(page, LISTEN_MS / 2);
+	await muteMusic();
 	await page.locator('#scene').focus();
 
 	return {
@@ -306,6 +313,7 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 		boost,
 		muted,
 		unmuted,
+		musicMuted,
 		files: files ? await decodeAll(page.context(), page.url(), files) : {},
 		loops: JSON.parse(await readFile(loopsFile, 'utf8')) as AudioMeasurements['loops'],
 		// ?shield=off loads no shield file and exposes no probe: nothing to decode.
@@ -402,10 +410,10 @@ export async function measureGraze(
 	const hit = await watched(page, SHIELD_READS);
 	const hits = (await page.evaluate('globalThis.__robotechShield.hits()')) as number;
 
-	const mute = () => page.locator('#music').evaluate((button: { click(): void }) => button.click());
-	// Until the music plays, the button starts it rather than muting (src/ui/music.ts).
+	const mute = () => page.locator('#sound').evaluate((button: { click(): void }) => button.click());
+	// Until the music plays, its button starts it rather than muting (src/ui/music.ts).
 	await page
-		.waitForFunction("document.querySelector('#music')?.textContent === 'Mute sound'", null, {
+		.waitForFunction("document.querySelector('#music')?.textContent === 'Mute music'", null, {
 			timeout: STEP_TIMEOUT_MS
 		})
 		.catch(() => {});
