@@ -5,8 +5,9 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
 import { cityProxies, citySpawn, createCityGraze } from '../../core/city/biome';
 import type { Box } from '../../core/collision/proxy';
-import { cityLayout } from '../../core/city/layout';
-import { pickCitySeed, wantsInterior } from '../../core/city/pick';
+import type { CityLayout } from '../../core/city/layout';
+import { macrossCity } from '../../core/city/levels';
+import { pickCitySeed, pickLevels, wantsInterior } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
 import { createCity, type CityView } from './index';
@@ -15,6 +16,8 @@ import { CITY_LOOK } from './looks';
 
 export interface CityBiome {
 	readonly seed: number;
+	/** The city as laid out, its levels (#297) included when they are on. */
+	readonly layout: CityLayout;
 	readonly spawn: SpawnPose;
 	/** The hull graze, against the city's buildings, walkways and hold. */
 	readonly graze: Graze;
@@ -46,13 +49,14 @@ export function loadCityBiome(
 ): CityBiome {
 	// A new city every visit unless `?cityseed=` pins one.
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
-	const layout = cityLayout(seed);
+	const layout = macrossCity(seed, { levels: pickLevels(search) });
 	const view = createCity(scene, layout, { lowPower, look: CITY_LOOK });
 	console.info(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
 	return {
 		seed,
+		layout,
 		spawn: citySpawn(layout, search),
 		graze: createCityGraze(layout, graze),
 		proxies: cityProxies(layout),
@@ -61,11 +65,7 @@ export function loadCityBiome(
 	};
 }
 
-function interiorHandle(
-	scene: Scene,
-	search: string,
-	layout: ReturnType<typeof cityLayout>
-): InteriorHandle {
+function interiorHandle(scene: Scene, search: string, layout: CityLayout): InteriorHandle {
 	let debug: InteriorDebug | null = null;
 	let disposed = false;
 	const ready = import('./interiorDebug').then(({ startInteriorFromSearch }) => {

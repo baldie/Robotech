@@ -3,6 +3,7 @@ import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../
 import { box, type Box } from '../collision/proxy';
 import type { SpawnPose } from '../sdf1';
 import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
+import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
 
 /**
  * Where the city run starts: over the boulevard at the far end from the
@@ -10,7 +11,10 @@ import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layo
  * `?at=` picks a debug pose, like the space run's: `street` down in the
  * boulevard's lanes at Guardian height, `window` on the esplanade facing the
  * window wall, `highway` back along the elevated highway facing its curve,
- * `roofs` (the default) over the roofs.
+ * `levels` down a street toward a road ramp and its terrace, `cut` down a cut
+ * toward its road bridge, and `tram` along
+ * the tram's street (#297, with the levels on), `roofs` (the default) over
+ * the roofs.
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
@@ -31,6 +35,35 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		const curve = hw.spans.filter((s) => Math.abs(Math.sin(2 * s.yaw)) > 0.2);
 		const mid = curve[Math.floor(curve.length / 2)] ?? hw.spans[0]!;
 		return { position: { x: mid.x - 200, y: hw.y + 30, z: hw.spans[0]!.z }, orientation };
+	}
+	const lv = levelsOf(layout);
+	const ramp = lv.ramps.find((r) => r.kind === 'road');
+	if (at === 'levels' && ramp) {
+		// Capture pose (#297): down the street a road ramp climbs, toward it and its terrace.
+		const alongX = ramp.high[0] === 'x';
+		const out = ramp.wall[1] === '0' ? 1 : -1;
+		const c = alongX ? (ramp.z0 + ramp.z1) / 2 + out * 6 : (ramp.x0 + ramp.x1) / 2 + out * 6;
+		const s0 = alongX ? ramp.x0 : ramp.z0;
+		const yaw = alongX ? Math.PI / 2 : 0;
+		const q = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+		return alongX
+			? { position: { x: s0 - 90, y: 26, z: c }, orientation: q }
+			: { position: { x: c, y: 26, z: s0 - 90 }, orientation: q };
+	}
+	const cut = lv.overpasses[0];
+	if (at === 'cut' && cut) {
+		// Capture pose (#297): down a cut between raised blocks, its road bridge ahead.
+		if (cut.axis === 'x')
+			return {
+				position: { x: (cut.x0 + cut.x1) / 2, y: 18, z: cut.z0 - 70 },
+				orientation: { x: 0, y: 0, z: 0, w: 1 }
+			};
+		return { position: { x: cut.x0 - 70, y: 18, z: (cut.z0 + cut.z1) / 2 }, orientation };
+	}
+	if (at === 'tram' && lv.tram) {
+		// Capture pose (#297): back along the tram's street, above the beam, the first station ahead.
+		const s = lv.tram.stations[0]!;
+		return { position: { x: s.x0 - 140, y: lv.tram.y + 16, z: lv.tram.z }, orientation };
 	}
 	if (at === 'window') {
 		// Down the boulevard, the window wall filling the end of it.
@@ -57,7 +90,7 @@ export function cityProxies(layout: CityLayout): Box[] {
 	for (const b of layout.buildings)
 		for (const p of b.parts) out.push(span(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1));
 	for (const b of layout.bridges) out.push(span(b.x0, b.x1, b.y - 1, b.y + 1.5, b.z0, b.z1));
-	out.push(...highwayBoxes(layout), ...gantryBoxes(layout));
+	out.push(...highwayBoxes(layout), ...gantryBoxes(layout), ...levelBoxes(layout));
 	const { z0, z1, ceiling } = CITY;
 	for (const x of pilasters()) {
 		out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z0, z0 + PILASTER.depth));
@@ -123,6 +156,71 @@ function gantryBoxes(layout: CityLayout): Box[] {
 		out.push(span(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1));
 		const x = (g.x0 + g.x1) / 2;
 		for (const z of g.posts) out.push(span(x - 0.4, x + 0.4, 0, g.y0, z - 0.4, z + 0.4));
+	}
+	return out;
+}
+
+/**
+ * The levels (#297): each terrace and deck solid from the street up, each road
+ * bridge's slab, each ramp and flight of stairs as a staircase of boxes one
+ * riser apart (a Guardian climbs a riser, and a whole flight's rise within its
+ * legs' reach stays under its step), and the tram's beam, pylons and stations.
+ * The train itself is no box: see `Tram` (levels.ts).
+ */
+function levelBoxes(layout: CityLayout): Box[] {
+	const lv = levelsOf(layout);
+	const out: Box[] = [];
+	for (const t of lv.terraces) out.push(span(t.x0, t.x1, 0, t.y, t.z0, t.z1));
+	for (const o of lv.overpasses) out.push(span(o.x0, o.x1, o.y - OVERPASS.depth, o.y, o.z0, o.z1));
+	for (const r of lv.ramps) out.push(...steps(r));
+	const tram = lv.tram;
+	if (tram) {
+		const { y, z } = tram;
+		const half = TRAM.beam / 2;
+		const under = y - TRAM.depth;
+		out.push(span(tram.x0, tram.x1, under, y, z - half, z + half));
+		for (const x of tram.pylons) {
+			out.push(span(x - TRAM.pylon, x + TRAM.pylon, 0, under, z - TRAM.pylon, z + TRAM.pylon));
+			out.push(span(x - 1, x + 1, under - 1.4, under, z - 3, z + 3));
+		}
+		const edge = half + 0.3;
+		for (const s of tram.stations) {
+			out.push(span(s.x0, s.x1, y - 1, y + TRAM.floor, z + edge, z + edge + TRAM.platform));
+			out.push(span(s.x0, s.x1, y - 1, y + TRAM.floor, z - edge - TRAM.platform, z - edge));
+			const roof = y + TRAM.canopy;
+			out.push(
+				span(
+					s.x0 + 2,
+					s.x1 - 2,
+					roof,
+					roof + 0.6,
+					z - edge - TRAM.platform,
+					z + edge + TRAM.platform
+				)
+			);
+		}
+	}
+	return out;
+}
+
+/**
+ * A ramp's or a flight's staircase: one box per riser, from the street up to
+ * that step's top, each covering its own run along the climb. Stairs are drawn
+ * as exactly these steps; a road ramp is drawn smooth over them.
+ */
+export function steps(r: Ramp): Box[] {
+	const n = Math.max(1, Math.ceil((r.y1 - r.y0) / r.riser - 1e-9));
+	const alongX = r.high[0] === 'x';
+	const up = r.high[1] === '1';
+	const a = alongX ? r.x0 : r.z0;
+	const b = alongX ? r.x1 : r.z1;
+	const run = (b - a) / n;
+	const out: Box[] = [];
+	for (let k = 0; k < n; k++) {
+		const top = r.y0 + ((k + 1) * (r.y1 - r.y0)) / n;
+		const s0 = up ? a + k * run : b - (k + 1) * run;
+		const s1 = s0 + run;
+		out.push(alongX ? span(s0, s1, 0, top, r.z0, r.z1) : span(r.x0, r.x1, 0, top, s0, s1));
 	}
 	return out;
 }

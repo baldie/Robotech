@@ -39,6 +39,14 @@ export interface FaceStyle {
 	readonly seed?: number;
 	/** Outline the face's edges (default true). */
 	readonly ink?: boolean;
+	/**
+	 * The ground its building stands on (#297): windows and shopfronts count
+	 * their storeys from here, so a building on a terrace keeps its shops at
+	 * its own street level. 0, the street, by default.
+	 */
+	readonly ground?: number;
+	/** Rides the tram's offset along x (#297): the shader moves it, the mesh stays put. */
+	readonly moving?: boolean;
 }
 
 /** Which faces of a box to emit. */
@@ -136,7 +144,7 @@ export class Geo {
 	get uv2s(): Float32Array {
 		return this.uv2.view();
 	}
-	/** Face width, height (metres), pattern, flags (1 = shops, 2 = no ink). */
+	/** Face width, height (metres), pattern, flags (1 = shops, 2 = no ink, 4 = rides the tram). */
 	get faces(): Float32Array {
 		return this.fac.view();
 	}
@@ -501,8 +509,8 @@ export class Geo {
 		this.nrm.push3(n[0], n[1], n[2]);
 		this.col.push4(style.color[0], style.color[1], style.color[2], 1);
 		this.uv.push2(uv[0], uv[1]);
-		this.uv2.push2(base, style.seed ?? 0);
-		const flags = (style.shops ? 1 : 0) + (style.ink === false ? 2 : 0);
+		this.uv2.push2(base - (style.ground ?? 0), style.seed ?? 0);
+		const flags = (style.shops ? 1 : 0) + (style.ink === false ? 2 : 0) + (style.moving ? 4 : 0);
 		this.fac.push4(w, h, style.pattern, flags);
 	}
 

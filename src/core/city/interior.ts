@@ -1112,6 +1112,56 @@ export function interiorFor(layout: CityLayout, id: number): Interior {
 	const b = layout.buildings[id];
 	if (!b)
 		throw new RangeError(`No building ${id} in the city (0 to ${layout.buildings.length - 1})`);
+	// On a terrace (#297): laid out on its own ground, as on the street, then
+	// raised onto the terrace, so its street doors open at the terrace's level
+	// and its windows stay where the facade (measured from that ground) paints them.
+	const base = b.parts[0]!.y0;
+	if (!base) return interiorOf(layout, b, id);
+	const lowered: Building = {
+		...b,
+		parts: b.parts.map((p) => ({ ...p, y0: p.y0 - base, y1: p.y1 - base }))
+	};
+	return raised(interiorOf(layout, lowered, id), base);
+}
+
+function raised(inside: Interior, dy: number): Interior {
+	const boxUp = (b: Box): Box => ({ ...b, center: { ...b.center, y: b.center.y + dy } });
+	const spanUp = (s: Span): Span => ({ ...s, y0: s.y0 + dy, y1: s.y1 + dy });
+	return {
+		...inside,
+		floors: inside.floors.map((f) => ({
+			...f,
+			y: f.y + dy,
+			ceiling: f.ceiling + dy,
+			perimeter: f.perimeter.map((w) => ({
+				...w,
+				faceTop: w.faceTop + dy,
+				y0: w.y0 + dy,
+				y1: w.y1 + dy,
+				holes: w.holes.map(spanUp),
+				glass: w.glass.map(spanUp),
+				doors: w.doors.map(spanUp)
+			})),
+			walls: f.walls.map((w) => ({
+				...w,
+				y0: w.y0 + dy,
+				y1: w.y1 + dy,
+				gaps: w.gaps.map((g) => ({ ...g, top: g.top + dy }))
+			})),
+			boxes: f.boxes.map(boxUp)
+		})),
+		stair: {
+			...inside.stair,
+			levels: inside.stair.levels.map((y) => y + dy),
+			flights: inside.stair.flights.map((f) => ({ ...f, y0: f.y0 + dy, y1: f.y1 + dy })),
+			landings: inside.stair.landings.map((l) => ({ ...l, y: l.y + dy })),
+			boxes: inside.stair.boxes.map(boxUp)
+		},
+		doors: inside.doors.map((d) => ({ ...d, y0: d.y0 + dy, y1: d.y1 + dy }))
+	};
+}
+
+function interiorOf(layout: CityLayout, b: Building, id: number): Interior {
 	const seed = interiorSeed(layout.seed, id);
 	const rnd = seeded(seed);
 	const streets = streetTest(layout);
