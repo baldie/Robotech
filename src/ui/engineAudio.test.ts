@@ -765,6 +765,25 @@ describe('space ambience (#228)', () => {
 		expect(alone.loaded[0]).toContain('battle_ambience_loop');
 	});
 
+	it('starts the engine and the kick without waiting for the battle file (#228 review)', async () => {
+		const { audio, nodes, probe } = setup(
+			'',
+			{
+				load: (url) =>
+					url.includes('battle_ambience_loop')
+						? new Promise<ArrayBuffer>(() => {}) // a slow phone: never arrives
+						: Promise.resolve(Object.assign(new ArrayBuffer(8), { url }))
+			},
+			true
+		);
+		audio.resume();
+		await settle();
+		audio.catapult();
+		expect(nodes().jetSource!.playbackRate.value).toBeCloseTo(engineMix(0).jetRate);
+		expect(probe().catapults()).toBe(1);
+		expect(probe().codec()).toBe('ogg');
+	});
+
 	it('does nothing at all with every layer off', () => {
 		const { audio, loaded } = space('?engine=off&intruder=off&ambience=off&whoosh=off');
 		audio.resume();

@@ -42,7 +42,7 @@ function rules(over: Partial<RunRules> = {}): RunRules {
 	};
 }
 
-const held: InputIntent = { pitch: 0, yaw: 0, roll: 0.5, throttle: 0.5, boost: true };
+const held: InputIntent = { pitch: 0, yaw: -0.25, roll: 0.5, throttle: 0.5, boost: true };
 
 /** A player who records which of their devices the run read. */
 function player(pressLaunch = false) {
@@ -112,6 +112,8 @@ describe('a run with the launch intro (#65)', () => {
 		expect(next.craft.position.x).toBeGreaterThan(handover.position.x);
 		expect(next.mission.phaseMs).toBeCloseTo(STEP_MS);
 		expect(next.roll).toBe(held.roll);
+		// The yaw too: tilt and drag turn by it alone, and it whooshes (#228).
+		expect(next.yaw).toBe(held.yaw);
 		expect(next.boost).toBe(true);
 	});
 
@@ -273,11 +275,12 @@ describe('hull collision', () => {
 			throw new Error('flew after the end');
 		};
 		const r = rules({ intro: null, fly, hull: { sealed: always, open: always } });
-		const run = { ...createRun(r, 'title'), mission: ended(), roll: 1, boost: true };
+		const run = { ...createRun(r, 'title'), mission: ended(), roll: 1, yaw: 1, boost: true };
 		const step = stepRun(run, player().input, r);
 		expect(step.contact).toBeNull();
 		expect(step.run.craft).toBe(run.craft);
 		expect(step.run.roll).toBe(0);
+		expect(step.run.yaw).toBe(0);
 		expect(step.run.boost).toBe(false);
 		expect(step.run.mission.phaseMs).toBeCloseTo(STEP_MS);
 	});
@@ -323,6 +326,7 @@ describe('suspendRun (blur, hidden tab, the settings menu)', () => {
 		expect(flying.roll).toBe(held.roll);
 		const held2 = suspendRun(flying);
 		expect(held2.roll).toBe(0);
+		expect(held2.yaw).toBe(0);
 		expect(held2.craftBefore).toBe(flying.craft);
 		expect(held2.craft).toBe(flying.craft);
 	});

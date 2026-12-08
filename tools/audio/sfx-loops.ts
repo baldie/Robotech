@@ -6,7 +6,7 @@
  * against this arithmetic without ffmpeg.
  */
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
-import { compress, crossfadeLoop, grainLoop, type Pcm } from './loops';
+import { compress, crossfadeLoop, grainLoop, mono, type Pcm } from './loops';
 
 /** Seconds of guard band either side of each loop; see withGuards. */
 export const GUARD_S = 0.1;
@@ -61,12 +61,14 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 		// Rudmer_Rotteveel (Freesound 334040, CC0), 52 s of fireworks at many
 		// distances over a far-off highway's hiss. As recorded it swings 20 LU and
 		// one pop reaches full scale, so its loudest moments are compressed (no
-		// make-up gain): -30.4 LUFS becomes about -37.7, its peak -5.8 dBFS. Then
-		// the whole recording loops, a long crossfade hiding the seam in the hiss.
+		// make-up gain): -30.4 LUFS becomes about -37.7, its peak -5.8 dBFS. It is
+		// folded to mono first (#228 review): a distant bed needs no width, and
+		// mono halves the decoded buffer. Then the whole recording loops, a long
+		// crossfade hiding the seam in the hiss.
 		name: 'battle_ambience_loop',
 		master: 'battle_ambience.wav',
 		make: (pcm) => {
-			const quiet = compress(pcm, AMBIENCE_COMPRESSION);
+			const quiet = compress(mono(pcm), AMBIENCE_COMPRESSION);
 			return crossfadeLoop(quiet, blockAlignedFade(quiet.channels[0]!.length, 2 * pcm.rate));
 		}
 	}

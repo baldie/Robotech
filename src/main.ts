@@ -27,6 +27,7 @@ import { createGrazeFeedback } from './render/graze';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
 import { intruderVoice, pickRolloff } from './core/audio/intruder';
+import { turnRate } from './core/audio/ambience';
 import { createReadySignal } from './ui/ready';
 import { defaultMissionTuning } from './core/mission/sequencer';
 import { createTargetMarker } from './ui/hud/targetMarker';
@@ -250,8 +251,8 @@ engine.runRenderLoop(() => {
 	game.mission.update(run.missionBefore, run.mission, alpha);
 	const thrust = runThrust(run, input.throttle);
 	engineSound.update(thrust, dt);
-	// Banking whooshes (#228): the held roll is the roll rate (core/flight/arcade).
-	engineSound.bank(run.roll, dt);
+	// Banking and turning whoosh (#228): the held roll or yaw is the turn rate (core/flight/arcade).
+	engineSound.bank(turnRate(run.roll, run.yaw), dt);
 	// Heard from the camera, where the player's eye is (#145).
 	engineSound.intruder(
 		intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)

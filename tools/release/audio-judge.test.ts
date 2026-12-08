@@ -278,6 +278,17 @@ describe('space ambience (#228)', () => {
 		).toContainEqual('roll: the whoosh played at no gain');
 	});
 
+	it('fails a whoosh that is counted but never reaches its tap', () => {
+		const deaf = { ...roll, tap: { rms: 0, peak: 0, finite: true } };
+		expect(
+			judgeAudio({ ...measured, roll: deaf, whooshes: { count: 1, gain: 0.3 } }).problems
+		).toContainEqual(expect.stringMatching(/^roll: the whoosh never reached the bus/));
+		const heard = { ...roll, tap: { rms: 0.01, peak: 0.1, finite: true } };
+		expect(
+			judgeAudio({ ...measured, roll: heard, whooshes: { count: 1, gain: 0.3 } }).problems
+		).toEqual([]);
+	});
+
 	it('fails a roll that clips the bus', () => {
 		const hot = { ...roll, level: { ...roll.level, peak: 1.2 } };
 		expect(judgeAudio({ ...measured, roll: hot }).problems).toContainEqual(

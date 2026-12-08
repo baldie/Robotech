@@ -37,6 +37,15 @@ export function crossfadeLoop(pcm: Pcm, fade: number): Pcm {
 	};
 }
 
+/** One channel, the mean of all of them (#228): a distant bed needs no width, and decodes to half the memory. */
+export function mono(pcm: Pcm): Pcm {
+	const n = frames(pcm);
+	const out = new Float32Array(n);
+	for (const x of pcm.channels)
+		for (let i = 0; i < n; i++) out[i] = out[i]! + x[i]! / pcm.channels.length;
+	return { rate: pcm.rate, channels: [out] };
+}
+
 export interface CompressOptions {
 	/** Level, dBFS, over which the gain comes down. */
 	readonly thresholdDb: number;

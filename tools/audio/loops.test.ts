@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	compress,
 	crossfadeLoop,
+	mono,
 	grainLoop,
 	parseWav,
 	seamScore,
@@ -87,6 +88,20 @@ describe('compress', () => {
 		const before = [...x];
 		compress({ rate, channels: [x] }, options);
 		expect([...x]).toEqual(before);
+	});
+});
+
+describe('mono', () => {
+	it('averages the channels into one', () => {
+		const out = mono(pcm(Float32Array.from([1, 0.5, -1]), Float32Array.from([0, 0.5, 1])));
+		expect(out.channels).toHaveLength(1);
+		expect([...out.channels[0]!]).toEqual([0.5, 0.5, 0]);
+		expect(out.rate).toBe(1000);
+	});
+
+	it('passes a mono source through', () => {
+		const x = Float32Array.from([0.25, -0.25]);
+		expect([...mono(pcm(x)).channels[0]!]).toEqual([0.25, -0.25]);
 	});
 });
 

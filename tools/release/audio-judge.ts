@@ -33,6 +33,8 @@ export interface Phase {
 	 * and when the catapult's kick started, in context seconds.
 	 */
 	readonly held?: { readonly from: number; readonly to: number; readonly kickAt: number | null };
+	/** A layer's own tap, read alongside the master (#228 review: the whoosh during the roll). */
+	readonly tap?: Level;
 }
 
 /** How long after the kick the stroke's hold must reach: the catapult's sound. */
@@ -179,6 +181,11 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 	if (m.whooshes) {
 		if (m.whooshes.count < 1) problems.push('roll: a hard roll never whooshed');
 		else if (!(m.whooshes.gain > 0)) problems.push('roll: the whoosh played at no gain');
+		else if (m.roll?.tap && !(dB(m.roll.tap.peak) > SILENT_DBFS)) {
+			problems.push(
+				`roll: the whoosh never reached the bus (tap peak ${fmt(m.roll.tap.peak)}, floor ${SILENT_DBFS} dBFS)`
+			);
+		}
 	}
 	const playing = {
 		...(m.roll ? { roll: m.roll } : {}),

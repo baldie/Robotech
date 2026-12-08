@@ -70,29 +70,38 @@ interface OfflineGlobal {
 }
 
 /** Listens to the master bus for `ms` and folds the windows into one level. */
-async function listen(page: Page, ms: number, layer?: 'ambience'): Promise<Phase> {
-	const { levels, params } = await page.evaluate(
-		async ([ms, layer]) => {
+/** Folds a phase's analyser windows into one level. */
+function fold(levels: (Level | null)[]): Level {
+	const got = levels.filter((l): l is Level => l !== null);
+	return {
+		rms: Math.sqrt(got.reduce((a, l) => a + l.rms * l.rms, 0) / Math.max(1, got.length)),
+		peak: Math.max(0, ...got.map((l) => l.peak)),
+		finite: got.length > 0 && got.every((l) => l.finite)
+	};
+}
+
+/**
+ * Listens to the master bus for `ms` (or to `layer`'s own tap, #228) and
+ * folds the windows into one level. With `tap`, that layer's tap is read
+ * alongside the master, as the phase's `tap`.
+ */
+async function listen(page: Page, ms: number, layer?: 'ambience', tap?: 'whoosh'): Promise<Phase> {
+	const { levels, taps, params } = await page.evaluate(
+		async ([ms, layer, tap]) => {
 			const probe = (globalThis as unknown as Win).__robotechAudio!;
 			const levels: (Level | null)[] = [];
+			const taps: (Level | null)[] = [];
 			const end = performance.now() + ms;
 			do {
 				levels.push(probe.level(layer));
+				if (tap) taps.push(probe.level(tap));
 				await new Promise((r) => setTimeout(r, 40));
 			} while (performance.now() < end);
-			return { levels, params: probe.params() };
+			return { levels, taps, params: probe.params() };
 		},
-		[ms, layer] as const
+		[ms, layer, tap] as const
 	);
-	const got = levels.filter((l): l is Level => l !== null);
-	return {
-		level: {
-			rms: Math.sqrt(got.reduce((a, l) => a + l.rms * l.rms, 0) / Math.max(1, got.length)),
-			peak: Math.max(0, ...got.map((l) => l.peak)),
-			finite: got.length > 0 && got.every((l) => l.finite)
-		},
-		params
-	};
+	return { level: fold(levels), params, ...(tap ? { tap: fold(taps) } : {}) };
 }
 
 /** Rolls the mouse wheel (#123) from the canvas centre, where it holds no turn. */
@@ -179,6 +188,7 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 	const search = new URL(page.url()).searchParams;
 	const on = (key: string) => search.get(key)?.trim().toLowerCase() !== 'off';
 	if (on('ambience')) await probe("level('ambience')");
+	if (on('whoosh')) await probe("level('whoosh')");
 
 	const files = (await probe('files')) as Record<string, string> | undefined;
 	// The launch is over: the catapult fired on its stroke, once (#168).
@@ -199,13 +209,13 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 
 	// The battle under the engine (#228), on its own tap: long since faded up.
 	const ambience = on('ambience') ? await listen(page, LISTEN_MS, 'ambience') : undefined;
-	// A hard roll whooshes (#228); the bus is listened to through it.
+	// A hard roll whooshes (#228); the bus, and the whoosh's own tap, are listened to through it.
 	let roll: Phase | undefined;
 	let whooshes: { count: number; gain: number } | undefined;
 	if (on('whoosh')) {
 		await page.locator('#scene').focus();
 		await page.keyboard.down('KeyD');
-		roll = await listen(page, LISTEN_MS / 2);
+		roll = await listen(page, LISTEN_MS / 2, undefined, 'whoosh');
 		await page.keyboard.up('KeyD');
 		whooshes = (await probe('whooshes?.()')) as typeof whooshes;
 	}

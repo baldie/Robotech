@@ -41,8 +41,8 @@ export interface EngineAudio extends Sfx {
 	intruder(voice: IntruderVoice): void;
 	/** The catapult fires (core/run catapultFired, #168): plays its one-shot once. */
 	catapult(): void;
-	/** Every frame: the held roll (core/run `roll`, -1..1) and the frame time; banking whooshes (#228). */
-	bank(roll: number, dtMs: number): void;
+	/** Every frame: the turn (core/audio/ambience turnRate, -1..1) and the frame time; banking whooshes (#228). */
+	bank(turn: number, dtMs: number): void;
 }
 
 /** One window of the master bus, linear full scale (1 = 0 dBFS). */
@@ -379,44 +379,45 @@ export function createEngineAudio(
 						.then((buffer) => ({ buffer, vorbis: !ogg }))
 						.catch(() => Promise.reject(first))
 				);
-		void Promise.allSettled(sounds.map(decodeLayer)).then((results) => {
-			const failed: string[] = [];
-			const errors: unknown[] = [];
-			results.forEach((result, i) => {
-				const sound = sounds[i]!;
-				if (result.status === 'rejected') {
-					failed.push(sound.name);
-					errors.push(result.reason);
-					return;
-				}
+		// Each sound starts as soon as it decodes (#228 review): the 1 MB battle
+		// loop must never hold back the engine or the catapult's kick.
+		const started = sounds.map((sound, i) =>
+			decodeLayer(sound, i).then(({ buffer, vorbis }) => {
+				playing ??= vorbis ? 'ogg' : 'aac';
 				if (sound === CATAPULT) {
-					kick = result.value.buffer;
+					kick = buffer;
 					if (pendingKick !== null) {
 						// The stroke has already started: join it where the sound would be.
 						const late = c.currentTime - pendingKick;
 						pendingKick = null;
 						if (late < kick.duration - CATAPULT_OFFSET - CATAPULT_TAIL) playKick(late);
 					}
-				} else if (sound === WHOOSH) {
-					rush = result.value.buffer;
-				} else {
-					const layer = sound as Layer;
-					rates.set(layer, loop(c, result.value.buffer, layer.at, out.get(layer)!));
-					// Found, not switched on: the battle fades up as the launch begins.
-					if (layer === AMBIENCE) {
-						ambience.gain.setTargetAtTime(
-							AMBIENCE_GAIN * (ambienceLevel ?? 0),
-							c.currentTime,
-							AMBIENCE_FADE_IN_S / 3
-						);
-					}
+					return;
 				}
-				playing ??= result.value.vorbis ? 'ogg' : 'aac';
-			});
+				if (sound === WHOOSH) {
+					rush = buffer;
+					return;
+				}
+				const layer = sound as Layer;
+				rates.set(layer, loop(c, buffer, layer.at, out.get(layer)!));
+				// Found, not switched on: the battle fades up as the launch begins.
+				if (layer === AMBIENCE) {
+					ambience.gain.setTargetAtTime(
+						AMBIENCE_GAIN * (ambienceLevel ?? 0),
+						c.currentTime,
+						AMBIENCE_FADE_IN_S / 3
+					);
+				}
+				apply(0);
+				voiced = null;
+				speak(0);
+			})
+		);
+		// One warning, once everything has settled, naming whatever would not play.
+		void Promise.allSettled(started).then((results) => {
+			const failed = results.flatMap((r, i) => (r.status === 'rejected' ? [sounds[i]!.name] : []));
+			const errors = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
 			if (failed.length) console.warn(`Engine sound: ${failed.join(', ')} unavailable:`, ...errors);
-			apply(0);
-			voiced = null;
-			speak(0);
 		});
 	}
 
@@ -612,8 +613,8 @@ export function createEngineAudio(
 			voice = next;
 			speak(INTRUDER_GLIDE);
 		},
-		bank(roll, dtMs) {
-			const step = stepWhoosh(bankState, roll, dtMs);
+		bank(turn, dtMs) {
+			const step = stepWhoosh(bankState, turn, dtMs);
 			bankState = step.state;
 			if (step.whoosh && whooshLevel !== null) playWhoosh(step.whoosh.gain, step.whoosh.rate);
 		},

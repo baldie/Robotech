@@ -26,7 +26,7 @@ import { pickLevel } from './engine';
 export const WHOOSH_GAIN = 0.3;
 /**
  * The battle loop is compressed when it is encoded (tools/audio/sfx-loops),
- * to -37.7 LUFS, its loudest second -30.9 LUFS and its peak -5.8 dBFS. At
+ * and folded to mono: -37.3 LUFS, its loudest second -30.5 and its peak -5.6 dBFS. At
  * 0.7 (-3.1 dB) it averages about -41 LUFS, some 17 dB under the
  * half-throttle jet, and its loudest thump stays about 10 dB under it, and
  * further under the afterburner: always there, never competing.
@@ -37,9 +37,9 @@ export const AMBIENCE_LOWPASS_HZ = 1800;
 /** Seconds the battle takes to fade in after the launch press: it is found, not switched on. */
 export const AMBIENCE_FADE_IN_S = 4;
 
-/** |roll| (0-1, the held roll rate) past which a bank whooshes. */
+/** |turn| (0-1, the held roll or yaw rate, turnRate) past which a bank whooshes. */
 export const WHOOSH_ON = 0.5;
-/** |roll| under which the stick counts as let go, and the next bank whooshes afresh. */
+/** |turn| under which the stick counts as let go, and the next bank whooshes afresh. */
 export const WHOOSH_OFF = 0.2;
 /** Never two whooshes closer than this, however fast the stick flicks. */
 export const WHOOSH_GAP_MS = 600;
@@ -75,8 +75,8 @@ function whoosh(magnitude: number, scale: number): Whoosh {
 }
 
 /**
- * Advances the whoosh by one frame of the held roll (core/run `roll`, -1..1:
- * the flight model turns it straight into a roll rate). A bank whooshes as it
+ * Advances the whoosh by one frame of the turn (turnRate of core/run's held
+ * roll and yaw, -1..1: the flight model turns each straight into a rate). A bank whooshes as it
  * passes WHOOSH_ON, or as it reverses through to the other side; a held roll
  * repeats every WHOOSH_REPEAT_MS, softer. Hysteresis (WHOOSH_OFF) keeps a
  * wobbling tilt or drag from retriggering, and WHOOSH_GAP_MS bounds the rate.
@@ -102,6 +102,18 @@ export function stepWhoosh(
 		};
 	}
 	return { state: { ...state, sinceMs }, whoosh: null };
+}
+
+/**
+ * How hard the craft turns, for the whoosh (#228 review): the larger of the
+ * held roll and yaw (each -1..1), with its side. The keys and pad bumpers
+ * roll; phone tilt, touch drag and the mouse turn by yaw alone, so both must
+ * count or most players would never hear it.
+ */
+export function turnRate(roll: number, yaw: number): number {
+	const r = Number.isFinite(roll) ? roll : 0;
+	const y = Number.isFinite(yaw) ? yaw : 0;
+	return Math.abs(y) > Math.abs(r) ? y : r;
 }
 
 /** Reads `whoosh=off` (null) or `whoosh=<dB>` (a trim); anything else is unity. */

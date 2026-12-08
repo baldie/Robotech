@@ -3,6 +3,7 @@ import {
 	pickAmbienceLevel,
 	pickWhooshLevel,
 	stepWhoosh,
+	turnRate,
 	WHOOSH_GAIN,
 	WHOOSH_GAP_MS,
 	WHOOSH_IDLE,
@@ -11,6 +12,7 @@ import {
 	type Whoosh,
 	type WhooshState
 } from './ambience';
+import { defaultTouchTuning, touchCommands } from '../input/touch';
 
 /** Feeds `rolls` one 16 ms frame each; returns every whoosh with the frame it fired on. */
 function play(rolls: number[], start: WhooshState = WHOOSH_IDLE, dtMs = 16) {
@@ -90,5 +92,50 @@ describe('ambience switches', () => {
 		expect(pickAmbienceLevel('?ambience=-6')).toBeCloseTo(0.501, 3);
 		// One does not turn off the other.
 		expect(pickAmbienceLevel('?whoosh=off')).toBe(1);
+	});
+});
+
+describe('turnRate: every input that turns the craft can whoosh (#228 review)', () => {
+	/** The tilt scheme's commands for a device tilted to `yaw` (-1..1), no fingers down. */
+	const tilt = (yaw: number) =>
+		touchCommands(
+			{ scheme: 'tilt', fingers: [], radius: 60, tilt: { pitch: 0, yaw }, throttle: 0.5 },
+			defaultTouchTuning
+		);
+	/** Two seconds of 16 ms frames of `yaw(frame)`, through turnRate and stepWhoosh. */
+	const fly = (yaw: (frame: number) => number) => {
+		const frames = Array.from({ length: 125 }, (_, i) => {
+			const c = tilt(yaw(i));
+			return turnRate(c.roll, c.yaw);
+		});
+		return play([0, ...frames]).fired;
+	};
+
+	it('takes the larger of the roll and the yaw, with its side', () => {
+		expect(turnRate(0, 0)).toBe(0);
+		expect(turnRate(0.3, -0.8)).toBe(-0.8);
+		expect(turnRate(-1, 0.4)).toBe(-1);
+		expect(turnRate(Number.NaN, 0.6)).toBe(0.6);
+	});
+
+	it('whooshes on a full phone tilt, which steers by yaw alone', () => {
+		expect(tilt(1).roll).toBe(0);
+		expect(fly(() => 1).length).toBeGreaterThanOrEqual(1);
+	});
+
+	it('gives a smaller tilt a quieter whoosh than a full one', () => {
+		const small = fly(() => 0.6)[0]!.whoosh;
+		const full = fly(() => 1)[0]!.whoosh;
+		expect(small.gain).toBeLessThan(full.gain);
+		expect(small.rate).toBeLessThan(full.rate);
+	});
+
+	it('cannot be spammed by tilt noise', () => {
+		let seed = 7;
+		const noise = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32 - 0.5) * 2;
+		// Jitter around level: never a whoosh.
+		expect(fly(() => 0.15 * noise())).toEqual([]);
+		// A held half tilt that wobbles across the trigger: the first bank, then at most one repeat.
+		expect(fly(() => 0.5 + 0.2 * noise()).length).toBeLessThanOrEqual(2);
 	});
 });
