@@ -2,33 +2,54 @@ import type { Facade } from './layout';
 
 /**
  * Where a facade is glass (#217), in the face's own metres: `u` along the wall
- * from the corner its quad starts at, `y` the world height. The city's cel
- * shader paints the windows (render/city/shader.ts, the `pattern` branches);
- * this is the same arithmetic, so an interior can cut its windows exactly
- * where the facade shows them. Keep the two in step.
+ * from the corner its quad starts at, `y` the world height. One table, two
+ * readers: the city's cel shader paints its windows from it (render/city/
+ * shader.ts builds its window lines with the GLSL helpers below), and an
+ * interior cuts its windows from it, so the two cannot drift apart.
  */
 interface Band {
 	readonly period: number;
-	/** Glass from a to b within each period. */
+	/** The pulse from a to b within each period... */
 	readonly a: number;
 	readonly b: number;
+	/** ...is the solid part (a mullion, a spandrel), and the rest glass. */
+	readonly gap?: boolean;
 }
 
 interface Glazing {
 	readonly across: Band;
 	readonly up: Band;
+	/** The shader has always written this one's factors height first. */
+	readonly upFirst?: boolean;
 }
 
 const GLAZING: Record<Exclude<Facade, 'plain'>, Glazing> = {
 	// Ribbon: a band along every storey, a thin mullion every 6 m.
-	ribbon: { across: { period: 6, a: 0.25, b: 6 }, up: { period: 4, a: 1.2, b: 3 } },
+	ribbon: {
+		across: { period: 6, a: 0, b: 0.25, gap: true },
+		up: { period: 4, a: 1.2, b: 3 },
+		upFirst: true
+	},
+	// Punched windows, few and large.
 	grid: { across: { period: 4.5, a: 1, b: 3 }, up: { period: 4, a: 1.2, b: 2.9 } },
-	fins: { across: { period: 3, a: 0.8, b: 2.4 }, up: { period: 4, a: 0.7, b: 4 } },
-	curtain: { across: { period: 2, a: 0.2, b: 2 }, up: { period: 4, a: 0.3, b: 4 } },
+	// Vertical fins: tall glass strips between solid piers.
+	fins: { across: { period: 3, a: 0.8, b: 2.4 }, up: { period: 4, a: 0, b: 0.7, gap: true } },
+	curtain: {
+		across: { period: 2, a: 0, b: 0.2, gap: true },
+		up: { period: 4, a: 0, b: 0.3, gap: true }
+	},
 	// One wide window to each 8 m panel: every other storey.
 	panel: { across: { period: 8, a: 1.6, b: 6.4 }, up: { period: 8, a: 4.8, b: 7 } },
-	banded: { across: { period: 6, a: 0.25, b: 6 }, up: { period: 4, a: 1.5, b: 3 } }
+	// Ribbon windows over a coloured band.
+	banded: {
+		across: { period: 6, a: 0, b: 0.25, gap: true },
+		up: { period: 4, a: 1.5, b: 3 },
+		upFirst: true
+	}
 };
+
+/** The facades with windows, in the shader's pattern order (ribbon 1 to banded 6). */
+export const GLAZED = ['ribbon', 'grid', 'fins', 'curtain', 'panel', 'banded'] as const;
 
 /** The shopfronts along a shop part's street storey: wide panes, a fascia above. */
 const SHOP: Glazing = {
@@ -41,10 +62,43 @@ const FIRST_GLASS = 4.2;
 const TOP_MARGIN = 0.6;
 const SHOP_TOP = 4.4;
 
+/** A GLSL float literal: always with a point. */
+const glsl = (n: number) => {
+	const s = String(n);
+	return /[.e]/.test(s) ? s : `${s}.0`;
+};
+const pulseOf = (x: string, w: string, band: Band) => {
+	const p = `pulse(${x}, ${glsl(band.a)}, ${glsl(band.b)}, ${glsl(band.period)}, ${w})`;
+	return band.gap ? `(1.0 - ${p})` : p;
+};
+function expression(g: Glazing): string {
+	const across = pulseOf('uv.x', 'fw.x', g.across);
+	const up = pulseOf('y', 'fy', g.up);
+	return g.upFirst ? `${up} * ${across}` : `${across} * ${up}`;
+}
+
+/** The shader's glass for a facade, before the gate: GLSL, from the table. */
+export function glassExpression(facade: (typeof GLAZED)[number]): string {
+	return expression(GLAZING[facade]);
+}
+/** No glass on the street storey nor in the face's last stretch: GLSL. */
+export function glassGate(): string {
+	return `step(${glsl(FIRST_GLASS)}, y) * (1.0 - step(vExtra.x + vFace.y - ${glsl(TOP_MARGIN)}, y))`;
+}
+/** Where the shopfronts may be: GLSL. */
+export function shopGate(): string {
+	return `y < ${glsl(SHOP_TOP)}`;
+}
+/** The shopfront panes: GLSL. */
+export function shopExpression(): string {
+	return expression(SHOP);
+}
+
 const mod = (x: number, p: number) => x - p * Math.floor(x / p);
 const inBand = (x: number, band: Band) => {
 	const m = mod(x, band.period);
-	return m >= band.a && m < band.b;
+	const pulse = m >= band.a && m < band.b;
+	return band.gap ? !pulse : pulse;
 };
 
 /** Is the facade glass at (u, y)? `faceTop`: the world height of the face's top edge. */
@@ -70,7 +124,9 @@ export interface GlassRect {
 }
 
 /** The pieces of each band's glass that fall within [from, to]. */
-function spans(band: Band, from: number, to: number): [number, number][] {
+function spans(gappy: Band, from: number, to: number): [number, number][] {
+	// A gap band's glass runs from the gap's end to the next one's start.
+	const band = gappy.gap ? { period: gappy.period, a: gappy.b, b: gappy.period + gappy.a } : gappy;
 	const out: [number, number][] = [];
 	for (let k = Math.floor(from / band.period) - 1; k * band.period < to; k++) {
 		const a = Math.max(from, k * band.period + band.a);

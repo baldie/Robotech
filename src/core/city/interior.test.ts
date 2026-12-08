@@ -210,13 +210,86 @@ describe('interiorFor', () => {
 		}
 	});
 
-	it('costs nothing until asked: the cache builds a building once, on demand', () => {
-		const cache = createInteriors(city);
+	it('costs nothing until asked: the cache builds a building once, on demand, and keeps only a few', () => {
+		const cache = createInteriors(city, 3);
 		expect(cache.built).toBe(0);
 		const a = cache.interiorFor(3);
 		expect(cache.interiorFor(3)).toBe(a);
 		expect(cache.built).toBe(1);
+		for (const id of [4, 5, 6, 7]) cache.interiorFor(id);
+		expect(cache.size).toBe(3);
+		// 3 was the least recently used: gone, and rebuilt the same.
+		const again = cache.interiorFor(3);
+		expect(again).not.toBe(a);
+		expect(again).toEqual(a);
+		expect(cache.built).toBe(6);
 		expect(() => cache.interiorFor(-1)).toThrow();
+	});
+
+	it('holds up every floor right to the walls, round and cut-corner ones too', () => {
+		let checked = 0;
+		// Every round and cut-corner building (their floors are strips), and some square ones.
+		const ids = city.buildings
+			.map((b, id) => ({ b, id }))
+			.filter(
+				({ b, id }) =>
+					b.parts.some((p) => p.shape === 'chamfer' || p.shape === 'cylinder') || id % 20 === 0
+			)
+			.map(({ id }) => id);
+		for (const id of ids) {
+			const inside = all[id]!;
+			// The ground floor and one floor of each part: floors of one part share their outline.
+			const sample = inside.floors.filter(
+				(f, k) => k <= 1 || f.part !== inside.floors[k - 1]!.part
+			);
+			for (const f of sample) {
+				// Only the boxes at floor height: the slab's (all upright, unturned).
+				const y = f.y - 0.02;
+				const under = f.boxes.filter((b) => Math.abs(b.center.y - y) <= b.half.y);
+				expect(under.every((b) => b.orientation.y === 0)).toBe(true);
+				// 0.4 m clear of the wall's inside face (SKIN in from the facade).
+				const sides = halfPlanes(f.outline);
+				const clear = (x: number, z: number) =>
+					sides.every(([nx, nz, c]) => nx * x + nz * z - c >= 0.75);
+				const xs = f.outline.map((p) => p[0]),
+					zs = f.outline.map((p) => p[1]);
+				// Bucketed by the metre, or the round towers' hundreds of strips take minutes.
+				const cell = (x: number, z: number) => Math.floor(x) * 100003 + Math.floor(z);
+				const grid = new Map<number, typeof under>();
+				for (const b of under)
+					for (
+						let gx = Math.floor(b.center.x - b.half.x);
+						gx <= Math.floor(b.center.x + b.half.x);
+						gx++
+					)
+						for (
+							let gz = Math.floor(b.center.z - b.half.z);
+							gz <= Math.floor(b.center.z + b.half.z);
+							gz++
+						) {
+							const k = gx * 100003 + gz;
+							const list = grid.get(k);
+							if (list) list.push(b);
+							else grid.set(k, [b]);
+						}
+				const h = f.floorHole;
+				for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.3)
+					for (let z = Math.min(...zs); z <= Math.max(...zs); z += 0.3) {
+						if (!clear(x, z)) continue;
+						if (h && x > h.x0 - 0.05 && x < h.x1 + 0.05 && z > h.z0 - 0.05 && z < h.z1 + 0.05)
+							continue;
+						checked++;
+						const held = (grid.get(cell(x, z)) ?? []).some(
+							(b) => Math.abs(x - b.center.x) <= b.half.x && Math.abs(z - b.center.z) <= b.half.z
+						);
+						if (!held)
+							throw new Error(
+								`building ${id} floor ${f.level}: no floor under (${x.toFixed(2)}, ${z.toFixed(2)})`
+							);
+					}
+			}
+		}
+		expect(checked).toBeGreaterThan(10_000);
 	});
 
 	it('storeys are the facade rhythm', () => {
@@ -269,4 +342,23 @@ function insidePoly(
 		if (nx * (x - ax) + nz * (z - az) < margin - 1e-6) return false;
 	}
 	return true;
+}
+
+/** Inward half-planes of a convex outline: n . p - c >= 0 inside. */
+function halfPlanes(poly: readonly (readonly [number, number])[]): [number, number, number][] {
+	const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length;
+	const cz = poly.reduce((s, p) => s + p[1], 0) / poly.length;
+	return poly.map((a, i) => {
+		const b = poly[(i + 1) % poly.length]!;
+		let nx = -(b[1] - a[1]),
+			nz = b[0] - a[0];
+		const l = Math.hypot(nx, nz);
+		nx /= l;
+		nz /= l;
+		if (nx * (cx - a[0]) + nz * (cz - a[1]) < 0) {
+			nx = -nx;
+			nz = -nz;
+		}
+		return [nx, nz, nx * a[0] + nz * a[1]];
+	});
 }

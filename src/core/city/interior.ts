@@ -329,9 +329,12 @@ function rectBox(r: Rect, y0: number, y1: number): Box {
 	);
 }
 
+/** Collision strip width under curved and cut-corner floors. */
+const STRIP = 0.3;
+
 /**
  * Boxes for a convex slab: itself if it is an upright rectangle, else strips
- * a metre or two wide, each the polygon's narrowest span over its width, so no
+ * 0.3 m wide, each the polygon's narrowest span over its width, so no
  * box pokes out past a round or cut-off wall.
  */
 function slabBoxes(poly: readonly XZ[], y0: number, y1: number): Box[] {
@@ -347,8 +350,10 @@ function slabBoxes(poly: readonly XZ[], y0: number, y1: number): Box[] {
 			(Math.abs(p[1] - z0) < 1e-6 || Math.abs(p[1] - z1) < 1e-6)
 	);
 	if (rect) return [rectBox({ x0, x1, z0, z1 }, y0, y1)];
+	// Strips this narrow leave at most their width uncovered along a slanted wall:
+	// all of it inside the wall's own thickness (SKIN) and the step a foot takes.
 	const out: Box[] = [];
-	const n = Math.max(1, Math.ceil((x1 - x0) / 1.5));
+	const n = Math.max(1, Math.ceil((x1 - x0) / STRIP));
 	const span = (x: number): [number, number] | null => {
 		const t = clipSegment(poly, [x, z0 - 1], [x, z1 + 1]);
 		if (!t) return null;
@@ -1269,22 +1274,36 @@ function near(w: Partition, frame: Frame, p: XZ): boolean {
  */
 export interface Interiors {
 	interiorFor(id: number): Interior;
-	/** How many have been built so far. */
+	/** How many have been built so far, rebuilds included. */
 	readonly built: number;
+	/** How many are held now: at most the cache's size. */
+	readonly size: number;
 }
 
-export function createInteriors(layout: CityLayout): Interiors {
+/**
+ * A walker passes many doors: keep the last few insides, least recently used
+ * out first. Rebuilding one is a few milliseconds and the same every time.
+ */
+export function createInteriors(layout: CityLayout, keep = 8): Interiors {
 	const cache = new Map<number, Interior>();
+	let built = 0;
 	return {
 		interiorFor(id) {
 			let inside = cache.get(id);
-			if (!inside) {
+			if (inside) {
+				cache.delete(id);
+			} else {
 				inside = interiorFor(layout, id);
-				cache.set(id, inside);
+				built++;
 			}
+			cache.set(id, inside);
+			while (cache.size > keep) cache.delete(cache.keys().next().value!);
 			return inside;
 		},
 		get built() {
+			return built;
+		},
+		get size() {
 			return cache.size;
 		}
 	};
