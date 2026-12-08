@@ -47,25 +47,26 @@ export const SHOTS: Shot[] = [
 	// Macross City (#216, `?biome=city`), one pinned city (#244). Three poses,
 	// because each shows what the others cannot: the roofs and the hold's
 	// ceiling, the street-level facades and clutter, and the window wall with
-	// the battle through it.
+	// the battle through it. Frame 12: the city is built before the first frame,
+	// so more frames only cost CI time.
 	{
 		name: 'city-roofs',
 		about:
 			'Macross City from its spawn over the roofs: buildings, roof clutter, the hold and its girders',
 		query: `biome=city&cityseed=${CITY_SEED}`,
-		frame: 24
+		frame: 12
 	},
 	{
 		name: 'city-street',
 		about:
 			'Macross City down the boulevard at Guardian height: facades, shopfronts, kerb clutter, cars',
 		query: `biome=city&cityseed=${CITY_SEED}&at=street`,
-		frame: 24
+		frame: 12
 	},
 	{
 		name: 'city-window',
 		about: "Macross City's window wall, with the battle and the Earth through the glass",
 		query: `biome=city&cityseed=${CITY_SEED}&at=window`,
-		frame: 24
+		frame: 12
 	}
 ];
