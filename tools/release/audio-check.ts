@@ -35,6 +35,8 @@ const SETTLE_MS = 800;
 /** How long each phase is listened to. */
 const LISTEN_MS = 1000;
 const STEP_TIMEOUT_MS = 20_000;
+/** How long the whoosh's tap is held past its start: it is loudest 0.2-0.4 s in (#228). */
+const WHOOSH_SPAN_S = 0.8;
 /**
  * The intruder appears 12 s into free flight (core/mission/sequencer), about
  * 500 m ahead. Room for a slow software renderer, whose game clock can run
@@ -51,8 +53,8 @@ interface Probe {
 	level(layer?: 'ambience' | 'whoosh'): Level | null;
 	catapults(): number;
 	whooshes?(): { count: number; gain: number };
-	holdPeak(): Promise<boolean>;
-	heldPeak(): (Level & NonNullable<Phase['held']>) | null;
+	holdPeak(layer?: 'whoosh'): Promise<boolean>;
+	heldPeak(layer?: 'whoosh'): (Level & NonNullable<Phase['held']>) | null;
 }
 type Win = { __robotechAudio?: Probe };
 interface OfflineGlobal {
@@ -80,28 +82,22 @@ function fold(levels: (Level | null)[]): Level {
 	};
 }
 
-/**
- * Listens to the master bus for `ms` (or to `layer`'s own tap, #228) and
- * folds the windows into one level. With `tap`, that layer's tap is read
- * alongside the master, as the phase's `tap`.
- */
-async function listen(page: Page, ms: number, layer?: 'ambience', tap?: 'whoosh'): Promise<Phase> {
-	const { levels, taps, params } = await page.evaluate(
-		async ([ms, layer, tap]) => {
+/** Listens to the master bus (or `layer`'s own tap, #228) for `ms` and folds the windows into one level. */
+async function listen(page: Page, ms: number, layer?: 'ambience'): Promise<Phase> {
+	const { levels, params } = await page.evaluate(
+		async ([ms, layer]) => {
 			const probe = (globalThis as unknown as Win).__robotechAudio!;
 			const levels: (Level | null)[] = [];
-			const taps: (Level | null)[] = [];
 			const end = performance.now() + ms;
 			do {
 				levels.push(probe.level(layer));
-				if (tap) taps.push(probe.level(tap));
 				await new Promise((r) => setTimeout(r, 40));
 			} while (performance.now() < end);
-			return { levels, taps, params: probe.params() };
+			return { levels, params: probe.params() };
 		},
-		[ms, layer, tap] as const
+		[ms, layer] as const
 	);
-	return { level: fold(levels), params, ...(tap ? { tap: fold(taps) } : {}) };
+	return { level: fold(levels), params };
 }
 
 /** Rolls the mouse wheel (#123) from the canvas centre, where it holds no turn. */
@@ -188,7 +184,6 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 	const search = new URL(page.url()).searchParams;
 	const on = (key: string) => search.get(key)?.trim().toLowerCase() !== 'off';
 	if (on('ambience')) await probe("level('ambience')");
-	if (on('whoosh')) await probe("level('whoosh')");
 
 	const files = (await probe('files')) as Record<string, string> | undefined;
 	// The launch is over: the catapult fired on its stroke, once (#168).
@@ -209,10 +204,15 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 
 	// The battle under the engine (#228), on its own tap: long since faded up.
 	const ambience = on('ambience') ? await listen(page, LISTEN_MS, 'ambience') : undefined;
-	// A hard roll whooshes (#228); the bus, and the whoosh's own tap, are listened to through it.
+	// A hard roll whooshes (#228). The bus is listened to through it, and the
+	// whoosh's own tap is held on the audio thread: the rush is short, and a
+	// slow software renderer's 43 ms analyser windows can miss it (#238 review).
 	let roll: Phase | undefined;
 	let whooshes: { count: number; gain: number } | undefined;
 	if (on('whoosh')) {
+		const held = (await page
+			.evaluate("globalThis.__robotechAudio.holdPeak?.('whoosh')")
+			.catch(() => false)) as boolean;
 		await page.locator('#scene').focus();
 		await page.keyboard.down('KeyD');
 		// Listen from the whoosh's start, not the key's: a slow software renderer
@@ -222,8 +222,29 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 				timeout: STEP_TIMEOUT_MS
 			})
 			.catch(() => {});
-		roll = await listen(page, LISTEN_MS / 2, undefined, 'whoosh');
+		const heard = (await probe("heldPeak('whoosh')?.to")) as number | undefined;
+		roll = await listen(page, LISTEN_MS / 2);
 		await page.keyboard.up('KeyD');
+		if (held && heard !== undefined) {
+			// Through the loud part of the rush (0.2-0.4 s in) and past it.
+			const covered = await page
+				.waitForFunction(
+					`(globalThis.__robotechAudio.heldPeak('whoosh')?.to ?? 0) >= ${heard + WHOOSH_SPAN_S}`,
+					null,
+					{ timeout: STEP_TIMEOUT_MS, polling: 100 }
+				)
+				.then(
+					() => true,
+					() => false
+				);
+			const tap = covered ? ((await probe("heldPeak('whoosh')")) as Level | null) : null;
+			roll = {
+				...roll,
+				tap: tap
+					? { rms: tap.rms, peak: tap.peak, finite: tap.finite }
+					: { rms: 0, peak: 0, finite: true }
+			};
+		}
 		whooshes = (await probe('whooshes?.()')) as typeof whooshes;
 	}
 

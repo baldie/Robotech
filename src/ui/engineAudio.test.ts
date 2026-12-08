@@ -610,6 +610,24 @@ describe('the audio probe (#109)', () => {
 			});
 		});
 
+		it("holds the whoosh's own tap apart from the master (#228 review)", async () => {
+			const { ctx, probe, node } = await armed();
+			ctx().currentTime = 3;
+			expect(await probe().holdPeak('whoosh')).toBe(true);
+			expect(await probe().holdPeak('whoosh')).toBe(true);
+			expect(FakeWorkletNode.made).toHaveLength(2);
+			expect(ctx().audioWorklet!.modules).toHaveLength(1);
+			const tap = FakeWorkletNode.made[1]!;
+			// The whoosh bus: the gain built after the ambience's (see 'space ambience').
+			expect(ctx().gains[6]!.connected).toContain(tap);
+			tap.port.onmessage!({ data: { peak: 0.2, sumSquares: 4, frames: 4800, finite: true } });
+			expect(probe().heldPeak('whoosh')).toMatchObject({ peak: 0.2, from: 3, to: 3.1 });
+			// The master's hold is its own.
+			node.port.onmessage!({ data: { peak: 0.5, sumSquares: 1, frames: 480, finite: true } });
+			expect(probe().heldPeak()).toMatchObject({ peak: 0.5 });
+			expect(probe().heldPeak('whoosh')).toMatchObject({ peak: 0.2 });
+		});
+
 		it('arms once, and declines where the browser has no worklets', async () => {
 			const { probe } = await armed();
 			expect(await probe().holdPeak()).toBe(true);

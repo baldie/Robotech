@@ -87,14 +87,16 @@ export interface AudioProbe {
 	 * Starts holding the master bus's peak on the audio thread (#168 review),
 	 * where a busy main thread cannot miss a sample. Resolves false where the
 	 * browser has no AudioWorklet or before the graph exists. Arms once.
+	 * Given 'whoosh' (#228 review), holds that layer's own tap instead, so a
+	 * short whoosh is heard however busy the main thread is.
 	 */
-	holdPeak(): Promise<boolean>;
+	holdPeak(layer?: 'whoosh'): Promise<boolean>;
 	/**
 	 * The bus since holdPeak, as far as the audio thread has reported: its
 	 * peak and RMS, and the span covered (`from`, `to`) and the last kick's
 	 * start (`kickAt`), in context seconds. Null before it is armed.
 	 */
-	heldPeak(): HeldPeak | null;
+	heldPeak(layer?: 'whoosh'): HeldPeak | null;
 	/** How many times the catapult's one-shot has started (#168). */
 	catapults(): number;
 	/** How many whooshes have started (#228), and the gain the last one played at. */
@@ -285,9 +287,10 @@ export function createEngineAudio(
 	/** The catapult's decoded buffer, once it is. */
 	let kick: AudioBuffer | null = null;
 	let kicks = 0;
-	/** The audio check's peak hold (#168 review): armed once, and what it last reported. */
-	let hold: Promise<boolean> | null = null;
-	let held: Omit<HeldPeak, 'kickAt'> | null = null;
+	/** The audio check's peak holds (#168 review), by tap: each armed once, and what it last reported. */
+	let worklet: Promise<void> | null = null;
+	const holds = new Map<'master' | 'whoosh', Promise<boolean>>();
+	const helds = new Map<'master' | 'whoosh', Omit<HeldPeak, 'kickAt'>>();
 	/** When the last kick started, context time. */
 	let kickAt: number | null = null;
 	/** When a kick came before the buffer decoded (context time); null if none waits. */
@@ -538,39 +541,48 @@ export function createEngineAudio(
 		},
 		catapults: () => kicks,
 		whooshes: () => ({ count: whooshes, gain: whooshGain }),
-		holdPeak() {
+		holdPeak(layer) {
 			if (!ctx || !graph || typeof AudioWorkletNode === 'undefined' || !ctx.audioWorklet) {
 				return Promise.resolve(false);
 			}
 			const c = ctx,
-				master = graph.master;
-			hold ??= c.audioWorklet
-				.addModule(URL.createObjectURL(new Blob([PEAK_PROCESSOR], { type: 'text/javascript' })))
-				.then(() => {
-					const node = new AudioWorkletNode(c, 'robotech-peak');
-					held = { peak: 0, rms: 0, finite: true, from: c.currentTime, to: c.currentTime };
-					const from = held.from;
-					node.port.onmessage = ({ data }: MessageEvent<HeldTotals>) => {
-						held = {
-							peak: data.peak,
-							rms: data.frames ? Math.sqrt(data.sumSquares / data.frames) : 0,
-							finite: data.finite,
-							from,
-							to: from + data.frames / c.sampleRate
+				key = layer ?? 'master',
+				tap = graph[key];
+			worklet ??= c.audioWorklet.addModule(
+				URL.createObjectURL(new Blob([PEAK_PROCESSOR], { type: 'text/javascript' }))
+			);
+			const hold =
+				holds.get(key) ??
+				worklet
+					.then(() => {
+						const node = new AudioWorkletNode(c, 'robotech-peak');
+						const from = c.currentTime;
+						helds.set(key, { peak: 0, rms: 0, finite: true, from, to: from });
+						node.port.onmessage = ({ data }: MessageEvent<HeldTotals>) => {
+							helds.set(key, {
+								peak: data.peak,
+								rms: data.frames ? Math.sqrt(data.sumSquares / data.frames) : 0,
+								finite: data.finite,
+								from,
+								to: from + data.frames / c.sampleRate
+							});
 						};
-					};
-					// Pulled through a silent gain: a node that reaches no output is not run.
-					const sink = c.createGain();
-					sink.gain.value = 0;
-					node.connect(sink);
-					sink.connect(c.destination);
-					master.connect(node);
-					return true;
-				})
-				.catch(() => false);
+						// Pulled through a silent gain: a node that reaches no output is not run.
+						const sink = c.createGain();
+						sink.gain.value = 0;
+						node.connect(sink);
+						sink.connect(c.destination);
+						tap.connect(node);
+						return true;
+					})
+					.catch(() => false);
+			holds.set(key, hold);
 			return hold;
 		},
-		heldPeak: () => held && { ...held, kickAt }
+		heldPeak(layer) {
+			const held = helds.get(layer ?? 'master');
+			return held ? { ...held, kickAt } : null;
+		}
 	});
 
 	doc.addEventListener('visibilitychange', () => {
