@@ -262,6 +262,8 @@ export async function createScene(
 		mission,
 		motes,
 		showSpace(on) {
+			// The breach's smoke and sparks are not meshes: they stop with it.
+			mission.breachEffects(on);
 			if (!on && !hidden) {
 				hidden = new Map();
 				for (const mesh of [...carrier.meshes, ...breachMeshes]) {

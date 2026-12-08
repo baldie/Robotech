@@ -13,8 +13,12 @@ import { ARRIVAL, type Arrival, type CeilingBreach } from './arrival';
 
 /** m/s². The city's gravity is normal (Canon.md): plain Earth gravity. */
 export const G = 9.81;
-/** How long the pieces are drawn after the break-through; long gone into the streets by then. */
-export const DEBRIS_SECONDS = 6;
+/**
+ * How long the falling is kept up after the break-through: long enough for the
+ * slowest piece to reach the street, 440 m down (about 9 s). Each piece is
+ * drawn until it gets there (render/arrival), so none vanishes in mid-air.
+ */
+export const DEBRIS_SECONDS = 10;
 const COUNT = 16;
 
 export interface Debris {
@@ -62,7 +66,7 @@ export function debrisAt(piece: Debris, t: number): { position: Vec3; spin: Vec3
 	};
 }
 
-/** Seconds since the fighter broke through the ceiling; null before it, or once the pieces are gone. */
+/** Seconds since the fighter broke through the ceiling; null before it, or once every piece has landed. */
 export function debrisClock(arrival: Arrival): number | null {
 	const t = arrival.ms / 1000 - ARRIVAL.lead / arrival.speed;
 	return t > 0 && t < DEBRIS_SECONDS ? t : null;

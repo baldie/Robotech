@@ -40,6 +40,16 @@ describe('debrisAt', () => {
 		expect(second - first).toBeCloseTo(9.81, 1);
 	});
 
+	it('lands before the clock stops: no plate is hidden in mid-air (#253 review)', () => {
+		for (const p of looseDebris(breach)) {
+			expect(debrisAt(p, DEBRIS_SECONDS).position.y).toBeLessThanOrEqual(0);
+		}
+	});
+
+	it('is still falling a few seconds in: the street is a long way down', () => {
+		expect(looseDebris(breach).every((p) => debrisAt(p, 4).position.y > 0)).toBe(true);
+	});
+
 	it('tumbles', () => {
 		expect(debrisAt(piece, 1).spin).not.toEqual(debrisAt(piece, 0).spin);
 	});

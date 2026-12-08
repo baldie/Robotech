@@ -172,15 +172,19 @@ describe('the arrival in the city (#215)', () => {
 		expect(source).not.toMatch(/^import \{[^}]*\} from '\.\/render\/city\/biome';/m);
 	});
 
-	it('builds the city under the black, then starts the arrival run in it', () => {
+	it('hands the loop to the arrival flow, which builds under the black and enters the city', () => {
 		const loop = source.slice(source.indexOf('runRenderLoop'));
-		expect(loop).toContain('arrivalDue(run)');
-		expect(loop).toContain("createRun(rules, 'arrival', run.craft.speed)");
-		expect(loop).toContain('game.showSpace(false)');
+		expect(loop).toContain('arrivalFlow.frame(run, paused)');
+		expect(source).toContain("createRun(rules, 'arrival', from.craft.speed)");
+		expect(source).toMatch(/enter\([^)]*\) \{[\s\S]*game\.showSpace\(false\)/);
 	});
 
-	it('goes back to space on a replay', () => {
-		const reset = source.slice(source.indexOf('function backToSpace()'));
-		expect(reset).toMatch(/rules = spaceRules;[\s\S]*game\.showSpace\(true\)/);
+	it('a restart leaves the city only through the flow: ?biome=city stays put (#253 review)', () => {
+		const reset = source.slice(source.indexOf('function reset()'));
+		const body = reset.slice(0, reset.indexOf('\n}'));
+		expect(body).toContain('arrivalFlow.reset();');
+		expect(body).not.toContain('spaceRules');
+		const leave = source.slice(source.indexOf('leave(built)'));
+		expect(leave).toMatch(/rules = spaceRules;[\s\S]*game\.showSpace\(true\)/);
 	});
 });

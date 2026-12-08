@@ -9,7 +9,6 @@ import { pickSpawn } from './core/sdf1';
 import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chase';
 import { leanOrientation, stepLean } from './core/camera/roll';
 import {
-	arrivalDue,
 	canReplay,
 	catapultFired,
 	controlHandedOver,
@@ -26,6 +25,7 @@ import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
 import { gearRules, missionRules, pickBiome } from './core/city/pick';
 import { arrivalCamera, arrivalCover, type CeilingBreach } from './core/arrival/arrival';
+import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
 import type { ArrivalCity } from './render/arrival';
 import { createScene } from './render/scene';
@@ -195,9 +195,28 @@ const spaceRules: RunRules = {
 /** The rules the run plays by now: space's, or the city's once it is there. */
 let rules: RunRules = city ? cityRules(city, arrivalCity?.breach ?? null) : spaceRules;
 // The arrival's city (#215): its code is fetched as the craft crosses the
-// breach, and built once the black is down.
-let arrivalModule: typeof import('./render/arrival') | null = null;
-let arrivalFetch: Promise<unknown> | null = null;
+// breach, built once the black is down, and entered (core/arrival/flow).
+const arrivalFlow = createArrivalFlow({
+	load: () => import('./render/arrival'),
+	build: ({ loadArrivalCity }) => loadArrivalCity(game.scene, location.search, cityOptions),
+	enter(built: ArrivalCity, from) {
+		arrivalCity = built;
+		game.showSpace(false);
+		built.show(true);
+		rules = cityRules(built.city, built.breach);
+		camera = null;
+		holdAt = null;
+		accumulator = createAccumulator();
+		return createRun(rules, 'arrival', from.craft.speed);
+	},
+	// A replay after the arrival goes back to space and the deck.
+	leave(built) {
+		rules = spaceRules;
+		built.show(false);
+		game.showSpace(true);
+	},
+	log: (message, error) => console.error(message, error)
+});
 const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,
 	intent: () => input.sampleStep(STEP_MS)
@@ -221,15 +240,9 @@ let discardDelta = true;
 const marker = createTargetMarker(document.body);
 const ending = createEnding(document.body);
 const padReplay = createPadReplay();
-/** A replay after the arrival goes back to space and the deck (#215). */
-function backToSpace() {
-	if (startArriving || rules === spaceRules) return;
-	rules = spaceRules;
-	arrivalCity?.show(false);
-	game.showSpace(true);
-}
 function reset() {
-	backToSpace();
+	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
+	arrivalFlow.reset();
 	run = startArriving ? createRun(rules, 'arrival', 150) : createRun(rules, 'deck');
 	camera = null;
 	holdAt = null;
@@ -329,29 +342,12 @@ engine.runRenderLoop(() => {
 			if (hit) shieldSound.hit(hit.strength);
 		}
 	}
-	if (run.arrives && msSinceEnd(run) !== null) {
-		// Fetched now, built under the black: the doors are the load cover's start.
-		arrivalFetch ??= import('./render/arrival').then(
-			(module) => (arrivalModule = module),
-			(error: unknown) => console.error('The city could not load; the replay stays.', error)
-		);
-		if (arrivalDue(run) && arrivalModule) {
-			if (!arrivalCity) {
-				arrivalCity = arrivalModule.loadArrivalCity(game.scene, location.search, cityOptions);
-				// Half a second of building under the black: not time to fly through.
-				discardDelta = true;
-			} else {
-				game.showSpace(false);
-				arrivalCity.show(true);
-				rules = cityRules(arrivalCity.city, arrivalCity.breach);
-				run = createRun(rules, 'arrival', run.craft.speed);
-				camera = null;
-				holdAt = null;
-				accumulator = createAccumulator();
-				discardDelta = true;
-			}
-		}
-	}
+	// The arrival's city (#215): fetched as the craft crosses, built under the
+	// black, then entered; a failure offers the replay (core/arrival/flow).
+	const handoff = arrivalFlow.frame(run, paused);
+	run = handoff.run;
+	// The build is half a second of main-thread work: not time to fly through.
+	if (handoff.slow) discardDelta = true;
 	const alpha = accumulator.carry / STEP_MS;
 	const pose = interpolatePose(run.craftBefore, run.craft, alpha);
 	shield?.frame(pose.position, dt);
