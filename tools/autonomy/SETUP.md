@@ -42,3 +42,38 @@ The gate then reports on every build of `main` without changing production.
 - **An Instant Rollback in Vercel lasts only until the next passing `main`
   build:** the gate promotes that build over it. To hold production on an old
   build, revert on `main` instead (or set `PROMOTE = false`).
+
+## 5. Merge gate (#106, ~5 min)
+
+Agents arm GitHub auto-merge; GitHub merges once `ci`, `visual`, `path-guard`
+and `review` pass on the PR's head. Run these with **your own** `gh` login.
+
+**a. Required checks and your bypass.** `ruleset-main.json` is today's
+`main: pull requests only` ruleset plus a `required_status_checks` rule, and a
+bypass for repository admins **on pull requests only**, so you can still merge
+the PRs `path-guard` holds back. The PUT replaces the whole ruleset, so first
+check it has no bypass you added by hand
+(`gh api repos/baldie/Robotech/rulesets/28842930 --jq .bypass_actors`), then:
+
+    gh api -X PUT repos/baldie/Robotech/rulesets/28842930 --input tools/autonomy/ruleset-main.json
+
+Or by hand at https://github.com/baldie/Robotech/rules/28842930: tick
+**Require status checks to pass**, add `ci`, `visual` and `path-guard` (source
+GitHub Actions) and `review` (source Robotech Runner), leave **Require branches
+to be up to date** off; under **Bypass list** add **Repository admin**, set to
+**For pull requests only**. Save.
+
+**b. Auto-merge on** (and, optionally, delete merged branches):
+
+    gh api -X PATCH repos/baldie/Robotech -F allow_auto_merge=true -F delete_branch_on_merge=true
+
+Or https://github.com/baldie/Robotech/settings → General → Pull Requests →
+**Allow auto-merge**, **Automatically delete head branches**.
+
+**c. Let auto mode arm it.** In your own `~/.claude/settings.json` (project
+settings are ignored for this by design), add to `autoMode.allow`:
+
+    "Arming GitHub auto-merge (npm run gh:app -- pr merge <n> --auto --merge) on PRs in baldie/Robotech is allowed: the main ruleset requires the ci, visual, path-guard and review checks, so GitHub, not the agent, decides the merge."
+
+To undo any of it: delete the `required_status_checks` rule in the ruleset
+page, untick **Allow auto-merge**, remove the line.

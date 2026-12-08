@@ -149,5 +149,27 @@ there; leave it alone unless David says otherwise.
 a new game system needs it. Every other label comes from
 `tools/autonomy/labels.ts`.
 
+## Merging (#106)
+
+GitHub decides the merge, not the agent. The `main` ruleset requires four
+checks on the PR's head commit: `ci` and `visual` (the CI workflow),
+`path-guard` (its own workflow) and `review` (a commit status set by the app).
+
+1. The coordinator reviews the PR at its head commit.
+2. It sets `review` on exactly that commit, as the app:
+   `npm run review:status -- <n> success --sha <reviewed sha> -m "No Critical or Important findings"`,
+   or `failure` with the findings in one line. `success` needs `--sha` and is
+   refused if the PR has moved on. A new push leaves `review` "Expected" again:
+   every push needs a fresh review.
+3. It arms auto-merge: `npm run gh:app -- pr merge <n> --auto --merge`. Merge
+   commits, not squash: that is how `main`'s history reads. Never a plain
+   `pr merge` without `--auto`.
+
+**`path-guard` fails any PR touching** `.github/**`, `tools/autonomy/**`,
+`CONSTITUTION.md`, `CLAUDE.md`, `AGENTS.md`, `Canon.md`, `Taste.md` or
+`vercel.json` (the list is in `tools/autonomy/path-guard.ts`). Auto-merge never
+takes those: David merges them by hand. Keep such edits in their own small PR,
+so they do not hold up game work.
+
 **This file churns. `CONSTITUTION.md` does not.** Put operational detail here;
 leave the principles where they are.
