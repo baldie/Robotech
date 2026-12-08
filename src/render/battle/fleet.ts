@@ -12,26 +12,95 @@ import { seededRandom } from '../sky/starfield';
 import { normalize, type Vec3 } from '../vec3';
 import { tangents, type ShipSpec } from './plan';
 
-/** `?hulls=flat|a|b`: the old silhouettes, or the lit 3D flagship in one of two paints. */
-export type HullsId = 'flat' | 'a' | 'b';
+/**
+ * `?hulls=`: the old silhouettes (flat), the generated flagship on every ship
+ * in one of two paints (a, b; gen is a, today's look before #212), or David's
+ * downloaded flagship model on the hero ships with the generated hull on the
+ * rest (n in its own paint, ng recoloured to #163's grey-green).
+ */
+export type HullsId = 'flat' | 'a' | 'b' | 'gen' | 'n' | 'ng';
+
+/** Which model the hero ships, the nearest and largest, are drawn from. */
+export type HeroHull = 'generated' | 'nupetiet';
 
 export interface HullsLook {
 	readonly id: HullsId;
 	readonly name: string;
 	/** Draws the 3D model; false keeps the flat silhouettes. */
 	readonly model: boolean;
-	/** Multiplies the hull's base colour: the paint candidates. */
+	/** Multiplies the generated hull's base colour: the paint candidates. */
 	readonly tint: Vec3;
+	/** The hero ships' model: the generated flagship, or the downloaded one (#212). */
+	readonly heroes: HeroHull;
+	/**
+	 * Recolours the downloaded model: its map's brightness times this colour,
+	 * whose luminance is 1. Null draws the paint as its author made it.
+	 */
+	readonly heroPaint: Vec3 | null;
 }
 
+/**
+ * #163's grey-green as a recolour: the generated hull's mean base colour
+ * (sRGB 96, 106, 89), linearised and divided by its luminance, so the
+ * downloaded hull keeps its own light and dark and takes this hue.
+ */
+export const GREY_GREEN_PAINT: Vec3 = [0.866, 1.066, 0.74];
+
+const GREY_GREEN: Vec3 = [1, 1, 1];
+
 export const HULLS: Readonly<Record<HullsId, HullsLook>> = {
-	flat: { id: 'flat', name: 'Flat silhouettes (before #155)', model: false, tint: [1, 1, 1] },
-	a: { id: 'a', name: 'Lit 3D, grey-green', model: true, tint: [1, 1, 1] },
-	b: { id: 'b', name: 'Lit 3D, dark gunmetal', model: true, tint: [0.62, 0.66, 0.74] }
+	flat: {
+		id: 'flat',
+		name: 'Flat silhouettes (before #155)',
+		model: false,
+		tint: [1, 1, 1],
+		heroes: 'generated',
+		heroPaint: null
+	},
+	a: {
+		id: 'a',
+		name: 'Lit 3D, grey-green',
+		model: true,
+		tint: GREY_GREEN,
+		heroes: 'generated',
+		heroPaint: null
+	},
+	b: {
+		id: 'b',
+		name: 'Lit 3D, dark gunmetal',
+		model: true,
+		tint: [0.62, 0.66, 0.74],
+		heroes: 'generated',
+		heroPaint: null
+	},
+	gen: {
+		id: 'gen',
+		name: 'Generated hull on every ship (before #212)',
+		model: true,
+		tint: GREY_GREEN,
+		heroes: 'generated',
+		heroPaint: null
+	},
+	n: {
+		id: 'n',
+		name: 'Downloaded flagship for the heroes, its own paint',
+		model: true,
+		tint: GREY_GREEN,
+		heroes: 'nupetiet',
+		heroPaint: null
+	},
+	ng: {
+		id: 'ng',
+		name: 'Downloaded flagship for the heroes, grey-green',
+		model: true,
+		tint: GREY_GREEN,
+		heroes: 'nupetiet',
+		heroPaint: GREY_GREEN_PAINT
+	}
 };
 
-/** The guess that ships until David answers the card (#155). */
-export const DEFAULT_HULLS: HullsId = 'a';
+/** The guess that ships until David answers the card (#212); #163 chose a, which gen keeps. */
+export const DEFAULT_HULLS: HullsId = 'n';
 
 /** Reads `hulls=` from a URL query string; unknown or missing values fall back to the default. */
 export function pickHulls(search: string): HullsLook {

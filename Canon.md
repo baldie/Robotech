@@ -211,19 +211,36 @@ What the battle backdrop (#60, #126; `src/render/battle/`) depicts.
   game's grey-green is a taste guess from the database capture above.
   [unverified]
 
-The game's backdrop warships (#155) are an **original model** in the
-Zentraedi idiom, built at the flagship's 4,024 m by `tools/flagship/` (no
-drawing or third-party model was copied): a long organic hull with a split
-prow, a ventral keel, a dorsal command tower, swept fins and an engine
-cluster, painted grey-green with amber window rows and blue strip lights. It
-is about 4,024 × 570 × 710 m, a little deeper than the canon ship. It stands
-for the fleet as a whole, so the smaller, more distant ships are the same
-hull drawn smaller. `?hulls=flat` keeps the flat silhouettes of no one class
-that came before it. Nothing the player sees names them. A 2.3 km destroyer
-spans 26 degrees from about 5 km off; the hero hulls (24-38 degrees) read as
-the 4 km flagship 7-12 km away. Every ship in the battle is this one hull,
-so call them Zentraedi warships, not any one named ship: no ship there is
-Breetai's. Never use a Macross-only name in player-facing text.
+The game's backdrop warships use two models (#212).
+
+- **The large ships, the heroes,** use a **third-party model of the
+  flagship class**: cardo2014's "Nupetitet Vergnitz" from Sketchfab
+  (CC-BY-NC-SA-4.0, `CREDITS.md`), which David chose. The game scales it to the
+  canon 4,024 m. Its proportions are its author's: about 4,024 × 303 × 505 m,
+  half the canon width and about a quarter lower. It keeps the author's paint, a
+  blue-grey upper hull over an olive-grey lower one with amber lights, unless
+  `?hulls=ng` recolours it grey-green. That paint is a texture projected from a
+  side-view photograph, not a sourced colour.
+- **The smaller, more distant ships** use an **original model** in the
+  Zentraedi idiom, built at the flagship's 4,024 m by `tools/flagship/` (no
+  drawing or third-party model was copied). It has a long organic hull with a
+  split prow, a ventral keel, a dorsal command tower, swept fins and an engine
+  cluster, painted grey-green with amber window rows and blue strip lights. It
+  is about 4,024 × 570 × 710 m, a little deeper than the canon ship. Before #212
+  it drew every ship, and `?hulls=gen` (or `a`) still does.
+
+`?hulls=flat` keeps the flat silhouettes of no one class that came before
+both. Nothing the player sees names them. The battle is drawn on a
+camera-relative shell, so a ship's size there is its angle on screen, not
+metres. The smaller ships keep the angles they had before #212. A 2.3 km
+destroyer (above) spans 26 degrees from about 5 km off, and the hero hulls
+(24-38 degrees) read as the 4 km flagship 7-12 km away. The smaller ships'
+hull is not the destroyer's shape, which is triangular with side sponsons, so
+they read as distant warships of no named class. Call them all Zentraedi
+warships, not any one named ship: no ship there is Breetai's. Never use a
+Macross-only name in player-facing text. The licence's required credit in
+`credits.txt` quotes the author's title, "Nupetitet Vergnitz", verbatim. That
+is attribution, not naming a ship in the game.
 
 ### Missiles in the battle
 

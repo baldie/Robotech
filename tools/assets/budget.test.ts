@@ -2,9 +2,9 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import type { VariantConfig } from './config';
+import type { VariantConfig, VariantName } from './config';
 import type { ManifestEntry } from './manifest';
-import { SLICE_BUDGET_BYTES, checkBudget } from './run';
+import { SLICE_BUDGET_BYTES, checkBudget, checkLiteSizes } from './run';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
 
@@ -20,7 +20,7 @@ const settings: VariantConfig = {
 	textureCompress: 'webp'
 };
 
-function entry(id: string, variant: 'slice' | 'rig', bytes: number): ManifestEntry {
+function entry(id: string, variant: VariantName, bytes: number): ManifestEntry {
 	return {
 		id,
 		variant,
@@ -59,6 +59,11 @@ describe('checkBudget', () => {
 
 	it('ignores rig variants, which do not ship with the slice', () => {
 		const entries = [entry('a', 'slice', 1_000), entry('a', 'rig', 50_000_000)];
+		expect(checkBudget(entries, 10_000_000)).toEqual([]);
+	});
+
+	it('ignores lite variants, which a low-power device loads instead of the slice (#212)', () => {
+		const entries = [entry('a', 'slice', 9_000_000), entry('a', 'lite', 2_000_000)];
 		expect(checkBudget(entries, 10_000_000)).toEqual([]);
 	});
 
@@ -112,7 +117,7 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 	});
 
 	it('the manifest weighs what the docblock says', () => {
-		expect(size('public/assets/manifest.json')).toBe(6_242);
+		expect(size('public/assets/manifest.json')).toBe(7_576);
 	});
 
 	it('the arithmetic in the docblock adds up, from the real slice', () => {
@@ -144,7 +149,39 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 		const { MODELS } = await import('./config');
 		const draco = MODELS.filter((m) => m.variants.slice?.compress === 'draco').map((m) => m.id);
 		const meshoptSlices = MODELS.filter((m) => m.variants.slice?.compress === 'meshopt');
-		expect(draco).toEqual(['vermillion', 'sdf1', 'flagship']);
+		expect(draco).toEqual(['vermillion', 'sdf1', 'flagship', 'nupetiet']);
 		expect(meshoptSlices).toEqual([]);
+	});
+});
+
+/**
+ * #213 review: a low-power device loads a model's `lite` instead of its
+ * slice, and the budget leaves `lite` out on the strength of it being the
+ * lighter of the two. Nothing held that; this does.
+ */
+describe('checkLiteSizes', () => {
+	it('passes a lite no heavier than its slice', () => {
+		const entries = [entry('a', 'slice', 1_000), entry('a', 'lite', 1_000)];
+		expect(checkLiteSizes(entries)).toEqual([]);
+	});
+
+	it('fails a lite heavier than its slice, naming both sizes', () => {
+		const findings = checkLiteSizes([entry('a', 'slice', 1_000), entry('a', 'lite', 1_001)]);
+		expect(findings).toHaveLength(1);
+		expect(findings[0]!.severity).toBe('fail');
+		expect(findings[0]!.detail).toContain('a/lite 1001');
+		expect(findings[0]!.detail).toContain('1000');
+	});
+
+	it('fails a lite with no slice to stand in for', () => {
+		expect(checkLiteSizes([entry('b', 'lite', 10)])).toHaveLength(1);
+	});
+
+	it('holds for the committed manifest', () => {
+		const entries = JSON.parse(
+			readFileSync(join(REPO_ROOT, 'public/assets/manifest.json'), 'utf8')
+		) as ManifestEntry[];
+		expect(entries.some((e) => e.variant === 'lite')).toBe(true);
+		expect(checkLiteSizes(entries)).toEqual([]);
 	});
 });

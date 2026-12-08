@@ -1,4 +1,9 @@
-export type VariantName = 'slice' | 'rig';
+/**
+ * `slice` is what the game loads; `rig` keeps the hero's skeleton for later
+ * work; `lite` is a model's low-power form (#212), which a low-power device
+ * loads instead of its slice, never as well.
+ */
+export type VariantName = 'slice' | 'rig' | 'lite';
 
 export type MapKind = 'baseColor' | 'normal' | 'metallicRoughness' | 'emissive' | 'occlusion';
 
@@ -32,6 +37,13 @@ export interface VariantConfig {
 	 * way a blended one can (#169). A name the model does not have fails the run.
 	 */
 	mask?: Record<string, number>;
+	/**
+	 * Materials, by name, whose metallic factor is set to the given value (#212):
+	 * for a model that leaves it at glTF's default of 1 with no map under it, which
+	 * draws a painted hull as a black mirror of empty space. A name the model does
+	 * not have fails the run.
+	 */
+	metallic?: Record<string, number>;
 	/** Merge primitives that share a material. */
 	join: boolean;
 	/** Bake the skeleton's rest pose into the mesh and drop the skin. */
@@ -205,6 +217,52 @@ export const MODELS: ModelConfig[] = [
 				join: false,
 				bakePose: false,
 				// 16 bits put the 4 km hull on a 6 cm grid; 14 would be 25 cm.
+				compress: 'draco',
+				positionBits: 16,
+				textureCompress: 'webp'
+			}
+		}
+	},
+	{
+		// The battle's large Zentraedi warships (#212): David's download, "Nupetitet
+		// Vergnitz" by cardo2014, CC-BY-NC-SA-4.0 (CREDITS.md). The heroes use it
+		// at the flagship's 4,024 m (Canon.md, Zentraedi warships); the generated
+		// flagship above stays for the smaller ships. Bow -Z in the source, the
+		// open jaws; src/render/battle/hulls.ts turns it to the fleet's bow +X.
+		id: 'nupetiet',
+		source: 'assets/source/Nupetitet/scene.gltf',
+		realWorldLength: 4024,
+		longestAxis: 'z',
+		variants: {
+			slice: {
+				// About 79k triangles over five meshes and one material. Kept whole:
+				// it is the hero, the nearest hull in the sky.
+				targetTriangles: null,
+				maxTriangles: 85_000,
+				pivot: 'centre',
+				// The one map is 512 x 256 already.
+				maxTextureSize: 1024,
+				keepMaps: ['baseColor'],
+				// The material sets a roughness and no metallic, so glTF's default of
+				// 1 made it a mirror of the black sky: the hull drew near black.
+				metallic: { neptunian: 0 },
+				join: false,
+				bakePose: false,
+				// 16 bits: the 4 km hull on a 6 cm grid, as for the flagship.
+				compress: 'draco',
+				positionBits: 16,
+				textureCompress: 'webp'
+			},
+			lite: {
+				// The low-power form: what a phone loads instead of the slice.
+				targetTriangles: 12_000,
+				maxTriangles: 20_000,
+				pivot: 'centre',
+				maxTextureSize: 256,
+				keepMaps: ['baseColor'],
+				metallic: { neptunian: 0 },
+				join: false,
+				bakePose: false,
 				compress: 'draco',
 				positionBits: 16,
 				textureCompress: 'webp'

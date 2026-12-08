@@ -17,12 +17,26 @@ export const CARRIER_MODEL = 'sdf1';
 export const GAME_MODELS: readonly string[] = [CRAFTS[PLAYER_CRAFT].model, CARRIER_MODEL];
 /** The backdrop battle's Zentraedi flagship (#155), loaded by src/render/battle. */
 export const FLEET_MODEL = 'flagship';
+/** The battle's hero warships (#212): David's download, at the flagship's canon length. */
+export const HERO_FLEET_MODEL = 'nupetiet';
 export const GAME_VARIANT = 'slice';
+/** What a low-power device loads instead of a model's slice, where the model has one (#212). */
+export const LOW_POWER_VARIANT = 'lite';
 /** Everything a player's browser can load: the scene's models, every craft's and the fleet's. */
 export const LOADED_MODELS: readonly string[] = [
-	...new Set([...GAME_MODELS, ...Object.values(CRAFTS).map((craft) => craft.model), FLEET_MODEL])
+	...new Set([
+		...GAME_MODELS,
+		...Object.values(CRAFTS).map((craft) => craft.model),
+		FLEET_MODEL,
+		HERO_FLEET_MODEL
+	])
 ];
 
 export function modelRoot(id: string): string {
-	return `/assets/${id}/${GAME_VARIANT}/`;
+	return variantRoot(id, GAME_VARIANT);
+}
+
+/** A model's folder for a named variant, such as its low-power form. */
+export function variantRoot(id: string, variant: string): string {
+	return `/assets/${id}/${variant}/`;
 }

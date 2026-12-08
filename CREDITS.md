@@ -2,7 +2,8 @@
 
 Third-party work used in this game, with the attribution its licence requires.
 The 3D models here are **CC Attribution (CC-BY)**: free to use, author must be
-credited.
+credited. One, the large Zentraedi warships, is **CC-BY-NC-SA**: credited, never
+used commercially, and changed copies shared under the same licence.
 
 This file ships with the game: the build emits it as `credits.txt` and
 `index.html` links to it, so it is one click from the game. That is enforced -
@@ -16,8 +17,8 @@ uncredited CC-BY asset is a licence breach, and the breach is silent.
 
 ## 3D models
 
-CC-BY-4.0 requires the credit be reproduced wherever the work is shared.
-These are the attribution lines the authors supplied, verbatim.
+CC-BY-4.0 and CC-BY-NC-SA-4.0 require the credit be reproduced wherever the
+work is shared. These are the attribution lines the authors supplied, verbatim.
 
 ### Veritech fighter (hero)
 
@@ -43,7 +44,22 @@ These are the attribution lines the authors supplied, verbatim.
 
 > This work is based on "Meltrand Queadluun-Rau Power Armor" (https://sketchfab.com/3d-models/meltrand-queadluun-rau-power-armor-36d551e360524dfa948a681c338673cf) by buritai (https://sketchfab.com/elvio.fernandez) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
-### Zentraedi warships (battle backdrop)
+### Zentraedi flagship (battle backdrop, the large ships)
+
+`assets/source/Nupetitet` — CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+> This work is based on "Nupetitet Vergnitz" (https://sketchfab.com/3d-models/nupetitet-vergnitz-454823480c074facbda86615cad3dc06) by cardo2014 (https://sketchfab.com/cardo2014) licensed under CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+The game ships a **modified version** of it, in `public/assets/nupetiet/`
+(#212): rescaled to 4,024 m, recentred, its material made non-metallic, its
+texture re-encoded as WebP, its geometry compressed, and in the low-power copy
+(`lite`) decimated to about 12,000 triangles with a smaller texture. In the
+game it is turned, merged into one mesh and can be recoloured. That modified
+version is shared under the same licence, CC-BY-NC-SA-4.0 (ShareAlike). The
+NonCommercial term fits this project, which is permanently non-commercial
+(`CONSTITUTION.md` §1).
+
+### Zentraedi warships (battle backdrop, the smaller ships)
 
 `assets/source/flagship` — made for this project
 
@@ -80,8 +96,8 @@ and licence belong in the table above.
 
 ## A note on the underlying designs
 
-The Veritech, the SDF-1 and the Queadluun-Rau are designs owned by Harmony
-Gold, Big West and Studio Nue. The CC-BY licences above are granted by the
-people who modelled them and cover their meshes only — they do not and cannot
+The Veritech, the SDF-1, the Queadluun-Rau and the Zentraedi flagship are
+designs owned by Harmony Gold, Big West and Studio Nue. The CC licences above
+are granted by the people who modelled them and cover their meshes only — they do not and cannot
 grant rights to the designs themselves. This project is non-commercial for
 exactly that reason. See `Decisions/0003-hosting-and-domain.md`.

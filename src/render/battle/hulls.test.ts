@@ -11,15 +11,19 @@ import type { LoadAssetContainerOptions } from '@babylonjs/core/Loading/sceneLoa
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BACKDROP_GROUP } from '../groups';
 import { HULLS } from './fleet';
-import { buildFleet, FleetPlugin, LOD_NAMES, prepareTemplates } from './hulls';
+import { buildFleet, FleetPlugin, LOD_NAMES, prepareHero, prepareTemplates } from './hulls';
 import { HULL_FAR, HULL_NEAR } from './index';
 import { generateBattle, LOOKS } from './plan';
 
 const importer = vi.hoisted(() => ({
 	/** Stands in for the flagship's container load; an empty file when unset. */
 	result: null as null | (() => Promise<AssetContainer>),
+	/** Stands in for the downloaded hero model's load (#212); an empty file when unset. */
+	hero: null as null | (() => Promise<AssetContainer>),
 	/** The options the battle loaded the flagship with. */
-	options: null as null | LoadAssetContainerOptions
+	options: null as null | LoadAssetContainerOptions,
+	/** Every url loaded, in order. */
+	urls: [] as string[]
 }));
 vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 	...(await original<object>()),
@@ -28,9 +32,36 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 		scene: Scene,
 		options: LoadAssetContainerOptions
 	) => {
+		importer.urls.push(url);
+		if (url.includes('/nupetiet/')) {
+			if (importer.hero) return importer.hero();
+			return inContainer(scene, [new Mesh(url, scene)]);
+		}
 		importer.options = options;
-		if (importer.result) return importer.result();
-		return inContainer(scene, [new Mesh(url, scene)]);
+		if (!importer.result) return inContainer(scene, [new Mesh(url, scene)]);
+		const container = await importer.result();
+		// Run the battle's onParsed on the flagship's node list, as the glTF
+		// loader would, and drop the level whose mesh it removed (#213 review).
+		const onParsed = (options?.pluginOptions as { gltf?: { onParsed?: (d: unknown) => void } })
+			?.gltf?.onParsed;
+		if (onParsed) {
+			const json = {
+				nodes: [
+					{ name: 'flagship lod0', mesh: 0 as number | undefined },
+					{ name: 'flagship lod1', mesh: 1 as number | undefined }
+				],
+				materials: [{ normalTexture: {} }]
+			};
+			onParsed({ json });
+			for (const node of json.nodes) {
+				if (node.mesh !== undefined) continue;
+				const dropped = container.meshes.find((m) => m.name === node.name);
+				if (!dropped) continue;
+				container.meshes.splice(container.meshes.indexOf(dropped), 1);
+				dropped.dispose();
+			}
+		}
+		return container;
 	}
 }));
 
@@ -66,7 +97,9 @@ beforeEach(() => {
 });
 afterEach(() => {
 	importer.result = null;
+	importer.hero = null;
 	importer.options = null;
+	importer.urls = [];
 	scene.dispose();
 	engine.dispose();
 });
@@ -83,6 +116,25 @@ function fakeFlagship(): Mesh[] {
 		return box;
 	});
 	return [root, ...lods];
+}
+
+/**
+ * Stands in for the downloaded hero model (#212): a root and three parts under
+ * it, its length along the loaded file's Z, one shared material.
+ */
+function fakeHero(): Mesh[] {
+	const root = new Mesh('__root__', scene);
+	const material = new PBRMaterial('neptunian', scene);
+	// The first part, at the bow (glTF and loaded -Z), is the tallest: the jaws.
+	const parts = [-1341, 0, 1341].map((z, i) => {
+		const height = i === 0 ? 500 : 340;
+		const box = CreateBox(`Circle.00${i}_neptunian_0`, { width: 300, height, depth: 1341 }, scene);
+		box.position.z = z;
+		box.parent = root;
+		box.material = material;
+		return box;
+	});
+	return [root, ...parts];
 }
 
 const options = {
@@ -119,6 +171,41 @@ describe('prepareTemplates', () => {
 	it('gives up on a file without them, disposing what it loaded', () => {
 		const stray = new Mesh('/assets/flagship/slice/scene.gltf', scene);
 		expect(prepareTemplates([stray])).toBeNull();
+		expect(stray.isDisposed()).toBe(true);
+	});
+});
+
+describe('prepareHero', () => {
+	it('merges the model into one hidden template, bow turned to +X, and drops the rest (#212)', () => {
+		const meshes = fakeHero();
+		const hero = prepareHero(meshes)!;
+		expect(hero.name).toBe('battle hero');
+		expect(hero.parent).toBeNull();
+		expect(hero.isEnabled()).toBe(false);
+		expect(hero.renderingGroupId).toBe(BACKDROP_GROUP);
+		expect(hero.material).toBeInstanceOf(PBRMaterial);
+		const extent = hero.getBoundingInfo().boundingBox.extendSize;
+		// Its length, 4,023 m, now lies along the fleet's bow axis.
+		expect(extent.x * 2).toBeCloseTo(4023, 0);
+		expect(extent.y * 2).toBeCloseTo(500, 0);
+		expect(extent.z * 2).toBeCloseTo(300, 0);
+		for (const m of meshes) expect(m.isDisposed()).toBe(true);
+	});
+
+	it('puts the bow, the loaded file’s -Z end, at +X (#213 review)', () => {
+		const hero = prepareHero(fakeHero())!;
+		const positions = hero.getVerticesData('position')!;
+		const jaws: number[] = [];
+		for (let i = 0; i < positions.length; i += 3) {
+			if (Math.abs(positions[i + 1]!) > 200) jaws.push(positions[i]!);
+		}
+		expect(jaws.length).toBeGreaterThan(0);
+		for (const x of jaws) expect(x).toBeGreaterThan(600);
+	});
+
+	it('gives up on a file without geometry, disposing what it loaded', () => {
+		const stray = new Mesh('/assets/nupetiet/slice/scene.gltf', scene);
+		expect(prepareHero([stray])).toBeNull();
 		expect(stray.isDisposed()).toBe(true);
 	});
 });
@@ -160,6 +247,44 @@ describe('buildFleet', () => {
 		const ships = buildFleet(plan, prepareTemplates([root!, light!])!, options);
 		expect(ships).toHaveLength(plan.ships.length);
 		for (const ship of ships) expect(ship.geometry).toBe(light!.geometry);
+	});
+
+	it('draws the heroes from the downloaded model and the rest from the light hull (#212)', () => {
+		const plan = generateBattle(LOOKS.d);
+		const { full, light } = prepareTemplates(fakeFlagship())!;
+		const hero = prepareHero(fakeHero())!;
+		const ships = buildFleet(plan, { full, light, hero }, { ...options, look: HULLS.n });
+		expect(plan.ships.some((s) => s.hero)).toBe(true);
+		for (const [i, ship] of ships.entries()) {
+			const isHero = plan.ships[i]!.hero === true;
+			expect(ship.geometry).toBe((isHero ? hero : light).geometry);
+			const plugin = ship.material!.pluginManager!.getPlugin<FleetPlugin>('FleetSlice')!;
+			// Its own paint: no recolour.
+			expect(plugin.paint[3]).toBe(0);
+			if (isHero) expect(ship.material!.name).toMatch(/hero/);
+		}
+		// Nothing is drawn from the full generated hull, so it is freed.
+		expect(full!.isDisposed()).toBe(true);
+		expect(() => scene.render()).not.toThrow();
+	});
+
+	it('recolours the heroes to the grey-green of #163 for ?hulls=ng', () => {
+		const plan = generateBattle(LOOKS.c);
+		const { full, light } = prepareTemplates(fakeFlagship())!;
+		const hero = prepareHero(fakeHero())!;
+		const ships = buildFleet(plan, { full, light, hero }, { ...options, look: HULLS.ng });
+		const heroShip = ships[plan.ships.findIndex((s) => s.hero)]!;
+		const plugin = heroShip.material!.pluginManager!.getPlugin<FleetPlugin>('FleetSlice')!;
+		expect(plugin.paint).toEqual([...HULLS.ng.heroPaint!, 1]);
+		expect(() => scene.render()).not.toThrow();
+	});
+
+	it('falls back to the generated hull for the heroes when the downloaded one is missing', () => {
+		const plan = generateBattle(LOOKS.c);
+		const { full, light } = prepareTemplates(fakeFlagship())!;
+		const ships = buildFleet(plan, { full, light, hero: null }, { ...options, look: HULLS.n });
+		const i = plan.ships.findIndex((s) => s.hero);
+		expect(ships[i]!.geometry).toBe(full!.geometry);
 	});
 
 	it('takes the paint candidate as a tint', () => {
@@ -267,6 +392,103 @@ describe('loadBattle', () => {
 		expect(
 			(importer.options?.pluginOptions as { gltf?: { onParsed?: unknown } })?.gltf?.onParsed
 		).toBeUndefined();
+	});
+
+	it('loads the downloaded model for the heroes, and never decodes the full generated hull (#212)', async () => {
+		importer.result = async () => inContainer(scene, fakeFlagship());
+		importer.hero = async () => inContainer(scene, fakeHero());
+		const { loadBattle } = await import('./index');
+		const plan = generateBattle(LOOKS.c);
+		expect(await loadBattle(scene, LOOKS.c, { hulls: HULLS.n }).hulls).toBe(true);
+		expect(importer.urls).toContain('/assets/nupetiet/slice/scene.gltf');
+		const heroes = shipsIn(scene).filter((m) => m.geometry && m.material?.name.includes('hero'));
+		expect(heroes).toHaveLength(plan.ships.filter((s) => s.hero).length);
+		const onParsed = (
+			importer.options?.pluginOptions as { gltf?: { onParsed?: (d: unknown) => void } }
+		)?.gltf?.onParsed;
+		const json = {
+			nodes: [
+				{ name: 'flagship lod0', mesh: 0 },
+				{ name: 'flagship lod1', mesh: 1 }
+			],
+			materials: [{ normalTexture: { index: 1 } }]
+		};
+		onParsed!({ json });
+		expect(json.nodes[0]).not.toHaveProperty('mesh');
+		// On a desktop the light hull keeps its relief.
+		expect(json.materials[0]).toHaveProperty('normalTexture');
+		expect(scene.meshes.some((m) => m.name.startsWith('Circle'))).toBe(false);
+	});
+
+	it('loads the low-power form of the downloaded model on a low-power device', async () => {
+		importer.result = async () => inContainer(scene, fakeFlagship());
+		importer.hero = async () => inContainer(scene, fakeHero());
+		const { loadBattle } = await import('./index');
+		expect(await loadBattle(scene, LOOKS.c, { hulls: HULLS.n, lowPower: true }).hulls).toBe(true);
+		expect(importer.urls).toContain('/assets/nupetiet/lite/scene.gltf');
+		expect(importer.urls).not.toContain('/assets/nupetiet/slice/scene.gltf');
+	});
+
+	it('falls back to the light hull for the heroes when the downloaded model fails, by design', async () => {
+		// The full flagship is never decoded when the downloaded model is wanted,
+		// so the loads run side by side; the price is a light-hull fallback.
+		importer.result = async () => inContainer(scene, fakeFlagship());
+		importer.hero = () => Promise.reject(new Error('404'));
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { loadBattle } = await import('./index');
+		const plan = generateBattle(LOOKS.c);
+		expect(await loadBattle(scene, LOOKS.c, { hulls: HULLS.n }).hulls).toBe(true);
+		const ships = shipsIn(scene) as Mesh[];
+		expect(ships).toHaveLength(plan.ships.length);
+		const light = scene.getMeshByName('battle flagship lod1') as Mesh;
+		for (const ship of ships) expect(ship.geometry).toBe(light.geometry);
+		expect(scene.getMeshByName('battle flagship lod0')).toBeNull();
+		expect(warn).toHaveBeenCalled();
+		warn.mockRestore();
+	});
+
+	it('does not let a stalled hero request hold the fleet, and frees it if it lands late (#213 review)', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+		try {
+			importer.result = async () => inContainer(scene, fakeFlagship());
+			let land: (c: AssetContainer) => void = () => {};
+			importer.hero = () => new Promise((resolve) => (land = resolve));
+			const { loadBattle, HERO_WAIT_MS } = await import('./index');
+			const plan = generateBattle(LOOKS.c);
+			let done: boolean | null = null;
+			void loadBattle(scene, LOOKS.c, { hulls: HULLS.n }).hulls.then((v) => (done = v));
+			await vi.advanceTimersByTimeAsync(HERO_WAIT_MS - 100);
+			expect(done).toBeNull();
+			await vi.advanceTimersByTimeAsync(200);
+			expect(done).toBe(true);
+			expect(shipsIn(scene)).toHaveLength(plan.ships.length);
+			land(inContainer(scene, fakeHero()));
+			await vi.advanceTimersByTimeAsync(0);
+			const late = scene.meshes.filter((m) => m.name === 'battle hero' && !m.isDisposed());
+			expect(late).toHaveLength(0);
+			expect(scene.meshes.some((m) => m.name.startsWith('Circle'))).toBe(false);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it('frees the hero model when the flagship load fails (#213 review)', async () => {
+		importer.result = () => Promise.reject(new Error('flagship 404'));
+		importer.hero = async () => inContainer(scene, fakeHero());
+		const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+		const { loadBattle } = await import('./index');
+		expect(await loadBattle(scene, LOOKS.c, { hulls: HULLS.n }).hulls).toBe(false);
+		await new Promise((r) => setTimeout(r, 0));
+		expect(scene.meshes.filter((m) => m.name === 'battle hero' && !m.isDisposed())).toHaveLength(0);
+		expect(scene.meshes.some((m) => m.name.startsWith('Circle'))).toBe(false);
+		warn.mockRestore();
+	});
+
+	it('never fetches the downloaded model for a battle without heroes', async () => {
+		importer.result = async () => inContainer(scene, fakeFlagship());
+		const { loadBattle } = await import('./index');
+		expect(await loadBattle(scene, LOOKS.a, { hulls: HULLS.n }).hulls).toBe(true);
+		expect(importer.urls.some((u) => u.includes('nupetiet'))).toBe(false);
 	});
 
 	it('builds flat hulls without loading anything for ?hulls=flat', async () => {

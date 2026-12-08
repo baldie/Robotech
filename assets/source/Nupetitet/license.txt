@@ -1,0 +1,11 @@
+Model Information:
+* title:	Nupetitet Vergnitz
+* source:	https://sketchfab.com/3d-models/nupetitet-vergnitz-454823480c074facbda86615cad3dc06
+* author:	cardo2014 (https://sketchfab.com/cardo2014)
+
+Model License:
+* license type:	CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)
+* requirements:	Author must be credited. No commercial use. Modified versions must have the same license.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Nupetitet Vergnitz" (https://sketchfab.com/3d-models/nupetitet-vergnitz-454823480c074facbda86615cad3dc06) by cardo2014 (https://sketchfab.com/cardo2014) licensed under CC-BY-NC-SA-4.0 (http://creativecommons.org/licenses/by-nc-sa/4.0/)
