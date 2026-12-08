@@ -9,13 +9,21 @@ import {
 	createShield,
 	defaultShieldTuning,
 	hitStrength,
+	knockNose,
 	pickShield,
+	shieldFraction,
 	shieldLook,
+	strikeShield,
 	touchShield,
 	type ShieldState
 } from './shield';
+import { dot, rotateVector } from '../math';
 
-const tuning = defaultShieldTuning;
+/**
+ * The #190 look tests run on a shield that never drains, so they keep testing
+ * the look alone; the drain has its own tests below.
+ */
+const tuning = { ...defaultShieldTuning, capacity: 1e9 };
 const hard: Contact = {
 	point: { x: 0, y: 0, z: 107 },
 	normal: { x: 0, y: 0, z: -1 },
@@ -167,6 +175,130 @@ describe('the graze shield (#190)', () => {
 		for (let i = 1; i < hits.length; i++)
 			expect(hits[i]! - hits[i - 1]!).toBeGreaterThanOrEqual(250 - 1e-6);
 		expect(dimmest).toBeGreaterThan(0);
+	});
+});
+
+const health = defaultShieldTuning;
+const away = { x: 0, y: 0, z: 1 };
+
+/** `n` hits of one each, `gap` ms apart from t = 0; returns the shield and every hit. */
+function pelt(n: number, gap = 500, shield = createShield()) {
+	const hits = [];
+	for (let i = 0; i < n; i++) {
+		const struck = strikeShield(
+			shield,
+			{ strength: 1, direction: away, damage: 1 },
+			i * gap,
+			health
+		);
+		shield = struck.shield;
+		hits.push(struck.hit);
+	}
+	return { shield, hits, last: (n - 1) * gap };
+}
+
+describe('the shield as the player’s health (#227, #235 verdict B)', () => {
+	it('starts full, and empties in five hits', () => {
+		expect(health.capacity).toBe(5);
+		expect(shieldFraction(createShield(), 0, health)).toBe(1);
+		const { shield, hits, last } = pelt(5);
+		expect(shieldFraction(shield, last, health)).toBe(0);
+		// Every one of those five landed on a shield that was still up.
+		expect(hits.every((hit) => !hit.down)).toBe(true);
+	});
+
+	it('lands the sixth hit hard: the shield is down', () => {
+		const { hits } = pelt(6);
+		expect(hits[5]!.down).toBe(true);
+	});
+
+	it('drains a graze by how hard it hits: a glancing scrape costs less than a head-on hit', () => {
+		const soft = touchShield(createShield(), glancing, 0, health).shield;
+		const loud = touchShield(createShield(), hard, 0, health).shield;
+		expect(shieldFraction(soft, 0, health)).toBeGreaterThan(shieldFraction(loud, 0, health));
+		expect(shieldFraction(loud, 0, health)).toBeCloseTo(1 - 1 / health.capacity, 9);
+	});
+
+	it('holds while hits keep coming, then refills about 3 s after the last', () => {
+		expect(health.regenDelayMs).toBe(3000);
+		const { shield, last } = pelt(3);
+		const after = shieldFraction(shield, last, health);
+		expect(shieldFraction(shield, last + health.regenDelayMs, health)).toBe(after);
+		expect(shieldFraction(shield, last + health.regenDelayMs + 200, health)).toBeGreaterThan(after);
+		expect(shieldFraction(shield, last + health.regenDelayMs + health.regenMs, health)).toBe(1);
+	});
+
+	it('comes back up from empty, and a hit after that is soft again', () => {
+		const { shield, last } = pelt(5);
+		const back = last + health.regenDelayMs + health.regenMs;
+		expect(shieldFraction(shield, back, health)).toBe(1);
+		const struck = strikeShield(shield, { strength: 1, direction: away, damage: 1 }, back, health);
+		expect(struck.hit.down).toBe(false);
+	});
+
+	it('a hit while down resets the wait: no refilling under fire', () => {
+		const { shield, last } = pelt(7);
+		expect(shieldFraction(shield, last + health.regenDelayMs - 1, health)).toBe(0);
+	});
+
+	it('does not flare a hit that lands with the shield down: the bubble is gone', () => {
+		const { shield, last } = pelt(6);
+		const look = shieldLook(shield, last, health);
+		expect(look.flare).toBe(0);
+		expect(look.shell).toBe(0);
+	});
+
+	it('fades with the charge, so the bubble shows how full it is', () => {
+		const full = shieldLook(pelt(1).shield, 0, health);
+		const low = pelt(4);
+		// Compared at a steady frame of the flicker.
+		const lowLook = shieldLook(low.shield, low.last, health);
+		expect(lowLook.charge).toBeCloseTo(0.2, 9);
+		expect(full.charge).toBeCloseTo(0.8, 9);
+		expect(lowLook.shell).toBeLessThan(full.shell);
+	});
+
+	it('flickers when low, on twos, and holds steady when not', () => {
+		const low = pelt(4).shield;
+		const steady = pelt(1).shield;
+		const shells = (shield: ShieldState) =>
+			new Set(
+				Array.from({ length: 12 }, (_, i) => {
+					const at = 2000 + i * 41;
+					// Same shield, same moment of contact: only the flicker can differ.
+					return shieldLook({ ...shield, touchedAt: at }, at, health).shell.toFixed(6);
+				})
+			);
+		expect(shells(low).size).toBeGreaterThan(1);
+		expect(shells(steady).size).toBe(1);
+	});
+
+	it('scores the player’s shield for the enemy AI (#192): a fraction, and down at zero', () => {
+		const { shield, last } = pelt(5);
+		expect(shieldFraction(shield, last, health)).toBe(0);
+		expect(shieldFraction(pelt(2).shield, 500, health)).toBeCloseTo(0.6, 9);
+	});
+});
+
+describe('knockNose: a hit with the shield down knocks the nose', () => {
+	const level = { x: 0, y: 0, z: 0, w: 1 };
+	const forward = (q: typeof level) => rotateVector(q, { x: 0, y: 0, z: 1 });
+
+	it('swings the nose away from the hit by the angle', () => {
+		// Hit from the right (+x): the nose turns toward -x.
+		const knocked = knockNose(level, { x: 1, y: 0, z: 0 }, (8 * Math.PI) / 180);
+		const f = forward(knocked);
+		expect(f.x).toBeLessThan(0);
+		expect(Math.acos(dot(f, { x: 0, y: 0, z: 1 }))).toBeCloseTo((8 * Math.PI) / 180, 6);
+	});
+
+	it('pulls the nose up from a hit dead ahead, as the graze does', () => {
+		const f = forward(knockNose(level, { x: 0, y: 0, z: 1 }, 0.1));
+		expect(f.y).toBeGreaterThan(0);
+	});
+
+	it('leaves a craft alone for an angle of nothing', () => {
+		expect(knockNose(level, { x: 1, y: 0, z: 0 }, 0)).toEqual(level);
 	});
 });
 

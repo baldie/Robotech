@@ -5,7 +5,13 @@ import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultGrazeTuning } from '../core/collision/graze';
-import { defaultShieldTuning } from '../core/collision/shield';
+import {
+	createShield,
+	defaultShieldTuning,
+	strikeShield,
+	touchShield,
+	type ShieldState
+} from '../core/collision/shield';
 import { WORLD_GROUP } from './groups';
 import { createShieldBubble, SHIELD_RADIUS, shieldRadius, spotWindow } from './shield';
 
@@ -25,6 +31,10 @@ afterEach(() => {
 });
 
 const bubble = () => scene.getMeshByName('Graze shield')!;
+
+/** The run's shield after a graze at `atMs` (core/run.ts keeps it; the bubble only draws it). */
+const grazed = (atMs: number, shield: ShieldState = createShield()) =>
+	touchShield(shield, contact, atMs, defaultShieldTuning);
 
 describe('the shield bubble (#190)', () => {
 	it('sizes the bubble from the collision sphere, so the two cannot drift apart', () => {
@@ -55,9 +65,11 @@ describe('the shield bubble (#190)', () => {
 
 	it('draws a hit at full flare on the first frame after it (#232 review)', () => {
 		const shield = createShieldBubble(scene, defaultShieldTuning, defaultGrazeTuning.radius);
-		shield.frame(at, 33);
-		const hit = shield.contact(contact)!;
-		expect(shield.frame(at, 33).flare).toBeCloseTo(hit.strength, 9);
+		shield.frame(at, createShield(), 0);
+		const { shield: state, hit } = grazed(33);
+		// Full strength, at the glow of the charge left after it (four fifths).
+		const glow = 0.35 + 0.65 * 0.8;
+		expect(shield.frame(at, state, 33).flare).toBeCloseTo(hit!.strength * glow, 9);
 	});
 
 	it('wraps the whole fighter, wider than the collision sphere', () => {
@@ -77,33 +89,38 @@ describe('the shield bubble (#190)', () => {
 
 	it('is hidden until a graze, then shows on the fighter, then fades away', () => {
 		const shield = createShieldBubble(scene, defaultShieldTuning, defaultGrazeTuning.radius);
-		shield.frame(at, 16);
+		shield.frame(at, createShield(), 0);
 		expect(bubble().isEnabled()).toBe(false);
-		expect(shield.contact(contact)).not.toBeNull();
-		shield.frame(at, 16);
+		const { shield: state } = grazed(16);
+		shield.frame(at, state, 16);
 		expect(bubble().isEnabled()).toBe(true);
 		expect(bubble().position.asArray()).toEqual([10, 20, 30]);
-		for (let i = 0; i < 120; i++) shield.frame(at, 16);
+		shield.frame(at, state, 16 + 2000);
 		expect(bubble().isEnabled()).toBe(false);
 	});
 
-	it('hands back a hit for the sound, debounced through a scrape', () => {
+	it('stays dark for a hit that lands with the shield down (#227)', () => {
 		const shield = createShieldBubble(scene, defaultShieldTuning, defaultGrazeTuning.radius);
-		let hits = 0;
-		for (let i = 0; i < 60; i++) {
-			if (shield.contact(contact)) hits++;
-			shield.frame(at, 1000 / 60);
+		let state = createShield();
+		const direction = { x: 0, y: 0, z: 1 };
+		for (let i = 0; i < 6; i++) {
+			state = strikeShield(
+				state,
+				{ strength: 1, direction, damage: 1 },
+				i * 300,
+				defaultShieldTuning
+			).shield;
 		}
-		// One second of scrape: a hit at once, then one every 250 ms.
-		expect(hits).toBe(4);
+		expect(state.down).toBe(true);
+		expect(shield.frame(at, state, 1500).flare).toBe(0);
+		expect(bubble().isEnabled()).toBe(false);
 	});
 
 	it('clears on reset', () => {
 		const shield = createShieldBubble(scene, defaultShieldTuning, defaultGrazeTuning.radius);
-		shield.contact(contact);
-		shield.frame(at, 16);
+		shield.frame(at, grazed(0).shield, 16);
+		expect(bubble().isEnabled()).toBe(true);
 		shield.reset();
-		shield.frame(at, 16);
 		expect(bubble().isEnabled()).toBe(false);
 	});
 

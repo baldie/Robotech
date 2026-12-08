@@ -13,6 +13,8 @@ import { WORLD_GROUP } from './groups';
 /** What a graze looks like: a camera jolt and a trail of hot flashes on the hull. */
 export interface GrazeFeedback {
 	contact(contact: Contact): void;
+	/** A harder shake on top: a hit with the shield down (#227), `amplitude` metres of aim offset. */
+	jolt(amplitude: number): void;
 	/** Advances the effects by a display frame and returns the view to render. */
 	frame(view: ChaseView, dtMs: number): ChaseView;
 	showProxies(visible: boolean): void;
@@ -69,6 +71,9 @@ export function createGrazeFeedback(
 			spark.size = 2.5 + Math.min(6, contact.impactSpeed * 0.03);
 			spark.mesh.position.set(contact.point.x, contact.point.y, contact.point.z);
 			spark.mesh.setEnabled(true);
+		},
+		jolt(amplitude) {
+			shake = kick(shake, amplitude);
 		},
 		frame(view, dtMs) {
 			clock += dtMs;

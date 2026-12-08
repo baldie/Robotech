@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
-import { shieldHitGain } from '../core/audio/shield';
+import { shieldHitGain, WARNING } from '../core/audio/shield';
 import { chainSfx, createShieldAudio, type ShieldAudioDeps, type ShieldProbe } from './shieldAudio';
 
 class FakeParam {
 	value = 0;
 	target: number | null = null;
+	events: [number, number][] = [];
 	setTargetAtTime(target: number) {
 		this.target = target;
+	}
+	setValueAtTime(value: number, when: number) {
+		this.events.push([value, when]);
 	}
 }
 class FakeNode {
@@ -31,7 +35,26 @@ class FakeSource extends FakeNode {
 		this.started = when;
 	}
 }
+class FakeOscillator extends FakeNode {
+	type = 'sine';
+	frequency = new FakeParam();
+	started: number | null = null;
+	stopped: number | null = null;
+	onended: (() => void) | null = null;
+	start(when: number) {
+		this.started = when;
+	}
+	stop(when: number) {
+		this.stopped = when;
+	}
+}
 class FakeContext {
+	oscillators: FakeOscillator[] = [];
+	createOscillator() {
+		const o = new FakeOscillator();
+		this.oscillators.push(o);
+		return o;
+	}
 	state = 'suspended';
 	currentTime = 0;
 	destination = new FakeNode();
@@ -91,6 +114,40 @@ function setup(overrides: Partial<ShieldAudioDeps> = {}, refuse: string[] = []) 
 /** The voices the hits started: each source plays into its own gain. */
 const voices = (c: FakeContext) =>
 	c.sources.map((s) => ({ source: s, gain: s.connected[0] as FakeGain }));
+
+describe('the shield-down warning (#227)', () => {
+	it('makes nothing before the launch press', () => {
+		const { audio, made } = setup();
+		audio.warn();
+		expect(made).toHaveLength(0);
+	});
+
+	it('beeps twice, short, through the master, without waiting for the hit to decode', () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		audio.warn();
+		const [tone] = ctx().oscillators;
+		expect(tone).toBeDefined();
+		expect(tone!.type).toBe('square');
+		expect(tone!.frequency.value).toBe(WARNING.hz);
+		const voice = tone!.connected[0] as FakeGain;
+		const master = ctx().gains[0]!;
+		expect(voice.connected).toContain(master);
+		// On, off, on, off: two beeps.
+		expect(voice.gain.events.map(([value]) => value > 0)).toEqual([true, false, true, false]);
+		expect(tone!.stopped!).toBeLessThan(0.5);
+		tone!.onended!();
+		expect(tone!.disconnected && voice.disconnected).toBe(true);
+	});
+
+	it('stays quiet while muted', () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		audio.setMuted(true);
+		audio.warn();
+		expect(ctx().oscillators).toHaveLength(0);
+	});
+});
 
 describe('the shield hit sound (#190)', () => {
 	it('makes nothing with ?shield=off', () => {

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning, type Contact, type Graze } from './collision/graze';
+import {
+	createShield,
+	defaultShieldTuning,
+	shieldFraction,
+	type ShieldTuning
+} from './collision/shield';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
 import { createArcadeModel } from './flight/arcade';
 import { defaultTuning, type FlightModel } from './flight/model';
@@ -279,6 +285,87 @@ describe('hull collision', () => {
 			hull: { sealed: (_, s) => ({ state: s, contact }), open: passThrough }
 		});
 		expect(stepRun(createRun(r, 'title'), player().input, r).contact).toBe(contact);
+	});
+
+	describe('the shield as the player’s health (#227, #235 B)', () => {
+		const contact: Contact = {
+			point: SPAWN_POSITION,
+			// The hull is to the right (+x) of the craft, which faces +z.
+			normal: { x: -1, y: 0, z: 0 },
+			impactSpeed: 300
+		};
+		const scraping = (shield: ShieldTuning | null) =>
+			rules({
+				intro: null,
+				shield,
+				hull: { sealed: (_, s) => ({ state: s, contact }), open: passThrough }
+			});
+
+		it('starts full, and drains on every hit the hull lands', () => {
+			const r = scraping({ ...defaultShieldTuning });
+			let run = createRun(r, 'title');
+			expect(shieldFraction(run.shield, run.clock, defaultShieldTuning)).toBe(1);
+			const step = stepRun(run, player().input, r);
+			expect(step.hit).not.toBeNull();
+			expect(step.hit!.down).toBe(false);
+			run = step.run;
+			expect(shieldFraction(run.shield, run.clock, defaultShieldTuning)).toBeCloseTo(0.8, 9);
+		});
+
+		it('keeps its clock in steps, and stops it with the run', () => {
+			const r = scraping({ ...defaultShieldTuning });
+			const run = steps(createRun(r, 'title'), player().input, 3, r);
+			expect(run.clock).toBeCloseTo(3 * STEP_MS, 9);
+			expect(createRun(r, 'deck').clock).toBe(0);
+		});
+
+		it('debounces a scrape into a hit every 250 ms, so a scrape empties it in a second or so', () => {
+			const r = scraping({ ...defaultShieldTuning });
+			let run = createRun(r, 'title');
+			const hits = [];
+			for (let i = 0; i < 90; i++) {
+				const step = stepRun(run, player().input, r);
+				run = step.run;
+				if (step.hit) hits.push(step.hit);
+			}
+			// 1.5 s: six hits at full strength, the sixth on an empty shield.
+			expect(hits.map((hit) => hit.down)).toEqual([false, false, false, false, false, true]);
+		});
+
+		it('knocks the nose away from the hull when a hit lands with the shield down, and only then', () => {
+			const r = scraping({ ...defaultShieldTuning });
+			let run = createRun(r, 'title');
+			for (let i = 0; i < 90; i++) {
+				const before = run.craft.orientation;
+				const step = stepRun(run, player().input, r);
+				// The flight model alone (no input turn here) swings nothing this far.
+				const forward = rotateVector(step.run.craft.orientation, { x: 0, y: 0, z: 1 });
+				const was = rotateVector(before, { x: 0, y: 0, z: 1 });
+				const turned = Math.acos(Math.min(1, dot(forward, was)));
+				if (step.hit?.down) {
+					expect(turned).toBeGreaterThan(((defaultShieldTuning.downKnockDeg - 1) * Math.PI) / 180);
+					// Away from the hull on the right: the nose goes left.
+					expect(forward.x).toBeLessThan(was.x);
+				} else {
+					expect(turned).toBeLessThan((1 * Math.PI) / 180);
+				}
+				run = step.run;
+			}
+		});
+
+		it('never ends the run: no death yet', () => {
+			const r = scraping({ ...defaultShieldTuning });
+			const run = steps(createRun(r, 'title'), player().input, 600, r);
+			expect(msSinceEnd(run)).toBeNull();
+		});
+
+		it('with ?shield=off (rules.shield null) nothing drains and no hit fires', () => {
+			const r = scraping(null);
+			const step = stepRun(createRun(r, 'title'), player().input, r);
+			expect(step.contact).toBe(contact);
+			expect(step.hit).toBeNull();
+			expect(step.run.shield).toEqual(createShield());
+		});
 	});
 
 	it('freezes flight and collision once the run ends, so a craft on the hull cannot shake through the ending (#57 review)', () => {
