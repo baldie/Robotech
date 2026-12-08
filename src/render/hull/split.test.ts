@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	MOTIFS,
+	childSeed,
 	MOTIF_HALF,
 	ROOT_OFFSET,
 	hashMix,
@@ -20,6 +21,7 @@ const RULE: SplitRule = {
 	stop: 0.15,
 	always: 1,
 	across: 0.25,
+	upright: null,
 	snap: 2
 };
 
@@ -47,6 +49,29 @@ describe('the hash (mirrored in GLSL)', () => {
 			expect(h).toBeGreaterThanOrEqual(0);
 			expect(h).toBeLessThan(2 ** 32);
 		}
+	});
+
+	it('matches an independent BigInt lowbias32, and pinned values the shader must reproduce', () => {
+		const M = (1n << 32n) - 1n;
+		const ref = (n: number) => {
+			let x = BigInt(n >>> 0);
+			x ^= x >> 16n;
+			x = (x * 0x7feb352dn) & M;
+			x ^= x >> 15n;
+			x = (x * 0x846ca68bn) & M;
+			x ^= x >> 16n;
+			return Number(x);
+		};
+		for (const n of [1, 2, 7, 12345, 0xdeadbeef, 0xffffffff]) expect(hashMix(n)).toBe(ref(n));
+		// Pinned: a change to any of these is a change to every hull layout, and
+		// must be made in panels.ts PANEL_FUNCTIONS too (panels.test.ts runs that GLSL).
+		expect(hashMix(1)).toBe(1753845952);
+		expect(hashMix(0xdeadbeef)).toBe(3861431939);
+		expect(rand(12345, 3)).toBe(0.9164354205131531);
+		expect(rootSeed(0, 0, 1)).toBe(3640378046);
+		expect(rootSeed(-3, 7, 4)).toBe(4181513400);
+		expect(childSeed(99, true)).toBe(3363312289);
+		expect(childSeed(99, false)).toBe(266701016);
 	});
 
 	it('draws uniform numbers in [0, 1) on a 24-bit grid', () => {
@@ -155,6 +180,31 @@ describe('leafAt: uneven subdivision of a root cell', () => {
 			expect(leafAt([i * 192 + 1, 7], rule).splits).toHaveLength(3);
 			expect(leafAt([i * 192 + 1, 7], { ...rule, always: 1 }).splits).toHaveLength(1);
 		}
+	});
+
+	it('with a grain, cuts mostly one way: tall strips, not courses of bricks', () => {
+		const rule: SplitRule = { ...RULE, root: [256, 640], levels: 5, upright: 0.85 };
+		let cuts = 0,
+			vertical = 0,
+			tall = 0,
+			leaves = 0;
+		for (let c = 0; c < 8; c++) {
+			for (const l of leavesOf(rule, [c, 0]).values()) {
+				leaves++;
+				if (l.hi[1] - l.lo[1] > 2 * (l.hi[0] - l.lo[0])) tall++;
+				for (const s of l.splits) {
+					cuts++;
+					if (s.axis === 0) vertical++;
+				}
+			}
+		}
+		expect(vertical / cuts).toBeGreaterThan(0.75);
+		expect(tall / leaves).toBeGreaterThan(0.6);
+	});
+
+	it('leaves a strip whole once it is too narrow for its grain, rather than chopping it', () => {
+		const leaf = leafAt([5, 5], { ...RULE, root: [20, 640], upright: 1 });
+		expect(leaf.splits).toHaveLength(0);
 	});
 
 	it('stops at a root that is too small to cut', () => {

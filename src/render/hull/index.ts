@@ -38,7 +38,14 @@ import {
 	type SurfaceLook
 } from './surfaces';
 import { PROMETHEUS_DECK } from '../../core/intro/launch';
-import { PANEL_FUNCTIONS, panelCode, panelsActive, type PanelSet } from './panels';
+import {
+	MOTIF_FUNCTIONS,
+	PANEL_FUNCTIONS,
+	panelCode,
+	panelsActive,
+	panelsHaveTiles,
+	type PanelSet
+} from './panels';
 
 /** The arm ships' decks, world y: the Daedalus's stands at the Prometheus's height. */
 const DECK_TOP = PROMETHEUS_DECK.top;
@@ -334,6 +341,7 @@ ${
 	surface && panelsActive(panels)
 		? `#ifdef HULLSURFACE
 ${PANEL_FUNCTIONS}
+${panelsHaveTiles(panels) ? MOTIF_FUNCTIONS : ''}
 #endif`
 		: ''
 }

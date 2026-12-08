@@ -54,8 +54,14 @@ export interface SplitRule {
 	readonly stop: number;
 	/** The first this many levels always cut (at least 1), so no root is left a few huge plates. */
 	readonly always: number;
-	/** Chance to cut across the long side instead of along it. */
+	/** Chance to cut across the long side instead of along it (with no grain). */
 	readonly across: number;
+	/**
+	 * A grain: the chance each cut is a vertical line (on axis 0), whatever the
+	 * piece's shape, so a hull side becomes tall strips of uneven width, as in
+	 * wall_panel_external.jpg, rather than courses. Null: cut the long side.
+	 */
+	readonly upright: number | null;
 	/** Cuts land on this grid, metres, so pieces line up as if machined. */
 	readonly snap: number;
 }
@@ -92,9 +98,16 @@ export function leafAt(p: readonly [number, number], rule: SplitRule, salt = 0):
 	for (let level = 0; level < rule.levels; level++) {
 		const size = [hi[0] - lo[0], hi[1] - lo[1]];
 		if (level >= Math.max(1, rule.always) && rand(seed, 1) < rule.stop) break;
-		let axis: 0 | 1 = size[0]! >= size[1]! ? 0 : 1;
-		if (rand(seed, 2) < rule.across) axis = axis === 0 ? 1 : 0;
-		if (size[axis]! < 2 * rule.minSize) axis = axis === 0 ? 1 : 0;
+		let axis: 0 | 1;
+		if (rule.upright === null) {
+			axis = size[0]! >= size[1]! ? 0 : 1;
+			if (rand(seed, 2) < rule.across) axis = axis === 0 ? 1 : 0;
+		} else {
+			axis = rand(seed, 2) < rule.upright ? 0 : 1;
+		}
+		// With no grain, a piece too narrow one way is cut the other; with one, it is
+		// left whole, so narrow strips stay strips instead of being chopped into courses.
+		if (rule.upright === null && size[axis]! < 2 * rule.minSize) axis = axis === 0 ? 1 : 0;
 		const span = size[axis]!;
 		if (span < 2 * rule.minSize) break;
 		let t = (CUT_RANGE[0] + (CUT_RANGE[1] - CUT_RANGE[0]) * rand(seed, 3)) * span;

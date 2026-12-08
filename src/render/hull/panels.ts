@@ -1,4 +1,4 @@
-// Futuristic hull panelling (#207): three candidate looks for the SDF-1's
+// Futuristic hull panelling (#207): two candidate looks for the SDF-1's
 // sides, tower and gun booms, after David's references
 // (assets/reference/wall_panel_external.jpg, wall_panel_internal.jpg).
 //
@@ -9,14 +9,14 @@
 // Every look here instead cuts each root cell unevenly (split.ts), then
 // machines each piece:
 //
-// - a: machined panels: hierarchical seams, an inset channel with chamfered
-//   corners in most pieces, bolt pairs at their corners;
-// - b: trim-sheet panels: the same cuts, with a detail tile in most pieces,
-//   drawn after the references (vent slats, perforation grids, hatches with a
-//   clipped corner, bent channels, louvred grilles, bezels), turned to the
-//   piece's long side and mirrored at random;
-// - c: smooth plates: large plates with a few long, thin, dark panel lines,
-//   anime style, and b's tiles scattered sparsely.
+// - a: machined strips: a vertical grain of tall strips of uneven width, after
+//   wall_panel_external.jpg; up close, chamfered inset channels, bolt pairs,
+//   and detail tiles drawn after the references;
+// - b: smooth plates: large plates with a few long, thin, dark panel lines,
+//   anime style, and the tiles scattered sparsely.
+//
+// No tone or sheen per piece: that jitter is what turned #183's grid into a
+// checkerboard of bricks from the deck.
 //
 // All procedural, in world space, like the rest of the hull detail (index.ts):
 // no textures, no downloads, no draw calls. `?panels=old` is the #183 plating.
@@ -67,11 +67,9 @@ export interface PanelPart {
 	readonly frame: Frame | null;
 	readonly bolts: Bolts | null;
 	readonly motifs: (MotifRule & { readonly depth: number }) | null;
-	/** Albedo variation per piece, +- this. */
-	readonly tone: number;
 }
 
-export type PanelsId = 'old' | 'a' | 'b' | 'c';
+export type PanelsId = 'old' | 'a' | 'b';
 
 export interface PanelSet {
 	readonly id: PanelsId;
@@ -82,58 +80,62 @@ export interface PanelSet {
 	readonly booms: PanelPart | null;
 }
 
-// --- a: machined panels -------------------------------------------------------
+// --- a: machined strips ------------------------------------------------------
 
-// Roots far larger than a panel, so their edges (the one regular grid here)
-// come every few hundred metres, no stronger than the first cuts inside them.
+// A grain, after wall_panel_external.jpg: most cuts are vertical lines, so a
+// hull side is tall strips of uneven width, each cut across only now and then
+// and never in step with its neighbours. No courses. Roots are tall, so their
+// own edges (the one regular line here) come every 700-odd metres.
+//
+// Up close, the strips carry the references' machinery: an inset channel with
+// chamfered corners, bolt pairs, and in half of them a detail tile (vent slats,
+// perforations, a clipped-corner hatch, a bent channel, a louvred grille or a
+// bezel). From the deck the tiles are a few pixels and fade to their mean, so
+// they cost the distant look nothing. A look with tiles and no channels (#207's
+// first card, option B) read the same as this one from the deck: CutList.md.
+const TILES = { share: 0.5, kinds: [...MOTIFS], margin: 4, minHalf: 3, scale: 2, depth: 0.65 };
+
 const A_SIDES: PanelPart = {
-	split: { root: [768, 512], levels: 7, minSize: 16, stop: 0.1, always: 3, across: 0.3, snap: 4 },
+	split: {
+		root: [320, 768],
+		levels: 6,
+		minSize: 16,
+		stop: 0.1,
+		always: 2,
+		across: 0,
+		upright: 0.8,
+		snap: 4
+	},
 	salt: 1,
-	seams: [1.8, 1.8, 1.5, 1.1, 0.8, 0.5, 0.35],
+	seams: [1.6, 1.4, 1.2, 0.9, 0.7, 0.5],
 	depth: 0.5,
 	bevel: 0.3,
-	frame: { inset: 3.2, width: 0.6, chamfer: 5, depth: 0.45, share: 0.75, raise: 0.05 },
+	frame: { inset: 3.2, width: 0.6, chamfer: 5, depth: 0.45, share: 0.6, raise: 0.05 },
 	bolts: { radius: 0.75, inset: 1.6, gap: 2.2, depth: 0.5 },
-	motifs: null,
-	tone: 0.02
+	motifs: TILES
 };
 
 const A_TOWER: PanelPart = {
 	...A_SIDES,
-	split: { root: [192, 320], levels: 5, minSize: 16, stop: 0.1, always: 3, across: 0.3, snap: 4 },
+	split: { ...A_SIDES.split, root: [160, 640], levels: 5, minSize: 16 },
 	salt: 2,
-	seams: [1.4, 1.4, 1.1, 0.8, 0.5],
+	seams: [1.4, 1.2, 1.0, 0.7, 0.5],
 	frame: { ...A_SIDES.frame!, inset: 2.6, chamfer: 4 }
 };
 
+// The main gun's booms stand upright beside the head, 600 m tall in canon
+// (collision/sdf1.ts), so their grain runs up them too: long strips up the barrel.
 const A_BOOMS: PanelPart = {
 	...A_SIDES,
-	split: { root: [768, 160], levels: 5, minSize: 16, stop: 0.1, always: 2, across: 0.2, snap: 4 },
+	split: { ...A_SIDES.split, root: [192, 768], levels: 4, minSize: 20 },
 	salt: 3,
-	seams: [2.0, 1.6, 1.0, 0.6, 0.4]
+	seams: [1.6, 1.3, 1.0, 0.7]
 };
 
-// --- b: trim-sheet panels -----------------------------------------------------
+// --- b: smooth plates, sparse detail ------------------------------------------
 
-// Twice the size of the references' tiles at the hull's 5x scale, so they
-// still read from the deck, a few hundred metres off.
-const TILES = { share: 0.85, kinds: [...MOTIFS], margin: 3, minHalf: 3, scale: 2, depth: 0.6 };
-
-const B_SIDES: PanelPart = {
-	...A_SIDES,
-	// Smaller pieces than a's, so the tiles cover the hull rather than dot it.
-	split: { ...A_SIDES.split, minSize: 12, always: 4 },
-	salt: 4,
-	frame: { ...A_SIDES.frame!, share: 0.3 },
-	motifs: TILES
-};
-
-const B_TOWER: PanelPart = { ...A_TOWER, salt: 5, frame: B_SIDES.frame, motifs: TILES };
-
-const B_BOOMS: PanelPart = { ...A_BOOMS, salt: 6, frame: B_SIDES.frame, motifs: TILES };
-
-// --- c: smooth plates, sparse detail ------------------------------------------
-
+// Large plates cut by shape, not grain, with a few long thin dark panel lines,
+// anime style, and a sparse scatter of the same tiles.
 const SPARSE = {
 	share: 0.35,
 	kinds: ['vent', 'hatch', 'louvre', 'perf'] as Motif[],
@@ -143,41 +145,48 @@ const SPARSE = {
 	depth: 0.55
 };
 
-const C_SIDES: PanelPart = {
-	split: { root: [1024, 640], levels: 6, minSize: 32, stop: 0.25, always: 2, across: 0.2, snap: 8 },
+const B_SIDES: PanelPart = {
+	split: {
+		root: [1024, 640],
+		levels: 6,
+		minSize: 32,
+		stop: 0.25,
+		always: 2,
+		across: 0.2,
+		upright: null,
+		snap: 8
+	},
 	salt: 7,
 	seams: [1.2, 1.2, 1.0, 0.8, 0.6, 0.5],
 	depth: 0.7,
 	bevel: 0.15,
 	frame: null,
 	bolts: null,
-	motifs: SPARSE,
-	tone: 0.015
+	motifs: SPARSE
 };
 
-const C_TOWER: PanelPart = {
-	...C_SIDES,
-	split: { root: [256, 448], levels: 5, minSize: 32, stop: 0.25, always: 2, across: 0.2, snap: 8 },
+const B_TOWER: PanelPart = {
+	...B_SIDES,
+	split: { ...B_SIDES.split, root: [256, 448], levels: 5 },
 	salt: 8,
 	seams: [1.0, 1.0, 0.8, 0.6, 0.5]
 };
 
-const C_BOOMS: PanelPart = {
-	...C_SIDES,
-	split: { root: [1536, 160], levels: 4, minSize: 48, stop: 0.25, always: 2, across: 0.1, snap: 8 },
+const B_BOOMS: PanelPart = {
+	...B_SIDES,
+	split: { ...B_SIDES.split, root: [256, 1536], levels: 4, minSize: 48, across: 0.1 },
 	salt: 9
 };
 
 export const PANELS: Readonly<Record<PanelsId, PanelSet>> = {
 	old: { id: 'old', name: "Today's plating (#183)", sides: null, tower: null, booms: null },
-	a: { id: 'a', name: 'Machined panels', sides: A_SIDES, tower: A_TOWER, booms: A_BOOMS },
-	b: { id: 'b', name: 'Trim-sheet panels', sides: B_SIDES, tower: B_TOWER, booms: B_BOOMS },
-	c: {
-		id: 'c',
+	a: { id: 'a', name: 'Machined strips', sides: A_SIDES, tower: A_TOWER, booms: A_BOOMS },
+	b: {
+		id: 'b',
 		name: 'Smooth plates, sparse detail',
-		sides: C_SIDES,
-		tower: C_TOWER,
-		booms: C_BOOMS
+		sides: B_SIDES,
+		tower: B_TOWER,
+		booms: B_BOOMS
 	}
 };
 
@@ -190,19 +199,24 @@ export function pickPanels(search: string): PanelSet {
 	return value && Object.hasOwn(PANELS, value) ? PANELS[value as PanelsId] : PANELS[DEFAULT_PANELS];
 }
 
-/** Low-power devices keep the cuts and channels, two levels fewer, and drop bolts and tiles. */
+/** Low-power devices keep the cuts and channels, at most three levels, and drop bolts and tiles. */
 export function panelsForDevice(set: PanelSet, lowPower: boolean): PanelSet {
 	if (!lowPower) return set;
 	const part = (p: PanelPart | null): PanelPart | null =>
 		p
 			? {
 					...p,
-					split: { ...p.split, levels: Math.max(1, p.split.levels - 2) },
+					split: { ...p.split, levels: Math.min(3, p.split.levels) },
 					bolts: null,
 					motifs: null
 				}
 			: null;
 	return { ...set, sides: part(set.sides), tower: part(set.tower), booms: part(set.booms) };
+}
+
+/** True when some part of the set draws detail tiles. */
+export function panelsHaveTiles(set: PanelSet): boolean {
+	return [set.sides, set.tower, set.booms].some((p) => !!p?.motifs && p.motifs.share > 0);
 }
 
 /** True when the set draws anything of its own. */
@@ -241,13 +255,18 @@ uint hullRootSeed(vec2 cell, uint salt) {
 // d: p's distance to the cut; ax its axis; span the piece's size along it;
 // side: which side of the cut p is on, +1 the high side.
 bool hullCut(vec2 p, inout vec2 lo, inout vec2 hi, inout uint seed, bool mayStop, float minSize,
-		float stopP, float acrossP, float snap, out float d, out int ax, out float span, out float side) {
+		float stopP, float acrossP, float uprightP, float snap, out float d, out int ax, out float span, out float side) {
 	d = 1e9; ax = 0; span = 1.0; side = 1.0;
 	vec2 size = hi - lo;
 	if (mayStop && hullRand(seed, 1u) < stopP) return false;
-	int axis = size.x >= size.y ? 0 : 1;
-	if (hullRand(seed, 2u) < acrossP) axis = 1 - axis;
-	if (size[axis] < 2.0 * minSize) axis = 1 - axis;
+	int axis;
+	if (uprightP < 0.0) {
+		axis = size.x >= size.y ? 0 : 1;
+		if (hullRand(seed, 2u) < acrossP) axis = 1 - axis;
+		if (size[axis] < 2.0 * minSize) axis = 1 - axis;
+	} else {
+		axis = hullRand(seed, 2u) < uprightP ? 0 : 1;
+	}
 	float s = size[axis];
 	if (s < 2.0 * minSize) return false;
 	float t = (0.2 + 0.6 * hullRand(seed, 3u)) * s;
@@ -274,16 +293,20 @@ float hullChamfer(vec2 q, vec2 b, float c) {
 	float box = length(max(a, 0.0)) + min(max(a.x, a.y), 0.0);
 	return max(box, (abs(q.x) + abs(q.y) - (b.x + b.y - c)) * 0.70711);
 }
+// A line of width w along the zero of a signed distance d.
+float hullOutline(float d, float w, float fw) { return hullCover(vec2(abs(d)), vec2(0.5 * w), vec2(fw)).x; }
+// Inside a signed distance, filtered.
+float hullInside(float d, float fw) { return 1.0 - smoothstep(-0.5 * fw, 0.5 * fw, d); }
+`;
+
+/** The tile helpers (hullMotif and what only it uses), shipped only when some part draws tiles. */
+export const MOTIF_FUNCTIONS = /* glsl */ `
 // The same with only its (+, +) corner clipped, as the references' hatches.
 float hullClipped(vec2 q, vec2 b, float c) {
 	vec2 a = abs(q) - b;
 	float box = length(max(a, 0.0)) + min(max(a.x, a.y), 0.0);
 	return max(box, (q.x + q.y - (b.x + b.y - c)) * 0.70711);
 }
-// A line of width w along the zero of a signed distance d.
-float hullOutline(float d, float w, float fw) { return hullCover(vec2(abs(d)), vec2(0.5 * w), vec2(fw)).x; }
-// Inside a signed distance, filtered.
-float hullInside(float d, float fw) { return 1.0 - smoothstep(-0.5 * fw, 0.5 * fw, d); }
 // Dark slots of this duty across x at this pitch, faded to their mean under a few pixels.
 float hullSlots(float x, float pitch, float duty, float fw) {
 	float d = abs(fract(x / pitch) - 0.5) * pitch;
@@ -374,12 +397,15 @@ export function panelCode(part: PanelPart, weight = 1): string {
 			${darken('r.x', weigh(part.depth, weight))}
 			hullTilt += r.yz * ${f(part.bevel)};
 		}
+		// The grain runs up the hull's walls; on up- and down-facing faces it would
+		// lay strips flat, which from the deck read as courses, so they cut by shape.
+		float pGrain = ${s.upright === null ? '-1.0' : `sy > 0.5 ? -1.0 : ${f(s.upright)}`};
 		bool live = true;
 		float cd, cspan, cside;
 		int cax;`;
 	for (let i = 0; i < s.levels; i++) {
 		code += `
-		if (live) live = hullCut(hp, lo, hi, seed, ${i >= Math.max(1, s.always)}, ${f(s.minSize)}, ${f(s.stop)}, ${f(s.across)}, ${f(s.snap)}, cd, cax, cspan, cside);
+		if (live) live = hullCut(hp, lo, hi, seed, ${i >= Math.max(1, s.always)}, ${f(s.minSize)}, ${f(s.stop)}, ${f(s.across)}, pGrain, ${f(s.snap)}, cd, cax, cspan, cside);
 		if (live) {
 			vec2 l = hullCutLine(cd, ${f(seam(i))}, hfw[cax], cspan);
 			${darken('l.x', weigh(part.depth, weight))}
@@ -390,8 +416,10 @@ export function panelCode(part: PanelPart, weight = 1): string {
 		vec2 hh = 0.5 * (hi - lo), hq = hp - 0.5 * (lo + hi);
 		float hmin = 2.0 * min(hh.x, hh.y);
 		hullCell = lo;
-		hullCellFade = 1.0 - smoothstep(0.15, 0.35, hfwm / hmin);
-		hullTone = ${f(part.tone)};`;
+		// No tone or sheen per piece: a brightness jitter per panel is what turns
+		// any layout of panels into a checkerboard of bricks from the deck.
+		hullCellFade = 0.0;
+		hullTone = 0.0;`;
 	const fr = part.frame;
 	if (fr) {
 		code += `
