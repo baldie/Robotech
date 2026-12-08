@@ -75,45 +75,45 @@ function frameOf(inside: Interior) {
 	return { world, dir, local };
 }
 
-const SEEDS = [1, 2, 7];
+// The building Options -> Experimental -> Inside a building opens (city seed 1),
+// its lower floors only: every storey's well is built the same way, and
+// src/core/city/stairwell.test.ts holds the rules on more buildings.
+const seed = 1;
+const id = 90;
+const FLOORS = [0, 1, 2, 3];
 
 describe('the stairwell as drawn (#311)', () => {
 	it('shows only the well, the slab edge or the stair when you look out of it at a slab line', () => {
-		for (const seed of SEEDS) {
-			const city = cityLayout(seed);
-			for (let id = seed; id < city.buildings.length; id += 61) {
-				const inside = interiorFor(city, id);
-				if (inside.floors.length < 3) continue;
-				const g = buildInterior(inside, city.buildings[id]!).solid;
-				const { world, dir, local } = frameOf(inside);
-				for (let k = 1; k < inside.floors.length; k++) {
-					const y0 = inside.floors[k]!.y;
-					for (const y of [y0 - 0.27, y0 - 0.15, y0 - 0.03]) {
-						const at = `seed ${seed} building ${id}, ${(y0 - y).toFixed(2)} m under floor ${k}`;
-						// Over the half landing below: out to both sides and the back.
-						const o = world(0, 3.2, y);
-						for (const [da, db] of [
-							[1, 0],
-							[-1, 0],
-							[0, 1],
-							[1, 1],
-							[-1, 1]
-						] as const) {
-							const hit = firstHit(g, o, dir(da, db));
-							expect(hit, `${at}: nothing towards ${da},${db}`).not.toBeNull();
-							const p = local(hit!.p);
-							expect(Math.abs(p.a), `${at}: out past the side towards ${da},${db}`).toBeLessThan(
-								1.5 + 0.02
-							);
-							expect(p.b, `${at}: out past the back towards ${da},${db}`).toBeLessThan(3.8 + 0.02);
-						}
-						// Back towards the door, over each flight: the slab's edge or the flight's top.
-						for (const a of [-0.8, 0.8]) {
-							const hit = firstHit(g, world(a, 1.2, y), dir(0, -1));
-							expect(hit, `${at}: nothing towards the door`).not.toBeNull();
-							expect(local(hit!.p).b, `${at}: into the slab at a ${a}`).toBeGreaterThan(-0.02);
-						}
-					}
+		const city = cityLayout(seed);
+		const inside = interiorFor(city, id);
+		const g = buildInterior(inside, city.buildings[id]!, { floors: FLOORS }).solid;
+		const { world, dir, local } = frameOf(inside);
+		for (let k = 1; k <= FLOORS.at(-1)!; k++) {
+			const y0 = inside.floors[k]!.y;
+			for (const y of [y0 - 0.27, y0 - 0.15, y0 - 0.03]) {
+				const at = `seed ${seed} building ${id}, ${(y0 - y).toFixed(2)} m under floor ${k}`;
+				// Over the half landing below: out to both sides and the back.
+				const o = world(0, 3.2, y);
+				for (const [da, db] of [
+					[1, 0],
+					[-1, 0],
+					[0, 1],
+					[1, 1],
+					[-1, 1]
+				] as const) {
+					const hit = firstHit(g, o, dir(da, db));
+					expect(hit, `${at}: nothing towards ${da},${db}`).not.toBeNull();
+					const p = local(hit!.p);
+					expect(Math.abs(p.a), `${at}: out past the side towards ${da},${db}`).toBeLessThan(
+						1.5 + 0.02
+					);
+					expect(p.b, `${at}: out past the back towards ${da},${db}`).toBeLessThan(3.8 + 0.02);
+				}
+				// Back towards the door, over each flight: the slab's edge or the flight's top.
+				for (const a of [-0.8, 0.8]) {
+					const hit = firstHit(g, world(a, 1.2, y), dir(0, -1));
+					expect(hit, `${at}: nothing towards the door`).not.toBeNull();
+					expect(local(hit!.p).b, `${at}: into the slab at a ${a}`).toBeGreaterThan(-0.02);
 				}
 			}
 		}

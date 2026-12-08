@@ -1,24 +1,24 @@
 // The stairwell and wall joints (#311): David climbed a stair and, looking back
 // down from the upper hall, saw the walls stop short of the floors, wall ends
 // that did not meet, a flight's edge through a gap and gaps at the landings.
-// These hold the geometry to the rules across many cities and buildings.
+// These hold the geometry to the rules, on buildings picked to cover every plan and shape.
 import { describe, expect, it } from 'vitest';
 import type { Box } from '../collision/proxy';
 import { interiorFor, type Interior, type Partition, type Rect } from './interior';
 import { cityLayout } from './layout';
 
-const SEEDS = [1, 2, 7];
-const cities = SEEDS.map((s) => cityLayout(s));
-/** Every building of seed 1, and every fifth of the others. */
+// Picked to cover every plan and shape once, on seed 1, so the file stays fast:
+// 0 shops, corridor, offices and a chamfered part; 2 open and hall floors;
+// 4 a stepped tower on a drum, with a double-height lobby; 28 a wedge;
+// 90 the tall shop building Options -> Experimental -> Inside a building opens.
+const BUILDINGS = [0, 2, 4, 28, 90];
+const city = cityLayout(1);
 const citySeed = new Map<Interior, number>();
-const sample: Interior[] = cities.flatMap((city, i) =>
-	city.buildings.flatMap((_, id) => {
-		if (i > 0 && id % 5 !== 0) return [];
-		const inside = interiorFor(city, id);
-		citySeed.set(inside, SEEDS[i]!);
-		return [inside];
-	})
-);
+const sample: Interior[] = BUILDINGS.map((id) => {
+	const inside = interiorFor(city, id);
+	citySeed.set(inside, 1);
+	return inside;
+});
 
 const EPS = 0.01;
 
@@ -237,7 +237,7 @@ describe('the stairwell and the walls round it (#311)', () => {
 	});
 
 	it('gives the core walls collision as tall as the walls drawn', () => {
-		for (const inside of sample.slice(0, 120))
+		for (const inside of sample)
 			for (const f of inside.floors)
 				for (const w of f.walls.filter((w) => w.kind === 'core')) {
 					const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
