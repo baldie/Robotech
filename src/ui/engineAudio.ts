@@ -7,7 +7,7 @@ import intruderAac from '../../assets/audio/sfx/meltrandi_flight_loop.m4a?url';
 import catapultOgg from '../../assets/audio/sfx/catapult.ogg?url';
 import catapultAac from '../../assets/audio/sfx/catapult.m4a?url';
 import loops from '../../assets/audio/sfx/loops.json';
-import { CATAPULT_GAIN, CATAPULT_OFFSET } from '../core/audio/catapult';
+import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
 import { engineMix, pickEngineLevel } from '../core/audio/engine';
 import { pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
@@ -27,6 +27,10 @@ export interface EngineAudio extends Sfx {
 	intruder(voice: IntruderVoice): void;
 	/** The catapult fires (core/run catapultFired, #168): plays its one-shot once. */
 	catapult(): void;
+	/** The doors behind the craft meet (core/run doorsShut, #200): the catapult's hit, slowed. */
+	doors(): void;
+	/** A restart: the door sound fades out rather than play on into the new run. */
+	stopDoors(): void;
 }
 
 /** One window of the master bus, linear full scale (1 = 0 dBFS). */
@@ -166,7 +170,9 @@ const silent: EngineAudio = {
 	setMuted() {},
 	update() {},
 	intruder() {},
-	catapult() {}
+	catapult() {},
+	doors() {},
+	stopDoors() {}
 };
 
 /** An encoded file, in both codecs. */
@@ -234,6 +240,8 @@ export function createEngineAudio(
 	/** The catapult's decoded buffer, once it is. */
 	let kick: AudioBuffer | null = null;
 	let kicks = 0;
+	/** The door sound while it plays (#200), so a restart can stop it. */
+	let doorSound: { source: AudioBufferSourceNode; fade: GainNode } | null = null;
 	/** The audio check's peak hold (#168 review): armed once, and what it last reported. */
 	let hold: Promise<boolean> | null = null;
 	let held: Omit<HeldPeak, 'kickAt'> | null = null;
@@ -504,6 +512,33 @@ export function createEngineAudio(
 		intruder(next) {
 			voice = next;
 			speak(INTRUDER_GLIDE);
+		},
+		doors() {
+			// Not worth catching up: a door sound that comes late is worse than none.
+			if (!ctx || !graph || !kick) return;
+			const source = ctx.createBufferSource();
+			source.buffer = kick;
+			source.playbackRate.value = DOORS_RATE;
+			// Its own fader, so a restart can let it go without touching the catapult's.
+			const fade = ctx.createGain();
+			fade.gain.value = 1;
+			source.connect(fade);
+			fade.connect(graph.catapult);
+			const playing = { source, fade };
+			doorSound = playing;
+			source.onended = () => {
+				source.disconnect();
+				fade.disconnect();
+				if (doorSound === playing) doorSound = null;
+			};
+			source.start(ctx.currentTime, CATAPULT_OFFSET);
+		},
+		stopDoors() {
+			if (!ctx || !doorSound) return;
+			const t = ctx.currentTime;
+			doorSound.fade.gain.setTargetAtTime(0, t, 0.03);
+			doorSound.source.stop(t + 0.15);
+			doorSound = null;
 		},
 		catapult() {
 			if (!ctx || !graph) return;

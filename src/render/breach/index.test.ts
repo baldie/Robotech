@@ -19,12 +19,12 @@ const options = { lowPower: false, reducedMotion: false };
  * Builds the breach against a WebGL context whose real attributes say whether
  * it got a stencil buffer, then puts NullEngine's own context back for drawing.
  */
-function build(look: 'torn' | 'box', stencil = true) {
+function build(look: 'torn' | 'box', stencil = true, doors = false) {
 	const holder = engine as unknown as { _gl: unknown };
 	const own = holder._gl;
 	holder._gl = { getContextAttributes: () => ({ stencil }) };
 	try {
-		return createBreach(scene, look, options);
+		return createBreach(scene, look, { ...options, doors });
 	} finally {
 		holder._gl = own;
 	}
@@ -156,5 +156,57 @@ describe('createBreach, box', () => {
 		expect(engine.isStencilEnable).toBe(true);
 		const view = build('torn', false);
 		expectTheOldBox(view.masked);
+	});
+});
+
+describe('the doors behind the craft (#200)', () => {
+	const doorNames = ['Breach door left', 'Breach door right'];
+
+	it('are not built without the autopilot', () => {
+		const view = build('torn');
+		for (const name of doorNames) expect(scene.getMeshByName(name)).toBeNull();
+		expect(view.masked.some((m) => m.name.startsWith('Breach door'))).toBe(false);
+	});
+
+	it('draw only through the hole, after the city and before the lip, and stay out of the canopy pass', () => {
+		const view = build('torn', true, true);
+		for (const name of doorNames) {
+			const s = material(name).stencil;
+			expect(s.enabled).toBe(true);
+			expect(s.func).toBe(Constants.EQUAL);
+			expect(s.funcRef).toBe(1);
+			expect(breachRank(mesh(name))).toBeGreaterThan(breachRank(mesh('Breach towers')));
+			expect(breachRank(mesh(name))).toBeLessThan(breachRank(mesh('Breach flange')));
+			expect(view.masked).toContain(mesh(name));
+		}
+	});
+
+	it('hide while open and slide shut to meet in the middle', () => {
+		const view = build('torn', true, true);
+		const left = mesh('Breach door left');
+		const right = mesh('Breach door right');
+		expect(left.isEnabled()).toBe(false);
+		view.doors(0.5);
+		expect(left.isEnabled()).toBe(true);
+		// Across the opening is world z here (breach.ts: normal +x, up +y).
+		expect(left.position.z).toBeLessThan(0);
+		expect(right.position.z).toBeGreaterThan(0);
+		view.doors(1);
+		expect(left.position.length()).toBe(0);
+		expect(right.position.length()).toBe(0);
+	});
+
+	it('draws the craft after the city once asked', () => {
+		const view = build('torn', true, true);
+		const craft = mesh('Breach floor').clone('craft stand-in', null)!;
+		view.drawOver([craft]);
+		expect(breachRank(craft)).toBeGreaterThan(breachRank(mesh('Breach door left')));
+		expect(breachRank(craft)).toBeGreaterThan(breachRank(mesh('Breach flange')));
+	});
+
+	it('are nothing on the plain plane', () => {
+		const view = build('box', true, true);
+		view.doors(1);
+		expect(scene.getMeshByName('Breach door left')).toBeNull();
 	});
 });

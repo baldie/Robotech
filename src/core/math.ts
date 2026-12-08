@@ -97,3 +97,23 @@ export function approach(
 export function decay(dtMs: number, tauSeconds: number): number {
 	return tauSeconds <= 0 ? 0 : Math.exp(-dtMs / (tauSeconds * 1000));
 }
+
+/**
+ * Spherical interpolation from a toward b by `fraction`, the shorter way round.
+ * `maxArc` caps the arc a fraction of 1 may cover.
+ */
+export function slerp(a: Quat, b: Quat, fraction: number, maxArc = Math.PI): Quat {
+	const dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+	const angle = Math.acos(Math.min(1, Math.abs(dot)));
+	if (angle < 1e-8) return a;
+	const t = fraction * Math.min(1, maxArc / (2 * angle));
+	const denominator = Math.sin(angle);
+	const first = Math.sin((1 - t) * angle) / denominator;
+	const second = (Math.sin(t * angle) / denominator) * (dot < 0 ? -1 : 1);
+	return {
+		x: first * a.x + second * b.x,
+		y: first * a.y + second * b.y,
+		z: first * a.z + second * b.z,
+		w: first * a.w + second * b.w
+	};
+}
