@@ -5,7 +5,16 @@ import { INTRUDER_GAIN } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import loops from '../../assets/audio/sfx/loops.json';
 import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE, THUD_RATE } from '../core/audio/catapult';
-import { AMBIENCE_GAIN, AMBIENCE_LOWPASS_HZ, WHOOSH_GAIN } from '../core/audio/ambience';
+import {
+	AMBIENCE_GAIN,
+	AMBIENCE_LOWPASS_HZ,
+	STRAY_GAIN,
+	STRAY_LAYERS,
+	STRAY_PAN,
+	STRAY_PAN_FROM,
+	STRAY_PAN_TO,
+	WHOOSH_GAIN
+} from '../core/audio/ambience';
 
 /** An AudioParam that remembers where it was last told to go. */
 class FakeParam {
@@ -13,6 +22,14 @@ class FakeParam {
 	target: number | null = null;
 	setTargetAtTime(target: number) {
 		this.target = target;
+	}
+	/** setValueAtTime and linearRampToValueAtTime, in order: [kind, value, when]. */
+	events: [string, number, number][] = [];
+	setValueAtTime(value: number, when: number) {
+		this.events.push(['set', value, when]);
+	}
+	linearRampToValueAtTime(value: number, when: number) {
+		this.events.push(['ramp', value, when]);
 	}
 }
 class FakeNode {
@@ -51,6 +68,10 @@ class FakeSource extends FakeNode {
 }
 class FakePanner extends FakeNode {
 	pan = new FakeParam();
+	disconnected = false;
+	disconnect() {
+		this.disconnected = true;
+	}
 }
 class FakeFilter extends FakeNode {
 	type = '';
@@ -951,6 +972,43 @@ describe('space ambience (#228)', () => {
 		audio.bank(0, 16);
 		audio.bank(1, 16);
 		expect(probe().whooshes().gain).toBeCloseTo(WHOOSH_GAIN * 10 ** (-6 / 20));
+	});
+
+	it('plays a stray salvo as the whoosh, lowered and stacked, panned left to right (#262)', async () => {
+		const { audio, ctx, whooshBus, whooshSources, probe } = space();
+		audio.resume();
+		await settle();
+		ctx().currentTime = 10;
+		audio.salvo();
+		const shots = whooshSources();
+		expect(shots).toHaveLength(STRAY_LAYERS.length);
+		expect(STRAY_LAYERS.every((l) => l.rate < 1)).toBe(true);
+		shots.forEach((shot, i) => {
+			expect(shot.playbackRate.value).toBe(STRAY_LAYERS[i]!.rate);
+			expect(shot.started![0]).toBeCloseTo(10 + STRAY_LAYERS[i]!.at);
+		});
+		const level = shots[0]!.connected[0] as FakeGain;
+		expect(shots[1]!.connected).toEqual([level]);
+		expect(level.gain.value).toBeCloseTo(STRAY_GAIN);
+		const pan = ctx().panners.at(-1)!;
+		expect(level.connected).toEqual([pan]);
+		expect(pan.connected).toEqual([whooshBus()]);
+		expect(pan.pan.events).toEqual([
+			['set', -STRAY_PAN, 10 + STRAY_PAN_FROM],
+			['ramp', STRAY_PAN, 10 + STRAY_PAN_TO]
+		]);
+		expect(probe().whooshes().count).toBe(STRAY_LAYERS.length);
+		// Gone once the last layer ends.
+		for (const shot of shots) shot.onended!();
+		expect(level.disconnected).toBe(true);
+	});
+
+	it('plays no salvo with ?whoosh=off', async () => {
+		const off = space('?whoosh=off');
+		off.audio.resume();
+		await settle();
+		off.audio.salvo();
+		expect(off.whooshSources()).toHaveLength(0);
 	});
 
 	it('taps the battle apart from the master for the audio check', async () => {

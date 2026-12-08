@@ -32,6 +32,8 @@ import type { ArrivalCity } from './render/arrival';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { createShieldBubble } from './render/shield';
+import { createStraySalvo } from './render/battle/stray';
+import { generateStray, pickStray, strayDue } from './core/stray/salvo';
 import { defaultShieldTuning, pickShield } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
@@ -47,7 +49,15 @@ import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { mountFps } from './ui/hud/fps';
 import { createPadReplay } from './ui/hud/replay';
-import { introCamera, introEnabled, pickIntroTuning } from './core/intro/launch';
+import {
+	consumeSkipIntroOnce,
+	introCamera,
+	introEnabled,
+	markSkipIntroOnce,
+	pickIntroTuning,
+	sessionStore,
+	withSkipIntro
+} from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
 import { pickGuardian } from './core/guardian/mode';
@@ -90,7 +100,12 @@ removeCdnDependencies();
 // this, so a stored experiment reads as its link word (?biome=city), and a
 // word in the link still wins for the visit.
 const bootExperiments = loadExperiments(browserStore());
-const search = experimentSearch(location.search, bootExperiments);
+// "Reload to apply" (#290) leaves a one-shot flag that reads as ?intro=0, so a
+// reload lands back in flight; consumed here, a later plain reload shows the title.
+const search = withSkipIntro(
+	experimentSearch(location.search, bootExperiments),
+	consumeSkipIntroOnce(sessionStore())
+);
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const soundMute = document.querySelector<HTMLButtonElement>('#sound')!;
@@ -295,6 +310,12 @@ const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies,
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(search, prefersReducedMotion());
+// The stray salvo (#262): space only, off unless its Experimental switch is on.
+const stray =
+	pickStray(search) && biome !== 'city'
+		? createStraySalvo(game.scene, { lowPower: isLowPower() })
+		: null;
+let strayShots = 0;
 const frame = createReadySignal(window);
 let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
@@ -325,6 +346,7 @@ function reset() {
 	input.reset();
 	graze.reset();
 	shield?.reset();
+	stray?.reset();
 	shieldSound.stop();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
 	soundtrack.restart();
@@ -367,7 +389,10 @@ const menu = createSettingsMenu({
 		search: location.search,
 		booted: bootExperiments,
 		save: (stored) => saveExperiments(browserStore(), stored),
-		reload: () => location.reload()
+		reload: () => {
+			markSkipIntroOnce(sessionStore());
+			location.reload();
+		}
 	},
 	onOpen() {
 		paused = true;
@@ -418,6 +443,21 @@ engine.runRenderLoop(() => {
 		if (controlHandedOver(run, step.run)) {
 			input.recentre();
 		}
+		// A stray Zentraedi salvo (#262; its Experimental switch) crosses the nose
+		// once a run, before the intruder's contact beat.
+		if (stray && !step.run.arrival && strayDue(run.mission, step.run.mission)) {
+			const { position, orientation, speed } = step.run.craft;
+			stray.fire(
+				generateStray(++strayShots, {
+					speed,
+					lowPower: isLowPower(),
+					reducedMotion: prefersReducedMotion()
+				}),
+				position,
+				orientation
+			);
+			engineSound.salvo();
+		}
 		run = step.run;
 		if (step.guardian && rules.guardian && guardianCode) {
 			const { landingThud, footfallThud } = guardianCode.view;
@@ -461,6 +501,7 @@ engine.runRenderLoop(() => {
 	// The impact frame inks the fighter; the bubble's flare would swallow it whole.
 	if (impact) shield?.reset();
 	else shield?.frame(pose.position, run.shield, run.clock);
+	stray?.frame(dt);
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(dt, camera === null);
 	camera =
