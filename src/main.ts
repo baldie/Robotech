@@ -60,15 +60,26 @@ import { KEYS } from './core/input/bindings';
 import { createSettingsMenu } from './ui/settings/menu';
 import { applyPrefs } from './ui/settings/applyPrefs';
 import { menuMayOpen } from './ui/settings/controller';
+import {
+	EXPERIMENTS,
+	experimentSearch,
+	loadExperiments,
+	saveExperiments
+} from './core/experiments';
 
 removeCdnDependencies();
 
+// The link plus the menu's Experimental switches (#255): every picker reads
+// this, so a stored experiment reads as its link word (?biome=city), and a
+// word in the link still wins for the visit.
+const bootExperiments = loadExperiments(browserStore());
+const search = experimentSearch(location.search, bootExperiments);
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const instruments = mountInstruments(document);
-const fps = mountFps(document, location.search);
+const fps = mountFps(document, search);
 // The handover from the catapult to free flight (#180); ?cue= picks the cue.
-const handover = mountHandover(document, location.search);
+const handover = mountHandover(document, search);
 // Touch flight (#76): tilt steers by default on phones and tablets, the
 // touch-first devices isPhone() matches (#182), and drag elsewhere;
 // the menu's switch stores the player's pick, and ?touch=tilt|drag forces it.
@@ -76,25 +87,25 @@ const handover = mountHandover(document, location.search);
 // invert toggles are stored; ?pitch= and ?wheel= (invert or normal) override
 // them for the visit without being stored.
 const savedPrefs = loadSaved(browserStore());
-const prefOverrides = urlOverrides(location.search);
+const prefOverrides = urlOverrides(search);
 const prefDefaults = { tilt: isPhone() };
 const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
 const input = createFlightInput(canvas, {
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
-// ?biome=city (#216) flies the fighter inside Macross City instead: no intro,
+// Macross City (#216, its Experimental switch or ?biome=city) flies the fighter inside Macross City instead: no intro,
 // no mission, the city's own collision. The default is the space run.
-const biome = pickBiome(location.search);
+const biome = pickBiome(search);
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
-const intro = introEnabled(location.search);
-const engineSound = createEngineAudio(location.search);
+const intro = introEnabled(search);
+const engineSound = createEngineAudio(search);
 // The graze shield (#190): a bubble and a hit sound on every graze; ?shield=off for
 // neither.
-const shieldOn = pickShield(location.search);
+const shieldOn = pickShield(search);
 const shieldSound = createShieldAudio(shieldOn);
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
-const intruderRolloff = pickRolloff(location.search);
+const intruderRolloff = pickRolloff(search);
 // One launch press and one mute for every sound (#190).
 const sfx = chainSfx(engineSound, shieldSound);
 const soundtrack = startMusic(music, { onLaunch: intro, sfx });
@@ -129,8 +140,8 @@ try {
 } catch (error) {
 	failLoad(NO_WEBGL, error);
 }
-const game = await createScene(engine, overlay?.progress, { biome }).catch((error: unknown) =>
-	failLoad('Flight models could not load. Reload to retry.', error)
+const game = await createScene(engine, overlay?.progress, { biome, search }).catch(
+	(error: unknown) => failLoad('Flight models could not load. Reload to retry.', error)
 );
 const grazeTuning = { ...defaultGrazeTuning };
 // The city's code is its own chunk, fetched only here (render/city/biome.ts).
@@ -138,7 +149,7 @@ const city =
 	biome === 'city'
 		? await import('./render/city/biome')
 				.then(({ loadCityBiome }) =>
-					loadCityBiome(game.scene, location.search, { lowPower: isLowPower(), graze: grazeTuning })
+					loadCityBiome(game.scene, search, { lowPower: isLowPower(), graze: grazeTuning })
 				)
 				.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
 		: null;
@@ -155,14 +166,15 @@ const rules: RunRules = {
 	flight: flightTuning,
 	graze: grazeTuning,
 	// ?run=<metres> moves the start along the Prometheus deck (#93).
-	intro: intro ? pickIntroTuning(location.search) : null,
+	intro: intro ? pickIntroTuning(search) : null,
 	// ?at=breach starts ?intro=0 in front of the breach, to look at the hull (#144).
-	spawn: city ? city.spawn : pickSpawn(location.search),
-	// The mission, ?autopilot=on (#200) and ?mission=entry; the city has none (pick.ts).
-	...missionRules(biome, location.search),
+	spawn: city ? city.spawn : pickSpawn(search),
+	// The mission, the breach autopilot (#200, its switch or ?autopilot=on) and
+	// ?mission=entry; the city has none (pick.ts).
+	...missionRules(biome, search),
 	// The landing gear comes and goes on its own (#229), over the city's boxes in
 	// the city; ?gear=off leaves it as modelled.
-	gear: gearRules(location.search, city ? city.proxies : null)
+	gear: gearRules(search, city ? city.proxies : null)
 };
 const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,
@@ -173,7 +185,7 @@ const shield = shieldOn
 	? createShieldBubble(game.scene, { ...defaultShieldTuning }, grazeTuning.radius)
 	: null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
-const shudder = pickShudderScale(location.search, prefersReducedMotion());
+const shudder = pickShudderScale(search, prefersReducedMotion());
 const frame = createReadySignal(window);
 let run = createRun(rules, 'title');
 let camera: ChaseView | null = null;
@@ -231,6 +243,13 @@ const menu = createSettingsMenu({
 	touch: () => isPhone() || input.device === 'touch',
 	tiltUnavailable: () => input.tiltUnavailable,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
+	experiments: {
+		registry: EXPERIMENTS,
+		search: location.search,
+		booted: bootExperiments,
+		save: (stored) => saveExperiments(browserStore(), stored),
+		reload: () => location.reload()
+	},
 	onOpen() {
 		paused = true;
 		suspend();

@@ -11,12 +11,15 @@ import {
 } from '../../core/input/prefs';
 import type { TouchScheme } from '../../core/input/touch';
 import { createMenuController, createMenuFocus, type MenuVia } from './controller';
+import { stepExperiment, type Experiment, type StoredExperiments } from '../../core/experiments';
+import { experimentRow } from './experiments';
 
 /**
  * The settings menu (#128), the game's first menu (#99). Esc, a pad's Start or
  * the HUD's Menu button opens it, and the game pauses while it is open. It
  * holds the invert toggles, the tilt switch on touch screens (#182), the one
- * mute button (#105), the controls list and the credits.
+ * mute button (#105), the Experimental switches (#255), the controls list and
+ * the credits.
  *
  * A modal <dialog>: the page behind it is inert and focus stays inside. The
  * behaviour (Esc, the pad, the close request, focus) is `controller.ts`, tested
@@ -45,6 +48,19 @@ export interface SettingsMenuOptions {
 	canOpen(via: MenuVia): boolean;
 	onOpen(): void;
 	onClose(): void;
+	/** The Experimental section (#255); hidden when the registry is empty. */
+	experiments: ExperimentOptions;
+}
+
+export interface ExperimentOptions {
+	registry: readonly Experiment[];
+	/** The link as typed (`location.search`): its words lock their rows. */
+	search: string;
+	/** What was stored when the page loaded: what is running. */
+	booted: StoredExperiments;
+	save(stored: StoredExperiments): void;
+	/** Applies them: every experiment is read at boot. */
+	reload(): void;
 }
 
 const ABOUT = {
@@ -66,6 +82,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	};
 	const { overrides, defaults } = options;
 	let saved = { ...options.saved };
+	const experiments = mountExperiments(dialog, options.experiments);
 
 	function render() {
 		const prefs = effectivePrefs(saved, overrides, defaults);
@@ -91,6 +108,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 		toggles.tilt.hidden = !touch;
 		const tiltAbout = document.getElementById(toggles.tilt.getAttribute('aria-describedby')!);
 		if (tiltAbout) tiltAbout.hidden = !touch;
+		experiments.render();
 		renderControls(table, controlRows(options.scheme(), prefs.invertPitch));
 	}
 
@@ -142,6 +160,60 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 
 	render();
 	return controller;
+}
+
+/**
+ * The Experimental section (#255): a switch per feature, built from the
+ * registry with the same markup as the settings above it. A tap stores the
+ * pick; the Reload button shows while the next boot would differ.
+ */
+function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions) {
+	const { registry, search, booted } = options;
+	const section = dialog.querySelector<HTMLElement>('#experiments')!;
+	const reload = section.querySelector<HTMLButtonElement>('#experiments-reload')!;
+	let stored = { ...booted };
+	section.hidden = registry.length === 0;
+	const rows = registry.map((experiment) => {
+		const id = `experiment-${experiment.param}`;
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.id = id;
+		if (experiment.kind === 'switch') button.setAttribute('role', 'switch');
+		button.setAttribute('aria-describedby', `${id}-about`);
+		const name = document.createElement('span');
+		name.textContent = experiment.label;
+		const lamp = document.createElement('b');
+		lamp.setAttribute('aria-hidden', 'true');
+		button.append(name, lamp);
+		const about = document.createElement('p');
+		about.id = `${id}-about`;
+		about.className = 'settings-about';
+		reload.before(button, about);
+		button.addEventListener('click', () => {
+			stored = stepExperiment(stored, experiment);
+			options.save(stored);
+			render();
+		});
+		return { experiment, button, lamp, about };
+	});
+	reload.addEventListener('click', () => options.reload());
+
+	function render() {
+		let pending = false;
+		for (const { experiment, button, lamp, about } of rows) {
+			const row = experimentRow(experiment, search, booted, stored);
+			if (row.checked !== null) button.setAttribute('aria-checked', String(row.checked));
+			// A choice names its option to a screen reader too; a switch says it by aria-checked.
+			else button.setAttribute('aria-label', `${experiment.label}: ${row.state}`);
+			button.disabled = row.locked;
+			lamp.textContent = row.state;
+			about.textContent = row.about;
+			pending ||= row.pending;
+		}
+		reload.hidden = !pending;
+	}
+	render();
+	return { render };
 }
 
 function renderControls(table: HTMLTableElement, rows: ReturnType<typeof controlRows>) {

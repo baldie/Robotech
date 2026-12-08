@@ -38,13 +38,23 @@
 			<noscript><p class="intro-prompt">Turn on JavaScript to fly.</p></noscript>
 		</section>
 		<script>
-			// ?intro=0 skips the title, and so does ?biome=city: clear it before the
-			// first paint. Mirrors introEnabled() in src/core/intro/launch.ts
-			// (index.test.ts holds them together).
+			// ?intro=0 skips the title, and so does Macross City (?biome=city, or its
+			// Experimental switch, #255): clear it before the first paint. Mirrors
+			// introEnabled(experimentSearch(...)) in src/core/intro/launch.ts and
+			// src/core/experiments.ts (index.test.ts holds them together).
 			(function () {
 				var query = new URLSearchParams(location.search);
 				var raw = (query.get('intro') || '').trim().toLowerCase();
-				var city = (query.get('biome') || '').trim().toLowerCase() === 'city';
+				var biome = query.get('biome');
+				if (biome === null) {
+					try {
+						var stored = JSON.parse(localStorage.getItem('robotech.experiments') || '{}');
+						biome = stored && typeof stored.biome === 'string' ? stored.biome : '';
+					} catch (error) {
+						biome = '';
+					}
+				}
+				var city = biome.trim().toLowerCase() === 'city';
 				if (!city && raw !== '0' && raw !== 'off' && raw !== 'false') return;
 				document.body.removeAttribute('data-intro');
 				var title = document.getElementById('intro');
@@ -116,6 +126,13 @@
 					<p id="tilt-steer-about" class="settings-about" hidden>Drag a finger to steer</p>
 					<button id="music" type="button">Mute sound</button>
 					<p class="settings-about">Music and engine together</p>
+				</section>
+				<!-- Experimental (#255): one switch per feature still being tried,
+				     from EXPERIMENTS in src/core/experiments.ts. Hidden when empty. -->
+				<section id="experiments" aria-labelledby="settings-experiments" hidden>
+					<h3 id="settings-experiments">Experimental</h3>
+					<p class="settings-about">Features still on trial. Each applies on reload.</p>
+					<button id="experiments-reload" type="button" hidden>Reload to apply</button>
 				</section>
 				<section aria-labelledby="settings-controls">
 					<h3 id="settings-controls">Controls</h3>
