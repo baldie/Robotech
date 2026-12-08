@@ -94,8 +94,9 @@ const input = createFlightInput(canvas, {
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
-// Macross City (#216, its Experimental switch or ?biome=city) flies the fighter inside Macross City instead: no intro,
-// no mission, the city's own collision. The default is the space run.
+// Macross City (#216; its Experimental switch, or ?biome=city) flies the fighter
+// inside the city instead: no intro, no mission, the city's own collision. The
+// default is the space run.
 const biome = pickBiome(search);
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(search);
@@ -156,7 +157,7 @@ const city =
 loading.remove();
 overlay?.ready();
 const rules: RunRules = {
-	// Looking round a building's inside (#217, ?interior=): the fighter waits where it spawned.
+	// Looking round a building's inside (#217; its switch, ?interior= or ?at=inside): the fighter waits where it spawned.
 	fly: city?.interior ? (state) => state : createArcadeModel(flightTuning),
 	hull: city
 		? { sealed: city.graze, open: city.graze }

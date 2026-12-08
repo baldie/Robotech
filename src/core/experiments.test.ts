@@ -65,6 +65,7 @@ describe('the experiment registry (#255)', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
 		expect(params).toContain('biome');
 		expect(params).toContain('autopilot');
+		expect(params).toContain('at'); // the building interiors (#217), ?at=inside
 		expect(new Set(params).size).toBe(params.length);
 		for (const e of EXPERIMENTS) {
 			expect(e.options[0]!.value, e.param).toBeNull();

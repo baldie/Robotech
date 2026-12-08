@@ -84,6 +84,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		label: 'Breach autopilot',
 		about: 'Space run: the autopilot takes you in through the breach, and the doors shut',
 		issue: 200
+	}),
+	// `?at=inside`, the interior's own capture pose: `?interior=<n>` still picks a building.
+	toggle({
+		param: 'at',
+		on: 'inside',
+		label: 'Inside a building',
+		about: 'With Macross City on: look round one building’s inside, floor by floor',
+		issue: 217
 	})
 ];
 
