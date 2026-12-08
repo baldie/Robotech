@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { SDF1_BREACH } from '../mission/breach';
 import { add, scale } from '../math';
+import { SPAWN_POSITION } from '../sdf1';
+import { catapultX, defaultIntroTuning, PROMETHEUS_DECK } from '../intro/launch';
 import { breachBudget, effectsAwake, EFFECTS_RANGE, pickBreach } from './look';
 
 describe('pickBreach', () => {
@@ -54,7 +56,18 @@ describe('effectsAwake', () => {
 		expect(effectsAwake(add(center, scale(normal, EFFECTS_RANGE * 1.5)))).toBe(false);
 	});
 
-	it('sleeps from the free-flight spawn, so the fixed screenshots stay repeatable', () => {
-		expect(effectsAwake({ x: 0, y: 0, z: -5750 })).toBe(false);
+	it('sleeps from the spawn and the deck, so the fixed screenshots stay repeatable', () => {
+		expect(effectsAwake(SPAWN_POSITION)).toBe(false);
+		// The parked fighter on the Prometheus, and the camera anywhere near it.
+		const parked = {
+			x: catapultX(defaultIntroTuning),
+			y: PROMETHEUS_DECK.top,
+			z: PROMETHEUS_DECK.z
+		};
+		for (const dx of [-100, 0, 100]) {
+			for (const dz of [-100, 0, 100]) {
+				expect(effectsAwake({ x: parked.x + dx, y: parked.y + 30, z: parked.z + dz })).toBe(false);
+			}
+		}
 	});
 });

@@ -48,11 +48,12 @@ export function breachBudget({
 }
 
 /**
- * Beyond this the smoke and sparks are a pixel or less: 2 km, against a hole
- * about 250 m across. They stop simulating out there, which also keeps the
- * fixed screenshots from the spawn (6 km off) repeatable.
+ * Beyond this the smoke and sparks are a few pixels at most: 1.5 km, against
+ * a hole about 150 m across. They stop simulating out there, which also keeps
+ * the fixed screenshots repeatable: they are random, and both the spawn (6 km
+ * off) and the deck (1.9 km) lie outside it.
  */
-export const EFFECTS_RANGE = shipLength(400);
+export const EFFECTS_RANGE = shipLength(300);
 
 /** Whether the camera at `eye` is near enough to the breach to run its particles. */
 export function effectsAwake(eye: Vec3): boolean {
