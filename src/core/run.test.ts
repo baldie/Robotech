@@ -281,6 +281,17 @@ describe('hull collision', () => {
 		expect(used).toEqual(['open']);
 	});
 
+	it('opens the notch the step the breach is torn open, before the intruder is in (#390)', () => {
+		const { used, r } = recording();
+		const { input } = player();
+		const chase = { ...createMission(), opened: false };
+		stepRun({ ...createRun(r, 'title'), mission: chase }, input, r);
+		expect(used).toEqual(['sealed']);
+		used.length = 0;
+		stepRun({ ...createRun(r, 'title'), mission: { ...chase, opened: true } }, input, r);
+		expect(used).toEqual(['open']);
+	});
+
 	it('hands back the contact a step made, for the shake and sparks', () => {
 		const contact: Contact = {
 			point: SPAWN_POSITION,
@@ -684,7 +695,7 @@ describe('the autopilot handoff (#200, ?autopilot=on)', () => {
 });
 
 describe('the whole opening, in at the elbow (#391)', () => {
-	it('chases the intruder in, takes the craft down the way in and through, and calls for the city', () => {
+	it('chases the intruder to the breach, takes the craft down the way in and through, and calls for the city', () => {
 		const r = rules({
 			intro: null,
 			hull: {
@@ -736,10 +747,13 @@ describe('the whole opening, in at the elbow (#391)', () => {
 			run = step.run;
 			engaged ||= run.autopilot !== null;
 		}
-		expect([...seen]).toEqual(expect.arrayContaining(['free-flight', 'chase', 'entry', 'ended']));
+		// The hole opens at the home run (#390), so the autopilot may take the
+		// stand-in in on the intruder's tail, before or after it is through.
+		expect([...seen]).toEqual(expect.arrayContaining(['free-flight', 'chase', 'ended']));
 		expect(engaged).toBe(true);
 		// The autopilot took it in before the stand-in reached the portal.
 		expect(down).toBeLessThan(wayIn.total);
+		expect(run.mission.phase).toBe('ended');
 		expect(contacts).toBe(0);
 		expect(run.doors).toBe(true);
 		expect(arrivalDue(run)).toBe(true);

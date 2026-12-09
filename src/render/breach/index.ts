@@ -69,6 +69,14 @@ export interface BreachView {
 	drawOver(meshes: readonly AbstractMesh[]): void;
 	/** Runs or stops the smoke and sparks: off while the breach is put away in the city (#215). */
 	effects(on: boolean): void;
+	/**
+	 * Whether the hole exists (#390): until the first hit the chest is plain
+	 * hull, so everything of it is hidden, smoke and sparks too. Open from the
+	 * start.
+	 */
+	open(on: boolean): void;
+	/** The hole has just been torn: a heavy burst of smoke that settles into the lip's own. */
+	burst(): void;
 }
 
 export interface BreachOptions {
@@ -119,7 +127,15 @@ function createBox(scene: Scene): BreachView {
 	dark.specularColor = Color3.Black();
 	dark.emissiveColor = Color3.FromHexString('#020407');
 	portal.material = dark;
-	return { masked: [], ready: Promise.resolve(), doors() {}, drawOver() {}, effects() {} };
+	return {
+		masked: [],
+		ready: Promise.resolve(),
+		doors() {},
+		drawOver() {},
+		effects() {},
+		open: (on) => portal.setEnabled(on),
+		burst() {}
+	};
 }
 
 /** Draw order among the world's opaque meshes: everything else first, then these by rank. */
@@ -594,12 +610,16 @@ function createTorn(
 		const u = frame.at(1, 0, 0);
 		return new Vector3(u.x - o.x, u.y - o.y, u.z - o.z);
 	})();
+	let isOpen = true;
+	let shut = 0;
+	let fxOn = true;
 	function shutTo(closed: number) {
+		shut = closed;
 		for (const { mesh, side } of plates) {
 			const shift = doorShift(closed, side, outline);
 			mesh.position.copyFrom(across).scaleInPlace(shift);
 			// Wholly hidden behind the hull while open: no draw at all.
-			mesh.setEnabled(closed > 0);
+			mesh.setEnabled(isOpen && closed > 0);
 		}
 	}
 	shutTo(0);
@@ -640,6 +660,17 @@ function createTorn(
 		drawOver(meshes) {
 			for (const mesh of meshes) rank(mesh, 5);
 		},
-		effects: (on) => effects.enable(on)
+		effects(on) {
+			fxOn = on;
+			effects.enable(on && isOpen);
+		},
+		open(on) {
+			if (on === isOpen) return;
+			isOpen = on;
+			for (const mesh of [hole, reset, ...city, ...lip]) mesh.setEnabled(on);
+			shutTo(shut);
+			effects.enable(fxOn && on);
+		},
+		burst: () => effects.burst()
 	};
 }

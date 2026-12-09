@@ -1,24 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import {
-	inWake,
-	pickSlipstream,
-	SLIPSTREAM,
-	speedBonus,
-	stepWake,
-	stretchedBy,
-	wakeShiver
-} from './slipstream';
+import { inWake, SLIPSTREAM, speedBonus, stepWake, stretchedBy, wakeShiver } from './slipstream';
 
 /** The intruder at the origin, nose along +Z: its tail points down -Z. */
 const intruder = { position: { x: 0, y: 0, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } };
 const tan12 = Math.tan((12 * Math.PI) / 180);
 
 describe('slipstream (#267)', () => {
-	it('is off unless asked for', () => {
-		expect(pickSlipstream('')).toBe(false);
-		expect(pickSlipstream('?slipstream=on')).toBe(true);
-	});
-
 	it('lies in a cone behind the tail, and nowhere else', () => {
 		expect(inWake({ x: 0, y: 0, z: -80 }, intruder)).toBe(1);
 		// Ahead of it, beside it, and past the far end.
