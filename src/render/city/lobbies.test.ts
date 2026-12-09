@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { streetDoorsOf, interiorFor, type StreetDoor } from '../../core/city/interior';
+import { macrossCity } from '../../core/city/levels';
+import {
+	distanceToDoor,
+	LOBBIES,
+	pickCuts,
+	pickLobbies,
+	type NearDoor
+} from '../../core/city/stream';
+import { buildInterior } from './interior';
+
+/**
+ * What the lobbies round the pilot (#410) cost, on the heaviest cities of
+ * build.test.ts (29 on a desktop, 11 on low power): the pilot stood at every
+ * street door in the city, every lobby the hysteresis could keep drawn at once.
+ */
+function worstLobbies(seed: number, lowPower: boolean) {
+	const layout = macrossCity(seed);
+	const doors: { id: number; door: StreetDoor }[] = [];
+	layout.buildings.forEach((_, id) => {
+		for (const door of streetDoorsOf(layout, id)) if (door.street) doors.push({ id, door });
+	});
+	const stream = {
+		doorsNear(x: number, z: number, reach: number): NearDoor[] {
+			return doors
+				.map(({ id, door }) => ({ id, door, d: distanceToDoor(door, x, z) }))
+				.filter((n) => n.d <= reach)
+				.sort((p, q) => p.d - q.d);
+		}
+	};
+	const cost = new Map<number, number>();
+	const lobby = (id: number) => {
+		let n = cost.get(id);
+		if (n === undefined) {
+			const g = buildInterior(interiorFor(layout, id), layout.buildings[id]!, {
+				leaves: false,
+				floors: [0]
+			});
+			cost.set(id, (n = g.solid.triangleCount + g.glass.triangleCount));
+		}
+		return n;
+	};
+	const every = layout.buildings.map((_, id) => id);
+	let worst = { triangles: 0, lobbies: 0 };
+	for (const { id, door } of doors) {
+		const x = (door.a[0] + door.b[0]) / 2 + door.out[0] * 2;
+		const z = (door.a[1] + door.b[1]) / 2 + door.out[1] * 2;
+		// `before` every building: what the hysteresis could hold, the most there can be.
+		const ids = pickLobbies(stream, x, door.y0, z, id, every, lowPower);
+		const triangles = ids.reduce((n, i) => n + lobby(i), 0);
+		if (triangles > worst.triangles) worst = { triangles, lobbies: ids.length };
+	}
+	return worst;
+}
+
+describe('the lobbies round the pilot (#410)', () => {
+	it('fit under the city budget’s headroom on the heaviest city', () => {
+		// render/city/build.test: the heaviest of seeds 0-39 is 436,079 (desktop) and 231,343 (low power).
+		const desktop = worstLobbies(29, false);
+		const low = worstLobbies(11, true);
+		expect(desktop.lobbies).toBeLessThanOrEqual(LOBBIES.max);
+		expect(low.lobbies).toBeLessThanOrEqual(LOBBIES.maxLowPower);
+		expect(436_079 + desktop.triangles).toBeLessThan(450_000);
+		expect(231_343 + low.triangles).toBeLessThan(300_000);
+		// Measured: re-measure if a lobby's floor or the reaches change.
+		expect(desktop.triangles).toBe(5_012);
+		expect(low.triangles).toBe(3_824);
+		console.info(
+			`lobbies: desktop ${desktop.triangles} (${desktop.lobbies}), low power ${low.triangles} (${low.lobbies})`
+		);
+	});
+
+	it('keeps an open door open out to the close line, and opens none past the open line', () => {
+		const door = (x: number): StreetDoor => ({
+			a: [x - 1.2, 0],
+			b: [x + 1.2, 0],
+			out: [0, -1],
+			y0: 0.3,
+			y1: 3,
+			shop: false,
+			street: true
+		});
+		const at = (d: number) => ({
+			doorsNear: (_x: number, _z: number, reach: number) =>
+				[{ id: 7, door: door(d), d }].filter((n) => n.d <= reach)
+		});
+		expect(pickLobbies(at(LOBBIES.open - 1), 0, 0, 0, -1, [], false)).toEqual([7]);
+		expect(pickLobbies(at(LOBBIES.open + 1), 0, 0, 0, -1, [], false)).toEqual([]);
+		expect(pickLobbies(at(LOBBIES.open + 1), 0, 0, 0, -1, [7], false)).toEqual([7]);
+		expect(pickLobbies(at(LOBBIES.close + 1), 0, 0, 0, -1, [7], false)).toEqual([]);
+		// Not the building the pilot is at, and not from a floor up.
+		expect(pickLobbies(at(5), 0, 0, 0, 7, [], false)).toEqual([]);
+		expect(pickLobbies(at(5), 0, 12, 0, -1, [], false)).toEqual([]);
+		// The cut: the pilot's door first, then the lobbies'.
+		const mine = door(0);
+		expect(pickCuts(at(5), 0, 0, mine, [7], 4)).toEqual([mine, door(5)]);
+		expect(pickCuts(at(5), 0, 0, null, [], 4)).toEqual([]);
+	});
+});

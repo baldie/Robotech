@@ -20,6 +20,7 @@ import {
 	pickFacades,
 	pickFoot,
 	pickGlass,
+	pickInteriors,
 	pickOffices,
 	pickProtoculture,
 	wantsInterior
@@ -35,6 +36,7 @@ import { createShadowRig } from './shadowRig';
 import type { InteriorDebug } from './interiorDebug';
 import { CITY_LOOK } from './looks';
 import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
+import { INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, type FootStage } from './footStage';
@@ -167,7 +169,9 @@ export function loadCityBiome(
 		solid,
 		view,
 		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,
-		foot: pickFoot(search) ? footKit(scene, layout, footProxies, view, search, standing) : null,
+		foot: pickFoot(search)
+			? footKit(scene, layout, footProxies, view, search, standing, lowPower)
+			: null,
 		glass,
 		breakables
 	};
@@ -180,10 +184,18 @@ function footKit(
 	proxies: readonly Box[],
 	view: CityView,
 	search: string,
-	standing: (world: FootWorld) => FootWorld
+	standing: (world: FootWorld) => FootWorld,
+	lowPower: boolean
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
-	const world = standing(createFootWorld(layout, proxies, { offices: pickOffices(search) }));
+	// The insides streamed round the pilot (#410), unless `?interiors=off`.
+	const stream = pickInteriors(search);
+	const world = standing(
+		createFootWorld(layout, proxies, {
+			offices: pickOffices(search),
+			stream: stream ? INTERIOR_STREAM : NO_STREAM
+		})
+	);
 	const protoculture = pickProtoculture(search)
 		? createProtoculture(world, { offices: pickOffices(search) })
 		: null;
@@ -191,7 +203,11 @@ function footKit(
 		world,
 		protoculture,
 		stage: (tuning) =>
-			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, pickOffices(search))
+			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
+				offices: pickOffices(search),
+				stream,
+				lowPower
+			})
 	};
 }
 

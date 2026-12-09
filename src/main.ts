@@ -1155,6 +1155,13 @@ engine.runRenderLoop(() => {
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning) ?? null;
 	const pilotNow = run.foot && run.footBefore ? lerpPilot(run.footBefore, run.foot, alpha) : null;
 	const footView = footStage?.frame(pilotNow, dt) ?? null;
+	// The insides round a Veritech standing on the street (#410), built ahead a
+	// slice a frame, so the pilot getting out never waits on one.
+	if (!run.foot && run.mode && run.mode.form !== 'fighter' && run.mode.grounded && cityNow?.foot) {
+		const stream = cityNow.foot.world.interiors;
+		stream.focus(pose.position.x, pose.position.z);
+		stream.step(1.5);
+	}
 	// Where the pilot is, its look and the building it is at, for a headless check.
 	const footSaid = pilotNow
 		? `${pilotNow.position.x.toFixed(2)},${pilotNow.position.y.toFixed(2)},${pilotNow.position.z.toFixed(2)},${pilotNow.yaw.toFixed(3)},${footStage?.building ?? -1}`

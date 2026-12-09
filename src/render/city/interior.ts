@@ -511,8 +511,25 @@ function streetDoor(g: Geo, d: StreetDoor) {
 export function buildInterior(
 	inside: Interior,
 	building: Building,
-	{ palette = PALETTE, floors, leaves = true }: InteriorOptions = {}
+	options: InteriorOptions = {}
 ): InteriorGeometry {
+	const steps = buildInteriorSteps(inside, building, options);
+	for (;;) {
+		const r = steps.next();
+		if (r.done) return r.value;
+	}
+}
+
+/**
+ * `buildInterior` a slice at a time (#410): one floor a `next()`, then the
+ * stairs, so a tower's inside can be laid out over several frames. Draining
+ * it gives the same arrays as `buildInterior`.
+ */
+export function* buildInteriorSteps(
+	inside: Interior,
+	building: Building,
+	{ palette = PALETTE, floors, leaves = true }: InteriorOptions = {}
+): Generator<void, InteriorGeometry, void> {
 	const solid = new Geo();
 	const glass = new Geo();
 	const colours = palette.map(rgb);
@@ -533,8 +550,9 @@ export function buildInterior(
 			...(top?.walls ?? []).filter((w) => w.kind === 'core').map((w) => w.y1)
 		)
 	};
-	inside.floors.forEach((f, k) => {
-		if (wanted && !wanted.has(k)) return;
+	for (let k = 0; k < inside.floors.length; k++) {
+		const f = inside.floors[k]!;
+		if (wanted && !wanted.has(k)) continue;
 		// The core in the building's own colour, a little deeper: it reads as the way up.
 		const core = face(scaleRGB(colours[building.parts[f.part]!.color] ?? C.wall, 0.92), P.plain);
 		const floorFace = face(FLOORS[f.plan] ?? C.spine, P.roof);
@@ -559,7 +577,8 @@ export function buildInterior(
 		drawWallFaces(solid, faces);
 		for (const [x, z] of f.columns)
 			solid.box(x - 0.3, x + 0.3, f.y, f.ceiling, z - 0.3, z + 0.3, column, column, { top: false });
-	});
+		yield;
+	}
 	const levelIn = (y: number) =>
 		!wanted ||
 		inside.floors.some((f, k) => wanted.has(k) && y >= f.y - 0.01 && y <= f.ceiling + 0.4);

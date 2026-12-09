@@ -6,13 +6,19 @@
  * street doors cut through, the floors, the inner walls and the stair core, so
  * the pilot walks in through a door and up the stairs.
  *
- * The city's boxes are bucketed on a grid once; a building's inside is built
- * the first time the pilot comes to its lot and kept for a while (interior
- * createInteriors). Engine-free.
+ * The city's boxes are bucketed on a grid once; the buildings' insides are
+ * streamed round the pilot (#410, core/city/stream): built ahead of need as
+ * the pilot nears, let go at range, the same every time. Engine-free.
  */
 import type { Box } from '../collision/proxy';
-import { createInteriors, type Interior, type Interiors } from '../city/interior';
+import type { Interior } from '../city/interior';
 import type { CityLayout } from '../city/layout';
+import {
+	createInteriorStream,
+	INTERIOR_STREAM,
+	type InteriorStream,
+	type StreamTuning
+} from '../city/stream';
 import { rotateVector } from '../math';
 import { furnitureBoxes } from './furniture';
 
@@ -25,7 +31,8 @@ export const LOT_MARGIN = 1.5;
 
 export interface FootWorld {
 	readonly layout: CityLayout;
-	readonly interiors: Interiors;
+	/** The insides, streamed round a focus (#410). */
+	readonly interiors: InteriorStream;
 	/**
 	 * Every box the pilot could touch within `reach` of (x, z), between heights
 	 * y0 and y1: the city's, with the inside of any building it is at in place
@@ -34,7 +41,7 @@ export interface FootWorld {
 	near(x: number, z: number, reach: number, y0: number, y1: number): readonly Box[];
 	/** The buildings whose lot, grown by `margin` (LOT_MARGIN by default), holds (x, z). */
 	at(x: number, z: number, margin?: number): readonly number[];
-	/** A building's inside (built once, then kept a while). */
+	/** A building's inside: held by the stream, or built there and then. */
 	interior(id: number): Interior;
 }
 
@@ -58,9 +65,9 @@ function extent(b: Box) {
 export function createFootWorld(
 	layout: CityLayout,
 	proxies: readonly Box[],
-	options: { readonly offices?: boolean } = {}
+	options: { readonly offices?: boolean; readonly stream?: StreamTuning } = {}
 ): FootWorld {
-	const interiors = createInteriors(layout, 6);
+	const interiors = createInteriorStream(layout, options.stream ?? INTERIOR_STREAM);
 	// The index of each building's first part among the proxies.
 	const first: number[] = [];
 	let n = 0;

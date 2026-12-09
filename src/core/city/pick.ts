@@ -63,6 +63,18 @@ export function pickOffices(search: string): boolean {
 }
 
 /**
+ * More buildings to walk into (#410): the insides streamed round the pilot,
+ * built ahead of need and let go at range, and the street doors of the
+ * buildings near them standing open onto their lobbies. Standard: David asked
+ * for it (2026-12-09). `?interiors=off` is a debug kill switch: an inside
+ * built only at its door, one door open at a time, as before.
+ */
+export function pickInteriors(search: string): boolean {
+	const raw = new URLSearchParams(search).get('interiors')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
  * Cast shadows and contact shading in Macross City (#334): standard since
  * David kept them (2026-12-09). `?cityshadows=off` is a debug kill switch,
  * for a phone's frame time or a bug report.

@@ -1,7 +1,10 @@
 // What on foot (#222) draws beyond the city: the pilot, the inside of the
 // building they are at (built when they come within reach of one of its
 // street doors, or step onto its lot, and let go when they leave), the
-// nearest street door cut open in the facade, and a near clip at human scale.
+// lobbies of the buildings round them with their street doors standing open
+// (#410), those doors cut open in the facade, and a near clip at human scale.
+// The insides are streamed round the pilot (core/city/stream) and laid out a
+// slice at a time inside FRAME_MS, so walking down a street never hitches.
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../../core/camera/chase';
@@ -12,7 +15,9 @@ import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
 import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { FootWorld } from '../../core/onfoot/world';
 import type { CityView } from './index';
-import { createInteriorView, type InteriorMeshes } from './interiorView';
+import { distanceToDoor, pickCuts, pickLobbies } from '../../core/city/stream';
+import { DOOR_CUTS } from './index';
+import { createInsideViews } from './insideViews';
 import type { CityLook } from './looks';
 import { createPickupView, type PickupView } from './pickupView';
 import { createPilotView, type PilotView } from './pilotView';
@@ -21,6 +26,19 @@ import { createPilotView, type PilotView } from './pilotView';
 const DOOR_REACH = 14;
 /** The near clip on foot (m): a wall at arm's length must still draw. */
 const NEAR = 0.1;
+/**
+ * Milliseconds a frame the insides may take to stream in (#410): the stream's
+ * slices and the meshes' together. A slice is a floor; one runs every frame
+ * that anything waits, whatever its cost.
+ */
+export const FRAME_MS = { desktop: 3, lowPower: 2 } as const;
+
+export interface FootStageOptions {
+	readonly offices?: boolean;
+	/** Stream the insides and open the neighbours' doors (#410): `?interiors=off` is false. */
+	readonly stream?: boolean;
+	readonly lowPower?: boolean;
+}
 
 export interface FootStage {
 	/**
@@ -40,14 +58,16 @@ export function createFootStage(
 	look: CityLook,
 	tuning: PilotTuning,
 	protoculture: Protoculture | null = null,
-	offices = false
+	{ offices = false, stream = true, lowPower = false }: FootStageOptions = {}
 ): FootStage {
+	const views = createInsideViews(scene, world, look, { offices, sliced: stream });
+	const budget = lowPower ? FRAME_MS.lowPower : FRAME_MS.desktop;
+	let lobbies: number[] = [];
 	let pilotView: PilotView | null = null;
 	let pickupView: PickupView | null = null;
 	const right = new Vector3();
 	const up = new Vector3();
 	const eye = new Vector3();
-	let inside: { id: number; meshes: InteriorMeshes } | null = null;
 	let camera: FootView | null = null;
 	let near: number | null = null;
 	let building = -1;
@@ -67,24 +87,15 @@ export function createFootStage(
 		return best;
 	}
 
-	function show(id: number) {
-		if (inside?.id === id) return;
-		inside?.meshes.dispose();
-		inside = null;
-		building = id;
-		if (id < 0) return;
-		const b = world.layout.buildings[id]!;
-		inside = {
-			id,
-			meshes: createInteriorView(scene, world.interior(id), b, look, { leaves: false, offices })
-		};
-	}
-
 	function putAway() {
 		pilotView?.show(null);
 		pickupView?.frame([], 0, eye, right, up);
-		show(-1);
-		city.door?.(null);
+		building = -1;
+		lobbies = [];
+		views.frame(-1, [], 0);
+		world.interiors.unfocus();
+		if (city.doors) city.doors([]);
+		else city.door?.(null);
 		camera = null;
 		const cam = scene.activeCamera;
 		if (cam && near !== null) cam.minZ = near;
@@ -116,11 +127,28 @@ export function createFootStage(
 				gait: pilot.gait,
 				crouch: pilot.crouch ?? 0
 			});
+			// Stream the insides round the pilot (#410): what is near is built ahead, a slice at a time.
+			const t0 = performance.now();
+			world.interiors.focus(x, z);
+			world.interiors.step(budget / 2);
 			// The building the pilot is in, else the one whose door is near.
 			const door = nearestDoor(x, y, z);
 			const on = world.at(x, z);
-			show(on.length ? (door && on.includes(door.id) ? door.id : on[0]!) : (door?.id ?? -1));
-			city.door?.(door && door.id === building ? door.door : null);
+			building = on.length ? (door && on.includes(door.id) ? door.id : on[0]!) : (door?.id ?? -1);
+			// And the lobbies of the buildings round about, their street doors open (#410).
+			lobbies = stream ? pickLobbies(world.interiors, x, y, z, building, lobbies, lowPower) : [];
+			views.frame(building, lobbies, Math.max(budget - (performance.now() - t0), 0));
+			const at = door && door.id === building && views.shown(building) ? door.door : null;
+			const cuts = pickCuts(
+				world.interiors,
+				x,
+				z,
+				at,
+				lobbies.filter((id) => views.shown(id)),
+				DOOR_CUTS
+			);
+			if (city.doors) city.doors(cuts);
+			else city.door?.(cuts[0] ?? null);
 			// The camera, against the walls and the doors' leaves.
 			const leaves: Box[] = [];
 			for (const id of world.at(x, z, 4)) {
@@ -145,21 +173,11 @@ export function createFootStage(
 		},
 		dispose() {
 			putAway();
+			views.dispose();
 			pilotView?.dispose();
 			pilotView = null;
 			pickupView?.dispose();
 			pickupView = null;
 		}
 	};
-}
-
-/** Metres on plan from (x, z) to the nearest point of a door's opening. */
-function distanceToDoor(d: StreetDoor, x: number, z: number): number {
-	const ax = d.a[0],
-		az = d.a[1];
-	const dx = d.b[0] - ax,
-		dz = d.b[1] - az;
-	const l2 = dx * dx + dz * dz || 1;
-	const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / l2));
-	return Math.hypot(x - (ax + dx * t), z - (az + dz * t));
 }
