@@ -216,6 +216,12 @@ David answered the first five open questions on the call, 2026-12-09, about
   parked Veritech makes no noise, so it only draws them by being seen (David).
   That rewards parking it out of sight, never on a rooftop. This replaces the
   first draft's "it is never destroyed".
+- **You are alerted when your parked Veritech is under attack**, so you can
+  get back to it (David).
+- **If it is destroyed, a spare comes up:** somewhere on the far side of the
+  city, bay doors open in the ground and an empty Veritech is pushed up. You
+  have to make it all the way there on foot, a dangerous run (David: "a cool
+  moment"). This replaces the proposal that losing it ends the run.
 - **The city is randomized**, because this is a roguelike and you relearn the
   city (David). **A new layout each fresh game, kept the same across deaths;
   pickups, crates and patrols move every run** (David: "Yes, it should", to
@@ -231,11 +237,9 @@ Ranked, most important first, each with a recommendation.
    keep in view: the intruder you follow is already the game's toughest tier
    (leader, 60 hits), and it is a Female Power Armor, not a Zentraedi battle
    pod. Whatever he picks goes into `Canon.md` before it is built.
-2. **Is a destroyed parked Veritech game over?** Pending David; he leans
-   towards yes ("that's pretty much game over, shouldn't it be?"). Proposal:
-   yes, it ends the run in MIA. To keep it fair, an alert sounds when a
-   Zentraedi spots your parked Veritech, and it has enough armour that you
-   can dash back and take off.
+2. **How many spares?** Proposal, pending David: one spare per run; lose
+   the second Veritech and the run ends in MIA. Also open: whether the spare
+   comes up with base bars and a clean hull, or with what you had.
 3. **What starts the next wave?** Clearing a wave, then a fixed quiet spell, or
    you choosing when? Recommendation: a quiet spell that starts when the wave
    is cleared, with rumbles through the ceiling as the warning, tuned by feel.
