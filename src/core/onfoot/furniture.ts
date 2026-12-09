@@ -1,0 +1,54 @@
+/**
+ * The office furniture (#317) as something the pilot on foot (#222) runs into
+ * (#374): one upright box per piece that stands on the floor, from the same
+ * placements the office view draws (core/city/office furnishOfficeFloor), so
+ * what is drawn is what stops you. Engine-free.
+ */
+import type { Box } from '../collision/proxy';
+import type { Placement } from '../city/dressing';
+import type { Floor } from '../city/interior';
+import { itemSize } from '../city/kits';
+import { furnishOfficeFloor } from '../city/office';
+import type { Interior } from '../city/interior';
+
+/** Pieces up on a desk or hung on a wall start higher than this over the floor (m). */
+const ON_FLOOR = 0.3;
+/** Shorter pieces are litter, flat rugs and things underfoot: not worth a box. */
+const MIN_HEIGHT = 0.25;
+/** Smaller than this on plan (m²) is a bin or a plant pot: stepped round, not stopped by. */
+const MIN_AREA = 0.12;
+/** Every box stands at least this tall (m): a low table is a thing to walk round, not to step onto. */
+const MIN_BODY = 0.6;
+/** A little off each side (m): a sliding body does not catch on a corner by a centimetre. */
+const EASE = 0.02;
+
+/** The box a piece takes, or null for one the pilot walks over or past. */
+export function boxOf(p: Placement, floor: Floor): Box | null {
+	if (p.item.startsWith('office/wall-')) return null;
+	if (p.y - floor.y > ON_FLOOR) return null;
+	const [w, h, d] = itemSize(p.item);
+	if (h < MIN_HEIGHT || w * d * p.scale * p.scale < MIN_AREA) return null;
+	const hy = Math.max(h * p.scale, MIN_BODY) / 2;
+	const s = Math.sin(p.yaw / 2),
+		c = Math.cos(p.yaw / 2);
+	return {
+		center: { x: p.x, y: p.y + hy, z: p.z },
+		half: {
+			x: Math.max((w * p.scale) / 2 - EASE, 0.02),
+			y: hy,
+			z: Math.max((d * p.scale) / 2 - EASE, 0.02)
+		},
+		orientation: { x: 0, y: s, z: 0, w: c }
+	};
+}
+
+/** A floor's furniture boxes. */
+export function furnitureBoxes(inside: Interior, k: number): Box[] {
+	const floor = inside.floors[k]!;
+	const out: Box[] = [];
+	for (const p of furnishOfficeFloor(inside, k)) {
+		const b = boxOf(p, floor);
+		if (b) out.push(b);
+	}
+	return out;
+}

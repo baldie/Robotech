@@ -133,14 +133,16 @@ function footKit(
 	view: CityView,
 	search: string
 ): NonNullable<CityBiome['foot']> {
-	const world = createFootWorld(layout, proxies);
+	// Office interiors (#374) are furniture to run into as well as to see.
+	const world = createFootWorld(layout, proxies, { offices: pickOffices(search) });
 	const protoculture = pickProtoculture(search)
 		? createProtoculture(world, { offices: pickOffices(search) })
 		: null;
 	return {
 		world,
 		protoculture,
-		stage: (tuning) => createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture)
+		stage: (tuning) =>
+			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, pickOffices(search))
 	};
 }
 

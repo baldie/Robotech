@@ -750,8 +750,15 @@ export interface Stamp {
 
 /** One floor of offices: every placement, in world space. */
 export function furnishOfficeFloor(inside: Interior, k: number, forceUse?: RoomUse): Placement[] {
-	return planOfficeFloor(inside, k, forceUse).placements;
+	if (forceUse) return planOfficeFloor(inside, k, forceUse).placements;
+	// The same floor is asked for by the view, the pilot's collision and the pickups (#374): plan it once.
+	let floors = planned.get(inside);
+	if (!floors) planned.set(inside, (floors = new Map()));
+	let placements = floors.get(k);
+	if (!placements) floors.set(k, (placements = planOfficeFloor(inside, k).placements));
+	return placements;
 }
+const planned = new WeakMap<Interior, Map<number, Placement[]>>();
 
 /** One floor of offices: its placements and the groups stamped. */
 export function planOfficeFloor(

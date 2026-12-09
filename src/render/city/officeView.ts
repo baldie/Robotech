@@ -69,7 +69,7 @@ export function officeView(scene: Scene, inside: Interior, look: CityLook): Offi
 	let fallback: ReturnType<typeof furnishView> | null = null;
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
-	const floors = new Map<number, Placement[]>();
+	const floors = new Map<number, readonly Placement[]>();
 	const floorOf = (k: number) => floors.get(k);
 	const furnish = (k: number) => {
 		if (!floors.has(k)) floors.set(k, furnishOfficeFloor(inside, k));
