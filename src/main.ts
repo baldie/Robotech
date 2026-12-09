@@ -115,7 +115,7 @@ import {
 	tickHitStop
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
-import { rotateVector } from './core/math';
+import { length, rotateVector, sub } from './core/math';
 import { pickSlipstream, SLIPSTREAM, stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { pickSpeedLines, speedLinesActive } from './core/feel/speedLines';
 import { createSpeedLines } from './ui/hud/speedLines';
@@ -1112,9 +1112,11 @@ engine.runRenderLoop(() => {
 	}
 	marker.update(lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission));
 	// The lock (#221) round the intruder, where it is drawn.
+	const lockAt = launchable ? missileTarget(run) : null;
 	lockReticle.update(
-		launchable && missileTarget(run) ? game.mission.intruderTarget() : null,
-		launchable ? (missiles?.lock ?? null) : null
+		lockAt ? game.mission.intruderTarget() : null,
+		launchable ? (missiles?.lock ?? null) : null,
+		lockAt ? length(sub(lockAt, run.craft.position)) : null
 	);
 	ending.update(ended, input.device, run.doors, {
 		arrives: run.arrives,

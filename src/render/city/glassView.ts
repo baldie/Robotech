@@ -58,12 +58,22 @@ export const GLASS_LOOK = {
 	lift: 0.03
 } as const;
 
+/**
+ * How far a broken pane's overlay is slid toward the eye along its sight line,
+ * metres: a little up close, more with range (depth gets coarser), never more
+ * than the cap. It cannot move on screen, only in depth (OVERLAY_VERTEX).
+ */
+export const OVERLAY_PULL = { base: 0.1, perMetre: 0.004, max: 2 } as const;
+
+const glslFloat = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
+
 const OVERLAY_VERTEX = /* glsl */ `
 precision highp float;
 attribute vec3 position;
 attribute vec2 uv;
 attribute vec4 pane;
 uniform mat4 viewProjection;
+uniform vec3 eye;
 varying vec3 vPos;
 varying vec2 vUV;
 varying vec4 vPane;
@@ -71,7 +81,14 @@ void main(void) {
 	vPos = position;
 	vUV = uv;
 	vPane = pane;
-	gl_Position = viewProjection * vec4(position, 1.0);
+	// Slid toward the eye along its own sight line: it lands on the same pixel,
+	// but always in front of its wall in depth, whatever the wall's own few
+	// centimetres and the depth buffer's grain at range. A fixed lift alone
+	// flickered against the painted glass at a distance (David, 2026-12-09).
+	vec3 toEye = eye - position;
+	float d = length(toEye);
+	vec3 p = position + toEye * (min(${glslFloat(OVERLAY_PULL.max)}, ${glslFloat(OVERLAY_PULL.base)} + d * ${glslFloat(OVERLAY_PULL.perMetre)}) / max(d, 1e-3));
+	gl_Position = viewProjection * vec4(p, 1.0);
 }`;
 
 /**
