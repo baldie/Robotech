@@ -145,9 +145,13 @@ that drains while you fire and refills (Scout's reading of "regens over time").
   your own destruction can ruin it. Today buildings stand (#10 chose damaged
   states, with collapses only as rare set pieces), so this bites only where
   the stereo's building can be wrecked.
-- **Open: does a song carry over between waves?** Proposal, pending David:
-  a tape lasts one song, whatever the waves do. If a wave ends mid-song, it
-  keeps playing and can catch the next wave's first arrivals.
+- **The tape loops until the stereo is destroyed,** with no timer (David).
+  A Zentraedi blows up hard, so destroying one beside the stereo usually
+  takes the stereo with it and frees the rest; a big enough missile can take
+  the stereo and the whole cluster at once (David: "I think I'm okay with
+  that"). A wave ends only when every Zentraedi in it is destroyed, so a loop
+  left playing can't stall a wave, and a stereo still playing can catch the
+  next wave's arrivals (David is fine with that).
 
 ## Damage and repair
 
@@ -263,11 +267,10 @@ Ranked, most important first, each with a recommendation.
 3. **How fast is the restart?** Recommendation: a death puts you back at the
    arrival through the breach, skipping the launch intro (#65) and the space
    chase, so a death in wave one is playing again within seconds.
-4. **The song's limits.** How long the trance lasts, and whether a hit wakes
-   only the one you hit or everyone in earshot. Recommendation: it lasts as
-   long as the song; a hit wakes the one you hit. (The boss is settled: it
-   staggers, and a wrecked building silences the stereo.) Whether a song
-   carries over between waves is open above, under the cassette.
+4. **Does a hit that doesn't kill wake a transfixed Zentraedi?** The rest
+   of the song is settled: it loops until the stereo is destroyed, the boss
+   only staggers, and a wrecked building silences the stereo.
+   Recommendation: a hit wakes only the one you hit.
 
 Smaller things to settle when the work is near:
 
