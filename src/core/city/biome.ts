@@ -268,26 +268,34 @@ function lookPose(layout: CityLayout, at: string | undefined): SpawnPose | undef
 			(p, q) => Math.hypot(p.lot.x0, p.lot.z0) - Math.hypot(q.lot.x0, q.lot.z0)
 		)[0];
 		if (!b) return undefined;
-		// From the street 45 m off one face, the first side that is open street, the drum ahead.
-		const cx = (b.lot.x0 + b.lot.x1) / 2,
-			cz = (b.lot.z0 + b.lot.z1) / 2;
-		const inLot = (x: number, z: number) =>
-			layout.buildings.some(
-				(o) => x > o.lot.x0 - 2 && x < o.lot.x1 + 2 && z > o.lot.z0 - 2 && z < o.lot.z1 + 2
+		// Down the street along one of its faces, 50 m short of the lot and turned a
+		// little toward it: the first such spot with open street all the way to the drum.
+		const { x0, x1, z0, z1 } = b.lot;
+		const open = (x: number, z: number) =>
+			!layout.buildings.some(
+				(o) =>
+					o !== b && x > o.lot.x0 - 1 && x < o.lot.x1 + 1 && z > o.lot.z0 - 1 && z < o.lot.z1 + 1
 			);
-		const sides = [
-			[b.lot.x0 - 45, b.lot.z0 - 8],
-			[b.lot.x1 + 45, b.lot.z0 - 8],
-			[b.lot.x0 - 8, b.lot.z0 - 45],
-			[b.lot.x0 - 8, b.lot.z1 + 45],
-			[b.lot.x0 - 45, b.lot.z1 + 8],
-			[b.lot.x1 + 45, b.lot.z1 + 8],
-			[b.lot.x1 + 8, b.lot.z0 - 45],
-			[b.lot.x1 + 8, b.lot.z1 + 45]
-		] as const;
-		const [x, z] = sides.find(([x, z]) => !inLot(x, z)) ?? sides[0];
-		const yaw = Math.atan2(cx - x, cz - z);
-		return { position: { x, y: 9, z }, orientation: aim(yaw, -0.05) };
+		const r = Math.PI / 2,
+			t = 0.3;
+		const ways: [number, number, number, number, number][] = [
+			// x, z of the spot; yaw; the corner of the lot it looks to.
+			[x0 - 50, z0 - 9, r - t, x0, z0],
+			[x1 + 50, z0 - 9, -r + t, x1, z0],
+			[x0 - 9, z0 - 50, t, x0, z0],
+			[x0 - 9, z1 + 50, Math.PI - t, x0, z1],
+			[x0 - 50, z1 + 9, r + t, x0, z1],
+			[x1 + 50, z1 + 9, -r - t, x1, z1],
+			[x1 + 9, z0 - 50, -t, x1, z0],
+			[x1 + 9, z1 + 50, Math.PI + t, x1, z1]
+		];
+		const clear = ([x, z, , cx, cz]: (typeof ways)[number]) => {
+			for (let i = 0; i <= 20; i++)
+				if (!open(x + ((cx - x) * i) / 20, z + ((cz - z) * i) / 20)) return false;
+			return true;
+		};
+		const [x, z, yaw] = ways.find(clear) ?? ways[0]!;
+		return { position: { x, y: 12, z }, orientation: aim(yaw, -0.06) };
 	}
 	return undefined;
 }
