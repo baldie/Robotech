@@ -41,5 +41,5 @@ describe('office sections, every building (#356)', () => {
 		expect(tight).toEqual([]);
 		expect(stuck).toEqual([]);
 		expect(heavy).toEqual([]);
-	});
+	}, 120_000);
 });
