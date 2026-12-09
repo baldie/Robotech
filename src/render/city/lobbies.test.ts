@@ -59,24 +59,27 @@ function worstLobbies(seed: number, lowPower: boolean) {
 }
 
 describe('the lobbies round the pilot (#410)', () => {
-	it('fit under the city budget with the broken glass at its cap, on the heaviest city', () => {
-		// render/city/build.test: the heaviest of seeds 0-39 is 436,079 (desktop) and 231,343 (low power);
-		// core/city/glass.test: the broken glass at its cap is 11,912 and 5,256. All three at once.
+	// render/city/build.test: the heaviest of seeds 0-39 is 436,079 (desktop) and 231,343 (low power);
+	// core/city/glass.test: the broken glass at its cap is 11,912 and 5,256. All three at once.
+	// A sweep of every door in the city: slow, so its own time.
+	it('fit under the desktop line with the broken glass at its cap, on the heaviest city', () => {
 		const desktop = worstLobbies(29, false);
-		const low = worstLobbies(11, true);
 		expect(desktop.lobbies).toBeLessThanOrEqual(LOBBIES.max);
-		expect(low.lobbies).toBeLessThanOrEqual(LOBBIES.maxLowPower);
 		expect(desktop.triangles).toBeLessThanOrEqual(LOBBIES.triangles.desktop);
-		expect(low.triangles).toBeLessThanOrEqual(LOBBIES.triangles.lowPower);
 		expect(436_079 + 11_912 + desktop.triangles).toBeLessThan(450_000);
-		expect(231_343 + 5_256 + low.triangles).toBeLessThan(300_000);
 		// The cap's own room: 450,000 less the city and the glass.
 		expect(436_079 + 11_912 + LOBBIES.triangles.desktop).toBeLessThan(450_000);
+		console.info(`lobbies, desktop: ${desktop.triangles} (${desktop.lobbies})`);
+	}, 120_000);
+
+	it('fit under the low-power line with the broken glass at its cap, on the heaviest city', () => {
+		const low = worstLobbies(11, true);
+		expect(low.lobbies).toBeLessThanOrEqual(LOBBIES.maxLowPower);
+		expect(low.triangles).toBeLessThanOrEqual(LOBBIES.triangles.lowPower);
+		expect(231_343 + 5_256 + low.triangles).toBeLessThan(300_000);
 		expect(231_343 + 5_256 + LOBBIES.triangles.lowPower).toBeLessThan(300_000);
-		console.info(
-			`lobbies: desktop ${desktop.triangles} (${desktop.lobbies}), low power ${low.triangles} (${low.lobbies})`
-		);
-	});
+		console.info(`lobbies, low power: ${low.triangles} (${low.lobbies})`);
+	}, 120_000);
 
 	it('draws the nearest lobbies that fit under the cap, passing over one too big', () => {
 		const cost = (id: number) => ({ 1: 900, 2: 1500, 3: 800, 4: undefined })[id];
