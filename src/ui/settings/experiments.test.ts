@@ -65,7 +65,6 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Inside a building',
 			'Office interiors',
 			'On foot',
-			'City shadows',
 			'Protoculture',
 			'Breaking glass',
 			'City breakables'

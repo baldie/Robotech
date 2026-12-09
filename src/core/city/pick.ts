@@ -54,13 +54,13 @@ export function pickOffices(search: string): boolean {
 }
 
 /**
- * Cast shadows and contact shading in Macross City (#334). Options >
- * Experimental > City shadows is the way in; `?cityshadows=on` is its debug
- * word (capture, tests).
+ * Cast shadows and contact shading in Macross City (#334): standard since
+ * David kept them (2026-12-09). `?cityshadows=off` is a debug kill switch,
+ * for a phone's frame time or a bug report.
  */
 export function pickCityShadows(search: string): boolean {
 	const raw = new URLSearchParams(search).get('cityshadows')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**
