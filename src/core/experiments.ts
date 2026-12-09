@@ -147,6 +147,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Shields down, a few hits destroy the Veritech; on foot one hit is enough. MIA, then straight back in through the breach',
 		issue: 441
 	}),
+	// `?spare=on` (core/spare, core/guide/roam, render/city/bayView): the parked Veritech can be lost.
+	toggle({
+		param: 'spare',
+		on: 'on',
+		label: 'Spare Veritech',
+		about:
+			'With Death on: a Zentraedi that sees your parked Veritech wrecks it, and one spare rises from bay doors across the city',
+		issue: 451
+	}),
 	// `?meters=on` (core/meters, core/run, ui/hud/meterBars): the roguelike loop's meters.
 	toggle({
 		param: 'meters',

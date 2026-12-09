@@ -1,0 +1,175 @@
+/**
+ * The parked Veritech and its one spare (#451, the roguelike loop, design
+ * note PR #429). David, on the call (2026-12-09):
+ *
+ * - the Zentraedi can attack your parked Veritech if they see it, but a
+ *   parked Veritech makes no noise, so it only draws them by being seen
+ *   (guide/roam: the intruder's eyes, the same spotting as #449);
+ * - you are alerted when it is under attack, so you can get back to it
+ *   (`underAttack`: main.ts sounds it and marks the machine);
+ * - if it is destroyed, bay doors open in the ground on the far side of the
+ *   city and a spare Veritech is pushed up (`placeBay`, `riseOf`); you make
+ *   it all the way there on foot;
+ * - one spare a run: lose the second and the run ends in MIA (core/run);
+ * - the spare keeps your protoculture ticks but comes up nearly empty: base
+ *   fuel and the gun pod, no missiles and no toolkit (`spareMeters`).
+ *
+ * Options > Experimental > Spare Veritech (`?spare=on`), with Death on: losing
+ * a machine is death's (#441), so without it nothing is lost.
+ *
+ * Engine-free. core/run keeps a `Hangar` on the run; every number in SPARE is
+ * a guess (taste:pacing), not yet seen by David.
+ */
+import { gap, point, spread } from '../city/placement';
+import { baseMeters, type MeterTuning, type Meters } from '../meters/meters';
+import type { Vec3 } from '../math';
+
+export const SPARE = {
+	/** Spares a run: one (David). */
+	spares: 1,
+	/**
+	 * Where the bay may open, from where the machine was lost, metres on plan:
+	 * the far side of the city (David), and #439 rule 4, away from where the
+	 * player parks. Out past `near`, a long run; inside `far`, about a minute's
+	 * sprint at most (8.5 m/s), so the run is the tense minute, not a chore.
+	 */
+	near: 450,
+	far: 800,
+	/** And this far from the intruder, so the spare is not up under its guns. */
+	clearOfIntruder: 200,
+	/** An intersection with a car, a lamp or a pylon this close to its middle cannot take a bay. */
+	clearOfProps: 12,
+	/** The doors slide open over this, ms... */
+	doorsMs: 1600,
+	/** ...then the lift pushes the machine up from `depth` metres down, over this. */
+	riseMs: 4200,
+	depth: 14,
+	/** The under-attack alert holds this long after the last round at the machine, ms. */
+	alertMs: 4000
+} as const;
+
+export type SpareTuning = typeof SPARE;
+
+/** The bay the spare rises from: where on the street, and when it began to open. */
+export interface Bay {
+	readonly at: Vec3;
+	/** The run's clock when the doors began to open, ms. */
+	readonly atMs: number;
+}
+
+/** The run's machines (#451): spares left, the bay once one is up, and the attack on the parked one. */
+export interface Hangar {
+	/** Spares still in the bays. */
+	readonly spares: number;
+	/** The bay the spare rose from; null until the first machine is lost. */
+	readonly bay: Bay | null;
+	/** Where the last machine was lost, and when: the wreck burns there a while. */
+	readonly wreck: { readonly at: Vec3; readonly atMs: number } | null;
+	/** The run's clock when the intruder last fired on the parked machine, ms; -Infinity never. */
+	readonly firedAt: number;
+}
+
+export function createHangar(t: SpareTuning = SPARE): Hangar {
+	return { spares: t.spares, bay: null, wreck: null, firedAt: -Infinity };
+}
+
+const spareWord = (search: string) =>
+	new URLSearchParams(search).get('spare')?.trim().toLowerCase();
+
+/**
+ * `?spare=on` (Options > Experimental > Spare Veritech, #451): the tuning, else
+ * null. `?spare=bay` is on too, and stages the spare coming up (`spareStaged`).
+ */
+export function pickSpare(search: string): SpareTuning | null {
+	const word = spareWord(search);
+	return word === 'on' || word === 'bay' ? SPARE : null;
+}
+
+/**
+ * `?spare=bay` (capture and debug only): the run opens with the spare already
+ * coming up at the bay nearest ahead, the pilot on foot watching it from down
+ * the street. Never the way to play it: that is Options > Experimental.
+ */
+export function spareStaged(search: string): boolean {
+	return spareWord(search) === 'bay';
+}
+
+/** The parked machine is under attack: the intruder fired on it inside `alertMs`. */
+export function underAttack(h: Hangar, clock: number, t: SpareTuning = SPARE): boolean {
+	return clock - h.firedAt < t.alertMs;
+}
+
+/** Where the bay is in its opening, at `clock`: doors 0 shut to 1 open, rise 0 down to 1 up. */
+export interface Rise {
+	readonly doors: number;
+	readonly rise: number;
+	/** Metres the machine still stands below where it will stand. */
+	readonly sink: number;
+	/** Up and on its feet: the pilot can board. */
+	readonly up: boolean;
+}
+
+const ease = (k: number) => k * k * (3 - 2 * k);
+
+export function riseOf(bay: Bay, clock: number, t: SpareTuning = SPARE): Rise {
+	const ms = Math.max(0, clock - bay.atMs);
+	const doors = ease(Math.min(1, ms / t.doorsMs));
+	const k = Math.min(1, Math.max(0, (ms - t.doorsMs) / t.riseMs));
+	// Out of the dark fast, then slowing onto its stops.
+	const rise = 1 - (1 - k) * (1 - k);
+	return { doors, rise, sink: t.depth * (1 - rise), up: k >= 1 };
+}
+
+/** The spare is still coming up: nobody can board it yet. */
+export function rising(h: Hangar | null, clock: number, t: SpareTuning = SPARE): boolean {
+	return !!h?.bay && !riseOf(h.bay, clock, t).up;
+}
+
+/**
+ * The bay for a machine lost at `wreck`: one of `candidates` between `near`
+ * and `far` of it and clear of the intruder, the pick the seed's (city/placement
+ * `spread`, #439). None qualifying, the candidate furthest from the wreck
+ * inside `far`, else furthest of all; null with no candidates.
+ */
+export function placeBay(
+	candidates: readonly Vec3[],
+	wreck: Vec3,
+	intruder: Vec3 | null,
+	rnd: () => number,
+	t: SpareTuning = SPARE
+): Vec3 | null {
+	const lost = point(wreck.x, wreck.z);
+	const within = candidates.filter((c) => gap(point(c.x, c.z), lost) <= t.far);
+	const keepFrom = [
+		{ area: lost, distance: t.near },
+		...(intruder ? [{ area: point(intruder.x, intruder.z), distance: t.clearOfIntruder }] : [])
+	];
+	const [pick] = spread(within, (c) => point(c.x, c.z), rnd, { spacing: 0, max: 1, keepFrom });
+	if (pick) return pick;
+	const pool = within.length ? within : candidates;
+	let best: Vec3 | null = null;
+	let gapBest = -1;
+	for (const c of pool) {
+		const d = Math.hypot(c.x - wreck.x, c.z - wreck.z);
+		if (d > gapBest) {
+			gapBest = d;
+			best = c;
+		}
+	}
+	return best;
+}
+
+/**
+ * What the spare comes up with (David): the protoculture ticks kept (every
+ * bar's max as it was), but nearly empty: base fuel, the gun pod charged, no
+ * missiles. The toolkit (#446) is not carried over either.
+ */
+export function spareMeters(m: Meters, t: MeterTuning): Meters {
+	const base = baseMeters(t);
+	return {
+		fuel: { max: m.fuel.max, level: Math.min(m.fuel.max, base.fuel.level) },
+		missiles: { max: m.missiles.max, level: 0 },
+		gun: { max: m.gun.max, level: m.gun.max },
+		gunIdleMs: Infinity
+	};
+}

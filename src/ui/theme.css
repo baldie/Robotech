@@ -364,6 +364,42 @@ nav button:focus-visible::before,
 		center / contain no-repeat;
 }
 
+/* Your Veritech while you are out of it (#451): a fighter's plan, never a
+   word (#187). Red-pink and blinking once a second while a Zentraedi fires
+   on it; amber and steady over the spare at its bay. A dart on the edge when
+   it is out of view. A plain first look: a taste:ui card. */
+#machine-mark.box {
+	width: 2.2rem;
+	height: 2.2rem;
+}
+#machine-mark.arrow {
+	width: 1.9rem;
+	height: 1.9rem;
+}
+#machine-mark.box.attack {
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 3l5 17 15 12v5l-15-3-2 8h-6l-2-8-15 3v-5l15-12z' fill='%23ff5a6e' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+	animation: ui-caret var(--ui-blink) steps(1, end) infinite;
+}
+#machine-mark.box.spare {
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Cpath d='M24 3l5 17 15 12v5l-15-3-2 8h-6l-2-8-15 3v-5l15-12z' fill='%23ffb43c' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+#machine-mark.arrow.attack {
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23ff5a6e' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+	animation: ui-caret var(--ui-blink) steps(1, end) infinite;
+}
+#machine-mark.arrow.spare {
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M7 4l19 12L7 28l5-12z' fill='%23ffb43c' stroke='%23000' stroke-width='3' stroke-linejoin='round' paint-order='stroke'/%3E%3C/svg%3E")
+		center / contain no-repeat;
+}
+@media (prefers-reduced-motion: reduce) {
+	#machine-mark {
+		animation: none !important;
+	}
+}
+
 /* The ? and ! over a Zentraedi (#449): symbols, not words (#187). Amber ? while
    it searches, red-pink ! when it has you, both ink-outlined. Tag (A, the
    guess, .badge): the glyph on an inked tag with a point. Plain (B): the glyph

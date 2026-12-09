@@ -174,6 +174,18 @@ button {
 body.ended #lock {
 	visibility: hidden;
 }
+/* Your Veritech while you are out of it (#451, ui/hud/machineMark): under attack, or the spare. */
+#machine-mark {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -50%);
+}
+#machine-mark.arrow {
+	transform: translate(-50%, -50%) rotate(var(--angle, 0deg));
+}
+body.ended #machine-mark {
+	visibility: hidden;
+}
 /* The ? and ! over a Zentraedi that heard or spotted you (#449, ui/hud/alertMark):
    its own element, over its head, apart from the HUD. */
 #alert-mark {
