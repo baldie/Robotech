@@ -93,6 +93,7 @@ describe('the experiment registry (#255)', () => {
 		// kept until the pilot can walk round the city (David, 2026-12-09),
 		// the office interiors (#317), on foot (#222), the city's shadows (#334) and the rest.
 		expect([...params].sort()).toEqual([
+			'aiedit',
 			'at',
 			'carcolours',
 			'cityshadows',

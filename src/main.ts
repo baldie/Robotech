@@ -27,6 +27,12 @@ import {
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
 import { gearRules, missionRules, pickBiome, pickFoot } from './core/city/pick';
+import {
+	aiEditEnabled,
+	clearBehaviour,
+	pickBehaviour,
+	saveBehaviour
+} from './core/ai/behaviourEdit';
 import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, type CeilingBreach } from './core/arrival/arrival';
 import { createArrivalFlow } from './core/arrival/flow';
@@ -303,6 +309,13 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 				: null
 	};
 }
+// The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
+// flies the stored table, and edits swap it at once. Off, the shipped table, always.
+const aiEdit = aiEditEnabled(search);
+let liveIntruderAi = pickIntruderAi(search);
+if (aiEdit && liveIntruderAi) {
+	liveIntruderAi = { ...liveIntruderAi, behaviour: pickBehaviour(search, browserStore()) };
+}
 const spaceRules: RunRules = {
 	fly: createArcadeModel(flightTuning),
 	hull: {
@@ -321,7 +334,9 @@ const spaceRules: RunRules = {
 	...missionRules('space', search),
 	// The tactical intruder (#192; the default since #302, ?enemy=off for the old
 	// route-running one). It flies the space run's chase; the city has no chase.
-	intruderAi: pickIntruderAi(search),
+	get intruderAi() {
+		return liveIntruderAi;
+	},
 	// The landing gear comes and goes on its own (#229), over the city's boxes in
 	// the city; ?gear=off leaves it as modelled.
 	gear: gearRules(search, null),
@@ -543,6 +558,33 @@ if (import.meta.env.DEV || import.meta.env.VITE_FLIGHT_REVIEW === '1') {
 		mountGrazePanel(grazeTuning, graze.showProxies);
 	});
 }
+if (aiEdit && liveIntruderAi) {
+	void import('./ui/aiEditor/panel').then(({ mountAiEditor }) => {
+		aiEditor = mountAiEditor({
+			initial: liveIntruderAi!.behaviour,
+			onChange: (behaviour) => {
+				if (liveIntruderAi) liveIntruderAi = { ...liveIntruderAi, behaviour };
+			},
+			persist: (behaviour) =>
+				behaviour ? saveBehaviour(browserStore(), behaviour) : clearBehaviour(browserStore()),
+			brain: () => {
+				const brain = run.mission.tactics?.brain;
+				return brain
+					? { mode: brain.mode ?? 'idle', action: brain.action, scores: brain.scores }
+					: null;
+			},
+			returnFocus: () => canvas.focus({ preventScroll: true }),
+			copy: async (text) => {
+				try {
+					await navigator.clipboard.writeText(text);
+					return true;
+				} catch {
+					return false;
+				}
+			}
+		});
+	});
+}
 function suspend() {
 	input.clear();
 	run = suspendRun(run);
@@ -552,6 +594,7 @@ function suspend() {
 // The settings menu (#128) pauses the run while it is open. Not on the title or
 // during the launch: the first ten seconds stay as they were.
 let paused = false;
+let aiEditor: { update(): void } | null = null;
 const menu = createSettingsMenu({
 	saved: savedPrefs,
 	overrides: prefOverrides,
@@ -797,6 +840,7 @@ engine.runRenderLoop(() => {
 	if (leadAt) dropCrumb(leadTrail, leadAt.x, leadAt.y, leadAt.z, run.clock);
 	else clearTrail(leadTrail);
 	trailView.frame(leadAt, camera.eye, run.clock);
+	aiEditor?.update();
 	// What the tactical intruder is doing, for a headless check or a bug report.
 	if (rules.intruderAi) {
 		const brain = run.mission.tactics?.brain;
