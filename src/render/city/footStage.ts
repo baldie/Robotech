@@ -8,6 +8,7 @@ import type { ChaseView } from '../../core/camera/chase';
 import type { Box } from '../../core/collision/proxy';
 import type { StreetDoor } from '../../core/city/interior';
 import { doorLeaves, footCamera, type FootView } from '../../core/onfoot/camera';
+import { approach } from '../../core/math';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
 import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { FootWorld } from '../../core/onfoot/world';
@@ -21,6 +22,8 @@ import { createPilotView, type PilotView } from './pilotView';
 const DOOR_REACH = 14;
 /** The near clip on foot (m): a wall at arm's length must still draw. */
 const NEAR = 0.1;
+/** Seconds for the body to go into or out of its jump (#421): quick, but no pop. */
+const AIR_EASE = 0.08;
 
 export interface FootStage {
 	/**
@@ -42,7 +45,10 @@ export function createFootStage(
 	protoculture: Protoculture | null = null,
 	offices = false
 ): FootStage {
-	let pilotView: PilotView | null = null;
+	// Made with the stage, so the model is in by the time the pilot gets out (#421).
+	let pilotView: PilotView | null = createPilotView(scene, look);
+	/** 0 on the ground .. 1 in the air, eased so a jump's take-off and landing never pop. */
+	let air = 0;
 	let pickupView: PickupView | null = null;
 	const right = new Vector3();
 	const up = new Vector3();
@@ -82,6 +88,7 @@ export function createFootStage(
 
 	function putAway() {
 		pilotView?.show(null);
+		air = 0;
 		pickupView?.frame([], 0, eye, right, up);
 		show(-1);
 		city.door?.(null);
@@ -107,6 +114,7 @@ export function createFootStage(
 			}
 			pilotView ??= createPilotView(scene, look);
 			const { x, y, z } = pilot.position;
+			air = approach(air, pilot.grounded ? 0 : 1, dtMs, AIR_EASE);
 			pilotView.show({
 				x,
 				y,
@@ -114,7 +122,9 @@ export function createFootStage(
 				facing: pilot.facing,
 				stride: pilot.stride,
 				gait: pilot.gait,
-				crouch: pilot.crouch ?? 0
+				crouch: pilot.crouch ?? 0,
+				air,
+				vy: pilot.vy
 			});
 			// The building the pilot is in, else the one whose door is near.
 			const door = nearestDoor(x, y, z);

@@ -20,6 +20,13 @@ export const FLEET_MODEL = 'flagship';
 /** The battle's hero warships (#212): David's download, at the flagship's canon length. */
 export const HERO_FLEET_MODEL = 'nupetiet';
 export const GAME_VARIANT = 'slice';
+/**
+ * The pilot on foot (#421): David's helmeted pilot, skinned (23 joints), loaded
+ * by render/city/pilotView in the city only, the first time on foot is built.
+ */
+export const PILOT_MODEL = 'pilot';
+/** Its file: the pipeline keeps the source's name, a .glb. */
+export const PILOT_FILE = 'pilot.glb';
 /** The hero with the whole transform, Guardian and Battloid (#218, #219), loaded instead of its slice in the city. */
 export const BATTLOID_VARIANT = 'battloid';
 /** What a low-power device loads instead of a model's slice, where the model has one (#212). */

@@ -186,6 +186,7 @@ still get cards.
 
 ## pacing
 
+- **[#421](https://github.com/baldie/Robotech/issues/421) The new pilot's run, kneel and jump: guess, not yet seen by David.** No card (pacing). David's model, posed in code (it has no clips). Arms lowered about 70° from its T-pose so they hang clear of the hips; at a jog the thighs swing 0.55 rad either side, the knee folds up to 1.1 rad as its leg comes through, the arms swing 0.5 rad against the legs with the elbows bent about 70°, a slight forward lean and shoulder twist, fingers half curled. A foot is always on the floor, so the body bobs about 11 cm per step. The crouch is down on the right knee with the left foot planted ahead, leaning in over it (helmet at about 1.3 m). In the air the knees tuck, reaching back down as it falls, eased in and out over 0.08 s. `src/core/onfoot/pilotRig.ts`.
 - **[#265](https://github.com/baldie/Robotech/issues/265) The pinpoint barrier's fire rate: David's note, 2026-12-09, in session.** "A bit more incoming fire." A burst about every 5 to 9 s (was 8 to 15; low power 10 to 18), and half as many bolts again in each (8, low power 5; was 5 and 3). One disc at a time, and still cut at first contact (#67). `GAP_MS`, `BURST_BOLTS` in `src/core/barrier/barrier.ts`.
   *Rule (agent inference):* the battle outside should feel busy while the player is on the deck: more often and heavier, never more than one disc.
 

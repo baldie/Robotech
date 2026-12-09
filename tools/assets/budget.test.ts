@@ -117,7 +117,7 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 	});
 
 	it('the manifest weighs what the docblock says', () => {
-		expect(size('public/assets/manifest.json')).toBe(15_635);
+		expect(size('public/assets/manifest.json')).toBe(16_163);
 	});
 
 	it('the arithmetic in the docblock adds up, from the real slice', () => {
@@ -149,7 +149,7 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 		const { MODELS } = await import('./config');
 		const draco = MODELS.filter((m) => m.variants.slice?.compress === 'draco').map((m) => m.id);
 		const meshoptSlices = MODELS.filter((m) => m.variants.slice?.compress === 'meshopt');
-		expect(draco).toEqual(['vermillion', 'sdf1', 'flagship', 'nupetiet']);
+		expect(draco).toEqual(['vermillion', 'sdf1', 'flagship', 'nupetiet', 'pilot']);
 		expect(meshoptSlices).toEqual([]);
 	});
 });
