@@ -1,0 +1,113 @@
+import { describe, expect, it } from 'vitest';
+import {
+	createShutters,
+	shutterKey,
+	SHUTTERS,
+	type ShutterDoor,
+	type ShutterNear
+} from './shutters';
+import { LOBBIES } from './stream';
+
+const door = (x: number): ShutterDoor => ({
+	a: [x - 1.2, 0],
+	b: [x + 1.2, 0],
+	out: [0, -1],
+	y0: 0.3,
+	y1: 3
+});
+const near = (x: number, d: number, extra: Partial<ShutterNear> = {}): ShutterNear => ({
+	key: shutterKey(door(x)),
+	door: door(x),
+	d,
+	dy: 0,
+	cut: false,
+	...extra
+});
+
+/** Steps `n` frames of 16 ms with the same doors. */
+function run(s: ReturnType<typeof createShutters>, list: ShutterNear[], n: number) {
+	let last = s.step(list, 16, SHUTTERS.max);
+	const sounds = [...last.sounds];
+	for (let i = 1; i < n; i++) {
+		last = s.step(list, 16, SHUTTERS.max);
+		sounds.push(...last.sounds);
+	}
+	return { last, sounds };
+}
+
+describe('sci-fi shutters (#420)', () => {
+	it('stand shut until the pilot comes within the open line, then go up over their time', () => {
+		const s = createShutters();
+		const far = run(s, [near(0, SHUTTERS.open + 0.5)], 60);
+		expect(far.last.drawn[0]!.open).toBe(0);
+		expect(far.sounds).toEqual([]);
+		const first = s.step([near(0, SHUTTERS.open - 0.5)], 16, SHUTTERS.max);
+		expect(first.sounds.map((x) => x.kind)).toEqual(['open']);
+		expect(first.drawn[0]!.open).toBeGreaterThan(0);
+		expect(first.drawn[0]!.open).toBeLessThan(0.05);
+		// Fully up within its time, and no second sound.
+		const frames = Math.ceil((SHUTTERS.seconds * 1000) / 16);
+		const up = run(s, [near(0, SHUTTERS.open - 0.5)], frames);
+		expect(up.last.drawn[0]!.open).toBe(1);
+		expect(up.sounds).toEqual([]);
+	});
+
+	it('stay up out to the close line, then come down behind the pilot', () => {
+		const s = createShutters();
+		run(s, [near(0, 1)], 60);
+		const between = run(s, [near(0, (SHUTTERS.open + SHUTTERS.close) / 2)], 30);
+		expect(between.last.drawn[0]!.open).toBe(1);
+		expect(between.sounds).toEqual([]);
+		const past = run(s, [near(0, SHUTTERS.close + 0.5)], 60);
+		expect(past.sounds.map((x) => x.kind)).toEqual(['close']);
+		expect(past.last.drawn[0]!.open).toBe(0);
+	});
+
+	it('stay shut for a pilot a floor up or on the roof', () => {
+		const s = createShutters();
+		const { last, sounds } = run(s, [near(0, 1, { dy: SHUTTERS.height + 1 })], 60);
+		expect(sounds).toEqual([]);
+		expect(last.drawn[0]!.open).toBe(0);
+		// From well above the street, not drawn at all.
+		expect(s.step([near(0, 1, { dy: LOBBIES.height + 1 })], 16, SHUTTERS.max).drawn).toEqual([]);
+	});
+
+	it('draw the cut doors first, then the nearest, up to the most, fading in at reach', () => {
+		const s = createShutters();
+		const list = [
+			near(0, 39),
+			near(10, 3),
+			near(20, 12),
+			near(30, 40, { cut: true }),
+			near(40, 20),
+			near(50, 25),
+			near(60, 28),
+			near(70, SHUTTERS.reach + 1)
+		];
+		const { drawn } = s.step(list, 16, 4);
+		expect(drawn.map((x) => x.door.a[0] + 1.2)).toEqual([30, 10, 20, 40]);
+		// The cut one at 40 m is whole; one near the reach would be faint.
+		expect(drawn[0]!.alpha).toBe(1);
+		const all = s.step(list, 16, 8).drawn;
+		expect(all.map((x) => x.door.a[0] + 1.2)).toEqual([30, 10, 20, 40, 50, 60, 0]);
+		const faint = all.find((x) => x.door.a[0] + 1.2 === 0)!;
+		expect(faint.alpha).toBeCloseTo((SHUTTERS.reach - 39) / SHUTTERS.fade);
+	});
+
+	it('forget a door out of reach and reset shut', () => {
+		const s = createShutters();
+		run(s, [near(0, 1)], 60);
+		s.step([], 16, SHUTTERS.max);
+		expect(s.step([near(0, 20)], 16, SHUTTERS.max).drawn[0]!.open).toBe(0);
+		run(s, [near(0, 1)], 60);
+		s.reset();
+		const again = s.step([near(0, 1)], 16, SHUTTERS.max);
+		expect(again.sounds.map((x) => x.kind)).toEqual(['open']);
+		expect(again.drawn[0]!.open).toBeLessThan(0.05);
+	});
+
+	it('key a door by where it is, so a rebuilt one keeps its state', () => {
+		expect(shutterKey(door(3))).toBe(shutterKey({ ...door(3) }));
+		expect(shutterKey(door(3))).not.toBe(shutterKey(door(4)));
+	});
+});

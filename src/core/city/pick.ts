@@ -87,6 +87,17 @@ export function pickInteriors(search: string): boolean {
 }
 
 /**
+ * Sci-fi shutters in the street doors (#420), shut until a pilot on foot comes
+ * to them. Standard: David asked for them (2026-12-09). `?shutters=off` is a
+ * debug kill switch: the doorways as #410 left them. (`doors` already names
+ * the mission's breach doors, run.doors, so the word is the shutters'.)
+ */
+export function pickShutters(search: string): boolean {
+	const raw = new URLSearchParams(search).get('shutters')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
  * Cast shadows and contact shading in Macross City (#334): standard since
  * David kept them (2026-12-09). `?cityshadows=off` is a debug kill switch,
  * for a phone's frame time or a bug report.

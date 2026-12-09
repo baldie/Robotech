@@ -5,6 +5,7 @@
  * sfx-loops.test.ts, which checks the committed loops.json and encoded files
  * against this arithmetic without ffmpeg.
  */
+import { DOOR_CLIP_NAMES, DOOR_HEADROOM_DB } from '../../src/core/audio/doors';
 import { STEP_CLIP_NAMES } from '../../src/core/audio/steps';
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
 import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
@@ -137,7 +138,14 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	{ name: 'radar_blip', master: 'radar_blip.wav', gainDb: -CITY_HEADROOM_DB },
 	// David's footsteps on foot (#416): concrete and grass runs of steps, and
 	// one on broken glass. Peaks -5.9 dBFS at most: encoded as supplied.
-	...STEP_CLIP_NAMES.map((name) => ({ name, master: `${name}.wav` }))
+	...STEP_CLIP_NAMES.map((name) => ({ name, master: `${name}.wav` })),
+	// David's door sounds for the shutters (#420), his own files: 1, 1 and 2 s,
+	// door_3 peaking at -1.9 dBFS. Encoded with headroom, like #225's.
+	...DOOR_CLIP_NAMES.map((name) => ({
+		name,
+		master: `${name}.wav`,
+		gainDb: -DOOR_HEADROOM_DB
+	}))
 ];
 
 /**
