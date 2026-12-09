@@ -177,7 +177,8 @@ that drains while you fire and refills (Scout's reading of "regens over time").
 - **Missiles become finite.** #221 made them endless with a reload, as
   invented for play; the loop replaces that with a counted bay.
 - **The ?, ! and radial are symbols, not words**, so they sit with #187's "no
-  words" rule. The meters do not sit as easily: see open question 1.
+  words" rule. The meters are bars, against #235's "no bars"; David has
+  agreed to small tick bars (see "Answered after the first draft").
 - **On foot stays weaponless** (#223) and keeps the heist rhythm (#223).
 - **Glass and breakables are the dumbfire's payoff** (#363, #224).
 
@@ -199,40 +200,49 @@ that drains while you fire and refills (Scout's reading of "regens over time").
 - **Minmei's song stunning the Zentraedi** is canon. A record store in Macross
   City is an invention that belongs.
 
+## Answered after the first draft
+
+David answered the first five open questions on the call, 2026-12-09, about
+11:22 AM PT.
+
+- **The meters show as small tick bars in the Cel cockpit style**
+  (Decisions/0011), small and out of the way (David: "that sounds right").
+  The shield's bubble still shows the shield in the world. The look itself is
+  still a `taste:ui` card when the meters are built.
+- **Base bars can win wave one** (David agreed). Base fuel alone is enough to
+  beat the intruder if you fly well. Protoculture and pickups are what carry
+  you through waves two and three.
+- **Parked Veritech:** the Zentraedi can attack it if they see it, but a
+  parked Veritech makes no noise, so it only draws them by being seen (David).
+  That rewards parking it out of sight, never on a rooftop. This replaces the
+  first draft's "it is never destroyed".
+- **The city is randomized**, because this is a roguelike and you relearn the
+  city (David). When it reshuffles is still open (question 2 below).
+
 ## Open questions
 
 Ranked, most important first, each with a recommendation.
 
-1. **How do the meters show?** Three tick bars are a HUD change, and #235's
-   verdict was read as "no bars" (Taste.md, pacing). It needs a `taste:ui`
-   card. Recommendation: three short tick bars in the Cel cockpit style
-   (Decisions/0011), small and out of the way, with the shield's existing
-   bubble still carrying the shield in the world.
-2. **Can base bars win wave one?** A full fuel bar is "just enough" for the
-   dogfight, but every run starts at base. Recommendation: base fuel alone is
-   enough to beat the intruder if you fly well, and protoculture is what makes
-   waves two and three survivable. Otherwise every run opens with a forced
-   scavenge.
-3. **The difficulty curve and the boss.** The intruder you follow is already
-   the toughest tier the game has (leader, 60 hits). Recommendation: make
-   wave one a lighter opener (the intruder alone), wave two several grunt
-   battle pods, and the boss a Zentraedi officer machine that outranks the
-   intruder; record the line-up in `Canon.md` first.
-4. **The same city every run?** Learning depots, stores and lure points only
-   works if they stay put. Recommendation: the city's layout and its depots,
-   record stores and stereos stay the same every run; protoculture and crates
-   reshuffle each run.
-5. **Your parked Veritech while you are on foot.** Can the Zentraedi destroy
-   it, leaving you stranded? Recommendation: not for now. It is never
-   destroyed while parked, but its noise when you climb back in and take off
-   still draws them.
-6. **What starts the next wave?** Clearing a wave, then a fixed quiet spell, or
+1. **Who the waves are, and the boss.** Pending David: he will look up the
+   Zentraedi fighter classes and come back. Nothing is settled. Two facts to
+   keep in view: the intruder you follow is already the game's toughest tier
+   (leader, 60 hits), and it is a Female Power Armor, not a Zentraedi battle
+   pod. Whatever he picks goes into `Canon.md` before it is built.
+2. **When does the city reshuffle: each fresh game, or each run (each
+   death)?** Pending David. His worry is that a city new after every death
+   can't be learned, and the city is large. Proposal: the layout reshuffles
+   with each fresh game, and pickups, crates and patrols move every run.
+3. **What happens when your parked Veritech is destroyed?** You are left on
+   foot, and on foot almost any hit kills you. Proposal: the run is not over
+   at once, but without the machine you cannot fight back, so it nearly
+   always ends in MIA. Decide in play.
+4. **What starts the next wave?** Clearing a wave, then a fixed quiet spell, or
    you choosing when? Recommendation: a quiet spell that starts when the wave
    is cleared, with rumbles through the ceiling as the warning, tuned by feel.
-7. **How fast is the restart?** Recommendation: a death puts you back at the
+5. **How fast is the restart?** Recommendation: a death puts you back at the
    arrival through the breach, skipping the launch intro (#65) and the space
    chase, so a death in wave one is playing again within seconds.
-8. **The song's limits.** How long the trance lasts, whether a hit wakes only
+6. **The song's limits.** How long the trance lasts, whether a hit wakes only
    the one you hit or everyone in earshot, and whether the boss falls for it.
    Recommendation: it lasts as long as the song; a hit wakes the one you hit;
    the boss turns to listen but only stops for a few seconds.
