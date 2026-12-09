@@ -78,7 +78,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		on: 'on',
 		label: 'AI behaviour editor',
 		about:
-			'An AI button (or I) opens the intruder�s five rules over play: edit them, watch its scores, export',
+			'An AI button (or I) opens the five intruder rules over play: edit them, watch its scores, export',
 		issue: 286
 	}),
 	// `?at=inside`, the interior's own capture pose, opens in the city (core/city/pick);
