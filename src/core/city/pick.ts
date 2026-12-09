@@ -44,6 +44,16 @@ export function wantsInterior(search: string): boolean {
 }
 
 /**
+ * Office interiors (#317): the buildings furnished from David's office pack
+ * instead of the living-room pieces. Options > Experimental > Office interiors
+ * is the way in; `?office=on` is its debug word (capture, tests).
+ */
+export function pickOffices(search: string): boolean {
+	const raw = new URLSearchParams(search).get('office')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * The mission rules for a biome. The city has no mission yet: it stays in
  * free flight for good, and `?mission=entry` and the autopilot (#200), which
  * aim at the SDF-1's breach, are ignored there; an entry-phase run in the city

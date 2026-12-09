@@ -3,7 +3,14 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { ITEM_SIZES, ITEM_TRIANGLES, KIT_IDS, type ItemRef } from '../../src/core/city/kits';
+import {
+	INDOOR_KITS,
+	ITEM_SIZES,
+	ITEM_TRIANGLES,
+	KIT_IDS,
+	type ItemRef,
+	type KitId
+} from '../../src/core/city/kits';
 import { standInsOf } from '../../src/core/city/budget';
 import { LINE, worstFrame } from './budgetSweep';
 import {
@@ -33,7 +40,9 @@ describe('the prop kits (#318)', () => {
 		expect(committed.map((e) => e.id).sort()).toEqual([...KIT_IDS].sort());
 		for (const e of committed) {
 			expect(existsSync(join(OUT, e.id, KIT_FILE))).toBe(true);
-			expect(readFileSync(join(OUT, e.id, 'license.txt'), 'utf8')).toContain('sketchfab.com');
+			expect(readFileSync(join(OUT, e.id, 'license.txt'), 'utf8')).toMatch(
+				/sketchfab\.com|assetstore\.unity\.com/
+			);
 		}
 	});
 
@@ -47,8 +56,29 @@ describe('the prop kits (#318)', () => {
 		for (const k of KITS) {
 			expect(k.source.startsWith('assets/private/')).toBe(k.private);
 			const licence = readFileSync(join(OUT, k.id, 'license.txt'), 'utf8');
-			expect(licence.includes('SKETCHFAB Standard')).toBe(k.private);
+			expect(/SKETCHFAB Standard|Standard Unity Asset Store EULA/.test(licence)).toBe(k.private);
 		}
+	});
+
+	it('never track a file of the office pack (#317): its EULA forbids redistributing it', () => {
+		// David's own copy sits untracked in assets/models/office; the bake reads
+		// a copy in assets/private. Only public/assets/kits/office is committed.
+		const tracked = execFileSync('git', ['ls-files'], { cwd: REPO_ROOT, encoding: 'utf8' })
+			.split('\n')
+			.filter(Boolean);
+		expect(tracked.filter((f) => f.startsWith('assets/models/office/'))).toEqual([]);
+		const office = KITS.find((k) => k.id === 'office')!;
+		const packFiles = new Set(office.items.map((i) => i.file!.split('/').pop()!.toLowerCase()));
+		expect(packFiles.size).toBeGreaterThan(50);
+		const raw = tracked.filter((f) => packFiles.has(f.split('/').pop()!.toLowerCase()));
+		expect(raw).toEqual([]);
+		// Nor any glb in the pack's own category folders, wherever they land.
+		expect(
+			tracked.filter((f) => /(^|\/)(Ceiling|Floor|Group|Prop|Wall)\/[^/]+\.glb$/.test(f))
+		).toEqual([]);
+		expect(readFileSync(join(REPO_ROOT, '.gitignore'), 'utf8')).toMatch(
+			/^assets\/models\/office\/$/m
+		);
 	});
 
 	it('are credited in CREDITS.md, every one', () => {
@@ -61,10 +91,17 @@ describe('the prop kits (#318)', () => {
 	});
 
 	it('ship small: no texture over its kit size, and 300 KB for them all', () => {
-		const total = committed.reduce((n, e) => n + e.bytes, 0);
+		const street = committed.filter((e) => !INDOOR_KITS.includes(e.id as KitId));
+		const total = street.reduce((n, e) => n + e.bytes, 0);
 		expect(total).toBeLessThan(300_000);
-		for (const e of committed)
-			expect(statSync(join(OUT, e.id, KIT_FILE)).size).toBeLessThan(80_000);
+		for (const e of street) expect(statSync(join(OUT, e.id, KIT_FILE)).size).toBeLessThan(80_000);
+	});
+
+	it('load the office kit only indoors, and keep it under 450 KB (#317)', () => {
+		// Fetched when a building's inside is first built, never at boot: its
+		// palette sheet is lossless at full size, the decals (keyboards, charts) intact.
+		expect(INDOOR_KITS).toEqual(['office']);
+		expect(statSync(join(OUT, 'office', KIT_FILE)).size).toBeLessThan(450_000);
 	});
 
 	it('size and triangle tables in core agree with what was baked', () => {
@@ -97,7 +134,7 @@ describe('the prop kits (#318)', () => {
 			};
 			const entry = committed.find((e) => e.id === kit.id)!;
 			for (const item of kit.items.filter((i) => i.maxTriangles === undefined && !i.hull)) {
-				const source = item.nodes.reduce((n, name) => n + trianglesOf(name), 0);
+				const source = item.nodes!.reduce((n, name) => n + trianglesOf(name), 0);
 				const baked = entry.items.find((i) => i.id === item.id)!.triangles;
 				expect(baked, `${kit.id}/${item.id}`).toBe(source);
 			}

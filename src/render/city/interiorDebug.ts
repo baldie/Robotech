@@ -18,6 +18,7 @@ import {
 	type Interiors
 } from '../../core/city/interior';
 import type { CityLayout } from '../../core/city/layout';
+import { pickOffices } from '../../core/city/pick';
 import { createInteriorView, type InteriorMeshes } from './interiorView';
 import type { CityLook } from './looks';
 
@@ -40,6 +41,10 @@ interface DebugHandle {
 		goto(floor: number, aim: InteriorAim): void;
 		/** Stands the eye at a point looking at another: for capture scripts. */
 		look(eye: Vec3, target: Vec3): void;
+		/** The interior's triangles drawn: its skeleton and its furniture. */
+		triangles(): { skeleton: number; furniture: number; drawCalls: number };
+		/** Resolves once the furniture's kits are in. */
+		furnished: Promise<void>;
 	};
 }
 
@@ -49,12 +54,14 @@ export function startInteriorDebug(
 	scene: Scene,
 	layout: CityLayout,
 	look: CityLook,
-	pick: InteriorView
+	pick: InteriorView & { readonly offices?: boolean }
 ): InteriorDebug {
 	const interiors = createInteriors(layout);
 	const inside = interiors.interiorFor(pick.building);
 	const building = layout.buildings[pick.building]!;
-	const meshes = createInteriorView(scene, inside, building, look);
+	const meshes = createInteriorView(scene, inside, building, look, {
+		offices: pick.offices ?? false
+	});
 	// The chase seat clips at 2.5 m (core/sdf1 CAMERA_NEAR), wider than a stair
 	// core: in here the eye needs to see a wall at arm's length.
 	const camera = scene.activeCamera;
@@ -103,7 +110,12 @@ export function startInteriorDebug(
 		},
 		look: (from, to) => {
 			eye = freeEyeLooking(from, to);
-		}
+		},
+		triangles: () => {
+			const f = meshes.furnitureStats();
+			return { skeleton: meshes.stats.triangles, furniture: f.triangles, drawCalls: f.drawCalls };
+		},
+		furnished: meshes.furnished
 	};
 
 	const axis = (plus: string[], minus: string[]) =>
@@ -150,5 +162,7 @@ export function startInteriorFromSearch(
 	look: CityLook
 ): InteriorDebug | null {
 	const pick = pickInteriorView(search, layout);
-	return pick ? startInteriorDebug(scene, layout, look, pick) : null;
+	return pick
+		? startInteriorDebug(scene, layout, look, { ...pick, offices: pickOffices(search) })
+		: null;
 }

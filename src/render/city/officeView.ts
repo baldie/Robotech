@@ -1,0 +1,142 @@
+// A building's offices on screen (#317): core/city/office's floors, from the
+// office kit, built a floor at a time as the eye reaches it and drawn one
+// floor at a time (with what shows through the stair hole), so the biggest
+// tower costs a floor's furnishing at the door, not all forty.
+//
+// If the office kit does not load (a build without it, a failed fetch) the
+// building is furnished as before (furnishView, core/city/furnish), with no
+// error but a console note.
+import { Vector3 } from '@babylonjs/core/Maths/math';
+import type { Scene } from '@babylonjs/core/scene';
+import type { Placement } from '../../core/city/dressing';
+import type { Interior } from '../../core/city/interior';
+import type { ItemRef } from '../../core/city/kits';
+import { furnishOfficeFloor } from '../../core/city/office';
+import { furnishInterior } from '../../core/city/furnish';
+import { InstanceSet, loadKit } from './kitView';
+import { furnishView } from './furnishView';
+import type { CityLook } from './looks';
+
+/** Indoors a floor is all drawn: walls hide the rest. */
+const INDOOR_REACH = 400;
+/** How far past the stair hole's edge another floor's pieces show through it. */
+const THROUGH_HOLE = 3;
+
+/** The floor the eye stands on: switching when the eye is half a metre under the next floor: halfway up the stair, on foot. */
+export function floorAt(inside: Interior, y: number): number {
+	let k = 0;
+	for (let i = 1; i < inside.floors.length; i++) if (y >= inside.floors[i]!.y - 0.5) k = i;
+	return k;
+}
+
+/** The floors a frame draws, as placements: the eye's floor, and its neighbours by the stair hole. */
+export function visiblePlacements(
+	inside: Interior,
+	k: number,
+	floorOf: (k: number) => readonly Placement[] | undefined
+): Placement[] {
+	const out: Placement[] = [...(floorOf(k) ?? [])];
+	const hole = inside.floors[k]!.floorHole ?? inside.floors[k]!.ceilingHole;
+	if (!hole) return out;
+	for (const j of [k - 1, k + 1]) {
+		const list = j >= 0 && j < inside.floors.length ? floorOf(j) : undefined;
+		if (!list) continue;
+		for (const p of list)
+			if (
+				p.x > hole.x0 - THROUGH_HOLE &&
+				p.x < hole.x1 + THROUGH_HOLE &&
+				p.z > hole.z0 - THROUGH_HOLE &&
+				p.z < hole.z1 + THROUGH_HOLE
+			)
+				out.push(p);
+	}
+	return out;
+}
+
+export interface OfficeView {
+	readonly ready: Promise<void>;
+	/** Triangles drawn this frame, for the budget check. */
+	stats(): { drawCalls: number; triangles: number };
+	dispose(): void;
+}
+
+export function officeView(scene: Scene, inside: Interior, look: CityLook): OfficeView {
+	let set: InstanceSet | null = null;
+	let fallback: ReturnType<typeof furnishView> | null = null;
+	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
+	let disposed = false;
+	const floors = new Map<number, Placement[]>();
+	const floorOf = (k: number) => floors.get(k);
+	const furnish = (k: number) => {
+		if (!floors.has(k)) floors.set(k, furnishOfficeFloor(inside, k));
+		return floors.get(k)!;
+	};
+	const ready = Promise.all([loadKit(scene, 'office'), loadKit(scene, 'vending')])
+		.then((loaded) => {
+			if (disposed) return;
+			const sources = new Map(loaded.flatMap((k) => [...k]));
+			// One instance group per item the kits have, filled per floor.
+			const catalogue: Placement[] = [...sources.keys()].map((item: ItemRef) => ({
+				item,
+				x: 0,
+				y: 0,
+				z: 0,
+				yaw: 0,
+				scale: 1,
+				prop: -1
+			}));
+			set = new InstanceSet(scene, sources, catalogue, {
+				name: 'Offices',
+				look,
+				parent: null,
+				reach: () => INDOOR_REACH
+			});
+			set.replace([]);
+			const eye = new Vector3();
+			let shown = -1;
+			// Neighbouring floors are furnished ahead of the eye, one a frame.
+			const ahead: number[] = [];
+			observer = scene.onBeforeRenderObservable.add(() => {
+				const camera = scene.activeCamera;
+				if (!camera || !set) return;
+				eye.copyFrom(camera.globalPosition);
+				set.setEye(eye);
+				const k = floorAt(inside, eye.y);
+				if (k !== shown) {
+					furnish(k);
+					shown = k;
+					set.replace(visiblePlacements(inside, k, floorOf));
+					set.updateFixed(eye);
+					ahead.length = 0;
+					for (const j of [k + 1, k - 1, k + 2, k - 2])
+						if (j >= 0 && j < inside.floors.length && !floors.has(j)) ahead.push(j);
+					return;
+				}
+				const next = ahead.shift();
+				if (next !== undefined) {
+					furnish(next);
+					// A neighbour shows through the stair hole: redraw with it.
+					if (Math.abs(next - k) === 1) {
+						set.replace(visiblePlacements(inside, k, floorOf));
+						set.updateFixed(eye);
+					}
+				}
+			});
+		})
+		.catch((error: unknown) => {
+			if (disposed) return;
+			console.warn('The office kit did not load: the building is furnished as before.', error);
+			fallback = furnishView(scene, furnishInterior(inside), look);
+			return fallback.ready;
+		});
+	return {
+		ready,
+		stats: () => set?.stats() ?? { drawCalls: 0, triangles: 0 },
+		dispose() {
+			disposed = true;
+			if (observer) scene.onBeforeRenderObservable.remove(observer);
+			set?.dispose();
+			fallback?.dispose();
+		}
+	};
+}
