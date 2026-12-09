@@ -151,6 +151,14 @@ David answers with a lone letter on the first line; a note may follow. The
 the option's title and a hash of the card body, and closes it. Do not edit a
 card's options after it is answered: the hash is how a change is caught.
 
+**Idea cards** (David, 2026-12-09). Lark's `idea` issues carry the `decision`
+label and the marker `<!-- options: A=Build | B=Drop | C=Change -->`, so David
+watches one label. The verdict Action closes the card when he answers; the queue
+sweep then acts on it:
+- **A:** reopen the issue, remove `decision`, claim it and build it as its "Ships as" section says.
+- **B:** leave it closed and add a line to `CutList.md`.
+- **C:** rewrite the idea to match his note (the lines under the letter), then do as for A.
+
 **Fewer cards** (David, 2026-12-08, #256). In `colour-lighting`, `silhouettes`
 and `pacing` his verdict has matched the recommendation every time (`Taste.md`).
 There, ship your best guess, log it in the PR and in `Taste.md` as a guess not
