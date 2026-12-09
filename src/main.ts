@@ -776,7 +776,9 @@ engine.runRenderLoop(() => {
 	const missiles = run.missiles;
 	const launchable = !!missiles && missileReady(run) && ended === null && !paused;
 	missileButton.show(launchable);
-	if (missiles) missileButton.loaded(1 - missiles.reloadMs / MISSILE.reloadMs);
+	// Empty from the press (the salvo rippling out) until it reloads.
+	if (missiles)
+		missileButton.loaded(missiles.queued > 0 ? 0 : 1 - missiles.reloadMs / MISSILE.reloadMs);
 	const lockState =
 		!launchable || !missiles
 			? 'off'
