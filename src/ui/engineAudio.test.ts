@@ -625,8 +625,11 @@ describe('the audio probe (#109)', () => {
 		const names = new Set(Object.keys(files).map((f) => f.replace(/\.[^.]+$/, '')));
 		names.delete('catapult');
 		names.delete('whoosh');
-		// The city's bed (#225) is loaded by ui/cityAudio, not the engine.
-		const engine = Object.keys(loops).filter((n) => n !== 'city_ambiance_loop');
+		// The city's bed (#225) is loaded by ui/cityAudio, and the car alarms
+		// (#430) by ui/carAlarmAudio, not the engine.
+		const engine = Object.keys(loops).filter(
+			(n) => n !== 'city_ambiance_loop' && !n.startsWith('car_alarm_')
+		);
 		expect(engine.sort()).toEqual([...names].sort());
 	});
 

@@ -8,6 +8,7 @@ import { cityProxies } from '../../core/city/biome';
 import { macrossCity } from '../../core/city/levels';
 import type { StreetDoor } from '../../core/city/interior';
 import { INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
+import { SHUTTERS } from '../../core/city/shutters';
 import { createPilot, PILOT } from '../../core/onfoot/pilot';
 import { createFootWorld } from '../../core/onfoot/world';
 import { createFootStage } from './footStage';
@@ -58,7 +59,7 @@ describe('the foot stage, streaming insides (#410)', () => {
 				.map(Number)
 		);
 
-	function walk(stream: boolean) {
+	function walk(stream: boolean, shutters = true) {
 		const world = createFootWorld(layout, proxies, {
 			stream: stream ? INTERIOR_STREAM : NO_STREAM
 		});
@@ -68,7 +69,10 @@ describe('the foot stage, streaming insides (#410)', () => {
 			stats: { triangles: 0, meshes: 0 },
 			doors: (d) => cuts.push(d)
 		};
-		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, { stream });
+		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, {
+			stream,
+			shutters
+		});
 		const { id, door } = busyDoor();
 		const mx = (door.a[0] + door.b[0]) / 2,
 			mz = (door.a[1] + door.b[1]) / 2;
@@ -110,6 +114,46 @@ describe('the foot stage, streaming insides (#410)', () => {
 		expect([...interiors()]).toEqual([id]);
 		expect(cuts.at(-1)).toEqual([door]);
 		expect(world.interiors.pending).toBe(0);
+		stage.dispose();
+	});
+
+	it('puts shut shutters in the street doors, opens the pilot’s as they come, and shuts it behind (#420)', () => {
+		const { stage, at } = walk(true);
+		const heard: { kind: string; d: number }[] = [];
+		let most = 0;
+		for (let d = 20; d >= 1; d -= 0.1) {
+			stage.frame(at(d), 16);
+			heard.push(...stage.sounds);
+			most = Math.max(most, stage.shutters);
+		}
+		expect(most).toBeGreaterThan(1);
+		expect(most).toBeLessThanOrEqual(SHUTTERS.max);
+		const opened = heard.filter((h) => h.kind === 'open');
+		expect(opened.length).toBeGreaterThanOrEqual(1);
+		expect(opened[0]!.d).toBeLessThanOrEqual(SHUTTERS.open);
+		expect(heard.some((h) => h.kind === 'close')).toBe(false);
+		// Back out into the street: it comes down behind the pilot.
+		for (let d = 1; d <= 12; d += 0.1) {
+			stage.frame(at(d), 16);
+			heard.push(...stage.sounds);
+		}
+		expect(heard.filter((h) => h.kind === 'close').length).toBe(opened.length);
+		expect(scene.getMeshByName('Shutters')?.isEnabled()).toBe(true);
+		// Back in the machine: none drawn.
+		stage.frame(null, 16);
+		expect(stage.shutters).toBe(0);
+		expect(scene.getMeshByName('Shutters')?.isEnabled()).toBe(false);
+		stage.dispose();
+	});
+
+	it('with ?shutters=off draws none and sounds none', () => {
+		const { stage, at } = walk(true, false);
+		for (let d = 20; d >= 1; d -= 0.5) {
+			stage.frame(at(d), 16);
+			expect(stage.shutters).toBe(0);
+			expect(stage.sounds).toEqual([]);
+		}
+		expect(scene.getMeshByName('Shutters')).toBeNull();
 		stage.dispose();
 	});
 });
