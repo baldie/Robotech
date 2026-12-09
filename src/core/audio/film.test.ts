@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	alarmDue,
+	breachTorn,
 	BATTLE_GAP_S,
 	BURNER_GAP_MS,
 	BATTLE_IDLE,
@@ -153,6 +154,13 @@ describe('scheduleBattle: the battle ambience fire', () => {
 });
 
 describe('the triggers, between two steps', () => {
+	it('knows the step the breach was torn open (#390)', () => {
+		const m = (opened: boolean) => ({ mission: { opened } });
+		expect(breachTorn(m(false), m(true))).toBe(true);
+		expect(breachTorn(m(true), m(true))).toBe(false);
+		expect(breachTorn(m(false), m(false))).toBe(false);
+	});
+
 	it('sounds the alarm as the deck beat starts, and as the arrival comes down', () => {
 		expect(alarmDue({ intro: { phase: 'title' } }, { intro: { phase: 'deck' } })).toBe(true);
 		expect(alarmDue({ intro: { phase: 'deck' } }, { intro: { phase: 'deck' } })).toBe(false);

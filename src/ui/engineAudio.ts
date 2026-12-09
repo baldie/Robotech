@@ -230,6 +230,7 @@ const silentFilm: FilmControls = {
 	wantFootsteps() {},
 	footfall() {},
 	kill() {},
+	breachTorn() {},
 	missileBurst() {},
 	gun() {},
 	stop() {}
