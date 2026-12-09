@@ -12,7 +12,7 @@
 // the look, not a light rig.
 
 import { glassExpression, glassGate, shopExpression, shopGate } from '../../core/city/facade';
-import { ASPHALT_COARSE, ASPHALT_FINE } from './asphalt';
+import { ASPHALT_BROAD, ASPHALT_FINE, ASPHALT_WEAR } from './asphalt';
 
 /** GLSL float literal. */
 const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
@@ -68,7 +68,7 @@ uniform vec3 ink;
 uniform vec3 bands;
 uniform vec3 glassTint;
 uniform vec3 curtainTint;
-// The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear.
+// The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
 uniform sampler2D asphalt;
 
 // Share of [a, b) within each period covered by a pixel of footprint fw at x:
@@ -102,7 +102,8 @@ void main() {
 	bool emissive = false;
 	// Sampled for every face, outside any branch, so the mip level's derivatives hold.
 	float grain = texture2D(asphalt, vPos.xz / ${f(ASPHALT_FINE)}).r;
-	float wear = texture2D(asphalt, vPos.xz / ${f(ASPHALT_COARSE)} + vec2(0.37, 0.61)).g;
+	float wear = texture2D(asphalt, vPos.xz / ${f(ASPHALT_WEAR)} + vec2(0.37, 0.61)).g;
+	float broad = texture2D(asphalt, vPos.xz / ${f(ASPHALT_BROAD)} + vec2(0.71, 0.13)).b;
 
 	if (wall && pattern >= 1.0 && pattern <= 6.0) {
 		if (pattern < 1.5) {
@@ -153,8 +154,8 @@ void main() {
 		albedo = mix(albedo, g, glass);
 	}
 	if (pattern > 8.5 && pattern < 9.5) {
-		// Asphalt (#331): the flat grey, a few percent of grain, wear, patches and seams.
-		albedo *= 1.0 + 0.16 * (grain - 0.5) + 0.6 * (wear - 0.5);
+		// Plain asphalt (#331): the flat grey, a few percent of grain, wear and broad drift.
+		albedo *= 1.0 + 0.16 * (grain - 0.5) + 0.5 * (wear - 0.5) + 0.5 * (broad - 0.5);
 	} else if (pattern > 9.5 && pattern < 10.5) {
 		float lines = max(pulse(vPos.x, 0.0, 0.08, 2.0, fwidth(vPos.x)), pulse(vPos.z, 0.0, 0.08, 2.0, fwidth(vPos.z)));
 		albedo *= 1.0 - 0.12 * lines;
