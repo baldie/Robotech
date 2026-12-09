@@ -18,6 +18,14 @@
  * Engine-free, stepped on fixed steps by core/run.ts.
  */
 import type { Arrival } from '../arrival/arrival';
+import {
+	createHealth,
+	DAMAGE,
+	hitTarget,
+	isDown,
+	type Health,
+	type HitEvent
+} from '../combat/damage';
 import type { FlightState } from '../flight/model';
 import { clamp, decay, length, slerp, sub, type Quat, type Vec3 } from '../math';
 import { pointAt, tangentAt, type Path } from '../mission/path';
@@ -43,7 +51,16 @@ export interface Lead {
 	readonly orientation: Quat;
 	/** Whether it moved this step: its thrusters burn full, else low. */
 	readonly moving: boolean;
+	/**
+	 * Its hidden hits-to-kill (#227): the gun pod (#220) wears it down. The
+	 * Queadluun-Rau is an ace's power armor, the leader tier. Down, it is gone:
+	 * it stops where it fell, and main.ts no longer draws it.
+	 */
+	readonly health: Health;
 }
+
+/** Its tier in the damage model: an ace's mount (core/combat/damage TIERS). */
+export const LEAD_TIER = 'leader';
 
 function at(path: Path, s: number): { position: Vec3; orientation: Quat } {
 	return { position: pointAt(path, s), orientation: lookRotation(tangentAt(path, s)) };
@@ -53,7 +70,33 @@ function at(path: Path, s: number): { position: Vec3; orientation: Quat } {
 export function createLead(path: Path, arrival: Arrival): Lead {
 	const travelled = Math.min(path.total, arrival.travelled + LEAD.ahead);
 	const { position, orientation } = at(path, travelled);
-	return { travelled, position, before: position, orientation, moving: true };
+	return {
+		travelled,
+		position,
+		before: position,
+		orientation,
+		moving: true,
+		health: createHealth(LEAD_TIER)
+	};
+}
+
+/** Whether it is still in the city to follow, and to shoot: not shot down. */
+export const leadAlive = (lead: Lead | null): lead is Lead => !!lead && !isDown(lead.health);
+
+/**
+ * `hits` rounds of the gun pod land on it (#220): each takes DAMAGE.round off.
+ * The events are the damage model's, in order (hit, smoking, killed), for
+ * main.ts to draw and sound.
+ */
+export function shootLead(lead: Lead, hits: number): { lead: Lead; events: HitEvent[] } {
+	let health = lead.health;
+	const events: HitEvent[] = [];
+	for (let i = 0; i < hits; i++) {
+		const hit = hitTarget(health, DAMAGE.round);
+		health = hit.health;
+		if (hit.event) events.push(hit.event);
+	}
+	return { lead: health === lead.health ? lead : { ...lead, health }, events };
 }
 
 /** 0-1: how fast it runs for a player `gap` metres off. */
@@ -79,6 +122,8 @@ export function stepLead(
 	arrival: Arrival | null,
 	dtMs: number
 ): Lead {
+	// Shot down: it stays where it fell.
+	if (isDown(lead.health)) return { ...lead, before: lead.position, moving: false };
 	const descending = arrival?.phase === 'descent';
 	const gap = length(sub(lead.position, player.position));
 	const travelled = descending
@@ -89,7 +134,7 @@ export function stepLead(
 	const position = pointAt(path, travelled);
 	const facing = lookRotation(tangentAt(path, travelled));
 	const orientation = slerp(lead.orientation, facing, 1 - decay(dtMs, TURN_TAU));
-	return { travelled, position, before: lead.position, orientation, moving };
+	return { ...lead, travelled, position, before: lead.position, orientation, moving };
 }
 
 /**

@@ -48,6 +48,7 @@ import type { ChaseView } from '../core/camera/chase';
 import type { Biome } from '../core/city/pick';
 import { CRAFTS, PLAYER_CRAFT } from '../core/craft';
 import type { FlightState } from '../core/flight/model';
+import type { Vec3 } from '../core/math';
 import type { GearPose } from '../core/gear/gear';
 import { createGearView, type GearView } from './gear';
 import type { createTransformView, TransformView } from './transform';
@@ -85,7 +86,20 @@ export interface GameScene {
 	 * built from its clips; main.ts calls it under the arrival's black.
 	 */
 	loadCraft(variant: string, transform: typeof createTransformView): Promise<() => void>;
+	/**
+	 * Where the gun pod's barrels end (#220), as last drawn: the source rig's
+	 * gun bone, carried forward along the barrels. Null on a craft without the
+	 * pod's bone (the slice). The same object every call: copy what you keep.
+	 */
+	muzzle(): Vec3 | null;
 }
+
+/**
+ * The gun bone sits at the pod's breech; the barrels run this far (metres,
+ * the game's scale) on along its local axis to the muzzle. Measured by eye on
+ * the battloid and guardian rigs (#220).
+ */
+export const MUZZLE_REACH = 4.2;
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
@@ -273,6 +287,10 @@ export async function createScene(
 	let gearView: GearView | null = null;
 	let transform: TransformView | null = null;
 	let posed = 0;
+	let gunBone: TransformNode | null = null;
+	const muzzleAt: Vec3 = { x: 0, y: 0, z: 0 };
+	const barrel = new Vector3();
+	const breech = new Vector3();
 	/** Hangs a loaded craft under the flight pivot and wires its canopy, gear and transform. */
 	function fit(
 		meshes: readonly AbstractMesh[],
@@ -295,6 +313,8 @@ export async function createScene(
 		for (const group of groups) group.stop();
 		transform = make ? make(groups) : null;
 		posed = 0;
+		// The gun pod's bone (#220): only the transforming variants have it.
+		gunBone = nodes.find((node) => /GUN_Bone/.test(node.name)) ?? null;
 		aircraftHeading.position.y = 0;
 	}
 	fit(hero.meshes, hero.transformNodes, hero.animationGroups ?? [], makeTransform);
@@ -341,6 +361,20 @@ export async function createScene(
 				// The old craft's root takes its parts, materials and textures with it.
 				old?.dispose(false, true);
 			};
+		},
+		muzzle() {
+			if (!gunBone) return null;
+			const world = gunBone.getWorldMatrix();
+			// The barrels lie along the fighter's nose in the rig's frame: the
+			// heading pivot's forward, not the bone's own axes, which the clip turns.
+			const m = fighter.getWorldMatrix();
+			Vector3.TransformNormalFromFloatsToRef(0, 0, 1, m, barrel);
+			barrel.normalize();
+			const p = world.getTranslationToRef(breech);
+			muzzleAt.x = p.x + barrel.x * MUZZLE_REACH;
+			muzzleAt.y = p.y + barrel.y * MUZZLE_REACH;
+			muzzleAt.z = p.z + barrel.z * MUZZLE_REACH;
+			return muzzleAt;
 		},
 		showSpace(on) {
 			// The breach's smoke and sparks are not meshes: they stop with it.

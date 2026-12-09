@@ -31,20 +31,8 @@ const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => ({
 	z: a.z + (b.z - a.z) * t
 });
 
-/**
- * The chase view, eased toward the street seat as the transform runs (0 the
- * flight chase, 1 Guardian), and on to Battloid's as it stands (`stand`, 0
- * Guardian .. 1 Battloid, #219). In Guardian the craft is level, so its own
- * forward is the street's.
- */
-export function streetView(
-	chase: ChaseView,
-	pose: FlightState,
-	progress: number,
-	stand = 0
-): ChaseView {
-	const t = smoothstep(0, 1, progress);
-	if (t === 0) return chase;
+/** The seat at `stand` (0 Guardian .. 1 Battloid), and the eye it puts the camera at. */
+function seatAt(pose: FlightState, stand: number) {
 	const k = smoothstep(0, 1, stand);
 	const mix = (key: keyof typeof STREET_SEAT) =>
 		STREET_SEAT[key] + (BATTLOID_SEAT[key] - STREET_SEAT[key]) * k;
@@ -66,6 +54,38 @@ export function streetView(
 		y: p.y + seat.up,
 		z: p.z - ahead.z * seat.back + right.z * seat.side
 	};
+	return { seat, ahead, right, eye };
+}
+
+/**
+ * The gun's line (#220): from the street seat's eye, level, straight down the
+ * street ahead, through the middle of the screen. The camera looks a little
+ * down at the street, so its own line would put every round into the road a
+ * few dozen metres on; the gun's runs level instead, so the player aims by
+ * turning, as they walk. With the legs fully down (core/gun gunReady) the
+ * seat is all the street's, whatever the chase was doing.
+ */
+export function gunAim(pose: FlightState, stand = 0): { origin: Vec3; direction: Vec3 } {
+	const { ahead, eye } = seatAt(pose, stand);
+	return { origin: eye, direction: ahead };
+}
+
+/**
+ * The chase view, eased toward the street seat as the transform runs (0 the
+ * flight chase, 1 Guardian), and on to Battloid's as it stands (`stand`, 0
+ * Guardian .. 1 Battloid, #219). In Guardian the craft is level, so its own
+ * forward is the street's.
+ */
+export function streetView(
+	chase: ChaseView,
+	pose: FlightState,
+	progress: number,
+	stand = 0
+): ChaseView {
+	const t = smoothstep(0, 1, progress);
+	if (t === 0) return chase;
+	const { seat, ahead, right, eye } = seatAt(pose, stand);
+	const p = pose.position;
 	const target = {
 		x: p.x + ahead.x * seat.aimAhead + right.x * seat.side,
 		y: p.y + seat.aimUp,

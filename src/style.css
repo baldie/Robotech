@@ -80,7 +80,9 @@ button {
 	left: max(1rem, env(safe-area-inset-left));
 	pointer-events: none;
 	font-variant-numeric: tabular-nums;
-	max-width: calc(100% - 2rem);
+	/* Clear of the thumb column at the bottom right (#324): on a narrow phone
+	   the readout wraps rather than run under Transform. */
+	max-width: calc(100% - 2.75rem - 6.5rem);
 }
 #instruments > div {
 	display: flex;
@@ -215,7 +217,8 @@ body.ended #target {
 nav,
 #replay,
 #transform,
-#battloid {
+#battloid,
+#fire {
 	z-index: 2;
 }
 /* Guardian's transform (#218): bottom right, under the thumb on a phone. A hold
@@ -233,9 +236,18 @@ nav,
 }
 /* The phone's thumb buttons (#324): a column at the bottom right, under the
    right thumb. Transform is the foot of it; each button above sits one slot
-   up (--thumb-slot), so another thumb button takes the next slot. */
-#battloid {
+   up (--thumb-slot). Battloid (#324) is slot 1 and the gun pod's Fire (#220),
+   held down, slot 2; with no Battloid button (desktop, or Battloid off) Fire
+   drops to slot 1. The same guards as Transform's. */
+#battloid,
+#fire {
 	--thumb-slot: 1;
+}
+#battloid:not([hidden]) ~ #fire {
+	--thumb-slot: 2;
+}
+#battloid,
+#fire {
 	touch-action: none;
 	user-select: none;
 	-webkit-user-select: none;
@@ -243,8 +255,9 @@ nav,
 	-webkit-tap-highlight-color: transparent;
 	position: fixed;
 	right: max(1rem, env(safe-area-inset-right));
-	bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + var(--thumb-slot) * (56px + 0.75rem));
+	bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + var(--thumb-slot) * (56px + 0.6rem));
 	min-height: 56px;
+	min-width: 6.5rem;
 	padding: 0 1.2rem;
 }
 

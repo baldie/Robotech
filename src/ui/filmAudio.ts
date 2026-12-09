@@ -27,6 +27,7 @@ import {
 	FILM_FADE_OUT_S,
 	FILM_USES,
 	FOOTSTEP_OFFSET,
+	PLAYER_GUN,
 	LANDING_RATE,
 	filmGain,
 	nextVariant,
@@ -99,8 +100,12 @@ export interface FilmControls {
 	footfall(strength: number, landing: boolean): void;
 	/** The seam for a hit that destroys (core/combat/damage 'killed'): not wired until there is one to hear. */
 	kill(): void;
-	/** The seam for the player's gun (#220): one burst. Not wired until the gun exists. */
-	gun(): void;
+	/**
+	 * The gun pod (#220), every frame: whether the trigger is held and the gun
+	 * firing. Held, the fire sustains, take after take (core/audio/film
+	 * PLAYER_GUN); let go, it falls away.
+	 */
+	gun(firing: boolean): void;
 	/** A restart: whatever still sounds falls away. */
 	stop(): void;
 }
@@ -159,6 +164,10 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	 * nor while it starts.
 	 */
 	let pendingAlarm: number | null = null;
+	/** The gun's takes sounding or scheduled, and when (context time) the next must start. */
+	const gunVoices = new Set<Voice>();
+	let gunNext: number | null = null;
+	let gunTurn = 0;
 	/** The footstep is wanted: Guardian is in the run, from boot or since the arrival. */
 	let footstepsWanted = options.footsteps;
 	let footstepsStarted = false;
@@ -224,8 +233,14 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			pan = 0,
 			to = out,
 			clip: given,
-			gain: fixed
+			gain: fixed,
+			at,
+			duration
 		}: {
+			/** When to start, context time; now if absent or past. */
+			at?: number;
+			/** Seconds of the clip to play from `offset`; to its end if absent. */
+			duration?: number;
 			/** A gain to play at instead of the use's, before the `?film=` trim. */
 			gain?: number;
 			scale?: number;
@@ -244,8 +259,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		turns.set(use, turn + 1);
 		const gain = (fixed ?? filmGain(clip, spec.lufs) * scale) * level;
 		if (!(gain > 0)) return null;
-		const t = ctx.currentTime;
-		const seconds = Math.max(0, buffer.duration - offset) / rate;
+		const t = Math.max(ctx.currentTime, at ?? 0);
+		const seconds = Math.max(0, Math.min(duration ?? Infinity, buffer.duration - offset)) / rate;
 		const source = ctx.createBufferSource();
 		source.buffer = buffer;
 		source.playbackRate.value = rate;
@@ -273,8 +288,10 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			panner?.disconnect();
 			live.delete(voice);
 			if (ignition === voice) ignition = null;
+			gunVoices.delete(voice);
 		};
-		source.start(t, offset);
+		if (duration === undefined) source.start(t, offset);
+		else source.start(t, offset, duration);
 		counts[use]++;
 		return voice;
 	}
@@ -356,11 +373,37 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		kill() {
 			playUse('kill');
 		},
-		gun() {
-			playUse('playerGun');
+		gun(firing) {
+			if (!firing) {
+				for (const voice of gunVoices) fade(voice, PLAYER_GUN.releaseS);
+				gunVoices.clear();
+				gunNext = null;
+				return;
+			}
+			if (!ctx || ctx.state !== 'running') return;
+			const now = ctx.currentTime;
+			// A gap (the tab slept, a take did not decode) starts the fire over now.
+			if (gunNext !== null && gunNext < now - PLAYER_GUN.leadS) gunNext = null;
+			while (gunNext === null || gunNext <= now + PLAYER_GUN.leadS) {
+				const take = PLAYER_GUN.takes[gunTurn % PLAYER_GUN.takes.length]!;
+				const length = take.to - take.from;
+				const at = gunNext ?? now;
+				gunTurn++;
+				const voice = playUse('playerGun', {
+					clip: take.clip,
+					offset: take.from,
+					duration: length,
+					at
+				});
+				if (!voice) return;
+				gunVoices.add(voice);
+				gunNext = at + length - PLAYER_GUN.overlapS;
+			}
 		},
 		stop() {
 			pendingAlarm = null;
+			gunVoices.clear();
+			gunNext = null;
 			for (const voice of live) fade(voice, 0.05);
 			ignition = null;
 		},

@@ -2,11 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { ARRIVAL, createArrival, stepArrival } from '../arrival/arrival';
 import { ceilingBreach } from '../arrival/ceiling';
 import { CITY, cityLayout } from '../city/layout';
+import { TIERS } from '../combat/damage';
 import type { FlightState } from '../flight/model';
 import { length, sub, type Vec3 } from '../math';
 import { pointAt, tangentAt } from '../mission/path';
 import { lookRotation } from '../mission/sequencer';
-import { LEAD, createLead, leadPace, pickScent, stepLead, type Lead } from './lead';
+import {
+	LEAD,
+	createLead,
+	leadAlive,
+	leadPace,
+	pickScent,
+	shootLead,
+	stepLead,
+	type Lead
+} from './lead';
 import { LEAD_ROUTE, boulevardZ, leadRoute } from './route';
 
 const STEP = 1000 / 60;
@@ -128,6 +138,7 @@ describe('the intruder leading the way in (#226)', () => {
 		}
 		expect(Object.keys(lead).sort()).toEqual([
 			'before',
+			'health',
 			'moving',
 			'orientation',
 			'position',
@@ -140,6 +151,39 @@ describe('the intruder leading the way in (#226)', () => {
 		expect(leadPace(LEAD.near)).toBe(1);
 		expect(leadPace((LEAD.near + LEAD.wait) / 2)).toBeCloseTo(0.5, 6);
 		expect(leadPace(LEAD.wait)).toBe(0);
+	});
+});
+
+describe('shooting it down (#220, the gun pod; #227, the damage model)', () => {
+	it('is the leader tier: sixty rounds, smoking at thirty, down at sixty', () => {
+		const { lead } = descend();
+		expect(lead.health.max).toBe(TIERS.leader);
+		const first = shootLead(lead, 1);
+		expect(first.events).toEqual(['hit']);
+		expect(first.lead.health.left).toBe(TIERS.leader - 1);
+		const half = shootLead(first.lead, TIERS.leader / 2 - 1);
+		expect(half.events.at(-1)).toBe('smoking');
+		const down = shootLead(half.lead, TIERS.leader);
+		expect(down.events.at(-1)).toBe('killed');
+		expect(down.events.filter((e) => e === 'killed')).toHaveLength(1);
+		expect(leadAlive(down.lead)).toBe(false);
+		expect(leadAlive(half.lead)).toBe(true);
+	});
+
+	it('down, it stops where it fell', () => {
+		const start = descend();
+		let lead = shootLead(start.lead, TIERS.leader).lead;
+		const where = lead.position;
+		for (let t = 0; t < 4000; t += STEP) {
+			lead = stepLead(lead, route, start.craft, start.arrival, STEP);
+		}
+		expect(lead.position).toEqual(where);
+		expect(lead.moving).toBe(false);
+	});
+
+	it('takes nothing from no rounds', () => {
+		const { lead } = descend();
+		expect(shootLead(lead, 0).lead).toBe(lead);
 	});
 });
 

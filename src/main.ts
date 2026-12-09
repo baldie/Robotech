@@ -52,6 +52,10 @@ import { holdLine, holdOutside, type Hold } from './core/camera/hold';
 import { createTargetMarker } from './ui/hud/targetMarker';
 import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
 import { guardPlaySurface } from './ui/hud/playSurface';
+import { bindFireButton } from './ui/hud/fireButton';
+import { GUN, gunReady } from './core/gun/gun';
+import { leadAlive } from './core/guide/lead';
+import { createGunView } from './render/gun';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { mountFps } from './ui/hud/fps';
@@ -265,9 +269,15 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		// The intruder leading the arrival on through the city (#226).
 		lead: scent && breach ? route : null,
 		// Guardian mode (#218) stands on the city's boxes.
+		// The gun pod (#220) fires down the street seat's line.
 		guardian:
 			guardianTuning && guardianCode
-				? { tuning: guardianTuning, ground: city.proxies, step: guardianCode.core.stepGuardian }
+				? {
+						tuning: guardianTuning,
+						ground: city.proxies,
+						step: guardianCode.core.stepGuardian,
+						aim: guardianCode.view.gunAim
+					}
 				: null
 	};
 }
@@ -323,11 +333,15 @@ const refocus = () => canvas.focus({ preventScroll: true });
 bindTransformButton(transformButton, input, refocus);
 bindBattloidButton(battloidButton, input, refocus);
 let guardianOffered = false;
+// The gun pod's trigger (#220): held, shown only while the gun is ready.
+const fireButton = document.querySelector<HTMLButtonElement>('#fire')!;
+const fire = bindFireButton(fireButton, input);
 /** Guardian is there in the city, and only there: its key, pad button and Transform button. */
 function offerGuardian(on: boolean) {
 	input.setGuardian(on);
 	guardianOffered = on;
 	transformButton.hidden = !on;
+	if (!on) fire.show(false);
 	showBattloidButton();
 }
 /** Battloid's button (#324): on touch only, with Battloid on, wherever Guardian is. */
@@ -386,8 +400,11 @@ const runInput: RunInput = {
 	intent: () => input.sampleStep(STEP_MS),
 	transform: () => input.consumeTransform(),
 	hold: () => input.consumeHold(),
-	battloid: () => input.consumeBattloid()
+	battloid: () => input.consumeBattloid(),
+	fire: () => input.firing
 };
+// The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
+const gunView = createGunView(game.scene);
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
@@ -438,6 +455,7 @@ function reset() {
 	// The doors' slam must not play on into the new run (#234 review).
 	engineSound.stopDoors();
 	engineSound.film.stop();
+	gunView.reset();
 	discardDelta = true;
 }
 document.querySelector('#reset')!.addEventListener('click', () => {
@@ -506,6 +524,16 @@ window.addEventListener('keydown', (event) => {
 	if (replay && !event.repeat && !menu.open && canReplay(run)) reset();
 });
 canvas.focus({ preventScroll: true });
+/** Radians a pixel spans, down the middle of the screen: tracers keep a visible width. */
+function pixelAngle(): number {
+	const camera = game.scene.activeCamera;
+	const h = engine.getRenderHeight();
+	const w = engine.getRenderWidth();
+	if (!camera || h <= 0) return 0;
+	// The fov is vertical on a landscape screen, horizontal on a portrait one (render/scene).
+	const across = w >= h ? h : w;
+	return (2 * Math.tan(camera.fov / 2)) / across;
+}
 engine.runRenderLoop(() => {
 	if (document.hidden) return;
 	// A hit-stop (#263) holds everything as the paused menu does, for an instant.
@@ -553,6 +581,18 @@ engine.runRenderLoop(() => {
 			engineSound.salvo();
 		}
 		run = step.run;
+		// The gun pod (#220): the rounds go out from the muzzle, each one kicks
+		// the camera; the one that brings the intruder down blooms where it fell.
+		if (step.gun) {
+			if (step.gun.shots.length) {
+				gunView.fire(step.gun.shots, game.muzzle());
+				thud = kick(thud, GUN.kick * step.gun.shots.length);
+			}
+			if (step.gun.events.includes('killed') && run.lead) {
+				gunView.kill(run.lead.position);
+				engineSound.film.kill();
+			}
+		}
 		if (step.guardian && rules.guardian && guardianCode) {
 			const { landingThud, footfallThudAt } = guardianCode.view;
 			const footfallThud = footfallThudAt(run.mode?.stand ?? 0);
@@ -590,6 +630,17 @@ engine.runRenderLoop(() => {
 				hitStop = startHitStop(hitStop, step.hit, defaultHitStopTuning, prefersReducedMotion());
 				if (hitStop !== before) break;
 			}
+		}
+		// The kill is a hard hit too (#220 on #263): the ink frame, when it is on.
+		if (impactFrame && step.gun?.events.includes('killed')) {
+			const before = hitStop;
+			hitStop = startHitStop(
+				hitStop,
+				{ strength: 1 },
+				defaultHitStopTuning,
+				prefersReducedMotion()
+			);
+			if (hitStop !== before) break;
 		}
 	}
 	const impact = hitStopFlash(hitStop);
@@ -649,7 +700,8 @@ engine.runRenderLoop(() => {
 	lean = stepLean(lean, run.roll, dt);
 	if (run.intro) overlay!.update(run.intro.phase, input.device);
 	// The intruder leading the way in (#226), and its wake; else the mission's.
-	const lead = run.lead;
+	// Shot down (#220), it is gone: no model, no wake, no voice, no marker.
+	const lead = leadAlive(run.lead) ? run.lead : null;
 	const leadAt = lead && {
 		x: lead.before.x + (lead.position.x - lead.before.x) * alpha,
 		y: lead.before.y + (lead.position.y - lead.before.y) * alpha,
@@ -672,6 +724,17 @@ engine.runRenderLoop(() => {
 	engineSound.update(thrust, dt);
 	// Boost's ignition and the battle's distant fire (#310).
 	engineSound.film.frame(run.boost, dt);
+	// The gun pod (#220): ready in Guardian or Battloid on its legs. The pad's
+	// trigger is the gun's then, its button shows, and the fire sounds while held.
+	const armed = gunReady(run.mode) && !!rules.guardian?.aim && ended === null && !paused;
+	input.setArmed(armed);
+	fire.show(armed);
+	engineSound.film.gun(armed && input.firing);
+	// Rounds fired, and the intruder's hits left, for a headless check or a bug report.
+	if (run.gun) {
+		const said = `${run.gun.fired}:${run.lead ? run.lead.health.left : '-'}`;
+		if (document.body.dataset['gun'] !== said) document.body.dataset['gun'] = said;
+	}
 	// Banking and turning whoosh (#228): the held roll or yaw is the turn rate (core/flight/arcade).
 	engineSound.bank(turnRate(run.roll, run.yaw), dt);
 	// Heard from the camera, where the player's eye is (#145).
@@ -684,6 +747,7 @@ engine.runRenderLoop(() => {
 		shakeView(catapultShudder(run.intro, accumulator.carry, shudder), eye),
 		dt
 	);
+	gunView.frame(frozen || paused ? 0 : dt, view.eye, pixelAngle());
 	game.render(
 		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
 		// ?interior= (#217): a free eye inside one building instead of the chase seat.
@@ -699,7 +763,7 @@ engine.runRenderLoop(() => {
 			}
 	);
 	frame();
-	marker.update(run.lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission));
+	marker.update(lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission));
 	ending.update(ended, input.device, run.doors, {
 		arrives: run.arrives,
 		cover: run.arrival ? arrivalCover(run.arrival) : 0

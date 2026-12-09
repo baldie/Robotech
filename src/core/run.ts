@@ -81,7 +81,9 @@ import {
 } from './mission/sequencer';
 import type { IntruderAi } from './mission/tactics';
 import type { Path } from './mission/path';
-import { createLead, stepLead, type Lead } from './guide/lead';
+import { createLead, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
+import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
+import type { HitEvent } from './combat/damage';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 
 export interface RunRules {
@@ -128,6 +130,11 @@ export interface RunRules {
 		readonly tuning: GuardianTuning;
 		readonly ground: readonly Box[];
 		readonly step: typeof stepGuardian;
+		/**
+		 * The gun pod's line (#220, guardian/view gunAim): from the street
+		 * seat's eye, level, down the street. Absent: no gun.
+		 */
+		readonly aim?: ((craft: FlightState, stand: number) => Aim) | null;
 	} | null;
 	/** Weight (#215): the city's, unless `?gravity=off`. Absent or null in space. */
 	readonly gravity?: GravityTuning | null;
@@ -180,6 +187,8 @@ export interface Run {
 	readonly clock: number;
 	/** The intruder leading the way in (#226); null in any run without it. */
 	readonly lead: Lead | null;
+	/** The gun pod (#220): with Guardian and its aim; null in any other run. */
+	readonly gun: GunState | null;
 }
 
 /**
@@ -195,6 +204,8 @@ export interface RunInput {
 	hold?(): boolean;
 	/** The Battloid button's tap (#324, touch): Guardian and Battloid, consumed; absent reads as never. */
 	battloid?(): boolean;
+	/** The gun's trigger (#220), held or not; absent reads as never held. */
+	fire?(): boolean;
 }
 
 export interface RunStep {
@@ -208,6 +219,11 @@ export interface RunStep {
 	readonly hit: ShieldHit | null;
 	/** What Guardian's feet did this step (#218), while it steps the craft. */
 	readonly guardian?: { readonly footfall: boolean; readonly landed: number | null };
+	/**
+	 * The gun pod this step (#220): the rounds it fired, for the tracers, and
+	 * what the rounds that landed on the intruder did (core/combat/damage).
+	 */
+	readonly gun?: { readonly shots: readonly Shot[]; readonly events: readonly HitEvent[] };
 }
 
 /**
@@ -257,7 +273,8 @@ export function createRun(
 		shield: createShield(),
 		clock: 0,
 		mode: rules.guardian ? createMode() : null,
-		lead: arriving && rules.lead ? createLead(rules.lead, arriving.arrival) : null
+		lead: arriving && rules.lead ? createLead(rules.lead, arriving.arrival) : null,
+		gun: rules.guardian?.aim ? createGun() : null
 	};
 }
 
@@ -295,12 +312,48 @@ const flying = (mission: MissionState) => mission.phase !== 'ended';
 const breachOpen = (mission: MissionState) => mission.phase === 'entry';
 
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
-	const step = stepBody(run, input, rules);
-	if (!step.run.lead || !rules.lead) return step;
-	const { craft, arrival } = step.run;
+	const body = stepBody(run, input, rules);
+	const step =
+		body.run.lead && rules.lead
+			? {
+					...body,
+					run: {
+						...body.run,
+						lead: stepLead(body.run.lead, rules.lead, body.run.craft, body.run.arrival, STEP_MS)
+					}
+				}
+			: body;
+	return fire(step, input, rules);
+}
+
+/**
+ * The gun pod (#220), after the craft and the intruder have moved: the
+ * trigger, read every step so a held one never banks up, fires only in
+ * Guardian or Battloid on its legs, and the rounds that land on the intruder
+ * wear its health down.
+ */
+function fire(step: RunStep, input: RunInput, rules: RunRules): RunStep {
+	const trigger = input.fire?.() ?? false;
+	const { run } = step;
+	const aim = rules.guardian?.aim;
+	if (!run.gun || !aim || !rules.guardian) return step;
+	const ready = gunReady(run.mode) && flying(run.mission);
+	const target = leadAlive(run.lead) ? run.lead.position : null;
+	const shot = stepGun(
+		run.gun,
+		trigger,
+		ready,
+		ready ? aim(run.craft, run.mode!.stand) : null,
+		{ boxes: rules.guardian.ground, target },
+		STEP_MS
+	);
+	let lead = run.lead;
+	let events: readonly HitEvent[] = [];
+	if (shot.hits && lead) ({ lead, events } = shootLead(lead, shot.hits));
 	return {
 		...step,
-		run: { ...step.run, lead: stepLead(step.run.lead, rules.lead, craft, arrival, STEP_MS) }
+		run: { ...run, gun: shot.gun, lead },
+		gun: { shots: shot.shots, events }
 	};
 }
 
