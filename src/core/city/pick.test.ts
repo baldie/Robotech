@@ -3,7 +3,7 @@ import { defaultMissionTuning } from '../mission/sequencer';
 import { box } from '../collision/proxy';
 import { sdf1Proxies, sdf1SealedProxies } from '../collision/sdf1';
 import { heightAbove } from '../gear/gear';
-import { gearRules, missionRules, pickCityShadows, wantsInterior } from './pick';
+import { gearRules, missionRules, pickCityShadows, wantsChase, wantsInterior } from './pick';
 import { defaultGravity } from '../flight/gravity';
 
 describe('missionRules', () => {
@@ -57,6 +57,15 @@ describe('gearRules', () => {
 	it('is off with ?gear=off, either way', () => {
 		expect(gearRules('?gear=off', ground)).toBeNull();
 		expect(gearRules('?gear=off', null)).toBeNull();
+	});
+});
+
+describe('wantsChase (#392)', () => {
+	it('is asked for by ?at=chase only', () => {
+		expect(wantsChase('?at=chase')).toBe(true);
+		expect(wantsChase('?at=%20CHASE')).toBe(true);
+		expect(wantsChase('?at=inside')).toBe(false);
+		expect(wantsChase('')).toBe(false);
 	});
 });
 
