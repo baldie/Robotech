@@ -478,3 +478,62 @@ nav,
 #radar[hidden] {
 	display: none;
 }
+
+/* The run's meters (#442): tick bars at the top of the instruments' panel,
+   inside its width, so they keep clear of the thumb column on a phone. The
+   look is in ./ui/theme.css; `data-look` is the #442 card's A/B/C. */
+#instruments > #meters {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0.2rem;
+	margin-bottom: var(--ui-space-1);
+}
+#instruments > #meters[hidden] {
+	display: none;
+}
+#meters .meter {
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+}
+#meters .label {
+	min-width: 2.8rem;
+}
+#meters .ticks {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px;
+}
+#meters .tick {
+	display: block;
+	width: 0.32rem;
+	height: 0.75rem;
+}
+/* B: upright columns, side by side, filling from the bottom. */
+#instruments > #meters[data-look='columns'] {
+	flex-direction: row;
+	align-items: flex-end;
+	gap: 0.7rem;
+}
+#meters[data-look='columns'] .meter {
+	flex-direction: column-reverse;
+	align-items: center;
+	gap: 0.25rem;
+}
+#meters[data-look='columns'] .label {
+	min-width: 0;
+}
+#meters[data-look='columns'] .ticks {
+	flex-direction: column-reverse;
+	flex-wrap: nowrap;
+}
+#meters[data-look='columns'] .tick {
+	width: 1rem;
+	height: 0.28rem;
+}
+/* C: square LED blocks, as the speed's unlit segments. */
+#meters[data-look='blocks'] .tick {
+	width: 0.62rem;
+	height: 0.62rem;
+}
