@@ -24,9 +24,10 @@ describe('buildCity', () => {
 		let worstFull = 0,
 			worstLite = 0;
 		// Measured over seeds 0-39 with the levels on (#297), the varied roofs (#337) and the
-		// cornices (#419, 8 triangles a box part), which only add: 29 is the heaviest city on
-		// both (435,196 full, 230,206 low power); 11 the next (432,013 and 228,739), then 2
-		// full (429,864) and 27 low power (228,568). Re-measure if a round adds geometry.
+		// cornices (#419, 8 triangles a box part) and the headhouses and roof rails of #409,
+		// which only add: 29 is the heaviest city on both (436,079 full, 231,343 low power);
+		// 11 the next (434,259 and 230,069), then 2 full (429,309) and 27 low power (229,538).
+		// Re-measure if a round adds geometry.
 		for (const seed of [29, 27, 11]) {
 			const l = macrossCity(seed);
 			const f = buildCity(l, { lowPower: false });
