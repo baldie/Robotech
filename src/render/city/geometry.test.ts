@@ -55,6 +55,36 @@ describe('Geo', () => {
 		expect(windingAgrees(g)).toEqual([]);
 	});
 
+	it('gives every shape a down-facing underside when asked, and none otherwise (#401)', () => {
+		const under: FaceStyle = { color: [0.5, 0.5, 0.5], pattern: P.plain, ink: false };
+		const shapes: [string, (g: Geo, u: FaceStyle | null) => void][] = [
+			[
+				'box',
+				(g, u) => g.box(0, 10, 5, 20, 0, 8, style, style, u ? { bottom: true, under: u } : {})
+			],
+			['wedge', (g, u) => g.wedge(0, 8, 5, 12, 0, 6, 'x1', 4, style, style, u)],
+			['chamfer', (g, u) => g.chamfered(0, 20, 5, 30, 0, 14, 3, style, style, u)],
+			['cylinder', (g, u) => g.cylinder(0, 0, 3, 3, 5, 9, 12, style, style, 0, u)]
+		];
+		for (const [name, make] of shapes) {
+			const plain = new Geo(),
+				capped = new Geo();
+			make(plain, null);
+			make(capped, under);
+			expect(capped.triangleCount, name).toBeGreaterThan(plain.triangleCount);
+			expect(windingAgrees(capped), name).toEqual([]);
+			// The new vertices sit at the part's bottom, face straight down, and carry the soffit colour.
+			let down = 0;
+			for (let v = plain.vertexCount; v < capped.vertexCount; v++) {
+				expect(capped.normals[v * 3 + 1], name).toBe(-1);
+				expect(capped.positions[v * 3 + 1], name).toBe(5);
+				expect(capped.colors[v * 4], name).toBeCloseTo(0.5);
+				down++;
+			}
+			expect(down, name).toBeGreaterThan(0);
+		}
+	});
+
 	it('winds every shape the same way, placed and turned', () => {
 		const g = new Geo();
 		g.place = { x: 30, y: 2, z: -8, yaw: 0.7, size: 1.3 };

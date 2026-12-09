@@ -100,6 +100,28 @@ export interface Part extends Rect {
 	readonly slope?: { readonly side: 'x0' | 'x1' | 'z0' | 'z1'; readonly drop: number };
 }
 
+/**
+ * Whether a part shows an underside (#401): it floats above the building's lowest
+ * part and the part under it does not cover its whole footprint. Stacked parts
+ * keep their hidden bottoms off, so a floor inside stays a floor.
+ */
+export function overhangs(parts: readonly Part[], i: number): boolean {
+	const p = parts[i]!;
+	if (i === 0) return false;
+	const low = Math.min(...parts.map((q) => q.y0));
+	if (p.y0 <= low) return false;
+	const q = parts[i - 1]!;
+	const covered =
+		q.shape === 'box' &&
+		q.y1 >= p.y0 &&
+		q.y0 <= p.y0 &&
+		q.x0 <= p.x0 &&
+		q.x1 >= p.x1 &&
+		q.z0 <= p.z0 &&
+		q.z1 >= p.z1;
+	return !covered;
+}
+
 /** `lobby` (#243): a round glass lobby on a street corner, a block standing over it. */
 export type Archetype = 'block' | 'stepped' | 'podium' | 'round' | 'wedge' | 'chamfer' | 'lobby';
 /** `pad`: a helipad, its ring and "H" painted on. `dome`: a dome on a low drum. */
