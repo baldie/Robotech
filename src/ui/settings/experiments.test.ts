@@ -60,7 +60,11 @@ describe('an Experimental row (#255)', () => {
 describe('the Experimental section as it ships (#302)', () => {
 	it('offers only the undecided switches, all off on a fresh load', () => {
 		const rows = EXPERIMENTS.map((e) => ({ label: e.label, ...experimentRow(e, '', {}, {}) }));
-		expect(rows.map((r) => r.label)).toEqual(['Inside a building', 'Office interiors']);
+		expect(rows.map((r) => r.label)).toEqual([
+			'Inside a building',
+			'Office interiors',
+			'City haze'
+		]);
 		for (const row of rows) expect(row).toMatchObject({ state: 'Off', checked: false });
 	});
 	it('no longer offers the decided ones: the city, the autopilot, the tactical intruder, Guardian, and those of 2026-12-09', () => {

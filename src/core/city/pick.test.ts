@@ -3,7 +3,7 @@ import { defaultMissionTuning } from '../mission/sequencer';
 import { box } from '../collision/proxy';
 import { sdf1Proxies, sdf1SealedProxies } from '../collision/sdf1';
 import { heightAbove } from '../gear/gear';
-import { gearRules, missionRules, wantsInterior } from './pick';
+import { gearRules, missionRules, pickCityHaze, wantsInterior } from './pick';
 import { defaultGravity } from '../flight/gravity';
 
 describe('missionRules', () => {
@@ -67,5 +67,13 @@ describe('wantsInterior', () => {
 		expect(wantsInterior('?biome=city&at=street')).toBe(false);
 		expect(wantsInterior('?biome=city&interior=')).toBe(false);
 		expect(wantsInterior('')).toBe(false);
+	});
+});
+
+describe('pickCityHaze (#335)', () => {
+	it('is off unless the link says on', () => {
+		expect(pickCityHaze('')).toBe(false);
+		expect(pickCityHaze('?cityhaze=off')).toBe(false);
+		expect(pickCityHaze('?cityhaze=on')).toBe(true);
 	});
 });
