@@ -40,6 +40,7 @@ import { defaultGravity } from './flight/gravity';
 import { endingVisual } from './mission/sequencer';
 import { LEAD } from './guide/lead';
 import { roamRules, roamWorld } from './guide/roam';
+import { ALERT } from './guide/alert';
 import { cityProxies } from './city/biome';
 import { boulevardZ, leadRoute } from './guide/route';
 import { rotateVector } from './math';
@@ -1279,6 +1280,21 @@ describe('the intruder leading the arrival in (#226)', () => {
 			const run = createRun(loose, 'chase', 150);
 			const done = { ...run, lead: { ...run.lead!, travelled: lead.total } };
 			expect(leadInOver(done, lead)).toBe(true);
+		});
+
+		it('hearing (#449), it gets the noise the machine makes, and knows where it was', () => {
+			const ears = city({
+				roam: roamRules(roamWorld(layout, cityProxies(layout)), undefined, null, ALERT)
+			});
+			let run = createRun(ears, 'chase', 150);
+			run = { ...run, mode: { ...run.mode!, form: 'guardian', progress: 1 } } as typeof run;
+			run = stepRun(run, pilot, ears).run;
+			expect(run.noise!.length).toBeGreaterThan(0);
+			expect(run.noise![0]!.at).toEqual(run.craft.position);
+			run = stepRun(run, pilot, ears).run;
+			expect(run.lead!.roam!.alert).toBeTruthy();
+			// Deaf (#411's), nothing is kept.
+			expect(stepRun(createRun(loose, 'chase', 150), pilot, loose).run.noise).toBeUndefined();
 		});
 
 		it('stays on its route with ?roam=off (no roam rules)', () => {

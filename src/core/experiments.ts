@@ -119,6 +119,38 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'panel', label: 'C: Panel' }
 		]
 	}),
+	// `?hear=on` (core/guide/alert, core/guide/roam): the city's Zentraedi hear and spot you.
+	toggle({
+		param: 'hear',
+		on: 'on',
+		label: 'Zentraedi hear you',
+		about:
+			'The city intruder only knows what it hears or sees: a ? when it hears you, a ! and a sting when it spots you',
+		issue: 449
+	}),
+	// `?sting=stab|heart` (ui/sting pickSting): the spotted sting, for the #449 card.
+	choice({
+		param: 'sting',
+		label: 'Spotted sting',
+		about: 'With Zentraedi hear you on: the sound when one spots you',
+		issue: 449,
+		options: [
+			{ value: 'drop', label: 'A: Drop' },
+			{ value: 'stab', label: 'B: Stab' },
+			{ value: 'heart', label: 'C: Heartbeat' }
+		]
+	}),
+	// `?alertmark=badge` (ui/hud/alertMark pickAlertLook): the ? and ! look, for the #449 card.
+	choice({
+		param: 'alertmark',
+		label: 'Alert marks',
+		about: 'With Zentraedi hear you on: the ? and ! over the intruder, bare or on a tag',
+		issue: 449,
+		options: [
+			{ value: 'plain', label: 'A: Plain' },
+			{ value: 'badge', label: 'B: Tag' }
+		]
+	}),
 	// `?facades=classic` (core/city/pick pickFacades, render/city/looks trim): card for #419.
 	choice({
 		param: 'facades',

@@ -91,6 +91,7 @@ import type { IntruderAi } from './mission/tactics';
 import type { Path } from './mission/path';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
+import { noises, type Noise } from './guide/alert';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import { createHealth, DAMAGE, hitMany, type Health, type HitEvent } from './combat/damage';
@@ -255,6 +256,11 @@ export interface Run {
 	readonly foot: Pilot | null;
 	/** The pilot a step back, to draw them between steps. */
 	readonly footBefore: Pilot | null;
+	/**
+	 * What the player made heard on the last step (#449, guide/alert), for the
+	 * city intruder's ears; absent unless its rules hear.
+	 */
+	readonly noise?: readonly Noise[];
 }
 
 /**
@@ -318,6 +324,8 @@ export interface RunStep {
 	 * tracers and the street hit, and the shells that burst.
 	 */
 	readonly intruderFire?: { readonly shots: readonly RoamShot[]; readonly blasts: readonly Vec3[] };
+	/** The city intruder went up an alert state this step (#449): heard you, or spotted you. */
+	readonly alerted?: 'heard' | 'spotted';
 	/** On foot this step (#222): got out, got back in, a footfall. */
 	readonly foot?: {
 		readonly exited: boolean;
@@ -429,7 +437,29 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const sight = input.aim?.() ?? null;
 	const body = stepBody(run, input, rules, sight);
 	const step = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
-	return launch(fire(step, input, rules, sight), input, rules);
+	const done = launch(fire(step, input, rules, sight), input, rules);
+	return rules.roam?.alert ? { ...done, run: { ...done.run, noise: racket(done, rules) } } : done;
+}
+
+/** What the player made heard this step (#449): the pilot, or the machine and its weapons. */
+function racket(step: RunStep, rules: RunRules): Noise[] {
+	const { run } = step;
+	const legs = !!run.mode && run.mode.progress >= 1;
+	return noises(
+		{
+			position: run.foot ? run.foot.position : run.craft.position,
+			afoot: !!run.foot,
+			legs,
+			boost: run.boost,
+			stride: !!step.guardian?.footfall,
+			landed: step.guardian?.landed ?? null,
+			footLanded: step.foot?.landed ?? null,
+			rounds: step.gun?.shots.filter((s) => s.lands !== 'none').map((s) => s.to) ?? [],
+			launched: step.missiles?.launched ?? 0,
+			bursts: step.missiles?.bursts.map((b) => b.at) ?? []
+		},
+		rules.roam!.alert!
+	);
 }
 
 /**
@@ -447,11 +477,13 @@ export function leadInOver(run: Run, path: Path): boolean {
 
 /** The player as the city intruder reads them: the pilot on foot, else the machine. */
 export function quarryOf(run: Run): Quarry {
-	if (run.foot) return { position: run.foot.position, afoot: true, forward: null };
+	const noise = run.noise ? { noise: run.noise } : {};
+	if (run.foot) return { position: run.foot.position, afoot: true, forward: null, ...noise };
 	return {
 		position: run.craft.position,
 		afoot: false,
-		forward: rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 })
+		forward: rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }),
+		...noise
 	};
 }
 
@@ -471,7 +503,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	return {
 		...body,
 		run: { ...run, lead: out.lead },
-		...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {})
+		...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
+		...(out.raised ? { alerted: out.raised } : {})
 	};
 }
 
