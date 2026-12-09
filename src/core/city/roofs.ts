@@ -37,6 +37,8 @@ export const BEACON_FROM = 100;
 /** Beacons: the light's height above a bare post's foot, and over a mast's tip. */
 export const BEACON_LIFT = 1.4;
 export const MAST_BEACON = 0.35;
+/** The share of lit towers that get a corner light beside the mast's. */
+export const SECOND_BEACON = 0.3;
 /** Stub height under a post beacon. */
 export const BEACON_POST = BEACON_LIFT - 0.3;
 
@@ -295,7 +297,8 @@ export function roofDressing(
 		}
 	}
 
-	// Warning lights on the tallest towers: one on a mast, one on a post at two corners.
+	// Warning lights on the tallest towers (#337): one on the mast, and now and then a
+	// second on a corner post (David, 2026-12-09: three per roof was too many).
 	if (y >= BEACON_FROM && room >= 9) {
 		const mastSize = 1;
 		const mast = add('mast', mastSize, 9);
@@ -314,7 +317,9 @@ export function roofDressing(
 		const reach = round ? 0.6 : 1;
 		const hw = (top.x1 - top.x0) / 2 - (round ? 0 : 1.2 + (top.chamfer ?? 0));
 		const hd = (top.z1 - top.z0) / 2 - (round ? 0 : 1.2 + (top.chamfer ?? 0));
-		for (const s of [-1, 1])
+		const corners = mast ? (rnd() < SECOND_BEACON ? 1 : 0) : 1;
+		const first = rnd() < 0.5 ? -1 : 1;
+		for (const s of [first].slice(0, corners))
 			out.push({
 				kind: 'beacon',
 				x: cx + s * hw * reach * (round ? 0.707 : 1),
