@@ -2,7 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { createInteriors, INNER_DOOR, SKIN, type Floor, type Interior, type XZ } from './interior';
 import { ITEM_SIZES, itemSize, itemTriangles } from './kits';
 import { macrossCity } from './levels';
-import { FLOOR_TRIANGLES, GROUP_CAP, furnishOfficeFloor, furnishOffices, siteOf } from './office';
+import {
+	AISLE,
+	FLOOR_TRIANGLES,
+	GROUP_CAP,
+	LOUNGES,
+	furnishOfficeFloor,
+	furnishOffices,
+	overlaps,
+	planOfficeFloor,
+	siteOf
+} from './office';
+import { OFFICE_GROUPS } from './officeGroups';
 import type { Placement } from './dressing';
 
 const city = macrossCity(5);
@@ -288,25 +299,60 @@ describe('office interiors (#317)', () => {
 
 	it('keeps a big break floor an office: a lounge or two a room, other furniture besides', () => {
 		let checked = 0;
+		const over: string[] = [];
 		for (const id of SAMPLE) {
 			const inside = interiors.interiorFor(id);
-			inside.floors.forEach((floor, k) => {
-				const site = siteOf(inside, floor);
-				const out = furnishOfficeFloor(inside, k, 'break');
+			inside.floors.forEach((_, k) => {
+				const { placements, stamps } = planOfficeFloor(inside, k, 'break');
 				const rooms = new Map<string, number>();
-				for (const p of out)
-					if (p.item === 'office/rug' || p.item === 'office/rug-wide') {
-						const r = site.roomOf([p.x, p.z]);
-						rooms.set(r, (rooms.get(r) ?? 0) + 1);
-					}
-				for (const [r, n] of rooms) expect(n, `${id}/${k}/${r}`).toBeLessThanOrEqual(GROUP_CAP);
-				if (out.length > 60) {
+				for (const st of stamps)
+					if (LOUNGES.has(st.group)) rooms.set(st.room, (rooms.get(st.room) ?? 0) + 1);
+				for (const [r, n] of rooms) if (n > GROUP_CAP) over.push(`${id}/${k}/${r}: ${n}`);
+				if (placements.length > 60) {
 					checked++;
-					const kinds = new Set(out.map((p) => p.item));
+					const kinds = new Set(placements.map((p) => p.item));
 					expect(kinds.size).toBeGreaterThan(6);
 				}
 			});
 		}
+		expect(over).toEqual([]);
 		expect(checked).toBeGreaterThan(0);
+	});
+
+	it('stamps the pack’s own Group prefabs, each a kit item at its offset (#356)', () => {
+		const bad: string[] = [];
+		for (const t of OFFICE_GROUPS)
+			for (const p of t.pieces) if (!ITEM_SIZES[p.item]) bad.push(`${t.name}: ${p.item}`);
+		expect(bad).toEqual([]);
+		expect(OFFICE_GROUPS.map((t) => t.name)).toHaveLength(15);
+		// Across a sample of floors every use gets its own arrangements.
+		const seen = new Set<string>();
+		for (const id of SAMPLE)
+			for (const use of ['desks', 'meeting', 'break', 'private', 'lobby'] as const) {
+				const inside = interiors.interiorFor(id);
+				for (let k = 0; k < Math.min(inside.floors.length, 3); k++)
+					for (const st of planOfficeFloor(inside, k, use).stamps) seen.add(st.group);
+			}
+		for (const g of ['desk_01', 'desk_05', 'table_03', 'table_04', 'table_01', 'cabinet_01'])
+			expect(seen.has(g), g).toBe(true);
+	});
+
+	it('leaves an aisle between sections and keeps every stamp off the walls and the stair (#356)', () => {
+		const tight: string[] = [];
+		const stuck: string[] = [];
+		for (const id of SAMPLE) {
+			const inside = interiors.interiorFor(id);
+			inside.floors.forEach((floor, k) => {
+				const site = siteOf(inside, floor);
+				const stamps = planOfficeFloor(inside, k).stamps.filter((st) => !st.wall);
+				stamps.forEach((a, i) => {
+					if (!site.fits(a.f, null, 0.55)) stuck.push(`${id}/${k} ${a.group}`);
+					for (const b of stamps.slice(i + 1))
+						if (overlaps(a.f, b.f, AISLE - 0.01)) tight.push(`${id}/${k} ${a.group}~${b.group}`);
+				});
+			});
+		}
+		expect(tight).toEqual([]);
+		expect(stuck).toEqual([]);
 	});
 });

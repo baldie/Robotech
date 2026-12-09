@@ -16,11 +16,18 @@
 // a street door, or within an aisle of anything else that stands free. The
 // tests walk every floor to prove each door still reaches the stair.
 //
+// Rooms are laid out in sections (#356): a grid of cells with aisles between,
+// each cell stamped with one of the pack's own Group arrangements
+// (core/city/officeGroups, read off the prefabs by tools/assets/office-groups.ts)
+// picked at random by the room's use and faced toward the spine's aisle.
+// Cabinet runs and chair rows stand against the walls. Some sections stay bare.
+//
 // The pack's plain wall panels clad the partitions on some floors, a finish
 // per floor, cut to the storey (tools/assets/kits.ts OFFICE_WALL_HEIGHT).
 import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
 import { itemSize, itemTriangles, type ItemRef } from './kits';
+import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
 import { SKIN, type Floor, type Interior, type Partition, type Plan, type XZ } from './interior';
 
 /** What a room is used for. */
@@ -34,8 +41,13 @@ const O = (id: string): Office => `office/${id}`;
 
 // ---------------------------------------------------------------- tuning
 
-/** Metres kept clear round anything that stands free: an aisle to walk. */
-export const AISLE = 0.9;
+/** Metres kept clear between sections, and round anything that stands free: an aisle to walk. */
+export const AISLE = 1.2;
+/** Metres a section keeps off a wall or column: a pilot (0.6 m) can pass behind it. */
+const WALL_GAP = 0.6;
+/** The grid sections sit on: along the spine and across it, centre to centre. */
+const SECTION_A = 5.2;
+const SECTION_B = 5.0;
 /** Walking room round a doorway's middle, past half its width. */
 const DOOR_CLEAR = 1.2;
 /** Round the stair core's door. */
@@ -51,6 +63,8 @@ const SPINE_TO = 2.4;
  * building's skeleton and the street through the windows too.
  */
 export const FLOOR_TRIANGLES = 70_000;
+/** The share of it the walls' furniture and cladding may take: the sections get the rest. */
+const WALL_TRIANGLES = 32_000;
 /** Gap between a back and its wall. */
 const BACK_GAP = 0.03;
 /** A cladding panel's thickness (the pack's, cut to the storey). */
@@ -72,10 +86,12 @@ const USES: Readonly<Record<Plan, Readonly<Partial<Record<RoomUse, number>>>>> =
 };
 
 /** What stands against a room's walls, by use: item (or a kind of item) and weight. */
-type WallPiece = Office | 'files' | 'art' | 'carton' | 'vending/vending';
+type WallPiece = Office | 'files' | 'art' | 'carton' | 'vending/vending' | `run:${TemplateName}`;
 const WALL_MENU: Readonly<Record<RoomUse, readonly (readonly [WallPiece, number])[]>> = {
 	desks: [
-		['files', 5],
+		['files', 3],
+		['run:cabinet_01', 2],
+		['run:cabinet_02', 2],
 		[O('bookshelf'), 2],
 		[O('copier'), 1],
 		[O('cooler'), 1],
@@ -85,13 +101,16 @@ const WALL_MENU: Readonly<Record<RoomUse, readonly (readonly [WallPiece, number]
 		['carton', 1]
 	],
 	private: [
-		['files', 4],
+		['files', 2],
+		['run:cabinet_01', 2],
+		['run:cabinet_02', 2],
 		[O('bookshelf'), 3],
 		[O('plant'), 2],
 		[O('armchair'), 1],
 		['art', 3]
 	],
 	meeting: [
+		['run:chair_01', 2],
 		[O('whiteboard'), 3],
 		[O('plant'), 2],
 		['files', 1],
@@ -106,7 +125,9 @@ const WALL_MENU: Readonly<Record<RoomUse, readonly (readonly [WallPiece, number]
 		['art', 2]
 	],
 	storage: [
-		['files', 4],
+		['files', 2],
+		['run:cabinet_01', 3],
+		['run:cabinet_02', 3],
 		[O('bookshelf'), 2],
 		['carton', 5],
 		[O('copier'), 1]
@@ -117,6 +138,7 @@ const WALL_MENU: Readonly<Record<RoomUse, readonly (readonly [WallPiece, number]
 		[O('plant'), 1]
 	],
 	lobby: [
+		['run:chair_01', 2],
 		[O('plant'), 4],
 		['vending/vending', 2],
 		[O('cooler'), 1],
@@ -136,40 +158,57 @@ const WALL_CHANCE: Readonly<Record<RoomUse, number>> = {
 	lobby: 0.4
 };
 
-/** What stands free in a room, by use: a group and its weight. */
-type Group =
-	| 'bench'
-	| 'pair'
-	| 'single'
-	| 'manager'
-	| 'round'
-	| 'board'
-	| 'lounge'
-	| 'bar'
-	| 'cartons'
-	| 'reception'
-	| 'litter';
+/** The pack's Group prefabs by name (core/city/officeGroups). */
+type TemplateName =
+	| 'cabinet_01'
+	| 'cabinet_02'
+	| 'chair_01'
+	| 'desk_01'
+	| 'desk_02'
+	| 'desk_03'
+	| 'desk_04'
+	| 'desk_05'
+	| 'desk_06'
+	| 'desk_07'
+	| 'sofa_01'
+	| 'table_01'
+	| 'table_02'
+	| 'table_03'
+	| 'table_04';
+const TEMPLATES = new Map<string, GroupTemplate>(OFFICE_GROUPS.map((t) => [t.name, t]));
+
+/** What stands free in a section: a Group prefab, or one of the few arrangements the pack lacks. */
+export type Group = TemplateName | 'cartons' | 'reception' | 'litter';
+/** What a section holds, by room use: a group and its weight. */
 const FREE_MENU: Readonly<Record<RoomUse, readonly (readonly [Group, number])[]>> = {
+	// Desk banks in rows: four booths, four corner desks, two rows, pairs, a single.
 	desks: [
-		['bench', 4],
-		['pair', 3],
-		['single', 2],
+		['desk_01', 3],
+		['desk_02', 3],
+		['desk_05', 3],
+		['desk_03', 2],
+		['desk_06', 2],
+		['desk_07', 2],
+		['desk_04', 1],
 		['litter', 1]
 	],
 	private: [
-		['manager', 5],
-		['single', 1],
-		['lounge', 1]
+		['desk_04', 5],
+		['desk_06', 1],
+		['desk_07', 1],
+		['sofa_01', 1]
 	],
+	// Table groups.
 	meeting: [
-		['board', 3],
-		['round', 3],
+		['table_03', 4],
+		['table_04', 3],
 		['litter', 1]
 	],
 	break: [
-		['bar', 3],
-		['lounge', 3],
-		['round', 1]
+		['table_02', 3],
+		['table_01', 3],
+		['sofa_01', 2],
+		['table_03', 1]
 	],
 	storage: [
 		['cartons', 5],
@@ -178,31 +217,34 @@ const FREE_MENU: Readonly<Record<RoomUse, readonly (readonly [Group, number])[]>
 	cleared: [
 		['cartons', 2],
 		['litter', 3],
-		['single', 1]
+		['desk_04', 1]
 	],
 	lobby: [
 		['reception', 2],
-		['lounge', 3],
+		['table_01', 2],
+		['sofa_01', 2],
 		['litter', 1]
 	]
 };
 
-/** Most lounge or bar groups in one room: past it a room reads as a hotel, not an office. */
+/** Most lounge groups in one room: past it a room reads as a hotel, not an office. */
 export const GROUP_CAP = 2;
+/** The arrangements that count towards it: the break areas' soft seating and high tables. */
+export const LOUNGES: ReadonlySet<string> = new Set(['table_01', 'table_02', 'sofa_01']);
 /** What takes a capped spot: a working office's mix, or nothing. */
 const OFFICE_MIX: readonly (readonly [Group, number])[] = [
-	['bench', 3],
-	['pair', 3],
-	['board', 2],
-	['round', 2],
+	['desk_01', 2],
+	['desk_05', 2],
+	['desk_07', 2],
+	['table_03', 2],
 	['cartons', 2],
-	['single', 2],
+	['desk_04', 2],
 	['litter', 1]
 ];
 /** The chance a capped spot stays open floor. */
 const OPEN_FLOOR = 0.3;
 
-/** The share of a room's free spots tried, by use: a cleared room keeps most of its floor bare. */
+/** The share of a room's sections filled, by use: a cleared room keeps most of its floor bare. */
 const FREE_CHANCE: Readonly<Record<RoomUse, number>> = {
 	desks: 0.85,
 	private: 0.9,
@@ -330,8 +372,8 @@ export interface FloorSite {
 	readonly discs: readonly { c: XZ; r: number }[];
 	/** Rooms: the spine's two sides, cut by the partitions across them. */
 	roomOf(p: XZ): string;
-	/** Is a footprint clear of every wall, column, the core, the spine and the discs? */
-	fits(f: Footprint, own?: Wall | null): boolean;
+	/** Is a footprint clear of every wall, column, the core, the spine and the discs (`gap` more off walls and columns)? */
+	fits(f: Footprint, own?: Wall | null, gap?: number): boolean;
 }
 
 export function siteOf(inside: Interior, floor: Floor): FloorSite {
@@ -417,9 +459,9 @@ export function siteOf(inside: Interior, floor: Floor): FloorSite {
 			const n = cuts.filter((c) => c.at < a && (s === 'front' ? c.lo > face : c.lo <= face)).length;
 			return `${s}${n}`;
 		},
-		fits(f, own = null) {
+		fits(f, own = null, gap = 0) {
 			const cs = corners(f);
-			for (const p of cs) for (const h of halves) if (dot(h.n, p) - h.c < inner) return false;
+			for (const p of cs) for (const h of halves) if (dot(h.n, p) - h.c < inner + gap) return false;
 			// The core, the stair hole, and the spine before the core's door.
 			const coreBox: Footprint = {
 				c: coreMid,
@@ -437,7 +479,7 @@ export function siteOf(inside: Interior, floor: Floor): FloorSite {
 				hi = Math.max(...cs.map((p) => dot(p, out)));
 			if (lo < spineFront && hi > spineBack) return false;
 			for (const col of floor.columns)
-				if (overlaps({ c: col, u: [1, 0], hw: 0.3, hd: 0.3 }, f, 0.15)) return false;
+				if (overlaps({ c: col, u: [1, 0], hw: 0.3, hd: 0.3 }, f, 0.15 + gap)) return false;
 			for (const d of discs) {
 				const p = sub(d.c, f.c);
 				const n: XZ = [-f.u[1], f.u[0]];
@@ -456,7 +498,7 @@ export function siteOf(inside: Interior, floor: Floor): FloorSite {
 					for (const w of buckets.get(key(i, j)) ?? []) {
 						if (w === own || seen.has(w)) continue;
 						seen.add(w);
-						if (segmentHits(f, w.a, w.b, w.thickness / 2 + 0.04)) return false;
+						if (segmentHits(f, w.a, w.b, w.thickness / 2 + 0.04 + gap)) return false;
 					}
 			return true;
 		}
@@ -474,6 +516,7 @@ interface Part {
 	readonly y?: number;
 	/** Radians, in the group's frame. */
 	readonly yaw?: number;
+	readonly scale?: number;
 }
 
 interface Built {
@@ -485,261 +528,49 @@ interface Built {
 	readonly z1: number;
 }
 
-const DESK_TOP = 0.758;
-const WIDE_TOP = 0.772;
-const TABLE_TOP = 0.765;
-const BAR_TOP = 0.98;
-
 const pick = <T>(rnd: Rnd, list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
 const jitter = (rnd: Rnd, s: number) => (rnd() - 0.5) * 2 * s;
 
-/** What a desk is left with: a monitor and keyboard most of the time, then the day's clutter. */
-function deskTop(
-	rnd: Rnd,
-	top: number,
-	w: number,
-	parts: Part[],
-	at: (x: number, z: number) => XZ
-) {
-	const put = (item: ItemRef, x: number, z: number, yaw = 0) => {
-		const [px, pz] = at(x, z);
-		parts.push({ item, x: px, z: pz, y: top, yaw });
-	};
-	const half = w / 2 - 0.15;
-	const left = rnd() < 0.5 ? -1 : 1;
-	if (rnd() < 0.8) {
-		put(O('monitor'), left * 0.3 + jitter(rnd, 0.05), -0.17, jitter(rnd, 0.25));
-		if (rnd() < 0.9) put(O('keyboard'), left * 0.3 + jitter(rnd, 0.05), 0.1, jitter(rnd, 0.15));
-		if (rnd() < 0.8) put(O('mouse'), left * 0.3 + 0.32, 0.1, jitter(rnd, 0.6));
-	} else if (rnd() < 0.7) {
-		put(O('laptop'), left * 0.3, 0, jitter(rnd, 0.4));
-	}
-	const spots: [number, number][] = [
-		[-left * half * 0.9, -0.12],
-		[-left * half * 0.45, 0.08],
-		[-left * 0.05, -0.18],
-		[left * half * 0.95, 0.15]
-	];
-	const clutter: (readonly [ItemRef, number])[] = [
-		[O('cup'), 3],
-		[O('mug'), 2],
-		[O('takeaway'), 3],
-		[O('paper'), 5],
-		[O('notebook'), 2],
-		[O('phone'), 3],
-		[O('files'), 2],
-		[O('books'), 2],
-		[O('pad'), 2],
-		[O('calculator'), 1],
-		[O('desk-stand'), 2],
-		[O('flower'), 1],
-		[O('speaker'), 1],
-		[O('file'), 1]
-	];
-	const total = clutter.reduce((n, [, k]) => n + k, 0);
-	for (const [x, z] of spots) {
-		if (rnd() < 0.35) continue;
-		let r = rnd() * total;
-		let item = clutter[0]![0];
-		for (const [it, k] of clutter)
-			if ((r -= k) < 0) {
-				item = it;
-				break;
-			}
-		put(item, x + jitter(rnd, 0.06), z + jitter(rnd, 0.04), jitter(rnd, 0.8));
-	}
-}
+/** Desktop things a stamped desk may be missing: left in the rush, or never there. */
+const CLUTTER: ReadonlySet<ItemRef> = new Set([
+	O('calculator'),
+	O('file'),
+	O('files'),
+	O('books'),
+	O('takeaway'),
+	O('cup'),
+	O('mug'),
+	O('phone'),
+	O('notebook'),
+	O('laptop')
+]);
 
-/**
- * A desk, its pedestal and its chair, facing +z (the sitter's side), the
- * desk's back on z = 0. `wide`: the manager's desk.
- */
-function workstation(rnd: Rnd, x: number, back: number, facing: 1 | -1, wide = false): Part[] {
+/** A Group prefab as a stamp: its pieces as the pack set them, a little left as it was dropped. */
+function fromTemplate(name: string, rnd: Rnd): Built {
+	const t = TEMPLATES.get(name);
+	if (!t) throw new Error(`no office group '${name}'`);
 	const parts: Part[] = [];
-	const [w, , d] = itemSize(wide ? O('desk-wide') : O('desk'));
-	const top = wide ? WIDE_TOP : DESK_TOP;
-	const zc = back + (facing * d) / 2;
-	const yaw = facing === 1 ? 0 : Math.PI;
-	// The group's frame turned to face `facing`.
-	const at = (lx: number, lz: number): XZ => [x + lx * facing, zc + lz * facing];
-	parts.push({ item: wide ? O('desk-wide') : O('desk'), x, z: zc, yaw });
-	// The pedestal under the right end, and its top drawer now and then left open.
-	const side = rnd() < 0.5 ? 1 : -1;
-	const [px, pz] = at(side * (w / 2 - 0.32), 0.03);
-	parts.push({ item: O('pedestal'), x: px, z: pz, yaw });
-	const open = rnd() < 0.3 ? 0.18 + rnd() * 0.12 : 0;
-	const [dx, dz] = at(side * (w / 2 - 0.32), 0.03 + open);
-	parts.push({ item: O('pedestal-drawer'), x: dx, z: dz, yaw });
-	deskTop(rnd, top, w, parts, at);
-	// The chair, pushed back and turned as it was left: now and then gone.
-	if (rnd() < 0.9) {
-		const chair = wide ? O('chair') : pick(rnd, [O('chair'), O('chair'), O('chair-plain')]);
-		const [cx, cz] = at(-side * 0.25 + jitter(rnd, 0.2), d / 2 + 0.35 + rnd() * 0.55);
-		parts.push({ item: chair, x: cx, z: cz, yaw: yaw + Math.PI + jitter(rnd, 0.9) });
-	}
-	// A bin by the desk, and something on the floor.
-	if (rnd() < 0.5) {
-		const [bx, bz] = at(-side * (w / 2 - 0.15), d / 2 + 0.05);
-		parts.push({ item: O('bin'), x: bx, z: bz });
-	}
-	if (rnd() < 0.35) {
-		const [fx, fz] = at(jitter(rnd, w / 2), d / 2 + 0.3 + rnd() * 0.6);
+	for (const p of t.pieces) {
+		// A desktop's clutter now and then missing.
+		if (p.y > 0.5 && CLUTTER.has(p.item) && rnd() < 0.2) continue;
+		// A chair pushed out and turned, as people leave them.
+		const chair = p.item.startsWith('office/chair') && !name.startsWith('chair');
 		parts.push({
-			item: pick(rnd, [O('paper'), O('crumple'), O('paper')]),
-			x: fx,
-			z: fz,
-			yaw: rnd() * 6.28
+			item: p.item,
+			x: p.x,
+			z: p.z,
+			y: Math.max(0, p.y),
+			yaw: p.yaw + (chair ? jitter(rnd, 0.4) : 0),
+			...(p.scale ? { scale: p.scale } : {})
 		});
 	}
-	return parts;
+	return { parts, x0: t.x0 - 0.05, x1: t.x1 + 0.05, z0: t.z0 - 0.05, z1: t.z1 + 0.05 };
 }
 
-function chairsRound(
-	rnd: Rnd,
-	parts: Part[],
-	seats: readonly { x: number; z: number; yaw: number }[],
-	chair: ItemRef
-) {
-	for (const s of seats) {
-		if (rnd() < 0.15) continue;
-		const out = 0.05 + rnd() * 0.45;
-		parts.push({
-			item: chair,
-			x: s.x + Math.sin(s.yaw + Math.PI) * out,
-			z: s.z + Math.cos(s.yaw + Math.PI) * out,
-			yaw: s.yaw + jitter(rnd, 0.7)
-		});
-	}
-}
-
-function tableTop(rnd: Rnd, parts: Part[], w: number, d: number, top: number) {
-	const n = Math.floor(rnd() * 5);
-	for (let i = 0; i < n; i++)
-		parts.push({
-			item: pick(rnd, [
-				O('paper'),
-				O('paper'),
-				O('cup'),
-				O('takeaway'),
-				O('laptop'),
-				O('notebook')
-			]),
-			x: jitter(rnd, w / 2 - 0.25),
-			z: jitter(rnd, d / 2 - 0.2),
-			y: top,
-			yaw: rnd() * 6.28
-		});
-}
-
-/** A group: its parts in its own frame and its footprint, or null if the room cannot take it. */
-function build(group: Group, rnd: Rnd): Built | null {
+/** A group: its parts in its own frame and its footprint. */
+function build(group: Group, rnd: Rnd): Built {
 	const parts: Part[] = [];
 	switch (group) {
-		case 'single': {
-			parts.push(...workstation(rnd, 0, -0.35, 1));
-			return { parts, x0: -0.9, x1: 0.9, z0: -0.4, z1: 1.55 };
-		}
-		case 'manager': {
-			parts.push(...workstation(rnd, 0, -0.45, 1, true));
-			// A visitor's chair or two across the desk.
-			for (const x of [-0.45, 0.45])
-				if (rnd() < 0.6)
-					parts.push({ item: O('chair-plain'), x, z: -1.0 - rnd() * 0.3, yaw: jitter(rnd, 0.5) });
-			return { parts, x0: -1.0, x1: 1.0, z0: -1.5, z1: 1.6 };
-		}
-		case 'pair': {
-			// Two desks back to back (the pack's Group_desk_07).
-			parts.push(...workstation(rnd, 0, 0, 1), ...workstation(rnd, 0, 0, -1));
-			return { parts, x0: -0.9, x1: 0.9, z0: -1.9, z1: 1.9 };
-		}
-		case 'bench': {
-			// Two to four pairs side by side (Group_desk_01, _02, _05).
-			const n = 2 + Math.floor(rnd() * 3);
-			const w = itemSize(O('desk'))[0];
-			for (let i = 0; i < n; i++) {
-				const x = (i - (n - 1) / 2) * w;
-				parts.push(...workstation(rnd, x, 0, 1), ...workstation(rnd, x, 0, -1));
-			}
-			return { parts, x0: (-n * w) / 2 - 0.05, x1: (n * w) / 2 + 0.05, z0: -1.9, z1: 1.9 };
-		}
-		case 'round': {
-			// A square table and its chairs (Group_table_01, _03).
-			const [w, , d] = itemSize(O('table-square'));
-			parts.push({ item: O('table-square'), x: 0, z: 0 });
-			const r = w / 2 + 0.25;
-			const seats = [0, 1, 2, 3].flatMap((k) => {
-				const a = (k * Math.PI) / 2;
-				return [-0.4, 0.4].map((s) => ({
-					x: Math.sin(a) * r + Math.cos(a) * s,
-					z: Math.cos(a) * r - Math.sin(a) * s,
-					yaw: a + Math.PI
-				}));
-			});
-			chairsRound(
-				rnd,
-				parts,
-				seats,
-				pick(rnd, [O('chair-blue'), O('chair-red'), O('chair-stack')])
-			);
-			tableTop(rnd, parts, w, d, TABLE_TOP);
-			return { parts, x0: -1.75, x1: 1.75, z0: -1.75, z1: 1.75 };
-		}
-		case 'board': {
-			// The long boardroom table (Group_table_04).
-			const [w, , d] = itemSize(O('table-long'));
-			parts.push({ item: O('table-long'), x: 0, z: 0 });
-			const seats: { x: number; z: number; yaw: number }[] = [];
-			for (let k = 0; k < 5; k++) {
-				const x = (k - 2) * 0.95;
-				seats.push({ x, z: d / 2 + 0.3, yaw: Math.PI }, { x, z: -d / 2 - 0.3, yaw: 0 });
-			}
-			seats.push(
-				{ x: w / 2 + 0.3, z: 0, yaw: -Math.PI / 2 },
-				{ x: -w / 2 - 0.3, z: 0, yaw: Math.PI / 2 }
-			);
-			chairsRound(rnd, parts, seats, pick(rnd, [O('chair'), O('chair-blue'), O('chair-red')]));
-			tableTop(rnd, parts, w, d, TABLE_TOP);
-			return { parts, x0: -w / 2 - 0.9, x1: w / 2 + 0.9, z0: -d / 2 - 0.9, z1: d / 2 + 0.9 };
-		}
-		case 'lounge': {
-			// Armchairs round a low table on a rug (Group_sofa_01).
-			const rug = rnd() < 0.5 ? O('rug') : O('rug-wide');
-			parts.push({ item: rug, x: 0, z: 0, yaw: rnd() < 0.5 ? 0 : Math.PI / 2 });
-			parts.push({ item: O('table-low'), x: 0, z: 0, yaw: jitter(rnd, 0.1) });
-			const chair = pick(rnd, [
-				O('armchair'),
-				O('armchair-wide'),
-				O('armchair-blue'),
-				O('armchair-green')
-			]);
-			for (const [x, z, yaw] of [
-				[0, 1.05, Math.PI],
-				[0, -1.05, 0],
-				[1.25, 0, -Math.PI / 2],
-				[-1.25, 0, Math.PI / 2]
-			] as const)
-				if (rnd() < 0.7) parts.push({ item: chair, x, z, yaw: yaw + jitter(rnd, 0.4) });
-			if (rnd() < 0.6)
-				parts.push({
-					item: pick(rnd, [O('takeaway'), O('cup'), O('paper')]),
-					x: 0.2,
-					z: 0,
-					y: 0.44,
-					yaw: rnd() * 6
-				});
-			return { parts, x0: -1.75, x1: 1.75, z0: -1.55, z1: 1.55 };
-		}
-		case 'bar': {
-			// A high table and its stools (Group_table_02).
-			const [w, , d] = itemSize(O('table-high'));
-			parts.push({ item: O('table-high'), x: 0, z: 0 });
-			const seats: { x: number; z: number; yaw: number }[] = [];
-			for (const x of [-0.8, 0, 0.8])
-				seats.push({ x, z: d / 2 + 0.25, yaw: Math.PI }, { x, z: -d / 2 - 0.25, yaw: 0 });
-			chairsRound(rnd, parts, seats, O('chair-stack'));
-			tableTop(rnd, parts, w, d, BAR_TOP);
-			return { parts, x0: -w / 2 - 0.2, x1: w / 2 + 0.2, z0: -d / 2 - 0.8, z1: d / 2 + 0.8 };
-		}
 		case 'cartons': {
 			// Packed and never taken: a stack or two.
 			const n = 2 + Math.floor(rnd() * 4);
@@ -799,15 +630,54 @@ function build(group: Group, rnd: Rnd): Built | null {
 				});
 			return { parts, x0: -1, x1: 1, z0: -1, z1: 1 };
 		}
+		default:
+			return fromTemplate(group, rnd);
 	}
+}
+
+/** Where a stamp's origin goes so its footprint's middle lands on `c`, turned by `yaw`. */
+function originFor(b: Built, c: XZ, yaw: number): { o: XZ; f: Footprint } {
+	const ux: XZ = [Math.cos(yaw), -Math.sin(yaw)];
+	const uz: XZ = [Math.sin(yaw), Math.cos(yaw)];
+	const mx = (b.x0 + b.x1) / 2,
+		mz = (b.z0 + b.z1) / 2;
+	return {
+		o: [c[0] - ux[0] * mx - uz[0] * mz, c[1] - ux[1] * mx - uz[1] * mz],
+		f: { c, u: ux, hw: (b.x1 - b.x0) / 2, hd: (b.z1 - b.z0) / 2 }
+	};
+}
+
+/** The tallest a stamp stands over the floor. */
+function stampHeight(b: Built): number {
+	return b.parts.reduce((m, p) => Math.max(m, (p.y ?? 0) + itemSize(p.item)[1]), 0);
+}
+
+/** One stamped Group prefab or loose arrangement on a floor, for tests and the sweep. */
+export interface Stamp {
+	readonly group: Group;
+	/** Its footprint on plan, and the room it stands in. */
+	readonly f: Footprint;
+	readonly room: string;
+	/** Against a wall (a cabinet run, a row of chairs), not in a section. */
+	readonly wall: boolean;
 }
 
 /** One floor of offices: every placement, in world space. */
 export function furnishOfficeFloor(inside: Interior, k: number, forceUse?: RoomUse): Placement[] {
+	return planOfficeFloor(inside, k, forceUse).placements;
+}
+
+/** One floor of offices: its placements and the groups stamped. */
+export function planOfficeFloor(
+	inside: Interior,
+	k: number,
+	forceUse?: RoomUse
+): { placements: Placement[]; stamps: Stamp[] } {
 	const floor = inside.floors[k]!;
 	const rnd = seeded(((inside.seed * 31 + 317) ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0);
 	const site = siteOf(inside, floor);
 	const out: Placement[] = [];
+	const stamps: Stamp[] = [];
 	const taken: Footprint[] = [];
 	const y = floor.y;
 	const uses = new Map<string, RoomUse>();
@@ -833,10 +703,20 @@ export function furnishOfficeFloor(inside: Interior, k: number, forceUse?: RoomU
 		return use;
 	};
 	let triangles = 0;
-	const placeWorld = (item: ItemRef, c: XZ, yaw: number, dy = 0) => {
-		out.push({ item, x: c[0], y: y + dy, z: c[1], yaw, scale: 1, prop: -1 });
+	const placeWorld = (item: ItemRef, c: XZ, yaw: number, dy = 0, scale = 1) => {
+		out.push({ item, x: c[0], y: y + dy, z: c[1], yaw, scale, prop: -1 });
 		triangles += itemTriangles(item);
 	};
+	/** Stamp a group with its origin at `o`, turned by `yaw`. */
+	const stampAt = (built: Built, o: XZ, yaw: number) => {
+		const ux: XZ = [Math.cos(yaw), -Math.sin(yaw)];
+		const uz: XZ = [Math.sin(yaw), Math.cos(yaw)];
+		for (const p of built.parts) {
+			const wc: XZ = [o[0] + ux[0] * p.x + uz[0] * p.z, o[1] + ux[1] * p.x + uz[1] * p.z];
+			placeWorld(p.item, wc, yaw + (p.yaw ?? 0), p.y ?? 0, p.scale ?? 1);
+		}
+	};
+	const costOf = (built: Built) => built.parts.reduce((n, p) => n + itemTriangles(p.item), 0);
 
 	// Cladding first: what stands against a clad wall stands off its panels.
 	const clad = cladding(rnd, site);
@@ -861,8 +741,37 @@ export function furnishOfficeFloor(inside: Interior, k: number, forceUse?: RoomU
 				const use = useOf(spot);
 				if (rnd() > WALL_CHANCE[use]) continue;
 				const choice = weighted(rnd, WALL_MENU[use]);
-				const item = wallItem(rnd, choice);
+				if (choice.startsWith('run:')) {
+					// A cabinet run or a row of chairs, its back to the wall (a Group prefab).
+					const group = choice.slice(4) as Group;
+					const built = build(group, rnd);
+					const run = built.x1 - built.x0;
+					if (s - run / 2 < 0.4 || s + run / 2 > l - 0.4) continue;
+					if (
+						w.holes.some(
+							(h) =>
+								h.u0 < s + run / 2 && h.u1 > s - run / 2 && h.y0 < y + stampHeight(built) + 0.05
+						)
+					)
+						continue;
+					const depth = built.z1 - built.z0;
+					const yaw = Math.atan2(n[0], n[1]);
+					const at: XZ = [
+						w.a[0] + u[0] * s + n[0] * (half + BACK_GAP + depth / 2),
+						w.a[1] + u[1] * s + n[1] * (half + BACK_GAP + depth / 2)
+					];
+					const { o, f } = originFor(built, at, yaw);
+					if (!site.fits(f, w)) continue;
+					if (taken.some((t) => overlaps(t, f, 0.05))) continue;
+					if (triangles + costOf(built) > WALL_TRIANGLES) continue;
+					taken.push(f);
+					stampAt(built, o, yaw);
+					stamps.push({ group, f, room: site.roomOf(f.c), wall: true });
+					continue;
+				}
+				const item = wallItem(rnd, choice as WallPiece);
 				if (!item) continue;
+				if (triangles + itemTriangles(item) > WALL_TRIANGLES) continue;
 				const hung = choice === 'art';
 				// Under a window only what is lower than its sill.
 				const [iw, ih, id] = itemSize(item);
@@ -903,63 +812,82 @@ export function furnishOfficeFloor(inside: Interior, k: number, forceUse?: RoomU
 		}
 	}
 
-	// Free in the rooms: a grid along the spine, each spot a group its room takes.
+	// Sections: a grid of cells with aisles between them (AISLE), each one a Group
+	// prefab its room's use takes, faced toward the spine's aisle, in rows.
 	const a0 = Math.min(...floor.outline.map((p) => dot(p, site.along)));
 	const a1 = Math.max(...floor.outline.map((p) => dot(p, site.along)));
 	const b0 = Math.min(...floor.outline.map((p) => dot(p, site.out)));
 	const b1 = Math.max(...floor.outline.map((p) => dot(p, site.out)));
 	let reception = false;
 	const grouped = new Map<string, number>();
-	const STEP_A = 2.6,
-		STEP_B = 2.4;
-	for (let b = b0 + 1.4 + rnd() * 0.6; b < b1 - 1; b += STEP_B)
-		for (let a = a0 + 1.4 + rnd() * 0.8; a < a1 - 1; a += STEP_A) {
-			const c: XZ = [site.along[0] * a + site.out[0] * b, site.along[1] * a + site.out[1] * b];
-			const use = useOf(c);
+	const turns = new Map<string, number>();
+	/** A room's rows: facing the aisle, or now and then a quarter turn off it. */
+	const turnOf = (room: string) => {
+		let t = turns.get(room);
+		if (t === undefined) {
+			const r = rnd();
+			t = r < 0.7 ? 0 : r < 0.85 ? Math.PI / 2 : -Math.PI / 2;
+			turns.set(room, t);
+		}
+		return t;
+	};
+	const yaw0 = Math.atan2(site.out[0], site.out[1]);
+	// Where else in the cell a group that does not fit its middle is tried, along and across.
+	const SHIFTS: readonly (readonly [number, number])[] = [
+		[0, 0],
+		[1, 0],
+		[-1, 0],
+		[0, 1],
+		[0, -1],
+		[1.6, 1],
+		[-1.6, -1]
+	];
+	for (let b = b0 + 1.9 + rnd() * 0.8; b < b1 - 1; b += SECTION_B)
+		for (let a = a0 + 1.9 + rnd() * 0.8; a < a1 - 1; a += SECTION_A) {
+			const cell: XZ = [site.along[0] * a + site.out[0] * b, site.along[1] * a + site.out[1] * b];
+			const use = useOf(cell);
 			if (rnd() > FREE_CHANCE[use]) continue;
-			let group = weighted(rnd, FREE_MENU[use]);
-			// A big break room or hall: a lounge or two, then desks, tables and bare floor.
-			if (group === 'lounge' || group === 'bar') {
-				const key = `${site.roomOf(c)}:${group}`;
-				const n = grouped.get(key) ?? 0;
-				if (n >= GROUP_CAP) {
-					if (rnd() < OPEN_FLOOR) continue;
+			const room = site.roomOf(cell);
+			for (let attempt = 0; attempt < 2; attempt++) {
+				let group = weighted(rnd, FREE_MENU[use]);
+				// A big break room or hall: a lounge or two, then desks, tables and bare floor.
+				if (LOUNGES.has(group) && (grouped.get(room) ?? 0) >= GROUP_CAP) {
+					if (rnd() < OPEN_FLOOR) break;
 					group = weighted(rnd, OFFICE_MIX);
-				} else grouped.set(key, n + 1);
-			}
-			// One front desk to a lobby.
-			if (group === 'reception' && reception) group = 'lounge';
-			const built = build(group, rnd);
-			if (!built) continue;
-			// Desks and tables square to the building; a lounge or litter any way.
-			const loose = group === 'litter' || group === 'cartons';
-			const turns = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
-			const yaw0 = Math.atan2(site.out[0], site.out[1]);
-			const yaw = yaw0 + pick(rnd, turns) + (loose ? jitter(rnd, 0.4) : 0);
-			const ux: XZ = [Math.cos(yaw), -Math.sin(yaw)];
-			const uz: XZ = [Math.sin(yaw), Math.cos(yaw)];
-			const mx = (built.x0 + built.x1) / 2,
-				mz = (built.z0 + built.z1) / 2;
-			const fc: XZ = [c[0] + ux[0] * mx + uz[0] * mz, c[1] + ux[1] * mx + uz[1] * mz];
-			const f: Footprint = {
-				c: fc,
-				u: ux,
-				hw: (built.x1 - built.x0) / 2,
-				hd: (built.z1 - built.z0) / 2
-			};
-			if (!site.fits(f)) continue;
-			if (taken.some((t) => overlaps(t, f, AISLE))) continue;
-			// The floor's triangles held under its budget: past it, the rest stays bare.
-			const cost = built.parts.reduce((n, p) => n + itemTriangles(p.item), 0);
-			if (triangles + cost > FLOOR_TRIANGLES) continue;
-			taken.push(f);
-			if (group === 'reception') reception = true;
-			for (const p of built.parts) {
-				const wc: XZ = [c[0] + ux[0] * p.x + uz[0] * p.z, c[1] + ux[1] * p.x + uz[1] * p.z];
-				placeWorld(p.item, wc, yaw + (p.yaw ?? 0), p.y ?? 0);
+				}
+				// One front desk to a lobby.
+				if (group === 'reception' && reception) group = 'sofa_01';
+				if (LOUNGES.has(group) && (grouped.get(room) ?? 0) >= GROUP_CAP) continue;
+				const built = build(group, rnd);
+				// Desks and tables square to the building and facing the aisle (the front
+				// side's rooms look back toward the spine); litter and cartons any way.
+				const loose = group === 'litter' || group === 'cartons';
+				const facing = room.startsWith('front') ? yaw0 + Math.PI : yaw0;
+				const yaw = loose ? facing + jitter(rnd, 3) : facing + turnOf(room);
+				const cost = costOf(built);
+				// The floor's triangles held under its budget: past it, the rest stays bare.
+				if (triangles + cost > FLOOR_TRIANGLES) break;
+				let done = false;
+				for (const [sa, sb] of SHIFTS) {
+					const c: XZ = [
+						cell[0] + site.along[0] * sa + site.out[0] * sb,
+						cell[1] + site.along[1] * sa + site.out[1] * sb
+					];
+					const { o, f } = originFor(built, c, yaw);
+					if (!site.fits(f, null, WALL_GAP)) continue;
+					if (taken.some((t) => overlaps(t, f, AISLE))) continue;
+					taken.push(f);
+					if (group === 'reception') reception = true;
+					if (LOUNGES.has(group)) grouped.set(room, (grouped.get(room) ?? 0) + 1);
+					stampAt(built, o, yaw);
+					stamps.push({ group, f, room: site.roomOf(c), wall: false });
+					done = true;
+					break;
+				}
+				if (done) break;
 			}
 		}
-	return out;
+	return { placements: out, stamps };
 }
 
 function insideOutline(poly: readonly XZ[], p: XZ): boolean {
@@ -982,7 +910,7 @@ function wallItem(rnd: Rnd, choice: WallPiece): ItemRef | null {
 		case 'carton':
 			return pick(rnd, [O('carton'), O('carton-small'), O('carton')]);
 		default:
-			return choice;
+			return choice.startsWith('run:') ? null : (choice as ItemRef);
 	}
 }
 
