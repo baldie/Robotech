@@ -14,7 +14,15 @@ import { furnishInterior } from './furnish';
 import { itemSize } from './kits';
 import { furnishOfficeFloor } from './office';
 import type { Placement } from './dressing';
-import type { Floor, Interior, Rect, XZ } from './interior';
+import {
+	interiorFor,
+	wellFootprints,
+	type Floor,
+	type Interior,
+	type Rect,
+	type XZ
+} from './interior';
+import type { CityLayout } from './layout';
 
 /**
  * What a pickup can be. `model` is the baked model it is drawn from, by name;
@@ -149,6 +157,8 @@ export function spotsOn(inside: Interior, k: number, furniture: readonly Placeme
 	const doors = doorDiscs(inside, floor);
 	const core = inside.stair.core;
 	const hole = floor.floorHole;
+	// Open wells (#409): their flights, the holes and the rails round them.
+	const wells = wellFootprints(inside, k);
 	const clear = (x: number, z: number, r: number) => {
 		for (const w of walls) if (wallDistance(w, x, z) < r) return false;
 		for (const s of stuff) if (Math.hypot(x - s.c[0], z - s.c[1]) < s.r + r) return false;
@@ -158,6 +168,7 @@ export function spotsOn(inside: Interior, k: number, furniture: readonly Placeme
 		insidePolygon(floor.outline, [x, z]) &&
 		rectDistance(core, x, z) > WALK &&
 		(!hole || rectDistance(hole, x, z) > WALK) &&
+		wells.every((r) => rectDistance(r, x, z) > WALK) &&
 		clear(x, z, WALK);
 
 	let x0 = Infinity,
@@ -256,19 +267,49 @@ function countFor(roll: number, floors: number): number {
 	return Math.min(n, floors, COUNT_ODDS.length - 1);
 }
 
+/** The roll that says how many a building holds and the order its floors are tried in. */
+function plan(inside: Interior) {
+	const rnd = seeded(((inside.seed * 31 + 361) ^ 0x7f4a7c15) >>> 0);
+	const want = countFor(rnd(), inside.floors.length);
+	const order = inside.floors.map((_, k) => k);
+	if (want === 0) return { rnd, want, order };
+	for (let i = order.length - 1; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1));
+		[order[i], order[j]] = [order[j]!, order[i]!];
+	}
+	return { rnd, want, order };
+}
+
+/**
+ * The floors a building's protoculture is on, from the roll alone: a few
+ * milliseconds where `pickupsFor` takes hundreds, so the radar (#415) can ask
+ * of every building near. It agrees with `pickupsFor` unless a floor has no
+ * clear spot, when that one tries the next floor: a guess, until the
+ * building's own pickups are placed.
+ */
+export function pickupFloors(inside: Interior): number[] {
+	const { want, order } = plan(inside);
+	return order.slice(0, want).sort((a, b) => a - b);
+}
+
+/**
+ * The radar's guess (#415): the floors a building's protoculture is on, and
+ * their heights. Builds its own interior (a few ms), not the on-foot world's
+ * few kept ones: asking that of every building near would push out the one
+ * the pilot is in.
+ */
+export function pickupGuess(layout: CityLayout, id: number): { floor: number; y: number }[] {
+	const inside = interiorFor(layout, id);
+	return pickupFloors(inside).map((floor) => ({ floor, y: inside.floors[floor]!.y }));
+}
+
 /**
  * A building's protoculture: none to three, one to a floor, each a reachable,
  * clear spot. The same for the same interior and options.
  */
 export function pickupsFor(inside: Interior, options: PickupOptions = {}): Pickup[] {
-	const rnd = seeded(((inside.seed * 31 + 361) ^ 0x7f4a7c15) >>> 0);
-	const want = countFor(rnd(), inside.floors.length);
+	const { rnd, want, order } = plan(inside);
 	if (want === 0) return [];
-	const order = inside.floors.map((_, k) => k);
-	for (let i = order.length - 1; i > 0; i--) {
-		const j = Math.floor(rnd() * (i + 1));
-		[order[i], order[j]] = [order[j]!, order[i]!];
-	}
 	const plain = furnishInterior(inside);
 	const out: Pickup[] = [];
 	for (const k of order) {

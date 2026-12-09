@@ -14,7 +14,8 @@ export const KIT_IDS = [
 	'trees',
 	'boxes',
 	'furniture',
-	'office'
+	'office',
+	'sd_macross'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -24,6 +25,12 @@ export type KitId = (typeof KIT_IDS)[number];
  * built, never with the street's, so they cost the boot nothing.
  */
 export const INDOOR_KITS: readonly KitId[] = ['office'];
+
+/**
+ * Kits no run draws (#436): models kept for later, loaded only by the debug
+ * viewer (render/city/kitViewer.ts, `?kit=<id>`). Outside every frame budget.
+ */
+export const VIEWER_KITS: readonly KitId[] = ['sd_macross'];
 
 /** Where the game fetches a kit from. */
 export function kitUrl(id: KitId): string {
@@ -181,7 +188,10 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'office/wall-b-1': [0.55, 3.7, 0.322],
 	'office/wall-c-4': [2.198, 3.7, 0.322],
 	'office/wall-c-2': [1.099, 3.7, 0.296],
-	'office/wall-c-1': [0.55, 3.7, 0.296]
+	'office/wall-c-1': [0.55, 3.7, 0.296],
+	'sd_macross/regult': [8.155, 18.67, 8.686],
+	'sd_macross/glaug': [10.795, 16.55, 17.187],
+	'sd_macross/miriya': [10.202, 16.75, 8.773]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -321,7 +331,10 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'office/wall-b-1': 44,
 	'office/wall-c-4': 36,
 	'office/wall-c-2': 16,
-	'office/wall-c-1': 16
+	'office/wall-c-1': 16,
+	'sd_macross/regult': 6580,
+	'sd_macross/glaug': 7836,
+	'sd_macross/miriya': 6270
 };
 
 /**

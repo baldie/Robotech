@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
 	INDOOR_KITS,
+	VIEWER_KITS,
 	ITEM_SIZES,
 	ITEM_TRIANGLES,
 	KIT_IDS,
@@ -91,7 +92,10 @@ describe('the prop kits (#318)', () => {
 	});
 
 	it('ship small: no texture over its kit size, and 300 KB for them all', () => {
-		const street = committed.filter((e) => !INDOOR_KITS.includes(e.id as KitId));
+		// The viewer's kits (#436) are drawn in no run, and indoors only the office.
+		const street = committed.filter(
+			(e) => !INDOOR_KITS.includes(e.id as KitId) && !VIEWER_KITS.includes(e.id as KitId)
+		);
 		const total = street.reduce((n, e) => n + e.bytes, 0);
 		expect(total).toBeLessThan(300_000);
 		for (const e of street) expect(statSync(join(OUT, e.id, KIT_FILE)).size).toBeLessThan(80_000);
@@ -119,7 +123,8 @@ describe('the prop kits (#318)', () => {
 	it('bake every item the city draws near at its full source detail (#330)', () => {
 		// Only a stand-in is simplified. The public packs are here to count
 		// (CI has no private source); their items must keep every triangle.
-		for (const kit of KITS.filter((k) => !k.private)) {
+		// A folder of glbs (sd_macross, #436) is held by its own bake test.
+		for (const kit of KITS.filter((k) => !k.private && !k.source.endsWith('/'))) {
 			const gltf = JSON.parse(readFileSync(join(REPO_ROOT, kit.source), 'utf8')) as {
 				nodes: { name?: string; mesh?: number }[];
 				meshes: { primitives: { indices: number }[] }[];

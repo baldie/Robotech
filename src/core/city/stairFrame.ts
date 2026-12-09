@@ -1,0 +1,464 @@
+import { seeded } from '../breach/random';
+import type { Building, Part } from './layout';
+
+/**
+ * Where a building's stair core stands, and whether it goes on up to the
+ * roof (#409). Split from interior.ts so the roof's dressing (roofs.ts, laid
+ * out with the city) can keep its props off the stair's headhouse without
+ * building the inside: both read the core's place from here, from the same
+ * seeded stream, so the two always agree. Engine-free, and nothing here
+ * reads the layout module at load (roofs.ts is part of it).
+ */
+export type XZ = readonly [number, number];
+
+export interface Rect {
+	readonly x0: number;
+	readonly x1: number;
+	readonly z0: number;
+	readonly z1: number;
+}
+
+export const sub = (p: XZ, q: XZ): XZ => [p[0] - q[0], p[1] - q[1]];
+export const lerp = (p: XZ, q: XZ, t: number): XZ => [
+	p[0] + (q[0] - p[0]) * t,
+	p[1] + (q[1] - p[1]) * t
+];
+export const len = (p: XZ) => Math.hypot(p[0], p[1]);
+
+export function centroid(poly: readonly XZ[]): XZ {
+	let x = 0,
+		z = 0;
+	for (const p of poly) {
+		x += p[0];
+		z += p[1];
+	}
+	return [x / poly.length, z / poly.length];
+}
+
+interface Half {
+	/** Inward unit normal. */
+	readonly n: XZ;
+	/** dot(n, p) >= c inside. */
+	readonly c: number;
+}
+
+/** The convex polygon's sides as half-planes, inward, whatever its winding. */
+const halfCache = new WeakMap<readonly XZ[], Half[]>();
+export function halves(poly: readonly XZ[]): Half[] {
+	let cached = halfCache.get(poly);
+	if (!cached) {
+		cached = halvesOf(poly);
+		halfCache.set(poly, cached);
+	}
+	return cached;
+}
+function halvesOf(poly: readonly XZ[]): Half[] {
+	const mid = centroid(poly);
+	const out: Half[] = [];
+	for (let i = 0; i < poly.length; i++) {
+		const a = poly[i]!,
+			b = poly[(i + 1) % poly.length]!;
+		const d = sub(b, a);
+		const l = len(d);
+		if (l < 1e-9) continue;
+		let n: XZ = [-d[1] / l, d[0] / l];
+		if (n[0] * (mid[0] - a[0]) + n[1] * (mid[1] - a[1]) < 0) n = [-n[0], -n[1]];
+		out.push({ n, c: n[0] * a[0] + n[1] * a[1] });
+	}
+	return out;
+}
+
+export function insideConvex(poly: readonly XZ[], p: XZ, margin = 0): boolean {
+	return halves(poly).every((h) => h.n[0] * p[0] + h.n[1] * p[1] - h.c >= margin - 1e-9);
+}
+
+/** Keeps the part of a convex polygon where dot(n, p) >= c. */
+export function clipPoly(poly: readonly XZ[], n: XZ, c: number): XZ[] {
+	const out: XZ[] = [];
+	const side = (p: XZ) => n[0] * p[0] + n[1] * p[1] - c;
+	for (let i = 0; i < poly.length; i++) {
+		const p = poly[i]!,
+			q = poly[(i + 1) % poly.length]!;
+		const sp = side(p),
+			sq = side(q);
+		if (sp >= 0) out.push(p);
+		if (sp >= 0 !== sq >= 0) out.push(lerp(p, q, sp / (sp - sq)));
+	}
+	// A corner on the line comes out twice: drop the repeats (they make zero-area triangles).
+	return out.filter((p, i) => {
+		const q = out[(i + 1) % out.length]!;
+		return out.length < 2 || Math.abs(p[0] - q[0]) > 1e-7 || Math.abs(p[1] - q[1]) > 1e-7;
+	});
+}
+
+/** The convex polygon pulled in by `d` all round. */
+export function inset(poly: readonly XZ[], d: number): XZ[] {
+	let out: XZ[] = [...poly];
+	for (const h of halves(poly)) {
+		out = clipPoly(out, h.n, h.c + d);
+		if (out.length < 3) return [];
+	}
+	return out;
+}
+
+/** The parameter range of a->b inside the convex polygon, or null. */
+export function clipSegment(poly: readonly XZ[], a: XZ, b: XZ): [number, number] | null {
+	let t0 = 0,
+		t1 = 1;
+	const d = sub(b, a);
+	for (const h of halves(poly)) {
+		const s = h.n[0] * a[0] + h.n[1] * a[1] - h.c;
+		const k = h.n[0] * d[0] + h.n[1] * d[1];
+		if (Math.abs(k) < 1e-12) {
+			if (s < -1e-9) return null;
+			continue;
+		}
+		const t = -s / k;
+		if (k > 0) t0 = Math.max(t0, t);
+		else t1 = Math.min(t1, t);
+	}
+	return t1 - t0 > 1e-6 ? [t0, t1] : null;
+}
+
+/** A convex polygon less an axis-aligned rectangle: up to four convex pieces. */
+export function minusRect(poly: readonly XZ[], hole: Rect | null): XZ[][] {
+	if (!hole) return [[...poly]];
+	const pieces = [
+		clipPoly(poly, [0, -1], -hole.z0),
+		clipPoly(poly, [0, 1], hole.z1),
+		clipPoly(clipPoly(clipPoly(poly, [0, 1], hole.z0), [0, -1], -hole.z1), [-1, 0], -hole.x0),
+		clipPoly(clipPoly(clipPoly(poly, [0, 1], hole.z0), [0, -1], -hole.z1), [1, 0], hole.x1)
+	];
+	return pieces.filter((p) => p.length >= 3 && area(p) > 1e-4);
+}
+
+/** A convex polygon less several axis-aligned rectangles, each cut from what the last left. */
+export function minusRects(poly: readonly XZ[], holes: readonly (Rect | null)[]): XZ[][] {
+	let pieces: XZ[][] = [[...poly]];
+	for (const h of holes) if (h) pieces = pieces.flatMap((p) => minusRect(p, h));
+	return pieces;
+}
+
+export function area(poly: readonly XZ[]): number {
+	let s = 0;
+	for (let i = 0; i < poly.length; i++) {
+		const a = poly[i]!,
+			b = poly[(i + 1) % poly.length]!;
+		s += a[0] * b[1] - b[0] * a[1];
+	}
+	return Math.abs(s) / 2;
+}
+
+// ---------------------------------------------------------------- outline
+
+/** One side of the building's outline, in the facade's own order: its windows count from `a`. */
+export interface Facet {
+	readonly a: XZ;
+	readonly b: XZ;
+	/** Unit normal out of the building. */
+	readonly out: XZ;
+	/** The facade's own u at `a`, and its u per metre toward `b` (1 but on round walls). */
+	readonly u0: number;
+	readonly uScale: number;
+	/** The facade face's top, for the shader's last-half-storey rule. */
+	readonly faceTop: number;
+	/** Faces a street across the sidewalk. */
+	readonly street: boolean;
+}
+
+/**
+ * The world height of the part's walls' real top at (x, z) on its outline: its
+ * `y1`, but on a wedge the roof falls linearly to `y1 - drop` on its slope side
+ * (render/city/geometry wedge), so a gable end's top is a slant (#437).
+ */
+export function wallTopAt(p: Part, x: number, z: number): number {
+	if (p.shape !== 'wedge' || !p.slope) return p.y1;
+	const { side, drop } = p.slope;
+	const k = (v: number) => Math.min(Math.max(v, 0), 1);
+	const t =
+		side === 'x0'
+			? k((p.x1 - x) / (p.x1 - p.x0))
+			: side === 'x1'
+				? k((x - p.x0) / (p.x1 - p.x0))
+				: side === 'z0'
+					? k((p.z1 - z) / (p.z1 - p.z0))
+					: k((z - p.z0) / (p.z1 - p.z0));
+	return p.y1 - drop * t;
+}
+
+/** The part's walls in the order and with the u the city's geometry gives them (render/city/geometry). */
+export function facetsOf(p: Part, streets: (a: XZ, b: XZ, out: XZ) => boolean): Facet[] {
+	const raw: { a: XZ; b: XZ; u0: number; uScale: number; faceTop: number }[] = [];
+	if (p.shape === 'cylinder') {
+		const sides = 16;
+		const cx = (p.x0 + p.x1) / 2,
+			cz = (p.z0 + p.z1) / 2;
+		// A flush drum's sides sit flat on its rect: the same turn and widening as render/city/build.
+		const grow = p.flush ? 1 / Math.cos(Math.PI / sides) : 1;
+		const turn = p.flush ? Math.PI / sides : 0;
+		const rx = ((p.x1 - p.x0) / 2) * grow,
+			rz = ((p.z1 - p.z0) / 2) * grow;
+		const around = Math.PI * (rx + rz);
+		const ring: XZ[] = [];
+		for (let i = 0; i <= sides; i++) {
+			const t = (i / sides) * Math.PI * 2 + turn;
+			ring.push([cx + Math.sin(t) * rx, cz + Math.cos(t) * rz]);
+		}
+		for (let i = 0; i < sides; i++) {
+			const a = ring[i]!,
+				b = ring[i + 1]!;
+			raw.push({
+				a,
+				b,
+				u0: (i / sides) * around,
+				uScale: around / sides / len(sub(b, a)),
+				faceTop: p.y1
+			});
+		}
+	} else if (p.shape === 'chamfer') {
+		const cut = p.chamfer ?? 4;
+		const { x0, x1, z0, z1 } = p;
+		const ring: XZ[] = [
+			[x0 + cut, z1],
+			[x1 - cut, z1],
+			[x1, z1 - cut],
+			[x1, z0 + cut],
+			[x1 - cut, z0],
+			[x0 + cut, z0],
+			[x0, z0 + cut],
+			[x0, z1 - cut]
+		];
+		// Each wall quad runs from ring[i + 1] to ring[i].
+		for (let i = 7; i >= 0; i--)
+			raw.push({ a: ring[(i + 1) % 8]!, b: ring[i]!, u0: 0, uScale: 1, faceTop: p.y1 });
+	} else {
+		const { x0, x1, z0, z1 } = p;
+		const corners: XZ[] = [
+			[x0, z0],
+			[x1, z0],
+			[x1, z1],
+			[x0, z1]
+		];
+		const dropAt = (c: XZ) => {
+			if (p.shape !== 'wedge' || !p.slope) return 0;
+			const { side, drop } = p.slope;
+			const hit =
+				(side === 'x0' && c[0] === x0) ||
+				(side === 'x1' && c[0] === x1) ||
+				(side === 'z0' && c[1] === z0) ||
+				(side === 'z1' && c[1] === z1);
+			return hit ? drop : 0;
+		};
+		for (let i = 0; i < 4; i++) {
+			const a = corners[i]!;
+			raw.push({ a, b: corners[(i + 1) % 4]!, u0: 0, uScale: 1, faceTop: p.y1 - dropAt(a) });
+		}
+	}
+	const mid = centroid(raw.map((r) => r.a));
+	return raw.map((r) => {
+		const d = sub(r.b, r.a);
+		const l = len(d);
+		let out: XZ = [d[1] / l, -d[0] / l];
+		const m = lerp(r.a, r.b, 0.5);
+		if (out[0] * (m[0] - mid[0]) + out[1] * (m[1] - mid[1]) < 0) out = [-out[0], -out[1]];
+		return { ...r, out, street: streets(r.a, r.b, out) };
+	});
+}
+
+export const outlineOf = (facets: readonly Facet[]): XZ[] => facets.map((f) => f.a);
+const noStreets = () => false;
+/** A part's outline on plan, in facade order. */
+export const partOutline = (p: Part): XZ[] => outlineOf(facetsOf(p, noStreets));
+
+// ---------------------------------------------------------------- the frame
+
+/** How far in from the facade the inside face of an outer wall stands. */
+export const SKIN = 0.35;
+
+/**
+ * The building's own plan frame: `a` along its longer side, `b` across, the
+ * stair core at the origin. The core is 3.4 m along `a` by 5.6 m across; its
+ * door faces -b onto a 2.4 m spine every plan keeps clear.
+ */
+export interface Frame {
+	readonly axis: 'x' | 'z';
+	readonly ca: number;
+	readonly cb: number;
+	readonly s: 1 | -1;
+}
+
+export const CORE = { a: 1.7, b0: -1.6, b1: 4 } as const;
+export const SPINE = { b0: -4, b1: -1.6 } as const;
+
+export function toWorld(f: Frame, p: XZ): XZ {
+	return f.axis === 'x' ? [f.ca + p[0], f.cb + f.s * p[1]] : [f.cb + f.s * p[1], f.ca + p[0]];
+}
+export function toLocal(f: Frame, p: XZ): XZ {
+	return f.axis === 'x' ? [p[0] - f.ca, (p[1] - f.cb) * f.s] : [p[1] - f.ca, (p[0] - f.cb) * f.s];
+}
+export function rectToWorld(f: Frame, a0: number, a1: number, b0: number, b1: number): Rect {
+	const p = toWorld(f, [a0, b0]),
+		q = toWorld(f, [a1, b1]);
+	return {
+		x0: Math.min(p[0], q[0]),
+		x1: Math.max(p[0], q[0]),
+		z0: Math.min(p[1], q[1]),
+		z1: Math.max(p[1], q[1])
+	};
+}
+
+function coreFits(outline: readonly XZ[], f: Frame): boolean {
+	const room = inset(outline, SKIN + 0.25);
+	if (room.length < 3) return false;
+	for (const a of [-CORE.a, CORE.a])
+		for (const b of [SPINE.b0, CORE.b1]) if (!insideConvex(room, toWorld(f, [a, b]))) return false;
+	return true;
+}
+
+/** A building's interior stream: the city's seed and the building, never the city's own stream. */
+export function interiorSeed(citySeed: number, id: number): number {
+	let h = (citySeed ^ 0x5bd1e995) >>> 0;
+	h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
+	h = (h + Math.imul(id + 1, 0x9e3779b1)) >>> 0;
+	h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+	return (h ^ (h >>> 16)) >>> 0;
+}
+
+/** Which parts hold floors: a block's crown is its plant room, sealed. */
+export function occupiedParts(b: Building): number[] {
+	return b.parts.map((_, i) => i).filter((i) => !(b.archetype === 'block' && i > 0));
+}
+
+/**
+ * The stair core's frame, centred on the highest part it fits in, and the
+ * parts that hold floors under it. Takes the interior stream's first draw
+ * (which way the core's door faces), so interior.ts goes on from there.
+ */
+export function chooseFrame(b: Building, rnd: () => number): { frame: Frame; parts: number[] } {
+	const ground = b.parts[0]!;
+	const axis: 'x' | 'z' = ground.x1 - ground.x0 >= ground.z1 - ground.z0 ? 'x' : 'z';
+	const firstSide: 1 | -1 = rnd() < 0.5 ? 1 : -1;
+	const outlines = b.parts.map(partOutline);
+	let parts = occupiedParts(b);
+	while (parts.length) {
+		const top = b.parts[parts.at(-1)!]!;
+		const ca = axis === 'x' ? (top.x0 + top.x1) / 2 : (top.z0 + top.z1) / 2;
+		const cb = axis === 'x' ? (top.z0 + top.z1) / 2 : (top.x0 + top.x1) / 2;
+		for (const s of [firstSide, -firstSide as 1 | -1]) {
+			const f = { axis, ca, cb, s };
+			if (parts.every((i) => coreFits(outlines[i]!, f))) return { frame: f, parts };
+		}
+		// Too slender for a stair: sealed (a plant room, a lift-only crown).
+		parts = parts.slice(0, -1);
+	}
+	// Never in a laid-out city (the tests hold it); a last resort for a hand-made one.
+	return {
+		frame: {
+			axis,
+			ca: axis === 'x' ? (ground.x0 + ground.x1) / 2 : (ground.z0 + ground.z1) / 2,
+			cb: axis === 'x' ? (ground.z0 + ground.z1) / 2 : (ground.x0 + ground.x1) / 2,
+			s: 1
+		},
+		parts: [0]
+	};
+}
+
+// ---------------------------------------------------------------- the roof
+
+/** The headhouse over the stair (#409): its walls' height over the roof, slab included. */
+export const HEADHOUSE = 3.3;
+/** The headhouse door, centred in its front wall. */
+export const HEADHOUSE_DOOR = { width: 1.2, height: 2.2 } as const;
+/**
+ * Only roofs this high (m over the building's own ground) are worth the climb:
+ * seven storeys and up look out over the street's roofs; lower ones look at walls. 28 m also
+ * keeps the heaviest city under its budget with #419's cornices (render/city/build.test).
+ */
+export const ROOF_ACCESS_FROM = 28;
+/** Clear roof kept in front of the headhouse door. */
+const APRON = 2.6;
+
+/** The roofs a stair comes up onto: plant decks, gardens and bare roofs; not a dome, skylight or helipad, which take the middle. */
+const OPEN_ROOFS = new Set<Building['roof']>(['plant', 'bare', 'garden']);
+
+/** A stair that comes out on the roof (#409): the headhouse over its core, and the door onto the roof. */
+export interface RoofAccess {
+	/** The headhouse's outer walls on plan: the stair core's. */
+	readonly house: Rect;
+	/** Roof kept clear in front of its door. */
+	readonly apron: Rect;
+	/** The door's middle on the headhouse's outer face, and its outward unit normal. */
+	readonly door: XZ;
+	readonly out: XZ;
+	/** The exterior roof it stands on. */
+	readonly y: number;
+}
+
+/**
+ * Does the stair go on up to the roof, and where does its headhouse stand?
+ * When the core rises through the top part (not a crown it was too slender
+ * for) and that part's roof is flat, open and wide enough for the door's
+ * apron inside the edge's rail. From the frame chooseFrame gives.
+ */
+export function accessFor(b: Building, frame: Frame, parts: readonly number[]): RoofAccess | null {
+	const last = b.parts.length - 1;
+	if (parts.at(-1) !== last) return null;
+	const top = b.parts[last]!;
+	if (top.shape !== 'box' && top.shape !== 'chamfer') return null;
+	if (!OPEN_ROOFS.has(b.roof)) return null;
+	if (top.y1 - b.parts[0]!.y0 < ROOF_ACCESS_FROM - 1e-6) return null;
+	const roof = inset(partOutline(top), 0.9);
+	if (roof.length < 3) return null;
+	const apron = rectToWorld(frame, -CORE.a, CORE.a, CORE.b0 - APRON, CORE.b0);
+	const house = rectToWorld(frame, -CORE.a, CORE.a, CORE.b0, CORE.b1);
+	for (const r of [apron, house])
+		for (const p of [
+			[r.x0, r.z0],
+			[r.x1, r.z0],
+			[r.x1, r.z1],
+			[r.x0, r.z1]
+		] as XZ[])
+			if (!insideConvex(roof, p)) return null;
+	const door = toWorld(frame, [0, CORE.b0]);
+	const ahead = toWorld(frame, [0, CORE.b0 - 1]);
+	return { house, apron, door, out: sub(ahead, door), y: top.y1 };
+}
+
+/** `accessFor` from the city's seed and the building's index alone: what roofs.ts dresses round. */
+export function roofAccess(citySeed: number, id: number, b: Building): RoofAccess | null {
+	const { frame, parts } = chooseFrame(b, seeded(interiorSeed(citySeed, id)));
+	return accessFor(b, frame, parts);
+}
+
+/**
+ * A convex polygon less axis-aligned rectangles inside it, as the cells of
+ * the grid all their sides' lines cut it into, those inside a hole left out.
+ * Neighbouring cells share whole edges, so no corner of one lies part way
+ * along another's: no T-junction to rasterise with pinholes (#408, #409).
+ */
+export function cellsAround(poly: readonly XZ[], holes: readonly Rect[]): XZ[][] {
+	const lines = (k: 'x' | 'z') =>
+		[...new Set(holes.flatMap((h) => (k === 'x' ? [h.x0, h.x1] : [h.z0, h.z1])))].sort(
+			(a, b) => a - b
+		);
+	const bands = (p: readonly XZ[], axis: 0 | 1, cuts: readonly number[]): XZ[][] => {
+		const n = (s: number): XZ => (axis === 0 ? [s, 0] : [0, s]);
+		const out: XZ[][] = [];
+		let rest: XZ[] = [...p];
+		for (const c of cuts) {
+			out.push(clipPoly(rest, n(-1), -c));
+			rest = clipPoly(rest, n(1), c);
+		}
+		out.push(rest);
+		return out;
+	};
+	const out: XZ[][] = [];
+	for (const row of bands(poly, 1, lines('z')))
+		for (const cell of bands(row, 0, lines('x'))) {
+			if (cell.length < 3 || area(cell) < 1e-6) continue;
+			const [cx, cz] = centroid(cell);
+			if (holes.some((h) => cx > h.x0 && cx < h.x1 && cz > h.z0 && cz < h.z1)) continue;
+			out.push(cell);
+		}
+	return out;
+}

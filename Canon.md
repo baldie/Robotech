@@ -209,6 +209,21 @@ that makes a scene feel real or feel like toys, and all three of these are
   and update this row. Source:
   <https://macross.anime.net/mecha/zentradi/aerospace_craft/QueadluunRau.html>
 
+- **The battle pods (#436).** Robotech calls the Regult the **Tactical
+  Battle Pod** (or just "battle pod") and the Glaug the **Officer's Pod**.
+  Use those names in anything a player reads. [likely] The Macross Compendium gives
+  the Regult **15.12 m** overall height. Its missile carriers, which swap the
+  dorsal laser guns for missile launchers, are taller: the light carrier is
+  **18.67 m** high, 9.86 m wide and 8.2 m long, and the heavy carrier is
+  19.12 m. The Glaug is **16.55 m** high, with a bracketed (uncertain) 11.4 m
+  width and 12.66 m length. [solid, Macross figures] Sources:
+  <https://macross.anime.net/wiki/Regult>, <https://macross.anime.net/wiki/Glaug>.
+  In this repo, the SD figures in `assets/source/sd_macross/` are scaled to
+  these heights: the Regult to the light carrier's (it carries two dorsal
+  launchers), the Glaug to 16.55 m, and Miriya's armour to the 16.75 m above.
+  Miriya's own Female Power Armor is **red**, which sets it apart from her
+  squad's. Robotech reuses the Macross footage, where Milia's is red. [likely]
+
 For reference, that puts the SDF-1 at roughly **85×** the length of a Veritech
 in Fighter mode. A Veritech alongside it is a speck, and the game should sell
 that rather than quietly fudge it.

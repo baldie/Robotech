@@ -152,6 +152,11 @@ export function createFootWorld(
 				});
 				for (const b of inside.stair.boxes)
 					if (overlapsY(b, b.half, y0 - 0.5, y1 + 0.5)) out.push(b);
+				// Open wells' flights and rails, and the roof the stair comes out on (#409).
+				for (const w of inside.wells)
+					for (const b of w.boxes) if (overlapsY(b, b.half, y0 - 0.5, y1 + 0.5)) out.push(b);
+				for (const b of inside.roof?.boxes ?? [])
+					if (overlapsY(b, b.half, y0 - 0.5, y1 + 0.5)) out.push(b);
 			}
 			const cx0 = Math.floor((x - reach) / CELL),
 				cx1 = Math.floor((x + reach) / CELL);

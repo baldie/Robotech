@@ -29,7 +29,15 @@ import type { Placement } from './dressing';
 import { MAX_BOX_SPOTS } from './furnish';
 import { itemSize, itemTriangles, type ItemRef } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
-import { SKIN, type Floor, type Interior, type Partition, type Plan, type XZ } from './interior';
+import {
+	SKIN,
+	wellFootprints,
+	type Floor,
+	type Interior,
+	type Partition,
+	type Plan,
+	type XZ
+} from './interior';
 
 /** What a room is used for. */
 export type RoomUse = 'desks' | 'private' | 'meeting' | 'break' | 'storage' | 'cleared' | 'lobby';
@@ -156,8 +164,8 @@ const PANEL = 0.33;
 /** Floor-to-ceiling heights cladding fits: the city's storey, not a double-height lobby. */
 const CLAD_MIN = 3.55;
 const CLAD_MAX = 3.85;
-/** Panel widths: quarter, half and whole (tools/assets/kits.ts officeWalls). */
-const PANEL_WIDTH = { 1: 0.55, 2: 1.099, 4: 2.198 } as const;
+/** The shortest run a panel is stretched (or squeezed) to: shorter is left bare. */
+const MIN_RUN = 0.3;
 
 /** Each plan's rooms, by use: weights. */
 const USES: Readonly<Record<Plan, Readonly<Partial<Record<RoomUse, number>>>>> = {
@@ -484,6 +492,7 @@ export function siteOf(inside: Interior, floor: Floor): FloorSite {
 		}))
 	];
 	const core = inside.stair.core;
+	const wells = wellFootprints(inside, inside.floors.indexOf(floor));
 	const coreMid: XZ = [(core.x0 + core.x1) / 2, (core.z0 + core.z1) / 2];
 	const toDoor = sub(inside.stair.door, coreMid);
 	// The core's door faces along x or z: snap.
@@ -555,6 +564,20 @@ export function siteOf(inside: Interior, floor: Floor): FloorSite {
 				hd: (core.z1 - core.z0) / 2 + 0.5
 			};
 			if (overlaps(coreBox, f)) return false;
+			// Open wells (#409): their flights, the holes and the rails round them.
+			for (const r of wells)
+				if (
+					overlaps(
+						{
+							c: [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2],
+							u: [1, 0],
+							hw: (r.x1 - r.x0) / 2,
+							hd: (r.z1 - r.z0) / 2
+						},
+						f
+					)
+				)
+					return false;
 			for (const p of [...cs, f.c]) {
 				const o = dot(p, out);
 				if (o > spineBack - 0.1 && o < spineFront + 0.15) return false;
@@ -1021,7 +1044,14 @@ function wallItem(rnd: Rnd, choice: WallPiece): ItemRef | null {
 	}
 }
 
-/** A floor's finish: one panel family on its partitions and spine walls, or none. */
+/**
+ * A floor's finish: one panel family on its partitions and spine walls, or
+ * none. Each run between doorways is one whole panel stretched to fit (#417),
+ * from the face of the wall it starts at to the face of the wall it ends at,
+ * so its skirting runs unbroken: a joint only at a doorway, a corner or a
+ * column. The pack's panels are plain boxes on a palette texture, so a
+ * stretch along the wall shows no seam and costs one panel's triangles.
+ */
 function cladding(
 	rnd: Rnd,
 	site: FloorSite
@@ -1032,60 +1062,77 @@ function cladding(
 	const height = floor.ceiling - floor.y;
 	const family = pick(rnd, ['none', 'none', 'a', 'b', 'c'] as const);
 	if (family === 'none' || height < CLAD_MIN || height > CLAD_MAX) return { placements, walls };
+	const item = O(`wall-${family}-4`);
+	const length = itemSize(item)[0];
+	const clads = (w: Wall) => w.kind === 'partition' || w.kind === 'spine';
+	const halves = halvesOf(floor.outline);
 	for (const w of site.walls) {
-		if (w.kind !== 'partition' && w.kind !== 'spine') continue;
+		if (!clads(w)) continue;
 		const d = sub(w.b, w.a);
 		const l = len(d);
 		const u: XZ = [d[0] / l, d[1] / l];
-		// Runs between the doorways, short of the walls each end meets.
-		const edges = [
-			{ from: -Infinity, to: 0 },
-			...[...w.gaps].sort((p, q) => p.from - q.from),
-			{ from: l, to: Infinity }
-		];
-		for (let i = 0; i + 1 < edges.length; i++) {
-			let s0 = edges[i]!.to,
-				s1 = edges[i + 1]!.from;
-			if (i === 0) s0 += 0.3;
-			if (i + 2 === edges.length) s1 -= 0.3;
-			// Clip to the floor's inside.
-			const inA = (s: number) =>
-				insideOutline(floor.outline, [w.a[0] + u[0] * s, w.a[1] + u[1] * s]);
-			while (s0 < s1 && !inA(s0)) s0 += 0.1;
-			while (s1 > s0 && !inA(s1)) s1 -= 0.1;
-			const run = s1 - s0;
-			if (run < PANEL_WIDTH[1]) continue;
-			const pieces: (1 | 2 | 4)[] = [];
-			let left = run;
-			for (const k of [4, 2, 1] as const)
-				while (left >= PANEL_WIDTH[k] - 1e-6) {
-					pieces.push(k);
-					left -= PANEL_WIDTH[k];
-				}
-			let s = s0 + left / 2;
-			// The panel's width along the wall: its x on u.
-			const yaw = Math.atan2(-u[1], u[0]);
-			for (const k of pieces) {
-				const m = s + PANEL_WIDTH[k] / 2;
-				const c: XZ = [w.a[0] + u[0] * m, w.a[1] + u[1] * m];
-				// Stood clear of columns: a panel through one is left out.
-				if (
-					!floor.columns.some(
-						(col) =>
-							Math.abs(col[0] - c[0]) < PANEL_WIDTH[k] / 2 + 0.3 &&
-							Math.abs(col[1] - c[1]) < PANEL_WIDTH[k] / 2 + 0.3
-					)
-				)
-					placements.push({
-						item: O(`wall-${family}-${k}`),
-						x: c[0],
-						z: c[1],
-						yaw,
-						scale: 1,
-						prop: -1
-					});
-				s += PANEL_WIDTH[k];
+		const left: XZ = [-u[1], u[0]];
+		// Each end stops at the face of the wall it runs into (that wall's
+		// panels, if it is clad), not at its centre line, nor short of it.
+		let from = 0,
+			to = l;
+		for (const v of site.walls) {
+			if (v === w) continue;
+			const dv = sub(v.b, v.a);
+			const lv = len(dv);
+			if (lv < 1e-6) continue;
+			const nv: XZ = [-dv[1] / lv, dv[0] / lv];
+			const across = dot(u, nv);
+			if (Math.abs(across) < 0.7) continue;
+			// Where w's line crosses v's, metres from w.a, and is it on v?
+			const t = dot(sub(v.a, w.a), nv) / across;
+			const on = dot(sub([w.a[0] + u[0] * t, w.a[1] + u[1] * t], v.a), dv) / lv;
+			if (on < -0.4 || on > lv + 0.4) continue;
+			const face = (clads(v) ? Math.max(v.thickness, PANEL) : v.thickness) / 2 / Math.abs(across);
+			if (Math.abs(t) < 0.6) from = Math.max(from, t + face);
+			if (Math.abs(t - l) < 0.6) to = Math.min(to, t - face);
+		}
+		// Runs between the doorways, then round the columns.
+		const runs: [number, number][] = [];
+		let s0 = from;
+		for (const g of [...w.gaps].sort((p, q) => p.from - q.from)) {
+			runs.push([s0, Math.min(g.from, to)]);
+			s0 = Math.max(s0, g.to);
+		}
+		runs.push([s0, to]);
+		for (const col of floor.columns) {
+			const rel = sub(col, w.a);
+			// Columns stand square: 0.3 m each side of their centre.
+			const reach = 0.3 * (Math.abs(u[0]) + Math.abs(u[1]));
+			if (Math.abs(dot(rel, left)) > reach + PANEL / 2) continue;
+			const at = dot(rel, u);
+			for (let i = runs.length - 1; i >= 0; i--) {
+				const [a, b] = runs[i]!;
+				if (at + reach <= a || at - reach >= b) continue;
+				runs.splice(i, 1, [a, at - reach], [at + reach, b]);
 			}
+		}
+		// The panel's length along the wall: its x on u.
+		const yaw = Math.atan2(-u[1], u[0]);
+		for (let [a, b] of runs) {
+			// Clip to the floor's inside: the outer walls' inner face.
+			const inA = (s: number) => {
+				const q: XZ = [w.a[0] + u[0] * s, w.a[1] + u[1] * s];
+				return halves.every((h) => dot(h.n, q) - h.c > SKIN - 0.01);
+			};
+			while (a < b && !inA(a)) a += 0.05;
+			while (b > a && !inA(b)) b -= 0.05;
+			if (b - a < MIN_RUN) continue;
+			const m = (a + b) / 2;
+			placements.push({
+				item,
+				x: w.a[0] + u[0] * m,
+				z: w.a[1] + u[1] * m,
+				yaw,
+				scale: 1,
+				stretch: (b - a) / length,
+				prop: -1
+			});
 			walls.add(w);
 		}
 	}

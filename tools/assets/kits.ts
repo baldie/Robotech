@@ -573,5 +573,42 @@ export const KITS: readonly KitConfig[] = [
 		maxTextureSize: 1024,
 		lossless: true,
 		...SOFT
+	},
+	// Three Zentraedi from tipatat's "SD Macross Collection" (#436, CC-BY-4.0,
+	// CREDITS.md), kept for later and drawn nowhere in a run: only the debug
+	// viewer (`?kit=sd_macross`, render/city/kitViewer.ts) loads them.
+	//
+	// Provenance. David's download (sd_macross_collection.zip, Sketchfab, 2018)
+	// is one glTF of 21 super-deformed figures standing on a display, its 21
+	// top-level groups unnamed (`group_<n>` under RootNode). Three were picked
+	// from a rendered contact sheet (#436) and each cut out as its own glb in
+	// assets/source/sd_macross/: the group's world transforms baked in, turned
+	// so its front faces +z, its feet on y = 0 with the origin between them,
+	// scaled to the machine's full-size height (SD proportions kept), and its
+	// primitives joined by material (6 to 8 flat colours, no textures):
+	//   regult  group_1451506519, front seen from azimuth 180: the Regult, the
+	//           Tactical Battle Pod, in a missile-carrier fit (two launchers on
+	//           its back); 18.67 m, the Compendium's light missile carrier.
+	//   glaug   group_1100134371, front at azimuth 135: the Glaug, the Officer's
+	//           Pod; 16.55 m (Compendium). Its cannon reaches 12 m ahead.
+	//   miriya  group_440105627, front at azimuth 180: Miriya's Female Power
+	//           Armor (Queadluun-Rau) in her red; 16.75 m, Canon.md's figure.
+	//           group_1801285983 is the same armour in blue, a squad machine.
+	// The rest of the collection is not committed.
+	{
+		id: 'sd_macross',
+		source: 'assets/source/sd_macross/',
+		private: false,
+		scale: 1,
+		origin: 'pack',
+		items: [
+			{ id: 'regult', file: 'regult.glb' },
+			{ id: 'glaug', file: 'glaug.glb' },
+			{ id: 'miriya', file: 'miriya.glb' }
+		],
+		maxTextureSize: 64,
+		// The figures' own flat colours, unlifted: they are not the city's props.
+		pastel: 0,
+		saturation: 1
 	}
 ];
