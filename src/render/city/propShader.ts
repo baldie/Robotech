@@ -62,6 +62,15 @@ void main() {
 
 export const PROP_VERTEX = propVertex('off');
 
+/**
+ * The brightest a lit (banded) surface may come out, per channel (#348). The
+ * bloom takes any pixel past its threshold (bloom/looks.ts, 0.92 displayed) as
+ * a light, so a pure-white texel (the office wall panels' skirting, 255) on a
+ * face turned to the key reached 1.0 and glowed. Parts that are lights (vertex
+ * alpha 0) skip the bands, so they are not capped and still bloom.
+ */
+export const PROP_LIT_CAP = 0.88;
+
 export const propFragment = (mode: ShadeMode): string => /* glsl */ `
 #extension GL_OES_standard_derivatives : enable
 precision highp float;
@@ -106,6 +115,8 @@ void main() {
 #endif
 	vec3 color = albedo;
 	if (vColor.a > 0.5) {
+		albedo = min(albedo, vec3(${PROP_LIT_CAP.toFixed(2)}));
+		color = albedo;
 		float d = dot(n, key) * 0.5 + 0.5;
 		float k = floor(d * bands.x + 0.15) / bands.x;
 ${
