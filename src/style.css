@@ -228,7 +228,8 @@ nav,
 #transform,
 #battloid,
 #fire,
-#missile {
+#missile,
+#exit {
 	z-index: 2;
 }
 /* Guardian's transform (#218): bottom right, under the thumb on a phone. A hold
@@ -268,7 +269,8 @@ nav,
 }
 #battloid,
 #fire,
-#missile {
+#missile,
+#exit {
 	touch-action: none;
 	user-select: none;
 	-webkit-user-select: none;

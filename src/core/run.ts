@@ -92,6 +92,8 @@ import {
 	type MissileState
 } from './missile/missile';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
+import type * as OnFootCode from './onfoot';
+import type { FootIntent, FootSurroundings, Pilot, PilotTuning } from './onfoot';
 import type { Vec3 } from './math';
 
 export interface RunRules {
@@ -163,6 +165,17 @@ export interface RunRules {
 	 * none in space. Absent or null: no missiles.
 	 */
 	readonly missiles?: { readonly boxes: readonly Box[] } | null;
+	/**
+	 * On foot (#222, in the city, with Guardian): the pilot gets out of
+	 * Guardian or Battloid standing still and walks. Its tuning, what it walks
+	 * on and into, and its code (core/onfoot, loaded with Guardian's). Absent
+	 * or null: the pilot stays in.
+	 */
+	readonly foot?: {
+		readonly tuning: PilotTuning;
+		readonly world: FootSurroundings;
+		readonly code: typeof OnFootCode;
+	} | null;
 }
 
 export interface Run {
@@ -214,6 +227,13 @@ export interface Run {
 	 * intruder has its own (`lead.health`).
 	 */
 	readonly intruderHealth: Health;
+	/**
+	 * The pilot out of the machine (#222); null while they are in it. The
+	 * machine stays parked in its form (`mode`) and is still the craft.
+	 */
+	readonly foot: Pilot | null;
+	/** The pilot a step back, to draw them between steps. */
+	readonly footBefore: Pilot | null;
 }
 
 /**
@@ -233,6 +253,10 @@ export interface RunInput {
 	fire?(): boolean;
 	/** The missiles' press (#221), consumed; absent reads as never pressed. */
 	missile?(): boolean;
+	/** Get out or back in (#222), consumed; absent reads as never pressed. */
+	exit?(): boolean;
+	/** The on-foot stick and look this step (#222), consumed; absent stands still. */
+	foot?(): FootIntent;
 }
 
 export interface RunStep {
@@ -261,6 +285,12 @@ export interface RunStep {
 		readonly salvo: boolean;
 		readonly bursts: readonly Burst[];
 		readonly events: readonly HitEvent[];
+	};
+	/** On foot this step (#222): got out, got back in, a footfall. */
+	readonly foot?: {
+		readonly exited: boolean;
+		readonly boarded: boolean;
+		readonly footfall: boolean;
 	};
 }
 
@@ -314,7 +344,9 @@ export function createRun(
 		lead: arriving && rules.lead ? createLead(rules.lead, arriving.arrival) : null,
 		gun: rules.guardian?.aim ? createGun() : null,
 		missiles: rules.missiles ? createMissiles() : null,
-		intruderHealth: createHealth(LEAD_TIER)
+		intruderHealth: createHealth(LEAD_TIER),
+		foot: null,
+		footBefore: null
 	};
 }
 
@@ -450,7 +482,7 @@ function fire(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const { run } = step;
 	const aim = rules.guardian?.aim;
 	if (!run.gun || !aim || !rules.guardian) return step;
-	const ready = gunReady(run.mode) && flying(run.mission);
+	const ready = gunReady(run.mode) && flying(run.mission) && !run.foot;
 	const target = leadAlive(run.lead) ? run.lead.position : null;
 	const shot = stepGun(
 		run.gun,
@@ -489,6 +521,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 	}
 	// Read even when the autopilot flies, so nothing banks up behind the handoff.
 	const read = input.intent();
+	// On foot (#222): read every step too, so a press or a look never banks up.
+	const exitPress = input.exit?.() ?? false;
+	const footIntent = input.foot?.() ?? null;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
 	const clock = run.clock + STEP_MS;
 	const arrival = run.arrival && stepArrival(run.arrival, run.craft, STEP_MS).arrival;
@@ -501,26 +536,32 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 	let contact: Contact | null = null;
 	// The transform's tap is read every step too, and only counts with the switch.
 	const press = input.transform?.() ?? false;
-	let mode = run.mode && press && live ? tapForm(run.mode) : run.mode;
+	// Out of the machine (#222), nobody is at its controls: no press transforms it.
+	const out = !!run.foot;
+	let mode = run.mode && press && live && !out ? tapForm(run.mode) : run.mode;
 	const guardian = rules.guardian;
 	// The hold (#315), not on the same step as a tap: that one wins.
 	const hold = input.hold?.() ?? false;
-	if (mode && hold && !press && live && guardian) mode = holdForm(mode);
+	if (mode && hold && !press && live && !out && guardian) mode = holdForm(mode);
 	// The Battloid button (#324): its own tap, so a phone needs no hold. A
 	// transform press on the same step wins.
 	const stand = input.battloid?.() ?? false;
-	if (mode && stand && !press && !hold && live && guardian) mode = battloidForm(mode);
+	if (mode && stand && !press && !hold && live && !out && guardian) mode = battloidForm(mode);
 	if (guardian && mode && live && grounded(mode)) {
-		const step = guardian.step(mode, craft, intent, STEP_MS, guardian.tuning, {
+		// Parked, it stands where it was left (#222).
+		const step = guardian.step(mode, craft, out ? PARKED : intent, STEP_MS, guardian.tuning, {
 			graze: rules.hull.sealed,
 			grazeRadius: rules.graze.radius,
 			ground: guardian.ground,
 			minSpeed: rules.flight.minSpeed
 		});
 		mode = step.mode;
+		const onFoot = foot(run, mode, step.craft, exitPress, footIntent, rules);
 		return {
 			run: {
 				...run,
+				foot: onFoot.pilot,
+				footBefore: onFoot.before,
 				craftBefore: run.craft,
 				craft: step.craft,
 				missionBefore: run.mission,
@@ -535,7 +576,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 				// Nothing rolls under gravity, and the turn is the heading's own.
 				roll: 0,
 				yaw: 0,
-				boost: intent.boost,
+				boost: !out && intent.boost,
 				arrival,
 				// Standing, it carries its own weight: no wing sink to carry back into flight.
 				fall: 0,
@@ -545,7 +586,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 			},
 			contact: null,
 			hit: null,
-			guardian: { footfall: step.footfall, landed: step.landed }
+			guardian: { footfall: step.footfall, landed: step.landed },
+			...(onFoot.event ? { foot: onFoot.event } : {})
 		};
 	}
 	let autopilot = run.autopilot;
@@ -603,6 +645,52 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 		},
 		contact,
 		hit
+	};
+}
+
+/** The parked machine's stick (#222): nobody at it. */
+const PARKED: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
+
+/**
+ * On foot (#222), after the machine has stepped: the pilot gets out of it
+ * standing still, walks, and gets back in from beside it. One press each way.
+ */
+function foot(
+	run: Run,
+	mode: ModeState,
+	craft: FlightState,
+	press: boolean,
+	intent: FootIntent | null,
+	rules: RunRules
+): {
+	pilot: Pilot | null;
+	before: Pilot | null;
+	event: RunStep['foot'] | null;
+} {
+	const kit = rules.foot;
+	const guardian = rules.guardian;
+	if (!kit || !guardian || !flying(run.mission))
+		return { pilot: run.foot, before: run.foot, event: null };
+	const { code, tuning, world } = kit;
+	if (!run.foot) {
+		if (!press || run.arrival?.phase === 'descent' || !code.canExit(mode, craft))
+			return { pilot: null, before: null, event: null };
+		const pilot = code.exitPilot(craft, mode, guardian.tuning, tuning, world);
+		if (!pilot) return { pilot: null, before: null, event: null };
+		return { pilot, before: pilot, event: { exited: true, boarded: false, footfall: false } };
+	}
+	const at = run.foot.position;
+	const boxes = [
+		...world.near(at.x, at.z, 2.5, at.y - 3, at.y + tuning.height + 3),
+		code.machineBox(craft, mode, guardian.tuning)
+	];
+	const step = code.stepPilot(run.foot, intent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
+	if (press && code.canBoard(step.pilot, craft, mode, guardian.tuning))
+		return { pilot: null, before: null, event: { exited: false, boarded: true, footfall: false } };
+	return {
+		pilot: step.pilot,
+		before: run.foot,
+		event: step.footfall ? { exited: false, boarded: false, footfall: true } : null
 	};
 }
 
@@ -711,5 +799,5 @@ export function runThrust(run: Run, throttle: number): number {
 /** A pause (blur, hidden tab, the menu): let go of the stick and draw the craft where it stands. */
 export function suspendRun(run: Run): Run {
 	const lead = run.lead && { ...run.lead, before: run.lead.position };
-	return { ...run, craftBefore: run.craft, roll: 0, yaw: 0, lead };
+	return { ...run, craftBefore: run.craft, roll: 0, yaw: 0, lead, footBefore: run.foot };
 }

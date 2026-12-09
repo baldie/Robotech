@@ -54,6 +54,15 @@ export function pickOffices(search: string): boolean {
 }
 
 /**
+ * On foot (#222): the pilot gets out of Guardian or Battloid in the city.
+ * Options > Experimental > On foot is the way in; `?foot=on` is its debug word.
+ */
+export function pickFoot(search: string): boolean {
+	const raw = new URLSearchParams(search).get('foot')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * The mission rules for a biome. The city has no mission yet: it stays in
  * free flight for good, and `?mission=entry` and the autopilot (#200), which
  * aim at the SDF-1's breach, are ignored there; an entry-phase run in the city

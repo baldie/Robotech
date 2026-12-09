@@ -88,6 +88,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		label: 'Office interiors',
 		about: 'Macross City’s buildings furnished as offices left in a hurry, from the office pack',
 		issue: 317
+	}),
+	// `?foot=on` (core/city/pick pickFoot): G, the pad's B or the Get out button.
+	toggle({
+		param: 'foot',
+		on: 'on',
+		label: 'On foot',
+		about:
+			'Get out of Guardian or Battloid in Macross City, walk in through a door and climb the stairs',
+		issue: 222
 	})
 ];
 

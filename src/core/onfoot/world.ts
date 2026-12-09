@@ -1,0 +1,158 @@
+/**
+ * What the pilot on foot (#222) stands on and runs into, in Macross City:
+ * the city's own collision (core/city/biome cityProxies: buildings, cars,
+ * terraces, stairs, the hold), with one change. At a building's door its solid
+ * shell gives way to its inside (core/city/interior): the outer walls with the
+ * street doors cut through, the floors, the inner walls and the stair core, so
+ * the pilot walks in through a door and up the stairs.
+ *
+ * The city's boxes are bucketed on a grid once; a building's inside is built
+ * the first time the pilot comes to its lot and kept for a while (interior
+ * createInteriors). Engine-free.
+ */
+import type { Box } from '../collision/proxy';
+import { createInteriors, type Interior, type Interiors } from '../city/interior';
+import type { CityLayout } from '../city/layout';
+import { rotateVector } from '../math';
+
+/** Grid cell (m) for the city's boxes. */
+const CELL = 16;
+/** Boxes wider than this go on the always-list rather than the grid: the hold's slabs. */
+const HUGE = 400;
+/** How far past its lot a building's inside stands in for its shell (m). */
+export const LOT_MARGIN = 1.5;
+
+export interface FootWorld {
+	readonly layout: CityLayout;
+	readonly interiors: Interiors;
+	/**
+	 * Every box the pilot could touch within `reach` of (x, z), between heights
+	 * y0 and y1: the city's, with the inside of any building it is at in place
+	 * of its shell. The same array object is reused: copy what you keep.
+	 */
+	near(x: number, z: number, reach: number, y0: number, y1: number): readonly Box[];
+	/** The buildings whose lot, grown by `margin` (LOT_MARGIN by default), holds (x, z). */
+	at(x: number, z: number, margin?: number): readonly number[];
+	/** A building's inside (built once, then kept a while). */
+	interior(id: number): Interior;
+}
+
+/** The world-axis half-size of a box (exact upright, generous turned). */
+function extent(b: Box) {
+	const r = (v: { x: number; y: number; z: number }) => {
+		const w = rotateVector(b.orientation, v);
+		return { x: Math.abs(w.x), y: Math.abs(w.y), z: Math.abs(w.z) };
+	};
+	const a = r({ x: b.half.x, y: 0, z: 0 });
+	const c = r({ x: 0, y: b.half.y, z: 0 });
+	const d = r({ x: 0, y: 0, z: b.half.z });
+	return { x: a.x + c.x + d.x, y: a.y + c.y + d.y, z: a.z + c.z + d.z };
+}
+
+/**
+ * `proxies` is `cityProxies(layout)`, whose first boxes are the buildings'
+ * parts, building by building, part by part: those are the shells an inside
+ * replaces.
+ */
+export function createFootWorld(layout: CityLayout, proxies: readonly Box[]): FootWorld {
+	const interiors = createInteriors(layout, 6);
+	// The index of each building's first part among the proxies.
+	const first: number[] = [];
+	let n = 0;
+	for (const b of layout.buildings) {
+		first.push(n);
+		n += b.parts.length;
+	}
+	const shellOf = new Map<number, number>();
+	layout.buildings.forEach((b, i) => b.parts.forEach((_, k) => shellOf.set(first[i]! + k, i)));
+
+	const always: number[] = [];
+	const grid = new Map<number, number[]>();
+	const key = (cx: number, cz: number) => (cx + 4096) * 8192 + (cz + 4096);
+	const ext = proxies.map(extent);
+	proxies.forEach((b, i) => {
+		const e = ext[i]!;
+		if (e.x > HUGE || e.z > HUGE) {
+			always.push(i);
+			return;
+		}
+		const x0 = Math.floor((b.center.x - e.x) / CELL),
+			x1 = Math.floor((b.center.x + e.x) / CELL);
+		const z0 = Math.floor((b.center.z - e.z) / CELL),
+			z1 = Math.floor((b.center.z + e.z) / CELL);
+		for (let cx = x0; cx <= x1; cx++)
+			for (let cz = z0; cz <= z1; cz++) {
+				const k = key(cx, cz);
+				let list = grid.get(k);
+				if (!list) grid.set(k, (list = []));
+				list.push(i);
+			}
+	});
+
+	const lotHolds = (id: number, x: number, z: number, margin: number) => {
+		const l = layout.buildings[id]!.lot;
+		return x >= l.x0 - margin && x <= l.x1 + margin && z >= l.z0 - margin && z <= l.z1 + margin;
+	};
+	/** The buildings near (x, z): the shells their lots' grid cells hold. */
+	function at(x: number, z: number, margin = LOT_MARGIN): number[] {
+		const out: number[] = [];
+		// Every cell within the margin: a lot's edge may lie on a cell's.
+		for (let cx = Math.floor((x - margin) / CELL); cx <= Math.floor((x + margin) / CELL); cx++)
+			for (let cz = Math.floor((z - margin) / CELL); cz <= Math.floor((z + margin) / CELL); cz++)
+				for (const i of grid.get(key(cx, cz)) ?? []) {
+					const id = shellOf.get(i);
+					if (id !== undefined && !out.includes(id) && lotHolds(id, x, z, margin)) out.push(id);
+				}
+		return out;
+	}
+	/** Which parts of a building have floors: those are hollow; a sealed crown stays solid. */
+	const hollow = (inside: Interior) => new Set(inside.floors.map((f) => f.part));
+
+	const out: Box[] = [];
+	let stamp = 0;
+	const seen = new Uint32Array(proxies.length);
+	const overlapsY = (b: Box, e: { y: number }, y0: number, y1: number) =>
+		b.center.y + e.y >= y0 && b.center.y - e.y <= y1;
+	return {
+		layout,
+		interiors,
+		at,
+		interior: (id) => interiors.interiorFor(id),
+		near(x, z, reach, y0, y1) {
+			out.length = 0;
+			stamp++;
+			// The insides that stand in for their shells here.
+			const opened = new Map<number, Set<number>>();
+			for (const id of at(x, z)) {
+				const inside = interiors.interiorFor(id);
+				opened.set(id, hollow(inside));
+				for (const f of inside.floors) {
+					if (f.y - 0.5 > y1 || f.ceiling + 0.5 < y0) continue;
+					for (const b of f.boxes) out.push(b);
+				}
+				for (const b of inside.stair.boxes)
+					if (overlapsY(b, b.half, y0 - 0.5, y1 + 0.5)) out.push(b);
+			}
+			const cx0 = Math.floor((x - reach) / CELL),
+				cx1 = Math.floor((x + reach) / CELL);
+			const cz0 = Math.floor((z - reach) / CELL),
+				cz1 = Math.floor((z + reach) / CELL);
+			const take = (i: number) => {
+				if (seen[i] === stamp) return;
+				seen[i] = stamp;
+				const b = proxies[i]!;
+				const e = ext[i]!;
+				if (!overlapsY(b, e, y0, y1)) return;
+				if (Math.abs(b.center.x - x) > e.x + reach || Math.abs(b.center.z - z) > e.z + reach)
+					return;
+				const id = shellOf.get(i);
+				if (id !== undefined && opened.get(id)?.has(i - first[id]!)) return;
+				out.push(b);
+			};
+			for (let cx = cx0; cx <= cx1; cx++)
+				for (let cz = cz0; cz <= cz1; cz++) for (const i of grid.get(key(cx, cz)) ?? []) take(i);
+			for (const i of always) take(i);
+			return out;
+		}
+	};
+}

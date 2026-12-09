@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import { cityProxies } from '../city/biome';
+import { levelsOf, macrossCity, TERRACE_RISE } from '../city/levels';
+import { createFootWorld } from './world';
+import { createPilot, PILOT } from './pilot';
+import { walkTo, type Waypoint } from './walk';
+
+/**
+ * The pilot walks the city as a player would (#222): in through a street door,
+ * up the stair core to the next floor, back down and out, and up a flight of
+ * the city's stairs onto a terrace, never through a floor.
+ */
+const layout = macrossCity(1);
+const proxies = cityProxies(layout);
+const world = createFootWorld(layout, proxies);
+
+describe('the city on foot (#222)', () => {
+	it('lists the buildings by their part boxes first, as the shells it opens', () => {
+		let k = 0;
+		const off: string[] = [];
+		for (const b of layout.buildings)
+			for (const p of b.parts) {
+				const box = proxies[k++]!;
+				const dx = box.center.x - (p.x0 + p.x1) / 2;
+				const dz = box.center.z - (p.z0 + p.z1) / 2;
+				if (Math.hypot(dx, dz) > 1e-6) off.push(`box ${k - 1}: off by ${dx}, ${dz}`);
+			}
+		expect(off).toEqual([]);
+	});
+
+	for (const id of [0, 14, 23]) {
+		it(`goes in at building ${id}'s door, up its stair a floor, and back out`, () => {
+			const inside = world.interior(id);
+			const d =
+				inside.doors.find((d) => d.street && !d.shop) ?? inside.doors.find((d) => d.street)!;
+			const m = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2] as const;
+			const street = { x: m[0] + d.out[0] * 4, z: m[1] + d.out[1] * 4 };
+			const st = inside.stair;
+			const [f0, f1] = st.flights as [(typeof st.flights)[0], (typeof st.flights)[0]];
+			const inDoor = {
+				x: st.door[0] * 0.4 + f0.from[0] * 0.6,
+				z: st.door[1] * 0.4 + f0.from[1] * 0.6
+			};
+			const up: Waypoint[] = [
+				{ x: m[0] - d.out[0] * 1.5, z: m[1] - d.out[1] * 1.5 },
+				{ x: st.door[0], z: st.door[1] },
+				inDoor,
+				{ x: f0.from[0], z: f0.from[1] },
+				{ x: f0.to[0], z: f0.to[1] },
+				{ x: f1.from[0], z: f1.from[1] },
+				{ x: f1.to[0], z: f1.to[1] },
+				inDoor
+			];
+			const start = createPilot({ x: street.x, y: 0, z: street.z }, 0);
+			const climbed = walkTo(start, up, world, PILOT);
+			expect(climbed.reached).toBe(up.length);
+			expect(climbed.pilot.position.y).toBeCloseTo(st.levels[1]!, 3);
+			expect(climbed.lowest).toBeGreaterThanOrEqual(-1e-9);
+
+			const down = [...up].reverse().slice(1).concat([street]);
+			const back = walkTo(climbed.pilot, down, world, PILOT);
+			expect(back.reached).toBe(down.length);
+			expect(back.pilot.position.y).toBeCloseTo(0, 3);
+			expect(back.lowest).toBeGreaterThanOrEqual(-1e-9);
+		});
+	}
+
+	it('is stopped by a building where it has no door', () => {
+		const b = layout.buildings[0]!;
+		const inside = world.interior(0);
+		// Square on to the middle of a wall with no street door in reach.
+		const lot = b.lot;
+		const z = (lot.z0 + lot.z1) / 2;
+		const doorNear = inside.doors.some((d) => Math.abs((d.a[1] + d.b[1]) / 2 - z) < 3);
+		if (doorNear) return;
+		const start = createPilot({ x: lot.x0 - 5, y: 0, z }, Math.PI / 2);
+		const out = walkTo(start, [{ x: lot.x0 + 5, z }], world, PILOT, { seconds: 4 });
+		expect(out.pilot.position.x).toBeLessThan(lot.x0);
+	});
+
+	it('stops at a roof’s edge: 30 s run at it every way, still on the roof', () => {
+		// Seed 7's arrival can set Guardian down on this roof, 37.5 m up: walking
+		// off it would strand the pilot, with no way back up to board.
+		const roofLayout = macrossCity(7);
+		const roof = createFootWorld(roofLayout, cityProxies(roofLayout));
+		const at = { x: 209.75, y: 37.5, z: 21.01 };
+		const heights: number[] = [];
+		for (const [dx, dz] of [
+			[1, 0],
+			[-1, 0],
+			[0, 1],
+			[0, -1],
+			[1, 1]
+		] as const) {
+			const start = createPilot(at, 0);
+			const far = { x: at.x + dx * 200, z: at.z + dz * 200 };
+			heights.push(walkTo(start, [far], roof, PILOT, { seconds: 30 }).pilot.position.y);
+		}
+		expect(heights.every((y) => Math.abs(y - at.y) < 0.5)).toBe(true);
+	});
+
+	it('climbs a flight of the city stairs onto its terrace', () => {
+		const s = levelsOf(layout).ramps.find((r) => r.kind === 'stairs' && r.y1 === TERRACE_RISE)!;
+		const alongX = s.high[0] === 'x';
+		const up = s.high[1] === '1' ? 1 : -1;
+		const across = alongX ? (s.z0 + s.z1) / 2 : (s.x0 + s.x1) / 2;
+		const low = alongX ? (up > 0 ? s.x0 : s.x1) : up > 0 ? s.z0 : s.z1;
+		const high = alongX ? (up > 0 ? s.x1 : s.x0) : up > 0 ? s.z1 : s.z0;
+		const at = (along: number) => (alongX ? { x: along, z: across } : { x: across, z: along });
+		const from = at(low - up * 4);
+		const start = createPilot({ ...from, y: 0 } as { x: number; y: number; z: number }, 0);
+		const out = walkTo(start, [at(high - up * 1)], world, PILOT, { seconds: 30 });
+		expect(out.reached).toBe(1);
+		expect(out.pilot.position.y).toBeGreaterThan(s.y1 - s.riser - 1e-6);
+	});
+});

@@ -1,0 +1,16 @@
+/**
+ * On foot (#222), as the run reaches it (core/run `rules.foot.code`): the
+ * pilot's step, getting out and back in. Loaded with the city's Guardian code,
+ * never on the space boot.
+ */
+export {
+	createPilot,
+	lookFrom,
+	PILOT,
+	STAND_STILL,
+	stepPilot,
+	type FootIntent,
+	type Pilot,
+	type PilotTuning
+} from './pilot';
+export { canBoard, canExit, exitPilot, machineBox, type FootSurroundings } from './exit';
