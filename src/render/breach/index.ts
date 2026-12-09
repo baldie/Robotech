@@ -575,9 +575,11 @@ function createTorn(
 			mesh.material = steel;
 			world(mesh);
 			rank(mesh, 3.5);
+			// Lit and shaded, but casting nothing: drawn only through the hole,
+			// their shadow would fall on the hull round it as a dark slab (#343).
+			mesh.receiveShadows = true;
 			plates.push({ mesh, side });
 		}
-		onMeshes?.(plates.map((p) => p.mesh));
 	}
 	const across = (() => {
 		const o = frame.at(0, 0, 0);

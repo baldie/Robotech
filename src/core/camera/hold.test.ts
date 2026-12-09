@@ -4,7 +4,17 @@ import { add, dot, length, scale, sub, type Vec3 } from '../math';
 import { SDF1_BREACH } from '../mission/breach';
 import { lookRotation } from '../mission/sequencer';
 import type { ChaseView } from './chase';
-import { AIM_SECONDS, EASE_SECONDS, heldView, holdEye, NEAR, startHold } from './hold';
+import {
+	AIM_SECONDS,
+	EASE_SECONDS,
+	FRAME_OUT,
+	heldView,
+	holdEye,
+	MAX_ZOOM,
+	NEAR,
+	startHold,
+	ZOOM_SECONDS
+} from './hold';
 
 const { center: C, normal: N, up: U } = SDF1_BREACH;
 const at = (out: number, across = 0): Vec3 => add(add(C, scale(N, out)), { x: 0, y: 0, z: across });
@@ -83,6 +93,25 @@ describe('the camera stays in space for the arrival (#343)', () => {
 		const settled = heldView(v, SDF1_BREACH, hold, AIM_SECONDS * 1000 + 1);
 		expect(length(sub(settled.target, C))).toBeLessThan(1e-9);
 		expect(length(sub(settled.up, U))).toBeLessThan(1e-9);
+	});
+
+	it('closes the lens in smoothly, to frame the hole as if from FRAME_OUT', () => {
+		const v = view(at(632));
+		const hold = startHold(v, inbound(600), SDF1_BREACH, 0);
+		expect(heldView(v, SDF1_BREACH, hold, 0).zoom).toBe(1);
+		let last = 1;
+		for (let ms = 100; ms <= ZOOM_SECONDS * 1000; ms += 100) {
+			const zoom = heldView(v, SDF1_BREACH, hold, ms).zoom!;
+			expect(zoom).toBeGreaterThanOrEqual(last);
+			expect(zoom - last).toBeLessThan(0.1);
+			last = zoom;
+		}
+		const rest = length(sub(holdEye(hold, 10_000), C));
+		expect(last).toBeCloseTo(Math.min(MAX_ZOOM, rest / FRAME_OUT), 6);
+		expect(last).toBeGreaterThan(1.5);
+		// Close in, it never zooms out.
+		const near = startHold(view(at(120)), inbound(88), SDF1_BREACH, 0);
+		expect(near.zoom).toBe(1);
 	});
 
 	it('stops where it is for a fighter with no speed', () => {
