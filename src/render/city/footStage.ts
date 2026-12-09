@@ -39,7 +39,8 @@ export function createFootStage(
 	city: CityView,
 	look: CityLook,
 	tuning: PilotTuning,
-	protoculture: Protoculture | null = null
+	protoculture: Protoculture | null = null,
+	offices = false
 ): FootStage {
 	let pilotView: PilotView | null = null;
 	let pickupView: PickupView | null = null;
@@ -72,7 +73,7 @@ export function createFootStage(
 		const b = world.layout.buildings[id]!;
 		inside = {
 			id,
-			meshes: createInteriorView(scene, world.interior(id), b, look, { leaves: false })
+			meshes: createInteriorView(scene, world.interior(id), b, look, { leaves: false, offices })
 		};
 	}
 

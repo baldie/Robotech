@@ -14,6 +14,7 @@ import type { Box } from '../collision/proxy';
 import { createInteriors, type Interior, type Interiors } from '../city/interior';
 import type { CityLayout } from '../city/layout';
 import { rotateVector } from '../math';
+import { furnitureBoxes } from './furniture';
 
 /** Grid cell (m) for the city's boxes. */
 const CELL = 16;
@@ -54,7 +55,11 @@ function extent(b: Box) {
  * parts, building by building, part by part: those are the shells an inside
  * replaces.
  */
-export function createFootWorld(layout: CityLayout, proxies: readonly Box[]): FootWorld {
+export function createFootWorld(
+	layout: CityLayout,
+	proxies: readonly Box[],
+	options: { readonly offices?: boolean } = {}
+): FootWorld {
 	const interiors = createInteriors(layout, 6);
 	// The index of each building's first part among the proxies.
 	const first: number[] = [];
@@ -108,6 +113,14 @@ export function createFootWorld(layout: CityLayout, proxies: readonly Box[]): Fo
 	/** Which parts of a building have floors: those are hollow; a sealed crown stays solid. */
 	const hollow = (inside: Interior) => new Set(inside.floors.map((f) => f.part));
 
+	// Office interiors (#374): each floor's furniture, built the first time it is near.
+	const furniture = new WeakMap<Interior, (readonly Box[] | undefined)[]>();
+	const furnitureOf = (inside: Interior, k: number): readonly Box[] => {
+		let floors = furniture.get(inside);
+		if (!floors) furniture.set(inside, (floors = []));
+		return (floors[k] ??= furnitureBoxes(inside, k));
+	};
+
 	const out: Box[] = [];
 	let stamp = 0;
 	const seen = new Uint32Array(proxies.length);
@@ -126,10 +139,17 @@ export function createFootWorld(layout: CityLayout, proxies: readonly Box[]): Fo
 			for (const id of at(x, z)) {
 				const inside = interiors.interiorFor(id);
 				opened.set(id, hollow(inside));
-				for (const f of inside.floors) {
-					if (f.y - 0.5 > y1 || f.ceiling + 0.5 < y0) continue;
+				inside.floors.forEach((f, k) => {
+					if (f.y - 0.5 > y1 || f.ceiling + 0.5 < y0) return;
 					for (const b of f.boxes) out.push(b);
-				}
+					if (options.offices)
+						for (const b of furnitureOf(inside, k))
+							if (
+								Math.abs(b.center.x - x) < reach + b.half.x + b.half.z &&
+								Math.abs(b.center.z - z) < reach + b.half.x + b.half.z
+							)
+								out.push(b);
+				});
 				for (const b of inside.stair.boxes)
 					if (overlapsY(b, b.half, y0 - 0.5, y1 + 0.5)) out.push(b);
 			}
