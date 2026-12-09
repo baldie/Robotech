@@ -157,6 +157,8 @@ export class Breakables {
 	private readonly grid = new Map<number, Placement[]>();
 	private readonly states = new Map<Placement, BrokenState>();
 	private live: Pending[] = [];
+	/** Props set going whose start the ear has not been told yet (#225). */
+	private unheard: Pending[] = [];
 	private readonly random = seeded(224);
 	private readonly perHit: number;
 	/** Breakable placements the city holds, by kind. */
@@ -255,6 +257,7 @@ export class Breakables {
 			const state = this.stateFor(placement, at, start);
 			this.states.set(placement, state);
 			this.live.push({ placement, state });
+			this.unheard.push({ placement, state });
 			n++;
 		}
 		return n;
@@ -317,6 +320,21 @@ export class Breakables {
 	}
 
 	/**
+	 * The props that have started to break since the last call, once each, in
+	 * the order they started: what the ear is told (#225).
+	 */
+	started(now: number): { placement: Placement; kind: BreakKind }[] {
+		if (!this.unheard.length) return [];
+		const due: Pending[] = [];
+		const keep: Pending[] = [];
+		for (const p of this.unheard) (now >= p.state.at ? due : keep).push(p);
+		this.unheard = keep;
+		return due
+			.sort((a, b) => a.state.at - b.state.at)
+			.map((p) => ({ placement: p.placement, kind: p.state.kind }));
+	}
+
+	/**
 	 * Which items need their instances written again at `now`: any with a prop
 	 * starting or still moving. An item comes up once more the frame its last
 	 * prop comes to rest; after that, a broken prop costs nothing per frame.
@@ -341,6 +359,7 @@ export class Breakables {
 	reset(): void {
 		this.states.clear();
 		this.live = [];
+		this.unheard = [];
 	}
 }
 

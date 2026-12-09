@@ -64,3 +64,9 @@ describe('the shatters of a ripple', () => {
 		).toBeNull();
 	});
 });
+
+describe('the shatters at once (#225)', () => {
+	it('sound three at a time on desktop, two on low power', () => {
+		expect(SHATTER.voices).toEqual({ desktop: 3, lowPower: 2 });
+	});
+});

@@ -14,6 +14,7 @@ import {
 	SFX_ONESHOTS
 } from './sfx-loops';
 import { FILM_CLIPS } from '../../src/core/audio/film';
+import { CITY_CLIPS, CITY_CLIP_NAMES, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
 
 const dir = resolve(import.meta.dirname, '../../assets/audio/sfx');
 const points = JSON.parse(readFileSync(join(dir, 'loops.json'), 'utf8')) as Record<
@@ -162,5 +163,26 @@ describe('blockAlignedFade', () => {
 			expect(got).toBeGreaterThanOrEqual(fade);
 			expect(got - fade).toBeLessThan(CODEC_BLOCK);
 		}
+	});
+});
+
+describe("David's city destruction sounds (#225)", () => {
+	for (const name of CITY_CLIP_NAMES) {
+		it(`${name} ships as encoded, as long as core/audio/city measured it`, () => {
+			const master = parseWav(readFileSync(join(dir, `${name}.wav`)));
+			expect(master.channels[0]!.length / master.rate).toBeCloseTo(CITY_CLIPS[name].seconds, 2);
+			expect(SFX_ONESHOTS.find((s) => s.name === name)).toBeDefined();
+			expect(
+				Math.abs(oggSeconds(readFileSync(join(dir, `${name}.ogg`))) - CITY_CLIPS[name].seconds)
+			).toBeLessThan(GUARD_S);
+		});
+	}
+});
+
+describe("David's window shatters (#225)", () => {
+	it.each(GLASS_SHATTER_NAMES)('%s ships in both codecs, as glassAudio globs them', (name) => {
+		expect(SFX_ONESHOTS.find((s) => s.name === name)).toBeDefined();
+		for (const ext of SFX_EXTENSIONS)
+			expect(statSync(join(dir, `${name}.${ext}`)).size).toBeGreaterThan(1024);
 	});
 });

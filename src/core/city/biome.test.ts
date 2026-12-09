@@ -22,6 +22,8 @@ describe('pickBiome', () => {
 		expect(pickBiome('?at=inside')).toBe('city');
 		expect(pickBiome('?interior=3')).toBe('city');
 		expect(pickBiome('?at=breach')).toBe('space');
+		// The chase test start (#392) opens in the city too.
+		expect(pickBiome('?at=chase')).toBe('city');
 	});
 });
 
