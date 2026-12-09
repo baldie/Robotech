@@ -13,7 +13,7 @@ import {
 import { furnishFloor, furnishInterior, MAX_BOX_SPOTS } from './furnish';
 import { seeded } from '../breach/random';
 import { createInteriors } from './interior';
-import { CARS, ITEM_SIZES } from './kits';
+import { CARS, itemSize } from './kits';
 import { cityLayout } from './layout';
 import { groundAt, levelsOf, macrossCity } from './levels';
 
@@ -21,9 +21,9 @@ const flat = cityLayout(5);
 const raised = macrossCity(5);
 
 describe('dressCity (#318)', () => {
-	it('places only items the kits have, and is the same city every time', () => {
+	it('places only items the kits have (or the game builds), and is the same city every time', () => {
 		const a = dressCity(flat, { lowPower: false });
-		for (const p of a) expect(ITEM_SIZES[p.item], p.item).toBeDefined();
+		for (const p of a) expect(itemSize(p.item), p.item).toBeDefined();
 		expect(dressCity(flat, { lowPower: false })).toEqual(a);
 	});
 

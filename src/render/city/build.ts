@@ -31,6 +31,7 @@ import {
 	type RGB
 } from './geometry';
 import { BARRIER, PYLON } from '../../core/city/biome';
+import { PLANTER_TOP } from '../../core/city/dressing';
 import { BEACON_POST, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
 import {
 	groundAt,
@@ -521,14 +522,11 @@ function prop(g: Geo, p: Prop, lowPower: boolean) {
 			if (!lowPower) g.blob(0.9, 7.4, -0.4, 1.9, 1.7, face(C.foliageDark, P.foliage), 0);
 			break;
 		}
-		case 'planter': {
-			g.box(-3, 3, 0, 1, -3, 3, face(C.planter, P.plain), face(C.grass, P.grass));
-			g.box(-0.3, 0.3, 1, 3.6, -0.3, 0.3, face(C.trunk, P.plain), face(C.trunk, P.plain), {
-				top: false
-			});
-			g.blob(0, 6, 0, 3.2, 2.8, face(C.foliage, P.foliage), lowPower ? 0 : 1);
+		case 'planter':
+			// The box and its soil only: the tree on it is a kit tree (#412, dressing.ts
+			// plantedTrees), so it topples like every other.
+			g.box(-3, 3, 0, PLANTER_TOP, -3, 3, face(C.planter, P.plain), face(C.grass, P.grass));
 			break;
-		}
 		case 'shrub':
 			g.blob(0, 1.2, 0, 1.6, 1.3, face(C.foliage, P.foliage), 0);
 			break;

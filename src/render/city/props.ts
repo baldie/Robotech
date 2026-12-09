@@ -45,13 +45,10 @@ export function createCityProps(
 	{
 		lowPower,
 		look,
-		lamps = false,
 		extra = []
 	}: {
 		lowPower: boolean;
 		look: CityLook;
-		/** The street lamps as instances, so they can topple (#386, City breakables). */
-		lamps?: boolean;
 		/** Cars standing beside the layout's: the evacuation's jams (#336). */
 		extra?: readonly Placement[];
 	}
@@ -60,8 +57,8 @@ export function createCityProps(
 	root.renderingGroupId = WORLD_GROUP;
 	root.isPickable = false;
 	const placements = extra.length
-		? [...dressCity(layout, { lowPower, lamps }), ...extra]
-		: dressCity(layout, { lowPower, lamps });
+		? [...dressCity(layout, { lowPower }), ...extra]
+		: dressCity(layout, { lowPower });
 	const kitsUsed = new Set<KitId>();
 	for (const p of placements) kitsUsed.add(p.item.split('/')[0] as KitId);
 
@@ -76,7 +73,8 @@ export function createCityProps(
 		.then((kits) => {
 			if (disposed) return;
 			const sources = new Map([...kits.flatMap((k: KitItems) => [...k])]);
-			if (lamps) sources.set(LAMP_ITEM, proceduralSource(scene, LAMP_ITEM, lampGeometry()));
+			// The street lamp is the shell's own T-lamp, instanced (#386; always, #412).
+			sources.set(LAMP_ITEM, proceduralSource(scene, LAMP_ITEM, lampGeometry()));
 			set = new InstanceSet(scene, sources, placements, {
 				name: 'City props',
 				look,

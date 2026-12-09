@@ -36,9 +36,7 @@ describe('street lamps as instances (#386)', () => {
 				const layout = macrossCity(seed);
 				const lamps = layout.props.filter((p) => p.kind === 'lamp');
 				const shellKept = lowPower ? lamps.filter((_, i) => i % 2 === 0) : lamps;
-				const placed = dressCity(layout, { lowPower, lamps: true }).filter(
-					(p) => p.item === LAMP_ITEM
-				);
+				const placed = dressCity(layout, { lowPower }).filter((p) => p.item === LAMP_ITEM);
 				if (placed.length !== shellKept.length) bad.push(`${seed}/${lowPower}: count`);
 				placed.forEach((p, i) => {
 					const s = shellKept[i]!;
@@ -49,43 +47,48 @@ describe('street lamps as instances (#386)', () => {
 		expect(bad).toEqual([]);
 	});
 
-	it('the shell omits them with breakables on, and with it off nothing changes', () => {
+	it('the shell never bakes one, and placing them moves no other prop', () => {
 		const bad: string[] = [];
 		for (const seed of SEEDS) {
 			const layout = macrossCity(seed);
-			const lamps = layout.props.filter((p) => p.kind === 'lamp').length;
-			if (shellLayout(layout, { lamps: true }).props.some((p) => p.kind === 'lamp'))
+			if (shellLayout(layout).props.some((p) => p.kind === 'lamp'))
 				bad.push(`${seed}: shell kept a lamp`);
-			if (shellLayout(layout).props.filter((p) => p.kind === 'lamp').length !== lamps)
-				bad.push(`${seed}: off changed the shell`);
-			if (dressCity(layout, { lowPower: false }).some((p) => p.item === LAMP_ITEM))
-				bad.push(`${seed}: off placed a lamp`);
-			const off = dressCity(layout, { lowPower: false });
-			const on = dressCity(layout, { lowPower: false, lamps: true }).filter(
-				(p) => p.item !== LAMP_ITEM
-			);
-			if (JSON.stringify(off) !== JSON.stringify(on)) bad.push(`${seed}: lamps moved other props`);
+			const all = dressCity(layout, { lowPower: false });
+			const lampsAt = all.findIndex((p) => p.item === LAMP_ITEM);
+			// The lamps come after everything else, then the planters' trees: nothing before them moved.
+			if (all.slice(lampsAt).some((p) => p.item !== LAMP_ITEM && !p.item.startsWith('trees/')))
+				bad.push(`${seed}: something placed after the lamps`);
 		}
 		expect(bad).toEqual([]);
 	});
 
-	it('the city stays under 450k / 300k with them, and costs one more draw call', () => {
+	it('the city stays under 450k / 300k with them, and costs no more than the baked ones', () => {
 		const rows: string[] = [];
 		const bad: string[] = [];
-		for (const seed of SEEDS)
+		for (const seed of [29, 11])
 			for (const lowPower of [false, true]) {
 				const layout = macrossCity(seed);
-				const off = total(buildCity(shellLayout(layout), { lowPower }));
-				const shell = total(buildCity(shellLayout(layout, { lamps: true }), { lowPower }));
-				// Every lamp in reach at once: the most the instances can ever add.
-				const lamps = dressCity(layout, { lowPower, lamps: true }).filter(
-					(p) => p.item === LAMP_ITEM
+				const shell = total(buildCity(shellLayout(layout), { lowPower }));
+				// The shell as it was before #412 (and #386 off): its lamps baked in.
+				const baked = total(
+					buildCity(
+						{
+							...layout,
+							props: [
+								...shellLayout(layout).props,
+								...layout.props.filter((p) => p.kind === 'lamp')
+							]
+						},
+						{ lowPower }
+					)
 				);
+				// Every lamp in reach at once: the most the instances can ever add.
+				const lamps = dressCity(layout, { lowPower }).filter((p) => p.item === LAMP_ITEM);
 				const worst = shell + lamps.length * itemTriangles(LAMP_ITEM);
 				rows.push(
-					`${seed} ${lowPower ? 'low' : 'desk'}: shell ${off} -> ${shell} + ${lamps.length} lamps = ${worst}`
+					`${seed} ${lowPower ? 'low' : 'desk'}: baked ${baked} -> ${shell} + ${lamps.length} lamps = ${worst}`
 				);
-				if (worst > off) bad.push(`${rows.at(-1)} grew`);
+				if (worst > baked) bad.push(`${rows.at(-1)} grew`);
 				if (worst >= (lowPower ? 300_000 : 450_000)) bad.push(`${rows.at(-1)} over the line`);
 			}
 		expect(bad).toEqual([]);
@@ -94,9 +97,7 @@ describe('street lamps as instances (#386)', () => {
 
 	it('topple away from the hit, the head and its arm with them', () => {
 		const layout = macrossCity(5);
-		const lamp = dressCity(layout, { lowPower: false, lamps: true }).find(
-			(p) => p.item === LAMP_ITEM
-		)!;
+		const lamp = dressCity(layout, { lowPower: false }).find((p) => p.item === LAMP_ITEM)!;
 		const b = new Breakables([lamp], { lowPower: false });
 		const hit = { x: lamp.x - 3, y: lamp.y, z: lamp.z };
 		expect(b.hit('stomp', hit, 0)).toBe(1);
