@@ -278,7 +278,7 @@ export interface RunRules {
 	 * The parked Veritech and its one spare (#451, Options > Experimental >
 	 * Spare Veritech, with death): the intruder can find the parked machine and
 	 * destroy it, and a spare rises from bay doors across the city. `bays` are
-	 * where one can open (spare/spare bayCandidates), `seed` the run's pick.
+	 * where one can open (spare/bays bayCandidates), `seed` the run's pick.
 	 * Absent or null: the parked machine takes nothing, as before.
 	 */
 	readonly spare?: {
