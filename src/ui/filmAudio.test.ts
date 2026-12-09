@@ -172,10 +172,11 @@ describe('createFilmAudio (#310)', () => {
 		ctx.state = 'running';
 		clock.ms = 200;
 		film.frame(false, 16);
-		expect(played()).toEqual(['sdf1_alarm']);
+		// Always twice running: the second starts the moment the first ends.
+		expect(played()).toEqual(['sdf1_alarm', 'sdf1_alarm']);
 		expect(ctx.sources[0]!.started![1]).toBeCloseTo(0.2, 9);
 		film.frame(false, 16);
-		expect(played()).toHaveLength(1);
+		expect(played()).toHaveLength(2);
 	});
 
 	it('sounds an alarm asked for before the launch press made the context, if it comes soon', async () => {
@@ -183,13 +184,31 @@ describe('createFilmAudio (#310)', () => {
 		early.film.alarm();
 		await early.attach();
 		early.film.frame(false, 16);
-		expect(early.played()).toEqual(['sdf1_alarm']);
+		expect(early.played()).toEqual(['sdf1_alarm', 'sdf1_alarm']);
 		const stale = setup({ ambience: null });
 		stale.film.alarm();
 		stale.clock.ms = 5000;
 		await stale.attach();
 		stale.film.frame(false, 16);
 		expect(stale.played()).toEqual([]);
+	});
+
+	it('plays the alarm twice back to back, the second where the first ends (#390)', async () => {
+		const { film, ctx, attach, played } = setup({ ambience: null });
+		await attach();
+		film.alarm();
+		expect(played()).toEqual(['sdf1_alarm', 'sdf1_alarm']);
+		const [first, second] = ctx.sources;
+		const end = first!.started![0]! + first!.buffer!.duration;
+		expect(second!.started![0]).toBeCloseTo(end, 6);
+	});
+
+	it('tears the breach with a big explosion and the double alarm (#390)', async () => {
+		const { film, attach, played } = setup({ ambience: null });
+		await attach();
+		film.breachTorn();
+		expect(played()[0]).toMatch(/^big_explosion/);
+		expect(played().slice(1)).toEqual(['sdf1_alarm', 'sdf1_alarm']);
 	});
 
 	it('plays a footfall from the foot’s landing, at its strength, and a landing slower', async () => {

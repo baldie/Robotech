@@ -101,6 +101,8 @@ export interface FilmControls {
 	footfall(strength: number, landing: boolean): void;
 	/** The seam for a hit that destroys (core/combat/damage 'killed'): not wired until there is one to hear. */
 	kill(): void;
+	/** The SDF-1's breach is torn open (#390, core/audio/film breachTorn): a big explosion, then the alarm twice. */
+	breachTorn(): void;
 	/** A missile bursts (#221): a small quick explosion, at most one each BURST_GAP_MS. */
 	missileBurst(): void;
 	/**
@@ -226,7 +228,19 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			return;
 		const late = Math.max(0, (now() - pendingAlarm) / 1000);
 		pendingAlarm = null;
-		if (late <= ALARM_LATE_S) playUse('alarm', { offset: late });
+		if (late <= ALARM_LATE_S) soundAlarmTwice(late);
+	}
+
+	/**
+	 * The SDF-1's alarm always sounds twice running (David, #390): the clip,
+	 * then again the moment it ends, scheduled on the context's clock so there
+	 * is no gap and no overlap. `late` joins the first play where it would be.
+	 */
+	function soundAlarmTwice(late: number) {
+		const first = playUse('alarm', { offset: late });
+		const buffer = buffers.get('sdf1_alarm');
+		if (!first || !buffer || !ctx) return;
+		playUse('alarm', { at: ctx.currentTime + Math.max(0, buffer.duration - late) });
 	}
 
 	/** Plays the use's next clip; null if it has not decoded yet (late is worse than none). */
@@ -378,6 +392,12 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		},
 		kill() {
 			playUse('kill');
+		},
+		breachTorn() {
+			playUse('breachBlast');
+			// Asked for like any alarm: a context still starting sounds it once it runs.
+			pendingAlarm = now();
+			soundPendingAlarm();
 		},
 		missileBurst() {
 			if (!ctx) return;

@@ -52,6 +52,10 @@ export interface MissionView {
 	drawOverBreach(meshes: readonly AbstractMesh[]): void;
 	/** Runs or stops the breach's smoke and sparks (#215: off inside the city). */
 	breachEffects(on: boolean): void;
+	/** Whether the breach exists yet (#390): plain hull until it is torn open. */
+	breachOpen(on: boolean): void;
+	/** The breach has just been torn open: a heavy burst of smoke. */
+	breachBurst(): void;
 	/** Hears of the star glint (#268) the frame it fires, for its sound; nothing unless `glint` is on. */
 	onGlint(listener: () => void): void;
 }
@@ -235,6 +239,8 @@ export function createMissionView(
 		doors: (closed) => breachView.doors(closed),
 		drawOverBreach: (meshes) => breachView.drawOver(meshes),
 		breachEffects: (on) => breachView.effects(on),
+		breachOpen: (on) => breachView.open(on),
+		breachBurst: () => breachView.burst(),
 		intruder: pivot,
 		lead(before, now, orientation, alpha, moving) {
 			startLoad();

@@ -87,6 +87,12 @@ export interface MissionState {
 	readonly player: Vec3 | null;
 	/** The tactical intruder's state (#192) through the chase; null when it is off. */
 	readonly tactics: Tactics | null;
+	/**
+	 * The breach has been torn open (#390): by the first damaging hit on the
+	 * intruder, or, if the player has not landed one, as it reaches its home
+	 * run. Until then the chest is plain, solid hull. Set once, never unset.
+	 */
+	readonly opened: boolean;
 }
 
 export type MissionStart = 'free-flight' | 'entry';
@@ -110,7 +116,8 @@ export function createMission(start: MissionStart = 'free-flight'): MissionState
 		breachAt: 0,
 		intruder: null,
 		player: null,
-		tactics: null
+		tactics: null,
+		opened: false
 	};
 	if (start === 'free-flight') return fresh;
 	// The route it would have flown from the spawn, walked to its end inside.
@@ -122,6 +129,7 @@ export function createMission(start: MissionStart = 'free-flight'): MissionState
 	return {
 		...fresh,
 		phase: 'entry',
+		opened: true,
 		path,
 		travelled: path.total,
 		breachAt: path.knots[route.length - 2]!,
@@ -322,7 +330,8 @@ function chaseWithTactics(
 	dtMs: number,
 	tuning: MissionTuning,
 	ai: IntruderAi,
-	foe: number
+	foe: number,
+	wounded: boolean
 ): MissionState {
 	const path = state.path!;
 	const intruder = state.intruder!;
@@ -335,7 +344,8 @@ function chaseWithTactics(
 			player,
 			remaining: state.breachAt - state.travelled,
 			wait: tuning.waitDistance,
-			foe
+			foe,
+			wounded
 		},
 		dtMs,
 		ai
@@ -351,9 +361,18 @@ function chaseWithTactics(
 		length(moved) > 1e-3 ? lookRotation(scale(moved, 1 / length(moved))) : intruder.orientation;
 	// Capped so a reversal reads as a turn, not a snap.
 	const orientation = slerp(intruder.orientation, facing, 1 - decay(dtMs, TURN_TAU), 0.1);
-	const next = { ...base, travelled, tactics, intruder: { position, orientation, visible: true } };
+	// Torn open by the hit, or by the intruder reaching its home run: the same step as the flee.
+	const opened =
+		state.opened || (ai.woundedBreak && (wounded || state.breachAt - travelled < ai.homeRun));
+	const next = {
+		...base,
+		travelled,
+		tactics,
+		opened,
+		intruder: { position, orientation, visible: true }
+	};
 	if (travelled < state.breachAt) return next;
-	return { ...next, phase: 'entry', phaseMs: 0 };
+	return { ...next, phase: 'entry', phaseMs: 0, opened: true };
 }
 
 export function stepMission(
@@ -363,10 +382,21 @@ export function stepMission(
 	tuning: MissionTuning,
 	ai: IntruderAi | null = null,
 	/** The player's shield, 0-1 (#227), for the tactical intruder: it presses a weak player. */
-	foe = 1
+	foe = 1,
+	/** The intruder has taken its first damaging hit (#390): it breaks for the breach. */
+	wounded = false
 ): MissionState {
 	const phaseMs = state.phaseMs + dtMs;
 	const base = { ...state, phaseMs, player: player.position };
+	// The hole is open before the intruder is in (#390): the player may fly in ahead of it.
+	if (
+		state.opened &&
+		(state.phase === 'contact' || state.phase === 'chase') &&
+		state.player &&
+		crossedPortal(SDF1_BREACH, state.player, player.position)
+	) {
+		return { ...base, phase: 'ended', phaseMs: 0 };
+	}
 	const stride = (tuning.intruderSpeed * dtMs) / 1000;
 	switch (state.phase) {
 		case 'free-flight': {
@@ -386,11 +416,13 @@ export function stepMission(
 		case 'contact': {
 			const path = state.path!;
 			const travelled = state.travelled + stride;
-			const next = { ...base, travelled, intruder: place(path, travelled, true) };
+			// A hit this early still tears the hole (it flees as the chase starts).
+			const opened = state.opened || (wounded && !!ai?.woundedBreak);
+			const next = { ...base, travelled, opened, intruder: place(path, travelled, true) };
 			return phaseMs < CONTACT_MS - EPSILON_MS ? next : { ...next, phase: 'chase', phaseMs: 0 };
 		}
 		case 'chase': {
-			if (ai) return chaseWithTactics(state, base, player, dtMs, tuning, ai, foe);
+			if (ai) return chaseWithTactics(state, base, player, dtMs, tuning, ai, foe, wounded);
 			const path = state.path!;
 			const gap = distance(player.position, state.intruder!.position);
 			const full = tuning.waitDistance / 2;
@@ -399,7 +431,7 @@ export function stepMission(
 			const travelled = Math.min(state.travelled + stride * pace, path.total);
 			const next = { ...base, travelled, intruder: place(path, travelled, true) };
 			if (travelled < state.breachAt) return next;
-			return { ...next, phase: 'entry', phaseMs: 0 };
+			return { ...next, phase: 'entry', phaseMs: 0, opened: true };
 		}
 		case 'entry': {
 			const path = state.path!;

@@ -64,6 +64,8 @@ export const FILM_USES = {
 	battleBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -33 },
 	/** The seam for a hit that destroys (core/combat/damage 'killed'): near, over the engine. */
 	kill: { clips: ['big_explosion', 'big_explosion2'], lufs: -19 },
+	/** The SDF-1's breach torn open (#390): the big explosion, near and heavy, over the engine. */
+	breachBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -18 },
 	/**
 	 * A missile bursting (#221): the same explosions, small and quick (played
 	 * sped up, core/audio/missile BURST_RATES), under the kill. Many land
@@ -235,6 +237,17 @@ interface AlarmView {
 export function alarmDue(before: AlarmView, after: AlarmView): boolean {
 	if (after.intro?.phase === 'deck' && before.intro?.phase !== 'deck') return true;
 	return before.arrival?.ms === 0 && (after.arrival?.ms ?? 0) > 0;
+}
+
+/**
+ * Whether the SDF-1's breach was torn open between two steps (#390): the
+ * explosion, the heavy smoke and the double alarm all start on this step.
+ */
+export function breachTorn(
+	before: { readonly mission: { readonly opened: boolean } },
+	after: { readonly mission: { readonly opened: boolean } }
+): boolean {
+	return !before.mission.opened && after.mission.opened;
 }
 
 /** Whether a transform press landed between two steps (core/guardian/mode form). */
