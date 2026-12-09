@@ -7,14 +7,14 @@ import { cityProxies, citySpawn, createCityGraze } from '../../core/city/biome';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
-import { pickCitySeed, wantsInterior } from '../../core/city/pick';
+import { pickCityHaze, pickCitySeed, wantsInterior } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
 import { shellLayout } from '../../core/city/dressing';
 import { createCity, type CityView } from './index';
 import { createCityProps } from './props';
 import type { InteriorDebug } from './interiorDebug';
-import { CITY_LOOK } from './looks';
+import { cityLook } from './looks';
 import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, type FootStage } from './footStage';
@@ -64,8 +64,9 @@ export function loadCityBiome(
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
 	const layout = macrossCity(seed);
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
-	const shell = createCity(scene, shellLayout(layout), { lowPower, look: CITY_LOOK });
-	const props = createCityProps(scene, layout, { lowPower, look: CITY_LOOK });
+	const look = cityLook(pickCityHaze(search));
+	const shell = createCity(scene, shellLayout(layout), { lowPower, look });
+	const props = createCityProps(scene, layout, { lowPower, look });
 	const view: CityView = { ...shell, meshes: [...shell.meshes, props.root] };
 	console.info(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
@@ -82,7 +83,7 @@ export function loadCityBiome(
 		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,
 		foot: {
 			world,
-			stage: (tuning) => createFootStage(scene, world, view, CITY_LOOK, tuning)
+			stage: (tuning) => createFootStage(scene, world, view, look, tuning)
 		}
 	};
 }
@@ -92,7 +93,7 @@ function interiorHandle(scene: Scene, search: string, layout: CityLayout): Inter
 	let disposed = false;
 	const ready = import('./interiorDebug').then(({ startInteriorFromSearch }) => {
 		if (disposed) return null;
-		debug = startInteriorFromSearch(scene, search, layout, CITY_LOOK);
+		debug = startInteriorFromSearch(scene, search, layout, cityLook(pickCityHaze(search)));
 		return debug;
 	});
 	return {

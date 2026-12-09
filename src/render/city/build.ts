@@ -30,6 +30,7 @@ import {
 	type RGB
 } from './geometry';
 import { BARRIER, PYLON } from '../../core/city/biome';
+import { BEACON_POST, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
 import {
 	groundAt,
 	levelsOf,
@@ -62,6 +63,16 @@ export interface CityGeometry {
 	readonly markings: Geo;
 	/** Shop signs' faces, for the lettering (index.ts maps them on the atlas). */
 	readonly signs: readonly Sign[];
+	/** The tallest towers' red warning lights (#337), blinked by beacons.ts. */
+	readonly beacons: readonly Beacon[];
+}
+
+export interface Beacon {
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	/** Where in the blink it is, 0-1. */
+	readonly phase: number;
 }
 
 const C = {
@@ -141,7 +152,13 @@ export function buildCity(
 		building(tile((b.lot.x0 + b.lot.x1) / 2, (b.lot.z0 + b.lot.z1) / 2), b, i)
 	);
 	let lamps = 0;
+	const beacons: Beacon[] = [];
 	for (const p of layout.props) {
+		if (p.kind === 'beacon') {
+			if (p.color === 1) post(tile(p.x, p.z), p);
+			beacons.push({ x: p.x, y: p.y + p.height, z: p.z, phase: p.size });
+			continue;
+		}
 		if (lowPower && LOW_POWER_SKIPS.has(p.kind)) continue;
 		// Every other street lamp on low power: they are the commonest prop.
 		if (lowPower && p.kind === 'lamp' && lamps++ % 2) continue;
@@ -157,7 +174,7 @@ export function buildCity(
 	deckLanes(layout, markings);
 	holdShell(layout, hold);
 	for (const g of [...tiles, hold, markings]) g.place = IDENTITY;
-	return { tiles, hold, markings, signs: layout.signs };
+	return { tiles, hold, markings, signs: layout.signs, beacons };
 }
 
 const LOW_POWER_SKIPS = new Set<Prop['kind']>([
@@ -166,8 +183,21 @@ const LOW_POWER_SKIPS = new Set<Prop['kind']>([
 	'vent',
 	'mast',
 	'bench',
-	'shrub'
+	'shrub',
+	// The roof's finer dressing (#337): the machinery stays, the thin things go.
+	'rail',
+	'dish',
+	'aerial',
+	'duct'
 ]);
+
+/** A warning light's own post, on a tower's corner. */
+function post(g: Geo, p: Prop) {
+	g.place = { x: p.x, y: p.y, z: p.z, yaw: 0, size: 1 };
+	const pole = face(rgb('#e6e6e2'), P.plain);
+	g.box(-0.15, 0.15, 0, BEACON_POST, -0.15, 0.15, pole, pole);
+	g.place = IDENTITY;
+}
 
 /** The street plate, the raised sidewalks round every block, parks, the median, the esplanade. */
 function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: Geo) {
@@ -234,11 +264,33 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 	}
 }
 
+/**
+ * A few finishes for a roof (#337): the old beige and pastels from the city's
+ * own palette, with seams, boards or none. `seed` is each building's golden-ratio
+ * step, so the next building lands on another finish.
+ */
+const FINISHES: readonly (readonly [string, Pattern])[] = [
+	['#cfccc4', P.roof],
+	['#aeb9c1', P.plain],
+	['#bccbb0', P.paving],
+	['#dcb9a6', P.roof],
+	['#c3d1de', P.plain],
+	['#e6dfc8', P.paving],
+	['#9fb0ac', P.roof],
+	['#cfc3d8', P.plain],
+	['#b5b0a6', P.paving]
+];
+
+function roofFinish(seed: number): FaceStyle {
+	const [color, pattern] = FINISHES[Math.floor(seed * FINISHES.length)]!;
+	return face(rgb(color), pattern, { seed });
+}
+
 function partStyle(p: Part, seed: number, top: boolean, ground: number): [FaceStyle, FaceStyle] {
 	const color = palette[p.color]!;
 	const pattern: Pattern = P[p.facade];
 	const walls = face(color, pattern, { shops: p.shops, seed, ground });
-	const roof = face(top ? C.roof : scaleRGB(color, 0.95), P.roof, { seed });
+	const roof = top ? roofFinish(seed) : face(scaleRGB(color, 0.95), P.roof, { seed });
 	return [walls, roof];
 }
 
@@ -549,6 +601,102 @@ function prop(g: Geo, p: Prop, lowPower: boolean) {
 			g.box(-0.2, 0.2, 0, 8, -0.2, 0.2, face(rgb('#e6e6e2'), P.plain));
 			g.box(-1.2, 1.2, 6.5, 6.7, -0.1, 0.1, face(rgb('#e6e6e2'), P.plain));
 			break;
+		case 'chiller': {
+			// A long low plant box with a louvred fan deck on it.
+			const d = ROOF_DIMS.chiller;
+			g.box(
+				-d.hx,
+				d.hx,
+				0,
+				1.4,
+				-d.hz,
+				d.hz,
+				face(rgb('#d3d6d6'), P.plain),
+				face(rgb('#bfc4c6'), P.plain)
+			);
+			const fan = face(rgb('#9aa3a8'), P.grille);
+			g.box(-d.hx + 0.4, d.hx - 0.4, 1.4, d.h, -d.hz + 0.3, d.hz - 0.3, fan, fan);
+			break;
+		}
+		case 'duct': {
+			// `size` x 10 m of ducting on a low trestle, one elbow rising at the end.
+			const d = ROOF_DIMS.duct;
+			const metal = face(rgb('#c9ced1'), P.plain);
+			g.box(-d.hx, d.hx, 0.6, 1.5, -d.hz, d.hz, metal, face(rgb('#dfe3e4'), P.plain));
+			const leg = face(rgb('#8f979b'), P.plain, { ink: false });
+			g.box(-0.3, 0.3, 0, 0.6, -0.2, 0.2, leg, leg, { top: false });
+			g.box(d.hx - 1, d.hx, 1.5, d.h, -d.hz, d.hz, metal, face(rgb('#dfe3e4'), P.plain));
+			break;
+		}
+		case 'housing': {
+			// A stair or lift head: a plain box, a slab roof, a dark door on its front.
+			const d = ROOF_DIMS.housing;
+			const wall = face(rgb('#e3dccb'), P.plain);
+			g.box(-d.hx, d.hx, 0, d.h - 0.3, -d.hz, d.hz, wall, wall, { top: false });
+			g.box(
+				-d.hx - 0.25,
+				d.hx + 0.25,
+				d.h - 0.3,
+				d.h,
+				-d.hz - 0.25,
+				d.hz + 0.25,
+				face(rgb('#b9b4a6'), P.plain),
+				face(rgb('#cfccc4'), P.plain)
+			);
+			g.quad(
+				[0.55, 0, d.hz + 0.03],
+				[-0.55, 0, d.hz + 0.03],
+				[-0.55, 2.1, d.hz + 0.03],
+				[0.55, 2.1, d.hz + 0.03],
+				face(rgb('#57697a'), P.plain)
+			);
+			break;
+		}
+		case 'stilt': {
+			// A water tank up on legs (two shown: the rest hide behind the tank from the air).
+			const leg = face(rgb('#8f979b'), P.plain, { ink: false });
+			for (const [x, z] of [
+				[-1.2, -1.2],
+				[1.2, 1.2]
+			] as const)
+				g.box(x - 0.16, x + 0.16, 0, 2.4, z - 0.16, z + 0.16, leg, leg, { top: false });
+			g.cylinder(
+				0,
+				0,
+				1.8,
+				1.8,
+				2.4,
+				ROOF_DIMS.stilt.h,
+				7,
+				face(rgb('#d9d2bf'), P.plain),
+				face(rgb('#c4bfb0'), P.plain)
+			);
+			break;
+		}
+		case 'dish': {
+			const pole = face(rgb('#e6e6e2'), P.plain);
+			g.box(-0.1, 0.1, 0, 1.7, -0.1, 0.1, pole, pole);
+			g.blob(0, 2.2, 0, 0.9, 0.5, face(rgb('#f1efe8'), P.plain), 0);
+			break;
+		}
+		case 'aerial': {
+			const pole = face(rgb('#e6e6e2'), P.plain);
+			g.box(-0.07, 0.07, 0, ROOF_DIMS.aerial.h, -0.07, 0.07, pole, pole);
+			g.box(-0.8, 0.8, 5.2, 5.3, -0.05, 0.05, pole, pole);
+			g.box(-0.55, 0.55, 6.1, 6.2, -0.05, 0.05, pole, pole);
+			break;
+		}
+		case 'rail': {
+			// Sized in metres: undo the prop scale. A barred band, seen from both sides, and a top rail.
+			const l = p.size / 2;
+			g.place = { ...g.place, size: 1 };
+			const bars = face(rgb('#e6e6e2'), P.grille, { ink: false });
+			g.quad([-l, 0, 0], [l, 0, 0], [l, RAIL_HEIGHT, 0], [-l, RAIL_HEIGHT, 0], bars);
+			g.quad([l, 0, 0], [-l, 0, 0], [-l, RAIL_HEIGHT, 0], [l, RAIL_HEIGHT, 0], bars);
+			const bar = face(rgb('#e6e6e2'), P.plain);
+			g.box(-l, l, RAIL_HEIGHT - 0.08, RAIL_HEIGHT, -0.06, 0.06, bar, bar, { top: true });
+			break;
+		}
 		case 'skylight': {
 			// Sized in metres already: undo the prop scale.
 			const s = p.size / 2;

@@ -27,6 +27,7 @@ import {
 import { levelsOf, trainAt } from '../../core/city/levels';
 import { WORLD_GROUP } from '../groups';
 import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
+import { createBeacons } from './beacons';
 import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
 import { Geo, rgb } from './geometry';
 import { CITY_FRAGMENT, CITY_VERTEX, GLASS_FRAGMENT, SIGN_FRAGMENT, SIMPLE_VERTEX } from './shader';
@@ -187,6 +188,8 @@ export function createCity(
 	meshes.push(windowGlass(scene, layout, look));
 	const signs = signMesh(scene, geometry.signs, look);
 	if (signs) meshes.push(signs);
+	const beacons = createBeacons(scene, geometry.beacons);
+	if (beacons) meshes.push(beacons.mesh);
 
 	daylight.includedOnlyMeshes = [...lit, ...meshes];
 	const signMaterial = (signs?.material as ShaderMaterial | undefined) ?? null;
@@ -197,11 +200,12 @@ export function createCity(
 	const rest = line?.stations[0] ? (line.stations[0].x0 + line.stations[0].x1) / 2 : 0;
 	let seconds = 0;
 	scene.onBeforeRenderObservable.add(() => {
+		seconds += Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
 		if (line) {
-			seconds += Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
 			material.setFloat('tram', trainAt(line, seconds) - rest);
 			holed?.setFloat('tram', trainAt(line, seconds) - rest);
 		}
+		beacons?.setTime(seconds);
 		const camera = scene.activeCamera;
 		if (!camera) return;
 		eye.copyFrom(camera.globalPosition);
@@ -209,6 +213,7 @@ export function createCity(
 		holed?.setVector3('eye', eye);
 		paint.setVector3('eye', eye);
 		signMaterial?.setVector3('eye', eye);
+		beacons?.setEye(eye);
 	});
 
 	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);

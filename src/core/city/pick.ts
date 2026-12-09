@@ -33,6 +33,15 @@ export function pickCitySeed(search: string, fallback: () => number): number {
 }
 
 /**
+ * Deeper distance haze in the city (#335). Options > Experimental > City haze
+ * is the way in; `?cityhaze=on` is its debug word (capture, tests).
+ */
+export function pickCityHaze(search: string): boolean {
+	const raw = new URLSearchParams(search).get('cityhaze')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * Does the URL ask to look inside a building (#217)? `?interior=<building>` or
  * `?at=inside`. Cheap on purpose: the interior code is its own chunk, fetched
  * only when this says yes (render/city/biome.ts). Debug aliases; the Options
@@ -41,6 +50,16 @@ export function pickCitySeed(search: string, fallback: () => number): number {
 export function wantsInterior(search: string): boolean {
 	const params = new URLSearchParams(search);
 	return !!params.get('interior')?.trim() || params.get('at')?.trim().toLowerCase() === 'inside';
+}
+
+/**
+ * Office interiors (#317): the buildings furnished from David's office pack
+ * instead of the living-room pieces. Options > Experimental > Office interiors
+ * is the way in; `?office=on` is its debug word (capture, tests).
+ */
+export function pickOffices(search: string): boolean {
+	const raw = new URLSearchParams(search).get('office')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
 }
 
 /**

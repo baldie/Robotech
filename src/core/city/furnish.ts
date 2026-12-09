@@ -24,7 +24,7 @@ const FURNISHINGS: Readonly<Record<Plan, readonly (readonly [ItemRef | 'boxes', 
 		['furniture/lamp', 1]
 	],
 	shops: [
-		['boxes', 5],
+		['boxes', 2],
 		['vending/vending', 2],
 		['furniture/cabinet', 2],
 		['furniture/sideboard', 1],
@@ -54,10 +54,19 @@ const FURNISHINGS: Readonly<Record<Plan, readonly (readonly [ItemRef | 'boxes', 
 		['boxes', 1]
 	],
 	hall: [
-		['boxes', 5],
-		['vending/vending', 1]
+		['vending/vending', 2],
+		['furniture/plant', 2],
+		['street/bin', 1],
+		['boxes', 1]
 	]
 };
+
+/**
+ * Box spots a floor may take, however big (David, 2026-12-09: halls read as
+ * stockrooms with seven to seventeen boxes each). Each spot is one box,
+ * sometimes with one on top.
+ */
+export const MAX_BOX_SPOTS = 2;
 
 const CARTONS: readonly ItemRef[] = ['boxes/open', 'boxes/carton', 'boxes/crate', 'boxes/tote'];
 /** Metres between tries along a wall, and the chance each one places something. */
@@ -129,6 +138,7 @@ function crosses(a: XZ, b: XZ, c: XZ, u: XZ, n: XZ, hw: number, hd: number): boo
 export function furnishFloor(inside: Interior, floor: Floor, rnd: () => number): Placement[] {
 	const out: Placement[] = [];
 	const taken: { c: XZ; r: number }[] = [];
+	let boxSpots = 0;
 	// Every wall as a thick centre line: the outer walls' line is their outside face.
 	const walls: Wall[] = [
 		...floor.perimeter.map((w) => {
@@ -217,12 +227,14 @@ export function furnishFloor(inside: Interior, floor: Floor, rnd: () => number):
 			const choice = choose();
 			// The occasional box, not a stockroom (#331): most spots that would take one stay bare.
 			if (choice === 'boxes' && rnd() >= BOX_DENSITY) continue;
+			if (choice === 'boxes' && boxSpots >= MAX_BOX_SPOTS) continue;
 			const item = choice === 'boxes' ? CARTONS[Math.floor(rnd() * CARTONS.length)]! : choice;
 			const [w, h, dep] = itemSize(item);
 			const off = f.wall.thickness / 2 + BACK_GAP + dep / 2;
 			const c: XZ = [f.a[0] + u[0] * s + f.n[0] * off, f.a[1] + u[1] * s + f.n[1] * off];
 			if (!fits(c, u, f.n, w, dep, f.wall)) continue;
 			place(item, c, f.n, floor.y, w, dep);
+			if (choice === 'boxes') boxSpots++;
 			if (choice === 'boxes' && rnd() < 0.3) {
 				// A carton on top, turned a little.
 				const top = rnd() < 0.5 ? 'boxes/cube' : 'boxes/tote';

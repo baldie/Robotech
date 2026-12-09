@@ -14,10 +14,15 @@ import type { CityLook } from './looks';
 import { SIMPLE_VERTEX } from './shader';
 import { furnishInterior } from '../../core/city/furnish';
 import { furnishView } from './furnishView';
+import { officeView } from './officeView';
 
 export interface InteriorMeshes {
 	readonly meshes: readonly Mesh[];
 	readonly stats: { readonly triangles: number; readonly meshes: number };
+	/** The furniture drawn this frame. */
+	furnitureStats(): { drawCalls: number; triangles: number };
+	/** In once its kits are loaded (or failed to). */
+	readonly furnished: Promise<void>;
 	dispose(): void;
 }
 
@@ -39,9 +44,12 @@ export function createInteriorView(
 	inside: Interior,
 	building: Building,
 	look: CityLook,
-	{ leaves = true }: { leaves?: boolean } = {}
+	options: { readonly offices?: boolean; readonly leaves?: boolean } = {}
 ): InteriorMeshes {
-	const geometry = buildInterior(inside, building, { palette: look.palette, leaves });
+	const geometry = buildInterior(inside, building, {
+		palette: look.palette,
+		leaves: options.leaves ?? true
+	});
 	const material = cityMaterial(scene, `Interior ${inside.id}`, look);
 	const solid = toMesh(geometry.solid, `Interior ${inside.id}`, scene);
 	solid.material = material;
@@ -70,12 +78,17 @@ export function createInteriorView(
 		eye.copyFrom(camera.globalPosition);
 		material.setVector3('eye', eye);
 	});
-	// Its furniture, boxes and vending machines (#318), when the kits are in.
-	const furniture = furnishView(scene, furnishInterior(inside), look);
+	// Its furniture: offices from the office pack (#317, Options > Experimental >
+	// Office interiors), or the living-room pieces, boxes and vending machines
+	// (#318), when the kits are in.
+	const office = options.offices ? officeView(scene, inside, look) : null;
+	const furniture = office ?? furnishView(scene, furnishInterior(inside), look);
 	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
 	return {
 		meshes,
 		stats: { triangles, meshes: meshes.length },
+		furnitureStats: () => office?.stats() ?? { drawCalls: 0, triangles: 0 },
+		furnished: furniture.ready,
 		dispose() {
 			scene.onBeforeRenderObservable.remove(follow);
 			furniture.dispose();

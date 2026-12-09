@@ -59,3 +59,8 @@ tools/visual/baselines/*
 # not redistribution of the raw asset, and this repo is public. Only the baked
 # output in public/assets/ is committed. See assets/private.md.
 assets/private/
+
+# The office pack (#317), "3D Props - Office Interiors" by LAYERLAB, is under
+# the Standard Unity Asset Store EULA: never commit its raw files. David's copy
+# lives here; the bake reads a copy in assets/private/. See assets/private.md.
+assets/models/office/

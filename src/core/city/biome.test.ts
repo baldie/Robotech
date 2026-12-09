@@ -59,6 +59,18 @@ describe('citySpawn', () => {
 		expect(near).toBe(true);
 	});
 
+	it('has a capture pose over the roofs, in the open air over the boulevard (#337)', () => {
+		const p = citySpawn(city, '?at=roofline').position;
+		const boulevard = city.streets.find((s) => s.median > 0)!;
+		expect(Math.abs(p.z - boulevard.at)).toBeLessThan(boulevard.width / 2);
+		expect(city.buildings.some((b) => b.parts.some((q) => q.y1 > p.y))).toBe(true);
+		expect(
+			city.buildings.some((b) =>
+				b.parts.some((q) => p.x > q.x0 && p.x < q.x1 && p.z > q.z0 && p.z < q.z1 && q.y1 > p.y)
+			)
+		).toBe(false);
+	});
+
 	it('has debug poses down in the street and by the window wall', () => {
 		const street = citySpawn(city, '?at=street').position;
 		expect(street.y).toBeLessThan(25);

@@ -1,5 +1,6 @@
 import { seeded } from '../breach/random';
 import type { Levels } from './levels';
+import { roofDressing, type RoofMemory } from './roofs';
 
 /**
  * Macross City inside the SDF-1 (#216): the shell the interior biome stands
@@ -135,7 +136,18 @@ export type PropKind =
 	| 'sedan'
 	| 'van'
 	/** A roof dome on its drum; `size` is its radius in metres. */
-	| 'dome';
+	| 'dome'
+	/** Roof machinery (#337, roofs.ts). `duct`: `size` x 10 m long. */
+	| 'chiller'
+	| 'duct'
+	| 'housing'
+	| 'stilt'
+	| 'dish'
+	| 'aerial'
+	/** A railing along a roof edge: `size` is its length in metres. */
+	| 'rail'
+	/** A red warning light, `height` above `y`; `size` is its blink phase 0-1, `color` 0 on a mast, 1 on its own post. */
+	| 'beacon';
 
 export interface Prop {
 	readonly kind: PropKind;
@@ -517,7 +529,16 @@ function building(rnd: Rnd, lot: Rect, onStreet: boolean, corner = false): Build
 	return { lot, archetype, roof, parts, parapet: rimmed && rnd() < 0.55 };
 }
 
-function roofProps(rnd: Rnd, b: Building, props: Prop[]) {
+/**
+ * Spends the draws the roofs' old dressing took from the layout's stream
+ * (#337), and keeps nothing: the roofs are dressed by roofs.ts from their own
+ * generator now, but every street, sign, bridge and car after a roof was laid
+ * out from what this left in the stream, and the tuned seeds (and the
+ * street-level baselines) depend on them staying where they were. Retire it
+ * with the next deliberate reshuffle of the city.
+ */
+function spendRoofDraws(rnd: Rnd, b: Building) {
+	const props: Prop[] = [];
 	const top = b.parts.at(-1)!;
 	if (top.shape === 'wedge') return;
 	const y = top.y1;
@@ -705,6 +726,7 @@ export function cityLayout(seed: number): CityLayout {
 	const props: Prop[] = [];
 	const signs: Sign[] = [];
 	const awnings: Awning[] = [];
+	const roofMemory: RoofMemory = [];
 	for (let i = 0; i + 1 < xLines.length; i++) {
 		for (let j = 0; j + 1 < zLines.length; j++) {
 			const block: Rect = {
@@ -768,7 +790,10 @@ export function cityLayout(seed: number): CityLayout {
 						(z0 <= ground.z0 + 0.01 || z1 >= ground.z1 - 0.01);
 					const b = building(rnd, lot, true, corner);
 					buildings.push(b);
-					roofProps(rnd, b, props);
+					spendRoofDraws(rnd, b);
+					props.push(
+						...roofDressing(seed, buildings.length - 1, b, MAX_TOP, roofMemory, PALETTE.length)
+					);
 					if (b.parts[0]!.shops) shopSigns(rnd, b, ground, signs, awnings);
 					if (rnd() < 0.12) roofSign(rnd, b, ground, signs);
 				}

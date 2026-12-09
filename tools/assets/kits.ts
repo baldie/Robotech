@@ -31,8 +31,19 @@ export interface MaterialStyle {
 export interface KitItem {
 	/** The name the game instances it by. */
 	readonly id: string;
-	/** The pack's mesh nodes that make it, by exact name. */
-	readonly nodes: readonly string[];
+	/**
+	 * The pack's mesh nodes that make it, by exact name. In a pack of one file
+	 * per prop (`file`), the file's own node names; left out, every mesh in it.
+	 */
+	readonly nodes?: readonly string[];
+	/** For a pack of one file per prop (a `source` ending in '/'): its file, under the source. */
+	readonly file?: string;
+	/**
+	 * Where its origin goes. 'centre' (the default): the middle of its footprint,
+	 * on the floor. 'pack': where the pack put it, so parts cut from one prop (a
+	 * drawer and its pedestal) and the pack's own layouts keep their offsets.
+	 */
+	readonly origin?: 'centre' | 'pack';
 	/**
 	 * Its size in metres. `length`: its longest horizontal side; `height`: its
 	 * height. Omitted, the kit's `scale` applies.
@@ -58,10 +69,23 @@ export interface KitItem {
 
 export interface KitConfig {
 	readonly id: KitId;
-	/** The pack's glTF, relative to the repo root. */
+	/**
+	 * The pack's glTF, relative to the repo root; or, ending in '/', its folder of
+	 * one glb per prop (each item names its `file`).
+	 */
 	readonly source: string;
-	/** Sketchfab Standard: source never committed (see the header). */
+	/** Its licence forbids redistributing the source: never committed (see the header). */
 	readonly private: boolean;
+	/**
+	 * The credit shipped beside the kit as license.txt, for a pack that has no
+	 * licence file of its own (an Asset Store pack). Without it the source's own
+	 * license.txt is copied verbatim.
+	 */
+	readonly licence?: string;
+	/** Every texture stored losslessly, not just palettes (a palette sheet with painted decals). */
+	readonly lossless?: boolean;
+	/** The default `origin` of its items. */
+	readonly origin?: 'centre' | 'pack';
 	/** Metres per source unit for items with no length or height of their own. */
 	readonly scale: number;
 	readonly items: readonly KitItem[];
@@ -104,6 +128,46 @@ const withStandIns = (
 
 const range = (prefix: string, ids: readonly (string | number)[], suffix: string) =>
 	ids.map((i) => `${prefix}${i}${suffix}`);
+
+/** Office items, one prop file each: id to its file's name under Prop/. */
+const officeProps = (props: Readonly<Record<string, string>>): KitItem[] =>
+	Object.entries(props).map(([id, name]) => ({ id, file: `Prop/${name}.glb` }));
+
+/** The storey's floor to ceiling in the city (core/city/interior: 4 m less the slab). */
+export const OFFICE_WALL_HEIGHT = 3.7;
+
+/** Wall panel families: `<family>-1`, `-2` and `-4`, a quarter, half and whole panel wide. */
+const officeWalls = (families: Readonly<Record<string, readonly [string, string, string]>>) =>
+	Object.entries(families).flatMap(([id, [whole, half, quarter]]) =>
+		(
+			[
+				[whole, 4],
+				[half, 2],
+				[quarter, 1]
+			] as const
+		).map(([name, n]) => ({
+			id: `${id}-${n}`,
+			file: `Wall/${name}.glb`,
+			height: OFFICE_WALL_HEIGHT,
+			origin: 'centre' as const
+		}))
+	);
+
+/**
+ * The office pack ships no licence file: this is its credit, shipped beside the
+ * kit. The Standard Unity Asset Store EULA allows the assets in a built product
+ * but not redistributing them as assets, so the raw files are never committed
+ * (assets/private.md). Committing the baked kit is David's call (2026-12-09, #317: option A).
+ */
+const OFFICE_LICENCE = `Model Information:
+* title:	3D Props - Office Interiors
+* source:	https://assetstore.unity.com/packages/3d/props/interior/3d-props-office-interiors-99853
+* author:	LAYERLAB
+
+Model License:
+* license type:	Standard Unity Asset Store EULA (https://unity.com/legal/as-terms)
+* requirements:	Use in a built product; the raw asset files are not redistributed. This is a modified, game-ready derivative.
+`;
 
 export const KITS: readonly KitConfig[] = [
 	// Traffic (#318): parked and moving cars. Real car lengths.
@@ -383,5 +447,94 @@ export const KITS: readonly KitConfig[] = [
 		atlas: true,
 		...SOFT,
 		materials: { Cozy_Living_Room_E: { lit: true } }
+	},
+	// The offices inside Macross City's buildings (#317): LAYERLAB's "3D Props -
+	// Office Interiors", one glb per prop as David exported them from Unity.
+	// Modelled in metres at a person's scale (a desk top at 0.76 m), so no
+	// rescale. Every item keeps the pack's pivot, so a desk's pedestal and its
+	// open drawer, and the offsets read off the pack's Group layouts
+	// (core/city/office.ts), line up. All one palette sheet with painted decals
+	// (keyboards, papers, charts): kept at full size and lossless, the drawing's
+	// colours as the pack has them, with the city's light pastel nudge.
+	{
+		id: 'office',
+		source: 'assets/private/office_interiors/',
+		private: true,
+		licence: OFFICE_LICENCE,
+		scale: 1,
+		origin: 'pack',
+		items: [
+			...officeProps({
+				desk: 'desk2',
+				'desk-wide': 'desk5 (6)',
+				reception: 'information desk',
+				chair: 'chair1',
+				'chair-blue': 'chair2',
+				'chair-red': 'chair3',
+				'chair-plain': 'chair4',
+				'chair-stack': 'chair5',
+				'cabinet-low': 'cabinet1',
+				'cabinet-mid': 'cabinet2',
+				'cabinet-tall': 'cabinet3',
+				bookshelf: 'bookshelf',
+				copier: 'photocopier',
+				cooler: 'water purifier',
+				plant: 'flower3',
+				flower: 'flower1',
+				whiteboard: 'whiteboard',
+				board: 'board2',
+				canvas: 'canvas',
+				frame: 'frame',
+				clock: 'clock',
+				armchair: 'sofa1',
+				'armchair-wide': 'sofa2',
+				'armchair-blue': 'sofa3',
+				'armchair-green': 'sofa4',
+				'table-low': 'table1',
+				'table-high': 'table2',
+				'table-square': 'table3',
+				'table-long': 'table4',
+				counter: 'sink',
+				coffee: 'coffee machine',
+				microwave: 'microwave range',
+				bin: 'trashcan',
+				carton: 'box1',
+				'carton-small': 'box2',
+				rug: 'rug1',
+				'rug-wide': 'rug2',
+				monitor: 'monitor',
+				keyboard: 'keyboard',
+				mouse: 'mouse',
+				cup: 'cup1',
+				mug: 'cup2',
+				takeaway: 'takeout coffee ',
+				paper: 'paper',
+				laptop: 'notebook',
+				notebook: 'notebook1',
+				books: 'books',
+				'books-stack': 'books2',
+				files: 'file books',
+				file: 'file book1',
+				phone: 'telephone',
+				calculator: 'calculator',
+				pad: 'desk pad',
+				'desk-stand': 'desk stand',
+				speaker: 'speaker',
+				crumple: 'trash'
+			}),
+			// The pedestal under a desk, and its top drawer on its own to pull open.
+			{ id: 'pedestal', file: 'Prop/drawer.glb', nodes: ['drawer 1', 'drawer02'] },
+			{ id: 'pedestal-drawer', file: 'Prop/drawer.glb', nodes: ['drawer01'] },
+			// Wall finishes (#317): the pack's plain panels, three widths a family,
+			// cut to the city's storey (3.7 m floor to ceiling, the pack's 4.32).
+			...officeWalls({
+				'wall-a': ['04_wall', '03_wall', '00_wall'],
+				'wall-b': ['12_wall', '11_wall', '18_wall'],
+				'wall-c': ['22_wall', '24_wall', '26_wall']
+			})
+		],
+		maxTextureSize: 1024,
+		lossless: true,
+		...SOFT
 	}
 ];
