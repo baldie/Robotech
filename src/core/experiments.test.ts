@@ -172,6 +172,15 @@ describe('stored experiments', () => {
 		expect(loadExperiments(memory(old), EXPERIMENTS)).toEqual({});
 		expect(experimentSearch('?biome=city', { foot: 'on' }, EXPERIMENTS)).toBe('?biome=city');
 	});
+	it('drops a car alarm sound stored from the #430 card: the toggle is on or off now (#470)', () => {
+		const old = JSON.stringify({ caralarm: 'whoop', biome: 'city' });
+		expect(loadExperiments(memory(old), EXPERIMENTS)).toEqual({});
+		for (const word of ['twotone', 'horn'])
+			expect(loadExperiments(memory(JSON.stringify({ caralarm: word })), EXPERIMENTS)).toEqual({});
+		expect(loadExperiments(memory(JSON.stringify({ caralarm: 'on' })), EXPERIMENTS)).toEqual({
+			caralarm: 'on'
+		});
+	});
 	it('reads a corrupt, blocked or missing store as empty, and never throws', () => {
 		expect(loadExperiments(memory('{nope'), registry)).toEqual({});
 		expect(loadExperiments(memory('"city"'), registry)).toEqual({});

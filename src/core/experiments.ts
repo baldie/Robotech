@@ -156,20 +156,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Fuel that burns only in Fighter, counted missiles and a gun pod that recharges, as tick bars in the city',
 		issue: 442
 	}),
-	// `?caralarm=whoop|twotone|horn` (core/audio/carAlarm pickCarAlarm, ui/carAlarmAudio):
-	// a dented car's alarm, and the #430 card's three placeholder sounds.
-	choice({
+	// `?caralarm=on` (core/audio/carAlarm pickCarAlarm, ui/carAlarmAudio): a dented
+	// car's alarm, David's own recordings (his verdict D on #470).
+	toggle({
 		param: 'caralarm',
+		on: 'on',
 		label: 'Car alarms',
 		about:
-			'Dent a car in Macross City and its alarm goes off for 8 s; hit it again to finish it. Pick its sound',
-		issue: 430,
-		options: [
-			{ value: 'off', label: 'Off' },
-			{ value: 'whoop', label: 'A: Whoop' },
-			{ value: 'twotone', label: 'B: Two-tone' },
-			{ value: 'horn', label: 'C: Horn' }
-		]
+			'Dent a car in Macross City and its alarm goes off for 8 s; hit it again to choke it off',
+		issue: 430
 	}),
 	// `?billboard=on` (core/city/pick pickBillboard, core/city/billboard, render/city/billboardView).
 	toggle({

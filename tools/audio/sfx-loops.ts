@@ -9,6 +9,7 @@ import { STEP_CLIP_NAMES } from '../../src/core/audio/steps';
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
 import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
 import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
+import { ALARM_CLIP_NAMES, type AlarmClip } from '../../src/core/audio/carAlarm';
 import { compress, crossfadeLoop, grainLoop, mono, type Pcm } from './loops';
 
 /** Seconds of guard band either side of each loop; see withGuards. */
@@ -86,8 +87,48 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 			const bed = mono(pcm);
 			return crossfadeLoop(bed, blockAlignedFade(bed.channels[0]!.length, 2 * pcm.rate));
 		}
-	}
+	},
+	// David's two car alarms (#430, his verdict D on #470), his own files:
+	// 2.25 s each, the alarm already going at the first sample and still going
+	// at the last, 48 kHz stereo near full scale. See ALARM_LOOPS.
+	...ALARM_CLIP_NAMES.map((name): SfxLoop => ({
+		name,
+		master: `${name}.wav`,
+		gainDb: -CITY_HEADROOM_DB,
+		make: (pcm) => alarmLoop(pcm, ALARM_LOOPS[name])
+	}))
 ];
+
+/**
+ * Where each car alarm loops (#430). Neither file is a seamless loop as
+ * supplied: each is a steady warble (alarm 1 about every 0.27 s, alarm 2 a
+ * rising chirp about every 0.205 s), so the loop is a whole number of those
+ * cycles, `blocks` codec blocks long (1.899 s, seven of alarm 1's; 1.835 s,
+ * nine of alarm 2's), the lengths at which the sound's spectrum best matches
+ * itself, measured frame by frame. The file runs `fade` past that, and the
+ * overhang is crossfaded into the start: short, as the waveform repeats only
+ * loosely and a long fade of two cycles out of step would phase.
+ */
+export const ALARM_LOOPS: Readonly<Record<AlarmClip, { blocks: number; fadeS: number }>> = {
+	car_alarm_1: { blocks: 89, fadeS: 0.06 },
+	car_alarm_2: { blocks: 86, fadeS: 0.06 }
+};
+
+/**
+ * One car alarm's loop: folded to mono (a car is a point, panned in the game;
+ * half the decoded memory), cut to `blocks` codec blocks plus the fade, the
+ * fade crossfaded into the start. The loop is whole codec blocks, as
+ * blockAlignedFade's, so both codecs code the seam alike.
+ */
+export function alarmLoop(pcm: Pcm, { blocks, fadeS }: { blocks: number; fadeS: number }): Pcm {
+	const one = mono(pcm);
+	const fade = Math.round(fadeS * pcm.rate);
+	const length = blocks * CODEC_BLOCK;
+	const x = one.channels[0]!;
+	if (length + fade > x.length)
+		throw new Error(`alarm loop ${length}+${fade} past ${x.length} frames`);
+	return crossfadeLoop({ rate: pcm.rate, channels: [x.slice(0, length + fade)] }, fade);
+}
 
 /** How the battle recording is levelled before it loops (#228). Taste call (taste:audio). */
 export const AMBIENCE_COMPRESSION = {
