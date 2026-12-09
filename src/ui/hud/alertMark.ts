@@ -7,19 +7,21 @@
  * Kept apart from the HUD's bars and markers: its own element, its own rules.
  * The look is in src/ui/theme.css; two to choose between for the card
  * (taste:ui), in Options > Experimental > Alert marks:
- * - plain (A, the guess): the glyph alone, ink-outlined, amber ? and red !;
- * - badge (B): the glyph in an inked, rounded tag with a point, like a speech bubble.
+ * - badge (A, the guess): the glyph in an inked tag with a point, like a
+ *   speech bubble: it reads at range on any facade;
+ * - plain (B): the glyph alone, ink-outlined, amber ? and red !; the ! thins
+ *   out at range.
  */
 import type { Awareness } from '../../core/guide/alert';
 import type { Projected } from './targetMarker';
 
 export type AlertLook = 'plain' | 'badge';
 
-/** `?alertmark=badge` (Options > Experimental, #449); plain otherwise. */
+/** `?alertmark=plain` (Options > Experimental, #449); the tag otherwise. */
 export function pickAlertLook(search: string): AlertLook {
-	return new URLSearchParams(search).get('alertmark')?.trim().toLowerCase() === 'badge'
-		? 'badge'
-		: 'plain';
+	return new URLSearchParams(search).get('alertmark')?.trim().toLowerCase() === 'plain'
+		? 'plain'
+		: 'badge';
 }
 
 /** How long the ! stays up once it has spotted you, ms: then the charge speaks for itself. */

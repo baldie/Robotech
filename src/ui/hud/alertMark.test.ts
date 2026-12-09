@@ -10,8 +10,8 @@ describe('the ? and ! over a Zentraedi (#449)', () => {
 		expect(alertGlyph('spotted', SPOTTED_SHOW_MS + 1)).toBeNull();
 	});
 
-	it('is plain unless the Options choice says tag', () => {
-		expect(pickAlertLook('')).toBe('plain');
-		expect(pickAlertLook('?alertmark=badge')).toBe('badge');
+	it('is the tag unless the Options choice says plain', () => {
+		expect(pickAlertLook('')).toBe('badge');
+		expect(pickAlertLook('?alertmark=plain')).toBe('plain');
 	});
 });

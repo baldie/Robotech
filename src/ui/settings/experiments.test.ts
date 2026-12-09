@@ -82,7 +82,7 @@ describe('the Experimental section as it ships (#302)', () => {
 			else if (row.label === 'Spotted sting')
 				expect(row).toMatchObject({ state: 'A: Drop', checked: null });
 			else if (row.label === 'Alert marks')
-				expect(row).toMatchObject({ state: 'A: Plain', checked: null });
+				expect(row).toMatchObject({ state: 'A: Tag', checked: null });
 			else expect(row).toMatchObject({ state: 'Off', checked: false });
 		}
 	});

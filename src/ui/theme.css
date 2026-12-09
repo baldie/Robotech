@@ -350,9 +350,9 @@ nav button:focus-visible::before,
 }
 
 /* The ? and ! over a Zentraedi (#449): symbols, not words (#187). Amber ? while
-   it searches, red-pink ! when it has you, both ink-outlined. Plain (A): the
-   glyph alone. Badge (B): the glyph on an inked tag with a point. Pops in on
-   twos. A taste:ui card. */
+   it searches, red-pink ! when it has you, both ink-outlined. Tag (A, the
+   guess, .badge): the glyph on an inked tag with a point. Plain (B): the glyph
+   alone. Pops in on twos. A taste:ui card. */
 #alert-mark {
 	font-family: var(--ui-font);
 	font-weight: 800;
