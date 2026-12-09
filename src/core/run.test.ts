@@ -281,6 +281,17 @@ describe('hull collision', () => {
 		expect(used).toEqual(['open']);
 	});
 
+	it('opens the notch the step the breach is torn open, before the intruder is in (#390)', () => {
+		const { used, r } = recording();
+		const { input } = player();
+		const chase = { ...createMission(), opened: false };
+		stepRun({ ...createRun(r, 'title'), mission: chase }, input, r);
+		expect(used).toEqual(['sealed']);
+		used.length = 0;
+		stepRun({ ...createRun(r, 'title'), mission: { ...chase, opened: true } }, input, r);
+		expect(used).toEqual(['open']);
+	});
+
 	it('hands back the contact a step made, for the shake and sparks', () => {
 		const contact: Contact = {
 			point: SPAWN_POSITION,

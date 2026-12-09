@@ -6,6 +6,7 @@ import { SDF1_BREACH, SDF1_HULL, crossedPortal } from './breach';
 import {
 	CONTACT_MS,
 	createMission,
+	dashRoute,
 	defaultMissionTuning,
 	endingVisual,
 	intruderRoute,
@@ -58,7 +59,9 @@ function chaseToTheEnd(
 	start: MissionState,
 	ai: IntruderAi | null = null,
 	aim: (i: number, toward: Quat) => Quat = () => level,
-	foe = 1
+	foe = 1,
+	/** The step at which the first damaging hit lands (#390). */
+	woundedAt = Infinity
 ): { states: MissionState[]; final: MissionState } {
 	let state = start;
 	let pose = spawn;
@@ -91,7 +94,7 @@ function chaseToTheEnd(
 				orientation: level
 			};
 		}
-		state = stepMission(state, pose, STEP_MS, tuning, ai, foe);
+		state = stepMission(state, pose, STEP_MS, tuning, ai, foe, i >= woundedAt);
 		states.push(state);
 	}
 	return { states, final: state };
@@ -436,5 +439,195 @@ describe('the tactical intruder (#192)', () => {
 			return engaged.filter((s) => s.tactics!.brain.action === 'attack').length / engaged.length;
 		};
 		expect(attacking(0.1)).toBeGreaterThan(attacking(1) + 0.3);
+	});
+});
+
+describe('a wounded intruder breaks for the breach (#390)', () => {
+	const ai = defaultIntruderAi;
+	const fickle = (i: number, toward: Quat) => (Math.floor(i / 300) % 2 === 0 ? toward : level);
+	const norm = (v: Vec3) => Math.hypot(v.x, v.y, v.z);
+	const baseline = chaseToTheEnd(createMission(), ai, fickle);
+	/** The chase step where it is furthest off its route, mid-flank: the worst place to be hit. */
+	const offs = baseline.states.map((s) =>
+		s.phase === 'chase' && s.tactics ? norm(s.tactics.offset) : 0
+	);
+	const flanking = offs.indexOf(Math.max(...offs));
+
+	it('has a mid-flank step to be hit on', () => {
+		expect(offs[flanking]).toBeGreaterThan(100);
+	});
+
+	it('changes nothing before the hit', () => {
+		const hit = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
+		expect(hit.states.slice(0, flanking)).toEqual(baseline.states.slice(0, flanking));
+		expect(hit.states[flanking]).not.toEqual(baseline.states[flanking]);
+	});
+
+	it('flees on the very step of the hit, at the retreat pace or faster', () => {
+		const hit = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
+		const at = hit.states[flanking]!;
+		expect(at.tactics!.brain.mode).toBe('flee');
+		expect(at.tactics!.brain.action).toBe('retreat');
+		const stride = (defaultMissionTuning.intruderSpeed * STEP_MS) / 1000;
+		const moved = at.travelled;
+		expect(moved).toBeGreaterThanOrEqual(stride * ai.pace.retreat - 1e-9);
+	});
+
+	it('collapses its offset smoothly onto the route and never enters the hull', () => {
+		const hit = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
+		const top = ai.lateralSpeed * ai.woundedLateral;
+		for (let i = flanking + 1; i < hit.states.length; i++) {
+			const a = hit.states[i - 1]!;
+			const b = hit.states[i]!;
+			if (b.phase !== 'chase' || !a.tactics || !b.tactics) continue;
+			const d = norm({
+				x: b.tactics.offset.x - a.tactics.offset.x,
+				y: b.tactics.offset.y - a.tactics.offset.y,
+				z: b.tactics.offset.z - a.tactics.offset.z
+			});
+			// No snap: the offset never moves faster than the lateral speed allows.
+			expect(d).toBeLessThanOrEqual((top * STEP_MS) / 1000 + 1e-6);
+			// Wherever it is, it keeps clear of the hull until it is on its run-in.
+			if (b.breachAt - b.travelled > ai.homeRun) expect(inside(b.intruder!.position)).toBe(false);
+		}
+		const last = [...hit.states].reverse().find((s) => s.phase === 'chase')!;
+		expect(norm(last.tactics!.offset)).toBeLessThan(1);
+	});
+
+	it('still crosses the breach portal and the mission reaches entry', () => {
+		const hit = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
+		expect(hit.final.phase).toBe('ended');
+		const entered = hit.states.findIndex((s) => s.phase === 'entry');
+		expect(entered).toBeGreaterThan(flanking);
+		expect(distance(hit.states[entered]!.intruder!.position, SDF1_BREACH.center)).toBeLessThan(10);
+		// And sooner than the duel would have got there.
+		expect(entered).toBeLessThan(baseline.states.findIndex((s) => s.phase === 'entry'));
+	});
+
+	it('runs for home even when the player has lost it', () => {
+		const far = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
+		expect(
+			far.states
+				.slice(flanking)
+				.filter((s) => s.phase === 'chase')
+				.every((s) => s.tactics!.brain.mode === 'flee')
+		).toBe(true);
+	});
+
+	it('is as it was with the kill switch (?wounded=off)', () => {
+		const off = { ...ai, woundedBreak: false };
+		const hit = chaseToTheEnd(createMission(), off, fickle, 1, flanking);
+		const duel = chaseToTheEnd(createMission(), off, fickle);
+		expect(hit.states).toEqual(duel.states);
+	});
+
+	describe('the dash for the breach', () => {
+		const chaseSteps = baseline.states.flatMap((s, i) => (s.phase === 'chase' ? [i] : []));
+		const spots = [0, 0.25, 0.5, 0.75, 0.95].map(
+			(f) => chaseSteps[Math.floor(f * (chaseSteps.length - 1))]!
+		);
+
+		it('takes 10 to 30 s from the hit to the intruder going in, from anywhere in the chase', () => {
+			for (const at of spots) {
+				const hit = chaseToTheEnd(createMission(), ai, fickle, 1, at);
+				const entered = hit.states.findIndex((s) => s.phase === 'entry');
+				expect(entered).toBeGreaterThan(at);
+				const seconds = ((entered - at) * STEP_MS) / 1000;
+				// The longest case goes the long way round the hull from the far side.
+				expect(seconds).toBeLessThanOrEqual(30);
+			}
+		});
+
+		it('never enters the hull box on the way, and never jumps', () => {
+			for (const at of spots) {
+				const hit = chaseToTheEnd(createMission(), ai, fickle, 1, at);
+				const top = (defaultMissionTuning.intruderSpeed * STEP_MS * ai.dashMaxPace) / 1000;
+				// The duel's own run-in can already have it inside the box: not the dash's doing.
+				const clear = !inside(hit.states[at]!.intruder!.position);
+				for (let i = at + 1; i < hit.states.length; i++) {
+					const s = hit.states[i]!;
+					if (s.phase !== 'chase' || !s.intruder) continue;
+					// Until it reaches the run-in's start (the run-in itself is cut into the box).
+					if (clear && s.breachAt - s.travelled > shipLength(500)) {
+						expect(inside(s.intruder.position)).toBe(false);
+					}
+					const before = hit.states[i - 1]!.intruder!.position;
+					expect(distance(before, s.intruder.position)).toBeLessThanOrEqual(top + 1e-6);
+				}
+			}
+		});
+
+		it('is a route from where it is to the start of the run-in along the breach normal, then the run-in', () => {
+			const from = { x: SDF1_BREACH.center.x - 4000, y: 300, z: 3000 };
+			const points = dashRoute(from);
+			expect(points[0]).toEqual(from);
+			const { center, normal } = SDF1_BREACH;
+			const last = points.slice(-4);
+			expect(last[0]).toEqual({
+				x: center.x + normal.x * shipLength(500),
+				y: center.y + normal.y * shipLength(500),
+				z: center.z + normal.z * shipLength(500)
+			});
+			expect(last[2]).toEqual(center);
+		});
+	});
+
+	describe('the breach stays shut until it is torn open', () => {
+		it('is plain hull before any hit, all through the contact and chase until the home run', () => {
+			for (const s of baseline.states) {
+				if (
+					s.phase === 'contact' ||
+					(s.phase === 'chase' && s.breachAt - s.travelled >= ai.homeRun)
+				)
+					expect(s.opened).toBe(false);
+			}
+			expect(createMission().opened).toBe(false);
+			expect(createMission('entry').opened).toBe(true);
+		});
+
+		it('opens on the very step of the first hit, with the flee', () => {
+			const hit = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
+			expect(hit.states[flanking - 1]!.opened).toBe(false);
+			expect(hit.states[flanking]!.opened).toBe(true);
+			expect(hit.states[flanking]!.tactics!.brain.mode).toBe('flee');
+			expect(hit.states.slice(flanking).every((s) => s.opened)).toBe(true);
+		});
+
+		it('opens anyway at the home run when the player never hits it, and goes in as today', () => {
+			const first = baseline.states.findIndex((s) => s.opened);
+			const s = baseline.states[first]!;
+			expect(s.phase).toBe('chase');
+			expect(s.breachAt - s.travelled).toBeLessThan(ai.homeRun);
+			expect(baseline.states[first - 1]!.opened).toBe(false);
+			expect(baseline.final.phase).toBe('ended');
+		});
+
+		it('is as it was with the kill switch: no early opening, only at entry', () => {
+			const off = chaseToTheEnd(
+				createMission(),
+				{ ...ai, woundedBreak: false },
+				fickle,
+				1,
+				flanking
+			);
+			const first = off.states.findIndex((s) => s.opened);
+			expect(off.states[first]!.phase).toBe('entry');
+		});
+
+		it('ends the run if the player flies through the open hole ahead of the intruder', () => {
+			const hit = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
+			const s = hit.states[flanking + 5]!;
+			const { center, normal } = SDF1_BREACH;
+			const before = {
+				position: { x: center.x + normal.x * 20, y: center.y, z: center.z },
+				orientation: level
+			};
+			const after = {
+				position: { x: center.x - normal.x * 20, y: center.y, z: center.z },
+				orientation: level
+			};
+			const primed = stepMission(s, before, STEP_MS, tuning, ai, 1, true);
+			expect(stepMission(primed, after, STEP_MS, tuning, ai, 1, true).phase).toBe('ended');
+		});
 	});
 });
