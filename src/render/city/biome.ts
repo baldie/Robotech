@@ -11,14 +11,17 @@ import {
 	pickCarPaint,
 	pickCitySeed,
 	pickCityShadows,
+	pickEvacuation,
 	pickFoot,
 	pickPlatedHold,
 	wantsInterior
 } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
-import { shellLayout } from '../../core/city/dressing';
+import { dressCity, shellLayout } from '../../core/city/dressing';
+import { evacuate, type Evacuation } from '../../core/city/evacuation';
 import { createCity, type CityView } from './index';
+import { createEvacuationView } from './evacuationView';
 import { createCityProps } from './props';
 import { createShadowRig } from './shadowRig';
 import type { InteriorDebug } from './interiorDebug';
@@ -80,22 +83,36 @@ export function loadCityBiome(
 		look,
 		platedHold: pickPlatedHold(search)
 	});
-	const props = createCityProps(scene, layout, { lowPower, look, carPaint: pickCarPaint(search) });
+	// Signs of the evacuation (#336): Options > Experimental. Off, nothing below changes.
+	const evacuation: Evacuation | null = pickEvacuation(search)
+		? evacuate(layout, { lowPower }, dressCity(layout, { lowPower }))
+		: null;
+	const props = createCityProps(scene, layout, {
+		lowPower,
+		look,
+		carPaint: pickCarPaint(search),
+		extra: evacuation?.cars ?? []
+	});
+	const signs = evacuation ? createEvacuationView(scene, evacuation, { look, lowPower }) : null;
+	if (evacuation && signs)
+		console.info(
+			`Macross City evacuation: ${evacuation.smokes.length} smoke columns at ${evacuation.smokes.map((s) => `${Math.round(s.x)},${Math.round(s.z)}`).join(' / ')}, ${evacuation.cars.length} jam cars, ${evacuation.things.length} things left, ${signs.triangles} triangles of its own`
+		);
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
 	rig?.setPlacements(props.placements);
 	const view: CityView = {
 		...shell,
-		meshes: [...shell.meshes, props.root, ...(rig?.meshes ?? [])]
+		meshes: [...shell.meshes, props.root, ...(signs?.meshes ?? []), ...(rig?.meshes ?? [])]
 	};
 	console.info(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
-	const proxies = cityProxies(layout);
+	const proxies = cityProxies(layout, evacuation?.cars ?? []);
 	return {
 		seed,
 		layout,
 		spawn: citySpawn(layout, search),
-		graze: createCityGraze(layout, graze),
+		graze: createCityGraze(layout, graze, evacuation?.cars ?? []),
 		proxies,
 		view,
 		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,

@@ -123,6 +123,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Macross City’s towers, trees and your Veritech cast flat cel shadows, and everything sits on the ground',
 		issue: 334
+	}),
+	// `?evacuation=on` (core/city/pick pickEvacuation, core/city/evacuation, render/city/evacuationView).
+	toggle({
+		param: 'evacuation',
+		on: 'on',
+		label: 'Evacuation signs',
+		about:
+			'Macross City shows its people just left: smoke columns from small fires, jammed cars, dropped suitcases and bikes',
+		issue: 336
 	})
 ];
 

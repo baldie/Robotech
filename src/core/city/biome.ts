@@ -3,7 +3,8 @@ import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../
 import { box, type Box } from '../collision/proxy';
 import type { SpawnPose } from '../sdf1';
 import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
-import { deckCars, parkedCars } from './dressing';
+import { dressCity, deckCars, parkedCars, type Placement } from './dressing';
+import { evacuate } from './evacuation';
 import { itemSize } from './kits';
 import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
 
@@ -41,6 +42,53 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		return back
 			? { position: { x: x + 380, y: 16, z: lane }, orientation: { x: 0, y: -half, z: 0, w: half } }
 			: { position: { x, y: 16, z: lane }, orientation };
+	}
+	if (at === 'smoke' || at === 'fire' || at === 'jam' || at === 'left') {
+		// Capture poses (#336, with the evacuation signs on): a column and its fire from 150 m off and a little above;
+		// the first queue of jammed cars from 55 m; the first thing left behind from 18 m. The last two look down.
+		const e = evacuate(layout, { lowPower: false }, dressCity(layout, { lowPower: false }));
+		// `&thing=<kind>` picks which left-behind thing, for a capture.
+		const kind = new URLSearchParams(search).get('thing');
+		const burning = e.smokes.filter((s) => s.kind === 'car').length;
+		const thing =
+			at === 'left' ? (e.things.find((t) => t.kind === kind) ?? e.things[0]) : undefined;
+		const target =
+			at === 'smoke' || at === 'fire' ? e.smokes[0]?.fire : at === 'jam' ? e.cars[burning] : thing;
+		if (target) {
+			const from =
+				at === 'smoke'
+					? 150
+					: at === 'fire'
+						? 30
+						: at === 'jam'
+							? 55
+							: at === 'left' && kind
+								? 11
+								: 18;
+			const height = at === 'smoke' ? 45 : at === 'fire' ? 12 : at === 'jam' ? 22 : kind ? 6 : 9;
+			const pitch = Math.atan2(height - 1, from);
+			// Looking along +x or -x, whichever has the room behind.
+			// A touch off to one side, so the fighter is not in front of it.
+			const front = thing?.kind === 'shutter' ? thing.yaw + Math.PI : null;
+			const yaw =
+				(front ?? (target.x < 0 ? Math.PI / 2 : -Math.PI / 2)) +
+				(at === 'smoke' ? 0 : at === 'fire' ? 0.42 : 0.2);
+			const [cy, sy, cx, sx] = [
+				Math.cos(yaw / 2),
+				Math.sin(yaw / 2),
+				Math.cos(pitch / 2),
+				Math.sin(pitch / 2)
+			];
+			return {
+				position: {
+					// Behind it along the way it looks.
+					x: target.x - (front === null ? Math.sign(Math.sin(yaw)) : Math.sin(yaw)) * from,
+					y: height,
+					z: target.z - (front === null ? 0 : Math.cos(yaw)) * from
+				},
+				orientation: { x: cy * sx, y: cx * sy, z: -sy * sx, w: cy * cx }
+			};
+		}
 	}
 	const hw = layout.highway;
 	if (at === 'highway' && hw) {
@@ -160,13 +208,13 @@ const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: nu
  * too, so a Guardian or Battloid walks into one rather than through it; the
  * rest of the props, awnings and signs are too small to graze.
  */
-export function cityProxies(layout: CityLayout): Box[] {
+export function cityProxies(layout: CityLayout, extraCars: readonly Placement[] = []): Box[] {
 	const out: Box[] = [];
 	for (const b of layout.buildings)
 		for (const p of b.parts) out.push(span(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1));
 	for (const b of layout.bridges) out.push(span(b.x0, b.x1, b.y - 1, b.y + 1.5, b.z0, b.z1));
 	out.push(...highwayBoxes(layout), ...gantryBoxes(layout), ...levelBoxes(layout));
-	out.push(...carBoxes(layout));
+	out.push(...carBoxes(layout), ...placementBoxes(extraCars));
 	const { z0, z1, ceiling } = CITY;
 	for (const x of pilasters()) {
 		out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z0, z0 + PILASTER.depth));
@@ -233,7 +281,12 @@ function highwayBoxes(layout: CityLayout): Box[] {
  * 10 m it grazes them like any kerb.
  */
 export function carBoxes(layout: CityLayout): Box[] {
-	return parkedCars(layout).map((c) => {
+	return placementBoxes(parkedCars(layout));
+}
+
+/** The boxes of cars placed beside the layout's (#336's jams), by the same rule. */
+export function placementBoxes(cars: readonly Placement[]): Box[] {
+	return cars.map((c) => {
 		const [w, h, d] = itemSize(c.item);
 		return box(
 			{ x: c.x, y: c.y + h / 2, z: c.z },
@@ -364,8 +417,12 @@ export interface CityCollider {
  * are their own graze, run only when the craft is near a wall, floor or
  * ceiling.
  */
-export function cityCollider(layout: CityLayout, tuning: GrazeTuning): CityCollider {
-	const proxies = cityProxies(layout);
+export function cityCollider(
+	layout: CityLayout,
+	tuning: GrazeTuning,
+	extraCars: readonly Placement[] = []
+): CityCollider {
+	const proxies = cityProxies(layout, extraCars);
 	const slabs = proxies.length - 6;
 	const solids = proxies.slice(0, slabs);
 	const hold = createGraze(proxies.slice(slabs), tuning);
@@ -432,6 +489,10 @@ export function contain(result: GrazeResult, radius: number): GrazeResult {
 	return { state: { ...result.state, position: { x, y, z } }, contact: result.contact };
 }
 
-export function createCityGraze(layout: CityLayout, tuning: GrazeTuning): Graze {
-	return cityCollider(layout, tuning).graze;
+export function createCityGraze(
+	layout: CityLayout,
+	tuning: GrazeTuning,
+	extraCars: readonly Placement[] = []
+): Graze {
+	return cityCollider(layout, tuning, extraCars).graze;
 }

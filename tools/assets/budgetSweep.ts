@@ -5,9 +5,11 @@
 // Held to the city's own lines (render/city/build.test.ts).
 import { GATHER_SLACK, trianglesFrom } from '../../src/core/city/budget';
 import { dressCity, shellLayout } from '../../src/core/city/dressing';
+import { evacuate } from '../../src/core/city/evacuation';
 import { CITY } from '../../src/core/city/layout';
 import { macrossCity } from '../../src/core/city/levels';
 import { buildCity, triangleCounts } from '../../src/render/city/build';
+import { evacuationTriangles } from '../../src/render/city/evacuationGeometry';
 
 export const LINE = { desktop: 450_000, lowPower: 300_000 } as const;
 
@@ -21,14 +23,22 @@ export function worstFrame(
 	seed: number,
 	lowPower: boolean,
 	eyes: 'grid' | readonly (readonly [number, number])[],
-	step = 60
+	step = 60,
+	/** With Options > Experimental > Evacuation signs on (#336): its jam cars, and all its own meshes counted as in view. */
+	evacuation = false
 ): Frame {
 	const layout = macrossCity(seed);
 	const shell = Object.values(triangleCounts(buildCity(shellLayout(layout), { lowPower }))).reduce(
 		(a, b) => a + b,
 		0
 	);
-	const placed = dressCity(layout, { lowPower });
+	let placed = dressCity(layout, { lowPower });
+	let signs = 0;
+	if (evacuation) {
+		const e = evacuate(layout, { lowPower }, placed);
+		placed = [...placed, ...e.cars];
+		signs = evacuationTriangles(e);
+	}
 	const points: (readonly [number, number])[] = [];
 	if (eyes === 'grid') {
 		for (let x = CITY.x0; x <= CITY.x1; x += step)
@@ -37,7 +47,7 @@ export function worstFrame(
 	let worst: Frame = { triangles: 0, at: [0, 0] };
 	for (const [x, z] of points) {
 		const eye = [x, 2, z] as const;
-		const n = shell + trianglesFrom(placed, eye, lowPower, GATHER_SLACK);
+		const n = shell + signs + trianglesFrom(placed, eye, lowPower, GATHER_SLACK);
 		if (n > worst.triangles) worst = { triangles: n, at: [x, z] };
 	}
 	return worst;
