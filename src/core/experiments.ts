@@ -183,6 +183,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Few and far between, protoculture crystals to pick up on the floors of Macross City’s buildings; needs On foot as well',
 		issue: 361
+	}),
+	// `?glass=on` (core/city/pick pickGlass, core/city/glass, render/city/glassView, ui/glassAudio).
+	toggle({
+		param: 'glass',
+		on: 'on',
+		label: 'Breaking glass',
+		about:
+			'Macross City’s windows and shopfronts shatter when you slam, stomp, burn or shoot close by',
+		issue: 363
 	})
 ];
 

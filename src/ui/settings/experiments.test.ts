@@ -73,7 +73,8 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Car colours',
 			'City shadows',
 			'Evacuation signs',
-			'Protoculture'
+			'Protoculture',
+			'Breaking glass'
 		]);
 		for (const row of rows) expect(row).toMatchObject({ state: 'Off', checked: false });
 	});

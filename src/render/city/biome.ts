@@ -13,6 +13,7 @@ import {
 	pickCityShadows,
 	pickEvacuation,
 	pickFoot,
+	pickGlass,
 	pickOffices,
 	pickPlatedHold,
 	pickProtoculture,
@@ -32,6 +33,7 @@ import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, type FootStage } from './footStage';
+import { createGlassKit, type GlassKit } from './glassView';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -59,6 +61,12 @@ export interface CityBiome {
 		readonly protoculture: Protoculture | null;
 		stage(tuning: PilotTuning): FootStage;
 	} | null;
+	/**
+	 * Breaking glass (#363): the windows and shopfronts that shatter, and the
+	 * glass they throw. Null unless Options > Experimental > Breaking glass is
+	 * on (`?glass=on`): off, the city is drawn exactly as without it.
+	 */
+	readonly glass: GlassKit | null;
 }
 
 /**
@@ -105,9 +113,16 @@ export function loadCityBiome(
 		);
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
 	rig?.setPlacements(props.placements);
+	const glass = pickGlass(search) ? createGlassKit(scene, layout, look, { lowPower }) : null;
 	const view: CityView = {
 		...shell,
-		meshes: [...shell.meshes, props.root, ...(signs?.meshes ?? []), ...(rig?.meshes ?? [])]
+		meshes: [
+			...shell.meshes,
+			props.root,
+			...(signs?.meshes ?? []),
+			...(rig?.meshes ?? []),
+			...(glass?.meshes ?? [])
+		]
 	};
 	console.info(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
@@ -121,7 +136,8 @@ export function loadCityBiome(
 		proxies,
 		view,
 		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,
-		foot: pickFoot(search) ? footKit(scene, layout, proxies, view, search) : null
+		foot: pickFoot(search) ? footKit(scene, layout, proxies, view, search) : null,
+		glass
 	};
 }
 

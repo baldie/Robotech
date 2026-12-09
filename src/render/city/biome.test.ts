@@ -42,6 +42,29 @@ describe('loadCityBiome', () => {
 		expect(city.interior!.view(16)).toBeNull();
 	});
 
+	it('draws no glass, and makes nothing for it, unless Breaking glass is on (#363)', () => {
+		const scene = new Scene(new NullEngine());
+		const before = scene.meshes.length;
+		const plain = loadCityBiome(scene, '?cityseed=3', {
+			lowPower: true,
+			graze: defaultGrazeTuning
+		});
+		const plainMeshes = scene.meshes.length - before;
+		expect(plain.glass).toBeNull();
+		expect(
+			scene.meshes.some((m) => m.name.includes('glass') && m.name !== 'City window glass')
+		).toBe(false);
+		const city = loadCityBiome(scene, '?cityseed=3&glass=on', {
+			lowPower: true,
+			graze: defaultGrazeTuning
+		});
+		expect(city.glass).not.toBeNull();
+		// Its three pools, and nothing else; the arrival shows and hides them with the city.
+		expect(scene.meshes.length - before - plainMeshes).toBe(plainMeshes + 3);
+		expect(city.glass!.meshes.every((m) => city.view.meshes.includes(m as never))).toBe(true);
+		expect(city.glass!.stats().drawCalls).toBe(0);
+	});
+
 	it('loads nothing for a building that is not there', async () => {
 		const scene = new Scene(new NullEngine());
 		const city = loadCityBiome(scene, '?cityseed=3&interior=999999', {
