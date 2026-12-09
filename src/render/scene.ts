@@ -214,7 +214,9 @@ export async function createScene(
 		doors: autopilot,
 		// The city has no mission (core/city/pick.ts): the intruder shows there
 		// only leading the arrival in (#226, `?at=arrival` on a city start).
-		intruder: biome !== 'city' || new URLSearchParams(search).get('at') === 'arrival',
+		intruder:
+			biome !== 'city' ||
+			['arrival', 'chase'].includes(new URLSearchParams(search).get('at') ?? ''),
 		// The star glint at first contact (#268, Options > Experimental > Enemy glint).
 		glint: pickGlint(search)
 	});

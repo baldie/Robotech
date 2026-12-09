@@ -28,6 +28,7 @@ import {
 	ARRIVAL,
 	controlWeight,
 	createArrival,
+	finishArrival,
 	onRoute,
 	stepArrival,
 	type Arrival,
@@ -308,15 +309,23 @@ export interface RunStep {
 /**
  * `'deck'` is the instant replay: it skips the title. `'arrival'` (#215) comes
  * down into the city through `rules.arrival`, at `entrySpeed`, the speed the
- * craft crossed the breach at; it has no intro.
+ * craft crossed the breach at; it has no intro. `'chase'` (#392) is the same
+ * with the descent over.
  */
 export function createRun(
 	rules: RunRules,
-	from: 'title' | 'deck' | 'arrival',
+	from: 'title' | 'deck' | 'arrival' | 'chase',
 	entrySpeed = 0
 ): Run {
-	const arriving =
-		from === 'arrival' && rules.arrival ? createArrival(rules.arrival, entrySpeed) : null;
+	// `'chase'` (#392, the test start) is the arrival already over: level in the
+	// city, the intruder `LEAD.ahead` metres on, the stick the player's.
+	const arriving = !rules.arrival
+		? null
+		: from === 'arrival'
+			? createArrival(rules.arrival, entrySpeed)
+			: from === 'chase'
+				? finishArrival(rules.arrival, entrySpeed)
+				: null;
 	const intro =
 		rules.intro && !arriving ? createIntro(from === 'title' ? 'title' : 'deck', rules.intro) : null;
 	const { minSpeed, maxSpeed } = rules.flight;

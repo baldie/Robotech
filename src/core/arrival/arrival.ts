@@ -137,6 +137,23 @@ export function createArrival(
 }
 
 /**
+ * The arrival as it stands once it is done (#392, the chase test start): the
+ * craft level at the route's end, the stick its own, the black gone. What a
+ * real arrival reaches after the descent and the handover.
+ */
+export function finishArrival(
+	breach: CeilingBreach,
+	entrySpeed: number
+): { arrival: Arrival; craft: FlightState } {
+	const { arrival } = createArrival(breach, entrySpeed);
+	const ms = ARRIVAL.coverMs + ARRIVAL.fadeMs + arrival.path.total / arrival.speed;
+	return {
+		arrival: { ...arrival, phase: 'flight', ms, phaseMs: 0, travelled: arrival.path.total },
+		craft: placed(arrival.path, arrival.path.total, arrival.speed)
+	};
+}
+
+/**
  * One fixed step. On the way down the craft is on the route; once it is
  * level the run flies it, and this only keeps time for the handover.
  */
