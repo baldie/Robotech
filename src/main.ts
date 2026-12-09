@@ -109,6 +109,7 @@ import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { pickCarAlarm } from './core/audio/carAlarm';
 import type { StepAudio } from './ui/stepAudio';
+import type { DoorAudio } from './ui/doorAudio';
 import type { Vec3 } from './core/math';
 import { buildingEvent } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
@@ -823,6 +824,8 @@ type CityHit = (
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
 let stepAudioAsked = false;
+/** The shutters' sounds (#420), fetched with the footsteps. */
+let doorAudio: DoorAudio | null = null;
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /** A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing. */
@@ -867,8 +870,8 @@ let cityAudio: CityAudio | null = null;
 let cityAudioAsked = false;
 let cityClock = 0;
 let earAt: Vec3 | null = null;
-/** Car alarms (#430): the sound picked in Options, and its voices, fetched the first time a city has alarms. */
-const carAlarmLook = pickCarAlarm(search);
+/** Car alarms (#430): on in Options, and their voices, fetched the first time a city has alarms. */
+const carAlarmsOn = pickCarAlarm(search);
 let carAlarmAudio: CarAlarmAudio | null = null;
 let carAlarmAudioAsked = false;
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
@@ -1419,6 +1422,8 @@ engine.runRenderLoop(() => {
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning) ?? null;
 	const pilotNow = run.foot && run.footBefore ? lerpPilot(run.footBefore, run.foot, alpha) : null;
 	const footView = footStage?.frame(pilotNow, dt) ?? null;
+	// The shutters that started up or down this frame (#420).
+	for (const sound of footStage?.sounds ?? []) doorAudio?.play(sound.kind, sound.d);
 	// The insides round a Veritech standing on the street (#410), built ahead a
 	// slice a frame, so the pilot getting out never waits on one.
 	if (!run.foot && run.mode && run.mode.form !== 'fighter' && run.mode.grounded && cityNow?.foot) {
@@ -1681,8 +1686,16 @@ engine.runRenderLoop(() => {
 				stepAudio = createStepAudio(engineSound);
 			})
 			.catch((error: unknown) => console.error('Footsteps could not load', error));
+		void import('./ui/doorAudio')
+			.then(({ createDoorAudio }) => {
+				doorAudio = createDoorAudio(engineSound);
+			})
+			.catch((error: unknown) => console.error('Door sounds could not load', error));
 	}
-	if (run.foot) stepAudio?.warm();
+	if (run.foot) {
+		stepAudio?.warm();
+		doorAudio?.warm();
+	}
 	cityClock += frozen || paused ? 0 : fxDt;
 	// City breakables (#224): the props that are breaking move on.
 	const breakables = breakablesNow();
@@ -1695,12 +1708,11 @@ engine.runRenderLoop(() => {
 	cityAudio?.frame(cityClock, inCity, ended !== null);
 	// Car alarms (#430, Options > Experimental > Car alarms): heard from the camera.
 	const alarms = breakables?.alarms;
-	if (alarms && carAlarmLook && !carAlarmAudioAsked) {
+	if (alarms && carAlarmsOn && !carAlarmAudioAsked) {
 		carAlarmAudioAsked = true;
-		const look = carAlarmLook;
 		void import('./ui/carAlarmAudio')
 			.then(({ createCarAlarmAudio }) => {
-				carAlarmAudio = createCarAlarmAudio(engineSound, { look });
+				carAlarmAudio = createCarAlarmAudio(engineSound);
 			})
 			.catch((error: unknown) => console.error('Car alarms could not load', error));
 	}
