@@ -490,36 +490,63 @@ body.impact #scene {
 	-webkit-mask-image: radial-gradient(circle at 50% 55%, transparent 38%, #000 80%);
 	mask-image: radial-gradient(circle at 50% 55%, transparent 38%, #000 80%);
 }
-/* The MIA screen (#441), plain until its card is answered: the frozen scene
-   dims, then the stamp lands, ink-outlined amber in a stamped frame. */
+/* The MIA screen (#460, David's verdict B): over the slow blow, a vignette
+   closes in; at the freeze the frame drains to an inked sepia comic panel
+   (render/inkPanel.ts) and a black panel border with a paper rule frames it;
+   then MIA slams down as a worn red stencil rubber stamp, and a comic
+   caption box asks for the press. Nothing glows: it is print. */
 #mia {
-	background: rgb(0 0 0 / 0.55);
-	animation: ui-on 240ms steps(2, end) both;
+	--mia-red: #b8231b;
+	--mia-paper: #f3e6c4;
+	--mia-ink: #140e08;
+	--mia-border: clamp(8px, 2.4vmin, 22px);
+	background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgb(20 14 8 / 0.55) 100%);
+	animation: mia-close 1s ease-out both;
+}
+#mia .panel {
+	opacity: 0;
+	border: var(--mia-border) solid var(--mia-ink);
+	box-shadow: inset 0 0 0 calc(var(--mia-border) * 0.35) var(--mia-paper);
+	transition: opacity 180ms ease-out;
+}
+#mia.panel .panel {
+	opacity: 1;
 }
 #mia .stamp {
 	visibility: hidden;
-	padding: 0.05em 0.35em;
-	border: 0.09em solid currentColor;
-	color: var(--ui-amber);
-	font-size: clamp(4rem, 22vmin, 11rem);
-	font-weight: 800;
-	line-height: 1;
-	letter-spacing: 0.12em;
-	text-shadow:
-		0 0 1px var(--ui-ink),
-		2px 2px 0 var(--ui-ink);
-	transform: rotate(-8deg);
+	position: relative;
+	padding: 0.5em 0.9em;
+	color: var(--mia-red);
+	border: 0.4em solid currentColor;
+	outline: 0.16em solid currentColor;
+	outline-offset: 0.3em;
+	font-size: clamp(10px, 2.6vmin, 26px);
+	transform: rotate(-7deg);
+	mix-blend-mode: multiply;
+	opacity: 0.92;
+}
+#mia .stamp .letters {
+	display: block;
+	width: clamp(9rem, 46vmin, 28rem);
+	height: auto;
 }
 #mia.stamped .stamp {
 	visibility: visible;
+	animation: mia-stamp 190ms cubic-bezier(0.3, 0, 0.9, 0.4) both;
 }
 #mia .prompt {
 	min-height: 1.4em;
-	color: var(--ui-amber);
+	color: var(--mia-ink);
 	font-size: var(--ui-step-1);
-	font-weight: var(--ui-weight);
+	font-weight: 800;
 	text-transform: uppercase;
 	letter-spacing: 0.14em;
+}
+#mia .prompt:not(:empty) {
+	padding: 0.35em 0.8em;
+	background: var(--mia-paper);
+	border: 3px solid var(--mia-ink);
+	box-shadow: 4px 4px 0 var(--mia-ink);
 }
 #mia .prompt:not(:empty)::after {
 	content: '';
@@ -530,6 +557,22 @@ body.impact #scene {
 	vertical-align: -0.1em;
 	background: currentColor;
 	animation: ui-caret var(--ui-blink) steps(1, end) infinite;
+}
+@keyframes mia-close {
+	from {
+		opacity: 0;
+	}
+}
+/* Lifted high and slammed down: big and faint, then flat on the page. */
+@keyframes mia-stamp {
+	from {
+		opacity: 0;
+		transform: rotate(-11deg) scale(2.4);
+	}
+	80% {
+		opacity: 0.92;
+		transform: rotate(-7deg) scale(0.96);
+	}
 }
 #replay {
 	color: var(--ui-amber);
