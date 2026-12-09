@@ -11,7 +11,8 @@ import { defaultMissionTuning, pickMissionStart } from '../mission/sequencer';
  * Which biome a page opens in. Every page opens on the space run, and the run
  * reaches Macross City through the arrival (#215, #302). `?biome=city` (#216)
  * is a debug start that opens in the city, and so does looking inside a
- * building (#217, its Experimental switch): the interior is in the city. Its
+ * building (#217, its Experimental switch): the interior is in the city, as
+ * is the debug kit viewer (#436, `?kit=<id>`). Its
  * own small module: main.ts reads it on every boot, and the city itself
  * (layout, collision, rendering) loads only when it is reached.
  */
@@ -19,7 +20,9 @@ export type Biome = 'space' | 'city';
 
 export function pickBiome(search: string): Biome {
 	const value = new URLSearchParams(search).get('biome')?.trim().toLowerCase();
-	return value === 'city' || wantsInterior(search) || wantsChase(search) ? 'city' : 'space';
+	return value === 'city' || wantsInterior(search) || wantsChase(search) || wantsKitViewer(search)
+		? 'city'
+		: 'space';
 }
 
 /**
@@ -30,6 +33,15 @@ export function pickCitySeed(search: string, fallback: () => number): number {
 	const value = new URLSearchParams(search).get('cityseed')?.trim();
 	const n = value ? Number(value) : NaN;
 	return Number.isInteger(n) ? n : fallback();
+}
+
+/**
+ * Does the URL ask for the kit viewer (#436, `?kit=<id>`)? Only that it names
+ * one: core/city/kitViewer pickKitViewer checks the kit exists, in the city's
+ * chunk. Debug only, for models no run draws yet.
+ */
+export function wantsKitViewer(search: string): boolean {
+	return !!new URLSearchParams(search).get('kit')?.trim();
 }
 
 /**

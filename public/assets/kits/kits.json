@@ -1001,6 +1001,49 @@
 		]
 	},
 	{
+		"id": "sd_macross",
+		"source": "assets/source/sd_macross/",
+		"private": false,
+		"sourceHash": "4290c3c2b971de4d",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 49940,
+		"sourceTriangles": 20708,
+		"triangles": 20686,
+		"primitives": 3,
+		"items": [
+			{
+				"id": "regult",
+				"triangles": 6580,
+				"size": [
+					8.155,
+					18.67,
+					8.686
+				]
+			},
+			{
+				"id": "glaug",
+				"triangles": 7836,
+				"size": [
+					10.795,
+					16.55,
+					17.187
+				]
+			},
+			{
+				"id": "miriya",
+				"triangles": 6270,
+				"size": [
+					10.202,
+					16.75,
+					8.773
+				]
+			}
+		]
+	},
+	{
 		"id": "street",
 		"source": "assets/private/free_lowpoly_city_props_pack__by_maha/scene.gltf",
 		"private": true,

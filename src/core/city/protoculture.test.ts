@@ -3,7 +3,7 @@ import { furnishInterior } from './furnish';
 import { interiorFor, type Interior } from './interior';
 import { cityLayout } from './layout';
 import { itemSize } from './kits';
-import { pickupsFor, PICKUP_KINDS, spotsOn } from './protoculture';
+import { pickupFloors, pickupsFor, PICKUP_KINDS, spotsOn } from './protoculture';
 
 const city = cityLayout(1);
 // Every twenty-fourth building: furnishing all 783 takes over a minute.
@@ -16,6 +16,16 @@ const found = all.map((inside) => ({
 	pickups: pickupsFor(inside),
 	furniture: furnishInterior(inside)
 }));
+
+describe('pickupFloors (#415)', () => {
+	it('names the floors pickupsFor places them on, from the roll alone, for nearly every building', () => {
+		const agree = found.filter(
+			(f) => pickupFloors(f.inside).join() === f.pickups.map((p) => p.floor).join()
+		);
+		expect(agree.length / found.length).toBeGreaterThan(0.9);
+		expect(found.some((f) => pickupFloors(f.inside).length === 0)).toBe(true);
+	});
+});
 
 describe('pickupsFor', () => {
 	it('is the same for the same building, every visit', () => {

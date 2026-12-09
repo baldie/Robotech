@@ -101,6 +101,7 @@ import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
+import { createRadarHud, pickRadarLook } from './ui/hud/radar';
 import { GUN, gunReady } from './core/gun/gun';
 import {
 	aimLimits,
@@ -248,6 +249,9 @@ const engineSound = createEngineAudio(search, undefined, { footsteps: !!guardian
 const shieldOn = pickShield(search);
 const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
+// The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
+// building that hides one. With Protoculture on; Options > Experimental > Radar look.
+const radarHud = createRadarHud(document, pickRadarLook(search), () => shieldSound.blip());
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(search);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
@@ -340,13 +344,14 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 	return {
 		...spaceRules,
 		// Looking round a building's inside (#217; its switch, ?interior= or ?at=inside): the fighter waits where it spawned.
-		fly: city.interior ? (state) => state : spaceRules.fly,
+		// So does the kit viewer (#436, ?kit=).
+		fly: city.interior || city.kitViewer ? (state) => state : spaceRules.fly,
 		hull: { sealed: city.graze, open: city.graze },
 		intro: null,
 		spawn: city.spawn,
 		...missionRules('city', search),
 		// The waiting fighter must not sink while the eye looks round (#217).
-		...(city.interior ? { gravity: null } : {}),
+		...(city.interior || city.kitViewer ? { gravity: null } : {}),
 		gear: gearRules(search, city.solid),
 		// The missiles (#221) burst on the city's boxes.
 		missiles: { boxes: city.proxies },
@@ -1167,6 +1172,12 @@ engine.runRenderLoop(() => {
 		? `${pilotNow.position.x.toFixed(2)},${pilotNow.position.y.toFixed(2)},${pilotNow.position.z.toFixed(2)},${pilotNow.yaw.toFixed(3)},${footStage?.building ?? -1}`
 		: 'in';
 	if (document.body.dataset['foot'] !== footSaid) document.body.dataset['foot'] = footSaid;
+	radarHud.frame(
+		cityNow?.foot ?? null,
+		pilotNow,
+		run.autopilot || ended !== null ? null : run.craft.position,
+		paused ? 0 : dt
+	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, dt, 0.18);
 	const street =
@@ -1318,7 +1329,13 @@ engine.runRenderLoop(() => {
 	if (glass) {
 		const glassDt = frozen || paused ? 0 : dt;
 		glassClock += glassDt;
-		const heard = glass.frame(glassDt, view.eye);
+		// From behind its wall a broken pane draws only into the building whose inside is drawn (#438).
+		const cityGlass = arrivalCity?.city ?? city;
+		const inside =
+			footStage && footStage.building >= 0
+				? footStage.building
+				: (cityGlass?.interior?.building ?? -1);
+		const heard = glass.frame(glassDt, view.eye, inside);
 		if (!glassAudioAsked) {
 			glassAudioAsked = true;
 			void import('./ui/glassAudio')
@@ -1374,7 +1391,11 @@ engine.runRenderLoop(() => {
 		// ?interior= (#217): a free eye inside one building instead of the chase seat.
 		// On foot (#222), the shoulder camera.
 		// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
-		city?.interior?.view(dt) ?? (seat === null ? footView : null) ?? view,
+		// ?kit= (#436): a free eye on a kit's items.
+		city?.interior?.view(dt) ??
+			city?.kitViewer?.view(dt) ??
+			(seat === null ? footView : null) ??
+			view,
 		thrust,
 		run.gear && gearPose(run.gear.extension),
 		run.mode &&

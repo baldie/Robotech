@@ -1,6 +1,8 @@
 import shieldOgg from '../../assets/audio/sfx/shield_hit.ogg?url';
 import shieldAac from '../../assets/audio/sfx/shield_hit.m4a?url';
-import { CHIME, shieldHitGain, WARNING } from '../core/audio/shield';
+import blipOgg from '../../assets/audio/sfx/radar_blip.ogg?url';
+import blipAac from '../../assets/audio/sfx/radar_blip.m4a?url';
+import { BLIP, CHIME, shieldHitGain, WARNING } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { preferPlaybackSession } from './audioSession';
 
@@ -12,6 +14,8 @@ export interface ShieldAudio extends Sfx {
 	warn(): void;
 	/** A protoculture pickup (#361): a short two-note chime. */
 	chime(): void;
+	/** The protoculture radar's blip (#415): David's radar_blip, once. */
+	blip(): void;
 	/** Cuts whatever is still sounding: a restart (#232 review). */
 	stop(): void;
 }
@@ -93,6 +97,7 @@ const silent: ShieldAudio = {
 	hit() {},
 	warn() {},
 	chime() {},
+	blip() {},
 	stop() {}
 };
 
@@ -111,6 +116,10 @@ export function createShieldAudio(
 	const { createContext, load, ogg, doc } = deps;
 	const file = load(ogg ? shieldOgg : shieldAac);
 	file.catch(() => {}); // reported once the context exists
+	// David's radar blip (#415): loaded with the hit, decoded the same way.
+	const blipFile = load(ogg ? blipOgg : blipAac);
+	blipFile.catch(() => {});
+	let blipBuffer: AudioBuffer | null = null;
 	let ctx: AudioContext | null = null;
 	let master: GainNode | null = null;
 	let buffer: AudioBuffer | null = null;
@@ -142,6 +151,13 @@ export function createShieldAudio(
 				codec = got.codec;
 			})
 			.catch((error: unknown) => console.warn('Shield sound unavailable:', error));
+		void blipFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() => load(ogg ? blipAac : blipOgg).then((data) => c.decodeAudioData(data)))
+			.then((decoded) => {
+				blipBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Radar blip unavailable:', error));
 	}
 
 	doc.addEventListener('visibilitychange', () => {
@@ -152,7 +168,9 @@ export function createShieldAudio(
 	deps.expose?.({
 		files: {
 			'shield_hit.ogg': shieldOgg,
-			'shield_hit.m4a': shieldAac
+			'shield_hit.m4a': shieldAac,
+			'radar_blip.ogg': blipOgg,
+			'radar_blip.m4a': blipAac
 		},
 		state: () => (refused ? 'refused' : (ctx?.state ?? 'none')),
 		codec: () => codec,
@@ -255,6 +273,21 @@ export function createShieldAudio(
 				tone.start(at);
 				tone.stop(at + CHIME.ring + 0.02);
 			});
+		},
+		blip() {
+			// David's file, at its own level; before it is ready, or muted, nothing.
+			if (!ctx || !master || !blipBuffer || muted) return;
+			const voice = ctx.createGain();
+			voice.gain.value = BLIP.gain;
+			voice.connect(master);
+			const source = ctx.createBufferSource();
+			source.buffer = blipBuffer;
+			source.connect(voice);
+			source.onended = () => {
+				source.disconnect();
+				voice.disconnect();
+			};
+			source.start(ctx.currentTime);
 		},
 		hit(strength) {
 			// A hit before the sound is ready is dropped: late, it would not match the flare.
