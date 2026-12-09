@@ -67,6 +67,8 @@ export function shellLayout(layout: CityLayout): CityLayout {
 
 /** A planter's box is this tall at size 1 (render/city/build.ts draws it). */
 export const PLANTER_TOP = 1;
+/** How tall a planter's tree stands over its soil at size 1, metres: the shell's baked one's crown. */
+const PLANTER_TREE = 7.8;
 
 /**
  * How many boxes Macross City keeps (#331): the share of the evacuation's
@@ -346,7 +348,9 @@ export function plantedTrees(layout: CityLayout): Placement[] {
 		if (p.kind !== 'planter') return;
 		const item = pick(rnd, TREES);
 		const yaw = rnd() * Math.PI * 2;
-		out.push({ item, x: p.x, y: p.y + PLANTER_TOP * p.size, z: p.z, yaw, scale: p.size, prop: i });
+		// As tall as the shell's own planter tree was: its crown topped out PLANTER_TREE over the soil.
+		const scale = (PLANTER_TREE * p.size) / itemSize(item)[1];
+		out.push({ item, x: p.x, y: p.y + PLANTER_TOP * p.size, z: p.z, yaw, scale, prop: i });
 	});
 	return out;
 }
