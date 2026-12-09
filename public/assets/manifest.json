@@ -133,6 +133,33 @@
 		}
 	},
 	{
+		"id": "pilot",
+		"variant": "slice",
+		"source": "assets/source/pilot/pilot.glb",
+		"sourceHash": "6a285621be833b33",
+		"outputs": [
+			"README.md",
+			"license.txt",
+			"pilot.glb"
+		],
+		"bytes": 71526,
+		"sourceTriangles": 6290,
+		"triangles": 6290,
+		"primitives": 37,
+		"images": 0,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 8000,
+			"pivot": "base",
+			"maxTextureSize": 256,
+			"keepMaps": [],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "none"
+		}
+	},
+	{
 		"id": "sdf1",
 		"variant": "slice",
 		"source": "assets/source/sdf1/scene.gltf",

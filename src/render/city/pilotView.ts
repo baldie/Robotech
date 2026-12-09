@@ -1,34 +1,34 @@
-// The pilot on foot (#222): an invented, low-poly stand-in, not a canon
-// character (Canon.md). A flight suit in off-white with navy panels, a white
-// helmet with an orange stripe and a dark visor, dark boots and gloves, a
-// small life-support pack: about 1.75 m, human scale beside a 14 m Battloid.
-// Drawn in the city's own cel shader (bands, haze, ink round every face), so
-// it sits in Macross City as its buildings do.
+// The pilot on foot (#222, #421): David's helmeted pilot (assets/source/pilot),
+// an original generic UN Spacy-style pilot, not a canon character (Canon.md).
+// 1.78 m to the top of the helmet, human scale beside a 14 m Battloid.
 //
-// Five meshes on one pivot: the body, and each leg and arm swinging about its
-// hip or shoulder with the run cycle (core/onfoot/pilot `stride`, `gait`).
-import { Quaternion } from '@babylonjs/core/Maths/math';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+// Loaded once, the first time on foot is built, and drawn in the city's look:
+// the props' cel shader (propShader.ts: the city's key light in bands, its
+// haze, ink on every crease) with the skin added, three draws (pilotGeometry:
+// the body, and `accent` and `squadron` on their own for a player's colours).
+// The rig has no clips: core/onfoot/pilotRig poses its joints from the run
+// cycle, the crouch and the jump, and keeps a foot on the floor.
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
+import type { AssetContainer } from '@babylonjs/core/assetContainer';
+import { Constants } from '@babylonjs/core/Engines/constants';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Color3, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { cityMaterial, toMesh } from './index';
-import { Geo, P, rgb, type FaceStyle, type RGB } from './geometry';
+import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
+import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
+import '@babylonjs/loaders/glTF/2.0/index.js';
+import { PILOT_JOINTS, PILOT_REST, pilotBody, type PilotJoint } from '../../core/onfoot/pilotRig';
+import { GAME_VARIANT, PILOT_FILE, PILOT_MODEL, variantRoot } from '../gameAssets';
+import { WORLD_GROUP } from '../groups';
 import type { CityLook } from './looks';
-
-const SUIT = rgb('#ece9de');
-const PANEL = rgb('#2f4a7c');
-const ACCENT = rgb('#e2782c');
-const DARK = rgb('#3b3d45');
-const VISOR = rgb('#1f2b36');
-const PACK = rgb('#9aa2a8');
-
-const face = (color: RGB, ink = true): FaceStyle => ({ color, pattern: P.plain, ink });
-
-/** Hip and shoulder heights and spacing, metres over the soles. */
-const HIP = { y: 0.92, x: 0.1 } as const;
-const SHOULDER = { y: 1.42, x: 0.25 } as const;
-/** Metres the hips come down crouched (#416): core/onfoot PILOT's height less its crouchHeight. */
-const CROUCH_DROP = 0.6;
+import { pilotParts, toDisplay, type PilotPrimitive, type PilotSlot } from './pilotGeometry';
+import { PROP_BANDS } from './kitView';
+import { propFragment } from './propShader';
 
 export interface PilotPose {
 	readonly x: number;
@@ -40,105 +40,251 @@ export interface PilotPose {
 	readonly gait: number;
 	/** 0 standing .. 1 crouched (#416): down on one knee, the other foot planted ahead. */
 	readonly crouch?: number;
+	/** 0 on the ground .. 1 in the air (#416), eased by the stage. */
+	readonly air?: number;
+	/** m/s up: a rising jump tucks, a fall reaches for the ground. */
+	readonly vy?: number;
 }
 
 export interface PilotView {
 	show(pose: PilotPose | null): void;
+	/** Settles once the model is in; `show` before then draws nothing. */
+	readonly ready: Promise<void>;
+	/** The pilot's materials by slot, once loaded: `accent` and `squadron` take a player's colours. */
+	readonly materials: ReadonlyMap<PilotSlot, ShaderMaterial>;
 	dispose(): void;
 }
 
-function body(): Geo {
-	const g = new Geo();
-	// Pelvis and torso.
-	g.box(-0.17, 0.17, 0.84, 1.0, -0.11, 0.11, face(PANEL));
-	g.box(-0.21, 0.21, 0.98, 1.46, -0.12, 0.12, face(SUIT));
-	// A navy chest panel and an orange stripe across it.
-	g.box(-0.13, 0.13, 1.16, 1.4, 0.12, 0.135, face(PANEL));
-	g.box(-0.13, 0.13, 1.24, 1.28, 0.135, 0.14, face(ACCENT, false));
-	// The life-support pack on the back.
-	g.box(-0.15, 0.15, 1.05, 1.4, -0.22, -0.12, face(PACK));
-	// Neck, then the helmet: a rounded shell, its orange stripe, and the visor.
-	g.box(-0.06, 0.06, 1.46, 1.53, -0.05, 0.05, face(DARK));
-	g.blob(0, 1.62, 0, 0.14, 0.14, face(SUIT), 1);
-	g.box(-0.02, 0.02, 1.62, 1.77, -0.15, 0.08, face(ACCENT, false));
-	g.box(-0.1, 0.1, 1.57, 1.67, 0.08, 0.145, face(VISOR));
-	return g;
+/** The props' vertex stage (propShader.ts) with the skin: Babylon's bones includes move each corner. */
+const PILOT_VERTEX = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+attribute vec3 normal;
+attribute vec4 color;
+attribute vec3 bary;
+#include<bonesDeclaration>
+uniform mat4 world;
+uniform mat4 viewProjection;
+uniform vec3 tint;
+varying vec3 vPos;
+varying vec3 vNormal;
+varying vec2 vUV;
+varying vec4 vColor;
+varying vec3 vBary;
+varying vec2 vFade;
+void main() {
+	mat4 finalWorld = world;
+#include<bonesVertex>
+	vec4 p = finalWorld * vec4(position, 1.0);
+	vPos = p.xyz;
+	vNormal = normalize(mat3(finalWorld) * normal);
+	vUV = vec2(0.5);
+	vColor = vec4(color.rgb * tint, color.a);
+	vBary = bary;
+	vFade = vec2(1.0);
+	gl_Position = viewProjection * p;
+}`;
+
+function pilotMaterial(
+	scene: Scene,
+	name: string,
+	look: CityLook,
+	tint: readonly [number, number, number],
+	white: RawTexture
+): ShaderMaterial {
+	const m = new ShaderMaterial(
+		name,
+		scene,
+		{ vertexSource: PILOT_VERTEX, fragmentSource: propFragment('off') },
+		{
+			attributes: ['position', 'normal', 'color', 'bary'],
+			uniforms: [
+				'world',
+				'viewProjection',
+				'tint',
+				'eye',
+				'key',
+				'haze',
+				'hazeRange',
+				'ink',
+				'bands'
+			],
+			samplers: ['map']
+		}
+	);
+	m.setTexture('map', white);
+	m.setColor3('tint', new Color3(...tint));
+	m.setVector3('key', new Vector3(...look.key).normalize());
+	m.setVector3('haze', new Vector3(...look.haze));
+	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
+	m.setVector3('ink', new Vector3(look.ink, look.inkWidth, look.inkFade));
+	m.setVector3('bands', new Vector3(look.bands[0], ...PROP_BANDS));
+	// Every corner its own normal, turned to the eye by the shader: no winding to get wrong.
+	m.backFaceCulling = false;
+	m.alphaMode = Constants.ALPHA_DISABLE;
+	return m;
 }
 
-/** A leg hanging from its hip (the pivot at 0), the boot at its foot. */
-function leg(): Geo {
-	const g = new Geo();
-	g.box(-0.075, 0.075, -0.78, 0, -0.08, 0.08, face(SUIT));
-	g.box(-0.08, 0.08, -0.6, -0.5, -0.085, 0.085, face(PANEL));
-	g.box(-0.08, 0.08, -HIP.y, -0.74, -0.09, 0.15, face(DARK));
-	return g;
+/** The model's primitives as plain arrays, colours in display values. */
+function primitives(container: AssetContainer): { prims: PilotPrimitive[]; from: AbstractMesh[] } {
+	const prims: PilotPrimitive[] = [];
+	const from: AbstractMesh[] = [];
+	for (const mesh of container.meshes) {
+		const positions = mesh.getVerticesData('position');
+		const indices = mesh.getIndices();
+		const joints = mesh.getVerticesData('matricesIndices');
+		const weights = mesh.getVerticesData('matricesWeights');
+		if (!positions || !indices || !joints || !weights || !mesh.material) continue;
+		const base = (mesh.material as { albedoColor?: Color3 }).albedoColor ?? Color3.White();
+		prims.push({
+			material: mesh.material.name,
+			color: [toDisplay(base.r), toDisplay(base.g), toDisplay(base.b)],
+			positions,
+			indices,
+			joints,
+			weights
+		});
+		from.push(mesh);
+	}
+	return { prims, from };
 }
 
-/** An arm hanging from its shoulder, the glove at its end. */
-function arm(): Geo {
-	const g = new Geo();
-	g.box(-0.055, 0.055, -0.56, 0, -0.06, 0.06, face(SUIT));
-	g.box(-0.06, 0.06, -0.66, -0.55, -0.06, 0.06, face(DARK));
-	return g;
+/** A load started ahead of the first time on foot (`preloadPilot`), not yet taken. */
+const preloads = new WeakMap<Scene, Promise<AssetContainer>>();
+
+const loadPilot = (scene: Scene) =>
+	LoadAssetContainerAsync(`${variantRoot(PILOT_MODEL, GAME_VARIANT)}${PILOT_FILE}`, scene);
+
+/**
+ * Starts fetching the pilot with the city (71 KB), so it is in by the time the
+ * pilot gets out. The next `createPilotView` on the scene takes it; one after
+ * that loads its own (each view disposes what it took).
+ */
+export function preloadPilot(scene: Scene): void {
+	if (preloads.has(scene)) return;
+	const load = loadPilot(scene);
+	// Nobody may ever take it: a failure is reported when it is taken.
+	load.catch(() => undefined);
+	preloads.set(scene, load);
 }
 
 export function createPilotView(scene: Scene, look: CityLook): PilotView {
-	const material = cityMaterial(scene, 'Pilot', look);
 	const root = new TransformNode('Pilot', scene);
 	root.rotationQuaternion = Quaternion.Identity();
+	root.setEnabled(false);
+	const materials = new Map<PilotSlot, ShaderMaterial>();
 	const meshes: Mesh[] = [];
-	const part = (geo: Geo, name: string, x: number, y: number) => {
-		const mesh = toMesh(geo, name, scene);
-		mesh.material = material;
-		mesh.unfreezeWorldMatrix();
-		mesh.doNotSyncBoundingInfo = false;
-		mesh.alwaysSelectAsActiveMesh = true;
-		mesh.parent = root;
-		mesh.position.set(x, y, 0);
-		meshes.push(mesh);
-		return mesh;
-	};
-	part(body(), 'Pilot body', 0, 0);
-	const legs = [
-		part(leg(), 'Pilot leg L', -HIP.x, HIP.y),
-		part(leg(), 'Pilot leg R', HIP.x, HIP.y)
-	];
-	const arms = [
-		part(arm(), 'Pilot arm L', -SHOULDER.x, SHOULDER.y),
-		part(arm(), 'Pilot arm R', SHOULDER.x, SHOULDER.y)
-	];
+	let container: AssetContainer | null = null;
+	let white: RawTexture | null = null;
+	let joints: Partial<Record<PilotJoint, TransformNode>> = {};
+	let disposed = false;
+	let wanted: PilotPose | null = null;
+
+	function build(loaded: AssetContainer) {
+		container = loaded;
+		white = RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene, false);
+		const { prims, from } = primitives(loaded);
+		const skeleton = from[0]?.skeleton ?? null;
+		const parent = from[0]?.parent ?? null;
+		for (const part of pilotParts(prims)) {
+			const mesh = new Mesh(`Pilot ${part.slot}`, scene);
+			const data = new VertexData();
+			data.positions = part.positions;
+			data.normals = part.normals;
+			data.colors = part.colors;
+			data.indices = part.indices;
+			data.applyToMesh(mesh, false);
+			mesh.setVerticesData('bary', part.bary, false, 3);
+			mesh.setVerticesData('matricesIndices', part.joints, false, 4);
+			mesh.setVerticesData('matricesWeights', part.weights, false, 4);
+			mesh.parent = parent;
+			mesh.skeleton = skeleton;
+			mesh.numBoneInfluencers = 4;
+			mesh.renderingGroupId = WORLD_GROUP;
+			mesh.isPickable = false;
+			// Skinned, its bounds are the bind pose's: never culled by them.
+			mesh.alwaysSelectAsActiveMesh = true;
+			const material = pilotMaterial(scene, `Pilot ${part.slot}`, look, part.tint, white);
+			mesh.material = material;
+			materials.set(part.slot, material);
+			meshes.push(mesh);
+		}
+		// The loader's own meshes and their PBR materials are not drawn.
+		for (const m of from) {
+			m.material?.dispose();
+			m.dispose();
+		}
+		loaded.addAllToScene();
+		// The loader's root (glTF to the scene's frame) under the pilot's own.
+		const top = loaded.meshes.find((m) => m.name === '__root__');
+		if (top) top.parent = root;
+		for (const bone of skeleton?.bones ?? []) {
+			const node = bone.getTransformNode();
+			if (node && bone.name in PILOT_REST) {
+				node.rotationQuaternion ??= Quaternion.Identity();
+				joints[bone.name as PilotJoint] = node;
+			}
+		}
+		for (const name of PILOT_JOINTS)
+			if (!joints[name]) console.warn(`Pilot: the model has no joint ${name}`);
+		apply(wanted);
+	}
+
+	const load = preloads.get(scene) ?? loadPilot(scene);
+	preloads.delete(scene);
+	const ready = load
+		.then((loaded) => (disposed ? loaded.dispose() : build(loaded)))
+		.catch((error: unknown) => console.error('The pilot could not load', error));
+
 	// The eye uniform follows the camera, for the ink's fade and the haze.
 	const follow = scene.onBeforeRenderObservable.add(() => {
 		const camera = scene.activeCamera;
-		if (camera) material.setVector3('eye', camera.globalPosition);
+		if (!camera) return;
+		for (const m of materials.values()) m.setVector3('eye', camera.globalPosition);
 	});
-	root.setEnabled(false);
+
+	function apply(pose: PilotPose | null) {
+		root.setEnabled(!!pose && meshes.length > 0);
+		if (!pose || !meshes.length) return;
+		root.position.set(pose.x, pose.y, pose.z);
+		root.rotationQuaternion!.set(0, Math.sin(pose.facing / 2), 0, Math.cos(pose.facing / 2));
+		const body = pilotBody({
+			stride: pose.stride,
+			gait: pose.gait,
+			crouch: pose.crouch ?? 0,
+			air: pose.air ?? 0,
+			vy: pose.vy ?? 0
+		});
+		for (const name of PILOT_JOINTS) {
+			const node = joints[name];
+			if (!node) continue;
+			const q = body.joints[name];
+			if (q) node.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+			else node.rotationQuaternion!.set(0, 0, 0, 1);
+		}
+		const hips = joints.hips;
+		if (hips) {
+			const rest = PILOT_REST.hips.at;
+			hips.position.set(rest.x + body.lift.x, rest.y + body.lift.y, rest.z + body.lift.z);
+		}
+	}
+
 	return {
+		ready: ready.then(() => undefined),
+		materials,
 		show(pose) {
-			root.setEnabled(!!pose);
-			if (!pose) return;
-			const phase = Math.PI * pose.stride;
-			const c = Math.min(1, Math.max(0, pose.crouch ?? 0));
-			// Crouched (#416) the run's swing narrows to a shuffle.
-			const swing = 0.62 * pose.gait * Math.cos(phase) * (1 - 0.6 * c);
-			const bob = 0.04 * pose.gait * (Math.abs(Math.sin(phase)) - 1);
-			// The hips come down by CROUCH_DROP; each leg, hanging HIP.y from them,
-			// swings out to keep its foot on the ground: the left ahead, the right
-			// behind, a knee nearly down. A stand-in: the legs are one piece each.
-			const drop = CROUCH_DROP * c;
-			const reach = c > 0 ? Math.acos(Math.min(1, (HIP.y - drop) / HIP.y)) : 0;
-			root.position.set(pose.x, pose.y + bob - drop, pose.z);
-			root.rotationQuaternion!.set(0, Math.sin(pose.facing / 2), 0, Math.cos(pose.facing / 2));
-			// Positive x-rotation carries a hanging limb's end forward (+z).
-			legs[0]!.rotation.x = -swing - reach;
-			legs[1]!.rotation.x = swing + reach;
-			arms[0]!.rotation.x = swing * 0.8 - 0.5 * c;
-			arms[1]!.rotation.x = -swing * 0.8 - 0.5 * c;
+			wanted = pose;
+			apply(pose);
 		},
 		dispose() {
+			disposed = true;
 			scene.onBeforeRenderObservable.remove(follow);
 			for (const m of meshes) m.dispose();
-			material.dispose();
+			for (const m of materials.values()) m.dispose();
+			white?.dispose();
+			container?.dispose();
+			container = null;
+			joints = {};
 			root.dispose();
 		}
 	};
