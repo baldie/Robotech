@@ -68,7 +68,7 @@ Drop any candidate that fails.
 ## How to file
 - File **6 to 10** issues per run, quality over quantity.
 - **Title:** `Idea: <what the player experiences>`.
-- **Labels:** `task`, `agent-proposed`, `idea`, and exactly one `taste:<category>` from materials, silhouettes, ui, colour-lighting, audio and pacing. Don't invent labels.
+- **Labels:** `task`, `agent-proposed`, `idea`, `decision`, and exactly one `taste:<category>` from materials, silhouettes, ui, colour-lighting, audio and pacing. Don't invent labels.
 - **Body:** the first line is `<!-- creative-direction -->`. Then these sections:
   - **The moment:** exactly when it fires, and what the player sees and hears.
   - **Why it's fun:** the principle, with sources and links.
@@ -77,12 +77,19 @@ Drop any candidate that fails.
   - **Ships as:** an Options-screen toggle in the experimental section, off until David turns it on. Never a URL switch.
   - **Assets:** sources with licences, or "none".
   - **Risks:** performance on phones, the first ten seconds, conflicts with in-flight work.
+  - **Your call:** end the body with this section, verbatim, so David can answer with one letter from his phone:
+
+        <!-- options: A=Build | B=Drop | C=Change -->
+        **Your call:** reply with one letter on the first line.
+        - **A: Build** it as described under "Ships as".
+        - **B: Drop** it. It is closed and logged in `CutList.md`.
+        - **C: Change**: put `C` on the first line and your note under it. Tower rewrites the idea to match, then builds it.
 - Then post ONE ranked summary comment on the pinned `autonomy-control` issue (#43), with your top 3 marked. Tower builds those first.
 
 ## Update your ledger
 Open one small PR as the app, touching only `docs/direction/ideas.md` and `docs/direction/research.md`:
 - Add the new ideas as "proposed".
-- Update the status of past ideas from their issues: closed by David means vetoed (quote his reason if he gave one); merged behind a toggle means prototyped; made the default means kept.
+- Update the status of past ideas from their issues: `decided:b` (or closed by David) means vetoed, so quote his note if he gave one; `decided:a` or `decided:c` means accepted; merged behind a toggle means prototyped; made the default means kept.
 - Recompute the hit rate.
 - Record this run's theme.
 
