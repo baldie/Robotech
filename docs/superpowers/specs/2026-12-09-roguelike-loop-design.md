@@ -222,6 +222,10 @@ David answered the first five open questions on the call, 2026-12-09, about
   city, bay doors open in the ground and an empty Veritech is pushed up. You
   have to make it all the way there on foot, a dangerous run (David: "a cool
   moment"). This replaces the proposal that losing it ends the run.
+- **One spare per run;** lose the second Veritech and the run ends in MIA
+  (David: "I think so").
+- **The spare starts at base bars.** Your protoculture gains do not carry
+  over to it, because you let the first one be destroyed (David).
 - **The city is randomized**, because this is a roguelike and you relearn the
   city (David). **A new layout each fresh game, kept the same across deaths;
   pickups, crates and patrols move every run** (David: "Yes, it should", to
@@ -237,16 +241,13 @@ Ranked, most important first, each with a recommendation.
    keep in view: the intruder you follow is already the game's toughest tier
    (leader, 60 hits), and it is a Female Power Armor, not a Zentraedi battle
    pod. Whatever he picks goes into `Canon.md` before it is built.
-2. **How many spares?** Proposal, pending David: one spare per run; lose
-   the second Veritech and the run ends in MIA. Also open: whether the spare
-   comes up with base bars and a clean hull, or with what you had.
-3. **What starts the next wave?** Clearing a wave, then a fixed quiet spell, or
+2. **What starts the next wave?** Clearing a wave, then a fixed quiet spell, or
    you choosing when? Recommendation: a quiet spell that starts when the wave
    is cleared, with rumbles through the ceiling as the warning, tuned by feel.
-4. **How fast is the restart?** Recommendation: a death puts you back at the
+3. **How fast is the restart?** Recommendation: a death puts you back at the
    arrival through the breach, skipping the launch intro (#65) and the space
    chase, so a death in wave one is playing again within seconds.
-5. **The song's limits.** How long the trance lasts, whether a hit wakes only
+4. **The song's limits.** How long the trance lasts, whether a hit wakes only
    the one you hit or everyone in earshot, and whether the boss falls for it.
    Recommendation: it lasts as long as the song; a hit wakes the one you hit;
    the boss turns to listen but only stops for a few seconds.
