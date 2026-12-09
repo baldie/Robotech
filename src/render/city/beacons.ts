@@ -19,7 +19,7 @@ export const BLINK_PERIOD = 3.2;
 /** A light's radius in metres: a lamp, well under a window's width. */
 export const BEACON_RADIUS = 0.45;
 /** The smallest a light draws, as a radius in screen pixels. */
-export const BEACON_MIN_PIXELS = 0.9;
+export const BEACON_MIN_PIXELS = 1.2;
 
 /**
  * A light's radius in metres at a view depth, as the shader computes it: its
