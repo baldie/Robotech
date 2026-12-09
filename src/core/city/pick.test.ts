@@ -80,10 +80,10 @@ describe('wantsInterior', () => {
 });
 
 describe('pickCityShadows (#334)', () => {
-	it('is off unless the Options toggle (or its debug word) says on', () => {
-		expect(pickCityShadows('')).toBe(false);
-		expect(pickCityShadows('?cityshadows=off')).toBe(false);
+	it('is on unless the debug kill switch says off (kept by David, 2026-12-09)', () => {
+		expect(pickCityShadows('')).toBe(true);
 		expect(pickCityShadows('?cityshadows=on')).toBe(true);
-		expect(pickCityShadows('?biome=city&cityshadows=1')).toBe(true);
+		expect(pickCityShadows('?cityshadows=off')).toBe(false);
+		expect(pickCityShadows('?biome=city&cityshadows=0')).toBe(false);
 	});
 });

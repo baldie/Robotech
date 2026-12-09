@@ -114,15 +114,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Get out of Guardian or Battloid in Macross City, walk in through a door and climb the stairs',
 		issue: 222
 	}),
-	// `?cityshadows=on` (core/city/pick pickCityShadows, render/city/shadowRig).
-	toggle({
-		param: 'cityshadows',
-		on: 'on',
-		label: 'City shadows',
-		about:
-			'Macross City’s towers, trees and your Veritech cast flat cel shadows, and everything sits on the ground',
-		issue: 334
-	}),
 	// `?protoculture=on` (core/city/pick pickProtoculture, core/city/protoculture, render/city/pickupView).
 	toggle({
 		param: 'protoculture',
