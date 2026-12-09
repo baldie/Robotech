@@ -66,6 +66,8 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Protoculture',
 			'Radar look',
 			'Death',
+			'Run meters',
+			'Meter look',
 			'Building facades'
 		]);
 		// "Start in" is a choice: its first option, the normal start (#392); so is
@@ -77,6 +79,8 @@ describe('the Experimental section as it ships (#302)', () => {
 				expect(row).toMatchObject({ state: 'Framed and capped', checked: null });
 			else if (row.label === 'Radar look')
 				expect(row).toMatchObject({ state: 'A: Pulse', checked: null });
+			else if (row.label === 'Meter look')
+				expect(row).toMatchObject({ state: 'A: Rows', checked: null });
 			else expect(row).toMatchObject({ state: 'Off', checked: false });
 		}
 	});

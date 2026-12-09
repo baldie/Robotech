@@ -61,6 +61,7 @@ import {
 } from './run';
 import { SLIPSTREAM } from './mission/slipstream';
 import { createDeath, DEATH } from './death/death';
+import { baseMeters, METERS } from './meters/meters';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 
@@ -422,9 +423,11 @@ describe('hull collision', () => {
 				expect(reads).toEqual(['launch', 'intent']);
 			});
 
-			it('a new run starts at a sound hull', () => {
-				const r = { ...scraping({ ...defaultShieldTuning }), death: DEATH };
-				expect(createRun(r, 'deck').death).toEqual(createDeath());
+			it('a new run, the retry too, starts at a sound hull and base bars (#442)', () => {
+				const r = { ...scraping({ ...defaultShieldTuning }), death: DEATH, meters: METERS };
+				const fresh = createRun(r, 'deck');
+				expect(fresh.death).toEqual(createDeath());
+				expect(fresh.meters).toEqual(baseMeters(METERS));
 			});
 		});
 
