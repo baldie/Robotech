@@ -54,6 +54,15 @@ export function pickOffices(search: string): boolean {
 }
 
 /**
+ * Car colours (#358): a body tint per parked car. Options > Experimental > Car
+ * colours is the way in; `?carcolours=on` is its debug word (capture, tests).
+ */
+export function pickCarPaint(search: string): boolean {
+	const raw = new URLSearchParams(search).get('carcolours')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * The mission rules for a biome. The city has no mission yet: it stays in
  * free flight for good, and `?mission=entry` and the autopilot (#200), which
  * aim at the SDF-1's breach, are ignored there; an entry-phase run in the city

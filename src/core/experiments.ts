@@ -88,6 +88,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		label: 'Office interiors',
 		about: 'Macross City’s buildings furnished as offices left in a hurry, from the office pack',
 		issue: 317
+	}),
+	// `?carcolours=on` (core/city/pick pickCarPaint, core/city/carPaint, render/city/kitView).
+	toggle({
+		param: 'carcolours',
+		on: 'on',
+		label: 'Car colours',
+		about:
+			'Parked cars in a mix of white, silver, black, red, blue and more, not each pack�s one paint',
+		issue: 358
 	})
 ];
 
