@@ -11,7 +11,9 @@
  * Each tick is a span, lit or not; a bar at or under a third reads low (amber),
  * an empty one ghosts. The missiles' row carries what the bay holds as
  * `data-bay` (#445): a dumbfire's ticks light paper white, not phosphor, with
- * no word to say why (David: the player learns the swap by doing it). Written only when a bar's lit count or max changes, so
+ * no word to say why (David: the player learns the swap by doing it). For the
+ * #445 card, `?dumbticks=green` (Options > Experimental > Dumbfire ticks)
+ * leaves them phosphor, as a salvo's. Written only when a bar's lit count or max changes, so
  * a steady frame touches no DOM.
  */
 import { litTicks, type Bar, type MeterBars } from '../../core/meters/meters';
@@ -59,7 +61,12 @@ interface Row {
  * instruments' panel), hidden until the first `update` with bars, and returns
  * their per-frame writer.
  */
-export function createMeterBars(doc: Doc, root: El) {
+/** `?dumbticks=green`: a dumbfire's ticks as a salvo's; else white (what ships). */
+export function pickDumbfireTicks(search: string): boolean {
+	return new URLSearchParams(search).get('dumbticks')?.trim().toLowerCase() !== 'green';
+}
+
+export function createMeterBars(doc: Doc, root: El, { markBay = true } = {}) {
 	root.className = 'meters';
 	root.hidden = true;
 	const rows = new Map<MeterKey, Row>();
@@ -117,7 +124,8 @@ export function createMeterBars(doc: Doc, root: El) {
 			if (!bars) return;
 			for (const { key } of METER_ROWS) draw(rows.get(key)!, bars[key]);
 			const bay = rows.get('missiles')!.row;
-			if (bay.dataset['bay'] !== bars.bay) bay.dataset['bay'] = bars.bay;
+			const mark = markBay ? bars.bay : 'salvo';
+			if (bay.dataset['bay'] !== mark) bay.dataset['bay'] = mark;
 		}
 	};
 }

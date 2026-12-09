@@ -44,6 +44,20 @@ export const SUPPLY_LOOK = {
 	ink: [0.13, 0.14, 0.11]
 } as const;
 
+/**
+ * The dumbfire crate's look, for the #445 card (Options > Experimental >
+ * Dumbfire crate): `tube`, one big round in an open cradle (what ships), or
+ * `crate`, the salvo crate's shape banded red instead of yellow.
+ */
+export type DumbfireCrateLook = 'tube' | 'crate';
+
+/** `?dumbcrate=crate`, else the tube that ships. */
+export function pickDumbfireCrate(search: string): DumbfireCrateLook {
+	return new URLSearchParams(search).get('dumbcrate')?.trim().toLowerCase() === 'crate'
+		? 'crate'
+		: 'tube';
+}
+
 /** The most of one kind the view holds. */
 const SLOTS = 24;
 
@@ -137,7 +151,7 @@ function geometry(): Geometry & {
 }
 
 /** One kind's model, its local origin on the ground, long along x. */
-function model(kind: SupplyKind): Geometry {
+function model(kind: SupplyKind, dumbfire: DumbfireCrateLook = 'tube'): Geometry {
 	const g = geometry();
 	const L = SUPPLY_LOOK;
 	if (kind === 'fuel') {
@@ -151,10 +165,11 @@ function model(kind: SupplyKind): Geometry {
 		}
 		// The filler on top.
 		g.box([0.5, cy + r + 0.08, 0], [0.16, 0.1, 0.16], L.greyDark);
-	} else if (kind === 'missiles') {
+	} else if (kind === 'missiles' || (kind === 'dumbfire' && dumbfire === 'crate')) {
+		const band = kind === 'missiles' ? L.yellow : L.red;
 		// A crate 2.8 m long, on runners, banded yellow at both ends.
 		g.box([0, 0.75, 0], [1.4, 0.6, 0.58], L.olive);
-		for (const x of [-1.0, 1.0]) g.box([x, 0.75, 0], [0.1, 0.62, 0.6], L.yellow);
+		for (const x of [-1.0, 1.0]) g.box([x, 0.75, 0], [0.1, 0.62, 0.6], band);
 		for (const z of [-0.4, 0.4]) g.box([0, 0.08, z], [1.35, 0.08, 0.1], L.oliveDark);
 	} else if (kind === 'dumbfire') {
 		// One round, 3.6 m long, lying in a two-saddle cradle: olive tube, a red
@@ -270,10 +285,14 @@ export interface SupplyView {
 	dispose(): void;
 }
 
-export function createSupplyView(scene: Scene, look: CityLook): SupplyView {
+export function createSupplyView(
+	scene: Scene,
+	look: CityLook,
+	dumbfire: DumbfireCrateLook = 'tube'
+): SupplyView {
 	const mat = material(scene, look);
 	const kinds = SUPPLY_KINDS.map((kind) => {
-		const g = model(kind);
+		const g = model(kind, dumbfire);
 		const mesh = new Mesh(`Supplies: ${kind}`, scene);
 		const data = new VertexData();
 		data.positions = g.positions;

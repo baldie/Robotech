@@ -136,7 +136,7 @@ import { bindMissileButton } from './ui/hud/missileButton';
 import { createLockReticle } from './ui/hud/lockReticle';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
-import { createMeterBars } from './ui/hud/meterBars';
+import { createMeterBars, pickDumbfireTicks } from './ui/hud/meterBars';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { mountFps } from './ui/hud/fps';
 import { createPadReplay } from './ui/hud/replay';
@@ -225,7 +225,9 @@ const instruments = mountInstruments(document);
 const meterTuning = pickMeters(search);
 /** A fresh seed for each run's supplies (#443): they move every run, the city does not. */
 const supplySeed = () => Math.floor(Math.random() * 2 ** 31);
-const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
+const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!, {
+	markBay: pickDumbfireTicks(search)
+});
 const fps = mountFps(document, search);
 // Touch flight (#76): tilt steers by default on phones and tablets, the
 // touch-first devices isPhone() matches (#182), and drag elsewhere;
