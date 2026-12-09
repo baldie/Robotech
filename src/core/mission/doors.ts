@@ -11,8 +11,8 @@ import { clamp, smoothstep } from '../math';
 
 /** From the crossing to the doors meeting. */
 export const DOORS_MS = 1500;
-/** The shut doors stay in view this long before the cut to black starts. */
-export const DOORS_HOLD_MS = 250;
+/** The shut doors stay in view this long before the cut to black starts: half a second, so the seal reads from out in space (#343). */
+export const DOORS_HOLD_MS = 500;
 
 /** How far shut the doors are, 0 open to 1 sealed, by time since the crossing. */
 export function doorsClosed(msSinceEnd: number): number {
