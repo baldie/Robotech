@@ -82,6 +82,7 @@ import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
 import { bindExitButton } from './ui/hud/exitButton';
 import type { FootStage } from './render/city/footStage';
+import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
 import type { ScorchKit } from './render/city/scorchKit';
 import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
@@ -210,6 +211,8 @@ const soundMute = document.querySelector<HTMLButtonElement>('#sound')!;
 const instruments = mountInstruments(document);
 // The run's meters (#442): Options > Experimental > Run meters, in the city only.
 const meterTuning = pickMeters(search);
+/** A fresh seed for each run's supplies (#443): they move every run, the city does not. */
+const supplySeed = () => Math.floor(Math.random() * 2 ** 31);
 const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
 const fps = mountFps(document, search);
 // Touch flight (#76): tilt steers by default on phones and tablets, the
@@ -403,6 +406,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 				: null,
 		// The run's meters (#442): the loop lives in the city; the space run is as it was.
 		meters: meterTuning,
+		// ...and the supplies that fill them (#443), new spots every run.
+		supplies: meterTuning ? { place: () => city.supplies.place(supplySeed()) } : null,
 		// On foot (#222): out of Guardian or Battloid standing still, into the city at human scale.
 		foot:
 			guardianTuning && guardianCode?.foot && city.foot
@@ -654,6 +659,8 @@ const padReplay = createPadReplay();
  * out in a city; put away with it.
  */
 let footStage: FootStage | null = null;
+/** The supplies' view (#443): the city's, once a run has supplies in it. */
+let supplyView: SupplyView | null = null;
 /**
  * Breaking glass (#363, Options > Experimental): the city's glass while the
  * run is in the city with the toggle on, else null.
@@ -1074,6 +1081,11 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
+		if (step.supplied?.length) {
+			shieldSound.chime();
+			document.body.dataset['supplied'] = step.supplied.map((s) => `${s.kind}:${s.id}`).join(' ');
+		}
 		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
 		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed))
 			pilotStep(run.foot.position, step.foot.landed);
@@ -1529,6 +1541,14 @@ engine.runRenderLoop(() => {
 			!!alarms && inCity && ended === null && !paused
 		);
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
+	// The supplies lying about the city (#443), made the first time a run has some.
+	const suppliesNow = (arrivalCity?.city ?? city)?.supplies ?? null;
+	if (suppliesNow && run.supplies) supplyView = suppliesNow.view();
+	supplyView?.frame(run.supplies, view.eye);
+	if (run.supplies) {
+		const said = String(run.supplies.length);
+		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;
+	}
 	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
 	frameClock.scaled(miaFxScale(down), () =>
 		game.render(
