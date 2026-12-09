@@ -181,9 +181,10 @@ describe('the broken pose', () => {
 			// Its top, a unit up in the matrix's y row, ends up on the far side of the foot.
 			const m = mat(pole, s, s.at + s.durMs);
 			const top = [m[4]!, m[5]!, m[6]!];
-			if (top[0]! * s.dirX + top[2]! * s.dirZ < 0.9)
+			if (top[0]! * s.dirX + top[2]! * s.dirZ < 0.6)
 				offenders.push(`top not toward the fall ${top}`);
-			if (top[1]! > 0.15) offenders.push(`still standing ${top[1]}`);
+			// Down to about 45 degrees and leaning, not flat and not upright (#387).
+			if (top[1]! > 0.8 || top[1]! < 0.5) offenders.push(`leans wrong ${top[1]}`);
 			// Starts upright.
 			const m0 = mat(pole, s, s.at);
 			if (Math.abs(m0[5]! - 1) > 1e-6) offenders.push('did not start upright');
@@ -196,7 +197,7 @@ describe('the broken pose', () => {
 		expect(offenders).toEqual([]);
 	});
 
-	it('flattens a car and no two stomps are the same', () => {
+	it('dents a car to about half its height, and no two stomps are the same', () => {
 		const cars = Array.from({ length: 6 }, (_, i) => at('car3/puma', i * 10, 0));
 		const b = new Breakables(cars, { lowPower: false });
 		for (const c of cars) b.hit('stomp', { x: c.x, y: 0, z: 0 }, 0);

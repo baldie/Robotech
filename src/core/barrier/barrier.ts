@@ -1,11 +1,11 @@
 /**
- * The SDF-1's pinpoint barrier (#265): every 8 to 15 s a burst of Zentraedi
+ * The SDF-1's pinpoint barrier (#265): every 5 to 9 s a burst of Zentraedi
  * fire reaches the battle-facing hull, and a disc of light about 300 m across
  * slides over to catch it, rings where the shots land, then dims and drifts
  * back. Engine-free: where the disc goes, when, and what each moment of it
  * looks like. render/barrier.ts draws it.
  *
- * Options > Experimental > Pinpoint barrier (`?barrier=on`, the debug word).
+ * Standard since David kept it (2026-12-09), with more fire than at first.
  * At most one disc is up at a time. The clock is the caller's: the battle's
  * frame time, so the visual capture's fake clock steps it.
  */
@@ -13,12 +13,6 @@ import type { Vec3 } from '../math';
 import { PROMETHEUS_DECK } from '../intro/launch';
 import { SDF1_BREACH } from '../mission/breach';
 import { shipLength, shipPoint } from '../sdf1';
-
-/** Off by default: on only with the Options toggle or `?barrier=on`. */
-export function pickBarrier(search: string): boolean {
-	const raw = new URLSearchParams(search).get('barrier')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}
 
 /** The disc's radius, metres: about 300 m across, at the ship's 5x scale (Canon: a few small discs). */
 export const DISC_RADIUS = 150;
@@ -28,9 +22,12 @@ export const STAND_OFF = shipLength(0.5);
 export const KEEP_CLEAR = shipLength(8);
 
 /** Start-to-start gap between events, ms: [least, most]. */
-export const GAP_MS: readonly [number, number] = [8000, 15000];
+export const GAP_MS: readonly [number, number] = [5000, 9000];
 /** A low-power device sees it half as often. */
-export const GAP_LOW_MS: readonly [number, number] = [16000, 30000];
+export const GAP_LOW_MS: readonly [number, number] = [10000, 18000];
+/** Bolts in a burst: half as many again as the first cut's 5 and 3 (David, 2026-12-09). */
+export const BURST_BOLTS = 8;
+export const BURST_BOLTS_LOW = 5;
 
 /** The event's beats, ms from its start. */
 export const SLIDE_MS = 700;
@@ -196,7 +193,7 @@ export function planBarrier(seed: number, n: number, lowPower = false): BarrierE
 				}).length === 0
 		);
 	const rest = [slid(side), slid(-side)].find(clearWay) ?? point;
-	const count = lowPower ? 3 : 5;
+	const count = lowPower ? BURST_BOLTS_LOW : BURST_BOLTS;
 	const hits: BarrierHit[] = [];
 	const sources: Vec3[] = [];
 	for (let i = 0; i < count; i++) {
