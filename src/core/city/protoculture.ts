@@ -3,8 +3,10 @@
 // floors", few and far between. There is no meter, count or effect: what
 // protoculture is for is his open question.
 //
-// Engine-free and seeded from the building's own interior seed, so a building
-// holds the same pickups every visit. A pickup stands on a floor spot that is
+// Which buildings hold any, and how many, is the city's call (#439, rule 1):
+// spread across the city by city/placement, so no two neighbours stack up.
+// Where inside is the building's own, seeded from its interior seed. Both are
+// engine-free and seeded, so a building holds the same pickups every visit. A pickup stands on a floor spot that is
 // reachable on foot (a flood fill over the floor from the stair core's door,
 // and from the street doors on the ground floor), clear of the walls, columns,
 // furniture, doors, stair core and the stair hole.
@@ -23,6 +25,7 @@ import {
 	type XZ
 } from './interior';
 import type { CityLayout } from './layout';
+import { spread } from './placement';
 
 /**
  * What a pickup can be. `model` is the baked model it is drawn from, by name;
@@ -53,8 +56,21 @@ export interface Pickup {
 	readonly z: number;
 }
 
-/** Chance of 0, 1, 2 and 3 pickups in a building: most have none or one. */
-const COUNT_ODDS = [0.38, 0.32, 0.2, 0.1] as const;
+/*
+ * Taste call (taste:pacing, #439 rule 1; a guess, not yet seen by David): a
+ * building with protoculture keeps 40 m of clear ground, lot to lot, from every
+ * other. That is more than any street is wide, so two never face each other
+ * across one, let alone share a block: about 170 buildings a city, some 280
+ * pickups, and from anywhere the nearest is within about 110 m, inside the
+ * radar's 120 m rim (#415).
+ */
+export const PROTOCULTURE_SPREAD = {
+	/** Clear ground between the lots of two buildings that hold protoculture (m). */
+	spacing: 40
+} as const;
+
+/** Chance of 1, 2 and 3 pickups in a building that holds any: #361's odds, less the none. */
+const COUNT_ODDS = [0.52, 0.32, 0.16] as const;
 /** Metres between candidate spots. */
 const CELL = 0.4;
 /** The body's radius against walls and furniture, for the walk (m). */
@@ -257,20 +273,44 @@ export interface PickupOptions {
 	readonly offices?: boolean;
 }
 
-/** How many pickups a building holds, from one roll. */
-function countFor(roll: number, floors: number): number {
+/** How many pickups a building that holds any holds, from one roll: 1 to 3. */
+function countFor(roll: number): number {
 	let n = 0;
-	for (let acc = 0; n < COUNT_ODDS.length; n++) {
+	for (let acc = 0; n < COUNT_ODDS.length - 1; n++) {
 		acc += COUNT_ODDS[n]!;
 		if (roll < acc) break;
 	}
-	return Math.min(n, floors, COUNT_ODDS.length - 1);
+	return n + 1;
 }
 
-/** The roll that says how many a building holds and the order its floors are tried in. */
-function plan(inside: Interior) {
+const counts = new WeakMap<CityLayout, ReadonlyMap<number, number>>();
+
+/**
+ * The city's protoculture (#439, rule 1): how many pickups each building
+ * holds, by building id; a building left out holds none. The buildings are
+ * spread so their lots keep `PROTOCULTURE_SPREAD.spacing` apart, so no two
+ * pickups in different buildings are nearer than that. The same for the same
+ * city seed; worked out once a layout.
+ */
+export function protocultureCounts(layout: CityLayout): ReadonlyMap<number, number> {
+	let out = counts.get(layout);
+	if (out) return out;
+	const rnd = seeded(((layout.seed * 31 + 439) ^ 0x5bd1e995) >>> 0);
+	const ids = layout.buildings.map((_, i) => i);
+	const holders = spread(ids, (i) => layout.buildings[i]!.lot, rnd, PROTOCULTURE_SPREAD);
+	out = new Map(holders.map((i) => [i, countFor(rnd())]));
+	counts.set(layout, out);
+	return out;
+}
+
+/** How many pickups building `id` holds: 0 to 3. */
+export const protocultureCount = (layout: CityLayout, id: number): number =>
+	protocultureCounts(layout).get(id) ?? 0;
+
+/** The order a building's floors are tried in, and how many it holds. */
+function plan(layout: CityLayout, inside: Interior) {
 	const rnd = seeded(((inside.seed * 31 + 361) ^ 0x7f4a7c15) >>> 0);
-	const want = countFor(rnd(), inside.floors.length);
+	const want = Math.min(protocultureCount(layout, inside.id), inside.floors.length);
 	const order = inside.floors.map((_, k) => k);
 	if (want === 0) return { rnd, want, order };
 	for (let i = order.length - 1; i > 0; i--) {
@@ -287,8 +327,8 @@ function plan(inside: Interior) {
  * clear spot, when that one tries the next floor: a guess, until the
  * building's own pickups are placed.
  */
-export function pickupFloors(inside: Interior): number[] {
-	const { want, order } = plan(inside);
+export function pickupFloors(layout: CityLayout, inside: Interior): number[] {
+	const { want, order } = plan(layout, inside);
 	return order.slice(0, want).sort((a, b) => a - b);
 }
 
@@ -299,16 +339,23 @@ export function pickupFloors(inside: Interior): number[] {
  * the pilot is in.
  */
 export function pickupGuess(layout: CityLayout, id: number): { floor: number; y: number }[] {
+	// Most buildings hold none (#439): no need to build their interiors to say so.
+	if (!protocultureCount(layout, id)) return [];
 	const inside = interiorFor(layout, id);
-	return pickupFloors(inside).map((floor) => ({ floor, y: inside.floors[floor]!.y }));
+	return pickupFloors(layout, inside).map((floor) => ({ floor, y: inside.floors[floor]!.y }));
 }
 
 /**
- * A building's protoculture: none to three, one to a floor, each a reachable,
- * clear spot. The same for the same interior and options.
+ * A building's protoculture: none to three (the city's call, `protocultureCounts`),
+ * one to a floor, each a reachable, clear spot. The same for the same city,
+ * building and options.
  */
-export function pickupsFor(inside: Interior, options: PickupOptions = {}): Pickup[] {
-	const { rnd, want, order } = plan(inside);
+export function pickupsFor(
+	layout: CityLayout,
+	inside: Interior,
+	options: PickupOptions = {}
+): Pickup[] {
+	const { rnd, want, order } = plan(layout, inside);
 	if (want === 0) return [];
 	const plain = furnishInterior(inside);
 	const out: Pickup[] = [];

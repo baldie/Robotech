@@ -8,8 +8,8 @@
  * drains it, five full hits empty it, and it refills once about 3 s pass with
  * no hits. There is no bar: the bubble fades as it drains and flickers when
  * low. A hit with it down lands hard (core/run.ts knocks the nose, main.ts
- * shakes the camera and sounds a warning). Nothing dies yet: whether a hit
- * with the shield down ends the run is the roguelite loop's call, later.
+ * shakes the camera and sounds a warning). With death on (#441,
+ * core/death) a few such hits destroy the Veritech; off, nothing dies.
  * Enemy fire (#192) drains it through strikeShield; the graze, through
  * touchShield. Enemies' own health is core/combat/damage.ts.
  *
