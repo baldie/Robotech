@@ -102,19 +102,9 @@ describe('buildCity', () => {
 		for (const t of levels.tiles) expect(moving(t)).toBe(0);
 		expect(moving(full.hold)).toBe(0);
 	});
-	it('plates the three hold walls only with the toggle on, adding no triangles (#359)', () => {
-		const plated = buildCity(layout, { lowPower: false, platedHold: true });
-		const platedFaces = (g: typeof full.hold) => {
-			let n = 0;
-			for (let i = 2; i < g.faces.length; i += 4) if (g.faces[i] === 20) n++;
-			return n;
-		};
-		expect(platedFaces(full.hold)).toBe(0);
-		expect(platedFaces(plated.hold)).toBe(12);
-		expect(plated.hold.triangleCount).toBe(full.hold.triangleCount);
-		// Off by option is the same arrays as no option: today's game, byte for byte.
-		const off = buildCity(layout, { lowPower: false, platedHold: false });
-		expect(Array.from(off.hold.faces)).toEqual(Array.from(full.hold.faces));
-		expect(Array.from(off.hold.colors)).toEqual(Array.from(full.hold.colors));
+	it('plates the three hold walls, adding no triangles (#359, standard since #368)', () => {
+		let n = 0;
+		for (let i = 2; i < full.hold.faces.length; i += 4) if (full.hold.faces[i] === 20) n++;
+		expect(n).toBe(12);
 	});
 });

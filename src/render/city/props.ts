@@ -45,13 +45,11 @@ export function createCityProps(
 	{
 		lowPower,
 		look,
-		carPaint = false,
 		lamps = false,
 		extra = []
 	}: {
 		lowPower: boolean;
 		look: CityLook;
-		carPaint?: boolean;
 		/** The street lamps as instances, so they can topple (#386, City breakables). */
 		lamps?: boolean;
 		/** Cars standing beside the layout's: the evacuation's jams (#336). */
@@ -85,8 +83,7 @@ export function createCityProps(
 				parent: root,
 				shaded: true,
 				reach: (item) => reachOf(item, lowPower),
-				standIns: (item) => standInsOf(item, lowPower),
-				carPaint
+				standIns: (item) => standInsOf(item, lowPower)
 			});
 			set.setPoser(poser);
 			const eye = new Vector3();

@@ -3,14 +3,8 @@
  * catching light, once per run, at first contact. Engine-free: the rules for
  * when it fires and the shape of its 300 ms; render/mission draws it.
  *
- * Options > Experimental > Enemy glint (`?glint=on`, the debug word).
+ * Standard since David kept it, shing and all (2026-12-09).
  */
-
-/** Off by default: on only with the Options toggle or `?glint=on`. */
-export function pickGlint(search: string): boolean {
-	const raw = new URLSearchParams(search).get('glint')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}
 
 /** How long the glint lasts, ms. */
 export const GLINT_MS = 300;

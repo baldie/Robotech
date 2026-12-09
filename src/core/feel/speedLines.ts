@@ -4,15 +4,9 @@
  * twos like cels. Engine-free: when they show and where they lie; the canvas
  * is ui/hud/speedLines.
  *
- * Options > Experimental > Speed lines (`?speedlines=on`, the debug word).
+ * Standard since David kept them (2026-12-09); reduced motion turns them off.
  * #158: speed cues stay light and fine, so they are hairlines, sparse, edge-only.
  */
-
-/** Off by default: on only with the Options toggle or `?speedlines=on`. */
-export function pickSpeedLines(search: string): boolean {
-	const raw = new URLSearchParams(search).get('speedlines')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}
 
 /** They show above this share of the boost speed. */
 export const SPEED_LINES_FROM = 0.9;

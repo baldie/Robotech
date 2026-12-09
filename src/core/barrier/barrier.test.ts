@@ -11,7 +11,6 @@ import {
 	EVENT_MS,
 	GAP_LOW_MS,
 	GAP_MS,
-	pickBarrier,
 	planBarrier,
 	startBarrier,
 	stepBarrier,
@@ -20,14 +19,6 @@ import {
 
 const dist = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) =>
 	Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
-
-describe('pickBarrier (#265)', () => {
-	it('is off unless asked for', () => {
-		expect(pickBarrier('')).toBe(false);
-		expect(pickBarrier('?barrier=off')).toBe(false);
-		expect(pickBarrier('?barrier=on')).toBe(true);
-	});
-});
 
 describe('where the disc goes', () => {
 	it('keeps clear of the deck lane, the breach and the intruder path, on the battle-facing hull', () => {
@@ -100,7 +91,7 @@ function run(seed: number, ms: number, dt: number, lowPower = false, allowed = (
 }
 
 describe('the cadence', () => {
-	it('starts at once, then every 8 to 15 s, one at a time', () => {
+	it('starts at once, then every 5 to 9 s, one at a time', () => {
 		const failures: string[] = [];
 		for (const dt of [16, 48, 100]) {
 			for (let seed = 0; seed < 20; seed++) {
@@ -112,11 +103,16 @@ describe('the cadence', () => {
 					if (gap < GAP_MS[0] - dt || gap > GAP_MS[1] + dt)
 						failures.push(`seed ${seed}: gap ${gap}`);
 				}
-				if (starts.length < 18) failures.push(`seed ${seed}: only ${starts.length} in 300 s`);
+				if (starts.length < 30) failures.push(`seed ${seed}: only ${starts.length} in 300 s`);
 			}
 		}
 		expect(failures).toEqual([]);
 		expect(EVENT_MS).toBeLessThan(GAP_MS[0]);
+	});
+
+	it('bursts of eight bolts, five on low power', () => {
+		expect(planBarrier(3, 1).hits.length).toBe(8);
+		expect(planBarrier(3, 1, true).hits.length).toBe(5);
 	});
 
 	it('is rarer on a low-power device', () => {
