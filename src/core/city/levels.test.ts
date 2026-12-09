@@ -17,11 +17,10 @@ import {
 	type Ramp,
 	type Terrace
 } from './levels';
-import { pickLevels } from './pick';
 
-/** Macross City built up over itself (#297), behind Options > Experimental > City levels. */
+/** Macross City built up over itself (#297), standard since David's call of 2026-12-09. */
 const SEEDS = Array.from({ length: 16 }, (_, i) => i);
-const cities = SEEDS.map((seed) => macrossCity(seed, { levels: true }));
+const cities = SEEDS.map((seed) => macrossCity(seed));
 const city = cities[7]!;
 const flat = cityLayout(7);
 
@@ -40,18 +39,9 @@ const crossings = (layout: CityLayout): Rect[] => {
 	);
 };
 
-describe('pickLevels', () => {
-	it('is off unless asked: ?levels=on is the debug word for the Options toggle', () => {
-		expect(pickLevels('')).toBe(false);
-		expect(pickLevels('?levels=on')).toBe(true);
-		expect(pickLevels('?levels=off')).toBe(false);
-	});
-});
-
 describe('macrossCity with levels (#297)', () => {
-	it('is today’s flat city with the toggle off, and the same city built up with it on', () => {
-		expect(macrossCity(7, { levels: false })).toEqual(flat);
-		expect(macrossCity(7, { levels: true })).toEqual(city);
+	it('is the flat street grid built up: the same streets and lots', () => {
+		expect(macrossCity(7)).toEqual(city);
 		expect(city.streets).toEqual(flat.streets);
 		expect(city.buildings.map((b) => b.lot)).toEqual(flat.buildings.map((b) => b.lot));
 		expect(flat.levels).toBeUndefined();

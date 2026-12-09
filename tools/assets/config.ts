@@ -220,8 +220,8 @@ export const MODELS: ModelConfig[] = [
 				compress: 'draco',
 				textureCompress: 'webp'
 			},
-			// The slice with the whole transform, Battloid too (#219): loaded only
-			// with Battloid mode on (its Experimental switch), instead of guardian.
+			// The slice with the whole transform, Battloid too (#219): what the city
+			// loads since Battloid became standard (David, 2026-12-09).
 			battloid: {
 				targetTriangles: 90_000,
 				maxTriangles: 160_000,
@@ -240,8 +240,8 @@ export const MODELS: ModelConfig[] = [
 			// with every material that differs only in its colour (and in roughness
 			// by 0.15 at most: 0.43 and 0.6 read as the 0.5 they join) folded into
 			// one, the colour carried on the vertices. guardian 151 draws -> 83,
-			// battloid 177 -> 95. A device that is low-power (devices/phone.ts) or has
-			// the Experimental switch on loads these instead.
+			// battloid 177 -> 95. A low-power device (devices/phone.ts) loads
+			// battloid-lite instead.
 			'guardian-lite': {
 				targetTriangles: 90_000,
 				maxTriangles: 160_000,

@@ -17,7 +17,6 @@ import {
 	gait,
 	grounded,
 	heading,
-	pickBattloid,
 	battloidForm,
 	holdForm,
 	stepGuardian,
@@ -62,14 +61,6 @@ const at = (footHeight: number): FlightState => ({
 	position: { x: 0, y: footHeight, z: 0 },
 	orientation: east,
 	speed: 0
-});
-
-describe('pickBattloid', () => {
-	it('is off unless asked for', () => {
-		expect(pickBattloid('')).toBe(false);
-		expect(pickBattloid('?battloid=off')).toBe(false);
-		expect(pickBattloid('?battloid=on')).toBe(true);
-	});
 });
 
 describe('the forms', () => {
@@ -191,7 +182,6 @@ describe('tuningAt', () => {
 		expect(tuningAt(tuning, 0).walkSpeed).toBe(tuning.walkSpeed);
 		expect(tuningAt(tuning, 1).walkSpeed).toBe(b.walkSpeed);
 		expect(tuningAt(tuning, 0.5).footHeight).toBeCloseTo((tuning.footHeight + b.footHeight) / 2, 6);
-		expect(tuningAt(defaultGuardianTuning, 1)).toEqual(defaultGuardianTuning);
 	});
 });
 

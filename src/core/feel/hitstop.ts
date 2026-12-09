@@ -94,8 +94,3 @@ export function hitStopFrozen(stop: HitStop): boolean {
 export function hitStopFlash(stop: HitStop): boolean {
 	return stop.elapsed < stop.flashMs - SLACK;
 }
-
-/** Its Experimental switch (#255) reads as `?impact=on`; off by default. */
-export function pickHitStop(search: string): boolean {
-	return new URLSearchParams(search).get('impact')?.trim().toLowerCase() === 'on';
-}
