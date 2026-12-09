@@ -132,6 +132,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Macross City shows its people just left: smoke columns from small fires, jammed cars, dropped suitcases and bikes',
 		issue: 336
+	}),
+	// `?protoculture=on` (core/city/pick pickProtoculture, core/city/protoculture, render/city/pickupView).
+	toggle({
+		param: 'protoculture',
+		on: 'on',
+		label: 'Protoculture',
+		about:
+			'Few and far between, protoculture crystals to pick up on the floors of Macross City’s buildings; needs On foot as well',
+		issue: 361
 	})
 ];
 

@@ -67,6 +67,7 @@ describe('the Experimental section as it ships (#302)', () => {
 			'On foot',
 			'Car colours',
 			'City shadows',
+			'Protoculture',
 			'Evacuation signs'
 		]);
 		for (const row of rows) expect(row).toMatchObject({ state: 'Off', checked: false });

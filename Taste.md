@@ -135,6 +135,7 @@ still get cards.
   *Rule (agent inference):* the sky should read as a place, but stay dark enough that the hull wins.
 - *Guess, not yet seen by David* (#243). Awnings striped canvas white against teal (the reference still's), red, blue, ochre or violet, with a plain valance and a darker underside; every traffic light held on red, lit, the amber and green dark (a city stopped in a rush); the highway a pale blue-grey concrete (`inside_sdf_1_11_large.jpg`); domes in a palette pastel three steps from their building's. All in `src/render/city/build.ts`.
 - *Guess, not yet seen by David* (#263). The ink impact frame: for two frames (30 ms) on a hard hit the scene is thresholded to two tones, the lit fighter and hull inked black on a white-hot centre fading to the HUD amber (`#ffb43c`), with uneven fans of thin black focus lines closing in from the edges round a clear centre. Standard since (David, 2026-12-09, [Decisions/0016](Decisions/0016-experimental-toggles-decided.md)). The look is `#impact-frame` in `src/ui/theme.css`.
+- **[#361](https://github.com/baldie/Robotech/issues/361) Protoculture crystal's look: guess, not yet seen by David.** No card (colour-lighting). An original placeholder, not David's `doll.glb` (no recorded source or licence): a 0.6 m hexagonal crystal in the city's cel bands and ink, its facets alternating a pale aqua (`#aeeedd`) and a paler one, floating 0.55 m over the floor, turning once in about seven seconds and bobbing 5 cm, with a small flat four-point star glinting at its shoulder (pale aqua rim, cream core, no bloom) and a brief pale-pink star where it is picked up (320 ms). `PICKUP_LOOK` in `src/render/city/pickupView.ts`.
 
 ## audio
 
@@ -142,6 +143,7 @@ still get cards.
   *Rule (agent inference):* audibility through play beats physical realism; keep a swing you can steer by.
 - **[#105](https://github.com/baldie/Robotech/issues/105) Mute: B, Separate music and sound buttons.** Recommendation was A (one button). No note.
   *Rule (agent inference):* give the player separate control over music and sound, even at the cost of a second button.
+- **[#361](https://github.com/baldie/Robotech/issues/361) Protoculture pickup's chime: guess, not yet seen by David.** A card is David's for audio; this is a placeholder synthesised in the page (no audio file): two soft sine notes, A5 then E6, 0.09 s apart, each ringing 0.35 s, at gain 0.1 (under the shield warning's 0.12). `CHIME` in `src/core/audio/shield.ts`, played by `chime()` in `src/ui/shieldAudio.ts`.
 
 ## pacing
 
