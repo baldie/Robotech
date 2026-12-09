@@ -20,7 +20,7 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 	}
 }));
 
-const city = macrossCity(5, { levels: false });
+const city = macrossCity(5);
 const inside = createInteriors(city).interiorFor(361);
 
 describe('which office floor is drawn (#317)', () => {

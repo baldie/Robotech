@@ -4,7 +4,7 @@ import { macrossCity } from './levels';
 import { furnishOfficeFloor } from './office';
 import { furnishInterior } from './furnish';
 
-const city = macrossCity(5, { levels: false });
+const city = macrossCity(5);
 const interiors = createInteriors(city, 64);
 
 describe('office interiors timing (#317)', () => {

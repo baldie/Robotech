@@ -5,7 +5,7 @@ import { macrossCity } from './levels';
 import { FLOOR_TRIANGLES, GROUP_CAP, furnishOfficeFloor, furnishOffices, siteOf } from './office';
 import type { Placement } from './dressing';
 
-const city = macrossCity(5, { levels: false });
+const city = macrossCity(5);
 const interiors = createInteriors(city, 64);
 /** A spread of buildings: small, tall, every plan. */
 const SAMPLE = [0, 1, 2, 50, 120, 361, 373, 500, 768];
