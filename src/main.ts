@@ -799,8 +799,8 @@ let cityAudio: CityAudio | null = null;
 let cityAudioAsked = false;
 let cityClock = 0;
 let earAt: Vec3 | null = null;
-/** Car alarms (#430): the sound picked in Options, and its voices, fetched the first time a city has alarms. */
-const carAlarmLook = pickCarAlarm(search);
+/** Car alarms (#430): on in Options, and their voices, fetched the first time a city has alarms. */
+const carAlarmsOn = pickCarAlarm(search);
 let carAlarmAudio: CarAlarmAudio | null = null;
 let carAlarmAudioAsked = false;
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
@@ -1601,12 +1601,11 @@ engine.runRenderLoop(() => {
 	cityAudio?.frame(cityClock, inCity, ended !== null);
 	// Car alarms (#430, Options > Experimental > Car alarms): heard from the camera.
 	const alarms = breakables?.alarms;
-	if (alarms && carAlarmLook && !carAlarmAudioAsked) {
+	if (alarms && carAlarmsOn && !carAlarmAudioAsked) {
 		carAlarmAudioAsked = true;
-		const look = carAlarmLook;
 		void import('./ui/carAlarmAudio')
 			.then(({ createCarAlarmAudio }) => {
-				carAlarmAudio = createCarAlarmAudio(engineSound, { look });
+				carAlarmAudio = createCarAlarmAudio(engineSound);
 			})
 			.catch((error: unknown) => console.error('Car alarms could not load', error));
 	}

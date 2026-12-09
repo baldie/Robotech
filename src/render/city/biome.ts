@@ -186,7 +186,7 @@ export function loadCityBiome(
 	const glass = pickGlass(search) ? createGlassKit(scene, layout, look, { lowPower }) : null;
 	// Car alarms (#430, Options > Experimental > Car alarms): a dented car's alarm goes off.
 	const breakables = breakable
-		? createBreakablesKit(props, { lowPower, alarms: pickCarAlarm(search) !== null })
+		? createBreakablesKit(props, { lowPower, alarms: pickCarAlarm(search) })
 		: null;
 	const view: CityView = {
 		...shell,

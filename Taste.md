@@ -25,7 +25,7 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 | silhouettes | 5 | 0 | 0 |
 | ui | 8 | 4 | 0 |
 | colour-lighting | 10 | 0 | 0 |
-| audio | 2 | 1 | 0 |
+| audio | 3 | 2 | 0 |
 | pacing | 6 | 0 | 0 |
 
 No category is at the limit. Recount with
@@ -189,6 +189,8 @@ still get cards.
 
 ## audio
 
+- **[#470](https://github.com/baldie/Robotech/issues/470) Car alarm sound (#430): D, his own wav.** Recommendation was A (the synthesised 80s whoop); David supplied two recordings of his own instead, and the three placeholders (whoop, two-tone, horn) are gone. Each car sounds one of the two, fixed by where it stands; each is looped as whole cycles of its warble with a 60 ms crossfade. The choke on finishing a car off is now his alarm winding down (pitch to 0.35, level to nothing over 0.3 s), not a synth bleat: *guess, not yet seen by David*. Level (-27 LUFS at the car), falloff, two voices and the 8 s run unchanged. Still off by default, Options > Experimental > Car alarms.
+  *Rule (agent inference):* for a real-world sound, a real recording beats a synthesised stand-in, however recognisable the synth; when David has a file, use it.
 - **[#268](https://github.com/baldie/Robotech/issues/268) The glint's "shing": kept by David, 2026-12-09, in session.** Kept with the glint, as it is: a 2.4 to 5.2 kHz sine sweep, 1.2 s, still a synthesised placeholder. No card.
   *Rule (agent inference):* a short bright sting on the enemy's first sight suits the show; keep it brief and high.
 
