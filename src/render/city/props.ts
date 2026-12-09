@@ -13,10 +13,11 @@ import type { Scene } from '@babylonjs/core/scene';
 import { dressCity, type Placement } from '../../core/city/dressing';
 import { GATHER_SLACK, reachOf, standInsOf } from '../../core/city/budget';
 import type { CityLayout } from '../../core/city/layout';
-import { KIT_IDS, type KitId } from '../../core/city/kits';
+import { KIT_IDS, LAMP_ITEM, type KitId } from '../../core/city/kits';
 import { WORLD_GROUP } from '../groups';
 import { CITY_PROPS_SETTLED, type SettledTarget } from '../settle';
-import { InstanceSet, loadKit, type KitItems, type Poser } from './kitView';
+import { InstanceSet, loadKit, proceduralSource, type KitItems, type Poser } from './kitView';
+import { lampGeometry } from './build';
 import type { ItemRef } from '../../core/city/kits';
 import type { CityLook } from './looks';
 
@@ -45,11 +46,14 @@ export function createCityProps(
 		lowPower,
 		look,
 		carPaint = false,
+		lamps = false,
 		extra = []
 	}: {
 		lowPower: boolean;
 		look: CityLook;
 		carPaint?: boolean;
+		/** The street lamps as instances, so they can topple (#386, City breakables). */
+		lamps?: boolean;
 		/** Cars standing beside the layout's: the evacuation's jams (#336). */
 		extra?: readonly Placement[];
 	}
@@ -58,8 +62,8 @@ export function createCityProps(
 	root.renderingGroupId = WORLD_GROUP;
 	root.isPickable = false;
 	const placements = extra.length
-		? [...dressCity(layout, { lowPower }), ...extra]
-		: dressCity(layout, { lowPower });
+		? [...dressCity(layout, { lowPower, lamps }), ...extra]
+		: dressCity(layout, { lowPower, lamps });
 	const kitsUsed = new Set<KitId>();
 	for (const p of placements) kitsUsed.add(p.item.split('/')[0] as KitId);
 
@@ -74,6 +78,7 @@ export function createCityProps(
 		.then((kits) => {
 			if (disposed) return;
 			const sources = new Map([...kits.flatMap((k: KitItems) => [...k])]);
+			if (lamps) sources.set(LAMP_ITEM, proceduralSource(scene, LAMP_ITEM, lampGeometry()));
 			set = new InstanceSet(scene, sources, placements, {
 				name: 'City props',
 				look,

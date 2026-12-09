@@ -79,6 +79,30 @@ function vertexData(mesh: AbstractMesh, crease: number): ReturnType<typeof inkGe
 	);
 }
 
+/**
+ * An item the game builds itself (#386), from geometry already in Babylon's
+ * frame (no glTF mirror): inked as a kit's is, one part, the white map.
+ */
+export function proceduralSource(
+	scene: Scene,
+	name: string,
+	geo: { positions: Float32Array; indices: Uint32Array; colors: Float32Array }
+): ItemSource {
+	const g = inkGeometry({ positions: geo.positions, indices: geo.indices, colors: geo.colors }, 40);
+	const mesh = new Mesh(name, scene);
+	const data = new VertexData();
+	data.positions = g.positions;
+	data.normals = g.normals;
+	data.uvs = g.uvs;
+	data.colors = g.colors;
+	data.indices = g.indices;
+	data.applyToMesh(mesh, false);
+	mesh.setVerticesData('bary', g.bary, false, 3);
+	mesh.setEnabled(false);
+	mesh.isPickable = false;
+	return { parts: [{ mesh, map: whiteTexture(scene) }], triangles: g.indices.length / 3 };
+}
+
 /** Loads a kit once per scene; every caller shares the one promise. */
 export function loadKit(scene: Scene, id: KitId): Promise<KitItems> {
 	let perScene = loads.get(scene);

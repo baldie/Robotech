@@ -193,6 +193,17 @@ const LOW_POWER_SKIPS = new Set<Prop['kind']>([
 	'duct'
 ]);
 
+/**
+ * One street lamp in its own frame (#386): the shell's T-lamp as an item the
+ * kit path instances, so it can topple. Built by the shell's own `prop`, so
+ * the two never differ.
+ */
+export function lampGeometry(): Geo {
+	const g = new Geo();
+	prop(g, { kind: 'lamp', x: 0, y: 0, z: 0, yaw: 0, size: 1, height: 7.5, color: 0 }, false);
+	return g;
+}
+
 /** A warning light's own post, on a tower's corner. */
 function post(g: Geo, p: Prop) {
 	g.place = { x: p.x, y: p.y, z: p.z, yaw: 0, size: 1 };
