@@ -12,7 +12,7 @@ import {
 import type { TouchScheme } from '../../core/input/touch';
 import { createMenuController, createMenuFocus, type MenuVia } from './controller';
 import { stepExperiment, type Experiment, type StoredExperiments } from '../../core/experiments';
-import { experimentRow, focusAfterHide } from './experiments';
+import { experimentRows, focusAfterHide } from './experiments';
 
 /**
  * The settings menu (#128), the game's first menu (#99). Esc, a pad's Start or
@@ -207,8 +207,9 @@ function mountExperiments(dialog: HTMLDialogElement, options: ExperimentOptions)
 
 	function render(changed = -1) {
 		let pending = false;
-		for (const { experiment, button, lamp, about } of rows) {
-			const row = experimentRow(experiment, search, booted, stored);
+		const states = experimentRows(registry, search, booted, stored);
+		for (const [i, { experiment, button, lamp, about }] of rows.entries()) {
+			const row = states[i]!;
 			if (row.checked !== null) button.setAttribute('aria-checked', String(row.checked));
 			// A choice names its option to a screen reader too; a switch says it by aria-checked.
 			else button.setAttribute('aria-label', `${experiment.label}: ${row.state}`);

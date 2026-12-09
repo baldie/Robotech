@@ -5,9 +5,8 @@
  * panel already keeps its width off it (style.css #instruments). Never takes
  * a touch.
  *
- * The look is a `taste:ui` card (#461): `?meterlook=` (Options > Experimental > Meter
- * look) picks between labelled rows (what ships), upright columns and LED
- * blocks, all on this one DOM and drawn by theme.css.
+ * Labelled rows of square LED blocks, like the speed readout's segments
+ * (David's verdict on #461: C). Drawn by style.css and theme.css.
  *
  * Each tick is a span, lit or not; a bar at or under a third reads low (amber),
  * an empty one ghosts. Written only when a bar's lit count or max changes, so
@@ -28,14 +27,6 @@ export const METER_ROWS: readonly {
 	{ key: 'shield', label: 'Shld', name: 'Shield' },
 	{ key: 'gun', label: 'Gun', name: 'Gun pod' }
 ];
-
-/** The bars' look for card #461: rows (ships), columns or blocks. */
-export type MeterLook = 'rows' | 'columns' | 'blocks';
-
-export function pickMeterLook(search: string): MeterLook {
-	const raw = new URLSearchParams(search).get('meterlook')?.trim().toLowerCase();
-	return raw === 'columns' || raw === 'blocks' ? raw : 'rows';
-}
 
 /** A bar at or under this fraction of its max reads low. */
 export const LOW_AT = 1 / 3;
@@ -66,9 +57,8 @@ interface Row {
  * instruments' panel), hidden until the first `update` with bars, and returns
  * their per-frame writer.
  */
-export function createMeterBars(doc: Doc, root: El, look: MeterLook = 'rows') {
+export function createMeterBars(doc: Doc, root: El) {
 	root.className = 'meters';
-	root.dataset['look'] = look;
 	root.hidden = true;
 	const rows = new Map<MeterKey, Row>();
 	for (const { key, label, name: spoken } of METER_ROWS) {

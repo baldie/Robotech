@@ -87,68 +87,67 @@ describe('the experiment registry (#255)', () => {
 		expect(gravity.options.map((o) => o.value)).toEqual([null, 'b', 'c']);
 		expect(gravity.options[0]!.label).toBe('A');
 	});
-	it('ships the features on trial today, all off', () => {
+	// The registry changes with every feature on trial, so these check what
+	// every entry must be rather than listing them: adding one needs no edit here.
+	it('gives every entry a unique URL word, a label, a line and an issue', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
-		// Only what is still undecided: the building interiors (#217, ?at=inside),
-		// kept until the pilot can walk round the city (David, 2026-12-09),
-		// the protoculture pickups (#361),
-		// and the run meters with their look (#442), and the car alarms (#430),
-		// and the Miss Macross billboard (#271), and the Zentraedi hearing you,
-		// its sting and its marks (#449).
-		expect([...params].sort()).toEqual([
-			'aiedit',
-			'alertmark',
-			'at',
-			'billboard',
-			'caralarm',
-			'death',
-			'hear',
-			'meterlook',
-			'meters',
-			'protoculture',
-			'sting'
-		]);
-		// Decided, and how the game plays now: Guardian (#251), the city reached
-		// through the arrival (#216, #215), the tactical intruder (#192); and on
-		// 2026-12-09 Battloid (#219), the guide in (#226), impact frames (#263),
-		// the city's levels (#297), the lite fighter on low power only (#258) and
-		// the stray salvo, removed (#262); and the car colours (#366), plated hold
-		// walls (#368), evacuation signs (#376), enemy glint (#268), slipstream (#267)
-		// speed lines (#270) and the pinpoint barrier (#265), now standard; and the
-		// radar's pulse look (#434) and the framed facades (#432).
-		for (const decided of [
-			'guardian',
-			'biome',
-			'autopilot',
-			'enemy',
-			'battloid',
-			'scent',
-			'impact',
-			'levels',
-			'herolite',
-			'stray',
-			'carcolours',
-			'plated',
-			'evacuation',
-			'glint',
-			'slipstream',
-			'speedlines',
-			'barrier',
-			'glass',
-			'breakables',
-			'foot',
-			'office',
-			'radar',
-			'facades'
-		]) {
-			expect(params).not.toContain(decided);
-		}
+		expect(params.length).toBeGreaterThan(0);
 		expect(new Set(params).size).toBe(params.length);
 		for (const e of EXPERIMENTS) {
+			expect(e.param, e.param).toMatch(/^[a-z][a-z0-9]*$/);
+			expect(e.label.trim().length, e.param).toBeGreaterThan(0);
+			expect(e.about.trim().length, e.param).toBeGreaterThan(0);
+			expect(Number.isInteger(e.issue) && e.issue > 0, e.param).toBe(true);
+		}
+	});
+	it('ships everything off: each entry defaults to today, its first option, with no word in the link', () => {
+		for (const e of EXPERIMENTS) {
+			expect(e.options.length, e.param).toBeGreaterThanOrEqual(2);
 			expect(e.options[0]!.value, e.param).toBeNull();
-			expect(e.issue, e.param).toBeGreaterThan(0);
-			expect(e.label.length, e.param).toBeGreaterThan(0);
-			expect(e.about.length, e.param).toBeGreaterThan(0);
+			const words = e.options.slice(1).map((o) => o.value);
+			for (const word of words) expect(word, e.param).toMatch(/^[a-z0-9]+$/);
+			expect(new Set(words).size, e.param).toBe(words.length);
+			if (e.kind === 'switch') expect(e.options.map((o) => o.label)).toEqual(['Off', 'On']);
+			expect(experimentState(e, '', {}).index, e.param).toBe(0);
+		}
+	});
+	it('no longer offers what David has decided or removed', () => {
+		const params = EXPERIMENTS.map((e) => e.param);
+		// Decided, and how the game plays now (alphabetical: add yours in its
+		// place). Guardian (#251), the city reached through the arrival (#216,
+		// #215), the tactical intruder (#192), Battloid (#219), the guide in
+		// (#226), impact frames (#263), the city's levels (#297), the lite fighter
+		// (#258), the stray salvo (#262), car colours (#366), plated walls (#368),
+		// evacuation signs (#376), enemy glint (#268), slipstream (#267), speed
+		// lines (#270), the pinpoint barrier (#265), the radar's look (#434), the
+		// facades (#432) and the meters' look (#461).
+		for (const decided of [
+			'autopilot',
+			'barrier',
+			'battloid',
+			'biome',
+			'breakables',
+			'carcolours',
+			'enemy',
+			'evacuation',
+			'facades',
+			'foot',
+			'glass',
+			'glint',
+			'guardian',
+			'herolite',
+			'impact',
+			'levels',
+			'meterlook',
+			'office',
+			'plated',
+			'radar',
+			'scent',
+			'slipstream',
+			'speedlines',
+			'stray'
+		]) {
+			expect(params).not.toContain(decided);
 		}
 	});
 });

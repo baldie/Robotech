@@ -2,8 +2,9 @@
  * Death and the MIA stamp (#441, the roguelike loop's tracer bullet; design
  * note PR #429). With the shield down the hull takes the hits, and a few of
  * them destroy the Veritech; on foot almost any enemy hit kills the pilot.
- * The run then freezes on the killing blow, the MIA screen shows, and one
- * press goes straight back in through the ceiling breach at base bars.
+ * The run then freezes on the killing blow (a second of slow motion first,
+ * #460), the MIA screen shows, and one press goes straight back in through
+ * the ceiling breach at base bars.
  *
  * There is no hull bar (David): the warning is the cockpit alarm, sparks and
  * the smoke trail (main.ts reads `hullWarning`). Repair is #446.
@@ -44,8 +45,72 @@ export const DEATH: DeathTuning = {
 	blastRadius: 12,
 	footRadius: 1.6,
 	footBlastRadius: 8,
-	promptMs: 900
+	// After the stamp (MIA_TIMELINE.stampMs) has landed and settled.
+	promptMs: 1100
 };
+
+/**
+ * The MIA screen's moment (#460, David's verdict B), in ms of the run's clock
+ * since the killing blow: about a second of slow motion on the blow, then the
+ * frame freezes and drains to an inked sepia comic panel, then the stencil
+ * stamp lands. The run itself is frozen from the blow (`stepRun`); the slow
+ * motion is its clock and everything still in the air (the burst, the sparks,
+ * tracers, smoke, falling glass) running at `slowScale`.
+ */
+export interface MiaTimeline {
+	/** Run ms of slow motion: real time is `slowMs / slowScale`. */
+	readonly slowMs: number;
+	/** How fast the world runs in it. */
+	readonly slowScale: number;
+	/** From the freeze, ms the frame takes to drain to the inked panel. */
+	readonly drainMs: number;
+	/** When the stamp lands, ms after the blow. */
+	readonly stampMs: number;
+}
+
+export const MIA_TIMELINE: MiaTimeline = {
+	slowMs: 250,
+	slowScale: 0.25,
+	drainMs: 450,
+	stampMs: 750
+};
+
+/** How fast the run's clock goes, `ms` after the blow (null: alive, full speed). */
+export function miaSimScale(ms: number | null, t: MiaTimeline = MIA_TIMELINE): number {
+	return ms !== null && ms < t.slowMs ? t.slowScale : 1;
+}
+
+/** How fast what is on screen moves: slowed, then the freeze frame holds it. */
+export function miaFxScale(ms: number | null, t: MiaTimeline = MIA_TIMELINE): number {
+	if (ms === null) return 1;
+	return ms < t.slowMs ? t.slowScale : 0;
+}
+
+/** The clock the effects read: the run's, held at the freeze once MIA. */
+export function miaFxClock(
+	death: DeathState,
+	clock: number,
+	t: MiaTimeline = MIA_TIMELINE
+): number {
+	return death.mia ? Math.min(clock, death.mia.atMs + t.slowMs) : clock;
+}
+
+/** How far the frame has drained to the inked panel, 0 to 1. */
+export function miaInk(ms: number | null, t: MiaTimeline = MIA_TIMELINE): number {
+	if (ms === null || ms <= t.slowMs) return 0;
+	const k = Math.min(1, (ms - t.slowMs) / t.drainMs);
+	return k * k * (3 - 2 * k);
+}
+
+/** Where the MIA screen is: the slow blow, the panel, the stamp; null alive. */
+export function miaPhase(
+	ms: number | null,
+	t: MiaTimeline = MIA_TIMELINE
+): 'slow' | 'panel' | 'stamped' | null {
+	if (ms === null) return null;
+	if (ms < t.slowMs) return 'slow';
+	return ms < t.stampMs ? 'panel' : 'stamped';
+}
 
 /** Killed in action: where and when the run froze, and whether the pilot was on foot. */
 export interface Mia {

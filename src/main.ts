@@ -129,7 +129,7 @@ import { bindMissileButton } from './ui/hud/missileButton';
 import { createLockReticle } from './ui/hud/lockReticle';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
-import { createMeterBars, pickMeterLook } from './ui/hud/meterBars';
+import { createMeterBars } from './ui/hud/meterBars';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { mountFps } from './ui/hud/fps';
 import { createPadReplay } from './ui/hud/replay';
@@ -160,7 +160,19 @@ import {
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
-import { canRetry, deadlyRoam, hullWarning, msSinceMia, pickDeath } from './core/death/death';
+import {
+	canRetry,
+	deadlyRoam,
+	hullWarning,
+	miaFxClock,
+	miaFxScale,
+	miaInk,
+	miaSimScale,
+	msSinceMia,
+	pickDeath
+} from './core/death/death';
+import { createInkPanel } from './render/inkPanel';
+import { createFrameClock } from './render/frameClock';
 import { length, rotateVector, sub } from './core/math';
 import { SLIPSTREAM, stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { speedLinesActive } from './core/feel/speedLines';
@@ -204,11 +216,7 @@ const instruments = mountInstruments(document);
 const meterTuning = pickMeters(search);
 /** A fresh seed for each run's supplies (#443): they move every run, the city does not. */
 const supplySeed = () => Math.floor(Math.random() * 2 ** 31);
-const meterHud = createMeterBars(
-	document,
-	document.querySelector<HTMLElement>('#meters')!,
-	pickMeterLook(search)
-);
+const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
 const fps = mountFps(document, search);
 // Touch flight (#76): tilt steers by default on phones and tablets, the
 // touch-first devices isPhone() matches (#182), and drag elsewhere;
@@ -619,6 +627,8 @@ function retryDue(): boolean {
 	return !!rules.death && !menu.open && canRetry(run.death, run.clock, rules.death);
 }
 // The MIA screen (#441): a tap on it goes again.
+const inkPanel = createInkPanel(game.scene);
+const frameClock = createFrameClock(engine, game.scene);
 const miaScreen = createMia(document.body, () => {
 	if (retryDue()) reset(true);
 	canvas.focus({ preventScroll: true });
@@ -1062,7 +1072,9 @@ engine.runRenderLoop(() => {
 	overlay?.pollPads(pads);
 	if (padRestart && !paused && canReplay(run)) reset();
 	else if (padRestart && !paused && retryDue()) reset(true);
-	accumulator = advance(accumulator, dt);
+	// MIA (#460): the killing blow plays out slowly, then the frame holds.
+	const dying = rules.death ? msSinceMia(run.death, run.clock) : null;
+	accumulator = advance(accumulator, dt * miaSimScale(dying));
 	for (let i = 0; i < accumulator.steps; i++) {
 		const step = stepRun(run, runInput, rules);
 		const prev = run;
@@ -1209,6 +1221,12 @@ engine.runRenderLoop(() => {
 	}
 	const impact = hitStopFlash(hitStop);
 	impactFrame.show(impact);
+	// What is still in the air when MIA (#460): slowed, then frozen with the
+	// frame; the sounds keep the real time. Alive, both are the frame's own.
+	const down = rules.death ? msSinceMia(run.death, run.clock) : null;
+	const fxDt = dt * miaFxScale(down);
+	const fxClock = miaFxClock(run.death, run.clock);
+	inkPanel.set(miaInk(down));
 	// The arrival's city (#215): fetched as the craft crosses, built under the
 	// black, then entered; a failure offers the replay (core/arrival/flow).
 	const handoff = arrivalFlow.frame(run, paused);
@@ -1226,7 +1244,7 @@ engine.runRenderLoop(() => {
 		run.intro?.phase !== 'title' && run.mission.phase === 'free-flight' && !run.arrival
 	);
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
-	game.motes.frame(dt, camera === null);
+	game.motes.frame(fxDt, camera === null);
 	// Slipstream (#267): the streaks lengthen with the wake.
 	const wake = rules.slipstream ? (run.wake ?? 0) : 0;
 	if (rules.slipstream) game.motes.stretch(stretchedBy(wake, prefersReducedMotion()));
@@ -1239,9 +1257,9 @@ engine.runRenderLoop(() => {
 				run.arrival,
 				rules.arrival,
 				pose,
-				chaseCamera(pose, null, dt, flightTuning.lag)
+				chaseCamera(pose, null, fxDt, flightTuning.lag)
 			)) ||
-		chaseCamera(pose, camera, dt, flightTuning.lag);
+		chaseCamera(pose, camera, fxDt, flightTuning.lag);
 	// The autopilot flies the craft in; the camera eases to a halt in space to
 	// watch it go and the doors close (#200, #343). Before the street seat and
 	// the orbit, which build on it: held after them, it never reached the eye.
@@ -1278,7 +1296,7 @@ engine.runRenderLoop(() => {
 		paused ? 0 : dt
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
-	thud = settle(thud, dt, 0.18);
+	thud = settle(thud, fxDt, 0.18);
 	const street =
 		run.mode && guardianCode
 			? shakeView(
@@ -1338,14 +1356,14 @@ engine.runRenderLoop(() => {
 			run.clock
 		);
 	}
-	smokeView.frame(run.clock);
+	smokeView.frame(fxClock);
 	// A damaged hull (#441), with no bar: smoke once hit, and one hit from MIA
 	// sparks too, and the cockpit alarm repeats. Not once MIA: the world holds.
 	if (hullSmoke && rules.death) {
 		const warning = hullWarning(run.death, rules.death);
 		const live = !run.death.mia && !paused && !frozen;
 		if (warning > 0 && live) emitPuff(hullSmoke.puffs, pose.position, run.clock);
-		hullSmoke.view.frame(run.clock);
+		hullSmoke.view.frame(fxClock);
 		if (warning === 2 && live) {
 			alarmMs += dt;
 			sparkMs += dt;
@@ -1367,7 +1385,7 @@ engine.runRenderLoop(() => {
 	}
 	if (leadAt) dropCrumb(leadTrail, leadAt.x, leadAt.y, leadAt.z, run.clock);
 	else clearTrail(leadTrail);
-	trailView.frame(leadAt, camera.eye, run.clock);
+	trailView.frame(leadAt, camera.eye, fxClock);
 	aiEditor?.update();
 	// What the tactical intruder is doing, for a headless check or a bug report.
 	if (rules.intruderAi) {
@@ -1392,7 +1410,6 @@ engine.runRenderLoop(() => {
 	// The gun pod (#220): ready in Guardian or Battloid on its legs. The pad's
 	// trigger is the gun's then, its button shows, and the fire sounds while held.
 	// MIA (#441): the run is over as far as the buttons go.
-	const down = rules.death ? msSinceMia(run.death, run.clock) : null;
 	const armed =
 		gunReady(run.mode) &&
 		!!rules.guardian?.aim &&
@@ -1456,14 +1473,14 @@ engine.runRenderLoop(() => {
 	);
 	const view = graze.frame(
 		shakeView(catapultShudder(run.intro, accumulator.carry, shudder), eye),
-		dt
+		fxDt
 	);
-	gunView.frame(frozen || paused ? 0 : dt, view.eye, pixelAngle());
-	intruderGunView.frame(frozen || paused ? 0 : dt, view.eye, pixelAngle());
+	gunView.frame(frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
+	intruderGunView.frame(frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
 	// Breaking glass (#363): what is due breaks, the glass falls, and it sounds.
 	const glass = glassNow();
 	if (glass) {
-		const glassDt = frozen || paused ? 0 : dt;
+		const glassDt = frozen || paused ? 0 : fxDt;
 		glassClock += glassDt;
 		// From behind its wall a broken pane draws only into the building whose inside is drawn (#438).
 		const cityGlass = arrivalCity?.city ?? city;
@@ -1505,11 +1522,11 @@ engine.runRenderLoop(() => {
 			.catch((error: unknown) => console.error('Footsteps could not load', error));
 	}
 	if (run.foot) stepAudio?.warm();
-	cityClock += frozen || paused ? 0 : dt;
+	cityClock += frozen || paused ? 0 : fxDt;
 	// City breakables (#224): the props that are breaking move on.
 	const breakables = breakablesNow();
 	if (breakables) {
-		cityAudio?.hear(breakables.frame(frozen || paused ? 0 : dt, view.eye));
+		cityAudio?.hear(breakables.frame(frozen || paused ? 0 : fxDt, view.eye));
 		// A headless check's hand on the props (tools): dev and test builds only.
 		if (import.meta.env.MODE !== 'production')
 			(globalThis as { __robotechBreakables?: BreakablesKit }).__robotechBreakables = breakables;
@@ -1533,7 +1550,7 @@ engine.runRenderLoop(() => {
 			camera,
 			!!alarms && inCity && ended === null && !paused
 		);
-	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : dt, view.eye, pixelAngle());
+	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
 	// The supplies lying about the city (#443), made the first time a run has some.
 	const suppliesNow = (arrivalCity?.city ?? city)?.supplies ?? null;
 	if (suppliesNow && run.supplies) supplyView = suppliesNow.view();
@@ -1542,46 +1559,49 @@ engine.runRenderLoop(() => {
 		const said = String(run.supplies.length);
 		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;
 	}
-	game.render(
-		{
-			...pose,
-			orientation: leanOrientation(
-				pose.orientation,
-				wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
-			)
-		},
-		// ?interior= (#217): a free eye inside one building instead of the chase seat.
-		// On foot (#222), the shoulder camera.
-		// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
-		// ?kit= (#436): a free eye on a kit's items.
-		city?.interior?.view(dt) ??
-			city?.kitViewer?.view(dt) ??
-			(seat === null ? footView : null) ??
-			view,
-		thrust,
-		run.gear && gearPose(run.gear.extension),
-		run.mode &&
-			rules.guardian &&
-			guardianCode && {
-				progress: run.mode.progress,
-				stand: run.mode.stand,
-				park: run.mode.park,
-				canopy: run.mode.canopy,
-				out: !!run.foot,
-				plume: guardianCode.core.footThrust(
-					run.mode,
-					run.boost,
-					run.craft.speed,
-					!!run.foot,
-					rules.guardian.tuning
-				),
-				gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
-				turn: bodyYaw
-			}
+	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
+	frameClock.scaled(miaFxScale(down), () =>
+		game.render(
+			{
+				...pose,
+				orientation: leanOrientation(
+					pose.orientation,
+					wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
+				)
+			},
+			// ?interior= (#217): a free eye inside one building instead of the chase seat.
+			// On foot (#222), the shoulder camera.
+			// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
+			// ?kit= (#436): a free eye on a kit's items.
+			city?.interior?.view(dt) ??
+				city?.kitViewer?.view(dt) ??
+				(seat === null ? footView : null) ??
+				view,
+			thrust,
+			run.gear && gearPose(run.gear.extension),
+			run.mode &&
+				rules.guardian &&
+				guardianCode && {
+					progress: run.mode.progress,
+					stand: run.mode.stand,
+					park: run.mode.park,
+					canopy: run.mode.canopy,
+					out: !!run.foot,
+					plume: guardianCode.core.footThrust(
+						run.mode,
+						run.boost,
+						run.craft.speed,
+						!!run.foot,
+						rules.guardian.tuning
+					),
+					gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
+					turn: bodyYaw
+				}
+		)
 	);
 	frame();
 	// Scorch marks (#414): the jets just drawn scorch what they reach.
-	scorchFrame(inCity, frozen || paused ? 0 : dt);
+	scorchFrame(inCity, frozen || paused ? 0 : fxDt);
 	{
 		const on =
 			ended === null &&
@@ -1623,7 +1643,7 @@ engine.runRenderLoop(() => {
 		run.meters && ended === null
 			? meterBars(
 					run.meters,
-					rules.shield ? shieldFraction(run.shield, run.clock, rules.shield) : 1,
+					rules.shield ? shieldFraction(run.shield, fxClock, rules.shield) : 1,
 					rules.shield?.capacity ?? shieldTuning.capacity
 				)
 			: null
