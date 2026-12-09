@@ -187,6 +187,21 @@ const FREE_MENU: Readonly<Record<RoomUse, readonly (readonly [Group, number])[]>
 	]
 };
 
+/** Most lounge or bar groups in one room: past it a room reads as a hotel, not an office. */
+export const GROUP_CAP = 2;
+/** What takes a capped spot: a working office's mix, or nothing. */
+const OFFICE_MIX: readonly (readonly [Group, number])[] = [
+	['bench', 3],
+	['pair', 3],
+	['board', 2],
+	['round', 2],
+	['cartons', 2],
+	['single', 2],
+	['litter', 1]
+];
+/** The chance a capped spot stays open floor. */
+const OPEN_FLOOR = 0.3;
+
 /** The share of a room's free spots tried, by use: a cleared room keeps most of its floor bare. */
 const FREE_CHANCE: Readonly<Record<RoomUse, number>> = {
 	desks: 0.85,
@@ -788,7 +803,7 @@ function build(group: Group, rnd: Rnd): Built | null {
 }
 
 /** One floor of offices: every placement, in world space. */
-export function furnishOfficeFloor(inside: Interior, k: number): Placement[] {
+export function furnishOfficeFloor(inside: Interior, k: number, forceUse?: RoomUse): Placement[] {
 	const floor = inside.floors[k]!;
 	const rnd = seeded(((inside.seed * 31 + 317) ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0);
 	const site = siteOf(inside, floor);
@@ -799,6 +814,10 @@ export function furnishOfficeFloor(inside: Interior, k: number): Placement[] {
 	const useOf = (p: XZ): RoomUse => {
 		const room = site.roomOf(p);
 		let use = uses.get(room);
+		if (!use && forceUse) {
+			use = forceUse;
+			uses.set(room, use);
+		}
 		if (!use) {
 			const menu = USES[floor.plan];
 			const total = Object.values(menu).reduce((n, w) => n + w, 0);
@@ -890,6 +909,7 @@ export function furnishOfficeFloor(inside: Interior, k: number): Placement[] {
 	const b0 = Math.min(...floor.outline.map((p) => dot(p, site.out)));
 	const b1 = Math.max(...floor.outline.map((p) => dot(p, site.out)));
 	let reception = false;
+	const grouped = new Map<string, number>();
 	const STEP_A = 2.6,
 		STEP_B = 2.4;
 	for (let b = b0 + 1.4 + rnd() * 0.6; b < b1 - 1; b += STEP_B)
@@ -898,6 +918,15 @@ export function furnishOfficeFloor(inside: Interior, k: number): Placement[] {
 			const use = useOf(c);
 			if (rnd() > FREE_CHANCE[use]) continue;
 			let group = weighted(rnd, FREE_MENU[use]);
+			// A big break room or hall: a lounge or two, then desks, tables and bare floor.
+			if (group === 'lounge' || group === 'bar') {
+				const key = `${site.roomOf(c)}:${group}`;
+				const n = grouped.get(key) ?? 0;
+				if (n >= GROUP_CAP) {
+					if (rnd() < OPEN_FLOOR) continue;
+					group = weighted(rnd, OFFICE_MIX);
+				} else grouped.set(key, n + 1);
+			}
 			// One front desk to a lobby.
 			if (group === 'reception' && reception) group = 'lounge';
 			const built = build(group, rnd);

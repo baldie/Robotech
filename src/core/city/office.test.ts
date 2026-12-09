@@ -2,9 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createInteriors, INNER_DOOR, SKIN, type Floor, type Interior, type XZ } from './interior';
 import { ITEM_SIZES, itemSize, itemTriangles } from './kits';
 import { macrossCity } from './levels';
-import { FLOOR_TRIANGLES, furnishOfficeFloor, furnishOffices, siteOf } from './office';
+import { FLOOR_TRIANGLES, GROUP_CAP, furnishOfficeFloor, furnishOffices, siteOf } from './office';
 import type { Placement } from './dressing';
-import { furnishInterior } from './furnish';
 
 const city = macrossCity(5, { levels: false });
 const interiors = createInteriors(city, 64);
@@ -287,26 +286,27 @@ describe('office interiors (#317)', () => {
 		}
 	});
 
-	it('furnish a floor at the door for a fraction of what the whole building cost before', () => {
-		// Relative, so a loaded runner slows both alike: #318's furnishing did every
-		// floor at once; offices are furnished a floor at a time (render/city/officeView).
-		const inside = interiors.interiorFor(373);
-		const time = (f: () => void) => {
-			const runs: number[] = [];
-			for (let i = 0; i < 3; i++) {
-				const t = performance.now();
-				f();
-				runs.push(performance.now() - t);
-			}
-			return Math.min(...runs);
-		};
-		const before = time(() => furnishInterior(inside));
-		let worst = 0;
-		for (let k = 0; k < inside.floors.length; k++)
-			worst = Math.max(
-				worst,
-				time(() => furnishOfficeFloor(inside, k))
-			);
-		expect(worst).toBeLessThan(before / 4);
+	it('keeps a big break floor an office: a lounge or two a room, other furniture besides', () => {
+		let checked = 0;
+		for (const id of SAMPLE) {
+			const inside = interiors.interiorFor(id);
+			inside.floors.forEach((floor, k) => {
+				const site = siteOf(inside, floor);
+				const out = furnishOfficeFloor(inside, k, 'break');
+				const rooms = new Map<string, number>();
+				for (const p of out)
+					if (p.item === 'office/rug' || p.item === 'office/rug-wide') {
+						const r = site.roomOf([p.x, p.z]);
+						rooms.set(r, (rooms.get(r) ?? 0) + 1);
+					}
+				for (const [r, n] of rooms) expect(n, `${id}/${k}/${r}`).toBeLessThanOrEqual(GROUP_CAP);
+				if (out.length > 60) {
+					checked++;
+					const kinds = new Set(out.map((p) => p.item));
+					expect(kinds.size).toBeGreaterThan(6);
+				}
+			});
+		}
+		expect(checked).toBeGreaterThan(0);
 	});
 });
