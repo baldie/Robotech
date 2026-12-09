@@ -264,3 +264,36 @@ describe('what the ear is told (#225)', () => {
 		expect(props.started(1e6)).toEqual([]);
 	});
 });
+
+describe('a dented car hit again (#430)', () => {
+	it('brokenCarsNear finds dented cars a hit lands on, never a whole one or a pole', () => {
+		const b = new Breakables(street(), { lowPower: false });
+		const onCar = { x: 20, y: 0, z: 0.5 };
+		expect(b.brokenCarsNear(onCar, 1.5)).toEqual([]);
+		b.hit('stomp', FOOT, 0);
+		const near = b.brokenCarsNear(onCar, 1.5);
+		expect(near.length).toBeGreaterThan(0);
+		for (const p of near) {
+			expect(breakKindOf(p.item)).toBe('car');
+			expect(b.isBroken(p)).toBe(true);
+		}
+		// Further off, more of them; none at all with no reach.
+		expect(b.brokenCarsNear(onCar, 4).length).toBeGreaterThanOrEqual(near.length);
+		expect(b.brokenCarsNear(onCar, 0)).toEqual([]);
+	});
+
+	it('crossed(..., true) finds a dented car walked onto, not one already stood on', () => {
+		const car = at('car2/boxy', 0, 0, { yaw: Math.PI / 2 });
+		const b = new Breakables([car], { lowPower: false });
+		const legs = { reach: 1.5, below: 4, above: 8 };
+		const from = { x: -10, y: 4, z: 0 };
+		const to = { x: 10, y: 4, z: 0 };
+		// Whole, it is not dented.
+		expect(b.crossed(from, to, legs, true)).toEqual([]);
+		b.knock(car, from, 0);
+		expect(b.crossed(from, to, legs)).toEqual([]);
+		expect(b.crossed(from, to, legs, true)).toEqual([car]);
+		// Starting on top of it is standing on it, not walking onto it again.
+		expect(b.crossed({ x: 0, y: 4, z: 0 }, { x: 0.3, y: 4, z: 0 }, legs, true)).toEqual([]);
+	});
+});
