@@ -12,6 +12,7 @@ import { Breakables, writeBroken, type BreakCause } from '../../core/city/breaka
 import { itemSize } from '../../core/city/kits';
 import { massOf, type Body } from '../../core/city/breakThrough';
 import { treeEvent, type CityHeard } from '../../core/audio/city';
+import { CAR_ALARM, CarAlarms } from '../../core/audio/carAlarm';
 import type { Vec3 } from '../../core/math';
 import type { CityProps } from './props';
 
@@ -32,13 +33,19 @@ export interface BreakablesKit {
 	reset(): void;
 	/** Props broken or breaking now, by kind of placement counted in the city. */
 	stats(): { broken: number; moving: number };
+	/**
+	 * Car alarms (#430, Options > Experimental): a car's goes off as it starts
+	 * to crumple, and a second hit on it finishes it. Null with the toggle off.
+	 */
+	readonly alarms: CarAlarms<Placement> | null;
 }
 
 export function createBreakablesKit(
 	props: CityProps,
-	{ lowPower }: { lowPower: boolean }
+	{ lowPower, alarms: alarmsOn = false }: { lowPower: boolean; alarms?: boolean }
 ): BreakablesKit {
 	const core = new Breakables(props.placements, { lowPower });
+	const alarms = alarmsOn ? new CarAlarms<Placement>(lowPower) : null;
 	let now = 0;
 	let moving = 0;
 	props.setPoser((p: Placement, out, at) => {
@@ -48,9 +55,16 @@ export function createBreakablesKit(
 	});
 	return {
 		hit(cause, at, strength = 1, delayMs = 0) {
+			// A dented car this lands on, its alarm going: finished off (#430).
+			if (alarms?.sounding)
+				for (const p of core.brokenCarsNear(at, CAR_ALARM.finishReach[cause]))
+					alarms.strike(p, now + delayMs);
 			return core.hit(cause, at, now, strength, delayMs);
 		},
 		through(from, to, body) {
+			// Walked or flown back onto a dented car whose alarm is going (#430).
+			if (alarms?.sounding)
+				for (const p of core.crossed(from, to, body, true)) alarms.strike(p, now);
 			const masses: number[] = [];
 			for (const p of core.crossed(from, to, body))
 				if (core.knock(p, from, now)) masses.push(massOf(p.item, p.scale));
@@ -65,6 +79,8 @@ export function createBreakablesKit(
 			// a tree (large or small by its height) or a pole, sign or bin toppling.
 			const heard: CityHeard[] = [];
 			for (const { placement: p, kind } of core.started(now)) {
+				if (kind === 'car')
+					alarms?.start(p, { x: p.x, y: p.y + CAR_ALARM.height * p.scale, z: p.z }, now);
 				if (!eye) continue;
 				heard.push({
 					event:
@@ -76,18 +92,21 @@ export function createBreakablesKit(
 					distance: Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z)
 				});
 			}
+			alarms?.frame(now);
 			return heard;
 		},
 		isDown: (p) => core.isBroken(p),
 		reset() {
 			const items = new Set(props.placements.filter((p) => core.isBroken(p)).map((p) => p.item));
 			core.reset();
+			alarms?.reset();
 			moving = 0;
 			// Stood up at once: written again without a state.
 			if (items.size) props.refresh(items);
 		},
 		stats() {
 			return { broken: core.count, moving };
-		}
+		},
+		alarms
 	};
 }

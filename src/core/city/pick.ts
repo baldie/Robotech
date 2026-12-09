@@ -107,6 +107,16 @@ export function pickFoot(search: string): boolean {
 }
 
 /**
+ * The Miss Macross billboard (#271): a pageant board on the boulevard and a few
+ * posters of it at street level. Options > Experimental > Miss Macross billboard
+ * is the way in; `?billboard=on` is its debug word.
+ */
+export function pickBillboard(search: string): boolean {
+	const raw = new URLSearchParams(search).get('billboard')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * Protoculture pickups inside Macross City's buildings (#361), for the pilot
  * on foot. Options > Experimental > Protoculture is
  * the way in; `?protoculture=on` is its debug word.
@@ -124,16 +134,6 @@ export function pickProtoculture(search: string): boolean {
 export function pickGlass(search: string): boolean {
 	const raw = new URLSearchParams(search).get('glass')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
-}
-
-/**
- * Building facades (#419): the reference-pass look (framed panes, glass tinted
- * to its wall, panel seams, cornices) ships; Options > Experimental > Building
- * facades sets `?facades=classic` for the city as it was, until the card decides.
- */
-export function pickFacades(search: string): 'macross' | 'classic' {
-	const raw = new URLSearchParams(search).get('facades')?.trim().toLowerCase();
-	return raw === 'classic' ? 'classic' : 'macross';
 }
 
 /**

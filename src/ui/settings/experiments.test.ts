@@ -64,30 +64,27 @@ describe('the Experimental section as it ships (#302)', () => {
 			'AI behaviour editor',
 			'Start in',
 			'Protoculture',
-			'Radar look',
 			'Zentraedi hear you',
 			'Spotted sting',
 			'Alert marks',
 			'Death',
 			'Run meters',
 			'Meter look',
-			'Building facades'
+			'Car alarms',
+			'Miss Macross billboard'
 		]);
-		// "Start in" is a choice: its first option, the normal start (#392); so is
-		// "Building facades", whose first option is the #419 pass that ships.
+		// "Start in" is a choice: its first option, the normal start (#392).
 		for (const row of rows) {
 			if (row.label === 'Start in')
 				expect(row).toMatchObject({ state: 'Normal start', checked: null });
-			else if (row.label === 'Building facades')
-				expect(row).toMatchObject({ state: 'Framed and capped', checked: null });
-			else if (row.label === 'Radar look')
-				expect(row).toMatchObject({ state: 'A: Pulse', checked: null });
 			else if (row.label === 'Spotted sting')
 				expect(row).toMatchObject({ state: 'A: Drop', checked: null });
 			else if (row.label === 'Alert marks')
 				expect(row).toMatchObject({ state: 'A: Tag', checked: null });
 			else if (row.label === 'Meter look')
 				expect(row).toMatchObject({ state: 'A: Rows', checked: null });
+			else if (row.label === 'Car alarms')
+				expect(row).toMatchObject({ state: 'Off', checked: null });
 			else expect(row).toMatchObject({ state: 'Off', checked: false });
 		}
 	});
@@ -110,7 +107,9 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Speed lines',
 			'Slipstream',
 			'Enemy glint',
-			'Pinpoint barrier'
+			'Pinpoint barrier',
+			'Radar look',
+			'Building facades'
 		]) {
 			expect(labels).not.toContain(gone);
 		}

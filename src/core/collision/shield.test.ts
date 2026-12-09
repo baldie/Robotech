@@ -11,6 +11,7 @@ import {
 	hitStrength,
 	knockNose,
 	pickShield,
+	restoreShield,
 	shieldFraction,
 	shieldLook,
 	strikeShield,
@@ -277,6 +278,32 @@ describe('the shield as the player’s health (#227, #235 verdict B)', () => {
 		const { shield, last } = pelt(5);
 		expect(shieldFraction(shield, last, health)).toBe(0);
 		expect(shieldFraction(pelt(2).shield, 500, health)).toBeCloseTo(0.6, 9);
+	});
+});
+
+describe('restoreShield: a shield pack (#443)', () => {
+	it('puts hits back at once, never past full', () => {
+		const { shield, last } = pelt(4);
+		const packed = restoreShield(shield, 2, last, health);
+		expect(shieldFraction(packed, last, health)).toBeCloseTo(0.6, 9);
+		expect(shieldFraction(restoreShield(shield, 9, last, health), last, health)).toBe(1);
+	});
+
+	it('lets a refill already under way carry on from the new level, never twice', () => {
+		const { shield, last } = pelt(4);
+		const mid = last + health.regenDelayMs + 300;
+		const before = shieldFraction(shield, mid, health);
+		const packed = restoreShield(shield, 1, mid, health);
+		expect(shieldFraction(packed, mid, health)).toBeCloseTo(before + 0.2, 9);
+		const later = mid + 300;
+		const plain = shieldFraction(shield, later, health);
+		expect(shieldFraction(packed, later, health)).toBeCloseTo(Math.min(1, plain + 0.2), 9);
+	});
+
+	it('does not flare: a pack is not a hit', () => {
+		const { shield, last } = pelt(4);
+		const at = last + health.regenDelayMs + 300;
+		expect(shieldLook(restoreShield(shield, 1, at, health), at, health).flare).toBe(0);
 	});
 });
 

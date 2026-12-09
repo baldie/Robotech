@@ -106,19 +106,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Few and far between, protoculture crystals to pick up on the floors of Macross City’s buildings',
 		issue: 361
 	}),
-	// `?radar=sweep|panel` (ui/hud/radar pickRadarLook): the on-foot radar's look, for the #415 card.
-	choice({
-		param: 'radar',
-		label: 'Radar look',
-		about:
-			'The protoculture radar on foot: a ring going out, a line going round, or a square panel',
-		issue: 415,
-		options: [
-			{ value: 'pulse', label: 'A: Pulse' },
-			{ value: 'sweep', label: 'B: Sweep' },
-			{ value: 'panel', label: 'C: Panel' }
-		]
-	}),
 	// `?hear=on` (core/guide/alert, core/guide/roam): the city's Zentraedi hear and spot you.
 	toggle({
 		param: 'hear',
@@ -181,17 +168,29 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'blocks', label: 'C: Blocks' }
 		]
 	}),
-	// `?facades=classic` (core/city/pick pickFacades, render/city/looks trim): card for #419.
+	// `?caralarm=whoop|twotone|horn` (core/audio/carAlarm pickCarAlarm, ui/carAlarmAudio):
+	// a dented car's alarm, and the #430 card's three placeholder sounds.
 	choice({
-		param: 'facades',
-		label: 'Building facades',
+		param: 'caralarm',
+		label: 'Car alarms',
 		about:
-			'Macross City’s buildings: framed windows, glass tinted to its wall, panel lines and cornices, or as they were',
-		issue: 419,
+			'Dent a car in Macross City and its alarm goes off for 8 s; hit it again to finish it. Pick its sound',
+		issue: 430,
 		options: [
-			{ value: 'macross', label: 'Framed and capped' },
-			{ value: 'classic', label: 'As before' }
+			{ value: 'off', label: 'Off' },
+			{ value: 'whoop', label: 'A: Whoop' },
+			{ value: 'twotone', label: 'B: Two-tone' },
+			{ value: 'horn', label: 'C: Horn' }
 		]
+	}),
+	// `?billboard=on` (core/city/pick pickBillboard, core/city/billboard, render/city/billboardView).
+	toggle({
+		param: 'billboard',
+		on: 'on',
+		label: 'Miss Macross billboard',
+		about:
+			'A billboard for the Miss Macross pageant on the boulevard, and its posters on the walls',
+		issue: 271
 	})
 ];
 
