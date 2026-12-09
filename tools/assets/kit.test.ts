@@ -177,14 +177,14 @@ describe('pastel', () => {
 /**
  * The frame budget with the kits (#318), in the edit loop: the heaviest frame
  * the full sweep (kit-budget.bake.test.ts) finds, levels on (#330: desktop
- * 416,148 at seed 29, low power 248,298 at seed 11), held to the city's lines.
+ * 402,725 at seed 29, low power 249,895 at seed 11), held to the city's lines.
  * Re-pin the eyes if the sweep moves its worst frame.
  */
 describe('the frame budget with the kits', () => {
 	it('holds the worst frame under the desktop line', () => {
 		const worst = worstFrame(29, true, false, [
-			[-540, 140],
-			[-660, -40]
+			[240, 80],
+			[-540, 140]
 		]);
 		expect(worst.triangles).toBeLessThan(LINE.desktop);
 	});

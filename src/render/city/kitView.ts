@@ -212,21 +212,9 @@ interface Group {
 	/** A far stand-in's: the near item's reach, inside which it is not drawn. 0 otherwise. */
 	readonly near: number;
 	readonly meshes: Mesh[];
-	/** The placements of this item that never move. */
 	readonly fixed: Placement[];
-	/** Room for everything: fixed and moving. */
 	readonly buffer: Float32Array;
 	count: number;
-	moving: number;
-}
-
-/** A moving instance this frame (a car in traffic). */
-export interface Mover {
-	readonly item: ItemRef;
-	readonly x: number;
-	readonly y: number;
-	readonly z: number;
-	readonly yaw: number;
 }
 
 export interface InstanceSetOptions {
@@ -240,8 +228,6 @@ export interface InstanceSetOptions {
 	 * (core/city/budget.ts standInsOf); none by default.
 	 */
 	readonly standIns?: (item: ItemRef) => readonly StandIn[];
-	/** How many movers an item may have at once. */
-	readonly movers?: (item: ItemRef) => number;
 }
 
 /**
@@ -265,10 +251,8 @@ export class InstanceSet {
 			if (list) list.push(p);
 			else byItem.set(p.item, [p]);
 		}
-		const items = new Set<ItemRef>([...byItem.keys()]);
-		for (const [item] of sources) if ((options.movers?.(item) ?? 0) > 0) items.add(item);
 		const plan: { item: ItemRef; drawn: ItemRef; reach: number; near: number }[] = [];
-		for (const item of items) {
+		for (const item of byItem.keys()) {
 			const reach = options.reach(item);
 			plan.push({ item, drawn: item, reach, near: 0 });
 			for (const s of options.standIns?.(item) ?? [])
@@ -278,9 +262,7 @@ export class InstanceSet {
 			const source = sources.get(drawn);
 			if (!source) continue;
 			const fixed = byItem.get(item) ?? [];
-			const movers = near > 0 ? 0 : (options.movers?.(item) ?? 0);
-			const capacity = Math.max(1, fixed.length + movers);
-			const buffer = new Float32Array(capacity * 16);
+			const buffer = new Float32Array(Math.max(1, fixed.length) * 16);
 			const meshes = source.parts.map(({ mesh, map }, k) => {
 				const m = mesh.clone(`${options.name} ${drawn} ${k}`, options.parent ?? null);
 				const material = propMaterial(
@@ -302,7 +284,7 @@ export class InstanceSet {
 				m.setEnabled(false);
 				return m;
 			});
-			this.groups.push({ item, reach, near, meshes, fixed, buffer, count: 0, moving: 0 });
+			this.groups.push({ item, reach, near, meshes, fixed, buffer, count: 0 });
 		}
 	}
 
@@ -322,36 +304,11 @@ export class InstanceSet {
 				instanceMatrix(g.buffer, n++, p.x, p.y, p.z, p.yaw, p.scale);
 			}
 			g.count = n;
-			g.moving = 0;
-			this.flush(g);
-		}
-	}
-
-	/** Uploads this frame's movers within reach, after the fixed ones. */
-	updateMovers(eye: Vector3, movers: readonly Mover[]): void {
-		for (const g of this.groups) {
-			const before = g.moving;
-			let n = g.count;
-			const cap = g.buffer.length / 16;
-			const r2 = g.reach ** 2;
-			for (const m of movers) {
-				if (m.item !== g.item || g.near > 0 || n >= cap) continue;
-				const dx = m.x - eye.x,
-					dy = m.y - eye.y,
-					dz = m.z - eye.z;
-				if (dx * dx + dy * dy + dz * dz > r2) continue;
-				instanceMatrix(g.buffer, n++, m.x, m.y, m.z, m.yaw, 1);
+			for (const m of g.meshes) {
+				m.thinInstanceCount = n;
+				m.thinInstanceBufferUpdated('matrix');
+				m.setEnabled(n > 0);
 			}
-			g.moving = n - g.count;
-			if (g.moving || before) this.flush(g, n);
-		}
-	}
-
-	private flush(g: Group, total = g.count + g.moving): void {
-		for (const m of g.meshes) {
-			m.thinInstanceCount = total;
-			m.thinInstanceBufferUpdated('matrix');
-			m.setEnabled(total > 0);
 		}
 	}
 

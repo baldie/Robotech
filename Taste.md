@@ -59,6 +59,8 @@ still get cards.
 - **[#47](https://github.com/baldie/Robotech/issues/47) SDF-1 texture size: C, 1024 px textures (today).** Matched the recommendation. No note.
   *Rule (agent inference):* do not save small download bytes on the thing the player flies closest to.
 
+- *Guess, not yet seen by David* ([#331](https://github.com/baldie/Robotech/issues/331), the road's asphalt; David asked for it, the look is the guess). The stills' roads are flat grey with the odd inked line, so the texture stays a few percent either side of that grey: a fine grain every 6 m and, every 29 m (never lining up with the grain), a soft wear mottle, a few patches a shade darker or lighter outlined in a thin dark seam like the cels' ink, a joint across the lane and two hairline cracks. Made in code at load (256 px, no download), mipmapped with 8x anisotropy so it settles to the flat grey at a fighter's height. The same on the streets, the highway, the ramps and the road bridges; the lane paint draws over it unchanged. `src/render/city/asphalt.ts`, the road branch of `src/render/city/shader.ts`.
+
 ## silhouettes
 
 - **[#214](https://github.com/baldie/Robotech/issues/214) Hero warships: A, Downloaded model, its own paint (shipped).** Matched the recommendation. No note.
@@ -160,6 +162,9 @@ still get cards.
 - *Guess, not yet seen by David* ([#219](https://github.com/baldie/Robotech/issues/219), Battloid mode). Taller, slower, heavier than Guardian: 15 m/s walk (Guardian 26), 7 m/s back, 95°/s turn (Guardian 80: agile on its feet), 0.6 s to reach speed, about 1.6 footfalls a second on a 6.5 m stride, each a harder jolt than Guardian's (shake 0.55, sound 0.5). Boost skates it at 40 m/s. It steps up 1.6 m kerbs. In `defaultBattloidTuning`, `src/core/guardian/mode.ts`.
 
 - *Guess, not yet seen by David* ([#322](https://github.com/baldie/Robotech/issues/322)). Cars left on the raised road decks. On the elevated highway there is about one every 100 m (the streets have one about every 78 m), in either lane, some skewed up to about 20°, never two side by side, so a Guardian can always get past. Each road bridge of the levels gets one car, pulled over against a rail. They are collision boxes, like the street cars: a Guardian walks into any of them, and a Battloid steps up onto a car lower than its 1.6 m step. `deckCars` in `src/core/city/dressing.ts`.
+
+- **[#331](https://github.com/baldie/Robotech/issues/331) Macross City is evacuated: nothing moves.** David's playtest (2026-12-09), not a card: "Nothing moves. Macross City was evacuated in a rush, so remove the moving traffic #318 added. Every car is parked or abandoned where it stopped." Settled: no moving traffic, ever. The cars #318 had driving are left stopped in their lanes on the boulevard and every third street, a little askew, about one per 320 m of lane each way (`stoppedCars`, `src/core/city/dressing.ts`). He also asked for far fewer boxes: a few heaps at the shopfronts and the occasional box indoors. *Guess, not yet seen by David:* `BOX_DENSITY` 0.12, the one knob for both (12% of the evacuation's heaps kept, three things at most each; 12% of the indoor spots that would take a box).
+  *Rule (agent inference):* the city is a still, emptied place the war arrives in; motion in it is the war's (the intruder, the battle through the glass), never civilian life. Set dressing stays sparse enough to read as dressing.
 
 ## uncategorised
 

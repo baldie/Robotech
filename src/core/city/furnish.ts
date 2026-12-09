@@ -12,7 +12,7 @@
 import { seeded } from '../breach/random';
 import { itemSize, type ItemRef } from './kits';
 import { SKIN, type Floor, type Interior, type Plan, type Rect, type XZ } from './interior';
-import type { Placement } from './dressing';
+import { BOX_DENSITY, type Placement } from './dressing';
 
 /** What each plan furnishes with, and how often: weights. */
 const FURNISHINGS: Readonly<Record<Plan, readonly (readonly [ItemRef | 'boxes', number])[]>> = {
@@ -215,13 +215,15 @@ export function furnishFloor(inside: Interior, floor: Floor, rnd: () => number):
 		for (let s = 0.8 + rnd() * STEP; s < l - 0.8; s += STEP) {
 			if (rnd() > CHANCE) continue;
 			const choice = choose();
+			// The occasional box, not a stockroom (#331): most spots that would take one stay bare.
+			if (choice === 'boxes' && rnd() >= BOX_DENSITY) continue;
 			const item = choice === 'boxes' ? CARTONS[Math.floor(rnd() * CARTONS.length)]! : choice;
 			const [w, h, dep] = itemSize(item);
 			const off = f.wall.thickness / 2 + BACK_GAP + dep / 2;
 			const c: XZ = [f.a[0] + u[0] * s + f.n[0] * off, f.a[1] + u[1] * s + f.n[1] * off];
 			if (!fits(c, u, f.n, w, dep, f.wall)) continue;
 			place(item, c, f.n, floor.y, w, dep);
-			if (choice === 'boxes' && rnd() < 0.6) {
+			if (choice === 'boxes' && rnd() < 0.3) {
 				// A carton on top, turned a little.
 				const top = rnd() < 0.5 ? 'boxes/cube' : 'boxes/tote';
 				out.push({

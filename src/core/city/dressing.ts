@@ -2,8 +2,8 @@
 // each kit item stands, for render/city/props.ts to instance.
 //
 // Two kinds of placement. Most take the place of a prop layout.ts already
-// put down: its cars, traffic lights, street trees, benches and the crates and
-// canisters dropped in the evacuation. The shell (render/city/build.ts) then
+// put down: its cars, traffic lights, street trees, benches and a few of the
+// crates and canisters dropped in the evacuation (BOX_DENSITY). The shell (render/city/build.ts) then
 // leaves those kinds out (`shellLayout`). The rest are new, hung off the
 // street lamps that already line every kerb: bins, bus shelters, vending
 // machines against the shopfronts, post boxes, pavement boards; crossing
@@ -16,9 +16,15 @@
 // for, or -1 for one added here.
 import { seeded } from '../breach/random';
 import { CARS, itemSize, type ItemRef } from './kits';
-import { SIDEWALK, type CityLayout, type Prop, type PropKind } from './layout';
+import {
+	SIDEWALK,
+	type CityLayout,
+	type Prop,
+	type PropKind,
+	type Rect,
+	type Street
+} from './layout';
 import { groundAt, levelsOf, OVERPASS } from './levels';
-import { inLane, trafficLanes } from './traffic';
 
 export interface Placement {
 	readonly item: ItemRef;
@@ -48,6 +54,46 @@ export const MODELLED_KINDS: ReadonlySet<PropKind> = new Set<PropKind>([
 /** The layout the shell is built from: everything but what the kits draw. */
 export function shellLayout(layout: CityLayout): CityLayout {
 	return { ...layout, props: layout.props.filter((p) => !MODELLED_KINDS.has(p.kind)) };
+}
+
+/**
+ * How many boxes Macross City keeps (#331): the share of the evacuation's
+ * crate heaps left on the street, and of the spots indoors that would take a
+ * box (furnish.ts). Set dressing, not clutter. The one knob for both.
+ */
+export const BOX_DENSITY = 0.12;
+/** At most this many things in a heap left on the street. */
+const HEAP_MAX = 3;
+
+/**
+ * The layout's crate heaps (layout.ts frontage: crates and canisters dropped
+ * together against a shopfront), as lists of prop indices. A heap's props come
+ * one after another, within a few metres of its first.
+ */
+export function crateHeaps(layout: CityLayout): number[][] {
+	const heaps: number[][] = [];
+	let heap: number[] = [];
+	layout.props.forEach((p, i) => {
+		const first = layout.props[heap[0] ?? -1];
+		const dropped = p.kind === 'crate' || p.kind === 'canister';
+		if (dropped && first && Math.hypot(p.x - first.x, p.z - first.z) < 6) {
+			heap.push(i);
+			return;
+		}
+		if (heap.length) heaps.push(heap);
+		heap = dropped ? [i] : [];
+	});
+	if (heap.length) heaps.push(heap);
+	return heaps;
+}
+
+/** The crates and canisters left on the street: BOX_DENSITY of the heaps, each cut to HEAP_MAX. */
+function keptHeapProps(layout: CityLayout): Set<number> {
+	const rnd = seeded(layout.seed * 29 + 331);
+	const kept = new Set<number>();
+	for (const heap of crateHeaps(layout))
+		if (rnd() < BOX_DENSITY) for (const i of heap.slice(0, HEAP_MAX)) kept.add(i);
+	return kept;
 }
 
 export interface DressingOptions {
@@ -138,6 +184,7 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		groundAt(layout, x, z) === y &&
 		!ramps.some((q) => x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r) &&
 		(!tram || Math.abs(z - tram.z) > 6 + r || tram.pylons.every((px) => Math.abs(x - px) > 5 + r));
+	const heaps = keptHeapProps(layout);
 	const put = (p: Placement) => {
 		out.push(p);
 		clear.add(p.x, p.z, footprint(p.item, p.scale) * 0.8);
@@ -150,7 +197,7 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 
 	// The abandoned cars first: the streets' keep the room they had, the decks' stand above it all.
 	for (const c of parkedCars(layout)) {
-		if (c.prop >= 0) put(c);
+		if (c.prop >= 0 || c.y === 0) put(c);
 		else out.push(c);
 	}
 
@@ -171,8 +218,8 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 				return;
 			}
 			case 'crate': {
-				if (lowPower && rnd() < 0.5) return;
-				// A heap of cartons: one, often a second on top, sometimes one beside.
+				if (!heaps.has(i) || (lowPower && rnd() < 0.5)) return;
+				// A carton, often a second on top.
 				const base = pick(rnd, BOXES);
 				put({ ...at, item: base, yaw: p.yaw, scale: 1 });
 				if (rnd() < 0.55) {
@@ -186,24 +233,10 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 						prop: -1
 					});
 				}
-				if (!lowPower && rnd() < 0.45) {
-					const side = pick(rnd, BOXES);
-					const a = rnd() * Math.PI * 2;
-					const d = footprint(base) + footprint(side) * 0.9;
-					out.push({
-						...at,
-						item: side,
-						x: p.x + Math.cos(a) * d,
-						z: p.z + Math.sin(a) * d,
-						yaw: rnd() * Math.PI,
-						scale: 1,
-						prop: -1
-					});
-				}
 				return;
 			}
 			case 'canister': {
-				if (lowPower && rnd() < 0.5) return;
+				if (!heaps.has(i) || (lowPower && rnd() < 0.5)) return;
 				const roll = rnd();
 				const item: ItemRef =
 					roll < 0.55 ? 'street/barrel' : roll < 0.8 ? 'street/cone' : 'street/basket';
@@ -280,22 +313,128 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 
 /**
  * Every abandoned car, on the streets and up on the raised road decks (#322):
- * the layout's, less those standing in a lane that still drives, and
- * deckCars'. On a random stream of their own, so the city's collision boxes
- * (biome.ts) are the very cars drawn, on any power.
+ * the layout's, stoppedCars' and deckCars'. Macross City was evacuated:
+ * nothing drives, every car stands where it stopped (#331). On random streams
+ * of their own, so the city's collision boxes (biome.ts) are the very cars
+ * drawn, on any power.
  */
 export function parkedCars(layout: CityLayout): Placement[] {
 	const rnd = seeded(layout.seed * 17 + 322);
-	const lanes = trafficLanes(layout);
 	const out: Placement[] = [];
 	layout.props.forEach((p, i) => {
 		if (p.kind !== 'car' && p.kind !== 'sedan' && p.kind !== 'van') return;
-		// Left where it stopped, unless it stops a lane that still drives.
-		if (lanes.some((l) => inLane(l, p.x, p.z))) return;
 		const item = pick(rnd, CARS[p.kind]);
 		out.push({ item, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: 1, prop: i });
 	});
-	out.push(...deckCars(layout));
+	out.push(...stoppedCars(layout, out), ...deckCars(layout));
+	// Never across the way up (#322): drawn above, so the stream is not shifted.
+	const aprons = entryAprons(layout);
+	return out.filter((c) => !aprons.some((a) => carOverlaps(c, a)));
+}
+
+/** How far a ramp's or a flight's foot, and its top, is kept clear of parked cars. */
+export const ENTRY_APRON = 8;
+
+/**
+ * The ground in front of every ramp foot and stair entry, top and bottom (the
+ * levels' terraces and the decks' stairs): the ramp's own rectangle, run
+ * ENTRY_APRON metres past each end along its climb.
+ */
+export function entryAprons(layout: CityLayout): Rect[] {
+	return levelsOf(layout).ramps.map((r) =>
+		r.high === 'x0' || r.high === 'x1'
+			? { x0: r.x0 - ENTRY_APRON, x1: r.x1 + ENTRY_APRON, z0: r.z0, z1: r.z1 }
+			: { x0: r.x0, x1: r.x1, z0: r.z0 - ENTRY_APRON, z1: r.z1 + ENTRY_APRON }
+	);
+}
+
+/** Whether a car's turned footprint overlaps a rectangle (separating axes). */
+export function carOverlaps(c: Placement, a: Rect): boolean {
+	const [w, , d] = itemSize(c.item);
+	const cos = Math.cos(c.yaw),
+		sin = Math.sin(c.yaw);
+	// Babylon's yaw: local x -> (cos, -sin), local z -> (sin, cos).
+	const hx = (w / 2) * Math.abs(cos) + (d / 2) * Math.abs(sin);
+	const hz = (w / 2) * Math.abs(sin) + (d / 2) * Math.abs(cos);
+	if (c.x + hx <= a.x0 || c.x - hx >= a.x1 || c.z + hz <= a.z0 || c.z - hz >= a.z1) return false;
+	// Inside the world-axis bounds: now the car's own axes against the rectangle.
+	const cx = (a.x0 + a.x1) / 2 - c.x,
+		cz = (a.z0 + a.z1) / 2 - c.z;
+	const ex = (a.x1 - a.x0) / 2,
+		ez = (a.z1 - a.z0) / 2;
+	const u = cx * cos - cz * sin,
+		v = cx * sin + cz * cos;
+	const ru = ex * Math.abs(cos) + ez * Math.abs(sin),
+		rv = ex * Math.abs(sin) + ez * Math.abs(cos);
+	return Math.abs(u) < w / 2 + ru && Math.abs(v) < d / 2 + rv;
+}
+
+/** About one car in this many metres of lane, each way, on the last streets out. */
+const STOPPED_SPACING = 320;
+/** A stopped car keeps this far from any other car, and from a pylon or post. */
+const STOPPED_CLEAR = 8;
+
+/**
+ * The last streets out of the city: the boulevard (the street with the
+ * median) and every third other street, none with a ramp or stair of the
+ * levels (#297) built into it.
+ */
+function lastStreetsOut(layout: CityLayout): Street[] {
+	const ramps = levelsOf(layout).ramps;
+	const blocked = (s: Street) =>
+		ramps.some((r) =>
+			s.axis === 'x'
+				? r.z0 < s.at + s.width / 2 && r.z1 > s.at - s.width / 2 && r.x1 > s.from && r.x0 < s.to
+				: r.x0 < s.at + s.width / 2 && r.x1 > s.at - s.width / 2 && r.z1 > s.from && r.z0 < s.to
+		);
+	return layout.streets.filter((s, i) => (s.median > 0 || i % 3 === 1) && !blocked(s));
+}
+
+/**
+ * The cars still driving out when the city emptied (#318's traffic, stopped
+ * for good by #331): left in their lanes on the last streets out, one lane
+ * each way, a little askew where they braked. Clear of the cars already
+ * there, the highway's pylons, the gantries' posts and the tram's pylons.
+ */
+function stoppedCars(layout: CityLayout, others: readonly Placement[]): Placement[] {
+	const rnd = seeded(layout.seed * 23 + 331);
+	const out: Placement[] = [];
+	const posts: [number, number][] = [
+		...(layout.highway?.pylons.map((p): [number, number] => [p.x, p.z]) ?? []),
+		...layout.gantries.flatMap((g) => g.posts.map((z): [number, number] => [(g.x0 + g.x1) / 2, z]))
+	];
+	const tram = levelsOf(layout).tram;
+	if (tram) posts.push(...tram.pylons.map((x): [number, number] => [x, tram.z]));
+	const clear = (x: number, z: number) =>
+		[...others, ...out].every((c) => c.y > 1 || Math.hypot(c.x - x, c.z - z) >= STOPPED_CLEAR) &&
+		posts.every(([px, pz]) => Math.hypot(px - x, pz - z) >= STOPPED_CLEAR);
+	for (const s of lastStreetsOut(layout)) {
+		const carriage = (s.width - s.median) / 2;
+		const length = s.to - s.from;
+		const n = Math.max(1, Math.floor(length / STOPPED_SPACING));
+		for (const dir of [1, -1] as const) {
+			const lane = s.at + dir * (s.median / 2 + carriage / 2);
+			for (let i = 0; i < n; i++) {
+				// Clear of the walls at the street's ends.
+				const d = 20 + ((i + rnd() * 0.6) / n) * (length - 40);
+				const along = dir > 0 ? s.from + d : s.to - d;
+				const across = lane + (rnd() - 0.5) * 1.2;
+				const heading = (dir > 0 ? 0 : Math.PI) + (rnd() - 0.5) * 0.5;
+				const item = carItem(rnd);
+				const [x, z] = s.axis === 'x' ? [along, across] : [across, along];
+				if (groundAt(layout, x, z) !== 0 || !clear(x, z)) continue;
+				out.push({
+					item,
+					x,
+					y: 0,
+					z,
+					yaw: (s.axis === 'x' ? Math.PI / 2 : 0) + heading,
+					scale: 1,
+					prop: -1
+				});
+			}
+		}
+	}
 	return out;
 }
 

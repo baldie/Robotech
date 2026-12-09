@@ -1,6 +1,6 @@
 // David's prop kits in Macross City (#318): the street dressing of
-// core/city/dressing and the moving traffic of core/city/traffic, instanced
-// from the kits (kitView.ts).
+// core/city/dressing, instanced from the kits (kitView.ts). Nothing moves: the
+// city was evacuated, every car stands where it stopped (#331).
 //
 // Never ahead of the city: biome.ts builds the city first and calls this
 // after, and the kits are fetched then, in the background; the props appear
@@ -13,8 +13,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { dressCity, type Placement } from '../../core/city/dressing';
 import { GATHER_SLACK, reachOf, standInsOf } from '../../core/city/budget';
 import type { CityLayout } from '../../core/city/layout';
-import { KIT_IDS, type ItemRef, type KitId } from '../../core/city/kits';
-import { carPose, trafficLanes } from '../../core/city/traffic';
+import { KIT_IDS, type KitId } from '../../core/city/kits';
 import { WORLD_GROUP } from '../groups';
 import { CITY_PROPS_SETTLED, type SettledTarget } from '../settle';
 import { InstanceSet, loadKit, type KitItems } from './kitView';
@@ -41,12 +40,8 @@ export function createCityProps(
 	root.renderingGroupId = WORLD_GROUP;
 	root.isPickable = false;
 	const placements = dressCity(layout, { lowPower });
-	const lanes = trafficLanes(layout);
 	const kitsUsed = new Set<KitId>();
 	for (const p of placements) kitsUsed.add(p.item.split('/')[0] as KitId);
-	for (const l of lanes) for (const c of l.cars) kitsUsed.add(c.item.split('/')[0] as KitId);
-	const movers = new Map<ItemRef, number>();
-	for (const l of lanes) for (const c of l.cars) movers.set(c.item, (movers.get(c.item) ?? 0) + 1);
 
 	let set: InstanceSet | null = null;
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
@@ -62,15 +57,10 @@ export function createCityProps(
 				look,
 				parent: root,
 				reach: (item) => reachOf(item, lowPower),
-				standIns: (item) => standInsOf(item, lowPower),
-				movers: (item) => movers.get(item) ?? 0
+				standIns: (item) => standInsOf(item, lowPower)
 			});
 			const eye = new Vector3();
 			const gathered = new Vector3(Infinity, 0, 0);
-			let seconds = 0;
-			// One mover per car, written in place each frame: no garbage per car.
-			const frame: { item: ItemRef; x: number; y: number; z: number; yaw: number }[] =
-				lanes.flatMap((l) => l.cars.map((c) => ({ item: c.item, x: 0, y: 0, z: 0, yaw: 0 })));
 			observer = scene.onBeforeRenderObservable.add(() => {
 				const camera = scene.activeCamera;
 				if (!camera || !set) return;
@@ -80,18 +70,9 @@ export function createCityProps(
 					gathered.copyFrom(eye);
 					set.updateFixed(eye);
 				}
-				// Traffic on the frame clock, like the tram (#297).
-				seconds += Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
-				let k = 0;
-				for (const lane of lanes)
-					for (const car of lane.cars) carPose(lane, car, seconds, frame[k++]);
-				set.updateMovers(eye, frame);
 			});
 			const stats = () => set?.stats();
-			console.info(
-				`Macross City props: ${placements.length} placed, ${lanes.reduce((n, l) => n + l.cars.length, 0)} in traffic`,
-				stats()
-			);
+			console.info(`Macross City props: ${placements.length} placed`, stats());
 		})
 		.catch((error: unknown) => {
 			console.warn('Macross City: the prop kits did not load; the streets go without.', error);

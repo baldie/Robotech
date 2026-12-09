@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
-import { deckCars, dressCity, MODELLED_KINDS, parkedCars, shellLayout } from './dressing';
+import {
+	BOX_DENSITY,
+	carOverlaps,
+	crateHeaps,
+	deckCars,
+	dressCity,
+	entryAprons,
+	MODELLED_KINDS,
+	parkedCars,
+	shellLayout
+} from './dressing';
 import { furnishInterior } from './furnish';
 import { createInteriors } from './interior';
 import { CARS, ITEM_SIZES } from './kits';
 import { groundAt, levelsOf, macrossCity } from './levels';
-import { carPose, inLane, trafficLanes } from './traffic';
 
 const flat = macrossCity(5, { levels: false });
 const raised = macrossCity(5, { levels: true });
@@ -16,14 +25,11 @@ describe('dressCity (#318)', () => {
 		expect(dressCity(flat, { lowPower: false })).toEqual(a);
 	});
 
-	it('stands in for every modelled prop the shell drops, but the cars in a driving lane', () => {
+	it('stands in for every modelled prop the shell drops, every abandoned car included', () => {
 		const placed = dressCity(flat, { lowPower: false });
 		const covered = new Set(placed.map((p) => p.prop));
-		const lanes = trafficLanes(flat);
 		flat.props.forEach((p, i) => {
 			if (!MODELLED_KINDS.has(p.kind)) return;
-			if (['car', 'sedan', 'van'].includes(p.kind) && lanes.some((l) => inLane(l, p.x, p.z)))
-				return;
 			if (p.kind === 'crate' || p.kind === 'canister') return;
 			expect(covered.has(i), `${p.kind} ${i}`).toBe(true);
 		});
@@ -138,16 +144,62 @@ describe('the cars on the raised road decks (#322)', () => {
 	});
 });
 
-describe('traffic', () => {
-	it('drives each car along its lane and round again', () => {
-		const lane = trafficLanes(flat)[0]!;
-		const car = lane.cars[0]!;
-		const length = lane.to - lane.from;
-		const a = carPose(lane, car, 0);
-		const b = carPose(lane, car, length / car.speed);
-		expect(b.x).toBeCloseTo(a.x, 6);
-		expect(b.z).toBeCloseTo(a.z, 6);
-		expect(inLane(lane, a.x, a.z)).toBe(true);
+describe('an evacuated city: nothing moves (#331)', () => {
+	const boulevard = raised.streets.find((s) => s.median > 0)!;
+	const inBoulevard = (p: { x: number; z: number }) =>
+		Math.abs(p.z - boulevard.at) < boulevard.width / 2 &&
+		p.x > boulevard.from &&
+		p.x < boulevard.to;
+
+	it('leaves cars stopped in the boulevard’s lanes, where the last traffic was', () => {
+		const stopped = parkedCars(raised).filter((p) => p.prop === -1 && p.y === 0);
+		expect(stopped.length).toBeGreaterThan(10);
+		expect(stopped.filter(inBoulevard).length).toBeGreaterThan(2);
+		for (const p of stopped) expect(groundAt(raised, p.x, p.z), p.item).toBe(0);
+	});
+
+	it('never stands two street cars on top of each other', () => {
+		const street = parkedCars(raised).filter((p) => p.y === 0);
+		const offenders: string[] = [];
+		for (let i = 0; i < street.length; i++)
+			for (let k = i + 1; k < street.length; k++) {
+				const a = street[i]!,
+					b = street[k]!;
+				if (Math.hypot(a.x - b.x, a.z - b.z) < 4 && (a.prop === -1 || b.prop === -1))
+					offenders.push(`${a.x.toFixed(0)}, ${a.z.toFixed(0)}`);
+			}
+		expect(offenders).toEqual([]);
+	});
+
+	it('keeps every abandoned car the layout left, lanes and all', () => {
+		const parked = new Set(parkedCars(raised).map((p) => p.prop));
+		raised.props.forEach((p, i) => {
+			if (p.kind === 'car' || p.kind === 'sedan' || p.kind === 'van')
+				expect(parked.has(i), `${p.kind} ${i}`).toBe(true);
+		});
+	});
+});
+
+describe('boxes as set dressing, not clutter (#331)', () => {
+	const boxes = (list: readonly { item: string }[]) =>
+		list.filter((p) => p.item.startsWith('boxes/')).length;
+
+	it('keeps about BOX_DENSITY of the evacuation’s crate heaps, a few things each', () => {
+		const heaps = crateHeaps(raised);
+		const placed = dressCity(raised, { lowPower: false });
+		const kept = new Set(placed.map((p) => p.prop));
+		const left = heaps.filter((h) => h.some((i) => kept.has(i)));
+		expect(left.length).toBeGreaterThan(heaps.length * BOX_DENSITY * 0.5);
+		expect(left.length).toBeLessThan(heaps.length * BOX_DENSITY * 1.6);
+		for (const h of left) expect(h.filter((i) => kept.has(i)).length).toBeLessThanOrEqual(3);
+		// A carton and maybe one on top: never more than two for each crate left.
+		expect(boxes(placed)).toBeLessThanOrEqual(2 * left.reduce((n, h) => n + h.length, 0));
+	});
+
+	it('furnishes a box indoors only now and then', () => {
+		const inside = createInteriors(flat).interiorFor(0);
+		const placed = furnishInterior(inside);
+		expect(boxes(placed)).toBeLessThan(placed.length * 0.1);
 	});
 });
 
@@ -161,6 +213,20 @@ describe('furnishInterior', () => {
 			const onFloor = floors.has(p.y);
 			const stacked = inside.floors.some((f) => p.y > f.y && p.y < f.y + 1);
 			expect(onFloor || stacked, `${p.item} at ${p.y}`).toBe(true);
+		}
+	});
+});
+
+describe('parkedCars keep the way up clear (#322)', () => {
+	it('leaves every ramp foot and stair entry, top and bottom, free of cars', () => {
+		for (const [seed, city] of [
+			[5, raised],
+			[9, macrossCity(9, { levels: true })]
+		] as const) {
+			const aprons = entryAprons(city);
+			expect(aprons.length).toBeGreaterThan(0);
+			for (const c of parkedCars(city))
+				for (const a of aprons) expect(carOverlaps(c, a), `seed ${seed}`).toBe(false);
 		}
 	});
 });
