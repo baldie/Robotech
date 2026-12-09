@@ -97,40 +97,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?office=on` (core/city/pick pickOffices, render/city/officeView).
-	toggle({
-		param: 'office',
-		on: 'on',
-		label: 'Office interiors',
-		about: 'Macross City’s buildings furnished as offices left in a hurry, from the office pack',
-		issue: 317
-	}),
-	// `?foot=on` (core/city/pick pickFoot): G, the pad's B or the Get out button.
-	toggle({
-		param: 'foot',
-		on: 'on',
-		label: 'On foot',
-		about:
-			'Get out of Guardian or Battloid in Macross City, walk in through a door and climb the stairs',
-		issue: 222
-	}),
 	// `?protoculture=on` (core/city/pick pickProtoculture, core/city/protoculture, render/city/pickupView).
 	toggle({
 		param: 'protoculture',
 		on: 'on',
 		label: 'Protoculture',
 		about:
-			'Few and far between, protoculture crystals to pick up on the floors of Macross City’s buildings; needs On foot as well',
+			'Few and far between, protoculture crystals to pick up on the floors of Macross City’s buildings',
 		issue: 361
-	}),
-	// `?glass=on` (core/city/pick pickGlass, core/city/glass, render/city/glassView, ui/glassAudio).
-	toggle({
-		param: 'glass',
-		on: 'on',
-		label: 'Breaking glass',
-		about:
-			'Macross City’s windows and shopfronts shatter when you slam, stomp, burn or shoot close by',
-		issue: 363
 	}),
 	// `?facades=classic` (core/city/pick pickFacades, render/city/looks trim): card for #419.
 	choice({
@@ -143,15 +117,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'macross', label: 'Framed and capped' },
 			{ value: 'classic', label: 'As before' }
 		]
-	}),
-	// `?breakables=on` (core/city/pick pickBreakables, core/city/breakables, render/city/breakablesView).
-	toggle({
-		param: 'breakables',
-		on: 'on',
-		label: 'City breakables',
-		about:
-			'Macross City’s cars crumple underfoot, and its poles, signs and trees topple away from a stomp, slam, burn or shot, and stay down',
-		issue: 224
 	})
 ];
 

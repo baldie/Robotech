@@ -30,10 +30,17 @@ import { isLowPower, isPhone } from './render/devices/phone';
 import { gearRules, missionRules, pickBiome, pickFoot, wantsChase } from './core/city/pick';
 import {
 	aiEditEnabled,
+	CITY_BEHAVIOUR_KEY,
 	clearBehaviour,
 	pickBehaviour,
-	saveBehaviour
+	pickCityBehaviour,
+	saveBehaviour,
+	shippedBehaviour,
+	shippedCityBehaviour
 } from './core/ai/behaviourEdit';
+import { ACTIONS, type Behaviour } from './core/ai/utility';
+import { CITY_ACTIONS } from './core/ai/behaviour';
+import { roamEnabled, roamRules, roamWhim, roamWorld, type RoamRules } from './core/guide/roam';
 import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, type CeilingBreach } from './core/arrival/arrival';
 import { createArrivalFlow } from './core/arrival/flow';
@@ -73,6 +80,8 @@ import { bindFireButton } from './ui/hud/fireButton';
 import { bindExitButton } from './ui/hud/exitButton';
 import type { FootStage } from './render/city/footStage';
 import type { GlassKit } from './render/city/glassView';
+import type { ScorchKit } from './render/city/scorchKit';
+import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
@@ -84,7 +93,7 @@ import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { GUN, gunReady } from './core/gun/gun';
 import { leadAlive } from './core/guide/lead';
-import { createGunView } from './render/gun';
+import { createGunView, INTRUDER_GUN_LOOK } from './render/gun';
 import { createMissileView } from './render/missiles';
 import { MISSILE } from './core/missile/missile';
 import { bindMissileButton } from './ui/hud/missileButton';
@@ -182,7 +191,7 @@ let guardianTuning = pickGuardian(search, biome);
 const heroLite = isLowPower();
 // Guardian's movement, camera and transform are their own chunks, fetched
 // only for the city, like the city's.
-// On foot (#222) comes with them, with Options > Experimental > On foot on:
+// On foot (#222) comes with them, standard (`?foot=off` kills it):
 // the pilot gets out of Guardian or Battloid.
 const onFoot = pickFoot(search);
 const importGuardianCode = () =>
@@ -317,6 +326,10 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		arrival: breach,
 		// The intruder leading the arrival on through the city (#226), every run.
 		lead: breach ? route : null,
+		// ...and loose in it once that is over (#411); ?roam=off keeps it on its route.
+		get roam() {
+			return breach && route ? roamFor(city) : null;
+		},
 		// Guardian mode (#218) stands on the city's boxes.
 		// The gun pod (#220) fires down the street seat's line.
 		guardian:
@@ -338,6 +351,17 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
 const aiEdit = aiEditEnabled(search);
+// The city intruder at large (#411): its table, the editor's edits with it on.
+let liveCityBehaviour = pickCityBehaviour(search, browserStore());
+const roaming = roamEnabled(search);
+const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
+/** The city intruder's rules in `city`, the live table in them; null with ?roam=off. */
+function roamFor(city: CityBiome): RoamRules | null {
+	if (!roaming) return null;
+	let world = roamWorlds.get(city);
+	if (!world) roamWorlds.set(city, (world = roamWorld(city.layout, city.proxies)));
+	return roamRules(world, liveCityBehaviour, roamWhim(search));
+}
 let liveIntruderAi = pickIntruderAi(search);
 if (aiEdit && liveIntruderAi) {
 	liveIntruderAi = { ...liveIntruderAi, behaviour: pickBehaviour(search, browserStore()) };
@@ -491,6 +515,8 @@ const runInput: RunInput = {
 };
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 const gunView = createGunView(game.scene);
+// The city intruder's guns (#411): its own tracers, in its own colours.
+const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);
@@ -554,6 +580,36 @@ function glassNow(): GlassKit | null {
 function breakablesNow(): BreakablesKit | null {
 	if (rules === spaceRules) return null;
 	return (arrivalCity?.city ?? city)?.breakables ?? null;
+}
+/**
+ * Scorch marks (#414): what the afterburners and the transform's burst reach
+ * in the city. Fetched the first time the run is in the city; on unless
+ * `?scorch=off` (debug). Its clock is seconds of play.
+ */
+let scorch: ScorchKit | null = null;
+let scorchAsked = false;
+let scorchClock = 0;
+const scorchOn = pickScorch(search);
+function scorchFrame(inCity: boolean, dtMs: number) {
+	const kit = arrivalCity?.city ?? city;
+	if (!scorchOn || !kit) return;
+	if (!scorchAsked && inCity) {
+		scorchAsked = true;
+		void import('./render/city/scorchKit')
+			.then(({ createScorchKit }) => {
+				scorch = createScorchKit(game.scene, kit.proxies, { lowPower: isLowPower() });
+			})
+			.catch((error: unknown) => console.error('Scorch marks could not load', error));
+	}
+	if (!scorch) return;
+	scorchClock += dtMs / 1000;
+	const jets: Jet[] = [];
+	if (inCity && dtMs > 0)
+		game.jets(jets, run.mode ? transformBurst(run.mode.form, run.mode.progress) : 0);
+	scorch.frame(jets, scorchClock);
+	// A headless check's hand on the marks (tools): dev and test builds only.
+	if (import.meta.env.MODE !== 'production')
+		(globalThis as { __robotechScorch?: ScorchKit }).__robotechScorch = scorch;
 }
 type CityHit = (
 	cause: Parameters<GlassKit['hit']>[0],
@@ -664,8 +720,10 @@ function reset() {
 	engineSound.stopDoors();
 	engineSound.film.stop();
 	gunView.reset();
+	intruderGunView.reset();
 	missileView.reset();
 	clearPuffs(smokePuffs);
+	scorch?.clear();
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
 	(arrivalCity?.city ?? city)?.glass?.reset();
@@ -687,14 +745,17 @@ if (import.meta.env.DEV || import.meta.env.VITE_FLIGHT_REVIEW === '1') {
 		mountGrazePanel(grazeTuning, graze.showProxies);
 	});
 }
-if (aiEdit && liveIntruderAi) {
+if (aiEdit) {
 	void import('./ui/aiEditor/panel').then(({ mountAiEditor }) => {
-		aiEditor = mountAiEditor({
-			initial: liveIntruderAi!.behaviour,
-			onChange: (behaviour) => {
+		const space = liveIntruderAi && {
+			label: 'In space',
+			actions: ACTIONS,
+			initial: liveIntruderAi.behaviour,
+			shipped: shippedBehaviour,
+			onChange: (behaviour: Behaviour) => {
 				if (liveIntruderAi) liveIntruderAi = { ...liveIntruderAi, behaviour };
 			},
-			persist: (behaviour) =>
+			persist: (behaviour: Behaviour | null) =>
 				behaviour ? saveBehaviour(browserStore(), behaviour) : clearBehaviour(browserStore()),
 			brain: () => {
 				const brain = run.mission.tactics?.brain;
@@ -702,6 +763,31 @@ if (aiEdit && liveIntruderAi) {
 					? { mode: brain.mode ?? 'idle', action: brain.action, scores: brain.scores }
 					: null;
 			},
+			idle: 'The intruder is not flying yet'
+		};
+		// The city intruder at large (#411): its own table, read the next decision.
+		const cityTable = {
+			label: 'In the city',
+			actions: CITY_ACTIONS,
+			initial: liveCityBehaviour,
+			shipped: shippedCityBehaviour,
+			onChange: (behaviour: typeof liveCityBehaviour) => {
+				liveCityBehaviour = behaviour;
+			},
+			persist: (behaviour: typeof liveCityBehaviour | null) =>
+				behaviour
+					? saveBehaviour(browserStore(), behaviour, CITY_BEHAVIOUR_KEY)
+					: clearBehaviour(browserStore(), CITY_BEHAVIOUR_KEY),
+			brain: () => {
+				const brain = leadAlive(run.lead) ? run.lead.roam?.brain : null;
+				return brain
+					? { mode: brain.mode ?? 'idle', action: brain.action, scores: brain.scores }
+					: null;
+			},
+			idle: 'The intruder is not loose in the city yet'
+		};
+		aiEditor = mountAiEditor({
+			sheets: space ? [space, cityTable] : [cityTable],
 			returnFocus: () => canvas.focus({ preventScroll: true }),
 			copy: async (text) => {
 				try {
@@ -815,6 +901,19 @@ engine.runRenderLoop(() => {
 		run = step.run;
 		const streetHit = cityHit();
 		if (streetHit) breakGlass(streetHit, step);
+		// The city intruder's fire (#411): its tracers, and where it lands the
+		// street takes it as it takes the player's: glass, props, the buildings' sound.
+		if (step.intruderFire) {
+			const { shots, blasts } = step.intruderFire;
+			if (shots.length) intruderGunView.fire(shots, shots[0]!.from);
+			for (const shot of shots)
+				if (shot.kind === 'pulse') streetHit?.('round', shot.to, 1, shot.travelMs);
+			if (blasts.length) {
+				missileView.burst(blasts.map((at) => ({ at, onTarget: false })));
+				engineSound.film.missileBurst();
+				for (const at of blasts) streetHit?.('missile', at);
+			}
+		}
 		// The gun pod (#220): the rounds go out from the muzzle, each one kicks
 		// the camera; the one that brings the intruder down blooms where it fell.
 		if (step.gun) {
@@ -1032,6 +1131,16 @@ engine.runRenderLoop(() => {
 		const doing = brain ? `${brain.mode}:${brain.action ?? '-'}` : '';
 		if (document.body.dataset['intruder'] !== doing) document.body.dataset['intruder'] = doing;
 	}
+	// ...and the city one at large (#411): what it is doing, and where.
+	{
+		const loose = leadAlive(run.lead) ? run.lead : null;
+		const roam = loose?.roam;
+		const doing =
+			roam && loose
+				? `${roam.brain.action ?? '-'}:${loose.position.x.toFixed(0)},${loose.position.y.toFixed(0)},${loose.position.z.toFixed(0)}`
+				: '';
+		if (document.body.dataset['roam'] !== doing) document.body.dataset['roam'] = doing;
+	}
 	const thrust = runThrust(run, input.throttle, wake);
 	engineSound.update(thrust, dt);
 	// Boost's ignition and the battle's distant fire (#310).
@@ -1089,6 +1198,7 @@ engine.runRenderLoop(() => {
 		dt
 	);
 	gunView.frame(frozen || paused ? 0 : dt, view.eye, pixelAngle());
+	intruderGunView.frame(frozen || paused ? 0 : dt, view.eye, pixelAngle());
 	// Breaking glass (#363): what is due breaks, the glass falls, and it sounds.
 	const glass = glassNow();
 	if (glass) {
@@ -1163,6 +1273,8 @@ engine.runRenderLoop(() => {
 			}
 	);
 	frame();
+	// Scorch marks (#414): the jets just drawn scorch what they reach.
+	scorchFrame(inCity, frozen || paused ? 0 : dt);
 	{
 		const on =
 			ended === null &&

@@ -8,6 +8,8 @@ import {
 	missionRules,
 	pickCityShadows,
 	pickFacades,
+	pickFoot,
+	pickOffices,
 	wantsChase,
 	wantsInterior
 } from './pick';
@@ -101,5 +103,20 @@ describe('pickFacades (#419)', () => {
 		expect(pickFacades('?facades=macross')).toBe('macross');
 		expect(pickFacades('?facades=%20Classic')).toBe('classic');
 		expect(pickFacades('?facades=nonsense')).toBe('macross');
+	});
+});
+
+describe('pickFoot and pickOffices (kept by David, 2026-12-09)', () => {
+	it('are on unless the debug kill switch says off', () => {
+		for (const [pick, param] of [
+			[pickFoot, 'foot'],
+			[pickOffices, 'office']
+		] as const) {
+			expect(pick('')).toBe(true);
+			expect(pick(`?${param}=on`)).toBe(true);
+			expect(pick(`?${param}=off`)).toBe(false);
+			expect(pick(`?biome=city&${param}=0`)).toBe(false);
+			expect(pick(`?${param}=false`)).toBe(false);
+		}
 	});
 });

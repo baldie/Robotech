@@ -63,12 +63,8 @@ describe('the Experimental section as it ships (#302)', () => {
 		expect(rows.map((r) => r.label)).toEqual([
 			'AI behaviour editor',
 			'Start in',
-			'Office interiors',
-			'On foot',
 			'Protoculture',
-			'Breaking glass',
-			'Building facades',
-			'City breakables'
+			'Building facades'
 		]);
 		// "Start in" is a choice: its first option, the normal start (#392); so is
 		// "Building facades", whose first option is the #419 pass that ships.
