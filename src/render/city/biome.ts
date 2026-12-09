@@ -37,7 +37,7 @@ import type { InteriorDebug } from './interiorDebug';
 import type { KitViewer } from './kitViewer';
 import { pickKitViewer } from '../../core/city/kitViewer';
 import type { KitId } from '../../core/city/kits';
-import { CITY_LOOK } from './looks';
+import { CITY_LOOK, type CityLook } from './looks';
 import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
 import { INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
@@ -48,6 +48,15 @@ import { createFootStage, type FootStage } from './footStage';
 import { preloadPilot } from './pilotView';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
+import {
+	clearOf,
+	lineUp,
+	placeSupplies,
+	wantsLineUp,
+	type Blocked
+} from '../../core/city/supplies';
+import type { Supply } from '../../core/meters/supplies';
+import { createSupplyView, type SupplyView } from './supplyView';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -100,6 +109,15 @@ export interface CityBiome {
 	 * the debug kill switch `?breakables=off`: nothing is created and the props are drawn as ever.
 	 */
 	readonly breakables: BreakablesKit | null;
+	/**
+	 * The run's supplies (#443, with Options > Experimental > Run meters):
+	 * where a run's lie for `seed`, clear of the street's cars and posts, and
+	 * what draws them, made the first time it is asked for.
+	 */
+	readonly supplies: {
+		place(seed: number): readonly Supply[];
+		view(): SupplyView;
+	};
 }
 
 /**
@@ -196,7 +214,26 @@ export function loadCityBiome(
 			? footKit(scene, layout, footProxies, view, search, standing, lowPower)
 			: null,
 		glass,
-		breakables
+		breakables,
+		supplies: suppliesKit(scene, layout, footProxies, look, search)
+	};
+}
+
+/** The supplies' placement and view (#443): nothing is built until a run asks. */
+function suppliesKit(
+	scene: Scene,
+	layout: CityLayout,
+	proxies: readonly Box[],
+	look: CityLook,
+	search: string
+): CityBiome['supplies'] {
+	let blocked: Blocked | null = null;
+	let view: SupplyView | null = null;
+	// `?supplies=lineup` (capture only): one of each ahead of the spawn.
+	const lined = wantsLineUp(search) ? lineUp(layout, citySpawn(layout, search)) : null;
+	return {
+		place: (seed) => lined ?? placeSupplies(layout, (blocked ??= clearOf(proxies)), seed),
+		view: () => (view ??= createSupplyView(scene, look))
 	};
 }
 

@@ -8,7 +8,9 @@ import { gunAim } from '../guardian/view';
 import { MISSILE } from '../missile/missile';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
+import { createShield, defaultShieldTuning, shieldFraction } from '../collision/shield';
 import { baseMeters, METERS, type MeterTuning } from './meters';
+import { SUPPLIES, type Supply, type SupplyKind } from './supplies';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
@@ -134,5 +136,118 @@ describe('the run meters (#442)', () => {
 		const r = rules(null);
 		const landed = play(createRun(r, 'deck'), pilot({ transform: [0] }), 6 * SECOND, r).run;
 		expect(play(landed, pilot({ fire: () => true }), 12 * SECOND, r).shots).toBe(240);
+	});
+});
+
+describe('the supplies (#443)', () => {
+	const near = (run: Run, kind: SupplyKind, dx = 2): Supply => ({
+		id: 0,
+		kind,
+		x: run.craft.position.x + dx,
+		// The street under the machine's soles, wherever it stands.
+		y: run.craft.position.y - 10,
+		z: run.craft.position.z,
+		yaw: 0
+	});
+	const withSupplies = (place: () => Supply[], meters: MeterTuning | null = METERS): RunRules => ({
+		...rules(meters),
+		shield: { ...defaultShieldTuning },
+		supplies: { place }
+	});
+	/** Landed in Guardian, standing, low on everything. */
+	function landed(r: RunRules): Run {
+		const run = play(createRun(r, 'deck'), pilot({ transform: [0] }), 6 * SECOND, r).run;
+		const m = run.meters!;
+		return {
+			...run,
+			meters: { ...m, fuel: { ...m.fuel, level: 2 }, missiles: { ...m.missiles, level: 0 } }
+		};
+	}
+	const stand = (): RunInput => ({
+		...pilot({}),
+		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false })
+	});
+
+	it('are laid out afresh for every run, and absent without the meters', () => {
+		let calls = 0;
+		const r = withSupplies(() => [{ id: calls++, kind: 'fuel', x: 0, y: 0, z: 0, yaw: 0 }]);
+		expect(createRun(r, 'deck').supplies).toEqual([
+			{ id: 0, kind: 'fuel', x: 0, y: 0, z: 0, yaw: 0 }
+		]);
+		expect(createRun(r, 'deck').supplies![0]!.id).toBe(1);
+		expect(
+			createRun(
+				withSupplies(() => [], null),
+				'deck'
+			).supplies
+		).toBeNull();
+	});
+
+	it('lay out no shield packs with no shield', () => {
+		const r: RunRules = {
+			...withSupplies(() => [
+				{ id: 0, kind: 'shield', x: 0, y: 0, z: 0, yaw: 0 },
+				{ id: 1, kind: 'fuel', x: 0, y: 0, z: 0, yaw: 0 }
+			]),
+			shield: null
+		};
+		expect(createRun(r, 'deck').supplies!.map((s) => s.kind)).toEqual(['fuel']);
+	});
+
+	it('a fuel tank walked onto in Guardian fills the fuel, never past its max, and is gone', () => {
+		const r = withSupplies(() => []);
+		const run = landed(r);
+		const tank = near(run, 'fuel');
+		const step = stepRun({ ...run, supplies: [tank] }, stand(), r);
+		expect(step.supplied).toEqual([tank]);
+		expect(step.run.supplies).toEqual([]);
+		expect(step.run.meters!.fuel.level).toBeCloseTo(2 + SUPPLIES.fill.fuel, 6);
+		const nearly = { ...run, meters: { ...run.meters!, fuel: { level: 9, max: 10 } } };
+		expect(stepRun({ ...nearly, supplies: [tank] }, stand(), r).run.meters!.fuel).toEqual({
+			level: 10,
+			max: 10
+		});
+	});
+
+	it('a missile crate puts salvos back in the bay', () => {
+		const r = withSupplies(() => []);
+		const run = landed(r);
+		const step = stepRun({ ...run, supplies: [near(run, 'missiles')] }, stand(), r);
+		expect(step.run.meters!.missiles.level).toBe(
+			Math.min(METERS.missiles.base, SUPPLIES.fill.missiles)
+		);
+	});
+
+	it('a shield pack brings the shield back up', () => {
+		const r = withSupplies(() => []);
+		const run = landed(r);
+		const hurt = { ...run, shield: { ...createShield(), hitAt: run.clock, spent: 4 } };
+		const step = stepRun({ ...hurt, supplies: [near(run, 'shield')] }, stand(), r);
+		expect(shieldFraction(step.run.shield, step.run.clock, r.shield!)).toBe(1);
+	});
+
+	it('leaves one lying while its bar is full', () => {
+		const r = withSupplies(() => []);
+		const run = { ...landed(r), meters: baseMeters(METERS) };
+		const tank = near(run, 'fuel');
+		const step = stepRun({ ...run, supplies: [tank] }, stand(), r);
+		expect(step.supplied).toBeUndefined();
+		expect(step.run.supplies).toEqual([tank]);
+	});
+
+	it('is out of reach a street away', () => {
+		const r = withSupplies(() => []);
+		const run = landed(r);
+		const step = stepRun({ ...run, supplies: [near(run, 'fuel', 40)] }, stand(), r);
+		expect(step.run.supplies).toHaveLength(1);
+	});
+
+	it('is never taken by the fighter flying over', () => {
+		const r = withSupplies(() => []);
+		const run = createRun(r, 'deck');
+		const low = { ...run, meters: { ...run.meters!, fuel: { level: 2, max: 10 } } };
+		const under = { ...near(low, 'fuel', 0), y: low.craft.position.y - 1 };
+		const step = stepRun({ ...low, supplies: [under] }, pilot({}), r);
+		expect(step.run.supplies).toHaveLength(1);
 	});
 });

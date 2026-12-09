@@ -1,0 +1,309 @@
+// The run's supplies on screen (#443): UN Spacy hardware dropped at the
+// roadside, made here in code, plain on purpose (taste: materials, a guess
+// not yet seen by David, logged in Taste.md). Olive drab and grey, as the
+// military reads in the show against the city's pastels, each kind told by
+// its shape and one stencil colour:
+//
+// - fuel: a long tank on two skids, red bands (flammable);
+// - missiles: a long ammo crate, yellow bands (ordnance);
+// - shield: a squat grey case, a UN blue band round it and a white panel on top.
+//
+// Flat faces in the city's light bands, ink on the outline edges only (never
+// a quad's diagonal), haze with distance. Thin instances: one draw call a
+// kind, a few hundred triangles in all, rewritten only when the run's list
+// changes (laid out, or one picked up).
+import { Vector3 } from '@babylonjs/core/Maths/math';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import type { Scene } from '@babylonjs/core/scene';
+import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
+import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
+import type { Vec3 } from '../../core/math';
+import { SUPPLY_KINDS, type Supply, type SupplyKind } from '../../core/meters/supplies';
+import { WORLD_GROUP } from '../groups';
+import { rgb, type RGB } from './geometry';
+import type { CityLook } from './looks';
+import { instanceMatrix } from './kitView';
+
+/** The look, in one place (taste: materials, a guess not yet seen by David). Metres. */
+export const SUPPLY_LOOK = {
+	olive: rgb('#626b3f'),
+	oliveDark: rgb('#474d2e'),
+	grey: rgb('#9a9f9b'),
+	greyDark: rgb('#6e7370'),
+	/** The stencils: flammable red, ordnance yellow, UN blue, and white. */
+	red: rgb('#b8452f'),
+	yellow: rgb('#e2b42d'),
+	blue: rgb('#3f6fae'),
+	white: rgb('#eeeee6'),
+	/** Ink, a dark olive rather than black. */
+	ink: [0.13, 0.14, 0.11]
+} as const;
+
+/** The most of one kind the view holds. */
+const SLOTS = 24;
+
+type P = readonly [number, number, number];
+
+interface Geometry {
+	positions: number[];
+	normals: number[];
+	colors: number[];
+	bary: number[];
+}
+
+function geometry(): Geometry & {
+	tri(a: P, b: P, c: P, color: RGB, ink?: readonly [boolean, boolean, boolean]): void;
+	quad(a: P, b: P, c: P, d: P, color: RGB): void;
+	box(c: P, h: P, color: RGB): void;
+	tank(cx: number, cy: number, half: number, r: number, color: RGB, caps: boolean): void;
+} {
+	const g: Geometry = { positions: [], normals: [], colors: [], bary: [] };
+	// `ink[k]`: the edge opposite vertex k is an outline. An edge that is not
+	// has that component lifted by one, so it never reads as near an edge.
+	const tri = (
+		a: P,
+		b: P,
+		c: P,
+		color: RGB,
+		ink: readonly [boolean, boolean, boolean] = [true, true, true]
+	) => {
+		const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+		const v = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+		let nx = u[1]! * v[2]! - u[2]! * v[1]!,
+			ny = u[2]! * v[0]! - u[0]! * v[2]!,
+			nz = u[0]! * v[1]! - u[1]! * v[0]!;
+		const l = Math.hypot(nx, ny, nz) || 1;
+		nx /= l;
+		ny /= l;
+		nz /= l;
+		[a, b, c].forEach((p, i) => {
+			g.positions.push(p[0], p[1], p[2]);
+			g.normals.push(nx, ny, nz);
+			g.colors.push(color[0], color[1], color[2], 1);
+			for (let k = 0; k < 3; k++) g.bary.push((i === k ? 1 : 0) + (ink[k] ? 0 : 1));
+		});
+	};
+	// a b c d counter-clockwise seen from outside; the diagonal a-c is never inked.
+	const quad = (a: P, b: P, c: P, d: P, color: RGB) => {
+		tri(a, b, c, color, [true, false, true]);
+		tri(a, c, d, color, [true, true, false]);
+	};
+	const box = (c: P, h: P, color: RGB) => {
+		const [x, y, z] = c;
+		const [hx, hy, hz] = h;
+		const p = (sx: number, sy: number, sz: number): P => [x + sx * hx, y + sy * hy, z + sz * hz];
+		quad(p(-1, 1, -1), p(-1, 1, 1), p(1, 1, 1), p(1, 1, -1), color); // top
+		quad(p(-1, -1, -1), p(1, -1, -1), p(1, -1, 1), p(-1, -1, 1), color); // bottom
+		quad(p(-1, -1, 1), p(1, -1, 1), p(1, 1, 1), p(-1, 1, 1), color); // +z
+		quad(p(1, -1, -1), p(-1, -1, -1), p(-1, 1, -1), p(1, 1, -1), color); // -z
+		quad(p(1, -1, 1), p(1, -1, -1), p(1, 1, -1), p(1, 1, 1), color); // +x
+		quad(p(-1, -1, -1), p(-1, -1, 1), p(-1, 1, 1), p(-1, 1, -1), color); // -x
+	};
+	/** A cylinder along x, centred (cx, cy, 0): 10 sides, flat. */
+	const tank = (cx: number, cy: number, half: number, r: number, color: RGB, caps: boolean) => {
+		const n = 10;
+		const ring = (i: number, x: number): P => {
+			const a = (i / n) * Math.PI * 2;
+			return [x, cy + Math.sin(a) * r, Math.cos(a) * r];
+		};
+		for (let i = 0; i < n; i++) {
+			quad(
+				ring(i, cx - half),
+				ring(i + 1, cx - half),
+				ring(i + 1, cx + half),
+				ring(i, cx + half),
+				color
+			);
+			if (!caps) continue;
+			// Fans: only the rim is an outline.
+			tri([cx + half, cy, 0], ring(i, cx + half), ring(i + 1, cx + half), color, [
+				true,
+				false,
+				false
+			]);
+			tri([cx - half, cy, 0], ring(i + 1, cx - half), ring(i, cx - half), color, [
+				true,
+				false,
+				false
+			]);
+		}
+	};
+	return Object.assign(g, { tri, quad, box, tank });
+}
+
+/** One kind's model, its local origin on the ground, long along x. */
+function model(kind: SupplyKind): Geometry {
+	const g = geometry();
+	const L = SUPPLY_LOOK;
+	if (kind === 'fuel') {
+		// A tank 3.2 m long on two skids, bands near both ends.
+		const cy = 0.95;
+		const r = 0.62;
+		g.tank(0, cy, 1.6, r, L.olive, true);
+		for (const x of [-1.15, 1.15]) {
+			g.tank(x, cy, 0.12, r + 0.03, L.red, false);
+			g.box([x * 0.8, 0.2, 0], [0.18, 0.2, 0.62], L.oliveDark);
+		}
+		// The filler on top.
+		g.box([0.5, cy + r + 0.08, 0], [0.16, 0.1, 0.16], L.greyDark);
+	} else if (kind === 'missiles') {
+		// A crate 2.8 m long, on runners, banded yellow at both ends.
+		g.box([0, 0.75, 0], [1.4, 0.6, 0.58], L.olive);
+		for (const x of [-1.0, 1.0]) g.box([x, 0.75, 0], [0.1, 0.62, 0.6], L.yellow);
+		for (const z of [-0.4, 0.4]) g.box([0, 0.08, z], [1.35, 0.08, 0.1], L.oliveDark);
+	} else {
+		// A grey case, a UN blue band round its middle, a white panel on its lid.
+		g.box([0, 0.7, 0], [0.8, 0.62, 0.6], L.grey);
+		g.box([0, 0.7, 0], [0.82, 0.14, 0.62], L.blue);
+		g.box([0, 1.33, 0], [0.3, 0.02, 0.3], L.white);
+		g.box([0, 0.04, 0], [0.7, 0.04, 0.5], L.greyDark);
+	}
+	return g;
+}
+
+const VERTEX = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+attribute vec3 normal;
+attribute vec4 color;
+attribute vec3 bary;
+#include<instancesDeclaration>
+uniform mat4 viewProjection;
+varying vec3 vPos;
+varying vec3 vNormal;
+varying vec3 vColor;
+varying vec3 vBary;
+void main() {
+#include<instancesVertex>
+	vec4 w = finalWorld * vec4(position, 1.0);
+	vPos = w.xyz;
+	vNormal = mat3(finalWorld) * normal;
+	vColor = color.rgb;
+	vBary = bary;
+	gl_Position = viewProjection * w;
+}`;
+
+const FRAGMENT = /* glsl */ `
+#extension GL_OES_standard_derivatives : enable
+precision highp float;
+varying vec3 vPos;
+varying vec3 vNormal;
+varying vec3 vColor;
+varying vec3 vBary;
+uniform vec3 eye;
+uniform vec3 key;
+uniform vec3 haze;
+uniform vec3 hazeRange;
+uniform vec3 ink;
+uniform vec3 inkColor;
+uniform vec3 bands;
+void main() {
+	vec3 n = normalize(vNormal);
+	float d = dot(n, key) * 0.5 + 0.5;
+	float k = clamp(floor(d * bands.x + 0.15) / bands.x, 0.0, 1.0);
+	vec3 color = vColor * mix(bands.y, bands.z, k) * 1.08;
+	vec3 e = vBary / max(fwidth(vBary), vec3(1e-5));
+	float edge = 1.0 - smoothstep(ink.y * 0.5, ink.y, min(min(e.x, e.y), e.z));
+	float far = length(vPos - eye);
+	edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, far));
+	color = mix(color, inkColor, edge);
+	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
+	gl_FragColor = vec4(mix(color, haze, h), 1.0);
+}`;
+
+function material(scene: Scene, look: CityLook): ShaderMaterial {
+	const m = new ShaderMaterial(
+		'Supplies',
+		scene,
+		{ vertexSource: VERTEX, fragmentSource: FRAGMENT },
+		{
+			attributes: ['position', 'normal', 'color', 'bary'],
+			uniforms: [
+				'world',
+				'viewProjection',
+				'eye',
+				'key',
+				'haze',
+				'hazeRange',
+				'ink',
+				'inkColor',
+				'bands'
+			]
+		}
+	);
+	m.setVector3('key', new Vector3(...look.key).normalize());
+	m.setVector3('haze', new Vector3(...look.haze));
+	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
+	m.setVector3('ink', new Vector3(look.ink, look.inkWidth, look.inkFade));
+	m.setVector3('inkColor', new Vector3(...SUPPLY_LOOK.ink));
+	m.setVector3('bands', new Vector3(...look.bands));
+	m.backFaceCulling = false;
+	return m;
+}
+
+export interface SupplyView {
+	/** This frame: the supplies still lying about (null: none to draw), and the eye. */
+	frame(supplies: readonly Supply[] | null, eye: Vec3): void;
+	/** Draw calls and triangles this frame, for the budget. */
+	stats(): { drawCalls: number; triangles: number };
+	dispose(): void;
+}
+
+export function createSupplyView(scene: Scene, look: CityLook): SupplyView {
+	const mat = material(scene, look);
+	const kinds = SUPPLY_KINDS.map((kind) => {
+		const g = model(kind);
+		const mesh = new Mesh(`Supplies: ${kind}`, scene);
+		const data = new VertexData();
+		data.positions = g.positions;
+		data.normals = g.normals;
+		data.colors = g.colors;
+		data.indices = Array.from({ length: g.positions.length / 3 }, (_, i) => i);
+		data.applyToMesh(mesh, false);
+		mesh.setVerticesData('bary', g.bary, false, 3);
+		mesh.material = mat;
+		mesh.renderingGroupId = WORLD_GROUP;
+		mesh.isPickable = false;
+		mesh.alwaysSelectAsActiveMesh = true;
+		const buffer = new Float32Array(SLOTS * 16);
+		mesh.thinInstanceSetBuffer('matrix', buffer, 16, false);
+		mesh.thinInstanceCount = 0;
+		mesh.setEnabled(false);
+		return { kind, mesh, buffer, triangles: g.positions.length / 9 };
+	});
+	let shown: readonly Supply[] | null = null;
+	const at = new Vector3();
+	return {
+		frame(supplies, eye) {
+			if (supplies !== shown) {
+				shown = supplies;
+				for (const k of kinds) {
+					let n = 0;
+					for (const s of supplies ?? [])
+						if (s.kind === k.kind && n < SLOTS)
+							instanceMatrix(k.buffer, n++, s.x, s.y, s.z, s.yaw, 1);
+					k.mesh.thinInstanceCount = n;
+					k.mesh.setEnabled(n > 0);
+					k.mesh.thinInstanceBufferUpdated('matrix');
+				}
+			}
+			if (supplies?.length) mat.setVector3('eye', at.set(eye.x, eye.y, eye.z));
+		},
+		stats() {
+			let drawCalls = 0,
+				triangles = 0;
+			for (const k of kinds)
+				if (k.mesh.isEnabled()) {
+					drawCalls++;
+					triangles += k.triangles * k.mesh.thinInstanceCount;
+				}
+			return { drawCalls, triangles };
+		},
+		dispose() {
+			for (const k of kinds) k.mesh.dispose();
+			mat.dispose();
+		}
+	};
+}
