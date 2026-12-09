@@ -1,7 +1,8 @@
 import { seeded } from '../breach/random';
 import type { Vec3 } from '../math';
 import { windowRects } from './facade';
-import { facetsOf, wallTopAt, type Facet } from './interior';
+import { facetsOf, type Facet } from './interior';
+import { wallTopAt } from './stairFrame';
 import { SIDEWALK, type CityLayout, type Part } from './layout';
 
 /**

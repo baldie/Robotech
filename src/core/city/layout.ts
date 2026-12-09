@@ -163,6 +163,8 @@ export type PropKind =
 	| 'chiller'
 	| 'duct'
 	| 'housing'
+	/** The stair's headhouse on a roof it comes up onto (#409, roofs.ts): the core's footprint, its door facing +z. */
+	| 'headhouse'
 	| 'stilt'
 	| 'dish'
 	| 'aerial'

@@ -5,7 +5,13 @@
 // on the last. And a floor cut round the stair hole met itself at T-junctions,
 // which rasterise with pinholes. These hold both shut, on the drawn arrays.
 import { describe, expect, it } from 'vitest';
-import { interiorFor, minusRect, pickInteriorView, type XZ } from '../../core/city/interior';
+import {
+	interiorFor,
+	minusRect,
+	pickInteriorView,
+	type Interior,
+	type XZ
+} from '../../core/city/interior';
 import { cityLayout } from '../../core/city/layout';
 import type { Geo } from './geometry';
 import { buildInterior, weld } from './interior';
@@ -215,10 +221,32 @@ const cases = [
 		const city = cityLayout(seed);
 		return { city, id: pickInteriorView('?at=inside', city)!.building };
 	}),
-	...[0, 31, 77, 140].map((id) => ({ city: cityLayout(1), id }))
+	...[0, 31, 77, 140].map((id) => ({ city: cityLayout(1), id })),
+	// Open wells and roof exits (#409): the first buildings with two wells and a
+	// headhouse, a well from the ground floor, and a well under a parapeted roof.
+	// Square-cornered ones: a chamfered tower's window heads flush with its
+	// ceilings meet the ceiling's cut corners at T-junctions of their own (#428).
+	...[
+		(i: Interior) => i.wells.length === 2 && i.roof !== null,
+		(i: Interior) => i.wells.some((w) => w.lower === 0),
+		(i: Interior) => i.wells.length > 0 && i.roof?.edge === 'parapet'
+	].map((want) => {
+		const city = cityLayout(1);
+		const id = city.buildings.findIndex(
+			(b, k) => b.parts.every((p) => p.shape === 'box') && want(interiorFor(city, k))
+		);
+		return { city, id };
+	})
 ];
 
 describe('inside a building, seams (#408)', () => {
+	it('covers an open well and a headhouse (#409)', () => {
+		const insides = cases.map(({ city, id }) => interiorFor(city, id));
+		expect(cases.every(({ id }) => id >= 0)).toBe(true);
+		expect(insides.some((i) => i.wells.length > 0)).toBe(true);
+		expect(insides.some((i) => i.roof !== null)).toBe(true);
+	});
+
 	it('inks no line where a wall, the stairwell or a door head runs on as one surface', () => {
 		for (const { city, id } of cases) {
 			const inside = interiorFor(city, id % city.buildings.length);
@@ -239,7 +267,10 @@ describe('inside a building, seams (#408)', () => {
 		for (const { city, id } of cases) {
 			const inside = interiorFor(city, id % city.buildings.length);
 			const g = buildInterior(inside, city.buildings[id % city.buildings.length]!).solid;
-			const ys = inside.floors.flatMap((f) => [f.y, f.ceiling]);
+			const ys = [
+				...inside.floors.flatMap((f) => [f.y, f.ceiling]),
+				...(inside.roof ? [inside.roof.ceiling] : [])
+			];
 			expect(tJunctions(g, ys), `seed ${city.seed} building ${id}`).toBe(0);
 		}
 	});

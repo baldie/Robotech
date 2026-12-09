@@ -10,7 +10,8 @@
 // building, never on the layout's stream: dressing a roof differently moves
 // no street, lot or building.
 import { seeded } from '../breach/random';
-import type { Building, Prop, PropKind } from './layout';
+import type { Building, Part, Prop, PropKind } from './layout';
+import { HEADHOUSE, inset, partOutline, roofAccess, type XZ } from './stairFrame';
 
 /** Size of every roof prop at `size` 1, in its own frame: half-width x, half-depth z, height. */
 export const ROOF_DIMS = {
@@ -32,6 +33,17 @@ type Footed = keyof typeof ROOF_DIMS;
 /** A railing is as tall as this, standing this far in from the roof's edge. */
 export const RAIL_HEIGHT = 1.1;
 export const RAIL_INSET = 0.5;
+/** The rim round a parapeted roof (render/city/build draws it): its height and its width in from the edge. */
+export const PARAPET = { height: 1.2, width: 0.6 } as const;
+
+/**
+ * The rails round a roof the stair comes up onto that has no parapet (#409):
+ * one along every side, RAIL_INSET in from the edge, meeting at the corners.
+ */
+export function edgeRails(top: Part): { a: XZ; b: XZ }[] {
+	const ring = inset(partOutline(top), RAIL_INSET);
+	return ring.map((a, i) => ({ a, b: ring[(i + 1) % ring.length]! }));
+}
 /** The tallest roofs, and so the ones that carry warning lights. */
 export const BEACON_FROM = 100;
 /** Beacons: the light's height above a bare post's foot, and over a mast's tip. */
@@ -116,12 +128,44 @@ export function roofDressing(
 	const w = top.x1 - top.x0 - margin * 2;
 	const d = top.z1 - top.z0 - margin * 2;
 	const out: Prop[] = [];
+	// The stair's headhouse (#409), where the stair comes up onto this roof: the
+	// interior's own core, so it is placed first and everything else keeps off it
+	// and the apron before its door. A roof without a parapet is railed all round.
+	const access = roofAccess(seed, index, b);
+	if (access) {
+		const { house } = access;
+		out.push({
+			kind: 'headhouse',
+			x: (house.x0 + house.x1) / 2,
+			z: (house.z0 + house.z1) / 2,
+			y,
+			yaw: Math.atan2(access.out[0], access.out[1]),
+			size: 1,
+			height: HEADHOUSE,
+			color: top.color
+		});
+		if (!b.parapet)
+			for (const r of edgeRails(top)) {
+				const dx = r.b[0] - r.a[0],
+					dz = r.b[1] - r.a[1];
+				out.push({
+					kind: 'rail',
+					x: (r.a[0] + r.b[0]) / 2,
+					z: (r.a[1] + r.b[1]) / 2,
+					y,
+					yaw: Math.atan2(-dz, dx),
+					size: Math.hypot(dx, dz),
+					height: RAIL_HEIGHT,
+					color: 9
+				});
+			}
+	}
 	if (w < 4 || d < 4) return out;
 	const area = w * d;
 	const round = top.shape === 'cylinder';
 
 	// What already stands in the roof's middle, and where nothing else may.
-	const taken: Box[] = [];
+	const taken: Box[] = access ? [{ ...access.house }, { ...access.apron }] : [];
 	const block = (x: number, z: number, r: number) =>
 		taken.push({ x0: x - r, x1: x + r, z0: z - r, z1: z + r });
 
@@ -275,10 +319,11 @@ export function roofDressing(
 	}
 
 	// A stair and lift housing on the larger roofs, with its door.
-	if (!bare && area > 150 && rnd() < (plant ? 0.4 : 0.2)) add('housing', 0.9 + rnd() * 0.4, 8);
+	if (!access && !bare && area > 150 && rnd() < (plant ? 0.4 : 0.2))
+		add('housing', 0.9 + rnd() * 0.4, 8);
 
 	// Railings along an edge or two of a flat, rimless roof.
-	if (!b.parapet && top.shape === 'box' && b.roof !== 'pad' && rnd() < 0.2) {
+	if (!access && !b.parapet && top.shape === 'box' && b.roof !== 'pad' && rnd() < 0.2) {
 		const sides = [0, 1, 2, 3].filter(() => rnd() < 0.5).slice(0, 2);
 		for (const s of sides) {
 			const alongX = s < 2;
