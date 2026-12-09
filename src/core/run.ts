@@ -51,6 +51,7 @@ import type { stepGuardian } from './guardian/guardian';
 import {
 	createMode,
 	grounded,
+	battloidForm,
 	holdForm,
 	tapForm,
 	type GuardianTuning,
@@ -192,6 +193,8 @@ export interface RunInput {
 	transform?(): boolean;
 	/** The transform's hold (#315: on to Battloid), consumed; absent reads as never held. */
 	hold?(): boolean;
+	/** The Battloid button's tap (#324, touch): Guardian and Battloid, consumed; absent reads as never. */
+	battloid?(): boolean;
 }
 
 export interface RunStep {
@@ -338,6 +341,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// step as a tap: that one wins.
 	const hold = input.hold?.() ?? false;
 	if (mode && hold && !press && live && guardian?.tuning.battloid) mode = holdForm(mode);
+	// The Battloid button (#324): its own tap, so a phone needs no hold. A
+	// transform press on the same step wins.
+	const stand = input.battloid?.() ?? false;
+	if (mode && stand && !press && !hold && live && guardian?.tuning.battloid)
+		mode = battloidForm(mode);
 	if (guardian && mode && live && grounded(mode)) {
 		const step = guardian.step(mode, craft, intent, STEP_MS, guardian.tuning, {
 			graze: rules.hull.sealed,

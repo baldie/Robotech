@@ -1,17 +1,10 @@
 import { FLIGHT_KEYS, KEYS, PAD, PAD_AXES, type KeyAction } from '../../core/input/bindings';
 import { createTapHold } from '../../core/input/tapHold';
+import { createTiltCentre } from '../../core/input/tiltCentre';
 import { keyPitch, wheelThrottle } from '../../core/input/desktop';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
 import { isPhone } from './phone';
-import {
-	defaultTouchTuning,
-	screenAttitude,
-	tiltStick,
-	touchCommands,
-	type Attitude,
-	type ScreenAttitude,
-	type TouchScheme
-} from '../../core/input/touch';
+import { defaultTouchTuning, touchCommands, type TouchScheme } from '../../core/input/touch';
 
 type Commands = Omit<InputIntent, 'throttle'> & { throttleRate: number };
 const clampAxis = (value: number) => Math.max(-1, Math.min(1, value));
@@ -56,9 +49,6 @@ function moved(a: Commands, b: Commands) {
 type PermissionGate = { requestPermission?: () => Promise<string> };
 /** Compatibility mouse events trail a tap; a real mouse waits longer than this. */
 const TOUCH_MOUSE_QUIET_MS = 800;
-
-/** How long a turned screen's grip takes to settle before tilt takes it as centre. */
-const ROTATION_SETTLE_MS = 300;
 
 /**
  * How long tilt waits for a first sensor reading, once allowed, before it
@@ -116,9 +106,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		{ x0: number; y0: number; x: number; y: number; role: 'steer' | 'lever' | 'extra' }
 	>();
 	let lastTouchMs = -Infinity;
-	let attitude: Attitude | null = null;
-	let reference: ScreenAttitude | null = null;
-	let settleUntil = 0;
+	// Tilt's centre, re-taken in the new axes when the screen turns (#325).
+	const tiltCentre = createTiltCentre();
 	let calibrated = false;
 	let asked = false;
 	let motionDenied = false;
@@ -127,6 +116,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let touchStick = { x: 0, y: 0 };
 	// The transform press (#218): one per key press, pad press or button tap.
 	let transformPending = false;
+	// The Battloid button's tap (#324): touch only, Guardian and Battloid.
+	let battloidPending = false;
 	const padTransformHeld = new Set<number>();
 	// With Battloid on (#315) the one button taps or holds (core/input/tapHold).
 	const tapHold = createTapHold();
@@ -159,6 +150,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	}
 	function clear() {
 		transformPending = false;
+		battloidPending = false;
 		tapHold.clear();
 		keys.clear();
 		fingers.clear();
@@ -221,30 +213,28 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			const { beta, gamma } = event as DeviceOrientationEvent;
 			if (motionDenied || beta === null || gamma === null) return;
 			if (beta === undefined || gamma === undefined) return;
-			attitude = { beta, gamma };
-			if (!reference && performance.now() >= settleUntil) {
-				reference = screenAttitude(attitude, screenAngle());
-			}
+			tiltCentre.reading({ beta, gamma }, screenAngle(), performance.now());
 		},
 		options
 	);
-	const recentre = () => {
-		reference = attitude && screenAttitude(attitude, screenAngle());
-	};
-	// A turned screen swaps the axes, so it needs a new centre. The event fires
-	// while the hand is still turning, so take the first reading after the grip
-	// has had time to settle rather than the one in flight (#82 review). Until
-	// then there is no reference and tilt holds level.
-	const settle = () => {
-		reference = null;
-		settleUntil = performance.now() + ROTATION_SETTLE_MS;
-	};
+	const recentre = () => tiltCentre.recentre();
+	// A turned screen swaps the axes, so it needs a new centre (#82, #325).
+	// Browsers announce a turn differently (either event, both, or the angle
+	// changing a beat after), so every announcement and every change of angle
+	// starts the settle: tilt holds level until the grip comes to rest, then
+	// centres in the new axes (core/input/tiltCentre).
+	const turned = () => tiltCentre.turned(performance.now());
 	(globalThis.screen as Screen | undefined)?.orientation?.addEventListener?.(
 		'change',
-		settle,
+		turned,
 		options
 	);
-	window.addEventListener('orientationchange', settle, options);
+	window.addEventListener('orientationchange', turned, options);
+	window.addEventListener(
+		'resize',
+		() => tiltCentre.observe(screenAngle(), performance.now()),
+		options
+	);
 
 	/**
 	 * Centre tilt on the current attitude, asking iOS for motion first if needed.
@@ -266,7 +256,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				// Chromium answers 'prompt' when it has nothing to ask: readings decide then.
 				if (state === 'denied') {
 					motionDenied = true;
-					attitude = null;
+					tiltCentre.forget();
 				} else {
 					waitingSince ??= performance.now();
 					if (state !== 'granted') asked = false;
@@ -422,9 +412,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		// (#182 review). Once it is known impossible, drag steers.
 		const tilt = !tiltReady()
 			? null
-			: attitude && reference
-				? tiltStick(screenAttitude(attitude, screenAngle()), reference, touchTuning)
-				: { pitch: 0, yaw: 0 };
+			: tiltCentre.stick(screenAngle(), performance.now(), touchTuning);
 		const commands = touchCommands(
 			{
 				scheme,
@@ -445,7 +433,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	/** Tilt is wanted and not known to be impossible: no refusal, no silent sensor. */
 	function tiltReady() {
 		if (scheme !== 'tilt' || motionDenied) return false;
-		if (attitude || waitingSince === null) return true;
+		if (tiltCentre.hasReading || waitingSince === null) return true;
 		return performance.now() - waitingSince < NO_READING_MS;
 	}
 	function sampleStep(dtMs: number): InputIntent {
@@ -492,6 +480,16 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		pressTransform() {
 			transformPending = true;
 		},
+		/** The Battloid button (#324): one tap, Guardian and Battloid. Inert without Battloid. */
+		pressBattloid() {
+			if (battloid) battloidPending = true;
+		},
+		/** A tap of the Battloid button, once. */
+		consumeBattloid(): boolean {
+			const pressed = battloidPending;
+			battloidPending = false;
+			return pressed;
+		},
 		/** A finger or mouse goes down on the on-screen button (#315). */
 		pressTransformDown() {
 			pressDown('button');
@@ -508,6 +506,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			guardian = on;
 			battloid = on && battloidOn;
 			transformPending = false;
+			battloidPending = false;
 			tapHold.clear();
 		},
 		/** Centre tilt on how the device is held now: control is handed over (#182). */

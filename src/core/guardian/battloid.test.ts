@@ -18,6 +18,7 @@ import {
 	grounded,
 	heading,
 	pickBattloid,
+	battloidForm,
 	holdForm,
 	stepGuardian,
 	tapForm,
@@ -87,6 +88,12 @@ describe('the forms', () => {
 
 	it('goes all the way back to the fighter on a hold in Battloid (#315)', () => {
 		expect(holdForm(battloid()).form).toBe('fighter');
+	});
+
+	it('toggles Guardian and Battloid on the Battloid button, a fighter through Guardian (#324)', () => {
+		expect(battloidForm(guardian()).form).toBe('battloid');
+		expect(battloidForm(battloid()).form).toBe('guardian');
+		expect(battloidForm(createMode()).form).toBe('battloid');
 	});
 
 	it('is on its feet while Battloid or standing up', () => {

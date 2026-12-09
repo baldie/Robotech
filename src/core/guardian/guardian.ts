@@ -35,6 +35,7 @@ export {
 	grounded,
 	pickBattloid,
 	pickGuardian,
+	battloidForm,
 	holdForm,
 	tapForm,
 	tuningAt,

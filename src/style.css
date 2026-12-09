@@ -18,6 +18,17 @@ body {
 	/* Touch flight (#76): no page pan, pinch or double-tap zoom under a thumb. */
 	touch-action: none;
 	overscroll-behavior: none;
+	/* No selection, callout or magnifier anywhere a finger goes in play (#324):
+	   iOS snaps a long press to the nearest selectable words, the HUD's included. */
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+/* The menu's own text and its link keep what the browser gives them. */
+dialog {
+	user-select: text;
+	-webkit-user-select: text;
+	-webkit-touch-callout: default;
 }
 #scene {
 	display: block;
@@ -203,7 +214,8 @@ body.ended #target {
 }
 nav,
 #replay,
-#transform {
+#transform,
+#battloid {
 	z-index: 2;
 }
 /* Guardian's transform (#218): bottom right, under the thumb on a phone. A hold
@@ -216,6 +228,22 @@ nav,
 	position: fixed;
 	bottom: max(1.1rem, env(safe-area-inset-bottom));
 	right: max(1rem, env(safe-area-inset-right));
+	min-height: 56px;
+	padding: 0 1.2rem;
+}
+/* The phone's thumb buttons (#324): a column at the bottom right, under the
+   right thumb. Transform is the foot of it; each button above sits one slot
+   up (--thumb-slot), so another thumb button takes the next slot. */
+#battloid {
+	--thumb-slot: 1;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+	position: fixed;
+	right: max(1rem, env(safe-area-inset-right));
+	bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + var(--thumb-slot) * (56px + 0.75rem));
 	min-height: 56px;
 	padding: 0 1.2rem;
 }
