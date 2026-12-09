@@ -138,7 +138,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		on: 'on',
 		label: 'City breakables',
 		about:
-			'Macross City’s cars crumple underfoot, and its poles, signs and trees topple away from a stomp, slam, burn or shot, and stay down',
+			'Macross City’s cars crumple underfoot, and its poles, signs and trees topple away from a stomp, slam, burn or shot, and stay down. Running into one knocks it over and slows you; it never stops you',
 		issue: 224
 	})
 ];
