@@ -30,6 +30,11 @@ export const KEYS = {
 	 * too). Like E, the device layer takes it only where Guardian is.
 	 */
 	fire: ['KeyQ'],
+	/**
+	 * The missiles (#221), a press, in the fighter: X, under the left hand
+	 * with Q and E; the mouse's right button does the same.
+	 */
+	missile: ['KeyX'],
 	/** Opens the settings menu and closes it again (#128). */
 	menu: ['Escape'],
 	/** Fly again, once the run has ended. */
@@ -76,6 +81,8 @@ export const PAD = {
 	 * the throttle, as before.
 	 */
 	fire: [7],
+	/** X launches the missiles (#221), in the fighter. */
+	missile: [2],
 	/** Start opens the menu in flight. */
 	menu: [9],
 	confirm: [0],
@@ -206,6 +213,13 @@ export function controlRows(
 			keys: keyOf('boost'),
 			pad: padOf('boost'),
 			touch: tilt ? 'Hold one finger' : 'Second finger far up'
+		},
+		// The missiles (#221): the fighter's, in every run.
+		{
+			action: 'Missiles',
+			keys: `Right click · ${keyOf('missile')}`,
+			pad: padOf('missile'),
+			touch: 'Missiles button'
 		},
 		...transform,
 		{

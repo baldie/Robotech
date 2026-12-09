@@ -165,6 +165,15 @@ button {
 #target.arrow {
 	transform: translate(-50%, -50%) rotate(var(--angle, 0deg));
 }
+/* The missiles' lock (#221): closes in and turns as it builds (ui/hud/lockReticle). */
+#lock {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -50%) scale(var(--lock-scale, 1)) rotate(var(--lock-turn, 0deg));
+}
+body.ended #lock {
+	visibility: hidden;
+}
 #door-flash,
 #cut,
 #impact-frame {
@@ -218,7 +227,8 @@ nav,
 #replay,
 #transform,
 #battloid,
-#fire {
+#fire,
+#missile {
 	z-index: 2;
 }
 /* Guardian's transform (#218): bottom right, under the thumb on a phone. A hold
@@ -240,14 +250,25 @@ nav,
    held down, slot 2; with no Battloid button (desktop, or Battloid off) Fire
    drops to slot 1. The same guards as Transform's. */
 #battloid,
-#fire {
+#fire,
+#missile {
 	--thumb-slot: 1;
 }
 #battloid:not([hidden]) ~ #fire {
 	--thumb-slot: 2;
 }
+/* The missiles (#221) are the fighter's, the gun the walker's: the two never
+   show together, so Missiles takes Fire's slot. In space, with no Transform
+   button, it is the foot of the column. */
+#transform[hidden] ~ #missile {
+	--thumb-slot: 0;
+}
+#battloid:not([hidden]) ~ #missile {
+	--thumb-slot: 2;
+}
 #battloid,
-#fire {
+#fire,
+#missile {
 	touch-action: none;
 	user-select: none;
 	-webkit-user-select: none;

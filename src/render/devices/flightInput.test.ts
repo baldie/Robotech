@@ -854,3 +854,53 @@ describe('the gun pod’s trigger (#220)', () => {
 		expect(input.firing).toBe(false);
 	});
 });
+
+describe('the missiles’ press (#221)', () => {
+	beforeEach(() => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement);
+	});
+
+	it('X presses once, taken with or without Guardian; a repeat is no press', () => {
+		expect(input.consumeMissile()).toBe(false);
+		expect(emit(canvas, 'keydown', { code: 'KeyX' }).defaultPrevented).toBe(true);
+		expect(input.consumeMissile()).toBe(true);
+		expect(input.consumeMissile()).toBe(false);
+		emit(canvas, 'keydown', { code: 'KeyX', repeat: true });
+		expect(input.consumeMissile()).toBe(false);
+		emit(canvas, 'keyup', { code: 'KeyX' });
+	});
+
+	it('the mouse’s right button, and the on-screen button, press it', () => {
+		emit(canvas, 'pointerdown', { pointerType: 'mouse', button: 2 });
+		expect(input.consumeMissile()).toBe(true);
+		// The left button is not it.
+		emit(canvas, 'pointerdown', { pointerType: 'mouse', button: 0 });
+		expect(input.consumeMissile()).toBe(false);
+		input.pressMissile();
+		expect(input.consumeMissile()).toBe(true);
+	});
+
+	it('the pad’s X presses once per press', () => {
+		const p = pad(0);
+		pads = [p];
+		input.pollFrame();
+		p.buttons[2] = { pressed: true, value: 1 };
+		input.pollFrame();
+		input.pollFrame();
+		expect(input.consumeMissile()).toBe(true);
+		input.pollFrame();
+		expect(input.consumeMissile()).toBe(false);
+		p.buttons[2] = { pressed: false, value: 0 };
+		input.pollFrame();
+		p.buttons[2] = { pressed: true, value: 1 };
+		input.pollFrame();
+		expect(input.consumeMissile()).toBe(true);
+	});
+
+	it('a reset forgets a press', () => {
+		input.pressMissile();
+		input.clear();
+		expect(input.consumeMissile()).toBe(false);
+	});
+});

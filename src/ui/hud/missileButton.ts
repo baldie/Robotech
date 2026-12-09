@@ -1,0 +1,59 @@
+/**
+ * The on-screen Missiles button (#221): a tap launches a salvo, as X does.
+ * Like the Fire button (#220), it must never take focus: the game clears its
+ * input when focus leaves the canvas. So pointerdown and mousedown are
+ * cancelled, and a long press brings up no callout. While the pods reload it
+ * is dimmed, and fills back up as they load (`--reload`, 0 empty to 1 loaded).
+ */
+export interface MissilePresses {
+	pressMissile(): void;
+}
+
+export function bindMissileButton(button: HTMLElement, input: MissilePresses) {
+	const cancel = (event: Event) => event.preventDefault();
+	button.addEventListener('pointerdown', (event) => {
+		event.preventDefault();
+		// Keep the press's release here, wherever the finger goes.
+		button.setPointerCapture?.(event.pointerId);
+		input.pressMissile();
+	});
+	const release = (event: Event) => {
+		const id = (event as PointerEvent).pointerId;
+		if (id !== undefined && button.hasPointerCapture?.(id)) button.releasePointerCapture?.(id);
+	};
+	button.addEventListener('pointerup', release);
+	button.addEventListener('pointercancel', release);
+	button.addEventListener('mousedown', cancel);
+	button.addEventListener('contextmenu', cancel);
+	// iOS keeps its callout, selection and magnifier unless the touchstart is cancelled (#324).
+	button.addEventListener('touchstart', cancel, { passive: false });
+	button.addEventListener('selectstart', cancel);
+	button.addEventListener('dragstart', cancel);
+	let loaded = -1;
+	let pointer: number | null = null;
+	button.addEventListener('gotpointercapture', (event) => {
+		pointer = (event as PointerEvent).pointerId;
+	});
+	button.addEventListener('lostpointercapture', () => {
+		pointer = null;
+	});
+	return {
+		/** Shows or hides it; hidden mid-press, it lets the pointer go. */
+		show(on: boolean) {
+			if (button.hidden === !on) return;
+			button.hidden = !on;
+			if (!on && pointer !== null) {
+				button.releasePointerCapture?.(pointer);
+				pointer = null;
+			}
+		},
+		/** How loaded the pods are, 0 just fired to 1 ready. */
+		loaded(fraction: number) {
+			const k = Math.round(Math.min(1, Math.max(0, fraction)) * 20) / 20;
+			if (k === loaded) return;
+			loaded = k;
+			button.style?.setProperty('--reload', String(k));
+			button.classList?.toggle('reloading', k < 1);
+		}
+	};
+}

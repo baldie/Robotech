@@ -27,6 +27,14 @@ import {
 	type WhooshState
 } from '../core/audio/ambience';
 import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
+import {
+	createPipClock,
+	LAUNCH_GAIN,
+	LAUNCH_LAYERS,
+	LOCK_TONE,
+	stepPips,
+	type LockToneState
+} from '../core/audio/missile';
 import { engineMix, pickEngineLevel } from '../core/audio/engine';
 import { pickFilmLevel, type FilmUseName } from '../core/audio/film';
 import { pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
@@ -56,6 +64,10 @@ export interface EngineAudio extends Sfx {
 	stopDoors(): void;
 	/** A stray salvo crosses the nose (#262): the whoosh, lowered and stacked, panned left to right. */
 	salvo(): void;
+	/** The player's salvo leaves (#221): the whoosh slowed and stacked, centred, at once. */
+	missileLaunch(): void;
+	/** Every frame: the missiles' seeker (#221), building a lock, locked, or quiet. */
+	lockTone(state: LockToneState, dtMs: number): void;
 	/**
 	 * David's film clips (#310, src/ui/filmAudio.ts): boost's ignition, the
 	 * alarm, the transforms and gear, Guardian's and Battloid's feet (which
@@ -217,6 +229,7 @@ const silentFilm: FilmControls = {
 	wantFootsteps() {},
 	footfall() {},
 	kill() {},
+	missileBurst() {},
 	gun() {},
 	stop() {}
 };
@@ -231,7 +244,9 @@ const silent: EngineAudio = {
 	bank() {},
 	doors() {},
 	stopDoors() {},
-	salvo() {}
+	salvo() {},
+	missileLaunch() {},
+	lockTone() {}
 };
 
 /** An encoded file, in both codecs. */
@@ -332,6 +347,7 @@ export function createEngineAudio(
 	let rush: AudioBuffer | null = null;
 	let whooshes = 0;
 	let whooshGain = 0;
+	let pips = createPipClock();
 	let bankState: WhooshState = WHOOSH_IDLE;
 	/** The catapult's decoded buffer, once it is. */
 	let kick: AudioBuffer | null = null;
@@ -742,6 +758,53 @@ export function createEngineAudio(
 				whooshes++;
 			}
 			whooshGain = STRAY_GAIN * whooshLevel;
+		},
+		missileLaunch() {
+			// Like the salvo's: one that comes late is worse than none.
+			if (!ctx || !graph || !rush || whooshLevel === null || ctx.state !== 'running') return;
+			const t = ctx.currentTime;
+			const level = ctx.createGain();
+			level.gain.value = LAUNCH_GAIN;
+			level.connect(graph.whoosh);
+			let playing = LAUNCH_LAYERS.length;
+			for (const layer of LAUNCH_LAYERS) {
+				const source = ctx.createBufferSource();
+				source.buffer = rush;
+				source.playbackRate.value = layer.rate;
+				source.connect(level);
+				source.onended = () => {
+					source.disconnect();
+					if (--playing <= 0) level.disconnect();
+				};
+				source.start(t + layer.at);
+				whooshes++;
+			}
+			whooshGain = LAUNCH_GAIN * whooshLevel;
+		},
+		lockTone(state, dtMs) {
+			const step = stepPips(pips, state, dtMs);
+			pips = step.clock;
+			if (!step.pip || state === 'off' || !ctx || !graph || ctx.state !== 'running') return;
+			const tone = LOCK_TONE[state];
+			const t = ctx.currentTime;
+			const end = t + tone.lengthMs / 1000;
+			const osc = ctx.createOscillator();
+			osc.type = LOCK_TONE.wave;
+			osc.frequency.value = tone.hz;
+			const gain = ctx.createGain();
+			// A few ms of ramp each end: no click.
+			gain.gain.setValueAtTime(0, t);
+			gain.gain.linearRampToValueAtTime(tone.gain, t + 0.005);
+			gain.gain.setValueAtTime(tone.gain, end - 0.008);
+			gain.gain.linearRampToValueAtTime(0, end);
+			osc.connect(gain);
+			gain.connect(graph.master);
+			osc.onended = () => {
+				osc.disconnect();
+				gain.disconnect();
+			};
+			osc.start(t);
+			osc.stop(end + 0.01);
 		},
 		catapult() {
 			if (!ctx || !graph) return;
