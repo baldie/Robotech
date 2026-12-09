@@ -6,6 +6,9 @@
 //
 // - fuel: a long tank on two skids, red bands (flammable);
 // - missiles: a long ammo crate, yellow bands (ordnance);
+// - dumbfire (#445): one big round in an open cradle, a long olive tube with
+//   a red nose band and yellow bands, so it reads as a single heavy missile
+//   and not a crate of small ones;
 // - shield: a squat grey case, a UN blue band round it and a white panel on top.
 //
 // Flat faces in the city's light bands, ink on the outline edges only (never
@@ -153,6 +156,22 @@ function model(kind: SupplyKind): Geometry {
 		g.box([0, 0.75, 0], [1.4, 0.6, 0.58], L.olive);
 		for (const x of [-1.0, 1.0]) g.box([x, 0.75, 0], [0.1, 0.62, 0.6], L.yellow);
 		for (const z of [-0.4, 0.4]) g.box([0, 0.08, z], [1.35, 0.08, 0.1], L.oliveDark);
+	} else if (kind === 'dumbfire') {
+		// One round, 3.6 m long, lying in a two-saddle cradle: olive tube, a red
+		// band behind its nose cap, yellow bands fore and aft (ordnance).
+		const cy = 0.78;
+		const r = 0.42;
+		g.tank(0, cy, 1.8, r, L.olive, true);
+		g.tank(1.45, cy, 0.14, r + 0.03, L.red, false);
+		for (const x of [-1.25, 0.95]) g.tank(x, cy, 0.08, r + 0.03, L.yellow, false);
+		// The nose cap and the nozzle, darker.
+		g.tank(1.92, cy, 0.12, r * 0.7, L.oliveDark, true);
+		g.tank(-1.9, cy, 0.1, r * 0.8, L.greyDark, true);
+		for (const x of [-0.9, 0.9]) {
+			g.box([x, 0.2, 0], [0.12, 0.2, 0.55], L.oliveDark);
+			g.box([x, 0.42, 0.42], [0.12, 0.08, 0.1], L.oliveDark);
+			g.box([x, 0.42, -0.42], [0.12, 0.08, 0.1], L.oliveDark);
+		}
 	} else {
 		// A grey case, a UN blue band round its middle, a white panel on its lid.
 		g.box([0, 0.7, 0], [0.8, 0.62, 0.6], L.grey);

@@ -17,7 +17,7 @@ describe('the supplies, drawn (#443)', () => {
 		const list = placeSupplies(cityLayout(1234), () => false, 1);
 		view.frame(list, eye);
 		const { drawCalls, triangles } = view.stats();
-		expect(drawCalls).toBe(3);
+		expect(drawCalls).toBe(4);
 		expect(triangles).toBeGreaterThan(0);
 		expect(triangles).toBeLessThan(3000);
 	});

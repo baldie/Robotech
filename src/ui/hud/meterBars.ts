@@ -9,12 +9,14 @@
  * (David's verdict on #461: C). Drawn by style.css and theme.css.
  *
  * Each tick is a span, lit or not; a bar at or under a third reads low (amber),
- * an empty one ghosts. Written only when a bar's lit count or max changes, so
+ * an empty one ghosts. The missiles' row carries what the bay holds as
+ * `data-bay` (#445): a dumbfire's ticks light paper white, not phosphor, with
+ * no word to say why (David: the player learns the swap by doing it). Written only when a bar's lit count or max changes, so
  * a steady frame touches no DOM.
  */
 import { litTicks, type Bar, type MeterBars } from '../../core/meters/meters';
 
-export type MeterKey = keyof MeterBars;
+export type MeterKey = Exclude<keyof MeterBars, 'bay'>;
 
 /** Each bar: its key, its short label on screen and its name for a screen reader. */
 export const METER_ROWS: readonly {
@@ -114,6 +116,8 @@ export function createMeterBars(doc: Doc, root: El) {
 			if (root.hidden !== hide) root.hidden = hide;
 			if (!bars) return;
 			for (const { key } of METER_ROWS) draw(rows.get(key)!, bars[key]);
+			const bay = rows.get('missiles')!.row;
+			if (bay.dataset['bay'] !== bars.bay) bay.dataset['bay'] = bars.bay;
 		}
 	};
 }

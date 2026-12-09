@@ -132,6 +132,47 @@ describe('the run meters (#442)', () => {
 		expect(rested.meters!.gun.level).toBe(METERS.gun.base);
 	});
 
+	it('fire one dumbfire a press with the bay holding them, and spend one (#445)', () => {
+		const r = rules();
+		const run = createRun(r, 'deck');
+		const loaded = { ...run, meters: { ...run.meters!, bay: 'dumbfire' as const } };
+		let launched = 0;
+		let load = '';
+		let cur: Run = loaded;
+		for (let k = 0; k < 10; k++) {
+			const step = stepRun(cur, pilot({ missile: k === 0 ? [0] : [] }), r);
+			cur = step.run;
+			launched += step.missiles?.launched ?? 0;
+			if (step.missiles?.salvo) load = step.missiles.load;
+		}
+		expect(launched).toBe(1);
+		expect(load).toBe('dumbfire');
+		expect(cur.meters!.missiles.level).toBe(METERS.missiles.base - 1);
+	});
+
+	it('catch the player who fires a dumbfire into a wall too close (#445)', () => {
+		const wall = box({ x: 0, y: 200, z: 60 }, { x: 80, y: 80, z: 2 });
+		const r: RunRules = {
+			...rules(),
+			missiles: { boxes: [street, wall] },
+			shield: { ...defaultShieldTuning }
+		};
+		const run = createRun(r, 'deck');
+		const loaded = { ...run, meters: { ...run.meters!, bay: 'dumbfire' as const } };
+		let cur: Run = loaded;
+		let hit = false;
+		let blew = false;
+		for (let k = 0; k < 40 && !blew; k++) {
+			const step = stepRun(cur, pilot({ missile: k === 0 ? [0] : [] }), r);
+			cur = step.run;
+			blew = !!step.missiles?.bursts.some((b) => b.dumb);
+			hit ||= blew && step.hit !== null;
+		}
+		expect(blew).toBe(true);
+		expect(hit).toBe(true);
+		expect(shieldFraction(cur.shield, cur.clock, r.shield!)).toBeLessThan(0.5);
+	});
+
 	it('leave the gun endless with the switch off', () => {
 		const r = rules(null);
 		const landed = play(createRun(r, 'deck'), pilot({ transform: [0] }), 6 * SECOND, r).run;
@@ -216,6 +257,18 @@ describe('the supplies (#443)', () => {
 		expect(step.run.meters!.missiles.level).toBe(
 			Math.min(METERS.missiles.base, SUPPLIES.fill.missiles)
 		);
+	});
+
+	it('a dumbfire crate swaps the salvos out for a dumbfire, and a missile crate swaps back (#445)', () => {
+		const r = withSupplies(() => []);
+		const run = { ...landed(r), meters: baseMeters(METERS) };
+		const dumb = stepRun({ ...run, supplies: [near(run, 'dumbfire')] }, stand(), r).run;
+		expect(dumb.meters!.bay).toBe('dumbfire');
+		expect(dumb.meters!.missiles.level).toBe(SUPPLIES.fill.dumbfire);
+		expect(dumb.supplies).toEqual([]);
+		const back = stepRun({ ...dumb, supplies: [near(dumb, 'missiles')] }, stand(), r).run;
+		expect(back.meters!.bay).toBe('salvo');
+		expect(back.meters!.missiles.level).toBe(SUPPLIES.fill.missiles);
 	});
 
 	it('a shield pack brings the shield back up', () => {

@@ -79,7 +79,7 @@ describe('the capture line-up (?supplies=lineup)', () => {
 	it('puts one of each on the street ahead of the spawn', () => {
 		const spawn = citySpawn(city, '?at=street');
 		const list = lineUp(city, spawn);
-		expect(list.map((s) => s.kind)).toEqual(['fuel', 'missiles', 'shield']);
+		expect(list.map((s) => s.kind)).toEqual(['fuel', 'missiles', 'dumbfire', 'shield']);
 		for (const s of list) {
 			expect(s.x - spawn.position.x).toBeGreaterThan(30);
 			expect(Math.abs(s.z - spawn.position.z)).toBeLessThan(10);

@@ -8,7 +8,10 @@
  *   its own (core/run), and stays on its legs until it has fuel again.
  * - **Missiles** are counted in salvos (David): a press spends one, and none
  *   come back by themselves. This replaces #221's endless reload; the gap
- *   between salvos stays (core/missile).
+ *   between salvos stays (core/missile). The bay holds one kind at a time
+ *   (#445, David): guided salvos, or the rare dumbfire (core/missile/dumbfire),
+ *   never both. Its bar counts whichever it holds; a crate of the other kind
+ *   swaps the load, silently (`loadBay`).
  * - **The gun pod** (#220) has a charge that drains while it fires and
  *   refills on its own after a moment off the trigger, so the player is never
  *   unarmed (David).
@@ -41,8 +44,13 @@ export const METERS = {
 		boostFactor: 4
 	},
 	missiles: {
-		/** Salvos a run starts with: a tick is a salvo (core/missile MISSILE.salvo). */
-		base: 3
+		/**
+		 * Salvos a run starts with: a tick is a salvo (core/missile MISSILE.salvo),
+		 * or one dumbfire when the bay holds those (#445: "about three of either", David).
+		 */
+		base: 3,
+		/** What the bay starts with: salvos. `?bay=dumbfire` (capture and debug only) starts on dumbfires. */
+		start: 'salvo' as Bay
 	},
 	gun: {
 		/** Ticks of charge, full. */
@@ -58,10 +66,15 @@ export const METERS = {
 
 export type MeterTuning = typeof METERS;
 
+/** What the missile bay holds (#445): guided salvos, or dumbfires. Never both. */
+export type Bay = 'salvo' | 'dumbfire';
+
 export interface Meters {
 	readonly fuel: Bar;
-	/** Salvos. */
+	/** Rounds of whatever the bay holds: salvos, or dumbfires. */
 	readonly missiles: Bar;
+	/** What the bay holds (#445). A run starts with salvos. */
+	readonly bay: Bay;
 	/** The gun pod's charge. */
 	readonly gun: Bar;
 	/** Ms since the gun pod last fired: its refill waits for `refillDelayMs`. */
@@ -75,6 +88,7 @@ export function baseMeters(t: MeterTuning = METERS): Meters {
 	return {
 		fuel: full(t.fuel.base),
 		missiles: full(t.missiles.base),
+		bay: t.missiles.start,
 		gun: full(t.gun.base),
 		gunIdleMs: Infinity
 	};
@@ -113,12 +127,23 @@ export function burnFuel(m: Meters, burn: Burn, dtMs: number, t: MeterTuning = M
 
 export const fuelEmpty = (m: Meters): boolean => m.fuel.level <= 0;
 
-/** A salvo is in the bay. */
+/** A round is in the bay: a salvo, or a dumbfire, whichever it holds. */
 export const salvoLoaded = (m: Meters): boolean => m.missiles.level >= 1;
 
-/** One salvo gone. */
+/** One round gone: a salvo, or a dumbfire. */
 export function spendSalvo(m: Meters): Meters {
 	return { ...m, missiles: { ...m.missiles, level: Math.max(0, m.missiles.level - 1) } };
+}
+
+/**
+ * A crate of `kind` taken (#443, #445): the same kind as the bay holds fills
+ * it, never past its max; the other kind empties the bay and loads `ticks`
+ * of its own in their place (David: one kind or the other, never both, and
+ * nothing says so). The bar's max stays: it is the bay's, not the kind's.
+ */
+export function loadBay(m: Meters, kind: Bay, ticks: number): Meters {
+	if (kind === m.bay) return { ...m, missiles: fillBar(m.missiles, ticks) };
+	return { ...m, bay: kind, missiles: fillBar({ ...m.missiles, level: 0 }, ticks) };
 }
 
 /** The gun pod has at least a round in it. */
@@ -160,11 +185,13 @@ export function stepGunCharge(
  * tuning can be edited in place.
  */
 export function pickMeters(search: string): MeterTuning | null {
-	const raw = new URLSearchParams(search).get('meters')?.trim().toLowerCase();
+	const params = new URLSearchParams(search);
+	const raw = params.get('meters')?.trim().toLowerCase();
 	if (raw !== 'on') return null;
+	const dumb = params.get('bay')?.trim().toLowerCase() === 'dumbfire';
 	return {
 		fuel: { ...METERS.fuel },
-		missiles: { ...METERS.missiles },
+		missiles: { ...METERS.missiles, ...(dumb ? { start: 'dumbfire' as Bay } : {}) },
 		gun: { ...METERS.gun }
 	};
 }
@@ -173,6 +200,8 @@ export function pickMeters(search: string): MeterTuning | null {
 export interface MeterBars {
 	readonly fuel: Bar;
 	readonly missiles: Bar;
+	/** What the missiles bar counts (#445): its ticks read differently for a dumbfire. */
+	readonly bay: Bay;
 	readonly shield: Bar;
 	readonly gun: Bar;
 }
@@ -185,6 +214,7 @@ export function meterBars(m: Meters, charge: number, capacity: number): MeterBar
 	return {
 		fuel: m.fuel,
 		missiles: m.missiles,
+		bay: m.bay,
 		shield: { level: charge * capacity, max: capacity },
 		gun: m.gun
 	};

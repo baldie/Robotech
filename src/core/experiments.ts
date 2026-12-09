@@ -153,7 +153,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		on: 'on',
 		label: 'Run meters',
 		about:
-			'Fuel that burns only in Fighter, counted missiles and a gun pod that recharges, as tick bars in the city',
+			'Fuel that burns only in Fighter, counted missiles (or a rare dumbfire) and a gun pod that recharges, as tick bars in the city',
 		issue: 442
 	}),
 	// `?caralarm=whoop|twotone|horn` (core/audio/carAlarm pickCarAlarm, ui/carAlarmAudio):
