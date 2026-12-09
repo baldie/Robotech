@@ -51,7 +51,7 @@ import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { createShieldBubble } from './render/shield';
 import { barrierFor } from './render/barrier';
-import { defaultShieldTuning, pickShield } from './core/collision/shield';
+import { defaultShieldTuning, pickShield, shieldFraction } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
@@ -121,6 +121,8 @@ import { bindMissileButton } from './ui/hud/missileButton';
 import { createLockReticle } from './ui/hud/lockReticle';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
+import { createMeterBars, pickMeterLook } from './ui/hud/meterBars';
+import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { mountFps } from './ui/hud/fps';
 import { createPadReplay } from './ui/hud/replay';
 import {
@@ -188,6 +190,13 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const soundMute = document.querySelector<HTMLButtonElement>('#sound')!;
 const instruments = mountInstruments(document);
+// The run's meters (#442): Options > Experimental > Run meters, in the city only.
+const meterTuning = pickMeters(search);
+const meterHud = createMeterBars(
+	document,
+	document.querySelector<HTMLElement>('#meters')!,
+	pickMeterLook(search)
+);
 const fps = mountFps(document, search);
 // Touch flight (#76): tilt steers by default on phones and tablets, the
 // touch-first devices isPhone() matches (#182), and drag elsewhere;
@@ -373,6 +382,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						aim: guardianCode.view.gunAim
 					}
 				: null,
+		// The run's meters (#442): the loop lives in the city; the space run is as it was.
+		meters: meterTuning,
 		// On foot (#222): out of Guardian or Battloid standing still, into the city at human scale.
 		foot:
 			guardianTuning && guardianCode?.foot && city.foot
@@ -1284,11 +1295,15 @@ engine.runRenderLoop(() => {
 	const launchable = !!missiles && missileReady(run) && ended === null && !paused;
 	contact = contactMade(contact, run);
 	missileButton.show(launchable && contact);
+	// Counted (#442): with the bay empty the button stays, empty, and nothing locks.
+	const bayEmpty = !!run.meters && !salvoLoaded(run.meters);
 	// Empty from the press (the salvo rippling out) until it reloads.
 	if (missiles)
-		missileButton.loaded(missiles.queued > 0 ? 0 : 1 - missiles.reloadMs / MISSILE.reloadMs);
+		missileButton.loaded(
+			missiles.queued > 0 || bayEmpty ? 0 : 1 - missiles.reloadMs / MISSILE.reloadMs
+		);
 	const lockState =
-		!launchable || !missiles
+		!launchable || !missiles || bayEmpty
 			? 'off'
 			: missiles.lock.locked
 				? 'locked'
@@ -1441,6 +1456,21 @@ engine.runRenderLoop(() => {
 		arrives: run.arrives,
 		cover: run.arrival ? arrivalCover(run.arrival) : 0
 	});
+	// The run's meters (#442): the bars while the run goes on; the shield's from its own state.
+	meterHud.update(
+		run.meters && ended === null
+			? meterBars(
+					run.meters,
+					rules.shield ? shieldFraction(run.shield, run.clock, rules.shield) : 1,
+					rules.shield?.capacity ?? shieldTuning.capacity
+				)
+			: null
+	);
+	if (run.meters) {
+		const { fuel, missiles: bay, gun } = run.meters;
+		const said = `${fuel.level.toFixed(2)}:${bay.level}:${gun.level.toFixed(2)}`;
+		if (document.body.dataset['meters'] !== said) document.body.dataset['meters'] = said;
+	}
 	instruments.update({
 		speed: Math.abs(run.craft.speed),
 		throttle: input.throttle,

@@ -180,6 +180,9 @@
 		     ?fps=off hides it. -->
 		<p id="fps" aria-hidden="true"><span class="label">FPS</span> <b id="fps-value">--</b></p>
 		<aside id="instruments" aria-label="Flight instruments">
+			<!-- The run's meters (#442, Options > Experimental > Run meters): tick bars
+			     for fuel, missiles, shield and the gun pod, filled by src/ui/hud/meterBars.ts. -->
+			<div id="meters" hidden></div>
 			<div>
 				<span class="label">Speed</span>
 				<strong id="speed">120</strong>

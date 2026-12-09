@@ -1,0 +1,139 @@
+import { describe, expect, it } from 'vitest';
+import {
+	baseMeters,
+	burnFuel,
+	fillBar,
+	fuelEmpty,
+	gunCharged,
+	litTicks,
+	METERS,
+	meterBars,
+	pickMeters,
+	raiseMax,
+	salvoLoaded,
+	spendRounds,
+	spendSalvo,
+	stepGunCharge,
+	type MeterTuning
+} from './meters';
+
+const t: MeterTuning = METERS;
+
+describe('base bars', () => {
+	it('start every bar full at its base ticks', () => {
+		const m = baseMeters(t);
+		expect(m.fuel).toEqual({ level: t.fuel.base, max: t.fuel.base });
+		expect(m.missiles).toEqual({ level: t.missiles.base, max: t.missiles.base });
+		expect(m.gun).toEqual({ level: t.gun.base, max: t.gun.base });
+	});
+
+	it('are a fresh object each time, so a retry never shares a spent run', () => {
+		expect(baseMeters(t)).not.toBe(baseMeters(t));
+	});
+});
+
+describe('fuel', () => {
+	it('burns at cruise, and faster on the afterburner', () => {
+		const m = baseMeters(t);
+		const cruise = burnFuel(m, { fighter: true, boost: false }, 1000, t);
+		const boost = burnFuel(m, { fighter: true, boost: true }, 1000, t);
+		expect(cruise.fuel.level).toBeCloseTo(t.fuel.base - t.fuel.cruisePerSecond);
+		expect(t.fuel.base - boost.fuel.level).toBeCloseTo(t.fuel.cruisePerSecond * t.fuel.boostFactor);
+	});
+
+	it('does not burn out of Fighter: Guardian and Battloid move free', () => {
+		const m = baseMeters(t);
+		expect(burnFuel(m, { fighter: false, boost: true }, 5000, t)).toBe(m);
+	});
+
+	it('never goes below empty, and never refills by itself', () => {
+		let m = baseMeters(t);
+		for (let i = 0; i < 1000; i++) m = burnFuel(m, { fighter: true, boost: true }, 1000, t);
+		expect(m.fuel.level).toBe(0);
+		expect(fuelEmpty(m)).toBe(true);
+		expect(burnFuel(m, { fighter: false, boost: false }, 60000, t).fuel.level).toBe(0);
+	});
+});
+
+describe('missiles', () => {
+	it('count salvos down and stop at none', () => {
+		let m = baseMeters(t);
+		for (let i = 0; i < t.missiles.base; i++) {
+			expect(salvoLoaded(m)).toBe(true);
+			m = spendSalvo(m);
+		}
+		expect(salvoLoaded(m)).toBe(false);
+		expect(spendSalvo(m).missiles.level).toBe(0);
+	});
+});
+
+describe('the gun pod charge', () => {
+	it('drains a tick every roundsPerTick rounds', () => {
+		const m = spendRounds(baseMeters(t), t.gun.roundsPerTick, t);
+		expect(m.gun.level).toBeCloseTo(t.gun.base - 1);
+	});
+
+	it('runs dry, and is not charged until a round is back', () => {
+		let m = spendRounds(baseMeters(t), t.gun.base * t.gun.roundsPerTick + 50, t);
+		expect(m.gun.level).toBe(0);
+		expect(gunCharged(m, t)).toBe(false);
+		m = stepGunCharge(m, false, t.gun.refillDelayMs + 1000 / t.gun.refillPerSecond, t);
+		expect(gunCharged(m, t)).toBe(true);
+	});
+
+	it('refills on its own after a pause off the trigger, never while firing', () => {
+		let m = spendRounds(baseMeters(t), 60, t);
+		const spent = m.gun.level;
+		m = stepGunCharge(m, true, 2000, t);
+		expect(m.gun.level).toBe(spent);
+		m = stepGunCharge(m, false, t.gun.refillDelayMs - 1, t);
+		expect(m.gun.level).toBe(spent);
+		m = stepGunCharge(m, false, 1000, t);
+		expect(m.gun.level).toBeGreaterThan(spent);
+		m = stepGunCharge(m, false, 60000, t);
+		expect(m.gun.level).toBe(t.gun.base);
+	});
+});
+
+describe('bars for pickups and protoculture (#443, #444)', () => {
+	it('fill to the bar, never past its max', () => {
+		const bar = { level: 1, max: 4 };
+		expect(fillBar(bar, 2)).toEqual({ level: 3, max: 4 });
+		expect(fillBar(bar, 9)).toEqual({ level: 4, max: 4 });
+	});
+
+	it('raise the max by ticks, and fill the new ticks', () => {
+		expect(raiseMax({ level: 2, max: 4 }, 1)).toEqual({ level: 3, max: 5 });
+	});
+});
+
+describe('lit ticks', () => {
+	it('show a tick lit while any of it is left, so empty reads only when empty', () => {
+		expect(litTicks({ level: 0, max: 5 })).toBe(0);
+		expect(litTicks({ level: 0.01, max: 5 })).toBe(1);
+		expect(litTicks({ level: 4.5, max: 5 })).toBe(5);
+		expect(litTicks({ level: 5, max: 5 })).toBe(5);
+	});
+});
+
+describe('the switch (#255, Options > Experimental)', () => {
+	it('is off unless the word is on', () => {
+		expect(pickMeters('')).toBeNull();
+		expect(pickMeters('?meters=off')).toBeNull();
+		expect(pickMeters('?meters=on')).toEqual(METERS);
+		expect(pickMeters('?meters=ON')).toEqual(METERS);
+	});
+
+	it('hands out a copy, so the dev panel can edit it in place', () => {
+		expect(pickMeters('?meters=on')).not.toBe(METERS);
+	});
+});
+
+describe('the bars the HUD draws', () => {
+	it('read the shield as ticks of its capacity', () => {
+		const bars = meterBars(baseMeters(t), 0.6, 5);
+		expect(bars.shield).toEqual({ level: 3, max: 5 });
+		expect(litTicks(bars.shield)).toBe(3);
+		expect(bars.fuel).toEqual({ level: t.fuel.base, max: t.fuel.base });
+	});
+});
