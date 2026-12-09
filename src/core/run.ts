@@ -287,7 +287,11 @@ export interface RunStep {
 		readonly events: readonly HitEvent[];
 	};
 	/** On foot this step (#222): got out, got back in, a footfall. */
-	readonly foot?: { readonly exited: boolean; readonly boarded: boolean; readonly footfall: boolean };
+	readonly foot?: {
+		readonly exited: boolean;
+		readonly boarded: boolean;
+		readonly footfall: boolean;
+	};
 }
 
 /**
@@ -667,7 +671,8 @@ function foot(
 } {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
-	if (!kit || !guardian || !flying(run.mission)) return { pilot: run.foot, before: run.foot, event: null };
+	if (!kit || !guardian || !flying(run.mission))
+		return { pilot: run.foot, before: run.foot, event: null };
 	const { code, tuning, world } = kit;
 	if (!run.foot) {
 		if (!press || run.arrival?.phase === 'descent' || !code.canExit(mode, craft))

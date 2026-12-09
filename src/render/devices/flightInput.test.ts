@@ -904,3 +904,69 @@ describe('the missiles’ press (#221)', () => {
 		expect(input.consumeMissile()).toBe(false);
 	});
 });
+
+describe('on foot (#222)', () => {
+	const guardianInput = () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
+	};
+
+	it('takes G and the pad’s B as one get-out press each, only where Guardian is', () => {
+		emit(canvas, 'keydown', { code: 'KeyG' });
+		expect(input.consumeExit()).toBe(false);
+		guardianInput();
+		const key = emit(canvas, 'keydown', { code: 'KeyG' });
+		expect(key.defaultPrevented).toBe(true);
+		expect(input.consumeExit()).toBe(true);
+		expect(input.consumeExit()).toBe(false);
+		emit(canvas, 'keyup', { code: 'KeyG' });
+		const p = pad(0);
+		p.buttons[1] = { pressed: true, value: 1 };
+		pads = [p];
+		input.pollFrame();
+		input.pollFrame();
+		expect(input.consumeExit()).toBe(true);
+		expect(input.consumeExit()).toBe(false);
+		input.pressExit();
+		expect(input.consumeExit()).toBe(true);
+	});
+
+	it('runs on W/A/S/D, looks with the mouse’s travel, and sprints on Shift', () => {
+		guardianInput();
+		input.setFoot(true);
+		emit(canvas, 'keydown', { code: 'KeyW' });
+		emit(canvas, 'keydown', { code: 'KeyD' });
+		emit(canvas, 'keydown', { code: 'ShiftLeft' });
+		emit(canvas, 'mousemove', { clientX: 100, clientY: 50, movementX: 100, movementY: -20 });
+		const step = input.sampleFoot(16);
+		expect(step.forward).toBe(1);
+		expect(step.right).toBe(1);
+		expect(step.sprint).toBe(true);
+		expect(step.turn).toBeGreaterThan(0);
+		expect(step.tilt).toBeGreaterThan(0);
+		// The travel is consumed: the next step turns no further.
+		expect(input.sampleFoot(16).turn).toBe(0);
+		// And the stick the machine reads does not fly the craft's yaw from the mouse.
+		expect(input.sampleStep(16).yaw).toBe(0);
+	});
+
+	it('splits a touch screen: the left thumb runs, the right thumb looks', () => {
+		guardianInput();
+		input.setFoot(true);
+		// The canvas spans x 20..220: the left half is under 120.
+		emit(canvas, 'pointerdown', { pointerType: 'touch', pointerId: 1, clientX: 50, clientY: 80 });
+		emit(canvas, 'pointermove', { pointerId: 1, clientX: 50, clientY: 60 });
+		emit(canvas, 'pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 180, clientY: 80 });
+		emit(canvas, 'pointermove', { pointerId: 2, clientX: 190, clientY: 80 });
+		const step = input.sampleFoot(16);
+		expect(step.forward).toBeGreaterThan(0.5);
+		expect(step.right).toBeCloseTo(0, 6);
+		expect(step.turn).toBeGreaterThan(0);
+	});
+
+	it('stands still off foot, whatever is held', () => {
+		guardianInput();
+		emit(canvas, 'keydown', { code: 'KeyW' });
+		expect(input.sampleFoot(16)).toEqual({ forward: 0, right: 0, turn: 0, tilt: 0, sprint: false });
+	});
+});

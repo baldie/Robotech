@@ -56,6 +56,10 @@ import { createTargetMarker } from './ui/hud/targetMarker';
 import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
+import { bindExitButton } from './ui/hud/exitButton';
+import type { FootStage } from './render/city/footStage';
+import type { FootIntent, Pilot } from './core/onfoot';
+import { lerpPilot } from './core/onfoot/lerp';
 import { GUN, gunReady } from './core/gun/gun';
 import { leadAlive } from './core/guide/lead';
 import { createGunView } from './render/gun';
@@ -161,12 +165,14 @@ let guardianTuning = withBattloid(pickGuardian(search, biome));
 const heroLite = pickHeroLite(search, isLowPower());
 // Guardian's movement, camera and transform are their own chunks, fetched
 // only for the city, like the city's.
+// On foot (#222) comes with them: the pilot gets out of Guardian or Battloid.
 const importGuardianCode = () =>
 	Promise.all([
 		import('./core/guardian/guardian'),
 		import('./core/guardian/view'),
-		import('./render/transform')
-	]).then(([core, view, transform]) => ({ core, view, transform }));
+		import('./render/transform'),
+		import('./core/onfoot')
+	]).then(([core, view, transform, foot]) => ({ core, view, transform, foot }));
 let guardianCode = guardianTuning ? await importGuardianCode() : null;
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
@@ -287,6 +293,11 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						step: guardianCode.core.stepGuardian,
 						aim: guardianCode.view.gunAim
 					}
+				: null,
+		// On foot (#222): out of Guardian or Battloid standing still, into the city at human scale.
+		foot:
+			guardianTuning && guardianCode
+				? { tuning: guardianCode.foot.PILOT, world: city.foot.world, code: guardianCode.foot }
 				: null
 	};
 }
@@ -338,12 +349,16 @@ const guardianLoad = createGuardianLoad(
 	(message, error) => console.error(message, error)
 );
 const transformButton = document.querySelector<HTMLButtonElement>('#transform')!;
+// Get out and back in (#222): G, the pad's B, or this button.
+const exitButton = bindExitButton(document.querySelector<HTMLButtonElement>('#exit')!, input);
 const battloidButton = document.querySelector<HTMLButtonElement>('#battloid')!;
 const refocus = () => canvas.focus({ preventScroll: true });
 // Tap or hold (#315); on touch a tap, with Battloid its own button (#324): see ui/hud/transformButton.
 bindTransformButton(transformButton, input, refocus);
 bindBattloidButton(battloidButton, input, refocus);
 let guardianOffered = false;
+/** The pilot is out of the machine (#222): main.ts's copy of `run.foot`, for the buttons. */
+let pilotOut = false;
 // The gun pod's trigger (#220): held, shown only while the gun is ready.
 const fireButton = document.querySelector<HTMLButtonElement>('#fire')!;
 const fire = bindFireButton(fireButton, input);
@@ -360,9 +375,10 @@ function offerGuardian(on: boolean) {
 	if (!on) fire.show(false);
 	showBattloidButton();
 }
-/** Battloid's button (#324): on touch only, with Battloid on, wherever Guardian is. */
+/** Battloid's button (#324): on touch only, with Battloid on, wherever Guardian is; not on foot (#222). */
 function showBattloidButton() {
-	const show = guardianOffered && battloidOn && (isPhone() || input.device === 'touch');
+	const show =
+		guardianOffered && battloidOn && (isPhone() || input.device === 'touch') && !pilotOut;
 	if (battloidButton.hidden === show) battloidButton.hidden = !show;
 }
 // The arrival's city (#215): its code is fetched as the craft crosses the
@@ -389,6 +405,8 @@ const arrivalFlow = createArrivalFlow({
 			seat = guardianCode.view.pickSeat(search);
 		}
 		rules = cityRules(built.city.city, built.city.breach, built.city.route);
+		footStage?.dispose();
+		footStage = null;
 		offerGuardian(!!rules.guardian);
 		// Guardian is in the run from here: fetch David's footstep (#323), not at boot.
 		if (rules.guardian) engineSound.film.wantFootsteps();
@@ -399,6 +417,8 @@ const arrivalFlow = createArrivalFlow({
 	},
 	// A replay after the arrival goes back to space and the deck.
 	leave(built) {
+		footStage?.dispose();
+		footStage = null;
 		rules = spaceRules;
 		offerGuardian(false);
 		built.city.show(false);
@@ -418,7 +438,9 @@ const runInput: RunInput = {
 	hold: () => input.consumeHold(),
 	battloid: () => input.consumeBattloid(),
 	fire: () => input.firing,
-	missile: () => input.consumeMissile()
+	missile: () => input.consumeMissile(),
+	exit: () => input.consumeExit(),
+	foot: () => footSteer(run.foot) ?? input.sampleFoot(STEP_MS)
 };
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 const gunView = createGunView(game.scene);
@@ -461,6 +483,27 @@ const ending = createEnding(document.body);
 const impactFrame = pickHitStop(search) ? createImpactFrame(document.body) : null;
 let hitStop = createHitStop();
 const padReplay = createPadReplay();
+/**
+ * What draws on foot (#222): the pilot, the inside of the building at hand,
+ * the open door, and the shoulder camera. Made the first time the pilot gets
+ * out in a city; put away with it.
+ */
+let footStage: FootStage | null = null;
+type Steer = (pilot: Pilot | null) => FootIntent | null;
+/** A headless check's hand on the stick (tools): it steers the pilot instead of the devices. */
+function footSteer(pilot: Pilot | null): FootIntent | null {
+	return (globalThis as { __robotechFootSteer?: Steer }).__robotechFootSteer?.(pilot) ?? null;
+}
+/** The Get out / Get in button (#222): which, if either, the run allows now. */
+function exitOffer(): 'out' | 'in' | null {
+	const kit = rules.foot;
+	const guardian = rules.guardian;
+	if (!kit || !guardian || !run.mode) return null;
+	if (run.foot)
+		return kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning) ? 'in' : null;
+	if (run.arrival?.phase === 'descent') return null;
+	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
+}
 function reset() {
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
 	arrivalFlow.reset();
@@ -483,6 +526,8 @@ function reset() {
 	engineSound.film.stop();
 	gunView.reset();
 	missileView.reset();
+	footStage?.frame(null, 0);
+	input.setFoot(false);
 	contact = false;
 	discardDelta = true;
 }
@@ -724,6 +769,18 @@ engine.runRenderLoop(() => {
 		holdAt ??= startHold(camera, pose, SDF1_BREACH, now);
 		camera = heldView(camera, SDF1_BREACH, holdAt, now);
 	}
+	// On foot (#222): the pilot, drawn between steps, and the shoulder camera.
+	const cityNow = arrivalCity?.city ?? city;
+	input.setFoot(!!run.foot);
+	pilotOut = !!run.foot;
+	if (run.foot && cityNow && rules.foot) footStage ??= cityNow.foot.stage(rules.foot.tuning);
+	const pilotNow = run.foot && run.footBefore ? lerpPilot(run.footBefore, run.foot, alpha) : null;
+	const footView = footStage?.frame(pilotNow, dt) ?? null;
+	// Where the pilot is, its look and the building it is at, for a headless check.
+	const footSaid = pilotNow
+		? `${pilotNow.position.x.toFixed(2)},${pilotNow.position.y.toFixed(2)},${pilotNow.position.z.toFixed(2)},${pilotNow.yaw.toFixed(3)},${footStage?.building ?? -1}`
+		: 'in';
+	if (document.body.dataset['foot'] !== footSaid) document.body.dataset['foot'] = footSaid;
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, dt, 0.18);
 	const street =
@@ -772,7 +829,11 @@ engine.runRenderLoop(() => {
 	engineSound.film.frame(run.boost, dt);
 	// The gun pod (#220): ready in Guardian or Battloid on its legs. The pad's
 	// trigger is the gun's then, its button shows, and the fire sounds while held.
-	const armed = gunReady(run.mode) && !!rules.guardian?.aim && ended === null && !paused;
+	const armed =
+		gunReady(run.mode) && !!rules.guardian?.aim && ended === null && !paused && !run.foot;
+	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
+	if (guardianOffered && transformButton.hidden !== !!run.foot) transformButton.hidden = !!run.foot;
+	exitButton.show(paused || ended !== null ? null : exitOffer());
 	input.setArmed(armed);
 	fire.show(armed);
 	engineSound.film.gun(armed && input.firing);
@@ -823,7 +884,8 @@ engine.runRenderLoop(() => {
 	game.render(
 		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
 		// ?interior= (#217): a free eye inside one building instead of the chase seat.
-		city?.interior?.view(dt) ?? view,
+		// On foot (#222), the shoulder camera.
+		city?.interior?.view(dt) ?? footView ?? view,
 		thrust,
 		run.gear && gearPose(run.gear.extension),
 		run.mode &&
@@ -853,7 +915,8 @@ engine.runRenderLoop(() => {
 		tiltUnavailable: input.tiltUnavailable,
 		reticle: input.reticle,
 		guardian: !!rules.guardian,
-		battloid: !!rules.guardian?.tuning.battloid
+		battloid: !!rules.guardian?.tuning.battloid,
+		foot: !!run.foot
 	});
 	// The raw delta, not the game's: a paused menu still draws frames (#167).
 	fps.frame(engine.getDeltaTime());

@@ -58,7 +58,8 @@ export interface LookTravel {
 export function footLook(t: LookTravel, dtMs: number): { turn: number; tilt: number } {
 	const rate = (FOOT_INPUT.stickRate * dtMs) / 1000;
 	return {
-		turn: t.mouse.x * FOOT_INPUT.mouse + t.thumb.x * FOOT_INPUT.thumb + (t.stick.x + t.keys.x) * rate,
+		turn:
+			t.mouse.x * FOOT_INPUT.mouse + t.thumb.x * FOOT_INPUT.thumb + (t.stick.x + t.keys.x) * rate,
 		tilt:
 			-t.mouse.y * FOOT_INPUT.mouse - t.thumb.y * FOOT_INPUT.thumb + (-t.stick.y + t.keys.y) * rate
 	};

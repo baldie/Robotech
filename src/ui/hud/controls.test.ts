@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { controlsHint } from './controls';
+import { controlsHint, footHint } from './controls';
 
 describe('controlsHint', () => {
 	it('keeps the desktop (#123) and pad lines', () => {
@@ -42,5 +42,13 @@ describe('controlsHint with Battloid mode (#219)', () => {
 			/ · Y transform · hold Y Battloid$/
 		);
 		expect(controlsHint('touch', 'drag', false, true, true)).toBe(controlsHint('touch', 'drag'));
+	});
+});
+
+describe('the on-foot reminder (#222)', () => {
+	it('names the run, the look and the way back in, for each device', () => {
+		expect(footHint('mouse')).toBe('WASD run · Mouse look · Shift sprint · G get in');
+		expect(footHint('gamepad')).toBe('Left stick run · Right stick look · A sprint · B get in');
+		expect(footHint('touch')).toBe('Left thumb run · right thumb look');
 	});
 });

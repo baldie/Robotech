@@ -15,6 +15,9 @@ import { createCity, type CityView } from './index';
 import { createCityProps } from './props';
 import type { InteriorDebug } from './interiorDebug';
 import { CITY_LOOK } from './looks';
+import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
+import type { PilotTuning } from '../../core/onfoot/pilot';
+import { createFootStage, type FootStage } from './footStage';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -31,6 +34,14 @@ export interface CityBiome {
 	 * on demand, and a free camera in it. Null on every other visit.
 	 */
 	readonly interior: InteriorHandle | null;
+	/**
+	 * On foot (#222): what the pilot walks on and into, and what draws them
+	 * (the pilot, the inside of the building at hand, the open door).
+	 */
+	readonly foot: {
+		readonly world: FootWorld;
+		stage(tuning: PilotTuning): FootStage;
+	};
 }
 
 /**
@@ -59,14 +70,20 @@ export function loadCityBiome(
 	console.info(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
+	const proxies = cityProxies(layout);
+	const world = createFootWorld(layout, proxies);
 	return {
 		seed,
 		layout,
 		spawn: citySpawn(layout, search),
 		graze: createCityGraze(layout, graze),
-		proxies: cityProxies(layout),
+		proxies,
 		view,
-		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null
+		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,
+		foot: {
+			world,
+			stage: (tuning) => createFootStage(scene, world, view, CITY_LOOK, tuning)
+		}
 	};
 }
 

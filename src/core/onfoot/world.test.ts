@@ -28,7 +28,8 @@ describe('the city on foot (#222)', () => {
 	for (const id of [0, 14, 23]) {
 		it(`goes in at building ${id}'s door, up its stair a floor, and back out`, () => {
 			const inside = world.interior(id);
-			const d = inside.doors.find((d) => d.street && !d.shop) ?? inside.doors.find((d) => d.street)!;
+			const d =
+				inside.doors.find((d) => d.street && !d.shop) ?? inside.doors.find((d) => d.street)!;
 			const m = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2] as const;
 			const street = { x: m[0] + d.out[0] * 4, z: m[1] + d.out[1] * 4 };
 			const st = inside.stair;

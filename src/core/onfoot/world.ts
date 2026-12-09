@@ -31,8 +31,8 @@ export interface FootWorld {
 	 * of its shell. The same array object is reused: copy what you keep.
 	 */
 	near(x: number, z: number, reach: number, y0: number, y1: number): readonly Box[];
-	/** The buildings whose lot, grown by LOT_MARGIN, holds (x, z). */
-	at(x: number, z: number): readonly number[];
+	/** The buildings whose lot, grown by `margin` (LOT_MARGIN by default), holds (x, z). */
+	at(x: number, z: number, margin?: number): readonly number[];
 	/** A building's inside (built once, then kept a while). */
 	interior(id: number): Interior;
 }
@@ -94,14 +94,14 @@ export function createFootWorld(layout: CityLayout, proxies: readonly Box[]): Fo
 		return x >= l.x0 - margin && x <= l.x1 + margin && z >= l.z0 - margin && z <= l.z1 + margin;
 	};
 	/** The buildings near (x, z): the shells their lots' grid cells hold. */
-	function at(x: number, z: number): number[] {
+	function at(x: number, z: number, margin = LOT_MARGIN): number[] {
 		const out: number[] = [];
 		// Every cell within the margin: a lot's edge may lie on a cell's.
-		for (let cx = Math.floor((x - LOT_MARGIN) / CELL); cx <= Math.floor((x + LOT_MARGIN) / CELL); cx++)
-			for (let cz = Math.floor((z - LOT_MARGIN) / CELL); cz <= Math.floor((z + LOT_MARGIN) / CELL); cz++)
+		for (let cx = Math.floor((x - margin) / CELL); cx <= Math.floor((x + margin) / CELL); cx++)
+			for (let cz = Math.floor((z - margin) / CELL); cz <= Math.floor((z + margin) / CELL); cz++)
 				for (const i of grid.get(key(cx, cz)) ?? []) {
 					const id = shellOf.get(i);
-					if (id !== undefined && !out.includes(id) && lotHolds(id, x, z, LOT_MARGIN)) out.push(id);
+					if (id !== undefined && !out.includes(id) && lotHolds(id, x, z, margin)) out.push(id);
 				}
 		return out;
 	}
@@ -130,7 +130,8 @@ export function createFootWorld(layout: CityLayout, proxies: readonly Box[]): Fo
 					if (f.y - 0.5 > y1 || f.ceiling + 0.5 < y0) continue;
 					for (const b of f.boxes) out.push(b);
 				}
-				for (const b of inside.stair.boxes) if (overlapsY(b, b.half, y0 - 0.5, y1 + 0.5)) out.push(b);
+				for (const b of inside.stair.boxes)
+					if (overlapsY(b, b.half, y0 - 0.5, y1 + 0.5)) out.push(b);
 			}
 			const cx0 = Math.floor((x - reach) / CELL),
 				cx1 = Math.floor((x + reach) / CELL);
@@ -142,7 +143,8 @@ export function createFootWorld(layout: CityLayout, proxies: readonly Box[]): Fo
 				const b = proxies[i]!;
 				const e = ext[i]!;
 				if (!overlapsY(b, e, y0, y1)) return;
-				if (Math.abs(b.center.x - x) > e.x + reach || Math.abs(b.center.z - z) > e.z + reach) return;
+				if (Math.abs(b.center.x - x) > e.x + reach || Math.abs(b.center.z - z) > e.z + reach)
+					return;
 				const id = shellOf.get(i);
 				if (id !== undefined && opened.get(id)?.has(i - first[id]!)) return;
 				out.push(b);

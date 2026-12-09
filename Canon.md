@@ -503,3 +503,13 @@ agents must treat it as settled rather than reinventing it.
   traffic, no pedestrians: every car stands where its driver left it, some
   stopped in their lanes, the traffic lights held on red. Do not add moving
   traffic or civilian life back; #318 did once, and David cut it.
+- **The pilot on foot is an invented placeholder (#222).** No canon pilot
+  model exists in the repo, and the player's pilot is nobody from the show:
+  never name them, and never dress them as a named character. The game's
+  stand-in is a low-poly figure about 1.75 m tall in an off-white flight suit
+  with navy panels, a white helmet with an orange stripe and a dark visor,
+  dark boots and gloves and a small life-support pack, drawn in the city's
+  cel shader (`src/render/city/pilotView.ts`). A canon-accurate VF-1 pilot's
+  suit and helmet (UN Spacy / RDF) would replace it when someone researches
+  one. Getting out of a Valkyrie onto the street is canon (pilots climb down
+  from their fighters in the show); the controls are a game decision.

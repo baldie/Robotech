@@ -1,6 +1,6 @@
 import type { InputDevice } from '../../core/input/intent';
 import type { TouchScheme } from '../../core/input/touch';
-import { controlsHint } from './controls';
+import { controlsHint, footHint } from './controls';
 import { mountSegments } from './segments';
 
 /** What the HUD shows each frame. */
@@ -19,6 +19,8 @@ export interface Readings {
 	guardian?: boolean;
 	/** Battloid mode is on (#219): the hint names the stand. */
 	battloid?: boolean;
+	/** The pilot is out on foot (#222): the hint is the on-foot one, and no reticle. */
+	foot?: boolean;
 }
 
 /** As much of an element as the instruments write to. */
@@ -52,19 +54,22 @@ export function createInstruments(elements: {
 			show(speed, String(Math.round(now.speed)));
 			show(throttle, Math.round(now.throttle * 100) + '%');
 			const pad = now.device === 'gamepad';
-			if (reticle.hidden !== pad) reticle.hidden = pad;
+			const noReticle = pad || !!now.foot;
+			if (reticle.hidden !== noReticle) reticle.hidden = noReticle;
 			if (!pad) {
 				const left = (now.reticle.x + 1) * 50 + '%';
 				const top = (now.reticle.y + 1) * 50 + '%';
 				if (reticle.style.left !== left) reticle.style.left = left;
 				if (reticle.style.top !== top) reticle.style.top = top;
 			}
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.battloid}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.battloid} ${!!now.foot}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
 					controls,
-					controlsHint(now.device, now.scheme, now.tiltUnavailable, now.guardian, now.battloid)
+					now.foot
+						? footHint(now.device)
+						: controlsHint(now.device, now.scheme, now.tiltUnavailable, now.guardian, now.battloid)
 				);
 			}
 		}

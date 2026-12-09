@@ -33,6 +33,11 @@ export interface InteriorOptions {
 	readonly palette?: readonly string[];
 	/** Floors to draw, by index: all of them by default. */
 	readonly floors?: readonly number[];
+	/**
+	 * Draw the street doors' leaves (the default). On foot (#222) they are
+	 * left out: the doorways stand open for the pilot to walk through.
+	 */
+	readonly leaves?: boolean;
 }
 
 const C = {
@@ -262,7 +267,7 @@ function streetDoor(g: Geo, d: StreetDoor) {
 export function buildInterior(
 	inside: Interior,
 	building: Building,
-	{ palette = PALETTE, floors }: InteriorOptions = {}
+	{ palette = PALETTE, floors, leaves = true }: InteriorOptions = {}
 ): InteriorGeometry {
 	const solid = new Geo();
 	const glass = new Geo();
@@ -295,7 +300,7 @@ export function buildInterior(
 		inside.floors.some((f, k) => wanted.has(k) && y >= f.y - 0.01 && y <= f.ceiling + 0.4);
 	for (const fl of inside.stair.flights) if (levelIn(fl.y0)) flight(solid, fl);
 	for (const l of inside.stair.landings) if (levelIn(l.y - 0.1)) landing(solid, l);
-	if (!wanted || wanted.has(0)) for (const d of inside.doors) streetDoor(solid, d);
+	if (leaves && (!wanted || wanted.has(0))) for (const d of inside.doors) streetDoor(solid, d);
 	return { solid, glass };
 }
 

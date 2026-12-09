@@ -38,9 +38,10 @@ export function createInteriorView(
 	scene: Scene,
 	inside: Interior,
 	building: Building,
-	look: CityLook
+	look: CityLook,
+	{ leaves = true }: { leaves?: boolean } = {}
 ): InteriorMeshes {
-	const geometry = buildInterior(inside, building, { palette: look.palette });
+	const geometry = buildInterior(inside, building, { palette: look.palette, leaves });
 	const material = cityMaterial(scene, `Interior ${inside.id}`, look);
 	const solid = toMesh(geometry.solid, `Interior ${inside.id}`, scene);
 	solid.material = material;

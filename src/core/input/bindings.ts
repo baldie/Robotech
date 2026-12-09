@@ -187,6 +187,25 @@ export function controlRows(
 					keys: `Click · ${keyOf('fire')}`,
 					pad: padOf('fire'),
 					touch: 'Hold the Fire button'
+				},
+				// On foot (#222): out of Guardian or Battloid standing still.
+				{
+					action: 'Get out / in',
+					keys: keyOf('exit'),
+					pad: padOf('exit'),
+					touch: 'Get out button'
+				},
+				{
+					action: 'On foot: run',
+					keys: `${keyOf('pitchForward')} ${keyOf('rollLeft')} ${keyOf('pitchBack')} ${keyOf('rollRight')} · ${keyOf('boost')} sprints`,
+					pad: `Left stick · ${padOf('boost')} sprints`,
+					touch: 'Left thumb; push far to sprint'
+				},
+				{
+					action: 'On foot: look',
+					keys: `Mouse · ${keyOf('yawLeft')} ${keyOf('yawRight')}`,
+					pad: 'Right stick',
+					touch: 'Drag on the right half'
 				}
 			]
 		: [];

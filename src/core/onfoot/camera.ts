@@ -117,7 +117,13 @@ export function footCamera(
 		y: shoulder.y + dir.y * SHOULDER.aim,
 		z: shoulder.z + dir.z * SHOULDER.aim
 	};
-	return { eye, target, up: { x: 0, y: 1, z: 0 }, boomOrientation: { x: 0, y: 0, z: 0, w: 1 }, floor };
+	return {
+		eye,
+		target,
+		up: { x: 0, y: 1, z: 0 },
+		boomOrientation: { x: 0, y: 0, z: 0, w: 1 },
+		floor
+	};
 }
 
 /**
@@ -125,7 +131,13 @@ export function footCamera(
  * is closed to the eye, so it stays on the pilot's side of a facade.
  */
 export function doorLeaves(
-	doors: readonly { a: readonly [number, number]; b: readonly [number, number]; out: readonly [number, number]; y0: number; y1: number }[]
+	doors: readonly {
+		a: readonly [number, number];
+		b: readonly [number, number];
+		out: readonly [number, number];
+		y0: number;
+		y1: number;
+	}[]
 ): Box[] {
 	return doors.map((d) => {
 		const cx = (d.a[0] + d.b[0]) / 2,
