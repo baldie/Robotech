@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
 import { rotateVector } from '../math';
-import { bounds, box, clearOf, pushOut, sweep, type Box } from './proxy';
+import { bounds, box, clearOf, pushOut, raycast, sweep, type Box } from './proxy';
 
 const cube = box({ x: 0, y: 0, z: 0 }, { x: 10, y: 10, z: 10 });
 const RADIUS = 2;
@@ -176,5 +176,38 @@ describe('the union bounds early-out', () => {
 		expect(clearOf(bounds([cube]), { x: 0, y: 0, z: 40 }, { x: 0, y: 0, z: 30 }, RADIUS)).toBe(
 			true
 		);
+	});
+});
+
+describe('a ray against the boxes (#220, the gun)', () => {
+	const wall = box({ x: 0, y: 0, z: 50 }, { x: 10, y: 10, z: 1 });
+	const near = box({ x: 0, y: 0, z: 20 }, { x: 1, y: 1, z: 1 });
+	const forward = { x: 0, y: 0, z: 1 };
+
+	it('meets the near face of a box straight ahead', () => {
+		expect(raycast([wall], { x: 0, y: 0, z: 0 }, forward, 100)).toBeCloseTo(49);
+	});
+
+	it('takes the nearest of several, in any order', () => {
+		expect(raycast([wall, near], { x: 0, y: 0, z: 0 }, forward, 100)).toBeCloseTo(19);
+		expect(raycast([near, wall], { x: 0, y: 0, z: 0 }, forward, 100)).toBeCloseTo(19);
+	});
+
+	it('misses past its reach, beside a box, and behind the origin', () => {
+		expect(raycast([wall], { x: 0, y: 0, z: 0 }, forward, 40)).toBeNull();
+		expect(raycast([near], { x: 5, y: 0, z: 0 }, forward, 100)).toBeNull();
+		expect(raycast([wall], { x: 0, y: 0, z: 60 }, forward, 100)).toBeNull();
+	});
+
+	it('meets a turned box on its turned face', () => {
+		// A 45-degree turn about y: the corner points at the origin, sqrt(2) nearer.
+		const s = Math.SQRT1_2;
+		const turned = box({ x: 0, y: 0, z: 30 }, { x: 1, y: 1, z: 1 }, { x: 0, y: Math.sin(Math.PI / 8), z: 0, w: Math.cos(Math.PI / 8) });
+		expect(raycast([turned], { x: 0, y: 0, z: 0 }, forward, 100)).toBeCloseTo(30 - Math.SQRT2, 5);
+		expect(rotateVector(turned.orientation, { x: 1, y: 0, z: 0 }).x).toBeCloseTo(s);
+	});
+
+	it('starts at 0 inside a box', () => {
+		expect(raycast([wall], { x: 0, y: 0, z: 50 }, forward, 100)).toBe(0);
 	});
 });
