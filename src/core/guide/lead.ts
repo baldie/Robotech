@@ -21,7 +21,7 @@ import type { Arrival } from '../arrival/arrival';
 import {
 	createHealth,
 	DAMAGE,
-	hitTarget,
+	hitMany,
 	isDown,
 	type Health,
 	type HitEvent
@@ -84,18 +84,16 @@ export function createLead(path: Path, arrival: Arrival): Lead {
 export const leadAlive = (lead: Lead | null): lead is Lead => !!lead && !isDown(lead.health);
 
 /**
- * `hits` rounds of the gun pod land on it (#220): each takes DAMAGE.round off.
- * The events are the damage model's, in order (hit, smoking, killed), for
- * main.ts to draw and sound.
+ * `hits` rounds of the gun pod (#220), or missiles (#221, with
+ * DAMAGE.missile), land on it: each takes `damage` off. The events are the
+ * damage model's, in order (hit, smoking, killed), for main.ts to draw and sound.
  */
-export function shootLead(lead: Lead, hits: number): { lead: Lead; events: HitEvent[] } {
-	let health = lead.health;
-	const events: HitEvent[] = [];
-	for (let i = 0; i < hits; i++) {
-		const hit = hitTarget(health, DAMAGE.round);
-		health = hit.health;
-		if (hit.event) events.push(hit.event);
-	}
+export function shootLead(
+	lead: Lead,
+	hits: number,
+	damage: number = DAMAGE.round
+): { lead: Lead; events: HitEvent[] } {
+	const { health, events } = hitMany(lead.health, hits, damage);
 	return { lead: health === lead.health ? lead : { ...lead, health }, events };
 }
 

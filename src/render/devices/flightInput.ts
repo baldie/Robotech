@@ -138,6 +138,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let mouseFire = false;
 	let buttonFire = false;
 	let padFire = false;
+	// The missiles' press (#221): X, the mouse's right button on the canvas, the
+	// pad's X or the on-screen Missiles button. One salvo a press, consumed by
+	// the run, which fires it only from the fighter. Taken everywhere: there
+	// is a fighter in every run.
+	const missileKey = (code: string) => (KEYS.missile as readonly string[]).includes(code);
+	let missilePending = false;
+	const padMissileHeld = new Set<number>();
 
 	const flightFocused = () =>
 		!document.hidden &&
@@ -162,6 +169,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	function clear() {
 		transformPending = false;
 		battloidPending = false;
+		missilePending = false;
 		mouseFire = false;
 		buttonFire = false;
 		padFire = false;
@@ -181,6 +189,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			canvas.focus({ preventScroll: true });
 			// The mouse's left button holds the gun's trigger (#220), where Guardian is.
 			if (event.pointerType === 'mouse' && event.button === 0 && guardian) mouseFire = true;
+			// Its right button launches the missiles (#221).
+			if (event.pointerType === 'mouse' && event.button === 2) missilePending = true;
 			if (event.pointerType !== 'touch') return;
 			// Cancelling the touch's pointerdown also cancels its compatibility mouse events.
 			event.preventDefault();
@@ -332,13 +342,19 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				event.ctrlKey ||
 				event.altKey ||
 				event.metaKey ||
-				!(FLIGHT_KEYS.has(event.code) || transformKey(event.code) || fireKey(event.code))
+				!(
+					FLIGHT_KEYS.has(event.code) ||
+					transformKey(event.code) ||
+					fireKey(event.code) ||
+					missileKey(event.code)
+				)
 			)
 				return;
 			event.preventDefault();
 			if (!event.repeat) {
 				keys.add(event.code);
 				if (transformKey(event.code)) pressDown('key');
+				if (missileKey(event.code)) missilePending = true;
 				useMouse();
 			}
 		},
@@ -390,6 +406,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				if (!awaitRelease) pressDown(`pad${pad.index}`);
 				padTransformHeld.add(pad.index);
 			} else if (!transform && padTransformHeld.delete(pad.index)) pressUp(`pad${pad.index}`);
+			// The pad's X launches the missiles (#221): once a press.
+			const missile = PAD.missile.some((index) => pad.buttons[index]?.pressed ?? false);
+			if (missile && !padMissileHeld.has(pad.index)) {
+				if (!awaitRelease) missilePending = true;
+				padMissileHeld.add(pad.index);
+			} else if (!missile) padMissileHeld.delete(pad.index);
 			if (awaitRelease && active(commands)) blocked.add(pad.index);
 			if (!active(commands)) blocked.delete(pad.index);
 			if (blocked.has(pad.index)) continue;
@@ -410,6 +432,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				pressUp(`pad${index}`);
 			}
 		for (const index of blocked) if (!connected.has(index)) blocked.delete(index);
+		for (const index of padMissileHeld) if (!connected.has(index)) padMissileHeld.delete(index);
 		for (const index of history.keys()) if (!connected.has(index)) history.delete(index);
 		if (activePad !== null && !connected.has(activePad)) {
 			activePad = null;
@@ -525,6 +548,16 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			transformPending = true;
 		},
 		/** The Battloid button (#324): one tap, Guardian and Battloid. Inert without Battloid. */
+		/** The on-screen Missiles button's tap (#221). */
+		pressMissile() {
+			missilePending = true;
+		},
+		/** A missile press since the last call (#221): consumed, so one press is one salvo. */
+		consumeMissile(): boolean {
+			const pressed = missilePending;
+			missilePending = false;
+			return pressed;
+		},
 		pressBattloid() {
 			if (battloid) battloidPending = true;
 		},

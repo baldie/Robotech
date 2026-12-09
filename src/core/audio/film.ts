@@ -65,6 +65,12 @@ export const FILM_USES = {
 	/** The seam for a hit that destroys (core/combat/damage 'killed'): near, over the engine. */
 	kill: { clips: ['big_explosion', 'big_explosion2'], lufs: -19 },
 	/**
+	 * A missile bursting (#221): the same explosions, small and quick (played
+	 * sped up, core/audio/missile BURST_RATES), under the kill. Many land
+	 * together; ones closer than BURST_GAP_MS share one.
+	 */
+	missileBurst: { clips: ['big_explosion', 'big_explosion2'], lufs: -25 },
+	/**
 	 * The player's gun pod (#220), held: sustained fire, over the engine and the
 	 * footsteps, under the music's peaks. Takes in turn (PLAYER_GUN).
 	 */
