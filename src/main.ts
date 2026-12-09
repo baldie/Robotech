@@ -102,6 +102,10 @@ import {
 	tickHitStop
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
+import { rotateVector } from './core/math';
+import { pickSlipstream, SLIPSTREAM, stretchedBy, wakeShiver } from './core/mission/slipstream';
+import { pickSpeedLines, speedLinesActive } from './core/feel/speedLines';
+import { createSpeedLines } from './ui/hud/speedLines';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
 import {
 	browserStore,
@@ -342,7 +346,9 @@ const spaceRules: RunRules = {
 	// the city; ?gear=off leaves it as modelled.
 	gear: gearRules(search, null),
 	// The fighter's missiles (#221): in space nothing stops them but the intruder.
-	missiles: { boxes: [] }
+	missiles: { boxes: [] },
+	// Riding the intruder's wake in the chase (#267, Options > Experimental > Slipstream).
+	slipstream: pickSlipstream(search) ? SLIPSTREAM : null
 };
 /** The rules the run plays by now: space's, or the city's once it is there. */
 let rules: RunRules = city
@@ -496,6 +502,9 @@ const ending = createEnding(document.body);
 // Hit-stop and the ink impact frame (#263, standard since David's call of
 // 2026-12-09): a hard shield hit freezes everything for an instant.
 const impactFrame = createImpactFrame(document.body);
+// Hand-drawn speed lines at full boost (#270, Options > Experimental > Speed
+// lines): the canvas exists only with the toggle on.
+const speedLines = pickSpeedLines(search) ? createSpeedLines(document.body) : null;
 let hitStop = createHitStop();
 const padReplay = createPadReplay();
 /**
@@ -781,6 +790,9 @@ engine.runRenderLoop(() => {
 	);
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(dt, camera === null);
+	// Slipstream (#267): the streaks lengthen with the wake.
+	const wake = rules.slipstream ? (run.wake ?? 0) : 0;
+	if (rules.slipstream) game.motes.stretch(stretchedBy(wake, prefersReducedMotion()));
 	camera =
 		(run.intro && introCamera(run.intro, rules.intro!)) ||
 		// Down through the ceiling, then round into the chase seat (#215).
@@ -856,7 +868,7 @@ engine.runRenderLoop(() => {
 		const doing = brain ? `${brain.mode}:${brain.action ?? '-'}` : '';
 		if (document.body.dataset['intruder'] !== doing) document.body.dataset['intruder'] = doing;
 	}
-	const thrust = runThrust(run, input.throttle);
+	const thrust = runThrust(run, input.throttle, wake);
 	engineSound.update(thrust, dt);
 	// Boost's ignition and the battle's distant fire (#310).
 	engineSound.film.frame(run.boost, dt);
@@ -915,7 +927,13 @@ engine.runRenderLoop(() => {
 	gunView.frame(frozen || paused ? 0 : dt, view.eye, pixelAngle());
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : dt, view.eye, pixelAngle());
 	game.render(
-		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
+		{
+			...pose,
+			orientation: leanOrientation(
+				pose.orientation,
+				wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
+			)
+		},
 		// ?interior= (#217): a free eye inside one building instead of the chase seat.
 		// On foot (#222), the shoulder camera.
 		city?.interior?.view(dt) ?? footView ?? view,
@@ -930,6 +948,22 @@ engine.runRenderLoop(() => {
 			}
 	);
 	frame();
+	if (speedLines) {
+		const on =
+			ended === null &&
+			!paused &&
+			speedLinesActive(run.boost, run.craft.speed, flightTuning.boostSpeed, prefersReducedMotion());
+		// Where the fighter is heading, through the camera that just drew.
+		const heading = rotateVector(pose.orientation, { x: 0, y: 0, z: 1 });
+		const ahead = on
+			? game.project({
+					x: pose.position.x + heading.x * 1000,
+					y: pose.position.y + heading.y * 1000,
+					z: pose.position.z + heading.z * 1000
+				})
+			: null;
+		speedLines.frame(on, ahead && !ahead.behind ? ahead : null);
+	}
 	marker.update(lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission));
 	// The lock (#221) round the intruder, where it is drawn.
 	lockReticle.update(
