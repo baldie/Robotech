@@ -551,6 +551,9 @@ nav,
 	display: flex;
 	flex-wrap: wrap;
 	gap: 2px;
+	/* Protoculture lengthens the bars for the run (#444): past this they wrap
+	   to a second line, so the panel never grows across a landscape phone. */
+	max-width: 15rem;
 }
 /* Square LED blocks, as the speed readout's unlit segments (#461: C). */
 #meters .tick {

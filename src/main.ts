@@ -11,6 +11,7 @@ import { leanOrientation, stepLean } from './core/camera/roll';
 import {
 	canReplay,
 	catapultFired,
+	collectProtoculture,
 	controlHandedOver,
 	createRun,
 	doorsShut,
@@ -54,7 +55,12 @@ import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { createShieldBubble } from './render/shield';
 import { barrierFor } from './render/barrier';
-import { defaultShieldTuning, pickShield, shieldFraction } from './core/collision/shield';
+import {
+	defaultShieldTuning,
+	pickShield,
+	shieldCapacity,
+	shieldFraction
+} from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
@@ -360,12 +366,13 @@ loading.remove();
 overlay?.ready();
 // Protoculture (#361), Options > Experimental > Protoculture with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
-// headless check. Nothing counts them.
+// headless check. With Run meters on, each adds a tick to every bar (#444).
 const watched = new WeakSet<object>();
 function watchProtoculture(protoculture: Protoculture | null) {
 	if (!protoculture || watched.has(protoculture)) return;
 	watched.add(protoculture);
 	protoculture.on('collected', (e) => {
+		run = collectProtoculture(run, rules);
 		shieldSound.chime();
 		document.body.dataset['protoculture'] = e.id;
 		document.dispatchEvent(new CustomEvent('robotech:collected', { detail: e }));
@@ -1710,7 +1717,8 @@ engine.runRenderLoop(() => {
 			? meterBars(
 					run.meters,
 					rules.shield ? shieldFraction(run.shield, fxClock, rules.shield) : 1,
-					rules.shield?.capacity ?? shieldTuning.capacity
+					// Protoculture raises it for the run (#444).
+					shieldCapacity(run.shield, rules.shield ?? shieldTuning)
 				)
 			: null
 	);
