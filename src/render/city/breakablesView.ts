@@ -26,6 +26,8 @@ export interface BreakablesKit {
 	through(from: Vec3, to: Vec3, body: Body): number[];
 	/** Every frame: `dtMs` of game time (0 while paused). Moves what is moving. */
 	frame(dtMs: number, eye?: Vec3): CityHeard[];
+	/** Whether a prop is down, or set going (#412: its pilot box goes with it). */
+	isDown(p: Placement): boolean;
 	/** A new run: every prop standing again. */
 	reset(): void;
 	/** Props broken or breaking now, by kind of placement counted in the city. */
@@ -76,6 +78,7 @@ export function createBreakablesKit(
 			}
 			return heard;
 		},
+		isDown: (p) => core.isBroken(p),
 		reset() {
 			const items = new Set(props.placements.filter((p) => core.isBroken(p)).map((p) => p.item));
 			core.reset();

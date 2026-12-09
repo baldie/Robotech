@@ -3,7 +3,13 @@
 // separate chunk the space boot never downloads.
 import type { Scene } from '@babylonjs/core/scene';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
-import { cityProxies, citySpawn, createCityGraze, postBoxes } from '../../core/city/biome';
+import {
+	cityProxies,
+	citySpawn,
+	createCityGraze,
+	postsByBox,
+	standingPosts
+} from '../../core/city/biome';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
@@ -144,8 +150,12 @@ export function loadCityBiome(
 	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
 	const solidOptions = { cars: !breakable };
 	const solid = breakable ? cityProxies(layout, evacuation.cars, solidOptions) : proxies;
-	// The pilot on foot breaks nothing (#412): every car, post and trunk stops them.
-	const footProxies = [...proxies, ...postBoxes(props.placements)];
+	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
+	// them, while it stands. Once it is down, its box goes with it.
+	const posts = postsByBox(props.placements);
+	const footProxies = [...proxies, ...posts.keys()];
+	const standing = (world: FootWorld) =>
+		breakables ? standingPosts(world, posts, (p) => breakables.isDown(p)) : world;
 	return {
 		seed,
 		layout,
@@ -155,7 +165,7 @@ export function loadCityBiome(
 		solid,
 		view,
 		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,
-		foot: pickFoot(search) ? footKit(scene, layout, footProxies, view, search) : null,
+		foot: pickFoot(search) ? footKit(scene, layout, footProxies, view, search, standing) : null,
 		glass,
 		breakables
 	};
@@ -167,10 +177,11 @@ function footKit(
 	layout: CityLayout,
 	proxies: readonly Box[],
 	view: CityView,
-	search: string
+	search: string,
+	standing: (world: FootWorld) => FootWorld
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
-	const world = createFootWorld(layout, proxies, { offices: pickOffices(search) });
+	const world = standing(createFootWorld(layout, proxies, { offices: pickOffices(search) }));
 	const protoculture = pickProtoculture(search)
 		? createProtoculture(world, { offices: pickOffices(search) })
 		: null;

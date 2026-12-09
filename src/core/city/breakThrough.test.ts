@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityProxies, postBoxes } from './biome';
+import { cityProxies, postBoxes, postsByBox, standingPosts } from './biome';
 import { Breakables, breakKindOf } from './breakables';
 import {
 	BREAK_THROUGH,
@@ -17,6 +17,10 @@ import { macrossCity } from './levels';
 import { createHealth } from '../combat/damage';
 import type { Path } from '../mission/path';
 import type { Lead } from '../guide/lead';
+import { box as makeBox } from '../collision/proxy';
+import { STEP_MS } from '../loop';
+import { createPilot, PILOT, stepPilot } from '../onfoot/pilot';
+import type { FootWorld } from '../onfoot/world';
 
 const at = (item: Placement['item'], x = 0, z = 0, yaw = 0, scale = 1): Placement => ({
 	item,
@@ -177,5 +181,38 @@ describe('one kind of street object, one behaviour (#412)', () => {
 		const box = boxes[posts.indexOf(placed[lamp]!)]!;
 		expect(box.half.x).toBeLessThan(0.5);
 		expect(box.half.y * 2).toBeCloseTo(7.5);
+	});
+
+	it('a knocked-down lamp or tree leaves no wall for the pilot: blocked before, through after (#412)', () => {
+		const floor = makeBox({ x: 0, y: -1, z: 0 }, { x: 200, y: 1, z: 200 });
+		const lamp: Placement = { item: 'street/lamp', x: 0, y: 0, z: 10, yaw: 0, scale: 1, prop: -1 };
+		const tree: Placement = { item: 'trees/pine', x: 3, y: 0, z: 10, yaw: 0, scale: 1, prop: -1 };
+		const posts = postsByBox([lamp, tree]);
+		const world = {
+			near: () => [floor, ...posts.keys()]
+		} as unknown as FootWorld;
+		const street = new Breakables([lamp, tree], { lowPower: false });
+		const foot = standingPosts(world, posts, (p) => street.isBroken(p));
+		// Straight up the street, through where each one stands, for 4 s at a jog.
+		const runAt = (x: number) => {
+			let pilot = createPilot({ x, y: 0, z: 0 }, 0);
+			const go = { forward: 1, right: 0, turn: 0, tilt: 0, sprint: false };
+			for (let t = 0; t < 4000; t += STEP_MS) {
+				const p = pilot.position;
+				pilot = stepPilot(pilot, go, STEP_MS, PILOT, foot.near(p.x, p.z, 3, p.y, p.y + 2)).pilot;
+			}
+			return pilot.position.z;
+		};
+		// Standing, each stops the pilot short of its spot.
+		expect(runAt(0)).toBeLessThan(10);
+		expect(runAt(3)).toBeLessThan(10);
+		// Knocked down (by the craft running through, as #413), the pilot runs on past.
+		expect(street.knock(lamp, { x: 0, y: 2, z: 0 }, 0)).toBe(true);
+		expect(street.knock(tree, { x: 3, y: 2, z: 0 }, 0)).toBe(true);
+		expect(runAt(0)).toBeGreaterThan(14);
+		expect(runAt(3)).toBeGreaterThan(14);
+		// A new run stands them up again, and they stop the pilot again.
+		street.reset();
+		expect(runAt(0)).toBeLessThan(10);
 	});
 });

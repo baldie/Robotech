@@ -1,6 +1,7 @@
 import { clamp, type Vec3 } from '../math';
 import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
+import type { FootWorld } from '../onfoot/world';
 import type { SpawnPose } from '../sdf1';
 import { CITY, overhangs, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
 import { breakKindOf, TRUNK } from './breakables';
@@ -567,17 +568,49 @@ const TRUNK_HEIGHT = 3;
 /**
  * The street's poles and trees as boxes, for the pilot on foot (#412): a
  * person cannot knock over a lamp post or a tree, so each stops them, as a
- * car does. A pole by its post's footprint, a tree by its trunk.
+ * car does. A pole by its post's footprint, a tree by its trunk. Each box
+ * maps to its prop, so `standingPosts` can drop it once the prop is down.
  */
-export function postBoxes(placements: readonly Placement[]): Box[] {
-	const out: Box[] = [];
+export function postsByBox(placements: readonly Placement[]): Map<Box, Placement> {
+	const out = new Map<Box, Placement>();
 	for (const p of placements) {
 		const kind = breakKindOf(p.item);
 		if (kind !== 'pole' && kind !== 'tree') continue;
 		const [w, h, d] = itemSize(p.item);
 		const r = kind === 'tree' ? TRUNK * p.scale : Math.min(w, d) * 0.5 * p.scale;
 		const tall = kind === 'tree' ? TRUNK_HEIGHT * p.scale : h * p.scale;
-		out.push(box({ x: p.x, y: p.y + tall / 2, z: p.z }, { x: r, y: tall / 2, z: r }));
+		out.set(box({ x: p.x, y: p.y + tall / 2, z: p.z }, { x: r, y: tall / 2, z: r }), p);
 	}
 	return out;
+}
+
+/** `postsByBox`'s boxes alone. */
+export function postBoxes(placements: readonly Placement[]): Box[] {
+	return [...postsByBox(placements).keys()];
+}
+
+/**
+ * The foot world with a fallen prop's box gone (#412): once a lamp, sign or
+ * tree is knocked down (by the craft, a round, a missile) the pilot walks
+ * over the spot, never into a wall where it stood. `posts` are the boxes the
+ * world was built with (`postsByBox`); `isDown` asks the street's breakables.
+ */
+export function standingPosts(
+	world: FootWorld,
+	posts: ReadonlyMap<Box, Placement>,
+	isDown: (p: Placement) => boolean
+): FootWorld {
+	const out: Box[] = [];
+	return {
+		...world,
+		near(x, z, reach, y0, y1) {
+			const all = world.near(x, z, reach, y0, y1);
+			out.length = 0;
+			for (const b of all) {
+				const p = posts.get(b);
+				if (!p || !isDown(p)) out.push(b);
+			}
+			return out;
+		}
+	};
 }
