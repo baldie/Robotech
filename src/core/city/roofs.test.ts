@@ -98,6 +98,16 @@ describe('roof dressing (#337)', () => {
 		expect(crowded).toBe(0);
 	});
 
+	it('puts one warning light on a lit roof, and only sometimes two (#337)', () => {
+		const counts = byBuilding
+			.map(({ props }) => props.filter((p) => p.kind === 'beacon').length)
+			.filter((n) => n > 0);
+		expect(Math.max(...counts)).toBeLessThanOrEqual(2);
+		const twos = counts.filter((n) => n === 2).length;
+		expect(twos).toBeGreaterThan(0);
+		expect(twos / counts.length).toBeLessThan(0.5);
+	});
+
 	it('lights only the tallest towers, with a blink phase each, each with a phase', () => {
 		const beacons = byBuilding.filter(({ props }) => props.some((p) => p.kind === 'beacon'));
 		expect(beacons.length).toBeGreaterThan(10);

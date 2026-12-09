@@ -31,6 +31,9 @@ const SIDE = { x: N.y * U.z - N.z * U.y, y: N.z * U.x - N.x * U.z, z: N.x * U.y 
 /** A point `out` metres in front of the breach, `across` to the side and `high` up. */
 const at = (out: number, across = 0, high = 0): Vec3 =>
 	add(add(add(C, scale(N, out)), scale(SIDE, across)), scale(U, high));
+/** A direction in the breach's frame: `out` along its normal, `high` up it, `across` to the side. */
+const local = (out: number, high: number, across: number): Vec3 =>
+	add(add(scale(N, out), scale(U, high)), scale(SIDE, across));
 const inward = lookRotation(scale(N, -1));
 const outward = lookRotation(N);
 const craft = (position: Vec3, orientation: Quat = inward, speed = 150): FlightState => ({
@@ -79,13 +82,13 @@ describe('the trigger cone', () => {
 	it('does not take control from a craft flying away from the breach', () => {
 		expect(inBreachCone(craft(at(300), outward), SDF1_BREACH, tuning)).toBe(false);
 		// Flying across the front at an angle still closing on it is enough.
-		const slant = lookRotation({ x: -0.5, y: 0, z: 0.866 });
+		const slant = lookRotation(local(-0.5, 0, 0.866));
 		expect(inBreachCone(craft(at(300), slant), SDF1_BREACH, tuning)).toBe(true);
 	});
 });
 
 describe('the route in', () => {
-	const from = craft(at(450, 120, -60), lookRotation({ x: -0.8, y: 0.1, z: -0.59 }));
+	const from = craft(at(450, 120, -60), lookRotation(local(-0.8, 0.1, -0.59)));
 	const path = autopilotRoute(from, SDF1_BREACH, tuning);
 
 	it('starts where the craft is, along its nose', () => {

@@ -586,12 +586,20 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (mode && stand && !press && !hold && live && !out && guardian) mode = battloidForm(mode);
 	if (guardian && mode && live && grounded(mode)) {
 		// Parked, it stands where it was left (#222).
-		const step = guardian.step(mode, craft, out ? PARKED : intent, STEP_MS, guardian.tuning, {
-			graze: rules.hull.sealed,
-			grazeRadius: rules.graze.radius,
-			ground: guardian.ground,
-			minSpeed: rules.flight.minSpeed
-		});
+		const step = guardian.step(
+			mode,
+			craft,
+			out ? PARKED : intent,
+			STEP_MS,
+			guardian.tuning,
+			{
+				graze: rules.hull.sealed,
+				grazeRadius: rules.graze.radius,
+				ground: guardian.ground,
+				minSpeed: rules.flight.minSpeed
+			},
+			out
+		);
 		mode = step.mode;
 		const onFoot = foot(run, mode, step.craft, exitPress, footIntent, rules);
 		return {

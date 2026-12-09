@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { rotateVector, type Quat, type Vec3 } from '../math';
+import { add, cross, dot, rotateVector, scale, sub, type Quat, type Vec3 } from '../math';
 import { STEP_MS } from '../loop';
 import { shipLength, shipPoint, SPAWN_POSITION } from '../sdf1';
-import { SDF1_BREACH, SDF1_HULL, crossedPortal } from './breach';
+import { SDF1_BREACH, SDF1_HULL, SDF1_WAY_IN, SDF1_WAY_IN_LENGTH, crossedPortal } from './breach';
 import {
 	CONTACT_MS,
 	createMission,
@@ -88,9 +88,9 @@ function chaseToTheEnd(
 			};
 		} else if (entered) {
 			// Line up 100 m out on the breach axis, then close at 3 m per step.
-			const out = Math.max(-20, (pose.position.x - center.x) * normal.x - 3);
+			const out = Math.max(-20, dot(sub(pose.position, center), normal) - 3);
 			pose = {
-				position: { x: center.x + normal.x * Math.min(out, 100), y: center.y, z: center.z },
+				position: add(center, scale(normal, Math.min(out, 100))),
 				orientation: level
 			};
 		}
@@ -168,11 +168,11 @@ describe('the mission sequencer', () => {
 		const chase = untilPhase(createMission(), () => spawn, 'chase');
 		const { center, normal } = SDF1_BREACH;
 		const outside: PlayerPose = {
-			position: { x: center.x + normal.x * 5, y: center.y, z: center.z },
+			position: add(center, scale(normal, 5)),
 			orientation: level
 		};
 		const inside: PlayerPose = {
-			position: { x: center.x - normal.x * 5, y: center.y, z: center.z },
+			position: add(center, scale(normal, -5)),
 			orientation: level
 		};
 		const a = stepMission(chase, outside, STEP_MS, tuning);
@@ -205,10 +205,10 @@ describe('the mission sequencer', () => {
 		};
 		const contact = untilPhase(createMission(), () => behind, 'contact');
 		const path = contact.path!;
-		// No sample of the route may pass through the hull's bounding box.
-		const inHull = path.samples.filter(
-			(p, i) => path.lengths[i]! < path.knots[path.knots.length - 4]! && inside(p)
-		);
+		// No sample of the route may pass through the hull's bounding box before
+		// the way in's mouth (#391), the last point outside it.
+		const mouth = path.knots[path.knots.length - SDF1_WAY_IN.length - 2]!;
+		const inHull = path.samples.filter((p, i) => path.lengths[i]! < mouth && inside(p));
 		expect(inHull).toHaveLength(0);
 	});
 
@@ -287,11 +287,10 @@ describe('the mission sequencer', () => {
 
 describe('the portal', () => {
 	const { center, normal } = SDF1_BREACH;
-	const at = (out: number, dy = 0, dz = 0) => ({
-		x: center.x + normal.x * out,
-		y: center.y + dy,
-		z: center.z + dz
-	});
+	// `dz` is across the opening, along cross(normal, up).
+	const across = cross(normal, SDF1_BREACH.up);
+	const at = (out: number, dy = 0, dz = 0) =>
+		add(add(add(center, scale(normal, out)), { x: 0, y: dy, z: 0 }), scale(across, dz));
 
 	it('triggers when crossed inward through the opening', () => {
 		expect(crossedPortal(SDF1_BREACH, at(4), at(-4))).toBe(true);
@@ -547,8 +546,8 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 				for (let i = at + 1; i < hit.states.length; i++) {
 					const s = hit.states[i]!;
 					if (s.phase !== 'chase' || !s.intruder) continue;
-					// Until it reaches the run-in's start (the run-in itself is cut into the box).
-					if (clear && s.breachAt - s.travelled > shipLength(500)) {
+					// Until it reaches the way in's mouth (the way in itself is inside the box, #391).
+					if (clear && s.breachAt - s.travelled > SDF1_WAY_IN_LENGTH * 1.05) {
 						expect(inside(s.intruder.position)).toBe(false);
 					}
 					const before = hit.states[i - 1]!.intruder!.position;
@@ -557,18 +556,21 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 			}
 		});
 
-		it('is a route from where it is to the start of the run-in along the breach normal, then the run-in', () => {
+		it('is a route from where it is to the mouth of the way in, then down it and through (#391)', () => {
 			const from = { x: SDF1_BREACH.center.x - 4000, y: 300, z: 3000 };
 			const points = dashRoute(from);
 			expect(points[0]).toEqual(from);
-			const { center, normal } = SDF1_BREACH;
-			const last = points.slice(-4);
-			expect(last[0]).toEqual({
-				x: center.x + normal.x * shipLength(500),
-				y: center.y + normal.y * shipLength(500),
-				z: center.z + normal.z * shipLength(500)
-			});
-			expect(last[2]).toEqual(center);
+			const last = points.slice(-(SDF1_WAY_IN.length + 2));
+			expect(last.slice(0, SDF1_WAY_IN.length)).toEqual(SDF1_WAY_IN);
+			expect(last.at(-2)).toEqual(SDF1_BREACH.center);
+		});
+
+		it('carries on down the way in when it is hit already in it (#391)', () => {
+			const { center: c, normal: n } = SDF1_BREACH;
+			const from = add(SDF1_WAY_IN.at(-1)!, scale(n, -shipLength(10)));
+			const points = dashRoute(from);
+			expect(points[0]).toEqual(from);
+			expect(points.slice(1)).toEqual([c, add(c, scale(n, -shipLength(60)))]);
 		});
 	});
 
@@ -618,14 +620,8 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 			const hit = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
 			const s = hit.states[flanking + 5]!;
 			const { center, normal } = SDF1_BREACH;
-			const before = {
-				position: { x: center.x + normal.x * 20, y: center.y, z: center.z },
-				orientation: level
-			};
-			const after = {
-				position: { x: center.x - normal.x * 20, y: center.y, z: center.z },
-				orientation: level
-			};
+			const before = { position: add(center, scale(normal, 20)), orientation: level };
+			const after = { position: add(center, scale(normal, -20)), orientation: level };
 			const primed = stepMission(s, before, STEP_MS, tuning, ai, 1, true);
 			expect(stepMission(primed, after, STEP_MS, tuning, ai, 1, true).phase).toBe('ended');
 		});

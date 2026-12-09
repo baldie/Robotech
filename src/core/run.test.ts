@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultGrazeTuning, type Contact, type Graze } from './collision/graze';
+import { createGraze, defaultGrazeTuning, type Contact, type Graze } from './collision/graze';
 import {
 	createShield,
 	defaultShieldTuning,
@@ -13,9 +13,9 @@ import type { InputIntent } from './input/intent';
 import { defaultIntroTuning } from './intro/launch';
 import { add, dot, scale, sub } from './math';
 import { defaultAutopilotTuning } from './mission/autopilot';
-import { SDF1_BREACH } from './mission/breach';
+import { SDF1_BREACH, SDF1_WAY_IN } from './mission/breach';
 import { DOORS_MS } from './mission/doors';
-import { buildPath } from './mission/path';
+import { buildPath, pointAt, tangentAt } from './mission/path';
 import {
 	createMission,
 	defaultMissionTuning,
@@ -32,7 +32,7 @@ import { box, type Box } from './collision/proxy';
 import * as onFootCode from './onfoot';
 import { PILOT } from './onfoot';
 import { defaultBattloidTuning, defaultGuardianTuning, stepGuardian } from './guardian/guardian';
-import { SPAWN_POSITION, pickSpawn, shipPoint } from './sdf1';
+import { SPAWN_POSITION, pickSpawn, shipLength } from './sdf1';
 import { ARRIVAL } from './arrival/arrival';
 import { ceilingBreach } from './arrival/ceiling';
 import { cityLayout, CITY } from './city/layout';
@@ -534,10 +534,11 @@ describe('the landing gear at the breach (#239 review)', () => {
 		});
 		const level: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false };
 		const input: RunInput = { launch: () => false, intent: () => level };
+		// Half a metre (canon) in front of the portal, nose in along its normal.
+		const { center: C, normal: N } = SDF1_BREACH;
 		const craft = {
-			position: shipPoint({ x: -435.5, y: -20, z: 0 }),
-			// Nose along -X: a yaw of -90 degrees.
-			orientation: { x: 0, y: -Math.SQRT1_2, z: 0, w: Math.SQRT1_2 },
+			position: add(C, scale(N, shipLength(0.5))),
+			orientation: lookRotation(scale(N, -1)),
 			speed: 120
 		};
 		let run: Run = {
@@ -693,6 +694,72 @@ describe('the autopilot handoff (#200, ?autopilot=on)', () => {
 	});
 });
 
+describe('the whole opening, in at the elbow (#391)', () => {
+	it('chases the intruder to the breach, takes the craft down the way in and through, and calls for the city', () => {
+		const r = rules({
+			intro: null,
+			hull: {
+				sealed: createGraze(sdf1SealedProxies, defaultGrazeTuning),
+				open: createGraze(sdf1Proxies, defaultGrazeTuning)
+			},
+			mission: { ...defaultMissionTuning, freeFlightSeconds: 2 },
+			intruderAi: defaultIntruderAi,
+			autopilot: { ...defaultAutopilotTuning },
+			arrives: true
+		});
+		const idle: RunInput = {
+			launch: () => false,
+			intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false })
+		};
+		// The player's stand-in: 150 m behind the intruder in the chase, then
+		// down the way in at 120 m/s until the autopilot has it.
+		const wayIn = buildPath([...SDF1_WAY_IN, SDF1_BREACH.center]);
+		let down = 0;
+		let run = createRun(r, 'title');
+		const seen = new Set<string>();
+		let engaged = false;
+		let contacts = 0;
+		for (let i = 0; i < 60 * 900 && !arrivalDue(run); i++) {
+			const m = run.mission;
+			seen.add(m.phase);
+			if (!run.autopilot && m.phase === 'chase' && m.intruder) {
+				const p = m.intruder.position;
+				const away = sub(run.craft.position, p);
+				const d = Math.hypot(away.x, away.y, away.z) || 1;
+				const position = add(p, scale(away, Math.min(d, 150) / d));
+				run = {
+					...run,
+					craft: { ...run.craft, position, orientation: lookRotation(scale(away, -1 / d)) }
+				};
+			} else if (!run.autopilot && m.phase === 'entry') {
+				down = Math.min(down + (120 * STEP_MS) / 1000, wayIn.total);
+				run = {
+					...run,
+					craft: {
+						position: pointAt(wayIn, down),
+						orientation: lookRotation(tangentAt(wayIn, down)),
+						speed: 120
+					}
+				};
+			}
+			const step = stepRun(run, idle, r);
+			if (step.run.autopilot && step.contact) contacts++;
+			run = step.run;
+			engaged ||= run.autopilot !== null;
+		}
+		// The hole opens at the home run (#390), so the autopilot may take the
+		// stand-in in on the intruder's tail, before or after it is through.
+		expect([...seen]).toEqual(expect.arrayContaining(['free-flight', 'chase', 'ended']));
+		expect(engaged).toBe(true);
+		// The autopilot took it in before the stand-in reached the portal.
+		expect(down).toBeLessThan(wayIn.total);
+		expect(run.mission.phase).toBe('ended');
+		expect(contacts).toBe(0);
+		expect(run.doors).toBe(true);
+		expect(arrivalDue(run)).toBe(true);
+	});
+});
+
 describe('Guardian mode in the run (#218)', () => {
 	const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
 	const guardianRules = (over: Partial<RunRules> = {}) =>
@@ -747,7 +814,9 @@ describe('Guardian mode in the run (#218)', () => {
 		expect(run.mode).toMatchObject({ form: 'fighter', progress: 0 });
 		const out = fly(run, pilot([10]), 60 * 4, r);
 		expect(out.run.mode).toMatchObject({ form: 'guardian', progress: 1, grounded: true });
-		expect(out.run.craft.position.y).toBeCloseTo(defaultGuardianTuning.footHeight, 3);
+		// Stopped, it stands on its feet (#398).
+		expect(out.run.craft.position.y).toBeCloseTo(defaultGuardianTuning.parkFootHeight, 3);
+		expect(out.run.mode?.park).toBe(1);
 		expect(out.thuds).toHaveLength(1);
 		// Planted at half throttle with the stick centred: it stands still (#296).
 		expect(out.footfalls).toBe(0);

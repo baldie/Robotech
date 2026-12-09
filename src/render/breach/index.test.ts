@@ -133,11 +133,12 @@ function expectTheOldBox(masked: readonly AbstractMesh[]) {
 	const portal = mesh('Breach');
 	portal.computeWorldMatrix(true);
 	const size = portal.getBoundingInfo().boundingBox.extendSizeWorld;
-	// 300 x 200 m, standing in the plane x = centre.x.
-	expect(size.x).toBeCloseTo(0, 3);
-	expect(size.z * 2).toBeCloseTo(SDF1_BREACH.halfWidth * 2, 3);
+	// 150 x 100 m, standing in the portal plane, across the normal (+Z since #391).
+	expect(SDF1_BREACH.normal).toEqual({ x: 0, y: 0, z: 1 });
+	expect(size.z).toBeCloseTo(0, 3);
+	expect(size.x * 2).toBeCloseTo(SDF1_BREACH.halfWidth * 2, 3);
 	expect(size.y * 2).toBeCloseTo(SDF1_BREACH.halfHeight * 2, 3);
-	expect(portal.position.x).toBe(SDF1_BREACH.center.x);
+	expect(portal.position.z).toBe(SDF1_BREACH.center.z);
 	expect(portal.material).toBeInstanceOf(StandardMaterial);
 	expect(portal.material!.stencil.enabled).toBe(false);
 	expect(masked).toEqual([]);
@@ -188,9 +189,9 @@ describe('the doors behind the craft (#200)', () => {
 		expect(left.isEnabled()).toBe(false);
 		view.doors(0.5);
 		expect(left.isEnabled()).toBe(true);
-		// Across the opening is world z here (breach.ts: normal +x, up +y).
-		expect(left.position.z).toBeLessThan(0);
-		expect(right.position.z).toBeGreaterThan(0);
+		// Across the opening is cross(normal, up): world -x here (breach.ts: normal +z, up +y).
+		expect(left.position.x).toBeGreaterThan(0);
+		expect(right.position.x).toBeLessThan(0);
 		view.doors(1);
 		expect(left.position.length()).toBe(0);
 		expect(right.position.length()).toBe(0);
@@ -213,7 +214,8 @@ describe('the doors behind the craft (#200)', () => {
 
 describe('the breach effects inside the city (#253 review)', () => {
 	it('stop when the breach is put away, and come back with it', () => {
-		new FreeCamera('eye', new Vector3(SDF1_BREACH.center.x + 200, SDF1_BREACH.center.y, 0), scene);
+		const { center: c, normal: n } = SDF1_BREACH;
+		new FreeCamera('eye', new Vector3(c.x + n.x * 200, c.y + n.y * 200, c.z + n.z * 200), scene);
 		const view = build('torn');
 		scene.render();
 		// Emitting: started and not stopped (a stopped system stays "started" in Babylon).

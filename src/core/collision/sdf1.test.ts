@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { pushOut, sweep } from './proxy';
 import { sdf1Proxies, sdf1SealedProxies } from './sdf1';
 import { defaultGrazeTuning } from './graze';
-import { SDF1_BREACH, SDF1_HULL } from '../mission/breach';
-import { SDF1_POSITION, SDF1_SCALE, SPAWN_POSITION, shipPoint } from '../sdf1';
+import { SDF1_BREACH, SDF1_HULL, SDF1_WAY_IN } from '../mission/breach';
+import { buildPath } from '../mission/path';
+import { add, cross, dot, scale, sub } from '../math';
+import { SDF1_POSITION, SDF1_SCALE, SPAWN_POSITION, shipLength, shipPoint } from '../sdf1';
 
 const r = defaultGrazeTuning.radius;
 /** A canon-size probe point, where it lands on the scaled ship. */
@@ -72,38 +74,51 @@ describe('SDF-1 proxies', () => {
 		for (const probe of probes) expect(pushOut(sdf1Proxies, probe, r)).not.toBeNull();
 	});
 
+	// A point in the breach's frame: `out` along its normal, `v` up, `u` across.
+	const { center: c, normal: n, up, halfWidth: w, halfHeight: h } = SDF1_BREACH;
+	const side = cross(n, up);
+	const frame = (out: number, v = 0, u = 0) =>
+		add(add(add(c, scale(n, out)), scale(up, v)), scale(side, u));
+	const corners = [
+		[0, 0],
+		[-h, -w],
+		[h, w],
+		[-h, w],
+		[h, -w]
+	] as const;
+
 	it('leave the breach window open so the craft can fly into the portal', () => {
-		const { center: c, halfWidth: w, halfHeight: h } = SDF1_BREACH;
-		for (const [dy, dz] of [
-			[0, 0],
-			[-h, -w],
-			[h, w],
-			[-h, w],
-			[h, -w]
-		] as const) {
-			const y = c.y + dy,
-				z = c.z + dz;
-			const result = sweep(sdf1Proxies, { x: c.x + 700, y, z }, { x: c.x - 20, y, z }, r);
+		// The run-in, straight out along the normal to the end of the way in's turn (#391).
+		const runIn = dot(sub(SDF1_WAY_IN.at(-1)!, c), n);
+		expect(runIn).toBeGreaterThan(shipLength(60));
+		for (const [v, u] of corners) {
+			const result = sweep(sdf1Proxies, frame(runIn, v, u), frame(-20, v, u), r);
 			expect(result.normal).toBeNull();
-			expect(pushOut(sdf1Proxies, { x: c.x, y, z }, r)).toBeNull();
+			expect(pushOut(sdf1Proxies, frame(0, v, u), r)).toBeNull();
 		}
-		// Just outside the window the chest is still solid.
-		expect(pushOut(sdf1Proxies, at(-436, -60, 0), r)).not.toBeNull();
+		// Just outside the window the elbow is still solid.
+		expect(pushOut(sdf1Proxies, frame(-shipLength(4), h + shipLength(15)), r)).not.toBeNull();
+		expect(pushOut(sdf1Proxies, frame(-shipLength(4), 0, w + shipLength(15)), r)).not.toBeNull();
 	});
 
-	it('keep the breach shut until it opens, so the chest is solid before the entry phase', () => {
-		const { center: c, halfWidth: w, halfHeight: h } = SDF1_BREACH;
-		for (const [dy, dz] of [
-			[0, 0],
-			[-h, -w],
-			[h, w]
-		] as const) {
-			const y = c.y + dy,
-				z = c.z + dz;
-			const result = sweep(sdf1SealedProxies, { x: c.x + 700, y, z }, { x: c.x - 20, y, z }, r);
+	it('leave the whole way in clear, from the mouth in front of the ship to the portal', () => {
+		const route = [...SDF1_WAY_IN, c];
+		for (let i = 1; i < route.length; i++) {
+			const result = sweep(sdf1Proxies, route[i - 1]!, route[i]!, r);
+			expect(result.normal).toBeNull();
+		}
+		// And with room to spare: a sphere four times the craft's fits down it.
+		const path = buildPath([...route, frame(-shipLength(60))], 24);
+		const far = path.samples.filter((p) => dot(sub(p, c), n) > 0);
+		for (const p of far) expect(pushOut(sdf1Proxies, p, r * 4)).toBeNull();
+	});
+
+	it('keep the breach shut until it opens, so the elbow is solid before the entry phase', () => {
+		for (const [v, u] of corners.slice(0, 3)) {
+			const result = sweep(sdf1SealedProxies, frame(shipLength(66), v, u), frame(-20, v, u), r);
 			expect(result.normal).not.toBeNull();
-			// Stopped short of the portal plane, not into the visible chest.
-			expect(result.position.x).toBeGreaterThan(c.x);
+			// Stopped short of the portal plane, not into the visible elbow.
+			expect(dot(sub(result.position, c), n)).toBeGreaterThan(0);
 		}
 		// Sealed is the open set plus a plug: nothing else differs.
 		expect(sdf1SealedProxies.slice(0, sdf1Proxies.length)).toEqual(sdf1Proxies);
