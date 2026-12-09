@@ -203,7 +203,8 @@ body.ended #target {
 }
 nav,
 #replay,
-#transform {
+#transform,
+#fire {
 	z-index: 2;
 }
 /* Guardian's transform (#218): bottom right, under the thumb on a phone. A hold
@@ -217,6 +218,20 @@ nav,
 	bottom: max(1.1rem, env(safe-area-inset-bottom));
 	right: max(1rem, env(safe-area-inset-right));
 	min-height: 56px;
+	padding: 0 1.2rem;
+}
+/* The gun pod's trigger (#220): stacked over Transform, under the same thumb,
+   held down. The same guards as Transform's hold. */
+#fire {
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	position: fixed;
+	bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + 56px + 0.6rem);
+	right: max(1rem, env(safe-area-inset-right));
+	min-height: 56px;
+	min-width: 6.5rem;
 	padding: 0 1.2rem;
 }
 

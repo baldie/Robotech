@@ -81,10 +81,11 @@ describe('the transform (#218)', () => {
 });
 
 describe('the hold (#315)', () => {
-	it('has no key or button of its own: Q and X are nothing now', () => {
+	it('has no key or button of its own: X is nothing now, and Q is the gun’s (#220)', () => {
 		expect('stand' in KEYS).toBe(false);
 		expect('stand' in PAD).toBe(false);
-		for (const codes of Object.values(KEYS)) expect(codes).not.toContain('KeyQ');
+		for (const [action, codes] of Object.entries(KEYS))
+			if (action !== 'fire') expect(codes).not.toContain('KeyQ');
 		for (const buttons of Object.values(PAD)) expect(buttons).not.toContain(2);
 		expect(FLIGHT_KEYS.has('KeyQ')).toBe(false);
 	});
@@ -95,6 +96,26 @@ describe('the hold (#315)', () => {
 			keys: 'Hold E',
 			pad: 'Hold Y',
 			touch: 'Hold the Transform button'
+		});
+	});
+});
+
+describe('the gun pod’s trigger (#220)', () => {
+	it('is Q, the mouse’s left button and the right trigger, and nothing else’s', () => {
+		expect(KEYS.fire).toEqual(['KeyQ']);
+		expect(PAD.fire).toEqual([7]);
+		for (const [action, codes] of Object.entries(KEYS))
+			if (action !== 'fire') expect(codes).not.toContain('KeyQ');
+		// Q is not a flight key: the device layer takes it only where Guardian is.
+		expect(FLIGHT_KEYS.has('KeyQ')).toBe(false);
+	});
+	it('gets a row in the controls list wherever Guardian is', () => {
+		expect(controlRows('drag', false).map((r) => r.action)).not.toContain('Fire');
+		expect(controlRows('drag', false, true).find((r) => r.action === 'Fire')).toEqual({
+			action: 'Fire',
+			keys: 'Click · Q',
+			pad: 'RT',
+			touch: 'Hold the Fire button'
 		});
 	});
 });

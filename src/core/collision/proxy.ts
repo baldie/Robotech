@@ -179,3 +179,54 @@ export function clearOf(b: Bounds, from: Vec3, to: Vec3, radius: number): boolea
 		(a) => Math.max(from[a], to[a]) < b.min[a] - pad || Math.min(from[a], to[a]) > b.max[a] + pad
 	);
 }
+
+/**
+ * How far along a ray (`direction` a unit vector) it first meets any box, up
+ * to `maxDistance`; null if it meets none. A ray starting inside a box meets
+ * it at 0. The gun's rounds (#220) fly these.
+ */
+export function raycast(
+	boxes: readonly Box[],
+	origin: Vec3,
+	direction: Vec3,
+	maxDistance: number
+): number | null {
+	let nearest = maxDistance;
+	let found = false;
+	for (const b of boxes) {
+		const inverse = conjugate(b.orientation);
+		const o = rotateVector(inverse, {
+			x: origin.x - b.center.x,
+			y: origin.y - b.center.y,
+			z: origin.z - b.center.z
+		});
+		const d = rotateVector(inverse, direction);
+		let near = 0;
+		let far = nearest;
+		let missed = false;
+		for (const a of AXES) {
+			const h = b.half[a];
+			if (Math.abs(d[a]) < 1e-12) {
+				if (o[a] < -h || o[a] > h) {
+					missed = true;
+					break;
+				}
+				continue;
+			}
+			let t0 = (-h - o[a]) / d[a];
+			let t1 = (h - o[a]) / d[a];
+			if (t0 > t1) [t0, t1] = [t1, t0];
+			if (t0 > near) near = t0;
+			if (t1 < far) far = t1;
+			if (near > far) {
+				missed = true;
+				break;
+			}
+		}
+		if (!missed && near <= nearest) {
+			nearest = near;
+			found = true;
+		}
+	}
+	return found ? nearest : null;
+}

@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { chaseCamera } from '../camera/chase';
 import type { FlightState } from '../flight/model';
 import { defaultGuardianTuning } from './guardian';
-import { footfallThud, footfallThudAt, landingThud, orbit, pickSeat, streetView } from './view';
+import {
+	footfallThud,
+	footfallThudAt,
+	gunAim,
+	landingThud,
+	orbit,
+	pickSeat,
+	streetView
+} from './view';
 
 const east = { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 };
 const pose: FlightState = { position: { x: 100, y: 4, z: 50 }, orientation: east, speed: 0 };
@@ -104,5 +112,21 @@ describe('the Battloid shoulder (#219)', () => {
 		expect(view.target.z).toBeCloseTo(view.eye.z, 6);
 		// Guardian stays centred.
 		expect(streetView(chase, pose, 1).eye.z).toBeCloseTo(pose.position.z, 6);
+	});
+});
+
+describe('the gun’s line (#220)', () => {
+	it('starts at the street seat’s eye and runs level down the street, through the screen’s middle', () => {
+		for (const stand of [0, 1]) {
+			const view = streetView(chase, pose, 1, stand);
+			const aim = gunAim(pose, stand);
+			expect(aim.origin).toEqual(view.eye);
+			// Level, along the heading (east is +x).
+			expect(aim.direction.y).toBe(0);
+			expect(aim.direction.x).toBeCloseTo(1);
+			// The camera's own line, flattened, is the same: the middle of the screen.
+			const look = { x: view.target.x - view.eye.x, z: view.target.z - view.eye.z };
+			expect(Math.atan2(look.z, look.x)).toBeCloseTo(Math.atan2(aim.direction.z, aim.direction.x));
+		}
 	});
 });

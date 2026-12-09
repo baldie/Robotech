@@ -24,6 +24,12 @@ export const KEYS = {
 	boost: ['ShiftLeft', 'ShiftRight'],
 	/** The transform (#218, #315): a tap goes between Fighter and Guardian, a hold stands up to Battloid. Space stays the page's. */
 	transform: ['KeyE'],
+	/**
+	 * The gun pod (#220), held, in Guardian and Battloid: Q, beside E and
+	 * under the left hand with the mouse in the right (whose left button fires
+	 * too). Like E, the device layer takes it only where Guardian is.
+	 */
+	fire: ['KeyQ'],
 	/** Opens the settings menu and closes it again (#128). */
 	menu: ['Escape'],
 	/** Fly again, once the run has ended. */
@@ -64,6 +70,12 @@ export const PAD = {
 	rollRight: [5],
 	throttleDown: [6],
 	throttleUp: [7],
+	/**
+	 * The right trigger fires the gun pod (#220) while it is ready (Guardian or
+	 * Battloid on its legs), where the throttle means nothing; in Fighter it is
+	 * the throttle, as before.
+	 */
+	fire: [7],
 	/** Start opens the menu in flight. */
 	menu: [9],
 	confirm: [0],
@@ -128,7 +140,7 @@ export interface ControlRow {
 export function controlRows(
 	scheme: TouchScheme,
 	invertPitch: boolean,
-	/** Guardian mode is on (#218): the transform gets a row. */
+	/** Guardian mode is on (#218): the transform and the gun (#220) get rows. */
 	guardian = false,
 	/** Battloid mode is on too (#219, #315): the transform's hold is Battloid. */
 	battloid = false
@@ -154,7 +166,14 @@ export function controlRows(
 								touch: 'Hold the Transform button'
 							}
 						]
-					: [])
+					: []),
+				// The gun pod (#220): Guardian and Battloid, on their legs.
+				{
+					action: 'Fire',
+					keys: `Click · ${keyOf('fire')}`,
+					pad: padOf('fire'),
+					touch: 'Hold the Fire button'
+				}
 			]
 		: [];
 	return [

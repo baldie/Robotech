@@ -64,9 +64,41 @@ export const FILM_USES = {
 	battleBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -33 },
 	/** The seam for a hit that destroys (core/combat/damage 'killed'): near, over the engine. */
 	kill: { clips: ['big_explosion', 'big_explosion2'], lufs: -19 },
-	/** The seam for the player's gun (#220): one burst per call, over the engine. */
-	playerGun: { clips: ['gunfire'], lufs: -21 }
+	/**
+	 * The player's gun pod (#220), held: sustained fire, over the engine and the
+	 * footsteps, under the music's peaks. Takes in turn (PLAYER_GUN).
+	 */
+	playerGun: { clips: ['gunfire', 'machine_gun_fire'], lufs: -19 }
 } as const satisfies Record<string, FilmUse>;
+
+/**
+ * The gun pod's sound (#220), while the trigger is held: the film's sustained
+ * fire, one take chained into the next a little before it ends, so a long
+ * burst never stops; let go and it falls away fast, so a tap is a short
+ * "brrt". Each take is the steady stretch of its clip (envelopes measured with
+ * ffmpeg): gunfire's opens on its first round with no lead-in, so the sound
+ * starts with the trigger, and its tail thins after about 1.05 s;
+ * machine_gun_fire opens on 50 ms of room and runs steady to about 1.95 s.
+ * machine_gun's 0.2 s lead-in stays with the distant battle. Taste call
+ * (taste:audio).
+ */
+export const PLAYER_GUN = {
+	takes: [
+		{ clip: 'gunfire', from: 0, to: 1.05 },
+		{ clip: 'machine_gun_fire', from: 0.05, to: 1.95 }
+	],
+	/** Seconds the next take starts before this one ends. */
+	overlapS: 0.06,
+	/** Seconds the fire falls away over once the trigger lets go. */
+	releaseS: 0.07,
+	/** How far ahead (s) the next take is scheduled, so a slow frame never leaves a gap. */
+	leadS: 0.15
+} as const satisfies {
+	takes: readonly { clip: FilmClip; from: number; to: number }[];
+	overlapS: number;
+	releaseS: number;
+	leadS: number;
+};
 
 export type FilmUseName = keyof typeof FILM_USES;
 
