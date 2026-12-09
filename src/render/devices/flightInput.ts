@@ -79,8 +79,6 @@ export interface FlightInputOptions {
 	invertWheel?: boolean;
 	/** Guardian mode is on (#218): E and the pad's Y transform. Otherwise both stay inert. */
 	guardian?: boolean;
-	/** Battloid mode is on too (#219, #315): E, Y and the button tap or hold. Otherwise a press is one tap at once. */
-	battloid?: boolean;
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
@@ -90,8 +88,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let guardian = opts.guardian ?? false;
 	const transformKey = (code: string) =>
 		guardian && (KEYS.transform as readonly string[]).includes(code);
-	const battloidOn = opts.battloid ?? false;
-	let battloid = guardian && battloidOn;
 	const touchTuning = { ...defaultTouchTuning };
 	const events = new AbortController();
 	const options = { signal: events.signal };
@@ -139,11 +135,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// The Battloid button's tap (#324): touch only, Guardian and Battloid.
 	let battloidPending = false;
 	const padTransformHeld = new Set<number>();
-	// With Battloid on (#315) the one button taps or holds (core/input/tapHold).
+	// The one button taps or holds (#315, core/input/tapHold): Guardian or Battloid.
 	const tapHold = createTapHold();
-	/** A press went down: with Battloid it is a tap or a hold, otherwise a tap at once. */
+	/** A press went down: a tap or a hold, told apart as it is held (#315). */
 	const pressDown = (source: string) => {
-		if (battloid) tapHold.down(source);
+		if (guardian) tapHold.down(source);
 		else transformPending = true;
 	};
 	const pressUp = (source: string) => tapHold.up(source);
@@ -651,7 +647,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		pressTransform() {
 			transformPending = true;
 		},
-		/** The Battloid button (#324): one tap, Guardian and Battloid. Inert without Battloid. */
 		/** The on-screen Missiles button's tap (#221). */
 		pressMissile() {
 			missilePending = true;
@@ -662,8 +657,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			missilePending = false;
 			return pressed;
 		},
+		/** The Battloid button (#324): one tap, Guardian and Battloid. Inert out of the city. */
 		pressBattloid() {
-			if (battloid) battloidPending = true;
+			if (guardian) battloidPending = true;
 		},
 		/** The on-foot step's stick and look (#222). */
 		sampleFoot,
@@ -714,7 +710,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		setGuardian(on: boolean) {
 			guardian = on;
 			exitPending = false;
-			battloid = on && battloidOn;
 			transformPending = false;
 			battloidPending = false;
 			mouseFire = false;

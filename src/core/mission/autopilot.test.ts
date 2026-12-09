@@ -45,7 +45,6 @@ describe('pickAutopilot', () => {
 		expect(pickAutopilot('')).toEqual(defaultAutopilotTuning);
 		expect(pickAutopilot('?autopilot=on')).toEqual(defaultAutopilotTuning);
 		expect(pickAutopilot('?intro=0&autopilot=ON')).toEqual(defaultAutopilotTuning);
-		expect(pickAutopilot('?scent=on')).toEqual(defaultAutopilotTuning);
 	});
 
 	it('keeps ?autopilot=off as a debug kill switch, unless ?arrival=on asks for it', () => {

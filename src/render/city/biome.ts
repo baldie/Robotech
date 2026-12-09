@@ -7,7 +7,7 @@ import { cityProxies, citySpawn, createCityGraze } from '../../core/city/biome';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
-import { pickCitySeed, pickLevels, wantsInterior } from '../../core/city/pick';
+import { pickCitySeed, wantsInterior } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
 import { shellLayout } from '../../core/city/dressing';
@@ -62,7 +62,7 @@ export function loadCityBiome(
 ): CityBiome {
 	// A new city every visit unless `?cityseed=` pins one.
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
-	const layout = macrossCity(seed, { levels: pickLevels(search) });
+	const layout = macrossCity(seed);
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	const shell = createCity(scene, shellLayout(layout), { lowPower, look: CITY_LOOK });
 	const props = createCityProps(scene, layout, { lowPower, look: CITY_LOOK });

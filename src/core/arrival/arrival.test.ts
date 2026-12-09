@@ -185,7 +185,6 @@ describe('pickArrival', () => {
 	it('is on by default (#302, David’s verdict on #215)', () => {
 		expect(pickArrival('')).toBe(true);
 		expect(pickArrival('?autopilot=on')).toBe(true);
-		expect(pickArrival('?scent=on')).toBe(true);
 	});
 
 	it('?arrival=off asks for #200’s cut to black; so does ?autopilot=off', () => {

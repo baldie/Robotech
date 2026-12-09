@@ -626,44 +626,28 @@ it('leaves E inert without Guardian mode: the pad stays the device, the page kee
 	expect(input.consumeTransform()).toBe(false);
 });
 
-it('takes E as the transform with Guardian mode on, once per press (#218)', () => {
+it('takes E as the transform with Guardian mode on, once per press (#218; a tap, on release, #315)', () => {
 	input.dispose();
 	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
 	expect(emit(canvas, 'keydown', { code: 'KeyE' }).defaultPrevented).toBe(true);
-	expect(input.consumeTransform()).toBe(true);
-	expect(input.consumeTransform()).toBe(false);
-});
-
-it('without Battloid mode E transforms on the press itself, with no wait (#315)', () => {
-	input.dispose();
-	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
-	emit(canvas, 'keydown', { code: 'KeyE' });
-	expect(input.consumeTransform()).toBe(true);
-	input.sampleStep(1000);
-	expect(input.consumeHold()).toBe(false);
 	emit(canvas, 'keyup', { code: 'KeyE' });
+	expect(input.consumeTransform()).toBe(true);
 	expect(input.consumeTransform()).toBe(false);
 });
 
 it('Q and the pad X never transform: not in Battloid mode either (#315; Q fires, #220)', () => {
 	input.dispose();
-	input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
-		guardian: true,
-		battloid: true
-	});
+	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
 	emit(canvas, 'keydown', { code: 'KeyQ' });
 	input.sampleStep(1000);
 	expect(input.consumeHold()).toBe(false);
 	expect(input.consumeTransform()).toBe(false);
 });
 
-describe('with Battloid mode on, E taps and holds (#315)', () => {
+describe('E taps and holds (#315)', () => {
 	beforeEach(() => {
 		input.dispose();
-		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
-			guardian: true,
-			battloid: true
-		});
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
 	});
 
 	it('the Battloid button presses once per tap, and a reset forgets it (#324)', () => {

@@ -23,25 +23,15 @@ describe('controlsHint', () => {
 });
 
 describe('controlsHint with Guardian mode (#218)', () => {
-	it('adds the transform where it works', () => {
+	it('adds the transform and its hold, Battloid (#219, #315), where they work', () => {
 		expect(controlsHint('mouse', 'drag', false, true)).toBe(
-			'Mouse turn · W/S pitch · A/D roll · Wheel throttle · Shift boost · E transform'
+			'Mouse turn · W/S pitch · A/D roll · Wheel throttle · Shift boost · E transform · hold E Battloid'
 		);
-		expect(controlsHint('gamepad', 'drag', false, true)).toMatch(/ · Y transform$/);
-		// Touch has its button on screen.
-		expect(controlsHint('touch', 'drag', false, true)).toBe(controlsHint('touch', 'drag'));
-	});
-});
-
-describe('controlsHint with Battloid mode (#219)', () => {
-	it('names the hold beside the transform (#315)', () => {
-		expect(controlsHint('mouse', 'drag', false, true, true)).toMatch(
-			/ · E transform · hold E Battloid$/
-		);
-		expect(controlsHint('gamepad', 'drag', false, true, true)).toMatch(
+		expect(controlsHint('gamepad', 'drag', false, true)).toMatch(
 			/ · Y transform · hold Y Battloid$/
 		);
-		expect(controlsHint('touch', 'drag', false, true, true)).toBe(controlsHint('touch', 'drag'));
+		// Touch has its buttons on screen.
+		expect(controlsHint('touch', 'drag', false, true)).toBe(controlsHint('touch', 'drag'));
 	});
 });
 

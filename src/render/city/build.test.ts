@@ -28,7 +28,7 @@ describe('buildCity', () => {
 		// low-power one (224,068); 11 is the next heaviest of both (424,782 and 223,610).
 		// Re-measure if a round adds geometry.
 		for (const seed of [29, 27, 11]) {
-			const l = macrossCity(seed, { levels: true });
+			const l = macrossCity(seed);
 			const f = buildCity(l, { lowPower: false });
 			const w = buildCity(l, { lowPower: true });
 			worstFull = Math.max(worstFull, total(f));
@@ -69,7 +69,7 @@ describe('buildCity', () => {
 	});
 
 	it('paints the centre line over every road bridge of the levels, and faces it up (#322)', () => {
-		const l = macrossCity(5, { levels: true });
+		const l = macrossCity(5);
 		const g = buildCity(l, { lowPower: true }).markings;
 		const { overpasses } = levelsOf(l);
 		expect(overpasses.length).toBeGreaterThan(0);
@@ -92,7 +92,7 @@ describe('buildCity', () => {
 	});
 
 	it('draws the tram’s train in the hold, flagged to ride the shader’s offset, and nothing else so (#297)', () => {
-		const levels = buildCity(macrossCity(5, { levels: true }), { lowPower: true });
+		const levels = buildCity(macrossCity(5), { lowPower: true });
 		const moving = (g: (typeof levels.tiles)[number]) => {
 			let n = 0;
 			for (let i = 3; i < g.faces.length; i += 4) if (g.faces[i]! >= 4) n++;

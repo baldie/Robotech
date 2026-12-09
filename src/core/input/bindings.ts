@@ -154,10 +154,8 @@ export interface ControlRow {
 export function controlRows(
 	scheme: TouchScheme,
 	invertPitch: boolean,
-	/** Guardian mode is on (#218): the transform and the gun (#220) get rows. */
-	guardian = false,
-	/** Battloid mode is on too (#219, #315): the transform's hold is Battloid. */
-	battloid = false
+	/** Guardian is there (#218): the transform, its hold (Battloid, #219, #315) and the gun (#220) get rows. */
+	guardian = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const [down, up] = invertPitch
@@ -171,16 +169,12 @@ export function controlRows(
 					pad: padOf('transform'),
 					touch: 'Transform button'
 				},
-				...(battloid
-					? [
-							{
-								action: 'Battloid',
-								keys: `Hold ${keyOf('transform')}`,
-								pad: `Hold ${padOf('transform')}`,
-								touch: 'Hold the Transform button'
-							}
-						]
-					: []),
+				{
+					action: 'Battloid',
+					keys: `Hold ${keyOf('transform')}`,
+					pad: `Hold ${padOf('transform')}`,
+					touch: 'Hold the Transform button'
+				},
 				// The gun pod (#220): Guardian and Battloid, on their legs.
 				{
 					action: 'Fire',

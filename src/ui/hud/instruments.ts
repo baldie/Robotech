@@ -17,8 +17,6 @@ export interface Readings {
 	reticle: { x: number; y: number };
 	/** Guardian mode is on (#218): the hint names the transform. */
 	guardian?: boolean;
-	/** Battloid mode is on (#219): the hint names the stand. */
-	battloid?: boolean;
 	/** The pilot is out on foot (#222): the hint is the on-foot one, and no reticle. */
 	foot?: boolean;
 }
@@ -62,14 +60,14 @@ export function createInstruments(elements: {
 				if (reticle.style.left !== left) reticle.style.left = left;
 				if (reticle.style.top !== top) reticle.style.top = top;
 			}
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.battloid} ${!!now.foot}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
 					controls,
 					now.foot
 						? footHint(now.device)
-						: controlsHint(now.device, now.scheme, now.tiltUnavailable, now.guardian, now.battloid)
+						: controlsHint(now.device, now.scheme, now.tiltUnavailable, now.guardian)
 				);
 			}
 		}

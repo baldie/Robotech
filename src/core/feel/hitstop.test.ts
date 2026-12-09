@@ -6,7 +6,6 @@ import {
 	hitStopFlash,
 	hitStopFrozen,
 	isHardHit,
-	pickHitStop,
 	startHitStop,
 	tickHitStop,
 	type HitStop
@@ -117,14 +116,5 @@ describe('reduced motion', () => {
 		const frozen = out.filter((f) => f.frozen).length;
 		expect(frozen).toBeGreaterThan(0);
 		expect(frozen).toBeLessThan(3);
-	});
-});
-
-describe('pickHitStop', () => {
-	it('is off unless the Experimental switch (or its debug word) says on', () => {
-		expect(pickHitStop('')).toBe(false);
-		expect(pickHitStop('?impact=off')).toBe(false);
-		expect(pickHitStop('?impact=on')).toBe(true);
-		expect(pickHitStop('?impact=ON')).toBe(true);
 	});
 });

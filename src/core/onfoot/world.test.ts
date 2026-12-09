@@ -10,7 +10,7 @@ import { walkTo, type Waypoint } from './walk';
  * up the stair core to the next floor, back down and out, and up a flight of
  * the city's stairs onto a terrace, never through a floor.
  */
-const layout = macrossCity(1, { levels: true });
+const layout = macrossCity(1);
 const proxies = cityProxies(layout);
 const world = createFootWorld(layout, proxies);
 

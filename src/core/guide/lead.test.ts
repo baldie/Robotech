@@ -7,16 +7,7 @@ import type { FlightState } from '../flight/model';
 import { length, sub, type Vec3 } from '../math';
 import { pointAt, tangentAt } from '../mission/path';
 import { lookRotation } from '../mission/sequencer';
-import {
-	LEAD,
-	createLead,
-	leadAlive,
-	leadPace,
-	pickScent,
-	shootLead,
-	stepLead,
-	type Lead
-} from './lead';
+import { LEAD, createLead, leadAlive, leadPace, shootLead, stepLead, type Lead } from './lead';
 import { LEAD_ROUTE, boulevardZ, leadRoute } from './route';
 
 const STEP = 1000 / 60;
@@ -184,13 +175,5 @@ describe('shooting it down (#220, the gun pod; #227, the damage model)', () => {
 	it('takes nothing from no rounds', () => {
 		const { lead } = descend();
 		expect(shootLead(lead, 0).lead).toBe(lead);
-	});
-});
-
-describe('pickScent', () => {
-	it('is off unless the link or its switch says ?scent=on', () => {
-		expect(pickScent('')).toBe(false);
-		expect(pickScent('?scent=off')).toBe(false);
-		expect(pickScent('?scent=ON')).toBe(true);
 	});
 });

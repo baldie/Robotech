@@ -2,8 +2,8 @@
  * Experimental features (#255): what David should try before it is decided,
  * switched in the menu's Experimental section rather than hidden in a link.
  *
- * Each experiment stands for one URL word the game already reads (`?scent=on`,
- * `?stray=on`), so the pickers stay as they are: at boot, what the player
+ * Each experiment stands for one URL word the game already reads (`?at=inside`),
+ * so the pickers stay as they are: at boot, what the player
  * stored is added to the link (`experimentSearch`) and the game reads that.
  * The link still wins, so the word stays a debug alias for tests, capture and
  * a shared bug report.
@@ -71,62 +71,15 @@ export function choice(
 
 /** What ships behind the Experimental section. Everything is off by default. */
 export const EXPERIMENTS: readonly Experiment[] = [
-	// Rides on Guardian: it reads no biome of its own (core/guardian/mode pickBattloid).
-	toggle({
-		param: 'battloid',
-		on: 'on',
-		label: 'Battloid mode',
-		about:
-			'Tap E (the pad’s Y, the Transform button) for Guardian; hold it to stand up into the full robot',
-		issue: 219
-	}),
 	// `?at=inside`, the interior's own capture pose, opens in the city (core/city/pick);
-	// `?interior=<n>` still picks a building.
+	// `?interior=<n>` still picks a building. Kept until the pilot can leave the
+	// Veritech in the city and walk round (David, 2026-12-09).
 	toggle({
 		param: 'at',
 		on: 'inside',
 		label: 'Inside a building',
 		about: 'Open in Macross City and look round one building’s inside, floor by floor',
 		issue: 217
-	}),
-	// `?scent=on`: the guide in the city, after the arrival every run now has (#302).
-	toggle({
-		param: 'scent',
-		on: 'on',
-		label: 'Follow the intruder in',
-		about: 'Macross City: the intruder drops through the breach ahead of you and leads you on',
-		issue: 226
-	}),
-	toggle({
-		param: 'stray',
-		on: 'on',
-		label: 'Stray salvo',
-		about: 'Space run: a stray Zentraedi missile swarm curls past your nose early in free flight',
-		issue: 262
-	}),
-	// `?herolite=on` (render/gameAssets pickHeroLite): a low-power device has it anyway.
-	toggle({
-		param: 'herolite',
-		on: 'on',
-		label: 'Light transforming fighter',
-		about: 'Guardian and Battloid load the phone’s lighter model, fewer draws, on any device',
-		issue: 258
-	}),
-	// `?levels=on` (core/city/pick, core/city/levels).
-	toggle({
-		param: 'levels',
-		on: 'on',
-		label: 'City levels',
-		about: 'Macross City: raised terraces, sunken streets, more bridges and an elevated tram',
-		issue: 297
-	}),
-	// `?impact=on` (core/feel/hitstop).
-	toggle({
-		param: 'impact',
-		on: 'on',
-		label: 'Impact frames',
-		about: 'A hard hit on the hull freezes the frame for an instant and flashes an ink frame',
-		issue: 263
 	})
 ];
 

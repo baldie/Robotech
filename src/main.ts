@@ -35,14 +35,11 @@ import type { ArrivalCity } from './render/arrival';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { createShieldBubble } from './render/shield';
-import { createStraySalvo } from './render/battle/stray';
-import { generateStray, pickStray, strayDue } from './core/stray/salvo';
 import { defaultShieldTuning, pickShield } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
 import { intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
-import { pickScent } from './core/guide/lead';
 import { clearTrail, createTrail, dropCrumb } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
 import type { Path } from './core/mission/path';
@@ -82,10 +79,10 @@ import {
 } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
-import { defaultBattloidTuning, pickBattloid, pickGuardian } from './core/guardian/mode';
+import { pickGuardian } from './core/guardian/mode';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
-import { GAME_VARIANT, pickHeroLite, transformVariant } from './render/gameAssets';
+import { GAME_VARIANT, transformVariant } from './render/gameAssets';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
 import {
@@ -93,7 +90,6 @@ import {
 	defaultHitStopTuning,
 	hitStopFlash,
 	hitStopFrozen,
-	pickHitStop,
 	startHitStop,
 	tickHitStop
 } from './core/feel/hitstop';
@@ -145,24 +141,16 @@ const prefOverrides = urlOverrides(search);
 const prefDefaults = { tilt: isPhone() };
 const startPrefs = effectivePrefs(savedPrefs, prefOverrides, prefDefaults);
 const biome = pickBiome(search);
-// The scent into the city (#226; its Experimental switch, or ?scent=on): the
-// intruder comes through the ceiling ahead of the arrival and leads it on.
-const scent = pickScent(search);
 // Guardian (#218, #251), city only and always there: one press (E, the pad's Y, the Transform
 // button) turns the fighter into Guardian and back. ?guardian=off is a debug kill switch.
 // A page that opens in the city has it from boot; a run that arrives there
 // fetches it on the way in (#302, guardianLoad below).
-// Battloid (#219; its Experimental switch, or ?battloid=on): wherever Guardian
-// runs, the transform gets a hold (#315): tap E (the pad's Y, the Transform
-// button) for Guardian, hold it for the full robot. It rides on Guardian's tuning, so it follows
-// Guardian wherever Guardian is picked, after an arrival too. Off by default.
-const battloidOn = pickBattloid(search);
-const withBattloid = (tuning: ReturnType<typeof pickGuardian>) =>
-	tuning && battloidOn ? { ...tuning, battloid: { ...defaultBattloidTuning } } : tuning;
-let guardianTuning = withBattloid(pickGuardian(search, biome));
-// The hero's lite transformable form (#258): a low-power device's, or anyone's
-// with its Experimental switch (?herolite=on).
-const heroLite = pickHeroLite(search, isLowPower());
+// Battloid (#219, standard since David's call of 2026-12-09) rides on Guardian's
+// tuning: tap E (the pad's Y, the Transform button) for Guardian, hold it for
+// the full robot (#315), wherever Guardian is, after an arrival too.
+let guardianTuning = pickGuardian(search, biome);
+// The hero's lite transformable form (#258): a low-power device's.
+const heroLite = isLowPower();
 // Guardian's movement, camera and transform are their own chunks, fetched
 // only for the city, like the city's.
 // On foot (#222) comes with them: the pilot gets out of Guardian or Battloid.
@@ -176,8 +164,6 @@ const importGuardianCode = () =>
 let guardianCode = guardianTuning ? await importGuardianCode() : null;
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
-	// Battloid's key waits for Guardian: the input holds it until Guardian is offered (#302).
-	battloid: battloidOn,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
@@ -235,9 +221,7 @@ const game = await createScene(engine, overlay?.progress, {
 	search,
 	// Guardian loads the hero with its transformation kept (tools/assets, #218);
 	// Battloid, with the whole of it (#219); a low-power device, their lite forms (#258).
-	craftVariant: guardianTuning
-		? transformVariant(!!guardianTuning.battloid, heroLite)
-		: GAME_VARIANT,
+	craftVariant: guardianTuning ? transformVariant(heroLite) : GAME_VARIANT,
 	transform: guardianCode?.transform.createTransformView ?? null
 }).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
 const grazeTuning = { ...defaultGrazeTuning };
@@ -281,8 +265,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		// The missiles (#221) burst on the city's boxes.
 		missiles: { boxes: city.proxies },
 		arrival: breach,
-		// The intruder leading the arrival on through the city (#226).
-		lead: scent && breach ? route : null,
+		// The intruder leading the arrival on through the city (#226), every run.
+		lead: breach ? route : null,
 		// Guardian mode (#218) stands on the city's boxes.
 		// The gun pod (#220) fires down the street seat's line.
 		guardian:
@@ -331,7 +315,7 @@ let rules: RunRules = city
 	? cityRules(city, arrivalCity?.breach ?? null, arrivalCity?.route ?? null)
 	: spaceRules;
 // Guardian for a run that arrives (#302): its code and the hero's guardian
-// variant (battloid with Battloid on, #219), fetched once as the autopilot takes the craft in (or at the
+// transformable variant (battloid, #219), fetched once as the autopilot takes the craft in (or at the
 // crossing, whichever comes first), swapped in under the arrival's black. A
 // space-only run never fetches them; a failed fetch leaves the city to the fighter.
 const guardianLoad = createGuardianLoad(
@@ -340,7 +324,7 @@ const guardianLoad = createGuardianLoad(
 				const [code, swap] = await Promise.all([
 					importGuardianCode(),
 					import('./render/transform').then(({ createTransformView }) =>
-						game.loadCraft(transformVariant(battloidOn, heroLite), createTransformView)
+						game.loadCraft(transformVariant(heroLite), createTransformView)
 					)
 				]);
 				return { code, swap };
@@ -375,10 +359,9 @@ function offerGuardian(on: boolean) {
 	if (!on) fire.show(false);
 	showBattloidButton();
 }
-/** Battloid's button (#324): on touch only, with Battloid on, wherever Guardian is; not on foot (#222). */
+/** Battloid's button (#324): on touch only, wherever Guardian is; not on foot (#222). */
 function showBattloidButton() {
-	const show =
-		guardianOffered && battloidOn && (isPhone() || input.device === 'touch') && !pilotOut;
+	const show = guardianOffered && (isPhone() || input.device === 'touch') && !pilotOut;
 	if (battloidButton.hidden === show) battloidButton.hidden = !show;
 }
 // The arrival's city (#215): its code is fetched as the craft crosses the
@@ -401,7 +384,7 @@ const arrivalFlow = createArrivalFlow({
 		if (built.guardian && !guardianCode) {
 			built.guardian.swap();
 			guardianCode = built.guardian.code;
-			guardianTuning = withBattloid(pickGuardian(search, 'city'));
+			guardianTuning = pickGuardian(search, 'city');
 			seat = guardianCode.view.pickSeat(search);
 		}
 		rules = cityRules(built.city.city, built.city.breach, built.city.route);
@@ -450,15 +433,9 @@ const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies,
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(search, prefersReducedMotion());
-// The stray salvo (#262): space only, off unless its Experimental switch is on.
-const stray =
-	pickStray(search) && biome !== 'city'
-		? createStraySalvo(game.scene, { lowPower: isLowPower() })
-		: null;
-let strayShots = 0;
-// The intruder's wake through the city (#226): one ribbon, built only with its switch.
-const leadTrail = scent ? createTrail() : null;
-const trailView = leadTrail ? createTrailView(game.scene, leadTrail) : null;
+// The intruder's wake through the city (#226): one ribbon.
+const leadTrail = createTrail();
+const trailView = createTrailView(game.scene, leadTrail);
 const frame = createReadySignal(window);
 let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
@@ -478,9 +455,9 @@ const lockReticle = createLockReticle(document.body);
  */
 let contact = false;
 const ending = createEnding(document.body);
-// Hit-stop and the ink impact frame (#263; its Experimental switch, or
-// ?impact=on): a hard shield hit freezes everything for an instant. Off by default.
-const impactFrame = pickHitStop(search) ? createImpactFrame(document.body) : null;
+// Hit-stop and the ink impact frame (#263, standard since David's call of
+// 2026-12-09): a hard shield hit freezes everything for an instant.
+const impactFrame = createImpactFrame(document.body);
 let hitStop = createHitStop();
 const padReplay = createPadReplay();
 /**
@@ -517,7 +494,6 @@ function reset() {
 	input.reset();
 	graze.reset();
 	shield?.reset();
-	stray?.reset();
 	shieldSound.stop();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
 	soundtrack.restart();
@@ -560,7 +536,6 @@ const menu = createSettingsMenu({
 	touch: () => isPhone() || input.device === 'touch',
 	tiltUnavailable: () => input.tiltUnavailable,
 	guardian: () => !!rules.guardian,
-	battloid: battloidOn,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	experiments: {
 		registry: EXPERIMENTS,
@@ -610,7 +585,7 @@ function pixelAngle(): number {
 engine.runRenderLoop(() => {
 	if (document.hidden) return;
 	// A hit-stop (#263) holds everything as the paused menu does, for an instant.
-	if (impactFrame) hitStop = tickHitStop(hitStop, engine.getDeltaTime());
+	hitStop = tickHitStop(hitStop, engine.getDeltaTime());
 	const frozen = hitStopFrozen(hitStop);
 	// Paused: the scene still draws, frozen, behind the menu.
 	const dt = frameDelta(engine.getDeltaTime(), { paused: paused || frozen, discard: discardDelta });
@@ -637,21 +612,6 @@ engine.runRenderLoop(() => {
 		// (#182); the HUD powers up on its own, with no words (#187).
 		if (controlHandedOver(run, step.run)) {
 			input.recentre();
-		}
-		// A stray Zentraedi salvo (#262; its Experimental switch) crosses the nose
-		// once a run, before the intruder's contact beat.
-		if (stray && !step.run.arrival && strayDue(run.mission, step.run.mission)) {
-			const { position, orientation, speed } = step.run.craft;
-			stray.fire(
-				generateStray(++strayShots, {
-					speed,
-					lowPower: isLowPower(),
-					reducedMotion: prefersReducedMotion()
-				}),
-				position,
-				orientation
-			);
-			engineSound.salvo();
 		}
 		run = step.run;
 		// The gun pod (#220): the rounds go out from the muzzle, each one kicks
@@ -711,17 +671,12 @@ engine.runRenderLoop(() => {
 			}
 			// A hard hit stops the world here (#263): the rest of this frame's
 			// steps are dropped, not caught up.
-			if (impactFrame) {
-				const before = hitStop;
-				hitStop = startHitStop(hitStop, step.hit, defaultHitStopTuning, prefersReducedMotion());
-				if (hitStop !== before) break;
-			}
+			const before = hitStop;
+			hitStop = startHitStop(hitStop, step.hit, defaultHitStopTuning, prefersReducedMotion());
+			if (hitStop !== before) break;
 		}
-		// The kill is a hard hit too (#220 on #263): the ink frame, when it is on.
-		if (
-			impactFrame &&
-			(step.gun?.events.includes('killed') || step.missiles?.events.includes('killed'))
-		) {
+		// The kill is a hard hit too (#220 on #263): the ink frame.
+		if (step.gun?.events.includes('killed') || step.missiles?.events.includes('killed')) {
 			const before = hitStop;
 			hitStop = startHitStop(
 				hitStop,
@@ -733,7 +688,7 @@ engine.runRenderLoop(() => {
 		}
 	}
 	const impact = hitStopFlash(hitStop);
-	impactFrame?.show(impact);
+	impactFrame.show(impact);
 	// The arrival's city (#215): fetched as the craft crosses, built under the
 	// black, then entered; a failure offers the replay (core/arrival/flow).
 	const handoff = arrivalFlow.frame(run, paused);
@@ -745,7 +700,6 @@ engine.runRenderLoop(() => {
 	// The impact frame inks the fighter; the bubble's flare would swallow it whole.
 	if (impact) shield?.reset();
 	else shield?.frame(pose.position, run.shield, run.clock);
-	stray?.frame(dt);
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(dt, camera === null);
 	camera =
@@ -812,11 +766,9 @@ engine.runRenderLoop(() => {
 	};
 	if (lead) game.mission.lead(lead.before, lead.position, lead.orientation, alpha, lead.moving);
 	else game.mission.update(run.missionBefore, run.mission, alpha);
-	if (leadTrail && trailView) {
-		if (leadAt) dropCrumb(leadTrail, leadAt.x, leadAt.y, leadAt.z, run.clock);
-		else clearTrail(leadTrail);
-		trailView.frame(leadAt, camera.eye, run.clock);
-	}
+	if (leadAt) dropCrumb(leadTrail, leadAt.x, leadAt.y, leadAt.z, run.clock);
+	else clearTrail(leadTrail);
+	trailView.frame(leadAt, camera.eye, run.clock);
 	// What the tactical intruder is doing, for a headless check or a bug report.
 	if (rules.intruderAi) {
 		const brain = run.mission.tactics?.brain;
@@ -915,7 +867,6 @@ engine.runRenderLoop(() => {
 		tiltUnavailable: input.tiltUnavailable,
 		reticle: input.reticle,
 		guardian: !!rules.guardian,
-		battloid: !!rules.guardian?.tuning.battloid,
 		foot: !!run.foot
 	});
 	// The raw delta, not the game's: a paused menu still draws frames (#167).
