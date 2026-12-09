@@ -351,9 +351,10 @@ export const HEADHOUSE = 3.3;
 export const HEADHOUSE_DOOR = { width: 1.2, height: 2.2 } as const;
 /**
  * Only roofs this high (m over the building's own ground) are worth the climb:
- * six storeys and up look out over the street's roofs; lower ones look at walls.
+ * seven storeys and up look out over the street's roofs; lower ones look at walls. 28 m also
+ * keeps the heaviest city under its budget with #419's cornices (render/city/build.test).
  */
-export const ROOF_ACCESS_FROM = 24;
+export const ROOF_ACCESS_FROM = 28;
 /** Clear roof kept in front of the headhouse door. */
 const APRON = 2.6;
 

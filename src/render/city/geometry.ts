@@ -237,6 +237,49 @@ export class Geo {
 		this.tri(start, start + 2, start + 3);
 	}
 
+	/**
+	 * A flat roof x0..x1 by z0..z1 at height y with a rectangular hole in it
+	 * (#409, the headhouse's stair): eight triangles from the outer corners to the
+	 * hole's, every one a piece of the whole roof for the ink. No vertex lies on
+	 * another's edge, so there is no T-junction (#408).
+	 */
+	roofRing(
+		x0: number,
+		x1: number,
+		z0: number,
+		z1: number,
+		y: number,
+		hole: PlanRect,
+		style: FaceStyle
+	) {
+		const w = x1 - x0,
+			h = z1 - z0;
+		const up = this.turn([0, 1, 0]);
+		const s = this.vertexCount;
+		const corners: [number, number][] = [
+			[x0, z0],
+			[x1, z0],
+			[x1, z1],
+			[x0, z1],
+			[hole.x0, hole.z0],
+			[hole.x1, hole.z0],
+			[hole.x1, hole.z1],
+			[hole.x0, hole.z1]
+		];
+		for (const [x, z] of corners) {
+			const p = this.toWorld([x, y, z]);
+			this.push(p, up, style, [x - x0, z - z0], w, h, p[1]);
+		}
+		for (let k = 0; k < 4; k++) {
+			const o0 = s + k,
+				o1 = s + ((k + 1) % 4),
+				i0 = s + 4 + k,
+				i1 = s + 4 + ((k + 1) % 4);
+			this.tri(o0, o1, i1);
+			this.tri(o0, i1, i0);
+		}
+	}
+
 	/** A box, x/y/z ranges in local space. Side walls run u around, v up from y0. */
 	box(
 		x0: number,

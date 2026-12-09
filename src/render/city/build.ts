@@ -52,6 +52,11 @@ export interface BuildOptions {
 	readonly lowPower: boolean;
 	/** The buildings' colours, '#rrggbb', indexed like core's PALETTE. */
 	readonly palette?: readonly string[];
+	/**
+	 * The #419 trim: a cornice capping every box part's top (Options >
+	 * Experimental > Building facades). Default on.
+	 */
+	readonly trim?: boolean;
 }
 
 export const TILES_X = 4;
@@ -122,6 +127,7 @@ export const AWNING_COLOURS: readonly RGB[] = [
 ].map(rgb);
 
 let palette: RGB[] = PALETTE.map(rgb);
+let trim = true;
 const face = (color: RGB, pattern: Pattern, extra: Partial<FaceStyle> = {}): FaceStyle => ({
 	color,
 	pattern,
@@ -142,9 +148,10 @@ function tileOf(x: number, z: number): number {
 
 export function buildCity(
 	layout: CityLayout,
-	{ lowPower, palette: colours = PALETTE }: BuildOptions
+	{ lowPower, palette: colours = PALETTE, trim: trimmed = true }: BuildOptions
 ): CityGeometry {
 	palette = colours.map(rgb);
+	trim = trimmed;
 	const tiles = Array.from({ length: TILES_X * TILES_Z }, () => new Geo());
 	const tile = (x: number, z: number) => tiles[tileOf(x, z)]!;
 	const hold = new Geo();
@@ -377,11 +384,12 @@ function building(g: Geo, b: Building, index: number, hole: Rect | null) {
 		} else {
 			const open = top ? hole : null;
 			g.box(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, walls, roof, {
-				top: !open,
+				top: !open && !capped(p),
 				bottom: under !== null,
 				...(under ? { under } : {})
 			});
-			if (open) roofAround(g, p, open, roof);
+			if (capped(p)) cornice(g, p, seed, roof, open);
+			else if (open) roofAround(g, p, p.y1, open, roof);
 		}
 	});
 	if (b.parapet) {
@@ -399,35 +407,31 @@ function building(g: Geo, b: Building, index: number, hole: Rect | null) {
 }
 
 /**
- * A box part's roof round the headhouse's footprint (#409): the eight cells of
- * the grid the hole's lines cut it into, each a piece of the one roof for the
- * ink and the pattern, so it reads as the roof it was, and no corner of one
- * cell lies part way along another's edge.
+ * A box part's roof round the headhouse's footprint (#409): the one roof with
+ * the stair core's footprint left open, eight triangles (`Geo.roofRing`).
  */
-function roofAround(g: Geo, p: Part, hole: Rect, style: FaceStyle) {
-	const xs = [p.x0, hole.x0, hole.x1, p.x1];
-	const zs = [p.z0, hole.z0, hole.z1, p.z1];
-	const size: [number, number] = [p.x1 - p.x0, p.z1 - p.z0];
-	for (let i = 0; i < 3; i++)
-		for (let j = 0; j < 3; j++) {
-			if (i === 1 && j === 1) continue;
-			const [a0, a1, c0, c1] = [xs[i]!, xs[i + 1]!, zs[j]!, zs[j + 1]!];
-			if (a1 - a0 < 1e-6 || c1 - c0 < 1e-6) continue;
-			g.quad(
-				[a0, p.y1, c0],
-				[a1, p.y1, c0],
-				[a1, p.y1, c1],
-				[a0, p.y1, c1],
-				style,
-				[
-					[a0 - p.x0, c0 - p.z0],
-					[a1 - p.x0, c0 - p.z0],
-					[a1 - p.x0, c1 - p.z0],
-					[a0 - p.x0, c1 - p.z0]
-				],
-				size
-			);
-		}
+function roofAround(g: Geo, p: Rect, y: number, hole: Rect, style: FaceStyle) {
+	g.roofRing(p.x0, p.x1, p.z0, p.z1, y, hole, style);
+}
+
+/**
+ * The cornice (#419): a slab standing proud of the wall round a box part's
+ * top, the stills' heavy capping line. Its top is the part's roof, carried out
+ * over the slab, so it costs only its four sides: 8 triangles. Its top is the
+ * roof's, so it stands under the last storey's glass (facade.ts keeps the top
+ * 0.6 m clear).
+ */
+export const CORNICE = { out: 0.55, depth: 0.95, min: 6 } as const;
+
+const capped = (p: Part) => trim && p.shape === 'box' && p.y1 - p.y0 >= CORNICE.min;
+
+function cornice(g: Geo, p: Part, seed: number, roof: FaceStyle, hole: Rect | null = null) {
+	const cap = face(scaleRGB(palette[p.color]!, 0.84), P.plain, { seed });
+	const e = CORNICE.out;
+	const r = { x0: p.x0 - e, x1: p.x1 + e, z0: p.z0 - e, z1: p.z1 + e };
+	// Under a headhouse (#409) the carried-out roof leaves the stair core's footprint open.
+	g.box(r.x0, r.x1, p.y1 - CORNICE.depth, p.y1, r.z0, r.z1, cap, roof, { top: !hole });
+	if (hole) roofAround(g, r, p.y1, hole, roof);
 }
 
 /** The "H" inside a helipad's ring, painted on the roof. */

@@ -209,9 +209,9 @@ describe('the falling glass and the glitter', () => {
 
 describe('the cost', () => {
 	it('fits the worst case under the city budget’s headroom on the heaviest city', () => {
-		// render/city/build.test: the heaviest of seeds 0-39 is 430,727 (desktop) and 224,173 (low power).
-		expect(430_726 + worstTriangles(false)).toBeLessThan(450_000);
-		expect(224_173 + worstTriangles(true)).toBeLessThan(300_000);
+		// render/city/build.test: the heaviest of seeds 0-39 is 436,079 (desktop) and 231,343 (low power), with #419's cornices and #409's headhouses.
+		expect(436_079 + worstTriangles(false)).toBeLessThan(450_000);
+		expect(231_343 + worstTriangles(true)).toBeLessThan(300_000);
 		expect(worstTriangles(false)).toBe(11_912);
 		expect(worstTriangles(true)).toBe(5_256);
 	});

@@ -112,6 +112,8 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 				orientation
 			};
 	}
+	const look = lookPose(layout, at);
+	if (look) return look;
 	if (at === 'breakables') {
 		// Capture pose (#224): a street corner with cars, poles and a tree close together, from 24 m back at a Guardian's eye.
 		const spot = breakablesSpot(layout);
@@ -221,6 +223,82 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		return { position: { x: CITY.x1 - CITY.esplanade - 160, y: 40, z: boulevard.at }, orientation };
 	}
 	return { position: { x: CITY.x0 + 120, y: 230, z: boulevard.at }, orientation };
+}
+
+/** Yaw about +y (0 faces +z), then pitch (positive noses down), as a quaternion. */
+function aim(yaw: number, pitch: number): SpawnPose['orientation'] {
+	const [cy, sy, cx, sx] = [
+		Math.cos(yaw / 2),
+		Math.sin(yaw / 2),
+		Math.cos(pitch / 2),
+		Math.sin(pitch / 2)
+	];
+	return { x: cy * sx, y: cx * sy, z: -sy * sx, w: cy * cx };
+}
+
+/**
+ * Capture poses matched to the reference stills (#419), for comparing the
+ * buildings against them: `canyon` low down a plain street (city_street.jpg),
+ * `lobby` at a glass-drum corner (city_street_3.jpg), `vanish` at eye height
+ * down the longest plain street (city_street_2.jpg), `lookup` from the street
+ * up to the hold's ceiling (inside_sdf_roof_open.jpg), `aerial` down over the
+ * blocks (robotech_com_macross_city_streets.jpg). Debug only.
+ */
+function lookPose(layout: CityLayout, at: string | undefined): SpawnPose | undefined {
+	if (!at || !['canyon', 'lobby', 'vanish', 'lookup', 'aerial'].includes(at)) return undefined;
+	const plain = layout.streets.filter((s) => s.median === 0 && s.width < 30 && s.to - s.from > 300);
+	// The plain street nearest the middle of the city, and the longest one.
+	const middle = [...plain].sort((a, b) => Math.abs(a.at) - Math.abs(b.at))[0];
+	const longest = [...plain].sort((a, b) => b.to - b.from - (a.to - a.from))[0];
+	const along = (s: (typeof plain)[number], d: number, side: number, y: number, pitch: number) => {
+		const yaw = s.axis === 'x' ? Math.PI / 2 : 0;
+		const u = s.from + d;
+		const v = s.at + side;
+		return s.axis === 'x'
+			? { position: { x: u, y, z: v }, orientation: aim(yaw, pitch) }
+			: { position: { x: v, y, z: u }, orientation: aim(yaw, pitch) };
+	};
+	if (at === 'canyon' && middle) return along(middle, (middle.to - middle.from) * 0.4, 3, 9, 0.05);
+	if (at === 'vanish' && longest) return along(longest, 60, -4, 10, 0);
+	if (at === 'lookup' && middle) return along(middle, (middle.to - middle.from) * 0.5, 0, 12, -0.6);
+	if (at === 'aerial')
+		return { position: { x: -420, y: 130, z: -160 }, orientation: aim(Math.PI / 2, 0.5) };
+	if (at === 'lobby') {
+		const lobbies = layout.buildings.filter((b) => b.archetype === 'lobby');
+		const b = lobbies.sort(
+			(p, q) => Math.hypot(p.lot.x0, p.lot.z0) - Math.hypot(q.lot.x0, q.lot.z0)
+		)[0];
+		if (!b) return undefined;
+		// Down the street along one of its faces, 50 m short of the lot and turned a
+		// little toward it: the first such spot with open street all the way to the drum.
+		const { x0, x1, z0, z1 } = b.lot;
+		const open = (x: number, z: number) =>
+			!layout.buildings.some(
+				(o) =>
+					o !== b && x > o.lot.x0 - 1 && x < o.lot.x1 + 1 && z > o.lot.z0 - 1 && z < o.lot.z1 + 1
+			);
+		const r = Math.PI / 2,
+			t = 0.3;
+		const ways: [number, number, number, number, number][] = [
+			// x, z of the spot; yaw; the corner of the lot it looks to.
+			[x0 - 50, z0 - 9, r - t, x0, z0],
+			[x1 + 50, z0 - 9, -r + t, x1, z0],
+			[x0 - 9, z0 - 50, t, x0, z0],
+			[x0 - 9, z1 + 50, Math.PI - t, x0, z1],
+			[x0 - 50, z1 + 9, r + t, x0, z1],
+			[x1 + 50, z1 + 9, -r - t, x1, z1],
+			[x1 + 9, z0 - 50, -t, x1, z0],
+			[x1 + 9, z1 + 50, Math.PI + t, x1, z1]
+		];
+		const clear = ([x, z, , cx, cz]: (typeof ways)[number]) => {
+			for (let i = 0; i <= 20; i++)
+				if (!open(x + ((cx - x) * i) / 20, z + ((cz - z) * i) / 20)) return false;
+			return true;
+		};
+		const [x, z, yaw] = ways.find(clear) ?? ways[0]!;
+		return { position: { x, y: 12, z }, orientation: aim(yaw, -0.06) };
+	}
+	return undefined;
 }
 
 /**

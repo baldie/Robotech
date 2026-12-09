@@ -24,9 +24,9 @@ describe('buildCity', () => {
 		let worstFull = 0,
 			worstLite = 0;
 		// Measured over seeds 0-39 with the levels on (#297), the varied roofs (#337) and the
-		// headhouses and roof rails of #409, which only add: 29 is the heaviest full city
-		// (438,459) and the heaviest low-power one (229,449); 11 is the next heaviest of both
-		// (437,429 and 228,461), 27 the third low-power (228,386).
+		// cornices (#419, 8 triangles a box part) and the headhouses and roof rails of #409,
+		// which only add: 29 is the heaviest city on both (436,079 full, 231,343 low power);
+		// 11 the next (434,259 and 230,069), then 2 full (429,309) and 27 low power (229,538).
 		// Re-measure if a round adds geometry.
 		for (const seed of [29, 27, 11]) {
 			const l = macrossCity(seed);
@@ -133,5 +133,16 @@ describe('undersides (#401)', () => {
 				});
 		}
 		expect(found).toBeGreaterThan(0);
+	});
+});
+
+describe('cornices (#419)', () => {
+	it('caps every box part of 6 m or more with 8 triangles, and none with the trim off', () => {
+		const plain = buildCity(layout, { lowPower: false, trim: false });
+		const boxes = layout.buildings
+			.flatMap((b) => b.parts)
+			.filter((p) => p.shape === 'box' && p.y1 - p.y0 >= 6).length;
+		expect(boxes).toBeGreaterThan(100);
+		expect(total(full) - total(plain)).toBe(8 * boxes);
 	});
 });
