@@ -19,7 +19,7 @@ export type Biome = 'space' | 'city';
 
 export function pickBiome(search: string): Biome {
 	const value = new URLSearchParams(search).get('biome')?.trim().toLowerCase();
-	return value === 'city' || wantsInterior(search) ? 'city' : 'space';
+	return value === 'city' || wantsInterior(search) || wantsChase(search) ? 'city' : 'space';
 }
 
 /**
@@ -41,6 +41,15 @@ export function pickCitySeed(search: string, fallback: () => number): number {
 export function wantsInterior(search: string): boolean {
 	const params = new URLSearchParams(search);
 	return !!params.get('interior')?.trim() || params.get('at')?.trim().toLowerCase() === 'inside';
+}
+
+/**
+ * Does the URL ask to open in the city with the chase already running (#392)?
+ * `?at=chase`: the arrival's end state, the intruder ahead. Options > Start in
+ * > City chase is the way in for players; this is its debug word.
+ */
+export function wantsChase(search: string): boolean {
+	return new URLSearchParams(search).get('at')?.trim().toLowerCase() === 'chase';
 }
 
 /**

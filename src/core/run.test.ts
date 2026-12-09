@@ -281,6 +281,17 @@ describe('hull collision', () => {
 		expect(used).toEqual(['open']);
 	});
 
+	it('opens the notch the step the breach is torn open, before the intruder is in (#390)', () => {
+		const { used, r } = recording();
+		const { input } = player();
+		const chase = { ...createMission(), opened: false };
+		stepRun({ ...createRun(r, 'title'), mission: chase }, input, r);
+		expect(used).toEqual(['sealed']);
+		used.length = 0;
+		stepRun({ ...createRun(r, 'title'), mission: { ...chase, opened: true } }, input, r);
+		expect(used).toEqual(['open']);
+	});
+
 	it('hands back the contact a step made, for the shake and sparks', () => {
 		const contact: Contact = {
 			point: SPAWN_POSITION,
@@ -1133,6 +1144,24 @@ describe('the intruder leading the arrival in (#226)', () => {
 			expect(Math.hypot(ahead.x, ahead.y, ahead.z)).toBeLessThan(LEAD.wait + 1);
 		}
 		expect(handedOver).toBe(true);
+	});
+
+	it('opens already chasing with the test start (#392): level, the stick ours, the lead ahead', () => {
+		const r = city();
+		const run = createRun(r, 'chase', 150);
+		expect(run.arrival!.phase).toBe('flight');
+		expect(run.lead).not.toBeNull();
+		const ahead = sub(run.lead!.position, run.craft.position);
+		const nose = rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
+		expect(dot(ahead, nose)).toBeGreaterThan(0);
+		expect(Math.hypot(ahead.x, ahead.y, ahead.z)).toBeLessThan(LEAD.wait);
+		const start = run.lead!.travelled;
+		let later = run;
+		for (let i = 0; i < 60 * 3; i++) later = stepRun(later, pilot, r).run;
+		expect(later.lead!.travelled).toBeGreaterThan(start);
+		expect(later.arrival!.phase).toBe('flight');
+		// Without the city's breach there is nothing to start from: the plain run.
+		expect(createRun(city({ arrival: null }), 'chase', 150).lead).toBeNull();
 	});
 
 	it('has no intruder in the city without a lead, nor in space', () => {
