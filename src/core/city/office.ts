@@ -26,6 +26,7 @@
 // per floor, cut to the storey (tools/assets/kits.ts OFFICE_WALL_HEIGHT).
 import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
+import { MAX_BOX_SPOTS } from './furnish';
 import { itemSize, itemTriangles, type ItemRef } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
 import { SKIN, type Floor, type Interior, type Partition, type Plan, type XZ } from './interior';
@@ -64,7 +65,7 @@ const SPINE_TO = 2.4;
  */
 export const FLOOR_TRIANGLES = 70_000;
 /** The share of it the walls' furniture and cladding may take: the sections get the rest. */
-const WALL_TRIANGLES = 32_000;
+const WALL_TRIANGLES = 20_000;
 /** Gap between a back and its wall. */
 const BACK_GAP = 0.03;
 /** A cladding panel's thickness (the pack's, cut to the storey). */
@@ -79,7 +80,7 @@ const PANEL_WIDTH = { 1: 0.55, 2: 1.099, 4: 2.198 } as const;
 const USES: Readonly<Record<Plan, Readonly<Partial<Record<RoomUse, number>>>>> = {
 	lobby: { lobby: 1 },
 	shops: { storage: 3, cleared: 2, desks: 1, break: 1 },
-	open: { desks: 6, meeting: 1, break: 1, cleared: 1 },
+	open: { desks: 12, meeting: 1, break: 1 },
 	corridor: { private: 4, meeting: 2, desks: 1, storage: 2, break: 1, cleared: 2 },
 	offices: { private: 3, desks: 3, meeting: 2, storage: 1, break: 1, cleared: 1 },
 	hall: { meeting: 3, desks: 2, break: 1, storage: 1, cleared: 2 }
@@ -183,13 +184,15 @@ export type Group = TemplateName | 'cartons' | 'reception' | 'litter';
 const FREE_MENU: Readonly<Record<RoomUse, readonly (readonly [Group, number])[]>> = {
 	// Desk banks in rows: four booths, four corner desks, two rows, pairs, a single.
 	desks: [
-		['desk_01', 3],
-		['desk_02', 3],
-		['desk_05', 3],
+		['desk_01', 1],
+		['desk_02', 1],
+		['desk_05', 1],
 		['desk_03', 2],
-		['desk_06', 2],
-		['desk_07', 2],
-		['desk_04', 1],
+		['desk_06', 3],
+		['desk_07', 3],
+		['desk_04', 3],
+		['table_03', 1],
+		['table_04', 0.5],
 		['litter', 1]
 	],
 	private: [
@@ -237,7 +240,6 @@ const OFFICE_MIX: readonly (readonly [Group, number])[] = [
 	['desk_05', 2],
 	['desk_07', 2],
 	['table_03', 2],
-	['cartons', 2],
 	['desk_04', 2],
 	['litter', 1]
 ];
@@ -246,13 +248,13 @@ const OPEN_FLOOR = 0.3;
 
 /** The share of a room's sections filled, by use: a cleared room keeps most of its floor bare. */
 const FREE_CHANCE: Readonly<Record<RoomUse, number>> = {
-	desks: 0.85,
-	private: 0.9,
-	meeting: 0.8,
-	break: 0.6,
-	storage: 0.5,
-	cleared: 0.3,
-	lobby: 0.6
+	desks: 0.97,
+	private: 0.95,
+	meeting: 0.95,
+	break: 0.9,
+	storage: 0.8,
+	cleared: 0.55,
+	lobby: 0.9
 };
 
 // ---------------------------------------------------------------- geometry
@@ -479,7 +481,8 @@ export function siteOf(inside: Interior, floor: Floor): FloorSite {
 				hi = Math.max(...cs.map((p) => dot(p, out)));
 			if (lo < spineFront && hi > spineBack) return false;
 			for (const col of floor.columns)
-				if (overlaps({ c: col, u: [1, 0], hw: 0.3, hd: 0.3 }, f, 0.15 + gap)) return false;
+				if (overlaps({ c: col, u: [1, 0], hw: 0.3, hd: 0.3 }, f, 0.15 + Math.min(gap, 0.25)))
+					return false;
 			for (const d of discs) {
 				const p = sub(d.c, f.c);
 				const n: XZ = [-f.u[1], f.u[0]];
@@ -572,23 +575,23 @@ function build(group: Group, rnd: Rnd): Built {
 	const parts: Part[] = [];
 	switch (group) {
 		case 'cartons': {
-			// Packed and never taken: a stack or two.
-			const n = 2 + Math.floor(rnd() * 4);
-			for (let i = 0; i < n; i++) {
-				const big = rnd() < 0.6;
-				const x = jitter(rnd, 0.7),
-					z = jitter(rnd, 0.5);
-				parts.push({ item: big ? O('carton') : O('carton-small'), x, z, yaw: jitter(rnd, 0.6) });
-				if (big && rnd() < 0.4)
-					parts.push({
-						item: O('carton-small'),
-						x,
-						z,
-						y: itemSize(O('carton'))[1],
-						yaw: jitter(rnd, 1)
-					});
-			}
-			return { parts, x0: -1.2, x1: 1.2, z0: -1.0, z1: 1.0 };
+			// Packed and never taken: one spot, a carton and now and then another on top.
+			const big = rnd() < 0.7;
+			parts.push({
+				item: big ? O('carton') : O('carton-small'),
+				x: 0,
+				z: 0,
+				yaw: jitter(rnd, 0.6)
+			});
+			if (big && rnd() < 0.4)
+				parts.push({
+					item: O('carton-small'),
+					x: 0,
+					z: 0,
+					y: itemSize(O('carton'))[1],
+					yaw: jitter(rnd, 1)
+				});
+			return { parts, x0: -0.8, x1: 0.8, z0: -0.7, z1: 0.7 };
 		}
 		case 'reception': {
 			// The pack's information desk: its low working side on +z, the counter
@@ -703,6 +706,7 @@ export function planOfficeFloor(
 		return use;
 	};
 	let triangles = 0;
+	let boxSpots = 0;
 	const placeWorld = (item: ItemRef, c: XZ, yaw: number, dy = 0, scale = 1) => {
 		out.push({ item, x: c[0], y: y + dy, z: c[1], yaw, scale, prop: -1 });
 		triangles += itemTriangles(item);
@@ -769,6 +773,8 @@ export function planOfficeFloor(
 					stamps.push({ group, f, room: site.roomOf(f.c), wall: true });
 					continue;
 				}
+				// Boxes are rationed (David, #354): a floor holds MAX_BOX_SPOTS of them.
+				if (choice === 'carton' && boxSpots >= MAX_BOX_SPOTS) continue;
 				const item = wallItem(rnd, choice as WallPiece);
 				if (!item) continue;
 				if (triangles + itemTriangles(item) > WALL_TRIANGLES) continue;
@@ -795,6 +801,7 @@ export function planOfficeFloor(
 				}
 				placeWorld(item, c, yaw);
 				taken.push(f);
+				if (choice === 'carton') boxSpots++;
 				// A drink, a cup or a coffee machine on what has a top.
 				if (item === O('cabinet-mid') && rnd() < 0.7) {
 					placeWorld(pick(rnd, [O('coffee'), O('microwave'), O('takeaway')]), c, yaw, ih);
@@ -835,20 +842,24 @@ export function planOfficeFloor(
 	// Where else in the cell a group that does not fit its middle is tried, along and across.
 	const SHIFTS: readonly (readonly [number, number])[] = [
 		[0, 0],
-		[1, 0],
-		[-1, 0],
-		[0, 1],
-		[0, -1],
-		[1.6, 1],
-		[-1.6, -1]
+		...[0.9, 1.8, 2.7].flatMap((r) =>
+			Array.from(
+				{ length: 8 },
+				(_, i) =>
+					[
+						Math.round(Math.cos((i * Math.PI) / 4) * r * 10) / 10,
+						Math.round(Math.sin((i * Math.PI) / 4) * r * 10) / 10
+					] as const
+			)
+		)
 	];
-	for (let b = b0 + 1.9 + rnd() * 0.8; b < b1 - 1; b += SECTION_B)
-		for (let a = a0 + 1.9 + rnd() * 0.8; a < a1 - 1; a += SECTION_A) {
+	for (let b = b0 + 2.6 + rnd() * 0.8; b < b1 - 2.4; b += SECTION_B)
+		for (let a = a0 + 2.6 + rnd() * 0.8; a < a1 - 2.4; a += SECTION_A) {
 			const cell: XZ = [site.along[0] * a + site.out[0] * b, site.along[1] * a + site.out[1] * b];
 			const use = useOf(cell);
 			if (rnd() > FREE_CHANCE[use]) continue;
 			const room = site.roomOf(cell);
-			for (let attempt = 0; attempt < 2; attempt++) {
+			for (let attempt = 0; attempt < 3; attempt++) {
 				let group = weighted(rnd, FREE_MENU[use]);
 				// A big break room or hall: a lounge or two, then desks, tables and bare floor.
 				if (LOUNGES.has(group) && (grouped.get(room) ?? 0) >= GROUP_CAP) {
@@ -857,6 +868,8 @@ export function planOfficeFloor(
 				}
 				// One front desk to a lobby.
 				if (group === 'reception' && reception) group = 'sofa_01';
+				// Boxes are rationed: past the floor's spots a carton section becomes litter.
+				if (group === 'cartons' && boxSpots >= MAX_BOX_SPOTS) group = weighted(rnd, OFFICE_MIX);
 				if (LOUNGES.has(group) && (grouped.get(room) ?? 0) >= GROUP_CAP) continue;
 				const built = build(group, rnd);
 				// Desks and tables square to the building and facing the aisle (the front
@@ -873,14 +886,17 @@ export function planOfficeFloor(
 						cell[0] + site.along[0] * sa + site.out[0] * sb,
 						cell[1] + site.along[1] * sa + site.out[1] * sb
 					];
+					const at = site.roomOf(c);
+					if (LOUNGES.has(group) && (grouped.get(at) ?? 0) >= GROUP_CAP) continue;
 					const { o, f } = originFor(built, c, yaw);
 					if (!site.fits(f, null, WALL_GAP)) continue;
 					if (taken.some((t) => overlaps(t, f, AISLE))) continue;
 					taken.push(f);
 					if (group === 'reception') reception = true;
-					if (LOUNGES.has(group)) grouped.set(room, (grouped.get(room) ?? 0) + 1);
+					if (group === 'cartons') boxSpots++;
+					if (LOUNGES.has(group)) grouped.set(at, (grouped.get(at) ?? 0) + 1);
 					stampAt(built, o, yaw);
-					stamps.push({ group, f, room: site.roomOf(c), wall: false });
+					stamps.push({ group, f, room: at, wall: false });
 					done = true;
 					break;
 				}

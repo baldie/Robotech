@@ -13,6 +13,7 @@ import {
 	planOfficeFloor,
 	siteOf
 } from './office';
+import { MAX_BOX_SPOTS } from './furnish';
 import { OFFICE_GROUPS } from './officeGroups';
 import type { Placement } from './dressing';
 
@@ -279,11 +280,14 @@ describe('office interiors (#317)', () => {
 		for (const item of ['desk', 'chair', 'table-square', 'pedestal-drawer', 'paper', 'cup'])
 			expect(has(item), item).toBe(true);
 		expect(has('table-long') || has('table-high') || has('rug') || has('rug-wide')).toBe(true);
-		// Some floors bare in places: not every floor at its budget.
-		const loads = inside.floors.map((_, k) =>
-			furnishOfficeFloor(inside, k).reduce((n, p) => n + itemTriangles(p.item), 0)
-		);
-		expect(Math.min(...loads)).toBeLessThan(Math.max(...loads) * 0.8);
+		// Most sections are filled (#356), but not every floor is at its budget.
+		const loads = SAMPLE.flatMap((id) => {
+			const b = interiors.interiorFor(id);
+			return b.floors.map((_, k) =>
+				furnishOfficeFloor(b, k).reduce((n, p) => n + itemTriangles(p.item), 0)
+			);
+		});
+		expect(Math.min(...loads)).toBeLessThan(FLOOR_TRIANGLES * 0.8);
 	});
 
 	it('hold each floor under its triangle budget', () => {
@@ -354,5 +358,19 @@ describe('office interiors (#317)', () => {
 		}
 		expect(tight).toEqual([]);
 		expect(stuck).toEqual([]);
+	});
+
+	it('leaves no floor a stockroom: at most MAX_BOX_SPOTS boxes, each maybe with one on top (#354)', () => {
+		const crowded: string[] = [];
+		for (const id of SAMPLE) {
+			const inside = interiors.interiorFor(id);
+			inside.floors.forEach((_, k) => {
+				const n = furnishOfficeFloor(inside, k).filter(
+					(p) => p.item === 'office/carton' || p.item === 'office/carton-small'
+				).length;
+				if (n > MAX_BOX_SPOTS * 2) crowded.push(`${id}/${k}: ${n}`);
+			});
+		}
+		expect(crowded).toEqual([]);
 	});
 });
