@@ -707,6 +707,11 @@ engine.runRenderLoop(() => {
 	input.setArmed(armed);
 	if (fireButton.hidden === armed) fireButton.hidden = !armed;
 	engineSound.film.gun(armed && input.firing);
+	// Rounds fired, and the intruder's hits left, for a headless check or a bug report.
+	if (run.gun) {
+		const said = `${run.gun.fired}:${run.lead ? run.lead.health.left : '-'}`;
+		if (document.body.dataset['gun'] !== said) document.body.dataset['gun'] = said;
+	}
 	// Banking and turning whoosh (#228): the held roll or yaw is the turn rate (core/flight/arcade).
 	engineSound.bank(turnRate(run.roll, run.yaw), dt);
 	// Heard from the camera, where the player's eye is (#145).

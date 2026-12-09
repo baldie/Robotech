@@ -136,6 +136,8 @@ interface Tracer {
 	flight: number;
 	/** What it lands on, to pop there. */
 	lands: Shot['lands'];
+	/** Drawn at least once: a round faster than a slow frame still shows, at its end. */
+	shown: boolean;
 }
 
 interface Star {
@@ -147,6 +149,8 @@ interface Star {
 	/** Grows from a quarter to full over its life (the kill), or pops at full. */
 	grows: boolean;
 	turn: number;
+	/** Popped since the last frame: it shows on this one before it ages. */
+	fresh: boolean;
 }
 
 const vec = (): Vec3 => ({ x: 0, y: 0, z: 0 });
@@ -218,7 +222,8 @@ export function createGunView(scene: Scene): GunView {
 		to: vec(),
 		age: 0,
 		flight: 1,
-		lands: 'none'
+		lands: 'none',
+		shown: false
 	}));
 	const flashes: Star[] = Array.from({ length: STAR_SLOTS }, () => ({
 		live: false,
@@ -227,7 +232,8 @@ export function createGunView(scene: Scene): GunView {
 		life: 1,
 		radius: 1,
 		grows: false,
-		turn: 0
+		turn: 0,
+		fresh: false
 	}));
 	let nextTracer = 0;
 	let nextImpact = 0;
@@ -255,6 +261,7 @@ export function createGunView(scene: Scene): GunView {
 		star.life = life;
 		star.radius = radius;
 		star.grows = grows;
+		star.fresh = true;
 		star.turn = turns = (turns + 5) % 12;
 	}
 
@@ -403,6 +410,7 @@ export function createGunView(scene: Scene): GunView {
 				t.age = 0;
 				t.flight = Math.max(1, shot.travelMs);
 				t.lands = shot.lands;
+				t.shown = false;
 			}
 			if (muzzle) pop(MUZZLE, muzzle, GUN_LOOK.flashRadius, GUN_LOOK.flashMs, false);
 		},
@@ -413,24 +421,29 @@ export function createGunView(scene: Scene): GunView {
 			let anyDash = false;
 			for (let i = 0; i < TRACER_SLOTS; i++) {
 				const t = tracers[i]!;
+				let last = false;
 				if (t.live) {
 					t.age += dtMs;
 					if (t.age >= t.flight) {
 						t.live = false;
 						if (t.lands !== 'none') impact(t.to, t.lands === 'target');
+						// Never seen: one frame at the end of its flight, so every round shows.
+						last = !t.shown;
 					}
 				}
-				const drawn = t.live && drawDash(i, t, eye, pixel);
+				const drawn = (t.live || last) && drawDash(i, t, eye, pixel);
+				if (drawn) t.shown = true;
 				if (!drawn) collapse(dashes.positions, i * PER_DASH, PER_DASH);
 				anyDash ||= drawn;
 			}
 			let anyStar = false;
 			for (let i = 0; i < STAR_SLOTS; i++) {
 				const s = flashes[i]!;
-				if (s.live) {
+				if (s.live && !s.fresh) {
 					s.age += dtMs;
 					if (s.age >= s.life) s.live = false;
 				}
+				s.fresh = false;
 				const drawn = s.live && drawStar(i, s, eye);
 				if (!drawn) collapse(stars.positions, i * PER_STAR, PER_STAR);
 				anyStar ||= drawn;

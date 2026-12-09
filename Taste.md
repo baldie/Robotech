@@ -94,6 +94,8 @@ still get cards.
 
 ## colour-lighting
 
+- *Guess, not yet seen by David* ([#220](https://github.com/baldie/Robotech/issues/220), the gun pod). Flat cel shapes, no glow sprites: each round a long dash (16 m, never under 1.6 px wide) in the HUD's amber with a pale cream core; a jagged twelve-point star at the muzzle in orange with a pale-yellow core, shown 34 ms of every 50 so it flickers with the rate; a smaller pale-gold star where a round strikes a building or the street; a bigger red-rimmed, white-cored star on the intruder; and the kill a 26 m orange star that steps out in four sizes over 0.6 s. Opaque and depth-tested, under no haze. `GUN_LOOK` in `src/render/gun.ts`.
+
 - *Guess, not yet seen by David* ([#297](https://github.com/baldie/Robotech/issues/297), City levels). Retaining walls in a warm pale stone (`#cdc6b4`), decks' sides in the planters' cream, plated in panels; treads a pale paving; balustrades white; road bridges and ramps in road grey. The tram's beam and pylons in the highway's blue-grey concrete; the train cream with a teal band (the awnings' teal) under a strip of glass; station canopies salmon. `src/render/city/build.ts`.
 - *Guess, not yet seen by David* ([#301](https://github.com/baldie/Robotech/issues/301), the city through the breach). It was a night city (dark cladding, lit windows, warm street glow) while the Macross City you land in is daylit. Now it is that city at a distance: pastel facades from the city's own palette, glass in its glass blue, ink fading with distance, pale daylight-panel plating, and the air is `CITY_LOOK.haze`. Every colour is read from `CITY_LOOK`, not copied. `src/render/breach/paint.ts`, `src/render/breach/paint.test.ts`.
 - *Guess, not yet seen by David* ([#226](https://github.com/baldie/Robotech/issues/226), Options > Experimental > Follow the intruder in, off by default). The intruder's wake through Macross City: one additive ribbon turned to the eye, in the Queadluun-Rau's own thruster colours, pale blue at the head cooling to the edge blue, kept low (the bloom carries the glow), 0.7 m half-width spreading to 3 m as it fades over 7 s; a crumb every 12 m. `src/render/guide/trail.ts`, `src/core/guide/trail.ts`.
@@ -129,6 +131,8 @@ still get cards.
   *Rule (agent inference):* give the player separate control over music and sound, even at the cost of a second button.
 
 ## pacing
+
+- *Guess, not yet seen by David* ([#220](https://github.com/baldie/Robotech/issues/220), the gun pod, on in Guardian and Battloid). The canon 1,200 rounds a minute (Canon.md); everything else a guess: 900 m reach, rounds at 1,500 m/s (a block in a tenth of a second), a level line from the camera's eye down the street ahead, and a cone 4° either side and 40° up or down that finds the intruder ahead, since the player cannot pitch. The Queadluun-Rau is the leader tier, 60 rounds: three seconds on target. No magazine. A 0.05 m camera kick per round. `GUN` in `src/core/gun/gun.ts`, `LEAD_TIER` in `src/core/guide/lead.ts`.
 
 - **[#251](https://github.com/baldie/Robotech/issues/251) Guardian movement: A, Stomping walker, as shipped.** Matched the recommendation. No note. David played it at the city's gravity of 9.81 m/s^2, so that stands.
   *Rule (agent inference):* a heavy, footfall-driven walk over a floaty one; once a feature is played and liked, drop its Options switch and make it the default.

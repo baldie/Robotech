@@ -134,6 +134,27 @@ that makes a scene feel real or feel like toys, and all three of these are
   top of its head lasers, about 10% over canon, at the fighter's canon 14.23 m;
   the 4.0 m Battloid figure is its depth, not a height.
 
+- **The gun pod: the GU-11 (#220).** The VF-1's standard weapon is an
+  external **55 mm three-barrelled gatling gun pod, the GU-11, made by Howard,
+  with 200 rounds, fired at 1,200 rounds a minute**. In Fighter mode it is
+  mounted under the central fuselage; in Guardian and Battloid it is held in
+  the manipulator hand, or stowed on an arm hard point. In Guardian the hands
+  hold it "in all respects as a very large automatic rifle". Sources: the
+  Macross Compendium, <https://macross.anime.net/wiki/VF-1_Valkyrie>
+  ("Standard external 55 mm Howard GU-11 three-barrel gatling gun pod with 200
+  rds fired at 1200 rds per minute; mounted under central fuselage in Fighter
+  mode or in manipulator or stored on arm hard point in GERWALK and Battroid
+  modes"), and <https://en.wikipedia.org/wiki/VF-1_Valkyrie> (GU-11, 55 mm,
+  three barrels, 200 rounds; no rate). [solid for Macross; unverified against a
+  Robotech source] Both are Macross material; the airframe and its gun are the
+  same on screen in Robotech, but no Robotech technical reference was found
+  (MAHQ's pages served no VF-1 text when fetched). Neither source gives the
+  round's type or its muzzle velocity. **In this game** the gun fires at the
+  canon 1,200 a minute (`GUN` in `src/core/gun/gun.ts`); its 900 m reach, the
+  rounds' 1,500 m/s and the endless magazine are invented for play (the
+  200-round magazine is on `CutList.md`). Robotech says Guardian and Battloid,
+  never GERWALK or Battroid (Terminology).
+
 - **Female Power Armor: 16.75 m, contested.** The Macross Compendium gives
   16.75 m overall height with a bracketed alternate of 18.8 m, and the movie
   specification gives 17.1 m. Mass 32,500 kg. **No Robotech-specific figure has
