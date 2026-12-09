@@ -7,7 +7,7 @@ import { cityProxies, citySpawn, createCityGraze } from '../../core/city/biome';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
-import { pickCitySeed, pickCityShadows, wantsInterior } from '../../core/city/pick';
+import { pickCitySeed, pickCityShadows, pickFoot, wantsInterior } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
 import { shellLayout } from '../../core/city/dressing';
@@ -16,6 +16,9 @@ import { createCityProps } from './props';
 import { createShadowRig } from './shadowRig';
 import type { InteriorDebug } from './interiorDebug';
 import { CITY_LOOK } from './looks';
+import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
+import type { PilotTuning } from '../../core/onfoot/pilot';
+import { createFootStage, type FootStage } from './footStage';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -32,6 +35,15 @@ export interface CityBiome {
 	 * on demand, and a free camera in it. Null on every other visit.
 	 */
 	readonly interior: InteriorHandle | null;
+	/**
+	 * On foot (#222): what the pilot walks on and into, and what draws them
+	 * (the pilot, the inside of the building at hand, the open door). Null
+	 * unless Options > Experimental > On foot is on (`?foot=on`).
+	 */
+	readonly foot: {
+		readonly world: FootWorld;
+		stage(tuning: PilotTuning): FootStage;
+	} | null;
 }
 
 /**
@@ -67,15 +79,28 @@ export function loadCityBiome(
 	console.info(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
+	const proxies = cityProxies(layout);
 	return {
 		seed,
 		layout,
 		spawn: citySpawn(layout, search),
 		graze: createCityGraze(layout, graze),
-		proxies: cityProxies(layout),
+		proxies,
 		view,
-		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null
+		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,
+		foot: pickFoot(search) ? footKit(scene, layout, proxies, view) : null
 	};
+}
+
+/** On foot's city (#222): built once the toggle is on, never otherwise. */
+function footKit(
+	scene: Scene,
+	layout: CityLayout,
+	proxies: readonly Box[],
+	view: CityView
+): NonNullable<CityBiome['foot']> {
+	const world = createFootWorld(layout, proxies);
+	return { world, stage: (tuning) => createFootStage(scene, world, view, CITY_LOOK, tuning) };
 }
 
 function interiorHandle(scene: Scene, search: string, layout: CityLayout): InteriorHandle {

@@ -358,15 +358,15 @@
 		"id": "office",
 		"source": "assets/private/office_interiors/",
 		"private": true,
-		"sourceHash": "f6fba49b315ca345",
+		"sourceHash": "59558aa3cd6c423b",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
 		],
-		"bytes": 396270,
-		"sourceTriangles": 10293,
-		"triangles": 10637,
-		"primitives": 67,
+		"bytes": 400834,
+		"sourceTriangles": 10613,
+		"triangles": 10957,
+		"primitives": 70,
 		"items": [
 			{
 				"id": "desk",
@@ -384,6 +384,33 @@
 					1.842,
 					0.772,
 					0.891
+				]
+			},
+			{
+				"id": "desk-booth",
+				"triangles": 124,
+				"size": [
+					1.93,
+					1.125,
+					1.663
+				]
+			},
+			{
+				"id": "desk-corner",
+				"triangles": 128,
+				"size": [
+					1.726,
+					1.127,
+					1.157
+				]
+			},
+			{
+				"id": "shelf",
+				"triangles": 68,
+				"size": [
+					0.771,
+					0.275,
+					0.261
 				]
 			},
 			{

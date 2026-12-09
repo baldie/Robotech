@@ -1,0 +1,69 @@
+/**
+ * The on-screen Get out / Get in button (#222): a tap gets the pilot out of
+ * Guardian or Battloid standing still, or back in from beside it, as G and
+ * the pad's B do. Like the thumb column's other buttons (#324) it never takes
+ * focus (the game clears its input when focus leaves the canvas), brings up
+ * no callout, keeps its pointer, and lets it go when hidden.
+ *
+ * It sits one slot above the highest button showing in the column, and at
+ * its foot on foot, where the rest are gone (`--thumb-slot`).
+ */
+export interface ExitPresses {
+	pressExit(): void;
+}
+
+export type ExitOffer = 'out' | 'in' | null;
+
+const LABEL: Record<'out' | 'in', string> = { out: 'Get out', in: 'Get in' };
+/** The thumb column below it, in order (index.html). */
+const COLUMN = ['transform', 'battloid', 'fire'];
+
+export function bindExitButton(button: HTMLElement, input: ExitPresses) {
+	const cancel = (event: Event) => event.preventDefault();
+	button.addEventListener('pointerdown', (event) => {
+		event.preventDefault();
+		button.setPointerCapture?.(event.pointerId);
+		input.pressExit();
+	});
+	const release = (event: Event) => {
+		const id = (event as PointerEvent).pointerId;
+		if (id !== undefined && button.hasPointerCapture?.(id)) button.releasePointerCapture?.(id);
+	};
+	button.addEventListener('pointerup', release);
+	button.addEventListener('pointercancel', release);
+	button.addEventListener('mousedown', cancel);
+	button.addEventListener('contextmenu', cancel);
+	button.addEventListener('touchstart', cancel, { passive: false });
+	button.addEventListener('selectstart', cancel);
+	button.addEventListener('dragstart', cancel);
+	let pointer: number | null = null;
+	button.addEventListener('gotpointercapture', (event) => {
+		pointer = (event as PointerEvent).pointerId;
+	});
+	button.addEventListener('lostpointercapture', () => {
+		pointer = null;
+	});
+	let shown: ExitOffer = null;
+	let slot = -1;
+	return {
+		/** Shows it as Get out or Get in, or hides it (letting go of its pointer). */
+		show(offer: ExitOffer) {
+			if (offer !== shown) {
+				shown = offer;
+				button.hidden = !offer;
+				if (offer) button.textContent = LABEL[offer];
+				if (!offer && pointer !== null) {
+					button.releasePointerCapture?.(pointer);
+					pointer = null;
+				}
+			}
+			if (!offer) return;
+			const doc = button.ownerDocument;
+			const under = COLUMN.filter((id) => doc?.getElementById(id)?.hidden === false).length;
+			if (under !== slot) {
+				slot = under;
+				button.style?.setProperty('--thumb-slot', String(under));
+			}
+		}
+	};
+}

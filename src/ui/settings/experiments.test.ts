@@ -63,6 +63,7 @@ describe('the Experimental section as it ships (#302)', () => {
 		expect(rows.map((r) => r.label)).toEqual([
 			'Inside a building',
 			'Office interiors',
+			'On foot',
 			'City shadows'
 		]);
 		for (const row of rows) expect(row).toMatchObject({ state: 'Off', checked: false });

@@ -13,7 +13,7 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
-import { Color3, Vector3 } from '@babylonjs/core/Maths/math';
+import { Color3, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
@@ -39,6 +39,21 @@ export interface CityView {
 	readonly meshes: readonly Mesh[];
 	/** What the city costs: triangles and meshes (one draw call each when in view). */
 	readonly stats: { readonly triangles: number; readonly meshes: number };
+	/**
+	 * Opens one street door in the facades (#222) while the pilot is at it, so
+	 * the doorway shows the lobby beyond; null closes it. The cut is its own
+	 * shader variant, swapped in only then: the city draws as ever otherwise.
+	 */
+	door?(door: DoorCut | null): void;
+}
+
+/** A street door on the facade plane: its two sides, its outward normal, its heights. */
+export interface DoorCut {
+	readonly a: readonly [number, number];
+	readonly b: readonly [number, number];
+	readonly out: readonly [number, number];
+	readonly y0: number;
+	readonly y1: number;
 }
 
 export interface CityOptions {
@@ -91,7 +106,7 @@ export function cityMaterial(
 	scene: Scene,
 	name: string,
 	look: CityLook,
-	shaded = false
+	{ hole = false, shaded = false }: { hole?: boolean; shaded?: boolean } = {}
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
@@ -101,13 +116,17 @@ export function cityMaterial(
 		{ vertexSource: CITY_VERTEX, fragmentSource: cityFragment(mode) },
 		{
 			attributes: ['position', 'normal', 'color', 'uv', 'uv2', 'face'],
-			uniforms: mode === 'off' ? uniforms : [...uniforms, ...SHADOW_UNIFORMS],
+			uniforms: [
+				...(hole ? [...uniforms, 'hole', 'holeAxes'] : uniforms),
+				...(mode === 'off' ? [] : SHADOW_UNIFORMS)
+			],
 			samplers:
 				mode === 'off'
 					? ['asphalt']
 					: mode === 'contact'
 						? ['asphalt', 'contact']
-						: ['asphalt', 'contact', 'shadowMap0', 'shadowMap1']
+						: ['asphalt', 'contact', 'shadowMap0', 'shadowMap1'],
+			defines: hole ? ['#define HOLE'] : []
 		}
 	);
 	rig?.receive(m, 'city');
@@ -150,8 +169,8 @@ export function createCity(
 	{ lowPower, look }: CityOptions
 ): CityView {
 	const geometry = buildCity(layout, { lowPower, palette: look.palette });
-	const material = cityMaterial(scene, 'City', look, true);
-	const paint = cityMaterial(scene, 'City paint', look, true);
+	const material = cityMaterial(scene, 'City', look, { shaded: true });
+	const paint = cityMaterial(scene, 'City paint', look, { shaded: true });
 	// Lane paint lies on the road: pulled forward in depth instead of lifted off it.
 	paint.zOffset = -2;
 	// Daylight for the PBR fighter, which the space lights leave dark in here.
@@ -163,12 +182,17 @@ export function createCity(
 	daylight.groundColor = new Color3(0.45, 0.47, 0.5);
 	daylight.specular = Color3.Black();
 	const meshes: Mesh[] = [];
+	const tiles: Mesh[] = [];
 	geometry.tiles.forEach((tile, i) => {
 		if (!tile.indices.length) return;
 		const mesh = toMesh(tile, `City tile ${i}`, scene);
 		mesh.material = material;
 		meshes.push(mesh);
+		tiles.push(mesh);
 	});
+	// The door cut (#222): made the first time the pilot comes to a door.
+	let holed: ShaderMaterial | null = null;
+	let cut = false;
 	const hold = toMesh(geometry.hold, 'City hold', scene);
 	hold.material = material;
 	// The hold encloses the camera: never culled.
@@ -194,19 +218,46 @@ export function createCity(
 	let seconds = 0;
 	scene.onBeforeRenderObservable.add(() => {
 		seconds += Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
-		if (line) material.setFloat('tram', trainAt(line, seconds) - rest);
+		if (line) {
+			material.setFloat('tram', trainAt(line, seconds) - rest);
+			holed?.setFloat('tram', trainAt(line, seconds) - rest);
+		}
 		beacons?.setTime(seconds);
 		const camera = scene.activeCamera;
 		if (!camera) return;
 		eye.copyFrom(camera.globalPosition);
 		material.setVector3('eye', eye);
+		holed?.setVector3('eye', eye);
 		paint.setVector3('eye', eye);
 		signMaterial?.setVector3('eye', eye);
 		beacons?.setEye(eye);
 	});
 
 	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
-	return { meshes, stats: { triangles, meshes: meshes.length } };
+	return {
+		meshes,
+		stats: { triangles, meshes: meshes.length },
+		door(door) {
+			if (door) {
+				holed ??= cityMaterial(scene, 'City, a door open', look, { hole: true, shaded: true });
+				const [ax, az] = door.a,
+					[bx, bz] = door.b;
+				const w = Math.hypot(bx - ax, bz - az) || 1;
+				holed.setVector4(
+					'hole',
+					new Vector4((ax + bx) / 2, (door.y0 + door.y1) / 2, (az + bz) / 2, w / 2)
+				);
+				holed.setVector4(
+					'holeAxes',
+					new Vector4((bx - ax) / w, (bz - az) / w, (door.y1 - door.y0) / 2, 0.8)
+				);
+			}
+			const want = !!door;
+			if (want === cut) return;
+			cut = want;
+			for (const tile of tiles) tile.material = want ? holed : material;
+		}
+	};
 }
 
 function windowGlass(scene: Scene, layout: CityLayout, look: CityLook): Mesh {

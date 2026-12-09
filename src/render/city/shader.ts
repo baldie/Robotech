@@ -75,6 +75,13 @@ uniform vec3 glassTint;
 uniform vec3 curtainTint;
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
 uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}
+#ifdef HOLE
+// An open street door (#222), cut out of the facade while the pilot is at it:
+// xyz its centre, w its half width; then the unit along it (x, z), its half
+// height and half depth.
+uniform vec4 hole;
+uniform vec4 holeAxes;
+#endif
 
 // Share of [a, b) within each period covered by a pixel of footprint fw at x:
 // the exact box filter of a periodic pulse, fading to its average once a
@@ -91,6 +98,10 @@ float pulse(float x, float a, float b, float period, float fw) {
 float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
 
 void main() {
+#ifdef HOLE
+	vec3 hd = vPos - hole.xyz;
+	if (abs(dot(hd.xz, holeAxes.xy)) < hole.w && abs(hd.y) < holeAxes.z && abs(dot(hd.xz, vec2(-holeAxes.y, holeAxes.x))) < holeAxes.w) discard;
+#endif
 	vec3 n = normalize(vNormal);
 	float pattern = floor(vFace.z + 0.5);
 	float flags = floor(vFace.w + 0.5);
