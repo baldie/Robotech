@@ -10,10 +10,11 @@ const world = {
 		city.buildings.flatMap((b, i) =>
 			x >= b.lot.x0 && x <= b.lot.x1 && z >= b.lot.z0 && z <= b.lot.z1 ? [i] : []
 		),
-	interior: (id: number) => interiorFor(city, id)
+	interior: (id: number) => interiorFor(city, id),
+	layout: city
 };
-const id = city.buildings.findIndex((_, i) => pickupsFor(interiorFor(city, i)).length > 0);
-const first = pickupsFor(interiorFor(city, id))[0]!;
+const id = city.buildings.findIndex((_, i) => pickupsFor(city, interiorFor(city, i)).length > 0);
+const first = pickupsFor(city, interiorFor(city, id))[0]!;
 
 describe('protoculture collection', () => {
 	it('fires once on reaching one, and it stays gone', () => {

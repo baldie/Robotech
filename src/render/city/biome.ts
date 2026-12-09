@@ -20,6 +20,7 @@ import {
 	pickFacades,
 	pickFoot,
 	pickGlass,
+	pickInteriors,
 	pickOffices,
 	pickProtoculture,
 	wantsInterior
@@ -38,6 +39,7 @@ import { pickKitViewer } from '../../core/city/kitViewer';
 import type { KitId } from '../../core/city/kits';
 import { CITY_LOOK } from './looks';
 import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
+import { INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
 import { createRadar, type Radar, type Sweep } from '../../core/onfoot/radar';
@@ -46,6 +48,7 @@ import { createFootStage, type FootStage } from './footStage';
 import { preloadPilot } from './pilotView';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
+import { pickCarAlarm } from '../../core/audio/carAlarm';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -156,7 +159,10 @@ export function loadCityBiome(
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
 	rig?.setPlacements(props.placements);
 	const glass = pickGlass(search) ? createGlassKit(scene, layout, look, { lowPower }) : null;
-	const breakables = breakable ? createBreakablesKit(props, { lowPower }) : null;
+	// Car alarms (#430, Options > Experimental > Car alarms): a dented car's alarm goes off.
+	const breakables = breakable
+		? createBreakablesKit(props, { lowPower, alarms: pickCarAlarm(search) !== null })
+		: null;
 	const view: CityView = {
 		...shell,
 		meshes: [
@@ -190,7 +196,9 @@ export function loadCityBiome(
 		view,
 		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,
 		kitViewer: kitViewerHandle(scene, pickKitViewer(search), layout),
-		foot: pickFoot(search) ? footKit(scene, layout, footProxies, view, search, standing) : null,
+		foot: pickFoot(search)
+			? footKit(scene, layout, footProxies, view, search, standing, lowPower)
+			: null,
 		glass,
 		breakables
 	};
@@ -203,10 +211,18 @@ function footKit(
 	proxies: readonly Box[],
 	view: CityView,
 	search: string,
-	standing: (world: FootWorld) => FootWorld
+	standing: (world: FootWorld) => FootWorld,
+	lowPower: boolean
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
-	const world = standing(createFootWorld(layout, proxies, { offices: pickOffices(search) }));
+	// The insides streamed round the pilot (#410), unless `?interiors=off`.
+	const stream = pickInteriors(search);
+	const world = standing(
+		createFootWorld(layout, proxies, {
+			offices: pickOffices(search),
+			stream: stream ? INTERIOR_STREAM : NO_STREAM
+		})
+	);
 	// The pilot's model (#421), fetched with the city so it is in before anyone gets out.
 	preloadPilot(scene);
 	const protoculture = pickProtoculture(search)
@@ -220,7 +236,11 @@ function footKit(
 				? createRadar(protoculture, world, (id) => pickupGuess(layout, id), { sweep })
 				: null,
 		stage: (tuning) =>
-			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, pickOffices(search))
+			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
+				offices: pickOffices(search),
+				stream,
+				lowPower
+			})
 	};
 }
 

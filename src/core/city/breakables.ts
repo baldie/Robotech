@@ -254,8 +254,11 @@ export class Breakables {
 	 * heading; a pole by its post; a tree by its trunk: the canopy is brushed
 	 * aside, never run into. Heights count: a fighter over the roofs of the cars
 	 * touches none.
+	 *
+	 * With `dented` (#430), only the cars already broken, and only those the
+	 * mover comes onto from off them: standing on one is not hitting it again.
 	 */
-	crossed(from: Vec3, to: Vec3, body: ThroughBody): Placement[] {
+	crossed(from: Vec3, to: Vec3, body: ThroughBody, dented = false): Placement[] {
 		const len = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
 		const pad = body.reach + 4;
 		const found = new Map<Placement, number>();
@@ -267,8 +270,10 @@ export class Breakables {
 		for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++)
 			for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++)
 				for (const p of this.grid.get(this.key(cx, cz)) ?? []) {
-					if (this.states.has(p) || p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) continue;
+					if (this.states.has(p) !== dented || p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1)
+						continue;
 					const kind = breakKindOf(p.item)!;
+					if (dented && kind !== 'car') continue;
 					const [w, h, d] = itemSize(p.item);
 					const top = p.y + h * p.scale;
 					const r =
@@ -295,12 +300,34 @@ export class Breakables {
 								Math.abs(v) < (d / 2) * p.scale + body.reach;
 						} else inside = dx * dx + dz * dz < r * r;
 						if (inside) {
-							found.set(p, t);
+							if (!(dented && i === 0)) found.set(p, t);
 							break;
 						}
 					}
 				}
 		return [...found].sort((a, b) => a[1] - b[1]).map(([p]) => p);
+	}
+
+	/**
+	 * The cars already dented that a hit at `at` lands within `reach` metres of
+	 * (to the edge of the footprint, height counting, as `near`): what a second
+	 * hit finishes off (#430).
+	 */
+	brokenCarsNear(at: Vec3, reach: number): Placement[] {
+		const out: Placement[] = [];
+		if (!(reach > 0) || !this.states.size) return out;
+		const pad = reach + 4;
+		for (let cx = Math.floor((at.x - pad) / CELL); cx <= Math.floor((at.x + pad) / CELL); cx++)
+			for (let cz = Math.floor((at.z - pad) / CELL); cz <= Math.floor((at.z + pad) / CELL); cz++)
+				for (const p of this.grid.get(this.key(cx, cz)) ?? []) {
+					if (!this.states.has(p) || breakKindOf(p.item) !== 'car') continue;
+					const [w, h, d] = itemSize(p.item);
+					const edge = Math.min(w, d) * 0.5 * p.scale;
+					const flat = Math.max(Math.hypot(p.x - at.x, p.z - at.z) - edge, 0);
+					const dy = Math.max(p.y - at.y, at.y - (p.y + h * p.scale), 0);
+					if (Math.hypot(flat, dy) <= reach) out.push(p);
+				}
+		return out;
 	}
 
 	/**
