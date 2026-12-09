@@ -149,6 +149,25 @@ function primitives(container: AssetContainer): { prims: PilotPrimitive[]; from:
 	return { prims, from };
 }
 
+/** A load started ahead of the first time on foot (`preloadPilot`), not yet taken. */
+const preloads = new WeakMap<Scene, Promise<AssetContainer>>();
+
+const loadPilot = (scene: Scene) =>
+	LoadAssetContainerAsync(`${variantRoot(PILOT_MODEL, GAME_VARIANT)}${PILOT_FILE}`, scene);
+
+/**
+ * Starts fetching the pilot with the city (71 KB), so it is in by the time the
+ * pilot gets out. The next `createPilotView` on the scene takes it; one after
+ * that loads its own (each view disposes what it took).
+ */
+export function preloadPilot(scene: Scene): void {
+	if (preloads.has(scene)) return;
+	const load = loadPilot(scene);
+	// Nobody may ever take it: a failure is reported when it is taken.
+	load.catch(() => undefined);
+	preloads.set(scene, load);
+}
+
 export function createPilotView(scene: Scene, look: CityLook): PilotView {
 	const root = new TransformNode('Pilot', scene);
 	root.rotationQuaternion = Quaternion.Identity();
@@ -167,9 +186,6 @@ export function createPilotView(scene: Scene, look: CityLook): PilotView {
 		const { prims, from } = primitives(loaded);
 		const skeleton = from[0]?.skeleton ?? null;
 		const parent = from[0]?.parent ?? null;
-		// The loader's root (glTF to the scene's frame) under the pilot's own.
-		const top = loaded.meshes.find((m) => m.name === '__root__');
-		if (top) top.parent = root;
 		for (const part of pilotParts(prims)) {
 			const mesh = new Mesh(`Pilot ${part.slot}`, scene);
 			const data = new VertexData();
@@ -199,6 +215,9 @@ export function createPilotView(scene: Scene, look: CityLook): PilotView {
 			m.dispose();
 		}
 		loaded.addAllToScene();
+		// The loader's root (glTF to the scene's frame) under the pilot's own.
+		const top = loaded.meshes.find((m) => m.name === '__root__');
+		if (top) top.parent = root;
 		for (const bone of skeleton?.bones ?? []) {
 			const node = bone.getTransformNode();
 			if (node && bone.name in PILOT_REST) {
@@ -211,10 +230,9 @@ export function createPilotView(scene: Scene, look: CityLook): PilotView {
 		apply(wanted);
 	}
 
-	const ready = LoadAssetContainerAsync(
-		`${variantRoot(PILOT_MODEL, GAME_VARIANT)}${PILOT_FILE}`,
-		scene
-	)
+	const load = preloads.get(scene) ?? loadPilot(scene);
+	preloads.delete(scene);
+	const ready = load
 		.then((loaded) => (disposed ? loaded.dispose() : build(loaded)))
 		.catch((error: unknown) => console.error('The pilot could not load', error));
 
