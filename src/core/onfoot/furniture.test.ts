@@ -3,7 +3,7 @@ import { cityProxies } from '../city/biome';
 import type { Box } from '../collision/proxy';
 import { macrossCity } from '../city/levels';
 import { furnishOfficeFloor } from '../city/office';
-import { pickupsFor } from '../city/protoculture';
+import { pickupsFor, protocultureCounts } from '../city/protoculture';
 import { rotateVector } from '../math';
 import { boxOf, furnitureBoxes } from './furniture';
 import { createPilot, PILOT } from './pilot';
@@ -74,7 +74,10 @@ describe('office furniture as colliders (#374)', () => {
 
 	it('leave the street doors, the stair core door and the protoculture clear', () => {
 		const offenders: string[] = [];
-		for (const id of SAMPLE) {
+		// Few buildings hold protoculture (#439): add three that do.
+		const holders = [...protocultureCounts(layout).keys()].slice(0, 3);
+		expect(holders.length).toBe(3);
+		for (const id of [...SAMPLE, ...holders]) {
 			const inside = offices.interior(id);
 			const spots: [string, number, number, number][] = [
 				['stair door', inside.stair.door[0], inside.stair.door[1], 0.35]
@@ -88,7 +91,7 @@ describe('office furniture as colliders (#374)', () => {
 							(d.a[1] + d.b[1]) / 2 - d.out[1] * m,
 							PILOT.radius
 						]);
-			for (const p of pickupsFor(inside, { offices: true }))
+			for (const p of pickupsFor(layout, inside, { offices: true }))
 				spots.push([`pickup ${p.id}`, p.x, p.z, 0.3]);
 			for (const [name, x, z, r] of spots) {
 				const k = name.startsWith('pickup') ? Number(name.split('.')[1]) : 0;

@@ -222,11 +222,11 @@ uniform vec3 curtainTint;
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
 uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}
 #ifdef HOLE
-// An open street door (#222), cut out of the facade while the pilot is at it:
-// xyz its centre, w its hf width; then the unit along it (x, z), its hf
-// height and hf depth.
-uniform vec4 hole;
-uniform vec4 holeAxes;
+// Open street doors (#222, #410), cut out of the facade near the pilot, up to
+// HOLES of them: xyz a door's centre, w its hf width (0, an unused slot);
+// then the unit along it (x, z), its hf height and hf depth.
+uniform vec4 holes[HOLES];
+uniform vec4 holeAxes[HOLES];
 #endif
 
 // Share of [a, b) within each period covered by a pixel of footprint fw at x:
@@ -251,8 +251,12 @@ float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453);
 
 void main() {
 #ifdef HOLE
-	vec3 hd = vPos - hole.xyz;
-	if (abs(dot(hd.xz, holeAxes.xy)) < hole.w && abs(hd.y) < holeAxes.z && abs(dot(hd.xz, vec2(-holeAxes.y, holeAxes.x))) < holeAxes.w) discard;
+	for (int i = 0; i < HOLES; i++) {
+		vec4 h = holes[i];
+		vec4 ax = holeAxes[i];
+		vec3 hd = vPos - h.xyz;
+		if (abs(dot(hd.xz, ax.xy)) < h.w && abs(hd.y) < ax.z && abs(dot(hd.xz, vec2(-ax.y, ax.x))) < ax.w) discard;
+	}
 #endif
 	vec3 n = normalize(vNormal);
 	float pattern = floor(vFace.z + 0.5);

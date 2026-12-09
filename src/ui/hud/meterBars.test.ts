@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import { baseMeters, meterBars, type MeterBars } from '../../core/meters/meters';
+import { barState, createMeterBars, pickMeterLook } from './meterBars';
+
+interface Fake {
+	tag: string;
+	hidden: boolean;
+	className: string;
+	textContent: string | null;
+	dataset: Record<string, string | undefined>;
+	attrs: Record<string, string>;
+	children: Fake[];
+	writes: number;
+	setAttribute(name: string, value: string): void;
+	append(...nodes: Fake[]): void;
+	replaceChildren(...nodes: Fake[]): void;
+}
+
+function fakeDoc() {
+	let made = 0;
+	const createElement = (tag: string): Fake => {
+		made++;
+		const el: Fake = {
+			tag,
+			hidden: false,
+			className: '',
+			textContent: null,
+			dataset: {},
+			attrs: {},
+			children: [],
+			writes: 0,
+			setAttribute(name, value) {
+				el.attrs[name] = value;
+			},
+			append(...nodes) {
+				el.children.push(...nodes);
+			},
+			replaceChildren(...nodes) {
+				el.children = [...nodes];
+			}
+		};
+		return el;
+	};
+	const doc = { createElement } as unknown as Document;
+	return { doc, el: (tag = 'div') => createElement(tag), made: () => made };
+}
+
+const bars = (over: Partial<MeterBars> = {}): MeterBars => ({
+	...meterBars(baseMeters(), 1, 5),
+	...over
+});
+
+const ticksOf = (root: Fake, key: string) => {
+	const row = root.children.find((r) => r.dataset['meter'] === key)!;
+	const ticks = row.children[1]!.children;
+	return { row, total: ticks.length, lit: ticks.filter((t) => t.className === 'tick on').length };
+};
+
+describe('the meter bars (#442)', () => {
+	it('stay hidden until there are bars, and hide again without them', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		const hud = createMeterBars(doc, root as unknown as HTMLElement);
+		expect(root.children).toHaveLength(4);
+		expect(root.hidden).toBe(true);
+		hud.update(bars());
+		expect(root.hidden).toBe(false);
+		hud.update(null);
+		expect(root.hidden).toBe(true);
+	});
+
+	it('draw a tick per tick of each bar, lit to its level', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		const hud = createMeterBars(doc, root as unknown as HTMLElement);
+		hud.update(bars({ fuel: { level: 6.4, max: 10 }, shield: { level: 2, max: 5 } }));
+		expect(ticksOf(root, 'fuel')).toMatchObject({ total: 10, lit: 7 });
+		expect(ticksOf(root, 'shield')).toMatchObject({ total: 5, lit: 2 });
+		expect(ticksOf(root, 'fuel').row.attrs['aria-valuenow']).toBe('7');
+	});
+
+	it('reads low at a third, and empty at none', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		const hud = createMeterBars(doc, root as unknown as HTMLElement);
+		hud.update(bars({ missiles: { level: 1, max: 3 }, fuel: { level: 0, max: 10 } }));
+		expect(ticksOf(root, 'missiles').row.className).toBe('meter low');
+		expect(ticksOf(root, 'fuel').row.className).toBe('meter empty');
+		expect(ticksOf(root, 'gun').row.className).toBe('meter');
+	});
+
+	it('grows a bar when its max goes up (protoculture, #444)', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		const hud = createMeterBars(doc, root as unknown as HTMLElement);
+		hud.update(bars());
+		hud.update(bars({ missiles: { level: 4, max: 4 } }));
+		expect(ticksOf(root, 'missiles')).toMatchObject({ total: 4, lit: 4 });
+	});
+
+	it('makes no new elements on a steady frame', () => {
+		const { doc, made } = fakeDoc();
+		const hud = createMeterBars(doc, doc.createElement('div'));
+		hud.update(bars());
+		const after = made();
+		hud.update(bars());
+		expect(made()).toBe(after);
+	});
+});
+
+describe('barState', () => {
+	it('rounds a bar to whole ticks', () => {
+		expect(barState({ level: 2.2, max: 10 })).toEqual({ lit: 3, max: 10, state: 'low' });
+	});
+});
+
+describe('the look (#442 card)', () => {
+	it('is rows unless the link says columns or blocks', () => {
+		expect(pickMeterLook('')).toBe('rows');
+		expect(pickMeterLook('?meterlook=columns')).toBe('columns');
+		expect(pickMeterLook('?meterlook=blocks')).toBe('blocks');
+		expect(pickMeterLook('?meterlook=nope')).toBe('rows');
+	});
+});

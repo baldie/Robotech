@@ -27,7 +27,9 @@ const center = (id: number) => {
 };
 
 /** A building with protoculture, by the roll, and where its pickups are placed for the test. */
-const hiding = city.buildings.findIndex((_, i) => pickupFloors(interiorFor(city, i)).length > 0);
+const hiding = city.buildings.findIndex(
+	(_, i) => pickupFloors(city, interiorFor(city, i)).length > 0
+);
 const c = center(hiding);
 const pickup = (floor: number, dx: number, dz: number, y = 0): Pickup => ({
 	id: `${hiding}.${floor}`,

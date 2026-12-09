@@ -105,6 +105,51 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Few and far between, protoculture crystals to pick up on the floors of Macross City’s buildings',
 		issue: 361
+	}),
+	// `?death=on` (core/death/death pickDeath, ui/hud/mia): hull hits, MIA and the retry, in the city.
+	toggle({
+		param: 'death',
+		on: 'on',
+		label: 'Death',
+		about:
+			'Shields down, a few hits destroy the Veritech; on foot one hit is enough. MIA, then straight back in through the breach',
+		issue: 441
+	}),
+	// `?meters=on` (core/meters, core/run, ui/hud/meterBars): the roguelike loop's meters.
+	toggle({
+		param: 'meters',
+		on: 'on',
+		label: 'Run meters',
+		about:
+			'Fuel that burns only in Fighter, counted missiles and a gun pod that recharges, as tick bars in the city',
+		issue: 442
+	}),
+	// `?meterlook=columns|blocks` (ui/hud/meterBars pickMeterLook): the bars' look, card #461.
+	choice({
+		param: 'meterlook',
+		label: 'Meter look',
+		about: 'With Run meters on: labelled rows of ticks, upright columns, or LED blocks',
+		issue: 461,
+		options: [
+			{ value: 'rows', label: 'A: Rows' },
+			{ value: 'columns', label: 'B: Columns' },
+			{ value: 'blocks', label: 'C: Blocks' }
+		]
+	}),
+	// `?caralarm=whoop|twotone|horn` (core/audio/carAlarm pickCarAlarm, ui/carAlarmAudio):
+	// a dented car's alarm, and the #430 card's three placeholder sounds.
+	choice({
+		param: 'caralarm',
+		label: 'Car alarms',
+		about:
+			'Dent a car in Macross City and its alarm goes off for 8 s; hit it again to finish it. Pick its sound',
+		issue: 430,
+		options: [
+			{ value: 'off', label: 'Off' },
+			{ value: 'whoop', label: 'A: Whoop' },
+			{ value: 'twotone', label: 'B: Two-tone' },
+			{ value: 'horn', label: 'C: Horn' }
+		]
 	})
 ];
 

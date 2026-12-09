@@ -60,11 +60,23 @@ describe('an Experimental row (#255)', () => {
 describe('the Experimental section as it ships (#302)', () => {
 	it('offers only the undecided switches, all off on a fresh load', () => {
 		const rows = EXPERIMENTS.map((e) => ({ label: e.label, ...experimentRow(e, '', {}, {}) }));
-		expect(rows.map((r) => r.label)).toEqual(['AI behaviour editor', 'Start in', 'Protoculture']);
+		expect(rows.map((r) => r.label)).toEqual([
+			'AI behaviour editor',
+			'Start in',
+			'Protoculture',
+			'Death',
+			'Run meters',
+			'Meter look',
+			'Car alarms'
+		]);
 		// "Start in" is a choice: its first option, the normal start (#392).
 		for (const row of rows) {
 			if (row.label === 'Start in')
 				expect(row).toMatchObject({ state: 'Normal start', checked: null });
+			else if (row.label === 'Meter look')
+				expect(row).toMatchObject({ state: 'A: Rows', checked: null });
+			else if (row.label === 'Car alarms')
+				expect(row).toMatchObject({ state: 'Off', checked: null });
 			else expect(row).toMatchObject({ state: 'Off', checked: false });
 		}
 	});

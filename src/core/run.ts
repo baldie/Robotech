@@ -39,6 +39,7 @@ import {
 	createShield,
 	knockNose,
 	shieldFraction,
+	strikeShield,
 	touchShield,
 	type ShieldHit,
 	type ShieldState,
@@ -101,9 +102,30 @@ import {
 	type Burst,
 	type MissileState
 } from './missile/missile';
+import {
+	baseMeters,
+	burnFuel,
+	fuelEmpty,
+	gunCharged,
+	salvoLoaded,
+	spendRounds,
+	spendSalvo,
+	stepGunCharge,
+	type Meters,
+	type MeterTuning
+} from './meters/meters';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
 import type { FootIntent, FootSurroundings, Pilot, PilotTuning } from './onfoot';
+import {
+	createDeath,
+	fireKillsPilot,
+	fireOnMachine,
+	hullStruck,
+	pilotKilled,
+	type DeathState,
+	type DeathTuning
+} from './death/death';
 import { clamp, rotateVector, type Vec3 } from './math';
 
 export interface RunRules {
@@ -195,6 +217,18 @@ export interface RunRules {
 		readonly world: FootSurroundings;
 		readonly code: typeof OnFootCode;
 	} | null;
+	/**
+	 * Death and the MIA stamp (#441, Options > Experimental > Death; the city
+	 * only): with the shield down the hull takes the hits, on foot one hit
+	 * kills. Absent or null: nothing dies, as before.
+	 */
+	readonly death?: DeathTuning | null;
+	/**
+	 * The run's meters (#442, Options > Experimental > Run meters): fuel,
+	 * counted salvos and the gun pod's charge (core/meters). Absent or null:
+	 * no fuel, endless missiles, a gun that never runs dry.
+	 */
+	readonly meters?: MeterTuning | null;
 }
 
 export interface Run {
@@ -255,6 +289,13 @@ export interface Run {
 	readonly foot: Pilot | null;
 	/** The pilot a step back, to draw them between steps. */
 	readonly footBefore: Pilot | null;
+	/**
+	 * Hull hits and MIA (#441, core/death). Once `death.mia` is set the run
+	 * is frozen on the killing blow: only its clock moves, for the MIA screen.
+	 */
+	readonly death: DeathState;
+	/** Fuel, salvos and the gun pod's charge (#442); null with the meters off. */
+	readonly meters: Meters | null;
 }
 
 /**
@@ -326,6 +367,8 @@ export interface RunStep {
 		/** It landed from a jump or a fall this fast (m/s down) (#416); absent for none. */
 		readonly landed?: number;
 	};
+	/** Death this step (#441): a hit landed on the bare hull, and whether it was the killing blow. */
+	readonly death?: { readonly hull: boolean; readonly mia: boolean };
 }
 
 /**
@@ -388,7 +431,10 @@ export function createRun(
 		missiles: rules.missiles ? createMissiles() : null,
 		intruderHealth: createHealth(LEAD_TIER),
 		foot: null,
-		footBefore: null
+		footBefore: null,
+		death: createDeath(),
+		// Every run starts at the base bars (#442), a retry too (#441).
+		meters: rules.meters ? baseMeters(rules.meters) : null
 	};
 }
 
@@ -426,10 +472,91 @@ const flying = (mission: MissionState) => mission.phase !== 'ended';
 const breachOpen = (mission: MissionState) => mission.phase === 'entry' || mission.opened;
 
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
+	if (run.death.mia) return { run: frozen(run, input), contact: null, hit: null };
 	const sight = input.aim?.() ?? null;
 	const body = stepBody(run, input, rules, sight);
 	const step = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
-	return launch(fire(step, input, rules, sight), input, rules);
+	return reckon(launch(fire(step, input, rules, sight), input, rules), rules);
+}
+
+/**
+ * MIA (#441): the run holds on the killing blow. Every press is read and
+ * dropped, so none banks up into the retry; only the clock moves.
+ */
+function frozen(run: Run, input: RunInput): Run {
+	input.launch();
+	input.intent();
+	input.transform?.();
+	input.hold?.();
+	input.battloid?.();
+	input.fire?.();
+	input.aim?.();
+	input.missile?.();
+	input.exit?.();
+	input.foot?.();
+	const lead = run.lead && { ...run.lead, before: run.lead.position };
+	return {
+		...run,
+		craftBefore: run.craft,
+		missionBefore: run.mission,
+		footBefore: run.foot,
+		lead,
+		roll: 0,
+		yaw: 0,
+		boost: false,
+		clock: run.clock + STEP_MS
+	};
+}
+
+/**
+ * What hurt the player this step (#441), once everything has moved: a graze
+ * with the shield down, and the city intruder's fire. On the machine its fire
+ * drains the shield first, and only a hit with it down reaches the hull; on
+ * foot one hit is MIA. Out of the machine, the parked one takes nothing yet
+ * (#451).
+ */
+function reckon(step: RunStep, rules: RunRules): RunStep {
+	const tuning = rules.death;
+	if (!tuning) return step;
+	let { run, hit } = step;
+	let death = run.death;
+	if (hit?.down) death = hullStruck(death, run.clock, run.craft.position, tuning);
+	const shots = step.intruderFire?.shots ?? [];
+	const blasts = step.intruderFire?.blasts ?? [];
+	if (run.foot) {
+		if (fireKillsPilot(shots, blasts, run.foot.position, tuning))
+			death = pilotKilled(death, run.clock, run.foot.position);
+	} else if (shots.length || blasts.length) {
+		const blow = fireOnMachine(shots, blasts, run.craft.position, tuning);
+		if (blow.damage > 0 && blow.from) {
+			let down = true;
+			if (rules.shield) {
+				const struck = strikeShield(
+					run.shield,
+					{
+						strength: Math.min(1, 0.4 + blow.damage / 2),
+						direction: blow.from,
+						damage: blow.damage
+					},
+					run.clock,
+					rules.shield
+				);
+				run = { ...run, shield: struck.shield };
+				hit ??= struck.hit;
+				down = struck.hit.down;
+			}
+			if (down) death = hullStruck(death, run.clock, run.craft.position, tuning);
+		}
+	}
+	if (death === run.death && hit === step.hit && run === step.run) return step;
+	const hull = death.hits > run.death.hits;
+	const mia = !!death.mia && !run.death.mia;
+	return {
+		...step,
+		run: { ...run, death },
+		hit,
+		...(hull || mia ? { death: { hull, mia } } : {})
+	};
 }
 
 /**
@@ -488,9 +615,11 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	if (!run.missiles || !rules.missiles) return step;
 	const ready = missileReady(run);
 	const target = missileTarget(run);
+	// Counted (#442): a press with no salvo left in the bay does nothing.
+	const loaded = !run.meters || salvoLoaded(run.meters);
 	const shot = stepMissiles(
 		run.missiles,
-		press,
+		press && loaded,
 		ready,
 		run.craft,
 		{ boxes: rules.missiles.boxes, target },
@@ -504,12 +633,13 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 			({ health: intruderHealth, events } = hitMany(intruderHealth, shot.hits, DAMAGE.missile, 1));
 	}
 	if (!shot.launched && !shot.bursts.length && !shot.salvo) return step;
+	const meters = shot.salvo && run.meters ? spendSalvo(run.meters) : run.meters;
 	return {
 		...step,
 		run:
-			lead === run.lead && intruderHealth === run.intruderHealth
+			lead === run.lead && intruderHealth === run.intruderHealth && meters === run.meters
 				? run
-				: { ...run, lead, intruderHealth },
+				: { ...run, lead, intruderHealth, meters },
 		missiles: { launched: shot.launched, salvo: shot.salvo, bursts: shot.bursts, events }
 	};
 }
@@ -568,7 +698,9 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	const { run } = step;
 	const aim = rules.guardian?.aim;
 	if (!run.gun || !aim || !rules.guardian) return step;
-	const ready = gunReady(run.mode) && flying(run.mission) && !run.foot;
+	// With the meters (#442) it fires while it has charge.
+	const charged = !run.meters || gunCharged(run.meters, rules.meters ?? undefined);
+	const ready = gunReady(run.mode) && flying(run.mission) && !run.foot && charged;
 	const target = leadAlive(run.lead) ? run.lead.position : null;
 	const shot = stepGun(
 		run.gun,
@@ -581,9 +713,20 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	let lead = run.lead;
 	let events: readonly HitEvent[] = [];
 	if (shot.hits && lead) ({ lead, events } = shootLead(lead, shot.hits));
+	// The charge drains by the rounds that went, and refills once they stop.
+	let meters = run.meters;
+	if (meters && rules.meters) {
+		const fired = shot.shots.length;
+		meters = stepGunCharge(
+			spendRounds(meters, fired, rules.meters),
+			fired > 0,
+			STEP_MS,
+			rules.meters
+		);
+	}
 	return {
 		...step,
-		run: { ...run, gun: shot.gun, lead },
+		run: { ...run, gun: shot.gun, lead, meters },
 		gun: { shots: shot.shots, events }
 	};
 }
@@ -641,6 +784,10 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// transform press on the same step wins.
 	const stand = input.battloid?.() ?? false;
 	if (mode && stand && !press && !hold && live && !out && guardian) mode = battloidForm(mode);
+	// Out of fuel (#442): the fighter drops into Guardian on its own, never
+	// falls, and no press takes it back into the air until it has fuel.
+	if (mode && guardian && live && run.meters && fuelEmpty(run.meters) && mode.form === 'fighter')
+		mode = { ...mode, form: 'guardian' };
 	if (guardian && mode && live && grounded(mode)) {
 		// Parked, it stands where it was left (#222).
 		const step = guardian.step(
@@ -721,6 +868,16 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		}
 	}
 	const flown = live && !autopilot;
+	// Fuel (#442) burns only in a fighter the player flies, faster on the burner.
+	const meters =
+		run.meters && rules.meters
+			? burnFuel(
+					run.meters,
+					{ fighter: flown && !grounded(mode), boost: flown && intent.boost },
+					STEP_MS,
+					rules.meters
+				)
+			: run.meters;
 	return {
 		run: {
 			...run,
@@ -746,7 +903,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			mode,
 			gear: nextGear(run.gear, craft, run.mission, rules, mode),
 			shield,
-			clock
+			clock,
+			meters
 		},
 		contact,
 		hit

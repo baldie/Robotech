@@ -1,0 +1,191 @@
+/**
+ * The run's meters (#442, the roguelike loop, PR #429's design note): what a
+ * run in Macross City has to manage, as bars of ticks.
+ *
+ * - **Fuel** burns only in Fighter, faster on the afterburner; Guardian and
+ *   Battloid move free (David). It never refills by itself (Scout's call):
+ *   pickups do (#443). Empty in the air, the fighter drops into Guardian on
+ *   its own (core/run), and stays on its legs until it has fuel again.
+ * - **Missiles** are counted in salvos (David): a press spends one, and none
+ *   come back by themselves. This replaces #221's endless reload; the gap
+ *   between salvos stays (core/missile).
+ * - **The gun pod** (#220) has a charge that drains while it fires and
+ *   refills on its own after a moment off the trigger, so the player is never
+ *   unarmed (David).
+ * - **The shield** is already a bar: core/collision/shield, which refills by
+ *   itself after a few seconds without a hit (#227). It is read, not held, here.
+ *
+ * Every bar is a `Bar`: a level and a max, in ticks. Pickups fill a bar but
+ * never past its max (`fillBar`, #443); protoculture adds a tick to the max
+ * (`raiseMax`, #444). A death starts the next run at `baseMeters` (#441).
+ *
+ * Off unless Options > Experimental > Run meters (`?meters=on`): today's run
+ * has endless missiles and a gun that never runs dry. Engine-free, on the
+ * run's fixed steps. Every number in METERS is a taste guess (pacing), tuned
+ * against "base bars can win wave one if you fly well" (David).
+ */
+
+/** One meter: how many ticks it holds now, and can hold. Fuel and the gun's run fractional. */
+export interface Bar {
+	readonly level: number;
+	readonly max: number;
+}
+
+export const METERS = {
+	fuel: {
+		/** Ticks a run starts with. */
+		base: 10,
+		/** Ticks a second in Fighter at any throttle: a full bar is 2.5 minutes of flying... */
+		cruisePerSecond: 1 / 15,
+		/** ...and this many times that on the afterburner: under 40 seconds of it. */
+		boostFactor: 4
+	},
+	missiles: {
+		/** Salvos a run starts with: a tick is a salvo (core/missile MISSILE.salvo). */
+		base: 3
+	},
+	gun: {
+		/** Ticks of charge, full. */
+		base: 10,
+		/** Rounds a tick holds: at 1,200 a minute a full charge is six seconds of fire. */
+		roundsPerTick: 12,
+		/** Ms off the trigger before it starts to refill. */
+		refillDelayMs: 600,
+		/** Ticks a second it then refills: empty to full in about three seconds. */
+		refillPerSecond: 3.5
+	}
+};
+
+export type MeterTuning = typeof METERS;
+
+export interface Meters {
+	readonly fuel: Bar;
+	/** Salvos. */
+	readonly missiles: Bar;
+	/** The gun pod's charge. */
+	readonly gun: Bar;
+	/** Ms since the gun pod last fired: its refill waits for `refillDelayMs`. */
+	readonly gunIdleMs: number;
+}
+
+const full = (ticks: number): Bar => ({ level: ticks, max: ticks });
+
+/** The base bars: every meter full at the ticks a run starts with (a retry starts here, #441). */
+export function baseMeters(t: MeterTuning = METERS): Meters {
+	return {
+		fuel: full(t.fuel.base),
+		missiles: full(t.missiles.base),
+		gun: full(t.gun.base),
+		gunIdleMs: Infinity
+	};
+}
+
+/** `bar` with `ticks` more, never past its max (a pickup, #443). */
+export function fillBar(bar: Bar, ticks: number): Bar {
+	return { ...bar, level: Math.min(bar.max, bar.level + ticks) };
+}
+
+/** `bar` with its max raised by `ticks`, the new ticks filled (protoculture, #444). */
+export function raiseMax(bar: Bar, ticks: number): Bar {
+	return { level: bar.level + ticks, max: bar.max + ticks };
+}
+
+/** Ticks to draw lit: one lit while any of it is left, so a bar reads empty only when it is. */
+export function litTicks(bar: Bar): number {
+	return Math.max(0, Math.min(bar.max, Math.ceil(bar.level - 1e-6)));
+}
+
+/** How the craft is flying this step, as the fuel reads it. */
+export interface Burn {
+	/** A fighter the player flies (not Guardian, Battloid, mid-transform or on rails). */
+	readonly fighter: boolean;
+	/** The afterburner held. */
+	readonly boost: boolean;
+}
+
+/** The fuel after `dtMs` flown as `burn`. */
+export function burnFuel(m: Meters, burn: Burn, dtMs: number, t: MeterTuning = METERS): Meters {
+	if (!burn.fighter || m.fuel.level <= 0) return m;
+	const rate = t.fuel.cruisePerSecond * (burn.boost ? t.fuel.boostFactor : 1);
+	const level = Math.max(0, m.fuel.level - (rate * dtMs) / 1000);
+	return { ...m, fuel: { ...m.fuel, level } };
+}
+
+export const fuelEmpty = (m: Meters): boolean => m.fuel.level <= 0;
+
+/** A salvo is in the bay. */
+export const salvoLoaded = (m: Meters): boolean => m.missiles.level >= 1;
+
+/** One salvo gone. */
+export function spendSalvo(m: Meters): Meters {
+	return { ...m, missiles: { ...m.missiles, level: Math.max(0, m.missiles.level - 1) } };
+}
+
+/** The gun pod has at least a round in it. */
+export function gunCharged(m: Meters, t: MeterTuning = METERS): boolean {
+	return m.gun.level >= 1 / t.gun.roundsPerTick - 1e-9;
+}
+
+/** `rounds` fired: the charge drains, and its refill waits again. */
+export function spendRounds(m: Meters, rounds: number, t: MeterTuning = METERS): Meters {
+	if (rounds <= 0) return m;
+	const level = Math.max(0, m.gun.level - rounds / t.gun.roundsPerTick);
+	return { ...m, gun: { ...m.gun, level }, gunIdleMs: 0 };
+}
+
+/**
+ * The gun pod's charge after `dtMs`: held on the trigger it waits; let go
+ * for `refillDelayMs` it refills to its max.
+ */
+export function stepGunCharge(
+	m: Meters,
+	firing: boolean,
+	dtMs: number,
+	t: MeterTuning = METERS
+): Meters {
+	if (firing) return m.gunIdleMs === 0 ? m : { ...m, gunIdleMs: 0 };
+	const idle = m.gunIdleMs + dtMs;
+	if (m.gun.level >= m.gun.max) return idle === m.gunIdleMs ? m : { ...m, gunIdleMs: idle };
+	const refilling = Math.min(dtMs, idle - t.gun.refillDelayMs);
+	const level =
+		refilling > 0
+			? Math.min(m.gun.max, m.gun.level + (t.gun.refillPerSecond * refilling) / 1000)
+			: m.gun.level;
+	return { ...m, gun: { ...m.gun, level }, gunIdleMs: idle };
+}
+
+/**
+ * The meters for this boot: Options > Experimental > Run meters (#255), or
+ * `?meters=on`, else null (today's endless missiles and gun). A copy, so the
+ * tuning can be edited in place.
+ */
+export function pickMeters(search: string): MeterTuning | null {
+	const raw = new URLSearchParams(search).get('meters')?.trim().toLowerCase();
+	if (raw !== 'on') return null;
+	return {
+		fuel: { ...METERS.fuel },
+		missiles: { ...METERS.missiles },
+		gun: { ...METERS.gun }
+	};
+}
+
+/** Every bar the HUD draws (#442), the shield's read from core/collision/shield. */
+export interface MeterBars {
+	readonly fuel: Bar;
+	readonly missiles: Bar;
+	readonly shield: Bar;
+	readonly gun: Bar;
+}
+
+/**
+ * The bars to draw: the meters, and the shield as ticks of its capacity
+ * (`charge` 0-1 of `capacity` full hits, shieldFraction). No shield (`?shield=off`) reads full.
+ */
+export function meterBars(m: Meters, charge: number, capacity: number): MeterBars {
+	return {
+		fuel: m.fuel,
+		missiles: m.missiles,
+		shield: { level: charge * capacity, max: capacity },
+		gun: m.gun
+	};
+}
