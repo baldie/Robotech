@@ -2,6 +2,14 @@ import { keyOf, padOf } from '../../core/input/bindings';
 import type { InputDevice } from '../../core/input/intent';
 import type { TouchScheme } from '../../core/input/touch';
 
+/** The reminder on foot (#222): run, look, sprint, and the way back in. */
+export function footHint(device: InputDevice): string {
+	if (device === 'gamepad')
+		return `Left stick run · Right stick look · ${padOf('boost')} sprint · ${padOf('exit')} get in`;
+	if (device === 'touch') return 'Left thumb run · right thumb look';
+	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · ${keyOf('yawLeft')}/${keyOf('yawRight')} turn · ${keyOf('boost')} sprint · ${keyOf('exit')} get in`;
+}
+
 /**
  * The one-line controls reminder under the instruments, for the device in use.
  * Keys and buttons come from the binding table (#99); the full list is in the

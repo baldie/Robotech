@@ -35,6 +35,11 @@ export const KEYS = {
 	 * with Q and E; the mouse's right button does the same.
 	 */
 	missile: ['KeyX'],
+	/**
+	 * Get out of Guardian or Battloid standing still, and back in from beside
+	 * it (#222): G, free everywhere else. Like E, taken only where Guardian is.
+	 */
+	exit: ['KeyG'],
 	/** Opens the settings menu and closes it again (#128). */
 	menu: ['Escape'],
 	/** Fly again, once the run has ended. */
@@ -83,6 +88,8 @@ export const PAD = {
 	fire: [7],
 	/** X launches the missiles (#221), in the fighter. */
 	missile: [2],
+	/** B gets out and back in (#222); in play it does nothing else (it is the menu's back). */
+	exit: [1],
 	/** Start opens the menu in flight. */
 	menu: [9],
 	confirm: [0],
@@ -97,7 +104,7 @@ export const PAD = {
 export type PadAction = keyof typeof PAD;
 
 /** The stick: left stick x turns, y pitches. */
-export const PAD_AXES = { yaw: 0, pitch: 1 } as const;
+export const PAD_AXES = { yaw: 0, pitch: 1, lookX: 2, lookY: 3 } as const;
 
 const PAD_NAMES: Record<number, string> = {
 	0: 'A',
@@ -148,7 +155,9 @@ export function controlRows(
 	scheme: TouchScheme,
 	invertPitch: boolean,
 	/** Guardian is there (#218): the transform, its hold (Battloid, #219, #315) and the gun (#220) get rows. */
-	guardian = false
+	guardian = false,
+	/** On foot is on too (#222, Options > Experimental): getting out, running and looking get rows. */
+	foot = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const [down, up] = invertPitch
@@ -177,6 +186,30 @@ export function controlRows(
 				}
 			]
 		: [];
+	const onFoot: ControlRow[] =
+		guardian && foot
+			? [
+					// On foot (#222): out of Guardian or Battloid standing still.
+					{
+						action: 'Get out / in',
+						keys: keyOf('exit'),
+						pad: padOf('exit'),
+						touch: 'Get out button'
+					},
+					{
+						action: 'On foot: run',
+						keys: `${keyOf('pitchForward')} ${keyOf('rollLeft')} ${keyOf('pitchBack')} ${keyOf('rollRight')} · ${keyOf('boost')} sprints`,
+						pad: `Left stick · ${padOf('boost')} sprints`,
+						touch: 'Left thumb; push far to sprint'
+					},
+					{
+						action: 'On foot: look',
+						keys: `${keyOf('yawLeft')} ${keyOf('yawRight')} turn`,
+						pad: 'Right stick',
+						touch: 'Drag on the right half'
+					}
+				]
+			: [];
 	return [
 		{
 			action: 'Turn',
@@ -216,6 +249,7 @@ export function controlRows(
 			touch: 'Missiles button'
 		},
 		...transform,
+		...onFoot,
 		{
 			action: 'Menu',
 			keys: keyOf('menu'),

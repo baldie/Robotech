@@ -1,0 +1,323 @@
+/**
+ * On foot (#222): the pilot out of the Veritech in Macross City, at human
+ * scale, moved with shooter controls. W/S/A/D (the left stick, the left thumb)
+ * run relative to where the camera looks; the mouse (the right stick, the
+ * right thumb) turns the look. The body turns to face the way it runs, and
+ * nothing rolls: no roll on foot, by the issue.
+ *
+ * The pilot is an upright cylinder against the city's boxes: walls, cars,
+ * terraces, stairs and the floors, walls and stairs of a building's inside
+ * (core/city/interior), which stand in for its solid shell once the pilot is
+ * at its door (./world). A ledge up to `stepUp` is stepped onto; the ground is
+ * found from a step above where the feet were or are, whichever is higher, so
+ * a fall never passes through a floor.
+ *
+ * Engine-free and on the run's fixed steps. Every number in `PILOT` is a taste
+ * guess (pacing, ship-and-log, Taste.md): quick and light after the machine.
+ */
+import { G } from '../arrival/debris';
+import type { Box } from '../collision/proxy';
+import { heightAbove } from '../gear/gear';
+import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
+
+export interface PilotTuning {
+	/** Metres, feet to the top of the helmet. */
+	height: number;
+	/**
+	 * Metres the body needs over the feet to pass under something. Less than
+	 * the height: the stair cores' half landings have 1.67 m under the flight
+	 * above (core/city/interior), and the helmet may brush it.
+	 */
+	headroom: number;
+	/** Metres: the body's radius against walls. */
+	radius: number;
+	/** Run speed (m/s) with the stick full forward. */
+	jog: number;
+	/** Shift, the pad's A, the thumb pushed past its gate. */
+	sprint: number;
+	/** Seconds to reach a new speed on the ground. */
+	response: number;
+	/** Radians a second the body turns to face the way it runs. */
+	turnRate: number;
+	/** A ledge this high (m) is stepped onto rather than walked into. */
+	stepUp: number;
+	/** Down a step this deep (m) it keeps its feet rather than falling. */
+	stepDown: number;
+	/**
+	 * A drop deeper than this (m) is an edge it stops at, as a person would at
+	 * a roof's edge: nobody strands themselves off the roof the machine is on.
+	 * A kerb, a stair or a terrace's step is far less.
+	 */
+	ledge: number;
+	gravity: number;
+	/** The look's pitch limits, radians: down, then up. */
+	pitchMin: number;
+	pitchMax: number;
+	/** Metres per footfall at a jog: the run cycle's length. */
+	strideLength: number;
+}
+
+export const PILOT: PilotTuning = {
+	height: 1.75,
+	headroom: 1.6,
+	radius: 0.3,
+	jog: 5.2,
+	sprint: 8.5,
+	response: 0.1,
+	turnRate: 12,
+	stepUp: 0.45,
+	stepDown: 0.5,
+	ledge: 2,
+	gravity: G,
+	pitchMin: -1.1,
+	pitchMax: 0.9,
+	strideLength: 1.5
+};
+
+/** What a step of on-foot input asks for (input/foot). */
+export interface FootIntent {
+	/** -1 back .. 1 forward, along the look. */
+	forward: number;
+	/** -1 left .. 1 right, across it. */
+	right: number;
+	/** Radians to turn the look this step, positive to the right. */
+	turn: number;
+	/** Radians to tilt the look this step, positive up. */
+	tilt: number;
+	sprint: boolean;
+}
+
+export const STAND_STILL: FootIntent = { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };
+
+export interface Pilot {
+	/** The soles, on the ground when grounded. */
+	readonly position: Vec3;
+	/** The body's heading (radians, as guardian `level`: 0 faces +z, turning toward +x). */
+	readonly facing: number;
+	/** The look's heading and pitch (up positive): the camera's. */
+	readonly yaw: number;
+	readonly pitch: number;
+	/** Ground velocity, m/s. */
+	readonly vx: number;
+	readonly vz: number;
+	readonly vy: number;
+	readonly grounded: boolean;
+	/** Footfalls so far, fractional: the run cycle's phase. */
+	readonly stride: number;
+	/** 0 standing .. 1 at a jog and over: how much the legs run. */
+	readonly gait: number;
+}
+
+export function createPilot(position: Vec3, facing: number): Pilot {
+	return {
+		position: { ...position },
+		facing,
+		yaw: facing,
+		pitch: -0.12,
+		vx: 0,
+		vz: 0,
+		vy: 0,
+		grounded: true,
+		stride: 0,
+		gait: 0
+	};
+}
+
+/** The unit vector ahead at heading `psi`, flat. */
+export const ahead = (psi: number) => ({ x: Math.sin(psi), z: Math.cos(psi) });
+/** And to its right. */
+export const rightOf = (psi: number) => ({ x: Math.cos(psi), z: -Math.sin(psi) });
+
+/** The shortest signed turn from `a` to `b`, radians. */
+export function turnBetween(a: number, b: number): number {
+	let d = (b - a) % (2 * Math.PI);
+	if (d > Math.PI) d -= 2 * Math.PI;
+	if (d < -Math.PI) d += 2 * Math.PI;
+	return d;
+}
+
+export interface PilotStep {
+	readonly pilot: Pilot;
+	/** A foot came down this step. */
+	readonly footfall: boolean;
+}
+
+/**
+ * One step. `boxes` is everything the pilot could touch here (./world near,
+ * plus the parked machine): walls stop it below the head and above a step,
+ * tops under it are the ground.
+ */
+export function stepPilot(
+	pilot: Pilot,
+	intent: FootIntent,
+	dtMs: number,
+	tuning: PilotTuning,
+	boxes: readonly Box[]
+): PilotStep {
+	const dt = dtMs / 1000;
+	const yaw = pilot.yaw + intent.turn;
+	const pitch = clamp(pilot.pitch + intent.tilt, tuning.pitchMin, tuning.pitchMax);
+
+	// The stick, along the look: a diagonal is no faster than straight on.
+	let fwd = clamp(intent.forward, -1, 1);
+	let side = clamp(intent.right, -1, 1);
+	const push = Math.hypot(fwd, side);
+	if (push > 1) {
+		fwd /= push;
+		side /= push;
+	}
+	const speed = intent.sprint ? tuning.sprint : tuning.jog;
+	const f = ahead(yaw);
+	const r = rightOf(yaw);
+	const wantX = (f.x * fwd + r.x * side) * speed;
+	const wantZ = (f.z * fwd + r.z * side) * speed;
+	const response = pilot.grounded ? tuning.response : tuning.response * 6;
+	let vx = approach(pilot.vx, wantX, dtMs, response);
+	let vz = approach(pilot.vz, wantZ, dtMs, response);
+
+	// The body turns to face the way it is told to run.
+	let facing = pilot.facing;
+	if (Math.min(1, push) > 0.1) {
+		const toward = Math.atan2(wantX, wantZ);
+		const gap = turnBetween(facing, toward);
+		const most = tuning.turnRate * dt;
+		facing += clamp(gap, -most, most);
+	}
+
+	let vy = pilot.vy - tuning.gravity * dt;
+	const was = pilot.position;
+	const position = { x: was.x + vx * dt, y: was.y + vy * dt, z: was.z + vz * dt };
+
+	// Walls: anything between a step's height and the head, pushed out sideways.
+	pushClear(
+		boxes,
+		position,
+		Math.min(was.y, position.y) + tuning.stepUp,
+		position.y + tuning.headroom,
+		tuning.radius
+	);
+
+	// The ground, found from a step above where the feet were or are.
+	const groundAt = (x: number, z: number) => {
+		const probe = { x, y: Math.max(position.y, was.y) + tuning.stepUp, z };
+		return probe.y - heightAbove(boxes, probe);
+	};
+	let top = groundAt(position.x, position.z);
+	// An edge: on its feet, it goes no further than a drop it would not jump
+	// down. It slides along the edge on whichever axis keeps it up, or stops.
+	if (pilot.grounded && was.y - top > tuning.ledge) {
+		const along = [
+			{ x: position.x, z: was.z },
+			{ x: was.x, z: position.z }
+		].find((p) => was.y - groundAt(p.x, p.z) <= tuning.ledge) ?? { x: was.x, z: was.z };
+		position.x = along.x;
+		position.z = along.z;
+		position.y = was.y;
+		vy = 0;
+		top = groundAt(position.x, position.z);
+	}
+	let grounded = false;
+	if (vy <= 0 && (position.y <= top || (pilot.grounded && was.y - top <= tuning.stepDown))) {
+		position.y = top;
+		vy = 0;
+		grounded = true;
+	}
+	// What the walls took off the run is gone from the speed too, so it never pushes on.
+	if (dt > 0) {
+		vx = (position.x - was.x) / dt;
+		vz = (position.z - was.z) / dt;
+	}
+
+	const pace = Math.hypot(vx, vz);
+	const cadence = grounded ? pace / tuning.strideLength : 0;
+	const stride = pilot.stride + cadence * dt;
+	const footfall = grounded && pace > 0.5 && Math.floor(stride) > Math.floor(pilot.stride);
+	const gaitTarget = grounded ? Math.min(1, pace / tuning.jog) : 0.3;
+	return {
+		pilot: {
+			position,
+			facing: wrap(facing),
+			yaw: wrap(yaw),
+			pitch,
+			vx,
+			vz,
+			vy,
+			grounded,
+			stride,
+			gait: approach(pilot.gait, gaitTarget, dtMs, 0.12)
+		},
+		footfall
+	};
+}
+
+const wrap = (a: number) => a - 2 * Math.PI * Math.floor((a + Math.PI) / (2 * Math.PI));
+
+function conjugate(q: Quat): Quat {
+	return { x: -q.x, y: -q.y, z: -q.z, w: q.w };
+}
+
+/** A box's half height along world y (exact upright, generous tilted). */
+function halfHeight(b: Box): number {
+	const q = b.orientation;
+	if (Math.abs(q.x) < 1e-9 && Math.abs(q.z) < 1e-9) return b.half.y;
+	const along = (v: Vec3) => Math.abs(rotateVector(q, v).y);
+	return (
+		along({ x: b.half.x, y: 0, z: 0 }) +
+		along({ x: 0, y: b.half.y, z: 0 }) +
+		along({ x: 0, y: 0, z: b.half.z })
+	);
+}
+
+/**
+ * Pushes the circle at `p` (radius `radius`, on plan) out of every box that
+ * reaches above `above` and starts below `below`: in the box's own frame, out
+ * along the nearest way, so it slides along a wall rather than sticking.
+ */
+export function pushClear(
+	boxes: readonly Box[],
+	p: { x: number; z: number },
+	above: number,
+	below: number,
+	radius: number
+): void {
+	for (let pass = 0; pass < 3; pass++) {
+		let moved = false;
+		for (const b of boxes) {
+			const hy = halfHeight(b);
+			if (b.center.y + hy <= above || b.center.y - hy >= below) continue;
+			const inv = conjugate(b.orientation);
+			const local = rotateVector(inv, { x: p.x - b.center.x, y: 0, z: p.z - b.center.z });
+			const cx = clamp(local.x, -b.half.x, b.half.x);
+			const cz = clamp(local.z, -b.half.z, b.half.z);
+			const dx = local.x - cx;
+			const dz = local.z - cz;
+			const d = Math.hypot(dx, dz);
+			if (d >= radius - 1e-9) continue;
+			let nx: number, nz: number;
+			if (d > 1e-9) {
+				nx = cx + (dx / d) * radius;
+				nz = cz + (dz / d) * radius;
+			} else {
+				// The centre is inside: out through the nearer side.
+				const ox = b.half.x - Math.abs(local.x);
+				const oz = b.half.z - Math.abs(local.z);
+				nx = ox < oz ? Math.sign(local.x || 1) * (b.half.x + radius) : local.x;
+				nz = ox < oz ? local.z : Math.sign(local.z || 1) * (b.half.z + radius);
+			}
+			const world = rotateVector(b.orientation, { x: nx, y: 0, z: nz });
+			p.x = b.center.x + world.x;
+			p.z = b.center.z + world.z;
+			moved = true;
+		}
+		if (!moved) break;
+	}
+}
+
+/** Where the look starts and points: the head, and the unit vector along the look. */
+export function lookFrom(pilot: Pilot, tuning: PilotTuning) {
+	const c = Math.cos(pilot.pitch);
+	return {
+		head: { x: pilot.position.x, y: pilot.position.y + tuning.height - 0.12, z: pilot.position.z },
+		dir: { x: Math.sin(pilot.yaw) * c, y: Math.sin(pilot.pitch), z: Math.cos(pilot.yaw) * c }
+	};
+}
