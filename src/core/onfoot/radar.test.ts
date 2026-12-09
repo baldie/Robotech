@@ -151,12 +151,10 @@ describe('the on-foot scope (#415)', () => {
 });
 
 describe('the ping', () => {
-	it('reaches a contact by distance for the pulse, by bearing for the sweep', () => {
-		expect(pingAt('pulse', 0, 0)).toBe(0);
-		expect(pingAt('pulse', 0, 1)).toBeCloseTo(RADAR.travel / RADAR.period);
-		expect(pingAt('sweep', 0, 0.5)).toBeCloseTo(0);
-		expect(pingAt('sweep', 0.5, 0)).toBeCloseTo(0.25);
-		expect(pingAt('sweep', -0.5, 0)).toBeCloseTo(0.75);
+	it('reaches a contact by distance: the nearer first', () => {
+		expect(pingAt(0, 0)).toBe(0);
+		expect(pingAt(0, 1)).toBeCloseTo(RADAR.travel / RADAR.period);
+		expect(pingAt(0.3, 0)).toBeLessThan(pingAt(0, 0.6));
 	});
 });
 

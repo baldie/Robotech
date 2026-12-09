@@ -96,6 +96,8 @@ import {
 } from './core/city/breakThrough';
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
+import type { CarAlarmAudio } from './ui/carAlarmAudio';
+import { pickCarAlarm } from './core/audio/carAlarm';
 import type { StepAudio } from './ui/stepAudio';
 import type { Vec3 } from './core/math';
 import { buildingEvent } from './core/audio/city';
@@ -103,7 +105,7 @@ import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
-import { createRadarHud, pickRadarLook } from './ui/hud/radar';
+import { createRadarHud } from './ui/hud/radar';
 import { GUN, gunReady } from './core/gun/gun';
 import {
 	aimLimits,
@@ -274,8 +276,8 @@ const death = pickDeath(search);
 const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
 // The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
-// building that hides one. With Protoculture on; Options > Experimental > Radar look.
-const radarHud = createRadarHud(document, pickRadarLook(search), () => shieldSound.blip());
+// building that hides one. With Protoculture on. The pulse look (#434, A).
+const radarHud = createRadarHud(document, () => shieldSound.blip());
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(search);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
@@ -756,6 +758,10 @@ let cityAudio: CityAudio | null = null;
 let cityAudioAsked = false;
 let cityClock = 0;
 let earAt: Vec3 | null = null;
+/** Car alarms (#430): the sound picked in Options, and its voices, fetched the first time a city has alarms. */
+const carAlarmLook = pickCarAlarm(search);
+let carAlarmAudio: CarAlarmAudio | null = null;
+let carAlarmAudioAsked = false;
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
 let glassAudio: GlassAudio | null = null;
 let glassAudioAsked = false;
@@ -1504,6 +1510,24 @@ engine.runRenderLoop(() => {
 			(globalThis as { __robotechBreakables?: BreakablesKit }).__robotechBreakables = breakables;
 	}
 	cityAudio?.frame(cityClock, inCity, ended !== null);
+	// Car alarms (#430, Options > Experimental > Car alarms): heard from the camera.
+	const alarms = breakables?.alarms;
+	if (alarms && carAlarmLook && !carAlarmAudioAsked) {
+		carAlarmAudioAsked = true;
+		const look = carAlarmLook;
+		void import('./ui/carAlarmAudio')
+			.then(({ createCarAlarmAudio }) => {
+				carAlarmAudio = createCarAlarmAudio(engineSound, { look });
+			})
+			.catch((error: unknown) => console.error('Car alarms could not load', error));
+	}
+	if (carAlarmAudio)
+		carAlarmAudio.frame(
+			alarms?.list() ?? [],
+			alarms?.takeChoked() ?? [],
+			camera,
+			!!alarms && inCity && ended === null && !paused
+		);
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
 	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
 	frameClock.scaled(miaFxScale(down), () =>
