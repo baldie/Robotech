@@ -669,6 +669,37 @@ describe('with Battloid mode on, E taps and holds (#315)', () => {
 		expect(input.consumeTransform()).toBe(false);
 	});
 
+	it('a pad unplugged with Y down lets go: E is not dead after (#315 review)', () => {
+		const p = pad(0);
+		pads = [p];
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		pads = [];
+		input.pollFrame();
+		input.consumeTransform();
+		emit(canvas, 'keydown', { code: 'KeyE' });
+		emit(canvas, 'keyup', { code: 'KeyE' });
+		expect(input.consumeTransform()).toBe(true);
+	});
+
+	it('a Y held through a reset needs a fresh press (#315 review)', () => {
+		const p = pad(0);
+		pads = [p];
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		input.clear();
+		input.pollFrame();
+		p.buttons[3] = { pressed: false, value: 0 };
+		input.pollFrame();
+		expect(input.consumeTransform()).toBe(false);
+		expect(input.consumeHold()).toBe(false);
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		p.buttons[3] = { pressed: false, value: 0 };
+		input.pollFrame();
+		expect(input.consumeTransform()).toBe(true);
+	});
+
 	it('the on-screen button taps and holds the same way', () => {
 		input.pressTransformDown();
 		input.sampleStep(50);

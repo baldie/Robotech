@@ -50,6 +50,7 @@ import { SDF1_BREACH } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
 import { holdLine, holdOutside, type Hold } from './core/camera/hold';
 import { createTargetMarker } from './ui/hud/targetMarker';
+import { bindTransformButton } from './ui/hud/transformButton';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { mountFps } from './ui/hud/fps';
@@ -314,16 +315,8 @@ const guardianLoad = createGuardianLoad(
 	(message, error) => console.error(message, error)
 );
 const transformButton = document.querySelector<HTMLButtonElement>('#transform')!;
-// Tap or hold (#315): the press goes down and up on the button itself. A click
-// with no pointer behind it (detail 0: Enter or Space on the focused button) is a tap.
-transformButton.addEventListener('pointerdown', () => input.pressTransformDown());
-for (const type of ['pointerup', 'pointercancel', 'pointerleave'])
-	transformButton.addEventListener(type, () => input.pressTransformUp());
-transformButton.addEventListener('click', (event) => {
-	if (event.detail === 0) input.pressTransform();
-	// Back to the canvas, so the flight keys keep working after a click.
-	canvas.focus({ preventScroll: true });
-});
+// Tap or hold (#315): see ui/hud/transformButton.
+bindTransformButton(transformButton, input, () => canvas.focus({ preventScroll: true }));
 /** Guardian is there in the city, and only there: its key, pad button and Transform button. */
 function offerGuardian(on: boolean) {
 	input.setGuardian(on);

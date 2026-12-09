@@ -373,8 +373,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			connected.set(pad.index, commands);
 			const transform =
 				guardian && PAD.transform.some((index) => pad.buttons[index]?.pressed ?? false);
-			if (transform && !padTransformHeld.has(pad.index) && !awaitRelease) {
-				pressDown(`pad${pad.index}`);
+			if (transform && !padTransformHeld.has(pad.index)) {
+				// A button held through a reset needs a fresh press: it is marked held, not pressed.
+				if (!awaitRelease) pressDown(`pad${pad.index}`);
 				padTransformHeld.add(pad.index);
 			} else if (!transform && padTransformHeld.delete(pad.index)) pressUp(`pad${pad.index}`);
 			if (awaitRelease && active(commands)) blocked.add(pad.index);
@@ -390,6 +391,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			}
 		}
 		awaitRelease = false;
+		// A pad unplugged with Y down lets go of it.
+		for (const index of padTransformHeld)
+			if (!connected.has(index)) {
+				padTransformHeld.delete(index);
+				pressUp(`pad${index}`);
+			}
 		for (const index of blocked) if (!connected.has(index)) blocked.delete(index);
 		for (const index of history.keys()) if (!connected.has(index)) history.delete(index);
 		if (activePad !== null && !connected.has(activePad)) {
