@@ -41,8 +41,9 @@ export interface AutopilotTuning {
 	halfAngle: number;
 	/**
 	 * The cone's radius at the portal plane, metres. The torn hole is about
-	 * 150 x 115 m with its teeth pulled in to about 46 m off centre; 30 keeps a
-	 * craft caught close in clear of the lip as it is steered to the centre.
+	 * 75 x 57.5 m (#343) with its teeth pulled in to about 23 m off centre; 8
+	 * keeps a craft caught close in, wingtips and all, clear of the lip as it
+	 * is steered to the centre (mission/clearance.test.ts).
 	 */
 	apex: number;
 	/** The slowest the autopilot flies, metres/second: a crawl in would be a cutscene. */
@@ -70,7 +71,7 @@ export interface AutopilotTuning {
 export const defaultAutopilotTuning: AutopilotTuning = {
 	range: 600,
 	halfAngle: 25,
-	apex: 30,
+	apex: 8,
 	speedFloor: 120,
 	inside: 150,
 	levelSeconds: 0.35,

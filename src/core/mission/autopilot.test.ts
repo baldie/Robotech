@@ -74,7 +74,7 @@ describe('the trigger cone', () => {
 		expect(inBreachCone(craft(at(500, 0, -(radius(500) - 2))), SDF1_BREACH, tuning)).toBe(true);
 		expect(inBreachCone(craft(at(500, radius(500) + 2)), SDF1_BREACH, tuning)).toBe(false);
 		// Close in, the cone is no wider than the hole, so the route never clips its lip.
-		expect(inBreachCone(craft(at(10, 60)), SDF1_BREACH, tuning)).toBe(false);
+		expect(inBreachCone(craft(at(10, 30)), SDF1_BREACH, tuning)).toBe(false);
 	});
 
 	it('does not take control from a craft flying away from the breach', () => {
@@ -167,7 +167,7 @@ describe('flying the route', () => {
 			return (Math.acos(Math.min(1, dot(forward(state.orientation), t))) * 180) / Math.PI;
 		};
 		for (const deg of [0, 30, 50, 80]) {
-			const start = craft(at(5, 32), angle(deg));
+			const start = craft(at(5, 10), angle(deg));
 			if (!inBreachCone(start, SDF1_BREACH, tuning)) continue;
 			let pilot = engageAutopilot(start, SDF1_BREACH, tuning);
 			let state = start;
@@ -176,7 +176,7 @@ describe('flying the route', () => {
 				expect(noseOff(state, pilot)).toBeLessThan(30);
 			}
 		}
-		expect(inBreachCone(craft(at(5, 32), angle(80)), SDF1_BREACH, tuning)).toBe(false);
+		expect(inBreachCone(craft(at(5, 10), angle(80)), SDF1_BREACH, tuning)).toBe(false);
 		expect(inBreachCone(craft(at(300), angle(40)), SDF1_BREACH, tuning)).toBe(true);
 	});
 

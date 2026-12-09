@@ -24,6 +24,11 @@ export interface ChaseView {
 	target: Vec3;
 	up: Vec3;
 	boomOrientation: Quat;
+	/**
+	 * How far the lens is zoomed in: the field of view is the scene's own
+	 * divided by this. Absent is 1. Only the arrival's hold sets it (#343).
+	 */
+	zoom?: number;
 }
 
 /**
