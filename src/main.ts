@@ -101,7 +101,7 @@ import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
-import { createRadarHud, pickRadarLook } from './ui/hud/radar';
+import { createRadarHud } from './ui/hud/radar';
 import { GUN, gunReady } from './core/gun/gun';
 import {
 	aimLimits,
@@ -250,8 +250,8 @@ const shieldOn = pickShield(search);
 const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
 // The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
-// building that hides one. With Protoculture on; Options > Experimental > Radar look.
-const radarHud = createRadarHud(document, pickRadarLook(search), () => shieldSound.blip());
+// building that hides one. With Protoculture on. The pulse look (#434, A).
+const radarHud = createRadarHud(document, () => shieldSound.blip());
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(search);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).

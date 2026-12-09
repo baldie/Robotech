@@ -25,12 +25,6 @@ export interface CityLook {
 	readonly windowAlpha: number;
 	/** The hemispheric light that lifts the fighter (PBR) to the city's daylight. */
 	readonly daylight: number;
-	/**
-	 * The #419 facades, 0 or 1: framed panes in glass tinted to their wall,
-	 * panel seams on the solid wall, cornices. 0 is the city before it
-	 * (Options > Experimental > Building facades, `?facades=classic`).
-	 */
-	readonly trim: number;
 }
 
 /** The references' pastels and creams, inked like the cels (#242 verdict A). */
@@ -50,6 +44,5 @@ export const CITY_LOOK: CityLook = {
 	curtain: [0.55, 0.76, 0.86],
 	windowTint: [0.55, 0.75, 0.95],
 	windowAlpha: 0.1,
-	daylight: 1.4,
-	trim: 1
+	daylight: 1.4
 };

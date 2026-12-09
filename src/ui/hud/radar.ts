@@ -7,21 +7,10 @@
 // the ping steps at 12 a second, never eased. Redrawn only when what it shows
 // changes.
 //
-// Three looks for the #415 card (taste:ui), in Options > Experimental > Radar
-// look; `?radar=sweep|panel` is their debug word:
-//   pulse (A, shipped): a round scope, a ring going out from the pilot;
-//   sweep (B): a round scope, a line going round;
-//   panel (C): a cut-corner square, the menus' panel, with the pulse ring.
-import { RADAR, type Radar, type RadarFrame, type Sweep } from '../../core/onfoot/radar';
+// The look is the pulse: a round scope, a ring going out from the pilot.
+// David chose it over a sweeping line and a square panel (#434, A).
+import { RADAR, type Radar, type RadarFrame } from '../../core/onfoot/radar';
 import type { Protoculture } from '../../core/onfoot/protoculture';
-
-export type RadarLook = 'pulse' | 'sweep' | 'panel';
-
-/** The look the link or Options ask for: `?radar=sweep|panel`, else the pulse. */
-export function pickRadarLook(search: string): RadarLook {
-	const raw = new URLSearchParams(search).get('radar')?.trim().toLowerCase();
-	return raw === 'sweep' || raw === 'panel' ? raw : 'pulse';
-}
 
 /** Steps a second: motion on twos. */
 const STEPS = 12;
@@ -50,21 +39,10 @@ function palette(doc: Document): Palette {
 	};
 }
 
-/** The scope's shape: a circle, or the panel's square with two cut corners. */
-function outline(g: CanvasRenderingContext2D, look: RadarLook, c: number, r: number) {
+/** The scope's shape: a circle. */
+function outline(g: CanvasRenderingContext2D, c: number, r: number) {
 	g.beginPath();
-	if (look !== 'panel') {
-		g.arc(c, c, r, 0, Math.PI * 2);
-		return;
-	}
-	const cut = r * 0.22;
-	g.moveTo(c - r + cut, c - r);
-	g.lineTo(c + r, c - r);
-	g.lineTo(c + r, c + r - cut);
-	g.lineTo(c + r - cut, c + r);
-	g.lineTo(c - r, c + r);
-	g.lineTo(c - r, c - r + cut);
-	g.closePath();
+	g.arc(c, c, r, 0, Math.PI * 2);
 }
 
 /** A mark over the scene: its ink outline, then its colour. */
@@ -81,7 +59,6 @@ function inked(g: CanvasRenderingContext2D, p: Palette, width: number, colour: s
 export function drawRadar(
 	g: CanvasRenderingContext2D,
 	size: number,
-	look: RadarLook,
 	frame: RadarFrame,
 	p: Palette
 ) {
@@ -96,7 +73,7 @@ export function drawRadar(
 
 	// The face, its range ring and cross, clipped to the shape.
 	g.save();
-	outline(g, look, c, r);
+	outline(g, c, r);
 	g.globalAlpha = 0.72;
 	g.fillStyle = p.fill;
 	g.fill();
@@ -112,39 +89,20 @@ export function drawRadar(
 	g.lineTo(c + r, c);
 	g.stroke();
 
-	if (look === 'sweep') {
-		// The line going round, clockwise from ahead, a short stepped wake behind it.
-		const a = frame.phase * Math.PI * 2 - Math.PI / 2;
-		for (let i = 3; i >= 1; i--) {
-			g.globalAlpha = 0.12 * (4 - i);
-			g.fillStyle = p.phos;
-			g.beginPath();
-			g.moveTo(c, c);
-			g.arc(c, c, r, a - 0.22 * i, a);
-			g.closePath();
-			g.fill();
-		}
-		g.globalAlpha = 0.9;
-		g.strokeStyle = p.phos;
-		g.lineWidth = 1.5 * u;
-		g.beginPath();
-		g.moveTo(c, c);
-		g.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r);
-		g.stroke();
-	} else if (frame.phase < travel) {
+	if (frame.phase < travel) {
 		// The ring going out, fading as it goes.
 		const f = frame.phase / travel;
 		g.globalAlpha = 0.9 * (1 - f) + 0.1;
 		g.strokeStyle = p.phos;
 		g.lineWidth = 1.5 * u;
 		g.beginPath();
-		g.arc(c, c, Math.max(1, f * (look === 'panel' ? r * Math.SQRT2 : r)), 0, Math.PI * 2);
+		g.arc(c, c, Math.max(1, f * r), 0, Math.PI * 2);
 		g.stroke();
 	}
 	g.restore();
 
 	// The frame.
-	outline(g, look, c, r);
+	outline(g, c, r);
 	inked(g, p, 2 * u, p.frame);
 	// Ahead: a notch at the top of the frame.
 	g.beginPath();
@@ -168,7 +126,7 @@ export function drawRadar(
 	g.fill();
 
 	// The contacts: amber, a dot on the pilot's storey, a chevron over or under.
-	const reach = look === 'panel' ? r : r - 6 * u;
+	const reach = r - 6 * u;
 	for (const k of frame.contacts) {
 		if (k.rim) {
 			// A pip on the edge, pointing out.
@@ -223,7 +181,7 @@ export interface RadarHud {
 	frame(
 		kit: {
 			readonly protoculture: Protoculture | null;
-			radar(sweep: Sweep): Radar | null;
+			radar(): Radar | null;
 		} | null,
 		pilot: { readonly position: { x: number; y: number; z: number }; readonly yaw: number } | null,
 		craft: { x: number; y: number; z: number } | null,
@@ -231,7 +189,7 @@ export interface RadarHud {
 	): void;
 }
 
-export function createRadarHud(doc: Document, look: RadarLook, blip: () => void): RadarHud {
+export function createRadarHud(doc: Document, blip: () => void): RadarHud {
 	let canvas: HTMLCanvasElement | null = null;
 	let g: CanvasRenderingContext2D | null = null;
 	let colours: Palette | null = null;
@@ -244,7 +202,6 @@ export function createRadarHud(doc: Document, look: RadarLook, blip: () => void)
 		canvas = doc.createElement('canvas');
 		canvas.id = 'radar';
 		canvas.setAttribute('aria-hidden', 'true');
-		canvas.dataset['look'] = look;
 		canvas.hidden = true;
 		doc.body.appendChild(canvas);
 		g = canvas.getContext('2d');
@@ -277,7 +234,7 @@ export function createRadarHud(doc: Document, look: RadarLook, blip: () => void)
 		shown = key;
 		if (canvas.width !== px) canvas.width = canvas.height = px;
 		g.setTransform(px / size, 0, 0, px / size, 0, 0);
-		drawRadar(g, size, look, { ...frame, phase }, colours);
+		drawRadar(g, size, { ...frame, phase }, colours);
 	}
 
 	return {
@@ -289,7 +246,7 @@ export function createRadarHud(doc: Document, look: RadarLook, blip: () => void)
 			}
 			if (owner !== protoculture) {
 				owner = protoculture;
-				radar = kit.radar(look === 'sweep' ? 'sweep' : 'pulse');
+				radar = kit.radar();
 			}
 			const r = radar;
 			if (!r) {

@@ -21,9 +21,9 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 
 | Category | Verdicts | Overrode the recommendation | Open guesses |
 |---|---|---|---|
-| materials | 6 | 4 | 0 |
+| materials | 7 | 4 | 0 |
 | silhouettes | 5 | 0 | 0 |
-| ui | 5 | 3 | 0 |
+| ui | 6 | 3 | 0 |
 | colour-lighting | 10 | 0 | 0 |
 | audio | 2 | 1 | 0 |
 | pacing | 6 | 0 | 0 |
@@ -43,6 +43,8 @@ still get cards.
 
 ## materials
 
+- **[#432](https://github.com/baldie/Robotech/issues/432) Macross City facades: A, Framed and capped.** Matched the recommendation (the shipped guess, #419). No note. Standard since; the Building facades toggle and the "as before" city (`?facades=classic`) are gone.
+  *Rule (agent inference):* the city's buildings read as the show's cels through their facade detail: every pane in a thick surround a shade under its wall and inked at its edge, glass tinted to its building's hue, solid walls cut into big inked panels, shopfronts in warm wooden frames. Not dark slots in flat colour, not one navy glass everywhere.
 - **[#366](https://github.com/baldie/Robotech/issues/366) Car colours: B, Varied colours.** Matched the recommendation. No note. Standard since (David, 2026-12-09, PR "Apply David's verdicts"); the toggle is gone.
   *Rule (agent inference):* a street's parked cars come in a mix of paints, seeded so a city looks the same each visit, not each pack's one colour. Tint under the pack's texture; flatten the speckle on white and silver bodies only if it bothers him in play.
 - **[#368](https://github.com/baldie/Robotech/issues/368) Hold walls: B, Plated walls.** Matched the recommendation. No note. Standard since (David, 2026-12-09); the toggle is gone.
@@ -76,7 +78,7 @@ still get cards.
 
 ## silhouettes
 
-- *Guess, not yet seen by David* ([#419](https://github.com/baldie/Robotech/issues/419), Macross City's buildings against the reference stills). No card for this part (silhouettes). Every box part 6 m tall or more takes a cornice: a slab 0.95 m deep standing 0.55 m proud of the wall all round its top, a shade under the wall's colour (0.84), the roof carried out over it; the stills' heavy capping line. Round, chamfered and wedge parts go without. 8 triangles a part, about 5k a city. Goes with the facades card (materials) and its Options switch, Building facades. `cornice` in `src/render/city/build.ts`.
+- *Guess, not yet seen by David* ([#419](https://github.com/baldie/Robotech/issues/419), Macross City's buildings against the reference stills). No card for this part (silhouettes). Every box part 6 m tall or more takes a cornice: a slab 0.95 m deep standing 0.55 m proud of the wall all round its top, a shade under the wall's colour (0.84), the roof carried out over it; the stills' heavy capping line. Round, chamfered and wedge parts go without. 8 triangles a part, about 5k a city. Went with the facades card, which David answered A on [#432](https://github.com/baldie/Robotech/issues/432): standard since, no switch. The cornice itself was never asked on its own. `cornice` in `src/render/city/build.ts`.
   *Rule (agent inference):* a block reads as one of the show's when its top edge is a thick inked line, not a bare box corner.
 
 - **[#337](https://github.com/baldie/Robotech/issues/337) Macross City's rooftops: guess, not yet seen by David.** No card (silhouettes, dressing). Each roof takes one of five recipes (rows of air-conditioning units in three sizes, ducting and plant, water tanks some up on legs, aerials and dishes, heavy chillers) or is nearly bare, kept different from the last two roofs laid down; stair and lift housings with a dark door on about 40% of plant roofs, edge railings on about one flat roof in five. Roof surfaces take one of nine pastel finishes (the old beige, slate, sage, rose, pale blue, cream, sea-green, lilac, stone) in tile seams, boards or plain. Red warning lights, one on a mast and two on the corners, on towers 100 m and over, blinking every 3.2 s: slow, fading in and out, never fully dark, unhazed so they show through the distance. `src/core/city/roofs.ts`, `src/render/city/beacons.ts`.
@@ -100,6 +102,8 @@ still get cards.
 
 ## ui
 
+- **[#434](https://github.com/baldie/Robotech/issues/434) The on-foot protoculture radar's look: A, Pulse.** Matched the recommendation (the shipped guess, #415). No note. Standard since; the Radar look toggle and the sweep and panel looks are gone.
+  *Rule (agent inference):* HUD instruments stay quiet: one thin ring going out beats a constantly moving sweep, and a round phosphor scope beats another cut-corner panel. Prefer motion that also tells you something (nearer pickups blip first).
 - **[#378](https://github.com/baldie/Robotech/issues/378) AI behaviour editor's look: A, Keep it as it is.** No note. The AI behaviour editor toggle stays: it is a tool, and the card was only about its look.
   *Rule (agent inference):* a developer tool earns no UI polish pass unprompted; keep its look until it becomes a player-facing screen.
 

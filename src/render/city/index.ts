@@ -73,8 +73,7 @@ const uniforms = [
 	'glassTint',
 	'curtainTint',
 	'tram',
-	'pixel',
-	'trim'
+	'pixel'
 ];
 
 /** One asphalt texture a scene, made in code (asphalt.ts): every city material shares it. */
@@ -142,7 +141,6 @@ export function cityMaterial(
 	m.setVector3('curtainTint', new Vector3(...look.curtain));
 	m.setFloat('tram', 0);
 	m.setFloat('pixel', 0.0015);
-	m.setFloat('trim', look.trim);
 	return m;
 }
 
@@ -172,7 +170,7 @@ export function createCity(
 	layout: CityLayout,
 	{ lowPower, look }: CityOptions
 ): CityView {
-	const geometry = buildCity(layout, { lowPower, palette: look.palette, trim: look.trim > 0.5 });
+	const geometry = buildCity(layout, { lowPower, palette: look.palette });
 	const material = cityMaterial(scene, 'City', look, { shaded: true });
 	const paint = cityMaterial(scene, 'City paint', look, { shaded: true });
 	// Lane paint lies on the road: pulled forward in depth instead of lifted off it.
