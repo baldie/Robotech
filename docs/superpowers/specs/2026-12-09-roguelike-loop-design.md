@@ -41,17 +41,57 @@ The feel has two halves that alternate:
 
 1. You follow the intruder through the ceiling breach into Macross City, with
    base bars (David). This is today's arrival (#226).
-2. **Wave one** is that intruder (David).
+2. **Wave one** is that intruder (David), which becomes a battle pod (see
+   "The waves" below).
 3. When a wave is cleared, more explosions tear through the ceiling and new
-   enemies break in (David). They are Zentraedi, of different types, some
-   stronger than others; the types come later (David).
-3. **Wave three brings a boss** (David; he said "the third run", read here as
+   enemies break in (David).
+4. **Wave three brings a boss** (David; he said "the third run", read here as
    the third wave). Beat it and the run moves on to the next biome (David).
 5. Meters **carry over between waves**, "for now", so you have to get good at
    all three waves (David). The quiet stretch between waves is your only
    chance to scavenge before the next breach.
 5. **Death:** a quick "you died" screen (below), then you are following the
    intruder into the city again, at base bars (David).
+
+## The waves
+
+David, on the call (2026-12-09, about 11:36 AM PT), following the show's
+pecking order: the battle pod is the fodder, so it comes first, and the
+Glaug, the officer's pod, is stronger.
+
+| Wave | Who | |
+|---|---|---|
+| 1 | One Regult battle pod: the intruder you follow into the city | David |
+| 2 | One Glaug and two Regults | David |
+| 3 | **Boss:** the Zentraedi fighter the game uses today, escorted by two Glaugs | David ("Yes" to the fighter as the boss and the intruder becoming a pod) |
+
+So the first thing you fight is visibly the weakest, and you learn the
+controls against something that feels beatable. The boss is the one the song
+only staggers, so the stereo can still hold its two Glaugs.
+
+**The enemy models are coming from David separately**; he is sourcing them
+and filing those tickets himself.
+
+**What this changes in what exists today** (flagged, nothing filed):
+
+- **The intruder becomes a Regult battle pod.** Today it is the Female Power
+  Armor (Queadluun-Rau, `craft.ts` id `queadluun`, #277) in space and in the
+  city, at the leader tier (60 hits). That machine moves to the boss, with its
+  leader tier. The pod takes the grunt tier (6) or near it.
+- **A battle pod moves differently.** Today's intruder flies the space chase
+  (#390, the #192 tactical AI), leads the arrival through the breach and down
+  the boulevard by air (#226), and roams the city 52 m over the street
+  (#411). A Regult in the city would walk and jump. That movement, and the
+  code that holds it (`core/guide/lead.ts`, `core/guide/roam.ts`,
+  `core/mission/tactics.ts`, `core/ai/`), is written for the flying power
+  armour.
+- Smaller pieces tied to it: the first-contact glint (#268), its engine sound
+  (#147), the target marker and lock reticle, and Lark's open idea #266 (the
+  target bracket at first contact).
+- **Canon first.** `Canon.md` has no entry yet for either pod. Robotech's
+  names for them (the Zentraedi tactical battle pod and officer's battle pod;
+  Regult and Glaug are the Macross names) need recording, with sources,
+  before either is built.
 
 ## The death screen
 
@@ -209,18 +249,17 @@ that drains while you fire and refills (Scout's reading of "regens over time").
   tickets and anything player-facing later. Recommendation: keep "protoculture"
   out of player-facing text, and decide the in-code name once, when the loop
   is built.
-- **Who the waves are.** The intruder is a Female Power Armor (Queadluun-Rau,
-  #277), a Quadrono machine, not a Zentraedi battle pod. Waves two and three
-  being Zentraedi is right for the show; their machines (Regult battle pods,
-  Glaug officer's pods, and so on) need `Canon.md` entries before they are
-  built.
+- **Who the waves are.** Battle pods as fodder and the officer's pod above
+  them is the show's own order. The boss stays the Female Power Armor, a
+  Quadrono machine fighting alongside Zentraedi pods, which belongs. The pods
+  need `Canon.md` entries in Robotech's names (see "The waves").
 - **Minmei's song stunning the Zentraedi** is canon. A record store in Macross
   City is an invention that belongs.
 
 ## Answered after the first draft
 
-David answered the first five open questions on the call, 2026-12-09, about
-11:22 AM PT.
+David answered the first draft's open questions on the call, 2026-12-09,
+from about 11:22 AM PT. The waves have their own section above.
 
 - **The meters show as small tick bars in the Cel cockpit style**
   (Decisions/0011), small and out of the way (David: "that sounds right").
@@ -256,18 +295,13 @@ David answered the first five open questions on the call, 2026-12-09, about
 
 Ranked, most important first, each with a recommendation.
 
-1. **Who the waves are, and the boss.** Pending David: he will look up the
-   Zentraedi fighter classes and come back. Nothing is settled. Two facts to
-   keep in view: the intruder you follow is already the game's toughest tier
-   (leader, 60 hits), and it is a Female Power Armor, not a Zentraedi battle
-   pod. Whatever he picks goes into `Canon.md` before it is built.
-2. **What starts the next wave?** Clearing a wave, then a fixed quiet spell, or
+1. **What starts the next wave?** Clearing a wave, then a fixed quiet spell, or
    you choosing when? Recommendation: a quiet spell that starts when the wave
    is cleared, with rumbles through the ceiling as the warning, tuned by feel.
-3. **How fast is the restart?** Recommendation: a death puts you back at the
+2. **How fast is the restart?** Recommendation: a death puts you back at the
    arrival through the breach, skipping the launch intro (#65) and the space
    chase, so a death in wave one is playing again within seconds.
-4. **Does a hit that doesn't kill wake a transfixed Zentraedi?** The rest
+3. **Does a hit that doesn't kill wake a transfixed Zentraedi?** The rest
    of the song is settled: it loops until the stereo is destroyed, the boss
    only staggers, and a wrecked building silences the stereo.
    Recommendation: a hit wakes only the one you hit.
