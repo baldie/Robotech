@@ -467,6 +467,11 @@ export const KITS: readonly KitConfig[] = [
 			...officeProps({
 				desk: 'desk2',
 				'desk-wide': 'desk5 (6)',
+				// The Group layouts' own desks (#356): a back-to-back pair under one
+				// partition, an L-shaped corner desk, and the shelf over a desk.
+				'desk-booth': 'desk3',
+				'desk-corner': 'desk1',
+				shelf: 'shelf2',
 				reception: 'information desk',
 				chair: 'chair1',
 				'chair-blue': 'chair2',
