@@ -55,6 +55,16 @@ export interface PilotTuning {
 	pitchMax: number;
 	/** Metres per footfall at a jog: the run cycle's length. */
 	strideLength: number;
+	/** m/s up at the jump's push (#416): about a metre's hop. */
+	jumpSpeed: number;
+	/** Metres, feet to the top of the helmet, crouched (#416). */
+	crouchHeight: number;
+	/** Run speed (m/s) crouched: no sprinting. */
+	crouchSpeed: number;
+	/** Seconds to go down or come back up. */
+	crouchTime: number;
+	/** A landing this fast (m/s down) or harder is heard as one (#416 footsteps). */
+	landSpeed: number;
 }
 
 export const PILOT: PilotTuning = {
@@ -69,9 +79,14 @@ export const PILOT: PilotTuning = {
 	stepDown: 0.5,
 	ledge: 2,
 	gravity: G,
-	pitchMin: -1.1,
-	pitchMax: 0.9,
-	strideLength: 1.5
+	pitchMin: -1.38,
+	pitchMax: 1.38,
+	strideLength: 1.5,
+	jumpSpeed: 4.6,
+	crouchHeight: 1.15,
+	crouchSpeed: 2.2,
+	crouchTime: 0.12,
+	landSpeed: 3
 };
 
 /** What a step of on-foot input asks for (input/foot). */
@@ -85,6 +100,10 @@ export interface FootIntent {
 	/** Radians to tilt the look this step, positive up. */
 	tilt: number;
 	sprint: boolean;
+	/** A jump's press this step (#416), consumed; absent reads as none. */
+	jump?: boolean;
+	/** Crouch held (#416); absent reads as standing. */
+	crouch?: boolean;
 }
 
 export const STAND_STILL: FootIntent = { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };
@@ -106,6 +125,8 @@ export interface Pilot {
 	readonly stride: number;
 	/** 0 standing .. 1 at a jog and over: how much the legs run. */
 	readonly gait: number;
+	/** 0 standing .. 1 crouched (#416), eased; absent reads as standing. */
+	readonly crouch?: number;
 }
 
 export function createPilot(position: Vec3, facing: number): Pilot {
@@ -140,6 +161,10 @@ export interface PilotStep {
 	readonly pilot: Pilot;
 	/** A foot came down this step. */
 	readonly footfall: boolean;
+	/** It landed this step from a jump or a fall, this fast (m/s down); null otherwise (#416). */
+	readonly landed?: number | null;
+	/** It jumped this step (#416). */
+	readonly jumped?: boolean;
 }
 
 /**
@@ -166,7 +191,10 @@ export function stepPilot(
 		fwd /= push;
 		side /= push;
 	}
-	const speed = intent.sprint ? tuning.sprint : tuning.jog;
+	// Crouched (#416): down over crouchTime, slow, and no sprint.
+	const crouch = approach(pilot.crouch ?? 0, intent.crouch ? 1 : 0, dtMs, tuning.crouchTime / 3);
+	const upright = intent.sprint ? tuning.sprint : tuning.jog;
+	const speed = upright + (Math.min(upright, tuning.crouchSpeed) - upright) * crouch;
 	const f = ahead(yaw);
 	const r = rightOf(yaw);
 	const wantX = (f.x * fwd + r.x * side) * speed;
@@ -185,6 +213,9 @@ export function stepPilot(
 	}
 
 	let vy = pilot.vy - tuning.gravity * dt;
+	// The jump (#416): only from its feet, one push.
+	const jumped = !!intent.jump && pilot.grounded;
+	if (jumped) vy = tuning.jumpSpeed;
 	const was = pilot.position;
 	const position = { x: was.x + vx * dt, y: was.y + vy * dt, z: was.z + vz * dt };
 
@@ -193,7 +224,7 @@ export function stepPilot(
 		boxes,
 		position,
 		Math.min(was.y, position.y) + tuning.stepUp,
-		position.y + tuning.headroom,
+		position.y + headroomAt(crouch, tuning),
 		tuning.radius
 	);
 
@@ -205,7 +236,7 @@ export function stepPilot(
 	let top = groundAt(position.x, position.z);
 	// An edge: on its feet, it goes no further than a drop it would not jump
 	// down. It slides along the edge on whichever axis keeps it up, or stops.
-	if (pilot.grounded && was.y - top > tuning.ledge) {
+	if (pilot.grounded && !jumped && was.y - top > tuning.ledge) {
 		const along = [
 			{ x: position.x, z: was.z },
 			{ x: was.x, z: position.z }
@@ -217,7 +248,9 @@ export function stepPilot(
 		top = groundAt(position.x, position.z);
 	}
 	let grounded = false;
+	let landed: number | null = null;
 	if (vy <= 0 && (position.y <= top || (pilot.grounded && was.y - top <= tuning.stepDown))) {
+		if (!pilot.grounded && -vy >= tuning.landSpeed) landed = -vy;
 		position.y = top;
 		vy = 0;
 		grounded = true;
@@ -244,9 +277,12 @@ export function stepPilot(
 			vy,
 			grounded,
 			stride,
-			gait: approach(pilot.gait, gaitTarget, dtMs, 0.12)
+			gait: approach(pilot.gait, gaitTarget, dtMs, 0.12),
+			crouch
 		},
-		footfall
+		footfall,
+		landed,
+		jumped
 	};
 }
 
@@ -313,11 +349,22 @@ export function pushClear(
 	}
 }
 
+/** Feet to the top of the helmet, `crouch` of the way down (#416). */
+export function heightAt(crouch: number, tuning: PilotTuning): number {
+	return tuning.height + (tuning.crouchHeight - tuning.height) * clamp(crouch, 0, 1);
+}
+
+/** The headroom it needs, crouched as far as `crouch`: under something low, crouch to pass. */
+export function headroomAt(crouch: number, tuning: PilotTuning): number {
+	return tuning.headroom - (tuning.height - heightAt(crouch, tuning));
+}
+
 /** Where the look starts and points: the head, and the unit vector along the look. */
 export function lookFrom(pilot: Pilot, tuning: PilotTuning) {
 	const c = Math.cos(pilot.pitch);
+	const h = heightAt(pilot.crouch ?? 0, tuning);
 	return {
-		head: { x: pilot.position.x, y: pilot.position.y + tuning.height - 0.12, z: pilot.position.z },
+		head: { x: pilot.position.x, y: pilot.position.y + h - 0.12, z: pilot.position.z },
 		dir: { x: Math.sin(pilot.yaw) * c, y: Math.sin(pilot.pitch), z: Math.cos(pilot.yaw) * c }
 	};
 }

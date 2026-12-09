@@ -88,8 +88,9 @@ describe('the hold (#315)', () => {
 		expect('stand' in PAD).toBe(false);
 		for (const [action, codes] of Object.entries(KEYS))
 			if (action !== 'fire') expect(codes).not.toContain('KeyQ');
+		// The jump (#416) shares X: it is taken only on foot, where there are no missiles.
 		for (const [action, buttons] of Object.entries(PAD))
-			if (action !== 'missile') expect(buttons).not.toContain(2);
+			if (action !== 'missile' && action !== 'jump') expect(buttons).not.toContain(2);
 		expect(FLIGHT_KEYS.has('KeyQ')).toBe(false);
 	});
 	it('gets a row in the controls list wherever Guardian is', () => {
@@ -129,8 +130,27 @@ describe('the missiles (#221)', () => {
 		expect(PAD.missile).toEqual([2]);
 		for (const [action, codes] of Object.entries(KEYS))
 			if (action !== 'missile') expect(codes).not.toContain('KeyX');
+		// The jump (#416) shares X: it is taken only on foot, where there are no missiles.
 		for (const [action, buttons] of Object.entries(PAD))
-			if (action !== 'missile') expect(buttons).not.toContain(2);
+			if (action !== 'missile' && action !== 'jump') expect(buttons).not.toContain(2);
+	});
+});
+
+describe('jump and crouch on foot (#416)', () => {
+	it('are Space and C held, the pad’s X and LB held, listed with On foot', () => {
+		expect(KEYS.jump).toEqual(['Space']);
+		expect(KEYS.crouch).toEqual(['KeyC']);
+		expect(FLIGHT_KEYS.has('Space')).toBe(false);
+		expect(FLIGHT_KEYS.has('KeyC')).toBe(false);
+		for (const [action, codes] of Object.entries(KEYS))
+			if (action !== 'crouch') expect(codes).not.toContain('KeyC');
+		const row = controlRows('drag', false, true, true).find(
+			(r) => r.action === 'On foot: jump / crouch'
+		);
+		expect(row).toMatchObject({ keys: 'Space / hold C', pad: 'X / hold LB' });
+		expect(controlRows('drag', false, true, false).map((r) => r.action)).not.toContain(
+			'On foot: jump / crouch'
+		);
 	});
 });
 

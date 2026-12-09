@@ -22,6 +22,7 @@ import {
 	runThrust,
 	stepRun,
 	suspendRun,
+	type Run,
 	type RunInput,
 	type RunRules
 } from './core/run';
@@ -83,15 +84,34 @@ import type { GlassKit } from './render/city/glassView';
 import type { ScorchKit } from './render/city/scorchKit';
 import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
+import {
+	breakThroughAll,
+	FIGHTER_BODY,
+	INTRUDER_BODY,
+	joltOf,
+	legsBody,
+	slowLead
+} from './core/city/breakThrough';
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
+import type { StepAudio } from './ui/stepAudio';
 import type { Vec3 } from './core/math';
 import { buildingEvent } from './core/audio/city';
-import { buildingParts, surfaceAt } from './core/city/surface';
+import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { GUN, gunReady } from './core/gun/gun';
+import {
+	aimLimits,
+	aimToScreen,
+	bodyYawToward,
+	clampAim,
+	pickMouseAim,
+	screenToAim,
+	type Lens,
+	type Sight
+} from './core/gun/aim';
 import { leadAlive } from './core/guide/lead';
 import { createGunView, INTRUDER_GUN_LOOK } from './render/gun';
 import { createMissileView } from './render/missiles';
@@ -202,9 +222,16 @@ const importGuardianCode = () =>
 		onFoot ? import('./core/onfoot') : null
 	]).then(([core, view, transform, foot]) => ({ core, view, transform, foot }));
 let guardianCode = guardianTuning ? await importGuardianCode() : null;
+/**
+ * The mouse (#397): in Guardian and Battloid it aims the gun's reticle; on foot,
+ * pointer locked, it looks as a shooter's does. `?mouseaim=off`, a debug kill
+ * switch, is #360's mouse that does neither.
+ */
+const mouseAim = pickMouseAim(search);
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
 	foot: onFoot,
+	mouseLook: mouseAim,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
@@ -320,7 +347,7 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		...missionRules('city', search),
 		// The waiting fighter must not sink while the eye looks round (#217).
 		...(city.interior ? { gravity: null } : {}),
-		gear: gearRules(search, city.proxies),
+		gear: gearRules(search, city.solid),
 		// The missiles (#221) burst on the city's boxes.
 		missiles: { boxes: city.proxies },
 		arrival: breach,
@@ -336,7 +363,7 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 			guardianTuning && guardianCode
 				? {
 						tuning: guardianTuning,
-						ground: city.proxies,
+						ground: city.solid,
 						step: guardianCode.core.stepGuardian,
 						aim: guardianCode.view.gunAim
 					}
@@ -509,6 +536,7 @@ const runInput: RunInput = {
 	hold: () => input.consumeHold(),
 	battloid: () => input.consumeBattloid(),
 	fire: () => input.firing,
+	aim: () => sightNow(),
 	missile: () => input.consumeMissile(),
 	exit: () => input.consumeExit(),
 	foot: () => footSteer(run.foot) ?? input.sampleFoot(STEP_MS)
@@ -622,6 +650,20 @@ type CityHit = (
  * when those are on, and always sounds on the buildings it lands on (#225);
  * null when the run is not in the city.
  */
+/** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
+let stepAudio: StepAudio | null = null;
+let stepAudioAsked = false;
+/** A broken pane's glitter this near (m) a foot crunches under it. */
+const GLASS_UNDERFOOT_M = 0.6;
+/** A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing. */
+function pilotStep(at: Vec3, landed?: number) {
+	const kit = arrivalCity?.city ?? city;
+	if (!stepAudio || !kit) return;
+	const surface = glassNow()?.underfoot(at, GLASS_UNDERFOOT_M)
+		? 'glass'
+		: groundSurface(kit.layout, at);
+	stepAudio.step(surface, landed);
+}
 function cityHit(): CityHit | null {
 	if (rules === spaceRules) return null;
 	const kit = arrivalCity?.city ?? city;
@@ -677,6 +719,33 @@ function breakGlass(hit: CityHit, step: ReturnType<typeof stepRun>) {
 	for (const shot of step.gun?.shots ?? [])
 		if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs);
 	for (const burst of step.missiles?.bursts ?? []) if (!burst.onTarget) hit('missile', burst.at);
+}
+/**
+ * Running over the street's breakables (#413): whatever the craft (in any
+ * form) or the intruder runs into this step is knocked over, and costs it
+ * speed by core/city/breakThrough, with a jolt for the player. Never a stop.
+ */
+function breakThroughStreet(kit: BreakablesKit, prev: Run, now: Run): Run {
+	let next = now;
+	if (!now.foot && !now.autopilot) {
+		const legs = now.mode && now.mode.progress > 0.5 && rules.guardian;
+		const body = legs ? legsBody(rules.guardian!.tuning.footHeight) : FIGHTER_BODY;
+		const masses = kit.through(prev.craft.position, now.craft.position, body);
+		if (masses.length) {
+			const speed = now.craft.speed;
+			const kept = Math.sign(speed) * breakThroughAll(masses, Math.abs(speed));
+			thud = kick(thud, joltOf(Math.abs(speed - kept)));
+			next = { ...next, craft: { ...now.craft, speed: kept } };
+		}
+	}
+	// The intruder, at its one point of contact with the street: its lead-in.
+	// Loose (#411) it roams 52 m up, over everything breakable, on its own route.
+	if (now.lead && rules.lead && !now.lead.roam) {
+		const masses = kit.through(now.lead.before, now.lead.position, INTRUDER_BODY);
+		if (masses.length)
+			next = { ...next, lead: slowLead(now.lead, rules.lead, breakThroughAll(masses, 1)) };
+	}
+	return next;
 }
 type Steer = (pilot: Pilot | null) => FootIntent | null;
 /**
@@ -835,6 +904,8 @@ const menu = createSettingsMenu({
 	onOpen() {
 		paused = true;
 		suspend();
+		// The pointer is the menu's (#397): a click on the canvas locks it again on foot.
+		input.releaseLook();
 	},
 	onClose() {
 		paused = false;
@@ -857,6 +928,30 @@ window.addEventListener('keydown', (event) => {
 	if (replay && !event.repeat && !menu.open && canReplay(run)) reset();
 });
 canvas.focus({ preventScroll: true });
+/**
+ * Aiming the gun with the mouse (#397): in Guardian or Battloid with the gun
+ * ready, the cursor is the gun's reticle, clamped to the aim cone (`mouseAim`
+ * above). Touch and the pad have no cursor, so they aim as they did.
+ *
+ * Here, the model's turn toward the aim (radians, plus right), eased frame by frame.
+ */
+let bodyYaw = 0;
+/** The camera's lens now, as core/gun/aim reads it. */
+function lens(): Lens {
+	const w = engine.getRenderWidth();
+	const h = engine.getRenderHeight();
+	const fov = game.scene.activeCamera?.fov ?? 0.83;
+	return { fov, aspect: h > 0 ? w / h : 1, vertical: w >= h };
+}
+/** The mouse's sight, clamped, when the gun is ready and the mouse is what the player uses. */
+function sightNow(): Sight | null {
+	if (!mouseAim || !rules.guardian?.aim || run.foot || !gunReady(run.mode)) return null;
+	const at = input.cursor;
+	if (!at) return null;
+	const l = lens();
+	const limits = aimLimits(l);
+	return { point: clampAim(screenToAim(at, l), limits), limits };
+}
 /** Radians a pixel spans, down the middle of the screen: tracers keep a visible width. */
 function pixelAngle(): number {
 	const camera = game.scene.activeCamera;
@@ -899,8 +994,14 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
+		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed))
+			pilotStep(run.foot.position, step.foot.landed);
 		const streetHit = cityHit();
 		if (streetHit) breakGlass(streetHit, step);
+		// Running over a car, tree, light or sign breaks it and slows, never stops (#413).
+		const street = breakablesNow();
+		if (street) run = breakThroughStreet(street, prev, run);
 		// The city intruder's fire (#411): its tracers, and where it lands the
 		// street takes it as it takes the player's: glass, props, the buildings' sound.
 		if (step.intruderFire) {
@@ -1154,6 +1255,12 @@ engine.runRenderLoop(() => {
 	exitButton.show(paused || ended !== null ? null : exitOffer());
 	input.setArmed(armed);
 	fire.show(armed);
+	// The mouse's gun reticle (#397): the OS cursor hides over the canvas while
+	// it aims, and the model turns toward it, a little.
+	const sight = armed ? sightNow() : null;
+	const cursorStyle = sight ? 'none' : '';
+	if (canvas.style.cursor !== cursorStyle) canvas.style.cursor = cursorStyle;
+	bodyYaw = bodyYawToward(bodyYaw, sight?.point ?? null, dt);
 	engineSound.film.gun(armed && input.firing);
 	// Rounds fired, and the intruder's hits left, for a headless check or a bug report.
 	if (run.gun) {
@@ -1229,6 +1336,15 @@ engine.runRenderLoop(() => {
 			})
 			.catch((error: unknown) => console.error('City sounds could not load', error));
 	}
+	if (run.foot && !stepAudioAsked) {
+		stepAudioAsked = true;
+		void import('./ui/stepAudio')
+			.then(({ createStepAudio }) => {
+				stepAudio = createStepAudio(engineSound);
+			})
+			.catch((error: unknown) => console.error('Footsteps could not load', error));
+	}
+	if (run.foot) stepAudio?.warm();
 	cityClock += frozen || paused ? 0 : dt;
 	// City breakables (#224): the props that are breaking move on.
 	const breakables = breakablesNow();
@@ -1269,7 +1385,8 @@ engine.runRenderLoop(() => {
 					!!run.foot,
 					rules.guardian.tuning
 				),
-				gait: guardianCode.core.gait(run.mode, rules.guardian.tuning)
+				gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
+				turn: bodyYaw
 			}
 	);
 	frame();
@@ -1309,7 +1426,7 @@ engine.runRenderLoop(() => {
 		device: input.device,
 		scheme: input.touchScheme,
 		tiltUnavailable: input.tiltUnavailable,
-		reticle: input.reticle,
+		reticle: sight ? aimToScreen(sight.point, lens()) : input.reticle,
 		guardian: !!rules.guardian,
 		foot: !!run.foot
 	});

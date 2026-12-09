@@ -27,6 +27,8 @@ const face = (color: RGB, ink = true): FaceStyle => ({ color, pattern: P.plain, 
 /** Hip and shoulder heights and spacing, metres over the soles. */
 const HIP = { y: 0.92, x: 0.1 } as const;
 const SHOULDER = { y: 1.42, x: 0.25 } as const;
+/** Metres the hips come down crouched (#416): core/onfoot PILOT's height less its crouchHeight. */
+const CROUCH_DROP = 0.6;
 
 export interface PilotPose {
 	readonly x: number;
@@ -36,6 +38,8 @@ export interface PilotPose {
 	readonly facing: number;
 	readonly stride: number;
 	readonly gait: number;
+	/** 0 standing .. 1 crouched (#416): down on one knee, the other foot planted ahead. */
+	readonly crouch?: number;
 }
 
 export interface PilotView {
@@ -114,15 +118,22 @@ export function createPilotView(scene: Scene, look: CityLook): PilotView {
 			root.setEnabled(!!pose);
 			if (!pose) return;
 			const phase = Math.PI * pose.stride;
-			const swing = 0.62 * pose.gait * Math.cos(phase);
+			const c = Math.min(1, Math.max(0, pose.crouch ?? 0));
+			// Crouched (#416) the run's swing narrows to a shuffle.
+			const swing = 0.62 * pose.gait * Math.cos(phase) * (1 - 0.6 * c);
 			const bob = 0.04 * pose.gait * (Math.abs(Math.sin(phase)) - 1);
-			root.position.set(pose.x, pose.y + bob, pose.z);
+			// The hips come down by CROUCH_DROP; each leg, hanging HIP.y from them,
+			// swings out to keep its foot on the ground: the left ahead, the right
+			// behind, a knee nearly down. A stand-in: the legs are one piece each.
+			const drop = CROUCH_DROP * c;
+			const reach = c > 0 ? Math.acos(Math.min(1, (HIP.y - drop) / HIP.y)) : 0;
+			root.position.set(pose.x, pose.y + bob - drop, pose.z);
 			root.rotationQuaternion!.set(0, Math.sin(pose.facing / 2), 0, Math.cos(pose.facing / 2));
 			// Positive x-rotation carries a hanging limb's end forward (+z).
-			legs[0]!.rotation.x = -swing;
-			legs[1]!.rotation.x = swing;
-			arms[0]!.rotation.x = swing * 0.8;
-			arms[1]!.rotation.x = -swing * 0.8;
+			legs[0]!.rotation.x = -swing - reach;
+			legs[1]!.rotation.x = swing + reach;
+			arms[0]!.rotation.x = swing * 0.8 - 0.5 * c;
+			arms[1]!.rotation.x = -swing * 0.8 - 0.5 * c;
 		},
 		dispose() {
 			scene.onBeforeRenderObservable.remove(follow);

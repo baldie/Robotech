@@ -18,6 +18,7 @@ export function lerpPilot(before: Pilot, after: Pilot, alpha: number): Pilot {
 		},
 		facing: before.facing + turnBetween(before.facing, after.facing) * a,
 		stride: mix(before.stride, after.stride),
-		gait: mix(before.gait, after.gait)
+		gait: mix(before.gait, after.gait),
+		crouch: mix(before.crouch ?? 0, after.crouch ?? 0)
 	};
 }

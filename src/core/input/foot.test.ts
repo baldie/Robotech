@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FOOT_INPUT, footLook, footStick } from './foot';
+import { FOOT_INPUT, footLook, footStick, lockOnClick, lockOnFoot } from './foot';
+import { PILOT } from '../onfoot/pilot';
 
 const none = { x: 0, y: 0 };
 
@@ -30,5 +31,52 @@ describe('on-foot controls (#222)', () => {
 		const arrows = footLook({ thumb: none, stick: none, keys: { x: -1, y: 1 } }, 500);
 		expect(arrows.turn).toBeCloseTo(-FOOT_INPUT.stickRate / 2, 9);
 		expect(arrows.tilt).toBeCloseTo(FOOT_INPUT.stickRate / 2, 9);
+	});
+});
+
+describe('the mouse looks on foot (#397)', () => {
+	const still = { thumb: { x: 0, y: 0 }, stick: { x: 0, y: 0 }, keys: { x: 0, y: 0 } };
+
+	it('turns right and tilts up from the mouse travel, at lookSensitivity a pixel', () => {
+		const look = footLook({ ...still, mouse: { x: 100, y: -50 } }, 16);
+		expect(look.turn).toBeCloseTo(100 * FOOT_INPUT.lookSensitivity, 9);
+		expect(look.tilt).toBeCloseTo(50 * FOOT_INPUT.lookSensitivity, 9);
+		// A full sweep of a 1920 px screen turns somewhere between a quarter and a whole turn.
+		const sweep = footLook({ ...still, mouse: { x: 1920, y: 0 } }, 16).turn;
+		expect(sweep).toBeGreaterThan(Math.PI / 2);
+		expect(sweep).toBeLessThan(2 * Math.PI);
+	});
+
+	it('no mouse travel is no look, and the arrows still turn', () => {
+		expect(footLook({ ...still, mouse: { x: 0, y: 0 } }, 16)).toEqual(footLook(still, 16));
+		expect(footLook({ ...still, keys: { x: 1, y: 0 } }, 1000).turn).toBeCloseTo(
+			FOOT_INPUT.stickRate,
+			9
+		);
+	});
+
+	it('the look tilts about 80 degrees each way, no further', () => {
+		const deg = (r: number) => (r * 180) / Math.PI;
+		expect(deg(PILOT.pitchMax)).toBeGreaterThan(75);
+		expect(deg(PILOT.pitchMax)).toBeLessThanOrEqual(80);
+		expect(deg(-PILOT.pitchMin)).toBeGreaterThan(75);
+		expect(deg(-PILOT.pitchMin)).toBeLessThanOrEqual(80);
+	});
+
+	it('locks the pointer only on getting out, and lets it go on getting in', () => {
+		expect(lockOnFoot(false, true, true)).toBe('request');
+		expect(lockOnFoot(true, false, true)).toBe('release');
+		expect(lockOnFoot(true, true, true)).toBeNull();
+		expect(lockOnFoot(false, false, true)).toBeNull();
+		// ?mouseaim=off: never asked for.
+		expect(lockOnFoot(false, true, false)).toBeNull();
+		expect(lockOnFoot(true, false, false)).toBe('release');
+	});
+
+	it('a click asks again only on foot, look on, not already locked', () => {
+		expect(lockOnClick(true, true, false)).toBe(true);
+		expect(lockOnClick(false, true, false)).toBe(false);
+		expect(lockOnClick(true, false, false)).toBe(false);
+		expect(lockOnClick(true, true, true)).toBe(false);
 	});
 });
