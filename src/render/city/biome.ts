@@ -7,14 +7,14 @@ import { cityProxies, citySpawn, createCityGraze } from '../../core/city/biome';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
-import { pickCityHaze, pickCitySeed, wantsInterior } from '../../core/city/pick';
+import { pickCitySeed, wantsInterior } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
 import { shellLayout } from '../../core/city/dressing';
 import { createCity, type CityView } from './index';
 import { createCityProps } from './props';
 import type { InteriorDebug } from './interiorDebug';
-import { cityLook } from './looks';
+import { CITY_LOOK } from './looks';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -53,7 +53,7 @@ export function loadCityBiome(
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
 	const layout = macrossCity(seed);
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
-	const look = cityLook(pickCityHaze(search));
+	const look = CITY_LOOK;
 	const shell = createCity(scene, shellLayout(layout), { lowPower, look });
 	const props = createCityProps(scene, layout, { lowPower, look });
 	const view: CityView = { ...shell, meshes: [...shell.meshes, props.root] };
@@ -76,7 +76,7 @@ function interiorHandle(scene: Scene, search: string, layout: CityLayout): Inter
 	let disposed = false;
 	const ready = import('./interiorDebug').then(({ startInteriorFromSearch }) => {
 		if (disposed) return null;
-		debug = startInteriorFromSearch(scene, search, layout, cityLook(pickCityHaze(search)));
+		debug = startInteriorFromSearch(scene, search, layout, CITY_LOOK);
 		return debug;
 	});
 	return {
