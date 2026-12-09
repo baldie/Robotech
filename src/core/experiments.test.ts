@@ -96,6 +96,7 @@ describe('the experiment registry (#255)', () => {
 			'at',
 			'carcolours',
 			'cityshadows',
+			'evacuation',
 			'foot',
 			'office',
 			'plated',

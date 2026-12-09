@@ -34,12 +34,25 @@ const REGATHER = GATHER_SLACK;
 export function createCityProps(
 	scene: Scene,
 	layout: CityLayout,
-	{ lowPower, look, carPaint = false }: { lowPower: boolean; look: CityLook; carPaint?: boolean }
+	{
+		lowPower,
+		look,
+		carPaint = false,
+		extra = []
+	}: {
+		lowPower: boolean;
+		look: CityLook;
+		carPaint?: boolean;
+		/** Cars standing beside the layout's: the evacuation's jams (#336). */
+		extra?: readonly Placement[];
+	}
 ): CityProps {
 	const root = new Mesh('City props', scene);
 	root.renderingGroupId = WORLD_GROUP;
 	root.isPickable = false;
-	const placements = dressCity(layout, { lowPower });
+	const placements = extra.length
+		? [...dressCity(layout, { lowPower }), ...extra]
+		: dressCity(layout, { lowPower });
 	const kitsUsed = new Set<KitId>();
 	for (const p of placements) kitsUsed.add(p.item.split('/')[0] as KitId);
 

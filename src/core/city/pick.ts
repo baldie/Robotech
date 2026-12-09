@@ -83,6 +83,16 @@ export function pickCarPaint(search: string): boolean {
 }
 
 /**
+ * Signs of the evacuation (#336): smoke columns, jams, things left behind.
+ * Options > Experimental > Evacuation signs is the way in; `?evacuation=on` is
+ * its debug word (capture, tests).
+ */
+export function pickEvacuation(search: string): boolean {
+	const raw = new URLSearchParams(search).get('evacuation')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * On foot (#222): the pilot gets out of Guardian or Battloid in the city.
  * Options > Experimental > On foot is the way in; `?foot=on` is its debug word.
  */
