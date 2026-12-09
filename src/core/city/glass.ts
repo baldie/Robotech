@@ -2,6 +2,7 @@ import { seeded } from '../breach/random';
 import type { Vec3 } from '../math';
 import { windowRects } from './facade';
 import { facetsOf, type Facet } from './interior';
+import { wallTopAt } from './stairFrame';
 import { SIDEWALK, type CityLayout, type Part } from './layout';
 
 /**
@@ -250,6 +251,12 @@ export class Panes {
 				const width = b - a,
 					height = r.y1 - r.y0;
 				if (width < 0.2 || height < 0.2) continue;
+				// Whole panes only, inside the wall's real outline (#437): under a wedge's
+				// slope a gable's top storey is cut off by the roof. That glass stays the
+				// shader's, unbreakable; a broken pane there would hang in the sky.
+				const top = ground + r.y1;
+				const end = (s: number) => wallTopAt(p, f.a[0] + w.along[0] * s, f.a[1] + w.along[1] * s);
+				if (top > Math.min(end(a), end(b)) + 1e-6) continue;
 				const mid = (a + b) / 2;
 				const cy = ground + (r.y0 + r.y1) / 2;
 				const da = Math.max(Math.abs(m - mid) - width / 2, 0);
