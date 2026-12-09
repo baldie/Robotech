@@ -364,6 +364,70 @@ nav button:focus-visible::before,
 		center / contain no-repeat;
 }
 
+/* The ? and ! over a Zentraedi (#449): symbols, not words (#187). Amber ? while
+   it searches, red-pink ! when it has you, both ink-outlined. Tag (A, the
+   guess, .badge): the glyph on an inked tag with a point. Plain (B): the glyph
+   alone. Pops in on twos. A taste:ui card. */
+#alert-mark {
+	font-family: var(--ui-font);
+	font-weight: 800;
+	font-size: 2.6rem;
+	line-height: 1;
+	color: var(--ui-amber);
+	-webkit-text-stroke: 0.14em var(--ui-ink);
+	paint-order: stroke fill;
+	text-shadow: 0 0.06em 0 var(--ui-ink);
+}
+#alert-mark[data-glyph='spotted'] {
+	color: #ff5a6e;
+	font-size: 3.1rem;
+}
+#alert-mark.badge {
+	-webkit-text-stroke: 0;
+	text-shadow: none;
+	color: var(--ui-ink);
+	background: var(--ui-amber);
+	min-width: 1.15em;
+	padding: 0.08em 0.12em 0.14em;
+	text-align: center;
+	border: 0.09em solid var(--ui-ink);
+	border-radius: 0.2em;
+	font-size: 2rem;
+	margin-top: -0.4em;
+}
+#alert-mark.badge::after {
+	content: '';
+	position: absolute;
+	left: 50%;
+	bottom: -0.42em;
+	width: 0.5em;
+	height: 0.5em;
+	background: inherit;
+	border: inherit;
+	border-top: 0;
+	border-left: 0;
+	transform: translateX(-50%) rotate(45deg);
+}
+#alert-mark.badge[data-glyph='spotted'] {
+	background: #ff5a6e;
+	font-size: 2.4rem;
+}
+#alert-mark.pop {
+	animation: alert-pop var(--ui-dur) var(--ui-steps);
+}
+@keyframes alert-pop {
+	from {
+		scale: 1.6;
+	}
+	to {
+		scale: 1;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	#alert-mark.pop {
+		animation: none;
+	}
+}
 /* The missiles' lock (#221): a diamond round the marker, ink-outlined, its
    centre open so the intruder shows through (David, 2026-12-09: the doubled
    solid diamond hid it at range). Amber and dashed while it builds; locked,

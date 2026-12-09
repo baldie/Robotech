@@ -18,6 +18,7 @@ import { cityLayout } from '../src/core/city/layout';
 import { createHealth } from '../src/core/combat/damage';
 import type { Lead } from '../src/core/guide/lead';
 import { roamRules, roamWorld, startRoam, stepRoam } from '../src/core/guide/roam';
+import { ALERT } from '../src/core/guide/alert';
 
 const ENEMIES = 10;
 const STEPS = (60 * 1000) / STEP_MS;
@@ -65,9 +66,12 @@ console.log(`one utility scoring of five actions: ${perScore.toFixed(2)} µs`);
 // The city intruder at large (#411): ten of them roaming Macross City, shooting
 // it up and stalking a pilot who walks the boulevard, every fixed step.
 const layout = cityLayout(7);
-const loose = roamRules(roamWorld(layout, cityProxies(layout)));
+const roamed0 = roamWorld(layout, cityProxies(layout));
+const loose = roamRules(roamed0);
+// Hearing and spotting (#449): the same, with their eyes and ears on, and the pilot loud.
+const hearing = roamRules(roamed0, undefined, null, ALERT);
 const boulevard = layout.streets.find((street) => street.median > 0)!.at;
-function roam(): { perStep: number; shots: number } {
+function roam(rules = loose, loud = false): { perStep: number; shots: number } {
 	let shots = 0;
 	const all: Lead[] = Array.from({ length: ENEMIES }, (_, i) => {
 		const at = { x: -900 + i * 180, y: 50, z: boulevard };
@@ -80,7 +84,7 @@ function roam(): { perStep: number; shots: number } {
 				moving: true,
 				health: createHealth('leader')
 			},
-			loose
+			rules
 		);
 	});
 	const start = performance.now();
@@ -89,8 +93,13 @@ function roam(): { perStep: number; shots: number } {
 		for (let i = 0; i < ENEMIES; i++) {
 			const step = stepRoam(
 				all[i]!,
-				loose,
-				{ position: pilot, afoot: true, forward: null },
+				rules,
+				{
+					position: pilot,
+					afoot: true,
+					forward: null,
+					...(loud ? { noise: [{ at: pilot, reach: 600 }] } : {})
+				},
 				STEP_MS
 			);
 			all[i] = step.lead;
@@ -103,4 +112,11 @@ roam(); // warm the JIT
 const roamed = [roam(), roam(), roam()].sort((a, b) => a.perStep - b.perStep)[0]!;
 console.log(
 	`${ENEMIES} city intruders at large, every step: ${(roamed.perStep * 1000).toFixed(1)} µs per step (${roamed.shots} rounds a minute between them)`
+);
+roam(hearing, true);
+const heard = [roam(hearing, true), roam(hearing, true), roam(hearing, true)].sort(
+	(a, b) => a.perStep - b.perStep
+)[0]!;
+console.log(
+	`${ENEMIES} city intruders at large, hearing and looking (#449): ${(heard.perStep * 1000).toFixed(1)} µs per step`
 );

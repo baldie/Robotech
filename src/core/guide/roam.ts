@@ -55,6 +55,7 @@ import { healthFraction, isDown } from '../combat/damage';
 import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
 import type { Lead } from './lead';
+import { createAlert, stepAlert, type Alert, type AlertTuning, type Noise } from './alert';
 
 export const ROAM = {
 	/**
@@ -210,6 +211,11 @@ export interface RoamRules {
 	readonly brain: BrainTuning;
 	/** Its mood pinned (`?roam=hunt`, capture and debug only: 1, always in the mood); null to drift. */
 	readonly whim?: number | null;
+	/**
+	 * It hears and spots you (#449, guide/alert): the tuning, or absent or
+	 * null for #411's intruder, who always knows where you are.
+	 */
+	readonly alert?: AlertTuning | null;
 }
 
 /** `?roam=off` keeps the city intruder on its route (a debug kill switch); else it roams. */
@@ -227,9 +233,10 @@ const roamWord = (search: string) => new URLSearchParams(search).get('roam')?.tr
 export function roamRules(
 	world: RoamWorld,
 	behaviour: Behaviour<CityAction> = CITY_BEHAVIOUR,
-	whim: number | null = null
+	whim: number | null = null,
+	alert: AlertTuning | null = null
 ): RoamRules {
-	return { world, behaviour, tuning: ROAM, brain: defaultBrainTuning, whim };
+	return { world, behaviour, tuning: ROAM, brain: defaultBrainTuning, whim, alert };
 }
 
 /** An intersection: `i` into `xs`, `j` into `zs`. */
@@ -274,6 +281,8 @@ export interface Roam {
 	readonly actionMs: number;
 	/** Shells in flight: where each lands and when. */
 	readonly shells: readonly { readonly leftMs: number; readonly at: Vec3 }[];
+	/** What it knows of you (#449); absent while its rules have no `alert`. */
+	readonly alert?: Alert;
 }
 
 /** Where the player is, as it reads them. */
@@ -284,6 +293,8 @@ export interface Quarry {
 	readonly afoot: boolean;
 	/** The machine's nose, to read its aim; null on foot. */
 	readonly forward: Vec3 | null;
+	/** What the player made heard last step (#449, guide/alert noises); absent for none. */
+	readonly noise?: readonly Noise[];
 }
 
 /** A round or a shell it fired this step: from its guns to where it lands, for the tracers and the street. */
@@ -300,6 +311,8 @@ export interface RoamStep {
 	readonly shots: readonly RoamShot[];
 	/** Impact-cannon shells that landed this step. */
 	readonly blasts: readonly Vec3[];
+	/** It went up an alert state this step (#449): heard you (the ?) or spotted you (the ! and the sting). */
+	readonly raised?: 'heard' | 'spotted' | null;
 }
 
 /** A seeded generator over a state number, mulberry32. */
@@ -415,18 +428,24 @@ export function senseRoam(lead: Lead, roam: Roam, quarry: Quarry, w: RoamWorld):
 	const toward = sub(lead.position, quarry.position);
 	const distance = length(toward);
 	const aim = quarry.forward && distance > 1e-6 ? dot(quarry.forward, toward) / distance : -1;
-	const exposed = quarry.afoot && !sheltered(w, quarry.position);
+	const alert = roam.alert;
+	// Hearing you (#449), it knows only what it has seen: no hunt till it has
+	// spotted you, and no stopping to shoot up a street while it looks for you.
+	const exposed =
+		quarry.afoot && (!alert || alert.state === 'spotted') && !sheltered(w, quarry.position);
+	const looking = !!alert && alert.state !== 'unaware';
 	return {
 		distance,
 		threat: quarry.afoot ? 0 : curve(AIM, aim) * curve(RANGE, distance),
 		health: healthFraction(lead.health),
-		ammo: roam.spent ? 0 : roam.ammo,
+		ammo: roam.spent || looking ? 0 : roam.ammo,
 		allies: 0,
 		cover: 0,
 		foe: 1,
 		armed: quarry.afoot ? 0 : 1,
 		exposed: exposed ? 1 : 0,
-		whim: roam.whim,
+		// Spotted on foot, it charges, whatever its mood.
+		whim: alert?.state === 'spotted' && quarry.afoot ? 1 : roam.whim,
 		// The Female Power Armor flies on thrusters (Canon.md); it is not a boss.
 		can: { thrusters: true, flying: true, boss: false }
 	};
@@ -481,9 +500,13 @@ function ranker(
 	w: RoamWorld,
 	quarry: Quarry,
 	gap: number,
-	t: RoamTuning
+	t: RoamTuning,
+	alert: Alert | undefined
 ): ((n: Node2) => number) | null {
 	const q = quarry.position;
+	// It heard you, or had you and lost you (#449): it makes for where.
+	const lead = alert?.at;
+	if (lead && action === 'wander') return (n) => -flat(at(w, n), lead);
 	if (action === 'hunt') return (n) => -flat(at(w, n), q);
 	if (action === 'wary' && gap < t.standoff * 1.3) return (n) => flat(at(w, n), q);
 	if (action === 'wander' && gap > (quarry.afoot ? t.prowl : t.prowlArmed))
@@ -613,7 +636,25 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	}
 	whim = rules.whim ?? whimTarget + (whim - whimTarget) * decay(dtMs, t.whimTau);
 
-	const roamNow: Roam = { ...roam0, whim, whimTarget, whimMs };
+	// What it knows of you (#449): from where it is and faces, before it decides.
+	const aware =
+		rules.alert &&
+		stepAlert(
+			roam0.alert ?? createAlert(),
+			w,
+			lead.position,
+			lead.orientation,
+			quarry,
+			dtMs,
+			rules.alert
+		);
+	const roamNow: Roam = {
+		...roam0,
+		whim,
+		whimTarget,
+		whimMs,
+		...(aware ? { alert: aware.alert } : {})
+	};
 	const brain = stepBrain(
 		roamNow.brain,
 		dtMs,
@@ -628,7 +669,7 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 
 	// Where it goes: along the streets, intersection to intersection.
 	let { node, from, joined } = roamNow;
-	const rank = ranker(action, w, quarry, gap, t);
+	const rank = ranker(action, w, quarry, gap, t, roamNow.alert);
 	// On a decision, a hunt or a back-off may turn it round mid-street.
 	if (decided && joined && rank && rank(from) > rank(node)) [node, from] = [from, node];
 	const goal = at(w, node);
@@ -677,6 +718,8 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	let look: Vec3 | null = null;
 	if (action === 'hunt') look = sub(quarry.position, position);
 	else if (action === 'havoc' && roam0.aimFrom) look = sub(roam0.aimFrom, position);
+	// It turns to the sound, or to where it had you (#449).
+	else if (action === 'wander' && roamNow.alert?.at) look = sub(roamNow.alert.at, position);
 	else if (ground > 3) look = { x: vx, y: 0, z: vz };
 	const facing = look
 		? lookRotation(unit({ x: look.x, y: look.y * 0.3, z: look.z }))
@@ -706,7 +749,8 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 			roam
 		},
 		shots: fired.shots,
-		blasts: fired.blasts
+		blasts: fired.blasts,
+		...(aware?.raised ? { raised: aware.raised } : {})
 	};
 }
 

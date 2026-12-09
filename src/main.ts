@@ -42,6 +42,9 @@ import {
 import { ACTIONS, type Behaviour } from './core/ai/utility';
 import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, roamRules, roamWhim, roamWorld, type RoamRules } from './core/guide/roam';
+import { ALERT, alertEnabled } from './core/guide/alert';
+import { alertGlyph, createAlertMark, pickAlertLook } from './ui/hud/alertMark';
+import { pickSting } from './ui/sting';
 import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, type CeilingBreach } from './core/arrival/arrival';
 import { createArrivalFlow } from './core/arrival/flow';
@@ -421,13 +424,17 @@ const aiEdit = aiEditEnabled(search);
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
+// The Zentraedi hear you (#449, Options > Experimental): a ? when it hears you,
+// a ! and a sting when it spots you. Off, it is #411's, who always knows.
+const hearing = alertEnabled(search);
+const sting = pickSting(search);
 const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
 /** The city intruder's rules in `city`, the live table in them; null with ?roam=off. */
 function roamFor(city: CityBiome): RoamRules | null {
 	if (!roaming) return null;
 	let world = roamWorlds.get(city);
 	if (!world) roamWorlds.set(city, (world = roamWorld(city.layout, city.proxies)));
-	return roamRules(world, liveCityBehaviour, roamWhim(search));
+	return roamRules(world, liveCityBehaviour, roamWhim(search), hearing ? ALERT : null);
 }
 let liveIntruderAi = pickIntruderAi(search);
 if (aiEdit && liveIntruderAi) {
@@ -645,6 +652,7 @@ let accumulator = createAccumulator();
 let discardDelta = true;
 const marker = createTargetMarker(document.body);
 const lockReticle = createLockReticle(document.body);
+const alertMark = createAlertMark(document.body, pickAlertLook(search));
 /**
  * First contact this pass (#221 review): the Missiles button waits for it, so
  * free flight's first seconds are as they were. It carries on into the city
@@ -1100,6 +1108,8 @@ engine.runRenderLoop(() => {
 		if (street) run = breakThroughStreet(street, prev, run);
 		// The city intruder's fire (#411): its tracers, and where it lands the
 		// street takes it as it takes the player's: glass, props, the buildings' sound.
+		// It spotted you (#449): the sting.
+		if (step.alerted === 'spotted') shieldSound.sting(sting);
 		if (step.intruderFire) {
 			const { shots, blasts } = step.intruderFire;
 			if (shots.length) intruderGunView.fire(shots, shots[0]!.from);
@@ -1636,6 +1646,13 @@ engine.runRenderLoop(() => {
 		speedLines.frame(on, ahead && !ahead.behind ? ahead : null);
 	}
 	marker.update(lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission));
+	// The ? or ! over its head (#449), while it is on screen.
+	const alertNow = lead?.roam?.alert;
+	const glyph = alertNow ? alertGlyph(alertNow.state, alertNow.ms) : null;
+	alertMark.update(
+		glyph,
+		glyph && leadAt ? game.project({ x: leadAt.x, y: leadAt.y + 13, z: leadAt.z }) : null
+	);
 	// The lock (#221) round the intruder, where it is drawn.
 	const lockAt = launchable ? missileTarget(run) : null;
 	// On a wave's escort (#447), where it is; on the lead, where it was drawn.
