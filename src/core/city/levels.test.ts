@@ -264,7 +264,7 @@ describe('macrossCity with levels (#297)', () => {
 		const steps = lv.ramps.reduce((n, r) => n + Math.ceil((r.y1 - r.y0) / r.riser - 1e-9), 0);
 		const tram = lv.tram ? 1 + 2 * lv.tram.pylons.length + 3 * lv.tram.stations.length : 0;
 		const bridges = city.bridges.length - flatBridges(7);
-		// The cars differ too: one on every road bridge, and the street's that a ramp moved traffic off (#322).
+		// The cars differ too: one on every road bridge (#322), and the stopped ones on streets a ramp is not built into (#331).
 		const cars = parkedCars(city).length - parkedCars(cityLayout(7)).length;
 		expect(boxes.length - plain.length).toBe(
 			lv.terraces.length + steps + lv.overpasses.length + tram + bridges + cars

@@ -10,6 +10,8 @@
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
 import { Color3, Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -24,6 +26,7 @@ import {
 } from '../../core/city/layout';
 import { levelsOf, trainAt } from '../../core/city/levels';
 import { WORLD_GROUP } from '../groups';
+import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
 import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
 import { Geo, rgb } from './geometry';
 import { CITY_FRAGMENT, CITY_VERTEX, GLASS_FRAGMENT, SIGN_FRAGMENT, SIMPLE_VERTEX } from './shader';
@@ -54,13 +57,41 @@ const uniforms = [
 	'tram'
 ];
 
+/** One asphalt texture a scene, made in code (asphalt.ts): every city material shares it. */
+const asphaltOf = new WeakMap<Scene, RawTexture>();
+function asphaltTexture(scene: Scene): RawTexture {
+	let texture = asphaltOf.get(scene);
+	if (texture) return texture;
+	texture = new RawTexture(
+		asphaltTexels(),
+		ASPHALT_SIZE,
+		ASPHALT_SIZE,
+		Constants.TEXTUREFORMAT_RGBA,
+		scene,
+		true,
+		false,
+		Texture.TRILINEAR_SAMPLINGMODE
+	);
+	texture.name = 'City asphalt';
+	texture.wrapU = texture.wrapV = Texture.WRAP_ADDRESSMODE;
+	// Read at a slant down every street: anisotropy keeps it from blurring or crawling.
+	texture.anisotropicFilteringLevel = 8;
+	asphaltOf.set(scene, texture);
+	return texture;
+}
+
 export function cityMaterial(scene: Scene, name: string, look: CityLook): ShaderMaterial {
 	const m = new ShaderMaterial(
 		name,
 		scene,
 		{ vertexSource: CITY_VERTEX, fragmentSource: CITY_FRAGMENT },
-		{ attributes: ['position', 'normal', 'color', 'uv', 'uv2', 'face'], uniforms }
+		{
+			attributes: ['position', 'normal', 'color', 'uv', 'uv2', 'face'],
+			uniforms,
+			samplers: ['asphalt']
+		}
 	);
+	m.setTexture('asphalt', asphaltTexture(scene));
 	m.setVector3('key', new Vector3(...look.key).normalize());
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
