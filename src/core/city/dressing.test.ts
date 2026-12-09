@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { deckCars, dressCity, MODELLED_KINDS, parkedCars, shellLayout } from './dressing';
+import {
+	carOverlaps,
+	deckCars,
+	dressCity,
+	entryAprons,
+	MODELLED_KINDS,
+	parkedCars,
+	shellLayout
+} from './dressing';
 import { furnishInterior } from './furnish';
 import { createInteriors } from './interior';
 import { CARS, ITEM_SIZES } from './kits';
@@ -161,6 +169,20 @@ describe('furnishInterior', () => {
 			const onFloor = floors.has(p.y);
 			const stacked = inside.floors.some((f) => p.y > f.y && p.y < f.y + 1);
 			expect(onFloor || stacked, `${p.item} at ${p.y}`).toBe(true);
+		}
+	});
+});
+
+describe('parkedCars keep the way up clear (#322)', () => {
+	it('leaves every ramp foot and stair entry, top and bottom, free of cars', () => {
+		for (const [seed, city] of [
+			[5, raised],
+			[9, macrossCity(9, { levels: true })]
+		] as const) {
+			const aprons = entryAprons(city);
+			expect(aprons.length).toBeGreaterThan(0);
+			for (const c of parkedCars(city))
+				for (const a of aprons) expect(carOverlaps(c, a), `seed ${seed}`).toBe(false);
 		}
 	});
 });
