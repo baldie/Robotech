@@ -1,0 +1,618 @@
+// Breaking glass (#363), drawn: the broken panes, the falling shards and the
+// glitter they leave on the pavement. core/city/glass decides what breaks and
+// where the glass goes; this draws it in the city's pastel, inked look (#242).
+//
+// Why an overlay and not a mask in the city's shader: a broken pane is a quad
+// laid 3 cm proud of its pane, drawn by a shader of its own, and the city's
+// cel shader is not touched. So the toggle off is the city exactly as it was;
+// no tile needs a per-building texture, or a rebuild, when a pane goes; and
+// the glass left standing in the frame is the city's own painted glass, seen
+// through wherever the overlay draws nothing. The overlay draws only the hole
+// (the dark of the room behind), the hole's jagged inked edge with a bright
+// rim of broken glass, and the cracks running out into what is left.
+//
+// Three draw calls at most, and none until something breaks: one mesh holds
+// every broken pane, one every falling shard, one every flake of glitter.
+// Their buffers are made once, at their caps, and rewritten in place: a pane
+// or a flake is written once, where it lands in the buffer; the shards, all
+// of them, each frame they fall. Nothing is allocated per break or per frame.
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Vector3 } from '@babylonjs/core/Maths/math';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { Scene } from '@babylonjs/core/scene';
+import type { Heard } from '../../core/audio/glass';
+import {
+	Debris,
+	GLASS,
+	Glass,
+	type Break,
+	type GlassCause,
+	type Pane
+} from '../../core/city/glass';
+import type { CityLayout } from '../../core/city/layout';
+import type { Vec3 } from '../../core/math';
+import { WORLD_GROUP } from '../groups';
+import type { CityLook } from './looks';
+
+/** The look, one place. Taste call (materials, David's category): every value a guess. */
+export const GLASS_LOOK = {
+	/** The room seen through a hole: a deep, cool dark, lighter toward the floor. */
+	inside: [0.16, 0.17, 0.26],
+	insideFloor: [0.27, 0.27, 0.36],
+	/** The bright rim of broken glass round a hole, and the cracks: near white, a little blue. */
+	rim: [0.86, 0.95, 1],
+	crack: [0.93, 0.97, 1],
+	/** Metres of rim. */
+	rimWidth: 0.07,
+	/** The ink round a hole. */
+	ink: [0.1, 0.1, 0.17],
+	/** A falling shard: the shopfronts' pale sea-glass, inked, flashing white as it turns into the light. */
+	shard: [0.66, 0.84, 0.88],
+	/** The glitter: paler, nearly white, twinkling as the eye moves. */
+	glitter: [0.8, 0.9, 0.94],
+	/** How near the light's mirror a face must turn to flash (cosine). */
+	glint: 0.9,
+	sparkle: 0.975,
+	/** How far proud of its pane the overlay lies, metres. */
+	lift: 0.03
+} as const;
+
+const OVERLAY_VERTEX = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+attribute vec4 pane;
+uniform mat4 viewProjection;
+varying vec3 vPos;
+varying vec2 vUV;
+varying vec4 vPane;
+void main(void) {
+	vPos = position;
+	vUV = uv;
+	vPane = pane;
+	gl_Position = viewProjection * vec4(position, 1.0);
+}`;
+
+/**
+ * A broken pane. vUV is metres from its lower left, vPane its size, its look
+ * (0..3) and seed. The hole is a star round where it was struck: in every
+ * direction it reaches some share of the way to the frame, deep between the
+ * teeth and shallow at their tips, so jagged glass hangs from every side.
+ * 0: blown out, teeth all round. 1: a star punched through the middle, most
+ * of the pane left and cracked. 2: struck low, a few long daggers hanging.
+ * 3: blown out, but one corner's sheet still standing, cracked off.
+ */
+const OVERLAY_FRAGMENT = /* glsl */ `
+#extension GL_OES_standard_derivatives : enable
+precision highp float;
+varying vec3 vPos;
+varying vec2 vUV;
+varying vec4 vPane;
+uniform vec3 eye;
+uniform vec3 haze;
+uniform vec3 hazeRange;
+uniform vec3 ink;
+uniform vec3 inside;
+uniform vec3 insideFloor;
+uniform vec3 rimColor;
+uniform vec3 crackColor;
+uniform vec3 inkColor;
+uniform float rimWidth;
+const float TAU = 6.2831853;
+float h1(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
+// From c along the unit dir to the pane's frame.
+float toFrame(vec2 c, vec2 dir, vec2 size) {
+	float tx = dir.x > 1e-4 ? (size.x - c.x) / dir.x : (dir.x < -1e-4 ? -c.x / dir.x : 1e5);
+	float ty = dir.y > 1e-4 ? (size.y - c.y) / dir.y : (dir.y < -1e-4 ? -c.y / dir.y : 1e5);
+	return min(tx, ty);
+}
+void main(void) {
+	vec2 size = vPane.xy;
+	float look = floor(vPane.z + 0.5);
+	float seed = vPane.w * 97.0;
+	vec2 c = size * vec2(0.3 + 0.4 * h1(seed + 1.0), 0.35 + 0.3 * h1(seed + 2.0));
+	float teeth = 7.0 + floor(h1(seed + 3.0) * 5.0);
+	float valley = 0.9;
+	float tip = 0.3;
+	if (look > 0.5 && look < 1.5) {
+		valley = 0.6;
+		tip = 0.2;
+	} else if (look > 1.5 && look < 2.5) {
+		teeth = 5.0 + floor(h1(seed + 3.0) * 3.0);
+		valley = 0.97;
+		tip = 0.1;
+		c.y = size.y * 0.28;
+	}
+	vec2 d = vUV - c;
+	float r = length(d);
+	vec2 dir = d / max(r, 1e-4);
+	float edge = toFrame(c, dir, size);
+	float t = (atan(d.y, d.x) / TAU + 0.5) * teeth + h1(seed + 4.0);
+	float i = floor(t);
+	float f = fract(t);
+	float depth = h1(mod(i, teeth) + seed * 1.7);
+	float tooth = pow(1.0 - abs(f * 2.0 - 1.0), 1.6);
+	float k = mix(valley, mix(valley, tip, depth), tooth);
+	// Metres into the hole: positive inside it, negative in the glass left.
+	float hole = k * edge - r;
+	if (look > 2.5) {
+		vec2 corner = vec2(step(0.5, h1(seed + 5.0)), step(0.5, h1(seed + 6.0))) * size;
+		vec2 q = abs(vUV - corner) / size;
+		float sheet = (0.6 + 0.15 * h1(seed + 7.0)) - (q.x + q.y);
+		hole = min(hole, -sheet * min(size.x, size.y));
+	}
+	// Metres a pixel spans here: smooth across the pane, where the hole's own derivative jumps at every tooth.
+	vec2 fw = fwidth(vUV);
+	float px = max(max(fw.x, fw.y), 1e-4);
+	// Rim and cracks only while they can be a pixel wide without speckling.
+	float near = 1.0 - smoothstep(0.05, 0.12, px);
+	float dist = length(vPos - eye);
+	float reach = ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, dist));
+	vec3 color;
+	if (hole > 0.0) {
+		color = mix(insideFloor, inside, smoothstep(0.0, 1.0, vUV.y / size.y));
+	} else {
+		// The glass left: its broken rim and its cracks; elsewhere the city's own glass shows.
+		float rim = (1.0 - smoothstep(rimWidth, rimWidth + px, -hole)) * near;
+		// Cracks run out from the deeper teeth's tips toward the frame.
+		float arc = abs(f - 0.5) / teeth * TAU * r;
+		float crack = (1.0 - smoothstep(0.5 * px, 1.5 * px, arc - 0.012)) * step(0.45, depth) * step(r, edge) * near;
+		if (look > 0.5 && look < 1.5) {
+			// The punched star rings its hole with a crack, too.
+			float ring = abs(r - (valley + 0.22) * edge);
+			crack = max(crack, (1.0 - smoothstep(0.5 * px, 1.5 * px, ring - 0.01)) * near);
+		}
+		if (rim < 0.5 && crack < 0.5 && -hole > ink.y * px) discard;
+		color = rim > 0.5 ? rimColor : crackColor;
+	}
+	// Ink along the hole's edge, a pixel or two wide at any range.
+	float line = 1.0 - smoothstep(ink.y * 0.5, ink.y, abs(hole) / px);
+	color = mix(color, inkColor, line * reach);
+	float h = smoothstep(hazeRange.x, hazeRange.y, dist) * hazeRange.z;
+	gl_FragColor = vec4(mix(color, haze, h), 1.0);
+}`;
+
+const FLAKE_VERTEX = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+attribute vec3 normal;
+attribute vec2 uv;
+uniform mat4 viewProjection;
+varying vec3 vPos;
+varying vec3 vNormal;
+varying vec2 vUV;
+void main(void) {
+	vPos = position;
+	vNormal = normal;
+	vUV = uv;
+	gl_Position = viewProjection * vec4(position, 1.0);
+}`;
+
+/** A falling shard: banded like the city, inked round, flashing white as it turns into the light. */
+const SHARD_FRAGMENT = /* glsl */ `
+#extension GL_OES_standard_derivatives : enable
+precision highp float;
+varying vec3 vPos;
+varying vec3 vNormal;
+varying vec2 vUV;
+uniform vec3 eye;
+uniform vec3 key;
+uniform vec3 haze;
+uniform vec3 hazeRange;
+uniform vec3 tint;
+uniform float glint;
+void main(void) {
+	vec3 n = normalize(vNormal);
+	vec3 v = normalize(eye - vPos);
+	if (dot(n, v) < 0.0) n = -n;
+	float band = floor((dot(n, key) * 0.5 + 0.5) * 3.0 + 0.15) / 3.0;
+	vec3 color = tint * mix(0.72, 1.06, band);
+	color = mix(color, vec3(1.0), step(glint, dot(reflect(-v, n), key)));
+	vec3 b = vec3(vUV, 1.0 - vUV.x - vUV.y);
+	float e = min(min(b.x, b.y), b.z);
+	float w = max(fwidth(e), 1e-4);
+	color = mix(color, color * 0.3, (1.0 - smoothstep(0.8 * w, 1.8 * w, e)) * 0.9);
+	float dist = length(vPos - eye);
+	float h = smoothstep(hazeRange.x, hazeRange.y, dist) * hazeRange.z;
+	gl_FragColor = vec4(mix(color, haze, h), 1.0);
+}`;
+
+/** A flake on the pavement: pale, and now and then, as the eye moves, a hard white twinkle. */
+const GLITTER_FRAGMENT = /* glsl */ `
+precision highp float;
+varying vec3 vPos;
+varying vec3 vNormal;
+varying vec2 vUV;
+uniform vec3 eye;
+uniform vec3 key;
+uniform vec3 haze;
+uniform vec3 hazeRange;
+uniform vec3 tint;
+uniform float sparkle;
+void main(void) {
+	vec3 n = normalize(vNormal);
+	vec3 v = normalize(eye - vPos);
+	float mirror = dot(reflect(-v, n), key);
+	// Each its own phase, turning over as the eye moves: the carpet twinkles.
+	float turn = fract(vUV.x + dot(eye, vec3(0.031, 0.047, 0.037)));
+	float flash = max(step(sparkle, mirror), step(0.9, turn) * step(0.2, mirror + 0.6));
+	vec3 color = mix(tint * 0.86, vec3(1.0), flash);
+	float dist = length(vPos - eye);
+	float h = smoothstep(hazeRange.x, hazeRange.y, dist) * hazeRange.z;
+	gl_FragColor = vec4(mix(color, haze, h), 1.0);
+}`;
+
+export interface GlassKit {
+	readonly meshes: readonly Mesh[];
+	/** Something hit near glass: breaks what is in reach, rippling out, from `delayMs` on. */
+	hit(cause: GlassCause, at: Vec3, strength?: number, delayMs?: number): number;
+	/**
+	 * Every frame: `dtMs` of game time (0 while paused), and where the ear is.
+	 * Breaks what is due, drops the glass, and draws it; returns the breaks
+	 * as heard, for the sound.
+	 */
+	frame(dtMs: number, eye: Vec3): Heard[];
+	/** A new run: every pane whole, no glass in the air or on the ground. */
+	reset(): void;
+	/** What it draws now: panes broken, shards falling, flakes down, triangles, draw calls. */
+	stats(): {
+		panes: number;
+		shards: number;
+		glitter: number;
+		triangles: number;
+		drawCalls: number;
+	};
+}
+
+function material(
+	scene: Scene,
+	name: string,
+	fragment: string,
+	attributes: string[],
+	uniforms: string[]
+): ShaderMaterial {
+	const m = new ShaderMaterial(
+		name,
+		scene,
+		{
+			vertexSource: attributes.includes('pane') ? OVERLAY_VERTEX : FLAKE_VERTEX,
+			fragmentSource: fragment
+		},
+		{ attributes, uniforms: ['viewProjection', 'eye', 'haze', 'hazeRange', ...uniforms] }
+	);
+	m.backFaceCulling = false;
+	return m;
+}
+
+/** A mesh of `n` triangles or quads' worth of updatable buffers, drawing none yet. */
+function poolMesh(
+	scene: Scene,
+	name: string,
+	vertices: number,
+	indices: Uint16Array,
+	kinds: readonly [string, number][]
+): { mesh: Mesh; data: Record<string, Float32Array> } {
+	const mesh = new Mesh(name, scene);
+	const data: Record<string, Float32Array> = {};
+	for (const [kind, size] of kinds) {
+		data[kind] = new Float32Array(vertices * size);
+		mesh.setVerticesData(kind, data[kind], true, size);
+	}
+	mesh.setIndices(indices, vertices);
+	mesh.renderingGroupId = WORLD_GROUP;
+	mesh.isPickable = false;
+	// Spread over the city: never culled whole, and drawn only while it holds something.
+	mesh.alwaysSelectAsActiveMesh = true;
+	mesh.doNotSyncBoundingInfo = true;
+	mesh.isVisible = false;
+	return { mesh, data };
+}
+
+/** Draw only the first `n` of a pool's items. */
+function drawFirst(mesh: Mesh, n: number, perItemVertices: number, perItemIndices: number) {
+	const sub = mesh.subMeshes[0];
+	if (!sub) return;
+	sub.verticesStart = 0;
+	sub.verticesCount = Math.max(n * perItemVertices, 1);
+	sub.indexStart = 0;
+	sub.indexCount = n * perItemIndices;
+	mesh.isVisible = n > 0;
+}
+
+/** Uploads floats [from, to) of one kind's data, items' worth at a time. */
+function upload(mesh: Mesh, kind: string, data: Float32Array, from: number, to: number) {
+	if (to <= from) return;
+	mesh.getVertexBuffer(kind)?.updateDirectly(data.subarray(from, to), from);
+}
+
+export function createGlassKit(
+	scene: Scene,
+	layout: CityLayout,
+	look: CityLook,
+	{ lowPower }: { lowPower: boolean }
+): GlassKit {
+	const glass = new Glass(layout, { lowPower });
+	const debris = new Debris({ lowPower });
+	const maxPanes = lowPower ? GLASS.maxBroken.lowPower : GLASS.maxBroken.desktop;
+	const key = new Vector3(...look.key).normalize();
+
+	// The broken panes: four corners each, written once.
+	// Under 65,536 corners at either cap: 16-bit indices, which every phone draws.
+	const quads = new Uint16Array(maxPanes * 6);
+	for (let i = 0; i < maxPanes; i++)
+		quads.set(
+			[0, 1, 2, 0, 2, 3].map((k) => i * 4 + k),
+			i * 6
+		);
+	const panes = poolMesh(scene, 'City broken glass', maxPanes * 4, quads, [
+		[VertexBuffer.PositionKind, 3],
+		[VertexBuffer.UVKind, 2],
+		['pane', 4]
+	]);
+	const paneMaterial = material(
+		scene,
+		'City broken glass',
+		OVERLAY_FRAGMENT,
+		['position', 'uv', 'pane'],
+		['ink', 'inside', 'insideFloor', 'rimColor', 'crackColor', 'inkColor', 'rimWidth']
+	);
+	paneMaterial.setVector3('ink', new Vector3(look.ink, look.inkWidth, look.inkFade));
+	paneMaterial.setVector3('inside', new Vector3(...GLASS_LOOK.inside));
+	paneMaterial.setVector3('insideFloor', new Vector3(...GLASS_LOOK.insideFloor));
+	paneMaterial.setVector3('rimColor', new Vector3(...GLASS_LOOK.rim));
+	paneMaterial.setVector3('crackColor', new Vector3(...GLASS_LOOK.crack));
+	paneMaterial.setVector3('inkColor', new Vector3(...GLASS_LOOK.ink));
+	paneMaterial.setFloat('rimWidth', GLASS_LOOK.rimWidth);
+	// Pulled toward the eye in depth as well as lifted: never fights its wall.
+	paneMaterial.zOffset = -2;
+	panes.mesh.material = paneMaterial;
+	let paneCount = 0;
+
+	const tris = (n: number) => {
+		const out = new Uint16Array(n * 3);
+		for (let i = 0; i < n * 3; i++) out[i] = i;
+		return out;
+	};
+	const corners = (n: number) => {
+		const uv = new Float32Array(n * 6);
+		for (let i = 0; i < n; i++) uv.set([1, 0, 0, 1, 0, 0], i * 6);
+		return uv;
+	};
+	const flakeKinds: [string, number][] = [
+		[VertexBuffer.PositionKind, 3],
+		[VertexBuffer.NormalKind, 3],
+		[VertexBuffer.UVKind, 2]
+	];
+	const maxShards = debris.shards.capacity;
+	const shards = poolMesh(scene, 'City falling glass', maxShards * 3, tris(maxShards), flakeKinds);
+	shards.data[VertexBuffer.UVKind]!.set(corners(maxShards));
+	shards.mesh.updateVerticesData(VertexBuffer.UVKind, shards.data[VertexBuffer.UVKind]!);
+	const shardMaterial = material(
+		scene,
+		'City falling glass',
+		SHARD_FRAGMENT,
+		['position', 'normal', 'uv'],
+		['key', 'tint', 'glint']
+	);
+	shardMaterial.setVector3('key', key);
+	shardMaterial.setVector3('tint', new Vector3(...GLASS_LOOK.shard));
+	shardMaterial.setFloat('glint', GLASS_LOOK.glint);
+	shards.mesh.material = shardMaterial;
+
+	const maxFlakes = debris.glitter.capacity;
+	const flakes = poolMesh(scene, 'City glass glitter', maxFlakes * 3, tris(maxFlakes), flakeKinds);
+	const flakeMaterial = material(
+		scene,
+		'City glass glitter',
+		GLITTER_FRAGMENT,
+		['position', 'normal', 'uv'],
+		['key', 'tint', 'sparkle']
+	);
+	flakeMaterial.setVector3('key', key);
+	flakeMaterial.setVector3('tint', new Vector3(...GLASS_LOOK.glitter));
+	flakeMaterial.setFloat('sparkle', GLASS_LOOK.sparkle);
+	// Lies on the pavement: pulled forward in depth, like the lane paint.
+	flakeMaterial.zOffset = -2;
+	flakes.mesh.material = flakeMaterial;
+
+	const materials = [paneMaterial, shardMaterial, flakeMaterial];
+	for (const m of materials) {
+		m.setVector3('haze', new Vector3(...look.haze));
+		m.setVector3('hazeRange', new Vector3(...look.hazeRange));
+	}
+
+	let now = 0;
+	const eyeVector = new Vector3();
+
+	function writePane(slot: number, pane: Pane) {
+		const pos = panes.data[VertexBuffer.PositionKind]!;
+		const uv = panes.data[VertexBuffer.UVKind]!;
+		const info = panes.data['pane']!;
+		const [ax, az] = pane.along;
+		const [ox, oz] = pane.out;
+		const hw = pane.width / 2,
+			hh = pane.height / 2;
+		const cx = pane.x + ox * GLASS_LOOK.lift,
+			cz = pane.z + oz * GLASS_LOOK.lift;
+		const at = [
+			[-hw, -hh],
+			[hw, -hh],
+			[hw, hh],
+			[-hw, hh]
+		] as const;
+		at.forEach(([u, v], k) => {
+			const i = slot * 4 + k;
+			pos.set([cx + ax * u, pane.y + v, cz + az * u], i * 3);
+			uv.set([u + hw, v + hh], i * 2);
+			info.set([pane.width, pane.height, pane.variant, pane.seed], i * 4);
+		});
+	}
+
+	function broke(breaks: readonly Break[]) {
+		const from = paneCount;
+		for (const b of breaks) {
+			if (paneCount >= maxPanes) break;
+			writePane(paneCount++, b.pane);
+			debris.burst(b);
+		}
+		if (paneCount === from) return;
+		upload(
+			panes.mesh,
+			VertexBuffer.PositionKind,
+			panes.data[VertexBuffer.PositionKind]!,
+			from * 12,
+			paneCount * 12
+		);
+		upload(
+			panes.mesh,
+			VertexBuffer.UVKind,
+			panes.data[VertexBuffer.UVKind]!,
+			from * 8,
+			paneCount * 8
+		);
+		upload(panes.mesh, 'pane', panes.data['pane']!, from * 16, paneCount * 16);
+		drawFirst(panes.mesh, paneCount, 4, 6);
+	}
+
+	/** Every live shard into the first slots of the buffer, turned as it is now. */
+	function writeShards(): number {
+		const s = debris.shards;
+		const pos = shards.data[VertexBuffer.PositionKind]!;
+		const nor = shards.data[VertexBuffer.NormalKind]!;
+		let n = 0;
+		for (let i = 0; i < s.capacity; i++) {
+			if (!s.alive[i]) continue;
+			// Its turn about its axis now (Rodrigues), applied to the shard's own two axes.
+			const angle = s.turn0[i]! + (s.spin[i]! * s.age[i]!) / 1000;
+			const kx = s.ax[i]!,
+				ky = s.ay[i]!,
+				kz = s.az[i]!;
+			const c = Math.cos(angle),
+				sn = Math.sin(angle);
+			const rot = (x: number, y: number, z: number): [number, number, number] => {
+				const d = kx * x + ky * y + kz * z;
+				return [
+					x * c + (ky * z - kz * y) * sn + kx * d * (1 - c),
+					y * c + (kz * x - kx * z) * sn + ky * d * (1 - c),
+					z * c + (kx * y - ky * x) * sn + kz * d * (1 - c)
+				];
+			};
+			const ex = rot(1, 0, 0),
+				ey = rot(0, 1, 0),
+				nz = rot(0, 0, 1);
+			// Shrinks away over its last 0.4 s, if it is still falling then.
+			const left = s.lifeMs - s.age[i]!;
+			const size = s.size[i]! * Math.min(1, left / 400);
+			const shape = s.shape[i]!;
+			// A jagged sliver: three points at uneven turns and reaches.
+			const pts = [
+				[0, 1],
+				[2.0 + 0.7 * shape, 0.55 + 0.35 * ((shape * 7.3) % 1)],
+				[4.0 + 0.6 * ((shape * 3.1) % 1), 0.6 + 0.4 * ((shape * 5.7) % 1)]
+			] as const;
+			for (let k = 0; k < 3; k++) {
+				const [a, reach] = pts[k]!;
+				const u = Math.cos(a) * reach * size,
+					v = Math.sin(a) * reach * size;
+				const o = (n * 3 + k) * 3;
+				pos[o] = s.px[i]! + ex[0] * u + ey[0] * v;
+				pos[o + 1] = s.py[i]! + ex[1] * u + ey[1] * v;
+				pos[o + 2] = s.pz[i]! + ex[2] * u + ey[2] * v;
+				nor[o] = nz[0];
+				nor[o + 1] = nz[1];
+				nor[o + 2] = nz[2];
+			}
+			n++;
+		}
+		upload(shards.mesh, VertexBuffer.PositionKind, pos, 0, n * 9);
+		upload(shards.mesh, VertexBuffer.NormalKind, nor, 0, n * 9);
+		drawFirst(shards.mesh, n, 3, 3);
+		return n;
+	}
+
+	/** The flakes that landed since last frame, written where the ring put them. */
+	function writeGlitter() {
+		const g = debris.glitter;
+		const slots = g.take();
+		if (!slots.length) return;
+		const pos = flakes.data[VertexBuffer.PositionKind]!;
+		const nor = flakes.data[VertexBuffer.NormalKind]!;
+		const uv = flakes.data[VertexBuffer.UVKind]!;
+		let lo = Infinity,
+			hi = -Infinity;
+		for (const i of slots) {
+			const seed = g.seed[i]!;
+			const yaw = seed * Math.PI * 2;
+			const size = g.size[i]!;
+			// Tilted a little off flat, each its own way, so each catches the light at its own angle.
+			const tx = Math.cos(yaw * 3.7) * 0.35,
+				tz = Math.sin(yaw * 5.3) * 0.35;
+			const l = Math.hypot(tx, 1, tz);
+			for (let k = 0; k < 3; k++) {
+				const a = yaw + (k * Math.PI * 2) / 3 + (k === 1 ? 0.4 * seed : 0);
+				const reach = size * (k === 2 ? 0.6 : 1);
+				const o = (i * 3 + k) * 3;
+				pos[o] = g.x[i]! + Math.cos(a) * reach;
+				pos[o + 1] = g.y[i]!;
+				pos[o + 2] = g.z[i]! + Math.sin(a) * reach;
+				nor[o] = tx / l;
+				nor[o + 1] = 1 / l;
+				nor[o + 2] = tz / l;
+				uv[(i * 3 + k) * 2] = seed;
+				uv[(i * 3 + k) * 2 + 1] = 0;
+			}
+			lo = Math.min(lo, i);
+			hi = Math.max(hi, i);
+		}
+		// One span covering what changed: the ring writes in order, so it is short but for a wrap.
+		upload(flakes.mesh, VertexBuffer.PositionKind, pos, lo * 9, (hi + 1) * 9);
+		upload(flakes.mesh, VertexBuffer.NormalKind, nor, lo * 9, (hi + 1) * 9);
+		upload(flakes.mesh, VertexBuffer.UVKind, uv, lo * 6, (hi + 1) * 6);
+		drawFirst(flakes.mesh, g.count, 3, 3);
+	}
+
+	const heardOf = (b: Break, eye: Vec3): Heard => ({
+		distance: Math.hypot(b.pane.x - eye.x, b.pane.y - eye.y, b.pane.z - eye.z),
+		shop: b.pane.shop
+	});
+
+	return {
+		meshes: [panes.mesh, shards.mesh, flakes.mesh],
+		hit(cause, at, strength = 1, delayMs = 0) {
+			return glass.hit(cause, at, now, strength, delayMs);
+		},
+		frame(dtMs, eye) {
+			now += dtMs;
+			const due = glass.due(now);
+			if (due.length) broke(due);
+			debris.step(dtMs);
+			writeGlitter();
+			if (debris.shards.count > 0 || shards.mesh.isVisible) writeShards();
+			eyeVector.set(eye.x, eye.y, eye.z);
+			for (const m of materials) m.setVector3('eye', eyeVector);
+			return due.length ? due.map((b) => heardOf(b, eye)) : NONE;
+		},
+		reset() {
+			glass.reset();
+			debris.clear();
+			paneCount = 0;
+			drawFirst(panes.mesh, 0, 4, 6);
+			drawFirst(shards.mesh, 0, 3, 3);
+			drawFirst(flakes.mesh, 0, 3, 3);
+		},
+		stats() {
+			const shardCount = shards.mesh.isVisible ? debris.shards.count : 0;
+			const glitter = debris.glitter.count;
+			return {
+				panes: paneCount,
+				shards: shardCount,
+				glitter,
+				triangles: paneCount * 2 + shardCount + glitter,
+				drawCalls: [panes.mesh, shards.mesh, flakes.mesh].filter((m) => m.isVisible).length
+			};
+		}
+	};
+}
+
+const NONE: Heard[] = [];

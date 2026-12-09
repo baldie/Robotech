@@ -70,6 +70,12 @@ export interface EngineAudio extends Sfx {
 	 * seams for kills and the player's gun.
 	 */
 	readonly film: FilmControls;
+	/**
+	 * The context and the bus to play into, before the mute (#363's glass,
+	 * src/ui/glassAudio.ts); null before the launch press builds it, or with
+	 * no sound at all.
+	 */
+	bus(): { readonly ctx: AudioContext; readonly out: AudioNode } | null;
 }
 
 /** One window of the master bus, linear full scale (1 = 0 dBFS). */
@@ -241,7 +247,8 @@ const silent: EngineAudio = {
 	stopDoors() {},
 	glint() {},
 	missileLaunch() {},
-	lockTone() {}
+	lockTone() {},
+	bus: () => null
 };
 
 /** An encoded file, in both codecs. */
@@ -770,6 +777,9 @@ export function createEngineAudio(
 			};
 			osc.start(t);
 			osc.stop(end + 0.02);
+		},
+		bus() {
+			return ctx && graph ? { ctx, out: graph.master } : null;
 		},
 		lockTone(state, dtMs) {
 			const step = stepPips(pips, state, dtMs);

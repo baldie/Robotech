@@ -61,6 +61,8 @@ import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
 import { bindExitButton } from './ui/hud/exitButton';
 import type { FootStage } from './render/city/footStage';
+import type { GlassKit } from './render/city/glassView';
+import type { GlassAudio } from './ui/glassAudio';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
@@ -501,6 +503,38 @@ const padReplay = createPadReplay();
  * out in a city; put away with it.
  */
 let footStage: FootStage | null = null;
+/**
+ * Breaking glass (#363, Options > Experimental): the city's glass while the
+ * run is in the city with the toggle on, else null.
+ */
+function glassNow(): GlassKit | null {
+	if (rules === spaceRules) return null;
+	return (arrivalCity?.city ?? city)?.glass ?? null;
+}
+/** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
+let glassAudio: GlassAudio | null = null;
+let glassAudioAsked = false;
+let glassClock = 0;
+/** A contact at least this fast (m/s) into a wall is a slam; slower, a scrape. */
+const GLASS_SLAM_SPEED = 12;
+/** Everything that breaks glass this step: a slam or scrape, the lit burner, a foot, a round, a missile. */
+function breakGlass(glass: GlassKit, step: ReturnType<typeof stepRun>) {
+	const now = step.run;
+	if (now.foot) return;
+	if (step.contact) {
+		const speed = step.contact.impactSpeed;
+		glass.hit(
+			speed >= GLASS_SLAM_SPEED ? 'slam' : 'scrape',
+			step.contact.point,
+			Math.min(1, Math.max(0, (speed - GLASS_SLAM_SPEED) / 60))
+		);
+	}
+	if (now.boost) glass.hit('burner', now.craft.position);
+	for (const shot of step.gun?.shots ?? [])
+		if (shot.lands === 'world') glass.hit('round', shot.to, 1, shot.travelMs);
+	for (const burst of step.missiles?.bursts ?? [])
+		if (!burst.onTarget) glass.hit('missile', burst.at);
+}
 type Steer = (pilot: Pilot | null) => FootIntent | null;
 /**
  * A headless check's hand on the stick (tools): it steers the pilot instead of
@@ -542,6 +576,8 @@ function reset() {
 	gunView.reset();
 	missileView.reset();
 	footStage?.frame(null, 0);
+	// Breaking glass (#363): a new run, every pane whole.
+	(arrivalCity?.city ?? city)?.glass?.reset();
 	input.setFoot(false);
 	// Protoculture (#361): a new run, they are all back.
 	(arrivalCity?.city ?? city)?.foot?.protoculture?.reset();
@@ -684,6 +720,8 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		const glass = glassNow();
+		if (glass) breakGlass(glass, step);
 		// The gun pod (#220): the rounds go out from the muzzle, each one kicks
 		// the camera; the one that brings the intruder down blooms where it fell.
 		if (step.gun) {
@@ -717,6 +755,16 @@ engine.runRenderLoop(() => {
 					? null
 					: landingThud(step.guardian.landed, rules.guardian.tuning);
 			const hit = landed ?? (step.guardian.footfall ? footfallThud : null);
+			// A foot coming down, or a landing, breaks the glass close by (#363).
+			const glass = hit && glassNow();
+			if (glass && hit) {
+				const foot = {
+					...run.craft.position,
+					y: run.craft.position.y - rules.guardian.tuning.footHeight + 1
+				};
+				if (landed) glass.hit('landing', foot, (landed.sound - 0.55) / 0.45);
+				else glass.hit('stomp', foot, hit.sound);
+			}
 			if (hit) {
 				thud = kick(thud, hit.shake);
 				// David's film footstep (#310), heavier for a landing.
@@ -904,6 +952,25 @@ engine.runRenderLoop(() => {
 		dt
 	);
 	gunView.frame(frozen || paused ? 0 : dt, view.eye, pixelAngle());
+	// Breaking glass (#363): what is due breaks, the glass falls, and it sounds.
+	const glass = glassNow();
+	if (glass) {
+		const glassDt = frozen || paused ? 0 : dt;
+		glassClock += glassDt;
+		const heard = glass.frame(glassDt, view.eye);
+		if (!glassAudioAsked) {
+			glassAudioAsked = true;
+			void import('./ui/glassAudio')
+				.then(({ createGlassAudio }) => {
+					glassAudio = createGlassAudio(engineSound, { lowPower: isLowPower() });
+				})
+				.catch((error: unknown) => console.error('Glass sounds could not load', error));
+		}
+		glassAudio?.frame(glassClock, heard);
+		// A headless check's hand on the glass (tools): dev and test builds only.
+		if (import.meta.env.MODE !== 'production')
+			(globalThis as { __robotechGlass?: GlassKit }).__robotechGlass = glass;
+	}
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : dt, view.eye, pixelAngle());
 	game.render(
 		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
