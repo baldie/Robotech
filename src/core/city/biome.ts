@@ -2,7 +2,7 @@ import { clamp, type Vec3 } from '../math';
 import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
 import type { SpawnPose } from '../sdf1';
-import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
+import { CITY, overhangs, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
 import { breakKindOf } from './breakables';
 import { dressCity, deckCars, parkedCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
@@ -90,6 +90,26 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 				orientation: { x: cy * sx, y: cx * sy, z: -sy * sx, w: cy * cx }
 			};
 		}
+	}
+	if (at === 'overhang' || at === 'overhangside') {
+		// Capture pose (#401): 55 m west of the block standing over a lobby that is nearest the middle
+		// of the city, looking east: low, up at its underside, or at the height of its soffit, side on.
+		let best: { x: number; z: number; y: number; d: number } | undefined;
+		for (const b of layout.buildings)
+			b.parts.forEach((p, i) => {
+				if (!overhangs(b.parts, i)) return;
+				const d = Math.hypot(p.x0, (p.z0 + p.z1) / 2);
+				if (d < (best?.d ?? Infinity)) best = { x: p.x0, z: (p.z0 + p.z1) / 2, y: p.y0, d };
+			});
+		if (best)
+			return {
+				position: {
+					x: best.x - 55,
+					y: at === 'overhang' ? 5 : best.y + 2,
+					z: best.z
+				},
+				orientation
+			};
 	}
 	if (at === 'breakables') {
 		// Capture pose (#224): a street corner with cars, poles and a tree close together, from 24 m back at a Guardian's eye.

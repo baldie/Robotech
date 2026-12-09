@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityLayout } from '../../core/city/layout';
+import { cityLayout, overhangs } from '../../core/city/layout';
 import { levelsOf, macrossCity } from '../../core/city/levels';
 import { buildCity, TILES_X, TILES_Z, triangleCounts } from './build';
 
@@ -24,7 +24,7 @@ describe('buildCity', () => {
 		let worstFull = 0,
 			worstLite = 0;
 		// Measured over seeds 0-39 with the levels on (#297) and the varied roofs (#337), which
-		// only add: 29 is the heaviest full city (430,726), 11 the heaviest low-power one
+		// only add: 29 is the heaviest full city (430,798, with the 36 soffits of #401), 11 the heaviest low-power one
 		// (224,173); 11 is the next heaviest full one (427,447), 27 the next low-power (224,132).
 		// Re-measure if a round adds geometry.
 		for (const seed of [29, 27, 11]) {
@@ -106,5 +106,31 @@ describe('buildCity', () => {
 		let n = 0;
 		for (let i = 2; i < full.hold.faces.length; i += 4) if (full.hold.faces[i] === 20) n++;
 		expect(n).toBe(12);
+	});
+});
+
+describe('undersides (#401)', () => {
+	it('caps a part that hangs past the one below, and nothing resting on it', () => {
+		const part = (x0: number, x1: number, y0: number, y1: number, shape = 'box') =>
+			({ shape, x0, x1, y0, y1, z0: 0, z1: 10 }) as never;
+		const podium = part(0, 20, 0, 10);
+		expect(overhangs([podium, part(0, 20, 10, 50)], 1)).toBe(false);
+		expect(overhangs([podium, part(5, 15, 10, 50)], 1)).toBe(false);
+		expect(overhangs([podium, part(-5, 25, 10, 50)], 1)).toBe(true);
+		expect(overhangs([podium, part(5, 15, 14, 50)], 1)).toBe(true);
+		expect(overhangs([part(0, 20, 0, 10, 'cylinder'), part(5, 15, 10, 50)], 1)).toBe(true);
+		expect(overhangs([podium], 0)).toBe(false);
+	});
+
+	it('finds overhangs in the cities the game builds', () => {
+		let found = 0;
+		for (const seed of [5, 29, 11]) {
+			const l = macrossCity(seed);
+			for (const b of l.buildings)
+				b.parts.forEach((_, i) => {
+					if (overhangs(b.parts, i)) found++;
+				});
+		}
+		expect(found).toBeGreaterThan(0);
 	});
 });

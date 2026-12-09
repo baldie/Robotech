@@ -56,6 +56,8 @@ export interface BoxFaces {
 	readonly top?: boolean;
 	readonly bottom?: boolean;
 	readonly sides?: boolean;
+	/** The bottom's own look (a soffit): plain and unlined. Default: the side style. */
+	readonly under?: FaceStyle;
 }
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -214,7 +216,7 @@ export class Geo {
 		top: FaceStyle = side,
 		faces: BoxFaces = {}
 	) {
-		const { top: t = true, bottom = false, sides = true } = faces;
+		const { top: t = true, bottom = false, sides = true, under = side } = faces;
 		if (sides) {
 			this.quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], side); // -z
 			this.quad([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], side); // +x
@@ -222,7 +224,7 @@ export class Geo {
 			this.quad([x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], side); // -x
 		}
 		if (t) this.quad([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], top);
-		if (bottom) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0], side);
+		if (bottom) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0], under);
 	}
 
 	/**
@@ -239,7 +241,9 @@ export class Geo {
 		side: 'x0' | 'x1' | 'z0' | 'z1',
 		drop: number,
 		walls: FaceStyle,
-		roof: FaceStyle
+		roof: FaceStyle,
+		/** A flat underside, for a part that overhangs. */
+		under: FaceStyle | null = null
 	) {
 		const h = (x: number, z: number) =>
 			y1 -
@@ -271,6 +275,7 @@ export class Geo {
 			[x0, h(x0, z1), z1],
 			roof
 		);
+		if (under) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0], under);
 	}
 
 	/**
@@ -286,7 +291,9 @@ export class Geo {
 		z1: number,
 		cut: number,
 		wall: FaceStyle,
-		roof: FaceStyle
+		roof: FaceStyle,
+		/** A flat underside, for a part that overhangs. */
+		under: FaceStyle | null = null
 	) {
 		// Clockwise seen from above, like the cylinder's ring: so each wall winds as a box's.
 		const ring: [number, number][] = [
@@ -314,6 +321,18 @@ export class Geo {
 			this.push(p, up, flat, [p[0] - mid[0], p[2] - mid[2]], 0, 0, p[1]);
 		}
 		for (let i = 0; i < 8; i++) this.tri(c, c + 1 + ((i + 1) % 8), c + 1 + i);
+		if (under) {
+			const down: V3 = [0, -1, 0];
+			const soffit = { ...under, ink: false };
+			const d = this.vertexCount;
+			const m = this.toWorld([(x0 + x1) / 2, y0, (z0 + z1) / 2]);
+			this.push(m, down, soffit, [0, 0], 0, 0, m[1]);
+			for (const [x, z] of ring) {
+				const p = this.toWorld([x, y0, z]);
+				this.push(p, down, soffit, [p[0] - m[0], p[2] - m[2]], 0, 0, p[1]);
+			}
+			for (let i = 0; i < 8; i++) this.tri(d, d + 1 + i, d + 1 + ((i + 1) % 8));
+		}
 	}
 
 	/** An upright cylinder with smooth sides and a flat cap. */
@@ -328,7 +347,9 @@ export class Geo {
 		wall: FaceStyle,
 		cap: FaceStyle | null = wall,
 		/** Turns the ring about its axis, radians. */
-		turn = 0
+		turn = 0,
+		/** A flat underside, for a part that overhangs. */
+		under: FaceStyle | null = null
 	) {
 		const ring: V3[] = [];
 		for (let i = 0; i <= sides; i++) {
@@ -366,6 +387,18 @@ export class Geo {
 				this.push(p, up, { ...cap, ink: false }, [p[0] - centre[0], p[2] - centre[2]], 0, 0, p[1]);
 			}
 			for (let i = 0; i < sides; i++) this.tri(c0, c0 + 2 + i, c0 + 1 + i);
+		}
+		if (under) {
+			const down: V3 = [0, -1, 0];
+			const soffit = { ...under, ink: false };
+			const centre = this.toWorld([cx, y0, cz]);
+			const d0 = this.vertexCount;
+			this.push(centre, down, soffit, [0, 0], 0, 0, centre[1]);
+			for (let i = 0; i <= sides; i++) {
+				const p = this.toWorld([ring[i]![0], y0, ring[i]![2]]);
+				this.push(p, down, soffit, [p[0] - centre[0], p[2] - centre[2]], 0, 0, p[1]);
+			}
+			for (let i = 0; i < sides; i++) this.tri(d0, d0 + 1 + i, d0 + 2 + i);
 		}
 	}
 

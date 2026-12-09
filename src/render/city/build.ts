@@ -8,6 +8,7 @@ import {
 	PILASTER,
 	pilasters,
 	SIDEWALK,
+	overhangs,
 	WINDOW_DEPTH,
 	type Awning,
 	type Building,
@@ -308,6 +309,10 @@ function partStyle(p: Part, seed: number, top: boolean, ground: number): [FaceSt
 function building(g: Geo, b: Building, index: number) {
 	const seed = (((index * 0.61803398875) % 1) + 1) % 1;
 	b.parts.forEach((p, i) => {
+		// A soffit reads as shadowed: the wall's colour, darker, plain and unlined.
+		const under = overhangs(b.parts, i)
+			? face(scaleRGB(palette[p.color]!, 0.6), P.plain, { seed, ink: false })
+			: null;
 		const top = i === b.parts.length - 1;
 		const [walls, roofFace] = partStyle(p, seed, top, b.parts[0]!.y0);
 		const roof =
@@ -330,10 +335,11 @@ function building(g: Geo, b: Building, index: number) {
 				sides,
 				walls,
 				roof,
-				p.flush ? Math.PI / sides : 0
+				p.flush ? Math.PI / sides : 0,
+				under
 			);
 		} else if (p.shape === 'chamfer') {
-			g.chamfered(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, p.chamfer ?? 4, walls, roof);
+			g.chamfered(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, p.chamfer ?? 4, walls, roof, under);
 		} else if (p.shape === 'wedge' && p.slope) {
 			g.wedge(
 				p.x0,
@@ -345,10 +351,14 @@ function building(g: Geo, b: Building, index: number) {
 				p.slope.side,
 				p.slope.drop,
 				walls,
-				face(C.skylight, P.curtain, { seed })
+				face(C.skylight, P.curtain, { seed }),
+				under
 			);
 		} else {
-			g.box(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, walls, roof);
+			g.box(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, walls, roof, {
+				bottom: under !== null,
+				...(under ? { under } : {})
+			});
 		}
 	});
 	if (b.parapet) {
