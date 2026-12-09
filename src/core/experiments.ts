@@ -81,6 +81,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Open in Macross City and look round one building’s inside, floor by floor',
 		issue: 217
 	}),
+	// `?glint=on` (core/mission/glint pickGlint, render/mission, ui/engineAudio glint).
+	toggle({
+		param: 'glint',
+		on: 'on',
+		label: 'Enemy glint',
+		about: 'A star glint and a short shing on the intruder’s first sight, once a run',
+		issue: 268
+	}),
 	// `?office=on` (core/city/pick pickOffices, render/city/officeView).
 	toggle({
 		param: 'office',
