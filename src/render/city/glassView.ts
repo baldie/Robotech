@@ -65,6 +65,35 @@ export const GLASS_LOOK = {
  */
 export const OVERLAY_PULL = { base: 0.1, perMetre: 0.004, max: 2 } as const;
 
+/** No building's inside is drawn: every broken pane is seen from the street only. */
+export const NO_INSIDE = -1;
+
+/**
+ * Which face of a broken pane the eye sees (#438), the CPU's copy of
+ * OVERLAY_VERTEX's test, for the tests: the street's, from in front of its
+ * wall; the room's, from behind it, but only in the building whose inside is
+ * drawn (`insideOf`, on foot or the interior view); else none. Behind its
+ * wall the eye is in the building or past it, and the wall itself is culled
+ * from there (its cel shader draws one side), so a pane that drew would float
+ * in the street with no building round it, as David saw from Guardian.
+ */
+export function paneFace(
+	eye: { readonly x: number; readonly z: number },
+	pane: Pick<Pane, 'x' | 'z' | 'out'>,
+	building: number,
+	insideOf: number
+): 'street' | 'room' | null {
+	const facing = (eye.x - pane.x) * pane.out[0] + (eye.z - pane.z) * pane.out[1];
+	if (facing > 0) return 'street';
+	return building === insideOf && insideOf !== NO_INSIDE ? 'room' : null;
+}
+
+/** The building a pane is in: its id starts with the building's index (core/city/glass Panes). */
+export function buildingOfPane(pane: Pick<Pane, 'id'>): number {
+	const n = Number.parseInt(pane.id, 10);
+	return Number.isFinite(n) ? n : NO_INSIDE - 1;
+}
+
 const glslFloat = (n: number) => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 
 const OVERLAY_VERTEX = /* glsl */ `
@@ -72,15 +101,27 @@ precision highp float;
 attribute vec3 position;
 attribute vec2 uv;
 attribute vec4 pane;
+attribute vec3 side;
 uniform mat4 viewProjection;
 uniform vec3 eye;
+uniform float insideOf;
 varying vec3 vPos;
 varying vec2 vUV;
 varying vec4 vPane;
+varying float vRoom;
 void main(void) {
 	vPos = position;
 	vUV = uv;
 	vPane = pane;
+	// Which face the eye sees (#438, paneFace): side is the pane's out of its
+	// wall on the ground, and its building. From behind the wall only the room's
+	// face of the building whose inside is drawn; else nothing, as its wall.
+	vRoom = step(dot(eye.xz - position.xz, side.xy), 0.0);
+	if (vRoom > 0.5 && abs(side.z - insideOf) > 0.5) {
+		// Past the far plane at every corner: the whole quad is clipped.
+		gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+		return;
+	}
 	// Slid toward the eye along its own sight line: it lands on the same pixel,
 	// but always in front of its wall in depth, whatever the wall's own few
 	// centimetres and the depth buffer's grain at range. A fixed lift alone
@@ -106,6 +147,7 @@ precision highp float;
 varying vec3 vPos;
 varying vec2 vUV;
 varying vec4 vPane;
+varying float vRoom;
 uniform vec3 eye;
 uniform vec3 haze;
 uniform vec3 hazeRange;
@@ -168,6 +210,8 @@ void main(void) {
 	float reach = ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, dist));
 	vec3 color;
 	if (hole > 0.0) {
+		// From the room the hole is open: the street shows through it, as through the room's own glass.
+		if (vRoom > 0.5) discard;
 		color = mix(insideFloor, inside, smoothstep(0.0, 1.0, vUV.y / size.y));
 	} else {
 		// The glass left: its broken rim and its cracks; elsewhere the city's own glass shows.
@@ -267,9 +311,13 @@ export interface GlassKit {
 	/**
 	 * Every frame: `dtMs` of game time (0 while paused), and where the ear is.
 	 * Breaks what is due, drops the glass, and draws it; returns the breaks
-	 * as heard, for the sound.
+	 * as heard, for the sound. `inside` is the building whose inside is drawn
+	 * (on foot, the interior view), or NO_INSIDE: only there is a broken pane
+	 * drawn from behind its wall (#438).
 	 */
-	frame(dtMs: number, eye: Vec3): Heard[];
+	frame(dtMs: number, eye: Vec3, inside?: number): Heard[];
+	/** The building whose inside the panes are drawn for now (#438), for a headless check. */
+	readonly inside: number;
 	/** A new run: every pane whole, no glass in the air or on the ground. */
 	reset(): void;
 	/** Whether broken glass lies on the ground within `reach` m of `at` (#416: a footstep's crunch). */
@@ -367,14 +415,15 @@ export function createGlassKit(
 	const panes = poolMesh(scene, 'City broken glass', maxPanes * 4, quads, [
 		[VertexBuffer.PositionKind, 3],
 		[VertexBuffer.UVKind, 2],
-		['pane', 4]
+		['pane', 4],
+		['side', 3]
 	]);
 	const paneMaterial = material(
 		scene,
 		'City broken glass',
 		OVERLAY_FRAGMENT,
-		['position', 'uv', 'pane'],
-		['ink', 'inside', 'insideFloor', 'rimColor', 'crackColor', 'inkColor', 'rimWidth']
+		['position', 'uv', 'pane', 'side'],
+		['insideOf', 'ink', 'inside', 'insideFloor', 'rimColor', 'crackColor', 'inkColor', 'rimWidth']
 	);
 	paneMaterial.setVector3('ink', new Vector3(look.ink, look.inkWidth, look.inkFade));
 	paneMaterial.setVector3('inside', new Vector3(...GLASS_LOOK.inside));
@@ -383,6 +432,8 @@ export function createGlassKit(
 	paneMaterial.setVector3('crackColor', new Vector3(...GLASS_LOOK.crack));
 	paneMaterial.setVector3('inkColor', new Vector3(...GLASS_LOOK.ink));
 	paneMaterial.setFloat('rimWidth', GLASS_LOOK.rimWidth);
+	let insideOf = NO_INSIDE;
+	paneMaterial.setFloat('insideOf', insideOf);
 	// Pulled toward the eye in depth as well as lifted: never fights its wall.
 	paneMaterial.zOffset = -2;
 	panes.mesh.material = paneMaterial;
@@ -442,12 +493,19 @@ export function createGlassKit(
 	}
 
 	let now = 0;
-	const eyeVector = new Vector3();
+	// The eye the shaders face, slide toward and haze from is the camera that
+	// draws them, not the chase seat the game hands `frame`: on foot or in the
+	// interior view another camera draws (#438: a pane behind its wall must know it).
+	scene.onBeforeCameraRenderObservable.add((camera) => {
+		for (const m of materials) m.setVector3('eye', camera.globalPosition);
+	});
 
 	function writePane(slot: number, pane: Pane) {
 		const pos = panes.data[VertexBuffer.PositionKind]!;
 		const uv = panes.data[VertexBuffer.UVKind]!;
 		const info = panes.data['pane']!;
+		const side = panes.data['side']!;
+		const building = buildingOfPane(pane);
 		const [ax, az] = pane.along;
 		const [ox, oz] = pane.out;
 		const hw = pane.width / 2,
@@ -465,6 +523,7 @@ export function createGlassKit(
 			pos.set([cx + ax * u, pane.y + v, cz + az * u], i * 3);
 			uv.set([u + hw, v + hh], i * 2);
 			info.set([pane.width, pane.height, pane.variant, pane.seed], i * 4);
+			side.set([ox, oz, building], i * 3);
 		});
 	}
 
@@ -491,6 +550,7 @@ export function createGlassKit(
 			paneCount * 8
 		);
 		upload(panes.mesh, 'pane', panes.data['pane']!, from * 16, paneCount * 16);
+		upload(panes.mesh, 'side', panes.data['side']!, from * 12, paneCount * 12);
 		drawFirst(panes.mesh, paneCount, 4, 6);
 	}
 
@@ -598,18 +658,20 @@ export function createGlassKit(
 
 	return {
 		meshes: [panes.mesh, shards.mesh, flakes.mesh],
+		get inside() {
+			return insideOf;
+		},
 		hit(cause, at, strength = 1, delayMs = 0) {
 			return glass.hit(cause, at, now, strength, delayMs);
 		},
-		frame(dtMs, eye) {
+		frame(dtMs, eye, inside = NO_INSIDE) {
 			now += dtMs;
+			if (inside !== insideOf) paneMaterial.setFloat('insideOf', (insideOf = inside));
 			const due = glass.due(now);
 			if (due.length) broke(due);
 			debris.step(dtMs);
 			writeGlitter();
 			if (debris.shards.count > 0 || shards.mesh.isVisible) writeShards();
-			eyeVector.set(eye.x, eye.y, eye.z);
-			for (const m of materials) m.setVector3('eye', eyeVector);
 			return due.length ? due.map((b) => heardOf(b, eye)) : NONE;
 		},
 		reset() {

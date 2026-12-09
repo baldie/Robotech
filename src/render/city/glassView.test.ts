@@ -3,7 +3,7 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { GLASS } from '../../core/city/glass';
 import type { Building, CityLayout, Part } from '../../core/city/layout';
-import { OVERLAY_PULL, createGlassKit } from './glassView';
+import { NO_INSIDE, OVERLAY_PULL, buildingOfPane, createGlassKit, paneFace } from './glassView';
 import { CITY_LOOK } from './looks';
 
 const part = (over: Partial<Part>): Part => ({
@@ -91,5 +91,44 @@ describe('the broken pane in depth (David, 2026-12-09: it flickered against its 
 		expect(pull(5000)).toBe(OVERLAY_PULL.max);
 		// Never past the camera's near plane at the closest a pane is seen.
 		expect(pull(5)).toBeLessThan(5);
+	});
+});
+
+describe('a broken pane from behind its wall (#438: it floated in the street)', () => {
+	// The test building's street face is z = 0, its out -z: the street is z < 0.
+	const pane = { x: 33, z: 0, out: [0, -1] as const };
+
+	it('shows its street face from the street, whatever building is entered', () => {
+		expect(paneFace({ x: 30, z: -20 }, pane, 0, NO_INSIDE)).toBe('street');
+		expect(paneFace({ x: 30, z: -20 }, pane, 0, 3)).toBe('street');
+	});
+
+	it('draws nothing with the camera behind the wall, in a building whose inside is not drawn', () => {
+		// The chase camera pushed through the wall in Guardian: the wall is culled from here.
+		expect(paneFace({ x: 33, z: 2 }, pane, 0, NO_INSIDE)).toBeNull();
+		// Another building's inside drawn is not this one's.
+		expect(paneFace({ x: 33, z: 2 }, pane, 0, 1)).toBeNull();
+	});
+
+	it('shows its room face only from inside the building whose inside is drawn', () => {
+		expect(paneFace({ x: 33, z: 2 }, pane, 0, 0)).toBe('room');
+	});
+
+	it('knows each pane its building, and the kit hands the drawn inside to its shader', () => {
+		expect(buildingOfPane({ id: '12.1.0.40.88' })).toBe(12);
+		expect(buildingOfPane({ id: '0.0.3.0.0' })).toBe(0);
+		expect(buildingOfPane({ id: 'x' })).not.toBe(NO_INSIDE);
+		const scene = new Scene(new NullEngine());
+		const kit = createGlassKit(scene, layout, CITY_LOOK, { lowPower: false });
+		const n = kit.hit('slam', { x: 33, y: 2, z: -1 }, 1);
+		expect(n).toBeGreaterThan(0);
+		// The camera behind the wall, inside the building, its inside not drawn.
+		const behind = { x: 33, y: 3, z: 2 };
+		for (let t = 0; t < 200; t += 16) kit.frame(16, behind);
+		expect(kit.inside).toBe(NO_INSIDE);
+		kit.frame(16, behind, 0);
+		expect(kit.inside).toBe(0);
+		kit.frame(16, behind);
+		expect(kit.inside).toBe(NO_INSIDE);
 	});
 });

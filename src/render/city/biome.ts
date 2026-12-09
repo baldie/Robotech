@@ -93,6 +93,8 @@ export interface CityBiome {
  */
 export interface InteriorHandle {
 	view(dtMs: number): ChaseView | null;
+	/** The building whose inside it draws, or -1 until it is ready (or with none named). */
+	readonly building: number;
 	/** The debug view once loaded, or null if the URL named no building. */
 	readonly ready: Promise<InteriorDebug | null>;
 	dispose(): void;
@@ -206,6 +208,9 @@ function interiorHandle(scene: Scene, search: string, layout: CityLayout): Inter
 	return {
 		ready,
 		view: (dtMs) => debug?.view(dtMs) ?? null,
+		get building() {
+			return debug?.building ?? -1;
+		},
 		dispose() {
 			disposed = true;
 			debug?.dispose();
