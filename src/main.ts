@@ -348,6 +348,8 @@ const arrivalFlow = createArrivalFlow({
 		}
 		rules = cityRules(built.city.city, built.city.breach, built.city.route);
 		offerGuardian(!!rules.guardian);
+		// Guardian is in the run from here: fetch David's footstep (#323), not at boot.
+		if (rules.guardian) engineSound.film.wantFootsteps();
 		camera = null;
 		holdAt = null;
 		accumulator = createAccumulator();
