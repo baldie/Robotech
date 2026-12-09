@@ -6,7 +6,7 @@
  * against this arithmetic without ffmpeg.
  */
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
-import { CITY_CLIP_NAMES, CITY_HEADROOM_DB } from '../../src/core/audio/city';
+import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
 import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
 import { compress, crossfadeLoop, grainLoop, mono, type Pcm } from './loops';
 
@@ -119,6 +119,13 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// scale, and AAC overshot concrete_damage to +1.5 dBFS, so each is
 	// encoded CITY_HEADROOM_DB down; core/audio/city's levels are measured on
 	// the files as shipped (that is, with this taken off).
+	// David's five window shatters (#225): src/ui/glassAudio picks every
+	// glass_*.ogg at build time. Encoded with the same headroom.
+	...GLASS_SHATTER_NAMES.map((name) => ({
+		name,
+		master: `${name}.wav`,
+		gainDb: -CITY_HEADROOM_DB
+	})),
 	...CITY_CLIP_NAMES.map((name) => ({
 		name,
 		master: `${name}.wav`,

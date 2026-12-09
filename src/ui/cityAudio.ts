@@ -14,6 +14,8 @@ import largeTreeOgg from '../../assets/audio/sfx/large_tree_damage.ogg?url';
 import largeTreeAac from '../../assets/audio/sfx/large_tree_damage.m4a?url';
 import roofOgg from '../../assets/audio/sfx/roof_damage.ogg?url';
 import roofAac from '../../assets/audio/sfx/roof_damage.m4a?url';
+import generic2Ogg from '../../assets/audio/sfx/generic_damage_2.ogg?url';
+import generic2Aac from '../../assets/audio/sfx/generic_damage_2.m4a?url';
 import genericOgg from '../../assets/audio/sfx/small_generic_damage.ogg?url';
 import genericAac from '../../assets/audio/sfx/small_generic_damage.m4a?url';
 import smallTreeOgg from '../../assets/audio/sfx/small_tree_damage.ogg?url';
@@ -44,6 +46,7 @@ export const CITY_URLS: Readonly<Record<CityClip, { ogg: string; aac: string }>>
 	heavy_concrete_damage: { ogg: heavyOgg, aac: heavyAac },
 	large_tree_damage: { ogg: largeTreeOgg, aac: largeTreeAac },
 	roof_damage: { ogg: roofOgg, aac: roofAac },
+	generic_damage_2: { ogg: generic2Ogg, aac: generic2Aac },
 	small_generic_damage: { ogg: genericOgg, aac: genericAac },
 	small_tree_damage: { ogg: smallTreeOgg, aac: smallTreeAac }
 };

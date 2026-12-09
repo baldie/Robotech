@@ -26,11 +26,25 @@ export const CITY_CLIPS = {
 	heavy_concrete_damage: { lufs: -11.0, seconds: 3.68 },
 	large_tree_damage: { lufs: -17.9, seconds: 1.28 },
 	roof_damage: { lufs: -18.2, seconds: 3.0 },
+	generic_damage_2: { lufs: -16.2, seconds: 3.2 },
 	small_generic_damage: { lufs: -16.1, seconds: 0.88 },
 	small_tree_damage: { lufs: -13.0, seconds: 3.08 }
 } as const;
 export type CityClip = keyof typeof CITY_CLIPS;
 export const CITY_CLIP_NAMES = Object.keys(CITY_CLIPS) as CityClip[];
+
+/**
+ * David's five window shatters (#225), played by src/ui/glassAudio in place
+ * of the synthesised placeholders. 48 kHz stereo, 1.5 to 3 s, -12.7 to
+ * -15.4 LUFS as supplied (-16.7 to -19.4 shipped, with CITY_HEADROOM_DB off).
+ */
+export const GLASS_SHATTER_NAMES = [
+	'glass_shatter_1',
+	'glass_shatter_2',
+	'glass_shatter_3',
+	'glass_shatter_4',
+	'glass_shatter_5'
+] as const;
 
 /** What happened, as the sound needs to know it. */
 export type CityEvent = 'car' | 'treeLarge' | 'treeSmall' | 'prop' | 'wall' | 'heavy' | 'roof';
@@ -46,7 +60,7 @@ export const CITY_USES = {
 	car: { clips: ['car_damage_1', 'car_damage_2'], lufs: -22 },
 	treeLarge: { clips: ['large_tree_damage'], lufs: -23 },
 	treeSmall: { clips: ['small_tree_damage'], lufs: -25 },
-	prop: { clips: ['small_generic_damage'], lufs: -26 },
+	prop: { clips: ['small_generic_damage', 'generic_damage_2'], lufs: -26 },
 	wall: { clips: ['concrete_damage'], lufs: -27 },
 	heavy: { clips: ['heavy_concrete_damage'], lufs: -21 },
 	roof: { clips: ['roof_damage'], lufs: -25 }
@@ -112,10 +126,10 @@ export interface CityPlay {
 export interface CityState {
 	/** When each class last sounded (ms). */
 	readonly lastAt: Readonly<Partial<Record<CityClass, number>>>;
-	/** The car clip played last: the next is the other. */
-	readonly lastCar: number;
+	/** The index of the clip each event played last: the next is never the same one. */
+	readonly lastClip: Readonly<Partial<Record<CityEvent, number>>>;
 }
-export const CITY_IDLE: CityState = { lastAt: {}, lastCar: -1 };
+export const CITY_IDLE: CityState = { lastAt: {}, lastClip: {} };
 
 /** The linear gain that lands `clip` at `lufs`. */
 export function cityGain(clip: CityClip, lufs: number): number {
@@ -142,19 +156,20 @@ export function stepCity(
 ): { state: CityState; plays: CityPlay[] } {
 	const plays: CityPlay[] = [];
 	let lastAt = state.lastAt;
-	let lastCar = state.lastCar;
+	let lastClip = state.lastClip;
 	for (const h of heard) {
 		if (!(h.distance <= CITY_DISTANCE.farthest)) continue;
 		const cls = CITY_CLASS[h.event];
 		if (now - (lastAt[cls] ?? -Infinity) < CITY_LIMITS[cls].gapMs) continue;
 		const use = CITY_USES[h.event];
-		let clip: CityClip = use.clips[0];
-		if (h.event === 'car') {
-			// Two takes, alternating: the same one never plays twice in a row.
-			const turn = lastCar < 0 ? (random() < 0.5 ? 0 : 1) : 1 - lastCar;
-			clip = use.clips[turn]!;
-			lastCar = turn;
-		}
+		// Two takes or more of one sound: at random, never the same one twice in a row
+		// (two takes, the cars, therefore alternate).
+		const n = use.clips.length;
+		const last = lastClip[h.event] ?? -1;
+		let turn = Math.min(n - 1, Math.floor(random() * n));
+		if (n > 1 && turn === last) turn = (turn + 1 + Math.floor(random() * (n - 1))) % n;
+		const clip: CityClip = use.clips[turn]!;
+		lastClip = { ...lastClip, [h.event]: turn };
 		lastAt = { ...lastAt, [cls]: now };
 		const force = Math.min(1, Math.max(0, h.force ?? 1));
 		const near = CITY_DISTANCE.halfAt / (CITY_DISTANCE.halfAt + Math.max(0, h.distance));
@@ -166,7 +181,7 @@ export function stepCity(
 			rate: (1 - CITY_DISTANCE.dullBy * far) * (1 + (random() * 2 - 1) * CITY_DISTANCE.rateJitter)
 		});
 	}
-	return { state: { lastAt, lastCar }, plays };
+	return { state: { lastAt, lastClip }, plays };
 }
 
 /** What a hit on a building's surface is: its wall or its roof (core/city/surface). */

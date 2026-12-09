@@ -14,7 +14,7 @@ import {
 	SFX_ONESHOTS
 } from './sfx-loops';
 import { FILM_CLIPS } from '../../src/core/audio/film';
-import { CITY_CLIPS, CITY_CLIP_NAMES } from '../../src/core/audio/city';
+import { CITY_CLIPS, CITY_CLIP_NAMES, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
 
 const dir = resolve(import.meta.dirname, '../../assets/audio/sfx');
 const points = JSON.parse(readFileSync(join(dir, 'loops.json'), 'utf8')) as Record<
@@ -177,4 +177,12 @@ describe("David's city destruction sounds (#225)", () => {
 			).toBeLessThan(GUARD_S);
 		});
 	}
+});
+
+describe("David's window shatters (#225)", () => {
+	it.each(GLASS_SHATTER_NAMES)('%s ships in both codecs, as glassAudio globs them', (name) => {
+		expect(SFX_ONESHOTS.find((s) => s.name === name)).toBeDefined();
+		for (const ext of SFX_EXTENSIONS)
+			expect(statSync(join(dir, `${name}.${ext}`)).size).toBeGreaterThan(1024);
+	});
 });

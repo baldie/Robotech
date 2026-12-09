@@ -8,6 +8,7 @@ import {
 	CITY_IDLE,
 	CITY_LIMITS,
 	CITY_USES,
+	GLASS_SHATTER_NAMES,
 	LARGE_TREE_M,
 	buildingEvent,
 	cityBedTarget,
@@ -40,7 +41,19 @@ describe('which sound each event picks (#225)', () => {
 	});
 
 	it('plays small_generic_damage for the poles, signs, bins and the rest', () => {
-		expect(run('prop', 1, 0)).toEqual(['small_generic_damage']);
+		expect(run('prop', 1, 0)[0]).toMatch(/generic_damage/);
+	});
+
+	it('takes the two generic sounds at random, never the same one twice in a row', () => {
+		const clips = run('prop', 60, 100);
+		expect(new Set(clips)).toEqual(new Set(['small_generic_damage', 'generic_damage_2']));
+		for (let i = 1; i < clips.length; i++) expect(clips[i]).not.toBe(clips[i - 1]);
+		// With an unlucky die that would repeat, the other one plays.
+		let state = CITY_IDLE;
+		const first = stepCity(state, 0, [{ event: 'prop', distance: 1 }], () => 0);
+		state = first.state;
+		const second = stepCity(state, 500, [{ event: 'prop', distance: 1 }], () => 0);
+		expect(second.plays[0]!.clip).not.toBe(first.plays[0]!.clip);
 	});
 
 	it('plays a large tree’s sound for a tall tree and the small one for a sapling', () => {
@@ -201,5 +214,11 @@ describe('the city bed (#225)', () => {
 		expect(cityBedTarget(false, false)).toBe(0);
 		expect(cityBedTarget(true, true)).toBe(0);
 		expect(cityBedTarget(false, true)).toBe(0);
+	});
+});
+
+describe('David’s window shatters (#225)', () => {
+	it('are the five glass_shatter files glassAudio picks up', () => {
+		expect(GLASS_SHATTER_NAMES).toHaveLength(5);
 	});
 });
