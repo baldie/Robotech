@@ -35,3 +35,16 @@ export const WARNING = {
 	beep: 0.08,
 	gap: 0.06
 } as const;
+
+/*
+ * The protoculture pickup's chime (#361): two soft sine notes a fifth apart
+ * (A5, then E6), synthesised in the page like the warning above. A placeholder
+ * until David picks one (taste:audio, a guess). Far under the engine: 0.1.
+ */
+export const CHIME = {
+	notes: [880, 1318.5],
+	gain: 0.1,
+	/** Seconds between the notes, and how long each rings. */
+	gap: 0.09,
+	ring: 0.35
+} as const;

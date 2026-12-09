@@ -11,7 +11,9 @@ import {
 	pickCarPaint,
 	pickCitySeed,
 	pickFoot,
+	pickOffices,
 	pickPlatedHold,
+	pickProtoculture,
 	wantsInterior
 } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
@@ -22,6 +24,7 @@ import { createCityProps } from './props';
 import type { InteriorDebug } from './interiorDebug';
 import { CITY_LOOK } from './looks';
 import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
+import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, type FootStage } from './footStage';
 
@@ -47,6 +50,8 @@ export interface CityBiome {
 	 */
 	readonly foot: {
 		readonly world: FootWorld;
+		/** Protoculture pickups (#361): null unless Options > Experimental > Protoculture is on too. */
+		readonly protoculture: Protoculture | null;
 		stage(tuning: PilotTuning): FootStage;
 	} | null;
 }
@@ -91,7 +96,7 @@ export function loadCityBiome(
 		proxies,
 		view,
 		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,
-		foot: pickFoot(search) ? footKit(scene, layout, proxies, view) : null
+		foot: pickFoot(search) ? footKit(scene, layout, proxies, view, search) : null
 	};
 }
 
@@ -100,10 +105,18 @@ function footKit(
 	scene: Scene,
 	layout: CityLayout,
 	proxies: readonly Box[],
-	view: CityView
+	view: CityView,
+	search: string
 ): NonNullable<CityBiome['foot']> {
 	const world = createFootWorld(layout, proxies);
-	return { world, stage: (tuning) => createFootStage(scene, world, view, CITY_LOOK, tuning) };
+	const protoculture = pickProtoculture(search)
+		? createProtoculture(world, { offices: pickOffices(search) })
+		: null;
+	return {
+		world,
+		protoculture,
+		stage: (tuning) => createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture)
+	};
 }
 
 function interiorHandle(scene: Scene, search: string, layout: CityLayout): InteriorHandle {

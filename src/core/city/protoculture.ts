@@ -1,0 +1,292 @@
+// Protoculture pickups inside Macross City's buildings (#361): where they are,
+// and nothing else. David (2026-12-09): "1 to 3 per building, on different
+// floors", few and far between. There is no meter, count or effect: what
+// protoculture is for is his open question.
+//
+// Engine-free and seeded from the building's own interior seed, so a building
+// holds the same pickups every visit. A pickup stands on a floor spot that is
+// reachable on foot (a flood fill over the floor from the stair core's door,
+// and from the street doors on the ground floor), clear of the walls, columns,
+// furniture, doors, stair core and the stair hole.
+import { seeded } from '../breach/random';
+import type { Box } from '../collision/proxy';
+import { furnishInterior } from './furnish';
+import { itemSize } from './kits';
+import { furnishOfficeFloor } from './office';
+import type { Placement } from './dressing';
+import type { Floor, Interior, Rect, XZ } from './interior';
+
+/**
+ * What a pickup can be. `model` is the baked model it is drawn from, by name;
+ * null is the code-made crystal (render/city/pickupView).
+ *
+ * TODO(#361): David's assets/models/Powerups/doll.glb has no recorded source or
+ * licence, so it is not baked and no kind points at it. When he answers, bake
+ * it into a kit and add a kind here whose `model` names it.
+ */
+export const PICKUP_KINDS = {
+	crystal: { label: 'Protoculture crystal', height: 0.6, model: null }
+} as const satisfies Readonly<
+	Record<string, { label: string; height: number; model: string | null }>
+>;
+
+export type PickupKind = keyof typeof PICKUP_KINDS;
+
+export interface Pickup {
+	/** `<building>.<floor>`: one a floor, stable across visits. */
+	readonly id: string;
+	readonly kind: PickupKind;
+	readonly building: number;
+	/** Storey index in the building's `floors`. */
+	readonly floor: number;
+	/** The floor spot: y is the floor's top. */
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+}
+
+/** Chance of 0, 1, 2 and 3 pickups in a building: most have none or one. */
+const COUNT_ODDS = [0.38, 0.32, 0.2, 0.1] as const;
+/** Metres between candidate spots. */
+const CELL = 0.4;
+/** The body's radius against walls and furniture, for the walk (m). */
+const WALK = 0.35;
+/** A pickup keeps this far from walls and furniture, so it can be reached (m). */
+const KEEP = 0.8;
+/** And this far from doorways, the stair core's door and the stair hole (m, past the opening). */
+const AWAY = 2;
+/** The body's height band that a wall box must cross to block it (m over the floor). */
+const BODY: readonly [number, number] = [0.3, 1.5];
+
+type Wall = { c: XZ; hx: number; hz: number; cos: number; sin: number };
+type Disc = { c: XZ; r: number };
+
+/** The yaw of a box turned about +y. */
+const yawOf = (q: { y: number; w: number }) => 2 * Math.atan2(q.y, q.w);
+
+function wallsOf(floor: Floor): Wall[] {
+	const out: Wall[] = [];
+	for (const b of floor.boxes as readonly Box[]) {
+		if (b.center.y + b.half.y < floor.y + BODY[0] || b.center.y - b.half.y > floor.y + BODY[1])
+			continue;
+		const yaw = yawOf(b.orientation);
+		out.push({
+			c: [b.center.x, b.center.z],
+			hx: b.half.x,
+			hz: b.half.z,
+			cos: Math.cos(-yaw),
+			sin: Math.sin(-yaw)
+		});
+	}
+	return out;
+}
+
+/** Metres from (x, z) to a wall box's plan footprint: 0 inside. */
+function wallDistance(w: Wall, x: number, z: number): number {
+	const dx = x - w.c[0],
+		dz = z - w.c[1];
+	const lx = w.cos * dx + w.sin * dz,
+		lz = -w.sin * dx + w.cos * dz;
+	return Math.hypot(Math.max(Math.abs(lx) - w.hx, 0), Math.max(Math.abs(lz) - w.hz, 0));
+}
+
+function insidePolygon(poly: readonly XZ[], p: XZ): boolean {
+	let inside = false;
+	for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+		const [xi, zi] = poly[i]!;
+		const [xj, zj] = poly[j]!;
+		if (zi > p[1] !== zj > p[1] && p[0] < ((xj - xi) * (p[1] - zi)) / (zj - zi) + xi)
+			inside = !inside;
+	}
+	return inside;
+}
+
+const rectDistance = (r: Rect, x: number, z: number) =>
+	Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
+
+/** The doorways of a floor, as discs: perimeter doors, partition gaps, the stair core's door, street doors. */
+function doorDiscs(inside: Interior, floor: Floor): Disc[] {
+	const out: Disc[] = [{ c: inside.stair.door, r: 0.5 }];
+	const along = (a: XZ, b: XZ, m: number): XZ => {
+		const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+		return [a[0] + ((b[0] - a[0]) * m) / l, a[1] + ((b[1] - a[1]) * m) / l];
+	};
+	for (const w of floor.perimeter)
+		for (const d of w.doors)
+			out.push({ c: along(w.a, w.b, (d.u0 + d.u1) / 2), r: (d.u1 - d.u0) / 2 });
+	for (const w of floor.walls)
+		for (const g of w.gaps)
+			out.push({ c: along(w.a, w.b, (g.from + g.to) / 2), r: (g.to - g.from) / 2 });
+	for (const d of inside.doors)
+		if (d.street && Math.abs(d.y0 - floor.y) < 3)
+			out.push({
+				c: [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2],
+				r: Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) / 2
+			});
+	return out;
+}
+
+/** What a floor's furniture takes: a disc round each piece. */
+function pieces(placements: readonly Placement[]): Disc[] {
+	const out: Disc[] = [];
+	for (const p of placements) {
+		const [w, h, d] = itemSize(p.item);
+		if (h < 0.15) continue;
+		out.push({ c: [p.x, p.z], r: (Math.hypot(w, d) / 2) * p.scale });
+	}
+	return out;
+}
+
+/**
+ * The spots on one floor a pickup could stand on: reachable on foot, clear of
+ * everything, away from doors and stairs. Sorted by position, so the same
+ * floor gives the same list.
+ */
+export function spotsOn(inside: Interior, k: number, furniture: readonly Placement[]): XZ[] {
+	const floor = inside.floors[k]!;
+	const walls = wallsOf(floor);
+	const stuff = pieces(furniture.filter((p) => p.y >= floor.y - 0.01 && p.y < floor.ceiling));
+	const doors = doorDiscs(inside, floor);
+	const core = inside.stair.core;
+	const hole = floor.floorHole;
+	const clear = (x: number, z: number, r: number) => {
+		for (const w of walls) if (wallDistance(w, x, z) < r) return false;
+		for (const s of stuff) if (Math.hypot(x - s.c[0], z - s.c[1]) < s.r + r) return false;
+		return true;
+	};
+	const walkable = (x: number, z: number) =>
+		insidePolygon(floor.outline, [x, z]) &&
+		rectDistance(core, x, z) > WALK &&
+		(!hole || rectDistance(hole, x, z) > WALK) &&
+		clear(x, z, WALK);
+
+	let x0 = Infinity,
+		x1 = -Infinity,
+		z0 = Infinity,
+		z1 = -Infinity;
+	for (const [x, z] of floor.outline) {
+		x0 = Math.min(x0, x);
+		x1 = Math.max(x1, x);
+		z0 = Math.min(z0, z);
+		z1 = Math.max(z1, z);
+	}
+	const nx = Math.ceil((x1 - x0) / CELL) + 1,
+		nz = Math.ceil((z1 - z0) / CELL) + 1;
+	const at = (i: number, j: number): XZ => [x0 + i * CELL, z0 + j * CELL];
+	const open = new Uint8Array(nx * nz);
+	for (let j = 0; j < nz; j++)
+		for (let i = 0; i < nx; i++) {
+			const [x, z] = at(i, j);
+			open[j * nx + i] = walkable(x, z) ? 1 : 0;
+		}
+
+	// Where you come onto the floor: the stair core's door, and the street doors on the ground.
+	const starts: XZ[] = [inside.stair.door];
+	for (const d of inside.doors)
+		if (d.street && Math.abs(d.y0 - floor.y) < 3)
+			starts.push([(d.a[0] + d.b[0]) / 2 - d.out[0] * 1, (d.a[1] + d.b[1]) / 2 - d.out[1] * 1]);
+	const reached = new Uint8Array(nx * nz);
+	const queue: number[] = [];
+	for (const s of starts) {
+		const ci = Math.round((s[0] - x0) / CELL),
+			cj = Math.round((s[1] - z0) / CELL);
+		let best = -1,
+			bestD = Infinity;
+		for (let j = Math.max(0, cj - 6); j <= Math.min(nz - 1, cj + 6); j++)
+			for (let i = Math.max(0, ci - 6); i <= Math.min(nx - 1, ci + 6); i++) {
+				if (!open[j * nx + i]) continue;
+				const d = (i - ci) ** 2 + (j - cj) ** 2;
+				if (d < bestD) {
+					bestD = d;
+					best = j * nx + i;
+				}
+			}
+		if (best >= 0 && !reached[best]) {
+			reached[best] = 1;
+			queue.push(best);
+		}
+	}
+	for (let head = 0; head < queue.length; head++) {
+		const n = queue[head]!;
+		const i = n % nx,
+			j = (n - i) / nx;
+		for (const [di, dj] of [
+			[1, 0],
+			[-1, 0],
+			[0, 1],
+			[0, -1]
+		] as const) {
+			const a = i + di,
+				b = j + dj;
+			if (a < 0 || b < 0 || a >= nx || b >= nz) continue;
+			const m = b * nx + a;
+			if (open[m] && !reached[m]) {
+				reached[m] = 1;
+				queue.push(m);
+			}
+		}
+	}
+
+	const out: XZ[] = [];
+	for (let j = 0; j < nz; j++)
+		for (let i = 0; i < nx; i++) {
+			if (!reached[j * nx + i]) continue;
+			const [x, z] = at(i, j);
+			if (!clear(x, z, KEEP)) continue;
+			if (rectDistance(core, x, z) < AWAY) continue;
+			if (hole && rectDistance(hole, x, z) < AWAY) continue;
+			if (doors.some((d) => Math.hypot(x - d.c[0], z - d.c[1]) < d.r + AWAY)) continue;
+			out.push([x, z]);
+		}
+	return out;
+}
+
+export interface PickupOptions {
+	/** Office interiors (#317) is on: avoid the office pack's furniture too. */
+	readonly offices?: boolean;
+}
+
+/** How many pickups a building holds, from one roll. */
+function countFor(roll: number, floors: number): number {
+	let n = 0;
+	for (let acc = 0; n < COUNT_ODDS.length; n++) {
+		acc += COUNT_ODDS[n]!;
+		if (roll < acc) break;
+	}
+	return Math.min(n, floors, COUNT_ODDS.length - 1);
+}
+
+/**
+ * A building's protoculture: none to three, one to a floor, each a reachable,
+ * clear spot. The same for the same interior and options.
+ */
+export function pickupsFor(inside: Interior, options: PickupOptions = {}): Pickup[] {
+	const rnd = seeded(((inside.seed * 31 + 361) ^ 0x7f4a7c15) >>> 0);
+	const want = countFor(rnd(), inside.floors.length);
+	if (want === 0) return [];
+	const order = inside.floors.map((_, k) => k);
+	for (let i = order.length - 1; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1));
+		[order[i], order[j]] = [order[j]!, order[i]!];
+	}
+	const plain = furnishInterior(inside);
+	const out: Pickup[] = [];
+	for (const k of order) {
+		if (out.length >= want) break;
+		const floor = inside.floors[k]!;
+		const furniture = options.offices ? [...plain, ...furnishOfficeFloor(inside, k)] : plain;
+		const spots = spotsOn(inside, k, furniture);
+		const spot = spots[Math.floor(rnd() * spots.length)];
+		if (!spot) continue;
+		out.push({
+			id: `${inside.id}.${k}`,
+			kind: 'crystal',
+			building: inside.id,
+			floor: k,
+			x: spot[0],
+			y: floor.y,
+			z: spot[1]
+		});
+	}
+	return out.sort((a, b) => a.floor - b.floor);
+}

@@ -114,6 +114,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Parked cars in a mix of white, silver, black, red, blue and more, not each pack’s one paint',
 		issue: 358
+	}),
+	// `?protoculture=on` (core/city/pick pickProtoculture, core/city/protoculture, render/city/pickupView).
+	toggle({
+		param: 'protoculture',
+		on: 'on',
+		label: 'Protoculture',
+		about:
+			'Few and far between, protoculture crystals to pick up on the floors of Macross City’s buildings; needs On foot as well',
+		issue: 361
 	})
 ];
 
