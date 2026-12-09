@@ -1,0 +1,99 @@
+// The pilot's footsteps on foot (#416): David's recordings, played on the
+// engine's bus so the Sound mute and the hidden-tab suspend cover them.
+// core/audio/steps decides which slice plays and how loud; this fetches and
+// decodes the files, and plays each step as one short voice.
+import concreteOgg from '../../assets/audio/sfx/footsteps_concrete.ogg?url';
+import concreteAac from '../../assets/audio/sfx/footsteps_concrete.m4a?url';
+import grassOgg from '../../assets/audio/sfx/footsteps_grass.ogg?url';
+import grassAac from '../../assets/audio/sfx/footsteps_grass.m4a?url';
+import glassOgg from '../../assets/audio/sfx/single_footstep_on_broken_glass.ogg?url';
+import glassAac from '../../assets/audio/sfx/single_footstep_on_broken_glass.m4a?url';
+import {
+	STEPS_IDLE,
+	stepSound,
+	type StepClip,
+	type StepState,
+	type StepSurface
+} from '../core/audio/steps';
+import type { EngineAudio } from './engineAudio';
+
+/** Each clip's built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
+export const STEP_URLS: Readonly<Record<StepClip, { ogg: string; aac: string }>> = {
+	footsteps_concrete: { ogg: concreteOgg, aac: concreteAac },
+	footsteps_grass: { ogg: grassOgg, aac: grassAac },
+	single_footstep_on_broken_glass: { ogg: glassOgg, aac: glassAac }
+};
+
+/** Seconds each slice fades out over at its end, so a cut never clicks. */
+const TAIL_S = 0.03;
+
+export interface StepAudio {
+	/** Fetches the files once the bus exists: call while the pilot is out, before the first step. */
+	warm(): void;
+	/** A foot came down on `surface`; `landed` (m/s down) for a landing. */
+	step(surface: StepSurface, landed?: number): void;
+}
+
+export function createStepAudio(
+	engine: Pick<EngineAudio, 'bus'>,
+	{ random = Math.random }: { random?: () => number } = {}
+): StepAudio {
+	let state: StepState = STEPS_IDLE;
+	const buffers = new Map<StepClip, AudioBuffer>();
+	let made: AudioContext | null = null;
+
+	function decode(ctx: AudioContext, urls: { ogg: string; aac: string }): Promise<AudioBuffer> {
+		const ogg = new Audio().canPlayType('audio/ogg; codecs="vorbis"') !== '';
+		const get = async (url: string) => {
+			const response = await fetch(url);
+			if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+			return ctx.decodeAudioData(await response.arrayBuffer());
+		};
+		return get(ogg ? urls.ogg : urls.aac).catch((first: unknown) =>
+			get(ogg ? urls.aac : urls.ogg).catch(() => Promise.reject(first))
+		);
+	}
+
+	function load(ctx: AudioContext) {
+		if (made === ctx) return;
+		made = ctx;
+		for (const clip of Object.keys(STEP_URLS) as StepClip[])
+			decode(ctx, STEP_URLS[clip])
+				.then((buffer) => buffers.set(clip, buffer))
+				.catch((error: unknown) => console.warn(`Footstep ${clip} unavailable:`, error));
+	}
+
+	return {
+		warm() {
+			const bus = engine.bus();
+			if (bus) load(bus.ctx);
+		},
+		step(surface, landed) {
+			const bus = engine.bus();
+			if (!bus) return;
+			load(bus.ctx);
+			const next = stepSound(state, surface, random, landed);
+			state = next.state;
+			const { play } = next;
+			const buffer = buffers.get(play.clip);
+			if (!buffer) return;
+			const { ctx, out } = bus;
+			const t = ctx.currentTime;
+			const source = ctx.createBufferSource();
+			source.buffer = buffer;
+			source.playbackRate.value = play.rate;
+			const gain = ctx.createGain();
+			const ring = play.duration / play.rate;
+			gain.gain.setValueAtTime(play.gain, t);
+			gain.gain.setValueAtTime(play.gain, t + Math.max(0, ring - TAIL_S));
+			gain.gain.linearRampToValueAtTime(0, t + ring);
+			source.connect(gain);
+			gain.connect(out);
+			source.onended = () => {
+				source.disconnect();
+				gain.disconnect();
+			};
+			source.start(t, play.offset, play.duration);
+		}
+	};
+}

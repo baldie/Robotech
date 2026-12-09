@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SURFACE_REACH, buildingParts, surfaceAt } from './surface';
+import { SURFACE_REACH, buildingParts, groundSurface, surfaceAt } from './surface';
 import type { CityLayout, Part } from './layout';
 
 const part = (over: Partial<Part>): Part =>
@@ -40,5 +40,36 @@ describe('which surface a hit is on (#225)', () => {
 		} as unknown as CityLayout;
 		expect(buildingParts(layout)).toHaveLength(3);
 		expect(buildingParts(layout)).toBe(buildingParts(layout));
+	});
+});
+
+describe('what the pilot’s foot comes down on (#416)', () => {
+	const layout = {
+		open: [
+			{ kind: 'park', x0: 100, x1: 160, z0: 0, z1: 40 },
+			{ kind: 'plaza', x0: 200, x1: 260, z0: 0, z1: 40 }
+		],
+		streets: [{ axis: 'x', at: -50, width: 40, median: 6, from: 0, to: 600 }],
+		buildings: [
+			{ roof: 'garden', parts: [part({ x0: 300, x1: 320, z0: 0, z1: 20, y1: 30 })] },
+			{ roof: 'bare', parts: [part({ x0: 400, x1: 420, z0: 0, z1: 20, y1: 30 })] }
+		]
+	} as unknown as CityLayout;
+	const at = (x: number, y: number, z: number) => groundSurface(layout, { x, y, z });
+
+	it('is grass on a park, the median and a garden roof', () => {
+		expect(at(130, 0.35, 20)).toBe('grass');
+		expect(at(130, 6.35, 20)).toBe('grass');
+		expect(at(300, 0.6, -50)).toBe('grass');
+		expect(at(310, 30, 10)).toBe('grass');
+	});
+
+	it('is concrete on a plaza, the lanes, a bare roof, and up on the highway over the median', () => {
+		expect(at(230, 0.25, 20)).toBe('concrete');
+		expect(at(300, 0, -60)).toBe('concrete');
+		expect(at(410, 30, 10)).toBe('concrete');
+		expect(at(300, 8, -50)).toBe('concrete');
+		// Inside the garden building, floors below the roof.
+		expect(at(310, 12, 10)).toBe('concrete');
 	});
 });

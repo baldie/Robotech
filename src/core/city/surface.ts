@@ -1,5 +1,6 @@
 import type { Vec3 } from '../math';
 import type { CityLayout, Part } from './layout';
+import type { StepSurface } from '../audio/steps';
 import type { Surface } from '../audio/city';
 
 /** A point this near (m) a building's surface is on it. */
@@ -38,4 +39,39 @@ export function buildingParts(layout: CityLayout): readonly Part[] {
 		PARTS.set(layout, parts);
 	}
 	return parts;
+}
+
+/** A foot this near (m) over a lawn's top or a garden roof is on it. */
+const ON_GRASS = 0.8;
+
+/**
+ * What a foot at `at` comes down on (#416): grass on a park's lawn, the
+ * boulevard's planted median or a garden roof (render/city/build lays the
+ * grass there); concrete everywhere else, the streets, the sidewalks, the
+ * plazas, the roofs and every floor indoors. Glass is the caller's: it is
+ * the glitter a broken pane left, not the ground (core/city/glass).
+ */
+export function groundSurface(layout: CityLayout, at: Vec3): Exclude<StepSurface, 'glass'> {
+	const inRect = (r: { x0: number; x1: number; z0: number; z1: number }) =>
+		at.x >= r.x0 && at.x <= r.x1 && at.z >= r.z0 && at.z <= r.z1;
+	// A park is an open block, nothing over its lawn, terrace or not.
+	for (const o of layout.open) if (o.kind === 'park' && inRect(o)) return 'grass';
+	// The median lies at street level: a foot up on the highway over it is not on it.
+	if (at.y <= 0.6 + ON_GRASS) {
+		for (const s of layout.streets) {
+			if (s.median <= 0) continue;
+			const half = s.median / 2;
+			const strip =
+				s.axis === 'x'
+					? { x0: s.from + 6, x1: s.to - 6, z0: s.at - half, z1: s.at + half }
+					: { x0: s.at - half, x1: s.at + half, z0: s.from + 6, z1: s.to - 6 };
+			if (inRect(strip)) return 'grass';
+		}
+	}
+	for (const b of layout.buildings) {
+		if (b.roof !== 'garden') continue;
+		const top = b.parts[b.parts.length - 1];
+		if (top && inRect(top) && Math.abs(at.y - top.y1) <= ON_GRASS) return 'grass';
+	}
+	return 'concrete';
 }

@@ -151,6 +151,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let padLook = { x: 0, y: 0 };
 	let padMove = { x: 0, y: 0, sprint: false };
 	let exitPending = false;
+	// Jump and crouch on foot (#416): Space and C, the pad's X and LB.
+	let jumpPending = false;
+	let padCrouch = false;
+	const padJumpHeld = new Set<number>();
+	const footKey = (code: string) =>
+		foot && ([...KEYS.jump, ...KEYS.crouch] as readonly string[]).includes(code);
 	const padExitHeld = new Set<number>();
 	const footOn = opts.foot ?? false;
 	const exitKey = (code: string) =>
@@ -440,13 +446,15 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 					transformKey(event.code) ||
 					fireKey(event.code) ||
 					missileKey(event.code) ||
-					exitKey(event.code)
+					exitKey(event.code) ||
+					footKey(event.code)
 				)
 			)
 				return;
 			event.preventDefault();
 			if (!event.repeat) {
 				keys.add(event.code);
+				if (foot && (KEYS.jump as readonly string[]).includes(event.code)) jumpPending = true;
 				if (exitKey(event.code)) exitPending = true;
 				if (transformKey(event.code)) pressDown('key');
 				if (missileKey(event.code)) missilePending = true;
@@ -561,9 +569,18 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (padMove.x || padMove.y || padLook.x || padLook.y) {
 				activePad = pad.index;
 			}
+			// X jumps, once a press; LB held crouches (#416).
+			const jump = PAD.jump.some((index) => pad.buttons[index]?.pressed ?? false);
+			if (jump && !padJumpHeld.has(pad.index)) {
+				jumpPending = true;
+				padJumpHeld.add(pad.index);
+			} else if (!jump) padJumpHeld.delete(pad.index);
+			padCrouch = PAD.crouch.some((index) => pad.buttons[index]?.pressed ?? false);
 		} else {
 			padMove = { x: 0, y: 0, sprint: false };
 			padLook = { x: 0, y: 0 };
+			padCrouch = false;
+			padJumpHeld.clear();
 		}
 		padFire =
 			armed &&
@@ -607,11 +624,18 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		if (tiltCentre.hasReading || waitingSince === null) return true;
 		return performance.now() - waitingSince < NO_READING_MS;
 	}
+	/** The jump's press, once (#416). */
+	function consumeJump() {
+		const pressed = jumpPending;
+		jumpPending = false;
+		return pressed;
+	}
 	/** The on-foot stick and look for one step (#222), the look's travel consumed. */
 	function sampleFoot(dtMs: number): FootIntent {
 		if (!foot) {
 			lookX = lookY = 0;
 			mouseX = mouseY = 0;
+			jumpPending = false;
 			return { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };
 		}
 		const box = canvas.getBoundingClientRect();
@@ -639,7 +663,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			right,
 			turn: look.turn,
 			tilt: look.tilt,
-			sprint: down('boost') || padMove.sprint || !!touch?.sprint
+			sprint: down('boost') || padMove.sprint || !!touch?.sprint,
+			jump: consumeJump(),
+			crouch: down('crouch') || padCrouch
 		};
 	}
 	function sampleStep(dtMs: number): InputIntent {
