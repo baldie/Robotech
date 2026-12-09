@@ -134,11 +134,3 @@ export function stepLead(
 	const orientation = slerp(lead.orientation, facing, 1 - decay(dtMs, TURN_TAU));
 	return { ...lead, travelled, position, before: lead.position, orientation, moving };
 }
-
-/**
- * The scent into the city (#226): its Experimental switch, or `?scent=on`.
- * It adds the guide to the arrival, which every run has now (#302).
- */
-export function pickScent(search: string): boolean {
-	return new URLSearchParams(search).get('scent')?.trim().toLowerCase() === 'on';
-}

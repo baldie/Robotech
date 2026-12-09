@@ -154,7 +154,7 @@ export interface RunRules {
 	 */
 	readonly arrives?: boolean;
 	/**
-	 * The scent into the city (#226; its Experimental switch): the route the
+	 * The scent into the city (#226, every run that arrives): the route the
 	 * intruder leads the arrival down (guide/route). Absent or null: no intruder in the city.
 	 */
 	readonly lead?: Path | null;
@@ -503,15 +503,13 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const press = input.transform?.() ?? false;
 	let mode = run.mode && press && live ? tapForm(run.mode) : run.mode;
 	const guardian = rules.guardian;
-	// The hold (#315) only with Battloid in the tuning, and not on the same
-	// step as a tap: that one wins.
+	// The hold (#315), not on the same step as a tap: that one wins.
 	const hold = input.hold?.() ?? false;
-	if (mode && hold && !press && live && guardian?.tuning.battloid) mode = holdForm(mode);
+	if (mode && hold && !press && live && guardian) mode = holdForm(mode);
 	// The Battloid button (#324): its own tap, so a phone needs no hold. A
 	// transform press on the same step wins.
 	const stand = input.battloid?.() ?? false;
-	if (mode && stand && !press && !hold && live && guardian?.tuning.battloid)
-		mode = battloidForm(mode);
+	if (mode && stand && !press && !hold && live && guardian) mode = battloidForm(mode);
 	if (guardian && mode && live && grounded(mode)) {
 		const step = guardian.step(mode, craft, intent, STEP_MS, guardian.tuning, {
 			graze: rules.hull.sealed,

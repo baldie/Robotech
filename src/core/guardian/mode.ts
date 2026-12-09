@@ -49,11 +49,8 @@ export interface GuardianTuning {
 	/** Taking off: the climb (m/s) and nose-up (degrees) it leaves the street with. */
 	takeoffClimb: number;
 	takeoffPitch: number;
-	/**
-	 * Battloid (#219): present only with Battloid mode on, and then the stand
-	 * press stands Guardian up into it. Absent, there is no third form.
-	 */
-	battloid?: BattloidTuning;
+	/** Battloid (#219): the third form, what changes as Guardian stands up into it. */
+	battloid: BattloidTuning;
 }
 
 /**
@@ -79,6 +76,22 @@ export interface BattloidTuning {
 	bob: number;
 }
 
+export const defaultBattloidTuning: BattloidTuning = {
+	transformSeconds: 1.3,
+	footHeight: 11.37,
+	walkSpeed: 15,
+	reverseSpeed: 7,
+	dashSpeed: 40,
+	turnRate: 95,
+	groundResponse: 0.6,
+	stepUp: 1.6,
+	strideLength: 6.5,
+	maxCadence: 1.6,
+	turnStride: 4,
+	swing: 0.42,
+	bob: 0.5
+};
+
 export const defaultGuardianTuning: GuardianTuning = {
 	transformSeconds: 1.1,
 	gravity: G,
@@ -99,32 +112,17 @@ export const defaultGuardianTuning: GuardianTuning = {
 	bob: 0.35,
 	thudSpeed: 4,
 	takeoffClimb: 14,
-	takeoffPitch: 14
-};
-
-export const defaultBattloidTuning: BattloidTuning = {
-	transformSeconds: 1.3,
-	footHeight: 11.37,
-	walkSpeed: 15,
-	reverseSpeed: 7,
-	dashSpeed: 40,
-	turnRate: 95,
-	groundResponse: 0.6,
-	stepUp: 1.6,
-	strideLength: 6.5,
-	maxCadence: 1.6,
-	turnStride: 4,
-	swing: 0.42,
-	bob: 0.5
+	takeoffPitch: 14,
+	battloid: defaultBattloidTuning
 };
 
 /**
  * The tuning in force at `stand` (0 Guardian .. 1 Battloid): Battloid's
- * numbers eased in over Guardian's. Without Battloid, Guardian's as they are.
+ * numbers eased in over Guardian's.
  */
 export function tuningAt(t: GuardianTuning, stand: number): GuardianTuning {
 	const b = t.battloid;
-	if (!b || stand <= 0) return t;
+	if (stand <= 0) return t;
 	const k = Math.min(1, stand);
 	const mix = (key: keyof BattloidTuning) => t[key] + (b[key] - t[key]) * k;
 	return {
@@ -142,16 +140,6 @@ export function tuningAt(t: GuardianTuning, stand: number): GuardianTuning {
 		swing: mix('swing'),
 		bob: mix('bob')
 	};
-}
-
-/**
- * Battloid mode (#219): its Experimental switch, or `?battloid=on` as the
- * debug word. It adds a form to Guardian wherever Guardian runs, so it reads
- * no biome of its own: main.ts gives it to whatever has Guardian.
- */
-export function pickBattloid(search: string): boolean {
-	const raw = new URLSearchParams(search).get('battloid')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
 }
 
 /**
@@ -174,7 +162,7 @@ export interface ModeState {
 	readonly progress: number;
 	/**
 	 * 0 is Guardian, 1 is Battloid (#219): the second unfolding, which runs
-	 * only with the legs fully down (progress 1). Always 0 without Battloid.
+	 * only with the legs fully down (progress 1).
 	 */
 	readonly stand: number;
 	/** Vertical speed, m/s, while this steps the craft. */

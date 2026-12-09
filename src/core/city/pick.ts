@@ -33,16 +33,6 @@ export function pickCitySeed(search: string, fallback: () => number): number {
 }
 
 /**
- * Macross City's levels (#297): terraces, cuts, more bridges and the elevated
- * tram. Options > Experimental > City levels is the way in; `?levels=on` is
- * its debug word (capture, tests).
- */
-export function pickLevels(search: string): boolean {
-	const raw = new URLSearchParams(search).get('levels')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}
-
-/**
  * Deeper distance haze in the city (#335). Options > Experimental > City haze
  * is the way in; `?cityhaze=on` is its debug word (capture, tests).
  */

@@ -137,10 +137,9 @@ export const NO_LEVELS: Levels = { terraces: [], ramps: [], overpasses: [], tram
 type Rnd = () => number;
 const range = (rnd: Rnd, a: number, b: number) => a + (b - a) * rnd();
 
-/** The city for `seed`, with its levels (#297) when `levels` is on, as the Options toggle has it. */
-export function macrossCity(seed: number, { levels }: { levels: boolean }): CityLayout {
-	const city = cityLayout(seed);
-	return levels ? withLevels(city) : city;
+/** Macross City for `seed`: the street grid built up with its levels (#297). */
+export function macrossCity(seed: number): CityLayout {
+	return withLevels(cityLayout(seed));
 }
 
 /** The levels of a city: none on a flat one. */

@@ -33,3 +33,9 @@ Low-power devices: there is no Guardian-specific gate today, only the city's
 own. [#258](https://github.com/baldie/Robotech/issues/258) (a lighter Guardian)
 decides it; Guardian is city-only, and the city is itself opt-in, so no phone
 meets the heavier model unasked.
+
+## Update, 2026-12-09
+
+The open question above is settled: a low-power device loads the lite hero on
+its own, and Battloid is standard, so the city loads `battloid` (or
+`battloid-lite`) rather than `guardian`. See Decisions/0016.
