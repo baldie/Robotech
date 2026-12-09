@@ -233,3 +233,31 @@ describe('the toggle', () => {
 		expect(EXPERIMENTS.some((e) => e.param === 'breakables' && e.issue === 224)).toBe(true);
 	});
 });
+
+describe('what the ear is told (#225)', () => {
+	it('names each prop once, as it starts to break, nearest first', () => {
+		const props = new Breakables(street(), { lowPower: false });
+		const n = props.hit('landing', FOOT, 0, 1, 0);
+		expect(n).toBeGreaterThan(3);
+		expect(props.started(-1)).toEqual([]);
+		const heard = props.started(1e6);
+		expect(heard).toHaveLength(n);
+		expect(new Set(heard.map((h) => h.kind))).toEqual(new Set(['car', 'pole', 'tree']));
+		expect(props.started(2e6)).toEqual([]);
+	});
+
+	it('holds back the ones whose turn in the ripple has not come', () => {
+		const props = new Breakables(street(), { lowPower: false });
+		props.hit('landing', FOOT, 0, 1, 0);
+		const first = props.started(30).length;
+		const rest = props.started(1e6).length;
+		expect(first).toBeLessThan(first + rest);
+	});
+
+	it('forgets them on a new run', () => {
+		const props = new Breakables(street(), { lowPower: false });
+		props.hit('landing', FOOT, 0, 1, 0);
+		props.reset();
+		expect(props.started(1e6)).toEqual([]);
+	});
+});

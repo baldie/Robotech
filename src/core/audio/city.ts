@@ -1,0 +1,213 @@
+/**
+ * The sound of the city breaking (#225): David's own destruction sounds, which
+ * one plays for what, how loud, and how many at once. Engine-free;
+ * src/ui/cityAudio.ts plays what this says, on the engine's bus, so the Sound
+ * mute and the hidden-tab suspend cover every one.
+ *
+ * Like the glass (core/audio/glass), a busy landing must read as separate
+ * breaks and never a wash: each class of sound has a cooldown (ms) and a cap
+ * on voices sounding at once, the oldest let go for a new one.
+ *
+ * Taste call (taste:audio): the sounds are David's, the levels, cooldowns and
+ * distance law are our guesses, cheap to change.
+ */
+
+/**
+ * The clips as shipped (assets/audio/sfx/<name>.ogg), measured with ffmpeg's
+ * ebur128 over the whole file as supplied, less CITY_HEADROOM_DB, which the
+ * encode takes off so Vorbis cannot overshoot: integrated loudness, length.
+ * All are 48 kHz stereo; the bed is folded to mono when it is encoded.
+ */
+export const CITY_HEADROOM_DB = 4;
+export const CITY_CLIPS = {
+	car_damage_1: { lufs: -14.5, seconds: 2.08 },
+	car_damage_2: { lufs: -15.8, seconds: 1.48 },
+	concrete_damage: { lufs: -18.4, seconds: 1.48 },
+	heavy_concrete_damage: { lufs: -11.0, seconds: 3.68 },
+	large_tree_damage: { lufs: -17.9, seconds: 1.28 },
+	roof_damage: { lufs: -18.2, seconds: 3.0 },
+	small_generic_damage: { lufs: -16.1, seconds: 0.88 },
+	small_tree_damage: { lufs: -13.0, seconds: 3.08 }
+} as const;
+export type CityClip = keyof typeof CITY_CLIPS;
+export const CITY_CLIP_NAMES = Object.keys(CITY_CLIPS) as CityClip[];
+
+/** What happened, as the sound needs to know it. */
+export type CityEvent = 'car' | 'treeLarge' | 'treeSmall' | 'prop' | 'wall' | 'heavy' | 'roof';
+
+/**
+ * Where each event lands, in LUFS at the ear (before distance), against the
+ * mix as it stands: the music -14.8, the jet about -24 at half throttle, a
+ * missile burst -25, a kill -19, a footfall -21 (core/audio/film). Crunches of
+ * big things sit with the footfalls; the gun's rounds on a wall, which come
+ * many a second, sit well under them.
+ */
+export const CITY_USES = {
+	car: { clips: ['car_damage_1', 'car_damage_2'], lufs: -22 },
+	treeLarge: { clips: ['large_tree_damage'], lufs: -23 },
+	treeSmall: { clips: ['small_tree_damage'], lufs: -25 },
+	prop: { clips: ['small_generic_damage'], lufs: -26 },
+	wall: { clips: ['concrete_damage'], lufs: -27 },
+	heavy: { clips: ['heavy_concrete_damage'], lufs: -21 },
+	roof: { clips: ['roof_damage'], lufs: -25 }
+} as const satisfies Record<CityEvent, { clips: readonly CityClip[]; lufs: number }>;
+
+/**
+ * Rate limits. Events of one class closer together than `gapMs` are one; and
+ * at most `voices` of a class sound at once. The two trees and the two cars
+ * share a class, so the pair alternating never doubles up.
+ */
+export type CityClass = 'car' | 'tree' | 'prop' | 'wall' | 'heavy' | 'roof';
+export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
+	car: 'car',
+	treeLarge: 'tree',
+	treeSmall: 'tree',
+	prop: 'prop',
+	wall: 'wall',
+	heavy: 'heavy',
+	roof: 'roof'
+};
+export const CITY_LIMITS: Readonly<
+	Record<CityClass, { gapMs: number; voices: { desktop: number; lowPower: number } }>
+> = {
+	car: { gapMs: 90, voices: { desktop: 4, lowPower: 2 } },
+	tree: { gapMs: 120, voices: { desktop: 3, lowPower: 2 } },
+	prop: { gapMs: 70, voices: { desktop: 4, lowPower: 2 } },
+	// A gatling burst lands twenty rounds a second: one in every few is heard.
+	wall: { gapMs: 140, voices: { desktop: 3, lowPower: 2 } },
+	heavy: { gapMs: 250, voices: { desktop: 2, lowPower: 1 } },
+	roof: { gapMs: 300, voices: { desktop: 2, lowPower: 1 } }
+};
+/** Voices sounding at once, across every class. */
+export const CITY_VOICES = { desktop: 10, lowPower: 5 } as const;
+
+export const CITY_DISTANCE = {
+	/** Metres from the ear at which a sound is at half its level. */
+	halfAt: 45,
+	/** Further than this (m) and it is not worth a voice. */
+	farthest: 400,
+	/** Pitch falls this much by 200 m: far things sound duller. */
+	dullBy: 0.1,
+	/** And a little either way each time. */
+	rateJitter: 0.05
+} as const;
+
+/** A thing breaking, as the ear hears it. */
+export interface CityHeard {
+	readonly event: CityEvent;
+	/** Metres from the ear. */
+	readonly distance: number;
+	/** How hard, 0..1 (default 1): a graze is softer than a slam. */
+	readonly force?: number;
+}
+
+/** One sound to play. */
+export interface CityPlay {
+	readonly clip: CityClip;
+	readonly cls: CityClass;
+	readonly gain: number;
+	readonly rate: number;
+}
+
+export interface CityState {
+	/** When each class last sounded (ms). */
+	readonly lastAt: Readonly<Partial<Record<CityClass, number>>>;
+	/** The car clip played last: the next is the other. */
+	readonly lastCar: number;
+}
+export const CITY_IDLE: CityState = { lastAt: {}, lastCar: -1 };
+
+/** The linear gain that lands `clip` at `lufs`. */
+export function cityGain(clip: CityClip, lufs: number): number {
+	return 10 ** ((lufs - CITY_CLIPS[clip].lufs) / 20);
+}
+
+/** A tree this tall (m, scale included) is a large one: pine, fir and spruce are, a sapling is not. */
+export const LARGE_TREE_M = 7;
+
+/** The event a toppling tree of this height makes. */
+export function treeEvent(heightM: number): 'treeLarge' | 'treeSmall' {
+	return heightM >= LARGE_TREE_M ? 'treeLarge' : 'treeSmall';
+}
+
+/**
+ * Takes the events heard at `now` (ms), in order, and says what plays: an
+ * event inside its class's gap is dropped, never held. `random` is 0..1.
+ */
+export function stepCity(
+	state: CityState,
+	now: number,
+	heard: readonly CityHeard[],
+	random: () => number
+): { state: CityState; plays: CityPlay[] } {
+	const plays: CityPlay[] = [];
+	let lastAt = state.lastAt;
+	let lastCar = state.lastCar;
+	for (const h of heard) {
+		if (!(h.distance <= CITY_DISTANCE.farthest)) continue;
+		const cls = CITY_CLASS[h.event];
+		if (now - (lastAt[cls] ?? -Infinity) < CITY_LIMITS[cls].gapMs) continue;
+		const use = CITY_USES[h.event];
+		let clip: CityClip = use.clips[0];
+		if (h.event === 'car') {
+			// Two takes, alternating: the same one never plays twice in a row.
+			const turn = lastCar < 0 ? (random() < 0.5 ? 0 : 1) : 1 - lastCar;
+			clip = use.clips[turn]!;
+			lastCar = turn;
+		}
+		lastAt = { ...lastAt, [cls]: now };
+		const force = Math.min(1, Math.max(0, h.force ?? 1));
+		const near = CITY_DISTANCE.halfAt / (CITY_DISTANCE.halfAt + Math.max(0, h.distance));
+		const far = Math.min(1, h.distance / 200);
+		plays.push({
+			clip,
+			cls,
+			gain: cityGain(clip, use.lufs) * near * (0.7 + 0.3 * force),
+			rate: (1 - CITY_DISTANCE.dullBy * far) * (1 + (random() * 2 - 1) * CITY_DISTANCE.rateJitter)
+		});
+	}
+	return { state: { lastAt, lastCar }, plays };
+}
+
+/** What a hit on a building's surface is: its wall or its roof (core/city/surface). */
+export type Surface = 'wall' | 'roof';
+/** What hit it: the glass's causes (core/city/glass GlassCause). */
+export type StrikeCause = 'slam' | 'scrape' | 'burner' | 'stomp' | 'landing' | 'round' | 'missile';
+
+/**
+ * The sound a strike on a building makes, or null for none. A round or a
+ * scrape: concrete on a wall, the roof's on a roof. A slam or a missile
+ * burst: the heavy one on either. A landing or a stomp: the roof's, if it is
+ * on a roof; beside a wall it is the street's, not the building's.
+ */
+export function buildingEvent(cause: StrikeCause, surface: Surface): CityEvent | null {
+	switch (cause) {
+		case 'round':
+		case 'scrape':
+			return surface === 'roof' ? 'roof' : 'wall';
+		case 'slam':
+		case 'missile':
+			return 'heavy';
+		case 'stomp':
+		case 'landing':
+			return surface === 'roof' ? 'roof' : null;
+		default:
+			return null;
+	}
+}
+
+/*
+ * The city's bed: David's 30 s street ambience, -27.3 LUFS as supplied (peak
+ * -12 dBFS), looped. At 0.28 (-11 dB) it lands near -38 LUFS: about 14 dB
+ * under the half-throttle jet and 3 dB over the far battle at sea, there as a
+ * room tone, never competing. Taste call (taste:audio).
+ */
+export const CITY_BED_GAIN = 0.28;
+/** Seconds the bed takes to fade in on arriving in the city, and out on leaving or ending. */
+export const CITY_BED_FADE_IN_S = 3;
+export const CITY_BED_FADE_OUT_S = 1.5;
+
+/** The bed's gain target: up in the city while the run is on, else silent. */
+export function cityBedTarget(inCity: boolean, ended: boolean): number {
+	return inCity && !ended ? CITY_BED_GAIN : 0;
+}

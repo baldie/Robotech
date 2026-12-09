@@ -6,6 +6,7 @@
  * against this arithmetic without ffmpeg.
  */
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
+import { CITY_CLIP_NAMES, CITY_HEADROOM_DB } from '../../src/core/audio/city';
 import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
 import { compress, crossfadeLoop, grainLoop, mono, type Pcm } from './loops';
 
@@ -72,6 +73,18 @@ export const SFX_LOOPS: readonly SfxLoop[] = [
 			const quiet = compress(mono(pcm), AMBIENCE_COMPRESSION);
 			return crossfadeLoop(quiet, blockAlignedFade(quiet.channels[0]!.length, 2 * pcm.rate));
 		}
+	},
+	{
+		// The city's bed (#225): David's own 30 s street ambience, -27.3 LUFS and
+		// peaking at -12 dBFS as supplied, so it needs no levelling. Folded to
+		// mono like the battle (a bed needs no width; half the decoded memory),
+		// then a 2 s crossfade hides the seam in the hum.
+		name: 'city_ambiance_loop',
+		master: 'city_ambiance_loop.wav',
+		make: (pcm) => {
+			const bed = mono(pcm);
+			return crossfadeLoop(bed, blockAlignedFade(bed.channels[0]!.length, 2 * pcm.rate));
+		}
 	}
 ];
 
@@ -101,7 +114,16 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	{ name: 'whoosh', master: 'whoosh.wav' },
 	// The shield hit (#190): SpritePilot's "Shield hit" (CC0), a placeholder.
 	// 1 s mono, peaking at -5.5 dBFS. Encoded as downloaded.
-	{ name: 'shield_hit', master: 'shield_hit.wav' }
+	{ name: 'shield_hit', master: 'shield_hit.wav' },
+	// David's city destruction sounds (#225), his own files. Most reach full
+	// scale, and AAC overshot concrete_damage to +1.5 dBFS, so each is
+	// encoded CITY_HEADROOM_DB down; core/audio/city's levels are measured on
+	// the files as shipped (that is, with this taken off).
+	...CITY_CLIP_NAMES.map((name) => ({
+		name,
+		master: `${name}.wav`,
+		gainDb: -CITY_HEADROOM_DB
+	}))
 ];
 
 /**
