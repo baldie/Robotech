@@ -31,6 +31,7 @@ import {
 } from '@gltf-transform/core';
 import type { NodeIO, mat4 } from '@gltf-transform/core';
 import {
+	compactPrimitive,
 	getGLPrimitiveCount,
 	join as joinPrimitives,
 	prune,
@@ -92,6 +93,16 @@ export function pastel(rgb: readonly number[], saturation: number, lift: number)
 export function hexToRgb(hex: string): number[] {
 	const n = parseInt(hex.slice(1), 16);
 	return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255);
+}
+
+/**
+ * A material's emissive colour (linear) when it glows enough to read as a
+ * light: a channel at half strength or more. Null for a faint or no glow.
+ */
+export function emissiveOf(material: Material | null): number[] | null {
+	const e = material?.getEmissiveFactor();
+	if (!e || Math.max(...e) < 0.5) return null;
+	return [...e];
 }
 
 function rotScaleTranslate(yawDeg: number, s: number, t: readonly number[]): mat4 {
@@ -199,10 +210,15 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 					? null
 					: (material?.getBaseColorTexture() ?? material?.getEmissiveTexture() ?? null);
 				const factor = material?.getBaseColorFactor() ?? [1, 1, 1, 1];
-				const rgb = style?.color ? hexToRgb(style.color) : factor.slice(0, 3).map(linearToDisplay);
+				// A glowing part the kit says nothing about (a car's headlight, #330)
+				// takes its glow's colour, unbanded, as the pack shows it.
+				const glow = style ? null : emissiveOf(material);
+				const rgb = style?.color
+					? hexToRgb(style.color)
+					: (glow ?? factor.slice(0, 3)).map(linearToDisplay);
 				// A textured part carries the restyle in its texture; a plain one here.
 				const colour = texture ? rgb : pastel(rgb, kit.saturation, kit.pastel);
-				const alpha = style?.lit ? 0 : 1;
+				const alpha = (style?.lit ?? !!glow) ? 0 : 1;
 				const count = p.getAttribute('POSITION')!.getCount();
 				const old = p.getAttribute('COLOR_0');
 				const colours = new Float32Array(count * 4);
@@ -257,21 +273,171 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 	root.setDefaultScene(scene);
 }
 
-/** Simplifies each item's primitives toward `max` triangles for the item, in proportion. */
+/**
+ * Simplifies each stand-in's primitives toward its `maxTriangles`, in
+ * proportion. Every other item is left as the pack made it (#330).
+ */
 async function simplifyItems(doc: Document, kit: KitConfig): Promise<void> {
 	await MeshoptSimplifier.ready;
 	for (const mesh of doc.getRoot().listMeshes()) {
-		const own = kit.items.find((i) => i.id === mesh.getName())?.maxTriangles;
-		const max = own ?? kit.maxItemTriangles;
-		if (max === null) continue;
+		const max = kit.items.find((i) => i.id === mesh.getName())?.maxTriangles;
+		if (max === undefined) continue;
 		const prims = mesh.listPrimitives();
 		const total = prims.reduce((n, p) => n + getGLPrimitiveCount(p), 0);
 		if (total <= max) continue;
-		const ratio = max / total;
-		// A far stand-in only has to hold its outline at a few pixels.
-		const error = max < 100 ? 1 : 0.02;
-		for (const p of prims) simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio, error });
+		// A 24-triangle tree only has to hold its outline at a few pixels.
+		if (max < 100) {
+			for (const p of prims)
+				simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: max / total, error: 1 });
+			continue;
+		}
+		// Anything finer goes part by part (#330): simplified whole, an item loses
+		// its small parts (a car its wheels and lamps) to its big ones first.
+		const scale = boundsDiagonal(prims);
+		const all = prims.map((p) => ({
+			p,
+			positions: p.getAttribute('POSITION')!.getArray() as Float32Array,
+			parts: partsOf(Uint32Array.from(p.getIndices()!.getArray()!))
+		}));
+		const targets = partTargets(
+			all.flatMap(({ positions, parts }) =>
+				parts.map((part) => ({
+					triangles: part.length / 3,
+					size: partDiagonal(part, positions) / scale
+				}))
+			),
+			max
+		);
+		let k = 0;
+		for (const { p, positions, parts } of all) {
+			const kept: Uint32Array[] = [];
+			for (const part of parts) {
+				const target = targets[k++]!;
+				if (target === 0) continue;
+				kept.push(
+					target * 3 >= part.length
+						? part
+						: MeshoptSimplifier.simplify(part, positions, 3, target * 3, 1, ['Sparse'])[0]
+				);
+			}
+			const indices = new Uint32Array(kept.reduce((n, a) => n + a.length, 0));
+			let at = 0;
+			for (const a of kept) indices.set(a, (at += a.length) - a.length);
+			p.getIndices()!.setArray(indices);
+			compactPrimitive(p);
+		}
 	}
+}
+
+/** A stand-in drops parts under this share of its item's size (a handle, an aerial). */
+export const MIN_PART = 0.03;
+/** And keeps at least this many triangles of every other part, however small. */
+export const PART_FLOOR = 4;
+
+/**
+ * Each part's triangle target in a stand-in of at most `max` triangles: none
+ * for a part under MIN_PART of the item, else its share of what the floors
+ * leave, never under PART_FLOOR (or the part's own count) nor over its own.
+ */
+export function partTargets(
+	parts: readonly { triangles: number; size: number }[],
+	max: number
+): number[] {
+	const kept = parts.map((p) => p.size >= MIN_PART);
+	const floors = parts.map((p, i) => (kept[i] ? Math.min(p.triangles, PART_FLOOR) : 0));
+	const floorSum = floors.reduce((a, b) => a + b, 0);
+	const rest = parts.reduce((n, p, i) => n + (kept[i] ? p.triangles - floors[i]! : 0), 0);
+	const ratio = rest > 0 ? Math.max(0, Math.min(1, (max - floorSum) / rest)) : 0;
+	return parts.map((p, i) =>
+		kept[i] ? floors[i]! + Math.floor((p.triangles - floors[i]!) * ratio) : 0
+	);
+}
+
+/**
+ * A welded triangle list split into its connected parts: triangles that share
+ * a vertex. The bake welds on position, UV and colour, so a part is one piece
+ * of the pack in one colour: a tyre, a rim, a lamp.
+ */
+export function partsOf(indices: Uint32Array): Uint32Array[] {
+	const parent = new Map<number, number>();
+	const find = (x: number): number => {
+		let r = x;
+		while (parent.has(r) && parent.get(r) !== r) r = parent.get(r)!;
+		parent.set(x, r);
+		return r;
+	};
+	for (let i = 0; i < indices.length; i += 3) {
+		const a = find(indices[i]!);
+		parent.set(a, a);
+		parent.set(find(indices[i + 1]!), a);
+		parent.set(find(indices[i + 2]!), a);
+	}
+	const groups = new Map<number, number[]>();
+	for (let i = 0; i < indices.length; i += 3) {
+		const r = find(indices[i]!);
+		let g = groups.get(r);
+		if (!g) groups.set(r, (g = []));
+		g.push(indices[i]!, indices[i + 1]!, indices[i + 2]!);
+	}
+	return [...groups.values()].map((g) => Uint32Array.from(g));
+}
+
+function partDiagonal(part: Uint32Array, positions: Float32Array): number {
+	const min = [Infinity, Infinity, Infinity];
+	const max = [-Infinity, -Infinity, -Infinity];
+	for (const i of part)
+		for (let k = 0; k < 3; k++) {
+			const v = positions[i * 3 + k]!;
+			min[k] = Math.min(min[k]!, v);
+			max[k] = Math.max(max[k]!, v);
+		}
+	return Math.hypot(max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!);
+}
+
+function boundsDiagonal(prims: readonly Primitive[]): number {
+	const { min, max } = boundsOf(prims);
+	return Math.hypot(max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!);
+}
+
+/**
+ * A swatch-sheet kit (KitConfig.atlas): every textured part's vertices take
+ * their texel's colour from the full-size sheet, restyled as plain colours
+ * are, and the part draws untextured. Before the weld, while each face still
+ * has its own swatch's vertices.
+ */
+async function atlasToVertexColours(doc: Document, kit: KitConfig): Promise<void> {
+	const root = doc.getRoot();
+	const plain =
+		root.listMaterials().find((m) => !m.getBaseColorTexture()) ??
+		doc.createMaterial(`${kit.id} plain`).setMetallicFactor(0).setRoughnessFactor(1);
+	const sheets = new Map<Texture, { data: Buffer; width: number; height: number }>();
+	for (const node of root.getDefaultScene()!.listChildren())
+		for (const p of node.getMesh()!.listPrimitives()) {
+			const texture = p.getMaterial()?.getBaseColorTexture();
+			if (!texture) continue;
+			let sheet = sheets.get(texture);
+			if (!sheet) {
+				const { data, info } = await sharp(texture.getImage()!)
+					.removeAlpha()
+					.raw()
+					.toBuffer({ resolveWithObject: true });
+				sheets.set(texture, (sheet = { data, width: info.width, height: info.height }));
+			}
+			const uv = p.getAttribute('TEXCOORD_0')!;
+			const colour = p.getAttribute('COLOR_0')!;
+			const t: number[] = [];
+			const c: number[] = [];
+			for (let i = 0; i < uv.getCount(); i++) {
+				uv.getElement(i, t);
+				colour.getElement(i, c);
+				const wrap = (v: number, n: number) => ((Math.floor(v * n) % n) + n) % n;
+				const o = (wrap(t[1]!, sheet.height) * sheet.width + wrap(t[0]!, sheet.width)) * 3;
+				const texel = [0, 1, 2].map((k) => sheet.data[o + k]! / 255);
+				const [r, g, b] = pastel(texel, kit.saturation, kit.pastel);
+				colour.setElement(i, [r! * c[0]!, g! * c[1]!, b! * c[2]!, c[3]!]);
+			}
+			p.setMaterial(plain);
+		}
 }
 
 /** Lifts every texture toward the city's pastels, as cutItems does the plain colours. */
@@ -313,13 +479,17 @@ export async function bakeKit(
 	doc.setLogger(QUIET);
 	const sourceTriangles = countDocTriangles(doc);
 	cutItems(doc, kit);
+	if (kit.atlas) await atlasToVertexColours(doc, kit);
 	await doc.transform(prune({ keepLeaves: false }), weld());
-	await doc.transform(joinPrimitives({ keepMeshes: true, keepNamed: true }));
+	// Before the join: each of the pack's parts (a wheel, a lamp) is simplified
+	// on its own scale, so a stand-in keeps its wheels (#330).
 	await simplifyItems(doc, kit);
+	await doc.transform(joinPrimitives({ keepMeshes: true, keepNamed: true }));
 	for (const m of doc.getRoot().listMaterials()) m.setAlphaMode('OPAQUE');
 	await resizeTextures(doc, kit.maxTextureSize);
 	await restyleTextures(doc, kit);
-	await compressTextures(doc, 'webp');
+	// A pack's palette atlas kept exact (#330).
+	await compressTextures(doc, 'webp', { lossless: 'palettes' });
 	const items: KitItemEntry[] = doc
 		.getRoot()
 		.listScenes()[0]!

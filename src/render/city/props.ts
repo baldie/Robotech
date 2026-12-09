@@ -11,7 +11,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import { dressCity, type Placement } from '../../core/city/dressing';
-import { farReachOf, GATHER_SLACK, reachOf } from '../../core/city/budget';
+import { GATHER_SLACK, reachOf, standInsOf } from '../../core/city/budget';
 import type { CityLayout } from '../../core/city/layout';
 import { KIT_IDS, type ItemRef, type KitId } from '../../core/city/kits';
 import { carPose, trafficLanes } from '../../core/city/traffic';
@@ -62,7 +62,7 @@ export function createCityProps(
 				look,
 				parent: root,
 				reach: (item) => reachOf(item, lowPower),
-				far: (item) => farReachOf(item, lowPower),
+				standIns: (item) => standInsOf(item, lowPower),
 				movers: (item) => movers.get(item) ?? 0
 			});
 			const eye = new Vector3();
