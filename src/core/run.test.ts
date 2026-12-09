@@ -747,7 +747,9 @@ describe('Guardian mode in the run (#218)', () => {
 		expect(run.mode).toMatchObject({ form: 'fighter', progress: 0 });
 		const out = fly(run, pilot([10]), 60 * 4, r);
 		expect(out.run.mode).toMatchObject({ form: 'guardian', progress: 1, grounded: true });
-		expect(out.run.craft.position.y).toBeCloseTo(defaultGuardianTuning.footHeight, 3);
+		// Stopped, it stands on its feet (#398).
+		expect(out.run.craft.position.y).toBeCloseTo(defaultGuardianTuning.parkFootHeight, 3);
+		expect(out.run.mode?.park).toBe(1);
 		expect(out.thuds).toHaveLength(1);
 		// Planted at half throttle with the stick centred: it stands still (#296).
 		expect(out.footfalls).toBe(0);

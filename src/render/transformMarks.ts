@@ -17,3 +17,14 @@ export const BATTLOID_CLIP = 'Battloid';
  * Guardian clip's `lead`), so these are source 10.8 s, 12.4 s and 16.0 s.
  */
 export const BATTLOID_MARKS = { guardian: 4.9, stand: 6.5, battloid: 10.1 } as const;
+
+/**
+ * The standing pose a parked Guardian puts its legs in (#398), as turns on top
+ * of the clip's Guardian pose, in radians, applied as a turn of -value about
+ * the wing axis (the gait's own convention), so a negative one carries the foot
+ * toward the nose: the whole leg about the hip, and the shin on from there
+ * about the knee. Worked out from the baked battloid asset's leg geometry
+ * (tools/assets/stance.test.ts): the shin comes out vertical and the soles
+ * level, whatever the clip's own angles. Taste guesses (silhouettes).
+ */
+export const STANCE = { hip: -0.68, knee: 1.5 } as const;

@@ -3,8 +3,10 @@ import type { Vec3 } from '../math';
 /**
  * Which throttle a nozzle answers to. `main` runs with the throttle, `boost`
  * lights only on boost, and `vernier` runs at a fraction of the main thrust.
+ * `foot` (#398) is Guardian's: the feet's nozzles, dark with the thrust at zero
+ * (no idle glow: a parked Guardian shows nothing) and fading in from it.
  */
-export type NozzleGroup = 'main' | 'boost' | 'vernier';
+export type NozzleGroup = 'main' | 'boost' | 'vernier' | 'foot';
 
 /** One exhaust nozzle, in the frame of the node its plume is parented to. */
 export interface Nozzle {
