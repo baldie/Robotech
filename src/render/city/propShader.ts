@@ -6,9 +6,12 @@
 // skip the bands.
 //
 // Thin-instanced: one draw call per item and texture, every instance its own
-// matrix. An instance past `reach` metres from the eye shrinks to nothing
-// over the last 15% of it, so a far one never pops off. A far stand-in
-// (`near` > 0) grows in over the last 15% of the near item's reach instead.
+// matrix. An instance past `reach` metres from the eye dissolves over the last
+// 15% of it, so a far one never pops off. A far stand-in (`near` > 0)
+// dissolves in over the last 15% of the near item's reach instead. Both keep
+// full size and stay opaque: the fragment shader discards through a 4x4 Bayer
+// screen door, the stand-in on the complementary threshold, so near + far cover
+// every pixel through the band (#353). Shrinking looked like props breathing.
 
 export const PROP_VERTEX = /* glsl */ `
 precision highp float;
@@ -27,13 +30,14 @@ varying vec3 vNormal;
 varying vec2 vUV;
 varying vec4 vColor;
 varying vec3 vBary;
+varying vec2 vFade;
 void main() {
 #include<instancesVertex>
 	vec3 origin = finalWorld[3].xyz;
 	float d = length(origin - eye);
-	float fade = 1.0 - smoothstep(reach * 0.85, reach, d);
-	if (near > 0.0) fade *= smoothstep(near * 0.85, near, d);
-	vec4 p = finalWorld * vec4(position * fade, 1.0);
+	// x: how much of the far end is left; y: how far the near end has handed over.
+	vFade = vec2(1.0 - smoothstep(reach * 0.85, reach, d), near > 0.0 ? smoothstep(near * 0.85, near, d) : 1.0);
+	vec4 p = finalWorld * vec4(position, 1.0);
 	vPos = p.xyz;
 	vNormal = normalize(mat3(finalWorld) * normal);
 	vUV = uv;
@@ -50,6 +54,7 @@ varying vec3 vNormal;
 varying vec2 vUV;
 varying vec4 vColor;
 varying vec3 vBary;
+varying vec2 vFade;
 uniform sampler2D map;
 uniform vec3 eye;
 uniform vec3 key;
@@ -57,7 +62,19 @@ uniform vec3 haze;
 uniform vec3 hazeRange;
 uniform vec3 ink;
 uniform vec3 bands;
+// 4x4 Bayer index 0-15, without array indexing (GLSL ES 1.00).
+float bayer(vec2 c) {
+	vec2 lo = mod(c, 2.0);
+	vec2 hi = floor(c * 0.5);
+	return 8.0 * abs(lo.x - lo.y) + 4.0 * lo.y + 2.0 * abs(hi.x - hi.y) + hi.x;
+}
 void main() {
+	// Screen-door dissolve: t in (0,1) from a 4x4 Bayer matrix. The near item
+	// keeps a pixel where its fade is over t, the stand-in where its share is
+	// at least 1 - t: complementary, so no gap and no double.
+	vec2 c = mod(floor(gl_FragCoord.xy), 4.0);
+	float t = (bayer(c) + 0.5) / 16.0;
+	if (vFade.x <= t || vFade.y < 1.0 - t) discard;
 	vec3 n = normalize(vNormal);
 	// Turned toward the eye, for the packs' single-sided planes. Not by
 	// gl_FrontFacing: Babylon's winding is the mirror of the kits', so that lit
