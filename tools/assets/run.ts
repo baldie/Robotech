@@ -8,6 +8,8 @@ import { MeshoptEncoder } from 'meshoptimizer';
 import { MODELS } from './config';
 import { copyBrowserDecoders, DECODER_DIR } from './decoders';
 import { buildEarth } from './earth';
+import { buildKits } from './kit';
+import { KITS } from './kits';
 import type { ModelConfig, VariantName } from './config';
 import { hashFile, writeManifest } from './manifest';
 import type { ManifestEntry } from './manifest';
@@ -389,6 +391,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	const earth = await buildEarth(REPO_ROOT, DEFAULT_OUT);
 	const earthBytes = earth.reduce((sum, e) => sum + e.bytes, 0);
 	console.log(`assets: earth ${earth.length} files, ${earthBytes} bytes -> public/assets/earth`);
+	// Macross City's prop kits (#318): glb files of their own, with their own kits.json.
+	const kits = await buildKits(await createIO(), REPO_ROOT, DEFAULT_OUT, KITS);
+	const kitBytes = kits.entries.reduce((sum, e) => sum + e.bytes, 0);
+	console.log(`assets: ${kits.entries.length} prop kits, ${kitBytes} bytes -> public/assets/kits`);
+	if (kits.kept.length)
+		console.log(
+			`assets: kept as committed, their source not on this machine (assets/private.md): ${kits.kept.join(', ')}`
+		);
 	const total = entries.reduce((sum, e) => sum + e.bytes, 0);
 	console.log(`assets: ${entries.length} variants, ${total} bytes -> ${DEFAULT_OUT}`);
 	// The line above is everything written, which is not the budgeted number.
@@ -403,7 +413,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	// broken, not merely suspect, so the command stops being green. Nothing is
 	// deleted: a broken output is easier to look at than to imagine.
 	let failed = 0;
-	const reports = [...findings, { id: 'all', variant: '*', findings: budget }];
+	const reports = [
+		...findings,
+		...kits.findings.map((k) => ({ id: `kits/${k.id}`, variant: 'kit', findings: k.findings })),
+		{ id: 'all', variant: '*', findings: budget }
+	];
 	for (const { id, variant, findings: list } of reports) {
 		for (const finding of list) {
 			const line = `assets: ${finding.severity} ${id}/${variant} [${finding.check}] ${finding.detail}`;

@@ -8,7 +8,12 @@
 // time. Frame N of a shot is then the same frame on every run, and nothing
 // about it reaches a friend's build.
 import type { Browser, Page } from 'playwright';
-import { BACKDROP_SETTLED, BREACH_SETTLED, settleWithin } from '../../src/render/settle.ts';
+import {
+	BACKDROP_SETTLED,
+	BREACH_SETTLED,
+	CITY_PROPS_SETTLED,
+	settleWithin
+} from '../../src/render/settle.ts';
 
 /** One frame of fake time: the clock fires `requestAnimationFrame` every 16 ms. */
 export const FRAME_MS = 16;
@@ -164,6 +169,13 @@ export async function capture(
 			errors.push(
 				`backdrop not settled after ${BACKDROP_WAIT_MS} ms: the shot may catch it loading`
 			);
+		}
+		// Macross City's prop kits (#318) load after the city: wait for them too.
+		if (
+			/(^|&)biome=city(&|$)/.test(shot.query ?? '') &&
+			!(await waitForFlag(page, CITY_PROPS_SETTLED))
+		) {
+			errors.push(`city props not settled after ${BACKDROP_WAIT_MS} ms: the shot may miss them`);
 		}
 		await page.locator('#scene').focus();
 		const breachAt = breachWaitFrame(shot);

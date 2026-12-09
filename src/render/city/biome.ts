@@ -10,7 +10,9 @@ import { macrossCity } from '../../core/city/levels';
 import { pickCitySeed, pickLevels, wantsInterior } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
+import { shellLayout } from '../../core/city/dressing';
 import { createCity, type CityView } from './index';
+import { createCityProps } from './props';
 import type { InteriorDebug } from './interiorDebug';
 import { CITY_LOOK } from './looks';
 
@@ -50,7 +52,10 @@ export function loadCityBiome(
 	// A new city every visit unless `?cityseed=` pins one.
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
 	const layout = macrossCity(seed, { levels: pickLevels(search) });
-	const view = createCity(scene, layout, { lowPower, look: CITY_LOOK });
+	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
+	const shell = createCity(scene, shellLayout(layout), { lowPower, look: CITY_LOOK });
+	const props = createCityProps(scene, layout, { lowPower, look: CITY_LOOK });
+	const view: CityView = { ...shell, meshes: [...shell.meshes, props.root] };
 	console.info(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
