@@ -32,7 +32,7 @@ export function createBreachEffects(
 	scene: Scene,
 	outline: readonly Point2[],
 	budget: BreachBudget
-): { enable(on: boolean): void } {
+): { enable(on: boolean): void; burst(): void } {
 	const frame = breachFrame(SDF1_BREACH);
 	const { normal, up } = SDF1_BREACH;
 	const n = new Vector3(normal.x, normal.y, normal.z);
@@ -125,6 +125,9 @@ export function createBreachEffects(
 
 	let awake = false;
 	let untilBurst = 0;
+	// A torn hole vents hard at first (#390), then settles to the lip's own smoke.
+	let heavy = 0;
+	const HEAVY_S = 3;
 	// Off while the breach is put away (inside the city, #215): the camera can be
 	// within range of the wound there, through the hold's walls.
 	let enabled = true;
@@ -141,6 +144,12 @@ export function createBreachEffects(
 				sparks.stop();
 			}
 		}
+		if (heavy > 0) {
+			heavy = Math.max(0, heavy - scene.getEngine().getDeltaTime() / 1000);
+			const k = heavy / HEAVY_S;
+			smoke.emitRate = (budget.smoke / 6) * (1 + 5 * k * k);
+			smoke.maxEmitPower = 14 + 20 * k;
+		}
 		if (!awake || !budget.sparkBursts) return;
 		untilBurst -= scene.getEngine().getDeltaTime() / 1000;
 		if (untilBurst <= 0) {
@@ -152,6 +161,12 @@ export function createBreachEffects(
 	return {
 		enable(on) {
 			enabled = on;
+		},
+		burst() {
+			heavy = HEAVY_S;
+			// A cloud at once, and a shower of sparks, whatever the camera range: asleep ones start now.
+			smoke.manualEmitCount = Math.round(budget.smoke * 0.5);
+			sparks.manualEmitCount = Math.round(budget.sparks * 0.6);
 		}
 	};
 }
