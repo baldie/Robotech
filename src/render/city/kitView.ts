@@ -184,12 +184,20 @@ export function propMaterial(
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
 	m.setVector3('ink', new Vector3(look.ink, look.inkWidth, look.inkFade));
-	m.setVector3('bands', new Vector3(...look.bands));
+	m.setVector3('bands', new Vector3(look.bands[0], ...PROP_BANDS));
 	// Some packs' parts are single planes (a screen, a lamp's face): seen from both sides.
 	m.backFaceCulling = false;
 	m.alphaMode = Constants.ALPHA_DISABLE;
 	return m;
 }
+
+/**
+ * The props' darkest and brightest band, brighter than the city's (`look.bands`):
+ * a pack's white car is a 0.9 texel, and under the city's 0.7–0.93 a bonnet in
+ * the middle band read mid-grey (#330). Here it reads near-white, and the shade
+ * side stays a step down.
+ */
+export const PROP_BANDS = [0.82, 1] as const;
 
 /** Row-major, as Babylon's: the yaw about +y, a uniform scale, then the position. */
 export function instanceMatrix(

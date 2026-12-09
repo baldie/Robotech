@@ -8,7 +8,7 @@
 			"license.txt",
 			"scene.glb"
 		],
-		"bytes": 21014,
+		"bytes": 9898,
 		"sourceTriangles": 2428,
 		"triangles": 1272,
 		"primitives": 5,
@@ -69,14 +69,23 @@
 			"license.txt",
 			"scene.glb"
 		],
-		"bytes": 20259,
+		"bytes": 21243,
 		"sourceTriangles": 8107,
-		"triangles": 7791,
-		"primitives": 2,
+		"triangles": 7827,
+		"primitives": 3,
 		"items": [
 			{
 				"id": "truck",
 				"triangles": 7791,
+				"size": [
+					2.488,
+					3.055,
+					5.5
+				]
+			},
+			{
+				"id": "truck.far",
+				"triangles": 36,
 				"size": [
 					2.488,
 					3.055,
@@ -94,14 +103,23 @@
 			"license.txt",
 			"scene.glb"
 		],
-		"bytes": 8257,
+		"bytes": 8597,
 		"sourceTriangles": 2282,
-		"triangles": 2282,
-		"primitives": 1,
+		"triangles": 2070,
+		"primitives": 2,
 		"items": [
 			{
 				"id": "boxy",
-				"triangles": 2282,
+				"triangles": 2034,
+				"size": [
+					1.968,
+					1.637,
+					3.9
+				]
+			},
+			{
+				"id": "boxy.far",
+				"triangles": 36,
 				"size": [
 					1.968,
 					1.637,
@@ -119,14 +137,23 @@
 			"license.txt",
 			"scene.glb"
 		],
-		"bytes": 9520,
+		"bytes": 10480,
 		"sourceTriangles": 3092,
-		"triangles": 3092,
-		"primitives": 1,
+		"triangles": 3128,
+		"primitives": 2,
 		"items": [
 			{
 				"id": "puma",
 				"triangles": 3092,
+				"size": [
+					1.752,
+					1.244,
+					4.2
+				]
+			},
+			{
+				"id": "puma.far",
+				"triangles": 36,
 				"size": [
 					1.752,
 					1.244,
@@ -144,14 +171,23 @@
 			"license.txt",
 			"scene.glb"
 		],
-		"bytes": 15375,
+		"bytes": 16403,
 		"sourceTriangles": 5756,
-		"triangles": 5420,
-		"primitives": 2,
+		"triangles": 5456,
+		"primitives": 3,
 		"items": [
 			{
 				"id": "coupe",
 				"triangles": 5420,
+				"size": [
+					1.898,
+					1.508,
+					4.3
+				]
+			},
+			{
+				"id": "coupe.far",
+				"triangles": 36,
 				"size": [
 					1.898,
 					1.508,
@@ -1178,14 +1214,23 @@
 			"license.txt",
 			"scene.glb"
 		],
-		"bytes": 9075,
+		"bytes": 10011,
 		"sourceTriangles": 2998,
-		"triangles": 2998,
-		"primitives": 1,
+		"triangles": 3016,
+		"primitives": 2,
 		"items": [
 			{
 				"id": "suv",
-				"triangles": 2998,
+				"triangles": 2980,
+				"size": [
+					2.065,
+					1.888,
+					4.7
+				]
+			},
+			{
+				"id": "suv.far",
+				"triangles": 36,
 				"size": [
 					2.065,
 					1.888,

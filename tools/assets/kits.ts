@@ -60,6 +60,11 @@ export interface KitItem {
 	 * simplifier crushed the cars' wheels and folded away their lights).
 	 */
 	readonly maxTriangles?: number;
+	/**
+	 * Only for a car's stand-in: drawn as a few boxes in the car's own colours
+	 * (`carHull` in kit.ts), as a simplified car loses its wheels (#330).
+	 */
+	readonly hull?: boolean;
 }
 
 export interface KitConfig {
@@ -106,18 +111,18 @@ const SOFT = { pastel: 0.1, saturation: 0.92 } as const;
 /**
  * Each item, then its coarser copies for the city to draw past its reach
  * (core/city/budget.ts STAND_INS): `<item>.mid`, `<item>.far`, at most this
- * many triangles each.
+ * many triangles each, or a car's box hull.
  */
 const withStandIns = (
 	items: readonly KitItem[],
-	lods: Readonly<Partial<Record<'.mid' | '.far', number>>>
+	lods: Readonly<Partial<Record<'.mid' | '.far', number | 'hull'>>>
 ): KitItem[] =>
 	items.flatMap((item) => [
 		item,
-		...Object.entries(lods).map(([suffix, maxTriangles]) => ({
+		...Object.entries(lods).map(([suffix, lod]) => ({
 			...item,
 			id: `${item.id}${suffix}`,
-			maxTriangles
+			...(lod === 'hull' ? { hull: true } : { maxTriangles: lod })
 		}))
 	]);
 
@@ -171,14 +176,17 @@ export const KITS: readonly KitConfig[] = [
 		source: 'assets/private/low_poly_car_1/scene.gltf',
 		private: true,
 		scale: 1,
-		items: [
-			{
-				id: 'truck',
-				nodes: ['Transport1_TransportPack_0', 'Transport1_Transport_tr_0'],
-				length: 5.5,
-				yaw: -90
-			}
-		],
+		items: withStandIns(
+			[
+				{
+					id: 'truck',
+					nodes: ['Transport1_TransportPack_0', 'Transport1_Transport_tr_0'],
+					length: 5.5,
+					yaw: -90
+				}
+			],
+			{ '.far': 'hull' }
+		),
 		maxTextureSize: 256,
 		...SOFT,
 		materials: { Collider: { drop: true } }
@@ -188,22 +196,25 @@ export const KITS: readonly KitConfig[] = [
 		source: 'assets/private/low_poly_car_2/scene.gltf',
 		private: true,
 		scale: 1,
-		items: [
-			{
-				id: 'boxy',
-				nodes: [
-					'Cube_Material.001_0',
-					'Cube.001_Materiais_0',
-					'Cube.002_Materiais_0',
-					'Cube.003_Materiais_0',
-					'Cube.004_Materiais_0',
-					'Cube.005_farois 3_0',
-					'Cube.006_farois f_0',
-					'Cube.007_Materiais_0'
-				],
-				length: 3.9
-			}
-		],
+		items: withStandIns(
+			[
+				{
+					id: 'boxy',
+					nodes: [
+						'Cube_Material.001_0',
+						'Cube.001_Materiais_0',
+						'Cube.002_Materiais_0',
+						'Cube.003_Materiais_0',
+						'Cube.004_Materiais_0',
+						'Cube.005_farois 3_0',
+						'Cube.006_farois f_0',
+						'Cube.007_Materiais_0'
+					],
+					length: 3.9
+				}
+			],
+			{ '.far': 'hull' }
+		),
 		maxTextureSize: 64,
 		...SOFT
 	},
@@ -212,18 +223,21 @@ export const KITS: readonly KitConfig[] = [
 		source: 'assets/source/props/low_poly_car_3/scene.gltf',
 		private: false,
 		scale: 1,
-		items: [
-			{
-				id: 'puma',
-				nodes: [
-					'carroceria_vidros_0',
-					'carroceria.001_Materiais.001_0',
-					'carroceria.002_Materiais.001_0',
-					'carroceria.003_carroceria_0'
-				],
-				length: 4.2
-			}
-		],
+		items: withStandIns(
+			[
+				{
+					id: 'puma',
+					nodes: [
+						'carroceria_vidros_0',
+						'carroceria.001_Materiais.001_0',
+						'carroceria.002_Materiais.001_0',
+						'carroceria.003_carroceria_0'
+					],
+					length: 4.2
+				}
+			],
+			{ '.far': 'hull' }
+		),
 		maxTextureSize: 64,
 		...SOFT
 	},
@@ -232,14 +246,17 @@ export const KITS: readonly KitConfig[] = [
 		source: 'assets/private/low_poly_car_4/scene.gltf',
 		private: true,
 		scale: 1,
-		items: [
-			{
-				id: 'coupe',
-				nodes: ['Transport4_TransportPack_0', 'Transport4_TransportPack_tr_0'],
-				length: 4.3,
-				yaw: -90
-			}
-		],
+		items: withStandIns(
+			[
+				{
+					id: 'coupe',
+					nodes: ['Transport4_TransportPack_0', 'Transport4_TransportPack_tr_0'],
+					length: 4.3,
+					yaw: -90
+				}
+			],
+			{ '.far': 'hull' }
+		),
 		maxTextureSize: 256,
 		...SOFT,
 		materials: { Collider: { drop: true } }
@@ -249,22 +266,25 @@ export const KITS: readonly KitConfig[] = [
 		source: 'assets/private/low_poly_suv/scene.gltf',
 		private: true,
 		scale: 1,
-		items: [
-			{
-				id: 'suv',
-				nodes: [
-					...range(
-						'car_Material',
-						['.001', '', '.002', '.005', '.003', '.004', '.006', '.007'],
-						'_0'
-					),
-					...['fl', 'fr', 'rl', 'rr'].flatMap((w) =>
-						range(`${w}_Material`, ['.007', '.001', '.006'], '_0')
-					)
-				],
-				length: 4.7
-			}
-		],
+		items: withStandIns(
+			[
+				{
+					id: 'suv',
+					nodes: [
+						...range(
+							'car_Material',
+							['.001', '', '.002', '.005', '.003', '.004', '.006', '.007'],
+							'_0'
+						),
+						...['fl', 'fr', 'rl', 'rr'].flatMap((w) =>
+							range(`${w}_Material`, ['.007', '.001', '.006'], '_0')
+						)
+					],
+					length: 4.7
+				}
+			],
+			{ '.far': 'hull' }
+		),
 		maxTextureSize: 64,
 		...SOFT
 	},
@@ -394,6 +414,9 @@ export const KITS: readonly KitConfig[] = [
 			{ id: 'cube', nodes: ['SM_Boxes_08_Boxesz_M_0'] },
 			{ id: 'tote', nodes: ['SM_Boxes_06_Boxesz_M_0'] }
 		],
+		// The same swatch sheet as the furniture: shrunk, the box's peach blended
+		// with its neighbours to a dull brown (#330).
+		atlas: true,
 		maxTextureSize: 256,
 		...SOFT
 	},

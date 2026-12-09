@@ -37,7 +37,15 @@ export const LOW_POWER_REACH = 0.6;
  * the one before it fades out. The full model is always the pack's own, every
  * triangle of it (#330); only these are simplified (tools/assets/kits.ts).
  */
+const CAR_HULL = [{ suffix: '.far', reach: 300 }] as const;
+
 const STAND_INS: Readonly<Record<string, readonly { suffix: string; reach: number }[]>> = {
+	// A box hull past the car's own reach, so it does not pop in at 130 m (#330).
+	car1: CAR_HULL,
+	car2: CAR_HULL,
+	car3: CAR_HULL,
+	car4: CAR_HULL,
+	suv: CAR_HULL,
 	lights: [{ suffix: '.far', reach: 380 }],
 	street: [{ suffix: '.far', reach: 180 }],
 	trees: [
@@ -53,16 +61,29 @@ export interface StandIn {
 	readonly reach: number;
 }
 
-/** The stand-ins drawn for `item` past its reach, nearest first; none for most. */
-export function standInsOf(item: ItemRef, lowPower: boolean): StandIn[] {
+const standInCache = [
+	new Map<ItemRef, readonly StandIn[]>(),
+	new Map<ItemRef, readonly StandIn[]>()
+];
+
+/**
+ * The stand-ins drawn for `item` past its reach, nearest first; none for most.
+ * Kept per item: the budget sweep asks once per placement per eye.
+ */
+export function standInsOf(item: ItemRef, lowPower: boolean): readonly StandIn[] {
+	const cache = standInCache[lowPower ? 1 : 0]!;
+	const known = cache.get(item);
+	if (known) return known;
 	const kit = item.split('/')[0]!;
 	const scale = lowPower ? LOW_POWER_REACH : 1;
 	let near = reachOf(item, lowPower);
-	return (STAND_INS[kit] ?? []).map(({ suffix, reach }) => {
+	const made = (STAND_INS[kit] ?? []).map(({ suffix, reach }) => {
 		const s = { item: `${item}${suffix}` as ItemRef, near, reach: reach * scale };
 		near = s.reach;
 		return s;
 	});
+	cache.set(item, made);
+	return made;
 }
 
 export function reachOf(item: ItemRef, lowPower: boolean): number {
