@@ -91,6 +91,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Open in Macross City and look round one building’s inside, floor by floor',
 		issue: 217
 	}),
+	// `?speedlines=on` (core/feel/speedLines pickSpeedLines, ui/hud/speedLines).
+	toggle({
+		param: 'speedlines',
+		on: 'on',
+		label: 'Speed lines',
+		about: 'Thin hand-drawn lines flicker in at the screen�s edges at full boost',
+		issue: 270
+	}),
 	// `?glint=on` (core/mission/glint pickGlint, render/mission, ui/engineAudio glint).
 	toggle({
 		param: 'glint',

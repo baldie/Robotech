@@ -103,6 +103,9 @@ import {
 	tickHitStop
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
+import { rotateVector } from './core/math';
+import { pickSpeedLines, speedLinesActive } from './core/feel/speedLines';
+import { createSpeedLines } from './ui/hud/speedLines';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
 import {
 	browserStore,
@@ -495,6 +498,9 @@ const ending = createEnding(document.body);
 // Hit-stop and the ink impact frame (#263, standard since David's call of
 // 2026-12-09): a hard shield hit freezes everything for an instant.
 const impactFrame = createImpactFrame(document.body);
+// Hand-drawn speed lines at full boost (#270, Options > Experimental > Speed
+// lines): the canvas exists only with the toggle on.
+const speedLines = pickSpeedLines(search) ? createSpeedLines(document.body) : null;
 let hitStop = createHitStop();
 const padReplay = createPadReplay();
 /**
@@ -988,6 +994,22 @@ engine.runRenderLoop(() => {
 			}
 	);
 	frame();
+	if (speedLines) {
+		const on =
+			ended === null &&
+			!paused &&
+			speedLinesActive(run.boost, run.craft.speed, flightTuning.boostSpeed, prefersReducedMotion());
+		// Where the fighter is heading, through the camera that just drew.
+		const heading = rotateVector(pose.orientation, { x: 0, y: 0, z: 1 });
+		const ahead = on
+			? game.project({
+					x: pose.position.x + heading.x * 1000,
+					y: pose.position.y + heading.y * 1000,
+					z: pose.position.z + heading.z * 1000
+				})
+			: null;
+		speedLines.frame(on, ahead && !ahead.behind ? ahead : null);
+	}
 	marker.update(lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission));
 	// The lock (#221) round the intruder, where it is drawn.
 	lockReticle.update(
