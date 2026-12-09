@@ -25,7 +25,7 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 | silhouettes | 5 | 0 | 0 |
 | ui | 8 | 4 | 0 |
 | colour-lighting | 10 | 0 | 0 |
-| audio | 2 | 1 | 0 |
+| audio | 3 | 2 | 0 |
 | pacing | 6 | 0 | 0 |
 
 No category is at the limit. Recount with
@@ -52,6 +52,8 @@ still get cards.
 - **[#376](https://github.com/baldie/Robotech/issues/376) Evacuation signs: B, Evacuation signs.** Matched the recommendation. No note. Standard since (David, 2026-12-09); the toggle is gone. Its guesses (faceted low-poly puffs with a dark outline, thick columns, things drawn about 1.3x) stand with it.
   *Rule (agent inference):* Macross City shows its people have just left: smoke columns, jammed cars, dropped suitcases and bikes, still and sparse. It is the war's motion that moves, never the city's (see #331).
 - *Kept by David, 2026-12-09, in session: "keep breaking glass, keep city breakables, keep on foot, keep office interiors"* ([#363](https://github.com/baldie/Robotech/issues/363) breaking glass, [#224](https://github.com/baldie/Robotech/issues/224) city breakables, [#222](https://github.com/baldie/Robotech/issues/222) on foot, [#317](https://github.com/baldie/Robotech/issues/317) office interiors). All four are standard since, off only by the debug kill switches `?glass=off`, `?breakables=off`, `?foot=off`, `?office=off`; their Options > Experimental rows are gone, and Protoculture no longer needs On foot switched on.
+- *Kept by David, 2026-12-09, in session: "keep miss macross billboard. keep protoculture."* ([#271](https://github.com/baldie/Robotech/issues/271) the Miss Macross billboard, [#361](https://github.com/baldie/Robotech/issues/361) protoculture). Both standard since, off only by the debug kill switches `?billboard=off`, `?protoculture=off`; their Options > Experimental rows are gone. The protoculture radar (#415) comes with it, so it shows by default too. Protoculture's tick on every bar (#444) still rides on Run meters.
+  *Rule (agent inference):* Macross City carries the show's own civic life as set dressing (the pageant it held, the Protoculture it was built round), and what the pilot finds on foot is worth keeping as a standing reason to get out of the Veritech.
 - **[#382](https://github.com/baldie/Robotech/issues/382) Breaking glass: A, Dark jagged holes.** Matched the recommendation (the shipped guess). No note. The Breaking glass toggle stays.
   *Rule (agent inference):* broken glass is dark, jagged holes in the window, not bright shards or crack decals.
 - **[#387](https://github.com/baldie/Robotech/issues/387) City breakables: B, Dented, not pancaked.** Recommendation was A (pancaked and flat-down), the shipped guess. Override. No note. The City breakables toggle stays.
@@ -78,6 +80,9 @@ still get cards.
 
 - **[#331](https://github.com/baldie/Robotech/issues/331) The road's asphalt: "asphalt, no squares".** David's verdict on the first pass (PR #339), not a card. That pass had patches outlined in inked seams, plus a joint across the lane, and he wrote: "there shouldn't be squares on the street, its asphalt". Shipped in its place: plain asphalt with nothing straight-edged in it. It has a fine aggregate grain every 6 m, soft wear with three soft oil stains and one wandering hairline crack every 53 m, and a broad tonal drift every 197 m, so no repeat shows from a fighter's height. It is all a few percent either side of the flat grey, made in code (256 px, no download), mipmapped with 8x anisotropy. The exact numbers are a guess, not yet seen by David. `src/render/city/asphalt.ts`.
   *Rule (agent inference):* surfaces stay what they are in the world. Do not cel-ink detail onto a material that has no edges in life; the ink belongs on objects, not on the asphalt's texture.
+
+- **[#420](https://github.com/baldie/Robotech/issues/420) Shutter doors: guess, not yet seen by David.** Every street door near a pilot on foot takes a sci-fi roll-up shutter, shut until they come within 5 m at its level, up over 0.45 s into the lintel, down again once they are 6.5 m off. Its face is made in code (no download): pale blue-grey ribbed slats (14 up the door) between dark side rails, a black-and-yellow hazard band over a rubber seal at its foot, a narrow tinted vision slot at eye height (45% opaque, so a lobby across the street still shows through a shut door), a cyan status strip above. Unlit and flat like the city's bands, standing 4 cm proud of the facade, seen from inside too; drawn out to the lobbies' 42 m and faded in over the last 6 m. One quad each, at most 6 (4 on low power), taken out of the lobbies' 2,000-triangle cap. `src/render/city/shutterTexture.ts`, `src/core/city/shutters.ts`.
+  *Rule (agent inference, unconfirmed):* a doorway in Macross City reads as a machine, not a hole: hard-edged, industrial, with a hazard edge and a light.
 
 ## silhouettes
 
@@ -184,6 +189,8 @@ still get cards.
 
 ## audio
 
+- **[#470](https://github.com/baldie/Robotech/issues/470) Car alarm sound (#430): D, his own wav.** Recommendation was A (the synthesised 80s whoop); David supplied two recordings of his own instead, and the three placeholders (whoop, two-tone, horn) are gone. Each car sounds one of the two, fixed by where it stands; each is looped as whole cycles of its warble with a 60 ms crossfade. The choke on finishing a car off is now his alarm winding down (pitch to 0.35, level to nothing over 0.3 s), not a synth bleat: *guess, not yet seen by David*. Level (-27 LUFS at the car), falloff, two voices and the 8 s run unchanged. Still off by default, Options > Experimental > Car alarms.
+  *Rule (agent inference):* for a real-world sound, a real recording beats a synthesised stand-in, however recognisable the synth; when David has a file, use it.
 - **[#268](https://github.com/baldie/Robotech/issues/268) The glint's "shing": kept by David, 2026-12-09, in session.** Kept with the glint, as it is: a 2.4 to 5.2 kHz sine sweep, 1.2 s, still a synthesised placeholder. No card.
   *Rule (agent inference):* a short bright sting on the enemy's first sight suits the show; keep it brief and high.
 
@@ -194,6 +201,8 @@ still get cards.
 - **[#361](https://github.com/baldie/Robotech/issues/361) Protoculture pickup's chime: guess, not yet seen by David.** A card is David's for audio; this is a placeholder synthesised in the page (no audio file): two soft sine notes, A5 then E6, 0.09 s apart, each ringing 0.35 s, at gain 0.1 (under the shield warning's 0.12). `CHIME` in `src/core/audio/shield.ts`, played by `chime()` in `src/ui/shieldAudio.ts`.
 
 - **[#225](https://github.com/baldie/Robotech/issues/225) City destruction sounds: levels and mix are a guess, not yet seen by David (heard).** No card. The sounds are David's own files, so only the mix is ours. Each plays at a target loudness at the ear, near, in LUFS: car crumple -22, large tree -23, small tree -25, pole/sign/bin/lamp -26 (two takes, random, never the same twice), gun round or scrape on a wall -27, roof hit -25, missile burst or hard slam on a building -21 (for the mix: jet about -24, kill -19, footfall -21, music -14.8). Level halves at 45 m and falls to nothing past 400 m; pitch drops up to 10% with distance and varies 5% each time. Cooldowns per class: car 90 ms, tree 120, prop 70, wall 140, heavy 250, roof 300; voices at once 4/3/4/3/2/2 (halved on low power), 10 in all. The street bed is mono, gain 0.28 (about -38 LUFS), fading in over 3 s on arrival and out over 1.5 s on leaving or the run's end. David's five window shatters play through the glass sound at 0.55 (about -24 LUFS plain, -21 for a cascade's lead), at most 3 at once (2 on low power). Breakables' sounds follow the City breakables toggle; the building hits and bed are always on. `src/core/audio/city.ts`, `src/ui/cityAudio.ts`.
+
+- **[#420](https://github.com/baldie/Robotech/issues/420) Shutter sounds: which is which, levels and falloff are a guess, not yet seen by David.** The sounds are David's own `door_1`, `door_2`, `door_3`. A shutter going up plays `door_1` or `door_2` (never the same twice running), one coming down plays `door_3` (the one with the long settling tail). -25 LUFS for the open and -26 for the close within 2 m of the pilot, over their footsteps (-31), falling as one over distance past that; pitch varies 4% each time. `src/core/audio/doors.ts`, `src/ui/doorAudio.ts`.
 
 ## pacing
 

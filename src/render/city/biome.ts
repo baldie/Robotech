@@ -20,6 +20,7 @@ import {
 	pickFoot,
 	pickGlass,
 	pickInteriors,
+	pickShutters,
 	pickOffices,
 	pickProtoculture,
 	pickBillboard,
@@ -94,9 +95,9 @@ export interface CityBiome {
 	 */
 	readonly foot: {
 		readonly world: FootWorld;
-		/** Protoculture pickups (#361): null unless Options > Experimental > Protoculture is on. */
+		/** Protoculture pickups (#361): null with `?protoculture=off`. */
 		readonly protoculture: Protoculture | null;
-		/** The protoculture radar (#415), with Protoculture on: a scope that pings a ring going out. */
+		/** The protoculture radar (#415), with the pickups: a scope that pings a ring going out. */
 		radar(): Radar | null;
 		stage(tuning: PilotTuning): FootStage;
 	} | null;
@@ -178,14 +179,14 @@ export function loadCityBiome(
 	);
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
 	rig?.setPlacements(props.placements);
-	// The Miss Macross billboard (#271): Options > Experimental, off by default.
+	// The Miss Macross billboard (#271): standard; `?billboard=off` drops it.
 	const billboard = pickBillboard(search)
 		? createBillboardView(scene, missMacross(layout), look)
 		: null;
 	const glass = pickGlass(search) ? createGlassKit(scene, layout, look, { lowPower }) : null;
 	// Car alarms (#430, Options > Experimental > Car alarms): a dented car's alarm goes off.
 	const breakables = breakable
-		? createBreakablesKit(props, { lowPower, alarms: pickCarAlarm(search) !== null })
+		? createBreakablesKit(props, { lowPower, alarms: pickCarAlarm(search) })
 		: null;
 	const view: CityView = {
 		...shell,
@@ -281,6 +282,7 @@ function footKit(
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),
 				stream,
+				shutters: pickShutters(search),
 				lowPower
 			})
 	};
