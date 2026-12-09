@@ -123,6 +123,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Few and far between, protoculture crystals to pick up on the floors of Macross City’s buildings; needs On foot as well',
 		issue: 361
 	}),
+	// `?radar=sweep|panel` (ui/hud/radar pickRadarLook): the on-foot radar's look, for the #415 card.
+	choice({
+		param: 'radar',
+		label: 'Radar look',
+		about:
+			'The protoculture radar on foot: a ring going out, a line going round, or a square panel',
+		issue: 415,
+		options: [
+			{ value: 'pulse', label: 'A: Pulse' },
+			{ value: 'sweep', label: 'B: Sweep' },
+			{ value: 'panel', label: 'C: Panel' }
+		]
+	}),
 	// `?glass=on` (core/city/pick pickGlass, core/city/glass, render/city/glassView, ui/glassAudio).
 	toggle({
 		param: 'glass',

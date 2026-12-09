@@ -1,6 +1,6 @@
 import shieldOgg from '../../assets/audio/sfx/shield_hit.ogg?url';
 import shieldAac from '../../assets/audio/sfx/shield_hit.m4a?url';
-import { CHIME, shieldHitGain, WARNING } from '../core/audio/shield';
+import { BLIP, CHIME, shieldHitGain, WARNING } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { preferPlaybackSession } from './audioSession';
 
@@ -12,6 +12,8 @@ export interface ShieldAudio extends Sfx {
 	warn(): void;
 	/** A protoculture pickup (#361): a short two-note chime. */
 	chime(): void;
+	/** The protoculture radar's blip (#415): one soft, short ping. */
+	blip(): void;
 	/** Cuts whatever is still sounding: a restart (#232 review). */
 	stop(): void;
 }
@@ -93,6 +95,7 @@ const silent: ShieldAudio = {
 	hit() {},
 	warn() {},
 	chime() {},
+	blip() {},
 	stop() {}
 };
 
@@ -255,6 +258,28 @@ export function createShieldAudio(
 				tone.start(at);
 				tone.stop(at + CHIME.ring + 0.02);
 			});
+		},
+		blip() {
+			// Synthesised like the chime: one sine, falling a little as it rings.
+			if (!ctx || !master || muted) return;
+			const t = ctx.currentTime;
+			const voice = ctx.createGain();
+			voice.gain.value = 0;
+			voice.gain.setValueAtTime(0, t);
+			voice.gain.linearRampToValueAtTime(BLIP.gain, t + 0.005);
+			voice.gain.exponentialRampToValueAtTime(0.0005, t + BLIP.ring);
+			voice.connect(master);
+			const tone = ctx.createOscillator();
+			tone.type = 'sine';
+			tone.frequency.setValueAtTime(BLIP.from, t);
+			tone.frequency.exponentialRampToValueAtTime(BLIP.to, t + BLIP.ring);
+			tone.connect(voice);
+			tone.onended = () => {
+				tone.disconnect();
+				voice.disconnect();
+			};
+			tone.start(t);
+			tone.stop(t + BLIP.ring + 0.02);
 		},
 		hit(strength) {
 			// A hit before the sound is ready is dropped: late, it would not match the flare.

@@ -82,6 +82,7 @@ import { buildingParts, surfaceAt } from './core/city/surface';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
+import { createRadarHud, pickRadarLook } from './ui/hud/radar';
 import { GUN, gunReady } from './core/gun/gun';
 import { leadAlive } from './core/guide/lead';
 import { createGunView } from './render/gun';
@@ -212,6 +213,9 @@ const engineSound = createEngineAudio(search, undefined, { footsteps: !!guardian
 const shieldOn = pickShield(search);
 const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
+// The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
+// building that hides one. With Protoculture on; Options > Experimental > Radar look.
+const radarHud = createRadarHud(document, pickRadarLook(search), () => shieldSound.blip());
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(search);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
@@ -960,6 +964,12 @@ engine.runRenderLoop(() => {
 		? `${pilotNow.position.x.toFixed(2)},${pilotNow.position.y.toFixed(2)},${pilotNow.position.z.toFixed(2)},${pilotNow.yaw.toFixed(3)},${footStage?.building ?? -1}`
 		: 'in';
 	if (document.body.dataset['foot'] !== footSaid) document.body.dataset['foot'] = footSaid;
+	radarHud.frame(
+		cityNow?.foot ?? null,
+		pilotNow,
+		run.autopilot || ended !== null ? null : run.craft.position,
+		paused ? 0 : dt
+	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, dt, 0.18);
 	const street =

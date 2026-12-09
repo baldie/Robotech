@@ -66,6 +66,7 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Office interiors',
 			'On foot',
 			'Protoculture',
+			'Radar look',
 			'Breaking glass',
 			'City breakables'
 		]);
@@ -73,6 +74,8 @@ describe('the Experimental section as it ships (#302)', () => {
 		for (const row of rows) {
 			if (row.label === 'Start in')
 				expect(row).toMatchObject({ state: 'Normal start', checked: null });
+			else if (row.label === 'Radar look')
+				expect(row).toMatchObject({ state: 'A: Pulse', checked: null });
 			else expect(row).toMatchObject({ state: 'Off', checked: false });
 		}
 	});

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CHIME, shieldHitGain, WARNING } from '../core/audio/shield';
+import { BLIP, CHIME, shieldHitGain, WARNING } from '../core/audio/shield';
 import { chainSfx, createShieldAudio, type ShieldAudioDeps, type ShieldProbe } from './shieldAudio';
 
 class FakeParam {
@@ -402,5 +402,37 @@ describe('chainSfx', () => {
 		both.resume();
 		both.setMuted(true);
 		expect(calls).toEqual(['engine resume', 'shield resume', 'engine mute', 'shield mute']);
+	});
+});
+
+describe('the protoculture radar blip (#415)', () => {
+	it('makes nothing before the launch press, and nothing while muted', () => {
+		const { audio, made } = setup();
+		audio.blip();
+		expect(made).toHaveLength(0);
+		audio.resume();
+		audio.setMuted(true);
+		audio.blip();
+		expect(made[0]!.oscillators).toHaveLength(0);
+	});
+
+	it('pings one short, quiet sine through the master, falling a little: no file', () => {
+		const { audio, ctx, loaded } = setup();
+		audio.resume();
+		const before = loaded.length;
+		audio.blip();
+		expect(loaded).toHaveLength(before);
+		const [tone, ...rest] = ctx().oscillators;
+		expect(rest).toHaveLength(0);
+		expect(tone!.type).toBe('sine');
+		expect(tone!.frequency.events.map(([v]) => v)).toEqual([BLIP.from, BLIP.to]);
+		expect(tone!.stopped!).toBeLessThan(0.25);
+		const voice = tone!.connected[0] as FakeGain;
+		expect(voice.connected).toContain(ctx().gains[0]!);
+		const peak = Math.max(...voice.gain.events.map(([v]) => v));
+		expect(peak).toBeCloseTo(BLIP.gain);
+		expect(peak).toBeLessThan(CHIME.gain);
+		tone!.onended!();
+		expect(tone!.disconnected && voice.disconnected).toBe(true);
 	});
 });

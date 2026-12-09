@@ -99,7 +99,8 @@ describe('the experiment registry (#255)', () => {
 			'foot',
 			'glass',
 			'office',
-			'protoculture'
+			'protoculture',
+			'radar'
 		]);
 		// Decided, and how the game plays now: Guardian (#251), the city reached
 		// through the arrival (#216, #215), the tactical intruder (#192); and on

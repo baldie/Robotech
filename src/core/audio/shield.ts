@@ -48,3 +48,19 @@ export const CHIME = {
 	gap: 0.09,
 	ring: 0.35
 } as const;
+
+/*
+ * The protoculture radar's blip (#415): one soft sine ping that falls a little
+ * in pitch as it rings, like a sonar return, synthesised in the page like the
+ * chime. On foot each ping that finds a pickup sounds it; in the Veritech it
+ * repeats near a building that hides one. A guess (taste:audio, on the #415
+ * card): half the chime's level, so it sits under everything.
+ */
+export const BLIP = {
+	/** Hz at the start, and where it has fallen to by the end of the ring. */
+	from: 1480,
+	to: 1240,
+	gain: 0.05,
+	/** Seconds it rings. */
+	ring: 0.16
+} as const;
