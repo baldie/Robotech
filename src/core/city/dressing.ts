@@ -2,9 +2,12 @@
 // each kit item stands, for render/city/props.ts to instance.
 //
 // Two kinds of placement. Most take the place of a prop layout.ts already
-// put down: its cars, traffic lights, street trees, benches and a few of the
-// crates and canisters dropped in the evacuation (BOX_DENSITY). The shell (render/city/build.ts) then
-// leaves those kinds out (`shellLayout`). The rest are new, hung off the
+// put down: its cars, traffic lights, street lamps, street trees and the trees
+// in the planters, benches and a few of the crates and canisters dropped in
+// the evacuation (BOX_DENSITY). The shell (render/city/build.ts) then leaves
+// those out (`shellLayout`): a street object with a model is that model
+// everywhere, never baked city geometry (#412), so what topples and what
+// stops you is one rule. The rest are new, hung off the
 // street lamps that already line every kerb: bins, bus shelters, vending
 // machines against the shopfronts, post boxes, pavement boards; crossing
 // lights on the corners the signals leave empty; cafe tables in the plazas.
@@ -39,29 +42,31 @@ export interface Placement {
 	readonly prop: number;
 }
 
-/** The layout's props the kits draw instead of the shell. */
+/**
+ * The layout's props the kits draw instead of the shell. The street lamp is
+ * the shell's own T-lamp as an item (#386), instanced always since #412. A
+ * planter stays the shell's (a concrete box nothing breaks); its tree is a kit
+ * tree stood on it (`plantedTrees`), and the shell draws the box alone.
+ */
 export const MODELLED_KINDS: ReadonlySet<PropKind> = new Set<PropKind>([
 	'car',
 	'sedan',
 	'van',
 	'signal',
+	'lamp',
 	'tree',
 	'bench',
 	'crate',
 	'canister'
 ]);
 
-/**
- * The layout the shell is built from: everything but what the kits draw.
- * `lamps` (City breakables, #386) takes the street lamps out too: they stand
- * as instances (dressCity `lamps`) so they can topple.
- */
-export function shellLayout(layout: CityLayout, { lamps = false } = {}): CityLayout {
-	return {
-		...layout,
-		props: layout.props.filter((p) => !MODELLED_KINDS.has(p.kind) && !(lamps && p.kind === 'lamp'))
-	};
+/** The layout the shell is built from: everything but what the kits draw. */
+export function shellLayout(layout: CityLayout): CityLayout {
+	return { ...layout, props: layout.props.filter((p) => !MODELLED_KINDS.has(p.kind)) };
 }
+
+/** A planter's box is this tall at size 1 (render/city/build.ts draws it). */
+export const PLANTER_TOP = 1;
 
 /**
  * How many boxes Macross City keeps (#331): the share of the evacuation's
@@ -105,8 +110,6 @@ function keptHeapProps(layout: CityLayout): Set<number> {
 
 export interface DressingOptions {
 	readonly lowPower: boolean;
-	/** The street lamps as instances, where the shell has them baked (#386, City breakables). */
-	readonly lamps?: boolean;
 }
 
 const TREES: readonly ItemRef[] = ['trees/pine', 'trees/fir', 'trees/fir', 'trees/spruce'];
@@ -182,10 +185,7 @@ export function towardStreet(
 /** The yaw that turns an item's front (+z) to face `dir`. */
 export const facing = (dir: readonly [number, number]) => Math.atan2(dir[0], dir[1]);
 
-export function dressCity(
-	layout: CityLayout,
-	{ lowPower, lamps = false }: DressingOptions
-): Placement[] {
+export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Placement[] {
 	const rnd = seeded(layout.seed * 13 + 318);
 	const out: Placement[] = [];
 	const clear = new Clearance();
@@ -321,17 +321,33 @@ export function dressCity(
 		}
 	}
 
-	// The street lamps, where the shell leaves them out (#386): each at the
-	// shell's own spot and heading, and on low power every other one, as the
-	// shell keeps them (render/city/build.ts). Last, so nothing above moves.
-	if (lamps) {
-		let n = 0;
-		layout.props.forEach((p, i) => {
-			if (p.kind !== 'lamp') return;
-			if (lowPower && n++ % 2) return;
-			out.push({ item: LAMP_ITEM, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.size, prop: i });
-		});
-	}
+	// The street lamps (#386, always since #412): each at the layout's own spot
+	// and heading, and on low power every other one, as the shell kept them
+	// (render/city/build.ts). Last, so nothing above moves.
+	let n = 0;
+	layout.props.forEach((p, i) => {
+		if (p.kind !== 'lamp') return;
+		if (lowPower && n++ % 2) return;
+		out.push({ item: LAMP_ITEM, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.size, prop: i });
+	});
+	out.push(...plantedTrees(layout));
+	return out;
+}
+
+/**
+ * The trees in the plazas' and the esplanade's planters (#412): a kit tree on
+ * each planter's soil, where the shell drew one of its own. On a stream of
+ * their own, so nothing else the city places moves.
+ */
+export function plantedTrees(layout: CityLayout): Placement[] {
+	const rnd = seeded(layout.seed * 31 + 412);
+	const out: Placement[] = [];
+	layout.props.forEach((p, i) => {
+		if (p.kind !== 'planter') return;
+		const item = pick(rnd, TREES);
+		const yaw = rnd() * Math.PI * 2;
+		out.push({ item, x: p.x, y: p.y + PLANTER_TOP * p.size, z: p.z, yaw, scale: p.size, prop: i });
+	});
 	return out;
 }
 

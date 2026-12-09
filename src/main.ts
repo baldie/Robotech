@@ -22,6 +22,7 @@ import {
 	runThrust,
 	stepRun,
 	suspendRun,
+	type Run,
 	type RunInput,
 	type RunRules
 } from './core/run';
@@ -74,6 +75,14 @@ import { bindExitButton } from './ui/hud/exitButton';
 import type { FootStage } from './render/city/footStage';
 import type { GlassKit } from './render/city/glassView';
 import type { BreakablesKit } from './render/city/breakablesView';
+import {
+	breakThroughAll,
+	FIGHTER_BODY,
+	INTRUDER_BODY,
+	joltOf,
+	legsBody,
+	slowLead
+} from './core/city/breakThrough';
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
 import type { Vec3 } from './core/math';
@@ -311,7 +320,7 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		...missionRules('city', search),
 		// The waiting fighter must not sink while the eye looks round (#217).
 		...(city.interior ? { gravity: null } : {}),
-		gear: gearRules(search, city.proxies),
+		gear: gearRules(search, city.solid),
 		// The missiles (#221) burst on the city's boxes.
 		missiles: { boxes: city.proxies },
 		arrival: breach,
@@ -323,7 +332,7 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 			guardianTuning && guardianCode
 				? {
 						tuning: guardianTuning,
-						ground: city.proxies,
+						ground: city.solid,
 						step: guardianCode.core.stepGuardian,
 						aim: guardianCode.view.gunAim
 					}
@@ -622,6 +631,32 @@ function breakGlass(hit: CityHit, step: ReturnType<typeof stepRun>) {
 		if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs);
 	for (const burst of step.missiles?.bursts ?? []) if (!burst.onTarget) hit('missile', burst.at);
 }
+/**
+ * Running over the street's breakables (#413): whatever the craft (in any
+ * form) or the intruder runs into this step is knocked over, and costs it
+ * speed by core/city/breakThrough, with a jolt for the player. Never a stop.
+ */
+function breakThroughStreet(kit: BreakablesKit, prev: Run, now: Run): Run {
+	let next = now;
+	if (!now.foot && !now.autopilot) {
+		const legs = now.mode && now.mode.progress > 0.5 && rules.guardian;
+		const body = legs ? legsBody(rules.guardian!.tuning.footHeight) : FIGHTER_BODY;
+		const masses = kit.through(prev.craft.position, now.craft.position, body);
+		if (masses.length) {
+			const speed = now.craft.speed;
+			const kept = Math.sign(speed) * breakThroughAll(masses, Math.abs(speed));
+			thud = kick(thud, joltOf(Math.abs(speed - kept)));
+			next = { ...next, craft: { ...now.craft, speed: kept } };
+		}
+	}
+	// The intruder, at its one point of contact with the street.
+	if (now.lead && rules.lead) {
+		const masses = kit.through(now.lead.before, now.lead.position, INTRUDER_BODY);
+		if (masses.length)
+			next = { ...next, lead: slowLead(now.lead, rules.lead, breakThroughAll(masses, 1)) };
+	}
+	return next;
+}
 type Steer = (pilot: Pilot | null) => FootIntent | null;
 /**
  * A headless check's hand on the stick (tools): it steers the pilot instead of
@@ -815,6 +850,9 @@ engine.runRenderLoop(() => {
 		run = step.run;
 		const streetHit = cityHit();
 		if (streetHit) breakGlass(streetHit, step);
+		// Running over a car, tree, light or sign breaks it and slows, never stops (#413).
+		const street = breakablesNow();
+		if (street) run = breakThroughStreet(street, prev, run);
 		// The gun pod (#220): the rounds go out from the muzzle, each one kicks
 		// the camera; the one that brings the intruder down blooms where it fell.
 		if (step.gun) {
