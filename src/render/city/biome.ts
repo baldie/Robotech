@@ -66,8 +66,8 @@ export interface CityBiome {
 	 */
 	readonly interior: InteriorHandle | null;
 	/**
-	 * `?kit=<id>` (#436): a debug look at one kit's items in a row on the
-	 * boulevard, and a free camera. Null on every other visit.
+	 * `?kit=<id>` (#436): a debug look at one kit's items in a row across a
+	 * street, and a free camera. Null on every other visit.
 	 */
 	readonly kitViewer: KitViewerHandle | null;
 	/**

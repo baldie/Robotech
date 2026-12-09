@@ -30,7 +30,7 @@ describe('the kit viewer (#436)', () => {
 		}
 		// Side by side across the road, apart.
 		for (let i = 1; i < placements.length; i++)
-			expect(placements[i]!.z - placements[i - 1]!.z).toBeGreaterThan(VIEWER_GAP);
+			expect(placements[i - 1]!.z - placements[i]!.z).toBeGreaterThan(VIEWER_GAP);
 		expect(target.x).toBe(placements[0]!.x);
 	});
 

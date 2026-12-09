@@ -1,5 +1,5 @@
 // The kit viewer on screen (#436, core/city/kitViewer.ts): `?kit=<id>` stands
-// the kit's items in a row on the boulevard, instanced and inked in the city's
+// the kit's items in a row across a street, instanced and inked in the city's
 // cel shader as every prop is (kitView.ts), and hands the camera to a free eye.
 // The fighter waits where it spawned (main.ts holds it still, as for ?interior=).
 //
