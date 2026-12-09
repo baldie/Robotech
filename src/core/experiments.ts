@@ -84,12 +84,18 @@ export const EXPERIMENTS: readonly Experiment[] = [
 	// `?at=inside`, the interior's own capture pose, opens in the city (core/city/pick);
 	// `?interior=<n>` still picks a building. Kept until the pilot can leave the
 	// Veritech in the city and walk round (David, 2026-12-09).
-	toggle({
+	// `?at=chase` (#392, core/city/pick wantsChase, core/run 'chase'): the city,
+	// the arrival already over and the intruder ahead.
+	choice({
 		param: 'at',
-		on: 'inside',
-		label: 'Inside a building',
-		about: 'Open in Macross City and look round one building’s inside, floor by floor',
-		issue: 217
+		label: 'Start in',
+		about: 'Where a new run opens: the usual start, inside a building, or the city mid-chase',
+		issue: 392,
+		options: [
+			{ value: 'normal', label: 'Normal start' },
+			{ value: 'inside', label: 'Inside a building' },
+			{ value: 'chase', label: 'City chase' }
+		]
 	}),
 	// `?office=on` (core/city/pick pickOffices, render/city/officeView).
 	toggle({

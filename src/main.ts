@@ -27,7 +27,7 @@ import {
 } from './core/run';
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
-import { gearRules, missionRules, pickBiome, pickFoot } from './core/city/pick';
+import { gearRules, missionRules, pickBiome, pickFoot, wantsChase } from './core/city/pick';
 import {
 	aiEditEnabled,
 	clearBehaviour,
@@ -75,6 +75,10 @@ import type { FootStage } from './render/city/footStage';
 import type { GlassKit } from './render/city/glassView';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { GlassAudio } from './ui/glassAudio';
+import type { CityAudio } from './ui/cityAudio';
+import type { Vec3 } from './core/math';
+import { buildingEvent } from './core/audio/city';
+import { buildingParts, surfaceAt } from './core/city/surface';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
@@ -256,7 +260,11 @@ const grazeTuning = { ...defaultGrazeTuning };
 // The city's code is its own chunk, fetched only here (render/city/biome.ts).
 // `?biome=city&at=arrival` (#215) opens on the arrival through the ceiling, to
 // look at it without flying the space run first.
-const startArriving = biome === 'city' && new URLSearchParams(search).get('at') === 'arrival';
+// `?at=chase` (#392, Options > Experimental > Start in) opens the same city with
+// the arrival already over: the craft level, the intruder ahead, the chase live.
+const startChase = wantsChase(search);
+const startArriving =
+	biome === 'city' && (new URLSearchParams(search).get('at') === 'arrival' || startChase);
 const cityOptions = { lowPower: isLowPower(), graze: grazeTuning };
 let arrivalCity: ArrivalCity | null = startArriving
 	? await import('./render/arrival')
@@ -500,7 +508,7 @@ let holeShown: boolean | null = null;
 const frame = createReadySignal(window);
 let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
-if (startArriving) run = createRun(rules, 'arrival', 150);
+if (startArriving) run = createRun(rules, startChase ? 'chase' : 'arrival', 150);
 let camera: ChaseView | null = null;
 /** The camera let go of the fighter for the arrival (#200, #343), set as the hold starts. */
 let holdAt: Hold | null = null;
@@ -551,16 +559,44 @@ type CityHit = (
 	strength?: number,
 	delayMs?: number
 ) => void;
-/** What a hit on the street breaks: its glass (#363) and its props (#224); null when neither is on. */
+/**
+ * What a hit on the street does: breaks its glass (#363) and its props (#224)
+ * when those are on, and always sounds on the buildings it lands on (#225);
+ * null when the run is not in the city.
+ */
 function cityHit(): CityHit | null {
+	if (rules === spaceRules) return null;
+	const kit = arrivalCity?.city ?? city;
+	if (!kit) return null;
 	const glass = glassNow();
 	const props = breakablesNow();
-	if (!glass && !props) return null;
+	const parts = buildingParts(kit.layout);
 	return (cause, at, strength, delayMs) => {
 		glass?.hit(cause, at, strength, delayMs);
 		props?.hit(cause, at, strength, delayMs);
+		// The concrete, the roof and the heavy slam (#225): always on, no toggle.
+		if (!cityAudio || cause === 'burner') return;
+		const surface = surfaceAt(parts, at);
+		const event = surface && buildingEvent(cause, surface);
+		if (!event) return;
+		const ear = earAt ?? run.craft.position;
+		cityAudio.hear(
+			[
+				{
+					event,
+					distance: Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z),
+					force: strength ?? 1
+				}
+			],
+			delayMs
+		);
 	};
 }
+/** The city's sounds (#225): fetched the first time the run is in the city; the ear's place, and the clock (ms of play). */
+let cityAudio: CityAudio | null = null;
+let cityAudioAsked = false;
+let cityClock = 0;
+let earAt: Vec3 | null = null;
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
 let glassAudio: GlassAudio | null = null;
 let glassAudioAsked = false;
@@ -606,7 +642,9 @@ function exitOffer(): 'out' | 'in' | null {
 function reset() {
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
 	arrivalFlow.reset();
-	run = startArriving ? createRun(rules, 'arrival', 150) : createRun(rules, 'deck');
+	run = startArriving
+		? createRun(rules, startChase ? 'chase' : 'arrival', 150)
+		: createRun(rules, 'deck');
 	thud = createShake();
 	camera = null;
 	holdAt = null;
@@ -1062,14 +1100,27 @@ engine.runRenderLoop(() => {
 		if (import.meta.env.MODE !== 'production')
 			(globalThis as { __robotechGlass?: GlassKit }).__robotechGlass = glass;
 	}
+	// The city's sounds (#225): its bed under the run, and the breaks heard.
+	const inCity = rules !== spaceRules && !!(arrivalCity?.city ?? city);
+	earAt = view.eye;
+	if (inCity && !cityAudioAsked) {
+		cityAudioAsked = true;
+		void import('./ui/cityAudio')
+			.then(({ createCityAudio }) => {
+				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower() });
+			})
+			.catch((error: unknown) => console.error('City sounds could not load', error));
+	}
+	cityClock += frozen || paused ? 0 : dt;
 	// City breakables (#224): the props that are breaking move on.
 	const breakables = breakablesNow();
 	if (breakables) {
-		breakables.frame(frozen || paused ? 0 : dt);
+		cityAudio?.hear(breakables.frame(frozen || paused ? 0 : dt, view.eye));
 		// A headless check's hand on the props (tools): dev and test builds only.
 		if (import.meta.env.MODE !== 'production')
 			(globalThis as { __robotechBreakables?: BreakablesKit }).__robotechBreakables = breakables;
 	}
+	cityAudio?.frame(cityClock, inCity, ended !== null);
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : dt, view.eye, pixelAngle());
 	game.render(
 		{

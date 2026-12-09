@@ -625,7 +625,9 @@ describe('the audio probe (#109)', () => {
 		const names = new Set(Object.keys(files).map((f) => f.replace(/\.[^.]+$/, '')));
 		names.delete('catapult');
 		names.delete('whoosh');
-		expect(Object.keys(loops).sort()).toEqual([...names].sort());
+		// The city's bed (#225) is loaded by ui/cityAudio, not the engine.
+		const engine = Object.keys(loops).filter((n) => n !== 'city_ambiance_loop');
+		expect(engine.sort()).toEqual([...names].sort());
 	});
 
 	it('reports no context, no codec and no level before the launch gesture', () => {
