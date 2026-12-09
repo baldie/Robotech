@@ -39,6 +39,8 @@ import { cityLayout, CITY } from './city/layout';
 import { defaultGravity } from './flight/gravity';
 import { endingVisual } from './mission/sequencer';
 import { LEAD } from './guide/lead';
+import { roamRules, roamWorld } from './guide/roam';
+import { cityProxies } from './city/biome';
 import { boulevardZ, leadRoute } from './guide/route';
 import { rotateVector } from './math';
 import {
@@ -47,6 +49,7 @@ import {
 	catapultFired,
 	controlHandedOver,
 	createRun,
+	leadInOver,
 	doorsShut,
 	msSinceEnd,
 	runThrust,
@@ -1243,6 +1246,47 @@ describe('the intruder leading the arrival in (#226)', () => {
 		const run = steps(createRun(r, 'arrival', 150), pilot, 30, r);
 		const held = suspendRun(run);
 		expect(held.lead!.before).toEqual(held.lead!.position);
+	});
+	describe('loose in the city once its lead-in is over (#411)', () => {
+		const loose = city({ roam: roamRules(roamWorld(layout, cityProxies(layout))) });
+
+		it('leads the way on its route while the player follows in Fighter', () => {
+			let run = createRun(loose, 'chase', 150);
+			for (let i = 0; i < 60 * 3; i++) run = stepRun(run, pilot, loose).run;
+			expect(run.lead!.roam ?? null).toBeNull();
+			expect(leadInOver(run, lead)).toBe(false);
+		});
+
+		it('roams once the player is out of Fighter, and its fire comes back with the step', () => {
+			let run = createRun(loose, 'chase', 150);
+			run = { ...run, mode: { ...run.mode!, form: 'guardian', progress: 1 } } as typeof run;
+			expect(leadInOver(run, lead)).toBe(true);
+			const step = stepRun(run, pilot, loose);
+			expect(step.run.lead!.roam).toBeTruthy();
+			// Far from a Veritech it never fears, it gets round to shooting up the street.
+			let fired = 0;
+			let now = step.run;
+			const away = { ...now.craft, position: { x: -1150, y: 300, z: -650 } };
+			for (let i = 0; i < 60 * 20; i++) {
+				const s = stepRun({ ...now, craft: away }, pilot, loose);
+				fired += s.intruderFire?.shots.length ?? 0;
+				now = s.run;
+			}
+			expect(fired).toBeGreaterThan(0);
+		});
+
+		it('roams once its route has run out', () => {
+			const run = createRun(loose, 'chase', 150);
+			const done = { ...run, lead: { ...run.lead!, travelled: lead.total } };
+			expect(leadInOver(done, lead)).toBe(true);
+		});
+
+		it('stays on its route with ?roam=off (no roam rules)', () => {
+			let run = createRun(city(), 'chase', 150);
+			run = { ...run, mode: { ...run.mode!, form: 'guardian', progress: 1 } } as typeof run;
+			run = stepRun(run, pilot, city()).run;
+			expect(run.lead!.roam ?? null).toBeNull();
+		});
 	});
 });
 
