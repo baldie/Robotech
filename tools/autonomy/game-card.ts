@@ -6,8 +6,10 @@
 // The caption is everything after the last '='. Serves ./dist on a free port,
 // so run `npm run build` first; parallel agents never collide on :4173.
 // Shots skip the launch intro (`intro=0`) unless the query sets `intro=` itself.
+// CARD_TURN, CARD_SCRIPT and CARD_PAGE (below) bring something into frame or the HUD into the shot.
 import { resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { pathToFileURL } from 'node:url';
+import { chromium, type Page } from 'playwright';
 import sharp from 'sharp';
 import { CHROMIUM_ARGS } from '../release/boot-check.ts';
 import { waitForFrames } from '../release/frames.ts';
@@ -52,7 +54,21 @@ try {
 			await page.keyboard.up(key!);
 			await page.waitForTimeout(300);
 		}
-		shots.push(await page.locator('#scene').screenshot());
+		// CARD_SCRIPT=<module> runs its default export, `(page, query) => Promise`,
+		// before the shot: to get out on foot and walk somewhere, say.
+		const script = process.env['CARD_SCRIPT'];
+		if (script) {
+			const run = (await import(pathToFileURL(resolve(script)).href)) as {
+				default: (page: Page, query: string) => Promise<void>;
+			};
+			await run.default(page, query);
+		}
+		// CARD_PAGE=1 shoots the page, so the HUD over the scene is in the shot.
+		shots.push(
+			process.env['CARD_PAGE'] === '1'
+				? await page.screenshot()
+				: await page.locator('#scene').screenshot()
+		);
 		await page.close();
 	}
 } finally {

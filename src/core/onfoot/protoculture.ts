@@ -21,6 +21,8 @@ export interface Collected {
 export interface Protoculture {
 	/** A building's pickups, collected or not. Built the first time it is asked for. */
 	in(building: number): readonly Pickup[];
+	/** A building's pickups if they are placed already, else null: never places them (#415). */
+	known(building: number): readonly Pickup[] | null;
 	/** The pickups in a building still to collect. */
 	left(building: number): Pickup[];
 	/** The pilot (feet at x, y, z) is here: collects what is within reach, and returns it. */
@@ -47,6 +49,7 @@ export function createProtoculture(
 	};
 	return {
 		in: inBuilding,
+		known: (id) => built.get(id) ?? null,
 		left: (id) => inBuilding(id).filter((p) => !collected.has(p.id)),
 		step(x, y, z) {
 			const got: Pickup[] = [];
