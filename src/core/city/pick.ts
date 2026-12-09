@@ -92,6 +92,16 @@ export function pickFoot(search: string): boolean {
 }
 
 /**
+ * Protoculture pickups inside Macross City's buildings (#361), for the pilot
+ * on foot: only with On foot also on. Options > Experimental > Protoculture is
+ * the way in; `?protoculture=on` is its debug word.
+ */
+export function pickProtoculture(search: string): boolean {
+	const raw = new URLSearchParams(search).get('protoculture')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * The mission rules for a biome. The city has no mission yet: it stays in
  * free flight for good, and `?mission=entry` and the autopilot (#200), which
  * aim at the SDF-1's breach, are ignored there; an entry-phase run in the city

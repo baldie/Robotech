@@ -55,6 +55,7 @@ import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
 import { bindExitButton } from './ui/hud/exitButton';
 import type { FootStage } from './render/city/footStage';
+import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { GUN, gunReady } from './core/gun/gun';
@@ -248,6 +249,20 @@ const city =
 		: null);
 loading.remove();
 overlay?.ready();
+// Protoculture (#361), Options > Experimental > Protoculture with On foot: the
+// chime when one is picked up, and its id on the page and as an event for a
+// headless check. Nothing counts them.
+const watched = new WeakSet<object>();
+function watchProtoculture(protoculture: Protoculture | null) {
+	if (!protoculture || watched.has(protoculture)) return;
+	watched.add(protoculture);
+	protoculture.on('collected', (e) => {
+		shieldSound.chime();
+		document.body.dataset['protoculture'] = e.id;
+		document.dispatchEvent(new CustomEvent('robotech:collected', { detail: e }));
+	});
+}
+watchProtoculture(city?.foot?.protoculture ?? null);
 /**
  * The rules inside Macross City, however the fighter got there (#215): the
  * city's collision, its ground under the gear, gravity, and the ceiling it
@@ -381,6 +396,7 @@ const arrivalFlow = createArrivalFlow({
 	}),
 	enter(built, from) {
 		arrivalCity = built.city;
+		watchProtoculture(built.city.city.foot?.protoculture ?? null);
 		game.showSpace(false);
 		built.city.show(true);
 		// The first arrival swaps the hero for its guardian variant, under the black.
@@ -511,6 +527,8 @@ function reset() {
 	missileView.reset();
 	footStage?.frame(null, 0);
 	input.setFoot(false);
+	// Protoculture (#361): a new run, they are all back.
+	(arrivalCity?.city ?? city)?.foot?.protoculture?.reset();
 	contact = false;
 	discardDelta = true;
 }

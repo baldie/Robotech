@@ -2,16 +2,19 @@
 // building they are at (built when they come within reach of one of its
 // street doors, or step onto its lot, and let go when they leave), the
 // nearest street door cut open in the facade, and a near clip at human scale.
+import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../../core/camera/chase';
 import type { Box } from '../../core/collision/proxy';
 import type { StreetDoor } from '../../core/city/interior';
 import { doorLeaves, footCamera, type FootView } from '../../core/onfoot/camera';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
+import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { FootWorld } from '../../core/onfoot/world';
 import type { CityView } from './index';
 import { createInteriorView, type InteriorMeshes } from './interiorView';
 import type { CityLook } from './looks';
+import { createPickupView, type PickupView } from './pickupView';
 import { createPilotView, type PilotView } from './pilotView';
 
 /** Within this (m, on plan) of a street door, its building's inside is drawn and the door cut open. */
@@ -35,9 +38,14 @@ export function createFootStage(
 	world: FootWorld,
 	city: CityView,
 	look: CityLook,
-	tuning: PilotTuning
+	tuning: PilotTuning,
+	protoculture: Protoculture | null = null
 ): FootStage {
 	let pilotView: PilotView | null = null;
+	let pickupView: PickupView | null = null;
+	const right = new Vector3();
+	const up = new Vector3();
+	const eye = new Vector3();
 	let inside: { id: number; meshes: InteriorMeshes } | null = null;
 	let camera: FootView | null = null;
 	let near: number | null = null;
@@ -70,6 +78,7 @@ export function createFootStage(
 
 	function putAway() {
 		pilotView?.show(null);
+		pickupView?.frame([], 0, eye, right, up);
 		show(-1);
 		city.door?.(null);
 		camera = null;
@@ -105,12 +114,24 @@ export function createFootStage(
 			for (const id of world.at(x, z, 4)) leaves.push(...doorLeaves(world.interior(id).doors));
 			const boxes = [...world.near(x, z, 4, y - 2, y + 5), ...leaves];
 			camera = footCamera(pilot, camera, dtMs, tuning, boxes);
+			if (protoculture && cam) {
+				// Protoculture (#361): picked up within reach; the building's own are drawn.
+				pickupView ??= createPickupView(scene, look);
+				for (const p of protoculture.step(x, y, z)) pickupView.burst(p.x, p.y, p.z);
+				const view = cam.getViewMatrix().m;
+				right.set(view[0]!, view[4]!, view[8]!);
+				up.set(view[1]!, view[5]!, view[9]!);
+				eye.copyFrom(cam.globalPosition);
+				pickupView.frame(building >= 0 ? protoculture.left(building) : [], dtMs, eye, right, up);
+			}
 			return camera;
 		},
 		dispose() {
 			putAway();
 			pilotView?.dispose();
 			pilotView = null;
+			pickupView?.dispose();
+			pickupView = null;
 		}
 	};
 }

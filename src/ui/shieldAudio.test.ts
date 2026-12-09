@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { shieldHitGain, WARNING } from '../core/audio/shield';
+import { CHIME, shieldHitGain, WARNING } from '../core/audio/shield';
 import { chainSfx, createShieldAudio, type ShieldAudioDeps, type ShieldProbe } from './shieldAudio';
 
 class FakeParam {
@@ -10,6 +10,12 @@ class FakeParam {
 		this.target = target;
 	}
 	setValueAtTime(value: number, when: number) {
+		this.events.push([value, when]);
+	}
+	linearRampToValueAtTime(value: number, when: number) {
+		this.events.push([value, when]);
+	}
+	exponentialRampToValueAtTime(value: number, when: number) {
 		this.events.push([value, when]);
 	}
 }
@@ -146,6 +152,34 @@ describe('the shield-down warning (#227)', () => {
 		audio.setMuted(true);
 		audio.warn();
 		expect(ctx().oscillators).toHaveLength(0);
+	});
+});
+
+describe('the protoculture chime (#361)', () => {
+	it('makes nothing before the launch press, and nothing while muted', () => {
+		const { audio, made } = setup();
+		audio.chime();
+		expect(made).toHaveLength(0);
+		audio.resume();
+		audio.setMuted(true);
+		audio.chime();
+		expect(made[0]!.oscillators).toHaveLength(0);
+	});
+
+	it('rings two soft sine notes through the master, synthesised: no file', () => {
+		const { audio, ctx, loaded } = setup();
+		audio.resume();
+		const before = loaded.length;
+		audio.chime();
+		expect(loaded).toHaveLength(before);
+		const tones = ctx().oscillators;
+		expect(tones.map((t) => t.frequency.value)).toEqual([...CHIME.notes]);
+		expect(tones.every((t) => t.type === 'sine' && t.stopped! < 1)).toBe(true);
+		const voice = tones[0]!.connected[0] as FakeGain;
+		expect(voice.connected).toContain(ctx().gains[0]!);
+		expect(Math.max(...voice.gain.events.map(([v]) => v))).toBeCloseTo(CHIME.gain);
+		tones[0]!.onended!();
+		expect(tones[0]!.disconnected && voice.disconnected).toBe(true);
 	});
 });
 

@@ -123,6 +123,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Macross City’s towers, trees and your Veritech cast flat cel shadows, and everything sits on the ground',
 		issue: 334
+	}),
+	// `?protoculture=on` (core/city/pick pickProtoculture, core/city/protoculture, render/city/pickupView).
+	toggle({
+		param: 'protoculture',
+		on: 'on',
+		label: 'Protoculture',
+		about:
+			'Few and far between, protoculture crystals to pick up on the floors of Macross City’s buildings; needs On foot as well',
+		issue: 361
 	})
 ];
 
