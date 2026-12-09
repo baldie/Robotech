@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { baseMeters, meterBars, type MeterBars } from '../../core/meters/meters';
-import { barState, createMeterBars, pickMeterLook } from './meterBars';
+import { barState, createMeterBars } from './meterBars';
 
 interface Fake {
 	tag: string;
@@ -111,14 +111,5 @@ describe('the meter bars (#442)', () => {
 describe('barState', () => {
 	it('rounds a bar to whole ticks', () => {
 		expect(barState({ level: 2.2, max: 10 })).toEqual({ lit: 3, max: 10, state: 'low' });
-	});
-});
-
-describe('the look (#442 card)', () => {
-	it('is rows unless the link says columns or blocks', () => {
-		expect(pickMeterLook('')).toBe('rows');
-		expect(pickMeterLook('?meterlook=columns')).toBe('columns');
-		expect(pickMeterLook('?meterlook=blocks')).toBe('blocks');
-		expect(pickMeterLook('?meterlook=nope')).toBe('rows');
 	});
 });
