@@ -3,6 +3,8 @@ import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../
 import { box, type Box } from '../collision/proxy';
 import type { SpawnPose } from '../sdf1';
 import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
+import { deckCars, parkedCars } from './dressing';
+import { itemSize } from './kits';
 import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
 
 /**
@@ -13,8 +15,10 @@ import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
  * window wall, `highway` back along the elevated highway facing its curve,
  * `levels` down a street toward a road ramp and its terrace, `cut` down a cut
  * toward its road bridge, and `tram` along
- * the tram's street (#297, with the levels on), `roofs` (the default) over
- * the roofs.
+ * the tram's street (#297, with the levels on), `deck` low over the
+ * highway's road at Guardian height toward the cars left on it, `bridge`
+ * high down a cut toward its road bridge, at a fighter's height over the
+ * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs.
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
@@ -35,6 +39,31 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		const curve = hw.spans.filter((s) => Math.abs(Math.sin(2 * s.yaw)) > 0.2);
 		const mid = curve[Math.floor(curve.length / 2)] ?? hw.spans[0]!;
 		return { position: { x: mid.x - 200, y: hw.y + 30, z: hw.spans[0]!.z }, orientation };
+	}
+	if (at === 'deck' && hw) {
+		// Capture pose (#322): on a straight run, 60 m short of a car left on the road.
+		const yawQ = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+		for (const c of deckCars(layout)) {
+			if (c.y !== hw.y) continue;
+			const s = hw.spans.find(
+				(s) =>
+					Math.abs((c.x - s.x) * Math.sin(s.yaw) + (c.z - s.z) * Math.cos(s.yaw)) <= s.length / 2
+			);
+			if (!s) continue;
+			const x = c.x - Math.sin(s.yaw) * 60,
+				z = c.z - Math.cos(s.yaw) * 60;
+			const on = hw.spans.some(
+				(t) =>
+					Math.abs(t.yaw - s.yaw) < 1e-9 &&
+					Math.abs((x - t.x) * Math.sin(t.yaw) + (z - t.z) * Math.cos(t.yaw)) <= t.length / 2
+			);
+			// On the crown, between the lanes: clear of the cars either side.
+			const cx =
+				s.x + Math.sin(s.yaw) * ((x - s.x) * Math.sin(s.yaw) + (z - s.z) * Math.cos(s.yaw));
+			const cz =
+				s.z + Math.cos(s.yaw) * ((x - s.x) * Math.sin(s.yaw) + (z - s.z) * Math.cos(s.yaw));
+			if (on) return { position: { x: cx, y: hw.y + 9, z: cz }, orientation: yawQ(s.yaw) };
+		}
 	}
 	const lv = levelsOf(layout);
 	const ramp = lv.ramps.find((r) => r.kind === 'road');
@@ -60,6 +89,21 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			};
 		return { position: { x: cut.x0 - 70, y: 18, z: (cut.z0 + cut.z1) / 2 }, orientation };
 	}
+	if (at === 'bridge' && cut) {
+		// Capture pose (#322): high down the cut toward its bridge, turned a little off
+		// it so the fighter leaves the deck in view.
+		const y = cut.y + 32;
+		const turn = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+		if (cut.axis === 'x')
+			return {
+				position: { x: (cut.x0 + cut.x1) / 2, y, z: cut.z0 - 150 },
+				orientation: turn(0.2)
+			};
+		return {
+			position: { x: cut.x0 - 150, y, z: (cut.z0 + cut.z1) / 2 },
+			orientation: turn(Math.PI / 2 + 0.2)
+		};
+	}
 	if (at === 'tram' && lv.tram) {
 		// Capture pose (#297): back along the tram's street, above the beam, the first station ahead.
 		const s = lv.tram.stations[0]!;
@@ -83,7 +127,9 @@ const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: nu
  * its bounding box), the walkways, the highway and the signal gantries (#243),
  * the pilasters down the long walls, and last the hold's six slabs (street,
  * ceiling at the girders' underside, the walls; the window end's stands at the
- * frame's face). Props, awnings and signs are too small to graze.
+ * frame's face). The abandoned cars, street and deck alike (#322), are boxes
+ * too, so a Guardian or Battloid walks into one rather than through it; the
+ * rest of the props, awnings and signs are too small to graze.
  */
 export function cityProxies(layout: CityLayout): Box[] {
 	const out: Box[] = [];
@@ -91,6 +137,7 @@ export function cityProxies(layout: CityLayout): Box[] {
 		for (const p of b.parts) out.push(span(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1));
 	for (const b of layout.bridges) out.push(span(b.x0, b.x1, b.y - 1, b.y + 1.5, b.z0, b.z1));
 	out.push(...highwayBoxes(layout), ...gantryBoxes(layout), ...levelBoxes(layout));
+	out.push(...carBoxes(layout));
 	const { z0, z1, ceiling } = CITY;
 	for (const x of pilasters()) {
 		out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z0, z0 + PILASTER.depth));
@@ -147,6 +194,24 @@ function highwayBoxes(layout: CityLayout): Box[] {
 	for (const p of hw.pylons)
 		out.push(span(p.x - PYLON, p.x + PYLON, 0, y0, p.z - PYLON, p.z + PYLON));
 	return out;
+}
+
+/**
+ * Every abandoned car (dressing.ts parkedCars): its baked footprint and
+ * height, turned to its heading, standing on its street or deck. One box a
+ * car, in parkedCars' order, so a car knocked over later (#224) takes its box
+ * with it. A fighter flying the street at 16 m clears them all; below about
+ * 10 m it grazes them like any kerb.
+ */
+export function carBoxes(layout: CityLayout): Box[] {
+	return parkedCars(layout).map((c) => {
+		const [w, h, d] = itemSize(c.item);
+		return box(
+			{ x: c.x, y: c.y + h / 2, z: c.z },
+			{ x: w / 2, y: h / 2, z: d / 2 },
+			{ x: 0, y: Math.sin(c.yaw / 2), z: 0, w: Math.cos(c.yaw / 2) }
+		);
+	});
 }
 
 /** Each signal gantry's beam, and its posts from the street up to it. */
