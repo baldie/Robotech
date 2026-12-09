@@ -180,15 +180,26 @@ export class Geo {
 	/**
 	 * A flat quad, corners anticlockwise seen from the side it faces. (u, v)
 	 * run along a->b and a->d, in metres; `w`, `h` are the face's size for the ink.
+	 * `size` overrides that size: a piece of a larger surface passes the
+	 * surface's size and its own place in it as `uvs`, so the ink rings the
+	 * surface and not every piece of it (#408).
 	 */
-	quad(a: V3, b: V3, c: V3, d: V3, style: FaceStyle, uvs?: readonly [number, number][]) {
+	quad(
+		a: V3,
+		b: V3,
+		c: V3,
+		d: V3,
+		style: FaceStyle,
+		uvs?: readonly [number, number][],
+		size?: readonly [number, number]
+	) {
 		const wa = this.toWorld(a),
 			wb = this.toWorld(b),
 			wc = this.toWorld(c),
 			wd = this.toWorld(d);
 		const n = norm(crossV(sub(wd, wa), sub(wb, wa)));
-		const w = Math.hypot(...sub(wb, wa));
-		const h = Math.hypot(...sub(wd, wa));
+		const w = size?.[0] ?? Math.hypot(...sub(wb, wa));
+		const h = size?.[1] ?? Math.hypot(...sub(wd, wa));
 		const base = Math.min(wa[1], wb[1]);
 		const corner = uvs ?? [
 			[0, 0],
