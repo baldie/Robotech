@@ -41,6 +41,8 @@ import {
 	shieldFraction,
 	strikeShield,
 	touchShield,
+	raiseShield,
+	restoreShield,
 	type ShieldHit,
 	type ShieldState,
 	type ShieldTuning
@@ -92,6 +94,7 @@ import type { IntruderAi } from './mission/tactics';
 import type { Path } from './mission/path';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
+import { noises, type Noise } from './guide/alert';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import { createHealth, DAMAGE, hitMany, type Health, type HitEvent } from './combat/damage';
@@ -105,8 +108,11 @@ import {
 import {
 	baseMeters,
 	burnFuel,
+	fillBar,
 	fuelEmpty,
 	gunCharged,
+	PROTOCULTURE_TICKS,
+	raiseBars,
 	salvoLoaded,
 	spendRounds,
 	spendSalvo,
@@ -114,6 +120,7 @@ import {
 	type Meters,
 	type MeterTuning
 } from './meters/meters';
+import { reaches, SUPPLIES, supplyWanted, type Supply, type SupplyTuning } from './meters/supplies';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
 import type { FootIntent, FootSurroundings, Pilot, PilotTuning } from './onfoot';
@@ -126,7 +133,19 @@ import {
 	type DeathState,
 	type DeathTuning
 } from './death/death';
-import { clamp, rotateVector, type Vec3 } from './math';
+import {
+	createWaves,
+	engaged,
+	firstTier,
+	NO_EVENTS,
+	stepDrop,
+	stepWaves,
+	victorious,
+	type WaveEvents,
+	type Waves,
+	type WaveTuning
+} from './waves/waves';
+import { clamp, dot, length, rotateVector, sub, type Vec3 } from './math';
 
 export interface RunRules {
 	readonly fly: FlightModel;
@@ -229,6 +248,22 @@ export interface RunRules {
 	 * no fuel, endless missiles, a gun that never runs dry.
 	 */
 	readonly meters?: MeterTuning | null;
+	/**
+	 * The waves (#447, Options > Experimental > Waves; the city, with the
+	 * intruder leading the arrival): three waves, the next through the ceiling
+	 * breach, a boss on the third, victory after it (core/waves). Absent or
+	 * null: the one intruder, as before.
+	 */
+	readonly waves?: WaveTuning | null;
+	/**
+	 * The supplies lying about the city (#443), with the meters only: `place`
+	 * lays out a run's, new spots each time it is called (core/meters/supplies).
+	 * Absent or null: none.
+	 */
+	readonly supplies?: {
+		readonly place: () => readonly Supply[];
+		readonly tuning?: SupplyTuning;
+	} | null;
 }
 
 export interface Run {
@@ -290,12 +325,24 @@ export interface Run {
 	/** The pilot a step back, to draw them between steps. */
 	readonly footBefore: Pilot | null;
 	/**
+	 * What the player made heard on the last step (#449, guide/alert), for the
+	 * city intruder's ears; absent unless its rules hear.
+	 */
+	readonly noise?: readonly Noise[];
+	/**
 	 * Hull hits and MIA (#441, core/death). Once `death.mia` is set the run
 	 * is frozen on the killing blow: only its clock moves, for the MIA screen.
 	 */
 	readonly death: DeathState;
 	/** Fuel, salvos and the gun pod's charge (#442); null with the meters off. */
 	readonly meters: Meters | null;
+	/**
+	 * The waves (#447): which is on, the quiet between, and the wave's foes
+	 * beyond `lead`. Null with them off, or in a run without the city's intruder.
+	 */
+	readonly waves: Waves | null;
+	/** The supplies still lying about the city this run (#443); null without them. */
+	readonly supplies: readonly Supply[] | null;
 }
 
 /**
@@ -342,7 +389,12 @@ export interface RunStep {
 	 * The gun pod this step (#220): the rounds it fired, for the tracers, and
 	 * what the rounds that landed on the intruder did (core/combat/damage).
 	 */
-	readonly gun?: { readonly shots: readonly Shot[]; readonly events: readonly HitEvent[] };
+	readonly gun?: {
+		readonly shots: readonly Shot[];
+		readonly events: readonly HitEvent[];
+		/** Where the foe the rounds brought down was (#447: which one, in a wave). */
+		readonly killedAt?: Vec3;
+	};
 	/**
 	 * The missiles this step (#221): how many left their rails, whether a
 	 * salvo started, where each that burst did, and what those on the
@@ -353,12 +405,18 @@ export interface RunStep {
 		readonly salvo: boolean;
 		readonly bursts: readonly Burst[];
 		readonly events: readonly HitEvent[];
+		/** Where the foe they brought down was (#447). */
+		readonly killedAt?: Vec3;
 	};
 	/**
 	 * The city intruder's fire this step (#411): its rounds and shells, for the
 	 * tracers and the street hit, and the shells that burst.
 	 */
 	readonly intruderFire?: { readonly shots: readonly RoamShot[]; readonly blasts: readonly Vec3[] };
+	/** The city intruder went up an alert state this step (#449): heard you, or spotted you. */
+	readonly alerted?: 'heard' | 'spotted';
+	/** The supplies picked up this step (#443), each already in its bar. */
+	readonly supplied?: readonly Supply[];
 	/** On foot this step (#222): got out, got back in, a footfall. */
 	readonly foot?: {
 		readonly exited: boolean;
@@ -369,6 +427,8 @@ export interface RunStep {
 	};
 	/** Death this step (#441): a hit landed on the bare hull, and whether it was the killing blow. */
 	readonly death?: { readonly hull: boolean; readonly mia: boolean };
+	/** The waves this step (#447): the rumble, the breach, a wave cleared, the win. */
+	readonly waves?: WaveEvents;
 }
 
 /**
@@ -401,6 +461,8 @@ export function createRun(
 			speed: (minSpeed + maxSpeed) / 2
 		};
 	const mission = createMission(rules.missionStart);
+	// The waves (#447) need the city's intruder: it is the first wave.
+	const waving = !!rules.waves && !!arriving && !!rules.lead && !!rules.arrival;
 	const gear = rules.gear
 		? createGear(
 				craft.speed,
@@ -426,7 +488,13 @@ export function createRun(
 		shield: createShield(),
 		clock: 0,
 		mode: rules.guardian ? createMode() : null,
-		lead: arriving && rules.lead ? createLead(rules.lead, arriving.arrival) : null,
+		lead:
+			arriving && rules.lead
+				? openingLead(
+						createLead(rules.lead, arriving.arrival, waving ? firstTier(rules.waves!) : undefined),
+						waving ? rules.waves! : null
+					)
+				: null,
 		gun: rules.guardian?.aim ? createGun() : null,
 		missiles: rules.missiles ? createMissiles() : null,
 		intruderHealth: createHealth(LEAD_TIER),
@@ -434,8 +502,24 @@ export function createRun(
 		footBefore: null,
 		death: createDeath(),
 		// Every run starts at the base bars (#442), a retry too (#441).
-		meters: rules.meters ? baseMeters(rules.meters) : null
+		meters: rules.meters ? baseMeters(rules.meters) : null,
+		// Every run starts at the first wave, a retry too.
+		waves: waving ? createWaves(rules.waves!) : null,
+		// Supplies move every run (#443): laid out afresh, a retry too.
+		supplies: rules.meters && rules.supplies ? laidOut(rules) : null
 	};
+}
+
+/** This run's supplies: none for a shield there is not (`?shield=off`). */
+function laidOut(rules: RunRules): readonly Supply[] {
+	const all = rules.supplies!.place();
+	return rules.shield ? all : all.filter((s) => s.kind !== 'shield');
+}
+
+/** A run opening past the first wave (#447, `?wave=`, capture and debug): its intruder already down. */
+function openingLead(lead: Lead, waves: WaveTuning | null): Lead {
+	if (!waves?.start) return lead;
+	return { ...lead, health: { ...lead.health, left: 0 } };
 }
 
 /** The hull the run collides with in this phase: the gear measures height over it. */
@@ -472,12 +556,150 @@ const flying = (mission: MissionState) => mission.phase !== 'ended';
 const breachOpen = (mission: MissionState) => mission.phase === 'entry' || mission.opened;
 
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
-	if (run.death.mia) return { run: frozen(run, input), contact: null, hit: null };
+	// MIA (#441), or the victory stamp down (#447): the world holds still.
+	if (run.death.mia || victorious(run.waves, rules.waves))
+		return { run: frozen(run, input), contact: null, hit: null };
 	const sight = input.aim?.() ?? null;
 	const body = stepBody(run, input, rules, sight);
-	const step = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
-	return reckon(launch(fire(step, input, rules, sight), input, rules), rules);
+	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
+	const step = stepEscorts(led, rules);
+	const done = advanceWaves(
+		scavenge(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
+		rules
+	);
+	return rules.roam?.alert ? { ...done, run: { ...done.run, noise: racket(done, rules) } } : done;
 }
+
+/** What the player made heard this step (#449): the pilot, or the machine and its weapons. */
+function racket(step: RunStep, rules: RunRules): Noise[] {
+	const { run } = step;
+	const legs = !!run.mode && run.mode.progress >= 1;
+	return noises(
+		{
+			position: run.foot ? run.foot.position : run.craft.position,
+			afoot: !!run.foot,
+			legs,
+			boost: run.boost,
+			stride: !!step.guardian?.footfall,
+			landed: step.guardian?.landed ?? null,
+			footLanded: step.foot?.landed ?? null,
+			rounds: step.gun?.shots.filter((s) => s.lands !== 'none').map((s) => s.to) ?? [],
+			launched: step.missiles?.launched ?? 0,
+			bursts: step.missiles?.bursts.map((b) => b.at) ?? []
+		},
+		rules.roam!.alert!
+	);
+}
+
+/**
+ * The wave's other foes (#447), after the player has moved: each breaking in
+ * through the ceiling, or loose in the city as the lead is, its fire added
+ * to the lead's.
+ */
+function stepEscorts(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	if (!run.waves?.escorts.length || !rules.waves) return step;
+	const quarry = quarryOf(run);
+	const shots: RoamShot[] = [...(step.intruderFire?.shots ?? [])];
+	const blasts: Vec3[] = [...(step.intruderFire?.blasts ?? [])];
+	const escorts = run.waves.escorts.map((foe, k) => {
+		const moved = stepFoe(foe, rules, quarry, run.waves!.index * 8 + k + 1);
+		shots.push(...moved.shots);
+		blasts.push(...moved.blasts);
+		return moved.lead;
+	});
+	return {
+		...step,
+		run: { ...run, waves: { ...run.waves, escorts } },
+		...(shots.length || blasts.length ? { intruderFire: { shots, blasts } } : {})
+	};
+}
+
+/** One wave foe's step: its fall through the ceiling, then loose in the city (`salt` sets it apart). */
+function stepFoe(
+	foe: Lead,
+	rules: RunRules,
+	quarry: Quarry,
+	salt: number
+): { lead: Lead; shots: readonly RoamShot[]; blasts: readonly Vec3[] } {
+	if (foe.drop) {
+		const lead = stepDrop(foe, STEP_MS, rules.waves!);
+		// Levelled out under the hole: it takes to the streets.
+		const loose = !lead.drop && rules.roam ? startRoam(lead, rules.roam, salt) : lead;
+		return { lead: loose, shots: [], blasts: [] };
+	}
+	if (!foe.roam || !rules.roam || !leadAlive(foe))
+		return { lead: { ...foe, before: foe.position, moving: false }, shots: [], blasts: [] };
+	return stepRoam(foe, rules.roam, quarry, STEP_MS);
+}
+
+/** The waves (#447), last of all: a cleared wave, the quiet, the breach, the win. */
+function advanceWaves(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	if (!run.waves || !rules.waves || !rules.arrival || run.death.mia) return step;
+	const out = stepWaves(run.waves, run.lead, rules.arrival, STEP_MS, rules.waves);
+	return {
+		...step,
+		run: { ...run, waves: out.waves, lead: out.lead },
+		...(out.events === NO_EVENTS ? {} : { waves: out.events })
+	};
+}
+
+/**
+ * The foes the player can aim at (#447): the lead, then the wave's escorts.
+ * Without waves, just the lead. Down ones, and those still above the ceiling, are null.
+ */
+function foesOf(run: Run): readonly (Lead | null)[] {
+	return [run.lead, ...(run.waves?.escorts ?? [])].map((foe) => (engaged(foe) ? foe : null));
+}
+
+/**
+ * Which foe a weapon pointed from `origin` along `direction` is on: the one
+ * nearest its line, by angle. An index into foesOf, or null for none.
+ */
+function pickFoe(run: Run, origin: Vec3, direction: Vec3): number | null {
+	let best: number | null = null;
+	let bestCos = -Infinity;
+	foesOf(run).forEach((foe, i) => {
+		if (!foe) return;
+		const to = sub(foe.position, origin);
+		const d = length(to);
+		const cos = d > 1e-6 ? dot(to, direction) / d : 1;
+		if (cos > bestCos) {
+			bestCos = cos;
+			best = i;
+		}
+	});
+	return best;
+}
+
+/** `hits` of `damage` on foe `i` (foesOf): the run after, what they did, and where it was. */
+function hitFoe(
+	run: Run,
+	i: number,
+	hits: number,
+	damage: number
+): { run: Run; events: readonly HitEvent[]; at: Vec3 } {
+	if (i === 0) {
+		const shot = shootLead(run.lead!, hits, damage);
+		return {
+			run: shot.lead === run.lead ? run : { ...run, lead: shot.lead },
+			events: shot.events,
+			at: shot.lead.position
+		};
+	}
+	const waves = run.waves!;
+	const foe = waves.escorts[i - 1]!;
+	const shot = shootLead(foe, hits, damage);
+	const escorts = waves.escorts.map((e, k) => (k === i - 1 ? shot.lead : e));
+	return {
+		run: shot.lead === foe ? run : { ...run, waves: { ...waves, escorts } },
+		events: shot.events,
+		at: foe.position
+	};
+}
+
+const forwardOf = (craft: FlightState) => rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
 
 /**
  * MIA (#441): the run holds on the killing blow. Every press is read and
@@ -501,6 +723,12 @@ function frozen(run: Run, input: RunInput): Run {
 		missionBefore: run.mission,
 		footBefore: run.foot,
 		lead,
+		// The victory stamp's clock (#447) runs on under it, as the MIA screen's does.
+		waves: heldWaves(
+			run.waves?.phase === 'won'
+				? { ...run.waves, phaseMs: run.waves.phaseMs + STEP_MS }
+				: run.waves
+		),
 		roll: 0,
 		yaw: 0,
 		boost: false,
@@ -560,6 +788,61 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 }
 
 /**
+ * The supplies (#443), after everything has moved: the pilot on foot, or
+ * the machine on its legs, takes one within reach whose bar is short of
+ * full. It fills that bar, never past its max, and is gone for the run.
+ * Never from the fighter, and never once the run has ended.
+ */
+function scavenge(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	if (
+		!run.supplies?.length ||
+		!run.meters ||
+		!rules.supplies ||
+		!flying(run.mission) ||
+		run.death.mia
+	)
+		return step;
+	const afoot = !!run.foot;
+	if (!afoot && !grounded(run.mode)) return step;
+	const at = run.foot?.position ?? run.craft.position;
+	const tuning = rules.supplies.tuning ?? SUPPLIES;
+	let { meters, shield } = run;
+	let taken: Supply[] | null = null;
+	for (const s of run.supplies) {
+		if (!reaches(s, at, afoot, tuning)) continue;
+		const charge = rules.shield ? shieldFraction(shield, run.clock, rules.shield) : 1;
+		if (!supplyWanted(s.kind, meters, charge)) continue;
+		const fill = tuning.fill[s.kind];
+		if (s.kind === 'fuel') meters = { ...meters, fuel: fillBar(meters.fuel, fill) };
+		else if (s.kind === 'missiles')
+			meters = { ...meters, missiles: fillBar(meters.missiles, fill) };
+		else if (rules.shield) shield = restoreShield(shield, fill, run.clock, rules.shield);
+		(taken ??= []).push(s);
+	}
+	if (!taken) return step;
+	const supplies = run.supplies.filter((s) => !taken.includes(s));
+	return { ...step, run: { ...run, meters, shield, supplies }, supplied: taken };
+}
+
+/**
+ * A protoculture pickup (#444): one tick more on every bar for the rest of
+ * the run (fuel, missiles, the gun pod and the shield), the new tick filled.
+ * Lost with the run: the next starts at the base bars (createRun). Nothing
+ * without the meters (Options > Experimental > Run meters).
+ */
+export function collectProtoculture(run: Run, rules: RunRules): Run {
+	if (!run.meters) return run;
+	return {
+		...run,
+		meters: raiseBars(run.meters, PROTOCULTURE_TICKS),
+		shield: rules.shield
+			? raiseShield(run.shield, PROTOCULTURE_TICKS, run.clock, rules.shield)
+			: run.shield
+	};
+}
+
+/**
  * Its lead-in is over (#411): the arrival down, and either its route run out
  * or the player no longer following it in Fighter (Guardian or Battloid, or
  * out on foot). From then on it roams the city.
@@ -574,12 +857,20 @@ export function leadInOver(run: Run, path: Path): boolean {
 
 /** The player as the city intruder reads them: the pilot on foot, else the machine. */
 export function quarryOf(run: Run): Quarry {
-	if (run.foot) return { position: run.foot.position, afoot: true, forward: null };
+	const noise = run.noise ? { noise: run.noise } : {};
+	if (run.foot) return { position: run.foot.position, afoot: true, forward: null, ...noise };
 	return {
 		position: run.craft.position,
 		afoot: false,
-		forward: rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 })
+		forward: rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }),
+		...noise
 	};
+}
+
+/** The wave's foes held where they are (#447): drawn still, between steps. */
+function heldWaves(waves: Waves | null): Waves | null {
+	if (!waves?.escorts.length) return waves;
+	return { ...waves, escorts: waves.escorts.map((e) => ({ ...e, before: e.position })) };
 }
 
 /** The city's intruder, after the player has moved: on its route, or loose (#411). */
@@ -587,6 +878,16 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	const run = body.run;
 	const lead = run.lead!;
 	const roam = rules.roam;
+	// A wave's lead (#447) breaking in through the ceiling, or loose: never on the route again.
+	if (rules.waves && (lead.drop || (run.waves && run.waves.index > 0))) {
+		const out = stepFoe(lead, rules, quarryOf(run), run.waves ? run.waves.index * 8 : 0);
+		const fired = out.shots.length || out.blasts.length;
+		return {
+			...body,
+			run: { ...run, lead: out.lead },
+			...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {})
+		};
+	}
 	if (!roam || !leadAlive(lead) || (!lead.roam && !leadInOver(run, path))) {
 		return {
 			...body,
@@ -598,7 +899,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	return {
 		...body,
 		run: { ...run, lead: out.lead },
-		...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {})
+		...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
+		...(out.raised ? { alerted: out.raised } : {})
 	};
 }
 
@@ -614,7 +916,9 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!run.missiles || !rules.missiles) return step;
 	const ready = missileReady(run);
-	const target = missileTarget(run);
+	// The foe off the nose (#447: a wave has several); without waves, the lead.
+	const foe = run.lead ? pickFoe(run, run.craft.position, forwardOf(run.craft)) : null;
+	const target = run.lead ? (foe === null ? null : foesOf(run)[foe]!.position) : missileTarget(run);
 	// Counted (#442): a press with no salvo left in the bay does nothing.
 	const loaded = !run.meters || salvoLoaded(run.meters);
 	const shot = stepMissiles(
@@ -625,11 +929,17 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 		{ boxes: rules.missiles.boxes, target },
 		STEP_MS
 	);
-	let { lead, intruderHealth } = run;
+	let hitRun = run;
+	let { intruderHealth } = run;
 	let events: readonly HitEvent[] = [];
+	let killedAt: Vec3 | null = null;
 	if (shot.hits) {
-		if (leadAlive(lead)) ({ lead, events } = shootLead(lead, shot.hits, DAMAGE.missile));
-		else
+		if (foe !== null) {
+			const struck = hitFoe(run, foe, shot.hits, DAMAGE.missile);
+			hitRun = struck.run;
+			events = struck.events;
+			if (events.includes('killed')) killedAt = struck.at;
+		} else if (!run.lead)
 			({ health: intruderHealth, events } = hitMany(intruderHealth, shot.hits, DAMAGE.missile, 1));
 	}
 	if (!shot.launched && !shot.bursts.length && !shot.salvo) return step;
@@ -637,10 +947,16 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	return {
 		...step,
 		run:
-			lead === run.lead && intruderHealth === run.intruderHealth && meters === run.meters
+			hitRun === run && intruderHealth === run.intruderHealth && meters === run.meters
 				? run
-				: { ...run, lead, intruderHealth, meters },
-		missiles: { launched: shot.launched, salvo: shot.salvo, bursts: shot.bursts, events }
+				: { ...hitRun, intruderHealth, meters },
+		missiles: {
+			launched: shot.launched,
+			salvo: shot.salvo,
+			bursts: shot.bursts,
+			events,
+			...(killedAt ? { killedAt } : {})
+		}
 	};
 }
 
@@ -681,7 +997,11 @@ export function contactMade(seen: boolean, run: Run): boolean {
  * and the chase (not once it is going in at the breach).
  */
 export function missileTarget(run: Run): Vec3 | null {
-	if (run.lead) return leadAlive(run.lead) ? run.lead.position : null;
+	if (run.lead) {
+		// A wave's foes (#447): the one off the nose.
+		const foe = pickFoe(run, run.craft.position, forwardOf(run.craft));
+		return foe === null ? null : foesOf(run)[foe]!.position;
+	}
 	const { phase, intruder } = run.mission;
 	if (!intruder?.visible || (phase !== 'contact' && phase !== 'chase')) return null;
 	return intruder.position;
@@ -701,18 +1021,29 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	// With the meters (#442) it fires while it has charge.
 	const charged = !run.meters || gunCharged(run.meters, rules.meters ?? undefined);
 	const ready = gunReady(run.mode) && flying(run.mission) && !run.foot && charged;
-	const target = leadAlive(run.lead) ? run.lead.position : null;
+	const line = ready ? aim(run.craft, run.mode!.stand, sight?.point ?? null) : null;
+	// The foe nearest the gun's line (#447: a wave has several); without waves, the lead.
+	const foe = run.lead
+		? pickFoe(run, line?.origin ?? run.craft.position, line?.direction ?? forwardOf(run.craft))
+		: null;
+	const target = foe === null ? null : foesOf(run)[foe]!.position;
 	const shot = stepGun(
 		run.gun,
 		trigger,
 		ready,
-		ready ? aim(run.craft, run.mode!.stand, sight?.point ?? null) : null,
+		line,
 		{ boxes: rules.guardian.ground, target },
 		STEP_MS
 	);
-	let lead = run.lead;
+	let hitRun = run;
 	let events: readonly HitEvent[] = [];
-	if (shot.hits && lead) ({ lead, events } = shootLead(lead, shot.hits));
+	let killedAt: Vec3 | null = null;
+	if (shot.hits && foe !== null) {
+		const struck = hitFoe(run, foe, shot.hits, DAMAGE.round);
+		hitRun = struck.run;
+		events = struck.events;
+		if (events.includes('killed')) killedAt = struck.at;
+	}
 	// The charge drains by the rounds that went, and refills once they stop.
 	let meters = run.meters;
 	if (meters && rules.meters) {
@@ -726,8 +1057,8 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	}
 	return {
 		...step,
-		run: { ...run, gun: shot.gun, lead, meters },
-		gun: { shots: shot.shots, events }
+		run: { ...hitRun, gun: shot.gun, meters },
+		gun: { shots: shot.shots, events, ...(killedAt ? { killedAt } : {}) }
 	};
 }
 
@@ -1101,5 +1432,13 @@ export function runThrust(run: Run, throttle: number, wake = 0): number {
 /** A pause (blur, hidden tab, the menu): let go of the stick and draw the craft where it stands. */
 export function suspendRun(run: Run): Run {
 	const lead = run.lead && { ...run.lead, before: run.lead.position };
-	return { ...run, craftBefore: run.craft, roll: 0, yaw: 0, lead, footBefore: run.foot };
+	return {
+		...run,
+		craftBefore: run.craft,
+		roll: 0,
+		yaw: 0,
+		lead,
+		footBefore: run.foot,
+		waves: heldWaves(run.waves)
+	};
 }

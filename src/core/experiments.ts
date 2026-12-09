@@ -106,17 +106,36 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Few and far between, protoculture crystals to pick up on the floors of Macross City’s buildings',
 		issue: 361
 	}),
-	// `?radar=sweep|panel` (ui/hud/radar pickRadarLook): the on-foot radar's look, for the #415 card.
-	choice({
-		param: 'radar',
-		label: 'Radar look',
+	// `?hear=on` (core/guide/alert, core/guide/roam): the city's Zentraedi hear and spot you.
+	toggle({
+		param: 'hear',
+		on: 'on',
+		label: 'Zentraedi hear you',
 		about:
-			'The protoculture radar on foot: a ring going out, a line going round, or a square panel',
-		issue: 415,
+			'The city intruder only knows what it hears or sees: a ? when it hears you, a ! and a sting when it spots you',
+		issue: 449
+	}),
+	// `?sting=stab|heart` (ui/sting pickSting): the spotted sting, for the #469 card.
+	choice({
+		param: 'sting',
+		label: 'Spotted sting',
+		about: 'With Zentraedi hear you on: the sound when one spots you',
+		issue: 469,
 		options: [
-			{ value: 'pulse', label: 'A: Pulse' },
-			{ value: 'sweep', label: 'B: Sweep' },
-			{ value: 'panel', label: 'C: Panel' }
+			{ value: 'drop', label: 'A: Drop' },
+			{ value: 'stab', label: 'B: Stab' },
+			{ value: 'heart', label: 'C: Heartbeat' }
+		]
+	}),
+	// `?alertmark=plain` (ui/hud/alertMark pickAlertLook): the ? and ! look, for the #469 card.
+	choice({
+		param: 'alertmark',
+		label: 'Alert marks',
+		about: 'With Zentraedi hear you on: the ? and ! over the intruder, on a tag or bare',
+		issue: 469,
+		options: [
+			{ value: 'badge', label: 'A: Tag' },
+			{ value: 'plain', label: 'B: Plain' }
 		]
 	}),
 	// `?death=on` (core/death/death pickDeath, ui/hud/mia): hull hits, MIA and the retry, in the city.
@@ -128,6 +147,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Shields down, a few hits destroy the Veritech; on foot one hit is enough. MIA, then straight back in through the breach',
 		issue: 441
 	}),
+	// `?waves=on` (core/waves, core/run, ui/hud/waveHud): the roguelike loop's waves.
+	toggle({
+		param: 'waves',
+		on: 'on',
+		label: 'Waves',
+		about:
+			'Three waves through the ceiling breach, a quiet spell between, a boss on the third; beat it and the run is won',
+		issue: 447
+	}),
 	// `?meters=on` (core/meters, core/run, ui/hud/meterBars): the roguelike loop's meters.
 	toggle({
 		param: 'meters',
@@ -136,18 +164,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Fuel that burns only in Fighter, counted missiles and a gun pod that recharges, as tick bars in the city',
 		issue: 442
-	}),
-	// `?meterlook=columns|blocks` (ui/hud/meterBars pickMeterLook): the bars' look, card #461.
-	choice({
-		param: 'meterlook',
-		label: 'Meter look',
-		about: 'With Run meters on: labelled rows of ticks, upright columns, or LED blocks',
-		issue: 461,
-		options: [
-			{ value: 'rows', label: 'A: Rows' },
-			{ value: 'columns', label: 'B: Columns' },
-			{ value: 'blocks', label: 'C: Blocks' }
-		]
 	}),
 	// `?caralarm=whoop|twotone|horn` (core/audio/carAlarm pickCarAlarm, ui/carAlarmAudio):
 	// a dented car's alarm, and the #430 card's three placeholder sounds.
@@ -164,17 +180,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'horn', label: 'C: Horn' }
 		]
 	}),
-	// `?facades=classic` (core/city/pick pickFacades, render/city/looks trim): card for #419.
-	choice({
-		param: 'facades',
-		label: 'Building facades',
+	// `?billboard=on` (core/city/pick pickBillboard, core/city/billboard, render/city/billboardView).
+	toggle({
+		param: 'billboard',
+		on: 'on',
+		label: 'Miss Macross billboard',
 		about:
-			'Macross City’s buildings: framed windows, glass tinted to its wall, panel lines and cornices, or as they were',
-		issue: 419,
-		options: [
-			{ value: 'macross', label: 'Framed and capped' },
-			{ value: 'classic', label: 'As before' }
-		]
+			'A billboard for the Miss Macross pageant on the boulevard, and its posters on the walls',
+		issue: 271
 	})
 ];
 

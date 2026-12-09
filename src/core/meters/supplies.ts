@@ -1,0 +1,91 @@
+/**
+ * Military supplies around Macross City (#443, the roguelike loop, PR #429's
+ * design note): what the quiet stretch between waves is for. Each refills one
+ * of the run's bars (./meters):
+ *
+ * - **Fuel**: an updated gas tank on a skid (David), a few ticks of fuel.
+ * - **Missiles**: a UN Spacy ammo crate at the roadside (David; "not in office
+ *   buildings" is Scout's call), a salvo or two.
+ * - **Shield**: a shield pack (David), the bubble's charge back.
+ *
+ * A supply refills its bar but never past the bar's max (`fillBar`, Scout's
+ * call); protoculture is what raises the max (#444). One whose bar is full is
+ * left lying (a guess, pacing): a top-up keeps for when you need it, and
+ * running low is what sends you looking. They move every run, the city does
+ * not (David): a new seed each run, the same layout.
+ *
+ * Picked up on foot, or by the machine on its legs (Guardian or Battloid),
+ * which burn no fuel: never from the fighter, so a refuel is a landing.
+ *
+ * Off unless Options > Experimental > Run meters: they fill the meters, and
+ * there is nothing for them to fill without. Where they lie is city/supplies
+ * (in the city's chunk); what they do is here. Engine-free; every number in
+ * SUPPLIES is a taste guess (pacing).
+ */
+import type { Vec3 } from '../math';
+import type { Bar, Meters } from './meters';
+
+export type SupplyKind = 'fuel' | 'missiles' | 'shield';
+
+export const SUPPLY_KINDS: readonly SupplyKind[] = ['fuel', 'missiles', 'shield'];
+
+export const SUPPLIES = {
+	/** How many of each lie about the city in a run. */
+	count: { fuel: 9, missiles: 7, shield: 6 } as Record<SupplyKind, number>,
+	/**
+	 * What one puts back: ticks of fuel (half the base bar), salvos, and full
+	 * hits' worth of shield (its whole capacity).
+	 */
+	fill: { fuel: 5, missiles: 2, shield: 5 } as Record<SupplyKind, number>,
+	/** No two closer than this on plan, of any kind (m): spread, never heaped. */
+	spacing: 110,
+	/** How far out from the kerb into the road they sit (m): the parking lane. */
+	kerb: 2.5,
+	/** And how far from a crossing street's edge (m): never in the junction. */
+	junction: 8,
+	/** Candidate spots this far apart along each kerb (m). */
+	step: 12,
+	/** The room one needs, clear of cars, posts and walls, from its middle (m). */
+	room: 2.2,
+	/** Within this on plan the pilot on foot picks one up (m)... */
+	footReach: 2,
+	/** ...and the machine on its legs, a Guardian's stride wider (m). */
+	machineReach: 7,
+	/** The highest over one the machine can be and still take it (m): its hips, not a fighter overhead. */
+	machineOver: 14
+};
+
+export type SupplyTuning = typeof SUPPLIES;
+
+export interface Supply {
+	/** Its place in the run's list: stable while the run lasts. */
+	readonly id: number;
+	readonly kind: SupplyKind;
+	/** Where it stands: y is the ground under it. */
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	/** Radians about +y: along the kerb. */
+	readonly yaw: number;
+}
+
+/** The body at `at` can take `supply`: the pilot on foot (`afoot`), else the machine on its legs. */
+export function reaches(
+	supply: Supply,
+	at: Vec3,
+	afoot: boolean,
+	t: SupplyTuning = SUPPLIES
+): boolean {
+	const over = at.y - supply.y;
+	if (over < -2 || over > (afoot ? 3 : t.machineOver)) return false;
+	return Math.hypot(at.x - supply.x, at.z - supply.z) <= (afoot ? t.footReach : t.machineReach);
+}
+
+const short = (bar: Bar) => bar.level < bar.max - 1e-6;
+
+/** The bar `kind` fills is short of full, so it would take one: `shield` is the shield's charge, 0-1. */
+export function supplyWanted(kind: SupplyKind, meters: Meters, shield: number): boolean {
+	if (kind === 'fuel') return short(meters.fuel);
+	if (kind === 'missiles') return short(meters.missiles);
+	return shield < 1 - 1e-6;
+}

@@ -364,6 +364,70 @@ nav button:focus-visible::before,
 		center / contain no-repeat;
 }
 
+/* The ? and ! over a Zentraedi (#449): symbols, not words (#187). Amber ? while
+   it searches, red-pink ! when it has you, both ink-outlined. Tag (A, the
+   guess, .badge): the glyph on an inked tag with a point. Plain (B): the glyph
+   alone. Pops in on twos. A taste:ui card. */
+#alert-mark {
+	font-family: var(--ui-font);
+	font-weight: 800;
+	font-size: 2.6rem;
+	line-height: 1;
+	color: var(--ui-amber);
+	-webkit-text-stroke: 0.14em var(--ui-ink);
+	paint-order: stroke fill;
+	text-shadow: 0 0.06em 0 var(--ui-ink);
+}
+#alert-mark[data-glyph='spotted'] {
+	color: #ff5a6e;
+	font-size: 3.1rem;
+}
+#alert-mark.badge {
+	-webkit-text-stroke: 0;
+	text-shadow: none;
+	color: var(--ui-ink);
+	background: var(--ui-amber);
+	min-width: 1.15em;
+	padding: 0.08em 0.12em 0.14em;
+	text-align: center;
+	border: 0.09em solid var(--ui-ink);
+	border-radius: 0.2em;
+	font-size: 2rem;
+	margin-top: -0.4em;
+}
+#alert-mark.badge::after {
+	content: '';
+	position: absolute;
+	left: 50%;
+	bottom: -0.42em;
+	width: 0.5em;
+	height: 0.5em;
+	background: inherit;
+	border: inherit;
+	border-top: 0;
+	border-left: 0;
+	transform: translateX(-50%) rotate(45deg);
+}
+#alert-mark.badge[data-glyph='spotted'] {
+	background: #ff5a6e;
+	font-size: 2.4rem;
+}
+#alert-mark.pop {
+	animation: alert-pop var(--ui-dur) var(--ui-steps);
+}
+@keyframes alert-pop {
+	from {
+		scale: 1.6;
+	}
+	to {
+		scale: 1;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	#alert-mark.pop {
+		animation: none;
+	}
+}
 /* The missiles' lock (#221): a diamond round the marker, ink-outlined, its
    centre open so the intruder shows through (David, 2026-12-09: the doubled
    solid diamond hid it at range). Amber and dashed while it builds; locked,
@@ -426,36 +490,63 @@ body.impact #scene {
 	-webkit-mask-image: radial-gradient(circle at 50% 55%, transparent 38%, #000 80%);
 	mask-image: radial-gradient(circle at 50% 55%, transparent 38%, #000 80%);
 }
-/* The MIA screen (#441), plain until its card is answered: the frozen scene
-   dims, then the stamp lands, ink-outlined amber in a stamped frame. */
+/* The MIA screen (#460, David's verdict B): over the slow blow, a vignette
+   closes in; at the freeze the frame drains to an inked sepia comic panel
+   (render/inkPanel.ts) and a black panel border with a paper rule frames it;
+   then MIA slams down as a worn red stencil rubber stamp, and a comic
+   caption box asks for the press. Nothing glows: it is print. */
 #mia {
-	background: rgb(0 0 0 / 0.55);
-	animation: ui-on 240ms steps(2, end) both;
+	--mia-red: #b8231b;
+	--mia-paper: #f3e6c4;
+	--mia-ink: #140e08;
+	--mia-border: clamp(8px, 2.4vmin, 22px);
+	background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgb(20 14 8 / 0.55) 100%);
+	animation: mia-close 1s ease-out both;
+}
+#mia .panel {
+	opacity: 0;
+	border: var(--mia-border) solid var(--mia-ink);
+	box-shadow: inset 0 0 0 calc(var(--mia-border) * 0.35) var(--mia-paper);
+	transition: opacity 180ms ease-out;
+}
+#mia.panel .panel {
+	opacity: 1;
 }
 #mia .stamp {
 	visibility: hidden;
-	padding: 0.05em 0.35em;
-	border: 0.09em solid currentColor;
-	color: var(--ui-amber);
-	font-size: clamp(4rem, 22vmin, 11rem);
-	font-weight: 800;
-	line-height: 1;
-	letter-spacing: 0.12em;
-	text-shadow:
-		0 0 1px var(--ui-ink),
-		2px 2px 0 var(--ui-ink);
-	transform: rotate(-8deg);
+	position: relative;
+	padding: 0.5em 0.9em;
+	color: var(--mia-red);
+	border: 0.4em solid currentColor;
+	outline: 0.16em solid currentColor;
+	outline-offset: 0.3em;
+	font-size: clamp(10px, 2.6vmin, 26px);
+	transform: rotate(-7deg);
+	mix-blend-mode: multiply;
+	opacity: 0.92;
+}
+#mia .stamp .letters {
+	display: block;
+	width: clamp(9rem, 46vmin, 28rem);
+	height: auto;
 }
 #mia.stamped .stamp {
 	visibility: visible;
+	animation: mia-stamp 190ms cubic-bezier(0.3, 0, 0.9, 0.4) both;
 }
 #mia .prompt {
 	min-height: 1.4em;
-	color: var(--ui-amber);
+	color: var(--mia-ink);
 	font-size: var(--ui-step-1);
-	font-weight: var(--ui-weight);
+	font-weight: 800;
 	text-transform: uppercase;
 	letter-spacing: 0.14em;
+}
+#mia .prompt:not(:empty) {
+	padding: 0.35em 0.8em;
+	background: var(--mia-paper);
+	border: 3px solid var(--mia-ink);
+	box-shadow: 4px 4px 0 var(--mia-ink);
 }
 #mia .prompt:not(:empty)::after {
 	content: '';
@@ -466,6 +557,22 @@ body.impact #scene {
 	vertical-align: -0.1em;
 	background: currentColor;
 	animation: ui-caret var(--ui-blink) steps(1, end) infinite;
+}
+@keyframes mia-close {
+	from {
+		opacity: 0;
+	}
+}
+/* Lifted high and slammed down: big and faint, then flat on the page. */
+@keyframes mia-stamp {
+	from {
+		opacity: 0;
+		transform: rotate(-11deg) scale(2.4);
+	}
+	80% {
+		opacity: 0.92;
+		transform: rotate(-7deg) scale(0.96);
+	}
 }
 #replay {
 	color: var(--ui-amber);
@@ -624,4 +731,77 @@ body.impact #scene {
 #ai-editor .ai-kind,
 #ai-editor .ai-notice {
 	color: var(--ui-phos-dim);
+}
+/* The waves (#447), plain until a card asks: ink-outlined amber diamonds.
+   Ahead hollow, on lit, cleared filled dim; the boss's the larger. */
+#waves .pip {
+	width: 0.7rem;
+	height: 0.7rem;
+	transform: rotate(45deg);
+	border: 2px solid var(--ui-amber);
+	box-shadow: 0 0 0 var(--ui-ink-width) var(--ui-ink);
+	opacity: 0.55;
+}
+#waves .pip.boss {
+	width: 1rem;
+	height: 1rem;
+}
+#waves .pip[data-state='on'] {
+	background: var(--ui-amber);
+	opacity: 1;
+}
+#waves .pip[data-state='cleared'] {
+	background: var(--ui-amber);
+	opacity: 0.4;
+}
+#waves .pip[data-state='coming'] {
+	opacity: 1;
+	animation: waves-blink 0.5s steps(1, end) infinite;
+}
+#waves .pip.flash {
+	animation: waves-flash 0.9s steps(3, end) 1;
+}
+@keyframes waves-blink {
+	50% {
+		opacity: 0.2;
+	}
+}
+@keyframes waves-flash {
+	0%,
+	66% {
+		opacity: 1;
+		background: #fff;
+	}
+}
+/* The victory stamp (#447), plain: the MIA stamp's, upright. */
+#victory {
+	background: rgb(0 0 0 / 0.45);
+	animation: ui-on 240ms steps(2, end) both;
+}
+#victory .stamp {
+	padding: 0.05em 0.35em;
+	border: 0.09em solid currentColor;
+	color: var(--ui-amber);
+	font-size: clamp(3rem, 15vmin, 8rem);
+	font-weight: 800;
+	line-height: 1;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	text-shadow:
+		0 0 1px var(--ui-ink),
+		2px 2px 0 var(--ui-ink);
+}
+#victory .prompt {
+	min-height: 1.4em;
+	color: var(--ui-amber);
+	font-size: var(--ui-step-1);
+	font-weight: var(--ui-weight);
+	text-transform: uppercase;
+	letter-spacing: 0.14em;
+}
+@media (prefers-reduced-motion: reduce) {
+	#waves .pip[data-state='coming'],
+	#waves .pip.flash {
+		animation: none;
+	}
 }

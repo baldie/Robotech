@@ -1,17 +1,21 @@
 import { keyOf, padOf } from '../../core/input/bindings';
 import type { InputDevice } from '../../core/input/intent';
+import { miaPhase } from '../../core/death/death';
 
 /**
- * The death screen (#441), the plain version: the frozen scene dims, the MIA
- * stamp lands, then the prompt to go again. Nothing new is shown: no bars, no
- * stats (David). Its finished look is a `taste:ui` card; the look is in
- * ../theme.css, the layout in src/style.css.
+ * The death screen (#441), as David chose it on #460 (B): the killing blow
+ * plays in slow motion, the frame freezes and drains to an inked sepia comic
+ * panel (render/inkPanel.ts) inside a black panel border, and MIA lands as a
+ * red stencil rubber stamp. Then a caption box asks for the press to go again.
+ * Nothing new is shown: no bars, no stats (David).
+ *
+ * The stencil letters are this game's own, drawn here as SVG so a phone
+ * without a stencil font shows them the same: square military block capitals,
+ * each cut by the bridges a stencil plate needs. The look is in ../theme.css,
+ * the layout in src/style.css.
  *
  * A tap or click on it retries, as R and the pad's A or Start do (main.ts).
  */
-
-/** When the stamp lands, ms after the killing blow. */
-export const STAMP_MS = 350;
 
 export function miaPrompt(device: InputDevice): string {
 	if (device === 'touch') return 'Tap to fly again';
@@ -20,16 +24,70 @@ export function miaPrompt(device: InputDevice): string {
 		: `Press ${keyOf('replay')} to fly again`;
 }
 
+/**
+ * M, I and A on a 100-high grid, 12 apart. M's V stands free of its stems,
+ * A's legs part at the apex and its bar floats between them.
+ */
+export const STENCIL_MIA = [
+	// M
+	'M0 0h20v100H0z',
+	'M22 0h15l3 22 3-22h15L48 84H32z',
+	'M60 0h20v100H60z',
+	// I
+	'M92 0h22v100H92z',
+	// A
+	'M126 100h19l19-100h-12z',
+	'M206 100h-19L168 0h12z',
+	'M155 62h22v12h-22z'
+] as const;
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** The stamp: the stencil letters, worn as a rubber stamp is (an SVG filter). */
+function stampSvg(id: string): SVGSVGElement {
+	const svg = document.createElementNS(SVG, 'svg');
+	svg.setAttribute('viewBox', '-6 -6 218 112');
+	svg.setAttribute('aria-hidden', 'true');
+	svg.setAttribute('class', 'letters');
+	const filter = document.createElementNS(SVG, 'filter');
+	filter.id = id;
+	filter.setAttribute('x', '-5%');
+	filter.setAttribute('y', '-5%');
+	filter.setAttribute('width', '110%');
+	filter.setAttribute('height', '110%');
+	// Speckles where the ink missed the paper: noise, thresholded, cut out.
+	filter.innerHTML =
+		'<feTurbulence type="fractalNoise" baseFrequency="0.3" numOctaves="2" seed="7" result="n"/>' +
+		'<feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -14 10" result="holes"/>' +
+		'<feComposite in="SourceGraphic" in2="holes" operator="in"/>';
+	const defs = document.createElementNS(SVG, 'defs');
+	defs.append(filter);
+	const glyphs = document.createElementNS(SVG, 'g');
+	glyphs.setAttribute('filter', `url(#${id})`);
+	glyphs.setAttribute('fill', 'currentColor');
+	for (const d of STENCIL_MIA) {
+		const path = document.createElementNS(SVG, 'path');
+		path.setAttribute('d', d);
+		glyphs.append(path);
+	}
+	svg.append(defs, glyphs);
+	return svg;
+}
+
 export function createMia(parent: HTMLElement, onRetry: () => void) {
 	const screen = document.createElement('div');
 	screen.id = 'mia';
+	const panel = document.createElement('div');
+	panel.className = 'panel';
 	const stamp = document.createElement('p');
 	stamp.className = 'stamp';
-	stamp.textContent = 'MIA';
+	stamp.setAttribute('role', 'img');
+	stamp.setAttribute('aria-label', 'MIA');
+	stamp.append(stampSvg('mia-worn'));
 	const prompt = document.createElement('p');
 	prompt.className = 'prompt';
 	prompt.setAttribute('role', 'status');
-	screen.append(stamp, prompt);
+	screen.append(panel, stamp, prompt);
 	parent.append(screen);
 	let state = '';
 	let ready = false;
@@ -43,16 +101,15 @@ export function createMia(parent: HTMLElement, onRetry: () => void) {
 		 */
 		update(ms: number | null, device: InputDevice, canRetry: boolean) {
 			ready = ms !== null && canRetry;
-			const next =
-				ms === null
-					? ''
-					: `${ms >= STAMP_MS ? 'stamped' : 'down'}|${ready ? miaPrompt(device) : ''}`;
+			const phase = miaPhase(ms);
+			const text = ready ? miaPrompt(device) : '';
+			const next = `${phase ?? ''}|${text}`;
 			if (next === state) return;
 			state = next;
-			screen.classList.toggle('on', ms !== null);
-			screen.classList.toggle('stamped', ms !== null && ms >= STAMP_MS);
-			document.body.classList.toggle('mia', ms !== null);
-			const text = ready ? miaPrompt(device) : '';
+			screen.classList.toggle('on', phase !== null);
+			screen.classList.toggle('panel', phase === 'panel' || phase === 'stamped');
+			screen.classList.toggle('stamped', phase === 'stamped');
+			document.body.classList.toggle('mia', phase !== null);
 			if (prompt.textContent !== text) prompt.textContent = text;
 		}
 	};

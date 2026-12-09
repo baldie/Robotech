@@ -217,8 +217,6 @@ uniform vec3 ink;
 uniform vec3 bands;
 // How many metres a pixel spans per metre of distance (the plated hold walls, #359).
 uniform float pixel;
-// The #419 facades: framed panes, glass tinted to its wall, panel seams. 0 the city before.
-uniform float trim;
 uniform vec3 glassTint;
 uniform vec3 curtainTint;
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
@@ -310,9 +308,7 @@ void main() {
 		// A few panes catch the light differently, per building.
 		vec2 cell = floor(vec2(uv.x / 3.2, y / 4.0));
 		glassColor *= 0.88 + 0.24 * hash(cell + vExtra.y * 91.0);
-		if (trim > 0.5) {
-			${FACADE_TRIM}
-		}
+		${FACADE_TRIM}
 	}
 	if (wall && shops && ${shopGate()}) {
 		// Shopfronts: wide panes, a coloured fascia above them.
@@ -321,13 +317,11 @@ void main() {
 		glassColor = vec3(0.42, 0.62, 0.66);
 		float fascia = pulse(y, 3.5, 4.3, 100.0, fy);
 		albedo = mix(albedo, albedo * vec3(0.62, 0.55, 0.6), fascia);
-		if (trim > 0.5) {
-			// #419: each shopfront in a warm wooden surround, as at the stills' corner shop.
-			float shopOuter = ${shopFrameExpression(FRAME)};
-			float shopRim = clamp(shopOuter - pane, 0.0, 1.0);
-			albedo = mix(albedo, vec3(0.55, 0.37, 0.27), shopRim);
-			plateInk = max(plateInk, clamp(shopOuter - ${shopFrameExpression(FRAME - FRAME_INK)}, 0.0, 1.0) * 0.85);
-		}
+		// #419: each shopfront in a warm wooden surround, as at the stills' corner shop.
+		float shopOuter = ${shopFrameExpression(FRAME)};
+		float shopRim = clamp(shopOuter - pane, 0.0, 1.0);
+		albedo = mix(albedo, vec3(0.55, 0.37, 0.27), shopRim);
+		plateInk = max(plateInk, clamp(shopOuter - ${shopFrameExpression(FRAME - FRAME_INK)}, 0.0, 1.0) * 0.85);
 	}
 	if (pattern > 17.5 && pattern < 18.5) {
 		glass = 1.0;

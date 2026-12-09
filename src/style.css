@@ -174,6 +174,16 @@ button {
 body.ended #lock {
 	visibility: hidden;
 }
+/* The ? and ! over a Zentraedi that heard or spotted you (#449, ui/hud/alertMark):
+   its own element, over its head, apart from the HUD. */
+#alert-mark {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -100%);
+}
+body.ended #alert-mark {
+	visibility: hidden;
+}
 #door-flash,
 #cut,
 #impact-frame {
@@ -223,7 +233,7 @@ body.ended #target {
 	position: absolute;
 	inset: 0;
 }
-/* The MIA screen (#441): over the frozen scene, under the menu; a tap on it retries. */
+/* The MIA screen (#441, #460): over the frozen scene, under the menu; a tap on it retries. */
 #mia {
 	position: fixed;
 	inset: 0;
@@ -244,6 +254,21 @@ body.ended #target {
 	margin: 0;
 	text-align: center;
 	max-width: calc(100% - 2rem);
+}
+/* A phone on its side: the stamp and its caption sit high, clear of the
+   instruments' panel and the thumb column below them (#460). */
+@media (max-height: 520px) {
+	#mia {
+		justify-content: flex-start;
+		padding-top: 11vh;
+		gap: var(--ui-space-3);
+	}
+}
+/* The comic panel's border (#460), round the whole screen; never takes a touch of its own. */
+#mia .panel {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
 }
 nav,
 #replay,
@@ -503,7 +528,7 @@ nav,
 
 /* The run's meters (#442): tick bars at the top of the instruments' panel,
    inside its width, so they keep clear of the thumb column on a phone. The
-   look is in ./ui/theme.css; `data-look` is the #442 card's A/B/C. */
+   look is in ./ui/theme.css. */
 #instruments > #meters {
 	display: flex;
 	flex-direction: column;
@@ -526,36 +551,52 @@ nav,
 	display: flex;
 	flex-wrap: wrap;
 	gap: 2px;
+	/* Protoculture lengthens the bars for the run (#444): past this they wrap
+	   to a second line, so the panel never grows across a landscape phone. */
+	max-width: 15rem;
 }
+/* Square LED blocks, as the speed readout's unlit segments (#461: C). */
 #meters .tick {
 	display: block;
-	width: 0.32rem;
-	height: 0.75rem;
-}
-/* B: upright columns, side by side, filling from the bottom. */
-#instruments > #meters[data-look='columns'] {
-	flex-direction: row;
-	align-items: flex-end;
-	gap: 0.7rem;
-}
-#meters[data-look='columns'] .meter {
-	flex-direction: column-reverse;
-	align-items: center;
-	gap: 0.25rem;
-}
-#meters[data-look='columns'] .label {
-	min-width: 0;
-}
-#meters[data-look='columns'] .ticks {
-	flex-direction: column-reverse;
-	flex-wrap: nowrap;
-}
-#meters[data-look='columns'] .tick {
-	width: 1rem;
-	height: 0.28rem;
-}
-/* C: square LED blocks, as the speed's unlit segments. */
-#meters[data-look='blocks'] .tick {
 	width: 0.62rem;
 	height: 0.62rem;
+}
+
+/* The waves (#447): a pip a wave, top centre, clear of the radar and the
+   thumb column; never takes a touch. The victory stamp lies over the frozen
+   scene like the MIA screen's, and a tap on it goes again. */
+#waves {
+	position: fixed;
+	top: max(0.75rem, env(safe-area-inset-top));
+	left: 50%;
+	transform: translateX(-50%);
+	display: flex;
+	align-items: center;
+	gap: 0.7rem;
+	pointer-events: none;
+	z-index: 1;
+}
+#waves[hidden] {
+	display: none;
+}
+#victory {
+	position: fixed;
+	inset: 0;
+	z-index: 1;
+	display: none;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--ui-space-5);
+	user-select: none;
+	-webkit-user-select: none;
+	touch-action: manipulation;
+}
+#victory.on {
+	display: flex;
+}
+#victory p {
+	margin: 0;
+	text-align: center;
+	max-width: calc(100% - 2rem);
 }

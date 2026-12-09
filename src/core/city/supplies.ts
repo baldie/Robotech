@@ -1,0 +1,168 @@
+/**
+ * Where the run's supplies lie in Macross City (#443, core/meters/supplies):
+ * UN Spacy hardware dropped at the roadside, spread over the whole city, new
+ * spots every run. In the city's own chunk, with the layout it reads.
+ * Engine-free and seeded.
+ */
+import { seeded } from '../breach/random';
+import type { Box } from '../collision/proxy';
+import { rotateVector, type Quat, type Vec3 } from '../math';
+import {
+	SUPPLIES,
+	SUPPLY_KINDS,
+	type Supply,
+	type SupplyKind,
+	type SupplyTuning
+} from '../meters/supplies';
+import { point, spread } from './placement';
+import type { CityLayout, Rect } from './layout';
+import { groundAt, levelsOf } from './levels';
+
+/** Something in the way of a spot: true if a thing `room` metres round (x, z) would hit it. */
+export type Blocked = (x: number, z: number, room: number) => boolean;
+
+/** The grid cell clearOf buckets footprints by (m). */
+const CELL = 20;
+
+/**
+ * What stands at street level among `boxes` (cars, posts, pylons, walls), as
+ * a `Blocked`: each box's footprint on plan, grown by the room asked.
+ * Bucketed on a grid, so asking about every kerb spot in the city is quick.
+ */
+export function clearOf(boxes: readonly Box[], maxRoom = 4): Blocked {
+	const grid = new Map<string, Rect[]>();
+	const cell = (v: number) => Math.floor(v / CELL);
+	for (const b of boxes) {
+		const ex = extent(b, { x: 1, y: 0, z: 0 });
+		const ey = extent(b, { x: 0, y: 1, z: 0 });
+		const ez = extent(b, { x: 0, y: 0, z: 1 });
+		// Only what reaches the street's first few metres: not a bridge deck overhead.
+		if (b.center.y - ey > 3 || b.center.y + ey < 0.1) continue;
+		const f: Rect = {
+			x0: b.center.x - ex,
+			x1: b.center.x + ex,
+			z0: b.center.z - ez,
+			z1: b.center.z + ez
+		};
+		for (let i = cell(f.x0 - maxRoom); i <= cell(f.x1 + maxRoom); i++)
+			for (let j = cell(f.z0 - maxRoom); j <= cell(f.z1 + maxRoom); j++) {
+				const key = `${i},${j}`;
+				const list = grid.get(key);
+				if (list) list.push(f);
+				else grid.set(key, [f]);
+			}
+	}
+	return (x, z, room) =>
+		(grid.get(`${cell(x)},${cell(z)}`) ?? []).some(
+			(f) => x > f.x0 - room && x < f.x1 + room && z > f.z0 - room && z < f.z1 + room
+		);
+}
+
+/** A box's half extent along a world axis. */
+function extent(b: Box, axis: Vec3): number {
+	let sum = 0;
+	for (const [local, half] of [
+		[{ x: 1, y: 0, z: 0 }, b.half.x],
+		[{ x: 0, y: 1, z: 0 }, b.half.y],
+		[{ x: 0, y: 0, z: 1 }, b.half.z]
+	] as const) {
+		const w = rotateVector(b.orientation, local);
+		sum += Math.abs(w.x * axis.x + w.y * axis.y + w.z * axis.z) * half;
+	}
+	return sum;
+}
+
+interface Spot {
+	readonly x: number;
+	readonly z: number;
+	readonly yaw: number;
+}
+
+/** Every roadside spot along every kerb: in the parking lane, out of the junctions. */
+function roadside(layout: CityLayout, t: SupplyTuning): Spot[] {
+	const out: Spot[] = [];
+	const levels = levelsOf(layout);
+	const covered = (x: number, z: number) =>
+		[...levels.ramps, ...levels.overpasses].some(
+			(r) => x > r.x0 - 3 && x < r.x1 + 3 && z > r.z0 - 3 && z < r.z1 + 3
+		);
+	for (const s of layout.streets) {
+		const crossing = layout.streets.filter((c) => c.axis !== s.axis);
+		for (let along = s.from + t.step; along < s.to - t.step; along += t.step) {
+			if (crossing.some((c) => Math.abs(along - c.at) < c.width / 2 + t.junction)) continue;
+			for (const side of [-1, 1]) {
+				const across = s.at + side * (s.width / 2 - t.kerb);
+				const x = s.axis === 'x' ? along : across;
+				const z = s.axis === 'x' ? across : along;
+				if (covered(x, z)) continue;
+				out.push({ x, z, yaw: s.axis === 'x' ? 0 : Math.PI / 2 });
+			}
+		}
+	}
+	return out;
+}
+
+/**
+ * This run's supplies in `layout`: each kind's count, at the roadside, clear
+ * of what `blocked` says is in the way, none within `spacing` of another
+ * (#439's `spread`, rule 5: spread evenly). The kinds are dealt out over the
+ * picks in a shuffled order, taking turns, so each kind covers the city.
+ *
+ * Rule 5's "some near likely fights" and rule 6's dead ends wait on there
+ * being fights placed and dead ends to avoid: the street grid has none, and
+ * every kerb is reachable on foot or on legs (rule 7).
+ */
+export function placeSupplies(
+	layout: CityLayout,
+	blocked: Blocked,
+	seed: number,
+	t: SupplyTuning = SUPPLIES
+): Supply[] {
+	const rnd = seeded(seed);
+	const spots = roadside(layout, t).filter((s) => !blocked(s.x, s.z, t.room));
+	const total = SUPPLY_KINDS.reduce((n, k) => n + t.count[k], 0);
+	const picks = spread(spots, (s) => point(s.x, s.z), rnd, { spacing: t.spacing, max: total });
+	for (let i = picks.length - 1; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1));
+		[picks[i], picks[j]] = [picks[j]!, picks[i]!];
+	}
+	const kinds: SupplyKind[] = [];
+	const want = { ...t.count };
+	while (kinds.length < total) for (const k of SUPPLY_KINDS) if (want[k]-- > 0) kinds.push(k);
+	return picks.map((spot, id) => ({
+		id,
+		kind: kinds[id]!,
+		x: spot.x,
+		y: groundAt(layout, spot.x, spot.z),
+		z: spot.z,
+		// A crate turned a little off the kerb line, as if dropped in a hurry.
+		yaw: spot.yaw + (rnd() - 0.5) * 0.5
+	}));
+}
+
+/**
+ * `?supplies=lineup` (capture and debug only): one of each kind on the street
+ * ahead of `spawn`, 50, 68 and 86 m off its nose and 6 to 8 m to its
+ * left (toward the kerb), clear of the craft in the chase view, instead of a
+ * run's spread. For a headless look at them.
+ */
+export function lineUp(
+	layout: CityLayout,
+	spawn: { readonly position: Vec3; readonly orientation: Quat }
+): Supply[] {
+	const ahead = rotateVector(spawn.orientation, { x: 0, y: 0, z: 1 });
+	const flat = Math.hypot(ahead.x, ahead.z) || 1;
+	const [fx, fz] = [ahead.x / flat, ahead.z / flat];
+	const yaw = Math.atan2(fx, fz) - Math.PI / 2;
+	return SUPPLY_KINDS.map((kind, id) => {
+		const d = 50 + id * 18;
+		const side = 6 + id;
+		const x = spawn.position.x + fx * d - fz * side;
+		const z = spawn.position.z + fz * d + fx * side;
+		return { id, kind, x, y: groundAt(layout, x, z), z, yaw: yaw + id * 0.4 };
+	});
+}
+
+/** Whether `?supplies=lineup` asks for the capture line-up. */
+export const wantsLineUp = (search: string): boolean =>
+	new URLSearchParams(search).get('supplies')?.trim().toLowerCase() === 'lineup';

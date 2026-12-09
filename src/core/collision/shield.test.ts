@@ -11,6 +11,9 @@ import {
 	hitStrength,
 	knockNose,
 	pickShield,
+	raiseShield,
+	restoreShield,
+	shieldCapacity,
 	shieldFraction,
 	shieldLook,
 	strikeShield,
@@ -197,7 +200,7 @@ function pelt(n: number, gap = 500, shield = createShield()) {
 	return { shield, hits, last: (n - 1) * gap };
 }
 
-describe('the shield as the player’s health (#227, #235 verdict B)', () => {
+describe('the shield as the playerâ€™s health (#227, #235 verdict B)', () => {
 	it('starts full, and empties in five hits', () => {
 		expect(health.capacity).toBe(5);
 		expect(shieldFraction(createShield(), 0, health)).toBe(1);
@@ -273,10 +276,36 @@ describe('the shield as the player’s health (#227, #235 verdict B)', () => {
 		expect(shells(steady).size).toBe(1);
 	});
 
-	it('scores the player’s shield for the enemy AI (#192): a fraction, and down at zero', () => {
+	it('scores the playerâ€™s shield for the enemy AI (#192): a fraction, and down at zero', () => {
 		const { shield, last } = pelt(5);
 		expect(shieldFraction(shield, last, health)).toBe(0);
 		expect(shieldFraction(pelt(2).shield, 500, health)).toBeCloseTo(0.6, 9);
+	});
+});
+
+describe('restoreShield: a shield pack (#443)', () => {
+	it('puts hits back at once, never past full', () => {
+		const { shield, last } = pelt(4);
+		const packed = restoreShield(shield, 2, last, health);
+		expect(shieldFraction(packed, last, health)).toBeCloseTo(0.6, 9);
+		expect(shieldFraction(restoreShield(shield, 9, last, health), last, health)).toBe(1);
+	});
+
+	it('lets a refill already under way carry on from the new level, never twice', () => {
+		const { shield, last } = pelt(4);
+		const mid = last + health.regenDelayMs + 300;
+		const before = shieldFraction(shield, mid, health);
+		const packed = restoreShield(shield, 1, mid, health);
+		expect(shieldFraction(packed, mid, health)).toBeCloseTo(before + 0.2, 9);
+		const later = mid + 300;
+		const plain = shieldFraction(shield, later, health);
+		expect(shieldFraction(packed, later, health)).toBeCloseTo(Math.min(1, plain + 0.2), 9);
+	});
+
+	it('does not flare: a pack is not a hit', () => {
+		const { shield, last } = pelt(4);
+		const at = last + health.regenDelayMs + 300;
+		expect(shieldLook(restoreShield(shield, 1, at, health), at, health).flare).toBe(0);
 	});
 });
 
@@ -309,5 +338,41 @@ describe('pickShield', () => {
 		expect(pickShield('?shield=smooth')).toBe(true);
 		expect(pickShield('?shield=off')).toBe(false);
 		expect(pickShield('?intro=0&shield=OFF')).toBe(false);
+	});
+});
+
+describe('raiseShield: protoculture (#444)', () => {
+	it('starts at the tuning capacity, and a tick holds one more full hit, filled', () => {
+		expect(shieldCapacity(createShield(), health)).toBe(health.capacity);
+		const { shield, last } = pelt(2);
+		const raised = raiseShield(shield, 1, last, health);
+		expect(shieldCapacity(raised, health)).toBe(health.capacity + 1);
+		// Two hits down of six: the new tick came filled, the old ones did not refill.
+		expect(shieldFraction(raised, last, health)).toBeCloseTo(4 / 6, 9);
+	});
+
+	it('takes one more full hit to bring down', () => {
+		const raised = raiseShield(createShield(), 1, 0, health);
+		const five = pelt(5, 500, raised);
+		expect(five.hits.some((h) => h.down)).toBe(false);
+		expect(shieldFraction(five.shield, five.last, health)).toBeCloseTo(1 / 6, 9);
+		const six = pelt(7, 500, raised);
+		expect(six.hits.at(-1)!.down).toBe(true);
+	});
+
+	it('refills to the raised capacity, in the same time from empty', () => {
+		const raised = raiseShield(createShield(), 2, 0, health);
+		const { shield, last } = pelt(7, 100, raised);
+		const after = last + health.regenDelayMs + health.regenMs;
+		expect(shieldFraction(shield, after - 1, health)).toBeLessThan(1);
+		expect(shieldFraction(shield, after, health)).toBe(1);
+	});
+
+	it('a refill under way carries on from where it was', () => {
+		const { shield, last } = pelt(4);
+		const mid = last + health.regenDelayMs + health.regenMs / 4;
+		const before = (1 - shieldFraction(shield, mid, health)) * health.capacity;
+		const raised = raiseShield(shield, 1, mid, health);
+		expect((1 - shieldFraction(raised, mid, health)) * 6).toBeCloseTo(before, 9);
 	});
 });

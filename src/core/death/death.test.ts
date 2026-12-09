@@ -8,6 +8,12 @@ import {
 	fireOnMachine,
 	hullStruck,
 	hullWarning,
+	MIA_TIMELINE,
+	miaFxClock,
+	miaFxScale,
+	miaInk,
+	miaPhase,
+	miaSimScale,
 	msSinceMia,
 	pickDeath,
 	pilotKilled,
@@ -102,5 +108,42 @@ describe('death (#441)', () => {
 		expect(fireKillsPilot([short], [], soles, DEATH)).toBe(false);
 		expect(fireKillsPilot([], [{ x: 4, y: 0, z: 0 }], soles, DEATH)).toBe(true);
 		expect(fireKillsPilot([], [{ x: 30, y: 0, z: 0 }], soles, DEATH)).toBe(false);
+	});
+});
+
+describe('the MIA timeline (#460: B)', () => {
+	const t = MIA_TIMELINE;
+	it('plays the killing blow slowly, then freezes the frame', () => {
+		expect(miaSimScale(null)).toBe(1);
+		expect(miaFxScale(null)).toBe(1);
+		expect(miaSimScale(0)).toBe(t.slowScale);
+		expect(miaFxScale(t.slowMs - 1)).toBe(t.slowScale);
+		// About a second of it, in real time.
+		expect(t.slowMs / t.slowScale).toBeGreaterThanOrEqual(900);
+		expect(t.slowMs / t.slowScale).toBeLessThanOrEqual(1200);
+		// Frozen after: nothing on screen moves, but the clock runs on for the stamp.
+		expect(miaFxScale(t.slowMs)).toBe(0);
+		expect(miaSimScale(t.slowMs)).toBe(1);
+	});
+
+	it('holds the effects’ clock at the freeze', () => {
+		const death = { ...createDeath(), mia: { atMs: 1000, afoot: false, at } };
+		expect(miaFxClock(createDeath(), 5000)).toBe(5000);
+		expect(miaFxClock(death, 1100)).toBe(1100);
+		expect(miaFxClock(death, 9000)).toBe(1000 + t.slowMs);
+	});
+
+	it('drains to the inked panel after the freeze, then stamps, then offers the retry', () => {
+		expect(miaInk(null)).toBe(0);
+		expect(miaInk(t.slowMs)).toBe(0);
+		expect(miaInk(t.slowMs + t.drainMs / 2)).toBeGreaterThan(0);
+		expect(miaInk(t.slowMs + t.drainMs / 2)).toBeLessThan(1);
+		expect(miaInk(t.slowMs + t.drainMs)).toBe(1);
+		expect(miaPhase(null)).toBeNull();
+		expect(miaPhase(0)).toBe('slow');
+		expect(miaPhase(t.slowMs)).toBe('panel');
+		expect(miaPhase(t.stampMs)).toBe('stamped');
+		expect(t.stampMs).toBeGreaterThanOrEqual(t.slowMs + t.drainMs);
+		expect(DEATH.promptMs).toBeGreaterThan(t.stampMs);
 	});
 });
