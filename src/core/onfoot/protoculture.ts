@@ -36,7 +36,7 @@ export interface Protoculture {
 }
 
 export function createProtoculture(
-	world: Pick<FootWorld, 'at' | 'interior'>,
+	world: Pick<FootWorld, 'at' | 'interior' | 'layout'>,
 	options: { readonly offices?: boolean } = {}
 ): Protoculture {
 	const built = new Map<number, readonly Pickup[]>();
@@ -44,7 +44,7 @@ export function createProtoculture(
 	const listeners = new Set<(e: Collected) => void>();
 	const inBuilding = (id: number) => {
 		let list = built.get(id);
-		if (!list) built.set(id, (list = pickupsFor(world.interior(id), options)));
+		if (!list) built.set(id, (list = pickupsFor(world.layout, world.interior(id), options)));
 		return list;
 	};
 	return {

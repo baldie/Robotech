@@ -26,8 +26,10 @@
  *   or far off, and it gives up.
  *
  * Canon.md: it is a Female Power Armor; its guns are the suit's two tri-barrel
- * laser pulse guns and two impact cannon. Nothing it fires hurts the pilot
- * yet: on foot has no health (#222), so it never lands closer than `nearest`.
+ * laser pulse guns and two impact cannon. Without death (#441) nothing it
+ * fires hurts the player, and it never lands closer than `nearest`; with it
+ * on (core/death deadlyRoam) the hunt walks all the way in, and its rounds
+ * and shells hit what they pass (core/run reckon).
  *
  * Its fire lands on the city the way the player's does: main.ts hands every
  * round and shell to the same street hit (glass #363, props #224, the
@@ -123,7 +125,8 @@ export const ROAM = {
 	whimTau: 2
 } as const;
 
-export type RoamTuning = typeof ROAM;
+/** `nearest` is a number, not 3.5: death (#441) walks the hunt's fire all the way in. */
+export type RoamTuning = Omit<typeof ROAM, 'nearest'> & { readonly nearest: number };
 
 /** A building as it reads it: the lot, the roof's height, and its boxes (what rounds land on). */
 export interface RoamBuilding {

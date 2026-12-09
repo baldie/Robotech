@@ -68,6 +68,7 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Zentraedi hear you',
 			'Spotted sting',
 			'Alert marks',
+			'Death',
 			'Run meters',
 			'Meter look',
 			'Building facades'
