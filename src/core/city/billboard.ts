@@ -1,7 +1,7 @@
 /**
  * The Miss Macross billboard (#271): one big painted board on a roof by the boulevard,
  * and a few posters of the same pageant pasted on blank walls at street level.
- * Behind Options > Experimental > Miss Macross billboard (`?billboard=on`).
+ * Standard since David kept it (2026-12-09); `?billboard=off` drops it.
  *
  * Miss Macross is the pageant held in Macross City in 2009 (Canon.md); the
  * game is set after it, so the board is one still up from it. Lettering and
