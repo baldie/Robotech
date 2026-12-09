@@ -424,11 +424,36 @@ export async function resizeTextures(doc: Document, maxSize: number): Promise<vo
 	}
 }
 
-/** Re-encodes textures as WebP, or leaves them alone. */
-export async function compressTextures(doc: Document, mode: 'webp' | 'none'): Promise<void> {
-	if (mode === 'none') return;
+/** At most this many colours, a texture is a palette atlas. */
+export const PALETTE_COLOURS = 256;
+
+async function isPalette(image: Uint8Array): Promise<boolean> {
+	const data = await sharp(image).removeAlpha().raw().toBuffer();
+	const seen = new Set<number>();
+	for (let i = 0; i < data.length; i += 3) {
+		seen.add((data[i]! << 16) | (data[i + 1]! << 8) | data[i + 2]!);
+		if (seen.size > PALETTE_COLOURS) return false;
+	}
+	return true;
+}
+
+/**
+ * Re-encodes textures as WebP, or leaves them alone. `lossless: 'palettes'`
+ * keeps a palette atlas (a texture of PALETTE_COLOURS colours or fewer: the
+ * low-poly car packs, #330) exact: lossy WebP's chroma subsampling bleeds an
+ * atlas's cells into each other, and a yellow headlight goes grey. Painted
+ * textures stay lossy, where it costs nothing to see and saves the bytes.
+ * Returns the palette atlases it kept exact.
+ */
+export async function compressTextures(
+	doc: Document,
+	mode: 'webp' | 'none',
+	{ lossless = false }: { lossless?: boolean | 'palettes' } = {}
+): Promise<Set<Texture>> {
+	const palettes = new Set<Texture>();
+	if (mode === 'none') return palettes;
 	const textures = doc.getRoot().listTextures();
-	if (textures.length === 0) return;
+	if (textures.length === 0) return palettes;
 	doc.createExtension(EXTTextureWebP).setRequired(true);
 	// The writer keys images by URI, so a.png and a.jpeg both becoming a.webp
 	// would silently overwrite one with the other. Refuse instead.
@@ -436,7 +461,12 @@ export async function compressTextures(doc: Document, mode: 'webp' | 'none'): Pr
 	for (const texture of textures) {
 		const image = texture.getImage();
 		if (!image || texture.getMimeType() === WEBP) continue;
-		const webp = await sharp(image).webp({ quality: WEBP_QUALITY }).toBuffer();
+		const palette = lossless === 'palettes' && (await isPalette(image));
+		if (palette) palettes.add(texture);
+		const exact = palette || lossless === true;
+		const webp = await sharp(image)
+			.webp(exact ? { lossless: true } : { quality: WEBP_QUALITY })
+			.toBuffer();
 		texture.setImage(new Uint8Array(webp)).setMimeType(WEBP);
 		const uri = texture.getURI();
 		if (!uri) continue;
@@ -448,6 +478,7 @@ export async function compressTextures(doc: Document, mode: 'webp' | 'none'): Pr
 		taken.add(next);
 		texture.setURI(next);
 	}
+	return palettes;
 }
 
 /**

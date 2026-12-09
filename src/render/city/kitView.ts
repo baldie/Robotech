@@ -26,7 +26,7 @@ import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import type { Placement } from '../../core/city/dressing';
 import { kitUrl, type ItemRef, type KitId } from '../../core/city/kits';
-import { GATHER_SLACK } from '../../core/city/budget';
+import { GATHER_SLACK, type StandIn } from '../../core/city/budget';
 import { WORLD_GROUP } from '../groups';
 import { inkGeometry } from './ink';
 import type { CityLook } from './looks';
@@ -89,7 +89,12 @@ export function loadKit(scene: Scene, id: KitId): Promise<KitItems> {
 }
 
 async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
-	const container = await LoadAssetContainerAsync(kitUrl(id), scene);
+	// Textures as stored, in display values, as the prop shader reads them and
+	// the vertex colours are. An sRGB buffer would hand it linear values, and
+	// every textured kit came out darker and muddier than its pack (#330).
+	const container = await LoadAssetContainerAsync(kitUrl(id), scene, {
+		pluginOptions: { gltf: { useSRGBBuffers: false } }
+	});
 	const items = new Map<ItemRef, ItemSource>();
 	const kept = new Set<BaseTexture>();
 	let white: RawTexture | null = null;
@@ -179,12 +184,20 @@ export function propMaterial(
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
 	m.setVector3('ink', new Vector3(look.ink, look.inkWidth, look.inkFade));
-	m.setVector3('bands', new Vector3(...look.bands));
+	m.setVector3('bands', new Vector3(look.bands[0], ...PROP_BANDS));
 	// Some packs' parts are single planes (a screen, a lamp's face): seen from both sides.
 	m.backFaceCulling = false;
 	m.alphaMode = Constants.ALPHA_DISABLE;
 	return m;
 }
+
+/**
+ * The props' darkest and brightest band, brighter than the city's (`look.bands`):
+ * a pack's white car is a 0.9 texel, and under the city's 0.7–0.93 a bonnet in
+ * the middle band read mid-grey (#330). Here it reads near-white, and the shade
+ * side stays a step down.
+ */
+export const PROP_BANDS = [0.82, 1] as const;
 
 /** Row-major, as Babylon's: the yaw about +y, a uniform scale, then the position. */
 export function instanceMatrix(
@@ -219,10 +232,10 @@ export interface InstanceSetOptions {
 	/** Metres within which an item is drawn. */
 	readonly reach: (item: ItemRef) => number;
 	/**
-	 * Metres out to which an item's `<item>.far` stand-in is drawn, past its
-	 * reach; 0 for none.
+	 * The coarser stand-ins drawn for an item past its reach, nearest first
+	 * (core/city/budget.ts standInsOf); none by default.
 	 */
-	readonly far?: (item: ItemRef) => number;
+	readonly standIns?: (item: ItemRef) => readonly StandIn[];
 }
 
 /**
@@ -250,10 +263,8 @@ export class InstanceSet {
 		for (const item of byItem.keys()) {
 			const reach = options.reach(item);
 			plan.push({ item, drawn: item, reach, near: 0 });
-			const far = options.far?.(item) ?? 0;
-			const stand = `${item}.far` as ItemRef;
-			if (far > reach && sources.has(stand))
-				plan.push({ item, drawn: stand, reach: far, near: reach });
+			for (const s of options.standIns?.(item) ?? [])
+				if (sources.has(s.item)) plan.push({ item, drawn: s.item, reach: s.reach, near: s.near });
 		}
 		for (const { item, drawn, reach, near } of plan) {
 			const source = sources.get(drawn);

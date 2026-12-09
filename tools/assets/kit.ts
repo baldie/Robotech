@@ -31,6 +31,7 @@ import {
 } from '@gltf-transform/core';
 import type { NodeIO, mat4 } from '@gltf-transform/core';
 import {
+	compactPrimitive,
 	getGLPrimitiveCount,
 	join as joinPrimitives,
 	prune,
@@ -72,6 +73,9 @@ export interface KitEntry {
 }
 
 const QUIET = new Logger(Logger.Verbosity.ERROR);
+/** glTF's NEAREST sampler filter. */
+const NEAREST = 9728;
+
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
 /** glTF colour factors are linear; the city's shader works in display values. */
@@ -92,6 +96,16 @@ export function pastel(rgb: readonly number[], saturation: number, lift: number)
 export function hexToRgb(hex: string): number[] {
 	const n = parseInt(hex.slice(1), 16);
 	return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => v / 255);
+}
+
+/**
+ * A material's emissive colour (linear) when it glows enough to read as a
+ * light: a channel at half strength or more. Null for a faint or no glow.
+ */
+export function emissiveOf(material: Material | null): number[] | null {
+	const e = material?.getEmissiveFactor();
+	if (!e || Math.max(...e) < 0.5) return null;
+	return [...e];
 }
 
 function rotScaleTranslate(yawDeg: number, s: number, t: readonly number[]): mat4 {
@@ -199,10 +213,15 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 					? null
 					: (material?.getBaseColorTexture() ?? material?.getEmissiveTexture() ?? null);
 				const factor = material?.getBaseColorFactor() ?? [1, 1, 1, 1];
-				const rgb = style?.color ? hexToRgb(style.color) : factor.slice(0, 3).map(linearToDisplay);
+				// A glowing part the kit says nothing about (a car's headlight, #330)
+				// takes its glow's colour, unbanded, as the pack shows it.
+				const glow = style ? null : emissiveOf(material);
+				const rgb = style?.color
+					? hexToRgb(style.color)
+					: (glow ?? factor.slice(0, 3)).map(linearToDisplay);
 				// A textured part carries the restyle in its texture; a plain one here.
 				const colour = texture ? rgb : pastel(rgb, kit.saturation, kit.pastel);
-				const alpha = style?.lit ? 0 : 1;
+				const alpha = (style?.lit ?? !!glow) ? 0 : 1;
 				const count = p.getAttribute('POSITION')!.getCount();
 				const old = p.getAttribute('COLOR_0');
 				const colours = new Float32Array(count * 4);
@@ -257,21 +276,479 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 	root.setDefaultScene(scene);
 }
 
-/** Simplifies each item's primitives toward `max` triangles for the item, in proportion. */
+/**
+ * Simplifies each stand-in's primitives toward its `maxTriangles`, in
+ * proportion. Every other item is left as the pack made it (#330).
+ */
 async function simplifyItems(doc: Document, kit: KitConfig): Promise<void> {
 	await MeshoptSimplifier.ready;
 	for (const mesh of doc.getRoot().listMeshes()) {
-		const own = kit.items.find((i) => i.id === mesh.getName())?.maxTriangles;
-		const max = own ?? kit.maxItemTriangles;
-		if (max === null) continue;
+		const max = kit.items.find((i) => i.id === mesh.getName())?.maxTriangles;
+		if (max === undefined) continue;
 		const prims = mesh.listPrimitives();
 		const total = prims.reduce((n, p) => n + getGLPrimitiveCount(p), 0);
 		if (total <= max) continue;
-		const ratio = max / total;
-		// A far stand-in only has to hold its outline at a few pixels.
-		const error = max < 100 ? 1 : 0.02;
-		for (const p of prims) simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio, error });
+		// A 24-triangle tree only has to hold its outline at a few pixels.
+		if (max < 100) {
+			for (const p of prims)
+				simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: max / total, error: 1 });
+			continue;
+		}
+		// Anything finer goes part by part (#330): simplified whole, an item loses
+		// its small parts (a car its wheels and lamps) to its big ones first.
+		const scale = boundsDiagonal(prims);
+		const all = prims.map((p) => ({
+			p,
+			positions: p.getAttribute('POSITION')!.getArray() as Float32Array,
+			parts: partsOf(Uint32Array.from(p.getIndices()!.getArray()!))
+		}));
+		const targets = partTargets(
+			all.flatMap(({ positions, parts }) =>
+				parts.map((part) => ({
+					triangles: part.length / 3,
+					size: partDiagonal(part, positions) / scale
+				}))
+			),
+			max
+		);
+		let k = 0;
+		for (const { p, positions, parts } of all) {
+			const kept: Uint32Array[] = [];
+			for (const part of parts) {
+				const target = targets[k++]!;
+				if (target === 0) continue;
+				kept.push(
+					target * 3 >= part.length
+						? part
+						: MeshoptSimplifier.simplify(part, positions, 3, target * 3, 1, ['Sparse'])[0]
+				);
+			}
+			const indices = new Uint32Array(kept.reduce((n, a) => n + a.length, 0));
+			let at = 0;
+			for (const a of kept) indices.set(a, (at += a.length) - a.length);
+			p.getIndices()!.setArray(indices);
+			compactPrimitive(p);
+		}
 	}
+}
+
+/** One triangle of an item, as `carHull` reads it: where, which way, how big, what colour. */
+export interface HullTri {
+	readonly centre: readonly number[];
+	readonly normal: readonly number[];
+	readonly area: number;
+	/** Display RGB, as drawn (restyle and texture included). */
+	readonly colour: readonly number[];
+}
+
+export interface HullMesh {
+	readonly positions: number[];
+	/** RGBA per vertex, alpha 1: banded. */
+	readonly colours: number[];
+	readonly indices: number[];
+}
+
+const lumaOf = (c: readonly number[]) => 0.299 * c[0]! + 0.587 * c[1]! + 0.114 * c[2]!;
+
+/** The colour covering the most area among `tris`, to 1/32 per channel; `fallback` if none. */
+function commonColour(tris: readonly HullTri[], fallback: readonly number[]): readonly number[] {
+	const area = new Map<string, { a: number; c: readonly number[] }>();
+	for (const t of tris) {
+		const key = t.colour.map((v) => Math.round(v * 32)).join(',');
+		const e = area.get(key);
+		if (e) e.a += t.area;
+		else area.set(key, { a: t.area, c: t.colour });
+	}
+	let best: { a: number; c: readonly number[] } | null = null;
+	for (const e of area.values()) if (!best || e.a > best.a) best = e;
+	return best?.c ?? fallback;
+}
+
+/**
+ * A car as a few boxes (#330), for the city to draw past the car's reach where
+ * the pack's own model costs too much and a simplified one loses its wheels: the
+ * body in its paint, the cabin with its roof's colour on top and its glass's
+ * round the sides, and a dark block under each axle. About 36 triangles. The
+ * car stands on y = 0, its length along z (cutItems). Its colours are read off
+ * the car's own triangles, by area.
+ */
+export function carHull(
+	tris: readonly HullTri[],
+	min: readonly number[],
+	max: readonly number[]
+): HullMesh {
+	const h = max[1]! - min[1]!;
+	const at = (t: HullTri, k: number) => t.centre[k]!;
+	const steep = (t: HullTri) => Math.abs(t.normal[1]!) < 0.6;
+	const dark = (t: HullTri) => lumaOf(t.colour) < 0.22;
+	const y = (f: number) => min[1]! + f * h;
+	const body = commonColour(
+		tris.filter((t) => steep(t) && !dark(t) && at(t, 1) > y(0.25) && at(t, 1) < y(0.55)),
+		[0.8, 0.8, 0.8]
+	);
+	// Either winding: a pack's faces are not all wound alike.
+	const roofTris = tris.filter((t) => Math.abs(t.normal[1]!) > 0.7 && at(t, 1) > y(0.72));
+	const roof = commonColour(roofTris, body);
+	const glass = commonColour(
+		tris.filter((t) => steep(t) && at(t, 1) > y(0.58) && at(t, 1) < y(0.9)),
+		roof
+	);
+	const tyre = commonColour(
+		tris.filter((t) => dark(t) && at(t, 1) < y(0.35)),
+		[0.2, 0.2, 0.2]
+	);
+	// The cabin over the roof's footprint (a pickup's is only the front).
+	const cab = { min: [...min], max: [...max] };
+	if (roofTris.length) {
+		cab.min = [Infinity, 0, Infinity];
+		cab.max = [-Infinity, 0, -Infinity];
+		for (const t of roofTris)
+			for (const k of [0, 2]) {
+				cab.min[k] = Math.min(cab.min[k]!, at(t, k));
+				cab.max[k] = Math.max(cab.max[k]!, at(t, k));
+			}
+	}
+	// The axles: where the tyres' sidewalls are, front and back (not the low
+	// dark bumpers, which run the car's width), as wide as twice their height.
+	const length = max[2]! - min[2]!;
+	const mid = (min[2]! + max[2]!) / 2;
+	const halfWidth = (max[0]! - min[0]!) / 2;
+	const centreX = (min[0]! + max[0]!) / 2;
+	const axle = (front: boolean): [number, number, number] => {
+		const ts = tris.filter(
+			(t) =>
+				dark(t) &&
+				at(t, 1) < y(0.4) &&
+				Math.abs(t.normal[0]!) > 0.6 &&
+				Math.abs(at(t, 0) - centreX) > halfWidth * 0.5 &&
+				at(t, 2) > mid === front
+		);
+		let area = 0,
+			z = 0,
+			up = 0;
+		for (const t of ts) {
+			area += t.area;
+			z += at(t, 2) * t.area;
+			up += (at(t, 1) - min[1]!) * t.area;
+		}
+		const c = area > 0 ? z / area : front ? max[2]! - length * 0.2 : min[2]! + length * 0.2;
+		const r = Math.min(Math.max(area > 0 ? up / area : h * 0.17, h * 0.1), h * 0.25);
+		return [c - r, c + r, min[1]! + 2 * r];
+	};
+	const out: HullMesh = { positions: [], colours: [], indices: [] };
+	// Faces: +y, -x, +x, -z, +z (no floor: it is never seen).
+	const box = (
+		lo: readonly number[],
+		hi: readonly number[],
+		top: readonly number[] | null,
+		side: readonly number[]
+	) => {
+		const [x0, y0, z0] = lo as [number, number, number];
+		const [x1, y1, z1] = hi as [number, number, number];
+		const quads: [number[][], readonly number[] | null][] = [
+			[
+				[
+					[x0, y1, z0],
+					[x0, y1, z1],
+					[x1, y1, z1],
+					[x1, y1, z0]
+				],
+				top
+			],
+			[
+				[
+					[x0, y0, z0],
+					[x0, y0, z1],
+					[x0, y1, z1],
+					[x0, y1, z0]
+				],
+				side
+			],
+			[
+				[
+					[x1, y0, z0],
+					[x1, y1, z0],
+					[x1, y1, z1],
+					[x1, y0, z1]
+				],
+				side
+			],
+			[
+				[
+					[x0, y0, z0],
+					[x0, y1, z0],
+					[x1, y1, z0],
+					[x1, y0, z0]
+				],
+				side
+			],
+			[
+				[
+					[x0, y0, z1],
+					[x1, y0, z1],
+					[x1, y1, z1],
+					[x0, y1, z1]
+				],
+				side
+			]
+		];
+		for (const [corners, colour] of quads) {
+			if (!colour) continue;
+			const base = out.positions.length / 3;
+			for (const c of corners) {
+				out.positions.push(...c);
+				out.colours.push(colour[0]!, colour[1]!, colour[2]!, 1);
+			}
+			out.indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+		}
+	};
+	const axles = [axle(false), axle(true)];
+	// The body from the axles' height up: the tyres' lower halves show under it.
+	const sill = Math.max(y(0.16), Math.min(...axles.map(([lo, hi]) => min[1]! + (hi - lo) / 2)));
+	const belt = y(0.56);
+	box([min[0]!, sill, min[2]!], [max[0]!, belt, max[2]!], body, body);
+	const inset = (max[0]! - min[0]!) * 0.06;
+	box([min[0]! + inset, belt, cab.min[2]!], [max[0]! - inset, max[1]!, cab.max[2]!], roof, glass);
+	const wx = (max[0]! - min[0]!) * 0.03;
+	for (const [lo, hi, top] of axles)
+		box(
+			[min[0]! + wx, min[1]!, lo],
+			[max[0]! - wx, Math.max(top, sill + h * 0.02), hi],
+			null,
+			tyre
+		);
+	return out;
+}
+
+/**
+ * Replaces each `hull` item's mesh with its `carHull`: one untextured
+ * primitive. After cutItems, while the textures are still full size.
+ */
+async function hullItems(doc: Document, kit: KitConfig): Promise<void> {
+	const hulls = new Set(kit.items.filter((i) => i.hull).map((i) => i.id));
+	if (hulls.size === 0) return;
+	const root = doc.getRoot();
+	const sheets = new Map<
+		Texture,
+		{ data: Buffer; width: number; height: number; channels: number }
+	>();
+	const sheetOf = async (texture: Texture) => {
+		let sheet = sheets.get(texture);
+		if (!sheet) {
+			const { data, info } = await sharp(texture.getImage()!)
+				.raw()
+				.toBuffer({ resolveWithObject: true });
+			sheets.set(
+				texture,
+				(sheet = { data, width: info.width, height: info.height, channels: info.channels })
+			);
+		}
+		return sheet;
+	};
+	const plain =
+		root.listMaterials().find((m) => !m.getBaseColorTexture()) ??
+		doc.createMaterial(`${kit.id} plain`).setMetallicFactor(0).setRoughnessFactor(1);
+	for (const node of root.getDefaultScene()!.listChildren()) {
+		const mesh = node.getMesh()!;
+		if (!hulls.has(mesh.getName())) continue;
+		const prims = mesh.listPrimitives();
+		const tris: HullTri[] = [];
+		for (const p of prims) {
+			const texture = p.getMaterial()?.getBaseColorTexture() ?? null;
+			const sheet = texture ? await sheetOf(texture) : null;
+			const P = p.getAttribute('POSITION')!.getArray()!;
+			const UV = p.getAttribute('TEXCOORD_0')!.getArray()!;
+			const C = p.getAttribute('COLOR_0')!.getArray()!;
+			const I = p.getIndices()!.getArray()!;
+			for (let t = 0; t + 2 < I.length; t += 3) {
+				const [a, b, c] = [I[t]!, I[t + 1]!, I[t + 2]!];
+				if (C[a * 4 + 3]! < 0.5) continue; // a lamp: too small to matter here
+				const p0 = [0, 1, 2].map((k) => P[a * 3 + k]!);
+				const u = [0, 1, 2].map((k) => P[b * 3 + k]! - p0[k]!);
+				const v = [0, 1, 2].map((k) => P[c * 3 + k]! - p0[k]!);
+				const n = [
+					u[1]! * v[2]! - u[2]! * v[1]!,
+					u[2]! * v[0]! - u[0]! * v[2]!,
+					u[0]! * v[1]! - u[1]! * v[0]!
+				];
+				const len = Math.hypot(n[0]!, n[1]!, n[2]!);
+				if (len === 0) continue;
+				let colour = [0, 1, 2].map((k) => C[a * 4 + k]!);
+				if (sheet) {
+					const wrap = (x: number, size: number) => ((Math.floor(x * size) % size) + size) % size;
+					const su = (UV[a * 2]! + UV[b * 2]! + UV[c * 2]!) / 3;
+					const sv = (UV[a * 2 + 1]! + UV[b * 2 + 1]! + UV[c * 2 + 1]!) / 3;
+					const o = (wrap(sv, sheet.height) * sheet.width + wrap(su, sheet.width)) * sheet.channels;
+					const texel = pastel(
+						[0, 1, 2].map((k) => sheet.data[o + k]! / 255),
+						kit.saturation,
+						kit.pastel
+					);
+					colour = colour.map((x, k) => x * texel[k]!);
+				}
+				tris.push({
+					centre: [0, 1, 2].map((k) => (p0[k]! + P[b * 3 + k]! + P[c * 3 + k]!) / 3),
+					normal: n.map((x) => x / len),
+					area: len / 2,
+					colour
+				});
+			}
+		}
+		const { min, max } = boundsOf(prims);
+		const hull = carHull(tris, min, max);
+		const buffer = root.listBuffers()[0]!;
+		const count = hull.positions.length / 3;
+		const prim = doc
+			.createPrimitive()
+			.setAttribute(
+				'POSITION',
+				doc
+					.createAccessor()
+					.setType('VEC3')
+					.setArray(new Float32Array(hull.positions))
+					.setBuffer(buffer)
+			)
+			.setAttribute(
+				'COLOR_0',
+				doc
+					.createAccessor()
+					.setType('VEC4')
+					.setArray(new Float32Array(hull.colours))
+					.setBuffer(buffer)
+			)
+			.setAttribute(
+				'TEXCOORD_0',
+				doc
+					.createAccessor()
+					.setType('VEC2')
+					.setArray(new Float32Array(count * 2))
+					.setBuffer(buffer)
+			)
+			.setIndices(
+				doc
+					.createAccessor()
+					.setType('SCALAR')
+					.setArray(new Uint32Array(hull.indices))
+					.setBuffer(buffer)
+			)
+			.setMaterial(plain);
+		for (const p of prims) {
+			mesh.removePrimitive(p);
+			p.dispose();
+		}
+		mesh.addPrimitive(prim);
+	}
+}
+
+/** A stand-in drops parts under this share of its item's size (a handle, an aerial). */
+export const MIN_PART = 0.03;
+/** And keeps at least this many triangles of every other part, however small. */
+export const PART_FLOOR = 4;
+
+/**
+ * Each part's triangle target in a stand-in of at most `max` triangles: none
+ * for a part under MIN_PART of the item, else its share of what the floors
+ * leave, never under PART_FLOOR (or the part's own count) nor over its own.
+ */
+export function partTargets(
+	parts: readonly { triangles: number; size: number }[],
+	max: number
+): number[] {
+	const kept = parts.map((p) => p.size >= MIN_PART);
+	const floors = parts.map((p, i) => (kept[i] ? Math.min(p.triangles, PART_FLOOR) : 0));
+	const floorSum = floors.reduce((a, b) => a + b, 0);
+	const rest = parts.reduce((n, p, i) => n + (kept[i] ? p.triangles - floors[i]! : 0), 0);
+	const ratio = rest > 0 ? Math.max(0, Math.min(1, (max - floorSum) / rest)) : 0;
+	return parts.map((p, i) =>
+		kept[i] ? floors[i]! + Math.floor((p.triangles - floors[i]!) * ratio) : 0
+	);
+}
+
+/**
+ * A welded triangle list split into its connected parts: triangles that share
+ * a vertex. The bake welds on position, UV and colour, so a part is one piece
+ * of the pack in one colour: a tyre, a rim, a lamp.
+ */
+export function partsOf(indices: Uint32Array): Uint32Array[] {
+	const parent = new Map<number, number>();
+	const find = (x: number): number => {
+		let r = x;
+		while (parent.has(r) && parent.get(r) !== r) r = parent.get(r)!;
+		parent.set(x, r);
+		return r;
+	};
+	for (let i = 0; i < indices.length; i += 3) {
+		const a = find(indices[i]!);
+		parent.set(a, a);
+		parent.set(find(indices[i + 1]!), a);
+		parent.set(find(indices[i + 2]!), a);
+	}
+	const groups = new Map<number, number[]>();
+	for (let i = 0; i < indices.length; i += 3) {
+		const r = find(indices[i]!);
+		let g = groups.get(r);
+		if (!g) groups.set(r, (g = []));
+		g.push(indices[i]!, indices[i + 1]!, indices[i + 2]!);
+	}
+	return [...groups.values()].map((g) => Uint32Array.from(g));
+}
+
+function partDiagonal(part: Uint32Array, positions: Float32Array): number {
+	const min = [Infinity, Infinity, Infinity];
+	const max = [-Infinity, -Infinity, -Infinity];
+	for (const i of part)
+		for (let k = 0; k < 3; k++) {
+			const v = positions[i * 3 + k]!;
+			min[k] = Math.min(min[k]!, v);
+			max[k] = Math.max(max[k]!, v);
+		}
+	return Math.hypot(max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!);
+}
+
+function boundsDiagonal(prims: readonly Primitive[]): number {
+	const { min, max } = boundsOf(prims);
+	return Math.hypot(max[0]! - min[0]!, max[1]! - min[1]!, max[2]! - min[2]!);
+}
+
+/**
+ * A swatch-sheet kit (KitConfig.atlas): every textured part's vertices take
+ * their texel's colour from the full-size sheet, restyled as plain colours
+ * are, and the part draws untextured. Before the weld, while each face still
+ * has its own swatch's vertices.
+ */
+async function atlasToVertexColours(doc: Document, kit: KitConfig): Promise<void> {
+	const root = doc.getRoot();
+	const plain =
+		root.listMaterials().find((m) => !m.getBaseColorTexture()) ??
+		doc.createMaterial(`${kit.id} plain`).setMetallicFactor(0).setRoughnessFactor(1);
+	const sheets = new Map<Texture, { data: Buffer; width: number; height: number }>();
+	for (const node of root.getDefaultScene()!.listChildren())
+		for (const p of node.getMesh()!.listPrimitives()) {
+			const texture = p.getMaterial()?.getBaseColorTexture();
+			if (!texture) continue;
+			let sheet = sheets.get(texture);
+			if (!sheet) {
+				const { data, info } = await sharp(texture.getImage()!)
+					.removeAlpha()
+					.raw()
+					.toBuffer({ resolveWithObject: true });
+				sheets.set(texture, (sheet = { data, width: info.width, height: info.height }));
+			}
+			const uv = p.getAttribute('TEXCOORD_0')!;
+			const colour = p.getAttribute('COLOR_0')!;
+			const t: number[] = [];
+			const c: number[] = [];
+			for (let i = 0; i < uv.getCount(); i++) {
+				uv.getElement(i, t);
+				colour.getElement(i, c);
+				const wrap = (v: number, n: number) => ((Math.floor(v * n) % n) + n) % n;
+				const o = (wrap(t[1]!, sheet.height) * sheet.width + wrap(t[0]!, sheet.width)) * 3;
+				const texel = [0, 1, 2].map((k) => sheet.data[o + k]! / 255);
+				const [r, g, b] = pastel(texel, kit.saturation, kit.pastel);
+				colour.setElement(i, [r! * c[0]!, g! * c[1]!, b! * c[2]!, c[3]!]);
+			}
+			p.setMaterial(plain);
+		}
 }
 
 /** Lifts every texture toward the city's pastels, as cutItems does the plain colours. */
@@ -288,6 +765,52 @@ async function restyleTextures(doc: Document, kit: KitConfig): Promise<void> {
 			.toBuffer();
 		texture.setImage(new Uint8Array(out)).setMimeType('image/png');
 	}
+}
+
+/**
+ * The triangles of `indices` to keep: every one but an exact copy of an earlier
+ * one, the same corners in the same winding (any rotation). `vertexKey` names a
+ * vertex by all its attributes. A pack that lays a face twice (car2's lamps,
+ * mirrors and bumper, #330) would otherwise ink the face's diagonal, as an edge
+ * four triangles share reads as an end, not a flat face (src/render/city/ink.ts).
+ */
+export function uniqueTriangles(
+	indices: ArrayLike<number>,
+	vertexKey: (i: number) => string
+): number[] {
+	const seen = new Set<string>();
+	const kept: number[] = [];
+	for (let t = 0; t + 2 < indices.length; t += 3) {
+		const k = [0, 1, 2].map((j) => vertexKey(indices[t + j]!));
+		// Rotated so the least key leads: one name per winding.
+		const r = k.indexOf([...k].sort()[0]!);
+		const key = [k[r], k[(r + 1) % 3], k[(r + 2) % 3]].join('|');
+		if (seen.has(key)) continue;
+		seen.add(key);
+		kept.push(indices[t]!, indices[t + 1]!, indices[t + 2]!);
+	}
+	return kept;
+}
+
+/** Drops each primitive's exact duplicate triangles (see `uniqueTriangles`). */
+function dropDuplicateTriangles(doc: Document): void {
+	for (const mesh of doc.getRoot().listMeshes())
+		for (const prim of mesh.listPrimitives()) {
+			const indices = prim.getIndices();
+			if (!indices || prim.getMode() !== 4) continue;
+			const attributes = prim
+				.listAttributes()
+				.map((a) => [a.getArray()!, a.getElementSize()] as const);
+			const vertexKey = (i: number) =>
+				attributes
+					.map(([array, size]) => Array.from(array.subarray(i * size, i * size + size)).join(','))
+					.join(';');
+			const kept = uniqueTriangles(indices.getArray()!, vertexKey);
+			if (kept.length === indices.getCount()) continue;
+			const Ctor = indices.getArray()!.constructor as
+				Uint16ArrayConstructor | Uint32ArrayConstructor;
+			indices.setArray(new Ctor(kept));
+		}
 }
 
 function trianglesOf(mesh: { listPrimitives(): Primitive[] }): number {
@@ -313,13 +836,26 @@ export async function bakeKit(
 	doc.setLogger(QUIET);
 	const sourceTriangles = countDocTriangles(doc);
 	cutItems(doc, kit);
+	if (kit.atlas) await atlasToVertexColours(doc, kit);
+	await hullItems(doc, kit);
 	await doc.transform(prune({ keepLeaves: false }), weld());
-	await doc.transform(joinPrimitives({ keepMeshes: true, keepNamed: true }));
+	// Before the join: each of the pack's parts (a wheel, a lamp) is simplified
+	// on its own scale, so a stand-in keeps its wheels (#330).
 	await simplifyItems(doc, kit);
+	await doc.transform(joinPrimitives({ keepMeshes: true, keepNamed: true }));
+	dropDuplicateTriangles(doc);
 	for (const m of doc.getRoot().listMaterials()) m.setAlphaMode('OPAQUE');
 	await resizeTextures(doc, kit.maxTextureSize);
 	await restyleTextures(doc, kit);
-	await compressTextures(doc, 'webp');
+	// A pack's palette atlas kept exact (#330).
+	const palettes = await compressTextures(doc, 'webp', { lossless: 'palettes' });
+	// And sampled cell by cell: filtered, car2's white took its blue-grey
+	// neighbour's tint, and a mipmap would average the whole sheet (#330).
+	for (const m of doc.getRoot().listMaterials()) {
+		const texture = m.getBaseColorTexture();
+		if (texture && palettes.has(texture))
+			m.getBaseColorTextureInfo()!.setMagFilter(NEAREST).setMinFilter(NEAREST);
+	}
 	const items: KitItemEntry[] = doc
 		.getRoot()
 		.listScenes()[0]!

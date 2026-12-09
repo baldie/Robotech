@@ -42,11 +42,18 @@ export interface KitItem {
 	/** Degrees about +y to turn it so its front faces +z (a car's bonnet, a bench's seat). */
 	readonly yaw?: number;
 	/**
-	 * Its own triangle ceiling, over the kit's. Under 100 it is a far stand-in
-	 * (an item named `<item>.far`, drawn past the item's reach) and is simplified
-	 * with no error bound.
+	 * Only for a stand-in: an item named `<item>.mid` or `<item>.far`, cut from
+	 * the same nodes, that the city draws past the item's reach (budget.ts). It
+	 * is simplified toward this many triangles: part by part, or whole under 100.
+	 * Every other item is the pack's own, every triangle of it (#330: the
+	 * simplifier crushed the cars' wheels and folded away their lights).
 	 */
 	readonly maxTriangles?: number;
+	/**
+	 * Only for a car's stand-in: drawn as a few boxes in the car's own colours
+	 * (`carHull` in kit.ts), as a simplified car loses its wheels (#330).
+	 */
+	readonly hull?: boolean;
 }
 
 export interface KitConfig {
@@ -60,8 +67,13 @@ export interface KitConfig {
 	readonly items: readonly KitItem[];
 	/** Textures larger than this are halved down to it. */
 	readonly maxTextureSize: number;
-	/** Triangle ceiling per item; the simplifier works toward it. Null leaves items alone. */
-	readonly maxItemTriangles: number | null;
+	/**
+	 * Its texture is a sheet of hundreds of small colour swatches, too small to
+	 * survive shrinking to maxTextureSize: averaged, the furniture's oranges and
+	 * creams went grey (#330). Each vertex takes its colour from the full-size
+	 * sheet instead, and the item draws with no texture.
+	 */
+	readonly atlas?: boolean;
 	/** 0-1: how far colours are lifted toward white. */
 	readonly pastel: number;
 	/** Saturation multiplier before the lift. */
@@ -70,7 +82,25 @@ export interface KitConfig {
 }
 
 /** The pastel lift and saturation most packs take: the city's own palette is about this soft. */
-const SOFT = { pastel: 0.22, saturation: 0.75 } as const;
+const SOFT = { pastel: 0.1, saturation: 0.92 } as const;
+
+/**
+ * Each item, then its coarser copies for the city to draw past its reach
+ * (core/city/budget.ts STAND_INS): `<item>.mid`, `<item>.far`, at most this
+ * many triangles each, or a car's box hull.
+ */
+const withStandIns = (
+	items: readonly KitItem[],
+	lods: Readonly<Partial<Record<'.mid' | '.far', number | 'hull'>>>
+): KitItem[] =>
+	items.flatMap((item) => [
+		item,
+		...Object.entries(lods).map(([suffix, lod]) => ({
+			...item,
+			id: `${item.id}${suffix}`,
+			...(lod === 'hull' ? { hull: true } : { maxTriangles: lod })
+		}))
+	]);
 
 const range = (prefix: string, ids: readonly (string | number)[], suffix: string) =>
 	ids.map((i) => `${prefix}${i}${suffix}`);
@@ -82,16 +112,18 @@ export const KITS: readonly KitConfig[] = [
 		source: 'assets/private/low_poly_car_1/scene.gltf',
 		private: true,
 		scale: 1,
-		items: [
-			{
-				id: 'truck',
-				nodes: ['Transport1_TransportPack_0', 'Transport1_Transport_tr_0'],
-				length: 5.5,
-				yaw: -90
-			}
-		],
+		items: withStandIns(
+			[
+				{
+					id: 'truck',
+					nodes: ['Transport1_TransportPack_0', 'Transport1_Transport_tr_0'],
+					length: 5.5,
+					yaw: -90
+				}
+			],
+			{ '.far': 'hull' }
+		),
 		maxTextureSize: 256,
-		maxItemTriangles: 500,
 		...SOFT,
 		materials: { Collider: { drop: true } }
 	},
@@ -100,24 +132,26 @@ export const KITS: readonly KitConfig[] = [
 		source: 'assets/private/low_poly_car_2/scene.gltf',
 		private: true,
 		scale: 1,
-		items: [
-			{
-				id: 'boxy',
-				nodes: [
-					'Cube_Material.001_0',
-					'Cube.001_Materiais_0',
-					'Cube.002_Materiais_0',
-					'Cube.003_Materiais_0',
-					'Cube.004_Materiais_0',
-					'Cube.005_farois 3_0',
-					'Cube.006_farois f_0',
-					'Cube.007_Materiais_0'
-				],
-				length: 3.9
-			}
-		],
+		items: withStandIns(
+			[
+				{
+					id: 'boxy',
+					nodes: [
+						'Cube_Material.001_0',
+						'Cube.001_Materiais_0',
+						'Cube.002_Materiais_0',
+						'Cube.003_Materiais_0',
+						'Cube.004_Materiais_0',
+						'Cube.005_farois 3_0',
+						'Cube.006_farois f_0',
+						'Cube.007_Materiais_0'
+					],
+					length: 3.9
+				}
+			],
+			{ '.far': 'hull' }
+		),
 		maxTextureSize: 64,
-		maxItemTriangles: 500,
 		...SOFT
 	},
 	{
@@ -125,20 +159,22 @@ export const KITS: readonly KitConfig[] = [
 		source: 'assets/source/props/low_poly_car_3/scene.gltf',
 		private: false,
 		scale: 1,
-		items: [
-			{
-				id: 'puma',
-				nodes: [
-					'carroceria_vidros_0',
-					'carroceria.001_Materiais.001_0',
-					'carroceria.002_Materiais.001_0',
-					'carroceria.003_carroceria_0'
-				],
-				length: 4.2
-			}
-		],
+		items: withStandIns(
+			[
+				{
+					id: 'puma',
+					nodes: [
+						'carroceria_vidros_0',
+						'carroceria.001_Materiais.001_0',
+						'carroceria.002_Materiais.001_0',
+						'carroceria.003_carroceria_0'
+					],
+					length: 4.2
+				}
+			],
+			{ '.far': 'hull' }
+		),
 		maxTextureSize: 64,
-		maxItemTriangles: 500,
 		...SOFT
 	},
 	{
@@ -146,16 +182,18 @@ export const KITS: readonly KitConfig[] = [
 		source: 'assets/private/low_poly_car_4/scene.gltf',
 		private: true,
 		scale: 1,
-		items: [
-			{
-				id: 'coupe',
-				nodes: ['Transport4_TransportPack_0', 'Transport4_TransportPack_tr_0'],
-				length: 4.3,
-				yaw: -90
-			}
-		],
+		items: withStandIns(
+			[
+				{
+					id: 'coupe',
+					nodes: ['Transport4_TransportPack_0', 'Transport4_TransportPack_tr_0'],
+					length: 4.3,
+					yaw: -90
+				}
+			],
+			{ '.far': 'hull' }
+		),
 		maxTextureSize: 256,
-		maxItemTriangles: 500,
 		...SOFT,
 		materials: { Collider: { drop: true } }
 	},
@@ -164,24 +202,26 @@ export const KITS: readonly KitConfig[] = [
 		source: 'assets/private/low_poly_suv/scene.gltf',
 		private: true,
 		scale: 1,
-		items: [
-			{
-				id: 'suv',
-				nodes: [
-					...range(
-						'car_Material',
-						['.001', '', '.002', '.005', '.003', '.004', '.006', '.007'],
-						'_0'
-					),
-					...['fl', 'fr', 'rl', 'rr'].flatMap((w) =>
-						range(`${w}_Material`, ['.007', '.001', '.006'], '_0')
-					)
-				],
-				length: 4.7
-			}
-		],
+		items: withStandIns(
+			[
+				{
+					id: 'suv',
+					nodes: [
+						...range(
+							'car_Material',
+							['.001', '', '.002', '.005', '.003', '.004', '.006', '.007'],
+							'_0'
+						),
+						...['fl', 'fr', 'rl', 'rr'].flatMap((w) =>
+							range(`${w}_Material`, ['.007', '.001', '.006'], '_0')
+						)
+					],
+					length: 4.7
+				}
+			],
+			{ '.far': 'hull' }
+		),
 		maxTextureSize: 64,
-		maxItemTriangles: 500,
 		...SOFT
 	},
 	// Intersections: the corner signal and a crossing light, every one held on
@@ -192,29 +232,32 @@ export const KITS: readonly KitConfig[] = [
 		private: true,
 		// The pack's signal stands 10.25 units; the city's stood 6.5 m.
 		scale: 6.5 / 10.25,
-		items: [
-			{
-				id: 'signal',
-				nodes: [
-					'Black_Material.001_0',
-					'Green_Material.003_0',
-					'Red_Material.007_0',
-					'Yellow_Material.002_0'
-				]
-			},
-			{
-				id: 'crossing',
-				nodes: [
-					'Black.001_Material.001_0',
-					'Green.001_Material.001_0',
-					'Red.001_Material.001_0',
-					'green symbol_symmbol png_0',
-					'red symbol_red-removebg-preview_0'
-				]
-			}
-		],
+		items: withStandIns(
+			[
+				{
+					id: 'signal',
+					nodes: [
+						'Black_Material.001_0',
+						'Green_Material.003_0',
+						'Red_Material.007_0',
+						'Yellow_Material.002_0'
+					]
+				},
+				{
+					id: 'crossing',
+					nodes: [
+						'Black.001_Material.001_0',
+						'Green.001_Material.001_0',
+						'Red.001_Material.001_0',
+						'green symbol_symmbol png_0',
+						'red symbol_red-removebg-preview_0'
+					]
+				}
+			],
+			// Past 90 m (budget.ts): a lit red dot on a post.
+			{ '.far': 120 }
+		),
 		maxTextureSize: 128,
-		maxItemTriangles: 400,
 		pastel: 0,
 		saturation: 1,
 		materials: {
@@ -222,7 +265,9 @@ export const KITS: readonly KitConfig[] = [
 			'Material.007': { color: '#ff4a3c', lit: true },
 			'Material.002': { color: '#8a6a2a' },
 			'Material.003': { color: '#2f5a44' },
-			'red-removebg-preview': { lit: true }
+			'red-removebg-preview': { lit: true },
+			// The walk symbol glows green in the pack: held dark, as the amber and green are.
+			symmbol_png: { lit: false }
 		}
 	},
 	// Street furniture: benches, bins, a bus shelter, signs, and the clutter of
@@ -232,22 +277,25 @@ export const KITS: readonly KitConfig[] = [
 		source: 'assets/private/free_lowpoly_city_props_pack__by_maha/scene.gltf',
 		private: true,
 		scale: 1,
-		items: [
-			{ id: 'bench', nodes: ['Object_80'], yaw: 90 },
-			{ id: 'bin', nodes: ['Object_12'] },
-			{ id: 'basket', nodes: ['Object_16'] },
-			{ id: 'shelter', nodes: ['Object_25'], yaw: 90 },
-			{ id: 'aboard', nodes: ['Object_22'] },
-			{ id: 'postbox', nodes: ['Object_74'], yaw: 90 },
-			{ id: 'cone', nodes: ['Object_110'] },
-			{ id: 'barrel', nodes: ['Object_106'] },
-			{ id: 'jersey', nodes: ['Object_112'], yaw: 90 },
-			{ id: 'fence', nodes: ['Object_114'], yaw: 90 },
-			{ id: 'sawhorse', nodes: ['Object_118'], yaw: 90 },
-			{ id: 'cafe', nodes: ['Object_70'] }
-		],
+		// Past 60 m (budget.ts), each at most 120 triangles: a few pixels high.
+		items: withStandIns(
+			[
+				{ id: 'bench', nodes: ['Object_80'], yaw: 90 },
+				{ id: 'bin', nodes: ['Object_12'] },
+				{ id: 'basket', nodes: ['Object_16'] },
+				{ id: 'shelter', nodes: ['Object_25'], yaw: 90 },
+				{ id: 'aboard', nodes: ['Object_22'] },
+				{ id: 'postbox', nodes: ['Object_74'], yaw: 90 },
+				{ id: 'cone', nodes: ['Object_110'] },
+				{ id: 'barrel', nodes: ['Object_106'] },
+				{ id: 'jersey', nodes: ['Object_112'], yaw: 90 },
+				{ id: 'fence', nodes: ['Object_114'], yaw: 90 },
+				{ id: 'sawhorse', nodes: ['Object_118'], yaw: 90 },
+				{ id: 'cafe', nodes: ['Object_70'] }
+			],
+			{ '.far': 120 }
+		),
 		maxTextureSize: 256,
-		maxItemTriangles: 400,
 		...SOFT
 	},
 	{
@@ -258,15 +306,10 @@ export const KITS: readonly KitConfig[] = [
 		items: [
 			{
 				id: 'vending',
-				nodes: [
-					'MiddleDetailedMesh_Base_0',
-					'MiddleDetailedMesh_Glass_0',
-					'MiddleDetailedMesh_Display_0'
-				]
+				nodes: ['FullDetailedMesh_Base_0', 'FullDetailedMesh_Glass_0', 'FullDetailedMesh_Display_0']
 			}
 		],
 		maxTextureSize: 512,
-		maxItemTriangles: 1200,
 		...SOFT,
 		materials: { Glass: { color: '#9fc4d6' }, Display: { lit: true } }
 	},
@@ -276,23 +319,22 @@ export const KITS: readonly KitConfig[] = [
 		source: 'assets/source/props/free_pack_-_tree/scene.gltf',
 		private: false,
 		scale: 1,
-		items: [
-			{ id: 'pine', nodes: ['SM_FreeTree_05_Free_Tree_M_0'] },
-			{ id: 'fir', nodes: ['SM_FreeTree_06_Free_Tree_M_0'] },
-			{ id: 'spruce', nodes: ['SM_FreeTree_02_Free_Tree_M_0'] },
-			{ id: 'sapling', nodes: ['SM_FreeTree_03_Free_Tree_M_0'] },
-			// Far stand-ins (#318): the parks and medians still read from the roofs.
-			{ id: 'pine.far', nodes: ['SM_FreeTree_05_Free_Tree_M_0'], maxTriangles: 24 },
-			{ id: 'fir.far', nodes: ['SM_FreeTree_06_Free_Tree_M_0'], maxTriangles: 24 },
-			{ id: 'spruce.far', nodes: ['SM_FreeTree_02_Free_Tree_M_0'], maxTriangles: 24 },
-			{ id: 'sapling.far', nodes: ['SM_FreeTree_03_Free_Tree_M_0'], maxTriangles: 24 }
-		],
+		// Past 70 m (budget.ts) a tree is a 160-triangle one; past 220 a 24-triangle
+		// outline, so the parks and medians still read from the roofs.
+		items: withStandIns(
+			[
+				{ id: 'pine', nodes: ['SM_FreeTree_05_Free_Tree_M_0'] },
+				{ id: 'fir', nodes: ['SM_FreeTree_06_Free_Tree_M_0'] },
+				{ id: 'spruce', nodes: ['SM_FreeTree_02_Free_Tree_M_0'] },
+				{ id: 'sapling', nodes: ['SM_FreeTree_03_Free_Tree_M_0'] }
+			],
+			{ '.mid': 160, '.far': 24 }
+		),
 		maxTextureSize: 128,
-		maxItemTriangles: 300,
-		// Lighter than the rest: the pack's pines are a deep forest green, the city's
-		// foliage a light spring one (#318 review: the first pass still read dark).
-		pastel: 0.55,
-		saturation: 1.2
+		// The pack's own greens (#330). #318 lifted them 55% because they read a
+		// deep forest green, but that was the game reading the texture as linear
+		// (kitView.ts); read as stored, they are the pack's light spring green.
+		...SOFT
 	},
 	// PolyOne Studio's packs are modelled at about 0.45 m to the unit: a three-
 	// seat sofa 0.94 long. 2.23 puts it at 2.1 m, and the boxes beside it.
@@ -308,8 +350,10 @@ export const KITS: readonly KitConfig[] = [
 			{ id: 'cube', nodes: ['SM_Boxes_08_Boxesz_M_0'] },
 			{ id: 'tote', nodes: ['SM_Boxes_06_Boxesz_M_0'] }
 		],
+		// The same swatch sheet as the furniture: shrunk, the box's peach blended
+		// with its neighbours to a dull brown (#330).
+		atlas: true,
 		maxTextureSize: 256,
-		maxItemTriangles: 300,
 		...SOFT
 	},
 	{
@@ -336,7 +380,7 @@ export const KITS: readonly KitConfig[] = [
 			{ id: 'fern', nodes: ['SM_Cozy_Plant_v1_Cozy_Living_Room_M_0'] }
 		],
 		maxTextureSize: 256,
-		maxItemTriangles: 800,
+		atlas: true,
 		...SOFT,
 		materials: { Cozy_Living_Room_E: { lit: true } }
 	}
