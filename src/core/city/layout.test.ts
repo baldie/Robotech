@@ -228,9 +228,14 @@ describe('the elevated highway (#243)', () => {
 		});
 
 		it(`seed ${layout.seed}: clears its pylons of street clutter`, () => {
-			for (const p of layout.props.filter((q) => q.y === 0))
-				for (const y of hw.pylons)
-					expect(Math.hypot(p.x - y.x, p.z - y.z), p.kind).toBeGreaterThan(3);
+			// Plain loop, one expect per offender: an expect() per prop-pylon pair
+			// (millions of them) is what made this take 28 s (#347).
+			const tooClose: string[] = [];
+			for (const p of layout.props)
+				if (p.y === 0)
+					for (const y of hw.pylons)
+						if (Math.hypot(p.x - y.x, p.z - y.z) <= 3) tooClose.push(p.kind);
+			expect(tooClose).toEqual([]);
 		});
 	}
 });
