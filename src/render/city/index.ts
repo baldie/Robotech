@@ -57,6 +57,8 @@ export interface DoorCut {
 export interface CityOptions {
 	readonly lowPower: boolean;
 	readonly look: CityLook;
+	/** The hold's walls in plated panels (#359). */
+	readonly platedHold?: boolean;
 }
 
 const uniforms = [
@@ -70,7 +72,8 @@ const uniforms = [
 	'bands',
 	'glassTint',
 	'curtainTint',
-	'tram'
+	'tram',
+	'pixel'
 ];
 
 /** One asphalt texture a scene, made in code (asphalt.ts): every city material shares it. */
@@ -122,6 +125,7 @@ export function cityMaterial(
 	m.setVector3('glassTint', new Vector3(...look.glass));
 	m.setVector3('curtainTint', new Vector3(...look.curtain));
 	m.setFloat('tram', 0);
+	m.setFloat('pixel', 0.0015);
 	return m;
 }
 
@@ -149,9 +153,9 @@ export function toMesh(geo: Geo, name: string, scene: Scene): Mesh {
 export function createCity(
 	scene: Scene,
 	layout: CityLayout,
-	{ lowPower, look }: CityOptions
+	{ lowPower, look, platedHold = false }: CityOptions
 ): CityView {
-	const geometry = buildCity(layout, { lowPower, palette: look.palette });
+	const geometry = buildCity(layout, { lowPower, palette: look.palette, platedHold });
 	const material = cityMaterial(scene, 'City', look);
 	const paint = cityMaterial(scene, 'City paint', look);
 	// Lane paint lies on the road: pulled forward in depth instead of lifted off it.
@@ -214,6 +218,13 @@ export function createCity(
 		paint.setVector3('eye', eye);
 		signMaterial?.setVector3('eye', eye);
 		beacons?.setEye(eye);
+		if (platedHold) {
+			// Metres a pixel spans per metre of distance, for the plated walls (shader.ts).
+			const pixel =
+				(2 * Math.tan(camera.fov / 2)) / Math.max(scene.getEngine().getRenderHeight(), 1);
+			material.setFloat('pixel', pixel);
+			holed?.setFloat('pixel', pixel);
+		}
 	});
 
 	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);

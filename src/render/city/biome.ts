@@ -7,7 +7,7 @@ import { cityProxies, citySpawn, createCityGraze } from '../../core/city/biome';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
-import { pickCitySeed, pickFoot, wantsInterior } from '../../core/city/pick';
+import { pickCitySeed, pickFoot, pickPlatedHold, wantsInterior } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
 import { shellLayout } from '../../core/city/dressing';
@@ -66,7 +66,11 @@ export function loadCityBiome(
 	const layout = macrossCity(seed);
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	const look = CITY_LOOK;
-	const shell = createCity(scene, shellLayout(layout), { lowPower, look });
+	const shell = createCity(scene, shellLayout(layout), {
+		lowPower,
+		look,
+		platedHold: pickPlatedHold(search)
+	});
 	const props = createCityProps(scene, layout, { lowPower, look });
 	const view: CityView = { ...shell, meshes: [...shell.meshes, props.root] };
 	console.info(

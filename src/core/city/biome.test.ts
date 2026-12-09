@@ -71,6 +71,15 @@ describe('citySpawn', () => {
 		).toBe(false);
 	});
 
+	it('has capture poses facing the hold walls, inside the hold (#359)', () => {
+		for (const at of ['wall', 'wallnear']) {
+			const p = citySpawn(city, `?at=${at}`).position;
+			expect(p.x, at).toBeGreaterThan(CITY.x0);
+			expect(p.x, at).toBeLessThan(CITY.x1);
+			expect(Math.abs(p.z), at).toBeLessThan(CITY.z1);
+		}
+	});
+
 	it('has debug poses down in the street and by the window wall', () => {
 		const street = citySpawn(city, '?at=street').position;
 		expect(street.y).toBeLessThan(25);
