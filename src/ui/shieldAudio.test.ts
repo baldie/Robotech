@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CHIME, shieldHitGain, WARNING } from '../core/audio/shield';
+import { BLIP, CHIME, shieldHitGain, WARNING } from '../core/audio/shield';
 import { chainSfx, createShieldAudio, type ShieldAudioDeps, type ShieldProbe } from './shieldAudio';
 
 class FakeParam {
@@ -200,7 +200,10 @@ describe('the shield hit sound (#190)', () => {
 	});
 
 	it('loads the Vorbis file, or AAC where the browser has no Vorbis', () => {
-		expect(setup({ ogg: true }).loaded).toEqual([expect.stringContaining('shield_hit')]);
+		expect(setup({ ogg: true }).loaded).toEqual([
+			expect.stringContaining('shield_hit'),
+			expect.stringContaining('radar_blip')
+		]);
 		expect(setup({ ogg: true }).loaded[0]).toMatch(/\.ogg/);
 		expect(setup({ ogg: false }).loaded[0]).toMatch(/\.m4a/);
 	});
@@ -328,7 +331,12 @@ describe('the shield probe for the audio check (#241)', () => {
 
 	it('lists both codecs of the hit, for the check to decode', () => {
 		const { probe } = probed();
-		expect(Object.keys(probe().files).sort()).toEqual(['shield_hit.m4a', 'shield_hit.ogg']);
+		expect(Object.keys(probe().files).sort()).toEqual([
+			'radar_blip.m4a',
+			'radar_blip.ogg',
+			'shield_hit.m4a',
+			'shield_hit.ogg'
+		]);
 		expect(probe().files['shield_hit.ogg']).toMatch(/\.ogg/);
 		expect(probe().files['shield_hit.m4a']).toMatch(/\.m4a/);
 	});
@@ -402,5 +410,45 @@ describe('chainSfx', () => {
 		both.resume();
 		both.setMuted(true);
 		expect(calls).toEqual(['engine resume', 'shield resume', 'engine mute', 'shield mute']);
+	});
+});
+
+describe('the protoculture radar blip (#415)', () => {
+	it('makes nothing before the launch press, before it decodes, or while muted', async () => {
+		const { audio, made } = setup();
+		audio.blip();
+		expect(made).toHaveLength(0);
+		audio.resume();
+		audio.blip();
+		expect(made[0]!.sources).toHaveLength(0);
+		await settle();
+		audio.setMuted(true);
+		audio.blip();
+		expect(made[0]!.sources).toHaveLength(0);
+	});
+
+	it("plays David's radar_blip once, at its level, through the master", async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.blip();
+		const [voice] = voices(ctx());
+		expect((voice!.source.buffer as { data: { url: string } }).data.url).toMatch(/radar_blip/);
+		expect(voice!.gain.gain.value).toBe(BLIP.gain);
+		expect(voice!.gain.connected).toContain(ctx().gains[0]!);
+		voice!.source.onended!();
+		expect(voice!.source.disconnected && voice!.gain.disconnected).toBe(true);
+	});
+
+	it('falls back to the other codec when the first will not decode', async () => {
+		const { audio, ctx } = setup({}, ['radar_blip.ogg']);
+		audio.resume();
+		await settle();
+		await settle();
+		audio.blip();
+		const [voice] = voices(ctx());
+		expect((voice!.source.buffer as { data: { url: string } }).data.url).toMatch(
+			/radar_blip.*m4a|m4a/
+		);
 	});
 });

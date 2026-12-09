@@ -463,3 +463,18 @@ nav,
 		display: none;
 	}
 }
+
+/* The protoculture radar (#415): on foot, top left under the frame rate, clear
+   of the thumb buttons along the bottom of a phone. Never takes a touch. */
+#radar {
+	position: fixed;
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 2.6rem);
+	left: max(0.75rem, env(safe-area-inset-left));
+	width: clamp(104px, 9rem, 180px);
+	height: clamp(104px, 9rem, 180px);
+	pointer-events: none;
+	z-index: 1;
+}
+#radar[hidden] {
+	display: none;
+}

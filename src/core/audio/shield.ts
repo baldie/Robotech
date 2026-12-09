@@ -48,3 +48,14 @@ export const CHIME = {
 	gap: 0.09,
 	ring: 0.35
 } as const;
+
+/*
+ * The protoculture radar's blip (#415): David's own radar_blip.wav, encoded
+ * with the city's 4 dB of headroom (tools/audio/sfx-loops). On foot each ping
+ * that finds a pickup sounds it; in the Veritech it repeats near a building
+ * that hides one. Played at his level, through the shield's master, so the
+ * sound mute covers it.
+ */
+export const BLIP = {
+	gain: 1
+} as const;

@@ -36,6 +36,8 @@ import type { InteriorDebug } from './interiorDebug';
 import { CITY_LOOK } from './looks';
 import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
+import { pickupGuess } from '../../core/city/protoculture';
+import { createRadar, type Radar, type Sweep } from '../../core/onfoot/radar';
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, type FootStage } from './footStage';
 import { createGlassKit, type GlassKit } from './glassView';
@@ -71,6 +73,8 @@ export interface CityBiome {
 		readonly world: FootWorld;
 		/** Protoculture pickups (#361): null unless Options > Experimental > Protoculture is on. */
 		readonly protoculture: Protoculture | null;
+		/** The protoculture radar (#415), with Protoculture on: a scope that pings the way `sweep` says. */
+		radar(sweep: Sweep): Radar | null;
 		stage(tuning: PilotTuning): FootStage;
 	} | null;
 	/**
@@ -192,6 +196,10 @@ function footKit(
 	return {
 		world,
 		protoculture,
+		radar: (sweep) =>
+			protoculture
+				? createRadar(protoculture, world, (id) => pickupGuess(layout, id), { sweep })
+				: null,
 		stage: (tuning) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, pickOffices(search))
 	};
