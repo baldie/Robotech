@@ -14,7 +14,7 @@ import { furnishInterior } from './furnish';
 import { itemSize } from './kits';
 import { furnishOfficeFloor } from './office';
 import type { Placement } from './dressing';
-import type { Floor, Interior, Rect, XZ } from './interior';
+import { wellFootprints, type Floor, type Interior, type Rect, type XZ } from './interior';
 
 /**
  * What a pickup can be. `model` is the baked model it is drawn from, by name;
@@ -149,6 +149,8 @@ export function spotsOn(inside: Interior, k: number, furniture: readonly Placeme
 	const doors = doorDiscs(inside, floor);
 	const core = inside.stair.core;
 	const hole = floor.floorHole;
+	// Open wells (#409): their flights, the holes and the rails round them.
+	const wells = wellFootprints(inside, k);
 	const clear = (x: number, z: number, r: number) => {
 		for (const w of walls) if (wallDistance(w, x, z) < r) return false;
 		for (const s of stuff) if (Math.hypot(x - s.c[0], z - s.c[1]) < s.r + r) return false;
@@ -158,6 +160,7 @@ export function spotsOn(inside: Interior, k: number, furniture: readonly Placeme
 		insidePolygon(floor.outline, [x, z]) &&
 		rectDistance(core, x, z) > WALK &&
 		(!hole || rectDistance(hole, x, z) > WALK) &&
+		wells.every((r) => rectDistance(r, x, z) > WALK) &&
 		clear(x, z, WALK);
 
 	let x0 = Infinity,

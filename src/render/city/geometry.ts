@@ -3,6 +3,28 @@
 // Babylon. Every face carries what the cel shader (shader.ts) needs to draw
 // its windows and ink lines without textures: its size in metres, its own
 // (u, v) in metres, the height its bottom edge stands at, and a pattern.
+import { cellsAround } from '../../core/city/stairFrame';
+
+/** An axis-aligned rectangle on plan: a hole in a roof (#409). */
+export interface PlanRect {
+	readonly x0: number;
+	readonly x1: number;
+	readonly z0: number;
+	readonly z1: number;
+}
+
+/**
+ * A convex outline on plan less a rectangle inside it, as the cells of the
+ * three-by-three grid the rectangle's lines cut it into, the middle one left
+ * out. Neighbouring cells share whole edges, so no corner of one lies part
+ * way along another's: no T-junction to rasterise with pinholes (#408).
+ */
+export function aroundHole(
+	poly: readonly (readonly [number, number])[],
+	hole: PlanRect
+): [number, number][][] {
+	return cellsAround(poly, [hole]).map((c) => c.map((p) => [p[0], p[1]]));
+}
 
 /** What the fragment shader paints on a face. Keep in step with shader.ts. */
 export const P = {
@@ -215,6 +237,49 @@ export class Geo {
 		this.tri(start, start + 2, start + 3);
 	}
 
+	/**
+	 * A flat roof x0..x1 by z0..z1 at height y with a rectangular hole in it
+	 * (#409, the headhouse's stair): eight triangles from the outer corners to the
+	 * hole's, every one a piece of the whole roof for the ink. No vertex lies on
+	 * another's edge, so there is no T-junction (#408).
+	 */
+	roofRing(
+		x0: number,
+		x1: number,
+		z0: number,
+		z1: number,
+		y: number,
+		hole: PlanRect,
+		style: FaceStyle
+	) {
+		const w = x1 - x0,
+			h = z1 - z0;
+		const up = this.turn([0, 1, 0]);
+		const s = this.vertexCount;
+		const corners: [number, number][] = [
+			[x0, z0],
+			[x1, z0],
+			[x1, z1],
+			[x0, z1],
+			[hole.x0, hole.z0],
+			[hole.x1, hole.z0],
+			[hole.x1, hole.z1],
+			[hole.x0, hole.z1]
+		];
+		for (const [x, z] of corners) {
+			const p = this.toWorld([x, y, z]);
+			this.push(p, up, style, [x - x0, z - z0], w, h, p[1]);
+		}
+		for (let k = 0; k < 4; k++) {
+			const o0 = s + k,
+				o1 = s + ((k + 1) % 4),
+				i0 = s + 4 + k,
+				i1 = s + 4 + ((k + 1) % 4);
+			this.tri(o0, o1, i1);
+			this.tri(o0, i1, i0);
+		}
+	}
+
 	/** A box, x/y/z ranges in local space. Side walls run u around, v up from y0. */
 	box(
 		x0: number,
@@ -304,7 +369,9 @@ export class Geo {
 		wall: FaceStyle,
 		roof: FaceStyle,
 		/** A flat underside, for a part that overhangs. */
-		under: FaceStyle | null = null
+		under: FaceStyle | null = null,
+		/** Left out of the roof: under a stair's headhouse (#409). */
+		hole: PlanRect | null = null
 	) {
 		// Clockwise seen from above, like the cylinder's ring: so each wall winds as a box's.
 		const ring: [number, number][] = [
@@ -326,12 +393,30 @@ export class Geo {
 		const up: V3 = [0, 1, 0];
 		const flat = { ...roof, ink: false };
 		const mid = this.toWorld([(x0 + x1) / 2, y1, (z0 + z1) / 2]);
-		this.push(mid, up, flat, [0, 0], 0, 0, mid[1]);
-		for (const [x, z] of ring) {
-			const p = this.toWorld([x, y1, z]);
-			this.push(p, up, flat, [p[0] - mid[0], p[2] - mid[2]], 0, 0, p[1]);
+		if (hole) {
+			// The roof round the hole, cell by cell, each a fan from its first corner (its winding is the ring's).
+			for (const cell of aroundHole(ring, hole)) {
+				const s = this.vertexCount;
+				for (const [x, z] of cell) {
+					const p = this.toWorld([x, y1, z]);
+					this.push(p, up, flat, [p[0] - mid[0], p[2] - mid[2]], 0, 0, p[1]);
+				}
+				const [ax, az] = cell[0]!,
+					[bx, bz] = cell[1]!,
+					[cx, cz] = cell[2]!;
+				const ccw = (bx - ax) * (cz - az) - (bz - az) * (cx - ax) > 0;
+				for (let i = 1; i + 1 < cell.length; i++)
+					if (ccw) this.tri(s, s + i, s + i + 1);
+					else this.tri(s, s + i + 1, s + i);
+			}
+		} else {
+			this.push(mid, up, flat, [0, 0], 0, 0, mid[1]);
+			for (const [x, z] of ring) {
+				const p = this.toWorld([x, y1, z]);
+				this.push(p, up, flat, [p[0] - mid[0], p[2] - mid[2]], 0, 0, p[1]);
+			}
+			for (let i = 0; i < 8; i++) this.tri(c, c + 1 + ((i + 1) % 8), c + 1 + i);
 		}
-		for (let i = 0; i < 8; i++) this.tri(c, c + 1 + ((i + 1) % 8), c + 1 + i);
 		if (under) {
 			const down: V3 = [0, -1, 0];
 			const soffit = { ...under, ink: false };
