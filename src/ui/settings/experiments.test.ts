@@ -64,15 +64,23 @@ describe('the Experimental section as it ships (#302)', () => {
 			'AI behaviour editor',
 			'Start in',
 			'Protoculture',
+			'Zentraedi hear you',
+			'Spotted sting',
+			'Alert marks',
 			'Death',
 			'Run meters',
 			'Meter look',
-			'Car alarms'
+			'Car alarms',
+			'Miss Macross billboard'
 		]);
 		// "Start in" is a choice: its first option, the normal start (#392).
 		for (const row of rows) {
 			if (row.label === 'Start in')
 				expect(row).toMatchObject({ state: 'Normal start', checked: null });
+			else if (row.label === 'Spotted sting')
+				expect(row).toMatchObject({ state: 'A: Drop', checked: null });
+			else if (row.label === 'Alert marks')
+				expect(row).toMatchObject({ state: 'A: Tag', checked: null });
 			else if (row.label === 'Meter look')
 				expect(row).toMatchObject({ state: 'A: Rows', checked: null });
 			else if (row.label === 'Car alarms')

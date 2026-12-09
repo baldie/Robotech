@@ -1,0 +1,263 @@
+import { describe, expect, it } from 'vitest';
+import { cityProxies } from '../city/biome';
+import { cityLayout } from '../city/layout';
+import { createHealth } from '../combat/damage';
+import { STEP_MS } from '../loop';
+import type { Quat, Vec3 } from '../math';
+import { lookRotation } from '../mission/sequencer';
+import {
+	ALERT,
+	alertEnabled,
+	clearLine,
+	createAlert,
+	heard,
+	noises,
+	sees,
+	stepAlert,
+	type Alert,
+	type Racket,
+	type Seen
+} from './alert';
+import type { Lead } from './lead';
+import { roamRules, roamWorld, sheltered, startRoam, stepRoam, type Quarry } from './roam';
+
+const layout = cityLayout(7);
+const world = roamWorld(layout, cityProxies(layout));
+const boulevard = layout.streets.find((s) => s.median > 0)!.at;
+
+const quiet: Racket = {
+	position: { x: 0, y: 0, z: 0 },
+	afoot: true,
+	legs: false,
+	boost: false,
+	stride: false,
+	landed: null,
+	footLanded: null,
+	rounds: [],
+	launched: 0,
+	bursts: []
+};
+
+describe('the noise the player makes (#449)', () => {
+	it('on foot, walking, makes none; a hard landing a little', () => {
+		expect(noises(quiet)).toEqual([]);
+		expect(noises({ ...quiet, footLanded: 3 })).toEqual([]);
+		expect(noises({ ...quiet, footLanded: 9 })[0]!.reach).toBe(ALERT.hear.footLanding);
+	});
+
+	it('the machine is loud, and the afterburner loudest of its own sounds', () => {
+		const machine = { ...quiet, afoot: false };
+		const stand = noises({ ...machine, legs: true })[0]!.reach;
+		const fly = noises(machine)[0]!.reach;
+		const boost = noises({ ...machine, boost: true })[0]!.reach;
+		expect(stand).toBeGreaterThan(ALERT.hear.footLanding);
+		expect(fly).toBeGreaterThan(stand);
+		expect(boost).toBeGreaterThan(fly);
+	});
+
+	it('gunfire carries, and so does what it breaks where it lands', () => {
+		const at = { x: 300, y: 10, z: 0 };
+		const all = noises({ ...quiet, afoot: false, legs: true, rounds: [at] });
+		expect(all[0]!.reach).toBe(ALERT.hear.gun);
+		expect(all[1]).toEqual({ at, reach: ALERT.hear.impact });
+	});
+
+	it('missiles: the launch at the machine, each burst where it bursts', () => {
+		const burst = { x: 0, y: 0, z: 900 };
+		const all = noises({ ...quiet, afoot: false, launched: 2, bursts: [burst] });
+		expect(all[0]!.reach).toBe(ALERT.hear.missile);
+		expect(all).toContainEqual({ at: burst, reach: ALERT.hear.burst });
+	});
+
+	it('it hears the nearest noise whose earshot reaches it', () => {
+		const ear = { x: 0, y: 0, z: 0 };
+		expect(heard(ear, [{ at: { x: 100, y: 0, z: 0 }, reach: 50 }])).toBeNull();
+		const near = { at: { x: 40, y: 0, z: 0 }, reach: 50 };
+		const loud = { at: { x: 400, y: 0, z: 0 }, reach: 900 };
+		expect(heard(ear, [loud, near])).toBe(near);
+		expect(heard(ear, undefined)).toBeNull();
+	});
+
+	it('is off unless the Options toggle puts hear=on in the link', () => {
+		expect(alertEnabled('')).toBe(false);
+		expect(alertEnabled('?hear=on')).toBe(true);
+		expect(alertEnabled('?hear=off')).toBe(false);
+	});
+});
+
+/** Facing from `eye` toward `at`, level. */
+const facing = (eye: Vec3, at: Vec3): Quat => {
+	const d = { x: at.x - eye.x, y: 0, z: at.z - eye.z };
+	const l = Math.hypot(d.x, d.z);
+	return lookRotation({ x: d.x / l, y: 0, z: d.z / l });
+};
+
+/** A point in the open on the boulevard, and one up the street. */
+const street = { x: 0, y: 0, z: boulevard };
+const eyeUp = { x: -150, y: 50, z: boulevard };
+
+describe('what it sees', () => {
+	it('a pilot in the open, in front of it, in range', () => {
+		const pilot: Seen = { position: street, afoot: true };
+		expect(sheltered(world, street)).toBe(false);
+		expect(sees(world, eyeUp, facing(eyeUp, street), pilot)).toBe(true);
+	});
+
+	it('not behind it, unless right by it', () => {
+		const pilot: Seen = { position: street, afoot: true };
+		const away = facing(eyeUp, { x: -400, y: 50, z: boulevard });
+		expect(sees(world, eyeUp, away, pilot)).toBe(false);
+		const close = { x: -20, y: 30, z: boulevard };
+		expect(sees(world, close, facing(close, { x: -400, y: 30, z: boulevard }), pilot)).toBe(true);
+	});
+
+	it('a pilot on foot not past its sight; the machine much further', () => {
+		const eye = { x: -ALERT.sight.foot - 40, y: 50, z: boulevard };
+		const look = facing(eye, street);
+		expect(sees(world, eye, look, { position: street, afoot: true })).toBe(false);
+		expect(sees(world, eye, look, { position: { ...street, y: 30 }, afoot: false })).toBe(true);
+	});
+
+	it('not through a building', () => {
+		const b = world.buildings.find((x) => x.top > 60)!;
+		const { lot } = b;
+		const cz = (lot.z0 + lot.z1) / 2;
+		const from = { x: lot.x0 - 40, y: 10, z: cz };
+		const to = { x: lot.x1 + 40, y: 10, z: cz };
+		expect(clearLine(world, from, to)).toBe(false);
+		// Over its roof, it is in the clear.
+		expect(clearLine(world, { ...from, y: b.top + 20 }, { ...to, y: b.top + 20 })).toBe(true);
+	});
+});
+
+/** Steps the alert `seconds` with the same quarry. */
+function run(alert: Alert, eye: Vec3, look: Quat, quarry: Seen, seconds: number) {
+	let a = alert;
+	const raised: string[] = [];
+	for (let k = 0; k < Math.round((seconds * 1000) / STEP_MS); k++) {
+		const step = stepAlert(a, world, eye, look, quarry, STEP_MS);
+		a = step.alert;
+		if (step.raised) raised.push(step.raised);
+	}
+	return { alert: a, raised };
+}
+
+describe('its alert states, as in Metal Gear', () => {
+	const behind = facing(eyeUp, { x: -400, y: 50, z: boulevard });
+	const unseenPilot: Seen = { position: street, afoot: true };
+
+	it('unaware, a quiet pilot behind it stays unheard', () => {
+		const out = run(createAlert(), eyeUp, behind, unseenPilot, 3);
+		expect(out.alert.state).toBe('unaware');
+		expect(out.raised).toEqual([]);
+	});
+
+	it('a noise it hears: heard, once, at the sound', () => {
+		const bang = { at: street, reach: 400 };
+		const out = run(createAlert(), eyeUp, behind, { ...unseenPilot, noise: [bang] }, 1);
+		expect(out.alert.state).toBe('heard');
+		expect(out.alert.at).toEqual(street);
+		expect(out.raised).toEqual(['heard']);
+	});
+
+	it('heard, and nothing more: back about its sweep in time', () => {
+		const once = stepAlert(
+			createAlert(),
+			world,
+			eyeUp,
+			behind,
+			{
+				...unseenPilot,
+				noise: [{ at: street, reach: 400 }]
+			},
+			STEP_MS
+		).alert;
+		expect(run(once, eyeUp, behind, unseenPilot, ALERT.heardMs / 1000 - 1).alert.state).toBe(
+			'heard'
+		);
+		expect(run(once, eyeUp, behind, unseenPilot, ALERT.heardMs / 1000 + 1).alert.state).toBe(
+			'unaware'
+		);
+	});
+
+	it('seen: spotted, once, after a moment, not at a glimpse', () => {
+		const look = facing(eyeUp, street);
+		const glimpse = run(createAlert(), eyeUp, look, unseenPilot, 0.1);
+		expect(glimpse.alert.state).toBe('unaware');
+		const out = run(createAlert(), eyeUp, look, unseenPilot, 1);
+		expect(out.alert.state).toBe('spotted');
+		expect(out.raised).toEqual(['spotted']);
+	});
+
+	it('spotted, out of sight: it keeps you a while, then searches where it had you', () => {
+		const look = facing(eyeUp, street);
+		const spotted = run(createAlert(), eyeUp, look, unseenPilot, 1).alert;
+		const gone = run(spotted, eyeUp, behind, unseenPilot, ALERT.lostMs / 1000 - 1);
+		expect(gone.alert.state).toBe('spotted');
+		const lost = run(spotted, eyeUp, behind, unseenPilot, ALERT.lostMs / 1000 + 1);
+		expect(lost.alert.state).toBe('heard');
+		expect(lost.alert.at).toEqual(street);
+		expect(lost.raised).toEqual([]);
+	});
+});
+
+describe('the city intruder, hearing (#449)', () => {
+	const hearing = roamRules(world, undefined, 1, ALERT);
+	const deaf = roamRules(world, undefined, 1);
+	function lead(at: Vec3): Lead {
+		return {
+			travelled: 0,
+			position: at,
+			before: at,
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			moving: true,
+			health: createHealth('leader')
+		};
+	}
+	function fly(rules: typeof hearing, start: Vec3, quarry: (l: Lead) => Quarry, seconds: number) {
+		let l = startRoam(lead(start), rules);
+		const actions = new Set<string>();
+		const raised: string[] = [];
+		for (let k = 0; k < Math.round((seconds * 1000) / STEP_MS); k++) {
+			const step = stepRoam(l, rules, quarry(l), STEP_MS);
+			l = step.lead;
+			actions.add(l.roam!.brain.action ?? 'none');
+			if (step.raised) raised.push(step.raised);
+		}
+		return { lead: l, actions, raised };
+	}
+
+	it('off, it is #411s: no alert, and it hunts a pilot it never saw', () => {
+		// A pilot in the open, in the mood: it hunts whether or not it could see them.
+		const pilot: Quarry = { position: street, afoot: true, forward: null };
+		const out = fly(deaf, { x: -200, y: 50, z: boulevard }, () => pilot, 6);
+		expect(out.lead.roam!.alert).toBeUndefined();
+		expect(out.actions.has('hunt')).toBe(true);
+	});
+
+	it('on, it hunts only a pilot it has spotted', () => {
+		// A silent pilot in the open just past its sight, inside a hunt's reach:
+		// deaf, it hunts them; hearing, it never saw them.
+		const far = { x: 0, y: 0, z: boulevard };
+		const pilot: Quarry = { position: far, afoot: true, forward: null };
+		const start = { x: -ALERT.sight.foot - 60, y: 50, z: boulevard };
+		expect(fly(deaf, start, () => pilot, 2).actions.has('hunt')).toBe(true);
+		const quiet = fly(hearing, start, () => pilot, 2);
+		expect(quiet.actions.has('hunt')).toBe(false);
+		expect(quiet.lead.roam!.alert!.state).toBe('unaware');
+	});
+
+	it('a noise draws it, and once it sees the pilot it spots them and hunts', () => {
+		const start = { x: -400, y: 50, z: boulevard };
+		const pilot: Quarry = {
+			position: street,
+			afoot: true,
+			forward: null,
+			noise: [{ at: street, reach: 600 }]
+		};
+		const out = fly(hearing, start, () => pilot, 12);
+		expect(out.raised[0]).toBe('heard');
+		expect(out.raised).toContain('spotted');
+		expect(out.actions.has('hunt')).toBe(true);
+	});
+});
