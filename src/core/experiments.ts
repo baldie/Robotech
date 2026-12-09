@@ -97,15 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?protoculture=on` (core/city/pick pickProtoculture, core/city/protoculture, render/city/pickupView).
-	toggle({
-		param: 'protoculture',
-		on: 'on',
-		label: 'Protoculture',
-		about:
-			'Few and far between, protoculture crystals to pick up on the floors of Macross City’s buildings',
-		issue: 361
-	}),
 	// `?hear=on` (core/guide/alert, core/guide/roam): the city's Zentraedi hear and spot you.
 	toggle({
 		param: 'hear',
@@ -156,15 +147,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'twotone', label: 'B: Two-tone' },
 			{ value: 'horn', label: 'C: Horn' }
 		]
-	}),
-	// `?billboard=on` (core/city/pick pickBillboard, core/city/billboard, render/city/billboardView).
-	toggle({
-		param: 'billboard',
-		on: 'on',
-		label: 'Miss Macross billboard',
-		about:
-			'A billboard for the Miss Macross pageant on the boulevard, and its posters on the walls',
-		issue: 271
 	})
 ];
 

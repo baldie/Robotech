@@ -120,13 +120,14 @@ describe('the experiment registry (#255)', () => {
 		// (#258), the stray salvo (#262), car colours (#366), plated walls (#368),
 		// evacuation signs (#376), enemy glint (#268), slipstream (#267), speed
 		// lines (#270), the pinpoint barrier (#265), the radar's look (#434), the
-		// facades (#432), the meters' look (#461), and the
-		// alert marks and spotted sting (#469).
+		// facades (#432), the meters' look (#461), the Miss Macross billboard (#271),
+		// protoculture (#361), and the alert marks and spotted sting (#469).
 		for (const decided of [
-			'autopilot',
 			'alertmark',
+			'autopilot',
 			'barrier',
 			'battloid',
+			'billboard',
 			'biome',
 			'breakables',
 			'carcolours',
@@ -143,6 +144,7 @@ describe('the experiment registry (#255)', () => {
 			'meterlook',
 			'office',
 			'plated',
+			'protoculture',
 			'radar',
 			'scent',
 			'slipstream',
@@ -170,8 +172,15 @@ describe('stored experiments', () => {
 		);
 		expect(loadExperiments(store, registry)).toEqual({ biome: 'city' });
 	});
-	it('ignores a stored On foot (or glass, breakables, office) the menu used to offer', () => {
-		const old = JSON.stringify({ foot: 'on', glass: 'on', breakables: 'on', office: 'on' });
+	it('ignores a stored On foot (or glass, breakables, office, billboard, protoculture) the menu used to offer', () => {
+		const old = JSON.stringify({
+			foot: 'on',
+			glass: 'on',
+			breakables: 'on',
+			office: 'on',
+			billboard: 'on',
+			protoculture: 'on'
+		});
 		expect(loadExperiments(memory(old), EXPERIMENTS)).toEqual({});
 		expect(experimentSearch('?biome=city', { foot: 'on' }, EXPERIMENTS)).toBe('?biome=city');
 	});
