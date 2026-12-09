@@ -53,12 +53,26 @@ const registry: readonly Experiment[] = [city, pilot, gravity];
 describe('switches David has decided (#302)', () => {
 	it('drops what a player stored for them: the city, the autopilot and the tactical intruder', () => {
 		const store = memory(
-			JSON.stringify({ biome: 'city', autopilot: 'on', enemy: 'utility', stray: 'on' })
+			JSON.stringify({ biome: 'city', autopilot: 'on', enemy: 'utility', at: 'inside' })
 		);
 		const stored = loadExperiments(store);
-		expect(stored).toEqual({ stray: 'on' });
+		expect(stored).toEqual({ at: 'inside' });
 		// A stale stored `biome: city` must not open the page in the city.
-		expect(experimentSearch('', stored)).toBe('?stray=on');
+		expect(experimentSearch('', stored)).toBe('?at=inside');
+	});
+	it('drops the switches decided on 2026-12-09, standard or removed, harmlessly', () => {
+		const stale = {
+			battloid: 'on',
+			scent: 'on',
+			impact: 'on',
+			levels: 'on',
+			herolite: 'on',
+			stray: 'on'
+		};
+		const stored = loadExperiments(memory(JSON.stringify(stale)));
+		expect(stored).toEqual({});
+		// Nothing reaches the link: the stray salvo is gone, the rest need no word.
+		expect(experimentSearch('', stored)).toBe('');
 	});
 });
 
@@ -75,22 +89,27 @@ describe('the experiment registry (#255)', () => {
 	});
 	it('ships the features on trial today, all off', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
-		// Only what is still undecided (#302): the building interiors (#217, ?at=inside),
-		// the guide into the city (#226), the stray salvo (#262), impact frames (#263), Battloid (#219),
-		// the light transforming fighter (#258), the city's levels (#297) and office interiors (#317).
-		expect([...params].sort()).toEqual([
-			'at',
+		// Only what is still undecided: the building interiors (#217, ?at=inside),
+		// kept until the pilot can walk round the city (David, 2026-12-09),
+		// and the office interiors (#317).
+		expect([...params].sort()).toEqual(['at', 'office']);
+		// Decided, and how the game plays now: Guardian (#251), the city reached
+		// through the arrival (#216, #215), the tactical intruder (#192); and on
+		// 2026-12-09 Battloid (#219), the guide in (#226), impact frames (#263),
+		// the city's levels (#297), the lite fighter on low power only (#258) and
+		// the stray salvo, removed (#262).
+		for (const decided of [
+			'guardian',
+			'biome',
+			'autopilot',
+			'enemy',
 			'battloid',
-			'herolite',
+			'scent',
 			'impact',
 			'levels',
-			'office',
-			'scent',
+			'herolite',
 			'stray'
-		]);
-		// Decided, and how the game plays now: Guardian (#251), the city reached
-		// through the arrival (#216, #215) and the tactical intruder (#192).
-		for (const decided of ['guardian', 'biome', 'autopilot', 'enemy']) {
+		]) {
 			expect(params).not.toContain(decided);
 		}
 		expect(new Set(params).size).toBe(params.length);

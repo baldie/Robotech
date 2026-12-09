@@ -12,12 +12,10 @@ export function controlsHint(
 	scheme: TouchScheme,
 	/** Tilt was wanted but motion is refused or missing (#182). */
 	tiltUnavailable = false,
-	/** Guardian mode is on (#218): name the transform. Touch has its button. */
-	guardian = false,
-	/** Battloid mode is on too (#219, #315): the transform's hold is Battloid. */
-	battloid = false
+	/** Guardian is there (#218): name the transform and its hold (Battloid, #219, #315). Touch has its buttons. */
+	guardian = false
 ): string {
-	const stand = (key: string) => (guardian && battloid ? ` · hold ${key} Battloid` : '');
+	const stand = (key: string) => (guardian ? ` · hold ${key} Battloid` : '');
 	if (device === 'gamepad')
 		return `Left stick steer · ${padOf('rollLeft')}/${padOf('rollRight')} roll · ${padOf('throttleDown')}/${padOf('throttleUp')} throttle · ${padOf('boost')} boost${guardian ? ` · ${padOf('transform')} transform` : ''}${stand(padOf('transform'))}`;
 	if (device === 'touch')

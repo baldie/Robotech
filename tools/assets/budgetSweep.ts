@@ -19,12 +19,11 @@ export interface Frame {
 /** The worst frame of one city over eyes at street height, `step` metres apart. */
 export function worstFrame(
 	seed: number,
-	levels: boolean,
 	lowPower: boolean,
 	eyes: 'grid' | readonly (readonly [number, number])[],
 	step = 60
 ): Frame {
-	const layout = macrossCity(seed, { levels });
+	const layout = macrossCity(seed);
 	const shell = Object.values(triangleCounts(buildCity(shellLayout(layout), { lowPower }))).reduce(
 		(a, b) => a + b,
 		0

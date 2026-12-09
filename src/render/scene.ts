@@ -16,7 +16,6 @@ import { pickHulls } from './battle/fleet';
 import { createMotes, NO_MOTES, prefersReducedMotion, type Motes } from './motes';
 import { pickBreach } from '../core/breach/look';
 import { pickAutopilot } from '../core/mission/autopilot';
-import { pickScent } from '../core/guide/lead';
 import { pickMotes } from '../core/motes/field';
 import { pickBattle } from './battle/plan';
 import { pickExplosions } from './battle/explosion';
@@ -209,9 +208,9 @@ export async function createScene(
 		reducedMotion: prefersReducedMotion(),
 		// The doors behind the craft come with the autopilot (#200, `?autopilot=on`).
 		doors: autopilot,
-		// The city has no mission (core/city/pick.ts): the intruder never shows
-		// there, unless it leads the arrival in (#226, `?at=arrival&scent=on`).
-		intruder: biome !== 'city' || pickScent(search)
+		// The city has no mission (core/city/pick.ts): the intruder shows there
+		// only leading the arrival in (#226, `?at=arrival` on a city start).
+		intruder: biome !== 'city' || new URLSearchParams(search).get('at') === 'arrival'
 	});
 	// The breach's meshes, made just now: hidden with the hull inside the city.
 	// Not the intruder's thrusters: it may lead the way into the city (#226).

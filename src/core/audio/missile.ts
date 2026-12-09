@@ -2,9 +2,8 @@
  * The missiles' sounds (#221), engine-free. The lock tone is synthesised:
  * slow low pips while the lock builds, quick high ones once it is made, the
  * way a fighter's seeker growls and then sings. The launch is the bank's
- * whoosh (#228) slowed and stacked into a rushing hiss, as the stray salvo
- * (#262) does, but centred and at once: the swarm leaves from under the
- * player's own wings. Each missile that bursts is David's film explosion
+ * whoosh (#228) slowed and stacked into a rushing hiss, centred and at once:
+ * the swarm leaves from under the player's own wings. Each missile that bursts is David's film explosion
  * (#310), small and quick (core/audio/film `missileBurst`).
  *
  * Taste call (taste:audio): every number here is a guess, cheap to change.

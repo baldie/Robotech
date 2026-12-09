@@ -60,25 +60,22 @@ describe('an Experimental row (#255)', () => {
 describe('the Experimental section as it ships (#302)', () => {
 	it('offers only the undecided switches, all off on a fresh load', () => {
 		const rows = EXPERIMENTS.map((e) => ({ label: e.label, ...experimentRow(e, '', {}, {}) }));
-		expect(rows.map((r) => r.label)).toEqual([
-			'Battloid mode',
-			'Inside a building',
-			'Office interiors',
-			'Follow the intruder in',
-			'Stray salvo',
-			'Light transforming fighter',
-			'City levels',
-			'Impact frames'
-		]);
+		expect(rows.map((r) => r.label)).toEqual(['Inside a building', 'Office interiors']);
 		for (const row of rows) expect(row).toMatchObject({ state: 'Off', checked: false });
 	});
-	it('no longer offers the decided ones: the city, the autopilot, the tactical intruder, Guardian', () => {
+	it('no longer offers the decided ones: the city, the autopilot, the tactical intruder, Guardian, and those of 2026-12-09', () => {
 		const labels = EXPERIMENTS.map((e) => e.label);
 		for (const gone of [
 			'Macross City',
 			'Autopilot and arrival',
 			'Tactical intruder',
-			'Guardian mode'
+			'Guardian mode',
+			'Battloid mode',
+			'Follow the intruder in',
+			'Stray salvo',
+			'Light transforming fighter',
+			'City levels',
+			'Impact frames'
 		]) {
 			expect(labels).not.toContain(gone);
 		}

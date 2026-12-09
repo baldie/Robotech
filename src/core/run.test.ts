@@ -770,13 +770,6 @@ describe('Guardian mode in the run (#218)', () => {
 		expect(out.run.craft.speed).toBeGreaterThan(10);
 	});
 
-	it('ignores a hold without Battloid (#219)', () => {
-		const r = guardianRules();
-		const landed = fly(createRun(r, 'deck'), pilot([0]), 60 * 4, r).run;
-		const out = fly(landed, pilot([], [0]), 60 * 3, r).run;
-		expect(out.mode).toMatchObject({ form: 'guardian', stand: 0 });
-	});
-
 	it('stands Guardian up on a hold, crouches on a tap, and a hold in Battloid flies off (#315)', () => {
 		const tuning = { ...defaultGuardianTuning, battloid: { ...defaultBattloidTuning } };
 		const r = guardianRules({ guardian: { tuning, ground: [street], step: stepGuardian } });
@@ -805,13 +798,6 @@ describe('Guardian mode in the run (#218)', () => {
 		// And the Transform tap flies off, as it does today.
 		const off = fly(down, pilot([0]), 60 * 3, r).run;
 		expect(off.mode).toMatchObject({ form: 'fighter', progress: 0 });
-		// Without Battloid in the tuning, the button does nothing.
-		const plain = guardianRules();
-		const landed = fly(createRun(plain, 'deck'), pilot([0]), 60 * 4, plain).run;
-		expect(fly(landed, pilot([], [], 0, [0]), 60, plain).run.mode).toMatchObject({
-			form: 'guardian',
-			stand: 0
-		});
 	});
 
 	it('runs the engine low on the ground and at full burner for the takeoff', () => {
@@ -1048,7 +1034,7 @@ describe('the intruder leading the arrival in (#226)', () => {
 		expect(handedOver).toBe(true);
 	});
 
-	it('has no intruder in the city without its switch, nor in space', () => {
+	it('has no intruder in the city without a lead, nor in space', () => {
 		expect(createRun(city({ lead: null }), 'arrival', 150).lead).toBeNull();
 		expect(createRun(city(), 'title').lead).toBeNull();
 	});

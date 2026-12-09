@@ -13,10 +13,11 @@ import {
 import { furnishInterior } from './furnish';
 import { createInteriors } from './interior';
 import { CARS, ITEM_SIZES } from './kits';
+import { cityLayout } from './layout';
 import { groundAt, levelsOf, macrossCity } from './levels';
 
-const flat = macrossCity(5, { levels: false });
-const raised = macrossCity(5, { levels: true });
+const flat = cityLayout(5);
+const raised = macrossCity(5);
 
 describe('dressCity (#318)', () => {
 	it('places only items the kits have, and is the same city every time', () => {
@@ -221,7 +222,7 @@ describe('parkedCars keep the way up clear (#322)', () => {
 	it('leaves every ramp foot and stair entry, top and bottom, free of cars', () => {
 		for (const [seed, city] of [
 			[5, raised],
-			[9, macrossCity(9, { levels: true })]
+			[9, macrossCity(9)]
 		] as const) {
 			const aprons = entryAprons(city);
 			expect(aprons.length).toBeGreaterThan(0);
