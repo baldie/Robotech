@@ -227,11 +227,13 @@ describe('the broken pose', () => {
 });
 
 describe('the toggle', () => {
-	it('is a registered experiment, off unless asked', () => {
-		expect(pickBreakables('')).toBe(false);
-		expect(pickBreakables('?breakables=off')).toBe(false);
+	it('is standard (David kept it, 2026-12-09); ?breakables=off is the kill switch', () => {
+		expect(pickBreakables('')).toBe(true);
 		expect(pickBreakables('?breakables=on')).toBe(true);
-		expect(EXPERIMENTS.some((e) => e.param === 'breakables' && e.issue === 224)).toBe(true);
+		expect(pickBreakables('?breakables=off')).toBe(false);
+		expect(pickBreakables('?breakables=0')).toBe(false);
+		expect(pickBreakables('?breakables=false')).toBe(false);
+		expect(EXPERIMENTS.some((e) => e.param === 'breakables')).toBe(false);
 	});
 });
 

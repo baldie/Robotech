@@ -42,6 +42,7 @@ import { createShimmer } from './exhaust/shimmer';
 import { createBloom } from './bloom';
 import { pickBloom } from './bloom/looks';
 import { pickBurner } from '../core/exhaust/plume';
+import type { Jet } from '../core/exhaust/scorch';
 import { shimmerAllowed } from '../core/exhaust/shimmer';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -111,6 +112,12 @@ export interface GameScene {
 	 * pod's bone (the slice). The same object every call: copy what you keep.
 	 */
 	muzzle(): Vec3 | null;
+	/**
+	 * The hot jets of the player's craft as last drawn, world space, for the
+	 * scorch marks (#414): the fighter's burners while lit, Guardian's feet.
+	 * `burst` is the transform's (core/exhaust/scorch transformBurst).
+	 */
+	jets(into: Jet[], burst: number): void;
 }
 
 /**
@@ -418,6 +425,10 @@ export async function createScene(
 			muzzleAt.y = p.y + barrel.y * MUZZLE_REACH;
 			muzzleAt.z = p.z + barrel.z * MUZZLE_REACH;
 			return muzzleAt;
+		},
+		jets(into, burst) {
+			burner?.jets(into, burst);
+			for (const b of footBurners) b.jets(into, burst);
 		},
 		showSpace(on) {
 			// The breach's smoke and sparks are not meshes: they stop with it.

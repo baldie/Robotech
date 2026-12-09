@@ -7,7 +7,7 @@
  * clamped into sane ranges, and a pasted table is rebuilt field by field, so a
  * malformed one is refused with a message and the current table is kept.
  */
-import { INTRUDER_BEHAVIOUR } from './behaviour';
+import { CITY_ACTIONS, CITY_BEHAVIOUR, INTRUDER_BEHAVIOUR, type CityAction } from './behaviour';
 import {
 	ACTIONS,
 	type Action,
@@ -28,7 +28,10 @@ export const INPUTS: readonly Input[] = [
 	'ammo',
 	'cover',
 	'foe',
-	'allies'
+	'allies',
+	'armed',
+	'exposed',
+	'whim'
 ];
 const CAPABILITIES = ['thrusters', 'flying', 'boss'] as const;
 
@@ -58,23 +61,27 @@ const snap = (value: number, [min, max, step]: Range) => {
 	return Math.min(max, Math.max(min, Number(n.toFixed(6))));
 };
 
-export function cloneBehaviour(b: Behaviour): Behaviour {
-	return JSON.parse(JSON.stringify(b)) as Behaviour;
+export function cloneBehaviour<A extends string>(b: Behaviour<A>): Behaviour<A> {
+	return JSON.parse(JSON.stringify(b)) as Behaviour<A>;
 }
 
 /** The shipped table, as a copy nothing else holds. */
 export const shippedBehaviour = (): Behaviour => cloneBehaviour(INTRUDER_BEHAVIOUR);
 
-function ruleOf(b: Behaviour, action: Action, clause: Clause): Rule | undefined {
+function ruleOf<A extends string>(
+	b: Behaviour<A>,
+	action: NoInfer<A>,
+	clause: Clause
+): Rule | undefined {
 	return clause === 'main' ? b[action] : b[action].or;
 }
 
-function withRule(
-	b: Behaviour,
-	action: Action,
+function withRule<A extends string>(
+	b: Behaviour<A>,
+	action: NoInfer<A>,
 	clause: Clause,
 	change: (rule: Rule) => Rule
-): Behaviour {
+): Behaviour<A> {
 	const rule = ruleOf(b, action, clause);
 	if (!rule) return b;
 	const next = change(rule);
@@ -82,18 +89,23 @@ function withRule(
 	return { ...b, [action]: whole };
 }
 
-export function setWeight(b: Behaviour, action: Action, clause: Clause, weight: number): Behaviour {
+export function setWeight<A extends string>(
+	b: Behaviour<A>,
+	action: NoInfer<A>,
+	clause: Clause,
+	weight: number
+): Behaviour<A> {
 	if (!Number.isFinite(weight)) return b;
 	return withRule(b, action, clause, (rule) => ({ ...rule, weight: snap(weight, WEIGHT_RANGE) }));
 }
 
-function withConsideration(
-	b: Behaviour,
-	action: Action,
+function withConsideration<A extends string>(
+	b: Behaviour<A>,
+	action: NoInfer<A>,
 	clause: Clause,
 	index: number,
 	change: (c: Consideration) => Consideration
-): Behaviour {
+): Behaviour<A> {
 	return withRule(b, action, clause, (rule) => {
 		const at = rule.considerations[index];
 		if (!at) return rule;
@@ -125,14 +137,14 @@ export function fitCurve(curve: Curve, input: Input, edited?: CurveKey): Curve {
 	return { kind: 'bell', low, peak, high };
 }
 
-export function setCurveEnd(
-	b: Behaviour,
-	action: Action,
+export function setCurveEnd<A extends string>(
+	b: Behaviour<A>,
+	action: NoInfer<A>,
 	clause: Clause,
 	index: number,
 	key: CurveKey,
 	value: number
-): Behaviour {
+): Behaviour<A> {
 	if (!Number.isFinite(value)) return b;
 	return withConsideration(b, action, clause, index, (c) => {
 		if (!(CURVE_KEYS[c.curve.kind] as readonly string[]).includes(key)) return c;
@@ -142,13 +154,13 @@ export function setCurveEnd(
 }
 
 /** Reads a different input: the curve is brought into that input's range. */
-export function setInput(
-	b: Behaviour,
-	action: Action,
+export function setInput<A extends string>(
+	b: Behaviour<A>,
+	action: NoInfer<A>,
 	clause: Clause,
 	index: number,
 	input: Input
-): Behaviour {
+): Behaviour<A> {
 	if (!INPUTS.includes(input)) return b;
 	return withConsideration(b, action, clause, index, (c) => ({
 		input,
@@ -157,7 +169,8 @@ export function setInput(
 }
 
 /** Whether two tables are the same numbers. */
-export const sameBehaviour = (a: Behaviour, b: Behaviour) => canonical(a) === canonical(b);
+export const sameBehaviour = <A extends string>(a: Behaviour<A>, b: Behaviour<A>) =>
+	canonical(a) === canonical(b);
 
 const canonical = (v: unknown): string =>
 	JSON.stringify(v, (_, x: unknown) =>
@@ -168,9 +181,10 @@ const canonical = (v: unknown): string =>
 
 // --- Reading a table from outside: the store, or a paste ---
 
-export type Parsed = { ok: true; behaviour: Behaviour } | { ok: false; error: string };
+export type Parsed<A extends string = Action> =
+	{ ok: true; behaviour: Behaviour<A> } | { ok: false; error: string };
 
-const fail = (error: string): Parsed => ({ ok: false, error });
+const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
 const isObject = (v: unknown): v is Record<string, unknown> =>
 	typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -238,11 +252,14 @@ function readRule(v: unknown, where: string, nested = false): Rule {
 }
 
 /** Rebuilds a table from untrusted data: clamps numbers, refuses anything malformed. */
-export function parseBehaviour(data: unknown): Parsed {
+export function parseBehaviour<A extends string = Action>(
+	data: unknown,
+	actions: readonly A[] = ACTIONS as unknown as readonly A[]
+): Parsed<A> {
 	try {
 		if (!isObject(data)) return fail('The table must be a JSON object with one rule per action');
-		const table = {} as Record<Action, Rule>;
-		for (const action of ACTIONS) {
+		const table = {} as Record<A, Rule>;
+		for (const action of actions) {
 			if (!(action in data)) return fail(`Missing the ${action} rule`);
 			table[action] = readRule(data[action], action);
 		}
@@ -253,18 +270,22 @@ export function parseBehaviour(data: unknown): Parsed {
 	}
 }
 
-export function parseBehaviourText(text: string): Parsed {
+export function parseBehaviourText<A extends string = Action>(
+	text: string,
+	actions: readonly A[] = ACTIONS as unknown as readonly A[]
+): Parsed<A> {
 	let data: unknown;
 	try {
 		data = JSON.parse(text);
 	} catch {
 		return fail('That is not valid JSON');
 	}
-	return parseBehaviour(data);
+	return parseBehaviour(data, actions);
 }
 
 /** The export: JSON, two-space indented, for pasting back into the import or a bug report. */
-export const exportBehaviour = (b: Behaviour): string => JSON.stringify(b, null, 2);
+export const exportBehaviour = <A extends string>(b: Behaviour<A>): string =>
+	JSON.stringify(b, null, 2);
 
 /** The export as TypeScript, to drop over `INTRUDER_BEHAVIOUR` in core/ai/behaviour.ts. */
 export const exportBehaviourTs = (b: Behaviour): string =>
@@ -275,11 +296,15 @@ export const exportBehaviourTs = (b: Behaviour): string =>
 type Store = Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>;
 
 /** What is stored, or null for nothing, a corrupt value, or a blocked store. */
-export function loadBehaviour(store: Store | null | undefined): Behaviour | null {
+export function loadBehaviour<A extends string = Action>(
+	store: Store | null | undefined,
+	key = BEHAVIOUR_KEY,
+	actions: readonly A[] = ACTIONS as unknown as readonly A[]
+): Behaviour<A> | null {
 	try {
-		const raw = store?.getItem(BEHAVIOUR_KEY);
+		const raw = store?.getItem(key);
 		if (!raw) return null;
-		const parsed = parseBehaviourText(raw);
+		const parsed = parseBehaviourText(raw, actions);
 		return parsed.ok ? parsed.behaviour : null;
 	} catch {
 		return null;
@@ -287,17 +312,21 @@ export function loadBehaviour(store: Store | null | undefined): Behaviour | null
 }
 
 /** Never throws: a store that refuses just forgets, and the edit holds for this visit. */
-export function saveBehaviour(store: Store | null | undefined, b: Behaviour): void {
+export function saveBehaviour<A extends string>(
+	store: Store | null | undefined,
+	b: Behaviour<A>,
+	key = BEHAVIOUR_KEY
+): void {
 	try {
-		store?.setItem(BEHAVIOUR_KEY, JSON.stringify(b));
+		store?.setItem(key, JSON.stringify(b));
 	} catch {
 		// Nothing to do.
 	}
 }
 
-export function clearBehaviour(store: Store | null | undefined): void {
+export function clearBehaviour(store: Store | null | undefined, key = BEHAVIOUR_KEY): void {
 	try {
-		store?.removeItem?.(BEHAVIOUR_KEY);
+		store?.removeItem?.(key);
 	} catch {
 		// Nothing to do.
 	}
@@ -316,4 +345,19 @@ export function aiEditEnabled(search: string): boolean {
 export function pickBehaviour(search: string, store: Store | null | undefined): Behaviour {
 	if (!aiEditEnabled(search)) return INTRUDER_BEHAVIOUR;
 	return loadBehaviour(store) ?? INTRUDER_BEHAVIOUR;
+}
+
+/** The city intruder's table (#411): stored on its own, beside the space intruder's. */
+export const CITY_BEHAVIOUR_KEY = 'robotech.ai-behaviour.city';
+
+/** The shipped city table, as a copy nothing else holds. */
+export const shippedCityBehaviour = (): Behaviour<CityAction> => cloneBehaviour(CITY_BEHAVIOUR);
+
+/** The table the city intruder roams with: as `pickBehaviour`, for the city's own. */
+export function pickCityBehaviour(
+	search: string,
+	store: Store | null | undefined
+): Behaviour<CityAction> {
+	if (!aiEditEnabled(search)) return CITY_BEHAVIOUR;
+	return loadBehaviour(store, CITY_BEHAVIOUR_KEY, CITY_ACTIONS) ?? CITY_BEHAVIOUR;
 }
