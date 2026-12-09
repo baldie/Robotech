@@ -1,0 +1,821 @@
+/**
+ * The intruder loose in Macross City (#411). David, 2026-12-09: "have the
+ * intruder wander around the city. It will randomly shoot at buildings, and
+ * cause havoc. Intruder is not afraid of you if you're on foot. It might even
+ * come after you."
+ *
+ * The opening act is guide/lead's: it leads the arrival down the boulevard.
+ * Once that is over (the route run out, or the player out of Fighter: landed
+ * in Guardian or Battloid, or out on foot) it roams, and this module steps it.
+ *
+ * What it does is chosen by the same brain as the space intruder (core/ai: a
+ * tree with a utility scorer inside, deciding at 10 Hz with commitment), from
+ * the city's own table (ai/behaviour CITY_BEHAVIOUR), which the AI behaviour
+ * editor (#286) edits like the space one:
+ * - wander: it roams the street grid, intersection to intersection, at a
+ *   height that clears the gantries, the highway and the skybridges;
+ * - havoc: it stops and shoots up a building that fronts its street, in
+ *   bursts with pauses: its pulse guns, and once a spell its impact cannons.
+ *   Its guns heat (`ammo` falls); cool again, it does it again;
+ * - wary: a Veritech close by, or one aiming at it, and it backs off down the
+ *   streets, holding its fire;
+ * - hunt: a pilot on foot in the open, close enough, and in the mood (`whim`),
+ *   and it comes after them: it stops square on first (the telegraph), then
+ *   walks its fire in from wide, burst by burst, with room between bursts to
+ *   run for a door or the Veritech. A pilot under a roof, back in the machine
+ *   or far off, and it gives up.
+ *
+ * Canon.md: it is a Female Power Armor; its guns are the suit's two tri-barrel
+ * laser pulse guns and two impact cannon. Nothing it fires hurts the pilot
+ * yet: on foot has no health (#222), so it never lands closer than `nearest`.
+ *
+ * Its fire lands on the city the way the player's does: main.ts hands every
+ * round and shell to the same street hit (glass #363, props #224, the
+ * buildings' sounds #225), so they follow on their own.
+ *
+ * Engine-free and deterministic: a seeded generator in the state, no clock.
+ * Taste call (taste:pacing): every number in ROAM is a guess, not yet seen by
+ * David. `?roam=off` keeps it on its route as before (a debug kill switch).
+ */
+import {
+	createBrain,
+	defaultBrainTuning,
+	stepBrain,
+	type Brain,
+	type BrainTuning
+} from '../ai/brain';
+import { CITY_ACTIONS, CITY_BEHAVIOUR, type CityAction } from '../ai/behaviour';
+import type { Node } from '../ai/tree';
+import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility';
+import type { CityLayout, Rect } from '../city/layout';
+import { raycast, type Box } from '../collision/proxy';
+import { healthFraction, isDown } from '../combat/damage';
+import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
+import { lookRotation } from '../mission/sequencer';
+import type { Lead } from './lead';
+
+export const ROAM = {
+	/**
+	 * Height it flies at over the street, by action, metres: its 17 m of body
+	 * (Canon.md) clear of the gantries (25.4 m), the highway (27 m) and the
+	 * skybridges (28 m and under), under the taller towers either side.
+	 */
+	height: { wander: 52, havoc: 48, wary: 72, hunt: 44 } satisfies Record<CityAction, number>,
+	/** Ground speed by action, m/s: a prowl, a hover, a back-off, a stalk. */
+	speed: { wander: 32, havoc: 0, wary: 60, hunt: 20 } satisfies Record<CityAction, number>,
+	/** m/s², along the street, and m/s up or down. */
+	accel: 28,
+	climb: 12,
+	/** Seconds to turn to face where it is going, or what it shoots at. */
+	turnTau: 0.35,
+	/** It has reached an intersection inside this, metres. */
+	arrive: 4,
+	/** Joining the grid from off it: below this height it climbs first, clear of every roof. */
+	clear: 190,
+
+	/** The pulse guns: ms between rounds, rounds a burst, m/s. */
+	roundMs: 70,
+	burstRounds: 10,
+	roundSpeed: 1100,
+	/** The impact cannon: a pair, on this burst of each havoc spell, m/s. */
+	cannonBurst: 2,
+	shellSpeed: 800,
+
+	/** Havoc: ms between bursts, least and most. */
+	gapMs: [500, 1100] as const,
+	/** Heat a burst costs (`ammo` 0-1), and what it sheds a second: about five bursts a spell, ten seconds to cool. */
+	burstHeat: 0.21,
+	cool: 0.09,
+	/** Buildings it shoots at: this near and far, horizontally, metres. */
+	reach: [30, 200] as const,
+	/** A building fronts its street inside this of the street's edge. */
+	front: 40,
+	/** A burst walks this far along the wall (m), and this far up or down. */
+	sweep: 14,
+	rise: 5,
+
+	/** Wary: it backs off from a Veritech inside this, metres. */
+	standoff: 450,
+	/**
+	 * Its roaming drifts back toward the player past this, metres: a pilot on
+	 * foot, or a Veritech (well beyond `standoff`), so the havoc stays where
+	 * the player can see it and a pilot stays within a hunt's reach.
+	 */
+	prowl: 380,
+	prowlArmed: 750,
+
+	/** Hunt: it hovers square on this long before it fires (the telegraph), ms. */
+	telegraphMs: 1600,
+	/** ...closes to this and holds, metres. */
+	stalk: 110,
+	/** ...and fires a burst every this many ms. */
+	huntGapMs: 1300,
+	/** The first burst lands this wide of the pilot; each next one this much closer; never closer than `nearest`. */
+	firstMiss: 26,
+	missStep: 5,
+	nearest: 3.5,
+	/** A burst walks in this far, toward the pilot, metres. */
+	walk: 8,
+
+	/** Its mood: a new one every this many ms, least and most, eased in over `whimTau` s. */
+	whimMs: [6000, 12000] as const,
+	whimTau: 2
+} as const;
+
+export type RoamTuning = typeof ROAM;
+
+/** A building as it reads it: the lot, the roof's height, and its boxes (what rounds land on). */
+export interface RoamBuilding {
+	readonly lot: Rect;
+	readonly top: number;
+	readonly boxes: readonly Box[];
+}
+
+/** The street grid it roams and the buildings it shoots at. */
+export interface RoamWorld {
+	/** x of every street that runs along z, ascending, and their widths. */
+	readonly xs: readonly number[];
+	readonly xw: readonly number[];
+	/** z of every street that runs along x, ascending, and their widths. */
+	readonly zs: readonly number[];
+	readonly zw: readonly number[];
+	readonly buildings: readonly RoamBuilding[];
+	readonly seed: number;
+	/** The buildings whose lot, grown by `GRID_PAD`, touches each `GRID` m cell: a lookup, not a sweep. */
+	readonly grid: ReadonlyMap<number, readonly number[]>;
+}
+
+const GRID = 64;
+const GRID_PAD = 30;
+const cell = (x: number, z: number) =>
+	(Math.floor(x / GRID) + 1024) * 4096 + (Math.floor(z / GRID) + 1024);
+
+/** The buildings near (x, z): every one whose lot is within `GRID_PAD` of it, and maybe a few more. */
+export function buildingsNear(w: RoamWorld, x: number, z: number): readonly number[] {
+	return w.grid.get(cell(x, z)) ?? [];
+}
+
+/**
+ * `proxies` is core/city/biome `cityProxies(layout)`, whose first boxes are
+ * the buildings' parts, building by building, part by part.
+ */
+export function roamWorld(layout: CityLayout, proxies: readonly Box[]): RoamWorld {
+	const along = (axis: 'x' | 'z') =>
+		layout.streets.filter((s) => s.axis === axis).sort((a, b) => a.at - b.at);
+	const zRunning = along('z');
+	const xRunning = along('x');
+	let n = 0;
+	const buildings = layout.buildings.map((b) => {
+		const boxes = proxies.slice(n, n + b.parts.length);
+		n += b.parts.length;
+		return { lot: b.lot, top: Math.max(...b.parts.map((p) => p.y1)), boxes };
+	});
+	const grid = new Map<number, number[]>();
+	buildings.forEach(({ lot }, k) => {
+		for (
+			let x = Math.floor((lot.x0 - GRID_PAD) / GRID);
+			x <= Math.floor((lot.x1 + GRID_PAD) / GRID);
+			x++
+		)
+			for (
+				let z = Math.floor((lot.z0 - GRID_PAD) / GRID);
+				z <= Math.floor((lot.z1 + GRID_PAD) / GRID);
+				z++
+			) {
+				const key = (x + 1024) * 4096 + (z + 1024);
+				const list = grid.get(key);
+				if (list) list.push(k);
+				else grid.set(key, [k]);
+			}
+	});
+	return {
+		grid,
+		xs: zRunning.map((s) => s.at),
+		xw: zRunning.map((s) => s.width),
+		zs: xRunning.map((s) => s.at),
+		zw: xRunning.map((s) => s.width),
+		buildings,
+		seed: layout.seed
+	};
+}
+
+/** What it roams with: where, by what rules, how. */
+export interface RoamRules {
+	readonly world: RoamWorld;
+	readonly behaviour: Behaviour<CityAction>;
+	readonly tuning: RoamTuning;
+	readonly brain: BrainTuning;
+	/** Its mood pinned (`?roam=hunt`, capture and debug only: 1, always in the mood); null to drift. */
+	readonly whim?: number | null;
+}
+
+/** `?roam=off` keeps the city intruder on its route (a debug kill switch); else it roams. */
+export function roamEnabled(search: string): boolean {
+	return roamWord(search) !== 'off';
+}
+
+/** `?roam=hunt` pins its mood to the hunt, so a capture or a check finds it stalking. */
+export function roamWhim(search: string): number | null {
+	return roamWord(search) === 'hunt' ? 1 : null;
+}
+
+const roamWord = (search: string) => new URLSearchParams(search).get('roam')?.trim().toLowerCase();
+
+export function roamRules(
+	world: RoamWorld,
+	behaviour: Behaviour<CityAction> = CITY_BEHAVIOUR,
+	whim: number | null = null
+): RoamRules {
+	return { world, behaviour, tuning: ROAM, brain: defaultBrainTuning, whim };
+}
+
+/** An intersection: `i` into `xs`, `j` into `zs`. */
+export interface Node2 {
+	readonly i: number;
+	readonly j: number;
+}
+
+export interface Roam {
+	readonly brain: Brain<CityAction>;
+	/** The intersection it makes for, and the one before it: the street it is on. */
+	readonly node: Node2;
+	readonly from: Node2;
+	/** It has reached the grid: until then it makes straight for its first intersection. */
+	readonly joined: boolean;
+	/** m/s. */
+	readonly velocity: Vec3;
+	/** The generator's state. */
+	readonly seed: number;
+	readonly whim: number;
+	readonly whimTarget: number;
+	readonly whimMs: number;
+	/** Its guns' readiness, 0 hot to 1 cool: havoc spends it, time gives it back. */
+	readonly ammo: number;
+	/**
+	 * Its guns are spent: a spell of havoc has run them hot (or found nothing to
+	 * shoot), and they cool all the way before the next. It senses `ammo` 0 till then.
+	 */
+	readonly spent: boolean;
+	/** Ms to the next round (inside a burst) or the next burst. */
+	readonly waitMs: number;
+	/** Rounds left in this burst; 0 between bursts. */
+	readonly left: number;
+	/** Bursts fired since the action began. */
+	readonly bursts: number;
+	/** The burst's line: where it starts and where it walks to. */
+	readonly aimFrom: Vec3 | null;
+	readonly aimTo: Vec3 | null;
+	/** The building it shoots at, or -1. */
+	readonly target: number;
+	/** Ms in the current action. */
+	readonly actionMs: number;
+	/** Shells in flight: where each lands and when. */
+	readonly shells: readonly { readonly leftMs: number; readonly at: Vec3 }[];
+}
+
+/** Where the player is, as it reads them. */
+export interface Quarry {
+	/** The pilot's soles on foot; else the machine. */
+	readonly position: Vec3;
+	/** Out of the machine, on foot. */
+	readonly afoot: boolean;
+	/** The machine's nose, to read its aim; null on foot. */
+	readonly forward: Vec3 | null;
+}
+
+/** A round or a shell it fired this step: from its guns to where it lands, for the tracers and the street. */
+export interface RoamShot {
+	readonly from: Vec3;
+	readonly to: Vec3;
+	readonly travelMs: number;
+	readonly lands: 'world' | 'none';
+	readonly kind: 'pulse' | 'cannon';
+}
+
+export interface RoamStep {
+	readonly lead: Lead;
+	readonly shots: readonly RoamShot[];
+	/** Impact-cannon shells that landed this step. */
+	readonly blasts: readonly Vec3[];
+}
+
+/** A seeded generator over a state number, mulberry32. */
+function generator(seed: number) {
+	let s = seed >>> 0;
+	return {
+		next(): number {
+			s = (s + 0x6d2b79f5) >>> 0;
+			let t = s;
+			t = Math.imul(t ^ (t >>> 15), t | 1);
+			t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+			return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+		},
+		get state() {
+			return s;
+		}
+	};
+}
+
+const at = (w: RoamWorld, n: Node2) => ({ x: w.xs[n.i]!, z: w.zs[n.j]! });
+const flat = (a: { x: number; z: number }, b: { x: number; z: number }) =>
+	Math.hypot(a.x - b.x, a.z - b.z);
+
+/** The intersection nearest `p`. */
+export function nearestNode(w: RoamWorld, p: { x: number; z: number }): Node2 {
+	const near = (list: readonly number[], v: number) => {
+		let best = 0;
+		for (let k = 1; k < list.length; k++)
+			if (Math.abs(list[k]! - v) < Math.abs(list[best]! - v)) best = k;
+		return best;
+	};
+	return { i: near(w.xs, p.x), j: near(w.zs, p.z) };
+}
+
+function neighbours(w: RoamWorld, n: Node2): Node2[] {
+	const out: Node2[] = [];
+	if (n.i > 0) out.push({ i: n.i - 1, j: n.j });
+	if (n.i < w.xs.length - 1) out.push({ i: n.i + 1, j: n.j });
+	if (n.j > 0) out.push({ i: n.i, j: n.j - 1 });
+	if (n.j < w.zs.length - 1) out.push({ i: n.i, j: n.j + 1 });
+	return out;
+}
+
+const same = (a: Node2 | null, b: Node2 | null) => !!a && !!b && a.i === b.i && a.j === b.j;
+
+/** Starts it roaming from where its route left it. */
+export function startRoam(lead: Lead, rules: RoamRules): Lead {
+	const rnd = generator(rules.world.seed ^ 0x411);
+	const whim = rnd.next();
+	const w = rules.world;
+	const node = nearestNode(w, lead.position);
+	// The street it is on: toward the neighbour on its side of the intersection.
+	let from = neighbours(w, node)[0]!;
+	for (const n of neighbours(w, node)) {
+		const d = (m: Node2) => {
+			const p = at(w, m);
+			const q = at(w, node);
+			return (p.x - q.x) * (lead.position.x - q.x) + (p.z - q.z) * (lead.position.z - q.z);
+		};
+		if (d(n) > d(from)) from = n;
+	}
+	return {
+		...lead,
+		roam: {
+			brain: createBrain<CityAction>(0, rules.brain),
+			node,
+			from,
+			joined: false,
+			velocity: { x: 0, y: 0, z: 0 },
+			whim,
+			whimTarget: whim,
+			whimMs: rules.tuning.whimMs[0],
+			// It roams a while before its first spell.
+			ammo: 0.5,
+			spent: true,
+			waitMs: 0,
+			left: 0,
+			bursts: 0,
+			aimFrom: null,
+			aimTo: null,
+			target: -1,
+			actionMs: 0,
+			shells: [],
+			seed: rnd.state
+		}
+	};
+}
+
+/** Whether a pilot at `p` is under a roof: inside a building's lot, below its top. */
+export function sheltered(w: RoamWorld, p: Vec3): boolean {
+	for (const k of buildingsNear(w, p.x, p.z)) {
+		const b = w.buildings[k]!;
+		const { lot } = b;
+		if (p.x > lot.x0 + 0.5 && p.x < lot.x1 - 0.5 && p.z > lot.z0 + 0.5 && p.z < lot.z1 - 0.5)
+			return p.y < b.top - 1;
+	}
+	return false;
+}
+
+/** How squarely, 0-1, a Veritech's nose is on it: inside 30 degrees, and closer is more. */
+const AIM = {
+	kind: 'ramp',
+	from: Math.cos((30 * Math.PI) / 180),
+	to: Math.cos((6 * Math.PI) / 180)
+} as const;
+const RANGE = { kind: 'ramp', from: 700, to: 150 } as const;
+
+/** What it senses, once a decision. */
+export function senseRoam(lead: Lead, roam: Roam, quarry: Quarry, w: RoamWorld): Situation {
+	const toward = sub(lead.position, quarry.position);
+	const distance = length(toward);
+	const aim = quarry.forward && distance > 1e-6 ? dot(quarry.forward, toward) / distance : -1;
+	const exposed = quarry.afoot && !sheltered(w, quarry.position);
+	return {
+		distance,
+		threat: quarry.afoot ? 0 : curve(AIM, aim) * curve(RANGE, distance),
+		health: healthFraction(lead.health),
+		ammo: roam.spent ? 0 : roam.ammo,
+		allies: 0,
+		cover: 0,
+		foe: 1,
+		armed: quarry.afoot ? 0 : 1,
+		exposed: exposed ? 1 : 0,
+		whim: roam.whim,
+		// The Female Power Armor flies on thrusters (Canon.md); it is not a boss.
+		can: { thrusters: true, flying: true, boss: false }
+	};
+}
+
+const TREES = new WeakMap<Behaviour<CityAction>, Node<CityAction>>();
+/** The city's tree: one utility leaf over its four actions, so the brain's commitment holds. */
+export function roamTree(behaviour: Behaviour<CityAction>): Node<CityAction> {
+	let tree = TREES.get(behaviour);
+	if (!tree) {
+		tree = {
+			kind: 'utility',
+			mode: 'engage',
+			scorer: (s) => scoreTable(behaviour, CITY_ACTIONS, s),
+			actions: CITY_ACTIONS
+		};
+		TREES.set(behaviour, tree);
+	}
+	return tree;
+}
+
+/**
+ * The next intersection from `node`, never straight back to `from` unless it
+ * must: `score` ranks them, higher first; ties and wander are the generator's.
+ */
+function choose(
+	w: RoamWorld,
+	node: Node2,
+	from: Node2,
+	score: ((n: Node2) => number) | null,
+	rnd: () => number
+): Node2 {
+	const all = neighbours(w, node);
+	const onward = all.filter((n) => !same(n, from));
+	const pool = onward.length ? onward : all;
+	if (!score) return pool[Math.floor(rnd() * pool.length)]!;
+	let best = pool[0]!;
+	let top = -Infinity;
+	for (const n of pool) {
+		const s = score(n) + rnd() * 1e-3;
+		if (s > top) {
+			top = s;
+			best = n;
+		}
+	}
+	return best;
+}
+
+/** How each action ranks an intersection, or null to wander. */
+function ranker(
+	action: CityAction,
+	w: RoamWorld,
+	quarry: Quarry,
+	gap: number,
+	t: RoamTuning
+): ((n: Node2) => number) | null {
+	const q = quarry.position;
+	if (action === 'hunt') return (n) => -flat(at(w, n), q);
+	if (action === 'wary' && gap < t.standoff * 1.3) return (n) => flat(at(w, n), q);
+	if (action === 'wander' && gap > (quarry.afoot ? t.prowl : t.prowlArmed))
+		return (n) => -flat(at(w, n), q);
+	return null;
+}
+
+/** The street it is on: the line from `from` to `node`; its axis, where it is, how wide. */
+function street(w: RoamWorld, roam: Roam): { axis: 'x' | 'z'; at: number; width: number } {
+	const { from, node } = roam;
+	if (from.i === node.i) return { axis: 'z', at: w.xs[node.i]!, width: w.xw[node.i]! };
+	return { axis: 'x', at: w.zs[node.j]!, width: w.zw[node.j]! };
+}
+
+const unit = (v: Vec3): Vec3 => {
+	const l = length(v);
+	return l > 1e-9 ? { x: v.x / l, y: v.y / l, z: v.z / l } : { x: 0, y: 0, z: 1 };
+};
+const lerp3 = (a: Vec3, b: Vec3, k: number): Vec3 => ({
+	x: a.x + (b.x - a.x) * k,
+	y: a.y + (b.y - a.y) * k,
+	z: a.z + (b.z - a.z) * k
+});
+
+/**
+ * A building fronting its street, within reach, and the line a burst walks
+ * along its wall: from a point on the facade to another. Null if none is at hand.
+ */
+export function pickWall(
+	w: RoamWorld,
+	roam: Roam,
+	muzzle: Vec3,
+	t: RoamTuning,
+	rnd: () => number
+): { target: number; from: Vec3; to: Vec3 } | null {
+	const s = street(w, roam);
+	const near: number[] = [];
+	w.buildings.forEach((b, k) => {
+		const { lot } = b;
+		const cx = (lot.x0 + lot.x1) / 2;
+		const cz = (lot.z0 + lot.z1) / 2;
+		const d = Math.hypot(cx - muzzle.x, cz - muzzle.z);
+		if (d < t.reach[0] || d > t.reach[1]) return;
+		const [lo, hi] = s.axis === 'x' ? [lot.z0, lot.z1] : [lot.x0, lot.x1];
+		const edge = lo > s.at ? lo - s.at : s.at - hi;
+		if (edge < 0 || edge > s.width / 2 + t.front) return;
+		near.push(k);
+	});
+	for (let tries = 0; tries < 4 && near.length; tries++) {
+		const k = near.splice(Math.floor(rnd() * near.length), 1)[0]!;
+		const b = w.buildings[k]!;
+		const { lot } = b;
+		const ceiling = Math.min(b.top - 3, muzzle.y + 30);
+		if (ceiling < 6) continue;
+		const y = 6 + rnd() * (ceiling - 6);
+		// The facade toward the street, at a point along it near the intruder.
+		const point =
+			s.axis === 'x'
+				? {
+						x: clamp(muzzle.x + (rnd() - 0.5) * 120, lot.x0 + 3, lot.x1 - 3),
+						y,
+						z: lot.z0 > s.at ? lot.z0 : lot.z1
+					}
+				: {
+						x: lot.x0 > s.at ? lot.x0 : lot.x1,
+						y,
+						z: clamp(muzzle.z + (rnd() - 0.5) * 120, lot.z0 + 3, lot.z1 - 3)
+					};
+		const hit = (p: Vec3) => {
+			const to = sub(p, muzzle);
+			const dir = unit(to);
+			const d = raycast(b.boxes, muzzle, dir, length(to) + 40);
+			return d === null
+				? null
+				: { x: muzzle.x + dir.x * d, y: muzzle.y + dir.y * d, z: muzzle.z + dir.z * d };
+		};
+		const start = hit(point);
+		if (!start) continue;
+		// The burst walks along the wall, and a little up or down.
+		const sweep = (rnd() - 0.5) * 2 * t.sweep;
+		const rise = (rnd() - 0.5) * 2 * t.rise;
+		const end =
+			hit(
+				s.axis === 'x'
+					? { x: point.x + sweep, y: clamp(y + rise, 4, ceiling), z: point.z }
+					: { x: point.x, y: clamp(y + rise, 4, ceiling), z: point.z + sweep }
+			) ?? start;
+		return { target: k, from: start, to: end };
+	}
+	return null;
+}
+
+/** Where a round aimed at `aim` lands: on a building in the way near it, else there. */
+function landing(w: RoamWorld, muzzle: Vec3, aim: Vec3): Vec3 {
+	const to = sub(aim, muzzle);
+	const reach = length(to);
+	const dir = unit(to);
+	let best = reach;
+	for (const k of buildingsNear(w, aim.x, aim.z)) {
+		const b = w.buildings[k]!;
+		const { lot } = b;
+		// Only the buildings near where it lands: the rest of the line is the street it flies over.
+		if (aim.x < lot.x0 - 30 || aim.x > lot.x1 + 30 || aim.z < lot.z0 - 30 || aim.z > lot.z1 + 30)
+			continue;
+		const d = raycast(b.boxes, muzzle, dir, best);
+		if (d !== null && d < best) best = d;
+	}
+	return { x: muzzle.x + dir.x * best, y: muzzle.y + dir.y * best, z: muzzle.z + dir.z * best };
+}
+
+/** One fixed step of the intruder at large. `lead.roam` must be set (startRoam). */
+export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: number): RoamStep {
+	const roam0 = lead.roam!;
+	if (isDown(lead.health))
+		return { lead: { ...lead, before: lead.position, moving: false }, shots: [], blasts: [] };
+	const { world: w, tuning: t } = rules;
+	const rnd = generator(roam0.seed);
+	const r = () => rnd.next();
+	const dt = dtMs / 1000;
+
+	// Its mood drifts.
+	let { whim, whimTarget, whimMs } = roam0;
+	whimMs -= dtMs;
+	if (whimMs <= 0) {
+		whimTarget = r();
+		whimMs = t.whimMs[0] + r() * (t.whimMs[1] - t.whimMs[0]);
+	}
+	whim = rules.whim ?? whimTarget + (whim - whimTarget) * decay(dtMs, t.whimTau);
+
+	const roamNow: Roam = { ...roam0, whim, whimTarget, whimMs };
+	const brain = stepBrain(
+		roamNow.brain,
+		dtMs,
+		() => senseRoam(lead, roamNow, quarry, w),
+		roamTree(rules.behaviour),
+		rules.brain
+	);
+	const action: CityAction = brain.action ?? 'wander';
+	const changed = action !== (roam0.brain.action ?? 'wander');
+	const decided = brain.decisions !== roam0.brain.decisions;
+	const gap = flat(lead.position, quarry.position);
+
+	// Where it goes: along the streets, intersection to intersection.
+	let { node, from, joined } = roamNow;
+	const rank = ranker(action, w, quarry, gap, t);
+	// On a decision, a hunt or a back-off may turn it round mid-street.
+	if (decided && joined && rank && rank(from) > rank(node)) [node, from] = [from, node];
+	const goal = at(w, node);
+	const joining = !joined;
+	if (flat(lead.position, goal) < t.arrive) {
+		const next = choose(w, node, from, rank, r);
+		from = node;
+		node = next;
+		joined = true;
+	}
+	const target = at(w, node);
+	// Joining the grid from below the roofs and off the street to it: up first.
+	const onLine =
+		Math.abs(lead.position.x - target.x) < w.xw[node.i]! / 2 ||
+		Math.abs(lead.position.z - target.z) < w.zw[node.j]! / 2;
+	const climbFirst = joining && lead.position.y < t.clear && !onLine;
+	let speed = t.speed[action];
+	if (action === 'hunt' && (gap < t.stalk || roam0.actionMs < t.telegraphMs)) speed = 0;
+	if (action === 'wary' && gap > t.standoff * 1.3) speed = t.speed.wander;
+	if (climbFirst) speed = 0;
+	const toward = { x: target.x - lead.position.x, y: 0, z: target.z - lead.position.z };
+	const dist = Math.hypot(toward.x, toward.z);
+	// Ease into the intersection rather than overshoot it.
+	const cap = Math.min(speed, Math.sqrt(2 * t.accel * dist));
+	const want =
+		dist > 1e-6
+			? { x: (toward.x / dist) * cap, y: 0, z: (toward.z / dist) * cap }
+			: { x: 0, y: 0, z: 0 };
+	const dv = { x: want.x - roam0.velocity.x, z: want.z - roam0.velocity.z };
+	const dl = Math.hypot(dv.x, dv.z);
+	const step = Math.min(dl, t.accel * dt);
+	const vx = roam0.velocity.x + (dl > 1e-9 ? (dv.x / dl) * step : 0);
+	const vz = roam0.velocity.z + (dl > 1e-9 ? (dv.z / dl) * step : 0);
+	const height = climbFirst ? t.clear + 10 : t.height[action];
+	const vy = clamp((height - lead.position.y) / 0.8, -t.climb, t.climb);
+	const position = {
+		x: lead.position.x + vx * dt,
+		y: lead.position.y + vy * dt,
+		z: lead.position.z + vz * dt
+	};
+	const velocity = { x: vx, y: vy, z: vz };
+
+	// What it faces: its quarry on a hunt, its wall in a spell of havoc, else where it goes.
+	const actionMs = changed ? 0 : roam0.actionMs + dtMs;
+	const ground = Math.hypot(vx, vz);
+	let look: Vec3 | null = null;
+	if (action === 'hunt') look = sub(quarry.position, position);
+	else if (action === 'havoc' && roam0.aimFrom) look = sub(roam0.aimFrom, position);
+	else if (ground > 3) look = { x: vx, y: 0, z: vz };
+	const facing = look
+		? lookRotation(unit({ x: look.x, y: look.y * 0.3, z: look.z }))
+		: lead.orientation;
+	const orientation: Quat = slerp(lead.orientation, facing, 1 - decay(dtMs, t.turnTau));
+
+	// Its guns.
+	const fired = fire(
+		{ ...roamNow, node, from, joined, brain, actionMs },
+		action,
+		changed,
+		position,
+		orientation,
+		quarry,
+		rules,
+		dtMs,
+		r
+	);
+	const roam: Roam = { ...fired.roam, velocity, seed: rnd.state };
+	return {
+		lead: {
+			...lead,
+			before: lead.position,
+			position,
+			orientation,
+			moving: Math.hypot(vx, vy, vz) > 3,
+			roam
+		},
+		shots: fired.shots,
+		blasts: fired.blasts
+	};
+}
+
+/** The muzzle: forward of its centre, where its arms are. */
+function muzzleOf(position: Vec3, orientation: Quat): Vec3 {
+	const f = rotateVector(orientation, { x: 0, y: 0, z: 1 });
+	return { x: position.x + f.x * 5, y: position.y - 1, z: position.z + f.z * 5 };
+}
+
+function fire(
+	roam: Roam,
+	action: CityAction,
+	changed: boolean,
+	position: Vec3,
+	orientation: Quat,
+	quarry: Quarry,
+	rules: RoamRules,
+	dtMs: number,
+	r: () => number
+): { roam: Roam; shots: RoamShot[]; blasts: Vec3[] } {
+	const { world: w, tuning: t } = rules;
+	const shots: RoamShot[] = [];
+	const blasts: Vec3[] = [];
+	// Shells land.
+	const shells: { leftMs: number; at: Vec3 }[] = [];
+	for (const s of roam.shells) {
+		const leftMs = s.leftMs - dtMs;
+		if (leftMs > 0) shells.push({ leftMs, at: s.at });
+		else blasts.push(s.at);
+	}
+	let { ammo, spent, waitMs, left, bursts, aimFrom, aimTo, target } = roam;
+	if (changed) {
+		left = 0;
+		bursts = 0;
+		aimFrom = aimTo = null;
+		target = -1;
+		waitMs = action === 'havoc' ? 300 : 0;
+	}
+	const firing = action === 'havoc' || action === 'hunt';
+	// Its guns cool while they rest.
+	if (!(action === 'havoc' && left > 0)) ammo = Math.min(1, ammo + (t.cool * dtMs) / 1000);
+	if (spent && ammo >= 1) spent = false;
+	waitMs -= dtMs;
+	const muzzle = muzzleOf(position, orientation);
+	// Only a hunt asks whether the pilot is in the open.
+	const exposed = action === 'hunt' && quarry.afoot && !sheltered(w, quarry.position);
+
+	if (firing && waitMs <= 0 && left === 0) {
+		// A new burst: where it walks.
+		if (action === 'havoc') {
+			const wall = pickWall(w, roam, muzzle, t, r);
+			if (wall && !spent) {
+				({ target, from: aimFrom, to: aimTo } = wall);
+				left = t.burstRounds;
+				ammo = Math.max(0, ammo - t.burstHeat);
+				if (ammo < t.burstHeat) spent = true;
+				bursts++;
+				if (bursts === t.cannonBurst) {
+					for (const side of [-1, 1]) {
+						const at = landing(w, muzzle, {
+							x: aimFrom.x + side * 1.5,
+							y: aimFrom.y + (r() - 0.5) * 2,
+							z: aimFrom.z + side * 1.5
+						});
+						const travelMs = (length(sub(at, muzzle)) / t.shellSpeed) * 1000;
+						shots.push({ from: muzzle, to: at, travelMs, lands: 'world', kind: 'cannon' });
+						shells.push({ leftMs: travelMs, at });
+					}
+				}
+			} else {
+				// Nothing here to shoot: it moves on, and its next spell is a full cooling away.
+				spent = true;
+				waitMs = 400;
+			}
+		} else if (exposed && roam.actionMs >= t.telegraphMs) {
+			// The hunt: walk in from wide of the pilot, a little closer every burst.
+			const miss = Math.max(t.nearest, t.firstMiss - t.missStep * bursts);
+			const q = quarry.position;
+			const away = unit({ x: q.x - muzzle.x, y: 0, z: q.z - muzzle.z });
+			const side = { x: -away.z, y: 0, z: away.x };
+			const swing = (r() - 0.5) * 2;
+			// Short of them and to one side, so the pilot sees it coming in.
+			const off = unit({
+				x: side.x * swing - away.x * 0.6,
+				y: 0,
+				z: side.z * swing - away.z * 0.6
+			});
+			const end = { x: q.x + off.x * miss, y: q.y, z: q.z + off.z * miss };
+			aimTo = end;
+			aimFrom = { x: end.x - away.x * t.walk, y: end.y, z: end.z - away.z * t.walk };
+			target = -1;
+			left = t.burstRounds;
+			bursts++;
+		}
+	}
+	if (left > 0 && waitMs <= 0 && aimFrom && aimTo && (action === 'havoc' || exposed)) {
+		const k = 1 - (left - 1) / Math.max(1, t.burstRounds - 1);
+		const aim = lerp3(aimFrom, aimTo, k);
+		const to = action === 'havoc' ? aim : landing(w, muzzle, aim);
+		const travelMs = (length(sub(to, muzzle)) / t.roundSpeed) * 1000;
+		shots.push({ from: muzzle, to, travelMs, lands: 'world', kind: 'pulse' });
+		left--;
+		waitMs += t.roundMs;
+		if (left === 0) {
+			waitMs = action === 'havoc' ? t.gapMs[0] + r() * (t.gapMs[1] - t.gapMs[0]) : t.huntGapMs;
+		}
+	} else if (left > 0 && action === 'hunt' && !exposed) {
+		// Under a roof: the burst stops at once.
+		left = 0;
+	}
+	if (!firing) left = 0;
+	if (waitMs < -1000) waitMs = 0;
+	return {
+		roam: { ...roam, ammo, spent, waitMs, left, bursts, aimFrom, aimTo, target, shells },
+		shots,
+		blasts
+	};
+}

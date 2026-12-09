@@ -28,6 +28,7 @@ import {
 	type CraftPlume,
 	type PlumeShape
 } from '../../core/exhaust/plume';
+import { jetHeat, type Jet } from '../../core/exhaust/scorch';
 import type { ProjectedPlume } from '../../core/exhaust/shimmer';
 import { WORLD_GROUP } from '../groups';
 
@@ -137,6 +138,12 @@ export interface CraftBurner {
 	readonly compiled: Promise<void>;
 	/** Plumes projected for the shimmer mask; `into` is appended to. */
 	project(scene: Scene, into: ProjectedPlume[]): void;
+	/**
+	 * Each nozzle's jet in world space as last drawn, for the scorch marks
+	 * (#414); `into` is appended to. `burst` is the transform's (core/exhaust
+	 * scorch transformBurst). Nothing while the plume is hidden.
+	 */
+	jets(into: Jet[], burst: number): void;
 }
 
 export interface Exhaust {
@@ -263,6 +270,7 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 				end = new Vector3(),
 				view = new Vector3(),
 				ndc = new Vector3();
+			const axis = new Vector3();
 			const burner: CraftBurner = {
 				mesh,
 				compiled,
@@ -310,6 +318,29 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 							// World radius over view depth, in fractions of the screen height.
 							radius: (1.8 * shape.width * r * pm.m[5]!) / depth / 2,
 							strength: shape.brightness
+						});
+					}
+				},
+				jets(into, burst) {
+					if (!look || !mesh.isEnabled()) return;
+					const m = parent.getWorldMatrix();
+					for (const n of nozzles) {
+						const heat = jetHeat(thrust, n.group, burst);
+						if (heat <= 0) continue;
+						world.set(n.position.x, n.position.y, n.position.z);
+						Vector3.TransformCoordinatesToRef(world, m, end);
+						axis.set(n.direction.x, n.direction.y, n.direction.z);
+						Vector3.TransformNormalToRef(axis, m, axis);
+						// The node's scale: the feet's pivots are measured in the model's own units.
+						const scale = axis.length();
+						if (scale < 1e-9) continue;
+						axis.scaleInPlace(1 / scale);
+						into.push({
+							origin: { x: end.x, y: end.y, z: end.z },
+							direction: { x: axis.x, y: axis.y, z: axis.z },
+							length: plume.length * n.radius * scale,
+							heat,
+							burst: n.group === 'foot' ? burst : 0
 						});
 					}
 				}
