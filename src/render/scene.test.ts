@@ -4,7 +4,12 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { AssetContainer } from '@babylonjs/core/assetContainer';
+import { Animation } from '@babylonjs/core/Animations/animation';
+import { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
+import { Quaternion } from '@babylonjs/core/Maths/math.vector';
+import { createTransformView, GUARDIAN_CLIP } from './transform';
 import { createScene } from './scene';
 import { createMission } from '../core/mission/sequencer';
 import { BACKDROP_GROUP, WORLD_GROUP } from './groups';
@@ -16,7 +21,9 @@ import { BACKDROP_SETTLED, BREACH_SETTLED, type SettledTarget } from './settle';
 vi.mock('./cube', () => ({ bakeCube: () => ({ isReady: () => true }) }));
 /** Set by a test to stand in for the glTF loader's file requests. */
 const loader = vi.hoisted(() => ({
-	files: undefined as ((scene: Scene, url: string) => Promise<void>) | undefined
+	files: undefined as ((scene: Scene, url: string) => Promise<void>) | undefined,
+	/** Set by a test to fill the containers it loads (the hero's variants, #332). */
+	fill: undefined as ((container: AssetContainer, scene: Scene) => void) | undefined
 }));
 vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 	...(await original<object>()),
@@ -28,7 +35,9 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 	LoadAssetContainerAsync: async (url: string, scene: Scene) => {
 		await loader.files?.(scene, url);
 		const { AssetContainer } = await import('@babylonjs/core/assetContainer');
-		return new AssetContainer(scene);
+		const container = new AssetContainer(scene);
+		loader.fill?.(container, scene);
+		return container;
 	}
 }));
 /** Set by a test to make the Earth's maps never arrive. */
@@ -51,6 +60,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	loader.files = undefined;
+	loader.fill = undefined;
 	earthLoad.hang = false;
 	delete (globalThis as SettledTarget)[BACKDROP_SETTLED];
 	delete (globalThis as SettledTarget)[BREACH_SETTLED];
@@ -331,5 +341,57 @@ describe('the SDF-1 scale (#96)', () => {
 		expect(source.split('scaleInPlace(SDF1_SCALE)')).toHaveLength(2);
 		// Setting the scaling would lose the loader's handedness flip.
 		expect(source).not.toMatch(/ship\.scaling\.(set|copyFrom)/);
+	});
+});
+
+describe('the hero swapped in on the arrival (#302, #332)', () => {
+	const pose = {
+		position: { x: 0, y: 0, z: 0 },
+		orientation: { x: 0, y: 0, z: 0, w: 1 },
+		speed: 120
+	};
+	const chase = {
+		eye: { x: 0, y: 8, z: -32 },
+		target: pose.position,
+		up: { x: 0, y: 1, z: 0 },
+		boomOrientation: pose.orientation
+	};
+	const atRest = { right: 0, left: 0, bob: 0 };
+
+	it('shows the form the run is in, not wherever its clip got to while it loaded', async () => {
+		const game = await createScene(engine);
+		let wing: TransformNode | null = null;
+		loader.fill = (container, scene) => {
+			const root = new Mesh('__root__', scene);
+			wing = new TransformNode('Transform:Bone.Wing.R.Broid_117', scene);
+			wing.parent = root;
+			wing.rotationQuaternion = Quaternion.Identity();
+			const turn = new Animation(
+				'wing',
+				'rotationQuaternion',
+				30,
+				Animation.ANIMATIONTYPE_QUATERNION
+			);
+			turn.setKeys([
+				{ frame: 0, value: Quaternion.Identity() },
+				{ frame: 60, value: Quaternion.RotationYawPitchRoll(Math.PI / 2, 0, 0) }
+			]);
+			const clip = new AnimationGroup(GUARDIAN_CLIP, scene);
+			clip.addTargetedAnimation(turn, wing);
+			container.meshes.push(root);
+			container.transformNodes.push(wing);
+			container.animationGroups.push(clip);
+			// The glTF loader starts a model's first clip as it loads: by the
+			// swap, under the arrival's black, it has played on to Guardian.
+			clip.start(true);
+			clip.goToFrame(60);
+		};
+		const swap = await game.loadCraft('guardian', createTransformView);
+		swap();
+		// The run is a fighter: the arrival never pressed the transform.
+		game.render(pose, chase, 0, null, { progress: 0, gait: atRest });
+		const q = wing!.rotationQuaternion!;
+		expect(Math.abs(q.w)).toBeCloseTo(1, 6);
+		game.scene.dispose();
 	});
 });

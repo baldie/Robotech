@@ -312,7 +312,11 @@ export async function createScene(
 		// The transformation (#218), scrubbed by the run; only the guardian variant has it.
 		for (const group of groups) group.stop();
 		transform = make ? make(groups) : null;
-		posed = 0;
+		// The glTF loader plays a model's first clip as it loads, so a variant
+		// fetched on the way in (#302) arrives wherever that clip got to: Guardian,
+		// with the run still a fighter (#332). Unknown, so the next frame poses it
+		// from the run's form, whatever that is: the run is the one source.
+		posed = Infinity;
 		// The gun pod's bone (#220): only the transforming variants have it.
 		gunBone = nodes.find((node) => /GUN_Bone/.test(node.name)) ?? null;
 		aircraftHeading.position.y = 0;

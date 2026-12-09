@@ -930,6 +930,47 @@ describe('the arrival in the city (#215)', () => {
 		expect(run.craft.position.y).toBeCloseTo(defaultGuardianTuning.footHeight, 3);
 	});
 
+	for (const follow of [false, true]) {
+		it(`lands as Guardian and walks after the arrival, ${follow ? 'following' : 'without'} the intruder (#332)`, () => {
+			const layout = cityLayout(7);
+			const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 50000, y: 30, z: 50000 });
+			const r = city({
+				guardian: { tuning: { ...defaultGuardianTuning }, ground: [street], step: stepGuardian },
+				lead: follow ? leadRoute(breach, boulevardZ(layout, breach)) : null
+			});
+			const level: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false };
+			let press = false;
+			let stick = 0;
+			const player: RunInput = {
+				launch: () => false,
+				intent: () => ({ ...level, pitch: -stick }),
+				transform: () => (press ? !(press = false) : false)
+			};
+			let run = createRun(r, 'arrival', 150);
+			run = until(run, r, (now) => now.arrival!.phase === 'flight', level);
+			expect(run.mode).toMatchObject({ form: 'fighter', progress: 0 });
+			// E, once, and it comes down on the street.
+			press = true;
+			for (let i = 0; i < 60 * 20 && !(run.mode?.grounded ?? false); i++)
+				run = stepRun(run, player, r).run;
+			expect(run.mode).toMatchObject({ form: 'guardian', progress: 1, grounded: true });
+			// W: it walks.
+			stick = 1;
+			const from = run.craft.position;
+			let footfalls = 0;
+			for (let i = 0; i < 60 * 2; i++) {
+				const step = stepRun(run, player, r);
+				if (step.guardian?.footfall) footfalls++;
+				run = step.run;
+			}
+			expect(footfalls).toBeGreaterThan(0);
+			expect(
+				Math.hypot(run.craft.position.x - from.x, run.craft.position.z - from.z)
+			).toBeGreaterThan(20);
+			expect(run.mode).toMatchObject({ form: 'guardian', grounded: true });
+		});
+	}
+
 	it('runs no gravity in space, or with ?gravity=off', () => {
 		const r = rules({ intro: null });
 		const slow: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
