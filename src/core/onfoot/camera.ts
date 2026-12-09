@@ -25,7 +25,9 @@ export const SHOULDER = {
 	/** Seconds for the eye's height to follow a step. */
 	stepLag: 0.12,
 	/** The eye keeps this far (m) off a wall. */
-	clear: 0.2
+	clear: 0.2,
+	/** ...and this far over the ground under the feet, looking up (#397). */
+	floorClear: 0.4
 } as const;
 
 /** Where the boom's line from the shoulder to the eye first meets a box, 0..1; 1 when clear. */
@@ -109,7 +111,8 @@ export function footCamera(
 	const t = boomClear(from, want, boxes, SHOULDER.clear);
 	const eye = {
 		x: from.x + (want.x - from.x) * t,
-		y: from.y + (want.y - from.y) * t,
+		// Looking steeply up (#397), the boom swings under the shoulder: never into the ground.
+		y: Math.max(floor + SHOULDER.floorClear, from.y + (want.y - from.y) * t),
 		z: from.z + (want.z - from.z) * t
 	};
 	const target = {

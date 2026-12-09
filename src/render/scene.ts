@@ -83,6 +83,8 @@ export interface GameScene {
 			readonly progress: number;
 			readonly stand?: number;
 			readonly gait: Gait;
+			/** The model's turn toward the gun's aim (#397), radians about its up, plus right. */
+			readonly turn?: number;
 			/** 0..1 (#398): the legs coming down into the standing pose. */
 			readonly park?: number;
 			/** 0..1 (#398): the canopy's swing. */
@@ -388,6 +390,7 @@ export async function createScene(
 	// What showSpace(false) hid, and whether each was on, to put back as it was.
 	let hidden: Map<AbstractMesh, boolean> | null = null;
 	const projectWorld = new Vector3();
+	const bodyTurn = new Quaternion();
 	const projected = new Vector3();
 	return {
 		scene,
@@ -474,6 +477,12 @@ export async function createScene(
 			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);
 			const q = pose.orientation;
 			fighter.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+			// Turned toward the gun's aim (#397): about its own up, the muzzle with it.
+			const turn = form?.turn ?? 0;
+			if (turn !== 0) {
+				Quaternion.RotationAxisToRef(Vector3.Up(), turn, bodyTurn);
+				fighter.rotationQuaternion!.multiplyInPlace(bodyTurn);
+			}
 			camera.position.copyFromFloats(chase.eye.x, chase.eye.y, chase.eye.z);
 			camera.aim.copyFromFloats(chase.target.x, chase.target.y, chase.target.z);
 			camera.upVector.copyFromFloats(chase.up.x, chase.up.y, chase.up.z);

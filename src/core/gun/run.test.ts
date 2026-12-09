@@ -10,7 +10,11 @@ import { createHealth } from '../combat/damage';
 import { leadAlive, type Lead } from '../guide/lead';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
-import { GUN } from './gun';
+import { Glass } from '../city/glass';
+import type { Building, CityLayout } from '../city/layout';
+import { rotateVector } from '../math';
+import { aimLimits, clampAim, screenToAim, type Sight } from './aim';
+import { GUN, type Shot } from './gun';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
@@ -134,5 +138,120 @@ describe('the gun pod in the run (#220)', () => {
 		const far = intruder(GUN.range + 200);
 		const out = play({ ...landed.run, lead: far }, pilot({ fire: () => true }), 120, r);
 		expect(out.events).toEqual([]);
+	});
+});
+
+describe('aiming with the mouse (#397)', () => {
+	// A 16:9 landscape screen at the game's fov (render/scene).
+	const lens = { fov: 0.83, aspect: 16 / 9, vertical: true };
+	const limits = aimLimits(lens);
+	const sightAt = (x: number, y: number): Sight => ({
+		point: clampAim(screenToAim({ x, y }, lens), limits),
+		limits
+	});
+	const aiming = (sight: Sight | null, fire = true, yaw = 0): RunInput => ({
+		launch: () => false,
+		intent: () => ({ pitch: 0, yaw, roll: 0, throttle: 0.5, boost: false }),
+		fire: () => fire,
+		aim: () => sight
+	});
+	function shotsOf(run: Run, input: RunInput, n: number, r: RunRules): Shot[] {
+		const out: Shot[] = [];
+		for (let k = 0; k < n; k++) {
+			const step = stepRun(run, input, r);
+			run = step.run;
+			out.push(...(step.gun?.shots ?? []));
+		}
+		return out;
+	}
+	const landed = () => {
+		const r = rules();
+		return {
+			r,
+			run: play(createRun(r, 'deck'), pilot({ transform: [0], fire: () => false }), 240, r).run
+		};
+	};
+
+	it('without a sight (?mouseaim=off, touch, a pad) it is exactly today', () => {
+		const { r, run } = landed();
+		const today = play(run, pilot({ fire: () => true }), 120, r).run;
+		const off = play(run, aiming(null), 120, r).run;
+		expect(off).toEqual(today);
+	});
+
+	it('Fighter ignores the mouse, wherever it is', () => {
+		const r = rules();
+		const start = createRun(r, 'deck');
+		const plain = play(start, aiming(null, false), 120, r).run;
+		const wide = play(start, aiming(sightAt(1, -1), false), 120, r).run;
+		expect(wide.mode?.form).toBe('fighter');
+		expect(wide.craft).toEqual(plain.craft);
+	});
+
+	it('at the middle of the screen the machine holds its heading', () => {
+		const { r, run } = landed();
+		const held = play(run, aiming(sightAt(0.2, 0), false), 120, r).run;
+		expect(held.craft.orientation).toEqual(run.craft.orientation);
+	});
+
+	it('at the side edge the machine turns slowly after it; the arrows still turn', () => {
+		const { r, run } = landed();
+		const heading = (q: Run['craft']['orientation']) => {
+			const f = rotateVector(q, { x: 0, y: 0, z: 1 });
+			return Math.atan2(f.x, f.z);
+		};
+		const after = play(run, aiming(sightAt(1, 0), false), 60, r).run;
+		const turned = heading(after.craft.orientation) - heading(run.craft.orientation);
+		// Right, and gently: under half its own turn rate.
+		expect(turned).toBeGreaterThan(0.1);
+		expect(turned).toBeLessThan((defaultGuardianTuning.turnRate * Math.PI) / 180 / 2);
+		const arrows = play(run, aiming(sightAt(0, 0), false, -1), 60, r).run;
+		expect(heading(arrows.craft.orientation)).toBeLessThan(heading(run.craft.orientation) - 0.5);
+	});
+
+	it('a round aimed up breaks a pane well above the old level line', () => {
+		const { r: base, run } = landed();
+		// A curtain-walled tower across the street ahead, its near wall 100 m on.
+		const z0 = Math.round(run.craft.position.z) + 100;
+		const tower: Building = {
+			lot: { x0: -30, x1: 30, z0, z1: z0 + 30 },
+			archetype: 'block',
+			roof: 'bare',
+			parapet: false,
+			parts: [
+				{
+					x0: -30,
+					x1: 30,
+					z0,
+					z1: z0 + 30,
+					y0: 0,
+					y1: 120,
+					shape: 'box',
+					facade: 'curtain',
+					color: 0,
+					shops: false
+				}
+			]
+		} as Building;
+		const wall = box({ x: 0, y: 60, z: z0 + 15 }, { x: 30, y: 60, z: 15 });
+		const r: RunRules = { ...base, guardian: { ...base.guardian!, ground: [street, wall] } };
+		const level = shotsOf(run, aiming(null), 3, r)[0]!;
+		const up = shotsOf(run, aiming(sightAt(0, -0.8)), 3, r)[0]!;
+		expect(level.lands).toBe('world');
+		expect(up.lands).toBe('world');
+		expect(up.to.z).toBeCloseTo(z0, 3);
+		expect(up.to.y).toBeGreaterThan(level.to.y + 20);
+		const glass = new Glass({ buildings: [tower] } as unknown as CityLayout, { lowPower: false });
+		expect(glass.hit('round', up.to, 0)).toBeGreaterThan(0);
+		const broken = glass.due(Infinity);
+		expect(broken.length).toBeGreaterThan(0);
+		for (const b of broken) expect(b.pane.y).toBeGreaterThan(level.to.y + 15);
+	});
+
+	it('and one aimed down lands short of where the level line would', () => {
+		const { r, run } = landed();
+		const down = shotsOf(run, aiming(sightAt(0, 0.6)), 3, r)[0]!;
+		expect(down.lands).toBe('world');
+		expect(down.to.y).toBeCloseTo(0, 3);
 	});
 });

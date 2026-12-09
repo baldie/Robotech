@@ -69,8 +69,8 @@ export const PILOT: PilotTuning = {
 	stepDown: 0.5,
 	ledge: 2,
 	gravity: G,
-	pitchMin: -1.1,
-	pitchMax: 0.9,
+	pitchMin: -1.38,
+	pitchMax: 1.38,
 	strideLength: 1.5
 };
 

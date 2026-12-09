@@ -5,7 +5,14 @@ import { keyPitch, wheelThrottle } from '../../core/input/desktop';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
 import { isPhone } from './phone';
 import { defaultTouchTuning, touchCommands, type TouchScheme } from '../../core/input/touch';
-import { footLook, footStick, FOOT_INPUT, type FootIntent } from '../../core/input/foot';
+import {
+	footLook,
+	footStick,
+	FOOT_INPUT,
+	lockOnClick,
+	lockOnFoot,
+	type FootIntent
+} from '../../core/input/foot';
 
 type Commands = Omit<InputIntent, 'throttle'> & { throttleRate: number };
 const clampAxis = (value: number) => Math.max(-1, Math.min(1, value));
@@ -81,6 +88,8 @@ export interface FlightInputOptions {
 	guardian?: boolean;
 	/** On foot is on (#222, Options > Experimental): G and the pad's B get out, where Guardian is. */
 	foot?: boolean;
+	/** The mouse looks on foot, pointer locked (#397); false with `?mouseaim=off`. Default on. */
+	mouseLook?: boolean;
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
@@ -101,6 +110,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let padCommands: Commands | undefined;
 	let throttle = 0.5;
 	let reticle = { x: 0, y: 0 };
+	// The cursor over the canvas (#397), normalised -1..1 each way, y down: the
+	// gun's reticle in Guardian and Battloid. Null until the mouse first moves.
+	let cursor: { x: number; y: number } | null = null;
 	let awaitRelease = false;
 	// Touch: fingers on the canvas in landing order, and the latest attitude.
 	let pointer: 'mouse' | 'touch' = isPhone() ? 'touch' : 'mouse';
@@ -118,6 +130,24 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let foot = false;
 	let lookX = 0;
 	let lookY = 0;
+	// A locked mouse's travel on foot (#397), gathered between steps.
+	let mouseX = 0;
+	let mouseY = 0;
+	const mouseLook = opts.mouseLook ?? true;
+	const locked = () => document.pointerLockElement === canvas;
+	/** Ask for the lock (#397); a refusal (no gesture yet) waits for a click. */
+	function requestLock() {
+		try {
+			const asked = canvas.requestPointerLock?.() as unknown;
+			if (asked instanceof Promise) asked.catch(() => {});
+		} catch {
+			// No gesture yet: a click on the canvas asks again.
+		}
+	}
+	function releaseLock() {
+		mouseX = mouseY = 0;
+		if (locked()) document.exitPointerLock?.();
+	}
 	let padLook = { x: 0, y: 0 };
 	let padMove = { x: 0, y: 0, sprint: false };
 	let exitPending = false;
@@ -206,6 +236,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		'pointerdown',
 		(event) => {
 			canvas.focus({ preventScroll: true });
+			// On foot (#397): a click locks the pointer, and the mouse looks.
+			if (event.pointerType === 'mouse' && lockOnClick(foot, mouseLook, locked())) requestLock();
 			// The mouse's left button holds the gun's trigger (#220), where Guardian is.
 			if (event.pointerType === 'mouse' && event.button === 0 && guardian) mouseFire = true;
 			// Its right button launches the missiles (#221).
@@ -338,11 +370,40 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	canvas.addEventListener(
 		'mousemove',
 		() => {
-			if (!flightFocused()) return;
 			if (fingers.size > 0 || performance.now() - lastTouchMs < TOUCH_MOUSE_QUIET_MS) return;
+			if (!flightFocused()) return;
 			// The cursor no longer turns (David, 2026-12-09): the arrows do. A move
-			// still says the player is on mouse and keyboard, for the hints.
+			// still says the player is on mouse and keyboard, for the hints. In
+			// Guardian and Battloid it aims the gun (#397), and never turns the view.
 			useMouse();
+		},
+		options
+	);
+	// The mouse's aim and look (#397) ride pointermove, not mousemove: with a
+	// button held (the trigger) the scene cancels the pointerdown, and the
+	// browser then sends no compatibility mousemove until it is let go.
+	canvas.addEventListener(
+		'pointermove',
+		(event) => {
+			if (event.pointerType !== 'mouse') return;
+			if (performance.now() - lastTouchMs < TOUCH_MOUSE_QUIET_MS) return;
+			// Locked, on foot: its travel is the look, and there is no cursor.
+			if (locked()) {
+				if (foot) {
+					mouseX += event.movementX;
+					mouseY += event.movementY;
+				}
+				useMouse();
+				return;
+			}
+			// Where it is, even with focus on a HUD button: the gun's reticle.
+			const box = canvas.getBoundingClientRect();
+			if (box.width > 0 && box.height > 0) {
+				cursor = {
+					x: ((event.clientX - box.left) / box.width) * 2 - 1,
+					y: ((event.clientY - box.top) / box.height) * 2 - 1
+				};
+			}
 		},
 		options
 	);
@@ -550,6 +611,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	function sampleFoot(dtMs: number): FootIntent {
 		if (!foot) {
 			lookX = lookY = 0;
+			mouseX = mouseY = 0;
 			return { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };
 		}
 		const box = canvas.getBoundingClientRect();
@@ -565,11 +627,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				thumb: { x: lookX, y: lookY },
 				stick: padLook,
 				// The arrows: ← → turn the look; ↑ ↓ run, as W and S.
-				keys: { x: held('yawRight') - held('yawLeft'), y: 0 }
+				keys: { x: held('yawRight') - held('yawLeft'), y: 0 },
+				mouse: { x: mouseX, y: mouseY }
 			},
 			dtMs
 		);
 		lookX = lookY = 0;
+		mouseX = mouseY = 0;
 		return {
 			forward,
 			right,
@@ -666,11 +730,15 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		},
 		/**
 		 * On foot or not (#222): main.ts says so as the pilot gets out and back
-		 * in. Out, the keys, the fingers and the sticks look and move (never
-		 * the mouse, #360); in, they fly.
+		 * in. Out, the keys, the fingers, the sticks and a locked mouse (#397)
+		 * look and move; in, they fly, and the mouse never turns anything (#360).
 		 */
 		setFoot(on: boolean) {
 			if (on === foot) return;
+			// The lock (#397): asked for on getting out, let go on getting in.
+			const lock = lockOnFoot(foot, on, mouseLook);
+			if (lock === 'request') requestLock();
+			else if (lock === 'release') releaseLock();
 			foot = on;
 			fingers.clear();
 			lookX = lookY = 0;
@@ -734,7 +802,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		get tiltUnavailable() {
 			return scheme === 'tilt' && !tiltReady();
 		},
+		/** The menu opens (#397): the pointer is the menu's again. A click on the canvas re-locks. */
+		releaseLook: releaseLock,
 		dispose() {
+			releaseLock();
 			events.abort();
 			clear();
 		},
@@ -747,6 +818,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		/** Where the player aims: the mouse, or the touch stick's deflection. */
 		get reticle() {
 			return pointer === 'touch' ? touchStick : reticle;
+		},
+		/**
+		 * The cursor on the canvas (#397), -1..1 each way, y down, while the
+		 * mouse is what the player uses; null on touch, a pad, or before it moves.
+		 */
+		get cursor() {
+			return activePad === null && pointer === 'mouse' ? cursor : null;
 		}
 	};
 }
