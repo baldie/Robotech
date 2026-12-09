@@ -17,6 +17,7 @@ import {
 	clamp,
 	cross,
 	decay,
+	dot,
 	length,
 	rotateVector,
 	scale,
@@ -26,7 +27,7 @@ import {
 	type Vec3
 } from '../math';
 import { SPAWN_POSITION, shipLength } from '../sdf1';
-import { SDF1_BREACH, SDF1_HULL, crossedPortal } from './breach';
+import { SDF1_BREACH, SDF1_HULL, SDF1_WAY_IN, crossedPortal } from './breach';
 import { DOORS_HOLD_MS, DOORS_MS } from './doors';
 import { buildPath, pointAt, tangentAt, type Path } from './path';
 import { createTactics, outsideHull, stepTactics, type IntruderAi, type Tactics } from './tactics';
@@ -90,7 +91,7 @@ export interface MissionState {
 	/**
 	 * The breach has been torn open (#390): by the first damaging hit on the
 	 * intruder, or, if the player has not landed one, as it reaches its home
-	 * run. Until then the chest is plain, solid hull. Set once, never unset.
+	 * run. Until then the elbow is plain, solid hull. Set once, never unset.
 	 */
 	readonly opened: boolean;
 }
@@ -273,9 +274,10 @@ function clearOfHull(point: Vec3, player: Vec3): Vec3 {
 
 /**
  * The intruder's waypoints. It appears ahead and to the right of wherever the
- * player is looking, crosses to the left (beat 5), then runs for the breach
- * and finishes on a straight run-in along the breach's normal (500 m at canon
- * size), so the hull fills the frame behind it (beat 6). When contact happens
+ * player is looking, crosses to the left (beat 5), then runs for the breach:
+ * to the mouth of the way in (mission/breach.ts SDF1_WAY_IN), down it between
+ * the carriers, and through the turn onto a straight run-in along the breach's
+ * normal, so the hull fills the frame behind it (beat 6). When contact happens
  * on the far side of the ship, it swings around the hull rather than through
  * it.
  *
@@ -293,18 +295,28 @@ export function intruderRoute(player: PlayerPose): Vec3[] {
 		add(add(add(p, scale(fwd, f)), scale(right, r)), scale(up, u));
 	const start = clearOfHull(at(420, 240, 40), p);
 	const cross = clearOfHull(at(480, -240, 10), p);
+	return [start, cross, ...inAtTheMouth(cross)];
+}
+
+/**
+ * From `at`, outside the hull's padded box, to the breach and through it: round
+ * the hull if the way to the mouth of the way in crosses it, on the side `at`
+ * is on, then in at the mouth from in front of it, down the way in (mission/
+ * breach.ts SDF1_WAY_IN) and square on through the portal.
+ */
+function inAtTheMouth(at: Vec3): Vec3[] {
 	const { center: c, normal: n } = SDF1_BREACH;
-	const approach = add(c, scale(n, shipLength(500)));
-	const route = [start, cross];
-	if (hitsHull(cross, approach)) {
-		const side = cross.z < 0 ? -1 : 1;
-		const flank = add(add(c, scale(n, shipLength(650))), { x: 0, y: 0, z: side * shipLength(450) });
-		if (hitsHull(cross, flank)) {
-			route.push({ x: cross.x, y: cross.y, z: side * shipLength(500) });
+	const [mouth, ...turn] = SDF1_WAY_IN;
+	const route: Vec3[] = [];
+	if (hitsHull(at, mouth!)) {
+		const side = at.z < 0 ? -1 : 1;
+		const flank = add(mouth!, { x: shipLength(150), y: 0, z: side * shipLength(450) });
+		if (hitsHull(at, flank)) {
+			route.push({ x: at.x, y: at.y, z: side * shipLength(500) });
 		}
 		route.push(flank);
 	}
-	route.push(approach, add(c, scale(n, shipLength(150))), c, add(c, scale(n, -shipLength(60))));
+	route.push(mouth!, ...turn, c, add(c, scale(n, -shipLength(60))));
 	return route;
 }
 
@@ -317,31 +329,29 @@ function place(path: Path, travelled: number, visible: boolean): Intruder {
 }
 
 /**
- * A wounded intruder's dash (#390): a route from `from` straight to the start of
- * the breach's run-in (along SDF1_BREACH.normal), then the run-in as before.
- * If the straight line crosses the hull it goes round it, as the first route
- * does; if it starts inside the hull's padding it leaves through the nearest
- * face first. Everything is keyed off SDF1_BREACH, so a moved breach moves it.
+ * A wounded intruder's dash (#390): a route from `from` straight to the mouth of
+ * the way in, then down it and through the breach as before. If the straight
+ * line crosses the hull it goes round it, as the first route does; if it starts
+ * inside the hull's padding it leaves through the nearest face first, unless it
+ * is already on the way in (#391), when it carries on down it from the nearest
+ * point. Everything is keyed off SDF1_BREACH and SDF1_WAY_IN, so a moved breach
+ * moves it.
  */
 export function dashRoute(from: Vec3): Vec3[] {
 	const { center: c, normal: n } = SDF1_BREACH;
-	const approach = add(c, scale(n, shipLength(500)));
-	const tail = [approach, add(c, scale(n, shipLength(150))), c, add(c, scale(n, -shipLength(60)))];
-	const route: Vec3[] = [from];
-	let at = from;
-	if (insideHull(at)) {
-		at = outsideHull(at, HULL_PAD + 1);
-		route.push(at);
-	}
-	if (hitsHull(at, approach)) {
-		const side = at.z < 0 ? -1 : 1;
-		const flank = add(add(c, scale(n, shipLength(650))), { x: 0, y: 0, z: side * shipLength(450) });
-		if (hitsHull(at, flank)) {
-			route.push({ x: at.x, y: at.y, z: side * shipLength(500) });
+	if (insideHull(from)) {
+		const way = [...SDF1_WAY_IN, c];
+		const near = way.map((p) => length(sub(p, from)));
+		const i = near.indexOf(Math.min(...near));
+		if (near[i]! < shipLength(150)) {
+			// Joined ahead of where it is: the next point if it is already past this one.
+			const past = i + 1 < way.length && dot(sub(way[i + 1]!, way[i]!), sub(from, way[i]!)) > 0;
+			return [from, ...way.slice(past ? i + 1 : i), add(c, scale(n, -shipLength(60)))];
 		}
-		route.push(flank);
+		const out = outsideHull(from, HULL_PAD + 1);
+		return [from, out, ...inAtTheMouth(out)];
 	}
-	return [...route, ...tail];
+	return [from, ...inAtTheMouth(from)];
 }
 
 /** How quickly the tactical intruder turns to face where it is going, seconds. */

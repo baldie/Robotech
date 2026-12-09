@@ -22,11 +22,20 @@ export interface TearMesh {
 }
 
 /**
- * How far behind the portal plane the torn hull runs. The chest in the window
- * is 2-27 m behind the plane at canon size (mission/breach.ts); 30 puts the
- * flange's outer edge behind all of it, so the hull itself hides where they meet.
+ * How far behind the portal plane the torn hull runs into the ship: the
+ * hole's walls, seen only through the hole.
  */
 export const HOLE_DEPTH = shipLength(30);
+
+/**
+ * Where the hole's lip lies, behind the portal plane: on the hull. The elbow's
+ * inner face is flat, 2 m behind the plane at canon size (mission/breach.ts,
+ * #391); the lip sits 0.4 m proud of it, flush to the eye but clear of the
+ * hull's own depth. A hole punched into the plating, not a barrel stood on it
+ * (David, #391): nothing of the lip stands proud but a few small curls of
+ * torn plate.
+ */
+export const LIP_DEPTH = shipLength(1.6);
 
 export interface BreachFrame {
 	/** World position of a point at (u, v, d) in the breach's frame. */
@@ -78,25 +87,28 @@ export function tornOutline(): Point2[] {
 }
 
 /**
- * The hull's torn edge, from the lip of the hole back into the ship: a ring
- * that flares out and back as it goes deeper, so it disappears into the hull
- * wherever the hull face happens to be. Scorched at the lip.
+ * The hull's torn edge, from the lip of the hole back into the ship: the
+ * hole's walls, a ring that runs back from the lip on the hull face and opens
+ * a little as it goes deeper, so it is seen only through the hole, as its
+ * inside. Scorched at the lip.
  */
 export function flange(outline: readonly Point2[]): TearMesh {
 	const rnd = seeded(SEED + 1);
 	// Each ring: how far out it flares, how deep it sits, how burnt it is.
 	const rings = [
 		{ out: 1, depth: 0, burn: 0.85 },
-		{ out: 1.08, depth: 0.25, burn: 0.55 },
-		{ out: 1.2, depth: 0.55, burn: 0.25 },
-		{ out: 1.45, depth: 1, burn: 0.05 }
+		{ out: 1.04, depth: 0.25, burn: 0.55 },
+		{ out: 1.1, depth: 0.55, burn: 0.25 },
+		{ out: 1.25, depth: 1, burn: 0.05 }
 	];
 	const positions: number[] = [];
 	const shade: number[] = [];
 	for (const ring of rings) {
 		for (const p of outline) {
 			const wobble = ring.depth > 0 && ring.depth < 1 ? 1 + (rnd() - 0.5) * 0.12 : 1;
-			const depth = ring.depth * HOLE_DEPTH * (ring.depth < 1 ? 0.8 + 0.4 * rnd() : 1);
+			const depth =
+				LIP_DEPTH +
+				ring.depth * (HOLE_DEPTH - LIP_DEPTH) * (ring.depth < 1 ? 0.8 + 0.4 * rnd() : 1);
 			positions.push(p.u * ring.out * wobble, p.v * ring.out * wobble, depth);
 			shade.push(ring.burn);
 		}
@@ -116,9 +128,10 @@ export function flange(outline: readonly Point2[]): TearMesh {
 }
 
 /**
- * Plates torn loose at the lip: most peeled back outward by the blast, a few curled
- * into the hole. Each is a bent strip of three triangles, rooted on a tooth of
- * the outline.
+ * Plates torn loose at the lip: most bent in by the blast, down into the hole;
+ * a few curled back out along the hull face, standing no more than about 2 m
+ * proud of it at canon size (#391). Each is a bent strip of three triangles,
+ * rooted on a tooth of the outline.
  */
 export function shards(outline: readonly Point2[]): TearMesh {
 	const rnd = seeded(SEED + 2);
@@ -135,21 +148,26 @@ export function shards(outline: readonly Point2[]): TearMesh {
 			rv = p.v / r;
 		const tu = -rv,
 			tv = ru;
-		const inward = rnd() < 0.25;
+		const curl = rnd() < 0.25;
 		// Half the size they were torn at, with the hole (#343).
 		const length = shipLength(1.5 + 3 * rnd() ** 1.5);
 		const width = shipLength(1 + rnd());
 		const twist = (rnd() - 0.5) * width;
-		// Outward plates lean out of the hull face; inward ones curl into the hole,
-		// never past half the lip's radius.
-		const reach = inward ? -Math.min(0.35 * length, 0.5 * r) : (0.45 + 0.35 * rnd()) * length;
-		const lift = inward ? 0.5 * length : -(0.15 + 0.35 * rnd()) * length;
+		// Bent-in plates reach into the hole, never past half the lip's radius,
+		// and down into the ship; curls lie back along the hull face, lifting
+		// at most PROUD off it.
+		const reach = curl
+			? (0.3 + 0.3 * rnd()) * length
+			: -Math.min((0.2 + 0.2 * rnd()) * length, 0.5 * r);
+		const lift = curl
+			? -Math.min(PROUD, (0.15 + 0.15 * rnd()) * length)
+			: (0.45 + 0.35 * rnd()) * length;
 		const base = positions.length / 3;
 		const vertex = (along: number, across: number, out: number, depth: number, burn: number) => {
 			positions.push(
 				p.u + ru * out + tu * across,
 				p.v + rv * out + tv * across,
-				Math.max(-HOLE_DEPTH * 0.9, Math.min(HOLE_DEPTH * 0.9, depth))
+				Math.max(LIP_DEPTH - PROUD, Math.min(HOLE_DEPTH * 0.9, LIP_DEPTH + depth))
 			);
 			shade.push(burn);
 			return along;
@@ -173,3 +191,6 @@ export function shards(outline: readonly Point2[]): TearMesh {
 	}
 	return { positions, indices, shade };
 }
+
+/** The most a curl of torn plate stands proud of the lip: 1.5 m at canon size. */
+export const PROUD = shipLength(1.5);

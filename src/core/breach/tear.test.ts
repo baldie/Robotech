@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { crossedPortal, SDF1_BREACH } from '../mission/breach';
 import { add, dot, sub } from '../math';
-import { breachFrame, flange, HOLE_DEPTH, shards, tornOutline } from './tear';
+import { shipLength } from '../sdf1';
+import { breachFrame, flange, HOLE_DEPTH, LIP_DEPTH, PROUD, shards, tornOutline } from './tear';
+
+/** The elbow's face, behind the portal plane (mission/breach.ts, #391). */
+const HULL_FACE = shipLength(2);
 
 const outline = tornOutline();
 
@@ -68,11 +72,21 @@ describe('flange', () => {
 		expect(ring.indices.length % 3).toBe(0);
 		expect(ring.shade).toHaveLength(count);
 		expect(ring.positions.every(Number.isFinite)).toBe(true);
-		// Deepest point is behind the deepest hull face in the window (canon x -463).
+		// From the lip, just proud of the hull face, deep into the ship.
 		const depths = [];
 		for (let i = 2; i < ring.positions.length; i += 3) depths.push(ring.positions[i]!);
 		expect(Math.max(...depths)).toBeGreaterThanOrEqual(HOLE_DEPTH);
-		expect(Math.min(...depths)).toBeLessThanOrEqual(0.5);
+		expect(Math.min(...depths)).toBeCloseTo(LIP_DEPTH, 6);
+	});
+
+	it('lies flush: the lip sits on the hull face, a hole rather than a barrel (#391)', () => {
+		expect(LIP_DEPTH).toBeLessThan(HULL_FACE);
+		expect(HULL_FACE - LIP_DEPTH).toBeLessThanOrEqual(shipLength(0.5));
+		// Every ring past the lip is behind the hull face: none of it shows outside the hole.
+		const n = outline.length;
+		for (let i = n; i < ring.positions.length / 3; i++) {
+			expect(ring.positions[i * 3 + 2]!).toBeGreaterThan(HULL_FACE);
+		}
 	});
 
 	it('is scorched at the lip and fades to paint at its outer edge', () => {
@@ -84,7 +98,20 @@ describe('flange', () => {
 describe('shards', () => {
 	const plates = shards(outline);
 
-	it('bends a handful of torn plates out of the lip, the same ones every run', () => {
+	it('bends most plates in, and lets none stand more than 2 m (canon) proud of the hull (#391)', () => {
+		let inward = 0;
+		const tips = plates.positions.length / 15;
+		for (let k = 0; k < tips; k++) {
+			if (plates.positions[k * 15 + 14]! > LIP_DEPTH) inward++;
+		}
+		expect(inward / tips).toBeGreaterThan(0.6);
+		for (let i = 2; i < plates.positions.length; i += 3) {
+			expect(HULL_FACE - plates.positions[i]!).toBeLessThanOrEqual(shipLength(2));
+		}
+		expect(PROUD).toBeLessThanOrEqual(shipLength(2));
+	});
+
+	it('tears a handful of plates at the lip, the same ones every run', () => {
 		expect(plates.positions.length / 3).toBeGreaterThanOrEqual(24);
 		expect(shards(outline)).toEqual(plates);
 		expect(plates.indices.length % 3).toBe(0);

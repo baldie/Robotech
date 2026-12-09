@@ -9,9 +9,9 @@
  * At most one disc is up at a time. The clock is the caller's: the battle's
  * frame time, so the visual capture's fake clock steps it.
  */
-import type { Vec3 } from '../math';
+import { add, cross, scale, type Vec3 } from '../math';
 import { PROMETHEUS_DECK } from '../intro/launch';
-import { SDF1_BREACH } from '../mission/breach';
+import { SDF1_BREACH, SDF1_WAY_IN } from '../mission/breach';
 import { shipLength, shipPoint } from '../sdf1';
 
 /** The disc's radius, metres: about 300 m across, at the ship's 5x scale (Canon: a few small discs). */
@@ -52,18 +52,18 @@ interface Face {
 }
 
 /**
- * The battle-facing hull: the chest's front below the breach, the +X face of
- * the torso's front 15 m (core/collision/sdf1, x -435, y -201..-37, z -54..52),
- * canon-size figures. The shoulders' fronts are not used: the carriers' blocks
- * stand in front of them. The breach window and the run-in out of it are kept
- * clear (KEEP_OUTS).
+ * The battle-facing hull: the +X face of the torso's front 15 m
+ * (core/collision/sdf1, x -435, y -201..-37, z -54..52), canon-size figures.
+ * The shoulders' fronts are not used: the carriers' blocks stand in front of
+ * them. The way in to the breach, which passes in front of it, is kept clear
+ * (KEEP_OUTS).
  */
 const FACES: readonly Face[] = [{ x: -435, y: [-201, -37], z: [-52, 52] }];
 
 /**
  * The first event, as the deck beat sees it: from the Prometheus the right
- * half of the chest is behind the carrier's blocks, and the wound hides the
- * upper part, so the first disc lands on the chest's left and lower part
+ * half of the chest is behind the carrier's blocks, so the first disc lands
+ * on the chest's left and lower part
  * (canon-size figures, the centre's range).
  */
 const FIRST_SPAN = { y: [-88, -70], z: [-22, -4] } as const;
@@ -76,10 +76,38 @@ export interface KeepOut {
 }
 
 /**
+ * The breach's window and the way in to it (#391: mission/breach.ts
+ * SDF1_WAY_IN, the intruder's and the autopilot's route), as one box: every
+ * corner of the window and every point of the way in, grown by the window's
+ * half-width on every side.
+ */
+function wayInBox(): { min: Vec3; max: Vec3 } {
+	const { center: c, up, normal, halfWidth: w, halfHeight: h } = SDF1_BREACH;
+	const side = cross(normal, up);
+	const points: Vec3[] = [...SDF1_WAY_IN];
+	for (const [v, u] of [
+		[-h, -w],
+		[-h, w],
+		[h, -w],
+		[h, w]
+	] as const) {
+		points.push(add(add(c, scale(up, v)), scale(side, u)));
+	}
+	const min = { x: Infinity, y: Infinity, z: Infinity };
+	const max = { x: -Infinity, y: -Infinity, z: -Infinity };
+	for (const p of points) {
+		for (const a of ['x', 'y', 'z'] as const) {
+			min[a] = Math.min(min[a], p[a] - w);
+			max[a] = Math.max(max[a], p[a] + w);
+		}
+	}
+	return { min, max };
+}
+
+/**
  * Where the disc must not be: the Prometheus's deck lane (the takeoff run and
  * the camera over it, up to 40 m canon over the deck), and the breach with the
- * intruder's run-in, 500 m canon straight out of it (mission/sequencer
- * intruderRoute).
+ * way in to it (mission/breach.ts, the intruder's route at the end).
  */
 export const KEEP_OUTS: readonly KeepOut[] = [
 	{
@@ -87,19 +115,7 @@ export const KEEP_OUTS: readonly KeepOut[] = [
 		min: shipPoint({ x: -395, y: -118, z: 114 }),
 		max: { x: PROMETHEUS_DECK.bowX, y: shipLength(-118 + 40), z: shipLength(245) }
 	},
-	{
-		name: 'breach and run-in',
-		min: {
-			x: SDF1_BREACH.center.x,
-			y: SDF1_BREACH.center.y - SDF1_BREACH.halfHeight,
-			z: SDF1_BREACH.center.z - SDF1_BREACH.halfWidth
-		},
-		max: {
-			x: SDF1_BREACH.center.x + shipLength(500),
-			y: SDF1_BREACH.center.y + SDF1_BREACH.halfHeight,
-			z: SDF1_BREACH.center.z + SDF1_BREACH.halfWidth
-		}
-	}
+	{ name: 'breach and run-in', ...wayInBox() }
 ];
 
 /** Distance from `p` to the box, 0 inside it. */
@@ -168,10 +184,10 @@ export function planBarrier(seed: number, n: number, lowPower = false): BarrierE
 		};
 		if (barrierConflicts(candidate).length === 0) point = candidate;
 	}
-	// Every draw missed: a known-good spot, low on the chest.
+	// Every draw missed: a known-good spot, low on the chest, above the way in.
 	if (!point) {
 		face = FACES[0]!;
-		point = { x: shipLength(-435) + STAND_OFF, y: shipLength(-140), z: 0 };
+		point = { x: shipLength(-435) + STAND_OFF, y: shipLength(-80), z: 0 };
 	}
 	// It slides in from along the face: up or down, and to the side,
 	// kept on the face and out of the keep-outs the whole way.

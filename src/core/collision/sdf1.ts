@@ -41,18 +41,10 @@ export const sdf1Proxies: readonly Box[] = [
 	// Thighs (1005, 1006).
 	span(-551, -440, -358, -134, -111, -36),
 	span(-551, -440, -358, -134, 34, 109),
-	// Torso (1010): the main block, and the back that only its top reaches.
-	// Its front 15 m is split around a notch for the breach (beat 7): the
-	// portal is a 30 x 20 m window at x -436, y -30..-10, z -15..15 (mission
-	// PR #56, halved with the hole by #343). The notch is that window grown by
-	// the 7 m collision sphere, cut back to x -450, so a craft anywhere in the
-	// window can reach the portal plane and a few metres past it without being
-	// pushed out.
+	// Torso (1010): the main block, its front 15 m, and the back that only its
+	// top reaches. (The chest held the breach's notch until #391.)
 	span(-575, -450, -201, 32, -54, 52),
-	span(-450, -435, -201, -37, -54, 52),
-	span(-450, -435, -3, 32, -54, 52),
-	span(-450, -435, -37, -3, -54, -22),
-	span(-450, -435, -37, -3, 22, 52),
+	span(-450, -435, -201, 32, -54, 52),
 	span(-638, -575, -15, 32, -54, 52),
 	// Hips (1003, 1004).
 	span(-552, -447, -86, 37, -129, -35),
@@ -69,7 +61,17 @@ export const sdf1Proxies: readonly Box[] = [
 	span(-395, -47, -202, -118, 114, 245),
 	span(-360, -290, -118, -83, 110, 227),
 	// Elbows joining the carriers to the shoulders (1026, 1014; 1025, 1015).
-	span(-484, -395, -202, -118, -199, -128),
+	// The right elbow's inner face (1026, z -128) holds the breach (#391): the
+	// portal is a 30 x 20 m window at z -126, x -433..-403, y -170..-150
+	// (mission/breach.ts). Its front 14 m is split around a notch: that window
+	// grown by the 7 m collision sphere, cut back to z -142, so a craft anywhere
+	// in the window can reach the portal plane and a few metres past it without
+	// being pushed out.
+	span(-484, -395, -202, -118, -199, -142),
+	span(-484, -440, -202, -118, -142, -128),
+	span(-396, -395, -202, -118, -142, -128),
+	span(-440, -396, -202, -177, -142, -128),
+	span(-440, -396, -143, -118, -142, -128),
 	span(-527, -445, -192, -90, -182, -143),
 	span(-484, -395, -202, -118, 127, 198),
 	span(-527, -445, -192, -90, 144, 183),
@@ -85,13 +87,13 @@ export const sdf1Proxies: readonly Box[] = [
 ];
 
 /**
- * The same hull with the breach notch filled: the chest as solid as it looks.
+ * The same hull with the breach notch filled: the elbow as solid as it looks.
  * The notch only opens once the intruder has gone in (the mission's entry
- * phase); before that a craft could push 8 m into the visible chest through it
- * (#57 review). The plug's face is the notch's front, x -435, just proud of
- * the portal plane, so the craft stops short of the trigger.
+ * phase); before that a craft could push into the visible elbow through it
+ * (#57 review). The plug's face is z -125, just proud of the portal plane
+ * (z -126), so the craft stops short of the trigger.
  */
 export const sdf1SealedProxies: readonly Box[] = [
 	...sdf1Proxies,
-	span(-450, -435, -37, -3, -22, 22)
+	span(-440, -396, -177, -143, -142, -125)
 ];

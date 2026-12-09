@@ -7,7 +7,7 @@ import '@babylonjs/core/Particles/particleSystemComponent';
 import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
 import type { Scene } from '@babylonjs/core/scene';
 import { effectsAwake, type BreachBudget } from '../../core/breach/look';
-import { breachFrame, type Point2 } from '../../core/breach/tear';
+import { breachFrame, LIP_DEPTH, type Point2 } from '../../core/breach/tear';
 import { SDF1_BREACH } from '../../core/mission/breach';
 import { WORLD_GROUP } from '../groups';
 
@@ -38,10 +38,10 @@ export function createBreachEffects(
 	const n = new Vector3(normal.x, normal.y, normal.z);
 	const centre = frame.at(0, 0, 0);
 	const origin = new Vector3(centre.x, centre.y, centre.z);
-	// A point on the lip, a little proud of the plane, and the way out from it.
+	// A point on the lip, a little proud of the hull, and the way out from it.
 	const lip = (i: number, out: Vector3, toward: Vector3) => {
 		const p = outline[i % outline.length]!;
-		const at = frame.at(p.u, p.v, -2);
+		const at = frame.at(p.u, p.v, LIP_DEPTH - 2);
 		out.set(at.x, at.y, at.z);
 		const r = Math.hypot(p.u, p.v);
 		const side = frame.at(p.u / r, p.v / r, 0);
