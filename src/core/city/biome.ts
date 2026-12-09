@@ -1,9 +1,10 @@
 import { clamp, type Vec3 } from '../math';
 import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../collision/graze';
 import { box, type Box } from '../collision/proxy';
+import type { FootWorld } from '../onfoot/world';
 import type { SpawnPose } from '../sdf1';
 import { CITY, overhangs, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
-import { breakKindOf } from './breakables';
+import { breakKindOf, TRUNK } from './breakables';
 import { dressCity, deckCars, parkedCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
 import { itemSize } from './kits';
@@ -334,14 +335,21 @@ const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: nu
  * frame's face). The abandoned cars, street and deck alike (#322), are boxes
  * too, so a Guardian or Battloid walks into one rather than through it; the
  * rest of the props, awnings and signs are too small to graze.
+ *
+ * `cars: false` (breakables standing, #413) leaves the cars out: a car that
+ * breaks is run through and slows you (core/city/breakThrough), never a wall.
  */
-export function cityProxies(layout: CityLayout, extraCars: readonly Placement[] = []): Box[] {
+export function cityProxies(
+	layout: CityLayout,
+	extraCars: readonly Placement[] = [],
+	{ cars = true }: SolidOptions = {}
+): Box[] {
 	const out: Box[] = [];
 	for (const b of layout.buildings)
 		for (const p of b.parts) out.push(span(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1));
 	for (const b of layout.bridges) out.push(span(b.x0, b.x1, b.y - 1, b.y + 1.5, b.z0, b.z1));
 	out.push(...highwayBoxes(layout), ...gantryBoxes(layout), ...levelBoxes(layout));
-	out.push(...carBoxes(layout), ...placementBoxes(extraCars));
+	if (cars) out.push(...carBoxes(layout), ...placementBoxes(extraCars));
 	const { z0, z1, ceiling } = CITY;
 	for (const x of pilasters()) {
 		out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z0, z0 + PILASTER.depth));
@@ -547,9 +555,10 @@ export interface CityCollider {
 export function cityCollider(
 	layout: CityLayout,
 	tuning: GrazeTuning,
-	extraCars: readonly Placement[] = []
+	extraCars: readonly Placement[] = [],
+	solid: SolidOptions = {}
 ): CityCollider {
-	const proxies = cityProxies(layout, extraCars);
+	const proxies = cityProxies(layout, extraCars, solid);
 	const slabs = proxies.length - 6;
 	const solids = proxies.slice(0, slabs);
 	const hold = createGraze(proxies.slice(slabs), tuning);
@@ -619,7 +628,67 @@ export function contain(result: GrazeResult, radius: number): GrazeResult {
 export function createCityGraze(
 	layout: CityLayout,
 	tuning: GrazeTuning,
-	extraCars: readonly Placement[] = []
+	extraCars: readonly Placement[] = [],
+	solid: SolidOptions = {}
 ): Graze {
-	return cityCollider(layout, tuning, extraCars).graze;
+	return cityCollider(layout, tuning, extraCars, solid).graze;
+}
+
+/** What of the street is solid to a craft. */
+export interface SolidOptions {
+	/** The parked and jammed cars as boxes (false while the street breaks, #413; true with `?breakables=off`). */
+	readonly cars?: boolean;
+}
+
+/** A post's or a trunk's box for the pilot on foot, by kind: a tree's trunk is this tall at scale 1. */
+const TRUNK_HEIGHT = 3;
+
+/**
+ * The street's poles and trees as boxes, for the pilot on foot (#412): a
+ * person cannot knock over a lamp post or a tree, so each stops them, as a
+ * car does. A pole by its post's footprint, a tree by its trunk. Each box
+ * maps to its prop, so `standingPosts` can drop it once the prop is down.
+ */
+export function postsByBox(placements: readonly Placement[]): Map<Box, Placement> {
+	const out = new Map<Box, Placement>();
+	for (const p of placements) {
+		const kind = breakKindOf(p.item);
+		if (kind !== 'pole' && kind !== 'tree') continue;
+		const [w, h, d] = itemSize(p.item);
+		const r = kind === 'tree' ? TRUNK * p.scale : Math.min(w, d) * 0.5 * p.scale;
+		const tall = kind === 'tree' ? TRUNK_HEIGHT * p.scale : h * p.scale;
+		out.set(box({ x: p.x, y: p.y + tall / 2, z: p.z }, { x: r, y: tall / 2, z: r }), p);
+	}
+	return out;
+}
+
+/** `postsByBox`'s boxes alone. */
+export function postBoxes(placements: readonly Placement[]): Box[] {
+	return [...postsByBox(placements).keys()];
+}
+
+/**
+ * The foot world with a fallen prop's box gone (#412): once a lamp, sign or
+ * tree is knocked down (by the craft, a round, a missile) the pilot walks
+ * over the spot, never into a wall where it stood. `posts` are the boxes the
+ * world was built with (`postsByBox`); `isDown` asks the street's breakables.
+ */
+export function standingPosts(
+	world: FootWorld,
+	posts: ReadonlyMap<Box, Placement>,
+	isDown: (p: Placement) => boolean
+): FootWorld {
+	const out: Box[] = [];
+	return {
+		...world,
+		near(x, z, reach, y0, y1) {
+			const all = world.near(x, z, reach, y0, y1);
+			out.length = 0;
+			for (const b of all) {
+				const p = posts.get(b);
+				if (!p || !isDown(p)) out.push(b);
+			}
+			return out;
+		}
+	};
 }

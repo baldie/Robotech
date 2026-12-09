@@ -10,6 +10,7 @@
 import type { Placement } from '../../core/city/dressing';
 import { Breakables, writeBroken, type BreakCause } from '../../core/city/breakables';
 import { itemSize } from '../../core/city/kits';
+import { massOf, type Body } from '../../core/city/breakThrough';
 import { treeEvent, type CityHeard } from '../../core/audio/city';
 import type { Vec3 } from '../../core/math';
 import type { CityProps } from './props';
@@ -17,8 +18,16 @@ import type { CityProps } from './props';
 export interface BreakablesKit {
 	/** Something hit near the street: breaks the props in reach, rippling out, from `delayMs` on. */
 	hit(cause: BreakCause, at: Vec3, strength?: number, delayMs?: number): number;
+	/**
+	 * A mover's `body` going from `from` to `to` (#413): knocks over every whole
+	 * prop it runs into and returns their masses (kg), in the order it met them,
+	 * for core/city/breakThrough to slow it by.
+	 */
+	through(from: Vec3, to: Vec3, body: Body): number[];
 	/** Every frame: `dtMs` of game time (0 while paused). Moves what is moving. */
 	frame(dtMs: number, eye?: Vec3): CityHeard[];
+	/** Whether a prop is down, or set going (#412: its pilot box goes with it). */
+	isDown(p: Placement): boolean;
 	/** A new run: every prop standing again. */
 	reset(): void;
 	/** Props broken or breaking now, by kind of placement counted in the city. */
@@ -40,6 +49,12 @@ export function createBreakablesKit(
 	return {
 		hit(cause, at, strength = 1, delayMs = 0) {
 			return core.hit(cause, at, now, strength, delayMs);
+		},
+		through(from, to, body) {
+			const masses: number[] = [];
+			for (const p of core.crossed(from, to, body))
+				if (core.knock(p, from, now)) masses.push(massOf(p.item, p.scale));
+			return masses;
 		},
 		frame(dtMs, eye) {
 			now += dtMs;
@@ -63,6 +78,7 @@ export function createBreakablesKit(
 			}
 			return heard;
 		},
+		isDown: (p) => core.isBroken(p),
 		reset() {
 			const items = new Set(props.placements.filter((p) => core.isBroken(p)).map((p) => p.item));
 			core.reset();
