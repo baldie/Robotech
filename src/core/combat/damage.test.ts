@@ -3,6 +3,7 @@ import {
 	createHealth,
 	DAMAGE,
 	healthFraction,
+	hitMany,
 	hitTarget,
 	isDown,
 	isSmoking,
@@ -74,5 +75,23 @@ describe('enemy health: hidden hits-to-kill (#227, #235 verdict B)', () => {
 		const { health } = volley('leader', DAMAGE.missile, 5);
 		expect(healthFraction(health)).toBeCloseTo(0.5, 9);
 		expect(isSmoking(health)).toBe(true);
+	});
+});
+
+describe('hitMany (#221)', () => {
+	it('lands each hit in turn, with its event', () => {
+		const out = hitMany(createHealth('leader'), 12, DAMAGE.missile);
+		expect(out.health.left).toBe(0);
+		expect(out.events).toHaveLength(10);
+		expect(out.events.at(-1)).toBe('killed');
+		expect(out.events).toContain('smoking');
+	});
+
+	it('never takes it below the floor, but every hit at the floor still flashes', () => {
+		const out = hitMany(createHealth('leader'), 12, DAMAGE.missile, 1);
+		expect(out.health.left).toBe(1);
+		expect(out.events).toHaveLength(12);
+		expect(out.events).not.toContain('killed');
+		expect(out.events.slice(-2)).toEqual(['hit', 'hit']);
 	});
 });

@@ -52,3 +52,30 @@ export function hitTarget(health: Health, damage: number): { health: Health; eve
 	const event = isDown(next) ? 'killed' : isSmoking(next) && !isSmoking(health) ? 'smoking' : 'hit';
 	return { health: next, event };
 }
+
+/**
+ * `hits` hits of `damage` each, in order: the health after, and each one's
+ * event. With a `floor`, the hits never take it below that many left (the
+ * space intruder must live to lead the way in, #221): a hit at the floor
+ * still flashes ('hit') but takes nothing off.
+ */
+export function hitMany(
+	health: Health,
+	hits: number,
+	damage: number,
+	floor = 0
+): { health: Health; events: HitEvent[] } {
+	const events: HitEvent[] = [];
+	for (let i = 0; i < hits; i++) {
+		if (isDown(health)) break;
+		const take = Math.min(damage, health.left - floor);
+		if (take <= 0) {
+			events.push('hit');
+			continue;
+		}
+		const hit = hitTarget(health, take);
+		health = hit.health;
+		if (hit.event) events.push(hit.event);
+	}
+	return { health, events };
+}

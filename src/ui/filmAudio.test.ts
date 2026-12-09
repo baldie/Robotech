@@ -230,6 +230,19 @@ describe('createFilmAudio (#310)', () => {
 		expect(played()).toEqual(['big_explosion', 'big_explosion2']);
 	});
 
+	it('pops a small quick explosion for a missile burst, one for bursts close together (#221)', async () => {
+		const { film, ctx, attach, played } = setup({ ambience: null });
+		await attach();
+		film.missileBurst();
+		film.missileBurst();
+		expect(played()).toEqual(['big_explosion']);
+		ctx.currentTime = 0.2;
+		film.missileBurst();
+		expect(played()).toEqual(['big_explosion', 'big_explosion2']);
+		// Sped up: small, quick.
+		for (const source of ctx.sources) expect(source.playbackRate.value).toBeGreaterThan(1.3);
+	});
+
 	describe('the gun pod held (#220)', () => {
 		it('starts its fire at once, on the trigger, from the first round of gunfire', async () => {
 			const { film, ctx, attach, played } = setup({ ambience: null });

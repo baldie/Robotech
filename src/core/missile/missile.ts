@@ -1,0 +1,486 @@
+/**
+ * The fighter's missiles (#221): lock on, launch the swarm, watch it land.
+ *
+ * The VF-1 carries its missiles on four pivoting hardpoints under the wings
+ * (Canon.md, "The missiles"); here they are the UUM-7 pods' Bifors HMM-01
+ * micro-missiles, fired in Fighter mode only, in space and over the streets.
+ * Guardian and Battloid fight with the gun pod (#220).
+ *
+ * - **Lock.** Keep the intruder inside `lockConeDeg` of the nose and within
+ *   `lockRange` for `lockMs` and it locks; it holds while the intruder stays
+ *   inside the wider `holdConeDeg`. Out of it, the lock drains away fast.
+ * - **Launch.** A press with the pods loaded rippling out `salvo` missiles,
+ *   one every `rippleMs`, from the four hardpoints in turn. Locked, they home;
+ *   unlocked, they fly on down the line the nose had, and are wasted unless
+ *   the intruder happens to be on it. Then the pods take `reloadMs`.
+ * - **The swarm.** Each missile drops off its rail and fans out before its
+ *   motor turns it, and weaves a corkscrew of its own about its course that
+ *   tightens as it closes: the curving smoke of the show's missile
+ *   sequences (the "Itano Circus"), not one straight line.
+ * - **Landing.** A missile that passes within `fuse` of the intruder bursts
+ *   on it (a hit for the damage model, core/combat/damage DAMAGE.missile);
+ *   one that meets a building bursts there; one that runs out of motor after
+ *   `lifeMs` bursts in the air.
+ *
+ * Pooled: `createMissiles` makes every slot once and the step rewrites them
+ * in place, so a salvo allocates nothing per missile. Engine-free, on the
+ * run's fixed steps. Every number in MISSILE is a taste guess (pacing), in
+ * this one place.
+ */
+import { raycast, type Box } from '../collision/proxy';
+import type { FlightState } from '../flight/model';
+import { grounded, type ModeState } from '../guardian/mode';
+import { rotateVector, type Quat, type Vec3 } from '../math';
+
+export const MISSILE = {
+	/** Missiles a press: three from each of the four hardpoints' pods. */
+	salvo: 12,
+	/** Ms between launches in a salvo: the ripple, about half a second for twelve. */
+	rippleMs: 45,
+	/** Ms from the last launch until the pods can fire again. */
+	reloadMs: 5000,
+	/** Metres: the farthest the lock reaches. */
+	lockRange: 1400,
+	/** Degrees off the nose the intruder must be inside to start a lock... */
+	lockConeDeg: 20,
+	/** ...and a lock, once made, holds inside this. */
+	holdConeDeg: 40,
+	/** Ms on the nose for a lock. */
+	lockMs: 750,
+	/** How much faster than it builds a lock drains away out of the cone. */
+	lockDrain: 3,
+	/** Metres a second a missile leaves its rail at, out and down, over the craft's own speed. */
+	launchSpeed: 35,
+	/** Ms it falls clear and fans out before the motor lights and it turns. */
+	dropMs: 150,
+	/** How wide the swarm fans as it leaves: up to this, as a fraction of the way ahead. */
+	fan: 0.5,
+	/** Metres a second at full burn, and how fast it gets there (m/s²). */
+	topSpeed: 520,
+	accel: 900,
+	/** Degrees a second it can turn once lit. */
+	turnDeg: 220,
+	/** The corkscrew: how far off its course it steers (a fraction of the way ahead)... */
+	weave: 0.45,
+	/** ...and turns a second (each its own, between these). */
+	weaveTurns: [1.2, 2.4],
+	/** Inside this many metres of the target the corkscrew straightens out, so it lands. */
+	weaveNear: 260,
+	/** Ms of motor: past this it bursts where it is. */
+	lifeMs: 4200,
+	/** Metres: a missile this near the intruder bursts on it (its hit sphere and some). */
+	fuse: 9,
+	/** Every this many steps a missile checks the city's boxes along the way it came. */
+	checkSteps: 3,
+	/**
+	 * Under the wings, in the craft's frame (x right, y up, z forward,
+	 * metres): the four hardpoints, outboard left, outboard right, inboard
+	 * left, inboard right.
+	 */
+	hardpoints: [
+		{ x: -3.5, y: -0.9, z: -1.2 },
+		{ x: 3.5, y: -0.9, z: -1.2 },
+		{ x: -2.1, y: -0.9, z: -0.6 },
+		{ x: 2.1, y: -0.9, z: -0.6 }
+	]
+} as const;
+
+export type MissileTuning = typeof MISSILE;
+
+/** Two salvos can be in the air together at most; a third reuses the oldest. */
+export const MISSILE_SLOTS = MISSILE.salvo * 2;
+
+/** One missile's slot. Rewritten in place; `gen` turns over at each launch into it. */
+export interface Missile {
+	live: boolean;
+	/** Launches into this slot so far: the renderer starts a new trail when it changes. */
+	gen: number;
+	/** Ms since launch. */
+	age: number;
+	readonly position: Vec3;
+	/** Where it was a step back, to draw it between steps. */
+	readonly before: Vec3;
+	/** Metres a second, world. */
+	readonly velocity: Vec3;
+	/** Where it was when it last checked the city's boxes. */
+	readonly checked: Vec3;
+	/** Homing on the target (fired locked), or flying on down `course`. */
+	homing: boolean;
+	/** The unguided course: the nose's line as it fired. */
+	readonly course: Vec3;
+	/** Its corkscrew: turns a second, where it starts, and which way. */
+	weaveRate: number;
+	weavePhase: number;
+	steps: number;
+}
+
+export interface Lock {
+	/** 0 to 1: how far the lock has built. */
+	readonly progress: number;
+	readonly locked: boolean;
+}
+
+export interface MissileState {
+	readonly slots: readonly Missile[];
+	lock: Lock;
+	/** Ms until the pods may fire again: 0 when loaded. */
+	reloadMs: number;
+	/** Missiles of the salvo still to leave, and ms until the next one does. */
+	queued: number;
+	rippleMs: number;
+	/** Whether the salvo going out homes: it was locked when the press came. */
+	salvoHoming: boolean;
+	/** Counts, for the HUD, a headless check and the trails. */
+	salvos: number;
+	launched: number;
+	hits: number;
+	next: number;
+}
+
+/** What one missile did as it burst this step: where, and whether on the target. */
+export interface Burst {
+	readonly at: Vec3;
+	readonly onTarget: boolean;
+}
+
+export interface MissileStep {
+	/** Missiles that left their rails this step. */
+	readonly launched: number;
+	/** A salvo started this step (the press was taken). */
+	readonly salvo: boolean;
+	/** Missiles that burst this step; empty (and shared) when none did. */
+	readonly bursts: readonly Burst[];
+	/** How many of them burst on the target. */
+	readonly hits: number;
+}
+
+export interface MissileWorld {
+	/** What stops a missile: the city's boxes; none in space. */
+	readonly boxes: readonly Box[];
+	/** The one thing to lock and hit (the intruder's centre), or null. */
+	readonly target: Vec3 | null;
+}
+
+const vec = (): Vec3 => ({ x: 0, y: 0, z: 0 });
+
+export function createMissiles(slots = MISSILE_SLOTS): MissileState {
+	return {
+		slots: Array.from({ length: slots }, () => ({
+			live: false,
+			gen: 0,
+			age: 0,
+			position: vec(),
+			before: vec(),
+			velocity: vec(),
+			checked: vec(),
+			homing: false,
+			course: vec(),
+			weaveRate: 0,
+			weavePhase: 0,
+			steps: 0
+		})),
+		lock: { progress: 0, locked: false },
+		reloadMs: 0,
+		queued: 0,
+		rippleMs: 0,
+		salvoHoming: false,
+		salvos: 0,
+		launched: 0,
+		hits: 0,
+		next: 0
+	};
+}
+
+/** Missiles fire from the fighter only, wholly a fighter: never Guardian or Battloid, never mid-transform. */
+export function missilesReady(mode: ModeState | null): boolean {
+	return !grounded(mode);
+}
+
+/** The nose's line: craft forward in the world. */
+export const noseOf = (craft: FlightState): Vec3 => rotateVector(craft.orientation, FORWARD);
+const FORWARD: Vec3 = { x: 0, y: 0, z: 1 };
+
+/** Cosine of the angle between the nose and `target`, and the distance to it. */
+function bearing(craft: FlightState, target: Vec3): { cos: number; distance: number } {
+	const nose = noseOf(craft);
+	const dx = target.x - craft.position.x;
+	const dy = target.y - craft.position.y;
+	const dz = target.z - craft.position.z;
+	const distance = Math.hypot(dx, dy, dz);
+	if (distance < 1e-6) return { cos: 1, distance };
+	return { cos: (nose.x * dx + nose.y * dy + nose.z * dz) / distance, distance };
+}
+
+const cosDeg = (deg: number) => Math.cos((deg * Math.PI) / 180);
+
+/** The lock after one step: building on the nose, holding in the wider cone, draining out of it. */
+export function stepLock(
+	lock: Lock,
+	craft: FlightState,
+	target: Vec3 | null,
+	ready: boolean,
+	dtMs: number,
+	t: MissileTuning = MISSILE
+): Lock {
+	if (!ready || !target) return lock.progress === 0 ? lock : { progress: 0, locked: false };
+	const { cos, distance } = bearing(craft, target);
+	const holds = lock.locked && cos >= cosDeg(t.holdConeDeg) && distance <= t.lockRange * 1.15;
+	if (holds) return lock;
+	const builds = cos >= cosDeg(t.lockConeDeg) && distance <= t.lockRange;
+	const progress = builds
+		? Math.min(1, lock.progress + dtMs / t.lockMs)
+		: Math.max(0, lock.progress - (dtMs * t.lockDrain) / t.lockMs);
+	return { progress, locked: progress >= 1 };
+}
+
+const NO_BURSTS: readonly Burst[] = [];
+
+/**
+ * One fixed step: the lock, a press, the salvo rippling out, and every missile
+ * in the air flown and, where it meets something, burst. `press` is a fresh
+ * press this step (consumed by the caller), not a held button.
+ */
+export function stepMissiles(
+	state: MissileState,
+	press: boolean,
+	ready: boolean,
+	craft: FlightState,
+	world: MissileWorld,
+	dtMs: number,
+	t: MissileTuning = MISSILE
+): MissileStep {
+	state.lock = stepLock(state.lock, craft, world.target, ready, dtMs, t);
+	let salvo = false;
+	if (press && ready && state.reloadMs <= 0 && state.queued === 0) {
+		salvo = true;
+		state.salvos++;
+		state.queued = t.salvo;
+		state.rippleMs = 0;
+		state.salvoHoming = state.lock.locked && world.target !== null;
+	}
+	// Leaving the fighter mid-ripple, the rest stay on their rails.
+	if (!ready) state.queued = 0;
+	let launched = 0;
+	if (state.queued > 0) {
+		state.rippleMs -= dtMs;
+		while (state.queued > 0 && state.rippleMs <= 1e-6) {
+			launch(state, craft, t.salvo - state.queued, t);
+			state.queued--;
+			state.rippleMs += t.rippleMs;
+			launched++;
+		}
+		// The last one away, the pods reload.
+		if (state.queued === 0) state.reloadMs = t.reloadMs;
+	} else if (state.reloadMs > 0) state.reloadMs = Math.max(0, state.reloadMs - dtMs);
+	let bursts: Burst[] | null = null;
+	let hits = 0;
+	for (const m of state.slots) {
+		if (!m.live) continue;
+		const burst = fly(m, world, dtMs, t);
+		if (!burst) continue;
+		m.live = false;
+		(bursts ??= []).push(burst);
+		if (burst.onTarget) hits++;
+	}
+	state.hits += hits;
+	return { launched, salvo, bursts: bursts ?? NO_BURSTS, hits };
+}
+
+/** The `index`th missile of the salvo leaves its hardpoint. */
+function launch(state: MissileState, craft: FlightState, index: number, t: MissileTuning): void {
+	const m = state.slots[state.next]!;
+	state.next = (state.next + 1) % state.slots.length;
+	state.launched++;
+	seed = Math.imul(state.launched, 0x9e3779b1) >>> 0;
+	const point = t.hardpoints[index % t.hardpoints.length]!;
+	const side = Math.sign(point.x);
+	const q = craft.orientation;
+	rotateInto(spot, q, point.x, point.y, point.z);
+	m.position.x = craft.position.x + spot.x;
+	m.position.y = craft.position.y + spot.y;
+	m.position.z = craft.position.z + spot.z;
+	copyInto(m.before, m.position);
+	copyInto(m.checked, m.position);
+	rotateInto(m.course, q, 0, 0, 1);
+	// Off the rail: out to its own side and down, fanning; the craft's own way on.
+	rotateInto(spot, q, side * t.fan * (0.25 + 0.75 * rnd()), t.fan * (rnd() - 0.65), 1);
+	const n = Math.hypot(spot.x, spot.y, spot.z);
+	const speed = Math.max(0, craft.speed) + t.launchSpeed;
+	m.velocity.x = (spot.x / n) * speed;
+	m.velocity.y = (spot.y / n) * speed;
+	m.velocity.z = (spot.z / n) * speed;
+	m.live = true;
+	m.gen++;
+	m.age = 0;
+	m.steps = 0;
+	m.homing = state.salvoHoming;
+	const [lo, hi] = t.weaveTurns;
+	m.weaveRate = (lo + (hi - lo) * rnd()) * (rnd() < 0.5 ? -1 : 1);
+	m.weavePhase = rnd() * Math.PI * 2;
+}
+
+/** Mulberry32 (core/breach/random) on one module seed: no closure per missile. */
+let seed = 0;
+function rnd(): number {
+	seed = (seed + 0x6d2b79f5) >>> 0;
+	let r = seed;
+	r = Math.imul(r ^ (r >>> 15), r | 1);
+	r ^= r + Math.imul(r ^ (r >>> 7), r | 61);
+	return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+}
+
+/** core/math rotateVector, into `out`. */
+function rotateInto(out: Vec3, q: Quat, x: number, y: number, z: number): void {
+	const tx = 2 * (q.y * z - q.z * y);
+	const ty = 2 * (q.z * x - q.x * z);
+	const tz = 2 * (q.x * y - q.y * x);
+	out.x = x + q.w * tx + q.y * tz - q.z * ty;
+	out.y = y + q.w * ty + q.z * tx - q.x * tz;
+	out.z = z + q.w * tz + q.x * ty - q.y * tx;
+}
+
+function copyInto(into: Vec3, from: Vec3) {
+	into.x = from.x;
+	into.y = from.y;
+	into.z = from.z;
+}
+
+// Scratch, reused every step.
+const spot = vec();
+const want = vec();
+const across = vec();
+const over = vec();
+
+/** One step of one missile's flight; the burst, if it met something. */
+function fly(m: Missile, world: MissileWorld, dtMs: number, t: MissileTuning): Burst | null {
+	const dt = dtMs / 1000;
+	m.age += dtMs;
+	m.steps++;
+	copyInto(m.before, m.position);
+	const target = world.target;
+	let speed = Math.hypot(m.velocity.x, m.velocity.y, m.velocity.z);
+	if (m.age > t.dropMs) {
+		speed = Math.min(t.topSpeed, speed + t.accel * dt);
+		// Where it wants to go: the target, or on down its course.
+		let near = 1;
+		if (m.homing && target) {
+			want.x = target.x - m.position.x;
+			want.y = target.y - m.position.y;
+			want.z = target.z - m.position.z;
+			const d = Math.hypot(want.x, want.y, want.z);
+			near = Math.min(1, d / t.weaveNear);
+			unit(want);
+		} else copyInto(want, m.course);
+		// The corkscrew about that line, straightening as it closes.
+		if (!basis(want)) near = 0;
+		const angle = m.weavePhase + 2 * Math.PI * m.weaveRate * (m.age / 1000);
+		const swing = t.weave * near;
+		want.x += (Math.cos(angle) * across.x + Math.sin(angle) * over.x) * swing;
+		want.y += (Math.cos(angle) * across.y + Math.sin(angle) * over.y) * swing;
+		want.z += (Math.cos(angle) * across.z + Math.sin(angle) * over.z) * swing;
+		unit(want);
+		turnToward(m.velocity, want, ((t.turnDeg * Math.PI) / 180) * dt, speed);
+	}
+	m.position.x += m.velocity.x * dt;
+	m.position.y += m.velocity.y * dt;
+	m.position.z += m.velocity.z * dt;
+	// On the target: the closest it came this step, within the fuse.
+	if (target && closest(m.before, m.position, target) <= t.fuse) {
+		return { at: { x: target.x, y: target.y, z: target.z }, onTarget: true };
+	}
+	if (world.boxes.length && (m.steps % t.checkSteps === 0 || m.age >= t.lifeMs)) {
+		want.x = m.position.x - m.checked.x;
+		want.y = m.position.y - m.checked.y;
+		want.z = m.position.z - m.checked.z;
+		const reach = Math.hypot(want.x, want.y, want.z);
+		if (reach > 1e-6) {
+			unit(want);
+			const hit = raycast(world.boxes, m.checked, want, reach);
+			if (hit !== null) {
+				return {
+					at: {
+						x: m.checked.x + want.x * hit,
+						y: m.checked.y + want.y * hit,
+						z: m.checked.z + want.z * hit
+					},
+					onTarget: false
+				};
+			}
+		}
+		copyInto(m.checked, m.position);
+	}
+	if (m.age >= t.lifeMs) return { at: { ...m.position }, onTarget: false };
+	return null;
+}
+
+function unit(v: Vec3): boolean {
+	const n = Math.hypot(v.x, v.y, v.z);
+	if (n < 1e-9) return false;
+	v.x /= n;
+	v.y /= n;
+	v.z /= n;
+	return true;
+}
+
+/** Sets `across` and `over` square to the unit `d` and each other; false if `d` is nothing. */
+function basis(d: Vec3): boolean {
+	if (Math.hypot(d.x, d.y, d.z) < 1e-9) return false;
+	// Across d and world up, unless d is near vertical.
+	const upX = Math.abs(d.y) < 0.9 ? 0 : 1;
+	const upY = Math.abs(d.y) < 0.9 ? 1 : 0;
+	across.x = -d.z * upY;
+	across.y = d.z * upX;
+	across.z = d.x * upY - d.y * upX;
+	unit(across);
+	over.x = d.y * across.z - d.z * across.y;
+	over.y = d.z * across.x - d.x * across.z;
+	over.z = d.x * across.y - d.y * across.x;
+	return true;
+}
+
+/** Turns `velocity` toward the unit `to` by at most `maxAngle` radians, at `speed`. */
+function turnToward(velocity: Vec3, to: Vec3, maxAngle: number, speed: number): void {
+	const n = Math.hypot(velocity.x, velocity.y, velocity.z);
+	let fx = n > 1e-9 ? velocity.x / n : to.x;
+	let fy = n > 1e-9 ? velocity.y / n : to.y;
+	let fz = n > 1e-9 ? velocity.z / n : to.z;
+	const cos = Math.max(-1, Math.min(1, fx * to.x + fy * to.y + fz * to.z));
+	const angle = Math.acos(cos);
+	if (angle <= maxAngle) {
+		fx = to.x;
+		fy = to.y;
+		fz = to.z;
+	} else {
+		// Slerp from f toward `to` by maxAngle.
+		const sin = Math.sin(angle);
+		const a = Math.sin(angle - maxAngle) / sin;
+		const b = Math.sin(maxAngle) / sin;
+		fx = fx * a + to.x * b;
+		fy = fy * a + to.y * b;
+		fz = fz * a + to.z * b;
+	}
+	const k = Math.hypot(fx, fy, fz) || 1;
+	velocity.x = (fx / k) * speed;
+	velocity.y = (fy / k) * speed;
+	velocity.z = (fz / k) * speed;
+}
+
+/** The closest the segment a→b comes to `p`, metres. */
+function closest(a: Vec3, b: Vec3, p: Vec3): number {
+	const abx = b.x - a.x,
+		aby = b.y - a.y,
+		abz = b.z - a.z;
+	const len2 = abx * abx + aby * aby + abz * abz;
+	let k = len2 > 1e-12 ? ((p.x - a.x) * abx + (p.y - a.y) * aby + (p.z - a.z) * abz) / len2 : 0;
+	k = Math.max(0, Math.min(1, k));
+	return Math.hypot(a.x + abx * k - p.x, a.y + aby * k - p.y, a.z + abz * k - p.z);
+}
+
+/** Clears the sky and reloads: a restart. */
+export function resetMissiles(state: MissileState): void {
+	for (const m of state.slots) m.live = false;
+	state.lock = { progress: 0, locked: false };
+	state.reloadMs = 0;
+	state.queued = 0;
+	state.rippleMs = 0;
+}

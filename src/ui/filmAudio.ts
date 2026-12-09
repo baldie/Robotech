@@ -18,6 +18,7 @@ import footstepOgg from '../../assets/audio/sfx/mech_footstep.ogg?url';
 import footstepAac from '../../assets/audio/sfx/mech_footstep.m4a?url';
 import alarmOgg from '../../assets/audio/sfx/sdf1_alarm.ogg?url';
 import alarmAac from '../../assets/audio/sfx/sdf1_alarm.m4a?url';
+import { BURST_GAP_MS, BURST_RATES } from '../core/audio/missile';
 import {
 	BATTLE_IDLE,
 	BURNER_IDLE,
@@ -100,6 +101,8 @@ export interface FilmControls {
 	footfall(strength: number, landing: boolean): void;
 	/** The seam for a hit that destroys (core/combat/damage 'killed'): not wired until there is one to hear. */
 	kill(): void;
+	/** A missile bursts (#221): a small quick explosion, at most one each BURST_GAP_MS. */
+	missileBurst(): void;
 	/**
 	 * The gun pod (#220), every frame: whether the trigger is held and the gun
 	 * firing. Held, the fire sustains, take after take (core/audio/film
@@ -166,6 +169,9 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	let pendingAlarm: number | null = null;
 	/** The gun's takes sounding or scheduled, and when (context time) the next must start. */
 	const gunVoices = new Set<Voice>();
+	/** When the last missile burst sounded (context time), and which rate it took. */
+	let lastBurst = -Infinity;
+	let burstTurn = 0;
 	let gunNext: number | null = null;
 	let gunTurn = 0;
 	/** The footstep is wanted: Guardian is in the run, from boot or since the arrival. */
@@ -372,6 +378,15 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		},
 		kill() {
 			playUse('kill');
+		},
+		missileBurst() {
+			if (!ctx) return;
+			const t = ctx.currentTime;
+			if (t - lastBurst < BURST_GAP_MS / 1000) return;
+			lastBurst = t;
+			const [lo, hi] = BURST_RATES;
+			burstTurn = (burstTurn + 7) % 10;
+			playUse('missileBurst', { rate: lo + ((hi - lo) * burstTurn) / 9 });
 		},
 		gun(firing) {
 			if (!firing) {
