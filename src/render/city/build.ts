@@ -52,11 +52,6 @@ export interface BuildOptions {
 	readonly lowPower: boolean;
 	/** The buildings' colours, '#rrggbb', indexed like core's PALETTE. */
 	readonly palette?: readonly string[];
-	/**
-	 * The #419 trim: a cornice capping every box part's top (Options >
-	 * Experimental > Building facades). Default on.
-	 */
-	readonly trim?: boolean;
 }
 
 export const TILES_X = 4;
@@ -127,7 +122,6 @@ export const AWNING_COLOURS: readonly RGB[] = [
 ].map(rgb);
 
 let palette: RGB[] = PALETTE.map(rgb);
-let trim = true;
 const face = (color: RGB, pattern: Pattern, extra: Partial<FaceStyle> = {}): FaceStyle => ({
 	color,
 	pattern,
@@ -148,10 +142,9 @@ function tileOf(x: number, z: number): number {
 
 export function buildCity(
 	layout: CityLayout,
-	{ lowPower, palette: colours = PALETTE, trim: trimmed = true }: BuildOptions
+	{ lowPower, palette: colours = PALETTE }: BuildOptions
 ): CityGeometry {
 	palette = colours.map(rgb);
-	trim = trimmed;
 	const tiles = Array.from({ length: TILES_X * TILES_Z }, () => new Geo());
 	const tile = (x: number, z: number) => tiles[tileOf(x, z)]!;
 	const hold = new Geo();
@@ -423,7 +416,8 @@ function roofAround(g: Geo, p: Rect, y: number, hole: Rect, style: FaceStyle) {
  */
 export const CORNICE = { out: 0.55, depth: 0.95, min: 6 } as const;
 
-const capped = (p: Part) => trim && p.shape === 'box' && p.y1 - p.y0 >= CORNICE.min;
+/** Whether a part wears a cornice: every box part of `CORNICE.min` or more. Exported for a test. */
+export const capped = (p: Part) => p.shape === 'box' && p.y1 - p.y0 >= CORNICE.min;
 
 function cornice(g: Geo, p: Part, seed: number, roof: FaceStyle, hole: Rect | null = null) {
 	const cap = face(scaleRGB(palette[p.color]!, 0.84), P.plain, { seed });

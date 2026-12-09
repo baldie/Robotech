@@ -21,9 +21,9 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 
 | Category | Verdicts | Overrode the recommendation | Open guesses |
 |---|---|---|---|
-| materials | 6 | 4 | 0 |
+| materials | 7 | 4 | 0 |
 | silhouettes | 5 | 0 | 0 |
-| ui | 5 | 3 | 0 |
+| ui | 6 | 3 | 0 |
 | colour-lighting | 10 | 0 | 0 |
 | audio | 2 | 1 | 0 |
 | pacing | 6 | 0 | 0 |
@@ -43,6 +43,8 @@ still get cards.
 
 ## materials
 
+- **[#432](https://github.com/baldie/Robotech/issues/432) Macross City facades: A, Framed and capped.** Matched the recommendation (the shipped guess, #419). No note. Standard since; the Building facades toggle and the "as before" city (`?facades=classic`) are gone.
+  *Rule (agent inference):* the city's buildings read as the show's cels through their facade detail: every pane in a thick surround a shade under its wall and inked at its edge, glass tinted to its building's hue, solid walls cut into big inked panels, shopfronts in warm wooden frames. Not dark slots in flat colour, not one navy glass everywhere.
 - **[#366](https://github.com/baldie/Robotech/issues/366) Car colours: B, Varied colours.** Matched the recommendation. No note. Standard since (David, 2026-12-09, PR "Apply David's verdicts"); the toggle is gone.
   *Rule (agent inference):* a street's parked cars come in a mix of paints, seeded so a city looks the same each visit, not each pack's one colour. Tint under the pack's texture; flatten the speckle on white and silver bodies only if it bothers him in play.
 - **[#368](https://github.com/baldie/Robotech/issues/368) Hold walls: B, Plated walls.** Matched the recommendation. No note. Standard since (David, 2026-12-09); the toggle is gone.
@@ -54,6 +56,9 @@ still get cards.
   *Rule (agent inference):* broken glass is dark, jagged holes in the window, not bright shards or crack decals.
 - **[#387](https://github.com/baldie/Robotech/issues/387) City breakables: B, Dented, not pancaked.** Recommendation was A (pancaked and flat-down), the shipped guess. Override. No note. The City breakables toggle stays.
   *Rule (agent inference):* breakage stays gentle, model-village; dented over pancaked. Cars keep about half their height and sit a little askew; poles, signs, signals, bins, vending machines, trees and lamps come down only to about 45 degrees and lean, never lie flat. `BREAKABLES` in `src/core/city/breakables.ts`.
+
+- **[#443](https://github.com/baldie/Robotech/issues/443) The run's supplies' look: guess, not yet seen by David.** No card (the issue asks for none; behind Options > Experimental > Run meters). Plain UN Spacy hardware made in code in the city's light bands, inked on outline edges only (a dark olive ink, never a quad's diagonal), hazed: olive drab (`#626b3f`, dark `#474d2e`) and grey (`#9a9f9b`) against the pastels, each kind told by shape and one stencil colour. Fuel: a 3.2 m tank on two skids, red (`#b8452f`) bands near both ends, a grey filler on top. Missiles: a 2.8 m ammo crate on runners, ordnance-yellow (`#e2b42d`) bands at both ends. Shield: a squat grey case, a UN blue (`#3f6fae`) band round its middle and a white panel on its lid. Lying still in the parking lane, no glow, beacon or bob. `SUPPLY_LOOK` in `src/render/city/supplyView.ts`.
+  *Rule (agent inference):* military pickups read as hardware, not power-ups (David: "military hardware, not culture"); shape and a stencil colour tell them apart, not a glow.
 
 - **[#258](https://github.com/baldie/Robotech/issues/258) Lite hero's roughness merge: guess, not yet seen by David.** In `guardian-lite` and `battloid-lite` (loaded on low-power devices only; the force-lite switch went on 2026-12-09, Decisions/0016), flat-colour materials whose roughness differs by at most 0.15 are merged, so 0.43 and 0.6 draw as the 0.5 most parts use. That saves 7 draws on guardian-lite (90 → 83). In side-by-side renders the mean pixel difference is under 0.1/255. No card: the change is only on the lite forms, and setting `vertexColours.roughness` to 0 in `tools/assets/config.ts` undoes it.
   *Rule (agent inference):* on a low-power form, small material differences nobody can see at chase distance may be merged for draws; never on the full model.
@@ -76,7 +81,7 @@ still get cards.
 
 ## silhouettes
 
-- *Guess, not yet seen by David* ([#419](https://github.com/baldie/Robotech/issues/419), Macross City's buildings against the reference stills). No card for this part (silhouettes). Every box part 6 m tall or more takes a cornice: a slab 0.95 m deep standing 0.55 m proud of the wall all round its top, a shade under the wall's colour (0.84), the roof carried out over it; the stills' heavy capping line. Round, chamfered and wedge parts go without. 8 triangles a part, about 5k a city. Goes with the facades card (materials) and its Options switch, Building facades. `cornice` in `src/render/city/build.ts`.
+- *Guess, not yet seen by David* ([#419](https://github.com/baldie/Robotech/issues/419), Macross City's buildings against the reference stills). No card for this part (silhouettes). Every box part 6 m tall or more takes a cornice: a slab 0.95 m deep standing 0.55 m proud of the wall all round its top, a shade under the wall's colour (0.84), the roof carried out over it; the stills' heavy capping line. Round, chamfered and wedge parts go without. 8 triangles a part, about 5k a city. Went with the facades card, which David answered A on [#432](https://github.com/baldie/Robotech/issues/432): standard since, no switch. The cornice itself was never asked on its own. `cornice` in `src/render/city/build.ts`.
   *Rule (agent inference):* a block reads as one of the show's when its top edge is a thick inked line, not a bare box corner.
 
 - **[#337](https://github.com/baldie/Robotech/issues/337) Macross City's rooftops: guess, not yet seen by David.** No card (silhouettes, dressing). Each roof takes one of five recipes (rows of air-conditioning units in three sizes, ducting and plant, water tanks some up on legs, aerials and dishes, heavy chillers) or is nearly bare, kept different from the last two roofs laid down; stair and lift housings with a dark door on about 40% of plant roofs, edge railings on about one flat roof in five. Roof surfaces take one of nine pastel finishes (the old beige, slate, sage, rose, pale blue, cream, sea-green, lilac, stone) in tile seams, boards or plain. Red warning lights, one on a mast and two on the corners, on towers 100 m and over, blinking every 3.2 s: slow, fading in and out, never fully dark, unhazed so they show through the distance. `src/core/city/roofs.ts`, `src/render/city/beacons.ts`.
@@ -100,6 +105,8 @@ still get cards.
 
 ## ui
 
+- **[#434](https://github.com/baldie/Robotech/issues/434) The on-foot protoculture radar's look: A, Pulse.** Matched the recommendation (the shipped guess, #415). No note. Standard since; the Radar look toggle and the sweep and panel looks are gone.
+  *Rule (agent inference):* HUD instruments stay quiet: one thin ring going out beats a constantly moving sweep, and a round phosphor scope beats another cut-corner panel. Prefer motion that also tells you something (nearer pickups blip first).
 - **[#378](https://github.com/baldie/Robotech/issues/378) AI behaviour editor's look: A, Keep it as it is.** No note. The AI behaviour editor toggle stays: it is a tool, and the card was only about its look.
   *Rule (agent inference):* a developer tool earns no UI polish pass unprompted; keep its look until it becomes a player-facing screen.
 
@@ -206,6 +213,8 @@ still get cards.
 - **[#251](https://github.com/baldie/Robotech/issues/251) Guardian movement: A, Stomping walker, as shipped.** Matched the recommendation. No note. David played it at the city's gravity of 9.81 m/s^2, so that stands.
   *Rule (agent inference):* a heavy, footfall-driven walk over a floaty one; once a feature is played and liked, drop its Options switch and make it the default.
 - *Guess, kept by David* ([#226](https://github.com/baldie/Robotech/issues/226), Follow the intruder in, standard since (David, 2026-12-09, [Decisions/0016](Decisions/0016-experimental-toggles-decided.md))). On the arrival the intruder rides the same route 130 m ahead of the player, so it breaks through the ceiling first; then it glides steadily down the boulevard's line (about 10°, so it stays in the chase view of a player flying level), into the canyon at 48 m (above the gantries and the highway, below the towers) for the last blocks, to the window wall, where it waits. It runs at 210 m/s inside 180 m of the player, slowing to a stop at 650 m, so a follower trails it by about 300 m. David chose C on [#316](https://github.com/baldie/Robotech/issues/316): no call. The ping and the ring are gone; the marker, the wake and its own sound carry the lead. `LEAD` in `src/core/guide/lead.ts`, `LEAD_ROUTE` in `src/core/guide/route.ts`.
+- **[#443](https://github.com/baldie/Robotech/issues/443) The run's supplies' numbers: guess, not yet seen by David.** No card (pacing), behind Options > Experimental > Run meters, in Macross City only. 9 fuel tanks, 7 missile crates and 6 shield packs a run, at the roadside in the parking lane (2.5 m off the kerb, never in a junction, clear of cars and posts), none within 110 m of another, the kinds taking turns so each spreads over the whole city; new spots every run (a retry too), the city the same. A fuel tank puts back 5 ticks (half the base bar), a crate 2 salvos, a shield pack the whole shield; never past the bar's max. One whose bar is full is left lying, so a top-up keeps until you need it. Picked up on foot within 2 m, or by Guardian or Battloid within 7 m (and no more than 14 m above it): never by the fighter, so refuelling is a landing. The pickup plays the protoculture chime. No shield packs with `?shield=off`. `SUPPLIES` in `src/core/meters/supplies.ts`; placement in `src/core/city/supplies.ts` through #439's `spread`.
+
 - **[#192](https://github.com/baldie/Robotech/issues/192) Tactical intruder: guess, not yet seen by David.** Off by default (`?enemy=utility` until the Options toggle lands). It presses a player who is not aiming at it (crosses ahead of the nose), swings back for one who has dropped back, slips sideways out of the sights of one who is, breaks off and runs when the player is on top of it, and hugs the hull when outgunned with the hull at hand. It presses a weak player whatever their aim: from 40% shield (where the shield starts to flicker), all-out at 15%, inside 900 m and hardest inside 300 m. It holds a move at least 1.4 s and changes only for one scoring 0.15 better; it decides 10 times a second. The numbers are `src/core/ai/behaviour.ts`, `src/core/ai/brain.ts` and `defaultIntruderAi` in `src/core/mission/tactics.ts`.
   *Rule (agent inference):* an enemy should read as having a plan, and commit to it; a duel, not a slot machine.
 - **[#235](https://github.com/baldie/Robotech/issues/235) Damage model: B, Hidden hits-to-kill, regenerating shield, no death yet.** Matched the recommendation. No note.

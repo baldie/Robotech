@@ -17,7 +17,6 @@ import {
 	pickBreakables,
 	pickCitySeed,
 	pickCityShadows,
-	pickFacades,
 	pickFoot,
 	pickGlass,
 	pickInteriors,
@@ -40,17 +39,26 @@ import type { InteriorDebug } from './interiorDebug';
 import type { KitViewer } from './kitViewer';
 import { pickKitViewer } from '../../core/city/kitViewer';
 import type { KitId } from '../../core/city/kits';
-import { CITY_LOOK } from './looks';
+import { CITY_LOOK, type CityLook } from './looks';
 import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
 import { INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
-import { createRadar, type Radar, type Sweep } from '../../core/onfoot/radar';
+import { createRadar, type Radar } from '../../core/onfoot/radar';
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, type FootStage } from './footStage';
 import { preloadPilot } from './pilotView';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
+import {
+	clearOf,
+	lineUp,
+	placeSupplies,
+	wantsLineUp,
+	type Blocked
+} from '../../core/city/supplies';
+import type { Supply } from '../../core/meters/supplies';
+import { createSupplyView, type SupplyView } from './supplyView';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 
 export interface CityBiome {
@@ -88,8 +96,8 @@ export interface CityBiome {
 		readonly world: FootWorld;
 		/** Protoculture pickups (#361): null unless Options > Experimental > Protoculture is on. */
 		readonly protoculture: Protoculture | null;
-		/** The protoculture radar (#415), with Protoculture on: a scope that pings the way `sweep` says. */
-		radar(sweep: Sweep): Radar | null;
+		/** The protoculture radar (#415), with Protoculture on: a scope that pings a ring going out. */
+		radar(): Radar | null;
 		stage(tuning: PilotTuning): FootStage;
 	} | null;
 	/**
@@ -104,6 +112,15 @@ export interface CityBiome {
 	 * the debug kill switch `?breakables=off`: nothing is created and the props are drawn as ever.
 	 */
 	readonly breakables: BreakablesKit | null;
+	/**
+	 * The run's supplies (#443, with Options > Experimental > Run meters):
+	 * where a run's lie for `seed`, clear of the street's cars and posts, and
+	 * what draws them, made the first time it is asked for.
+	 */
+	readonly supplies: {
+		place(seed: number): readonly Supply[];
+		view(): SupplyView;
+	};
 }
 
 /**
@@ -135,8 +152,8 @@ export function loadCityBiome(
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
 	const layout = macrossCity(seed);
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
-	// Building facades (#419): the reference pass ships, `classic` is the city before it.
-	const look = pickFacades(search) === 'classic' ? { ...CITY_LOOK, trim: 0 } : CITY_LOOK;
+	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
+	const look = CITY_LOOK;
 	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
 	// City breakables (#224): whether the street's props break. They are instances
 	// either way (#412): the shell never bakes a street object a kit draws.
@@ -208,7 +225,26 @@ export function loadCityBiome(
 			? footKit(scene, layout, footProxies, view, search, standing, lowPower)
 			: null,
 		glass,
-		breakables
+		breakables,
+		supplies: suppliesKit(scene, layout, footProxies, look, search)
+	};
+}
+
+/** The supplies' placement and view (#443): nothing is built until a run asks. */
+function suppliesKit(
+	scene: Scene,
+	layout: CityLayout,
+	proxies: readonly Box[],
+	look: CityLook,
+	search: string
+): CityBiome['supplies'] {
+	let blocked: Blocked | null = null;
+	let view: SupplyView | null = null;
+	// `?supplies=lineup` (capture only): one of each ahead of the spawn.
+	const lined = wantsLineUp(search) ? lineUp(layout, citySpawn(layout, search)) : null;
+	return {
+		place: (seed) => lined ?? placeSupplies(layout, (blocked ??= clearOf(proxies)), seed),
+		view: () => (view ??= createSupplyView(scene, look))
 	};
 }
 
@@ -239,10 +275,8 @@ function footKit(
 	return {
 		world,
 		protoculture,
-		radar: (sweep) =>
-			protoculture
-				? createRadar(protoculture, world, (id) => pickupGuess(layout, id), { sweep })
-				: null,
+		radar: () =>
+			protoculture ? createRadar(protoculture, world, (id) => pickupGuess(layout, id)) : null,
 		stage: (tuning) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),

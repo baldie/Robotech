@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cityLayout, overhangs } from '../../core/city/layout';
 import { levelsOf, macrossCity } from '../../core/city/levels';
-import { buildCity, TILES_X, TILES_Z, triangleCounts } from './build';
+import { buildCity, capped, TILES_X, TILES_Z, triangleCounts } from './build';
 
 const layout = cityLayout(5);
 const full = buildCity(layout, { lowPower: false });
@@ -137,12 +137,10 @@ describe('undersides (#401)', () => {
 });
 
 describe('cornices (#419)', () => {
-	it('caps every box part of 6 m or more with 8 triangles, and none with the trim off', () => {
-		const plain = buildCity(layout, { lowPower: false, trim: false });
-		const boxes = layout.buildings
-			.flatMap((b) => b.parts)
-			.filter((p) => p.shape === 'box' && p.y1 - p.y0 >= 6).length;
-		expect(boxes).toBeGreaterThan(100);
-		expect(total(full) - total(plain)).toBe(8 * boxes);
+	it('caps every box part of 6 m or more, and nothing else', () => {
+		const parts = layout.buildings.flatMap((b) => b.parts);
+		const boxes = parts.filter((p) => p.shape === 'box' && p.y1 - p.y0 >= 6);
+		expect(boxes.length).toBeGreaterThan(100);
+		expect(parts.filter(capped)).toEqual(boxes);
 	});
 });

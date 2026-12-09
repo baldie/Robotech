@@ -175,6 +175,28 @@ export function strikeShield(
 }
 
 /**
+ * A shield pack (#443): `hits` full hits' worth back at `atMs`, never past
+ * full. Not a hit: no flare, no wait. A refill already under way carries on
+ * from the new level.
+ */
+export function restoreShield(
+	shield: ShieldState,
+	hits: number,
+	atMs: number,
+	tuning: ShieldTuning
+): ShieldState {
+	const now = spentAt(shield, atMs, tuning);
+	if (now <= 0 || !(hits > 0)) return shield;
+	// Under way, the refill's clock restarts here, from the level the pack leaves.
+	const refilling = atMs - shield.hitAt - tuning.regenDelayMs > 0;
+	return {
+		...shield,
+		spent: Math.max(0, now - hits),
+		hitAt: refilling ? atMs - tuning.regenDelayMs : shield.hitAt
+	};
+}
+
+/**
  * How hard a hit lands, 0-1, from the speed into the hull (Contact.impactSpeed).
  * A glancing touch still registers, just softer; full burner head-on is 1.
  */
