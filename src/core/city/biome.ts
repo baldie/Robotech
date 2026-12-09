@@ -19,7 +19,8 @@ import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
  * highway's road at Guardian height toward the cars left on it, `roofline` a fighter's
  * height over the roofs by the boulevard (#337), `bridge`
  * high down a cut toward its road bridge, at a fighter's height over the
- * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs.
+ * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
+ * and `wallnear` facing the hold walls (#359).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
@@ -113,6 +114,17 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	if (at === 'roofline') {
 		// Capture pose (#337): a fighter's height over the roofs either side of the boulevard, close enough to read them.
 		return { position: { x: CITY.x0 + 120, y: 110, z: boulevard.at }, orientation };
+	}
+	if (at === 'wall') {
+		// Capture pose (#359): a fighter's height over the roofs mid-city, the long -z wall 700 m off.
+		return { position: { x: -300, y: 150, z: 0 }, orientation: { x: 0, y: 1, z: 0, w: 0 } };
+	}
+	if (at === 'wallnear') {
+		// Capture pose (#359): down in the boulevard's end, the -x wall 90 m ahead.
+		return {
+			position: { x: CITY.x0 + 90, y: 18, z: boulevard.at },
+			orientation: { x: 0, y: -half, z: 0, w: half }
+		};
 	}
 	if (at === 'window') {
 		// Down the boulevard, the window wall filling the end of it.

@@ -17,6 +17,107 @@ import { ASPHALT_BROAD, ASPHALT_FINE, ASPHALT_WEAR } from './asphalt';
 /** GLSL float literal. */
 const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
 
+/**
+ * The plated hold wall (#359): our own panel language, drawn from the wall's
+ * metres with no texture. Tall raised frames with chamfered corners and
+ * bevels, recessed seams, bolt rows, and per panel one of four fields (plain,
+ * ribbed spine, vent slots, a small hatch); panel sizes and the field picked
+ * both vary by seed, so nothing repeats at fighter height. Every detail fades
+ * to flat once it nears a pixel, the way pulse() does, and the inked lines keep
+ * the city's pixel width, fading with its ink distance. It tilts the normal on
+ * its bevels so the city's own three bands do the shading.
+ */
+const PLATED_WALL = /* glsl */ `
+		// Position along the wall and up it, from the eye-relative varying: a 2 km quad's
+		// world position, interpolated, wobbles by more than a bolt. A pixel's size is
+		// worked out from the distance and the view, not from derivatives, for the same reason.
+		bool alongX = abs(n.x) > 0.5;
+		vec3 at = vRel + eye;
+		float s = alongX ? at.z : at.x;
+		float wallUp = at.y;
+		float away = max(length(vRel), 1.0);
+		vec3 seen = vRel / away;
+		// Along the run, the way u grows: the stored normal (outward) crossed with up.
+		vec3 sAxis = normalize(cross(n, vec3(0.0, 1.0, 0.0)));
+		vec2 mpp = pixel * away / sqrt(max(vec2(1.0 - dot(seen, sAxis) * dot(seen, sAxis), 1.0 - seen.y * seen.y), 0.02));
+		float px = max(mpp.x, mpp.y);
+		float wallSeed = vExtra.y * 53.0 + (alongX ? 7.0 : 0.0);
+		// Columns: a 48 m run cut at 16, 24 or 32 m. Rows: a 96 m run cut at 32, 48 or 64 m.
+		float sup = floor(s / 48.0);
+		float split = 16.0 + 8.0 * floor(hash(vec2(sup, wallSeed)) * 2.999);
+		float sl = s - sup * 48.0;
+		float colUp = step(split, sl);
+		vec2 cx = mix(vec2(0.0, split), vec2(split, 48.0), colUp);
+		float rup = floor(wallUp / 96.0);
+		float rsplit = 32.0 + 16.0 * floor(hash(vec2(rup + 31.0, wallSeed)) * 2.999);
+		float rl = wallUp - rup * 96.0;
+		float rowUp = step(rsplit, rl);
+		vec2 cy = mix(vec2(0.0, rsplit), vec2(rsplit, 96.0), rowUp);
+		vec2 hf = vec2(cx.y - cx.x, cy.y - cy.x) * 0.5;
+		vec2 p = vec2(sl - (cx.x + cx.y) * 0.5, rl - (cy.x + cy.y) * 0.5);
+		vec2 cell = vec2(sup * 2.0 + colUp, rup * 2.0 + rowUp);
+		float ch = hash(cell + wallSeed);
+		float ch2 = hash(cell * 1.7 + wallSeed + 11.0);
+		// d: 0 on the frame's outer edge, negative inside, with chamfered corners.
+		vec2 a = abs(p) - (hf - 0.5);
+		float d = max(max(a.x, a.y), (abs(p.x) + abs(p.y) - (hf.x + hf.y - 1.0 - 3.0)) * 0.7071);
+		// d's gradient is an axis, or the chamfer's diagonal: its pixel width follows.
+		bool slant = (abs(p.x) + abs(p.y) - (hf.x + hf.y - 4.0)) * 0.7071 > max(a.x, a.y);
+		float aa = max(dot(slant ? vec2(0.7071) : (a.x > a.y ? vec2(1.0, 0.0) : vec2(0.0, 1.0)), mpp), 1e-3);
+		float fine = 1.0 - smoothstep(0.12, 0.4, px);
+		float mid = 1.0 - smoothstep(0.3, 0.9, px);
+		vec3 plateAverage = albedo * 0.965;
+		// Panel to panel: a little lighter or darker, so the run is not one grey.
+		albedo *= 0.92 + 0.14 * ch2;
+		// The recessed seam, and the corner cuts, are the outside of the frame.
+		albedo *= 1.0 - 0.38 * clamp(d / aa + 0.5, 0.0, 1.0);
+		// Frame: a 0.6 m bevelOut bevel, a flat top, a 0.6 m bevelIn bevel; the field sunk inside.
+		float inFrame = clamp(-d / aa + 0.5, 0.0, 1.0);
+		float field = clamp((-d - 2.8) / aa + 0.5, 0.0, 1.0);
+		albedo *= 1.0 - 0.06 * field;
+		vec2 out2 = abs(p.x) * hf.y > abs(p.y) * hf.x ? vec2(sign(p.x), 0.0) : vec2(0.0, sign(p.y));
+		float bevelOut = inFrame * (1.0 - clamp((-d - 0.6) / aa + 0.5, 0.0, 1.0)) * mid;
+		float bevelIn = clamp((-d - 2.2) / aa + 0.5, 0.0, 1.0) * (1.0 - field) * mid;
+		// Once a panel is a few pixels across, in either direction (a wall seen along its length), settle to its average.
+		float lod = smoothstep(3.0, 10.0, min(hf.x * 2.0 / mpp.x, hf.y * 2.0 / mpp.y));
+		n = normalize(n + lod * (bevelOut - bevelIn) * (sAxis * out2.x + vec3(0.0, out2.y, 0.0)) * 1.1);
+		// Bolts along the frame's flat, every 4 m, clamped round the corners.
+		vec2 fr = hf - 1.4;
+		vec2 b = vec2(clamp(floor(p.x / 4.0 + 0.5) * 4.0, -fr.x + 1.0, fr.x - 1.0), clamp(floor(p.y / 4.0 + 0.5) * 4.0, -fr.y + 1.0, fr.y - 1.0));
+		float bolt = min(
+			min(length(p - vec2(b.x, fr.y)), length(p - vec2(b.x, -fr.y))),
+			min(length(p - vec2(fr.x, b.y)), length(p - vec2(-fr.x, b.y)))
+		);
+		albedo *= 1.0 - 0.35 * fine * (1.0 - smoothstep(0.17, 0.17 + max(px, 0.05), bolt));
+		vec2 hc = vec2((ch2 - 0.5) * (hf.x - 7.0), -hf.y * 0.25 + (hash(cell + 5.0) - 0.5) * hf.y * 0.5);
+		vec2 hq = abs(p - hc) - vec2(2.2, 1.7);
+		float hd = max(hq.x, hq.y);
+		float hha = max(hq.x > hq.y ? mpp.x : mpp.y, 1e-3);
+		// The field: plain, a ribbed spine, vent slots, or a small hatch.
+		float inField = field * mid;
+		if (ch >= 0.25 && ch < 0.5) {
+			float spine = (1.0 - smoothstep(1.4, 1.4 + px, abs(p.x))) * (1.0 - smoothstep(hf.y - 4.0, hf.y - 4.0 + px, abs(p.y)));
+			float rib = bar(p.y, 1.3, 0.35, mpp.y);
+			albedo *= 1.0 + inField * spine * (0.07 - 0.3 * rib);
+			plateInk = max(plateInk, inField * fine * (1.0 - smoothstep(ink.y * 0.5, ink.y, (abs(abs(p.x) - 1.4) / max(mpp.x, 1e-4)))) * step(abs(p.y), hf.y - 4.0));
+		} else if (ch >= 0.5 && ch < 0.75) {
+			float room = (1.0 - smoothstep(min(hf.x - 4.0, 4.5) - px, min(hf.x - 4.0, 4.5), abs(p.x))) * step(hf.y - 14.0, p.y) * (1.0 - smoothstep(hf.y - 5.0 - px, hf.y - 5.0, p.y));
+			float slot = bar(p.y, 1.2, 0.5, mpp.y);
+			albedo *= 1.0 - inField * room * (0.1 + 0.5 * slot);
+		} else if (ch >= 0.75) {
+			float inside = clamp(-hd / hha + 0.5, 0.0, 1.0);
+			albedo *= 1.0 - 0.18 * inField * inside;
+			float handle = 1.0 - smoothstep(0.3, 0.3 + max(px, 0.05), length(p - hc - vec2(1.2, 0.0)));
+			albedo *= 1.0 - 0.4 * fine * inField * handle;
+			plateInk = max(plateInk, inField * mid * (1.0 - smoothstep(ink.y * 0.5, ink.y, abs(hd) / hha)));
+		}
+		// Ink: the frame's outer edge, and the field's edge while it is wide enough to read.
+		float edgeInk = 1.0 - smoothstep(ink.y * 0.5, ink.y, abs(d) / aa);
+		float sunk = 1.0 - smoothstep(ink.y * 0.5, ink.y, abs(d + 2.8) / aa);
+		plateInk = max(plateInk, max(edgeInk * (1.0 - smoothstep(0.7, 1.6, px)), sunk * mid * 0.8)) * lod;
+		albedo = mix(plateAverage, albedo, lod);
+`;
+
 export const CITY_VERTEX = /* glsl */ `
 precision highp float;
 attribute vec3 position;
@@ -29,7 +130,10 @@ uniform mat4 world;
 uniform mat4 viewProjection;
 // How far along x the tram's train is from where it was built (#297): faces flagged 4 ride it.
 uniform float tram;
+// The eye, so the plated hold wall (#359) can take its position relative to it.
+uniform vec3 eye;
 varying vec3 vPos;
+varying vec3 vRel;
 varying vec3 vNormal;
 varying vec3 vColor;
 varying vec2 vUV;
@@ -40,6 +144,8 @@ void main() {
 	if (face.w > 3.5) at.x += tram;
 	vec4 p = world * vec4(at, 1.0);
 	vPos = p.xyz;
+	// Interpolated small, so a pixel's error stays a fraction of its own size at any distance.
+	vRel = p.xyz - eye;
 	vNormal = normalize(mat3(world) * normal);
 	vColor = color.rgb;
 	vUV = uv;
@@ -52,6 +158,7 @@ export const CITY_FRAGMENT = /* glsl */ `
 #extension GL_OES_standard_derivatives : enable
 precision highp float;
 varying vec3 vPos;
+varying vec3 vRel;
 varying vec3 vNormal;
 varying vec3 vColor;
 varying vec2 vUV;
@@ -66,14 +173,16 @@ uniform vec3 hazeRange;
 uniform vec3 ink;
 // x number of light bands, y darkest band, z brightest band.
 uniform vec3 bands;
+// How many metres a pixel spans per metre of distance (the plated hold walls, #359).
+uniform float pixel;
 uniform vec3 glassTint;
 uniform vec3 curtainTint;
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
 uniform sampler2D asphalt;
 #ifdef HOLE
 // An open street door (#222), cut out of the facade while the pilot is at it:
-// xyz its centre, w its half width; then the unit along it (x, z), its half
-// height and half depth.
+// xyz its centre, w its hf width; then the unit along it (x, z), its hf
+// height and hf depth.
 uniform vec4 hole;
 uniform vec4 holeAxes;
 #endif
@@ -89,6 +198,12 @@ float pulse(float x, float a, float b, float period, float fw) {
 	float f1 = floor(x1 / period) * (b - a) + clamp(mod(x1, period) - a, 0.0, b - a);
 	float f0 = floor(x0 / period) * (b - a) + clamp(mod(x0, period) - a, 0.0, b - a);
 	return mix((f1 - f0) / fw, c, smoothstep(0.3, 1.0, fw / period));
+}
+// A centred bar of the given width in every period, antialiased over a pixel (fw), and its average once a period nears a pixel.
+float bar(float v, float period, float width, float fw) {
+	float dc = abs(fract(v / period) - 0.5) * period;
+	float cover = clamp((width * 0.5 - dc) / max(fw, 1e-4) + 0.5, 0.0, 1.0);
+	return mix(cover, width / period, smoothstep(0.2, 0.5, fw / period));
 }
 float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -111,6 +226,8 @@ void main() {
 	vec3 glassColor = glassTint;
 	bool wall = abs(n.y) < 0.5;
 	bool emissive = false;
+	// Ink the plated hold wall (#359) draws inside its face, 0-1.
+	float plateInk = 0.0;
 	// Sampled for every face, outside any branch, so the mip level's derivatives hold.
 	float grain = texture2D(asphalt, vPos.xz / ${f(ASPHALT_FINE)}).r;
 	float wear = texture2D(asphalt, vPos.xz / ${f(ASPHALT_WEAR)} + vec2(0.37, 0.61)).g;
@@ -140,7 +257,7 @@ void main() {
 			float band = pulse(y, 3.25, 4.0, 4.0, fy);
 			albedo = mix(albedo, vec3(0.32, 0.43, 0.76), 0.8 * band);
 		}
-		// Nothing above the roof line's last half storey, nothing on the street floor.
+		// Nothing above the roof line's last hf storey, nothing on the street floor.
 		glass *= ${glassGate()};
 		// A few panes catch the light differently, per building.
 		vec2 cell = floor(vec2(uv.x / 3.2, y / 4.0));
@@ -196,9 +313,11 @@ void main() {
 		albedo *= 1.0 - 0.25 * pulse(uv.y, 0.0, 0.12, 0.35, fw.y);
 	} else if (pattern > 16.5 && pattern < 17.5) {
 		emissive = true;
-	} else if (pattern > 18.5) {
+	} else if (pattern > 18.5 && pattern < 19.5) {
 		// Foliage: two greens, a darker underside.
 		albedo *= 0.9 + 0.15 * step(0.2, n.y);
+	} else if (pattern > 19.5 && pattern < 20.5) {
+		${PLATED_WALL}
 	}
 
 	vec3 color = albedo;
@@ -215,6 +334,10 @@ void main() {
 		float dist = length(vPos - eye);
 		edge *= ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, dist));
 		color = mix(color, color * 0.32, edge);
+	}
+	if (plateInk > 0.0) {
+		float reach = 1.0 - smoothstep(ink.z * 0.4, ink.z, length(vPos - eye));
+		color = mix(color, color * 0.32, plateInk * ink.x * reach);
 	}
 
 	float far = length(vPos - eye);
