@@ -91,8 +91,15 @@ describe('the experiment registry (#255)', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
 		// Only what is still undecided: the building interiors (#217, ?at=inside),
 		// kept until the pilot can walk round the city (David, 2026-12-09),
-		// the office interiors (#317) and on foot (#222).
-		expect([...params].sort()).toEqual(['at', 'carcolours', 'foot', 'office']);
+		// the office interiors (#317), on foot (#222), the city's shadows (#334) and the rest.
+		expect([...params].sort()).toEqual([
+			'at',
+			'carcolours',
+			'cityshadows',
+			'foot',
+			'office',
+			'plated'
+		]);
 		// Decided, and how the game plays now: Guardian (#251), the city reached
 		// through the arrival (#216, #215), the tactical intruder (#192); and on
 		// 2026-12-09 Battloid (#219), the guide in (#226), impact frames (#263),

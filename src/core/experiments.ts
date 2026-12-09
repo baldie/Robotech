@@ -89,6 +89,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Macross City’s buildings furnished as offices left in a hurry, from the office pack',
 		issue: 317
 	}),
+	// `?plated=on` (core/city/pick pickPlatedHold, render/city/build holdShell).
+	toggle({
+		param: 'plated',
+		on: 'on',
+		label: 'Plated hold walls',
+		about: 'The walls round Macross City in tall framed, bolted panels instead of flat plating',
+		issue: 359
+	}),
 	// `?foot=on` (core/city/pick pickFoot): G, the pad's B or the Get out button.
 	toggle({
 		param: 'foot',
@@ -106,6 +114,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Parked cars in a mix of white, silver, black, red, blue and more, not each pack’s one paint',
 		issue: 358
+	}),
+	// `?cityshadows=on` (core/city/pick pickCityShadows, render/city/shadowRig).
+	toggle({
+		param: 'cityshadows',
+		on: 'on',
+		label: 'City shadows',
+		about:
+			'Macross City’s towers, trees and your Veritech cast flat cel shadows, and everything sits on the ground',
+		issue: 334
 	})
 ];
 

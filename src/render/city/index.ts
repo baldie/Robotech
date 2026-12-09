@@ -30,7 +30,9 @@ import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
 import { createBeacons } from './beacons';
 import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
 import { Geo, rgb } from './geometry';
-import { CITY_FRAGMENT, CITY_VERTEX, GLASS_FRAGMENT, SIGN_FRAGMENT, SIMPLE_VERTEX } from './shader';
+import { cityFragment, CITY_VERTEX, GLASS_FRAGMENT, SIGN_FRAGMENT, SIMPLE_VERTEX } from './shader';
+import { rigOf } from './shadowRig';
+import { SHADOW_UNIFORMS } from './shadowShader';
 import type { CityLook } from './looks';
 
 export interface CityView {
@@ -57,6 +59,8 @@ export interface DoorCut {
 export interface CityOptions {
 	readonly lowPower: boolean;
 	readonly look: CityLook;
+	/** The hold's walls in plated panels (#359). */
+	readonly platedHold?: boolean;
 }
 
 const uniforms = [
@@ -70,7 +74,8 @@ const uniforms = [
 	'bands',
 	'glassTint',
 	'curtainTint',
-	'tram'
+	'tram',
+	'pixel'
 ];
 
 /** One asphalt texture a scene, made in code (asphalt.ts): every city material shares it. */
@@ -96,23 +101,38 @@ function asphaltTexture(scene: Scene): RawTexture {
 	return texture;
 }
 
+/**
+ * The city's cel material. `shaded` (the street's, not an interior's) takes the
+ * shadows and contact bands when City shadows is on (#334, shadowRig.ts).
+ */
 export function cityMaterial(
 	scene: Scene,
 	name: string,
 	look: CityLook,
-	{ hole = false }: { hole?: boolean } = {}
+	{ hole = false, shaded = false }: { hole?: boolean; shaded?: boolean } = {}
 ): ShaderMaterial {
+	const rig = shaded ? rigOf(scene) : null;
+	const mode = rig?.mode ?? 'off';
 	const m = new ShaderMaterial(
 		name,
 		scene,
-		{ vertexSource: CITY_VERTEX, fragmentSource: CITY_FRAGMENT },
+		{ vertexSource: CITY_VERTEX, fragmentSource: cityFragment(mode) },
 		{
 			attributes: ['position', 'normal', 'color', 'uv', 'uv2', 'face'],
-			uniforms: hole ? [...uniforms, 'hole', 'holeAxes'] : uniforms,
-			samplers: ['asphalt'],
+			uniforms: [
+				...(hole ? [...uniforms, 'hole', 'holeAxes'] : uniforms),
+				...(mode === 'off' ? [] : SHADOW_UNIFORMS)
+			],
+			samplers:
+				mode === 'off'
+					? ['asphalt']
+					: mode === 'contact'
+						? ['asphalt', 'contact']
+						: ['asphalt', 'contact', 'shadowMap0', 'shadowMap1'],
 			defines: hole ? ['#define HOLE'] : []
 		}
 	);
+	rig?.receive(m, 'city');
 	m.setTexture('asphalt', asphaltTexture(scene));
 	m.setVector3('key', new Vector3(...look.key).normalize());
 	m.setVector3('haze', new Vector3(...look.haze));
@@ -122,6 +142,7 @@ export function cityMaterial(
 	m.setVector3('glassTint', new Vector3(...look.glass));
 	m.setVector3('curtainTint', new Vector3(...look.curtain));
 	m.setFloat('tram', 0);
+	m.setFloat('pixel', 0.0015);
 	return m;
 }
 
@@ -149,11 +170,11 @@ export function toMesh(geo: Geo, name: string, scene: Scene): Mesh {
 export function createCity(
 	scene: Scene,
 	layout: CityLayout,
-	{ lowPower, look }: CityOptions
+	{ lowPower, look, platedHold = false }: CityOptions
 ): CityView {
-	const geometry = buildCity(layout, { lowPower, palette: look.palette });
-	const material = cityMaterial(scene, 'City', look);
-	const paint = cityMaterial(scene, 'City paint', look);
+	const geometry = buildCity(layout, { lowPower, palette: look.palette, platedHold });
+	const material = cityMaterial(scene, 'City', look, { shaded: true });
+	const paint = cityMaterial(scene, 'City paint', look, { shaded: true });
 	// Lane paint lies on the road: pulled forward in depth instead of lifted off it.
 	paint.zOffset = -2;
 	// Daylight for the PBR fighter, which the space lights leave dark in here.
@@ -214,6 +235,13 @@ export function createCity(
 		paint.setVector3('eye', eye);
 		signMaterial?.setVector3('eye', eye);
 		beacons?.setEye(eye);
+		if (platedHold) {
+			// Metres a pixel spans per metre of distance, for the plated walls (shader.ts).
+			const pixel =
+				(2 * Math.tan(camera.fov / 2)) / Math.max(scene.getEngine().getRenderHeight(), 1);
+			material.setFloat('pixel', pixel);
+			holed?.setFloat('pixel', pixel);
+		}
 	});
 
 	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
@@ -222,7 +250,7 @@ export function createCity(
 		stats: { triangles, meshes: meshes.length },
 		door(door) {
 			if (door) {
-				holed ??= cityMaterial(scene, 'City, a door open', look, { hole: true });
+				holed ??= cityMaterial(scene, 'City, a door open', look, { hole: true, shaded: true });
 				const [ax, az] = door.a,
 					[bx, bz] = door.b;
 				const w = Math.hypot(bx - ax, bz - az) || 1;

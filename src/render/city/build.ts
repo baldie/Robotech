@@ -49,6 +49,8 @@ export interface BuildOptions {
 	readonly lowPower: boolean;
 	/** The buildings' colours, '#rrggbb', indexed like core's PALETTE. */
 	readonly palette?: readonly string[];
+	/** The hold's walls in plated panels (#359), Options > Experimental. Off: today's walls. */
+	readonly platedHold?: boolean;
 }
 
 export const TILES_X = 4;
@@ -139,7 +141,7 @@ function tileOf(x: number, z: number): number {
 
 export function buildCity(
 	layout: CityLayout,
-	{ lowPower, palette: colours = PALETTE }: BuildOptions
+	{ lowPower, palette: colours = PALETTE, platedHold = false }: BuildOptions
 ): CityGeometry {
 	palette = colours.map(rgb);
 	const tiles = Array.from({ length: TILES_X * TILES_Z }, () => new Geo());
@@ -172,7 +174,7 @@ export function buildCity(
 	for (const s of layout.signs) board(tile(s.x, s.z), s);
 	lanes(layout, markings);
 	deckLanes(layout, markings);
-	holdShell(layout, hold);
+	holdShell(layout, hold, platedHold);
 	for (const g of [...tiles, hold, markings]) g.place = IDENTITY;
 	return { tiles, hold, markings, signs: layout.signs, beacons };
 }
@@ -934,13 +936,15 @@ function arrow(
 }
 
 /** Walls, ceiling and girders, and the window wall's sill and frame at +x. */
-function holdShell(layout: CityLayout, g: Geo) {
+function holdShell(layout: CityLayout, g: Geo, plated: boolean) {
 	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
-	const wall = face(C.wall, P.plating);
+	// One seed to each wall, so the three differ (#359).
+	const wall = (seed: number) =>
+		plated ? face(C.wall, P.holdPlate, { seed }) : face(C.wall, P.plating);
 	// Inward-facing walls: the -x end and both long sides.
-	g.quad([x0, 0, z1], [x0, 0, z0], [x0, ceiling, z0], [x0, ceiling, z1], wall);
-	g.quad([x0, 0, z0], [x1, 0, z0], [x1, ceiling, z0], [x0, ceiling, z0], { ...wall });
-	g.quad([x1, 0, z1], [x0, 0, z1], [x0, ceiling, z1], [x1, ceiling, z1], wall);
+	g.quad([x0, 0, z1], [x0, 0, z0], [x0, ceiling, z0], [x0, ceiling, z1], wall(0.17));
+	g.quad([x0, 0, z0], [x1, 0, z0], [x1, ceiling, z0], [x0, ceiling, z0], wall(0.52));
+	g.quad([x1, 0, z1], [x0, 0, z1], [x0, ceiling, z1], [x1, ceiling, z1], wall(0.86));
 	// Flip the sides so they face in: built as an outside box, seen from within.
 	flipLast(g, 3);
 	g.quad(
