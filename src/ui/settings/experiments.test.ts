@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { choice, EXPERIMENTS, toggle } from '../../core/experiments';
-import { experimentRow, focusAfterHide } from './experiments';
+import { experimentRow, experimentRows, focusAfterHide } from './experiments';
 
 const city = toggle({
 	param: 'biome',
@@ -58,59 +58,50 @@ describe('an Experimental row (#255)', () => {
 });
 
 describe('the Experimental section as it ships (#302)', () => {
-	it('offers only the undecided switches, all off on a fresh load', () => {
-		const rows = EXPERIMENTS.map((e) => ({ label: e.label, ...experimentRow(e, '', {}, {}) }));
-		expect(rows.map((r) => r.label)).toEqual([
-			'AI behaviour editor',
-			'Start in',
-			'Protoculture',
-			'Zentraedi hear you',
-			'Spotted sting',
-			'Alert marks',
-			'Death',
-			'Waves',
-			'Run meters',
-			'Meter look',
-			'Car alarms',
-			'Miss Macross billboard'
-		]);
-		// "Start in" is a choice: its first option, the normal start (#392).
-		for (const row of rows) {
-			if (row.label === 'Start in')
-				expect(row).toMatchObject({ state: 'Normal start', checked: null });
-			else if (row.label === 'Spotted sting')
-				expect(row).toMatchObject({ state: 'A: Drop', checked: null });
-			else if (row.label === 'Alert marks')
-				expect(row).toMatchObject({ state: 'A: Tag', checked: null });
-			else if (row.label === 'Meter look')
-				expect(row).toMatchObject({ state: 'A: Rows', checked: null });
-			else if (row.label === 'Car alarms')
-				expect(row).toMatchObject({ state: 'Off', checked: null });
-			else expect(row).toMatchObject({ state: 'Off', checked: false });
-		}
+	// Built from the registry, so these hold for whatever is on trial: adding
+	// an entry needs no edit here.
+	it('renders one row per entry, in the registry’s order', () => {
+		const rows = experimentRows(EXPERIMENTS, '', {}, {});
+		expect(rows.map((r) => r.param)).toEqual(EXPERIMENTS.map((e) => e.param));
+		expect(rows.map((r) => r.label)).toEqual(EXPERIMENTS.map((e) => e.label));
+		expect(new Set(rows.map((r) => r.label)).size).toBe(rows.length);
 	});
-	it('no longer offers the decided ones: the city, the autopilot, the tactical intruder, Guardian, and those of 2026-12-09', () => {
+	it('shows each one at today on a fresh load: switches off, choices on their first option', () => {
+		const rows = experimentRows(EXPERIMENTS, '', {}, {});
+		EXPERIMENTS.forEach((e, i) => {
+			const row = rows[i]!;
+			expect(row, e.param).toMatchObject({
+				state: e.options[0]!.label,
+				checked: e.kind === 'switch' ? false : null,
+				locked: false,
+				pending: false
+			});
+			expect(row.about, e.param).toContain(`#${e.issue}`);
+		});
+	});
+	it('no longer offers the decided ones (alphabetical: add yours in its place)', () => {
 		const labels = EXPERIMENTS.map((e) => e.label);
 		for (const gone of [
-			'Macross City',
 			'Autopilot and arrival',
-			'Tactical intruder',
-			'Guardian mode',
 			'Battloid mode',
-			'Follow the intruder in',
-			'Stray salvo',
-			'Light transforming fighter',
-			'City levels',
-			'Impact frames',
-			'Plated hold walls',
+			'Building facades',
 			'Car colours',
-			'Evacuation signs',
-			'Speed lines',
-			'Slipstream',
+			'City levels',
 			'Enemy glint',
+			'Evacuation signs',
+			'Follow the intruder in',
+			'Guardian mode',
+			'Impact frames',
+			'Light transforming fighter',
+			'Macross City',
+			'Meter look',
 			'Pinpoint barrier',
+			'Plated hold walls',
 			'Radar look',
-			'Building facades'
+			'Slipstream',
+			'Speed lines',
+			'Stray salvo',
+			'Tactical intruder'
 		]) {
 			expect(labels).not.toContain(gone);
 		}

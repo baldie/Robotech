@@ -42,6 +42,20 @@ export function experimentRow(
 	};
 }
 
+/** The Experimental section's rows: one per registry entry, in its order (menu.ts). */
+export function experimentRows(
+	registry: readonly Experiment[],
+	search: string,
+	booted: StoredExperiments,
+	stored: StoredExperiments
+): (ExperimentRow & { readonly param: string; readonly label: string })[] {
+	return registry.map((experiment) => ({
+		param: experiment.param,
+		label: experiment.label,
+		...experimentRow(experiment, search, booted, stored)
+	}));
+}
+
 /**
  * Where focus goes when the Reload button hides (#290): the toggle that was
  * changed, or failing that (it is disabled) the next enabled row, then the
