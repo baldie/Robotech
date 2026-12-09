@@ -26,7 +26,7 @@ import {
 	type Vec3
 } from '../math';
 import { SPAWN_POSITION, shipLength } from '../sdf1';
-import { SDF1_BREACH, SDF1_HULL, crossedPortal } from './breach';
+import { SDF1_BREACH, SDF1_HULL, SDF1_WAY_IN, crossedPortal } from './breach';
 import { DOORS_HOLD_MS, DOORS_MS } from './doors';
 import { buildPath, pointAt, tangentAt, type Path } from './path';
 import { createTactics, outsideHull, stepTactics, type IntruderAi, type Tactics } from './tactics';
@@ -265,9 +265,10 @@ function clearOfHull(point: Vec3, player: Vec3): Vec3 {
 
 /**
  * The intruder's waypoints. It appears ahead and to the right of wherever the
- * player is looking, crosses to the left (beat 5), then runs for the breach
- * and finishes on a straight run-in along the breach's normal (500 m at canon
- * size), so the hull fills the frame behind it (beat 6). When contact happens
+ * player is looking, crosses to the left (beat 5), then runs for the breach:
+ * to the mouth of the way in (mission/breach.ts SDF1_WAY_IN), down it between
+ * the carriers, and through the turn onto a straight run-in along the breach's
+ * normal, so the hull fills the frame behind it (beat 6). When contact happens
  * on the far side of the ship, it swings around the hull rather than through
  * it.
  *
@@ -286,17 +287,18 @@ export function intruderRoute(player: PlayerPose): Vec3[] {
 	const start = clearOfHull(at(420, 240, 40), p);
 	const cross = clearOfHull(at(480, -240, 10), p);
 	const { center: c, normal: n } = SDF1_BREACH;
-	const approach = add(c, scale(n, shipLength(500)));
+	const [mouth, ...turn] = SDF1_WAY_IN;
 	const route = [start, cross];
-	if (hitsHull(cross, approach)) {
+	if (hitsHull(cross, mouth!)) {
+		// Round the side the contact was on, then in at the mouth from in front of it.
 		const side = cross.z < 0 ? -1 : 1;
-		const flank = add(add(c, scale(n, shipLength(650))), { x: 0, y: 0, z: side * shipLength(450) });
+		const flank = add(mouth!, { x: shipLength(150), y: 0, z: side * shipLength(450) });
 		if (hitsHull(cross, flank)) {
 			route.push({ x: cross.x, y: cross.y, z: side * shipLength(500) });
 		}
 		route.push(flank);
 	}
-	route.push(approach, add(c, scale(n, shipLength(150))), c, add(c, scale(n, -shipLength(60))));
+	route.push(mouth!, ...turn, c, add(c, scale(n, -shipLength(60))));
 	return route;
 }
 

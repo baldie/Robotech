@@ -1,4 +1,4 @@
-import { cross, dot, type Vec3 } from '../math';
+import { cross, dot, length, sub, type Vec3 } from '../math';
 import { shipLength, shipPoint } from '../sdf1';
 
 /**
@@ -17,36 +17,62 @@ export interface Breach {
 }
 
 /*
- * Placement, measured rather than guessed (2026-12-05). The sdf1 slice model's
- * glTF bounds are x ±302.6, y ±605.0 (its 1,210 m length stands vertical: the
- * model is in attack configuration), z ±245.1. Babylon's glTF loader mirrors x,
- * and scene.ts places the ship at (-350, 0, 0), so in world space the hull
- * spans x -652.6..-47.4, y -605..605, z -245.1..245.1. Its front faces +x,
- * towards the player's spawn at (0, 0, -1150).
+ * Placement (#391): the inner face of the SDF-1's right elbow, the light-grey
+ * joint block (material 1026) where the Daedalus, held out as the right
+ * forearm, meets the upper arm. David pointed at it from free flight in front
+ * of the ship: the viewer's left as seen from the front, -Z in world space
+ * (the ship faces +X, so its own right is -Z).
  *
- * Rays cast along -x onto the real triangles put the chest - between the head
- * above and the two arms (Prometheus, Daedalus) that reach out to x -92 below
- * y -100 - at x -438 to -463 for y -75..25, z -150..150; within the opening
- * below the nearest surface is x -438 (a centreline rib at y -50) and the rest
- * sits at -445..-460. The portal plane stands at x -436, just proud of all of
- * it, so the trigger fires before any hull proxy volume can be reached. The
- * corridor in front of it along +x is clear: the arms are at y < -100.
+ * Measured 2026-12-09 by casting rays onto the slice model's triangles at
+ * canon size, the ship at (-350, 0, 0) as in collision/sdf1.ts. The block's
+ * inner face is flat at z -128 over x -440..-395, y -200..-120; beyond x -440
+ * the thigh (1005) stands in front of it at z -105, and the Daedalus's own
+ * inner side is at z -120..-138 from x -380 forward. The portal plane stands at
+ * z -126, 2 m proud of the face, so the trigger fires before any hull proxy
+ * can be reached, and faces +Z: into the open bay between the two elbows,
+ * 255 m across to the Prometheus's elbow (z 127). The bay opens to the front
+ * between the carriers (z -120..114), which is the way in (SDF1_WAY_IN).
+ *
+ * The chest held it until #391 (x -436, y -20, facing +X).
  *
  * Those are canon-size figures. The ship flies at SDF1_SCALE (src/core/
  * sdf1.ts), and the breach and hull box scale with it: the portal is a hole in
  * the hull, so it is 5x wider too.
  *
- * The window is 30 x 20 m at canon size (150 x 100 m in the game), half the
- * 60 x 40 m it was before #343 halved the torn hole (core/breach/tear.ts):
- * still wide enough to hold the whole hole, every tooth of it.
+ * The window is 30 x 20 m at canon size (150 x 100 m in the game), wide enough
+ * to hold the whole torn hole (core/breach/tear.ts), every tooth of it.
  */
 export const SDF1_BREACH: Breach = {
-	center: shipPoint({ x: -436, y: -20, z: 0 }),
-	normal: { x: 1, y: 0, z: 0 },
+	center: shipPoint({ x: -418, y: -160, z: -126 }),
+	normal: { x: 0, y: 0, z: 1 },
 	up: { x: 0, y: 1, z: 0 },
 	halfWidth: shipLength(15),
 	halfHeight: shipLength(10)
 };
+
+/**
+ * How the breach is reached from open space (#391), canon-size figures: in at
+ * the front between the two carriers, down the bay at the breach's height,
+ * then a quarter turn of 90 m radius onto its normal and a straight run-in of
+ * 66 m (330 m in the game) square on to the portal. The first point, the
+ * mouth, lies outside the hull's box grown by the sequencer's 60 m pad; every
+ * point after it is inside the box but clear of the hull proxies
+ * (collision/sdf1.test.ts). The intruder's route and the barrier's keep-out
+ * are built from it.
+ */
+export const SDF1_WAY_IN: readonly Vec3[] = (() => {
+	const r = 90;
+	const lane = -126 + 66 + r;
+	const turn = (a: number) =>
+		shipPoint({ x: -418 + r - r * Math.cos(a), y: -160, z: lane - r + r * Math.sin(a) });
+	return [shipPoint({ x: 40, y: -160, z: lane }), turn(Math.PI / 2), turn(Math.PI / 4), turn(0)];
+})();
+
+/** The way in's length from its mouth to the portal, metres. */
+export const SDF1_WAY_IN_LENGTH: number = [...SDF1_WAY_IN, SDF1_BREACH.center].reduce(
+	(sum, p, i, all) => (i === 0 ? 0 : sum + length(sub(p, all[i - 1]!))),
+	0
+);
 
 /** Bounding box of the hull in world space, from the same measurement. */
 export const SDF1_HULL = {

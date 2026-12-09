@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { pushOut } from './collision/proxy';
+import { sdf1Proxies } from './collision/sdf1';
 import { rotateVector } from './math';
 import { SDF1_BREACH } from './mission/breach';
 import { SPAWN_POSITION, pickSpawn, shipPoint } from './sdf1';
@@ -17,9 +19,11 @@ describe('pickSpawn (?at=, a debug pose for ?intro=0)', () => {
 		const c = SDF1_BREACH.center;
 		const to = { x: c.x - position.x, y: c.y - position.y, z: c.z - position.z };
 		const range = Math.hypot(to.x, to.y, to.z);
-		// Out along the portal's normal, in the clear corridor, a run-in away.
-		expect(position.x - c.x).toBeGreaterThan(1000);
+		// Out along the portal's normal, in the clear bay in front of it (#391).
+		const n = SDF1_BREACH.normal;
+		expect(-(to.x * n.x + to.y * n.y + to.z * n.z)).toBeGreaterThan(1000);
 		expect(range).toBeLessThan(2500);
+		expect(pushOut(sdf1Proxies, position, 7 * 6)).toBeNull();
 		const nose = rotateVector(orientation, { x: 0, y: 0, z: 1 });
 		const cos = (nose.x * to.x + nose.y * to.y + nose.z * to.z) / range;
 		expect(cos).toBeGreaterThan(0.9);
@@ -33,7 +37,9 @@ describe('pickSpawn (?at=, a debug pose for ?intro=0)', () => {
 		// Close, square on: the whole hole and the hull around it in view.
 		expect(range).toBeGreaterThan(1000);
 		expect(range).toBeLessThan(1500);
-		expect(Math.abs(position.z - c.z)).toBeLessThan(100);
+		const n = SDF1_BREACH.normal;
+		expect(-(to.x * n.x + to.y * n.y + to.z * n.z) / range).toBeGreaterThan(0.99);
+		expect(pushOut(sdf1Proxies, position, 7 * 6)).toBeNull();
 		const nose = rotateVector(orientation, { x: 0, y: 0, z: 1 });
 		const cos = (nose.x * to.x + nose.y * to.y + nose.z * to.z) / range;
 		expect(cos).toBeGreaterThan(0.97);
