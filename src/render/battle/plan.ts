@@ -188,7 +188,7 @@ export function pickBattle(search: string): BattleLook {
 
 /** Gun colours. Invented, cel-bright: the RDF fires warm tracer, the Zentraedi pink beams. */
 const RDF_TRACER: Vec3 = [1, 0.84, 0.32];
-const ZENTRAEDI_FIRE: Vec3 = [1, 0.36, 0.72];
+export const ZENTRAEDI_FIRE: Vec3 = [1, 0.36, 0.72];
 
 /**
  * Line half-widths in pixels at 800 px of render height (#74: thin lines, not

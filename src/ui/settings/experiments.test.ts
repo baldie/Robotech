@@ -66,6 +66,7 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Speed lines',
 			'Slipstream',
 			'Enemy glint',
+			'Pinpoint barrier',
 			'Office interiors',
 			'Plated hold walls',
 			'On foot',
