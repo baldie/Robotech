@@ -20,6 +20,12 @@ it('never lets a press give the button focus (#220, as #315)', () => {
 	expect(emit('contextmenu').defaultPrevented).toBe(true);
 });
 
+it('cancels the touchstart, so iOS shows no callout, selection or magnifier (#324)', () => {
+	const { emit } = setup();
+	expect(emit('touchstart').defaultPrevented).toBe(true);
+	expect(emit('selectstart').defaultPrevented).toBe(true);
+});
+
 it('holds the trigger from the press to the release, a cancel or the finger sliding off', () => {
 	for (const release of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture']) {
 		const { calls, emit } = setup();

@@ -211,6 +211,15 @@ export function holdForm(mode: ModeState): ModeState {
 	return { ...mode, form: mode.form === 'battloid' ? 'fighter' : 'battloid' };
 }
 
+/**
+ * The Battloid button (#324, touch only): Guardian stands up and Battloid
+ * crouches back to Guardian; a fighter heads for Battloid through Guardian.
+ * Every form is a plain tap away on a phone, with no hold.
+ */
+export function battloidForm(mode: ModeState): ModeState {
+	return { ...mode, form: mode.form === 'battloid' ? 'guardian' : 'battloid' };
+}
+
 /** Whether this module steps the craft: anything but a fighter at rest. */
 export function grounded(mode: ModeState | null): boolean {
 	return !!mode && (mode.form !== 'fighter' || mode.progress > 0 || mode.stand > 0);

@@ -18,6 +18,17 @@ body {
 	/* Touch flight (#76): no page pan, pinch or double-tap zoom under a thumb. */
 	touch-action: none;
 	overscroll-behavior: none;
+	/* No selection, callout or magnifier anywhere a finger goes in play (#324):
+	   iOS snaps a long press to the nearest selectable words, the HUD's included. */
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+}
+/* The menu's own text and its link keep what the browser gives them. */
+dialog {
+	user-select: text;
+	-webkit-user-select: text;
+	-webkit-touch-callout: default;
 }
 #scene {
 	display: block;
@@ -69,7 +80,9 @@ button {
 	left: max(1rem, env(safe-area-inset-left));
 	pointer-events: none;
 	font-variant-numeric: tabular-nums;
-	max-width: calc(100% - 2rem);
+	/* Clear of the thumb column at the bottom right (#324): on a narrow phone
+	   the readout wraps rather than run under Transform. */
+	max-width: calc(100% - 2.75rem - 6.5rem);
 }
 #instruments > div {
 	display: flex;
@@ -204,6 +217,7 @@ body.ended #target {
 nav,
 #replay,
 #transform,
+#battloid,
 #fire {
 	z-index: 2;
 }
@@ -220,16 +234,28 @@ nav,
 	min-height: 56px;
 	padding: 0 1.2rem;
 }
-/* The gun pod's trigger (#220): stacked over Transform, under the same thumb,
-   held down. The same guards as Transform's hold. */
+/* The phone's thumb buttons (#324): a column at the bottom right, under the
+   right thumb. Transform is the foot of it; each button above sits one slot
+   up (--thumb-slot). Battloid (#324) is slot 1 and the gun pod's Fire (#220),
+   held down, slot 2; with no Battloid button (desktop, or Battloid off) Fire
+   drops to slot 1. The same guards as Transform's. */
+#battloid,
+#fire {
+	--thumb-slot: 1;
+}
+#battloid:not([hidden]) ~ #fire {
+	--thumb-slot: 2;
+}
+#battloid,
 #fire {
 	touch-action: none;
 	user-select: none;
 	-webkit-user-select: none;
 	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
 	position: fixed;
-	bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + 56px + 0.6rem);
 	right: max(1rem, env(safe-area-inset-right));
+	bottom: calc(max(1.1rem, env(safe-area-inset-bottom)) + var(--thumb-slot) * (56px + 0.6rem));
 	min-height: 56px;
 	min-width: 6.5rem;
 	padding: 0 1.2rem;

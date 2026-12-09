@@ -306,6 +306,50 @@ it('tilt: a turned screen takes its centre once the grip settles, not mid-turn (
 	}
 });
 
+it('tilt: turning the phone holds level, then centres in the new axes, by angle alone (#325)', () => {
+	const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+	const orientation = Object.assign(new EventTarget(), { angle: 0 });
+	vi.stubGlobal('screen', { orientation });
+	try {
+		withScheme('tilt');
+		// Portrait, tipped back 50 degrees: centred.
+		orient(50, 0);
+		input.calibrate();
+		touch('pointerdown', 1, 100, 60);
+		touch('pointerup', 1, 100, 60);
+		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+		// Turned to landscape (top at left): the same grip now reads beta 0,
+		// gamma -50. The angle changes with no event at all (a browser that sends none).
+		orientation.angle = 90;
+		clock.mockReturnValue(100);
+		orient(0, -50);
+		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+		// The grip rests; after the settle it is the centre, and the old one is gone.
+		for (let t = 116; t <= 900; t += 16) {
+			clock.mockReturnValue(t);
+			orient(0, -50);
+		}
+		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+		// Lower the screen's right edge (the device top, at screen left, goes up): a right turn.
+		orient(15, -50);
+		expect(input.sampleStep(16).yaw).toBeGreaterThan(0.2);
+		// And the announced way back: the event, then the readings of the new grip.
+		clock.mockReturnValue(1000);
+		orientation.angle = 0;
+		emit(orientation, 'change');
+		orient(50, 0);
+		expect(input.sampleStep(16)).toMatchObject({ pitch: 0, yaw: 0 });
+		for (let t = 1016; t <= 1700; t += 16) {
+			clock.mockReturnValue(t);
+			orient(50, 0);
+		}
+		orient(50, 15);
+		expect(input.sampleStep(16).yaw).toBeGreaterThan(0.2);
+	} finally {
+		clock.mockRestore();
+	}
+});
+
 it('tilt: with no sensor reading yet, holds level and one finger boosts, as the hint says (#182 review)', () => {
 	withScheme('tilt');
 	orient(null, null);
@@ -620,6 +664,22 @@ describe('with Battloid mode on, E taps and holds (#315)', () => {
 			guardian: true,
 			battloid: true
 		});
+	});
+
+	it('the Battloid button presses once per tap, and a reset forgets it (#324)', () => {
+		input.pressBattloid();
+		expect(input.consumeBattloid()).toBe(true);
+		expect(input.consumeBattloid()).toBe(false);
+		// It is no transform tap or hold.
+		input.pressBattloid();
+		expect(input.consumeTransform()).toBe(false);
+		expect(input.consumeHold()).toBe(false);
+		input.clear();
+		expect(input.consumeBattloid()).toBe(false);
+		// Out of the city it is inert.
+		input.setGuardian(false);
+		input.pressBattloid();
+		expect(input.consumeBattloid()).toBe(false);
 	});
 
 	it('a tap fires on release, once, and is no hold', () => {

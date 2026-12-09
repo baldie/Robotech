@@ -19,6 +19,10 @@ export function bindFireButton(button: HTMLElement, input: FirePresses) {
 	});
 	button.addEventListener('mousedown', cancel);
 	button.addEventListener('contextmenu', cancel);
+	// iOS keeps its callout, selection and magnifier unless the touchstart is cancelled (#324).
+	button.addEventListener('touchstart', cancel, { passive: false });
+	button.addEventListener('selectstart', cancel);
+	button.addEventListener('dragstart', cancel);
 	for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture'])
 		button.addEventListener(type, () => input.pressFire(false));
 	return {

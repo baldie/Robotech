@@ -50,7 +50,8 @@ import { SDF1_BREACH } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
 import { holdLine, holdOutside, type Hold } from './core/camera/hold';
 import { createTargetMarker } from './ui/hud/targetMarker';
-import { bindTransformButton } from './ui/hud/transformButton';
+import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
+import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
 import { GUN, gunReady } from './core/gun/gun';
 import { leadAlive } from './core/guide/lead';
@@ -326,16 +327,27 @@ const guardianLoad = createGuardianLoad(
 	(message, error) => console.error(message, error)
 );
 const transformButton = document.querySelector<HTMLButtonElement>('#transform')!;
-// Tap or hold (#315): see ui/hud/transformButton.
-bindTransformButton(transformButton, input, () => canvas.focus({ preventScroll: true }));
+const battloidButton = document.querySelector<HTMLButtonElement>('#battloid')!;
+const refocus = () => canvas.focus({ preventScroll: true });
+// Tap or hold (#315); on touch a tap, with Battloid its own button (#324): see ui/hud/transformButton.
+bindTransformButton(transformButton, input, refocus);
+bindBattloidButton(battloidButton, input, refocus);
+let guardianOffered = false;
 // The gun pod's trigger (#220): held, shown only while the gun is ready.
 const fireButton = document.querySelector<HTMLButtonElement>('#fire')!;
 const fire = bindFireButton(fireButton, input);
 /** Guardian is there in the city, and only there: its key, pad button and Transform button. */
 function offerGuardian(on: boolean) {
 	input.setGuardian(on);
+	guardianOffered = on;
 	transformButton.hidden = !on;
 	if (!on) fire.show(false);
+	showBattloidButton();
+}
+/** Battloid's button (#324): on touch only, with Battloid on, wherever Guardian is. */
+function showBattloidButton() {
+	const show = guardianOffered && battloidOn && (isPhone() || input.device === 'touch');
+	if (battloidButton.hidden === show) battloidButton.hidden = !show;
 }
 // The arrival's city (#215): its code is fetched as the craft crosses the
 // breach, built once the black is down, and entered (core/arrival/flow).
@@ -388,6 +400,7 @@ const runInput: RunInput = {
 	intent: () => input.sampleStep(STEP_MS),
 	transform: () => input.consumeTransform(),
 	hold: () => input.consumeHold(),
+	battloid: () => input.consumeBattloid(),
 	fire: () => input.firing
 };
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
@@ -500,6 +513,8 @@ const menu = createSettingsMenu({
 		canvas.focus({ preventScroll: true });
 	}
 });
+// No browser menu, callout or selection wherever a finger goes in play (#324).
+guardPlaySurface(document, () => !menu.open);
 window.addEventListener('blur', suspend);
 window.addEventListener('focus', suspend);
 document.addEventListener('visibilitychange', suspend);
@@ -528,6 +543,8 @@ engine.runRenderLoop(() => {
 	const dt = frameDelta(engine.getDeltaTime(), { paused: paused || frozen, discard: discardDelta });
 	discardDelta = false;
 	if (!paused) input.pollFrame();
+	// A touch screen that is not a phone shows Battloid's button from its first touch.
+	showBattloidButton();
 	// Polled every frame so a held button never counts as a fresh press.
 	const pads = navigator.getGamepads?.() ?? [];
 	const padRestart = padReplay.pressed(pads);
@@ -591,7 +608,11 @@ engine.runRenderLoop(() => {
 			}
 		}
 		// The film clips' triggers (#310): the transform's and the gear's actuator, the SDF-1's alarm.
-		if (formChanged(prev.mode, run.mode)) engineSound.film.transform();
+		if (formChanged(prev.mode, run.mode)) {
+			engineSound.film.transform();
+			// The form the craft heads for, on the page for tests and capture (#324).
+			document.body.dataset['form'] = run.mode?.form ?? 'fighter';
+		}
 		if (gearTurned(prev.gear, run.gear)) engineSound.film.gear();
 		if (alarmDue(prev, run)) engineSound.film.alarm();
 		if (step.contact) graze.contact(step.contact);

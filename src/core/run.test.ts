@@ -694,14 +694,16 @@ describe('Guardian mode in the run (#218)', () => {
 	 * A pilot holding the stick still at half throttle, pressing transform on
 	 * the steps listed, and a hold (#315, on to Battloid) on the `stands` steps.
 	 */
-	function pilot(presses: number[] = [], stands: number[] = [], pitch = 0) {
+	function pilot(presses: number[] = [], stands: number[] = [], pitch = 0, buttons: number[] = []) {
 		let step = 0;
 		let standStep = 0;
+		let buttonStep = 0;
 		const input: RunInput = {
 			launch: () => false,
 			intent: () => ({ pitch, yaw: 0, roll: 0, throttle: 0.5, boost: false }),
 			transform: () => presses.includes(step++),
-			hold: () => stands.includes(standStep++)
+			hold: () => stands.includes(standStep++),
+			battloid: () => buttons.includes(buttonStep++)
 		};
 		return input;
 	}
@@ -789,6 +791,27 @@ describe('Guardian mode in the run (#218)', () => {
 		const off = fly(up.run, pilot([], [0]), 60 * 4, r).run;
 		expect(off.mode).toMatchObject({ form: 'fighter', progress: 0, stand: 0 });
 		expect(off.craft.speed).toBeGreaterThanOrEqual(r.flight.minSpeed);
+	});
+
+	it('reaches every form with taps on a phone: the Battloid button toggles Guardian and Battloid (#324)', () => {
+		const tuning = { ...defaultGuardianTuning, battloid: { ...defaultBattloidTuning } };
+		const r = guardianRules({ guardian: { tuning, ground: [street], step: stepGuardian } });
+		// From the fighter, one tap of the Battloid button goes through Guardian to Battloid.
+		const up = fly(createRun(r, 'deck'), pilot([], [], 0, [0]), 60 * 6, r).run;
+		expect(up.mode).toMatchObject({ form: 'battloid', stand: 1, grounded: true });
+		// Again: crouch to Guardian, not off into the air.
+		const down = fly(up, pilot([], [], 0, [0]), 60 * 2, r).run;
+		expect(down.mode).toMatchObject({ form: 'guardian', stand: 0, grounded: true });
+		// And the Transform tap flies off, as it does today.
+		const off = fly(down, pilot([0]), 60 * 3, r).run;
+		expect(off.mode).toMatchObject({ form: 'fighter', progress: 0 });
+		// Without Battloid in the tuning, the button does nothing.
+		const plain = guardianRules();
+		const landed = fly(createRun(plain, 'deck'), pilot([0]), 60 * 4, plain).run;
+		expect(fly(landed, pilot([], [], 0, [0]), 60, plain).run.mode).toMatchObject({
+			form: 'guardian',
+			stand: 0
+		});
 	});
 
 	it('runs the engine low on the ground and at full burner for the takeoff', () => {
