@@ -1,0 +1,302 @@
+/**
+ * The Zentraedi hear you (#449). David, on the roguelike loop (PR #429): on
+ * foot you are vulnerable but quiet; in the machine you are strong but loud.
+ * Noise draws them, and they go through Metal Gear's alert states:
+ *
+ *   unaware -> heard (a ?, it turns to the sound and comes to look)
+ *           -> spotted (a !, a sting, and it charges)
+ *
+ * Spotted, it keeps you while it can see you or hear you; out of sight long
+ * enough, it is back to `heard` at the last place it had you, and searches
+ * there; with nothing more for long enough, it goes back about its sweep.
+ *
+ * The enemy shows that it heard you; the HUD does not (David rejected a
+ * ripple round the player). So nothing here draws: the state is read by
+ * ui/hud/alertMark for the ? and ! over the intruder, and the step's `raised`
+ * by the sting (ui/shieldAudio).
+ *
+ * What the player makes, by mode (`noises`), is an earshot in metres round
+ * where it was made: the intruder hears it inside that. Every number in
+ * ALERT is a guess (taste:pacing), not yet seen by David.
+ *
+ * Engine-free and deterministic. Off (Options > Experimental, `?hear=off` the
+ * default), guide/roam steps none of this and the intruder is #411's.
+ */
+import { raycast } from '../collision/proxy';
+import { dot, length, rotateVector, sub, type Quat, type Vec3 } from '../math';
+import { buildingsNear, sheltered, type RoamWorld } from './roam';
+
+export const ALERT = {
+	/**
+	 * Earshot of what the player does, metres. On foot is quiet: footsteps make
+	 * nothing, a hard landing a little. The machine is loud: idling on its legs,
+	 * its footfalls, flying, and the afterburner loudest of all. Guns, missiles
+	 * and what they break (glass, #363) carry far.
+	 */
+	hear: {
+		footLanding: 60,
+		stand: 150,
+		stride: 260,
+		fly: 320,
+		boost: 850,
+		slam: 500,
+		gun: 700,
+		impact: 260,
+		missile: 650,
+		burst: 600
+	},
+	/** A landing this hard (m/s down) is a noise: on foot, and the machine on its legs. */
+	footLandingSpeed: 7,
+	slamSpeed: 6,
+	/** It sees this far: a pilot on foot is small; the machine is not. Metres. */
+	sight: { foot: 240, machine: 650 },
+	/** Its eyes: either side of where it faces, degrees, and all round inside `near` metres. */
+	cone: 65,
+	near: 35,
+	/** It looks this often, ms: a sight line through the city is not free. */
+	lookMs: 100,
+	/** Seeing you this long, ms, spots you: a glimpse at the edge does not. */
+	spotMs: 300,
+	/** Spotted and out of sight this long, ms, it has lost you: back to searching where it had you. */
+	lostMs: 5000,
+	/** Heard and nothing more this long, ms, it goes back about its sweep. */
+	heardMs: 9000
+} as const;
+
+export type AlertTuning = typeof ALERT;
+
+export type Awareness = 'unaware' | 'heard' | 'spotted';
+
+/** A sound the player made: where, and how far it carries. */
+export interface Noise {
+	readonly at: Vec3;
+	readonly reach: number;
+}
+
+export interface Alert {
+	readonly state: Awareness;
+	/** Heard: where the sound was. Spotted: where it last had you. Null when unaware. */
+	readonly at: Vec3 | null;
+	/** Ms in this state. */
+	readonly ms: number;
+	/** Spotted: ms since it last saw you. */
+	readonly unseenMs: number;
+	/** Ms it has seen you without a break. */
+	readonly seeMs: number;
+	/** Ms to its next look. */
+	readonly lookMs: number;
+	/** What its last look found. */
+	readonly sees: boolean;
+}
+
+export function createAlert(): Alert {
+	return { state: 'unaware', at: null, ms: 0, unseenMs: 0, seeMs: 0, lookMs: 0, sees: false };
+}
+
+/** `?hear=on` (Options > Experimental, #449): the Zentraedi hear and spot you. Off by default. */
+export function alertEnabled(search: string): boolean {
+	return new URLSearchParams(search).get('hear')?.trim().toLowerCase() === 'on';
+}
+
+/** What the player did in one step, as the noise reads it. */
+export interface Racket {
+	/** The machine, or the pilot on foot. */
+	readonly position: Vec3;
+	/** Where the machine stands while the pilot is out; null in it. */
+	readonly afoot: boolean;
+	/** Fighter in the air (or transforming), or on its legs (Guardian or Battloid). */
+	readonly legs: boolean;
+	/** Boost (afterburner) held, in the machine. */
+	readonly boost: boolean;
+	/** A footfall of Guardian or Battloid. */
+	readonly stride: boolean;
+	/** How hard the machine landed on its legs, m/s; null for none. */
+	readonly landed: number | null;
+	/** How hard the pilot landed on foot, m/s; null for none. */
+	readonly footLanded: number | null;
+	/** Where the gun pod's rounds landed this step. */
+	readonly rounds: readonly Vec3[];
+	/** Missiles that left their rails. */
+	readonly launched: number;
+	/** Where missiles burst. */
+	readonly bursts: readonly Vec3[];
+}
+
+/**
+ * The noises a step made. A parked Veritech makes none (David): the pilot
+ * out, only the pilot's own sounds count.
+ */
+export function noises(r: Racket, t: AlertTuning = ALERT): Noise[] {
+	const out: Noise[] = [];
+	const at = r.position;
+	if (r.afoot) {
+		if (r.footLanded !== null && r.footLanded >= t.footLandingSpeed)
+			out.push({ at, reach: t.hear.footLanding });
+	} else {
+		let reach: number = r.legs ? t.hear.stand : t.hear.fly;
+		if (r.boost) reach = Math.max(reach, t.hear.boost);
+		if (r.stride) reach = Math.max(reach, t.hear.stride);
+		if (r.landed !== null && r.landed >= t.slamSpeed) reach = Math.max(reach, t.hear.slam);
+		if (r.rounds.length) reach = Math.max(reach, t.hear.gun);
+		if (r.launched > 0) reach = Math.max(reach, t.hear.missile);
+		out.push({ at, reach });
+	}
+	// What the rounds break where they land: one is enough to place it.
+	if (r.rounds.length) out.push({ at: r.rounds[r.rounds.length - 1]!, reach: t.hear.impact });
+	for (const b of r.bursts) out.push({ at: b, reach: t.hear.burst });
+	return out;
+}
+
+/** The noise it hears from `ear`, the nearest of those whose earshot reaches it; null for none. */
+export function heard(ear: Vec3, all: readonly Noise[] | undefined): Noise | null {
+	if (!all) return null;
+	let best: Noise | null = null;
+	let gap = Infinity;
+	for (const n of all) {
+		const d = length(sub(n.at, ear));
+		if (d <= n.reach && d < gap) {
+			gap = d;
+			best = n;
+		}
+	}
+	return best;
+}
+
+/** Whether nothing of the city stands between `from` and `to`. */
+export function clearLine(w: RoamWorld, from: Vec3, to: Vec3): boolean {
+	const line = sub(to, from);
+	const reach = length(line);
+	if (reach < 1e-6) return true;
+	const dir = { x: line.x / reach, y: line.y / reach, z: line.z / reach };
+	// The buildings near the line: a sample every half cell, each building once.
+	const seen = new Set<number>();
+	const samples = Math.ceil(reach / 32);
+	for (let k = 0; k <= samples; k++) {
+		const f = k / samples;
+		for (const b of buildingsNear(w, from.x + line.x * f, from.z + line.z * f)) {
+			if (seen.has(b)) continue;
+			seen.add(b);
+			const building = w.buildings[b]!;
+			// Under the line along its whole run over the lot: it cannot be in the way.
+			if (Math.min(from.y, to.y) > building.top) continue;
+			// Short of the far end, so a pilot at a wall's foot is not hidden by it.
+			if (raycast(building.boxes, from, dir, reach - 0.5) !== null) return false;
+		}
+	}
+	return true;
+}
+
+/** The player, as its eyes and ears read them. */
+export interface Seen {
+	readonly position: Vec3;
+	readonly afoot: boolean;
+	readonly noise?: readonly Noise[];
+}
+
+/** Whether, from `eye` facing `orientation`, it sees the player. */
+export function sees(
+	w: RoamWorld,
+	eye: Vec3,
+	orientation: Quat,
+	quarry: Seen,
+	t: AlertTuning = ALERT
+): boolean {
+	// The pilot's chest, or the machine.
+	const target = quarry.afoot
+		? { x: quarry.position.x, y: quarry.position.y + 1.4, z: quarry.position.z }
+		: quarry.position;
+	const toward = sub(target, eye);
+	const d = length(toward);
+	if (d > (quarry.afoot ? t.sight.foot : t.sight.machine)) return false;
+	if (quarry.afoot && sheltered(w, quarry.position)) return false;
+	if (d > t.near) {
+		const forward = rotateVector(orientation, { x: 0, y: 0, z: 1 });
+		// Its eyes sweep level: how far round, not how far down.
+		const flat = Math.hypot(toward.x, toward.z);
+		const fl = Math.hypot(forward.x, forward.z);
+		if (flat > 1e-6 && fl > 1e-6) {
+			const cos = (forward.x * toward.x + forward.z * toward.z) / (flat * fl);
+			if (cos < Math.cos((t.cone * Math.PI) / 180)) return false;
+		} else if (dot(forward, toward) < 0) return false;
+	}
+	return clearLine(w, eye, target);
+}
+
+export interface AlertStep {
+	readonly alert: Alert;
+	/** It went up a state this step: to `heard` (the ?) or to `spotted` (the ! and the sting). */
+	readonly raised: 'heard' | 'spotted' | null;
+}
+
+/** One fixed step of its awareness, from where it is and faces. */
+export function stepAlert(
+	alert: Alert,
+	w: RoamWorld,
+	eye: Vec3,
+	orientation: Quat,
+	quarry: Seen,
+	dtMs: number,
+	t: AlertTuning = ALERT
+): AlertStep {
+	let { lookMs, sees: seeing } = alert;
+	lookMs -= dtMs;
+	if (lookMs <= 0) {
+		seeing = sees(w, eye, orientation, quarry, t);
+		lookMs += t.lookMs;
+		if (lookMs <= 0) lookMs = t.lookMs;
+	}
+	const seeMs = seeing ? alert.seeMs + dtMs : 0;
+	const noise = heard(eye, quarry.noise);
+	const base = { lookMs, sees: seeing, seeMs };
+
+	if (seeing && seeMs >= t.spotMs) {
+		return {
+			alert: {
+				...base,
+				state: 'spotted',
+				at: quarry.position,
+				ms: alert.state === 'spotted' ? alert.ms + dtMs : 0,
+				unseenMs: 0
+			},
+			raised: alert.state === 'spotted' ? null : 'spotted'
+		};
+	}
+	if (alert.state === 'spotted') {
+		const unseenMs = alert.unseenMs + dtMs;
+		// It still hears you: the sound keeps it on you.
+		const at = noise ? noise.at : alert.at;
+		if (unseenMs < t.lostMs || noise)
+			return {
+				alert: {
+					...base,
+					state: 'spotted',
+					at,
+					ms: alert.ms + dtMs,
+					unseenMs: noise ? 0 : unseenMs
+				},
+				raised: null
+			};
+		return { alert: { ...base, state: 'heard', at, ms: 0, unseenMs: 0 }, raised: null };
+	}
+	if (noise) {
+		return {
+			alert: { ...base, state: 'heard', at: noise.at, ms: 0, unseenMs: 0 },
+			raised: alert.state === 'unaware' ? 'heard' : null
+		};
+	}
+	if (alert.state === 'heard') {
+		const ms = alert.ms + dtMs;
+		if (ms < t.heardMs)
+			return { alert: { ...base, state: 'heard', at: alert.at, ms, unseenMs: 0 }, raised: null };
+	}
+	return {
+		alert: {
+			...base,
+			state: 'unaware',
+			at: null,
+			ms: alert.state === 'unaware' ? alert.ms + dtMs : 0,
+			unseenMs: 0
+		},
+		raised: null
+	};
+}

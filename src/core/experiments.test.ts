@@ -93,16 +93,20 @@ describe('the experiment registry (#255)', () => {
 		// kept until the pilot can walk round the city (David, 2026-12-09),
 		// the protoculture pickups (#361),
 		// and the run meters with their look (#442), and the car alarms (#430),
-		// and the Miss Macross billboard (#271).
+		// and the Miss Macross billboard (#271), and the Zentraedi hearing you,
+		// its sting and its marks (#449).
 		expect([...params].sort()).toEqual([
 			'aiedit',
+			'alertmark',
 			'at',
 			'billboard',
 			'caralarm',
 			'death',
+			'hear',
 			'meterlook',
 			'meters',
-			'protoculture'
+			'protoculture',
+			'sting'
 		]);
 		// Decided, and how the game plays now: Guardian (#251), the city reached
 		// through the arrival (#216, #215), the tactical intruder (#192); and on
