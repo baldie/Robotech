@@ -127,6 +127,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		label: 'Impact frames',
 		about: 'A hard hit on the hull freezes the frame for an instant and flashes an ink frame',
 		issue: 263
+	}),
+	// `?cityhaze=on` (core/city/pick, render/city/looks CITY_LOOK_HAZY).
+	toggle({
+		param: 'cityhaze',
+		on: 'on',
+		label: 'City haze',
+		about:
+			'Macross City: the far blocks, walls and ceiling fade pale and cool, so the hold reads huge',
+		issue: 335
 	})
 ];
 

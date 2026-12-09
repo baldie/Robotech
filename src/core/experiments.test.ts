@@ -81,6 +81,7 @@ describe('the experiment registry (#255)', () => {
 		expect([...params].sort()).toEqual([
 			'at',
 			'battloid',
+			'cityhaze',
 			'herolite',
 			'impact',
 			'levels',

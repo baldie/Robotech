@@ -67,7 +67,8 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Stray salvo',
 			'Light transforming fighter',
 			'City levels',
-			'Impact frames'
+			'Impact frames',
+			'City haze'
 		]);
 		for (const row of rows) expect(row).toMatchObject({ state: 'Off', checked: false });
 	});
