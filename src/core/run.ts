@@ -41,6 +41,7 @@ import {
 	shieldFraction,
 	strikeShield,
 	touchShield,
+	raiseShield,
 	restoreShield,
 	type ShieldHit,
 	type ShieldState,
@@ -110,6 +111,8 @@ import {
 	fillBar,
 	fuelEmpty,
 	gunCharged,
+	PROTOCULTURE_TICKS,
+	raiseBars,
 	salvoLoaded,
 	spendRounds,
 	spendSalvo,
@@ -828,6 +831,23 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 	if (!taken) return step;
 	const supplies = run.supplies.filter((s) => !taken.includes(s));
 	return { ...step, run: { ...run, meters, shield, supplies }, supplied: taken };
+}
+
+/**
+ * A protoculture pickup (#444): one tick more on every bar for the rest of
+ * the run (fuel, missiles, the gun pod and the shield), the new tick filled.
+ * Lost with the run: the next starts at the base bars (createRun). Nothing
+ * without the meters (Options > Experimental > Run meters).
+ */
+export function collectProtoculture(run: Run, rules: RunRules): Run {
+	if (!run.meters) return run;
+	return {
+		...run,
+		meters: raiseBars(run.meters, PROTOCULTURE_TICKS),
+		shield: rules.shield
+			? raiseShield(run.shield, PROTOCULTURE_TICKS, run.clock, rules.shield)
+			: run.shield
+	};
 }
 
 /**
