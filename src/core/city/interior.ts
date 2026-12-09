@@ -1106,6 +1106,26 @@ function partTop(p: Part): number {
 }
 
 export function interiorFor(layout: CityLayout, id: number): Interior {
+	const steps = interiorBuild(layout, id);
+	for (;;) {
+		const r = steps.next();
+		if (r.done) return r.value;
+	}
+}
+
+/**
+ * One building's inside, built a slice at a time (#410): each `next()` plans
+ * one floor, or lays out one floor's collision, so a caller can spread a tall
+ * tower over several frames. Draining it is `interiorFor`, the same inside to
+ * the bit: the slices take the same seeded stream in the same order.
+ *
+ * The slice after the ground floor yields the building's street doors (in the
+ * world's frame); every other slice yields null.
+ */
+export function* interiorBuild(
+	layout: CityLayout,
+	id: number
+): Generator<readonly StreetDoor[] | null, Interior, void> {
 	const b = layout.buildings[id];
 	if (!b)
 		throw new RangeError(`No building ${id} in the city (0 to ${layout.buildings.length - 1})`);
@@ -1113,21 +1133,37 @@ export function interiorFor(layout: CityLayout, id: number): Interior {
 	// raised onto the terrace, so its street doors open at the terrace's level
 	// and its windows stay where the facade (measured from that ground) paints them.
 	const base = b.parts[0]!.y0;
-	let inside: Interior;
-	if (!base) inside = interiorOf(layout, b, id);
-	else {
-		const lowered: Building = {
-			...b,
-			parts: b.parts.map((p) => ({ ...p, y0: p.y0 - base, y1: p.y1 - base }))
-		};
-		inside = raised(interiorOf(layout, lowered, id), base);
+	const ground: Building = base
+		? { ...b, parts: b.parts.map((p) => ({ ...p, y0: p.y0 - base, y1: p.y1 - base })) }
+		: b;
+	const steps = interiorOf(layout, ground, id);
+	let r = steps.next();
+	while (!r.done) {
+		yield r.value && base
+			? r.value.map((d) => ({ ...d, y0: d.y0 + base, y1: d.y1 + base }))
+			: r.value;
+		r = steps.next();
 	}
+	const inside = base ? raised(r.value, base) : r.value;
 	// The roof's machinery (roofs.ts) is the city's, in the world's frame: a pilot up there runs into it.
 	if (!inside.roof) return inside;
 	return {
 		...inside,
 		roof: { ...inside.roof, boxes: [...inside.roof.boxes, ...roofKit(layout, b)] }
 	};
+}
+
+/**
+ * A building's street doors (#410, #420), without building the rest of its
+ * inside: only its ground floor is planned. The same doors `interiorFor` gives.
+ */
+export function streetDoorsOf(layout: CityLayout, id: number): readonly StreetDoor[] {
+	const steps = interiorBuild(layout, id);
+	for (;;) {
+		const r = steps.next();
+		if (r.done) return r.value.doors;
+		if (r.value) return r.value;
+	}
 }
 
 /** The boxes of what roofs.ts stood on a building's top roof: its machinery, not the rails or the headhouse. */
@@ -1211,7 +1247,11 @@ function raised(inside: Interior, dy: number): Interior {
 	};
 }
 
-function interiorOf(layout: CityLayout, b: Building, id: number): Interior {
+function* interiorOf(
+	layout: CityLayout,
+	b: Building,
+	id: number
+): Generator<readonly StreetDoor[] | null, Interior, void> {
 	const seed = interiorSeed(layout.seed, id);
 	const rnd = seeded(seed);
 	const streets = streetTest(layout);
@@ -1260,6 +1300,7 @@ function interiorOf(layout: CityLayout, b: Building, id: number): Interior {
 	const skipped = doubleLobby ? slots.splice(1, 1)[0]! : null;
 	let run: Plan | null = null;
 	let lastPart = -1;
+	let streetDoors: StreetDoor[] = [];
 	for (let i = 0; i < slots.length; i++) {
 		const slot = slots[i]!;
 		const facets = facetsByPart[slot.part]!;
@@ -1321,20 +1362,23 @@ function interiorOf(layout: CityLayout, b: Building, id: number): Interior {
 			columns,
 			lights: lightsFor(frame, room, walls)
 		});
+		// A slice a floor (#410); after the ground floor, its street doors.
+		if (i === 0) {
+			streetDoors = doors.map((d) => {
+				const f = facets[d.facet]!;
+				return {
+					a: along(f, d.span.u0),
+					b: along(f, d.span.u1),
+					out: f.out,
+					y0: d.span.y0,
+					y1: d.span.y1,
+					shop: d.shop,
+					street: f.street
+				};
+			});
+			yield streetDoors;
+		} else yield null;
 	}
-	const groundFacets = facetsByPart[built[0]!.part]!;
-	const streetDoors: StreetDoor[] = doors.map((d) => {
-		const f = groundFacets[d.facet]!;
-		return {
-			a: along(f, d.span.u0),
-			b: along(f, d.span.u1),
-			out: f.out,
-			y0: d.span.y0,
-			y1: d.span.y1,
-			shop: d.shop,
-			street: f.street
-		};
-	});
 	// Open wells (#409), from their own stream so the plans above stay as they were.
 	const wells = openWells(seeded((seed ^ 0x2c1b3c6d) >>> 0), frame, built, streetDoors);
 	// Every floor but the top has the stair going on up through its ceiling, and the top too where it goes on to the roof.
@@ -1349,15 +1393,19 @@ function interiorOf(layout: CityLayout, b: Building, id: number): Interior {
 			lights: f.lights.filter((l) => !under.some((r) => overlapRect(r, l)))
 		};
 	});
-	const floors: Floor[] = floorsNoBoxes.map((f, k) => {
+	const floors: Floor[] = [];
+	for (let k = 0; k < floorsNoBoxes.length; k++) {
+		const f = floorsNoBoxes[k]!;
 		const next = floorsNoBoxes[k + 1];
 		const roof = !next || next.part !== f.part;
 		const holes = {
 			floor: wells.filter((w) => w.upper === k).map((w) => w.hole),
 			ceiling: wells.filter((w) => w.lower === k).map((w) => w.hole)
 		};
-		return { ...f, boxes: floorBoxes(f, roof, holes) };
-	});
+		floors.push({ ...f, boxes: floorBoxes(f, roof, holes) });
+		// Every few floors' collision, a slice (#410).
+		if (k % 4 === 3) yield null;
+	}
 	const stair = stairOf(frame, levels);
 	const roof = exit ? roofExit(frame, exit, b, roofY) : null;
 	return { id, seed, floors, stair, doors: streetDoors, wells, roof };
