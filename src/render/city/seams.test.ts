@@ -14,7 +14,7 @@ import {
 } from '../../core/city/interior';
 import { cityLayout } from '../../core/city/layout';
 import type { Geo } from './geometry';
-import { buildInterior, weld } from './interior';
+import { buildInterior, HEAD_DROP, weld } from './interior';
 
 type V = [number, number, number];
 
@@ -236,6 +236,18 @@ const cases = [
 			(b, k) => b.parts.every((p) => p.shape === 'box') && want(interiorFor(city, k))
 		);
 		return { city, id };
+	}),
+	// Chamfered towers (#428): the cut corners, where window heads flush with
+	// the ceiling once met the ceiling's diagonal edges at T-junctions. The
+	// issue's own (seed 1, building 2, two open wells), one with a roof exit,
+	// one with a single well. (Building 0 above is a chamfer too.)
+	{ city: cityLayout(1), id: 2 },
+	...[(i: Interior) => i.roof !== null, (i: Interior) => i.wells.length === 1].map((want) => {
+		const city = cityLayout(1);
+		const id = city.buildings.findIndex(
+			(b, k) => b.parts.some((p) => p.shape === 'chamfer') && want(interiorFor(city, k))
+		);
+		return { city, id };
 	})
 ];
 
@@ -245,6 +257,16 @@ describe('inside a building, seams (#408)', () => {
 		expect(cases.every(({ id }) => id >= 0)).toBe(true);
 		expect(insides.some((i) => i.wells.length > 0)).toBe(true);
 		expect(insides.some((i) => i.roof !== null)).toBe(true);
+	});
+
+	it('covers chamfered towers (#428)', () => {
+		const chamfered = cases.filter(({ city, id }) =>
+			city.buildings[id]?.parts.some((p) => p.shape === 'chamfer')
+		);
+		expect(chamfered.length).toBeGreaterThanOrEqual(3);
+		expect(
+			new Set(chamfered.map(({ city, id }) => `${city.seed}:${id}`)).size
+		).toBeGreaterThanOrEqual(3);
 	});
 
 	it('inks no line where a wall, the stairwell or a door head runs on as one surface', () => {
@@ -272,6 +294,34 @@ describe('inside a building, seams (#408)', () => {
 				...(inside.roof ? [inside.roof.ceiling] : [])
 			];
 			expect(tJunctions(g, ys), `seed ${city.seed} building ${id}`).toBe(0);
+		}
+	});
+	it('draws a window head flush with the ceiling a hair under it, not in its plane (#428)', () => {
+		for (const { city, id } of cases) {
+			const inside = interiorFor(city, id);
+			const g = buildInterior(inside, city.buildings[id]!).solid;
+			const P = g.positions,
+				N = g.normals,
+				C = g.colors,
+				I = g.indices;
+			const colour = (v: number) => [0, 1, 2].map((k) => C[v * 4 + k]!.toFixed(3)).join();
+			for (const f of inside.floors) {
+				if (!f.perimeter.some((w) => w.holes.some((h) => Math.abs(h.y1 - f.ceiling) < 1e-3)))
+					continue;
+				const inPlane = new Set<string>();
+				const under = new Set<string>();
+				for (let t = 0; t < I.length; t += 3) {
+					const v = I[t]!;
+					if (N[v * 3 + 1]! !== -1) continue;
+					const y = P[v * 3 + 1]!;
+					if (Math.abs(y - f.ceiling) < 1e-4) inPlane.add(colour(v));
+					else if (Math.abs(y - (f.ceiling - HEAD_DROP)) < 1e-4) under.add(colour(v));
+				}
+				const where = `seed ${city.seed} building ${id} y ${f.ceiling}`;
+				// The heads just under the ceiling, and none of their colour in its plane.
+				expect(under.size, where).toBeGreaterThan(0);
+				for (const c of under) expect(inPlane.has(c), where).toBe(false);
+			}
 		}
 	});
 });

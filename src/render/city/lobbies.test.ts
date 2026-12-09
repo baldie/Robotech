@@ -5,6 +5,7 @@ import {
 	distanceToDoor,
 	LOBBIES,
 	pickCuts,
+	fitLobbies,
 	pickLobbies,
 	type NearDoor
 } from '../../core/city/stream';
@@ -35,7 +36,8 @@ function worstLobbies(seed: number, lowPower: boolean) {
 		if (n === undefined) {
 			const g = buildInterior(interiorFor(layout, id), layout.buildings[id]!, {
 				leaves: false,
-				floors: [0]
+				floors: [0],
+				lite: true
 			});
 			cost.set(id, (n = g.solid.triangleCount + g.glass.triangleCount));
 		}
@@ -47,7 +49,9 @@ function worstLobbies(seed: number, lowPower: boolean) {
 		const x = (door.a[0] + door.b[0]) / 2 + door.out[0] * 2;
 		const z = (door.a[1] + door.b[1]) / 2 + door.out[1] * 2;
 		// `before` every building: what the hysteresis could hold, the most there can be.
-		const ids = pickLobbies(stream, x, door.y0, z, id, every, lowPower);
+		const near = pickLobbies(stream, x, door.y0, z, id, every, lowPower);
+		const cap = lowPower ? LOBBIES.triangles.lowPower : LOBBIES.triangles.desktop;
+		const ids = fitLobbies(near, lobby, cap);
 		const triangles = ids.reduce((n, i) => n + lobby(i), 0);
 		if (triangles > worst.triangles) worst = { triangles, lobbies: ids.length };
 	}
@@ -55,20 +59,30 @@ function worstLobbies(seed: number, lowPower: boolean) {
 }
 
 describe('the lobbies round the pilot (#410)', () => {
-	it('fit under the city budget’s headroom on the heaviest city', () => {
-		// render/city/build.test: the heaviest of seeds 0-39 is 436,079 (desktop) and 231,343 (low power).
+	it('fit under the city budget with the broken glass at its cap, on the heaviest city', () => {
+		// render/city/build.test: the heaviest of seeds 0-39 is 436,079 (desktop) and 231,343 (low power);
+		// core/city/glass.test: the broken glass at its cap is 11,912 and 5,256. All three at once.
 		const desktop = worstLobbies(29, false);
 		const low = worstLobbies(11, true);
 		expect(desktop.lobbies).toBeLessThanOrEqual(LOBBIES.max);
 		expect(low.lobbies).toBeLessThanOrEqual(LOBBIES.maxLowPower);
-		expect(436_079 + desktop.triangles).toBeLessThan(450_000);
-		expect(231_343 + low.triangles).toBeLessThan(300_000);
-		// Measured: re-measure if a lobby's floor or the reaches change.
-		expect(desktop.triangles).toBe(5_012);
-		expect(low.triangles).toBe(3_824);
+		expect(desktop.triangles).toBeLessThanOrEqual(LOBBIES.triangles.desktop);
+		expect(low.triangles).toBeLessThanOrEqual(LOBBIES.triangles.lowPower);
+		expect(436_079 + 11_912 + desktop.triangles).toBeLessThan(450_000);
+		expect(231_343 + 5_256 + low.triangles).toBeLessThan(300_000);
+		// The cap's own room: 450,000 less the city and the glass.
+		expect(436_079 + 11_912 + LOBBIES.triangles.desktop).toBeLessThan(450_000);
+		expect(231_343 + 5_256 + LOBBIES.triangles.lowPower).toBeLessThan(300_000);
 		console.info(
 			`lobbies: desktop ${desktop.triangles} (${desktop.lobbies}), low power ${low.triangles} (${low.lobbies})`
 		);
+	});
+
+	it('draws the nearest lobbies that fit under the cap, passing over one too big', () => {
+		const cost = (id: number) => ({ 1: 900, 2: 1500, 3: 800, 4: undefined })[id];
+		expect(fitLobbies([1, 2, 3, 4], cost, 2000)).toEqual([1, 3]);
+		expect(fitLobbies([2, 1], cost, 2000)).toEqual([2]);
+		expect(fitLobbies([4], cost, 2000)).toEqual([]);
 	});
 
 	it('keeps an open door open out to the close line, and opens none past the open line', () => {

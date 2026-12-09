@@ -245,7 +245,40 @@ export function distanceToDoor(d: StreetDoor, x: number, z: number): number {
  * the pilot's feet: from an upper floor or a roof, the street's doors stay
  * shut. Pacing guess, not yet seen by David.
  */
-export const LOBBIES = { open: 35, close: 42, height: 6, max: 3, maxLowPower: 2 } as const;
+export const LOBBIES = {
+	open: 35,
+	close: 42,
+	height: 6,
+	max: 3,
+	maxLowPower: 2,
+	/**
+	 * The lobbies' triangles at most, drawn together. The desktop's is what the
+	 * heaviest city (436,079) and the broken glass at its cap (11,912) leave
+	 * under the 450,000 line; low power has room to spare, and keeps it.
+	 */
+	triangles: { desktop: 2_000, lowPower: 4_000 }
+} as const;
+
+/**
+ * Of `ids` (nearest first), those drawn: each whose triangles (`cost`, or
+ * undefined while it is still being built) still fit under `cap` with the
+ * nearer ones drawn. One too big is passed over for a smaller one farther on.
+ */
+export function fitLobbies(
+	ids: readonly number[],
+	cost: (id: number) => number | undefined,
+	cap: number
+): number[] {
+	const out: number[] = [];
+	let spent = 0;
+	for (const id of ids) {
+		const n = cost(id);
+		if (n === undefined || spent + n > cap) continue;
+		spent += n;
+		out.push(id);
+	}
+	return out;
+}
 
 /**
  * Which neighbours' lobbies to draw from (x, y, z), nearest first: held

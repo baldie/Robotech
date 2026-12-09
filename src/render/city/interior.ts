@@ -43,6 +43,11 @@ export interface InteriorOptions {
 	 * left out: the doorways stand open for the pilot to walk through.
 	 */
 	readonly leaves?: boolean;
+	/**
+	 * A lobby seen from the street through its open door (#410): the walls
+	 * without their windows' reveals or panes, the city's own glass in front.
+	 */
+	readonly lite?: boolean;
 }
 
 const C = {
@@ -185,7 +190,17 @@ export function solidPieces(
 	return merged;
 }
 
-function perimeter(g: Geo, glass: Geo, w: PerimeterWall, style: FaceStyle) {
+/** How far under the ceiling a window head flush with it is drawn (#428). */
+export const HEAD_DROP = 0.002;
+
+function perimeter(
+	g: Geo,
+	glass: Geo,
+	w: PerimeterWall,
+	style: FaceStyle,
+	ceiling: number,
+	lite = false
+) {
 	const l = len(sub(w.b, w.a));
 	const dir: XZ = [(w.b[0] - w.a[0]) / l, (w.b[1] - w.a[1]) / l];
 	const inward: XZ = [-w.out[0], -w.out[1]];
@@ -199,6 +214,7 @@ function perimeter(g: Geo, glass: Geo, w: PerimeterWall, style: FaceStyle) {
 	const whole: InkFrame = { u0: 0, u1: l, v0: w.y0, v1: w.y1 };
 	for (const p of solidPieces(l, w.y0, w.y1, w.holes))
 		framedPanel(g, at(p.u0), at(p.u1), p.u0, p.u1, p.y0, p.y1, inward, style, whole);
+	if (lite) return;
 	const reveal = face(C.reveal, P.plain);
 	for (const h of w.holes) {
 		const door = w.doors.some(
@@ -208,7 +224,11 @@ function perimeter(g: Geo, glass: Geo, w: PerimeterWall, style: FaceStyle) {
 		panel(g, at(h.u0, SKIN), at(h.u0, 0.02), h.y0, h.y1, dir, reveal);
 		panel(g, at(h.u1, SKIN), at(h.u1, 0.02), h.y0, h.y1, [-dir[0], -dir[1]], reveal);
 		const head = [at(h.u0, SKIN), at(h.u1, SKIN), at(h.u1, 0.02), at(h.u0, 0.02)] as const;
-		g.flat(head, h.y1, false, reveal);
+		// A head flush with the ceiling drops a hair under it. In the ceiling's
+		// own plane it fought the ceiling, and on a chamfered tower its corners
+		// met the ceiling's cut edges part way along: T-junctions, pinholes (#428).
+		const flush = Math.abs(h.y1 - ceiling) < 1e-3;
+		g.flat(head, flush ? ceiling - HEAD_DROP : h.y1, false, reveal);
 		// A sill, but not at the floor: there the floor is the sill, and a second face would fight it.
 		if (!door && h.y0 - w.y0 > 1e-3) g.flat(head, h.y0, true, reveal);
 	}
@@ -528,7 +548,7 @@ export function buildInterior(
 export function* buildInteriorSteps(
 	inside: Interior,
 	building: Building,
-	{ palette = PALETTE, floors, leaves = true }: InteriorOptions = {}
+	{ palette = PALETTE, floors, leaves = true, lite = false }: InteriorOptions = {}
 ): Generator<void, InteriorGeometry, void> {
 	const solid = new Geo();
 	const glass = new Geo();
@@ -566,7 +586,7 @@ export function* buildInteriorSteps(
 			solid.flat(piece, f.ceiling, false, ceiling);
 		for (const h of above) holeRim(solid, h, f.y, face(C.soffit, P.plain));
 		for (const r of f.lights) lightPanel(solid, r, f.ceiling - 0.02, light);
-		for (const w of f.perimeter) perimeter(solid, glass, w, wall);
+		for (const w of f.perimeter) perimeter(solid, glass, w, wall, f.ceiling, lite);
 		const faces: WallFace[] = [];
 		for (const w of f.walls)
 			partition(solid, faces, w, w.kind === 'core' ? core : w.kind === 'spine' ? spine : part, {

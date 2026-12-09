@@ -11,11 +11,12 @@ import type { ChaseView } from '../../core/camera/chase';
 import type { Box } from '../../core/collision/proxy';
 import type { StreetDoor } from '../../core/city/interior';
 import { doorLeaves, footCamera, type FootView } from '../../core/onfoot/camera';
+import { approach } from '../../core/math';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
 import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { FootWorld } from '../../core/onfoot/world';
 import type { CityView } from './index';
-import { distanceToDoor, pickCuts, pickLobbies } from '../../core/city/stream';
+import { distanceToDoor, LOBBIES, pickCuts, pickLobbies } from '../../core/city/stream';
 import { DOOR_CUTS } from './index';
 import { createInsideViews } from './insideViews';
 import type { CityLook } from './looks';
@@ -26,6 +27,9 @@ import { createPilotView, type PilotView } from './pilotView';
 const DOOR_REACH = 14;
 /** The near clip on foot (m): a wall at arm's length must still draw. */
 const NEAR = 0.1;
+/** Seconds for the body to go into or out of its jump (#421): quick, but no pop. */
+const AIR_EASE = 0.08;
+
 /**
  * Milliseconds a frame the insides may take to stream in (#410): the stream's
  * slices and the meshes' together. A slice is a floor; one runs every frame
@@ -60,10 +64,14 @@ export function createFootStage(
 	protoculture: Protoculture | null = null,
 	{ offices = false, stream = true, lowPower = false }: FootStageOptions = {}
 ): FootStage {
+	// Made with the stage, so the model is in by the time the pilot gets out (#421).
+	let pilotView: PilotView | null = createPilotView(scene, look);
+	/** 0 on the ground .. 1 in the air, eased so a jump's take-off and landing never pop. */
+	let air = 0;
+
 	const views = createInsideViews(scene, world, look, { offices, sliced: stream });
 	const budget = lowPower ? FRAME_MS.lowPower : FRAME_MS.desktop;
 	let lobbies: number[] = [];
-	let pilotView: PilotView | null = null;
 	let pickupView: PickupView | null = null;
 	const right = new Vector3();
 	const up = new Vector3();
@@ -89,6 +97,7 @@ export function createFootStage(
 
 	function putAway() {
 		pilotView?.show(null);
+		air = 0;
 		pickupView?.frame([], 0, eye, right, up);
 		building = -1;
 		lobbies = [];
@@ -118,6 +127,7 @@ export function createFootStage(
 			}
 			pilotView ??= createPilotView(scene, look);
 			const { x, y, z } = pilot.position;
+			air = approach(air, pilot.grounded ? 0 : 1, dtMs, AIR_EASE);
 			pilotView.show({
 				x,
 				y,
@@ -125,7 +135,9 @@ export function createFootStage(
 				facing: pilot.facing,
 				stride: pilot.stride,
 				gait: pilot.gait,
-				crouch: pilot.crouch ?? 0
+				crouch: pilot.crouch ?? 0,
+				air,
+				vy: pilot.vy
 			});
 			// Stream the insides round the pilot (#410): what is near is built ahead, a slice at a time.
 			const t0 = performance.now();
@@ -137,7 +149,13 @@ export function createFootStage(
 			building = on.length ? (door && on.includes(door.id) ? door.id : on[0]!) : (door?.id ?? -1);
 			// And the lobbies of the buildings round about, their street doors open (#410).
 			lobbies = stream ? pickLobbies(world.interiors, x, y, z, building, lobbies, lowPower) : [];
-			views.frame(building, lobbies, Math.max(budget - (performance.now() - t0), 0));
+			views.frame(
+				building,
+				lobbies,
+				Math.max(budget - (performance.now() - t0), 0),
+				undefined,
+				lowPower ? LOBBIES.triangles.lowPower : LOBBIES.triangles.desktop
+			);
 			const at = door && door.id === building && views.shown(building) ? door.door : null;
 			const cuts = pickCuts(
 				world.interiors,
