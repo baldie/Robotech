@@ -5,7 +5,8 @@ Written by Scout.
 **Status:** design note, not work for now. The roguelike loop still comes last
 (the build order behind #256, and `.claude/agents/lark.md`); this records what
 David settled so the work that comes before it does not paint it into a corner.
-No tickets have been filed from it.
+David asked for tickets on 2026-12-09: the loop is filed as #441 to #451
+(label `system:run-loop`). The enemy models are David's own tickets.
 
 **Source:** David talking it through with Scout on a voice call, 2026-12-09,
 about 10:50 to 11:14 AM PT. His words were speech-recognised, so spoken
@@ -50,7 +51,7 @@ The feel has two halves that alternate:
 5. Meters **carry over between waves**, "for now", so you have to get good at
    all three waves (David). The quiet stretch between waves is your only
    chance to scavenge before the next breach.
-5. **Death:** a quick "you died" screen (below), then you are following the
+6. **Death:** a quick "you died" screen (below), then you are following the
    intruder into the city again, at base bars (David).
 
 ## The waves
