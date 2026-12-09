@@ -236,13 +236,13 @@ Ranked, most important first, each with a recommendation.
    yes, it ends the run in MIA. To keep it fair, an alert sounds when a
    Zentraedi spots your parked Veritech, and it has enough armour that you
    can dash back and take off.
-4. **What starts the next wave?** Clearing a wave, then a fixed quiet spell, or
+3. **What starts the next wave?** Clearing a wave, then a fixed quiet spell, or
    you choosing when? Recommendation: a quiet spell that starts when the wave
    is cleared, with rumbles through the ceiling as the warning, tuned by feel.
 4. **How fast is the restart?** Recommendation: a death puts you back at the
    arrival through the breach, skipping the launch intro (#65) and the space
    chase, so a death in wave one is playing again within seconds.
-6. **The song's limits.** How long the trance lasts, whether a hit wakes only
+5. **The song's limits.** How long the trance lasts, whether a hit wakes only
    the one you hit or everyone in earshot, and whether the boss falls for it.
    Recommendation: it lasts as long as the song; a hit wakes the one you hit;
    the boss turns to listen but only stops for a few seconds.
