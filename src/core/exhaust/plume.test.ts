@@ -130,3 +130,19 @@ describe('pickBurner', () => {
 		expect(pickBurner('?burner=%20OFF%20')).toBeNull();
 	});
 });
+
+describe('the foot nozzles (#398)', () => {
+	it('show no plume at zero thrust (a parked Guardian), and grow out of it on boost', () => {
+		const dark = plumeShape(0, 'foot', BURNER.veritech);
+		expect(dark.length).toBe(0);
+		expect(dark.brightness).toBe(0);
+		expect(dark.glow).toBe(0);
+		// The main nozzles keep their pilot glow at idle: the feet do not.
+		expect(plumeShape(0, 'main', BURNER.veritech).brightness).toBeGreaterThan(0);
+		const walk = plumeShape(0.2, 'foot', BURNER.veritech);
+		const boost = plumeShape(1, 'foot', BURNER.veritech);
+		expect(walk.length).toBeGreaterThan(0);
+		expect(boost.length).toBeGreaterThan(walk.length);
+		expect(boost.brightness).toBeGreaterThan(walk.brightness);
+	});
+});

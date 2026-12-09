@@ -154,3 +154,20 @@ export function orbit(view: ChaseView, centre: Vec3, degrees: number): ChaseView
 	};
 	return { ...view, eye: turn(view.eye), target: turn(view.target), up: { x: 0, y: 1, z: 0 } };
 }
+
+/**
+ * The view's eye pulled `factor` times as far from `centre` along the ground and
+ * dropped to a hand's height over the soles (`?seatdist=`, debug): the machine
+ * side on, feet and all, for a card. The aim stays.
+ */
+export function pull(view: ChaseView, centre: Vec3, factor: number): ChaseView {
+	if (factor === 1) return view;
+	return {
+		...view,
+		eye: {
+			x: centre.x + (view.eye.x - centre.x) * factor,
+			y: centre.y - 5,
+			z: centre.z + (view.eye.z - centre.z) * factor
+		}
+	};
+}

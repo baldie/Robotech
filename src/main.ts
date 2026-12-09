@@ -458,6 +458,8 @@ offerGuardian(!!rules.guardian);
 let thud = createShake();
 // ?seat=<degrees> swings the camera round the craft, to judge Guardian side on.
 let seat = guardianCode ? guardianCode.view.pickSeat(search) : null;
+// ?seatdist=<factor> (debug) pulls it away: 2 puts the eye twice as far, to see the feet.
+const seatDist = Number(new URLSearchParams(search).get('seatdist')) || 1;
 const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,
 	intent: () => input.sampleStep(STEP_MS),
@@ -910,7 +912,13 @@ engine.runRenderLoop(() => {
 				)
 			: camera;
 	const eye =
-		seat === null || !guardianCode ? street : guardianCode.view.orbit(street, pose.position, seat);
+		seat === null || !guardianCode
+			? street
+			: guardianCode.view.pull(
+					guardianCode.view.orbit(street, pose.position, seat),
+					pose.position,
+					seatDist
+				);
 	arrivalCity?.frame(run.arrival);
 	// The HUD rides the descent hidden and powers up at the handover, as it
 	// does off the catapult (ui/intro.css, #180).
@@ -1036,7 +1044,8 @@ engine.runRenderLoop(() => {
 		},
 		// ?interior= (#217): a free eye inside one building instead of the chase seat.
 		// On foot (#222), the shoulder camera.
-		city?.interior?.view(dt) ?? footView ?? view,
+		// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
+		city?.interior?.view(dt) ?? (seat === null ? footView : null) ?? view,
 		thrust,
 		run.gear && gearPose(run.gear.extension),
 		run.mode &&
@@ -1044,6 +1053,16 @@ engine.runRenderLoop(() => {
 			guardianCode && {
 				progress: run.mode.progress,
 				stand: run.mode.stand,
+				park: run.mode.park,
+				canopy: run.mode.canopy,
+				out: !!run.foot,
+				plume: guardianCode.core.footThrust(
+					run.mode,
+					run.boost,
+					run.craft.speed,
+					!!run.foot,
+					rules.guardian.tuning
+				),
 				gait: guardianCode.core.gait(run.mode, rules.guardian.tuning)
 			}
 	);
