@@ -23,7 +23,8 @@ import {
 import { createBreach } from './breach';
 import { DEFAULT_BREACH, type BreachLook } from '../core/breach/look';
 import { CRAFTS, INTRUDER_CRAFT } from '../core/craft';
-import type { Exhaust } from './exhaust';
+import type { CraftBurner, Exhaust } from './exhaust';
+import { FOE_THRUST, foeThrust } from '../core/exhaust/foeThrust';
 
 /** What the beat sequencer puts in the world: the intruder and the breach. */
 export interface MissionView {
@@ -73,6 +74,8 @@ export interface EscortPose {
 	readonly before: Vec3;
 	readonly now: Vec3;
 	readonly orientation: Quat;
+	/** Whether it moved this step: on the ground, its thrusters burn full, else low (#481). */
+	readonly moving: boolean;
 }
 
 /** Where the glint sits on the intruder's pivot, metres: over the head, toward the camera side. */
@@ -130,6 +133,12 @@ export interface MissionViewOptions {
 	 * never settles.
 	 */
 	readonly intruder?: boolean;
+	/**
+	 * A city foe in the air burns its thrusters full, moving or not (#481,
+	 * core/exhaust/foeThrust; default true). False (`?foeburn=off`): full only
+	 * while it moves, as before.
+	 */
+	readonly foeBurn?: boolean;
 }
 
 export function createMissionView(
@@ -141,7 +150,8 @@ export function createMissionView(
 		lowPower = false,
 		reducedMotion = false,
 		doors = false,
-		intruder = true
+		intruder = true,
+		foeBurn = true
 	}: MissionViewOptions = {}
 ): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
@@ -207,13 +217,23 @@ export function createMissionView(
 		() => void (modelReady = true),
 		() => undefined
 	);
-	const escortPivots: { pivot: TransformNode; dressed: boolean }[] = [];
+	// Each has its own thrusters (#481), made with its pivot and pooled with it:
+	// one small plume mesh and one draw call a foe, at most a wave's escorts.
+	const escortPivots: {
+		pivot: TransformNode;
+		dressed: boolean;
+		burner: CraftBurner | null;
+	}[] = [];
 	function escortPivot(i: number) {
 		while (escortPivots.length <= i) {
-			const node = new TransformNode(`Escort pivot ${escortPivots.length}`, scene);
+			const k = escortPivots.length;
+			const node = new TransformNode(`Escort pivot ${k}`, scene);
 			node.rotationQuaternion = Quaternion.Identity();
 			node.setEnabled(false);
-			escortPivots.push({ pivot: node, dressed: false });
+			const plume =
+				exhaust?.look &&
+				exhaust.craft(`Escort ${k}`, node, craft.nozzles, exhaust.look[INTRUDER_CRAFT]);
+			escortPivots.push({ pivot: node, dressed: false, burner: plume || null });
 		}
 		const escort = escortPivots[i]!;
 		if (modelReady && !escort.dressed) {
@@ -223,7 +243,7 @@ export function createMissionView(
 			tagWorld(meshes);
 			onMeshes?.(meshes);
 		}
-		return escort.pivot;
+		return escort;
 	}
 
 	const world = new Vector3();
@@ -239,14 +259,14 @@ export function createMissionView(
 		return { x: out.x, y: out.y, behind };
 	}
 
-	/** Places the intruder between two steps; full thrust while it flies, a low burn while it waits. */
-	function pose(before: Vec3, now: Vec3, q: Quat, alpha: number, moving: boolean) {
+	/** Places the intruder between two steps, its thrusters burning at `thrust` (0-1). */
+	function pose(before: Vec3, now: Vec3, q: Quat, alpha: number, thrust: number) {
 		pivot.position.set(
 			before.x + (now.x - before.x) * alpha,
 			before.y + (now.y - before.y) * alpha,
 			before.z + (now.z - before.z) * alpha
 		);
-		if (burner) burner.drive(moving ? 0.75 : 0.2, scene.getEngine().getDeltaTime());
+		if (burner) burner.drive(thrust, scene.getEngine().getDeltaTime());
 		pivot.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
 	}
 
@@ -282,16 +302,20 @@ export function createMissionView(
 		lead(before, now, orientation, alpha, moving) {
 			startLoad();
 			pivot.setEnabled(true);
-			pose(before, now, orientation, alpha, moving);
+			// In the city (#481): full in the air, moving or hovering.
+			pose(before, now, orientation, alpha, foeThrust(moving, now.y, foeBurn));
 		},
 		intruderTarget() {
 			return pivot.isEnabled(false) ? project(pivot.position) : null;
 		},
 		escorts(foes, alpha) {
 			if (foes.length) startLoad();
+			const dtMs = scene.getEngine().getDeltaTime();
 			foes.forEach((foe, i) => {
-				const node = escortPivot(i);
+				const escort = escortPivot(i);
+				const node = escort.pivot;
 				node.setEnabled(true);
+				escort.burner?.drive(foeThrust(foe.moving, foe.now.y, foeBurn), dtMs);
 				node.position.set(
 					foe.before.x + (foe.now.x - foe.before.x) * alpha,
 					foe.before.y + (foe.now.y - foe.before.y) * alpha,
@@ -327,7 +351,7 @@ export function createMissionView(
 				now.position,
 				now.orientation,
 				alpha,
-				moving
+				moving ? FOE_THRUST.full : FOE_THRUST.idle
 			);
 			stepGlintView(current);
 		},

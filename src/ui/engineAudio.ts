@@ -233,6 +233,7 @@ const silentFilm: FilmControls = {
 	breachTorn() {},
 	missileBurst() {},
 	gun() {},
+	foes() {},
 	stop() {}
 };
 

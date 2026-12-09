@@ -56,6 +56,7 @@ import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Ve
 import { lookRotation } from '../mission/sequencer';
 import type { Lead } from './lead';
 import { createAlert, stepAlert, type Alert, type AlertTuning, type Noise } from './alert';
+import { CREAK_IDLE, stepCreak, turnRate, type Creak } from './creak';
 
 export const ROAM = {
 	/**
@@ -281,6 +282,8 @@ export interface Roam {
 	readonly actionMs: number;
 	/** Shells in flight: where each lands and when. */
 	readonly shells: readonly { readonly leftMs: number; readonly at: Vec3 }[];
+	/** Its joints (#482, guide/creak): mid-turn or not, and how long since its actuator sounded. */
+	readonly creak?: Creak;
 	/** What it knows of you (#449); absent while its rules have no `alert`. */
 	readonly alert?: Alert;
 }
@@ -304,6 +307,8 @@ export interface RoamShot {
 	readonly travelMs: number;
 	readonly lands: 'world' | 'none';
 	readonly kind: 'pulse' | 'cannon';
+	/** The first round of its burst (#482): where the burst's sound starts. */
+	readonly opens?: boolean;
 }
 
 export interface RoamStep {
@@ -313,6 +318,8 @@ export interface RoamStep {
 	readonly blasts: readonly Vec3[];
 	/** It went up an alert state this step (#449): heard you (the ?) or spotted you (the ! and the sting). */
 	readonly raised?: 'heard' | 'spotted' | null;
+	/** A sharp turn started this step (#482, guide/creak): its actuator sounds. */
+	readonly creaked?: boolean;
 }
 
 /** A seeded generator over a state number, mulberry32. */
@@ -738,7 +745,13 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 		dtMs,
 		r
 	);
-	const roam: Roam = { ...fired.roam, velocity, seed: rnd.state };
+	// Its joints (#482): a sharp turn, a pivot or an aim swung starts the actuator.
+	const creak = stepCreak(
+		roam0.creak ?? CREAK_IDLE,
+		turnRate(lead.orientation, orientation, dtMs),
+		dtMs
+	);
+	const roam: Roam = { ...fired.roam, velocity, seed: rnd.state, creak: creak.creak };
 	return {
 		lead: {
 			...lead,
@@ -750,7 +763,8 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 		},
 		shots: fired.shots,
 		blasts: fired.blasts,
-		...(aware?.raised ? { raised: aware.raised } : {})
+		...(aware?.raised ? { raised: aware.raised } : {}),
+		...(creak.sounds ? { creaked: true } : {})
 	};
 }
 
@@ -851,7 +865,14 @@ function fire(
 		const aim = lerp3(aimFrom, aimTo, k);
 		const to = action === 'havoc' ? aim : landing(w, muzzle, aim);
 		const travelMs = (length(sub(to, muzzle)) / t.roundSpeed) * 1000;
-		shots.push({ from: muzzle, to, travelMs, lands: 'world', kind: 'pulse' });
+		shots.push({
+			from: muzzle,
+			to,
+			travelMs,
+			lands: 'world',
+			kind: 'pulse',
+			...(left === t.burstRounds ? { opens: true } : {})
+		});
 		left--;
 		waitMs += t.roundMs;
 		if (left === 0) {

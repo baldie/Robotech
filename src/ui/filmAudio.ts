@@ -19,6 +19,7 @@ import footstepAac from '../../assets/audio/sfx/mech_footstep.m4a?url';
 import alarmOgg from '../../assets/audio/sfx/sdf1_alarm.ogg?url';
 import alarmAac from '../../assets/audio/sfx/sdf1_alarm.m4a?url';
 import { BURST_GAP_MS, BURST_RATES } from '../core/audio/missile';
+import { FOE_SOUND, admitVoice, type FoePlay, type FoeSoundKind } from '../core/audio/foes';
 import {
 	BATTLE_IDLE,
 	BURNER_IDLE,
@@ -111,6 +112,11 @@ export interface FilmControls {
 	 * PLAYER_GUN); let go, it falls away.
 	 */
 	gun(firing: boolean): void;
+	/**
+	 * The city foes' guns and joints (#482, core/audio/foes hearFoes), at most
+	 * FOE_SOUND's voices of each at once: a louder one lets the quietest go.
+	 */
+	foes(plays: readonly FoePlay[], lowPower: boolean): void;
 	/** A restart: whatever still sounds falls away. */
 	stop(): void;
 }
@@ -176,6 +182,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	let burstTurn = 0;
 	let gunNext: number | null = null;
 	let gunTurn = 0;
+	/** The foes' voices sounding (#482), each with its kind and gain, for the caps. */
+	const foeVoices = new Map<Voice, { kind: FoeSoundKind; gain: number }>();
 	/** The footstep is wanted: Guardian is in the run, from boot or since the arrival. */
 	let footstepsWanted = options.footsteps;
 	let footstepsStarted = false;
@@ -309,6 +317,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			live.delete(voice);
 			if (ignition === voice) ignition = null;
 			gunVoices.delete(voice);
+			foeVoices.delete(voice);
 		};
 		if (duration === undefined) source.start(t, offset);
 		else source.start(t, offset, duration);
@@ -435,9 +444,36 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 				gunNext = at + length - PLAYER_GUN.overlapS;
 			}
 		},
+		foes(plays, lowPower) {
+			for (const play of plays) {
+				const mine = [...foeVoices].filter(([, v]) => v.kind === play.kind);
+				const cap = FOE_SOUND[play.kind].voices[lowPower ? 'lowPower' : 'desktop'];
+				const letGo = admitVoice(
+					mine.map(([, v]) => v.gain),
+					play.gain,
+					cap
+				);
+				if (letGo === null) continue;
+				if (letGo >= 0) {
+					const [quietest] = mine[letGo]!;
+					foeVoices.delete(quietest);
+					fade(quietest, 0.04);
+				}
+				const voice = playUse(play.kind === 'gun' ? 'foeGun' : 'foeActuator', {
+					clip: play.clip,
+					gain: play.gain,
+					pan: play.pan,
+					rate: play.rate,
+					offset: play.offset,
+					...(play.duration === undefined ? {} : { duration: play.duration })
+				});
+				if (voice) foeVoices.set(voice, { kind: play.kind, gain: play.gain });
+			}
+		},
 		stop() {
 			pendingAlarm = null;
 			gunVoices.clear();
+			foeVoices.clear();
 			gunNext = null;
 			for (const voice of live) fade(voice, 0.05);
 			ignition = null;

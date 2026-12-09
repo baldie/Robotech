@@ -285,6 +285,36 @@ describe('the city intruder at large (#411)', () => {
 		});
 	});
 
+	it('marks the first round of every burst, for its sound (#482)', () => {
+		const run = fly(startRoam(lead(onBoulevard), rules), () => far, 90);
+		const pulses = run.shots.filter((s) => s.shot.kind === 'pulse');
+		const opens = pulses.filter((s) => s.shot.opens);
+		expect(opens.length).toBeGreaterThan(3);
+		// Each opening round follows a pause; no round inside a burst opens one.
+		pulses.forEach((s, i) => {
+			const gap = i === 0 ? Infinity : s.at - pulses[i - 1]!.at;
+			if (s.shot.opens) expect(gap).toBeGreaterThan(ROAM.roundMs + STEP_MS);
+			else expect(gap).toBeLessThanOrEqual(ROAM.roundMs + STEP_MS);
+		});
+		expect(run.shots.filter((s) => s.shot.kind === 'cannon' && s.shot.opens)).toEqual([]);
+	});
+
+	it('sounds its joints as it turns sharply, never every step (#482)', () => {
+		let l = startRoam(lead(onBoulevard), rules);
+		const creaks: number[] = [];
+		const steps = Math.round(90000 / STEP_MS);
+		for (let k = 0; k < steps; k++) {
+			const step = stepRoam(l, rules, far, STEP_MS);
+			l = step.lead;
+			if (step.creaked) creaks.push(k * STEP_MS);
+		}
+		// It turns at corners and swings to new walls: heard, but no rattle.
+		expect(creaks.length).toBeGreaterThan(3);
+		expect(creaks.length).toBeLessThan(90000 / 1200);
+		const gaps = creaks.slice(1).map((t, i) => t - creaks[i]!);
+		expect(Math.min(...gaps)).toBeGreaterThanOrEqual(1200);
+	});
+
 	it('is the same every time', () => {
 		const a = fly(startRoam(lead(onBoulevard), rules), () => far, 30);
 		const b = fly(startRoam(lead(onBoulevard), rules), () => far, 30);
