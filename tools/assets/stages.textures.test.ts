@@ -215,6 +215,25 @@ describe('compressTextures', () => {
 		expect(b.getImage()).toBe(already);
 	});
 
+	it('keeps a palette atlas exact (#330: lossy WebP greyed the cars)', async () => {
+		const doc = new Document();
+		// A 2x2 palette of saturated cells, as the low-poly car packs' atlases are.
+		const cells = [255, 220, 0, 230, 60, 0, 40, 40, 40, 255, 255, 255];
+		const image = new Uint8Array(
+			await sharp(Buffer.from(cells), { raw: { width: 2, height: 2, channels: 3 } })
+				.png()
+				.toBuffer()
+		);
+		const t = doc.createTexture().setImage(image).setMimeType('image/png').setURI('p.png');
+		await compressTextures(doc, 'webp', { lossless: 'palettes' });
+		expect(t.getMimeType()).toBe('image/webp');
+		const out = await sharp(t.getImage() as Uint8Array)
+			.removeAlpha()
+			.raw()
+			.toBuffer();
+		expect([...out]).toEqual(cells);
+	});
+
 	it('does nothing to a document with no textures', async () => {
 		const doc = new Document();
 		await compressTextures(doc, 'webp');
