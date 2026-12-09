@@ -44,12 +44,14 @@ describe('controlRows (#128)', () => {
 			'Roll',
 			'Throttle',
 			'Boost',
+			'Missiles',
 			'Menu'
 		]);
 		const pitch = rows[1]!;
 		expect(pitch.keys).toBe('W / S · ↑ ↓');
 		expect(rows[2]).toMatchObject({ keys: 'A / D', pad: 'LB / RB' });
-		expect(rows[5]).toMatchObject({ keys: 'Esc', pad: 'Start', touch: 'Menu button' });
+		expect(rows[5]).toMatchObject({ keys: 'Right click · X', pad: 'X', touch: 'Missiles button' });
+		expect(rows[6]).toMatchObject({ keys: 'Esc', pad: 'Start', touch: 'Menu button' });
 		for (const row of rows) for (const cell of Object.values(row)) expect(cell).not.toBe('');
 	});
 	it('follows the invert toggle and the touch scheme', () => {
@@ -81,12 +83,13 @@ describe('the transform (#218)', () => {
 });
 
 describe('the hold (#315)', () => {
-	it('has no key or button of its own: X is nothing now, and Q is the gun’s (#220)', () => {
+	it('has no key or button of its own: the pad’s X is the missiles’ (#221), and Q is the gun’s (#220)', () => {
 		expect('stand' in KEYS).toBe(false);
 		expect('stand' in PAD).toBe(false);
 		for (const [action, codes] of Object.entries(KEYS))
 			if (action !== 'fire') expect(codes).not.toContain('KeyQ');
-		for (const buttons of Object.values(PAD)) expect(buttons).not.toContain(2);
+		for (const [action, buttons] of Object.entries(PAD))
+			if (action !== 'missile') expect(buttons).not.toContain(2);
 		expect(FLIGHT_KEYS.has('KeyQ')).toBe(false);
 	});
 	it('gets a row in the controls list only with Battloid on', () => {
@@ -117,5 +120,16 @@ describe('the gun pod’s trigger (#220)', () => {
 			pad: 'RT',
 			touch: 'Hold the Fire button'
 		});
+	});
+});
+
+describe('the missiles (#221)', () => {
+	it('are X, and the pad’s X, clashing with no other key or button', () => {
+		expect(KEYS.missile).toEqual(['KeyX']);
+		expect(PAD.missile).toEqual([2]);
+		for (const [action, codes] of Object.entries(KEYS))
+			if (action !== 'missile') expect(codes).not.toContain('KeyX');
+		for (const [action, buttons] of Object.entries(PAD))
+			if (action !== 'missile') expect(buttons).not.toContain(2);
 	});
 });

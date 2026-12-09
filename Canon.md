@@ -155,6 +155,40 @@ that makes a scene feel real or feel like toys, and all three of these are
   200-round magazine is on `CutList.md`). Robotech says Guardian and Battloid,
   never GERWALK or Battroid (Terminology).
 
+- **The missiles: four underwing hardpoints (#221).** The VF-1 carries its
+  missiles on **four pivoting hardpoints under the wings**. The Macross
+  Compendium lists the loads: **twelve AMM-1 hybrid guided multipurpose
+  missiles, three a hardpoint**; or twelve Mk-82 bombs, three a hardpoint; or
+  **six RMS-1 anti-ship reaction missiles**, two on each outboard hardpoint and
+  one on each inboard; or **four UUM-7 micro-missile pods, one a hardpoint,
+  each with up to fifteen Bifors HMM-01 micro-missiles**. The FAST Pack adds
+  micro-missile pods (NP-AR-01) under the fuselage in Fighter and on the lower
+  arms in Guardian and Battloid (the source's GERWALK and Battroid); the GBP-1S
+  armor carries its own micro-missiles for Battloid. Sources: <https://macross.anime.net/wiki/VF-1_Valkyrie> (the
+  four hardpoints and every load above, Bifors as the HMM-01's maker) and
+  <https://en.wikipedia.org/wiki/VF-1_Valkyrie> ("four underwing hardpoints
+  holding up to twelve medium-range AMM-1 missiles", "six RMS-1 large
+  anti-ship reaction missiles or four UUM-7 micro-missile pods containing up to
+  15 Bifors HMM-01"). [solid for Macross; unverified against a Robotech source]
+  Both are Macross material. A Robotech roleplaying sourcebook, as quoted on a
+  fan wiki, gives each hardpoint three medium-range missiles, two long-range
+  missiles or one mini-missile pod of fifteen: the same airframe with other
+  names; not checked against the book. [unverified] Neither source says which
+  modes fire the underwing missiles; on screen the swarm comes from the
+  fighter.
+- **The "Itano Circus".** The show's missile swarms, many missiles on
+  curling, crossing smoke trails, are animator Ichirō Itano's way of drawing
+  aerial combat, which became famous through the dogfights of The Super
+  Dimension Fortress Macross (1982), the series Robotech adapts. Source:
+  <https://en.wikipedia.org/wiki/Ichir%C5%8D_Itano> ("a highly stylized and
+  acrobatic method of depicting aerial combat and dogfights"). [solid]
+- **In this game (#221):** the missiles are the fighter's. A salvo is twelve
+  micro-missiles, three from each hardpoint's pod (the UUM-7 load, fired
+  three at a time), and the pods reload: the endless supply and the reload
+  are invented for play, the canon pods hold sixty between them. Guardian and
+  Battloid fight with the gun pod; missiles there (the FAST Pack's arm pods)
+  are a later extension. `MISSILE` in `src/core/missile/missile.ts`.
+
 - **Female Power Armor: 16.75 m, contested.** The Macross Compendium gives
   16.75 m overall height with a bracketed alternate of 18.8 m, and the movie
   specification gives 17.1 m. Mass 32,500 kg. **No Robotech-specific figure has

@@ -14,6 +14,9 @@ import {
 	controlHandedOver,
 	createRun,
 	doorsShut,
+	contactMade,
+	missileReady,
+	missileTarget,
 	msSinceEnd,
 	runThrust,
 	stepRun,
@@ -56,6 +59,10 @@ import { bindFireButton } from './ui/hud/fireButton';
 import { GUN, gunReady } from './core/gun/gun';
 import { leadAlive } from './core/guide/lead';
 import { createGunView } from './render/gun';
+import { createMissileView } from './render/missiles';
+import { MISSILE } from './core/missile/missile';
+import { bindMissileButton } from './ui/hud/missileButton';
+import { createLockReticle } from './ui/hud/lockReticle';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { mountFps } from './ui/hud/fps';
@@ -265,6 +272,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		// The waiting fighter must not sink while the eye looks round (#217).
 		...(city.interior ? { gravity: null } : {}),
 		gear: gearRules(search, city.proxies),
+		// The missiles (#221) burst on the city's boxes.
+		missiles: { boxes: city.proxies },
 		arrival: breach,
 		// The intruder leading the arrival on through the city (#226).
 		lead: scent && breach ? route : null,
@@ -302,7 +311,9 @@ const spaceRules: RunRules = {
 	intruderAi: pickIntruderAi(search),
 	// The landing gear comes and goes on its own (#229), over the city's boxes in
 	// the city; ?gear=off leaves it as modelled.
-	gear: gearRules(search, null)
+	gear: gearRules(search, null),
+	// The fighter's missiles (#221): in space nothing stops them but the intruder.
+	missiles: { boxes: [] }
 };
 /** The rules the run plays by now: space's, or the city's once it is there. */
 let rules: RunRules = city
@@ -336,6 +347,11 @@ let guardianOffered = false;
 // The gun pod's trigger (#220): held, shown only while the gun is ready.
 const fireButton = document.querySelector<HTMLButtonElement>('#fire')!;
 const fire = bindFireButton(fireButton, input);
+// The missiles' launch (#221): a tap, shown while the fighter can fire them.
+const missileButton = bindMissileButton(
+	document.querySelector<HTMLButtonElement>('#missile')!,
+	input
+);
 /** Guardian is there in the city, and only there: its key, pad button and Transform button. */
 function offerGuardian(on: boolean) {
 	input.setGuardian(on);
@@ -401,10 +417,13 @@ const runInput: RunInput = {
 	transform: () => input.consumeTransform(),
 	hold: () => input.consumeHold(),
 	battloid: () => input.consumeBattloid(),
-	fire: () => input.firing
+	fire: () => input.firing,
+	missile: () => input.consumeMissile()
 };
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 const gunView = createGunView(game.scene);
+// The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
+const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
@@ -429,6 +448,13 @@ let lean = 0;
 let accumulator = createAccumulator();
 let discardDelta = true;
 const marker = createTargetMarker(document.body);
+const lockReticle = createLockReticle(document.body);
+/**
+ * First contact this pass (#221 review): the Missiles button waits for it, so
+ * free flight's first seconds are as they were. It carries on into the city
+ * and is forgotten on a restart.
+ */
+let contact = false;
 const ending = createEnding(document.body);
 // Hit-stop and the ink impact frame (#263; its Experimental switch, or
 // ?impact=on): a hard shield hit freezes everything for an instant. Off by default.
@@ -456,6 +482,8 @@ function reset() {
 	engineSound.stopDoors();
 	engineSound.film.stop();
 	gunView.reset();
+	missileView.reset();
+	contact = false;
 	discardDelta = true;
 }
 document.querySelector('#reset')!.addEventListener('click', () => {
@@ -593,6 +621,19 @@ engine.runRenderLoop(() => {
 				engineSound.film.kill();
 			}
 		}
+		// The missiles (#221): the salvo's rush as it leaves, a star and a small
+		// explosion for each that bursts, and the big one if they bring it down.
+		if (step.missiles) {
+			if (step.missiles.salvo) engineSound.missileLaunch();
+			if (step.missiles.bursts.length) {
+				missileView.burst(step.missiles.bursts);
+				engineSound.film.missileBurst();
+			}
+			if (step.missiles.events.includes('killed') && run.lead) {
+				gunView.kill(run.lead.position);
+				engineSound.film.kill();
+			}
+		}
 		if (step.guardian && rules.guardian && guardianCode) {
 			const { landingThud, footfallThudAt } = guardianCode.view;
 			const footfallThud = footfallThudAt(run.mode?.stand ?? 0);
@@ -632,7 +673,10 @@ engine.runRenderLoop(() => {
 			}
 		}
 		// The kill is a hard hit too (#220 on #263): the ink frame, when it is on.
-		if (impactFrame && step.gun?.events.includes('killed')) {
+		if (
+			impactFrame &&
+			(step.gun?.events.includes('killed') || step.missiles?.events.includes('killed'))
+		) {
 			const before = hitStop;
 			hitStop = startHitStop(
 				hitStop,
@@ -735,6 +779,31 @@ engine.runRenderLoop(() => {
 		const said = `${run.gun.fired}:${run.lead ? run.lead.health.left : '-'}`;
 		if (document.body.dataset['gun'] !== said) document.body.dataset['gun'] = said;
 	}
+	// The missiles (#221): ready in the fighter the player flies. The button
+	// shows, filling as the pods reload; the seeker pips as the lock builds.
+	const missiles = run.missiles;
+	const launchable = !!missiles && missileReady(run) && ended === null && !paused;
+	contact = contactMade(contact, run);
+	missileButton.show(launchable && contact);
+	// Empty from the press (the salvo rippling out) until it reloads.
+	if (missiles)
+		missileButton.loaded(missiles.queued > 0 ? 0 : 1 - missiles.reloadMs / MISSILE.reloadMs);
+	const lockState =
+		!launchable || !missiles
+			? 'off'
+			: missiles.lock.locked
+				? 'locked'
+				: missiles.lock.progress > 0
+					? 'seeking'
+					: 'off';
+	engineSound.lockTone(lockState, dt);
+	// Salvos, missiles launched and on target, the lock, and the intruder's hits
+	// left, for a headless check or a bug report.
+	if (missiles) {
+		const left = run.lead ? run.lead.health.left : run.intruderHealth.left;
+		const said = `${missiles.salvos}:${missiles.launched}:${missiles.hits}:${lockState}:${left}`;
+		if (document.body.dataset['missiles'] !== said) document.body.dataset['missiles'] = said;
+	}
 	// Banking and turning whoosh (#228): the held roll or yaw is the turn rate (core/flight/arcade).
 	engineSound.bank(turnRate(run.roll, run.yaw), dt);
 	// Heard from the camera, where the player's eye is (#145).
@@ -748,6 +817,7 @@ engine.runRenderLoop(() => {
 		dt
 	);
 	gunView.frame(frozen || paused ? 0 : dt, view.eye, pixelAngle());
+	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : dt, view.eye, pixelAngle());
 	game.render(
 		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
 		// ?interior= (#217): a free eye inside one building instead of the chase seat.
@@ -764,6 +834,11 @@ engine.runRenderLoop(() => {
 	);
 	frame();
 	marker.update(lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission));
+	// The lock (#221) round the intruder, where it is drawn.
+	lockReticle.update(
+		launchable && missileTarget(run) ? game.mission.intruderTarget() : null,
+		launchable ? (missiles?.lock ?? null) : null
+	);
 	ending.update(ended, input.device, run.doors, {
 		arrives: run.arrives,
 		cover: run.arrival ? arrivalCover(run.arrival) : 0

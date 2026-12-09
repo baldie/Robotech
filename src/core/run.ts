@@ -81,10 +81,18 @@ import {
 } from './mission/sequencer';
 import type { IntruderAi } from './mission/tactics';
 import type { Path } from './mission/path';
-import { createLead, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
+import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
-import type { HitEvent } from './combat/damage';
+import { createHealth, DAMAGE, hitMany, type Health, type HitEvent } from './combat/damage';
+import {
+	createMissiles,
+	missilesReady,
+	stepMissiles,
+	type Burst,
+	type MissileState
+} from './missile/missile';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
+import type { Vec3 } from './math';
 
 export interface RunRules {
 	readonly fly: FlightModel;
@@ -150,6 +158,11 @@ export interface RunRules {
 	 * intruder leads the arrival down (guide/route). Absent or null: no intruder in the city.
 	 */
 	readonly lead?: Path | null;
+	/**
+	 * The fighter's missiles (#221): what stops them, the city's boxes or
+	 * none in space. Absent or null: no missiles.
+	 */
+	readonly missiles?: { readonly boxes: readonly Box[] } | null;
 }
 
 export interface Run {
@@ -189,6 +202,18 @@ export interface Run {
 	readonly lead: Lead | null;
 	/** The gun pod (#220): with Guardian and its aim; null in any other run. */
 	readonly gun: GunState | null;
+	/**
+	 * The missiles (#221): the lock, the pods and the swarm in the air. A
+	 * pool rewritten in place step by step (core/missile), so every Run of
+	 * one pass shares it. Null without them.
+	 */
+	readonly missiles: MissileState | null;
+	/**
+	 * The space intruder's hidden hits-to-kill (#221): the missiles wear it
+	 * down, never below one hit left, as it must lead the way in. The city's
+	 * intruder has its own (`lead.health`).
+	 */
+	readonly intruderHealth: Health;
 }
 
 /**
@@ -206,6 +231,8 @@ export interface RunInput {
 	battloid?(): boolean;
 	/** The gun's trigger (#220), held or not; absent reads as never held. */
 	fire?(): boolean;
+	/** The missiles' press (#221), consumed; absent reads as never pressed. */
+	missile?(): boolean;
 }
 
 export interface RunStep {
@@ -224,6 +251,17 @@ export interface RunStep {
 	 * what the rounds that landed on the intruder did (core/combat/damage).
 	 */
 	readonly gun?: { readonly shots: readonly Shot[]; readonly events: readonly HitEvent[] };
+	/**
+	 * The missiles this step (#221): how many left their rails, whether a
+	 * salvo started, where each that burst did, and what those on the
+	 * intruder did to it (core/combat/damage).
+	 */
+	readonly missiles?: {
+		readonly launched: number;
+		readonly salvo: boolean;
+		readonly bursts: readonly Burst[];
+		readonly events: readonly HitEvent[];
+	};
 }
 
 /**
@@ -274,7 +312,9 @@ export function createRun(
 		clock: 0,
 		mode: rules.guardian ? createMode() : null,
 		lead: arriving && rules.lead ? createLead(rules.lead, arriving.arrival) : null,
-		gun: rules.guardian?.aim ? createGun() : null
+		gun: rules.guardian?.aim ? createGun() : null,
+		missiles: rules.missiles ? createMissiles() : null,
+		intruderHealth: createHealth(LEAD_TIER)
 	};
 }
 
@@ -323,7 +363,80 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 					}
 				}
 			: body;
-	return fire(step, input, rules);
+	return launch(fire(step, input, rules), input, rules);
+}
+
+/**
+ * The missiles (#221), after the craft and the intruder have moved: the lock
+ * builds on the intruder off the nose, a press ripples a salvo out, and the
+ * swarm flies. Only from the fighter, flown by the player: never on the
+ * catapult's rails, the arrival's descent or the autopilot, never in
+ * Guardian or Battloid or mid-transform, never once the run has ended.
+ */
+function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
+	const press = input.missile?.() ?? false;
+	const { run } = step;
+	if (!run.missiles || !rules.missiles) return step;
+	const ready = missileReady(run);
+	const target = missileTarget(run);
+	const shot = stepMissiles(
+		run.missiles,
+		press,
+		ready,
+		run.craft,
+		{ boxes: rules.missiles.boxes, target },
+		STEP_MS
+	);
+	let { lead, intruderHealth } = run;
+	let events: readonly HitEvent[] = [];
+	if (shot.hits) {
+		if (leadAlive(lead)) ({ lead, events } = shootLead(lead, shot.hits, DAMAGE.missile));
+		else
+			({ health: intruderHealth, events } = hitMany(intruderHealth, shot.hits, DAMAGE.missile, 1));
+	}
+	if (!shot.launched && !shot.bursts.length && !shot.salvo) return step;
+	return {
+		...step,
+		run:
+			lead === run.lead && intruderHealth === run.intruderHealth
+				? run
+				: { ...run, lead, intruderHealth },
+		missiles: { launched: shot.launched, salvo: shot.salvo, bursts: shot.bursts, events }
+	};
+}
+
+/** The missiles may fire (#221): a fighter the player flies, the run going on. */
+export function missileReady(run: Run): boolean {
+	return (
+		!onRails(run) &&
+		!onRoute(run.arrival) &&
+		!run.autopilot &&
+		flying(run.mission) &&
+		missilesReady(run.mode)
+	);
+}
+
+/**
+ * Whether the pass has had first contact (#221 review): the missiles' target
+ * has existed at least once. The Missiles button waits for it, so the first
+ * seconds of free flight stay as they were (constitution §2); once seen it
+ * stays seen, so the button never blinks. The keys and the pad are live
+ * throughout.
+ */
+export function contactMade(seen: boolean, run: Run): boolean {
+	return seen || missileTarget(run) !== null;
+}
+
+/**
+ * What the missiles lock and home on (#221): the intruder leading the way
+ * through the city while it flies, else the space intruder through contact
+ * and the chase (not once it is going in at the breach).
+ */
+export function missileTarget(run: Run): Vec3 | null {
+	if (run.lead) return leadAlive(run.lead) ? run.lead.position : null;
+	const { phase, intruder } = run.mission;
+	if (!intruder?.visible || (phase !== 'contact' && phase !== 'chase')) return null;
+	return intruder.position;
 }
 
 /**
