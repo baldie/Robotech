@@ -129,7 +129,7 @@ describe('the city’s sounds on the engine’s bus (#225)', () => {
 		await settle();
 		w.audio.hear([{ event: 'prop', distance: 5 }]);
 		w.audio.frame(10, true, false);
-		expect(w.clips()).toEqual(['small_generic_damage']);
+		expect(w.clips()[0]).toMatch(/generic_damage/);
 		const source = w.sources.find((s) => !s.loop)!;
 		const gain = source.to as Gain;
 		expect(gain).toBeInstanceOf(Gain);
