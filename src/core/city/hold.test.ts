@@ -242,7 +242,7 @@ describe('the hold holds Battloid too (#219, on the same swept probe)', () => {
 			},
 			...over
 		});
-	/** Holding `intent`, pressing stand (Q) on the steps listed. */
+	/** Holding `intent`, holding the transform (E, #315) on the steps listed. */
 	const standing = (intent: InputIntent, stands: number[], presses: number[] = []): RunInput => {
 		let step = 0;
 		let standStep = 0;
@@ -250,7 +250,7 @@ describe('the hold holds Battloid too (#219, on the same swept probe)', () => {
 			launch: () => false,
 			intent: () => intent,
 			transform: () => presses.includes(step++),
-			stand: () => stands.includes(standStep++)
+			hold: () => stands.includes(standStep++)
 		};
 	};
 

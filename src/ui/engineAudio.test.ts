@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PING, createEngineAudio, type AudioProbe, type EngineAudioDeps } from './engineAudio';
+import { createEngineAudio, type AudioProbe, type EngineAudioDeps } from './engineAudio';
 import { BURNER_GAIN, engineMix } from '../core/audio/engine';
 import { INTRUDER_GAIN } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
@@ -1032,30 +1032,6 @@ describe('space ambience (#228)', () => {
 		await settle();
 		off.audio.salvo();
 		expect(off.whooshSources()).toHaveLength(0);
-	});
-
-	it('calls from the intruder’s side: two quiet notes through its panner (#226)', async () => {
-		const { audio, ctx } = space();
-		audio.resume();
-		await settle();
-		ctx().currentTime = 5;
-		audio.ping();
-		const notes = ctx().oscillators;
-		expect(notes.map((n) => n.frequency.value)).toEqual([...PING.notes]);
-		expect(notes[1]!.started! - notes[0]!.started!).toBeCloseTo(PING.gap);
-		const level = ctx().gains.at(-PING.notes.length - 1)!;
-		expect(level.gain.value).toBeCloseTo(PING.gain);
-		expect(level.connected).toEqual([ctx().panners[0]]);
-		for (const note of notes) note.onended!();
-		expect(level.disconnected).toBe(true);
-	});
-
-	it('makes no call with ?intruder=off', async () => {
-		const off = space('?intruder=off');
-		off.audio.resume();
-		await settle();
-		off.audio.ping();
-		expect(off.ctx().oscillators).toHaveLength(0);
 	});
 
 	it('taps the battle apart from the master for the audio check', async () => {
