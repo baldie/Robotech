@@ -9,16 +9,20 @@
 import type { Placement } from './dressing';
 import { itemTriangles, type ItemRef } from './kits';
 
-/** Metres within which an item is drawn, by kit, on a desktop. */
+/**
+ * Metres within which an item's full model is drawn, by kit, on a desktop.
+ * A car is the pack's own, every triangle, and none is drawn past 130 m: a
+ * simplified car lost its wheels and lamps (#330), so the far ones go instead.
+ */
 const REACH: Readonly<Record<string, number>> = {
-	car1: 420,
-	car2: 420,
-	car3: 420,
-	car4: 420,
-	suv: 420,
-	lights: 380,
-	trees: 260,
-	street: 180,
+	car1: 130,
+	car2: 130,
+	car3: 130,
+	car4: 130,
+	suv: 130,
+	lights: 90,
+	trees: 70,
+	street: 60,
 	vending: 160,
 	boxes: 110,
 	furniture: 80
@@ -28,20 +32,58 @@ const REACH: Readonly<Record<string, number>> = {
 export const LOW_POWER_REACH = 0.6;
 
 /**
- * Kits whose items have a coarse `<item>.far` stand-in, and how far it is
- * drawn: from where the near item fades out to this many metres.
+ * The coarser stand-ins drawn past an item's full model, nearest first, by
+ * kit: `<item><suffix>` out to `reach` metres on a desktop, each from where
+ * the one before it fades out. The full model is always the pack's own, every
+ * triangle of it (#330); only these are simplified (tools/assets/kits.ts).
  */
-const FAR_REACH: Readonly<Record<string, number>> = { trees: 1100 };
+const CAR_HULL = [{ suffix: '.far', reach: 300 }] as const;
 
-/** The far reach of an item with a stand-in, or 0 when it has none. */
-export function farReachOf(item: ItemRef, lowPower: boolean): number {
-	const kit = item.split('/')[0]!;
-	return (FAR_REACH[kit] ?? 0) * (lowPower ? LOW_POWER_REACH : 1);
+const STAND_INS: Readonly<Record<string, readonly { suffix: string; reach: number }[]>> = {
+	// A box hull past the car's own reach, so it does not pop in at 130 m (#330).
+	car1: CAR_HULL,
+	car2: CAR_HULL,
+	car3: CAR_HULL,
+	car4: CAR_HULL,
+	suv: CAR_HULL,
+	lights: [{ suffix: '.far', reach: 380 }],
+	street: [{ suffix: '.far', reach: 180 }],
+	trees: [
+		{ suffix: '.mid', reach: 220 },
+		{ suffix: '.far', reach: 1100 }
+	]
+};
+
+/** One stand-in drawn for an item: from `near` metres (where the one before fades) out to `reach`. */
+export interface StandIn {
+	readonly item: ItemRef;
+	readonly near: number;
+	readonly reach: number;
 }
 
-/** The stand-in drawn for `item` past its reach. */
-export function farItem(item: ItemRef): ItemRef {
-	return `${item}.far` as ItemRef;
+const standInCache = [
+	new Map<ItemRef, readonly StandIn[]>(),
+	new Map<ItemRef, readonly StandIn[]>()
+];
+
+/**
+ * The stand-ins drawn for `item` past its reach, nearest first; none for most.
+ * Kept per item: the budget sweep asks once per placement per eye.
+ */
+export function standInsOf(item: ItemRef, lowPower: boolean): readonly StandIn[] {
+	const cache = standInCache[lowPower ? 1 : 0]!;
+	const known = cache.get(item);
+	if (known) return known;
+	const kit = item.split('/')[0]!;
+	const scale = lowPower ? LOW_POWER_REACH : 1;
+	let near = reachOf(item, lowPower);
+	const made = (STAND_INS[kit] ?? []).map(({ suffix, reach }) => {
+		const s = { item: `${item}${suffix}` as ItemRef, near, reach: reach * scale };
+		near = s.reach;
+		return s;
+	});
+	cache.set(item, made);
+	return made;
 }
 
 export function reachOf(item: ItemRef, lowPower: boolean): number {
@@ -74,10 +116,12 @@ export function trianglesFrom(
 			dz = p.z - eye[2];
 		const d2 = dx * dx + dy * dy + dz * dz;
 		if (d2 <= r * r) n += itemTriangles(p.item);
-		// The stand-in fades in from 0.85 of the reach, so both draw there.
-		const far = farReachOf(p.item, lowPower) + slack;
-		const near = Math.max(0, (r - slack) * 0.85 - slack);
-		if (far > slack && d2 >= near * near && d2 <= far * far) n += itemTriangles(farItem(p.item));
+		// A stand-in fades in from 0.85 of the reach before it, so both draw there.
+		for (const s of standInsOf(p.item, lowPower)) {
+			const far = s.reach + slack;
+			const near = Math.max(0, s.near * 0.85 - slack);
+			if (d2 >= near * near && d2 <= far * far) n += itemTriangles(s.item);
+		}
 	}
 	return n;
 }

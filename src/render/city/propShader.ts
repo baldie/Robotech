@@ -59,7 +59,10 @@ uniform vec3 ink;
 uniform vec3 bands;
 void main() {
 	vec3 n = normalize(vNormal);
-	if (!gl_FrontFacing) n = -n;
+	// Turned toward the eye, for the packs' single-sided planes. Not by
+	// gl_FrontFacing: Babylon's winding is the mirror of the kits', so that lit
+	// every roof and bonnet in the darkest band (#330).
+	if (dot(n, eye - vPos) < 0.0) n = -n;
 	vec3 albedo = texture2D(map, vUV).rgb * vColor.rgb;
 	vec3 color = albedo;
 	if (vColor.a > 0.5) {
