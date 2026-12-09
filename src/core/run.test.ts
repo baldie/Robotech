@@ -60,6 +60,7 @@ import {
 	type RunRules
 } from './run';
 import { SLIPSTREAM } from './mission/slipstream';
+import { createDeath, DEATH } from './death/death';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 
@@ -393,6 +394,38 @@ describe('hull collision', () => {
 			const r = scraping({ ...defaultShieldTuning });
 			const run = steps(createRun(r, 'title'), player().input, 600, r);
 			expect(msSinceEnd(run)).toBeNull();
+		});
+
+		describe('with death on (#441)', () => {
+			it('a few hits with the shield down destroy the Veritech: MIA, and the run freezes there', () => {
+				const r = { ...scraping({ ...defaultShieldTuning }), death: DEATH };
+				let run = createRun(r, 'title');
+				const hull: number[] = [];
+				let mia = -1;
+				for (let i = 0; i < 300 && mia < 0; i++) {
+					const step = stepRun(run, player().input, r);
+					run = step.run;
+					if (step.death?.hull) hull.push(run.death.hits);
+					if (step.death?.mia) mia = i;
+				}
+				expect(hull).toEqual([1, 2, 3].slice(0, DEATH.hullHits));
+				expect(mia).toBeGreaterThan(0);
+				expect(run.death.mia).toMatchObject({ afoot: false });
+				// Frozen on the killing blow: nothing moves but the clock, and every press is read.
+				const { input, reads } = player();
+				const after = stepRun(run, input, r);
+				expect(after.run.craft).toBe(run.craft);
+				expect(after.run.craftBefore).toBe(run.craft);
+				expect(after.contact).toBeNull();
+				expect(after.hit).toBeNull();
+				expect(after.run.clock).toBeCloseTo(run.clock + STEP_MS, 9);
+				expect(reads).toEqual(['launch', 'intent']);
+			});
+
+			it('a new run starts at a sound hull', () => {
+				const r = { ...scraping({ ...defaultShieldTuning }), death: DEATH };
+				expect(createRun(r, 'deck').death).toEqual(createDeath());
+			});
 		});
 
 		it('with ?shield=off (rules.shield null) nothing drains and no hit fires', () => {

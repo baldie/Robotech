@@ -72,7 +72,7 @@ describe('the launch intro (beats 1-3)', () => {
 	});
 
 	it('restarts from the deck on instant replay', () => {
-		const reset = source.slice(source.indexOf('function reset()'));
+		const reset = source.slice(source.indexOf('function reset('));
 		expect(reset.slice(0, reset.indexOf('\n}'))).toContain("createRun(rules, 'deck')");
 	});
 });
@@ -145,7 +145,7 @@ describe('the graze shield (#190), the player’s health (#227)', () => {
 		expect(source).toContain('shield?.frame(pose.position, run.shield, run.clock);');
 		expect(source).toContain('shield: shieldOn ? shieldTuning : null,');
 		expect(source).toContain('createShieldBubble(game.scene, shieldTuning, grazeTuning.radius)');
-		const reset = source.slice(source.indexOf('function reset()'));
+		const reset = source.slice(source.indexOf('function reset('));
 		expect(reset.slice(0, reset.indexOf('}'))).toContain('shield?.reset();');
 		expect(reset.slice(0, reset.indexOf('}'))).toContain('shieldSound.stop();');
 	});
@@ -180,7 +180,7 @@ describe('hit-stop and the impact frame (#263)', () => {
 		expect(source).toMatch(
 			/startHitStop\(hitStop, step\.hit, defaultHitStopTuning, prefersReducedMotion\(\)\);\s*if \(hitStop !== before\) break;/
 		);
-		const reset = source.slice(source.indexOf('function reset()'));
+		const reset = source.slice(source.indexOf('function reset('));
 		expect(reset.slice(0, reset.indexOf('}'))).toContain('hitStop = createHitStop();');
 	});
 });
@@ -208,7 +208,7 @@ describe('the arrival in the city (#215)', () => {
 	});
 
 	it('a restart leaves the city only through the flow: ?biome=city stays put (#253 review)', () => {
-		const reset = source.slice(source.indexOf('function reset()'));
+		const reset = source.slice(source.indexOf('function reset('));
 		const body = reset.slice(0, reset.indexOf('\n}'));
 		expect(body).toContain('arrivalFlow.reset();');
 		expect(body).not.toContain('spaceRules');

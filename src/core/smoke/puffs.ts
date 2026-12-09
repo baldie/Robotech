@@ -19,6 +19,8 @@ export interface SmokeTuning {
 	readonly radius: readonly [number, number];
 	/** Metres per second it drifts up. */
 	readonly rise: number;
+	/** A source standing still still smokes: a puff at least this often, ms. Absent: only by `spacing`. */
+	readonly everyMs?: number;
 }
 
 export const SMOKE: SmokeTuning = {
@@ -31,6 +33,27 @@ export const SMOKE: SmokeTuning = {
 
 /** Phones and weak GPUs: half the puffs, twice as far apart, so the trail is as long. */
 export const SMOKE_LOW_POWER: SmokeTuning = { ...SMOKE, spacing: 24, capacity: 20 };
+
+/**
+ * The player's damaged hull (#441): the same smoke, a Veritech's size, and it
+ * keeps smoking while it stands. Taste call (colour-lighting): a guess, not
+ * yet seen by David.
+ */
+export const HULL_SMOKE: SmokeTuning = {
+	lifeMs: 2200,
+	spacing: 6,
+	capacity: 40,
+	radius: [1.2, 5],
+	rise: 3,
+	everyMs: 180
+};
+
+export const HULL_SMOKE_LOW_POWER: SmokeTuning = {
+	...HULL_SMOKE,
+	spacing: 12,
+	capacity: 20,
+	everyMs: 360
+};
 
 export interface Puffs {
 	readonly tuning: SmokeTuning;
@@ -69,7 +92,10 @@ export function clearPuffs(p: Puffs): void {
  */
 export function emitPuff(p: Puffs, at: { x: number; y: number; z: number }, now: number): boolean {
 	const l = p.last;
-	if (l && Math.hypot(at.x - l.x, at.y - l.y, at.z - l.z) < p.tuning.spacing) return false;
+	const every = p.tuning.everyMs;
+	const due =
+		every !== undefined && p.count > 0 && now - p.data[p.head * PUFF_FIELDS + 3]! >= every;
+	if (l && !due && Math.hypot(at.x - l.x, at.y - l.y, at.z - l.z) < p.tuning.spacing) return false;
 	p.head = (p.head + 1) % p.tuning.capacity;
 	const i = p.head * PUFF_FIELDS;
 	p.data[i] = at.x;

@@ -65,6 +65,7 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Start in',
 			'Protoculture',
 			'Radar look',
+			'Death',
 			'Building facades'
 		]);
 		// "Start in" is a choice: its first option, the normal start (#392); so is

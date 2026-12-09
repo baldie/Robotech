@@ -411,6 +411,47 @@ body.impact #scene {
 	-webkit-mask-image: radial-gradient(circle at 50% 55%, transparent 38%, #000 80%);
 	mask-image: radial-gradient(circle at 50% 55%, transparent 38%, #000 80%);
 }
+/* The MIA screen (#441), plain until its card is answered: the frozen scene
+   dims, then the stamp lands, ink-outlined amber in a stamped frame. */
+#mia {
+	background: rgb(0 0 0 / 0.55);
+	animation: ui-on 240ms steps(2, end) both;
+}
+#mia .stamp {
+	visibility: hidden;
+	padding: 0.05em 0.35em;
+	border: 0.09em solid currentColor;
+	color: var(--ui-amber);
+	font-size: clamp(4rem, 22vmin, 11rem);
+	font-weight: 800;
+	line-height: 1;
+	letter-spacing: 0.12em;
+	text-shadow:
+		0 0 1px var(--ui-ink),
+		2px 2px 0 var(--ui-ink);
+	transform: rotate(-8deg);
+}
+#mia.stamped .stamp {
+	visibility: visible;
+}
+#mia .prompt {
+	min-height: 1.4em;
+	color: var(--ui-amber);
+	font-size: var(--ui-step-1);
+	font-weight: var(--ui-weight);
+	text-transform: uppercase;
+	letter-spacing: 0.14em;
+}
+#mia .prompt:not(:empty)::after {
+	content: '';
+	display: inline-block;
+	width: 0.6em;
+	height: 0.9em;
+	margin-left: 0.4em;
+	vertical-align: -0.1em;
+	background: currentColor;
+	animation: ui-caret var(--ui-blink) steps(1, end) infinite;
+}
 #replay {
 	color: var(--ui-amber);
 	font-size: var(--ui-step-1);
