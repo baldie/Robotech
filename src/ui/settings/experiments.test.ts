@@ -60,15 +60,7 @@ describe('an Experimental row (#255)', () => {
 describe('the Experimental section as it ships (#302)', () => {
 	it('offers only the undecided switches, all off on a fresh load', () => {
 		const rows = EXPERIMENTS.map((e) => ({ label: e.label, ...experimentRow(e, '', {}, {}) }));
-		expect(rows.map((r) => r.label)).toEqual([
-			'AI behaviour editor',
-			'Start in',
-			'Office interiors',
-			'On foot',
-			'Protoculture',
-			'Breaking glass',
-			'City breakables'
-		]);
+		expect(rows.map((r) => r.label)).toEqual(['AI behaviour editor', 'Start in', 'Protoculture']);
 		// "Start in" is a choice: its first option, the normal start (#392).
 		for (const row of rows) {
 			if (row.label === 'Start in')

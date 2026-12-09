@@ -47,10 +47,10 @@ describe('loadCityBiome', () => {
 		expect(city.interior!.view(16)).toBeNull();
 	});
 
-	it('draws no glass, and makes nothing for it, unless Breaking glass is on (#363)', () => {
+	it('draws no glass, and makes nothing for it, with ?glass=off (#363)', () => {
 		const scene = new Scene(new NullEngine());
 		const before = scene.meshes.length;
-		const plain = loadCityBiome(scene, '?cityseed=3', {
+		const plain = loadCityBiome(scene, '?cityseed=3&glass=off', {
 			lowPower: true,
 			graze: defaultGrazeTuning
 		});
@@ -70,10 +70,10 @@ describe('loadCityBiome', () => {
 		expect(city.glass!.stats().drawCalls).toBe(0);
 	});
 
-	it('creates nothing for City breakables unless it is on (#224), and then no mesh of its own', () => {
+	it('creates nothing for City breakables with ?breakables=off (#224), and then no mesh of its own', () => {
 		const scene = new Scene(new NullEngine());
 		const before = scene.meshes.length;
-		const plain = loadCityBiome(scene, '?cityseed=3', {
+		const plain = loadCityBiome(scene, '?cityseed=3&breakables=off', {
 			lowPower: true,
 			graze: defaultGrazeTuning
 		});

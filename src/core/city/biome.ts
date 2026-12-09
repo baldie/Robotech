@@ -258,7 +258,7 @@ const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: nu
  * too, so a Guardian or Battloid walks into one rather than through it; the
  * rest of the props, awnings and signs are too small to graze.
  *
- * `cars: false` (City breakables on, #413) leaves the cars out: a car that
+ * `cars: false` (breakables standing, #413) leaves the cars out: a car that
  * breaks is run through and slows you (core/city/breakThrough), never a wall.
  */
 export function cityProxies(
@@ -558,7 +558,7 @@ export function createCityGraze(
 
 /** What of the street is solid to a craft. */
 export interface SolidOptions {
-	/** The parked and jammed cars as boxes (true unless City breakables is on, #413). */
+	/** The parked and jammed cars as boxes (false while the street breaks, #413; true with `?breakables=off`). */
 	readonly cars?: boolean;
 }
 
