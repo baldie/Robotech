@@ -122,6 +122,16 @@ export function pickGlass(search: string): boolean {
 }
 
 /**
+ * City breakables (#224): Macross City's cars crumple and its poles, signs and
+ * trees topple when a mech comes close. Options > Experimental > City
+ * breakables is the way in; `?breakables=on` is its debug word (capture, tests).
+ */
+export function pickBreakables(search: string): boolean {
+	const raw = new URLSearchParams(search).get('breakables')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * The mission rules for a biome. The city has no mission yet: it stays in
  * free flight for good, and `?mission=entry` and the autopilot (#200), which
  * aim at the SDF-1's breach, are ignored there; an entry-phase run in the city

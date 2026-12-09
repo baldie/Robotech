@@ -192,6 +192,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Macross City’s windows and shopfronts shatter when you slam, stomp, burn or shoot close by',
 		issue: 363
+	}),
+	// `?breakables=on` (core/city/pick pickBreakables, core/city/breakables, render/city/breakablesView).
+	toggle({
+		param: 'breakables',
+		on: 'on',
+		label: 'City breakables',
+		about:
+			'Macross City’s cars crumple underfoot, and its poles, signs and trees topple away from a stomp, slam, burn or shot, and stay down',
+		issue: 224
 	})
 ];
 

@@ -16,7 +16,8 @@ import type { CityLayout } from '../../core/city/layout';
 import { KIT_IDS, type KitId } from '../../core/city/kits';
 import { WORLD_GROUP } from '../groups';
 import { CITY_PROPS_SETTLED, type SettledTarget } from '../settle';
-import { InstanceSet, loadKit, type KitItems } from './kitView';
+import { InstanceSet, loadKit, type KitItems, type Poser } from './kitView';
+import type { ItemRef } from '../../core/city/kits';
 import type { CityLook } from './looks';
 
 export interface CityProps {
@@ -25,6 +26,12 @@ export interface CityProps {
 	readonly placements: readonly Placement[];
 	/** Settles when the props are up, or have failed to load. */
 	readonly ready: Promise<void>;
+	/**
+	 * Breakable props (#224): the matrix of a broken placement. Never called
+	 * unless set; `refresh` writes the named items' instances again.
+	 */
+	setPoser(poser: Poser | null): void;
+	refresh(items: ReadonlySet<ItemRef>): void;
 	dispose(): void;
 }
 
@@ -57,6 +64,8 @@ export function createCityProps(
 	for (const p of placements) kitsUsed.add(p.item.split('/')[0] as KitId);
 
 	let set: InstanceSet | null = null;
+	let poser: Poser | null = null;
+	const gathered = new Vector3(Infinity, 0, 0);
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
 	const ready = Promise.all(
@@ -74,8 +83,8 @@ export function createCityProps(
 				standIns: (item) => standInsOf(item, lowPower),
 				carPaint
 			});
+			set.setPoser(poser);
 			const eye = new Vector3();
-			const gathered = new Vector3(Infinity, 0, 0);
 			observer = scene.onBeforeRenderObservable.add(() => {
 				const camera = scene.activeCamera;
 				if (!camera || !set) return;
@@ -99,6 +108,13 @@ export function createCityProps(
 		root,
 		placements,
 		ready,
+		setPoser(next) {
+			poser = next;
+			set?.setPoser(next);
+		},
+		refresh(items) {
+			if (set && Number.isFinite(gathered.x)) set.updateFixed(gathered, items);
+		},
 		dispose() {
 			disposed = true;
 			if (observer) scene.onBeforeRenderObservable.remove(observer);

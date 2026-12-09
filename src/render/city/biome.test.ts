@@ -65,6 +65,29 @@ describe('loadCityBiome', () => {
 		expect(city.glass!.stats().drawCalls).toBe(0);
 	});
 
+	it('creates nothing for City breakables unless it is on (#224), and then no mesh of its own', () => {
+		const scene = new Scene(new NullEngine());
+		const before = scene.meshes.length;
+		const plain = loadCityBiome(scene, '?cityseed=3', {
+			lowPower: true,
+			graze: defaultGrazeTuning
+		});
+		const plainMeshes = scene.meshes.length - before;
+		expect(plain.breakables).toBeNull();
+		const city = loadCityBiome(scene, '?cityseed=3&breakables=on', {
+			lowPower: true,
+			graze: defaultGrazeTuning
+		});
+		expect(city.breakables).not.toBeNull();
+		// A broken prop is a prop's own instance posed again: not one mesh more.
+		expect(scene.meshes.length - before - plainMeshes).toBe(plainMeshes);
+		expect(city.breakables!.stats()).toEqual({ broken: 0, moving: 0 });
+		city.breakables!.frame(16);
+		expect(city.breakables!.hit('stomp', { x: 0, y: 0, z: 0 })).toBeGreaterThanOrEqual(0);
+		city.breakables!.reset();
+		expect(city.breakables!.stats().broken).toBe(0);
+	});
+
 	it('loads nothing for a building that is not there', async () => {
 		const scene = new Scene(new NullEngine());
 		const city = loadCityBiome(scene, '?cityseed=3&interior=999999', {

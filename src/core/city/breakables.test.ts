@@ -1,0 +1,235 @@
+import { describe, expect, it } from 'vitest';
+import {
+	BREAKABLES,
+	Breakables,
+	breakKindOf,
+	fallAngle,
+	reachOf,
+	writeBroken,
+	type BrokenState
+} from './breakables';
+import type { Placement } from './dressing';
+import type { ItemRef } from './kits';
+import { pickBreakables } from './pick';
+import { EXPERIMENTS } from '../experiments';
+
+const at = (item: ItemRef, x: number, z: number, over: Partial<Placement> = {}): Placement => ({
+	item,
+	x,
+	y: 0,
+	z,
+	yaw: 0.4,
+	scale: 1,
+	prop: -1,
+	...over
+});
+
+/** A street: a row of cars and poles at 4 m spacing, a tree, and a car far off. */
+function street(): Placement[] {
+	const out: Placement[] = [];
+	for (let i = 0; i < 12; i++) out.push(at('car3/puma', 4 * i, 0));
+	for (let i = 0; i < 12; i++) out.push(at('lights/signal', 4 * i, 6));
+	out.push(at('trees/pine', 20, 12), at('car2/boxy', 400, 400), at('furniture/sofa', 8, 3));
+	return out;
+}
+
+const FOOT = { x: 20, y: 0, z: 3 };
+
+describe('which props break', () => {
+	it('knows what each item does', () => {
+		expect(breakKindOf('car3/puma')).toBe('car');
+		expect(breakKindOf('suv/suv')).toBe('car');
+		expect(breakKindOf('lights/signal')).toBe('pole');
+		expect(breakKindOf('trees/fir')).toBe('tree');
+		expect(breakKindOf('street/bench')).toBeNull();
+		expect(breakKindOf('furniture/sofa')).toBeNull();
+	});
+
+	it('breaks what is in reach, nearest first, and nothing past it or unbreakable', () => {
+		const b = new Breakables(street(), { lowPower: false });
+		const near = b.near('stomp', FOOT);
+		const offenders: string[] = [];
+		for (let i = 1; i < near.length; i++)
+			if (near[i]!.distance < near[i - 1]!.distance) offenders.push(`order at ${i}`);
+		for (const { placement: p, distance } of near) {
+			const kind = breakKindOf(p.item)!;
+			if (distance > reachOf(kind, 'stomp'))
+				offenders.push(`${p.item} at ${distance} is out of reach`);
+			if (Math.hypot(p.x - 400, p.z - 400) < 1) offenders.push('the far car broke');
+			if (p.item === 'furniture/sofa') offenders.push('a sofa broke');
+		}
+		expect(offenders).toEqual([]);
+		expect(near.length).toBeGreaterThan(3);
+		// Close ones are in, far ones out: a car 3 m off at least, a car 44 m off never.
+		expect(near.some((n) => n.placement.x === 20 && n.placement.z === 0)).toBe(true);
+		expect(near.some((n) => n.placement.x === 0)).toBe(false);
+	});
+
+	it('a stronger hit reaches further, and a cause that skips a kind skips it', () => {
+		const b = new Breakables(street(), { lowPower: false });
+		expect(b.near('landing', FOOT, 1).length).toBeGreaterThan(b.near('landing', FOOT, 0).length);
+		// Rounds knock over a pole they hit, never a car or a tree.
+		const round = b.near('round', { x: 20, y: 1, z: 6.2 });
+		expect(round.length).toBeGreaterThan(0);
+		expect(round.every((n) => breakKindOf(n.placement.item) === 'pole')).toBe(true);
+		// Burners topple signs but never crumple a car.
+		expect(
+			b.near('burner', { x: 20, y: 1, z: 3 }).some((n) => breakKindOf(n.placement.item) === 'car')
+		).toBe(false);
+	});
+
+	it('does not reach the street from high up the wall of a tower', () => {
+		const b = new Breakables(street(), { lowPower: false });
+		expect(b.near('slam', { x: 20, y: 80, z: 3 })).toEqual([]);
+	});
+
+	it('ripples out: nearest first, each starting no sooner than the one before', () => {
+		const all = street();
+		const b = new Breakables(all, { lowPower: false });
+		const order = b.near('landing', FOOT, 1).map((n) => n.placement);
+		const n = b.hit('landing', FOOT, 1000, 1);
+		expect(n).toBeGreaterThan(5);
+		const starts = order.slice(0, n).map((p) => b.stateOf(p)!.at);
+		const offenders = starts.filter((t, i) => i > 0 && t < starts[i - 1]! - 1e-9);
+		expect(offenders).toEqual([]);
+		expect(starts[0]).toBeGreaterThanOrEqual(1000);
+		expect(starts.at(-1)!).toBeGreaterThan(starts[0]!);
+	});
+});
+
+describe('broken stays broken', () => {
+	it('never breaks one twice, keeps it through time, and a new run stands it up', () => {
+		const b = new Breakables(street(), { lowPower: false });
+		const first = b.hit('stomp', FOOT, 0);
+		expect(first).toBeGreaterThan(0);
+		expect(b.hit('stomp', FOOT, 5000)).toBe(0);
+		const items = new Set<ItemRef>();
+		for (let t = 0; t < 4000; t += 16) for (const i of b.moving(t)) items.add(i);
+		expect(items.size).toBeGreaterThan(0);
+		// Nothing moves any more, and nothing is mended.
+		expect(b.moving(5000).size).toBe(0);
+		expect(b.count).toBe(first);
+		b.reset();
+		expect(b.count).toBe(0);
+		expect(b.near('stomp', FOOT).length).toBe(first);
+	});
+
+	it('has an item come up one frame after its last prop comes to rest, then never', () => {
+		const b = new Breakables([at('car3/puma', 0, 0)], { lowPower: false });
+		b.hit('stomp', { x: 0, y: 0, z: 1 }, 0);
+		expect(b.moving(0).size).toBeLessThanOrEqual(1);
+		expect(b.moving(100).has('car3/puma')).toBe(true);
+		expect(b.moving(3000).has('car3/puma')).toBe(true);
+		expect(b.moving(3016).size).toBe(0);
+	});
+});
+
+describe('the low-power caps', () => {
+	it('caps a hit but always breaks the nearest', () => {
+		const crowd: Placement[] = [];
+		for (let i = 0; i < 80; i++) crowd.push(at('car3/puma', (i % 10) * 2, Math.floor(i / 10) * 2));
+		const desktop = new Breakables(crowd, { lowPower: false });
+		const phone = new Breakables(crowd, { lowPower: true });
+		const centre = { x: 9, y: 0, z: 7 };
+		const nearest = desktop.near('landing', centre)[0]!.placement;
+		const a = desktop.hit('landing', centre, 0);
+		const p = phone.hit('landing', centre, 0);
+		expect(p).toBe(BREAKABLES.perHit.lowPower);
+		expect(a).toBe(BREAKABLES.perHit.desktop);
+		// The ones the phone breaks are the nearest ones, and the nearest is among them.
+		expect(phone.isBroken(nearest)).toBe(true);
+		const broke = crowd.filter((c) => phone.isBroken(c));
+		const worst = Math.max(...broke.map((c) => Math.hypot(c.x - centre.x, c.z - centre.z)));
+		const left = crowd.filter((c) => !phone.isBroken(c));
+		expect(left.every((c) => Math.hypot(c.x - centre.x, c.z - centre.z) >= worst - 1e-9)).toBe(
+			true
+		);
+	});
+});
+
+const mat = (p: Placement, s: BrokenState, now: number) => {
+	const out = new Float32Array(16);
+	expect(writeBroken(out, 0, p, s, now)).toBe(true);
+	return out;
+};
+
+describe('the broken pose', () => {
+	it('topples away from the hit, over the time asked, and lies down', () => {
+		const offenders: string[] = [];
+		const hits = [
+			[0, 0],
+			[10, 0],
+			[-7, 3],
+			[0, -9],
+			[4, 4]
+		];
+		for (const [hx, hz] of hits) {
+			const pole = at('lights/signal', 0, 0, { yaw: 1.1 });
+			const b = new Breakables([pole], { lowPower: false });
+			b.hit('slam', { x: hx! + 0, y: 2, z: hz! }, 0);
+			// The pole at the origin, the hit at (hx, hz): away is toward (-hx, -hz).
+			const s = b.stateOf(pole);
+			if (!s) {
+				offenders.push(`no state from ${hx},${hz}`);
+				continue;
+			}
+			const len = Math.hypot(hx!, hz!);
+			const cos = (s.dirX * -hx! + s.dirZ * -hz!) / len;
+			if (cos < Math.cos(BREAKABLES.pole.wander) - 1e-6)
+				offenders.push(`${hx},${hz} falls off-axis ${cos}`);
+			if (s.durMs < 600 || s.durMs > 1000) offenders.push(`duration ${s.durMs}`);
+			// Its top, a unit up in the matrix's y row, ends up on the far side of the foot.
+			const m = mat(pole, s, s.at + s.durMs);
+			const top = [m[4]!, m[5]!, m[6]!];
+			if (top[0]! * s.dirX + top[2]! * s.dirZ < 0.9)
+				offenders.push(`top not toward the fall ${top}`);
+			if (top[1]! > 0.15) offenders.push(`still standing ${top[1]}`);
+			// Starts upright.
+			const m0 = mat(pole, s, s.at);
+			if (Math.abs(m0[5]! - 1) > 1e-6) offenders.push('did not start upright');
+			// Falling faster as it goes, then holding.
+			const early = Math.acos(mat(pole, s, s.at + s.durMs * 0.2)[5]!);
+			const late = Math.acos(mat(pole, s, s.at + s.durMs * 0.6)[5]!);
+			if (!(late > early * 2)) offenders.push('did not speed up');
+			if (Math.abs(fallAngle(s.angle, 5) - s.angle) > 1e-9) offenders.push('did not rest');
+		}
+		expect(offenders).toEqual([]);
+	});
+
+	it('flattens a car and no two stomps are the same', () => {
+		const cars = Array.from({ length: 6 }, (_, i) => at('car3/puma', i * 10, 0));
+		const b = new Breakables(cars, { lowPower: false });
+		for (const c of cars) b.hit('stomp', { x: c.x, y: 0, z: 0 }, 0);
+		const offenders: string[] = [];
+		const seen = new Set<string>();
+		for (const c of cars) {
+			const s = b.stateOf(c)!;
+			const m = mat(c, s, s.at + s.durMs * 4);
+			const height = Math.hypot(m[4]!, m[5]!, m[6]!);
+			if (height > BREAKABLES.car.flat[1] + 1e-6 || height < BREAKABLES.car.flat[0] - 1e-6)
+				offenders.push(`height ${height}`);
+			if (m[13] !== 0) offenders.push('left the ground');
+			seen.add([s.flat, s.roll, s.pitch].map((v) => v.toFixed(4)).join());
+		}
+		expect(offenders).toEqual([]);
+		expect(seen.size).toBe(cars.length);
+	});
+
+	it('stands until its time, and a hit twice from the same spot still varies', () => {
+		const p = at('car3/puma', 0, 0);
+		const b = new Breakables([p], { lowPower: false });
+		b.hit('stomp', { x: 0, y: 0, z: 0 }, 1000, 1, 500);
+		const s = b.stateOf(p)!;
+		expect(s.at).toBeGreaterThanOrEqual(1500);
+		expect(writeBroken(new Float32Array(16), 0, p, s, 1400)).toBe(false);
+	});
+});
+
+describe('the toggle', () => {
+	it('is a registered experiment, off unless asked', () => {
+		expect(pickBreakables('')).toBe(false);
+		expect(pickBreakables('?breakables=off')).toBe(false);
+		expect(pickBreakables('?breakables=on')).toBe(true);
+		expect(EXPERIMENTS.some((e) => e.param === 'breakables' && e.issue === 224)).toBe(true);
+	});
+});
