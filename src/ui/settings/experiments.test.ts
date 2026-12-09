@@ -64,6 +64,7 @@ describe('the Experimental section as it ships (#302)', () => {
 			'AI behaviour editor',
 			'Inside a building',
 			'Speed lines',
+			'Slipstream',
 			'Enemy glint',
 			'Office interiors',
 			'Plated hold walls',

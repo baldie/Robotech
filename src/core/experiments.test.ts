@@ -104,6 +104,7 @@ describe('the experiment registry (#255)', () => {
 			'office',
 			'plated',
 			'protoculture',
+			'slipstream',
 			'speedlines'
 		]);
 		// Decided, and how the game plays now: Guardian (#251), the city reached

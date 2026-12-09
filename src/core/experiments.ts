@@ -99,6 +99,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Thin hand-drawn lines flicker in at the screen�s edges at full boost',
 		issue: 270
 	}),
+	// `?slipstream=on` (core/mission/slipstream pickSlipstream, core/run, main.ts).
+	toggle({
+		param: 'slipstream',
+		on: 'on',
+		label: 'Slipstream',
+		about: 'Tuck in behind the intruder in the chase and its thruster wake pulls you along',
+		issue: 267
+	}),
 	// `?glint=on` (core/mission/glint pickGlint, render/mission, ui/engineAudio glint).
 	toggle({
 		param: 'glint',

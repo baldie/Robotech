@@ -104,6 +104,7 @@ import {
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { rotateVector } from './core/math';
+import { pickSlipstream, SLIPSTREAM, stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { pickSpeedLines, speedLinesActive } from './core/feel/speedLines';
 import { createSpeedLines } from './ui/hud/speedLines';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
@@ -346,7 +347,9 @@ const spaceRules: RunRules = {
 	// the city; ?gear=off leaves it as modelled.
 	gear: gearRules(search, null),
 	// The fighter's missiles (#221): in space nothing stops them but the intruder.
-	missiles: { boxes: [] }
+	missiles: { boxes: [] },
+	// Riding the intruder's wake in the chase (#267, Options > Experimental > Slipstream).
+	slipstream: pickSlipstream(search) ? SLIPSTREAM : null
 };
 /** The rules the run plays by now: space's, or the city's once it is there. */
 let rules: RunRules = city
@@ -826,6 +829,9 @@ engine.runRenderLoop(() => {
 	else shield?.frame(pose.position, run.shield, run.clock);
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(dt, camera === null);
+	// Slipstream (#267): the streaks lengthen with the wake.
+	const wake = rules.slipstream ? (run.wake ?? 0) : 0;
+	if (rules.slipstream) game.motes.stretch(stretchedBy(wake, prefersReducedMotion()));
 	camera =
 		(run.intro && introCamera(run.intro, rules.intro!)) ||
 		// Down through the ceiling, then round into the chase seat (#215).
@@ -901,7 +907,7 @@ engine.runRenderLoop(() => {
 		const doing = brain ? `${brain.mode}:${brain.action ?? '-'}` : '';
 		if (document.body.dataset['intruder'] !== doing) document.body.dataset['intruder'] = doing;
 	}
-	const thrust = runThrust(run, input.throttle);
+	const thrust = runThrust(run, input.throttle, wake);
 	engineSound.update(thrust, dt);
 	// Boost's ignition and the battle's distant fire (#310).
 	engineSound.film.frame(run.boost, dt);
@@ -979,7 +985,13 @@ engine.runRenderLoop(() => {
 	}
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : dt, view.eye, pixelAngle());
 	game.render(
-		{ ...pose, orientation: leanOrientation(pose.orientation, lean) },
+		{
+			...pose,
+			orientation: leanOrientation(
+				pose.orientation,
+				wake ? lean + (prefersReducedMotion() ? 0 : wakeShiver(wake, run.clock)) : lean
+			)
+		},
 		// ?interior= (#217): a free eye inside one building instead of the chase seat.
 		// On foot (#222), the shoulder camera.
 		city?.interior?.view(dt) ?? footView ?? view,
