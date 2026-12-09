@@ -186,6 +186,18 @@ describe('the city intruder at large (#411)', () => {
 		expect(gap(run.lead.position)).toBeGreaterThan(gap(start.position) + 150);
 	});
 
+	it('prowls back toward a pilot on foot who is far off', () => {
+		const pilot = { x: onBoulevard.x - 800, y: 0, z: boulevard + 22 };
+		const calm = startRoam(lead(onBoulevard), rules);
+		const run = fly(
+			{ ...calm, roam: { ...calm.roam!, whim: 0, whimTarget: 0, whimMs: 1e9 } },
+			() => ({ position: pilot, afoot: true, forward: null }),
+			60
+		);
+		const nearest = Math.min(...run.path.map((p) => Math.hypot(p.x - pilot.x, p.z - pilot.z)));
+		expect(nearest).toBeLessThan(ROAM.prowl + 60);
+	});
+
 	it('is not afraid of a pilot on foot', () => {
 		const start = startRoam(lead(onBoulevard), rules);
 		const pilot = { x: onBoulevard.x - 90, y: 0, z: boulevard + 20 };

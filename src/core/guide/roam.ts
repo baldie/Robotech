@@ -96,6 +96,13 @@ export const ROAM = {
 
 	/** Wary: it backs off from a Veritech inside this, metres. */
 	standoff: 450,
+	/**
+	 * Its roaming drifts back toward the player past this, metres: a pilot on
+	 * foot, or a Veritech (well beyond `standoff`), so the havoc stays where
+	 * the player can see it and a pilot stays within a hunt's reach.
+	 */
+	prowl: 380,
+	prowlArmed: 750,
 
 	/** Hunt: it hovers square on this long before it fires (the telegraph), ms. */
 	telegraphMs: 1600,
@@ -473,6 +480,8 @@ function ranker(
 	const q = quarry.position;
 	if (action === 'hunt') return (n) => -flat(at(w, n), q);
 	if (action === 'wary' && gap < t.standoff * 1.3) return (n) => flat(at(w, n), q);
+	if (action === 'wander' && gap > (quarry.afoot ? t.prowl : t.prowlArmed))
+		return (n) => -flat(at(w, n), q);
 	return null;
 }
 
