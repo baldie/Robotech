@@ -331,7 +331,7 @@ describe('office interiors (#317)', () => {
 		expect(checked).toBeGreaterThan(0);
 	});
 
-	it('stamps the pack’s own Group prefabs, each a kit item at its offset (#356)', () => {
+	it('stamps the packâ€™s own Group prefabs, each a kit item at its offset (#356)', () => {
 		const bad: string[] = [];
 		for (const t of OFFICE_GROUPS)
 			for (const p of t.pieces) if (!ITEM_SIZES[p.item]) bad.push(`${t.name}: ${p.item}`);
@@ -381,4 +381,72 @@ describe('office interiors (#317)', () => {
 		}
 		expect(crowded).toEqual([]);
 	});
+
+	it('clads a wall in one run a stretch, its skirting unbroken from end to end (#417)', () => {
+		// Every panel end is a doorway's edge, the face of the wall it runs
+		// into, or a column: never another panel (a joint in the skirting) and
+		// never short of the wall's end (a bare strip).
+		const bad: string[] = [];
+		let panels = 0;
+		for (const id of SAMPLE) {
+			const inside = interiors.interiorFor(id);
+			inside.floors.forEach((floor, k) => {
+				const site = siteOf(inside, floor);
+				for (const p of furnishOfficeFloor(inside, k)) {
+					if (!p.item.startsWith('office/wall-')) continue;
+					panels++;
+					// The panel's length is its x: yaw takes x to (cos, -sin).
+					const u: XZ = [Math.cos(p.yaw), -Math.sin(p.yaw)];
+					const half = (itemSize(p.item)[0] / 2) * (p.stretch ?? 1);
+					const own = site.walls.find((w) => {
+						if (w.kind !== 'partition' && w.kind !== 'spine') return false;
+						const d: XZ = [w.b[0] - w.a[0], w.b[1] - w.a[1]];
+						const l = Math.hypot(d[0], d[1]);
+						const off = (p.x - w.a[0]) * -u[1] + (p.z - w.a[1]) * u[0];
+						const at = ((p.x - w.a[0]) * d[0] + (p.z - w.a[1]) * d[1]) / l;
+						return (
+							Math.abs(off) < 0.01 &&
+							Math.abs(Math.abs(d[0] * u[0] + d[1] * u[1]) - l) < 0.01 &&
+							at > 0 &&
+							at < l
+						);
+					});
+					if (!own) {
+						bad.push(`${id}/${k} ${p.item} on no wall`);
+						continue;
+					}
+					const ow: XZ = [own.b[0] - own.a[0], own.b[1] - own.a[1]];
+					const ol = Math.hypot(ow[0], ow[1]);
+					for (const e of [-1, 1]) {
+						const end: XZ = [p.x + u[0] * half * e, p.z + u[1] * half * e];
+						const s = ((end[0] - own.a[0]) * ow[0] + (end[1] - own.a[1]) * ow[1]) / ol;
+						const atDoor = own.gaps.some(
+							(g) => Math.abs(s - g.from) < 0.02 || Math.abs(s - g.to) < 0.02
+						);
+						const atWall = site.walls.some((v) => {
+							if (v === own) return false;
+							const d = segDistance(end, v.a, v.b);
+							return d > v.thickness / 2 - 0.03 && d < Math.max(v.thickness, 0.33) / 2 + 0.03;
+						});
+						const atColumn = floor.columns.some(
+							(c) => Math.max(Math.abs(c[0] - end[0]), Math.abs(c[1] - end[1])) < 0.33
+						);
+						if (!atDoor && !atWall && !atColumn)
+							bad.push(
+								`${id}/${k} ${p.item} ends ${s.toFixed(2)} m along a ${ol.toFixed(2)} m wall`
+							);
+					}
+				}
+			});
+		}
+		expect(panels).toBeGreaterThan(20);
+		expect(bad).toEqual([]);
+	});
 });
+
+function segDistance(p: XZ, a: XZ, b: XZ): number {
+	const d: XZ = [b[0] - a[0], b[1] - a[1]];
+	const l2 = d[0] * d[0] + d[1] * d[1];
+	const t = l2 ? Math.max(0, Math.min(1, ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / l2)) : 0;
+	return Math.hypot(p[0] - a[0] - d[0] * t, p[1] - a[1] - d[1] * t);
+}
