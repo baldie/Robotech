@@ -25,6 +25,9 @@ export interface Readings {
 interface Text {
 	textContent: string | null;
 }
+interface Shown {
+	hidden: HTMLElement['hidden'];
+}
 interface Reticle {
 	hidden: HTMLElement['hidden'];
 	style: { left: string; top: string };
@@ -34,20 +37,26 @@ interface Reticle {
  * The instruments' per-frame writes: speed, throttle, the reticle and the
  * controls line. Each is written only when it changes, so a steady frame
  * touches no DOM.
+ *
+ * On foot the speed and throttle row (`gauge`) is hidden (#495): it reads the
+ * Veritech, not the pilot, and on a phone it sat over the pilot's legs.
  */
 export function createInstruments(elements: {
+	gauge: Shown;
 	speed: Text;
 	throttle: Text;
 	controls: Text;
 	reticle: Reticle;
 }) {
-	const { speed, throttle, controls, reticle } = elements;
+	const { gauge, speed, throttle, controls, reticle } = elements;
 	const show = (element: Text, text: string) => {
 		if (element.textContent !== text) element.textContent = text;
 	};
 	let hintFor = '';
 	return {
 		update(now: Readings) {
+			const out = !!now.foot;
+			if (gauge.hidden !== out) gauge.hidden = out;
 			// Plain text: the segment numerals follow it (segments.ts, Decisions/0011).
 			show(speed, String(Math.round(now.speed)));
 			show(throttle, Math.round(now.throttle * 100) + '%');
@@ -80,6 +89,7 @@ export function mountInstruments(root: ParentNode) {
 	const speed = find('#speed');
 	mountSegments(speed);
 	return createInstruments({
+		gauge: find('#gauge'),
 		speed,
 		throttle: find('#throttle'),
 		controls: find('#controls'),
