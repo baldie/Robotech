@@ -189,9 +189,16 @@ const importGuardianCode = () =>
 		onFoot ? import('./core/onfoot') : null
 	]).then(([core, view, transform, foot]) => ({ core, view, transform, foot }));
 let guardianCode = guardianTuning ? await importGuardianCode() : null;
+/**
+ * The mouse (#397): in Guardian and Battloid it aims the gun's reticle; on foot,
+ * pointer locked, it looks as a shooter's does. `?mouseaim=off`, a debug kill
+ * switch, is #360's mouse that does neither.
+ */
+const mouseAim = pickMouseAim(search);
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
 	foot: onFoot,
+	mouseLook: mouseAim,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
@@ -706,6 +713,8 @@ const menu = createSettingsMenu({
 	onOpen() {
 		paused = true;
 		suspend();
+		// The pointer is the menu's (#397): a click on the canvas locks it again on foot.
+		input.releaseLook();
 	},
 	onClose() {
 		paused = false;
@@ -730,12 +739,11 @@ window.addEventListener('keydown', (event) => {
 canvas.focus({ preventScroll: true });
 /**
  * Aiming the gun with the mouse (#397): in Guardian or Battloid with the gun
- * ready, the cursor is the gun's reticle, clamped to the aim cone. On unless
- * `?mouseaim=off`, a debug kill switch: then the gun fires down the level line
- * as before. Touch and the pad have no cursor, so they aim as they did.
+ * ready, the cursor is the gun's reticle, clamped to the aim cone (`mouseAim`
+ * above). Touch and the pad have no cursor, so they aim as they did.
+ *
+ * Here, the model's turn toward the aim (radians, plus right), eased frame by frame.
  */
-const mouseAim = pickMouseAim(search);
-/** The model's turn toward the aim (radians, plus right), eased frame by frame. */
 let bodyYaw = 0;
 /** The camera's lens now, as core/gun/aim reads it. */
 function lens(): Lens {

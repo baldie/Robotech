@@ -5,6 +5,20 @@ import { boomClear, doorLeaves, footCamera, SHOULDER } from './camera';
 import { createPilot, PILOT } from './pilot';
 
 describe('the camera on foot (#222)', () => {
+	it('orbits round the pilot as the look tilts, and never into the ground (#397)', () => {
+		const at = (pitch: number) =>
+			footCamera({ ...createPilot({ x: 0, y: 0, z: 0 }, 0), pitch }, null, STEP_MS, PILOT, []);
+		const level = at(0);
+		const up = at(PILOT.pitchMax);
+		const down = at(PILOT.pitchMin);
+		// Looking up, the eye swings low and the aim high; down, the other way.
+		expect(up.target.y).toBeGreaterThan(level.target.y + 5);
+		expect(up.eye.y).toBeLessThan(level.eye.y);
+		expect(up.eye.y).toBeGreaterThanOrEqual(SHOULDER.floorClear - 1e-9);
+		expect(down.eye.y).toBeGreaterThan(level.eye.y);
+		expect(down.target.y).toBeLessThan(level.target.y);
+	});
+
 	it('sits behind and over the right shoulder, looking where the pilot looks', () => {
 		const pilot = { ...createPilot({ x: 0, y: 0, z: 0 }, 0), pitch: 0 };
 		const v = footCamera(pilot, null, STEP_MS, PILOT, []);
