@@ -375,6 +375,26 @@ function slabBoxes(poly: readonly XZ[], y0: number, y1: number): Box[] {
 
 // ---------------------------------------------------------------- outline
 
+/**
+ * The world height of the part's walls' real top at (x, z) on its outline: its
+ * `y1`, but on a wedge the roof falls linearly to `y1 - drop` on its slope side
+ * (render/city/geometry wedge), so a gable end's top is a slant (#437).
+ */
+export function wallTopAt(p: Part, x: number, z: number): number {
+	if (p.shape !== 'wedge' || !p.slope) return p.y1;
+	const { side, drop } = p.slope;
+	const k = (v: number) => Math.min(Math.max(v, 0), 1);
+	const t =
+		side === 'x0'
+			? k((p.x1 - x) / (p.x1 - p.x0))
+			: side === 'x1'
+				? k((x - p.x0) / (p.x1 - p.x0))
+				: side === 'z0'
+					? k((p.z1 - z) / (p.z1 - p.z0))
+					: k((z - p.z0) / (p.z1 - p.z0));
+	return p.y1 - drop * t;
+}
+
 /** The part's walls in the order and with the u the city's geometry gives them (render/city/geometry). */
 export function facetsOf(p: Part, streets: (a: XZ, b: XZ, out: XZ) => boolean): Facet[] {
 	const raw: { a: XZ; b: XZ; u0: number; uScale: number; faceTop: number }[] = [];
