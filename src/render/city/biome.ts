@@ -7,7 +7,13 @@ import { cityProxies, citySpawn, createCityGraze } from '../../core/city/biome';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
-import { pickCitySeed, pickFoot, pickPlatedHold, wantsInterior } from '../../core/city/pick';
+import {
+	pickCarPaint,
+	pickCitySeed,
+	pickFoot,
+	pickPlatedHold,
+	wantsInterior
+} from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
 import { shellLayout } from '../../core/city/dressing';
@@ -71,7 +77,7 @@ export function loadCityBiome(
 		look,
 		platedHold: pickPlatedHold(search)
 	});
-	const props = createCityProps(scene, layout, { lowPower, look });
+	const props = createCityProps(scene, layout, { lowPower, look, carPaint: pickCarPaint(search) });
 	const view: CityView = { ...shell, meshes: [...shell.meshes, props.root] };
 	console.info(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`

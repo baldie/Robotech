@@ -64,6 +64,15 @@ export function pickPlatedHold(search: string): boolean {
 }
 
 /**
+ * Car colours (#358): a body tint per parked car. Options > Experimental > Car
+ * colours is the way in; `?carcolours=on` is its debug word (capture, tests).
+ */
+export function pickCarPaint(search: string): boolean {
+	const raw = new URLSearchParams(search).get('carcolours')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * On foot (#222): the pilot gets out of Guardian or Battloid in the city.
  * Options > Experimental > On foot is the way in; `?foot=on` is its debug word.
  */
