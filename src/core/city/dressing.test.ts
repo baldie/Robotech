@@ -10,7 +10,8 @@ import {
 	parkedCars,
 	shellLayout
 } from './dressing';
-import { furnishInterior } from './furnish';
+import { furnishFloor, furnishInterior, MAX_BOX_SPOTS } from './furnish';
+import { seeded } from '../breach/random';
 import { createInteriors } from './interior';
 import { CARS, ITEM_SIZES } from './kits';
 import { cityLayout } from './layout';
@@ -201,6 +202,20 @@ describe('boxes as set dressing, not clutter (#331)', () => {
 		const inside = createInteriors(flat).interiorFor(0);
 		const placed = furnishInterior(inside);
 		expect(boxes(placed)).toBeLessThan(placed.length * 0.1);
+	});
+
+	it('leaves no floor a stockroom: at most MAX_BOX_SPOTS boxes, each maybe with one on top', () => {
+		// David, 2026-12-09: ground-floor halls held 7 to 17 boxes each.
+		const interiors = createInteriors(flat);
+		const crowded: string[] = [];
+		for (let id = 0; id < 40; id++) {
+			const inside = interiors.interiorFor(id);
+			for (const floor of inside.floors) {
+				const n = boxes(furnishFloor(inside, floor, seeded(id * 7 + 1)));
+				if (n > MAX_BOX_SPOTS * 2) crowded.push(`${id}/${floor.plan}: ${n}`);
+			}
+		}
+		expect(crowded).toEqual([]);
 	});
 });
 
