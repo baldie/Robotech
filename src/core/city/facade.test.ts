@@ -1,5 +1,31 @@
 import { describe, expect, it } from 'vitest';
-import { facadeGlass, windowRects } from './facade';
+import { facadeGlass, frameExpression, GLAZED, grownBand, windowRects } from './facade';
+
+describe('window frames (#419)', () => {
+	it('grows a pane band at both edges', () => {
+		expect(grownBand({ period: 4.5, a: 1, b: 3 }, 0.3)).toEqual({ period: 4.5, a: 0.7, b: 3.3 });
+	});
+	it('shrinks a gap band, and drops a mullion thinner than the frame', () => {
+		const fin = grownBand({ period: 4, a: 0, b: 0.7, gap: true }, 0.2);
+		expect(fin).not.toBe('all');
+		if (fin !== 'all') {
+			expect(fin.a).toBeCloseTo(0.2);
+			expect(fin.b).toBeCloseTo(0.5);
+			expect(fin.gap).toBe(true);
+		}
+		expect(grownBand({ period: 6, a: 0, b: 0.25, gap: true }, 0.3)).toBe('all');
+	});
+	it('never grows a pane past its whole period', () => {
+		expect(grownBand({ period: 2, a: 0.2, b: 1.8 }, 0.3)).toBe('all');
+	});
+	it('writes GLSL for every glazed facade, with float literals only', () => {
+		for (const f of GLAZED) {
+			const glsl = frameExpression(f, 0.35);
+			expect(glsl).toMatch(/pulse|1\.0/);
+			expect(glsl).not.toMatch(/[ (]\d+[,)]/);
+		}
+	});
+});
 
 describe('facadeGlass', () => {
 	it('mirrors the shader: no glass on the street storey, none in the last half storey', () => {

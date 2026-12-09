@@ -102,6 +102,16 @@ export function pickGlass(search: string): boolean {
 }
 
 /**
+ * Building facades (#419): the reference-pass look (framed panes, glass tinted
+ * to its wall, panel seams, cornices) ships; Options > Experimental > Building
+ * facades sets `?facades=classic` for the city as it was, until the card decides.
+ */
+export function pickFacades(search: string): 'macross' | 'classic' {
+	const raw = new URLSearchParams(search).get('facades')?.trim().toLowerCase();
+	return raw === 'classic' ? 'classic' : 'macross';
+}
+
+/**
  * City breakables (#224): Macross City's cars crumple and its poles, signs and
  * trees topple when a mech comes close. Options > Experimental > City
  * breakables is the way in; `?breakables=on` is its debug word (capture, tests).

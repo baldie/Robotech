@@ -271,3 +271,32 @@ describe('the city collision', () => {
 		expect(low.state.position.y).toBeGreaterThanOrEqual(defaultGrazeTuning.radius - 1e-6);
 	});
 });
+
+describe('the reference-still poses (#419)', () => {
+	it('stand in the open city, out of every building, and look where asked', () => {
+		const roofs = citySpawn(city, '');
+		for (const at of ['canyon', 'lobby', 'vanish', 'lookup', 'aerial']) {
+			const pose = citySpawn(city, `?at=${at}`);
+			expect(pose, at).not.toEqual(roofs);
+			const p = pose.position;
+			expect(p.x).toBeGreaterThan(CITY.x0);
+			expect(p.x).toBeLessThan(CITY.x1);
+			expect(p.z).toBeGreaterThan(CITY.z0);
+			expect(p.z).toBeLessThan(CITY.z1);
+			const inside = city.buildings.some(
+				(b) =>
+					p.x > b.lot.x0 &&
+					p.x < b.lot.x1 &&
+					p.z > b.lot.z0 &&
+					p.z < b.lot.z1 &&
+					p.y < b.parts.at(-1)!.y1
+			);
+			expect(inside, at).toBe(false);
+		}
+		// Nose up from the street, nose down over the roofs.
+		const nose = (at: string) =>
+			rotateVector(citySpawn(city, `?at=${at}`).orientation, { x: 0, y: 0, z: 1 });
+		expect(nose('lookup').y).toBeGreaterThan(0.4);
+		expect(nose('aerial').y).toBeLessThan(-0.3);
+	});
+});

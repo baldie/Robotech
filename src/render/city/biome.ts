@@ -11,6 +11,7 @@ import {
 	pickBreakables,
 	pickCitySeed,
 	pickCityShadows,
+	pickFacades,
 	pickFoot,
 	pickGlass,
 	pickOffices,
@@ -94,7 +95,8 @@ export function loadCityBiome(
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
 	const layout = macrossCity(seed);
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
-	const look = CITY_LOOK;
+	// Building facades (#419): the reference pass ships, `classic` is the city before it.
+	const look = pickFacades(search) === 'classic' ? { ...CITY_LOOK, trim: 0 } : CITY_LOOK;
 	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
 	// City breakables (#224): the lamps are props too (#386), so the shell leaves them out.
 	const breakable = pickBreakables(search);

@@ -3,7 +3,14 @@ import { defaultMissionTuning } from '../mission/sequencer';
 import { box } from '../collision/proxy';
 import { sdf1Proxies, sdf1SealedProxies } from '../collision/sdf1';
 import { heightAbove } from '../gear/gear';
-import { gearRules, missionRules, pickCityShadows, wantsChase, wantsInterior } from './pick';
+import {
+	gearRules,
+	missionRules,
+	pickCityShadows,
+	pickFacades,
+	wantsChase,
+	wantsInterior
+} from './pick';
 import { defaultGravity } from '../flight/gravity';
 
 describe('missionRules', () => {
@@ -85,5 +92,14 @@ describe('pickCityShadows (#334)', () => {
 		expect(pickCityShadows('?cityshadows=on')).toBe(true);
 		expect(pickCityShadows('?cityshadows=off')).toBe(false);
 		expect(pickCityShadows('?biome=city&cityshadows=0')).toBe(false);
+	});
+});
+
+describe('pickFacades (#419)', () => {
+	it('ships the reference pass, and reads classic as the city before it', () => {
+		expect(pickFacades('')).toBe('macross');
+		expect(pickFacades('?facades=macross')).toBe('macross');
+		expect(pickFacades('?facades=%20Classic')).toBe('classic');
+		expect(pickFacades('?facades=nonsense')).toBe('macross');
 	});
 });

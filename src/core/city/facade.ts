@@ -7,7 +7,7 @@ import type { Facade } from './layout';
  * shader.ts builds its window lines with the GLSL helpers below), and an
  * interior cuts its windows from it, so the two cannot drift apart.
  */
-interface Band {
+export interface Band {
 	readonly period: number;
 	/** The pulse from a to b within each period... */
 	readonly a: number;
@@ -81,6 +81,38 @@ function expression(g: Glazing): string {
 export function glassExpression(facade: (typeof GLAZED)[number]): string {
 	return expression(GLAZING[facade]);
 }
+
+/**
+ * A band with its glass grown by `by` metres at each edge (#419): a gap band's
+ * solid part shrinks, vanishing once it is narrower than twice `by` (a ribbon's
+ * thin mullions), a pane band widens. Never past a whole period.
+ */
+export function grownBand(band: Band, by: number): Band | 'all' {
+	if (band.gap) {
+		const a = band.a + by,
+			b = band.b - by;
+		return b - a > 1e-6 ? { ...band, a, b } : 'all';
+	}
+	const a = band.a - by,
+		b = band.b + by;
+	return b - a >= band.period ? 'all' : { ...band, a, b };
+}
+
+/**
+ * The window frames (#419): each pane's glass grown by `by` metres all round,
+ * GLSL. The shader takes the glass away from it, leaving a ring round every
+ * pane, the stills' thick window surround.
+ */
+export function frameExpression(facade: (typeof GLAZED)[number], by: number): string {
+	const g = GLAZING[facade];
+	const side = (x: string, w: string, band: Band) => {
+		const grown = grownBand(band, by);
+		return grown === 'all' ? '1.0' : pulseOf(x, w, grown);
+	};
+	const across = side('uv.x', 'fw.x', g.across);
+	const up = side('y', 'fy', g.up);
+	return g.upFirst ? `${up} * ${across}` : `${across} * ${up}`;
+}
 /** No glass on the street storey nor in the face's last stretch: GLSL. */
 export function glassGate(): string {
 	return `step(${glsl(FIRST_GLASS)}, y) * (1.0 - step(vExtra.x + vFace.y - ${glsl(TOP_MARGIN)}, y))`;
@@ -92,6 +124,13 @@ export function shopGate(): string {
 /** The shopfront panes: GLSL. */
 export function shopExpression(): string {
 	return expression(SHOP);
+}
+/** The shopfront panes grown by `by` metres all round (#419): their frames, GLSL. */
+export function shopFrameExpression(by: number): string {
+	const across = grownBand(SHOP.across, by);
+	const up = grownBand(SHOP.up, by);
+	const side = (x: string, w: string, b: Band | 'all') => (b === 'all' ? '1.0' : pulseOf(x, w, b));
+	return `${side('uv.x', 'fw.x', across)} * ${side('y', 'fy', up)}`;
 }
 
 const mod = (x: number, p: number) => x - p * Math.floor(x / p);

@@ -111,6 +111,8 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 				orientation
 			};
 	}
+	const look = lookPose(layout, at);
+	if (look) return look;
 	if (at === 'breakables') {
 		// Capture pose (#224): a street corner with cars, poles and a tree close together, from 24 m back at a Guardian's eye.
 		const spot = breakablesSpot(layout);
@@ -220,6 +222,74 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		return { position: { x: CITY.x1 - CITY.esplanade - 160, y: 40, z: boulevard.at }, orientation };
 	}
 	return { position: { x: CITY.x0 + 120, y: 230, z: boulevard.at }, orientation };
+}
+
+/** Yaw about +y (0 faces +z), then pitch (positive noses down), as a quaternion. */
+function aim(yaw: number, pitch: number): SpawnPose['orientation'] {
+	const [cy, sy, cx, sx] = [
+		Math.cos(yaw / 2),
+		Math.sin(yaw / 2),
+		Math.cos(pitch / 2),
+		Math.sin(pitch / 2)
+	];
+	return { x: cy * sx, y: cx * sy, z: -sy * sx, w: cy * cx };
+}
+
+/**
+ * Capture poses matched to the reference stills (#419), for comparing the
+ * buildings against them: `canyon` low down a plain street (city_street.jpg),
+ * `lobby` at a glass-drum corner (city_street_3.jpg), `vanish` at eye height
+ * down the longest plain street (city_street_2.jpg), `lookup` from the street
+ * up to the hold's ceiling (inside_sdf_roof_open.jpg), `aerial` down over the
+ * blocks (robotech_com_macross_city_streets.jpg). Debug only.
+ */
+function lookPose(layout: CityLayout, at: string | undefined): SpawnPose | undefined {
+	if (!at || !['canyon', 'lobby', 'vanish', 'lookup', 'aerial'].includes(at)) return undefined;
+	const plain = layout.streets.filter((s) => s.median === 0 && s.width < 30 && s.to - s.from > 300);
+	// The plain street nearest the middle of the city, and the longest one.
+	const middle = [...plain].sort((a, b) => Math.abs(a.at) - Math.abs(b.at))[0];
+	const longest = [...plain].sort((a, b) => b.to - b.from - (a.to - a.from))[0];
+	const along = (s: (typeof plain)[number], d: number, side: number, y: number, pitch: number) => {
+		const yaw = s.axis === 'x' ? Math.PI / 2 : 0;
+		const u = s.from + d;
+		const v = s.at + side;
+		return s.axis === 'x'
+			? { position: { x: u, y, z: v }, orientation: aim(yaw, pitch) }
+			: { position: { x: v, y, z: u }, orientation: aim(yaw, pitch) };
+	};
+	if (at === 'canyon' && middle) return along(middle, (middle.to - middle.from) * 0.4, 3, 9, 0.05);
+	if (at === 'vanish' && longest) return along(longest, 60, -4, 10, 0);
+	if (at === 'lookup' && middle) return along(middle, (middle.to - middle.from) * 0.5, 0, 12, -0.6);
+	if (at === 'aerial')
+		return { position: { x: -420, y: 130, z: -160 }, orientation: aim(Math.PI / 2, 0.5) };
+	if (at === 'lobby') {
+		const lobbies = layout.buildings.filter((b) => b.archetype === 'lobby');
+		const b = lobbies.sort(
+			(p, q) => Math.hypot(p.lot.x0, p.lot.z0) - Math.hypot(q.lot.x0, q.lot.z0)
+		)[0];
+		if (!b) return undefined;
+		// From the street 45 m off one face, the first side that is open street, the drum ahead.
+		const cx = (b.lot.x0 + b.lot.x1) / 2,
+			cz = (b.lot.z0 + b.lot.z1) / 2;
+		const inLot = (x: number, z: number) =>
+			layout.buildings.some(
+				(o) => x > o.lot.x0 - 2 && x < o.lot.x1 + 2 && z > o.lot.z0 - 2 && z < o.lot.z1 + 2
+			);
+		const sides = [
+			[b.lot.x0 - 45, b.lot.z0 - 8],
+			[b.lot.x1 + 45, b.lot.z0 - 8],
+			[b.lot.x0 - 8, b.lot.z0 - 45],
+			[b.lot.x0 - 8, b.lot.z1 + 45],
+			[b.lot.x0 - 45, b.lot.z1 + 8],
+			[b.lot.x1 + 45, b.lot.z1 + 8],
+			[b.lot.x1 + 8, b.lot.z0 - 45],
+			[b.lot.x1 + 8, b.lot.z1 + 45]
+		] as const;
+		const [x, z] = sides.find(([x, z]) => !inLot(x, z)) ?? sides[0];
+		const yaw = Math.atan2(cx - x, cz - z);
+		return { position: { x, y: 9, z }, orientation: aim(yaw, -0.05) };
+	}
+	return undefined;
 }
 
 /**

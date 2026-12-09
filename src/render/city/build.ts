@@ -50,6 +50,11 @@ export interface BuildOptions {
 	readonly lowPower: boolean;
 	/** The buildings' colours, '#rrggbb', indexed like core's PALETTE. */
 	readonly palette?: readonly string[];
+	/**
+	 * The #419 trim: a cornice capping every box part's top (Options >
+	 * Experimental > Building facades). Default on.
+	 */
+	readonly trim?: boolean;
 }
 
 export const TILES_X = 4;
@@ -120,6 +125,7 @@ export const AWNING_COLOURS: readonly RGB[] = [
 ].map(rgb);
 
 let palette: RGB[] = PALETTE.map(rgb);
+let trim = true;
 const face = (color: RGB, pattern: Pattern, extra: Partial<FaceStyle> = {}): FaceStyle => ({
 	color,
 	pattern,
@@ -140,9 +146,10 @@ function tileOf(x: number, z: number): number {
 
 export function buildCity(
 	layout: CityLayout,
-	{ lowPower, palette: colours = PALETTE }: BuildOptions
+	{ lowPower, palette: colours = PALETTE, trim: trimmed = true }: BuildOptions
 ): CityGeometry {
 	palette = colours.map(rgb);
+	trim = trimmed;
 	const tiles = Array.from({ length: TILES_X * TILES_Z }, () => new Geo());
 	const tile = (x: number, z: number) => tiles[tileOf(x, z)]!;
 	const hold = new Geo();
@@ -356,9 +363,11 @@ function building(g: Geo, b: Building, index: number) {
 			);
 		} else {
 			g.box(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, walls, roof, {
+				top: !capped(p),
 				bottom: under !== null,
 				...(under ? { under } : {})
 			});
+			if (capped(p)) cornice(g, p, seed, roof);
 		}
 	});
 	if (b.parapet) {
@@ -373,6 +382,23 @@ function building(g: Geo, b: Building, index: number) {
 		g.box(t.x1 - w, t.x1, y0, y1, t.z0 + w, t.z1 - w, rim);
 	}
 	if (b.roof === 'pad') helipadH(g, b.parts.at(-1)!);
+}
+
+/**
+ * The cornice (#419): a slab standing proud of the wall round a box part's
+ * top, the stills' heavy capping line. Its top is the part's roof, carried out
+ * over the slab, so it costs only its four sides: 8 triangles. Its top is the
+ * roof's, so it stands under the last storey's glass (facade.ts keeps the top
+ * 0.6 m clear).
+ */
+export const CORNICE = { out: 0.55, depth: 0.95, min: 6 } as const;
+
+const capped = (p: Part) => trim && p.shape === 'box' && p.y1 - p.y0 >= CORNICE.min;
+
+function cornice(g: Geo, p: Part, seed: number, roof: FaceStyle) {
+	const cap = face(scaleRGB(palette[p.color]!, 0.84), P.plain, { seed });
+	const e = CORNICE.out;
+	g.box(p.x0 - e, p.x1 + e, p.y1 - CORNICE.depth, p.y1, p.z0 - e, p.z1 + e, cap, roof);
 }
 
 /** The "H" inside a helipad's ring, painted on the roof. */

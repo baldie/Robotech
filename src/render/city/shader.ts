@@ -11,7 +11,14 @@
 // day (David, 2026-12-07) from the ceiling, one fixed key, and the bands are
 // the look, not a light rig.
 
-import { glassExpression, glassGate, shopExpression, shopGate } from '../../core/city/facade';
+import {
+	frameExpression,
+	glassExpression,
+	glassGate,
+	shopExpression,
+	shopFrameExpression,
+	shopGate
+} from '../../core/city/facade';
 import { ASPHALT_BROAD, ASPHALT_FINE, ASPHALT_WEAR } from './asphalt';
 import { CONTACT_DECL, shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
 
@@ -119,6 +126,36 @@ const PLATED_WALL = /* glsl */ `
 		albedo = mix(plateAverage, albedo, lod);
 `;
 
+/** The frame's width round a pane, and its ink line's, in metres (#419). */
+const FRAME = 0.4;
+const FRAME_INK = 0.12;
+/** Pattern by pattern (1-6), the frame ring: none on the curtain wall, a skin of glass. */
+const framed = (pattern: number, facade: Parameters<typeof frameExpression>[0], by: number) =>
+	`pattern > ${pattern - 0.5} && pattern < ${pattern + 0.5} ? ${frameExpression(facade, by)} : `;
+const frameOf = (by: number) =>
+	`(${framed(1, 'ribbon', by)}${framed(2, 'grid', by)}${framed(3, 'fins', by)}${framed(5, 'panel', by)}${framed(6, 'banded', by)}0.0)`;
+
+/**
+ * The #419 facades, after the reference stills: every pane in a thick surround a
+ * shade under its wall, inked at its outer edge; the glass tinted toward its
+ * wall's own hue (lavender glass in a lilac block, teal in a mint one); and the
+ * solid wall cut into big inked panels, two storeys by 8 m. All box-filtered by
+ * pulse(), so it settles to a flat tone with distance.
+ */
+const FACADE_TRIM = /* glsl */ `
+			float gate = ${glassGate()};
+			float outer = ${frameOf(FRAME)} * gate;
+			float rim = clamp(outer - glass, 0.0, 1.0);
+			float line = clamp(outer - ${frameOf(FRAME - FRAME_INK)} * gate, 0.0, 1.0);
+			albedo = mix(albedo, albedo * 0.86, rim);
+			plateInk = max(plateInk, line * 0.85);
+			glassColor = mix(glassColor, vColor * vec3(0.5, 0.56, 0.7), 0.42);
+			if (pattern < 3.5 || pattern > 5.5) {
+				float seams = max(pulse(uv.x, 0.0, 0.12, 8.0, fw.x), pulse(y, 0.0, 0.12, 8.0, fy));
+				plateInk = max(plateInk, 0.5 * seams * (1.0 - outer));
+			}
+`;
+
 export const CITY_VERTEX = /* glsl */ `
 precision highp float;
 attribute vec3 position;
@@ -180,6 +217,8 @@ uniform vec3 ink;
 uniform vec3 bands;
 // How many metres a pixel spans per metre of distance (the plated hold walls, #359).
 uniform float pixel;
+// The #419 facades: framed panes, glass tinted to its wall, panel seams. 0 the city before.
+uniform float trim;
 uniform vec3 glassTint;
 uniform vec3 curtainTint;
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
@@ -267,6 +306,9 @@ void main() {
 		// A few panes catch the light differently, per building.
 		vec2 cell = floor(vec2(uv.x / 3.2, y / 4.0));
 		glassColor *= 0.88 + 0.24 * hash(cell + vExtra.y * 91.0);
+		if (trim > 0.5) {
+			${FACADE_TRIM}
+		}
 	}
 	if (wall && shops && ${shopGate()}) {
 		// Shopfronts: wide panes, a coloured fascia above them.
@@ -275,6 +317,13 @@ void main() {
 		glassColor = vec3(0.42, 0.62, 0.66);
 		float fascia = pulse(y, 3.5, 4.3, 100.0, fy);
 		albedo = mix(albedo, albedo * vec3(0.62, 0.55, 0.6), fascia);
+		if (trim > 0.5) {
+			// #419: each shopfront in a warm wooden surround, as at the stills' corner shop.
+			float shopOuter = ${shopFrameExpression(FRAME)};
+			float shopRim = clamp(shopOuter - pane, 0.0, 1.0);
+			albedo = mix(albedo, vec3(0.55, 0.37, 0.27), shopRim);
+			plateInk = max(plateInk, clamp(shopOuter - ${shopFrameExpression(FRAME - FRAME_INK)}, 0.0, 1.0) * 0.85);
+		}
 	}
 	if (pattern > 17.5 && pattern < 18.5) {
 		glass = 1.0;
