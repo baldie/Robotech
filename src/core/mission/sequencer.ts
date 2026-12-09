@@ -91,7 +91,7 @@ export interface MissionState {
 	/**
 	 * The breach has been torn open (#390): by the first damaging hit on the
 	 * intruder, or, if the player has not landed one, as it reaches its home
-	 * run. Until then the chest is plain, solid hull. Set once, never unset.
+	 * run. Until then the elbow is plain, solid hull. Set once, never unset.
 	 */
 	readonly opened: boolean;
 }

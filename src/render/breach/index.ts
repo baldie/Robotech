@@ -70,7 +70,7 @@ export interface BreachView {
 	/** Runs or stops the smoke and sparks: off while the breach is put away in the city (#215). */
 	effects(on: boolean): void;
 	/**
-	 * Whether the hole exists (#390): until the first hit the chest is plain
+	 * Whether the hole exists (#390): until the first hit the elbow is plain
 	 * hull, so everything of it is hidden, smoke and sparks too. Open from the
 	 * start.
 	 */
