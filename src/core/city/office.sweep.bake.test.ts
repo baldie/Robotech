@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { createInteriors } from './interior';
 import { macrossCity } from './levels';
-import { AISLE, FLOOR_TRIANGLES, overlaps, planOfficeFloor, siteOf } from './office';
-import { itemTriangles } from './kits';
+import {
+	AISLE,
+	drawnTriangles,
+	FLOOR_TRIANGLES,
+	floorArea,
+	overlaps,
+	planOfficeFloor,
+	siteOf
+} from './office';
 
 const city = macrossCity(5);
 const interiors = createInteriors(city, 64);
@@ -19,7 +26,8 @@ describe('office sections, every building (#356)', () => {
 				const site = siteOf(inside, floor);
 				const { placements, stamps } = planOfficeFloor(inside, k);
 				floors++;
-				const t = placements.reduce((n, p) => n + itemTriangles(p.item), 0);
+				const area = floorArea(floor.outline);
+				const t = placements.reduce((n, p) => n + drawnTriangles(p.item, area), 0);
 				if (t > FLOOR_TRIANGLES + 12_000) heavy.push(`${id}/${k}: ${t}`);
 				const sections = stamps.filter((s) => !s.wall);
 				sections.forEach((a, i) => {

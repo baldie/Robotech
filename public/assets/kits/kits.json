@@ -363,9 +363,9 @@
 			"license.txt",
 			"scene.glb"
 		],
-		"bytes": 400834,
+		"bytes": 390898,
 		"sourceTriangles": 10613,
-		"triangles": 10957,
+		"triangles": 7085,
 		"primitives": 70,
 		"items": [
 			{
@@ -424,7 +424,7 @@
 			},
 			{
 				"id": "chair",
-				"triangles": 480,
+				"triangles": 297,
 				"size": [
 					0.801,
 					1.184,
@@ -433,34 +433,34 @@
 			},
 			{
 				"id": "chair-blue",
-				"triangles": 316,
+				"triangles": 113,
 				"size": [
 					0.479,
 					0.984,
-					0.567
+					0.561
 				]
 			},
 			{
 				"id": "chair-red",
-				"triangles": 316,
+				"triangles": 113,
 				"size": [
 					0.479,
 					0.984,
-					0.567
+					0.561
 				]
 			},
 			{
 				"id": "chair-plain",
-				"triangles": 134,
+				"triangles": 120,
 				"size": [
 					0.554,
 					1.023,
-					0.511
+					0.508
 				]
 			},
 			{
 				"id": "chair-stack",
-				"triangles": 442,
+				"triangles": 283,
 				"size": [
 					0.43,
 					1.051,
@@ -505,7 +505,7 @@
 			},
 			{
 				"id": "copier",
-				"triangles": 832,
+				"triangles": 347,
 				"size": [
 					1.269,
 					1.802,
@@ -523,10 +523,10 @@
 			},
 			{
 				"id": "plant",
-				"triangles": 980,
+				"triangles": 273,
 				"size": [
 					0.783,
-					1.734,
+					1.732,
 					0.765
 				]
 			},
@@ -658,7 +658,7 @@
 			},
 			{
 				"id": "counter",
-				"triangles": 536,
+				"triangles": 233,
 				"size": [
 					3.108,
 					1.431,
@@ -667,7 +667,7 @@
 			},
 			{
 				"id": "coffee",
-				"triangles": 684,
+				"triangles": 238,
 				"size": [
 					0.465,
 					0.642,
@@ -676,7 +676,7 @@
 			},
 			{
 				"id": "microwave",
-				"triangles": 242,
+				"triangles": 157,
 				"size": [
 					0.753,
 					0.448,
@@ -748,38 +748,38 @@
 			},
 			{
 				"id": "mouse",
-				"triangles": 218,
+				"triangles": 40,
 				"size": [
-					0.06,
+					0.058,
 					0.037,
-					0.086
+					0.083
 				]
 			},
 			{
 				"id": "cup",
-				"triangles": 144,
+				"triangles": 40,
 				"size": [
-					0.136,
-					0.183,
-					0.136
+					0.116,
+					0.176,
+					0.116
 				]
 			},
 			{
 				"id": "mug",
-				"triangles": 140,
+				"triangles": 38,
 				"size": [
-					0.217,
+					0.199,
 					0.175,
-					0.154
+					0.129
 				]
 			},
 			{
 				"id": "takeaway",
-				"triangles": 144,
+				"triangles": 50,
 				"size": [
-					0.12,
+					0.104,
 					0.167,
-					0.12
+					0.104
 				]
 			},
 			{
@@ -793,11 +793,11 @@
 			},
 			{
 				"id": "laptop",
-				"triangles": 148,
+				"triangles": 68,
 				"size": [
 					0.345,
 					0.331,
-					0.296
+					0.295
 				]
 			},
 			{
@@ -829,11 +829,11 @@
 			},
 			{
 				"id": "files",
-				"triangles": 304,
+				"triangles": 119,
 				"size": [
-					0.343,
+					0.329,
 					0.274,
-					0.348
+					0.346
 				]
 			},
 			{
@@ -847,11 +847,11 @@
 			},
 			{
 				"id": "phone",
-				"triangles": 212,
+				"triangles": 62,
 				"size": [
-					0.203,
-					0.093,
-					0.221
+					0.199,
+					0.089,
+					0.215
 				]
 			},
 			{
@@ -874,16 +874,16 @@
 			},
 			{
 				"id": "desk-stand",
-				"triangles": 226,
+				"triangles": 110,
 				"size": [
-					0.43,
+					0.398,
 					0.681,
 					0.257
 				]
 			},
 			{
 				"id": "speaker",
-				"triangles": 124,
+				"triangles": 49,
 				"size": [
 					0.073,
 					0.1,

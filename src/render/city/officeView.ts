@@ -11,14 +11,18 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import type { Interior } from '../../core/city/interior';
 import type { ItemRef } from '../../core/city/kits';
-import { furnishOfficeFloor } from '../../core/city/office';
+import { furnishOfficeFloor, OFFICE_SLACK, officeReach } from '../../core/city/office';
 import { furnishInterior } from '../../core/city/furnish';
 import { InstanceSet, loadKit } from './kitView';
 import { furnishView } from './furnishView';
 import type { CityLook } from './looks';
 
-/** Indoors a floor is all drawn: walls hide the rest. */
-const INDOOR_REACH = 400;
+/**
+ * Metres past an item's reach it is still uploaded, and how far the eye moves
+ * before the near detail is gathered again (#364): the small things on a desk
+ * come in as the eye walks toward them.
+ */
+const REGATHER = OFFICE_SLACK * 0.66;
 /** How far past the stair hole's edge another floor's pieces show through it. */
 const THROUGH_HOLE = 3;
 
@@ -89,11 +93,13 @@ export function officeView(scene: Scene, inside: Interior, look: CityLook): Offi
 				name: 'Offices',
 				look,
 				parent: null,
-				reach: () => INDOOR_REACH
+				reach: officeReach,
+				slack: OFFICE_SLACK
 			});
 			set.replace([]);
 			const eye = new Vector3();
 			let shown = -1;
+			const gathered = new Vector3();
 			// Neighbouring floors are furnished ahead of the eye, one a frame.
 			const ahead: number[] = [];
 			observer = scene.onBeforeRenderObservable.add(() => {
@@ -107,10 +113,15 @@ export function officeView(scene: Scene, inside: Interior, look: CityLook): Offi
 					shown = k;
 					set.replace(visiblePlacements(inside, k, floorOf));
 					set.updateFixed(eye);
+					gathered.copyFrom(eye);
 					ahead.length = 0;
 					for (const j of [k + 1, k - 1, k + 2, k - 2])
 						if (j >= 0 && j < inside.floors.length && !floors.has(j)) ahead.push(j);
 					return;
+				}
+				if (Vector3.DistanceSquared(eye, gathered) > REGATHER * REGATHER) {
+					set.updateFixed(eye);
+					gathered.copyFrom(eye);
 				}
 				const next = ahead.shift();
 				if (next !== undefined) {
