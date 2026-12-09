@@ -90,6 +90,7 @@ import {
 import type { IntruderAi } from './mission/tactics';
 import type { Path } from './mission/path';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
+import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import { createHealth, DAMAGE, hitMany, type Health, type HitEvent } from './combat/damage';
 import {
@@ -102,7 +103,7 @@ import {
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
 import type { FootIntent, FootSurroundings, Pilot, PilotTuning } from './onfoot';
-import type { Vec3 } from './math';
+import { rotateVector, type Vec3 } from './math';
 
 export interface RunRules {
 	readonly fly: FlightModel;
@@ -170,6 +171,12 @@ export interface RunRules {
 	 * intruder leads the arrival down (guide/route). Absent or null: no intruder in the city.
 	 */
 	readonly lead?: Path | null;
+	/**
+	 * The intruder loose in the city once its lead-in is over (#411,
+	 * guide/roam): the street grid, its table and tuning. Absent or null
+	 * (`?roam=off`): it stays on its route, as before.
+	 */
+	readonly roam?: RoamRules | null;
 	/**
 	 * The fighter's missiles (#221): what stops them, the city's boxes or
 	 * none in space. Absent or null: no missiles.
@@ -298,6 +305,11 @@ export interface RunStep {
 		readonly bursts: readonly Burst[];
 		readonly events: readonly HitEvent[];
 	};
+	/**
+	 * The city intruder's fire this step (#411): its rounds and shells, for the
+	 * tracers and the street hit, and the shells that burst.
+	 */
+	readonly intruderFire?: { readonly shots: readonly RoamShot[]; readonly blasts: readonly Vec3[] };
 	/** On foot this step (#222): got out, got back in, a footfall. */
 	readonly foot?: {
 		readonly exited: boolean;
@@ -405,17 +417,51 @@ const breachOpen = (mission: MissionState) => mission.phase === 'entry' || missi
 
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const body = stepBody(run, input, rules);
-	const step =
-		body.run.lead && rules.lead
-			? {
-					...body,
-					run: {
-						...body.run,
-						lead: stepLead(body.run.lead, rules.lead, body.run.craft, body.run.arrival, STEP_MS)
-					}
-				}
-			: body;
+	const step = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
 	return launch(fire(step, input, rules), input, rules);
+}
+
+/**
+ * Its lead-in is over (#411): the arrival down, and either its route run out
+ * or the player no longer following it in Fighter (Guardian or Battloid, or
+ * out on foot). From then on it roams the city.
+ */
+export function leadInOver(run: Run, path: Path): boolean {
+	const lead = run.lead;
+	if (!lead || run.arrival?.phase === 'descent') return false;
+	const landed =
+		!!run.foot || (!!run.mode && (run.mode.form !== 'fighter' || run.mode.progress > 0));
+	return landed || lead.travelled >= path.total - 1;
+}
+
+/** The player as the city intruder reads them: the pilot on foot, else the machine. */
+export function quarryOf(run: Run): Quarry {
+	if (run.foot) return { position: run.foot.position, afoot: true, forward: null };
+	return {
+		position: run.craft.position,
+		afoot: false,
+		forward: rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 })
+	};
+}
+
+/** The city's intruder, after the player has moved: on its route, or loose (#411). */
+function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
+	const run = body.run;
+	const lead = run.lead!;
+	const roam = rules.roam;
+	if (!roam || !leadAlive(lead) || (!lead.roam && !leadInOver(run, path))) {
+		return {
+			...body,
+			run: { ...run, lead: stepLead(lead, path, run.craft, run.arrival, STEP_MS) }
+		};
+	}
+	const out = stepRoam(lead.roam ? lead : startRoam(lead, roam), roam, quarryOf(run), STEP_MS);
+	const fired = out.shots.length || out.blasts.length;
+	return {
+		...body,
+		run: { ...run, lead: out.lead },
+		...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {})
+	};
 }
 
 /**
