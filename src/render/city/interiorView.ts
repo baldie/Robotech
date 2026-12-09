@@ -9,7 +9,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Interior } from '../../core/city/interior';
 import type { Building } from '../../core/city/layout';
 import { cityMaterial, toMesh } from './index';
-import { buildInterior } from './interior';
+import { buildInterior, type InteriorGeometry } from './interior';
 import type { CityLook } from './looks';
 import { SIMPLE_VERTEX } from './shader';
 import { furnishInterior } from '../../core/city/furnish';
@@ -44,12 +44,21 @@ export function createInteriorView(
 	inside: Interior,
 	building: Building,
 	look: CityLook,
-	options: { readonly offices?: boolean; readonly leaves?: boolean } = {}
+	options: {
+		readonly offices?: boolean;
+		readonly leaves?: boolean;
+		/** Laid out already, a slice at a time (#410, buildInteriorSteps). */
+		readonly geometry?: InteriorGeometry;
+		/** Its furniture: the default. A lobby seen through a door (#410) goes without. */
+		readonly furnish?: boolean;
+	} = {}
 ): InteriorMeshes {
-	const geometry = buildInterior(inside, building, {
-		palette: look.palette,
-		leaves: options.leaves ?? true
-	});
+	const geometry =
+		options.geometry ??
+		buildInterior(inside, building, {
+			palette: look.palette,
+			leaves: options.leaves ?? true
+		});
 	const material = cityMaterial(scene, `Interior ${inside.id}`, look);
 	const solid = toMesh(geometry.solid, `Interior ${inside.id}`, scene);
 	solid.material = material;
@@ -81,8 +90,11 @@ export function createInteriorView(
 	// Its furniture: offices from the office pack (#317, Options > Experimental >
 	// Office interiors), or the living-room pieces, boxes and vending machines
 	// (#318), when the kits are in.
-	const office = options.offices ? officeView(scene, inside, look) : null;
-	const furniture = office ?? furnishView(scene, furnishInterior(inside), look);
+	const furnish = options.furnish ?? true;
+	const office = furnish && options.offices ? officeView(scene, inside, look) : null;
+	const furniture = furnish
+		? (office ?? furnishView(scene, furnishInterior(inside), look))
+		: { ready: Promise.resolve(), dispose() {} };
 	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
 	return {
 		meshes,
