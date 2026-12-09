@@ -108,22 +108,22 @@ export function pickFoot(search: string): boolean {
 
 /**
  * The Miss Macross billboard (#271): a pageant board on the boulevard and a few
- * posters of it at street level. Options > Experimental > Miss Macross billboard
- * is the way in; `?billboard=on` is its debug word.
+ * posters of it at street level. Standard since David kept it (2026-12-09).
+ * `?billboard=off` is a debug kill switch (capture, tests).
  */
 export function pickBillboard(search: string): boolean {
 	const raw = new URLSearchParams(search).get('billboard')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**
  * Protoculture pickups inside Macross City's buildings (#361), for the pilot
- * on foot. Options > Experimental > Protoculture is
- * the way in; `?protoculture=on` is its debug word.
+ * on foot, and the radar that finds them (#415). Standard since David kept it
+ * (2026-12-09). `?protoculture=off` is a debug kill switch (capture, tests).
  */
 export function pickProtoculture(search: string): boolean {
 	const raw = new URLSearchParams(search).get('protoculture')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**

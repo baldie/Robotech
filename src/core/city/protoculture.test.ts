@@ -13,6 +13,7 @@ import {
 	protocultureCounts,
 	spotsOn
 } from './protoculture';
+import { pickProtoculture } from './pick';
 
 const city = cityLayout(1);
 // Every twenty-fourth building, and every eighth that holds protoculture:
@@ -235,5 +236,16 @@ describe('pickupsFor', () => {
 				offenders.push(`${inside.id}: count or floors`);
 		}
 		expect(offenders).toEqual([]);
+	});
+});
+
+describe('pickProtoculture (#361): standard since David kept it', () => {
+	it('is on by default, and `?protoculture=off` is a kill switch', () => {
+		expect(pickProtoculture('')).toBe(true);
+		expect(pickProtoculture('?biome=city')).toBe(true);
+		expect(pickProtoculture('?protoculture=on')).toBe(true);
+		expect(pickProtoculture('?protoculture=off')).toBe(false);
+		expect(pickProtoculture('?protoculture=0')).toBe(false);
+		expect(pickProtoculture('?protoculture=false')).toBe(false);
 	});
 });

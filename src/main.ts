@@ -293,7 +293,7 @@ const waves = pickWaves(search);
 const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
 // The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
-// building that hides one. With Protoculture on. The pulse look (#434, A).
+// building that hides one. Standard with Protoculture (`?protoculture=off` drops it). The pulse look (#434, A).
 const radarHud = createRadarHud(document, () => shieldSound.blip());
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(search);
@@ -364,7 +364,7 @@ const city =
 		: null);
 loading.remove();
 overlay?.ready();
-// Protoculture (#361), Options > Experimental > Protoculture with On foot: the
+// Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
 const watched = new WeakSet<object>();
