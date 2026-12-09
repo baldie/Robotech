@@ -15,7 +15,7 @@
 // one over or swap it (#224, #225): `prop` names the layout prop it stands in
 // for, or -1 for one added here.
 import { seeded } from '../breach/random';
-import { CARS, itemSize, type ItemRef } from './kits';
+import { CARS, itemSize, LAMP_ITEM, type ItemRef } from './kits';
 import {
 	SIDEWALK,
 	type CityLayout,
@@ -51,9 +51,16 @@ export const MODELLED_KINDS: ReadonlySet<PropKind> = new Set<PropKind>([
 	'canister'
 ]);
 
-/** The layout the shell is built from: everything but what the kits draw. */
-export function shellLayout(layout: CityLayout): CityLayout {
-	return { ...layout, props: layout.props.filter((p) => !MODELLED_KINDS.has(p.kind)) };
+/**
+ * The layout the shell is built from: everything but what the kits draw.
+ * `lamps` (City breakables, #386) takes the street lamps out too: they stand
+ * as instances (dressCity `lamps`) so they can topple.
+ */
+export function shellLayout(layout: CityLayout, { lamps = false } = {}): CityLayout {
+	return {
+		...layout,
+		props: layout.props.filter((p) => !MODELLED_KINDS.has(p.kind) && !(lamps && p.kind === 'lamp'))
+	};
 }
 
 /**
@@ -98,6 +105,8 @@ function keptHeapProps(layout: CityLayout): Set<number> {
 
 export interface DressingOptions {
 	readonly lowPower: boolean;
+	/** The street lamps as instances, where the shell has them baked (#386, City breakables). */
+	readonly lamps?: boolean;
 }
 
 const TREES: readonly ItemRef[] = ['trees/pine', 'trees/fir', 'trees/fir', 'trees/spruce'];
@@ -173,7 +182,10 @@ export function towardStreet(
 /** The yaw that turns an item's front (+z) to face `dir`. */
 export const facing = (dir: readonly [number, number]) => Math.atan2(dir[0], dir[1]);
 
-export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Placement[] {
+export function dressCity(
+	layout: CityLayout,
+	{ lowPower, lamps = false }: DressingOptions
+): Placement[] {
 	const rnd = seeded(layout.seed * 13 + 318);
 	const out: Placement[] = [];
 	const clear = new Clearance();
@@ -307,6 +319,18 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 			put({ item: 'street/cafe', x, y, z, yaw: rnd() * Math.PI, scale: 1, prop: -1 });
 			k++;
 		}
+	}
+
+	// The street lamps, where the shell leaves them out (#386): each at the
+	// shell's own spot and heading, and on low power every other one, as the
+	// shell keeps them (render/city/build.ts). Last, so nothing above moves.
+	if (lamps) {
+		let n = 0;
+		layout.props.forEach((p, i) => {
+			if (p.kind !== 'lamp') return;
+			if (lowPower && n++ % 2) return;
+			out.push({ item: LAMP_ITEM, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.size, prop: i });
+		});
 	}
 	return out;
 }

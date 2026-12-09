@@ -86,7 +86,16 @@ export function standInsOf(item: ItemRef, lowPower: boolean): readonly StandIn[]
 	return made;
 }
 
+/**
+ * Items drawn farther than their kit (#386): the street lamp is the shell's
+ * own geometry when it is off, seen across the whole city, so the instanced
+ * one is too (the city is 2400 m wide).
+ */
+const ITEM_REACH: Readonly<Partial<Record<ItemRef, number>>> = { 'street/lamp': 1300 };
+
 export function reachOf(item: ItemRef, lowPower: boolean): number {
+	const own = ITEM_REACH[item];
+	if (own !== undefined) return own * (lowPower ? LOW_POWER_REACH : 1);
 	const kit = item.split('/')[0]!;
 	return (REACH[kit] ?? 200) * (lowPower ? LOW_POWER_REACH : 1);
 }

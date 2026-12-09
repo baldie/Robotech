@@ -27,6 +27,7 @@ export type BreakKind = 'car' | 'pole' | 'tree';
 const POLES: ReadonlySet<string> = new Set([
 	'lights/signal',
 	'lights/crossing',
+	'street/lamp',
 	'street/aboard',
 	'street/postbox',
 	'street/bin',

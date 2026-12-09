@@ -324,16 +324,37 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'office/wall-c-1': 16
 };
 
+/**
+ * Items the game builds itself rather than bake (#386): the street lamp, the
+ * shell's own T-lamp (render/city/build.ts) instanced so it can topple (#224).
+ * Not in kits.json, so not in the tables above; render/city/lampItem.test.ts
+ * holds these to the geometry.
+ */
+export const PROCEDURAL_ITEMS = {
+	'street/lamp': { size: [0.7, 7.5, 2.85], triangles: 28 }
+} as const satisfies Partial<
+	Record<ItemRef, { size: readonly [number, number, number]; triangles: number }>
+>;
+
+/** The street lamp's item name. */
+export const LAMP_ITEM = 'street/lamp' as const satisfies ItemRef;
+
 /** An item's size, or a throw for a name no kit has. */
 export function itemSize(item: ItemRef): readonly [number, number, number] {
-	const size = ITEM_SIZES[item];
+	const size =
+		ITEM_SIZES[item] ??
+		(PROCEDURAL_ITEMS as Partial<Record<ItemRef, { size: readonly [number, number, number] }>>)[
+			item
+		]?.size;
 	if (!size) throw new Error(`no kit item '${item}'`);
 	return size;
 }
 
 /** An item's triangles, or a throw for a name no kit has. */
 export function itemTriangles(item: ItemRef): number {
-	const n = ITEM_TRIANGLES[item];
+	const n =
+		ITEM_TRIANGLES[item] ??
+		(PROCEDURAL_ITEMS as Partial<Record<ItemRef, { triangles: number }>>)[item]?.triangles;
 	if (n === undefined) throw new Error(`no kit item '${item}'`);
 	return n;
 }

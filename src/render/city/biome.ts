@@ -99,7 +99,9 @@ export function loadCityBiome(
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	const look = CITY_LOOK;
 	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
-	const shell = createCity(scene, shellLayout(layout), {
+	// City breakables (#224): the lamps are props too (#386), so the shell leaves them out.
+	const breakable = pickBreakables(search);
+	const shell = createCity(scene, shellLayout(layout, { lamps: breakable }), {
 		lowPower,
 		look,
 		platedHold: pickPlatedHold(search)
@@ -112,6 +114,7 @@ export function loadCityBiome(
 		lowPower,
 		look,
 		carPaint: pickCarPaint(search),
+		lamps: breakable,
 		extra: evacuation?.cars ?? []
 	});
 	const signs = evacuation ? createEvacuationView(scene, evacuation, { look, lowPower }) : null;
@@ -122,7 +125,7 @@ export function loadCityBiome(
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
 	rig?.setPlacements(props.placements);
 	const glass = pickGlass(search) ? createGlassKit(scene, layout, look, { lowPower }) : null;
-	const breakables = pickBreakables(search) ? createBreakablesKit(props, { lowPower }) : null;
+	const breakables = breakable ? createBreakablesKit(props, { lowPower }) : null;
 	const view: CityView = {
 		...shell,
 		meshes: [
