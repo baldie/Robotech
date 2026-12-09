@@ -7,9 +7,21 @@ import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
 import { MISSILE } from '../missile/missile';
 import { defaultMissionTuning } from '../mission/sequencer';
-import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
-import { createShield, defaultShieldTuning, shieldFraction } from '../collision/shield';
-import { baseMeters, METERS, type MeterTuning } from './meters';
+import {
+	collectProtoculture,
+	createRun,
+	stepRun,
+	type Run,
+	type RunInput,
+	type RunRules
+} from '../run';
+import {
+	createShield,
+	defaultShieldTuning,
+	shieldCapacity,
+	shieldFraction
+} from '../collision/shield';
+import { baseMeters, METERS, PROTOCULTURE_TICKS, type MeterTuning } from './meters';
 import { SUPPLIES, type Supply, type SupplyKind } from './supplies';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
@@ -302,5 +314,58 @@ describe('the supplies (#443)', () => {
 		const under = { ...near(low, 'fuel', 0), y: low.craft.position.y - 1 };
 		const step = stepRun({ ...low, supplies: [under] }, pilot({}), r);
 		expect(step.run.supplies).toHaveLength(1);
+	});
+});
+
+describe('protoculture (#444)', () => {
+	const shielded = (meters: MeterTuning | null = METERS): RunRules => ({
+		...rules(meters),
+		shield: { ...defaultShieldTuning }
+	});
+
+	it('adds a tick to every bar, the new tick filled, the rest as they were', () => {
+		const r = shielded();
+		const start = createRun(r, 'deck');
+		const m = start.meters!;
+		const low = {
+			...start,
+			meters: { ...m, fuel: { ...m.fuel, level: 4 }, missiles: { ...m.missiles, level: 1 } },
+			shield: { ...createShield(), hitAt: 0, spent: 2 }
+		};
+		const got = collectProtoculture(low, r);
+		expect(got.meters!.fuel).toEqual({ level: 5, max: METERS.fuel.base + PROTOCULTURE_TICKS });
+		expect(got.meters!.missiles).toEqual({
+			level: 2,
+			max: METERS.missiles.base + PROTOCULTURE_TICKS
+		});
+		expect(got.meters!.gun).toEqual({
+			level: METERS.gun.base + PROTOCULTURE_TICKS,
+			max: METERS.gun.base + PROTOCULTURE_TICKS
+		});
+		expect(shieldCapacity(got.shield, r.shield!)).toBe(
+			defaultShieldTuning.capacity + PROTOCULTURE_TICKS
+		);
+		expect(shieldFraction(got.shield, 0, r.shield!)).toBeCloseTo(
+			1 - 2 / (defaultShieldTuning.capacity + PROTOCULTURE_TICKS),
+			9
+		);
+	});
+
+	it('keeps its ticks as the run goes on, and a new run starts at the base bars', () => {
+		const r = shielded();
+		let run = createRun(r, 'deck');
+		for (let i = 0; i < 3; i++) run = collectProtoculture(run, r);
+		const flown = play(run, pilot({}), 2 * SECOND, r).run;
+		expect(flown.meters!.missiles.max).toBe(METERS.missiles.base + 3);
+		expect(shieldCapacity(flown.shield, r.shield!)).toBe(defaultShieldTuning.capacity + 3);
+		const retry = createRun(r, 'deck');
+		expect(retry.meters).toEqual(baseMeters(METERS));
+		expect(shieldCapacity(retry.shield, r.shield!)).toBe(defaultShieldTuning.capacity);
+	});
+
+	it('does nothing with the meters off', () => {
+		const r = shielded(null);
+		const run = createRun(r, 'deck');
+		expect(collectProtoculture(run, r)).toBe(run);
 	});
 });

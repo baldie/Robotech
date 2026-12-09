@@ -104,6 +104,27 @@ export function raiseMax(bar: Bar, ticks: number): Bar {
 	return { level: bar.level + ticks, max: bar.max + ticks };
 }
 
+/**
+ * Ticks one protoculture pickup adds to every bar's max (#444, David: "one
+ * tick to every bar", never a choice of bar). The shield's tick is a full hit.
+ */
+export const PROTOCULTURE_TICKS = 1;
+
+/**
+ * Protoculture (#444): fuel, missiles and the gun pod each hold
+ * `PROTOCULTURE_TICKS` more for the rest of the run, the new tick filled
+ * (Scout's call, a pacing guess): a bigger bar, not a refill. The shield's
+ * tick is core/collision/shield raiseShield.
+ */
+export function raiseBars(m: Meters, ticks = PROTOCULTURE_TICKS): Meters {
+	return {
+		...m,
+		fuel: raiseMax(m.fuel, ticks),
+		missiles: raiseMax(m.missiles, ticks),
+		gun: raiseMax(m.gun, ticks)
+	};
+}
+
 /** Ticks to draw lit: one lit while any of it is left, so a bar reads empty only when it is. */
 export function litTicks(bar: Bar): number {
 	return Math.max(0, Math.min(bar.max, Math.ceil(bar.level - 1e-6)));

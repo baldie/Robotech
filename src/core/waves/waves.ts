@@ -1,0 +1,323 @@
+/**
+ * The run's waves (#447, the roguelike loop; design note PR #429). A run
+ * through Macross City is three waves: the intruder you followed in, then
+ * two more that tear in through the ceiling breach, the third with a boss.
+ * Beat the boss and the run ends in victory (until the next biome exists).
+ *
+ *   fighting -> (every foe down) -> quiet -> rumble -> (the breach) -> fighting
+ *   ... the last wave down -> won
+ *
+ * - A wave ends only when every Zentraedi in it is destroyed (David).
+ * - The quiet after it is the breath: the time to scavenge, repair and lay
+ *   traps. Then the ceiling rumbles (the warning), and explosions tear
+ *   through it as the next wave breaks in, one foe after another through the
+ *   hole, falling until they level out under it and take to the streets.
+ * - The meters carry over between waves (David, "for now"): they live on the
+ *   run, which this never resets.
+ *
+ * Who comes is data: `LINEUP`, a table of slots, wave by wave. David's lineup
+ * and order are tactical battle pods first, then an officer's pod with two of
+ * them, then the boss (the Female Power Armor the game uses today) with two
+ * officer's pods. Until David's pod models land (#448) every slot is today's
+ * intruder, at its slot's damage tier; #448 swaps the models in by role, with
+ * no change here. Canon.md has no pod entries yet, so the roles are named
+ * for what they are, not Regult or Glaug.
+ *
+ * The first foe of the wave is `run.lead` (the one the marker, the lock and
+ * its voice follow); the rest are `escorts`. When the lead falls with an
+ * escort still up, that escort steps up to lead.
+ *
+ * Options > Experimental > Waves (`?waves=on`) until David has played it.
+ * Engine-free; core/run.ts keeps the state and steps the foes. Taste call
+ * (taste:pacing): every number in WAVES is a guess, not yet seen by David.
+ */
+import type { CeilingBreach } from '../arrival/arrival';
+import { createHealth, isDown, type Tier } from '../combat/damage';
+import type { Lead } from '../guide/lead';
+import { ROAM } from '../guide/roam';
+import { clamp, type Quat, type Vec3 } from '../math';
+import { lookRotation } from '../mission/sequencer';
+
+export type Role = 'tactical' | 'officer' | 'boss';
+
+/** One enemy in a wave: what it stands for, and how many hits it takes. */
+export interface Slot {
+	readonly role: Role;
+	readonly tier: Tier;
+}
+
+/**
+ * The slots by role. The boss keeps the leader tier; the pods take the grunt
+ * tier or near it (David), the officer's pod the stronger of the two.
+ */
+export const SLOTS: Readonly<Record<Role, Slot>> = {
+	tactical: { role: 'tactical', tier: 'grunt' },
+	officer: { role: 'officer', tier: 'heavy' },
+	boss: { role: 'boss', tier: 'leader' }
+};
+
+/** David's lineup (#447), wave by wave: the first slot of each is the wave's lead. */
+export const LINEUP: readonly (readonly Slot[])[] = [
+	[SLOTS.tactical],
+	[SLOTS.officer, SLOTS.tactical, SLOTS.tactical],
+	[SLOTS.boss, SLOTS.officer, SLOTS.officer]
+];
+
+export const WAVES = {
+	lineup: LINEUP,
+	/** The quiet after a wave is cleared, before the ceiling starts to rumble, ms. */
+	quietMs: 25000,
+	/** The rumble, the warning, before the ceiling breaks, ms. */
+	rumbleMs: 4000,
+	/** Between one foe's fall through the hole and the next's, ms. */
+	staggerMs: 700,
+	/** They wait this far above the ceiling plate, out of sight, metres. */
+	above: 30,
+	/** Their fall through the hole, m/s, easing off over the last `ease` metres. */
+	fall: 85,
+	ease: 60,
+	/** They level out at this height, just clear of every roof, and roam from there. */
+	settle: ROAM.clear + 15,
+	/** Their lines of fall stand this far from the hole's centre, metres. */
+	spread: 0.5,
+	/** After the boss falls the world goes on this long before the victory stamp freezes it, ms. */
+	victoryMs: 1600,
+	/** ...and a press goes again this long after that, ms. */
+	promptMs: 900
+} as const;
+
+export type WaveTuning = Omit<typeof WAVES, 'lineup'> & {
+	readonly lineup: readonly (readonly Slot[])[];
+	/**
+	 * The wave a run opens on, 0 the first (capture and debug only, `?wave=3`):
+	 * past the first, the run opens with the intruder down and the ceiling
+	 * rumbling, so the wave breaks in a few seconds after the stick is yours.
+	 */
+	readonly start?: number;
+};
+
+export type WavePhase = 'fighting' | 'quiet' | 'rumble' | 'won';
+
+export interface Waves {
+	/** The wave on now, or the one just cleared: 0 is the first. */
+	readonly index: number;
+	readonly phase: WavePhase;
+	/** Ms in this phase. */
+	readonly phaseMs: number;
+	/** The wave's foes beyond its lead (core/run `lead`); down ones leave the list. */
+	readonly escorts: readonly Lead[];
+}
+
+/** What changed this step, for main.ts to draw and sound. */
+export interface WaveEvents {
+	/** The ceiling started to rumble: the next wave is coming. */
+	readonly rumble: boolean;
+	/** The ceiling broke: the wave that started (its index). */
+	readonly breach: number | null;
+	/** A wave was cleared (its index). */
+	readonly cleared: number | null;
+	/** The last wave was cleared: the run is won. */
+	readonly won: boolean;
+}
+
+export const NO_EVENTS: WaveEvents = { rumble: false, breach: null, cleared: null, won: false };
+
+export function createWaves(tuning?: WaveTuning): Waves {
+	const start = Math.min(tuning?.start ?? 0, (tuning?.lineup.length ?? 1) - 1);
+	if (start > 0) return { index: start - 1, phase: 'rumble', phaseMs: 0, escorts: [] };
+	return { index: 0, phase: 'fighting', phaseMs: 0, escorts: [] };
+}
+
+/** The first wave's lead's tier: the intruder you follow in is its first slot. */
+export function firstTier(tuning: WaveTuning): Tier {
+	return tuning.lineup[0]?.[0]?.tier ?? 'leader';
+}
+
+/** Whether a foe is in the fight: up, and through the ceiling (not still waiting above it). */
+export function engaged(lead: Lead | null): lead is Lead {
+	return !!lead && !isDown(lead.health) && !(lead.drop && lead.drop.delayMs > 0);
+}
+
+/** Whether a foe still counts toward its wave: up, wherever it is. */
+const standing = (lead: Lead | null): boolean => !!lead && !isDown(lead.health);
+
+/**
+ * Foe `k` of a wave, waiting above the hole to fall through after `delayMs`.
+ * Its line of fall stands off the hole's centre so a wave does not stack.
+ */
+export function dropFoe(
+	slot: Slot,
+	k: number,
+	breach: CeilingBreach,
+	delayMs: number,
+	tuning: WaveTuning
+): Lead {
+	const turn = k * 2.399963; // the golden angle: each next one round the hole from the last
+	const r = k === 0 ? 0 : tuning.spread;
+	const off = {
+		x: Math.cos(turn) * r * breach.half.x,
+		z: Math.sin(turn) * r * breach.half.z
+	};
+	const top = {
+		x: breach.hole.x + off.x,
+		y: breach.hole.y + tuning.above,
+		z: breach.hole.z + off.z
+	};
+	// Leaving the hole along its heading, the way the arrival does.
+	const h = breach.heading;
+	const to = { x: top.x + h.x * 40, y: tuning.settle, z: top.z + h.z * 40 };
+	return {
+		travelled: 0,
+		position: top,
+		before: top,
+		orientation: faceDown(h),
+		moving: false,
+		health: createHealth(slot.tier),
+		role: slot.role,
+		drop: { delayMs, to, speed: 0 }
+	};
+}
+
+/** Nose down the fall, leaning out along `h`. */
+function faceDown(h: Vec3): Quat {
+	return lookRotation(unit({ x: h.x * 0.35, y: -1, z: h.z * 0.35 }));
+}
+
+const unit = (v: Vec3): Vec3 => {
+	const n = Math.hypot(v.x, v.y, v.z);
+	return n > 1e-9 ? { x: v.x / n, y: v.y / n, z: v.z / n } : { x: 0, y: 0, z: 1 };
+};
+
+/**
+ * One fixed step of a foe breaking in: waiting above the ceiling, then the
+ * fall through the hole toward its `to`, easing off near it. Arrived, its
+ * `drop` clears (core/run then starts it roaming).
+ */
+export function stepDrop(lead: Lead, dtMs: number, tuning: WaveTuning): Lead {
+	const drop = lead.drop;
+	if (!drop || isDown(lead.health)) return { ...lead, before: lead.position, moving: false };
+	if (drop.delayMs > 0) {
+		return {
+			...lead,
+			before: lead.position,
+			moving: false,
+			drop: { ...drop, delayMs: Math.max(0, drop.delayMs - dtMs) }
+		};
+	}
+	const dt = dtMs / 1000;
+	const d = {
+		x: drop.to.x - lead.position.x,
+		y: drop.to.y - lead.position.y,
+		z: drop.to.z - lead.position.z
+	};
+	const left = Math.hypot(d.x, d.y, d.z);
+	const speed = Math.max(8, tuning.fall * clamp(left / tuning.ease, 0, 1));
+	const move = Math.min(left, speed * dt);
+	if (left < 1 || move >= left) {
+		return {
+			...lead,
+			before: lead.position,
+			position: { ...drop.to },
+			moving: true,
+			drop: null
+		};
+	}
+	const k = move / left;
+	return {
+		...lead,
+		before: lead.position,
+		position: {
+			x: lead.position.x + d.x * k,
+			y: lead.position.y + d.y * k,
+			z: lead.position.z + d.z * k
+		},
+		moving: true,
+		drop: { ...drop, speed }
+	};
+}
+
+/**
+ * The waves after a step, once every foe has moved and every shot landed:
+ * the lead handed on if it fell, a cleared wave noticed, the quiet and the
+ * rumble counted down, and the next wave dropped in at the breach. Returns
+ * the new lead too, since a breach or a hand-on replaces it.
+ */
+export function stepWaves(
+	waves: Waves,
+	lead: Lead | null,
+	breach: CeilingBreach,
+	dtMs: number,
+	tuning: WaveTuning
+): { waves: Waves; lead: Lead | null; events: WaveEvents } {
+	const phaseMs = waves.phaseMs + dtMs;
+	if (waves.phase === 'won') return { waves: { ...waves, phaseMs }, lead, events: NO_EVENTS };
+	if (waves.phase === 'fighting') {
+		// Down foes leave the list; a fallen lead hands on to an escort in the fight.
+		let escorts = waves.escorts.filter(standing);
+		if (!standing(lead)) {
+			const next = escorts.findIndex(engaged);
+			if (next >= 0) {
+				const promoted = escorts[next]!;
+				escorts = escorts.filter((_, i) => i !== next);
+				lead = promoted;
+			}
+		}
+		const tidy = escorts.length === waves.escorts.length ? waves : { ...waves, escorts };
+		if (standing(lead) || escorts.length) {
+			return { waves: { ...tidy, phaseMs }, lead, events: NO_EVENTS };
+		}
+		const last = waves.index >= tuning.lineup.length - 1;
+		return {
+			waves: { ...tidy, escorts: [], phase: last ? 'won' : 'quiet', phaseMs: 0 },
+			lead,
+			events: { ...NO_EVENTS, cleared: waves.index, won: last }
+		};
+	}
+	if (waves.phase === 'quiet') {
+		if (phaseMs < tuning.quietMs) return { waves: { ...waves, phaseMs }, lead, events: NO_EVENTS };
+		return {
+			waves: { ...waves, phase: 'rumble', phaseMs: 0 },
+			lead,
+			events: { ...NO_EVENTS, rumble: true }
+		};
+	}
+	// The rumble: then the ceiling breaks and the next wave falls through.
+	if (phaseMs < tuning.rumbleMs) return { waves: { ...waves, phaseMs }, lead, events: NO_EVENTS };
+	const index = waves.index + 1;
+	const slots = tuning.lineup[index] ?? [];
+	const foes = slots.map((slot, k) => dropFoe(slot, k, breach, k * tuning.staggerMs, tuning));
+	return {
+		waves: { index, phase: 'fighting', phaseMs: 0, escorts: foes.slice(1) },
+		lead: foes[0] ?? null,
+		events: { ...NO_EVENTS, breach: index }
+	};
+}
+
+/** The victory stamp is down: the world holds still under it. */
+export function victorious(waves: Waves | null, tuning: WaveTuning | null | undefined): boolean {
+	return !!waves && !!tuning && waves.phase === 'won' && waves.phaseMs >= tuning.victoryMs;
+}
+
+/** Ms since the victory stamp froze the world, or null before it. */
+export function msSinceVictory(
+	waves: Waves | null,
+	tuning: WaveTuning | null | undefined
+): number | null {
+	if (!victorious(waves, tuning)) return null;
+	return waves!.phaseMs - tuning!.victoryMs;
+}
+
+/** One press goes again once the stamp has landed. */
+export function canGoAgain(waves: Waves | null, tuning: WaveTuning | null | undefined): boolean {
+	const ms = msSinceVictory(waves, tuning);
+	return ms !== null && ms >= tuning!.promptMs;
+}
+
+/** `?waves=on` (Options > Experimental > Waves, #447): the tuning, else null (one intruder, as before). */
+export function pickWaves(search: string): WaveTuning | null {
+	const params = new URLSearchParams(search);
+	if (params.get('waves')?.trim().toLowerCase() !== 'on') return null;
+	// `?wave=2` or `3` opens on that wave, for capture and debug.
+	const wave = Math.floor(Number(params.get('wave')));
+	return wave >= 2 && wave <= WAVES.lineup.length ? { ...WAVES, start: wave - 1 } : WAVES;
+}
