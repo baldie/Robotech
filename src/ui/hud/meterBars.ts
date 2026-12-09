@@ -5,7 +5,7 @@
  * panel already keeps its width off it (style.css #instruments). Never takes
  * a touch.
  *
- * The look is a `taste:ui` card: `?meterlook=` (Options > Experimental > Meter
+ * The look is a `taste:ui` card (#461): `?meterlook=` (Options > Experimental > Meter
  * look) picks between labelled rows (what ships), upright columns and LED
  * blocks, all on this one DOM and drawn by theme.css.
  *
@@ -29,7 +29,7 @@ export const METER_ROWS: readonly {
 	{ key: 'gun', label: 'Gun', name: 'Gun pod' }
 ];
 
-/** The bars' look for the #442 card: rows (ships), columns or blocks. */
+/** The bars' look for card #461: rows (ships), columns or blocks. */
 export type MeterLook = 'rows' | 'columns' | 'blocks';
 
 export function pickMeterLook(search: string): MeterLook {

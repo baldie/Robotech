@@ -128,12 +128,12 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Fuel that burns only in Fighter, counted missiles and a gun pod that recharges, as tick bars in the city',
 		issue: 442
 	}),
-	// `?meterlook=columns|blocks` (ui/hud/meterBars pickMeterLook): the bars' look, for the #442 card.
+	// `?meterlook=columns|blocks` (ui/hud/meterBars pickMeterLook): the bars' look, card #461.
 	choice({
 		param: 'meterlook',
 		label: 'Meter look',
 		about: 'With Run meters on: labelled rows of ticks, upright columns, or LED blocks',
-		issue: 442,
+		issue: 461,
 		options: [
 			{ value: 'rows', label: 'A: Rows' },
 			{ value: 'columns', label: 'B: Columns' },
