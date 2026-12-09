@@ -369,9 +369,25 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 
 	canvas.addEventListener(
 		'mousemove',
-		(event) => {
+		() => {
 			if (fingers.size > 0 || performance.now() - lastTouchMs < TOUCH_MOUSE_QUIET_MS) return;
-			// Locked, on foot (#397): its travel is the look, and there is no cursor.
+			if (!flightFocused()) return;
+			// The cursor no longer turns (David, 2026-12-09): the arrows do. A move
+			// still says the player is on mouse and keyboard, for the hints. In
+			// Guardian and Battloid it aims the gun (#397), and never turns the view.
+			useMouse();
+		},
+		options
+	);
+	// The mouse's aim and look (#397) ride pointermove, not mousemove: with a
+	// button held (the trigger) the scene cancels the pointerdown, and the
+	// browser then sends no compatibility mousemove until it is let go.
+	canvas.addEventListener(
+		'pointermove',
+		(event) => {
+			if (event.pointerType !== 'mouse') return;
+			if (performance.now() - lastTouchMs < TOUCH_MOUSE_QUIET_MS) return;
+			// Locked, on foot: its travel is the look, and there is no cursor.
 			if (locked()) {
 				if (foot) {
 					mouseX += event.movementX;
@@ -380,7 +396,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				useMouse();
 				return;
 			}
-			// Where it is, even with focus on a HUD button: the gun's reticle (#397).
+			// Where it is, even with focus on a HUD button: the gun's reticle.
 			const box = canvas.getBoundingClientRect();
 			if (box.width > 0 && box.height > 0) {
 				cursor = {
@@ -388,11 +404,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 					y: ((event.clientY - box.top) / box.height) * 2 - 1
 				};
 			}
-			if (!flightFocused()) return;
-			// The cursor no longer turns (David, 2026-12-09): the arrows do. A move
-			// still says the player is on mouse and keyboard, for the hints. In
-			// Guardian and Battloid it aims the gun (#397), and never turns the view.
-			useMouse();
 		},
 		options
 	);
