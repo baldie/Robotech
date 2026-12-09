@@ -65,8 +65,10 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Start in',
 			'Protoculture',
 			'Radar look',
+			'Death',
 			'Run meters',
 			'Meter look',
+			'Car alarms',
 			'Building facades',
 			'Miss Macross billboard'
 		]);
@@ -81,6 +83,8 @@ describe('the Experimental section as it ships (#302)', () => {
 				expect(row).toMatchObject({ state: 'A: Pulse', checked: null });
 			else if (row.label === 'Meter look')
 				expect(row).toMatchObject({ state: 'A: Rows', checked: null });
+			else if (row.label === 'Car alarms')
+				expect(row).toMatchObject({ state: 'Off', checked: null });
 			else expect(row).toMatchObject({ state: 'Off', checked: false });
 		}
 	});

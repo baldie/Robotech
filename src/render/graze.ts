@@ -15,6 +15,8 @@ export interface GrazeFeedback {
 	contact(contact: Contact): void;
 	/** A harder shake on top: a hit with the shield down (#227), `amplitude` metres of aim offset. */
 	jolt(amplitude: number): void;
+	/** A hot flash at `at`, `size` metres, and no shake: a damaged hull's sparks (#441). */
+	spark(at: { x: number; y: number; z: number }, size: number): void;
 	/** Advances the effects by a display frame and returns the view to render. */
 	frame(view: ChaseView, dtMs: number): ChaseView;
 	showProxies(visible: boolean): void;
@@ -74,6 +76,14 @@ export function createGrazeFeedback(
 		},
 		jolt(amplitude) {
 			shake = kick(shake, amplitude);
+		},
+		spark(at, size) {
+			const spark = sparks[next]!;
+			next = (next + 1) % SPARKS;
+			spark.born = clock;
+			spark.size = size;
+			spark.mesh.position.set(at.x, at.y, at.z);
+			spark.mesh.setEnabled(true);
 		},
 		frame(view, dtMs) {
 			clock += dtMs;

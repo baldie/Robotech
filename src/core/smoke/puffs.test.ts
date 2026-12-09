@@ -12,6 +12,13 @@ import {
 } from './puffs';
 
 describe('the wounded intruder smoke (#390)', () => {
+	it('smokes standing still too, with everyMs (#441)', () => {
+		const p = createPuffs({ ...SMOKE, everyMs: 200 });
+		expect(emitPuff(p, { x: 0, y: 0, z: 0 }, 0)).toBe(true);
+		expect(emitPuff(p, { x: 0, y: 0, z: 0 }, 100)).toBe(false);
+		expect(emitPuff(p, { x: 0, y: 0, z: 0 }, 200)).toBe(true);
+	});
+
 	it('emits nothing until it is told to, and one puff per spacing flown', () => {
 		const p = createPuffs();
 		expect(livePuffs(p, 0)).toBe(0);

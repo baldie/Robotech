@@ -3,33 +3,124 @@ import { furnishInterior } from './furnish';
 import { interiorFor, type Interior } from './interior';
 import { cityLayout } from './layout';
 import { itemSize } from './kits';
-import { pickupFloors, pickupsFor, PICKUP_KINDS, spotsOn } from './protoculture';
+import { gap } from './placement';
+import {
+	pickupFloors,
+	pickupGuess,
+	pickupsFor,
+	PICKUP_KINDS,
+	PROTOCULTURE_SPREAD,
+	protocultureCounts,
+	spotsOn
+} from './protoculture';
 
 const city = cityLayout(1);
-// Every twenty-fourth building: furnishing all 783 takes over a minute.
-const all: Interior[] = city.buildings
-	.map((_, i) => i)
-	.filter((i) => i % 24 === 0)
-	.map((i) => interiorFor(city, i));
+// Every twenty-fourth building, and every eighth that holds protoculture:
+// furnishing all 783 takes over a minute, and most hold none (#439).
+const holders = [...protocultureCounts(city).keys()];
+const sample = [
+	...new Set([
+		...city.buildings.map((_, i) => i).filter((i) => i % 24 === 0),
+		...holders.filter((_, n) => n % 8 === 0)
+	])
+].sort((a, b) => a - b);
+const all: Interior[] = sample.map((i) => interiorFor(city, i));
 const found = all.map((inside) => ({
 	inside,
-	pickups: pickupsFor(inside),
+	pickups: pickupsFor(city, inside),
 	furniture: furnishInterior(inside)
 }));
 
 describe('pickupFloors (#415)', () => {
-	it('names the floors pickupsFor places them on, from the roll alone, for nearly every building', () => {
-		const agree = found.filter(
-			(f) => pickupFloors(f.inside).join() === f.pickups.map((p) => p.floor).join()
+	it('names the floors pickupsFor places them on, from the roll alone, for nearly every building that holds any', () => {
+		const holding = found.filter((f) => protocultureCounts(city).has(f.inside.id));
+		const agree = holding.filter(
+			(f) => pickupFloors(city, f.inside).join() === f.pickups.map((p) => p.floor).join()
 		);
-		expect(agree.length / found.length).toBeGreaterThan(0.9);
-		expect(found.some((f) => pickupFloors(f.inside).length === 0)).toBe(true);
+		expect(holding.length).toBeGreaterThan(15);
+		expect(agree.length / holding.length).toBeGreaterThan(0.9);
+		expect(found.some((f) => pickupFloors(city, f.inside).length === 0)).toBe(true);
+	});
+
+	it('guesses nothing for a building that holds none, without building its inside', () => {
+		const none = city.buildings.findIndex((_, i) => !protocultureCounts(city).has(i));
+		expect(pickupGuess(city, none)).toEqual([]);
+	});
+});
+
+describe('protocultureCounts (#439, rule 1)', () => {
+	const seeds = [1, 2, 3, 5, 8, 13];
+	const cities = seeds.map((seed) => cityLayout(seed));
+
+	it('keeps every two buildings with protoculture the spacing apart, lot to lot, on every seed', () => {
+		const offenders: string[] = [];
+		for (const layout of cities) {
+			const ids = [...protocultureCounts(layout).keys()];
+			for (let a = 0; a < ids.length; a++)
+				for (let b = a + 1; b < ids.length; b++) {
+					const d = gap(layout.buildings[ids[a]!]!.lot, layout.buildings[ids[b]!]!.lot);
+					if (d < PROTOCULTURE_SPREAD.spacing)
+						offenders.push(`seed ${layout.seed}: ${ids[a]} and ${ids[b]} ${d.toFixed(1)} m`);
+				}
+		}
+		expect(offenders).toEqual([]);
+	});
+
+	it('is the same for the same seed, and differs from one seed to the next', () => {
+		const again = cityLayout(1);
+		expect([...protocultureCounts(again)]).toEqual([...protocultureCounts(city)]);
+		const keys = cities.map((l) => [...protocultureCounts(l).keys()].join());
+		expect(new Set(keys).size).toBe(keys.length);
+	});
+
+	it('leaves a city worth searching: a few hundred pickups, none far from anywhere', () => {
+		for (const layout of cities) {
+			const counts = protocultureCounts(layout);
+			const total = [...counts.values()].reduce((a, b) => a + b, 0);
+			expect(total, `seed ${layout.seed}`).toBeGreaterThan(180);
+			expect(total, `seed ${layout.seed}`).toBeLessThan(400);
+			expect([...counts.values()].every((n) => n >= 1 && n <= 3)).toBe(true);
+			// From every building, one with protoculture is within the radar's rim (#415: 120 m).
+			const centre = (i: number) => {
+				const l = layout.buildings[i]!.lot;
+				return [(l.x0 + l.x1) / 2, (l.z0 + l.z1) / 2] as const;
+			};
+			const ids = [...counts.keys()];
+			const stranded = layout.buildings
+				.map((_, i) => i)
+				.filter((i) => {
+					const [x, z] = centre(i);
+					return ids.every((h) => Math.hypot(centre(h)[0] - x, centre(h)[1] - z) > 140);
+				});
+			expect(stranded, `seed ${layout.seed}`).toEqual([]);
+		}
+	});
+
+	it('puts each pickup inside its own lot, so the lots’ spacing is the pickups’ spacing', () => {
+		const offenders = found.flatMap(({ inside, pickups }) => {
+			const l = city.buildings[inside.id]!.lot;
+			return pickups
+				.filter((p) => p.x < l.x0 || p.x > l.x1 || p.z < l.z0 || p.z > l.z1)
+				.map((p) => p.id);
+		});
+		expect(offenders).toEqual([]);
+		const placed = found.flatMap((f) => f.pickups);
+		const tooNear: string[] = [];
+		for (let a = 0; a < placed.length; a++)
+			for (let b = a + 1; b < placed.length; b++) {
+				const p = placed[a]!,
+					q = placed[b]!;
+				if (p.building === q.building) continue;
+				if (Math.hypot(p.x - q.x, p.z - q.z) < PROTOCULTURE_SPREAD.spacing)
+					tooNear.push(`${p.id} ${q.id}`);
+			}
+		expect(tooNear).toEqual([]);
 	});
 });
 
 describe('pickupsFor', () => {
 	it('is the same for the same building, every visit', () => {
-		const again = all.slice(0, 20).map((inside) => pickupsFor(inside));
+		const again = all.slice(0, 20).map((inside) => pickupsFor(city, inside));
 		expect(again).toEqual(found.slice(0, 20).map((f) => f.pickups));
 	});
 
@@ -56,8 +147,11 @@ describe('pickupsFor', () => {
 	it('differs from one city to the next', () => {
 		const other = cityLayout(2);
 		const where = (list: { x: number; z: number }[]) => list.map((p) => `${p.x},${p.z}`).join();
-		const a = found.slice(0, 8).flatMap((f) => f.pickups);
-		const b = Array.from({ length: 8 }, (_, i) => pickupsFor(interiorFor(other, i * 24))).flat();
+		const a = found.flatMap((f) => f.pickups).slice(0, 8);
+		const b = [...protocultureCounts(other).keys()]
+			.slice(0, 4)
+			.flatMap((i) => pickupsFor(other, interiorFor(other, i)));
+		expect(a.length).toBeGreaterThan(0);
 		expect(where(b)).not.toEqual(where(a));
 	});
 
@@ -134,8 +228,8 @@ describe('pickupsFor', () => {
 		const some = found.filter((f) => f.pickups.length > 0).slice(0, 3);
 		const offenders: string[] = [];
 		for (const { inside } of some) {
-			const a = pickupsFor(inside, { offices: true });
-			const b = pickupsFor(inside, { offices: true });
+			const a = pickupsFor(city, inside, { offices: true });
+			const b = pickupsFor(city, inside, { offices: true });
 			if (JSON.stringify(a) !== JSON.stringify(b)) offenders.push(`${inside.id}: not repeatable`);
 			if (a.length > 3 || new Set(a.map((p) => p.floor)).size !== a.length)
 				offenders.push(`${inside.id}: count or floors`);
