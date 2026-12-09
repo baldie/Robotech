@@ -7,6 +7,7 @@ import {
 	gearRules,
 	missionRules,
 	pickCityShadows,
+	pickFacades,
 	pickFoot,
 	pickOffices,
 	wantsChase,
@@ -93,6 +94,15 @@ describe('pickCityShadows (#334)', () => {
 		expect(pickCityShadows('?cityshadows=on')).toBe(true);
 		expect(pickCityShadows('?cityshadows=off')).toBe(false);
 		expect(pickCityShadows('?biome=city&cityshadows=0')).toBe(false);
+	});
+});
+
+describe('pickFacades (#419)', () => {
+	it('ships the reference pass, and reads classic as the city before it', () => {
+		expect(pickFacades('')).toBe('macross');
+		expect(pickFacades('?facades=macross')).toBe('macross');
+		expect(pickFacades('?facades=%20Classic')).toBe('classic');
+		expect(pickFacades('?facades=nonsense')).toBe('macross');
 	});
 });
 

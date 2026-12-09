@@ -105,6 +105,18 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Few and far between, protoculture crystals to pick up on the floors of Macross City’s buildings',
 		issue: 361
+	}),
+	// `?facades=classic` (core/city/pick pickFacades, render/city/looks trim): card for #419.
+	choice({
+		param: 'facades',
+		label: 'Building facades',
+		about:
+			'Macross City’s buildings: framed windows, glass tinted to its wall, panel lines and cornices, or as they were',
+		issue: 419,
+		options: [
+			{ value: 'macross', label: 'Framed and capped' },
+			{ value: 'classic', label: 'As before' }
+		]
 	})
 ];
 
