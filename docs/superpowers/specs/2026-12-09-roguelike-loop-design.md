@@ -224,8 +224,11 @@ David answered the first five open questions on the call, 2026-12-09, about
   moment"). This replaces the proposal that losing it ends the run.
 - **One spare per run;** lose the second Veritech and the run ends in MIA
   (David: "I think so").
-- **The spare starts at base bars.** Your protoculture gains do not carry
-  over to it, because you let the first one be destroyed (David).
+- **You keep your protoculture ticks, but the spare comes up nearly empty:**
+  base fuel and the gun pod, no missiles and no toolkit (David chose this
+  version over wiping the ticks). His reason: if the spare wiped your gains,
+  you might as well die and start a fresh run; "what makes it worthwhile to
+  make that run is that you're keeping your current run alive."
 - **The city is randomized**, because this is a roguelike and you relearn the
   city (David). **A new layout each fresh game, kept the same across deaths;
   pickups, crates and patrols move every run** (David: "Yes, it should", to
