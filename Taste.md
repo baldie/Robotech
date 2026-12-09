@@ -64,6 +64,8 @@ still get cards.
 
 ## silhouettes
 
+- **[#337](https://github.com/baldie/Robotech/issues/337) Macross City's rooftops: guess, not yet seen by David.** No card (silhouettes, dressing). Each roof takes one of five recipes (rows of air-conditioning units in three sizes, ducting and plant, water tanks some up on legs, aerials and dishes, heavy chillers) or is nearly bare, kept different from the last two roofs laid down; stair and lift housings with a dark door on about 40% of plant roofs, edge railings on about one flat roof in five. Roof surfaces take one of nine pastel finishes (the old beige, slate, sage, rose, pale blue, cream, sea-green, lilac, stone) in tile seams, boards or plain. Red warning lights, one on a mast and two on the corners, on towers 100 m and over, blinking every 3.2 s: slow, fading in and out, never fully dark, unhazed so they show through the distance. `src/core/city/roofs.ts`, `src/render/city/beacons.ts`.
+  *Rule (agent inference):* a roof is a different building's roof; vary by recipe and finish, not by scattering one box. Warning lights are slow and steady.
 - **[#214](https://github.com/baldie/Robotech/issues/214) Hero warships: A, Downloaded model, its own paint (shipped).** Matched the recommendation. No note.
   *Rule (agent inference):* a real model in its own paint beats a generated hull or a uniform fleet colour; hero ships may stand apart from the rest.
 - **[#202](https://github.com/baldie/Robotech/issues/202) The SDF-1 breach: A, Torn hole with the city inside.** Matched the recommendation. No note.
