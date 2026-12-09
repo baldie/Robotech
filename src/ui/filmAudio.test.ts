@@ -120,6 +120,21 @@ describe('createFilmAudio (#310)', () => {
 		expect(city.loaded).toContain('mech_footstep');
 	});
 
+	it('fetches the footstep when Guardian arrives mid-run, and a step asked while it loads is not lost for the next (#323)', async () => {
+		const run = setup({ ambience: null });
+		await run.attach();
+		expect(run.loaded).not.toContain('mech_footstep');
+		run.film.footfall(0.5, false); // too early: nothing to play, but it asks
+		expect(run.played()).toEqual([]);
+		await settle();
+		await settle();
+		expect(run.loaded).toContain('mech_footstep');
+		run.film.footfall(0.5, false);
+		run.film.wantFootsteps();
+		expect(run.played()).toEqual(['mech_footstep']);
+		expect(run.loaded.filter((c) => c === 'mech_footstep')).toHaveLength(1);
+	});
+
 	it('fades every clip in from silence to its use’s gain: they are cut hard', async () => {
 		const { film, ctx, master, attach } = setup();
 		await attach();

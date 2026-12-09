@@ -13,10 +13,23 @@ export function bindFireButton(button: HTMLElement, input: FirePresses) {
 	const cancel = (event: Event) => event.preventDefault();
 	button.addEventListener('pointerdown', (event) => {
 		event.preventDefault();
+		// Keep the press's release coming here, wherever the pointer goes.
+		button.setPointerCapture?.(event.pointerId);
 		input.pressFire(true);
 	});
 	button.addEventListener('mousedown', cancel);
 	button.addEventListener('contextmenu', cancel);
-	for (const type of ['pointerup', 'pointercancel', 'pointerleave'])
+	for (const type of ['pointerup', 'pointercancel', 'pointerleave', 'lostpointercapture'])
 		button.addEventListener(type, () => input.pressFire(false));
+	return {
+		/**
+		 * Shows or hides it. Hidden mid-press (the gun stops being ready, #220
+		 * review), it lets go: a hidden button sends no pointerup.
+		 */
+		show(on: boolean) {
+			if (button.hidden === !on) return;
+			button.hidden = !on;
+			if (!on) input.pressFire(false);
+		}
+	};
 }

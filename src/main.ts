@@ -330,12 +330,12 @@ const transformButton = document.querySelector<HTMLButtonElement>('#transform')!
 bindTransformButton(transformButton, input, () => canvas.focus({ preventScroll: true }));
 // The gun pod's trigger (#220): held, shown only while the gun is ready.
 const fireButton = document.querySelector<HTMLButtonElement>('#fire')!;
-bindFireButton(fireButton, input);
+const fire = bindFireButton(fireButton, input);
 /** Guardian is there in the city, and only there: its key, pad button and Transform button. */
 function offerGuardian(on: boolean) {
 	input.setGuardian(on);
 	transformButton.hidden = !on;
-	if (!on) fireButton.hidden = true;
+	if (!on) fire.show(false);
 }
 // The arrival's city (#215): its code is fetched as the craft crosses the
 // breach, built once the black is down, and entered (core/arrival/flow).
@@ -362,6 +362,8 @@ const arrivalFlow = createArrivalFlow({
 		}
 		rules = cityRules(built.city.city, built.city.breach, built.city.route);
 		offerGuardian(!!rules.guardian);
+		// Guardian is in the run from here: fetch David's footstep (#323), not at boot.
+		if (rules.guardian) engineSound.film.wantFootsteps();
 		camera = null;
 		holdAt = null;
 		accumulator = createAccumulator();
@@ -705,7 +707,7 @@ engine.runRenderLoop(() => {
 	// trigger is the gun's then, its button shows, and the fire sounds while held.
 	const armed = gunReady(run.mode) && !!rules.guardian?.aim && ended === null && !paused;
 	input.setArmed(armed);
-	if (fireButton.hidden === armed) fireButton.hidden = !armed;
+	fire.show(armed);
 	engineSound.film.gun(armed && input.firing);
 	// Rounds fired, and the intruder's hits left, for a headless check or a bug report.
 	if (run.gun) {

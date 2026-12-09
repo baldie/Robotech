@@ -91,6 +91,11 @@ export interface FilmControls {
 	transform(): void;
 	/** The landing gear starts to move (core/audio/film gearTurned). */
 	gear(): void;
+	/**
+	 * Guardian is in the run now (the city's arrival, #302): fetch the footstep
+	 * if it is not yet. Called again, it does nothing; a footfall asks too.
+	 */
+	wantFootsteps(): void;
 	/** A Guardian or Battloid foot comes down at `strength` (0..1), or it lands. */
 	footfall(strength: number, landing: boolean): void;
 	/** The seam for a hit that destroys (core/combat/damage 'killed'): not wired until there is one to hear. */
@@ -163,6 +168,20 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	const gunVoices = new Set<Voice>();
 	let gunNext: number | null = null;
 	let gunTurn = 0;
+	/** The footstep is wanted: Guardian is in the run, from boot or since the arrival. */
+	let footstepsWanted = options.footsteps;
+	let footstepsStarted = false;
+
+	/** Fetches and decodes the footstep once, as soon as there is a context to decode on. */
+	function startFootsteps() {
+		if (!footstepsWanted || footstepsStarted || !ctx) return;
+		footstepsStarted = true;
+		decodeClip(ctx, 'mech_footstep').catch((error: unknown) => {
+			footstepsStarted = false;
+			fetched.delete('mech_footstep');
+			console.warn('Film sound mech_footstep unavailable:', error);
+		});
+	}
 
 	function fetchClip(clip: FilmClip): Promise<ArrayBuffer> {
 		let got = fetched.get(clip);
@@ -287,17 +306,23 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		voice.source.stop(t + seconds * 2);
 	}
 
+	function wantFootsteps() {
+		footstepsWanted = true;
+		startFootsteps();
+	}
+
 	return {
 		attach(c, master, ambience) {
 			ctx = c;
 			out = master;
 			far = ambience;
 			for (const clip of FILM_CLIP_NAMES) {
-				if (clip === 'mech_footstep' && !options.footsteps) continue;
+				if (clip === 'mech_footstep') continue;
 				decodeClip(c, clip).catch((error: unknown) =>
 					console.warn(`Film sound ${clip} unavailable:`, error)
 				);
 			}
+			startFootsteps();
 		},
 		frame(boost, dtMs) {
 			soundPendingAlarm();
@@ -335,7 +360,10 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		gear() {
 			playUse('gear');
 		},
+		wantFootsteps,
 		footfall(strength, landing) {
+			// A step before the clip is in is lost, but it asks for the clip: the next ones sound.
+			wantFootsteps();
 			playUse('footfall', {
 				scale: Math.max(0, Math.min(1, strength)),
 				offset: FOOTSTEP_OFFSET,
