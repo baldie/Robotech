@@ -79,6 +79,13 @@ import {
 	type MissionState,
 	type MissionTuning
 } from './mission/sequencer';
+import {
+	inWake,
+	speedBonus,
+	stepWake,
+	SLIPSTREAM,
+	type SlipstreamTuning
+} from './mission/slipstream';
 import type { IntruderAi } from './mission/tactics';
 import type { Path } from './mission/path';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
@@ -131,6 +138,8 @@ export interface RunRules {
 	readonly missionStart?: MissionStart;
 	/** The tactical intruder (#192, mission/tactics; the default since #302); absent or null for the old route-running chase. */
 	readonly intruderAi?: IntruderAi | null;
+	/** Riding the intruder's thruster wake in the chase (#267, Options > Experimental > Slipstream). Absent or null: off. */
+	readonly slipstream?: SlipstreamTuning | null;
 	/**
 	 * Guardian mode (#218, #251, in the city): its tuning and what it
 	 * stands on, and its step (guardian/guardian, loaded only when it is on).
@@ -207,6 +216,8 @@ export interface Run {
 	readonly arrival: Arrival | null;
 	/** Gravity's sink, metres/second down (flight/gravity); 0 without gravity. */
 	readonly fall: number;
+	/** How deep in the intruder's wake the craft rides, 0 to 1 (#267). Absent while Slipstream is off. */
+	readonly wake?: number;
 	/** The shield, the player's health (#227): read it with shieldFraction at `clock`. */
 	readonly shield: ShieldState;
 	/** Simulated time since the run began, ms: the shield's clock. Stops when the run is suspended. */
@@ -527,10 +538,18 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
 	const clock = run.clock + STEP_MS;
 	const arrival = run.arrival && stepArrival(run.arrival, run.craft, STEP_MS).arrival;
-	const intent = run.arrival
+	const weighedIntent = run.arrival
 		? weighed(read, run.craft.speed, controlWeight(run.arrival), rules)
 		: read;
 	const live = flying(run.mission);
+	// Slipstream (#267): in the chase only, and only while the player flies.
+	const wake = rules.slipstream
+		? wakeNow(run, rules.slipstream, live && !run.autopilot)
+		: undefined;
+	const intent =
+		wake && wake > 0
+			? { ...weighedIntent, speedBonus: speedBonus(wake, rules.slipstream!) }
+			: weighedIntent;
 	let fall = run.fall;
 	let craft = run.craft;
 	let contact: Contact | null = null;
@@ -635,6 +654,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 			roll: flown ? intent.roll : 0,
 			yaw: flown ? intent.yaw : 0,
 			boost: flown && intent.boost,
+			...(wake === undefined ? {} : { wake }),
 			autopilot,
 			arrival,
 			fall,
@@ -646,6 +666,20 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 		contact,
 		hit
 	};
+}
+
+/**
+ * The wake the craft rides after this step (#267): how deep it sits behind the
+ * tail of the intruder through the chase, ramped; it fades once out of the cone
+ * or out of the chase.
+ */
+function wakeNow(run: Run, tuning: SlipstreamTuning, flown: boolean): number {
+	const { phase, intruder } = run.mission;
+	const target =
+		flown && phase === 'chase' && intruder?.visible && !run.lead
+			? inWake(run.craft.position, intruder, tuning)
+			: 0;
+	return stepWake(run.wake ?? 0, target, STEP_MS, tuning);
 }
 
 /** The parked machine's stick (#222): nobody at it. */
@@ -784,7 +818,7 @@ export function controlHandedOver(before: Run, after: Run): boolean {
 }
 
 /** The engine demand the plumes and the engine sound follow. */
-export function runThrust(run: Run, throttle: number): number {
+export function runThrust(run: Run, throttle: number, wake = 0): number {
 	// The catapult stroke runs at full burner; the deck idles at the throttle.
 	if (run.intro?.phase === 'launch') return BOOST_THRUST;
 	// Guardian (#218): the takeoff is full burner as the legs fold; on its feet
@@ -793,7 +827,9 @@ export function runThrust(run: Run, throttle: number): number {
 		if (run.mode!.form === 'fighter') return BOOST_THRUST;
 		return run.boost ? thrustTarget(1, false) : thrustTarget(0, false);
 	}
-	return thrustTarget(throttle, run.boost);
+	const thrust = thrustTarget(throttle, run.boost);
+	// Slipstream (#267): the engine note and plumes lift with the wake.
+	return wake > 0 ? Math.min(BOOST_THRUST, thrust + wake * SLIPSTREAM.thrustLift) : thrust;
 }
 
 /** A pause (blur, hidden tab, the menu): let go of the stick and draw the craft where it stands. */

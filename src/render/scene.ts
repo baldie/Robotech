@@ -65,7 +65,7 @@ export interface GameScene {
 	/** A world point on the last rendered frame, in normalised device coordinates (y up) (#270). */
 	project(point: Vec3): { x: number; y: number; behind: boolean };
 	/** Speed motes (#154): main.ts hands them the game's dt and its resets. */
-	readonly motes: Pick<Motes, 'frame'>;
+	readonly motes: Pick<Motes, 'frame' | 'stretch'>;
 	/**
 	 * `thrust` is the fighter's engine demand, 0-1 (core/exhaust thrustTarget).
 	 * `gear` poses the landing gear (#229); null leaves it as modelled (`?gear=off`).

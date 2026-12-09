@@ -20,9 +20,10 @@ export function createArcadeModel(tuning: FlightTuning): FlightModel {
 			intent.yaw * tuning.yawRate * radiansPerRate,
 			-intent.roll * tuning.rollRate * radiansPerRate
 		);
-		const target = intent.boost
+		const base = intent.boost
 			? tuning.boostSpeed
 			: tuning.minSpeed + intent.throttle * (tuning.maxSpeed - tuning.minSpeed);
+		const target = intent.speedBonus ? base * (1 + intent.speedBonus) : base;
 		const speed = approach(state.speed, target, dtMs, tuning.response);
 		const travel = rotateVector(orientation, { x: 0, y: 0, z: speed * dt });
 		return {
