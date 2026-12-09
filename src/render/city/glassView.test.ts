@@ -3,7 +3,7 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { GLASS } from '../../core/city/glass';
 import type { Building, CityLayout, Part } from '../../core/city/layout';
-import { createGlassKit } from './glassView';
+import { OVERLAY_PULL, createGlassKit } from './glassView';
 import { CITY_LOOK } from './looks';
 
 const part = (over: Partial<Part>): Part => ({
@@ -78,5 +78,18 @@ describe('the glass, drawn', () => {
 			expect(peak.glitter).toBeLessThanOrEqual(GLASS.glitter[power]);
 			expect(kit.stats().drawCalls).toBeLessThanOrEqual(3);
 		}
+	});
+});
+
+describe('the broken pane in depth (David, 2026-12-09: it flickered against its glass)', () => {
+	it('slides toward the eye more with range, within its cap', () => {
+		const pull = (d: number) =>
+			Math.min(OVERLAY_PULL.max, OVERLAY_PULL.base + d * OVERLAY_PULL.perMetre);
+		expect(pull(10)).toBeGreaterThan(0.03);
+		expect(pull(200)).toBeGreaterThan(pull(10));
+		expect(pull(200)).toBeGreaterThanOrEqual(0.5);
+		expect(pull(5000)).toBe(OVERLAY_PULL.max);
+		// Never past the camera's near plane at the closest a pane is seen.
+		expect(pull(5)).toBeLessThan(5);
 	});
 });
