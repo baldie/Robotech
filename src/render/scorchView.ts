@@ -106,24 +106,25 @@ void main(void) {
 	float a = atan(vCorner.y, vCorner.x);
 	// A ragged edge, different for every mark.
 	float s = seed * 6.2832;
-	float edge = 0.8 + 0.08 * sin(a * 3.0 + s * 3.0) + 0.06 * sin(a * 7.0 + s * 5.0)
-		+ 0.04 * sin(a * 13.0 + s * 11.0);
+	float edge = 0.82 + 0.07 * sin(a * 3.0 + s * 3.0) + 0.04 * sin(a * 5.0 + s * 5.0)
+		+ 0.02 * sin(a * 9.0 + s * 11.0);
 	if (r >= edge) discard;
 	// Soft: darkest in the middle, falling off to nothing at the edge, with
 	// faint streaks thrown out from the middle as the gas spread.
 	float u = r / edge;
-	float body = 1.0 - smoothstep(0.15, 1.0, u);
-	body *= body;
-	float streaks = 0.82 + 0.18 * sin(a * 11.0 + s * 7.0) * sin(a * 5.0 - s * 3.0);
+	float body = 1.0 - smoothstep(0.1, 1.0, u);
+	body = pow(body, 1.5);
+	float streaks = 0.9 + 0.1 * sin(a * 7.0 + s * 7.0) * sin(a * 4.0 - s * 3.0);
 	float o = clamp(opacity * strength * body * mix(1.0, streaks, u) * fade * (1.0 - h), 0.0, 1.0);
 	// The ember: hot at the heart while fresh, through red as it cools.
-	float heart = (1.0 - smoothstep(0.0, 0.55, u)) * ember * ember * strength;
+	float heart = (1.0 - smoothstep(0.0, 0.5, u)) * ember * ember * strength;
 	vec3 glow = mix(emberCool, emberHot, ember) * heart * (1.0 - h);
 	gl_FragColor = vec4(soot * o + glow, o);
 }`;
 
 export interface ScorchView {
 	readonly mesh: Mesh;
+	readonly material: ShaderMaterial;
 	/** Marks drawn last frame. */
 	readonly drawn: number;
 	/** Draws `pool`'s live marks at `now`, seconds on the scorch clock. */
@@ -183,6 +184,7 @@ export function createScorchView(scene: Scene, capacity: number, look: ScorchLoo
 	let drawn = 0;
 	return {
 		mesh,
+		material,
 		get drawn() {
 			return drawn;
 		},

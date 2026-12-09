@@ -31,13 +31,13 @@ export const LIFE_SECONDS = 40;
 /** A jet cooler than this leaves nothing: the walk's glow (core/guardian FOOT_IDLE) does not scorch. */
 export const MIN_HEAT = 0.35;
 /** How far (m) past the visible flame the hot gas still scorches, as a multiple of the flame's length. */
-export const REACH_FACTOR = 3;
+export const REACH_FACTOR = 4;
 /** The burst's extra reach: the feet's kick throws the hot gas this much further again. */
 const BURST_REACH = 0.6;
 /** The jet's spread (radians either side of its axis): a low pass scorches the street under its wake. */
-export const SPREAD = 0.32;
+export const SPREAD = 0.5;
 /** A mark's half-size (m): this at the nozzle, growing with the distance the gas travelled. */
-const SIZE_NEAR = 1.1;
+const SIZE_NEAR = 1.6;
 const SIZE_GROW = 0.16;
 export const SIZE_MAX = 5;
 /** The faintest mark worth laying. */
