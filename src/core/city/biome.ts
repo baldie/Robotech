@@ -3,6 +3,7 @@ import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../
 import { box, type Box } from '../collision/proxy';
 import type { SpawnPose } from '../sdf1';
 import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
+import { breakKindOf } from './breakables';
 import { dressCity, deckCars, parkedCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
 import { itemSize } from './kits';
@@ -21,7 +22,7 @@ import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
  * height over the roofs by the boulevard (#337), `bridge`
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
- * and `wallnear` facing the hold walls (#359). `streetback` and `rooflineback` are
+ * and `wallnear` facing the hold walls (#359), `breakables` a street corner thick with cars and poles (#224). `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
@@ -89,6 +90,14 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 				orientation: { x: cy * sx, y: cx * sy, z: -sy * sx, w: cy * cx }
 			};
 		}
+	}
+	if (at === 'breakables') {
+		// Capture pose (#224): a street corner with cars, poles and a tree close together, from 24 m back at a Guardian's eye.
+		const spot = breakablesSpot(layout);
+		return {
+			position: { x: spot.x - 100, y: 7, z: spot.z },
+			orientation: { x: 0, y: half, z: 0, w: half }
+		};
 	}
 	const hw = layout.highway;
 	if (at === 'highway' && hw) {
@@ -191,6 +200,26 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		return { position: { x: CITY.x1 - CITY.esplanade - 160, y: 40, z: boulevard.at }, orientation };
 	}
 	return { position: { x: CITY.x0 + 120, y: 230, z: boulevard.at }, orientation };
+}
+
+/**
+ * Where the street dressing packs the most breakables into one place (#224's
+ * capture pose): a car at the middle of the most cars, poles and trees within
+ * 10 m of it, on the street. Cheap enough for a debug pose, never run in play.
+ */
+export function breakablesSpot(layout: CityLayout): { x: number; z: number } {
+	const found = dressCity(layout, { lowPower: false }).filter(
+		(p) => p.y === 0 && breakKindOf(p.item)
+	);
+	let best = { score: -1, x: 0, z: 0 };
+	for (const c of found) {
+		if (breakKindOf(c.item) !== 'car') continue;
+		const count = { car: 0, pole: 0, tree: 0 };
+		for (const p of found) if (Math.hypot(p.x - c.x, p.z - c.z) < 10) count[breakKindOf(p.item)!]++;
+		const score = Math.min(count.car, 3) + 2 * Math.min(count.pole, 2) + Math.min(count.tree, 1);
+		if (score > best.score) best = { score, x: c.x, z: c.z };
+	}
+	return best;
 }
 
 const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Box =>

@@ -63,6 +63,7 @@ import { bindFireButton } from './ui/hud/fireButton';
 import { bindExitButton } from './ui/hud/exitButton';
 import type { FootStage } from './render/city/footStage';
 import type { GlassKit } from './render/city/glassView';
+import type { BreakablesKit } from './render/city/breakablesView';
 import type { GlassAudio } from './ui/glassAudio';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
@@ -523,29 +524,52 @@ function glassNow(): GlassKit | null {
 	if (rules === spaceRules) return null;
 	return (arrivalCity?.city ?? city)?.glass ?? null;
 }
+/**
+ * City breakables (#224, Options > Experimental): the cars and poles of the
+ * city while the run is in the city with the toggle on, else null.
+ */
+function breakablesNow(): BreakablesKit | null {
+	if (rules === spaceRules) return null;
+	return (arrivalCity?.city ?? city)?.breakables ?? null;
+}
+type CityHit = (
+	cause: Parameters<GlassKit['hit']>[0],
+	at: Parameters<GlassKit['hit']>[1],
+	strength?: number,
+	delayMs?: number
+) => void;
+/** What a hit on the street breaks: its glass (#363) and its props (#224); null when neither is on. */
+function cityHit(): CityHit | null {
+	const glass = glassNow();
+	const props = breakablesNow();
+	if (!glass && !props) return null;
+	return (cause, at, strength, delayMs) => {
+		glass?.hit(cause, at, strength, delayMs);
+		props?.hit(cause, at, strength, delayMs);
+	};
+}
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
 let glassAudio: GlassAudio | null = null;
 let glassAudioAsked = false;
 let glassClock = 0;
 /** A contact at least this fast (m/s) into a wall is a slam; slower, a scrape. */
 const GLASS_SLAM_SPEED = 12;
-/** Everything that breaks glass this step: a slam or scrape, the lit burner, a foot, a round, a missile. */
-function breakGlass(glass: GlassKit, step: ReturnType<typeof stepRun>) {
+/** Everything that breaks glass or props this step: a slam or scrape, the lit burner, a foot, a round, a missile. */
+function breakGlass(hit: CityHit, step: ReturnType<typeof stepRun>) {
 	const now = step.run;
 	if (now.foot) return;
 	if (step.contact) {
 		const speed = step.contact.impactSpeed;
-		glass.hit(
+		hit(
 			speed >= GLASS_SLAM_SPEED ? 'slam' : 'scrape',
 			step.contact.point,
 			Math.min(1, Math.max(0, (speed - GLASS_SLAM_SPEED) / 60))
 		);
 	}
-	if (now.boost) glass.hit('burner', now.craft.position);
+	if (now.boost) hit('burner', now.craft.position);
 	for (const shot of step.gun?.shots ?? [])
-		if (shot.lands === 'world') glass.hit('round', shot.to, 1, shot.travelMs);
-	for (const burst of step.missiles?.bursts ?? [])
-		if (!burst.onTarget) glass.hit('missile', burst.at);
+		if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs);
+	for (const burst of step.missiles?.bursts ?? []) if (!burst.onTarget) hit('missile', burst.at);
 }
 type Steer = (pilot: Pilot | null) => FootIntent | null;
 /**
@@ -591,6 +615,8 @@ function reset() {
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
 	(arrivalCity?.city ?? city)?.glass?.reset();
+	// City breakables (#224): and every car and pole stands again.
+	(arrivalCity?.city ?? city)?.breakables?.reset();
 	input.setFoot(false);
 	// Protoculture (#361): a new run, they are all back.
 	(arrivalCity?.city ?? city)?.foot?.protoculture?.reset();
@@ -733,8 +759,8 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
-		const glass = glassNow();
-		if (glass) breakGlass(glass, step);
+		const streetHit = cityHit();
+		if (streetHit) breakGlass(streetHit, step);
 		// The gun pod (#220): the rounds go out from the muzzle, each one kicks
 		// the camera; the one that brings the intruder down blooms where it fell.
 		if (step.gun) {
@@ -769,14 +795,14 @@ engine.runRenderLoop(() => {
 					: landingThud(step.guardian.landed, rules.guardian.tuning);
 			const hit = landed ?? (step.guardian.footfall ? footfallThud : null);
 			// A foot coming down, or a landing, breaks the glass close by (#363).
-			const glass = hit && glassNow();
+			const glass = hit && cityHit();
 			if (glass && hit) {
 				const foot = {
 					...run.craft.position,
 					y: run.craft.position.y - rules.guardian.tuning.footHeight + 1
 				};
-				if (landed) glass.hit('landing', foot, (landed.sound - 0.55) / 0.45);
-				else glass.hit('stomp', foot, hit.sound);
+				if (landed) glass('landing', foot, (landed.sound - 0.55) / 0.45);
+				else glass('stomp', foot, hit.sound);
 			}
 			if (hit) {
 				thud = kick(thud, hit.shake);
@@ -991,6 +1017,14 @@ engine.runRenderLoop(() => {
 		// A headless check's hand on the glass (tools): dev and test builds only.
 		if (import.meta.env.MODE !== 'production')
 			(globalThis as { __robotechGlass?: GlassKit }).__robotechGlass = glass;
+	}
+	// City breakables (#224): the props that are breaking move on.
+	const breakables = breakablesNow();
+	if (breakables) {
+		breakables.frame(frozen || paused ? 0 : dt);
+		// A headless check's hand on the props (tools): dev and test builds only.
+		if (import.meta.env.MODE !== 'production')
+			(globalThis as { __robotechBreakables?: BreakablesKit }).__robotechBreakables = breakables;
 	}
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : dt, view.eye, pixelAngle());
 	game.render(

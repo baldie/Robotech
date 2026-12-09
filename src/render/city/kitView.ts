@@ -228,6 +228,12 @@ export function instanceMatrix(
 	out.set([c, 0, -s, 0, 0, scale, 0, 0, s, 0, c, 0, x, y, z, 1], at * 16);
 }
 
+/**
+ * Breakable props (#224): writes the matrix of a placement that is broken into
+ * `out` slot `at` and returns true; false (the common case) leaves it standing.
+ */
+export type Poser = (p: Placement, out: Float32Array, at: number) => boolean;
+
 /** The shadow's own instances of an item (#334): its coarsest stand-in, within a shorter reach. */
 interface Caster {
 	readonly reach: number;
@@ -278,6 +284,7 @@ export class InstanceSet {
 	private readonly materials: ShaderMaterial[] = [];
 	private readonly slack: number;
 	private readonly casters: Caster[] = [];
+	private poser: Poser | null = null;
 
 	constructor(
 		scene: Scene,
@@ -389,9 +396,19 @@ export class InstanceSet {
 		}
 	}
 
-	/** Uploads the fixed instances within reach of `eye`. */
-	updateFixed(eye: Vector3): void {
+	/** Breakable props (#224): a placement the poser writes is drawn with its matrix. None set, no change. */
+	setPoser(poser: Poser | null): void {
+		this.poser = poser;
+	}
+
+	/**
+	 * Uploads the fixed instances within reach of `eye`; with `only`, just the
+	 * items named (a broken prop moving, #224).
+	 */
+	updateFixed(eye: Vector3, only?: ReadonlySet<ItemRef>): void {
+		const poser = this.poser;
 		for (const g of this.groups) {
+			if (only && !only.has(g.item)) continue;
 			let n = 0;
 			const r2 = (g.reach + this.slack) ** 2;
 			// A stand-in fades in from 0.85 of the near reach; inside that, skip it.
@@ -403,7 +420,9 @@ export class InstanceSet {
 				const d2 = dx * dx + dy * dy + dz * dz;
 				if (d2 > r2 || d2 < n2) continue;
 				if (g.tints) g.tints.set(carTint(p), n * 3);
-				instanceMatrix(g.buffer, n++, p.x, p.y, p.z, p.yaw, p.scale);
+				if (!poser || !poser(p, g.buffer, n))
+					instanceMatrix(g.buffer, n, p.x, p.y, p.z, p.yaw, p.scale);
+				n++;
 			}
 			g.count = n;
 			for (const m of g.meshes) {
@@ -413,12 +432,14 @@ export class InstanceSet {
 				m.setEnabled(n > 0);
 			}
 		}
-		this.updateCasters(eye);
+		this.updateCasters(eye, only);
 	}
 
 	/** Uploads the shadow casters within reach of `eye`. */
-	private updateCasters(eye: Vector3): void {
+	private updateCasters(eye: Vector3, only?: ReadonlySet<ItemRef>): void {
+		const poser = this.poser;
 		for (const c of this.casters) {
+			if (only && !c.fixed.some((p) => only.has(p.item))) continue;
 			let n = 0;
 			const r2 = (c.reach + GATHER_SLACK) ** 2;
 			for (const p of c.fixed) {
@@ -426,7 +447,9 @@ export class InstanceSet {
 					dy = p.y - eye.y,
 					dz = p.z - eye.z;
 				if (dx * dx + dy * dy + dz * dz > r2) continue;
-				instanceMatrix(c.buffer, n++, p.x, p.y, p.z, p.yaw, p.scale);
+				if (!poser || !poser(p, c.buffer, n))
+					instanceMatrix(c.buffer, n, p.x, p.y, p.z, p.yaw, p.scale);
+				n++;
 			}
 			for (const m of c.meshes) {
 				m.thinInstanceCount = n;

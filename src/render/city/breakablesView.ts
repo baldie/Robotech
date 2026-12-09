@@ -1,0 +1,59 @@
+// Breakable street props (#224), drawn: cars crumple and poles, signs and trees
+// topple. core/city/breakables decides what breaks and how each prop is posed;
+// this hands those poses to the prop instances (props.ts, kitView.ts).
+//
+// No mesh, no material, no draw call of its own: a broken prop is the same
+// instance with another matrix, so the city's triangle and draw-call budget is
+// exactly what it was (the heaviest city is 430,726 of 450,000 on a desktop,
+// 224,173 of 300,000 on low power, render/city/build.test). The prop shader is
+// not touched, so a prop nothing has broken is drawn as it always was.
+import type { Placement } from '../../core/city/dressing';
+import { Breakables, writeBroken, type BreakCause } from '../../core/city/breakables';
+import type { Vec3 } from '../../core/math';
+import type { CityProps } from './props';
+
+export interface BreakablesKit {
+	/** Something hit near the street: breaks the props in reach, rippling out, from `delayMs` on. */
+	hit(cause: BreakCause, at: Vec3, strength?: number, delayMs?: number): number;
+	/** Every frame: `dtMs` of game time (0 while paused). Moves what is moving. */
+	frame(dtMs: number): void;
+	/** A new run: every prop standing again. */
+	reset(): void;
+	/** Props broken or breaking now, by kind of placement counted in the city. */
+	stats(): { broken: number; moving: number };
+}
+
+export function createBreakablesKit(
+	props: CityProps,
+	{ lowPower }: { lowPower: boolean }
+): BreakablesKit {
+	const core = new Breakables(props.placements, { lowPower });
+	let now = 0;
+	let moving = 0;
+	props.setPoser((p: Placement, out, at) => {
+		if (!core.count) return false;
+		const s = core.stateOf(p);
+		return s ? writeBroken(out, at, p, s, now) : false;
+	});
+	return {
+		hit(cause, at, strength = 1, delayMs = 0) {
+			return core.hit(cause, at, now, strength, delayMs);
+		},
+		frame(dtMs) {
+			now += dtMs;
+			const items = core.moving(now);
+			moving = items.size;
+			if (items.size) props.refresh(items);
+		},
+		reset() {
+			const items = new Set(props.placements.filter((p) => core.isBroken(p)).map((p) => p.item));
+			core.reset();
+			moving = 0;
+			// Stood up at once: written again without a state.
+			if (items.size) props.refresh(items);
+		},
+		stats() {
+			return { broken: core.count, moving };
+		}
+	};
+}

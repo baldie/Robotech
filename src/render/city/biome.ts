@@ -8,6 +8,7 @@ import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
 import {
+	pickBreakables,
 	pickCarPaint,
 	pickCitySeed,
 	pickCityShadows,
@@ -34,6 +35,7 @@ import { createProtoculture, type Protoculture } from '../../core/onfoot/protocu
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, type FootStage } from './footStage';
 import { createGlassKit, type GlassKit } from './glassView';
+import { createBreakablesKit, type BreakablesKit } from './breakablesView';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -67,6 +69,12 @@ export interface CityBiome {
 	 * on (`?glass=on`): off, the city is drawn exactly as without it.
 	 */
 	readonly glass: GlassKit | null;
+	/**
+	 * Breakable props (#224): cars that crumple, poles, signs and trees that
+	 * topple. Null unless Options > Experimental > City breakables is on
+	 * (`?breakables=on`): off, nothing is created and the props are drawn as ever.
+	 */
+	readonly breakables: BreakablesKit | null;
 }
 
 /**
@@ -114,6 +122,7 @@ export function loadCityBiome(
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
 	rig?.setPlacements(props.placements);
 	const glass = pickGlass(search) ? createGlassKit(scene, layout, look, { lowPower }) : null;
+	const breakables = pickBreakables(search) ? createBreakablesKit(props, { lowPower }) : null;
 	const view: CityView = {
 		...shell,
 		meshes: [
@@ -137,7 +146,8 @@ export function loadCityBiome(
 		view,
 		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,
 		foot: pickFoot(search) ? footKit(scene, layout, proxies, view, search) : null,
-		glass
+		glass,
+		breakables
 	};
 }
 
