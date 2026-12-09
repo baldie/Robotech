@@ -15,6 +15,7 @@ import {
 	createRun,
 	doorsShut,
 	contactMade,
+	intruderWounded,
 	missileReady,
 	missileTarget,
 	msSinceEnd,
@@ -49,9 +50,18 @@ import { createEngineAudio } from './ui/engineAudio';
 import { intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
 import { clearTrail, createTrail, dropCrumb } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
+import { createSmokeView } from './render/smoke';
+import {
+	SMOKE,
+	SMOKE_LOW_POWER,
+	clearPuffs,
+	createPuffs,
+	emitPuff,
+	smoking
+} from './core/smoke/puffs';
 import type { Path } from './core/mission/path';
 import { turnRate } from './core/audio/ambience';
-import { alarmDue, formChanged, gearTurned } from './core/audio/film';
+import { alarmDue, breachTorn, formChanged, gearTurned } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
 import { SDF1_BREACH } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
@@ -483,6 +493,10 @@ const shudder = pickShudderScale(search, prefersReducedMotion());
 // The intruder's wake through the city (#226): one ribbon.
 const leadTrail = createTrail();
 const trailView = createTrailView(game.scene, leadTrail);
+// The wounded intruder's smoke (#390): pooled, one draw call, half as many puffs on low power.
+const smokePuffs = createPuffs(isLowPower() ? SMOKE_LOW_POWER : SMOKE);
+const smokeView = createSmokeView(game.scene, smokePuffs);
+let holeShown: boolean | null = null;
 const frame = createReadySignal(window);
 let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
@@ -611,6 +625,7 @@ function reset() {
 	engineSound.film.stop();
 	gunView.reset();
 	missileView.reset();
+	clearPuffs(smokePuffs);
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
 	(arrivalCity?.city ?? city)?.glass?.reset();
@@ -817,6 +832,11 @@ engine.runRenderLoop(() => {
 		}
 		if (gearTurned(prev.gear, run.gear)) engineSound.film.gear();
 		if (alarmDue(prev, run)) engineSound.film.alarm();
+		// The breach torn open (#390): the explosion, the double alarm, and the heavy smoke.
+		if (breachTorn(prev, run)) {
+			engineSound.film.breachTorn();
+			game.mission.breachBurst();
+		}
 		if (step.contact) graze.contact(step.contact);
 		if (step.hit) {
 			shieldSound.hit(step.hit.strength);
@@ -931,6 +951,31 @@ engine.runRenderLoop(() => {
 	};
 	if (lead) game.mission.lead(lead.before, lead.position, lead.orientation, alpha, lead.moving);
 	else game.mission.update(run.missionBefore, run.mission, alpha);
+	// Plain hull until the breach is torn open (#390); with ?wounded=off it is always there, as before.
+	const holeOpen = run.mission.opened || !rules.intruderAi?.woundedBreak;
+	if (holeOpen !== holeShown) {
+		holeShown = holeOpen;
+		game.mission.breachOpen(holeOpen);
+	}
+	// The wounded intruder trails smoke from the first hit until it is through the breach.
+	const flier = run.mission.intruder;
+	if (
+		rules.intruderAi?.woundedBreak &&
+		flier &&
+		smoking(intruderWounded(run), flier.visible, run.mission.phase === 'ended')
+	) {
+		const was = run.missionBefore.intruder ?? flier;
+		emitPuff(
+			smokePuffs,
+			{
+				x: was.position.x + (flier.position.x - was.position.x) * alpha,
+				y: was.position.y + (flier.position.y - was.position.y) * alpha,
+				z: was.position.z + (flier.position.z - was.position.z) * alpha
+			},
+			run.clock
+		);
+	}
+	smokeView.frame(run.clock);
 	if (leadAt) dropCrumb(leadTrail, leadAt.x, leadAt.y, leadAt.z, run.clock);
 	else clearTrail(leadTrail);
 	trailView.frame(leadAt, camera.eye, run.clock);
