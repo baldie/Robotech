@@ -42,12 +42,17 @@ export function breachFrame(breach: Breach): BreachFrame {
 }
 
 /**
- * The ellipse the hole is torn from: about 150 x 115 m in the game, against
- * the old box's 300 x 200. A wound, not a hangar door; still about ten
- * wingspans across.
+ * The ellipse the hole is torn from: about 75 x 57.5 m in the game, half the
+ * 150 x 115 m it was torn at first (#343: David found it enormous). A wound,
+ * not a hangar door; still about five wingspans across, its nearest tooth
+ * some 23 m off the middle the fighter and the intruder fly through
+ * (mission/clearance.test.ts holds them clear of it).
+ *
+ * Taste call (taste:silhouettes), a guess David has not seen yet: half is the
+ * issue's figure.
  */
-const HALF_U = shipLength(15);
-const HALF_V = shipLength(11.5);
+const HALF_U = shipLength(7.5);
+const HALF_V = shipLength(5.75);
 const POINTS = 44;
 const SEED = 195;
 
@@ -131,8 +136,9 @@ export function shards(outline: readonly Point2[]): TearMesh {
 		const tu = -rv,
 			tv = ru;
 		const inward = rnd() < 0.25;
-		const length = shipLength(3 + 6 * rnd() ** 1.5);
-		const width = shipLength(2 + 2 * rnd());
+		// Half the size they were torn at, with the hole (#343).
+		const length = shipLength(1.5 + 3 * rnd() ** 1.5);
+		const width = shipLength(1 + rnd());
 		const twist = (rnd() - 0.5) * width;
 		// Outward plates lean out of the hull face; inward ones curl into the hole,
 		// never past half the lip's radius.

@@ -35,13 +35,17 @@ export interface Breach {
  * Those are canon-size figures. The ship flies at SDF1_SCALE (src/core/
  * sdf1.ts), and the breach and hull box scale with it: the portal is a hole in
  * the hull, so it is 5x wider too.
+ *
+ * The window is 30 x 20 m at canon size (150 x 100 m in the game), half the
+ * 60 x 40 m it was before #343 halved the torn hole (core/breach/tear.ts):
+ * still wide enough to hold the whole hole, every tooth of it.
  */
 export const SDF1_BREACH: Breach = {
 	center: shipPoint({ x: -436, y: -20, z: 0 }),
 	normal: { x: 1, y: 0, z: 0 },
 	up: { x: 0, y: 1, z: 0 },
-	halfWidth: shipLength(30),
-	halfHeight: shipLength(20)
+	halfWidth: shipLength(15),
+	halfHeight: shipLength(10)
 };
 
 /** Bounding box of the hull in world space, from the same measurement. */

@@ -55,6 +55,9 @@ import type { createTransformView, TransformView } from './transform';
 import type { Gait } from '../core/guardian/guardian';
 import { CAMERA_NEAR, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
 
+/** The camera's field of view, radians: vertical on a landscape screen. */
+const FOV = 0.83;
+
 export interface GameScene {
 	readonly scene: Scene;
 	readonly mission: MissionView;
@@ -184,7 +187,7 @@ export async function createScene(
 	const camera = new ChaseCamera('chase', Vector3.Zero(), scene);
 	camera.minZ = CAMERA_NEAR;
 	camera.maxZ = 30000;
-	camera.fov = 0.83;
+	camera.fov = FOV;
 	// Lights, shadows, environment and exposure: `?light=` (#77), `?shadows=`.
 	const lighting = createLighting(scene, pickLighting(search), {
 		lowPower,
@@ -419,6 +422,8 @@ export async function createScene(
 			camera.position.copyFromFloats(chase.eye.x, chase.eye.y, chase.eye.z);
 			camera.aim.copyFromFloats(chase.target.x, chase.target.y, chase.target.z);
 			camera.upVector.copyFromFloats(chase.up.x, chase.up.y, chase.up.z);
+			// The arrival's hold closes the lens in (#343); every other view is at FOV.
+			camera.fov = FOV / (chase.zoom ?? 1);
 			camera.fovMode =
 				engine.getRenderWidth() >= engine.getRenderHeight()
 					? Camera.FOVMODE_VERTICAL_FIXED
