@@ -443,15 +443,17 @@ async function isPalette(image: Uint8Array): Promise<boolean> {
  * low-poly car packs, #330) exact: lossy WebP's chroma subsampling bleeds an
  * atlas's cells into each other, and a yellow headlight goes grey. Painted
  * textures stay lossy, where it costs nothing to see and saves the bytes.
+ * Returns the palette atlases it kept exact.
  */
 export async function compressTextures(
 	doc: Document,
 	mode: 'webp' | 'none',
 	{ lossless = false }: { lossless?: boolean | 'palettes' } = {}
-): Promise<void> {
-	if (mode === 'none') return;
+): Promise<Set<Texture>> {
+	const palettes = new Set<Texture>();
+	if (mode === 'none') return palettes;
 	const textures = doc.getRoot().listTextures();
-	if (textures.length === 0) return;
+	if (textures.length === 0) return palettes;
 	doc.createExtension(EXTTextureWebP).setRequired(true);
 	// The writer keys images by URI, so a.png and a.jpeg both becoming a.webp
 	// would silently overwrite one with the other. Refuse instead.
@@ -459,7 +461,9 @@ export async function compressTextures(
 	for (const texture of textures) {
 		const image = texture.getImage();
 		if (!image || texture.getMimeType() === WEBP) continue;
-		const exact = lossless === 'palettes' ? await isPalette(image) : lossless;
+		const palette = lossless === 'palettes' && (await isPalette(image));
+		if (palette) palettes.add(texture);
+		const exact = palette || lossless === true;
 		const webp = await sharp(image)
 			.webp(exact ? { lossless: true } : { quality: WEBP_QUALITY })
 			.toBuffer();
@@ -474,6 +478,7 @@ export async function compressTextures(
 		taken.add(next);
 		texture.setURI(next);
 	}
+	return palettes;
 }
 
 /**

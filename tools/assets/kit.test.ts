@@ -7,6 +7,9 @@ import { ITEM_SIZES, ITEM_TRIANGLES, KIT_IDS, type ItemRef } from '../../src/cor
 import { standInsOf } from '../../src/core/city/budget';
 import { LINE, worstFrame } from './budgetSweep';
 import {
+	carHull,
+	uniqueTriangles,
+	type HullTri,
 	KIT_FILE,
 	KITS_DIR,
 	KITS_MANIFEST,
@@ -93,7 +96,7 @@ describe('the prop kits (#318)', () => {
 				);
 			};
 			const entry = committed.find((e) => e.id === kit.id)!;
-			for (const item of kit.items.filter((i) => i.maxTriangles === undefined)) {
+			for (const item of kit.items.filter((i) => i.maxTriangles === undefined && !i.hull)) {
 				const source = item.nodes.reduce((n, name) => n + trianglesOf(name), 0);
 				const baked = entry.items.find((i) => i.id === item.id)!.triangles;
 				expect(baked, `${kit.id}/${item.id}`).toBe(source);
@@ -177,7 +180,7 @@ describe('pastel', () => {
 /**
  * The frame budget with the kits (#318), in the edit loop: the heaviest frame
  * the full sweep (kit-budget.bake.test.ts) finds, levels on (#330: desktop
- * 402,725 at seed 29, low power 249,895 at seed 11), held to the city's lines.
+ * 403,339 at seed 29, low power 249,961 at seed 11), held to the city's lines.
  * Re-pin the eyes if the sweep moves its worst frame.
  */
 describe('the frame budget with the kits', () => {
@@ -190,5 +193,70 @@ describe('the frame budget with the kits', () => {
 	});
 	it('holds the worst low-power frame under its line', () => {
 		expect(worstFrame(11, true, true, [[-480, 380]]).triangles).toBeLessThan(LINE.lowPower);
+	});
+});
+
+describe('uniqueTriangles (#330)', () => {
+	const key = (i: number) => String(i);
+	it('drops a face laid twice, in any rotation of the same winding', () => {
+		expect(uniqueTriangles([0, 1, 2, 1, 2, 0, 3, 4, 5], key)).toEqual([0, 1, 2, 3, 4, 5]);
+	});
+	it('keeps the back of a face: the other winding is another face', () => {
+		expect(uniqueTriangles([0, 1, 2, 0, 2, 1], key)).toEqual([0, 1, 2, 0, 2, 1]);
+	});
+	it('names a vertex by its attributes, so a copy on other indices is still a copy', () => {
+		const same = (i: number) => String(i % 3);
+		expect(uniqueTriangles([0, 1, 2, 3, 4, 5], same)).toEqual([0, 1, 2]);
+	});
+});
+
+describe('carHull (#330)', () => {
+	const tri = (centre: number[], normal: number[], colour: number[], area = 1): HullTri => ({
+		centre,
+		normal,
+		colour,
+		area
+	});
+	const red = [0.8, 0.2, 0.2],
+		blue = [0.3, 0.5, 0.8],
+		white = [0.95, 0.95, 0.95],
+		black = [0.1, 0.1, 0.1];
+	const min = [-1, 0, -2],
+		max = [1, 1.5, 2];
+	const car = [
+		tri([1, 0.6, 0], [1, 0, 0], red, 4),
+		tri([-1, 0.6, 0], [-1, 0, 0], red, 4),
+		tri([0, 1.5, -0.5], [0, 1, 0], white, 2),
+		tri([0.9, 1.1, -0.5], [1, 0, 0], blue, 2),
+		// Tyre sidewalls at z = +-1.3, and a black bumper across the front.
+		tri([0.95, 0.3, 1.3], [1, 0, 0], black),
+		tri([-0.95, 0.3, 1.3], [-1, 0, 0], black),
+		tri([0.95, 0.3, -1.3], [1, 0, 0], black),
+		tri([0, 0.3, 2], [0, 0, 1], black, 3)
+	];
+	const hull = carHull(car, min, max);
+	const colours = new Set<string>();
+	for (let i = 0; i < hull.colours.length; i += 4)
+		colours.add(hull.colours.slice(i, i + 3).join(','));
+	it('is a few boxes, under 60 triangles', () => {
+		expect(hull.indices.length / 3).toBeLessThan(60);
+		expect(hull.indices.length / 3).toBeGreaterThan(20);
+	});
+	it("takes its body, roof, glass and tyres from the car's own colours", () => {
+		for (const c of [red, white, blue, black]) expect(colours.has(c.join(','))).toBe(true);
+	});
+	it('stays inside the car', () => {
+		for (let i = 0; i < hull.positions.length; i += 3)
+			for (let k = 0; k < 3; k++) {
+				expect(hull.positions[i + k]!).toBeGreaterThanOrEqual(min[k]! - 1e-9);
+				expect(hull.positions[i + k]!).toBeLessThanOrEqual(max[k]! + 1e-9);
+			}
+	});
+	it('puts its axles at the tyres, not the length of the bumper', () => {
+		// Every tyre-coloured vertex is within a wheel's reach of z = +-1.3.
+		for (let v = 0; v < hull.colours.length / 4; v++) {
+			if (hull.colours.slice(v * 4, v * 4 + 3).join(',') !== black.join(',')) continue;
+			expect(Math.abs(Math.abs(hull.positions[v * 3 + 2]!) - 1.3)).toBeLessThan(0.5);
+		}
 	});
 });

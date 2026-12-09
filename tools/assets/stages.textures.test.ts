@@ -225,7 +225,8 @@ describe('compressTextures', () => {
 				.toBuffer()
 		);
 		const t = doc.createTexture().setImage(image).setMimeType('image/png').setURI('p.png');
-		await compressTextures(doc, 'webp', { lossless: 'palettes' });
+		const palettes = await compressTextures(doc, 'webp', { lossless: 'palettes' });
+		expect([...palettes]).toEqual([t]);
 		expect(t.getMimeType()).toBe('image/webp');
 		const out = await sharp(t.getImage() as Uint8Array)
 			.removeAlpha()
