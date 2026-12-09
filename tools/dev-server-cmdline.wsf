@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!--
+  cscript //NoLogo tools/dev-server-cmdline.wsf <pid>
+  Prints the process's command line, from WMI's Win32_Process: the same field
+  PowerShell's Get-CimInstance reads, in a third of a second rather than one
+  to five while PowerShell starts (#472). dev-server.mjs falls back to
+  PowerShell if Windows Script Host is unavailable.
+-->
+<job>
+	<script language="JScript">
+		var pid = parseInt(WScript.Arguments(0), 10);
+		if (!(pid > 0)) WScript.Quit(2);
+		var found = GetObject("winmgmts:").ExecQuery(
+			"SELECT CommandLine FROM Win32_Process WHERE ProcessId=" + pid
+		);
+		for (var e = new Enumerator(found); !e.atEnd(); e.moveNext())
+			WScript.StdOut.Write(e.item().CommandLine || "");
+	</script>
+</job>

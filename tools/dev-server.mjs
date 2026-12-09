@@ -74,6 +74,15 @@ export function isNodeImage(name) {
 /** The full command line for `pid`, or '' if it cannot be determined. */
 export function commandLine(pid) {
 	if (process.platform === 'win32') {
+		// Windows Script Host first: PowerShell takes one to five seconds to
+		// start, most of `npm run dev`'s wait and of its test's (#472). Both
+		// read the same WMI field; PowerShell only if WSH is missing or disabled.
+		const wsh = spawnSync(
+			'cscript',
+			['//NoLogo', path.join(ROOT, 'tools', 'dev-server-cmdline.wsf'), String(Number(pid))],
+			{ encoding: 'utf8' }
+		);
+		if (!wsh.error && wsh.status === 0) return (wsh.stdout ?? '').trim();
 		const out = spawnSync(
 			'powershell',
 			[

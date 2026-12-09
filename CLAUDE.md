@@ -27,7 +27,7 @@
 | `npm run dev` | Dev server, **always** `http://localhost:5173` |
 | `npm run preview` | Serves `dist/`, **always** `http://localhost:4173` |
 | `npm run build` | Typecheck, then Vite build into `dist/` |
-| `npm test` | Vitest once, every test. `npm run test:watch` to watch. `npm run test:bake` runs only the `*.bake.test.ts` files, the ones that bake real models |
+| `npm test` | Vitest once, every test. `npm run test:watch` to watch. `npm run test:bake` runs only the `*.bake.test.ts` files, the ones that bake real models. `npm run test:sweep` runs only the `*.sweep.test.ts` files, the exhaustive cases behind a fast test's sample (#472) |
 | `npm run assets` | Rebuilds `public/assets/` from `assets/source/` |
 | `npm run assets:verify` | Fails if the committed output has drifted |
 | `npm run credits:verify` | Fails if the build does not serve `CREDITS.md` and link it |
@@ -37,7 +37,7 @@
 | `npm run visual:accept [run-id]` | Takes the finished CI renders of this commit (HEAD, this repo only) as the committed Linux baselines |
 | `npm run audio:check [-- <url or ?query>]` | Plays the built game headless and checks the engine audio is not broken: context runs after the launch press, throttle and boost move the level, no silence, no clipping, mute mutes, both codecs decode, and the intruder sounds on its own (a second launch with `?engine=off`, skipped with `?intruder=off`). Serves `dist/` on a free port unless given a URL. ~2–3 min; not in `ci` or the release gate (#109) |
 | `npm run ai:bench` | Times the enemy AI (#192): ten tactical intruders per fixed step, and one utility scoring. Not in `ci`: the timing is the machine's |
-| `npm run ci:fast` | **The edit loop.** Typecheck, format, lint and every test but `*.bake.test.ts`, in parallel, with caches: ~15–20 s. No asset bake, build or visual (#287) |
+| `npm run ci:fast` | **The edit loop.** Typecheck, format, lint and every test but `*.bake.test.ts` and `*.sweep.test.ts`, in parallel, with caches: ~15–20 s. No asset bake, sweep, build or visual (#287, #472) |
 | `npm run ci` | The whole gate. Run it once before you push. `.github/workflows/ci.yml` runs the same stages on every PR and push to `main` |
 
 **What a PR re-checks** (#287). `tools/ci/scope.ts` reads the PR's diff. The
@@ -50,6 +50,13 @@ game imports). A push to `main`, or a change to `ci.yml` or `tools/ci/`, runs
 everything. A skipped tier skips its steps, never its job, so `ci` and `visual`
 always report; never give `ci.yml` a `paths:` filter. A test that bakes real
 models is named `*.bake.test.ts`, so the edit loop leaves it out.
+
+**Keep the edit loop fast** (#472). No ci:fast test file should take more than
+a few seconds. When a check must cover a whole city, every seed or every
+building, test a small, seeded, representative sample in the `*.test.ts` and
+put the exhaustive case in a `*.sweep.test.ts` beside it (share the checks, as
+`src/core/city/interior.checks.ts` does). ci:fast leaves sweeps out; `npm test`,
+`npm run ci` and CI's `ci` job run them on every PR, whatever changed.
 
 **Never pass `--port`.** Both ports are pinned with `strictPort` in
 `vite.config.ts`, so a run either gets its own port or fails. That is
