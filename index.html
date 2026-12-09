@@ -39,8 +39,8 @@
 		</section>
 		<script>
 			// ?intro=0 skips the title, and so does a page that opens in Macross City
-			// (?biome=city; looking inside a building, ?at=inside or ?interior=, or its
-			// Experimental switch, #217): clear it before the first paint. Mirrors
+			// (?biome=city; looking inside a building, ?at=inside or ?interior=, #217; ?at=chase, #392; or the
+			// Experimental switch): clear it before the first paint. Mirrors
 			// introEnabled(experimentSearch(...)) in src/core/intro/launch.ts and
 			// src/core/experiments.ts (index.test.ts holds them together).
 			(function () {
@@ -58,7 +58,7 @@
 				var city =
 					(query.get('biome') || '').trim().toLowerCase() === 'city' ||
 					!!(query.get('interior') || '').trim() ||
-					at.trim().toLowerCase() === 'inside';
+					['inside', 'chase'].indexOf(at.trim().toLowerCase()) >= 0;
 				// "Reload to apply" (#290) leaves a one-shot flag; main.ts consumes it.
 				var once = false;
 				try {

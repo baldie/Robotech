@@ -27,7 +27,7 @@ import {
 } from './core/run';
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
-import { gearRules, missionRules, pickBiome, pickFoot } from './core/city/pick';
+import { gearRules, missionRules, pickBiome, pickFoot, wantsChase } from './core/city/pick';
 import {
 	aiEditEnabled,
 	clearBehaviour,
@@ -256,7 +256,11 @@ const grazeTuning = { ...defaultGrazeTuning };
 // The city's code is its own chunk, fetched only here (render/city/biome.ts).
 // `?biome=city&at=arrival` (#215) opens on the arrival through the ceiling, to
 // look at it without flying the space run first.
-const startArriving = biome === 'city' && new URLSearchParams(search).get('at') === 'arrival';
+// `?at=chase` (#392, Options > Experimental > Start in) opens the same city with
+// the arrival already over: the craft level, the intruder ahead, the chase live.
+const startChase = wantsChase(search);
+const startArriving =
+	biome === 'city' && (new URLSearchParams(search).get('at') === 'arrival' || startChase);
 const cityOptions = { lowPower: isLowPower(), graze: grazeTuning };
 let arrivalCity: ArrivalCity | null = startArriving
 	? await import('./render/arrival')
@@ -500,7 +504,7 @@ let holeShown: boolean | null = null;
 const frame = createReadySignal(window);
 let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
-if (startArriving) run = createRun(rules, 'arrival', 150);
+if (startArriving) run = createRun(rules, startChase ? 'chase' : 'arrival', 150);
 let camera: ChaseView | null = null;
 /** The camera let go of the fighter for the arrival (#200, #343), set as the hold starts. */
 let holdAt: Hold | null = null;
@@ -606,7 +610,9 @@ function exitOffer(): 'out' | 'in' | null {
 function reset() {
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
 	arrivalFlow.reset();
-	run = startArriving ? createRun(rules, 'arrival', 150) : createRun(rules, 'deck');
+	run = startArriving
+		? createRun(rules, startChase ? 'chase' : 'arrival', 150)
+		: createRun(rules, 'deck');
 	thud = createShake();
 	camera = null;
 	holdAt = null;
