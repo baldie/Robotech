@@ -35,30 +35,14 @@ export const CITY_LOOK: CityLook = {
 	bands: [3, 0.7, 0.93],
 	ink: 1,
 	inkWidth: 1.6,
-	inkFade: 1400,
-	haze: [0.79, 0.84, 0.87],
-	hazeRange: [250, 2600, 0.55],
+	// Deep aerial haze (#335, kept by David 2026-12-09): it starts close and
+	// builds to a cool, pale daylight at the hold's far end, the ink fading in step.
+	inkFade: 900,
+	haze: [0.74, 0.84, 0.93],
+	hazeRange: [90, 2000, 0.88],
 	glass: [0.36, 0.46, 0.62],
 	curtain: [0.55, 0.76, 0.86],
 	windowTint: [0.55, 0.75, 0.95],
 	windowAlpha: 0.1,
 	daylight: 1.4
 };
-
-/**
- * Deeper distance haze (#335, Options > Experimental > City haze). The same
- * look with the air starting close and building steadily to a cool, pale
- * daylight at the hold's far end, the ink fading in step. Only the haze and
- * the ink's fade differ, so the near street is as crisp as today.
- */
-export const CITY_LOOK_HAZY: CityLook = {
-	...CITY_LOOK,
-	haze: [0.74, 0.84, 0.93],
-	hazeRange: [90, 2000, 0.88],
-	inkFade: 900
-};
-
-/** The look the city is drawn in. */
-export function cityLook(hazy: boolean): CityLook {
-	return hazy ? CITY_LOOK_HAZY : CITY_LOOK;
-}

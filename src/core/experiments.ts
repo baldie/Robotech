@@ -88,15 +88,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		label: 'Office interiors',
 		about: 'Macross City’s buildings furnished as offices left in a hurry, from the office pack',
 		issue: 317
-	}),
-	// `?cityhaze=on` (core/city/pick, render/city/looks CITY_LOOK_HAZY).
-	toggle({
-		param: 'cityhaze',
-		on: 'on',
-		label: 'City haze',
-		about:
-			'Macross City: the far blocks, walls and ceiling fade pale and cool, so the hold reads huge',
-		issue: 335
 	})
 ];
 
