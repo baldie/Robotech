@@ -9,14 +9,11 @@ import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
 import {
 	pickBreakables,
-	pickCarPaint,
 	pickCitySeed,
 	pickCityShadows,
-	pickEvacuation,
 	pickFoot,
 	pickGlass,
 	pickOffices,
-	pickPlatedHold,
 	pickProtoculture,
 	wantsInterior
 } from '../../core/city/pick';
@@ -103,25 +100,20 @@ export function loadCityBiome(
 	const breakable = pickBreakables(search);
 	const shell = createCity(scene, shellLayout(layout, { lamps: breakable }), {
 		lowPower,
-		look,
-		platedHold: pickPlatedHold(search)
+		look
 	});
-	// Signs of the evacuation (#336): Options > Experimental. Off, nothing below changes.
-	const evacuation: Evacuation | null = pickEvacuation(search)
-		? evacuate(layout, { lowPower }, dressCity(layout, { lowPower }))
-		: null;
+	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
+	const evacuation: Evacuation = evacuate(layout, { lowPower }, dressCity(layout, { lowPower }));
 	const props = createCityProps(scene, layout, {
 		lowPower,
 		look,
-		carPaint: pickCarPaint(search),
 		lamps: breakable,
-		extra: evacuation?.cars ?? []
+		extra: evacuation.cars
 	});
-	const signs = evacuation ? createEvacuationView(scene, evacuation, { look, lowPower }) : null;
-	if (evacuation && signs)
-		console.info(
-			`Macross City evacuation: ${evacuation.smokes.length} smoke columns at ${evacuation.smokes.map((s) => `${Math.round(s.x)},${Math.round(s.z)}`).join(' / ')}, ${evacuation.cars.length} jam cars, ${evacuation.things.length} things left, ${signs.triangles} triangles of its own`
-		);
+	const signs = createEvacuationView(scene, evacuation, { look, lowPower });
+	console.info(
+		`Macross City evacuation: ${evacuation.smokes.length} smoke columns at ${evacuation.smokes.map((s) => `${Math.round(s.x)},${Math.round(s.z)}`).join(' / ')}, ${evacuation.cars.length} jam cars, ${evacuation.things.length} things left, ${signs.triangles} triangles of its own`
+	);
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
 	rig?.setPlacements(props.placements);
 	const glass = pickGlass(search) ? createGlassKit(scene, layout, look, { lowPower }) : null;
@@ -131,7 +123,7 @@ export function loadCityBiome(
 		meshes: [
 			...shell.meshes,
 			props.root,
-			...(signs?.meshes ?? []),
+			...signs.meshes,
 			...(rig?.meshes ?? []),
 			...(glass?.meshes ?? [])
 		]
@@ -139,12 +131,12 @@ export function loadCityBiome(
 	console.info(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
-	const proxies = cityProxies(layout, evacuation?.cars ?? []);
+	const proxies = cityProxies(layout, evacuation.cars);
 	return {
 		seed,
 		layout,
 		spawn: citySpawn(layout, search),
-		graze: createCityGraze(layout, graze, evacuation?.cars ?? []),
+		graze: createCityGraze(layout, graze, evacuation.cars),
 		proxies,
 		view,
 		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,

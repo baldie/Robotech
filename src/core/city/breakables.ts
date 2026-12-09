@@ -5,8 +5,8 @@ import { itemSize, type ItemRef } from './kits';
 
 /**
  * Breakable street props (#224): Macross City's cars crumple underfoot and its
- * poles, signs and trees topple away from the hit, then stay that way for the
- * run. #10's model A: a prop is swapped for a broken pose under an effect (a
+ * poles, signs and trees topple away from the hit, dented and leaning rather than
+ * flattened (David, #387), then stay that way for the run. #10's model A: a prop is swapped for a broken pose under an effect (a
  * squash, a fall with a bounce); nothing is simulated. Engine-free: which props
  * a hit breaks, in what order, and the matrix each broken prop is drawn with.
  * render/city/breakablesView.ts hands those matrices to the prop instances
@@ -86,25 +86,25 @@ export const BREAKABLES = {
 	/** Props one hit may break, nearest first; always at least the nearest. */
 	perHit: { desktop: 24, lowPower: 10 },
 	car: {
-		/** Its height left, as a share of its own: flattened. */
-		flat: [0.16, 0.3],
+		/** Its height left, as a share of its own: dented, about half (David, #387: not pancaked). */
+		flat: [0.45, 0.55],
 		/** How far it spreads sideways as it squashes. */
-		spread: [1.06, 1.18],
+		spread: [1.03, 1.1],
 		/** Roll and pitch it comes to rest at (rad, either sign). */
 		tilt: [0.03, 0.12],
 		/** The squash, ms. */
 		durMs: [220, 320]
 	},
 	pole: {
-		/** How far it comes down (rad): a little short of flat, propped on the kerb. */
-		angle: [1.38, 1.57],
+		/** How far it comes down (rad): about 45 degrees, leaning on the kerb (David, #387). */
+		angle: [0.7, 0.85],
 		/** Which way it falls, off straight away from the hit (rad, either sign). */
 		wander: 0.3,
 		/** The fall, ms: 520 + 65 per metre, within these bounds. */
 		durMs: [600, 1000]
 	},
 	tree: {
-		angle: [1.3, 1.52],
+		angle: [0.65, 0.85],
 		wander: 0.35,
 		/** 110 ms per metre of tree, within these bounds. */
 		durMs: [900, 1300]

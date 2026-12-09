@@ -6,13 +6,12 @@
  * Drawn like the shield bubble (shield.ts, whose band function it shares):
  * additive, no depth write, never a shadow caster, outside the image
  * processing, with the bloom carrying the flash. Two meshes, one draw call
- * each, and neither exists unless the Options toggle is on. It stands in world
+ * each. It stands in world
  * space, placed from the same SDF1_SCALE figures the hull is (core/sdf1), so
  * it rides the 5x ship without a parent: the glTF root's handedness flip
  * would turn a child's right and up round.
  *
- * Colour: the battle's warm palette, a guess. Canon does not say what colour
- * the Pinpoint Barrier is (Canon.md), so it is [unverified].
+ * Colour: pale green, white-hot at the impact, from the show (Canon.md).
  */
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Constants } from '@babylonjs/core/Engines/constants';
@@ -23,7 +22,6 @@ import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import type { Scene } from '@babylonjs/core/scene';
 import {
 	barrierLook,
-	pickBarrier,
 	DISC_RADIUS,
 	startBarrier,
 	stepBarrier,
@@ -34,16 +32,19 @@ import { ZENTRAEDI_FIRE } from './battle/plan';
 import { WORLD_GROUP } from './groups';
 import { BANDS_GLSL } from './shield';
 
-/** The disc's colours, a taste guess: amber-gold shell, cream where it is struck. */
-const TINT = new Color3(1, 0.62, 0.22);
-const HOT = new Color3(1, 0.93, 0.7);
+/**
+ * The disc's colours, from the show's frame David gave (2026-12-09): a pale mint-green
+ * glow, near-white hot where the beam strikes. The bolts stay the Zentraedi pink.
+ */
+const TINT = new Color3(0.5, 0.95, 0.65);
+const HOT = new Color3(0.94, 1, 0.94);
 
 /** Rings that can be up at once. */
-const MAX_RINGS = 6;
+const MAX_RINGS = 8;
 /** A bolt's length and half-width, metres. */
 const BOLT_LENGTH = 260;
 const BOLT_HALF_WIDTH = 3.5;
-const MAX_BOLTS = 5;
+const MAX_BOLTS = 8;
 
 const discVertex = /* glsl */ `
 precision highp float;
@@ -262,15 +263,13 @@ export function createBarrierView(
 }
 
 /**
- * The barrier if the Options toggle (or `?barrier=on`) asks for it and the
- * run is in space; otherwise null, and nothing is made: no mesh, no material,
- * no observer, so the game is as it was.
+ * The barrier if the run is in space; in the city null, and nothing is made:
+ * no mesh, no material, no observer.
  */
 export function barrierFor(
 	scene: Scene,
-	search: string,
 	inCity: boolean,
 	options: { lowPower?: boolean } = {}
 ): BarrierView | null {
-	return pickBarrier(search) && !inCity ? createBarrierView(scene, options) : null;
+	return !inCity ? createBarrierView(scene, options) : null;
 }

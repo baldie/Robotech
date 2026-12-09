@@ -58,13 +58,13 @@ describe('mission view', () => {
 				}
 			} as MissionState;
 		}
-		function setup(glint: boolean) {
+		function setup() {
 			const scene = new Scene(engine);
 			const camera = new FreeCamera('eye', new Vector3(0, 0, 0), scene);
 			camera.setTarget(new Vector3(0, 0, 1));
 			scene.activeCamera = camera;
 			scene.render();
-			const view = createMissionView(scene, { glint });
+			const view = createMissionView(scene);
 			let fired = 0;
 			view.onGlint(() => fired++);
 			const frame = (current: MissionState) => {
@@ -76,7 +76,7 @@ describe('mission view', () => {
 		const flight = createMission();
 
 		it('fires once on the edge to contact, and not again that run', () => {
-			const { frame, fired } = setup(true);
+			const { frame, fired } = setup();
 			frame(flight);
 			frame(at('contact', 200));
 			frame(at('contact', 200));
@@ -85,7 +85,7 @@ describe('mission view', () => {
 			expect(fired()).toBe(1);
 		});
 		it('waits for the first on-screen frame when the intruder is behind the camera', () => {
-			const { frame, fired } = setup(true);
+			const { frame, fired } = setup();
 			frame(flight);
 			frame(at('contact', -200));
 			frame(at('contact', 200, 5000));
@@ -94,19 +94,12 @@ describe('mission view', () => {
 			expect(fired()).toBe(1);
 		});
 		it('fires again after a restart returns the mission to free flight', () => {
-			const { frame, fired } = setup(true);
+			const { frame, fired } = setup();
 			frame(flight);
 			frame(at('contact', 200));
 			frame(flight);
 			frame(at('contact', 200));
 			expect(fired()).toBe(2);
-		});
-		it('with the toggle off fires nothing and adds nothing to the scene', () => {
-			const { scene, frame, fired } = setup(false);
-			frame(flight);
-			frame(at('contact', 200));
-			expect(fired()).toBe(0);
-			expect(scene.getMeshByName('Intruder glint')).toBeNull();
 		});
 	});
 });
