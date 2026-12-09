@@ -98,6 +98,7 @@ export function afterburnerLevel(thrust: number): number {
 function groupThrust(thrust: number, group: NozzleGroup): number {
 	if (group === 'boost') return afterburnerLevel(thrust);
 	if (group === 'vernier') return thrust * 0.55;
+	if (group === 'foot') return thrust;
 	return thrust;
 }
 
@@ -105,11 +106,13 @@ function groupThrust(thrust: number, group: NozzleGroup): number {
 export function plumeShape(thrust: number, group: NozzleGroup, plume: CraftPlume): PlumeShape {
 	const e = clamp(groupThrust(thrust, group), 0, 1);
 	// Main engines and verniers keep a pilot glow at idle; boosters go dark.
-	const idle = group === 'boost' ? 0 : 0.15;
+	const idle = group === 'boost' || group === 'foot' ? 0 : 0.15;
 	const lit = e > 0 || idle > 0;
-	const length = lit ? plume.length * (0.25 + 0.75 * e) : 0;
-	const brightness = lit ? idle + (1 - idle) * e : 0;
-	const glow = lit ? 0.3 + 0.7 * e : 0;
+	// The feet (#398) grow out of nothing, so a parked Guardian shows no plume at all.
+	const fade = group === 'foot' ? smoothstep(0, 0.12, e) : 1;
+	const length = lit ? plume.length * (0.25 + 0.75 * e) * fade : 0;
+	const brightness = lit ? (idle + (1 - idle) * e) * fade : 0;
+	const glow = lit ? (0.3 + 0.7 * e) * fade : 0;
 	const count = Math.min(DIAMOND_SLOTS, Math.round(plume.diamonds * smoothstep(0.2, 1, e)));
 	// Shock cells spread out as the exit pressure rises.
 	const spacing = 1.2 + 1.3 * e;

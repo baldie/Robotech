@@ -35,7 +35,7 @@ import {
 	type Situation
 } from '../ai/utility';
 import { shipLength } from '../sdf1';
-import { SDF1_HULL } from './breach';
+import { SDF1_HULL, SDF1_WAY_IN_LENGTH } from './breach';
 import type { PlayerPose } from './sequencer';
 
 /**
@@ -91,7 +91,10 @@ export const defaultIntruderAi: IntruderAi = {
 	can: { thrusters: true, flying: true, boss: false },
 	pace: { attack: 0.35, approach: 0.15, flank: 0.8, retreat: 1.4, cover: 0.6 },
 	maxOffset: 900,
-	homeRun: shipLength(700),
+	// 700 m (canon) short of the way in's mouth, plus the way in itself (#391):
+	// its offset is gone by half of it, before the route enters the bay between
+	// the carriers, where an offset could take it into the hull.
+	homeRun: shipLength(700) + SDF1_WAY_IN_LENGTH,
 	lateralSpeed: 170,
 	lateralAccel: 160,
 	gain: 1.2,

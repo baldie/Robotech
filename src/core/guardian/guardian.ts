@@ -25,7 +25,7 @@ import type { Box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import { heightAbove } from '../gear/gear';
 import type { InputIntent } from '../input/intent';
-import { approach, clamp, multiply, rotateVector, slerp, type Quat } from '../math';
+import { approach, clamp, multiply, rotateVector, slerp, smoothstep, type Quat } from '../math';
 import { tuningAt, type GuardianTuning, type ModeState } from './mode';
 
 export {
@@ -92,7 +92,9 @@ export function stepGuardian(
 	intent: InputIntent,
 	dtMs: number,
 	tuning: GuardianTuning,
-	world: GuardianWorld
+	world: GuardianWorld,
+	/** The pilot is out on foot (#222, #398): the canopy opens and the legs stand. */
+	out = false
 ): GuardianStep {
 	const dt = dtMs / 1000;
 	// The two unfoldings run in order: the legs come down (progress) before it
@@ -103,13 +105,20 @@ export function stepGuardian(
 	const standRate = dt / tuning.battloid.transformSeconds;
 	let progress = mode.progress;
 	let stand = mode.stand;
-	if (mode.form === 'battloid' && progress >= 1) stand = Math.min(1, stand + standRate);
+	// Parked (#398): stopped, or the pilot out, a settled Guardian puts its feet
+	// down; anything else that moves it (a stick, a turn, boost, a fall) lifts
+	// them again. The fold or the stand waits for the legs to come back up.
+	const park = stepPark(mode, craft.speed, intent, dt, tuning, out);
+	const unparking = mode.park > 0 && mode.form !== 'guardian';
+	if (unparking) {
+		// Legs first.
+	} else if (mode.form === 'battloid' && progress >= 1) stand = Math.min(1, stand + standRate);
 	else if (stand > 0) stand = Math.max(0, stand - standRate);
 	else progress = clamp(progress + (toGuardian ? rate : -rate), 0, 1);
-	const taking = !toGuardian;
+	const taking = !toGuardian && !unparking;
 	// Guardian's numbers, Battloid's eased in as it stands.
-	const t = tuningAt(tuning, stand);
-	const was = tuningAt(tuning, mode.stand);
+	const t = tuningAt(tuning, stand, park);
+	const was = tuningAt(tuning, mode.stand, mode.park);
 
 	// Heading: both turn inputs steer; nothing rolls.
 	const turn = clamp(intent.yaw + intent.roll, -1, 1) * ((t.turnRate * Math.PI) / 180) * dt;
@@ -215,12 +224,70 @@ export function stepGuardian(
 			vy,
 			grounded: isGrounded,
 			stride,
-			gait: approach(mode.gait, gaitTarget, dtMs, 0.2)
+			gait: approach(mode.gait, gaitTarget, dtMs, 0.2),
+			park,
+			canopy: clamp(mode.canopy + (out ? dt : -dt) / tuning.canopySeconds, 0, 1)
 		},
 		craft: { ...moved, position },
 		footfall,
 		landed
 	};
+}
+
+/**
+ * Whether Guardian wants its feet planted (#398): it is a settled Guardian on
+ * the ground, and either the pilot is out or it is stopped (under `parkSpeed`,
+ * no stick, turn or boost held).
+ */
+export function wantsPark(
+	mode: ModeState,
+	speed: number,
+	intent: InputIntent,
+	tuning: GuardianTuning,
+	out: boolean
+): boolean {
+	if (mode.form !== 'guardian' || mode.progress < 1 || mode.stand > 0 || !mode.grounded)
+		return false;
+	if (out) return true;
+	const held =
+		Math.abs(intent.pitch) > 0.05 || Math.abs(intent.yaw + intent.roll) > 0.05 || intent.boost;
+	return !held && Math.abs(speed) < tuning.parkSpeed;
+}
+
+/** The legs' progress into the standing pose after `dt` seconds: down over `parkSeconds`, up over `unparkSeconds`. */
+export function stepPark(
+	mode: ModeState,
+	speed: number,
+	intent: InputIntent,
+	dt: number,
+	tuning: GuardianTuning,
+	out: boolean
+): number {
+	const down = wantsPark(mode, speed, intent, tuning, out);
+	return clamp(mode.park + (down ? dt / tuning.parkSeconds : -dt / tuning.unparkSeconds), 0, 1);
+}
+
+/** The foot thrusters' glow while it walks, at its fastest (#398); boost takes them to 1. */
+export const FOOT_IDLE = 0.22;
+
+/**
+ * The thrust the feet's nozzles burn at (#398), 0..1, for the plumes
+ * (render/exhaust, group `foot`): a small glow that grows with the walk,
+ * the full plume on boost, and nothing parked, with the pilot out, or while
+ * the machine is still a fighter (its tail burner is that one's). Eased by the
+ * burner itself, so this is a target.
+ */
+export function footThrust(
+	mode: ModeState,
+	boost: boolean,
+	speed: number,
+	out: boolean,
+	tuning: GuardianTuning
+): number {
+	if (out || mode.form === 'fighter') return 0;
+	const down = smoothstep(0.9, 1, mode.progress);
+	const walk = clamp(Math.abs(speed) / tuning.walkSpeed, 0, 1) * FOOT_IDLE;
+	return (boost ? 1 : walk) * down * (1 - mode.park);
 }
 
 /** How far (m) the legs reach out from the pivot, seen from above. */
@@ -280,13 +347,15 @@ export interface Gait {
  * pass and the body rides highest.
  */
 export function gait(mode: ModeState, tuning: GuardianTuning): Gait {
-	if (mode.gait === 0) return { right: 0, left: 0, bob: 0 };
+	// Feet planted (#398): the walk gives way to the stance.
+	const g = mode.gait * (1 - mode.park);
+	if (g === 0) return { right: 0, left: 0, bob: 0 };
 	const t = tuningAt(tuning, mode.stand);
 	const phase = Math.PI * mode.stride;
-	const right = t.swing * mode.gait * Math.cos(phase);
+	const right = t.swing * g * Math.cos(phase);
 	return {
 		right,
 		left: -right,
-		bob: t.bob * mode.gait * (Math.abs(Math.sin(phase)) - 1)
+		bob: t.bob * g * (Math.abs(Math.sin(phase)) - 1)
 	};
 }

@@ -1,4 +1,4 @@
-// The breach in the SDF-1's chest (#195): a torn hole with the city inside,
+// The breach in the SDF-1's right elbow (#195; on the chest until #391): a torn hole with the city inside,
 // smoke and sparks at its lip. `?breach=off` brings back the dark plane it
 // replaced. The trigger and the collision notch are core's
 // (mission/breach.ts, collision/sdf1.ts) and the same for both looks.
@@ -42,7 +42,14 @@ import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { cityLayout, HOLD } from '../../core/breach/city';
 import { breachBudget, effectsAwake, type BreachLook } from '../../core/breach/look';
-import { breachFrame, flange, shards, tornOutline, type TearMesh } from '../../core/breach/tear';
+import {
+	breachFrame,
+	flange,
+	LIP_DEPTH,
+	shards,
+	tornOutline,
+	type TearMesh
+} from '../../core/breach/tear';
 import { doorPlate, doorShift } from '../../core/breach/doors';
 import { SDF1_BREACH } from '../../core/mission/breach';
 import { WORLD_GROUP } from '../groups';
@@ -63,7 +70,7 @@ export interface BreachView {
 	/** Runs or stops the smoke and sparks: off while the breach is put away in the city (#215). */
 	effects(on: boolean): void;
 	/**
-	 * Whether the hole exists (#390): until the first hit the chest is plain
+	 * Whether the hole exists (#390): until the first hit the elbow is plain
 	 * hull, so everything of it is hidden, smoke and sparks too. Open from the
 	 * start.
 	 */
@@ -368,13 +375,14 @@ function createTorn(
 		return m;
 	};
 
-	// 1 and 2: the hole, a fan from the centre over the torn outline.
+	// 1 and 2: the hole, a fan from the centre over the torn outline, at the
+	// lip: on the hull face, just proud of it (#391).
 	const hole = new Mesh('Breach', scene);
 	const fan = new VertexData();
-	const c = frame.at(0, 0, 0);
+	const c = frame.at(0, 0, LIP_DEPTH);
 	fan.positions = [c.x, c.y, c.z];
 	for (const p of outline) {
-		const w = frame.at(p.u, p.v, 0);
+		const w = frame.at(p.u, p.v, LIP_DEPTH);
 		fan.positions.push(w.x, w.y, w.z);
 	}
 	fan.indices = [];

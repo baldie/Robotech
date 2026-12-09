@@ -52,11 +52,13 @@ export interface SpawnPose {
 }
 
 /**
- * Where `?intro=0` starts. `?at=breach` is a debug pose: about 1.5 km out in
- * front of the breach (mission/breach.ts, portal at canon x -436, y -20),
- * nose on it, for looking at the hull up close without the flight there.
- * `?at=wound` is for the torn hole (#195): about 1.3 km out, square on, a
- * little above its centre so the fighter does not cover it.
+ * Where `?intro=0` starts. `?at=breach` is a debug pose: about 1.1 km out in
+ * front of the breach (mission/breach.ts, the portal on the right elbow's
+ * inner face at canon x -418, y -160, z -126, facing +Z; #391), nose on it,
+ * for looking at the hull up close without the flight there. The bay in
+ * front of it is only 255 m across at canon size, so that is as far out as a
+ * square-on view goes. `?at=wound` is for the torn hole (#195): about 1 km
+ * out, square on, a little above its centre so the fighter does not cover it.
  * `?at=flank` is another: about 1.2 km off the Prometheus's outer flank,
  * turned to face it, for the hull side-on at a middle distance (#183).
  * `?at=close` is about 150 m off the same flank, looking down its length at
@@ -66,18 +68,16 @@ export interface SpawnPose {
 export function pickSpawn(search: string): SpawnPose {
 	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
 	if (at === 'breach') {
-		// Turned -90 degrees about +Y: the nose (+Z) points down -X, at the hull.
-		const half = Math.SQRT1_2;
+		// Turned 180 degrees about +Y: the nose (+Z) points down -Z, at the elbow.
 		return {
-			position: shipPoint({ x: -436 + 300, y: 10, z: 60 }),
-			orientation: { x: 0, y: -half, z: 0, w: half }
+			position: shipPoint({ x: -418 + 6, y: -150, z: -126 + 226 }),
+			orientation: { x: 0, y: 1, z: 0, w: 0 }
 		};
 	}
 	if (at === 'wound') {
-		const half = Math.SQRT1_2;
 		return {
-			position: shipPoint({ x: -436 + 260, y: -12, z: 4 }),
-			orientation: { x: 0, y: -half, z: 0, w: half }
+			position: shipPoint({ x: -418, y: -152, z: -126 + 210 }),
+			orientation: { x: 0, y: 1, z: 0, w: 0 }
 		};
 	}
 	if (at === 'flank') {

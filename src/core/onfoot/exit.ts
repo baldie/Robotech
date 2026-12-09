@@ -38,7 +38,7 @@ export function headingOf(craft: FlightState): number {
 
 /** Where its soles are. */
 export function soleOf(craft: FlightState, mode: ModeState, tuning: GuardianTuning): number {
-	return craft.position.y - tuningAt(tuning, mode.stand).footHeight;
+	return craft.position.y - tuningAt(tuning, mode.stand, mode.park).footHeight;
 }
 
 /**
@@ -46,7 +46,7 @@ export function soleOf(craft: FlightState, mode: ModeState, tuning: GuardianTuni
  * turned to its heading. Guardian is long and low, Battloid tall and narrow.
  */
 export function machineBox(craft: FlightState, mode: ModeState, tuning: GuardianTuning): Box {
-	const t = tuningAt(tuning, mode.stand);
+	const t = tuningAt(tuning, mode.stand, mode.park);
 	const sole = craft.position.y - t.footHeight;
 	const top = craft.position.y + 2 + mode.stand;
 	const psi = headingOf(craft);
