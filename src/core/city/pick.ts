@@ -54,6 +54,16 @@ export function pickOffices(search: string): boolean {
 }
 
 /**
+ * Cast shadows and contact shading in Macross City (#334). Options >
+ * Experimental > City shadows is the way in; `?cityshadows=on` is its debug
+ * word (capture, tests).
+ */
+export function pickCityShadows(search: string): boolean {
+	const raw = new URLSearchParams(search).get('cityshadows')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * Plated hold walls (#359): the walls round Macross City in framed, bolted
  * panels. Options > Experimental > Plated hold walls is the way in;
  * `?plated=on` is its debug word (capture, tests).

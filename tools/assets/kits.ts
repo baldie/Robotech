@@ -131,7 +131,39 @@ const range = (prefix: string, ids: readonly (string | number)[], suffix: string
 
 /** Office items, one prop file each: id to its file's name under Prop/. */
 const officeProps = (props: Readonly<Record<string, string>>): KitItem[] =>
-	Object.entries(props).map(([id, name]) => ({ id, file: `Prop/${name}.glb` }));
+	Object.entries(props).map(([id, name]) => ({
+		id,
+		file: `Prop/${name}.glb`,
+		...(OFFICE_LIGHT[id] ? { maxTriangles: OFFICE_LIGHT[id] } : {})
+	}));
+
+/**
+ * The office props that cost most in a full floor (#364): chairs, and the small
+ * things on every desk, simplified to this many triangles. The floor's sections
+ * are many, and each repeats them; at a room's distance the pack's detail on a
+ * mouse or a phone is not seen.
+ */
+const OFFICE_LIGHT: Readonly<Record<string, number>> = {
+	chair: 160,
+	'chair-blue': 120,
+	'chair-red': 120,
+	'chair-plain': 100,
+	'chair-stack': 120,
+	plant: 300,
+	copier: 300,
+	coffee: 250,
+	counter: 250,
+	microwave: 120,
+	mouse: 40,
+	cup: 40,
+	mug: 40,
+	takeaway: 50,
+	phone: 60,
+	laptop: 70,
+	files: 120,
+	'desk-stand': 70,
+	speaker: 50
+};
 
 /** The storey's floor to ceiling in the city (core/city/interior: 4 m less the slab). */
 export const OFFICE_WALL_HEIGHT = 3.7;

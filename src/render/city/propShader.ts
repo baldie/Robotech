@@ -14,7 +14,10 @@
 // screen door, the stand-in on the complementary threshold, so near + far cover
 // every pixel through the band (#353). Shrinking looked like props breathing.
 
-export const PROP_VERTEX = /* glsl */ `
+import { shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
+
+/** `mode` (#334, the Options toggle) adds the foot's contact shading, and 'full' the cast shadows; 'off' is the shader as it was. */
+export const propVertex = (mode: ShadeMode): string => /* glsl */ `
 precision highp float;
 attribute vec3 position;
 attribute vec3 normal;
@@ -35,7 +38,7 @@ varying vec3 vNormal;
 varying vec2 vUV;
 varying vec4 vColor;
 varying vec3 vBary;
-varying vec2 vFade;
+varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
 #ifdef CAR_TINT
 varying vec4 vPaint;
 #endif
@@ -50,14 +53,25 @@ void main() {
 	vNormal = normalize(mat3(finalWorld) * normal);
 	vUV = uv;
 	vColor = color;
-	vBary = bary;
+	vBary = bary;${mode !== 'off' ? '\n\tvBase = (p.y - origin.y) / length(finalWorld[1].xyz);' : ''}
 #ifdef CAR_TINT
 	vPaint = vec4(tint, body);
 #endif
 	gl_Position = viewProjection * p;
 }`;
 
-export const PROP_FRAGMENT = /* glsl */ `
+export const PROP_VERTEX = propVertex('off');
+
+/**
+ * The brightest a lit (banded) surface may come out, per channel (#348). The
+ * bloom takes any pixel past its threshold (bloom/looks.ts, 0.92 displayed) as
+ * a light, so a pure-white texel (the office wall panels' skirting, 255) on a
+ * face turned to the key reached 1.0 and glowed. Parts that are lights (vertex
+ * alpha 0) skip the bands, so they are not capped and still bloom.
+ */
+export const PROP_LIT_CAP = 0.88;
+
+export const propFragment = (mode: ShadeMode): string => /* glsl */ `
 #extension GL_OES_standard_derivatives : enable
 precision highp float;
 varying vec3 vPos;
@@ -65,7 +79,7 @@ varying vec3 vNormal;
 varying vec2 vUV;
 varying vec4 vColor;
 varying vec3 vBary;
-varying vec2 vFade;
+varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
 #ifdef CAR_TINT
 varying vec4 vPaint;
 #endif
@@ -75,7 +89,7 @@ uniform vec3 key;
 uniform vec3 haze;
 uniform vec3 hazeRange;
 uniform vec3 ink;
-uniform vec3 bands;
+uniform vec3 bands;${mode === 'full' ? SHADOW_DECL : ''}
 // 4x4 Bayer index 0-15, without array indexing (GLSL ES 1.00).
 float bayer(vec2 c) {
 	vec2 lo = mod(c, 2.0);
@@ -101,9 +115,18 @@ void main() {
 #endif
 	vec3 color = albedo;
 	if (vColor.a > 0.5) {
+		albedo = min(albedo, vec3(${PROP_LIT_CAP.toFixed(2)}));
+		color = albedo;
 		float d = dot(n, key) * 0.5 + 0.5;
 		float k = floor(d * bands.x + 0.15) / bands.x;
-		color *= mix(bands.y, bands.z, clamp(k, 0.0, 1.0));
+${
+	mode !== 'off'
+		? `		float lit = mix(bands.y, bands.z, clamp(k, 0.0, 1.0));${mode === 'full' ? shade('false') : ''}
+		color *= lit;
+		// Contact: a dark band at the prop's foot.
+		color *= 1.0 - 0.32 * (1.0 - smoothstep(0.0, 0.5, vBase));`
+		: '		color *= mix(bands.y, bands.z, clamp(k, 0.0, 1.0));'
+}
 	}
 	vec3 e = vBary / max(fwidth(vBary), vec3(1e-5));
 	float edge = 1.0 - smoothstep(ink.y * 0.5, ink.y, min(min(e.x, e.y), e.z));
@@ -113,3 +136,5 @@ void main() {
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
 	gl_FragColor = vec4(mix(color, haze, h), 1.0);
 }`;
+
+export const PROP_FRAGMENT = propFragment('off');

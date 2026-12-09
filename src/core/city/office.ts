@@ -63,7 +63,90 @@ const SPINE_TO = 2.4;
  * shows through the stair hole), and the frame's 150k on screen must hold the
  * building's skeleton and the street through the windows too.
  */
-export const FLOOR_TRIANGLES = 70_000;
+export const FLOOR_TRIANGLES = 63_000;
+
+/**
+ * Detail near the eye (#364). Indoors the whole floor is in reach, but the
+ * small things on a desk and the chairs and screens round it are drawn only
+ * within a few tens of metres of the eye, dissolving over the last 15% (the
+ * props' own fade). A far room is bare desks, tables and cabinets; walk toward
+ * it and its detail comes in. A floor's budget counts each at the share of the
+ * floor its reach covers, which is what a frame can draw of it at most.
+ */
+export const OFFICE_REACH_SMALL = 12;
+/** Metres past its reach an item is still uploaded (the view regathers as the eye moves): counted in the budget too. */
+export const OFFICE_SLACK = 3;
+export const OFFICE_REACH_MID = 19;
+/** Everything else in the office is drawn across the whole floor. */
+export const OFFICE_REACH_ALL = 400;
+const SMALL_ITEMS = new Set(
+	[
+		'mouse',
+		'cup',
+		'mug',
+		'takeaway',
+		'phone',
+		'laptop',
+		'files',
+		'file',
+		'desk-stand',
+		'speaker',
+		'keyboard',
+		'paper',
+		'pad',
+		'calculator',
+		'books',
+		'books-stack',
+		'notebook',
+		'crumple'
+	].map(O)
+);
+const MID_ITEMS = new Set(
+	[
+		'chair',
+		'chair-blue',
+		'chair-red',
+		'chair-plain',
+		'chair-stack',
+		'monitor',
+		'plant',
+		'flower',
+		'pedestal',
+		'pedestal-drawer',
+		'copier',
+		'coffee',
+		'microwave',
+		'counter',
+		'cooler',
+		'bin'
+	].map(O)
+);
+
+/** How far from the eye an item is drawn indoors. */
+export function officeReach(item: ItemRef): number {
+	return SMALL_ITEMS.has(item as Office)
+		? OFFICE_REACH_SMALL
+		: MID_ITEMS.has(item as Office)
+			? OFFICE_REACH_MID
+			: OFFICE_REACH_ALL;
+}
+
+/** A floor's area in square metres, from its outline. */
+export function floorArea(outline: readonly XZ[]): number {
+	let a = 0;
+	for (let i = 0; i < outline.length; i++) {
+		const p = outline[i]!,
+			q = outline[(i + 1) % outline.length]!;
+		a += p[0] * q[1] - q[0] * p[1];
+	}
+	return Math.abs(a) / 2;
+}
+
+/** An item's triangles in a frame at most, on a floor of `area` m2: its own, over the share of the floor its reach covers. */
+export function drawnTriangles(item: ItemRef, area: number): number {
+	const r = officeReach(item) + OFFICE_SLACK;
+	return itemTriangles(item) * Math.min(1, (Math.PI * r * r) / area);
+}
 /** The share of it the walls' furniture and cladding may take: the sections get the rest. */
 const WALL_TRIANGLES = 20_000;
 /** Gap between a back and its wall. */
@@ -707,9 +790,11 @@ export function planOfficeFloor(
 	};
 	let triangles = 0;
 	let boxSpots = 0;
+	const area = floorArea(floor.outline);
+	const cost = (item: ItemRef) => drawnTriangles(item, area);
 	const placeWorld = (item: ItemRef, c: XZ, yaw: number, dy = 0, scale = 1) => {
 		out.push({ item, x: c[0], y: y + dy, z: c[1], yaw, scale, prop: -1 });
-		triangles += itemTriangles(item);
+		triangles += cost(item);
 	};
 	/** Stamp a group with its origin at `o`, turned by `yaw`. */
 	const stampAt = (built: Built, o: XZ, yaw: number) => {
@@ -720,13 +805,13 @@ export function planOfficeFloor(
 			placeWorld(p.item, wc, yaw + (p.yaw ?? 0), p.y ?? 0, p.scale ?? 1);
 		}
 	};
-	const costOf = (built: Built) => built.parts.reduce((n, p) => n + itemTriangles(p.item), 0);
+	const costOf = (built: Built) => built.parts.reduce((n, p) => n + cost(p.item), 0);
 
 	// Cladding first: what stands against a clad wall stands off its panels.
 	const clad = cladding(rnd, site);
 	for (const p of clad.placements) {
 		out.push({ ...p, y });
-		triangles += itemTriangles(p.item);
+		triangles += cost(p.item);
 	}
 
 	// Against the walls.
@@ -777,7 +862,7 @@ export function planOfficeFloor(
 				if (choice === 'carton' && boxSpots >= MAX_BOX_SPOTS) continue;
 				const item = wallItem(rnd, choice as WallPiece);
 				if (!item) continue;
-				if (triangles + itemTriangles(item) > WALL_TRIANGLES) continue;
+				if (triangles + cost(item) > WALL_TRIANGLES) continue;
 				const hung = choice === 'art';
 				// Under a window only what is lower than its sill.
 				const [iw, ih, id] = itemSize(item);
@@ -877,9 +962,8 @@ export function planOfficeFloor(
 				const loose = group === 'litter' || group === 'cartons';
 				const facing = room.startsWith('front') ? yaw0 + Math.PI : yaw0;
 				const yaw = loose ? facing + jitter(rnd, 3) : facing + turnOf(room);
-				const cost = costOf(built);
 				// The floor's triangles held under its budget: past it, the rest stays bare.
-				if (triangles + cost > FLOOR_TRIANGLES) break;
+				if (triangles + costOf(built) > FLOOR_TRIANGLES) break;
 				let done = false;
 				for (const [sa, sb] of SHIFTS) {
 					const c: XZ = [

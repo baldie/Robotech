@@ -1,0 +1,27 @@
+// The player's craft, as the city's shadow pass finds it (#334). scene.ts says
+// which meshes are the craft each time it fits one (the first, then Guardian's
+// variant on the way in); the city's shadow rig (city/shadowRig.ts, another
+// chunk) reads them back. A plain registry, so the two never import each other.
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { Scene } from '@babylonjs/core/scene';
+
+interface Entry {
+	meshes: readonly AbstractMesh[];
+	/** Counts up each time the craft is replaced, so a reader knows to look again. */
+	version: number;
+}
+
+const craft = new WeakMap<Scene, Entry>();
+
+/** The meshes that are the player's craft now, replacing whatever was. */
+export function setCraftMeshes(scene: Scene, meshes: readonly AbstractMesh[]): void {
+	const entry = craft.get(scene);
+	if (entry) {
+		entry.meshes = meshes;
+		entry.version++;
+	} else craft.set(scene, { meshes, version: 1 });
+}
+
+export function craftMeshes(scene: Scene): Readonly<Entry> | undefined {
+	return craft.get(scene);
+}

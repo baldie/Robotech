@@ -56,6 +56,7 @@ export function createCityProps(
 				name: 'City props',
 				look,
 				parent: root,
+				shaded: true,
 				reach: (item) => reachOf(item, lowPower),
 				standIns: (item) => standInsOf(item, lowPower),
 				carPaint

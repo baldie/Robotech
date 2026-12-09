@@ -31,7 +31,9 @@ import { GATHER_SLACK, type StandIn } from '../../core/city/budget';
 import { WORLD_GROUP } from '../groups';
 import { inkGeometry } from './ink';
 import type { CityLook } from './looks';
-import { PROP_FRAGMENT, PROP_VERTEX } from './propShader';
+import { propFragment, propVertex } from './propShader';
+import { rigOf } from './shadowRig';
+import { SHADOW_UNIFORMS } from './shadowShader';
 
 /** One item, ready to instance: a mesh per texture, disabled, never drawn itself. */
 export interface ItemSource {
@@ -158,12 +160,15 @@ export function propMaterial(
 	look: CityLook,
 	reach: number,
 	near = 0,
-	carPaint = false
+	carPaint = false,
+	shaded = false
 ): ShaderMaterial {
+	const rig = shaded ? rigOf(scene) : null;
+	const mode = rig?.mode ?? 'off';
 	const m = new ShaderMaterial(
 		name,
 		scene,
-		{ vertexSource: PROP_VERTEX, fragmentSource: PROP_FRAGMENT },
+		{ vertexSource: propVertex(mode), fragmentSource: propFragment(mode) },
 		{
 			attributes: carPaint
 				? ['position', 'normal', 'uv', 'color', 'bary', 'body', 'tint']
@@ -179,11 +184,13 @@ export function propMaterial(
 				'haze',
 				'hazeRange',
 				'ink',
-				'bands'
+				'bands',
+				...(mode === 'off' ? [] : SHADOW_UNIFORMS)
 			],
-			samplers: ['map']
+			samplers: mode === 'full' ? ['map', 'shadowMap0', 'shadowMap1'] : ['map']
 		}
 	);
+	rig?.receive(m, 'prop');
 	m.setTexture('map', map);
 	m.setFloat('reach', reach);
 	m.setFloat('near', near);
@@ -221,6 +228,14 @@ export function instanceMatrix(
 	out.set([c, 0, -s, 0, 0, scale, 0, 0, s, 0, c, 0, x, y, z, 1], at * 16);
 }
 
+/** The shadow's own instances of an item (#334): its coarsest stand-in, within a shorter reach. */
+interface Caster {
+	readonly reach: number;
+	readonly meshes: Mesh[];
+	readonly fixed: Placement[];
+	readonly buffer: Float32Array;
+}
+
 interface Group {
 	readonly item: ItemRef;
 	readonly reach: number;
@@ -238,6 +253,8 @@ export interface InstanceSetOptions {
 	readonly name: string;
 	readonly look: CityLook;
 	readonly parent: Mesh | null;
+	/** The street's props take City shadows when it is on (#334); an interior's furniture does not. */
+	readonly shaded?: boolean;
 	/** Metres within which an item is drawn. */
 	readonly reach: (item: ItemRef) => number;
 	/**
@@ -245,6 +262,8 @@ export interface InstanceSetOptions {
 	 * (core/city/budget.ts standInsOf); none by default.
 	 */
 	readonly standIns?: (item: ItemRef) => readonly StandIn[];
+	/** Metres past its reach an item is still uploaded, so the eye can move between uploads (default GATHER_SLACK). */
+	readonly slack?: number;
 	/** Car colours (#358, Options > Experimental): a body tint per car. Off: today's paint. */
 	readonly carPaint?: boolean;
 }
@@ -257,6 +276,8 @@ export interface InstanceSetOptions {
 export class InstanceSet {
 	private readonly groups: Group[] = [];
 	private readonly materials: ShaderMaterial[] = [];
+	private readonly slack: number;
+	private readonly casters: Caster[] = [];
 
 	constructor(
 		scene: Scene,
@@ -264,6 +285,7 @@ export class InstanceSet {
 		placements: readonly Placement[],
 		options: InstanceSetOptions
 	) {
+		this.slack = options.slack ?? GATHER_SLACK;
 		const byItem = new Map<ItemRef, Placement[]>();
 		for (const p of placements) {
 			const list = byItem.get(p.item);
@@ -293,7 +315,8 @@ export class InstanceSet {
 					options.look,
 					reach,
 					near,
-					paint
+					paint,
+					options.shaded
 				);
 				this.materials.push(material);
 				m.material = material;
@@ -308,6 +331,36 @@ export class InstanceSet {
 				return m;
 			});
 			this.groups.push({ item, reach, near, meshes, fixed, buffer, tints, count: 0 });
+		}
+		const rig = options.shaded ? rigOf(scene) : null;
+		if (!rig) return;
+		for (const [item, fixed] of byItem) {
+			const reach = rig.castReach(item.split('/')[0]!);
+			if (reach <= 0) continue;
+			// A shadow is a silhouette: the coarsest model the kit has will do.
+			const drawn =
+				(options.standIns?.(item) ?? [])
+					.map((s) => s.item)
+					.reverse()
+					.find((i) => sources.has(i)) ?? item;
+			const source = sources.get(drawn);
+			if (!source) continue;
+			const buffer = new Float32Array(Math.max(1, fixed.length) * 16);
+			const meshes = source.parts.map(({ mesh }, k) => {
+				const m = mesh.clone(`${options.name} ${drawn} shadow ${k}`, options.parent ?? null);
+				// Its own vertex buffers: drawn by two shaders, the view's and the shadow's, a shared one mixed their instances.
+				m.makeGeometryUnique();
+				m.renderingGroupId = WORLD_GROUP;
+				m.isPickable = false;
+				m.alwaysSelectAsActiveMesh = true;
+				m.doNotSyncBoundingInfo = true;
+				m.thinInstanceSetBuffer('matrix', buffer, 16, false);
+				m.thinInstanceCount = 0;
+				m.setEnabled(false);
+				return m;
+			});
+			rig.cast(meshes);
+			this.casters.push({ reach, meshes, fixed, buffer });
 		}
 	}
 
@@ -340,9 +393,9 @@ export class InstanceSet {
 	updateFixed(eye: Vector3): void {
 		for (const g of this.groups) {
 			let n = 0;
-			const r2 = (g.reach + GATHER_SLACK) ** 2;
+			const r2 = (g.reach + this.slack) ** 2;
 			// A stand-in fades in from 0.85 of the near reach; inside that, skip it.
-			const n2 = Math.max(0, g.near * 0.85 - GATHER_SLACK) ** 2;
+			const n2 = Math.max(0, g.near * 0.85 - this.slack) ** 2;
 			for (const p of g.fixed) {
 				const dx = p.x - eye.x,
 					dy = p.y - eye.y,
@@ -357,6 +410,27 @@ export class InstanceSet {
 				m.thinInstanceCount = n;
 				m.thinInstanceBufferUpdated('matrix');
 				if (g.tints) m.thinInstanceBufferUpdated('tint');
+				m.setEnabled(n > 0);
+			}
+		}
+		this.updateCasters(eye);
+	}
+
+	/** Uploads the shadow casters within reach of `eye`. */
+	private updateCasters(eye: Vector3): void {
+		for (const c of this.casters) {
+			let n = 0;
+			const r2 = (c.reach + GATHER_SLACK) ** 2;
+			for (const p of c.fixed) {
+				const dx = p.x - eye.x,
+					dy = p.y - eye.y,
+					dz = p.z - eye.z;
+				if (dx * dx + dy * dy + dz * dz > r2) continue;
+				instanceMatrix(c.buffer, n++, p.x, p.y, p.z, p.yaw, p.scale);
+			}
+			for (const m of c.meshes) {
+				m.thinInstanceCount = n;
+				m.thinInstanceBufferUpdated('matrix');
 				m.setEnabled(n > 0);
 			}
 		}
@@ -382,6 +456,7 @@ export class InstanceSet {
 
 	dispose(): void {
 		for (const g of this.groups) for (const m of g.meshes) m.dispose(false, false);
+		for (const c of this.casters) for (const m of c.meshes) m.dispose(false, false);
 		for (const m of this.materials) m.dispose();
 	}
 }

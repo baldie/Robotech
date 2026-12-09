@@ -115,6 +115,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Parked cars in a mix of white, silver, black, red, blue and more, not each pack’s one paint',
 		issue: 358
 	}),
+	// `?cityshadows=on` (core/city/pick pickCityShadows, render/city/shadowRig).
+	toggle({
+		param: 'cityshadows',
+		on: 'on',
+		label: 'City shadows',
+		about:
+			'Macross City’s towers, trees and your Veritech cast flat cel shadows, and everything sits on the ground',
+		issue: 334
+	}),
 	// `?protoculture=on` (core/city/pick pickProtoculture, core/city/protoculture, render/city/pickupView).
 	toggle({
 		param: 'protoculture',
