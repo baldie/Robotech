@@ -4,7 +4,7 @@ import { controlsHint, footHint } from './controls';
 describe('controlsHint', () => {
 	it('keeps the desktop (#123) and pad lines', () => {
 		expect(controlsHint('mouse', 'drag')).toBe(
-			'Mouse turn · W/S pitch · A/D roll · Wheel throttle · Shift boost'
+			'←/→ turn · W/S pitch · A/D roll · Wheel throttle · Shift boost'
 		);
 		expect(controlsHint('gamepad', 'tilt')).toBe(
 			'Left stick steer · LB/RB roll · LT/RT throttle · A boost'
@@ -25,7 +25,7 @@ describe('controlsHint', () => {
 describe('controlsHint with Guardian mode (#218)', () => {
 	it('adds the transform and its hold, Battloid (#219, #315), where they work', () => {
 		expect(controlsHint('mouse', 'drag', false, true)).toBe(
-			'Mouse turn · W/S pitch · A/D roll · Wheel throttle · Shift boost · E transform · hold E Battloid'
+			'←/→ turn · W/S pitch · A/D roll · Wheel throttle · Shift boost · E transform · hold E Battloid'
 		);
 		expect(controlsHint('gamepad', 'drag', false, true)).toMatch(
 			/ · Y transform · hold Y Battloid$/

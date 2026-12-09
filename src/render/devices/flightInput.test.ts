@@ -49,19 +49,17 @@ afterEach(() => {
 	vi.unstubAllGlobals();
 });
 
-it('holds the offset mouse turn through frames until recentered or the pointer leaves', () => {
+it('never turns with the cursor: the arrows turn (David, 2026-12-09)', () => {
 	emit(canvas, 'mousemove', { clientX: 170, clientY: 55 });
-	// The mouse only turns (#123): the reticle rides the horizon line.
-	expect(input.reticle).toEqual({ x: 0.5, y: 0 });
+	expect(input.reticle).toEqual({ x: 0, y: 0 });
 	for (let i = 0; i < 4; i++) {
 		input.pollFrame();
-		expect(input.sampleStep(16)).toMatchObject({ yaw: 0.5, pitch: 0 });
+		expect(input.sampleStep(16)).toMatchObject({ yaw: 0, pitch: 0 });
 	}
-	emit(canvas, 'mousemove', { clientX: 120, clientY: 80 });
+	emit(canvas, 'mousemove', { clientX: 10, clientY: 80 });
 	expect(input.sampleStep(16).yaw).toBe(0);
-	emit(canvas, 'mousemove', { clientX: 220, clientY: 80 });
-	emit(canvas, 'mouseleave');
-	expect(input.sampleStep(16).yaw).toBe(0);
+	emit(canvas, 'keydown', { code: 'ArrowRight' });
+	expect(input.sampleStep(16).yaw).toBe(1);
 });
 
 it('W noses down, S noses up, and the arrows agree (#128)', () => {
@@ -188,7 +186,9 @@ it('allows mouse takeover despite a held pad, then suppresses held boost across 
 	input.pollFrame();
 	emit(canvas, 'mousemove', { clientX: 70, clientY: 80 });
 	input.pollFrame();
-	expect(input.sampleStep(16).yaw).toBe(-0.5);
+	// The mouse took over, and the cursor does not turn: the pad's held stick is ignored.
+	expect(input.device).toBe('mouse');
+	expect(input.sampleStep(16).yaw).toBe(0);
 	controller.buttons[0] = { pressed: true, value: 1 };
 	input.pollFrame();
 	expect(input.sampleStep(16).boost).toBe(true);
