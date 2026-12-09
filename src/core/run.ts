@@ -392,7 +392,7 @@ function nextGear(
 const onRails = (run: Run) => run.intro !== null && run.intro.phase !== 'flight';
 /** Flight and collision freeze with the run, so a craft on the hull cannot shake through the ending. */
 const flying = (mission: MissionState) => mission.phase !== 'ended';
-const breachOpen = (mission: MissionState) => mission.phase === 'entry';
+const breachOpen = (mission: MissionState) => mission.phase === 'entry' || mission.opened;
 
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const body = stepBody(run, input, rules);
@@ -446,6 +446,15 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 				: { ...run, lead, intruderHealth },
 		missiles: { launched: shot.launched, salvo: shot.salvo, bursts: shot.bursts, events }
 	};
+}
+
+/**
+ * The space intruder has taken its first damaging hit (#390): its health is
+ * below full. Only the missiles reach it (the gun pod's rounds only ever hit
+ * the city's lead), and they never take it below 1, so it cannot die.
+ */
+export function intruderWounded(run: Run): boolean {
+	return !run.lead && run.intruderHealth.left < run.intruderHealth.max;
 }
 
 /** The missiles may fire (#221): a fighter the player flies, the run going on. */
@@ -590,7 +599,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 					STEP_MS,
 					rules.mission,
 					rules.intruderAi ?? null,
-					foe(run.shield, clock, rules)
+					foe(run.shield, clock, rules),
+					intruderWounded(run)
 				),
 				// Nothing rolls under gravity, and the turn is the heading's own.
 				roll: 0,
@@ -649,7 +659,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 				STEP_MS,
 				rules.mission,
 				rules.intruderAi ?? null,
-				foe(shield, clock, rules)
+				foe(shield, clock, rules),
+				intruderWounded(run)
 			),
 			roll: flown ? intent.roll : 0,
 			yaw: flown ? intent.yaw : 0,

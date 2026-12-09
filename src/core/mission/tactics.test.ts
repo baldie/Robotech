@@ -33,6 +33,57 @@ describe('picking the intruder AI', () => {
 	});
 });
 
+describe('the wounded switch (#390)', () => {
+	it('ships on; ?wounded=off is the debug kill switch, and only that', () => {
+		expect(defaultIntruderAi.woundedBreak).toBe(true);
+		expect(pickIntruderAi('?wounded=off')!.woundedBreak).toBe(false);
+		expect(pickIntruderAi('?wounded=off')).toEqual({ ...defaultIntruderAi, woundedBreak: false });
+		expect(pickIntruderAi('?wounded=off&enemy=off')).toBeNull();
+	});
+
+	it('flees from any distance once wounded, and engages as before when not', () => {
+		const tree = intruderTree();
+		const s = {
+			distance: 300,
+			threat: 0,
+			health: 1,
+			ammo: 1,
+			allies: 0,
+			foe: 1,
+			cover: 0,
+			can: defaultIntruderAi.can
+		};
+		const far = { wait: 700, remaining: 99999, homeRun: 3500 };
+		expect(tick(tree, { situation: s, mode: null, facts: { ...far, wounded: 1 } })).toMatchObject({
+			mode: 'flee',
+			action: 'retreat'
+		});
+		expect(tick(tree, { situation: s, mode: null, facts: { ...far, wounded: 0 } })!.mode).toBe(
+			'engage'
+		);
+		// Even with the player lost (past the wait distance).
+		const lost = { ...s, distance: 5000 };
+		expect(tick(tree, { situation: lost, mode: null, facts: { ...far, wounded: 1 } })!.mode).toBe(
+			'flee'
+		);
+	});
+
+	it('ignores the hit when the switch is off', () => {
+		const off = { ...defaultIntruderAi, woundedBreak: false };
+		const input = {
+			route: open,
+			intruder: open,
+			player,
+			remaining: 99999,
+			wait: 700,
+			wounded: true
+		};
+		const a = stepTactics(createTactics(), input, STEP_MS, off);
+		const b = stepTactics(createTactics(), { ...input, wounded: false }, STEP_MS, off);
+		expect(a).toEqual(b);
+	});
+});
+
 describe('sensing the player', () => {
 	const ai = defaultIntruderAi;
 
