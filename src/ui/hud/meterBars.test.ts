@@ -113,3 +113,33 @@ describe('barState', () => {
 		expect(barState({ level: 2.2, max: 10 })).toEqual({ lit: 3, max: 10, state: 'low' });
 	});
 });
+
+describe('holdGrowth (#488)', () => {
+	it('keeps a raised bar at its ticks until the pickup word lands, then grows it', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		let t = 1000;
+		const hud = createMeterBars(doc, root as unknown as HTMLElement, () => t);
+		hud.update(bars({ missiles: { level: 3, max: 3 } }));
+		hud.holdGrowth(1200);
+		hud.update(bars({ missiles: { level: 4, max: 4 } }));
+		expect(ticksOf(root, 'missiles')).toMatchObject({ total: 3, lit: 3 });
+		t += 1199;
+		hud.update(bars({ missiles: { level: 4, max: 4 } }));
+		expect(ticksOf(root, 'missiles')).toMatchObject({ total: 3, lit: 3 });
+		t += 1;
+		hud.update(bars({ missiles: { level: 4, max: 4 } }));
+		expect(ticksOf(root, 'missiles')).toMatchObject({ total: 4, lit: 4 });
+	});
+
+	it('still lets a held bar drain', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		const hud = createMeterBars(doc, root as unknown as HTMLElement, () => 0);
+		hud.update(bars({ fuel: { level: 10, max: 10 } }));
+		hud.holdGrowth(500);
+		hud.update(bars({ fuel: { level: 2, max: 11 } }));
+		expect(ticksOf(root, 'fuel')).toMatchObject({ total: 10, lit: 2 });
+		expect(ticksOf(root, 'fuel').row.className).toBe('meter low');
+	});
+});

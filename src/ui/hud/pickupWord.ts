@@ -1,0 +1,159 @@
+/**
+ * The pickup word (#488, David): pick up protoculture and PROTOCULTURE pops up
+ * near the middle of the screen, holds a beat, then shrinks and fades as it
+ * flies into the meters, which flash as it lands. It says what you picked up
+ * and where it went. Reusable: supplies can send their own word to their bar.
+ *
+ * The Cel cockpit look (Decisions/0011): amber capitals with an ink outline,
+ * like the victory stamp, and motion on twos (stepped, never eased). About
+ * 1.2 s in all. Under reduced motion it fades in and out where it is: no
+ * flight, no flash. Never takes a touch. Standard; `?pickupword=off` turns it
+ * off. The look is in src/ui/theme.css, the place in src/style.css.
+ */
+
+/** The timings, ms. A taste guess (ui). */
+export const PICKUP_WORD = {
+	/** From nothing to full size. */
+	popMs: 120,
+	/** Held still in the middle, to be read. */
+	holdMs: 480,
+	/** The flight to the bars: about seven drawings on twos. */
+	flyMs: 600,
+	/** Drawings in the flight. */
+	flySteps: 7,
+	/** Its size on landing, of its size in the middle. */
+	landScale: 0.3,
+	/** How long the bars flash once it lands. */
+	pulseMs: 360,
+	get totalMs() {
+		return this.popMs + this.holdMs + this.flyMs;
+	}
+};
+
+/** The word is on unless `?pickupword=off` (#488). */
+export function pickPickupWord(search: string): boolean {
+	return new URLSearchParams(search).get('pickupword')?.trim().toLowerCase() !== 'off';
+}
+
+/** A box on screen, px: what getBoundingClientRect gives. */
+export interface Box {
+	readonly left: number;
+	readonly top: number;
+	readonly width: number;
+	readonly height: number;
+}
+
+/** From the word's centre to the target's, px; none when there is no target on screen. */
+export function flightOffset(word: Box, target: Box | null): { dx: number; dy: number } {
+	if (!target || target.width <= 0 || target.height <= 0) return { dx: 0, dy: 0 };
+	return {
+		dx: target.left + target.width / 2 - (word.left + word.width / 2),
+		dy: target.top + target.height / 2 - (word.top + word.height / 2)
+	};
+}
+
+/** A keyframe, with what every one of the word's has. */
+export type Frame = Keyframe & { offset: number; opacity: number; transform: string };
+
+/** The word's centring, which every frame keeps (style.css #pickup-word sits at its middle). */
+const at = (dx: number, dy: number, scale: number) =>
+	`translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(${scale})`;
+
+/**
+ * The word's keyframes for the Web Animations API: in, held, flown `offset`
+ * px and gone; or, under `reducedMotion`, faded in and out in place.
+ * `landsAtMs` is when the bars should flash, null when they should not.
+ */
+export function pickupWordFlight(
+	offset: { dx: number; dy: number },
+	reducedMotion: boolean,
+	t = PICKUP_WORD
+): { keyframes: Frame[]; duration: number; landsAtMs: number | null } {
+	const total = t.totalMs;
+	const shown = t.popMs / total;
+	const held = (t.popMs + t.holdMs) / total;
+	if (reducedMotion) {
+		const still = at(0, 0, 1);
+		return {
+			duration: total,
+			landsAtMs: null,
+			keyframes: [
+				{ offset: 0, opacity: 0, transform: still, easing: 'steps(2, end)' },
+				{ offset: shown, opacity: 1, transform: still, easing: 'steps(1, end)' },
+				{ offset: held, opacity: 1, transform: still, easing: 'steps(4, end)' },
+				{ offset: 1, opacity: 0, transform: still }
+			]
+		};
+	}
+	return {
+		duration: total,
+		landsAtMs: total,
+		keyframes: [
+			{ offset: 0, opacity: 0, transform: at(0, 0, 1.35), easing: 'steps(2, end)' },
+			{ offset: shown, opacity: 1, transform: at(0, 0, 1), easing: 'steps(1, end)' },
+			{ offset: held, opacity: 1, transform: at(0, 0, 1), easing: `steps(${t.flySteps}, end)` },
+			{ offset: 1, opacity: 0, transform: at(offset.dx, offset.dy, t.landScale) }
+		]
+	};
+}
+
+/** Whether an element is on screen to fly to. */
+function onScreen(el: HTMLElement | null): el is HTMLElement {
+	if (!el || el.hidden) return false;
+	const r = el.getBoundingClientRect();
+	return r.width > 0 && r.height > 0;
+}
+
+/**
+ * The word's element, appended to `parent` (hidden until shown), and the way
+ * to show one. `reducedMotion` is read at each show, so a change to the
+ * system setting applies to the next pickup.
+ */
+export function createPickupWord(parent: HTMLElement, reducedMotion: () => boolean) {
+	const word = document.createElement('div');
+	word.id = 'pickup-word';
+	// A screen reader hears what was picked up.
+	word.setAttribute('role', 'status');
+	word.hidden = true;
+	parent.append(word);
+	let flight: Animation | null = null;
+	let landing = 0;
+
+	function pulse(bars: HTMLElement) {
+		bars.classList.remove('pulse');
+		void bars.offsetWidth;
+		bars.classList.add('pulse');
+		window.setTimeout(() => bars.classList.remove('pulse'), PICKUP_WORD.pulseMs);
+	}
+
+	return {
+		/**
+		 * Shows `text` and flies it into `target`, which flashes as it lands.
+		 * With no target on screen, or under reduced motion, it fades where it
+		 * is. Returns the ms until it lands, or null when it will not.
+		 */
+		show(text: string, to: HTMLElement | null): number | null {
+			flight?.cancel();
+			window.clearTimeout(landing);
+			word.textContent = text;
+			word.hidden = false;
+			word.style.transform = at(0, 0, 1);
+			const target = onScreen(to) ? to : null;
+			const offset = flightOffset(
+				word.getBoundingClientRect(),
+				target?.getBoundingClientRect() ?? null
+			);
+			const plan = pickupWordFlight(offset, reducedMotion());
+			flight = word.animate(plan.keyframes, { duration: plan.duration, fill: 'forwards' });
+			const done = flight;
+			done.onfinish = () => {
+				if (flight !== done) return;
+				word.hidden = true;
+				flight = null;
+			};
+			if (!target || plan.landsAtMs === null) return null;
+			landing = window.setTimeout(() => pulse(target), plan.landsAtMs);
+			return plan.landsAtMs;
+		}
+	};
+}

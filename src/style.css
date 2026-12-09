@@ -600,3 +600,21 @@ nav,
 	text-align: center;
 	max-width: calc(100% - 2rem);
 }
+
+/* The pickup word (#488): a little above the middle, clear of the sight, over
+   the scene and under the menu. It flies to the meters by its own animation
+   (src/ui/hud/pickupWord.ts), which keeps this centring. Never takes a touch. */
+#pickup-word {
+	position: fixed;
+	left: 50%;
+	top: 40%;
+	transform: translate(-50%, -50%);
+	margin: 0;
+	max-width: calc(100% - 2rem);
+	white-space: nowrap;
+	pointer-events: none;
+	z-index: 1;
+}
+#pickup-word[hidden] {
+	display: none;
+}
