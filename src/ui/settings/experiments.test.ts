@@ -65,6 +65,7 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Inside a building',
 			'Follow the intruder in',
 			'Stray salvo',
+			'Light transforming fighter',
 			'City levels',
 			'Impact frames'
 		]);

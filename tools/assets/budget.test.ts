@@ -117,7 +117,7 @@ describe('the uncounted mandatory fetches checkBudget names', () => {
 	});
 
 	it('the manifest weighs what the docblock says', () => {
-		expect(size('public/assets/manifest.json')).toBe(11_721);
+		expect(size('public/assets/manifest.json')).toBe(15_635);
 	});
 
 	it('the arithmetic in the docblock adds up, from the real slice', () => {
@@ -192,7 +192,7 @@ describe('the hero guardian variant (#218, #252 review)', () => {
 	 * meshes by material, and most of the 39 pivots carry several of the
 	 * model's ~50 materials. So the draw count is pinned here: a change that
 	 * splits more parts shows up as a failing number, not as a slow phone.
-	 * The low-power form is a follow-up (guardian-lite).
+	 * The low-power form is guardian-lite, below.
 	 */
 	it('draws in 151 primitives against the slice 66, and stays near the slice in bytes', () => {
 		const entries = JSON.parse(
@@ -218,5 +218,46 @@ describe('the hero guardian variant (#218, #252 review)', () => {
 			entries.find((e) => e.id === 'vermillion' && e.variant === variant)!;
 		expect(find('battloid').primitives).toBe(177);
 		expect(find('battloid').bytes).toBeLessThan(find('slice').bytes * 1.2);
+	});
+
+	/**
+	 * The lite forms (#258), which a low-power device loads instead: the same
+	 * pivots and clip, with the materials that differ only in colour (and in
+	 * roughness by at most 0.15) folded into one, the colour on the vertices.
+	 * 33 of the hero's 47 materials are flat colours, so most pivots drop to a
+	 * single draw. No byte limit of their own beyond the slice's: the merge
+	 * makes them lighter than the variants they stand in for.
+	 */
+	it('guardian-lite draws in 83 and battloid-lite in 95, and neither outweighs its full form', () => {
+		const entries = JSON.parse(
+			readFileSync(join(REPO_ROOT, 'public/assets/manifest.json'), 'utf8')
+		) as ManifestEntry[];
+		const find = (variant: string) =>
+			entries.find((e) => e.id === 'vermillion' && e.variant === variant)!;
+		expect(find('guardian-lite').primitives).toBe(83);
+		expect(find('battloid-lite').primitives).toBe(95);
+		expect(find('guardian-lite').bytes).toBeLessThanOrEqual(find('guardian').bytes);
+		expect(find('battloid-lite').bytes).toBeLessThanOrEqual(find('battloid').bytes);
+	});
+
+	/** Every part the transform moves on the full form moves on the lite one, by the same clip. */
+	it.each([
+		['guardian', 'guardian-lite'],
+		['battloid', 'battloid-lite']
+	])('%s and %s animate the same pivots', (full, lite) => {
+		type Gltf = {
+			nodes: { name: string }[];
+			animations: { name: string; channels: { target: { node: number; path: string } }[] }[];
+		};
+		const targets = (variant: string) => {
+			const gltf = JSON.parse(
+				readFileSync(join(REPO_ROOT, 'public/assets/vermillion', variant, 'scene.gltf'), 'utf8')
+			) as Gltf;
+			return gltf.animations.flatMap((a) =>
+				a.channels.map((c) => `${a.name} ${gltf.nodes[c.target.node]!.name} ${c.target.path}`)
+			);
+		};
+		expect(targets(lite).sort()).toEqual(targets(full).sort());
+		expect(targets(lite).length).toBeGreaterThan(60);
 	});
 });

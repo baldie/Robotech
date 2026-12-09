@@ -55,12 +55,13 @@ function lowest(doc: Document): number {
  * figure has to be the committed asset's: a re-cut clip or a rescaled model
  * that moved the soles would otherwise sink it into the road or float it.
  */
-describe('the committed vermillion guardian', () => {
+// And its lite form (#258), which a low-power device loads instead: same pivots, same clip.
+describe.each(['guardian', 'guardian-lite'])('the committed vermillion %s', (variant) => {
 	it('stands on its soles at the core tuning footHeight, and starts as the authored fighter', async () => {
 		const io = new NodeIO()
 			.registerExtensions(ALL_EXTENSIONS)
 			.registerDependencies({ 'draco3d.decoder': await draco3d.createDecoderModule() });
-		const doc = await io.read(join(REPO_ROOT, 'public/assets/vermillion/guardian/scene.gltf'));
+		const doc = await io.read(join(REPO_ROOT, 'public/assets/vermillion', variant, 'scene.gltf'));
 		poseAt(doc, 0);
 		// The fighter is 14.23 m long and lies about 5.2 m deep, centred.
 		expect(lowest(doc)).toBeCloseTo(-2.59, 1);

@@ -104,6 +104,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Space run: a stray Zentraedi missile swarm curls past your nose early in free flight',
 		issue: 262
 	}),
+	// `?herolite=on` (render/gameAssets pickHeroLite): a low-power device has it anyway.
+	toggle({
+		param: 'herolite',
+		on: 'on',
+		label: 'Light transforming fighter',
+		about: 'Guardian and Battloid load the phone’s lighter model, fewer draws, on any device',
+		issue: 258
+	}),
 	// `?levels=on` (core/city/pick, core/city/levels).
 	toggle({
 		param: 'levels',

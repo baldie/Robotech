@@ -134,7 +134,10 @@ describe('runPipeline', () => {
 		expect(entries.find((e) => e.variant === 'guardian')?.primitives).toBe(151);
 		// Battloid keeps the whole transform's 43 (#219).
 		expect(entries.find((e) => e.variant === 'battloid')?.primitives).toBe(177);
-	}, 120_000); // vermillion now also bakes and samples the guardian variant
+		// Their lite forms fold the flat colours into one material first (#258).
+		expect(entries.find((e) => e.variant === 'guardian-lite')?.primitives).toBe(83);
+		expect(entries.find((e) => e.variant === 'battloid-lite')?.primitives).toBe(95);
+	}, 240_000); // vermillion bakes and samples four transformable variants
 
 	it('returns a findings record for every variant it processed', async () => {
 		const out = await scratch();

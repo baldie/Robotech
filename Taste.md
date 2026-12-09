@@ -43,6 +43,9 @@ still get cards.
 
 ## materials
 
+- **[#258](https://github.com/baldie/Robotech/issues/258) Lite hero's roughness merge: guess, not yet seen by David.** In `guardian-lite` and `battloid-lite` (loaded on low-power devices, or with Options → Experimental → "Light transforming fighter"), flat-colour materials whose roughness differs by at most 0.15 are merged, so 0.43 and 0.6 draw as the 0.5 most parts use. That saves 7 draws on guardian-lite (90 → 83). In side-by-side renders the mean pixel difference is under 0.1/255. No card: the change is only on the lite forms, and setting `vertexColours.roughness` to 0 in `tools/assets/config.ts` undoes it.
+  *Rule (agent inference):* on a low-power form, small material differences nobody can see at chase distance may be merged for draws; never on the full model.
+
 - **[#277](https://github.com/baldie/Robotech/issues/277) Intruder colour: B, Keep the paint, drop the Quadrono claim.** Recommendation was A (recolour to Quadrono blue). Override. No note.
   *Rule (agent inference):* a model's own paint is allowed to stand; correct the claim in the words and the code rather than recolouring the asset to fit it.
 - **[#242](https://github.com/baldie/Robotech/issues/242) Macross City's look: A, Pastel, inked.** Matched the recommendation. No note.
