@@ -27,7 +27,7 @@ import type { Protoculture } from './protoculture';
 
 /*
  * Taste call (taste:ui and taste:audio, #415 card): the scope's reach and its
- * rhythm. 60 m is the street and the buildings either side of it, deep lots
+ * rhythm. David chose the pulse look on the card (#434, A). 60 m is the street and the buildings either side of it, deep lots
  * included (a 58 m lot's far pickups were off a 40 m scope from the kerb); a
  * ping every 2 s is calm (the HUD blinks no faster than once a second, theme.css).
  */
@@ -38,7 +38,7 @@ export const RADAR = {
 	rim: 120,
 	/** Milliseconds from one ping to the next. */
 	period: 2000,
-	/** Milliseconds the pulse ring takes to reach the edge (the pulse looks). */
+	/** Milliseconds the pulse ring takes to reach the edge. */
 	travel: 1200,
 	/** More than this over or under the pilot's feet is a chevron (m): a storey is 3.2. */
 	storey: 1.5,
@@ -50,9 +50,6 @@ export const RADAR = {
 	/** Buildings guessed a frame: each is an interior build, about 3 ms. */
 	budget: 1
 } as const;
-
-/** How the scope finds its contacts: a ring going out, or a line going round. */
-export type Sweep = 'pulse' | 'sweep';
 
 export interface Contact {
 	/** A pickup's id, or `<building>.guess` while its spot is only guessed. */
@@ -108,13 +105,8 @@ function toLot(l: { x0: number; x1: number; z0: number; z1: number }, x: number,
 	return Math.hypot(Math.max(l.x0 - x, 0, x - l.x1), Math.max(l.z0 - z, 0, z - l.z1));
 }
 
-/** The point in the ping's period at which it reaches a contact, 0 to 1. */
-export function pingAt(sweep: Sweep, right: number, ahead: number): number {
-	if (sweep === 'sweep') {
-		// Clockwise from dead ahead, as seen from above.
-		const a = Math.atan2(right, ahead) / (2 * Math.PI);
-		return a < 0 ? a + 1 : a;
-	}
+/** The point in the ping's period at which the ring reaches a contact, 0 to 1: nearer first. */
+export function pingAt(right: number, ahead: number): number {
 	return (Math.min(1, Math.hypot(right, ahead)) * RADAR.travel) / RADAR.period;
 }
 
@@ -128,10 +120,8 @@ export function createRadar(
 	protoculture: Pick<Protoculture, 'known' | 'collected'>,
 	world: RadarWorld,
 	/** A building's floors that hide one, by the roll alone, and their heights. */
-	guessFloors: (id: number) => readonly { readonly floor: number; readonly y: number }[],
-	options: { readonly sweep?: Sweep } = {}
+	guessFloors: (id: number) => readonly { readonly floor: number; readonly y: number }[]
 ): Radar {
-	const sweep = options.sweep ?? 'pulse';
 	const guesses = new Map<number, Target[]>();
 	/** Milliseconds since each contact was last pinged. */
 	const since = new Map<string, number>();
@@ -242,7 +232,7 @@ export function createRadar(
 				const id = t.guess ? `${t.building}.guess` : t.id;
 				seen.add(id);
 				let ms = (since.get(id) ?? Infinity) + Math.max(0, dtMs);
-				if (!rim && passed(pingAt(sweep, right, ahead))) {
+				if (!rim && passed(pingAt(right, ahead))) {
 					ms = 0;
 					blip = true;
 				}

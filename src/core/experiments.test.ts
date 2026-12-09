@@ -91,18 +91,16 @@ describe('the experiment registry (#255)', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
 		// Only what is still undecided: the building interiors (#217, ?at=inside),
 		// kept until the pilot can walk round the city (David, 2026-12-09),
-		// the protoculture pickups (#361), and the building facades (#419), and the radar's look (#415),
+		// the protoculture pickups (#361),
 		// and the run meters with their look (#442), and the car alarms (#430).
 		expect([...params].sort()).toEqual([
 			'aiedit',
 			'at',
 			'caralarm',
 			'death',
-			'facades',
 			'meterlook',
 			'meters',
-			'protoculture',
-			'radar'
+			'protoculture'
 		]);
 		// Decided, and how the game plays now: Guardian (#251), the city reached
 		// through the arrival (#216, #215), the tactical intruder (#192); and on
@@ -110,7 +108,8 @@ describe('the experiment registry (#255)', () => {
 		// the city's levels (#297), the lite fighter on low power only (#258) and
 		// the stray salvo, removed (#262); and the car colours (#366), plated hold
 		// walls (#368), evacuation signs (#376), enemy glint (#268), slipstream (#267)
-		// speed lines (#270) and the pinpoint barrier (#265), now standard.
+		// speed lines (#270) and the pinpoint barrier (#265), now standard; and the
+		// radar's pulse look (#434) and the framed facades (#432).
 		for (const decided of [
 			'guardian',
 			'biome',
@@ -132,7 +131,9 @@ describe('the experiment registry (#255)', () => {
 			'glass',
 			'breakables',
 			'foot',
-			'office'
+			'office',
+			'radar',
+			'facades'
 		]) {
 			expect(params).not.toContain(decided);
 		}
