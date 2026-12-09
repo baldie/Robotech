@@ -18,6 +18,7 @@
 | `Artifacts/` | Reference material, including the PocketSquire retrospective. |
 | `docs/direction/` | Shared ledger for David, Muse, Tower and Lark: priorities, work in flight, Lark's ideas and research. Workers can ignore it |
 | `Reference/` | Visual reference images by category, indexed in its `README.md`. Check it before creating any visual asset. |
+| `assets/private/` | Git-ignored. Sketchfab Standard sources (#318): never commit them, only their baked kits. See `assets/private.md`. |
 
 ## Mechanics
 

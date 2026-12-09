@@ -12,6 +12,8 @@ import { cityMaterial, toMesh } from './index';
 import { buildInterior } from './interior';
 import type { CityLook } from './looks';
 import { SIMPLE_VERTEX } from './shader';
+import { furnishInterior } from '../../core/city/furnish';
+import { furnishView } from './furnishView';
 
 export interface InteriorMeshes {
 	readonly meshes: readonly Mesh[];
@@ -67,12 +69,15 @@ export function createInteriorView(
 		eye.copyFrom(camera.globalPosition);
 		material.setVector3('eye', eye);
 	});
+	// Its furniture, boxes and vending machines (#318), when the kits are in.
+	const furniture = furnishView(scene, furnishInterior(inside), look);
 	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
 	return {
 		meshes,
 		stats: { triangles, meshes: meshes.length },
 		dispose() {
 			scene.onBeforeRenderObservable.remove(follow);
+			furniture.dispose();
 			for (const m of meshes) {
 				m.material?.dispose();
 				m.dispose();
