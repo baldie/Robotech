@@ -1,23 +1,17 @@
 /**
  * Car alarms (#430): dent a parked car in Macross City and its alarm goes off,
  * carrying down the evacuated street until it runs out or you finish the car
- * off, when it chokes with a strangled bleat. Engine-free: which alarms sound,
- * for how long, how they are heard from the camera, and the sound itself,
- * synthesised. src/ui/carAlarmAudio.ts plays what this says on the engine's
+ * off, when it chokes. Engine-free: which alarms sound, for how long, how
+ * they are heard from the camera, and which of David's two recordings each
+ * car sounds. src/ui/carAlarmAudio.ts plays what this says on the engine's
  * bus, so the Sound mute and the hidden-tab suspend cover it.
  *
- * Taste call (taste:audio, David's category, card filed with #430): the
- * sounds are placeholders made here, not recordings; a wav of David's can take
- * the place of `alarmCycle` without anything else changing. Every number is a
- * guess, cheap to change.
+ * The sound is David's (his verdict D on #470): two wavs of his own. Every
+ * number here is a guess, cheap to change.
  */
 import { cross, dot, length, sub, type Vec3 } from '../math';
 import type { BreakCause } from '../city/breakables';
 import type { Ear } from './intruder';
-
-/** The three placeholder sounds on the card: a rising whoop, a hi-lo two-tone, a horn honking. */
-export const ALARM_LOOKS = ['whoop', 'twotone', 'horn'] as const;
-export type AlarmLook = (typeof ALARM_LOOKS)[number];
 
 export const CAR_ALARM = {
 	/** How long one sounds if nothing finishes it, ms. */
@@ -25,7 +19,7 @@ export const CAR_ALARM = {
 	/** Alarms sounding at once, at most: a rampage is a short chorus, not noise. */
 	voices: { desktop: 2, lowPower: 1 },
 	/**
-	 * A sounding car can be finished off only once it has whooped this long (ms):
+	 * A sounding car can be finished off only once it has sounded this long (ms):
 	 * the blow that set it off, and the next footfall of the same walk, do not count.
 	 */
 	armMs: 1500,
@@ -162,134 +156,46 @@ export function alarmVoice(at: Vec3, ear: Ear | null): { gain: number; pan: numb
 	return { gain: alarmFalloff(distance), pan: CAR_ALARM.panWidth * side };
 }
 
-/** A band-limited square-ish tone at phase `p`: odd harmonics under `top` Hz. */
-function buzz(p: number, f: number, top: number, harmonics: readonly number[]): number {
-	let v = 0;
-	for (let i = 0; i < harmonics.length; i++) {
-		const k = i + 1;
-		if (f * k > top) break;
-		v += harmonics[i]! * Math.sin(k * p);
-	}
-	return v;
-}
-/** A piezo siren's tone: odd harmonics, 1/k. */
-const SIREN = [1, 0, 1 / 3, 0, 1 / 5, 0, 1 / 7];
-/** A horn's: every harmonic, falling, a little nasal. */
-const HORN = [1, 0.7, 0.55, 0.4, 0.3, 0.22, 0.15, 0.1];
+/**
+ * David's two alarms (#430, his verdict D on #470), looped by
+ * tools/audio/sfx-loops (ALARM_LOOPS) and encoded CITY_HEADROOM_DB down, mono.
+ * `lufs`: the loop as shipped, measured with ffmpeg's ebur128 (one channel).
+ */
+export const ALARM_CLIPS = {
+	car_alarm_1: { lufs: -14.9 },
+	car_alarm_2: { lufs: -15.3 }
+} as const;
+export type AlarmClip = keyof typeof ALARM_CLIPS;
+export const ALARM_CLIP_NAMES = Object.keys(ALARM_CLIPS) as AlarmClip[];
 
-/** A short ramp at both ends of a span, so a span starts and stops without a click. */
-function edge(t: number, span: number, ramp: number): number {
-	return Math.min(1, t / ramp, (span - t) / ramp);
-}
-
-interface Shape {
-	/** Seconds the cycle lasts. */
-	readonly seconds: number;
-	/** The pitch (Hz) and level (0..1) at `t` seconds into the cycle. */
-	at(t: number): { f: number; a: number };
-	readonly harmonics: readonly number[];
-	/** A second note under the first, as a horn's pair (0 for none). */
-	readonly second: number;
+/**
+ * Which of the two a car sounds: fixed by where it stands, so one car always
+ * sounds the same and the cars down a street do not all sound alike.
+ */
+export function alarmClip(at: Vec3): AlarmClip {
+	const x = Math.floor(at.x);
+	const z = Math.floor(at.z);
+	const h = (Math.imul(x, 73856093) ^ Math.imul(z, 19349663)) >>> 0;
+	return ALARM_CLIP_NAMES[(((h >>> 7) ^ h) >>> 0) % ALARM_CLIP_NAMES.length]!;
 }
 
-const SHAPES: Record<AlarmLook, Shape> = {
-	// The 1980s whoop: a sweep up, 450 to 1,600 Hz in half a second, again and again.
-	whoop: {
-		seconds: 0.55,
-		at: (t) => ({
-			f: 450 * (1600 / 450) ** Math.min(1, t / 0.53),
-			a: edge(t, 0.55, 0.012)
-		}),
-		harmonics: SIREN,
-		second: 0
-	},
-	// Hi-lo: 1,050 Hz then 780 Hz, 0.3 s each (a whole number of cycles each, so it loops clean).
-	twotone: {
-		seconds: 0.6,
-		at: (t) => ({ f: t < 0.3 ? 1050 : 780, a: 1 }),
-		harmonics: SIREN,
-		second: 0
-	},
-	// The car's own horn honking: a two-note pair (415 and 520 Hz), 0.35 s on, 0.25 s off.
-	horn: {
-		seconds: 0.6,
-		at: (t) => ({ f: 415, a: t < 0.35 ? edge(t, 0.35, 0.01) : 0 }),
-		harmonics: HORN,
-		second: 520 / 415
-	}
-};
-
-function normalise(out: Float32Array, peak: number): Float32Array {
-	let most = 0;
-	for (const x of out) most = Math.max(most, Math.abs(x));
-	if (most > 0) for (let i = 0; i < out.length; i++) out[i] = (out[i]! / most) * peak;
-	return out;
-}
-
-/** One cycle of the alarm at `rate` Hz, mono, peaking at 0.9: looped, it is the alarm. */
-export function alarmCycle(look: AlarmLook, rate: number): Float32Array {
-	const shape = SHAPES[look];
-	const n = Math.round(shape.seconds * rate);
-	const out = new Float32Array(n);
-	const top = rate * 0.45;
-	let p = 0;
-	let q = 0;
-	for (let i = 0; i < n; i++) {
-		const { f, a } = shape.at(i / rate);
-		let v = buzz(p, f, top, shape.harmonics);
-		if (shape.second) v += buzz(q, f * shape.second, top, shape.harmonics);
-		out[i] = a * v;
-		p += (2 * Math.PI * f) / rate;
-		q += (2 * Math.PI * f * shape.second) / rate;
-	}
-	return normalise(out, 0.9);
-}
-
-/** The strangled bleat when a car is finished off: a pitch dropping away and dying, 0.3 s. */
-export function alarmChoke(rate: number): Float32Array {
-	const seconds = 0.3;
-	const n = Math.round(seconds * rate);
-	const out = new Float32Array(n);
-	const top = rate * 0.45;
-	let p = 0;
-	for (let i = 0; i < n; i++) {
-		const t = i / rate;
-		const u = t / seconds;
-		const f = 1100 * (200 / 1100) ** u;
-		// A gargle (a 28 Hz wobble) as it dies, square-law to nothing.
-		const a =
-			Math.min(1, t / 0.005) * (1 - u) ** 2 * (0.75 + 0.25 * Math.sin(2 * Math.PI * 28 * t));
-		out[i] = a * buzz(p, f, top, SIREN);
-		p += (2 * Math.PI * f) / rate;
-	}
-	return normalise(out, 0.9);
+/** The gain that lands `clip` at CAR_ALARM.lufs at the car. */
+export function alarmGain(clip: AlarmClip): number {
+	return 10 ** ((CAR_ALARM.lufs - ALARM_CLIPS[clip].lufs) / 20);
 }
 
 /**
- * The gain that lands a look's cycle at CAR_ALARM.lufs at the car. Loudness
- * is taken as mono LUFS without the K-weighting (-0.691 dB plus the mean
- * square), which these tones, mostly 0.4 to 1.6 kHz, sit near enough.
+ * The choke when a car is finished off, made from the alarm itself: its loop
+ * winds down, the pitch falling to `pitchTo` of itself and the level to
+ * nothing over `seconds`, as a siren whose power is cut.
  */
-const GAINS = new Map<AlarmLook, number>();
-export function alarmGain(look: AlarmLook): number {
-	let g = GAINS.get(look);
-	if (g === undefined) {
-		const s = alarmCycle(look, 48000);
-		let sum = 0;
-		for (const x of s) sum += x * x;
-		const lufs = -0.691 + 10 * Math.log10(sum / s.length);
-		g = 10 ** ((CAR_ALARM.lufs - lufs) / 20);
-		GAINS.set(look, g);
-	}
-	return g;
-}
+export const ALARM_CHOKE = { seconds: 0.3, pitchTo: 0.35 } as const;
 
 /**
- * Options > Experimental > Car alarms (#430): off, or one of the card's three
- * sounds. `?caralarm=whoop|twotone|horn` is its word (`on` is the whoop).
+ * Options > Experimental > Car alarms (#430): on or off. `?caralarm=on` is
+ * its word, the debug alias.
  */
-export function pickCarAlarm(search: string): AlarmLook | null {
+export function pickCarAlarm(search: string): boolean {
 	const raw = new URLSearchParams(search).get('caralarm')?.trim().toLowerCase();
-	if (raw === 'on' || raw === '1' || raw === 'true') return 'whoop';
-	return (ALARM_LOOKS as readonly string[]).includes(raw ?? '') ? (raw as AlarmLook) : null;
+	return raw === 'on' || raw === '1' || raw === 'true';
 }
