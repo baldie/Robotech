@@ -2,7 +2,7 @@
  * Guardian mode (#218): the Veritech's half-fighter, half-robot form, legs
  * down, gun pod in hand, and the city's ground movement. One press transforms
  * Fighter to Guardian and back (Canon.md: Fighter, Guardian, Battloid; never
- * the Macross word). Battloid stays cut (CutList).
+ * the Macross word). Battloid (#219) stands up out of Guardian on a hold.
  *
  * The run (core/run.ts) keeps flying the craft with the flight model while the
  * form is Fighter and the transform is at rest; from the press on, this steps
@@ -33,7 +33,6 @@ export {
 	defaultBattloidTuning,
 	defaultGuardianTuning,
 	grounded,
-	pickBattloid,
 	pickGuardian,
 	battloidForm,
 	holdForm,
@@ -101,7 +100,7 @@ export function stepGuardian(
 	// on its own clock.
 	const toGuardian = mode.form !== 'fighter';
 	const rate = dt / tuning.transformSeconds;
-	const standRate = tuning.battloid ? dt / tuning.battloid.transformSeconds : 1;
+	const standRate = dt / tuning.battloid.transformSeconds;
 	let progress = mode.progress;
 	let stand = mode.stand;
 	if (mode.form === 'battloid' && progress >= 1) stand = Math.min(1, stand + standRate);

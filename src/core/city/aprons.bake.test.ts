@@ -6,7 +6,7 @@ describe('parked cars and the way up, 100 seeds (#322)', () => {
 	it('no car stands on any ramp or stair entry', () => {
 		let entries = 0;
 		for (let seed = 1; seed <= 100; seed++) {
-			const city = macrossCity(seed, { levels: true });
+			const city = macrossCity(seed);
 			const aprons = entryAprons(city);
 			entries += aprons.length;
 			for (const c of parkedCars(city))

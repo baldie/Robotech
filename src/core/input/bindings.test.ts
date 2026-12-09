@@ -92,9 +92,9 @@ describe('the hold (#315)', () => {
 			if (action !== 'missile') expect(buttons).not.toContain(2);
 		expect(FLIGHT_KEYS.has('KeyQ')).toBe(false);
 	});
-	it('gets a row in the controls list only with Battloid on', () => {
-		expect(controlRows('drag', false, true).map((r) => r.action)).not.toContain('Battloid');
-		expect(controlRows('drag', false, true, true).find((r) => r.action === 'Battloid')).toEqual({
+	it('gets a row in the controls list wherever Guardian is', () => {
+		expect(controlRows('drag', false).map((r) => r.action)).not.toContain('Battloid');
+		expect(controlRows('drag', false, true).find((r) => r.action === 'Battloid')).toEqual({
 			action: 'Battloid',
 			keys: 'Hold E',
 			pad: 'Hold Y',

@@ -3,7 +3,7 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { defaultGrazeTuning } from '../../core/collision/graze';
 import { cityProxies } from '../../core/city/biome';
-import { cityLayout } from '../../core/city/layout';
+import { macrossCity } from '../../core/city/levels';
 import { loadCityBiome } from './biome';
 
 describe('loadCityBiome', () => {
@@ -11,7 +11,7 @@ describe('loadCityBiome', () => {
 		const scene = new Scene(new NullEngine());
 		const city = loadCityBiome(scene, '?cityseed=3', { lowPower: true, graze: defaultGrazeTuning });
 		expect(city.seed).toBe(3);
-		expect(city.proxies).toEqual(cityProxies(cityLayout(3)));
+		expect(city.proxies).toEqual(cityProxies(macrossCity(3)));
 		// No inside is built unless asked for (#217).
 		expect(city.interior).toBeNull();
 	});

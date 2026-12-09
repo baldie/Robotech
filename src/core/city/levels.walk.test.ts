@@ -29,7 +29,7 @@ import { levelsOf, macrossCity, TERRACE_RISE, type Ramp } from './levels';
  * stop them, and the fighter's sweep holds against every new surface at full
  * boost.
  */
-const city = macrossCity(7, { levels: true });
+const city = macrossCity(7);
 const lv = levelsOf(city);
 const proxies = cityProxies(city);
 const graze = createCityGraze(city, defaultGrazeTuning);
