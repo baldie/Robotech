@@ -105,7 +105,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Few and far between, protoculture crystals to pick up on the floors of Macross City’s buildings',
 		issue: 361
-<<<<<<< HEAD
 	}),
 	// `?radar=sweep|panel` (ui/hud/radar pickRadarLook): the on-foot radar's look, for the #415 card.
 	choice({
@@ -119,26 +118,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'sweep', label: 'B: Sweep' },
 			{ value: 'panel', label: 'C: Panel' }
 		]
-	}),
-	// `?glass=on` (core/city/pick pickGlass, core/city/glass, render/city/glassView, ui/glassAudio).
-	toggle({
-		param: 'glass',
-		on: 'on',
-		label: 'Breaking glass',
-		about:
-			'Macross City’s windows and shopfronts shatter when you slam, stomp, burn or shoot close by',
-		issue: 363
-	}),
-	// `?breakables=on` (core/city/pick pickBreakables, core/city/breakables, render/city/breakablesView).
-	toggle({
-		param: 'breakables',
-		on: 'on',
-		label: 'City breakables',
-		about:
-			'Macross City’s cars crumple underfoot, and its poles, signs and trees topple away from a stomp, slam, burn or shot, and stay down',
-		issue: 224
-=======
->>>>>>> origin/main
 	})
 ];
 
