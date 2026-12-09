@@ -300,13 +300,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 
 	canvas.addEventListener(
 		'mousemove',
-		(event) => {
+		() => {
 			if (!flightFocused()) return;
 			if (fingers.size > 0 || performance.now() - lastTouchMs < TOUCH_MOUSE_QUIET_MS) return;
-			const box = canvas.getBoundingClientRect();
-			if (box.width === 0 || box.height === 0) return;
-			// The mouse only turns (#123): W/S pitch, so the reticle rides the horizon.
-			reticle = { x: clampAxis(((event.clientX - box.left) * 2) / box.width - 1), y: 0 };
+			// The cursor no longer turns (David, 2026-12-09): the arrows do. A move
+			// still says the player is on mouse and keyboard, for the hints.
 			useMouse();
 		},
 		options
