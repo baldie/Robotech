@@ -120,10 +120,12 @@ export interface Motes {
 	 * menu, so the motes never read it.
 	 */
 	frame(dtMs: number, cut: boolean): void;
+	/** Slipstream (#267): the streaks are this many times their length; 1 is as shipped. */
+	stretch(by: number): void;
 }
 
 /** For `?motes=off`: the hook in main.ts stays the same. */
-export const NO_MOTES: Pick<Motes, 'frame'> = { frame() {} };
+export const NO_MOTES: Pick<Motes, 'frame' | 'stretch'> = { frame() {}, stretch() {} };
 
 export interface MotesOptions {
 	readonly lowPower: boolean;
@@ -196,6 +198,7 @@ export function createMotes(
 		velocity = new Vector3();
 	const motion = createMoteMotion();
 	let level = 0,
+		stretch = 1,
 		frameMs = 0,
 		cutNext = false;
 	scene.onBeforeRenderObservable.add(() => {
@@ -226,6 +229,8 @@ export function createMotes(
 		effect.setVector3('eye', eye);
 		effect.setVector3('velocity', velocity);
 		effect.setFloat('level', level);
+		if (stretch !== 1)
+			effect.setFloat4('shape', spec.box, streak * stretch, spec.minPixels, spec.size);
 	});
 	mesh.material = material;
 	mesh.alwaysSelectAsActiveMesh = true;
@@ -238,6 +243,9 @@ export function createMotes(
 		frame(dtMs, cut) {
 			frameMs = dtMs;
 			cutNext ||= cut;
+		},
+		stretch(by) {
+			stretch = by;
 		}
 	};
 }

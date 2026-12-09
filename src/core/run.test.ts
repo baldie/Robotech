@@ -56,6 +56,7 @@ import {
 	type RunInput,
 	type RunRules
 } from './run';
+import { SLIPSTREAM } from './mission/slipstream';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 
@@ -1167,5 +1168,78 @@ describe('the space run holding its black for the arrival (#215)', () => {
 		while (black(ms) < 1) ms += STEP_MS;
 		expect(arrivalDue(at(ms))).toBe(true);
 		expect(arrivalDue({ ...at(ms), arrives: false })).toBe(false);
+	});
+});
+
+describe('slipstream in the run (#267)', () => {
+	const tail = { x: 0, y: 0, z: -80 };
+	const chase = (phase: 'chase' | 'free-flight'): MissionState => ({
+		...entryMission(),
+		phase,
+		travelled: 0,
+		intruder: {
+			position: { x: 0, y: 0, z: 0 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			visible: true
+		}
+	});
+	const idle: RunInput = {
+		launch: () => false,
+		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false })
+	};
+	/** n steps with the craft and the intruder held where they are, so only the speed and the wake move. */
+	function hold(r: RunRules, phase: 'chase' | 'free-flight', n: number, at = tail): Run {
+		let run: Run = {
+			...createRun(r, 'title'),
+			mission: chase(phase),
+			craft: { ...createRun(r, 'title').craft, position: at, speed: 100 }
+		};
+		for (let i = 0; i < n; i++) {
+			const next = stepRun(run, idle, r).run;
+			run = { ...next, mission: chase(phase), craft: { ...next.craft, position: at } };
+		}
+		return run;
+	}
+	const on = () => rules({ intro: null, slipstream: SLIPSTREAM });
+	const cruise = defaultTuning.minSpeed + 0.5 * (defaultTuning.maxSpeed - defaultTuning.minSpeed);
+
+	it('raises the target speed up to 15% over about a second in the chase', () => {
+		const half = hold(on(), 'chase', 30);
+		expect(half.wake).toBeGreaterThan(0.4);
+		expect(half.wake).toBeLessThan(0.6);
+		const full = hold(on(), 'chase', 600);
+		expect(full.wake).toBe(1);
+		expect(full.craft.speed).toBeCloseTo(cruise * 1.15, 1);
+		expect(runThrust(full, 0.5, 1)).toBeGreaterThan(runThrust(full, 0.5));
+	});
+
+	it('does nothing outside the chase', () => {
+		const run = hold(on(), 'free-flight', 600);
+		expect(run.wake).toBe(0);
+		expect(run.craft.speed).toBeCloseTo(cruise, 1);
+	});
+
+	it('does nothing out of the cone, and fades once it leaves it', () => {
+		const out = hold(on(), 'chase', 600, { x: 60, y: 0, z: -80 });
+		expect(out.wake).toBe(0);
+		const full = hold(on(), 'chase', 600);
+		const gone = {
+			...full,
+			mission: chase('chase'),
+			craft: { ...full.craft, position: { x: 60, y: 0, z: -80 } }
+		};
+		const after = steps(gone, idle, 15, on());
+		expect(after.wake).toBeGreaterThan(0.4);
+		expect(after.wake).toBeLessThan(0.6);
+	});
+
+	it('changes nothing with the toggle off', () => {
+		const off = rules({ intro: null });
+		const run = hold(off, 'chase', 600);
+		expect(run.wake).toBeUndefined();
+		expect(run.craft.speed).toBeCloseTo(cruise, 1);
+		const explicit = hold(rules({ intro: null, slipstream: null }), 'chase', 600);
+		expect(explicit.craft).toEqual(run.craft);
+		expect(Object.keys(explicit)).toEqual(Object.keys(run));
 	});
 });
