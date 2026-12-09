@@ -692,7 +692,7 @@ describe('Guardian mode in the run (#218)', () => {
 		});
 	/**
 	 * A pilot holding the stick still at half throttle, pressing transform on
-	 * the steps listed, and stand (#219) on the `stands` steps.
+	 * the steps listed, and a hold (#315, on to Battloid) on the `stands` steps.
 	 */
 	function pilot(presses: number[] = [], stands: number[] = [], pitch = 0) {
 		let step = 0;
@@ -701,7 +701,7 @@ describe('Guardian mode in the run (#218)', () => {
 			launch: () => false,
 			intent: () => ({ pitch, yaw: 0, roll: 0, throttle: 0.5, boost: false }),
 			transform: () => presses.includes(step++),
-			stand: () => stands.includes(standStep++)
+			hold: () => stands.includes(standStep++)
 		};
 		return input;
 	}
@@ -768,14 +768,14 @@ describe('Guardian mode in the run (#218)', () => {
 		expect(out.run.craft.speed).toBeGreaterThan(10);
 	});
 
-	it('ignores the stand press without Battloid (#219)', () => {
+	it('ignores a hold without Battloid (#219)', () => {
 		const r = guardianRules();
 		const landed = fly(createRun(r, 'deck'), pilot([0]), 60 * 4, r).run;
 		const out = fly(landed, pilot([], [0]), 60 * 3, r).run;
 		expect(out.mode).toMatchObject({ form: 'guardian', stand: 0 });
 	});
 
-	it('stands Guardian up into Battloid with the stand press, and back (#219)', () => {
+	it('stands Guardian up on a hold, crouches on a tap, and a hold in Battloid flies off (#315)', () => {
 		const tuning = { ...defaultGuardianTuning, battloid: { ...defaultBattloidTuning } };
 		const r = guardianRules({ guardian: { tuning, ground: [street], step: stepGuardian } });
 		const landed = fly(createRun(r, 'deck'), pilot([0]), 60 * 4, r).run;
@@ -783,10 +783,10 @@ describe('Guardian mode in the run (#218)', () => {
 		expect(up.run.mode).toMatchObject({ form: 'battloid', stand: 1, grounded: true });
 		expect(up.run.craft.position.y).toBeCloseTo(defaultBattloidTuning.footHeight, 3);
 		expect(up.thuds.filter((v) => v > defaultGuardianTuning.thudSpeed)).toEqual([]);
-		const down = fly(up.run, pilot([], [0]), 60 * 2, r).run;
+		const down = fly(up.run, pilot([0]), 60 * 2, r).run;
 		expect(down.mode).toMatchObject({ form: 'guardian', stand: 0, grounded: true });
-		// And the transform press takes off from Battloid.
-		const off = fly(up.run, pilot([0]), 60 * 4, r).run;
+		// And a hold in Battloid goes all the way, crouching and taking off.
+		const off = fly(up.run, pilot([], [0]), 60 * 4, r).run;
 		expect(off.mode).toMatchObject({ form: 'fighter', progress: 0, stand: 0 });
 		expect(off.craft.speed).toBeGreaterThanOrEqual(r.flight.minSpeed);
 	});

@@ -51,8 +51,8 @@ import type { stepGuardian } from './guardian/guardian';
 import {
 	createMode,
 	grounded,
-	standForm,
-	toggleForm,
+	holdForm,
+	tapForm,
 	type GuardianTuning,
 	type ModeState
 } from './guardian/mode';
@@ -197,10 +197,10 @@ export interface Run {
 export interface RunInput {
 	launch(): boolean;
 	intent(): InputIntent;
-	/** The transform press (#218), consumed; absent reads as never pressed. */
+	/** The transform's tap (#218, #315), consumed; absent reads as never pressed. */
 	transform?(): boolean;
-	/** The stand press (#219, Guardian to Battloid and back), consumed; absent reads as never pressed. */
-	stand?(): boolean;
+	/** The transform's hold (#315: on to Battloid), consumed; absent reads as never held. */
+	hold?(): boolean;
 	/** The gun's trigger (#220), held or not; absent reads as never held. */
 	fire?(): boolean;
 }
@@ -389,14 +389,14 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 	let fall = run.fall;
 	let craft = run.craft;
 	let contact: Contact | null = null;
-	// The transform press is read every step too, and only counts with the switch.
+	// The transform's tap is read every step too, and only counts with the switch.
 	const press = input.transform?.() ?? false;
-	let mode = run.mode && press && live ? toggleForm(run.mode) : run.mode;
+	let mode = run.mode && press && live ? tapForm(run.mode) : run.mode;
 	const guardian = rules.guardian;
-	// The stand press (#219) only with Battloid in the tuning, and not on the
-	// same step as a transform press: that one wins.
-	const stand = input.stand?.() ?? false;
-	if (mode && stand && !press && live && guardian?.tuning.battloid) mode = standForm(mode);
+	// The hold (#315) only with Battloid in the tuning, and not on the same
+	// step as a tap: that one wins.
+	const hold = input.hold?.() ?? false;
+	if (mode && hold && !press && live && guardian?.tuning.battloid) mode = holdForm(mode);
 	if (guardian && mode && live && grounded(mode)) {
 		const step = guardian.step(mode, craft, intent, STEP_MS, guardian.tuning, {
 			graze: rules.hull.sealed,

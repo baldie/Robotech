@@ -8,9 +8,8 @@
  * - Once the stick is the player's it keeps ahead the way the space chase's
  *   intruder does: full pace close in, slower as the gap opens, holding
  *   (waiting) beyond `LEAD.wait`. It never strands the player.
- * - When the player is off the scent (facing away from it, or far behind) for
- *   `LEAD.callMs`, it calls: `calls` goes up by one, and main.ts plays a ping
- *   from its side and pulses its marker. A player who follows never hears it.
+ * - It never calls a player who falls behind or turns away (#316, David: no
+ *   call): the marker, the wake and its own sound do all the work.
  *
  * Its route (guide/route) needs the city's layout, which only the city's lazy
  * chunk carries; this module does not, so the space boot can step it.
@@ -19,9 +18,16 @@
  * Engine-free, stepped on fixed steps by core/run.ts.
  */
 import type { Arrival } from '../arrival/arrival';
-import { createHealth, DAMAGE, hitTarget, isDown, type Health, type HitEvent } from '../combat/damage';
+import {
+	createHealth,
+	DAMAGE,
+	hitTarget,
+	isDown,
+	type Health,
+	type HitEvent
+} from '../combat/damage';
 import type { FlightState } from '../flight/model';
-import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
+import { clamp, decay, length, slerp, sub, type Quat, type Vec3 } from '../math';
 import { pointAt, tangentAt, type Path } from '../mission/path';
 import { lookRotation } from '../mission/sequencer';
 
@@ -32,13 +38,7 @@ export const LEAD = {
 	near: 180,
 	wait: 650,
 	/** Metres/second at full pace: a little over the fighter's cruise ceiling (200). */
-	top: 210,
-	/** Off the scent: the intruder more than this far off the nose (cosine; 0.5 is 60 degrees)... */
-	coneCos: 0.5,
-	/** ...or the gap wider than this. */
-	lostGap: 520,
-	/** Off the scent this long, it calls. Then again after as long, while it lasts. */
-	callMs: 4000
+	top: 210
 } as const;
 
 export interface Lead {
@@ -51,14 +51,10 @@ export interface Lead {
 	readonly orientation: Quat;
 	/** Whether it moved this step: its thrusters burn full, else low. */
 	readonly moving: boolean;
-	/** Time the player has been off the scent, toward the next call. */
-	readonly quietMs: number;
-	/** How many times it has called. */
-	readonly calls: number;
 	/**
 	 * Its hidden hits-to-kill (#227): the gun pod (#220) wears it down. The
 	 * Queadluun-Rau is an ace's power armor, the leader tier. Down, it is gone:
-	 * it stops, stops calling, and main.ts no longer draws it.
+	 * it stops where it fell, and main.ts no longer draws it.
 	 */
 	readonly health: Health;
 }
@@ -80,8 +76,6 @@ export function createLead(path: Path, arrival: Arrival): Lead {
 		before: position,
 		orientation,
 		moving: true,
-		quietMs: 0,
-		calls: 0,
 		health: createHealth(LEAD_TIER)
 	};
 }
@@ -110,16 +104,6 @@ export function leadPace(gap: number): number {
 	return clamp((LEAD.wait - gap) / (LEAD.wait - LEAD.near), 0, 1);
 }
 
-/** Whether the player is on the scent: it is in front of them and not too far. */
-export function onScent(player: FlightState, intruder: Vec3): boolean {
-	const to = sub(intruder, player.position);
-	const gap = length(to);
-	if (gap > LEAD.lostGap) return false;
-	if (gap < 1e-6) return true;
-	const nose = rotateVector(player.orientation, { x: 0, y: 0, z: 1 });
-	return dot(nose, to) / gap >= LEAD.coneCos;
-}
-
 /** Slower than this (m/s) it is holding, not flying. */
 const MOVING = 3;
 
@@ -138,8 +122,8 @@ export function stepLead(
 	arrival: Arrival | null,
 	dtMs: number
 ): Lead {
-	// Shot down: it stays where it fell, and says nothing more.
-	if (isDown(lead.health)) return { ...lead, before: lead.position, moving: false, quietMs: 0 };
+	// Shot down: it stays where it fell.
+	if (isDown(lead.health)) return { ...lead, before: lead.position, moving: false };
 	const descending = arrival?.phase === 'descent';
 	const gap = length(sub(lead.position, player.position));
 	const travelled = descending
@@ -150,24 +134,7 @@ export function stepLead(
 	const position = pointAt(path, travelled);
 	const facing = lookRotation(tangentAt(path, travelled));
 	const orientation = slerp(lead.orientation, facing, 1 - decay(dtMs, TURN_TAU));
-	// Only the player's own flying counts: no call on the rails or the handover.
-	const listening = arrival?.phase === 'flight' || arrival === null;
-	let quietMs = listening && !onScent(player, position) ? lead.quietMs + dtMs : 0;
-	let calls = lead.calls;
-	if (quietMs >= LEAD.callMs) {
-		calls++;
-		quietMs = 0;
-	}
-	return {
-		...lead,
-		travelled,
-		position,
-		before: lead.position,
-		orientation,
-		moving,
-		quietMs,
-		calls
-	};
+	return { ...lead, travelled, position, before: lead.position, orientation, moving };
 }
 
 /**
@@ -176,9 +143,4 @@ export function stepLead(
  */
 export function pickScent(search: string): boolean {
 	return new URLSearchParams(search).get('scent')?.trim().toLowerCase() === 'on';
-}
-
-/** Whether it called between two consecutive steps. */
-export function leadCalled(before: Lead | null, after: Lead | null): boolean {
-	return !!before && !!after && after.calls > before.calls;
 }

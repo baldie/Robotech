@@ -77,7 +77,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		on: 'on',
 		label: 'Battloid mode',
 		about:
-			'In Guardian: Q, the pad’s X or the Battloid button stands it up into the full robot and back',
+			'Tap E (the pad’s Y, the Transform button) for Guardian; hold it to stand up into the full robot',
 		issue: 219
 	}),
 	// `?at=inside`, the interior's own capture pose, opens in the city (core/city/pick);

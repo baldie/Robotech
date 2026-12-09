@@ -40,13 +40,11 @@ const intruder = (z = 300, y = 40): Lead => {
 		before: at,
 		orientation: { x: 0, y: 0, z: 0, w: 1 },
 		moving: false,
-		quietMs: 0,
-		calls: 0,
 		health: createHealth('leader')
 	};
 };
 
-function pilot(opts: { transform?: number[]; stand?: number[]; fire: (i: number) => boolean }) {
+function pilot(opts: { transform?: number[]; hold?: number[]; fire: (i: number) => boolean }) {
 	let i = 0;
 	let t = 0;
 	let s = 0;
@@ -54,7 +52,7 @@ function pilot(opts: { transform?: number[]; stand?: number[]; fire: (i: number)
 		launch: () => false,
 		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false }),
 		transform: () => (opts.transform ?? []).includes(t++),
-		stand: () => (opts.stand ?? []).includes(s++),
+		hold: () => (opts.hold ?? []).includes(s++),
 		fire: () => opts.fire(i++)
 	};
 	return input;
@@ -111,7 +109,7 @@ describe('the gun pod in the run (#220)', () => {
 		const r = rules(true);
 		const up = play(
 			createRun(r, 'deck'),
-			pilot({ transform: [0], stand: [240], fire: () => false }),
+			pilot({ transform: [0], hold: [240], fire: () => false }),
 			240 + 120,
 			r
 		);
