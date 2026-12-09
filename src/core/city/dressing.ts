@@ -16,8 +16,8 @@
 // for, or -1 for one added here.
 import { seeded } from '../breach/random';
 import { CARS, itemSize, type ItemRef } from './kits';
-import { SIDEWALK, type CityLayout, type Prop, type PropKind } from './layout';
-import { groundAt, levelsOf } from './levels';
+import { SIDEWALK, type CityLayout, type Prop, type PropKind, type Rect } from './layout';
+import { groundAt, levelsOf, OVERPASS } from './levels';
 import { inLane, trafficLanes } from './traffic';
 
 export interface Placement {
@@ -131,7 +131,6 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	const rnd = seeded(layout.seed * 13 + 318);
 	const out: Placement[] = [];
 	const clear = new Clearance();
-	const lanes = trafficLanes(layout);
 	const ramps = levelsOf(layout).ramps;
 	const tram = levelsOf(layout).tram;
 	/** Ground at y, off every ramp and stair, and off the tram's pylons. */
@@ -149,17 +148,15 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		if (r) clear.add(p.x, p.z, r * p.size);
 	});
 
+	// The abandoned cars first: the streets' keep the room they had, the decks' stand above it all.
+	for (const c of parkedCars(layout)) {
+		if (c.prop >= 0) put(c);
+		else out.push(c);
+	}
+
 	layout.props.forEach((p, i) => {
 		const at = { x: p.x, y: p.y, z: p.z, prop: i };
 		switch (p.kind) {
-			case 'car':
-			case 'sedan':
-			case 'van': {
-				// Left where it stopped, unless it stops a lane that still drives.
-				if (lanes.some((l) => inLane(l, p.x, p.z))) return;
-				put({ ...at, item: pick(rnd, CARS[p.kind]), yaw: p.yaw, scale: 1 });
-				return;
-			}
 			case 'signal': {
 				// The pack's lamps face +z; the shell's head faced across its arm (+x).
 				put({ ...at, item: 'lights/signal', yaw: p.yaw + Math.PI / 2, scale: 1 });
@@ -277,6 +274,144 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 			put({ item: 'street/cafe', x, y, z, yaw: rnd() * Math.PI, scale: 1, prop: -1 });
 			k++;
 		}
+	}
+	return out;
+}
+
+/**
+ * Every abandoned car, on the streets and up on the raised road decks (#322):
+ * the layout's, less those standing in a lane that still drives, and
+ * deckCars'. On a random stream of their own, so the city's collision boxes
+ * (biome.ts) are the very cars drawn, on any power.
+ */
+export function parkedCars(layout: CityLayout): Placement[] {
+	const rnd = seeded(layout.seed * 17 + 322);
+	const lanes = trafficLanes(layout);
+	const out: Placement[] = [];
+	layout.props.forEach((p, i) => {
+		if (p.kind !== 'car' && p.kind !== 'sedan' && p.kind !== 'van') return;
+		// Left where it stopped, unless it stops a lane that still drives.
+		if (lanes.some((l) => inLane(l, p.x, p.z))) return;
+		const item = pick(rnd, CARS[p.kind]);
+		out.push({ item, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: 1, prop: i });
+	});
+	out.push(...deckCars(layout));
+	// Never across the way up (#322): drawn above, so the stream is not shifted.
+	const aprons = entryAprons(layout);
+	return out.filter((c) => !aprons.some((a) => carOverlaps(c, a)));
+}
+
+/** How far a ramp's or a flight's foot, and its top, is kept clear of parked cars. */
+export const ENTRY_APRON = 8;
+
+/**
+ * The ground in front of every ramp foot and stair entry, top and bottom (the
+ * levels' terraces and the decks' stairs): the ramp's own rectangle, run
+ * ENTRY_APRON metres past each end along its climb.
+ */
+export function entryAprons(layout: CityLayout): Rect[] {
+	return levelsOf(layout).ramps.map((r) =>
+		r.high === 'x0' || r.high === 'x1'
+			? { x0: r.x0 - ENTRY_APRON, x1: r.x1 + ENTRY_APRON, z0: r.z0, z1: r.z1 }
+			: { x0: r.x0, x1: r.x1, z0: r.z0 - ENTRY_APRON, z1: r.z1 + ENTRY_APRON }
+	);
+}
+
+/** Whether a car's turned footprint overlaps a rectangle (separating axes). */
+export function carOverlaps(c: Placement, a: Rect): boolean {
+	const [w, , d] = itemSize(c.item);
+	const cos = Math.cos(c.yaw),
+		sin = Math.sin(c.yaw);
+	// Babylon's yaw: local x -> (cos, -sin), local z -> (sin, cos).
+	const hx = (w / 2) * Math.abs(cos) + (d / 2) * Math.abs(sin);
+	const hz = (w / 2) * Math.abs(sin) + (d / 2) * Math.abs(cos);
+	if (c.x + hx <= a.x0 || c.x - hx >= a.x1 || c.z + hz <= a.z0 || c.z - hz >= a.z1) return false;
+	// Inside the world-axis bounds: now the car's own axes against the rectangle.
+	const cx = (a.x0 + a.x1) / 2 - c.x,
+		cz = (a.z0 + a.z1) / 2 - c.z;
+	const ex = (a.x1 - a.x0) / 2,
+		ez = (a.z1 - a.z0) / 2;
+	const u = cx * cos - cz * sin,
+		v = cx * sin + cz * cos;
+	const ru = ex * Math.abs(cos) + ez * Math.abs(sin),
+		rv = ex * Math.abs(sin) + ez * Math.abs(cos);
+	return Math.abs(u) < w / 2 + ru && Math.abs(v) < d / 2 + rv;
+}
+
+/** Street cars, by layout.ts cars(): a wedge most often, then a sedan, then a van. */
+function carItem(rnd: () => number): ItemRef {
+	const shape = rnd();
+	return pick(rnd, CARS[shape < 0.6 ? 'car' : shape < 0.85 ? 'sedan' : 'van']);
+}
+
+/** Highway cars: one in about this many metres of deck (the streets: one in about 78). */
+const DECK_SPACING = 100;
+/** Two deck cars stand at least this far apart along the road: never side by side, so a Guardian gets past. */
+const DECK_GAP = 14;
+
+/**
+ * Cars left on the raised road decks (#322): along the elevated highway, a
+ * little thinner than on a street, in either lane, some skewed where they
+ * braked, a gap here and there; and one on every road bridge of the levels
+ * (#297), pulled over to a rail so the bridge still reads as a road a craft
+ * can land on and a Guardian can cross. Footbridges and the tram's beam are
+ * no road: nothing parks on them.
+ */
+export function deckCars(layout: CityLayout): Placement[] {
+	const rnd = seeded(layout.seed * 19 + 322);
+	const out: Placement[] = [];
+	const hw = layout.highway;
+	if (hw) {
+		const length = hw.spans.reduce((n, s) => n + s.length, 0);
+		const n = Math.floor((length / DECK_SPACING) * (0.8 + rnd() * 0.4));
+		const along: number[] = [];
+		for (let tries = 0; along.length < n && tries < n * 8; tries++) {
+			// Clear of the walls it runs out of and into.
+			const d = 30 + rnd() * (length - 60);
+			if (along.some((a) => Math.abs(a - d) < DECK_GAP)) continue;
+			along.push(d);
+		}
+		along.sort((a, b) => a - b);
+		const lane = hw.width / 2 - 0.5;
+		for (const d of along) {
+			let start = 0;
+			const s = hw.spans.find((s) => (start += s.length) >= d)!;
+			const t = d - (start - s.length) - s.length / 2;
+			const side = rnd() < 0.5 ? -1 : 1;
+			// Across from the crown, in its lane, clear of the barrier however it is turned.
+			const across = -side * (1.6 + rnd() * (lane - 4.2));
+			const heading = (side > 0 ? 0 : Math.PI) + (rnd() - 0.5) * 0.7;
+			const sin = Math.sin(s.yaw),
+				cos = Math.cos(s.yaw);
+			out.push({
+				item: carItem(rnd),
+				x: s.x + sin * t + cos * across,
+				y: hw.y,
+				z: s.z + cos * t - sin * across,
+				yaw: s.yaw + heading,
+				scale: 1,
+				prop: -1
+			});
+		}
+	}
+	for (const o of levelsOf(layout).overpasses) {
+		const alongX = o.axis === 'x';
+		const [a0, a1] = alongX ? [o.x0, o.x1] : [o.z0, o.z1];
+		const mid = alongX ? (o.z0 + o.z1) / 2 : (o.x0 + o.x1) / 2;
+		const d = a0 + 6 + rnd() * (a1 - a0 - 12);
+		const side = rnd() < 0.5 ? -1 : 1;
+		// Pulled over against a rail: the bridge is 16 m wide, rails 0.3 m in.
+		const across = mid + side * (OVERPASS.width / 2 - 2.9 + rnd() * 0.6);
+		const heading = (side > 0 ? 0 : Math.PI) + (rnd() - 0.5) * 0.4;
+		out.push({
+			item: carItem(rnd),
+			x: alongX ? d : across,
+			y: o.y,
+			z: alongX ? across : d,
+			yaw: (alongX ? Math.PI / 2 : 0) + heading,
+			scale: 1,
+			prop: -1
+		});
 	}
 	return out;
 }

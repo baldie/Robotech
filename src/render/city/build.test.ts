@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cityLayout } from '../../core/city/layout';
-import { macrossCity } from '../../core/city/levels';
+import { levelsOf, macrossCity } from '../../core/city/levels';
 import { buildCity, TILES_X, TILES_Z, triangleCounts } from './build';
 
 const layout = cityLayout(5);
@@ -24,8 +24,9 @@ describe('buildCity', () => {
 		let worstFull = 0,
 			worstLite = 0;
 		// Measured over seeds 0-39 with the levels on (#297), which only add: 29 is the
-		// heaviest full city (426,960), 27 the heaviest low-power one (223,738); 11 is the
-		// next heaviest of both (424,348 and 223,176). Re-measure if a round adds geometry.
+		// heaviest full city (427,254 with the decks' lane paint, #322), 27 the heaviest
+		// low-power one (224,068); 11 is the next heaviest of both (424,782 and 223,610).
+		// Re-measure if a round adds geometry.
 		for (const seed of [29, 27, 11]) {
 			const l = macrossCity(seed, { levels: true });
 			const f = buildCity(l, { lowPower: false });
@@ -53,10 +54,41 @@ describe('buildCity', () => {
 		}
 	});
 
-	it('paints lane lines on the road, a little above it', () => {
+	it('paints lane lines on the road, a little above it, and up on the highway', () => {
 		expect(full.markings.triangleCount).toBeGreaterThan(1000);
-		for (let i = 1; i < full.markings.positions.length; i += 3)
-			expect(full.markings.positions[i]).toBeCloseTo(0.01, 6);
+		const deck = layout.highway!.y + 0.01;
+		let up = 0;
+		for (let i = 1; i < full.markings.positions.length; i += 3) {
+			const y = full.markings.positions[i]!;
+			if (Math.abs(y - deck) < 1e-4) up++;
+			else expect(y).toBeCloseTo(0.01, 6);
+		}
+		// A dash every 12 m down the highway's length (#322).
+		const length = layout.highway!.spans.reduce((n, s) => n + s.length, 0);
+		expect(up / 4).toBeGreaterThan(length / 12 - 2);
+	});
+
+	it('paints the centre line over every road bridge of the levels, and faces it up (#322)', () => {
+		const l = macrossCity(5, { levels: true });
+		const g = buildCity(l, { lowPower: true }).markings;
+		const { overpasses } = levelsOf(l);
+		expect(overpasses.length).toBeGreaterThan(0);
+		for (const o of overpasses) {
+			let dashes = 0;
+			for (let v = 0; v < g.vertexCount; v++) {
+				const [x, y, z] = [g.positions[v * 3]!, g.positions[v * 3 + 1]!, g.positions[v * 3 + 2]!];
+				if (Math.abs(y - (o.y + 0.01)) < 1e-6 && x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1) {
+					dashes++;
+					expect(g.normals[v * 3 + 1]).toBeCloseTo(1, 6);
+				}
+			}
+			expect(dashes / 4).toBeGreaterThanOrEqual(2);
+		}
+		// The highway's too, turned with each span.
+		const deck = l.highway!.y + 0.01;
+		for (let v = 0; v < g.vertexCount; v++)
+			if (Math.abs(g.positions[v * 3 + 1]! - deck) < 1e-4)
+				expect(g.normals[v * 3 + 1]).toBeCloseTo(1, 6);
 	});
 
 	it('draws the tram’s train in the hold, flagged to ride the shader’s offset, and nothing else so (#297)', () => {

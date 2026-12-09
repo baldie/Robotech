@@ -18,6 +18,8 @@ import { STEP_MS } from '../loop';
 import { lookRotation } from '../mission/sequencer';
 import type { Vec3 } from '../math';
 import { cityProxies, createCityGraze } from './biome';
+import { deckCars } from './dressing';
+import { itemSize } from './kits';
 import { levelsOf, macrossCity, TERRACE_RISE, type Ramp } from './levels';
 
 /**
@@ -203,6 +205,48 @@ describe('the levels hold a walker (#297)', () => {
 			expect(p.y - foot).toBeCloseTo(TERRACE_RISE, 3);
 			expect(out.float).toBeLessThan(1e-6);
 			expect(out.sink).toBeLessThan(1e-6);
+		});
+
+		it(`${name} walks into a car left on the highway, never through it (#322)`, () => {
+			const hw = city.highway!;
+			// A car on a straight run, walked at down its own line from 24 m back.
+			const straight = (x: number, z: number, yaw: number) =>
+				hw.spans.some(
+					(s) =>
+						Math.abs(s.yaw - yaw) < 1e-9 &&
+						Math.abs((x - s.x) * Math.sin(s.yaw) + (z - s.z) * Math.cos(s.yaw)) < s.length / 2
+				);
+			const pick = deckCars(city)
+				.filter((c) => c.y === hw.y)
+				.map((c) => {
+					const s = hw.spans.reduce((a, b) =>
+						Math.hypot(b.x - c.x, b.z - c.z) < Math.hypot(a.x - c.x, a.z - c.z) ? b : a
+					);
+					const back = { x: c.x - Math.sin(s.yaw) * 24, z: c.z - Math.cos(s.yaw) * 24 };
+					return { c, s, back };
+				})
+				.find(({ s, back }) => straight(back.x, back.z, s.yaw))!;
+			expect(pick).toBeDefined();
+			const { c: car, s, back } = pick;
+			const [, h] = itemSize(car.item);
+			const craft: FlightState = {
+				position: { x: back.x, y: hw.y + foot, z: back.z },
+				orientation: level(s.yaw),
+				speed: 0
+			};
+			// The legs keep their reach off it (footWalls); a Battloid steps up onto a car lower
+			// than its step, and stands on its roof.
+			const step = mode().stand > 0 ? B.battloid.stepUp : G.stepUp;
+			let closest = Infinity,
+				onRoof = false;
+			stroll(tuning, mode(), craft, walk(1), 3, (p) => {
+				const d = Math.hypot(p.x - car.x, p.z - car.z);
+				if (p.y - foot < car.y + h - 0.05) closest = Math.min(closest, d);
+				else if (d < 1) onRoof = true;
+				return false;
+			});
+			if (h < step) expect(onRoof || closest > 2.5, `${car.item}: ${closest}`).toBe(true);
+			else expect(closest, car.item).toBeGreaterThan(2.5);
 		});
 	}
 });

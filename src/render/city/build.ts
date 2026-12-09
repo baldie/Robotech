@@ -154,6 +154,7 @@ export function buildCity(
 	for (const a of layout.awnings) awning(tile(a.x, a.z), a, lowPower);
 	for (const s of layout.signs) board(tile(s.x, s.z), s);
 	lanes(layout, markings);
+	deckLanes(layout, markings);
 	holdShell(layout, hold);
 	for (const g of [...tiles, hold, markings]) g.place = IDENTITY;
 	return { tiles, hold, markings, signs: layout.signs };
@@ -686,6 +687,71 @@ function lanes(layout: CityLayout, g: Geo) {
 					}
 				}
 			}
+		}
+	}
+}
+
+/** The streets' centre line: 0.3 m dashes, 6 m on and 6 off, the first 4 m in. */
+const DASH = { half: 0.15, on: 6, period: 12, lead: 4 } as const;
+
+/**
+ * Lane paint up on the raised road decks (#322), as the streets' own: the
+ * yellow dashed centre line of a street with no median, a hair over the deck
+ * and pulled forward in depth with the rest of the paint (index.ts), down the
+ * elevated highway (#243) and over every road bridge of the levels (#297).
+ * Footbridges and the tram's beam are no road and get none.
+ */
+function deckLanes(layout: CityLayout, g: Geo) {
+	const yellow = face(C.yellow, P.plain, { ink: false });
+	const hw = layout.highway;
+	if (hw) {
+		const y = hw.y + 0.01;
+		// One dash pattern down the whole road, cut where one span meets the next.
+		let start = 0;
+		for (const s of hw.spans) {
+			const end = start + s.length;
+			g.place = { x: s.x, y: 0, z: s.z, yaw: s.yaw, size: 1 };
+			const mid = start + s.length / 2;
+			const first = Math.floor((start - DASH.lead) / DASH.period) * DASH.period + DASH.lead;
+			for (let d = first; d < end; d += DASH.period) {
+				const a = Math.max(start, d),
+					b = Math.min(end, d + DASH.on);
+				if (b - a < 0.05) continue;
+				// Local x across the deck, z along it, as the deck's box (highway()).
+				g.quad(
+					[DASH.half, y, a - mid],
+					[DASH.half, y, b - mid],
+					[-DASH.half, y, b - mid],
+					[-DASH.half, y, a - mid],
+					yellow
+				);
+			}
+			start = end;
+		}
+		g.place = IDENTITY;
+	}
+	for (const o of levelsOf(layout).overpasses) {
+		const y = o.y + 0.01;
+		if (o.axis === 'x') {
+			const at = (o.z0 + o.z1) / 2;
+			for (let d = o.x0 + DASH.lead; d + DASH.on < o.x1; d += DASH.period)
+				g.quad(
+					[d, y, at - DASH.half],
+					[d + DASH.on, y, at - DASH.half],
+					[d + DASH.on, y, at + DASH.half],
+					[d, y, at + DASH.half],
+					yellow
+				);
+		} else {
+			const at = (o.x0 + o.x1) / 2;
+			for (let d = o.z0 + DASH.lead; d + DASH.on < o.z1; d += DASH.period)
+				g.quad(
+					[at + DASH.half, y, d],
+					[at + DASH.half, y, d + DASH.on],
+					[at - DASH.half, y, d + DASH.on],
+					[at - DASH.half, y, d],
+					yellow
+				);
 		}
 	}
 }
