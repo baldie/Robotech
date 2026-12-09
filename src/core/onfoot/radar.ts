@@ -27,14 +27,15 @@ import type { Protoculture } from './protoculture';
 
 /*
  * Taste call (taste:ui and taste:audio, #415 card): the scope's reach and its
- * rhythm. 40 m is the street and the buildings either side of it; a ping every
- * 2 s is calm (the HUD blinks no faster than once a second, theme.css).
+ * rhythm. 60 m is the street and the buildings either side of it, deep lots
+ * included (a 58 m lot's far pickups were off a 40 m scope from the kerb); a
+ * ping every 2 s is calm (the HUD blinks no faster than once a second, theme.css).
  */
 export const RADAR = {
 	/** The scope's radius on foot (m, on plan). */
-	range: 40,
+	range: 60,
 	/** Buildings out to here show as pips on the scope's edge (m, on plan). */
-	rim: 100,
+	rim: 120,
 	/** Milliseconds from one ping to the next. */
 	period: 2000,
 	/** Milliseconds the pulse ring takes to reach the edge (the pulse looks). */
