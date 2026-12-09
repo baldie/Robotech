@@ -51,25 +51,25 @@ export interface CityBiome {
 	readonly interior: InteriorHandle | null;
 	/**
 	 * On foot (#222): what the pilot walks on and into, and what draws them
-	 * (the pilot, the inside of the building at hand, the open door). Null
-	 * unless Options > Experimental > On foot is on (`?foot=on`).
+	 * (the pilot, the inside of the building at hand, the open door). Standard; null
+	 * only with the debug kill switch `?foot=off`.
 	 */
 	readonly foot: {
 		readonly world: FootWorld;
-		/** Protoculture pickups (#361): null unless Options > Experimental > Protoculture is on too. */
+		/** Protoculture pickups (#361): null unless Options > Experimental > Protoculture is on. */
 		readonly protoculture: Protoculture | null;
 		stage(tuning: PilotTuning): FootStage;
 	} | null;
 	/**
 	 * Breaking glass (#363): the windows and shopfronts that shatter, and the
-	 * glass they throw. Null unless Options > Experimental > Breaking glass is
-	 * on (`?glass=on`): off, the city is drawn exactly as without it.
+	 * glass they throw. Standard; null only with
+	 * the debug kill switch `?glass=off`, when the city is drawn exactly as without it.
 	 */
 	readonly glass: GlassKit | null;
 	/**
 	 * Breakable props (#224): cars that crumple, poles, signs and trees that
-	 * topple. Null unless Options > Experimental > City breakables is on
-	 * (`?breakables=on`): off, nothing is created and the props are drawn as ever.
+	 * topple. Standard; null only with
+	 * the debug kill switch `?breakables=off`: nothing is created and the props are drawn as ever.
 	 */
 	readonly breakables: BreakablesKit | null;
 }

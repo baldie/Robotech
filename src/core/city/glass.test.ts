@@ -217,9 +217,12 @@ describe('the cost', () => {
 });
 
 describe('the toggle', () => {
-	it('is off unless asked for', () => {
-		expect(pickGlass('')).toBe(false);
-		expect(pickGlass('?biome=city')).toBe(false);
+	it('is standard (David kept it, 2026-12-09); ?glass=off is the kill switch', () => {
+		expect(pickGlass('')).toBe(true);
+		expect(pickGlass('?biome=city')).toBe(true);
 		expect(pickGlass('?glass=on')).toBe(true);
+		expect(pickGlass('?glass=off')).toBe(false);
+		expect(pickGlass('?glass=0')).toBe(false);
+		expect(pickGlass('?glass=false')).toBe(false);
 	});
 });
