@@ -19,10 +19,16 @@
 
 export const BACKDROP_SETTLED = '__robotechBackdropSettled';
 export const BREACH_SETTLED = '__robotechBreachSettled';
+/**
+ * Macross City's prop kits (#318), fetched after the city is built
+ * (render/city/props.ts). The capture waits on it for a city shot.
+ */
+export const CITY_PROPS_SETTLED = '__robotechCityPropsSettled';
 
 export interface SettledTarget {
 	[BACKDROP_SETTLED]?: boolean;
 	[BREACH_SETTLED]?: boolean;
+	[CITY_PROPS_SETTLED]?: boolean;
 }
 
 /** True if `promise` settles (either way) within `ms`, false if not. Never rejects. */

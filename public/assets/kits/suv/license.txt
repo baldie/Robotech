@@ -1,0 +1,8 @@
+Model Information:
+* title:	low poly suv
+* source:	https://sketchfab.com/3d-models/low-poly-suv-90045d08b56a46e595070bbd18438800
+* author:	FinnMatt (https://sketchfab.com/FinnMatt)
+
+Model License:
+* license type:	SKETCHFAB Standard (https://sketchfab.com/licenses)
+* requirements:	Under basic restrictions, use worldwide, on all types of media, commercially or not, and in all types of derivative works

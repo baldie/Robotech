@@ -1,0 +1,114 @@
+// David's prop kits in Macross City (#318): the street dressing of
+// core/city/dressing and the moving traffic of core/city/traffic, instanced
+// from the kits (kitView.ts).
+//
+// Never ahead of the city: biome.ts builds the city first and calls this
+// after, and the kits are fetched then, in the background; the props appear
+// when they arrive. Until then (and if a fetch fails) the streets are the
+// shell's, less the kinds the kits stand in for. The visual capture waits for
+// them on CITY_PROPS_SETTLED (render/settle.ts), the game never does.
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { Vector3 } from '@babylonjs/core/Maths/math';
+import type { Scene } from '@babylonjs/core/scene';
+import { dressCity, type Placement } from '../../core/city/dressing';
+import { farReachOf, reachOf } from '../../core/city/budget';
+import type { CityLayout } from '../../core/city/layout';
+import { KIT_IDS, type ItemRef, type KitId } from '../../core/city/kits';
+import { carPose, trafficLanes } from '../../core/city/traffic';
+import { WORLD_GROUP } from '../groups';
+import { CITY_PROPS_SETTLED, type SettledTarget } from '../settle';
+import { InstanceSet, loadKit, type KitItems, type Mover } from './kitView';
+import type { CityLook } from './looks';
+
+export interface CityProps {
+	/** Parent of every prop: enable or disable it with the city. */
+	readonly root: Mesh;
+	readonly placements: readonly Placement[];
+	/** Settles when the props are up, or have failed to load. */
+	readonly ready: Promise<void>;
+	dispose(): void;
+}
+
+/** The eye moves this far before the fixed instances in reach are gathered again. */
+const REGATHER = 20;
+
+export function createCityProps(
+	scene: Scene,
+	layout: CityLayout,
+	{ lowPower, look }: { lowPower: boolean; look: CityLook }
+): CityProps {
+	const root = new Mesh('City props', scene);
+	root.renderingGroupId = WORLD_GROUP;
+	root.isPickable = false;
+	const placements = dressCity(layout, { lowPower });
+	const lanes = trafficLanes(layout);
+	const kitsUsed = new Set<KitId>();
+	for (const p of placements) kitsUsed.add(p.item.split('/')[0] as KitId);
+	for (const l of lanes) for (const c of l.cars) kitsUsed.add(c.item.split('/')[0] as KitId);
+	const movers = new Map<ItemRef, number>();
+	for (const l of lanes) for (const c of l.cars) movers.set(c.item, (movers.get(c.item) ?? 0) + 1);
+
+	let set: InstanceSet | null = null;
+	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
+	let disposed = false;
+	const ready = Promise.all(
+		[...kitsUsed].filter((id) => KIT_IDS.includes(id)).map((id) => loadKit(scene, id))
+	)
+		.then((kits) => {
+			if (disposed) return;
+			const sources = new Map([...kits.flatMap((k: KitItems) => [...k])]);
+			set = new InstanceSet(scene, sources, placements, {
+				name: 'City props',
+				look,
+				parent: root,
+				reach: (item) => reachOf(item, lowPower),
+				far: (item) => farReachOf(item, lowPower),
+				movers: (item) => movers.get(item) ?? 0
+			});
+			const eye = new Vector3();
+			const gathered = new Vector3(Infinity, 0, 0);
+			let seconds = 0;
+			const frame: Mover[] = [];
+			observer = scene.onBeforeRenderObservable.add(() => {
+				const camera = scene.activeCamera;
+				if (!camera || !set) return;
+				eye.copyFrom(camera.globalPosition);
+				set.setEye(eye);
+				if (Vector3.DistanceSquared(eye, gathered) > REGATHER * REGATHER) {
+					gathered.copyFrom(eye);
+					set.updateFixed(eye);
+				}
+				// Traffic on the frame clock, like the tram (#297).
+				seconds += Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
+				frame.length = 0;
+				for (const lane of lanes)
+					for (const car of lane.cars) {
+						const pose = carPose(lane, car, seconds);
+						frame.push({ item: car.item, x: pose.x, y: 0, z: pose.z, yaw: pose.yaw });
+					}
+				set.updateMovers(eye, frame);
+			});
+			const stats = () => set?.stats();
+			console.info(
+				`Macross City props: ${placements.length} placed, ${lanes.reduce((n, l) => n + l.cars.length, 0)} in traffic`,
+				stats()
+			);
+		})
+		.catch((error: unknown) => {
+			console.warn('Macross City: the prop kits did not load; the streets go without.', error);
+		})
+		.finally(() => {
+			(globalThis as SettledTarget)[CITY_PROPS_SETTLED] = true;
+		});
+	return {
+		root,
+		placements,
+		ready,
+		dispose() {
+			disposed = true;
+			if (observer) scene.onBeforeRenderObservable.remove(observer);
+			set?.dispose();
+			root.dispose();
+		}
+	};
+}

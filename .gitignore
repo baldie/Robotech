@@ -54,3 +54,8 @@ test-results/
 # Visual baselines: only the Linux set (what CI renders) is committed (#107).
 tools/visual/baselines/*
 !tools/visual/baselines/linux/
+
+# Sketchfab Standard sources (#318): their licence allows use in the game but
+# not redistribution of the raw asset, and this repo is public. Only the baked
+# output in public/assets/ is committed. See assets/private.md.
+assets/private/
