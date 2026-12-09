@@ -48,7 +48,7 @@ import { alarmDue, formChanged, gearTurned } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
 import { SDF1_BREACH } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
-import { holdLine, holdOutside, type Hold } from './core/camera/hold';
+import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker } from './ui/hud/targetMarker';
 import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
 import { guardPlaySurface } from './ui/hud/playSurface';
@@ -420,7 +420,7 @@ let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
 if (startArriving) run = createRun(rules, 'arrival', 150);
 let camera: ChaseView | null = null;
-/** Where the chase eye stops outside the breach (#200), set as the hold starts. */
+/** The camera let go of the fighter for the arrival (#200, #343), set as the hold starts. */
 let holdAt: Hold | null = null;
 let lean = 0;
 let accumulator = createAccumulator();
@@ -670,6 +670,15 @@ engine.runRenderLoop(() => {
 				chaseCamera(pose, null, dt, flightTuning.lag)
 			)) ||
 		chaseCamera(pose, camera, dt, flightTuning.lag);
+	// The autopilot flies the craft in; the camera eases to a halt in space to
+	// watch it go and the doors close (#200, #343). Before the street seat and
+	// the orbit, which build on it: held after them, it never reached the eye.
+	const ended = msSinceEnd(run);
+	if (run.doors && (run.autopilot || ended !== null)) {
+		const now = run.clock - STEP_MS + alpha * STEP_MS;
+		holdAt ??= startHold(camera, pose, SDF1_BREACH, now);
+		camera = heldView(camera, SDF1_BREACH, holdAt, now);
+	}
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, dt, 0.18);
 	const street =
@@ -687,13 +696,6 @@ engine.runRenderLoop(() => {
 	const arrivalHud = run.arrival && (run.arrival.phase === 'descent' ? 'launch' : 'flight');
 	if (arrivalHud && document.body.dataset['intro'] !== arrivalHud) {
 		document.body.dataset['intro'] = arrivalHud;
-	}
-	// The autopilot flies the craft in; the chase seat stays outside to watch
-	// it go and the doors close (#200).
-	const ended = msSinceEnd(run);
-	if (run.doors && (run.autopilot || ended !== null)) {
-		holdAt ??= holdLine(camera, SDF1_BREACH);
-		camera = holdOutside(camera, SDF1_BREACH, holdAt);
 	}
 	if (run.doors) game.mission.doors(ended === null ? 0 : doorsClosed(ended));
 	lean = stepLean(lean, run.roll, dt);
