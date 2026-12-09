@@ -37,7 +37,7 @@ export function worstFrame(
 	if (evacuation) {
 		const e = evacuate(layout, { lowPower }, placed);
 		placed = [...placed, ...e.cars];
-		signs = evacuationTriangles(e);
+		signs = evacuationTriangles(e, lowPower);
 	}
 	const points: (readonly [number, number])[] = [];
 	if (eyes === 'grid') {

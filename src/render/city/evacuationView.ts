@@ -1,12 +1,11 @@
-// The evacuation's signs on screen (#336): painted cel smoke rising from a few
-// small fires, and the things left behind, drawn in the prop shader's bands,
-// ink and haze (propShader.ts). Options > Experimental > Evacuation signs.
+// The evacuation's signs on screen (#336): smoke rising from a few small
+// fires, and the things left behind, drawn in the prop shader's bands, ink and
+// haze (propShader.ts).
 //
-// Nothing moves but the smoke's slow drift (its three groups sway on their own
-// slow beats, the sheet under the ceiling most) and the fires' flicker.
-//
-// Every puff has an ink hull: the same blob a little bigger, turned inside out
-// and drawn dark, so only its far side shows round the puff, a painted outline.
+// The smoke and the fires are soft puffs (#402, core/smoke/column on
+// render/smokeView): born at each fire, they climb the column's path, swell,
+// churn, spread under the ceiling and fade, and the flames flicker. One draw
+// call for all of it. The things left behind stand still.
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math';
@@ -15,7 +14,11 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Evacuation } from '../../core/city/evacuation';
 import { WORLD_GROUP } from '../groups';
-import { fireGeometry, propGeometry, smokeGeometry, type Soup } from './evacuationGeometry';
+import { seeded } from '../../core/breach/random';
+import { evacuationSmoke } from '../../core/smoke/column';
+import { OVERDRAW_BUDGET, stepSmoke } from '../../core/smoke/system';
+import { CITY_SMOKE_LOOK, createSmokeView } from '../smokeView';
+import { propGeometry, type Soup } from './evacuationGeometry';
 import { inkGeometry } from './ink';
 import { propMaterial } from './kitView';
 import type { CityLook } from './looks';
@@ -29,13 +32,6 @@ export interface EvacuationView {
 
 /** Past this a prop's shader would dissolve it: the evacuation is never faded out. */
 const NEVER = 1e7;
-/** Seconds each smoke group takes for one sway, and how far (m) it goes either way. */
-const DRIFT = [
-	{ period: 31, reach: 0.7 },
-	{ period: 24, reach: 2.2 },
-	{ period: 43, reach: 5 }
-] as const;
-
 function toMesh(scene: Scene, name: string, soup: Soup, crease: number): Mesh | null {
 	if (!soup.indices.length) return null;
 	const g = inkGeometry(
@@ -62,7 +58,7 @@ function toMesh(scene: Scene, name: string, soup: Soup, crease: number): Mesh | 
 export function createEvacuationView(
 	scene: Scene,
 	evac: Evacuation,
-	{ look }: { look: CityLook; lowPower: boolean }
+	{ look, lowPower, smokeTime = 0 }: { look: CityLook; lowPower: boolean; smokeTime?: number }
 ): EvacuationView {
 	const white = RawTexture.CreateRGBATexture(
 		new Uint8Array([255, 255, 255, 255]),
@@ -77,61 +73,44 @@ export function createEvacuationView(
 		materials.push(m);
 		return m;
 	};
-	// Smoke and fire take no cast shadows and no contact band: they hang in the air.
-	const air = material('Evacuation air', false);
 	const ground = material('Evacuation things', true);
-	// The ink hulls: only the puffs' far sides are drawn.
-	const inkMat = material('Evacuation ink', false);
-	inkMat.backFaceCulling = true;
 	ground.zOffset = -2;
 
 	const meshes: Mesh[] = [];
-	const add = (mesh: Mesh | null, m: ShaderMaterial) => {
-		if (!mesh) return null;
-		mesh.material = m;
-		meshes.push(mesh);
-		return mesh;
-	};
+	const props = toMesh(scene, 'Evacuation things', propGeometry(evac), 40);
+	if (props) {
+		props.material = ground;
+		props.freezeWorldMatrix();
+		meshes.push(props);
+	}
 
-	const smoke = smokeGeometry(evac.smokes);
-	// No creases inked inside a puff or its hull: the outline is the hull's.
-	const puffMeshes = smoke.puffs.map((s, i) =>
-		add(toMesh(scene, `Evacuation smoke ${i}`, s, 180), air)
-	);
-	const hullMeshes = smoke.hulls.map((s, i) =>
-		add(toMesh(scene, `Evacuation ink ${i}`, s, 180), inkMat)
-	);
-	const props = add(toMesh(scene, 'Evacuation things', propGeometry(evac), 40), ground);
-	if (props) props.freezeWorldMatrix();
-
-	const fires = evac.smokes.map((s, i) => {
-		const mesh = add(toMesh(scene, `Evacuation fire ${i}`, fireGeometry(i), 40), air);
-		mesh?.position.set(s.fire.x, s.fire.y, s.fire.z);
-		return mesh;
+	// The smoke and the fires: one pool, one draw call, the same puffs every visit.
+	const smoke = evacuationSmoke(evac.smokes, { lowPower, rnd: seeded(402) });
+	const view = createSmokeView(scene, 'Evacuation smoke', smoke.system.capacity, {
+		...CITY_SMOKE_LOOK,
+		key: look.key,
+		haze: look.haze,
+		hazeRange: look.hazeRange
 	});
+	meshes.push(view.mesh);
+	const budget = lowPower ? OVERDRAW_BUDGET.lowPower : OVERDRAW_BUDGET.desktop;
 
-	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
+	// Two triangles a puff, every puff drawn.
+	const triangles = (props ? props.getTotalIndices() / 3 : 0) + 2 * smoke.system.capacity;
 	const eye = new Vector3();
-	let seconds = 0;
+	// The smoke's clock; a capture may start it on (`?smoketime=`).
+	let seconds = Math.max(0, smokeTime);
+	if (seconds > 0) stepSmoke(smoke.system, seconds, seconds);
 	const observer = scene.onBeforeRenderObservable.add(() => {
-		seconds += Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
+		const dt = Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
+		seconds += dt;
 		const camera = scene.activeCamera;
 		if (camera) {
 			eye.copyFrom(camera.globalPosition);
 			for (const m of materials) m.setVector3('eye', eye);
 		}
-		DRIFT.forEach(({ period, reach }, k) => {
-			const a = (seconds / period) * Math.PI * 2 + k * 1.7;
-			const dx = Math.sin(a) * reach,
-				dz = Math.cos(a * 0.8 + 1) * reach * 0.6;
-			for (const m of [puffMeshes[k], hullMeshes[k]]) m?.position.set(dx, 0, dz);
-		});
-		fires.forEach((mesh, i) => {
-			if (!mesh) return;
-			const a = seconds * 9 + i * 2.3;
-			const sy = 1 + 0.16 * Math.sin(a) + 0.09 * Math.sin(a * 1.9 + 1);
-			mesh.scaling.set(1 - 0.35 * (sy - 1), sy, 1 - 0.35 * (sy - 1));
-		});
+		stepSmoke(smoke.system, seconds, dt);
+		view.frame(smoke.system, seconds, budget);
 	});
 
 	return {
@@ -139,7 +118,8 @@ export function createEvacuationView(
 		triangles,
 		dispose() {
 			scene.onBeforeRenderObservable.remove(observer);
-			for (const m of meshes) m.dispose(false, false);
+			props?.dispose(false, false);
+			view.dispose();
 			for (const m of materials) m.dispose();
 			white.dispose();
 		}
