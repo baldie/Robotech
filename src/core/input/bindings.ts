@@ -22,10 +22,8 @@ export const KEYS = {
 	throttleUp: ['KeyR'],
 	throttleDown: ['KeyF'],
 	boost: ['ShiftLeft', 'ShiftRight'],
-	/** Fighter to Guardian and back (#218): one press, beside WASD. Space stays the page's. */
+	/** The transform (#218, #315): a tap goes between Fighter and Guardian, a hold stands up to Battloid. Space stays the page's. */
 	transform: ['KeyE'],
-	/** Guardian to Battloid and back (#219, Battloid mode): beside E, the other side of W. */
-	stand: ['KeyQ'],
 	/** Opens the settings menu and closes it again (#128). */
 	menu: ['Escape'],
 	/** Fly again, once the run has ended. */
@@ -60,10 +58,8 @@ export const FLIGHT_KEYS: ReadonlySet<string> = new Set(
 /** Standard-mapping gamepad buttons (w3c.github.io/gamepad/#remapping). */
 export const PAD = {
 	boost: [0],
-	/** Y transforms (#218). */
+	/** Y transforms (#218): tap or hold, like E (#315). */
 	transform: [3],
-	/** X stands Guardian up into Battloid and back (#219), beside Y. */
-	stand: [2],
 	rollLeft: [4],
 	rollRight: [5],
 	throttleDown: [6],
@@ -134,7 +130,7 @@ export function controlRows(
 	invertPitch: boolean,
 	/** Guardian mode is on (#218): the transform gets a row. */
 	guardian = false,
-	/** Battloid mode is on too (#219): the stand gets a row. */
+	/** Battloid mode is on too (#219, #315): the transform's hold is Battloid. */
 	battloid = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
@@ -153,9 +149,9 @@ export function controlRows(
 					? [
 							{
 								action: 'Battloid',
-								keys: keyOf('stand'),
-								pad: padOf('stand'),
-								touch: 'Battloid button'
+								keys: `Hold ${keyOf('transform')}`,
+								pad: `Hold ${padOf('transform')}`,
+								touch: 'Hold the Transform button'
 							}
 						]
 					: [])

@@ -80,26 +80,21 @@ describe('the transform (#218)', () => {
 	});
 });
 
-describe('the stand (#219)', () => {
-	it('is Q on the keyboard and X on the pad, beside the transform, outside the flight keys', () => {
-		expect(KEYS.stand).toEqual(['KeyQ']);
-		expect(PAD.stand).toEqual([2]);
+describe('the hold (#315)', () => {
+	it('has no key or button of its own: Q and X are nothing now', () => {
+		expect('stand' in KEYS).toBe(false);
+		expect('stand' in PAD).toBe(false);
+		for (const codes of Object.values(KEYS)) expect(codes).not.toContain('KeyQ');
+		for (const buttons of Object.values(PAD)) expect(buttons).not.toContain(2);
 		expect(FLIGHT_KEYS.has('KeyQ')).toBe(false);
-		// Nothing else answers to them.
-		for (const [action, codes] of Object.entries(KEYS)) {
-			if (action !== 'stand') expect(codes, action).not.toContain('KeyQ');
-		}
-		for (const [action, buttons] of Object.entries(PAD)) {
-			if (action !== 'stand') expect(buttons, action).not.toContain(2);
-		}
 	});
 	it('gets a row in the controls list only with Battloid on', () => {
 		expect(controlRows('drag', false, true).map((r) => r.action)).not.toContain('Battloid');
 		expect(controlRows('drag', false, true, true).find((r) => r.action === 'Battloid')).toEqual({
 			action: 'Battloid',
-			keys: 'Q',
-			pad: 'X',
-			touch: 'Battloid button'
+			keys: 'Hold E',
+			pad: 'Hold Y',
+			touch: 'Hold the Transform button'
 		});
 	});
 });

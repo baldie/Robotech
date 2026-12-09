@@ -6,16 +6,7 @@ import type { FlightState } from '../flight/model';
 import { length, sub, type Vec3 } from '../math';
 import { pointAt, tangentAt } from '../mission/path';
 import { lookRotation } from '../mission/sequencer';
-import {
-	LEAD,
-	createLead,
-	leadCalled,
-	leadPace,
-	onScent,
-	pickScent,
-	stepLead,
-	type Lead
-} from './lead';
+import { LEAD, createLead, leadPace, pickScent, stepLead, type Lead } from './lead';
 import { LEAD_ROUTE, boulevardZ, leadRoute } from './route';
 
 const STEP = 1000 / 60;
@@ -108,8 +99,6 @@ describe('the intruder leading the way in (#226)', () => {
 				expect(gap(lead.position, onRoute(s).position)).toBeLessThan(LEAD.wait + 1);
 			}
 		}
-		// A follower never hears a call.
-		expect(lead.calls).toBe(0);
 		// And it reached the glass, where it waits.
 		expect(lead.travelled).toBeCloseTo(route.total, 6);
 	});
@@ -129,31 +118,21 @@ describe('the intruder leading the way in (#226)', () => {
 		expect(lead.moving).toBe(false);
 	});
 
-	it('calls a player who has turned away, every few seconds, and not before', () => {
+	it('makes no call to a player who turns away (#316: no call)', () => {
 		const start = descend();
 		let { arrival, lead } = start;
-		const { craft } = start;
-		// Turned round: the intruder is behind them.
-		const away = { ...craft, orientation: lookRotation({ x: -1, y: 0, z: 0 }) };
-		// The handover first: no calls while the stick is coming back.
-		while (arrival.phase !== 'flight') {
+		const away = { ...start.craft, orientation: lookRotation({ x: -1, y: 0, z: 0 }) };
+		for (let t = 0; t < 12_000; t += STEP) {
 			arrival = stepArrival(arrival, away, STEP).arrival;
 			lead = stepLead(lead, route, away, arrival, STEP);
 		}
-		expect(lead.calls).toBe(0);
-		let calls = 0;
-		let firstAt = -1;
-		for (let t = 0; t < LEAD.callMs * 3 + 100; t += STEP) {
-			arrival = stepArrival(arrival, away, STEP).arrival;
-			const next = stepLead(lead, route, away, arrival, STEP);
-			if (leadCalled(lead, next)) {
-				calls++;
-				if (firstAt < 0) firstAt = t;
-			}
-			lead = next;
-		}
-		expect(calls).toBe(3);
-		expect(firstAt).toBeGreaterThan(LEAD.callMs - 2 * STEP);
+		expect(Object.keys(lead).sort()).toEqual([
+			'before',
+			'moving',
+			'orientation',
+			'position',
+			'travelled'
+		]);
 	});
 
 	it('paces on the gap: full close in, nothing at the wait distance', () => {
@@ -161,13 +140,6 @@ describe('the intruder leading the way in (#226)', () => {
 		expect(leadPace(LEAD.near)).toBe(1);
 		expect(leadPace((LEAD.near + LEAD.wait) / 2)).toBeCloseTo(0.5, 6);
 		expect(leadPace(LEAD.wait)).toBe(0);
-	});
-
-	it('is on the scent in front of the nose and near, off it behind or far', () => {
-		const player = onRoute(ARRIVAL.length + 300);
-		expect(onScent(player, pointAt(route, ARRIVAL.length + 600))).toBe(true);
-		expect(onScent(player, pointAt(route, ARRIVAL.length + 100))).toBe(false);
-		expect(onScent(player, pointAt(route, ARRIVAL.length + 300 + LEAD.lostGap + 50))).toBe(false);
 	});
 });
 

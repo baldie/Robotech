@@ -1,4 +1,5 @@
 import { FLIGHT_KEYS, KEYS, PAD, PAD_AXES, type KeyAction } from '../../core/input/bindings';
+import { createTapHold } from '../../core/input/tapHold';
 import { keyPitch, wheelThrottle } from '../../core/input/desktop';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
 import { isPhone } from './phone';
@@ -83,7 +84,7 @@ export interface FlightInputOptions {
 	invertWheel?: boolean;
 	/** Guardian mode is on (#218): E and the pad's Y transform. Otherwise both stay inert. */
 	guardian?: boolean;
-	/** Battloid mode is on too (#219): Q and the pad's X stand it up. Otherwise both stay inert. */
+	/** Battloid mode is on too (#219, #315): E, Y and the button tap or hold. Otherwise a press is one tap at once. */
 	battloid?: boolean;
 }
 
@@ -96,7 +97,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		guardian && (KEYS.transform as readonly string[]).includes(code);
 	const battloidOn = opts.battloid ?? false;
 	let battloid = guardian && battloidOn;
-	const standKey = (code: string) => battloid && (KEYS.stand as readonly string[]).includes(code);
 	const touchTuning = { ...defaultTouchTuning };
 	const events = new AbortController();
 	const options = { signal: events.signal };
@@ -128,9 +128,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// The transform press (#218): one per key press, pad press or button tap.
 	let transformPending = false;
 	const padTransformHeld = new Set<number>();
-	// The stand press (#219), the same way.
-	let standPending = false;
-	const padStandHeld = new Set<number>();
+	// With Battloid on (#315) the one button taps or holds (core/input/tapHold).
+	const tapHold = createTapHold();
+	/** A press went down: with Battloid it is a tap or a hold, otherwise a tap at once. */
+	const pressDown = (source: string) => {
+		if (battloid) tapHold.down(source);
+		else transformPending = true;
+	};
+	const pressUp = (source: string) => tapHold.up(source);
 
 	const flightFocused = () =>
 		!document.hidden &&
@@ -154,7 +159,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	}
 	function clear() {
 		transformPending = false;
-		standPending = false;
+		tapHold.clear();
 		keys.clear();
 		fingers.clear();
 		center();
@@ -315,14 +320,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				event.ctrlKey ||
 				event.altKey ||
 				event.metaKey ||
-				!(FLIGHT_KEYS.has(event.code) || transformKey(event.code) || standKey(event.code))
+				!(FLIGHT_KEYS.has(event.code) || transformKey(event.code))
 			)
 				return;
 			event.preventDefault();
 			if (!event.repeat) {
 				keys.add(event.code);
-				if (transformKey(event.code)) transformPending = true;
-				if (standKey(event.code)) standPending = true;
+				if (transformKey(event.code)) pressDown('key');
 				useMouse();
 			}
 		},
@@ -332,6 +336,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		'keyup',
 		(event) => {
 			keys.delete(event.code);
+			if (transformKey(event.code)) pressUp('key');
 		},
 		options
 	);
@@ -368,13 +373,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			connected.set(pad.index, commands);
 			const transform =
 				guardian && PAD.transform.some((index) => pad.buttons[index]?.pressed ?? false);
-			if (transform && !padTransformHeld.has(pad.index) && !awaitRelease) transformPending = true;
-			if (transform) padTransformHeld.add(pad.index);
-			else padTransformHeld.delete(pad.index);
-			const stand = battloid && PAD.stand.some((index) => pad.buttons[index]?.pressed ?? false);
-			if (stand && !padStandHeld.has(pad.index) && !awaitRelease) standPending = true;
-			if (stand) padStandHeld.add(pad.index);
-			else padStandHeld.delete(pad.index);
+			if (transform && !padTransformHeld.has(pad.index)) {
+				// A button held through a reset needs a fresh press: it is marked held, not pressed.
+				if (!awaitRelease) pressDown(`pad${pad.index}`);
+				padTransformHeld.add(pad.index);
+			} else if (!transform && padTransformHeld.delete(pad.index)) pressUp(`pad${pad.index}`);
 			if (awaitRelease && active(commands)) blocked.add(pad.index);
 			if (!active(commands)) blocked.delete(pad.index);
 			if (blocked.has(pad.index)) continue;
@@ -388,6 +391,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			}
 		}
 		awaitRelease = false;
+		// A pad unplugged with Y down lets go of it.
+		for (const index of padTransformHeld)
+			if (!connected.has(index)) {
+				padTransformHeld.delete(index);
+				pressUp(`pad${index}`);
+			}
 		for (const index of blocked) if (!connected.has(index)) blocked.delete(index);
 		for (const index of history.keys()) if (!connected.has(index)) history.delete(index);
 		if (activePad !== null && !connected.has(activePad)) {
@@ -440,6 +449,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		return performance.now() - waitingSince < NO_READING_MS;
 	}
 	function sampleStep(dtMs: number): InputIntent {
+		tapHold.step(dtMs);
 		const steer = pointer === 'touch' ? touchNow() : null;
 		const commands = padCommands ?? {
 			pitch: clampAxis(
@@ -467,25 +477,28 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			recentre();
 		},
 		calibrate,
-		/** The transform press (#218), once: true at most once per press. */
+		/** A tap of the transform button (#218, #315), once: true at most once per press. */
 		consumeTransform(): boolean {
-			const pressed = transformPending;
+			const tapped = tapHold.consumeTap();
+			const pressed = transformPending || tapped;
 			transformPending = false;
 			return pressed;
 		},
-		/** The on-screen Transform button (#218), for touch and mouse alike. */
+		/** A hold of it (#315): Battloid. Once, the moment the hold is long enough. */
+		consumeHold(): boolean {
+			return tapHold.consumeHold();
+		},
+		/** The on-screen Transform button (#218): one tap, for a keyboard click. */
 		pressTransform() {
 			transformPending = true;
 		},
-		/** The stand press (#219), once: true at most once per press. */
-		consumeStand(): boolean {
-			const pressed = standPending;
-			standPending = false;
-			return pressed;
+		/** A finger or mouse goes down on the on-screen button (#315). */
+		pressTransformDown() {
+			pressDown('button');
 		},
-		/** The on-screen Battloid button (#219). */
-		pressStand() {
-			standPending = true;
+		/** And lets go, or the touch is cancelled. */
+		pressTransformUp() {
+			pressUp('button');
 		},
 		/**
 		 * Guardian comes and goes with the city (#302): on as an arrival enters
@@ -495,7 +508,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			guardian = on;
 			battloid = on && battloidOn;
 			transformPending = false;
-			standPending = false;
+			tapHold.clear();
 		},
 		/** Centre tilt on how the device is held now: control is handed over (#182). */
 		recentre,

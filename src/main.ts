@@ -39,7 +39,7 @@ import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
 import { intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
-import { leadCalled, pickScent } from './core/guide/lead';
+import { pickScent } from './core/guide/lead';
 import { clearTrail, createTrail, dropCrumb } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
 import type { Path } from './core/mission/path';
@@ -50,6 +50,7 @@ import { SDF1_BREACH } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
 import { holdLine, holdOutside, type Hold } from './core/camera/hold';
 import { createTargetMarker } from './ui/hud/targetMarker';
+import { bindTransformButton } from './ui/hud/transformButton';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { mountFps } from './ui/hud/fps';
@@ -136,8 +137,8 @@ const scent = pickScent(search);
 // A page that opens in the city has it from boot; a run that arrives there
 // fetches it on the way in (#302, guardianLoad below).
 // Battloid (#219; its Experimental switch, or ?battloid=on): wherever Guardian
-// runs, a second press (Q, the pad's X, the Battloid button) stands it up into
-// the full robot and back. It rides on Guardian's tuning, so it follows
+// runs, the transform gets a hold (#315): tap E (the pad's Y, the Transform
+// button) for Guardian, hold it for the full robot. It rides on Guardian's tuning, so it follows
 // Guardian wherever Guardian is picked, after an arrival too. Off by default.
 const battloidOn = pickBattloid(search);
 const withBattloid = (tuning: ReturnType<typeof pickGuardian>) =>
@@ -315,16 +316,12 @@ const guardianLoad = createGuardianLoad(
 	(message, error) => console.error(message, error)
 );
 const transformButton = document.querySelector<HTMLButtonElement>('#transform')!;
-transformButton.addEventListener('click', () => {
-	input.pressTransform();
-	// Back to the canvas, so the flight keys keep working after a click.
-	canvas.focus({ preventScroll: true });
-});
+// Tap or hold (#315): see ui/hud/transformButton.
+bindTransformButton(transformButton, input, () => canvas.focus({ preventScroll: true }));
 /** Guardian is there in the city, and only there: its key, pad button and Transform button. */
 function offerGuardian(on: boolean) {
 	input.setGuardian(on);
 	transformButton.hidden = !on;
-	standButton.hidden = !(on && battloidOn);
 }
 // The arrival's city (#215): its code is fetched as the craft crosses the
 // breach, built once the black is down, and entered (core/arrival/flow).
@@ -365,11 +362,6 @@ const arrivalFlow = createArrivalFlow({
 	},
 	log: (message, error) => console.error(message, error)
 });
-const standButton = document.querySelector<HTMLButtonElement>('#stand')!;
-standButton.addEventListener('click', () => {
-	input.pressStand();
-	canvas.focus({ preventScroll: true });
-});
 offerGuardian(!!rules.guardian);
 // Guardian's thuds (#218): the landing and the footfalls jolt the camera.
 let thud = createShake();
@@ -379,7 +371,7 @@ const runInput: RunInput = {
 	launch: () => overlay?.consume() ?? false,
 	intent: () => input.sampleStep(STEP_MS),
 	transform: () => input.consumeTransform(),
-	stand: () => input.consumeStand()
+	hold: () => input.consumeHold()
 };
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
@@ -540,11 +532,6 @@ engine.runRenderLoop(() => {
 				orientation
 			);
 			engineSound.salvo();
-		}
-		// Off the scent too long (#226): the intruder calls, from its side.
-		if (leadCalled(run.lead, step.run.lead)) {
-			marker.ping();
-			engineSound.ping();
 		}
 		run = step.run;
 		if (step.guardian && rules.guardian && guardianCode) {

@@ -8,7 +8,7 @@ import {
 	defaultGuardianTuning,
 	level,
 	stepGuardian,
-	toggleForm,
+	tapForm,
 	type GuardianTuning,
 	type GuardianWorld,
 	type ModeState
@@ -90,7 +90,7 @@ function stroll(
 	return { mode, craft, float, sink };
 }
 
-const guardian = (): ModeState => ({ ...toggleForm(createMode()), progress: 1, grounded: true });
+const guardian = (): ModeState => ({ ...tapForm(createMode()), progress: 1, grounded: true });
 const battloid = (): ModeState => ({ ...guardian(), form: 'battloid', stand: 1 });
 const G = { ...defaultGuardianTuning };
 const B = { ...defaultGuardianTuning, battloid: { ...defaultBattloidTuning } };

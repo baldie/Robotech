@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { HOLD_MS } from '../../core/input/tapHold';
 import { createFlightInput } from './flightInput';
 import { controlsHint } from '../../ui/hud/controls';
 
@@ -589,23 +590,133 @@ it('takes E as the transform with Guardian mode on, once per press (#218)', () =
 	expect(input.consumeTransform()).toBe(false);
 });
 
-it('leaves Q inert without Battloid mode (#219)', () => {
+it('without Battloid mode E transforms on the press itself, with no wait (#315)', () => {
 	input.dispose();
 	input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
-	expect(emit(canvas, 'keydown', { code: 'KeyQ' }).defaultPrevented).toBe(false);
-	expect(input.consumeStand()).toBe(false);
+	emit(canvas, 'keydown', { code: 'KeyE' });
+	expect(input.consumeTransform()).toBe(true);
+	input.sampleStep(1000);
+	expect(input.consumeHold()).toBe(false);
+	emit(canvas, 'keyup', { code: 'KeyE' });
+	expect(input.consumeTransform()).toBe(false);
 });
 
-it('takes Q and the pad X as the stand with Battloid mode on, once per press (#219)', () => {
+it('leaves Q and the pad X alone: no key of theirs in Battloid mode either (#315)', () => {
 	input.dispose();
 	input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
 		guardian: true,
 		battloid: true
 	});
-	expect(emit(canvas, 'keydown', { code: 'KeyQ' }).defaultPrevented).toBe(true);
-	expect(input.consumeStand()).toBe(true);
-	expect(input.consumeStand()).toBe(false);
+	expect(emit(canvas, 'keydown', { code: 'KeyQ' }).defaultPrevented).toBe(false);
+	input.sampleStep(1000);
+	expect(input.consumeHold()).toBe(false);
 	expect(input.consumeTransform()).toBe(false);
-	input.pressStand();
-	expect(input.consumeStand()).toBe(true);
+});
+
+describe('with Battloid mode on, E taps and holds (#315)', () => {
+	beforeEach(() => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			battloid: true
+		});
+	});
+
+	it('a tap fires on release, once, and is no hold', () => {
+		emit(canvas, 'keydown', { code: 'KeyE' });
+		input.sampleStep(100);
+		expect(input.consumeTransform()).toBe(false);
+		emit(canvas, 'keyup', { code: 'KeyE' });
+		expect(input.consumeTransform()).toBe(true);
+		expect(input.consumeTransform()).toBe(false);
+		expect(input.consumeHold()).toBe(false);
+	});
+
+	it('a hold fires at the threshold with the key down, and its release is no tap', () => {
+		emit(canvas, 'keydown', { code: 'KeyE' });
+		input.sampleStep(HOLD_MS - 1);
+		expect(input.consumeHold()).toBe(false);
+		input.sampleStep(1);
+		expect(input.consumeHold()).toBe(true);
+		expect(input.consumeHold()).toBe(false);
+		emit(canvas, 'keyup', { code: 'KeyE' });
+		expect(input.consumeTransform()).toBe(false);
+	});
+
+	it('key repeat does not restart the press', () => {
+		emit(canvas, 'keydown', { code: 'KeyE' });
+		input.sampleStep(200);
+		emit(canvas, 'keydown', { code: 'KeyE', repeat: true });
+		input.sampleStep(200);
+		expect(input.consumeHold()).toBe(true);
+	});
+
+	it('the pad Y taps and holds the same way', () => {
+		const p = pad(0);
+		pads = [p];
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		input.sampleStep(100);
+		p.buttons[3] = { pressed: false, value: 0 };
+		input.pollFrame();
+		expect(input.consumeTransform()).toBe(true);
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		input.sampleStep(HOLD_MS);
+		expect(input.consumeHold()).toBe(true);
+		p.buttons[3] = { pressed: false, value: 0 };
+		input.pollFrame();
+		expect(input.consumeTransform()).toBe(false);
+	});
+
+	it('a pad unplugged with Y down lets go: E is not dead after (#315 review)', () => {
+		const p = pad(0);
+		pads = [p];
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		pads = [];
+		input.pollFrame();
+		input.consumeTransform();
+		emit(canvas, 'keydown', { code: 'KeyE' });
+		emit(canvas, 'keyup', { code: 'KeyE' });
+		expect(input.consumeTransform()).toBe(true);
+	});
+
+	it('a Y held through a reset needs a fresh press (#315 review)', () => {
+		const p = pad(0);
+		pads = [p];
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		input.clear();
+		input.pollFrame();
+		p.buttons[3] = { pressed: false, value: 0 };
+		input.pollFrame();
+		expect(input.consumeTransform()).toBe(false);
+		expect(input.consumeHold()).toBe(false);
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		p.buttons[3] = { pressed: false, value: 0 };
+		input.pollFrame();
+		expect(input.consumeTransform()).toBe(true);
+	});
+
+	it('the on-screen button taps and holds the same way', () => {
+		input.pressTransformDown();
+		input.sampleStep(50);
+		input.pressTransformUp();
+		expect(input.consumeTransform()).toBe(true);
+		input.pressTransformDown();
+		input.sampleStep(HOLD_MS);
+		expect(input.consumeHold()).toBe(true);
+		input.pressTransformUp();
+		expect(input.consumeTransform()).toBe(false);
+	});
+
+	it('a press left over never carries across Guardian going away', () => {
+		emit(canvas, 'keydown', { code: 'KeyE' });
+		input.setGuardian(false);
+		input.setGuardian(true);
+		input.sampleStep(1000);
+		expect(input.consumeHold()).toBe(false);
+	});
 });
