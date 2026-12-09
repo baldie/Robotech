@@ -115,6 +115,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'A star glint and a short shing on the intruder’s first sight, once a run',
 		issue: 268
 	}),
+	// `?barrier=on` (core/barrier pickBarrier, render/barrier, main.ts).
+	toggle({
+		param: 'barrier',
+		on: 'on',
+		label: 'Pinpoint barrier',
+		about: 'A glowing disc slides over the SDF-1’s hull to catch bursts of Zentraedi fire',
+		issue: 265
+	}),
 	// `?office=on` (core/city/pick pickOffices, render/city/officeView).
 	toggle({
 		param: 'office',

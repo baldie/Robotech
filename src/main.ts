@@ -41,6 +41,7 @@ import type { ArrivalCity } from './render/arrival';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { createShieldBubble } from './render/shield';
+import { barrierFor } from './render/barrier';
 import { defaultShieldTuning, pickShield } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
@@ -471,6 +472,8 @@ const gunView = createGunView(game.scene);
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);
 game.mission.onGlint(() => engineSound.glint());
+// The SDF-1's pinpoint barrier (#265, Options > Experimental): nothing is made unless it is on.
+const barrier = barrierFor(game.scene, search, biome === 'city', { lowPower: isLowPower() });
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(search, prefersReducedMotion());
@@ -542,6 +545,7 @@ function reset() {
 	input.reset();
 	graze.reset();
 	shield?.reset();
+	barrier?.reset();
 	shieldSound.stop();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
 	soundtrack.restart();
@@ -779,6 +783,11 @@ engine.runRenderLoop(() => {
 	// The impact frame inks the fighter; the bubble's flare would swallow it whole.
 	if (impact) shield?.reset();
 	else shield?.frame(pose.position, run.shield, run.clock);
+	// The pinpoint barrier (#265): from the launch press until first contact, whose beat is its own frame (#67).
+	barrier?.frame(
+		dt,
+		run.intro?.phase !== 'title' && run.mission.phase === 'free-flight' && !run.arrival
+	);
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(dt, camera === null);
 	// Slipstream (#267): the streaks lengthen with the wake.
