@@ -355,6 +355,625 @@
 		]
 	},
 	{
+		"id": "office",
+		"source": "assets/private/office_interiors/",
+		"private": true,
+		"sourceHash": "f6fba49b315ca345",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 396270,
+		"sourceTriangles": 10293,
+		"triangles": 10637,
+		"primitives": 67,
+		"items": [
+			{
+				"id": "desk",
+				"triangles": 120,
+				"size": [
+					1.663,
+					0.758,
+					0.659
+				]
+			},
+			{
+				"id": "desk-wide",
+				"triangles": 28,
+				"size": [
+					1.842,
+					0.772,
+					0.891
+				]
+			},
+			{
+				"id": "reception",
+				"triangles": 50,
+				"size": [
+					2.792,
+					1.097,
+					0.925
+				]
+			},
+			{
+				"id": "chair",
+				"triangles": 480,
+				"size": [
+					0.801,
+					1.184,
+					0.786
+				]
+			},
+			{
+				"id": "chair-blue",
+				"triangles": 316,
+				"size": [
+					0.479,
+					0.984,
+					0.567
+				]
+			},
+			{
+				"id": "chair-red",
+				"triangles": 316,
+				"size": [
+					0.479,
+					0.984,
+					0.567
+				]
+			},
+			{
+				"id": "chair-plain",
+				"triangles": 134,
+				"size": [
+					0.554,
+					1.023,
+					0.511
+				]
+			},
+			{
+				"id": "chair-stack",
+				"triangles": 442,
+				"size": [
+					0.43,
+					1.051,
+					0.439
+				]
+			},
+			{
+				"id": "cabinet-low",
+				"triangles": 70,
+				"size": [
+					0.592,
+					0.475,
+					0.606
+				]
+			},
+			{
+				"id": "cabinet-mid",
+				"triangles": 128,
+				"size": [
+					0.592,
+					0.949,
+					0.606
+				]
+			},
+			{
+				"id": "cabinet-tall",
+				"triangles": 160,
+				"size": [
+					1.157,
+					2.536,
+					0.539
+				]
+			},
+			{
+				"id": "bookshelf",
+				"triangles": 192,
+				"size": [
+					1.236,
+					2.646,
+					0.364
+				]
+			},
+			{
+				"id": "copier",
+				"triangles": 832,
+				"size": [
+					1.269,
+					1.802,
+					1.083
+				]
+			},
+			{
+				"id": "cooler",
+				"triangles": 120,
+				"size": [
+					0.486,
+					1.723,
+					0.542
+				]
+			},
+			{
+				"id": "plant",
+				"triangles": 980,
+				"size": [
+					0.783,
+					1.734,
+					0.765
+				]
+			},
+			{
+				"id": "flower",
+				"triangles": 148,
+				"size": [
+					0.12,
+					0.257,
+					0.12
+				]
+			},
+			{
+				"id": "whiteboard",
+				"triangles": 212,
+				"size": [
+					2.494,
+					2.649,
+					0.889
+				]
+			},
+			{
+				"id": "board",
+				"triangles": 115,
+				"size": [
+					1.656,
+					1.918,
+					0.046
+				]
+			},
+			{
+				"id": "canvas",
+				"triangles": 12,
+				"size": [
+					1.729,
+					1.72,
+					0.03
+				]
+			},
+			{
+				"id": "frame",
+				"triangles": 98,
+				"size": [
+					2.11,
+					1.194,
+					0.033
+				]
+			},
+			{
+				"id": "clock",
+				"triangles": 142,
+				"size": [
+					0.47,
+					0.447,
+					0.103
+				]
+			},
+			{
+				"id": "armchair",
+				"triangles": 114,
+				"size": [
+					0.835,
+					1.065,
+					0.826
+				]
+			},
+			{
+				"id": "armchair-wide",
+				"triangles": 158,
+				"size": [
+					1,
+					0.864,
+					1
+				]
+			},
+			{
+				"id": "armchair-blue",
+				"triangles": 108,
+				"size": [
+					0.872,
+					0.869,
+					0.992
+				]
+			},
+			{
+				"id": "armchair-green",
+				"triangles": 108,
+				"size": [
+					0.872,
+					0.869,
+					0.992
+				]
+			},
+			{
+				"id": "table-low",
+				"triangles": 86,
+				"size": [
+					1.108,
+					0.441,
+					0.553
+				]
+			},
+			{
+				"id": "table-high",
+				"triangles": 108,
+				"size": [
+					2.637,
+					0.98,
+					1.089
+				]
+			},
+			{
+				"id": "table-square",
+				"triangles": 140,
+				"size": [
+					1.767,
+					0.765,
+					1.767
+				]
+			},
+			{
+				"id": "table-long",
+				"triangles": 118,
+				"size": [
+					5.041,
+					0.765,
+					1.767
+				]
+			},
+			{
+				"id": "counter",
+				"triangles": 536,
+				"size": [
+					3.108,
+					1.431,
+					0.722
+				]
+			},
+			{
+				"id": "coffee",
+				"triangles": 684,
+				"size": [
+					0.465,
+					0.642,
+					0.68
+				]
+			},
+			{
+				"id": "microwave",
+				"triangles": 242,
+				"size": [
+					0.753,
+					0.448,
+					0.519
+				]
+			},
+			{
+				"id": "bin",
+				"triangles": 120,
+				"size": [
+					0.28,
+					0.314,
+					0.28
+				]
+			},
+			{
+				"id": "carton",
+				"triangles": 60,
+				"size": [
+					0.791,
+					0.679,
+					0.659
+				]
+			},
+			{
+				"id": "carton-small",
+				"triangles": 64,
+				"size": [
+					0.474,
+					0.393,
+					0.474
+				]
+			},
+			{
+				"id": "rug",
+				"triangles": 72,
+				"size": [
+					1.734,
+					0.049,
+					1.734
+				]
+			},
+			{
+				"id": "rug-wide",
+				"triangles": 12,
+				"size": [
+					2.128,
+					0.01,
+					2.736
+				]
+			},
+			{
+				"id": "monitor",
+				"triangles": 110,
+				"size": [
+					0.677,
+					0.584,
+					0.2
+				]
+			},
+			{
+				"id": "keyboard",
+				"triangles": 28,
+				"size": [
+					0.391,
+					0.01,
+					0.151
+				]
+			},
+			{
+				"id": "mouse",
+				"triangles": 218,
+				"size": [
+					0.06,
+					0.037,
+					0.086
+				]
+			},
+			{
+				"id": "cup",
+				"triangles": 144,
+				"size": [
+					0.136,
+					0.183,
+					0.136
+				]
+			},
+			{
+				"id": "mug",
+				"triangles": 140,
+				"size": [
+					0.217,
+					0.175,
+					0.154
+				]
+			},
+			{
+				"id": "takeaway",
+				"triangles": 144,
+				"size": [
+					0.12,
+					0.167,
+					0.12
+				]
+			},
+			{
+				"id": "paper",
+				"triangles": 6,
+				"size": [
+					0.59,
+					0,
+					0.515
+				]
+			},
+			{
+				"id": "laptop",
+				"triangles": 148,
+				"size": [
+					0.345,
+					0.331,
+					0.296
+				]
+			},
+			{
+				"id": "notebook",
+				"triangles": 60,
+				"size": [
+					0.321,
+					0.168,
+					0.247
+				]
+			},
+			{
+				"id": "books",
+				"triangles": 44,
+				"size": [
+					0.351,
+					0.113,
+					0.327
+				]
+			},
+			{
+				"id": "books-stack",
+				"triangles": 122,
+				"size": [
+					0.557,
+					0.379,
+					0.291
+				]
+			},
+			{
+				"id": "files",
+				"triangles": 304,
+				"size": [
+					0.343,
+					0.274,
+					0.348
+				]
+			},
+			{
+				"id": "file",
+				"triangles": 76,
+				"size": [
+					0.067,
+					0.267,
+					0.23
+				]
+			},
+			{
+				"id": "phone",
+				"triangles": 212,
+				"size": [
+					0.203,
+					0.093,
+					0.221
+				]
+			},
+			{
+				"id": "calculator",
+				"triangles": 76,
+				"size": [
+					0.115,
+					0.02,
+					0.176
+				]
+			},
+			{
+				"id": "pad",
+				"triangles": 28,
+				"size": [
+					0.614,
+					0.005,
+					0.274
+				]
+			},
+			{
+				"id": "desk-stand",
+				"triangles": 226,
+				"size": [
+					0.43,
+					0.681,
+					0.257
+				]
+			},
+			{
+				"id": "speaker",
+				"triangles": 124,
+				"size": [
+					0.073,
+					0.1,
+					0.093
+				]
+			},
+			{
+				"id": "crumple",
+				"triangles": 72,
+				"size": [
+					0.129,
+					0.114,
+					0.122
+				]
+			},
+			{
+				"id": "pedestal",
+				"triangles": 138,
+				"size": [
+					0.511,
+					0.679,
+					0.633
+				]
+			},
+			{
+				"id": "pedestal-drawer",
+				"triangles": 76,
+				"size": [
+					0.46,
+					0.223,
+					0.582
+				]
+			},
+			{
+				"id": "wall-a-4",
+				"triangles": 36,
+				"size": [
+					2.198,
+					3.7,
+					0.322
+				]
+			},
+			{
+				"id": "wall-a-2",
+				"triangles": 44,
+				"size": [
+					1.099,
+					3.7,
+					0.322
+				]
+			},
+			{
+				"id": "wall-a-1",
+				"triangles": 44,
+				"size": [
+					0.55,
+					3.7,
+					0.322
+				]
+			},
+			{
+				"id": "wall-b-4",
+				"triangles": 36,
+				"size": [
+					2.198,
+					3.7,
+					0.322
+				]
+			},
+			{
+				"id": "wall-b-2",
+				"triangles": 44,
+				"size": [
+					1.099,
+					3.7,
+					0.322
+				]
+			},
+			{
+				"id": "wall-b-1",
+				"triangles": 44,
+				"size": [
+					0.55,
+					3.7,
+					0.322
+				]
+			},
+			{
+				"id": "wall-c-4",
+				"triangles": 36,
+				"size": [
+					2.198,
+					3.7,
+					0.322
+				]
+			},
+			{
+				"id": "wall-c-2",
+				"triangles": 16,
+				"size": [
+					1.099,
+					3.7,
+					0.296
+				]
+			},
+			{
+				"id": "wall-c-1",
+				"triangles": 16,
+				"size": [
+					0.55,
+					3.7,
+					0.296
+				]
+			}
+		]
+	},
+	{
 		"id": "street",
 		"source": "assets/private/free_lowpoly_city_props_pack__by_maha/scene.gltf",
 		"private": true,

@@ -16,6 +16,28 @@ which `.gitignore` keeps out of git, and only the baked kits the game serves
 | `street` | `assets/private/free_lowpoly_city_props_pack__by_maha/` | https://sketchfab.com/3d-models/free-lowpoly-city-props-pack-by-maha-c81469186c6f442e88dc8a29fedcd082 |
 | `vending` | `assets/private/pixel_vendine_machine/` | https://sketchfab.com/3d-models/pixel-vendine-machine-d0f82d3f6839481d8808df3426441f9b |
 
+## The office pack (#317)
+
+| Kit | Folder | Source |
+|---|---|---|
+| `office` | `assets/private/office_interiors/` | "3D Props - Office Interiors" by LAYERLAB, Unity Asset Store: https://assetstore.unity.com/packages/3d/props/interior/3d-props-office-interiors-99853 |
+
+Under the **Standard Unity Asset Store EULA**: use inside a built product, no
+redistribution of the assets themselves. David exported every prefab to glb
+with UnityGLTF, keeping the pack's folders (`Ceiling/`, `Floor/`, `Group/`,
+`Prop/`, `Wall/`); his copy is in `assets/models/office/`, also git-ignored.
+To re-bake, copy those five folders into `assets/private/office_interiors/`
+(the pack has no licence file: its credit is written from
+`tools/assets/kits.ts`), then follow the steps below.
+
+**Committed: the baked kit, never the pack.** David, 2026-12-09, #317: option
+A. The game-ready `public/assets/kits/office/` (props cut out and re-encoded,
+the walls cut to the storey, the palette nudged) is committed like the
+Sketchfab kits; the raw glb files never are. `tools/assets/kit.test.ts` fails
+if any file of the pack is ever tracked. If the baked kit is ever missing (a
+build that drops it), the game furnishes its buildings as before, with no error
+(`src/render/city/officeView.ts`).
+
 ## Re-baking them
 
 1. Unzip each pack's glTF download (David's copies are in
@@ -24,7 +46,8 @@ which `.gitignore` keeps out of git, and only the baked kits the game serves
 2. `npm run assets`. With the sources present it bakes every kit; without
    one, it keeps that kit's committed output and says so.
 3. `npm run assets:verify`, and commit what changed under `public/assets/kits/`.
-4. Before pushing, `git status`: nothing under `assets/private/` may appear.
+4. Before pushing, `git status`: nothing under `assets/private/` or
+   `assets/models/office/` may appear.
 
 What the pipeline does with a pack, and why a missing source is not an error
 for these seven only, is in `tools/assets/kit.ts` and `tools/assets/kits.ts`.

@@ -81,6 +81,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Open in Macross City and look round one building’s inside, floor by floor',
 		issue: 217
 	}),
+	// `?office=on` (core/city/pick pickOffices, render/city/officeView).
+	toggle({
+		param: 'office',
+		on: 'on',
+		label: 'Office interiors',
+		about: 'Macross City’s buildings furnished as offices left in a hurry, from the office pack',
+		issue: 317
+	}),
 	// `?cityhaze=on` (core/city/pick, render/city/looks CITY_LOOK_HAZY).
 	toggle({
 		param: 'cityhaze',
