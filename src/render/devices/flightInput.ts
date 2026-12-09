@@ -25,7 +25,7 @@ function stick(value = 0) {
  * A standard pad. The stick pitches flight-stick style (#128): forward (axis
  * negative) noses down, matching W, and the invert setting flips both.
  */
-function readPad(pad: Gamepad, invertPitch: boolean): Commands {
+function readPad(pad: Gamepad, invertPitch: boolean, armed = false): Commands {
 	const pitch = stick(pad.axes[PAD_AXES.pitch] ?? 0);
 	const button = (action: 'rollLeft' | 'rollRight' | 'throttleUp' | 'throttleDown') =>
 		Math.max(0, ...PAD[action].map((index) => pad.buttons[index]?.value ?? 0));
@@ -33,10 +33,14 @@ function readPad(pad: Gamepad, invertPitch: boolean): Commands {
 		yaw: stick(pad.axes[PAD_AXES.yaw]),
 		pitch: invertPitch ? -pitch : pitch,
 		roll: button('rollRight') - button('rollLeft'),
-		throttleRate: button('throttleUp') - button('throttleDown'),
+		// The gun pod armed (#220), the right trigger fires it and leaves the throttle be.
+		throttleRate: (armed ? 0 : button('throttleUp')) - button('throttleDown'),
 		boost: PAD.boost.some((index) => pad.buttons[index]?.pressed ?? false)
 	};
 }
+
+/** The pad's trigger for the gun pod (#220): the right trigger, past half. */
+const padFires = (pad: Gamepad) => PAD.fire.some((index) => (pad.buttons[index]?.value ?? 0) > 0.5);
 
 function active(command: Commands) {
 	return !!(command.yaw || command.pitch || command.roll || command.throttleRate || command.boost);
@@ -136,6 +140,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		else transformPending = true;
 	};
 	const pressUp = (source: string) => tapHold.up(source);
+	// The gun pod's trigger (#220): Q, the mouse's left button on the canvas, the
+	// on-screen Fire button, or the active pad's right trigger while it is armed.
+	const fireKey = (code: string) => guardian && (KEYS.fire as readonly string[]).includes(code);
+	let armed = false;
+	let mouseFire = false;
+	let buttonFire = false;
+	let padFire = false;
 
 	const flightFocused = () =>
 		!document.hidden &&
@@ -159,6 +170,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	}
 	function clear() {
 		transformPending = false;
+		mouseFire = false;
+		buttonFire = false;
+		padFire = false;
 		tapHold.clear();
 		keys.clear();
 		fingers.clear();
@@ -173,6 +187,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		'pointerdown',
 		(event) => {
 			canvas.focus({ preventScroll: true });
+			// The mouse's left button holds the gun's trigger (#220), where Guardian is.
+			if (event.pointerType === 'mouse' && event.button === 0 && guardian) mouseFire = true;
 			if (event.pointerType !== 'touch') return;
 			// Cancelling the touch's pointerdown also cancels its compatibility mouse events.
 			event.preventDefault();
@@ -201,6 +217,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		if (fingers.delete(event.pointerId)) lastTouchMs = performance.now();
 	};
 	canvas.addEventListener('pointerup', lift, options);
+	// Let go anywhere: a drag off the canvas must not leave the gun firing.
+	const releaseMouse = (event: PointerEvent) => {
+		if (event.pointerType === 'mouse' && event.button === 0) mouseFire = false;
+	};
+	window.addEventListener('pointerup', releaseMouse, options);
+	window.addEventListener('pointercancel', releaseMouse, options);
 	canvas.addEventListener('pointercancel', lift, options);
 	// No scrolling, zooming, callout or magnifier on the canvas: belt to the CSS braces.
 	const stopGesture = (event: Event) => event.preventDefault();
@@ -320,7 +342,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				event.ctrlKey ||
 				event.altKey ||
 				event.metaKey ||
-				!(FLIGHT_KEYS.has(event.code) || transformKey(event.code))
+				!(FLIGHT_KEYS.has(event.code) || transformKey(event.code) || fireKey(event.code))
 			)
 				return;
 			event.preventDefault();
@@ -369,7 +391,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		const connected = new Map<number, Commands>();
 		for (const pad of pads) {
 			if (!pad?.connected || pad.mapping !== 'standard') continue;
-			const commands = readPad(pad, invertPitch);
+			const commands = readPad(pad, invertPitch, armed);
 			connected.set(pad.index, commands);
 			const transform =
 				guardian && PAD.transform.some((index) => pad.buttons[index]?.pressed ?? false);
@@ -410,6 +432,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			}
 		}
 		padCommands = activePad === null ? undefined : connected.get(activePad);
+		padFire =
+			armed &&
+			pads.some(
+				(pad) =>
+					!!pad?.connected && pad.mapping === 'standard' && !blocked.has(pad.index) && padFires(pad)
+			);
 	}
 
 	const down = (action: KeyAction) => KEYS[action].some((code) => keys.has(code));
@@ -484,6 +512,22 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			transformPending = false;
 			return pressed;
 		},
+		/** The gun pod's trigger (#220): held now, by any device. */
+		get firing(): boolean {
+			return down('fire') || mouseFire || buttonFire || padFire;
+		},
+		/**
+		 * Whether the gun pod is ready (#220, core/gun gunReady): main.ts says so
+		 * each frame. While it is, the pad's right trigger fires instead of
+		 * opening the throttle, which a walker does not use.
+		 */
+		setArmed(on: boolean) {
+			armed = on;
+		},
+		/** The on-screen Fire button (#220): a finger or mouse down on it, and up. */
+		pressFire(down: boolean) {
+			buttonFire = down;
+		},
 		/** A hold of it (#315): Battloid. Once, the moment the hold is long enough. */
 		consumeHold(): boolean {
 			return tapHold.consumeHold();
@@ -508,6 +552,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			guardian = on;
 			battloid = on && battloidOn;
 			transformPending = false;
+			mouseFire = false;
+			buttonFire = false;
 			tapHold.clear();
 		},
 		/** Centre tilt on how the device is held now: control is handed over (#182). */

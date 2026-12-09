@@ -7,6 +7,7 @@ import {
 	FILM_USES,
 	FOOTSTEP_OFFSET,
 	LANDING_RATE,
+	PLAYER_GUN,
 	filmGain,
 	type FilmClip
 } from '../core/audio/film';
@@ -206,13 +207,55 @@ describe('createFilmAudio (#310)', () => {
 		expect(ctx.sources).toHaveLength(0);
 	});
 
-	it('keeps the seams for kills and the player’s gun (#220) playable, and counts each use', async () => {
+	it('keeps the kill seam playable, and counts each use', async () => {
 		const { film, attach, played } = setup({ ambience: null });
 		await attach();
 		film.kill();
 		film.kill();
-		film.gun();
-		expect(played()).toEqual(['big_explosion', 'big_explosion2', 'gunfire']);
+		expect(played()).toEqual(['big_explosion', 'big_explosion2']);
+	});
+
+	describe('the gun pod held (#220)', () => {
+		it('starts its fire at once, on the trigger, from the first round of gunfire', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.gun(true);
+			expect(played()).toEqual(['gunfire']);
+			expect(ctx.sources[0]!.started).toEqual([0, PLAYER_GUN.takes[0].from]);
+		});
+
+		it('chains take into take, overlapping, for as long as it is held', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			for (let t = 0; t <= 3; t += 1 / 60) {
+				ctx.currentTime = t;
+				film.gun(true);
+			}
+			expect(played()).toEqual(['gunfire', 'machine_gun_fire', 'gunfire']);
+			const [first, second] = ctx.sources;
+			const length = PLAYER_GUN.takes[0].to - PLAYER_GUN.takes[0].from;
+			expect(second!.started![0]).toBeCloseTo(length - PLAYER_GUN.overlapS);
+			expect(second!.started![1]).toBe(PLAYER_GUN.takes[1].from);
+			expect(first!.stoppedAt).toBeNull();
+		});
+
+		it('falls away fast when let go, a scheduled take with it', async () => {
+			const { film, ctx, attach } = setup({ ambience: null });
+			await attach();
+			ctx.currentTime = 0;
+			film.gun(true);
+			ctx.currentTime = 0.95;
+			film.gun(true);
+			expect(ctx.sources).toHaveLength(2);
+			film.gun(false);
+			for (const source of ctx.sources) {
+				expect(source.stoppedAt).toBeCloseTo(0.95 + PLAYER_GUN.releaseS * 2);
+			}
+			// Held again: a fresh burst, now.
+			ctx.currentTime = 2;
+			film.gun(true);
+			expect(ctx.sources[2]!.started![0]).toBe(2);
+		});
 	});
 
 	it('lets everything still sounding fall away on a restart', async () => {

@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { box } from '../collision/proxy';
 import { createMode, type ModeState } from '../guardian/mode';
 import { STEP_MS } from '../loop';
-import { aimAt, createGun, GUN, gunReady, roundInterval, stepGun, type Aim, type GunState, type GunWorld } from './gun';
+import {
+	aimAt,
+	createGun,
+	GUN,
+	gunReady,
+	roundInterval,
+	stepGun,
+	type Aim,
+	type GunState,
+	type GunWorld
+} from './gun';
 
 const ahead: Aim = { origin: { x: 0, y: 10, z: 0 }, direction: { x: 0, y: 0, z: 1 } };
 const open: GunWorld = { boxes: [], target: null };

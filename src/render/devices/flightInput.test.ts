@@ -601,13 +601,13 @@ it('without Battloid mode E transforms on the press itself, with no wait (#315)'
 	expect(input.consumeTransform()).toBe(false);
 });
 
-it('leaves Q and the pad X alone: no key of theirs in Battloid mode either (#315)', () => {
+it('Q and the pad X never transform: not in Battloid mode either (#315; Q fires, #220)', () => {
 	input.dispose();
 	input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
 		guardian: true,
 		battloid: true
 	});
-	expect(emit(canvas, 'keydown', { code: 'KeyQ' }).defaultPrevented).toBe(false);
+	emit(canvas, 'keydown', { code: 'KeyQ' });
 	input.sampleStep(1000);
 	expect(input.consumeHold()).toBe(false);
 	expect(input.consumeTransform()).toBe(false);
@@ -718,5 +718,79 @@ describe('with Battloid mode on, E taps and holds (#315)', () => {
 		input.setGuardian(true);
 		input.sampleStep(1000);
 		expect(input.consumeHold()).toBe(false);
+	});
+});
+
+describe('the gun pod’s trigger (#220)', () => {
+	const mouse = (type: string, target: EventTarget = canvas) =>
+		emit(target, type, { pointerType: 'mouse', button: 0 });
+	beforeEach(() => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
+	});
+
+	it('Q holds it, for as long as it is down', () => {
+		expect(input.firing).toBe(false);
+		expect(emit(canvas, 'keydown', { code: 'KeyQ' }).defaultPrevented).toBe(true);
+		expect(input.firing).toBe(true);
+		emit(canvas, 'keyup', { code: 'KeyQ' });
+		expect(input.firing).toBe(false);
+	});
+
+	it('the mouse’s left button holds it, let go anywhere', () => {
+		mouse('pointerdown');
+		expect(input.firing).toBe(true);
+		mouse('pointerup', window);
+		expect(input.firing).toBe(false);
+		// The right button is not the trigger.
+		emit(canvas, 'pointerdown', { pointerType: 'mouse', button: 2 });
+		expect(input.firing).toBe(false);
+	});
+
+	it('the on-screen Fire button holds it', () => {
+		input.pressFire(true);
+		expect(input.firing).toBe(true);
+		input.pressFire(false);
+		expect(input.firing).toBe(false);
+	});
+
+	it('the right trigger fires only while armed, and then leaves the throttle be', () => {
+		const p = pad(0);
+		pads = [p];
+		p.buttons[7] = { pressed: true, value: 1 };
+		input.pollFrame();
+		// Not armed (Fighter): the trigger is the throttle.
+		expect(input.firing).toBe(false);
+		const before = input.throttle;
+		input.sampleStep(500);
+		expect(input.throttle).toBeGreaterThan(before);
+		input.setArmed(true);
+		input.pollFrame();
+		expect(input.firing).toBe(true);
+		const armed = input.throttle;
+		input.sampleStep(500);
+		expect(input.throttle).toBe(armed);
+		p.buttons[7] = { pressed: false, value: 0 };
+		input.pollFrame();
+		expect(input.firing).toBe(false);
+	});
+
+	it('lets go when focus leaves, and when Guardian goes', () => {
+		emit(canvas, 'keydown', { code: 'KeyQ' });
+		mouse('pointerdown');
+		input.pressFire(true);
+		input.clear();
+		expect(input.firing).toBe(false);
+		mouse('pointerdown');
+		input.setGuardian(false);
+		expect(input.firing).toBe(false);
+	});
+
+	it('takes neither Q nor the click without Guardian', () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement);
+		expect(emit(canvas, 'keydown', { code: 'KeyQ' }).defaultPrevented).toBe(false);
+		mouse('pointerdown');
+		expect(input.firing).toBe(false);
 	});
 });

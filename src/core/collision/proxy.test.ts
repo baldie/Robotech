@@ -202,7 +202,11 @@ describe('a ray against the boxes (#220, the gun)', () => {
 	it('meets a turned box on its turned face', () => {
 		// A 45-degree turn about y: the corner points at the origin, sqrt(2) nearer.
 		const s = Math.SQRT1_2;
-		const turned = box({ x: 0, y: 0, z: 30 }, { x: 1, y: 1, z: 1 }, { x: 0, y: Math.sin(Math.PI / 8), z: 0, w: Math.cos(Math.PI / 8) });
+		const turned = box(
+			{ x: 0, y: 0, z: 30 },
+			{ x: 1, y: 1, z: 1 },
+			{ x: 0, y: Math.sin(Math.PI / 8), z: 0, w: Math.cos(Math.PI / 8) }
+		);
 		expect(raycast([turned], { x: 0, y: 0, z: 0 }, forward, 100)).toBeCloseTo(30 - Math.SQRT2, 5);
 		expect(rotateVector(turned.orientation, { x: 1, y: 0, z: 0 }).x).toBeCloseTo(s);
 	});

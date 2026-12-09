@@ -316,13 +316,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 					...body,
 					run: {
 						...body.run,
-						lead: stepLead(
-							body.run.lead,
-							rules.lead,
-							body.run.craft,
-							body.run.arrival,
-							STEP_MS
-						)
+						lead: stepLead(body.run.lead, rules.lead, body.run.craft, body.run.arrival, STEP_MS)
 					}
 				}
 			: body;
