@@ -40,6 +40,9 @@ export const KEYS = {
 	 * it (#222): G, free everywhere else. Like E, taken only where Guardian is.
 	 */
 	exit: ['KeyG'],
+	/** On foot (#416): Space jumps, C held crouches. Taken only while the pilot is out. */
+	jump: ['Space'],
+	crouch: ['KeyC'],
 	/** Opens the settings menu and closes it again (#128). */
 	menu: ['Escape'],
 	/** Fly again, once the run has ended. */
@@ -90,6 +93,9 @@ export const PAD = {
 	missile: [2],
 	/** B gets out and back in (#222); in play it does nothing else (it is the menu's back). */
 	exit: [1],
+	/** On foot (#416): X jumps (the missiles' button, idle out of the fighter), LB held crouches. */
+	jump: [2],
+	crouch: [4],
 	/** Start opens the menu in flight. */
 	menu: [9],
 	confirm: [0],
@@ -204,9 +210,16 @@ export function controlRows(
 					},
 					{
 						action: 'On foot: look',
-						keys: `${keyOf('yawLeft')} ${keyOf('yawRight')} turn`,
+						keys: `Mouse (click to lock) · ${keyOf('yawLeft')} ${keyOf('yawRight')} turn`,
 						pad: 'Right stick',
 						touch: 'Drag on the right half'
+					},
+					// Jump and crouch (#416). Touch has no button for them yet.
+					{
+						action: 'On foot: jump / crouch',
+						keys: `${keyOf('jump')} / hold ${keyOf('crouch')}`,
+						pad: `${padOf('jump')} / hold ${padOf('crouch')}`,
+						touch: '—'
 					}
 				]
 			: [];

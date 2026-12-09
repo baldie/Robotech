@@ -143,6 +143,16 @@ export interface BreakablesOptions {
 /** Grid cell for the prop lookup, metres. */
 const CELL = 32;
 
+/** A tree's trunk radius at scale 1, metres: what a mover runs into (#413). */
+export const TRUNK = 0.35;
+
+/** The space a mover sweeps (core/city/breakThrough Body). */
+export interface ThroughBody {
+	readonly reach: number;
+	readonly below: number;
+	readonly above: number;
+}
+
 const lerp = (range: readonly [number, number], k: number) => range[0] + (range[1] - range[0]) * k;
 const clamp01 = (x: number) => Math.min(Math.max(x, 0), 1);
 
@@ -236,6 +246,74 @@ export class Breakables {
 				a.placement.z - b.placement.z ||
 				a.placement.y - b.placement.y
 		);
+	}
+
+	/**
+	 * Every whole prop a mover's `body` runs into going from `from` to `to`
+	 * (#413), in the order it reaches them. A car by its footprint, turned to its
+	 * heading; a pole by its post; a tree by its trunk: the canopy is brushed
+	 * aside, never run into. Heights count: a fighter over the roofs of the cars
+	 * touches none.
+	 */
+	crossed(from: Vec3, to: Vec3, body: ThroughBody): Placement[] {
+		const len = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z);
+		const pad = body.reach + 4;
+		const found = new Map<Placement, number>();
+		const steps = Math.max(1, Math.ceil(len / 0.5));
+		const x0 = Math.min(from.x, to.x) - pad,
+			x1 = Math.max(from.x, to.x) + pad;
+		const z0 = Math.min(from.z, to.z) - pad,
+			z1 = Math.max(from.z, to.z) + pad;
+		for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++)
+			for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++)
+				for (const p of this.grid.get(this.key(cx, cz)) ?? []) {
+					if (this.states.has(p) || p.x < x0 || p.x > x1 || p.z < z0 || p.z > z1) continue;
+					const kind = breakKindOf(p.item)!;
+					const [w, h, d] = itemSize(p.item);
+					const top = p.y + h * p.scale;
+					const r =
+						kind === 'tree'
+							? TRUNK * p.scale + body.reach
+							: Math.min(w, d) * 0.5 * p.scale + body.reach;
+					const c = Math.cos(p.yaw),
+						s = Math.sin(p.yaw);
+					for (let i = 0; i <= steps; i++) {
+						const t = i / steps;
+						const x = from.x + (to.x - from.x) * t;
+						const y = from.y + (to.y - from.y) * t;
+						const z = from.z + (to.z - from.z) * t;
+						if (y - body.below > top || y + body.above < p.y) continue;
+						const dx = x - p.x,
+							dz = z - p.z;
+						let inside: boolean;
+						if (kind === 'car') {
+							// Into the car's own frame (Babylon's yaw: local x -> (cos, -sin), z -> (sin, cos)).
+							const u = dx * c - dz * s,
+								v = dx * s + dz * c;
+							inside =
+								Math.abs(u) < (w / 2) * p.scale + body.reach &&
+								Math.abs(v) < (d / 2) * p.scale + body.reach;
+						} else inside = dx * dx + dz * dz < r * r;
+						if (inside) {
+							found.set(p, t);
+							break;
+						}
+					}
+				}
+		return [...found].sort((a, b) => a[1] - b[1]).map(([p]) => p);
+	}
+
+	/**
+	 * Breaks one prop now, knocked from `from` (#413): it falls or crumples away
+	 * from it, as a hit there would break it. False if it was already broken.
+	 */
+	knock(p: Placement, from: Vec3, now: number): boolean {
+		if (this.states.has(p) || !breakKindOf(p.item)) return false;
+		const state = this.stateFor(p, from, now);
+		this.states.set(p, state);
+		this.live.push({ placement: p, state });
+		this.unheard.push({ placement: p, state });
+		return true;
 	}
 
 	/**

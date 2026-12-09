@@ -90,6 +90,7 @@ describe('the experiment registry (#255)', () => {
 	it('ships the features on trial today, all off', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
 		// Only what is still undecided: the building interiors (#217, ?at=inside),
+<<<<<<< HEAD
 		// kept until the pilot can walk round the city (David, 2026-12-09),
 		// the office interiors (#317), on foot (#222), the city's shadows (#334) and the rest.
 		expect([...params].sort()).toEqual([
@@ -102,6 +103,11 @@ describe('the experiment registry (#255)', () => {
 			'protoculture',
 			'radar'
 		]);
+=======
+		// kept until the pilot can walk round the city (David, 2026-12-09), and
+		// the protoculture pickups (#361).
+		expect([...params].sort()).toEqual(['aiedit', 'at', 'protoculture']);
+>>>>>>> origin/main
 		// Decided, and how the game plays now: Guardian (#251), the city reached
 		// through the arrival (#216, #215), the tactical intruder (#192); and on
 		// 2026-12-09 Battloid (#219), the guide in (#226), impact frames (#263),
@@ -126,7 +132,11 @@ describe('the experiment registry (#255)', () => {
 			'glint',
 			'slipstream',
 			'speedlines',
-			'barrier'
+			'barrier',
+			'glass',
+			'breakables',
+			'foot',
+			'office'
 		]) {
 			expect(params).not.toContain(decided);
 		}
@@ -154,6 +164,11 @@ describe('stored experiments', () => {
 			JSON.stringify({ biome: 'city', guardian: 'on', gravity: 'z', autopilot: 1 })
 		);
 		expect(loadExperiments(store, registry)).toEqual({ biome: 'city' });
+	});
+	it('ignores a stored On foot (or glass, breakables, office) the menu used to offer', () => {
+		const old = JSON.stringify({ foot: 'on', glass: 'on', breakables: 'on', office: 'on' });
+		expect(loadExperiments(memory(old), EXPERIMENTS)).toEqual({});
+		expect(experimentSearch('?biome=city', { foot: 'on' }, EXPERIMENTS)).toBe('?biome=city');
 	});
 	it('reads a corrupt, blocked or missing store as empty, and never throws', () => {
 		expect(loadExperiments(memory('{nope'), registry)).toEqual({});

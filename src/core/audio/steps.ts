@@ -1,0 +1,127 @@
+/**
+ * The pilot's footsteps on foot (#416): David's three recordings, which one
+ * plays for each footfall, and how loud. Engine-free; src/ui/stepAudio.ts
+ * plays what this says, on the engine's bus, so the Sound mute and the
+ * hidden-tab suspend cover them.
+ *
+ * Two of the files are runs of steps, not one: `footsteps_concrete` holds
+ * eight on a hard floor (seven used), `footsteps_grass` nine on grass. Each footfall plays
+ * one of those steps (a slice: where it starts and how long it rings), never
+ * the same slice twice in a row. The third, `single_footstep_on_broken_glass`,
+ * is one step crunching glass: it plays instead of the floor's when the foot
+ * comes down on the glitter a broken pane left (core/city/glass, #363).
+ *
+ * A landing from a jump or a fall is the floor's step played heavier: louder
+ * and a little slower, harder the faster it came down.
+ *
+ * Taste call (taste:audio): the sounds are David's; the levels, the slices and
+ * the landing's weight are our guesses, cheap to change.
+ */
+
+/** What the foot comes down on. */
+export type StepSurface = 'concrete' | 'grass' | 'glass';
+
+/**
+ * The files as supplied (assets/audio/sfx/<name>.wav; 48 kHz stereo),
+ * measured with ffmpeg's ebur128 over the whole file, gaps and all:
+ * integrated loudness, length. Encoded as they are: none reaches -5 dBFS.
+ */
+export const STEP_CLIPS = {
+	footsteps_concrete: { lufs: -28.8, seconds: 2.25 },
+	footsteps_grass: { lufs: -37.0, seconds: 3.0 },
+	single_footstep_on_broken_glass: { lufs: -27.1, seconds: 0.4865 }
+} as const;
+export type StepClip = keyof typeof STEP_CLIPS;
+export const STEP_CLIP_NAMES = Object.keys(STEP_CLIPS) as StepClip[];
+
+/**
+ * Where each step starts in its file (s), read off a 20 ms envelope of the
+ * file: 20 ms before each heel strike, so the attack is whole. Each rings for
+ * `length` s, short of the next step's start.
+ */
+export const STEP_SLICES: Readonly<
+	Record<StepSurface, { clip: StepClip; starts: readonly number[]; length: number }>
+> = {
+	concrete: {
+		clip: 'footsteps_concrete',
+		// The eighth, at 2.08 s, is cut short by the file's end: left out.
+		starts: [0.14, 0.38, 0.66, 0.94, 1.22, 1.5, 1.78],
+		length: 0.24
+	},
+	grass: {
+		clip: 'footsteps_grass',
+		starts: [0, 0.3, 0.64, 1.0, 1.36, 1.72, 2.06, 2.36, 2.66],
+		length: 0.3
+	},
+	glass: { clip: 'single_footstep_on_broken_glass', starts: [0], length: 0.4865 }
+};
+
+/**
+ * Where each surface lands, in LUFS of its file at the ear: well under the
+ * Battloid's footfall (-21, core/audio/film) and the city's breaks
+ * (core/audio/city), a person beside a 14 m machine. Grass is softer than
+ * concrete underfoot, so its quieter file is lifted only part of the way.
+ */
+export const STEP_LUFS: Readonly<Record<StepSurface, number>> = {
+	concrete: -31,
+	grass: -36,
+	glass: -29
+};
+
+/** A landing this fast (m/s down) and over is the heaviest (a drop of about 3 m). */
+export const LANDING_FULL = 8;
+/** At its heaviest, a landing is this much louder (linear)... */
+export const LANDING_GAIN = 2;
+/** ...and played this much slower. */
+export const LANDING_RATE = 0.82;
+/** Each step's pitch wanders this much either way, so a run is never a loop. */
+export const STEP_JITTER = 0.06;
+
+/** The linear gain that lands `clip` at `lufs`. */
+export function stepGain(clip: StepClip, lufs: number): number {
+	return 10 ** ((lufs - STEP_CLIPS[clip].lufs) / 20);
+}
+
+/** One step to play: which file, from where and for how long, how loud and how fast. */
+export interface StepPlay {
+	readonly clip: StepClip;
+	readonly offset: number;
+	readonly duration: number;
+	readonly gain: number;
+	readonly rate: number;
+}
+
+/** The slice each surface played last: the next is never the same one. */
+export type StepState = Readonly<Partial<Record<StepSurface, number>>>;
+export const STEPS_IDLE: StepState = {};
+
+/**
+ * A foot coming down on `surface`. `landed` is the landing's speed (m/s
+ * down) for a landing, absent for a footfall. `random` is 0..1.
+ */
+export function stepSound(
+	state: StepState,
+	surface: StepSurface,
+	random: () => number,
+	landed?: number
+): { state: StepState; play: StepPlay } {
+	const slices = STEP_SLICES[surface];
+	const n = slices.starts.length;
+	const last = state[surface] ?? -1;
+	let turn = Math.min(n - 1, Math.floor(random() * n));
+	if (n > 1 && turn === last) turn = (turn + 1 + Math.floor(random() * (n - 1))) % n;
+	const heavy = landed === undefined ? 0 : Math.min(1, Math.max(0, landed / LANDING_FULL));
+	const jitter = 1 + (random() * 2 - 1) * STEP_JITTER;
+	return {
+		state: { ...state, [surface]: turn },
+		play: {
+			clip: slices.clip,
+			offset: slices.starts[turn]!,
+			duration: slices.length,
+			gain:
+				stepGain(slices.clip, STEP_LUFS[surface]) *
+				(landed === undefined ? 1 : 1.3 + (LANDING_GAIN - 1.3) * heavy),
+			rate: jitter * (landed === undefined ? 1 : 1 - (1 - LANDING_RATE) * (0.5 + 0.5 * heavy))
+		}
+	};
+}

@@ -53,13 +53,13 @@ export function wantsChase(search: string): boolean {
 }
 
 /**
- * Office interiors (#317): the buildings furnished from David's office pack
- * instead of the living-room pieces. Options > Experimental > Office interiors
- * is the way in; `?office=on` is its debug word (capture, tests).
+ * Office interiors (#317): the buildings furnished from David's office pack.
+ * Standard since David kept them (2026-12-09). `?office=off` is a debug kill
+ * switch (capture, tests).
  */
 export function pickOffices(search: string): boolean {
 	const raw = new URLSearchParams(search).get('office')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**
@@ -74,16 +74,17 @@ export function pickCityShadows(search: string): boolean {
 
 /**
  * On foot (#222): the pilot gets out of Guardian or Battloid in the city.
- * Options > Experimental > On foot is the way in; `?foot=on` is its debug word.
+ * Standard since David kept it (2026-12-09). `?foot=off` is a debug kill
+ * switch. An old stored `foot=on` from the menu is harmless.
  */
 export function pickFoot(search: string): boolean {
 	const raw = new URLSearchParams(search).get('foot')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**
  * Protoculture pickups inside Macross City's buildings (#361), for the pilot
- * on foot: only with On foot also on. Options > Experimental > Protoculture is
+ * on foot. Options > Experimental > Protoculture is
  * the way in; `?protoculture=on` is its debug word.
  */
 export function pickProtoculture(search: string): boolean {
@@ -93,22 +94,22 @@ export function pickProtoculture(search: string): boolean {
 
 /**
  * Breaking glass (#363): Macross City's windows shatter when a mech comes
- * close. Options > Experimental > Breaking glass is the way in; `?glass=on`
- * is its debug word (capture, tests).
+ * close. Standard since David kept it (2026-12-09). `?glass=off` is a debug
+ * kill switch (capture, tests).
  */
 export function pickGlass(search: string): boolean {
 	const raw = new URLSearchParams(search).get('glass')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**
  * City breakables (#224): Macross City's cars crumple and its poles, signs and
- * trees topple when a mech comes close. Options > Experimental > City
- * breakables is the way in; `?breakables=on` is its debug word (capture, tests).
+ * trees topple when a mech comes close. Standard since David kept them
+ * (2026-12-09). `?breakables=off` is a debug kill switch (capture, tests).
  */
 export function pickBreakables(search: string): boolean {
 	const raw = new URLSearchParams(search).get('breakables')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**

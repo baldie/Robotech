@@ -3,7 +3,13 @@
 // separate chunk the space boot never downloads.
 import type { Scene } from '@babylonjs/core/scene';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
-import { cityProxies, citySpawn, createCityGraze } from '../../core/city/biome';
+import {
+	cityProxies,
+	citySpawn,
+	createCityGraze,
+	postsByBox,
+	standingPosts
+} from '../../core/city/biome';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
@@ -43,8 +49,14 @@ export interface CityBiome {
 	readonly spawn: SpawnPose;
 	/** The hull graze, against the city's buildings, walkways and hold. */
 	readonly graze: Graze;
-	/** The boxes it grazes, for the debug overlay (render/graze). */
+	/** The city's boxes, every car among them: what missiles burst on, and the debug overlay (render/graze). */
 	readonly proxies: readonly Box[];
+	/**
+	 * What stops the craft, in any form: the boxes it grazes, stands on and
+	 * lands on. `proxies` less the cars while the street breaks (#413; all of it with `?breakables=off`): a
+	 * car is run through then, slowing the craft, never a wall.
+	 */
+	readonly solid: readonly Box[];
 	readonly view: CityView;
 	/**
 	 * `?interior=<building>` or `?at=inside` (#217): one building's inside, built
@@ -53,12 +65,12 @@ export interface CityBiome {
 	readonly interior: InteriorHandle | null;
 	/**
 	 * On foot (#222): what the pilot walks on and into, and what draws them
-	 * (the pilot, the inside of the building at hand, the open door). Null
-	 * unless Options > Experimental > On foot is on (`?foot=on`).
+	 * (the pilot, the inside of the building at hand, the open door). Standard; null
+	 * only with the debug kill switch `?foot=off`.
 	 */
 	readonly foot: {
 		readonly world: FootWorld;
-		/** Protoculture pickups (#361): null unless Options > Experimental > Protoculture is on too. */
+		/** Protoculture pickups (#361): null unless Options > Experimental > Protoculture is on. */
 		readonly protoculture: Protoculture | null;
 		/** The protoculture radar (#415), with Protoculture on: a scope that pings the way `sweep` says. */
 		radar(sweep: Sweep): Radar | null;
@@ -66,14 +78,14 @@ export interface CityBiome {
 	} | null;
 	/**
 	 * Breaking glass (#363): the windows and shopfronts that shatter, and the
-	 * glass they throw. Null unless Options > Experimental > Breaking glass is
-	 * on (`?glass=on`): off, the city is drawn exactly as without it.
+	 * glass they throw. Standard; null only with
+	 * the debug kill switch `?glass=off`, when the city is drawn exactly as without it.
 	 */
 	readonly glass: GlassKit | null;
 	/**
 	 * Breakable props (#224): cars that crumple, poles, signs and trees that
-	 * topple. Null unless Options > Experimental > City breakables is on
-	 * (`?breakables=on`): off, nothing is created and the props are drawn as ever.
+	 * topple. Standard; null only with
+	 * the debug kill switch `?breakables=off`: nothing is created and the props are drawn as ever.
 	 */
 	readonly breakables: BreakablesKit | null;
 }
@@ -100,9 +112,10 @@ export function loadCityBiome(
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	const look = CITY_LOOK;
 	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
-	// City breakables (#224): the lamps are props too (#386), so the shell leaves them out.
+	// City breakables (#224): whether the street's props break. They are instances
+	// either way (#412): the shell never bakes a street object a kit draws.
 	const breakable = pickBreakables(search);
-	const shell = createCity(scene, shellLayout(layout, { lamps: breakable }), {
+	const shell = createCity(scene, shellLayout(layout), {
 		lowPower,
 		look
 	});
@@ -111,7 +124,6 @@ export function loadCityBiome(
 	const props = createCityProps(scene, layout, {
 		lowPower,
 		look,
-		lamps: breakable,
 		extra: evacuation.cars
 	});
 	// `?smoketime=<s>` (capture only, #402): the smoke's clock starts that far on, so two
@@ -139,15 +151,25 @@ export function loadCityBiome(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
 	const proxies = cityProxies(layout, evacuation.cars);
+	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
+	const solidOptions = { cars: !breakable };
+	const solid = breakable ? cityProxies(layout, evacuation.cars, solidOptions) : proxies;
+	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
+	// them, while it stands. Once it is down, its box goes with it.
+	const posts = postsByBox(props.placements);
+	const footProxies = [...proxies, ...posts.keys()];
+	const standing = (world: FootWorld) =>
+		breakables ? standingPosts(world, posts, (p) => breakables.isDown(p)) : world;
 	return {
 		seed,
 		layout,
 		spawn: citySpawn(layout, search),
-		graze: createCityGraze(layout, graze, evacuation.cars),
+		graze: createCityGraze(layout, graze, evacuation.cars, solidOptions),
 		proxies,
+		solid,
 		view,
 		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,
-		foot: pickFoot(search) ? footKit(scene, layout, proxies, view, search) : null,
+		foot: pickFoot(search) ? footKit(scene, layout, footProxies, view, search, standing) : null,
 		glass,
 		breakables
 	};
@@ -159,10 +181,11 @@ function footKit(
 	layout: CityLayout,
 	proxies: readonly Box[],
 	view: CityView,
-	search: string
+	search: string,
+	standing: (world: FootWorld) => FootWorld
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
-	const world = createFootWorld(layout, proxies, { offices: pickOffices(search) });
+	const world = standing(createFootWorld(layout, proxies, { offices: pickOffices(search) }));
 	const protoculture = pickProtoculture(search)
 		? createProtoculture(world, { offices: pickOffices(search) })
 		: null;

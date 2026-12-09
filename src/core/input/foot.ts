@@ -2,8 +2,11 @@
  * On-foot controls (#222), engine-free: what the devices' raw travel means as
  * the pilot's stick and look. The DOM wiring is render/devices/flightInput.
  *
- * - Keyboard: W/S/A/D run, ← → turn, Shift sprints. The mouse does not turn or
- *   look, on foot as in the machine (David, 2026-12-09, #360).
+ * - Keyboard and mouse: W/S/A/D run, ← → turn, Shift sprints. The mouse looks
+ *   as a shooter's does (David, 2026-12-09, #397): a click on the canvas locks
+ *   the pointer and its travel turns and tilts the look (`lookSensitivity`).
+ *   Esc, the menu or getting back in lets it go. `?mouseaim=off` (debug) is
+ *   #360's no-mouse look. In the machine the mouse never turns anything.
  * - Pad: the left stick runs, the right stick looks, A sprints.
  * - Touch, with nothing drawn (Decisions/0012's spirit): a thumb landing on the
  *   left half is an invisible stick from where it landed, pushed past its gate
@@ -19,6 +22,8 @@ export type { FootIntent };
 export const FOOT_INPUT = {
 	/** Radians of look per pixel of a thumb's drag. */
 	thumb: 0.006,
+	/** Radians of look per pixel of a locked mouse's travel: about 0.13 degrees, a shooter's middle. */
+	lookSensitivity: 0.0022,
 	/** Radians a second at full stick or an arrow held. */
 	stickRate: 3,
 	/** The move thumb's full deflection, as a fraction of the screen's short side. */
@@ -48,13 +53,44 @@ export interface LookTravel {
 	readonly stick: { readonly x: number; readonly y: number };
 	/** The arrows: x right, y up. */
 	readonly keys: { readonly x: number; readonly y: number };
+	/** Pixels a locked mouse travelled (y down, #397); absent for none. */
+	readonly mouse?: { readonly x: number; readonly y: number };
 }
 
 /** The look's turn (right positive) and tilt (up positive) for one step. */
 export function footLook(t: LookTravel, dtMs: number): { turn: number; tilt: number } {
 	const rate = (FOOT_INPUT.stickRate * dtMs) / 1000;
+	const mx = t.mouse?.x ?? 0;
+	const my = t.mouse?.y ?? 0;
 	return {
-		turn: t.thumb.x * FOOT_INPUT.thumb + (t.stick.x + t.keys.x) * rate,
-		tilt: -t.thumb.y * FOOT_INPUT.thumb + (-t.stick.y + t.keys.y) * rate
+		turn:
+			t.thumb.x * FOOT_INPUT.thumb +
+			mx * FOOT_INPUT.lookSensitivity +
+			(t.stick.x + t.keys.x) * rate,
+		tilt:
+			-t.thumb.y * FOOT_INPUT.thumb -
+			my * FOOT_INPUT.lookSensitivity +
+			(-t.stick.y + t.keys.y) * rate
 	};
+}
+
+/**
+ * The pointer lock for the mouse's look on foot (#397), as the pilot gets out
+ * or back in: ask for it on getting out (the press is the gesture a browser
+ * wants; a click on the canvas asks again if it refused), let it go on getting
+ * back in. Never in the machine, never with `?mouseaim=off`.
+ */
+export function lockOnFoot(
+	wasOnFoot: boolean,
+	onFoot: boolean,
+	enabled: boolean
+): 'request' | 'release' | null {
+	if (wasOnFoot === onFoot) return null;
+	if (!onFoot) return 'release';
+	return enabled ? 'request' : null;
+}
+
+/** A click on the canvas asks for the lock only on foot, with the look on, and not already locked. */
+export function lockOnClick(onFoot: boolean, enabled: boolean, locked: boolean): boolean {
+	return onFoot && enabled && !locked;
 }

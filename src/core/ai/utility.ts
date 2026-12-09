@@ -18,7 +18,8 @@ import { clamp } from '../math';
 export const ACTIONS = ['approach', 'flank', 'retreat', 'attack', 'cover'] as const;
 export type Action = (typeof ACTIONS)[number];
 
-export type Scores = Readonly<Record<Action, number>>;
+/** Every action's score. `A` is a table's own actions: the five by default, the city's (#411) another. */
+export type Scores<A extends string = Action> = Readonly<Record<A, number>>;
 
 /** What an enemy can do. The same five actions mean different things for each. */
 export interface Capabilities {
@@ -47,6 +48,15 @@ export interface Situation {
 	readonly cover: number;
 	/** The player's health, 0-1: their shield (#227), so an enemy presses one who is weak. */
 	readonly foe: number;
+	/**
+	 * The city intruder's (#411); 0 where absent. `armed`: the player is in a
+	 * Veritech, 1, or on foot, 0. `exposed`: a pilot on foot out in the open,
+	 * 1, or under a roof or in the machine, 0. `whim`: its mood, 0-1, drifting
+	 * slowly, so what it does "sometimes" is a curve like any other.
+	 */
+	readonly armed?: number;
+	readonly exposed?: number;
+	readonly whim?: number;
 	readonly can: Capabilities;
 }
 
@@ -84,13 +94,13 @@ export interface Rule {
 }
 
 /** The behaviour examples: one rule per action. Data, so a designer edits it, not code. */
-export type Behaviour = Readonly<Record<Action, Rule>>;
+export type Behaviour<A extends string = Action> = Readonly<Record<A, Rule>>;
 
-export type Scorer = (situation: Situation) => Scores;
+export type Scorer<A extends string = Action> = (situation: Situation) => Scores<A>;
 
 export function scoreRule(rule: Rule, s: Situation): number {
 	let score = rule.weight;
-	for (const c of rule.considerations) score *= curve(c.curve, s[c.input]);
+	for (const c of rule.considerations) score *= curve(c.curve, s[c.input] ?? 0);
 	if (rule.needs && !s.can[rule.needs.capability]) score *= rule.needs.without;
 	if (rule.or) score = Math.max(score, scoreRule(rule.or, s));
 	return clamp(score, 0, 1);
@@ -106,9 +116,25 @@ export function scoreActions(behaviour: Behaviour, s: Situation): Scores {
 	};
 }
 
+/** Any table's scores, in the order of `actions` (the city's, #411). */
+export function scoreTable<A extends string>(
+	behaviour: Behaviour<A>,
+	actions: readonly A[],
+	s: Situation
+): Scores<A> {
+	const scores = {} as Record<A, number>;
+	for (const action of actions) scores[action] = scoreRule(behaviour[action], s);
+	return scores;
+}
+
 /** The best-scoring action; an exact tie goes to the earlier one in ACTIONS. */
 export function best(scores: Scores): Action {
-	let top: Action = ACTIONS[0];
-	for (const action of ACTIONS) if (scores[action] > scores[top]) top = action;
+	return bestOf(scores, ACTIONS);
+}
+
+/** The best-scoring of `actions`; an exact tie goes to the earlier one. */
+export function bestOf<A extends string>(scores: Scores<A>, actions: readonly A[]): A {
+	let top = actions[0]!;
+	for (const action of actions) if (scores[action] > scores[top]) top = action;
 	return top;
 }

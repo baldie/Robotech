@@ -5,9 +5,9 @@ import type { TouchScheme } from '../../core/input/touch';
 /** The reminder on foot (#222): run, look, sprint, and the way back in. */
 export function footHint(device: InputDevice): string {
 	if (device === 'gamepad')
-		return `Left stick run · Right stick look · ${padOf('boost')} sprint · ${padOf('exit')} get in`;
+		return `Left stick run · Right stick look · ${padOf('boost')} sprint · ${padOf('jump')} jump · ${padOf('exit')} get in`;
 	if (device === 'touch') return 'Left thumb run · right thumb look';
-	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · ${keyOf('yawLeft')}/${keyOf('yawRight')} turn · ${keyOf('boost')} sprint · ${keyOf('exit')} get in`;
+	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look · ${keyOf('jump')} jump · ${keyOf('crouch')} crouch · ${keyOf('boost')} sprint · ${keyOf('exit')} get in`;
 }
 
 /**
