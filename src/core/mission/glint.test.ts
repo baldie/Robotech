@@ -5,7 +5,6 @@ import {
 	GLINT_PEAK_PX,
 	GLINT_START,
 	glintLook,
-	pickGlint,
 	stepGlint,
 	type GlintState
 } from './glint';
@@ -25,10 +24,6 @@ const seen = { phase: 'contact', visible: true };
 const hidden = { phase: 'contact', visible: false };
 
 describe('enemy glint', () => {
-	it('is off unless asked for', () => {
-		expect(pickGlint('')).toBe(false);
-		expect(pickGlint('?glint=on')).toBe(true);
-	});
 	it('fires once on the free-flight to contact edge', () => {
 		expect(run([flight, flight, seen, seen, seen, { phase: 'chase', visible: true }]).fires).toBe(
 			1

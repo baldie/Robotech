@@ -294,8 +294,6 @@ export interface InstanceSetOptions {
 	readonly standIns?: (item: ItemRef) => readonly StandIn[];
 	/** Metres past its reach an item is still uploaded, so the eye can move between uploads (default GATHER_SLACK). */
 	readonly slack?: number;
-	/** Car colours (#358, Options > Experimental): a body tint per car. Off: today's paint. */
-	readonly carPaint?: boolean;
 }
 
 /**
@@ -335,7 +333,7 @@ export class InstanceSet {
 			if (!source) continue;
 			const fixed = byItem.get(item) ?? [];
 			const buffer = new Float32Array(Math.max(1, fixed.length) * 16);
-			const paint = !!options.carPaint && isCarItem(drawn);
+			const paint = isCarItem(drawn);
 			const tints = paint ? new Float32Array(Math.max(1, fixed.length) * 3) : null;
 			const meshes = source.parts.map(({ mesh, map }, k) => {
 				const m = mesh.clone(`${options.name} ${drawn} ${k}`, options.parent ?? null);

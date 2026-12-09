@@ -20,22 +20,20 @@ function scene() {
 }
 
 describe('the barrier view (#265)', () => {
-	it('creates nothing with the toggle off, or in the city', () => {
+	it('creates nothing in the city, and the barrier in space', () => {
 		const s = scene();
 		const before = [
 			s.meshes.length,
 			s.materials.length,
 			s.onBeforeRenderObservable.observers.length
 		];
-		expect(barrierFor(s, '', false)).toBeNull();
-		expect(barrierFor(s, '?barrier=off', false)).toBeNull();
-		expect(barrierFor(s, '?barrier=on', true)).toBeNull();
+		expect(barrierFor(s, true)).toBeNull();
 		expect([
 			s.meshes.length,
 			s.materials.length,
 			s.onBeforeRenderObservable.observers.length
 		]).toEqual(before);
-		expect(barrierFor(s, '?barrier=on', false)).not.toBeNull();
+		expect(barrierFor(s, false)).not.toBeNull();
 		expect(s.meshes.length).toBe(before[0]! + 2);
 	});
 

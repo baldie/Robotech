@@ -97,38 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?speedlines=on` (core/feel/speedLines pickSpeedLines, ui/hud/speedLines).
-	toggle({
-		param: 'speedlines',
-		on: 'on',
-		label: 'Speed lines',
-		about: 'Thin hand-drawn lines flicker in at the screen�s edges at full boost',
-		issue: 270
-	}),
-	// `?slipstream=on` (core/mission/slipstream pickSlipstream, core/run, main.ts).
-	toggle({
-		param: 'slipstream',
-		on: 'on',
-		label: 'Slipstream',
-		about: 'Tuck in behind the intruder in the chase and its thruster wake pulls you along',
-		issue: 267
-	}),
-	// `?glint=on` (core/mission/glint pickGlint, render/mission, ui/engineAudio glint).
-	toggle({
-		param: 'glint',
-		on: 'on',
-		label: 'Enemy glint',
-		about: 'A star glint and a short shing on the intruder’s first sight, once a run',
-		issue: 268
-	}),
-	// `?barrier=on` (core/barrier pickBarrier, render/barrier, main.ts).
-	toggle({
-		param: 'barrier',
-		on: 'on',
-		label: 'Pinpoint barrier',
-		about: 'A glowing disc slides over the SDF-1’s hull to catch bursts of Zentraedi fire',
-		issue: 265
-	}),
 	// `?office=on` (core/city/pick pickOffices, render/city/officeView).
 	toggle({
 		param: 'office',
@@ -136,14 +104,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		label: 'Office interiors',
 		about: 'Macross City’s buildings furnished as offices left in a hurry, from the office pack',
 		issue: 317
-	}),
-	// `?plated=on` (core/city/pick pickPlatedHold, render/city/build holdShell).
-	toggle({
-		param: 'plated',
-		on: 'on',
-		label: 'Plated hold walls',
-		about: 'The walls round Macross City in tall framed, bolted panels instead of flat plating',
-		issue: 359
 	}),
 	// `?foot=on` (core/city/pick pickFoot): G, the pad's B or the Get out button.
 	toggle({
@@ -154,15 +114,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Get out of Guardian or Battloid in Macross City, walk in through a door and climb the stairs',
 		issue: 222
 	}),
-	// `?carcolours=on` (core/city/pick pickCarPaint, core/city/carPaint, render/city/kitView).
-	toggle({
-		param: 'carcolours',
-		on: 'on',
-		label: 'Car colours',
-		about:
-			'Parked cars in a mix of white, silver, black, red, blue and more, not each pack’s one paint',
-		issue: 358
-	}),
 	// `?cityshadows=on` (core/city/pick pickCityShadows, render/city/shadowRig).
 	toggle({
 		param: 'cityshadows',
@@ -171,15 +122,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Macross City’s towers, trees and your Veritech cast flat cel shadows, and everything sits on the ground',
 		issue: 334
-	}),
-	// `?evacuation=on` (core/city/pick pickEvacuation, core/city/evacuation, render/city/evacuationView).
-	toggle({
-		param: 'evacuation',
-		on: 'on',
-		label: 'Evacuation signs',
-		about:
-			'Macross City shows its people just left: smoke columns from small fires, jammed cars, dropped suitcases and bikes',
-		issue: 336
 	}),
 	// `?protoculture=on` (core/city/pick pickProtoculture, core/city/protoculture, render/city/pickupView).
 	toggle({

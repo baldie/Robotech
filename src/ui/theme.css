@@ -349,18 +349,21 @@ nav button:focus-visible::before,
 		center / contain no-repeat;
 }
 
-/* The missiles' lock (#221): a diamond round the marker, ink-outlined. Amber
-   and dashed while it builds; a solid red-pink, doubled, once it is made. */
+/* The missiles' lock (#221): a diamond round the marker, ink-outlined, its
+   centre open so the intruder shows through (David, 2026-12-09: the doubled
+   solid diamond hid it at range). Amber and dashed while it builds; locked,
+   four red-pink corners of a diamond, nothing inside. ui/hud/lockReticle
+   fades and shrinks it with range. */
 #lock {
 	width: 3.6rem;
 	height: 3.6rem;
 }
 #lock.seeking {
-	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none'%3E%3Cpath d='M24 3l21 21-21 21L3 24z' stroke='%23000' stroke-width='6' stroke-dasharray='9 6'/%3E%3Cpath d='M24 3l21 21-21 21L3 24z' stroke='%23ffb43c' stroke-width='2.4' stroke-dasharray='9 6'/%3E%3C/svg%3E")
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none'%3E%3Cpath d='M24 3l21 21-21 21L3 24z' stroke='%23000' stroke-width='4' stroke-dasharray='7 8'/%3E%3Cpath d='M24 3l21 21-21 21L3 24z' stroke='%23ffb43c' stroke-width='1.6' stroke-dasharray='7 8'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
 #lock.locked {
-	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round'%3E%3Cg stroke='%23000' stroke-width='7'%3E%3Cpath d='M24 3l21 21-21 21L3 24z'/%3E%3Cpath d='M24 11l13 13-13 13-13-13z'/%3E%3C/g%3E%3Cg stroke='%23ff5a6e' stroke-width='3'%3E%3Cpath d='M24 3l21 21-21 21L3 24z'/%3E%3Cpath d='M24 11l13 13-13 13-13-13z'/%3E%3C/g%3E%3C/svg%3E")
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48' fill='none' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M17 10l7-7 7 7M38 17l7 7-7 7M31 38l-7 7-7-7M10 31l-7-7 7-7' stroke='%23000' stroke-width='5'/%3E%3Cpath d='M17 10l7-7 7 7M38 17l7 7-7 7M31 38l-7 7-7-7M10 31l-7-7 7-7' stroke='%23ff5a6e' stroke-width='2'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
 /* The Missiles button while the pods reload (#221): dimmed, filling back up from the foot. */

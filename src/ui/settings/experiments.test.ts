@@ -63,16 +63,9 @@ describe('the Experimental section as it ships (#302)', () => {
 		expect(rows.map((r) => r.label)).toEqual([
 			'AI behaviour editor',
 			'Start in',
-			'Speed lines',
-			'Slipstream',
-			'Enemy glint',
-			'Pinpoint barrier',
 			'Office interiors',
-			'Plated hold walls',
 			'On foot',
-			'Car colours',
 			'City shadows',
-			'Evacuation signs',
 			'Protoculture',
 			'Breaking glass',
 			'City breakables'
@@ -96,7 +89,14 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Stray salvo',
 			'Light transforming fighter',
 			'City levels',
-			'Impact frames'
+			'Impact frames',
+			'Plated hold walls',
+			'Car colours',
+			'Evacuation signs',
+			'Speed lines',
+			'Slipstream',
+			'Enemy glint',
+			'Pinpoint barrier'
 		]) {
 			expect(labels).not.toContain(gone);
 		}

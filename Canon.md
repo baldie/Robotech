@@ -277,9 +277,12 @@ are gathered at the Daedalus's bow for the Daedalus Attack (above). [solid]
 
 - The game shows **at most one disc at a time**, about 300 m across, sliding
   over the battle-facing hull to catch a short burst of Zentraedi fire
-  (`src/core/barrier/`, #265, Options > Experimental > Pinpoint barrier).
-- **Colour: not documented** by any source found. The game's amber-gold shell
-  with a cream strike is a taste guess. **[unverified]**
+  (`src/core/barrier/`, #265, standard since David kept it, 2026-12-09).
+- **Colour:** pale green glow, white-hot at the impact (on-screen reference,
+  David 2026-12-09). The frame shows a pink Zentraedi beam striking a glowing
+  pale mint-green disc on the hull: a near-white hot core where the beam lands,
+  a soft glowing edge and faint crackle lines across it. The game's bolts stay
+  pink.
 
 Sources: <https://robotech.fandom.com/wiki/SDF-1> (Pinpoint Barrier section),
 <https://robotech.com/roboverse/term/omni-directional-barrier-system>.

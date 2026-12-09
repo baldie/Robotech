@@ -105,9 +105,9 @@ import {
 	tickHitStop
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
-import { rotateVector } from './core/math';
-import { pickSlipstream, SLIPSTREAM, stretchedBy, wakeShiver } from './core/mission/slipstream';
-import { pickSpeedLines, speedLinesActive } from './core/feel/speedLines';
+import { length, rotateVector, sub } from './core/math';
+import { SLIPSTREAM, stretchedBy, wakeShiver } from './core/mission/slipstream';
+import { speedLinesActive } from './core/feel/speedLines';
 import { createSpeedLines } from './ui/hud/speedLines';
 import { createIntroOverlay, NO_WEBGL } from './ui/intro';
 import {
@@ -354,8 +354,8 @@ const spaceRules: RunRules = {
 	gear: gearRules(search, null),
 	// The fighter's missiles (#221): in space nothing stops them but the intruder.
 	missiles: { boxes: [] },
-	// Riding the intruder's wake in the chase (#267, Options > Experimental > Slipstream).
-	slipstream: pickSlipstream(search) ? SLIPSTREAM : null
+	// Riding the intruder's wake in the chase (#267, kept by David 2026-12-09).
+	slipstream: SLIPSTREAM
 };
 /** The rules the run plays by now: space's, or the city's once it is there. */
 let rules: RunRules = city
@@ -479,8 +479,8 @@ const gunView = createGunView(game.scene);
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);
 game.mission.onGlint(() => engineSound.glint());
-// The SDF-1's pinpoint barrier (#265, Options > Experimental): nothing is made unless it is on.
-const barrier = barrierFor(game.scene, search, biome === 'city', { lowPower: isLowPower() });
+// The SDF-1's pinpoint barrier (#265, kept by David 2026-12-09): space only.
+const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower() });
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(search, prefersReducedMotion());
@@ -509,9 +509,8 @@ const ending = createEnding(document.body);
 // Hit-stop and the ink impact frame (#263, standard since David's call of
 // 2026-12-09): a hard shield hit freezes everything for an instant.
 const impactFrame = createImpactFrame(document.body);
-// Hand-drawn speed lines at full boost (#270, Options > Experimental > Speed
-// lines): the canvas exists only with the toggle on.
-const speedLines = pickSpeedLines(search) ? createSpeedLines(document.body) : null;
+// Hand-drawn speed lines at full boost (#270, kept by David 2026-12-09).
+const speedLines = createSpeedLines(document.body);
 let hitStop = createHitStop();
 const padReplay = createPadReplay();
 /**
@@ -1055,7 +1054,7 @@ engine.runRenderLoop(() => {
 			}
 	);
 	frame();
-	if (speedLines) {
+	{
 		const on =
 			ended === null &&
 			!paused &&
@@ -1073,9 +1072,11 @@ engine.runRenderLoop(() => {
 	}
 	marker.update(lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission));
 	// The lock (#221) round the intruder, where it is drawn.
+	const lockAt = launchable ? missileTarget(run) : null;
 	lockReticle.update(
-		launchable && missileTarget(run) ? game.mission.intruderTarget() : null,
-		launchable ? (missiles?.lock ?? null) : null
+		lockAt ? game.mission.intruderTarget() : null,
+		launchable ? (missiles?.lock ?? null) : null,
+		lockAt ? length(sub(lockAt, run.craft.position)) : null
 	);
 	ending.update(ended, input.device, run.doors, {
 		arrives: run.arrives,
