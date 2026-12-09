@@ -23,9 +23,10 @@ describe('buildCity', () => {
 	it('holds the budget at the worst of seeds 0-39, levels on, and the city at 16 draw calls', () => {
 		let worstFull = 0,
 			worstLite = 0;
-		// Measured over seeds 0-39 with the levels on (#297) and the varied roofs (#337), which
-		// only add: 29 is the heaviest full city (430,798, with the 36 soffits of #401), 11 the heaviest low-power one
-		// (224,173); 11 is the next heaviest full one (427,447), 27 the next low-power (224,132).
+		// Measured over seeds 0-39 with the levels on (#297), the varied roofs (#337) and the
+		// headhouses and roof rails of #409, which only add: 29 is the heaviest full city
+		// (438,459) and the heaviest low-power one (229,449); 11 is the next heaviest of both
+		// (437,429 and 228,461), 27 the third low-power (228,386).
 		// Re-measure if a round adds geometry.
 		for (const seed of [29, 27, 11]) {
 			const l = macrossCity(seed);

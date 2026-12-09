@@ -1124,7 +1124,10 @@ export function interiorFor(layout: CityLayout, id: number): Interior {
 	}
 	// The roof's machinery (roofs.ts) is the city's, in the world's frame: a pilot up there runs into it.
 	if (!inside.roof) return inside;
-	return { ...inside, roof: { ...inside.roof, boxes: [...inside.roof.boxes, ...roofKit(layout, b)] } };
+	return {
+		...inside,
+		roof: { ...inside.roof, boxes: [...inside.roof.boxes, ...roofKit(layout, b)] }
+	};
 }
 
 /** The boxes of what roofs.ts stood on a building's top roof: its machinery, not the rails or the headhouse. */
@@ -1368,8 +1371,7 @@ const grow = (r: Rect, d: number): Rect => ({
 });
 const pointRect = (p: XZ): Rect => ({ x0: p[0], x1: p[0], z0: p[1], z1: p[1] });
 const inRect = (r: Rect, x: number, z: number) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
-const overlapRect = (p: Rect, q: Rect) =>
-	p.x0 < q.x1 && q.x0 < p.x1 && p.z0 < q.z1 && q.z0 < p.z1;
+const overlapRect = (p: Rect, q: Rect) => p.x0 < q.x1 && q.x0 < p.x1 && p.z0 < q.z1 && q.z0 < p.z1;
 
 // ---------------------------------------------------------------- the roof
 
@@ -1384,7 +1386,8 @@ function roofExit(frame: Frame, access: RoofAccess, b: Building, y: number): Roo
 	const ceiling = top.y1 + HEADHOUSE - SLAB;
 	const walls = coreWalls(frame, y, ceiling);
 	const boxes: Box[] = [];
-	for (const w of walls) boxes.push(...wallBoxesWithGaps(w.a, w.b, w.thickness, w.y0, w.y1, w.gaps));
+	for (const w of walls)
+		boxes.push(...wallBoxesWithGaps(w.a, w.b, w.thickness, w.y0, w.y1, w.gaps));
 	boxes.push(rectBox(access.house, ceiling, top.y1 + HEADHOUSE));
 	const edge = b.parapet ? 'parapet' : 'rail';
 	if (b.parapet) {
@@ -1684,14 +1687,7 @@ export function buildingAt(layout: CityLayout, x: number, z: number): number {
  * roof's edge, looking out over the city (#409). Capture poses, for the checks.
  */
 export type InteriorAim =
-	| 'door'
-	| 'core'
-	| 'stair'
-	| 'street'
-	| 'well'
-	| 'above'
-	| 'roof'
-	| 'vista';
+	'door' | 'core' | 'stair' | 'street' | 'well' | 'above' | 'roof' | 'vista';
 const AIMS: readonly InteriorAim[] = [
 	'door',
 	'core',

@@ -117,7 +117,9 @@ export function createFootStage(
 			const leaves: Box[] = [];
 			for (const id of world.at(x, z, 4)) {
 				const inside = world.interior(id);
-				leaves.push(...doorLeaves(inside.roof ? [...inside.doors, inside.roof.door] : inside.doors));
+				leaves.push(
+					...doorLeaves(inside.roof ? [...inside.doors, inside.roof.door] : inside.doors)
+				);
 			}
 			const boxes = [...world.near(x, z, 4, y - 2, y + 5), ...leaves];
 			camera = footCamera(pilot, camera, dtMs, tuning, boxes);

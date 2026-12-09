@@ -42,8 +42,7 @@ describe('the roof the stair comes out on (#409)', () => {
 			const c = inside.stair.core;
 			expect(inside.roof.house).toEqual(c);
 			const p = houses.find(
-				(h) =>
-					Math.abs(h.x - (c.x0 + c.x1) / 2) < 1e-9 && Math.abs(h.z - (c.z0 + c.z1) / 2) < 1e-9
+				(h) => Math.abs(h.x - (c.x0 + c.x1) / 2) < 1e-9 && Math.abs(h.z - (c.z0 + c.z1) / 2) < 1e-9
 			);
 			expect(p, `building ${inside.id}`).toBeDefined();
 			expect(p!.y).toBe(city.buildings[inside.id]!.parts.at(-1)!.y1);
@@ -190,9 +189,9 @@ describe('open-well stairs (#409)', () => {
 					expect(overlap(r, w.footprint), `building ${inside.id} floor ${k}`).toBe(false);
 				}
 				for (const [x, z] of f.columns)
-					expect(
-						overlap({ x0: x - 0.3, x1: x + 0.3, z0: z - 0.3, z1: z + 0.3 }, w.footprint)
-					).toBe(false);
+					expect(overlap({ x0: x - 0.3, x1: x + 0.3, z0: z - 0.3, z1: z + 0.3 }, w.footprint)).toBe(
+						false
+					);
 				expect(overlap(inside.stair.core, w.footprint, 0.5)).toBe(false);
 			}
 	});
@@ -227,8 +226,14 @@ describe('open-well stairs (#409)', () => {
 describe('on foot, up the stairs and out onto the roof (#409)', () => {
 	const layout = macrossCity(1);
 	const world = createFootWorld(layout, cityProxies(layout));
-	const pick = (want: (i: Interior) => boolean) =>
-		layout.buildings.map((_, i) => world.interior(i)).find(want)!;
+	// The first building that fits, built on demand: building every interior costs seconds.
+	const pick = (want: (i: Interior) => boolean): Interior => {
+		for (let i = 0; i < layout.buildings.length; i++) {
+			const inside = world.interior(i);
+			if (want(inside)) return inside;
+		}
+		throw new Error('no building fits');
+	};
 
 	it('climbs from the top floor into the headhouse, out of its door, and is held by the edge', () => {
 		const inside = pick((i) => i.roof !== null && i.roof.edge === 'rail' && i.floors.length >= 6);
@@ -236,8 +241,14 @@ describe('on foot, up the stairs and out onto the roof (#409)', () => {
 		const st = inside.stair;
 		const [f0, f1] = st.flights.slice(-2) as [(typeof st.flights)[0], (typeof st.flights)[0]];
 		const topY = st.levels.at(-2)!;
-		const inDoor = { x: st.door[0] * 0.4 + f0.from[0] * 0.6, z: st.door[1] * 0.4 + f0.from[1] * 0.6 };
-		const door = { x: (roof.door.a[0] + roof.door.b[0]) / 2, z: (roof.door.a[1] + roof.door.b[1]) / 2 };
+		const inDoor = {
+			x: st.door[0] * 0.4 + f0.from[0] * 0.6,
+			z: st.door[1] * 0.4 + f0.from[1] * 0.6
+		};
+		const door = {
+			x: (roof.door.a[0] + roof.door.b[0]) / 2,
+			z: (roof.door.a[1] + roof.door.b[1]) / 2
+		};
 		const out = { x: door.x + roof.door.out[0] * 2, z: door.z + roof.door.out[1] * 2 };
 		const path: Waypoint[] = [
 			inDoor,

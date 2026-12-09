@@ -571,10 +571,7 @@ export function buildInterior(
 	if (roof && levelIn(roof.y - 0.1)) {
 		const k = inside.floors.length - 1;
 		const top = inside.floors[k]!;
-		const core = face(
-			scaleRGB(colours[building.parts[top.part]!.color] ?? C.wall, 0.92),
-			P.plain
-		);
+		const core = face(scaleRGB(colours[building.parts[top.part]!.color] ?? C.wall, 0.92), P.plain);
 		headhouse(solid, roof, core, face(C.ceiling, P.plain), {
 			ceiling: roof.ceiling,
 			core: inside.stair.core,
@@ -623,7 +620,11 @@ function faced(g: Geo, p: readonly V3[], n: V3, style: FaceStyle) {
 	const [a, b, , d] = p as [V3, V3, V3, V3];
 	const u = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
 	const v = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-	const c = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+	const c = [
+		u[1]! * v[2]! - u[2]! * v[1]!,
+		u[2]! * v[0]! - u[0]! * v[2]!,
+		u[0]! * v[1]! - u[1]! * v[0]!
+	];
 	if (c[0]! * n[0] + c[1]! * n[1] + c[2]! * n[2] >= 0) g.quad(p[0]!, p[1]!, p[2]!, p[3]!, style);
 	else g.quad(p[0]!, p[3]!, p[2]!, p[1]!, style);
 }

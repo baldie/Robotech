@@ -282,14 +282,16 @@ describe('interiorFor', () => {
 						}
 				// The stair hole, and an open well's (#409).
 				const k = inside.floors.indexOf(f);
-				const holes = [f.floorHole, ...inside.wells.filter((w) => w.upper === k).map((w) => w.hole)];
+				const holes = [
+					f.floorHole,
+					...inside.wells.filter((w) => w.upper === k).map((w) => w.hole)
+				];
 				for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.3)
 					for (let z = Math.min(...zs); z <= Math.max(...zs); z += 0.3) {
 						if (!clear(x, z)) continue;
 						if (
 							holes.some(
-								(h) =>
-									h && x > h.x0 - 0.05 && x < h.x1 + 0.05 && z > h.z0 - 0.05 && z < h.z1 + 0.05
+								(h) => h && x > h.x0 - 0.05 && x < h.x1 + 0.05 && z > h.z0 - 0.05 && z < h.z1 + 0.05
 							)
 						)
 							continue;
