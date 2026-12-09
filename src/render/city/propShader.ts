@@ -3,7 +3,8 @@
 // and ink: on every crease and open edge the pipeline's barycentric coordinate
 // marks (ink.ts), a line a fixed number of pixels wide, fading out with
 // distance like the city's. Lit parts (a red light, a screen; vertex alpha 0)
-// skip the bands.
+// skip the bands. A car's body vertices (core/city/carPaint) take the car's own
+// tint, a per-instance attribute, when the Car colours experiment is on (#358).
 //
 // Thin-instanced: one draw call per item and texture, every instance its own
 // matrix. An instance past `reach` metres from the eye dissolves over the last
@@ -20,6 +21,10 @@ attribute vec3 normal;
 attribute vec2 uv;
 attribute vec4 color;
 attribute vec3 bary;
+#ifdef CAR_TINT
+attribute float body;
+attribute vec3 tint;
+#endif
 #include<instancesDeclaration>
 uniform mat4 viewProjection;
 uniform vec3 eye;
@@ -31,6 +36,9 @@ varying vec2 vUV;
 varying vec4 vColor;
 varying vec3 vBary;
 varying vec2 vFade;
+#ifdef CAR_TINT
+varying vec4 vPaint;
+#endif
 void main() {
 #include<instancesVertex>
 	vec3 origin = finalWorld[3].xyz;
@@ -43,6 +51,9 @@ void main() {
 	vUV = uv;
 	vColor = color;
 	vBary = bary;
+#ifdef CAR_TINT
+	vPaint = vec4(tint, body);
+#endif
 	gl_Position = viewProjection * p;
 }`;
 
@@ -55,6 +66,9 @@ varying vec2 vUV;
 varying vec4 vColor;
 varying vec3 vBary;
 varying vec2 vFade;
+#ifdef CAR_TINT
+varying vec4 vPaint;
+#endif
 uniform sampler2D map;
 uniform vec3 eye;
 uniform vec3 key;
@@ -81,6 +95,10 @@ void main() {
 	// every roof and bonnet in the darkest band (#330).
 	if (dot(n, eye - vPos) < 0.0) n = -n;
 	vec3 albedo = texture2D(map, vUV).rgb * vColor.rgb;
+#ifdef CAR_TINT
+	// A car's body paint (#358): the tint replaces the pack's swatch; glass, tyres and lights are body 0.
+	albedo = mix(albedo, vPaint.rgb, vPaint.a);
+#endif
 	vec3 color = albedo;
 	if (vColor.a > 0.5) {
 		float d = dot(n, key) * 0.5 + 0.5;

@@ -97,6 +97,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Get out of Guardian or Battloid in Macross City, walk in through a door and climb the stairs',
 		issue: 222
+	}),
+	// `?carcolours=on` (core/city/pick pickCarPaint, core/city/carPaint, render/city/kitView).
+	toggle({
+		param: 'carcolours',
+		on: 'on',
+		label: 'Car colours',
+		about:
+			'Parked cars in a mix of white, silver, black, red, blue and more, not each pack’s one paint',
+		issue: 358
 	})
 ];
 
