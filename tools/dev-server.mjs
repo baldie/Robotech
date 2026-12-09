@@ -219,8 +219,11 @@ export function freePort(port, log = console) {
 		// Every look is a process launch, a second or more on a busy machine
 		// (#472): look again after the deadline only if the last look saw it held.
 		const deadline = Date.now() + 5000;
-		let held = true;
-		while ((held = listenersOn(port).length > 0) && Date.now() < deadline) sleep(150);
+		let held = listenersOn(port).length > 0;
+		while (held && Date.now() < deadline) {
+			sleep(150);
+			held = listenersOn(port).length > 0;
+		}
 		if (held && listenersOn(port).length > 0) {
 			log.error(`dev-server: port ${port} is still held after 5s. Not starting.`);
 			return false;
