@@ -11,7 +11,6 @@ import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
 import manifest from '../../public/assets/manifest.json';
-import { pickGlint } from '../core/mission/glint';
 import { createMissionView, type MissionView } from './mission';
 import { loadBattle } from './battle';
 import { pickHulls } from './battle/fleet';
@@ -214,9 +213,7 @@ export async function createScene(
 		doors: autopilot,
 		// The city has no mission (core/city/pick.ts): the intruder shows there
 		// only leading the arrival in (#226, `?at=arrival` on a city start).
-		intruder: biome !== 'city' || new URLSearchParams(search).get('at') === 'arrival',
-		// The star glint at first contact (#268, Options > Experimental > Enemy glint).
-		glint: pickGlint(search)
+		intruder: biome !== 'city' || new URLSearchParams(search).get('at') === 'arrival'
 	});
 	// The breach's meshes, made just now: hidden with the hull inside the city.
 	// Not the intruder's thrusters: it may lead the way into the city (#226).

@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { dressCity } from '../../core/city/dressing';
 import { evacuate } from '../../core/city/evacuation';
 import { CITY } from '../../core/city/layout';
-import { pickEvacuation } from '../../core/city/pick';
 import { macrossCity } from '../../core/city/levels';
 import { cityProxies } from '../../core/city/biome';
-import { EXPERIMENTS } from '../../core/experiments';
 import {
 	evacuationTriangles,
 	fireGeometry,
@@ -44,19 +42,10 @@ describe('the evacuation signs’ shapes (#336)', () => {
 	});
 });
 
-describe('the Evacuation signs switch (#336)', () => {
-	it('is off unless the link or the stored switch says on, and is an Experimental entry', () => {
-		expect(pickEvacuation('')).toBe(false);
-		expect(pickEvacuation('?evacuation=off')).toBe(false);
-		expect(pickEvacuation('?evacuation=on')).toBe(true);
-		const entry = EXPERIMENTS.find((e) => e.param === 'evacuation')!;
-		expect(entry.issue).toBe(336);
-		expect(entry.options.map((o) => o.value)).toEqual([null, 'on']);
-	});
-
-	it('leaves the collision boxes exactly as they were when off', () => {
+describe('the Evacuation signs, standard since #376', () => {
+	it('leaves the collision boxes exactly as they were without the jam cars', () => {
 		expect(cityProxies(layout, [])).toEqual(cityProxies(layout));
-		// And on, every jam car is one more box.
+		// With them, every jam car is one more box.
 		expect(cityProxies(layout, full.cars).length).toBe(
 			cityProxies(layout).length + full.cars.length
 		);

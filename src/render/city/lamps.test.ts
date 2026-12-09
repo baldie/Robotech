@@ -108,7 +108,8 @@ describe('street lamps as instances (#386)', () => {
 		const head = [0 * m[0]! + 7.2 * m[4]! + 0 * m[8]!, 7.2 * m[5]!, 7.2 * m[6]!];
 		const away = (lamp.x - hit.x) * (m[4]! * 7.2) + (lamp.z - hit.z) * (m[6]! * 7.2);
 		if (away <= 0) bad.push('fell toward the hit');
-		if (head[1]! > 3) bad.push(`head still ${head[1]} up`);
+		// Down to about 45 degrees and leaning (#387): well below its 7.2 m, well above the ground.
+		if (head[1]! > 6 || head[1]! < 3) bad.push(`head ${head[1]} up`);
 		expect(progress(s, s.at + s.durMs)).toBeGreaterThanOrEqual(1);
 		expect(bad).toEqual([]);
 	});

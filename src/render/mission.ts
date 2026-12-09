@@ -56,7 +56,7 @@ export interface MissionView {
 	breachOpen(on: boolean): void;
 	/** The breach has just been torn open: a heavy burst of smoke. */
 	breachBurst(): void;
-	/** Hears of the star glint (#268) the frame it fires, for its sound; nothing unless `glint` is on. */
+	/** Hears of the star glint (#268) the frame it fires, for its sound; . */
 	onGlint(listener: () => void): void;
 }
 
@@ -115,8 +115,6 @@ export interface MissionViewOptions {
 	 * never settles.
 	 */
 	readonly intruder?: boolean;
-	/** The intruder's star glint at first contact (#268, Options > Experimental > Enemy glint). */
-	readonly glint?: boolean;
 }
 
 export function createMissionView(
@@ -128,8 +126,7 @@ export function createMissionView(
 		lowPower = false,
 		reducedMotion = false,
 		doors = false,
-		intruder = true,
-		glint = false
+		intruder = true
 	}: MissionViewOptions = {}
 ): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
@@ -190,7 +187,7 @@ export function createMissionView(
 
 	const world = new Vector3();
 	const out = new Vector3();
-	const glintView = glint ? createGlint(scene, pivot) : null;
+	const glintView = createGlint(scene, pivot);
 	let glintState: GlintState = GLINT_START;
 	const glintListeners: (() => void)[] = [];
 	function project(p: Vec3): Projected {
@@ -214,7 +211,6 @@ export function createMissionView(
 
 	/** The glint's frame: fires it at first contact once the intruder is seen, then plays it out. */
 	function stepGlintView(current: MissionState) {
-		if (!glintView) return;
 		const dtMs = scene.getEngine().getDeltaTime();
 		const visible = pivot.isEnabled(false) && onScreen(pivot.position, GLINT_HEAD);
 		const step = stepGlint(glintState, { phase: current.phase, visible, dtMs });
