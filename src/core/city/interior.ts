@@ -1815,10 +1815,12 @@ export function interiorViewpoint(
 			};
 			return { eye, target: { x: mid[0], y: y + 0.6, z: mid[1] } };
 		}
-		// On the upper floor by the rail, looking down the well.
-		const y = f1.y1 + 1.65;
-		const eye = { x: f1.to[0] - u[0] * 2.2, y, z: f1.to[1] - u[1] * 2.2 };
-		return { eye, target: { x: mid[0], y: f0.y0 + 0.5, z: mid[1] } };
+		// On the upper floor at the head of the flights, looking down them to the landing.
+		const head = lerp(f0.from, f1.to, 0.5);
+		const landing = lerp(f0.to, f1.from, 0.5);
+		const eye = { x: head[0] - u[0] * 0.9, y: f1.y1 + 1.65, z: head[1] - u[1] * 0.9 };
+		const target = { x: landing[0] + u[0] * 0.65, y: f0.y1, z: landing[1] + u[1] * 0.65 };
+		return { eye, target };
 	}
 	const roof = inside.roof;
 	if (aim === 'roof' && roof) {
