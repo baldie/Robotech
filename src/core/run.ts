@@ -89,6 +89,7 @@ import {
 import type { IntruderAi } from './mission/tactics';
 import type { Path } from './mission/path';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
+import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import { createHealth, DAMAGE, hitMany, type Health, type HitEvent } from './combat/damage';
 import {
@@ -101,7 +102,7 @@ import {
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
 import type { FootIntent, FootSurroundings, Pilot, PilotTuning } from './onfoot';
-import type { Vec3 } from './math';
+import { clamp, type Vec3 } from './math';
 
 export interface RunRules {
 	readonly fly: FlightModel;
@@ -151,9 +152,10 @@ export interface RunRules {
 		readonly step: typeof stepGuardian;
 		/**
 		 * The gun pod's line (#220, guardian/view gunAim): from the street
-		 * seat's eye, level, down the street. Absent: no gun.
+		 * seat's eye, level, down the street; with the mouse's aim (#397), through
+		 * the reticle. Absent: no gun.
 		 */
-		readonly aim?: ((craft: FlightState, stand: number) => Aim) | null;
+		readonly aim?: ((craft: FlightState, stand: number, point: AimPoint | null) => Aim) | null;
 	} | null;
 	/** Weight (#215): the city's, unless `?gravity=off`. Absent or null in space. */
 	readonly gravity?: GravityTuning | null;
@@ -262,6 +264,12 @@ export interface RunInput {
 	battloid?(): boolean;
 	/** The gun's trigger (#220), held or not; absent reads as never held. */
 	fire?(): boolean;
+	/**
+	 * The mouse's gun reticle (#397, core/gun/aim), clamped, or null: absent
+	 * or null aims down today's level line and turns nothing. Read, not
+	 * consumed; only Guardian or Battloid with the gun ready use it.
+	 */
+	aim?(): Sight | null;
 	/** The missiles' press (#221), consumed; absent reads as never pressed. */
 	missile?(): boolean;
 	/** Get out or back in (#222), consumed; absent reads as never pressed. */
@@ -395,7 +403,8 @@ const flying = (mission: MissionState) => mission.phase !== 'ended';
 const breachOpen = (mission: MissionState) => mission.phase === 'entry';
 
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
-	const body = stepBody(run, input, rules);
+	const sight = input.aim?.() ?? null;
+	const body = stepBody(run, input, rules, sight);
 	const step =
 		body.run.lead && rules.lead
 			? {
@@ -406,7 +415,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 					}
 				}
 			: body;
-	return launch(fire(step, input, rules), input, rules);
+	return launch(fire(step, input, rules, sight), input, rules);
 }
 
 /**
@@ -488,7 +497,7 @@ export function missileTarget(run: Run): Vec3 | null {
  * Guardian or Battloid on its legs, and the rounds that land on the intruder
  * wear its health down.
  */
-function fire(step: RunStep, input: RunInput, rules: RunRules): RunStep {
+function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | null): RunStep {
 	const trigger = input.fire?.() ?? false;
 	const { run } = step;
 	const aim = rules.guardian?.aim;
@@ -499,7 +508,7 @@ function fire(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 		run.gun,
 		trigger,
 		ready,
-		ready ? aim(run.craft, run.mode!.stand) : null,
+		ready ? aim(run.craft, run.mode!.stand, sight?.point ?? null) : null,
 		{ boxes: rules.guardian.ground, target },
 		STEP_MS
 	);
@@ -513,7 +522,7 @@ function fire(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	};
 }
 
-function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
+function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | null): RunStep {
 	if (onRails(run)) {
 		// The mission (free flight onward) starts the step after the craft clears the bow.
 		const intro = stepIntro(run.intro!, STEP_MS, input.launch(), rules.intro!, rules.graze.radius);
@@ -568,12 +577,19 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (mode && stand && !press && !hold && live && !out && guardian) mode = battloidForm(mode);
 	if (guardian && mode && live && grounded(mode)) {
 		// Parked, it stands where it was left (#222).
-		const step = guardian.step(mode, craft, out ? PARKED : intent, STEP_MS, guardian.tuning, {
-			graze: rules.hull.sealed,
-			grazeRadius: rules.graze.radius,
-			ground: guardian.ground,
-			minSpeed: rules.flight.minSpeed
-		});
+		const step = guardian.step(
+			mode,
+			craft,
+			out ? PARKED : aimed(intent, mode, sight, guardian),
+			STEP_MS,
+			guardian.tuning,
+			{
+				graze: rules.hull.sealed,
+				grazeRadius: rules.graze.radius,
+				ground: guardian.ground,
+				minSpeed: rules.flight.minSpeed
+			}
+		);
 		mode = step.mode;
 		const onFoot = foot(run, mode, step.craft, exitPress, footIntent, rules);
 		return {
@@ -666,6 +682,21 @@ function stepBody(run: Run, input: RunInput, rules: RunRules): RunStep {
 		contact,
 		hit
 	};
+}
+
+/**
+ * The mouse's aim near the cone's side edge (#397): the machine turns slowly
+ * after it, on top of the arrows, only with the gun ready.
+ */
+function aimed(
+	intent: InputIntent,
+	mode: ModeState,
+	sight: Sight | null,
+	guardian: NonNullable<RunRules['guardian']>
+): InputIntent {
+	if (!sight || !guardian.aim || !gunReady(mode)) return intent;
+	const turn = edgeTurn(sight.point, sight.limits);
+	return turn === 0 ? intent : { ...intent, yaw: clamp(intent.yaw + turn, -1, 1) };
 }
 
 /**

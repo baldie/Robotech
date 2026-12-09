@@ -69,6 +69,16 @@ import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { GUN, gunReady } from './core/gun/gun';
+import {
+	aimLimits,
+	aimToScreen,
+	bodyYawToward,
+	clampAim,
+	pickMouseAim,
+	screenToAim,
+	type Lens,
+	type Sight
+} from './core/gun/aim';
 import { leadAlive } from './core/guide/lead';
 import { createGunView } from './render/gun';
 import { createMissileView } from './render/missiles';
@@ -465,6 +475,7 @@ const runInput: RunInput = {
 	hold: () => input.consumeHold(),
 	battloid: () => input.consumeBattloid(),
 	fire: () => input.firing,
+	aim: () => sightNow(),
 	missile: () => input.consumeMissile(),
 	exit: () => input.consumeExit(),
 	foot: () => footSteer(run.foot) ?? input.sampleFoot(STEP_MS)
@@ -717,6 +728,31 @@ window.addEventListener('keydown', (event) => {
 	if (replay && !event.repeat && !menu.open && canReplay(run)) reset();
 });
 canvas.focus({ preventScroll: true });
+/**
+ * Aiming the gun with the mouse (#397): in Guardian or Battloid with the gun
+ * ready, the cursor is the gun's reticle, clamped to the aim cone. On unless
+ * `?mouseaim=off`, a debug kill switch: then the gun fires down the level line
+ * as before. Touch and the pad have no cursor, so they aim as they did.
+ */
+const mouseAim = pickMouseAim(search);
+/** The model's turn toward the aim (radians, plus right), eased frame by frame. */
+let bodyYaw = 0;
+/** The camera's lens now, as core/gun/aim reads it. */
+function lens(): Lens {
+	const w = engine.getRenderWidth();
+	const h = engine.getRenderHeight();
+	const fov = game.scene.activeCamera?.fov ?? 0.83;
+	return { fov, aspect: h > 0 ? w / h : 1, vertical: w >= h };
+}
+/** The mouse's sight, clamped, when the gun is ready and the mouse is what the player uses. */
+function sightNow(): Sight | null {
+	if (!mouseAim || !rules.guardian?.aim || run.foot || !gunReady(run.mode)) return null;
+	const at = input.cursor;
+	if (!at) return null;
+	const l = lens();
+	const limits = aimLimits(l);
+	return { point: clampAim(screenToAim(at, l), limits), limits };
+}
 /** Radians a pixel spans, down the middle of the screen: tracers keep a visible width. */
 function pixelAngle(): number {
 	const camera = game.scene.activeCamera;
@@ -955,6 +991,12 @@ engine.runRenderLoop(() => {
 	exitButton.show(paused || ended !== null ? null : exitOffer());
 	input.setArmed(armed);
 	fire.show(armed);
+	// The mouse's gun reticle (#397): the OS cursor hides over the canvas while
+	// it aims, and the model turns toward it, a little.
+	const sight = armed ? sightNow() : null;
+	const cursorStyle = sight ? 'none' : '';
+	if (canvas.style.cursor !== cursorStyle) canvas.style.cursor = cursorStyle;
+	bodyYaw = bodyYawToward(bodyYaw, sight?.point ?? null, dt);
 	engineSound.film.gun(armed && input.firing);
 	// Rounds fired, and the intruder's hits left, for a headless check or a bug report.
 	if (run.gun) {
@@ -1045,7 +1087,8 @@ engine.runRenderLoop(() => {
 			guardianCode && {
 				progress: run.mode.progress,
 				stand: run.mode.stand,
-				gait: guardianCode.core.gait(run.mode, rules.guardian.tuning)
+				gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
+				turn: bodyYaw
 			}
 	);
 	frame();
@@ -1083,7 +1126,7 @@ engine.runRenderLoop(() => {
 		device: input.device,
 		scheme: input.touchScheme,
 		tiltUnavailable: input.tiltUnavailable,
-		reticle: input.reticle,
+		reticle: sight ? aimToScreen(sight.point, lens()) : input.reticle,
 		guardian: !!rules.guardian,
 		foot: !!run.foot
 	});

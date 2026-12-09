@@ -4,6 +4,7 @@
  */
 import type { ChaseView } from '../camera/chase';
 import type { FlightState } from '../flight/model';
+import { aimRay, type AimPoint } from '../gun/aim';
 import { clamp, rotateVector, smoothstep, type Vec3 } from '../math';
 import type { GuardianTuning } from './guardian';
 
@@ -54,7 +55,12 @@ function seatAt(pose: FlightState, stand: number) {
 		y: p.y + seat.up,
 		z: p.z - ahead.z * seat.back + right.z * seat.side
 	};
-	return { seat, ahead, right, eye };
+	const target = {
+		x: p.x + ahead.x * seat.aimAhead + right.x * seat.side,
+		y: p.y + seat.aimUp,
+		z: p.z + ahead.z * seat.aimAhead + right.z * seat.side
+	};
+	return { seat, ahead, eye, target };
 }
 
 /**
@@ -64,9 +70,18 @@ function seatAt(pose: FlightState, stand: number) {
  * few dozen metres on; the gun's runs level instead, so the player aims by
  * turning, as they walk. With the legs fully down (core/gun gunReady) the
  * seat is all the street's, whatever the chase was doing.
+ *
+ * With the mouse's aim (#397, core/gun/aim) the line runs instead from the
+ * same eye through the reticle, on the street seat's own camera: up, down or
+ * to the side of the street. Without one, today's level line.
  */
-export function gunAim(pose: FlightState, stand = 0): { origin: Vec3; direction: Vec3 } {
-	const { ahead, eye } = seatAt(pose, stand);
+export function gunAim(
+	pose: FlightState,
+	stand = 0,
+	point: AimPoint | null = null
+): { origin: Vec3; direction: Vec3 } {
+	const { ahead, eye, target } = seatAt(pose, stand);
+	if (point) return aimRay(eye, target, point);
 	return { origin: eye, direction: ahead };
 }
 
@@ -84,13 +99,7 @@ export function streetView(
 ): ChaseView {
 	const t = smoothstep(0, 1, progress);
 	if (t === 0) return chase;
-	const { seat, ahead, right, eye } = seatAt(pose, stand);
-	const p = pose.position;
-	const target = {
-		x: p.x + ahead.x * seat.aimAhead + right.x * seat.side,
-		y: p.y + seat.aimUp,
-		z: p.z + ahead.z * seat.aimAhead + right.z * seat.side
-	};
+	const { eye, target } = seatAt(pose, stand);
 	return {
 		...chase,
 		eye: lerp(chase.eye, eye, t),

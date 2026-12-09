@@ -101,6 +101,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let padCommands: Commands | undefined;
 	let throttle = 0.5;
 	let reticle = { x: 0, y: 0 };
+	// The cursor over the canvas (#397), normalised -1..1 each way, y down: the
+	// gun's reticle in Guardian and Battloid. Null until the mouse first moves.
+	let cursor: { x: number; y: number } | null = null;
 	let awaitRelease = false;
 	// Touch: fingers on the canvas in landing order, and the latest attitude.
 	let pointer: 'mouse' | 'touch' = isPhone() ? 'touch' : 'mouse';
@@ -337,11 +340,20 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 
 	canvas.addEventListener(
 		'mousemove',
-		() => {
-			if (!flightFocused()) return;
+		(event) => {
 			if (fingers.size > 0 || performance.now() - lastTouchMs < TOUCH_MOUSE_QUIET_MS) return;
+			// Where it is, even with focus on a HUD button: the gun's reticle (#397).
+			const box = canvas.getBoundingClientRect();
+			if (box.width > 0 && box.height > 0) {
+				cursor = {
+					x: ((event.clientX - box.left) / box.width) * 2 - 1,
+					y: ((event.clientY - box.top) / box.height) * 2 - 1
+				};
+			}
+			if (!flightFocused()) return;
 			// The cursor no longer turns (David, 2026-12-09): the arrows do. A move
-			// still says the player is on mouse and keyboard, for the hints.
+			// still says the player is on mouse and keyboard, for the hints. In
+			// Guardian and Battloid it aims the gun (#397), and never turns the view.
 			useMouse();
 		},
 		options
@@ -747,6 +759,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		/** Where the player aims: the mouse, or the touch stick's deflection. */
 		get reticle() {
 			return pointer === 'touch' ? touchStick : reticle;
+		},
+		/**
+		 * The cursor on the canvas (#397), -1..1 each way, y down, while the
+		 * mouse is what the player uses; null on touch, a pad, or before it moves.
+		 */
+		get cursor() {
+			return activePad === null && pointer === 'mouse' ? cursor : null;
 		}
 	};
 }
