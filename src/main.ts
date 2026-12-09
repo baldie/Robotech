@@ -1322,7 +1322,13 @@ engine.runRenderLoop(() => {
 	if (glass) {
 		const glassDt = frozen || paused ? 0 : dt;
 		glassClock += glassDt;
-		const heard = glass.frame(glassDt, view.eye);
+		// From behind its wall a broken pane draws only into the building whose inside is drawn (#438).
+		const cityGlass = arrivalCity?.city ?? city;
+		const inside =
+			footStage && footStage.building >= 0
+				? footStage.building
+				: (cityGlass?.interior?.building ?? -1);
+		const heard = glass.frame(glassDt, view.eye, inside);
 		if (!glassAudioAsked) {
 			glassAudioAsked = true;
 			void import('./ui/glassAudio')
