@@ -11,7 +11,7 @@ import {
 	worstTriangles,
 	type Break
 } from './glass';
-import { SIDEWALK, type Building, type CityLayout, type Part } from './layout';
+import { cityLayout, SIDEWALK, type Building, type CityLayout, type Part } from './layout';
 import { pickGlass } from './pick';
 
 const part = (over: Partial<Part>): Part => ({
@@ -99,6 +99,104 @@ describe('the panes near a hit', () => {
 		const shared = a.filter((p) => b.some((q) => q.id === p.id));
 		expect(shared.length).toBeGreaterThan(2);
 		for (const p of shared) expect(b.find((q) => q.id === p.id)).toEqual(p);
+	});
+});
+
+/** The wall's real top at (x, z) on a wedge: the roof falls linearly toward its slope side. */
+function wedgeTop(p: Part, x: number, z: number): number {
+	const { side, drop } = p.slope!;
+	const t =
+		side === 'x0'
+			? (p.x1 - x) / (p.x1 - p.x0)
+			: side === 'x1'
+				? (x - p.x0) / (p.x1 - p.x0)
+				: side === 'z0'
+					? (p.z1 - z) / (p.z1 - p.z0)
+					: (z - p.z0) / (p.z1 - p.z0);
+	return p.y1 - drop * t;
+}
+
+/** Every pane on a part's walls: one wide hit from just out of each wall's middle. */
+function panesOn(panes: Panes, building: number, index: number, p: Part) {
+	const cx = (p.x0 + p.x1) / 2,
+		cz = (p.z0 + p.z1) / 2;
+	const y = (p.y0 + p.y1) / 2;
+	const reach = Math.hypot(p.x1 - p.x0, p.z1 - p.z0, p.y1 - p.y0) + 2;
+	const fronts = [
+		{ x: cx, y, z: p.z0 - 1 },
+		{ x: cx, y, z: p.z1 + 1 },
+		{ x: p.x0 - 1, y, z: cz },
+		{ x: p.x1 + 1, y, z: cz }
+	];
+	const found = new Map<string, ReturnType<Panes['near']>[number]['pane']>();
+	for (const at of fronts)
+		for (const { pane } of panes.near(at, reach))
+			if (pane.id.startsWith(`${building}.${index}.`)) found.set(pane.id, pane);
+	return [...found.values()];
+}
+
+/** The panes whose glass pokes above a wedge's real outline. */
+function overTheRoof(panes: Panes, building: number, index: number, p: Part): string[] {
+	const out: string[] = [];
+	for (const pane of panesOn(panes, building, index, p)) {
+		const top = pane.y + pane.height / 2;
+		for (const s of [-1, 1]) {
+			const x = pane.x + (pane.along[0] * pane.width * s) / 2,
+				z = pane.z + (pane.along[1] * pane.width * s) / 2;
+			const roof = wedgeTop(p, x, z);
+			if (top > roof + 1e-6) out.push(`${pane.id}: top ${top.toFixed(2)} over ${roof.toFixed(2)}`);
+		}
+	}
+	return out;
+}
+
+describe('the panes under a sloped roof (#437)', () => {
+	it('stop under the slope on a gable end, and the glass under it still breaks', () => {
+		const wedge = part({
+			x0: 0,
+			x1: 40,
+			z0: 0,
+			z1: 30,
+			y1: 60,
+			shape: 'wedge',
+			facade: 'curtain',
+			slope: { side: 'x1', drop: 20 }
+		});
+		const b = {
+			lot: { x0: 0, x1: 40, z0: 0, z1: 30 },
+			archetype: 'wedge',
+			roof: 'glass',
+			parapet: false,
+			parts: [wedge]
+		} as unknown as Building;
+		const panes = new Panes({ buildings: [b] } as unknown as CityLayout);
+		expect(overTheRoof(panes, 0, 0, wedge)).toEqual([]);
+		// The -z gable end: glass right up under its slope at both ends.
+		const gable = panesOn(panes, 0, 0, wedge).filter((q) => q.out[1] === -1);
+		const highest = (x0: number, x1: number) =>
+			Math.max(...gable.filter((q) => q.x > x0 && q.x < x1).map((q) => q.y + q.height / 2));
+		expect(highest(0, 5)).toBeGreaterThan(55);
+		expect(highest(35, 40)).toBeGreaterThan(36);
+		expect(highest(35, 40)).toBeLessThan(42);
+	});
+
+	it('never poke above a wedge’s outline, over many cities', () => {
+		const offenders: string[] = [];
+		let wedges = 0;
+		for (let seed = 0; seed < 12; seed++) {
+			const city = cityLayout(seed);
+			const panes = new Panes(city);
+			city.buildings.forEach((b, bi) =>
+				b.parts.forEach((p, pi) => {
+					if (p.shape !== 'wedge' || !p.slope) return;
+					if (p.facade === 'plain' && !p.shops) return;
+					wedges++;
+					for (const o of overTheRoof(panes, bi, pi, p)) offenders.push(`seed ${seed} ${o}`);
+				})
+			);
+		}
+		expect(wedges).toBeGreaterThan(10);
+		expect(offenders.slice(0, 10)).toEqual([]);
 	});
 });
 

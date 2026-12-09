@@ -132,6 +132,9 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		master: `${name}.wav`,
 		gainDb: -CITY_HEADROOM_DB
 	})),
+	// David's radar blip (#415), his own file: 1 s, peaking at -19.8 dBFS.
+	// Encoded with the city's headroom, like #225's.
+	{ name: 'radar_blip', master: 'radar_blip.wav', gainDb: -CITY_HEADROOM_DB },
 	// David's footsteps on foot (#416): concrete and grass runs of steps, and
 	// one on broken glass. Peaks -5.9 dBFS at most: encoded as supplied.
 	...STEP_CLIP_NAMES.map((name) => ({ name, master: `${name}.wav` }))
