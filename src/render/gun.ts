@@ -172,7 +172,34 @@ export interface GunView {
 	reset(): void;
 }
 
-export function createGunView(scene: Scene): GunView {
+/** A gun's whole look: the pod's (GUN_LOOK), or the intruder's (INTRUDER_GUN_LOOK, #411). */
+export type GunLook = {
+	readonly [K in keyof typeof GUN_LOOK]: (typeof GUN_LOOK)[K] extends readonly number[]
+		? readonly number[]
+		: number;
+};
+
+/**
+ * The city intruder's fire (#411): its tri-barrel laser pulse guns and impact
+ * cannon (Canon.md, the Female Power Armor), drawn like the pod's but in a
+ * hot magenta rim, so a pilot reads at a glance whose fire it is. Taste call
+ * (colour-lighting): a guess, not yet seen by David.
+ */
+export const INTRUDER_GUN_LOOK: GunLook = {
+	...GUN_LOOK,
+	tracerLength: 22,
+	tracerWidth: 0.45,
+	tracerRim: [1, 0.3, 0.62],
+	tracerCore: [1, 0.9, 0.96],
+	flashRadius: 3,
+	flashRim: [1, 0.35, 0.65],
+	flashCore: [1, 0.93, 0.97],
+	impactRadius: 2.8,
+	impactRim: [1, 0.5, 0.72],
+	impactCore: [1, 0.97, 0.98]
+};
+
+export function createGunView(scene: Scene, look: GunLook = GUN_LOOK): GunView {
 	const material = flatMaterial(scene);
 
 	// Tracers: per slot, a rim hexagon then a core hexagon, fanned from their first point.
@@ -183,7 +210,7 @@ export function createGunView(scene: Scene): GunView {
 			const base = s * PER_DASH + layer * DASH.length;
 			for (let i = 1; i < DASH.length - 1; i++, k += 3)
 				dashIndices.set([base, base + i, base + i + 1], k);
-			const c = layer === 0 ? GUN_LOOK.tracerRim : GUN_LOOK.tracerCore;
+			const c = layer === 0 ? look.tracerRim : look.tracerCore;
 			for (let v = 0; v < DASH.length; v++) dashColors.set(c, (base + v) * 3);
 		}
 	}
@@ -250,8 +277,8 @@ export function createGunView(scene: Scene): GunView {
 		}
 		colorsDirty = true;
 	}
-	paint(MUZZLE, GUN_LOOK.flashRim, GUN_LOOK.flashCore);
-	paint(KILL, GUN_LOOK.killRim, GUN_LOOK.killCore);
+	paint(MUZZLE, look.flashRim, look.flashCore);
+	paint(KILL, look.killRim, look.killCore);
 
 	function pop(slot: number, at: Vec3, radius: number, life: number, grows: boolean) {
 		const star = flashes[slot]!;
@@ -269,12 +296,12 @@ export function createGunView(scene: Scene): GunView {
 		const slot = 2 + nextImpact;
 		nextImpact = (nextImpact + 1) % IMPACT_SLOTS;
 		if (painted[slot] !== onTarget) {
-			if (onTarget) paint(slot, GUN_LOOK.hitRim, GUN_LOOK.hitCore);
-			else paint(slot, GUN_LOOK.impactRim, GUN_LOOK.impactCore);
+			if (onTarget) paint(slot, look.hitRim, look.hitCore);
+			else paint(slot, look.impactRim, look.impactCore);
 			painted[slot] = onTarget;
 		}
-		if (onTarget) pop(slot, at, GUN_LOOK.hitRadius, GUN_LOOK.hitMs, false);
-		else pop(slot, at, GUN_LOOK.impactRadius, GUN_LOOK.impactMs, false);
+		if (onTarget) pop(slot, at, look.hitRadius, look.hitMs, false);
+		else pop(slot, at, look.impactRadius, look.impactMs, false);
 	}
 
 	// Scratch, reused every frame.
@@ -320,7 +347,7 @@ export function createGunView(scene: Scene): GunView {
 		const total = Math.hypot(dir.x, dir.y, dir.z);
 		if (!unit(dir, dir)) return false;
 		// Never longer than it has flown: it leaves the muzzle, not behind it.
-		const length = Math.min(GUN_LOOK.tracerLength, total * k);
+		const length = Math.min(look.tracerLength, total * k);
 		if (length < 0.5) return false;
 		tail.x = head.x - dir.x * length;
 		tail.y = head.y - dir.y * length;
@@ -336,7 +363,7 @@ export function createGunView(scene: Scene): GunView {
 		cross(side, dir, toward);
 		if (!unit(side, side)) return false;
 		unit(toward, toward);
-		const width = Math.max(GUN_LOOK.tracerWidth, distance * pixel * GUN_LOOK.tracerMinPixels);
+		const width = Math.max(look.tracerWidth, distance * pixel * look.tracerMinPixels);
 		const base = slot * PER_DASH;
 		for (let layer = 0; layer < 2; layer++) {
 			const along = layer === 0 ? 1 : DASH_CORE.along;
@@ -412,10 +439,10 @@ export function createGunView(scene: Scene): GunView {
 				t.lands = shot.lands;
 				t.shown = false;
 			}
-			if (muzzle) pop(MUZZLE, muzzle, GUN_LOOK.flashRadius, GUN_LOOK.flashMs, false);
+			if (muzzle) pop(MUZZLE, muzzle, look.flashRadius, look.flashMs, false);
 		},
 		kill(at) {
-			pop(KILL, at, GUN_LOOK.killRadius, GUN_LOOK.killMs, true);
+			pop(KILL, at, look.killRadius, look.killMs, true);
 		},
 		frame(dtMs, eye, pixel) {
 			let anyDash = false;

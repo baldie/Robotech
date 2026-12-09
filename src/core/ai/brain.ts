@@ -35,15 +35,15 @@ export const defaultBrainTuning: BrainTuning = {
 	bossCommitment: 2
 };
 
-export interface Brain {
+export interface Brain<A extends string = Action> {
 	readonly mode: Mode | null;
-	readonly action: Action | null;
+	readonly action: A | null;
 	/** How long the current action has been held. */
 	readonly heldMs: number;
 	/** Time to the next decision. */
 	readonly untilTickMs: number;
 	/** The last engage scores, for debugging and for phase 1's training labels. */
-	readonly scores: Scores | null;
+	readonly scores: Scores<A> | null;
 	/** Decisions taken so far. */
 	readonly decisions: number;
 }
@@ -52,7 +52,10 @@ export interface Brain {
  * `stagger`, 0-1, offsets this brain's decisions within the decision period,
  * so a group of enemies do not all think on the same step.
  */
-export function createBrain(stagger: number, tuning: BrainTuning = defaultBrainTuning): Brain {
+export function createBrain<A extends string = Action>(
+	stagger: number,
+	tuning: BrainTuning = defaultBrainTuning
+): Brain<A> {
 	return {
 		mode: null,
 		action: null,
@@ -67,14 +70,14 @@ export function createBrain(stagger: number, tuning: BrainTuning = defaultBrainT
  * One simulation step. `sense` is called only on a decision step, so the
  * per-step cost is a subtraction. `facts` go to the tree's conditions.
  */
-export function stepBrain(
-	brain: Brain,
+export function stepBrain<A extends string = Action>(
+	brain: Brain<A>,
 	dtMs: number,
 	sense: () => Situation,
-	tree: Node,
+	tree: Node<A>,
 	tuning: BrainTuning,
 	facts?: Facts
-): Brain {
+): Brain<A> {
 	const period = 1000 / tuning.hz;
 	const until = brain.untilTickMs - dtMs;
 	const heldMs = brain.heldMs + dtMs;

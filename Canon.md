@@ -48,6 +48,16 @@ yellow accents. David chose to keep that paint (#277, B) rather than recolour
 it to Quadrono blue, so the game does not claim a unit for it and names no
 ace as its pilot. The craft id is `queadluun`.
 
+**Its guns (#411).** The Macross Compendium's armament for the Female Power
+Armor: "Primary Cannon: two medium-bore simultaneously-firing impact cannon";
+"Secondary Gun: two air-to-air high-speed-rotating tri-barrel laser pulse
+gun"; and four short-range micro-missile launchers, 126 missiles standard. It
+gives no calibres and no mounts. [solid]
+<https://macross.anime.net/mecha/zentradi/aerospace_craft/QueadluunRau.html>
+In the game the city intruder fires the pulse guns in bursts and the impact
+cannon in pairs (`src/core/guide/roam.ts`); its missiles are not used yet.
+It is a power armour, not a Regult-family battle pod.
+
 Note on this repo: the asset folder `assets/source/meltrandi/` is named after
 the Macross term because that is what the Sketchfab author called the upload.
 The folder name is an implementation detail. Nothing the player sees should
