@@ -45,12 +45,12 @@ The feel has two halves that alternate:
 3. When a wave is cleared, more explosions tear through the ceiling and new
    enemies break in (David). They are Zentraedi, of different types, some
    stronger than others; the types come later (David).
-4. **Wave three brings a boss** (David; he said "the third run", read here as
+3. **Wave three brings a boss** (David; he said "the third run", read here as
    the third wave). Beat it and the run moves on to the next biome (David).
 5. Meters **carry over between waves**, "for now", so you have to get good at
    all three waves (David). The quiet stretch between waves is your only
    chance to scavenge before the next breach.
-6. **Death:** a quick "you died" screen (below), then you are following the
+5. **Death:** a quick "you died" screen (below), then you are following the
    intruder into the city again, at base bars (David).
 
 ## The death screen
@@ -217,7 +217,10 @@ David answered the first five open questions on the call, 2026-12-09, about
   That rewards parking it out of sight, never on a rooftop. This replaces the
   first draft's "it is never destroyed".
 - **The city is randomized**, because this is a roguelike and you relearn the
-  city (David). When it reshuffles is still open (question 2 below).
+  city (David). **A new layout each fresh game, kept the same across deaths;
+  pickups, crates and patrols move every run** (David: "Yes, it should", to
+  that proposal). A city that big takes a few runs to learn, and that learning
+  is your progress.
 
 ## Open questions
 
@@ -228,18 +231,15 @@ Ranked, most important first, each with a recommendation.
    keep in view: the intruder you follow is already the game's toughest tier
    (leader, 60 hits), and it is a Female Power Armor, not a Zentraedi battle
    pod. Whatever he picks goes into `Canon.md` before it is built.
-2. **When does the city reshuffle: each fresh game, or each run (each
-   death)?** Pending David. His worry is that a city new after every death
-   can't be learned, and the city is large. Proposal: the layout reshuffles
-   with each fresh game, and pickups, crates and patrols move every run.
-3. **What happens when your parked Veritech is destroyed?** You are left on
-   foot, and on foot almost any hit kills you. Proposal: the run is not over
-   at once, but without the machine you cannot fight back, so it nearly
-   always ends in MIA. Decide in play.
+2. **Is a destroyed parked Veritech game over?** Pending David; he leans
+   towards yes ("that's pretty much game over, shouldn't it be?"). Proposal:
+   yes, it ends the run in MIA. To keep it fair, an alert sounds when a
+   Zentraedi spots your parked Veritech, and it has enough armour that you
+   can dash back and take off.
 4. **What starts the next wave?** Clearing a wave, then a fixed quiet spell, or
    you choosing when? Recommendation: a quiet spell that starts when the wave
    is cleared, with rumbles through the ceiling as the warning, tuned by feel.
-5. **How fast is the restart?** Recommendation: a death puts you back at the
+4. **How fast is the restart?** Recommendation: a death puts you back at the
    arrival through the breach, skipping the launch intro (#65) and the space
    chase, so a death in wave one is playing again within seconds.
 6. **The song's limits.** How long the trance lasts, whether a hit wakes only
