@@ -191,7 +191,7 @@ let guardianTuning = pickGuardian(search, biome);
 const heroLite = isLowPower();
 // Guardian's movement, camera and transform are their own chunks, fetched
 // only for the city, like the city's.
-// On foot (#222) comes with them, with Options > Experimental > On foot on:
+// On foot (#222) comes with them, standard (`?foot=off` kills it):
 // the pilot gets out of Guardian or Battloid.
 const onFoot = pickFoot(search);
 const importGuardianCode = () =>
