@@ -59,6 +59,18 @@ version is shared under the same licence, CC-BY-NC-SA-4.0 (ShareAlike). The
 NonCommercial term fits this project, which is permanently non-commercial
 (`CONSTITUTION.md` §1).
 
+### Regult, Glaug and Miriya's power armour (SD figures, #436)
+
+`assets/source/sd_macross` — CC-BY-4.0. Not used in play yet.
+
+> This work is based on "SD Macross Collection" (https://sketchfab.com/3d-models/sd-macross-collection-683d29bd5a974b7cb5a757a1769f3b73) by tipatat (https://sketchfab.com/tipatat) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+The game ships a **modified version** of three of the collection's 21
+figures, in `public/assets/kits/sd_macross/`. Each figure is cut out of the
+collection, turned, rescaled to full size and joined by colour. Its colours
+are baked into the mesh and its geometry is stored as Draco, and it is drawn
+in the city's inked cel shader. The other 18 figures are not committed.
+
 ### Zentraedi warships (battle backdrop, the smaller ships)
 
 `assets/source/flagship` — made for this project
@@ -160,7 +172,7 @@ Sources for the rights holders: the film's copyright line, "(C) 1984 ビック�
 
 ## A note on the underlying designs
 
-The Veritech, the SDF-1, the Queadluun-Rau and the Zentraedi flagship are
+The Veritech, the SDF-1, the Queadluun-Rau, the Regult, the Glaug and the Zentraedi flagship are
 designs owned by Harmony Gold, Big West and Studio Nue. The CC licences above
 are granted by the people who modelled them and cover their meshes only — they do not and cannot
 grant rights to the designs themselves. This project is non-commercial for
