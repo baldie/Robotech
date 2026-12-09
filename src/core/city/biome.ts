@@ -7,6 +7,7 @@ import { CITY, overhangs, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } f
 import { breakKindOf, TRUNK } from './breakables';
 import { dressCity, deckCars, parkedCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
+import { missMacross } from './billboard';
 import { itemSize } from './kits';
 import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
 
@@ -23,7 +24,7 @@ import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
  * height over the roofs by the boulevard (#337), `bridge`
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
- * and `wallnear` facing the hold walls (#359), `breakables` a street corner thick with cars and poles (#224). `streetback` and `rooflineback` are
+ * and `wallnear` facing the hold walls (#359), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271). `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
@@ -217,6 +218,27 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			position: { x: CITY.x0 + 90, y: 18, z: boulevard.at },
 			orientation: { x: 0, y: -half, z: 0, w: half }
 		};
+	}
+	if (at === 'poster') {
+		// Capture pose (#271): the first Miss Macross poster, from across its sidewalk, a little to one side.
+		const poster = missMacross(layout).posters[0];
+		if (poster) {
+			const out = { x: Math.sin(poster.yaw), z: Math.cos(poster.yaw) };
+			return {
+				position: { x: poster.x - 17 + out.x * 20, y: 6, z: poster.z + out.z * 20 },
+				orientation: aim(poster.yaw + Math.PI, 0.1)
+			};
+		}
+	}
+	if (at === 'billboard') {
+		// Capture pose (#271): coming down the boulevard at a fighter's height, the
+		// Miss Macross billboard ahead (with Options > Experimental > Miss Macross billboard on).
+		const board = missMacross(layout).billboard;
+		if (board)
+			return {
+				position: { x: board.x - 200, y: board.y + board.height / 2 - 4, z: boulevard.at },
+				orientation
+			};
 	}
 	if (at === 'window') {
 		// Down the boulevard, the window wall filling the end of it.
