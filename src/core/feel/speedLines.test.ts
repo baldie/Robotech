@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
 	edgeShare,
 	inDiamonds,
-	pickSpeedLines,
 	SPEED_LINES_INNER,
 	SPEED_LINES_MAX,
 	SPEED_LINES_MIN,
@@ -19,11 +18,6 @@ function seeded(seed: number) {
 }
 
 describe('speed lines (#270)', () => {
-	it('are off unless asked for', () => {
-		expect(pickSpeedLines('')).toBe(false);
-		expect(pickSpeedLines('?speedlines=on')).toBe(true);
-	});
-
 	it('show only while boosting above 90% of the boost speed', () => {
 		expect(speedLinesActive(true, 290, 320, false)).toBe(true);
 		expect(speedLinesActive(true, 288, 320, false)).toBe(false);

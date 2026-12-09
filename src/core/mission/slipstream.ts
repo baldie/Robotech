@@ -7,15 +7,9 @@ import { rotateVector, type Quat, type Vec3 } from '../math';
  * the wake lies, how it ramps, what it adds; the sound, plumes, motes and the
  * shiver are drawn where they already are.
  *
- * Options > Experimental > Slipstream (`?slipstream=on`, the debug word).
+ * Standard since David kept it (2026-12-09).
  * Invented: wake turbulence in vacuum is game feel, not physics.
  */
-
-/** Off by default: on only with the Options toggle or `?slipstream=on`. */
-export function pickSlipstream(search: string): boolean {
-	const raw = new URLSearchParams(search).get('slipstream')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}
 
 export interface SlipstreamTuning {
 	/** How far behind the tail the wake reaches, metres. */

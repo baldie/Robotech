@@ -49,8 +49,6 @@ export interface BuildOptions {
 	readonly lowPower: boolean;
 	/** The buildings' colours, '#rrggbb', indexed like core's PALETTE. */
 	readonly palette?: readonly string[];
-	/** The hold's walls in plated panels (#359), Options > Experimental. Off: today's walls. */
-	readonly platedHold?: boolean;
 }
 
 export const TILES_X = 4;
@@ -141,7 +139,7 @@ function tileOf(x: number, z: number): number {
 
 export function buildCity(
 	layout: CityLayout,
-	{ lowPower, palette: colours = PALETTE, platedHold = false }: BuildOptions
+	{ lowPower, palette: colours = PALETTE }: BuildOptions
 ): CityGeometry {
 	palette = colours.map(rgb);
 	const tiles = Array.from({ length: TILES_X * TILES_Z }, () => new Geo());
@@ -174,7 +172,7 @@ export function buildCity(
 	for (const s of layout.signs) board(tile(s.x, s.z), s);
 	lanes(layout, markings);
 	deckLanes(layout, markings);
-	holdShell(layout, hold, platedHold);
+	holdShell(layout, hold);
 	for (const g of [...tiles, hold, markings]) g.place = IDENTITY;
 	return { tiles, hold, markings, signs: layout.signs, beacons };
 }
@@ -947,11 +945,10 @@ function arrow(
 }
 
 /** Walls, ceiling and girders, and the window wall's sill and frame at +x. */
-function holdShell(layout: CityLayout, g: Geo, plated: boolean) {
+function holdShell(layout: CityLayout, g: Geo) {
 	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
 	// One seed to each wall, so the three differ (#359).
-	const wall = (seed: number) =>
-		plated ? face(C.wall, P.holdPlate, { seed }) : face(C.wall, P.plating);
+	const wall = (seed: number) => face(C.wall, P.holdPlate, { seed });
 	// Inward-facing walls: the -x end and both long sides.
 	g.quad([x0, 0, z1], [x0, 0, z0], [x0, ceiling, z0], [x0, ceiling, z1], wall(0.17));
 	g.quad([x0, 0, z0], [x1, 0, z0], [x1, ceiling, z0], [x0, ceiling, z0], wall(0.52));
