@@ -105,7 +105,7 @@ export const defaultIntruderAi: IntruderAi = {
 	woundedBreak: true,
 	woundedLateral: 1.6,
 	dashSeconds: 15,
-	dashMaxPace: 6
+	dashMaxPace: 3
 };
 
 /**
