@@ -119,6 +119,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'panel', label: 'C: Panel' }
 		]
 	}),
+	// `?death=on` (core/death/death pickDeath, ui/hud/mia): hull hits, MIA and the retry, in the city.
+	toggle({
+		param: 'death',
+		on: 'on',
+		label: 'Death',
+		about:
+			'Shields down, a few hits destroy the Veritech; on foot one hit is enough. MIA, then straight back in through the breach',
+		issue: 441
+	}),
 	// `?meters=on` (core/meters, core/run, ui/hud/meterBars): the roguelike loop's meters.
 	toggle({
 		param: 'meters',

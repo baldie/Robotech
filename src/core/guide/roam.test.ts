@@ -6,6 +6,7 @@ import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import type { Lead } from './lead';
+import { deadlyRoam, DEATH, fireKillsPilot } from '../death/death';
 import {
 	nearestNode,
 	pickWall,
@@ -18,6 +19,7 @@ import {
 	startRoam,
 	stepRoam,
 	type Quarry,
+	type RoamRules,
 	type RoamShot
 } from './roam';
 
@@ -53,13 +55,18 @@ interface Flown {
 	path: Vec3[];
 }
 
-function fly(start: Lead, quarry: (t: number, l: Lead) => Quarry, seconds: number): Flown {
+function fly(
+	start: Lead,
+	quarry: (t: number, l: Lead) => Quarry,
+	seconds: number,
+	r: RoamRules = rules
+): Flown {
 	let l = start;
 	const out: Flown = { lead: l, shots: [], blasts: [], actions: [], path: [] };
 	const steps = Math.round((seconds * 1000) / STEP_MS);
 	for (let k = 0; k < steps; k++) {
 		const t = k * STEP_MS;
-		const step = stepRoam(l, rules, quarry(t, l), STEP_MS);
+		const step = stepRoam(l, r, quarry(t, l), STEP_MS);
 		l = step.lead;
 		for (const shot of step.shots) out.shots.push({ at: t, shot });
 		for (const blast of step.blasts) out.blasts.push({ at: t, blast });
@@ -235,6 +242,16 @@ describe('the city intruder at large (#411)', () => {
 			const times = huntShots.map((s) => s.at);
 			const gaps = times.slice(1).map((t, i) => t - times[i]!);
 			expect(gaps.filter((g) => g >= ROAM.huntGapMs - STEP_MS).length).toBeGreaterThan(1);
+		});
+
+		it('with death on (#441), walks its fire onto them: a pilot who stays in the open is hit', () => {
+			const deadly = deadlyRoam(rules);
+			const run = fly(start, () => out, 20, deadly);
+			const kill = run.shots.find(({ shot }) => fireKillsPilot([shot], [], pilot, DEATH));
+			expect(kill).toBeDefined();
+			// Not at once: the telegraph and the walk-in come first.
+			const began = run.actions.indexOf('hunt') * STEP_MS;
+			expect(kill!.at - began).toBeGreaterThan(ROAM.telegraphMs + 2 * ROAM.huntGapMs);
 		});
 
 		it('gives up on a pilot under a roof', () => {
