@@ -43,6 +43,7 @@ import { pickupGuess } from '../../core/city/protoculture';
 import { createRadar, type Radar, type Sweep } from '../../core/onfoot/radar';
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, type FootStage } from './footStage';
+import { preloadPilot } from './pilotView';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
 
@@ -206,6 +207,8 @@ function footKit(
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
 	const world = standing(createFootWorld(layout, proxies, { offices: pickOffices(search) }));
+	// The pilot's model (#421), fetched with the city so it is in before anyone gets out.
+	preloadPilot(scene);
 	const protoculture = pickProtoculture(search)
 		? createProtoculture(world, { offices: pickOffices(search) })
 		: null;
