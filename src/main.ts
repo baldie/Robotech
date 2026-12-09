@@ -75,6 +75,10 @@ import type { FootStage } from './render/city/footStage';
 import type { GlassKit } from './render/city/glassView';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { GlassAudio } from './ui/glassAudio';
+import type { CityAudio } from './ui/cityAudio';
+import type { Vec3 } from './core/math';
+import { buildingEvent } from './core/audio/city';
+import { buildingParts, surfaceAt } from './core/city/surface';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
@@ -555,16 +559,44 @@ type CityHit = (
 	strength?: number,
 	delayMs?: number
 ) => void;
-/** What a hit on the street breaks: its glass (#363) and its props (#224); null when neither is on. */
+/**
+ * What a hit on the street does: breaks its glass (#363) and its props (#224)
+ * when those are on, and always sounds on the buildings it lands on (#225);
+ * null when the run is not in the city.
+ */
 function cityHit(): CityHit | null {
+	if (rules === spaceRules) return null;
+	const kit = arrivalCity?.city ?? city;
+	if (!kit) return null;
 	const glass = glassNow();
 	const props = breakablesNow();
-	if (!glass && !props) return null;
+	const parts = buildingParts(kit.layout);
 	return (cause, at, strength, delayMs) => {
 		glass?.hit(cause, at, strength, delayMs);
 		props?.hit(cause, at, strength, delayMs);
+		// The concrete, the roof and the heavy slam (#225): always on, no toggle.
+		if (!cityAudio || cause === 'burner') return;
+		const surface = surfaceAt(parts, at);
+		const event = surface && buildingEvent(cause, surface);
+		if (!event) return;
+		const ear = earAt ?? run.craft.position;
+		cityAudio.hear(
+			[
+				{
+					event,
+					distance: Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z),
+					force: strength ?? 1
+				}
+			],
+			delayMs
+		);
 	};
 }
+/** The city's sounds (#225): fetched the first time the run is in the city; the ear's place, and the clock (ms of play). */
+let cityAudio: CityAudio | null = null;
+let cityAudioAsked = false;
+let cityClock = 0;
+let earAt: Vec3 | null = null;
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
 let glassAudio: GlassAudio | null = null;
 let glassAudioAsked = false;
@@ -1068,14 +1100,27 @@ engine.runRenderLoop(() => {
 		if (import.meta.env.MODE !== 'production')
 			(globalThis as { __robotechGlass?: GlassKit }).__robotechGlass = glass;
 	}
+	// The city's sounds (#225): its bed under the run, and the breaks heard.
+	const inCity = rules !== spaceRules && !!(arrivalCity?.city ?? city);
+	earAt = view.eye;
+	if (inCity && !cityAudioAsked) {
+		cityAudioAsked = true;
+		void import('./ui/cityAudio')
+			.then(({ createCityAudio }) => {
+				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower() });
+			})
+			.catch((error: unknown) => console.error('City sounds could not load', error));
+	}
+	cityClock += frozen || paused ? 0 : dt;
 	// City breakables (#224): the props that are breaking move on.
 	const breakables = breakablesNow();
 	if (breakables) {
-		breakables.frame(frozen || paused ? 0 : dt);
+		cityAudio?.hear(breakables.frame(frozen || paused ? 0 : dt, view.eye));
 		// A headless check's hand on the props (tools): dev and test builds only.
 		if (import.meta.env.MODE !== 'production')
 			(globalThis as { __robotechBreakables?: BreakablesKit }).__robotechBreakables = breakables;
 	}
+	cityAudio?.frame(cityClock, inCity, ended !== null);
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : dt, view.eye, pixelAngle());
 	game.render(
 		{

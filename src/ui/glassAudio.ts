@@ -46,6 +46,13 @@ export const PLACEHOLDERS = 4;
 const LEVEL = 0.42;
 
 /**
+ * David's shatters' level on the bus (#225): about -19 LUFS shipped, so 0.55
+ * puts a plain shatter near -24 and the cascade's lead (1.3) near -21, with
+ * the car crumple (-22). Taste call (audio).
+ */
+const FILE_LEVEL = 0.55;
+
+/**
  * A placeholder shatter, made in code: a bright crack of noise, a short
  * glassy hiss, then a tumble of high, inharmonic pings (glass rings at about
  * 1 : 2.76) that thins out over most of a second. Each variant its own seed.
@@ -168,7 +175,7 @@ export function createGlassAudio(
 			source.buffer = sounds[play.variant]!;
 			source.playbackRate.value = play.rate;
 			const gain = ctx.createGain();
-			gain.gain.value = play.gain * (files.length ? 1 : LEVEL);
+			gain.gain.value = play.gain * (files.length ? FILE_LEVEL : LEVEL);
 			source.connect(gain);
 			gain.connect(out);
 			playing.push(source);
