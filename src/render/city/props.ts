@@ -11,13 +11,13 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import { dressCity, type Placement } from '../../core/city/dressing';
-import { farReachOf, reachOf } from '../../core/city/budget';
+import { farReachOf, GATHER_SLACK, reachOf } from '../../core/city/budget';
 import type { CityLayout } from '../../core/city/layout';
 import { KIT_IDS, type ItemRef, type KitId } from '../../core/city/kits';
 import { carPose, trafficLanes } from '../../core/city/traffic';
 import { WORLD_GROUP } from '../groups';
 import { CITY_PROPS_SETTLED, type SettledTarget } from '../settle';
-import { InstanceSet, loadKit, type KitItems, type Mover } from './kitView';
+import { InstanceSet, loadKit, type KitItems } from './kitView';
 import type { CityLook } from './looks';
 
 export interface CityProps {
@@ -30,7 +30,7 @@ export interface CityProps {
 }
 
 /** The eye moves this far before the fixed instances in reach are gathered again. */
-const REGATHER = 20;
+const REGATHER = GATHER_SLACK;
 
 export function createCityProps(
 	scene: Scene,
@@ -68,7 +68,9 @@ export function createCityProps(
 			const eye = new Vector3();
 			const gathered = new Vector3(Infinity, 0, 0);
 			let seconds = 0;
-			const frame: Mover[] = [];
+			// One mover per car, written in place each frame: no garbage per car.
+			const frame: { item: ItemRef; x: number; y: number; z: number; yaw: number }[] =
+				lanes.flatMap((l) => l.cars.map((c) => ({ item: c.item, x: 0, y: 0, z: 0, yaw: 0 })));
 			observer = scene.onBeforeRenderObservable.add(() => {
 				const camera = scene.activeCamera;
 				if (!camera || !set) return;
@@ -80,12 +82,9 @@ export function createCityProps(
 				}
 				// Traffic on the frame clock, like the tram (#297).
 				seconds += Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
-				frame.length = 0;
+				let k = 0;
 				for (const lane of lanes)
-					for (const car of lane.cars) {
-						const pose = carPose(lane, car, seconds);
-						frame.push({ item: car.item, x: pose.x, y: 0, z: pose.z, yaw: pose.yaw });
-					}
+					for (const car of lane.cars) carPose(lane, car, seconds, frame[k++]);
 				set.updateMovers(eye, frame);
 			});
 			const stats = () => set?.stats();

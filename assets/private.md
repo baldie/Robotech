@@ -31,3 +31,13 @@ for these seven only, is in `tools/assets/kit.ts` and `tools/assets/kits.ts`.
 CI never has these sources: `npm run assets` there keeps the committed kits
 byte for byte, so `assets:verify` passes, and every other asset is still
 rebuilt and checked as before.
+
+## Known gap: a config change CI cannot see
+
+Without a private kit's source, the pipeline keeps the kit's committed output.
+So if you change that kit's entry in `tools/assets/kits.ts` (its items, scale,
+recolour or limits) on a machine that lacks the source, the output goes stale
+and nothing fails: CI keeps the old bake and `assets:verify` passes. Whoever
+edits a private kit's config must re-bake it with the source present and commit
+the result. Storing a hash of each kit's config in `kits.json`, and refusing to
+keep a kit whose hash has changed, would close this gap (#318 review).

@@ -39,17 +39,17 @@ describe('dressCity (#318)', () => {
 	});
 
 	it('keeps everything off the ramps and the tram pylons', () => {
+		// One expect over the offenders: an expect per prop and pylon costs seconds.
+		const dressed = dressCity(raised, { lowPower: false });
 		const { ramps, tram } = levelsOf(raised);
-		for (const p of dressCity(raised, { lowPower: false })) {
-			if (p.y > groundAt(raised, p.x, p.z) + 1.5) continue;
-			for (const r of ramps)
-				expect(p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1, `${p.item} on a ramp`).toBe(
-					false
-				);
-			if (tram)
-				for (const x of tram.pylons)
-					expect(Math.hypot(p.x - x, p.z - tram.z) > 1.5, `${p.item} in a pylon`).toBe(true);
+		const offenders: string[] = [];
+		for (const p of dressed) {
+			const onRamp = ramps.some((r) => p.x > r.x0 && p.x < r.x1 && p.z > r.z0 && p.z < r.z1);
+			const inPylon = !!tram && tram.pylons.some((x) => Math.hypot(p.x - x, p.z - tram.z) <= 1.5);
+			if ((onRamp || inPylon) && p.y <= groundAt(raised, p.x, p.z) + 1.5)
+				offenders.push(`${p.item} at ${p.x.toFixed(0)}, ${p.z.toFixed(0)}`);
 		}
+		expect(offenders).toEqual([]);
 	});
 
 	it('draws less on low power', () => {

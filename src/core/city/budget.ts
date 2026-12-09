@@ -17,7 +17,7 @@ const REACH: Readonly<Record<string, number>> = {
 	car4: 420,
 	suv: 420,
 	lights: 380,
-	trees: 300,
+	trees: 260,
 	street: 180,
 	vending: 160,
 	boxes: 110,
@@ -49,23 +49,35 @@ export function reachOf(item: ItemRef, lowPower: boolean): number {
 	return (REACH[kit] ?? 200) * (lowPower ? LOW_POWER_REACH : 1);
 }
 
-/** Triangles of the instances drawn from `eye`: those within reach. */
+/**
+ * Metres past its reach a fixed instance is still uploaded: the view gathers
+ * them only every REGATHER metres of eye travel (props.ts), so it takes this
+ * much slack. They shrink to nothing there, but their triangles still draw.
+ */
+export const GATHER_SLACK = 20;
+
+/**
+ * Triangles of the instances drawn from `eye`: those within reach, plus
+ * `slack` metres (GATHER_SLACK for fixed placements; movers take none).
+ */
 export function trianglesFrom(
 	placements: readonly Pick<Placement, 'item' | 'x' | 'y' | 'z'>[],
 	eye: readonly [number, number, number],
-	lowPower: boolean
+	lowPower: boolean,
+	slack = 0
 ): number {
 	let n = 0;
 	for (const p of placements) {
-		const r = reachOf(p.item, lowPower);
+		const r = reachOf(p.item, lowPower) + slack;
 		const dx = p.x - eye[0],
 			dy = p.y - eye[1],
 			dz = p.z - eye[2];
 		const d2 = dx * dx + dy * dy + dz * dz;
 		if (d2 <= r * r) n += itemTriangles(p.item);
 		// The stand-in fades in from 0.85 of the reach, so both draw there.
-		const far = farReachOf(p.item, lowPower);
-		if (far > 0 && d2 >= (r * 0.85) ** 2 && d2 <= far * far) n += itemTriangles(farItem(p.item));
+		const far = farReachOf(p.item, lowPower) + slack;
+		const near = Math.max(0, (r - slack) * 0.85 - slack);
+		if (far > slack && d2 >= near * near && d2 <= far * far) n += itemTriangles(farItem(p.item));
 	}
 	return n;
 }

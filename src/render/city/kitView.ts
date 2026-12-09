@@ -26,6 +26,7 @@ import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import type { Placement } from '../../core/city/dressing';
 import { kitUrl, type ItemRef, type KitId } from '../../core/city/kits';
+import { GATHER_SLACK } from '../../core/city/budget';
 import { WORLD_GROUP } from '../groups';
 import { inkGeometry } from './ink';
 import type { CityLook } from './looks';
@@ -45,7 +46,13 @@ function whiteTexture(scene: Scene): RawTexture {
 	return RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene, false);
 }
 
-function vertexData(mesh: AbstractMesh): ReturnType<typeof inkGeometry> | null {
+/**
+ * The fold, in degrees, past which a kit's crease is inked. Foliage folds at
+ * every facet: inked at the city's 40° a pine reads as a dark scribble.
+ */
+const CREASE: Partial<Record<KitId, number>> = { trees: 70 };
+
+function vertexData(mesh: AbstractMesh, crease: number): ReturnType<typeof inkGeometry> | null {
 	const positions = mesh.getVerticesData('position');
 	const indices = mesh.getIndices();
 	if (!positions || !indices || indices.length < 3) return null;
@@ -58,12 +65,15 @@ function vertexData(mesh: AbstractMesh): ReturnType<typeof inkGeometry> | null {
 		flipped[i + 1] = indices[i + 2]!;
 		flipped[i + 2] = indices[i + 1]!;
 	}
-	return inkGeometry({
-		positions: mirrored,
-		indices: flipped,
-		uvs: mesh.getVerticesData('uv'),
-		colors: mesh.getVerticesData('color')
-	});
+	return inkGeometry(
+		{
+			positions: mirrored,
+			indices: flipped,
+			uvs: mesh.getVerticesData('uv'),
+			colors: mesh.getVerticesData('color')
+		},
+		crease
+	);
 }
 
 /** Loads a kit once per scene; every caller shares the one promise. */
@@ -93,7 +103,7 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 		const parts: { mesh: Mesh; map: BaseTexture }[] = [];
 		let triangles = 0;
 		prims.forEach((prim, k) => {
-			const g = vertexData(prim);
+			const g = vertexData(prim, CREASE[id] ?? 40);
 			if (!g) return;
 			const mesh = new Mesh(`${id}/${node.name} ${k}`, scene);
 			const data = new VertexData();
@@ -297,9 +307,9 @@ export class InstanceSet {
 	updateFixed(eye: Vector3): void {
 		for (const g of this.groups) {
 			let n = 0;
-			const r2 = (g.reach + 20) ** 2;
+			const r2 = (g.reach + GATHER_SLACK) ** 2;
 			// A stand-in fades in from 0.85 of the near reach; inside that, skip it.
-			const n2 = Math.max(0, g.near * 0.85 - 20) ** 2;
+			const n2 = Math.max(0, g.near * 0.85 - GATHER_SLACK) ** 2;
 			for (const p of g.fixed) {
 				const dx = p.x - eye.x,
 					dy = p.y - eye.y,

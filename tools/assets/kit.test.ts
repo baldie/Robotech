@@ -3,13 +3,8 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { trianglesFrom } from '../../src/core/city/budget';
-import { dressCity, shellLayout } from '../../src/core/city/dressing';
 import { ITEM_SIZES, ITEM_TRIANGLES, KIT_IDS, type ItemRef } from '../../src/core/city/kits';
-import { CITY } from '../../src/core/city/layout';
-import { macrossCity } from '../../src/core/city/levels';
-import { carPose, trafficLanes } from '../../src/core/city/traffic';
-import { buildCity, triangleCounts } from '../../src/render/city/build';
+import { LINE, worstFrame } from './budgetSweep';
 import { KIT_FILE, KITS_DIR, KITS_MANIFEST, pastel, planKit, type KitEntry } from './kit';
 import { KITS } from './kits';
 
@@ -104,36 +99,19 @@ describe('pastel', () => {
 });
 
 /**
- * The frame budget with the kits (#318): the shell's triangles (less the kinds
- * the kits draw) plus every kit instance within reach of the worst eye, swept
- * over the whole city at street height, with the traffic where it is at a few
- * moments. Held to the city's own lines (render/city/build.test.ts): 450,000
- * on a desktop, 300,000 on low power, for the heaviest seeds, levels on and off.
+ * The frame budget with the kits (#318), in the edit loop: the heaviest frame
+ * the full sweep (kit-budget.bake.test.ts) finds, seed 29 with levels on, held
+ * to the city's lines. Re-pin the eyes if the sweep moves its worst frame.
  */
 describe('the frame budget with the kits', () => {
-	const total = (g: ReturnType<typeof buildCity>) =>
-		Object.values(triangleCounts(g)).reduce((a, b) => a + b, 0);
-	for (const levels of [false, true])
-		for (const lowPower of [false, true])
-			it(`stays under the line: levels ${levels ? 'on' : 'off'}, ${lowPower ? 'low power' : 'desktop'}`, () => {
-				let worst = 0;
-				for (const seed of [29, 27, 11]) {
-					const layout = macrossCity(seed, { levels });
-					const shell = total(buildCity(shellLayout(layout), { lowPower }));
-					const placed = dressCity(layout, { lowPower });
-					const lanes = trafficLanes(layout);
-					const traffic = [0, 20, 40].map((t) =>
-						lanes.flatMap((l) => l.cars.map((c) => ({ item: c.item, y: 0, ...carPose(l, c, t) })))
-					);
-					for (let x = CITY.x0; x <= CITY.x1; x += 60)
-						for (let z = CITY.z0; z <= CITY.z1; z += 60) {
-							const eye = [x, 2, z] as const;
-							const props =
-								trianglesFrom(placed, eye, lowPower) +
-								Math.max(...traffic.map((cars) => trianglesFrom(cars, eye, lowPower)));
-							worst = Math.max(worst, shell + props);
-						}
-				}
-				expect(worst).toBeLessThan(lowPower ? 300_000 : 450_000);
-			});
+	it('holds the worst frame under the desktop line', () => {
+		const worst = worstFrame(29, true, false, [
+			[-660, -40],
+			[360, -40]
+		]);
+		expect(worst.triangles).toBeLessThan(LINE.desktop);
+	});
+	it('holds the worst low-power frame under its line', () => {
+		expect(worstFrame(29, true, true, [[-660, 20]]).triangles).toBeLessThan(LINE.lowPower);
+	});
 });

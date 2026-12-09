@@ -290,9 +290,9 @@ export const KITS: readonly KitConfig[] = [
 		maxTextureSize: 128,
 		maxItemTriangles: 300,
 		// Lighter than the rest: the pack's pines are a deep forest green, the city's
-		// foliage a light spring one.
-		pastel: 0.38,
-		saturation: 0.8
+		// foliage a light spring one (#318 review: the first pass still read dark).
+		pastel: 0.55,
+		saturation: 1.2
 	},
 	// PolyOne Studio's packs are modelled at about 0.45 m to the unit: a three-
 	// seat sofa 0.94 long. 2.23 puts it at 2.1 m, and the boxes beside it.

@@ -80,14 +80,20 @@ export function trafficLanes(layout: CityLayout): Lane[] {
 }
 
 /** Where a car is at `t` seconds: it drives the lane and comes round again from the start. */
-export function carPose(lane: Lane, car: TrafficCar, t: number): CarPose {
+export function carPose(
+	lane: Lane,
+	car: TrafficCar,
+	t: number,
+	out: { x: number; z: number; yaw: number } = { x: 0, z: 0, yaw: 0 }
+): CarPose {
 	const length = lane.to - lane.from;
 	const d = (((car.phase + car.speed * t) % length) + length) % length;
 	const along = lane.dir > 0 ? lane.from + d : lane.to - d;
 	const heading = lane.dir > 0 ? 0 : Math.PI;
-	return lane.axis === 'x'
-		? { x: along, z: lane.at, yaw: Math.PI / 2 + heading }
-		: { x: lane.at, z: along, yaw: heading };
+	out.x = lane.axis === 'x' ? along : lane.at;
+	out.z = lane.axis === 'x' ? lane.at : along;
+	out.yaw = lane.axis === 'x' ? Math.PI / 2 + heading : heading;
+	return out;
 }
 
 /** True if a point stands in `lane`'s path. */
