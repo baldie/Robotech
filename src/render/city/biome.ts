@@ -20,6 +20,7 @@ import {
 	pickFoot,
 	pickGlass,
 	pickInteriors,
+	pickShutters,
 	pickOffices,
 	pickProtoculture,
 	pickBillboard,
@@ -281,6 +282,7 @@ function footKit(
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),
 				stream,
+				shutters: pickShutters(search),
 				lowPower
 			})
 	};

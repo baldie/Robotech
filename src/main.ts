@@ -109,6 +109,7 @@ import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { pickCarAlarm } from './core/audio/carAlarm';
 import type { StepAudio } from './ui/stepAudio';
+import type { DoorAudio } from './ui/doorAudio';
 import type { Vec3 } from './core/math';
 import { buildingEvent } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
@@ -752,6 +753,8 @@ type CityHit = (
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
 let stepAudioAsked = false;
+/** The shutters' sounds (#420), fetched with the footsteps. */
+let doorAudio: DoorAudio | null = null;
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /** A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing. */
@@ -1324,6 +1327,8 @@ engine.runRenderLoop(() => {
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning) ?? null;
 	const pilotNow = run.foot && run.footBefore ? lerpPilot(run.footBefore, run.foot, alpha) : null;
 	const footView = footStage?.frame(pilotNow, dt) ?? null;
+	// The shutters that started up or down this frame (#420).
+	for (const sound of footStage?.sounds ?? []) doorAudio?.play(sound.kind, sound.d);
 	// The insides round a Veritech standing on the street (#410), built ahead a
 	// slice a frame, so the pilot getting out never waits on one.
 	if (!run.foot && run.mode && run.mode.form !== 'fighter' && run.mode.grounded && cityNow?.foot) {
@@ -1574,8 +1579,16 @@ engine.runRenderLoop(() => {
 				stepAudio = createStepAudio(engineSound);
 			})
 			.catch((error: unknown) => console.error('Footsteps could not load', error));
+		void import('./ui/doorAudio')
+			.then(({ createDoorAudio }) => {
+				doorAudio = createDoorAudio(engineSound);
+			})
+			.catch((error: unknown) => console.error('Door sounds could not load', error));
 	}
-	if (run.foot) stepAudio?.warm();
+	if (run.foot) {
+		stepAudio?.warm();
+		doorAudio?.warm();
+	}
 	cityClock += frozen || paused ? 0 : fxDt;
 	// City breakables (#224): the props that are breaking move on.
 	const breakables = breakablesNow();
