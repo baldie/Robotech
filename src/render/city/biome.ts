@@ -33,6 +33,9 @@ import { createEvacuationView } from './evacuationView';
 import { createCityProps } from './props';
 import { createShadowRig } from './shadowRig';
 import type { InteriorDebug } from './interiorDebug';
+import type { KitViewer } from './kitViewer';
+import { pickKitViewer } from '../../core/city/kitViewer';
+import type { KitId } from '../../core/city/kits';
 import { CITY_LOOK } from './looks';
 import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
@@ -64,6 +67,11 @@ export interface CityBiome {
 	 * on demand, and a free camera in it. Null on every other visit.
 	 */
 	readonly interior: InteriorHandle | null;
+	/**
+	 * `?kit=<id>` (#436): a debug look at one kit's items in a row across a
+	 * street, and a free camera. Null on every other visit.
+	 */
+	readonly kitViewer: KitViewerHandle | null;
 	/**
 	 * On foot (#222): what the pilot walks on and into, and what draws them
 	 * (the pilot, the inside of the building at hand, the open door). Standard; null
@@ -99,6 +107,13 @@ export interface InteriorHandle {
 	view(dtMs: number): ChaseView | null;
 	/** The debug view once loaded, or null if the URL named no building. */
 	readonly ready: Promise<InteriorDebug | null>;
+	dispose(): void;
+}
+
+/** The kit viewer while its code loads (its own chunk), as InteriorHandle. */
+export interface KitViewerHandle {
+	view(dtMs: number): ChaseView | null;
+	readonly ready: Promise<KitViewer | null>;
 	dispose(): void;
 }
 
@@ -171,6 +186,7 @@ export function loadCityBiome(
 		solid,
 		view,
 		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,
+		kitViewer: kitViewerHandle(scene, pickKitViewer(search), layout),
 		foot: pickFoot(search) ? footKit(scene, layout, footProxies, view, search, standing) : null,
 		glass,
 		breakables
@@ -200,6 +216,30 @@ function footKit(
 				: null,
 		stage: (tuning) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, pickOffices(search))
+	};
+}
+
+function kitViewerHandle(
+	scene: Scene,
+	kit: KitId | null,
+	layout: CityLayout
+): KitViewerHandle | null {
+	if (!kit) return null;
+	let viewer: KitViewer | null = null;
+	let disposed = false;
+	const ready = import('./kitViewer').then(({ startKitViewer }) => {
+		if (disposed) return null;
+		viewer = startKitViewer(scene, layout, CITY_LOOK, kit);
+		return viewer;
+	});
+	return {
+		ready,
+		view: (dtMs) => viewer?.view(dtMs) ?? null,
+		dispose() {
+			disposed = true;
+			viewer?.dispose();
+			viewer = null;
+		}
 	};
 }
 

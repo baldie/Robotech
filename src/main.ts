@@ -344,13 +344,14 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 	return {
 		...spaceRules,
 		// Looking round a building's inside (#217; its switch, ?interior= or ?at=inside): the fighter waits where it spawned.
-		fly: city.interior ? (state) => state : spaceRules.fly,
+		// So does the kit viewer (#436, ?kit=).
+		fly: city.interior || city.kitViewer ? (state) => state : spaceRules.fly,
 		hull: { sealed: city.graze, open: city.graze },
 		intro: null,
 		spawn: city.spawn,
 		...missionRules('city', search),
 		// The waiting fighter must not sink while the eye looks round (#217).
-		...(city.interior ? { gravity: null } : {}),
+		...(city.interior || city.kitViewer ? { gravity: null } : {}),
 		gear: gearRules(search, city.solid),
 		// The missiles (#221) burst on the city's boxes.
 		missiles: { boxes: city.proxies },
@@ -1377,7 +1378,11 @@ engine.runRenderLoop(() => {
 		// ?interior= (#217): a free eye inside one building instead of the chase seat.
 		// On foot (#222), the shoulder camera.
 		// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
-		city?.interior?.view(dt) ?? (seat === null ? footView : null) ?? view,
+		// ?kit= (#436): a free eye on a kit's items.
+		city?.interior?.view(dt) ??
+			city?.kitViewer?.view(dt) ??
+			(seat === null ? footView : null) ??
+			view,
 		thrust,
 		run.gear && gearPose(run.gear.extension),
 		run.mode &&
