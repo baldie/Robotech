@@ -97,6 +97,7 @@ describe('the experiment registry (#255)', () => {
 			'aiedit',
 			'at',
 			'caralarm',
+			'death',
 			'facades',
 			'meterlook',
 			'meters',

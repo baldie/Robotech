@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import type { RoamShot } from '../guide/roam';
+import {
+	canRetry,
+	createDeath,
+	DEATH,
+	fireKillsPilot,
+	fireOnMachine,
+	hullStruck,
+	hullWarning,
+	msSinceMia,
+	pickDeath,
+	pilotKilled,
+	segmentDistance
+} from './death';
+
+const at = { x: 0, y: 50, z: 0 };
+const round = (from: { x: number; y: number; z: number }, to: typeof from): RoamShot => ({
+	from,
+	to,
+	travelMs: 10,
+	lands: 'world',
+	kind: 'pulse'
+});
+
+describe('death (#441)', () => {
+	it('is off unless the link or the Experimental switch says on', () => {
+		expect(pickDeath('')).toBeNull();
+		expect(pickDeath('?death=off')).toBeNull();
+		expect(pickDeath('?death=on')).toBe(DEATH);
+	});
+
+	it('takes a few hull hits to destroy the Veritech, and the last is MIA', () => {
+		let d = createDeath();
+		for (let i = 1; i < DEATH.hullHits; i++) {
+			d = hullStruck(d, i * 1000, at, DEATH);
+			expect(d.hits).toBe(i);
+			expect(d.mia).toBeNull();
+		}
+		d = hullStruck(d, DEATH.hullHits * 1000, at, DEATH);
+		expect(d.hits).toBe(DEATH.hullHits);
+		expect(d.mia).toEqual({ atMs: DEATH.hullHits * 1000, afoot: false, at });
+	});
+
+	it('counts hits inside the gap as one, so a single burst is not a kill', () => {
+		let d = hullStruck(createDeath(), 1000, at, DEATH);
+		d = hullStruck(d, 1000 + DEATH.hullGapMs / 2, at, DEATH);
+		expect(d.hits).toBe(1);
+		d = hullStruck(d, 1000 + DEATH.hullGapMs, at, DEATH);
+		expect(d.hits).toBe(2);
+	});
+
+	it('never changes once MIA', () => {
+		const dead = pilotKilled(createDeath(), 500, at);
+		expect(dead.mia?.afoot).toBe(true);
+		expect(hullStruck(dead, 5000, at, DEATH)).toBe(dead);
+		expect(pilotKilled(dead, 6000, at)).toBe(dead);
+	});
+
+	it('warns without a bar: smoke once damaged, everything one hit from MIA', () => {
+		expect(hullWarning(createDeath(), DEATH)).toBe(0);
+		const once = hullStruck(createDeath(), 0, at, DEATH);
+		expect(hullWarning(once, DEATH)).toBe(DEATH.hullHits > 2 ? 1 : 2);
+		const twice = hullStruck(once, 1000, at, DEATH);
+		expect(hullWarning(twice, DEATH)).toBe(2);
+	});
+
+	it('offers the retry once the stamp has landed', () => {
+		const d = pilotKilled(createDeath(), 1000, at);
+		expect(msSinceMia(createDeath(), 5000)).toBeNull();
+		expect(msSinceMia(d, 1200)).toBe(200);
+		expect(canRetry(d, 1000 + DEATH.promptMs - 1, DEATH)).toBe(false);
+		expect(canRetry(d, 1000 + DEATH.promptMs, DEATH)).toBe(true);
+		expect(canRetry(createDeath(), 1e9, DEATH)).toBe(false);
+	});
+
+	it('measures a round by its whole line, not just where it lands', () => {
+		expect(
+			segmentDistance({ x: -10, y: 0, z: 0 }, { x: 10, y: 0, z: 0 }, { x: 0, y: 3, z: 0 })
+		).toBe(3);
+		expect(
+			segmentDistance({ x: -10, y: 0, z: 0 }, { x: -5, y: 0, z: 0 }, { x: 0, y: 0, z: 0 })
+		).toBe(5);
+	});
+
+	it('lets the intruder’s rounds and shells hit a machine in their way', () => {
+		const through = round({ x: -100, y: 52, z: 0 }, { x: 100, y: 52, z: 0 });
+		const wide = round({ x: -100, y: 80, z: 0 }, { x: 100, y: 80, z: 0 });
+		expect(fireOnMachine([wide], [], at, DEATH).damage).toBe(0);
+		const hit = fireOnMachine([through, through], [], at, DEATH);
+		expect(hit.damage).toBeCloseTo(2 * DEATH.roundDamage);
+		expect(hit.from!.x).toBeLessThan(0);
+		expect(fireOnMachine([], [{ x: 5, y: 50, z: 0 }], at, DEATH).damage).toBe(1);
+		expect(fireOnMachine([], [{ x: 50, y: 50, z: 0 }], at, DEATH).damage).toBe(0);
+	});
+
+	it('kills the pilot with almost any hit, and only a hit', () => {
+		const soles = { x: 0, y: 0, z: 0 };
+		const onThem = round({ x: 0, y: 40, z: -60 }, { x: 0.5, y: 0.5, z: 0 });
+		const short = round({ x: 0, y: 40, z: -60 }, { x: 0, y: 0, z: -4 });
+		expect(fireKillsPilot([onThem], [], soles, DEATH)).toBe(true);
+		expect(fireKillsPilot([short], [], soles, DEATH)).toBe(false);
+		expect(fireKillsPilot([], [{ x: 4, y: 0, z: 0 }], soles, DEATH)).toBe(true);
+		expect(fireKillsPilot([], [{ x: 30, y: 0, z: 0 }], soles, DEATH)).toBe(false);
+	});
+});
