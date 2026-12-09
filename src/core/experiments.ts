@@ -118,6 +118,18 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'sweep', label: 'B: Sweep' },
 			{ value: 'panel', label: 'C: Panel' }
 		]
+	}),
+	// `?facades=classic` (core/city/pick pickFacades, render/city/looks trim): card for #419.
+	choice({
+		param: 'facades',
+		label: 'Building facades',
+		about:
+			'Macross City’s buildings: framed windows, glass tinted to its wall, panel lines and cornices, or as they were',
+		issue: 419,
+		options: [
+			{ value: 'macross', label: 'Framed and capped' },
+			{ value: 'classic', label: 'As before' }
+		]
 	})
 ];
 

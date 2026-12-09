@@ -64,12 +64,16 @@ describe('the Experimental section as it ships (#302)', () => {
 			'AI behaviour editor',
 			'Start in',
 			'Protoculture',
-			'Radar look'
+			'Radar look',
+			'Building facades'
 		]);
-		// "Start in" is a choice: its first option, the normal start (#392).
+		// "Start in" is a choice: its first option, the normal start (#392); so is
+		// "Building facades", whose first option is the #419 pass that ships.
 		for (const row of rows) {
 			if (row.label === 'Start in')
 				expect(row).toMatchObject({ state: 'Normal start', checked: null });
+			else if (row.label === 'Building facades')
+				expect(row).toMatchObject({ state: 'Framed and capped', checked: null });
 			else if (row.label === 'Radar look')
 				expect(row).toMatchObject({ state: 'A: Pulse', checked: null });
 			else expect(row).toMatchObject({ state: 'Off', checked: false });
