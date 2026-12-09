@@ -8,15 +8,20 @@
 // the building. From inside, the city's own walls are back faces and cull
 // away, so a window cut here looks straight out at the street.
 import {
+	CORE_WALL,
 	SKIN,
 	SLAB,
-	minusRect,
+	cellsAround,
+	minusRects,
 	type Flight,
 	type Interior,
 	type Landing,
+	type OpenWell,
 	type Partition,
 	type PerimeterWall,
+	type Rail,
 	type Rect,
+	type RoofExit,
 	type StreetDoor,
 	type XZ
 } from '../../core/city/interior';
@@ -53,7 +58,10 @@ const C = {
 	soffit: rgb('#dcd8cc'),
 	door: rgb('#56677a'),
 	frame: rgb('#d9ddd8'),
-	glass: rgb('#9fc4d6')
+	glass: rgb('#9fc4d6'),
+	/** Rails (#409): a pale barred panel under a darker handrail. */
+	bars: rgb('#c9cdd0'),
+	handrail: rgb('#7d868b')
 } as const;
 
 /** Floor finish per plan: a lobby's stone, corridors' carpet, offices' pale vinyl. */
@@ -215,6 +223,8 @@ interface WallSpan {
 	/** The stair core's walls on plan, and the well's foot and head. */
 	readonly core: Rect;
 	readonly well: { readonly y0: number; readonly y1: number };
+	/** Only the faces into the well: the headhouse's walls (#409), whose outsides the city draws. */
+	readonly inwardOnly?: boolean;
 }
 
 /** One upright face of an inside wall, waiting for its ink frame. */
@@ -309,6 +319,7 @@ function partition(g: Geo, faces: WallFace[], w: Partition, style: FaceStyle, sp
 	const face = (p: XZ, q: XZ, y0: number, y1: number, facing: XZ, own = false) => {
 		const mid: XZ = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
 		const well = inWell(mid, facing);
+		if (span.inwardOnly && !well) return;
 		const top = well ? y1 : Math.min(y1, span.ceiling);
 		if (top - y0 <= 1e-3) return;
 		const [v0, v1] = well
@@ -445,6 +456,30 @@ function flight(g: Geo, f: Flight) {
 	};
 	if (n(pts[0]!, pts[1]!, pts[3]!) < 0) g.quad(pts[0]!, pts[1]!, pts[2]!, pts[3]!, soffit);
 	else g.quad(pts[1]!, pts[0]!, pts[3]!, pts[2]!, soffit);
+	// Out in a room (#409), its sides show: under each tread, down to the soffit. Unlined: the
+	// steps' own edges are the line.
+	if (!f.open) return;
+	const string = face(C.riser, P.plain, { ink: false });
+	const under = (m: number) => f.y0 - SLAB + ((f.y1 - f.y0) * m) / run;
+	for (const s of [-1, 1] as const)
+		for (let i = 0; i < treads; i++) {
+			const m0 = i * tread,
+				m1 = (i + 1) * tread;
+			const y = f.y0 + (i + 1) * rise;
+			const p = point(m0, s),
+				q = point(m1, s);
+			faced(
+				g,
+				[
+					[p[0], under(m0), p[1]],
+					[q[0], under(m1), q[1]],
+					[q[0], y, q[1]],
+					[p[0], y, p[1]]
+				],
+				[side[0] * s, 0, side[1] * s],
+				string
+			);
+		}
 }
 
 function landing(g: Geo, l: Landing) {
@@ -494,6 +529,7 @@ export function buildInterior(
 		y0: inside.floors[0]?.y ?? 0,
 		y1: Math.max(
 			top?.ceiling ?? 0,
+			inside.roof?.ceiling ?? 0,
 			...(top?.walls ?? []).filter((w) => w.kind === 'core').map((w) => w.y1)
 		)
 	};
@@ -503,10 +539,14 @@ export function buildInterior(
 		const core = face(scaleRGB(colours[building.parts[f.part]!.color] ?? C.wall, 0.92), P.plain);
 		const floorFace = face(FLOORS[f.plan] ?? C.spine, P.roof);
 		const surface = inset(f.outline, 0.02);
-		for (const piece of weld(minusRect(surface, f.floorHole)))
+		// Less the stair hole and any open well's (#409).
+		const above = inside.wells.filter((w) => w.upper === k).map((w) => w.hole);
+		const below = inside.wells.filter((w) => w.lower === k).map((w) => w.hole);
+		for (const piece of slabPieces(surface, [f.floorHole, ...above]))
 			solid.flat(piece, f.y, true, floorFace);
-		for (const piece of weld(minusRect(surface, f.ceilingHole)))
+		for (const piece of slabPieces(surface, [f.ceilingHole, ...below]))
 			solid.flat(piece, f.ceiling, false, ceiling);
+		for (const h of above) holeRim(solid, h, f.y, face(C.soffit, P.plain));
 		for (const r of f.lights) lightPanel(solid, r, f.ceiling - 0.02, light);
 		for (const w of f.perimeter) perimeter(solid, glass, w, wall);
 		const faces: WallFace[] = [];
@@ -525,8 +565,113 @@ export function buildInterior(
 		inside.floors.some((f, k) => wanted.has(k) && y >= f.y - 0.01 && y <= f.ceiling + 0.4);
 	for (const fl of inside.stair.flights) if (levelIn(fl.y0)) flight(solid, fl);
 	for (const l of inside.stair.landings) if (levelIn(l.y - 0.1)) landing(solid, l);
+	for (const r of inside.stair.rails) if (levelIn(r.y0 - 0.1)) rail(solid, r);
+	for (const w of inside.wells) if (!wanted || wanted.has(w.lower)) openWell(solid, w);
+	const roof = inside.roof;
+	if (roof && levelIn(roof.y - 0.1)) {
+		const k = inside.floors.length - 1;
+		const top = inside.floors[k]!;
+		const core = face(
+			scaleRGB(colours[building.parts[top.part]!.color] ?? C.wall, 0.92),
+			P.plain
+		);
+		headhouse(solid, roof, core, face(C.ceiling, P.plain), {
+			ceiling: roof.ceiling,
+			core: inside.stair.core,
+			well,
+			inwardOnly: true
+		});
+	}
 	if (leaves && (!wanted || wanted.has(0))) for (const d of inside.doors) streetDoor(solid, d);
 	return { solid, glass };
+}
+
+/**
+ * The headhouse from inside (#409): the core's walls on up from the roof, only
+ * their faces into the well (the city draws the outside), and its ceiling.
+ */
+function headhouse(g: Geo, roof: RoofExit, wall: FaceStyle, ceiling: FaceStyle, span: WallSpan) {
+	const faces: WallFace[] = [];
+	for (const w of roof.walls) partition(g, faces, w, wall, span);
+	drawWallFaces(g, faces);
+	const t = CORE_WALL;
+	const h = roof.house;
+	g.flat(
+		[
+			[h.x0 + t, h.z0 + t],
+			[h.x1 - t, h.z0 + t],
+			[h.x1 - t, h.z1 - t],
+			[h.x0 + t, h.z1 - t]
+		],
+		roof.ceiling,
+		false,
+		ceiling
+	);
+}
+
+/** A hole's edge in a slab, all round, facing in: the slab's thickness under the floor at y. */
+function holeRim(g: Geo, h: Rect, y: number, style: FaceStyle) {
+	const y0 = y - SLAB;
+	panel(g, [h.x0, h.z0], [h.x1, h.z0], y0, y, [0, 1], style);
+	panel(g, [h.x1, h.z0], [h.x1, h.z1], y0, y, [-1, 0], style);
+	panel(g, [h.x1, h.z1], [h.x0, h.z1], y0, y, [0, -1], style);
+	panel(g, [h.x0, h.z1], [h.x0, h.z0], y0, y, [1, 0], style);
+}
+
+/** A quad turned to face `n`, whatever order its corners come in. */
+function faced(g: Geo, p: readonly V3[], n: V3, style: FaceStyle) {
+	const [a, b, , d] = p as [V3, V3, V3, V3];
+	const u = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+	const v = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+	const c = [u[1]! * v[2]! - u[2]! * v[1]!, u[2]! * v[0]! - u[0]! * v[2]!, u[0]! * v[1]! - u[1]! * v[0]!];
+	if (c[0]! * n[0] + c[1]! * n[1] + c[2]! * n[2] >= 0) g.quad(p[0]!, p[1]!, p[2]!, p[3]!, style);
+	else g.quad(p[0]!, p[3]!, p[2]!, p[1]!, style);
+}
+
+type V3 = [number, number, number];
+
+/**
+ * A guard rail (#409): a barred panel seen from both sides, from its foot to
+ * its height (sloping where it runs beside a flight), and a handrail on top.
+ * Neither is inked: a rail is a fine thing, and its line is its own.
+ */
+function rail(g: Geo, r: Rail) {
+	const d = sub(r.b, r.a);
+	const l = len(d);
+	if (l < 1e-6) return;
+	const across: XZ = [(-d[1] / l) * 0.03, (d[0] / l) * 0.03];
+	const bars = face(C.bars, P.grille, { ink: false });
+	const top = r.height;
+	const panelPts: V3[] = [
+		[r.a[0], r.y0, r.a[1]],
+		[r.b[0], r.y1, r.b[1]],
+		[r.b[0], r.y1 + top - 0.05, r.b[1]],
+		[r.a[0], r.y0 + top - 0.05, r.a[1]]
+	];
+	faced(g, panelPts, [across[0], 0, across[1]], bars);
+	faced(g, panelPts, [-across[0], 0, -across[1]], bars);
+	// The handrail: its top and its two sides.
+	const hand = face(C.handrail, P.plain, { ink: false });
+	const at = (p: XZ, y: number, s: number): V3 => [p[0] + across[0] * s, y, p[1] + across[1] * s];
+	const ya0 = r.y0 + top - 0.06,
+		ya1 = r.y0 + top,
+		yb0 = r.y1 + top - 0.06,
+		yb1 = r.y1 + top;
+	faced(g, [at(r.a, ya1, -1), at(r.b, yb1, -1), at(r.b, yb1, 1), at(r.a, ya1, 1)], [0, 1, 0], hand);
+	for (const s of [-1, 1])
+		faced(
+			g,
+			[at(r.a, ya0, s), at(r.b, yb0, s), at(r.b, yb1, s), at(r.a, ya1, s)],
+			[across[0] * s, 0, across[1] * s],
+			hand
+		);
+}
+
+/** An open well (#409): its flights with their sides, the half landing, and the rails. */
+function openWell(g: Geo, w: OpenWell) {
+	for (const f of w.flights) flight(g, f);
+	landing(g, w.landing);
+	for (const r of w.rails) rail(g, r);
 }
 
 function lightPanel(g: Geo, r: Rect, y: number, style: FaceStyle) {
@@ -583,6 +728,16 @@ export function weld(pieces: readonly (readonly XZ[])[]): XZ[][] {
 		const start = split.findIndex((s) => !s);
 		return start <= 0 ? out : [...out.slice(index[start]!), ...out.slice(0, index[start]!)];
 	});
+}
+
+/**
+ * A floor or ceiling round its holes, T-junction free: round the stair hole
+ * alone the four pieces minusRect cuts, welded; with an open well's hole too
+ * (#409), the cells of the grid all the holes' lines cut it into.
+ */
+function slabPieces(surface: readonly XZ[], holes: readonly (Rect | null)[]): XZ[][] {
+	const real = holes.filter((h): h is Rect => h !== null);
+	return real.length > 1 ? cellsAround(surface, real) : weld(minusRects(surface, real));
 }
 
 /** The outline pulled in a hair, so floors never poke through the facade. */

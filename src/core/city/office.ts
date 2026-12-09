@@ -29,7 +29,15 @@ import type { Placement } from './dressing';
 import { MAX_BOX_SPOTS } from './furnish';
 import { itemSize, itemTriangles, type ItemRef } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
-import { SKIN, type Floor, type Interior, type Partition, type Plan, type XZ } from './interior';
+import {
+	SKIN,
+	wellFootprints,
+	type Floor,
+	type Interior,
+	type Partition,
+	type Plan,
+	type XZ
+} from './interior';
 
 /** What a room is used for. */
 export type RoomUse = 'desks' | 'private' | 'meeting' | 'break' | 'storage' | 'cleared' | 'lobby';
@@ -484,6 +492,7 @@ export function siteOf(inside: Interior, floor: Floor): FloorSite {
 		}))
 	];
 	const core = inside.stair.core;
+	const wells = wellFootprints(inside, inside.floors.indexOf(floor));
 	const coreMid: XZ = [(core.x0 + core.x1) / 2, (core.z0 + core.z1) / 2];
 	const toDoor = sub(inside.stair.door, coreMid);
 	// The core's door faces along x or z: snap.
@@ -555,6 +564,20 @@ export function siteOf(inside: Interior, floor: Floor): FloorSite {
 				hd: (core.z1 - core.z0) / 2 + 0.5
 			};
 			if (overlaps(coreBox, f)) return false;
+			// Open wells (#409): their flights, the holes and the rails round them.
+			for (const r of wells)
+				if (
+					overlaps(
+						{
+							c: [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2],
+							u: [1, 0],
+							hw: (r.x1 - r.x0) / 2,
+							hd: (r.z1 - r.z0) / 2
+						},
+						f
+					)
+				)
+					return false;
 			for (const p of [...cs, f.c]) {
 				const o = dot(p, out);
 				if (o > spineBack - 0.1 && o < spineFront + 0.15) return false;

@@ -3,6 +3,47 @@ import { box, type Box } from '../collision/proxy';
 import type { Quat } from '../math';
 import { SHOP_BAY, windowRects } from './facade';
 import { CITY, SIDEWALK, type Building, type CityLayout, type Part } from './layout';
+import { edgeRails, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from './roofs';
+import {
+	accessFor,
+	chooseFrame,
+	clipSegment,
+	CORE,
+	facetsOf,
+	HEADHOUSE,
+	HEADHOUSE_DOOR,
+	inset,
+	insideConvex,
+	interiorSeed,
+	len,
+	lerp,
+	minusRects,
+	outlineOf,
+	rectToWorld,
+	SKIN,
+	SPINE,
+	sub,
+	toLocal,
+	toWorld,
+	type Facet,
+	type Frame,
+	type Rect,
+	type RoofAccess,
+	type XZ
+} from './stairFrame';
+
+export {
+	cellsAround,
+	clipPoly,
+	facetsOf,
+	interiorSeed,
+	minusRect,
+	minusRects,
+	SKIN,
+	type Facet,
+	type Rect,
+	type XZ
+} from './stairFrame';
 
 /**
  * The inside of Macross City's buildings (#217): the skeleton an on-foot
@@ -20,7 +61,6 @@ import { CITY, SIDEWALK, type Building, type CityLayout, type Part } from './lay
  * The frame is the city's (layout.ts): metres, y up, storeys of 4 m. Human
  * scale inside: doors 2.4 m by 2.7 m to the street, 1 m inside.
  */
-export type XZ = readonly [number, number];
 
 export const STOREY = CITY.floor;
 /** Floor slab thickness: a ceiling is the slab above's underside. */
@@ -29,8 +69,6 @@ export const SLAB = 0.3;
 export const LIFT = 0.05;
 /** The ground floor's top: over the sidewalk's kerb (0.25). */
 export const GROUND = 0.3;
-/** How far in from the facade the inside face of an outer wall stands. */
-export const SKIN = 0.35;
 export const PARTITION = 0.15;
 export const CORE_WALL = 0.2;
 export const STREET_DOOR = { width: 2.4, height: 2.7 } as const;
@@ -44,28 +82,6 @@ export interface Span {
 	readonly u1: number;
 	readonly y0: number;
 	readonly y1: number;
-}
-
-export interface Rect {
-	readonly x0: number;
-	readonly x1: number;
-	readonly z0: number;
-	readonly z1: number;
-}
-
-/** One side of the building's outline, in the facade's own order: its windows count from `a`. */
-export interface Facet {
-	readonly a: XZ;
-	readonly b: XZ;
-	/** Unit normal out of the building. */
-	readonly out: XZ;
-	/** The facade's own u at `a`, and its u per metre toward `b` (1 but on round walls). */
-	readonly u0: number;
-	readonly uScale: number;
-	/** The facade face's top, for the shader's last-half-storey rule. */
-	readonly faceTop: number;
-	/** Faces a street across the sidewalk. */
-	readonly street: boolean;
 }
 
 export interface PerimeterWall extends Facet {
@@ -130,6 +146,8 @@ export interface Flight {
 	readonly y1: number;
 	/** Risers. */
 	readonly steps: number;
+	/** Out in a room (an open well, #409), not between the core's walls: its sides are drawn. */
+	readonly open?: boolean;
 }
 
 export interface Landing extends Rect {
@@ -147,6 +165,61 @@ export interface Stair {
 	readonly flights: readonly Flight[];
 	/** Half landings, and a landing inside the core's door on every storey above the street, SLAB deep. */
 	readonly landings: readonly Landing[];
+	/** The guard at the top landing, where no flight goes on up beside it (#409). */
+	readonly rails: readonly Rail[];
+	readonly boxes: readonly Box[];
+}
+
+/**
+ * A guard rail (#409): its line on plan from a to b, its foot at y0 over a
+ * and y1 over b (a rail beside a flight slopes with it), `height` tall.
+ */
+export interface Rail {
+	readonly a: XZ;
+	readonly b: XZ;
+	readonly y0: number;
+	readonly y1: number;
+	readonly height: number;
+}
+
+/**
+ * An open-well stair from one floor to the next (#409): two flights either
+ * side of a narrow well and a half landing, out in the room, through a hole
+ * in the floor above that a rail runs round.
+ */
+export interface OpenWell {
+	/** The floors it joins, by index into `Interior.floors`: from the lower's top up to the upper's. */
+	readonly lower: number;
+	readonly upper: number;
+	/** The hole in the upper floor, and so in the lower floor's ceiling. */
+	readonly hole: Rect;
+	/** What it takes of both floors: the hole, its rails and room to step on and off. */
+	readonly footprint: Rect;
+	readonly flights: readonly Flight[];
+	readonly landing: Landing;
+	readonly rails: readonly Rail[];
+	readonly boxes: readonly Box[];
+}
+
+/**
+ * Where the enclosed stair comes out on the roof (#409): a headhouse over the
+ * core with a door onto the roof, and a parapet or rail round the edge.
+ * The headhouse's outside is the city's (roofs.ts, a 'headhouse' prop); this
+ * is its inside and what a pilot on the roof stands on and runs into.
+ */
+export interface RoofExit {
+	/** The roof's top, where the stair's last landing comes out. */
+	readonly y: number;
+	/** The headhouse's outer walls on plan, and its ceiling inside. */
+	readonly house: Rect;
+	readonly ceiling: number;
+	/** Its walls, the door in the front one; the spine between the flights goes on up too. */
+	readonly walls: readonly Partition[];
+	/** The door, on the headhouse's outer face. */
+	readonly door: StreetDoor;
+	/** What keeps a pilot on the roof: the building's parapet, or the rail roofs.ts stands round it. */
+	readonly edge: 'parapet' | 'rail';
+	/** The headhouse, its roof, the edge and the roof's machinery. */
 	readonly boxes: readonly Box[];
 }
 
@@ -168,134 +241,15 @@ export interface Interior {
 	readonly floors: readonly Floor[];
 	readonly stair: Stair;
 	readonly doors: readonly StreetDoor[];
+	/** Open-well stairs between pairs of floors (#409): none in most buildings. */
+	readonly wells: readonly OpenWell[];
+	/** The way out onto the roof, or null where the stair stops at the top floor. */
+	readonly roof: RoofExit | null;
 }
 
 type Rnd = () => number;
 const range = (rnd: Rnd, a: number, b: number) => a + (b - a) * rnd();
 const pick = <T>(rnd: Rnd, list: readonly T[]): T => list[Math.floor(rnd() * list.length)]!;
-
-// ---------------------------------------------------------------- geometry
-
-const sub = (p: XZ, q: XZ): XZ => [p[0] - q[0], p[1] - q[1]];
-const lerp = (p: XZ, q: XZ, t: number): XZ => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
-const len = (p: XZ) => Math.hypot(p[0], p[1]);
-
-function centroid(poly: readonly XZ[]): XZ {
-	let x = 0,
-		z = 0;
-	for (const p of poly) {
-		x += p[0];
-		z += p[1];
-	}
-	return [x / poly.length, z / poly.length];
-}
-
-interface Half {
-	/** Inward unit normal. */
-	readonly n: XZ;
-	/** dot(n, p) >= c inside. */
-	readonly c: number;
-}
-
-/** The convex polygon's sides as half-planes, inward, whatever its winding. */
-const halfCache = new WeakMap<readonly XZ[], Half[]>();
-function halves(poly: readonly XZ[]): Half[] {
-	let cached = halfCache.get(poly);
-	if (!cached) {
-		cached = halvesOf(poly);
-		halfCache.set(poly, cached);
-	}
-	return cached;
-}
-function halvesOf(poly: readonly XZ[]): Half[] {
-	const mid = centroid(poly);
-	const out: Half[] = [];
-	for (let i = 0; i < poly.length; i++) {
-		const a = poly[i]!,
-			b = poly[(i + 1) % poly.length]!;
-		const d = sub(b, a);
-		const l = len(d);
-		if (l < 1e-9) continue;
-		let n: XZ = [-d[1] / l, d[0] / l];
-		if (n[0] * (mid[0] - a[0]) + n[1] * (mid[1] - a[1]) < 0) n = [-n[0], -n[1]];
-		out.push({ n, c: n[0] * a[0] + n[1] * a[1] });
-	}
-	return out;
-}
-
-function insideConvex(poly: readonly XZ[], p: XZ, margin = 0): boolean {
-	return halves(poly).every((h) => h.n[0] * p[0] + h.n[1] * p[1] - h.c >= margin - 1e-9);
-}
-
-/** Keeps the part of a convex polygon where dot(n, p) >= c. */
-export function clipPoly(poly: readonly XZ[], n: XZ, c: number): XZ[] {
-	const out: XZ[] = [];
-	const side = (p: XZ) => n[0] * p[0] + n[1] * p[1] - c;
-	for (let i = 0; i < poly.length; i++) {
-		const p = poly[i]!,
-			q = poly[(i + 1) % poly.length]!;
-		const sp = side(p),
-			sq = side(q);
-		if (sp >= 0) out.push(p);
-		if (sp >= 0 !== sq >= 0) out.push(lerp(p, q, sp / (sp - sq)));
-	}
-	// A corner on the line comes out twice: drop the repeats (they make zero-area triangles).
-	return out.filter((p, i) => {
-		const q = out[(i + 1) % out.length]!;
-		return out.length < 2 || Math.abs(p[0] - q[0]) > 1e-7 || Math.abs(p[1] - q[1]) > 1e-7;
-	});
-}
-
-/** The convex polygon pulled in by `d` all round. */
-function inset(poly: readonly XZ[], d: number): XZ[] {
-	let out: XZ[] = [...poly];
-	for (const h of halves(poly)) {
-		out = clipPoly(out, h.n, h.c + d);
-		if (out.length < 3) return [];
-	}
-	return out;
-}
-
-/** The parameter range of a->b inside the convex polygon, or null. */
-function clipSegment(poly: readonly XZ[], a: XZ, b: XZ): [number, number] | null {
-	let t0 = 0,
-		t1 = 1;
-	const d = sub(b, a);
-	for (const h of halves(poly)) {
-		const s = h.n[0] * a[0] + h.n[1] * a[1] - h.c;
-		const k = h.n[0] * d[0] + h.n[1] * d[1];
-		if (Math.abs(k) < 1e-12) {
-			if (s < -1e-9) return null;
-			continue;
-		}
-		const t = -s / k;
-		if (k > 0) t0 = Math.max(t0, t);
-		else t1 = Math.min(t1, t);
-	}
-	return t1 - t0 > 1e-6 ? [t0, t1] : null;
-}
-
-/** A convex polygon less an axis-aligned rectangle: up to four convex pieces. */
-export function minusRect(poly: readonly XZ[], hole: Rect | null): XZ[][] {
-	if (!hole) return [[...poly]];
-	const pieces = [
-		clipPoly(poly, [0, -1], -hole.z0),
-		clipPoly(poly, [0, 1], hole.z1),
-		clipPoly(clipPoly(clipPoly(poly, [0, 1], hole.z0), [0, -1], -hole.z1), [-1, 0], -hole.x0),
-		clipPoly(clipPoly(clipPoly(poly, [0, 1], hole.z0), [0, -1], -hole.z1), [1, 0], hole.x1)
-	];
-	return pieces.filter((p) => p.length >= 3 && area(p) > 1e-4);
-}
-
-function area(poly: readonly XZ[]): number {
-	let s = 0;
-	for (let i = 0; i < poly.length; i++) {
-		const a = poly[i]!,
-			b = poly[(i + 1) % poly.length]!;
-		s += a[0] * b[1] - b[0] * a[1];
-	}
-	return Math.abs(s) / 2;
-}
 
 const QUAT_ID: Quat = { x: 0, y: 0, z: 0, w: 1 };
 function yawQuat(yaw: number): Quat {
@@ -373,87 +327,6 @@ function slabBoxes(poly: readonly XZ[], y0: number, y1: number): Box[] {
 	return out;
 }
 
-// ---------------------------------------------------------------- outline
-
-/** The part's walls in the order and with the u the city's geometry gives them (render/city/geometry). */
-export function facetsOf(p: Part, streets: (a: XZ, b: XZ, out: XZ) => boolean): Facet[] {
-	const raw: { a: XZ; b: XZ; u0: number; uScale: number; faceTop: number }[] = [];
-	if (p.shape === 'cylinder') {
-		const sides = 16;
-		const cx = (p.x0 + p.x1) / 2,
-			cz = (p.z0 + p.z1) / 2;
-		// A flush drum's sides sit flat on its rect: the same turn and widening as render/city/build.
-		const grow = p.flush ? 1 / Math.cos(Math.PI / sides) : 1;
-		const turn = p.flush ? Math.PI / sides : 0;
-		const rx = ((p.x1 - p.x0) / 2) * grow,
-			rz = ((p.z1 - p.z0) / 2) * grow;
-		const around = Math.PI * (rx + rz);
-		const ring: XZ[] = [];
-		for (let i = 0; i <= sides; i++) {
-			const t = (i / sides) * Math.PI * 2 + turn;
-			ring.push([cx + Math.sin(t) * rx, cz + Math.cos(t) * rz]);
-		}
-		for (let i = 0; i < sides; i++) {
-			const a = ring[i]!,
-				b = ring[i + 1]!;
-			raw.push({
-				a,
-				b,
-				u0: (i / sides) * around,
-				uScale: around / sides / len(sub(b, a)),
-				faceTop: p.y1
-			});
-		}
-	} else if (p.shape === 'chamfer') {
-		const cut = p.chamfer ?? 4;
-		const { x0, x1, z0, z1 } = p;
-		const ring: XZ[] = [
-			[x0 + cut, z1],
-			[x1 - cut, z1],
-			[x1, z1 - cut],
-			[x1, z0 + cut],
-			[x1 - cut, z0],
-			[x0 + cut, z0],
-			[x0, z0 + cut],
-			[x0, z1 - cut]
-		];
-		// Each wall quad runs from ring[i + 1] to ring[i].
-		for (let i = 7; i >= 0; i--)
-			raw.push({ a: ring[(i + 1) % 8]!, b: ring[i]!, u0: 0, uScale: 1, faceTop: p.y1 });
-	} else {
-		const { x0, x1, z0, z1 } = p;
-		const corners: XZ[] = [
-			[x0, z0],
-			[x1, z0],
-			[x1, z1],
-			[x0, z1]
-		];
-		const dropAt = (c: XZ) => {
-			if (p.shape !== 'wedge' || !p.slope) return 0;
-			const { side, drop } = p.slope;
-			const hit =
-				(side === 'x0' && c[0] === x0) ||
-				(side === 'x1' && c[0] === x1) ||
-				(side === 'z0' && c[1] === z0) ||
-				(side === 'z1' && c[1] === z1);
-			return hit ? drop : 0;
-		};
-		for (let i = 0; i < 4; i++) {
-			const a = corners[i]!;
-			raw.push({ a, b: corners[(i + 1) % 4]!, u0: 0, uScale: 1, faceTop: p.y1 - dropAt(a) });
-		}
-	}
-	const mid = centroid(raw.map((r) => r.a));
-	return raw.map((r) => {
-		const d = sub(r.b, r.a);
-		const l = len(d);
-		let out: XZ = [d[1] / l, -d[0] / l];
-		const m = lerp(r.a, r.b, 0.5);
-		if (out[0] * (m[0] - mid[0]) + out[1] * (m[1] - mid[1]) < 0) out = [-out[0], -out[1]];
-		return { ...r, out, street: streets(r.a, r.b, out) };
-	});
-}
-
 /** Does the side a->b, facing `out`, front a street across the sidewalk? */
 function streetTest(layout: CityLayout) {
 	return (a: XZ, b: XZ, out: XZ): boolean => {
@@ -482,50 +355,6 @@ function streetTest(layout: CityLayout) {
 		}
 		return false;
 	};
-}
-
-// ---------------------------------------------------------------- the frame
-
-/**
- * The building's own plan frame: `a` along its longer side, `b` across, the
- * stair core at the origin. The core is 3.4 m along `a` by 5.6 m across; its
- * door faces -b onto a 2.4 m spine every plan keeps clear.
- */
-interface Frame {
-	readonly axis: 'x' | 'z';
-	readonly ca: number;
-	readonly cb: number;
-	readonly s: 1 | -1;
-}
-
-const CORE = { a: 1.7, b0: -1.6, b1: 4 } as const;
-const SPINE = { b0: -4, b1: -1.6 } as const;
-
-function toWorld(f: Frame, p: XZ): XZ {
-	return f.axis === 'x' ? [f.ca + p[0], f.cb + f.s * p[1]] : [f.cb + f.s * p[1], f.ca + p[0]];
-}
-function toLocal(f: Frame, p: XZ): XZ {
-	return f.axis === 'x' ? [p[0] - f.ca, (p[1] - f.cb) * f.s] : [p[1] - f.ca, (p[0] - f.cb) * f.s];
-}
-function rectToWorld(f: Frame, a0: number, a1: number, b0: number, b1: number): Rect {
-	const p = toWorld(f, [a0, b0]),
-		q = toWorld(f, [a1, b1]);
-	return {
-		x0: Math.min(p[0], q[0]),
-		x1: Math.max(p[0], q[0]),
-		z0: Math.min(p[1], q[1]),
-		z1: Math.max(p[1], q[1])
-	};
-}
-
-const outlineOf = (facets: readonly Facet[]): XZ[] => facets.map((f) => f.a);
-
-function coreFits(outline: readonly XZ[], f: Frame): boolean {
-	const room = inset(outline, SKIN + 0.25);
-	if (room.length < 3) return false;
-	for (const a of [-CORE.a, CORE.a])
-		for (const b of [SPINE.b0, CORE.b1]) if (!insideConvex(room, toWorld(f, [a, b]))) return false;
-	return true;
 }
 
 // ---------------------------------------------------------------- plans
@@ -958,14 +787,86 @@ function stairOf(frame: Frame, levels: readonly number[]): Stair {
 		landings.push({ ...near, y: y1 });
 		boxes.push(rectBox(near, y1 - SLAB, y1));
 	}
+	// At the top no flight goes on up the -a side: past the landing's edge there
+	// is only the drop to the flight below, so a rail runs across it to the spine (#409).
+	const rails: Rail[] = [];
+	if (levels.length > 1) {
+		const y = levels.at(-1)!;
+		const rail: Rail = {
+			a: toWorld(frame, [-INNER.a, foot]),
+			b: toWorld(frame, [-CORE_WALL / 2, foot]),
+			y0: y,
+			y1: y,
+			height: RAIL
+		};
+		rails.push(rail);
+		boxes.push(...railBoxes(rail));
+	}
 	return {
 		core: rectToWorld(frame, -CORE.a, CORE.a, CORE.b0, CORE.b1),
 		door: toWorld(frame, [0, CORE.b0 - 0.8]),
 		levels,
 		flights,
 		landings,
+		rails,
 		boxes
 	};
+}
+
+/** A guard rail's height over what it stands on, and its bar's thickness. */
+export const RAIL = 1.05;
+const RAIL_THICK = 0.08;
+
+/** A level rail's collision: one thin wall, its full height. */
+function railBoxes(r: Rail): Box[] {
+	return [wallBox(r.a, r.b, RAIL_THICK, Math.min(r.y0, r.y1), Math.max(r.y0, r.y1) + r.height)];
+}
+
+/**
+ * A flight's steps as boxes, tread by tread, each from under the flight's
+ * foot up to its own top; and, on an open flight, a rail's worth of wall over
+ * each tread along the sides `rails` names (-1 and 1: either edge).
+ */
+function stepBoxes(f: Flight, rails: readonly (-1 | 1)[] = []): Box[] {
+	const d = sub(f.to, f.from);
+	const run = len(d);
+	const dir: XZ = [d[0] / run, d[1] / run];
+	const side: XZ = [-dir[1], dir[0]];
+	const tread = run / (f.steps - 1);
+	const rise = (f.y1 - f.y0) / f.steps;
+	const at = (m: number, s: number): XZ => [
+		f.from[0] + dir[0] * m + side[0] * s,
+		f.from[1] + dir[1] * m + side[1] * s
+	];
+	const out: Box[] = [];
+	for (let i = 0; i < f.steps - 1; i++) {
+		const top = f.y0 + (i + 1) * rise;
+		const p = at(i * tread, -f.width / 2),
+			q = at((i + 1) * tread, f.width / 2);
+		out.push(
+			rectBox(
+				{
+					x0: Math.min(p[0], q[0]),
+					x1: Math.max(p[0], q[0]),
+					z0: Math.min(p[1], q[1]),
+					z1: Math.max(p[1], q[1])
+				},
+				Math.min(f.y0, f.y1) - 0.2,
+				top
+			)
+		);
+		for (const s of rails)
+			out.push(
+				wallBox(
+					at(i * tread, (s * f.width) / 2),
+					at((i + 1) * tread, (s * f.width) / 2),
+					RAIL_THICK,
+					top,
+					top + RAIL
+				)
+			);
+	}
+	return out;
 }
 
 /**
@@ -1135,14 +1036,18 @@ function wallBoxesWithGaps(
 	return out;
 }
 
-function floorBoxes(floor: Omit<Floor, 'boxes'>, roof: boolean): Box[] {
+function floorBoxes(
+	floor: Omit<Floor, 'boxes'>,
+	roof: boolean,
+	wells: { readonly floor: readonly Rect[]; readonly ceiling: readonly Rect[] }
+): Box[] {
 	const out: Box[] = [];
 	const surface = inset(floor.outline, 0.02);
 	const bottom = floor.level === 0 ? 0 : floor.y - SLAB;
-	for (const piece of minusRect(surface, floor.floorHole))
+	for (const piece of minusRects(surface, [floor.floorHole, ...wells.floor]))
 		out.push(...slabBoxes(piece, bottom, floor.y));
 	if (roof)
-		for (const piece of minusRect(surface, floor.ceilingHole))
+		for (const piece of minusRects(surface, [floor.ceilingHole, ...wells.ceiling]))
 			out.push(...slabBoxes(piece, floor.ceiling, floor.ceiling + SLAB));
 	for (const w of floor.perimeter) {
 		// Between the inside face and the facade, solid but for the doors.
@@ -1196,20 +1101,6 @@ function lightsFor(frame: Frame, room: readonly XZ[], walls: readonly Partition[
 
 // ---------------------------------------------------------------- the building
 
-/** A building's interior stream: the city's seed and the building, never the city's own stream. */
-export function interiorSeed(citySeed: number, id: number): number {
-	let h = (citySeed ^ 0x5bd1e995) >>> 0;
-	h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0;
-	h = (h + Math.imul(id + 1, 0x9e3779b1)) >>> 0;
-	h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
-	return (h ^ (h >>> 16)) >>> 0;
-}
-
-/** Which parts hold floors: a block's crown is its plant room, sealed. */
-function occupiedParts(b: Building): number[] {
-	return b.parts.map((_, i) => i).filter((i) => !(b.archetype === 'block' && i > 0));
-}
-
 function partTop(p: Part): number {
 	return p.shape === 'wedge' && p.slope ? p.y1 - p.slope.drop : p.y1;
 }
@@ -1222,17 +1113,56 @@ export function interiorFor(layout: CityLayout, id: number): Interior {
 	// raised onto the terrace, so its street doors open at the terrace's level
 	// and its windows stay where the facade (measured from that ground) paints them.
 	const base = b.parts[0]!.y0;
-	if (!base) return interiorOf(layout, b, id);
-	const lowered: Building = {
-		...b,
-		parts: b.parts.map((p) => ({ ...p, y0: p.y0 - base, y1: p.y1 - base }))
-	};
-	return raised(interiorOf(layout, lowered, id), base);
+	let inside: Interior;
+	if (!base) inside = interiorOf(layout, b, id);
+	else {
+		const lowered: Building = {
+			...b,
+			parts: b.parts.map((p) => ({ ...p, y0: p.y0 - base, y1: p.y1 - base }))
+		};
+		inside = raised(interiorOf(layout, lowered, id), base);
+	}
+	// The roof's machinery (roofs.ts) is the city's, in the world's frame: a pilot up there runs into it.
+	if (!inside.roof) return inside;
+	return { ...inside, roof: { ...inside.roof, boxes: [...inside.roof.boxes, ...roofKit(layout, b)] } };
+}
+
+/** The boxes of what roofs.ts stood on a building's top roof: its machinery, not the rails or the headhouse. */
+function roofKit(layout: CityLayout, b: Building): Box[] {
+	const top = b.parts.at(-1)!;
+	const out: Box[] = [];
+	for (const p of layout.props) {
+		if (Math.abs(p.y - top.y1) > 1e-6) continue;
+		if (p.x < top.x0 || p.x > top.x1 || p.z < top.z0 || p.z > top.z1) continue;
+		const dims = (ROOF_DIMS as Record<string, { hx: number; hz: number; h: number }>)[p.kind];
+		if (!dims) continue;
+		// Masts and aerials: their pole, not the crossbar overhead.
+		const thin = p.kind === 'mast' || p.kind === 'aerial';
+		const hx = thin ? 0.2 : dims.hx * p.size,
+			hz = thin ? 0.2 : dims.hz * p.size;
+		const turned = Math.abs(Math.sin(p.yaw)) > 0.5;
+		out.push(
+			box(
+				{ x: p.x, y: p.y + p.height / 2, z: p.z },
+				{ x: turned ? hz : hx, y: p.height / 2, z: turned ? hx : hz }
+			)
+		);
+	}
+	return out;
 }
 
 function raised(inside: Interior, dy: number): Interior {
 	const boxUp = (b: Box): Box => ({ ...b, center: { ...b.center, y: b.center.y + dy } });
 	const spanUp = (s: Span): Span => ({ ...s, y0: s.y0 + dy, y1: s.y1 + dy });
+	const wallUp = (w: Partition): Partition => ({
+		...w,
+		y0: w.y0 + dy,
+		y1: w.y1 + dy,
+		gaps: w.gaps.map((g) => ({ ...g, top: g.top + dy }))
+	});
+	const flightUp = (f: Flight): Flight => ({ ...f, y0: f.y0 + dy, y1: f.y1 + dy });
+	const railUp = (r: Rail): Rail => ({ ...r, y0: r.y0 + dy, y1: r.y1 + dy });
+	const roof = inside.roof;
 	return {
 		...inside,
 		floors: inside.floors.map((f) => ({
@@ -1248,22 +1178,33 @@ function raised(inside: Interior, dy: number): Interior {
 				glass: w.glass.map(spanUp),
 				doors: w.doors.map(spanUp)
 			})),
-			walls: f.walls.map((w) => ({
-				...w,
-				y0: w.y0 + dy,
-				y1: w.y1 + dy,
-				gaps: w.gaps.map((g) => ({ ...g, top: g.top + dy }))
-			})),
+			walls: f.walls.map(wallUp),
 			boxes: f.boxes.map(boxUp)
 		})),
 		stair: {
 			...inside.stair,
 			levels: inside.stair.levels.map((y) => y + dy),
-			flights: inside.stair.flights.map((f) => ({ ...f, y0: f.y0 + dy, y1: f.y1 + dy })),
+			flights: inside.stair.flights.map(flightUp),
 			landings: inside.stair.landings.map((l) => ({ ...l, y: l.y + dy })),
+			rails: inside.stair.rails.map(railUp),
 			boxes: inside.stair.boxes.map(boxUp)
 		},
-		doors: inside.doors.map((d) => ({ ...d, y0: d.y0 + dy, y1: d.y1 + dy }))
+		doors: inside.doors.map((d) => ({ ...d, y0: d.y0 + dy, y1: d.y1 + dy })),
+		wells: inside.wells.map((w) => ({
+			...w,
+			flights: w.flights.map(flightUp),
+			landing: { ...w.landing, y: w.landing.y + dy },
+			rails: w.rails.map(railUp),
+			boxes: w.boxes.map(boxUp)
+		})),
+		roof: roof && {
+			...roof,
+			y: roof.y + dy,
+			ceiling: roof.ceiling + dy,
+			walls: roof.walls.map(wallUp),
+			door: { ...roof.door, y0: roof.door.y0 + dy, y1: roof.door.y1 + dy },
+			boxes: roof.boxes.map(boxUp)
+		}
 	};
 }
 
@@ -1274,36 +1215,7 @@ function interiorOf(layout: CityLayout, b: Building, id: number): Interior {
 	const facetsByPart = b.parts.map((p) => facetsOf(p, streets));
 
 	// The frame: the ground part's long side; the core centred on the highest part it fits.
-	const ground = b.parts[0]!;
-	const axis: 'x' | 'z' = ground.x1 - ground.x0 >= ground.z1 - ground.z0 ? 'x' : 'z';
-	const firstSide: 1 | -1 = rnd() < 0.5 ? 1 : -1;
-	let parts = occupiedParts(b);
-	let frame: Frame | null = null;
-	while (parts.length) {
-		const top = b.parts[parts.at(-1)!]!;
-		const ca = axis === 'x' ? (top.x0 + top.x1) / 2 : (top.z0 + top.z1) / 2;
-		const cb = axis === 'x' ? (top.z0 + top.z1) / 2 : (top.x0 + top.x1) / 2;
-		for (const s of [firstSide, -firstSide as 1 | -1]) {
-			const f = { axis, ca, cb, s };
-			if (parts.every((i) => coreFits(outlineOf(facetsByPart[i]!), f))) {
-				frame = f;
-				break;
-			}
-		}
-		if (frame) break;
-		// Too slender for a stair: sealed (a plant room, a lift-only crown).
-		parts = parts.slice(0, -1);
-	}
-	if (!frame) {
-		// Never in a laid-out city (the tests hold it); a last resort for a hand-made one.
-		frame = {
-			axis,
-			ca: axis === 'x' ? (ground.x0 + ground.x1) / 2 : (ground.z0 + ground.z1) / 2,
-			cb: axis === 'x' ? (ground.z0 + ground.z1) / 2 : (ground.x0 + ground.x1) / 2,
-			s: 1
-		};
-		parts = [0];
-	}
+	const { frame, parts } = chooseFrame(b, rnd);
 
 	// Storeys.
 	interface Slot {
@@ -1326,6 +1238,15 @@ function interiorOf(layout: CityLayout, b: Building, id: number): Interior {
 			});
 	}
 	const levels = slots.map((s) => s.y);
+	// Up onto the roof (#409), where the core rises through the top part and its
+	// roof is open: one more storey of stair, into a headhouse. Its landing is the
+	// top floor's slab, LIFT over the city's roof face, like every floor's.
+	const access = accessFor(b, frame, parts);
+	const topSlot = slots.at(-1);
+	const roofY = topSlot ? topSlot.ceiling + SLAB : 0;
+	const exit =
+		access && topSlot && Math.abs(roofY - (b.parts.at(-1)!.y1 + LIFT)) < 1e-6 ? access : null;
+	if (exit) levels.push(roofY);
 
 	// Plans, ground first: its street doors shape what fits behind them.
 	const plans: Plan[] = [];
@@ -1369,8 +1290,9 @@ function interiorOf(layout: CityLayout, b: Building, id: number): Interior {
 			else planHall(ctx);
 		}
 		lastPart = slot.part;
-		// The core rises to the next floor's top, through the slab the stair hole leaves open.
-		walls.push(...coreWalls(frame, slot.y, slots[i + 1]?.y ?? ceiling));
+		// The core rises to the next floor's top, through the slab the stair hole leaves
+		// open; at the top, to the roof's where the stair goes on up into its headhouse.
+		walls.push(...coreWalls(frame, slot.y, slots[i + 1]?.y ?? (exit ? roofY : ceiling)));
 		plans.push(plan);
 		const doorSpans = i === 0 ? doors : [];
 		const perimeter = facets.map((f, fi) =>
@@ -1397,19 +1319,7 @@ function interiorOf(layout: CityLayout, b: Building, id: number): Interior {
 			lights: lightsFor(frame, room, walls)
 		});
 	}
-	// Every floor but the top has the stair going on up through its ceiling.
-	const floorsNoBoxes = built.map((f, k) => ({
-		...f,
-		ceilingHole: k < built.length - 1 ? stairHole(frame) : null
-	}));
-	const floors: Floor[] = floorsNoBoxes.map((f, k) => {
-		const next = floorsNoBoxes[k + 1];
-		const roof = !next || next.part !== f.part;
-		return { ...f, boxes: floorBoxes(f, roof) };
-	});
-	const stair = stairOf(frame, levels);
-
-	const groundFacets = facetsByPart[floors[0]!.part]!;
+	const groundFacets = facetsByPart[built[0]!.part]!;
 	const streetDoors: StreetDoor[] = doors.map((d) => {
 		const f = groundFacets[d.facet]!;
 		return {
@@ -1422,7 +1332,290 @@ function interiorOf(layout: CityLayout, b: Building, id: number): Interior {
 			street: f.street
 		};
 	});
-	return { id, seed, floors, stair, doors: streetDoors };
+	// Open wells (#409), from their own stream so the plans above stay as they were.
+	const wells = openWells(seeded((seed ^ 0x2c1b3c6d) >>> 0), frame, built, streetDoors);
+	// Every floor but the top has the stair going on up through its ceiling, and the top too where it goes on to the roof.
+	const floorsNoBoxes = built.map((f, k) => {
+		const taken = wells.filter((w) => w.lower === k || w.upper === k).map((w) => w.footprint);
+		const under = wells.filter((w) => w.lower === k).map((w) => grow(w.hole, 0.4));
+		return {
+			...f,
+			ceilingHole: k < built.length - 1 || exit ? stairHole(frame) : null,
+			// A well clears the columns it would stand on and the lights in its hole.
+			columns: f.columns.filter(([x, z]) => !taken.some((r) => inRect(grow(r, 0.4), x, z))),
+			lights: f.lights.filter((l) => !under.some((r) => overlapRect(r, l)))
+		};
+	});
+	const floors: Floor[] = floorsNoBoxes.map((f, k) => {
+		const next = floorsNoBoxes[k + 1];
+		const roof = !next || next.part !== f.part;
+		const holes = {
+			floor: wells.filter((w) => w.upper === k).map((w) => w.hole),
+			ceiling: wells.filter((w) => w.lower === k).map((w) => w.hole)
+		};
+		return { ...f, boxes: floorBoxes(f, roof, holes) };
+	});
+	const stair = stairOf(frame, levels);
+	const roof = exit ? roofExit(frame, exit, b, roofY) : null;
+	return { id, seed, floors, stair, doors: streetDoors, wells, roof };
+}
+
+const grow = (r: Rect, d: number): Rect => ({
+	x0: r.x0 - d,
+	x1: r.x1 + d,
+	z0: r.z0 - d,
+	z1: r.z1 + d
+});
+const pointRect = (p: XZ): Rect => ({ x0: p[0], x1: p[0], z0: p[1], z1: p[1] });
+const inRect = (r: Rect, x: number, z: number) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1;
+const overlapRect = (p: Rect, q: Rect) =>
+	p.x0 < q.x1 && q.x0 < p.x1 && p.z0 < q.z1 && q.z0 < p.z1;
+
+// ---------------------------------------------------------------- the roof
+
+/**
+ * The headhouse over the stair and the roof round it (#409): the core's walls
+ * go on up from the roof to the headhouse's ceiling, the door in the front
+ * one onto the apron roofs.ts keeps clear, and the edge is the building's
+ * parapet or the rail roofs.ts stands round a roof without one.
+ */
+function roofExit(frame: Frame, access: RoofAccess, b: Building, y: number): RoofExit {
+	const top = b.parts.at(-1)!;
+	const ceiling = top.y1 + HEADHOUSE - SLAB;
+	const walls = coreWalls(frame, y, ceiling);
+	const boxes: Box[] = [];
+	for (const w of walls) boxes.push(...wallBoxesWithGaps(w.a, w.b, w.thickness, w.y0, w.y1, w.gaps));
+	boxes.push(rectBox(access.house, ceiling, top.y1 + HEADHOUSE));
+	const edge = b.parapet ? 'parapet' : 'rail';
+	if (b.parapet) {
+		const { x0, x1, z0, z1, y1 } = top;
+		const w = PARAPET.width,
+			h = PARAPET.height;
+		boxes.push(
+			rectBox({ x0, x1, z0, z1: z0 + w }, y1, y1 + h),
+			rectBox({ x0, x1, z0: z1 - w, z1 }, y1, y1 + h),
+			rectBox({ x0, x1: x0 + w, z0: z0 + w, z1: z1 - w }, y1, y1 + h),
+			rectBox({ x0: x1 - w, x1, z0: z0 + w, z1: z1 - w }, y1, y1 + h)
+		);
+	} else
+		for (const r of edgeRails(top))
+			boxes.push(wallBox(r.a, r.b, 0.2, top.y1, top.y1 + RAIL_HEIGHT + 0.15));
+	const half = HEADHOUSE_DOOR.width / 2;
+	return {
+		y,
+		house: access.house,
+		ceiling,
+		walls,
+		door: {
+			a: toWorld(frame, [-half, CORE.b0]),
+			b: toWorld(frame, [half, CORE.b0]),
+			out: access.out,
+			y0: y,
+			y1: y + HEADHOUSE_DOOR.height,
+			shop: false,
+			street: false
+		},
+		edge,
+		boxes
+	};
+}
+
+// ---------------------------------------------------------------- open wells
+
+/** An open well's flights: this wide, either side of a well this wide, and its half landing this deep. */
+const WELL = { flight: 1.1, gap: 0.5, landing: 1.3 } as const;
+/** The share of buildings with an open well, and of those with a second. */
+export const WELL_SHARE = 0.5;
+const SECOND_WELL = 0.3;
+
+/**
+ * Open-well stairs (#409): now and then a stair from one floor up to the
+ * next, out in the room. Tried at random places on random pairs of floors
+ * one storey apart in one part, kept only where it stands clear of every wall
+ * on both, of the core and the spine before it, and of the street doors.
+ */
+function openWells(
+	rnd: Rnd,
+	frame: Frame,
+	floors: readonly Omit<Floor, 'boxes'>[],
+	doors: readonly StreetDoor[]
+): OpenWell[] {
+	const wells: OpenWell[] = [];
+	if (rnd() >= WELL_SHARE) return wells;
+	const want = rnd() < SECOND_WELL ? 2 : 1;
+	const pairs: number[] = [];
+	for (let k = 0; k + 1 < floors.length; k++)
+		if (floors[k + 1]!.level === floors[k]!.level + 1 && floors[k + 1]!.part === floors[k]!.part)
+			pairs.push(k);
+	// Shuffled, so the well is as likely on any storey.
+	for (let i = pairs.length - 1; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1));
+		[pairs[i], pairs[j]] = [pairs[j]!, pairs[i]!];
+	}
+	const run = TREAD * (RISERS - 1);
+	const H = WELL.flight + WELL.gap / 2;
+	const used = new Set<number>();
+	for (const k of pairs) {
+		if (wells.length >= want) break;
+		if (used.has(k) || used.has(k + 1)) continue;
+		const lower = floors[k]!,
+			upper = floors[k + 1]!;
+		const room = inset(lower.outline, SKIN + 0.3);
+		if (room.length < 3) continue;
+		const local = room.map((p) => toLocal(frame, p));
+		const { a0, a1, b0, b1 } = bounds(local);
+		for (let tries = 0; tries < 40; tries++) {
+			const dirs: XZ[] = [
+				[1, 0],
+				[-1, 0],
+				[0, 1],
+				[0, -1]
+			];
+			const u = dirs[Math.floor(rnd() * 4)]!;
+			const m = rnd() < 0.5 ? 1 : -1;
+			const v: XZ = [-u[1] * m, u[0] * m];
+			const o: XZ = [range(rnd, a0, a1), range(rnd, b0, b1)];
+			const at = (pu: number, pv: number): XZ =>
+				toWorld(frame, [o[0] + u[0] * pu + v[0] * pv, o[1] + u[1] * pu + v[1] * pv]);
+			const rect = (u0: number, u1: number, v0: number, v1: number): Rect => {
+				const p = at(u0, v0),
+					q = at(u1, v1);
+				return {
+					x0: Math.min(p[0], q[0]),
+					x1: Math.max(p[0], q[0]),
+					z0: Math.min(p[1], q[1]),
+					z1: Math.max(p[1], q[1])
+				};
+			};
+			const footprint = rect(-1.5, run + WELL.landing + 0.5, -H - 0.5, H + 0.5);
+			if (!wellFits(frame, footprint, room, [lower, upper], k === 0 ? doors : [])) continue;
+			used.add(k);
+			used.add(k + 1);
+			wells.push(openWell(at, rect, k, lower.y, upper.y, footprint));
+			break;
+		}
+	}
+	return wells;
+}
+
+/** Does a well's footprint stand clear on both its floors? */
+function wellFits(
+	frame: Frame,
+	footprint: Rect,
+	room: readonly XZ[],
+	floors: readonly Omit<Floor, 'boxes'>[],
+	doors: readonly StreetDoor[]
+): boolean {
+	const corners: XZ[] = [
+		[footprint.x0, footprint.z0],
+		[footprint.x1, footprint.z0],
+		[footprint.x1, footprint.z1],
+		[footprint.x0, footprint.z1]
+	];
+	if (!corners.every((p) => insideConvex(room, p))) return false;
+	// Clear of the core and of the spine before its door, the whole floor long.
+	const local = corners.map((p) => toLocal(frame, p));
+	const la0 = Math.min(...local.map((p) => p[0])),
+		la1 = Math.max(...local.map((p) => p[0]));
+	const lb0 = Math.min(...local.map((p) => p[1])),
+		lb1 = Math.max(...local.map((p) => p[1]));
+	if (lb0 < SPINE.b1 + 0.3 && lb1 > SPINE.b0 - 0.3) return false;
+	if (la0 < CORE.a + 1 && la1 > -CORE.a - 1 && lb0 < CORE.b1 + 1 && lb1 > CORE.b0) return false;
+	for (const f of floors)
+		for (const w of f.walls) {
+			const t = w.thickness / 2 + 0.3;
+			const r: Rect = {
+				x0: Math.min(w.a[0], w.b[0]) - t,
+				x1: Math.max(w.a[0], w.b[0]) + t,
+				z0: Math.min(w.a[1], w.b[1]) - t,
+				z1: Math.max(w.a[1], w.b[1]) + t
+			};
+			if (overlapRect(r, footprint)) return false;
+			// Nor in front of a doorway.
+			const l = len(sub(w.b, w.a));
+			for (const g of w.gaps)
+				if (overlapRect(grow(footprint, 1.2), pointRect(lerp(w.a, w.b, (g.from + g.to) / 2 / l))))
+					return false;
+		}
+	for (const d of doors) {
+		const m = lerp(d.a, d.b, 0.5);
+		const dx = Math.max(footprint.x0 - m[0], 0, m[0] - footprint.x1),
+			dz = Math.max(footprint.z0 - m[1], 0, m[1] - footprint.z1);
+		if (Math.hypot(dx, dz) < 4.5) return false;
+	}
+	return true;
+}
+
+/**
+ * One open well, in its own frame: flight one up the -v side from the lower
+ * floor to the half landing at the far end, flight two back down the +v side
+ * to the upper floor's edge, the well between them. Rails along both sides of
+ * each flight and round the landing; on the upper floor, round the hole but
+ * where flight two arrives.
+ */
+function openWell(
+	at: (u: number, v: number) => XZ,
+	rect: (u0: number, u1: number, v0: number, v1: number) => Rect,
+	lower: number,
+	y0: number,
+	y1: number,
+	footprint: Rect
+): OpenWell {
+	const run = TREAD * (RISERS - 1);
+	const { flight: W, gap: G, landing: D } = WELL;
+	const H = W + G / 2;
+	const half = (y0 + y1) / 2;
+	const rise = (y1 - y0) / (2 * RISERS);
+	const mid = G / 2 + W / 2;
+	const flights: Flight[] = [
+		{ from: at(0, -mid), to: at(run, -mid), width: W, y0, y1: half, steps: RISERS, open: true },
+		{ from: at(run, mid), to: at(0, mid), width: W, y0: half, y1, steps: RISERS, open: true }
+	];
+	const boxes: Box[] = flights.flatMap((f) => stepBoxes(f, [-1, 1]));
+	const landingRect = rect(run, run + D, -H, H);
+	const landing: Landing = { ...landingRect, y: half };
+	boxes.push(rectBox(landingRect, half - SLAB, half));
+	const e = 0.06;
+	const flat = (a: XZ, b: XZ, y: number): Rail => ({ a, b, y0: y, y1: y, height: RAIL });
+	const level: Rail[] = [
+		// The upper floor, round the hole: across the head of flight one and the well, then on round.
+		flat(at(-e, -H - e), at(-e, G / 2), y1),
+		flat(at(-e, -H - e), at(run + D + e, -H - e), y1),
+		flat(at(run + D + e, -H - e), at(run + D + e, H + e), y1),
+		flat(at(run + D + e, H + e), at(-e, H + e), y1),
+		// The half landing's three open sides.
+		flat(at(run + D - e, -H + e), at(run + D - e, H - e), half),
+		flat(at(run, -H + e), at(run + D - e, -H + e), half),
+		flat(at(run, H - e), at(run + D - e, H - e), half)
+	];
+	for (const r of level) boxes.push(...railBoxes(r));
+	// Beside the flights, sloping with them: foot on the first tread, up to the landing.
+	const sloped: Rail[] = [];
+	for (const s of [-1, 1]) {
+		const outer = s * H,
+			inner = s * (G / 2);
+		for (const side of [outer + (s < 0 ? e : -e), inner + (s < 0 ? -e : e)])
+			sloped.push(
+				s < 0
+					? { a: at(0, side), b: at(run, side), y0: y0 + rise, y1: half, height: RAIL }
+					: { a: at(run, side), b: at(0, side), y0: half + rise, y1, height: RAIL }
+			);
+	}
+	return {
+		lower,
+		upper: lower + 1,
+		hole: rect(0, run + D, -H, H),
+		footprint,
+		flights,
+		landing,
+		rails: [...level, ...sloped],
+		boxes
+	};
+}
+
+/** What open wells take of floor `k`: where furniture and pickups keep off. */
+export function wellFootprints(inside: Interior, k: number): Rect[] {
+	return inside.wells.filter((w) => w.lower === k || w.upper === k).map((w) => w.footprint);
 }
 
 /** Is the local point within a metre of a wall? */
@@ -1485,7 +1678,30 @@ export function buildingAt(layout: CityLayout, x: number, z: number): number {
 	);
 }
 
-export type InteriorAim = 'door' | 'core' | 'stair' | 'street';
+/**
+ * `well`, `above`: an open well from its lower floor, and looking down into it from
+ * the upper; `roof`: in the headhouse, looking out of its door; `vista`: at the
+ * roof's edge, looking out over the city (#409). Capture poses, for the checks.
+ */
+export type InteriorAim =
+	| 'door'
+	| 'core'
+	| 'stair'
+	| 'street'
+	| 'well'
+	| 'above'
+	| 'roof'
+	| 'vista';
+const AIMS: readonly InteriorAim[] = [
+	'door',
+	'core',
+	'stair',
+	'street',
+	'well',
+	'above',
+	'roof',
+	'vista'
+];
 
 export interface InteriorView {
 	readonly building: number;
@@ -1505,8 +1721,8 @@ export function pickInteriorView(search: string, layout: CityLayout): InteriorVi
 	const floor = Number.isInteger(floorRaw) && floorRaw >= 0 ? floorRaw : 0;
 	const aimRaw = params.get('aim')?.trim().toLowerCase();
 	const aim: InteriorAim =
-		aimRaw === 'door' || aimRaw === 'core' || aimRaw === 'stair' || aimRaw === 'street'
-			? aimRaw
+		aimRaw && (AIMS as readonly string[]).includes(aimRaw)
+			? (aimRaw as InteriorAim)
 			: floor === 0
 				? 'door'
 				: 'core';
@@ -1585,6 +1801,46 @@ export function interiorViewpoint(
 	const dir = sub(door, mid);
 	const l = len(dir);
 	const out: XZ = [dir[0] / l, dir[1] / l];
+	const well = inside.wells[0];
+	if ((aim === 'well' || aim === 'above') && well) {
+		const [f0, f1] = well.flights as [Flight, Flight];
+		const d = sub(f0.to, f0.from);
+		const l = len(d);
+		const u: XZ = [d[0] / l, d[1] / l];
+		const mid: XZ = lerp(f0.from, f1.from, 0.5);
+		if (aim === 'well') {
+			// On the lower floor, back from the foot and off to the side, looking up the flights.
+			const y = f0.y0 + 1.65;
+			const side: XZ = sub(f0.from, f1.to);
+			const eye = {
+				x: f0.from[0] - u[0] * 4.5 + side[0] * 2.2,
+				y,
+				z: f0.from[1] - u[1] * 4.5 + side[1] * 2.2
+			};
+			return { eye, target: { x: mid[0], y: y + 0.6, z: mid[1] } };
+		}
+		// On the upper floor by the rail, looking down the well.
+		const y = f1.y1 + 1.65;
+		const eye = { x: f1.to[0] - u[0] * 2.2, y, z: f1.to[1] - u[1] * 2.2 };
+		return { eye, target: { x: mid[0], y: f0.y0 + 0.5, z: mid[1] } };
+	}
+	const roof = inside.roof;
+	if (aim === 'roof' && roof) {
+		// Inside the headhouse on its landing, looking out of the door at the roof.
+		const m = lerp(roof.door.a, roof.door.b, 0.5);
+		const o = roof.door.out;
+		const eye = { x: m[0] - o[0] * 1.0, y: roof.y + 1.65, z: m[1] - o[1] * 1.0 };
+		return { eye, target: { x: m[0] + o[0] * 10, y: roof.y + 1.2, z: m[1] + o[1] * 10 } };
+	}
+	if (aim === 'vista' && roof) {
+		// Out at the roof's edge, past the door, looking on out over the city.
+		const m = lerp(roof.door.a, roof.door.b, 0.5);
+		const o = roof.door.out;
+		const t = clipSegment(floor.outline, m, [m[0] + o[0] * 400, m[1] + o[1] * 400]);
+		const reach = t ? t[1] * 400 - 1.2 : 4;
+		const eye = { x: m[0] + o[0] * reach, y: roof.y + 1.65, z: m[1] + o[1] * reach };
+		return { eye, target: { x: eye.x + o[0] * 60, y: roof.y - 8, z: eye.z + o[1] * 60 } };
+	}
 	if (aim === 'stair') {
 		// On the landing, looking up the first flight.
 		const flights = inside.stair.flights;

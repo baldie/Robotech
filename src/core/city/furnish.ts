@@ -11,7 +11,15 @@
 // cartons, offices cabinets and sideboards, open floors a living room.
 import { seeded } from '../breach/random';
 import { itemSize, type ItemRef } from './kits';
-import { SKIN, type Floor, type Interior, type Plan, type Rect, type XZ } from './interior';
+import {
+	SKIN,
+	wellFootprints,
+	type Floor,
+	type Interior,
+	type Plan,
+	type Rect,
+	type XZ
+} from './interior';
 import { BOX_DENSITY, type Placement } from './dressing';
 
 /** What each plan furnishes with, and how often: weights. */
@@ -164,10 +172,14 @@ export function furnishFloor(inside: Interior, floor: Floor, rnd: () => number):
 		for (const g of w.gaps)
 			doors.push({ c: along(w.a, w.b, (g.from + g.to) / 2), r: (g.to - g.from) / 2 });
 	const core = inside.stair.core;
+	// Open wells (#409): their flights, the holes and the rails round them.
+	const wells = wellFootprints(inside, inside.floors.indexOf(floor));
 
 	const fits = (c: XZ, u: XZ, n: XZ, w: number, d: number, own: Wall | null): boolean => {
 		const pts = footprintPoints(c, u, n, w, d);
+		if (wells.some((r) => inRect(r, c, 0.2))) return false;
 		for (const p of pts) {
+			if (wells.some((r) => inRect(r, p, 0.2))) return false;
 			if (!insidePolygon(floor.outline, p)) return false;
 			if (inRect(core, p, 0.6)) return false;
 			if (floor.floorHole && inRect(floor.floorHole, p, 0.3)) return false;

@@ -31,7 +31,8 @@ import {
 	type RGB
 } from './geometry';
 import { BARRIER, PYLON } from '../../core/city/biome';
-import { BEACON_POST, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
+import { BEACON_POST, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
+import { CORE, HEADHOUSE, HEADHOUSE_DOOR, roofAccess, type Rect } from '../../core/city/stairFrame';
 import {
 	groundAt,
 	levelsOf,
@@ -150,7 +151,13 @@ export function buildCity(
 
 	ground(layout, tile, hold);
 	layout.buildings.forEach((b, i) =>
-		building(tile((b.lot.x0 + b.lot.x1) / 2, (b.lot.z0 + b.lot.z1) / 2), b, i)
+		building(
+			tile((b.lot.x0 + b.lot.x1) / 2, (b.lot.z0 + b.lot.z1) / 2),
+			b,
+			i,
+			// The roof under a stair's headhouse is left open (#409): from inside it, the stair goes on down.
+			roofAccess(layout.seed, i, b)?.house ?? null
+		)
 	);
 	let lamps = 0;
 	const beacons: Beacon[] = [];
@@ -306,7 +313,7 @@ function partStyle(p: Part, seed: number, top: boolean, ground: number): [FaceSt
 	return [walls, roof];
 }
 
-function building(g: Geo, b: Building, index: number) {
+function building(g: Geo, b: Building, index: number, hole: Rect | null) {
 	const seed = (((index * 0.61803398875) % 1) + 1) % 1;
 	b.parts.forEach((p, i) => {
 		// A soffit reads as shadowed: the wall's colour, darker, plain and unlined.
@@ -339,7 +346,19 @@ function building(g: Geo, b: Building, index: number) {
 				under
 			);
 		} else if (p.shape === 'chamfer') {
-			g.chamfered(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, p.chamfer ?? 4, walls, roof, under);
+			g.chamfered(
+				p.x0,
+				p.x1,
+				p.y0,
+				p.y1,
+				p.z0,
+				p.z1,
+				p.chamfer ?? 4,
+				walls,
+				roof,
+				under,
+				top ? hole : null
+			);
 		} else if (p.shape === 'wedge' && p.slope) {
 			g.wedge(
 				p.x0,
@@ -355,24 +374,59 @@ function building(g: Geo, b: Building, index: number) {
 				under
 			);
 		} else {
+			const open = top ? hole : null;
 			g.box(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1, walls, roof, {
+				top: !open,
 				bottom: under !== null,
 				...(under ? { under } : {})
 			});
+			if (open) roofAround(g, p, open, roof);
 		}
 	});
 	if (b.parapet) {
 		const t = b.parts.at(-1)!;
 		const rim = face(scaleRGB(palette[t.color]!, 0.92), P.plain, { seed });
 		const y0 = t.y1,
-			y1 = t.y1 + 1.2,
-			w = 0.6;
+			y1 = t.y1 + PARAPET.height,
+			w = PARAPET.width;
 		g.box(t.x0, t.x1, y0, y1, t.z0, t.z0 + w, rim);
 		g.box(t.x0, t.x1, y0, y1, t.z1 - w, t.z1, rim);
 		g.box(t.x0, t.x0 + w, y0, y1, t.z0 + w, t.z1 - w, rim);
 		g.box(t.x1 - w, t.x1, y0, y1, t.z0 + w, t.z1 - w, rim);
 	}
 	if (b.roof === 'pad') helipadH(g, b.parts.at(-1)!);
+}
+
+/**
+ * A box part's roof round the headhouse's footprint (#409): the eight cells of
+ * the grid the hole's lines cut it into, each a piece of the one roof for the
+ * ink and the pattern, so it reads as the roof it was, and no corner of one
+ * cell lies part way along another's edge.
+ */
+function roofAround(g: Geo, p: Part, hole: Rect, style: FaceStyle) {
+	const xs = [p.x0, hole.x0, hole.x1, p.x1];
+	const zs = [p.z0, hole.z0, hole.z1, p.z1];
+	const size: [number, number] = [p.x1 - p.x0, p.z1 - p.z0];
+	for (let i = 0; i < 3; i++)
+		for (let j = 0; j < 3; j++) {
+			if (i === 1 && j === 1) continue;
+			const [a0, a1, c0, c1] = [xs[i]!, xs[i + 1]!, zs[j]!, zs[j + 1]!];
+			if (a1 - a0 < 1e-6 || c1 - c0 < 1e-6) continue;
+			g.quad(
+				[a0, p.y1, c0],
+				[a1, p.y1, c0],
+				[a1, p.y1, c1],
+				[a0, p.y1, c1],
+				style,
+				[
+					[a0 - p.x0, c0 - p.z0],
+					[a1 - p.x0, c0 - p.z0],
+					[a1 - p.x0, c1 - p.z0],
+					[a0 - p.x0, c1 - p.z0]
+				],
+				size
+			);
+		}
 }
 
 /** The "H" inside a helipad's ring, painted on the roof. */
@@ -673,6 +727,32 @@ function prop(g: Geo, p: Prop, lowPower: boolean) {
 			);
 			break;
 		}
+		case 'headhouse': {
+			// The stair's headhouse (#409): the core's own footprint, in the building's colour a
+			// shade deeper, like its parapet; a pale flat top, and the door the stair comes out of
+			// (the pilot's door cut opens it). Sized in metres, its door toward +z.
+			const hx = CORE.a,
+				hz = (CORE.b1 - CORE.b0) / 2;
+			g.box(
+				-hx,
+				hx,
+				0,
+				HEADHOUSE,
+				-hz,
+				hz,
+				face(scaleRGB(body, 0.92), P.plain),
+				face(rgb('#cfccc4'), P.plain)
+			);
+			const d = HEADHOUSE_DOOR.width / 2;
+			g.quad(
+				[d, 0, hz + 0.03],
+				[-d, 0, hz + 0.03],
+				[-d, HEADHOUSE_DOOR.height, hz + 0.03],
+				[d, HEADHOUSE_DOOR.height, hz + 0.03],
+				face(rgb('#57697a'), P.plain)
+			);
+			break;
+		}
 		case 'stilt': {
 			// A water tank up on legs (two shown: the rest hide behind the tank from the air).
 			const leg = face(rgb('#8f979b'), P.plain, { ink: false });
@@ -714,8 +794,15 @@ function prop(g: Geo, p: Prop, lowPower: boolean) {
 			const bars = face(rgb('#e6e6e2'), P.grille, { ink: false });
 			g.quad([-l, 0, 0], [l, 0, 0], [l, RAIL_HEIGHT, 0], [-l, RAIL_HEIGHT, 0], bars);
 			g.quad([l, 0, 0], [-l, 0, 0], [-l, RAIL_HEIGHT, 0], [l, RAIL_HEIGHT, 0], bars);
+			// The top rail: one face up, the line a roof reads by from the air.
 			const bar = face(rgb('#e6e6e2'), P.plain);
-			g.box(-l, l, RAIL_HEIGHT - 0.08, RAIL_HEIGHT, -0.06, 0.06, bar, bar, { top: true });
+			g.quad(
+				[-l, RAIL_HEIGHT, -0.06],
+				[l, RAIL_HEIGHT, -0.06],
+				[l, RAIL_HEIGHT, 0.06],
+				[-l, RAIL_HEIGHT, 0.06],
+				bar
+			);
 			break;
 		}
 		case 'skylight': {

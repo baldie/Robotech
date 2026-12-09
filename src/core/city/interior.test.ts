@@ -86,7 +86,8 @@ describe('interiorFor', () => {
 		for (const inside of all) {
 			const { stair, floors } = inside;
 			expect(stair.levels[0]).toBe(GROUND);
-			expect(stair.levels.at(-1)).toBeCloseTo(floors.at(-1)!.y, 6);
+			// On up to the roof where it comes out there (#409).
+			expect(stair.levels.at(-1)).toBeCloseTo(inside.roof?.y ?? floors.at(-1)!.y, 6);
 			expect(stair.flights).toHaveLength((stair.levels.length - 1) * 2);
 			for (const f of stair.flights) {
 				const rise = (f.y1 - f.y0) / f.steps;
@@ -279,11 +280,18 @@ describe('interiorFor', () => {
 							if (list) list.push(b);
 							else grid.set(k, [b]);
 						}
-				const h = f.floorHole;
+				// The stair hole, and an open well's (#409).
+				const k = inside.floors.indexOf(f);
+				const holes = [f.floorHole, ...inside.wells.filter((w) => w.upper === k).map((w) => w.hole)];
 				for (let x = Math.min(...xs); x <= Math.max(...xs); x += 0.3)
 					for (let z = Math.min(...zs); z <= Math.max(...zs); z += 0.3) {
 						if (!clear(x, z)) continue;
-						if (h && x > h.x0 - 0.05 && x < h.x1 + 0.05 && z > h.z0 - 0.05 && z < h.z1 + 0.05)
+						if (
+							holes.some(
+								(h) =>
+									h && x > h.x0 - 0.05 && x < h.x1 + 0.05 && z > h.z0 - 0.05 && z < h.z1 + 0.05
+							)
+						)
 							continue;
 						checked++;
 						const held = (grid.get(cell(x, z)) ?? []).some(
