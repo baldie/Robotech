@@ -71,6 +71,16 @@ export function choice(
 
 /** What ships behind the Experimental section. Everything is off by default. */
 export const EXPERIMENTS: readonly Experiment[] = [
+	// `?aiedit=on` (core/ai/behaviourEdit aiEditEnabled, ui/aiEditor/panel): an AI button
+	// and the I key open the intruder's behaviour table over play.
+	toggle({
+		param: 'aiedit',
+		on: 'on',
+		label: 'AI behaviour editor',
+		about:
+			'An AI button (or I) opens the intruder�s five rules over play: edit them, watch its scores, export',
+		issue: 286
+	}),
 	// `?at=inside`, the interior's own capture pose, opens in the city (core/city/pick);
 	// `?interior=<n>` still picks a building. Kept until the pilot can leave the
 	// Veritech in the city and walk round (David, 2026-12-09).

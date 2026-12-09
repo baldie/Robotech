@@ -375,3 +375,75 @@ nav,
 		padding: var(--ui-space-3) var(--ui-space-4);
 	}
 }
+
+/* The AI behaviour editor (#286): layout only; the look is in ui/theme.css.
+   Fixed below the nav, scrolls inside itself, and on a phone spans the width
+   and stops short of the thumb column at the bottom. */
+#ai-editor {
+	position: fixed;
+	z-index: 2;
+	top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.4rem);
+	right: max(0.75rem, env(safe-area-inset-right));
+	width: min(24rem, calc(100vw - 1.5rem));
+}
+#ai-editor .ai-body {
+	max-height: calc(100dvh - 12rem);
+	box-sizing: border-box;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: var(--ui-space-4);
+}
+#ai-editor[hidden] {
+	display: none;
+}
+#ai-editor .ai-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-2);
+}
+#ai-editor .ai-score {
+	display: grid;
+	grid-template-columns: 5rem 1fr 3rem;
+	align-items: center;
+	gap: var(--ui-space-2);
+}
+#ai-editor .ai-score output {
+	text-align: right;
+}
+#ai-editor .ai-field {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--ui-space-2);
+}
+#ai-editor .ai-field input {
+	width: 5.5rem;
+}
+#ai-editor .ai-consideration {
+	margin: var(--ui-space-2) 0;
+	padding-top: var(--ui-space-2);
+	border-top: 1px solid var(--ui-ghost);
+}
+#ai-editor .ai-ends {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+	gap: var(--ui-space-1) var(--ui-space-3);
+}
+#ai-editor .ai-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--ui-space-2);
+	margin-top: var(--ui-space-2);
+}
+@media (max-width: 480px) {
+	#ai-editor {
+		left: 8px;
+		right: 8px;
+		width: auto;
+	}
+	#ai-editor .ai-body {
+		/* The thumb column (Transform, Fire, Missiles) lives at the bottom right. */
+		max-height: calc(100dvh - 15rem);
+	}
+}
