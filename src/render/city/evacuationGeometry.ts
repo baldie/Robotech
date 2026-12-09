@@ -1,12 +1,14 @@
-// The evacuation's shapes (#336): smoke puffs, small fires, suitcases, bags, a
-// bike on its side, papers, a leaning sign, a half-down shutter, rubble and
+// The evacuation's shapes (#336): suitcases, bags, a bike on its side, papers,
+// a leaning sign, a half-down shutter, the scorch under each fire, rubble and
 // glass, all as flat triangle lists in the city's own palette. No Babylon here,
 // so the counts are testable in node; evacuationView.ts gives them the prop
-// shader's bands, ink and haze.
+// shader's bands, ink and haze. The smoke and the fires are soft puffs now
+// (#402, core/smoke/column), not shapes.
 //
-// Colours are RGBA: alpha 1 is lit in the shader's bands, alpha 0 is a light
-// (a flame), drawn unlit.
-import type { Debris, Evacuation, Puff, Smoke, Thing } from '../../core/city/evacuation';
+// Colours are RGBA: alpha 1 is lit in the shader's bands, alpha 0 is a light,
+// drawn unlit.
+import type { Debris, Evacuation, Smoke, Thing } from '../../core/city/evacuation';
+import { COLUMN_CAP, FIRE_CAP } from '../../core/smoke/column';
 
 export type RGB = readonly [number, number, number];
 type V3 = readonly [number, number, number];
@@ -140,26 +142,6 @@ function prism(
 	}
 }
 
-/** A cone of `sides` sides on the ground of the frame, no base: a flame. */
-function cone(
-	g: Soup,
-	f: Frame,
-	cx: number,
-	cz: number,
-	r: number,
-	height: number,
-	sides: number,
-	color: RGB
-) {
-	const apex = place(f, [cx, height, cz]);
-	const mid = place(f, [cx, height / 3, cz]);
-	const ring = Array.from({ length: sides }, (_, i): V3 => {
-		const a = (i / sides) * Math.PI * 2;
-		return place(f, [cx + Math.cos(a) * r, 0, cz + Math.sin(a) * r]);
-	});
-	for (let i = 0; i < sides; i++) g.tri(ring[i]!, ring[(i + 1) % sides]!, apex, color, 0, mid);
-}
-
 const T = (1 + Math.sqrt(5)) / 2;
 const ICO: readonly V3[] = (
 	[
@@ -203,34 +185,13 @@ const ICO_FACES: readonly (readonly [number, number, number])[] = [
 	[9, 8, 1]
 ];
 
-/** A twenty-sided blob, rx wide and ry tall: a puff, a bag, a stone. `grow` fattens it (the ink's hull). */
-function blob(
-	g: Soup,
-	f: Frame,
-	rx: number,
-	ry: number,
-	color: RGB,
-	alpha = 1,
-	grow = 0,
-	inward = false
-) {
-	const w = ICO.map((v) => place(f, [v[0] * (rx + grow), v[1] * (ry + grow), v[2] * (rx + grow)]));
+/** A twenty-sided blob, rx wide and ry tall: a bag, a stone. */
+function blob(g: Soup, f: Frame, rx: number, ry: number, color: RGB) {
+	const w = ICO.map((v) => place(f, [v[0] * rx, v[1] * ry, v[2] * rx]));
 	const mid = place(f, [0, 0, 0]);
-	for (const [a, b, c] of ICO_FACES) g.tri(w[a]!, w[b]!, w[c]!, color, alpha, mid, inward);
+	for (const [a, b, c] of ICO_FACES) g.tri(w[a]!, w[b]!, w[c]!, color, 1, mid);
 }
 
-export const SMOKE_GREYS: readonly RGB[] = [
-	[0.9, 0.91, 0.95],
-	[0.75, 0.77, 0.84],
-	[0.6, 0.62, 0.72]
-];
-/** The ink round a puff: the city's line colour (the shader inks at 0.32 of the face). */
-export const SMOKE_INK: RGB = [0.24, 0.26, 0.36];
-const FLAME: readonly RGB[] = [
-	[1, 0.5, 0.14],
-	[1, 0.74, 0.2],
-	[1, 0.95, 0.6]
-];
 const SCORCH: RGB = [0.3, 0.3, 0.36];
 const RUBBLE: readonly RGB[] = [
 	[0.82, 0.77, 0.69],
@@ -247,58 +208,6 @@ const BRIGHT: readonly RGB[] = [
 ];
 const DARK: RGB = [0.26, 0.28, 0.35];
 const PAPER: RGB = [0.97, 0.96, 0.9];
-
-/** How a column's puffs are split: one soup per drift group, plus the ink's hull round each. */
-export interface SmokeGeometry {
-	readonly puffs: readonly [Soup, Soup, Soup];
-	readonly hulls: readonly [Soup, Soup, Soup];
-}
-
-/** The puffs' ink hull stands this far (m) off the puff, on top of a share of its size. */
-const HULL = { fixed: 0.5, share: 0.09 } as const;
-
-export function smokeGeometry(smokes: readonly Smoke[]): SmokeGeometry {
-	const puffs = [new Soup(), new Soup(), new Soup()] as const;
-	const hulls = [new Soup(), new Soup(), new Soup()] as const;
-	for (const s of smokes) for (const p of s.puffs) addPuff(puffs[p.tier], hulls[p.tier], p);
-	return { puffs, hulls };
-}
-
-function addPuff(into: Soup, hull: Soup, p: Puff) {
-	const f: Frame = { x: p.x, y: p.y, z: p.z, yaw: p.yaw };
-	blob(into, f, p.rx, p.ry, SMOKE_GREYS[p.grey]!, 1);
-	blob(hull, f, p.rx, p.ry, SMOKE_INK, 0, HULL.fixed + p.rx * HULL.share);
-}
-
-/** One fire: its flames' triangles, standing at the origin; the view moves and flickers it. */
-export function fireGeometry(index: number): Soup {
-	const g = new Soup();
-	// A few cones, the tallest in the middle, bright inside.
-	const spec: [number, number, number, number, number][] = [
-		[0, 0, 0.62, 2.1, 0],
-		[0.45, 0.2, 0.42, 1.4, 0],
-		[-0.4, -0.3, 0.46, 1.6, 0],
-		[0.1, -0.5, 0.34, 1.1, 0],
-		[0, 0, 0.36, 1.5, 1],
-		[0.35, 0.2, 0.24, 0.9, 1],
-		[0, 0, 0.18, 0.95, 2]
-	];
-	spec.forEach(([x, z, r, h, c], i) => {
-		const wobble = ((index * 7 + i * 3) % 5) * 0.04;
-		// Small, but big enough to read from the street.
-		cone(
-			g,
-			{ x: 0, y: 0, z: 0, yaw: i * 0.4 },
-			x * 1.5,
-			z * 1.5,
-			r * 1.5,
-			h * 1.5 * (1 + wobble),
-			6,
-			FLAME[c]!
-		);
-	});
-	return g;
-}
 
 /** The scorch under a fire, the rubble and glass round it, and every left-behind thing: one static soup. */
 export function propGeometry(evac: Evacuation): Soup {
@@ -403,12 +312,13 @@ function addThing(g: Soup, t: Thing) {
 	}
 }
 
-/** Every triangle the evacuation draws on its own (the kit cars are counted with the kits). */
-export function evacuationTriangles(evac: Evacuation): number {
-	const smoke = smokeGeometry(evac.smokes);
-	return (
-		[...smoke.puffs, ...smoke.hulls].reduce((n, s) => n + s.triangles, 0) +
-		evac.smokes.reduce((n, _s, i) => n + fireGeometry(i).triangles, 0) +
-		propGeometry(evac).triangles
-	);
+/**
+ * Every triangle the evacuation draws on its own (the kit cars are counted with
+ * the kits): its things, and two a puff for every smoke and fire puff it may draw.
+ */
+export function evacuationTriangles(evac: Evacuation, lowPower = false): number {
+	const puffs =
+		evac.smokes.length *
+		(lowPower ? COLUMN_CAP.lowPower + FIRE_CAP.lowPower : COLUMN_CAP.desktop + FIRE_CAP.desktop);
+	return propGeometry(evac).triangles + 2 * puffs;
 }
