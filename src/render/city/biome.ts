@@ -23,6 +23,7 @@ import {
 	pickInteriors,
 	pickOffices,
 	pickProtoculture,
+	pickBillboard,
 	wantsInterior
 } from '../../core/city/pick';
 import type { ChaseView } from '../../core/camera/chase';
@@ -31,6 +32,8 @@ import { dressCity, shellLayout } from '../../core/city/dressing';
 import { evacuate, type Evacuation } from '../../core/city/evacuation';
 import { createCity, type CityView } from './index';
 import { createEvacuationView } from './evacuationView';
+import { createBillboardView } from './billboardView';
+import { missMacross } from '../../core/city/billboard';
 import { createCityProps } from './props';
 import { createShadowRig } from './shadowRig';
 import type { InteriorDebug } from './interiorDebug';
@@ -157,6 +160,10 @@ export function loadCityBiome(
 	);
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
 	rig?.setPlacements(props.placements);
+	// The Miss Macross billboard (#271): Options > Experimental, off by default.
+	const billboard = pickBillboard(search)
+		? createBillboardView(scene, missMacross(layout), look)
+		: null;
 	const glass = pickGlass(search) ? createGlassKit(scene, layout, look, { lowPower }) : null;
 	const breakables = breakable ? createBreakablesKit(props, { lowPower }) : null;
 	const view: CityView = {
@@ -165,6 +172,7 @@ export function loadCityBiome(
 			...shell.meshes,
 			props.root,
 			...signs.meshes,
+			...(billboard?.meshes ?? []),
 			...(rig?.meshes ?? []),
 			...(glass?.meshes ?? [])
 		]

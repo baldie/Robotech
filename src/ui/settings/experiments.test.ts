@@ -67,7 +67,8 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Radar look',
 			'Run meters',
 			'Meter look',
-			'Building facades'
+			'Building facades',
+			'Miss Macross billboard'
 		]);
 		// "Start in" is a choice: its first option, the normal start (#392); so is
 		// "Building facades", whose first option is the #419 pass that ships.
