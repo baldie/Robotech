@@ -92,7 +92,8 @@ describe('the experiment registry (#255)', () => {
 		// Only what is still undecided: the building interiors (#217, ?at=inside),
 		// kept until the pilot can walk round the city (David, 2026-12-09),
 		// the protoculture pickups (#361),
-		// and the run meters with their look (#442), and the car alarms (#430).
+		// and the run meters with their look (#442), and the car alarms (#430),
+		// and the waves (#447).
 		expect([...params].sort()).toEqual([
 			'aiedit',
 			'at',
@@ -100,7 +101,8 @@ describe('the experiment registry (#255)', () => {
 			'death',
 			'meterlook',
 			'meters',
-			'protoculture'
+			'protoculture',
+			'waves'
 		]);
 		// Decided, and how the game plays now: Guardian (#251), the city reached
 		// through the arrival (#216, #215), the tactical intruder (#192); and on

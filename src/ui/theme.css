@@ -625,3 +625,76 @@ body.impact #scene {
 #ai-editor .ai-notice {
 	color: var(--ui-phos-dim);
 }
+/* The waves (#447), plain until a card asks: ink-outlined amber diamonds.
+   Ahead hollow, on lit, cleared filled dim; the boss's the larger. */
+#waves .pip {
+	width: 0.7rem;
+	height: 0.7rem;
+	transform: rotate(45deg);
+	border: 2px solid var(--ui-amber);
+	box-shadow: 0 0 0 var(--ui-ink-width) var(--ui-ink);
+	opacity: 0.55;
+}
+#waves .pip.boss {
+	width: 1rem;
+	height: 1rem;
+}
+#waves .pip[data-state='on'] {
+	background: var(--ui-amber);
+	opacity: 1;
+}
+#waves .pip[data-state='cleared'] {
+	background: var(--ui-amber);
+	opacity: 0.4;
+}
+#waves .pip[data-state='coming'] {
+	opacity: 1;
+	animation: waves-blink 0.5s steps(1, end) infinite;
+}
+#waves .pip.flash {
+	animation: waves-flash 0.9s steps(3, end) 1;
+}
+@keyframes waves-blink {
+	50% {
+		opacity: 0.2;
+	}
+}
+@keyframes waves-flash {
+	0%,
+	66% {
+		opacity: 1;
+		background: #fff;
+	}
+}
+/* The victory stamp (#447), plain: the MIA stamp's, upright. */
+#victory {
+	background: rgb(0 0 0 / 0.45);
+	animation: ui-on 240ms steps(2, end) both;
+}
+#victory .stamp {
+	padding: 0.05em 0.35em;
+	border: 0.09em solid currentColor;
+	color: var(--ui-amber);
+	font-size: clamp(3rem, 15vmin, 8rem);
+	font-weight: 800;
+	line-height: 1;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	text-shadow:
+		0 0 1px var(--ui-ink),
+		2px 2px 0 var(--ui-ink);
+}
+#victory .prompt {
+	min-height: 1.4em;
+	color: var(--ui-amber);
+	font-size: var(--ui-step-1);
+	font-weight: var(--ui-weight);
+	text-transform: uppercase;
+	letter-spacing: 0.14em;
+}
+@media (prefers-reduced-motion: reduce) {
+	#waves .pip[data-state='coming'],
+	#waves .pip.flash {
+		animation: none;
+	}
+}

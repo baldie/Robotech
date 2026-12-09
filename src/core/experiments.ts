@@ -115,6 +115,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Shields down, a few hits destroy the Veritech; on foot one hit is enough. MIA, then straight back in through the breach',
 		issue: 441
 	}),
+	// `?waves=on` (core/waves, core/run, ui/hud/waveHud): the roguelike loop's waves.
+	toggle({
+		param: 'waves',
+		on: 'on',
+		label: 'Waves',
+		about:
+			'Three waves through the ceiling breach, a quiet spell between, a boss on the third; beat it and the run is won',
+		issue: 447
+	}),
 	// `?meters=on` (core/meters, core/run, ui/hud/meterBars): the roguelike loop's meters.
 	toggle({
 		param: 'meters',

@@ -65,6 +65,7 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Start in',
 			'Protoculture',
 			'Death',
+			'Waves',
 			'Run meters',
 			'Meter look',
 			'Car alarms'

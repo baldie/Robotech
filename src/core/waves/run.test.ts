@@ -1,0 +1,175 @@
+import { describe, expect, it } from 'vitest';
+import { ceilingBreach } from '../arrival/ceiling';
+import { cityProxies } from '../city/biome';
+import { cityLayout } from '../city/layout';
+import { defaultGrazeTuning, type Graze } from '../collision/graze';
+import { box } from '../collision/proxy';
+import { TIERS } from '../combat/damage';
+import { createArcadeModel } from '../flight/arcade';
+import { defaultGravity } from '../flight/gravity';
+import { defaultTuning } from '../flight/model';
+import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
+import { gunAim } from '../guardian/view';
+import type { Lead } from '../guide/lead';
+import { roamRules, roamWorld } from '../guide/roam';
+import { boulevardZ, leadRoute } from '../guide/route';
+import type { InputIntent } from '../input/intent';
+import { defaultMissionTuning } from '../mission/sequencer';
+import { createRun, missileTarget, stepRun, type Run, type RunInput, type RunRules } from '../run';
+import { WAVES, type WaveEvents } from './waves';
+
+const passThrough: Graze = (_, after) => ({ state: after, contact: null });
+const layout = cityLayout(7);
+const breach = ceilingBreach(layout);
+const route = leadRoute(breach, boulevardZ(layout, breach));
+const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
+
+function rules(over: Partial<RunRules> = {}): RunRules {
+	return {
+		fly: createArcadeModel(defaultTuning),
+		hull: { sealed: passThrough, open: passThrough },
+		flight: { ...defaultTuning },
+		graze: { ...defaultGrazeTuning },
+		mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+		intro: null,
+		gravity: { ...defaultGravity },
+		arrival: breach,
+		lead: route,
+		roam: roamRules(roamWorld(layout, cityProxies(layout))),
+		guardian: {
+			tuning: { ...defaultGuardianTuning },
+			ground: [street],
+			step: stepGuardian,
+			aim: gunAim
+		},
+		missiles: { boxes: [] },
+		waves: WAVES,
+		...over
+	};
+}
+
+const level: InputIntent = { pitch: 0, yaw: 0, roll: 0, throttle: 0.6, boost: false };
+const pilot: RunInput = { launch: () => false, intent: () => level };
+const down = (lead: Lead): Lead => ({ ...lead, health: { ...lead.health, left: 0 } });
+
+/** Steps on until `done`, gathering the waves' events. */
+function until(run: Run, r: RunRules, done: (run: Run) => boolean, cap = 60 * 120) {
+	const events: WaveEvents[] = [];
+	for (let i = 0; i < cap && !done(run); i++) {
+		const step = stepRun(run, pilot, r);
+		if (step.waves) events.push(step.waves);
+		run = step.run;
+	}
+	return { run, events };
+}
+
+describe('the waves in a run (#447)', () => {
+	it('start at the first wave, its lead the battle pod you followed in, at the grunt tier', () => {
+		const run = createRun(rules(), 'chase', 150);
+		expect(run.waves).toMatchObject({ index: 0, phase: 'fighting', escorts: [] });
+		expect(run.lead!.health.max).toBe(TIERS.grunt);
+		// Off, the one intruder at the leader tier, as before.
+		const off = createRun(rules({ waves: null }), 'chase', 150);
+		expect(off.waves).toBeNull();
+		expect(off.lead!.health.max).toBe(TIERS.leader);
+		// Nor in space.
+		expect(createRun(rules(), 'deck').waves).toBeNull();
+	});
+
+	it('bring the next wave through the ceiling once the first is down, and it takes to the streets', () => {
+		const r = rules();
+		let run = createRun(r, 'chase', 150);
+		run = { ...run, lead: down(run.lead!) };
+		const broke = until(run, r, (now) => now.waves!.index === 1);
+		const kinds = broke.events.map((e) =>
+			e.cleared !== null ? 'cleared' : e.rumble ? 'rumble' : 'breach'
+		);
+		expect(kinds).toEqual(['cleared', 'rumble', 'breach']);
+		run = broke.run;
+		expect(run.lead!.drop).not.toBeNull();
+		expect(run.waves!.escorts).toHaveLength(2);
+		// Every one of them falls through the hole and roams.
+		const loose = until(
+			run,
+			r,
+			(now) => !now.lead!.drop && now.waves!.escorts.every((e) => !e.drop),
+			60 * 15
+		).run;
+		for (const foe of [loose.lead!, ...loose.waves!.escorts]) {
+			expect(foe.roam).toBeTruthy();
+			expect(foe.position.y).toBeLessThan(breach.hole.y);
+		}
+		// Each roams its own way.
+		const later = until(loose, r, () => false, 60 * 6).run;
+		const [a, b, c] = [later.lead!, ...later.waves!.escorts].map((f) => f.position);
+		expect(
+			Math.hypot(a!.x - b!.x, a!.z - b!.z) + Math.hypot(b!.x - c!.x, b!.z - c!.z)
+		).toBeGreaterThan(5);
+	});
+
+	it('aims the missiles at the foe off the nose, an escort as well as the lead', () => {
+		const r = rules();
+		let run = createRun(r, 'chase', 150);
+		run = { ...run, lead: down(run.lead!) };
+		run = until(run, r, (now) => now.waves!.index === 1).run;
+		run = until(
+			run,
+			r,
+			(now) => !now.lead!.drop && now.waves!.escorts.every((e) => !e.drop),
+			60 * 15
+		).run;
+		const escort = run.waves!.escorts[0]!;
+		// Point the craft straight at the first escort.
+		const to = {
+			x: escort.position.x - run.craft.position.x,
+			y: escort.position.y - run.craft.position.y,
+			z: escort.position.z - run.craft.position.z
+		};
+		const n = Math.hypot(to.x, to.y, to.z);
+		const yaw = Math.atan2(to.x / n, to.z / n);
+		const pitch = -Math.asin(to.y / n);
+		const cy = Math.cos(yaw / 2),
+			sy = Math.sin(yaw / 2),
+			cp = Math.cos(pitch / 2),
+			sp = Math.sin(pitch / 2);
+		const aimed: Run = {
+			...run,
+			craft: { ...run.craft, orientation: { x: cy * sp, y: sy * cp, z: -sy * sp, w: cy * cp } }
+		};
+		expect(missileTarget(aimed)).toEqual(escort.position);
+	});
+
+	it('ends in victory after the boss, the world held under the stamp', () => {
+		const r = rules();
+		let run = createRun(r, 'chase', 150);
+		for (let wave = 0; wave < WAVES.lineup.length; wave++) {
+			run = until(run, r, (now) => now.waves!.index === wave).run;
+			// Bring every foe of the wave down.
+			run = {
+				...run,
+				lead: down(run.lead!),
+				waves: { ...run.waves!, escorts: run.waves!.escorts.map(down) }
+			};
+			if (wave === 1) expect(run.lead!.role).toBe('officer');
+			if (wave === 2) expect(run.lead!.role).toBe('boss');
+			if (wave === 2) expect(run.lead!.health.max).toBe(TIERS.leader);
+		}
+		const won = until(run, r, (now) => now.waves!.phase === 'won', 60 * 2);
+		expect(won.events.some((e) => e.won)).toBe(true);
+		run = until(won.run, r, () => false, Math.ceil(WAVES.victoryMs / (1000 / 60)) + 2).run;
+		const craft = run.craft.position;
+		const held = until(run, r, () => false, 30).run;
+		expect(held.craft.position).toEqual(craft);
+	});
+});
+
+describe('a run opened on a later wave (#447, ?wave=)', () => {
+	it('has the intruder down and breaks the wave in once the rumble is over', () => {
+		const r = rules({ waves: { ...WAVES, start: 2 } });
+		const run = createRun(r, 'chase', 150);
+		expect(run.lead!.health.left).toBe(0);
+		const broke = until(run, r, (now) => now.waves!.phase === 'fighting', 60 * 10);
+		expect(broke.run.waves!.index).toBe(2);
+		expect(broke.run.lead!.role).toBe('boss');
+	});
+});

@@ -345,9 +345,12 @@ function neighbours(w: RoamWorld, n: Node2): Node2[] {
 
 const same = (a: Node2 | null, b: Node2 | null) => !!a && !!b && a.i === b.i && a.j === b.j;
 
-/** Starts it roaming from where its route left it. */
-export function startRoam(lead: Lead, rules: RoamRules): Lead {
-	const rnd = generator(rules.world.seed ^ 0x411);
+/**
+ * Starts it roaming from where its route left it. `salt` sets one roamer's
+ * mood and choices apart from another's (#447: a wave has several).
+ */
+export function startRoam(lead: Lead, rules: RoamRules, salt = 0): Lead {
+	const rnd = generator(rules.world.seed ^ 0x411 ^ Math.imul(salt, 0x9e3779b1));
 	const whim = rnd.next();
 	const w = rules.world;
 	const node = nearestNode(w, lead.position);
