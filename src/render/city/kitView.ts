@@ -237,7 +237,11 @@ export function propMaterial(
  */
 export const PROP_BANDS = [0.82, 1] as const;
 
-/** Row-major, as Babylon's: the yaw about +y, a uniform scale, then the position. */
+/**
+ * Row-major, as Babylon's: the yaw about +y, a uniform scale, then the
+ * position. `stretch` scales the item's own x on top (a wall panel cut to its
+ * run, #417).
+ */
 export function instanceMatrix(
 	out: Float32Array,
 	at: number,
@@ -245,11 +249,12 @@ export function instanceMatrix(
 	y: number,
 	z: number,
 	yaw: number,
-	scale: number
+	scale: number,
+	stretch = 1
 ): void {
 	const c = Math.cos(yaw) * scale;
 	const s = Math.sin(yaw) * scale;
-	out.set([c, 0, -s, 0, 0, scale, 0, 0, s, 0, c, 0, x, y, z, 1], at * 16);
+	out.set([c * stretch, 0, -s * stretch, 0, 0, scale, 0, 0, s, 0, c, 0, x, y, z, 1], at * 16);
 }
 
 /**
@@ -443,7 +448,7 @@ export class InstanceSet {
 				if (d2 > r2 || d2 < n2) continue;
 				if (g.tints) g.tints.set(carTint(p), n * 3);
 				if (!poser || !poser(p, g.buffer, n))
-					instanceMatrix(g.buffer, n, p.x, p.y, p.z, p.yaw, p.scale);
+					instanceMatrix(g.buffer, n, p.x, p.y, p.z, p.yaw, p.scale, p.stretch);
 				n++;
 			}
 			g.count = n;
@@ -470,7 +475,7 @@ export class InstanceSet {
 					dz = p.z - eye.z;
 				if (dx * dx + dy * dy + dz * dz > r2) continue;
 				if (!poser || !poser(p, c.buffer, n))
-					instanceMatrix(c.buffer, n, p.x, p.y, p.z, p.yaw, p.scale);
+					instanceMatrix(c.buffer, n, p.x, p.y, p.z, p.yaw, p.scale, p.stretch);
 				n++;
 			}
 			for (const m of c.meshes) {
