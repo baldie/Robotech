@@ -133,3 +133,20 @@ describe('the missiles (#221)', () => {
 			if (action !== 'missile') expect(buttons).not.toContain(2);
 	});
 });
+
+describe('on foot in the controls list (#222)', () => {
+	it('lists getting out only with On foot on, where Guardian is', () => {
+		const actions = (guardian: boolean, foot: boolean) =>
+			controlRows('drag', false, guardian, foot).map((r) => r.action);
+		expect(actions(true, false)).not.toContain('Get out / in');
+		expect(actions(false, true)).not.toContain('Get out / in');
+		expect(controlRows('drag', false, true, true).find((r) => r.action === 'Get out / in')).toEqual(
+			{
+				action: 'Get out / in',
+				keys: 'G',
+				pad: 'B',
+				touch: 'Get out button'
+			}
+		);
+	});
+});

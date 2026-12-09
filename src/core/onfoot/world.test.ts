@@ -17,12 +17,15 @@ const world = createFootWorld(layout, proxies);
 describe('the city on foot (#222)', () => {
 	it('lists the buildings by their part boxes first, as the shells it opens', () => {
 		let k = 0;
+		const off: string[] = [];
 		for (const b of layout.buildings)
 			for (const p of b.parts) {
 				const box = proxies[k++]!;
-				expect(box.center.x).toBeCloseTo((p.x0 + p.x1) / 2, 6);
-				expect(box.center.z).toBeCloseTo((p.z0 + p.z1) / 2, 6);
+				const dx = box.center.x - (p.x0 + p.x1) / 2;
+				const dz = box.center.z - (p.z0 + p.z1) / 2;
+				if (Math.hypot(dx, dz) > 1e-6) off.push(`box ${k - 1}: off by ${dx}, ${dz}`);
 			}
+		expect(off).toEqual([]);
 	});
 
 	for (const id of [0, 14, 23]) {
@@ -73,6 +76,27 @@ describe('the city on foot (#222)', () => {
 		const start = createPilot({ x: lot.x0 - 5, y: 0, z }, Math.PI / 2);
 		const out = walkTo(start, [{ x: lot.x0 + 5, z }], world, PILOT, { seconds: 4 });
 		expect(out.pilot.position.x).toBeLessThan(lot.x0);
+	});
+
+	it('stops at a roof’s edge: 30 s run at it every way, still on the roof', () => {
+		// Seed 7's arrival can set Guardian down on this roof, 37.5 m up: walking
+		// off it would strand the pilot, with no way back up to board.
+		const roofLayout = macrossCity(7);
+		const roof = createFootWorld(roofLayout, cityProxies(roofLayout));
+		const at = { x: 209.75, y: 37.5, z: 21.01 };
+		const heights: number[] = [];
+		for (const [dx, dz] of [
+			[1, 0],
+			[-1, 0],
+			[0, 1],
+			[0, -1],
+			[1, 1]
+		] as const) {
+			const start = createPilot(at, 0);
+			const far = { x: at.x + dx * 200, z: at.z + dz * 200 };
+			heights.push(walkTo(start, [far], roof, PILOT, { seconds: 30 }).pilot.position.y);
+		}
+		expect(heights.every((y) => Math.abs(y - at.y) < 0.5)).toBe(true);
 	});
 
 	it('climbs a flight of the city stairs onto its terrace', () => {

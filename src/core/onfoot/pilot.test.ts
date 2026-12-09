@@ -95,9 +95,9 @@ describe('the pilot on foot (#222)', () => {
 		expect(stopped.pilot.position.z).toBeLessThan(4);
 	});
 
-	it('walks down steps without leaving its feet, and falls off a drop', () => {
-		const deck = box({ x: 0, y: 1.5, z: 0 }, { x: 3, y: 1.5, z: 3 });
-		const step = box({ x: 0, y: 1.3, z: 0 }, { x: 3, y: 1.3, z: 3.4 });
+	it('walks down steps without leaving its feet, and drops off a low wall', () => {
+		const deck = box({ x: 0, y: 0.9, z: 0 }, { x: 3, y: 0.9, z: 3 });
+		const step = box({ x: 0, y: 0.7, z: 0 }, { x: 3, y: 0.7, z: 3.4 });
 		let p = createPilot({ x: 0, y: 3, z: 0 }, 0);
 		let wasGrounded = true;
 		let flew = false;
@@ -110,6 +110,24 @@ describe('the pilot on foot (#222)', () => {
 		expect(flew).toBe(false);
 		expect(wasGrounded).toBe(true);
 		expect(p.position.y).toBeCloseTo(0, 6);
+	});
+
+	it('stops at an edge deeper than it would jump, and slides along it', () => {
+		const roof = box({ x: 0, y: 1.5, z: 0 }, { x: 3, y: 1.5, z: 3 });
+		// Straight at the edge: it stops there, still up.
+		const at = go(createPilot({ x: 0, y: 3, z: 0 }, 0), run(), 3, [floor, roof]);
+		expect(at.pilot.position.y).toBeCloseTo(3, 6);
+		expect(at.pilot.position.z).toBeGreaterThan(2.5);
+		expect(at.pilot.position.z).toBeLessThanOrEqual(3);
+		// At it slantwise: it keeps going along the edge.
+		const slant = go(
+			createPilot({ x: -2, y: 3, z: 2.9 }, 0),
+			{ ...STAND_STILL, forward: 1, right: 1 },
+			0.6,
+			[floor, roof]
+		);
+		expect(slant.pilot.position.y).toBeCloseTo(3, 6);
+		expect(slant.pilot.position.x).toBeGreaterThan(-0.5);
 	});
 
 	it('never falls through a thin floor, however far it drops', () => {

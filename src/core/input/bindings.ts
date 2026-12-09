@@ -155,7 +155,9 @@ export function controlRows(
 	scheme: TouchScheme,
 	invertPitch: boolean,
 	/** Guardian is there (#218): the transform, its hold (Battloid, #219, #315) and the gun (#220) get rows. */
-	guardian = false
+	guardian = false,
+	/** On foot is on too (#222, Options > Experimental): getting out, running and looking get rows. */
+	foot = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const [down, up] = invertPitch
@@ -181,28 +183,33 @@ export function controlRows(
 					keys: `Click · ${keyOf('fire')}`,
 					pad: padOf('fire'),
 					touch: 'Hold the Fire button'
-				},
-				// On foot (#222): out of Guardian or Battloid standing still.
-				{
-					action: 'Get out / in',
-					keys: keyOf('exit'),
-					pad: padOf('exit'),
-					touch: 'Get out button'
-				},
-				{
-					action: 'On foot: run',
-					keys: `${keyOf('pitchForward')} ${keyOf('rollLeft')} ${keyOf('pitchBack')} ${keyOf('rollRight')} · ${keyOf('boost')} sprints`,
-					pad: `Left stick · ${padOf('boost')} sprints`,
-					touch: 'Left thumb; push far to sprint'
-				},
-				{
-					action: 'On foot: look',
-					keys: `${keyOf('yawLeft')} ${keyOf('yawRight')} turn`,
-					pad: 'Right stick',
-					touch: 'Drag on the right half'
 				}
 			]
 		: [];
+	const onFoot: ControlRow[] =
+		guardian && foot
+			? [
+					// On foot (#222): out of Guardian or Battloid standing still.
+					{
+						action: 'Get out / in',
+						keys: keyOf('exit'),
+						pad: padOf('exit'),
+						touch: 'Get out button'
+					},
+					{
+						action: 'On foot: run',
+						keys: `${keyOf('pitchForward')} ${keyOf('rollLeft')} ${keyOf('pitchBack')} ${keyOf('rollRight')} · ${keyOf('boost')} sprints`,
+						pad: `Left stick · ${padOf('boost')} sprints`,
+						touch: 'Left thumb; push far to sprint'
+					},
+					{
+						action: 'On foot: look',
+						keys: `${keyOf('yawLeft')} ${keyOf('yawRight')} turn`,
+						pad: 'Right stick',
+						touch: 'Drag on the right half'
+					}
+				]
+			: [];
 	return [
 		{
 			action: 'Turn',
@@ -242,6 +249,7 @@ export function controlRows(
 			touch: 'Missiles button'
 		},
 		...transform,
+		...onFoot,
 		{
 			action: 'Menu',
 			keys: keyOf('menu'),

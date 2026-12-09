@@ -89,14 +89,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Macross City’s buildings furnished as offices left in a hurry, from the office pack',
 		issue: 317
 	}),
-	// `?cityhaze=on` (core/city/pick, render/city/looks CITY_LOOK_HAZY).
+	// `?foot=on` (core/city/pick pickFoot): G, the pad's B or the Get out button.
 	toggle({
-		param: 'cityhaze',
+		param: 'foot',
 		on: 'on',
-		label: 'City haze',
+		label: 'On foot',
 		about:
-			'Macross City: the far blocks, walls and ceiling fade pale and cool, so the hold reads huge',
-		issue: 335
+			'Get out of Guardian or Battloid in Macross City, walk in through a door and climb the stairs',
+		issue: 222
 	})
 ];
 

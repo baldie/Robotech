@@ -890,9 +890,9 @@ describe('the missiles’ press (#221)', () => {
 });
 
 describe('on foot (#222)', () => {
-	const guardianInput = () => {
+	const guardianInput = (foot = true) => {
 		input.dispose();
-		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true, foot });
 	};
 
 	it('takes G and the pad’s B as one get-out press each, only where Guardian is', () => {
@@ -913,6 +913,30 @@ describe('on foot (#222)', () => {
 		expect(input.consumeExit()).toBe(false);
 		input.pressExit();
 		expect(input.consumeExit()).toBe(true);
+	});
+
+	it('leaves G, the pad’s B and the wheel be with On foot off (Options > Experimental)', () => {
+		guardianInput(false);
+		const key = emit(canvas, 'keydown', { code: 'KeyG' });
+		expect(key.defaultPrevented).toBe(false);
+		emit(canvas, 'keyup', { code: 'KeyG' });
+		const p = pad(0);
+		p.buttons[1] = { pressed: true, value: 1 };
+		pads = [p];
+		input.pollFrame();
+		input.pollFrame();
+		expect(input.consumeExit()).toBe(false);
+	});
+
+	it('leaves the parked machine’s throttle be on foot: the wheel does nothing', () => {
+		guardianInput();
+		const before = input.sampleStep(16).throttle;
+		input.setFoot(true);
+		emit(canvas, 'wheel', { deltaY: -500, deltaMode: 0 });
+		input.setFoot(false);
+		expect(input.sampleStep(16).throttle).toBe(before);
+		emit(canvas, 'wheel', { deltaY: -500, deltaMode: 0 });
+		expect(input.sampleStep(16).throttle).not.toBe(before);
 	});
 
 	it('runs on W/A/S/D, turns on the arrows, never on the mouse, and sprints on Shift', () => {

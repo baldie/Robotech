@@ -26,7 +26,7 @@ import {
 } from './core/run';
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
-import { gearRules, missionRules, pickBiome } from './core/city/pick';
+import { gearRules, missionRules, pickBiome, pickFoot } from './core/city/pick';
 import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, type CeilingBreach } from './core/arrival/arrival';
 import { createArrivalFlow } from './core/arrival/flow';
@@ -153,17 +153,20 @@ let guardianTuning = pickGuardian(search, biome);
 const heroLite = isLowPower();
 // Guardian's movement, camera and transform are their own chunks, fetched
 // only for the city, like the city's.
-// On foot (#222) comes with them: the pilot gets out of Guardian or Battloid.
+// On foot (#222) comes with them, with Options > Experimental > On foot on:
+// the pilot gets out of Guardian or Battloid.
+const onFoot = pickFoot(search);
 const importGuardianCode = () =>
 	Promise.all([
 		import('./core/guardian/guardian'),
 		import('./core/guardian/view'),
 		import('./render/transform'),
-		import('./core/onfoot')
+		onFoot ? import('./core/onfoot') : null
 	]).then(([core, view, transform, foot]) => ({ core, view, transform, foot }));
 let guardianCode = guardianTuning ? await importGuardianCode() : null;
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
+	foot: onFoot,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
@@ -280,7 +283,7 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 				: null,
 		// On foot (#222): out of Guardian or Battloid standing still, into the city at human scale.
 		foot:
-			guardianTuning && guardianCode
+			guardianTuning && guardianCode?.foot && city.foot
 				? { tuning: guardianCode.foot.PILOT, world: city.foot.world, code: guardianCode.foot }
 				: null
 	};
@@ -467,8 +470,12 @@ const padReplay = createPadReplay();
  */
 let footStage: FootStage | null = null;
 type Steer = (pilot: Pilot | null) => FootIntent | null;
-/** A headless check's hand on the stick (tools): it steers the pilot instead of the devices. */
+/**
+ * A headless check's hand on the stick (tools): it steers the pilot instead of
+ * the devices. Dev and `vite build --mode test` only: production drops it.
+ */
 function footSteer(pilot: Pilot | null): FootIntent | null {
+	if (import.meta.env.MODE === 'production') return null;
 	return (globalThis as { __robotechFootSteer?: Steer }).__robotechFootSteer?.(pilot) ?? null;
 }
 /** The Get out / Get in button (#222): which, if either, the run allows now. */
@@ -536,6 +543,7 @@ const menu = createSettingsMenu({
 	touch: () => isPhone() || input.device === 'touch',
 	tiltUnavailable: () => input.tiltUnavailable,
 	guardian: () => !!rules.guardian,
+	foot: () => !!rules.foot,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	experiments: {
 		registry: EXPERIMENTS,
@@ -727,7 +735,8 @@ engine.runRenderLoop(() => {
 	const cityNow = arrivalCity?.city ?? city;
 	input.setFoot(!!run.foot);
 	pilotOut = !!run.foot;
-	if (run.foot && cityNow && rules.foot) footStage ??= cityNow.foot.stage(rules.foot.tuning);
+	if (run.foot && cityNow && rules.foot)
+		footStage ??= cityNow.foot?.stage(rules.foot.tuning) ?? null;
 	const pilotNow = run.foot && run.footBefore ? lerpPilot(run.footBefore, run.foot, alpha) : null;
 	const footView = footStage?.frame(pilotNow, dt) ?? null;
 	// Where the pilot is, its look and the building it is at, for a headless check.

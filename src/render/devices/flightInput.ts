@@ -79,6 +79,8 @@ export interface FlightInputOptions {
 	invertWheel?: boolean;
 	/** Guardian mode is on (#218): E and the pad's Y transform. Otherwise both stay inert. */
 	guardian?: boolean;
+	/** On foot is on (#222, Options > Experimental): G and the pad's B get out, where Guardian is. */
+	foot?: boolean;
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
@@ -120,7 +122,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let padMove = { x: 0, y: 0, sprint: false };
 	let exitPending = false;
 	const padExitHeld = new Set<number>();
-	const exitKey = (code: string) => guardian && (KEYS.exit as readonly string[]).includes(code);
+	const footOn = opts.foot ?? false;
+	const exitKey = (code: string) =>
+		footOn && guardian && (KEYS.exit as readonly string[]).includes(code);
 	let lastTouchMs = -Infinity;
 	// Tilt's centre, re-taken in the new axes when the screen turns (#325).
 	const tiltCentre = createTiltCentre();
@@ -352,7 +356,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			event.preventDefault();
 			// The pointer is over the game, so the wheel is the game's even while
 			// focus sits on a HUD button (Mute, Restart).
-			if (document.hidden) return;
+			// On foot (#222) the machine is parked: the wheel leaves its throttle be.
+			if (document.hidden || foot) return;
 			const change = wheelThrottle(event, invertWheel);
 			if (change === 0) return;
 			throttle = Math.max(0, Math.min(1, throttle + change));
@@ -436,7 +441,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				padTransformHeld.add(pad.index);
 			} else if (!transform && padTransformHeld.delete(pad.index)) pressUp(`pad${pad.index}`);
 			// The pad's B gets out and back in (#222): once a press.
-			const exit = guardian && PAD.exit.some((index) => pad.buttons[index]?.pressed ?? false);
+			const exit =
+				footOn && guardian && PAD.exit.some((index) => pad.buttons[index]?.pressed ?? false);
 			if (exit && !padExitHeld.has(pad.index)) {
 				if (!awaitRelease) exitPending = true;
 				padExitHeld.add(pad.index);

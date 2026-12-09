@@ -33,15 +33,6 @@ export function pickCitySeed(search: string, fallback: () => number): number {
 }
 
 /**
- * Deeper distance haze in the city (#335). Options > Experimental > City haze
- * is the way in; `?cityhaze=on` is its debug word (capture, tests).
- */
-export function pickCityHaze(search: string): boolean {
-	const raw = new URLSearchParams(search).get('cityhaze')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
-}
-
-/**
  * Does the URL ask to look inside a building (#217)? `?interior=<building>` or
  * `?at=inside`. Cheap on purpose: the interior code is its own chunk, fetched
  * only when this says yes (render/city/biome.ts). Debug aliases; the Options
@@ -59,6 +50,15 @@ export function wantsInterior(search: string): boolean {
  */
 export function pickOffices(search: string): boolean {
 	const raw = new URLSearchParams(search).get('office')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
+ * On foot (#222): the pilot gets out of Guardian or Battloid in the city.
+ * Options > Experimental > On foot is the way in; `?foot=on` is its debug word.
+ */
+export function pickFoot(search: string): boolean {
+	const raw = new URLSearchParams(search).get('foot')?.trim().toLowerCase();
 	return raw === 'on' || raw === '1' || raw === 'true';
 }
 

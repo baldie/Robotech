@@ -43,6 +43,12 @@ export interface PilotTuning {
 	stepUp: number;
 	/** Down a step this deep (m) it keeps its feet rather than falling. */
 	stepDown: number;
+	/**
+	 * A drop deeper than this (m) is an edge it stops at, as a person would at
+	 * a roof's edge: nobody strands themselves off the roof the machine is on.
+	 * A kerb, a stair or a terrace's step is far less.
+	 */
+	ledge: number;
 	gravity: number;
 	/** The look's pitch limits, radians: down, then up. */
 	pitchMin: number;
@@ -61,6 +67,7 @@ export const PILOT: PilotTuning = {
 	turnRate: 12,
 	stepUp: 0.45,
 	stepDown: 0.5,
+	ledge: 2,
 	gravity: G,
 	pitchMin: -1.1,
 	pitchMax: 0.9,
@@ -191,9 +198,24 @@ export function stepPilot(
 	);
 
 	// The ground, found from a step above where the feet were or are.
-	const from = Math.max(position.y, was.y);
-	const probe = { x: position.x, y: from + tuning.stepUp, z: position.z };
-	const top = probe.y - heightAbove(boxes, probe);
+	const groundAt = (x: number, z: number) => {
+		const probe = { x, y: Math.max(position.y, was.y) + tuning.stepUp, z };
+		return probe.y - heightAbove(boxes, probe);
+	};
+	let top = groundAt(position.x, position.z);
+	// An edge: on its feet, it goes no further than a drop it would not jump
+	// down. It slides along the edge on whichever axis keeps it up, or stops.
+	if (pilot.grounded && was.y - top > tuning.ledge) {
+		const along = [
+			{ x: position.x, z: was.z },
+			{ x: was.x, z: position.z }
+		].find((p) => was.y - groundAt(p.x, p.z) <= tuning.ledge) ?? { x: was.x, z: was.z };
+		position.x = along.x;
+		position.z = along.z;
+		position.y = was.y;
+		vy = 0;
+		top = groundAt(position.x, position.z);
+	}
 	let grounded = false;
 	if (vy <= 0 && (position.y <= top || (pilot.grounded && was.y - top <= tuning.stepDown))) {
 		position.y = top;
