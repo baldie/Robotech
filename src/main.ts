@@ -97,6 +97,8 @@ import {
 } from './core/city/breakThrough';
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
+import type { CarAlarmAudio } from './ui/carAlarmAudio';
+import { pickCarAlarm } from './core/audio/carAlarm';
 import type { StepAudio } from './ui/stepAudio';
 import type { Vec3 } from './core/math';
 import { buildingEvent } from './core/audio/city';
@@ -753,6 +755,10 @@ let cityAudio: CityAudio | null = null;
 let cityAudioAsked = false;
 let cityClock = 0;
 let earAt: Vec3 | null = null;
+/** Car alarms (#430): the sound picked in Options, and its voices, fetched the first time a city has alarms. */
+const carAlarmLook = pickCarAlarm(search);
+let carAlarmAudio: CarAlarmAudio | null = null;
+let carAlarmAudioAsked = false;
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
 let glassAudio: GlassAudio | null = null;
 let glassAudioAsked = false;
@@ -1499,6 +1505,24 @@ engine.runRenderLoop(() => {
 			(globalThis as { __robotechBreakables?: BreakablesKit }).__robotechBreakables = breakables;
 	}
 	cityAudio?.frame(cityClock, inCity, ended !== null);
+	// Car alarms (#430, Options > Experimental > Car alarms): heard from the camera.
+	const alarms = breakables?.alarms;
+	if (alarms && carAlarmLook && !carAlarmAudioAsked) {
+		carAlarmAudioAsked = true;
+		const look = carAlarmLook;
+		void import('./ui/carAlarmAudio')
+			.then(({ createCarAlarmAudio }) => {
+				carAlarmAudio = createCarAlarmAudio(engineSound, { look });
+			})
+			.catch((error: unknown) => console.error('Car alarms could not load', error));
+	}
+	if (carAlarmAudio)
+		carAlarmAudio.frame(
+			alarms?.list() ?? [],
+			alarms?.takeChoked() ?? [],
+			camera,
+			!!alarms && inCity && ended === null && !paused
+		);
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : dt, view.eye, pixelAngle());
 	// The supplies lying about the city (#443), made the first time a run has some.
 	const suppliesNow = (arrivalCity?.city ?? city)?.supplies ?? null;
