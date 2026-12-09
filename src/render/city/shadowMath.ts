@@ -1,0 +1,103 @@
+// The numbers behind the city's shadow maps (#334): what each cascade covers,
+// the matrix that lands a world point in it, and the cull of a box against it.
+// Engine-free, so shadowMath.test.ts checks them in node; shadowRig.ts draws
+// with them.
+
+/** One shadow map: its size in texels and the square of metres it covers. */
+export interface Cascade {
+	readonly size: number;
+	/** Half the square's side, metres. */
+	readonly half: number;
+	/** How far toward where the camera looks the square is slid, as a share of `half`. */
+	readonly ahead: number;
+	/** Depth bias, metres. */
+	readonly bias: number;
+	/** Whether the player's craft is drawn into it. */
+	readonly craft: boolean;
+}
+
+/** Metres of light-space depth every map spans: the hold is 440 m high. */
+export const DEPTH_RANGE = 1000;
+
+/** The cascades a device gets; none for WebGL 1. */
+export function cascadesFor(lowPower: boolean, webgl2: boolean): readonly Cascade[] {
+	if (!webgl2) return [];
+	if (lowPower) return [{ size: 1024, half: 230, ahead: 0.3, bias: 0.45, craft: true }];
+	return [
+		{ size: 2048, half: 70, ahead: 0, bias: 0.25, craft: true },
+		{ size: 2048, half: 380, ahead: 0.35, bias: 0.5, craft: false }
+	];
+}
+
+/** Triangles of the craft a shadow pass draws, and the most any one part may have. */
+export const CRAFT_BUDGET = 45_000;
+export const CRAFT_BUDGET_LOW_POWER = 18_000;
+export const CRAFT_PART_MAX = 9_000;
+/**
+ * The light-space matrix of one cascade, row-vector as Babylon's: a world point
+ * lands at x, y in 0-1 across the square and z in 0-1 along the light, 0
+ * nearest the sun. `center` is snapped to whole texels across the light.
+ */
+export function lightMatrix(
+	out: Float32Array,
+	key: readonly [number, number, number],
+	center: readonly [number, number, number],
+	cascade: Pick<Cascade, 'size' | 'half'>
+): Float32Array {
+	const l = Math.hypot(...key);
+	const L = [key[0] / l, key[1] / l, key[2] / l] as const;
+	// Across the light: horizontal, so a map's rows never tilt.
+	const rl = Math.hypot(L[2], L[0]);
+	const R = [L[2] / rl, 0, -L[0] / rl] as const;
+	const U = [
+		L[1] * R[2] - L[2] * R[1],
+		L[2] * R[0] - L[0] * R[2],
+		L[0] * R[1] - L[1] * R[0]
+	] as const;
+	const dot = (a: readonly number[], b: readonly number[]) =>
+		a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+	const texel = (2 * cascade.half) / cascade.size;
+	const cr = Math.round(dot(R, center) / texel) * texel;
+	const cu = Math.round(dot(U, center) / texel) * texel;
+	// The depth origin only has to hold still; a metre grid keeps its bits steady.
+	const cl = Math.round(dot(L, center));
+	const w = 1 / (2 * cascade.half);
+	out[0] = R[0] * w;
+	out[4] = R[1] * w;
+	out[8] = R[2] * w;
+	out[12] = 0.5 - cr * w;
+	out[1] = U[0] * w;
+	out[5] = U[1] * w;
+	out[9] = U[2] * w;
+	out[13] = 0.5 - cu * w;
+	out[2] = -L[0] / DEPTH_RANGE;
+	out[6] = -L[1] / DEPTH_RANGE;
+	out[10] = -L[2] / DEPTH_RANGE;
+	out[14] = 0.5 + cl / DEPTH_RANGE;
+	out[3] = out[7] = out[11] = 0;
+	out[15] = 1;
+	return out;
+}
+
+/** Does a box touch the unit square of a light matrix? Conservative: its corners' bounds. */
+export function boxInSquare(
+	m: Float32Array,
+	b: readonly [number, number, number, number, number, number]
+): boolean {
+	let x0 = Infinity,
+		x1 = -Infinity,
+		y0 = Infinity,
+		y1 = -Infinity;
+	for (let i = 0; i < 8; i++) {
+		const x = i & 1 ? b[3] : b[0];
+		const y = i & 2 ? b[4] : b[1];
+		const z = i & 4 ? b[5] : b[2];
+		const qx = x * m[0]! + y * m[4]! + z * m[8]! + m[12]!;
+		const qy = x * m[1]! + y * m[5]! + z * m[9]! + m[13]!;
+		if (qx < x0) x0 = qx;
+		if (qx > x1) x1 = qx;
+		if (qy < y0) y0 = qy;
+		if (qy > y1) y1 = qy;
+	}
+	return x1 >= 0 && x0 <= 1 && y1 >= 0 && y0 <= 1;
+}

@@ -20,9 +20,14 @@ import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
  * height over the roofs by the boulevard (#337), `bridge`
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs.
+ * `streetback` and `rooflineback` are `street` and `roofline` turned the other way.
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
-	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
+	const asked = new URLSearchParams(search).get('at')?.trim().toLowerCase();
+	// `streetback` and `rooflineback` (#334): the same poses turned about, the sun behind the camera,
+	// where the shadows fall across the street ahead instead of toward the lens.
+	const back = asked === 'streetback' || asked === 'rooflineback';
+	const at = back ? asked.slice(0, -4) : asked;
 	const boulevard = layout.streets.find((s) => s.median > 0)!;
 	// +90 degrees about +Y: the nose (+Z) points down +X.
 	const half = Math.SQRT1_2;
@@ -32,7 +37,9 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		// Forward of any signal gantry overhead or just behind, which would fill the chase camera's view.
 		let x = CITY.x0 + 260;
 		while (layout.gantries.some((g) => g.x0 > x - 70 && g.x0 < x + 31)) x += 10;
-		return { position: { x, y: 16, z: lane }, orientation };
+		return back
+			? { position: { x: x + 380, y: 16, z: lane }, orientation: { x: 0, y: -half, z: 0, w: half } }
+			: { position: { x, y: 16, z: lane }, orientation };
 	}
 	const hw = layout.highway;
 	if (at === 'highway' && hw) {
@@ -112,7 +119,12 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	}
 	if (at === 'roofline') {
 		// Capture pose (#337): a fighter's height over the roofs either side of the boulevard, close enough to read them.
-		return { position: { x: CITY.x0 + 120, y: 110, z: boulevard.at }, orientation };
+		return back
+			? {
+					position: { x: CITY.x0 + 500, y: 110, z: boulevard.at },
+					orientation: { x: 0, y: -half, z: 0, w: half }
+				}
+			: { position: { x: CITY.x0 + 120, y: 110, z: boulevard.at }, orientation };
 	}
 	if (at === 'window') {
 		// Down the boulevard, the window wall filling the end of it.

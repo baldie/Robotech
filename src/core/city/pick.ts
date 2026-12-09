@@ -54,6 +54,16 @@ export function pickOffices(search: string): boolean {
 }
 
 /**
+ * Cast shadows and contact shading in Macross City (#334). Options >
+ * Experimental > City shadows is the way in; `?cityshadows=on` is its debug
+ * word (capture, tests).
+ */
+export function pickCityShadows(search: string): boolean {
+	const raw = new URLSearchParams(search).get('cityshadows')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * The mission rules for a biome. The city has no mission yet: it stays in
  * free flight for good, and `?mission=entry` and the autopilot (#200), which
  * aim at the SDF-1's breach, are ignored there; an entry-phase run in the city

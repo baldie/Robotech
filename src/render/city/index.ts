@@ -30,7 +30,9 @@ import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
 import { createBeacons } from './beacons';
 import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
 import { Geo, rgb } from './geometry';
-import { CITY_FRAGMENT, CITY_VERTEX, GLASS_FRAGMENT, SIGN_FRAGMENT, SIMPLE_VERTEX } from './shader';
+import { cityFragment, CITY_VERTEX, GLASS_FRAGMENT, SIGN_FRAGMENT, SIMPLE_VERTEX } from './shader';
+import { rigOf } from './shadowRig';
+import { SHADOW_UNIFORMS } from './shadowShader';
 import type { CityLook } from './looks';
 
 export interface CityView {
@@ -81,17 +83,34 @@ function asphaltTexture(scene: Scene): RawTexture {
 	return texture;
 }
 
-export function cityMaterial(scene: Scene, name: string, look: CityLook): ShaderMaterial {
+/**
+ * The city's cel material. `shaded` (the street's, not an interior's) takes the
+ * shadows and contact bands when City shadows is on (#334, shadowRig.ts).
+ */
+export function cityMaterial(
+	scene: Scene,
+	name: string,
+	look: CityLook,
+	shaded = false
+): ShaderMaterial {
+	const rig = shaded ? rigOf(scene) : null;
+	const mode = rig?.mode ?? 'off';
 	const m = new ShaderMaterial(
 		name,
 		scene,
-		{ vertexSource: CITY_VERTEX, fragmentSource: CITY_FRAGMENT },
+		{ vertexSource: CITY_VERTEX, fragmentSource: cityFragment(mode) },
 		{
 			attributes: ['position', 'normal', 'color', 'uv', 'uv2', 'face'],
-			uniforms,
-			samplers: ['asphalt']
+			uniforms: mode === 'off' ? uniforms : [...uniforms, ...SHADOW_UNIFORMS],
+			samplers:
+				mode === 'off'
+					? ['asphalt']
+					: mode === 'contact'
+						? ['asphalt', 'contact']
+						: ['asphalt', 'contact', 'shadowMap0', 'shadowMap1']
 		}
 	);
+	rig?.receive(m, 'city');
 	m.setTexture('asphalt', asphaltTexture(scene));
 	m.setVector3('key', new Vector3(...look.key).normalize());
 	m.setVector3('haze', new Vector3(...look.haze));
@@ -131,8 +150,8 @@ export function createCity(
 	{ lowPower, look }: CityOptions
 ): CityView {
 	const geometry = buildCity(layout, { lowPower, palette: look.palette });
-	const material = cityMaterial(scene, 'City', look);
-	const paint = cityMaterial(scene, 'City paint', look);
+	const material = cityMaterial(scene, 'City', look, true);
+	const paint = cityMaterial(scene, 'City paint', look, true);
 	// Lane paint lies on the road: pulled forward in depth instead of lifted off it.
 	paint.zOffset = -2;
 	// Daylight for the PBR fighter, which the space lights leave dark in here.

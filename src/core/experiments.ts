@@ -88,6 +88,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		label: 'Office interiors',
 		about: 'Macross City’s buildings furnished as offices left in a hurry, from the office pack',
 		issue: 317
+	}),
+	// `?cityshadows=on` (core/city/pick pickCityShadows, render/city/shadowRig).
+	toggle({
+		param: 'cityshadows',
+		on: 'on',
+		label: 'City shadows',
+		about:
+			'Macross City�s towers, trees and your Veritech cast flat cel shadows, and everything sits on the ground',
+		issue: 334
 	})
 ];
 

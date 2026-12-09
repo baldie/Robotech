@@ -13,6 +13,7 @@
 
 import { glassExpression, glassGate, shopExpression, shopGate } from '../../core/city/facade';
 import { ASPHALT_BROAD, ASPHALT_FINE, ASPHALT_WEAR } from './asphalt';
+import { CONTACT_DECL, shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
 
 /** GLSL float literal. */
 const f = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
@@ -48,7 +49,11 @@ void main() {
 	gl_Position = viewProjection * p;
 }`;
 
-export const CITY_FRAGMENT = /* glsl */ `
+/**
+ * The cel fragment shader. `mode` (#334, the Options toggle) adds contact
+ * shading, and with 'full' the cast shadows; 'off' is the shader as it was.
+ */
+export const cityFragment = (mode: ShadeMode): string => /* glsl */ `
 #extension GL_OES_standard_derivatives : enable
 precision highp float;
 varying vec3 vPos;
@@ -69,7 +74,7 @@ uniform vec3 bands;
 uniform vec3 glassTint;
 uniform vec3 curtainTint;
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
-uniform sampler2D asphalt;
+uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}
 
 // Share of [a, b) within each period covered by a pixel of footprint fw at x:
 // the exact box filter of a periodic pulse, fading to its average once a
@@ -194,7 +199,20 @@ void main() {
 	if (!emissive) {
 		float d = dot(n, key) * 0.5 + 0.5;
 		float k = floor(d * bands.x + 0.15) / bands.x;
-		color *= mix(bands.y, bands.z, clamp(k, 0.0, 1.0));
+${
+	mode !== 'off'
+		? `		float lit = mix(bands.y, bands.z, clamp(k, 0.0, 1.0));${mode === 'full' ? shade('pattern > 12.5 && pattern < 13.5') : ''}
+		color *= lit;
+		// Contact: a dark band where the street meets a foot, and up a wall's first storey.
+		float touch = 1.0;
+		if (n.y > 0.5) {
+			if (vPos.y < 1.0) touch = groundContact(vPos);
+		} else if (abs(n.y) < 0.5) {
+			touch = 1.0 - 0.3 * (1.0 - smoothstep(0.2, 3.4, vPos.y));
+		}
+		color *= touch;`
+		: '		color *= mix(bands.y, bands.z, clamp(k, 0.0, 1.0));'
+}
 	}
 
 	// Ink: a dark line round every face, so many pixels wide wherever it is.
@@ -210,6 +228,8 @@ void main() {
 	float h = smoothstep(hazeRange.x, hazeRange.y, far) * hazeRange.z;
 	gl_FragColor = vec4(mix(color, haze, h), 1.0);
 }`;
+
+export const CITY_FRAGMENT = cityFragment('off');
 
 /** The window wall's glass: a faint tint with cel glints, over the battle beyond. */
 export const GLASS_FRAGMENT = /* glsl */ `

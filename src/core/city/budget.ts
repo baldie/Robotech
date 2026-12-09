@@ -92,6 +92,36 @@ export function reachOf(item: ItemRef, lowPower: boolean): number {
 }
 
 /**
+ * Metres from the eye a kit's props still throw a shadow (#334, City shadows);
+ * kits not here throw none. The shadow is a silhouette drawn from the coarsest
+ * stand-in, so this is shorter than the draw's reach, and always inside the
+ * span the item is wholly drawn: a prop dissolving out (#353) never leaves a
+ * full shadow behind (budget.test.ts holds every kit to it).
+ */
+const CAST_REACH: Readonly<Record<string, number>> = {
+	trees: 260,
+	car1: 90,
+	car2: 90,
+	car3: 90,
+	car4: 90,
+	suv: 90,
+	lights: 110,
+	vending: 90,
+	street: 50
+};
+
+/** A touch device shadows trees and the tall kit only, over a shorter reach. */
+const LOW_POWER_CASTERS: ReadonlySet<string> = new Set(['trees', 'lights', 'vending']);
+
+export function castReachOf(kit: string, lowPower: boolean): number {
+	if (lowPower && !LOW_POWER_CASTERS.has(kit)) return 0;
+	return (CAST_REACH[kit] ?? 0) * (lowPower ? LOW_POWER_REACH : 1);
+}
+
+/** The kits that throw shadows. */
+export const CASTING_KITS: readonly string[] = Object.keys(CAST_REACH);
+
+/**
  * Metres past its reach a fixed instance is still uploaded: the view gathers
  * them only every REGATHER metres of eye travel (props.ts), so it takes this
  * much slack. They shrink to nothing there, but their triangles still draw.

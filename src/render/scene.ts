@@ -6,6 +6,7 @@ import { ImportMeshAsync, LoadAssetContainerAsync } from '@babylonjs/core/Loadin
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { CARRIER_MODEL, GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
+import { setCraftMeshes } from './casters';
 import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
@@ -301,6 +302,7 @@ export async function createScene(
 		make: typeof createTransformView | null
 	) {
 		heroMeshes = meshes;
+		setCraftMeshes(scene, meshes);
 		dropCanopy();
 		// The canopy's refraction pass, cut down from a second full-size scene (#164; `?canopy=`).
 		dropCanopy = tuneCanopy(scene, meshes, canopyLook, mission.masked);
