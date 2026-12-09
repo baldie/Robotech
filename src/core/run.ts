@@ -417,6 +417,17 @@ export function missileReady(run: Run): boolean {
 }
 
 /**
+ * Whether the pass has had first contact (#221 review): the missiles' target
+ * has existed at least once. The Missiles button waits for it, so the first
+ * seconds of free flight stay as they were (constitution §2); once seen it
+ * stays seen, so the button never blinks. The keys and the pad are live
+ * throughout.
+ */
+export function contactMade(seen: boolean, run: Run): boolean {
+	return seen || missileTarget(run) !== null;
+}
+
+/**
  * What the missiles lock and home on (#221): the intruder leading the way
  * through the city while it flies, else the space intruder through contact
  * and the chase (not once it is going in at the breach).

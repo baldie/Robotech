@@ -14,6 +14,7 @@ import {
 	controlHandedOver,
 	createRun,
 	doorsShut,
+	contactMade,
 	missileReady,
 	missileTarget,
 	msSinceEnd,
@@ -448,6 +449,12 @@ let accumulator = createAccumulator();
 let discardDelta = true;
 const marker = createTargetMarker(document.body);
 const lockReticle = createLockReticle(document.body);
+/**
+ * First contact this pass (#221 review): the Missiles button waits for it, so
+ * free flight's first seconds are as they were. It carries on into the city
+ * and is forgotten on a restart.
+ */
+let contact = false;
 const ending = createEnding(document.body);
 // Hit-stop and the ink impact frame (#263; its Experimental switch, or
 // ?impact=on): a hard shield hit freezes everything for an instant. Off by default.
@@ -476,6 +483,7 @@ function reset() {
 	engineSound.film.stop();
 	gunView.reset();
 	missileView.reset();
+	contact = false;
 	discardDelta = true;
 }
 document.querySelector('#reset')!.addEventListener('click', () => {
@@ -775,7 +783,8 @@ engine.runRenderLoop(() => {
 	// shows, filling as the pods reload; the seeker pips as the lock builds.
 	const missiles = run.missiles;
 	const launchable = !!missiles && missileReady(run) && ended === null && !paused;
-	missileButton.show(launchable);
+	contact = contactMade(contact, run);
+	missileButton.show(launchable && contact);
 	// Empty from the press (the salvo rippling out) until it reloads.
 	if (missiles)
 		missileButton.loaded(missiles.queued > 0 ? 0 : 1 - missiles.reloadMs / MISSILE.reloadMs);

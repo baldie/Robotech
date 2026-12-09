@@ -9,6 +9,7 @@ import { gunAim } from '../guardian/view';
 import type { Lead } from '../guide/lead';
 import { defaultMissionTuning } from '../mission/sequencer';
 import {
+	contactMade,
 	createRun,
 	missileReady,
 	missileTarget,
@@ -136,5 +137,23 @@ describe('the missiles in the run (#221)', () => {
 		const run = createRun(r, 'deck');
 		expect(missileReady(run)).toBe(true);
 		expect(missileReady({ ...run, autopilot: {} as Run['autopilot'] })).toBe(false);
+	});
+
+	it('has first contact once a target has existed, and keeps it (#221 review)', () => {
+		const run = createRun(rules(), 'deck');
+		// Free flight: no intruder yet, so the Missiles button waits.
+		expect(contactMade(false, run)).toBe(false);
+		const intr = {
+			position: { x: 1, y: 2, z: 3 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			visible: true
+		};
+		const contact = {
+			...run,
+			mission: { ...run.mission, phase: 'contact' as const, intruder: intr }
+		};
+		expect(contactMade(false, contact)).toBe(true);
+		// Gone in at the breach, or shot down: still made, so the button does not blink.
+		expect(contactMade(true, run)).toBe(true);
 	});
 });
