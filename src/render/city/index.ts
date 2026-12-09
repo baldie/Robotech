@@ -13,7 +13,7 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
-import { Color3, Vector3 } from '@babylonjs/core/Maths/math';
+import { Color3, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
@@ -36,6 +36,21 @@ export interface CityView {
 	readonly meshes: readonly Mesh[];
 	/** What the city costs: triangles and meshes (one draw call each when in view). */
 	readonly stats: { readonly triangles: number; readonly meshes: number };
+	/**
+	 * Opens one street door in the facades (#222) while the pilot is at it, so
+	 * the doorway shows the lobby beyond; null closes it. The cut is its own
+	 * shader variant, swapped in only then: the city draws as ever otherwise.
+	 */
+	door?(door: DoorCut | null): void;
+}
+
+/** A street door on the facade plane: its two sides, its outward normal, its heights. */
+export interface DoorCut {
+	readonly a: readonly [number, number];
+	readonly b: readonly [number, number];
+	readonly out: readonly [number, number];
+	readonly y0: number;
+	readonly y1: number;
 }
 
 export interface CityOptions {
@@ -80,15 +95,21 @@ function asphaltTexture(scene: Scene): RawTexture {
 	return texture;
 }
 
-export function cityMaterial(scene: Scene, name: string, look: CityLook): ShaderMaterial {
+export function cityMaterial(
+	scene: Scene,
+	name: string,
+	look: CityLook,
+	{ hole = false }: { hole?: boolean } = {}
+): ShaderMaterial {
 	const m = new ShaderMaterial(
 		name,
 		scene,
 		{ vertexSource: CITY_VERTEX, fragmentSource: CITY_FRAGMENT },
 		{
 			attributes: ['position', 'normal', 'color', 'uv', 'uv2', 'face'],
-			uniforms,
-			samplers: ['asphalt']
+			uniforms: hole ? [...uniforms, 'hole', 'holeAxes'] : uniforms,
+			samplers: ['asphalt'],
+			defines: hole ? ['#define HOLE'] : []
 		}
 	);
 	m.setTexture('asphalt', asphaltTexture(scene));
@@ -143,12 +164,17 @@ export function createCity(
 	daylight.groundColor = new Color3(0.45, 0.47, 0.5);
 	daylight.specular = Color3.Black();
 	const meshes: Mesh[] = [];
+	const tiles: Mesh[] = [];
 	geometry.tiles.forEach((tile, i) => {
 		if (!tile.indices.length) return;
 		const mesh = toMesh(tile, `City tile ${i}`, scene);
 		mesh.material = material;
 		meshes.push(mesh);
+		tiles.push(mesh);
 	});
+	// The door cut (#222): made the first time the pilot comes to a door.
+	let holed: ShaderMaterial | null = null;
+	let cut = false;
 	const hold = toMesh(geometry.hold, 'City hold', scene);
 	hold.material = material;
 	// The hold encloses the camera: never culled.
@@ -174,17 +200,42 @@ export function createCity(
 		if (line) {
 			seconds += Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
 			material.setFloat('tram', trainAt(line, seconds) - rest);
+			holed?.setFloat('tram', trainAt(line, seconds) - rest);
 		}
 		const camera = scene.activeCamera;
 		if (!camera) return;
 		eye.copyFrom(camera.globalPosition);
 		material.setVector3('eye', eye);
+		holed?.setVector3('eye', eye);
 		paint.setVector3('eye', eye);
 		signMaterial?.setVector3('eye', eye);
 	});
 
 	const triangles = meshes.reduce((n, m) => n + m.getTotalIndices() / 3, 0);
-	return { meshes, stats: { triangles, meshes: meshes.length } };
+	return {
+		meshes,
+		stats: { triangles, meshes: meshes.length },
+		door(door) {
+			if (door) {
+				holed ??= cityMaterial(scene, 'City, a door open', look, { hole: true });
+				const [ax, az] = door.a,
+					[bx, bz] = door.b;
+				const w = Math.hypot(bx - ax, bz - az) || 1;
+				holed.setVector4(
+					'hole',
+					new Vector4((ax + bx) / 2, (door.y0 + door.y1) / 2, (az + bz) / 2, w / 2)
+				);
+				holed.setVector4(
+					'holeAxes',
+					new Vector4((bx - ax) / w, (bz - az) / w, (door.y1 - door.y0) / 2, 0.8)
+				);
+			}
+			const want = !!door;
+			if (want === cut) return;
+			cut = want;
+			for (const tile of tiles) tile.material = want ? holed : material;
+		}
+	};
 }
 
 function windowGlass(scene: Scene, layout: CityLayout, look: CityLook): Mesh {

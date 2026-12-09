@@ -29,6 +29,8 @@ import { STEP_MS } from './loop';
 import { sdf1Proxies, sdf1SealedProxies } from './collision/sdf1';
 import { defaultGearTuning } from './gear/gear';
 import { box, type Box } from './collision/proxy';
+import * as onFootCode from './onfoot';
+import { PILOT } from './onfoot';
 import { defaultBattloidTuning, defaultGuardianTuning, stepGuardian } from './guardian/guardian';
 import { SPAWN_POSITION, pickSpawn, shipPoint } from './sdf1';
 import { ARRIVAL } from './arrival/arrival';
@@ -820,6 +822,104 @@ describe('Guardian mode in the run (#218)', () => {
 		expect(runThrust(landed, 0.5)).toBeLessThan(thrustTarget(0.5, false));
 		const leaving = fly(landed, pilot([0]), 10, r).run;
 		expect(runThrust(leaving, 0.5)).toBe(BOOST_THRUST);
+	});
+});
+
+describe('on foot in the run (#222)', () => {
+	const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
+	const footRules = () =>
+		rules({
+			intro: null,
+			spawn: { position: { x: 0, y: 30, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+			mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+			guardian: {
+				tuning: { ...defaultGuardianTuning },
+				ground: [street],
+				step: stepGuardian,
+				aim: (craft) => ({ origin: craft.position, direction: { x: 0, y: 0, z: 1 } })
+			},
+			foot: { tuning: PILOT, world: { near: () => [street] }, code: onFootCode }
+		});
+	/** Presses E, G and the stick on the steps given. */
+	function player(script: { e?: number[]; g?: number[]; walk?: [number, number] }) {
+		let step = -1;
+		const input: RunInput = {
+			launch: () => false,
+			intent: () => {
+				step++;
+				return { pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false };
+			},
+			transform: () => script.e?.includes(step) ?? false,
+			exit: () => script.g?.includes(step) ?? false,
+			fire: () => true,
+			foot: () => {
+				const [a, b] = script.walk ?? [0, -1];
+				return { ...onFootCode.STAND_STILL, forward: step >= a && step < b ? 1 : 0 };
+			}
+		};
+		return input;
+	}
+	const go = (run: Run, input: RunInput, n: number, r: RunRules) => {
+		const events = { exited: 0, boarded: 0, footfalls: 0 };
+		for (let i = 0; i < n; i++) {
+			const s = stepRun(run, input, r);
+			run = s.run;
+			if (s.foot?.exited) events.exited++;
+			if (s.foot?.boarded) events.boarded++;
+			if (s.foot?.footfall) events.footfalls++;
+		}
+		return { run, events };
+	};
+
+	it('gets out of Guardian at rest, walks, climbs back in and flies off', () => {
+		const r = footRules();
+		// Down to Guardian on the street, then still.
+		let { run } = go(createRun(r, 'deck'), player({ e: [0] }), 60 * 8, r);
+		expect(run.mode).toMatchObject({ form: 'guardian', progress: 1, grounded: true });
+		const parked = run.craft.position;
+		// G: out, beside it, and a second of running.
+		const out = go(run, player({ g: [0], walk: [10, 70] }), 100, r);
+		expect(out.events.exited).toBe(1);
+		run = out.run;
+		expect(run.foot).not.toBeNull();
+		expect(run.foot!.position.y).toBeCloseTo(0, 3);
+		expect(out.events.footfalls).toBeGreaterThan(0);
+		// The machine has not moved, nor changed form, and the gun is quiet.
+		expect(run.craft.position.x).toBeCloseTo(parked.x, 2);
+		expect(run.craft.position.z).toBeCloseTo(parked.z, 2);
+		expect(run.mode!.form).toBe('guardian');
+		const fired = run.gun!.fired;
+		// E does nothing on foot, and the trigger held does not fire.
+		run = go(run, player({ e: [0] }), 60, r).run;
+		expect(run.mode!.form).toBe('guardian');
+		expect(run.gun!.fired).toBe(fired);
+		// Run on 5 m off: G is no use out there.
+		const far = go(run, player({ walk: [0, 60] }), 60, r).run;
+		const missed = go(far, player({ g: [0] }), 5, r);
+		expect(missed.events.boarded).toBe(0);
+		expect(missed.run.foot).not.toBeNull();
+		// Back beside it, G: in.
+		const back = go(run, player({ g: [0] }), 5, r);
+		expect(back.events.boarded).toBe(1);
+		expect(back.run.foot).toBeNull();
+		// And E takes off.
+		const off = go(back.run, player({ e: [0] }), 60 * 3, r).run;
+		expect(off.mode!.form).toBe('fighter');
+		expect(off.craft.position.y).toBeGreaterThan(parked.y + 5);
+	});
+
+	it('never gets out in flight', () => {
+		const r = footRules();
+		const { run, events } = go(createRun(r, 'deck'), player({ g: [5, 30] }), 60, r);
+		expect(events.exited).toBe(0);
+		expect(run.foot).toBeNull();
+	});
+
+	it('has no way out without the on-foot rules', () => {
+		const r = { ...footRules(), foot: null };
+		let { run } = go(createRun(r, 'deck'), player({ e: [0] }), 60 * 8, r);
+		run = go(run, player({ g: [0] }), 10, r).run;
+		expect(run.foot).toBeNull();
 	});
 });
 

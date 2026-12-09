@@ -5,6 +5,7 @@ import { keyPitch, wheelThrottle } from '../../core/input/desktop';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
 import { isPhone } from './phone';
 import { defaultTouchTuning, touchCommands, type TouchScheme } from '../../core/input/touch';
+import { footLook, footStick, FOOT_INPUT, type FootIntent } from '../../core/input/foot';
 
 type Commands = Omit<InputIntent, 'throttle'> & { throttleRate: number };
 const clampAxis = (value: number) => Math.max(-1, Math.min(1, value));
@@ -107,8 +108,23 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let pointer: 'mouse' | 'touch' = isPhone() ? 'touch' : 'mouse';
 	const fingers = new Map<
 		number,
-		{ x0: number; y0: number; x: number; y: number; role: 'steer' | 'lever' | 'extra' }
+		{
+			x0: number;
+			y0: number;
+			x: number;
+			y: number;
+			role: 'steer' | 'lever' | 'extra' | 'move' | 'look';
+		}
 	>();
+	// On foot (#222): the mouse's travel and the look thumb's, gathered between steps.
+	let foot = false;
+	let lookX = 0;
+	let lookY = 0;
+	let padLook = { x: 0, y: 0 };
+	let padMove = { x: 0, y: 0, sprint: false };
+	let exitPending = false;
+	const padExitHeld = new Set<number>();
+	const exitKey = (code: string) => guardian && (KEYS.exit as readonly string[]).includes(code);
 	let lastTouchMs = -Infinity;
 	// Tilt's centre, re-taken in the new axes when the screen turns (#325).
 	const tiltCentre = createTiltCentre();
@@ -170,6 +186,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		transformPending = false;
 		battloidPending = false;
 		missilePending = false;
+		exitPending = false;
+		lookX = 0;
+		lookY = 0;
 		mouseFire = false;
 		buttonFire = false;
 		padFire = false;
@@ -187,6 +206,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		'pointerdown',
 		(event) => {
 			canvas.focus({ preventScroll: true });
+			// On foot (#222) a click takes the mouse for the look, as a shooter does.
+			if (event.pointerType === 'mouse' && foot) {
+				void Promise.resolve(canvas.requestPointerLock?.()).catch(() => undefined);
+				return;
+			}
 			// The mouse's left button holds the gun's trigger (#220), where Guardian is.
 			if (event.pointerType === 'mouse' && event.button === 0 && guardian) mouseFire = true;
 			// Its right button launches the missiles (#221).
@@ -197,9 +221,19 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			useTouch();
 			center();
 			const { clientX: x, clientY: y } = event;
-			// A role is fixed on landing: the first free of steer, then lever.
+			// A role is fixed on landing: the first free of steer, then lever. On
+			// foot (#222), by where it lands: the left half moves, the right looks.
 			const taken = new Set([...fingers.values()].map((f) => f.role));
-			const role = !taken.has('steer') ? 'steer' : !taken.has('lever') ? 'lever' : 'extra';
+			const box = canvas.getBoundingClientRect();
+			const role = foot
+				? x < box.left + box.width / 2 && !taken.has('move')
+					? 'move'
+					: 'look'
+				: !taken.has('steer')
+					? 'steer'
+					: !taken.has('lever')
+						? 'lever'
+						: 'extra';
 			fingers.set(event.pointerId, { x0: x, y0: y, x, y, role });
 		},
 		options
@@ -210,6 +244,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			const finger = fingers.get(event.pointerId);
 			if (!finger) return;
 			lastTouchMs = performance.now();
+			if (finger.role === 'look') {
+				lookX += event.clientX - finger.x;
+				lookY += event.clientY - finger.y;
+			}
 			finger.x = event.clientX;
 			finger.y = event.clientY;
 		},
@@ -307,6 +345,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		(event) => {
 			if (!flightFocused()) return;
 			if (fingers.size > 0 || performance.now() - lastTouchMs < TOUCH_MOUSE_QUIET_MS) return;
+			if (foot) {
+				// The look: the mouse's travel, locked or not.
+				lookX += event.movementX ?? 0;
+				lookY += event.movementY ?? 0;
+				useMouse();
+				return;
+			}
 			const box = canvas.getBoundingClientRect();
 			if (box.width === 0 || box.height === 0) return;
 			// The mouse only turns (#123): W/S pitch, so the reticle rides the horizon.
@@ -346,13 +391,15 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 					FLIGHT_KEYS.has(event.code) ||
 					transformKey(event.code) ||
 					fireKey(event.code) ||
-					missileKey(event.code)
+					missileKey(event.code) ||
+					exitKey(event.code)
 				)
 			)
 				return;
 			event.preventDefault();
 			if (!event.repeat) {
 				keys.add(event.code);
+				if (exitKey(event.code)) exitPending = true;
 				if (transformKey(event.code)) pressDown('key');
 				if (missileKey(event.code)) missilePending = true;
 				useMouse();
@@ -406,6 +453,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				if (!awaitRelease) pressDown(`pad${pad.index}`);
 				padTransformHeld.add(pad.index);
 			} else if (!transform && padTransformHeld.delete(pad.index)) pressUp(`pad${pad.index}`);
+			// The pad's B gets out and back in (#222): once a press.
+			const exit = guardian && PAD.exit.some((index) => pad.buttons[index]?.pressed ?? false);
+			if (exit && !padExitHeld.has(pad.index)) {
+				if (!awaitRelease) exitPending = true;
+				padExitHeld.add(pad.index);
+			} else if (!exit) padExitHeld.delete(pad.index);
 			// The pad's X launches the missiles (#221): once a press.
 			const missile = PAD.missile.some((index) => pad.buttons[index]?.pressed ?? false);
 			if (missile && !padMissileHeld.has(pad.index)) {
@@ -445,6 +498,24 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			}
 		}
 		padCommands = activePad === null ? undefined : connected.get(activePad);
+		for (const index of padExitHeld) if (!connected.has(index)) padExitHeld.delete(index);
+		// On foot (#222): the left stick runs, the right one looks, A sprints.
+		const pad = foot ? pads.find((p) => p?.connected && p.mapping === 'standard') : null;
+		if (pad) {
+			const axis = (i: number) => stick(pad.axes[i] ?? 0);
+			padMove = {
+				x: axis(PAD_AXES.yaw),
+				y: -axis(PAD_AXES.pitch),
+				sprint: PAD.boost.some((index) => pad.buttons[index]?.pressed ?? false)
+			};
+			padLook = { x: axis(PAD_AXES.lookX), y: axis(PAD_AXES.lookY) };
+			if (padMove.x || padMove.y || padLook.x || padLook.y) {
+				activePad = pad.index;
+			}
+		} else {
+			padMove = { x: 0, y: 0, sprint: false };
+			padLook = { x: 0, y: 0 };
+		}
 		padFire =
 			armed &&
 			pads.some(
@@ -467,11 +538,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		const commands = touchCommands(
 			{
 				scheme,
-				fingers: [...fingers.values()].map((f) => ({
-					dx: f.x - f.x0,
-					dy: f.y - f.y0,
-					role: f.role
-				})),
+				fingers: [...fingers.values()].flatMap((f) =>
+					f.role === 'move' || f.role === 'look'
+						? []
+						: [{ dx: f.x - f.x0, dy: f.y - f.y0, role: f.role }]
+				),
 				radius,
 				tilt,
 				throttle
@@ -487,9 +558,42 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		if (tiltCentre.hasReading || waitingSince === null) return true;
 		return performance.now() - waitingSince < NO_READING_MS;
 	}
+	/** The on-foot stick and look for one step (#222), the look's travel consumed. */
+	function sampleFoot(dtMs: number): FootIntent {
+		if (!foot) {
+			lookX = lookY = 0;
+			return { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };
+		}
+		const box = canvas.getBoundingClientRect();
+		const radius = Math.max(1, Math.min(box.width, box.height) * FOOT_INPUT.thumbFraction);
+		const mover = [...fingers.values()].find((f) => f.role === 'move');
+		const touch = mover ? footStick(mover.x - mover.x0, mover.y - mover.y0, radius) : null;
+		const keysF = held('pitchForward') - held('pitchBack');
+		const keysR = held('rollRight') - held('rollLeft');
+		const forward = clampAxis(keysF + (touch?.forward ?? 0) + padMove.y);
+		const right = clampAxis(keysR + (touch?.right ?? 0) + padMove.x);
+		const look = footLook(
+			{
+				mouse: { x: pointer === 'touch' ? 0 : lookX, y: pointer === 'touch' ? 0 : lookY },
+				thumb: { x: pointer === 'touch' ? lookX : 0, y: pointer === 'touch' ? lookY : 0 },
+				stick: padLook,
+				// The arrows: ← → turn the look; ↑ ↓ run, as W and S.
+				keys: { x: held('yawRight') - held('yawLeft'), y: 0 }
+			},
+			dtMs
+		);
+		lookX = lookY = 0;
+		return {
+			forward,
+			right,
+			turn: look.turn,
+			tilt: look.tilt,
+			sprint: down('boost') || padMove.sprint || !!touch?.sprint
+		};
+	}
 	function sampleStep(dtMs: number): InputIntent {
 		tapHold.step(dtMs);
-		const steer = pointer === 'touch' ? touchNow() : null;
+		const steer = pointer === 'touch' && !foot ? touchNow() : null;
 		const commands = padCommands ?? {
 			pitch: clampAxis(
 				(steer?.pitch ?? 0) + keyPitch(down('pitchForward'), down('pitchBack'), invertPitch)
@@ -561,6 +665,34 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		pressBattloid() {
 			if (battloid) battloidPending = true;
 		},
+		/** The on-foot step's stick and look (#222). */
+		sampleFoot,
+		/** A get-out or get-in press since the last call (#222): G, the pad's B, the button. */
+		consumeExit(): boolean {
+			const pressed = exitPending;
+			exitPending = false;
+			return pressed;
+		},
+		/** The on-screen Get out / Get in button (#222). */
+		pressExit() {
+			exitPending = true;
+		},
+		/**
+		 * On foot or not (#222): main.ts says so as the pilot gets out and back
+		 * in. Out, the fingers and the mouse look and move; in, they fly. The
+		 * mouse is let go of.
+		 */
+		setFoot(on: boolean) {
+			if (on === foot) return;
+			foot = on;
+			fingers.clear();
+			lookX = lookY = 0;
+			mouseFire = false;
+			if (!on && document.pointerLockElement === canvas) document.exitPointerLock?.();
+		},
+		get onFoot() {
+			return foot;
+		},
 		/** A tap of the Battloid button, once. */
 		consumeBattloid(): boolean {
 			const pressed = battloidPending;
@@ -581,6 +713,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		 */
 		setGuardian(on: boolean) {
 			guardian = on;
+			exitPending = false;
 			battloid = on && battloidOn;
 			transformPending = false;
 			battloidPending = false;

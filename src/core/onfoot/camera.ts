@@ -1,0 +1,142 @@
+/**
+ * The camera on foot (#222): over the right shoulder, as a third-person
+ * shooter's, the street at eye level. It turns with the look at once (the
+ * mouse is the camera), and its height eases over steps so a stair does not
+ * jolt it. A wall between the shoulder and the eye pulls it in; a door's
+ * leaf, closed to the camera only, keeps it on the pilot's side of a doorway
+ * so the pilot is never behind a facade.
+ *
+ * Engine-free. The numbers are taste guesses (pacing, ship-and-log).
+ */
+import type { ChaseView } from '../camera/chase';
+import type { Box } from '../collision/proxy';
+import { approach, rotateVector, type Quat, type Vec3 } from '../math';
+import { lookFrom, rightOf, type Pilot, type PilotTuning } from './pilot';
+
+export const SHOULDER = {
+	/** Metres behind the head along the look. */
+	back: 2.6,
+	/** Metres to the right: the pilot stands left of centre. */
+	right: 0.55,
+	/** Metres over the head. */
+	up: 0.2,
+	/** How far ahead the eye aims (m). */
+	aim: 12,
+	/** Seconds for the eye's height to follow a step. */
+	stepLag: 0.12,
+	/** The eye keeps this far (m) off a wall. */
+	clear: 0.2
+} as const;
+
+/** Where the boom's line from the shoulder to the eye first meets a box, 0..1; 1 when clear. */
+export function boomClear(from: Vec3, to: Vec3, boxes: readonly Box[], pad: number): number {
+	let t = 1;
+	const d = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+	for (const b of boxes) {
+		const q = b.orientation;
+		const inv: Quat = { x: -q.x, y: -q.y, z: -q.z, w: q.w };
+		const o = rotateVector(inv, {
+			x: from.x - b.center.x,
+			y: from.y - b.center.y,
+			z: from.z - b.center.z
+		});
+		const v = rotateVector(inv, d);
+		// Slab test against the box grown by the pad.
+		let t0 = 0,
+			t1 = t;
+		let hit = true;
+		for (const a of ['x', 'y', 'z'] as const) {
+			const h = b.half[a] + pad;
+			if (Math.abs(v[a]) < 1e-12) {
+				if (Math.abs(o[a]) > h) {
+					hit = false;
+					break;
+				}
+				continue;
+			}
+			let near = (-h - o[a]) / v[a];
+			let far = (h - o[a]) / v[a];
+			if (near > far) [near, far] = [far, near];
+			t0 = Math.max(t0, near);
+			t1 = Math.min(t1, far);
+			if (t0 > t1) {
+				hit = false;
+				break;
+			}
+		}
+		// A box the shoulder is already inside (grown by the pad) does not count.
+		if (hit && t0 > 0) t = Math.min(t, t0);
+	}
+	return t;
+}
+
+export interface FootView extends ChaseView {
+	/** The feet's height as the eye follows it, eased over steps. */
+	readonly floor: number;
+}
+
+/**
+ * The camera this frame. `pilot` is drawn where it is between steps;
+ * `boxes` are the walls round it (world near, with the doors' leaves).
+ */
+export function footCamera(
+	pilot: Pilot,
+	previous: FootView | null,
+	dtMs: number,
+	tuning: PilotTuning,
+	boxes: readonly Box[]
+): FootView {
+	const { head, dir } = lookFrom(pilot, tuning);
+	// The feet step at once; the eye's height follows over a moment, never
+	// more than a step behind.
+	const feet = pilot.position.y;
+	const eased = previous ? approach(previous.floor, feet, dtMs, SHOULDER.stepLag) : feet;
+	const floor = Math.max(feet - tuning.stepUp, Math.min(feet + tuning.stepUp, eased));
+	const y = head.y - feet + floor;
+	const r = rightOf(pilot.yaw);
+	const shoulder = {
+		x: head.x + r.x * SHOULDER.right,
+		y: y + SHOULDER.up,
+		z: head.z + r.z * SHOULDER.right
+	};
+	const want = {
+		x: shoulder.x - dir.x * SHOULDER.back,
+		y: shoulder.y - dir.y * SHOULDER.back,
+		z: shoulder.z - dir.z * SHOULDER.back
+	};
+	// The boom runs from the head, so a wall at the right shoulder pulls it in too.
+	const from = { x: head.x, y, z: head.z };
+	const t = boomClear(from, want, boxes, SHOULDER.clear);
+	const eye = {
+		x: from.x + (want.x - from.x) * t,
+		y: from.y + (want.y - from.y) * t,
+		z: from.z + (want.z - from.z) * t
+	};
+	const target = {
+		x: shoulder.x + dir.x * SHOULDER.aim,
+		y: shoulder.y + dir.y * SHOULDER.aim,
+		z: shoulder.z + dir.z * SHOULDER.aim
+	};
+	return { eye, target, up: { x: 0, y: 1, z: 0 }, boomOrientation: { x: 0, y: 0, z: 0, w: 1 }, floor };
+}
+
+/**
+ * Each street door's leaf, as the camera meets it (not the pilot): a doorway
+ * is closed to the eye, so it stays on the pilot's side of a facade.
+ */
+export function doorLeaves(
+	doors: readonly { a: readonly [number, number]; b: readonly [number, number]; out: readonly [number, number]; y0: number; y1: number }[]
+): Box[] {
+	return doors.map((d) => {
+		const cx = (d.a[0] + d.b[0]) / 2,
+			cz = (d.a[1] + d.b[1]) / 2;
+		const w = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
+		// The leaf's own x runs along the door; z is through it, along `out`.
+		const psi = Math.atan2(d.out[0], d.out[1]);
+		return {
+			center: { x: cx, y: (d.y0 + d.y1) / 2, z: cz },
+			half: { x: w / 2 + 0.3, y: (d.y1 - d.y0) / 2 + 0.3, z: 0.05 },
+			orientation: { x: 0, y: Math.sin(psi / 2), z: 0, w: Math.cos(psi / 2) }
+		};
+	});
+}

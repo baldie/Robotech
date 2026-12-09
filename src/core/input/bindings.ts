@@ -35,6 +35,11 @@ export const KEYS = {
 	 * with Q and E; the mouse's right button does the same.
 	 */
 	missile: ['KeyX'],
+	/**
+	 * Get out of Guardian or Battloid standing still, and back in from beside
+	 * it (#222): G, free everywhere else. Like E, taken only where Guardian is.
+	 */
+	exit: ['KeyG'],
 	/** Opens the settings menu and closes it again (#128). */
 	menu: ['Escape'],
 	/** Fly again, once the run has ended. */
@@ -83,6 +88,8 @@ export const PAD = {
 	fire: [7],
 	/** X launches the missiles (#221), in the fighter. */
 	missile: [2],
+	/** B gets out and back in (#222); in play it does nothing else (it is the menu's back). */
+	exit: [1],
 	/** Start opens the menu in flight. */
 	menu: [9],
 	confirm: [0],
@@ -97,7 +104,7 @@ export const PAD = {
 export type PadAction = keyof typeof PAD;
 
 /** The stick: left stick x turns, y pitches. */
-export const PAD_AXES = { yaw: 0, pitch: 1 } as const;
+export const PAD_AXES = { yaw: 0, pitch: 1, lookX: 2, lookY: 3 } as const;
 
 const PAD_NAMES: Record<number, string> = {
 	0: 'A',
