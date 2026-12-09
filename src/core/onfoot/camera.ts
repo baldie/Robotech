@@ -15,11 +15,11 @@ import { lookFrom, rightOf, type Pilot, type PilotTuning } from './pilot';
 
 export const SHOULDER = {
 	/** Metres behind the head along the look. */
-	back: 2.6,
+	back: 3.2,
 	/** Metres to the right: the pilot stands left of centre. */
-	right: 0.55,
+	right: 0.7,
 	/** Metres over the head. */
-	up: 0.2,
+	up: 0.3,
 	/** How far ahead the eye aims (m). */
 	aim: 12,
 	/** Seconds for the eye's height to follow a step. */
