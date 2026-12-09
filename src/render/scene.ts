@@ -62,6 +62,8 @@ const FOV = 0.83;
 export interface GameScene {
 	readonly scene: Scene;
 	readonly mission: MissionView;
+	/** A world point on the last rendered frame, in normalised device coordinates (y up) (#270). */
+	project(point: Vec3): { x: number; y: number; behind: boolean };
 	/** Speed motes (#154): main.ts hands them the game's dt and its resets. */
 	readonly motes: Pick<Motes, 'frame'>;
 	/**
@@ -357,10 +359,19 @@ export async function createScene(
 
 	// What showSpace(false) hid, and whether each was on, to put back as it was.
 	let hidden: Map<AbstractMesh, boolean> | null = null;
+	const projectWorld = new Vector3();
+	const projected = new Vector3();
 	return {
 		scene,
 		mission,
 		motes,
+		project(point) {
+			projectWorld.set(point.x, point.y, point.z);
+			Vector3.TransformCoordinatesToRef(projectWorld, scene.getViewMatrix(), projected);
+			const behind = projected.z <= 0;
+			Vector3.TransformCoordinatesToRef(projectWorld, scene.getTransformMatrix(), projected);
+			return { x: projected.x, y: projected.y, behind };
+		},
 		async loadCraft(variant, make) {
 			const root = variantRoot(craftModel, variant);
 			// A container stays out of the scene until the swap: nothing pops in at the origin.
