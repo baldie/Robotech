@@ -57,6 +57,8 @@ export interface EngineAudio extends Sfx {
 	doors(): void;
 	/** A restart: the door sound fades out rather than play on into the new run. */
 	stopDoors(): void;
+	/** The intruder's star glint (#268): a short high "shing", a fast-attack sine sweep. A placeholder. */
+	glint(): void;
 	/** The player's salvo leaves (#221): the whoosh slowed and stacked, centred, at once. */
 	missileLaunch(): void;
 	/** Every frame: the missiles' seeker (#221), building a lock, locked, or quiet. */
@@ -237,6 +239,7 @@ const silent: EngineAudio = {
 	bank() {},
 	doors() {},
 	stopDoors() {},
+	glint() {},
 	missileLaunch() {},
 	lockTone() {}
 };
@@ -275,6 +278,9 @@ const AMBIENCE: Layer = {
 };
 /** The banking whoosh (#228): played whole, each time a bank calls for one. */
 const WHOOSH: Sound = { name: 'whoosh', ogg: whooshOgg, aac: whooshAac };
+
+/** The glint's "shing" (#268): a 1.2 s sine sweep up, a 6 ms attack, falling away. */
+const GLINT_SOUND = { fromHz: 2400, toHz: 5200, sweep: 0.25, seconds: 1.2, gain: 0.07 };
 
 /**
  * The player's engine sound (#92): the jet loop, pitched and levelled by
@@ -742,6 +748,28 @@ export function createEngineAudio(
 				whooshes++;
 			}
 			whooshGain = LAUNCH_GAIN * whooshLevel;
+		},
+		glint() {
+			// Synthesised, no file. Late is worse than none, so only a running context plays it.
+			if (!ctx || !graph || ctx.state !== 'running') return;
+			const t = ctx.currentTime;
+			const end = t + GLINT_SOUND.seconds;
+			const osc = ctx.createOscillator();
+			osc.type = 'sine';
+			osc.frequency.setValueAtTime(GLINT_SOUND.fromHz, t);
+			osc.frequency.exponentialRampToValueAtTime(GLINT_SOUND.toHz, t + GLINT_SOUND.sweep);
+			const gain = ctx.createGain();
+			gain.gain.setValueAtTime(0, t);
+			gain.gain.linearRampToValueAtTime(GLINT_SOUND.gain, t + 0.006);
+			gain.gain.exponentialRampToValueAtTime(0.0005, end);
+			osc.connect(gain);
+			gain.connect(graph.master);
+			osc.onended = () => {
+				osc.disconnect();
+				gain.disconnect();
+			};
+			osc.start(t);
+			osc.stop(end + 0.02);
 		},
 		lockTone(state, dtMs) {
 			const step = stepPips(pips, state, dtMs);

@@ -1,5 +1,5 @@
 import { modelRoot } from './gameAssets';
-import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
+import { Quaternion, Vector2, Vector3 } from '@babylonjs/core/Maths/math';
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -8,7 +8,18 @@ import type { Quat, Vec3 } from '../core/math';
 import { SDF1_BREACH } from '../core/mission/breach';
 import type { MissionState } from '../core/mission/sequencer';
 import type { Projected } from '../ui/hud/targetMarker';
-import { tagWorld } from './groups';
+import { WORLD_GROUP, tagWorld } from './groups';
+import { Constants } from '@babylonjs/core/Engines/constants';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import {
+	GLINT_PEAK_PX,
+	GLINT_START,
+	glintLook,
+	stepGlint,
+	type GlintState
+} from '../core/mission/glint';
 import { createBreach } from './breach';
 import { DEFAULT_BREACH, type BreachLook } from '../core/breach/look';
 import { CRAFTS, INTRUDER_CRAFT } from '../core/craft';
@@ -41,7 +52,47 @@ export interface MissionView {
 	drawOverBreach(meshes: readonly AbstractMesh[]): void;
 	/** Runs or stops the breach's smoke and sparks (#215: off inside the city). */
 	breachEffects(on: boolean): void;
+	/** Hears of the star glint (#268) the frame it fires, for its sound; nothing unless `glint` is on. */
+	onGlint(listener: () => void): void;
 }
+
+/** Where the glint sits on the intruder's pivot, metres: over the head, toward the camera side. */
+const GLINT_HEAD = new Vector3(0, 2.2, 0);
+
+const GLINT_VERTEX = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+attribute vec2 uv;
+uniform mat4 world;
+uniform mat4 viewProjection;
+uniform vec2 halfNdc;
+varying vec2 vUv;
+void main() {
+	vUv = uv;
+	vec4 clip = viewProjection * world * vec4(0.0, 0.0, 0.0, 1.0);
+	// Sized in screen pixels, not metres: the same at any range.
+	clip.xy += uv * halfNdc * clip.w;
+	gl_Position = clip;
+}`;
+
+// Two crossed thin gaussians, cut to cel bands: a hard four-point star.
+const GLINT_FRAGMENT = /* glsl */ `
+precision highp float;
+varying vec2 vUv;
+uniform float angle;
+void main() {
+	float c = cos(angle);
+	float s = sin(angle);
+	vec2 p = vec2(c * vUv.x - s * vUv.y, s * vUv.x + c * vUv.y);
+	float taper = exp(-3.2 * length(p));
+	float arms = exp(-pow(p.y / 0.07, 2.0)) * exp(-pow(p.x / 0.9, 2.0))
+		+ exp(-pow(p.x / 0.07, 2.0)) * exp(-pow(p.y / 0.9, 2.0));
+	float v = max(arms * (0.35 + taper), exp(-pow(length(p) / 0.14, 2.0)));
+	if (v < 0.22) discard;
+	// Cel bands: a white core, a pale warm body, and a thin cool rim.
+	vec3 col = v > 0.8 ? vec3(1.0) : (v > 0.45 ? vec3(1.0, 0.96, 0.82) : vec3(0.7, 0.9, 1.0));
+	gl_FragColor = vec4(col * 1.6, 1.0);
+}`;
 
 export interface MissionViewOptions {
 	/** Gives the intruder its thrusters (#78); omitted, it flies without them. */
@@ -60,6 +111,8 @@ export interface MissionViewOptions {
 	 * never settles.
 	 */
 	readonly intruder?: boolean;
+	/** The intruder's star glint at first contact (#268, Options > Experimental > Enemy glint). */
+	readonly glint?: boolean;
 }
 
 export function createMissionView(
@@ -71,7 +124,8 @@ export function createMissionView(
 		lowPower = false,
 		reducedMotion = false,
 		doors = false,
-		intruder = true
+		intruder = true,
+		glint = false
 	}: MissionViewOptions = {}
 ): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
@@ -132,6 +186,9 @@ export function createMissionView(
 
 	const world = new Vector3();
 	const out = new Vector3();
+	const glintView = glint ? createGlint(scene, pivot) : null;
+	let glintState: GlintState = GLINT_START;
+	const glintListeners: (() => void)[] = [];
 	function project(p: Vec3): Projected {
 		world.set(p.x, p.y, p.z);
 		Vector3.TransformCoordinatesToRef(world, scene.getViewMatrix(), out);
@@ -151,7 +208,27 @@ export function createMissionView(
 		pivot.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
 	}
 
+	/** The glint's frame: fires it at first contact once the intruder is seen, then plays it out. */
+	function stepGlintView(current: MissionState) {
+		if (!glintView) return;
+		const dtMs = scene.getEngine().getDeltaTime();
+		const visible = pivot.isEnabled(false) && onScreen(pivot.position, GLINT_HEAD);
+		const step = stepGlint(glintState, { phase: current.phase, visible, dtMs });
+		glintState = step.state;
+		if (step.fire) for (const listener of glintListeners) listener();
+		glintView.show(glintState.age === null ? null : glintLook(glintState.age));
+	}
+
+	function onScreen(at: Vector3, head: Vector3): boolean {
+		world.set(at.x + head.x, at.y + head.y, at.z + head.z);
+		Vector3.TransformCoordinatesToRef(world, scene.getViewMatrix(), out);
+		if (out.z <= 0) return false;
+		Vector3.TransformCoordinatesToRef(world, scene.getTransformMatrix(), out);
+		return Math.abs(out.x) < 1 && Math.abs(out.y) < 1;
+	}
+
 	return {
+		onGlint: (listener) => void glintListeners.push(listener),
 		loaded,
 		masked: breachView.masked,
 		breachReady: breachView.ready,
@@ -171,7 +248,10 @@ export function createMissionView(
 			startLoad();
 			const now = current.intruder;
 			pivot.setEnabled(!!now?.visible);
-			if (!now?.visible) return;
+			if (!now?.visible) {
+				stepGlintView(current);
+				return;
+			}
 			// Full thrust while it flies its route; a low burn while it waits.
 			// The tactical intruder (#192) can move while holding its place on the route.
 			const moving =
@@ -189,11 +269,61 @@ export function createMissionView(
 				alpha,
 				moving
 			);
+			stepGlintView(current);
 		},
 		markerTarget(state) {
 			if (state.phase === 'entry') return project(center);
 			if (state.phase !== 'contact' && state.phase !== 'chase') return null;
 			return project(pivot.position);
+		}
+	};
+}
+
+/**
+ * The star glint's sprite (#268): one camera-facing quad, unlit and additive,
+ * on the intruder's pivot at a head offset, drawn in a tiny shader with no
+ * texture. Hidden except for its 300 ms.
+ */
+function createGlint(scene: Scene, pivot: TransformNode) {
+	const mesh = new Mesh('Intruder glint', scene);
+	const data = new VertexData();
+	data.positions = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+	data.uvs = [-1, -1, 1, -1, 1, 1, -1, 1];
+	data.indices = [0, 1, 2, 0, 2, 3];
+	data.applyToMesh(mesh, false);
+	mesh.parent = pivot;
+	mesh.position.copyFrom(GLINT_HEAD);
+	mesh.renderingGroupId = WORLD_GROUP;
+	mesh.isPickable = false;
+	// The quad is a point to Babylon: never cull it on its bounds.
+	mesh.alwaysSelectAsActiveMesh = true;
+	mesh.setEnabled(false);
+	const material = new ShaderMaterial(
+		'Intruder glint',
+		scene,
+		{ vertexSource: GLINT_VERTEX, fragmentSource: GLINT_FRAGMENT },
+		{
+			attributes: ['position', 'uv'],
+			uniforms: ['world', 'viewProjection', 'halfNdc', 'angle']
+		}
+	);
+	material.backFaceCulling = false;
+	material.alphaMode = Constants.ALPHA_ADD;
+	material.needDepthPrePass = false;
+	material.disableDepthWrite = true;
+	// Over the head it sits on, never cut by it.
+	material.depthFunction = Constants.ALWAYS;
+	mesh.material = material;
+	const half = new Vector2();
+	return {
+		show(look: { readonly scale: number; readonly angle: number } | null) {
+			mesh.setEnabled(look !== null);
+			if (!look) return;
+			const engine = scene.getEngine();
+			const px = (GLINT_PEAK_PX * look.scale) / 2;
+			half.set((2 * px) / engine.getRenderWidth(), (2 * px) / engine.getRenderHeight());
+			material.setVector2('halfNdc', half);
+			material.setFloat('angle', look.angle);
 		}
 	};
 }

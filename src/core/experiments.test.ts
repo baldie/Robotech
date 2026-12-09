@@ -99,6 +99,7 @@ describe('the experiment registry (#255)', () => {
 			'cityshadows',
 			'evacuation',
 			'foot',
+			'glint',
 			'office',
 			'plated',
 			'protoculture'

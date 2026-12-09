@@ -22,6 +22,9 @@ class FakeParam {
 	linearRampToValueAtTime(value: number, when: number) {
 		this.events.push(['ramp', value, when]);
 	}
+	exponentialRampToValueAtTime(value: number, when: number) {
+		this.events.push(['exp', value, when]);
+	}
 }
 class FakeNode {
 	connected: unknown[] = [];
@@ -407,6 +410,31 @@ describe('createEngineAudio', () => {
 		expect(ctx().sources).toHaveLength(0);
 		expect(warn).toHaveBeenCalledTimes(1);
 		expect(probe().codec()).toBeNull();
+	});
+});
+
+describe('the intruder glint shing (#268)', () => {
+	it('is silent before the launch press', () => {
+		const { audio, ctx } = setup();
+		audio.glint();
+		expect(ctx()).toBeUndefined();
+	});
+	it('is a sine sweep up through the master, about 1.2 s, so the mute silences it', async () => {
+		const { audio, ctx, nodes } = setup();
+		audio.resume();
+		await settle();
+		audio.glint();
+		const [osc] = ctx().oscillators.slice(-1);
+		expect(osc!.type).toBe('sine');
+		const sweep = osc!.frequency.events;
+		expect(sweep[1]![0]).toBe('exp');
+		expect(sweep[1]![1]).toBeGreaterThan(sweep[0]![1]);
+		expect(osc!.stoppedAt! - osc!.started!).toBeGreaterThan(1.1);
+		const shing = ctx().gains.slice(-1)[0]!;
+		expect(shing.connected).toContain(nodes().master);
+		// A 6 ms attack from silence.
+		expect(shing.gain.events[1]![0]).toBe('ramp');
+		expect(shing.gain.events[1]![2]).toBeLessThan(0.01);
 	});
 });
 

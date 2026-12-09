@@ -63,6 +63,7 @@ describe('the Experimental section as it ships (#302)', () => {
 		expect(rows.map((r) => r.label)).toEqual([
 			'AI behaviour editor',
 			'Inside a building',
+			'Enemy glint',
 			'Office interiors',
 			'Plated hold walls',
 			'On foot',
