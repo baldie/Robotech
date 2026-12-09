@@ -130,7 +130,10 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		name,
 		master: `${name}.wav`,
 		gainDb: -CITY_HEADROOM_DB
-	}))
+	})),
+	// David's radar blip (#415), his own file: 1 s, peaking at -19.8 dBFS.
+	// Encoded with the city's headroom, like #225's.
+	{ name: 'radar_blip', master: 'radar_blip.wav', gainDb: -CITY_HEADROOM_DB }
 ];
 
 /**
