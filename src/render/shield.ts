@@ -74,6 +74,12 @@ void main() {
 	gl_Position = viewProjection * p;
 }`;
 
+/** Flat bands, as a cel shader steps its light: the shield's, and the SDF-1's barrier's (#265). */
+export const BANDS_GLSL = /* glsl */ `
+float bands(float x, float n) {
+	return floor(clamp(x, 0.0, 0.999) * n + 0.5) / n;
+}`;
+
 const fragment = /* glsl */ `
 precision highp float;
 uniform vec3 eye;
@@ -85,10 +91,7 @@ uniform vec3 hot;
 uniform vec2 spotAt; // from, peak: see spotWindow
 varying vec3 vNormal;
 varying vec3 vPosition;
-// Flat bands, as a cel shader steps its light.
-float bands(float x, float n) {
-	return floor(clamp(x, 0.0, 0.999) * n + 0.5) / n;
-}
+${BANDS_GLSL}
 void main() {
 	vec3 n = normalize(vNormal);
 	vec3 v = normalize(eye - vPosition);

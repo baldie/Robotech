@@ -267,6 +267,23 @@ The repo's SDF-1 model is in attack configuration — its node names are `head`,
 `torso`, `left`, `right` and `Cannon` — so the arm geometry is present in the
 source asset.
 
+### Pinpoint Barrier
+
+The SDF-1's **Pinpoint Barrier System** forms a few small, movable disc
+barriers on the hull, each placed by hand by the bridge operators (three of
+them, on trackballs), so the ship can catch incoming fire where it lands. Dr.
+Emil Lang built it from the fold system's leftover energy. Later the barriers
+are gathered at the Daedalus's bow for the Daedalus Attack (above). [solid]
+
+- The game shows **at most one disc at a time**, about 300 m across, sliding
+  over the battle-facing hull to catch a short burst of Zentraedi fire
+  (`src/core/barrier/`, #265, Options > Experimental > Pinpoint barrier).
+- **Colour: not documented** by any source found. The game's amber-gold shell
+  with a cream strike is a taste guess. **[unverified]**
+
+Sources: <https://robotech.fandom.com/wiki/SDF-1> (Pinpoint Barrier section),
+<https://robotech.com/roboverse/term/omni-directional-barrier-system>.
+
 ### Zentraedi warships
 
 What the battle backdrop (#60, #126; `src/render/battle/`) depicts.

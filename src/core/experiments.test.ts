@@ -95,6 +95,7 @@ describe('the experiment registry (#255)', () => {
 		expect([...params].sort()).toEqual([
 			'aiedit',
 			'at',
+			'barrier',
 			'carcolours',
 			'cityshadows',
 			'evacuation',
