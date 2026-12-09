@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { rotateVector } from '../math';
 import { defaultGrazeTuning } from '../collision/graze';
 import { heightAbove } from '../gear/gear';
-import { BARRIER, cityCollider, cityProxies, citySpawn, createCityGraze } from './biome';
+import { defaultGuardianTuning } from '../guardian/guardian';
+import { BARRIER, carBoxes, cityCollider, cityProxies, citySpawn, createCityGraze } from './biome';
+import { parkedCars } from './dressing';
 import { pickBiome, pickCitySeed } from './pick';
 import { CITY, cityLayout, pilasters, WINDOW_DEPTH } from './layout';
 
@@ -92,8 +94,33 @@ describe('the city collision', () => {
 				hw.spans.length * 2 +
 				gantries +
 				pilasters().length * 2 +
+				parkedCars(city).length +
 				6
 		);
+	});
+
+	it('boxes every abandoned car, on the street and up on the highway, as tall as it is drawn (#322)', () => {
+		const cars = parkedCars(city);
+		const boxes = carBoxes(city);
+		expect(boxes).toHaveLength(cars.length);
+		expect(cars.some((c) => c.y === city.highway!.y)).toBe(true);
+		cars.forEach((c, i) => {
+			const b = boxes[i]!;
+			expect(b.center.x).toBe(c.x);
+			expect(b.center.z).toBe(c.z);
+			expect(b.center.y - b.half.y).toBeCloseTo(c.y, 6);
+			// Taller than a Guardian's step: it walks into one, not over it.
+			expect(2 * b.half.y).toBeGreaterThan(defaultGuardianTuning.stepUp);
+		});
+		// The fighter flying the street at 16 m clears every one.
+		const graze = createCityGraze(city, defaultGrazeTuning);
+		const street = cars.find((c) => c.y === 0)!;
+		const pass = graze(state(street.x - 30, 16, street.z), state(street.x + 30, 16, street.z), 16);
+		const near = proxies.some(
+			(b) =>
+				b.center.y + b.half.y > 8 && Math.hypot(b.center.x - street.x, b.center.z - street.z) < 40
+		);
+		if (!near) expect(pass.contact).toBeNull();
 	});
 
 	it("stops a craft at the highway's pylons and deck, and lets it fly under the deck", () => {
@@ -135,6 +162,26 @@ describe('the city collision', () => {
 			);
 		});
 		expect(hit).toBe(true);
+	});
+
+	it('has a capture pose low over the highway, short of a car left on it and clear of every box (#322)', () => {
+		const hw = city.highway!;
+		const p = citySpawn(city, '?at=deck').position;
+		expect(p.y).toBeCloseTo(hw.y + 9, 6);
+		expect(heightAbove(proxies, p)).toBeCloseTo(9, 6);
+		const clear = proxies.every((b) => {
+			const local = rotateVector(
+				{ x: -b.orientation.x, y: -b.orientation.y, z: -b.orientation.z, w: b.orientation.w },
+				{ x: p.x - b.center.x, y: p.y - b.center.y, z: p.z - b.center.z }
+			);
+			const d = Math.hypot(
+				Math.max(0, Math.abs(local.x) - b.half.x),
+				Math.max(0, Math.abs(local.y) - b.half.y),
+				Math.max(0, Math.abs(local.z) - b.half.z)
+			);
+			return d >= defaultGrazeTuning.radius;
+		});
+		expect(clear).toBe(true);
 	});
 
 	it("stops a craft at a gantry's beam, and a Guardian's sphere passes under it", () => {

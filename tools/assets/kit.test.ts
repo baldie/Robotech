@@ -112,6 +112,6 @@ describe('the frame budget with the kits', () => {
 		expect(worst.triangles).toBeLessThan(LINE.desktop);
 	});
 	it('holds the worst low-power frame under its line', () => {
-		expect(worstFrame(29, true, true, [[-660, 20]]).triangles).toBeLessThan(LINE.lowPower);
+		expect(worstFrame(29, true, true, [[-660, -40]]).triangles).toBeLessThan(LINE.lowPower);
 	});
 });

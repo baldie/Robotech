@@ -158,6 +158,8 @@ still get cards.
 
 - *Guess, not yet seen by David* ([#219](https://github.com/baldie/Robotech/issues/219), Battloid mode). Taller, slower, heavier than Guardian: 15 m/s walk (Guardian 26), 7 m/s back, 95°/s turn (Guardian 80: agile on its feet), 0.6 s to reach speed, about 1.6 footfalls a second on a 6.5 m stride, each a harder jolt than Guardian's (shake 0.55, sound 0.5). Boost skates it at 40 m/s. It steps up 1.6 m kerbs. In `defaultBattloidTuning`, `src/core/guardian/mode.ts`.
 
+- *Guess, not yet seen by David* ([#322](https://github.com/baldie/Robotech/issues/322)). Cars left on the raised road decks. On the elevated highway there is about one every 100 m (the streets have one about every 78 m), in either lane, some skewed up to about 20°, never two side by side, so a Guardian can always get past. Each road bridge of the levels gets one car, pulled over against a rail. They are collision boxes, like the street cars: a Guardian walks into any of them, and a Battloid steps up onto a car lower than its 1.6 m step. `deckCars` in `src/core/city/dressing.ts`.
+
 ## uncategorised
 
 Decided cards with no `taste:<category>` label. Not taste precedent in the
