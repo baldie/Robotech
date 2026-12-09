@@ -16,7 +16,7 @@
 // for, or -1 for one added here.
 import { seeded } from '../breach/random';
 import { CARS, itemSize, type ItemRef } from './kits';
-import { SIDEWALK, type CityLayout, type Prop, type PropKind } from './layout';
+import { SIDEWALK, type CityLayout, type Prop, type PropKind, type Rect } from './layout';
 import { groundAt, levelsOf, OVERPASS } from './levels';
 import { inLane, trafficLanes } from './traffic';
 
@@ -296,7 +296,46 @@ export function parkedCars(layout: CityLayout): Placement[] {
 		out.push({ item, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: 1, prop: i });
 	});
 	out.push(...deckCars(layout));
-	return out;
+	// Never across the way up (#322): drawn above, so the stream is not shifted.
+	const aprons = entryAprons(layout);
+	return out.filter((c) => !aprons.some((a) => carOverlaps(c, a)));
+}
+
+/** How far a ramp's or a flight's foot, and its top, is kept clear of parked cars. */
+export const ENTRY_APRON = 8;
+
+/**
+ * The ground in front of every ramp foot and stair entry, top and bottom (the
+ * levels' terraces and the decks' stairs): the ramp's own rectangle, run
+ * ENTRY_APRON metres past each end along its climb.
+ */
+export function entryAprons(layout: CityLayout): Rect[] {
+	return levelsOf(layout).ramps.map((r) =>
+		r.high === 'x0' || r.high === 'x1'
+			? { x0: r.x0 - ENTRY_APRON, x1: r.x1 + ENTRY_APRON, z0: r.z0, z1: r.z1 }
+			: { x0: r.x0, x1: r.x1, z0: r.z0 - ENTRY_APRON, z1: r.z1 + ENTRY_APRON }
+	);
+}
+
+/** Whether a car's turned footprint overlaps a rectangle (separating axes). */
+export function carOverlaps(c: Placement, a: Rect): boolean {
+	const [w, , d] = itemSize(c.item);
+	const cos = Math.cos(c.yaw),
+		sin = Math.sin(c.yaw);
+	// Babylon's yaw: local x -> (cos, -sin), local z -> (sin, cos).
+	const hx = (w / 2) * Math.abs(cos) + (d / 2) * Math.abs(sin);
+	const hz = (w / 2) * Math.abs(sin) + (d / 2) * Math.abs(cos);
+	if (c.x + hx <= a.x0 || c.x - hx >= a.x1 || c.z + hz <= a.z0 || c.z - hz >= a.z1) return false;
+	// Inside the world-axis bounds: now the car's own axes against the rectangle.
+	const cx = (a.x0 + a.x1) / 2 - c.x,
+		cz = (a.z0 + a.z1) / 2 - c.z;
+	const ex = (a.x1 - a.x0) / 2,
+		ez = (a.z1 - a.z0) / 2;
+	const u = cx * cos - cz * sin,
+		v = cx * sin + cz * cos;
+	const ru = ex * Math.abs(cos) + ez * Math.abs(sin),
+		rv = ex * Math.abs(sin) + ez * Math.abs(cos);
+	return Math.abs(u) < w / 2 + ru && Math.abs(v) < d / 2 + rv;
 }
 
 /** Street cars, by layout.ts cars(): a wedge most often, then a sedan, then a van. */
