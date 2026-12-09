@@ -58,7 +58,7 @@ export const GATHER_SLACK = 20;
 
 /**
  * Triangles of the instances drawn from `eye`: those within reach, plus
- * `slack` metres (GATHER_SLACK for fixed placements; movers take none).
+ * `slack` metres (GATHER_SLACK, as the view gathers them).
  */
 export function trianglesFrom(
 	placements: readonly Pick<Placement, 'item' | 'x' | 'y' | 'z'>[],

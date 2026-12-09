@@ -464,3 +464,8 @@ agents must treat it as settled rather than reinventing it.
   (`Reference/city-exteriors/robotech_com_macross_city_streets.jpg`,
   `city_street.jpg`); the hold's floor is a deck, so every change of level is
   built structure and nothing goes below the street.
+- **Macross City is evacuated: nothing moves in it (#331, David).** The
+  civilians left in a rush before the fight reached the hold. No moving
+  traffic, no pedestrians: every car stands where its driver left it, some
+  stopped in their lanes, the traffic lights held on red. Do not add moving
+  traffic or civilian life back; #318 did once, and David cut it.
