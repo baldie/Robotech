@@ -50,8 +50,27 @@ The feel has two halves that alternate:
 5. Meters **carry over between waves**, "for now", so you have to get good at
    all three waves (David). The quiet stretch between waves is your only
    chance to scavenge before the next breach.
-6. **Death:** a quick "you died" screen, then you are following the intruder
-   into the city again, at base bars (David).
+6. **Death:** a quick "you died" screen (below), then you are following the
+   intruder into the city again, at base bars (David).
+
+## The death screen
+
+David's brief (on the call): something like GTA's slow-motion fall under a
+stylised "mission failed" screen, but **not bloody**, since this is a fun,
+arcade-style game, and a moment where the player is **exasperated because
+they were so close**.
+
+- **The stamp reads "MIA"** (David).
+- **No new bars or stats on it** (David). Whatever HUD was already on screen
+  when you went down may stay, so damage the player could already see stays
+  visible, but the death screen reveals nothing new. Scout's proposal to show
+  the target's remaining health as a sliver of a bar is dropped with this.
+- **Proposed, not settled:** the killing blow in about a second of slow
+  motion (your fighter taking the hit, or on foot a Zentraedi's shadow falling
+  over you), then a freeze-frame whose colour drains to an inked, sepia-ish
+  comic panel, the MIA stamp slamming down in UN Spacy stencil lettering, then
+  one press to retry. It is a `taste:ui` look, so it wants a card or a look in
+  play before it is built.
 
 ## The three meters
 
