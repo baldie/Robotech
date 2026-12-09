@@ -216,9 +216,12 @@ export function freePort(port, log = console) {
 	// taskkill returns, and binding too early fails the same way a live server
 	// would.
 	if (holders.length > 0) {
+		// Every look is a process launch, a second or more on a busy machine
+		// (#472): look again after the deadline only if the last look saw it held.
 		const deadline = Date.now() + 5000;
-		while (listenersOn(port).length > 0 && Date.now() < deadline) sleep(150);
-		if (listenersOn(port).length > 0) {
+		let held = true;
+		while ((held = listenersOn(port).length > 0) && Date.now() < deadline) sleep(150);
+		if (held && listenersOn(port).length > 0) {
 			log.error(`dev-server: port ${port} is still held after 5s. Not starting.`);
 			return false;
 		}
