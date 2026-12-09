@@ -55,8 +55,11 @@ export function createFootStage(
 	function nearestDoor(x: number, y: number, z: number): { id: number; door: StreetDoor } | null {
 		let best: { id: number; door: StreetDoor; d: number } | null = null;
 		for (const id of world.at(x, z, DOOR_REACH)) {
-			for (const door of world.interior(id).doors) {
-				if (!door.street || Math.abs(door.y0 - y) > 3) continue;
+			const inside = world.interior(id);
+			// The street doors, and the door out of the stair's headhouse onto the roof (#409).
+			const doors = inside.roof ? [...inside.doors, inside.roof.door] : inside.doors;
+			for (const door of doors) {
+				if ((!door.street && door !== inside.roof?.door) || Math.abs(door.y0 - y) > 3) continue;
 				const d = distanceToDoor(door, x, z);
 				if (d <= DOOR_REACH && (!best || d < best.d)) best = { id, door, d };
 			}
@@ -120,7 +123,12 @@ export function createFootStage(
 			city.door?.(door && door.id === building ? door.door : null);
 			// The camera, against the walls and the doors' leaves.
 			const leaves: Box[] = [];
-			for (const id of world.at(x, z, 4)) leaves.push(...doorLeaves(world.interior(id).doors));
+			for (const id of world.at(x, z, 4)) {
+				const inside = world.interior(id);
+				leaves.push(
+					...doorLeaves(inside.roof ? [...inside.doors, inside.roof.door] : inside.doors)
+				);
+			}
 			const boxes = [...world.near(x, z, 4, y - 2, y + 5), ...leaves];
 			camera = footCamera(pilot, camera, dtMs, tuning, boxes);
 			if (protoculture && cam) {
