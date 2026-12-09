@@ -34,7 +34,7 @@ const REGATHER = GATHER_SLACK;
 export function createCityProps(
 	scene: Scene,
 	layout: CityLayout,
-	{ lowPower, look }: { lowPower: boolean; look: CityLook }
+	{ lowPower, look, carPaint = false }: { lowPower: boolean; look: CityLook; carPaint?: boolean }
 ): CityProps {
 	const root = new Mesh('City props', scene);
 	root.renderingGroupId = WORLD_GROUP;
@@ -58,7 +58,8 @@ export function createCityProps(
 				parent: root,
 				shaded: true,
 				reach: (item) => reachOf(item, lowPower),
-				standIns: (item) => standInsOf(item, lowPower)
+				standIns: (item) => standInsOf(item, lowPower),
+				carPaint
 			});
 			const eye = new Vector3();
 			const gathered = new Vector3(Infinity, 0, 0);

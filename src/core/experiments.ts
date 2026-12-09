@@ -89,6 +89,14 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about: 'Macross City’s buildings furnished as offices left in a hurry, from the office pack',
 		issue: 317
 	}),
+	// `?plated=on` (core/city/pick pickPlatedHold, render/city/build holdShell).
+	toggle({
+		param: 'plated',
+		on: 'on',
+		label: 'Plated hold walls',
+		about: 'The walls round Macross City in tall framed, bolted panels instead of flat plating',
+		issue: 359
+	}),
 	// `?foot=on` (core/city/pick pickFoot): G, the pad's B or the Get out button.
 	toggle({
 		param: 'foot',
@@ -97,6 +105,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Get out of Guardian or Battloid in Macross City, walk in through a door and climb the stairs',
 		issue: 222
+	}),
+	// `?carcolours=on` (core/city/pick pickCarPaint, core/city/carPaint, render/city/kitView).
+	toggle({
+		param: 'carcolours',
+		on: 'on',
+		label: 'Car colours',
+		about:
+			'Parked cars in a mix of white, silver, black, red, blue and more, not each pack’s one paint',
+		issue: 358
 	}),
 	// `?cityshadows=on` (core/city/pick pickCityShadows, render/city/shadowRig).
 	toggle({

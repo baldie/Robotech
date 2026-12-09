@@ -64,6 +64,25 @@ export function pickCityShadows(search: string): boolean {
 }
 
 /**
+ * Plated hold walls (#359): the walls round Macross City in framed, bolted
+ * panels. Options > Experimental > Plated hold walls is the way in;
+ * `?plated=on` is its debug word (capture, tests).
+ */
+export function pickPlatedHold(search: string): boolean {
+	const raw = new URLSearchParams(search).get('plated')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
+ * Car colours (#358): a body tint per parked car. Options > Experimental > Car
+ * colours is the way in; `?carcolours=on` is its debug word (capture, tests).
+ */
+export function pickCarPaint(search: string): boolean {
+	const raw = new URLSearchParams(search).get('carcolours')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * On foot (#222): the pilot gets out of Guardian or Battloid in the city.
  * Options > Experimental > On foot is the way in; `?foot=on` is its debug word.
  */

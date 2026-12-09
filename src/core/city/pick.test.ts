@@ -3,7 +3,7 @@ import { defaultMissionTuning } from '../mission/sequencer';
 import { box } from '../collision/proxy';
 import { sdf1Proxies, sdf1SealedProxies } from '../collision/sdf1';
 import { heightAbove } from '../gear/gear';
-import { gearRules, missionRules, pickCityShadows, wantsInterior } from './pick';
+import { gearRules, missionRules, pickCityShadows, pickPlatedHold, wantsInterior } from './pick';
 import { defaultGravity } from '../flight/gravity';
 
 describe('missionRules', () => {
@@ -76,5 +76,13 @@ describe('pickCityShadows (#334)', () => {
 		expect(pickCityShadows('?cityshadows=off')).toBe(false);
 		expect(pickCityShadows('?cityshadows=on')).toBe(true);
 		expect(pickCityShadows('?biome=city&cityshadows=1')).toBe(true);
+	});
+});
+
+describe('pickPlatedHold (#359)', () => {
+	it('is off unless the link says on', () => {
+		expect(pickPlatedHold('')).toBe(false);
+		expect(pickPlatedHold('?plated=off')).toBe(false);
+		expect(pickPlatedHold('?plated=on')).toBe(true);
 	});
 });

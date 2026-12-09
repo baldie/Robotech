@@ -23,7 +23,9 @@ export const P = {
 	grille: 16,
 	light: 17,
 	glass: 18,
-	foliage: 19
+	foliage: 19,
+	/** The hold's walls in plated panels (#359): drawn from world metres, no texture. */
+	holdPlate: 20
 } as const;
 export type Pattern = (typeof P)[keyof typeof P];
 

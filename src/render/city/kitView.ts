@@ -24,6 +24,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import '@babylonjs/loaders/glTF/2.0/index.js';
+import { bodyWeights, carTint, isCarItem } from '../../core/city/carPaint';
 import type { Placement } from '../../core/city/dressing';
 import { kitUrl, type ItemRef, type KitId } from '../../core/city/kits';
 import { GATHER_SLACK, type StandIn } from '../../core/city/budget';
@@ -121,6 +122,8 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			data.indices = g.indices;
 			data.applyToMesh(mesh, false);
 			mesh.setVerticesData('bary', g.bary, false, 3);
+			if (isCarItem(`${id}/${node.name}`))
+				mesh.setVerticesData('body', bodyWeights(`${id}/${node.name}`, g.uvs, g.colors), false, 1);
 			mesh.setEnabled(false);
 			mesh.isPickable = false;
 			const albedo = (prim.material as { albedoTexture?: BaseTexture | null } | null)
@@ -157,6 +160,7 @@ export function propMaterial(
 	look: CityLook,
 	reach: number,
 	near = 0,
+	carPaint = false,
 	shaded = false
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
@@ -166,7 +170,10 @@ export function propMaterial(
 		scene,
 		{ vertexSource: propVertex(mode), fragmentSource: propFragment(mode) },
 		{
-			attributes: ['position', 'normal', 'uv', 'color', 'bary'],
+			attributes: carPaint
+				? ['position', 'normal', 'uv', 'color', 'bary', 'body', 'tint']
+				: ['position', 'normal', 'uv', 'color', 'bary'],
+			defines: carPaint ? ['#define CAR_TINT'] : [],
 			uniforms: [
 				'world',
 				'viewProjection',
@@ -237,6 +244,8 @@ interface Group {
 	readonly meshes: Mesh[];
 	fixed: Placement[];
 	buffer: Float32Array;
+	/** Car colours (#358): one tint (rgb) per instance, in the matrices' order; null off. */
+	tints: Float32Array | null;
 	count: number;
 }
 
@@ -253,6 +262,8 @@ export interface InstanceSetOptions {
 	 * (core/city/budget.ts standInsOf); none by default.
 	 */
 	readonly standIns?: (item: ItemRef) => readonly StandIn[];
+	/** Car colours (#358, Options > Experimental): a body tint per car. Off: today's paint. */
+	readonly carPaint?: boolean;
 }
 
 /**
@@ -289,6 +300,8 @@ export class InstanceSet {
 			if (!source) continue;
 			const fixed = byItem.get(item) ?? [];
 			const buffer = new Float32Array(Math.max(1, fixed.length) * 16);
+			const paint = !!options.carPaint && isCarItem(drawn);
+			const tints = paint ? new Float32Array(Math.max(1, fixed.length) * 3) : null;
 			const meshes = source.parts.map(({ mesh, map }, k) => {
 				const m = mesh.clone(`${options.name} ${drawn} ${k}`, options.parent ?? null);
 				const material = propMaterial(
@@ -298,6 +311,7 @@ export class InstanceSet {
 					options.look,
 					reach,
 					near,
+					paint,
 					options.shaded
 				);
 				this.materials.push(material);
@@ -307,11 +321,12 @@ export class InstanceSet {
 				m.alwaysSelectAsActiveMesh = true;
 				m.doNotSyncBoundingInfo = true;
 				m.thinInstanceSetBuffer('matrix', buffer, 16, false);
+				if (tints) m.thinInstanceSetBuffer('tint', tints, 3, false);
 				m.thinInstanceCount = 0;
 				m.setEnabled(false);
 				return m;
 			});
-			this.groups.push({ item, reach, near, meshes, fixed, buffer, count: 0 });
+			this.groups.push({ item, reach, near, meshes, fixed, buffer, tints, count: 0 });
 		}
 		const rig = options.shaded ? rigOf(scene) : null;
 		if (!rig) return;
@@ -362,6 +377,10 @@ export class InstanceSet {
 			if (g.fixed.length * 16 > g.buffer.length) {
 				g.buffer = new Float32Array(g.fixed.length * 2 * 16);
 				for (const m of g.meshes) m.thinInstanceSetBuffer('matrix', g.buffer, 16, false);
+				if (g.tints) {
+					g.tints = new Float32Array(g.fixed.length * 2 * 3);
+					for (const m of g.meshes) m.thinInstanceSetBuffer('tint', g.tints, 3, false);
+				}
 			}
 		}
 	}
@@ -379,12 +398,14 @@ export class InstanceSet {
 					dz = p.z - eye.z;
 				const d2 = dx * dx + dy * dy + dz * dz;
 				if (d2 > r2 || d2 < n2) continue;
+				if (g.tints) g.tints.set(carTint(p), n * 3);
 				instanceMatrix(g.buffer, n++, p.x, p.y, p.z, p.yaw, p.scale);
 			}
 			g.count = n;
 			for (const m of g.meshes) {
 				m.thinInstanceCount = n;
 				m.thinInstanceBufferUpdated('matrix');
+				if (g.tints) m.thinInstanceBufferUpdated('tint');
 				m.setEnabled(n > 0);
 			}
 		}
