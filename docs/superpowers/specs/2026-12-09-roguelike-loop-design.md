@@ -140,11 +140,14 @@ that drains while you fire and refills (Scout's reading of "regens over time").
   gives a window for a big hit, so the tape is never worthless against it.
   Ordinary Zentraedi nearby are still held, so the song can clear the boss's
   escorts.
-- **Open: does the stereo survive its building being wrecked?** Proposal,
-  pending David: no. Wreck the building and the song cuts out and the lure
-  breaks, so where you spring the trap matters. Today buildings stand (#10
-  chose damaged states, with collapses only as rare set pieces), so this
-  bites only if the stereo's building can be wrecked.
+- **The stereo does not survive its building being wrecked** (David). The
+  song cuts out and the lure breaks, so where you spring the trap matters, and
+  your own destruction can ruin it. Today buildings stand (#10 chose damaged
+  states, with collapses only as rare set pieces), so this bites only where
+  the stereo's building can be wrecked.
+- **Open: does a song carry over between waves?** Proposal, pending David:
+  a tape lasts one song, whatever the waves do. If a wave ends mid-song, it
+  keeps playing and can catch the next wave's first arrivals.
 
 ## Damage and repair
 
@@ -263,8 +266,8 @@ Ranked, most important first, each with a recommendation.
 4. **The song's limits.** How long the trance lasts, and whether a hit wakes
    only the one you hit or everyone in earshot. Recommendation: it lasts as
    long as the song; a hit wakes the one you hit. (The boss is settled: it
-   staggers.) Whether the stereo survives its building being wrecked is open
-   above, under the cassette.
+   staggers, and a wrecked building silences the stereo.) Whether a song
+   carries over between waves is open above, under the cassette.
 
 Smaller things to settle when the work is near:
 
