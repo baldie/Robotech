@@ -94,9 +94,10 @@ import {
 } from './core/city/breakThrough';
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
+import type { StepAudio } from './ui/stepAudio';
 import type { Vec3 } from './core/math';
 import { buildingEvent } from './core/audio/city';
-import { buildingParts, surfaceAt } from './core/city/surface';
+import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
@@ -649,6 +650,20 @@ type CityHit = (
  * when those are on, and always sounds on the buildings it lands on (#225);
  * null when the run is not in the city.
  */
+/** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
+let stepAudio: StepAudio | null = null;
+let stepAudioAsked = false;
+/** A broken pane's glitter this near (m) a foot crunches under it. */
+const GLASS_UNDERFOOT_M = 0.6;
+/** A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing. */
+function pilotStep(at: Vec3, landed?: number) {
+	const kit = arrivalCity?.city ?? city;
+	if (!stepAudio || !kit) return;
+	const surface = glassNow()?.underfoot(at, GLASS_UNDERFOOT_M)
+		? 'glass'
+		: groundSurface(kit.layout, at);
+	stepAudio.step(surface, landed);
+}
 function cityHit(): CityHit | null {
 	if (rules === spaceRules) return null;
 	const kit = arrivalCity?.city ?? city;
@@ -979,6 +994,9 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
+		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed))
+			pilotStep(run.foot.position, step.foot.landed);
 		const streetHit = cityHit();
 		if (streetHit) breakGlass(streetHit, step);
 		// Running over a car, tree, light or sign breaks it and slows, never stops (#413).
@@ -1318,6 +1336,15 @@ engine.runRenderLoop(() => {
 			})
 			.catch((error: unknown) => console.error('City sounds could not load', error));
 	}
+	if (run.foot && !stepAudioAsked) {
+		stepAudioAsked = true;
+		void import('./ui/stepAudio')
+			.then(({ createStepAudio }) => {
+				stepAudio = createStepAudio(engineSound);
+			})
+			.catch((error: unknown) => console.error('Footsteps could not load', error));
+	}
+	if (run.foot) stepAudio?.warm();
 	cityClock += frozen || paused ? 0 : dt;
 	// City breakables (#224): the props that are breaking move on.
 	const breakables = breakablesNow();

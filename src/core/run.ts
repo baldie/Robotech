@@ -323,6 +323,8 @@ export interface RunStep {
 		readonly exited: boolean;
 		readonly boarded: boolean;
 		readonly footfall: boolean;
+		/** It landed from a jump or a fall this fast (m/s down) (#416); absent for none. */
+		readonly landed?: number;
 	};
 }
 
@@ -822,7 +824,15 @@ function foot(
 	return {
 		pilot: step.pilot,
 		before: run.foot,
-		event: step.footfall ? { exited: false, boarded: false, footfall: true } : null
+		event:
+			step.footfall || step.landed
+				? {
+						exited: false,
+						boarded: false,
+						footfall: step.footfall,
+						...(step.landed ? { landed: step.landed } : {})
+					}
+				: null
 	};
 }
 

@@ -481,6 +481,20 @@ export class Glitter {
 		return i;
 	}
 
+	/**
+	 * Whether any flake lies within `reach` m of `at` on plan, and no more
+	 * than half a metre under or over it (#416: a foot on broken glass).
+	 */
+	near(at: Vec3, reach: number): boolean {
+		const r2 = reach * reach;
+		for (let i = 0, n = this.count; i < n; i++) {
+			const dx = this.x[i]! - at.x;
+			const dz = this.z[i]! - at.z;
+			if (dx * dx + dz * dz <= r2 && Math.abs(this.y[i]! - at.y) <= 0.5) return true;
+		}
+		return false;
+	}
+
 	/** The slots written since the last call. */
 	take(): number[] {
 		const d = this.dirty;

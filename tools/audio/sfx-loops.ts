@@ -5,6 +5,7 @@
  * sfx-loops.test.ts, which checks the committed loops.json and encoded files
  * against this arithmetic without ffmpeg.
  */
+import { STEP_CLIP_NAMES } from '../../src/core/audio/steps';
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
 import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
 import { FILM_CLIP_NAMES, type FilmClip } from '../../src/core/audio/film';
@@ -130,7 +131,10 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		name,
 		master: `${name}.wav`,
 		gainDb: -CITY_HEADROOM_DB
-	}))
+	})),
+	// David's footsteps on foot (#416): concrete and grass runs of steps, and
+	// one on broken glass. Peaks -5.9 dBFS at most: encoded as supplied.
+	...STEP_CLIP_NAMES.map((name) => ({ name, master: `${name}.wav` }))
 ];
 
 /**

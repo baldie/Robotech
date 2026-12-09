@@ -272,6 +272,8 @@ export interface GlassKit {
 	frame(dtMs: number, eye: Vec3): Heard[];
 	/** A new run: every pane whole, no glass in the air or on the ground. */
 	reset(): void;
+	/** Whether broken glass lies on the ground within `reach` m of `at` (#416: a footstep's crunch). */
+	underfoot(at: Vec3, reach: number): boolean;
 	/** What it draws now: panes broken, shards falling, flakes down, triangles, draw calls. */
 	stats(): {
 		panes: number;
@@ -617,6 +619,9 @@ export function createGlassKit(
 			drawFirst(panes.mesh, 0, 4, 6);
 			drawFirst(shards.mesh, 0, 3, 3);
 			drawFirst(flakes.mesh, 0, 3, 3);
+		},
+		underfoot(at, reach) {
+			return debris.glitter.near(at, reach);
 		},
 		stats() {
 			const shardCount = shards.mesh.isVisible ? debris.shards.count : 0;

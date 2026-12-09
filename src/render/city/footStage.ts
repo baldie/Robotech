@@ -104,7 +104,15 @@ export function createFootStage(
 			}
 			pilotView ??= createPilotView(scene, look);
 			const { x, y, z } = pilot.position;
-			pilotView.show({ x, y, z, facing: pilot.facing, stride: pilot.stride, gait: pilot.gait });
+			pilotView.show({
+				x,
+				y,
+				z,
+				facing: pilot.facing,
+				stride: pilot.stride,
+				gait: pilot.gait,
+				crouch: pilot.crouch ?? 0
+			});
 			// The building the pilot is in, else the one whose door is near.
 			const door = nearestDoor(x, y, z);
 			const on = world.at(x, z);

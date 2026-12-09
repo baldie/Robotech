@@ -4,6 +4,7 @@ import {
 	Debris,
 	GLASS,
 	Glass,
+	Glitter,
 	Panes,
 	reachOf,
 	VARIANTS,
@@ -224,5 +225,19 @@ describe('the toggle', () => {
 		expect(pickGlass('?glass=off')).toBe(false);
 		expect(pickGlass('?glass=0')).toBe(false);
 		expect(pickGlass('?glass=false')).toBe(false);
+	});
+});
+
+describe('the glitter underfoot (#416)', () => {
+	it('is found within reach on plan, at the foot’s height, and not otherwise', () => {
+		const g = new Glitter(8);
+		expect(g.near({ x: 0, y: 0, z: 0 }, 1)).toBe(false);
+		g.add(10, 0.28, 5, 0.1, 0.5);
+		expect(g.near({ x: 10.4, y: 0.25, z: 5.3 }, 0.6)).toBe(true);
+		expect(g.near({ x: 11, y: 0.25, z: 5 }, 0.6)).toBe(false);
+		// On a roof over it: not underfoot.
+		expect(g.near({ x: 10, y: 12, z: 5 }, 0.6)).toBe(false);
+		g.clear();
+		expect(g.near({ x: 10, y: 0.25, z: 5 }, 0.6)).toBe(false);
 	});
 });

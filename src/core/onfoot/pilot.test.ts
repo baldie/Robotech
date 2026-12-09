@@ -3,6 +3,7 @@ import { box, type Box } from '../collision/proxy';
 import { STEP_MS } from '../loop';
 import {
 	createPilot,
+	lookFrom,
 	PILOT,
 	STAND_STILL,
 	stepPilot,
@@ -155,5 +156,76 @@ describe('the pilot on foot (#222)', () => {
 		expect(turnBetween(3, -3)).toBeCloseTo(2 * Math.PI - 6, 9);
 		expect(turnBetween(-3, 3)).toBeCloseTo(6 - 2 * Math.PI, 9);
 		expect(turnBetween(0, 1)).toBeCloseTo(1, 9);
+	});
+});
+
+describe('jump and crouch (#416)', () => {
+	const at = () => createPilot({ x: 0, y: 0, z: 0 }, 0);
+
+	it('jumps about a metre from its feet, lands, and says so', () => {
+		let p = at();
+		const push = stepPilot(p, { ...STAND_STILL, jump: true }, STEP_MS, PILOT, [floor]);
+		expect(push.jumped).toBe(true);
+		p = push.pilot;
+		expect(p.grounded).toBe(false);
+		let top = 0;
+		let landed: number | null = null;
+		let steps = 0;
+		while (!p.grounded && steps < 200) {
+			const s = stepPilot(p, STAND_STILL, STEP_MS, PILOT, [floor]);
+			p = s.pilot;
+			top = Math.max(top, p.position.y);
+			landed = s.landed ?? landed;
+			steps++;
+		}
+		expect(top).toBeGreaterThan(0.9);
+		expect(top).toBeLessThan(1.4);
+		expect(p.grounded).toBe(true);
+		expect(p.position.y).toBe(0);
+		// Up and down in under a second, landing hard enough to be heard.
+		expect(steps * STEP_MS).toBeLessThan(1000);
+		expect(landed).toBeGreaterThan(PILOT.landSpeed);
+	});
+
+	it('never jumps again in the air, and a step off the kerb is no landing', () => {
+		let p = stepPilot(at(), { ...STAND_STILL, jump: true }, STEP_MS, PILOT, [floor]).pilot;
+		p = go(p, STAND_STILL, 0.15).pilot;
+		const vy = p.vy;
+		const again = stepPilot(p, { ...STAND_STILL, jump: true }, STEP_MS, PILOT, [floor]);
+		expect(again.jumped).toBe(false);
+		expect(again.pilot.vy).toBeLessThan(vy);
+		// Walking off a 0.25 m kerb: a step down, nothing to hear.
+		const kerb = box({ x: 0, y: 0.125 - 1, z: 0 }, { x: 500, y: 1, z: 2 });
+		let q = createPilot({ x: 0, y: 0.25, z: 0 }, 0);
+		let heard = false;
+		for (let i = 0; i < 90; i++) {
+			const s = stepPilot(q, run(), STEP_MS, PILOT, [kerb, floor]);
+			q = s.pilot;
+			if (s.landed) heard = true;
+		}
+		expect(heard).toBe(false);
+	});
+
+	it('crouched, the head and the eye come down, and it moves slowly, never sprinting', () => {
+		const down = go(at(), { ...STAND_STILL, crouch: true }, 0.5).pilot;
+		expect(down.crouch).toBeGreaterThan(0.95);
+		const standing = lookFrom(at(), PILOT).head.y;
+		const crouched = lookFrom(down, PILOT).head.y;
+		expect(standing - crouched).toBeGreaterThan(0.5);
+		const sneak = go(down, { ...run(1, 0, true), crouch: true }, 2).pilot;
+		expect(sneak.position.z).toBeLessThan(PILOT.crouchSpeed * 2 + 0.01);
+		expect(sneak.position.z).toBeGreaterThan(PILOT.crouchSpeed * 1.5);
+		// Let go, it stands again.
+		const up = go(sneak, STAND_STILL, 0.5).pilot;
+		expect(up.crouch).toBeLessThan(0.05);
+	});
+
+	it('crouched, it passes under a bar that stops it standing', () => {
+		// A beam 1.3 m up, 2 m ahead: in the way of a standing body, not a crouched one.
+		const beam = box({ x: 0, y: 1.3 + 0.5, z: 2.5 }, { x: 5, y: 0.5, z: 0.3 });
+		const standing = go(at(), run(), 1.5, [floor, beam]).pilot;
+		expect(standing.position.z).toBeLessThan(2.5);
+		const crouched = go(at(), { ...run(), crouch: true }, 3, [floor, beam]).pilot;
+		expect(crouched.position.z).toBeGreaterThan(3.5);
 	});
 });
