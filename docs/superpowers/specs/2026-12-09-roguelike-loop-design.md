@@ -135,6 +135,16 @@ that drains while you fire and refills (Scout's reading of "regens over time").
   there mesmerized (David). **Every Zentraedi in earshot** is transfixed until
   you attack it (David). Straight out of the show, where Minmei's songs stun
   the Zentraedi.
+- **The boss only staggers** (David): on hearing the song it clutches its
+  head for a few seconds, then shakes it off and comes back angrier. That
+  gives a window for a big hit, so the tape is never worthless against it.
+  Ordinary Zentraedi nearby are still held, so the song can clear the boss's
+  escorts.
+- **Open: does the stereo survive its building being wrecked?** Proposal,
+  pending David: no. Wreck the building and the song cuts out and the lure
+  breaks, so where you spring the trap matters. Today buildings stand (#10
+  chose damaged states, with collapses only as rare set pieces), so this
+  bites only if the stereo's building can be wrecked.
 
 ## Damage and repair
 
@@ -250,10 +260,11 @@ Ranked, most important first, each with a recommendation.
 3. **How fast is the restart?** Recommendation: a death puts you back at the
    arrival through the breach, skipping the launch intro (#65) and the space
    chase, so a death in wave one is playing again within seconds.
-4. **The song's limits.** How long the trance lasts, whether a hit wakes only
-   the one you hit or everyone in earshot, and whether the boss falls for it.
-   Recommendation: it lasts as long as the song; a hit wakes the one you hit;
-   the boss turns to listen but only stops for a few seconds.
+4. **The song's limits.** How long the trance lasts, and whether a hit wakes
+   only the one you hit or everyone in earshot. Recommendation: it lasts as
+   long as the song; a hit wakes the one you hit. (The boss is settled: it
+   staggers.) Whether the stereo survives its building being wrecked is open
+   above, under the cassette.
 
 Smaller things to settle when the work is near:
 
