@@ -1,0 +1,504 @@
+/**
+ * Scorch marks (#414): in Macross City an afterburner plume that reaches a
+ * surface, and the sudden burst of the feet's thrusters as a Fighter becomes a
+ * Guardian, leaves a sooty mark where it touched. Warm when fresh, it cools to
+ * black, holds a while, then fades out. Engine-free: render/scorchView draws
+ * the pool this keeps.
+ *
+ * The pool is a fixed number of marks. A jet that keeps playing on the same
+ * spot (a Guardian hovering on its feet) feeds one mark rather than piling up
+ * new ones; a streak lays one every few metres; with every slot taken the
+ * oldest mark is the one reused.
+ *
+ * Every number here is a taste guess (colour-lighting, ship-and-log, #414).
+ */
+import type { Box } from '../collision/proxy';
+import type { Form } from '../guardian/mode';
+import { clamp, cross, dot, rotateVector, smoothstep, type Vec3 } from '../math';
+import type { NozzleGroup } from './nozzles';
+import { afterburnerLevel } from './plume';
+
+/** Marks kept at once; low power keeps fewer. */
+export const SCORCH_CAP = 160;
+export const SCORCH_CAP_LOW_POWER = 64;
+/** Seconds a fresh mark takes to cool from its ember glow to black. */
+export const COOL_SECONDS = 3;
+/** Seconds a mark holds full before it starts to fade. */
+export const HOLD_SECONDS = 25;
+/** Seconds from birth (or the last time a jet fed it) to gone. */
+export const LIFE_SECONDS = 40;
+
+/** A jet cooler than this leaves nothing: the walk's glow (core/guardian FOOT_IDLE) does not scorch. */
+export const MIN_HEAT = 0.35;
+/** How far (m) past the visible flame the hot gas still scorches, as a multiple of the flame's length. */
+export const REACH_FACTOR = 4;
+/** The burst's extra reach: the feet's kick throws the hot gas this much further again. */
+const BURST_REACH = 0.6;
+/** The jet's spread (radians either side of its axis): a low pass scorches the street under its wake. */
+export const SPREAD = 0.5;
+/** A mark's half-size (m): this at the nozzle, growing with the distance the gas travelled. */
+const SIZE_NEAR = 1.6;
+const SIZE_GROW = 0.16;
+export const SIZE_MAX = 5;
+/** The faintest mark worth laying. */
+const MIN_STRENGTH = 0.12;
+/** A hit this near an existing mark (in that mark's half-sizes), on the same face, feeds it instead. */
+const MERGE = 0.6;
+/** A grazing jet stretches its mark along its path, at most this much. */
+const STRETCH_MAX = 2.4;
+
+/** One hot jet, world space, as last drawn (render/exhaust). */
+export interface Jet {
+	/** The nozzle's exit. */
+	readonly origin: Vec3;
+	/** Unit: the way the gas leaves. */
+	readonly direction: Vec3;
+	/** The flame's length at full thrust, metres. */
+	readonly length: number;
+	/** How hot, 0..1 (jetHeat). */
+	readonly heat: number;
+	/** The transform's burst (transformBurst), 0..1: reaches further. */
+	readonly burst: number;
+}
+
+export interface ScorchMark {
+	/** Centre, on the surface. */
+	x: number;
+	y: number;
+	z: number;
+	/** The face's outward normal. */
+	nx: number;
+	ny: number;
+	nz: number;
+	/** Unit, in the face: the way the mark is stretched (the jet's path across it). */
+	tx: number;
+	ty: number;
+	tz: number;
+	/** Half-size across, metres; along `t` it is size * stretch. */
+	size: number;
+	stretch: number;
+	/** When it was laid or last fed, seconds on the scorch clock. */
+	born: number;
+	/** How dark it burns, 0..1. */
+	strength: number;
+	/** 0..1, for the shader's ragged edge. */
+	seed: number;
+	live: boolean;
+}
+
+export interface ScorchPool {
+	readonly marks: ScorchMark[];
+	readonly cap: number;
+	/** Seeds marks: a fixed sequence, so a capture lays the same marks every time. */
+	next: number;
+}
+
+export function createScorchPool(cap: number): ScorchPool {
+	return { marks: [], cap, next: 0 };
+}
+
+/** Takes every mark away (a new run). */
+export function clearScorch(pool: ScorchPool): void {
+	pool.marks.length = 0;
+	pool.next = 0;
+}
+
+/** Marks not yet faded out at `now`. */
+export function liveScorches(pool: ScorchPool, now: number): number {
+	let n = 0;
+	for (const m of pool.marks) if (m.live && now - m.born < LIFE_SECONDS) n++;
+	return n;
+}
+
+/**
+ * How hot a nozzle of `group` burns for scorching at craft thrust `thrust`:
+ * the fighter's nozzles only on the afterburner, never the throttle alone;
+ * the feet with their thrust (the walk's glow stays under MIN_HEAT, boost does
+ * not), and at least the transform's burst; verniers never.
+ */
+export function jetHeat(thrust: number, group: NozzleGroup, burst = 0): number {
+	if (group === 'foot') return clamp(Math.max(thrust, burst), 0, 1);
+	if (group === 'vernier') return 0;
+	return afterburnerLevel(thrust);
+}
+
+/**
+ * The sudden burst of the feet's thrusters as a Fighter becomes a Guardian,
+ * 0..1: it kicks in as the feet catch (the transform's `progress` past 0.9,
+ * where core/guardian footThrust lights them), and is gone once the legs lock.
+ * Nothing on the way back to Fighter, and nothing at rest in Guardian.
+ */
+export function transformBurst(form: Form, progress: number): number {
+	if (form === 'fighter' || progress >= 1) return 0;
+	return smoothstep(0.9, 0.93, progress) * (1 - smoothstep(0.985, 1, progress));
+}
+
+/** How far a jet scorches, metres: a few flame lengths, further in the burst. */
+export function jetReach(jet: Jet): number {
+	return jet.length * REACH_FACTOR * (1 + BURST_REACH * jet.burst);
+}
+
+/** The surfaces a jet can scorch, readied for casting rays into. */
+export interface ScorchSurfaces {
+	readonly boxes: readonly Box[];
+	/** Each box's world bounds: min xyz, max xyz, six floats a box. */
+	readonly bounds: Float64Array;
+}
+
+export function scorchSurfaces(boxes: readonly Box[]): ScorchSurfaces {
+	const bounds = new Float64Array(boxes.length * 6);
+	boxes.forEach((b, i) => {
+		const ax = rotateVector(b.orientation, { x: b.half.x, y: 0, z: 0 });
+		const ay = rotateVector(b.orientation, { x: 0, y: b.half.y, z: 0 });
+		const az = rotateVector(b.orientation, { x: 0, y: 0, z: b.half.z });
+		const rx = Math.abs(ax.x) + Math.abs(ay.x) + Math.abs(az.x);
+		const ry = Math.abs(ax.y) + Math.abs(ay.y) + Math.abs(az.y);
+		const rz = Math.abs(ax.z) + Math.abs(ay.z) + Math.abs(az.z);
+		bounds.set(
+			[
+				b.center.x - rx,
+				b.center.y - ry,
+				b.center.z - rz,
+				b.center.x + rx,
+				b.center.y + ry,
+				b.center.z + rz
+			],
+			i * 6
+		);
+	});
+	return { boxes, bounds };
+}
+
+export interface SurfaceHit {
+	/** Metres along the ray. */
+	readonly distance: number;
+	readonly point: Vec3;
+	/** The face's outward normal, unit. */
+	readonly normal: Vec3;
+	/** The box it hit, and which of its local axes the face is across (0 x, 1 y, 2 z). */
+	readonly box: Box;
+	readonly axis: number;
+}
+
+const AXES = ['x', 'y', 'z'] as const;
+
+/**
+ * Where a ray (unit `direction`) first meets a box's face, within `maxDistance`,
+ * and that face's normal. A ray that starts inside a box ignores it: the
+ * nozzle is in the craft, not in the wall.
+ */
+export function castSurface(
+	surfaces: ScorchSurfaces,
+	origin: Vec3,
+	direction: Vec3,
+	maxDistance: number
+): SurfaceHit | null {
+	const { boxes, bounds } = surfaces;
+	// The segment's own bounds, to skip every box nowhere near it.
+	const ex = origin.x + direction.x * maxDistance;
+	const ey = origin.y + direction.y * maxDistance;
+	const ez = origin.z + direction.z * maxDistance;
+	const lx = Math.min(origin.x, ex),
+		ly = Math.min(origin.y, ey),
+		lz = Math.min(origin.z, ez);
+	const hx = Math.max(origin.x, ex),
+		hy = Math.max(origin.y, ey),
+		hz = Math.max(origin.z, ez);
+	let nearest = maxDistance;
+	let hitBox = -1;
+	let hitAxis = 0;
+	let hitSign = 1;
+	for (let i = 0; i < boxes.length; i++) {
+		const o6 = i * 6;
+		if (
+			bounds[o6 + 3]! < lx ||
+			bounds[o6]! > hx ||
+			bounds[o6 + 4]! < ly ||
+			bounds[o6 + 1]! > hy ||
+			bounds[o6 + 5]! < lz ||
+			bounds[o6 + 2]! > hz
+		)
+			continue;
+		const b = boxes[i]!;
+		const inverse = {
+			x: -b.orientation.x,
+			y: -b.orientation.y,
+			z: -b.orientation.z,
+			w: b.orientation.w
+		};
+		const o = rotateVector(inverse, {
+			x: origin.x - b.center.x,
+			y: origin.y - b.center.y,
+			z: origin.z - b.center.z
+		});
+		const d = rotateVector(inverse, direction);
+		let near = -Infinity;
+		let far = Infinity;
+		let axis = 0;
+		let sign = 1;
+		let missed = false;
+		for (let a = 0; a < 3; a++) {
+			const k = AXES[a]!;
+			const h = b.half[k];
+			if (Math.abs(d[k]) < 1e-12) {
+				if (o[k] < -h || o[k] > h) {
+					missed = true;
+					break;
+				}
+				continue;
+			}
+			let t0 = (-h - o[k]) / d[k];
+			let t1 = (h - o[k]) / d[k];
+			// The face entered: the -h face when moving +, the +h face when moving -.
+			const s = d[k] > 0 ? -1 : 1;
+			if (t0 > t1) [t0, t1] = [t1, t0];
+			if (t0 > near) {
+				near = t0;
+				axis = a;
+				sign = s;
+			}
+			if (t1 < far) far = t1;
+			if (near > far) {
+				missed = true;
+				break;
+			}
+		}
+		// Inside (near < 0) or behind: not a face it reaches.
+		if (missed || near < 0 || near >= nearest) continue;
+		nearest = near;
+		hitBox = i;
+		hitAxis = axis;
+		hitSign = sign;
+	}
+	if (hitBox < 0) return null;
+	const b = boxes[hitBox]!;
+	const local = { x: 0, y: 0, z: 0 };
+	local[AXES[hitAxis]!] = hitSign;
+	return {
+		distance: nearest,
+		point: {
+			x: origin.x + direction.x * nearest,
+			y: origin.y + direction.y * nearest,
+			z: origin.z + direction.z * nearest
+		},
+		normal: rotateVector(b.orientation, local),
+		box: b,
+		axis: hitAxis
+	};
+}
+
+/** The jet's axis tipped `angle` toward the ground: the edge of its spread nearest the street. */
+function tippedDown(d: Vec3, angle: number): Vec3 | null {
+	// Already pointing near straight down: the axis is that ray.
+	if (d.y < -0.95) return null;
+	const t = Math.tan(angle);
+	const v = { x: d.x, y: d.y - t, z: d.z };
+	const l = Math.hypot(v.x, v.y, v.z);
+	return { x: v.x / l, y: v.y / l, z: v.z / l };
+}
+
+/** What a jet scorches this frame: where it meets a surface, how big and how dark, or null. */
+export interface Scorching {
+	readonly hit: SurfaceHit;
+	readonly size: number;
+	readonly strength: number;
+	/** Unit, in the face: the jet's path across it. */
+	readonly along: Vec3;
+	readonly stretch: number;
+}
+
+export function jetScorch(surfaces: ScorchSurfaces, jet: Jet): Scorching | null {
+	if (jet.heat < MIN_HEAT) return null;
+	const reach = jetReach(jet);
+	if (reach <= 0) return null;
+	let hit = castSurface(surfaces, jet.origin, jet.direction, reach);
+	let ray = jet.direction;
+	if (!hit) {
+		const down = tippedDown(jet.direction, SPREAD);
+		if (down) {
+			hit = castSurface(surfaces, jet.origin, down, reach);
+			ray = down;
+		}
+	}
+	if (!hit) return null;
+	const near = 1 - (hit.distance / reach) ** 2;
+	const strength = jet.heat * near;
+	if (strength < MIN_STRENGTH) return null;
+	const n = hit.normal;
+	// The jet's path across the face; head-on it has none, and any in-face axis will do.
+	const into = dot(ray, n);
+	let along = { x: ray.x - n.x * into, y: ray.y - n.y * into, z: ray.z - n.z * into };
+	let l = Math.hypot(along.x, along.y, along.z);
+	if (l < 1e-4) {
+		along = cross(n, Math.abs(n.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 });
+		l = Math.hypot(along.x, along.y, along.z);
+	}
+	along = { x: along.x / l, y: along.y / l, z: along.z / l };
+	const stretch = clamp(1 / Math.max(Math.abs(into), 1e-3), 1, STRETCH_MAX);
+	const size = Math.min(SIZE_MAX, (SIZE_NEAR + SIZE_GROW * hit.distance) * (0.6 + 0.4 * jet.heat));
+	return fitFace({ hit, size, strength, along, stretch });
+}
+
+/**
+ * Keeps a mark on its face: a mark by a roof's edge or on a car would
+ * otherwise hang out over the air. Shrinks it to fit the face if it must, then
+ * slides it in from the edge.
+ */
+export function fitFace(s: Scorching): Scorching {
+	const { box: b, axis } = s.hit;
+	const n = s.hit.normal;
+	const across = cross(n, s.along);
+	let k = 1;
+	const offsets: { u: Vec3; half: number; at: number; reach: number }[] = [];
+	for (let a = 0; a < 3; a++) {
+		if (a === axis) continue;
+		const key = AXES[a]!;
+		const unitLocal = { x: 0, y: 0, z: 0 };
+		unitLocal[key] = 1;
+		const u = rotateVector(b.orientation, unitLocal);
+		const half = b.half[key];
+		// The mark's reach along the face's axis u.
+		const reach =
+			Math.abs(dot(s.along, u)) * s.size * s.stretch + Math.abs(dot(across, u)) * s.size;
+		const at = dot(
+			{
+				x: s.hit.point.x - b.center.x,
+				y: s.hit.point.y - b.center.y,
+				z: s.hit.point.z - b.center.z
+			},
+			u
+		);
+		if (reach > half) k = Math.min(k, half / reach);
+		offsets.push({ u, half, at, reach });
+	}
+	let { x, y, z } = s.hit.point;
+	for (const o of offsets) {
+		const room = Math.max(0, o.half - o.reach * k);
+		const at = clamp(o.at, -room, room);
+		x += o.u.x * (at - o.at);
+		y += o.u.y * (at - o.at);
+		z += o.u.z * (at - o.at);
+	}
+	if (k === 1 && x === s.hit.point.x && y === s.hit.point.y && z === s.hit.point.z) return s;
+	return { ...s, size: s.size * k, hit: { ...s.hit, point: { x, y, z } } };
+}
+
+/** A fixed, well-spread sequence in 0..1 (the golden ratio's), for the marks' seeds. */
+function seedOf(n: number): number {
+	return (n * 0.6180339887498949) % 1;
+}
+
+/**
+ * Lays `s` at `now`: feeds a live mark on the same face close by (it keeps
+ * burning: fresh again, darker, a little bigger), else takes a free slot,
+ * else reuses the oldest mark.
+ */
+export function deposit(pool: ScorchPool, s: Scorching, now: number): ScorchMark {
+	const { point: p, normal: n } = s.hit;
+	let oldest: ScorchMark | null = null;
+	for (const m of pool.marks) {
+		const alive = m.live && now - m.born < LIFE_SECONDS;
+		if (!alive) {
+			m.live = false;
+			if (!oldest || oldest.live) oldest = m;
+			continue;
+		}
+		if (!oldest || (oldest.live && m.born < oldest.born)) oldest = m;
+		if (m.nx * n.x + m.ny * n.y + m.nz * n.z < 0.9) continue;
+		const d = Math.hypot(m.x - p.x, m.y - p.y, m.z - p.z);
+		if (d > MERGE * m.size) continue;
+		m.born = now;
+		m.strength = Math.min(1, Math.max(m.strength, s.strength) + 0.1 * s.strength);
+		m.size = Math.min(SIZE_MAX, Math.max(m.size, s.size));
+		return m;
+	}
+	let m: ScorchMark;
+	if (pool.marks.length < pool.cap) {
+		m = {} as ScorchMark;
+		pool.marks.push(m);
+	} else m = oldest!;
+	m.x = p.x;
+	m.y = p.y;
+	m.z = p.z;
+	m.nx = n.x;
+	m.ny = n.y;
+	m.nz = n.z;
+	m.tx = s.along.x;
+	m.ty = s.along.y;
+	m.tz = s.along.z;
+	m.size = s.size;
+	m.stretch = s.stretch;
+	m.born = now;
+	m.strength = s.strength;
+	m.seed = seedOf(++pool.next);
+	m.live = true;
+	return m;
+}
+
+/** Every jet this frame scorches what it reaches. Returns how many marks it laid or fed. */
+export function scorchJets(
+	pool: ScorchPool,
+	surfaces: ScorchSurfaces,
+	jets: readonly Jet[],
+	now: number
+): number {
+	let n = 0;
+	for (const jet of jets) {
+		const s = jetScorch(surfaces, jet);
+		if (!s) continue;
+		deposit(pool, s, now);
+		n++;
+	}
+	return n;
+}
+
+/**
+ * How a mark looks `age` seconds after it was laid (the shader mirrors this):
+ * `ember` the warm glow, 1 fresh to 0 cooled; `soot` its darkness, held
+ * full, then fading out to nothing at LIFE_SECONDS.
+ */
+export function scorchLook(age: number): { ember: number; soot: number } {
+	const ember = 1 - smoothstep(0, COOL_SECONDS, age);
+	const soot = 1 - smoothstep(HOLD_SECONDS, LIFE_SECONDS, age);
+	return { ember: age < 0 ? 0 : ember, soot: age < 0 ? 0 : soot };
+}
+
+/** `?scorch=off` lays no marks, a debug kill switch; anything else lays them. */
+export function pickScorch(search: string): boolean {
+	return new URLSearchParams(search).get('scorch')?.trim().toLowerCase() !== 'off';
+}
+
+/** Floats a mark takes in the instance buffer (render/scorchView): four vec4s. */
+export const SCORCH_STRIDE = 16;
+
+/**
+ * Writes the live marks into `out`, SCORCH_STRIDE floats each: centre and
+ * size, stretch axis and stretch, normal and seed, birth and strength.
+ * Returns how many it wrote.
+ */
+export function writeScorches(pool: ScorchPool, now: number, out: Float32Array): number {
+	let n = 0;
+	for (const m of pool.marks) {
+		if (!m.live || now - m.born >= LIFE_SECONDS) continue;
+		const o = n * SCORCH_STRIDE;
+		if (o + SCORCH_STRIDE > out.length) break;
+		out[o] = m.x;
+		out[o + 1] = m.y;
+		out[o + 2] = m.z;
+		out[o + 3] = m.size;
+		out[o + 4] = m.tx;
+		out[o + 5] = m.ty;
+		out[o + 6] = m.tz;
+		out[o + 7] = m.stretch;
+		out[o + 8] = m.nx;
+		out[o + 9] = m.ny;
+		out[o + 10] = m.nz;
+		out[o + 11] = m.seed;
+		out[o + 12] = m.born;
+		out[o + 13] = m.strength;
+		out[o + 14] = 0;
+		out[o + 15] = 0;
+		n++;
+	}
+	return n;
+}

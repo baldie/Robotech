@@ -80,6 +80,8 @@ import { bindFireButton } from './ui/hud/fireButton';
 import { bindExitButton } from './ui/hud/exitButton';
 import type { FootStage } from './render/city/footStage';
 import type { GlassKit } from './render/city/glassView';
+import type { ScorchKit } from './render/city/scorchKit';
+import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
@@ -579,6 +581,36 @@ function breakablesNow(): BreakablesKit | null {
 	if (rules === spaceRules) return null;
 	return (arrivalCity?.city ?? city)?.breakables ?? null;
 }
+/**
+ * Scorch marks (#414): what the afterburners and the transform's burst reach
+ * in the city. Fetched the first time the run is in the city; on unless
+ * `?scorch=off` (debug). Its clock is seconds of play.
+ */
+let scorch: ScorchKit | null = null;
+let scorchAsked = false;
+let scorchClock = 0;
+const scorchOn = pickScorch(search);
+function scorchFrame(inCity: boolean, dtMs: number) {
+	const kit = arrivalCity?.city ?? city;
+	if (!scorchOn || !kit) return;
+	if (!scorchAsked && inCity) {
+		scorchAsked = true;
+		void import('./render/city/scorchKit')
+			.then(({ createScorchKit }) => {
+				scorch = createScorchKit(game.scene, kit.proxies, { lowPower: isLowPower() });
+			})
+			.catch((error: unknown) => console.error('Scorch marks could not load', error));
+	}
+	if (!scorch) return;
+	scorchClock += dtMs / 1000;
+	const jets: Jet[] = [];
+	if (inCity && dtMs > 0)
+		game.jets(jets, run.mode ? transformBurst(run.mode.form, run.mode.progress) : 0);
+	scorch.frame(jets, scorchClock);
+	// A headless check's hand on the marks (tools): dev and test builds only.
+	if (import.meta.env.MODE !== 'production')
+		(globalThis as { __robotechScorch?: ScorchKit }).__robotechScorch = scorch;
+}
 type CityHit = (
 	cause: Parameters<GlassKit['hit']>[0],
 	at: Parameters<GlassKit['hit']>[1],
@@ -691,6 +723,7 @@ function reset() {
 	intruderGunView.reset();
 	missileView.reset();
 	clearPuffs(smokePuffs);
+	scorch?.clear();
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
 	(arrivalCity?.city ?? city)?.glass?.reset();
@@ -1240,6 +1273,8 @@ engine.runRenderLoop(() => {
 			}
 	);
 	frame();
+	// Scorch marks (#414): the jets just drawn scorch what they reach.
+	scorchFrame(inCity, frozen || paused ? 0 : dt);
 	{
 		const on =
 			ended === null &&
