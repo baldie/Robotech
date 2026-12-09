@@ -119,6 +119,27 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'panel', label: 'C: Panel' }
 		]
 	}),
+	// `?meters=on` (core/meters, core/run, ui/hud/meterBars): the roguelike loop's meters.
+	toggle({
+		param: 'meters',
+		on: 'on',
+		label: 'Run meters',
+		about:
+			'Fuel that burns only in Fighter, counted missiles and a gun pod that recharges, as tick bars in the city',
+		issue: 442
+	}),
+	// `?meterlook=columns|blocks` (ui/hud/meterBars pickMeterLook): the bars' look, for the #442 card.
+	choice({
+		param: 'meterlook',
+		label: 'Meter look',
+		about: 'With Run meters on: labelled rows of ticks, upright columns, or LED blocks',
+		issue: 442,
+		options: [
+			{ value: 'rows', label: 'A: Rows' },
+			{ value: 'columns', label: 'B: Columns' },
+			{ value: 'blocks', label: 'C: Blocks' }
+		]
+	}),
 	// `?facades=classic` (core/city/pick pickFacades, render/city/looks trim): card for #419.
 	choice({
 		param: 'facades',

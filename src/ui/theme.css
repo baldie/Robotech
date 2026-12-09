@@ -195,6 +195,21 @@ nav button:focus-visible::before,
 #throttle {
 	font-size: var(--ui-step-1);
 }
+/* The run's meters (#442): a lit tick is phosphor, an unlit one the ghost of
+   an LED; a bar at a third or under lights amber, and an empty one's label
+   turns amber. No blink, no glow. */
+#meters .tick {
+	background: var(--ui-ghost);
+}
+#meters .tick.on {
+	background: var(--ui-phos);
+}
+#meters .meter.low .tick.on {
+	background: var(--ui-amber);
+}
+#instruments #meters .meter.empty .label {
+	color: var(--ui-amber);
+}
 /* Segment numerals (src/ui/hud/segments.ts): the text stays for screen
    readers, the segments are what the eye reads. */
 #speed.has-segments {
