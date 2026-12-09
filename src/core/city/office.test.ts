@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { createInteriors, INNER_DOOR, SKIN, type Floor, type Interior, type XZ } from './interior';
-import { ITEM_SIZES, itemSize, itemTriangles } from './kits';
+import { ITEM_SIZES, itemSize } from './kits';
 import { macrossCity } from './levels';
 import {
 	AISLE,
+	drawnTriangles,
 	FLOOR_TRIANGLES,
+	floorArea,
 	GROUP_CAP,
 	LOUNGES,
 	furnishOfficeFloor,
@@ -283,8 +285,11 @@ describe('office interiors (#317)', () => {
 		// Most sections are filled (#356), but not every floor is at its budget.
 		const loads = SAMPLE.flatMap((id) => {
 			const b = interiors.interiorFor(id);
-			return b.floors.map((_, k) =>
-				furnishOfficeFloor(b, k).reduce((n, p) => n + itemTriangles(p.item), 0)
+			return b.floors.map((f, k) =>
+				furnishOfficeFloor(b, k).reduce(
+					(n, p) => n + drawnTriangles(p.item, floorArea(f.outline)),
+					0
+				)
 			);
 		});
 		expect(Math.min(...loads)).toBeLessThan(FLOOR_TRIANGLES * 0.8);
@@ -293,8 +298,11 @@ describe('office interiors (#317)', () => {
 	it('hold each floor under its triangle budget', () => {
 		for (const id of SAMPLE) {
 			const inside = interiors.interiorFor(id);
-			inside.floors.forEach((_, k) => {
-				const t = furnishOfficeFloor(inside, k).reduce((n, p) => n + itemTriangles(p.item), 0);
+			inside.floors.forEach((f, k) => {
+				const t = furnishOfficeFloor(inside, k).reduce(
+					(n, p) => n + drawnTriangles(p.item, floorArea(f.outline)),
+					0
+				);
 				// Cladding and what stands against the walls come before the budget's check.
 				expect(t, `${id}/${k}`).toBeLessThan(FLOOR_TRIANGLES + 12_000);
 			});

@@ -262,6 +262,8 @@ export interface InstanceSetOptions {
 	 * (core/city/budget.ts standInsOf); none by default.
 	 */
 	readonly standIns?: (item: ItemRef) => readonly StandIn[];
+	/** Metres past its reach an item is still uploaded, so the eye can move between uploads (default GATHER_SLACK). */
+	readonly slack?: number;
 	/** Car colours (#358, Options > Experimental): a body tint per car. Off: today's paint. */
 	readonly carPaint?: boolean;
 }
@@ -274,6 +276,7 @@ export interface InstanceSetOptions {
 export class InstanceSet {
 	private readonly groups: Group[] = [];
 	private readonly materials: ShaderMaterial[] = [];
+	private readonly slack: number;
 	private readonly casters: Caster[] = [];
 
 	constructor(
@@ -282,6 +285,7 @@ export class InstanceSet {
 		placements: readonly Placement[],
 		options: InstanceSetOptions
 	) {
+		this.slack = options.slack ?? GATHER_SLACK;
 		const byItem = new Map<ItemRef, Placement[]>();
 		for (const p of placements) {
 			const list = byItem.get(p.item);
@@ -389,9 +393,9 @@ export class InstanceSet {
 	updateFixed(eye: Vector3): void {
 		for (const g of this.groups) {
 			let n = 0;
-			const r2 = (g.reach + GATHER_SLACK) ** 2;
+			const r2 = (g.reach + this.slack) ** 2;
 			// A stand-in fades in from 0.85 of the near reach; inside that, skip it.
-			const n2 = Math.max(0, g.near * 0.85 - GATHER_SLACK) ** 2;
+			const n2 = Math.max(0, g.near * 0.85 - this.slack) ** 2;
 			for (const p of g.fixed) {
 				const dx = p.x - eye.x,
 					dy = p.y - eye.y,
