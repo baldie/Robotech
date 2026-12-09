@@ -1,6 +1,6 @@
 /**
  * Desktop flight mapping (#123, David 2026-12-06): the mouse wheel sets the
- * throttle and the mouse turns. W noses down and S noses up, flight-stick style
+ * throttle; the arrows turn (the cursor did until David, 2026-12-09). W noses down and S noses up, flight-stick style
  * (#128, David 2026-12-06, reversing #123's W-up).
  */
 

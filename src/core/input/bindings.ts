@@ -180,7 +180,7 @@ export function controlRows(
 	return [
 		{
 			action: 'Turn',
-			keys: `Mouse · ${keyOf('yawLeft')} ${keyOf('yawRight')}`,
+			keys: `${keyOf('yawLeft')} ${keyOf('yawRight')}`,
 			pad: 'Left stick',
 			touch: tilt ? 'Tilt left / right' : 'Drag left / right'
 		},
