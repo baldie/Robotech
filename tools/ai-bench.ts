@@ -13,6 +13,11 @@ import {
 } from '../src/core/mission/tactics';
 import { scoreActions } from '../src/core/ai/utility';
 import { INTRUDER_BEHAVIOUR } from '../src/core/ai/behaviour';
+import { cityProxies } from '../src/core/city/biome';
+import { cityLayout } from '../src/core/city/layout';
+import { createHealth } from '../src/core/combat/damage';
+import type { Lead } from '../src/core/guide/lead';
+import { roamRules, roamWorld, startRoam, stepRoam } from '../src/core/guide/roam';
 
 const ENEMIES = 10;
 const STEPS = (60 * 1000) / STEP_MS;
@@ -56,3 +61,46 @@ console.log(
 	`${ENEMIES} enemies, every ${STEP_MS.toFixed(1)} ms step: ${(perStep * 1000).toFixed(1)} µs per step`
 );
 console.log(`one utility scoring of five actions: ${perScore.toFixed(2)} µs`);
+
+// The city intruder at large (#411): ten of them roaming Macross City, shooting
+// it up and stalking a pilot who walks the boulevard, every fixed step.
+const layout = cityLayout(7);
+const loose = roamRules(roamWorld(layout, cityProxies(layout)));
+const boulevard = layout.streets.find((street) => street.median > 0)!.at;
+function roam(): { perStep: number; shots: number } {
+	let shots = 0;
+	const all: Lead[] = Array.from({ length: ENEMIES }, (_, i) => {
+		const at = { x: -900 + i * 180, y: 50, z: boulevard };
+		return startRoam(
+			{
+				travelled: 0,
+				position: at,
+				before: at,
+				orientation: { x: 0, y: 0, z: 0, w: 1 },
+				moving: true,
+				health: createHealth('leader')
+			},
+			loose
+		);
+	});
+	const start = performance.now();
+	for (let s = 0; s < STEPS; s++) {
+		const pilot = { x: -600 + s * 0.05, y: 0, z: boulevard + 22 };
+		for (let i = 0; i < ENEMIES; i++) {
+			const step = stepRoam(
+				all[i]!,
+				loose,
+				{ position: pilot, afoot: true, forward: null },
+				STEP_MS
+			);
+			all[i] = step.lead;
+			shots += step.shots.length;
+		}
+	}
+	return { perStep: (performance.now() - start) / STEPS, shots };
+}
+roam(); // warm the JIT
+const roamed = [roam(), roam(), roam()].sort((a, b) => a.perStep - b.perStep)[0]!;
+console.log(
+	`${ENEMIES} city intruders at large, every step: ${(roamed.perStep * 1000).toFixed(1)} µs per step (${roamed.shots} rounds a minute between them)`
+);

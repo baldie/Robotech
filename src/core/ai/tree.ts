@@ -6,15 +6,15 @@
  * Built from plain data and ticked by the brain at its decision rate, never
  * every frame. A tick either succeeds with a decision or fails with null.
  */
-import { best, type Action, type Scorer, type Scores, type Situation } from './utility';
+import { best, bestOf, type Action, type Scorer, type Scores, type Situation } from './utility';
 
 export type Mode = 'patrol' | 'engage' | 'flee';
 
-export interface Decision {
+export interface Decision<A extends string = Action> {
 	readonly mode: Mode;
-	readonly action: Action | null;
+	readonly action: A | null;
 	/** The engage branch's scores, for the brain's hysteresis and for debugging. */
-	readonly scores: Scores | null;
+	readonly scores: Scores<A> | null;
 }
 
 export interface Context {
@@ -30,12 +30,18 @@ export interface Context {
 
 export type Facts = Readonly<Record<string, number>>;
 
-export type Node =
-	| { readonly kind: 'selector'; readonly children: readonly Node[] }
-	| { readonly kind: 'sequence'; readonly children: readonly Node[] }
+export type Node<A extends string = Action> =
+	| { readonly kind: 'selector'; readonly children: readonly Node<A>[] }
+	| { readonly kind: 'sequence'; readonly children: readonly Node<A>[] }
 	| { readonly kind: 'condition'; readonly test: (ctx: Context) => boolean }
-	| { readonly kind: 'act'; readonly mode: Mode; readonly action: Action | null }
-	| { readonly kind: 'utility'; readonly mode: Mode; readonly scorer: Scorer };
+	| { readonly kind: 'act'; readonly mode: Mode; readonly action: A | null }
+	| {
+			readonly kind: 'utility';
+			readonly mode: Mode;
+			readonly scorer: Scorer<A>;
+			/** The scorer's actions, in tie-break order; the five when absent. */
+			readonly actions?: readonly A[];
+	  };
 
 /** Succeeds with the first child that succeeds. */
 export const selector = (...children: Node[]): Node => ({ kind: 'selector', children });
@@ -46,9 +52,9 @@ export const act = (mode: Mode, action: Action | null): Node => ({ kind: 'act', 
 export const utility = (mode: Mode, scorer: Scorer): Node => ({ kind: 'utility', mode, scorer });
 
 /** A condition's success: it carries no decision of its own. */
-const PASS: Decision = { mode: 'patrol', action: null, scores: null };
+const PASS = { mode: 'patrol', action: null, scores: null } as const;
 
-export function tick(node: Node, ctx: Context): Decision | null {
+export function tick<A extends string = Action>(node: Node<A>, ctx: Context): Decision<A> | null {
 	switch (node.kind) {
 		case 'selector':
 			for (const child of node.children) {
@@ -57,7 +63,7 @@ export function tick(node: Node, ctx: Context): Decision | null {
 			}
 			return null;
 		case 'sequence': {
-			let last: Decision | null = PASS;
+			let last: Decision<A> | null = PASS;
 			for (const child of node.children) {
 				last = tick(child, ctx);
 				if (!last) return null;
@@ -70,7 +76,10 @@ export function tick(node: Node, ctx: Context): Decision | null {
 			return { mode: node.mode, action: node.action, scores: null };
 		case 'utility': {
 			const scores = node.scorer(ctx.situation);
-			return { mode: node.mode, action: best(scores), scores };
+			const action = node.actions
+				? bestOf(scores, node.actions)
+				: (best(scores as unknown as Scores) as unknown as A);
+			return { mode: node.mode, action, scores };
 		}
 	}
 }

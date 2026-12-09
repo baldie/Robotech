@@ -67,3 +67,55 @@ export const INTRUDER_BEHAVIOUR: Behaviour = {
 		]
 	}
 };
+
+/**
+ * The city intruder's actions (#411), once it is loose in Macross City: the
+ * order breaks exact ties. `wander` roams the street grid; `havoc` hovers and
+ * shoots up the buildings at hand; `wary` keeps its distance from a Veritech
+ * and holds its fire; `hunt` stalks a pilot on foot.
+ */
+export const CITY_ACTIONS = ['wander', 'havoc', 'wary', 'hunt'] as const;
+export type CityAction = (typeof CITY_ACTIONS)[number];
+
+/**
+ * Its rules, read by the same scorer and editable in the same editor (#286).
+ *
+ * Taste call (pacing), a guess not yet seen by David: it roams; with its guns
+ * cool (`ammo`) it stops to shoot up a street; a Veritech inside 600 m, or
+ * one aiming at it, puts it on its guard; a pilot on foot it does not fear,
+ * and in the mood (`whim`) it comes after one in the open inside 520 m.
+ */
+export const CITY_BEHAVIOUR: Behaviour<CityAction> = {
+	/** Roams: what it does when nothing else scores. */
+	wander: { weight: 0.45, considerations: [] },
+	/** Shoots up the buildings at hand till its guns are spent (`ammo` reads 0 till they have cooled). */
+	havoc: {
+		weight: 0.7,
+		considerations: [{ input: 'ammo', curve: { kind: 'ramp', from: 0, to: 0.2 } }]
+	},
+	/** On its guard against a Veritech close by... */
+	wary: {
+		weight: 0.95,
+		considerations: [
+			{ input: 'armed', curve: { kind: 'ramp', from: 0, to: 1 } },
+			{ input: 'distance', curve: { kind: 'ramp', from: 600, to: 250 } }
+		],
+		/** ...or one aiming at it, wherever it is. */
+		or: {
+			weight: 0.95,
+			considerations: [
+				{ input: 'armed', curve: { kind: 'ramp', from: 0, to: 1 } },
+				{ input: 'threat', curve: { kind: 'ramp', from: 0.15, to: 0.5 } }
+			]
+		}
+	},
+	/** Comes after a pilot on foot in the open, close enough, when the mood takes it. */
+	hunt: {
+		weight: 0.9,
+		considerations: [
+			{ input: 'exposed', curve: { kind: 'ramp', from: 0, to: 1 } },
+			{ input: 'distance', curve: { kind: 'ramp', from: 520, to: 260 } },
+			{ input: 'whim', curve: { kind: 'ramp', from: 0.35, to: 0.6 } }
+		]
+	}
+};
