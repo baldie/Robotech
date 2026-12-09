@@ -61,6 +61,7 @@ describe('the Experimental section as it ships (#302)', () => {
 	it('offers only the undecided switches, all off on a fresh load', () => {
 		const rows = EXPERIMENTS.map((e) => ({ label: e.label, ...experimentRow(e, '', {}, {}) }));
 		expect(rows.map((r) => r.label)).toEqual([
+			'AI behaviour editor',
 			'Inside a building',
 			'Office interiors',
 			'Plated hold walls',

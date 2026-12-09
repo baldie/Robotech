@@ -73,6 +73,8 @@ nav button,
 #settings,
 #settings a,
 #settings button,
+#ai-editor,
+#ai-editor button,
 #instruments,
 #fps,
 #loading {
@@ -94,6 +96,8 @@ nav button::before,
 #settings::before,
 #settings a::before,
 #settings button::before,
+#ai-editor::before,
+#ai-editor button::before,
 #instruments::before,
 #fps::before,
 #loading::before {
@@ -116,7 +120,8 @@ button {
 }
 nav button,
 #settings a,
-#settings button {
+#settings button,
+#ai-editor button {
 	position: relative;
 	min-height: var(--ui-target);
 	padding: 0 var(--ui-space-4);
@@ -130,7 +135,8 @@ nav button,
 }
 nav button:hover::before,
 #settings a:hover::before,
-#settings button:hover::before {
+#settings button:hover::before,
+#ai-editor button:hover::before {
 	background: var(--ui-fill-hover);
 }
 #settings button:disabled {
@@ -471,4 +477,92 @@ body.impact #scene {
 		animation: none !important;
 		transition: none !important;
 	}
+}
+
+/* The AI behaviour editor (#286, Options > Experimental): the settings menu's
+   panel, left open over play. Same frame, cut corners, amber titles. */
+#ai-editor {
+	color: var(--ui-phos);
+	font-size: var(--ui-step--1);
+}
+#ai-editor h2 {
+	margin: 0;
+	font-size: var(--ui-step-1);
+	font-weight: var(--ui-weight);
+	text-transform: uppercase;
+	letter-spacing: 0.14em;
+	color: var(--ui-amber);
+}
+#ai-editor h3,
+#ai-editor summary {
+	margin: 0;
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	text-transform: uppercase;
+	letter-spacing: var(--ui-track);
+	color: var(--ui-phos-dim);
+}
+#ai-editor summary {
+	cursor: pointer;
+	padding: var(--ui-space-2) 0;
+	border-bottom: 1px solid var(--ui-frame-dim);
+}
+#ai-editor summary output,
+#ai-editor .ai-score output,
+#ai-editor .ai-mode {
+	color: var(--ui-amber);
+	font-variant-numeric: tabular-nums;
+}
+#ai-editor button {
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	text-transform: uppercase;
+	letter-spacing: var(--ui-track);
+	padding: 0 var(--ui-space-3);
+}
+#ai-editor input,
+#ai-editor select,
+#ai-editor textarea {
+	font: inherit;
+	font-size: 16px; /* iOS zooms into anything smaller */
+	color: var(--ui-phos);
+	background: var(--ui-fill);
+	border: var(--ui-line) solid var(--ui-frame-dim);
+	border-radius: 0;
+	min-height: var(--ui-target);
+	padding: 0 var(--ui-space-2);
+}
+#ai-editor textarea {
+	width: 100%;
+	box-sizing: border-box;
+	padding: var(--ui-space-2);
+	font-family: ui-monospace, monospace;
+	font-size: 13px;
+}
+#ai-editor :is(input, select, textarea, summary):focus-visible,
+#ai-editor button:focus-visible {
+	outline: var(--ui-line) solid var(--ui-focus);
+	outline-offset: 1px;
+}
+#ai-editor .ai-track {
+	display: block;
+	height: 0.7rem;
+	background: var(--ui-ghost);
+}
+#ai-editor .ai-track i {
+	display: block;
+	height: 100%;
+	width: 0;
+	background: var(--ui-frame);
+}
+#ai-editor .ai-score.held span:first-child {
+	color: var(--ui-amber);
+}
+#ai-editor .ai-score.held .ai-track i {
+	background: var(--ui-amber);
+}
+#ai-editor .ai-or,
+#ai-editor .ai-kind,
+#ai-editor .ai-notice {
+	color: var(--ui-phos-dim);
 }
