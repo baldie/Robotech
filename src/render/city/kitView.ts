@@ -212,8 +212,8 @@ interface Group {
 	/** A far stand-in's: the near item's reach, inside which it is not drawn. 0 otherwise. */
 	readonly near: number;
 	readonly meshes: Mesh[];
-	readonly fixed: Placement[];
-	readonly buffer: Float32Array;
+	fixed: Placement[];
+	buffer: Float32Array;
 	count: number;
 }
 
@@ -285,6 +285,27 @@ export class InstanceSet {
 				return m;
 			});
 			this.groups.push({ item, reach, near, meshes, fixed, buffer, count: 0 });
+		}
+	}
+
+	/**
+	 * Swaps the placements for a new list (an interior's floors coming and
+	 * going, #317). Only items the set was built with are drawn; a buffer
+	 * grows when a list outgrows it. Upload with `updateFixed` after.
+	 */
+	replace(placements: readonly Placement[]): void {
+		const byItem = new Map<ItemRef, Placement[]>();
+		for (const p of placements) {
+			const list = byItem.get(p.item);
+			if (list) list.push(p);
+			else byItem.set(p.item, [p]);
+		}
+		for (const g of this.groups) {
+			g.fixed = byItem.get(g.item) ?? [];
+			if (g.fixed.length * 16 > g.buffer.length) {
+				g.buffer = new Float32Array(g.fixed.length * 2 * 16);
+				for (const m of g.meshes) m.thinInstanceSetBuffer('matrix', g.buffer, 16, false);
+			}
 		}
 	}
 

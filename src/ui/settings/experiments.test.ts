@@ -63,6 +63,7 @@ describe('the Experimental section as it ships (#302)', () => {
 		expect(rows.map((r) => r.label)).toEqual([
 			'Battloid mode',
 			'Inside a building',
+			'Office interiors',
 			'Follow the intruder in',
 			'Stray salvo',
 			'Light transforming fighter',

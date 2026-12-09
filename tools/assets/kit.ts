@@ -18,12 +18,14 @@
 // writes the same bytes and `assets:verify` still holds every other asset. A
 // private kit with neither source nor committed output fails the run, and a
 // kit that is not private fails without its source, as any asset does.
-import { copyFile, mkdir, readFile, readdir, rm, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { copyFile, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import {
+	Document,
 	Logger,
-	type Document,
+	PropertyType,
 	type Material,
 	type Node,
 	type Primitive,
@@ -32,6 +34,9 @@ import {
 import type { NodeIO, mat4 } from '@gltf-transform/core';
 import {
 	compactPrimitive,
+	dedup,
+	mergeDocuments,
+	unpartition,
 	getGLPrimitiveCount,
 	join as joinPrimitives,
 	prune,
@@ -41,7 +46,7 @@ import {
 } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
-import type { KitConfig } from './kits';
+import type { KitConfig, KitItem } from './kits';
 import { hashFile } from './manifest';
 import { checkCredit, checkLoadsInBabylon, type Finding } from './sanity';
 import { compressGeometry, compressTextures, resizeTextures } from './stages';
@@ -152,6 +157,52 @@ function boundsOf(prims: readonly Primitive[]): { min: number[]; max: number[] }
 
 const KEEP_ATTRIBUTES = new Set(['POSITION', 'TEXCOORD_0', 'COLOR_0']);
 
+/** A node's name in a pack of one file per prop: its file, then its own name. */
+export const fileNode = (file: string, name: string) => `${file}#${name}`;
+
+/** The mesh nodes an item is cut from, by their names in the (merged) source. */
+function itemNodes(item: KitItem, byName: ReadonlyMap<string, Node>): string[] {
+	if (!item.file) return [...(item.nodes ?? [])];
+	if (item.nodes) return item.nodes.map((n) => fileNode(item.file!, n));
+	const all = [...byName.keys()].filter((n) => n.startsWith(`${item.file}#`));
+	if (all.length === 0) throw new Error(`${item.id}: no meshes in '${item.file}'`);
+	return all;
+}
+
+/**
+ * A pack of one glb per prop (a source ending in '/'), the files its items
+ * name merged into one document under one scene, each mesh node renamed
+ * `<file>#<name>`, and its copies of a shared texture made one again.
+ */
+async function readFolderSource(
+	io: NodeIO,
+	kit: KitConfig,
+	dir: string
+): Promise<{ doc: Document; files: string[] }> {
+	const files = [...new Set(kit.items.map((i) => i.file).filter((f): f is string => !!f))].sort();
+	if (files.length === 0) throw new Error(`${kit.id}: a folder source needs each item's file`);
+	const doc = new Document();
+	doc.setLogger(QUIET);
+	const scene = doc.createScene('pack');
+	doc.getRoot().setDefaultScene(scene);
+	for (const file of files) {
+		const part = await io.read(join(dir, file));
+		part.setLogger(QUIET);
+		const source = part.getRoot().getDefaultScene() ?? part.getRoot().listScenes()[0]!;
+		source.traverse((n) => {
+			if (n.getMesh()) n.setName(fileNode(file, n.getName()));
+		});
+		mergeDocuments(doc, part);
+		for (const s of doc.getRoot().listScenes()) {
+			if (s === scene) continue;
+			for (const child of s.listChildren()) scene.addChild(child);
+			s.dispose();
+		}
+	}
+	await doc.transform(dedup({ propertyTypes: [PropertyType.TEXTURE] }), unpartition());
+	return { doc, files };
+}
+
 /**
  * Bakes `kit` from its source document in place: afterwards the scene holds
  * one node per item and nothing else. Pure graph work, no I/O; textures are
@@ -186,7 +237,7 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 	const made: Node[] = [];
 	for (const item of kit.items) {
 		const prims: Primitive[] = [];
-		for (const name of item.nodes) {
+		for (const name of itemNodes(item, byName)) {
 			const node = byName.get(name);
 			if (!node) throw new Error(`${kit.id}/${item.id}: no mesh node named '${name}'`);
 			const world = node.getWorldMatrix();
@@ -256,7 +307,10 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 			: item.height
 				? item.height / dy
 				: kit.scale;
-		const centre = [-(min[0]! + max[0]!) / 2, -min[1]!, -(min[2]! + max[2]!) / 2];
+		const centre =
+			(item.origin ?? kit.origin) === 'pack'
+				? [0, 0, 0]
+				: [-(min[0]! + max[0]!) / 2, -min[1]!, -(min[2]! + max[2]!) / 2];
 		const m = rotScaleTranslate(item.yaw ?? 0, s, centre);
 		const mesh = doc.createMesh(item.id);
 		for (const p of prims) {
@@ -474,8 +528,22 @@ export async function bakeKit(
 	outDir: string
 ): Promise<{ entry: KitEntry; findings: Finding[] }> {
 	const sourcePath = join(repoRoot, kit.source);
-	const sourceDir = dirname(sourcePath);
-	const doc = await io.read(sourcePath);
+	const folder = kit.source.endsWith('/');
+	const sourceDir = folder ? sourcePath : dirname(sourcePath);
+	let doc: Document;
+	let sourceHash: string;
+	if (folder) {
+		const read = await readFolderSource(io, kit, sourcePath);
+		doc = read.doc;
+		const hash = createHash('sha256');
+		for (const f of read.files)
+			hash.update(`${f} ${await hashFile(join(sourcePath, f))}
+`);
+		sourceHash = hash.digest('hex').slice(0, 16);
+	} else {
+		doc = await io.read(sourcePath);
+		sourceHash = await hashFile(sourcePath);
+	}
 	doc.setLogger(QUIET);
 	const sourceTriangles = countDocTriangles(doc);
 	cutItems(doc, kit);
@@ -489,7 +557,7 @@ export async function bakeKit(
 	await resizeTextures(doc, kit.maxTextureSize);
 	await restyleTextures(doc, kit);
 	// A pack's palette atlas kept exact (#330).
-	await compressTextures(doc, 'webp', { lossless: 'palettes' });
+	await compressTextures(doc, 'webp', { lossless: kit.lossless ? true : 'palettes' });
 	const items: KitItemEntry[] = doc
 		.getRoot()
 		.listScenes()[0]!
@@ -515,9 +583,11 @@ export async function bakeKit(
 	await mkdir(target, { recursive: true });
 	const written = join(target, KIT_FILE);
 	await io.write(written, doc);
-	await copyFile(join(sourceDir, 'license.txt'), join(target, 'license.txt'));
+	// An Asset Store pack has no licence file: the config's credit ships instead.
+	if (kit.licence !== undefined) await writeFile(join(target, 'license.txt'), kit.licence);
+	else await copyFile(join(sourceDir, 'license.txt'), join(target, 'license.txt'));
 	const findings: Finding[] = [
-		...(await checkCredit(target, sourceDir)),
+		...(kit.licence !== undefined ? [] : await checkCredit(target, sourceDir)),
 		...(await checkLoadsInBabylon(written))
 	];
 	const outputs = (await readdir(target)).sort();
@@ -528,7 +598,7 @@ export async function bakeKit(
 			id: kit.id,
 			source: kit.source,
 			private: kit.private,
-			sourceHash: await hashFile(sourcePath),
+			sourceHash,
 			outputs,
 			bytes,
 			sourceTriangles,
@@ -602,7 +672,6 @@ export async function buildKits(
 		findings.push({ id: kit.id, findings: baked.findings });
 	}
 	entries.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-	const { writeFile } = await import('node:fs/promises');
 	await mkdir(join(outDir, KITS_DIR), { recursive: true });
 	await writeFile(
 		join(outDir, KITS_DIR, KITS_MANIFEST),

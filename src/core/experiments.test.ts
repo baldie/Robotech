@@ -77,13 +77,14 @@ describe('the experiment registry (#255)', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
 		// Only what is still undecided (#302): the building interiors (#217, ?at=inside),
 		// the guide into the city (#226), the stray salvo (#262), impact frames (#263), Battloid (#219),
-		// the light transforming fighter (#258) and the city's levels (#297).
+		// the light transforming fighter (#258), the city's levels (#297) and office interiors (#317).
 		expect([...params].sort()).toEqual([
 			'at',
 			'battloid',
 			'herolite',
 			'impact',
 			'levels',
+			'office',
 			'scent',
 			'stray'
 		]);

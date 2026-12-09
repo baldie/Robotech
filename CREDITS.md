@@ -102,6 +102,21 @@ required; they are credited anyway.
 | Free Lowpoly City Props Pack \| By MaHa | Low Poly Models (https://sketchfab.com/LowPolyModelsWorld) | https://sketchfab.com/3d-models/free-lowpoly-city-props-pack-by-maha-c81469186c6f442e88dc8a29fedcd082 |
 | Pixel Vendine Machine | trashbinkr (https://sketchfab.com/ChristopherKR) | https://sketchfab.com/3d-models/pixel-vendine-machine-d0f82d3f6839481d8808df3426441f9b |
 
+### Macross City's offices (#317)
+
+| Asset | Publisher | Licence | Source |
+|---|---|---|---|
+| 3D Props - Office Interiors | LAYERLAB | Standard Unity Asset Store EULA (https://unity.com/legal/as-terms) | https://assetstore.unity.com/packages/3d/props/interior/3d-props-office-interiors-99853 |
+
+Bought by David on the Unity Asset Store and exported from Unity to glTF. The
+EULA allows the assets inside a built product but not redistributing them as
+assets, so the raw files are never committed (`assets/private.md`). The game
+ships a **modified version**, `public/assets/kits/office/`: props and wall
+panels cut out of the pack, the walls cut to the city's storey, the palette
+nudged toward the city's pastels, stored as Draco and lossless WebP, and drawn
+in the city's inked cel shader. Committing that baked kit is David's call
+(2026-12-09, #317: option A).
+
 ## Textures
 
 | Asset | Author | Licence | Source |
