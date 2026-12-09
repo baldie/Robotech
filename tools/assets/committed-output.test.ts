@@ -23,17 +23,20 @@ async function manifest(): Promise<ManifestEntry[]> {
  * `skins` straight out of the glTF JSON rather than through `@gltf-transform`.
  * A skin is a JSON-level fact, and the hero slice is Draco-compressed — reading
  * it with the pipeline's `createIO` would need a decoder dependency registered
- * to answer a question the file states outright.
+ * to answer a question the file states outright. A `.glb` (the pilot, #421)
+ * carries the same JSON as its first chunk.
  */
 async function skinJointCounts(entry: ManifestEntry): Promise<number[]> {
-	const gltf = entry.outputs.filter((name) => name.endsWith('.gltf'));
-	// A `.glb` here would be read as "no skins" by the line below, which is the
-	// silent pass this whole file exists to prevent.
-	expect(gltf).toEqual(['scene.gltf']);
-	const path = join(REPO_ROOT, 'public/assets', entry.id, entry.variant, 'scene.gltf');
-	const doc = JSON.parse(await readFile(path, 'utf8')) as {
-		skins?: { joints?: unknown[] }[];
-	};
+	const files = entry.outputs.filter((name) => name.endsWith('.gltf') || name.endsWith('.glb'));
+	// Exactly one model file: a second, or none, would be read as "no skins",
+	// which is the silent pass this whole file exists to prevent.
+	expect(files).toHaveLength(1);
+	const path = join(REPO_ROOT, 'public/assets', entry.id, entry.variant, files[0]!);
+	const bytes = await readFile(path);
+	const text = files[0]!.endsWith('.glb')
+		? bytes.subarray(20, 20 + bytes.readUInt32LE(12)).toString('utf8')
+		: bytes.toString('utf8');
+	const doc = JSON.parse(text) as { skins?: { joints?: unknown[] }[] };
 	return (doc.skins ?? []).map((skin) => (skin.joints ?? []).length);
 }
 
@@ -42,22 +45,29 @@ async function skinJointCounts(entry: ManifestEntry): Promise<number[]> {
  * only 256, so a minimum-spec device could draw nothing at all. Babylon keeps
  * bone matrices in a texture by default (`useTextureToStoreBoneMatrices`), but
  * the reason the defect is **dormant** rather than live is that the game loads
- * `slice` variants and not one of them is skinned.
+ * `slice` variants and the only skinned one is the pilot's (#421), at 23 joints.
  *
  * That is an assumption, not a law, so it is pinned here. What must not happen
- * is that a skinned `slice` goes by unnoticed, because it moves a dormant
+ * is that a big skinned `slice` goes by unnoticed, because it moves a dormant
  * adverse-condition defect onto the critical path.
  */
 describe('the committed slice variants', () => {
-	it('carry no skin at all, which is what keeps the 90-bone defect dormant', async () => {
+	it('carry no skin big enough to wake it: only the pilot, at 23 joints (#421)', async () => {
+		// The pilot on foot is skinned on purpose: its joints are posed from the
+		// run cycle. 23 joints is about 92 uniform vectors, well inside the 256
+		// WebGL2 guarantees, and Babylon keeps them in a texture by default.
 		const slices = (await manifest()).filter((entry) => entry.variant === 'slice');
 		expect(slices.length).toBeGreaterThan(0);
+		const skinned: Record<string, number[]> = {};
 		for (const entry of slices) {
-			expect(await skinJointCounts(entry), `${entry.id}/slice`).toEqual([]);
+			const counts = await skinJointCounts(entry);
+			for (const n of counts) expect(n, `${entry.id}/slice`).toBeLessThanOrEqual(32);
+			if (counts.length) skinned[`${entry.id}/slice`] = counts;
 		}
+		expect(skinned).toEqual({ 'pilot/slice': [23] });
 	});
 
-	it('are not the only variants, and the one with a skin is vermillion/rig', async () => {
+	it('are not the only variants, and the skins are the pilot’s and vermillion/rig', async () => {
 		// The other half of the claim. Without it, the test above would also pass
 		// on a day when nothing is skinned because nothing is rigged any more, and
 		// this guard would be watching nothing.
@@ -66,7 +76,7 @@ describe('the committed slice variants', () => {
 		for (const entry of entries) {
 			if ((await skinJointCounts(entry)).length > 0) skinned.push(`${entry.id}/${entry.variant}`);
 		}
-		expect(skinned).toEqual(['vermillion/rig']);
+		expect(skinned.sort()).toEqual(['pilot/slice', 'vermillion/rig']);
 	});
 
 	it('are what the game loads, so no skinned model reaches a player (issue #6)', async () => {

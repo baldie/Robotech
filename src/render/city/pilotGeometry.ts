@@ -1,0 +1,113 @@
+// The pilot's meshes (#421), engine-free: David's model comes as 37
+// primitives over 8 flat materials; it is drawn as three, one per slot.
+// `accent` (the helmet shell, crest and side arrows) and `squadron` (shoulder
+// pads, boot toes, wrist patch) each keep a mesh and a material of their own,
+// white on the vertices and coloured by the material's tint, so a player's
+// colours can go on them when there is multiplayer. Every other material
+// (`red` among them: fixed detail, never recoloured with accent) is folded
+// into the body, its colour carried on the vertices.
+//
+// Each primitive is inked as a prop kit's is (ink.ts): every triangle its own
+// three corners, creases and open edges marked. The skin's joints and weights
+// are carried to the same corners.
+import { inkGeometry } from './ink';
+
+export type PilotSlot = 'body' | 'accent' | 'squadron';
+
+/** The slots, each its own mesh and material: what a player's colours will go on. */
+export const PILOT_SLOTS: readonly PilotSlot[] = ['body', 'accent', 'squadron'];
+
+/** Which slot a material of the model's is drawn in. */
+export function slotOf(material: string): PilotSlot {
+	if (material === 'accent') return 'accent';
+	if (material === 'squadron') return 'squadron';
+	return 'body';
+}
+
+/** One primitive of the model, as loaded. */
+export interface PilotPrimitive {
+	readonly material: string;
+	/** Its base colour, in display (sRGB) values, as the city's shader reads colour. */
+	readonly color: readonly [number, number, number];
+	readonly positions: ArrayLike<number>;
+	readonly indices: ArrayLike<number>;
+	/** Four joint indices a vertex. */
+	readonly joints: ArrayLike<number>;
+	/** Four weights a vertex. */
+	readonly weights: ArrayLike<number>;
+}
+
+/** One slot's mesh, ready for Babylon. */
+export interface PilotPart {
+	readonly slot: PilotSlot;
+	/** The slot's colour for the material's tint: white for the body, whose colours are on its vertices. */
+	readonly tint: readonly [number, number, number];
+	readonly positions: Float32Array;
+	readonly normals: Float32Array;
+	readonly colors: Float32Array;
+	readonly bary: Float32Array;
+	readonly joints: Float32Array;
+	readonly weights: Float32Array;
+	readonly indices: Uint32Array;
+}
+
+/** The fold (degrees) past which an edge is inked: the city's props' 40. */
+const CREASE = 40;
+
+export function pilotParts(prims: readonly PilotPrimitive[]): PilotPart[] {
+	const parts: PilotPart[] = [];
+	for (const slot of PILOT_SLOTS) {
+		const mine = prims.filter((p) => slotOf(p.material) === slot);
+		if (!mine.length) continue;
+		const tint: [number, number, number] = slot === 'body' ? [1, 1, 1] : [...mine[0]!.color];
+		const inked = mine.map((p) => {
+			const count = p.positions.length / 3;
+			const colors = new Float32Array(count * 4);
+			const c = slot === 'body' ? p.color : ([1, 1, 1] as const);
+			for (let v = 0; v < count; v++) colors.set([c[0], c[1], c[2], 1], v * 4);
+			const g = inkGeometry({ positions: p.positions, indices: p.indices, colors }, CREASE);
+			// inkGeometry gives corner k of the output the input's vertex indices[k].
+			const n = p.indices.length;
+			const joints = new Float32Array(n * 4);
+			const weights = new Float32Array(n * 4);
+			for (let k = 0; k < n; k++) {
+				const src = p.indices[k]!;
+				for (let j = 0; j < 4; j++) {
+					joints[k * 4 + j] = p.joints[src * 4 + j]!;
+					weights[k * 4 + j] = p.weights[src * 4 + j]!;
+				}
+			}
+			return { g, joints, weights };
+		});
+		const total = inked.reduce((s, i) => s + i.g.indices.length, 0);
+		const out = {
+			positions: new Float32Array(total * 3),
+			normals: new Float32Array(total * 3),
+			colors: new Float32Array(total * 4),
+			bary: new Float32Array(total * 3),
+			joints: new Float32Array(total * 4),
+			weights: new Float32Array(total * 4),
+			indices: new Uint32Array(total)
+		};
+		let at = 0;
+		for (const { g, joints, weights } of inked) {
+			const n = g.indices.length;
+			out.positions.set(g.positions, at * 3);
+			out.normals.set(g.normals, at * 3);
+			out.colors.set(g.colors, at * 4);
+			out.bary.set(g.bary, at * 3);
+			out.joints.set(joints, at * 4);
+			out.weights.set(weights, at * 4);
+			for (let k = 0; k < n; k++) out.indices[at + k] = at + k;
+			at += n;
+		}
+		parts.push({ slot, tint, ...out });
+	}
+	return parts;
+}
+
+/** A linear colour channel (glTF's base colour) in display values. */
+export function toDisplay(linear: number): number {
+	const c = Math.min(1, Math.max(0, linear));
+	return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+}
