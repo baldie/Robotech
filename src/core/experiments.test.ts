@@ -120,9 +120,11 @@ describe('the experiment registry (#255)', () => {
 		// (#258), the stray salvo (#262), car colours (#366), plated walls (#368),
 		// evacuation signs (#376), enemy glint (#268), slipstream (#267), speed
 		// lines (#270), the pinpoint barrier (#265), the radar's look (#434), the
-		// facades (#432) and the meters' look (#461).
+		// facades (#432), the meters' look (#461), and the
+		// alert marks and spotted sting (#469).
 		for (const decided of [
 			'autopilot',
+			'alertmark',
 			'barrier',
 			'battloid',
 			'biome',
@@ -145,6 +147,7 @@ describe('the experiment registry (#255)', () => {
 			'scent',
 			'slipstream',
 			'speedlines',
+			'sting',
 			'stray'
 		]) {
 			expect(params).not.toContain(decided);

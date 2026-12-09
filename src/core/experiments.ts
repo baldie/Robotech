@@ -115,29 +115,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'The city intruder only knows what it hears or sees: a ? when it hears you, a ! and a sting when it spots you',
 		issue: 449
 	}),
-	// `?sting=stab|heart` (ui/sting pickSting): the spotted sting, for the #469 card.
-	choice({
-		param: 'sting',
-		label: 'Spotted sting',
-		about: 'With Zentraedi hear you on: the sound when one spots you',
-		issue: 469,
-		options: [
-			{ value: 'drop', label: 'A: Drop' },
-			{ value: 'stab', label: 'B: Stab' },
-			{ value: 'heart', label: 'C: Heartbeat' }
-		]
-	}),
-	// `?alertmark=plain` (ui/hud/alertMark pickAlertLook): the ? and ! look, for the #469 card.
-	choice({
-		param: 'alertmark',
-		label: 'Alert marks',
-		about: 'With Zentraedi hear you on: the ? and ! over the intruder, on a tag or bare',
-		issue: 469,
-		options: [
-			{ value: 'badge', label: 'A: Tag' },
-			{ value: 'plain', label: 'B: Plain' }
-		]
-	}),
 	// `?death=on` (core/death/death pickDeath, ui/hud/mia): hull hits, MIA and the retry, in the city.
 	toggle({
 		param: 'death',

@@ -365,9 +365,11 @@ nav button:focus-visible::before,
 }
 
 /* The ? and ! over a Zentraedi (#449): symbols, not words (#187). Amber ? while
-   it searches, red-pink ! when it has you, both ink-outlined. Tag (A, the
-   guess, .badge): the glyph on an inked tag with a point. Plain (B): the glyph
-   alone. Pops in on twos. A taste:ui card. */
+   it searches, red-pink ! when it has you, both ink-outlined: Plain, David's
+   pick on #469, the glyph alone with no tag. A fixed size on screen whatever
+   the range. The condensed face's ! is a hairline that the ink nearly swallows
+   at range, so the ! is drawn heavier and stretched wide, with thinner ink: a bold bar and dot,
+   still the bare glyph. Pops in on twos. */
 #alert-mark {
 	font-family: var(--ui-font);
 	font-weight: 800;
@@ -378,39 +380,19 @@ nav button:focus-visible::before,
 	paint-order: stroke fill;
 	text-shadow: 0 0.06em 0 var(--ui-ink);
 }
+#alert-mark > span {
+	display: inline-block;
+}
 #alert-mark[data-glyph='spotted'] {
 	color: #ff5a6e;
 	font-size: 3.1rem;
+	font-weight: 900;
+	/* Stretched, the ink thickens too: thinner here, so the gap between the
+	   bar and the dot stays open. */
+	-webkit-text-stroke-width: 0.08em;
 }
-#alert-mark.badge {
-	-webkit-text-stroke: 0;
-	text-shadow: none;
-	color: var(--ui-ink);
-	background: var(--ui-amber);
-	min-width: 1.15em;
-	padding: 0.08em 0.12em 0.14em;
-	text-align: center;
-	border: 0.09em solid var(--ui-ink);
-	border-radius: 0.2em;
-	font-size: 2rem;
-	margin-top: -0.4em;
-}
-#alert-mark.badge::after {
-	content: '';
-	position: absolute;
-	left: 50%;
-	bottom: -0.42em;
-	width: 0.5em;
-	height: 0.5em;
-	background: inherit;
-	border: inherit;
-	border-top: 0;
-	border-left: 0;
-	transform: translateX(-50%) rotate(45deg);
-}
-#alert-mark.badge[data-glyph='spotted'] {
-	background: #ff5a6e;
-	font-size: 2.4rem;
+#alert-mark[data-glyph='spotted'] > span {
+	transform: scaleX(1.7);
 }
 #alert-mark.pop {
 	animation: alert-pop var(--ui-dur) var(--ui-steps);
