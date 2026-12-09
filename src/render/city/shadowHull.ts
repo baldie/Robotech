@@ -1,0 +1,156 @@
+// What casts the city's shadows (#334): not the buildings as drawn, but their
+// massing, boxes and prisms with no windows, no ink and no roof clutter, a few
+// hundred triangles for a block that is thousands in the main pass. The shadow
+// map sees a silhouette from far off, and a hull standing a hand's breadth
+// inside the wall leaves the real facade in front of it as the light sees it,
+// so a lit wall never shadows itself (no acne to bias away).
+//
+// Engine-free, so the counts and the bounds are testable in node. Cut into a
+// grid of tiles, each its own mesh, so a pass draws only the ones the light's
+// box can see.
+import { CITY, type CityLayout, type Part, type Rect } from '../../core/city/layout';
+import { levelsOf } from '../../core/city/levels';
+
+/** Metres the hull stands in from the wall it stands for, and below the roof. */
+export const INSET = 0.25;
+const SIDES = 8;
+
+export const HULL_TILES_X = 8;
+export const HULL_TILES_Z = 6;
+
+export interface HullTile {
+	readonly positions: Float32Array;
+	readonly indices: Uint32Array;
+	/** Axis-aligned bounds of the tile's hull: min x, y, z then max x, y, z. */
+	readonly bounds: readonly [number, number, number, number, number, number];
+}
+
+class Soup {
+	readonly p: number[] = [];
+	readonly i: number[] = [];
+	readonly b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
+	vertex(x: number, y: number, z: number): number {
+		const b = this.b;
+		if (x < b[0]!) b[0] = x;
+		if (y < b[1]!) b[1] = y;
+		if (z < b[2]!) b[2] = z;
+		if (x > b[3]!) b[3] = x;
+		if (y > b[4]!) b[4] = y;
+		if (z > b[5]!) b[5] = z;
+		this.p.push(x, y, z);
+		return this.p.length / 3 - 1;
+	}
+	tri(a: number, b: number, c: number) {
+		this.i.push(a, b, c);
+	}
+	/** A prism of `ring` (x, z pairs) from y0 to y1, capped. */
+	prism(ring: readonly (readonly [number, number])[], y0: number, y1: number) {
+		const n = ring.length;
+		const lo = ring.map(([x, z]) => this.vertex(x, y0, z));
+		const hi = ring.map(([x, z]) => this.vertex(x, y1, z));
+		for (let k = 0; k < n; k++) {
+			const j = (k + 1) % n;
+			this.tri(lo[k]!, lo[j]!, hi[j]!);
+			this.tri(lo[k]!, hi[j]!, hi[k]!);
+		}
+		for (let k = 1; k + 1 < n; k++) {
+			this.tri(hi[0]!, hi[k]!, hi[k + 1]!);
+			this.tri(lo[0]!, lo[k + 1]!, lo[k]!);
+		}
+	}
+	tile(): HullTile | null {
+		if (!this.i.length) return null;
+		return {
+			positions: Float32Array.from(this.p),
+			indices: Uint32Array.from(this.i),
+			bounds: this.b as unknown as HullTile['bounds']
+		};
+	}
+}
+
+const rectRing = (x0: number, x1: number, z0: number, z1: number): [number, number][] => [
+	[x0, z0],
+	[x1, z0],
+	[x1, z1],
+	[x0, z1]
+];
+
+/** The part's footprint as a ring, pulled in by INSET. */
+function ringOf(p: Part): [number, number][] {
+	const x0 = p.x0 + INSET,
+		x1 = p.x1 - INSET,
+		z0 = p.z0 + INSET,
+		z1 = p.z1 - INSET;
+	if (p.shape === 'cylinder') {
+		const cx = (x0 + x1) / 2,
+			cz = (z0 + z1) / 2,
+			rx = (x1 - x0) / 2,
+			rz = (z1 - z0) / 2;
+		return Array.from({ length: SIDES }, (_, k) => {
+			const a = ((k + 0.5) / SIDES) * Math.PI * 2;
+			return [cx + Math.cos(a) * rx, cz + Math.sin(a) * rz] as [number, number];
+		});
+	}
+	return rectRing(x0, x1, z0, z1);
+}
+
+/** The height a part's hull stops at: a wedge to its low edge, anything else under its roof. */
+function topOf(p: Part): number {
+	const drop = p.shape === 'wedge' && p.slope ? p.slope.drop : 0;
+	return p.y1 - drop - INSET * 0.5;
+}
+
+const tileIndex = (x: number, z: number): number => {
+	const i = Math.min(
+		HULL_TILES_X - 1,
+		Math.max(0, Math.floor(((x - CITY.x0) / (CITY.x1 - CITY.x0)) * HULL_TILES_X))
+	);
+	const k = Math.min(
+		HULL_TILES_Z - 1,
+		Math.max(0, Math.floor(((z - CITY.z0) / (CITY.z1 - CITY.z0)) * HULL_TILES_Z))
+	);
+	return i * HULL_TILES_Z + k;
+};
+
+/** The hull of every building, the highway, the footbridges and the raised blocks. */
+export function shadowHulls(layout: CityLayout): HullTile[] {
+	const tiles = Array.from({ length: HULL_TILES_X * HULL_TILES_Z }, () => new Soup());
+	const at = (x: number, z: number) => tiles[tileIndex(x, z)]!;
+	const mid = (r: Rect) => at((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2);
+
+	for (const b of layout.buildings) {
+		const soup = mid(b.lot);
+		for (const p of b.parts) {
+			const top = topOf(p);
+			if (top > p.y0) soup.prism(ringOf(p), p.y0, top);
+		}
+	}
+	for (const b of layout.bridges) mid(b).prism(rectRing(b.x0, b.x1, b.z0, b.z1), b.y - 1.2, b.y);
+	const hw = layout.highway;
+	if (hw) {
+		const w = hw.width / 2;
+		const turn = (yaw: number, x: number, z: number, lx: number, lz: number): [number, number] => {
+			const c = Math.cos(yaw),
+				s = Math.sin(yaw);
+			return [x + lx * c + lz * s, z - lx * s + lz * c];
+		};
+		for (const s of hw.spans) {
+			const l = s.length / 2;
+			const ring = (
+				[
+					[-w, -l],
+					[w, -l],
+					[w, l],
+					[-w, l]
+				] as const
+			).map(([lx, lz]) => turn(s.yaw, s.x, s.z, lx, lz));
+			at(s.x, s.z).prism(ring, hw.y - hw.depth, hw.y);
+		}
+		const under = hw.y - hw.depth;
+		for (const p of hw.pylons)
+			at(p.x, p.z).prism(rectRing(p.x - 1.5, p.x + 1.5, p.z - 1.5, p.z + 1.5), 0, under);
+	}
+	for (const t of levelsOf(layout).terraces)
+		if (t.kind === 'district') mid(t).prism(rectRing(t.x0, t.x1, t.z0, t.z1), 0, t.y - INSET);
+	return tiles.flatMap((t) => t.tile() ?? []);
+}

@@ -1,0 +1,362 @@
+// The city's cast shadows and contact shading (#334): everything that happens
+// per frame and per device. Behind Options > Experimental > City shadows; with
+// it off nothing here is built and the city is drawn exactly as before.
+//
+// How it works. The sun is CITY_LOOK.key, the one the cel bands already use.
+// Casters (shadowHull.ts's massing of every building, the highway and the
+// bridges; the trees and bigger props, as their coarsest stand-in models, and
+// only inside the reach where the draw has them wholly drawn, so a prop
+// dissolving out (#353) never leaves a full shadow behind; the player's craft
+// in every form) are drawn into one or two small maps from
+// the sun, as packed depth, each fitted to a square around the player or the
+// camera's view and snapped to whole texels so an edge never swims. The
+// city's and the props' shaders read the maps back with a thresholded test
+// (shadowShader.ts): one flat, darker tone with hard edges, never black.
+//
+// Cost. A cascade is one render pass of what its square can see, so the hulls
+// are culled by tile against the square and the props by a reach per kit,
+// far shorter than their draw reach. A desktop gets two cascades (a tight one
+// round the player, a wide one for the view), a touch device one wide map at
+// a quarter of the texels, WebGL 1 none: contact shading only (0013).
+import { Constants } from '@babylonjs/core/Engines/constants';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { Color4, Matrix, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import type { Scene } from '@babylonjs/core/scene';
+import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
+import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
+import { CITY, type CityLayout } from '../../core/city/layout';
+import { castReachOf } from '../../core/city/budget';
+import { craftMeshes } from '../casters';
+import { WORLD_GROUP } from '../groups';
+import {
+	buildingFeet,
+	CONTACT_HEIGHT,
+	CONTACT_TEXEL,
+	CONTACT_WIDTH,
+	contactField,
+	paintFeet,
+	PROP_REACH,
+	propFeet,
+	type Standing
+} from './contact';
+import type { CityLook } from './looks';
+import {
+	CASTER_FRAGMENT,
+	CASTER_VERTEX,
+	INSTANCE_CASTER_VERTEX,
+	type ShadeMode
+} from './shadowShader';
+import { shadowHulls, type HullTile } from './shadowHull';
+import {
+	boxInSquare,
+	cascadesFor,
+	CRAFT_BUDGET,
+	CRAFT_BUDGET_LOW_POWER,
+	CRAFT_PART_MAX,
+	DEPTH_RANGE,
+	lightMatrix
+} from './shadowMath';
+
+export interface RigOptions {
+	readonly lowPower: boolean;
+	readonly look: CityLook;
+}
+
+/** What the rig costs a frame, for the numbers in the PR and the debug log. */
+export interface RigStats {
+	readonly cascades: number;
+	/** Draw calls and triangles each cascade's last pass drew. */
+	readonly passes: readonly {
+		drawCalls: number;
+		triangles: number;
+		/** Of the triangles: the hulls', the props' and the craft's. */
+		hull: number;
+		props: number;
+		craft: number;
+	}[];
+	readonly hullTriangles: number;
+}
+
+export interface ShadowRig {
+	readonly mode: ShadeMode;
+	/** Where the kits stand, once they are placed: the street's contact bands go round them too. */
+	setPlacements(placements: readonly Standing[]): void;
+	/** The hull meshes: add them to the city's, so the arrival hides and shows them with it. */
+	readonly meshes: readonly Mesh[];
+	/** Wires a city or prop material to the maps and the contact field. */
+	receive(material: ShaderMaterial, kind: 'city' | 'prop'): void;
+	/** Metres from the eye the kit's props cast, 0 for none: the shadows' own reach, inside the draw's. */
+	castReach(kit: string): number;
+	/** Lets meshes cast: thin-instanced stand-ins, drawn by the shadow passes and never by the cameras. */
+	cast(meshes: readonly Mesh[]): void;
+	stats(): RigStats;
+	dispose(): void;
+}
+
+const rigs = new WeakMap<Scene, ShadowRig>();
+
+/** The rig of a scene, if the toggle is on and the city has made one. */
+export function rigOf(scene: Scene): ShadowRig | null {
+	return rigs.get(scene) ?? null;
+}
+
+const HIDDEN_FROM_CAMERAS = 0x10000000;
+/** The shadow's tone: a cool multiplier, and the most light a shadowed face keeps. */
+const TONE: readonly [number, number, number] = [0.88, 0.91, 1.06];
+
+export function createShadowRig(
+	scene: Scene,
+	layout: CityLayout,
+	{ lowPower, look }: RigOptions
+): ShadowRig {
+	const engine = scene.getEngine();
+	const cascades = cascadesFor(lowPower, engine.version >= 2);
+	const mode: ShadeMode = cascades.length ? 'full' : 'contact';
+	const craftBudget = lowPower ? CRAFT_BUDGET_LOW_POWER : CRAFT_BUDGET;
+
+	// The street's contact field.
+	const data = contactField(buildingFeet(layout), []);
+	const contact = new RawTexture(
+		data,
+		CONTACT_WIDTH,
+		CONTACT_HEIGHT,
+		Constants.TEXTUREFORMAT_RGBA,
+		scene,
+		false,
+		false,
+		Texture.BILINEAR_SAMPLINGMODE
+	);
+	contact.name = 'City contact';
+	contact.wrapU = contact.wrapV = Texture.CLAMP_ADDRESSMODE;
+	const contactBox = new Vector4(
+		CITY.x0,
+		CITY.z0,
+		1 / (CONTACT_WIDTH * CONTACT_TEXEL),
+		1 / (CONTACT_HEIGHT * CONTACT_TEXEL)
+	);
+
+	const receivers: ShaderMaterial[] = [];
+	const meshes: Mesh[] = [];
+	const eye = new Vector3();
+	const focus = new Vector3();
+	const tone = new Vector4(TONE[0], TONE[1], TONE[2], look.bands[1] * 0.9);
+
+	// Per cascade: the map, its matrix and info as the shaders read them.
+	const maps: RenderTargetTexture[] = [];
+	const matrices = cascades.map(() => Matrix.Identity());
+	const raw = cascades.map(() => new Float32Array(16));
+	const infos = cascades.map(
+		(c) => new Vector4(c.size, (2 * c.half) / c.size, c.bias / DEPTH_RANGE, 1)
+	);
+	const passes = cascades.map(() => ({ drawCalls: 0, triangles: 0, hull: 0, props: 0, craft: 0 }));
+
+	const casterMaterials: ShaderMaterial[] = [];
+	const hullMaterial = new ShaderMaterial(
+		'City shadow hull',
+		scene,
+		{ vertexSource: CASTER_VERTEX, fragmentSource: CASTER_FRAGMENT },
+		{ attributes: ['position'], uniforms: ['world', 'shadowM'] }
+	);
+	hullMaterial.backFaceCulling = false;
+	casterMaterials.push(hullMaterial);
+	const propCaster = new ShaderMaterial(
+		'City shadow props',
+		scene,
+		{ vertexSource: INSTANCE_CASTER_VERTEX, fragmentSource: CASTER_FRAGMENT },
+		{ attributes: ['position'], uniforms: ['world', 'shadowM'] }
+	);
+	propCaster.backFaceCulling = false;
+	casterMaterials.push(propCaster);
+
+	const tiles: { mesh: Mesh; bounds: HullTile['bounds'] }[] = [];
+	let hullTriangles = 0;
+	if (cascades.length) {
+		for (const [i, tile] of shadowHulls(layout).entries()) {
+			const mesh = new Mesh(`City shadow hull ${i}`, scene);
+			const vertices = new VertexData();
+			vertices.positions = tile.positions;
+			vertices.indices = tile.indices;
+			vertices.applyToMesh(mesh, false);
+			mesh.geometry?.clearCachedData();
+			mesh.material = hullMaterial;
+			// Drawn by the shadow passes only: the cameras' layer mask never matches.
+			mesh.layerMask = HIDDEN_FROM_CAMERAS;
+			mesh.renderingGroupId = WORLD_GROUP;
+			mesh.isPickable = false;
+			mesh.alwaysSelectAsActiveMesh = true;
+			mesh.freezeWorldMatrix();
+			mesh.doNotSyncBoundingInfo = true;
+			tiles.push({ mesh, bounds: tile.bounds });
+			meshes.push(mesh);
+			hullTriangles += tile.indices.length / 3;
+		}
+	}
+
+	const propMeshes: Mesh[] = [];
+	let craftVersion = 0;
+	let craftEnabled = -1;
+	let craftList: AbstractMesh[] = [];
+
+	/**
+	 * The craft's parts that make its shadow: the biggest first, until the
+	 * triangle budget is spent (a Veritech is 130k triangles, and from the sun
+	 * its shadow is its wings, body and tails). Chosen again when the craft is
+	 * replaced or a transformation shows other parts.
+	 */
+	function craftCasters(): AbstractMesh[] {
+		const entry = craftMeshes(scene);
+		if (!entry) return craftList;
+		const live = entry.meshes.filter((m) => m.isEnabled() && m.getTotalVertices() > 0);
+		if (entry.version === craftVersion && live.length === craftEnabled) return craftList;
+		craftVersion = entry.version;
+		craftEnabled = live.length;
+		const sized = live.map((mesh) => {
+			mesh.computeWorldMatrix(true);
+			return { mesh, radius: mesh.getBoundingInfo().boundingSphere.radiusWorld };
+		});
+		sized.sort((a, b) => b.radius - a.radius);
+		let spent = 0;
+		craftList = [];
+		for (const { mesh } of sized) {
+			const tris = mesh.getTotalIndices() / 3;
+			if (tris > CRAFT_PART_MAX || spent + tris > craftBudget) continue;
+			spent += tris;
+			craftList.push(mesh);
+			const source = (mesh as { sourceMesh?: AbstractMesh }).sourceMesh ?? mesh;
+			for (const map of maps) map.setMaterialForRendering(source, hullMaterial);
+		}
+		return craftList;
+	}
+
+	cascades.forEach((cascade, i) => {
+		const map = new RenderTargetTexture(`City shadow ${i}`, cascade.size, scene, {
+			generateMipMaps: false,
+			type: Constants.TEXTURETYPE_UNSIGNED_BYTE,
+			format: Constants.TEXTUREFORMAT_RGBA,
+			samplingMode: Texture.NEAREST_SAMPLINGMODE,
+			generateDepthBuffer: true,
+			generateStencilBuffer: false
+		});
+		map.wrapU = map.wrapV = Texture.CLAMP_ADDRESSMODE;
+		// 1.0 everywhere unpacks to a little over 1: nothing in the map is farther.
+		map.clearColor = new Color4(1, 1, 1, 1);
+		map.refreshRate = RenderTargetTexture.REFRESHRATE_RENDER_ONEVERYFRAME;
+		map.ignoreCameraViewport = true;
+		map.renderList = [];
+		const list: AbstractMesh[] = [];
+		map.getCustomRenderList = () => {
+			list.length = 0;
+			for (const t of tiles) if (boxInSquare(raw[i]!, t.bounds)) list.push(t.mesh);
+			for (const p of propMeshes) if (p.isEnabled() && !p.isDisposed()) list.push(p);
+			if (cascade.craft) list.push(...craftCasters());
+			return list;
+		};
+		map.onBeforeRenderObservable.add(() => {
+			for (const m of casterMaterials) m.setMatrix('shadowM', matrices[i]!);
+		});
+		map.onAfterRenderObservable.add(() => {
+			const stat = passes[i]!;
+			stat.drawCalls = stat.triangles = stat.hull = stat.props = stat.craft = 0;
+			for (const m of list) {
+				if (!m.isEnabled()) continue;
+				stat.drawCalls++;
+				const n = (m as Mesh).thinInstanceCount || 1;
+				const tris = (m.getTotalIndices() / 3) * n;
+				stat.triangles += tris;
+				if (tiles.some((t) => t.mesh === m)) stat.hull += tris;
+				else if (propMeshes.includes(m as Mesh)) stat.props += tris;
+				else stat.craft += tris;
+			}
+		});
+		maps.push(map);
+	});
+
+	// A cascade's square follows the player and the view, once a frame.
+	const forward = new Vector3();
+	const center: [number, number, number] = [0, 0, 0];
+	let attached = false;
+	const setAttached = (on: boolean) => {
+		if (on === attached) return;
+		attached = on;
+		for (const map of maps) {
+			const at = scene.customRenderTargets.indexOf(map);
+			if (on && at < 0) scene.customRenderTargets.push(map);
+			if (!on && at >= 0) scene.customRenderTargets.splice(at, 1);
+		}
+	};
+	const frame = scene.onBeforeRenderObservable.add(() => {
+		const camera = scene.activeCamera;
+		const live = tiles.length > 0 && tiles[0]!.mesh.isEnabled();
+		setAttached(live);
+		if (!camera || !live) return;
+		eye.copyFrom(camera.globalPosition);
+		const pivot = scene.getTransformNodeByName('Flight pivot');
+		if (pivot) focus.copyFrom(pivot.getAbsolutePosition());
+		else focus.copyFrom(eye);
+		camera.getDirectionToRef(Vector3.Forward(), forward);
+		forward.y = 0;
+		if (forward.lengthSquared() < 1e-6) forward.set(1, 0, 0);
+		forward.normalize();
+		cascades.forEach((c, i) => {
+			const off = c.half * c.ahead;
+			center[0] = focus.x + forward.x * off;
+			center[1] = focus.y;
+			center[2] = focus.z + forward.z * off;
+			lightMatrix(raw[i]!, look.key, center, c);
+			Matrix.FromArrayToRef(raw[i]!, 0, matrices[i]!);
+		});
+	});
+
+	const rig: ShadowRig = {
+		mode,
+		meshes,
+		receive(material, kind) {
+			material.setVector4('shadowTone', tone);
+			if (kind === 'city') {
+				material.setTexture('contact', contact);
+				material.setVector4('contactBox', contactBox);
+			}
+			if (mode === 'full') {
+				material.setTexture('shadowMap0', maps[0]!);
+				material.setTexture('shadowMap1', maps[1] ?? maps[0]!);
+				material.setMatrix('shadowM0', matrices[0]!);
+				material.setMatrix('shadowM1', matrices[1] ?? matrices[0]!);
+				material.setVector4('shadowInfo0', infos[0]!);
+				material.setVector4('shadowInfo1', infos[1] ?? new Vector4(1, 1, 0, 0));
+			}
+			receivers.push(material);
+		},
+		setPlacements(placements) {
+			paintFeet(data, propFeet(placements), 1, PROP_REACH);
+			contact.update(data);
+		},
+		castReach: (kit) => (cascades.length ? castReachOf(kit, lowPower) : 0),
+		cast(list) {
+			for (const mesh of list) {
+				mesh.material = propCaster;
+				mesh.layerMask = HIDDEN_FROM_CAMERAS;
+				propMeshes.push(mesh);
+			}
+		},
+		stats: () => ({ cascades: cascades.length, passes, hullTriangles }),
+		dispose() {
+			scene.onBeforeRenderObservable.remove(frame);
+			setAttached(false);
+			for (const map of maps) map.dispose();
+			for (const m of meshes) m.dispose();
+			for (const m of casterMaterials) m.dispose();
+			contact.dispose();
+			rigs.delete(scene);
+		}
+	};
+	rigs.set(scene, rig);
+	// For the numbers in the PR and for looking at the passes by hand.
+	(globalThis as { __robotechShadows?: unknown }).__robotechShadows = { scene, stats: rig.stats };
+	return rig;
+}
