@@ -24,13 +24,15 @@ import {
 	hitMany,
 	isDown,
 	type Health,
-	type HitEvent
+	type HitEvent,
+	type Tier
 } from '../combat/damage';
 import type { FlightState } from '../flight/model';
 import { clamp, decay, length, slerp, sub, type Quat, type Vec3 } from '../math';
 import { pointAt, tangentAt, type Path } from '../mission/path';
 import { lookRotation } from '../mission/sequencer';
 import type { Roam } from './roam';
+import type { Role } from '../waves/waves';
 
 export const LEAD = {
 	/** Metres in front of the player on the way down, along the same route. */
@@ -64,17 +66,39 @@ export interface Lead {
 	 * its route.
 	 */
 	readonly roam?: Roam | null;
+	/**
+	 * Breaking in through the ceiling with a wave (#447, core/waves): set from
+	 * its arrival until it levels out under the hole, when it starts to roam.
+	 * Absent or null: not dropping.
+	 */
+	readonly drop?: Drop | null;
+	/** Its slot's role in a wave (#447, core/waves); absent for the intruder of a run without waves. */
+	readonly role?: Role;
+}
+
+/** A wave's arrival through the torn ceiling (#447, core/waves stepDrop). */
+export interface Drop {
+	/** Ms it still waits above the ceiling before it falls through. */
+	readonly delayMs: number;
+	/** Where it levels out under the hole and joins the city's streets. */
+	readonly to: Vec3;
+	/** Its fall, m/s down (eases off near `to`). */
+	readonly speed: number;
 }
 
 /** Its tier in the damage model: an ace's mount (core/combat/damage TIERS). */
-export const LEAD_TIER = 'leader';
+export const LEAD_TIER: Tier = 'leader';
 
 function at(path: Path, s: number): { position: Vec3; orientation: Quat } {
 	return { position: pointAt(path, s), orientation: lookRotation(tangentAt(path, s)) };
 }
 
-/** The lead at the start of the arrival: `ahead` metres down the route from the player. */
-export function createLead(path: Path, arrival: Arrival): Lead {
+/**
+ * The lead at the start of the arrival: `ahead` metres down the route from the
+ * player. `tier` is the leader's, unless the waves (#447) make it the first
+ * wave's battle pod.
+ */
+export function createLead(path: Path, arrival: Arrival, tier: Tier = LEAD_TIER): Lead {
 	const travelled = Math.min(path.total, arrival.travelled + LEAD.ahead);
 	const { position, orientation } = at(path, travelled);
 	return {
@@ -83,7 +107,7 @@ export function createLead(path: Path, arrival: Arrival): Lead {
 		before: position,
 		orientation,
 		moving: true,
-		health: createHealth(LEAD_TIER)
+		health: createHealth(tier)
 	};
 }
 

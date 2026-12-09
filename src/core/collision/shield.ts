@@ -87,6 +87,17 @@ export interface ShieldState {
 	readonly spent: number;
 	/** Whether the last hit landed with the shield down. */
 	readonly down: boolean;
+	/**
+	 * Full hits it holds this run, when protoculture has raised it past
+	 * `tuning.capacity` (#444, raiseShield); absent, the tuning's. Held here,
+	 * in the run's state, so a new run (createShield) starts at the base.
+	 */
+	readonly capacity?: number;
+}
+
+/** Full hits `shield` holds: the tuning's, or more once protoculture raised it (#444). */
+export function shieldCapacity(shield: ShieldState, tuning: ShieldTuning): number {
+	return shield.capacity ?? tuning.capacity;
 }
 
 /** One hit: the sound and the flare fire on it. */
@@ -134,7 +145,7 @@ export function createShield(): ShieldState {
 function spentAt(shield: ShieldState, atMs: number, tuning: ShieldTuning): number {
 	const refilling = atMs - shield.hitAt - tuning.regenDelayMs;
 	if (!(refilling > 0) || shield.spent <= 0) return shield.spent;
-	return Math.max(0, shield.spent - (refilling * tuning.capacity) / tuning.regenMs);
+	return Math.max(0, shield.spent - (refilling * shieldCapacity(shield, tuning)) / tuning.regenMs);
 }
 
 /**
@@ -142,7 +153,7 @@ function spentAt(shield: ShieldState, atMs: number, tuning: ShieldTuning): numbe
  * scores for the player, and what the bubble's brightness follows.
  */
 export function shieldFraction(shield: ShieldState, atMs: number, tuning: ShieldTuning): number {
-	return Math.max(0, 1 - spentAt(shield, atMs, tuning) / tuning.capacity);
+	return Math.max(0, 1 - spentAt(shield, atMs, tuning) / shieldCapacity(shield, tuning));
 }
 
 /** Lands `blow` at `atMs`. No debounce: each call is one hit. */
@@ -153,8 +164,9 @@ export function strikeShield(
 	tuning: ShieldTuning
 ): { shield: ShieldState; hit: ShieldHit } {
 	const before = spentAt(shield, atMs, tuning);
+	const capacity = shieldCapacity(shield, tuning);
 	// A hair of slack, so five fifths make empty.
-	const down = before >= tuning.capacity - 1e-9;
+	const down = before >= capacity - 1e-9;
 	const d = blow.direction;
 	const hit: ShieldHit = {
 		strength: blow.strength,
@@ -163,14 +175,60 @@ export function strikeShield(
 	};
 	return {
 		shield: {
+			...shield,
 			touchedAt: atMs,
 			hitAt: atMs,
 			strength: hit.strength,
 			direction: hit.direction,
-			spent: Math.min(tuning.capacity, before + Math.max(0, blow.damage)),
+			spent: Math.min(capacity, before + Math.max(0, blow.damage)),
 			down
 		},
 		hit
+	};
+}
+
+/**
+ * A shield pack (#443): `hits` full hits' worth back at `atMs`, never past
+ * full. Not a hit: no flare, no wait. A refill already under way carries on
+ * from the new level.
+ */
+export function restoreShield(
+	shield: ShieldState,
+	hits: number,
+	atMs: number,
+	tuning: ShieldTuning
+): ShieldState {
+	const now = spentAt(shield, atMs, tuning);
+	if (now <= 0 || !(hits > 0)) return shield;
+	// Under way, the refill's clock restarts here, from the level the pack leaves.
+	const refilling = atMs - shield.hitAt - tuning.regenDelayMs > 0;
+	return {
+		...shield,
+		spent: Math.max(0, now - hits),
+		hitAt: refilling ? atMs - tuning.regenDelayMs : shield.hitAt
+	};
+}
+
+/**
+ * Protoculture (#444): the shield holds `hits` more full hits for the rest of
+ * the run, the new ones filled; what was drained stays drained. A refill
+ * under way carries on from the level it had reached.
+ */
+export function raiseShield(
+	shield: ShieldState,
+	hits: number,
+	atMs: number,
+	tuning: ShieldTuning
+): ShieldState {
+	if (!(hits > 0)) return shield;
+	const now = spentAt(shield, atMs, tuning);
+	// The refill rate follows the capacity, so pin the level reached before raising it.
+	const refilling = atMs - shield.hitAt - tuning.regenDelayMs > 0;
+	return {
+		...shield,
+		spent: now,
+		hitAt: refilling && now > 0 ? atMs - tuning.regenDelayMs : shield.hitAt,
+		capacity: shieldCapacity(shield, tuning) + hits
 	};
 }
 

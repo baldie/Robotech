@@ -516,6 +516,19 @@ What the city shell (#216, `src/core/city/`, `?biome=city`) rests on.
     wiki's Nyan-Nyan article, which gives White Dragon as the Robotech
     equivalent. [unverified] against a Robotech-side source.
   - The game hangs one "WHITE DRAGON" sign on the boulevard.
+- **Miss Macross** is the beauty pageant held in Macross City aboard the
+  SDF-1, and it keeps that name in Robotech. Minmei enters it in episode 9,
+  "Miss Macross"; episode 11, "First Contact", says "Minmei's victory in the
+  Miss Macross pageant opens many opportunities for her"; and in episode 12
+  the three Zentraedi who watched its broadcast volunteer to be micronized.
+  Source: <https://en.wikipedia.org/wiki/List_of_Robotech_episodes>. [solid]
+  - **When:** between the February 2009 fold and the March 2010 return to
+    Earth, so 2009. The episode list gives no date. [unverified]
+  - **In the game (#271, Options > Experimental):** a rooftop billboard by the
+    boulevard and a few posters at street level, still up from the pageant.
+    They carry only the name, "MACROSS CITY PAGEANT 2009" and "FINAL NIGHT"
+    (invented), and an abstract sunburst. They show no character, no likeness
+    and nothing copied from the show.
 - **The March 2011 assault badly damages it** (see Timeline above). The
   game's city is shown intact and evacuated in a rush, before the damage.
 
