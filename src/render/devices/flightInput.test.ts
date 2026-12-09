@@ -915,23 +915,22 @@ describe('on foot (#222)', () => {
 		expect(input.consumeExit()).toBe(true);
 	});
 
-	it('runs on W/A/S/D, looks with the mouse’s travel, and sprints on Shift', () => {
+	it('runs on W/A/S/D, turns on the arrows, never on the mouse, and sprints on Shift', () => {
 		guardianInput();
 		input.setFoot(true);
 		emit(canvas, 'keydown', { code: 'KeyW' });
 		emit(canvas, 'keydown', { code: 'KeyD' });
 		emit(canvas, 'keydown', { code: 'ShiftLeft' });
+		// The mouse does not turn or look (David, 2026-12-09, #360).
 		emit(canvas, 'mousemove', { clientX: 100, clientY: 50, movementX: 100, movementY: -20 });
 		const step = input.sampleFoot(16);
 		expect(step.forward).toBe(1);
 		expect(step.right).toBe(1);
 		expect(step.sprint).toBe(true);
-		expect(step.turn).toBeGreaterThan(0);
-		expect(step.tilt).toBeGreaterThan(0);
-		// The travel is consumed: the next step turns no further.
-		expect(input.sampleFoot(16).turn).toBe(0);
-		// And the stick the machine reads does not fly the craft's yaw from the mouse.
-		expect(input.sampleStep(16).yaw).toBe(0);
+		expect(step.turn).toBe(0);
+		expect(step.tilt).toBe(0);
+		emit(canvas, 'keydown', { code: 'ArrowRight' });
+		expect(input.sampleFoot(16).turn).toBeGreaterThan(0);
 	});
 
 	it('splits a touch screen: the left thumb runs, the right thumb looks', () => {

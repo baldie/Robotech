@@ -202,11 +202,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		'pointerdown',
 		(event) => {
 			canvas.focus({ preventScroll: true });
-			// On foot (#222) a click takes the mouse for the look, as a shooter does.
-			if (event.pointerType === 'mouse' && foot) {
-				void Promise.resolve(canvas.requestPointerLock?.()).catch(() => undefined);
-				return;
-			}
 			// The mouse's left button holds the gun's trigger (#220), where Guardian is.
 			if (event.pointerType === 'mouse' && event.button === 0 && guardian) mouseFire = true;
 			// Its right button launches the missiles (#221).
@@ -341,13 +336,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		(event) => {
 			if (!flightFocused()) return;
 			if (fingers.size > 0 || performance.now() - lastTouchMs < TOUCH_MOUSE_QUIET_MS) return;
-			if (foot) {
-				// The look: the mouse's travel, locked or not.
-				lookX += event.movementX ?? 0;
-				lookY += event.movementY ?? 0;
-				useMouse();
-				return;
-			}
 			const box = canvas.getBoundingClientRect();
 			if (box.width === 0 || box.height === 0) return;
 			// The mouse only turns (#123): W/S pitch, so the reticle rides the horizon.
@@ -570,8 +558,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		const right = clampAxis(keysR + (touch?.right ?? 0) + padMove.x);
 		const look = footLook(
 			{
-				mouse: { x: pointer === 'touch' ? 0 : lookX, y: pointer === 'touch' ? 0 : lookY },
-				thumb: { x: pointer === 'touch' ? lookX : 0, y: pointer === 'touch' ? lookY : 0 },
+				thumb: { x: lookX, y: lookY },
 				stick: padLook,
 				// The arrows: ← → turn the look; ↑ ↓ run, as W and S.
 				keys: { x: held('yawRight') - held('yawLeft'), y: 0 }
@@ -675,8 +662,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		},
 		/**
 		 * On foot or not (#222): main.ts says so as the pilot gets out and back
-		 * in. Out, the fingers and the mouse look and move; in, they fly. The
-		 * mouse is let go of.
+		 * in. Out, the keys, the fingers and the sticks look and move (never
+		 * the mouse, #360); in, they fly.
 		 */
 		setFoot(on: boolean) {
 			if (on === foot) return;
@@ -684,7 +671,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			fingers.clear();
 			lookX = lookY = 0;
 			mouseFire = false;
-			if (!on && document.pointerLockElement === canvas) document.exitPointerLock?.();
 		},
 		get onFoot() {
 			return foot;

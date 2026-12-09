@@ -2,8 +2,8 @@
  * On-foot controls (#222), engine-free: what the devices' raw travel means as
  * the pilot's stick and look. The DOM wiring is render/devices/flightInput.
  *
- * - Keyboard and mouse: W/S/A/D run, the mouse looks (its travel, the page's
- *   pointer locked after a click), the arrows look too, Shift sprints.
+ * - Keyboard: W/S/A/D run, ← → turn, Shift sprints. The mouse does not turn or
+ *   look, on foot as in the machine (David, 2026-12-09, #360).
  * - Pad: the left stick runs, the right stick looks, A sprints.
  * - Touch, with nothing drawn (Decisions/0012's spirit): a thumb landing on the
  *   left half is an invisible stick from where it landed, pushed past its gate
@@ -17,8 +17,6 @@ import type { FootIntent } from '../onfoot/pilot';
 export type { FootIntent };
 
 export const FOOT_INPUT = {
-	/** Radians of look per pixel of mouse travel. */
-	mouse: 0.0024,
 	/** Radians of look per pixel of a thumb's drag. */
 	thumb: 0.006,
 	/** Radians a second at full stick or an arrow held. */
@@ -44,8 +42,6 @@ export function footStick(dx: number, dy: number, radius: number) {
 }
 
 export interface LookTravel {
-	/** Pixels the mouse travelled (y down). */
-	readonly mouse: { readonly x: number; readonly y: number };
 	/** Pixels the look thumb dragged (y down). */
 	readonly thumb: { readonly x: number; readonly y: number };
 	/** The right stick, -1..1 (y down). */
@@ -58,9 +54,7 @@ export interface LookTravel {
 export function footLook(t: LookTravel, dtMs: number): { turn: number; tilt: number } {
 	const rate = (FOOT_INPUT.stickRate * dtMs) / 1000;
 	return {
-		turn:
-			t.mouse.x * FOOT_INPUT.mouse + t.thumb.x * FOOT_INPUT.thumb + (t.stick.x + t.keys.x) * rate,
-		tilt:
-			-t.mouse.y * FOOT_INPUT.mouse - t.thumb.y * FOOT_INPUT.thumb + (-t.stick.y + t.keys.y) * rate
+		turn: t.thumb.x * FOOT_INPUT.thumb + (t.stick.x + t.keys.x) * rate,
+		tilt: -t.thumb.y * FOOT_INPUT.thumb + (-t.stick.y + t.keys.y) * rate
 	};
 }

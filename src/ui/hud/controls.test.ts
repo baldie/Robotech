@@ -37,7 +37,7 @@ describe('controlsHint with Guardian mode (#218)', () => {
 
 describe('the on-foot reminder (#222)', () => {
 	it('names the run, the look and the way back in, for each device', () => {
-		expect(footHint('mouse')).toBe('WASD run · Mouse look · Shift sprint · G get in');
+		expect(footHint('mouse')).toBe('WASD run · ←/→ turn · Shift sprint · G get in');
 		expect(footHint('gamepad')).toBe('Left stick run · Right stick look · A sprint · B get in');
 		expect(footHint('touch')).toBe('Left thumb run · right thumb look');
 	});

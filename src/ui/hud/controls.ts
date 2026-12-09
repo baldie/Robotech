@@ -7,7 +7,7 @@ export function footHint(device: InputDevice): string {
 	if (device === 'gamepad')
 		return `Left stick run · Right stick look · ${padOf('boost')} sprint · ${padOf('exit')} get in`;
 	if (device === 'touch') return 'Left thumb run · right thumb look';
-	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · Mouse look · ${keyOf('boost')} sprint · ${keyOf('exit')} get in`;
+	return `${keyOf('pitchForward')}${keyOf('rollLeft')}${keyOf('pitchBack')}${keyOf('rollRight')} run · ${keyOf('yawLeft')}/${keyOf('yawRight')} turn · ${keyOf('boost')} sprint · ${keyOf('exit')} get in`;
 }
 
 /**

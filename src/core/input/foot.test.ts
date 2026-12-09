@@ -17,20 +17,17 @@ describe('on-foot controls (#222)', () => {
 		expect(footStick(0, -100 * FOOT_INPUT.sprintGate, 100).sprint).toBe(true);
 	});
 
-	it('looks right and up for the mouse moved right and up, and the thumb the same', () => {
-		const mouse = footLook({ mouse: { x: 100, y: -50 }, thumb: none, stick: none, keys: none }, 16);
-		expect(mouse.turn).toBeCloseTo(100 * FOOT_INPUT.mouse, 9);
-		expect(mouse.tilt).toBeCloseTo(50 * FOOT_INPUT.mouse, 9);
-		const thumb = footLook({ mouse: none, thumb: { x: 10, y: 10 }, stick: none, keys: none }, 16);
-		expect(thumb.turn).toBeGreaterThan(0);
-		expect(thumb.tilt).toBeLessThan(0);
+	it('looks right and down for the thumb dragged right and down', () => {
+		const thumb = footLook({ thumb: { x: 10, y: 10 }, stick: none, keys: none }, 16);
+		expect(thumb.turn).toBeCloseTo(10 * FOOT_INPUT.thumb, 9);
+		expect(thumb.tilt).toBeCloseTo(-10 * FOOT_INPUT.thumb, 9);
 	});
 
 	it('turns the look at a rate with the right stick or the arrows', () => {
-		const second = footLook({ mouse: none, thumb: none, stick: { x: 1, y: -1 }, keys: none }, 1000);
+		const second = footLook({ thumb: none, stick: { x: 1, y: -1 }, keys: none }, 1000);
 		expect(second.turn).toBeCloseTo(FOOT_INPUT.stickRate, 9);
 		expect(second.tilt).toBeCloseTo(FOOT_INPUT.stickRate, 9);
-		const arrows = footLook({ mouse: none, thumb: none, stick: none, keys: { x: -1, y: 1 } }, 500);
+		const arrows = footLook({ thumb: none, stick: none, keys: { x: -1, y: 1 } }, 500);
 		expect(arrows.turn).toBeCloseTo(-FOOT_INPUT.stickRate / 2, 9);
 		expect(arrows.tilt).toBeCloseTo(FOOT_INPUT.stickRate / 2, 9);
 	});

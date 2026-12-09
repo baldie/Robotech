@@ -197,7 +197,7 @@ export function controlRows(
 				},
 				{
 					action: 'On foot: look',
-					keys: `Mouse · ${keyOf('yawLeft')} ${keyOf('yawRight')}`,
+					keys: `${keyOf('yawLeft')} ${keyOf('yawRight')} turn`,
 					pad: 'Right stick',
 					touch: 'Drag on the right half'
 				}
