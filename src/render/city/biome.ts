@@ -48,6 +48,7 @@ import { createFootStage, type FootStage } from './footStage';
 import { preloadPilot } from './pilotView';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
+import { pickCarAlarm } from '../../core/audio/carAlarm';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -158,7 +159,10 @@ export function loadCityBiome(
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
 	rig?.setPlacements(props.placements);
 	const glass = pickGlass(search) ? createGlassKit(scene, layout, look, { lowPower }) : null;
-	const breakables = breakable ? createBreakablesKit(props, { lowPower }) : null;
+	// Car alarms (#430, Options > Experimental > Car alarms): a dented car's alarm goes off.
+	const breakables = breakable
+		? createBreakablesKit(props, { lowPower, alarms: pickCarAlarm(search) !== null })
+		: null;
 	const view: CityView = {
 		...shell,
 		meshes: [

@@ -140,6 +140,21 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'blocks', label: 'C: Blocks' }
 		]
 	}),
+	// `?caralarm=whoop|twotone|horn` (core/audio/carAlarm pickCarAlarm, ui/carAlarmAudio):
+	// a dented car's alarm, and the #430 card's three placeholder sounds.
+	choice({
+		param: 'caralarm',
+		label: 'Car alarms',
+		about:
+			'Dent a car in Macross City and its alarm goes off for 8 s; hit it again to finish it. Pick its sound',
+		issue: 430,
+		options: [
+			{ value: 'off', label: 'Off' },
+			{ value: 'whoop', label: 'A: Whoop' },
+			{ value: 'twotone', label: 'B: Two-tone' },
+			{ value: 'horn', label: 'C: Horn' }
+		]
+	}),
 	// `?facades=classic` (core/city/pick pickFacades, render/city/looks trim): card for #419.
 	choice({
 		param: 'facades',

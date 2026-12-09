@@ -92,10 +92,11 @@ describe('the experiment registry (#255)', () => {
 		// Only what is still undecided: the building interiors (#217, ?at=inside),
 		// kept until the pilot can walk round the city (David, 2026-12-09),
 		// the protoculture pickups (#361), and the building facades (#419), and the radar's look (#415),
-		// and the run meters with their look (#442).
+		// and the run meters with their look (#442), and the car alarms (#430).
 		expect([...params].sort()).toEqual([
 			'aiedit',
 			'at',
+			'caralarm',
 			'facades',
 			'meterlook',
 			'meters',
