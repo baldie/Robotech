@@ -214,6 +214,7 @@ const silentFilm: FilmControls = {
 	alarm() {},
 	transform() {},
 	gear() {},
+	wantFootsteps() {},
 	footfall() {},
 	kill() {},
 	gun() {},
