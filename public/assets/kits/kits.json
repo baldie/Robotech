@@ -1,0 +1,565 @@
+[
+	{
+		"id": "boxes",
+		"source": "assets/source/props/free_pack_-_boxes/scene.gltf",
+		"private": false,
+		"sourceHash": "d4a967dcb10b6372",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 19538,
+		"sourceTriangles": 2428,
+		"triangles": 1125,
+		"primitives": 5,
+		"items": [
+			{
+				"id": "open",
+				"triangles": 300,
+				"size": [
+					1.117,
+					0.457,
+					0.649
+				]
+			},
+			{
+				"id": "carton",
+				"triangles": 299,
+				"size": [
+					0.876,
+					0.455,
+					0.335
+				]
+			},
+			{
+				"id": "crate",
+				"triangles": 76,
+				"size": [
+					0.589,
+					0.455,
+					0.723
+				]
+			},
+			{
+				"id": "cube",
+				"triangles": 168,
+				"size": [
+					0.337,
+					0.307,
+					0.337
+				]
+			},
+			{
+				"id": "tote",
+				"triangles": 282,
+				"size": [
+					0.614,
+					0.282,
+					0.319
+				]
+			}
+		]
+	},
+	{
+		"id": "car1",
+		"source": "assets/private/low_poly_car_1/scene.gltf",
+		"private": true,
+		"sourceHash": "7ad619742a686d89",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 6791,
+		"sourceTriangles": 8107,
+		"triangles": 529,
+		"primitives": 2,
+		"items": [
+			{
+				"id": "truck",
+				"triangles": 529,
+				"size": [
+					2.488,
+					2.902,
+					5.499
+				]
+			}
+		]
+	},
+	{
+		"id": "car2",
+		"source": "assets/private/low_poly_car_2/scene.gltf",
+		"private": true,
+		"sourceHash": "d549361256a4710d",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 4189,
+		"sourceTriangles": 2282,
+		"triangles": 472,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "boxy",
+				"triangles": 472,
+				"size": [
+					1.648,
+					1.567,
+					3.891
+				]
+			}
+		]
+	},
+	{
+		"id": "car3",
+		"source": "assets/source/props/low_poly_car_3/scene.gltf",
+		"private": false,
+		"sourceHash": "30f1ebe8d794b5fd",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 4264,
+		"sourceTriangles": 3092,
+		"triangles": 500,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "puma",
+				"triangles": 500,
+				"size": [
+					1.741,
+					1.226,
+					4.182
+				]
+			}
+		]
+	},
+	{
+		"id": "car4",
+		"source": "assets/private/low_poly_car_4/scene.gltf",
+		"private": true,
+		"sourceHash": "c225ceb1f3f2d00c",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 6411,
+		"sourceTriangles": 5756,
+		"triangles": 506,
+		"primitives": 2,
+		"items": [
+			{
+				"id": "coupe",
+				"triangles": 506,
+				"size": [
+					1.834,
+					1.287,
+					4.279
+				]
+			}
+		]
+	},
+	{
+		"id": "furniture",
+		"source": "assets/source/props/home_furniture/scene.gltf",
+		"private": false,
+		"sourceHash": "10f1418043f5c307",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 31566,
+		"sourceTriangles": 13662,
+		"triangles": 4136,
+		"primitives": 10,
+		"items": [
+			{
+				"id": "sofa",
+				"triangles": 756,
+				"size": [
+					2.102,
+					0.836,
+					0.874
+				]
+			},
+			{
+				"id": "armchair",
+				"triangles": 452,
+				"size": [
+					1.005,
+					0.836,
+					0.874
+				]
+			},
+			{
+				"id": "table",
+				"triangles": 76,
+				"size": [
+					1.394,
+					0.426,
+					0.9
+				]
+			},
+			{
+				"id": "stool",
+				"triangles": 68,
+				"size": [
+					0.337,
+					0.417,
+					0.337
+				]
+			},
+			{
+				"id": "cabinet",
+				"triangles": 800,
+				"size": [
+					0.875,
+					1.998,
+					0.564
+				]
+			},
+			{
+				"id": "sideboard",
+				"triangles": 84,
+				"size": [
+					1.807,
+					0.425,
+					0.428
+				]
+			},
+			{
+				"id": "tv",
+				"triangles": 54,
+				"size": [
+					1.404,
+					0.767,
+					0.18
+				]
+			},
+			{
+				"id": "lamp",
+				"triangles": 246,
+				"size": [
+					0.548,
+					1.43,
+					0.548
+				]
+			},
+			{
+				"id": "plant",
+				"triangles": 800,
+				"size": [
+					1.254,
+					0.995,
+					1.178
+				]
+			},
+			{
+				"id": "fern",
+				"triangles": 800,
+				"size": [
+					0.5,
+					0.357,
+					0.545
+				]
+			}
+		]
+	},
+	{
+		"id": "lights",
+		"source": "assets/private/3d_traffic_lights_low_poy/scene.gltf",
+		"private": true,
+		"sourceHash": "2925958c2fa286c8",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 9198,
+		"sourceTriangles": 2056,
+		"triangles": 802,
+		"primitives": 4,
+		"items": [
+			{
+				"id": "signal",
+				"triangles": 400,
+				"size": [
+					0.876,
+					6.499,
+					1.025
+				]
+			},
+			{
+				"id": "crossing",
+				"triangles": 402,
+				"size": [
+					0.63,
+					3.827,
+					0.671
+				]
+			}
+		]
+	},
+	{
+		"id": "street",
+		"source": "assets/private/free_lowpoly_city_props_pack__by_maha/scene.gltf",
+		"private": true,
+		"sourceHash": "ba1e11d60ef51b4b",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 40702,
+		"sourceTriangles": 24556,
+		"triangles": 4184,
+		"primitives": 12,
+		"items": [
+			{
+				"id": "bench",
+				"triangles": 328,
+				"size": [
+					1.791,
+					0.965,
+					0.624
+				]
+			},
+			{
+				"id": "bin",
+				"triangles": 228,
+				"size": [
+					0.557,
+					0.805,
+					0.583
+				]
+			},
+			{
+				"id": "basket",
+				"triangles": 616,
+				"size": [
+					0.645,
+					0.797,
+					0.645
+				]
+			},
+			{
+				"id": "shelter",
+				"triangles": 400,
+				"size": [
+					3.43,
+					2.332,
+					1.323
+				]
+			},
+			{
+				"id": "aboard",
+				"triangles": 232,
+				"size": [
+					0.483,
+					0.789,
+					0.4
+				]
+			},
+			{
+				"id": "postbox",
+				"triangles": 176,
+				"size": [
+					0.853,
+					1.602,
+					0.601
+				]
+			},
+			{
+				"id": "cone",
+				"triangles": 182,
+				"size": [
+					0.443,
+					0.811,
+					0.443
+				]
+			},
+			{
+				"id": "barrel",
+				"triangles": 400,
+				"size": [
+					0.695,
+					0.935,
+					0.695
+				]
+			},
+			{
+				"id": "jersey",
+				"triangles": 200,
+				"size": [
+					2.541,
+					1.167,
+					0.49
+				]
+			},
+			{
+				"id": "fence",
+				"triangles": 400,
+				"size": [
+					1.98,
+					0.919,
+					0.252
+				]
+			},
+			{
+				"id": "sawhorse",
+				"triangles": 400,
+				"size": [
+					1.716,
+					0.75,
+					0.331
+				]
+			},
+			{
+				"id": "cafe",
+				"triangles": 622,
+				"size": [
+					2.116,
+					1.132,
+					2.01
+				]
+			}
+		]
+	},
+	{
+		"id": "suv",
+		"source": "assets/private/low_poly_suv/scene.gltf",
+		"private": true,
+		"sourceHash": "e1ff79f4e11ee879",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 3531,
+		"sourceTriangles": 2998,
+		"triangles": 534,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "suv",
+				"triangles": 534,
+				"size": [
+					2,
+					1.867,
+					4.565
+				]
+			}
+		]
+	},
+	{
+		"id": "trees",
+		"source": "assets/source/props/free_pack_-_tree/scene.gltf",
+		"private": false,
+		"sourceHash": "20d74434df0ad1c8",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 22790,
+		"sourceTriangles": 7253,
+		"triangles": 1325,
+		"primitives": 8,
+		"items": [
+			{
+				"id": "pine",
+				"triangles": 300,
+				"size": [
+					2.912,
+					8.045,
+					3.022
+				]
+			},
+			{
+				"id": "fir",
+				"triangles": 331,
+				"size": [
+					4.119,
+					9.223,
+					4.355
+				]
+			},
+			{
+				"id": "spruce",
+				"triangles": 300,
+				"size": [
+					5.207,
+					10.228,
+					4.672
+				]
+			},
+			{
+				"id": "sapling",
+				"triangles": 299,
+				"size": [
+					2.048,
+					4.543,
+					1.883
+				]
+			},
+			{
+				"id": "pine.far",
+				"triangles": 24,
+				"size": [
+					2.498,
+					8.045,
+					2.602
+				]
+			},
+			{
+				"id": "fir.far",
+				"triangles": 24,
+				"size": [
+					3.178,
+					7.901,
+					3.314
+				]
+			},
+			{
+				"id": "spruce.far",
+				"triangles": 24,
+				"size": [
+					4.676,
+					10.228,
+					4.28
+				]
+			},
+			{
+				"id": "sapling.far",
+				"triangles": 23,
+				"size": [
+					1.66,
+					2.936,
+					1.621
+				]
+			}
+		]
+	},
+	{
+		"id": "vending",
+		"source": "assets/private/pixel_vendine_machine/scene.gltf",
+		"private": true,
+		"sourceHash": "f205647c13b527cc",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 23772,
+		"sourceTriangles": 5319,
+		"triangles": 278,
+		"primitives": 2,
+		"items": [
+			{
+				"id": "vending",
+				"triangles": 278,
+				"size": [
+					1.206,
+					1.804,
+					0.8
+				]
+			}
+		]
+	}
+]
