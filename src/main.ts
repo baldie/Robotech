@@ -11,6 +11,7 @@ import { leanOrientation, stepLean } from './core/camera/roll';
 import {
 	canReplay,
 	catapultFired,
+	collectProtoculture,
 	controlHandedOver,
 	createRun,
 	doorsShut,
@@ -54,7 +55,12 @@ import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { createShieldBubble } from './render/shield';
 import { barrierFor } from './render/barrier';
-import { defaultShieldTuning, pickShield, shieldFraction } from './core/collision/shield';
+import {
+	defaultShieldTuning,
+	pickShield,
+	shieldCapacity,
+	shieldFraction
+} from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
@@ -163,6 +169,8 @@ import {
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
+import { createVictory, createWaveHud } from './ui/hud/waveHud';
+import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import {
 	canRetry,
 	deadlyRoam,
@@ -285,10 +293,13 @@ const death = pickDeath(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, Options > Experimental > Spare Veritech): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
+// The waves (#447, Options > Experimental > Waves): in the city, three waves
+// through the ceiling breach, a boss on the third, victory after it.
+const waves = pickWaves(search);
 const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
 // The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
-// building that hides one. With Protoculture on. The pulse look (#434, A).
+// building that hides one. Standard with Protoculture (`?protoculture=off` drops it). The pulse look (#434, A).
 const radarHud = createRadarHud(document, () => shieldSound.blip());
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(search);
@@ -359,14 +370,15 @@ const city =
 		: null);
 loading.remove();
 overlay?.ready();
-// Protoculture (#361), Options > Experimental > Protoculture with On foot: the
+// Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
-// headless check. Nothing counts them.
+// headless check. With Run meters on, each adds a tick to every bar (#444).
 const watched = new WeakSet<object>();
 function watchProtoculture(protoculture: Protoculture | null) {
 	if (!protoculture || watched.has(protoculture)) return;
 	watched.add(protoculture);
 	protoculture.on('collected', (e) => {
+		run = collectProtoculture(run, rules);
 		shieldSound.chime();
 		document.body.dataset['protoculture'] = e.id;
 		document.dispatchEvent(new CustomEvent('robotech:collected', { detail: e }));
@@ -402,6 +414,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 			// With death on (#441) its hunt walks all the way onto a pilot in the open.
 			return roam && death ? deadlyRoam(roam) : roam;
 		},
+		// The waves (#447): the intruder you followed in is the first.
+		waves,
 		// Guardian mode (#218) stands on the city's boxes.
 		// The gun pod (#220) fires down the street seat's line.
 		guardian:
@@ -693,12 +707,21 @@ function stageSpare(r: Run): Run {
 }
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {
-	return !!rules.death && !menu.open && canRetry(run.death, run.clock, rules.death);
+	if (menu.open) return false;
+	// After the boss (#447): the victory stamp, then one press goes again.
+	if (canGoAgain(run.waves, rules.waves)) return true;
+	return !!rules.death && canRetry(run.death, run.clock, rules.death);
 }
 // The MIA screen (#441): a tap on it goes again.
 const inkPanel = createInkPanel(game.scene);
 const frameClock = createFrameClock(engine, game.scene);
 const miaScreen = createMia(document.body, () => {
+	if (retryDue()) reset(true);
+	canvas.focus({ preventScroll: true });
+});
+// The waves (#447): a pip each on the HUD, and the victory stamp after the boss.
+const waveHud = createWaveHud(document.body);
+const victoryScreen = createVictory(document.body, () => {
 	if (retryDue()) reset(true);
 	canvas.focus({ preventScroll: true });
 });
@@ -891,7 +914,7 @@ function breakThroughStreet(kit: BreakablesKit, prev: Run, now: Run): Run {
 	}
 	// The intruder, at its one point of contact with the street: its lead-in.
 	// Loose (#411) it roams 52 m up, over everything breakable, on its own route.
-	if (now.lead && rules.lead && !now.lead.roam) {
+	if (now.lead && rules.lead && !now.lead.roam && !now.lead.drop && !now.waves?.index) {
 		const masses = kit.through(now.lead.before, now.lead.position, INTRUDER_BODY);
 		if (masses.length)
 			next = { ...next, lead: slowLead(now.lead, rules.lead, breakThroughAll(masses, 1)) };
@@ -1219,8 +1242,8 @@ engine.runRenderLoop(() => {
 				gunView.fire(step.gun.shots, game.muzzle());
 				thud = kick(thud, GUN.kick * step.gun.shots.length);
 			}
-			if (step.gun.events.includes('killed') && run.lead) {
-				gunView.kill(run.lead.position);
+			if (step.gun.events.includes('killed') && (step.gun.killedAt ?? run.lead)) {
+				gunView.kill(step.gun.killedAt ?? run.lead!.position);
 				engineSound.film.kill();
 			}
 		}
@@ -1232,8 +1255,8 @@ engine.runRenderLoop(() => {
 				missileView.burst(step.missiles.bursts);
 				engineSound.film.missileBurst();
 			}
-			if (step.missiles.events.includes('killed') && run.lead) {
-				gunView.kill(run.lead.position);
+			if (step.missiles.events.includes('killed') && (step.missiles.killedAt ?? run.lead)) {
+				gunView.kill(step.missiles.killedAt ?? run.lead!.position);
 				engineSound.film.kill();
 			}
 		}
@@ -1273,6 +1296,30 @@ engine.runRenderLoop(() => {
 		if (breachTorn(prev, run)) {
 			engineSound.film.breachTorn();
 			game.mission.breachBurst();
+		}
+		// The waves (#447): the ceiling's rumble warns, then it breaks as the next wave tears in.
+		if (step.waves && rules.arrival) {
+			const { hole, half } = rules.arrival;
+			if (step.waves.rumble) {
+				engineSound.film.alarm();
+				graze.jolt(shieldTuning.downShake * 0.35);
+			}
+			if (step.waves.breach !== null) {
+				const below = (u: number, v: number) => ({
+					x: hole.x + u * half.x,
+					y: hole.y - 6,
+					z: hole.z + v * half.z
+				});
+				gunView.kill(below(0, 0));
+				missileView.burst(
+					[below(-0.6, 0.2), below(0.5, -0.4), below(0.1, 0.7), below(-0.3, -0.6)].map((at) => ({
+						at,
+						onTarget: true
+					}))
+				);
+				engineSound.film.breachTorn();
+				graze.jolt(shieldTuning.downShake);
+			}
 		}
 		if (step.contact) graze.contact(step.contact);
 		// Death (#441): a hull hit throws sparks; the killing blow bursts and stops the world.
@@ -1427,6 +1474,13 @@ engine.runRenderLoop(() => {
 	};
 	if (lead) game.mission.lead(lead.before, lead.position, lead.orientation, alpha, lead.moving);
 	else game.mission.update(run.missionBefore, run.mission, alpha);
+	// The wave's other foes (#447), each a copy of the intruder's model.
+	game.mission.escorts(
+		(run.waves?.escorts ?? [])
+			.filter((foe) => leadAlive(foe))
+			.map((foe) => ({ before: foe.before, now: foe.position, orientation: foe.orientation })),
+		alpha
+	);
 	// Plain hull until the breach is torn open (#390); with ?wounded=off it is always there, as before.
 	const holeOpen = run.mission.opened || !rules.intruderAi?.woundedBreak;
 	if (holeOpen !== holeShown) {
@@ -1746,12 +1800,31 @@ engine.runRenderLoop(() => {
 	machineMarker.update(machine, machine ? game.project(pose.position) : null);
 	// The lock (#221) round the intruder, where it is drawn.
 	const lockAt = launchable ? missileTarget(run) : null;
+	// On a wave's escort (#447), where it is; on the lead, where it was drawn.
+	const lockOnLead = !!lockAt && !!run.lead && lockAt === run.lead.position;
 	lockReticle.update(
-		lockAt ? game.mission.intruderTarget() : null,
+		lockAt
+			? lockOnLead || !run.waves
+				? game.mission.intruderTarget()
+				: game.mission.project(lockAt)
+			: null,
 		launchable ? (missiles?.lock ?? null) : null,
 		lockAt ? length(sub(lockAt, run.craft.position)) : null
 	);
 	miaScreen.update(down, input.device, retryDue());
+	// The waves (#447): the pips while the run goes on, the stamp after the boss.
+	const won = msSinceVictory(run.waves, rules.waves);
+	victoryScreen.update(won, input.device, retryDue());
+	waveHud.update(
+		run.waves && rules.waves && ended === null && down === null && won === null
+			? { count: rules.waves.lineup.length, index: run.waves.index, phase: run.waves.phase }
+			: null
+	);
+	if (run.waves) {
+		const standing = [run.lead, ...run.waves.escorts].filter((f) => leadAlive(f)).length;
+		const said = `${run.waves.index}:${run.waves.phase}:${standing}`;
+		if (document.body.dataset['wave'] !== said) document.body.dataset['wave'] = said;
+	}
 	ending.update(ended, input.device, run.doors, {
 		arrives: run.arrives,
 		cover: run.arrival ? arrivalCover(run.arrival) : 0
@@ -1762,7 +1835,8 @@ engine.runRenderLoop(() => {
 			? meterBars(
 					run.meters,
 					rules.shield ? shieldFraction(run.shield, fxClock, rules.shield) : 1,
-					rules.shield?.capacity ?? shieldTuning.capacity
+					// Protoculture raises it for the run (#444).
+					shieldCapacity(run.shield, rules.shield ?? shieldTuning)
 				)
 			: null
 	);

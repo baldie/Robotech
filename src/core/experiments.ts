@@ -97,15 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?protoculture=on` (core/city/pick pickProtoculture, core/city/protoculture, render/city/pickupView).
-	toggle({
-		param: 'protoculture',
-		on: 'on',
-		label: 'Protoculture',
-		about:
-			'Few and far between, protoculture crystals to pick up on the floors of Macross City’s buildings',
-		issue: 361
-	}),
 	// `?hear=on` (core/guide/alert, core/guide/roam): the city's Zentraedi hear and spot you.
 	toggle({
 		param: 'hear',
@@ -156,6 +147,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'With Death on: a Zentraedi that sees your parked Veritech wrecks it, and one spare rises from bay doors across the city',
 		issue: 451
 	}),
+	// `?waves=on` (core/waves, core/run, ui/hud/waveHud): the roguelike loop's waves.
+	toggle({
+		param: 'waves',
+		on: 'on',
+		label: 'Waves',
+		about:
+			'Three waves through the ceiling breach, a quiet spell between, a boss on the third; beat it and the run is won',
+		issue: 447
+	}),
 	// `?meters=on` (core/meters, core/run, ui/hud/meterBars): the roguelike loop's meters.
 	toggle({
 		param: 'meters',
@@ -179,15 +179,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'twotone', label: 'B: Two-tone' },
 			{ value: 'horn', label: 'C: Horn' }
 		]
-	}),
-	// `?billboard=on` (core/city/pick pickBillboard, core/city/billboard, render/city/billboardView).
-	toggle({
-		param: 'billboard',
-		on: 'on',
-		label: 'Miss Macross billboard',
-		about:
-			'A billboard for the Miss Macross pageant on the boulevard, and its posters on the walls',
-		issue: 271
 	})
 ];
 

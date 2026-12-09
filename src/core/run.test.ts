@@ -1434,7 +1434,8 @@ describe('the parked Veritech and its spare (#451)', () => {
 	});
 
 	it('is found and destroyed: the alert first, then the bay opens across the city', () => {
-		const start = parked(1);
+		// Protoculture has raised the shield to 7 hits this run (#444).
+		const start = { ...parked(1), shield: { ...createShield(), capacity: 7 } };
 		const before = start.craft.position;
 		const { run, step, seen } = until(start, (s) => !!s.parked?.lost);
 		// It fired at the machine before a round of it landed.
@@ -1455,6 +1456,9 @@ describe('the parked Veritech and its spare (#451)', () => {
 		expect(run.meters!.fuel.level).toBe(METERS.fuel.base);
 		expect(run.meters!.missiles.level).toBe(0);
 		expect(run.meters!.gun.level).toBe(run.meters!.gun.max);
+		// A full shield, as big as it had grown.
+		expect(run.shield.capacity).toBe(7);
+		expect(run.shield.spent).toBe(0);
 		expect(run.foot).not.toBeNull();
 
 		// The pilot at its feet: nobody boards it on the lift, even its last moment.

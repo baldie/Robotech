@@ -38,6 +38,14 @@ export interface MissionView {
 	lead(before: Vec3, now: Vec3, orientation: Quat, alpha: number, moving: boolean): void;
 	/** The intruder where it was last drawn, for the HUD marker; null while it is hidden. */
 	intruderTarget(): Projected | null;
+	/**
+	 * Poses a wave's other foes (#447, core/waves) between two sim steps, each
+	 * a copy of the intruder's model (#448 swaps in the pods); the ones not
+	 * listed hide. Their models show once the intruder's has loaded.
+	 */
+	escorts(foes: readonly EscortPose[], alpha: number): void;
+	/** Projects a point in the world with the last rendered camera (the lock on an escort, #447). */
+	project(at: Vec3): Projected;
 	/** The intruder's pivot: its model and thrusters hang off it. */
 	readonly intruder: TransformNode;
 	/** Settles once the intruder model has loaded and its shaders compiled. Loading starts on the first update. */
@@ -58,6 +66,13 @@ export interface MissionView {
 	breachBurst(): void;
 	/** Hears of the star glint (#268) the frame it fires, for its sound; . */
 	onGlint(listener: () => void): void;
+}
+
+/** A wave foe to draw (#447): where it was a step back, where it is, which way it faces. */
+export interface EscortPose {
+	readonly before: Vec3;
+	readonly now: Vec3;
+	readonly orientation: Quat;
 }
 
 /** Where the glint sits on the intruder's pivot, metres: over the head, toward the camera side. */
@@ -185,6 +200,32 @@ export function createMissionView(
 		doors
 	});
 
+	// A wave's other foes (#447): a pivot each, the intruder's model instanced
+	// onto it once loaded (one draw call per part, shared with the intruder).
+	let modelReady = false;
+	loaded.then(
+		() => void (modelReady = true),
+		() => undefined
+	);
+	const escortPivots: { pivot: TransformNode; dressed: boolean }[] = [];
+	function escortPivot(i: number) {
+		while (escortPivots.length <= i) {
+			const node = new TransformNode(`Escort pivot ${escortPivots.length}`, scene);
+			node.rotationQuaternion = Quaternion.Identity();
+			node.setEnabled(false);
+			escortPivots.push({ pivot: node, dressed: false });
+		}
+		const escort = escortPivots[i]!;
+		if (modelReady && !escort.dressed) {
+			escort.dressed = true;
+			const copy = align.instantiateHierarchy(escort.pivot);
+			const meshes = copy?.getChildMeshes(false) ?? [];
+			tagWorld(meshes);
+			onMeshes?.(meshes);
+		}
+		return escort.pivot;
+	}
+
 	const world = new Vector3();
 	const out = new Vector3();
 	const glintView = createGlint(scene, pivot);
@@ -246,6 +287,23 @@ export function createMissionView(
 		intruderTarget() {
 			return pivot.isEnabled(false) ? project(pivot.position) : null;
 		},
+		escorts(foes, alpha) {
+			if (foes.length) startLoad();
+			foes.forEach((foe, i) => {
+				const node = escortPivot(i);
+				node.setEnabled(true);
+				node.position.set(
+					foe.before.x + (foe.now.x - foe.before.x) * alpha,
+					foe.before.y + (foe.now.y - foe.before.y) * alpha,
+					foe.before.z + (foe.now.z - foe.before.z) * alpha
+				);
+				const q = foe.orientation;
+				node.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+			});
+			for (let i = foes.length; i < escortPivots.length; i++)
+				escortPivots[i]!.pivot.setEnabled(false);
+		},
+		project,
 		update(previous, current, alpha) {
 			startLoad();
 			const now = current.intruder;
