@@ -93,10 +93,11 @@ describe('the experiment registry (#255)', () => {
 		// kept until the pilot can walk round the city (David, 2026-12-09),
 		// the protoculture pickups (#361),
 		// and the run meters with their look (#442), and the car alarms (#430),
-		// and the waves (#447).
+		// the Miss Macross billboard (#271), and the waves (#447).
 		expect([...params].sort()).toEqual([
 			'aiedit',
 			'at',
+			'billboard',
 			'caralarm',
 			'death',
 			'meterlook',

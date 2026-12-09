@@ -41,6 +41,7 @@ import {
 	shieldFraction,
 	strikeShield,
 	touchShield,
+	restoreShield,
 	type ShieldHit,
 	type ShieldState,
 	type ShieldTuning
@@ -105,6 +106,7 @@ import {
 import {
 	baseMeters,
 	burnFuel,
+	fillBar,
 	fuelEmpty,
 	gunCharged,
 	salvoLoaded,
@@ -114,6 +116,7 @@ import {
 	type Meters,
 	type MeterTuning
 } from './meters/meters';
+import { reaches, SUPPLIES, supplyWanted, type Supply, type SupplyTuning } from './meters/supplies';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
 import type { FootIntent, FootSurroundings, Pilot, PilotTuning } from './onfoot';
@@ -248,6 +251,15 @@ export interface RunRules {
 	 * null: the one intruder, as before.
 	 */
 	readonly waves?: WaveTuning | null;
+	/**
+	 * The supplies lying about the city (#443), with the meters only: `place`
+	 * lays out a run's, new spots each time it is called (core/meters/supplies).
+	 * Absent or null: none.
+	 */
+	readonly supplies?: {
+		readonly place: () => readonly Supply[];
+		readonly tuning?: SupplyTuning;
+	} | null;
 }
 
 export interface Run {
@@ -320,6 +332,8 @@ export interface Run {
 	 * beyond `lead`. Null with them off, or in a run without the city's intruder.
 	 */
 	readonly waves: Waves | null;
+	/** The supplies still lying about the city this run (#443); null without them. */
+	readonly supplies: readonly Supply[] | null;
 }
 
 /**
@@ -390,6 +404,8 @@ export interface RunStep {
 	 * tracers and the street hit, and the shells that burst.
 	 */
 	readonly intruderFire?: { readonly shots: readonly RoamShot[]; readonly blasts: readonly Vec3[] };
+	/** The supplies picked up this step (#443), each already in its bar. */
+	readonly supplied?: readonly Supply[];
 	/** On foot this step (#222): got out, got back in, a footfall. */
 	readonly foot?: {
 		readonly exited: boolean;
@@ -477,8 +493,16 @@ export function createRun(
 		// Every run starts at the base bars (#442), a retry too (#441).
 		meters: rules.meters ? baseMeters(rules.meters) : null,
 		// Every run starts at the first wave, a retry too.
-		waves: waving ? createWaves(rules.waves!) : null
+		waves: waving ? createWaves(rules.waves!) : null,
+		// Supplies move every run (#443): laid out afresh, a retry too.
+		supplies: rules.meters && rules.supplies ? laidOut(rules) : null
 	};
+}
+
+/** This run's supplies: none for a shield there is not (`?shield=off`). */
+function laidOut(rules: RunRules): readonly Supply[] {
+	const all = rules.supplies!.place();
+	return rules.shield ? all : all.filter((s) => s.kind !== 'shield');
 }
 
 /** A run opening past the first wave (#447, `?wave=`, capture and debug): its intruder already down. */
@@ -528,7 +552,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const body = stepBody(run, input, rules, sight);
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
 	const step = stepEscorts(led, rules);
-	return advanceWaves(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules);
+	return advanceWaves(
+		scavenge(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
+		rules
+	);
 }
 
 /**
@@ -725,6 +752,44 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 		hit,
 		...(hull || mia ? { death: { hull, mia } } : {})
 	};
+}
+
+/**
+ * The supplies (#443), after everything has moved: the pilot on foot, or
+ * the machine on its legs, takes one within reach whose bar is short of
+ * full. It fills that bar, never past its max, and is gone for the run.
+ * Never from the fighter, and never once the run has ended.
+ */
+function scavenge(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	if (
+		!run.supplies?.length ||
+		!run.meters ||
+		!rules.supplies ||
+		!flying(run.mission) ||
+		run.death.mia
+	)
+		return step;
+	const afoot = !!run.foot;
+	if (!afoot && !grounded(run.mode)) return step;
+	const at = run.foot?.position ?? run.craft.position;
+	const tuning = rules.supplies.tuning ?? SUPPLIES;
+	let { meters, shield } = run;
+	let taken: Supply[] | null = null;
+	for (const s of run.supplies) {
+		if (!reaches(s, at, afoot, tuning)) continue;
+		const charge = rules.shield ? shieldFraction(shield, run.clock, rules.shield) : 1;
+		if (!supplyWanted(s.kind, meters, charge)) continue;
+		const fill = tuning.fill[s.kind];
+		if (s.kind === 'fuel') meters = { ...meters, fuel: fillBar(meters.fuel, fill) };
+		else if (s.kind === 'missiles')
+			meters = { ...meters, missiles: fillBar(meters.missiles, fill) };
+		else if (rules.shield) shield = restoreShield(shield, fill, run.clock, rules.shield);
+		(taken ??= []).push(s);
+	}
+	if (!taken) return step;
+	const supplies = run.supplies.filter((s) => !taken.includes(s));
+	return { ...step, run: { ...run, meters, shield, supplies }, supplied: taken };
 }
 
 /**

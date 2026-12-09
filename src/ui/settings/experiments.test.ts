@@ -68,7 +68,8 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Waves',
 			'Run meters',
 			'Meter look',
-			'Car alarms'
+			'Car alarms',
+			'Miss Macross billboard'
 		]);
 		// "Start in" is a choice: its first option, the normal start (#392).
 		for (const row of rows) {
