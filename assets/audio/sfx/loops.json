@@ -14,5 +14,9 @@
 	"battle_ambience_loop": {
 		"start": 0.1,
 		"end": 50.53374149659864
+	},
+	"city_ambiance_loop": {
+		"start": 0.1,
+		"end": 28.089333333333332
 	}
 }

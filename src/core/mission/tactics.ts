@@ -35,7 +35,7 @@ import {
 	type Situation
 } from '../ai/utility';
 import { shipLength } from '../sdf1';
-import { SDF1_HULL } from './breach';
+import { SDF1_HULL, SDF1_WAY_IN_LENGTH } from './breach';
 import type { PlayerPose } from './sequencer';
 
 /**
@@ -70,6 +70,17 @@ export interface IntruderAi {
 	readonly coverPad: number;
 	/** Cover counts as at hand inside this distance of the hull's box. */
 	readonly coverRange: number;
+	/**
+	 * The first hit that does damage ends the duel (#390): it breaks off at once
+	 * and runs for the breach. `?wounded=off` turns it off (debug kill switch).
+	 */
+	readonly woundedBreak: boolean;
+	/** A wounded intruder slides back onto its route this many times faster, so it rejoins on its way. */
+	readonly woundedLateral: number;
+	/** Wounded, it makes for the breach in about this many seconds from wherever it is... */
+	readonly dashSeconds: number;
+	/** ...but never faster than this share of cruise speed. */
+	readonly dashMaxPace: number;
 }
 
 /** Taste call (pacing): every number here is a guess, not yet seen by David. */
@@ -80,7 +91,10 @@ export const defaultIntruderAi: IntruderAi = {
 	can: { thrusters: true, flying: true, boss: false },
 	pace: { attack: 0.35, approach: 0.15, flank: 0.8, retreat: 1.4, cover: 0.6 },
 	maxOffset: 900,
-	homeRun: shipLength(700),
+	// 700 m (canon) short of the way in's mouth, plus the way in itself (#391):
+	// its offset is gone by half of it, before the route enters the bay between
+	// the carriers, where an offset could take it into the hull.
+	homeRun: shipLength(700) + SDF1_WAY_IN_LENGTH,
 	lateralSpeed: 170,
 	lateralAccel: 160,
 	gain: 1.2,
@@ -88,17 +102,28 @@ export const defaultIntruderAi: IntruderAi = {
 	attackLead: 140,
 	flankWidth: 380,
 	coverPad: shipLength(25),
-	coverRange: 1500
+	coverRange: 1500,
+	// Taste call (pacing, #390): a guess, not yet seen by David. It runs at the
+	// retreat pace (1.4x cruise) and rejoins its route 1.6x as fast as it flanks.
+	woundedBreak: true,
+	woundedLateral: 1.6,
+	dashSeconds: 15,
+	dashMaxPace: 3
 };
 
 /**
  * `?enemy=off` turns it off and `?enemy=utility` on, for debug and capture;
- * otherwise `fallback`.
+ * otherwise `fallback`. `?wounded=off` (#390) keeps the duel going after a
+ * hit, as it was before David asked for the break-off.
  */
 export function pickIntruderAi(search: string, fallback = ENEMY_AI_DEFAULT): IntruderAi | null {
-	const value = new URLSearchParams(search).get('enemy')?.trim().toLowerCase();
+	const params = new URLSearchParams(search);
+	const value = params.get('enemy')?.trim().toLowerCase();
 	const on = value === 'utility' ? true : value === 'off' ? false : fallback;
-	return on ? defaultIntruderAi : null;
+	if (!on) return null;
+	return params.get('wounded')?.trim().toLowerCase() === 'off'
+		? { ...defaultIntruderAi, woundedBreak: false }
+		: defaultIntruderAi;
 }
 
 export interface Tactics {
@@ -109,6 +134,11 @@ export interface Tactics {
 	readonly velocity: Vec3;
 	/** Which side of the player it flanks to and crosses on, fixed when the action starts. */
 	readonly side: 1 | -1;
+	/**
+	 * Set once it is wounded and has been put on its dash for the breach (#390,
+	 * sequencer): the pace along that route, as a share of cruise speed.
+	 */
+	readonly dashPace?: number;
 }
 
 /** One intruder, so no stagger; a squad would hand each its own. */
@@ -165,11 +195,17 @@ export function senseIntruder(
  * Outer priorities, in order: wait for a player who has lost it (patrol, with
  * a band so it does not flip at the edge), run for home near the breach
  * (flee), otherwise engage and let the scorer choose. Facts: `wait`, the
- * mission's wait distance; `remaining`, route left to the breach; `homeRun`.
+ * mission's wait distance; `remaining`, route left to the breach; `homeRun`;
+ * `wounded`, 1 once the first damaging hit has landed (#390): it runs for home
+ * before anything else, wherever the player is.
  */
 export function intruderTree(behaviour: Behaviour = INTRUDER_BEHAVIOUR): Node {
 	const fact = (ctx: Context, key: string) => ctx.facts?.[key] ?? Infinity;
 	return selector(
+		sequence(
+			condition((ctx) => ctx.facts?.['wounded'] === 1),
+			act('flee', 'retreat')
+		),
 		sequence(
 			condition(
 				(ctx) => ctx.situation.distance > fact(ctx, 'wait') * (ctx.mode === 'patrol' ? 0.9 : 1)
@@ -208,6 +244,8 @@ export interface TacticsInput {
 	readonly wait: number;
 	/** The player's shield, 0-1 (#227); full if absent. */
 	readonly foe?: number;
+	/** The first damaging hit has landed (#390): break off and run for the breach. */
+	readonly wounded?: boolean;
 }
 
 export interface TacticsStep {
@@ -251,9 +289,12 @@ export function stepTactics(
 	ai: IntruderAi
 ): TacticsStep {
 	const { player, intruder, remaining, wait } = input;
-	const facts = { wait, remaining, homeRun: ai.homeRun };
+	const wounded = !!input.wounded && ai.woundedBreak;
+	const facts = { wait, remaining, homeRun: ai.homeRun, wounded: wounded ? 1 : 0 };
+	// A hit is not a matter for the 10 Hz thinking: it decides on this very step.
+	const held = wounded && t.brain.mode !== 'flee' ? { ...t.brain, untilTickMs: 0 } : t.brain;
 	const brain = stepBrain(
-		t.brain,
+		held,
 		dtMs,
 		() => senseIntruder(intruder, player, ai, input.foe),
 		treeFor(ai.behaviour),
@@ -267,22 +308,26 @@ export function stepTactics(
 	}
 	const next = { ...t, brain, side };
 	const dt = dtMs / 1000;
+	const lateral = ai.lateralSpeed * (wounded ? ai.woundedLateral : 1);
+	const accel = ai.lateralAccel * (wounded ? ai.woundedLateral : 1);
 	const half = ai.homeRun / 2;
 	const cap = ai.maxOffset * clamp((remaining - half) / half, 0, 1);
 	const target = wanted(next, input, ai);
 	const desired = target
-		? capped(scale(sub(capped(target, cap), t.offset), ai.gain), ai.lateralSpeed)
+		? capped(scale(sub(capped(target, cap), t.offset), ai.gain), lateral)
 		: { x: 0, y: 0, z: 0 };
-	const velocity = capped(
-		add(t.velocity, capped(sub(desired, t.velocity), ai.lateralAccel * dt)),
-		ai.lateralSpeed
-	);
+	const velocity = capped(add(t.velocity, capped(sub(desired, t.velocity), accel * dt)), lateral);
 	const offset = capped(add(t.offset, scale(velocity, dt)), cap);
 	// Today's pacing while it waits or runs for home: full speed inside half the
 	// wait distance, holding beyond it.
 	const gap = length(sub(player.position, intruder));
 	const today = clamp((wait - gap) / (wait / 2), 0, 1);
-	const pace = brain.mode === 'engage' && brain.action ? ai.pace[brain.action] : today;
+	const pace =
+		brain.mode === 'engage' && brain.action
+			? ai.pace[brain.action]
+			: wounded
+				? Math.max(today, ai.pace.retreat, t.dashPace ?? 0)
+				: today;
 	return { tactics: { ...next, offset, velocity }, pace };
 }
 

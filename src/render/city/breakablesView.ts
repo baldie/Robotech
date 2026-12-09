@@ -9,6 +9,8 @@
 // not touched, so a prop nothing has broken is drawn as it always was.
 import type { Placement } from '../../core/city/dressing';
 import { Breakables, writeBroken, type BreakCause } from '../../core/city/breakables';
+import { itemSize } from '../../core/city/kits';
+import { treeEvent, type CityHeard } from '../../core/audio/city';
 import type { Vec3 } from '../../core/math';
 import type { CityProps } from './props';
 
@@ -16,7 +18,7 @@ export interface BreakablesKit {
 	/** Something hit near the street: breaks the props in reach, rippling out, from `delayMs` on. */
 	hit(cause: BreakCause, at: Vec3, strength?: number, delayMs?: number): number;
 	/** Every frame: `dtMs` of game time (0 while paused). Moves what is moving. */
-	frame(dtMs: number): void;
+	frame(dtMs: number, eye?: Vec3): CityHeard[];
 	/** A new run: every prop standing again. */
 	reset(): void;
 	/** Props broken or breaking now, by kind of placement counted in the city. */
@@ -39,11 +41,27 @@ export function createBreakablesKit(
 		hit(cause, at, strength = 1, delayMs = 0) {
 			return core.hit(cause, at, now, strength, delayMs);
 		},
-		frame(dtMs) {
+		frame(dtMs, eye) {
 			now += dtMs;
 			const items = core.moving(now);
 			moving = items.size;
 			if (items.size) props.refresh(items);
+			// What began to break this frame, for the sound (#225): a car crumpling,
+			// a tree (large or small by its height) or a pole, sign or bin toppling.
+			const heard: CityHeard[] = [];
+			for (const { placement: p, kind } of core.started(now)) {
+				if (!eye) continue;
+				heard.push({
+					event:
+						kind === 'car'
+							? 'car'
+							: kind === 'tree'
+								? treeEvent(itemSize(p.item)[1] * p.scale)
+								: 'prop',
+					distance: Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z)
+				});
+			}
+			return heard;
 		},
 		reset() {
 			const items = new Set(props.placements.filter((p) => core.isBroken(p)).map((p) => p.item));

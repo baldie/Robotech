@@ -31,11 +31,13 @@ import { SPACE } from './sky/backdrop';
 import { createLighting } from './lighting';
 import { applyHull } from './hull';
 import { pickCanopy, tuneCanopy } from './canopy';
+import { createCockpitView, type CockpitView } from './cockpit';
 import { hullForDevice, pickHull } from './hull/looks';
 import { pickSurface, surfaceFor, surfaceForDevice } from './hull/surfaces';
 import { panelsForDevice, pickPanels } from './hull/panels';
 import { pickLighting, pickShadows } from './lighting/looks';
-import { createExhaust } from './exhaust';
+import { createExhaust, type CraftBurner } from './exhaust';
+import { createFootBurners } from './exhaust/feet';
 import { createShimmer } from './exhaust/shimmer';
 import { createBloom } from './bloom';
 import { pickBloom } from './bloom/looks';
@@ -82,6 +84,14 @@ export interface GameScene {
 			readonly gait: Gait;
 			/** The model's turn toward the gun's aim (#397), radians about its up, plus right. */
 			readonly turn?: number;
+			/** 0..1 (#398): the legs coming down into the standing pose. */
+			readonly park?: number;
+			/** 0..1 (#398): the canopy's swing. */
+			readonly canopy?: number;
+			/** The pilot is out on foot: the seat is empty. */
+			readonly out?: boolean;
+			/** The foot thrusters' target, 0..1 (#398, core/guardian footThrust). */
+			readonly plume?: number;
 		} | null
 	): void;
 	/**
@@ -219,7 +229,8 @@ export async function createScene(
 		doors: autopilot,
 		// The city has no mission (core/city/pick.ts): the intruder shows there
 		// only leading the arrival in (#226, `?at=arrival` on a city start).
-		intruder: biome !== 'city' || new URLSearchParams(search).get('at') === 'arrival'
+		intruder:
+			biome !== 'city' || ['arrival', 'chase'].includes(new URLSearchParams(search).get('at') ?? '')
 	});
 	// The breach's meshes, made just now: hidden with the hull inside the city.
 	// Not the intruder's thrusters: it may lead the way into the city (#226).
@@ -297,6 +308,9 @@ export async function createScene(
 	let dropCanopy = () => {};
 	let gearView: GearView | null = null;
 	let transform: TransformView | null = null;
+	let cockpit: CockpitView | null = null;
+	// Guardian's foot thrusters (#398): one plume per nozzle, hung on the leg's own pivot.
+	let footBurners: CraftBurner[] = [];
 	let posed = 0;
 	let gunBone: TransformNode | null = null;
 	const muzzleAt: Vec3 = { x: 0, y: 0, z: 0 };
@@ -324,6 +338,12 @@ export async function createScene(
 		// The transformation (#218), scrubbed by the run; only the guardian variant has it.
 		for (const group of groups) group.stop();
 		transform = make ? make(groups) : null;
+		cockpit = make ? createCockpitView(meshes) : null;
+		for (const b of footBurners) {
+			b.mesh.setEnabled(false);
+			b.mesh.dispose();
+		}
+		footBurners = make && exhaust.look ? createFootBurners(exhaust, nodes) : [];
 		// The glTF loader plays a model's first clip as it loads, so a variant
 		// fetched on the way in (#302) arrives wherever that clip got to: Guardian,
 		// with the run still a fighter (#332). Unknown, so the next frame poses it
@@ -424,9 +444,17 @@ export async function createScene(
 			const progress = transform && form ? form.progress : 0;
 			// Once more on the frame it is back to Fighter, to put every part home:
 			// a replay out of the city (#302) passes no form, mid-transform or not.
+			// The canopy and the seat (#398): open and empty while the pilot is out.
+			cockpit?.pose(form?.canopy ?? 0, !form?.out);
+			// The feet's plumes (#398): nothing until it stands on its thrusters.
+			for (const b of footBurners) {
+				b.drive(form?.plume ?? 0, engine.getDeltaTime());
+				const lit = b.thrust > 0.001 || (form?.plume ?? 0) > 0;
+				if (b.mesh.isEnabled() !== lit) b.mesh.setEnabled(lit);
+			}
 			if (transform && (progress > 0 || posed > 0)) {
 				const gait = form?.gait ?? AT_REST;
-				transform.pose(progress, gait, form?.stand ?? 0);
+				transform.pose(progress, gait, form?.stand ?? 0, form?.park ?? 0);
 				aircraftHeading.position.y = gait.bob;
 			}
 			posed = progress;

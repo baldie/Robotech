@@ -31,7 +31,7 @@ import {
 import type { ProjectedPlume } from '../../core/exhaust/shimmer';
 import { WORLD_GROUP } from '../groups';
 
-const GROUPS: readonly NozzleGroup[] = ['main', 'boost', 'vernier'];
+const GROUPS: readonly NozzleGroup[] = ['main', 'boost', 'vernier', 'foot'];
 /** Body, exit glow, then the diamonds. */
 const SLOTS = 2 + DIAMOND_SLOTS;
 

@@ -7,7 +7,7 @@ import '@babylonjs/core/Particles/particleSystemComponent';
 import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
 import type { Scene } from '@babylonjs/core/scene';
 import { effectsAwake, type BreachBudget } from '../../core/breach/look';
-import { breachFrame, type Point2 } from '../../core/breach/tear';
+import { breachFrame, LIP_DEPTH, type Point2 } from '../../core/breach/tear';
 import { SDF1_BREACH } from '../../core/mission/breach';
 import { WORLD_GROUP } from '../groups';
 
@@ -32,16 +32,16 @@ export function createBreachEffects(
 	scene: Scene,
 	outline: readonly Point2[],
 	budget: BreachBudget
-): { enable(on: boolean): void } {
+): { enable(on: boolean): void; burst(): void } {
 	const frame = breachFrame(SDF1_BREACH);
 	const { normal, up } = SDF1_BREACH;
 	const n = new Vector3(normal.x, normal.y, normal.z);
 	const centre = frame.at(0, 0, 0);
 	const origin = new Vector3(centre.x, centre.y, centre.z);
-	// A point on the lip, a little proud of the plane, and the way out from it.
+	// A point on the lip, a little proud of the hull, and the way out from it.
 	const lip = (i: number, out: Vector3, toward: Vector3) => {
 		const p = outline[i % outline.length]!;
-		const at = frame.at(p.u, p.v, -2);
+		const at = frame.at(p.u, p.v, LIP_DEPTH - 2);
 		out.set(at.x, at.y, at.z);
 		const r = Math.hypot(p.u, p.v);
 		const side = frame.at(p.u / r, p.v / r, 0);
@@ -125,6 +125,9 @@ export function createBreachEffects(
 
 	let awake = false;
 	let untilBurst = 0;
+	// A torn hole vents hard at first (#390), then settles to the lip's own smoke.
+	let heavy = 0;
+	const HEAVY_S = 3;
 	// Off while the breach is put away (inside the city, #215): the camera can be
 	// within range of the wound there, through the hold's walls.
 	let enabled = true;
@@ -141,6 +144,12 @@ export function createBreachEffects(
 				sparks.stop();
 			}
 		}
+		if (heavy > 0) {
+			heavy = Math.max(0, heavy - scene.getEngine().getDeltaTime() / 1000);
+			const k = heavy / HEAVY_S;
+			smoke.emitRate = (budget.smoke / 6) * (1 + 5 * k * k);
+			smoke.maxEmitPower = 14 + 20 * k;
+		}
 		if (!awake || !budget.sparkBursts) return;
 		untilBurst -= scene.getEngine().getDeltaTime() / 1000;
 		if (untilBurst <= 0) {
@@ -152,6 +161,12 @@ export function createBreachEffects(
 	return {
 		enable(on) {
 			enabled = on;
+		},
+		burst() {
+			heavy = HEAVY_S;
+			// A cloud at once, and a shower of sparks, whatever the camera range: asleep ones start now.
+			smoke.manualEmitCount = Math.round(budget.smoke * 0.5);
+			sparks.manualEmitCount = Math.round(budget.sparks * 0.6);
 		}
 	};
 }

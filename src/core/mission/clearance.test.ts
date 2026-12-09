@@ -4,9 +4,9 @@
  * it, not only against the portal window.
  *
  * The metal: the outline's teeth and the plates torn loose at the lip
- * (core/breach/tear). It stands from a few metres in front of the portal
- * plane (the outward plates lean out of the hull) to HOLE_DEPTH behind it,
- * flaring outward as it goes deeper, so the nearest it ever comes to the
+ * (core/breach/tear). It stands from the lip, on the hull just behind the
+ * portal plane (#391), to HOLE_DEPTH behind it, flaring outward as it goes
+ * deeper, so the nearest it ever comes to the
  * middle is `CLEAR`, the outline's nearest edge or plate. A body passing
  * within that depth must keep all of itself inside `CLEAR`.
  */
@@ -15,7 +15,7 @@ import { shards, tornOutline, HOLE_DEPTH } from '../breach/tear';
 import type { FlightState } from '../flight/model';
 import { STEP_MS } from '../loop';
 import { add, cross, dot, length, scale, sub, type Quat, type Vec3 } from '../math';
-import { SPAWN_POSITION } from '../sdf1';
+import { SPAWN_POSITION, shipLength } from '../sdf1';
 import { defaultAutopilotTuning, engageAutopilot, inBreachCone, stepAutopilot } from './autopilot';
 import { SDF1_BREACH } from './breach';
 import {
@@ -56,12 +56,20 @@ const CLEAR = Math.min(
 	)
 );
 
-/** How far a body at `p` reaches past the clear middle; negative is room to spare. */
+/**
+ * How far a body at `p` reaches past the clear middle; negative is room to
+ * spare. Only near the hole: the torn metal ends well inside `NEAR` of its
+ * middle, and the way in crosses the hole's depth far off to the side before it
+ * turns onto the normal (#391), which is the hull proxies' business, not this.
+ */
+const NEAR = shipLength(30);
 function overlap(p: Vec3, radius: number): number {
 	const off = sub(p, C);
 	const depth = -dot(off, N);
 	if (depth < -PROUD - radius || depth > HOLE_DEPTH + radius) return -Infinity;
-	return length(sub(off, scale(N, -depth))) + radius - CLEAR;
+	const across = length(sub(off, scale(N, -depth)));
+	if (across > NEAR) return -Infinity;
+	return across + radius - CLEAR;
 }
 
 describe('the halved hole (#343)', () => {

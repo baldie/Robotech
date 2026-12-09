@@ -35,7 +35,7 @@ export const SHATTER = {
 	windowRate: 1.12,
 	rateJitter: 0.07,
 	/** Shatters sounding at once, at most: the oldest is let go for a new one. */
-	voices: { desktop: 8, lowPower: 4 }
+	voices: { desktop: 3, lowPower: 2 }
 } as const;
 
 /** A break, as the ear hears it. */

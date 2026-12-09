@@ -15,6 +15,7 @@ import {
 	pickGuardian,
 	stepGuardian,
 	tapForm,
+	tuningAt,
 	type GuardianWorld,
 	type ModeState
 } from './guardian';
@@ -102,7 +103,8 @@ describe('Guardian on the ground', () => {
 		const dropped = { ...standing(), position: { x: 0, y: 40, z: 0 } };
 		const { mode, craft, impacts } = run({ ...guardian(), grounded: false }, dropped, still, 4);
 		expect(mode.grounded).toBe(true);
-		expect(craft.position.y).toBeCloseTo(tuning.footHeight, 5);
+		// Stopped, it stands on its feet (#398): the pivot at the standing height.
+		expect(craft.position.y).toBeCloseTo(tuningAt(tuning, 0, mode.park).footHeight, 5);
 		expect(impacts).toHaveLength(1);
 		// From ~34 m up the soles hit at about sqrt(2 g h).
 		expect(impacts[0]).toBeGreaterThan(Math.sqrt(2 * tuning.gravity * 30));

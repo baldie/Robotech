@@ -114,10 +114,11 @@ describe('standing up and crouching', () => {
 			b.transformSeconds + 0.1
 		);
 		expect(mode).toMatchObject({ form: 'guardian', progress: 1, stand: 0, grounded: true });
-		expect(craft.position.y).toBeCloseTo(tuning.footHeight, 3);
+		expect(craft.position.y).toBeCloseTo(tuningAt(tuning, 0, mode.park).footHeight, 3);
 		expect(impacts.filter((v) => v > tuning.thudSpeed)).toEqual([]);
 		// Never airborne on the way down: each step is at or below the last.
-		for (let i = 1; i < heights.length; i++)
+		// (Then, stopped, it puts its feet down (#398) and rises to the standing height.)
+		for (let i = 1; i < heights.length && heights[i - 1]! > tuning.footHeight + 1e-6; i++)
 			expect(heights[i]!).toBeLessThanOrEqual(heights[i - 1]! + 1e-9);
 	});
 

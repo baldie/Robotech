@@ -62,15 +62,19 @@ describe('the Experimental section as it ships (#302)', () => {
 		const rows = EXPERIMENTS.map((e) => ({ label: e.label, ...experimentRow(e, '', {}, {}) }));
 		expect(rows.map((r) => r.label)).toEqual([
 			'AI behaviour editor',
-			'Inside a building',
+			'Start in',
 			'Office interiors',
 			'On foot',
-			'City shadows',
 			'Protoculture',
 			'Breaking glass',
 			'City breakables'
 		]);
-		for (const row of rows) expect(row).toMatchObject({ state: 'Off', checked: false });
+		// "Start in" is a choice: its first option, the normal start (#392).
+		for (const row of rows) {
+			if (row.label === 'Start in')
+				expect(row).toMatchObject({ state: 'Normal start', checked: null });
+			else expect(row).toMatchObject({ state: 'Off', checked: false });
+		}
 	});
 	it('no longer offers the decided ones: the city, the autopilot, the tactical intruder, Guardian, and those of 2026-12-09', () => {
 		const labels = EXPERIMENTS.map((e) => e.label);

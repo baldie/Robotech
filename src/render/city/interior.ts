@@ -87,6 +87,55 @@ function panel(g: Geo, p: XZ, q: XZ, y0: number, y1: number, facing: XZ, style: 
 	g.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], style);
 }
 
+/** A surface's extent, for the ink: metres along it and world heights. */
+interface InkFrame {
+	readonly u0: number;
+	readonly u1: number;
+	readonly v0: number;
+	readonly v1: number;
+}
+
+/**
+ * `panel`, as one piece of a larger surface (#408): p and q stand `mp` and
+ * `mq` metres along it, and the ink rings the surface, not the piece. The
+ * shader inks every face's border, so a wall drawn in pieces round its
+ * openings showed a dark line wherever one piece met the next.
+ */
+function framedPanel(
+	g: Geo,
+	p: XZ,
+	q: XZ,
+	mp: number,
+	mq: number,
+	y0: number,
+	y1: number,
+	facing: XZ,
+	style: FaceStyle,
+	frame: InkFrame
+) {
+	const d = sub(q, p);
+	const out = d[1] * facing[0] - d[0] * facing[1] > 0;
+	const [a, b, ma, mb] = out ? [p, q, mp, mq] : [q, p, mq, mp];
+	const ua = ma - frame.u0,
+		ub = mb - frame.u0,
+		va = y0 - frame.v0,
+		vb = y1 - frame.v0;
+	g.quad(
+		[a[0], y0, a[1]],
+		[b[0], y0, b[1]],
+		[b[0], y1, b[1]],
+		[a[0], y1, a[1]],
+		style,
+		[
+			[ua, va],
+			[ub, va],
+			[ub, vb],
+			[ua, vb]
+		],
+		[frame.u1 - frame.u0, frame.v1 - frame.v0]
+	);
+}
+
 /** The holes' outline on a wall, as solid rectangles between them: metres along, and heights. */
 export function solidPieces(
 	length: number,
@@ -137,8 +186,11 @@ function perimeter(g: Geo, glass: Geo, w: PerimeterWall, style: FaceStyle) {
 		w.a[0] + dir[0] * m + inward[0] * depth,
 		w.a[1] + dir[1] * m + inward[1] * depth
 	];
+	// One ink frame for the whole wall: the openings are ringed by their reveals,
+	// not by the pieces' edges running on up to the ceiling (#408).
+	const whole: InkFrame = { u0: 0, u1: l, v0: w.y0, v1: w.y1 };
 	for (const p of solidPieces(l, w.y0, w.y1, w.holes))
-		panel(g, at(p.u0), at(p.u1), p.y0, p.y1, inward, style);
+		framedPanel(g, at(p.u0), at(p.u1), p.u0, p.u1, p.y0, p.y1, inward, style, whole);
 	const reveal = face(C.reveal, P.plain);
 	for (const h of w.holes) {
 		const door = w.doors.some(
@@ -149,33 +201,190 @@ function perimeter(g: Geo, glass: Geo, w: PerimeterWall, style: FaceStyle) {
 		panel(g, at(h.u1, SKIN), at(h.u1, 0.02), h.y0, h.y1, [-dir[0], -dir[1]], reveal);
 		const head = [at(h.u0, SKIN), at(h.u1, SKIN), at(h.u1, 0.02), at(h.u0, 0.02)] as const;
 		g.flat(head, h.y1, false, reveal);
-		if (!door) g.flat(head, h.y0, true, reveal);
+		// A sill, but not at the floor: there the floor is the sill, and a second face would fight it.
+		if (!door && h.y0 - w.y0 > 1e-3) g.flat(head, h.y0, true, reveal);
 	}
 	const pane = face(C.glass, P.plain, { ink: false });
 	for (const p of w.glass) panel(glass, at(p.u0, 0.06), at(p.u1, 0.06), p.y0, p.y1, inward, pane);
 }
 
-/** A wall's run from a to b as boxes between its doorways, with a lintel over each. */
-function partition(g: Geo, w: Partition, style: FaceStyle) {
+/** Where a floor's walls may draw: its ceiling, and the stair core's well with its full height. */
+interface WallSpan {
+	/** The floor's ceiling: a face toward the rooms stops here, the rest is in the slab. */
+	readonly ceiling: number;
+	/** The stair core's walls on plan, and the well's foot and head. */
+	readonly core: Rect;
+	readonly well: { readonly y0: number; readonly y1: number };
+}
+
+/** One upright face of an inside wall, waiting for its ink frame. */
+interface WallFace {
+	readonly p: XZ;
+	readonly q: XZ;
+	readonly y0: number;
+	readonly y1: number;
+	readonly facing: XZ;
+	readonly style: FaceStyle;
+	/** The heights its ink runs between. */
+	readonly v0: number;
+	readonly v1: number;
+}
+
+/**
+ * Draws a floor's wall faces with one ink frame per surface (#408): faces in
+ * one plane, turned the same way, in one colour and inked between the same
+ * heights, that touch side by side are one surface, whichever wall each
+ * came from. So a run of walls laid end to end, or a wall's end flush with
+ * the face of the one it turns a corner on, reads as the one face it is.
+ */
+function drawWallFaces(g: Geo, faces: readonly WallFace[]) {
+	const r = (x: number) => Math.round(x * 1e4);
+	const groups = new Map<string, { f: WallFace; u0: number; u1: number }[]>();
+	for (const f of faces) {
+		// u: metres along the plane, the facing turned a right angle.
+		const along: XZ = [-f.facing[1], f.facing[0]];
+		const up = f.p[0] * along[0] + f.p[1] * along[1],
+			uq = f.q[0] * along[0] + f.q[1] * along[1];
+		const key = [
+			r(f.facing[0]),
+			r(f.facing[1]),
+			r(f.p[0] * f.facing[0] + f.p[1] * f.facing[1]),
+			r(f.v0),
+			r(f.v1),
+			f.style.color.join()
+		].join('|');
+		const list = groups.get(key) ?? [];
+		list.push({ f, u0: Math.min(up, uq), u1: Math.max(up, uq) });
+		groups.set(key, list);
+	}
+	for (const list of groups.values()) {
+		list.sort((a, b) => a.u0 - b.u0);
+		let i = 0;
+		while (i < list.length) {
+			let hi = list[i]!.u1;
+			let j = i + 1;
+			while (j < list.length && list[j]!.u0 <= hi + 1e-4) hi = Math.max(hi, list[j++]!.u1);
+			const lo = list[i]!.u0;
+			for (const { f } of list.slice(i, j)) {
+				const along: XZ = [-f.facing[1], f.facing[0]];
+				const u = (x: XZ) => x[0] * along[0] + x[1] * along[1];
+				framedPanel(g, f.p, f.q, u(f.p), u(f.q), f.y0, f.y1, f.facing, f.style, {
+					u0: lo,
+					u1: hi,
+					v0: f.v0,
+					v1: f.v1
+				});
+			}
+			i = j;
+		}
+	}
+}
+
+/**
+ * A wall's run from a to b between its doorways, a lintel over each. Its
+ * long faces go to `faces`, pieces of one surface for the ink however many
+ * the doors cut them into, and its ends only where nothing abuts them: the
+ * jambs up to the door head and the wall's own ends (#408). A core wall's
+ * faces into the stair well stack storey on storey into one surface from the
+ * well's foot to its head; every other face stops at the floor's ceiling.
+ */
+function partition(g: Geo, faces: WallFace[], w: Partition, style: FaceStyle, span: WallSpan) {
 	const l = len(sub(w.b, w.a));
+	if (l < 1e-6) return;
 	const t = w.thickness / 2;
-	const along = Math.abs(w.a[1] - w.b[1]) < 1e-6;
-	const piece = (m0: number, m1: number, y0: number, y1: number, under: boolean) => {
-		const p = w.a[0] + ((w.b[0] - w.a[0]) * m0) / l,
-			pz = w.a[1] + ((w.b[1] - w.a[1]) * m0) / l;
-		const q = w.a[0] + ((w.b[0] - w.a[0]) * m1) / l,
-			qz = w.a[1] + ((w.b[1] - w.a[1]) * m1) / l;
-		const [x0, x1] = along ? [Math.min(p, q), Math.max(p, q)] : [p - t, p + t];
-		const [z0, z1] = along ? [pz - t, pz + t] : [Math.min(pz, qz), Math.max(pz, qz)];
-		g.box(x0, x1, y0, y1, z0, z1, style, style, { top: false, bottom: under });
+	const dir: XZ = [(w.b[0] - w.a[0]) / l, (w.b[1] - w.a[1]) / l];
+	const across: XZ = [-dir[1], dir[0]];
+	const at = (m: number, s: number): XZ => [
+		w.a[0] + dir[0] * m + across[0] * s,
+		w.a[1] + dir[1] * m + across[1] * s
+	];
+	const c = span.core;
+	const inWell = (p: XZ, facing: XZ) => {
+		if (w.kind !== 'core') return false;
+		const x = p[0] + facing[0] * 0.05,
+			z = p[1] + facing[1] * 0.05;
+		return x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1;
 	};
+	/** A face from p to q, y0 to y1: into the well it inks the well's height, else the floor's. */
+	const face = (p: XZ, q: XZ, y0: number, y1: number, facing: XZ, own = false) => {
+		const mid: XZ = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+		const well = inWell(mid, facing);
+		const top = well ? y1 : Math.min(y1, span.ceiling);
+		if (top - y0 <= 1e-3) return;
+		const [v0, v1] = well
+			? [span.well.y0, span.well.y1]
+			: own
+				? [y0, top]
+				: [w.y0, Math.min(w.y1, span.ceiling)];
+		faces.push({ p, q, y0, y1: top, facing, style, v0, v1 });
+	};
+	interface Piece {
+		m0: number;
+		m1: number;
+		y0: number;
+		y1: number;
+		lintel: boolean;
+	}
+	const pieces: Piece[] = [];
 	let m = 0;
 	for (const gap of [...w.gaps].sort((a, b) => a.from - b.from)) {
-		if (gap.from - m > 1e-3) piece(m, gap.from, w.y0, w.y1, false);
-		if (w.y1 - gap.top > 1e-3) piece(gap.from, gap.to, gap.top, w.y1, true);
+		if (gap.from - m > 1e-3)
+			pieces.push({ m0: m, m1: gap.from, y0: w.y0, y1: w.y1, lintel: false });
+		if (w.y1 - gap.top > 1e-3)
+			pieces.push({ m0: gap.from, m1: gap.to, y0: gap.top, y1: w.y1, lintel: true });
 		m = gap.to;
 	}
-	if (l - m > 1e-3) piece(m, l, w.y0, w.y1, false);
+	if (l - m > 1e-3) pieces.push({ m0: m, m1: l, y0: w.y0, y1: w.y1, lintel: false });
+	for (const p of pieces) {
+		// The long faces, each a piece of the wall's whole face.
+		for (const s of [1, -1] as const)
+			face(at(p.m0, s * t), at(p.m1, s * t), p.y0, p.y1, [across[0] * s, across[1] * s]);
+		// The ends, where no other piece stands against them: inked round, but for a
+		// wall's end flush with the face it turns a corner on (drawWallFaces).
+		for (const [end, sign] of [
+			[p.m0, -1],
+			[p.m1, 1]
+		] as const) {
+			const against = pieces.filter(
+				(o) => o !== p && Math.abs((sign < 0 ? o.m1 : o.m0) - end) < 1e-6
+			);
+			let y = p.y0;
+			for (const o of [...against].sort((a, b) => a.y0 - b.y0)) {
+				if (o.y0 - y > 1e-3)
+					face(
+						at(end, -t),
+						at(end, t),
+						y,
+						Math.min(o.y0, p.y1),
+						[dir[0] * sign, dir[1] * sign],
+						true
+					);
+				y = Math.max(y, o.y1);
+			}
+			if (p.y1 - y > 1e-3)
+				face(
+					at(end, -t),
+					at(end, t),
+					y,
+					p.y1,
+					[dir[0] * sign, dir[1] * sign],
+					y > p.y0 + 1e-3 || against.length > 0
+				);
+		}
+		// A lintel's underside: the door head, inked round.
+		if (p.lintel) {
+			const a = at(p.m0, -t),
+				b = at(p.m1, -t),
+				c2 = at(p.m1, t),
+				d = at(p.m0, t);
+			// quad(a, b, c, d) faces cross(d - a, b - a): pick the order that faces down.
+			const ny = (d[1] - a[1]) * (b[0] - a[0]) - (d[0] - a[0]) * (b[1] - a[1]);
+			const y = p.y0;
+			if (ny < 0)
+				g.quad([a[0], y, a[1]], [b[0], y, b[1]], [c2[0], y, c2[1]], [d[0], y, d[1]], style);
+			else g.quad([a[0], y, a[1]], [d[0], y, d[1]], [c2[0], y, c2[1]], [b[0], y, b[1]], style);
+		}
+	}
 }
 
 function flight(g: Geo, f: Flight) {
@@ -279,19 +488,35 @@ export function buildInterior(
 	const ceiling = face(C.ceiling, P.plain);
 	const light = face(C.light, P.light, { ink: false });
 	const column = face(C.column, P.plain);
+	// The stair well, foot to head: its walls are one surface for the ink (#408).
+	const top = inside.floors.at(-1);
+	const well = {
+		y0: inside.floors[0]?.y ?? 0,
+		y1: Math.max(
+			top?.ceiling ?? 0,
+			...(top?.walls ?? []).filter((w) => w.kind === 'core').map((w) => w.y1)
+		)
+	};
 	inside.floors.forEach((f, k) => {
 		if (wanted && !wanted.has(k)) return;
 		// The core in the building's own colour, a little deeper: it reads as the way up.
 		const core = face(scaleRGB(colours[building.parts[f.part]!.color] ?? C.wall, 0.92), P.plain);
 		const floorFace = face(FLOORS[f.plan] ?? C.spine, P.roof);
 		const surface = inset(f.outline, 0.02);
-		for (const piece of minusRect(surface, f.floorHole)) solid.flat(piece, f.y, true, floorFace);
-		for (const piece of minusRect(surface, f.ceilingHole))
+		for (const piece of weld(minusRect(surface, f.floorHole)))
+			solid.flat(piece, f.y, true, floorFace);
+		for (const piece of weld(minusRect(surface, f.ceilingHole)))
 			solid.flat(piece, f.ceiling, false, ceiling);
 		for (const r of f.lights) lightPanel(solid, r, f.ceiling - 0.02, light);
 		for (const w of f.perimeter) perimeter(solid, glass, w, wall);
+		const faces: WallFace[] = [];
 		for (const w of f.walls)
-			partition(solid, w, w.kind === 'core' ? core : w.kind === 'spine' ? spine : part);
+			partition(solid, faces, w, w.kind === 'core' ? core : w.kind === 'spine' ? spine : part, {
+				ceiling: f.ceiling,
+				core: inside.stair.core,
+				well
+			});
+		drawWallFaces(solid, faces);
 		for (const [x, z] of f.columns)
 			solid.box(x - 0.3, x + 0.3, f.y, f.ceiling, z - 0.3, z + 0.3, column, column, { top: false });
 	});
@@ -316,6 +541,48 @@ function lightPanel(g: Geo, r: Rect, y: number, style: FaceStyle) {
 		false,
 		style
 	);
+}
+
+/**
+ * Pieces of one floor that meet corner to corner (#408). A floor cut round
+ * the stair hole (core/city/interior minusRect) leaves the side pieces'
+ * corners part way along the long pieces' edges: T-junctions, which
+ * rasterise with pinholes along the line. Each such corner is added to the
+ * edge it lies on, and each piece starts from a corner on no split edge, so
+ * `Geo.flat`'s fan from its first corner never runs a triangle edge past one.
+ */
+export function weld(pieces: readonly (readonly XZ[])[]): XZ[][] {
+	const corners = pieces.flat();
+	return pieces.map((poly) => {
+		const out: XZ[] = [];
+		/** For each original corner, its index in `out`, and whether a split edge touches it. */
+		const index: number[] = [];
+		const split = poly.map(() => false);
+		for (let i = 0; i < poly.length; i++) {
+			const a = poly[i]!,
+				b = poly[(i + 1) % poly.length]!;
+			index.push(out.length);
+			out.push(a);
+			const d = sub(b, a);
+			const l2 = d[0] * d[0] + d[1] * d[1];
+			if (l2 < 1e-12) continue;
+			const on = corners
+				.map((p) => ({
+					p,
+					s: ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / l2,
+					off: Math.abs((p[0] - a[0]) * d[1] - (p[1] - a[1]) * d[0]) / Math.sqrt(l2)
+				}))
+				.filter((h) => h.off < 1e-6 && h.s > 1e-6 && h.s < 1 - 1e-6)
+				.sort((h, k) => h.s - k.s)
+				.filter((h, j, all) => j === 0 || h.s - all[j - 1]!.s > 1e-9);
+			if (!on.length) continue;
+			split[i] = true;
+			split[(i + 1) % poly.length] = true;
+			for (const h of on) out.push(h.p);
+		}
+		const start = split.findIndex((s) => !s);
+		return start <= 0 ? out : [...out.slice(index[start]!), ...out.slice(0, index[start]!)];
+	});
 }
 
 /** The outline pulled in a hair, so floors never poke through the facade. */

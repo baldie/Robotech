@@ -5,6 +5,7 @@
  */
 import { G } from '../arrival/debris';
 import type { Biome } from '../city/pick';
+import { smoothstep } from '../math';
 
 export interface GuardianTuning {
 	/** Seconds for the whole transform, either way. */
@@ -49,6 +50,20 @@ export interface GuardianTuning {
 	/** Taking off: the climb (m/s) and nose-up (degrees) it leaves the street with. */
 	takeoffClimb: number;
 	takeoffPitch: number;
+	/**
+	 * Parked (#398): stopped (or with the pilot out), Guardian plants its feet.
+	 * Under `parkSpeed` m/s with no stick or turn held, the legs ease down over
+	 * `parkSeconds` into the standing pose; they ease back over `unparkSeconds`
+	 * before the walk or the fold. `parkFootHeight` is the pivot's height over
+	 * the soles in that pose, off the `battloid` asset's leg geometry. Taste
+	 * guesses (silhouettes and pacing, ship-and-log).
+	 */
+	parkSpeed: number;
+	parkSeconds: number;
+	unparkSeconds: number;
+	parkFootHeight: number;
+	/** Seconds for the canopy to swing open or shut as the pilot gets out or in (#398). */
+	canopySeconds: number;
 	/** Battloid (#219): the third form, what changes as Guardian stands up into it. */
 	battloid: BattloidTuning;
 }
@@ -113,6 +128,11 @@ export const defaultGuardianTuning: GuardianTuning = {
 	thudSpeed: 4,
 	takeoffClimb: 14,
 	takeoffPitch: 14,
+	parkSpeed: 3,
+	parkSeconds: 0.8,
+	unparkSeconds: 0.5,
+	parkFootHeight: 7.9,
+	canopySeconds: 0.9,
 	battloid: defaultBattloidTuning
 };
 
@@ -120,9 +140,16 @@ export const defaultGuardianTuning: GuardianTuning = {
  * The tuning in force at `stand` (0 Guardian .. 1 Battloid): Battloid's
  * numbers eased in over Guardian's.
  */
-export function tuningAt(t: GuardianTuning, stand: number): GuardianTuning {
+export function tuningAt(t: GuardianTuning, stand: number, park = 0): GuardianTuning {
 	const b = t.battloid;
-	if (stand <= 0) return t;
+	if (stand <= 0) {
+		// Parked (#398): only the pivot's height changes, with the legs' pose.
+		if (park <= 0) return t;
+		return {
+			...t,
+			footHeight: t.footHeight + (t.parkFootHeight - t.footHeight) * smoothstep(0, 1, park)
+		};
+	}
 	const k = Math.min(1, stand);
 	const mix = (key: keyof BattloidTuning) => t[key] + (b[key] - t[key]) * k;
 	return {
@@ -173,10 +200,27 @@ export interface ModeState {
 	readonly stride: number;
 	/** 0..1: how much the legs are walking, eased so they settle when it stops. */
 	readonly gait: number;
+	/**
+	 * 0..1 (#398): how far the legs have come down into the standing pose, for a
+	 * Guardian that is stopped or has its pilot out. Only in Guardian, on the ground.
+	 */
+	readonly park: number;
+	/** 0..1 (#398): the canopy's swing, 0 shut, 1 open, while the pilot is out. */
+	readonly canopy: number;
 }
 
 export function createMode(): ModeState {
-	return { form: 'fighter', progress: 0, stand: 0, vy: 0, grounded: false, stride: 0, gait: 0 };
+	return {
+		form: 'fighter',
+		progress: 0,
+		stand: 0,
+		vy: 0,
+		grounded: false,
+		stride: 0,
+		gait: 0,
+		park: 0,
+		canopy: 0
+	};
 }
 
 /**

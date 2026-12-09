@@ -19,7 +19,7 @@ export type Biome = 'space' | 'city';
 
 export function pickBiome(search: string): Biome {
 	const value = new URLSearchParams(search).get('biome')?.trim().toLowerCase();
-	return value === 'city' || wantsInterior(search) ? 'city' : 'space';
+	return value === 'city' || wantsInterior(search) || wantsChase(search) ? 'city' : 'space';
 }
 
 /**
@@ -44,6 +44,15 @@ export function wantsInterior(search: string): boolean {
 }
 
 /**
+ * Does the URL ask to open in the city with the chase already running (#392)?
+ * `?at=chase`: the arrival's end state, the intruder ahead. Options > Start in
+ * > City chase is the way in for players; this is its debug word.
+ */
+export function wantsChase(search: string): boolean {
+	return new URLSearchParams(search).get('at')?.trim().toLowerCase() === 'chase';
+}
+
+/**
  * Office interiors (#317): the buildings furnished from David's office pack
  * instead of the living-room pieces. Options > Experimental > Office interiors
  * is the way in; `?office=on` is its debug word (capture, tests).
@@ -54,13 +63,13 @@ export function pickOffices(search: string): boolean {
 }
 
 /**
- * Cast shadows and contact shading in Macross City (#334). Options >
- * Experimental > City shadows is the way in; `?cityshadows=on` is its debug
- * word (capture, tests).
+ * Cast shadows and contact shading in Macross City (#334): standard since
+ * David kept them (2026-12-09). `?cityshadows=off` is a debug kill switch,
+ * for a phone's frame time or a bug report.
  */
 export function pickCityShadows(search: string): boolean {
 	const raw = new URLSearchParams(search).get('cityshadows')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**

@@ -28,6 +28,7 @@ import {
 	ARRIVAL,
 	controlWeight,
 	createArrival,
+	finishArrival,
 	onRoute,
 	stepArrival,
 	type Arrival,
@@ -316,15 +317,23 @@ export interface RunStep {
 /**
  * `'deck'` is the instant replay: it skips the title. `'arrival'` (#215) comes
  * down into the city through `rules.arrival`, at `entrySpeed`, the speed the
- * craft crossed the breach at; it has no intro.
+ * craft crossed the breach at; it has no intro. `'chase'` (#392) is the same
+ * with the descent over.
  */
 export function createRun(
 	rules: RunRules,
-	from: 'title' | 'deck' | 'arrival',
+	from: 'title' | 'deck' | 'arrival' | 'chase',
 	entrySpeed = 0
 ): Run {
-	const arriving =
-		from === 'arrival' && rules.arrival ? createArrival(rules.arrival, entrySpeed) : null;
+	// `'chase'` (#392, the test start) is the arrival already over: level in the
+	// city, the intruder `LEAD.ahead` metres on, the stick the player's.
+	const arriving = !rules.arrival
+		? null
+		: from === 'arrival'
+			? createArrival(rules.arrival, entrySpeed)
+			: from === 'chase'
+				? finishArrival(rules.arrival, entrySpeed)
+				: null;
 	const intro =
 		rules.intro && !arriving ? createIntro(from === 'title' ? 'title' : 'deck', rules.intro) : null;
 	const { minSpeed, maxSpeed } = rules.flight;
@@ -400,7 +409,7 @@ function nextGear(
 const onRails = (run: Run) => run.intro !== null && run.intro.phase !== 'flight';
 /** Flight and collision freeze with the run, so a craft on the hull cannot shake through the ending. */
 const flying = (mission: MissionState) => mission.phase !== 'ended';
-const breachOpen = (mission: MissionState) => mission.phase === 'entry';
+const breachOpen = (mission: MissionState) => mission.phase === 'entry' || mission.opened;
 
 export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const sight = input.aim?.() ?? null;
@@ -455,6 +464,15 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 				: { ...run, lead, intruderHealth },
 		missiles: { launched: shot.launched, salvo: shot.salvo, bursts: shot.bursts, events }
 	};
+}
+
+/**
+ * The space intruder has taken its first damaging hit (#390): its health is
+ * below full. Only the missiles reach it (the gun pod's rounds only ever hit
+ * the city's lead), and they never take it below 1, so it cannot die.
+ */
+export function intruderWounded(run: Run): boolean {
+	return !run.lead && run.intruderHealth.left < run.intruderHealth.max;
 }
 
 /** The missiles may fire (#221): a fighter the player flies, the run going on. */
@@ -588,7 +606,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				grazeRadius: rules.graze.radius,
 				ground: guardian.ground,
 				minSpeed: rules.flight.minSpeed
-			}
+			},
+			out
 		);
 		mode = step.mode;
 		const onFoot = foot(run, mode, step.craft, exitPress, footIntent, rules);
@@ -606,7 +625,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 					STEP_MS,
 					rules.mission,
 					rules.intruderAi ?? null,
-					foe(run.shield, clock, rules)
+					foe(run.shield, clock, rules),
+					intruderWounded(run)
 				),
 				// Nothing rolls under gravity, and the turn is the heading's own.
 				roll: 0,
@@ -665,7 +685,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				STEP_MS,
 				rules.mission,
 				rules.intruderAi ?? null,
-				foe(shield, clock, rules)
+				foe(shield, clock, rules),
+				intruderWounded(run)
 			),
 			roll: flown ? intent.roll : 0,
 			yaw: flown ? intent.yaw : 0,

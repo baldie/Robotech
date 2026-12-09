@@ -1,4 +1,4 @@
-// The breach in the SDF-1's chest (#195): a torn hole with the city inside,
+// The breach in the SDF-1's right elbow (#195; on the chest until #391): a torn hole with the city inside,
 // smoke and sparks at its lip. `?breach=off` brings back the dark plane it
 // replaced. The trigger and the collision notch are core's
 // (mission/breach.ts, collision/sdf1.ts) and the same for both looks.
@@ -42,7 +42,14 @@ import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { cityLayout, HOLD } from '../../core/breach/city';
 import { breachBudget, effectsAwake, type BreachLook } from '../../core/breach/look';
-import { breachFrame, flange, shards, tornOutline, type TearMesh } from '../../core/breach/tear';
+import {
+	breachFrame,
+	flange,
+	LIP_DEPTH,
+	shards,
+	tornOutline,
+	type TearMesh
+} from '../../core/breach/tear';
 import { doorPlate, doorShift } from '../../core/breach/doors';
 import { SDF1_BREACH } from '../../core/mission/breach';
 import { WORLD_GROUP } from '../groups';
@@ -62,6 +69,14 @@ export interface BreachView {
 	drawOver(meshes: readonly AbstractMesh[]): void;
 	/** Runs or stops the smoke and sparks: off while the breach is put away in the city (#215). */
 	effects(on: boolean): void;
+	/**
+	 * Whether the hole exists (#390): until the first hit the elbow is plain
+	 * hull, so everything of it is hidden, smoke and sparks too. Open from the
+	 * start.
+	 */
+	open(on: boolean): void;
+	/** The hole has just been torn: a heavy burst of smoke that settles into the lip's own. */
+	burst(): void;
 }
 
 export interface BreachOptions {
@@ -112,7 +127,15 @@ function createBox(scene: Scene): BreachView {
 	dark.specularColor = Color3.Black();
 	dark.emissiveColor = Color3.FromHexString('#020407');
 	portal.material = dark;
-	return { masked: [], ready: Promise.resolve(), doors() {}, drawOver() {}, effects() {} };
+	return {
+		masked: [],
+		ready: Promise.resolve(),
+		doors() {},
+		drawOver() {},
+		effects() {},
+		open: (on) => portal.setEnabled(on),
+		burst() {}
+	};
 }
 
 /** Draw order among the world's opaque meshes: everything else first, then these by rank. */
@@ -352,13 +375,14 @@ function createTorn(
 		return m;
 	};
 
-	// 1 and 2: the hole, a fan from the centre over the torn outline.
+	// 1 and 2: the hole, a fan from the centre over the torn outline, at the
+	// lip: on the hull face, just proud of it (#391).
 	const hole = new Mesh('Breach', scene);
 	const fan = new VertexData();
-	const c = frame.at(0, 0, 0);
+	const c = frame.at(0, 0, LIP_DEPTH);
 	fan.positions = [c.x, c.y, c.z];
 	for (const p of outline) {
-		const w = frame.at(p.u, p.v, 0);
+		const w = frame.at(p.u, p.v, LIP_DEPTH);
 		fan.positions.push(w.x, w.y, w.z);
 	}
 	fan.indices = [];
@@ -586,12 +610,16 @@ function createTorn(
 		const u = frame.at(1, 0, 0);
 		return new Vector3(u.x - o.x, u.y - o.y, u.z - o.z);
 	})();
+	let isOpen = true;
+	let shut = 0;
+	let fxOn = true;
 	function shutTo(closed: number) {
+		shut = closed;
 		for (const { mesh, side } of plates) {
 			const shift = doorShift(closed, side, outline);
 			mesh.position.copyFrom(across).scaleInPlace(shift);
 			// Wholly hidden behind the hull while open: no draw at all.
-			mesh.setEnabled(closed > 0);
+			mesh.setEnabled(isOpen && closed > 0);
 		}
 	}
 	shutTo(0);
@@ -632,6 +660,17 @@ function createTorn(
 		drawOver(meshes) {
 			for (const mesh of meshes) rank(mesh, 5);
 		},
-		effects: (on) => effects.enable(on)
+		effects(on) {
+			fxOn = on;
+			effects.enable(on && isOpen);
+		},
+		open(on) {
+			if (on === isOpen) return;
+			isOpen = on;
+			for (const mesh of [hole, reset, ...city, ...lip]) mesh.setEnabled(on);
+			shutTo(shut);
+			effects.enable(fxOn && on);
+		},
+		burst: () => effects.burst()
 	};
 }

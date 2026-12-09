@@ -7,7 +7,8 @@
 //
 // Few and telling, never a carpet: a handful of columns, a handful of queues,
 // and at most MAX_THINGS_PER_BLOCK things in a block. Nothing moves but the
-// smoke's slow drift and the fires' flicker, and the fires are small.
+// smoke, which climbs each column's path as soft puffs (#402, core/smoke/column),
+// and the fires' flicker, and the fires are small.
 //
 // Everything is laid out on a random stream of its own (`seed * 31 + 336`), so
 // the layout's shared stream is never shifted (#337, layout.ts spendRoofDraws),

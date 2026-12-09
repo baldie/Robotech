@@ -110,7 +110,10 @@ export function loadCityBiome(
 		lamps: breakable,
 		extra: evacuation.cars
 	});
-	const signs = createEvacuationView(scene, evacuation, { look, lowPower });
+	// `?smoketime=<s>` (capture only, #402): the smoke's clock starts that far on, so two
+	// shots from the same pose show how far it moves.
+	const smokeTime = Number(new URLSearchParams(search).get('smoketime')) || 0;
+	const signs = createEvacuationView(scene, evacuation, { look, lowPower, smokeTime });
 	console.info(
 		`Macross City evacuation: ${evacuation.smokes.length} smoke columns at ${evacuation.smokes.map((s) => `${Math.round(s.x)},${Math.round(s.z)}`).join(' / ')}, ${evacuation.cars.length} jam cars, ${evacuation.things.length} things left, ${signs.triangles} triangles of its own`
 	);
