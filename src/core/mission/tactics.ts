@@ -77,6 +77,10 @@ export interface IntruderAi {
 	readonly woundedBreak: boolean;
 	/** A wounded intruder slides back onto its route this many times faster, so it rejoins on its way. */
 	readonly woundedLateral: number;
+	/** Wounded, it makes for the breach in about this many seconds from wherever it is... */
+	readonly dashSeconds: number;
+	/** ...but never faster than this share of cruise speed. */
+	readonly dashMaxPace: number;
 }
 
 /** Taste call (pacing): every number here is a guess, not yet seen by David. */
@@ -99,7 +103,9 @@ export const defaultIntruderAi: IntruderAi = {
 	// Taste call (pacing, #390): a guess, not yet seen by David. It runs at the
 	// retreat pace (1.4x cruise) and rejoins its route 1.6x as fast as it flanks.
 	woundedBreak: true,
-	woundedLateral: 1.6
+	woundedLateral: 1.6,
+	dashSeconds: 15,
+	dashMaxPace: 6
 };
 
 /**
@@ -125,6 +131,11 @@ export interface Tactics {
 	readonly velocity: Vec3;
 	/** Which side of the player it flanks to and crosses on, fixed when the action starts. */
 	readonly side: 1 | -1;
+	/**
+	 * Set once it is wounded and has been put on its dash for the breach (#390,
+	 * sequencer): the pace along that route, as a share of cruise speed.
+	 */
+	readonly dashPace?: number;
 }
 
 /** One intruder, so no stagger; a squad would hand each its own. */
@@ -312,7 +323,7 @@ export function stepTactics(
 		brain.mode === 'engage' && brain.action
 			? ai.pace[brain.action]
 			: wounded
-				? Math.max(today, ai.pace.retreat)
+				? Math.max(today, ai.pace.retreat, t.dashPace ?? 0)
 				: today;
 	return { tactics: { ...next, offset, velocity }, pace };
 }

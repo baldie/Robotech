@@ -6,6 +6,7 @@ import { SDF1_BREACH, SDF1_HULL, crossedPortal } from './breach';
 import {
 	CONTACT_MS,
 	createMission,
+	dashRoute,
 	defaultMissionTuning,
 	endingVisual,
 	intruderRoute,
@@ -468,7 +469,7 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 		expect(at.tactics!.brain.mode).toBe('flee');
 		expect(at.tactics!.brain.action).toBe('retreat');
 		const stride = (defaultMissionTuning.intruderSpeed * STEP_MS) / 1000;
-		const moved = at.travelled - hit.states[flanking - 1]!.travelled;
+		const moved = at.travelled;
 		expect(moved).toBeGreaterThanOrEqual(stride * ai.pace.retreat - 1e-9);
 	});
 
@@ -518,6 +519,57 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 		const hit = chaseToTheEnd(createMission(), off, fickle, 1, flanking);
 		const duel = chaseToTheEnd(createMission(), off, fickle);
 		expect(hit.states).toEqual(duel.states);
+	});
+
+	describe('the dash for the breach', () => {
+		const chaseSteps = baseline.states.flatMap((s, i) => (s.phase === 'chase' ? [i] : []));
+		const spots = [0, 0.25, 0.5, 0.75, 0.95].map(
+			(f) => chaseSteps[Math.floor(f * (chaseSteps.length - 1))]!
+		);
+
+		it('takes about 10 to 20 s from the hit to the intruder going in, from anywhere in the chase', () => {
+			for (const at of spots) {
+				const hit = chaseToTheEnd(createMission(), ai, fickle, 1, at);
+				const entered = hit.states.findIndex((s) => s.phase === 'entry');
+				expect(entered).toBeGreaterThan(at);
+				const seconds = ((entered - at) * STEP_MS) / 1000;
+				expect(seconds).toBeLessThanOrEqual(20);
+				// Close to the breach already, it is quicker still: never slower than 4x cruise needs.
+			}
+		});
+
+		it('never enters the hull box on the way, and never jumps', () => {
+			for (const at of spots) {
+				const hit = chaseToTheEnd(createMission(), ai, fickle, 1, at);
+				const top = (defaultMissionTuning.intruderSpeed * STEP_MS * ai.dashMaxPace) / 1000;
+				// The duel's own run-in can already have it inside the box: not the dash's doing.
+				const clear = !inside(hit.states[at]!.intruder!.position);
+				for (let i = at + 1; i < hit.states.length; i++) {
+					const s = hit.states[i]!;
+					if (s.phase !== 'chase' || !s.intruder) continue;
+					// Until it reaches the run-in's start (the run-in itself is cut into the box).
+					if (clear && s.breachAt - s.travelled > shipLength(500)) {
+						expect(inside(s.intruder.position)).toBe(false);
+					}
+					const before = hit.states[i - 1]!.intruder!.position;
+					expect(distance(before, s.intruder.position)).toBeLessThanOrEqual(top + 1e-6);
+				}
+			}
+		});
+
+		it('is a route from where it is to the start of the run-in along the breach normal, then the run-in', () => {
+			const from = { x: SDF1_BREACH.center.x - 4000, y: 300, z: 3000 };
+			const points = dashRoute(from);
+			expect(points[0]).toEqual(from);
+			const { center, normal } = SDF1_BREACH;
+			const last = points.slice(-4);
+			expect(last[0]).toEqual({
+				x: center.x + normal.x * shipLength(500),
+				y: center.y + normal.y * shipLength(500),
+				z: center.z + normal.z * shipLength(500)
+			});
+			expect(last[2]).toEqual(center);
+		});
 	});
 
 	describe('the breach stays shut until it is torn open', () => {

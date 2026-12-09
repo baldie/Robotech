@@ -316,6 +316,34 @@ function place(path: Path, travelled: number, visible: boolean): Intruder {
 	};
 }
 
+/**
+ * A wounded intruder's dash (#390): a route from `from` straight to the start of
+ * the breach's run-in (along SDF1_BREACH.normal), then the run-in as before.
+ * If the straight line crosses the hull it goes round it, as the first route
+ * does; if it starts inside the hull's padding it leaves through the nearest
+ * face first. Everything is keyed off SDF1_BREACH, so a moved breach moves it.
+ */
+export function dashRoute(from: Vec3): Vec3[] {
+	const { center: c, normal: n } = SDF1_BREACH;
+	const approach = add(c, scale(n, shipLength(500)));
+	const tail = [approach, add(c, scale(n, shipLength(150))), c, add(c, scale(n, -shipLength(60)))];
+	const route: Vec3[] = [from];
+	let at = from;
+	if (insideHull(at)) {
+		at = outsideHull(at, HULL_PAD + 1);
+		route.push(at);
+	}
+	if (hitsHull(at, approach)) {
+		const side = at.z < 0 ? -1 : 1;
+		const flank = add(add(c, scale(n, shipLength(650))), { x: 0, y: 0, z: side * shipLength(450) });
+		if (hitsHull(at, flank)) {
+			route.push({ x: at.x, y: at.y, z: side * shipLength(500) });
+		}
+		route.push(flank);
+	}
+	return [...route, ...tail];
+}
+
 /** How quickly the tactical intruder turns to face where it is going, seconds. */
 const TURN_TAU = 0.35;
 
@@ -333,16 +361,35 @@ function chaseWithTactics(
 	foe: number,
 	wounded: boolean
 ): MissionState {
-	const path = state.path!;
-	const intruder = state.intruder!;
-	const route = pointAt(path, state.travelled);
+	let leg = state;
+	// The first step wounded: off the rest of the route, straight for the breach (#390).
+	if (wounded && ai.woundedBreak && leg.tactics?.dashPace === undefined) {
+		const points = dashRoute(leg.intruder!.position);
+		const dash = buildPath(points);
+		const paceNeeded = dash.total / (tuning.intruderSpeed * ai.dashSeconds);
+		leg = {
+			...leg,
+			path: dash,
+			travelled: 0,
+			breachAt: dash.knots[points.length - 2]!,
+			tactics: {
+				...(leg.tactics ?? createTactics()),
+				offset: { x: 0, y: 0, z: 0 },
+				velocity: { x: 0, y: 0, z: 0 },
+				dashPace: clamp(paceNeeded, ai.pace.retreat, ai.dashMaxPace)
+			}
+		};
+	}
+	const path = leg.path!;
+	const intruder = leg.intruder!;
+	const route = pointAt(path, leg.travelled);
 	const { tactics, pace } = stepTactics(
-		state.tactics ?? createTactics(),
+		leg.tactics ?? createTactics(),
 		{
 			route,
 			intruder: intruder.position,
 			player,
-			remaining: state.breachAt - state.travelled,
+			remaining: leg.breachAt - leg.travelled,
 			wait: tuning.waitDistance,
 			foe,
 			wounded
@@ -351,7 +398,7 @@ function chaseWithTactics(
 		ai
 	);
 	const stride = (tuning.intruderSpeed * dtMs) / 1000;
-	const travelled = Math.min(state.travelled + stride * pace, path.total);
+	const travelled = Math.min(leg.travelled + stride * pace, path.total);
 	const spine = pointAt(path, travelled);
 	const offset = add(spine, tactics.offset);
 	// Off its route it stays clear of the hull; on it, the route already does.
@@ -363,15 +410,17 @@ function chaseWithTactics(
 	const orientation = slerp(intruder.orientation, facing, 1 - decay(dtMs, TURN_TAU), 0.1);
 	// Torn open by the hit, or by the intruder reaching its home run: the same step as the flee.
 	const opened =
-		state.opened || (ai.woundedBreak && (wounded || state.breachAt - travelled < ai.homeRun));
+		leg.opened || (ai.woundedBreak && (wounded || leg.breachAt - travelled < ai.homeRun));
 	const next = {
 		...base,
+		path,
+		breachAt: leg.breachAt,
 		travelled,
 		tactics,
 		opened,
 		intruder: { position, orientation, visible: true }
 	};
-	if (travelled < state.breachAt) return next;
+	if (travelled < leg.breachAt) return next;
 	return { ...next, phase: 'entry', phaseMs: 0, opened: true };
 }
 
