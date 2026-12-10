@@ -82,8 +82,12 @@ export const GLASS = {
 	shardsPerPane: { desktop: [4, 14], lowPower: [2, 5] },
 	/** How long a shard may fall before it is gone (ms): short on low power. */
 	shardLifeMs: { desktop: 6500, lowPower: 2600 },
-	/** Glitter flakes left on the pavement; the oldest goes when a new one lands. */
-	glitter: { desktop: 3200, lowPower: 1000 },
+	/**
+	 * Glitter flakes left on the pavement; the oldest goes when a new one lands.
+	 * A desktop's was 3,200 until #519 gave 2,000 of it to the effects' slice
+	 * (core/city/fxBudget): the last few hits' glitter stays, not the last dozen.
+	 */
+	glitter: { desktop: 1200, lowPower: 1000 },
 	/** Of the shards that land, how many leave a flake. */
 	glitterShare: 0.75,
 	/** m/s². The city's own gravity is the fighter's; glass falls as glass does. */
