@@ -34,8 +34,10 @@ export interface ArrivalCity {
 	/**
 	 * The wall's doors (#594, core/arrival/doors), `dtMs` on toward open or
 	 * shut as `want` says; `snap` puts them there at once (under the black).
+	 * Returns how far open they are (0 shut, 1 open), or null with no doors
+	 * (the ceiling's hole): the blast doors' sound follows it (#658).
 	 */
-	doors(want: boolean, dtMs: number, snap: boolean): void;
+	doors(want: boolean, dtMs: number, snap: boolean): number | null;
 }
 
 function unlit(scene: Scene, name: string, colour?: Color3): StandardMaterial {
@@ -96,9 +98,10 @@ function wallDoors(scene: Scene, breach: CeilingBreach) {
 			shown = on;
 			pose();
 		},
-		step(want: boolean, dtMs: number, snap: boolean) {
+		step(want: boolean, dtMs: number, snap: boolean): number {
 			open = snap ? (want ? 1 : 0) : stepDoors(open, want, dtMs);
 			pose();
+			return open;
 		}
 	};
 }
@@ -163,7 +166,7 @@ export function loadArrivalCity(
 			});
 		},
 		doors(want, dtMs, snap) {
-			doors?.step(want, dtMs, snap);
+			return doors ? doors.step(want, dtMs, snap) : null;
 		}
 	};
 }
