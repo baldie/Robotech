@@ -69,3 +69,29 @@ it('lets go of its pointer when hidden mid-press', () => {
 	exit.show(null);
 	expect(released).toEqual([7]);
 });
+
+it('says when it is held and let go (#446: hold to repair), and lets go when hidden', () => {
+	const held: boolean[] = [];
+	const button = Object.assign(new EventTarget(), {
+		hidden: true,
+		textContent: '',
+		ownerDocument: { getElementById: () => null },
+		style: { setProperty: () => {} }
+	}) as unknown as HTMLElement;
+	const exit = bindExitButton(button, { pressExit: () => {}, holdExit: (on) => held.push(on) });
+	exit.show('repair');
+	expect(button.textContent).toBe('Hold: repair');
+	button.dispatchEvent(
+		Object.assign(new Event('pointerdown', { cancelable: true }), { pointerId: 3 })
+	);
+	expect(held).toEqual([true]);
+	button.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId: 3 }));
+	expect(held).toEqual([true, false]);
+	button.dispatchEvent(
+		Object.assign(new Event('pointerdown', { cancelable: true }), { pointerId: 4 })
+	);
+	exit.show(null);
+	expect(held.at(-1)).toBe(false);
+	exit.show('kit');
+	expect(button.textContent).toBe('Take toolkit');
+});

@@ -96,6 +96,7 @@ import { pointAt, type Path } from './mission/path';
 import { entryLead } from './guide/entry';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
+import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { noises, type Noise } from './guide/alert';
 import {
 	createCassette,
@@ -115,6 +116,18 @@ import {
 	type CassetteTuning
 } from './cassette/cassette';
 import type { CassetteSites } from './cassette/sites';
+import {
+	createRepair,
+	depotFell,
+	holdRepair,
+	repairOffer,
+	spareRepair,
+	takeToolkit,
+	type Rack,
+	type Repair,
+	type RepairOffer,
+	type RepairTuning
+} from './depot/repair';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import {
@@ -244,9 +257,15 @@ export interface RunRules {
 		/**
 		 * The gun pod's line (#220, guardian/view gunAim): from the street
 		 * seat's eye, level, down the street; with the mouse's aim (#397), through
-		 * the reticle. Absent: no gun.
+		 * the reticle. Tilted `tilt` radians up as the view is (#546). Absent: no gun.
 		 */
-		readonly aim?: ((craft: FlightState, stand: number, point: AimPoint | null) => Aim) | null;
+		readonly aim?:
+			((craft: FlightState, stand: number, point: AimPoint | null, tilt?: number) => Aim) | null;
+		/**
+		 * Looking up and down (#546, guardian/look): the street seat's tilt.
+		 * Absent or null (`?looktilt=off`): the view stays level.
+		 */
+		readonly look?: LookTuning | null;
 	} | null;
 	/** Weight (#215): the city's, unless `?gravity=off`. Absent or null in space. */
 	readonly gravity?: GravityTuning | null;
@@ -297,7 +316,7 @@ export interface RunRules {
 	 */
 	readonly meters?: MeterTuning | null;
 	/**
-	 * The waves (#447, Options > Experimental > Waves; the city, with the
+	 * The waves (#447, standard since #545, `?waves=off`; the city, with the
 	 * intruder leading the arrival): three waves, the next through the ceiling
 	 * breach, a boss on the third, victory after it (core/waves). Absent or
 	 * null: the one intruder, as before.
@@ -334,6 +353,15 @@ export interface RunRules {
 		readonly sites: CassetteSites;
 		readonly tops: (x: number, z: number) => number;
 		readonly tuning: CassetteTuning;
+	} | null;
+	/**
+	 * Repair (#446, Options > Experimental > Repair; the city, on foot): the
+	 * depots' toolkit racks and the hold's tuning (core/depot/repair). Absent
+	 * or null: hull damage stays for the run, as before.
+	 */
+	readonly repair?: {
+		readonly racks: readonly Rack[];
+		readonly tuning: RepairTuning;
 	} | null;
 }
 
@@ -418,6 +446,13 @@ export interface Run {
 	readonly hangar: Hangar | null;
 	/** Minmei's cassette this run (#450); absent or null without its rules. */
 	readonly cassette?: Cassette | null;
+	/**
+	 * The street seat's look up or down (#546, guardian/look), radians, up
+	 * positive; absent reads as level. The camera and the gun's line tilt by it.
+	 */
+	readonly look?: number;
+	/** The toolkit and the hold this run (#446); absent or null without its rules. */
+	readonly repair?: Repair | null;
 }
 
 /**
@@ -441,10 +476,17 @@ export interface RunInput {
 	 * consumed; only Guardian or Battloid with the gun ready use it.
 	 */
 	aim?(): Sight | null;
+	/**
+	 * The look's tilt from a stick (#546, the pad's right stick in Guardian
+	 * and Battloid), -1..1, up positive; held, not consumed. Absent reads as none.
+	 */
+	look?(): number;
 	/** The missiles' press (#221), consumed; absent reads as never pressed. */
 	missile?(): boolean;
 	/** Get out or back in (#222), consumed; absent reads as never pressed. */
 	exit?(): boolean;
+	/** The same button held down now (#446: hold to repair), not consumed; absent reads as never held. */
+	exitHeld?(): boolean;
 	/** The on-foot stick and look this step (#222), consumed; absent stands still. */
 	foot?(): FootIntent;
 }
@@ -527,6 +569,8 @@ export interface RunStep {
 		readonly played: boolean;
 		readonly silenced: boolean;
 	};
+	/** Repair this step (#446): a toolkit taken from a rack, or the hull repaired. */
+	readonly repair?: { readonly taken: boolean; readonly repaired: boolean };
 }
 
 /**
@@ -613,7 +657,9 @@ export function createRun(
 		// A spare in the bays every run (#451), a retry too.
 		hangar: rules.spare && rules.death ? createHangar(rules.spare.tuning) : null,
 		// The tape back on its shelf every run (#450), a retry too.
-		...(rules.cassette ? { cassette: createCassette() } : {})
+		...(rules.cassette ? { cassette: createCassette() } : {}),
+		// No toolkit, and every depot standing, every run (#446), a retry too.
+		...(rules.repair ? { repair: createRepair() } : {})
 	};
 }
 
@@ -683,7 +729,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (run.death.mia || victorious(run.waves, rules.waves))
 		return { run: frozen(run, input), contact: null, hit: null };
 	const sight = input.aim?.() ?? null;
-	const body = stepBody(run, input, rules, sight);
+	const body = looked(stepBody(run, input, rules, sight), input, rules, sight);
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
 	const step = stepEscorts(led, rules);
 	const done = advanceWaves(
@@ -704,6 +750,13 @@ type CassetteRules = NonNullable<RunRules['cassette']>;
  * (core/cassette wreckBuilding), as a blast beside it would.
  */
 export function buildingFell(run: Run, rules: RunRules, building: number): Run {
+	// A depot's rack goes with it, for the run (#446).
+	const r = run.repair;
+	const racks = rules.repair?.racks;
+	if (r && racks) {
+		const fallen = depotFell(r, racks, building);
+		if (fallen !== r) run = { ...run, repair: fallen };
+	}
 	const c = run.cassette;
 	const sites = rules.cassette?.sites;
 	if (!c || !sites) return run;
@@ -830,6 +883,53 @@ function useTape(step: RunStep, offer: CassetteOffer, rules: RunRules): RunStep 
 		rules
 	);
 	return { ...step, run: playing, cassette: { taken: false, played: true, silenced: false } };
+}
+
+/** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
+export function repairNow(run: Run, rules: RunRules): RepairOffer {
+	const r = rules.repair;
+	if (!r || !run.repair || run.death.mia) return null;
+	return repairOffer(
+		run.repair,
+		r.racks,
+		run.foot?.position ?? null,
+		run.craft.position,
+		run.death.hits,
+		r.tuning
+	);
+}
+
+/**
+ * The context button on foot for repair (#446): a press at a rack takes a
+ * toolkit; held beside the damaged Veritech the radial fills, and full, the
+ * toolkit is spent and every hull hit is gone (the #441 warnings with them).
+ */
+function useRepair(
+	step: RunStep,
+	fix: RepairOffer,
+	pressed: boolean,
+	holding: boolean,
+	rules: RunRules
+): RunStep {
+	const { run } = step;
+	const r = run.repair;
+	if (!r || !rules.repair) return step;
+	if (fix === 'kit') {
+		if (!pressed) return step;
+		return {
+			...step,
+			run: { ...run, repair: takeToolkit(r) },
+			repair: { taken: true, repaired: false }
+		};
+	}
+	const held = holdRepair(r, fix, holding, STEP_MS, rules.repair.tuning);
+	if (held.repair === r) return step;
+	if (!held.done) return { ...step, run: { ...run, repair: held.repair } };
+	return {
+		...step,
+		run: { ...run, repair: held.repair, death: { ...run.death, hits: 0, hitAt: -Infinity } },
+		repair: { taken: false, repaired: true }
+	};
 }
 
 /** What the player made heard this step (#449): the pilot, or the machine and its weapons. */
@@ -1166,6 +1266,8 @@ function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 				: { ...createShield(), capacity: run.shield.capacity },
 		death: createDeath(),
 		meters: run.meters && rules.meters ? spareMeters(run.meters, rules.meters) : run.meters,
+		// Nearly empty (David): no toolkit comes up with it (#446).
+		...(run.repair ? { repair: spareRepair(run.repair) } : {}),
 		hangar: {
 			spares: run.hangar.spares - 1,
 			bay,
@@ -1550,7 +1652,7 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	// With the meters (#442) it fires while it has charge.
 	const charged = !run.meters || gunCharged(run.meters, rules.meters ?? undefined);
 	const ready = gunReady(run.mode) && flying(run.mission) && !run.foot && charged;
-	const line = ready ? aim(run.craft, run.mode!.stand, sight?.point ?? null) : null;
+	const line = ready ? aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0) : null;
 	// The foe nearest the gun's line (#447: a wave has several); without waves, the lead.
 	const foe = run.lead
 		? pickFoe(run, line?.origin ?? run.craft.position, line?.direction ?? forwardOf(run.craft))
@@ -1624,7 +1726,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			)
 		: null;
 	const watching = cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning);
-	const exitPress = pressed && !offer && !watching;
+	// Repair (#446): beside a depot's rack the press takes a toolkit; beside a
+	// damaged Veritech with one, the button is held to repair it, never Get in.
+	const fix = offer ? null : repairNow(run, rules);
+	const holding = input.exitHeld?.() ?? false;
+	const exitPress = pressed && !offer && !fix && !watching;
 	const footIntent = watching ? null : walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
 	const clock = run.clock + STEP_MS;
@@ -1715,7 +1821,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			guardian: { footfall: step.footfall, landed: step.landed },
 			...(onFoot.event ? { foot: onFoot.event } : {})
 		};
-		return pressed && offer && !watching && onFoot.pilot ? useTape(stepped, offer, rules) : stepped;
+		const taped =
+			pressed && offer && !watching && onFoot.pilot ? useTape(stepped, offer, rules) : stepped;
+		return fix && !watching && onFoot.pilot
+			? useRepair(taped, fix, pressed, holding, rules)
+			: taped;
 	}
 	let autopilot = run.autopilot;
 	const pilot = rules.autopilot;
@@ -1801,6 +1911,28 @@ function aimed(
 	if (!sight || !guardian.aim || !gunReady(mode)) return intent;
 	const turn = edgeTurn(sight.point, sight.limits);
 	return turn === 0 ? intent : { ...intent, yaw: clamp(intent.yaw + turn, -1, 1) };
+}
+
+/**
+ * The street seat's look up or down after this step (#546, guardian/look):
+ * the stick, and the mouse's reticle near the top or bottom of its cone with
+ * the gun ready, tilt it in Guardian and Battloid. Back in the fighter it
+ * eases level; with the pilot out, the parked machine's view holds.
+ */
+function looked(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | null): RunStep {
+	// Read every step, so nothing banks up.
+	const stick = input.look?.() ?? 0;
+	const tuning = rules.guardian?.look;
+	const { run } = step;
+	const now = run.look ?? 0;
+	if (!tuning || !run.mode || run.foot) return step;
+	let next: number;
+	if (run.mode.form === 'fighter') next = relaxLook(now, STEP_MS, tuning);
+	else {
+		const edge = sight && gunReady(run.mode) ? edgeTilt(sight.point, sight.limits, tuning) : 0;
+		next = stepLook(now, clamp(stick + edge, -1, 1), STEP_MS, tuning);
+	}
+	return next === now ? step : { ...step, run: { ...run, look: next } };
 }
 
 /**

@@ -15,6 +15,12 @@ export function pickKitViewer(search: string): KitId | null {
 	return (KIT_IDS as readonly string[]).includes(value ?? '') ? (value as KitId) : null;
 }
 
+/**
+ * Parts cut out of another item to be drawn over it (#539): stood on their
+ * host, as the game draws them, rather than in a spot of their own.
+ */
+const OVERLAYS: Partial<Record<ItemRef, ItemRef>> = { 'boombox/display': 'boombox/boombox' };
+
 /** Metres between two items' sides in the row. */
 export const VIEWER_GAP = 3;
 /** How far down the street from the city's west edge the row stands. */
@@ -33,9 +39,10 @@ export interface KitLineup {
  * the road (-x) far enough to take in the whole row.
  */
 export function kitLineup(layout: CityLayout, kit: KitId): KitLineup {
-	const items = (Object.keys(ITEM_SIZES) as ItemRef[]).filter(
+	const all = (Object.keys(ITEM_SIZES) as ItemRef[]).filter(
 		(ref) => ref.startsWith(`${kit}/`) && !/\.(mid|far)$/.test(ref)
 	);
+	const items = all.filter((ref) => !OVERLAYS[ref]);
 	// The widest street down x with no planted median, so no tree stands in the row.
 	const street = layout.streets
 		.filter((s) => s.axis === 'x' && s.median === 0)
@@ -57,6 +64,10 @@ export function kitLineup(layout: CityLayout, kit: KitId): KitLineup {
 		// Yaw 0 faces +z; -90 degrees turns the front toward -x, the eye.
 		return { item, x: VIEWER_X, y: 0, z: at, yaw: -Math.PI / 2, scale: 1, prop: -1 };
 	});
+	for (const ref of all) {
+		const host = placements.find((p) => p.item === OVERLAYS[ref]);
+		if (host) placements.push({ ...host, item: ref });
+	}
 	const back = Math.max(row, tallest) * 1.1 + 10;
 	return {
 		placements,

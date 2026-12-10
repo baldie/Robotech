@@ -149,8 +149,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		if (locked()) document.exitPointerLock?.();
 	}
 	let padLook = { x: 0, y: 0 };
+	// In Guardian and Battloid the right stick looks up and down (#546), up positive.
+	let padTilt = 0;
 	let padMove = { x: 0, y: 0, sprint: false };
 	let exitPending = false;
+	// The on-screen button held down (#446: hold to repair).
+	let buttonExitHeld = false;
 	// Jump and crouch on foot (#416): Space and C, the pad's X and LB.
 	let jumpPending = false;
 	let padCrouch = false;
@@ -225,8 +229,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		battloidPending = false;
 		missilePending = false;
 		exitPending = false;
+		buttonExitHeld = false;
 		lookX = 0;
 		lookY = 0;
+		padTilt = 0;
 		mouseFire = false;
 		buttonFire = false;
 		padFire = false;
@@ -586,6 +592,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			padCrouch = false;
 			padJumpHeld.clear();
 		}
+		// In the machine, Guardian and Battloid (#546): the right stick tilts the view.
+		const looker =
+			!foot && guardian
+				? pads.find((p) => p?.connected && p.mapping === 'standard' && !blocked.has(p.index))
+				: null;
+		padTilt = looker ? 0 - stick(looker.axes[PAD_AXES.lookY] ?? 0) : 0;
 		padFire =
 			armed &&
 			pads.some(
@@ -758,6 +770,19 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		pressExit() {
 			exitPending = true;
 		},
+		/** The on-screen button held down, or let go (#446: hold to repair). */
+		holdExit(on: boolean) {
+			buttonExitHeld = on;
+		},
+		/**
+		 * The context button held down now (#446: hold to repair): G, the pad's
+		 * B or the on-screen button. Read, not consumed.
+		 */
+		exitHeld(): boolean {
+			if (!footOn || !guardian) return false;
+			if (buttonExitHeld || (padExitHeld.size > 0 && !padTaken)) return true;
+			return (KEYS.exit as readonly string[]).some((code) => keys.has(code));
+		},
 		/**
 		 * On foot or not (#222): main.ts says so as the pilot gets out and back
 		 * in. Out, the keys, the fingers, the sticks and a locked mouse (#397)
@@ -852,6 +877,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		},
 		get throttle() {
 			return throttle;
+		},
+		/**
+		 * The look's tilt from the pad's right stick (#546), -1..1, up positive:
+		 * in the machine with Guardian on. The run tilts only Guardian and Battloid.
+		 */
+		get lookTilt() {
+			return padTilt;
 		},
 		/** Where the player aims: the mouse, or the touch stick's deflection. */
 		get reticle() {
