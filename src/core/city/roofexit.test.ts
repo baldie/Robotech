@@ -13,7 +13,7 @@ import { ROOF_DIMS } from './roofs';
 import { HEADHOUSE, ROOF_ACCESS_FROM, roofAccess } from './stairFrame';
 import { createFootWorld } from '../onfoot/world';
 import { createPilot, PILOT } from '../onfoot/pilot';
-import { walkTo, type Waypoint } from '../onfoot/walk';
+import { upFlight, walkTo, type Waypoint } from '../onfoot/walk';
 
 const city = cityLayout(1);
 const all: Interior[] = city.buildings.map((_, i) => interiorFor(city, i));
@@ -97,7 +97,13 @@ describe('the roof the stair comes out on (#409)', () => {
 			expect(roof.y).toBeCloseTo(b.parts.at(-1)!.y1 + LIFT, 9);
 			expect(roof.y).toBeCloseTo(top.ceiling + SLAB, 9);
 			expect(inside.stair.levels.at(-1)).toBe(roof.y);
-			expect(top.ceilingHole).toEqual(top.floorHole ?? top.ceilingHole);
+			// Its hole is over the last flight, which comes up through it (#533).
+			const h = top.ceilingHole!;
+			const last = inside.stair.flights.at(-1)!;
+			for (const p of [last.from, last.to])
+				expect(
+					p[0] >= h.x0 - 1e-6 && p[0] <= h.x1 + 1e-6 && p[1] >= h.z0 - 1e-6 && p[1] <= h.z1 + 1e-6
+				).toBe(true);
 			// The headhouse's walls stand on the roof and run to its ceiling, under the city's top.
 			for (const w of roof.walls) {
 				expect(w.y0).toBe(roof.y);
@@ -239,23 +245,15 @@ describe('on foot, up the stairs and out onto the roof (#409)', () => {
 		const inside = pick((i) => i.roof !== null && i.roof.edge === 'rail' && i.floors.length >= 6);
 		const roof = inside.roof!;
 		const st = inside.stair;
-		const [f0, f1] = st.flights.slice(-2) as [(typeof st.flights)[0], (typeof st.flights)[0]];
 		const topY = st.levels.at(-2)!;
-		const inDoor = {
-			x: st.door[0] * 0.4 + f0.from[0] * 0.6,
-			z: st.door[1] * 0.4 + f0.from[1] * 0.6
-		};
 		const door = {
 			x: (roof.door.a[0] + roof.door.b[0]) / 2,
 			z: (roof.door.a[1] + roof.door.b[1]) / 2
 		};
 		const out = { x: door.x + roof.door.out[0] * 2, z: door.z + roof.door.out[1] * 2 };
+		// The last flight comes up straight at the headhouse's door (#533).
 		const path: Waypoint[] = [
-			inDoor,
-			{ x: f0.from[0], z: f0.from[1] },
-			{ x: f0.to[0], z: f0.to[1] },
-			{ x: f1.from[0], z: f1.from[1] },
-			{ x: f1.to[0], z: f1.to[1] },
+			...upFlight(st.door, st.flights.at(-1)!).slice(1),
 			{ x: door.x - roof.door.out[0] * 0.8, z: door.z - roof.door.out[1] * 0.8 },
 			out
 		];

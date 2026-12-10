@@ -6,13 +6,13 @@
  * of the same doors on the floor they picked, facing out as they open.
  *
  * Which buildings: those tall enough for a roof exit (#409), ROOF_ACCESS_FROM
- * (28 m) and up. Where: on the stair core's front wall, beside its door, on
- * every floor the stair serves, and on the headhouse's front on the roof
- * where the stair comes out there. The spine (2.4 m) in front of the core is
- * kept clear on every plan, so the doors are always reachable and the pilot
- * always has floor to step out onto. Nothing is cut in the core: the doors are
- * #420's shutters, drawn just proud of its face, with the lit car painted behind
- * them (render/city/liftView).
+ * (28 m) and up. Where: in a shaft of its own at the open stair's near end
+ * (#533), its doors onto the stair's near landing, on every floor the stair
+ * serves and inside the headhouse on the roof where the stair comes out there.
+ * The landing is floor on every storey and opens onto the spine, so the doors
+ * are always reachable and the pilot always has floor to step out onto.
+ * Nothing is cut in the shaft: the doors are #420's shutters, drawn just proud
+ * of its face, with the lit car painted behind them (render/city/liftView).
  *
  * Engine-free: the doors' places here, the ride's beats in `createLiftRide`.
  */
@@ -25,6 +25,7 @@ import {
 	CORE,
 	interiorSeed,
 	ROOF_ACCESS_FROM,
+	STAIR_PLAN,
 	sub,
 	toWorld,
 	type XZ
@@ -36,13 +37,8 @@ import {
 export const LIFTS = {
 	/** Only buildings this tall (m over their own ground) have one: the roof exits' line (#409). */
 	from: ROOF_ACCESS_FROM,
-	/**
-	 * The doorway on the core's front, local `a` (metres along the core's front
-	 * from its middle): clear of the stair's 1.2 m door (|a| <= 0.6) and the
-	 * core's corner (1.7), 0.12 m of wall each side.
-	 */
-	a0: 0.72,
-	a1: 1.58,
+	/** The doorway's width, centred on the shaft's inner end (#533). */
+	width: 0.86,
 	/** Its head over the floor: the stair door's. */
 	height: 2.2,
 	/** Where the pilot stands to ride, and steps out: this far out from the doors (m). */
@@ -72,7 +68,7 @@ export interface LiftStop {
 	readonly label: string;
 	/** The floor's top: where the pilot stands. */
 	readonly y: number;
-	/** The doors, on the core's (or the headhouse's) face. */
+	/** The doors, on the lift shaft's face. */
 	readonly door: ShutterDoor;
 	/** Where the pilot stands to ride and comes out, on plan, and which way they face coming out. */
 	readonly stand: XZ;
@@ -101,10 +97,13 @@ export function liftFor(layout: CityLayout, inside: Interior): Lift | null {
 	if (!b || !hasLift(b) || inside.floors.length < 2) return null;
 	// The core's frame, as interior.ts and roofs.ts take it: the stream's first draw.
 	const { frame } = chooseFrame(b, seeded(interiorSeed(layout.seed, inside.id)));
-	const a = toWorld(frame, [LIFTS.a0, CORE.b0]);
-	const c = toWorld(frame, [LIFTS.a1, CORE.b0]);
-	const out = sub(toWorld(frame, [0, CORE.b0 - 1]), toWorld(frame, [0, CORE.b0]));
-	const mid = toWorld(frame, [(LIFTS.a0 + LIFTS.a1) / 2, CORE.b0 - LIFTS.stand]);
+	// The shaft's inner end (#533), facing +a onto the near landing.
+	const face = STAIR_PLAN.shaft.a1;
+	const m = (CORE.b0 + CORE.b1) / 2;
+	const a = toWorld(frame, [face, m - LIFTS.width / 2]);
+	const c = toWorld(frame, [face, m + LIFTS.width / 2]);
+	const out = sub(toWorld(frame, [face + 1, m]), toWorld(frame, [face, m]));
+	const mid = toWorld(frame, [face + LIFTS.stand, m]);
 	const facing = Math.atan2(out[0], out[1]);
 	const stop = (label: string, y: number): LiftStop => ({
 		label,
