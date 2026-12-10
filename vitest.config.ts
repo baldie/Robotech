@@ -39,8 +39,8 @@ export default defineConfig({
 		//
 		// Tried and rejected: `isolate: false` for src/core (no measurable win:
 		// the "import" figure is mostly test files' own top-level work, which
-		// isolation does not repeat), and pre-bundling Babylon with
-		// `deps.optimizer.ssr` (breaks tools/assets: two Babylon instances).
+		// sharing modules across files does not save), and pre-bundling Babylon with
+		// `deps.optimizer.ssr` (the tools/assets Babylon tests then fail).
 		experimental: { fsModuleCache: true }
 	}
 });
