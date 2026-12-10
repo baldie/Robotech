@@ -35,6 +35,8 @@ import { rigOf } from './shadowRig';
 import { SHADOW_UNIFORMS } from './shadowShader';
 import type { CityLook } from './looks';
 import { decalDepth } from '../decalDepth';
+import { IndexEditor } from './indexEditor';
+import type { RubbleLookId } from './rubble';
 
 export interface CityView {
 	readonly meshes: readonly Mesh[];
@@ -51,6 +53,16 @@ export interface CityView {
 	 * closes them all. `door` is this with one.
 	 */
 	doors?(doors: readonly DoorCut[]): void;
+	/** Building destruction (#454): the city drawn with each building's rubble ready to swap in. */
+	readonly ruins?: CityRuins;
+}
+
+/** The shell's side of a building coming down (#454). */
+export interface CityRuins {
+	/** Swaps a building for its rubble, inside its own triangles, and takes its dressing, awnings, boards, signs and beacons with it. */
+	fell(id: number): void;
+	/** A new run: every building stands again. */
+	reset(): void;
 }
 
 /** How many street doors the facade can stand open at once (#410). */
@@ -68,6 +80,10 @@ export interface DoorCut {
 export interface CityOptions {
 	readonly lowPower: boolean;
 	readonly look: CityLook;
+	/** Building destruction (#454, Options > Experimental): off, the city is drawn as ever. */
+	readonly ruins?: boolean;
+	/** Its rubble's look (#454's materials card). */
+	readonly rubbleLook?: RubbleLookId;
 }
 
 const uniforms = [
@@ -153,7 +169,7 @@ export function cityMaterial(
 	return m;
 }
 
-export function toMesh(geo: Geo, name: string, scene: Scene): Mesh {
+export function toMesh(geo: Geo, name: string, scene: Scene, editable = false): Mesh {
 	const mesh = new Mesh(name, scene);
 	const data = new VertexData();
 	data.positions = geo.positions;
@@ -163,6 +179,8 @@ export function toMesh(geo: Geo, name: string, scene: Scene): Mesh {
 	data.uvs2 = geo.uv2s;
 	data.indices = geo.indices;
 	data.applyToMesh(mesh, false);
+	// Its triangles rewritten in place later (#454, IndexEditor): a dynamic index buffer.
+	if (editable) mesh.setIndices(geo.indices, geo.vertexCount, true);
 	if (geo.faces.length) mesh.setVerticesData('face', geo.faces, false, 4);
 	// On the GPU now: let go of the CPU copies. Babylon keeps a non-updatable
 	// buffer's data for life otherwise, tens of megabytes for a whole city.
@@ -177,9 +195,14 @@ export function toMesh(geo: Geo, name: string, scene: Scene): Mesh {
 export function createCity(
 	scene: Scene,
 	layout: CityLayout,
-	{ lowPower, look }: CityOptions
+	{ lowPower, look, ruins: withRuins = false, rubbleLook = 'a' }: CityOptions
 ): CityView {
-	const geometry = buildCity(layout, { lowPower, palette: look.palette });
+	const geometry = buildCity(layout, {
+		lowPower,
+		palette: look.palette,
+		ruins: withRuins,
+		rubbleLook
+	});
 	const material = cityMaterial(scene, 'City', look, { shaded: true });
 	const paint = cityMaterial(scene, 'City paint', look, { shaded: true });
 	// Lane paint lies on the road: pulled forward in depth instead of lifted off it.
@@ -194,12 +217,15 @@ export function createCity(
 	daylight.specular = Color3.Black();
 	const meshes: Mesh[] = [];
 	const tiles: Mesh[] = [];
+	// Building destruction (#454): each tile's triangles, to rewrite as buildings fall.
+	const editors = new Map<number, IndexEditor>();
 	geometry.tiles.forEach((tile, i) => {
 		if (!tile.indices.length) return;
-		const mesh = toMesh(tile, `City tile ${i}`, scene);
+		const mesh = toMesh(tile, `City tile ${i}`, scene, withRuins);
 		mesh.material = material;
 		meshes.push(mesh);
 		tiles.push(mesh);
+		if (withRuins) editors.set(i, new IndexEditor(mesh, tile.indices));
 	});
 	// The door cut (#222): made the first time the pilot comes to a door.
 	let holed: ShaderMaterial | null = null;
@@ -216,10 +242,14 @@ export function createCity(
 	meshes.push(lanes);
 
 	meshes.push(windowGlass(scene, layout, look));
-	const signs = signMesh(scene, geometry.signs, look);
+	const lettered: number[] = [];
+	const signs = signMesh(scene, geometry.signs, look, lettered, withRuins);
 	if (signs) meshes.push(signs);
 	const beacons = createBeacons(scene, geometry.beacons);
 	if (beacons) meshes.push(beacons.mesh);
+	const ruins = withRuins
+		? cityRuins(geometry, editors, signs, lettered, beacons?.mesh ?? null)
+		: undefined;
 
 	daylight.includedOnlyMeshes = [...lit, ...meshes];
 	const signMaterial = (signs?.material as ShaderMaterial | undefined) ?? null;
@@ -257,7 +287,8 @@ export function createCity(
 		door(door) {
 			doors(door ? [door] : []);
 		},
-		doors
+		doors,
+		...(ruins ? { ruins } : {})
 	};
 
 	function doors(list: readonly DoorCut[]) {
@@ -353,14 +384,69 @@ function signAtlas(scene: Scene): DynamicTexture {
 	return texture;
 }
 
-function signMesh(scene: Scene, signs: CityLayout['signs'], look: CityLook): Mesh | null {
+/** The shell's side of building destruction (#454): which triangles go, and what takes their place. */
+function cityRuins(
+	geometry: ReturnType<typeof buildCity>,
+	tiles: ReadonlyMap<number, IndexEditor>,
+	signs: Mesh | null,
+	lettered: readonly number[],
+	beacons: Mesh | null
+): CityRuins {
+	const ruins = geometry.ruins ?? [];
+	const quads = (mesh: Mesh | null, n: number) => {
+		if (!mesh || !n) return null;
+		const indices = new Uint32Array(n * 6);
+		for (let i = 0; i < n; i++)
+			indices.set(
+				[0, 1, 2, 0, 2, 3].map((k) => i * 4 + k),
+				i * 6
+			);
+		mesh.setIndices(indices, n * 4, true);
+		mesh.geometry?.clearCachedData();
+		return new IndexEditor(mesh, indices);
+	};
+	const signEdit = quads(signs, lettered.length);
+	const beaconEdit = quads(beacons, geometry.beacons.length);
+	const all = [...tiles.values(), signEdit, beaconEdit].filter((e) => e !== null);
+	return {
+		fell(id) {
+			const r = ruins[id];
+			if (!r) return;
+			r.ranges.forEach((range, k) =>
+				tiles.get(range.tile)?.write(range.start, range.count, k === 0 ? r.rubble : [])
+			);
+			lettered.forEach((sign, q) => {
+				if (geometry.signOwners?.[sign] === id) signEdit?.write(q * 6, 6);
+			});
+			geometry.beaconOwners?.forEach((owner, q) => {
+				if (owner === id) beaconEdit?.write(q * 6, 6);
+			});
+			for (const e of all) e.flush();
+		},
+		reset() {
+			for (const e of all) {
+				e.restore();
+				e.flush();
+			}
+		}
+	};
+}
+
+function signMesh(
+	scene: Scene,
+	signs: CityLayout['signs'],
+	look: CityLook,
+	lettered: number[] = [],
+	editable = false
+): Mesh | null {
 	// No canvas to letter them on (node, the tests): the boards still stand.
 	const canvas = typeof document !== 'undefined' || typeof OffscreenCanvas !== 'undefined';
 	if (!signs.length || !canvas) return null;
 	const g = new Geo();
-	for (const s of signs) {
+	for (const [k, s] of signs.entries()) {
 		const i = LABELS.indexOf(s.label);
 		if (i < 0) continue;
+		lettered.push(k);
 		const u0 = ((i % 4) * CELL_W) / ATLAS_W;
 		const u1 = u0 + CELL_W / ATLAS_W;
 		// DynamicTexture is flipped: row 0 is the top of the canvas.
@@ -389,7 +475,7 @@ function signMesh(scene: Scene, signs: CityLayout['signs'], look: CityLook): Mes
 			]
 		);
 	}
-	const mesh = toMesh(g, 'City signs', scene);
+	const mesh = toMesh(g, 'City signs', scene, editable);
 	const m = new ShaderMaterial(
 		'City signs',
 		scene,

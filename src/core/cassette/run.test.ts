@@ -17,7 +17,15 @@ import { defaultMissionTuning } from '../mission/sequencer';
 import * as onFootCode from '../onfoot';
 import { PILOT } from '../onfoot';
 import { STEP_MS } from '../loop';
-import { createRun, silenceStereo, stepRun, type Run, type RunInput, type RunRules } from '../run';
+import {
+	buildingFell,
+	createRun,
+	silenceStereo,
+	stepRun,
+	type Run,
+	type RunInput,
+	type RunRules
+} from '../run';
 import type { Vec3 } from '../math';
 import { CASSETTE, holdPoint } from './cassette';
 import type { CassetteSites, Shop } from './sites';
@@ -225,5 +233,18 @@ describe("Minmei's cassette in a run (#450)", () => {
 		const after = go(blown, press([]), 10).run;
 		expect(after.lead!.transfix!.state).toBe('woken');
 		expect(silenceStereo(after)).toBe(after);
+	});
+
+	it('goes silent when the stereo’s building comes down, and only then (#454)', () => {
+		let run = standing(sites.stereo.at, 300, {
+			cassette: { phase: 'carried', playedAt: null, shot: null }
+		});
+		run = go(run, press([0]), 2).run;
+		expect(run.lead!.transfix!.state).toBe('held');
+		expect(buildingFell(run, r, sites.store.building)).toBe(run);
+		const fallen = buildingFell(run, r, sites.stereo.building);
+		expect(fallen.cassette!.phase).toBe('silent');
+		expect(fallen.lead!.transfix!.state).toBe('woken');
+		expect(buildingFell(fallen, r, sites.stereo.building)).toBe(fallen);
 	});
 });

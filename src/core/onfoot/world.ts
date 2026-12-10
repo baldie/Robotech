@@ -113,7 +113,14 @@ export function createFootWorld(
 			for (let cz = Math.floor((z - margin) / CELL); cz <= Math.floor((z + margin) / CELL); cz++)
 				for (const i of grid.get(key(cx, cz)) ?? []) {
 					const id = shellOf.get(i);
-					if (id !== undefined && !out.includes(id) && lotHolds(id, x, z, margin)) out.push(id);
+					// A fallen building (#454) is rubble: nothing to be at, nothing to open.
+					if (
+						id !== undefined &&
+						!out.includes(id) &&
+						lotHolds(id, x, z, margin) &&
+						!interiors.isClosed(id)
+					)
+						out.push(id);
 				}
 		return out;
 	}

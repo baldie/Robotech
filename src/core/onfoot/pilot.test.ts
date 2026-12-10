@@ -7,6 +7,7 @@ import {
 	PILOT,
 	STAND_STILL,
 	stepPilot,
+	strideLengthAt,
 	turnBetween,
 	type FootIntent,
 	type Pilot
@@ -227,5 +228,34 @@ describe('jump and crouch (#416)', () => {
 		expect(standing.position.z).toBeLessThan(2.5);
 		const crouched = go(at(), { ...run(), crouch: true }, 3, [floor, beam]).pilot;
 		expect(crouched.position.z).toBeGreaterThan(3.5);
+	});
+});
+
+describe('the cycle keeps pace with the feet (#521)', () => {
+	it('shortens the stride crouched, so the legs cycle faster per metre', () => {
+		expect(strideLengthAt(0, PILOT)).toBe(PILOT.strideLength);
+		expect(strideLengthAt(1, PILOT)).toBe(PILOT.crouchStrideLength);
+		expect(PILOT.crouchStrideLength).toBeLessThan(PILOT.strideLength * 0.6);
+		expect(strideLengthAt(0.5, PILOT)).toBeCloseTo(
+			(PILOT.strideLength + PILOT.crouchStrideLength) / 2,
+			9
+		);
+	});
+
+	it('advances the cycle by the metres covered over the stride length, standing or crouched', () => {
+		const start = createPilot({ x: 0, y: 0, z: 0 }, 0);
+		const jog = go(start, run(), 2).pilot;
+		const down = go(start, { ...STAND_STILL, crouch: true }, 0.5).pilot;
+		const sneak = go(down, { ...run(), crouch: true }, 2).pilot;
+		const metres = (p: Pilot, from: Pilot) =>
+			Math.hypot(p.position.x - from.position.x, p.position.z - from.position.z);
+		expect(jog.stride / metres(jog, start)).toBeCloseTo(1 / PILOT.strideLength, 1);
+		expect((sneak.stride - down.stride) / metres(sneak, down)).toBeCloseTo(
+			1 / PILOT.crouchStrideLength,
+			1
+		);
+		// Backing up counts the same: the rig turns the cycle round (pilotRig travel).
+		const back = go(down, { ...run(-1), crouch: true }, 0.2).pilot;
+		expect(back.stride).toBeGreaterThan(down.stride);
 	});
 });
