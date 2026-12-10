@@ -154,7 +154,8 @@ import {
 } from './core/gun/aim';
 import { leadAlive } from './core/guide/lead';
 import { LOOK, pickLookTilt } from './core/guardian/look';
-import { createGunView, INTRUDER_GUN_LOOK } from './render/gun';
+import { createGunView, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
+import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
@@ -717,9 +718,11 @@ const runInput: RunInput = {
 	}
 };
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
-const gunView = createGunView(game.scene);
+// Drawn the Kanada way (#588) unless `?gunfx=clean` (Options > Experimental).
+const gunFx = { fx: pickGunFx(search), reducedMotion: prefersReducedMotion };
+const gunView = createGunView(game.scene, GUN_LOOK, gunFx);
 // The city intruder's guns (#411): its own tracers, in its own colours.
-const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK);
+const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK, gunFx);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);

@@ -142,6 +142,18 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'With Death on: UN Spacy depots stand in the city. Get out, take a toolkit from one, and hold the button beside the Veritech to mend its hull',
 		issue: 446
 	}),
+	// `?gunfx=clean` (core/gun/fx pickGunFx, render/gun): #220's even tracers back.
+	choice({
+		param: 'gunfx',
+		label: 'Gun fire look',
+		about:
+			'Kanada: hand-drawn, ragged bolts and spiky flares that redraw as they crackle. Clean: the even tracers and stars from before',
+		issue: 588,
+		options: [
+			{ value: 'kanada', label: 'Kanada' },
+			{ value: 'clean', label: 'Clean' }
+		]
+	}),
 	// `?cassette=on` (core/cassette, render/city/cassetteView, ui/cassetteAudio): Minmei's cassette.
 	toggle({
 		param: 'cassette',

@@ -2,10 +2,10 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Shot } from '../core/gun/gun';
 import { WORLD_GROUP } from './groups';
-import { createGunView, GUN_LOOK, TRACER_SLOTS } from './gun';
+import { createGunView, GUN_LOOK, gunTriangles, TRACER_SLOTS } from './gun';
 
 let engine: NullEngine;
 let scene: Scene;
@@ -91,4 +91,73 @@ it('blooms the kill, and a reset clears it', () => {
 	view.reset();
 	view.frame(16, eye, pixel);
 	expect(mesh('gun flashes').isEnabled(false)).toBe(false);
+});
+
+describe('the Kanada look (#588)', () => {
+	it('is the default, still two meshes, and draws no more than the clean look did', () => {
+		createGunView(scene);
+		expect(scene.meshes).toHaveLength(2);
+		const kanada = gunTriangles('kanada');
+		const clean = gunTriangles('clean');
+		// #220 shipped 224 + 432: the Kanada look stays under that, whichever look is up.
+		expect(kanada.tracers + kanada.stars).toBeLessThanOrEqual(656);
+		expect(clean.tracers + clean.stars).toBeLessThanOrEqual(656);
+		expect(mesh('gun tracers').getTotalIndices() / 3).toBe(kanada.tracers);
+		expect(mesh('gun flashes').getTotalIndices() / 3).toBe(kanada.stars);
+	});
+
+	it('builds the clean look when asked', () => {
+		createGunView(scene, GUN_LOOK, { fx: 'clean' });
+		expect(mesh('gun tracers').getTotalIndices() / 3).toBe(gunTriangles('clean').tracers);
+	});
+
+	it('gives each round its own length', () => {
+		const view = createGunView(scene);
+		const lengths = new Set<number>();
+		for (let i = 0; i < 6; i++) {
+			view.fire([shot(600)], muzzle);
+			view.frame(300, eye, pixel);
+			// This round's slot: its rim's tail and head, down the line.
+			const p = mesh('gun tracers').getVerticesData(VertexBuffer.PositionKind)!;
+			const zs = Array.from({ length: 8 }, (_, v) => p[(i * 14 + v) * 3 + 2]!);
+			lengths.add(Math.round(Math.max(...zs) - Math.min(...zs)));
+			view.reset();
+		}
+		expect(lengths.size).toBeGreaterThan(1);
+	});
+
+	it('redraws an impact as it pops, and holds still while the world is frozen', () => {
+		const view = createGunView(scene);
+		view.fire([shot(30)], muzzle);
+		view.frame(25, eye, pixel);
+		const flashes = mesh('gun flashes');
+		const snap = () => Array.from(flashes.getVerticesData(VertexBuffer.PositionKind)!);
+		const a = snap();
+		view.frame(0, eye, pixel);
+		expect(snap()).toEqual(a);
+		let changed = false;
+		for (let f = 0; f < 5 && !changed; f++) {
+			view.frame(16, eye, pixel);
+			changed = snap().some((v, i) => v !== a[i]);
+		}
+		expect(changed).toBe(true);
+	});
+
+	it('holds the kill small, then releases it big', () => {
+		const view = createGunView(scene);
+		const at = { x: 0, y: 40, z: 300 };
+		view.kill(at);
+		view.frame(16, eye, pixel);
+		const spread = () => {
+			const p = mesh('gun flashes').getVerticesData(VertexBuffer.PositionKind)!;
+			let r = 0;
+			for (let i = 0; i < p.length; i += 3)
+				if (p[i] !== 0 || p[i + 1] !== 0 || p[i + 2] !== 0)
+					r = Math.max(r, Math.hypot(p[i]! - at.x, p[i + 1]! - at.y, p[i + 2]! - at.z));
+			return r;
+		};
+		const held = spread();
+		view.frame(120, eye, pixel);
+		expect(spread()).toBeGreaterThan(held * 2);
+	});
 });
