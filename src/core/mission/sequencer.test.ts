@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { add, cross, dot, rotateVector, scale, sub, type Quat, type Vec3 } from '../math';
 import { STEP_MS } from '../loop';
@@ -100,6 +101,28 @@ function chaseToTheEnd(
 	return { states, final: state };
 }
 
+/**
+ * A chase run once and read by every test that needs that same run (#472): a
+ * run is a few hundred milliseconds, and the file ran the same ones over and
+ * over. The tests that hold a run deterministic still make a fresh second one.
+ */
+function once<T>(make: () => T): () => T {
+	let made: { value: T } | null = null;
+	return () => (made ??= { value: make() }).value;
+}
+/**
+ * `toEqual` on two runs' states, with a fast path: vitest's deep equality takes
+ * seconds over a whole run (#472). Strictly equal runs are equal to `toEqual`
+ * too; anything else goes to `toEqual`, which decides and prints the diff.
+ */
+function expectSameRun(actual: readonly MissionState[], expected: readonly MissionState[]) {
+	if (!isDeepStrictEqual(actual, expected)) expect(actual).toEqual(expected);
+}
+/** A pilot who keeps the intruder in their sights, then looks away for a while, by turns. */
+const fickle = (i: number, toward: Quat) => (Math.floor(i / 300) % 2 === 0 ? toward : level);
+const plainRun = once(() => chaseToTheEnd(createMission()));
+const tacticalRun = once(() => chaseToTheEnd(createMission(), defaultIntruderAi, fickle));
+
 describe('the mission sequencer', () => {
 	it('starts in free flight with no intruder', () => {
 		const state = createMission();
@@ -181,7 +204,7 @@ describe('the mission sequencer', () => {
 	});
 
 	it('enters the breach ahead of the player and ends when the player follows', () => {
-		const { states, final } = chaseToTheEnd(createMission());
+		const { states, final } = plainRun();
 		expect(final.phase).toBe('ended');
 		const entered = states.findIndex((s) => s.phase === 'entry');
 		const ended = states.findIndex((s) => s.phase === 'ended');
@@ -192,7 +215,7 @@ describe('the mission sequencer', () => {
 	});
 
 	it('hides the intruder once it is inside', () => {
-		const { states } = chaseToTheEnd(createMission());
+		const { states } = plainRun();
 		const entry = states.filter((s) => s.phase === 'entry');
 		expect(entry.length).toBeGreaterThan(0);
 		expect(entry.at(-1)!.intruder!.visible).toBe(false);
@@ -262,23 +285,23 @@ describe('the mission sequencer', () => {
 	});
 
 	it('is deterministic under fixed steps', () => {
-		const a = chaseToTheEnd(createMission());
+		const a = plainRun();
 		const b = chaseToTheEnd(createMission());
-		expect(b.states).toEqual(a.states);
+		expectSameRun(b.states, a.states);
 	});
 
 	it('restarts from scratch: a fresh mission replays the same run', () => {
-		const first = chaseToTheEnd(createMission());
+		const first = plainRun();
 		expect(first.final.phase).toBe('ended');
 		const replay = createMission();
 		expect(replay).toEqual(createMission());
 		expect(replay.phase).toBe('free-flight');
 		expect(replay.intruder).toBeNull();
-		expect(chaseToTheEnd(replay).states).toEqual(first.states);
+		expectSameRun(chaseToTheEnd(replay).states, first.states);
 	});
 
 	it('stays ended once over', () => {
-		const { final } = chaseToTheEnd(createMission());
+		const { final } = plainRun();
 		const later = run(final, spawn, 600);
 		expect(later.phase).toBe('ended');
 		expect(later.phaseMs).toBeGreaterThan(final.phaseMs);
@@ -363,16 +386,14 @@ describe('?mission=entry', () => {
 
 describe('the tactical intruder (#192)', () => {
 	const ai = defaultIntruderAi;
-	/** A pilot who keeps the intruder in their sights, then looks away for a while, by turns. */
-	const fickle = (i: number, toward: Quat) => (Math.floor(i / 300) % 2 === 0 ? toward : level);
 
 	it('is off unless asked for: the chase is as it was', () => {
-		const { states } = chaseToTheEnd(createMission());
+		const { states } = plainRun();
 		expect(states.every((s) => s.tactics === null)).toBe(true);
 	});
 
 	it('still ends the run: it reaches the breach and goes in at the portal', () => {
-		const { states, final } = chaseToTheEnd(createMission(), ai, fickle);
+		const { states, final } = tacticalRun();
 		expect(final.phase).toBe('ended');
 		const entered = states.findIndex((s) => s.phase === 'entry');
 		expect(entered).toBeGreaterThan(0);
@@ -380,13 +401,13 @@ describe('the tactical intruder (#192)', () => {
 	});
 
 	it('is deterministic under fixed steps', () => {
-		const a = chaseToTheEnd(createMission(), ai, fickle);
+		const a = tacticalRun();
 		const b = chaseToTheEnd(createMission(), ai, fickle);
-		expect(b.states).toEqual(a.states);
+		expectSameRun(b.states, a.states);
 	});
 
 	it('reads as a plan: it uses more than one move, and leaves its route to do it', () => {
-		const { states } = chaseToTheEnd(createMission(), ai, fickle);
+		const { states } = tacticalRun();
 		const actions = new Set(states.map((s) => s.tactics?.brain.action).filter(Boolean));
 		expect(actions.size).toBeGreaterThanOrEqual(2);
 		const off = Math.max(
@@ -398,7 +419,7 @@ describe('the tactical intruder (#192)', () => {
 	});
 
 	it('never changes its engage move before it has held it for the hold time', () => {
-		const { states } = chaseToTheEnd(createMission(), ai, fickle);
+		const { states } = tacticalRun();
 		let held = 0;
 		for (let i = 1; i < states.length; i++) {
 			const a = states[i - 1]!.tactics?.brain;
@@ -413,7 +434,7 @@ describe('the tactical intruder (#192)', () => {
 	});
 
 	it('turns smoothly and never flies through the hull', () => {
-		const { states } = chaseToTheEnd(createMission(), ai, fickle);
+		const { states } = tacticalRun();
 		for (let i = 1; i < states.length; i++) {
 			const s = states[i]!;
 			if (s.phase !== 'chase') continue;
@@ -443,27 +464,35 @@ describe('the tactical intruder (#192)', () => {
 
 describe('a wounded intruder breaks for the breach (#390)', () => {
 	const ai = defaultIntruderAi;
-	const fickle = (i: number, toward: Quat) => (Math.floor(i / 300) % 2 === 0 ? toward : level);
 	const norm = (v: Vec3) => Math.hypot(v.x, v.y, v.z);
-	const baseline = chaseToTheEnd(createMission(), ai, fickle);
+	const baseline = tacticalRun();
 	/** The chase step where it is furthest off its route, mid-flank: the worst place to be hit. */
 	const offs = baseline.states.map((s) =>
 		s.phase === 'chase' && s.tactics ? norm(s.tactics.offset) : 0
 	);
 	const flanking = offs.indexOf(Math.max(...offs));
+	const woundedRun = once(() => chaseToTheEnd(createMission(), ai, fickle, 1, flanking));
+	const woundedOffRun = once(() =>
+		chaseToTheEnd(createMission(), { ...ai, woundedBreak: false }, fickle, 1, flanking)
+	);
+	const hitAt = new Map<number, ReturnType<typeof chaseToTheEnd>>();
+	const hitAtRun = (at: number) => {
+		if (!hitAt.has(at)) hitAt.set(at, chaseToTheEnd(createMission(), ai, fickle, 1, at));
+		return hitAt.get(at)!;
+	};
 
 	it('has a mid-flank step to be hit on', () => {
 		expect(offs[flanking]).toBeGreaterThan(100);
 	});
 
 	it('changes nothing before the hit', () => {
-		const hit = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
-		expect(hit.states.slice(0, flanking)).toEqual(baseline.states.slice(0, flanking));
+		const hit = woundedRun();
+		expectSameRun(hit.states.slice(0, flanking), baseline.states.slice(0, flanking));
 		expect(hit.states[flanking]).not.toEqual(baseline.states[flanking]);
 	});
 
 	it('flees on the very step of the hit, at the retreat pace or faster', () => {
-		const hit = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
+		const hit = woundedRun();
 		const at = hit.states[flanking]!;
 		expect(at.tactics!.brain.mode).toBe('flee');
 		expect(at.tactics!.brain.action).toBe('retreat');
@@ -473,7 +502,7 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 	});
 
 	it('collapses its offset smoothly onto the route and never enters the hull', () => {
-		const hit = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
+		const hit = woundedRun();
 		const top = ai.lateralSpeed * ai.woundedLateral;
 		for (let i = flanking + 1; i < hit.states.length; i++) {
 			const a = hit.states[i - 1]!;
@@ -494,7 +523,7 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 	});
 
 	it('still crosses the breach portal and the mission reaches entry', () => {
-		const hit = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
+		const hit = woundedRun();
 		expect(hit.final.phase).toBe('ended');
 		const entered = hit.states.findIndex((s) => s.phase === 'entry');
 		expect(entered).toBeGreaterThan(flanking);
@@ -504,7 +533,7 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 	});
 
 	it('runs for home even when the player has lost it', () => {
-		const far = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
+		const far = woundedRun();
 		expect(
 			far.states
 				.slice(flanking)
@@ -515,9 +544,9 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 
 	it('is as it was with the kill switch (?wounded=off)', () => {
 		const off = { ...ai, woundedBreak: false };
-		const hit = chaseToTheEnd(createMission(), off, fickle, 1, flanking);
+		const hit = woundedOffRun();
 		const duel = chaseToTheEnd(createMission(), off, fickle);
-		expect(hit.states).toEqual(duel.states);
+		expectSameRun(hit.states, duel.states);
 	});
 
 	describe('the dash for the breach', () => {
@@ -528,7 +557,7 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 
 		it('takes 10 to 30 s from the hit to the intruder going in, from anywhere in the chase', () => {
 			for (const at of spots) {
-				const hit = chaseToTheEnd(createMission(), ai, fickle, 1, at);
+				const hit = hitAtRun(at);
 				const entered = hit.states.findIndex((s) => s.phase === 'entry');
 				expect(entered).toBeGreaterThan(at);
 				const seconds = ((entered - at) * STEP_MS) / 1000;
@@ -539,7 +568,7 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 
 		it('never enters the hull box on the way, and never jumps', () => {
 			for (const at of spots) {
-				const hit = chaseToTheEnd(createMission(), ai, fickle, 1, at);
+				const hit = hitAtRun(at);
 				const top = (defaultMissionTuning.intruderSpeed * STEP_MS * ai.dashMaxPace) / 1000;
 				// The duel's own run-in can already have it inside the box: not the dash's doing.
 				const clear = !inside(hit.states[at]!.intruder!.position);
@@ -588,7 +617,7 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 		});
 
 		it('opens on the very step of the first hit, with the flee', () => {
-			const hit = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
+			const hit = woundedRun();
 			expect(hit.states[flanking - 1]!.opened).toBe(false);
 			expect(hit.states[flanking]!.opened).toBe(true);
 			expect(hit.states[flanking]!.tactics!.brain.mode).toBe('flee');
@@ -605,19 +634,13 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 		});
 
 		it('is as it was with the kill switch: no early opening, only at entry', () => {
-			const off = chaseToTheEnd(
-				createMission(),
-				{ ...ai, woundedBreak: false },
-				fickle,
-				1,
-				flanking
-			);
+			const off = woundedOffRun();
 			const first = off.states.findIndex((s) => s.opened);
 			expect(off.states[first]!.phase).toBe('entry');
 		});
 
 		it('ends the run if the player flies through the open hole ahead of the intruder', () => {
-			const hit = chaseToTheEnd(createMission(), ai, fickle, 1, flanking);
+			const hit = woundedRun();
 			const s = hit.states[flanking + 5]!;
 			const { center, normal } = SDF1_BREACH;
 			const before = { position: add(center, scale(normal, 20)), orientation: level };

@@ -5,7 +5,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { placeSupplies } from '../../core/city/supplies';
 import { cityLayout } from '../../core/city/layout';
 import { CITY_LOOK } from './looks';
-import { createSupplyView } from './supplyView';
+import { createSupplyView, pickDumbfireCrate } from './supplyView';
 
 describe('the supplies, drawn (#443)', () => {
 	const eye = new Vector3(0, 10, 0);
@@ -17,7 +17,7 @@ describe('the supplies, drawn (#443)', () => {
 		const list = placeSupplies(cityLayout(1234), () => false, 1);
 		view.frame(list, eye);
 		const { drawCalls, triangles } = view.stats();
-		expect(drawCalls).toBe(3);
+		expect(drawCalls).toBe(4);
 		expect(triangles).toBeGreaterThan(0);
 		expect(triangles).toBeLessThan(3000);
 	});
@@ -31,5 +31,20 @@ describe('the supplies, drawn (#443)', () => {
 		expect(view.stats().triangles).toBeLessThan(all);
 		view.frame(null, eye);
 		expect(view.stats().drawCalls).toBe(0);
+	});
+
+	it('draws the dumbfire crate as one round, or as a red-banded crate for the #445 card', () => {
+		expect(pickDumbfireCrate('')).toBe('tube');
+		expect(pickDumbfireCrate('?dumbcrate=crate')).toBe('crate');
+		const list = placeSupplies(cityLayout(1234), () => false, 1).filter(
+			(s) => s.kind === 'dumbfire'
+		);
+		expect(list.length).toBeGreaterThan(0);
+		const tube = createSupplyView(new Scene(new NullEngine()), CITY_LOOK, 'tube');
+		const crate = createSupplyView(new Scene(new NullEngine()), CITY_LOOK, 'crate');
+		tube.frame(list, eye);
+		crate.frame(list, eye);
+		expect(tube.stats().drawCalls).toBe(1);
+		expect(crate.stats().triangles).toBeLessThan(tube.stats().triangles);
 	});
 });

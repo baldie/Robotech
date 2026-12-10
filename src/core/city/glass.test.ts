@@ -228,6 +228,24 @@ describe('a hit', () => {
 		expect(low.hit('missile', at, 0, 1)).toBe(GLASS.perHit.lowPower);
 	});
 
+	it('lets a dumbfire break glass for blocks around, up to its own cap, never past the run’s (#445)', () => {
+		const city = cityLayout(7);
+		const b = city.buildings.find((x) => x.parts.some((p) => p.facade !== 'plain'))!;
+		const p = b.parts.find((x) => x.facade !== 'plain')!;
+		const at = { x: (p.x0 + p.x1) / 2, y: 6, z: p.z0 - 12 };
+		const missile = new Glass(city, { lowPower: false }).hit('missile', at, 0, 1);
+		const desk = new Glass(city, { lowPower: false });
+		const blast = desk.hit('dumbfire', at, 0, 1);
+		expect(blast).toBeGreaterThan(missile * 4);
+		expect(blast).toBeLessThanOrEqual(GLASS.blastPerHit.desktop);
+		const low = new Glass(city, { lowPower: true });
+		expect(low.hit('dumbfire', at, 0, 1)).toBeLessThanOrEqual(GLASS.blastPerHit.lowPower);
+		// Fired again and again, the run's cap holds.
+		for (let i = 0; i < 40; i++) low.hit('dumbfire', { ...at, x: at.x + i * 90 }, 0, 1);
+		expect(low.count).toBeLessThanOrEqual(GLASS.maxBroken.lowPower);
+		expect(GLASS.blastPerHit.desktop).toBeLessThan(GLASS.maxBroken.desktop);
+	});
+
 	it('leaves broken glass broken for the run, and a new run mends it', () => {
 		const glass = new Glass(layout(), { lowPower: false });
 		const first = glass.hit('stomp', SHOPFRONT, 0, 1);

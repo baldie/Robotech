@@ -20,6 +20,7 @@ import {
 	pickFoot,
 	pickGlass,
 	pickInteriors,
+	pickShutters,
 	pickOffices,
 	pickProtoculture,
 	pickBillboard,
@@ -58,7 +59,10 @@ import {
 	type Blocked
 } from '../../core/city/supplies';
 import type { Supply } from '../../core/meters/supplies';
-import { createSupplyView, type SupplyView } from './supplyView';
+import { createSupplyView, pickDumbfireCrate, type SupplyView } from './supplyView';
+import { createBayView, type BayView } from './bayView';
+import { bayCandidates } from '../../core/spare/bays';
+import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 
 export interface CityBiome {
@@ -94,9 +98,9 @@ export interface CityBiome {
 	 */
 	readonly foot: {
 		readonly world: FootWorld;
-		/** Protoculture pickups (#361): null unless Options > Experimental > Protoculture is on. */
+		/** Protoculture pickups (#361): null with `?protoculture=off`. */
 		readonly protoculture: Protoculture | null;
-		/** The protoculture radar (#415), with Protoculture on: a scope that pings a ring going out. */
+		/** The protoculture radar (#415), with the pickups: a scope that pings a ring going out. */
 		radar(): Radar | null;
 		stage(tuning: PilotTuning): FootStage;
 	} | null;
@@ -120,6 +124,15 @@ export interface CityBiome {
 	readonly supplies: {
 		place(seed: number): readonly Supply[];
 		view(): SupplyView;
+	};
+	/**
+	 * The spare's bays (#451, with Options > Experimental > Spare Veritech):
+	 * the intersections clear of the street's cars, debris and dressing, and
+	 * what draws the bay doors, each worked out the first time it is asked for.
+	 */
+	readonly spare: {
+		bays(): readonly Vec3[];
+		view(): BayView;
 	};
 }
 
@@ -178,14 +191,14 @@ export function loadCityBiome(
 	);
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
 	rig?.setPlacements(props.placements);
-	// The Miss Macross billboard (#271): Options > Experimental, off by default.
+	// The Miss Macross billboard (#271): standard; `?billboard=off` drops it.
 	const billboard = pickBillboard(search)
 		? createBillboardView(scene, missMacross(layout), look)
 		: null;
 	const glass = pickGlass(search) ? createGlassKit(scene, layout, look, { lowPower }) : null;
 	// Car alarms (#430, Options > Experimental > Car alarms): a dented car's alarm goes off.
 	const breakables = breakable
-		? createBreakablesKit(props, { lowPower, alarms: pickCarAlarm(search) !== null })
+		? createBreakablesKit(props, { lowPower, alarms: pickCarAlarm(search) })
 		: null;
 	const view: CityView = {
 		...shell,
@@ -226,7 +239,34 @@ export function loadCityBiome(
 			: null,
 		glass,
 		breakables,
-		supplies: suppliesKit(scene, layout, footProxies, look, search)
+		supplies: suppliesKit(scene, layout, footProxies, look, search),
+		spare: spareKit(
+			scene,
+			layout,
+			[
+				...evacuation.cars,
+				...evacuation.things,
+				...evacuation.debris,
+				...evacuation.smokes,
+				...props.placements
+			],
+			look
+		)
+	};
+}
+
+/** The spare's bays and their doors (#451): nothing is worked out until a run asks. */
+function spareKit(
+	scene: Scene,
+	layout: CityLayout,
+	clutter: readonly { readonly x: number; readonly z: number }[],
+	look: CityLook
+): CityBiome['spare'] {
+	let bays: readonly Vec3[] | null = null;
+	let view: BayView | null = null;
+	return {
+		bays: () => (bays ??= bayCandidates(layout, clutter)),
+		view: () => (view ??= createBayView(scene, look))
 	};
 }
 
@@ -244,7 +284,7 @@ function suppliesKit(
 	const lined = wantsLineUp(search) ? lineUp(layout, citySpawn(layout, search)) : null;
 	return {
 		place: (seed) => lined ?? placeSupplies(layout, (blocked ??= clearOf(proxies)), seed),
-		view: () => (view ??= createSupplyView(scene, look))
+		view: () => (view ??= createSupplyView(scene, look, pickDumbfireCrate(search)))
 	};
 }
 
@@ -281,6 +321,7 @@ function footKit(
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),
 				stream,
+				shutters: pickShutters(search),
 				lowPower
 			})
 	};

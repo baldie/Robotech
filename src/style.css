@@ -90,6 +90,11 @@ button {
 	flex-wrap: wrap;
 	gap: 0.4rem;
 }
+/* On foot (#495): speed and throttle are the Veritech's, and on a phone the
+   row sat over the pilot's legs. */
+#instruments > #gauge[hidden] {
+	display: none;
+}
 #instruments .throttle {
 	margin-left: 0.8rem;
 	display: inline-flex;
@@ -172,6 +177,18 @@ button {
 	transform: translate(-50%, -50%) scale(var(--lock-scale, 1)) rotate(var(--lock-turn, 0deg));
 }
 body.ended #lock {
+	visibility: hidden;
+}
+/* Your Veritech while you are out of it (#451, ui/hud/machineMark): under attack, or the spare. */
+#machine-mark {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -50%);
+}
+#machine-mark.arrow {
+	transform: translate(-50%, -50%) rotate(var(--angle, 0deg));
+}
+body.ended #machine-mark {
 	visibility: hidden;
 }
 /* The ? and ! over a Zentraedi that heard or spotted you (#449, ui/hud/alertMark):

@@ -2,7 +2,8 @@
 // building they are at (built when they come within reach of one of its
 // street doors, or step onto its lot, and let go when they leave), the
 // lobbies of the buildings round them with their street doors standing open
-// (#410), those doors cut open in the facade, and a near clip at human scale.
+// (#410), those doors cut open in the facade, the shutters in the street doors
+// that go up as the pilot comes to them (#420), and a near clip at human scale.
 // The insides are streamed round the pilot (core/city/stream) and laid out a
 // slice at a time inside FRAME_MS, so walking down a street never hitches.
 import { Vector3 } from '@babylonjs/core/Maths/math';
@@ -17,6 +18,14 @@ import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { FootWorld } from '../../core/onfoot/world';
 import type { CityView } from './index';
 import { distanceToDoor, LOBBIES, pickCuts, pickLobbies } from '../../core/city/stream';
+import {
+	createShutters,
+	shutterKey,
+	SHUTTERS,
+	type ShutterNear,
+	type ShutterSound
+} from '../../core/city/shutters';
+import { createShutterView } from './shutterView';
 import { DOOR_CUTS } from './index';
 import { createInsideViews } from './insideViews';
 import type { CityLook } from './looks';
@@ -41,6 +50,8 @@ export interface FootStageOptions {
 	readonly offices?: boolean;
 	/** Stream the insides and open the neighbours' doors (#410): `?interiors=off` is false. */
 	readonly stream?: boolean;
+	/** Shutters in the street doors (#420): `?shutters=off` is false, the doorways as #410 left them. */
+	readonly shutters?: boolean;
 	readonly lowPower?: boolean;
 }
 
@@ -52,6 +63,10 @@ export interface FootStage {
 	frame(pilot: Pilot | null, dtMs: number): ChaseView | null;
 	/** Which building's inside is drawn, or -1: for a headless check. */
 	readonly building: number;
+	/** The shutters that started up or down this frame (#420), for their sounds. */
+	readonly sounds: readonly ShutterSound[];
+	/** How many shutters drew this frame: for a headless check. */
+	readonly shutters: number;
 	dispose(): void;
 }
 
@@ -62,7 +77,7 @@ export function createFootStage(
 	look: CityLook,
 	tuning: PilotTuning,
 	protoculture: Protoculture | null = null,
-	{ offices = false, stream = true, lowPower = false }: FootStageOptions = {}
+	{ offices = false, stream = true, shutters = true, lowPower = false }: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
 	let pilotView: PilotView | null = createPilotView(scene, look);
@@ -79,6 +94,11 @@ export function createFootStage(
 	let camera: FootView | null = null;
 	let near: number | null = null;
 	let building = -1;
+	// The shutters (#420): their state, and one mesh of them, made with the stage.
+	const shutterMax = lowPower ? SHUTTERS.maxLowPower : SHUTTERS.max;
+	const doors = shutters ? createShutters() : null;
+	const shutterView = shutters ? createShutterView(scene, shutterMax) : null;
+	let sounds: readonly ShutterSound[] = [];
 
 	function nearestDoor(x: number, y: number, z: number): { id: number; door: StreetDoor } | null {
 		let best: { id: number; door: StreetDoor; d: number } | null = null;
@@ -105,6 +125,9 @@ export function createFootStage(
 		world.interiors.unfocus();
 		if (city.doors) city.doors([]);
 		else city.door?.(null);
+		doors?.reset();
+		shutterView?.frame([]);
+		sounds = [];
 		camera = null;
 		const cam = scene.activeCamera;
 		if (cam && near !== null) cam.minZ = near;
@@ -114,6 +137,12 @@ export function createFootStage(
 	return {
 		get building() {
 			return building;
+		},
+		get sounds() {
+			return sounds;
+		},
+		get shutters() {
+			return shutterView?.drawn ?? 0;
 		},
 		frame(pilot, dtMs) {
 			if (!pilot) {
@@ -154,7 +183,9 @@ export function createFootStage(
 				lobbies,
 				Math.max(budget - (performance.now() - t0), 0),
 				undefined,
-				lowPower ? LOBBIES.triangles.lowPower : LOBBIES.triangles.desktop
+				// The shutters' triangles come out of the lobbies' (#420): together, under the line.
+				(lowPower ? LOBBIES.triangles.lowPower : LOBBIES.triangles.desktop) -
+					(shutterView?.triangles ?? 0)
 			);
 			const at = door && door.id === building && views.shown(building) ? door.door : null;
 			const cuts = pickCuts(
@@ -167,6 +198,17 @@ export function createFootStage(
 			);
 			if (city.doors) city.doors(cuts);
 			else city.door?.(cuts[0] ?? null);
+			// The shutters in the street doors round about (#420): the cut ones always.
+			if (doors && shutterView) {
+				const cut = new Set(cuts.map(shutterKey));
+				const near: ShutterNear[] = world.interiors.doorsNear(x, z, SHUTTERS.reach).map((n) => {
+					const key = shutterKey(n.door);
+					return { key, door: n.door, d: n.d, dy: Math.abs(n.door.y0 - y), cut: cut.has(key) };
+				});
+				const step = doors.step(near, dtMs, shutterMax);
+				shutterView.frame(step.drawn);
+				sounds = step.sounds;
+			}
 			// The camera, against the walls and the doors' leaves.
 			const leaves: Box[] = [];
 			for (const id of world.at(x, z, 4)) {
@@ -192,6 +234,7 @@ export function createFootStage(
 		dispose() {
 			putAway();
 			views.dispose();
+			shutterView?.dispose();
 			pilotView?.dispose();
 			pilotView = null;
 			pickupView?.dispose();

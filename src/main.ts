@@ -44,8 +44,7 @@ import { ACTIONS, type Behaviour } from './core/ai/utility';
 import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, roamRules, roamWhim, roamWorld, type RoamRules } from './core/guide/roam';
 import { ALERT, alertEnabled } from './core/guide/alert';
-import { alertGlyph, createAlertMark, pickAlertLook } from './ui/hud/alertMark';
-import { pickSting } from './ui/sting';
+import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
 import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, type CeilingBreach } from './core/arrival/arrival';
 import { createArrivalFlow } from './core/arrival/flow';
@@ -109,6 +108,7 @@ import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { pickCarAlarm } from './core/audio/carAlarm';
 import type { StepAudio } from './ui/stepAudio';
+import type { DoorAudio } from './ui/doorAudio';
 import type { Vec3 } from './core/math';
 import { buildingEvent } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
@@ -131,12 +131,16 @@ import { leadAlive } from './core/guide/lead';
 import { createGunView, INTRUDER_GUN_LOOK } from './render/gun';
 import { createMissileView } from './render/missiles';
 import { MISSILE } from './core/missile/missile';
+import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton } from './ui/hud/missileButton';
 import { createLockReticle } from './ui/hud/lockReticle';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
-import { createMeterBars } from './ui/hud/meterBars';
+import { createMeterBars, pickDumbfireTicks } from './ui/hud/meterBars';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
+import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
+import type { BayView } from './render/city/bayView';
+import { createMachineMark, machineMark } from './ui/hud/machineMark';
 import { mountFps } from './ui/hud/fps';
 import { createPadReplay } from './ui/hud/replay';
 import {
@@ -224,7 +228,9 @@ const instruments = mountInstruments(document);
 const meterTuning = pickMeters(search);
 /** A fresh seed for each run's supplies (#443): they move every run, the city does not. */
 const supplySeed = () => Math.floor(Math.random() * 2 ** 31);
-const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
+const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!, {
+	markBay: pickDumbfireTicks(search)
+});
 const fps = mountFps(document, search);
 // Touch flight (#76): tilt steers by default on phones and tablets, the
 // touch-first devices isPhone() matches (#182), and drag elsewhere;
@@ -287,13 +293,16 @@ const shieldOn = pickShield(search);
 // Death and the MIA stamp (#441, Options > Experimental > Death): in the city
 // only, the hull takes the hits once the shield is down, and one hit on foot kills.
 const death = pickDeath(search);
+// The parked Veritech can be found and lost, and one spare rises from bay doors
+// (#451, Options > Experimental > Spare Veritech): with death on only.
+const spareTuning = death ? pickSpare(search) : null;
 // The waves (#447, Options > Experimental > Waves): in the city, three waves
 // through the ceiling breach, a boss on the third, victory after it.
 const waves = pickWaves(search);
 const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
 // The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
-// building that hides one. With Protoculture on. The pulse look (#434, A).
+// building that hides one. Standard with Protoculture (`?protoculture=off` drops it). The pulse look (#434, A).
 const radarHud = createRadarHud(document, () => shieldSound.blip());
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(search);
@@ -364,7 +373,7 @@ const city =
 		: null);
 loading.remove();
 overlay?.ready();
-// Protoculture (#361), Options > Experimental > Protoculture with On foot: the
+// Protoculture (#361), standard with On foot: the
 // chime when one is picked up, and its id on the page and as an event for a
 // headless check. With Run meters on, each adds a tick to every bar (#444).
 const watched = new WeakSet<object>();
@@ -430,7 +439,17 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 			guardianTuning && guardianCode?.foot && city.foot
 				? { tuning: guardianCode.foot.PILOT, world: city.foot.world, code: guardianCode.foot }
 				: null,
-		death
+		death,
+		// The parked Veritech and its spare (#451): the bays worked out the first time one is lost.
+		spare: spareTuning
+			? {
+					tuning: spareTuning,
+					get bays() {
+						return city.spare.bays();
+					},
+					seed: supplySeed()
+				}
+			: null
 	};
 }
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
@@ -442,7 +461,6 @@ const roaming = roamEnabled(search);
 // The Zentraedi hear you (#449, Options > Experimental): a ? when it hears you,
 // a ! and a sting when it spots you. Off, it is #411's, who always knows.
 const hearing = alertEnabled(search);
-const sting = pickSting(search);
 const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
 /** The city intruder's rules in `city`, the live table in them; null with ?roam=off. */
 function roamFor(city: CityBiome): RoamRules | null {
@@ -636,6 +654,59 @@ const hullSmoke = death
 /** Ms since the damaged hull's last alarm and last spark (#441). */
 let alarmMs = 0;
 let sparkMs = 0;
+/** How long the lost Veritech's wreck smokes (#451), ms of the run. */
+const WRECK_SMOKE_MS = 25_000;
+/** Ms since the parked Veritech's under-attack alarm (#451). */
+let attackMs = 0;
+/** The spare is up and the pilot not yet in it (#451): it is marked. */
+let seekingSpare = false;
+/** The bay doors' view (#451), made the first time a bay opens. */
+let bayView: BayView | null = null;
+/**
+ * `?spare=bay` (#451, capture and debug only): the spare already coming up at
+ * the bay nearest ahead of the start, and the pilot on foot 28 m down the
+ * street watching it. Any other run is as it was.
+ */
+function stageSpare(r: Run): Run {
+	const spare = rules.spare;
+	const g = rules.guardian;
+	if (!spareStaged(search) || !spare || !g || !rules.foot || !r.mode || !r.hangar) return r;
+	const ahead = { x: r.craft.position.x + 160, z: r.craft.position.z };
+	let at: { x: number; y: number; z: number } | null = null;
+	for (const b of spare.bays)
+		if (
+			b.x > ahead.x - 60 &&
+			(!at || Math.hypot(b.x - ahead.x, b.z - ahead.z) < Math.hypot(at.x - ahead.x, at.z - ahead.z))
+		)
+			at = b;
+	if (!at) return r;
+	const craft = {
+		position: { x: at.x, y: at.y + g.tuning.parkFootHeight - spare.tuning.depth, z: at.z },
+		orientation: r.craft.orientation,
+		speed: 0
+	};
+	seekingSpare = true;
+	const pilot = rules.foot.code.createPilot({ x: at.x - 28, y: at.y, z: at.z + 6 }, Math.PI / 2);
+	return {
+		...r,
+		arrival: r.arrival && { ...r.arrival, phase: 'flight' },
+		craft,
+		craftBefore: craft,
+		mode: {
+			...r.mode,
+			form: 'guardian',
+			progress: 1,
+			stand: 0,
+			vy: 0,
+			grounded: true,
+			park: 1,
+			canopy: 1
+		},
+		foot: pilot,
+		footBefore: pilot,
+		hangar: { ...r.hangar, spares: 0, bay: { at, atMs: r.clock + 4000 } }
+	};
+}
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {
 	if (menu.open) return false;
@@ -661,6 +732,7 @@ const frame = createReadySignal(window);
 let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
 if (startArriving) run = createRun(rules, startChase ? 'chase' : 'arrival', 150);
+run = stageSpare(run);
 let camera: ChaseView | null = null;
 /** The camera let go of the fighter for the arrival (#200, #343), set as the hold starts. */
 let holdAt: Hold | null = null;
@@ -669,7 +741,8 @@ let accumulator = createAccumulator();
 let discardDelta = true;
 const marker = createTargetMarker(document.body);
 const lockReticle = createLockReticle(document.body);
-const alertMark = createAlertMark(document.body, pickAlertLook(search));
+const alertMark = createAlertMark(document.body);
+const machineMarker = createMachineMark(document.body);
 /**
  * First contact this pass (#221 review): the Missiles button waits for it, so
  * free flight's first seconds are as they were. It carries on into the city
@@ -752,6 +825,8 @@ type CityHit = (
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
 let stepAudioAsked = false;
+/** The shutters' sounds (#420), fetched with the footsteps. */
+let doorAudio: DoorAudio | null = null;
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /** A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing. */
@@ -796,8 +871,8 @@ let cityAudio: CityAudio | null = null;
 let cityAudioAsked = false;
 let cityClock = 0;
 let earAt: Vec3 | null = null;
-/** Car alarms (#430): the sound picked in Options, and its voices, fetched the first time a city has alarms. */
-const carAlarmLook = pickCarAlarm(search);
+/** Car alarms (#430): on in Options, and their voices, fetched the first time a city has alarms. */
+const carAlarmsOn = pickCarAlarm(search);
 let carAlarmAudio: CarAlarmAudio | null = null;
 let carAlarmAudioAsked = false;
 /** The glass's sound, fetched the first time there is glass to break; its clock, ms of play. */
@@ -821,7 +896,9 @@ function breakGlass(hit: CityHit, step: ReturnType<typeof stepRun>) {
 	if (now.boost) hit('burner', now.craft.position);
 	for (const shot of step.gun?.shots ?? [])
 		if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs);
-	for (const burst of step.missiles?.bursts ?? []) if (!burst.onTarget) hit('missile', burst.at);
+	for (const burst of step.missiles?.bursts ?? [])
+		if (burst.dumb) hit('dumbfire', burst.at);
+		else if (!burst.onTarget) hit('missile', burst.at);
 }
 /**
  * Running over the street's breakables (#413): whatever the craft (in any
@@ -878,11 +955,13 @@ function reset(again = false) {
 	const back = again && !!rules.arrival;
 	// Only a run that arrived goes back to space: `?biome=city` stays in the city.
 	if (!back) arrivalFlow.reset();
-	run = back
-		? createRun(rules, 'arrival', entrySpeed)
-		: startArriving
-			? createRun(rules, startChase ? 'chase' : 'arrival', 150)
-			: createRun(rules, 'deck');
+	run = stageSpare(
+		back
+			? createRun(rules, 'arrival', entrySpeed)
+			: startArriving
+				? createRun(rules, startChase ? 'chase' : 'arrival', 150)
+				: createRun(rules, 'deck')
+	);
 	thud = createShake();
 	camera = null;
 	holdAt = null;
@@ -906,6 +985,8 @@ function reset(again = false) {
 	if (hullSmoke) clearPuffs(hullSmoke.puffs);
 	alarmMs = 0;
 	sparkMs = 0;
+	attackMs = 0;
+	seekingSpare = spareStaged(search) && !!run.hangar?.bay;
 	scorch?.clear();
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
@@ -1128,7 +1209,27 @@ engine.runRenderLoop(() => {
 		// The city intruder's fire (#411): its tracers, and where it lands the
 		// street takes it as it takes the player's: glass, props, the buildings' sound.
 		// It spotted you (#449): the sting.
-		if (step.alerted === 'spotted') shieldSound.sting(sting);
+		if (step.alerted === 'spotted') shieldSound.sting();
+		// The parked Veritech (#451): the alarm from the first round at it, sparks
+		// where it is hit, and where it is lost the kill's burst; the spare comes up.
+		if (step.parked) {
+			if (step.parked.fired && prev.hangar && !underAttack(prev.hangar, prev.clock, spareTuning!)) {
+				attackMs = 0;
+				shieldSound.warn();
+			}
+			if (step.parked.hit && !step.parked.lost) graze.spark(prev.craft.position, 5);
+			if (step.parked.lost) {
+				missileView.burst([{ at: step.parked.lost, onTarget: true }]);
+				// The last one is MIA: its own kill plays below.
+				if (!step.death?.mia) engineSound.film.kill();
+				seekingSpare = !!run.hangar?.bay && !run.death.mia;
+				document.body.dataset['spare'] = run.death.mia ? 'lost' : 'rising';
+			}
+		}
+		if (step.foot?.boarded && seekingSpare) {
+			seekingSpare = false;
+			document.body.dataset['spare'] = 'boarded';
+		}
 		if (step.intruderFire) {
 			const { shots, blasts } = step.intruderFire;
 			if (shots.length) intruderGunView.fire(shots, shots[0]!.from);
@@ -1159,6 +1260,19 @@ engine.runRenderLoop(() => {
 			if (step.missiles.bursts.length) {
 				missileView.burst(step.missiles.bursts);
 				engineSound.film.missileBurst();
+			}
+			// A dumbfire (#445): one big blast, the heaviest boom, and a shake by how near it was.
+			for (const burst of step.missiles.bursts) {
+				if (!burst.dumb) continue;
+				missileView.burst(blastPoints(burst.at).map((at) => ({ at, onTarget: true })));
+				gunView.kill(burst.at);
+				engineSound.film.kill();
+				const ear = run.foot?.position ?? run.craft.position;
+				const d = Math.hypot(burst.at.x - ear.x, burst.at.y - ear.y, burst.at.z - ear.z);
+				graze.jolt(shieldTuning.downShake * Math.max(0.2, 1.5 - d / 120));
+				document.body.dataset['dumbfire'] = String(
+					Number(document.body.dataset['dumbfire'] ?? 0) + 1
+				);
 			}
 			if (step.missiles.events.includes('killed') && (step.missiles.killedAt ?? run.lead)) {
 				gunView.kill(step.missiles.killedAt ?? run.lead!.position);
@@ -1324,6 +1438,8 @@ engine.runRenderLoop(() => {
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning) ?? null;
 	const pilotNow = run.foot && run.footBefore ? lerpPilot(run.footBefore, run.foot, alpha) : null;
 	const footView = footStage?.frame(pilotNow, dt) ?? null;
+	// The shutters that started up or down this frame (#420).
+	for (const sound of footStage?.sounds ?? []) doorAudio?.play(sound.kind, sound.d);
 	// The insides round a Veritech standing on the street (#410), built ahead a
 	// slice a frame, so the pilot getting out never waits on one.
 	if (!run.foot && run.mode && run.mode.form !== 'fighter' && run.mode.grounded && cityNow?.foot) {
@@ -1436,7 +1552,19 @@ engine.runRenderLoop(() => {
 		} else alarmMs = sparkMs = 0;
 		const said = `${run.death.hits}${run.death.mia ? (run.death.mia.afoot ? ':mia-foot' : ':mia') : ''}`;
 		if (document.body.dataset['hull'] !== said) document.body.dataset['hull'] = said;
+		// The lost Veritech's wreck burns a while where it fell (#451).
+		const wreck = run.hangar?.wreck;
+		if (wreck && !run.death.mia && !paused && !frozen && run.clock - wreck.atMs < WRECK_SMOKE_MS)
+			emitPuff(hullSmoke.puffs, wreck.at, run.clock);
 	}
+	// The parked Veritech under attack (#451): the alarm repeats while you are out of it.
+	if (run.hangar && spareTuning && run.foot && underAttack(run.hangar, run.clock, spareTuning)) {
+		attackMs += paused || frozen ? 0 : dt;
+		if (attackMs >= 1500) {
+			attackMs = 0;
+			shieldSound.warn();
+		}
+	} else attackMs = 0;
 	if (leadAt) dropCrumb(leadTrail, leadAt.x, leadAt.y, leadAt.z, run.clock);
 	else clearTrail(leadTrail);
 	trailView.frame(leadAt, camera.eye, fxClock);
@@ -1574,8 +1702,16 @@ engine.runRenderLoop(() => {
 				stepAudio = createStepAudio(engineSound);
 			})
 			.catch((error: unknown) => console.error('Footsteps could not load', error));
+		void import('./ui/doorAudio')
+			.then(({ createDoorAudio }) => {
+				doorAudio = createDoorAudio(engineSound);
+			})
+			.catch((error: unknown) => console.error('Door sounds could not load', error));
 	}
-	if (run.foot) stepAudio?.warm();
+	if (run.foot) {
+		stepAudio?.warm();
+		doorAudio?.warm();
+	}
 	cityClock += frozen || paused ? 0 : fxDt;
 	// City breakables (#224): the props that are breaking move on.
 	const breakables = breakablesNow();
@@ -1588,12 +1724,11 @@ engine.runRenderLoop(() => {
 	cityAudio?.frame(cityClock, inCity, ended !== null);
 	// Car alarms (#430, Options > Experimental > Car alarms): heard from the camera.
 	const alarms = breakables?.alarms;
-	if (alarms && carAlarmLook && !carAlarmAudioAsked) {
+	if (alarms && carAlarmsOn && !carAlarmAudioAsked) {
 		carAlarmAudioAsked = true;
-		const look = carAlarmLook;
 		void import('./ui/carAlarmAudio')
 			.then(({ createCarAlarmAudio }) => {
-				carAlarmAudio = createCarAlarmAudio(engineSound, { look });
+				carAlarmAudio = createCarAlarmAudio(engineSound);
 			})
 			.catch((error: unknown) => console.error('Car alarms could not load', error));
 	}
@@ -1613,6 +1748,11 @@ engine.runRenderLoop(() => {
 		const said = String(run.supplies.length);
 		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;
 	}
+	// The spare's bay doors (#451), made the first time a bay opens.
+	const bay = run.hangar?.bay ?? null;
+	const spareKit = (arrivalCity?.city ?? city)?.spare ?? null;
+	if (bay && spareKit) bayView ??= spareKit.view();
+	bayView?.frame(bay, bay && spareTuning ? riseOf(bay, fxClock, spareTuning) : null, view.eye);
 	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
 	frameClock.scaled(miaFxScale(down), () =>
 		game.render(
@@ -1680,6 +1820,12 @@ engine.runRenderLoop(() => {
 		glyph,
 		glyph && leadAt ? game.project({ x: leadAt.x, y: leadAt.y + 13, z: leadAt.z }) : null
 	);
+	// Your Veritech while you are out (#451): under attack, or the spare up across the city.
+	const machine =
+		run.hangar && spareTuning && !run.death.mia
+			? machineMark(!!run.foot, underAttack(run.hangar, run.clock, spareTuning), seekingSpare)
+			: null;
+	machineMarker.update(machine, machine ? game.project(pose.position) : null);
 	// The lock (#221) round the intruder, where it is drawn.
 	const lockAt = launchable ? missileTarget(run) : null;
 	// On a wave's escort (#447), where it is; on the lead, where it was drawn.
@@ -1724,7 +1870,7 @@ engine.runRenderLoop(() => {
 	);
 	if (run.meters) {
 		const { fuel, missiles: bay, gun } = run.meters;
-		const said = `${fuel.level.toFixed(2)}:${bay.level}:${gun.level.toFixed(2)}`;
+		const said = `${fuel.level.toFixed(2)}:${bay.level}:${gun.level.toFixed(2)}:${run.meters.bay}`;
 		if (document.body.dataset['meters'] !== said) document.body.dataset['meters'] = said;
 	}
 	instruments.update({

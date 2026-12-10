@@ -1,9 +1,10 @@
 # The per-PR gate, on every pull request and every push to main (#287).
 #
 # `ci` runs what `npm run ci` runs, as steps: `npm run ci:fast` (typecheck,
-# format, lint, every test but the ones that bake real models), then the asset
-# tier (`*.bake.test.ts`, the bake and the drift check), then the build and
-# credits:verify.
+# format, lint, every test but the bakes and the sweeps), then the sweeps
+# (`*.sweep.test.ts`, every PR: they read only the game's own code, #472), then
+# the asset tier (`*.bake.test.ts`, the bake and the drift check), then the
+# build and credits:verify.
 # `visual` screenshots the built game against tools/visual/baselines (#107),
 # split across three runners beside the gate.
 #
@@ -43,6 +44,8 @@ jobs:
         run: node --no-warnings tools/ci/scope.ts
       - run: npm ci
       - run: npm run ci:fast
+      - name: Sweeps (the exhaustive cases behind ci:fast's samples)
+        run: npm run test:sweep
       - name: Asset pipeline (tests, bake, drift check)
         if: steps.scope.outputs.assets == 'true'
         run: npm run test:bake && npm run assets && npm run assets:verify
