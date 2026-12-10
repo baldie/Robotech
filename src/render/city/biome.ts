@@ -23,6 +23,7 @@ import {
 	pickCityShadows,
 	pickFoot,
 	pickGlass,
+	pickPanes,
 	pickInteriors,
 	pickLifts,
 	pickShutters,
@@ -253,7 +254,12 @@ export function loadCityBiome(
 		: null;
 	// The ruins' smoke is carved out of the glass's cap (#454, #519): the line holds.
 	const glass = pickGlass(search)
-		? createGlassKit(scene, layout, look, { lowPower, cede: ruinsOn ? ruinPuffs(lowPower) : 0 })
+		? createGlassKit(scene, layout, look, {
+				lowPower,
+				cede: ruinsOn ? ruinPuffs(lowPower) : 0,
+				// Cracked into shards (#565); `?panes=round` is #363's star-shaped hole.
+				panes: pickPanes(search)
+			})
 		: null;
 	// Car alarms (#430, standard since #545, `?caralarm=off`): a dented car's alarm goes off.
 	// Cars blow up under fire (#479): standard, `?carblast=off` the kill switch.
