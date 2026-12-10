@@ -698,7 +698,8 @@ export function postBoxes(placements: readonly Placement[]): Box[] {
 export function standingPosts(
 	world: FootWorld,
 	posts: ReadonlyMap<Box, Placement>,
-	isDown: (p: Placement) => boolean
+	isDown: (p: Placement) => boolean,
+	lying?: (x: number, z: number, reach: number) => readonly Box[]
 ): FootWorld {
 	const out: Box[] = [];
 	return {
@@ -710,6 +711,10 @@ export function standingPosts(
 				const p = posts.get(b);
 				if (!p || !isDown(p)) out.push(b);
 			}
+			// A fallen tree lies where it fell (#485): its trunk is in the way there instead.
+			if (lying)
+				for (const b of lying(x, z, reach))
+					if (b.center.y - b.half.y <= y1 && b.center.y + b.half.y >= y0) out.push(b);
 			return out;
 		}
 	};
