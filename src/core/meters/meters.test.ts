@@ -68,6 +68,14 @@ describe('missiles', () => {
 		expect(salvoLoaded(m)).toBe(false);
 		expect(spendSalvo(m).missiles.level).toBe(0);
 	});
+
+	it('spend a dumbfire as the whole bay: one shot empties every tick (#582)', () => {
+		const m = { ...baseMeters(t), bay: 'dumbfire' as const };
+		expect(salvoLoaded(m)).toBe(true);
+		const spent = spendSalvo(m);
+		expect(spent.missiles).toEqual({ level: 0, max: t.missiles.base });
+		expect(salvoLoaded(spent)).toBe(false);
+	});
 });
 
 describe('the gun pod charge', () => {
@@ -159,7 +167,8 @@ describe('the missile bay (#445)', () => {
 		const m = baseMeters(t);
 		const dumb = loadBay(m, 'dumbfire', 1);
 		expect(dumb.bay).toBe('dumbfire');
-		expect(dumb.missiles).toEqual({ level: 1, max: t.missiles.base });
+		// One dumbfire fills the bay: its ticks go as one shot (#582).
+		expect(dumb.missiles).toEqual({ level: t.missiles.base, max: t.missiles.base });
 		const back = loadBay(dumb, 'salvo', 2);
 		expect(back.bay).toBe('salvo');
 		expect(back.missiles).toEqual({ level: 2, max: t.missiles.base });
@@ -168,6 +177,12 @@ describe('the missile bay (#445)', () => {
 	it('shows what it holds on the bars', () => {
 		const m = loadBay(baseMeters(t), 'dumbfire', 1);
 		expect(meterBars(m, 1, 5).bay).toBe('dumbfire');
+	});
+
+	it('draws a loaded dumbfire as every tick lit, a spent one as none (#582)', () => {
+		const m = { ...baseMeters(t), bay: 'dumbfire' as const, missiles: { level: 3, max: 4 } };
+		expect(meterBars(m, 1, 5).missiles).toEqual({ level: 4, max: 4 });
+		expect(meterBars(spendSalvo(m), 1, 5).missiles).toEqual({ level: 0, max: 4 });
 	});
 });
 
