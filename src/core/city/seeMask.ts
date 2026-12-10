@@ -3,7 +3,8 @@
  * a plan of the city in cells, 255 on the lot of each building drawn whole,
  * 0 elsewhere. The city's shader reads it a little in from each facade
  * (`SEE_INWARD` against the wall's normal), and only there does it leave a
- * window clear for the rooms behind; every other window is painted as ever.
+ * window clear for the rooms behind, the inside's own translucent pane its
+ * glass (#650); every other window is painted as ever.
  *
  * A cell is a building's when its centre lies on that building's lot, so a
  * point `SEE_INWARD` in from a facade on its lot's edge always reads its own
