@@ -3,9 +3,10 @@
  * fi shutter style on buildings that open when near and on foot".
  *
  * Every street door near a pilot on foot is drawn with a shutter in it, shut.
- * As the pilot comes within `open` metres of one, at its level, it slides up
- * into its lintel; once the pilot is `close` metres away again, through it or
- * back the way they came, it comes down behind them. The gap between the two
+ * As the pilot comes within `open` metres of one, at its level, its two leaves
+ * part at the centre seam and slide into the wall (#529: David, "futuristic
+ * spaceship doors", not garage roll-ups); once the pilot is `close` metres
+ * away again, through it or back the way they came, they close behind them. The gap between the two
  * is the hysteresis: standing on the line never chatters it.
  *
  * Which doors take one: those cut open in the facade first (a cut doorway
@@ -54,8 +55,8 @@ export const SHUTTERS = {
 	/** At most this many drawn at once. */
 	max: 6,
 	maxLowPower: 4,
-	/** One quad each. */
-	triangles: 2
+	/** Two leaves, a quad each (#529). */
+	triangles: 4
 } as const;
 
 /** A door within the shutters' reach this frame. */
@@ -97,6 +98,32 @@ export interface ShutterFrame {
 export function shutterKey(d: ShutterDoor): string {
 	const r = (v: number) => Math.round(v * 100);
 	return `${r(d.a[0])},${r(d.a[1])},${r(d.b[0])},${r(d.b[1])},${r(d.y0)}`;
+}
+
+/**
+ * What shows of one leaf (#529): `from` and `to` along the doorway as shares
+ * of a→b, and the leaf's own u at each (0 its outer edge, 1 its seam edge).
+ */
+export interface LeafSpan {
+	readonly from: number;
+	readonly to: number;
+	readonly uFrom: number;
+	readonly uTo: number;
+}
+
+/**
+ * The two leaves of a door `open` of the way open (0 shut, 1 open): the a
+ * side's and the b side's. Each is half the doorway and slides whole into the
+ * wall beside it, so the jamb clips it: what shows is its seam side, and its
+ * face moves with it. Open, neither shows. The b leaf is the a leaf mirrored.
+ */
+export function doorLeaves(open: number): readonly [LeafSpan, LeafSpan] {
+	const o = Math.min(1, Math.max(0, open));
+	const show = 0.5 * (1 - o);
+	return [
+		{ from: 0, to: show, uFrom: o, uTo: 1 },
+		{ from: 1 - show, to: 1, uFrom: 1, uTo: o }
+	];
 }
 
 const ease = (t: number) => t * t * (3 - 2 * t);

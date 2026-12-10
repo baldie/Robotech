@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
 	createShutters,
 	shutterKey,
+	doorLeaves,
+	type LeafSpan,
 	SHUTTERS,
 	type ShutterDoor,
 	type ShutterNear
@@ -119,5 +121,50 @@ describe('sci-fi shutters (#420)', () => {
 		const held = run(s, [near(0, 0.9, { shut: true })], 60);
 		expect(held.last.drawn[0]!.open).toBe(0);
 		expect(held.sounds.map((x) => x.kind)).toEqual(['close']);
+	});
+});
+
+describe('split sliding leaves (#529)', () => {
+	const at = (l: LeafSpan, u: number) =>
+		l.from + ((u - l.uFrom) / (l.uTo - l.uFrom)) * (l.to - l.from);
+
+	it('shut, the two leaves fill the doorway and meet at the centre seam', () => {
+		const [left, right] = doorLeaves(0);
+		expect(left).toEqual({ from: 0, to: 0.5, uFrom: 0, uTo: 1 });
+		expect(right).toEqual({ from: 0.5, to: 1, uFrom: 1, uTo: 0 });
+	});
+
+	it('half open, each has slid a quarter of the doorway into the wall', () => {
+		const [left, right] = doorLeaves(0.5);
+		expect(left.to).toBeCloseTo(0.25);
+		expect(right.from).toBeCloseTo(0.75);
+		// What shows is the seam's half of each leaf; the rest is in the wall.
+		expect(left.uFrom).toBeCloseTo(0.5);
+		expect(right.uTo).toBeCloseTo(0.5);
+	});
+
+	it('open, nothing of either shows', () => {
+		for (const l of doorLeaves(1)) expect(l.to - l.from).toBeCloseTo(0);
+	});
+
+	it('never shows outside the doorway, however far open', () => {
+		for (let o = -0.2; o <= 1.2; o += 0.05)
+			for (const l of doorLeaves(o)) {
+				expect(l.from).toBeGreaterThanOrEqual(0);
+				expect(l.to).toBeLessThanOrEqual(1);
+				expect(l.to).toBeGreaterThanOrEqual(l.from);
+			}
+	});
+
+	it('slides each leaf whole: every point of its face moves the same way, the seams apart', () => {
+		for (const o of [0.1, 0.3, 0.6, 0.9]) {
+			const [left, right] = doorLeaves(o);
+			// A point of the face at u is where it stood shut, less (more) the slide.
+			for (const u of [o + 0.01, 0.7, 1]) {
+				expect(at(left, u)).toBeCloseTo(u / 2 - o / 2);
+				expect(at(right, u)).toBeCloseTo(1 - u / 2 + o / 2);
+			}
+			expect(at(left, 1)).toBeLessThan(at(right, 1));
+		}
 	});
 });
