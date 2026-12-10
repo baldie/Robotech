@@ -1,6 +1,7 @@
 import type { RunRules } from '../run';
 import type { Box } from '../collision/proxy';
-import { sdf1Proxies, sdf1SealedProxies } from '../collision/sdf1';
+import { hullProxies } from '../collision/sdf1b';
+import { pickSdf1 } from '../sdf1';
 import { pickGear } from '../gear/gear';
 import { pickArrival } from '../arrival/arrival';
 import { pickGravity } from '../flight/gravity';
@@ -228,8 +229,6 @@ export function gearRules(
 ): NonNullable<RunRules['gear']> | null {
 	const tuning = pickGear(search);
 	if (!tuning) return null;
-	const ground = cityBoxes
-		? { sealed: cityBoxes, open: cityBoxes }
-		: { sealed: sdf1SealedProxies, open: sdf1Proxies };
+	const ground = cityBoxes ? { sealed: cityBoxes, open: cityBoxes } : hullProxies(pickSdf1(search));
 	return { tuning, ground };
 }

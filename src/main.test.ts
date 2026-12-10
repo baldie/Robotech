@@ -51,8 +51,10 @@ describe('collision wiring', () => {
 		// #57 review: an always-open notch let a craft push 8 m into the chest
 		// before the intruder had gone in. run.test.ts tests when each is used;
 		// sdf1.test.ts pins both proxy sets.
-		expect(source).toContain('sealed: createGraze(sdf1SealedProxies, grazeTuning)');
-		expect(source).toContain('open: createGraze(sdf1Proxies, grazeTuning)');
+		// The hull is the SDF-1 shown (#282): core/collision/sdf1b.ts hullProxies.
+		expect(source).toContain('const hull = hullProxies(pickSdf1(search));');
+		expect(source).toContain('sealed: createGraze(hull.sealed, grazeTuning)');
+		expect(source).toContain('open: createGraze(hull.open, grazeTuning)');
 		expect(source.match(/input\.sampleStep\(/g)).toHaveLength(1);
 	});
 });

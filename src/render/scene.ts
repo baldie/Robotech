@@ -57,7 +57,8 @@ import type { GearPose } from '../core/gear/gear';
 import { createGearView, type GearView } from './gear';
 import type { createTransformView, TransformView } from './transform';
 import type { Gait } from '../core/guardian/guardian';
-import { CAMERA_NEAR, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
+import { CAMERA_NEAR, NEW_SDF1_ID, pickSdf1, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
+import { loadSealedModel } from './sealedModel';
 
 /** The camera's field of view, radians: vertical on a landscape screen. */
 const FOV = 0.83;
@@ -250,7 +251,11 @@ export async function createScene(
 	);
 	// The city is inside the ship: its hull is all around, never in view, so the
 	// city never downloads it (#244).
-	const models = biome === 'city' ? GAME_MODELS.filter((id) => id !== CARRIER_MODEL) : GAME_MODELS;
+	// The new SDF-1 (#282, Options > Experimental) is sealed (core/sealed.ts): fetched,
+	// opened in memory and loaded from bytes in place of today's, which is then not fetched.
+	const newSdf1 = biome !== 'city' && pickSdf1(search) === 'new';
+	const models =
+		biome === 'city' || newSdf1 ? GAME_MODELS.filter((id) => id !== CARRIER_MODEL) : GAME_MODELS;
 	const craftModel = CRAFTS[PLAYER_CRAFT].model;
 	const variantOf = (id: string) => (id === craftModel ? craftVariant : GAME_VARIANT);
 	const roots = models.map((id) => variantRoot(id, variantOf(id)));
@@ -294,12 +299,18 @@ export async function createScene(
 	// Speed motes (#154; `?motes=a|b|off`).
 	const moteLook = pickMotes(search);
 	const motes = moteLook ? createMotes(scene, camera, moteLook, { lowPower }) : NO_MOTES;
-	const results = await loading;
+	const sealedCarrier = newSdf1 ? loadSealedModel(scene, NEW_SDF1_ID) : null;
+	const [results, newCarrier] = await Promise.all([loading, sealedCarrier]);
 	const loaded = (id: string) => results[models.indexOf(id)]!;
 	const craft = CRAFTS[PLAYER_CRAFT];
 	const hero = loaded(craft.model);
 	// Null in the city (#244), which never loads it.
-	const carrier = models.includes(CARRIER_MODEL) ? loaded(CARRIER_MODEL).meshes : null;
+	newCarrier?.addAllToScene();
+	const carrier = newCarrier
+		? newCarrier.meshes
+		: models.includes(CARRIER_MODEL)
+			? loaded(CARRIER_MODEL).meshes
+			: null;
 	// The model hangs off a node that turns it into flight; the plumes off the pivot.
 	const aircraftHeading = new TransformNode('Aircraft alignment', scene);
 	aircraftHeading.parent = fighter;
@@ -376,6 +387,7 @@ export async function createScene(
 		// The slice keeps the hull albedo but drops its metallic/roughness maps.
 		// Source maps have zero metal except a few details on 1016, and mean
 		// roughness between 0.29 and 0.38. Restore those ranges for painted armor.
+		// The new SDF-1 (#282) has no such maps either, and takes the same.
 		for (const mesh of carrier) {
 			const material = mesh.material;
 			if (material instanceof PBRMaterial && !material.metallicTexture) {
@@ -383,6 +395,9 @@ export async function createScene(
 				material.roughness = 0.35;
 			}
 		}
+	}
+	// Today's hull only: its panelling and paint are measured on that model's parts (#144, #183, #207).
+	if (carrier && !newCarrier) {
 		// Seams, plate tone and crisp paint (#144; `?hull=off` for the bare hull),
 		// varied by part: flight deck, panelled sides (#183; `?surface=off` for uniform),
 		// the sides, tower and booms cut into machined panels (#207; `?panels=old` for #183's).

@@ -32,6 +32,13 @@ import { Logger, PropertyType, type Document, type NodeIO } from '@gltf-transfor
 import { dedup, getBounds, prune } from '@gltf-transform/functions';
 import { isSealed, seal, unseal } from '../../src/core/sealed';
 import { loadGlbBytesInBabylon, messageOf } from './babylon';
+import {
+	applyPose,
+	tameTexcoords,
+	type DeckMeasure,
+	type SealedPose,
+	type Span
+} from './sealedPose';
 import { hashFile } from './manifest';
 import type { Finding } from './sanity';
 import {
@@ -39,6 +46,7 @@ import {
 	compressTextures,
 	countPrimitives,
 	countTriangles,
+	joinByMaterial,
 	resizeTextures
 } from './stages';
 
@@ -66,6 +74,12 @@ export interface SealedConfig {
 	readonly maxTextureSize: number;
 	/** Nodes left out of the runtime model, by name. */
 	readonly drop: RegExp;
+	/**
+	 * A fixed pose baked in (#281): the clip sampled, parts articulated, the
+	 * model flattened, scaled, placed and joined by material. Without one the
+	 * hierarchy and clips ship as imported.
+	 */
+	readonly pose?: SealedPose;
 }
 
 export const SEALED: readonly SealedConfig[] = [
@@ -80,7 +94,54 @@ export const SEALED: readonly SealedConfig[] = [
 		obj: 'SDF-1 obj/SDF-1 obj/SDF-1.obj',
 		maps: ['maps/maps', 'SDF-1 obj/SDF-1 obj'],
 		maxTextureSize: 2048,
-		drop: /^Camera/
+		drop: /^Camera/,
+		// Attack mode, posed for the game (#281). The clip "Take 001" is the
+		// whole transformation: everything has settled by key 168 (7.0 s) but
+		// the main gun, whose booms the clip then lowers forward to fire
+		// (7.0-8.3 s). They are held raised, as the ship stands between shots
+		// and as today's model has them. The carriers hang at the ship's sides
+		// at the clip's end; each is swung at its wrist (the hand node that
+		// holds it) to point straight ahead, deck up, the way the arms are held
+		// for launching. Each carrier's own frame: bow along -Y (its thrusters
+		// and bridge are toward +Y), deck facing +Z (the bridge stands on it).
+		pose: {
+			clip: 'Take 001',
+			at: 24.7,
+			hold: [{ node: /^SDF gunL/, at: 6.9 }],
+			aim: [
+				{
+					joint: 'sdf L hand',
+					part: 'ARMD01',
+					forward: [0, -1, 0],
+					up: [0, 0, 1],
+					toForward: [0, 0, 1],
+					toUp: [0, 1, 0]
+				},
+				{
+					joint: 'sdf L hand001',
+					part: 'Armd02',
+					forward: [0, -1, 0],
+					up: [0, 0, 1],
+					toForward: [0, 0, 1],
+					toUp: [0, 1, 0]
+				}
+			],
+			// Canon.md: 1,210 m, the cruiser's length. The rest pose is the cruiser.
+			length: 1210,
+			// Faces +Z as modelled; turned to face -X, which the glTF loader's
+			// handedness flip shows as +X, the way today's model faces
+			// (src/core/collision/sdf1.ts). Its left arm (+X as modelled) then
+			// lies at +Z, where the Prometheus is.
+			turn: -90,
+			// The left carrier (ARMD01, the ship's left arm: the Prometheus's
+			// place, Canon.md) on today's deck: src/core/intro/launch.ts
+			// PROMETHEUS_DECK at canon size, relative to the ship's root at
+			// (-350, 0, 0): top -118, bow -47, middle z 170, in glTF's x (the
+			// loader shows glTF x as -x).
+			deck: { node: 'ARMD Body', forward: '-x', to: { top: -118, bow: -303, middle: 170 } },
+			// As today's ship stands (src/core/sdf1.ts SDF1_POSITION at canon size).
+			proxies: { minSize: 25, root: [-350, 0, 0] }
+		}
 	}
 ];
 
@@ -114,6 +175,31 @@ export interface SealedEntry {
 	obj: { triangles: number; objects: number };
 	lossless: ModelStats;
 	runtime: ModelStats;
+	/** The baked pose (#281), when the model has one. */
+	pose?: Posed;
+}
+
+/** What the pose bake did: its scale (metres per file unit), its deck as placed, the joins. */
+export interface Posed {
+	scale: number;
+	deck: DeckMeasure;
+	drawCalls: { before: number; after: number };
+	/** Triangles whose texture coordinates were brought into range (sealedPose tameTexcoords). */
+	texcoords: { moved: number; flattened: number };
+	/** Collision spans measured on the placed parts (sealedPose partSpans). */
+	proxies: Span[];
+}
+
+const round4 = (n: number) => Math.round(n * 1e4) / 1e4;
+function roundDeck(d: DeckMeasure): DeckMeasure {
+	return {
+		tilt: round4(d.tilt),
+		top: round(d.top),
+		bow: round(d.bow),
+		middle: round(d.middle),
+		length: round(d.length),
+		width: round(d.width)
+	};
 }
 
 const QUIET = new Logger(Logger.Verbosity.ERROR);
@@ -299,19 +385,34 @@ export async function bakeRuntime(
 	io: NodeIO,
 	losslessPath: string,
 	cfg: SealedConfig
-): Promise<{ glb: Uint8Array; lossless: ModelStats; runtime: ModelStats }> {
+): Promise<{ glb: Uint8Array; lossless: ModelStats; runtime: ModelStats; posed?: Posed }> {
 	const doc = await io.read(losslessPath);
 	doc.setLogger(QUIET);
 	const lossless = await measure(doc);
 	dropNodes(doc, cfg.drop);
 	for (const camera of doc.getRoot().listCameras()) camera.dispose();
+	let posed: Posed | undefined;
+	if (cfg.pose) {
+		const { scale, deck, proxies } = applyPose(doc, cfg.pose);
+		const texcoords = await tameTexcoords(doc);
+		const { before, after } = await joinByMaterial(doc);
+		posed = {
+			scale: round4(scale),
+			deck: roundDeck(deck),
+			drawCalls: { before, after },
+			texcoords,
+			proxies
+		};
+	}
 	await doc.transform(
 		prune({
 			propertyTypes: [
 				PropertyType.ACCESSOR,
 				PropertyType.TEXTURE,
 				PropertyType.MATERIAL,
-				PropertyType.CAMERA
+				PropertyType.CAMERA,
+				PropertyType.MESH,
+				PropertyType.PRIMITIVE
 			]
 		}),
 		dedup()
@@ -323,7 +424,7 @@ export async function bakeRuntime(
 	const runtime = await measure(doc);
 	await compressGeometry(doc, 'draco');
 	const glb = await io.writeBinary(doc);
-	return { glb, lossless, runtime };
+	return { glb, lossless, runtime, ...(posed ? { posed } : {}) };
 }
 
 /** What to do with one sealed model: bake it from its source, or keep the committed blob. */
@@ -410,7 +511,7 @@ async function bakeSealed(
 ): Promise<{ entry: SealedEntry; findings: Finding[] }> {
 	const losslessPath = await importLossless(repoRoot, cfg);
 	const obj = countObj(await readFile(join(repoRoot, cfg.dir, cfg.obj), 'utf8'));
-	const { glb, lossless, runtime } = await bakeRuntime(io, losslessPath, cfg);
+	const { glb, lossless, runtime, posed } = await bakeRuntime(io, losslessPath, cfg);
 	const findings = checkLossless(lossless, obj);
 	try {
 		const loaded = await loadGlbBytesInBabylon(glb);
@@ -447,7 +548,8 @@ async function bakeSealed(
 			plainHash: hashBytes(glb),
 			obj,
 			lossless,
-			runtime
+			runtime,
+			...(posed ? { pose: posed } : {})
 		},
 		findings
 	};

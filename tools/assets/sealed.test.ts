@@ -132,9 +132,10 @@ describe('the committed sealed models', () => {
 	it('were imported losslessly: the triangles and parts of the seller’s OBJ', async () => {
 		for (const entry of await readSealedManifest(OUT)) {
 			expect(checkLossless(entry.lossless, entry.obj)).toEqual([]);
-			// The runtime model keeps every mesh and triangle: only textures and encoding change.
-			expect(entry.runtime.meshes).toBe(entry.lossless.meshes);
+			// The runtime model keeps every triangle: textures and encoding change, and a
+			// posed model (#281) is joined by material, so its meshes are fewer.
 			expect(entry.runtime.triangles).toBe(entry.lossless.triangles);
+			if (!entry.pose) expect(entry.runtime.meshes).toBe(entry.lossless.meshes);
 		}
 	});
 });

@@ -295,6 +295,17 @@ The repo's SDF-1 model is in attack configuration — its node names are `head`,
 `torso`, `left`, `right` and `Cannon` — so the arm geometry is present in the
 source asset.
 
+**The new SDF-1 (#281, #282; Options > Experimental > New SDF-1)** is David's
+CGTrader purchase. Its arms are two carriers the modeller names `ARMD01` and
+`Armd02`, both with flight decks (marked 20 and 10): the *Macross* movie's ARMD
+carriers rather than the series' Prometheus and Daedalus above, which differ (the
+Daedalus has no flight deck). [unverified: read from the model's node names and
+decks, not from a reference] It stands at canon size: the 1,210 m is fitted to
+its cruiser (rest) pose's length, and posed in attack mode it is 1,278 m to the
+tips of its gun booms. The game launches from its left arm, in the Prometheus's
+place; nothing in the game names the carriers. Flagged for David's card on
+#282, not changed.
+
 ### Pinpoint Barrier
 
 The SDF-1's **Pinpoint Barrier System** forms a few small, movable disc
