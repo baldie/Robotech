@@ -232,6 +232,7 @@ import {
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
+import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { foeLook, pickPods, podVoice } from './core/foes/pods';
@@ -369,6 +370,8 @@ const shieldOn = pickShield(search);
 // Death and the MIA stamp (#441, standard since #619, `?death=off`): in the city
 // only, the hull takes the hits once the shield is down, and one hit on foot kills.
 const death = pickDeath(search);
+// MIA silences every environmental sound (#637, standard): `?miahush=off` is its kill switch.
+const miaHushOn = pickMiaHush(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, standard since #619, `?spare=off`): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
@@ -1947,6 +1950,10 @@ engine.runRenderLoop(() => {
 	// What is still in the air when MIA (#460): slowed, then frozen with the
 	// frame; the sounds keep the real time. Alive, both are the frame's own.
 	const down = rules.death ? msSinceMia(run.death, run.clock) : null;
+	// MIA silences the world (#637): the killing blow's explosion aside, until the next run.
+	const hushed = miaHushed(miaHushOn, down);
+	engineSound.hush(hushed);
+	shieldSound.hush(hushed);
 	const fxDt = dt * miaFxScale(down);
 	const fxClock = miaFxClock(run.death, run.clock);
 	inkPanel.set(miaInk(down));

@@ -4,6 +4,7 @@ import blipOgg from '../../assets/audio/sfx/radar_blip.ogg?url';
 import blipAac from '../../assets/audio/sfx/radar_blip.m4a?url';
 import { BLIP, CHIME, shieldHitGain, WARNING } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
+import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { preferPlaybackSession } from './audioSession';
 import { playSting } from './sting';
 
@@ -21,6 +22,8 @@ export interface ShieldAudio extends Sfx {
 	sting(): void;
 	/** Cuts whatever is still sounding: a restart (#232 review). */
 	stop(): void;
+	/** MIA (#637, core/audio/miaHush): true fades it all out in about 150 ms and starts nothing new; false brings it back. */
+	hush(hushed: boolean): void;
 }
 
 /**
@@ -102,7 +105,8 @@ const silent: ShieldAudio = {
 	chime() {},
 	blip() {},
 	sting() {},
-	stop() {}
+	stop() {},
+	hush() {}
 };
 
 /**
@@ -128,6 +132,8 @@ export function createShieldAudio(
 	let master: GainNode | null = null;
 	let buffer: AudioBuffer | null = null;
 	let muted = false;
+	/** MIA (#637): the master is down with the mute, and nothing new starts. */
+	let hushed = false;
 	let refused = false;
 	/** The hit still sounding, to cut when the next one starts. */
 	let last: GainNode | null = null;
@@ -138,7 +144,7 @@ export function createShieldAudio(
 
 	function build(c: AudioContext) {
 		master = c.createGain();
-		master.gain.value = muted ? 0 : 1;
+		master.gain.value = masterLevel(muted, hushed);
 		master.connect(c.destination);
 		// If the codec canPlayType chose will not load or decode, try the other once.
 		void file
@@ -225,7 +231,15 @@ export function createShieldAudio(
 		},
 		setMuted(value) {
 			muted = value;
-			if (ctx && master) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.02);
+			if (ctx && master)
+				master.gain.setTargetAtTime(masterLevel(muted, hushed), ctx.currentTime, 0.02);
+		},
+		hush(value) {
+			if (value === hushed) return;
+			hushed = value;
+			if (ctx && master) {
+				master.gain.setTargetAtTime(masterLevel(muted, hushed), ctx.currentTime, MIA_HUSH_TAU);
+			}
 		},
 		stop() {
 			if (ctx) last?.gain.setTargetAtTime(0, ctx.currentTime, CUT);
@@ -233,7 +247,7 @@ export function createShieldAudio(
 		},
 		warn() {
 			// Synthesised, so it needs no decode; muted, it is not started at all.
-			if (!ctx || !master || muted) return;
+			if (!ctx || !master || muted || hushed) return;
 			const t = ctx.currentTime;
 			const { beep, gap, gain, hz } = WARNING;
 			const voice = ctx.createGain();
@@ -256,7 +270,7 @@ export function createShieldAudio(
 		},
 		chime() {
 			// Synthesised like the warning, so no new audio file: two soft sine notes, a fifth apart.
-			if (!ctx || !master || muted) return;
+			if (!ctx || !master || muted || hushed) return;
 			const t = ctx.currentTime;
 			CHIME.notes.forEach((hz, i) => {
 				const at = t + i * CHIME.gap;
@@ -280,12 +294,12 @@ export function createShieldAudio(
 		},
 		sting() {
 			// Synthesised like the warning: no decode; muted, it is not started at all.
-			if (!ctx || !master || muted) return;
+			if (!ctx || !master || muted || hushed) return;
 			playSting(ctx, master, ctx.currentTime);
 		},
 		blip() {
 			// David's file, at its own level; before it is ready, or muted, nothing.
-			if (!ctx || !master || !blipBuffer || muted) return;
+			if (!ctx || !master || !blipBuffer || muted || hushed) return;
 			const voice = ctx.createGain();
 			voice.gain.value = BLIP.gain;
 			voice.connect(master);
@@ -307,7 +321,7 @@ export function createShieldAudio(
 			const voice = ctx.createGain();
 			// Muted, the voice is silent itself: Chromium does not run an idle master's
 			// glide to 0, so the first tens of ms of a hit after a quiet mute leaked (#246 review).
-			voice.gain.value = muted ? 0 : gain;
+			voice.gain.value = muted || hushed ? 0 : gain;
 			voice.connect(master);
 			const source = ctx.createBufferSource();
 			source.buffer = buffer;
