@@ -97,6 +97,8 @@ describe('the foot stage, streaming insides (#410)', () => {
 		const shown = interiors();
 		expect(shown.has(id)).toBe(true);
 		expect(shown.size).toBeGreaterThan(1);
+		// Off (#650): the panes are seen from the room only; the city's painted glass is the street's.
+		expect(scene.getMeshByName(`Interior ${id} glass`)?.material?.backFaceCulling).toBe(true);
 		// The pilot's own door is cut first; the lobbies drawn, their doors cut too.
 		const last = cuts.at(-1)!;
 		expect(last[0]).toEqual(door);
@@ -134,6 +136,14 @@ describe('the foot stage, streaming insides (#410)', () => {
 		// Every floor: the room's skeleton is the whole inside, not a lobby.
 		expect(all.views.drawn()).toEqual(new Set(near));
 		expect(seen.at(-1)).toEqual(new Set(near));
+		// Their windows left clear, but never empty (#650): each one's pane, drawn
+		// from the street side too, is the glass in front of the rooms.
+		for (const k of near) {
+			const glass = scene.meshes.find((m) => m.name === `Interior ${k} glass`);
+			expect(glass?.isEnabled(), `building ${k}'s panes`).toBe(true);
+			expect(glass!.getTotalIndices()).toBeGreaterThan(0);
+			expect(glass!.material?.backFaceCulling, `building ${k}'s panes from the street`).toBe(false);
+		}
 		// The pilot out at the door: the same insides, none rebuilt, the one at hand among them.
 		const before = new Set(scene.meshes.filter((m) => /^Interior \d+$/.test(m.name)));
 		const pilot = createPilot({ x, y: door.y0, z }, 0);
