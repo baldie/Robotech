@@ -578,7 +578,8 @@ function footKit(
 		? createAllInsides(scene, world, view, CITY_LOOK, tuning, {
 				offices: pickOffices(search),
 				wrecks,
-				lights
+				lights,
+				lowPower
 			})
 		: null;
 	const budget = lowPower ? FRAME_MS.lowPower : FRAME_MS.desktop;

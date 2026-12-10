@@ -23,6 +23,13 @@ import type { CeilingLights } from '../../core/city/ceilingLights';
  */
 export const ALL_HIGH = 160;
 
+/**
+ * On low power, faster than this (m/s on plan) nothing new is built: a phone
+ * cannot build insides as fast as the fighter passes them, so it spends
+ * nothing trying, and draws what it holds. Desktops build on at any speed.
+ */
+export const ALL_FAST_LOW_POWER = 40;
+
 export interface AllInsides {
 	readonly views: InsideViews;
 	/**
@@ -59,9 +66,17 @@ export function createAllInsides(
 	{
 		offices = false,
 		wrecks = false,
-		lights = null
-	}: { offices?: boolean; wrecks?: boolean; lights?: CeilingLights | null } = {}
+		lights = null,
+		lowPower = false
+	}: {
+		offices?: boolean;
+		wrecks?: boolean;
+		lights?: CeilingLights | null;
+		lowPower?: boolean;
+	} = {}
 ): AllInsides {
+	/** Where the last frame was from, and when: the speed on plan. */
+	let last: { x: number; z: number; t: number } | null = null;
 	const views = createInsideViews(scene, world, look, { offices, sliced: true, wrecks, lights });
 	let seen = -1;
 	/** The milliseconds spent here over the last frames, for a headless check. */
@@ -75,9 +90,17 @@ export function createAllInsides(
 		views,
 		frame(x, y, z, budgetMs, current = -1, lobbies = [], lobbyTriangles = Infinity) {
 			const t0 = performance.now();
-			if (y < ALL_HIGH) world.interiors.focus(x, z);
-			world.interiors.step(budgetMs / 2);
-			const around = drawnAround(world.interiors, world.layout, x, z, tuning.drop);
+			const dt = last ? (t0 - last.t) / 1000 : 0;
+			const speed = last && dt > 0 ? Math.hypot(x - last.x, z - last.z) / dt : 0;
+			last = { x, z, t: t0 };
+			const busy = lowPower && speed > ALL_FAST_LOW_POWER;
+			if (!busy) {
+				if (y < ALL_HIGH) world.interiors.focus(x, z);
+				world.interiors.step(budgetMs / 2);
+			}
+			const reach = drawnAround(world.interiors, world.layout, x, z, tuning.drop);
+			const drawn = views.drawn();
+			const around = busy ? reach.filter((id) => drawn.has(id) || id === current) : reach;
 			views.frame(
 				current,
 				lobbies,
@@ -97,6 +120,7 @@ export function createAllInsides(
 			return `${buildings},${triangles},${world.interiors.size},${world.interiors.pending},${mean.toFixed(2)},${worst.toFixed(1)}`;
 		},
 		clear() {
+			last = null;
 			views.frame(-1, [], 0);
 			world.interiors.unfocus();
 			tell();

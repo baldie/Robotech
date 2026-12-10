@@ -14,7 +14,7 @@ import { hasLift, liftFor, LIFTS, type Lift } from '../../core/city/lifts';
 import { createFootWorld } from '../../core/onfoot/world';
 import { buttonCentre, buttonPanel } from '../../core/city/liftButtons';
 import { createFootStage } from './footStage';
-import { ALL_HIGH, createAllInsides } from './allInsides';
+import { ALL_FAST_LOW_POWER, ALL_HIGH, createAllInsides } from './allInsides';
 import type { CityView, DoorCut } from './index';
 import { CITY_LOOK } from './looks';
 
@@ -149,6 +149,26 @@ describe('the foot stage, streaming insides (#410)', () => {
 		stage.dispose();
 		expect(interiors().size).toBe(0);
 		expect(seen.at(-1)?.size).toBe(0);
+	});
+
+	it('with every building inside on low power builds nothing new while the fighter races past (#629)', () => {
+		const tuning = ALL_INTERIORS.lowPower;
+		const world = createFootWorld(layout, proxies, { stream: tuning });
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 } };
+		const all = createAllInsides(scene, world, city, CITY_LOOK, tuning, { lowPower: true });
+		const { door } = busyDoor();
+		const x = (door.a[0] + door.b[0]) / 2,
+			z = (door.a[1] + door.b[1]) / 2;
+		all.frame(x, 10, z, 2);
+		const built = world.interiors.built;
+		// 300 m on in the same instant: far faster than ALL_FAST_LOW_POWER.
+		expect(300 / 0.05).toBeGreaterThan(ALL_FAST_LOW_POWER);
+		for (let i = 1; i <= 5; i++) all.frame(x + 300 * i, 10, z, 2);
+		expect(world.interiors.built).toBe(built);
+		// Slowed down again, it builds on.
+		for (let i = 0; i < 20; i++) all.frame(x + 1500, 10, z, 2);
+		expect(world.interiors.built).toBeGreaterThan(built);
+		all.dispose();
 	});
 
 	it('with ?interiors=off draws only the building at hand, at once, as before', () => {
