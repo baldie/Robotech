@@ -118,6 +118,8 @@ export interface FootIntent {
 	jump?: boolean;
 	/** Crouch held (#416); absent reads as standing. */
 	crouch?: boolean;
+	/** A use press this step (#577), consumed: a lift's button under the reticle. Absent reads as none. */
+	use?: boolean;
 	/**
 	 * A lift's ride (#465), consumed: the pilot is set down here, standing,
 	 * facing `facing`, instead of stepping. Absent: no ride.

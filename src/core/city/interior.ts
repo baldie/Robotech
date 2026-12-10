@@ -77,6 +77,8 @@ export const PARTITION = 0.15;
 export const CORE_WALL = 0.2;
 export const STREET_DOOR = { width: 2.4, height: 2.7 } as const;
 export const INNER_DOOR = { width: 1, height: 2.2 } as const;
+/** The lift's doorway (#465), centred in its shaft's inner end: cut through, into the car (#571). */
+export const LIFT_DOOR = { width: 0.86, height: 2.2 } as const;
 
 export type Plan = 'lobby' | 'shops' | 'open' | 'corridor' | 'offices' | 'hall';
 
@@ -966,27 +968,39 @@ function stepBoxes(f: Flight, rails: readonly (-1 | 1)[] = []): Box[] {
 /**
  * The lift's shaft (#465) on one floor: front and back run its full length,
  * the ends stand between them, so each corner is filled once (#311). Floor to
- * ceiling: the slab runs on over it. Its doors are #420's shutters, drawn on
- * the inner end's face, onto the near landing.
+ * ceiling: the slab runs on over it, and inside it is the car (#571). Its
+ * doorway is cut through the inner end, onto the near landing, and its doors
+ * are #420's shutters, drawn on that end's face.
  */
 function liftWalls(frame: Frame, y0: number, y1: number): Partition[] {
-	const w = (a: XZ, b: XZ): Partition => ({
+	const w = (a: XZ, b: XZ, gaps: Gap[] = []): Partition => ({
 		kind: 'lift',
 		a: toWorld(frame, a),
 		b: toWorld(frame, b),
 		y0,
 		y1,
 		thickness: CORE_WALL,
-		gaps: []
+		gaps
 	});
 	const t = CORE_WALL / 2;
 	const { a0, a1 } = STAIR_PLAN.shaft;
+	const end0 = CORE.b0 + 2 * t;
 	return [
 		w([a0, CORE.b0 + t], [a1, CORE.b0 + t]),
 		w([a0, CORE.b1 - t], [a1, CORE.b1 - t]),
-		w([a0 + t, CORE.b0 + 2 * t], [a0 + t, CORE.b1 - 2 * t]),
-		w([a1 - t, CORE.b0 + 2 * t], [a1 - t, CORE.b1 - 2 * t])
+		w([a0 + t, end0], [a0 + t, CORE.b1 - 2 * t]),
+		w([a1 - t, end0], [a1 - t, CORE.b1 - 2 * t], [liftDoorway(end0, y0)])
 	];
+}
+
+/** The lift's doorway (#571) in its shaft's inner end, a wall that starts across the core at `end0`. */
+function liftDoorway(end0: number, y0: number): Gap {
+	const mid = (CORE.b0 + CORE.b1) / 2;
+	return {
+		from: mid - LIFT_DOOR.width / 2 - end0,
+		to: mid + LIFT_DOOR.width / 2 - end0,
+		top: y0 + LIFT_DOOR.height
+	};
 }
 
 /**
@@ -1608,7 +1622,7 @@ function houseWalls(frame: Frame, y0: number, y1: number, lift: boolean): Partit
 	];
 	if (lift) {
 		const a = STAIR_PLAN.shaft.a1 - t;
-		out.push({ ...w([a, end0], [a, end1]), kind: 'lift' });
+		out.push({ ...w([a, end0], [a, end1], [liftDoorway(end0, y0)]), kind: 'lift' });
 	}
 	return out;
 }
