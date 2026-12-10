@@ -51,7 +51,17 @@ import {
 } from './core/ai/behaviourEdit';
 import { ACTIONS, type Behaviour } from './core/ai/utility';
 import { CITY_ACTIONS } from './core/ai/behaviour';
-import { roamEnabled, roamRules, roamWhim, roamWorld, type RoamRules } from './core/guide/roam';
+import {
+	roamEnabled,
+	roamRules,
+	roamWhim,
+	roamWorld,
+	type LearnedRules,
+	type RoamRules
+} from './core/guide/roam';
+import { learnedEnabled } from './core/mind/enabled';
+import type { createLearned as createLearnedType } from './core/mind/learned';
+import type { Net } from './core/mind/net';
 import { ALERT, alertEnabled } from './core/guide/alert';
 import {
 	CASSETTE,
@@ -575,13 +585,41 @@ const cassetteOn = cassetteEnabled(search);
 // Repair (#446, Options > Experimental): UN Spacy depots stand in the city; a
 // toolkit from one, carried back on foot, mends the hull while a button is held.
 const repairOn = pickRepair(search);
+// Learned enemies (#627, Options > Experimental): a Regult on its legs is driven by a
+// small net trained in the city, through a hand-built body. Its code and weights load
+// as their own chunk only with it on; till they have, and for every other foe, today's AI.
+const learnedOn = learnedEnabled(search);
+let learnedKit: { net: Net; create: typeof createLearnedType } | null = null;
+if (learnedOn)
+	void import('./core/mind/learned')
+		.then(async (m) => {
+			learnedKit = { net: await m.loadRegultMind(), create: m.createLearned };
+		})
+		.catch((error: unknown) => console.error('Learned enemies could not load', error));
+const learnedMinds = new WeakMap<CityBiome, LearnedRules>();
+/** The learned minds for `city`, once loaded; null with the toggle off or till then. */
+function learnedFor(city: CityBiome): LearnedRules | null {
+	if (!learnedKit) return null;
+	let minds = learnedMinds.get(city);
+	if (!minds) {
+		minds = learnedKit.create(
+			learnedKit.net,
+			city.layout,
+			() => city.breakables?.alarms?.list() ?? []
+		);
+		learnedMinds.set(city, minds);
+	}
+	return minds;
+}
 const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
 /** The city intruder's rules in `city`, the live table in them; null with ?roam=off. */
 function roamFor(city: CityBiome): RoamRules | null {
 	if (!roaming) return null;
 	let world = roamWorlds.get(city);
 	if (!world) roamWorlds.set(city, (world = roamWorld(city.layout, city.proxies)));
-	return roamRules(world, liveCityBehaviour, roamWhim(search), hearing ? ALERT : null);
+	const rules = roamRules(world, liveCityBehaviour, roamWhim(search), hearing ? ALERT : null);
+	const learned = learnedFor(city);
+	return learned ? { ...rules, learned } : rules;
 }
 let liveIntruderAi = pickIntruderAi(search);
 if (aiEdit && liveIntruderAi) {
