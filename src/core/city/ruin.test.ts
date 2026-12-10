@@ -103,9 +103,11 @@ describe('Ruins (#454)', () => {
 		expect(Math.min(...lost)).toBeLessThan(lost[0]!);
 	});
 
-	it('is off unless Options turns it on', () => {
-		expect(pickRuins('')).toBe(false);
+	it('is on by default (#619); ?buildings=off is the kill switch', () => {
+		expect(pickRuins('')).toBe(true);
 		expect(pickRuins('?buildings=on')).toBe(true);
+		expect(pickRuins('?buildings=off')).toBe(false);
+		expect(pickRuins('?buildings=0')).toBe(false);
 	});
 });
 

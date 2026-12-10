@@ -188,6 +188,7 @@ import {
 	trackPanelHeight
 } from './ui/hud/discMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
+import { supplySeeds } from './core/city/supplies';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
 import type { BayView } from './render/city/bayView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
@@ -277,10 +278,13 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const soundMute = document.querySelector<HTMLButtonElement>('#sound')!;
 const instruments = mountInstruments(document);
-// The run's meters (#442): Options > Experimental > Run meters, in the city only.
+// The run's meters (#442, standard since #619, `?meters=off`): in the city only.
 const meterTuning = pickMeters(search);
-/** A fresh seed for each run's supplies (#443): they move every run, the city does not. */
-const supplySeed = () => Math.floor(Math.random() * 2 ** 31);
+/**
+ * A new seed for each run's supplies (#443): they move every run, the city
+ * does not. From the city seed when `?cityseed=` pins one (#619).
+ */
+const supplySeed = supplySeeds(search);
 const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
 const fps = mountFps(document, search);
 // Touch flight (#76): tilt steers by default on phones and tablets, the
@@ -351,16 +355,16 @@ const engineSound = createEngineAudio(search, undefined, {
 // neither. It is the player's health too (#227): it drains, refills, and with it
 // down a hit lands hard. ?shield=off turns that off with it.
 const shieldOn = pickShield(search);
-// Death and the MIA stamp (#441, Options > Experimental > Death): in the city
+// Death and the MIA stamp (#441, standard since #619, `?death=off`): in the city
 // only, the hull takes the hits once the shield is down, and one hit on foot kills.
 const death = pickDeath(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
-// (#451, Options > Experimental > Spare Veritech): with death on only.
+// (#451, standard since #619, `?spare=off`): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
 // The waves (#447, standard since #545, `?waves=off` the kill switch): in the city, three waves
 // through the doors high on the end wall (#594), a boss on the third, victory after it.
 const waves = pickWaves(search);
-// The battle pods (#448, Options > Experimental > Battle pods): the intruder and the fodder walk.
+// The battle pods (#448, standard since #619, `?pods=off`): the intruder and the fodder walk.
 const pods = pickPods(search);
 const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
@@ -970,8 +974,8 @@ function breakablesNow(): BreakablesKit | null {
 	return (arrivalCity?.city ?? city)?.breakables ?? null;
 }
 /**
- * Building destruction (#454, Options > Experimental): the city's buildings'
- * damage and fall while the run is in the city with the toggle on, else null.
+ * Building destruction (#454, standard since #619): the city's buildings'
+ * damage and fall while the run is in the city, else null (`?buildings=off`).
  */
 function ruinsNow(): RuinKit | null {
 	if (rules === spaceRules) return null;

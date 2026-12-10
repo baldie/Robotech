@@ -1,5 +1,5 @@
-// Buildings that come down (#454, Options > Experimental > Building
-// destruction), put together: the run's damage (core/city/ruin), the shell's
+// Buildings that come down (#454, standard since #619, `?buildings=off`
+// the kill switch), put together: the run's damage (core/city/ruin), the shell's
 // swap to rubble (index.ts CityRuins), the glass that goes all at once, the
 // collision brought down to the pile, the insides closed, and the smoke, dust
 // and fire on one soft-smoke pool (core/smoke/ruinSmoke), one draw call.

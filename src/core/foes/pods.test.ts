@@ -38,12 +38,12 @@ function foe(at: { x: number; y: number; z: number }, role = SLOTS.tactical.role
 const far: Quarry = { position: { x: 5000, y: 4, z: 5000 }, afoot: true, forward: null };
 
 describe('the battle pods (#448)', () => {
-	it('ship behind an Experimental toggle, off by default', () => {
-		const entry = EXPERIMENTS.find((e) => e.param === 'pods')!;
-		expect(entry.issue).toBe(448);
-		expect(entry.options[0]!.value).toBeNull();
-		expect(pickPods('')).toBeNull();
+	it('are standard (#619): on by default, ?pods=off the kill switch, no Experimental toggle', () => {
+		expect(EXPERIMENTS.some((e) => e.param === 'pods')).toBe(false);
+		expect(pickPods('')).toBe(PODS);
 		expect(pickPods('?pods=on')).toBe(PODS);
+		expect(pickPods('?pods=off')).toBeNull();
+		expect(pickPods('?pods=0')).toBeNull();
 	});
 
 	it('dress each role by a table: the pods for the fodder and officers, the power armour for the boss', () => {

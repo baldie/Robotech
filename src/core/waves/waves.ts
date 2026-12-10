@@ -22,7 +22,7 @@
  * and order are tactical battle pods first, then an officer's pod with two of
  * them, then the boss (the Female Power Armor the game uses today) with two
  * officer's pods. Each slot is today's intruder at its slot's damage tier,
- * unless Options > Experimental > Battle pods (#448, core/foes/pods) dresses
+ * and Battle pods (#448, core/foes/pods; standard, off with `?pods=off`) dress
  * the roles by its table: the tactical and officer's battlepods (Canon.md),
  * walking the streets, and the power armour for the boss.
  *

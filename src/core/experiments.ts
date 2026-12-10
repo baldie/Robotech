@@ -97,49 +97,13 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?death=on` (core/death/death pickDeath, ui/hud/mia): hull hits, MIA and the retry, in the city.
-	toggle({
-		param: 'death',
-		on: 'on',
-		label: 'Death',
-		about:
-			'Shields down, a few hits destroy the Veritech; on foot one hit is enough. MIA, then straight back in through the breach',
-		issue: 441
-	}),
-	// `?spare=on` (core/spare, core/guide/roam, render/city/bayView): the parked Veritech can be lost.
-	toggle({
-		param: 'spare',
-		on: 'on',
-		label: 'Spare Veritech',
-		about:
-			'With Death on: a Zentraedi that sees your parked Veritech wrecks it, and one spare rises from bay doors across the city',
-		issue: 451
-	}),
-	// `?meters=on` (core/meters, core/run, ui/hud/meterBars): the roguelike loop's meters.
-	toggle({
-		param: 'meters',
-		on: 'on',
-		label: 'Run meters',
-		about:
-			'Fuel that burns only in Fighter, counted missiles (or a rare dumbfire) and a gun pod that recharges, as tick bars in the city',
-		issue: 442
-	}),
-	// `?buildings=on` (core/city/ruin pickRuins, render/city/ruinView): buildings take damage and come down.
-	toggle({
-		param: 'buildings',
-		on: 'on',
-		label: 'Building destruction',
-		about:
-			'Macross City buildings take damage by size: badly hurt, every window goes and smoke pours out; finished off, they rumble, then fall into burning rubble',
-		issue: 454
-	}),
 	// `?repair=on` (core/depot/depots pickRepair, core/depot/repair, render/city/depotView): the depots and the repair.
 	toggle({
 		param: 'repair',
 		on: 'on',
 		label: 'Repair',
 		about:
-			'With Death on: UN Spacy depots stand in the city. Get out, take a toolkit from one, and hold the button beside the Veritech to mend its hull',
+			'UN Spacy depots stand in the city. Get out, take a toolkit from one, and hold the button beside the Veritech to mend its hull',
 		issue: 446
 	}),
 	// `?gunfx=clean` (core/gun/fx pickGunFx, render/gun): #220's even tracers back.
@@ -162,15 +126,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'On foot: find the tape in a record store, play it on a stereo across the city, and the Zentraedi in earshot stand transfixed',
 		issue: 450
-	}),
-	// `?pods=on` (core/foes/pods pickPods, guide/roam walker, render/mission): the battle pods.
-	toggle({
-		param: 'pods',
-		on: 'on',
-		label: 'Battle pods',
-		about:
-			"The intruder you follow in is a Zentraedi tactical battlepod that walks and jumps the streets; an officer's pod leads wave two, and the Female Power Armor is wave three's boss",
-		issue: 448
 	}),
 	// `?sdf1=old` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b, mission/breach
 	// sdf1Layout): the new CGTrader SDF-1 is the standard since #595 (verdict B); this

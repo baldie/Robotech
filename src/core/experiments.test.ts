@@ -121,8 +121,10 @@ describe('the experiment registry (#255)', () => {
 		// evacuation signs (#376), enemy glint (#268), slipstream (#267), speed
 		// lines (#270), the pinpoint barrier (#265), the radar's look (#434), the
 		// facades (#432), the meters' look (#461), the Miss Macross billboard (#271),
-		// protoculture (#361), the alert marks and spotted sting (#469), and the
-		// dumbfire crate's look (#445, replaced by David's model in #539).
+		// protoculture (#361), the alert marks and spotted sting (#469), the
+		// dumbfire crate's look (#445, replaced by David's model in #539), and
+		// death, the spare, the run meters, building destruction and the battle
+		// pods (#619).
 		for (const decided of [
 			'alertmark',
 			'autopilot',
@@ -131,7 +133,9 @@ describe('the experiment registry (#255)', () => {
 			'billboard',
 			'biome',
 			'breakables',
+			'buildings',
 			'carcolours',
+			'death',
 			'dumbcrate',
 			'enemy',
 			'evacuation',
@@ -144,12 +148,15 @@ describe('the experiment registry (#255)', () => {
 			'impact',
 			'levels',
 			'meterlook',
+			'meters',
 			'office',
 			'plated',
+			'pods',
 			'protoculture',
 			'radar',
 			'scent',
 			'slipstream',
+			'spare',
 			'speedlines',
 			'sting',
 			'stray'
@@ -191,6 +198,13 @@ describe('stored experiments', () => {
 		expect(loadExperiments(memory(old), EXPERIMENTS)).toEqual({});
 		expect(experimentSearch('', { hear: 'on', caralarm: 'on', waves: 'on' }, EXPERIMENTS)).toBe('');
 		for (const param of ['hear', 'caralarm', 'waves'])
+			expect(EXPERIMENTS.some((e) => e.param === param)).toBe(false);
+	});
+	it('ignores a stored Death, Spare Veritech, Run meters, Building destruction or Battle pods switch: standard now (#619)', () => {
+		const five = { death: 'on', spare: 'on', meters: 'on', buildings: 'on', pods: 'on' };
+		expect(loadExperiments(memory(JSON.stringify(five)), EXPERIMENTS)).toEqual({});
+		expect(experimentSearch('', five, EXPERIMENTS)).toBe('');
+		for (const param of Object.keys(five))
 			expect(EXPERIMENTS.some((e) => e.param === param)).toBe(false);
 	});
 	it('reads a corrupt, blocked or missing store as empty, and never throws', () => {

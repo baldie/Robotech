@@ -14,8 +14,9 @@
  * - the spare keeps your protoculture ticks but comes up nearly empty: base
  *   fuel and the gun pod, no missiles and no toolkit (`spareMeters`).
  *
- * Options > Experimental > Spare Veritech (`?spare=on`), with Death on: losing
- * a machine is death's (#441), so without it nothing is lost.
+ * Standard since David kept it (#619); `?spare=off` is the kill switch. It
+ * needs Death (#441, `?death=off` turns both off): losing a machine is death's,
+ * so without it nothing is lost.
  *
  * Engine-free. core/run keeps a `Hangar` on the run; every number in SPARE is
  * a guess (taste:pacing), not yet seen by David.
@@ -77,18 +78,18 @@ const spareWord = (search: string) =>
 	new URLSearchParams(search).get('spare')?.trim().toLowerCase();
 
 /**
- * `?spare=on` (Options > Experimental > Spare Veritech, #451): the tuning, else
- * null. `?spare=bay` is on too, and stages the spare coming up (`spareStaged`).
+ * The spare Veritech (#451, standard since #619): the tuning; null with
+ * `?spare=off`. `?spare=bay` stages the spare coming up (`spareStaged`).
  */
 export function pickSpare(search: string): SpareTuning | null {
 	const word = spareWord(search);
-	return word === 'on' || word === 'bay' ? SPARE : null;
+	return word === 'off' || word === '0' || word === 'false' ? null : SPARE;
 }
 
 /**
  * `?spare=bay` (capture and debug only): the run opens with the spare already
  * coming up at the bay nearest ahead, the pilot on foot watching it from down
- * the street. Never the way to play it: that is Options > Experimental.
+ * the street. Never the way to play it: the spare is standard.
  */
 export function spareStaged(search: string): boolean {
 	return spareWord(search) === 'bay';

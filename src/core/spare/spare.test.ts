@@ -21,10 +21,12 @@ const flat = (a: { x: number; z: number }, b: { x: number; z: number }) =>
 	Math.hypot(a.x - b.x, a.z - b.z);
 
 describe('the parked Veritech and its spare (#451)', () => {
-	it('is off unless the link or the Experimental switch says on', () => {
-		expect(pickSpare('')).toBeNull();
-		expect(pickSpare('?spare=off')).toBeNull();
+	it('is on by default (#619); ?spare=off is the kill switch', () => {
+		expect(pickSpare('')).toBe(SPARE);
 		expect(pickSpare('?spare=on')).toBe(SPARE);
+		expect(pickSpare('?spare=off')).toBeNull();
+		expect(pickSpare('?spare=0')).toBeNull();
+		expect(spareStaged('')).toBe(false);
 		// The capture's staging is on too.
 		expect(pickSpare('?spare=bay')).toBe(SPARE);
 		expect(spareStaged('?spare=bay')).toBe(true);

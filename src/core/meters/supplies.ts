@@ -21,8 +21,8 @@
  * Picked up on foot, or by the machine on its legs (Guardian or Battloid),
  * which burn no fuel: never from the fighter, so a refuel is a landing.
  *
- * Off unless Options > Experimental > Run meters: they fill the meters, and
- * there is nothing for them to fill without. Where they lie is city/supplies
+ * With the run meters only (standard since #619; none with `?meters=off`): they
+ * fill the meters, and there is nothing for them to fill without. Where they lie is city/supplies
  * (in the city's chunk); what they do is here. Engine-free; every number in
  * SUPPLIES is a taste guess (pacing).
  */

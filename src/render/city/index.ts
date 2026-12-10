@@ -92,7 +92,7 @@ export interface DoorCut {
 export interface CityOptions {
 	readonly lowPower: boolean;
 	readonly look: CityLook;
-	/** Building destruction (#454, Options > Experimental): off, the city is drawn as ever. */
+	/** Building destruction (#454, standard since #619): off, the city is drawn as ever. */
 	readonly ruins?: boolean;
 }
 
