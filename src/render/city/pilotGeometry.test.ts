@@ -67,6 +67,15 @@ describe("the pilot's meshes (#421)", () => {
 		expect(body!.bary.length).toBe(6 * 3);
 	});
 
+	it('carry each corner’s UVs through the inking, for a textured model (#649)', () => {
+		const textured = { ...tri('pilot', [1, 1, 1], 3), uvs: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6] };
+		const [body] = pilotParts([textured]);
+		expect([...body!.uvs].map((u) => +u.toFixed(3))).toEqual([0.1, 0.2, 0.3, 0.4, 0.5, 0.6]);
+		// Untextured, every corner reads the middle of the white swatch.
+		const [plain] = pilotParts([tri('suit_white', [1, 1, 1], 3)]);
+		expect(plain!.uvs.length).toBe(3 * 2);
+	});
+
 	it('reads glTF’s linear colours in display values, as the city’s shader does', () => {
 		expect(toDisplay(0)).toBe(0);
 		expect(toDisplay(1)).toBeCloseTo(1, 6);

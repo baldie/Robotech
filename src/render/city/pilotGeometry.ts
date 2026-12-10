@@ -1,5 +1,7 @@
-// The pilot's meshes (#421), engine-free: David's model comes as 37
-// primitives over 8 flat materials; it is drawn as three, one per slot.
+// The pilot's meshes (#421, #649), engine-free. The old pilot comes as 37
+// primitives over 8 flat materials and is drawn as three, one per slot;
+// David's TRELLIS pilot (#649) comes as one primitive on one atlas, its UVs
+// carried through, and is drawn as one.
 // `accent` (the helmet shell, crest and side arrows) and `squadron` (shoulder
 // pads, boot toes, wrist patch) each keep a mesh and a material of their own,
 // white on the vertices and coloured by the material's tint, so a player's
@@ -35,6 +37,8 @@ export interface PilotPrimitive {
 	readonly joints: ArrayLike<number>;
 	/** Four weights a vertex. */
 	readonly weights: ArrayLike<number>;
+	/** Two a vertex, into the material's texture (#649); absent on a flat-coloured model. */
+	readonly uvs?: ArrayLike<number> | null;
 }
 
 /** One slot's mesh, ready for Babylon. */
@@ -45,6 +49,7 @@ export interface PilotPart {
 	readonly positions: Float32Array;
 	readonly normals: Float32Array;
 	readonly colors: Float32Array;
+	readonly uvs: Float32Array;
 	readonly bary: Float32Array;
 	readonly joints: Float32Array;
 	readonly weights: Float32Array;
@@ -65,7 +70,10 @@ export function pilotParts(prims: readonly PilotPrimitive[]): PilotPart[] {
 			const colors = new Float32Array(count * 4);
 			const c = slot === 'body' ? p.color : ([1, 1, 1] as const);
 			for (let v = 0; v < count; v++) colors.set([c[0], c[1], c[2], 1], v * 4);
-			const g = inkGeometry({ positions: p.positions, indices: p.indices, colors }, CREASE);
+			const g = inkGeometry(
+				{ positions: p.positions, indices: p.indices, colors, uvs: p.uvs ?? null },
+				CREASE
+			);
 			// inkGeometry gives corner k of the output the input's vertex indices[k].
 			const n = p.indices.length;
 			const joints = new Float32Array(n * 4);
@@ -84,6 +92,7 @@ export function pilotParts(prims: readonly PilotPrimitive[]): PilotPart[] {
 			positions: new Float32Array(total * 3),
 			normals: new Float32Array(total * 3),
 			colors: new Float32Array(total * 4),
+			uvs: new Float32Array(total * 2),
 			bary: new Float32Array(total * 3),
 			joints: new Float32Array(total * 4),
 			weights: new Float32Array(total * 4),
@@ -95,6 +104,7 @@ export function pilotParts(prims: readonly PilotPrimitive[]): PilotPart[] {
 			out.positions.set(g.positions, at * 3);
 			out.normals.set(g.normals, at * 3);
 			out.colors.set(g.colors, at * 4);
+			out.uvs.set(g.uvs, at * 2);
 			out.bary.set(g.bary, at * 3);
 			out.joints.set(joints, at * 4);
 			out.weights.set(weights, at * 4);

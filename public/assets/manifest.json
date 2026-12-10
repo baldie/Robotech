@@ -160,6 +160,35 @@
 		}
 	},
 	{
+		"id": "pilot-trellis",
+		"variant": "slice",
+		"source": "assets/source/pilot-trellis/pilot.glb",
+		"sourceHash": "159d6601fcddd1fd",
+		"outputs": [
+			"README.md",
+			"license.txt",
+			"pilot.glb"
+		],
+		"bytes": 141632,
+		"sourceTriangles": 12787,
+		"triangles": 12787,
+		"primitives": 1,
+		"images": 1,
+		"settings": {
+			"targetTriangles": null,
+			"maxTriangles": 15000,
+			"pivot": "base",
+			"maxTextureSize": 1024,
+			"keepMaps": [
+				"baseColor"
+			],
+			"join": false,
+			"bakePose": false,
+			"compress": "draco",
+			"textureCompress": "webp"
+		}
+	},
+	{
 		"id": "sdf1",
 		"variant": "slice",
 		"source": "assets/source/sdf1/scene.gltf",

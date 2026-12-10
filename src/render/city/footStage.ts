@@ -58,6 +58,7 @@ import type { CeilingLights } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { createPilotView, type PilotView } from './pilotView';
+import type { PilotModel } from '../../core/onfoot/pilotModel';
 import { easeMoving, easeTravel } from '../../core/onfoot/pilotRig';
 
 /** Within this (m, on plan) of a street door, its building's inside is drawn and the door cut open. */
@@ -107,6 +108,8 @@ export interface FootStageOptions {
 	readonly all?: AllInsides | null;
 	/** Building destruction (#626): a hurt building's ceiling lights go out. Null, never. */
 	readonly lights?: CeilingLights | null;
+	/** Which model the pilot is drawn with (#649): David's TRELLIS pilot, or `?pilot=old`. */
+	readonly pilot?: PilotModel;
 }
 
 export interface FootStage {
@@ -164,11 +167,12 @@ export function createFootStage(
 		reserve = 0,
 		wrecks = false,
 		all = null,
-		lights = null
+		lights = null,
+		pilot: pilotModel = 'trellis'
 	}: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
-	let pilotView: PilotView | null = createPilotView(scene, look);
+	let pilotView: PilotView | null = createPilotView(scene, look, pilotModel);
 	/** 0 on the ground .. 1 in the air, eased so a jump's take-off and landing never pop. */
 	let air = 0;
 	/** 0 still .. 1 moving on the ground (#521), eased so a kneel never pops into the crouch-walk. */
@@ -353,7 +357,7 @@ export function createFootStage(
 				near = cam.minZ;
 				cam.minZ = NEAR;
 			}
-			pilotView ??= createPilotView(scene, look);
+			pilotView ??= createPilotView(scene, look, pilotModel);
 			// The ride (#465), stepped first: riding its shaft (#634), the car carries the pilot.
 			const r = liftDoors ? ride.step(dtMs) : null;
 			if (r && r.car !== null) rideY = r.car;
