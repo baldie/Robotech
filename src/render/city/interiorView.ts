@@ -13,7 +13,7 @@ import { buildInterior, LIGHT_VERTICES, type InteriorGeometry } from './interior
 import { P } from './geometry';
 import type { LightState } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
-import { SIMPLE_VERTEX } from './shader';
+import { SHOP_GLASS } from './shader';
 import { furnishInterior } from '../../core/city/furnish';
 import { furnishView } from './furnishView';
 import { officeView } from './officeView';
@@ -36,17 +36,100 @@ export interface InteriorLights {
 	phase(floor: number, index: number): number;
 }
 
+/**
+ * A window's pane, both its sides (#650). Taste call (colour-lighting): every
+ * number a guess, not yet seen by David (Taste.md).
+ */
+export const PANE_LOOK = {
+	/** From the room: a faint pane with one cel glint, as #217 drew it. */
+	room: 0.16,
+	/**
+	 * From the street (Every building inside, #629): the city's own glass
+	 * tint (CityLook glass, curtain, the shopfronts'), this opaque head on so
+	 * the rooms read through it, rising to `edge` as the eye slants along the
+	 * wall, where it gives back the hold's daylight (`reflect` of the haze).
+	 */
+	street: 0.4,
+	edge: 0.85,
+	reflect: 0.6,
+	/** How sharply the reflection rises toward the slant (Schlick's 5 is a real pane's; lower reads from further round). */
+	power: 3
+} as const;
+
+/** The CPU's copy of PANE_FRAGMENT's street opacity, before the glint: `cosine` of the eye's angle off the pane's normal. */
+export function streetPaneAlpha(cosine: number): number {
+	const c = Math.min(Math.max(cosine, 0), 1);
+	const fresnel = (1 - c) ** PANE_LOOK.power;
+	return PANE_LOOK.street + (PANE_LOOK.edge - PANE_LOOK.street) * fresnel;
+}
+
+const glsl = (n: number) => (Number.isInteger(n) ? `${n}.0` : `${n}`);
+
+const PANE_VERTEX = /* glsl */ `
+precision highp float;
+attribute vec3 position;
+attribute vec3 normal;
+attribute vec2 uv;
+attribute vec4 color;
+attribute vec4 face;
+uniform mat4 world;
+uniform mat4 viewProjection;
+varying vec3 vPos;
+varying vec3 vNormal;
+varying vec2 vUV;
+varying vec3 vColor;
+varying vec4 vFace;
+void main() {
+	vec4 p = world * vec4(position, 1.0);
+	vPos = p.xyz;
+	// Laid out in world space (toMesh): the world matrix only places it, never turns it.
+	vNormal = normal;
+	vUV = uv;
+	vColor = color.rgb;
+	vFace = face;
+	gl_Position = viewProjection * p;
+}`;
+
 const PANE_FRAGMENT = /* glsl */ `
 precision highp float;
 varying vec3 vPos;
+varying vec3 vNormal;
 varying vec2 vUV;
 varying vec3 vColor;
+varying vec4 vFace;
 uniform float alpha;
+uniform vec3 eye;
+uniform vec3 glassTint;
+uniform vec3 curtainTint;
+uniform vec3 shopTint;
+uniform vec3 haze;
+uniform vec3 hazeRange;
 void main() {
-	// A faint pane with one cel glint across it.
-	float s = fract((vUV.x + vUV.y * 0.8) / 3.0);
-	float glint = step(0.1, s) * step(s, 0.18);
-	gl_FragColor = vec4(mix(vColor, vec3(1.0), 0.6 * glint), alpha + 0.2 * glint);
+	vec3 n = normalize(vNormal);
+	vec3 toEye = eye - vPos;
+	float d = max(length(toEye), 1e-3);
+	float facing = dot(toEye, n) / d;
+	if (facing >= 0.0) {
+		// From the room (the pane faces in): a faint pane with one cel glint across it.
+		float s = fract((vUV.x + vUV.y * 0.8) / 3.0);
+		float glint = step(0.1, s) * step(s, 0.18);
+		gl_FragColor = vec4(mix(vColor, vec3(1.0), 0.6 * glint), alpha + 0.2 * glint);
+		return;
+	}
+	// From the street (#650): the glass the city painted here, made translucent.
+	float pattern = floor(vFace.z + 0.5);
+	bool shop = mod(floor(vFace.w + 0.5), 2.0) > 0.5;
+	vec3 tint = shop ? shopTint : (pattern > 3.5 && pattern < 4.5 ? curtainTint : glassTint);
+	float fresnel = pow(1.0 - clamp(-facing, 0.0, 1.0), ${glsl(PANE_LOOK.power)});
+	// The city glass's slanting band of glint (shader.ts), along the wall and up it.
+	float u = dot(vPos.xz, vec2(-n.z, n.x));
+	float s = fract((u + vPos.y * 0.7) / 23.0) * 23.0;
+	float glint = step(2.0, s) * step(s, 3.4) + 0.6 * step(4.2, s) * step(s, 4.9);
+	vec3 c = mix(tint, haze, ${glsl(PANE_LOOK.reflect)} * fresnel);
+	c = mix(c, vec3(0.92, 0.97, 1.0), 0.55 * glint);
+	float a = mix(${glsl(PANE_LOOK.street)}, ${glsl(PANE_LOOK.edge)}, fresnel) + 0.3 * glint;
+	float h = smoothstep(hazeRange.x, hazeRange.y, d) * hazeRange.z;
+	gl_FragColor = vec4(mix(c, haze, h), clamp(a, 0.0, 1.0));
 }`;
 
 export function createInteriorView(
@@ -65,6 +148,12 @@ export function createInteriorView(
 		readonly wrecked?: () => boolean;
 		/** Its ceiling lights as its harm leaves them (#626). Absent, all lit. */
 		readonly lights?: InteriorLights;
+		/**
+		 * Its panes seen from the street too (#650): with Every building inside
+		 * (#629) the city leaves its windows clear, and the panes stand in for
+		 * the glass. Absent, only from the room, as ever.
+		 */
+		readonly street?: boolean;
 	} = {}
 ): InteriorMeshes {
 	const geometry =
@@ -78,20 +167,39 @@ export function createInteriorView(
 	const solid = toMesh(geometry.solid, `Interior ${inside.id}`, scene, false, !!lights);
 	solid.material = material;
 	const meshes: Mesh[] = [solid];
+	let panes: ShaderMaterial | null = null;
 	if (geometry.glass.indices.length) {
 		const glass = toMesh(geometry.glass, `Interior ${inside.id} glass`, scene);
 		const pane = new ShaderMaterial(
 			`Interior ${inside.id} glass`,
 			scene,
-			{ vertexSource: SIMPLE_VERTEX, fragmentSource: PANE_FRAGMENT },
+			{ vertexSource: PANE_VERTEX, fragmentSource: PANE_FRAGMENT },
 			{
-				attributes: ['position', 'uv', 'color'],
-				uniforms: ['world', 'viewProjection', 'alpha'],
+				attributes: ['position', 'normal', 'uv', 'color', 'face'],
+				uniforms: [
+					'world',
+					'viewProjection',
+					'alpha',
+					'eye',
+					'glassTint',
+					'curtainTint',
+					'shopTint',
+					'haze',
+					'hazeRange'
+				],
 				needAlphaBlending: true
 			}
 		);
-		pane.setFloat('alpha', 0.16);
+		pane.setFloat('alpha', PANE_LOOK.room);
+		pane.setVector3('glassTint', new Vector3(...look.glass));
+		pane.setVector3('curtainTint', new Vector3(...look.curtain));
+		pane.setVector3('shopTint', new Vector3(...SHOP_GLASS));
+		pane.setVector3('haze', new Vector3(...look.haze));
+		pane.setVector3('hazeRange', new Vector3(...look.hazeRange));
 		pane.alphaMode = Constants.ALPHA_COMBINE;
+		// Seen from both sides only where the city's window in front is left clear.
+		pane.backFaceCulling = !options.street;
+		panes = pane;
 		glass.material = pane;
 		meshes.push(glass);
 	}
@@ -135,6 +243,7 @@ export function createInteriorView(
 		if (!camera) return;
 		eye.copyFrom(camera.globalPosition);
 		material.setVector3('eye', eye);
+		panes?.setVector3('eye', eye);
 	});
 	// Its furniture: offices from the office pack (#317, Options > Experimental >
 	// Office interiors), or the living-room pieces, boxes and vending machines
