@@ -827,3 +827,33 @@ body.impact #scene {
 		animation: none;
 	}
 }
+/* The pickup word (#488): amber capitals, ink-outlined like the victory stamp,
+   a size between a panel title and the stamp. The bars it lands in flash
+   white for a beat (on twos); not under reduced motion. */
+#pickup-word {
+	color: var(--ui-amber);
+	font-size: clamp(1.6rem, 5vmin, 2.8rem);
+	font-weight: 800;
+	line-height: 1;
+	letter-spacing: 0.14em;
+	text-transform: uppercase;
+	text-shadow:
+		0 0 1px var(--ui-ink),
+		2px 2px 0 var(--ui-ink);
+	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
+	paint-order: stroke fill;
+}
+#meters.pulse .tick.on {
+	animation: meters-pulse 360ms steps(3, end) 1;
+}
+@keyframes meters-pulse {
+	0%,
+	66% {
+		background: var(--ui-paper);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	#meters.pulse .tick.on {
+		animation: none;
+	}
+}

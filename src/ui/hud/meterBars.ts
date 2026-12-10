@@ -66,10 +66,16 @@ export function pickDumbfireTicks(search: string): boolean {
 	return new URLSearchParams(search).get('dumbticks')?.trim().toLowerCase() !== 'green';
 }
 
-export function createMeterBars(doc: Doc, root: El, { markBay = true } = {}) {
+export function createMeterBars(
+	doc: Doc,
+	root: El,
+	{ markBay = true, now = () => performance.now() }: { markBay?: boolean; now?: () => number } = {}
+) {
 	root.className = 'meters';
 	root.hidden = true;
 	const rows = new Map<MeterKey, Row>();
+	/** Until then (ms on `now`), no bar grows a tick (#488, `holdGrowth`). */
+	let heldUntil = -Infinity;
 	for (const { key, label, name: spoken } of METER_ROWS) {
 		const row = doc.createElement('div');
 		row.className = 'meter';
@@ -89,8 +95,12 @@ export function createMeterBars(doc: Doc, root: El, { markBay = true } = {}) {
 		rows.set(key, { row, ticks, spans: [], lit: -1, max: -1, state: '' });
 	}
 
-	function draw(r: Row, bar: Bar) {
-		const { lit, max, state } = barState(bar);
+	function draw(r: Row, bar: Bar, held: boolean) {
+		const grown = barState(bar);
+		// Held, a bar keeps the ticks it has: the new one waits for the pickup word to land.
+		const max = held && r.max >= 0 ? Math.min(grown.max, r.max) : grown.max;
+		const lit = Math.min(grown.lit, max);
+		const state = max === grown.max ? grown.state : barState({ level: lit, max }).state;
 		if (max !== r.max) {
 			r.spans = Array.from({ length: max }, () => {
 				const tick = doc.createElement('i');
@@ -122,10 +132,18 @@ export function createMeterBars(doc: Doc, root: El, { markBay = true } = {}) {
 			const hide = bars === null;
 			if (root.hidden !== hide) root.hidden = hide;
 			if (!bars) return;
-			for (const { key } of METER_ROWS) draw(rows.get(key)!, bars[key]);
+			const held = now() < heldUntil;
+			for (const { key } of METER_ROWS) draw(rows.get(key)!, bars[key], held);
 			const bay = rows.get('missiles')!.row;
 			const mark = markBay ? bars.bay : 'salvo';
 			if (bay.dataset['bay'] !== mark) bay.dataset['bay'] = mark;
+		},
+		/**
+		 * For `ms`, no bar grows past the ticks it shows: protoculture's new tick
+		 * appears when the pickup word lands in the bars (#488), not before it.
+		 */
+		holdGrowth(ms: number) {
+			heldUntil = now() + ms;
 		}
 	};
 }
