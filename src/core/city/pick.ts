@@ -87,6 +87,17 @@ export function pickInteriors(search: string): boolean {
 }
 
 /**
+ * Sci-fi shutters in the street doors (#420), shut until a pilot on foot comes
+ * to them. Standard: David asked for them (2026-12-09). `?shutters=off` is a
+ * debug kill switch: the doorways as #410 left them. (`doors` already names
+ * the mission's breach doors, run.doors, so the word is the shutters'.)
+ */
+export function pickShutters(search: string): boolean {
+	const raw = new URLSearchParams(search).get('shutters')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
  * Cast shadows and contact shading in Macross City (#334): standard since
  * David kept them (2026-12-09). `?cityshadows=off` is a debug kill switch,
  * for a phone's frame time or a bug report.
@@ -108,22 +119,22 @@ export function pickFoot(search: string): boolean {
 
 /**
  * The Miss Macross billboard (#271): a pageant board on the boulevard and a few
- * posters of it at street level. Options > Experimental > Miss Macross billboard
- * is the way in; `?billboard=on` is its debug word.
+ * posters of it at street level. Standard since David kept it (2026-12-09).
+ * `?billboard=off` is a debug kill switch (capture, tests).
  */
 export function pickBillboard(search: string): boolean {
 	const raw = new URLSearchParams(search).get('billboard')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**
  * Protoculture pickups inside Macross City's buildings (#361), for the pilot
- * on foot. Options > Experimental > Protoculture is
- * the way in; `?protoculture=on` is its debug word.
+ * on foot, and the radar that finds them (#415). Standard since David kept it
+ * (2026-12-09). `?protoculture=off` is a debug kill switch (capture, tests).
  */
 export function pickProtoculture(search: string): boolean {
 	const raw = new URLSearchParams(search).get('protoculture')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**

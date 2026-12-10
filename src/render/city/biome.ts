@@ -21,6 +21,7 @@ import {
 	pickFoot,
 	pickGlass,
 	pickInteriors,
+	pickShutters,
 	pickOffices,
 	pickProtoculture,
 	pickBillboard,
@@ -60,7 +61,7 @@ import {
 	type Blocked
 } from '../../core/city/supplies';
 import type { Supply } from '../../core/meters/supplies';
-import { createSupplyView, type SupplyView } from './supplyView';
+import { createSupplyView, pickDumbfireCrate, type SupplyView } from './supplyView';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 
 export interface CityBiome {
@@ -96,9 +97,9 @@ export interface CityBiome {
 	 */
 	readonly foot: {
 		readonly world: FootWorld;
-		/** Protoculture pickups (#361): null unless Options > Experimental > Protoculture is on. */
+		/** Protoculture pickups (#361): null with `?protoculture=off`. */
 		readonly protoculture: Protoculture | null;
-		/** The protoculture radar (#415), with Protoculture on: a scope that pings a ring going out. */
+		/** The protoculture radar (#415), with the pickups: a scope that pings a ring going out. */
 		radar(): Radar | null;
 		stage(tuning: PilotTuning): FootStage;
 	} | null;
@@ -180,7 +181,7 @@ export function loadCityBiome(
 	);
 	// The street's contact bands go round the props too; the kits themselves load after this returns.
 	rig?.setPlacements(props.placements);
-	// The Miss Macross billboard (#271): Options > Experimental, off by default.
+	// The Miss Macross billboard (#271): standard; `?billboard=off` drops it.
 	const billboard = pickBillboard(search)
 		? createBillboardView(scene, missMacross(layout), look)
 		: null;
@@ -190,7 +191,7 @@ export function loadCityBiome(
 	const breakables = breakable
 		? createBreakablesKit(props, {
 				lowPower,
-				alarms: pickCarAlarm(search) !== null,
+				alarms: pickCarAlarm(search),
 				fire: pickTreeFire(search)
 					? {
 							scene,
@@ -268,7 +269,7 @@ function suppliesKit(
 	const lined = wantsLineUp(search) ? lineUp(layout, citySpawn(layout, search)) : null;
 	return {
 		place: (seed) => lined ?? placeSupplies(layout, (blocked ??= clearOf(proxies)), seed),
-		view: () => (view ??= createSupplyView(scene, look))
+		view: () => (view ??= createSupplyView(scene, look, pickDumbfireCrate(search)))
 	};
 }
 
@@ -305,6 +306,7 @@ function footKit(
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),
 				stream,
+				shutters: pickShutters(search),
 				lowPower
 			})
 	};

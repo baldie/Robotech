@@ -6,6 +6,10 @@
  * - **Fuel**: an updated gas tank on a skid (David), a few ticks of fuel.
  * - **Missiles**: a UN Spacy ammo crate at the roadside (David; "not in office
  *   buildings" is Scout's call), a salvo or two.
+ * - **Dumbfire** (#445): a long single-round crate, rare (one or two a run,
+ *   Scout's call), one dumbfire. The bay holds one kind or the other, never
+ *   both (David): a crate of the kind the bay does not hold is always taken,
+ *   and swaps the load without a word (meters `loadBay`).
  * - **Shield**: a shield pack (David), the bubble's charge back.
  *
  * A supply refills its bar but never past the bar's max (`fillBar`, Scout's
@@ -23,20 +27,20 @@
  * SUPPLIES is a taste guess (pacing).
  */
 import type { Vec3 } from '../math';
-import type { Bar, Meters } from './meters';
+import type { Bar, Bay, Meters } from './meters';
 
-export type SupplyKind = 'fuel' | 'missiles' | 'shield';
+export type SupplyKind = 'fuel' | 'missiles' | 'dumbfire' | 'shield';
 
-export const SUPPLY_KINDS: readonly SupplyKind[] = ['fuel', 'missiles', 'shield'];
+export const SUPPLY_KINDS: readonly SupplyKind[] = ['fuel', 'missiles', 'dumbfire', 'shield'];
 
 export const SUPPLIES = {
 	/** How many of each lie about the city in a run. */
-	count: { fuel: 9, missiles: 7, shield: 6 } as Record<SupplyKind, number>,
+	count: { fuel: 9, missiles: 7, dumbfire: 2, shield: 6 } as Record<SupplyKind, number>,
 	/**
-	 * What one puts back: ticks of fuel (half the base bar), salvos, and full
-	 * hits' worth of shield (its whole capacity).
+	 * What one puts back: ticks of fuel (half the base bar), salvos, one
+	 * dumbfire, and full hits' worth of shield (its whole capacity).
 	 */
-	fill: { fuel: 5, missiles: 2, shield: 5 } as Record<SupplyKind, number>,
+	fill: { fuel: 5, missiles: 2, dumbfire: 1, shield: 5 } as Record<SupplyKind, number>,
 	/** No two closer than this on plan, of any kind (m): spread, never heaped. */
 	spacing: 110,
 	/** How far out from the kerb into the road they sit (m): the parking lane. */
@@ -83,9 +87,18 @@ export function reaches(
 
 const short = (bar: Bar) => bar.level < bar.max - 1e-6;
 
-/** The bar `kind` fills is short of full, so it would take one: `shield` is the shield's charge, 0-1. */
+/**
+ * The bar `kind` fills is short of full, so it would take one: `shield` is the
+ * shield's charge, 0-1. A missile crate of the kind the bay does not hold is
+ * always wanted (#445): taking it is the swap.
+ */
 export function supplyWanted(kind: SupplyKind, meters: Meters, shield: number): boolean {
 	if (kind === 'fuel') return short(meters.fuel);
-	if (kind === 'missiles') return short(meters.missiles);
+	if (kind === 'missiles' || kind === 'dumbfire')
+		return bayOf(kind) !== meters.bay || short(meters.missiles);
 	return shield < 1 - 1e-6;
 }
+
+/** What a missile crate loads into the bay (#445). */
+export const bayOf = (kind: 'missiles' | 'dumbfire'): Bay =>
+	kind === 'dumbfire' ? 'dumbfire' : 'salvo';
