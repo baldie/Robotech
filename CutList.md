@@ -45,7 +45,11 @@ appended past that heading stop rendering as a table.
 | 2026-12-09 | Car alarms' extras (#430): the indicator lamps flashing amber in time, a recorded alarm, and a missile or slam *near* a car setting it off without denting it | Shipped behind Options > Experimental > Car alarms (standard since #545), sound only, as the idea allowed: a dented car is the same instance posed again (#224), so it has no lamps of its own to light. The sound is synthesised until David picks one or drops in a wav (card filed with #430). A hit near enough to set it off already dents it (#224's reach), so the near-miss trigger adds nothing yet. | If it earns it |
 | 2026-12-09 | Minmei's cassette's extras (#450): the held Zentraedi walking on the street (they hover over it, as the intruder does), the cassette in the pilot's hand | The song is David's own recording since #569 (his verdict C on #524). The intruder flies, so "walks slowly to the music" is a slow drift and a hover; the pods (#448) may walk. A HUD cassette shows that it is carried instead of a model in the hand. | With the pods |
 | 2026-12-09 | Smoke and sparks at the edge of the way in on the hold's end wall, and a sound for its doors (#594) | The wound ships with its hot glowing edge only. Smoke and sparks would be particle pools, and the city's effects slice is spent to the triangle on a desktop (`core/city/fxBudget`, #519): a share needs taking from another pool first. A door sound is an audio call, which still goes to David as a card; the rumble's alarm and a jolt carry the moment meanwhile. | If it earns it |
+<<<<<<< HEAD
+| 2026-12-10 | Locked doors, opened with a key or a Veritech blast (#191) | David dropped it, #615 B: locked doors would slow the quick on-foot detour. Every door opens. | No |
+=======
 | 2026-12-10 | The opt-in LLM leader enemy (#194): a spike where one Zentraedi leader's orders come from a language model running in the browser | David dropped it, #617 B: not worth the download and the playing-within-seconds bar for the current appetite. | No |
+>>>>>>> origin/main
 
 ## Back in scope
 

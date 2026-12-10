@@ -12,7 +12,15 @@ import { boulevardZ, leadRoute } from '../guide/route';
 import { lookRotation, defaultMissionTuning } from '../mission/sequencer';
 import * as onFootCode from '../onfoot';
 import { PILOT } from '../onfoot';
-import { buildingFell, createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
+import {
+	buildingFell,
+	createRun,
+	repairNow,
+	stepRun,
+	type Run,
+	type RunInput,
+	type RunRules
+} from '../run';
 import type { Vec3 } from '../math';
 import { REPAIR, type Rack } from './repair';
 
@@ -157,6 +165,15 @@ describe('repair in a run (#446)', () => {
 		const { run: after, seen } = go(run, input([0]), 3);
 		expect(seen.boarded).toBe(1);
 		expect(after.repair!.toolkit).toBe(true);
+	});
+
+	it('one at a time (#620): with a kit in hand a rack gives none and offers no Take', () => {
+		const first = go(standing(racks[0]!.at), input([0]), 2).run;
+		expect(first.repair!.toolkit).toBe(true);
+		expect(repairNow(first, r)).toBeNull();
+		const { run, seen } = go(first, input([0, 1, 2]), 4);
+		expect(seen.taken).toBe(0);
+		expect(run.repair).toEqual(first.repair);
 	});
 
 	it('a fallen depot has no toolkits for the rest of the run', () => {

@@ -93,5 +93,5 @@ it('says when it is held and let go (#446: hold to repair), and lets go when hid
 	exit.show(null);
 	expect(held.at(-1)).toBe(false);
 	exit.show('kit');
-	expect(button.textContent).toBe('Take toolkit');
+	expect(button.textContent).toBe('Take repair kit');
 });
