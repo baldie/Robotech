@@ -74,7 +74,7 @@ export interface RadarFrame {
 }
 
 /** A point to find: a placed pickup, or a guess at the lot's middle. */
-interface Target {
+export interface Target {
 	readonly id: string;
 	readonly building: number;
 	readonly x: number;
@@ -120,7 +120,12 @@ export function createRadar(
 	protoculture: Pick<Protoculture, 'known' | 'collected'>,
 	world: RadarWorld,
 	/** A building's floors that hide one, by the roll alone, and their heights. */
-	guessFloors: (id: number) => readonly { readonly floor: number; readonly y: number }[]
+	guessFloors: (id: number) => readonly { readonly floor: number; readonly y: number }[],
+	/**
+	 * More to find, placed (#450): Minmei's cassette on its shelf, and the
+	 * stereo while it is carried. None if absent.
+	 */
+	extra: () => readonly Target[] = () => []
 ): Radar {
 	const guesses = new Map<number, Target[]>();
 	/** Milliseconds since each contact was last pinged. */
@@ -167,6 +172,7 @@ export function createRadar(
 				next = id;
 			}
 		}
+		for (const t of extra()) if (Math.hypot(t.x - x, t.z - z) <= reach + 60) out.push(t);
 		for (let n = 0; n < RADAR.budget && next >= 0; n++) {
 			const g = guess(next);
 			guesses.set(next, g);

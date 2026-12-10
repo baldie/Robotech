@@ -42,6 +42,7 @@ import {
 	strikeShield,
 	touchShield,
 	raiseShield,
+	lowerShield,
 	restoreShield,
 	type ShieldHit,
 	type ShieldState,
@@ -96,6 +97,23 @@ import { entryLead } from './guide/entry';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { noises, type Noise } from './guide/alert';
+import {
+	createCassette,
+	cassetteOffer,
+	cutsceneOn,
+	hearsSong,
+	holdPoint,
+	shotEye,
+	spellbound,
+	stepHeld,
+	stereoBlown,
+	transfix,
+	wake,
+	type Cassette,
+	type CassetteOffer,
+	type CassetteTuning
+} from './cassette/cassette';
+import type { CassetteSites } from './cassette/sites';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import {
@@ -123,6 +141,7 @@ import {
 	loadBay,
 	PROTOCULTURE_TICKS,
 	raiseBars,
+	lowerBars,
 	salvoLoaded,
 	spendRounds,
 	spendSalvo,
@@ -304,6 +323,17 @@ export interface RunRules {
 		readonly bays: readonly Vec3[];
 		readonly seed: number;
 	} | null;
+	/**
+	 * Minmei's cassette (#450, Options > Experimental > Minmei's cassette; the
+	 * city, on foot): where the record store and the stereo are, the roof
+	 * height at a point on plan (the held cross over them), and the tuning.
+	 * Absent or null: no cassette.
+	 */
+	readonly cassette?: {
+		readonly sites: CassetteSites;
+		readonly tops: (x: number, z: number) => number;
+		readonly tuning: CassetteTuning;
+	} | null;
 }
 
 export interface Run {
@@ -385,6 +415,8 @@ export interface Run {
 	readonly supplies: readonly Supply[] | null;
 	/** The spare and the bay it rose from (#451); null without the spare's rules. */
 	readonly hangar: Hangar | null;
+	/** Minmei's cassette this run (#450); absent or null without its rules. */
+	readonly cassette?: Cassette | null;
 }
 
 /**
@@ -488,6 +520,12 @@ export interface RunStep {
 	};
 	/** The waves this step (#447): the rumble, the breach, a wave cleared, the win. */
 	readonly waves?: WaveEvents;
+	/** Minmei's cassette this step (#450): taken from the shelf, put on, or the stereo destroyed. */
+	readonly cassette?: {
+		readonly taken: boolean;
+		readonly played: boolean;
+		readonly silenced: boolean;
+	};
 }
 
 /**
@@ -572,7 +610,9 @@ export function createRun(
 		// Supplies move every run (#443): laid out afresh, a retry too.
 		supplies: rules.meters && rules.supplies ? laidOut(rules) : null,
 		// A spare in the bays every run (#451), a retry too.
-		hangar: rules.spare && rules.death ? createHangar(rules.spare.tuning) : null
+		hangar: rules.spare && rules.death ? createHangar(rules.spare.tuning) : null,
+		// The tape back on its shelf every run (#450), a retry too.
+		...(rules.cassette ? { cassette: createCassette() } : {})
 	};
 }
 
@@ -652,7 +692,132 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		),
 		rules
 	);
-	return rules.roam?.alert ? { ...done, run: { ...done.run, noise: racket(done, rules) } } : done;
+	const sung = rules.cassette ? song(done, rules.cassette) : done;
+	return rules.roam?.alert ? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } } : sung;
+}
+
+type CassetteRules = NonNullable<RunRules['cassette']>;
+
+/**
+ * The stereo destroyed (#450): beside a Zentraedi blowing up, by a dumbfire,
+ * or with its building (core/cassette wreckBuilding). The song cuts out and
+ * every Zentraedi it held wakes; a boss still reeling reels on.
+ */
+export function silenceStereo(run: Run): Run {
+	if (run.cassette?.phase !== 'playing') return run;
+	const freed = (foe: Lead | null) => (foe?.transfix?.state === 'held' ? wake(foe) : foe);
+	return {
+		...run,
+		cassette: { ...run.cassette, phase: 'silent' },
+		lead: freed(run.lead),
+		waves: run.waves && { ...run.waves, escorts: run.waves.escorts.map((e) => freed(e)!) }
+	};
+}
+
+/**
+ * Minmei's song (#450), last: the stereo destroyed by what blew up beside it
+ * this step (the song cuts out, and every held Zentraedi wakes); else, while
+ * it plays, every Zentraedi in earshot not yet held, or woken, is held. The
+ * step it is put on, the nearest held is the cutscene's.
+ */
+function song(step: RunStep, rules: CassetteRules): RunStep {
+	const { run } = step;
+	const c = run.cassette;
+	if (!c || c.phase !== 'playing') return step;
+	const { sites, tuning } = rules;
+	const stereo = sites.stereo.at;
+	const killed = [step.gun?.killedAt, step.missiles?.killedAt].filter((k): k is Vec3 => !!k);
+	const dumbs = (step.missiles?.bursts ?? []).filter((b) => b.dumb).map((b) => b.at);
+	const event = step.cassette ?? { taken: false, played: false, silenced: false };
+	if (stereoBlown(stereo, killed, dumbs, tuning))
+		return { ...step, run: silenceStereo(run), cassette: { ...event, silenced: true } };
+	const take = (foe: Lead | null, slot: number): Lead | null => {
+		if (!foe || foe.transfix || foe.drop || !engaged(foe)) return foe;
+		if (!hearsSong(foe.position, sites, tuning)) return foe;
+		return transfix(foe, holdPoint(sites, slot, tuning), rules.tops, tuning);
+	};
+	const lead = take(run.lead, 0);
+	const escorts = run.waves?.escorts.map((e, k) => take(e, k + 1)!) ?? null;
+	let cassette = c;
+	if (step.cassette?.played) {
+		// The cutscene's: the nearest the song took.
+		const all = [lead, ...(escorts ?? [])];
+		let best = -1;
+		let gap = Infinity;
+		all.forEach((foe, i) => {
+			if (foe?.transfix?.state !== 'held' || foe.transfix.ms > 0) return;
+			const d = length(sub(foe.position, stereo));
+			if (d < gap) {
+				gap = d;
+				best = i;
+			}
+		});
+		if (best >= 0) cassette = { ...c, shot: { foe: best, eye: shotEye(all[best]!, tuning) } };
+	}
+	if (lead === run.lead && !escorts?.some((e, k) => e !== run.waves!.escorts[k]) && cassette === c)
+		return step;
+	return {
+		...step,
+		run: {
+			...run,
+			lead,
+			cassette,
+			waves: run.waves && escorts ? { ...run.waves, escorts } : run.waves
+		}
+	};
+}
+
+/**
+ * A Zentraedi in the song's hold, stepped (#450): held, or the boss reeling.
+ * A boss that shakes it off comes back angrier: it has you, and its guns are cool.
+ */
+function held(foe: Lead, rules: RunRules, quarry: Quarry): Lead {
+	const c = rules.cassette!;
+	const out = stepHeld(foe, c.sites.stereo.at, STEP_MS, c.tuning);
+	if (foe.transfix?.state !== 'reeling' || out.transfix?.state !== 'woken' || !out.roam) return out;
+	const alert = out.roam.alert;
+	return {
+		...out,
+		roam: {
+			...out.roam,
+			ammo: 1,
+			spent: false,
+			waitMs: 0,
+			...(alert
+				? {
+						alert: {
+							...alert,
+							state: 'spotted' as const,
+							at: quarry.position,
+							ms: 0,
+							unseenMs: 0,
+							seeMs: rules.roam?.alert?.spotMs ?? alert.seeMs
+						}
+					}
+				: {})
+		}
+	};
+}
+
+/**
+ * The context press on foot (#450, the Get out slot): takes the tape (its
+ * tick on every bar, #444) or puts it on (the tick spent).
+ */
+function useTape(step: RunStep, offer: CassetteOffer, rules: RunRules): RunStep {
+	const { run } = step;
+	if (!offer || !run.cassette) return step;
+	if (offer === 'take') {
+		const carried = collectProtoculture(
+			{ ...run, cassette: { ...run.cassette, phase: 'carried' } },
+			rules
+		);
+		return { ...step, run: carried, cassette: { taken: true, played: false, silenced: false } };
+	}
+	const playing = spendProtoculture(
+		{ ...run, cassette: { ...run.cassette, phase: 'playing', playedAt: run.clock } },
+		rules
+	);
+	return { ...step, run: playing, cassette: { taken: false, played: true, silenced: false } };
 }
 
 /** What the player made heard this step (#449): the pilot, or the machine and its weapons. */
@@ -739,6 +904,8 @@ function stepFoe(
 		const loose = !lead.drop && rules.roam ? startRoam(lead, rules.roam, salt) : lead;
 		return { lead: loose, shots: [], blasts: [] };
 	}
+	if (spellbound(foe) && rules.cassette && leadAlive(foe))
+		return { lead: held(foe, rules, quarry), shots: [], blasts: [] };
 	if (!foe.roam || !rules.roam || !leadAlive(foe))
 		return { lead: { ...foe, before: foe.position, moving: false }, shots: [], blasts: [] };
 	return stepRoam(foe, rules.roam, quarry, STEP_MS);
@@ -791,8 +958,10 @@ function hitFoe(
 	hits: number,
 	damage: number
 ): { run: Run; events: readonly HitEvent[]; at: Vec3 } {
+	// A hit wakes the one hit from Minmei's song (#450; open question 3, a guess); a boss reels on.
+	const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
 	if (i === 0) {
-		const shot = shootLead(run.lead!, hits, damage);
+		const shot = shootLead(roused(run.lead!), hits, damage);
 		return {
 			run: shot.lead === run.lead ? run : { ...run, lead: shot.lead },
 			events: shot.events,
@@ -801,7 +970,7 @@ function hitFoe(
 	}
 	const waves = run.waves!;
 	const foe = waves.escorts[i - 1]!;
-	const shot = shootLead(foe, hits, damage);
+	const shot = shootLead(roused(foe), hits, damage);
 	const escorts = waves.escorts.map((e, k) => (k === i - 1 ? shot.lead : e));
 	return {
 		run: shot.lead === foe ? run : { ...run, waves: { ...waves, escorts } },
@@ -1116,6 +1285,21 @@ export function collectProtoculture(run: Run, rules: RunRules): Run {
 }
 
 /**
+ * Minmei's cassette put on (#450): playing it costs the tick carrying it gave
+ * (David), off every bar's max. Nothing without the meters.
+ */
+export function spendProtoculture(run: Run, rules: RunRules): Run {
+	if (!run.meters) return run;
+	return {
+		...run,
+		meters: lowerBars(run.meters, PROTOCULTURE_TICKS, rules.meters ?? undefined),
+		shield: rules.shield
+			? lowerShield(run.shield, PROTOCULTURE_TICKS, run.clock, rules.shield)
+			: run.shield
+	};
+}
+
+/**
  * Its lead-in is over (#411): the arrival down, and either its route run out
  * or the player no longer following it in Fighter (Guardian or Battloid, or
  * out on foot). From then on it roams the city.
@@ -1162,6 +1346,12 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	const run = body.run;
 	const lead = run.lead!;
 	const roam = rules.roam;
+	// Minmei's song has it (#450): held where the music is, guns quiet.
+	if (spellbound(lead) && rules.cassette && leadAlive(lead))
+		return {
+			...body,
+			run: { ...run, lead: held(lead, rules, quarryOf(run, rules.spare?.tuning)) }
+		};
 	// A wave's lead (#447) breaking in through the ceiling, or loose: never on the route again.
 	if (rules.waves && (lead.drop || (run.waves && run.waves.index > 0))) {
 		const out = stepFoe(
@@ -1409,8 +1599,21 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// Read even when the autopilot flies, so nothing banks up behind the handoff.
 	const read = input.intent();
 	// On foot (#222): read every step too, so a press or a look never banks up.
-	const exitPress = input.exit?.() ?? false;
-	const footIntent = input.foot?.() ?? null;
+	const pressed = input.exit?.() ?? false;
+	const walk = input.foot?.() ?? null;
+	// Minmei's cassette (#450): beside the tape or the stereo the press is its,
+	// not Get in; through the cutscene the pilot stands and watches.
+	const offer = rules.cassette
+		? cassetteOffer(
+				run.cassette,
+				rules.cassette.sites,
+				run.foot?.position ?? null,
+				rules.cassette.tuning
+			)
+		: null;
+	const watching = cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning);
+	const exitPress = pressed && !offer && !watching;
+	const footIntent = watching ? null : walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
 	const clock = run.clock + STEP_MS;
 	const arrival = run.arrival && stepArrival(run.arrival, run.craft, STEP_MS).arrival;
@@ -1467,7 +1670,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				);
 		mode = step.mode;
 		const onFoot = foot(run, mode, step.craft, exitPress, footIntent, rules);
-		return {
+		const stepped: RunStep = {
 			run: {
 				...run,
 				foot: onFoot.pilot,
@@ -1500,6 +1703,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			guardian: { footfall: step.footfall, landed: step.landed },
 			...(onFoot.event ? { foot: onFoot.event } : {})
 		};
+		return pressed && offer && !watching && onFoot.pilot ? useTape(stepped, offer, rules) : stepped;
 	}
 	let autopilot = run.autopilot;
 	const pilot = rules.autopilot;

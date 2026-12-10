@@ -7,6 +7,8 @@ import {
 	gunCharged,
 	litTicks,
 	loadBay,
+	lowerBars,
+	raiseBars,
 	METERS,
 	meterBars,
 	pickMeters,
@@ -166,5 +168,17 @@ describe('the missile bay (#445)', () => {
 	it('shows what it holds on the bars', () => {
 		const m = loadBay(baseMeters(t), 'dumbfire', 1);
 		expect(meterBars(m, 1, 5).bay).toBe('dumbfire');
+	});
+});
+
+describe("lowerBars: Minmei's cassette put on (#450)", () => {
+	it('takes back the tick carrying it gave, off every bar, never below the base', () => {
+		const base = baseMeters(t);
+		const raised = raiseBars(base, 1);
+		expect(lowerBars(raised, 1, t)).toEqual(base);
+		// What was spent stays spent; a bar fuller than the new max is cut to it.
+		const spent = { ...raised, fuel: { level: 4, max: raised.fuel.max } };
+		expect(lowerBars(spent, 1, t).fuel).toEqual({ level: 4, max: t.fuel.base });
+		expect(lowerBars(base, 1, t)).toEqual(base);
 	});
 });
