@@ -134,7 +134,13 @@ import type { StepAudio } from './ui/stepAudio';
 import type { DoorAudio } from './ui/doorAudio';
 import type { Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
-import { buildingEvent } from './core/audio/city';
+import {
+	buildingEvent,
+	cityUses,
+	impactEvent,
+	pickImpactClip,
+	pickImpactSound
+} from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
@@ -954,7 +960,9 @@ type CityHit = (
 	cause: Parameters<GlassKit['hit']>[0],
 	at: Parameters<GlassKit['hit']>[1],
 	strength?: number,
-	delayMs?: number
+	delayMs?: number,
+	/** A round a tree stopped (#480): it sounds on the tree (#561). */
+	onTree?: boolean
 ) => void;
 /**
  * What a hit on the street does: breaks its glass (#363) and its props (#224)
@@ -985,15 +993,19 @@ function cityHit(): CityHit | null {
 	const props = breakablesNow();
 	const ruins = ruinsNow();
 	const parts = buildingParts(kit.layout);
-	return (cause, at, strength, delayMs) => {
+	return (cause, at, strength, delayMs, onTree = false) => {
 		glass?.hit(cause, at, strength, delayMs);
 		props?.hit(cause, at, strength, delayMs);
 		// Buildings take it too (#454): rounds, missiles, the dumbfire, a slam; the player's and the foe's.
 		ruins?.hit(cause, at, strength, delayMs);
 		// The concrete, the roof and the heavy slam (#225): always on, no toggle.
+		// And where a round lands off the buildings (#561), the player's or the foe's:
+		// the street, a lawn, a tree, from its side of the ear.
 		if (!cityAudio || cause === 'burner') return;
 		const surface = surfaceAt(parts, at);
-		const event = surface && buildingEvent(cause, surface);
+		const event = impactSound
+			? impactEvent(cause, surface, groundSurface(kit.layout, at), onTree)
+			: surface && buildingEvent(cause, surface);
 		if (!event) return;
 		const ear = earAt ?? run.craft.position;
 		cityAudio.hear(
@@ -1001,7 +1013,8 @@ function cityHit(): CityHit | null {
 				{
 					event,
 					distance: Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z),
-					force: strength ?? 1
+					force: strength ?? 1,
+					...(impactSound ? { pan: alarmVoice(at, camera).pan } : {})
 				}
 			],
 			delayMs
@@ -1011,6 +1024,8 @@ function cityHit(): CityHit | null {
 /** The city's sounds (#225): fetched the first time the run is in the city; the ear's place, and the clock (ms of play). */
 let cityAudio: CityAudio | null = null;
 let cityAudioAsked = false;
+/** Rounds sound where they land off the buildings, and from their side (#561); `?impactsfx=off` (debug) for as before. */
+const impactSound = pickImpactSound(search);
 let cityClock = 0;
 let earAt: Vec3 | null = null;
 /**
@@ -1048,7 +1063,11 @@ function breakGlass(
 		);
 	}
 	if (now.boost) hit('burner', now.craft.position);
-	for (const shot of shots) if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs);
+	// A round a tree stopped (#480) is a new shot in place of the gun's: it sounds on the tree (#561).
+	const fired = step.gun?.shots ?? [];
+	shots.forEach((shot, i) => {
+		if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs, shot !== fired[i]);
+	});
 	// A car on a round's line takes it (#479): from the muzzle, where the tracer starts.
 	// A round a tree stopped (#480) never reaches the car behind it.
 	const street = breakablesNow();
@@ -1214,7 +1233,9 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 		return;
 	}
 	cassetteView ??= kit.view();
-	cassetteView?.frame(c.phase, eye);
+	// A shop's building fallen (#531): its fittings and signs go with it.
+	const ruins = ruinsNow();
+	cassetteView?.frame(c.phase, eye, ruins ? (id) => ruins.ruins.fallen(id) : undefined);
 	// What it drew, for a headless check.
 	const drawn = cassetteView?.stats();
 	const said = drawn ? `${drawn.drawCalls}:${drawn.triangles}` : '';
@@ -1553,7 +1574,21 @@ engine.runRenderLoop(() => {
 				attackMs = 0;
 				shieldSound.warn();
 			}
-			if (step.parked.hit && !step.parked.lost) graze.spark(prev.craft.position, 5);
+			if (step.parked.hit && !step.parked.lost) {
+				graze.spark(prev.craft.position, 5);
+				// Its armour ringing under the rounds (#561), heard from where the pilot stands.
+				if (impactSound) {
+					const at = prev.craft.position;
+					const ear = earAt ?? run.foot?.position ?? at;
+					cityAudio?.hear([
+						{
+							event: 'carHit',
+							distance: Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z),
+							pan: alarmVoice(at, camera).pan
+						}
+					]);
+				}
+			}
 			if (step.parked.lost) {
 				missileView.burst([{ at: step.parked.lost, onTarget: true }]);
 				// The last one is MIA: its own kill plays below.
@@ -2070,7 +2105,10 @@ engine.runRenderLoop(() => {
 		cityAudioAsked = true;
 		void import('./ui/cityAudio')
 			.then(({ createCityAudio }) => {
-				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower() });
+				cityAudio = createCityAudio(engineSound, {
+					lowPower: isLowPower(),
+					uses: cityUses(pickImpactClip(search))
+				});
 			})
 			.catch((error: unknown) => console.error('City sounds could not load', error));
 	}
@@ -2117,7 +2155,9 @@ engine.runRenderLoop(() => {
 	// Building destruction (#454): what was hit lands, and what was finished off comes down.
 	const ruins = ruinsNow();
 	if (ruins) {
-		for (const e of ruins.frame(frozen || paused ? 0 : fxDt)) ruinEvent(ruins, e, view.eye);
+		// The pilot's feet (#531): inside a badly hurt building, smoke pools under the ceiling round them.
+		const feet = run.foot?.position ?? null;
+		for (const e of ruins.frame(frozen || paused ? 0 : fxDt, feet)) ruinEvent(ruins, e, view.eye);
 		// David (#446): the last depot standing takes 1.5 times the hits. Once a run.
 		if (rules.repair) toughenLastDepot(ruins.ruins, depotIds());
 		if (import.meta.env.MODE !== 'production') {

@@ -43,6 +43,8 @@ export const PICKUP_LOOK = {
 
 /** The most a building holds, and the bursts that can overlap. */
 const SLOTS = 3;
+/** The most drawn at once: a building's own, or what lies on rubble near (#531). */
+export const PICKUP_SLOTS = SLOTS;
 const BURSTS = 4;
 
 const HEIGHT = PICKUP_KINDS.crystal.height;
