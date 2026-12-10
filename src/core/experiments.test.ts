@@ -184,14 +184,12 @@ describe('stored experiments', () => {
 		expect(loadExperiments(memory(old), EXPERIMENTS)).toEqual({});
 		expect(experimentSearch('?biome=city', { foot: 'on' }, EXPERIMENTS)).toBe('?biome=city');
 	});
-	it('drops a car alarm sound stored from the #430 card: the toggle is on or off now (#470)', () => {
-		const old = JSON.stringify({ caralarm: 'whoop', biome: 'city' });
+	it('ignores a stored hearing, car alarm or waves switch: all three are standard now (#545)', () => {
+		const old = JSON.stringify({ hear: 'on', caralarm: 'on', waves: 'on', biome: 'city' });
 		expect(loadExperiments(memory(old), EXPERIMENTS)).toEqual({});
-		for (const word of ['twotone', 'horn'])
-			expect(loadExperiments(memory(JSON.stringify({ caralarm: word })), EXPERIMENTS)).toEqual({});
-		expect(loadExperiments(memory(JSON.stringify({ caralarm: 'on' })), EXPERIMENTS)).toEqual({
-			caralarm: 'on'
-		});
+		expect(experimentSearch('', { hear: 'on', caralarm: 'on', waves: 'on' }, EXPERIMENTS)).toBe('');
+		for (const param of ['hear', 'caralarm', 'waves'])
+			expect(EXPERIMENTS.some((e) => e.param === param)).toBe(false);
 	});
 	it('reads a corrupt, blocked or missing store as empty, and never throws', () => {
 		expect(loadExperiments(memory('{nope'), registry)).toEqual({});
