@@ -38,7 +38,8 @@ export const SUPPLIES = {
 	count: { fuel: 9, missiles: 7, dumbfire: 2, shield: 6 } as Record<SupplyKind, number>,
 	/**
 	 * What one puts back: ticks of fuel (half the base bar), salvos, one
-	 * dumbfire, and full hits' worth of shield (its whole capacity).
+	 * dumbfire (the whole bay, #582: meters loadBay), and full hits' worth of
+	 * shield (its whole capacity).
 	 */
 	fill: { fuel: 5, missiles: 2, dumbfire: 1, shield: 5 } as Record<SupplyKind, number>,
 	/** No two closer than this on plan, of any kind (m): spread, never heaped. */

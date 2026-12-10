@@ -38,7 +38,6 @@ import {
 	type CityClip,
 	type CityEvent,
 	type CityHeard,
-	type CityUse,
 	type CityState
 } from '../core/audio/city';
 import type { EngineAudio } from './engineAudio';
@@ -94,16 +93,7 @@ interface Voice {
  */
 export function createCityAudio(
 	engine: Pick<EngineAudio, 'bus'>,
-	{
-		lowPower,
-		random = Math.random,
-		uses = CITY_USES
-	}: {
-		lowPower: boolean;
-		random?: () => number;
-		/** Which clip each event plays (core/audio/city cityUses). */
-		uses?: Readonly<Record<CityEvent, CityUse>>;
-	}
+	{ lowPower, random = Math.random }: { lowPower: boolean; random?: () => number }
 ): CityAudio {
 	const cap = lowPower ? CITY_VOICES.lowPower : CITY_VOICES.desktop;
 	let state: CityState = CITY_IDLE;
@@ -141,7 +131,7 @@ export function createCityAudio(
 			.catch((error: unknown) => console.warn(`City sound ${clip} unavailable:`, error));
 	}
 	function want(event: CityEvent) {
-		for (const clip of uses[event].clips) {
+		for (const clip of CITY_USES[event].clips) {
 			if (!CITY_LAZY.has(clip)) continue;
 			wanted.add(clip);
 			if (made) fetchClip(made, clip);
@@ -185,7 +175,7 @@ export function createCityAudio(
 	}
 
 	function sound(bus: { ctx: AudioContext; out: AudioNode }, heard: readonly CityHeard[]) {
-		const step = stepCity(state, clock, heard, random, uses);
+		const step = stepCity(state, clock, heard, random);
 		state = step.state;
 		for (const play of step.plays) {
 			const buffer = buffers.get(play.clip);

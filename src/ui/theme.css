@@ -207,9 +207,17 @@ nav button:focus-visible::before,
 #meters .meter.low .tick.on {
 	background: var(--ui-amber);
 }
-/* A dumbfire in the bay (#445): its ticks light paper white, low or not. */
-#meters .meter[data-bay='dumbfire'] .tick.on {
-	background: var(--ui-paper);
+/* A dumbfire in the bay (#445, #582): its ticks light phosphor, as a salvo's,
+   and one ring encloses them all: the dumbfire is the whole bay and goes as
+   one shot. Drawn as an outline, so the row keeps its size; it ghosts with the
+   ticks once the shot is spent. */
+#meters .meter[data-bay='dumbfire'] .ticks {
+	outline: 1px solid var(--ui-phos);
+	outline-offset: 2px;
+	border-radius: 3px;
+}
+#meters .meter.empty[data-bay='dumbfire'] .ticks {
+	outline-color: var(--ui-ghost);
 }
 #instruments #meters .meter.empty .label {
 	color: var(--ui-amber);

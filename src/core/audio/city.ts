@@ -229,14 +229,13 @@ export function stepCity(
 	state: CityState,
 	now: number,
 	heard: readonly CityHeard[],
-	random: () => number,
-	uses: Readonly<Record<CityEvent, CityUse>> = CITY_USES
+	random: () => number
 ): { state: CityState; plays: CityPlay[] } {
 	const plays: CityPlay[] = [];
 	let lastAt = state.lastAt;
 	let lastClip = state.lastClip;
 	for (const h of heard) {
-		const use = uses[h.event];
+		const use: CityUse = CITY_USES[h.event];
 		if (!(h.distance <= (use.farthest ?? CITY_DISTANCE.farthest))) continue;
 		const cls = CITY_CLASS[h.event];
 		if (now - (lastAt[cls] ?? -Infinity) < CITY_LIMITS[cls].gapMs) continue;
@@ -322,27 +321,6 @@ export function impactEvent(
 export function pickImpactSound(search: string): boolean {
 	const raw = new URLSearchParams(search).get('impactsfx')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
-}
-
-/** Which of David's clips a round on the street plays: the #564 card. */
-export type ImpactClip = 'concrete' | 'debris';
-
-/** `?impactclip=debris` (Options, Experimental): the #564 card's B; else A, concrete. */
-export function pickImpactClip(search: string): ImpactClip {
-	return new URLSearchParams(search).get('impactclip')?.trim().toLowerCase() === 'debris'
-		? 'debris'
-		: 'concrete';
-}
-
-/** The uses with the street's and the lawn's clip as `look` picks. */
-export function cityUses(look: ImpactClip): Readonly<Record<CityEvent, CityUse>> {
-	if (look === 'concrete') return CITY_USES;
-	const clips = ['small_generic_damage'] as const;
-	return {
-		...CITY_USES,
-		ground: { ...CITY_USES.ground, clips },
-		grass: { ...CITY_USES.grass, clips }
-	};
 }
 
 /*

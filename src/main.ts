@@ -133,13 +133,7 @@ import type { StepAudio } from './ui/stepAudio';
 import type { DoorAudio } from './ui/doorAudio';
 import type { Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
-import {
-	buildingEvent,
-	cityUses,
-	impactEvent,
-	pickImpactClip,
-	pickImpactSound
-} from './core/audio/city';
+import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
@@ -169,7 +163,7 @@ import { createLockReticle } from './ui/hud/lockReticle';
 import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
-import { createMeterBars, pickDumbfireTicks } from './ui/hud/meterBars';
+import { createMeterBars } from './ui/hud/meterBars';
 import { createPickupWord, pickPickupWord } from './ui/hud/pickupWord';
 import {
 	DISC_NAME,
@@ -271,9 +265,7 @@ const instruments = mountInstruments(document);
 const meterTuning = pickMeters(search);
 /** A fresh seed for each run's supplies (#443): they move every run, the city does not. */
 const supplySeed = () => Math.floor(Math.random() * 2 ** 31);
-const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!, {
-	markBay: pickDumbfireTicks(search)
-});
+const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
 const fps = mountFps(document, search);
 // Touch flight (#76): tilt steers by default on phones and tablets, the
 // touch-first devices isPhone() matches (#182), and drag elsewhere;
@@ -2199,10 +2191,7 @@ engine.runRenderLoop(() => {
 		cityAudioAsked = true;
 		void import('./ui/cityAudio')
 			.then(({ createCityAudio }) => {
-				cityAudio = createCityAudio(engineSound, {
-					lowPower: isLowPower(),
-					uses: cityUses(pickImpactClip(search))
-				});
+				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower() });
 			})
 			.catch((error: unknown) => console.error('City sounds could not load', error));
 	}

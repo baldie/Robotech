@@ -4,9 +4,10 @@ import { cityProxies } from '../city/biome';
 import { cityLayout } from '../city/layout';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
-import type { Vec3 } from '../math';
+import { length, sub, type Vec3 } from '../math';
 import type { Lead } from './lead';
-import { deadlyRoam, DEATH, fireKillsPilot, fireOnMachine } from '../death/death';
+import { deadlyRoam, DEATH, fireKillsPilot, fireOnMachine, segmentDistance } from '../death/death';
+import { lookRotation } from '../mission/sequencer';
 import { ALERT } from './alert';
 import {
 	nearestNode,
@@ -41,11 +42,22 @@ function lead(at: Vec3): Lead {
 	};
 }
 
-/** A Veritech far off, not aiming: nothing to fear or hunt. */
+/**
+ * A pilot on foot far off, indoors: nothing to fear or hunt. (A Veritech
+ * will not do: #411's intruder always knows where you are, and it charges a
+ * Veritech once its prowl has brought it close, #585.)
+ */
+const den = world.buildings
+	.filter((b) => b.top > 20)
+	.map((b) => ({
+		b,
+		d: Math.hypot((b.lot.x0 + b.lot.x1) / 2 + 1100, (b.lot.z0 + b.lot.z1) / 2 + 650)
+	}))
+	.sort((p, q) => p.d - q.d)[0]!.b;
 const far: Quarry = {
-	position: { x: -1100, y: 50, z: -650 },
-	afoot: false,
-	forward: { x: 0, y: 1, z: 0 }
+	position: { x: (den.lot.x0 + den.lot.x1) / 2, y: 4, z: (den.lot.z0 + den.lot.z1) / 2 },
+	afoot: true,
+	forward: null
 };
 
 interface Flown {
@@ -119,6 +131,7 @@ describe('the city intruder at large (#411)', () => {
 	});
 
 	it('roams the streets, never through a block, clear of the gantries, highway and skybridges', () => {
+		expect(sheltered(world, far.position)).toBe(true);
 		const run = fly(startRoam(lead(onBoulevard), rules), () => far, 120);
 		const settled = run.path.slice(Math.round(10000 / STEP_MS));
 		for (const p of settled) {
@@ -177,21 +190,24 @@ describe('the city intruder at large (#411)', () => {
 		expect(wall!.from.y).toBeGreaterThan(4);
 	});
 
-	it('backs off from a Veritech close by and holds its fire', () => {
+	it('comes after a Veritech close by and fires on it (#585)', () => {
 		const start = fly(startRoam(lead(onBoulevard), rules), () => far, 6).lead;
 		const veritech: Quarry = {
 			position: { x: start.position.x - 260, y: 40, z: boulevard },
 			afoot: false,
 			forward: { x: 1, y: 0, z: 0 }
 		};
-		const run = fly(start, () => veritech, 8);
-		// On its guard within the decision's commitment, and from then on while it is close.
-		expect(run.actions.slice(Math.round(1500 / STEP_MS)).every((a) => a === 'wary')).toBe(true);
-		// Not a round while it is wary.
-		const wary = run.shots.filter((s) => run.actions[Math.round(s.at / STEP_MS)] === 'wary');
-		expect(wary).toEqual([]);
+		const calm = { ...start, roam: { ...start.roam!, whim: 0.1, whimTarget: 0.1, whimMs: 1e9 } };
+		const run = fly(calm, () => veritech, 12);
+		// #411's intruder always knows where you are: it charges, whatever its mood.
+		expect(run.actions).toContain('hunt');
+		expect(run.actions).not.toContain('wary');
 		const gap = (p: Vec3) => Math.hypot(p.x - veritech.position.x, p.z - veritech.position.z);
-		expect(gap(run.lead.position)).toBeGreaterThan(gap(start.position) + 150);
+		expect(Math.min(...run.path.map(gap))).toBeLessThan(gap(start.position) - 60);
+		const near = run.shots.filter(
+			({ shot }) => segmentDistance(shot.from, shot.to, veritech.position) < 30
+		);
+		expect(near.length).toBeGreaterThan(0);
 	});
 
 	it('prowls back toward a pilot on foot who is far off', () => {
@@ -382,6 +398,130 @@ describe('the city intruder at large (#411)', () => {
 			}
 			expect(l.roam!.alert?.state).toBe('spotted');
 			expect(onParked).toBe(0);
+		});
+	});
+
+	describe('fighting the Veritech, by what it sees and hears (#585)', () => {
+		const eyes = roamRules(world, undefined, null, ALERT);
+		// Out of the mood, and staying out of it: spotted, it charges anyway.
+		const calm = (l: Lead): Lead => ({
+			...l,
+			roam: { ...l.roam!, whim: 0.1, whimTarget: 0.1, whimMs: 1e9 }
+		});
+		const base = fly(startRoam(lead(onBoulevard), eyes), () => far, 6, eyes).lead;
+		/** The intruder where `base` left it, turned to face `at`. */
+		const facing = (at: Vec3): Lead => {
+			const d = { x: at.x - base.position.x, y: 0, z: at.z - base.position.z };
+			const n = Math.hypot(d.x, d.z);
+			return calm({ ...base, orientation: lookRotation({ x: d.x / n, y: 0, z: d.z / n }) });
+		};
+		// Fighter flying over the boulevard; Guardian and Battloid on their legs in it.
+		const modes = [
+			{ mode: 'Fighter', y: 90, reach: ALERT.hear.fly },
+			{ mode: 'Guardian', y: 6, reach: ALERT.hear.stand },
+			{ mode: 'Battloid', y: 9, reach: ALERT.hear.stride }
+		] as const;
+
+		function engage(start: Lead, veritech: Quarry, seconds: number, r: RoamRules) {
+			let l = start;
+			const raised: string[] = [];
+			const actions: string[] = [];
+			const gaps: number[] = [];
+			let near = 0;
+			let hits = 0;
+			for (let k = 0; k < (seconds * 1000) / STEP_MS; k++) {
+				const step = stepRoam(l, r, veritech, STEP_MS);
+				l = step.lead;
+				if (step.raised) raised.push(step.raised);
+				actions.push(l.roam!.brain.action ?? 'none');
+				gaps.push(length(sub(l.position, veritech.position)));
+				for (const shot of step.shots)
+					if (segmentDistance(shot.from, shot.to, veritech.position) < 30) near++;
+				if (fireOnMachine(step.shots, step.blasts, veritech.position, DEATH).damage > 0) hits++;
+			}
+			return { lead: l, raised, actions, gaps, near, hits };
+		}
+
+		for (const { mode, y, reach } of modes) {
+			it(`spotted in ${mode}, it charges and fires on it, whatever its mood`, () => {
+				const at = { x: base.position.x - 300, y, z: boulevard };
+				const veritech: Quarry = {
+					position: at,
+					afoot: false,
+					forward: { x: 1, y: 0, z: 0 },
+					noise: [{ at, reach }]
+				};
+				const out = engage(facing(at), veritech, 15, eyes);
+				expect(out.raised).toContain('spotted');
+				expect(out.lead.roam!.alert!.state).toBe('spotted');
+				expect(out.actions).toContain('hunt');
+				expect(out.actions).not.toContain('wary');
+				// It closes in, and it holds there, fighting.
+				expect(Math.min(...out.gaps)).toBeLessThan(out.gaps[0]! - 80);
+				expect(out.actions.at(-1)).toBe('hunt');
+				expect(out.near).toBeGreaterThan(0);
+			});
+		}
+
+		it('with death on (#441), its fire walks onto the machine: one that stays put is hit', () => {
+			const at = { x: base.position.x - 300, y: 6, z: boulevard };
+			const veritech: Quarry = {
+				position: at,
+				afoot: false,
+				forward: { x: 1, y: 0, z: 0 },
+				noise: [{ at, reach: ALERT.hear.stand }]
+			};
+			const out = engage(facing(at), veritech, 20, deadlyRoam(eyes));
+			expect(out.hits).toBeGreaterThan(0);
+		});
+
+		it('a loud Veritech it cannot see draws it to look, and once it sees it, it charges', () => {
+			// Behind it, down the boulevard, the afterburner lit.
+			const at = { x: base.position.x + 600, y: 60, z: boulevard };
+			const away = facing({ x: base.position.x - 600, y: 0, z: boulevard });
+			const veritech: Quarry = {
+				position: at,
+				afoot: false,
+				forward: { x: -1, y: 0, z: 0 },
+				noise: [{ at, reach: ALERT.hear.boost }]
+			};
+			const out = engage(away, veritech, 25, eyes);
+			expect(out.raised[0]).toBe('heard');
+			expect(out.raised).toContain('spotted');
+			expect(out.actions).toContain('hunt');
+			expect(out.near).toBeGreaterThan(0);
+		});
+
+		it('unaware of a quiet Veritech it cannot see, it goes about its sweep', () => {
+			// Parked inside a block close by, walls all round, its nose on the intruder.
+			const b = world.buildings
+				.filter((x) => x.top > 20)
+				.map((x) => ({
+					x,
+					d: Math.hypot(
+						(x.lot.x0 + x.lot.x1) / 2 - base.position.x,
+						(x.lot.z0 + x.lot.z1) / 2 - base.position.z
+					)
+				}))
+				.filter(({ d }) => d > 220 && d < 320)
+				.sort((p, q) => p.d - q.d)[0]!.x;
+			const at = { x: (b.lot.x0 + b.lot.x1) / 2, y: 4, z: (b.lot.z0 + b.lot.z1) / 2 };
+			const out = engage(
+				calm(base),
+				{
+					position: at,
+					afoot: false,
+					forward: null,
+					noise: [{ at, reach: ALERT.hear.stand }]
+				},
+				6,
+				eyes
+			);
+			expect(out.raised).toEqual([]);
+			expect(out.lead.roam!.alert!.state).toBe('unaware');
+			expect(out.actions).not.toContain('hunt');
+			expect(out.actions).not.toContain('wary');
+			expect(out.near).toBe(0);
 		});
 	});
 
