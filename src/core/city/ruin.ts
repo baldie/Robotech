@@ -511,7 +511,12 @@ interface Pending {
 	readonly at: number;
 	readonly building: number;
 	readonly damage: number;
+	/** Where it landed: for the ceiling lights (#626), which go out nearest it first. */
+	readonly where: Vec3;
 }
+
+/** Where a building's hits landed, the first this many kept (#626). */
+export const HITS_KEPT = 16;
 
 /**
  * The run's buildings: what each has left, and its stage. Times are seconds
@@ -530,6 +535,10 @@ export class Ruins {
 	/** Whether its sink is over and it is rubble (#581). */
 	private readonly settled: boolean[];
 	private readonly wound: boolean[];
+	/** Where each building's hits landed this run, the first HITS_KEPT (#626). */
+	private readonly landed: Vec3[][];
+	/** Counts the runs: a new one (`reset`) puts every building back as it was. */
+	private runs = 0;
 	private readonly grid = new Map<number, number[]>();
 	private pending: Pending[] = [];
 	private events: RuinEvent[] = [];
@@ -543,6 +552,7 @@ export class Ruins {
 		this.fallAt = this.max.map(() => -Infinity);
 		this.settled = this.max.map(() => false);
 		this.wound = this.max.map(() => false);
+		this.landed = this.max.map(() => []);
 		layout.buildings.forEach((b, id) => {
 			const f = footprintOf(b);
 			for (let cx = Math.floor(f.x0 / CELL); cx <= Math.floor(f.x1 / CELL); cx++)
@@ -605,7 +615,12 @@ export class Ruins {
 			const fall = none > full ? Math.min(1, Math.max(0, (none - d) / (none - full))) : 1;
 			const damage = base * fall;
 			if (damage <= 0) continue;
-			this.pending.push({ at: now + delayS, building: id, damage });
+			this.pending.push({
+				at: now + delayS,
+				building: id,
+				damage,
+				where: { x: at.x, y: at.y, z: at.z }
+			});
 			out.push(id);
 		}
 		return out;
@@ -621,7 +636,10 @@ export class Ruins {
 					keep.push(p);
 					continue;
 				}
-				this.harm(p.building, p.damage, now);
+				if (this.harm(p.building, p.damage, now)) {
+					const list = this.landed[p.building]!;
+					if (list.length < HITS_KEPT) list.push(p.where);
+				}
 			}
 			this.pending = keep;
 		}
@@ -640,8 +658,9 @@ export class Ruins {
 		return this.events;
 	}
 
-	private harm(id: number, damage: number, now: number) {
-		if (this.rumbleAt[id]! > -Infinity) return;
+	/** Harms it: false if it was already coming down. */
+	private harm(id: number, damage: number, now: number): boolean {
+		if (this.rumbleAt[id]! > -Infinity) return false;
 		const max = this.max[id]!;
 		const hp = Math.max(0, this.hp[id]! - damage);
 		this.hp[id] = hp;
@@ -653,6 +672,17 @@ export class Ruins {
 			this.rumbleAt[id] = now;
 			this.events.push({ kind: 'rumble', building: id });
 		}
+		return true;
+	}
+
+	/** Where its hits have landed this run, the first HITS_KEPT, oldest first (#626). */
+	hits(id: number): readonly Vec3[] {
+		return this.landed[id]!;
+	}
+
+	/** Which run this is: goes up by one at every `reset`. */
+	get run(): number {
+		return this.runs;
 	}
 
 	stage(id: number): RuinStage {
@@ -731,7 +761,9 @@ export class Ruins {
 			this.fallAt[id] = -Infinity;
 			this.settled[id] = false;
 			this.wound[id] = false;
+			this.landed[id] = [];
 		});
+		this.runs++;
 		this.pending = [];
 		this.events = [];
 	}

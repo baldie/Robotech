@@ -64,7 +64,14 @@ export const P = {
 	glass: 18,
 	foliage: 19,
 	/** The hold's walls in plated panels (#359): drawn from world metres, no texture. */
-	holdPlate: 20
+	holdPlate: 20,
+	/**
+	 * A ceiling light in a hurt building that sputters now and then (#626),
+	 * on the city's `clock`; the face's width carries its phase, 0-1.
+	 */
+	lightFlicker: 21,
+	/** A ceiling light gone out (#626): a dead grey panel, no glow. */
+	lightOut: 22
 } as const;
 export type Pattern = (typeof P)[keyof typeof P];
 
