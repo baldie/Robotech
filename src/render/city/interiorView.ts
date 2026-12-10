@@ -9,7 +9,9 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Interior } from '../../core/city/interior';
 import type { Building } from '../../core/city/layout';
 import { cityMaterial, toMesh } from './index';
-import { buildInterior, type InteriorGeometry } from './interior';
+import { buildInterior, LIGHT_VERTICES, type InteriorGeometry } from './interior';
+import { P } from './geometry';
+import type { LightState } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
 import { SIMPLE_VERTEX } from './shader';
 import { furnishInterior } from '../../core/city/furnish';
@@ -24,6 +26,14 @@ export interface InteriorMeshes {
 	/** In once its kits are loaded (or failed to). */
 	readonly furnished: Promise<void>;
 	dispose(): void;
+}
+
+/** One building's ceiling lights (#626, core/city/ceilingLights), bound to it. */
+export interface InteriorLights {
+	/** Brings them up to date with the harm: the version changes when what shows does. */
+	update(): number;
+	state(floor: number, index: number): LightState;
+	phase(floor: number, index: number): number;
 }
 
 const PANE_FRAGMENT = /* glsl */ `
@@ -53,6 +63,8 @@ export function createInteriorView(
 		readonly furnish?: boolean;
 		/** Whether the building is badly hurt now (#531): its offices wrecked. Absent, never. */
 		readonly wrecked?: () => boolean;
+		/** Its ceiling lights as its harm leaves them (#626). Absent, all lit. */
+		readonly lights?: InteriorLights;
 	} = {}
 ): InteriorMeshes {
 	const geometry =
@@ -62,7 +74,8 @@ export function createInteriorView(
 			leaves: options.leaves ?? true
 		});
 	const material = cityMaterial(scene, `Interior ${inside.id}`, look);
-	const solid = toMesh(geometry.solid, `Interior ${inside.id}`, scene);
+	const lights = options.lights && geometry.lights.length ? options.lights : null;
+	const solid = toMesh(geometry.solid, `Interior ${inside.id}`, scene, false, !!lights);
 	solid.material = material;
 	const meshes: Mesh[] = [solid];
 	if (geometry.glass.indices.length) {
@@ -83,7 +96,41 @@ export function createInteriorView(
 		meshes.push(glass);
 	}
 	const eye = new Vector3();
+	// The lights' panels as last drawn (#626): rewritten in place when the harm changes them.
+	// Version 0 is every light on, as they were built.
+	let shown = 0;
+	const runs = geometry.lights;
+	const most = runs.reduce((n, r) => Math.max(n, r.count), 0);
+	const patch = new Float32Array(most * LIGHT_VERTICES * 4);
+	const lightsNow = () => {
+		if (!lights) return;
+		const v = lights.update();
+		if (v === shown) return;
+		shown = v;
+		const buffer = solid.getVertexBuffer('face');
+		if (!buffer) return;
+		for (const run of runs) {
+			for (let j = 0; j < run.count; j++) {
+				const state = lights.state(run.floor, j);
+				const pattern =
+					state === 'out' ? P.lightOut : state === 'flicker' ? P.lightFlicker : P.light;
+				const phase = state === 'flicker' ? lights.phase(run.floor, j) : 0;
+				for (let v4 = 0; v4 < LIGHT_VERTICES; v4++) {
+					const o = (j * LIGHT_VERTICES + v4) * 4;
+					// A flat face: no size for the ink, no ink (flag 2).
+					patch[o] = phase;
+					patch[o + 1] = 0;
+					patch[o + 2] = pattern;
+					patch[o + 3] = 2;
+				}
+			}
+			buffer.updateDirectly(patch.subarray(0, run.count * LIGHT_VERTICES * 4), run.start * 4);
+		}
+	};
+	lightsNow();
 	const follow = scene.onBeforeRenderObservable.add(() => {
+		lightsNow();
+		if (lights) material.setFloat('clock', (performance.now() / 1000) % 600);
 		const camera = scene.activeCamera;
 		if (!camera) return;
 		eye.copyFrom(camera.globalPosition);
