@@ -87,9 +87,10 @@ export const GLASS = {
 	 * Glitter flakes left on the pavement; the oldest goes when a new one lands.
 	 * A desktop's was 3,200 until #519 gave 2,000 of it to the effects' slice
 	 * (core/city/fxBudget): the last few hits' glitter stays, not the last dozen.
-	 * The loot beams (#556) took 64 more for the slice.
+	 * The loot beams (#556) took 64 more for the slice, and the hold's
+	 * dressing (#670) 136 more for the city: a desktop keeps as many as low power.
 	 */
-	glitter: { desktop: 1136, lowPower: 1000 },
+	glitter: { desktop: 1000, lowPower: 1000 },
 	/** Of the shards that land, how many leave a flake. */
 	glitterShare: 0.75,
 	/** m/s². The city's own gravity is the fighter's; glass falls as glass does. */

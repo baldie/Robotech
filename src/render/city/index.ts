@@ -102,6 +102,8 @@ export interface CityOptions {
 	readonly ruins?: boolean;
 	/** Every building inside (#629): windows that can be seen through. Off, the city is drawn as ever. */
 	readonly see?: boolean;
+	/** The hold dressed as a ship's inside (#670): standard; false with `?holddress=off`. */
+	readonly holdDress?: boolean;
 }
 
 const uniforms = [
@@ -266,12 +268,19 @@ export function toMesh(
 export function createCity(
 	scene: Scene,
 	layout: CityLayout,
-	{ lowPower, look, ruins: withRuins = false, see: seeOn = false }: CityOptions
+	{
+		lowPower,
+		look,
+		ruins: withRuins = false,
+		see: seeOn = false,
+		holdDress: dressed = true
+	}: CityOptions
 ): CityView {
 	const geometry = buildCity(layout, {
 		lowPower,
 		palette: look.palette,
-		ruins: withRuins
+		ruins: withRuins,
+		holdDress: dressed
 	});
 	const see = seeOn ? seePlan(scene, layout) : null;
 	const material = cityMaterial(scene, 'City', look, { shaded: true, see });

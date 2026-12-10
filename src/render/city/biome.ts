@@ -13,6 +13,7 @@ import {
 import { pickRuins, ruinedWorld } from '../../core/city/ruin';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
+import { pickHoldDress } from '../../core/city/holdDress';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
@@ -257,10 +258,13 @@ export function loadCityBiome(
 	const breakable = pickBreakables(search);
 	// Building destruction (#454): standard since #619; `?buildings=off` is the kill switch.
 	const ruinsOn = pickRuins(search);
+	// The hold dressed as a ship's inside (#670): standard, `?holddress=off` the kill switch.
+	const holdDressOn = pickHoldDress(search);
 	const shell = createCity(scene, shellLayout(layout), {
 		lowPower,
 		look,
 		ruins: ruinsOn,
+		holdDress: holdDressOn,
 		// Every building inside (#629): windows that show the rooms behind them.
 		see: pickAllInteriors(search)
 	});
@@ -316,9 +320,9 @@ export function loadCityBiome(
 					: null
 			})
 		: null;
-	const proxies = cityProxies(layout, evacuation.cars);
+	const proxies = cityProxies(layout, evacuation.cars, { holdDress: holdDressOn });
 	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
-	const solidOptions = { cars: !breakable };
+	const solidOptions = { cars: !breakable, holdDress: holdDressOn };
 	const solid = breakable ? cityProxies(layout, evacuation.cars, solidOptions) : proxies;
 	const collider = cityCollider(layout, graze, evacuation.cars, solidOptions);
 	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
