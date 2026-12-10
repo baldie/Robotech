@@ -27,4 +27,13 @@ describe('picking one up', () => {
 		expect(supplyWanted('shield', m, 1)).toBe(false);
 		expect(supplyWanted('shield', m, 0.6)).toBe(true);
 	});
+
+	it('is always wanted for the other kind of missile: taking it is the swap (#445)', () => {
+		const m = baseMeters(METERS);
+		expect(supplyWanted('missiles', m, 1)).toBe(false);
+		expect(supplyWanted('dumbfire', m, 1)).toBe(true);
+		const dumb = { ...m, bay: 'dumbfire' as const };
+		expect(supplyWanted('dumbfire', dumb, 1)).toBe(false);
+		expect(supplyWanted('missiles', dumb, 1)).toBe(true);
+	});
 });

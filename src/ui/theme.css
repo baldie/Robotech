@@ -207,6 +207,10 @@ nav button:focus-visible::before,
 #meters .meter.low .tick.on {
 	background: var(--ui-amber);
 }
+/* A dumbfire in the bay (#445): its ticks light paper white, low or not. */
+#meters .meter[data-bay='dumbfire'] .tick.on {
+	background: var(--ui-paper);
+}
 #instruments #meters .meter.empty .label {
 	color: var(--ui-amber);
 }
