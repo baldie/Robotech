@@ -105,22 +105,32 @@ import {
 	type Burst,
 	type MissileState
 } from './missile/missile';
+import { backblast as backblastOn, blastHits, blastKillsPilot } from './missile/dumbfire';
 import {
 	baseMeters,
 	burnFuel,
 	fillBar,
 	fuelEmpty,
 	gunCharged,
+	loadBay,
 	PROTOCULTURE_TICKS,
 	raiseBars,
 	salvoLoaded,
 	spendRounds,
 	spendSalvo,
 	stepGunCharge,
+	type Bay,
 	type Meters,
 	type MeterTuning
 } from './meters/meters';
-import { reaches, SUPPLIES, supplyWanted, type Supply, type SupplyTuning } from './meters/supplies';
+import {
+	bayOf,
+	reaches,
+	SUPPLIES,
+	supplyWanted,
+	type Supply,
+	type SupplyTuning
+} from './meters/supplies';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
 import type { FootIntent, FootSurroundings, Pilot, PilotTuning } from './onfoot';
@@ -403,6 +413,8 @@ export interface RunStep {
 	readonly missiles?: {
 		readonly launched: number;
 		readonly salvo: boolean;
+		/** What the press sent (#445): a salvo, or a dumbfire. */
+		readonly load: Bay;
 		readonly bursts: readonly Burst[];
 		readonly events: readonly HitEvent[];
 		/** Where the foe they brought down was (#447). */
@@ -569,7 +581,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
 	const step = stepEscorts(led, rules);
 	const done = advanceWaves(
-		scavenge(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
+		scavenge(
+			backblast(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
+			rules
+		),
 		rules
 	);
 	return rules.roam?.alert ? { ...done, run: { ...done.run, noise: racket(done, rules) } } : done;
@@ -796,6 +811,54 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 }
 
 /**
+ * A dumbfire caught the player in its blast (#445, David: "can hurt you if you
+ * fire it too close"). On the machine it drains the shield by how near it
+ * burst, and point blank (`throughRadius`) or with the shield already down it
+ * reaches the hull too; on foot, inside `footRadius`, the pilot is killed.
+ * The shield takes it whenever there is one; the hull and the pilot only with
+ * death on (#441), as the intruder's own fire.
+ */
+function backblast(step: RunStep, rules: RunRules): RunStep {
+	const blasts = step.missiles?.bursts.filter((b) => b.dumb) ?? [];
+	if (!blasts.length) return step;
+	let { run, hit } = step;
+	let death = run.death;
+	const tuning = rules.death;
+	for (const { at } of blasts) {
+		if (run.foot) {
+			if (tuning && blastKillsPilot(at, run.foot.position))
+				death = pilotKilled(death, run.clock, run.foot.position);
+			continue;
+		}
+		const blow = backblastOn(at, run.craft.position);
+		if (!blow) continue;
+		let hull = blow.through;
+		if (rules.shield) {
+			const struck = strikeShield(
+				run.shield,
+				{ strength: Math.min(1, 0.5 + blow.damage / 4), direction: blow.from, damage: blow.damage },
+				run.clock,
+				rules.shield
+			);
+			run = { ...run, shield: struck.shield };
+			hit = struck.hit;
+			hull ||= struck.hit.down;
+		} else hull = true;
+		if (hull && tuning) death = hullStruck(death, run.clock, run.craft.position, tuning);
+	}
+	if (death === run.death && hit === step.hit && run === step.run) return step;
+	const hull = death.hits > step.run.death.hits;
+	const mia = !!death.mia && !step.run.death.mia;
+	const was = step.death;
+	return {
+		...step,
+		run: { ...run, death },
+		hit,
+		...(hull || mia || was ? { death: { hull: hull || !!was?.hull, mia: mia || !!was?.mia } } : {})
+	};
+}
+
+/**
  * The supplies (#443), after everything has moved: the pilot on foot, or
  * the machine on its legs, takes one within reach whose bar is short of
  * full. It fills that bar, never past its max, and is gone for the run.
@@ -823,8 +886,8 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 		if (!supplyWanted(s.kind, meters, charge)) continue;
 		const fill = tuning.fill[s.kind];
 		if (s.kind === 'fuel') meters = { ...meters, fuel: fillBar(meters.fuel, fill) };
-		else if (s.kind === 'missiles')
-			meters = { ...meters, missiles: fillBar(meters.missiles, fill) };
+		else if (s.kind === 'missiles' || s.kind === 'dumbfire')
+			meters = loadBay(meters, bayOf(s.kind), fill);
 		else if (rules.shield) shield = restoreShield(shield, fill, run.clock, rules.shield);
 		(taken ??= []).push(s);
 	}
@@ -931,26 +994,49 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const target = run.lead ? (foe === null ? null : foesOf(run)[foe]!.position) : missileTarget(run);
 	// Counted (#442): a press with no salvo left in the bay does nothing.
 	const loaded = !run.meters || salvoLoaded(run.meters);
+	// What the bay holds (#445): salvos, or a dumbfire.
+	const load: Bay = run.meters?.bay ?? 'salvo';
 	const shot = stepMissiles(
 		run.missiles,
 		press && loaded,
 		ready,
 		run.craft,
-		{ boxes: rules.missiles.boxes, target },
+		{ boxes: rules.missiles.boxes, target, load },
 		STEP_MS
 	);
 	let hitRun = run;
 	let { intruderHealth } = run;
 	let events: readonly HitEvent[] = [];
 	let killedAt: Vec3 | null = null;
-	if (shot.hits) {
-		if (foe !== null) {
-			const struck = hitFoe(run, foe, shot.hits, DAMAGE.missile);
-			hitRun = struck.run;
-			events = struck.events;
-			if (events.includes('killed')) killedAt = struck.at;
-		} else if (!run.lead)
-			({ health: intruderHealth, events } = hitMany(intruderHealth, shot.hits, DAMAGE.missile, 1));
+	const strike = (i: number, n: number) => {
+		const struck = hitFoe(hitRun, i, n, DAMAGE.missile);
+		hitRun = struck.run;
+		events = events.length ? [...events, ...struck.events] : struck.events;
+		if (struck.events.includes('killed')) killedAt ??= struck.at;
+	};
+	const wear = (n: number) => {
+		const worn = hitMany(intruderHealth, n, DAMAGE.missile, 1);
+		intruderHealth = worn.health;
+		events = events.length ? [...events, ...worn.events] : worn.events;
+	};
+	// A dumbfire's burst on the target is its blast's, below, not a swarm hit.
+	const swarmHits = shot.hits - shot.bursts.filter((b) => b.dumb && b.onTarget).length;
+	if (swarmHits) {
+		if (foe !== null) strike(foe, swarmHits);
+		else if (!run.lead) wear(swarmHits);
+	}
+	// A dumbfire's blast (#445): its own damage on every foe inside its radius, on target or not.
+	for (const b of shot.bursts) {
+		if (!b.dumb) continue;
+		if (run.lead)
+			foesOf(hitRun).forEach((f, i) => {
+				const n = f ? blastHits(b.at, f.position) : 0;
+				if (n) strike(i, n);
+			});
+		else {
+			const n = blastHits(b.at, target);
+			if (n) wear(n);
+		}
 	}
 	if (!shot.launched && !shot.bursts.length && !shot.salvo) return step;
 	const meters = shot.salvo && run.meters ? spendSalvo(run.meters) : run.meters;
@@ -963,6 +1049,7 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 		missiles: {
 			launched: shot.launched,
 			salvo: shot.salvo,
+			load,
 			bursts: shot.bursts,
 			events,
 			...(killedAt ? { killedAt } : {})

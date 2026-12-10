@@ -6,6 +6,7 @@ import {
 	fuelEmpty,
 	gunCharged,
 	litTicks,
+	loadBay,
 	METERS,
 	meterBars,
 	pickMeters,
@@ -135,5 +136,35 @@ describe('the bars the HUD draws', () => {
 		expect(bars.shield).toEqual({ level: 3, max: 5 });
 		expect(litTicks(bars.shield)).toBe(3);
 		expect(bars.fuel).toEqual({ level: t.fuel.base, max: t.fuel.base });
+	});
+});
+
+describe('the missile bay (#445)', () => {
+	it('starts on salvos; ?bay=dumbfire (capture and debug only) starts on dumbfires', () => {
+		expect(baseMeters(t).bay).toBe('salvo');
+		expect(baseMeters(pickMeters('?meters=on')!).bay).toBe('salvo');
+		expect(baseMeters(pickMeters('?meters=on&bay=dumbfire')!).bay).toBe('dumbfire');
+		expect(pickMeters('?bay=dumbfire')).toBeNull();
+	});
+
+	it('fills with the kind it holds, never past its max', () => {
+		const m = { ...baseMeters(t), missiles: { level: 1, max: 3 } };
+		expect(loadBay(m, 'salvo', 2).missiles).toEqual({ level: 3, max: 3 });
+		expect(loadBay(m, 'salvo', 5).missiles).toEqual({ level: 3, max: 3 });
+	});
+
+	it('swaps for the other kind: what it held is gone, only the new load in it', () => {
+		const m = baseMeters(t);
+		const dumb = loadBay(m, 'dumbfire', 1);
+		expect(dumb.bay).toBe('dumbfire');
+		expect(dumb.missiles).toEqual({ level: 1, max: t.missiles.base });
+		const back = loadBay(dumb, 'salvo', 2);
+		expect(back.bay).toBe('salvo');
+		expect(back.missiles).toEqual({ level: 2, max: t.missiles.base });
+	});
+
+	it('shows what it holds on the bars', () => {
+		const m = loadBay(baseMeters(t), 'dumbfire', 1);
+		expect(meterBars(m, 1, 5).bay).toBe('dumbfire');
 	});
 });

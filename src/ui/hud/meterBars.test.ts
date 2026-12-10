@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { baseMeters, meterBars, type MeterBars } from '../../core/meters/meters';
-import { barState, createMeterBars } from './meterBars';
+import { barState, createMeterBars, pickDumbfireTicks } from './meterBars';
 
 interface Fake {
 	tag: string;
@@ -96,6 +96,23 @@ describe('the meter bars (#442)', () => {
 		hud.update(bars());
 		hud.update(bars({ missiles: { level: 4, max: 4 } }));
 		expect(ticksOf(root, 'missiles')).toMatchObject({ total: 4, lit: 4 });
+	});
+
+	it('marks what the bay holds on the missiles row, unless the ticks stay green (#445)', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		const hud = createMeterBars(doc, root as unknown as HTMLElement);
+		hud.update(bars());
+		expect(ticksOf(root, 'missiles').row.dataset['bay']).toBe('salvo');
+		hud.update(bars({ bay: 'dumbfire' }));
+		expect(ticksOf(root, 'missiles').row.dataset['bay']).toBe('dumbfire');
+		const green = el();
+		createMeterBars(doc, green as unknown as HTMLElement, { markBay: false }).update(
+			bars({ bay: 'dumbfire' })
+		);
+		expect(ticksOf(green, 'missiles').row.dataset['bay']).toBe('salvo');
+		expect(pickDumbfireTicks('')).toBe(true);
+		expect(pickDumbfireTicks('?dumbticks=green')).toBe(false);
 	});
 
 	it('makes no new elements on a steady frame', () => {

@@ -255,6 +255,8 @@ export const LOBBIES = {
 	 * The lobbies' triangles at most, drawn together. The desktop's is what the
 	 * heaviest city (436,079) and the broken glass at its cap (11,912) leave
 	 * under the 450,000 line; low power has room to spare, and keeps it.
+	 * The street doors' shutters (#420) come out of it: a frame's lobbies
+	 * and shutters together stay under it.
 	 */
 	triangles: { desktop: 2_000, lowPower: 4_000 }
 } as const;

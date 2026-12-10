@@ -187,7 +187,8 @@ export function stepCity(
 /** What a hit on a building's surface is: its wall or its roof (core/city/surface). */
 export type Surface = 'wall' | 'roof';
 /** What hit it: the glass's causes (core/city/glass GlassCause). */
-export type StrikeCause = 'slam' | 'scrape' | 'burner' | 'stomp' | 'landing' | 'round' | 'missile';
+export type StrikeCause =
+	'slam' | 'scrape' | 'burner' | 'stomp' | 'landing' | 'round' | 'missile' | 'dumbfire';
 
 /**
  * The sound a strike on a building makes, or null for none. A round or a
@@ -202,6 +203,7 @@ export function buildingEvent(cause: StrikeCause, surface: Surface): CityEvent |
 			return surface === 'roof' ? 'roof' : 'wall';
 		case 'slam':
 		case 'missile':
+		case 'dumbfire':
 			return 'heavy';
 		case 'stomp':
 		case 'landing':

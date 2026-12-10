@@ -29,7 +29,18 @@ function elements() {
 		},
 		style
 	};
+	let gaugeHidden = false;
+	const gauge = {
+		get hidden() {
+			return gaugeHidden;
+		},
+		set hidden(next: boolean) {
+			writes.push('gauge');
+			gaugeHidden = next;
+		}
+	};
 	const parts = {
+		gauge,
 		speed: text('speed'),
 		throttle: text('throttle'),
 		controls: text('controls'),
@@ -73,5 +84,19 @@ describe('the flight instruments', () => {
 		writes.length = 0;
 		hud.update({ ...flying, speed: 120.2 });
 		expect(writes).toEqual([]);
+	});
+
+	it('hides the speed and throttle row on foot, where it would cover the pilot (#495)', () => {
+		const { parts, writes } = elements();
+		const hud = createInstruments(parts);
+		hud.update(flying);
+		expect(parts.gauge.hidden).toBe(false);
+		hud.update({ ...flying, foot: true });
+		expect(parts.gauge.hidden).toBe(true);
+		writes.length = 0;
+		hud.update({ ...flying, foot: true });
+		expect(writes).not.toContain('gauge');
+		hud.update({ ...flying, guardian: true });
+		expect(parts.gauge.hidden).toBe(false);
 	});
 });
