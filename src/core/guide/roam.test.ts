@@ -6,7 +6,8 @@ import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
 import type { Lead } from './lead';
-import { deadlyRoam, DEATH, fireKillsPilot } from '../death/death';
+import { deadlyRoam, DEATH, fireKillsPilot, fireOnMachine } from '../death/death';
+import { ALERT } from './alert';
 import {
 	nearestNode,
 	pickWall,
@@ -313,6 +314,75 @@ describe('the city intruder at large (#411)', () => {
 		expect(creaks.length).toBeLessThan(90000 / 1200);
 		const gaps = creaks.slice(1).map((t, i) => t - creaks[i]!);
 		expect(Math.min(...gaps)).toBeGreaterThanOrEqual(1200);
+	});
+
+	describe('finding the parked Veritech (#451)', () => {
+		const eyes = deadlyRoam(roamRules(world, undefined, null, ALERT));
+		// The pilot far off, under a roof: nothing to hunt but the machine.
+		const b = world.buildings.find((x) => x.top > 20 && x.lot.x0 > 600)!;
+		const indoors = { x: (b.lot.x0 + b.lot.x1) / 2, y: 4, z: (b.lot.z0 + b.lot.z1) / 2 };
+		const facing = (l: Lead): Lead => ({
+			...l,
+			roam: { ...l.roam!, whim: 0.2, whimTarget: 0.2, whimMs: 1e9 }
+		});
+		const start = facing(startRoam(lead(onBoulevard), eyes));
+		function watch(parked: Vec3, seconds: number) {
+			let l = start;
+			let onParked = 0;
+			let hits = 0;
+			let spottedAt = -1;
+			const centre = { ...parked, y: parked.y + 4 };
+			for (let k = 0; k < (seconds * 1000) / STEP_MS; k++) {
+				const step = stepRoam(
+					l,
+					eyes,
+					{ position: indoors, afoot: true, forward: null, parked },
+					STEP_MS
+				);
+				l = step.lead;
+				if (step.onParked) onParked++;
+				if (fireOnMachine(step.shots, step.blasts, centre, DEATH).damage > 0) hits++;
+				if (spottedAt < 0 && l.roam!.parked?.spotted) spottedAt = k * STEP_MS;
+			}
+			return { lead: l, onParked, hits, spottedAt };
+		}
+
+		it('spots a machine parked in plain sight, charges it and shoots it up, mood or not', () => {
+			expect(sheltered(world, indoors)).toBe(true);
+			// On the boulevard ahead of it, standing in the open.
+			const parked = { x: onBoulevard.x - 200, y: 4, z: boulevard + 8 };
+			const seen = watch(parked, 25);
+			expect(seen.spottedAt).toBeGreaterThanOrEqual(0);
+			expect(seen.onParked).toBeGreaterThan(0);
+			expect(seen.hits).toBeGreaterThan(0);
+		});
+
+		it('never finds one it cannot see: a parked Veritech makes no noise', () => {
+			// Inside a block, walls all round.
+			const hidden = { ...indoors, y: 0 };
+			const seen = watch(hidden, 15);
+			expect(seen.spottedAt).toBe(-1);
+			expect(seen.onParked).toBe(0);
+		});
+
+		it('goes for the pilot instead once it has them in the open', () => {
+			const parked = { x: onBoulevard.x - 200, y: 4, z: boulevard + 8 };
+			const pilot = { x: onBoulevard.x - 120, y: 0, z: boulevard + 22 };
+			let l = start;
+			let onParked = 0;
+			for (let k = 0; k < 600; k++) {
+				const step = stepRoam(
+					l,
+					eyes,
+					{ position: pilot, afoot: true, forward: null, parked },
+					STEP_MS
+				);
+				l = step.lead;
+				if (l.roam!.alert?.state === 'spotted' && step.onParked) onParked++;
+			}
+			expect(l.roam!.alert?.state).toBe('spotted');
+			expect(onParked).toBe(0);
+		});
 	});
 
 	it('is the same every time', () => {

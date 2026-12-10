@@ -23,6 +23,16 @@ const city = macrossCity(5);
 const interiors = createInteriors(city, 64);
 /** A spread of buildings: small, tall, every plan. */
 const SAMPLE = [0, 1, 2, 50, 120, 361, 373, 500, 768];
+/**
+ * A floor's furniture, furnished once for every test that reads it (#472):
+ * furnishing is deterministic, which the first test holds with fresh calls.
+ */
+const furnished = new Map<string, Placement[]>();
+function furnishedFloor(inside: Interior, k: number): Placement[] {
+	const key = `${inside.id}/${k}`;
+	if (!furnished.has(key)) furnished.set(key, furnishOfficeFloor(inside, k));
+	return furnished.get(key)!;
+}
 
 /** Things a pilot walks round: what stands on the floor and is not flat. */
 function obstacle(p: Placement, floor: Floor): boolean {
@@ -61,23 +71,27 @@ function walkable(inside: Interior, k: number, placements: readonly Placement[])
 		return Math.hypot(p[0] - a[0] - d[0] * t, p[1] - a[1] - d[1] * t);
 	};
 	const site = siteOf(inside, floor);
-	// Outside the inner face of the outer walls.
+	// Outside the inner face of the outer walls. Each wall's inward normal once,
+	// not once a cell (#472).
+	const mid: XZ = [
+		floor.outline.reduce((s, q) => s + q[0], 0) / floor.outline.length,
+		floor.outline.reduce((s, q) => s + q[1], 0) / floor.outline.length
+	];
+	const outer = site.walls
+		.filter((w) => w.kind === 'outer')
+		.map((w) => {
+			const d: XZ = [w.b[0] - w.a[0], w.b[1] - w.a[1]];
+			const l = Math.hypot(d[0], d[1]);
+			const n: XZ = [-d[1] / l, d[0] / l];
+			const side = Math.sign((mid[0] - w.a[0]) * n[0] + (mid[1] - w.a[1]) * n[1]);
+			return { a: w.a, n, side };
+		});
 	for (let i = 0; i < nx; i++)
 		for (let j = 0; j < nz; j++) {
 			const p = centre(i, j);
-			const inner = site.walls
-				.filter((w) => w.kind === 'outer')
-				.every((w) => {
-					const d: XZ = [w.b[0] - w.a[0], w.b[1] - w.a[1]];
-					const l = Math.hypot(d[0], d[1]);
-					const n: XZ = [-d[1] / l, d[0] / l];
-					const mid: XZ = [
-						(floor.outline.reduce((s, q) => s + q[0], 0) / floor.outline.length) as number,
-						(floor.outline.reduce((s, q) => s + q[1], 0) / floor.outline.length) as number
-					];
-					const side = Math.sign((mid[0] - w.a[0]) * n[0] + (mid[1] - w.a[1]) * n[1]);
-					return ((p[0] - w.a[0]) * n[0] + (p[1] - w.a[1]) * n[1]) * side > SKIN / 2 + R;
-				});
+			const inner = outer.every(
+				({ a, n, side }) => ((p[0] - a[0]) * n[0] + (p[1] - a[1]) * n[1]) * side > SKIN / 2 + R
+			);
 			if (!inner) free[i + j * nx] = 0;
 		}
 	for (const w of site.walls) {
@@ -211,16 +225,19 @@ describe('office interiors (#317)', () => {
 	});
 
 	it('use only items the kits have, each on its floor', () => {
+		// Plain checks, one expect at the end: an expect a placement is most of the time (#472).
+		const bad: string[] = [];
 		for (const id of SAMPLE.slice(0, 4)) {
 			const inside = interiors.interiorFor(id);
 			inside.floors.forEach((floor, k) => {
-				for (const p of furnishOfficeFloor(inside, k)) {
-					expect(ITEM_SIZES[p.item], p.item).toBeDefined();
-					expect(p.y).toBeGreaterThanOrEqual(floor.y);
-					expect(p.y, p.item).toBeLessThan(floor.ceiling);
+				for (const p of furnishedFloor(inside, k)) {
+					if (!ITEM_SIZES[p.item]) bad.push(`${id}/${k} ${p.item}: not in a kit`);
+					if (!(p.y >= floor.y && p.y < floor.ceiling))
+						bad.push(`${id}/${k} ${p.item}: y ${p.y} off its floor`);
 				}
 			});
 		}
+		expect(bad).toEqual([]);
 	});
 
 	it('leave every doorway, street door and the stair reachable on foot', () => {
@@ -229,7 +246,7 @@ describe('office interiors (#317)', () => {
 			const inside = interiors.interiorFor(id);
 			for (let k = 0; k < Math.min(inside.floors.length, 6); k++) {
 				const bare = walkable(inside, k, []);
-				const full = walkable(inside, k, furnishOfficeFloor(inside, k));
+				const full = walkable(inside, k, furnishedFloor(inside, k));
 				const start = inside.stair.door;
 				const bareSeen = bare.reach(bare.near(start));
 				const fullSeen = full.reach(full.near(start));
@@ -247,20 +264,22 @@ describe('office interiors (#317)', () => {
 	});
 
 	it('keep the spine, the core door and every doorway bare', () => {
+		const bad: string[] = [];
 		for (const id of SAMPLE) {
 			const inside = interiors.interiorFor(id);
 			for (let k = 0; k < Math.min(inside.floors.length, 6); k++) {
 				const floor = inside.floors[k]!;
 				const site = siteOf(inside, floor);
-				for (const p of furnishOfficeFloor(inside, k)) {
+				for (const p of furnishedFloor(inside, k)) {
 					if (!obstacle(p, floor) || p.item.startsWith('office/wall-')) continue;
-					for (const d of site.discs)
-						expect(Math.hypot(p.x - d.c[0], p.z - d.c[1]), `${id}/${k} ${p.item}`).toBeGreaterThan(
-							d.r - 0.05
-						);
+					for (const d of site.discs) {
+						const off = Math.hypot(p.x - d.c[0], p.z - d.c[1]);
+						if (!(off > d.r - 0.05)) bad.push(`${id}/${k} ${p.item}: ${off} m in a ${d.r} m disc`);
+					}
 				}
 			}
 		}
+		expect(bad).toEqual([]);
 	});
 
 	it('stand at a pilot’s scale: desks at desk height, nothing a door would not pass', () => {
@@ -286,10 +305,7 @@ describe('office interiors (#317)', () => {
 		const loads = SAMPLE.flatMap((id) => {
 			const b = interiors.interiorFor(id);
 			return b.floors.map((f, k) =>
-				furnishOfficeFloor(b, k).reduce(
-					(n, p) => n + drawnTriangles(p.item, floorArea(f.outline)),
-					0
-				)
+				furnishedFloor(b, k).reduce((n, p) => n + drawnTriangles(p.item, floorArea(f.outline)), 0)
 			);
 		});
 		expect(Math.min(...loads)).toBeLessThan(FLOOR_TRIANGLES * 0.8);
@@ -299,7 +315,7 @@ describe('office interiors (#317)', () => {
 		for (const id of SAMPLE) {
 			const inside = interiors.interiorFor(id);
 			inside.floors.forEach((f, k) => {
-				const t = furnishOfficeFloor(inside, k).reduce(
+				const t = furnishedFloor(inside, k).reduce(
 					(n, p) => n + drawnTriangles(p.item, floorArea(f.outline)),
 					0
 				);
@@ -373,7 +389,7 @@ describe('office interiors (#317)', () => {
 		for (const id of SAMPLE) {
 			const inside = interiors.interiorFor(id);
 			inside.floors.forEach((_, k) => {
-				const n = furnishOfficeFloor(inside, k).filter(
+				const n = furnishedFloor(inside, k).filter(
 					(p) => p.item === 'office/carton' || p.item === 'office/carton-small'
 				).length;
 				if (n > MAX_BOX_SPOTS * 2) crowded.push(`${id}/${k}: ${n}`);
@@ -392,7 +408,7 @@ describe('office interiors (#317)', () => {
 			const inside = interiors.interiorFor(id);
 			inside.floors.forEach((floor, k) => {
 				const site = siteOf(inside, floor);
-				for (const p of furnishOfficeFloor(inside, k)) {
+				for (const p of furnishedFloor(inside, k)) {
 					if (!p.item.startsWith('office/wall-')) continue;
 					panels++;
 					// The panel's length is its x: yaw takes x to (cos, -sin).

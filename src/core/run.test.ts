@@ -61,7 +61,10 @@ import {
 	type RunRules
 } from './run';
 import { SLIPSTREAM } from './mission/slipstream';
-import { createDeath, DEATH } from './death/death';
+import { createDeath, DEATH, deadlyRoam } from './death/death';
+import { riseOf, SPARE } from './spare/spare';
+import { bayCandidates } from './spare/bays';
+import { startRoam } from './guide/roam';
 import { baseMeters, METERS } from './meters/meters';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
@@ -1339,6 +1342,145 @@ describe('the intruder leading the arrival in (#226)', () => {
 			run = stepRun(run, pilot, city()).run;
 			expect(run.lead!.roam ?? null).toBeNull();
 		});
+	});
+});
+
+describe('the parked Veritech and its spare (#451)', () => {
+	const layout = cityLayout(7);
+	const breach = ceilingBreach(layout);
+	const route = leadRoute(breach, boulevardZ(layout, breach));
+	const boulevard = layout.streets.find((s) => s.median > 0)!.at;
+	const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
+	const world = roamWorld(layout, cityProxies(layout));
+	const r = rules({
+		intro: null,
+		mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+		arrival: breach,
+		lead: route,
+		roam: deadlyRoam(roamRules(world, undefined, null, ALERT)),
+		guardian: {
+			tuning: { ...defaultGuardianTuning },
+			ground: [street],
+			step: stepGuardian,
+			aim: (craft) => ({ origin: craft.position, direction: { x: 0, y: 0, z: 1 } })
+		},
+		foot: { tuning: PILOT, world: { near: () => [street] }, code: onFootCode },
+		death: DEATH,
+		meters: METERS,
+		spare: { tuning: SPARE, bays: bayCandidates(layout), seed: 5 }
+	});
+	const still: RunInput = {
+		launch: () => false,
+		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false }),
+		exit: () => false
+	};
+	/**
+	 * Parked on the boulevard in plain sight, the pilot far off under a roof,
+	 * and the intruder loose 200 m up the street.
+	 */
+	function parked(spares: number): Run {
+		const run = createRun(r, 'chase', 150);
+		const stand = defaultGuardianTuning.parkFootHeight;
+		const at = { x: 0, y: stand, z: boulevard + 8 };
+		const b = world.buildings.find((x) => x.top > 20 && x.lot.x0 > 600)!;
+		const indoors = { x: (b.lot.x0 + b.lot.x1) / 2, y: 0, z: (b.lot.z0 + b.lot.z1) / 2 };
+		const lead = startRoam(
+			{ ...run.lead!, position: { x: 200, y: 48, z: boulevard }, travelled: route.total },
+			r.roam!
+		);
+		const craft = {
+			position: at,
+			orientation: lookRotation({ x: 1, y: 0, z: 0 }),
+			speed: 0
+		};
+		return {
+			...run,
+			arrival: { ...run.arrival!, phase: 'flight' },
+			craft,
+			craftBefore: craft,
+			mode: {
+				form: 'guardian',
+				progress: 1,
+				stand: 0,
+				vy: 0,
+				grounded: true,
+				stride: 0,
+				gait: 0,
+				park: 1,
+				canopy: 1
+			},
+			foot: onFootCode.createPilot(indoors, 0),
+			footBefore: null,
+			lead: { ...lead, roam: { ...lead.roam!, whim: 0.2, whimTarget: 0.2, whimMs: 1e9 } },
+			hangar: { ...run.hangar!, spares }
+		} as Run;
+	}
+	function until(run: Run, done: (s: ReturnType<typeof stepRun>) => boolean, seconds = 60) {
+		const seen = { fired: -1, hit: -1 };
+		for (let i = 0; i < (seconds * 1000) / STEP_MS; i++) {
+			const s = stepRun(run, still, r);
+			run = s.run;
+			if (s.parked?.fired && seen.fired < 0) seen.fired = i;
+			if (s.parked?.hit && seen.hit < 0) seen.hit = i;
+			if (done(s)) return { run, step: s, seen };
+		}
+		throw new Error('it never happened');
+	}
+
+	it('starts every run with one spare in the bays, and none without death', () => {
+		expect(createRun(r, 'chase', 150).hangar).toMatchObject({ spares: 1, bay: null });
+		expect(createRun({ ...r, death: null }, 'chase', 150).hangar).toBeNull();
+		expect(createRun({ ...r, spare: null }, 'chase', 150).hangar).toBeNull();
+	});
+
+	it('is found and destroyed: the alert first, then the bay opens across the city', () => {
+		// Protoculture has raised the shield to 7 hits this run (#444).
+		const start = { ...parked(1), shield: { ...createShield(), capacity: 7 } };
+		const before = start.craft.position;
+		const { run, step, seen } = until(start, (s) => !!s.parked?.lost);
+		// It fired at the machine before a round of it landed.
+		expect(seen.fired).toBeGreaterThanOrEqual(0);
+		expect(seen.hit).toBeGreaterThanOrEqual(seen.fired);
+		expect(step.parked!.lost).toMatchObject({ x: before.x, z: before.z });
+		// Not the run's end: the spare is coming up at the bay, far off.
+		expect(run.death.mia).toBeNull();
+		expect(run.death.hits).toBe(0);
+		expect(run.hangar!.spares).toBe(0);
+		const bay = run.hangar!.bay!;
+		const far = Math.hypot(bay.at.x - before.x, bay.at.z - before.z);
+		expect(far).toBeGreaterThanOrEqual(SPARE.near);
+		expect(far).toBeLessThanOrEqual(SPARE.far);
+		expect(run.craft.position.x).toBeCloseTo(bay.at.x, 6);
+		expect(run.craft.position.y).toBeLessThan(0);
+		// Nearly empty: base fuel, no missiles, the gun charged.
+		expect(run.meters!.fuel.level).toBe(METERS.fuel.base);
+		expect(run.meters!.missiles.level).toBe(0);
+		expect(run.meters!.gun.level).toBe(run.meters!.gun.max);
+		// A full shield, as big as it had grown.
+		expect(run.shield.capacity).toBe(7);
+		expect(run.shield.spent).toBe(0);
+		expect(run.foot).not.toBeNull();
+
+		// The pilot at its feet: nobody boards it on the lift, even its last moment.
+		let up: Run = {
+			...run,
+			foot: onFootCode.createPilot({ ...bay.at, x: bay.at.x + 6 }, 0)
+		};
+		const press = { ...still, exit: () => true };
+		while (riseOf(bay, up.clock + STEP_MS).sink > 0.5) up = stepRun(up, still, r).run;
+		expect(riseOf(bay, up.clock + STEP_MS).up).toBe(false);
+		expect(stepRun(up, press, r).foot?.boarded ?? false).toBe(false);
+		// Up, it stands on the street, and they climb in.
+		up = steps(up, still, 60, r);
+		expect(up.craft.position.y).toBeCloseTo(bay.at.y + defaultGuardianTuning.parkFootHeight, 3);
+		expect(stepRun(up, press, r).foot?.boarded).toBe(true);
+	});
+
+	it('with no spare left, losing it ends the run in MIA', () => {
+		const { run, step } = until(parked(0), (s) => !!s.parked?.lost);
+		expect(step.death?.mia).toBe(true);
+		expect(run.death.mia).not.toBeNull();
+		expect(run.hangar!.bay).toBeNull();
 	});
 });
 

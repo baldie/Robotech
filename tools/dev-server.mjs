@@ -74,6 +74,15 @@ export function isNodeImage(name) {
 /** The full command line for `pid`, or '' if it cannot be determined. */
 export function commandLine(pid) {
 	if (process.platform === 'win32') {
+		// Windows Script Host first: PowerShell takes one to five seconds to
+		// start, most of `npm run dev`'s wait and of its test's (#472). Both
+		// read the same WMI field; PowerShell only if WSH is missing or disabled.
+		const wsh = spawnSync(
+			'cscript',
+			['//NoLogo', path.join(ROOT, 'tools', 'dev-server-cmdline.wsf'), String(Number(pid))],
+			{ encoding: 'utf8' }
+		);
+		if (!wsh.error && wsh.status === 0) return (wsh.stdout ?? '').trim();
 		const out = spawnSync(
 			'powershell',
 			[
@@ -207,9 +216,15 @@ export function freePort(port, log = console) {
 	// taskkill returns, and binding too early fails the same way a live server
 	// would.
 	if (holders.length > 0) {
+		// Every look is a process launch, a second or more on a busy machine
+		// (#472): look again after the deadline only if the last look saw it held.
 		const deadline = Date.now() + 5000;
-		while (listenersOn(port).length > 0 && Date.now() < deadline) sleep(150);
-		if (listenersOn(port).length > 0) {
+		let held = listenersOn(port).length > 0;
+		while (held && Date.now() < deadline) {
+			sleep(150);
+			held = listenersOn(port).length > 0;
+		}
+		if (held && listenersOn(port).length > 0) {
 			log.error(`dev-server: port ${port} is still held after 5s. Not starting.`);
 			return false;
 		}

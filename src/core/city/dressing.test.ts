@@ -206,11 +206,14 @@ describe('boxes as set dressing, not clutter (#331)', () => {
 
 	it('leaves no floor a stockroom: at most MAX_BOX_SPOTS boxes, each maybe with one on top', () => {
 		// David, 2026-12-09: ground-floor halls held 7 to 17 boxes each.
+		// Every ground floor of the first 40 buildings, where the halls are, and
+		// every floor of every eighth. Every floor of all 40 is in
+		// dressing.sweep.test.ts, which `npm run ci` and CI run (#472).
 		const interiors = createInteriors(flat);
 		const crowded: string[] = [];
 		for (let id = 0; id < 40; id++) {
 			const inside = interiors.interiorFor(id);
-			for (const floor of inside.floors) {
+			for (const floor of id % 8 === 0 ? inside.floors : inside.floors.slice(0, 1)) {
 				const n = boxes(furnishFloor(inside, floor, seeded(id * 7 + 1)));
 				if (n > MAX_BOX_SPOTS * 2) crowded.push(`${id}/${floor.plan}: ${n}`);
 			}

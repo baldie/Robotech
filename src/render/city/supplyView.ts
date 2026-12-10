@@ -63,14 +63,15 @@ const SLOTS = 24;
 
 type P = readonly [number, number, number];
 
-interface Geometry {
+export interface Geometry {
 	positions: number[];
 	normals: number[];
 	colors: number[];
 	bary: number[];
 }
 
-function geometry(): Geometry & {
+/** Flat-faced, ink-edged geometry (the spare's bay doors draw with it too, #451). */
+export function geometry(): Geometry & {
 	tri(a: P, b: P, c: P, color: RGB, ink?: readonly [boolean, boolean, boolean]): void;
 	quad(a: P, b: P, c: P, d: P, color: RGB): void;
 	box(c: P, h: P, color: RGB): void;
@@ -247,9 +248,10 @@ void main() {
 	gl_FragColor = vec4(mix(color, haze, h), 1.0);
 }`;
 
-function material(scene: Scene, look: CityLook): ShaderMaterial {
+/** The supplies' cel material: the city's light bands, ink on outline edges, haze. */
+export function material(scene: Scene, look: CityLook, name = 'Supplies'): ShaderMaterial {
 	const m = new ShaderMaterial(
-		'Supplies',
+		name,
 		scene,
 		{ vertexSource: VERTEX, fragmentSource: FRAGMENT },
 		{
