@@ -1,6 +1,6 @@
 /**
- * A badly hurt building's offices (#531, with Options > Experimental >
- * Building destruction). Scout's proposal on #454, which David said "feels
+ * A badly hurt building's offices (#531, with Building destruction, standard
+ * since #619). Scout's proposal on #454, which David said "feels
  * right": inside a wounded building the furniture is knocked over and
  * scorched, papers are everywhere, and the desks are shoved askew.
  *

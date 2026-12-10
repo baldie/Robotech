@@ -30,10 +30,12 @@ const round = (from: { x: number; y: number; z: number }, to: typeof from): Roam
 });
 
 describe('death (#441)', () => {
-	it('is off unless the link or the Experimental switch says on', () => {
-		expect(pickDeath('')).toBeNull();
-		expect(pickDeath('?death=off')).toBeNull();
+	it('is on by default (#619); ?death=off is the kill switch', () => {
+		expect(pickDeath('')).toBe(DEATH);
 		expect(pickDeath('?death=on')).toBe(DEATH);
+		expect(pickDeath('?death=off')).toBeNull();
+		expect(pickDeath('?death=0')).toBeNull();
+		expect(pickDeath('?death=OFF')).toBeNull();
 	});
 
 	it('takes a few hull hits to destroy the Veritech, and the last is MIA', () => {

@@ -4,7 +4,7 @@ import { PICKUP_WORD, pickPickupWord, pickupWordFlight, flightOffset } from './p
 describe('pickPickupWord (#488)', () => {
 	it('is on as standard', () => {
 		expect(pickPickupWord('')).toBe(true);
-		expect(pickPickupWord('?meters=on')).toBe(true);
+		expect(pickPickupWord('?meters=off')).toBe(true);
 		expect(pickPickupWord('?pickupword=smooth')).toBe(true);
 	});
 	it('?pickupword=off is the kill switch', () => {

@@ -1,6 +1,6 @@
 /**
- * Buildings that come down (#454, Options > Experimental > Building
- * destruction). David, 2026-12-09: buildings "take damage by size", burn and
+ * Buildings that come down (#454, standard since #619, `?buildings=off`
+ * the kill switch). David, 2026-12-09: buildings "take damage by size", burn and
  * smoke when badly hurt, and come down into rubble when finished off, "and
  * they all kind of get the same treatment."
  *
@@ -739,8 +739,8 @@ export class Ruins {
 
 const key = (cx: number, cz: number) => (cx + 2048) * 4096 + (cz + 2048);
 
-/** `?buildings=on` (Options > Experimental > Building destruction, #454): off by default. */
+/** Building destruction (#454, standard since #619): `?buildings=off` is the kill switch. */
 export function pickRuins(search: string): boolean {
 	const raw = new URLSearchParams(search).get('buildings')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

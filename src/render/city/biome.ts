@@ -135,13 +135,12 @@ export interface CityBiome {
 	 */
 	readonly breakables: BreakablesKit | null;
 	/**
-	 * Building destruction (#454, Options > Experimental > Building
-	 * destruction): what each building has left, its fall, its rubble. Null
-	 * when off: the city is built and drawn exactly as without it.
+	 * Building destruction (#454, standard since #619): what each building has
+	 * left, its fall, its rubble. Null with `?buildings=off`: the city is built and drawn exactly as without it.
 	 */
 	readonly ruins: RuinKit | null;
 	/**
-	 * The run's supplies (#443, with Options > Experimental > Run meters):
+	 * The run's supplies (#443, with the run meters, standard since #619):
 	 * where a run's lie for `seed`, clear of the street's cars and posts, and
 	 * what draws them, made the first time it is asked for.
 	 */
@@ -150,7 +149,7 @@ export interface CityBiome {
 		view(): SupplyView;
 	};
 	/**
-	 * The spare's bays (#451, with Options > Experimental > Spare Veritech):
+	 * The spare's bays (#451, with the spare Veritech, standard since #619):
 	 * the intersections clear of the street's cars, debris and dressing, and
 	 * what draws the bay doors, each worked out the first time it is asked for.
 	 */
@@ -236,7 +235,7 @@ export function loadCityBiome(
 	// City breakables (#224): whether the street's props break. They are instances
 	// either way (#412): the shell never bakes a street object a kit draws.
 	const breakable = pickBreakables(search);
-	// Building destruction (#454): off by default, behind Options > Experimental.
+	// Building destruction (#454): standard since #619; `?buildings=off` is the kill switch.
 	const ruinsOn = pickRuins(search);
 	const shell = createCity(scene, shellLayout(layout), {
 		lowPower,

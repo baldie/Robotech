@@ -320,13 +320,13 @@ export interface RunRules {
 		readonly code: typeof OnFootCode;
 	} | null;
 	/**
-	 * Death and the MIA stamp (#441, Options > Experimental > Death; the city
+	 * Death and the MIA stamp (#441, standard since #619, `?death=off`; the city
 	 * only): with the shield down the hull takes the hits, on foot one hit
 	 * kills. Absent or null: nothing dies, as before.
 	 */
 	readonly death?: DeathTuning | null;
 	/**
-	 * The run's meters (#442, Options > Experimental > Run meters): fuel,
+	 * The run's meters (#442, standard since #619, `?meters=off`): fuel,
 	 * counted salvos and the gun pod's charge (core/meters). Absent or null:
 	 * no fuel, endless missiles, a gun that never runs dry.
 	 */
@@ -339,7 +339,7 @@ export interface RunRules {
 	 */
 	readonly waves?: WaveTuning | null;
 	/**
-	 * The battle pods (#448, Options > Experimental, `?pods=on`, core/foes/pods):
+	 * The battle pods (#448, standard since #619, `?pods=off`, core/foes/pods):
 	 * the intruder and the wave fodder are battlepods that walk the streets.
 	 * Absent or null: every foe the flying power armour, as before.
 	 */
@@ -354,8 +354,8 @@ export interface RunRules {
 		readonly tuning?: SupplyTuning;
 	} | null;
 	/**
-	 * The parked Veritech and its one spare (#451, Options > Experimental >
-	 * Spare Veritech, with death): the intruder can find the parked machine and
+	 * The parked Veritech and its one spare (#451, standard since #619,
+	 * `?spare=off`, with death): the intruder can find the parked machine and
 	 * destroy it, and a spare rises from bay doors across the city. `bays` are
 	 * where one can open (spare/bays bayCandidates), `seed` the run's pick.
 	 * Absent or null: the parked machine takes nothing, as before.
@@ -1430,7 +1430,7 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
  * A protoculture pickup (#444): one tick more on every bar for the rest of
  * the run (fuel, missiles, the gun pod and the shield), the new tick filled.
  * Lost with the run: the next starts at the base bars (createRun). Nothing
- * without the meters (Options > Experimental > Run meters).
+ * without the meters (`?meters=off`).
  */
 export function collectProtoculture(run: Run, rules: RunRules): Run {
 	if (!run.meters) return run;

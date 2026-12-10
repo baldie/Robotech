@@ -242,6 +242,20 @@ export function lineUp(
 	});
 }
 
+/**
+ * Where each run's supplies (and the spare's bay pick) come from (#443): a
+ * fresh seed every run, so they move run to run while the city does not. With
+ * `?cityseed=<n>` pinned (a screenshot, a bug report), the seeds are a
+ * sequence drawn from that city seed instead: still new each run, but the same
+ * sequence every visit, so a capture is the same frame each time (#619).
+ */
+export function supplySeeds(search: string, fresh: () => number = Math.random): () => number {
+	const value = new URLSearchParams(search).get('cityseed')?.trim();
+	const n = value ? Number(value) : NaN;
+	const draw = Number.isInteger(n) ? seeded(n ^ 0x5eed5) : fresh;
+	return () => Math.floor(draw() * 2 ** 31);
+}
+
 /** Whether `?supplies=lineup` asks for the capture line-up. */
 export const wantsLineUp = (search: string): boolean =>
 	new URLSearchParams(search).get('supplies')?.trim().toLowerCase() === 'lineup';

@@ -40,5 +40,8 @@ export async function loadPodModel(
 		if (child.name !== `${item} ${item}`) child.dispose(false, true);
 	}
 	root.parent = parent;
-	return root.getChildMeshes(false);
+	// The loader root is a mesh too (empty): handed back with its items, so it
+	// is tagged into the world's rendering group like them.
+	const meshes = root.getChildMeshes(false);
+	return 'getTotalVertices' in root ? [root as AbstractMesh, ...meshes] : meshes;
 }

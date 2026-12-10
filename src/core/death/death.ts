@@ -9,7 +9,7 @@
  * There is no hull bar (David): the warning is the cockpit alarm, sparks and
  * the smoke trail (main.ts reads `hullWarning`). Repair is #446.
  *
- * Options > Experimental > Death (`?death=on`) until David has played it. It
+ * Standard since David kept it (#619); `?death=off` is the kill switch. It
  * applies in Macross City only: the space run stays deathless.
  *
  * Engine-free. core/run.ts keeps a `DeathState` on the run and calls
@@ -246,10 +246,10 @@ export function canRetry(death: DeathState, clock: number, tuning: DeathTuning):
 	return ms !== null && ms >= tuning.promptMs;
 }
 
-/** `?death=on` (Options > Experimental > Death, #441): the tuning, else null (deathless, as before). */
+/** Death (#441, standard since #619): the tuning; null with `?death=off` (deathless, as before). */
 export function pickDeath(search: string): DeathTuning | null {
 	const word = new URLSearchParams(search).get('death')?.trim().toLowerCase();
-	return word === 'on' ? DEATH : null;
+	return word === 'off' || word === '0' || word === 'false' ? null : DEATH;
 }
 
 /**

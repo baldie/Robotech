@@ -22,8 +22,8 @@
  * never past its max (`fillBar`, #443); protoculture adds a tick to the max
  * (`raiseMax`, #444). A death starts the next run at `baseMeters` (#441).
  *
- * Off unless Options > Experimental > Run meters (`?meters=on`): today's run
- * has endless missiles and a gun that never runs dry. Engine-free, on the
+ * Standard since David kept them (#619); `?meters=off` is the kill switch, and
+ * gives endless missiles and a gun that never runs dry. Engine-free, on the
  * run's fixed steps. Every number in METERS is a taste guess (pacing), tuned
  * against "base bars can win wave one if you fly well" (David).
  */
@@ -226,14 +226,14 @@ export function stepGunCharge(
 }
 
 /**
- * The meters for this boot: Options > Experimental > Run meters (#255), or
- * `?meters=on`, else null (today's endless missiles and gun). A copy, so the
- * tuning can be edited in place.
+ * The meters for this boot (#442, standard since #619); null with
+ * `?meters=off` (endless missiles and gun). A copy, so the tuning can be
+ * edited in place.
  */
 export function pickMeters(search: string): MeterTuning | null {
 	const params = new URLSearchParams(search);
 	const raw = params.get('meters')?.trim().toLowerCase();
-	if (raw !== 'on') return null;
+	if (raw === 'off' || raw === '0' || raw === 'false') return null;
 	const dumb = params.get('bay')?.trim().toLowerCase() === 'dumbfire';
 	return {
 		fuel: { ...METERS.fuel },

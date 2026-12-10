@@ -36,6 +36,13 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 		await loader.files?.(scene, url);
 		const { AssetContainer } = await import('@babylonjs/core/assetContainer');
 		const container = new AssetContainer(scene);
+		// The battle pods' kit (#448, standard since #619): a loader root to copy,
+		// as the real glb has, so the intruder's pod can be made from it.
+		if (url.includes('/kits/sd_macross/')) {
+			const root = new Mesh('__root__', scene);
+			scene.removeMesh(root);
+			container.meshes.push(root);
+		}
 		loader.fill?.(container, scene);
 		return container;
 	}
@@ -260,14 +267,23 @@ describe('createScene', () => {
 	});
 
 	it('loads the intruder after the first frame, not before it', async () => {
+		// The intruder is a battle pod (#448, standard since #619): a copy out of the SD kit.
 		const game = await createScene(engine);
 		const names = () => game.scene.meshes.map((mesh) => mesh.name);
-		expect(names()).not.toContain('/assets/meltrandi/slice/scene.gltf');
+		expect(names()).not.toContain('regult __root__');
 		const idle = createMission();
 		game.mission.update(idle, idle, 0);
 		await game.mission.loaded;
-		expect(names()).toContain('/assets/meltrandi/slice/scene.gltf');
+		expect(names()).toContain('regult __root__');
 		game.scene.dispose();
+		// `?pods=off`: the power armour, as before.
+		const armour = await createScene(engine, undefined, { search: '?pods=off' });
+		const its = () => armour.scene.meshes.map((mesh) => mesh.name);
+		expect(its()).not.toContain('/assets/meltrandi/slice/scene.gltf');
+		armour.mission.update(idle, idle, 0);
+		await armour.mission.loaded;
+		expect(its()).toContain('/assets/meltrandi/slice/scene.gltf');
+		armour.scene.dispose();
 	});
 });
 
@@ -297,7 +313,8 @@ describe('the city biome (#244)', () => {
 		await game.mission.loaded;
 		expect(sealed.asked).toEqual(['sdf1b']);
 		expect(requested.some((url) => url.includes('/sdf1/'))).toBe(false);
-		expect(requested).toContain('/assets/meltrandi/slice/scene.gltf');
+		// The intruder is a battle pod (#448, standard since #619), out of the SD kit.
+		expect(requested).toContain('/assets/kits/sd_macross/scene.glb');
 		game.scene.dispose();
 	});
 
@@ -335,7 +352,8 @@ describe('the craft table (#152)', () => {
 	});
 
 	it('hangs each craft model off a node turned by its alignment, and its plumes off the pivot', async () => {
-		const game = await createScene(engine);
+		// The intruder flies as its craft only with the battle pods off (#619).
+		const game = await createScene(engine, undefined, { search: '?pods=off' });
 		game.mission.update(createMission(), createMission(), 0);
 		await game.mission.loaded;
 		const check = (id: CraftId) => {
