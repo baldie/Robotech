@@ -24,10 +24,23 @@ export const POSES: readonly (readonly [string, PilotBodyInput])[] = [
 	['rest', { stride: 0, gait: 0, crouch: 0, air: 0, vy: 0, moving: 0 }],
 	['idle', { stride: 0, gait: 0, crouch: 0, air: 0, vy: 0, moving: 0 }],
 	...[0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75].map(
-		(s) => [`walk_${s}`, { stride: s, gait: 0.25, crouch: 0, air: 0, vy: 0, moving: 1 }] as const
+		(s) =>
+			[
+				`walk_${s}`,
+				{ stride: s, gait: 0.25, crouch: 0, air: 0, vy: 0, moving: 1, pace: 1.3 }
+			] as const
 	),
 	...[0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75].map(
-		(s) => [`run_${s}`, { stride: s, gait: 1, crouch: 0, air: 0, vy: 0, moving: 1 }] as const
+		(s) =>
+			[`run_${s}`, { stride: s, gait: 1, crouch: 0, air: 0, vy: 0, moving: 1, pace: 5.2 }] as const
+	),
+	// A sprint's gait is a jog's; only the lean from the hips (#659) tells them apart.
+	...[0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75].map(
+		(s) =>
+			[
+				`sprint_${s}`,
+				{ stride: s, gait: 1, crouch: 0, air: 0, vy: 0, moving: 1, pace: 8.5 }
+			] as const
 	),
 	['kneel', { stride: 0, gait: 0, crouch: 1, air: 0, vy: 0, moving: 0 }],
 	...[0, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75].map(

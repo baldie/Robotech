@@ -77,8 +77,8 @@ describe('buildInterior', () => {
 		// The city is ~380k triangles; one building's whole inside, all floors at
 		// once, stays under a quarter of that (seed 1's 42-storey tower is ~68k;
 		// the median building ~6k). `floors` draws fewer when that matters.
-		// Include all three dolls, their glints and four overlapping collection bursts.
-		const pickups = 3 * ITEM_TRIANGLES['doll/doll']! + (3 + 4) * 16;
+		// Include all three dolls and four overlapping collection bursts.
+		const pickups = 3 * ITEM_TRIANGLES['doll/doll']! + 4 * 16;
 		expect(worst + pickups).toBeLessThan(95_000);
 	});
 

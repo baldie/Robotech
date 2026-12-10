@@ -57,20 +57,26 @@ export interface Pickup {
 }
 
 /*
- * Taste call (taste:pacing, #439 rule 1; a guess, not yet seen by David): a
- * building with protoculture keeps 40 m of clear ground, lot to lot, from every
- * other. That is more than any street is wide, so two never face each other
- * across one, let alone share a block: about 170 buildings a city, some 280
- * pickups, and from anywhere the nearest is within about 110 m, inside the
- * radar's 120 m rim (#415).
+ * Taste call (taste:pacing, #439 rule 1, thinned in #654; a guess, not yet
+ * seen by David): a building with protoculture keeps 70 m of clear ground, lot
+ * to lot, from every other (it was 40). David, 2026-12-10: "theres too much
+ * protoculture spread around the city causing the radar to constantly be going
+ * off." At 70 m a holder is never across the street nor the next block over,
+ * and the 60 m scope seldom holds two: about 120 buildings a city where there
+ * were 170, and from anywhere the nearest is within about 140 m, inside the
+ * radar's 150 m rim (#415, onfoot/radar).
  */
 export const PROTOCULTURE_SPREAD = {
 	/** Clear ground between the lots of two buildings that hold protoculture (m). */
-	spacing: 40
+	spacing: 70
 } as const;
 
-/** Chance of 1, 2 and 3 pickups in a building that holds any: #361's odds, less the none. */
-const COUNT_ODDS = [0.52, 0.32, 0.16] as const;
+/*
+ * Chance of 1, 2 and 3 pickups in a building that holds any: still David's 1
+ * to 3 (#361), but most hold one (#654, pacing guess; it was 0.52, 0.32, 0.16).
+ * With the wider spacing, about 165 pickups a city where there were 280.
+ */
+const COUNT_ODDS = [0.7, 0.22, 0.08] as const;
 /** Metres between candidate spots. */
 const CELL = 0.4;
 /** The body's radius against walls and furniture, for the walk (m). */

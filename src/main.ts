@@ -161,6 +161,7 @@ import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { VERITECH } from './core/combat/damage';
 import type { StepAudio } from './ui/stepAudio';
 import type { DoorAudio } from './ui/doorAudio';
+import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
@@ -169,6 +170,7 @@ import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
+import { pickRadarFoes } from './core/onfoot/radar';
 import { lootOfSupply, pickRadarLoot, type LootPoint } from './core/onfoot/loot';
 import type { LootBeams } from './render/city/lootBeams';
 import { fighterAim, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
@@ -241,6 +243,7 @@ import {
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
+import { pickBlastDoors } from './core/audio/blastDoors';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
@@ -388,6 +391,8 @@ const shieldOn = pickShield(search);
 const death = pickDeath(search);
 // MIA silences every environmental sound (#637, standard): `?miahush=off` is its kill switch.
 const miaHushOn = pickMiaHush(search);
+// The blast doors on the end wall sound as they open (#658, standard): `?doorsfx=off` is its kill switch.
+const blastDoorsOn = pickBlastDoors(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, standard since #619, `?spare=off`): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
@@ -404,6 +409,8 @@ const shieldSound = createShieldAudio(shieldOn);
 // building that hides one. Standard with Protoculture (`?protoculture=off` drops it). The pulse look (#434, A).
 // Every pickup on it in its own colour and shape (#556); `?radarloot=off` keeps the amber of #415.
 const radarHud = createRadarHud(document, () => shieldSound.blip(), pickRadarLoot(search));
+// The enemy on the scope (#654): standard; `?radarfoes=off` is the debug kill switch.
+const radarFoes = pickRadarFoes(search);
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(search);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
@@ -1153,6 +1160,9 @@ let stepAudio: StepAudio | null = null;
 let stepAudioAsked = false;
 /** The shutters' sounds (#420), fetched with the footsteps. */
 let doorAudio: DoorAudio | null = null;
+/** The blast doors' sound (#658), loaded with the first doors. */
+let blastDoorAudio: BlastDoorAudio | null = null;
+let blastDoorAsked = false;
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /** A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing. */
@@ -2082,7 +2092,10 @@ engine.runRenderLoop(() => {
 		cityNow?.foot ?? null,
 		pilotNow,
 		run.autopilot || ended !== null ? null : run.craft.position,
-		paused ? 0 : dt
+		paused ? 0 : dt,
+		radarFoes && pilotNow
+			? [run.lead, ...(run.waves?.escorts ?? [])].flatMap((f) => (leadAlive(f) ? [f.position] : []))
+			: []
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, fxDt, 0.18);
@@ -2113,7 +2126,19 @@ engine.runRenderLoop(() => {
 	if (arrivalCity && rules.arrival) {
 		const foes = [run.lead, ...(run.waves?.escorts ?? [])];
 		const want = doorsWanted(rules.arrival, run.arrival, run.craft.position, foes);
-		arrivalCity.doors(want, dt, !!run.arrival && arrivalCover(run.arrival) >= 1);
+		const open = arrivalCity.doors(want, dt, !!run.arrival && arrivalCover(run.arrival) >= 1);
+		// David's blast doors (#658): heard from the doorway as they open, on the engine's bus.
+		if (open !== null && blastDoorsOn) {
+			if (!blastDoorAsked) {
+				blastDoorAsked = true;
+				void import('./ui/blastDoorAudio')
+					.then(({ createBlastDoorAudio }) => {
+						blastDoorAudio = createBlastDoorAudio(engineSound);
+					})
+					.catch((error: unknown) => console.error('Blast door sound could not load', error));
+			}
+			blastDoorAudio?.frame(open, rules.arrival.hole, eye);
+		}
 	}
 	// The HUD rides the descent hidden and powers up at the handover, as it
 	// does off the catapult (ui/intro.css, #180).
@@ -2446,9 +2471,10 @@ engine.runRenderLoop(() => {
 			camera,
 			!!alarms && inCity && ended === null && !paused
 		);
-	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat.
+	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat;
+	// in ?interior='s debug look (#217), its free eye (held still: a step of 0).
 	{
-		const seen = tapeShot ?? (seat === null ? footView : null) ?? camera;
+		const seen = city?.interior?.view(0) ?? tapeShot ?? (seat === null ? footView : null) ?? camera;
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 	}
