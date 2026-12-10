@@ -1,6 +1,6 @@
 /**
- * The battle pods (#448, decision #489 A): with Options > Experimental >
- * Battle pods on, the intruder you chase in space and follow into Macross
+ * The battle pods (#448, decision #489 A; standard since #619, `?pods=off`
+ * the kill switch): the intruder you chase in space and follow into Macross
  * City is a Zentraedi tactical battlepod (the Regult, Canon.md), the wave
  * fodder with it; the officer's battlepod (the Glaug) leads wave two; and the
  * Female Power Armor the game used before is wave three's boss.
@@ -59,10 +59,10 @@ export interface PodTuning {
 
 export const PODS: PodTuning = { models: FOE_MODELS };
 
-/** Options > Experimental > Battle pods (`?pods=on`); null off, today's power armour everywhere. */
+/** The battle pods (#448, standard since #619); null with `?pods=off`, the power armour everywhere. */
 export function pickPods(search: string): PodTuning | null {
 	const raw = new URLSearchParams(search).get('pods')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true' ? PODS : null;
+	return raw === 'off' || raw === '0' || raw === 'false' ? null : PODS;
 }
 
 /** The model a foe wears: by its role with the pods on, else the power armour. */

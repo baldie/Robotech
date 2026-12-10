@@ -57,8 +57,8 @@ export const CITY_URLS: Readonly<Record<CityClip, { ogg: string; aac: string }>>
 };
 /**
  * Clips fetched only once something asks for them (`prime`, or the first
- * time one is heard): a building coming down (#581) is heard only with
- * Options > Experimental > Building destruction on, so nobody else pays for it.
+ * time one is heard): a building coming down (#581) is heard only once one
+ * falls, so a run that brings none down never pays for it.
  */
 export const CITY_LAZY: ReadonlySet<CityClip> = new Set<CityClip>(['building_collapse']);
 /** The city's bed (#225): both codecs, and where its loop sits. */

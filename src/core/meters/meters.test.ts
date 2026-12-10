@@ -127,16 +127,17 @@ describe('lit ticks', () => {
 	});
 });
 
-describe('the switch (#255, Options > Experimental)', () => {
-	it('is off unless the word is on', () => {
-		expect(pickMeters('')).toBeNull();
-		expect(pickMeters('?meters=off')).toBeNull();
+describe('the switch (standard since #619)', () => {
+	it('is on by default; ?meters=off is the kill switch', () => {
+		expect(pickMeters('')).toEqual(METERS);
 		expect(pickMeters('?meters=on')).toEqual(METERS);
-		expect(pickMeters('?meters=ON')).toEqual(METERS);
+		expect(pickMeters('?meters=off')).toBeNull();
+		expect(pickMeters('?meters=OFF')).toBeNull();
+		expect(pickMeters('?meters=0')).toBeNull();
 	});
 
 	it('hands out a copy, so the dev panel can edit it in place', () => {
-		expect(pickMeters('?meters=on')).not.toBe(METERS);
+		expect(pickMeters('')).not.toBe(METERS);
 	});
 });
 
@@ -152,9 +153,9 @@ describe('the bars the HUD draws', () => {
 describe('the missile bay (#445)', () => {
 	it('starts on salvos; ?bay=dumbfire (capture and debug only) starts on dumbfires', () => {
 		expect(baseMeters(t).bay).toBe('salvo');
-		expect(baseMeters(pickMeters('?meters=on')!).bay).toBe('salvo');
-		expect(baseMeters(pickMeters('?meters=on&bay=dumbfire')!).bay).toBe('dumbfire');
-		expect(pickMeters('?bay=dumbfire')).toBeNull();
+		expect(baseMeters(pickMeters('')!).bay).toBe('salvo');
+		expect(baseMeters(pickMeters('?bay=dumbfire')!).bay).toBe('dumbfire');
+		expect(pickMeters('?meters=off&bay=dumbfire')).toBeNull();
 	});
 
 	it('fills with the kind it holds, never past its max', () => {

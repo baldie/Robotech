@@ -244,7 +244,7 @@ export async function createScene(
 			['arrival', 'chase'].includes(new URLSearchParams(search).get('at') ?? ''),
 		// City foes burn full in the air (#481); `?foeburn=off` (debug) only while they move.
 		foeBurn: foeBurnAlways(search),
-		// The battle pods (#448, Options > Experimental): which model each foe wears.
+		// The battle pods (#448, standard since #619): which model each foe wears.
 		pods: pickPods(search)
 	});
 	// The breach's meshes, made just now: hidden with the hull inside the city.

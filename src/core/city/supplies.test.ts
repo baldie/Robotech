@@ -85,6 +85,6 @@ describe('the capture line-up (?supplies=lineup)', () => {
 			expect(Math.abs(s.z - spawn.position.z)).toBeLessThan(10);
 		}
 		expect(wantsLineUp('?supplies=lineup')).toBe(true);
-		expect(wantsLineUp('?meters=on')).toBe(false);
+		expect(wantsLineUp('')).toBe(false);
 	});
 });
