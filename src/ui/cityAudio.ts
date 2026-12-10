@@ -28,12 +28,15 @@ import {
 	CITY_BED_FADE_OUT_S,
 	CITY_IDLE,
 	CITY_LIMITS,
+	CITY_USES,
 	CITY_VOICES,
 	cityBedTarget,
 	stepCity,
 	type CityClass,
 	type CityClip,
+	type CityEvent,
 	type CityHeard,
+	type CityUse,
 	type CityState
 } from '../core/audio/city';
 import type { EngineAudio } from './engineAudio';
@@ -66,6 +69,8 @@ interface Voice {
 	readonly source: AudioBufferSourceNode;
 	readonly gain: GainNode;
 	readonly cls: CityClass;
+	/** Left or right of the ear (#561), when the sound has a side. */
+	readonly panner?: StereoPannerNode;
 }
 
 /**
@@ -74,7 +79,16 @@ interface Voice {
  */
 export function createCityAudio(
 	engine: Pick<EngineAudio, 'bus'>,
-	{ lowPower, random = Math.random }: { lowPower: boolean; random?: () => number }
+	{
+		lowPower,
+		random = Math.random,
+		uses = CITY_USES
+	}: {
+		lowPower: boolean;
+		random?: () => number;
+		/** Which clip each event plays (core/audio/city cityUses). */
+		uses?: Readonly<Record<CityEvent, CityUse>>;
+	}
 ): CityAudio {
 	const cap = lowPower ? CITY_VOICES.lowPower : CITY_VOICES.desktop;
 	let state: CityState = CITY_IDLE;
@@ -116,6 +130,7 @@ export function createCityAudio(
 	function release(v: Voice) {
 		v.source.disconnect();
 		v.gain.disconnect();
+		v.panner?.disconnect();
 		const i = voices.indexOf(v);
 		if (i >= 0) voices.splice(i, 1);
 	}
@@ -132,12 +147,13 @@ export function createCityAudio(
 		v.source.onended = () => {
 			v.source.disconnect();
 			v.gain.disconnect();
+			v.panner?.disconnect();
 		};
 		v.source.stop(t + STEAL_FADE_S + 0.01);
 	}
 
 	function sound(bus: { ctx: AudioContext; out: AudioNode }, heard: readonly CityHeard[]) {
-		const step = stepCity(state, clock, heard, random);
+		const step = stepCity(state, clock, heard, random, uses);
 		state = step.state;
 		for (const play of step.plays) {
 			const buffer = buffers.get(play.clip);
@@ -153,8 +169,17 @@ export function createCityAudio(
 			const gain = ctx.createGain();
 			gain.gain.value = play.gain;
 			source.connect(gain);
-			gain.connect(out);
-			const voice: Voice = { source, gain, cls: play.cls };
+			// A side (#561): through a panner, where the browser has one.
+			const panner =
+				play.pan !== 0 && typeof ctx.createStereoPanner === 'function'
+					? ctx.createStereoPanner()
+					: undefined;
+			if (panner) {
+				panner.pan.value = play.pan;
+				gain.connect(panner);
+				panner.connect(out);
+			} else gain.connect(out);
+			const voice: Voice = { source, gain, cls: play.cls, ...(panner ? { panner } : {}) };
 			voices.push(voice);
 			source.onended = () => release(voice);
 			source.start();
