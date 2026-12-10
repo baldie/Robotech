@@ -232,7 +232,7 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	}
 	if (at === 'billboard') {
 		// Capture pose (#271): coming down the boulevard at a fighter's height, the
-		// Miss Macross billboard ahead (with Options > Experimental > Miss Macross billboard on).
+		// Miss Macross billboard ahead.
 		const board = missMacross(layout).billboard;
 		if (board)
 			return {

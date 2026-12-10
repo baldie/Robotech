@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BILLBOARD, missMacross, POSTER } from './billboard';
 import { cityLayout, SIDEWALK } from './layout';
 import { streetDoorsOf } from './interior';
+import { pickBillboard } from './pick';
 
 const SEEDS = Array.from({ length: 8 }, (_, i) => i * 7919 + 3);
 // A city takes a while to lay out: each seed's once for the whole file.
@@ -94,5 +95,16 @@ describe('the Miss Macross billboard (#271)', () => {
 		}
 		// Most cities have a blank wall or two near it.
 		expect(total).toBeGreaterThan(SEEDS.length);
+	});
+});
+
+describe('pickBillboard (#271): standard since David kept it', () => {
+	it('is on by default, and `?billboard=off` is a kill switch', () => {
+		expect(pickBillboard('')).toBe(true);
+		expect(pickBillboard('?biome=city')).toBe(true);
+		expect(pickBillboard('?billboard=on')).toBe(true);
+		expect(pickBillboard('?billboard=off')).toBe(false);
+		expect(pickBillboard('?billboard=0')).toBe(false);
+		expect(pickBillboard('?billboard=false')).toBe(false);
 	});
 });

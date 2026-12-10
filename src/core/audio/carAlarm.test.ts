@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-	ALARM_LOOKS,
+	ALARM_CHOKE,
+	ALARM_CLIP_NAMES,
+	ALARM_CLIPS,
 	CAR_ALARM,
 	CarAlarms,
-	alarmChoke,
-	alarmCycle,
+	alarmClip,
 	alarmFalloff,
 	alarmGain,
 	alarmVoice,
@@ -133,44 +134,41 @@ describe('alarmVoice', () => {
 });
 
 describe('alarm sound', () => {
-	const rate = 48000;
-	const rms = (s: Float32Array) => Math.sqrt(s.reduce((a, x) => a + x * x, 0) / s.length);
-
-	it.each(ALARM_LOOKS)('%s: one cycle that loops without a click, never clipping', (look) => {
-		const s = alarmCycle(look, rate);
-		expect(s.length).toBeGreaterThan(rate * 0.3);
-		expect(s.length).toBeLessThan(rate * 1.5);
-		const peak = s.reduce((a, x) => Math.max(a, Math.abs(x)), 0);
-		expect(peak).toBeLessThanOrEqual(1);
-		expect(peak).toBeGreaterThan(0.5);
-		// The seam: last sample to first is no bigger a step than the cycle takes anywhere.
-		let worst = 0;
-		for (let i = 1; i < s.length; i++) worst = Math.max(worst, Math.abs(s[i]! - s[i - 1]!));
-		expect(Math.abs(s[0]! - s[s.length - 1]!)).toBeLessThanOrEqual(worst + 1e-6);
+	it('is David’s two recordings, each landed at the target level', () => {
+		expect(ALARM_CLIP_NAMES).toEqual(['car_alarm_1', 'car_alarm_2']);
+		for (const clip of ALARM_CLIP_NAMES)
+			expect(ALARM_CLIPS[clip].lufs + 20 * Math.log10(alarmGain(clip))).toBeCloseTo(
+				CAR_ALARM.lufs,
+				6
+			);
 	});
 
-	it.each(ALARM_LOOKS)('%s: its gain lands it near the target level', (look) => {
-		const s = alarmCycle(look, rate);
-		const lufs = -0.691 + 20 * Math.log10(rms(s) * alarmGain(look));
-		expect(lufs).toBeCloseTo(CAR_ALARM.lufs, 1);
+	it('gives each car one recording for good, and a street of cars both', () => {
+		const seen = new Set<string>();
+		for (let i = 0; i < 40; i++) {
+			const car = { x: -300 + i * 13.7, y: 0, z: 40 - i * 9.1 };
+			expect(alarmClip(car)).toBe(alarmClip({ ...car }));
+			seen.add(alarmClip(car));
+		}
+		expect([...seen].sort()).toEqual([...ALARM_CLIP_NAMES].sort());
 	});
 
-	it('the choke is short and dies away to nothing', () => {
-		const s = alarmChoke(rate);
-		expect(s.length / rate).toBeLessThan(0.5);
-		const tail = s.subarray(s.length - 50);
-		for (const x of tail) expect(Math.abs(x)).toBeLessThan(0.02);
+	it('chokes short, the pitch falling', () => {
+		expect(ALARM_CHOKE.seconds).toBeLessThan(0.5);
+		expect(ALARM_CHOKE.pitchTo).toBeGreaterThan(0);
+		expect(ALARM_CHOKE.pitchTo).toBeLessThan(1);
 	});
 });
 
 describe('pickCarAlarm', () => {
-	it('is off by default; the menu words pick a sound', () => {
-		expect(pickCarAlarm('')).toBeNull();
-		expect(pickCarAlarm('?caralarm=whoop')).toBe('whoop');
-		expect(pickCarAlarm('?caralarm=TwoTone')).toBe('twotone');
-		expect(pickCarAlarm('?caralarm=horn')).toBe('horn');
-		expect(pickCarAlarm('?caralarm=on')).toBe('whoop');
-		expect(pickCarAlarm('?caralarm=off')).toBeNull();
-		expect(pickCarAlarm('?caralarm=nonsense')).toBeNull();
+	it('is off by default; on is the menu word', () => {
+		expect(pickCarAlarm('')).toBe(false);
+		expect(pickCarAlarm('?caralarm=on')).toBe(true);
+		expect(pickCarAlarm('?caralarm=1')).toBe(true);
+		expect(pickCarAlarm('?caralarm=off')).toBe(false);
+		// The #430 card's placeholder words are gone with their sounds.
+		expect(pickCarAlarm('?caralarm=whoop')).toBe(false);
+		expect(pickCarAlarm('?caralarm=twotone')).toBe(false);
+		expect(pickCarAlarm('?caralarm=horn')).toBe(false);
 	});
 });
