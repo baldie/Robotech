@@ -1,8 +1,7 @@
-// The lifts' doors (#465), beyond the shutters that are their leaves
-// (shutterView, #420): the lit car behind them and the lamp over them. One
-// mesh of `slots` pairs of quads, one draw call, unlit and flat like the
-// shutters. The car is a quad between the core's face and the shutter: as the
-// shutter slides up it shows a lit cab, light at the ceiling falling to the
+// The lifts' doors (#465), beyond the leaves themselves (shutterView, #420,
+// #529): the lit car behind them and the lamp over them. One mesh of `slots`
+// pairs of quads, one draw call, unlit and flat like the leaves. The car is a
+// quad between the core's face and the leaves: as they part it shows a lit cab, light at the ceiling falling to the
 // floor, not the core's bare wall. The lamp is a strip over the head, amber
 // while the doors are shut, green as they open: there is a lift here, and
 // it is here. Nothing is cut in the core, so nothing there changes.

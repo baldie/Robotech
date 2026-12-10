@@ -62,8 +62,8 @@ export const LIFTS = {
 	light: 0.4,
 	/** Doors drawn at once (one building's, the pilot's floor; two for the moment the ride lands). */
 	slots: 2,
-	/** Per slot: the doors (a quad), the car behind them and the lamp over them (a quad each). */
-	trianglesPerSlot: 6
+	/** Per slot: the doors (two leaves, #529), the car behind them and the lamp over them (a quad each). */
+	trianglesPerSlot: 8
 } as const;
 
 /** One floor the lift stops at. */
