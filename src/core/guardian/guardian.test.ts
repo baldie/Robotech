@@ -110,7 +110,47 @@ describe('Guardian on the ground', () => {
 		expect(impacts[0]).toBeGreaterThan(Math.sqrt(2 * tuning.gravity * 30));
 	});
 
-	it('never rolls: roll input turns it, and it stays upright', () => {
+	it('strafes on A/D (#657): sideways against its heading, the heading unchanged', () => {
+		// D, as the device layer reads it with strafing on: roll for the fighter, strafe on its legs.
+		const d = { ...still, roll: 1, ground: { turn: 0, strafe: 1 } };
+		const { craft, mode, footfalls } = run(guardian(), standing(), d, 3);
+		expect(heading(craft.orientation)).toBeCloseTo(heading(east), 6);
+		expect(up(craft.orientation).y).toBeCloseTo(1, 6);
+		// Facing +x, its right is -z.
+		expect(craft.position.z).toBeLessThan(-tuning.strafeSpeed * 2);
+		expect(Math.abs(craft.position.x)).toBeLessThan(1e-6);
+		expect(mode.side).toBeCloseTo(tuning.strafeSpeed, 0);
+		expect(craft.speed).toBeCloseTo(0, 3);
+		// It walks sideways: footfalls, and its feet are not parked.
+		expect(footfalls).toBeGreaterThan(2);
+		expect(mode.park).toBe(0);
+		// A is left.
+		const a = run(
+			guardian(),
+			standing(),
+			{ ...still, roll: -1, ground: { turn: 0, strafe: -1 } },
+			3
+		);
+		expect(a.craft.position.z).toBeGreaterThan(tuning.strafeSpeed * 2);
+		// Let go, it stops.
+		const after = run(mode, craft, { ...still, ground: { turn: 0, strafe: 0 } }, 3);
+		expect(after.mode.side).toBeCloseTo(0, 1);
+	});
+
+	it('turns on the ground reading, not the roll, with strafing on (#657)', () => {
+		const arrows = { ...still, yaw: 1, ground: { turn: 1, strafe: 0 } };
+		const { craft } = run(guardian(), standing(), arrows, 1);
+		const turned = (heading(craft.orientation) - heading(east)) * (180 / Math.PI);
+		expect(Math.abs(turned)).toBeGreaterThan(tuning.turnRate * 0.8);
+		expect(Math.hypot(craft.position.x, craft.position.z)).toBeLessThan(1e-6);
+	});
+
+	it('strafes slower as Battloid (#657)', () => {
+		expect(tuning.battloid.strafeSpeed).toBeLessThan(tuning.strafeSpeed);
+		expect(tuningAt(tuning, 1).strafeSpeed).toBe(tuning.battloid.strafeSpeed);
+	});
+
+	it('never rolls: with ?strafe=off (no ground reading) roll input turns it, and it stays upright', () => {
 		const rolling = { ...still, roll: 1 };
 		const { craft } = run(guardian(), standing(), rolling, 1);
 		expect(up(craft.orientation).y).toBeCloseTo(1, 6);
