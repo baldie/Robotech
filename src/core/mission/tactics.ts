@@ -35,7 +35,7 @@ import {
 	type Situation
 } from '../ai/utility';
 import { shipLength } from '../sdf1';
-import { SDF1_HULL, SDF1_WAY_IN_LENGTH } from './breach';
+import { NEW_SDF1_LAYOUT, OLD_SDF1_LAYOUT, type Sdf1Layout } from './breach';
 import type { PlayerPose } from './sequencer';
 
 /**
@@ -93,8 +93,9 @@ export const defaultIntruderAi: IntruderAi = {
 	maxOffset: 900,
 	// 700 m (canon) short of the way in's mouth, plus the way in itself (#391):
 	// its offset is gone by half of it, before the route enters the bay between
-	// the carriers, where an offset could take it into the hull.
-	homeRun: shipLength(700) + SDF1_WAY_IN_LENGTH,
+	// the carriers, where an offset could take it into the hull. The longer of
+	// the two ships' ways in (#589), so it holds on either.
+	homeRun: shipLength(700) + Math.max(OLD_SDF1_LAYOUT.wayInLength, NEW_SDF1_LAYOUT.wayInLength),
 	lateralSpeed: 170,
 	lateralAccel: 160,
 	gain: 1.2,
@@ -154,9 +155,11 @@ const AIM = {
 } as const;
 const RANGE = { kind: 'ramp', from: 1000, to: 250 } as const;
 
+type Hull = Sdf1Layout['hull'];
+
 /** The nearest point of the hull's box, grown by `pad`, to `p`. */
-function nearestOnHull(p: Vec3, pad: number): Vec3 {
-	const { min, max } = SDF1_HULL;
+function nearestOnHull(hull: Hull, p: Vec3, pad: number): Vec3 {
+	const { min, max } = hull;
 	return {
 		x: clamp(p.x, min.x - pad, max.x + pad),
 		y: clamp(p.y, min.y - pad, max.y + pad),
@@ -172,20 +175,21 @@ export function senseIntruder(
 	intruder: Vec3,
 	player: PlayerPose,
 	ai: IntruderAi,
-	foe = 1
+	foe = 1,
+	hull: Hull = NEW_SDF1_LAYOUT.hull
 ): Situation {
 	const toward = sub(intruder, player.position);
 	const distance = length(toward);
 	const forward = rotateVector(player.orientation, { x: 0, y: 0, z: 1 });
 	const aim = distance > 1e-6 ? dot(forward, toward) / distance : 1;
-	const hull = length(sub(nearestOnHull(intruder, 0), intruder));
+	const toHull = length(sub(nearestOnHull(hull, intruder, 0), intruder));
 	return {
 		distance,
 		threat: curve(AIM, aim) * curve(RANGE, distance),
 		health: 1,
 		ammo: 1,
 		allies: 0,
-		cover: curve({ kind: 'ramp', from: ai.coverRange, to: ai.coverPad }, hull),
+		cover: curve({ kind: 'ramp', from: ai.coverRange, to: ai.coverPad }, toHull),
 		foe,
 		can: ai.can
 	};
@@ -246,6 +250,8 @@ export interface TacticsInput {
 	readonly foe?: number;
 	/** The first damaging hit has landed (#390): break off and run for the breach. */
 	readonly wounded?: boolean;
+	/** The SDF-1's box (#589, mission/breach.ts Sdf1Layout); the standard ship's if absent. */
+	readonly hull?: Hull;
 }
 
 export interface TacticsStep {
@@ -274,7 +280,7 @@ function wanted(t: Tactics, input: TacticsInput, ai: IntruderAi): Vec3 | null {
 		case 'flank':
 			return sub(add(add(p, scale(right, t.side * ai.flankWidth)), scale(forward, 100)), route);
 		case 'cover':
-			return sub(nearestOnHull(intruder, ai.coverPad), route);
+			return sub(nearestOnHull(input.hull ?? NEW_SDF1_LAYOUT.hull, intruder, ai.coverPad), route);
 		case 'retreat':
 			return { x: 0, y: 0, z: 0 };
 		default:
@@ -296,7 +302,7 @@ export function stepTactics(
 	const brain = stepBrain(
 		held,
 		dtMs,
-		() => senseIntruder(intruder, player, ai, input.foe),
+		() => senseIntruder(intruder, player, ai, input.foe, input.hull),
 		treeFor(ai.behaviour),
 		ai.brain,
 		facts
@@ -335,8 +341,8 @@ export function stepTactics(
  * Keeps a point off the hull: inside the hull's box grown by `pad`, it moves
  * out through the nearest face. Not used once the route itself has gone in.
  */
-export function outsideHull(p: Vec3, pad: number): Vec3 {
-	const { min, max } = SDF1_HULL;
+export function outsideHull(hull: Hull, p: Vec3, pad: number): Vec3 {
+	const { min, max } = hull;
 	const axes = ['x', 'y', 'z'] as const;
 	let best: Vec3 = p;
 	let move = Infinity;

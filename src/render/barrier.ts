@@ -28,6 +28,7 @@ import {
 	type BarrierLook,
 	type BarrierState
 } from '../core/barrier/barrier';
+import type { Sdf1Model } from '../core/sdf1';
 import { ZENTRAEDI_FIRE } from './battle/plan';
 import { WORLD_GROUP } from './groups';
 import { BANDS_GLSL } from './shield';
@@ -134,11 +135,13 @@ function additive(
 
 export function createBarrierView(
 	scene: Scene,
-	options: { lowPower?: boolean; seed?: number } = {}
+	options: { lowPower?: boolean; seed?: number; model?: Sdf1Model } = {}
 ): BarrierView {
 	const lowPower = options.lowPower ?? false;
 	const seed = options.seed ?? 265;
-	let state: BarrierState = startBarrier(seed);
+	// The SDF-1 shown (#589): its own battle-facing hull and way in.
+	const model = options.model ?? 'new';
+	let state: BarrierState = startBarrier(seed, model);
 
 	const disc = CreateDisc('Pinpoint barrier', { radius: DISC_RADIUS, tessellation: 64 }, scene);
 	// The disc's right is the world's +Z and its up +Y: its face looks out along +X, at the battle.
@@ -255,7 +258,7 @@ export function createBarrierView(
 			return look;
 		},
 		reset() {
-			state = startBarrier(seed);
+			state = startBarrier(seed, model);
 			disc.setEnabled(false);
 			bolts.setEnabled(false);
 		}
@@ -269,7 +272,7 @@ export function createBarrierView(
 export function barrierFor(
 	scene: Scene,
 	inCity: boolean,
-	options: { lowPower?: boolean } = {}
+	options: { lowPower?: boolean; model?: Sdf1Model } = {}
 ): BarrierView | null {
 	return !inCity ? createBarrierView(scene, options) : null;
 }

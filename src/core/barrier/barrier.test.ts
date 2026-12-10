@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildPath } from '../mission/path';
-import { SDF1_BREACH } from '../mission/breach';
+import { sdf1Layout } from '../mission/breach';
 import { intruderRoute } from '../mission/sequencer';
 import { PROMETHEUS_DECK } from '../intro/launch';
-import { shipLength } from '../sdf1';
+import { shipLength, type Sdf1Model } from '../sdf1';
 import {
 	barrierConflicts,
 	barrierLook,
@@ -20,7 +20,11 @@ import {
 const dist = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) =>
 	Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
-describe('where the disc goes', () => {
+/** The battle-facing face the disc rides on each ship (#589), canon x of its plane. */
+const FACE_X: Record<Sdf1Model, number> = { old: -435, new: -289.5 };
+
+describe.each(['new', 'old'] as const)('where the disc goes, on the %s SDF-1', (model) => {
+	const { breach: SDF1_BREACH, ...ship } = sdf1Layout(model);
 	it('keeps clear of the deck lane, the breach and the intruder path, on the battle-facing hull', () => {
 		const failures: string[] = [];
 		// The intruder's real route from a few places the player may be looking from.
@@ -28,10 +32,12 @@ describe('where the disc goes', () => {
 			{ position: { x: 0, y: 0, z: -1150 * 5 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
 			{ position: { x: 2000, y: -300, z: 1500 }, orientation: { x: 0, y: 1, z: 0, w: 0 } }
 		];
-		const routes = poses.map((p) => buildPath(intruderRoute(p), 12).samples);
+		const routes = poses.map(
+			(p) => buildPath(intruderRoute(p, { breach: SDF1_BREACH, ...ship }), 12).samples
+		);
 		for (let n = 0; n < 400; n++) {
 			for (const lowPower of [false, true]) {
-				const ev = planBarrier(n * 7919, n, lowPower);
+				const ev = planBarrier(n * 7919, n, lowPower, model);
 				const spots = [
 					ev.point,
 					ev.rest,
@@ -42,7 +48,7 @@ describe('where the disc goes', () => {
 					}))
 				];
 				for (const s of spots) {
-					const hit = barrierConflicts(s);
+					const hit = barrierConflicts(s, model);
 					if (hit.length) failures.push(`${n}: ${hit.join()} at ${JSON.stringify(s)}`);
 					// Independent of the module's boxes: the deck's run, the breach's window.
 					const overDeck =
@@ -61,7 +67,9 @@ describe('where the disc goes', () => {
 						}
 					}
 					// On the hull's front: the chest's front face.
-					if (Math.abs(s.x - shipLength(-435)) > 20) failures.push(`${n}: off the face ${s.x}`);
+					if (Math.abs(s.x - shipLength(FACE_X[model])) > 20) {
+						failures.push(`${n}: off the face ${s.x}`);
+					}
 				}
 			}
 		}
@@ -70,7 +78,7 @@ describe('where the disc goes', () => {
 
 	it('varies: not one fixed spot', () => {
 		const spots = new Set<string>();
-		for (let n = 0; n < 20; n++) spots.add(JSON.stringify(planBarrier(1, n).point));
+		for (let n = 0; n < 20; n++) spots.add(JSON.stringify(planBarrier(1, n, false, model).point));
 		expect(spots.size).toBeGreaterThan(10);
 	});
 });

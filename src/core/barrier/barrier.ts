@@ -11,8 +11,8 @@
  */
 import { add, cross, scale, type Vec3 } from '../math';
 import { PROMETHEUS_DECK } from '../intro/launch';
-import { SDF1_BREACH, SDF1_WAY_IN } from '../mission/breach';
-import { shipLength, shipPoint } from '../sdf1';
+import { sdf1Layout, type Sdf1Layout } from '../mission/breach';
+import { shipLength, shipPoint, type Sdf1Model } from '../sdf1';
 
 /** The disc's radius, metres: about 300 m across, at the ship's 5x scale (Canon: a few small discs). */
 export const DISC_RADIUS = 150;
@@ -45,28 +45,63 @@ const FIRE_FROM: Vec3 = { x: 1, y: 0.06, z: 0 };
 const FIRE_RANGE = 2600;
 
 interface Face {
-	/** Canon-size box face the disc rides: x of the face, and the span the disc's centre may take. */
+	/**
+	 * Canon-size face the disc rides: x of the face, and the span the disc's
+	 * centre may take (the face's span less the disc's radius).
+	 */
 	readonly x: number;
 	readonly y: readonly [number, number];
 	readonly z: readonly [number, number];
 }
 
-/**
- * The battle-facing hull: the +X face of the torso's front 15 m
- * (core/collision/sdf1, x -435, y -201..-37, z -54..52), canon-size figures.
- * The shoulders' fronts are not used: the carriers' blocks stand in front of
- * them. The way in to the breach, which passes in front of it, is kept clear
- * (KEEP_OUTS).
- */
-const FACES: readonly Face[] = [{ x: -435, y: [-201, -37], z: [-52, 52] }];
+/** Where the barrier plays on one SDF-1 (#589): canon-size figures. */
+interface BarrierHull {
+	/** The battle-facing hull the disc slides over. */
+	readonly faces: readonly Face[];
+	/** The first event, as the deck beat sees it: the centre's range. */
+	readonly first: { readonly y: readonly [number, number]; readonly z: readonly [number, number] };
+	/** A known-good spot, if every draw misses. */
+	readonly fallback: { readonly y: number; readonly z: number };
+}
 
 /**
- * The first event, as the deck beat sees it: from the Prometheus the right
- * half of the chest is behind the carrier's blocks, so the first disc lands
- * on the chest's left and lower part
- * (canon-size figures, the centre's range).
+ * The old ship (`?sdf1=old`): the +X face of the torso's front 15 m
+ * (core/collision/sdf1, x -435, y -201..-37, z -54..52). The shoulders'
+ * fronts are not used: the carriers' blocks stand in front of them. The way in
+ * to the breach, which passes in front of it, is kept clear (keepOuts). From
+ * the Prometheus the right half of the chest is behind the carrier's blocks,
+ * so the first disc lands on the chest's left and lower part; the fallback is
+ * low on the chest, above the way in.
  */
-const FIRST_SPAN = { y: [-88, -70], z: [-22, -4] } as const;
+const OLD_HULL: BarrierHull = {
+	faces: [{ x: -435, y: [-201, -37], z: [-52, 52] }],
+	first: { y: [-88, -70], z: [-22, -4] },
+	fallback: { y: -80, z: 0 }
+};
+
+/**
+ * The new ship (#589), measured on the posed model as mission/breach.ts's
+ * NEW_SDF1_LAYOUT was: its torso is 60 m across (z -85..-25), its front a
+ * face at x -304..-309 from the neck (y 0) down to y -60, sloping back to
+ * x -329 by y -120 and on down to y -250. A turret stands out of the middle
+ * of the upper face (z -60..-50, y -70..-20) to x -289, and another low on
+ * the lower one. The lower face is not used: the way in passes in front of it
+ * (its keep-out reaches down to y -151, and the turret below takes the rest).
+ * So the disc rides the upper chest, a plane just proud of the turret's muzzle
+ * (x -289, 15 m in front of the plating), the shield floating before the
+ * ship's chest, a few metres of wander around its middle. It is in full view
+ * from the Prometheus (render/barrier's first look).
+ */
+const NEW_HULL: BarrierHull = {
+	faces: [{ x: -289.5, y: [-75, 15], z: [-95, -15] }],
+	first: { y: [-40, -24], z: [-60, -50] },
+	fallback: { y: -30, z: -55 }
+};
+
+/** The barrier's hull for the SDF-1 shown. */
+function barrierHull(model: Sdf1Model): BarrierHull {
+	return model === 'old' ? OLD_HULL : NEW_HULL;
+}
 
 /** An axis-aligned keep-out, metres. */
 export interface KeepOut {
@@ -77,14 +112,14 @@ export interface KeepOut {
 
 /**
  * The breach's window and the way in to it (#391: mission/breach.ts
- * SDF1_WAY_IN, the intruder's and the autopilot's route), as one box: every
+ * Sdf1Layout, the intruder's and the autopilot's route), as one box: every
  * corner of the window and every point of the way in, grown by the window's
  * half-width on every side.
  */
-function wayInBox(): { min: Vec3; max: Vec3 } {
-	const { center: c, up, normal, halfWidth: w, halfHeight: h } = SDF1_BREACH;
+function wayInBox(ship: Sdf1Layout): { min: Vec3; max: Vec3 } {
+	const { center: c, up, normal, halfWidth: w, halfHeight: h } = ship.breach;
 	const side = cross(normal, up);
-	const points: Vec3[] = [...SDF1_WAY_IN];
+	const points: Vec3[] = [...ship.wayIn];
 	for (const [v, u] of [
 		[-h, -w],
 		[-h, w],
@@ -106,17 +141,26 @@ function wayInBox(): { min: Vec3; max: Vec3 } {
 
 /**
  * Where the disc must not be: the Prometheus's deck lane (the takeoff run and
- * the camera over it, up to 40 m canon over the deck), and the breach with the
- * way in to it (mission/breach.ts, the intruder's route at the end).
+ * the camera over it, up to 40 m canon over the deck: both ships launch from
+ * the same deck), and the breach with the way in to it (mission/breach.ts,
+ * the intruder's route at the end).
  */
-export const KEEP_OUTS: readonly KeepOut[] = [
-	{
+export function keepOuts(model: Sdf1Model): readonly KeepOut[] {
+	return KEEP_OUTS[model];
+}
+
+const KEEP_OUTS: Readonly<Record<Sdf1Model, readonly KeepOut[]>> = (() => {
+	const deck: KeepOut = {
 		name: 'deck lane',
 		min: shipPoint({ x: -395, y: -118, z: 114 }),
 		max: { x: PROMETHEUS_DECK.bowX, y: shipLength(-118 + 40), z: shipLength(245) }
-	},
-	{ name: 'breach and run-in', ...wayInBox() }
-];
+	};
+	const of = (model: Sdf1Model): readonly KeepOut[] => [
+		deck,
+		{ name: 'breach and run-in', ...wayInBox(sdf1Layout(model)) }
+	];
+	return { old: of('old'), new: of('new') };
+})();
 
 /** Distance from `p` to the box, 0 inside it. */
 function boxDistance(p: Vec3, box: KeepOut): number {
@@ -127,10 +171,10 @@ function boxDistance(p: Vec3, box: KeepOut): number {
 }
 
 /** The keep-outs a disc at `centre` would touch, with room KEEP_CLEAR to spare: empty when it is clear. */
-export function barrierConflicts(centre: Vec3): string[] {
-	return KEEP_OUTS.filter((box) => boxDistance(centre, box) < DISC_RADIUS + KEEP_CLEAR).map(
-		(box) => box.name
-	);
+export function barrierConflicts(centre: Vec3, model: Sdf1Model = 'new'): string[] {
+	return keepOuts(model)
+		.filter((box) => boxDistance(centre, box) < DISC_RADIUS + KEEP_CLEAR)
+		.map((box) => box.name);
 }
 
 /** One shot's landing on the disc: its offset from the disc's centre in radii (right, up), ms into the event. */
@@ -164,30 +208,40 @@ function rand(seed: number, event: number, k: number): number {
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Plans event number `n`: a clear point on the chest's front, and the burst that lands on it. */
-export function planBarrier(seed: number, n: number, lowPower = false): BarrierEvent {
+export function planBarrier(
+	seed: number,
+	n: number,
+	lowPower = false,
+	model: Sdf1Model = 'new'
+): BarrierEvent {
+	const { faces, first, fallback } = barrierHull(model);
 	let point: Vec3 | null = null;
-	let face = FACES[0]!;
+	let face = faces[0]!;
 	for (let k = 0; k < 24 && !point; k++) {
-		face = FACES[Math.floor(rand(seed, n, 10 + k * 3) * FACES.length)]!;
+		face = faces[Math.floor(rand(seed, n, 10 + k * 3) * faces.length)]!;
 		const [y0, y1] =
 			n === 0
-				? [shipLength(FIRST_SPAN.y[0]), shipLength(FIRST_SPAN.y[1])]
+				? [shipLength(first.y[0]), shipLength(first.y[1])]
 				: [shipLength(face.y[0]) + DISC_RADIUS, shipLength(face.y[1]) - DISC_RADIUS];
 		const [z0, z1] =
 			n === 0
-				? [shipLength(FIRST_SPAN.z[0]), shipLength(FIRST_SPAN.z[1])]
+				? [shipLength(first.z[0]), shipLength(first.z[1])]
 				: [shipLength(face.z[0]) + DISC_RADIUS, shipLength(face.z[1]) - DISC_RADIUS];
 		const candidate: Vec3 = {
 			x: shipLength(face.x) + STAND_OFF,
 			y: lerp(y0, y1, rand(seed, n, 11 + k * 3)),
 			z: lerp(z0, z1, rand(seed, n, 12 + k * 3))
 		};
-		if (barrierConflicts(candidate).length === 0) point = candidate;
+		if (barrierConflicts(candidate, model).length === 0) point = candidate;
 	}
-	// Every draw missed: a known-good spot, low on the chest, above the way in.
+	// Every draw missed: a known-good spot on the chest, clear of the way in.
 	if (!point) {
-		face = FACES[0]!;
-		point = { x: shipLength(-435) + STAND_OFF, y: shipLength(-80), z: 0 };
+		face = faces[0]!;
+		point = {
+			x: shipLength(face.x) + STAND_OFF,
+			y: shipLength(fallback.y),
+			z: shipLength(fallback.z)
+		};
 	}
 	// It slides in from along the face: up or down, and to the side,
 	// kept on the face and out of the keep-outs the whole way.
@@ -202,11 +256,14 @@ export function planBarrier(seed: number, n: number, lowPower = false): BarrierE
 	const clearWay = (from: Vec3) =>
 		[0, 0.25, 0.5, 0.75, 1].every(
 			(t) =>
-				barrierConflicts({
-					x: from.x,
-					y: lerp(from.y, point!.y, t),
-					z: lerp(from.z, point!.z, t)
-				}).length === 0
+				barrierConflicts(
+					{
+						x: from.x,
+						y: lerp(from.y, point!.y, t),
+						z: lerp(from.z, point!.z, t)
+					},
+					model
+				).length === 0
 		);
 	const rest = [slid(side), slid(-side)].find(clearWay) ?? point;
 	const count = lowPower ? BURST_BOLTS_LOW : BURST_BOLTS;
@@ -242,13 +299,15 @@ export interface BarrierState {
 	readonly event: BarrierEvent | null;
 	/** ms into the event up now. */
 	readonly ageMs: number;
+	/** The SDF-1 it plays on (#589). */
+	readonly model: Sdf1Model;
 }
 
 /** The first event follows the deck beat's start at once, so the first look is the deck's. */
 export const FIRST_WAIT_MS = 0;
 
-export function startBarrier(seed: number): BarrierState {
-	return { seed, count: 0, waitMs: FIRST_WAIT_MS, event: null, ageMs: 0 };
+export function startBarrier(seed: number, model: Sdf1Model = 'new'): BarrierState {
+	return { seed, count: 0, waitMs: FIRST_WAIT_MS, event: null, ageMs: 0, model };
 }
 
 export interface BarrierStep {
@@ -291,12 +350,13 @@ export function stepBarrier(
 	const waitMs = state.waitMs - dtMs;
 	if (waitMs > 0) return { state: { ...state, waitMs }, began: false };
 	// The overshoot carries into the new event, so a long frame loses no time.
-	const event = planBarrier(state.seed, state.count, lowPower);
+	const event = planBarrier(state.seed, state.count, lowPower, state.model);
 	const [lo, hi] = lowPower ? GAP_LOW_MS : GAP_MS;
 	const gap = lerp(lo, hi, rand(state.seed, state.count, 99));
 	return {
 		state: {
 			seed: state.seed,
+			model: state.model,
 			count: state.count + 1,
 			// Start to start: the gap runs from this event's beginning.
 			waitMs: Math.max(0, gap - EVENT_MS),

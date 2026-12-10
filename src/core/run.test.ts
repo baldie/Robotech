@@ -13,7 +13,7 @@ import type { InputIntent } from './input/intent';
 import { defaultIntroTuning } from './intro/launch';
 import { add, dot, scale, sub } from './math';
 import { defaultAutopilotTuning } from './mission/autopilot';
-import { SDF1_BREACH, SDF1_WAY_IN } from './mission/breach';
+import { NEW_SDF1_LAYOUT } from './mission/breach';
 import { DOORS_MS } from './mission/doors';
 import { buildPath, pointAt, tangentAt } from './mission/path';
 import {
@@ -66,6 +66,8 @@ import { riseOf, SPARE } from './spare/spare';
 import { bayCandidates } from './spare/bays';
 import { startRoam } from './guide/roam';
 import { baseMeters, METERS } from './meters/meters';
+
+const { breach: SDF1_BREACH, wayIn: SDF1_WAY_IN } = NEW_SDF1_LAYOUT;
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 

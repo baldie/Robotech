@@ -29,7 +29,8 @@ export const SHOTS: VisualShot[] = [
 	{
 		name: 'spawn',
 		seconds: 26,
-		about: 'Free flight at the spawn pose: Veritech, SDF-1, stars, HUD',
+		about:
+			'Free flight at the spawn pose: Veritech, the SDF-1 (the sealed CGTrader model), stars, HUD',
 		query: 'intro=0',
 		frame: 30
 	},
@@ -63,11 +64,11 @@ export const SHOTS: VisualShot[] = [
 		frame: 23
 	},
 	{
-		name: 'spawn-new-sdf1',
+		name: 'spawn-old-sdf1',
 		seconds: 26,
 		about:
-			'The spawn pose with the new SDF-1 (#282, Options > Experimental > New SDF-1): the CGTrader model, sealed',
-		query: 'intro=0&sdf1=new',
+			'The spawn pose with the old SDF-1 (#589, Options > Experimental > Old SDF-1): its panelled hull, the kill switch',
+		query: 'intro=0&sdf1=old',
 		frame: 30
 	},
 	// Macross City (#216, `?biome=city`), one pinned city (#244). Three poses,

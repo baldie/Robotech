@@ -59,7 +59,8 @@ import { createGearView, type GearView } from './gear';
 import type { createTransformView, TransformView } from './transform';
 import type { Gait } from '../core/guardian/guardian';
 import { CAMERA_NEAR, NEW_SDF1_ID, pickSdf1, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
-import { loadSealedModel } from './sealedModel';
+import { sdf1Layout } from '../core/mission/breach';
+import { loadSealedModel, SEALED_BYTES } from './sealedModel';
 
 /** The camera's field of view, radians: vertical on a landscape screen. */
 const FOV = 0.83;
@@ -245,7 +246,9 @@ export async function createScene(
 		// City foes burn full in the air (#481); `?foeburn=off` (debug) only while they move.
 		foeBurn: foeBurnAlways(search),
 		// The battle pods (#448, Options > Experimental): which model each foe wears.
-		pods: pickPods(search)
+		pods: pickPods(search),
+		// The breach on the SDF-1 shown (#589).
+		portal: sdf1Layout(pickSdf1(search)).breach
 	});
 	// The breach's meshes, made just now: hidden with the hull inside the city.
 	// Not the intruder's thrusters: it may lead the way into the city (#226).
@@ -254,18 +257,24 @@ export async function createScene(
 	);
 	// The city is inside the ship: its hull is all around, never in view, so the
 	// city never downloads it (#244).
-	// The new SDF-1 (#282, Options > Experimental) is sealed (core/sealed.ts): fetched,
-	// opened in memory and loaded from bytes in place of today's, which is then not fetched.
+	// The new SDF-1 (#282, the standard since #595) is sealed (core/sealed.ts): fetched,
+	// opened in memory and loaded from bytes in place of the old one, which is then not
+	// fetched. The old one stays behind Options > Experimental > Old SDF-1 (#589).
 	const newSdf1 = biome !== 'city' && pickSdf1(search) === 'new';
 	const models =
 		biome === 'city' || newSdf1 ? GAME_MODELS.filter((id) => id !== CARRIER_MODEL) : GAME_MODELS;
 	const craftModel = CRAFTS[PLAYER_CRAFT].model;
 	const variantOf = (id: string) => (id === craftModel ? craftVariant : GAME_VARIANT);
 	const roots = models.map((id) => variantRoot(id, variantOf(id)));
+	// The new SDF-1's blob is one more file for the load bar, after the models (#589).
+	const sealedSlot = models.length;
 	const progress =
 		onProgress &&
 		createLoadProgress(
-			models.map((id) => expectedBytes(manifest, id, variantOf(id))),
+			[
+				...models.map((id) => expectedBytes(manifest, id, variantOf(id))),
+				...(newSdf1 ? [SEALED_BYTES[NEW_SDF1_ID]] : [])
+			],
 			onProgress
 		);
 	const uncount = progress
@@ -281,6 +290,13 @@ export async function createScene(
 			return result;
 		})
 	).finally(uncount);
+	// Fetched beside them, before the sky's bake.
+	const sealedCarrier = newSdf1
+		? loadSealedModel(scene, NEW_SDF1_ID).then((container) => {
+				progress?.done(sealedSlot);
+				return container;
+			})
+		: null;
 	// Bake the sky while the models download: it is synchronous main-thread work.
 	createStars(scene);
 	// The battle's silhouettes now; its 3D hulls (#155; `?hulls=flat` for none)
@@ -302,7 +318,6 @@ export async function createScene(
 	// Speed motes (#154; `?motes=a|b|off`).
 	const moteLook = pickMotes(search);
 	const motes = moteLook ? createMotes(scene, camera, moteLook, { lowPower }) : NO_MOTES;
-	const sealedCarrier = newSdf1 ? loadSealedModel(scene, NEW_SDF1_ID) : null;
 	const [results, newCarrier] = await Promise.all([loading, sealedCarrier]);
 	const loaded = (id: string) => results[models.indexOf(id)]!;
 	const craft = CRAFTS[PLAYER_CRAFT];
@@ -399,7 +414,7 @@ export async function createScene(
 			}
 		}
 	}
-	// Today's hull only: its panelling and paint are measured on that model's parts (#144, #183, #207).
+	// The old hull only: its panelling and paint are measured on that model's parts (#144, #183, #207).
 	if (carrier && !newCarrier) {
 		// Seams, plate tone and crisp paint (#144; `?hull=off` for the bare hull),
 		// varied by part: flight deck, panelled sides (#183; `?surface=off` for uniform),

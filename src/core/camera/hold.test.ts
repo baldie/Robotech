@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FlightState } from '../flight/model';
 import { add, dot, length, scale, sub, type Vec3 } from '../math';
-import { SDF1_BREACH } from '../mission/breach';
+import { NEW_SDF1_LAYOUT } from '../mission/breach';
 import { lookRotation } from '../mission/sequencer';
 import type { ChaseView } from './chase';
 import {
@@ -15,6 +15,8 @@ import {
 	startHold,
 	ZOOM_SECONDS
 } from './hold';
+
+const { breach: SDF1_BREACH } = NEW_SDF1_LAYOUT;
 
 const { center: C, normal: N, up: U } = SDF1_BREACH;
 const at = (out: number, across = 0): Vec3 => add(add(C, scale(N, out)), { x: 0, y: 0, z: across });
