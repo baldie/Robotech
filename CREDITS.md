@@ -138,6 +138,31 @@ nudged toward the city's pastels, stored as Draco and lossless WebP, and drawn
 in the city's inked cel shader. Committing that baked kit is David's call
 (2026-12-09, #317: option A).
 
+### The city's pickups (#539)
+
+Five models David downloaded from Sketchfab for the pickups: Minmei's tape and
+the stereo it plays on (#450), and the run's fuel, guided-salvo and dumbfire
+supplies (#443, #445). **CC-BY-4.0.** Their sources are kept out of git
+(`assets/private/`, `assets/private.md`), their textures alone being about
+50 MB; the game ships a **modified version** of each, in
+`public/assets/kits/<tape|boombox|fuel|missiles|dumbfire>/`: rescaled,
+decimated, the boombox's outline shell dropped and its display cut out to
+light only while the tape plays, textures shrunk and nudged toward the city's
+pastels, stored as WebP and Draco, and drawn in the city's inked cel shader.
+The tape's texture is also repainted: its orange panels turned pink and its
+label re-lettered MINMEI (`tools/assets/tape.ts`). The authors' attribution
+lines, verbatim:
+
+> This work is based on "Holotape" (https://sketchfab.com/3d-models/holotape-b5523bc9213046909cd74aca815c81ca) by C.U.V (https://sketchfab.com/C.U.V) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "Boombox" (https://sketchfab.com/3d-models/boombox-8e5851d632404fd8be3ca626fde6882e) by vaedskalw (https://sketchfab.com/vaedskalw) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "Ammo Box" (https://sketchfab.com/3d-models/ammo-box-7475f0e755674ae8b00c1c741709952f) by nikita_panchenko (https://sketchfab.com/nikita_panchenko) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "Ammo Box" (https://sketchfab.com/3d-models/ammo-box-b7035dba631945cdb17cc14e0176119c) by danbanana (https://sketchfab.com/danbanana) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
+> This work is based on "Sci-Fi Ammo Box AMW-019" (https://sketchfab.com/3d-models/sci-fi-ammo-box-amw-019-f3e716a683374467a8fa520c39a0d75f) by BlackMike (https://sketchfab.com/BlackMike) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
 ## Textures
 
 | Asset | Author | Licence | Source |
