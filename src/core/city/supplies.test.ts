@@ -4,7 +4,7 @@ import { SUPPLIES, type Supply, type SupplyKind } from '../meters/supplies';
 import { cityLayout } from './layout';
 import { macrossCity } from './levels';
 import { citySpawn } from './biome';
-import { clearOf, lineUp, placeSupplies, wantsLineUp } from './supplies';
+import { clearOf, lineUp, placeSupplies, supplySeeds, wantsLineUp } from './supplies';
 
 const city = cityLayout(1234);
 const open = () => false;
@@ -86,5 +86,20 @@ describe('the capture line-up (?supplies=lineup)', () => {
 		}
 		expect(wantsLineUp('?supplies=lineup')).toBe(true);
 		expect(wantsLineUp('')).toBe(false);
+	});
+
+	it('draws each run a new seed, the same sequence every visit when the city seed is pinned (#619)', () => {
+		const a = supplySeeds('?cityseed=5');
+		const b = supplySeeds('?biome=city&cityseed=5');
+		const first = [a(), a(), a()];
+		expect([b(), b(), b()]).toEqual(first);
+		expect(new Set(first).size).toBe(3);
+		for (const seed of first) expect(Number.isInteger(seed) && seed >= 0).toBe(true);
+		const c = supplySeeds('?cityseed=6');
+		expect(c()).not.toBe(first[0]);
+		// Unpinned: whatever the fresh source gives, every run.
+		let i = 0;
+		const fresh = supplySeeds('', () => [0.25, 0.5][i++]!);
+		expect([fresh(), fresh()]).toEqual([2 ** 29, 2 ** 30]);
 	});
 });

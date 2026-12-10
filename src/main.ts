@@ -188,6 +188,7 @@ import {
 	trackPanelHeight
 } from './ui/hud/discMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
+import { supplySeeds } from './core/city/supplies';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
 import type { BayView } from './render/city/bayView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
@@ -279,8 +280,11 @@ const soundMute = document.querySelector<HTMLButtonElement>('#sound')!;
 const instruments = mountInstruments(document);
 // The run's meters (#442, standard since #619, `?meters=off`): in the city only.
 const meterTuning = pickMeters(search);
-/** A fresh seed for each run's supplies (#443): they move every run, the city does not. */
-const supplySeed = () => Math.floor(Math.random() * 2 ** 31);
+/**
+ * A new seed for each run's supplies (#443): they move every run, the city
+ * does not. From the city seed when `?cityseed=` pins one (#619).
+ */
+const supplySeed = supplySeeds(search);
 const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
 const fps = mountFps(document, search);
 // Touch flight (#76): tilt steers by default on phones and tablets, the
