@@ -49,5 +49,23 @@ describe('ruins in the city geometry (#454)', () => {
 			expect(ruined.signOwners).toHaveLength(layout.signs.length);
 			expect(ruined.beaconOwners).toHaveLength(ruined.beacons.length);
 		});
+
+		// #581: a building coming down is drawn again on a mesh of its own while
+		// it sinks, and its triangles leave the tiles; the frame draws no more.
+		it(`draws a sinking building whole, and no more than the tiles gave up, seed ${seed}`, () => {
+			layout.buildings.forEach((b, id) => {
+				const r = ruined.ruins![id]!;
+				const own = r.ranges.reduce((n, range) => n + range.count, 0);
+				const geo = ruined.sinking!(id);
+				expect(geo.indices.length).toBeGreaterThanOrEqual(r.ranges[0]!.count);
+				expect(geo.indices.length).toBeLessThanOrEqual(own);
+				// In world metres, where it stands: nothing far over its top.
+				const top = Math.max(...b.parts.map((p) => p.y1));
+				for (let k = 1; k < geo.positions.length; k += 3)
+					expect(geo.positions[k]!).toBeLessThanOrEqual(top + 25);
+			});
+			// Drawing one again leaves the city as it was built.
+			expect(triangleCounts(ruined)).toEqual(triangleCounts(plain));
+		});
 	}
 });

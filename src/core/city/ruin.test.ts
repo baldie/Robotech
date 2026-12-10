@@ -4,11 +4,16 @@ import { cityProxies } from './biome';
 import {
 	collapseBoxes,
 	footprintOf,
+	heightOf,
+	onBuilding,
 	pickRuins,
 	restoreBoxes,
 	rubbleShape,
 	RUIN,
 	Ruins,
+	saveBoxes,
+	sinkBoxes,
+	sinkPose,
 	terraceBoxes,
 	toughness,
 	volumeOf,
@@ -61,6 +66,11 @@ describe('Ruins (#454)', () => {
 		expect(ruins.phase(i, fell + 1)).toBe('burning');
 		expect(ruins.phase(i, fell + RUIN.burnS + 1)).toBe('smoking');
 		expect(ruins.phase(i, fell + RUIN.smokeS + 1)).toBe('quiet');
+		// It sinks (#581), then is rubble: the same time for every building.
+		expect(ruins.sinking(i, fell + 1)).toBeCloseTo(1, 6);
+		expect(ruins.step(fell + RUIN.sinkS - 0.01)).toEqual([]);
+		expect(ruins.step(fell + RUIN.sinkS)).toEqual([{ kind: 'settle', building: i }]);
+		expect(ruins.sinking(i, fell + RUIN.sinkS + 1)).toBeNull();
 		// Stays down: more fire does nothing.
 		ruins.hit('missile', at, 200);
 		expect(ruins.step(201)).toEqual([]);
@@ -144,6 +154,87 @@ describe('the rubble (#454)', () => {
 			const out = Math.max(f.x0 - p.x, 0, p.x - f.x1, f.z0 - p.z, 0, p.z - f.z1);
 			expect(out).toBeLessThanOrEqual(0.6 + 1e-6);
 		}
+	});
+});
+
+describe('a building coming down shudders and sinks (#581)', () => {
+	it('starts slow and still, gathers pace, and ends with its top under the ground', () => {
+		const tall = heightOf(biggest);
+		const at = (t: number) => sinkPose(t, tall, 0.3);
+		expect(at(0).drop).toBe(0);
+		// Slow at first: a tenth of the way down a third of the way through.
+		expect(at(RUIN.sinkS / 3).drop).toBeLessThan(0.12 * tall);
+		let last = -1;
+		for (let t = 0; t <= RUIN.sinkS; t += 0.05) {
+			expect(at(t).drop).toBeGreaterThanOrEqual(last);
+			last = at(t).drop;
+		}
+		expect(at(RUIN.sinkS).drop).toBeGreaterThan(tall);
+		expect(at(RUIN.sinkS + 5).drop).toBe(at(RUIN.sinkS).drop);
+	});
+
+	it('shudders small and fast, dying away, and two buildings never in step', () => {
+		const tall = heightOf(biggest);
+		const peak = (from: number, to: number, seed = 0.3) => {
+			let most = 0;
+			for (let t = from; t < to; t += 0.004) {
+				const p = sinkPose(t, tall, seed);
+				most = Math.max(most, Math.hypot(p.dx, p.dz));
+			}
+			return most;
+		};
+		const first = peak(0, 0.5);
+		expect(first).toBeGreaterThan(0.1);
+		expect(first).toBeLessThanOrEqual(RUIN.shudder.most * Math.SQRT2);
+		expect(peak(RUIN.sinkS - 0.5, RUIN.sinkS)).toBeLessThan(first / 3);
+		// Fast: it crosses its rest many times a second.
+		let crossings = 0;
+		for (let t = 0.004; t < 1; t += 0.004)
+			if (Math.sign(sinkPose(t, tall, 0.3).dx) !== Math.sign(sinkPose(t - 0.004, tall, 0.3).dx))
+				crossings++;
+		expect(crossings).toBeGreaterThan(12);
+		expect(sinkPose(0.2, tall, 0.3).dx).not.toBeCloseTo(sinkPose(0.2, tall, 0.7).dx, 3);
+		// And still once it has sunk.
+		const still = sinkPose(RUIN.sinkS, tall, 0.3);
+		expect(Math.abs(still.dx) + Math.abs(still.dz)).toBe(0);
+	});
+
+	it('brings its collision down with it, never under the pile, and puts it back', () => {
+		const boxes = cityProxies(layout);
+		const i = id(biggest);
+		const shape = rubbleShape(layout, i);
+		const before = JSON.stringify(boxes);
+		const was = saveBoxes(layout, boxes, i);
+		const parts = biggest.parts;
+		const floor = shape.ground + shape.height * RUIN.craftShare;
+		const tops = () => was.map((w) => w.box.center.y + w.box.half.y);
+		sinkBoxes(layout, boxes, i, shape, 10);
+		tops().forEach((top, k) => expect(top).toBeCloseTo(Math.max(floor, parts[k]!.y1 - 10), 6));
+		for (const w of was)
+			expect(w.box.center.y - w.box.half.y).toBeGreaterThanOrEqual(shape.ground - 1e-6);
+		sinkBoxes(layout, boxes, i, shape, Infinity);
+		for (const top of tops()) expect(top).toBeCloseTo(floor, 6);
+		// All the way down is the pile collapseBoxes leaves.
+		const other = cityProxies(layout);
+		collapseBoxes(layout, other, i, shape);
+		expect(JSON.stringify(other)).toBe(JSON.stringify(boxes));
+		restoreBoxes(was);
+		expect(JSON.stringify(boxes)).toBe(before);
+	});
+
+	it('says which marks are on it: its walls and roof, not the street across from it', () => {
+		const i = 4;
+		const b = layout.buildings[i]!;
+		const f = footprintOf(b);
+		const p = b.parts[0]!;
+		expect(
+			onBuilding(layout, i, { x: (p.x0 + p.x1) / 2, y: (p.y0 + p.y1) / 2, z: p.z0 - 0.05 })
+		).toBe(true);
+		expect(
+			onBuilding(layout, i, { x: (f.x0 + f.x1) / 2, y: heights[i]!, z: (f.z0 + f.z1) / 2 })
+		).toBe(true);
+		expect(onBuilding(layout, i, { x: f.x0 - 8, y: 1, z: f.z0 })).toBe(false);
+		expect(onBuilding(layout, i, { x: f.x0, y: heights[i]! + 20, z: f.z0 })).toBe(false);
 	});
 });
 

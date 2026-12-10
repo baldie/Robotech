@@ -152,8 +152,11 @@ export const RUIN_SMOKE = {
 	ceiling: { slots: { desktop: 1, lowPower: 1 }, cap: { desktop: 24, lowPower: 8 } },
 	/** Buildings rumbling at once. */
 	dust: { slots: { desktop: 2, lowPower: 1 }, cap: { desktop: 60, lowPower: 24 } },
-	/** Collapses in the air at once, and the puffs of each. */
-	burst: { slots: { desktop: 2, lowPower: 1 }, cap: { desktop: 100, lowPower: 40 } },
+	/**
+	 * Collapses in the air at once, and the puffs of each: doubled by #581
+	 * (David: "double the amount of smoke"), from 100 and 40.
+	 */
+	burst: { slots: { desktop: 2, lowPower: 1 }, cap: { desktop: 200, lowPower: 80 } },
 	/** Piles burning at once: each its flames and its smoke. */
 	fire: {
 		slots: { desktop: 3, lowPower: 1 },
@@ -204,9 +207,19 @@ export interface RuinSmoke {
 	rumble(building: number, spots: readonly Vec3[], now: number): void;
 	/**
 	 * Down: its window smoke and dust stop, the burst goes up over `burst`,
-	 * and its pile burns at `fires`.
+	 * and its pile burns at `fires`. With `overS` (#581, the building sinking
+	 * that long), half the burst goes up at once and the rest rolls out over
+	 * it, the most at its end, when the rubble is swapped in under it.
 	 */
-	fall(building: number, burst: readonly Vec3[], fires: readonly Vec3[], now: number): void;
+	fall(
+		building: number,
+		burst: readonly Vec3[],
+		fires: readonly Vec3[],
+		now: number,
+		overS?: number
+	): void;
+	/** Its pile burns at `fires` from `now` (#581: once it has sunk). */
+	burn(building: number, fires: readonly Vec3[], now: number): void;
 	/**
 	 * A step of `dt` seconds ending at `now`. `pile` says how a fallen
 	 * building's rubble is: burning, smoking or quiet.
@@ -257,6 +270,30 @@ export function createRuinSmoke({
 		steady(RUBBLE_FLAME, r.fire.flame[t], 0.85),
 		steady(RUBBLE_SMOKE, r.fire.smoke[t], 0.9)
 	]);
+	/** A burst still rolling out (#581): its slot, from when, over how long, and how many are out. */
+	const rolls: { slot: Slot; since: number; over: number; total: number; out: number }[] = [];
+	const puff = (e: Emitter, spots: readonly Vec3[], i: number, born: number) => {
+		const p = spots[i % spots.length]!;
+		e.x = p.x;
+		e.y = p.y;
+		e.z = p.z;
+		spawn(system, e, born);
+	};
+	const roll = (now: number) => {
+		for (let k = rolls.length - 1; k >= 0; k--) {
+			const r = rolls[k]!;
+			const e = r.slot.emitters[0]!;
+			// Taken by a newer collapse: what is in the air finishes where it was.
+			if (r.slot.since !== r.since) {
+				rolls.splice(k, 1);
+				continue;
+			}
+			const u = Math.min(1, Math.max(0, (now - r.since) / r.over));
+			const due = Math.round(r.total * u * u);
+			while (r.out < due) puff(e, r.slot.spots, r.out++, now);
+			if (r.out >= r.total) rolls.splice(k, 1);
+		}
+	};
 
 	/** The slot this building has, or the oldest. */
 	const take = (list: Slot[], building: number, spots: readonly Vec3[], now: number): Slot => {
@@ -314,22 +351,23 @@ export function createRuinSmoke({
 		rumble(building, spots, now) {
 			take(dust, building, spots, now);
 		},
-		fall(building, burst, at, now) {
+		fall(building, burst, at, now, overS = 0) {
 			release(windows, building);
 			release(ceilings, building);
 			release(dust, building);
 			if (burst.length) {
 				const slot = take(bursts, building, [], now);
 				const e = slot.emitters[0]!;
-				for (let i = 0; i < e.cap; i++) {
-					const p = burst[i % burst.length]!;
-					e.x = p.x;
-					e.y = p.y;
-					e.z = p.z;
-					// Rolling out over a quarter second, the first of it at once.
-					spawn(system, e, now + 0.25 * rnd() * (i / e.cap));
-				}
+				slot.spots = burst;
+				const first = overS > 0 ? Math.ceil(e.cap / 2) : e.cap;
+				// Rolling out over a quarter second, the first of it at once.
+				for (let i = 0; i < first; i++) puff(e, burst, i, now + 0.25 * rnd() * (i / first));
+				if (first < e.cap)
+					rolls.push({ slot, since: now, over: overS, total: e.cap - first, out: 0 });
 			}
+			if (at.length) take(fires, building, at, now);
+		},
+		burn(building, at, now) {
 			if (at.length) take(fires, building, at, now);
 		},
 		step(now, dt, pile) {
@@ -344,11 +382,13 @@ export function createRuinSmoke({
 			hop(ceilings);
 			hop(dust);
 			hop(fires);
+			roll(now);
 			stepSmoke(system, now, dt);
 		},
 		get busy() {
 			return (
 				system.liveCount > 0 ||
+				rolls.length > 0 ||
 				[...windows, ...ceilings, ...dust, ...fires].some((s) => s.emitters.some((e) => e.on))
 			);
 		},
@@ -359,6 +399,7 @@ export function createRuinSmoke({
 				s.spots = [];
 				for (const e of s.emitters) e.on = false;
 			}
+			rolls.length = 0;
 			stepSmoke(system, Number.MAX_SAFE_INTEGER / 2, 0);
 		}
 	};

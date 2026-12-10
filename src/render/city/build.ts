@@ -100,6 +100,11 @@ export interface CityGeometry {
 	/** With `ruins`: the building each sign (as `signs`) and beacon (as `beacons`) goes with, or -1. */
 	readonly signOwners?: readonly number[];
 	readonly beaconOwners?: readonly number[];
+	/**
+	 * With `ruins` (#581): building `id` drawn again on its own, its body and
+	 * what stands on its roof, in world metres, for the mesh it sinks in.
+	 */
+	readonly sinking?: (id: number) => Geo;
 }
 
 export interface Beacon {
@@ -247,6 +252,33 @@ export function buildCity(
 		const mine = owners ? nearest(owners.against(at, a.y, 1.5), a.x, a.z) : NONE;
 		owned(a.x, a.z, mine, (g) => awning(g, a, lowPower));
 	}
+	// What a building takes down with it as it sinks (#581): its roof's own props.
+	const onRoof: Prop[][] = layout.buildings.map(() => []);
+	if (owners)
+		for (const p of layout.props) {
+			if (
+				p.kind === 'beacon'
+					? p.color !== 1
+					: lowPower && (LOW_POWER_SKIPS.has(p.kind) || p.kind === 'lamp')
+			)
+				continue;
+			for (const id of owners.roof(p.x, p.y, p.z)) onRoof[id]!.push(p);
+		}
+	const built = palette;
+	const sinking = (id: number): Geo => {
+		const was = palette;
+		palette = built;
+		const g = new Geo();
+		const b = layout.buildings[id]!;
+		building(g, b, id, roofAccess(layout.seed, id, b)?.house ?? null, shared);
+		for (const p of onRoof[id]!) {
+			if (p.kind === 'beacon') post(g, p);
+			else prop(g, p, lowPower);
+		}
+		g.place = IDENTITY;
+		palette = was;
+		return g;
+	};
 	const signOwners: number[] = [];
 	for (const s of layout.signs) {
 		const at = { x0: s.x, x1: s.x, z0: s.z, z1: s.z };
@@ -279,7 +311,7 @@ export function buildCity(
 		markings,
 		signs: layout.signs,
 		beacons,
-		...(ruins ? { ruins, signOwners, beaconOwners } : {})
+		...(ruins ? { ruins, signOwners, beaconOwners, sinking } : {})
 	};
 }
 

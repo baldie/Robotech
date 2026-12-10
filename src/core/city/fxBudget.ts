@@ -67,15 +67,17 @@ export const FX_SHARES = {
 	/**
 	 * Buildings coming down (#454): window smoke, rumble dust, the collapse's
 	 * burst and the rubble's fire, one pool of 540 puffs (105 on low power);
-	 * and since #531 the smoke under a badly hurt building's ceiling round the
-	 * pilot, 24 more (8). Low power fits whole (226 of the 528 left after
-	 * #483's bullet holes). On a desktop the bullet holes leave 96: this takes
-	 * them (48 puffs) and the other 516 puffs come out of the broken glass's
-	 * cap (core/city/glass GlassOptions.cede, render/city/ruinView ruinCede).
+	 * since #531 the smoke under a badly hurt building's ceiling round the
+	 * pilot, 24 more (8); and since #581 the burst doubled, 200 more (40):
+	 * 764 puffs (153). Low power fits whole (306 of the 528 left after #483's
+	 * bullet holes). On a desktop the bullet holes leave 96: this takes them
+	 * (48 puffs) and the other 716 puffs come out of the broken glass's cap
+	 * (core/city/glass GlassOptions.cede, render/city/ruinView ruinCede), so
+	 * a desktop's line is unchanged.
 	 */
 	buildingRuins: {
 		desktop: 96,
-		lowPower: 226,
+		lowPower: 306,
 		issue: 454,
 		what: 'Falling buildings: smoke, dust and fire'
 	},

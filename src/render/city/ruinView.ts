@@ -10,16 +10,22 @@ import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import {
 	burstSpots,
-	collapseBoxes,
+	heightOf,
 	partBoxes,
 	restoreBoxes,
 	rubbleShape,
+	RUIN,
 	Ruins,
+	saveBoxes,
+	sinkBoxes,
+	sinkPose,
 	terraceBoxes,
 	wallSpots,
+	type RubbleShape,
 	type RuinCause,
 	type RuinEvent,
-	type RuinHealth
+	type RuinHealth,
+	type SavedBox
 } from '../../core/city/ruin';
 import type { InteriorStream } from '../../core/city/stream';
 import type { Vec3 } from '../../core/math';
@@ -32,7 +38,7 @@ import { claimFx } from '../../core/city/fxBudget';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import { CITY_SMOKE_LOOK, createSmokeView, type SmokeLook } from '../smokeView';
 import type { GlassKit } from './glassView';
-import type { CityRuins } from './index';
+import type { CityRuins, SinkingBuilding } from './index';
 import type { CityLook } from './looks';
 
 /**
@@ -121,7 +127,12 @@ export function createRuinKit(
 	});
 	const budget = lowPower ? OVERDRAW_BUDGET.lowPower : OVERDRAW_BUDGET.desktop;
 	const most = lowPower ? SHATTER_MOST.lowPower : SHATTER_MOST.desktop;
-	const moved: ReturnType<typeof collapseBoxes> = [];
+	const moved: SavedBox[] = [];
+	/** The buildings sinking now (#581): their rubble's shape, height, and mesh. */
+	const sinking = new Map<
+		number,
+		{ shape: RubbleShape; tall: number; mesh: SinkingBuilding | null }
+	>();
 	let seconds = 0;
 	// The smoke under the ceiling round the pilot (#531): which building, and where it was laid.
 	const hazeRnd = seeded(531);
@@ -175,20 +186,66 @@ export function createRuinKit(
 		);
 	}
 
-	function fall(id: number) {
+	/** The pilot's feet inside building `id`, under its roof: not on it. */
+	function inside(id: number, p: Vec3 | null | undefined): boolean {
+		if (!p) return false;
+		return layout.buildings[id]!.parts.some(
+			(q) =>
+				p.x >= q.x0 &&
+				p.x <= q.x1 &&
+				p.z >= q.z0 &&
+				p.z <= q.z1 &&
+				p.y >= q.y0 - 0.3 &&
+				p.y < q.y1 - 0.3
+		);
+	}
+
+	/**
+	 * It starts to come down (#581): out of the tiles onto its own mesh,
+	 * which shudders and sinks; its glass, its inside and its shadow go now,
+	 * and its collision comes down with it as it goes (sink). The pilot's
+	 * terraces up its pile are there from the start: someone inside (with
+	 * Death off; on, they die, main.ts) drops through its floors onto them,
+	 * someone on its roof rides it down.
+	 */
+	function fall(id: number, pilot: Vec3 | null | undefined) {
 		const shape = rubbleShape(layout, id);
-		city.fell(id);
+		const mesh = city.sink(id);
+		if (!mesh) city.fell(id);
 		shadows?.fell(id);
 		glass?.fell(id);
-		for (const list of boxes) moved.push(...collapseBoxes(layout, list, id, shape));
-		for (const b of partBoxes(layout, footBoxes, id)) shells.add(b);
+		for (const list of boxes) moved.push(...saveBoxes(layout, list, id));
 		terraces.set(id, terraceBoxes(shape));
+		if (inside(id, pilot)) for (const b of partBoxes(layout, footBoxes, id)) shells.add(b);
 		stream()?.close(id);
-		smoke.fall(id, burstSpots(shape, lowPower ? 10 : 24), shape.fires, seconds);
+		smoke.fall(id, burstSpots(shape, lowPower ? 10 : 24), [], seconds, RUIN.sinkS);
 		if (hazed === id) {
 			hazed = -1;
 			hazeAt = null;
 		}
+		sinking.set(id, { shape, tall: heightOf(layout.buildings[id]!), mesh });
+	}
+
+	/** Each sinking building where it is now, and its collision with it. */
+	function sink() {
+		for (const [id, s] of sinking) {
+			const t = ruins.sinking(id, seconds);
+			if (t === null) continue;
+			const pose = sinkPose(t, s.tall, s.shape.seed);
+			s.mesh?.move(pose.dx, -pose.drop, pose.dz);
+			for (const list of boxes) sinkBoxes(layout, list, id, s.shape, pose.drop);
+		}
+	}
+
+	/** Sunk: swapped for its rubble, which burns, and some of its protoculture thrown onto it. */
+	function settle(id: number) {
+		const s = sinking.get(id);
+		sinking.delete(id);
+		const shape = s?.shape ?? rubbleShape(layout, id);
+		city.fell(id);
+		for (const list of boxes) sinkBoxes(layout, list, id, shape, Infinity);
+		for (const b of partBoxes(layout, footBoxes, id)) shells.add(b);
+		smoke.burn(id, shape.fires, seconds);
 		scatter(id, shape);
 	}
 
@@ -212,8 +269,10 @@ export function createRuinKit(
 					smoke.wound(e.building, wallSpots(layout, e.building, 14, 0.15, 0.95, 0.6), seconds);
 				} else if (e.kind === 'rumble') {
 					smoke.rumble(e.building, wallSpots(layout, e.building, 18, 0.45, 1, 1.2, 1), seconds);
-				} else fall(e.building);
+				} else if (e.kind === 'fall') fall(e.building, pilot);
+				else settle(e.building);
 			}
+			if (sinking.size) sink();
 			haze(pilot);
 			if (smoke.busy || view.drawn) {
 				smoke.step(seconds, dt, (id) => ruins.phase(id, seconds));
@@ -232,6 +291,7 @@ export function createRuinKit(
 			shadows?.stand();
 			restoreBoxes(moved);
 			moved.length = 0;
+			sinking.clear();
 			shells.clear();
 			terraces.clear();
 			stream()?.reopen();
