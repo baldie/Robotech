@@ -1,11 +1,15 @@
 // Protoculture pickups (#361, #576): David's Gemini doll in the city's cel
 // look, thin-instanced with a slow turn and soft bob. The original crystal
-// stays visible until the kit loads, or if it fails. The glint and collection
-// burst keep their original shaders. No bloom, no sprites.
+// stays visible until the kit loads, or if it fails. The collection burst
+// keeps its original shader. No bloom, no sprites.
 //
-// Three draw calls with the single-part doll, glints and bursts. At most three
+// The glint that twinkled beside each one is gone (David, #655: "remove the
+// spark that is next to minmei dolls, those are no longer necessary"). The
+// doll itself, its model and where it stands, are untouched.
+//
+// Two draw calls with the single-part doll and bursts. At most three
 // pickups (the current building's or nearby rubble's) are handed in.
-import { Vector2, Vector3 } from '@babylonjs/core/Maths/math';
+import { Vector3 } from '@babylonjs/core/Maths/math';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
@@ -23,16 +27,11 @@ import type { Placement } from '../../core/city/dressing';
 export const PICKUP_LOOK = {
 	/** Facets alternate these two: a pale aqua and a paler. */
 	facets: [rgb('#aeeedd'), rgb('#e3fff4')],
-	/** The glint's rim and core, and the pick-up burst's. */
-	glintRim: [0.68, 0.96, 0.88],
-	glintCore: [1, 1, 0.96],
+	/** The pick-up burst's rim and core. */
 	burstRim: [1, 0.82, 0.9],
 	burstCore: [1, 1, 1],
 	/** The crystal's bottom tip over the floor (m): it hovers about knee high. */
 	hover: 0.55,
-	/** A glint's radius (m), and where it sits on the crystal (right, up of its middle). */
-	glintRadius: 0.27,
-	glintAt: [0.1, 0.12],
 	/** The burst: its widest radius (m) and how long it lasts (ms). */
 	burstRadius: 0.75,
 	burstMs: 320
@@ -188,26 +187,14 @@ uniform mat4 viewProjection;
 uniform vec3 right;
 uniform vec3 up;
 uniform vec3 eye;
-uniform float time;
-// 1 for a glint beside a crystal (twinkles, sits on its shoulder), 0 for a burst.
-uniform float glint;
-uniform vec2 shoulder;
 varying float vCore;
 void main() {
 #include<instancesVertex>
 	vec3 o = finalWorld[3].xyz;
 	float size = length(finalWorld[0].xyz);
-	float ph = fract(sin(dot(o.xz, vec2(12.9898, 78.233))) * 43758.5453) * 6.2831;
-	float k = 1.0;
-	if (glint > 0.5) {
-		// Mostly a pin-prick, a bright flare now and then.
-		k = 0.4 + 0.6 * pow(max(0.0, sin(time * 2.1 + ph * 3.0)), 3.0);
-		o += right * shoulder.x + up * shoulder.y;
-		o.y += sin(time * 1.7 + ph) * 0.05;
-	}
 	vec3 toEye = normalize(eye - o);
 	// The core a hair nearer the eye than the rim, so it is not z-fought.
-	vec3 p = o + (right * position.x + up * position.y) * size * k + toEye * (0.01 + position.z * 0.02);
+	vec3 p = o + (right * position.x + up * position.y) * size + toEye * (0.01 + position.z * 0.02);
 	vCore = position.z;
 	gl_Position = viewProjection * vec4(p, 1.0);
 }`;
@@ -253,7 +240,6 @@ function crystalMaterial(scene: Scene, look: CityLook): ShaderMaterial {
 function starMaterial(
 	scene: Scene,
 	name: string,
-	glint: boolean,
 	rim: readonly number[],
 	core: readonly number[]
 ): ShaderMaterial {
@@ -263,22 +249,9 @@ function starMaterial(
 		{ vertexSource: STAR_VERTEX, fragmentSource: STAR_FRAGMENT },
 		{
 			attributes: ['position'],
-			uniforms: [
-				'world',
-				'viewProjection',
-				'right',
-				'up',
-				'eye',
-				'time',
-				'glint',
-				'shoulder',
-				'rim',
-				'core'
-			]
+			uniforms: ['world', 'viewProjection', 'right', 'up', 'eye', 'rim', 'core']
 		}
 	);
-	m.setFloat('glint', glint ? 1 : 0);
-	m.setVector2('shoulder', new Vector2(PICKUP_LOOK.glintAt[0], PICKUP_LOOK.glintAt[1]));
 	m.setVector3('rim', new Vector3(rim[0], rim[1], rim[2]));
 	m.setVector3('core', new Vector3(core[0], core[1], core[2]));
 	m.backFaceCulling = false;
@@ -346,24 +319,15 @@ export function createPickupView(scene: Scene, look: CityLook): PickupView {
 	const body = crystal();
 	const sparkle = star();
 	const crystalMat = crystalMaterial(scene, look);
-	const glintMat = starMaterial(
-		scene,
-		'Protoculture glint',
-		true,
-		PICKUP_LOOK.glintRim,
-		PICKUP_LOOK.glintCore
-	);
 	const burstMat = starMaterial(
 		scene,
 		'Protoculture burst',
-		false,
 		PICKUP_LOOK.burstRim,
 		PICKUP_LOOK.burstCore
 	);
 	const crystals = instanced(scene, 'Protoculture', crystalMat, body, SLOTS);
-	const glints = instanced(scene, 'Protoculture glints', glintMat, { positions: sparkle }, SLOTS);
 	const bursts = instanced(scene, 'Protoculture bursts', burstMat, { positions: sparkle }, BURSTS);
-	const mats = [crystalMat, glintMat, burstMat];
+	const mats = [crystalMat, burstMat];
 	const live: { x: number; y: number; z: number; age: number }[] = [];
 	let shown = '';
 	let time = 0;
@@ -411,10 +375,8 @@ export function createPickupView(scene: Scene, look: CityLook): PickupView {
 				pickups.forEach((p, i) => {
 					const y = p.y + PICKUP_LOOK.hover;
 					instanceMatrix(crystals.buffer, i, p.x, y, p.z, 0, 1);
-					instanceMatrix(glints.buffer, i, p.x, y + HEIGHT * 0.5, p.z, 0, PICKUP_LOOK.glintRadius);
 				});
 				draw(crystals, dolls ? 0 : pickups.length);
-				draw(glints, pickups.length);
 				dolls?.replace(
 					pickups.map((p): Placement => ({
 						item: 'doll/doll',
@@ -447,10 +409,8 @@ export function createPickupView(scene: Scene, look: CityLook): PickupView {
 				m.setVector3('eye', eye);
 				m.setFloat('time', time);
 			}
-			for (const m of [glintMat, burstMat]) {
-				m.setVector3('right', right);
-				m.setVector3('up', up);
-			}
+			burstMat.setVector3('right', right);
+			burstMat.setVector3('up', up);
 		},
 		burst(x, y, z) {
 			if (live.length >= BURSTS) live.shift();
@@ -461,7 +421,6 @@ export function createPickupView(scene: Scene, look: CityLook): PickupView {
 				triangles = 0;
 			for (const [b, per] of [
 				[crystals, body.positions.length / 9],
-				[glints, sparkle.length / 9],
 				[bursts, sparkle.length / 9]
 			] as const)
 				if (b.mesh.isEnabled()) {
@@ -477,7 +436,7 @@ export function createPickupView(scene: Scene, look: CityLook): PickupView {
 		dispose() {
 			disposed = true;
 			dolls?.dispose();
-			for (const b of [crystals, glints, bursts]) b.mesh.dispose();
+			for (const b of [crystals, bursts]) b.mesh.dispose();
 			for (const m of mats) m.dispose();
 		}
 	};
