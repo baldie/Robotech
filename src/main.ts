@@ -44,8 +44,7 @@ import { ACTIONS, type Behaviour } from './core/ai/utility';
 import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, roamRules, roamWhim, roamWorld, type RoamRules } from './core/guide/roam';
 import { ALERT, alertEnabled } from './core/guide/alert';
-import { alertGlyph, createAlertMark, pickAlertLook } from './ui/hud/alertMark';
-import { pickSting } from './ui/sting';
+import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
 import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, type CeilingBreach } from './core/arrival/arrival';
 import { createArrivalFlow } from './core/arrival/flow';
@@ -443,7 +442,6 @@ const roaming = roamEnabled(search);
 // The Zentraedi hear you (#449, Options > Experimental): a ? when it hears you,
 // a ! and a sting when it spots you. Off, it is #411's, who always knows.
 const hearing = alertEnabled(search);
-const sting = pickSting(search);
 const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
 /** The city intruder's rules in `city`, the live table in them; null with ?roam=off. */
 function roamFor(city: CityBiome): RoamRules | null {
@@ -670,7 +668,7 @@ let accumulator = createAccumulator();
 let discardDelta = true;
 const marker = createTargetMarker(document.body);
 const lockReticle = createLockReticle(document.body);
-const alertMark = createAlertMark(document.body, pickAlertLook(search));
+const alertMark = createAlertMark(document.body);
 /**
  * First contact this pass (#221 review): the Missiles button waits for it, so
  * free flight's first seconds are as they were. It carries on into the city
@@ -1131,7 +1129,7 @@ engine.runRenderLoop(() => {
 		// The city intruder's fire (#411): its tracers, and where it lands the
 		// street takes it as it takes the player's: glass, props, the buildings' sound.
 		// It spotted you (#449): the sting.
-		if (step.alerted === 'spotted') shieldSound.sting(sting);
+		if (step.alerted === 'spotted') shieldSound.sting();
 		if (step.intruderFire) {
 			const { shots, blasts } = step.intruderFire;
 			if (shots.length) intruderGunView.fire(shots, shots[0]!.from);
