@@ -77,6 +77,7 @@ import { cityEntry, pickEntry } from '../../core/arrival/wall';
 import { createSupplyView, type SupplyView } from './supplyView';
 import { createLootBeams, type LootBeams } from './lootBeams';
 import { pickLootBeams, pickRadarLoot, type LootPoint } from '../../core/onfoot/loot';
+import { pickPilotLean } from '../../core/onfoot/pilotRig';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
 import type { Vec3 } from '../../core/math';
@@ -610,6 +611,7 @@ function footKit(
 				shutters: pickShutters(search),
 				lifts: pickLifts(search),
 				liftRide: pickLiftRide(search),
+				pilotLean: pickPilotLean(search),
 				lowPower,
 				// Minmei's cassette (#450) draws near the pilot: its triangles come out of the lobbies'.
 				// So do the depots' fittings and the toolkit (#446), with Repair on.
