@@ -1639,10 +1639,16 @@ function foot(
 		return { pilot, before: pilot, event: null };
 	}
 	const at = run.foot.position;
-	const boxes = [
-		...world.near(at.x, at.z, 2.5, at.y - 3, at.y + tuning.height + 3),
-		code.machineBox(craft, mode, guardian.tuning)
-	];
+	let solids = code.machineSolids(craft, mode, guardian.tuning);
+	// A spare on its lift (#451) rises through where the pilot stands: its legs
+	// shoulder them aside, but the parts that stand clear of the street once
+	// it is up (the body, the nose, the wings, #523) pass them rather than
+	// scooping them up as it comes.
+	if (rising(run.hangar, run.clock, rules.spare?.tuning)) {
+		const sole = Math.min(...solids.map((b) => b.center.y - b.half.y));
+		solids = solids.filter((b) => b.center.y - b.half.y <= sole + 0.01);
+	}
+	const boxes = [...world.near(at.x, at.z, 2.5, at.y - 3, at.y + tuning.height + 3), ...solids];
 	const step = code.stepPilot(run.foot, intent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
 	// Not while a spare is still on its lift (#451).
 	if (
