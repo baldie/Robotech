@@ -61,10 +61,11 @@ import {
 	clearOf,
 	lineUp,
 	placeSupplies,
+	likelyFights,
 	wantsLineUp,
 	type Blocked
 } from '../../core/city/supplies';
-import type { Supply } from '../../core/meters/supplies';
+import { SUPPLIES, type Supply } from '../../core/meters/supplies';
 import { createSupplyView, pickDumbfireCrate, type SupplyView } from './supplyView';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
@@ -346,7 +347,7 @@ export function loadCityBiome(
 		glass,
 		breakables,
 		ruins,
-		supplies: suppliesKit(scene, layout, footProxies, look, search),
+		supplies: suppliesKit(scene, layout, footProxies, look, search, cassette.sites),
 		cassette,
 		depots: depotKit(scene, layout, look),
 		spare: spareKit(
@@ -444,14 +445,20 @@ function suppliesKit(
 	layout: CityLayout,
 	proxies: readonly Box[],
 	look: CityLook,
-	search: string
+	search: string,
+	sites: () => CassetteSites | null
 ): CityBiome['supplies'] {
 	let blocked: Blocked | null = null;
 	let view: SupplyView | null = null;
 	// `?supplies=lineup` (capture only): one of each ahead of the spawn.
 	const lined = wantsLineUp(search) ? lineUp(layout, citySpawn(layout, search)) : null;
 	return {
-		place: (seed) => lined ?? placeSupplies(layout, (blocked ??= clearOf(proxies)), seed),
+		place: (seed) =>
+			lined ??
+			placeSupplies(layout, (blocked ??= clearOf(proxies)), seed, SUPPLIES, {
+				// #439 rule 5: some by the breach the waves drop through, and by the cassette's shops.
+				fights: likelyFights(layout, cassetteEnabled(search) ? sites() : null)
+			}),
 		view: () => (view ??= createSupplyView(scene, look, pickDumbfireCrate(search)))
 	};
 }
