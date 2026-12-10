@@ -155,17 +155,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'smooth', label: 'B: Smooth glide' }
 		]
 	}),
-	// `?dumbcrate=crate` (render/city/supplyView pickDumbfireCrate): the dumbfire crate's look, for the #445 card.
-	choice({
-		param: 'dumbcrate',
-		label: 'Dumbfire crate',
-		about: 'With Run meters on: how the rare dumbfire crate looks at the roadside',
-		issue: 445,
-		options: [
-			{ value: 'tube', label: 'A: One big round' },
-			{ value: 'crate', label: 'B: Red-banded crate' }
-		]
-	}),
 	// `?dumbticks=green` (ui/hud/meterBars pickDumbfireTicks): a dumbfire's ticks on the bar, for the #445 card.
 	choice({
 		param: 'dumbticks',
