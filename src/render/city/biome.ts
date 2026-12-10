@@ -66,6 +66,7 @@ import {
 	type Blocked
 } from '../../core/city/supplies';
 import { SUPPLIES, type Supply } from '../../core/meters/supplies';
+import { cityEntry, pickEntry } from '../../core/arrival/wall';
 import { createSupplyView, type SupplyView } from './supplyView';
 import { createLootBeams, type LootBeams } from './lootBeams';
 import { pickLootBeams, pickRadarLoot, type LootPoint } from '../../core/onfoot/loot';
@@ -515,7 +516,11 @@ function suppliesKit(
 			lined ??
 			placeSupplies(layout, (blocked ??= clearOf(proxies)), seed, SUPPLIES, {
 				// #439 rule 5: some by the breach the waves drop through, and by the cassette's shops.
-				fights: likelyFights(layout, cassetteEnabled(search) ? sites() : null),
+				fights: likelyFights(
+					layout,
+					cassetteEnabled(search) ? sites() : null,
+					cityEntry(layout, pickEntry(search))
+				),
 				// ...and a missile crate by each UN Spacy depot's rack (#446), with Repair on.
 				caches: depots.map((d) => ({ x: d.rack.x, z: d.rack.z }))
 			}),

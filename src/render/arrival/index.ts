@@ -1,6 +1,7 @@
 // The arrival's city (#215): the city biome loaded into the running space
-// scene under the black, with the torn ceiling the fighter comes in through
-// and the plates it knocks loose. main.ts imports this module only when an
+// scene under the black, with the way in the fighter comes through: the
+// doors high on the end wall (#594, ./wall.ts), or with `?entry=ceiling` the
+// torn ceiling and the plates it knocks loose. main.ts imports this module only when an
 // arrival is on its way, so it shares the city's lazy chunk and the space boot
 // never downloads it.
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
@@ -10,14 +11,16 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Arrival, CeilingBreach } from '../../core/arrival/arrival';
-import { ceilingBreach } from '../../core/arrival/ceiling';
+import { stepDoors } from '../../core/arrival/doors';
+import { cityEntry, pickEntry } from '../../core/arrival/wall';
 import { debrisAt, debrisClock, looseDebris } from '../../core/arrival/debris';
 import { boulevardZ, leadRoute } from '../../core/guide/route';
 import type { Path } from '../../core/mission/path';
 import type { GrazeTuning } from '../../core/collision/graze';
 import { loadCityBiome, type CityBiome } from '../city/biome';
 import { WORLD_GROUP } from '../groups';
-import { holeGeometry } from './hole';
+import { holeGeometry, type HoleGeometry } from './hole';
+import { doorway, edgeGeometry, LEAF_PROUD, leafGeometry, wallGeometry } from './wall';
 
 export interface ArrivalCity {
 	readonly city: CityBiome;
@@ -28,6 +31,11 @@ export interface ArrivalCity {
 	show(on: boolean): void;
 	/** Poses the falling plates for the arrival now; null hides them. */
 	frame(arrival: Arrival | null): void;
+	/**
+	 * The wall's doors (#594, core/arrival/doors), `dtMs` on toward open or
+	 * shut as `want` says; `snap` puts them there at once (under the black).
+	 */
+	doors(want: boolean, dtMs: number, snap: boolean): void;
 }
 
 function unlit(scene: Scene, name: string, colour?: Color3): StandardMaterial {
@@ -40,20 +48,59 @@ function unlit(scene: Scene, name: string, colour?: Color3): StandardMaterial {
 	return m;
 }
 
-function holeMesh(scene: Scene, breach: CeilingBreach): Mesh {
-	const geometry = holeGeometry(breach);
-	const mesh = new Mesh('Ceiling breach', scene);
+function coloured(scene: Scene, name: string, geometry: HoleGeometry): Mesh {
+	const mesh = new Mesh(name, scene);
 	const data = new VertexData();
 	data.positions = geometry.positions;
 	data.colors = geometry.colors;
 	data.indices = geometry.indices;
 	data.applyToMesh(mesh, false);
 	// Vertex colours times a white emissive: the colours are the look, no light needed.
-	mesh.material = unlit(scene, 'Ceiling breach');
+	mesh.material = unlit(scene, name);
 	mesh.renderingGroupId = WORLD_GROUP;
 	mesh.isPickable = false;
 	mesh.alwaysSelectAsActiveMesh = true;
 	return mesh;
+}
+
+/** The wall's doors (#594): two leaves sliding into the frame's sides, and their hazard edges. */
+function wallDoors(scene: Scene, breach: CeilingBreach) {
+	const { u, v } = doorway(breach);
+	const leaf = leafGeometry(v);
+	const edge = edgeGeometry(v);
+	const x = breach.hole.x + LEAF_PROUD;
+	// Left (-z) and right (+z): the right is the left mirrored across the doorway.
+	const sides = [-1, 1].map((side) => {
+		const l = coloured(scene, `Wall door ${side}`, leaf);
+		const e = coloured(scene, `Wall door edge ${side}`, edge);
+		l.position.set(x, breach.hole.y, breach.hole.z + side * u);
+		e.position.set(x, breach.hole.y, 0);
+		e.scaling.z = -side;
+		return { side, leaf: l, edge: e };
+	});
+	let open = 0;
+	let shown = false;
+	const pose = () => {
+		const shut = 1 - open;
+		for (const { side, leaf: l, edge: e } of sides) {
+			const on = shown && shut > 1e-3;
+			l.setEnabled(on);
+			e.setEnabled(on);
+			l.scaling.z = -side * shut * u;
+			e.position.z = breach.hole.z + side * u - side * shut * u;
+		}
+	};
+	pose();
+	return {
+		show(on: boolean) {
+			shown = on;
+			pose();
+		},
+		step(want: boolean, dtMs: number, snap: boolean) {
+			open = snap ? (want ? 1 : 0) : stepDoors(open, want, dtMs);
+			pose();
+		}
+	};
 }
 
 /**
@@ -70,8 +117,12 @@ export function loadArrivalCity(
 	const lights = scene.lights.filter((light) => !lightsBefore.has(light));
 	// Where the ceiling's bays are, over the city as built.
 	const layout = city.layout;
-	const breach = ceilingBreach(layout);
-	const hole = holeMesh(scene, breach);
+	const breach = cityEntry(layout, pickEntry(search));
+	const wall = breach.kind === 'wall';
+	const hole = wall
+		? coloured(scene, 'Wall breach', wallGeometry(breach))
+		: coloured(scene, 'Ceiling breach', holeGeometry(breach));
+	const doors = wall ? wallDoors(scene, breach) : null;
 	const pieces = looseDebris(breach);
 	const plateMaterial = unlit(scene, 'Ceiling debris', new Color3(0.22, 0.24, 0.24));
 	const plates = pieces.map((piece, i) => {
@@ -89,6 +140,8 @@ export function loadArrivalCity(
 	const own: Mesh[] = [...city.view.meshes, hole];
 	const show = (on: boolean) => {
 		for (const mesh of own) mesh.setEnabled(on);
+		// The doors show as far as they are shut.
+		doors?.show(on);
 		for (const light of lights) light.setEnabled(on);
 		if (!on) for (const plate of plates) plate.setEnabled(false);
 	};
@@ -108,6 +161,9 @@ export function loadArrivalCity(
 				plate.position.set(at.position.x, at.position.y, at.position.z);
 				plate.rotation.set(at.spin.x, at.spin.y, at.spin.z);
 			});
+		},
+		doors(want, dtMs, snap) {
+			doors?.step(want, dtMs, snap);
 		}
 	};
 }

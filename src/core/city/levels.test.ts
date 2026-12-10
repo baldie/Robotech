@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { arrivalRoute, ARRIVAL } from '../arrival/arrival';
 import { ceilingBreach } from '../arrival/ceiling';
+import { wallBreach } from '../arrival/wall';
 import { pointAt } from '../mission/path';
 import { cityProxies, citySpawn } from './biome';
 import { parkedCars } from './dressing';
@@ -239,10 +240,11 @@ describe('macrossCity with levels (#297)', () => {
 
 	it('keeps the arrival’s way down clear: it comes level far above anything the levels build', () => {
 		for (const c of cities) {
-			const route = arrivalRoute(ceilingBreach(c));
-			const tops = levelsOf(c).tram ? levelsOf(c).tram!.y + TRAM.canopy + 1 : TERRACE_RISE + 2;
-			for (let s = 0; s <= route.total; s += 5)
-				expect(pointAt(route, s).y).toBeGreaterThan(tops + 100);
+			for (const route of [arrivalRoute(ceilingBreach(c)), arrivalRoute(wallBreach(c))]) {
+				const tops = levelsOf(c).tram ? levelsOf(c).tram!.y + TRAM.canopy + 1 : TERRACE_RISE + 2;
+				for (let s = 0; s <= route.total; s += 5)
+					expect(pointAt(route, s).y).toBeGreaterThan(tops + 100);
+			}
 			expect(ARRIVAL.length).toBeGreaterThan(0);
 		}
 	});

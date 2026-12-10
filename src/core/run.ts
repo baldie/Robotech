@@ -275,7 +275,10 @@ export interface RunRules {
 	} | null;
 	/** Weight (#215): the city's, unless `?gravity=off`. Absent or null in space. */
 	readonly gravity?: GravityTuning | null;
-	/** The city's torn ceiling, which a run `from: 'arrival'` comes down through (#215). */
+	/**
+	 * The city's way in, which a run `from: 'arrival'` comes down through: the
+	 * doors high on the end wall (#594), or the torn ceiling (#215, `?entry=ceiling`).
+	 */
 	readonly arrival?: CeilingBreach | null;
 	/**
 	 * The space run goes on into the city (#215; the default since #302, `?arrival=off` for none):
