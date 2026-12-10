@@ -1,6 +1,7 @@
 // Every building inside (#629, an Experimental switch): the insides of all the
 // buildings round about, each drawn whole behind its windows, which the city
-// leaves clear for them (CityView.seeInto). One set for the whole visit,
+// leaves clear for them (CityView.seeInto), each window's own pane standing in
+// for the glass, translucent (#650, interiorView PANE_FRAGMENT). One set for the whole visit,
 // shared by the pilot on foot (footStage) and the Veritech (main.ts), so
 // getting out or back in never rebuilds what is already there.
 //
@@ -77,7 +78,14 @@ export function createAllInsides(
 ): AllInsides {
 	/** Where the last frame was from, and when: the speed on plan. */
 	let last: { x: number; z: number; t: number } | null = null;
-	const views = createInsideViews(scene, world, look, { offices, sliced: true, wrecks, lights });
+	const views = createInsideViews(scene, world, look, {
+		offices,
+		sliced: true,
+		wrecks,
+		lights,
+		// Its windows clear, the panes stand in for the glass (#650).
+		street: true
+	});
 	let seen = -1;
 	/** The milliseconds spent here over the last frames, for a headless check. */
 	const spent: number[] = [];

@@ -230,6 +230,9 @@ void main() {
 	gl_Position = viewProjection * p;
 }`;
 
+/** The shopfronts' pale sea-glass, shared with the panes seen from the street (#650, interiorView). */
+export const SHOP_GLASS = [0.42, 0.62, 0.66] as const;
+
 /**
  * The cel fragment shader. `mode` (#334, the Options toggle) adds contact
  * shading, and with 'full' the cast shadows; 'off' is the shader as it was.
@@ -264,7 +267,8 @@ uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full'
 #ifdef SEE
 // Every building inside (#629): the plan of the lots whose insides are drawn
 // (core/city/seeMask), its corner (x, z) and 1 / its size in metres. A window
-// over a drawn lot is left clear, for the rooms behind it.
+// over a drawn lot is left clear, for the rooms behind it: the inside's own
+// pane, just behind, is its glass then, translucent (#650, interiorView).
 uniform sampler2D seeMask;
 uniform vec4 seeRect;
 #endif
@@ -370,7 +374,7 @@ void main() {
 		// Shopfronts: wide panes, a coloured fascia above them.
 		float pane = ${shopExpression()};
 		glass = max(glass, pane);
-		glassColor = vec3(0.42, 0.62, 0.66);
+		glassColor = vec3(${SHOP_GLASS.map(f).join(', ')});
 		float fascia = pulse(y, 3.5, 4.3, 100.0, fy);
 		albedo = mix(albedo, albedo * vec3(0.62, 0.55, 0.6), fascia);
 		// #419: each shopfront in a warm wooden surround, as at the stills' corner shop.

@@ -64,7 +64,8 @@ export function createInsideViews(
 		offices = false,
 		sliced = true,
 		wrecks = false,
-		lights = null
+		lights = null,
+		street = false
 	}: {
 		offices?: boolean;
 		sliced?: boolean;
@@ -72,6 +73,11 @@ export function createInsideViews(
 		wrecks?: boolean;
 		/** With Building destruction on (#626): a hurt building's ceiling lights go out. */
 		lights?: CeilingLights | null;
+		/**
+		 * Every building inside (#629, #650): the city leaves the windows of the
+		 * buildings drawn whole clear, so their panes are seen from the street too.
+		 */
+		street?: boolean;
 	} = {}
 ): InsideViews {
 	const slots = new Map<number, { full?: Slot; lobby?: Slot; room?: Slot }>();
@@ -103,6 +109,7 @@ export function createInsideViews(
 			leaves: false,
 			geometry: r.value,
 			furnish: slot.kind === 'full',
+			street,
 			...(wrecks ? { wrecked: () => world.interiors.isWrecked(id) } : {}),
 			...(lights
 				? {

@@ -210,6 +210,19 @@ export function solidPieces(
 	return merged;
 }
 
+/**
+ * A window's pane (#650): its colour is the room side's, as #217 drew it; its
+ * pattern and shops flag say which of the city's glass it stands in for, so
+ * from the street (Every building inside, #629) it takes that glass's tint
+ * (interiorView PANE_FRAGMENT): the shopfronts' on a shop floor, the curtain
+ * wall's, or the facade's windows'.
+ */
+export function paneStyle(building: Building, part: number, level: number): FaceStyle {
+	const p = building.parts[part];
+	const shops = !!p?.shops && level === 0;
+	return face(C.glass, p ? P[p.facade] : P.plain, { ink: false, shops });
+}
+
 /** How far under the ceiling a window head flush with it is drawn (#428). */
 export const HEAD_DROP = 0.002;
 
@@ -219,7 +232,8 @@ function perimeter(
 	w: PerimeterWall,
 	style: FaceStyle,
 	ceiling: number,
-	lite = false
+	lite = false,
+	pane: FaceStyle = face(C.glass, P.plain, { ink: false })
 ) {
 	const l = len(sub(w.b, w.a));
 	const dir: XZ = [(w.b[0] - w.a[0]) / l, (w.b[1] - w.a[1]) / l];
@@ -252,7 +266,6 @@ function perimeter(
 		// A sill, but not at the floor: there the floor is the sill, and a second face would fight it.
 		if (!door && h.y0 - w.y0 > 1e-3) g.flat(head, h.y0, true, reveal);
 	}
-	const pane = face(C.glass, P.plain, { ink: false });
 	for (const p of w.glass) panel(glass, at(p.u0, 0.06), at(p.u1, 0.06), p.y0, p.y1, inward, pane);
 }
 
@@ -620,7 +633,8 @@ export function* buildInteriorSteps(
 		const start = solid.vertexCount;
 		for (const r of f.lights) lightPanel(solid, r, f.ceiling - 0.02, light);
 		if (f.lights.length) lights.push({ floor: k, start, count: f.lights.length });
-		for (const w of f.perimeter) perimeter(solid, glass, w, wall, f.ceiling, lite);
+		const pane = paneStyle(building, f.part, f.level);
+		for (const w of f.perimeter) perimeter(solid, glass, w, wall, f.ceiling, lite, pane);
 		const faces: WallFace[] = [];
 		for (const w of f.walls)
 			partition(solid, faces, w, w.kind === 'lift' ? core : w.kind === 'spine' ? spine : part, {
