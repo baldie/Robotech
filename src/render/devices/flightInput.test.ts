@@ -971,24 +971,41 @@ describe('on foot (#222)', () => {
 		expect(step.turn).toBeGreaterThan(0);
 	});
 
-	it('leaves the pad to the lift panel while it has it: no run, sprint or getting in (#517)', () => {
+	it('presses what the reticle is on with Q, a click, RT or a still tap on the look half, once each (#577)', () => {
 		guardianInput();
 		input.setFoot(true);
-		const p = pad(0, 0, -1);
-		p.buttons[0] = { pressed: true, value: 1 };
-		p.buttons[1] = { pressed: true, value: 1 };
+		expect(input.sampleFoot(16).use).toBe(false);
+		emit(canvas, 'keydown', { code: 'KeyQ' });
+		expect(input.sampleFoot(16).use).toBe(true);
+		expect(input.sampleFoot(16).use).toBe(false);
+		// With the look held (the pointer locked), the left button presses.
+		Object.assign(page, { pointerLockElement: canvas });
+		emit(canvas, 'pointerdown', {
+			pointerType: 'mouse',
+			button: 0,
+			pointerId: 9,
+			clientX: 100,
+			clientY: 50
+		});
+		expect(input.sampleFoot(16).use).toBe(true);
+		Object.assign(page, { pointerLockElement: null });
+		// A still tap on the look half presses; a drag there only looks.
+		emit(canvas, 'pointerdown', { pointerType: 'touch', pointerId: 2, clientX: 180, clientY: 80 });
+		emit(canvas, 'pointerup', { pointerType: 'touch', pointerId: 2, clientX: 180, clientY: 80 });
+		expect(input.sampleFoot(16).use).toBe(true);
+		emit(canvas, 'pointerdown', { pointerType: 'touch', pointerId: 3, clientX: 150, clientY: 80 });
+		emit(canvas, 'pointermove', { pointerId: 3, clientX: 200, clientY: 80 });
+		emit(canvas, 'pointerup', { pointerType: 'touch', pointerId: 3, clientX: 200, clientY: 80 });
+		expect(input.sampleFoot(16).use).toBe(false);
+		// The right trigger, once a pull.
+		const p = pad(0, 0, 0);
+		p.buttons[7] = { pressed: true, value: 1 };
 		pads = [p];
-		input.setPadTaken(true);
 		input.pollFrame();
-		expect(input.sampleFoot(16)).toMatchObject({ forward: 0, right: 0, sprint: false });
-		expect(input.consumeExit()).toBe(false);
-		// Let go with B still down from closing the panel: that B is not a press.
-		input.setPadTaken(false);
 		input.pollFrame();
-		expect(input.consumeExit()).toBe(false);
-		const step = input.sampleFoot(16);
-		expect(step.forward).toBeGreaterThan(0.5);
-		expect(step.sprint).toBe(true);
+		expect(input.sampleFoot(16).use).toBe(true);
+		input.pollFrame();
+		expect(input.sampleFoot(16).use).toBe(false);
 	});
 
 	it('stands still off foot, whatever is held', () => {

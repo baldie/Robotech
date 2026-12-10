@@ -2,7 +2,8 @@
  * Lifts in the tall buildings (#465). David: "elevators in the taller
  * buildings". A pilot on foot walks up to the lift doors in the lobby, they
  * open, the pilot steps into the car, and only there, with the car stopped,
- * a panel offers every floor and the roof (#571). One press picks one: the
+ * the buttons on its wall take the reticle: a button for every floor and the
+ * roof (#571, #577, core/city/liftButtons). One press picks one: the
  * doors close, the car travels, the box over the doors counting the floors
  * as it passes them, the screen dips to black a moment, and the pilot is
  * standing in the same car on the floor they picked, facing out as the doors
@@ -158,7 +159,7 @@ export function inCar(lift: Lift, x: number, z: number): boolean {
 
 /**
  * The stop whose car the pilot at (x, y, z) stands in (#571), or -1: the
- * floor panel shows only here, and only while the car is stopped.
+ * buttons on its wall take the reticle only here, and only while the car is stopped.
  */
 export function carStop(lift: Lift, x: number, y: number, z: number): number {
 	if (!inCar(lift, x, z)) return -1;
@@ -207,7 +208,7 @@ export interface LiftRide {
 	go(lift: Lift, from: number, to: number): boolean;
 	/** One frame of `dtMs`. */
 	step(dtMs: number): RideFrame;
-	/** Riding: the pilot stands still and the panel is put away. */
+	/** Riding: the pilot stands still and the buttons take nothing. */
 	readonly riding: boolean;
 	/** Stop at once (the pilot back in the machine). */
 	reset(): void;

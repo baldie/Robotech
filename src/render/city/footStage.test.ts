@@ -12,6 +12,7 @@ import { SHUTTERS } from '../../core/city/shutters';
 import { createPilot, PILOT, STAND_STILL } from '../../core/onfoot/pilot';
 import { hasLift, liftFor, LIFTS, type Lift } from '../../core/city/lifts';
 import { createFootWorld } from '../../core/onfoot/world';
+import { buttonCentre, buttonPanel } from '../../core/city/liftButtons';
 import { createFootStage } from './footStage';
 import type { CityView, DoorCut } from './index';
 import { CITY_LOOK } from './looks';
@@ -147,7 +148,7 @@ describe('the foot stage, streaming insides (#410)', () => {
 		stage.dispose();
 	});
 
-	it('opens a lift at the pilot, offers its floors only in the car, and rides to the roof (#465, #571)', () => {
+	it('opens a lift at the pilot, takes the reticle on its buttons only in the car, and rides to the roof (#465, #571, #577)', () => {
 		const world = createFootWorld(layout, proxies, { stream: INTERIOR_STREAM });
 		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 }, doors: () => {} };
 		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null);
@@ -160,12 +161,35 @@ describe('the foot stage, streaming insides (#410)', () => {
 			}
 		const ground = lift!.stops[0]!;
 		const { door } = ground;
-		// On the landing at its doors: they open, the box over them shows the floor, no panel yet.
+		const roof = lift!.stops.length - 1;
+		/** The pilot at (x, z) on `s`'s floor, looking until the reticle rests on button `want` (or at its middle). */
+		const aimAt = (s: typeof ground, at: { x: number; z: number }, want: number) => {
+			const panel = buttonPanel(lift!, lift!.stops.indexOf(s));
+			const [bx, by, bz] = buttonCentre(panel, want);
+			let yaw = Math.atan2(bx - at.x, bz - at.z);
+			let pitch = 0;
+			let pilot = createPilot({ x: at.x, y: s.y, z: at.z }, yaw);
+			for (let k = 0; k < 12; k++) {
+				pilot = { ...pilot, yaw, pitch };
+				let view = null;
+				for (let i = 0; i < 20; i++) view = stage.frame(pilot, 16);
+				const { eye, target } = view!;
+				const dx = target.x - eye.x,
+					dy = target.y - eye.y,
+					dz = target.z - eye.z;
+				const wx = bx - eye.x,
+					wy = by - eye.y,
+					wz = bz - eye.z;
+				yaw += Math.atan2(wx, wz) - Math.atan2(dx, dz);
+				pitch += Math.atan2(wy, Math.hypot(wx, wz)) - Math.atan2(dy, Math.hypot(dx, dz));
+			}
+			return pilot;
+		};
+		// On the landing at its doors, looking at the panel through them: they
+		// open, the box over them shows the floor, and the buttons take nothing.
 		const m = [(door.a[0] + door.b[0]) / 2, (door.a[1] + door.b[1]) / 2] as const;
-		let pilot = createPilot(
-			{ x: m[0] + door.out[0] * 0.8, y: ground.y, z: m[1] + door.out[1] * 0.8 },
-			0
-		);
+		const landing = { x: m[0] + door.out[0] * 1.2, z: m[1] + door.out[1] * 1.2 };
+		let pilot = createPilot({ x: landing.x, y: ground.y, z: landing.z }, ground.facing + Math.PI);
 		const heard: string[] = [];
 		for (let i = 0; i < 40; i++) {
 			stage.frame(pilot, 16);
@@ -174,24 +198,35 @@ describe('the foot stage, streaming insides (#410)', () => {
 		expect(stage.building).toBe(lift!.id);
 		expect(heard).toContain('open');
 		expect(stage.indicator).toBe('1');
-		expect(stage.lift).toBeNull();
-		// In the car: the panel offers every stop.
-		pilot = createPilot({ x: ground.stand[0], y: ground.y, z: ground.stand[1] }, 0);
-		for (let i = 0; i < 5; i++) stage.frame(pilot, 16);
-		expect(stage.lift).toEqual({ labels: lift!.stops.map((s) => s.label), at: 0 });
+		expect(stage.inCar).toBe(-1);
+		expect(stage.aimed).toBe(-1);
+		expect(stage.intent({ ...STAND_STILL, use: true }).warp).toBeUndefined();
+		// In the car, the reticle on the roof's button: it is aimed at.
+		const inCar = { x: ground.stand[0], z: ground.stand[1] };
+		aimAt(ground, inCar, roof);
+		expect(stage.inCar).toBe(0);
+		expect(stage.aimed).toBe(roof);
 		expect(scene.getMeshByName('Lift doors')?.isEnabled()).toBe(true);
 		expect(scene.getMeshByName('Lifts')?.isEnabled()).toBe(true);
+		expect(scene.getMeshByName('Lift buttons')?.isEnabled()).toBe(true);
 		// What lobbies.test takes out of the lobbies' cap for them.
 		const tris = (name: string) => scene.getMeshByName(name)!.getTotalIndices() / 3;
 		expect(tris('Lift doors') + tris('Lifts')).toBe(LIFTS.slots * LIFTS.trianglesPerSlot);
-		// Not the floor it is on; then the roof.
-		expect(stage.choose(0)).toBe(false);
-		const roof = lift!.stops.length - 1;
-		expect(stage.choose(roof)).toBe(true);
-		expect(stage.lift).toBeNull();
-		// The ride: the pilot held still, the panel away throughout, the box
+		expect(tris('Lift buttons')).toBe(2);
+		// The car's own floor's button is never aimed at, so never rides.
+		pilot = aimAt(ground, inCar, 0);
+		expect(stage.aimed).toBe(-1);
+		const pressed = { ...STAND_STILL, use: true };
+		expect(stage.intent(pressed)).toBe(pressed);
+		stage.frame(pilot, 16);
+		expect(stage.inCar).toBe(0);
+		pilot = aimAt(ground, inCar, roof);
+		// Aimed without a press: nothing. Then the press rides.
+		expect(stage.intent(STAND_STILL).warp).toBeUndefined();
+		expect(stage.intent({ ...STAND_STILL, use: true })).toEqual(STAND_STILL);
+		// The ride: the pilot held still, the buttons taking nothing, the box
 		// counting the floors on a clear screen, then a dip and the move, once.
-		const walking = { ...STAND_STILL, forward: 1 };
+		const walking = { ...STAND_STILL, forward: 1, use: true };
 		let moved = 0;
 		let darkest = 0;
 		const counted: string[] = [];
@@ -205,24 +240,28 @@ describe('the foot stage, streaming insides (#410)', () => {
 			heard.push(...stage.sounds.map((s) => s.kind));
 			darkest = Math.max(darkest, stage.fade);
 			if (moved === 0) {
-				expect(stage.lift).toBeNull();
+				expect(stage.inCar).toBe(-1);
+				expect(stage.aimed).toBe(-1);
 				if (stage.fade === 0 && counted.at(-1) !== stage.indicator) counted.push(stage.indicator);
 			}
+			if (stage.inCar >= 0) break;
 		}
 		expect(counted).toEqual(lift!.stops.map((s) => s.label));
 		expect(moved).toBe(1);
 		expect(darkest).toBe(1);
-		expect(stage.fade).toBe(0);
 		expect(heard).toContain('close');
 		expect(pilot.position.y).toBe(lift!.stops[roof]!.y);
-		// On the roof, stopped in the car: the doors open, the box says R, the panel offers the ride down.
+		for (let i = 0; i < 40; i++) stage.frame(pilot, 16);
+		expect(stage.fade).toBe(0);
+		// On the roof, stopped in the car: the box says R, the buttons work again.
 		expect(stage.indicator).toBe('R');
-		expect(stage.lift?.at).toBe(roof);
-		expect(stage.intent(walking)).toBe(walking);
+		expect(stage.inCar).toBe(roof);
+		expect(stage.intent(STAND_STILL)).toBe(STAND_STILL);
 		stage.frame(null, 16);
-		expect(stage.lift).toBeNull();
+		expect(stage.inCar).toBe(-1);
 		expect(stage.indicator).toBe('');
 		expect(scene.getMeshByName('Lift doors')?.isEnabled()).toBe(false);
+		expect(scene.getMeshByName('Lift buttons')?.isEnabled()).toBe(false);
 		stage.dispose();
 	});
 
@@ -235,8 +274,8 @@ describe('the foot stage, streaming insides (#410)', () => {
 		const s = liftFor(layout, world.interior(id))!.stops[0]!;
 		const pilot = createPilot({ x: s.stand[0], y: s.y, z: s.stand[1] }, 0);
 		for (let i = 0; i < 20; i++) stage.frame(pilot, 16);
-		expect(stage.lift).toBeNull();
-		expect(stage.choose(1)).toBe(false);
+		expect(stage.inCar).toBe(-1);
+		expect(stage.intent({ ...STAND_STILL, use: true }).warp).toBeUndefined();
 		expect(scene.getMeshByName('Lift doors')).toBeNull();
 		stage.dispose();
 	});

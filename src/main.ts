@@ -106,7 +106,6 @@ import { bindRepairRing } from './ui/hud/repairRing';
 import { pickRepair, toughenLastDepot } from './core/depot/depots';
 import { REPAIR, repairFill } from './core/depot/repair';
 import type { DepotView } from './render/city/depotView';
-import { bindLiftPanel } from './ui/hud/liftPanel';
 import type { FootStage } from './render/city/footStage';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
@@ -856,11 +855,7 @@ const padReplay = createPadReplay();
  * out in a city; put away with it.
  */
 let footStage: FootStage | null = null;
-// The lifts (#465): the floor panel at a lift's doors, and the dip to black over a ride.
-const liftPanel = bindLiftPanel(
-	document.querySelector<HTMLElement>('#lift')!,
-	(index) => footStage?.choose(index) ?? false
-);
+// The lifts (#465): the dip to black at a ride's end. Their buttons are on the car's wall (#577).
 const liftFade = document.querySelector<HTMLElement>('#lift-fade')!;
 let liftFadeShown = 0;
 /** The supplies' view (#443): the city's, once a run has supplies in it. */
@@ -1517,9 +1512,6 @@ engine.runRenderLoop(() => {
 	const padRestart = padReplay.pressed(pads);
 	menu.pollPads(pads);
 	overlay?.pollPads(pads);
-	// The lift panel (#517): the d-pad takes it, and while it has the pad the pilot waits.
-	liftPanel.pollPads(pads);
-	input.setPadTaken(liftPanel.padHeld);
 	if (padRestart && !paused && canReplay(run)) reset();
 	else if (padRestart && !paused && retryDue()) reset(true);
 	// MIA (#460): the killing blow plays out slowly, then the frame holds.
@@ -1835,8 +1827,7 @@ engine.runRenderLoop(() => {
 	const tapeShot = cassetteShot(alpha);
 	// The shutters that started up or down this frame (#420).
 	for (const sound of footStage?.sounds ?? []) doorAudio?.play(sound.kind, sound.d);
-	// The lift's panel at its doors, and the ride's dip to black (#465).
-	liftPanel.show(paused ? null : (footStage?.lift ?? null), performance.now());
+	// The ride's dip to black (#465).
 	const fadeNow = Math.round((footStage?.fade ?? 0) * 100) / 100;
 	if (fadeNow !== liftFadeShown) {
 		liftFadeShown = fadeNow;
@@ -1854,6 +1845,9 @@ engine.runRenderLoop(() => {
 		? `${pilotNow.position.x.toFixed(2)},${pilotNow.position.y.toFixed(2)},${pilotNow.position.z.toFixed(2)},${pilotNow.yaw.toFixed(3)},${footStage?.building ?? -1}`
 		: 'in';
 	if (document.body.dataset['foot'] !== footSaid) document.body.dataset['foot'] = footSaid;
+	// The lift car the pilot stands in, stopped, and the button the reticle is on (#577): for a headless check.
+	const liftSaid = pilotNow && footStage ? `${footStage.inCar},${footStage.aimed}` : '';
+	if (document.body.dataset['lift'] !== liftSaid) document.body.dataset['lift'] = liftSaid;
 	radarHud.frame(
 		cityNow?.foot ?? null,
 		pilotNow,
@@ -2353,7 +2347,8 @@ engine.runRenderLoop(() => {
 		tiltUnavailable: input.tiltUnavailable,
 		reticle: sight ? aimToScreen(sight.point, lens()) : input.reticle,
 		guardian: !!rules.guardian,
-		foot: !!run.foot
+		foot: !!run.foot,
+		lift: !!run.foot && (footStage?.inCar ?? -1) >= 0
 	});
 	// The raw delta, not the game's: a paused menu still draws frames (#167).
 	fps.frame(engine.getDeltaTime());

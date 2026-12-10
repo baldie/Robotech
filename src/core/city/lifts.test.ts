@@ -94,7 +94,7 @@ describe('the lifts (#465)', () => {
 		}
 	});
 
-	it('is walked into, through its doors, from the stair, on every floor and on the roof (#571)', () => {
+	it('is walked into through its doors from the stair, and out again, on every floor and on the roof (#571, #577)', () => {
 		const world = createFootWorld(layout, cityProxies(layout));
 		let walked = 0;
 		for (const { inside, lift } of lifts.filter((_, i) => i % 10 === 0)) {
@@ -131,6 +131,12 @@ describe('the lifts (#465)', () => {
 				expect(to.pilot.position.y, where).toBeCloseTo(s.y, 3);
 				const p = to.pilot.position;
 				expect(carStop(lift, p.x, p.y, p.z), where).toBe(lift.stops.indexOf(s));
+				// And back out onto the landing: the doorway is open both ways (#577).
+				const back = walkTo(to.pilot, [landing], world, PILOT, { seconds: 6 });
+				expect(back.reached, `${where}, out`).toBe(1);
+				const q = back.pilot.position;
+				expect(carStop(lift, q.x, q.y, q.z), `${where}, out`).toBe(-1);
+				expect(q.y, `${where}, out`).toBeCloseTo(s.y, 3);
 				walked++;
 			}
 		}

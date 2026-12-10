@@ -19,6 +19,8 @@ export interface Readings {
 	guardian?: boolean;
 	/** The pilot is out on foot (#222): the hint is the on-foot one, and no reticle. */
 	foot?: boolean;
+	/** On foot in a stopped lift's car (#577): the hint says how to press its buttons. */
+	lift?: boolean;
 }
 
 /** As much of an element as the instruments write to. */
@@ -69,13 +71,13 @@ export function createInstruments(elements: {
 				if (reticle.style.left !== left) reticle.style.left = left;
 				if (reticle.style.top !== top) reticle.style.top = top;
 			}
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
 					controls,
 					now.foot
-						? footHint(now.device)
+						? footHint(now.device, now.lift)
 						: controlsHint(now.device, now.scheme, now.tiltUnavailable, now.guardian)
 				);
 			}

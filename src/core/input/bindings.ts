@@ -40,7 +40,11 @@ export const KEYS = {
 	 * it (#222): G, free everywhere else. Like E, taken only where Guardian is.
 	 */
 	exit: ['KeyG'],
-	/** On foot (#416): Space jumps, C held crouches. Taken only while the pilot is out. */
+	/**
+	 * On foot (#416): Space jumps, C held crouches. Taken only while the pilot
+	 * is out. There the gun's Q, its right trigger and the mouse's left button
+	 * press what the reticle is on: a lift's floor button (#577).
+	 */
 	jump: ['Space'],
 	crouch: ['KeyC'],
 	/** Opens the settings menu and closes it again (#128). */
@@ -103,9 +107,6 @@ export const PAD = {
 	back: [1, 9],
 	up: [12],
 	down: [13],
-	/** The d-pad across: a lift panel's columns (#517). */
-	left: [14],
-	right: [15],
 	replay: [0, 9],
 	launch: [0, 9]
 } as const satisfies Record<string, readonly number[]>;
