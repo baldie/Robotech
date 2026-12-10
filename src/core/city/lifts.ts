@@ -127,7 +127,9 @@ export function liftFor(layout: CityLayout, inside: Interior): Lift | null {
 		stand: mid,
 		facing
 	});
-	const stops = inside.floors.map((f) => stop(String(f.level + 1), f.y));
+	// Numbered up from the street, one a floor it stops at: over a double-height
+	// lobby (#633) the floor above it is 2, not the storey it stands on.
+	const stops = inside.floors.map((f, k) => stop(String(k + 1), f.y));
 	if (inside.roof) stops.push(stop('R', inside.roof.y));
 	const a0 = STAIR_PLAN.shaft.a0 + CORE_WALL,
 		a1 = face - CORE_WALL,

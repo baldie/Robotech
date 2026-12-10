@@ -102,7 +102,8 @@ describe('buildCity', () => {
 		const levels = buildCity(macrossCity(5), { lowPower: true });
 		const moving = (g: (typeof levels.tiles)[number]) => {
 			let n = 0;
-			for (let i = 3; i < g.faces.length; i += 4) if (g.faces[i]! >= 4) n++;
+			// Flag 4 (8 is a tall lobby's walls, #633).
+			for (let i = 3; i < g.faces.length; i += 4) if (Math.floor(g.faces[i]! / 4) % 2 === 1) n++;
 			return n;
 		};
 		expect(moving(levels.hold)).toBeGreaterThan(50);

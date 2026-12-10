@@ -38,6 +38,7 @@ import { groundSlabs } from '../../core/city/ground';
 import { PLANTER_TOP } from '../../core/city/dressing';
 import { BEACON_POST, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
 import { CORE, HEADHOUSE, HEADHOUSE_DOOR, roofAccess, type Rect } from '../../core/city/stairFrame';
+import { hasTallLobby } from '../../core/city/tallLobby';
 import {
 	levelsOf,
 	OVERPASS,
@@ -389,10 +390,16 @@ function roofFinish(seed: number): FaceStyle {
 	return face(rgb(color), pattern, { seed });
 }
 
-function partStyle(p: Part, seed: number, top: boolean, ground: number): [FaceStyle, FaceStyle] {
+function partStyle(
+	p: Part,
+	seed: number,
+	top: boolean,
+	ground: number,
+	lobby = false
+): [FaceStyle, FaceStyle] {
 	const color = palette[p.color]!;
 	const pattern: Pattern = P[p.facade];
-	const walls = face(color, pattern, { shops: p.shops, seed, ground });
+	const walls = face(color, pattern, { shops: p.shops, seed, ground, ...(lobby ? { lobby } : {}) });
 	const roof = top ? roofFinish(seed) : face(scaleRGB(color, 0.95), P.roof, { seed });
 	return [walls, roof];
 }
@@ -415,7 +422,9 @@ function building(
 			? face(scaleRGB(palette[p.color]!, 0.6), P.plain, { seed, ink: false })
 			: null;
 		const top = i === b.parts.length - 1;
-		const [walls, roofFace] = partStyle(p, seed, top, b.parts[0]!.y0);
+		// A double-height lobby (#633): the ground part's two lowest storeys one tall pane a bay.
+		const lobby = i === 0 && hasTallLobby(b);
+		const [walls, roofFace] = partStyle(p, seed, top, b.parts[0]!.y0, lobby);
 		const roof =
 			top && b.roof === 'garden'
 				? face(C.grass, P.grass, { seed })

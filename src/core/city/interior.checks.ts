@@ -10,6 +10,7 @@ import { expect, it } from 'vitest';
 import { facadeGlass } from './facade';
 import { GROUND, interiorFor, STOREY, type Interior } from './interior';
 import type { CityLayout } from './layout';
+import { hasTallLobby } from './tallLobby';
 
 /** Every `every`th building: a deterministic spread over every shape and height. */
 export function sampleIds(layout: CityLayout, every = 8): number[] {
@@ -175,10 +176,17 @@ export function interiorChecks({ city, ids, other, squareFloors, minProbes }: In
 			for (const f of inside.floors) {
 				const part = b.parts[f.part]!;
 				for (const w of f.perimeter) {
+					// A double-height lobby's ground part (#633) is its tall panes.
+					const lobby = f.part === 0 && hasTallLobby(b);
 					for (const g of w.glass) {
+						// A door through its tall glass has its own transom, over the mullions it spans.
+						const transom =
+							lobby &&
+							w.doors.some((d) => near(g.y0, d.y1) && near(g.u0, d.u0) && near(g.u1, d.u1));
+						if (transom) continue;
 						const u = w.u0 + ((g.u0 + g.u1) / 2) * w.uScale;
 						const y = (g.y0 + g.y1) / 2;
-						expect(facadeGlass(part.facade, part.shops, u, y, w.faceTop)).toBe(true);
+						expect(facadeGlass(part.facade, part.shops, u, y, w.faceTop, lobby)).toBe(true);
 					}
 				}
 			}
