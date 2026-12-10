@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Radar, RadarFrame } from '../../core/onfoot/radar';
-import { LOOT_KINDS, LOOT_LOOK } from '../../core/onfoot/loot';
+import { FOE_LOOK, LOOT_KINDS, LOOT_LOOK } from '../../core/onfoot/loot';
 import { createRadarHud, drawRadar } from './radar';
 
 /** Just enough of a document for the HUD: a canvas it cannot draw on. */
@@ -35,11 +35,18 @@ const frame = (blip: boolean): RadarFrame => ({
 	blip
 });
 
-function fakeRadar(onFoot: RadarFrame, craftBlips: boolean): Radar & { rests: number } {
+function fakeRadar(
+	onFoot: RadarFrame,
+	craftBlips: boolean
+): Radar & { rests: number; foes: unknown[] } {
 	return {
 		guessed: 0,
 		rests: 0,
-		foot: () => onFoot,
+		foes: [],
+		foot(_at, _yaw, _dt, foes) {
+			this.foes.push(foes);
+			return onFoot;
+		},
 		craft: () => craftBlips,
 		rest() {
 			this.rests++;
@@ -99,6 +106,25 @@ describe('the radar HUD (#415)', () => {
 		expect(appended[0]!.hidden).toBe(false);
 		hud.frame(kit, null, craft, 16);
 		expect(appended[0]!.hidden).toBe(true);
+	});
+
+	it('hands the foes to the scope on foot, and says how many it shows (#654)', () => {
+		const { doc, data } = fakeDoc();
+		const foe = {
+			id: 'foe.0',
+			right: 0,
+			ahead: 0.3,
+			level: 0 as const,
+			rim: false,
+			lit: 1,
+			kind: 'foe' as const
+		};
+		const radar = fakeRadar({ ...frame(false), contacts: [...frame(false).contacts, foe] }, false);
+		const hud = createRadarHud(doc, () => {});
+		const foes = [{ x: 1, y: 13, z: 2 }];
+		hud.frame({ protoculture: {} as never, radar: () => radar }, pilot, null, 16, foes);
+		expect(radar.foes).toEqual([foes]);
+		expect(data['radarFoes']).toBe('1');
 	});
 
 	it('rests the radar when the Veritech may not blip: the arrival, the ending', () => {
@@ -163,5 +189,42 @@ describe('every pickup on the scope (#556)', () => {
 		drawRadar(g, 120, { contacts, phase: 0.2, blip: false }, p, false);
 		for (const k of LOOT_KINDS)
 			if (LOOT_LOOK[k].colour !== p.amber) expect(used, k).not.toContain(LOOT_LOOK[k].colour);
+	});
+});
+
+describe('the enemy on the scope (#654)', () => {
+	const p = {
+		phos: '#8dffa8',
+		phosDim: '#6fe08c',
+		amber: '#ffb43c',
+		frame: '#2fbf5a',
+		frameDim: '#1d6b36',
+		fill: '#04150b',
+		ink: '#000'
+	};
+	const foes = [
+		{
+			id: 'foe.0',
+			right: 0.2,
+			ahead: 0.3,
+			level: 0 as const,
+			rim: false,
+			lit: 1,
+			kind: 'foe' as const
+		},
+		{ id: 'foe.1', right: 0, ahead: 1, level: 0 as const, rim: true, lit: 0, kind: 'foe' as const }
+	];
+
+	it('draws a foe in its threat colour, apart from every pickup', () => {
+		const { g, used } = recorder();
+		drawRadar(g, 120, { contacts: foes, phase: 0.2, blip: false }, p);
+		expect(used).toContain(FOE_LOOK.colour);
+		for (const k of LOOT_KINDS) expect(LOOT_LOOK[k].colour).not.toBe(FOE_LOOK.colour);
+	});
+
+	it('keeps the foe its colour with the pickups all amber', () => {
+		const { g, used } = recorder();
+		drawRadar(g, 120, { contacts: foes, phase: 0.2, blip: false }, p, false);
+		expect(used).toContain(FOE_LOOK.colour);
 	});
 });

@@ -4,6 +4,7 @@ import { gap } from './placement';
 import { pickupGuess, PROTOCULTURE_SPREAD, protocultureCounts } from './protoculture';
 import { pickupChecks, pickupSample } from './protoculture.checks';
 import { pickProtoculture } from './pick';
+import { RADAR } from '../onfoot/radar';
 
 const city = cityLayout(1);
 describe('pickupFloors (#415)', () => {
@@ -42,10 +43,11 @@ describe('protocultureCounts (#439, rule 1)', () => {
 		for (const layout of cities) {
 			const counts = protocultureCounts(layout);
 			const total = [...counts.values()].reduce((a, b) => a + b, 0);
-			expect(total, `seed ${layout.seed}`).toBeGreaterThan(180);
-			expect(total, `seed ${layout.seed}`).toBeLessThan(400);
+			// Thinned in #654: some 165 where there were 280.
+			expect(total, `seed ${layout.seed}`).toBeGreaterThan(120);
+			expect(total, `seed ${layout.seed}`).toBeLessThan(220);
 			expect([...counts.values()].every((n) => n >= 1 && n <= 3)).toBe(true);
-			// From every building, one with protoculture is within the radar's rim (#415: 120 m).
+			// From every building, one with protoculture is within the radar's rim (#415, #654: 150 m).
 			const centre = (i: number) => {
 				const l = layout.buildings[i]!.lot;
 				return [(l.x0 + l.x1) / 2, (l.z0 + l.z1) / 2] as const;
@@ -55,7 +57,7 @@ describe('protocultureCounts (#439, rule 1)', () => {
 				.map((_, i) => i)
 				.filter((i) => {
 					const [x, z] = centre(i);
-					return ids.every((h) => Math.hypot(centre(h)[0] - x, centre(h)[1] - z) > 140);
+					return ids.every((h) => Math.hypot(centre(h)[0] - x, centre(h)[1] - z) > RADAR.rim);
 				});
 			expect(stranded, `seed ${layout.seed}`).toEqual([]);
 		}
