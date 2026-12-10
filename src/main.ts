@@ -187,6 +187,7 @@ import {
 	pickDiscHud,
 	trackPanelHeight
 } from './ui/hud/discMark';
+import { KIT_NAME, kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
 import type { BayView } from './render/city/bayView';
@@ -1292,7 +1293,12 @@ function cassetteShot(alpha: number) {
 	return shotView(c.shot.eye, at);
 }
 let depotView: DepotView | null = null;
-const toolkitMark = document.querySelector<HTMLElement>('#toolkit');
+// The repair kit (#620): while one is carried, its drawing and name in the
+// disc's row over the panel, on foot too. `?kithud=off` is its kill switch;
+// `?kitshow=1` shows it for a capture.
+const kitEl = pickKitHud(search) ? document.querySelector<HTMLElement>('#kit') : null;
+const kitMark = createDiscMark(kitEl);
+const kitShow = kitForced(search);
 const repairRing = bindRepairRing(document.querySelector<SVGElement>('#repair-ring'));
 /** The depots' buildings (#446), for the last one's rule. */
 function depotIds(): number[] {
@@ -1302,8 +1308,9 @@ function depotIds(): number[] {
 function depotFrame(eye: Vec3, live: boolean) {
 	const kit = (arrivalCity?.city ?? city)?.depots ?? null;
 	const r = run.repair;
+	const ended = msSinceEnd(run) !== null;
 	if (!kit || !r || !rules.repair) {
-		if (toolkitMark && !toolkitMark.hidden) toolkitMark.hidden = true;
+		kitMark.update(kitShown(false, { ended, forced: kitShow }));
 		repairRing.show(null);
 		return;
 	}
@@ -1315,7 +1322,7 @@ function depotFrame(eye: Vec3, live: boolean) {
 		pilot && r.toolkit ? { ...pilot.position, facing: pilot.facing } : null,
 		eye
 	);
-	if (toolkitMark && toolkitMark.hidden === r.toolkit) toolkitMark.hidden = !r.toolkit;
+	kitMark.update(kitShown(r.toolkit, { ended, forced: kitShow }));
 	repairRing.show(
 		live && repairNow(run, rules) === 'repair' ? repairFill(r, rules.repair.tuning) : null
 	);
@@ -1332,7 +1339,8 @@ const discEl = pickDiscHud(search) ? document.querySelector<HTMLElement>('#disc'
 const discMark = createDiscMark(discEl);
 const discShow = discForced(search);
 const instrumentsPanel = document.querySelector<HTMLElement>('#instruments');
-if (discEl && instrumentsPanel) trackPanelHeight(instrumentsPanel, document.documentElement);
+if ((discEl || kitEl) && instrumentsPanel)
+	trackPanelHeight(instrumentsPanel, document.documentElement);
 /** Minmei's cassette (#450), each frame: the tape, the stereo and the signs, the song, the tape in hand. */
 function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const c = run.cassette;
@@ -1659,9 +1667,14 @@ engine.runRenderLoop(() => {
 			}
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
-		// Repair (#446): a toolkit taken, the pickup chime; the hull mended, the chime again.
+		// Repair (#446): a repair kit taken, the pickup chime; the hull mended, the chime again.
 		if (step.repair) {
 			shieldSound.chime();
+			// REPAIR KIT flies onto its mark in the disc's row (#620), shown at once to land on.
+			if (step.repair.taken) {
+				kitMark.update(true);
+				if (kitMark.shown()) pickupWord?.show(KIT_NAME, kitEl);
+			}
 			document.body.dataset['repair'] = step.repair.repaired ? 'repaired' : 'kit';
 		}
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.

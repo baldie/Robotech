@@ -596,11 +596,13 @@ nav,
 	height: 0.62rem;
 }
 
-/* Minmei's disc (#548, #555): just above the instruments' panel, on its left
-   edge, over the scene. The panel's height is kept in --instruments-height by
-   src/ui/hud/discMark.ts, so it stands on the panel however tall that is.
-   Never takes a touch. The look is in ./ui/theme.css. */
-#disc {
+/* What the pilot carries (#548, #555, #620): Minmei's disc, then the repair
+   kit, in one row just above the instruments' panel, on its left edge, over
+   the scene; either alone takes the first spot. The panel's height is kept in
+   --instruments-height by src/ui/hud/discMark.ts, so the row stands on the
+   panel however tall that is. Never takes a touch. The look is in
+   ./ui/theme.css. */
+#carried {
 	position: fixed;
 	left: max(1rem, env(safe-area-inset-left));
 	bottom: calc(
@@ -608,20 +610,28 @@ nav,
 	);
 	display: flex;
 	align-items: center;
-	gap: 0.45rem;
+	gap: 1rem;
 	pointer-events: none;
 	z-index: 1;
 }
-#disc[hidden] {
+#disc,
+#kit {
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
+}
+#disc[hidden],
+#kit[hidden] {
 	display: none;
 }
-#disc .art {
+#disc .art,
+#kit .art {
 	display: block;
 	width: 3.6rem;
 	height: 2.77rem;
 	flex: none;
 }
-body.ended #disc {
+body.ended #carried {
 	visibility: hidden;
 }
 

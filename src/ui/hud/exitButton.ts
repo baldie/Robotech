@@ -17,7 +17,7 @@ export interface ExitPresses {
 
 /**
  * `take` and `play`: Minmei's cassette (#450), on the same slot on foot.
- * `kit` and `repair`: a depot's toolkit, and the hold that repairs (#446).
+ * `kit` and `repair`: a depot's repair kit (#620's word), and the hold that repairs (#446).
  */
 export type ExitOffer = 'out' | 'in' | 'take' | 'play' | 'kit' | 'repair' | null;
 
@@ -26,7 +26,7 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	in: 'Get in',
 	take: 'Take tape',
 	play: 'Play tape',
-	kit: 'Take toolkit',
+	kit: 'Take repair kit',
 	repair: 'Hold: repair'
 };
 /** The thumb column below it, in order (index.html). */

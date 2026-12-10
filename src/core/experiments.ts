@@ -139,7 +139,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		on: 'on',
 		label: 'Repair',
 		about:
-			'With Death on: UN Spacy depots stand in the city. Get out, take a toolkit from one, and hold the button beside the Veritech to mend its hull',
+			'With Death on: UN Spacy depots stand in the city. Get out, take a repair kit from one (one at a time), and hold the button beside the Veritech to mend its hull',
 		issue: 446
 	}),
 	// `?gunfx=clean` (core/gun/fx pickGunFx, render/gun): #220's even tracers back.

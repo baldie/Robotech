@@ -191,9 +191,6 @@
 			<!-- The run's meters (#442, Options > Experimental > Run meters): tick bars
 			     for fuel, missiles, shield and the gun pod, filled by src/ui/hud/meterBars.ts. -->
 			<div id="meters" hidden></div>
-			<!-- Repair (#446, Options > Experimental): the toolkit in the pilot's hand,
-			     shown while one is carried. A shape, never a menu. -->
-			<div id="toolkit" role="img" aria-label="Carrying a toolkit" hidden></div>
 			<!-- Speed and throttle: the Veritech's, so hidden on foot (#495). -->
 			<div id="gauge">
 				<span class="label">Speed</span>
@@ -203,23 +200,44 @@
 			</div>
 			<p id="controls">Mouse turn · W/S pitch · A/D roll · Wheel throttle · Shift boost</p>
 		</aside>
-		<!-- Minmei's disc (#450, #548, #555): while the pilot carries it, a flat drawing
-		     of the pickup (the #539 kit, in its colours) and its name, just above the
-		     instruments' panel on its left edge. Shown by src/ui/hud/discMark.ts. -->
-		<div id="disc" role="img" aria-label="Carrying Minmei's disc" hidden>
-			<svg class="art" viewBox="0 0 52 40" aria-hidden="true">
-				<rect class="face" x="2" y="2" width="48" height="36" rx="4" />
-				<path class="panel" d="M2 11h34a4 4 0 0 1 4 4v15H2z" />
-				<rect class="slot" x="20" y="2.6" width="14" height="3.4" rx="1" />
-				<circle class="reel" cx="43.5" cy="9" r="5" />
-				<rect class="spine" x="2" y="30" width="38" height="8" />
-				<rect class="spine-end" x="40" y="30" width="10" height="8" />
-				<rect class="label" x="6" y="31.4" width="27" height="5.2" rx="0.6" />
-				<text class="pen" x="19.5" y="35.5" text-anchor="middle">MINMEI</text>
-				<path class="crease" d="M2 30h48" />
-				<rect class="edge" x="2" y="2" width="48" height="36" rx="4" />
-			</svg>
-			<span class="name">Minmei's disc</span>
+		<!-- What the pilot carries, in one row just above the instruments' panel on
+		     its left edge (#548, #555, #620): Minmei's disc first, the repair kit
+		     after it, each alone in the first spot. Placed by style.css #carried. -->
+		<div id="carried">
+			<!-- Minmei's disc (#450, #548, #555): while the pilot carries it, a flat drawing
+			     of the pickup (the #539 kit, in its colours) and its name, just above the
+			     instruments' panel on its left edge. Shown by src/ui/hud/discMark.ts. -->
+			<div id="disc" role="img" aria-label="Carrying Minmei's disc" hidden>
+				<svg class="art" viewBox="0 0 52 40" aria-hidden="true">
+					<rect class="face" x="2" y="2" width="48" height="36" rx="4" />
+					<path class="panel" d="M2 11h34a4 4 0 0 1 4 4v15H2z" />
+					<rect class="slot" x="20" y="2.6" width="14" height="3.4" rx="1" />
+					<circle class="reel" cx="43.5" cy="9" r="5" />
+					<rect class="spine" x="2" y="30" width="38" height="8" />
+					<rect class="spine-end" x="40" y="30" width="10" height="8" />
+					<rect class="label" x="6" y="31.4" width="27" height="5.2" rx="0.6" />
+					<text class="pen" x="19.5" y="35.5" text-anchor="middle">MINMEI</text>
+					<path class="crease" d="M2 30h48" />
+					<rect class="edge" x="2" y="2" width="48" height="36" rx="4" />
+				</svg>
+				<span class="name">Minmei's disc</span>
+			</div>
+			<!-- The repair kit (#446, #620, Options > Experimental > Repair): while the
+			     pilot carries one, a flat drawing of it (render/city/depotView's red steel
+			     box and its handle, in their colours) and its name. Shown by
+			     src/ui/hud/kitMark.ts; one at a time, so it is the only inventory. -->
+			<div id="kit" role="img" aria-label="Carrying a repair kit" hidden>
+				<svg class="art" viewBox="0 0 52 40" aria-hidden="true">
+					<path class="grip" d="M14 15V7.5h24V15" />
+					<path class="handle" d="M14 15V7.5h24V15" />
+					<rect class="box" x="2" y="14" width="48" height="24" rx="2" />
+					<path class="lid" d="M2 21v-5a2 2 0 0 1 2-2h44a2 2 0 0 1 2 2v5z" />
+					<path class="seam" d="M2 21h48" />
+					<rect class="latch" x="22.5" y="18.5" width="7" height="5" rx="0.8" />
+					<rect class="edge" x="2" y="14" width="48" height="24" rx="2" />
+				</svg>
+				<span class="name">Repair kit</span>
+			</div>
 		</div>
 		<script>
 			// The bundle 404s or throws before main.ts can say why (#115): say it here,

@@ -263,7 +263,45 @@ nav button:focus-visible::before,
 	stroke: var(--ui-ink);
 	stroke-width: 2;
 }
-#disc .name {
+/* The repair kit (#620): render/city/depotView's toolkit drawn flat in its own
+   colours (DEPOT_LOOK: the red steel box, its handle the supplies' dark grey),
+   the lid a shade lighter where the light falls on it, a grey latch on the
+   seam, ink-outlined like the disc. No logo: a workshop's kit. */
+#kit .art .box {
+	fill: #b8452f;
+}
+#kit .art .lid {
+	fill: #cf5b43;
+}
+#kit .art .seam {
+	stroke: var(--ui-ink);
+	stroke-width: 1;
+}
+#kit .art .latch {
+	fill: #9a9f9b;
+	stroke: var(--ui-ink);
+	stroke-width: 0.8;
+}
+#kit .art .grip,
+#kit .art .handle {
+	fill: none;
+	stroke-linejoin: round;
+}
+#kit .art .grip {
+	stroke: var(--ui-ink);
+	stroke-width: 6;
+}
+#kit .art .handle {
+	stroke: #6e7370;
+	stroke-width: 3;
+}
+#kit .art .edge {
+	fill: none;
+	stroke: var(--ui-ink);
+	stroke-width: 2;
+}
+#disc .name,
+#kit .name {
 	color: var(--ui-amber);
 	font-size: var(--ui-step--1);
 	font-weight: 800;
@@ -908,8 +946,10 @@ body.impact #scene {
 #meters.pulse .tick.on {
 	animation: meters-pulse 360ms steps(3, end) 1;
 }
-/* The pickup word lands on Minmei's disc too (#548): its outline flashes white. */
-#disc.pulse .art .edge {
+/* The pickup word lands on Minmei's disc too (#548), and on the repair kit
+   (#620): its outline flashes white. */
+#disc.pulse .art .edge,
+#kit.pulse .art .edge {
 	animation: disc-pulse 360ms steps(3, end) 1;
 }
 @keyframes disc-pulse {
@@ -926,7 +966,8 @@ body.impact #scene {
 }
 @media (prefers-reduced-motion: reduce) {
 	#meters.pulse .tick.on,
-	#disc.pulse .art .edge {
+	#disc.pulse .art .edge,
+	#kit.pulse .art .edge {
 		animation: none;
 	}
 }
