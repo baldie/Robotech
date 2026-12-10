@@ -971,6 +971,26 @@ describe('on foot (#222)', () => {
 		expect(step.turn).toBeGreaterThan(0);
 	});
 
+	it('leaves the pad to the lift panel while it has it: no run, sprint or getting in (#517)', () => {
+		guardianInput();
+		input.setFoot(true);
+		const p = pad(0, 0, -1);
+		p.buttons[0] = { pressed: true, value: 1 };
+		p.buttons[1] = { pressed: true, value: 1 };
+		pads = [p];
+		input.setPadTaken(true);
+		input.pollFrame();
+		expect(input.sampleFoot(16)).toMatchObject({ forward: 0, right: 0, sprint: false });
+		expect(input.consumeExit()).toBe(false);
+		// Let go with B still down from closing the panel: that B is not a press.
+		input.setPadTaken(false);
+		input.pollFrame();
+		expect(input.consumeExit()).toBe(false);
+		const step = input.sampleFoot(16);
+		expect(step.forward).toBeGreaterThan(0.5);
+		expect(step.sprint).toBe(true);
+	});
+
 	it('stands still off foot, whatever is held', () => {
 		guardianInput();
 		emit(canvas, 'keydown', { code: 'KeyW' });

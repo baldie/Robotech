@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_ROWS, panelColumns, panelOrder, settleTyped, TYPE_MS, typeDigit } from './liftPanel';
+import {
+	MAX_ROWS,
+	moveHighlight,
+	padPress,
+	panelColumns,
+	panelOrder,
+	settleTyped,
+	TYPE_MS,
+	typeDigit
+} from './liftPanel';
 
 const labels = (n: number, roof = true) => [
 	...Array.from({ length: n }, (_, i) => String(i + 1)),
@@ -48,5 +57,48 @@ describe('the lift panel (#465)', () => {
 		// 2 then 9: no 29th, so the 9 starts again on its own: the ninth.
 		const two = typeDigit(l, null, '2', 0);
 		expect(typeDigit(l, two.typed, '9', 100).go).toBe(8);
+	});
+});
+
+describe('the lift panel on a gamepad (#517)', () => {
+	// 1..5 and R, two across: [5, R] / [3, 4] / [1, 2].
+	it('moves the highlight across the panel as it is laid out, stopping at its edges', () => {
+		expect(moveHighlight(0, 6, 2, 'up')).toBe(2);
+		expect(moveHighlight(2, 6, 2, 'up')).toBe(4);
+		expect(moveHighlight(4, 6, 2, 'up')).toBe(4);
+		expect(moveHighlight(5, 6, 2, 'down')).toBe(3);
+		expect(moveHighlight(1, 6, 2, 'down')).toBe(1);
+		expect(moveHighlight(0, 6, 2, 'right')).toBe(1);
+		expect(moveHighlight(1, 6, 2, 'right')).toBe(1);
+		expect(moveHighlight(3, 6, 2, 'left')).toBe(2);
+		expect(moveHighlight(2, 6, 2, 'left')).toBe(2);
+	});
+
+	it('goes up into a short top row at its last button, and never off its end', () => {
+		// 1..4 and R, two across: [R] / [3, 4] / [1, 2].
+		expect(moveHighlight(3, 5, 2, 'up')).toBe(4);
+		expect(moveHighlight(2, 5, 2, 'up')).toBe(4);
+		expect(moveHighlight(4, 5, 2, 'right')).toBe(4);
+		expect(moveHighlight(4, 5, 2, 'down')).toBe(2);
+	});
+
+	it('takes the pad on a d-pad press, from the floor the pilot is on', () => {
+		const n = 6;
+		expect(padPress(n, 2, 2, null, 'up')).toEqual({ highlight: 4, go: -1, close: false });
+		expect(padPress(n, 2, 2, null, 'left')).toEqual({ highlight: 2, go: -1, close: false });
+	});
+
+	it('leaves A and B to the pilot until the panel has the pad', () => {
+		// A sprints and B gets back in, where the panel is only on show.
+		expect(padPress(6, 2, 2, null, 'confirm')).toEqual({ highlight: null, go: -1, close: false });
+		expect(padPress(6, 2, 2, null, 'back')).toEqual({ highlight: null, go: -1, close: false });
+	});
+
+	it('rides to the highlighted floor on A, and puts the panel away on B', () => {
+		expect(padPress(6, 2, 2, 5, 'confirm')).toEqual({ highlight: 5, go: 5, close: false });
+		// A on the floor the pilot is on does nothing, as a tap there does nothing.
+		expect(padPress(6, 2, 2, 2, 'confirm')).toEqual({ highlight: 2, go: -1, close: false });
+		expect(padPress(6, 2, 2, 5, 'back')).toEqual({ highlight: null, go: -1, close: true });
+		expect(padPress(6, 2, 2, 5, 'down')).toEqual({ highlight: 3, go: -1, close: false });
 	});
 });

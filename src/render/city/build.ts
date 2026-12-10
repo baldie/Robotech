@@ -958,7 +958,13 @@ function lanes(layout: CityLayout, g: Geo) {
 			at = Math.max(at, b);
 		}
 		if (at < s.to) runs.push([at, s.to]);
-		const put = (a: number, b: number, off0: number, off1: number, style: typeof white) => {
+		// A strip a..b along the street, off0..off1 across it. Either pair may come
+		// in either order: the strip is wound from their min to their max, so it
+		// always faces up (#512: the stop lines at a run's start came reversed,
+		// faced down and were culled).
+		const put = (a0: number, b0: number, o0: number, o1: number, style: typeof white) => {
+			const [a, b] = a0 < b0 ? [a0, b0] : [b0, a0];
+			const [off0, off1] = o0 < o1 ? [o0, o1] : [o1, o0];
 			if (s.axis === 'x')
 				g.quad(
 					[a, y, s.at + off0],
@@ -1002,13 +1008,11 @@ function lanes(layout: CityLayout, g: Geo) {
 					[b, 1, 1],
 					[a, -1, -1]
 				] as const) {
-					const lo = side * (s.median > 0 ? s.median / 2 : 0.4);
-					const hi = side * (half - 0.6);
 					put(
 						end - dir * (stop + 0.6),
 						end - dir * stop,
-						Math.min(lo, hi),
-						Math.max(lo, hi),
+						side * (s.median > 0 ? s.median / 2 : 0.4),
+						side * (half - 0.6),
 						white
 					);
 					arrow(g, s, end - dir * 10, dir, side * laneMid, white, y);
