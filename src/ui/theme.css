@@ -214,6 +214,60 @@ nav button:focus-visible::before,
 #instruments #meters .meter.empty .label {
 	color: var(--ui-amber);
 }
+/* Minmei's disc (#548, #555): the pickup drawn flat in its own colours (the
+   #539 kit: a cream frame, the record store's pink panel, a grey reel, the
+   label in blue pen on its spine), ink-outlined like the city's cel shading;
+   its name amber and ink-outlined, as every mark over the scene. */
+#disc .art .face {
+	fill: #ead9b3;
+}
+#disc .art .panel {
+	fill: #cf6f8b;
+}
+#disc .art .slot {
+	fill: #8b8a6c;
+}
+#disc .art .reel {
+	fill: #9c9f99;
+	stroke: #4a4c48;
+	stroke-width: 1;
+}
+#disc .art .spine {
+	fill: #b25a74;
+}
+#disc .art .spine-end {
+	fill: #cbb98f;
+}
+#disc .art .label {
+	fill: #efe4c4;
+}
+#disc .art .pen {
+	fill: #2d4f9c;
+	font: 700 4.4px var(--ui-font);
+	letter-spacing: 0.2px;
+}
+#disc .art .crease {
+	stroke: var(--ui-ink);
+	stroke-width: 1;
+}
+#disc .art .edge {
+	fill: none;
+	stroke: var(--ui-ink);
+	stroke-width: 2;
+}
+#disc .name {
+	color: var(--ui-amber);
+	font-size: var(--ui-step--1);
+	font-weight: 800;
+	letter-spacing: var(--ui-track);
+	text-transform: uppercase;
+	text-shadow:
+		0 0 1px var(--ui-ink),
+		1px 1px 0 var(--ui-ink);
+	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
+	paint-order: stroke fill;
+	white-space: nowrap;
+}
 /* Segment numerals (src/ui/hud/segments.ts): the text stays for screen
    readers, the segments are what the eye reads. */
 #speed.has-segments {
@@ -846,6 +900,16 @@ body.impact #scene {
 #meters.pulse .tick.on {
 	animation: meters-pulse 360ms steps(3, end) 1;
 }
+/* The pickup word lands on Minmei's disc too (#548): its outline flashes white. */
+#disc.pulse .art .edge {
+	animation: disc-pulse 360ms steps(3, end) 1;
+}
+@keyframes disc-pulse {
+	0%,
+	66% {
+		stroke: var(--ui-paper);
+	}
+}
 @keyframes meters-pulse {
 	0%,
 	66% {
@@ -853,7 +917,44 @@ body.impact #scene {
 	}
 }
 @media (prefers-reduced-motion: reduce) {
-	#meters.pulse .tick.on {
+	#meters.pulse .tick.on,
+	#disc.pulse .art .edge {
+		animation: none;
+	}
+}
+/* The Veritech's telemetry booting up (#552, ui/hud/telemetry): back in the
+   cockpit, the meters, the marker and the lock flicker on, a cold CRT taking
+   a few tries to catch, on the steps the rest of the HUD moves on. On foot
+   main.ts hides them. Reduced motion: they are simply there. */
+body[data-telemetry='boot'] #meters,
+body[data-telemetry='boot'] #target,
+body[data-telemetry='boot'] #lock {
+	animation: telemetry-boot 600ms steps(1, end) both;
+}
+@keyframes telemetry-boot {
+	0% {
+		opacity: 0;
+	}
+	12% {
+		opacity: 0.7;
+	}
+	22% {
+		opacity: 0;
+	}
+	40% {
+		opacity: 0.9;
+	}
+	52% {
+		opacity: 0.3;
+	}
+	68% {
+		opacity: 1;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	body[data-telemetry='boot'] #meters,
+	body[data-telemetry='boot'] #target,
+	body[data-telemetry='boot'] #lock {
 		animation: none;
 	}
 }

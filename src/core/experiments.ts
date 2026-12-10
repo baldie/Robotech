@@ -97,15 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?hear=on` (core/guide/alert, core/guide/roam): the city's Zentraedi hear and spot you.
-	toggle({
-		param: 'hear',
-		on: 'on',
-		label: 'Zentraedi hear you',
-		about:
-			'The city intruder only knows what it hears or sees: a ? when it hears you, a ! and a sting when it spots you',
-		issue: 449
-	}),
 	// `?death=on` (core/death/death pickDeath, ui/hud/mia): hull hits, MIA and the retry, in the city.
 	toggle({
 		param: 'death',
@@ -124,15 +115,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'With Death on: a Zentraedi that sees your parked Veritech wrecks it, and one spare rises from bay doors across the city',
 		issue: 451
 	}),
-	// `?waves=on` (core/waves, core/run, ui/hud/waveHud): the roguelike loop's waves.
-	toggle({
-		param: 'waves',
-		on: 'on',
-		label: 'Waves',
-		about:
-			'Three waves through the ceiling breach, a quiet spell between, a boss on the third; beat it and the run is won',
-		issue: 447
-	}),
 	// `?meters=on` (core/meters, core/run, ui/hud/meterBars): the roguelike loop's meters.
 	toggle({
 		param: 'meters',
@@ -141,19 +123,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Fuel that burns only in Fighter, counted missiles (or a rare dumbfire) and a gun pod that recharges, as tick bars in the city',
 		issue: 442
-	}),
-	// `?pickupword=smooth` (ui/hud/pickupWord pickPickupWord): how the pickup word
-	// flies into the meters, the #505 card. `?pickupword=off` is its kill switch.
-	choice({
-		param: 'pickupword',
-		label: 'Pickup word',
-		about:
-			'How PROTOCULTURE moves into the meters when you pick it up (with Run meters on). Pick its motion',
-		issue: 505,
-		options: [
-			{ value: 'twos', label: 'A: On twos' },
-			{ value: 'smooth', label: 'B: Smooth glide' }
-		]
 	}),
 	// `?dumbticks=green` (ui/hud/meterBars pickDumbfireTicks): a dumbfire's ticks on the bar, for the #445 card.
 	choice({
@@ -165,16 +134,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'white', label: 'A: White' },
 			{ value: 'green', label: 'B: Green, as salvos' }
 		]
-	}),
-	// `?caralarm=on` (core/audio/carAlarm pickCarAlarm, ui/carAlarmAudio): a dented
-	// car's alarm, David's own recordings (his verdict D on #470).
-	toggle({
-		param: 'caralarm',
-		on: 'on',
-		label: 'Car alarms',
-		about:
-			'Dent a car in Macross City and its alarm goes off for 8 s; hit it again to choke it off',
-		issue: 430
 	}),
 	// `?buildings=on` (core/city/ruin pickRuins, render/city/ruinView): buildings take damage and come down.
 	toggle({
@@ -193,18 +152,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'With Death on: UN Spacy depots stand in the city. Get out, take a toolkit from one, and hold the button beside the Veritech to mend its hull',
 		issue: 446
-	}),
-	// `?rubble=b` (render/city/rubble pickRubbleLook): what a fallen building's rubble looks like, for the #537 card.
-	choice({
-		param: 'rubble',
-		label: 'Building destruction: rubble',
-		about: 'With Building destruction on: the material of a fallen building’s rubble pile',
-		issue: 537,
-		options: [
-			{ value: 'a', label: 'A: Wall-tinted concrete' },
-			{ value: 'b', label: 'B: Plain grey concrete' },
-			{ value: 'c', label: 'C: Scorched dark' }
-		]
 	}),
 	// `?cassette=on` (core/cassette, render/city/cassetteView, ui/cassetteAudio): Minmei's cassette.
 	toggle({
@@ -225,6 +172,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		options: [
 			{ value: 'pop', label: 'A: Synth-pop' },
 			{ value: 'ballad', label: 'B: Slow ballad' }
+		]
+	}),
+	// `?impactclip=debris` (core/audio/city pickImpactClip): the sound of a round on the street, for the #564 card.
+	choice({
+		param: 'impactclip',
+		label: 'Impact sound: street',
+		about: 'Which of your recordings plays where a round lands on the street or a lawn',
+		issue: 564,
+		options: [
+			{ value: 'concrete', label: 'A: Concrete' },
+			{ value: 'debris', label: 'B: Small debris' }
 		]
 	})
 ];

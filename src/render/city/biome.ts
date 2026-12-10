@@ -12,7 +12,6 @@ import {
 } from '../../core/city/biome';
 import { pickRuins, ruinedWorld } from '../../core/city/ruin';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
-import { pickRubbleLook } from './rubble';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
@@ -228,8 +227,7 @@ export function loadCityBiome(
 	const shell = createCity(scene, shellLayout(layout), {
 		lowPower,
 		look,
-		ruins: ruinsOn,
-		rubbleLook: pickRubbleLook(search)
+		ruins: ruinsOn
 	});
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
 	const evacuation: Evacuation = evacuate(layout, { lowPower }, dressCity(layout, { lowPower }));
@@ -255,7 +253,7 @@ export function loadCityBiome(
 	const glass = pickGlass(search)
 		? createGlassKit(scene, layout, look, { lowPower, cede: ruinsOn ? ruinPuffs(lowPower) : 0 })
 		: null;
-	// Car alarms (#430, Options > Experimental > Car alarms): a dented car's alarm goes off.
+	// Car alarms (#430, standard since #545, `?caralarm=off`): a dented car's alarm goes off.
 	// Cars blow up under fire (#479): standard, `?carblast=off` the kill switch.
 	const carFires =
 		breakable && pickCarBlast(search) ? createCarFireView(scene, look, { lowPower }) : null;
@@ -313,7 +311,8 @@ export function loadCityBiome(
 					terraces,
 					shells,
 					footBoxes: footProxies,
-					shadows: rig
+					shadows: rig,
+					protoculture: () => foot?.protoculture ?? null
 				})
 			: null;
 	const view: CityView = {
@@ -333,7 +332,17 @@ export function loadCityBiome(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
 	foot = pickFoot(search)
-		? footKit(scene, layout, footProxies, view, search, standing, lowPower, cassette.targets)
+		? footKit(
+				scene,
+				layout,
+				footProxies,
+				view,
+				search,
+				standing,
+				lowPower,
+				cassette.targets,
+				ruinsOn
+			)
 		: null;
 	return {
 		seed,
@@ -477,7 +486,9 @@ function footKit(
 	search: string,
 	standing: (world: FootWorld) => FootWorld,
 	lowPower: boolean,
-	cassette: () => readonly RadarTarget[] = () => []
+	cassette: () => readonly RadarTarget[] = () => [],
+	/** Building destruction (#454): a badly hurt building's offices are wrecked (#531). */
+	wrecks = false
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
 	// The insides streamed round the pilot (#410), unless `?interiors=off`.
@@ -511,7 +522,8 @@ function footKit(
 				// So do the depots' fittings and the toolkit (#446), with Repair on.
 				reserve:
 					(cassetteEnabled(search) ? CASSETTE_TRIANGLES : 0) +
-					(pickRepair(search) ? DEPOT_TRIANGLES : 0)
+					(pickRepair(search) ? DEPOT_TRIANGLES : 0),
+				wrecks
 			})
 	};
 }

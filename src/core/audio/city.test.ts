@@ -13,6 +13,10 @@ import {
 	buildingEvent,
 	cityBedTarget,
 	cityGain,
+	impactEvent,
+	cityUses,
+	pickImpactClip,
+	pickImpactSound,
 	stepCity,
 	treeEvent,
 	type CityEvent,
@@ -220,5 +224,90 @@ describe('the city bed (#225)', () => {
 describe('David’s window shatters (#225)', () => {
 	it('are the five glass_shatter files glassAudio picks up', () => {
 		expect(GLASS_SHATTER_NAMES).toHaveLength(5);
+	});
+});
+
+describe('where a round lands (#561)', () => {
+	it('sounds on a building as before, whatever lies under it', () => {
+		expect(impactEvent('round', 'wall', 'concrete', false)).toBe('wall');
+		expect(impactEvent('round', 'roof', 'grass', false)).toBe('roof');
+		expect(impactEvent('missile', 'wall', 'concrete', false)).toBe('heavy');
+	});
+
+	it('sounds on the street, a lawn and a tree, by what it struck', () => {
+		expect(impactEvent('round', null, 'concrete', false)).toBe('ground');
+		expect(impactEvent('round', null, 'grass', false)).toBe('grass');
+		expect(impactEvent('round', null, 'concrete', true)).toBe('treeHit');
+		expect(run('ground', 1, 0)).toEqual(['concrete_damage']);
+		expect(run('grass', 1, 0)).toEqual(['concrete_damage']);
+		expect(run('treeHit', 1, 0)).toEqual(['small_tree_damage']);
+	});
+
+	it('leaves a burst, a slam or a foot on the street to its own sound', () => {
+		for (const cause of [
+			'missile',
+			'dumbfire',
+			'slam',
+			'stomp',
+			'landing',
+			'scrape',
+			'burner'
+		] as const)
+			expect(impactEvent(cause, null, 'concrete', false)).toBeNull();
+	});
+
+	it('plays a lawn duller and softer than the street', () => {
+		const street = stepCity(CITY_IDLE, 0, [{ event: 'ground', distance: 5 }], flat).plays[0]!;
+		const lawn = stepCity(CITY_IDLE, 0, [{ event: 'grass', distance: 5 }], flat).plays[0]!;
+		expect(lawn.rate).toBeLessThan(street.rate);
+		expect(lawn.gain).toBeLessThan(street.gain);
+	});
+
+	it('shares one class for the street and the lawn, so a burst across both is not doubled', () => {
+		expect(CITY_CLASS.ground).toBe(CITY_CLASS.grass);
+	});
+
+	it('varies a round’s level a little each time, and no other event’s', () => {
+		const gains = (event: CityEvent) =>
+			[0, 0.5, 1].map(
+				(r) => stepCity(CITY_IDLE, 0, [{ event, distance: 5 }], () => r).plays[0]!.gain
+			);
+		const g = gains('ground');
+		expect(Math.max(...g)).toBeGreaterThan(Math.min(...g));
+		expect(Math.max(...g) / Math.min(...g)).toBeLessThan(1.5);
+		expect(new Set(gains('wall')).size).toBe(1);
+	});
+
+	it('carries where it is, left or right, through to the play', () => {
+		const p = stepCity(CITY_IDLE, 0, [{ event: 'ground', distance: 5, pan: -0.6 }], flat).plays[0]!;
+		expect(p.pan).toBe(-0.6);
+		expect(stepCity(CITY_IDLE, 0, [{ event: 'wall', distance: 5 }], flat).plays[0]!.pan).toBe(0);
+	});
+});
+
+describe('the kill switch (#561)', () => {
+	it('is on unless ?impactsfx=off', () => {
+		expect(pickImpactSound('')).toBe(true);
+		expect(pickImpactSound('?impactsfx=on')).toBe(true);
+		expect(pickImpactSound('?impactsfx=off')).toBe(false);
+		expect(pickImpactSound('?impactsfx=0')).toBe(false);
+	});
+});
+
+describe('the street’s clip, the #564 card', () => {
+	it('is concrete unless ?impactclip=debris', () => {
+		expect(pickImpactClip('')).toBe('concrete');
+		expect(pickImpactClip('?impactclip=debris')).toBe('debris');
+		expect(cityUses('concrete')).toBe(CITY_USES);
+	});
+
+	it('plays small_generic_damage on the street and the lawn for B, and nothing else changes', () => {
+		const uses = cityUses('debris');
+		const play = (event: CityEvent) =>
+			stepCity(CITY_IDLE, 0, [{ event, distance: 5 }], flat, uses).plays[0]!.clip;
+		expect(play('ground')).toBe('small_generic_damage');
+		expect(play('grass')).toBe('small_generic_damage');
+		expect(play('wall')).toBe('concrete_damage');
+		expect(play('treeHit')).toBe('small_tree_damage');
 	});
 });

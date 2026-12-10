@@ -134,7 +134,13 @@ import type { StepAudio } from './ui/stepAudio';
 import type { DoorAudio } from './ui/doorAudio';
 import type { Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
-import { buildingEvent } from './core/audio/city';
+import {
+	buildingEvent,
+	cityUses,
+	impactEvent,
+	pickImpactClip,
+	pickImpactSound
+} from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
@@ -152,16 +158,26 @@ import {
 	type Sight
 } from './core/gun/aim';
 import { leadAlive } from './core/guide/lead';
+import { LOOK, pickLookTilt } from './core/guardian/look';
 import { createGunView, INTRUDER_GUN_LOOK } from './render/gun';
 import { createMissileView } from './render/missiles';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton } from './ui/hud/missileButton';
 import { createLockReticle } from './ui/hud/lockReticle';
+import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { createMeterBars, pickDumbfireTicks } from './ui/hud/meterBars';
 import { createPickupWord, pickPickupWord } from './ui/hud/pickupWord';
+import {
+	DISC_NAME,
+	createDiscMark,
+	discForced,
+	discShown,
+	pickDiscHud,
+	trackPanelHeight
+} from './ui/hud/discMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
 import type { BayView } from './render/city/bayView';
@@ -300,6 +316,10 @@ let guardianCode = guardianTuning ? await importGuardianCode() : null;
 const mouseAim = pickMouseAim(search);
 /** The gun pod in Fighter (#547): on, unless `?fightergun=off`, a debug kill switch. */
 const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
+/** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
+const lookTilt = pickLookTilt(search);
+/** The street seat's tilt a step back (#546), to draw it between steps. */
+let lookBefore = 0;
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
 	foot: onFoot,
@@ -324,7 +344,7 @@ const death = pickDeath(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, Options > Experimental > Spare Veritech): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
-// The waves (#447, Options > Experimental > Waves): in the city, three waves
+// The waves (#447, standard since #545, `?waves=off` the kill switch): in the city, three waves
 // through the ceiling breach, a boss on the third, victory after it.
 const waves = pickWaves(search);
 const shieldTuning = { ...defaultShieldTuning };
@@ -418,11 +438,12 @@ function watchProtoculture(protoculture: Protoculture | null) {
 watchProtoculture(city?.foot?.protoculture ?? null);
 // The pickup word (#488): PROTOCULTURE flies into the meters, and the bars
 // gain their tick as it lands; with Run meters off it fades where it is. On
-// the collected event, so a headless capture can raise it. `?pickupword=off`;
-// Options > Experimental > Pickup word picks its motion (the card).
-const pickupMotion = pickPickupWord(search);
-if (pickupMotion) {
-	const pickupWord = createPickupWord(document.body, prefersReducedMotion, pickupMotion);
+// the collected event, so a headless capture can raise it. On twos (#505 A);
+// `?pickupword=off` is its kill switch. Minmei's disc's word uses it too (#548).
+const pickupWord = pickPickupWord(search)
+	? createPickupWord(document.body, prefersReducedMotion)
+	: null;
+if (pickupWord) {
 	const meters = document.querySelector<HTMLElement>('#meters');
 	document.addEventListener('robotech:collected', () => {
 		const lands = pickupWord.show('Protoculture', meters);
@@ -470,7 +491,9 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						ground: city.solid,
 						step: guardianCode.core.stepGuardian,
 						aim: guardianCode.view.gunAim,
-						fighterAim: fighterGun ? fighterAim : null
+						fighterAim: fighterGun ? fighterAim : null,
+						// Looking up and down (#546): the view and the gun's line tilt.
+						look: lookTilt ? LOOK : null
 					}
 				: null,
 		// The run's meters (#442): the loop lives in the city; the space run is as it was.
@@ -517,7 +540,7 @@ const aiEdit = aiEditEnabled(search);
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
-// The Zentraedi hear you (#449, Options > Experimental): a ? when it hears you,
+// The Zentraedi hear you (#449, standard since #545, `?hear=off`): a ? when it hears you,
 // a ! and a sting when it spots you. Off, it is #411's, who always knows.
 const hearing = alertEnabled(search);
 // Minmei's cassette (#450, Options > Experimental): found at a record store,
@@ -685,6 +708,7 @@ const runInput: RunInput = {
 	battloid: () => input.consumeBattloid(),
 	fire: () => input.firing,
 	aim: () => sightNow(),
+	look: () => input.lookTilt,
 	missile: () => input.consumeMissile(),
 	exit: () => input.consumeExit(),
 	exitHeld: () => input.exitHeld(),
@@ -811,6 +835,9 @@ let accumulator = createAccumulator();
 let discardDelta = true;
 const marker = createTargetMarker(document.body);
 const lockReticle = createLockReticle(document.body);
+// The Veritech's telemetry (#552): the meters, the marker and the lock are the
+// cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
+const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
 const alertMark = createAlertMark(document.body);
 const machineMarker = createMachineMark(document.body);
 /**
@@ -947,7 +974,9 @@ type CityHit = (
 	cause: Parameters<GlassKit['hit']>[0],
 	at: Parameters<GlassKit['hit']>[1],
 	strength?: number,
-	delayMs?: number
+	delayMs?: number,
+	/** A round a tree stopped (#480): it sounds on the tree (#561). */
+	onTree?: boolean
 ) => void;
 /**
  * What a hit on the street does: breaks its glass (#363) and its props (#224)
@@ -978,15 +1007,19 @@ function cityHit(): CityHit | null {
 	const props = breakablesNow();
 	const ruins = ruinsNow();
 	const parts = buildingParts(kit.layout);
-	return (cause, at, strength, delayMs) => {
+	return (cause, at, strength, delayMs, onTree = false) => {
 		glass?.hit(cause, at, strength, delayMs);
 		props?.hit(cause, at, strength, delayMs);
 		// Buildings take it too (#454): rounds, missiles, the dumbfire, a slam; the player's and the foe's.
 		ruins?.hit(cause, at, strength, delayMs);
 		// The concrete, the roof and the heavy slam (#225): always on, no toggle.
+		// And where a round lands off the buildings (#561), the player's or the foe's:
+		// the street, a lawn, a tree, from its side of the ear.
 		if (!cityAudio || cause === 'burner') return;
 		const surface = surfaceAt(parts, at);
-		const event = surface && buildingEvent(cause, surface);
+		const event = impactSound
+			? impactEvent(cause, surface, groundSurface(kit.layout, at), onTree)
+			: surface && buildingEvent(cause, surface);
 		if (!event) return;
 		const ear = earAt ?? run.craft.position;
 		cityAudio.hear(
@@ -994,7 +1027,8 @@ function cityHit(): CityHit | null {
 				{
 					event,
 					distance: Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z),
-					force: strength ?? 1
+					force: strength ?? 1,
+					...(impactSound ? { pan: alarmVoice(at, camera).pan } : {})
 				}
 			],
 			delayMs
@@ -1004,6 +1038,8 @@ function cityHit(): CityHit | null {
 /** The city's sounds (#225): fetched the first time the run is in the city; the ear's place, and the clock (ms of play). */
 let cityAudio: CityAudio | null = null;
 let cityAudioAsked = false;
+/** Rounds sound where they land off the buildings, and from their side (#561); `?impactsfx=off` (debug) for as before. */
+const impactSound = pickImpactSound(search);
 let cityClock = 0;
 let earAt: Vec3 | null = null;
 /**
@@ -1041,7 +1077,11 @@ function breakGlass(
 		);
 	}
 	if (now.boost) hit('burner', now.craft.position);
-	for (const shot of shots) if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs);
+	// A round a tree stopped (#480) is a new shot in place of the gun's: it sounds on the tree (#561).
+	const fired = step.gun?.shots ?? [];
+	shots.forEach((shot, i) => {
+		if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs, shot !== fired[i]);
+	});
 	// A car on a round's line takes it (#479): from the muzzle, where the tracer starts.
 	// A round a tree stopped (#480) never reaches the car behind it.
 	const street = breakablesNow();
@@ -1194,7 +1234,14 @@ function depotFrame(eye: Vec3, live: boolean) {
 let cassetteView: CassetteView | null = null;
 let cassetteAudio: CassetteAudio | null = null;
 let cassetteAudioAsked = false;
-const tapeMark = document.querySelector<HTMLElement>('#tape');
+// Minmei's disc (#548, #555): while it is carried, its drawing and name just
+// above the instruments' panel, on foot too. `?dischud=off` is its kill
+// switch; `?discshow=1` shows it for a capture.
+const discEl = pickDiscHud(search) ? document.querySelector<HTMLElement>('#disc') : null;
+const discMark = createDiscMark(discEl);
+const discShow = discForced(search);
+const instrumentsPanel = document.querySelector<HTMLElement>('#instruments');
+if (discEl && instrumentsPanel) trackPanelHeight(instrumentsPanel, document.documentElement);
 /** Minmei's cassette (#450), each frame: the tape, the stereo and the signs, the song, the tape in hand. */
 function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const c = run.cassette;
@@ -1202,18 +1249,19 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const sites = rules.cassette?.sites ?? null;
 	kit?.show(c && sites ? c.phase : null);
 	if (!c || !kit || !sites) {
-		if (tapeMark && !tapeMark.hidden) tapeMark.hidden = true;
+		discMark.update(discShown(null, { ended: msSinceEnd(run) !== null, forced: discShow }));
 		return;
 	}
 	cassetteView ??= kit.view();
-	cassetteView?.frame(c.phase, eye);
+	// A shop's building fallen (#531): its fittings and signs go with it.
+	const ruins = ruinsNow();
+	cassetteView?.frame(c.phase, eye, ruins ? (id) => ruins.ruins.fallen(id) : undefined);
 	// What it drew, for a headless check.
 	const drawn = cassetteView?.stats();
 	const said = drawn ? `${drawn.drawCalls}:${drawn.triangles}` : '';
 	if (document.body.dataset['cassetteDrawn'] !== said)
 		document.body.dataset['cassetteDrawn'] = said;
-	const carried = c.phase === 'carried';
-	if (tapeMark && tapeMark.hidden === carried) tapeMark.hidden = !carried;
+	discMark.update(discShown(c.phase, { ended: msSinceEnd(run) !== null, forced: discShow }));
 	if (!cassetteAudioAsked && c.phase === 'playing') {
 		cassetteAudioAsked = true;
 		void import('./ui/cassetteAudio')
@@ -1494,6 +1542,7 @@ engine.runRenderLoop(() => {
 	for (let i = 0; i < accumulator.steps; i++) {
 		const step = stepRun(run, runInput, rules);
 		const prev = run;
+		lookBefore = run.look ?? 0;
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
 		if (catapultFired(run, step.run)) engineSound.catapult();
 		if (doorsShut(run, step.run)) engineSound.doors();
@@ -1507,7 +1556,13 @@ engine.runRenderLoop(() => {
 		run = step.run;
 		// Minmei's cassette (#450): taken, the pickup chime; put on, or the stereo gone, for a headless check.
 		if (step.cassette) {
-			if (step.cassette.taken) shieldSound.chime();
+			if (step.cassette.taken) {
+				shieldSound.chime();
+				// MINMEI'S DISC flies onto the disc's mark over the panel (#548), shown at once
+				// to land on: on foot too, where the meters it would fly to are gone (#552).
+				discMark.update(true);
+				if (discMark.shown()) pickupWord?.show(DISC_NAME, discEl);
+			}
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
 		// Repair (#446): a toolkit taken, the pickup chime; the hull mended, the chime again.
@@ -1549,7 +1604,21 @@ engine.runRenderLoop(() => {
 				attackMs = 0;
 				shieldSound.warn();
 			}
-			if (step.parked.hit && !step.parked.lost) graze.spark(prev.craft.position, 5);
+			if (step.parked.hit && !step.parked.lost) {
+				graze.spark(prev.craft.position, 5);
+				// Its armour ringing under the rounds (#561), heard from where the pilot stands.
+				if (impactSound) {
+					const at = prev.craft.position;
+					const ear = earAt ?? run.foot?.position ?? at;
+					cityAudio?.hear([
+						{
+							event: 'carHit',
+							distance: Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z),
+							pan: alarmVoice(at, camera).pan
+						}
+					]);
+				}
+			}
 			if (step.parked.lost) {
 				missileView.burst([{ at: step.parked.lost, onTarget: true }]);
 				// The last one is MIA: its own kill plays below.
@@ -1811,7 +1880,13 @@ engine.runRenderLoop(() => {
 		run.mode && guardianCode
 			? shakeView(
 					thud,
-					guardianCode.view.streetView(camera, pose, run.mode.progress, run.mode.stand)
+					guardianCode.view.streetView(
+						camera,
+						pose,
+						run.mode.progress,
+						run.mode.stand,
+						lookBefore + ((run.look ?? 0) - lookBefore) * alpha
+					)
 				)
 			: camera;
 	const eye =
@@ -2061,7 +2136,10 @@ engine.runRenderLoop(() => {
 		cityAudioAsked = true;
 		void import('./ui/cityAudio')
 			.then(({ createCityAudio }) => {
-				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower() });
+				cityAudio = createCityAudio(engineSound, {
+					lowPower: isLowPower(),
+					uses: cityUses(pickImpactClip(search))
+				});
 			})
 			.catch((error: unknown) => console.error('City sounds could not load', error));
 	}
@@ -2108,7 +2186,9 @@ engine.runRenderLoop(() => {
 	// Building destruction (#454): what was hit lands, and what was finished off comes down.
 	const ruins = ruinsNow();
 	if (ruins) {
-		for (const e of ruins.frame(frozen || paused ? 0 : fxDt)) ruinEvent(ruins, e, view.eye);
+		// The pilot's feet (#531): inside a badly hurt building, smoke pools under the ceiling round them.
+		const feet = run.foot?.position ?? null;
+		for (const e of ruins.frame(frozen || paused ? 0 : fxDt, feet)) ruinEvent(ruins, e, view.eye);
 		// David (#446): the last depot standing takes 1.5 times the hits. Once a run.
 		if (rules.repair) toughenLastDepot(ruins.ruins, depotIds());
 		if (import.meta.env.MODE !== 'production') {
@@ -2118,7 +2198,7 @@ engine.runRenderLoop(() => {
 		}
 	}
 	cityAudio?.frame(cityClock, inCity, ended !== null);
-	// Car alarms (#430, Options > Experimental > Car alarms): heard from the camera.
+	// Car alarms (#430, standard since #545, `?caralarm=off`): heard from the camera.
 	const alarms = breakables?.alarms;
 	if (alarms && carAlarmsOn && !carAlarmAudioAsked) {
 		carAlarmAudioAsked = true;
@@ -2216,7 +2296,10 @@ engine.runRenderLoop(() => {
 			: null;
 		speedLines.frame(on, ahead && !ahead.behind ? ahead : null);
 	}
-	marker.update(lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission));
+	const sensors = telemetry.update(!!run.foot);
+	marker.update(
+		!sensors ? null : lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission)
+	);
 	// The ? or ! over its head (#449), while it is on screen.
 	const alertNow = lead?.roam?.alert;
 	const glyph = alertNow ? alertGlyph(alertNow.state, alertNow.ms) : null;
@@ -2231,7 +2314,7 @@ engine.runRenderLoop(() => {
 			: null;
 	machineMarker.update(machine, machine ? game.project(pose.position) : null);
 	// The lock (#221) round the intruder, where it is drawn.
-	const lockAt = launchable ? missileTarget(run) : null;
+	const lockAt = launchable && sensors ? missileTarget(run) : null;
 	// On a wave's escort (#447), where it is; on the lead, where it was drawn.
 	const lockOnLead = !!lockAt && !!run.lead && lockAt === run.lead.position;
 	lockReticle.update(
@@ -2240,7 +2323,7 @@ engine.runRenderLoop(() => {
 				? game.mission.intruderTarget()
 				: game.mission.project(lockAt)
 			: null,
-		launchable ? (missiles?.lock ?? null) : null,
+		launchable && sensors ? (missiles?.lock ?? null) : null,
 		lockAt ? length(sub(lockAt, run.craft.position)) : null
 	);
 	miaScreen.update(down, input.device, retryDue());
@@ -2263,7 +2346,7 @@ engine.runRenderLoop(() => {
 	});
 	// The run's meters (#442): the bars while the run goes on; the shield's from its own state.
 	meterHud.update(
-		run.meters && ended === null
+		run.meters && ended === null && sensors
 			? meterBars(
 					run.meters,
 					rules.shield ? shieldFraction(run.shield, fxClock, rules.shield) : 1,

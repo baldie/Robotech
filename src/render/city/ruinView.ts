@@ -24,6 +24,10 @@ import {
 import type { InteriorStream } from '../../core/city/stream';
 import type { Vec3 } from '../../core/math';
 import { createRuinSmoke, ruinCede } from '../../core/smoke/ruinSmoke';
+import { pickupGuess } from '../../core/city/protoculture';
+import { scatterPickups } from '../../core/city/ruinContents';
+import { ceilingSpots } from '../../core/city/wreck';
+import type { Protoculture } from '../../core/onfoot/protoculture';
 import { claimFx } from '../../core/city/fxBudget';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import { CITY_SMOKE_LOOK, createSmokeView, type SmokeLook } from '../smokeView';
@@ -55,8 +59,12 @@ export interface RuinKit {
 	readonly puffs: number;
 	/** A hit in the city: harms the building it lands on, or those a blast reaches. */
 	hit(cause: string, at: Vec3, strength?: number, delayMs?: number): void;
-	/** Every frame, `dtMs` of game time (0 while paused): what changed. */
-	frame(dtMs: number): readonly RuinEvent[];
+	/**
+	 * Every frame, `dtMs` of game time (0 while paused): what changed. `pilot`
+	 * is the pilot's feet on foot, else null: inside a badly hurt building,
+	 * smoke pools under the ceiling round them (#531).
+	 */
+	frame(dtMs: number, pilot?: Vec3 | null): readonly RuinEvent[];
 	/** #193's read: a building's toughness left and its stage. */
 	health(id: number): RuinHealth;
 	/** Where a building's rubble burns and how tall it is: for the collapse's flash and the pilot's death. */
@@ -80,7 +88,8 @@ export function createRuinKit(
 		terraces,
 		shells,
 		footBoxes,
-		shadows
+		shadows,
+		protoculture
 	}: {
 		lowPower: boolean;
 		city: CityRuins;
@@ -96,6 +105,8 @@ export function createRuinKit(
 		footBoxes: readonly Box[];
 		/** The city's cast shadows (#334): a fallen building's hull casts no more. */
 		shadows?: { fell(id: number): void; stand(): void } | null;
+		/** The protoculture on foot (#361), null with on foot off: some of a fallen building's is thrown onto its rubble (#531). */
+		protoculture?: () => Protoculture | null;
 	}
 ): RuinKit {
 	const ruins = new Ruins(layout);
@@ -112,6 +123,57 @@ export function createRuinKit(
 	const most = lowPower ? SHATTER_MOST.lowPower : SHATTER_MOST.desktop;
 	const moved: ReturnType<typeof collapseBoxes> = [];
 	let seconds = 0;
+	// The smoke under the ceiling round the pilot (#531): which building, and where it was laid.
+	const hazeRnd = seeded(531);
+	let hazed = -1;
+	let hazeAt: Vec3 | null = null;
+	function haze(pilot: Vec3 | null | undefined) {
+		const id = pilot ? hurtAround(pilot) : -1;
+		if (id !== hazed && hazed >= 0) smoke.haze(hazed, [], seconds);
+		hazed = id;
+		if (id < 0 || !pilot) {
+			hazeAt = null;
+			return;
+		}
+		// Laid again once the pilot has moved off a little, or changed floor.
+		if (
+			hazeAt &&
+			Math.hypot(pilot.x - hazeAt.x, pilot.z - hazeAt.z) < 1.5 &&
+			Math.abs(pilot.y - hazeAt.y) < 1
+		)
+			return;
+		hazeAt = { ...pilot };
+		smoke.haze(id, ceilingSpots(layout, id, pilot, hazeRnd), seconds);
+	}
+	/** The badly hurt (or rumbling) building the pilot's feet are inside, or -1. */
+	function hurtAround(p: Vec3): number {
+		for (const { id, d } of ruins.near(p, 0.5)) {
+			if (d > 0) break;
+			const stage = ruins.stage(id);
+			if (stage === 'wounded' || stage === 'rumbling') return id;
+		}
+		return -1;
+	}
+	/** Some of its protoculture thrown onto the pile, the rest buried (#531). */
+	function scatter(id: number, shape: ReturnType<typeof rubbleShape>) {
+		const found = protoculture?.();
+		if (!found) return;
+		const own =
+			found.known(id) ??
+			pickupGuess(layout, id).map((f) => ({
+				id: `${id}.${f.floor}`,
+				kind: 'crystal' as const,
+				floor: f.floor
+			}));
+		found.scatter(
+			scatterPickups(
+				layout,
+				id,
+				shape,
+				own.filter((p) => !found.collected.has(p.id))
+			)
+		);
+	}
 
 	function fall(id: number) {
 		const shape = rubbleShape(layout, id);
@@ -123,6 +185,11 @@ export function createRuinKit(
 		terraces.set(id, terraceBoxes(shape));
 		stream()?.close(id);
 		smoke.fall(id, burstSpots(shape, lowPower ? 10 : 24), shape.fires, seconds);
+		if (hazed === id) {
+			hazed = -1;
+			hazeAt = null;
+		}
+		scatter(id, shape);
 	}
 
 	return {
@@ -133,18 +200,21 @@ export function createRuinKit(
 			if (!CAUSES.has(cause)) return;
 			ruins.hit(cause as RuinCause, at, seconds, strength, delayMs / 1000);
 		},
-		frame(dtMs) {
+		frame(dtMs, pilot) {
 			const dt = dtMs / 1000;
 			seconds += dt;
 			const events = ruins.step(seconds);
 			for (const e of events) {
 				if (e.kind === 'wounded') {
 					glass?.shatter(e.building, most);
+					// Its offices wrecked from now on (#531).
+					stream()?.wreck(e.building);
 					smoke.wound(e.building, wallSpots(layout, e.building, 14, 0.15, 0.95, 0.6), seconds);
 				} else if (e.kind === 'rumble') {
 					smoke.rumble(e.building, wallSpots(layout, e.building, 18, 0.45, 1, 1.2, 1), seconds);
 				} else fall(e.building);
 			}
+			haze(pilot);
 			if (smoke.busy || view.drawn) {
 				smoke.step(seconds, dt, (id) => ruins.phase(id, seconds));
 				view.frame(smoke.system, seconds, budget);
@@ -166,6 +236,8 @@ export function createRuinKit(
 			terraces.clear();
 			stream()?.reopen();
 			smoke.reset();
+			hazed = -1;
+			hazeAt = null;
 			view.frame(smoke.system, seconds, budget);
 		}
 	};

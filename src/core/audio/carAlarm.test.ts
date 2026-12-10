@@ -161,14 +161,11 @@ describe('alarm sound', () => {
 });
 
 describe('pickCarAlarm', () => {
-	it('is off by default; on is the menu word', () => {
-		expect(pickCarAlarm('')).toBe(false);
+	it('is on by default (#545); off is the kill switch', () => {
+		expect(pickCarAlarm('')).toBe(true);
 		expect(pickCarAlarm('?caralarm=on')).toBe(true);
-		expect(pickCarAlarm('?caralarm=1')).toBe(true);
 		expect(pickCarAlarm('?caralarm=off')).toBe(false);
-		// The #430 card's placeholder words are gone with their sounds.
-		expect(pickCarAlarm('?caralarm=whoop')).toBe(false);
-		expect(pickCarAlarm('?caralarm=twotone')).toBe(false);
-		expect(pickCarAlarm('?caralarm=horn')).toBe(false);
+		expect(pickCarAlarm('?caralarm=0')).toBe(false);
+		expect(pickCarAlarm('?caralarm=OFF')).toBe(false);
 	});
 });

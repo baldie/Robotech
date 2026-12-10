@@ -1,14 +1,14 @@
 /**
  * The office furniture (#317) as something the pilot on foot (#222) runs into
  * (#374): one upright box per piece that stands on the floor, from the same
- * placements the office view draws (core/city/office furnishOfficeFloor), so
+ * placements the office view draws (core/city/office furnishOfficeFloor, or its wreck: core/city/wreck), so
  * what is drawn is what stops you. Engine-free.
  */
 import type { Box } from '../collision/proxy';
 import type { Placement } from '../city/dressing';
 import type { Floor } from '../city/interior';
 import { itemSize } from '../city/kits';
-import { furnishOfficeFloor } from '../city/office';
+import { officeFloor } from '../city/wreck';
 import type { Interior } from '../city/interior';
 
 /** Pieces up on a desk or hung on a wall start higher than this over the floor (m). */
@@ -26,7 +26,11 @@ const EASE = 0.02;
 export function boxOf(p: Placement, floor: Floor): Box | null {
 	if (p.item.startsWith('office/wall-')) return null;
 	if (p.y - floor.y > ON_FLOOR) return null;
-	const [w, h, d] = itemSize(p.item);
+	const [w, standing, deep] = itemSize(p.item);
+	// Knocked over (#531): it lies on its front, as tall as it was deep and as deep as it was tall.
+	const lying = !!p.tip && Math.abs(Math.sin(p.tip)) > 0.5;
+	const h = lying ? deep : standing,
+		d = lying ? standing : deep;
 	if (h < MIN_HEIGHT || w * d * p.scale * p.scale < MIN_AREA) return null;
 	const hy = Math.max(h * p.scale, MIN_BODY) / 2;
 	const s = Math.sin(p.yaw / 2),
@@ -42,11 +46,11 @@ export function boxOf(p: Placement, floor: Floor): Box | null {
 	};
 }
 
-/** A floor's furniture boxes. */
-export function furnitureBoxes(inside: Interior, k: number): Box[] {
+/** A floor's furniture boxes: wrecked (#531) when the building is badly hurt. */
+export function furnitureBoxes(inside: Interior, k: number, wrecked = false): Box[] {
 	const floor = inside.floors[k]!;
 	const out: Box[] = [];
-	for (const p of furnishOfficeFloor(inside, k)) {
+	for (const p of officeFloor(inside, k, wrecked)) {
 		const b = boxOf(p, floor);
 		if (b) out.push(b);
 	}

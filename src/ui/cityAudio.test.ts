@@ -259,3 +259,32 @@ describe('the city bed (#225)', () => {
 		expect(bed.stopped).toBe(true);
 	});
 });
+
+describe('a round from one side (#561)', () => {
+	it('plays through a panner to that side, and straight to the bus with none', async () => {
+		const w = world();
+		class Panner extends Node {
+			pan = new Param();
+		}
+		const panners: Panner[] = [];
+		const ctx = w.ctx as typeof w.ctx & { createStereoPanner?: () => Panner };
+		ctx.createStereoPanner = () => {
+			const p = new Panner();
+			panners.push(p);
+			return p;
+		};
+		w.audio.frame(0, true, false);
+		await settle();
+		w.audio.hear([{ event: 'ground', distance: 5, pan: -0.5 }]);
+		w.audio.frame(10, true, false);
+		expect(w.clips()).toEqual(['concrete_damage']);
+		const gain = w.sources.find((s) => !s.loop)!.to as Gain;
+		expect(gain.to).toBe(panners[0]);
+		expect(panners[0]!.pan.value).toBe(-0.5);
+		expect(panners[0]!.to).toBe(w.out);
+		w.audio.hear([{ event: 'wall', distance: 5 }]);
+		w.audio.frame(20, true, false);
+		expect(panners).toHaveLength(1);
+		expect((w.sources.filter((s) => !s.loop)[1]!.to as Gain).to).toBe(w.out);
+	});
+});

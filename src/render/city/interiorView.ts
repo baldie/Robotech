@@ -51,6 +51,8 @@ export function createInteriorView(
 		readonly geometry?: InteriorGeometry;
 		/** Its furniture: the default. A lobby seen through a door (#410) goes without. */
 		readonly furnish?: boolean;
+		/** Whether the building is badly hurt now (#531): its offices wrecked. Absent, never. */
+		readonly wrecked?: () => boolean;
 	} = {}
 ): InteriorMeshes {
 	const geometry =
@@ -91,7 +93,8 @@ export function createInteriorView(
 	// Office interiors), or the living-room pieces, boxes and vending machines
 	// (#318), when the kits are in.
 	const furnish = options.furnish ?? true;
-	const office = furnish && options.offices ? officeView(scene, inside, look) : null;
+	const office =
+		furnish && options.offices ? officeView(scene, inside, look, options.wrecked) : null;
 	const furniture = furnish
 		? (office ?? furnishView(scene, furnishInterior(inside), look))
 		: { ready: Promise.resolve(), dispose() {} };

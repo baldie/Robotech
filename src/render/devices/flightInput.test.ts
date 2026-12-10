@@ -1018,3 +1018,39 @@ describe('on foot (#222)', () => {
 		expect(input.sampleFoot(16)).toEqual({ forward: 0, right: 0, turn: 0, tilt: 0, sprint: false });
 	});
 });
+
+describe('the right stick looks up and down in the machine (#546)', () => {
+	const rightStick = (y: number) => {
+		const p = pad(0);
+		p.axes = [0, 0, 0, y];
+		return p;
+	};
+
+	it('pushed up tilts the view up, pulled back tilts it down, with Guardian on', () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
+		pads = [rightStick(-1)];
+		input.pollFrame();
+		expect(input.lookTilt).toBeCloseTo(1, 9);
+		pads = [rightStick(0.6)];
+		input.pollFrame();
+		expect(input.lookTilt).toBeLessThan(0);
+		pads = [rightStick(0.05)];
+		input.pollFrame();
+		expect(input.lookTilt).toBe(0);
+	});
+
+	it('does nothing without Guardian, or on foot, where the look is the pilot’s', () => {
+		pads = [rightStick(-1)];
+		input.pollFrame();
+		expect(input.lookTilt).toBe(0);
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+		input.setFoot(true);
+		input.pollFrame();
+		expect(input.lookTilt).toBe(0);
+	});
+});

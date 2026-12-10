@@ -6,6 +6,7 @@ import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
 import { defaultBattloidTuning, defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import { gunAim } from '../guardian/view';
+import { LOOK, lookLimits } from '../guardian/look';
 import { createHealth } from '../combat/damage';
 import { leadAlive, type Lead } from '../guide/lead';
 import { defaultMissionTuning } from '../mission/sequencer';
@@ -298,5 +299,77 @@ describe('aiming with the mouse (#397)', () => {
 		const down = shotsOf(run, aiming(sightAt(0, 0.6)), 3, r)[0]!;
 		expect(down.lands).toBe('world');
 		expect(down.to.y).toBeCloseTo(0, 3);
+	});
+});
+
+describe('looking up and down (#546)', () => {
+	const lens = { fov: 0.83, aspect: 16 / 9, vertical: true };
+	const limits = aimLimits(lens);
+	const sightAt = (x: number, y: number): Sight => ({
+		point: clampAim(screenToAim({ x, y }, lens), limits),
+		limits
+	});
+	const looking = (stick: number, sight: Sight | null = null, fire = false): RunInput => ({
+		launch: () => false,
+		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 0.5, boost: false }),
+		fire: () => fire,
+		aim: () => sight,
+		look: () => stick
+	});
+	const withLook = (on = true): RunRules => {
+		const r = rules();
+		return { ...r, guardian: { ...r.guardian!, look: on ? LOOK : null } };
+	};
+	const landed = (r: RunRules) =>
+		play(createRun(r, 'deck'), pilot({ transform: [0], fire: () => false }), 240, r).run;
+
+	it('the stick held up tilts the view to its limit and no further; down, to the other', () => {
+		const r = withLook();
+		const run = landed(r);
+		expect(run.look ?? 0).toBe(0);
+		const { min, max } = lookLimits();
+		expect(play(run, looking(1), 300, r).run.look).toBe(max);
+		expect(play(run, looking(-1), 300, r).run.look).toBe(min);
+	});
+
+	it('the reticle at the top of its cone tilts it up; in the middle, not at all', () => {
+		const r = withLook();
+		const run = landed(r);
+		expect(play(run, looking(0, sightAt(0, -1)), 30, r).run.look).toBeGreaterThan(0.1);
+		expect(play(run, looking(0, sightAt(0, 1)), 30, r).run.look).toBeLessThan(-0.1);
+		expect(play(run, looking(0, sightAt(0, -0.3)), 30, r).run.look ?? 0).toBe(0);
+	});
+
+	it('the gun’s line tilts with the view: a round goes up at the roofs', () => {
+		const r = withLook();
+		const run = landed(r);
+		const up = play(run, looking(1), 60, r).run;
+		// The pitch of a round's flight, from the seat's eye to where it went.
+		const pitchOf = (from: Run) => {
+			const step = stepRun(from, looking(0, null, true), r);
+			const shot = step.gun!.shots[0]!;
+			const o = gunAim(step.run.craft, step.run.mode!.stand).origin;
+			return Math.atan2(shot.to.y - o.y, Math.hypot(shot.to.x - o.x, shot.to.z - o.z));
+		};
+		expect(pitchOf(run)).toBeCloseTo(0, 6);
+		expect(up.look).toBeGreaterThan(0.5);
+		expect(pitchOf(up)).toBeCloseTo(up.look!, 6);
+	});
+
+	it('the fighter never tilts, and eases level again once it is one', () => {
+		const r = withLook();
+		const start = createRun(r, 'deck');
+		expect(play(start, looking(1), 60, r).run.look ?? 0).toBe(0);
+		const up = play(landed(r), looking(1), 60, r).run;
+		expect(up.look).toBeGreaterThan(0.5);
+		const back = play(up, { ...looking(1), transform: () => true }, 1, r).run;
+		expect(back.mode?.form).toBe('fighter');
+		expect(play(back, looking(1), 120, r).run.look ?? 0).toBe(0);
+	});
+
+	it('?looktilt=off: the stick and the reticle leave it level', () => {
+		const r = withLook(false);
+		const run = landed(r);
+		expect(play(run, looking(1, sightAt(0, -1)), 120, r).run.look ?? 0).toBe(0);
 	});
 });

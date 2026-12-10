@@ -257,11 +257,44 @@ export function instanceMatrix(
 	z: number,
 	yaw: number,
 	scale: number,
-	stretch = 1
+	stretch = 1,
+	tip = 0
 ): void {
 	const c = Math.cos(yaw) * scale;
 	const s = Math.sin(yaw) * scale;
-	out.set([c * stretch, 0, -s * stretch, 0, 0, scale, 0, 0, s, 0, c, 0, x, y, z, 1], at * 16);
+	if (!tip) {
+		out.set([c * stretch, 0, -s * stretch, 0, 0, scale, 0, 0, s, 0, c, 0, x, y, z, 1], at * 16);
+		return;
+	}
+	// Knocked over (#531): turned about its own x by `tip`, then by the yaw.
+	const ct = Math.cos(tip),
+		st = Math.sin(tip);
+	out.set(
+		[
+			c * stretch,
+			0,
+			-s * stretch,
+			0,
+			s * st,
+			scale * ct,
+			c * st,
+			0,
+			s * ct,
+			-scale * st,
+			c * ct,
+			0,
+			x,
+			y,
+			z,
+			1
+		],
+		at * 16
+	);
+}
+
+/** A placement's matrix into `out` slot `at`: its yaw, scale and stretch, and (#531) its tip and rise. */
+export function placementMatrix(out: Float32Array, at: number, p: Placement): void {
+	instanceMatrix(out, at, p.x, p.y + (p.rise ?? 0), p.z, p.yaw, p.scale, p.stretch, p.tip);
 }
 
 /**
@@ -493,8 +526,7 @@ export class InstanceSet {
 				if (d2 > r2 || d2 < n2) continue;
 				if (g.tints) g.tints.set(this.tinter?.(p) ?? carTint(p), n * 3);
 				if (g.chars) g.chars[n] = charrer ? charrer(p) : 0;
-				if (!poser || !poser(p, g.buffer, n))
-					instanceMatrix(g.buffer, n, p.x, p.y, p.z, p.yaw, p.scale, p.stretch);
+				if (!poser || !poser(p, g.buffer, n)) placementMatrix(g.buffer, n, p);
 				n++;
 			}
 			g.count = n;
@@ -521,8 +553,7 @@ export class InstanceSet {
 					dy = p.y - eye.y,
 					dz = p.z - eye.z;
 				if (dx * dx + dy * dy + dz * dz > r2) continue;
-				if (!poser || !poser(p, c.buffer, n))
-					instanceMatrix(c.buffer, n, p.x, p.y, p.z, p.yaw, p.scale, p.stretch);
+				if (!poser || !poser(p, c.buffer, n)) placementMatrix(c.buffer, n, p);
 				n++;
 			}
 			for (const m of c.meshes) {
