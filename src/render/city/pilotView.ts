@@ -7,7 +7,7 @@
 // haze, ink on every crease) with the skin added, three draws (pilotGeometry:
 // the body, and `accent` and `squadron` on their own for a player's colours).
 // The rig has no clips: core/onfoot/pilotRig poses its joints from the run
-// cycle, the crouch and the jump, and keeps a foot on the floor.
+// cycle, the crouch, the crouch-walk and the jump, and keeps a foot on the floor.
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { Constants } from '@babylonjs/core/Engines/constants';
@@ -44,6 +44,10 @@ export interface PilotPose {
 	readonly air?: number;
 	/** m/s up: a rising jump tucks, a fall reaches for the ground. */
 	readonly vy?: number;
+	/** 0 still .. 1 moving on the ground (#521), eased by the stage: crouched, kneel or crouch-walk. */
+	readonly moving?: number;
+	/** Which way it moves against the way it faces (#521, pilotRig travelOf): 0 ahead. */
+	readonly travel?: number;
 }
 
 export interface PilotView {
@@ -253,7 +257,9 @@ export function createPilotView(scene: Scene, look: CityLook): PilotView {
 			gait: pose.gait,
 			crouch: pose.crouch ?? 0,
 			air: pose.air ?? 0,
-			vy: pose.vy ?? 0
+			vy: pose.vy ?? 0,
+			...(pose.moving === undefined ? {} : { moving: pose.moving }),
+			travel: pose.travel ?? 0
 		});
 		for (const name of PILOT_JOINTS) {
 			const node = joints[name];
