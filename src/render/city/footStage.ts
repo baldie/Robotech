@@ -67,6 +67,12 @@ export interface FootStageOptions {
 	/** Lifts in the tall buildings (#465): `?elevators=off` is false. */
 	readonly lifts?: boolean;
 	readonly lowPower?: boolean;
+	/**
+	 * Triangles kept back from the lobbies' cap for what else draws only near
+	 * the pilot: Minmei's cassette's tape, stereo and signs (#450,
+	 * render/city/cassetteView CASSETTE_TRIANGLES) when it is on. 0 if absent.
+	 */
+	readonly reserve?: number;
 }
 
 /** The lift panel to offer (#465): the stops' buttons, and the one the pilot is at. */
@@ -113,7 +119,8 @@ export function createFootStage(
 		stream = true,
 		shutters = true,
 		lifts = true,
-		lowPower = false
+		lowPower = false,
+		reserve = 0
 	}: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
@@ -275,7 +282,8 @@ export function createFootStage(
 				(lowPower ? LOBBIES.triangles.lowPower : LOBBIES.triangles.desktop) -
 					(shutterView?.triangles ?? 0) -
 					(liftLeaves?.triangles ?? 0) -
-					(liftView?.triangles ?? 0)
+					(liftView?.triangles ?? 0) -
+					reserve
 			);
 			const at = door && door.id === building && views.shown(building) ? door.door : null;
 			const cuts = pickCuts(

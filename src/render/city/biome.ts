@@ -46,7 +46,7 @@ import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
 import { INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
-import { createRadar, type Radar } from '../../core/onfoot/radar';
+import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, type FootStage } from './footStage';
 import { preloadPilot } from './pilotView';
@@ -67,6 +67,10 @@ import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 import { pickCarBlast } from '../../core/city/carBlast';
 import { createCarFireView } from './carFireView';
+import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassette/sites';
+import type { CassettePhase } from '../../core/cassette/cassette';
+import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
+import { cassetteEnabled } from '../../core/cassette/cassette';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -137,6 +141,21 @@ export interface CityBiome {
 		bays(): readonly Vec3[];
 		view(): BayView;
 	};
+	/**
+	 * Minmei's cassette (#450, with Options > Experimental > Minmei's
+	 * cassette): where the record store and the stereo are, the roof height at
+	 * a point on plan (0 over the street), and what draws them, each worked
+	 * out the first time it is asked for.
+	 */
+	readonly cassette: {
+		sites(): CassetteSites | null;
+		/** Where the tape is this frame (main.ts): the radar finds the tape on its shelf, the stereo while it is carried. */
+		show(phase: CassettePhase | null): void;
+		/** What the radar has to find of it now. */
+		targets(): readonly RadarTarget[];
+		tops(x: number, z: number): number;
+		view(): CassetteView | null;
+	};
 }
 
 /**
@@ -170,6 +189,8 @@ export function loadCityBiome(
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
+	// Minmei's cassette (#450): placed and drawn only when a run asks; the radar reads what is left to find.
+	const cassette = cassetteKit(scene, layout, look);
 	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
 	// City breakables (#224): whether the street's props break. They are instances
 	// either way (#412): the shell never bakes a street object a kit draws.
@@ -246,11 +267,12 @@ export function loadCityBiome(
 		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,
 		kitViewer: kitViewerHandle(scene, pickKitViewer(search), layout),
 		foot: pickFoot(search)
-			? footKit(scene, layout, footProxies, view, search, standing, lowPower)
+			? footKit(scene, layout, footProxies, view, search, standing, lowPower, cassette.targets)
 			: null,
 		glass,
 		breakables,
 		supplies: suppliesKit(scene, layout, footProxies, look, search),
+		cassette,
 		spare: spareKit(
 			scene,
 			layout,
@@ -281,6 +303,51 @@ function spareKit(
 	};
 }
 
+/** Minmei's cassette (#450): nothing is placed or built until a run asks. */
+function cassetteKit(scene: Scene, layout: CityLayout, look: CityLook): CityBiome['cassette'] {
+	let sites: CassetteSites | null | undefined;
+	let view: CassetteView | null | undefined;
+	let phase: CassettePhase | null = null;
+	const placed = () => (sites === undefined ? (sites = cassetteSites(layout)) : sites);
+	const target = (id: string, shop: Shop): RadarTarget => ({
+		id,
+		building: shop.building,
+		x: shop.at.x,
+		y: shop.at.y,
+		z: shop.at.z,
+		guess: false
+	});
+	return {
+		sites: placed,
+		show(now) {
+			phase = now;
+		},
+		targets() {
+			const s = phase === 'shelf' || phase === 'carried' ? placed() : null;
+			if (!s) return [];
+			return [
+				phase === 'shelf' ? target('cassette.tape', s.store) : target('cassette.stereo', s.stereo)
+			];
+		},
+		tops(x, z) {
+			let top = 0;
+			for (const b of layout.buildings) {
+				const l = b.lot;
+				if (x < l.x0 || x > l.x1 || z < l.z0 || z > l.z1) continue;
+				for (const p of b.parts) top = Math.max(top, p.y1);
+			}
+			return top;
+		},
+		view() {
+			if (view === undefined) {
+				const s = placed();
+				view = s ? createCassetteView(scene, s, look) : null;
+			}
+			return view;
+		}
+	};
+}
+
 /** The supplies' placement and view (#443): nothing is built until a run asks. */
 function suppliesKit(
 	scene: Scene,
@@ -307,7 +374,8 @@ function footKit(
 	view: CityView,
 	search: string,
 	standing: (world: FootWorld) => FootWorld,
-	lowPower: boolean
+	lowPower: boolean,
+	cassette: () => readonly RadarTarget[] = () => []
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
 	// The insides streamed round the pilot (#410), unless `?interiors=off`.
@@ -327,14 +395,18 @@ function footKit(
 		world,
 		protoculture,
 		radar: () =>
-			protoculture ? createRadar(protoculture, world, (id) => pickupGuess(layout, id)) : null,
+			protoculture
+				? createRadar(protoculture, world, (id) => pickupGuess(layout, id), cassette)
+				: null,
 		stage: (tuning) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),
 				stream,
 				shutters: pickShutters(search),
 				lifts: pickLifts(search),
-				lowPower
+				lowPower,
+				// Minmei's cassette (#450) draws near the pilot: its triangles come out of the lobbies'.
+				reserve: cassetteEnabled(search) ? CASSETTE_TRIANGLES : 0
 			})
 	};
 }
