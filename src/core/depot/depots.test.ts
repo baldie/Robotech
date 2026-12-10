@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { macrossCity } from '../city/levels';
 import { gap } from '../city/placement';
 import { Ruins } from '../city/ruin';
+import { deadEndLot, lotOnLegs } from '../city/reach';
+import { placeSupplies } from '../city/supplies';
+import { SUPPLIES } from '../meters/supplies';
 import {
 	DEPOT,
 	depotCandidates,
@@ -37,7 +40,13 @@ describe('the depots (#446)', () => {
 						gap(city.buildings[ids[a]!]!.lot, city.buildings[ids[b]!]!.lot)
 					).toBeGreaterThanOrEqual(DEPOT.spacing);
 			const ok = new Set(depotCandidates(city));
-			for (const id of ids) expect(ok.has(id)).toBe(true);
+			for (const id of ids) {
+				expect(ok.has(id)).toBe(true);
+				// #439 rules 6 and 7: reached on foot from the street, never up a dead end.
+				const lot = city.buildings[id]!.lot;
+				expect(lotOnLegs(city, lot)).toBe(true);
+				expect(deadEndLot(city, lot)).toBe(false);
+			}
 		}
 	});
 
@@ -145,5 +154,21 @@ describe('the last depot standing (#446, David)', () => {
 		expect(toughenLastDepot(ruins, ids)).toBeNull();
 		for (const id of ids) harm(ruins, id, ruins.health(id).max + 1);
 		expect(toughenLastDepot(ruins, ids)).toBeNull();
+	});
+});
+
+describe('missile crates at the depots (#439 rule 5)', () => {
+	it('puts one by each depot, as a cache', () => {
+		const city = withDepots(layout);
+		const depots = depotsOf(city);
+		const supplies = placeSupplies(city, () => false, 5, SUPPLIES, {
+			caches: depots.map((d) => ({ x: d.rack.x, z: d.rack.z }))
+		});
+		for (const d of depots)
+			expect(
+				supplies.some(
+					(s) => s.kind === 'missiles' && Math.hypot(s.x - d.rack.x, s.z - d.rack.z) <= 40
+				)
+			).toBe(true);
 	});
 });

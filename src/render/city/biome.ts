@@ -217,6 +217,8 @@ export function loadCityBiome(
 	const look = CITY_LOOK;
 	// Minmei's cassette (#450): placed and drawn only when a run asks; the radar reads what is left to find.
 	const cassette = cassetteKit(scene, layout, look);
+	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
+	const depots = depotKit(scene, layout, look);
 	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
 	// City breakables (#224): whether the street's props break. They are instances
 	// either way (#412): the shell never bakes a street object a kit draws.
@@ -347,9 +349,9 @@ export function loadCityBiome(
 		glass,
 		breakables,
 		ruins,
-		supplies: suppliesKit(scene, layout, footProxies, look, search, cassette.sites),
+		supplies: suppliesKit(scene, layout, footProxies, look, search, cassette.sites, depots.list),
 		cassette,
-		depots: depotKit(scene, layout, look),
+		depots,
 		spare: spareKit(
 			scene,
 			layout,
@@ -446,7 +448,8 @@ function suppliesKit(
 	proxies: readonly Box[],
 	look: CityLook,
 	search: string,
-	sites: () => CassetteSites | null
+	sites: () => CassetteSites | null,
+	depots: readonly Depot[] = []
 ): CityBiome['supplies'] {
 	let blocked: Blocked | null = null;
 	let view: SupplyView | null = null;
@@ -457,7 +460,9 @@ function suppliesKit(
 			lined ??
 			placeSupplies(layout, (blocked ??= clearOf(proxies)), seed, SUPPLIES, {
 				// #439 rule 5: some by the breach the waves drop through, and by the cassette's shops.
-				fights: likelyFights(layout, cassetteEnabled(search) ? sites() : null)
+				fights: likelyFights(layout, cassetteEnabled(search) ? sites() : null),
+				// ...and a missile crate by each UN Spacy depot's rack (#446), with Repair on.
+				caches: depots.map((d) => ({ x: d.rack.x, z: d.rack.z }))
 			}),
 		view: () => (view ??= createSupplyView(scene, look, pickDumbfireCrate(search)))
 	};

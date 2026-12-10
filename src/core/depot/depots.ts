@@ -23,6 +23,7 @@ import { seeded } from '../breach/random';
 import type { Vec3 } from '../math';
 import { SIDEWALK, type Building, type CityLayout, type Rect } from '../city/layout';
 import { spread } from '../city/placement';
+import { deadEndLot, lotOnLegs } from '../city/reach';
 import type { Ruins } from '../city/ruin';
 
 export const DEPOT = {
@@ -167,11 +168,21 @@ export function depotCandidates(layout: CityLayout, t: DepotTuning = DEPOT): num
 	return out;
 }
 
-/** The city's depots for its seed (#439 `spread`): the same city, the same picks. */
+/**
+ * The city's depots for its seed (#439 `spread`): the same city, the same
+ * picks, spread evenly, each reached on foot and off any dead end.
+ */
 export function pickDepots(layout: CityLayout, t: DepotTuning = DEPOT): number[] {
 	const rnd = seeded(((layout.seed * 37 + 446) ^ 0x68e31da4) >>> 0);
 	const lot = (id: number) => layout.buildings[id]!.lot;
-	return spread(depotCandidates(layout, t), lot, rnd, { spacing: t.spacing, max: t.max });
+	return spread(depotCandidates(layout, t), lot, rnd, {
+		spacing: t.spacing,
+		max: t.max,
+		// #439 rule 5: even cover, no wide hole without a depot.
+		even: 6,
+		// Rules 6 and 7: reached on legs from the street, never up a dead end.
+		where: (id) => lotOnLegs(layout, lot(id)) && !deadEndLot(layout, lot(id))
+	});
 }
 
 /** A depot in a building's place: one squat box on its footprint, at its ground. */
