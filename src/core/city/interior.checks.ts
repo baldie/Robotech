@@ -8,8 +8,9 @@
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
 import { facadeGlass } from './facade';
-import { GROUND, interiorFor, STOREY, type Interior } from './interior';
+import { GROUND, STOREY, type Interior } from './interior';
 import type { CityLayout } from './layout';
+import { interiorFor } from './city.fixtures';
 
 /** Every `every`th building: a deterministic spread over every shape and height. */
 export function sampleIds(layout: CityLayout, every = 8): number[] {

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { cityProxies } from '../city/biome';
-import { levelsOf, macrossCity, TERRACE_RISE } from '../city/levels';
+import { levelsOf, TERRACE_RISE } from '../city/levels';
 import { createFootWorld } from './world';
 import { createPilot, PILOT } from './pilot';
 import { upFlight, walkTo, type Waypoint } from './walk';
+import { macrossCity } from '../city/city.fixtures';
 
 /**
  * The pilot walks the city as a player would (#222): in through a street door,

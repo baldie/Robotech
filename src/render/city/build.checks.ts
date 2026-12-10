@@ -5,9 +5,9 @@
 //
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
-import { macrossCity } from '../../core/city/levels';
 import { HEAVIEST_CITY } from '../../core/city/fxBudget';
 import { buildCity, triangleCounts } from './build';
+import { macrossCity } from '../../core/city/city.fixtures';
 
 const total = (g: ReturnType<typeof buildCity>) =>
 	Object.values(triangleCounts(g)).reduce((a, b) => a + b, 0);

@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from '../breach/random';
-import { dressCity } from '../city/dressing';
 import { evacuate } from '../city/evacuation';
 import { CITY } from '../city/layout';
-import { macrossCity } from '../city/levels';
 import { COLUMN_CAP, evacuationSmoke, FIRE_CAP } from './column';
 import { newSprite, OVERDRAW_BUDGET, overdraw, sample, stepSmoke } from './system';
+import { dressCity, macrossCity } from '../city/city.fixtures';
 
 const layout = macrossCity(11);
 const run = (lowPower: boolean) => evacuate(layout, { lowPower }, dressCity(layout, { lowPower }));

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { kitLineup, pickKitViewer, VIEWER_GAP } from './kitViewer';
-import { macrossCity } from './levels';
 import { pickBiome } from './pick';
+import { macrossCity } from './city.fixtures';
 
 describe('the kit viewer (#436)', () => {
 	it('opens for ?kit=<a kit>, in the city, and for nothing else', () => {

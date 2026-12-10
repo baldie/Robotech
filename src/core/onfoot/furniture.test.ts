@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cityProxies } from '../city/biome';
 import type { Box } from '../collision/proxy';
-import { macrossCity } from '../city/levels';
 import { furnishOfficeFloor } from '../city/office';
 import { pickupsFor, protocultureCounts } from '../city/protoculture';
 import { rotateVector } from '../math';
@@ -9,6 +8,7 @@ import { boxOf, furnitureBoxes } from './furniture';
 import { createPilot, PILOT } from './pilot';
 import { walkTo, type Waypoint } from './walk';
 import { createFootWorld } from './world';
+import { macrossCity } from '../city/city.fixtures';
 
 const layout = macrossCity(1);
 const proxies = cityProxies(layout);

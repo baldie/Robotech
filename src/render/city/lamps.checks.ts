@@ -5,11 +5,11 @@
 //
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
-import { dressCity, shellLayout } from '../../core/city/dressing';
+import { shellLayout } from '../../core/city/dressing';
 import { itemTriangles, LAMP_ITEM } from '../../core/city/kits';
-import { macrossCity } from '../../core/city/levels';
 import type { CityLayout } from '../../core/city/layout';
 import { buildCity, triangleCounts } from './build';
+import { dressCity, macrossCity } from '../../core/city/city.fixtures';
 
 const total = (g: ReturnType<typeof buildCity>) =>
 	Object.values(triangleCounts(g)).reduce((a, b) => a + b, 0);

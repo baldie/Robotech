@@ -2,10 +2,9 @@
 // inside it, at the slab's line, and the first face you see must be the
 // slab's edge or the stair: never a room beyond through a gap.
 import { describe, expect, it } from 'vitest';
-import { interiorFor } from '../../core/city/interior';
-import { cityLayout } from '../../core/city/layout';
 import type { Geo } from './geometry';
 import { buildInterior } from './interior';
+import { cityLayout, interiorFor } from '../../core/city/city.fixtures';
 
 type V = readonly [number, number, number];
 

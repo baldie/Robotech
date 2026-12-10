@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { Breakables, breakKindOf, progress, writeBroken } from '../../core/city/breakables';
-import { dressCity } from '../../core/city/dressing';
 import { itemSize, itemTriangles, LAMP_ITEM, PROCEDURAL_ITEMS } from '../../core/city/kits';
-import { macrossCity } from '../../core/city/levels';
 import { lampGeometry } from './build';
 import { lampChecks } from './lamps.checks';
+import { dressCity, macrossCity } from '../../core/city/city.fixtures';
 
 describe('street lamps as instances (#386)', () => {
 	it('the item is the shell lamp: its triangles and size are the constants core holds', () => {

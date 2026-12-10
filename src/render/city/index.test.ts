@@ -4,9 +4,9 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Scene } from '@babylonjs/core/scene';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { BACKDROP_GROUP, WORLD_GROUP } from '../groups';
-import { cityLayout } from '../../core/city/layout';
 import { createCity } from './index';
 import { CITY_LOOK } from './looks';
+import { cityLayout } from '../../core/city/city.fixtures';
 
 describe('createCity', () => {
 	const engine = new NullEngine();

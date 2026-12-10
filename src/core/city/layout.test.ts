@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	AIRSPACE,
 	CITY,
-	cityLayout,
+	cityLayout as buildLayout,
 	BATTLOID_HEIGHT,
 	GUARDIAN_HEIGHT,
 	ROOF_LABELS,
@@ -10,6 +10,7 @@ import {
 	type CityLayout,
 	type Rect
 } from './layout';
+import { cityLayout } from './city.fixtures';
 
 const city = cityLayout(1);
 const other = cityLayout(2);
@@ -34,7 +35,7 @@ function topOf(layout: CityLayout): number {
 
 describe('cityLayout', () => {
 	it('is the same city for the same seed, and a different one for another', () => {
-		expect(cityLayout(1)).toEqual(city);
+		expect(buildLayout(1)).toEqual(city);
 		expect(other.buildings.length).toBeGreaterThan(0);
 		expect(other.buildings.map((b) => b.parts[0]!.y1)).not.toEqual(
 			city.buildings.map((b) => b.parts[0]!.y1)

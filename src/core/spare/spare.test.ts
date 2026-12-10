@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from '../breach/random';
-import { cityLayout } from '../city/layout';
 import { baseMeters, METERS, raiseMax } from '../meters/meters';
 import { bayCandidates } from './bays';
 import {
@@ -14,6 +13,7 @@ import {
 	spareStaged,
 	underAttack
 } from './spare';
+import { cityLayout } from '../city/city.fixtures';
 
 const layout = cityLayout(7);
 const bays = bayCandidates(layout);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { macrossCity } from '../../core/city/levels';
 import { buildCity, triangleCounts } from './build';
 import { RUBBLE_MIN_TRIS } from './rubble';
+import { macrossCity } from '../../core/city/city.fixtures';
 
 // Building destruction (#454): the rubble is drawn inside the building's own
 // triangles, so the city's line (build.test, lobbies.checks: 449,991 of

@@ -5,8 +5,8 @@
 // and shape; since #533 the stair is open, and its holes railed.
 import { describe, expect, it } from 'vitest';
 import type { Box } from '../collision/proxy';
-import { interiorFor, type Interior, type Partition, type Rect } from './interior';
-import { cityLayout } from './layout';
+import { type Interior, type Partition, type Rect } from './interior';
+import { cityLayout, interiorFor } from './city.fixtures';
 
 // Picked to cover every plan and shape once, on seed 1, so the file stays fast:
 // 0 shops, corridor, offices and a chamfered part; 2 open and hall floors;

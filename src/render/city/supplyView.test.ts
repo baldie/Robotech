@@ -3,9 +3,9 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Scene } from '@babylonjs/core/scene';
 import { placeSupplies } from '../../core/city/supplies';
-import { cityLayout } from '../../core/city/layout';
 import { CITY_LOOK } from './looks';
 import { createSupplyView, pickDumbfireCrate } from './supplyView';
+import { cityLayout } from '../../core/city/city.fixtures';
 
 describe('the supplies, drawn (#443)', () => {
 	const eye = new Vector3(0, 10, 0);

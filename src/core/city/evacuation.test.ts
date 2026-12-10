@@ -9,8 +9,9 @@ import {
 	type Evacuation
 } from './evacuation';
 import { itemSize } from './kits';
-import { CITY, cityLayout } from './layout';
-import { levelsOf, macrossCity } from './levels';
+import { CITY } from './layout';
+import { levelsOf, macrossCity as buildMacross } from './levels';
+import { cityLayout, macrossCity } from './city.fixtures';
 
 // One run per seed and power, shared by every test: the city is built once.
 const SEEDS = [5, 9, 29] as const;
@@ -32,13 +33,13 @@ const box = (c: { item: string; x: number; z: number; yaw: number }) => ({
 
 describe('evacuate (#336)', () => {
 	it('is the same every time, on a random stream of its own', () => {
-		const layout = macrossCity(5);
+		const layout = buildMacross(5);
 		const placed = dressCity(layout, { lowPower: false });
 		const again = evacuate(layout, { lowPower: false }, placed);
 		expect(again).toEqual(runs[0]!.full);
 		// Another seed is another evacuation, and the layout is never touched by it.
 		expect(runs[1]!.full.smokes[0]!.x).not.toBe(runs[0]!.full.smokes[0]!.x);
-		expect(macrossCity(5)).toEqual(layout);
+		expect(buildMacross(5)).toEqual(layout);
 	});
 
 	it('lights two to four columns, fewer on a phone, each at the foot of a fire', () => {

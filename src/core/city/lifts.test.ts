@@ -3,13 +3,13 @@
 // them stands on floor in clear air, and the ride's beats.
 import { describe, expect, it } from 'vitest';
 import { cityProxies } from './biome';
-import { interiorFor, type Interior } from './interior';
-import { macrossCity } from './levels';
+import { type Interior } from './interior';
 import { createLiftRide, hasLift, liftFor, LIFTS, stopAt, toDoors, type Lift } from './lifts';
 import { walkTo } from '../onfoot/walk';
 import { createFootWorld } from '../onfoot/world';
 import { createPilot, PILOT, STAND_STILL, stepPilot } from '../onfoot/pilot';
 import { STEP_MS } from '../loop';
+import { interiorFor, macrossCity } from './city.fixtures';
 
 const layout = macrossCity(1);
 const lifts: { inside: Interior; lift: Lift }[] = [];

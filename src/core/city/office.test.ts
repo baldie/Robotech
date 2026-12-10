@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createInteriors, INNER_DOOR, SKIN, type Floor, type Interior, type XZ } from './interior';
 import { ITEM_SIZES, itemSize } from './kits';
-import { macrossCity } from './levels';
 import {
 	AISLE,
 	drawnTriangles,
@@ -18,6 +17,7 @@ import {
 import { MAX_BOX_SPOTS } from './furnish';
 import { OFFICE_GROUPS } from './officeGroups';
 import type { Placement } from './dressing';
+import { macrossCity } from './city.fixtures';
 
 const city = macrossCity(5);
 const interiors = createInteriors(city, 64);

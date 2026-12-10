@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { cityProxies } from '../city/biome';
-import { cityLayout } from '../city/layout';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
 import type { Quat, Vec3 } from '../math';
@@ -20,6 +19,7 @@ import {
 } from './alert';
 import type { Lead } from './lead';
 import { roamRules, roamWorld, sheltered, startRoam, stepRoam, type Quarry } from './roam';
+import { cityLayout } from '../city/city.fixtures';
 
 const layout = cityLayout(7);
 const world = roamWorld(layout, cityProxies(layout));

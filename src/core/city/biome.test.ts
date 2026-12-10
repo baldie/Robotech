@@ -6,7 +6,8 @@ import { defaultGuardianTuning } from '../guardian/guardian';
 import { BARRIER, carBoxes, cityCollider, cityProxies, citySpawn, createCityGraze } from './biome';
 import { parkedCars } from './dressing';
 import { pickBiome, pickCitySeed } from './pick';
-import { CITY, cityLayout, pilasters, WINDOW_DEPTH } from './layout';
+import { CITY, pilasters, WINDOW_DEPTH } from './layout';
+import { cityLayout } from './city.fixtures';
 
 const city = cityLayout(7);
 

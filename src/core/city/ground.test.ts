@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { groundSlabs, KERB, LAWN, MEDIAN_TOP } from './ground';
-import { cityLayout } from './layout';
 import { groundSurface } from './surface';
+import { cityLayout } from './city.fixtures';
 
 const layout = cityLayout(5);
 const slabs = groundSlabs(layout);

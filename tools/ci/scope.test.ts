@@ -52,6 +52,7 @@ describe('scopeFor', () => {
 				'src/core/run.test.ts',
 				'src/core/city/interior.sweep.test.ts',
 				'src/core/city/interior.checks.ts',
+				'src/core/city/city.fixtures.ts',
 				'tools/autonomy/nudge.ts',
 				'.github/workflows/nudge.yml'
 			])

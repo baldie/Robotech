@@ -5,16 +5,10 @@
 // on the last. And a floor cut round the stair hole met itself at T-junctions,
 // which rasterise with pinholes. These hold both shut, on the drawn arrays.
 import { describe, expect, it } from 'vitest';
-import {
-	interiorFor,
-	minusRect,
-	pickInteriorView,
-	type Interior,
-	type XZ
-} from '../../core/city/interior';
-import { cityLayout } from '../../core/city/layout';
+import { minusRect, pickInteriorView, type Interior, type XZ } from '../../core/city/interior';
 import type { Geo } from './geometry';
 import { buildInterior, HEAD_DROP, weld } from './interior';
+import { cityLayout, interiorFor } from '../../core/city/city.fixtures';
 
 type V = [number, number, number];
 

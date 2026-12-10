@@ -20,7 +20,8 @@ import type { Vec3 } from '../math';
 import { cityProxies, createCityGraze } from './biome';
 import { deckCars } from './dressing';
 import { itemSize } from './kits';
-import { levelsOf, macrossCity, TERRACE_RISE, type Ramp } from './levels';
+import { levelsOf, TERRACE_RISE, type Ramp } from './levels';
+import { macrossCity } from './city.fixtures';
 
 /**
  * The levels hold every form (#297, as #295's hold.test.ts holds the hold): a

@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { interiorFor } from '../city/interior';
-import { cityLayout } from '../city/layout';
 import type { Pickup } from '../city/protoculture';
 import { pickupFloors, pickupGuess } from '../city/protoculture';
 import { craftInterval, createRadar as create, pingAt, RADAR, type RadarFrame } from './radar';
+import { cityLayout, interiorFor } from '../city/city.fixtures';
 
 const city = cityLayout(1);
 const lotHolds = (id: number, x: number, z: number, m: number) => {

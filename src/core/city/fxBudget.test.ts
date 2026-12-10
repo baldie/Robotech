@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { seeded } from '../breach/random';
 import { createCarFires } from '../smoke/carFire';
 import { COLUMN_CAP, evacuationSmoke, FIRE_CAP } from '../smoke/column';
-import { dressCity } from './dressing';
 import { evacuate, SMOKE_RANGE } from './evacuation';
 import {
 	claimFx,
@@ -15,10 +14,10 @@ import {
 	LINE,
 	type FxPool
 } from './fxBudget';
-import { macrossCity } from './levels';
 import { TreeFires } from './treeFire';
 import { ruinCede, ruinSmokeCapacity } from '../smoke/ruinSmoke';
 import { HOLE_CAP, HOLE_CAP_LOW_POWER } from '../gun/holes';
+import { dressCity, macrossCity } from './city.fixtures';
 
 /** Each pool as it is built in play, its most triangles at once: two a puff. */
 const built: Record<FxPool, (lowPower: boolean) => number> = {

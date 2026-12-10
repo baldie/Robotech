@@ -7,8 +7,8 @@
 // Not a test file itself: it only registers tests when one of those calls it.
 import { describe, expect, it } from 'vitest';
 import { furnishInterior } from './furnish';
-import { interiorFor, type Interior } from './interior';
-import { cityLayout, type CityLayout } from './layout';
+import { type Interior } from './interior';
+import { type CityLayout } from './layout';
 import { itemSize } from './kits';
 import {
 	pickupFloors,
@@ -18,6 +18,7 @@ import {
 	protocultureCounts,
 	spotsOn
 } from './protoculture';
+import { cityLayout, interiorFor } from './city.fixtures';
 
 /** Every `every`th building of `city`, and every `everyHolder`th that holds protoculture. */
 export function pickupSample(city: CityLayout, every: number, everyHolder: number): number[] {

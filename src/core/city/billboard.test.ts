@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { BILLBOARD, missMacross, POSTER } from './billboard';
-import { cityLayout, SIDEWALK } from './layout';
+import { cityLayout as buildLayout, SIDEWALK } from './layout';
 import { streetDoorsOf } from './interior';
 import { pickBillboard } from './pick';
+import { cityLayout } from './city.fixtures';
 
 const SEEDS = Array.from({ length: 8 }, (_, i) => i * 7919 + 3);
 // A city takes a while to lay out: each seed's once for the whole file.
@@ -19,7 +20,7 @@ describe('the Miss Macross billboard (#271)', () => {
 			const layout = city(seed);
 			const a = missMacross(layout);
 			expect(a.billboard, `seed ${seed}`).not.toBeNull();
-			expect(missMacross(cityLayout(seed))).toEqual(a);
+			expect(missMacross(buildLayout(seed))).toEqual(a);
 		}
 	});
 

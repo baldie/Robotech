@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { interiorFor } from '../city/interior';
-import { cityLayout } from '../city/layout';
 import { pickupsFor } from '../city/protoculture';
 import { createProtoculture, REACH, type Collected } from './protoculture';
+import { cityLayout, interiorFor } from '../city/city.fixtures';
 
 const city = cityLayout(1);
 const world = {

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ceilingBreach } from '../arrival/ceiling';
 import { cityProxies } from '../city/biome';
-import { cityLayout } from '../city/layout';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
 import { TIERS } from '../combat/damage';
@@ -17,6 +16,7 @@ import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, missileTarget, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { WAVES, type WaveEvents } from './waves';
+import { cityLayout } from '../city/city.fixtures';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);

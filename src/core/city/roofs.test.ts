@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BEACON_FROM, ROOF_DIMS } from './roofs';
-import { cityLayout, type Building, type Prop } from './layout';
+import { cityLayout as buildLayout, type Building, type Prop } from './layout';
+import { cityLayout } from './city.fixtures';
 
 const city = cityLayout(7);
 const ROOF_KINDS = new Set([
@@ -29,7 +30,7 @@ const byBuilding = city.buildings.map((b) => ({
 
 describe('roof dressing (#337)', () => {
 	it('is the same for the same seed', () => {
-		const again = cityLayout(7).props.filter((p) => ROOF_KINDS.has(p.kind) && p.y > 0);
+		const again = buildLayout(7).props.filter((p) => ROOF_KINDS.has(p.kind) && p.y > 0);
 		expect(again).toEqual(city.props.filter((p) => ROOF_KINDS.has(p.kind) && p.y > 0));
 	});
 

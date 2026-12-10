@@ -6,8 +6,7 @@ import {
 	reachOf,
 	standInsOf
 } from '../../core/city/budget';
-import { CITY, cityLayout } from '../../core/city/layout';
-import { dressCity } from '../../core/city/dressing';
+import { CITY } from '../../core/city/layout';
 import { ITEM_SIZES, type ItemRef } from '../../core/city/kits';
 import {
 	buildingFeet,
@@ -23,6 +22,7 @@ import { propFragment, propVertex } from './propShader';
 import { cityFragment } from './shader';
 import { boxInSquare, cascadesFor, DEPTH_RANGE, lightMatrix } from './shadowMath';
 import { INSET, shadowHulls } from './shadowHull';
+import { cityLayout, dressCity } from '../../core/city/city.fixtures';
 
 const layout = cityLayout(5);
 

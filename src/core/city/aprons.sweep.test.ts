@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { carOverlaps, entryAprons, parkedCars } from './dressing';
-import { macrossCity } from './levels';
+import { macrossCity } from './city.fixtures';
 
 describe('parked cars and the way up, 100 seeds (#322)', () => {
 	it('no car stands on any ramp or stair entry', () => {

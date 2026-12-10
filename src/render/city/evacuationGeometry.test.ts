@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { dressCity } from '../../core/city/dressing';
 import { evacuate } from '../../core/city/evacuation';
 import { CITY } from '../../core/city/layout';
-import { macrossCity } from '../../core/city/levels';
 import { cityProxies } from '../../core/city/biome';
 import { evacuationTriangles, propGeometry } from './evacuationGeometry';
+import { dressCity, macrossCity } from '../../core/city/city.fixtures';
 
 const layout = macrossCity(11);
 const run = (lowPower: boolean) => evacuate(layout, { lowPower }, dressCity(layout, { lowPower }));

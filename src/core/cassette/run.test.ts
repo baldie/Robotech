@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ceilingBreach } from '../arrival/ceiling';
 import { cityProxies } from '../city/biome';
-import { cityLayout } from '../city/layout';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { defaultShieldTuning, shieldCapacity } from '../collision/shield';
 import { box } from '../collision/proxy';
@@ -29,6 +28,7 @@ import {
 import type { Vec3 } from '../math';
 import { CASSETTE, holdPoint } from './cassette';
 import type { CassetteSites, Shop } from './sites';
+import { cityLayout } from '../city/city.fixtures';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);

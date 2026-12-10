@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { seeded } from '../breach/random';
 import { Glass, GLASS, worstTriangles } from '../city/glass';
-import { macrossCity } from '../city/levels';
 import { fxShare } from '../city/fxBudget';
 import { createRuinSmoke, ruinCede, ruinSmokeCapacity, RUIN_SMOKE } from './ruinSmoke';
+import { macrossCity } from '../city/city.fixtures';
 
 describe('the ruins’ smoke (#454)', () => {
 	it('is counted: its share of the effects slice, the rest ceded by the glass (#519)', () => {

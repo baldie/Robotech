@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { seeded } from '../breach/random';
 import { furnishFloor, MAX_BOX_SPOTS } from './furnish';
 import { createInteriors } from './interior';
-import { cityLayout } from './layout';
+import { cityLayout } from './city.fixtures';
 
 // Every floor of the first 40 buildings (#472): the sweep behind
 // dressing.test.ts's sample. Slow, so not in ci:fast; `npm test`, `npm run ci`

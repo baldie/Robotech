@@ -8,12 +8,13 @@ import { cassetteSites } from '../cassette/sites';
 import { SUPPLIES } from '../meters/supplies';
 import { bayCandidates } from '../spare/bays';
 import { placeBay, SPARE } from '../spare/spare';
-import { cityLayout, type CityLayout } from './layout';
-import { levelsOf, macrossCity } from './levels';
+import { type CityLayout } from './layout';
+import { levelsOf } from './levels';
 import { gap, point, spread } from './placement';
 import { PROTOCULTURE_SPREAD, protocultureCounts } from './protoculture';
 import { deadEndLot, lotOnLegs, onLegs, upADeadEnd } from './reach';
 import { likelyFights, placeSupplies } from './supplies';
+import { cityLayout, macrossCity } from './city.fixtures';
 
 /** Flat and built up, both as the Options toggle offers them (#297). */
 const cities: CityLayout[] = [1, 7, 42, 99, 555].flatMap((s) => [cityLayout(s), macrossCity(s)]);

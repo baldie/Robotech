@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { interiorBuild, interiorFor, streetDoorsOf } from './interior';
-import { macrossCity } from './levels';
+import { macrossCity as buildMacross } from './levels';
 import { createInteriorStream, INTERIOR_STREAM, NO_STREAM } from './stream';
+import { macrossCity } from './city.fixtures';
 
 const city = macrossCity(5);
 // A building near the middle of the city, and where to stand: its first street door.
@@ -110,7 +111,7 @@ describe('createInteriorStream (#410)', () => {
 		const again = s.peek(home)!;
 		expect(again).not.toBe(first);
 		expect(again).toEqual(first);
-		expect(interiorFor(macrossCity(5), home)).toEqual(first);
+		expect(interiorFor(buildMacross(5), home)).toEqual(first);
 	});
 
 	it('builds on demand what it does not hold, and keeps a few of those', () => {

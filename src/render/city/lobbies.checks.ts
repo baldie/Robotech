@@ -5,8 +5,7 @@
 //
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
-import { streetDoorsOf, interiorFor, type StreetDoor } from '../../core/city/interior';
-import { macrossCity } from '../../core/city/levels';
+import { streetDoorsOf, type StreetDoor } from '../../core/city/interior';
 import {
 	distanceToDoor,
 	LOBBIES,
@@ -20,6 +19,7 @@ import { cityLine, FX_BUDGET, HEAVIEST_CITY, LINE } from '../../core/city/fxBudg
 import { worstTriangles } from '../../core/city/glass';
 import { buildInterior } from './interior';
 import { CASSETTE_TRIANGLES } from './cassetteView';
+import { interiorFor, macrossCity } from '../../core/city/city.fixtures';
 
 /**
  * The shutters' triangles (#420) and the lift's doors, car and lamp (#465),

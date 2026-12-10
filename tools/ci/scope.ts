@@ -15,7 +15,8 @@
 // behind a ci:fast test's sample. They read only the game's own code, so they
 // run on every PR, right after ci:fast. A test that bakes real models is a
 // `.bake` test, never a `.sweep` one. The checks a test and its sweep share
-// (`*.checks.ts`) count as tests: no part of the game.
+// (`*.checks.ts`) and the fixtures test files share (`*.fixtures.ts`, #530)
+// count as tests: no part of the game.
 //
 // Anything that is not a pull request (a push to main) runs everything, and so
 // does a change to the gate itself or a diff this cannot read. A skipped tier
@@ -50,8 +51,9 @@ const DEPS = [/^package(-lock)?\.json$/, /^tsconfig[^/]*\.json$/];
 
 const VISUAL = [
 	...DEPS,
-	// A test, or the checks two test files share (`*.checks.ts`, #472), is no part of the game.
-	/^src\/(?!.*\.(test|checks)\.ts$)/,
+	// A test, or the checks or fixtures test files share (`*.checks.ts`, #472;
+	// `*.fixtures.ts`, #530), is no part of the game.
+	/^src\/(?!.*\.(test|checks|fixtures)\.ts$)/,
 	/^public\//,
 	/^index\.html$/,
 	/^vite\.config\.ts$/,
@@ -135,7 +137,7 @@ export function repoScope(root: string): { visual: Set<string>; assets: Set<stri
 			return null;
 		}
 	};
-	const notTest = (f: string) => !f.endsWith('.test.ts') && !f.endsWith('.checks.ts');
+	const notTest = (f: string) => !/\.(test|checks|fixtures)\.ts$/.test(f);
 	const game = [
 		...walk(root, 'src').filter(notTest),
 		...walk(root, 'tools/visual').filter(notTest),

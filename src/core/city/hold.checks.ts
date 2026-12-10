@@ -16,7 +16,8 @@ import { ceilingBreach } from '../arrival/ceiling';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import type { Vec3 } from '../math';
 import { cityProxies, createCityGraze } from './biome';
-import { CITY, cityLayout, WINDOW_DEPTH } from './layout';
+import { CITY, WINDOW_DEPTH } from './layout';
+import { cityLayout } from './city.fixtures';
 
 /**
  * The hold is a sealed box (#295): the street, the ceiling and the four walls

@@ -5,7 +5,6 @@ import { Scene } from '@babylonjs/core/scene';
 import { AssetContainer } from '@babylonjs/core/assetContainer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cityProxies } from '../../core/city/biome';
-import { macrossCity } from '../../core/city/levels';
 import type { StreetDoor } from '../../core/city/interior';
 import { INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
 import { SHUTTERS } from '../../core/city/shutters';
@@ -15,6 +14,7 @@ import { createFootWorld } from '../../core/onfoot/world';
 import { createFootStage } from './footStage';
 import type { CityView, DoorCut } from './index';
 import { CITY_LOOK } from './looks';
+import { macrossCity } from '../../core/city/city.fixtures';
 
 vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 	...(await original<object>()),

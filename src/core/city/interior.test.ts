@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { createInteriors, interiorFor, pickInteriorView } from './interior';
 import { interiorChecks, sampleIds } from './interior.checks';
-import { cityLayout } from './layout';
+import { cityLayout as buildLayout } from './layout';
+import { cityLayout } from './city.fixtures';
 
 const city = cityLayout(1);
 
 describe('interiorFor', () => {
 	it('is the same interior for the same city and building, and leaves the city alone', () => {
-		expect(interiorFor(cityLayout(1), 5)).toEqual(interiorFor(city, 5));
+		expect(interiorFor(buildLayout(1), 5)).toEqual(interiorFor(city, 5));
 		// Interiors draw from their own stream: the exteriors do not move.
-		expect(cityLayout(1)).toEqual(city);
+		expect(buildLayout(1)).toEqual(city);
 	});
 
 	it('gives a corner lobby with 5.35 m flats a street door (seed 16, building 308)', () => {

@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { box } from '../collision/proxy';
 import { SUPPLIES, type Supply, type SupplyKind } from '../meters/supplies';
-import { cityLayout } from './layout';
-import { macrossCity } from './levels';
 import { citySpawn } from './biome';
 import { clearOf, lineUp, placeSupplies, wantsLineUp } from './supplies';
+import { cityLayout, macrossCity } from './city.fixtures';
 
 const city = cityLayout(1234);
 const open = () => false;

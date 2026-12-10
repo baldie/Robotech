@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createInteriors } from './interior';
-import { macrossCity } from './levels';
 import { furnishOfficeFloor } from './office';
 import { furnishInterior } from './furnish';
+import { macrossCity } from './city.fixtures';
 
 const city = macrossCity(5);
 const interiors = createInteriors(city, 64);

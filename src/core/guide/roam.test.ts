@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CITY_ACTIONS, CITY_BEHAVIOUR } from '../ai/behaviour';
 import { cityProxies } from '../city/biome';
-import { cityLayout } from '../city/layout';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
 import type { Vec3 } from '../math';
@@ -23,6 +22,7 @@ import {
 	type RoamRules,
 	type RoamShot
 } from './roam';
+import { cityLayout } from '../city/city.fixtures';
 
 const layout = cityLayout(7);
 const proxies = cityProxies(layout);

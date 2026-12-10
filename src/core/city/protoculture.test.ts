@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { cityLayout } from './layout';
+import { cityLayout as buildLayout } from './layout';
 import { gap } from './placement';
 import { pickupGuess, PROTOCULTURE_SPREAD, protocultureCounts } from './protoculture';
 import { pickupChecks, pickupSample } from './protoculture.checks';
 import { pickProtoculture } from './pick';
+import { cityLayout } from './city.fixtures';
 
 const city = cityLayout(1);
 describe('pickupFloors (#415)', () => {
@@ -32,7 +33,7 @@ describe('protocultureCounts (#439, rule 1)', () => {
 	});
 
 	it('is the same for the same seed, and differs from one seed to the next', () => {
-		const again = cityLayout(1);
+		const again = buildLayout(1);
 		expect([...protocultureCounts(again)]).toEqual([...protocultureCounts(city)]);
 		const keys = cities.map((l) => [...protocultureCounts(l).keys()].join());
 		expect(new Set(keys).size).toBe(keys.length);

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { facetsOf, interiorFor } from '../../core/city/interior';
+import { facetsOf } from '../../core/city/interior';
 import type { Part } from '../../core/city/layout';
-import { cityLayout } from '../../core/city/layout';
 import { Geo, P, type FaceStyle } from './geometry';
 import { buildInterior, solidPieces } from './interior';
+import { cityLayout, interiorFor } from '../../core/city/city.fixtures';
 
 const city = cityLayout(1);
 

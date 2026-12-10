@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chaseCamera } from '../camera/chase';
-import { CITY, cityLayout, pilasters } from '../city/layout';
+import { CITY, pilasters } from '../city/layout';
 import { length, rotateVector, sub } from '../math';
 import {
 	ARRIVAL,
@@ -13,6 +13,7 @@ import {
 	type Arrival
 } from './arrival';
 import { ceilingBreach } from './ceiling';
+import { cityLayout } from '../city/city.fixtures';
 
 const layout = cityLayout(7);
 const breach = ceilingBreach(layout);

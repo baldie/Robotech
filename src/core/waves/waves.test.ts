@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { ceilingBreach } from '../arrival/ceiling';
-import { cityLayout } from '../city/layout';
 import { isDown, TIERS } from '../combat/damage';
 import type { Lead } from '../guide/lead';
 import { STEP_MS } from '../loop';
@@ -20,6 +19,7 @@ import {
 	WAVES,
 	type Waves
 } from './waves';
+import { cityLayout } from '../city/city.fixtures';
 
 const breach = ceilingBreach(cityLayout(7));
 const down = (lead: Lead): Lead => ({ ...lead, health: { ...lead.health, left: 0 } });

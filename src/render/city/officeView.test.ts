@@ -5,10 +5,10 @@ import { Scene } from '@babylonjs/core/scene';
 import { AssetContainer } from '@babylonjs/core/assetContainer';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createInteriors } from '../../core/city/interior';
-import { macrossCity } from '../../core/city/levels';
 import { furnishOfficeFloor } from '../../core/city/office';
 import { CITY_LOOK } from './looks';
 import { floorAt, officeView, visiblePlacements } from './officeView';
+import { macrossCity } from '../../core/city/city.fixtures';
 
 const loader = vi.hoisted(() => ({ urls: [] as string[], fail: new Set<string>() }));
 vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({

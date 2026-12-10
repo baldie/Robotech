@@ -6,14 +6,13 @@
 // rail; and every open well stands clear of the walls on both its floors.
 import { describe, expect, it } from 'vitest';
 import { cityProxies } from './biome';
-import { interiorFor, LIFT, SLAB, type Interior, type Rect } from './interior';
-import { cityLayout } from './layout';
-import { macrossCity } from './levels';
+import { LIFT, SLAB, type Interior, type Rect } from './interior';
 import { ROOF_DIMS } from './roofs';
 import { HEADHOUSE, ROOF_ACCESS_FROM, roofAccess } from './stairFrame';
 import { createFootWorld } from '../onfoot/world';
 import { createPilot, PILOT } from '../onfoot/pilot';
 import { upFlight, walkTo, type Waypoint } from '../onfoot/walk';
+import { cityLayout, interiorFor, macrossCity } from './city.fixtures';
 
 const city = cityLayout(1);
 const all: Interior[] = city.buildings.map((_, i) => interiorFor(city, i));

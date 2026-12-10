@@ -6,12 +6,12 @@
 import { describe, expect, it } from 'vitest';
 import { cityProxies } from './biome';
 import type { Interior } from './interior';
-import { macrossCity } from './levels';
 import { createFootWorld } from '../onfoot/world';
 import { footCamera, type FootView } from '../onfoot/camera';
 import { createPilot, PILOT, stepPilot, turnBetween, type Pilot } from '../onfoot/pilot';
 import { upFlight, walkTo, type Waypoint } from '../onfoot/walk';
 import { STEP_MS } from '../loop';
+import { macrossCity } from './city.fixtures';
 
 const layout = macrossCity(1);
 const world = createFootWorld(layout, cityProxies(layout));

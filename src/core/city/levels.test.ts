@@ -4,19 +4,20 @@ import { ceilingBreach } from '../arrival/ceiling';
 import { pointAt } from '../mission/path';
 import { cityProxies, citySpawn } from './biome';
 import { parkedCars } from './dressing';
-import { interiorFor, GROUND } from './interior';
-import { AIRSPACE, CITY, cityLayout, GUARDIAN_HEIGHT, type CityLayout, type Rect } from './layout';
+import { GROUND } from './interior';
+import { AIRSPACE, CITY, GUARDIAN_HEIGHT, type CityLayout, type Rect } from './layout';
 import {
 	CLEARANCE,
 	groundAt,
 	levelsOf,
-	macrossCity,
+	macrossCity as buildMacross,
 	TERRACE_RISE,
 	TRAM,
 	trainAt,
 	type Ramp,
 	type Terrace
 } from './levels';
+import { cityLayout, interiorFor, macrossCity } from './city.fixtures';
 
 /** Macross City built up over itself (#297), standard since David's call of 2026-12-09. */
 const SEEDS = Array.from({ length: 16 }, (_, i) => i);
@@ -41,7 +42,7 @@ const crossings = (layout: CityLayout): Rect[] => {
 
 describe('macrossCity with levels (#297)', () => {
 	it('is the flat street grid built up: the same streets and lots', () => {
-		expect(macrossCity(7)).toEqual(city);
+		expect(buildMacross(7)).toEqual(city);
 		expect(city.streets).toEqual(flat.streets);
 		expect(city.buildings.map((b) => b.lot)).toEqual(flat.buildings.map((b) => b.lot));
 		expect(flat.levels).toBeUndefined();

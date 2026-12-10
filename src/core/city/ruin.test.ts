@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { macrossCity } from './levels';
 import { cityProxies } from './biome';
 import {
 	collapseBoxes,
@@ -15,6 +14,7 @@ import {
 	wallSpots
 } from './ruin';
 import { createInteriorStream } from './stream';
+import { macrossCity } from './city.fixtures';
 
 const layout = macrossCity(5);
 const heights = layout.buildings.map((b) => Math.max(...b.parts.map((p) => p.y1)));

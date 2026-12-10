@@ -11,8 +11,9 @@ import {
 	worstTriangles,
 	type Break
 } from './glass';
-import { cityLayout, SIDEWALK, type Building, type CityLayout, type Part } from './layout';
+import { SIDEWALK, type Building, type CityLayout, type Part } from './layout';
 import { pickGlass } from './pick';
+import { cityLayout } from './city.fixtures';
 
 const part = (over: Partial<Part>): Part => ({
 	x0: 0,

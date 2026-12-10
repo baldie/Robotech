@@ -1,6 +1,6 @@
 import { describe } from 'vitest';
 import { interiorChecks } from './interior.checks';
-import { cityLayout } from './layout';
+import { cityLayout } from './city.fixtures';
 
 // Every building of city 1 (#472): the exhaustive sweep behind interior.test.ts's
 // sample. Slow, so not in ci:fast; `npm test`, `npm run ci` and CI's `ci` job run it.

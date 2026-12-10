@@ -35,7 +35,7 @@ import { defaultBattloidTuning, defaultGuardianTuning, stepGuardian } from './gu
 import { SPAWN_POSITION, pickSpawn, shipLength } from './sdf1';
 import { ARRIVAL } from './arrival/arrival';
 import { ceilingBreach } from './arrival/ceiling';
-import { cityLayout, CITY } from './city/layout';
+import { CITY } from './city/layout';
 import { defaultGravity } from './flight/gravity';
 import { endingVisual } from './mission/sequencer';
 import { LEAD } from './guide/lead';
@@ -66,6 +66,7 @@ import { riseOf, SPARE } from './spare/spare';
 import { bayCandidates } from './spare/bays';
 import { startRoam } from './guide/roam';
 import { baseMeters, METERS } from './meters/meters';
+import { cityLayout } from './city/city.fixtures';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 

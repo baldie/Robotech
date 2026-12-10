@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ARRIVAL, createArrival, stepArrival } from '../arrival/arrival';
 import { ceilingBreach } from '../arrival/ceiling';
-import { CITY, cityLayout } from '../city/layout';
+import { CITY } from '../city/layout';
 import { TIERS } from '../combat/damage';
 import type { FlightState } from '../flight/model';
 import { length, sub, type Vec3 } from '../math';
@@ -9,6 +9,7 @@ import { pointAt, tangentAt } from '../mission/path';
 import { lookRotation } from '../mission/sequencer';
 import { LEAD, createLead, leadAlive, leadPace, shootLead, stepLead, type Lead } from './lead';
 import { LEAD_ROUTE, boulevardZ, leadRoute } from './route';
+import { cityLayout } from '../city/city.fixtures';
 
 const STEP = 1000 / 60;
 const layout = cityLayout(7);

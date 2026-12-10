@@ -11,9 +11,8 @@ import {
 	massOf,
 	slowLead
 } from './breakThrough';
-import { dressCity, MODELLED_KINDS, parkedCars, plantedTrees, shellLayout } from './dressing';
+import { MODELLED_KINDS, parkedCars, plantedTrees, shellLayout } from './dressing';
 import type { Placement } from './dressing';
-import { macrossCity } from './levels';
 import { createHealth } from '../combat/damage';
 import type { Path } from '../mission/path';
 import type { Lead } from '../guide/lead';
@@ -21,6 +20,7 @@ import { box as makeBox } from '../collision/proxy';
 import { STEP_MS } from '../loop';
 import { createPilot, PILOT, stepPilot } from '../onfoot/pilot';
 import type { FootWorld } from '../onfoot/world';
+import { dressCity, macrossCity } from './city.fixtures';
 
 const at = (item: Placement['item'], x = 0, z = 0, yaw = 0, scale = 1): Placement => ({
 	item,

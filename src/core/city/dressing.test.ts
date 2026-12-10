@@ -14,8 +14,8 @@ import { furnishFloor, furnishInterior, MAX_BOX_SPOTS } from './furnish';
 import { seeded } from '../breach/random';
 import { createInteriors } from './interior';
 import { CARS, itemSize } from './kits';
-import { cityLayout } from './layout';
-import { groundAt, levelsOf, macrossCity } from './levels';
+import { groundAt, levelsOf } from './levels';
+import { cityLayout, macrossCity } from './city.fixtures';
 
 const flat = cityLayout(5);
 const raised = macrossCity(5);

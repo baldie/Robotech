@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { arrivalRoute } from '../arrival/arrival';
 import { ceilingBreach } from '../arrival/ceiling';
 import { cityProxies } from '../city/biome';
-import { cityLayout } from '../city/layout';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
 import { createArcadeModel } from '../flight/arcade';
@@ -22,6 +21,7 @@ import { ENTRY, entrySpot } from './entry';
 import { LEAD } from './lead';
 import { roamRules, roamWorld } from './roam';
 import { boulevardZ, leadRoute } from './route';
+import { cityLayout } from '../city/city.fixtures';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });

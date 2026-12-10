@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createHealth } from '../combat/damage';
 import { gap } from '../city/placement';
-import { macrossCity } from '../city/levels';
+import { macrossCity as buildMacross } from '../city/levels';
 import type { Lead } from '../guide/lead';
 import { lookRotation } from '../mission/sequencer';
 import { STEP_MS } from '../loop';
@@ -23,6 +23,7 @@ import {
 	wreckBuilding
 } from './cassette';
 import { cassetteSites, type CassetteSites, type Shop } from './sites';
+import { macrossCity } from '../city/city.fixtures';
 
 const shop = (building: number, at: Vec3, out = { x: 0, z: 1 }): Shop => ({
 	building,
@@ -81,7 +82,7 @@ describe("Minmei's cassette (#450)", () => {
 				expect(x.at.z).toBeLessThan(lot.z1);
 				expect(x.at.y).toBe(x.door.y0);
 			});
-			expect(cassetteSites(macrossCity(seed))).toEqual(s);
+			expect(cassetteSites(buildMacross(seed))).toEqual(s);
 		}
 	});
 

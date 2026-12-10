@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { CITY } from '../../core/city/layout';
-import { macrossCity } from '../../core/city/levels';
 import { buildCity } from './build';
 import { coplanarOverlaps } from './coplanar';
 import { Geo } from './geometry';
+import { macrossCity } from '../../core/city/city.fixtures';
 
 const style = { color: [0.5, 0.5, 0.5], pattern: 0 } as const;
 

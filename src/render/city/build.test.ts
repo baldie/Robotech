@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { cityLayout, overhangs } from '../../core/city/layout';
-import { levelsOf, macrossCity } from '../../core/city/levels';
+import { overhangs } from '../../core/city/layout';
+import { levelsOf } from '../../core/city/levels';
 import { buildCity, capped, TILES_X, TILES_Z, triangleCounts } from './build';
 import { budgetChecks } from './build.checks';
+import { cityLayout, macrossCity } from '../../core/city/city.fixtures';
 
 const layout = cityLayout(5);
 const full = buildCity(layout, { lowPower: false });

@@ -1,6 +1,6 @@
 import { describe } from 'vitest';
-import { cityLayout } from './layout';
 import { pickupChecks, pickupSample } from './protoculture.checks';
+import { cityLayout } from './city.fixtures';
 
 // Every 24th building of city 1 and every 8th that holds protoculture (#439):
 // the sweep behind protoculture.test.ts's smaller sample (#472). Slow, so not in
