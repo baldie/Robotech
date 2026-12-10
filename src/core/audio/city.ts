@@ -47,7 +47,8 @@ export const GLASS_SHATTER_NAMES = [
 ] as const;
 
 /** What happened, as the sound needs to know it. */
-export type CityEvent = 'car' | 'treeLarge' | 'treeSmall' | 'prop' | 'wall' | 'heavy' | 'roof';
+export type CityEvent =
+	'car' | 'carHit' | 'treeLarge' | 'treeSmall' | 'prop' | 'wall' | 'heavy' | 'roof';
 
 /**
  * Where each event lands, in LUFS at the ear (before distance), against the
@@ -58,6 +59,8 @@ export type CityEvent = 'car' | 'treeLarge' | 'treeSmall' | 'prop' | 'wall' | 'h
  */
 export const CITY_USES = {
 	car: { clips: ['car_damage_1', 'car_damage_2'], lufs: -22 },
+	/** A round on a car (#479): its panels taking fire, under its crumple, over a round on a wall. */
+	carHit: { clips: ['car_damage_1', 'car_damage_2'], lufs: -25 },
 	treeLarge: { clips: ['large_tree_damage'], lufs: -23 },
 	treeSmall: { clips: ['small_tree_damage'], lufs: -25 },
 	prop: { clips: ['small_generic_damage', 'generic_damage_2'], lufs: -26 },
@@ -71,9 +74,10 @@ export const CITY_USES = {
  * at most `voices` of a class sound at once. The two trees and the two cars
  * share a class, so the pair alternating never doubles up.
  */
-export type CityClass = 'car' | 'tree' | 'prop' | 'wall' | 'heavy' | 'roof';
+export type CityClass = 'car' | 'carHit' | 'tree' | 'prop' | 'wall' | 'heavy' | 'roof';
 export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	car: 'car',
+	carHit: 'carHit',
 	treeLarge: 'tree',
 	treeSmall: 'tree',
 	prop: 'prop',
@@ -85,6 +89,8 @@ export const CITY_LIMITS: Readonly<
 	Record<CityClass, { gapMs: number; voices: { desktop: number; lowPower: number } }>
 > = {
 	car: { gapMs: 90, voices: { desktop: 4, lowPower: 2 } },
+	// A burst on a car lands twenty rounds a second, as on a wall: one in every few is heard.
+	carHit: { gapMs: 160, voices: { desktop: 2, lowPower: 1 } },
 	tree: { gapMs: 120, voices: { desktop: 3, lowPower: 2 } },
 	prop: { gapMs: 70, voices: { desktop: 4, lowPower: 2 } },
 	// A gatling burst lands twenty rounds a second: one in every few is heard.
