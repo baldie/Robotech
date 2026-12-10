@@ -66,7 +66,7 @@ import {
 	type Blocked
 } from '../../core/city/supplies';
 import { SUPPLIES, type Supply } from '../../core/meters/supplies';
-import { createSupplyView, pickDumbfireCrate, type SupplyView } from './supplyView';
+import { createSupplyView, type SupplyView } from './supplyView';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
 import type { Vec3 } from '../../core/math';
@@ -430,7 +430,7 @@ function suppliesKit(
 				// #439 rule 5: some by the breach the waves drop through, and by the cassette's shops.
 				fights: likelyFights(layout, cassetteEnabled(search) ? sites() : null)
 			}),
-		view: () => (view ??= createSupplyView(scene, look, pickDumbfireCrate(search)))
+		view: () => (view ??= createSupplyView(scene, look))
 	};
 }
 

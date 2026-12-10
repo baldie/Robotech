@@ -38,6 +38,26 @@ if any file of the pack is ever tracked. If the baked kit is ever missing (a
 build that drops it), the game furnishes its buildings as before, with no error
 (`src/render/city/officeView.ts`).
 
+## The pickups (#539)
+
+Five **CC-BY-4.0** Sketchfab downloads (credited in `CREDITS.md`). Their
+licence would allow committing them, but their textures run to about 50 MB,
+so they are kept here like the Standard packs, and only the baked kits are
+committed. David's zips are in his `Downloads/`; unzip each into its own
+folder.
+
+| Kit | Folder | Zip | Source |
+|---|---|---|---|
+| `tape` | `assets/private/minmei_disc/` | `minmei_disc.zip` | https://sketchfab.com/3d-models/holotape-b5523bc9213046909cd74aca815c81ca |
+| `boombox` | `assets/private/boombox/` | `boombox.zip` | https://sketchfab.com/3d-models/boombox-8e5851d632404fd8be3ca626fde6882e |
+| `fuel` | `assets/private/fuel_tank/` | `fuel_tank.zip` | https://sketchfab.com/3d-models/ammo-box-7475f0e755674ae8b00c1c741709952f |
+| `missiles` | `assets/private/missile_box_small/` | `missile_box_small.zip` | https://sketchfab.com/3d-models/ammo-box-b7035dba631945cdb17cc14e0176119c |
+| `dumbfire` | `assets/private/missile_box_large/` | `missile_box_large.zip` | https://sketchfab.com/3d-models/sci-fi-ammo-box-amw-019-f3e716a683374467a8fa520c39a0d75f |
+
+The tape's label is lettered by the bake (`tools/assets/tape.ts`, through
+sharp's SVG renderer), so a re-bake on a machine with other fonts can differ
+by a few texels.
+
 ## Re-baking them
 
 1. Unzip each pack's glTF download (David's copies are in

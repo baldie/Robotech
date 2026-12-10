@@ -87,6 +87,7 @@ describe('the Experimental section as it ships (#302)', () => {
 			'Building facades',
 			'Car colours',
 			'City levels',
+			'Dumbfire crate',
 			'Enemy glint',
 			'Evacuation signs',
 			'Follow the intruder in',
