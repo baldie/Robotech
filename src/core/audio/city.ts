@@ -48,7 +48,29 @@ export const GLASS_SHATTER_NAMES = [
 
 /** What happened, as the sound needs to know it. */
 export type CityEvent =
-	'car' | 'carHit' | 'treeLarge' | 'treeSmall' | 'prop' | 'wall' | 'heavy' | 'roof';
+	| 'car'
+	| 'carHit'
+	| 'treeLarge'
+	| 'treeSmall'
+	| 'prop'
+	| 'wall'
+	| 'heavy'
+	| 'roof'
+	| 'ground'
+	| 'grass'
+	| 'treeHit';
+
+/**
+ * How an event sounds: its clips, its level at the ear (LUFS, before
+ * distance), and optionally a fixed pitch (`rate`, 1 as recorded) and a
+ * random spread of level each time (`vary`, 0.15 is up to 15% either way).
+ */
+export interface CityUse {
+	readonly clips: readonly CityClip[];
+	readonly lufs: number;
+	readonly rate?: number;
+	readonly vary?: number;
+}
 
 /**
  * Where each event lands, in LUFS at the ear (before distance), against the
@@ -66,15 +88,25 @@ export const CITY_USES = {
 	prop: { clips: ['small_generic_damage', 'generic_damage_2'], lufs: -26 },
 	wall: { clips: ['concrete_damage'], lufs: -27 },
 	heavy: { clips: ['heavy_concrete_damage'], lufs: -21 },
-	roof: { clips: ['roof_damage'], lufs: -25 }
-} as const satisfies Record<CityEvent, { clips: readonly CityClip[]; lufs: number }>;
+	roof: { clips: ['roof_damage'], lufs: -25 },
+	/**
+	 * A round on the street, the sidewalk or a plaza (#561): the concrete of a
+	 * wall, a little louder than on a wall, since it is the foe's fire walking
+	 * in on the pilot that must be heard. A lawn takes it duller and softer;
+	 * a tree's trunk, the small tree's crack, under its fall.
+	 */
+	ground: { clips: ['concrete_damage'], lufs: -24, vary: 0.15 },
+	grass: { clips: ['concrete_damage'], lufs: -28, rate: 0.78, vary: 0.15 },
+	treeHit: { clips: ['small_tree_damage'], lufs: -28, vary: 0.15 }
+} as const satisfies Record<CityEvent, CityUse>;
 
 /**
  * Rate limits. Events of one class closer together than `gapMs` are one; and
  * at most `voices` of a class sound at once. The two trees and the two cars
  * share a class, so the pair alternating never doubles up.
  */
-export type CityClass = 'car' | 'carHit' | 'tree' | 'prop' | 'wall' | 'heavy' | 'roof';
+export type CityClass =
+	'car' | 'carHit' | 'tree' | 'prop' | 'wall' | 'heavy' | 'roof' | 'ground' | 'treeHit';
 export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	car: 'car',
 	carHit: 'carHit',
@@ -83,7 +115,10 @@ export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	prop: 'prop',
 	wall: 'wall',
 	heavy: 'heavy',
-	roof: 'roof'
+	roof: 'roof',
+	ground: 'ground',
+	grass: 'ground',
+	treeHit: 'treeHit'
 };
 export const CITY_LIMITS: Readonly<
 	Record<CityClass, { gapMs: number; voices: { desktop: number; lowPower: number } }>
@@ -96,7 +131,10 @@ export const CITY_LIMITS: Readonly<
 	// A gatling burst lands twenty rounds a second: one in every few is heard.
 	wall: { gapMs: 140, voices: { desktop: 3, lowPower: 2 } },
 	heavy: { gapMs: 250, voices: { desktop: 2, lowPower: 1 } },
-	roof: { gapMs: 300, voices: { desktop: 2, lowPower: 1 } }
+	roof: { gapMs: 300, voices: { desktop: 2, lowPower: 1 } },
+	// The foe's burst walking in (#561), a round every 60 ms or so: most are heard, never a wash.
+	ground: { gapMs: 110, voices: { desktop: 3, lowPower: 2 } },
+	treeHit: { gapMs: 200, voices: { desktop: 2, lowPower: 1 } }
 };
 /** Voices sounding at once, across every class. */
 export const CITY_VOICES = { desktop: 10, lowPower: 5 } as const;
@@ -119,6 +157,8 @@ export interface CityHeard {
 	readonly distance: number;
 	/** How hard, 0..1 (default 1): a graze is softer than a slam. */
 	readonly force?: number;
+	/** Left (-1) to right (1) of the ear (#561); default 0, the middle. */
+	readonly pan?: number;
 }
 
 /** One sound to play. */
@@ -127,6 +167,8 @@ export interface CityPlay {
 	readonly cls: CityClass;
 	readonly gain: number;
 	readonly rate: number;
+	/** Left (-1) to right (1). */
+	readonly pan: number;
 }
 
 export interface CityState {
@@ -167,7 +209,7 @@ export function stepCity(
 		if (!(h.distance <= CITY_DISTANCE.farthest)) continue;
 		const cls = CITY_CLASS[h.event];
 		if (now - (lastAt[cls] ?? -Infinity) < CITY_LIMITS[cls].gapMs) continue;
-		const use = CITY_USES[h.event];
+		const use: CityUse = CITY_USES[h.event];
 		// Two takes or more of one sound: at random, never the same one twice in a row
 		// (two takes, the cars, therefore alternate).
 		const n = use.clips.length;
@@ -180,11 +222,17 @@ export function stepCity(
 		const force = Math.min(1, Math.max(0, h.force ?? 1));
 		const near = CITY_DISTANCE.halfAt / (CITY_DISTANCE.halfAt + Math.max(0, h.distance));
 		const far = Math.min(1, h.distance / 200);
+		const rate =
+			(use.rate ?? 1) *
+			(1 - CITY_DISTANCE.dullBy * far) *
+			(1 + (random() * 2 - 1) * CITY_DISTANCE.rateJitter);
+		const vary = use.vary ? 1 + (random() * 2 - 1) * use.vary : 1;
 		plays.push({
 			clip,
 			cls,
-			gain: cityGain(clip, use.lufs) * near * (0.7 + 0.3 * force),
-			rate: (1 - CITY_DISTANCE.dullBy * far) * (1 + (random() * 2 - 1) * CITY_DISTANCE.rateJitter)
+			gain: cityGain(clip, use.lufs) * near * (0.7 + 0.3 * force) * vary,
+			rate,
+			pan: Math.min(1, Math.max(-1, h.pan ?? 0))
 		});
 	}
 	return { state: { lastAt, lastClip }, plays };
@@ -217,6 +265,32 @@ export function buildingEvent(cause: StrikeCause, surface: Surface): CityEvent |
 		default:
 			return null;
 	}
+}
+
+/** What a building-free spot is underfoot: core/city/surface groundSurface. */
+export type Ground = 'grass' | 'concrete';
+
+/**
+ * The sound of a strike anywhere in the city (#561): on a building, its
+ * buildingEvent; else, for a round only, the tree it struck, the lawn or the
+ * street. A burst, a slam or a foot on the street has its own sound already.
+ */
+export function impactEvent(
+	cause: StrikeCause,
+	surface: Surface | null,
+	ground: Ground,
+	onTree: boolean
+): CityEvent | null {
+	if (surface) return buildingEvent(cause, surface);
+	if (cause !== 'round') return null;
+	if (onTree) return 'treeHit';
+	return ground === 'grass' ? 'grass' : 'ground';
+}
+
+/** Rounds sound where they land on the street, a lawn and a tree (#561) unless `?impactsfx=off` (debug). */
+export function pickImpactSound(search: string): boolean {
+	const raw = new URLSearchParams(search).get('impactsfx')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /*

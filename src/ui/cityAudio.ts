@@ -66,6 +66,8 @@ interface Voice {
 	readonly source: AudioBufferSourceNode;
 	readonly gain: GainNode;
 	readonly cls: CityClass;
+	/** Left or right of the ear (#561), when the sound has a side. */
+	readonly panner?: StereoPannerNode;
 }
 
 /**
@@ -116,6 +118,7 @@ export function createCityAudio(
 	function release(v: Voice) {
 		v.source.disconnect();
 		v.gain.disconnect();
+		v.panner?.disconnect();
 		const i = voices.indexOf(v);
 		if (i >= 0) voices.splice(i, 1);
 	}
@@ -132,6 +135,7 @@ export function createCityAudio(
 		v.source.onended = () => {
 			v.source.disconnect();
 			v.gain.disconnect();
+			v.panner?.disconnect();
 		};
 		v.source.stop(t + STEAL_FADE_S + 0.01);
 	}
@@ -153,8 +157,17 @@ export function createCityAudio(
 			const gain = ctx.createGain();
 			gain.gain.value = play.gain;
 			source.connect(gain);
-			gain.connect(out);
-			const voice: Voice = { source, gain, cls: play.cls };
+			// A side (#561): through a panner, where the browser has one.
+			const panner =
+				play.pan !== 0 && typeof ctx.createStereoPanner === 'function'
+					? ctx.createStereoPanner()
+					: undefined;
+			if (panner) {
+				panner.pan.value = play.pan;
+				gain.connect(panner);
+				panner.connect(out);
+			} else gain.connect(out);
+			const voice: Voice = { source, gain, cls: play.cls, ...(panner ? { panner } : {}) };
 			voices.push(voice);
 			source.onended = () => release(voice);
 			source.start();
