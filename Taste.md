@@ -23,7 +23,7 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 |---|---|---|---|
 | materials | 7 | 4 | 0 |
 | silhouettes | 5 | 0 | 0 |
-| ui | 9 | 5 | 1 |
+| ui | 10 | 5 | 1 |
 | colour-lighting | 10 | 0 | 0 |
 | audio | 4 | 3 | 0 |
 | pacing | 6 | 0 | 0 |
@@ -115,6 +115,8 @@ still get cards.
 
 ## ui
 
+- **[#505](https://github.com/baldie/Robotech/issues/505) The pickup word's motion: A, On twos.** Matched the recommendation. David's note, in the coordinator session, relayed on the card by Tower: "keep the pickup word on 2s". Shipped as the only motion (Options > Experimental > Pickup word and the smooth glide removed, [#551](https://github.com/baldie/Robotech/issues/551)). The word itself ([#488](https://github.com/baldie/Robotech/issues/488)): PROTOCULTURE pops up at 40% height in amber capitals, ink-outlined like the victory stamp (`clamp(1.6rem, 5vmin, 2.8rem)`, weight 800, 0.14 em tracking). It holds 0.48 s, then flies 0.6 s into the run meters on twos, shrinking to 0.3 and fading out. The bars hold back the new tick until it lands, then flash white for 360 ms. 1.2 s in all. With Run meters off it fades in place. Under reduced motion it's a plain fade, with no flight and no flash. `?pickupword=off` kills it. The timings are guesses, not yet seen by David. `src/ui/hud/pickupWord.ts`, `src/ui/theme.css`.
+  *Rule (agent inference):* HUD motion stays on twos (Decisions/0011), even for a flight across the screen where a glide might read smoother.
 - **[#469](https://github.com/baldie/Robotech/issues/469) The ? and ! over a Zentraedi, and the spotted sting: Plain marks + Heartbeat sting, a combination the card did not offer.** Recommendation was A (Tag marks, Drop sting). David chose in chat, relayed on the card by Tower, 2026-12-09; the card bundled two choices, so his pick had no letter. Shipped as the only look (Options > Experimental > Alert marks and Spotted sting removed, the Zentraedi hear you toggle kept): the glyph alone, ink-outlined, amber ? and red-pink !, no tag. The plain ! was a hairline at range on the card, so it is now drawn heavier (weight 900) and stretched 1.9 times wide, a fixed size on screen: an agent's fix, not yet seen by David. `src/ui/hud/alertMark.ts`, `#alert-mark` in `src/ui/theme.css`. The sting is under audio.
   *Rule (agent inference):* a mark over the scene stays bare and ink-outlined like the target marker and lock, even where a container shape would read better; fix legibility in the glyph itself, not with a new shape.
 - **[#434](https://github.com/baldie/Robotech/issues/434) The on-foot protoculture radar's look: A, Pulse.** Matched the recommendation (the shipped guess, #415). No note. Standard since; the Radar look toggle and the sweep and panel looks are gone.
@@ -142,7 +144,6 @@ still get cards.
 - **[#316](https://github.com/baldie/Robotech/issues/316) The intruder's call: C, No call.** Recommendation was A (ping and ring). No note.
   *Rule (agent inference):* the marker, the wake and the thing's own sound are enough; do not add a nag for a lost player.
 
-- *Guess, not yet seen by David* ([#488](https://github.com/baldie/Robotech/issues/488), the pickup word; card [#505](https://github.com/baldie/Robotech/issues/505) on its motion). David asked for it: PROTOCULTURE pops up at 40% height in amber capitals, ink-outlined like the victory stamp (`clamp(1.6rem, 5vmin, 2.8rem)`, weight 800, 0.14 em tracking). It holds 0.48 s, then flies 0.6 s into the run meters, shrinking to 0.3 and fading out. The bars hold back the new tick until it lands, then flash white for 360 ms. 1.2 s in all, on twos (A on the card; B is a smooth glide). With Run meters off it fades in place. Under reduced motion it's a plain fade, with no flight and no flash. `?pickupword=off` kills it. `src/ui/hud/pickupWord.ts`, `src/ui/theme.css`.
 - *Guess, not yet seen by David* ([#222](https://github.com/baldie/Robotech/issues/222), on foot). One button, in the phone's thumb column one slot above whatever shows there: **Get out** while Guardian or Battloid stands still on its feet, **Get in** while the pilot is beside the parked machine; on foot it is the column's only button (Transform, Battloid and Fire go). G and the pad's B do the same. On touch nothing else is drawn: a thumb landing on the left half of the screen is an invisible stick from where it landed, pushed past 1.6 deflections it sprints; a thumb on the right half drags the look. Card to come with the feel, once it is live. `src/ui/hud/exitButton.ts`, `src/core/input/foot.ts`.
 
 ## colour-lighting
