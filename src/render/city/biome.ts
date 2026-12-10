@@ -64,6 +64,8 @@ import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
 import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
+import { pickCarBlast } from '../../core/city/carBlast';
+import { createCarFireView } from './carFireView';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -197,8 +199,15 @@ export function loadCityBiome(
 		: null;
 	const glass = pickGlass(search) ? createGlassKit(scene, layout, look, { lowPower }) : null;
 	// Car alarms (#430, Options > Experimental > Car alarms): a dented car's alarm goes off.
+	// Cars blow up under fire (#479): standard, `?carblast=off` the kill switch.
+	const carFires =
+		breakable && pickCarBlast(search) ? createCarFireView(scene, look, { lowPower }) : null;
 	const breakables = breakable
-		? createBreakablesKit(props, { lowPower, alarms: pickCarAlarm(search) })
+		? createBreakablesKit(props, {
+				lowPower,
+				alarms: pickCarAlarm(search),
+				blast: carFires
+			})
 		: null;
 	const view: CityView = {
 		...shell,
@@ -208,7 +217,8 @@ export function loadCityBiome(
 			...signs.meshes,
 			...(billboard?.meshes ?? []),
 			...(rig?.meshes ?? []),
-			...(glass?.meshes ?? [])
+			...(glass?.meshes ?? []),
+			...(carFires?.meshes ?? [])
 		]
 	};
 	console.info(

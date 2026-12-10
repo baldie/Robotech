@@ -73,6 +73,11 @@ export const FILM_USES = {
 	 */
 	missileBurst: { clips: ['big_explosion', 'big_explosion2'], lufs: -25 },
 	/**
+	 * A car going up (#479): the same explosions, at full speed, as loud at the
+	 * car as a kill, falling off with distance (core/city/carBlast blastFalloff).
+	 */
+	carBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -20 },
+	/**
 	 * The player's gun pod (#220), held: sustained fire, over the engine and the
 	 * footsteps, under the music's peaks. Takes in turn (PLAYER_GUN).
 	 */

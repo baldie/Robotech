@@ -106,6 +106,8 @@ export interface FilmControls {
 	breachTorn(): void;
 	/** A missile bursts (#221): a small quick explosion, at most one each BURST_GAP_MS. */
 	missileBurst(): void;
+	/** A car blows up (#479): a big explosion at `scale` (0..1, its distance off) and `pan` (-1..1). */
+	carBlast(scale: number, pan: number): void;
 	/**
 	 * The gun pod (#220), every frame: whether the trigger is held and the gun
 	 * firing. Held, the fire sustains, take after take (core/audio/film
@@ -416,6 +418,10 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			const [lo, hi] = BURST_RATES;
 			burstTurn = (burstTurn + 7) % 10;
 			playUse('missileBurst', { rate: lo + ((hi - lo) * burstTurn) / 9 });
+		},
+		carBlast(scale, pan) {
+			if (!(scale > 0)) return;
+			playUse('carBlast', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
 		},
 		gun(firing) {
 			if (!firing) {

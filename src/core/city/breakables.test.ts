@@ -297,3 +297,73 @@ describe('a dented car hit again (#430)', () => {
 		expect(b.crossed({ x: 0, y: 4, z: 0 }, { x: 0.3, y: 4, z: 0 }, legs, true)).toEqual([]);
 	});
 });
+
+describe('a round on a car (#479)', () => {
+	// car3/puma: 1.752 wide, 1.244 tall, 4.2 long. Yaw 0: its length along z.
+	const puma = (x: number, z: number) => at('car3/puma', x, z, { yaw: 0 });
+
+	it('carOnLine finds the first car a round passes through, and how far along', () => {
+		const near = puma(0, 0);
+		const far = puma(0, 20);
+		const b = new Breakables([far, near, at('lights/signal', 0, 10)], { lowPower: false });
+		// From up high and behind, down the street through both, to the ground past them.
+		const hit = b.carOnLine({ x: 0, y: 1, z: -30 }, { x: 0, y: 0.5, z: 40 });
+		expect(hit?.placement).toBe(near);
+		expect(hit!.t).toBeCloseTo((30 - 2.1) / 70, 2);
+	});
+
+	it('misses a car the line goes over, beside or short of', () => {
+		const b = new Breakables([puma(0, 0)], { lowPower: false });
+		// Over its roof.
+		expect(b.carOnLine({ x: 0, y: 3, z: -30 }, { x: 0, y: 3, z: 30 })).toBeNull();
+		// Beside it.
+		expect(b.carOnLine({ x: 2, y: 0.5, z: -30 }, { x: 2, y: 0.5, z: 30 })).toBeNull();
+		// Landing short of it.
+		expect(b.carOnLine({ x: 0, y: 10, z: -30 }, { x: 0, y: 0, z: -10 })).toBeNull();
+		// A pad wide enough takes in the one beside it.
+		expect(b.carOnLine({ x: 1.2, y: 0.5, z: -30 }, { x: 1.2, y: 0.5, z: 30 }, 0.4)).not.toBeNull();
+	});
+
+	it('turns the box to the car: a round across a car turned side on finds it, along the street', () => {
+		const turned = at('car3/puma', 0, 0, { yaw: Math.PI / 2 });
+		const b = new Breakables([turned], { lowPower: false });
+		// Side on, it is 4.2 long along x: a line at x = 1.8 still passes through it.
+		expect(b.carOnLine({ x: 1.8, y: 0.5, z: -30 }, { x: 1.8, y: 0.5, z: 30 })).not.toBeNull();
+		expect(b.carOnLine({ x: 2.4, y: 0.5, z: -30 }, { x: 2.4, y: 0.5, z: 30 })).toBeNull();
+	});
+
+	it('a dented car is lower: a round over its crushed roof misses it', () => {
+		const car = puma(0, 0);
+		const b = new Breakables([car], { lowPower: false });
+		const line = [
+			{ x: 0, y: 1, z: -30 },
+			{ x: 0, y: 1, z: 30 }
+		] as const;
+		expect(b.carOnLine(...line)).not.toBeNull();
+		b.knock(car, { x: 0, y: 0, z: -5 }, 0);
+		// Dented to half its height (0.45-0.55 of 1.244 m): 1 m clears it.
+		expect(b.carOnLine(...line)).toBeNull();
+	});
+
+	it('finds a car down a long line through many cells, and none when there are no cars', () => {
+		const car = puma(500, 300);
+		const b = new Breakables([car, puma(-400, -400)], { lowPower: false });
+		expect(b.carOnLine({ x: 0, y: 30, z: 0 }, { x: 1000, y: -30, z: 600 })?.placement).toBe(car);
+		expect(
+			new Breakables([at('lights/signal', 0, 0)], { lowPower: false }).carOnLine(
+				{ x: 0, y: 0.5, z: -30 },
+				{ x: 0, y: 0.5, z: 30 }
+			)
+		).toBeNull();
+	});
+
+	it('carsNear finds whole cars and dented ones a missile lands by', () => {
+		const b = new Breakables(street(), { lowPower: false });
+		const onCar = { x: 20, y: 0, z: 0.5 };
+		const whole = b.carsNear(onCar, 1.5);
+		expect(whole.length).toBeGreaterThan(0);
+		for (const p of whole) expect(breakKindOf(p.item)).toBe('car');
+		expect(b.carsNear(onCar, 1.5, true)).toEqual([]);
+		expect(b.carsNear(onCar, 0)).toEqual([]);
+	});
+});
