@@ -106,6 +106,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'UN Spacy depots stand in the city. Get out, take a repair kit from one (one at a time), and hold the button beside the Veritech to mend its hull',
 		issue: 446
 	}),
+	// `?interiors=all` (core/city/pick pickAllInteriors, core/city/stream ALL_INTERIORS,
+	// render/city/insideViews, the city's see-through windows): every building's inside,
+	// near or far, on foot or from the Veritech. `?interiors=off` stays the debug kill switch.
+	toggle({
+		param: 'interiors',
+		on: 'all',
+		label: 'Every building inside',
+		about:
+			'Every building in Macross City shows its real rooms through its windows, on foot or from the Veritech low over the street. Watch the FPS counter',
+		issue: 629
+	}),
 	// `?learned=on` (core/mind/enabled, core/mind/learned, guide/roam LearnedRules): the
 	// Regults on their legs in the city driven by a small net trained headless (tools/mind).
 	toggle({

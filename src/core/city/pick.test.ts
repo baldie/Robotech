@@ -9,6 +9,7 @@ import {
 	missionRules,
 	pickCityShadows,
 	pickFoot,
+	pickAllInteriors,
 	pickInteriors,
 	pickLifts,
 	pickLiftRide,
@@ -120,5 +121,19 @@ describe('pickFoot, pickOffices, pickInteriors, pickShutters, pickLifts and pick
 			expect(pick(`?biome=city&${param}=0`)).toBe(false);
 			expect(pick(`?${param}=false`)).toBe(false);
 		}
+	});
+});
+
+describe('pickAllInteriors (#629)', () => {
+	it('is off unless the link or the Experimental switch says all', () => {
+		expect(pickAllInteriors('')).toBe(false);
+		expect(pickAllInteriors('?interiors=on')).toBe(false);
+		expect(pickAllInteriors('?interiors=off')).toBe(false);
+		expect(pickAllInteriors('?biome=city&interiors=all')).toBe(true);
+		expect(pickAllInteriors('?interiors=ALL')).toBe(true);
+	});
+
+	it('streams the insides as ever when all', () => {
+		expect(pickInteriors('?interiors=all')).toBe(true);
 	});
 });

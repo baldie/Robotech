@@ -13,7 +13,7 @@ import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTextur
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight';
-import { Color3, Vector3 } from '@babylonjs/core/Maths/math';
+import { Color3, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
@@ -25,6 +25,7 @@ import {
 	type CityLayout
 } from '../../core/city/layout';
 import { levelsOf, trainAt } from '../../core/city/levels';
+import { createSeeMask, SEE_CELL, SEE_INWARD, type SeeMask } from '../../core/city/seeMask';
 import { WORLD_GROUP } from '../groups';
 import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
 import { createBeacons } from './beacons';
@@ -54,6 +55,11 @@ export interface CityView {
 	doors?(doors: readonly DoorCut[]): void;
 	/** Building destruction (#454): the city drawn with each building's rubble ready to swap in. */
 	readonly ruins?: CityRuins;
+	/**
+	 * Every building inside (#629): the windows of these buildings left clear,
+	 * for their rooms drawn behind. Only with `see` on; absent otherwise.
+	 */
+	seeInto?(ids: ReadonlySet<number>): void;
 }
 
 /** A building sinking (#581): drawn on a mesh of its own, moved as it goes down. */
@@ -94,6 +100,8 @@ export interface CityOptions {
 	readonly look: CityLook;
 	/** Building destruction (#454, standard since #619): off, the city is drawn as ever. */
 	readonly ruins?: boolean;
+	/** Every building inside (#629): windows that can be seen through. Off, the city is drawn as ever. */
+	readonly see?: boolean;
 }
 
 const uniforms = [
@@ -143,7 +151,11 @@ export function cityMaterial(
 	scene: Scene,
 	name: string,
 	look: CityLook,
-	{ hole = false, shaded = false }: { hole?: boolean; shaded?: boolean } = {}
+	{
+		hole = false,
+		shaded = false,
+		see = null
+	}: { hole?: boolean; shaded?: boolean; see?: SeePlan | null } = {}
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
@@ -155,17 +167,27 @@ export function cityMaterial(
 			attributes: ['position', 'normal', 'color', 'uv', 'uv2', 'face'],
 			uniforms: [
 				...(hole ? [...uniforms, 'holes', 'holeAxes'] : uniforms),
-				...(mode === 'off' ? [] : SHADOW_UNIFORMS)
+				...(mode === 'off' ? [] : SHADOW_UNIFORMS),
+				...(see ? ['seeRect'] : [])
 			],
-			samplers:
-				mode === 'off'
+			samplers: [
+				...(mode === 'off'
 					? ['asphalt']
 					: mode === 'contact'
 						? ['asphalt', 'contact']
-						: ['asphalt', 'contact', 'shadowMap0', 'shadowMap1'],
-			defines: hole ? ['#define HOLE', `#define HOLES ${DOOR_CUTS}`] : []
+						: ['asphalt', 'contact', 'shadowMap0', 'shadowMap1']),
+				...(see ? ['seeMask'] : [])
+			],
+			defines: [
+				...(hole ? ['#define HOLE', `#define HOLES ${DOOR_CUTS}`] : []),
+				...(see ? ['#define SEE', `#define SEE_INWARD ${SEE_INWARD.toFixed(2)}`] : [])
+			]
 		}
 	);
+	if (see) {
+		m.setTexture('seeMask', see.texture);
+		m.setVector4('seeRect', see.rect);
+	}
 	rig?.receive(m, 'city');
 	m.setTexture('asphalt', asphaltTexture(scene));
 	m.setVector3('key', new Vector3(...look.key).normalize());
@@ -179,6 +201,36 @@ export function cityMaterial(
 	m.setFloat('pixel', 0.0015);
 	m.setFloat('clock', 0);
 	return m;
+}
+
+/** Every building inside (#629): the plan of the lots seen into, on the GPU. */
+interface SeePlan {
+	readonly mask: SeeMask;
+	readonly texture: RawTexture;
+	readonly rect: Vector4;
+}
+
+function seePlan(scene: Scene, layout: CityLayout): SeePlan {
+	const mask = createSeeMask(layout);
+	const texture = new RawTexture(
+		mask.data,
+		mask.width,
+		mask.height,
+		Constants.TEXTUREFORMAT_LUMINANCE,
+		scene,
+		false,
+		false,
+		Texture.NEAREST_SAMPLINGMODE
+	);
+	texture.name = 'City windows seen into';
+	texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
+	const rect = new Vector4(
+		mask.x0,
+		mask.z0,
+		1 / (mask.width * SEE_CELL),
+		1 / (mask.height * SEE_CELL)
+	);
+	return { mask, texture, rect };
 }
 
 export function toMesh(
@@ -214,14 +266,15 @@ export function toMesh(
 export function createCity(
 	scene: Scene,
 	layout: CityLayout,
-	{ lowPower, look, ruins: withRuins = false }: CityOptions
+	{ lowPower, look, ruins: withRuins = false, see: seeOn = false }: CityOptions
 ): CityView {
 	const geometry = buildCity(layout, {
 		lowPower,
 		palette: look.palette,
 		ruins: withRuins
 	});
-	const material = cityMaterial(scene, 'City', look, { shaded: true });
+	const see = seeOn ? seePlan(scene, layout) : null;
+	const material = cityMaterial(scene, 'City', look, { shaded: true, see });
 	const paint = cityMaterial(scene, 'City paint', look, { shaded: true });
 	// Lane paint lies on the road: pulled forward in depth instead of lifted off it.
 	decalDepth(paint);
@@ -310,12 +363,19 @@ export function createCity(
 			doors(door ? [door] : []);
 		},
 		doors,
-		...(ruins ? { ruins } : {})
+		...(ruins ? { ruins } : {}),
+		...(see
+			? {
+					seeInto(ids: ReadonlySet<number>) {
+						if (see.mask.set(ids)) see.texture.update(see.mask.data);
+					}
+				}
+			: {})
 	};
 
 	function doors(list: readonly DoorCut[]) {
 		if (list.length) {
-			holed ??= cityMaterial(scene, 'City, a door open', look, { hole: true, shaded: true });
+			holed ??= cityMaterial(scene, 'City, a door open', look, { hole: true, shaded: true, see });
 			holeData.fill(0);
 			axesData.fill(0);
 			list.slice(0, DOOR_CUTS).forEach((door, i) => {

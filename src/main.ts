@@ -756,6 +756,8 @@ const arrivalFlow = createArrivalFlow({
 	leave(built) {
 		footStage?.dispose();
 		footStage = null;
+		// Every building inside (#629): none drawn over the deck.
+		built.city.city.foot?.around?.clear();
 		rules = spaceRules;
 		offerGuardian(false);
 		built.city.show(false);
@@ -2023,12 +2025,27 @@ engine.runRenderLoop(() => {
 		liftFadeShown = fadeNow;
 		liftFade.style.opacity = String(fadeNow);
 	}
+	// Every building inside (#629): round the Veritech too, standing or flying
+	// low, each drawn whole behind its windows.
+	if (!run.foot && rules.foot && cityNow?.foot?.around)
+		cityNow.foot.around.frame(pose.position.x, pose.position.y, pose.position.z);
 	// The insides round a Veritech standing on the street (#410), built ahead a
 	// slice a frame, so the pilot getting out never waits on one.
-	if (!run.foot && run.mode && run.mode.form !== 'fighter' && run.mode.grounded && cityNow?.foot) {
+	else if (
+		!run.foot &&
+		run.mode &&
+		run.mode.form !== 'fighter' &&
+		run.mode.grounded &&
+		cityNow?.foot
+	) {
 		const stream = cityNow.foot.world.interiors;
 		stream.focus(pose.position.x, pose.position.z);
 		stream.step(1.5);
+	}
+	// Every building inside (#629): what is drawn and held, for a headless check.
+	if (cityNow?.foot?.around) {
+		const said = cityNow.foot.around.said();
+		if (document.body.dataset['insides'] !== said) document.body.dataset['insides'] = said;
 	}
 	// Where the pilot is, its look and the building it is at, for a headless check.
 	const footSaid = pilotNow

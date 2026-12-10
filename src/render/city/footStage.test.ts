@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cityProxies } from '../../core/city/biome';
 import { macrossCity } from '../../core/city/levels';
 import type { StreetDoor } from '../../core/city/interior';
-import { INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
+import { ALL_INTERIORS, INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
 import { SHUTTERS } from '../../core/city/shutters';
 import { createPilot, lookFrom, PILOT, STAND_STILL } from '../../core/onfoot/pilot';
 import { CAR_GROUP, WORLD_GROUP } from '../groups';
@@ -15,6 +15,7 @@ import { hasLift, liftFor, LIFTS, type Lift } from '../../core/city/lifts';
 import { createFootWorld } from '../../core/onfoot/world';
 import { buttonCentre, buttonPanel } from '../../core/city/liftButtons';
 import { createFootStage } from './footStage';
+import { ALL_FAST_LOW_POWER, ALL_HIGH, createAllInsides } from './allInsides';
 import type { CityView, DoorCut } from './index';
 import { CITY_LOOK } from './looks';
 
@@ -105,6 +106,72 @@ describe('the foot stage, streaming insides (#410)', () => {
 		for (const k of shown) expect(interiors().has(k)).toBe(false);
 		for (const k of shown) expect(world.interiors.has(k)).toBe(false);
 		stage.dispose();
+	});
+
+	it('with every building inside (#629) draws them whole round the pilot and the Veritech, and clears their windows', () => {
+		const tuning = ALL_INTERIORS.desktop;
+		const world = createFootWorld(layout, proxies, { stream: tuning });
+		const seen: ReadonlySet<number>[] = [];
+		const city: CityView = {
+			meshes: [],
+			stats: { triangles: 0, meshes: 0 },
+			doors: () => {},
+			seeInto: (ids) => seen.push(new Set(ids))
+		};
+		const all = createAllInsides(scene, world, city, CITY_LOOK, tuning);
+		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, { all });
+		const { id, door } = busyDoor();
+		const x = (door.a[0] + door.b[0]) / 2 + door.out[0] * 3,
+			z = (door.a[1] + door.b[1]) / 2 + door.out[1] * 3;
+		// From the Veritech on the street: every held inside in reach, drawn whole, built over frames.
+		for (let i = 0; i < 400 && (world.interiors.pending || i < 2); i++) all.frame(x, 10, z, 1000);
+		all.frame(x, 10, z, 1000);
+		const near = layout.buildings
+			.map((_, k) => k)
+			.filter((k) => world.interiors.lotDistance(k, x, z) <= tuning.load);
+		expect(near.length).toBeGreaterThan(5);
+		for (const k of near) expect(interiors().has(k), `building ${k}`).toBe(true);
+		// Every floor: the room's skeleton is the whole inside, not a lobby.
+		expect(all.views.drawn()).toEqual(new Set(near));
+		expect(seen.at(-1)).toEqual(new Set(near));
+		// The pilot out at the door: the same insides, none rebuilt, the one at hand among them.
+		const before = new Set(scene.meshes.filter((m) => /^Interior \d+$/.test(m.name)));
+		const pilot = createPilot({ x, y: door.y0, z }, 0);
+		for (let i = 0; i < 30; i++) stage.frame(pilot, 16);
+		expect(stage.building).toBe(id);
+		const kept = scene.meshes.filter((m) => before.has(m));
+		expect(kept.length).toBeGreaterThan(near.length / 2);
+		// Back in: putting the pilot away keeps them all.
+		stage.frame(null, 16);
+		all.frame(x, 10, z, 1000);
+		for (const k of near) expect(interiors().has(k)).toBe(true);
+		// High over the city: nothing new brought in.
+		all.frame(x + 2000, ALL_HIGH + 50, z, 1000);
+		expect(world.interiors.pending).toBe(0);
+		// The stage gone with the city left behind: nothing drawn, every window painted.
+		stage.dispose();
+		expect(interiors().size).toBe(0);
+		expect(seen.at(-1)?.size).toBe(0);
+	});
+
+	it('with every building inside on low power builds nothing new while the fighter races past (#629)', () => {
+		const tuning = ALL_INTERIORS.lowPower;
+		const world = createFootWorld(layout, proxies, { stream: tuning });
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 } };
+		const all = createAllInsides(scene, world, city, CITY_LOOK, tuning, { lowPower: true });
+		const { door } = busyDoor();
+		const x = (door.a[0] + door.b[0]) / 2,
+			z = (door.a[1] + door.b[1]) / 2;
+		all.frame(x, 10, z, 2);
+		const built = world.interiors.built;
+		// 300 m on in the same instant: far faster than ALL_FAST_LOW_POWER.
+		expect(300 / 0.05).toBeGreaterThan(ALL_FAST_LOW_POWER);
+		for (let i = 1; i <= 5; i++) all.frame(x + 300 * i, 10, z, 2);
+		expect(world.interiors.built).toBe(built);
+		// Slowed down again, it builds on.
+		for (let i = 0; i < 20; i++) all.frame(x + 1500, 10, z, 2);
+		expect(world.interiors.built).toBeGreaterThan(built);
+		all.dispose();
 	});
 
 	it('with ?interiors=off draws only the building at hand, at once, as before', () => {

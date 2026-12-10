@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { interiorBuild, interiorFor, streetDoorsOf } from './interior';
 import { macrossCity } from './levels';
-import { createInteriorStream, INTERIOR_STREAM, NO_STREAM } from './stream';
+import {
+	ALL_INTERIORS,
+	allInteriors,
+	createInteriorStream,
+	drawnAround,
+	INTERIOR_STREAM,
+	NO_STREAM
+} from './stream';
 
 const city = macrossCity(5);
 // A building near the middle of the city, and where to stand: its first street door.
@@ -145,5 +152,38 @@ describe('createInteriorStream (#410)', () => {
 		for (let i = 1; i < near.length; i++) expect(near[i]!.d).toBeGreaterThanOrEqual(near[i - 1]!.d);
 		for (const n of near) expect(n.door.street).toBe(true);
 		expect(new Set(near.map((n) => n.id)).size).toBeGreaterThan(1);
+	});
+});
+
+describe('every building inside (#629)', () => {
+	it('reaches well past the pilot, and less far on low power', () => {
+		expect(allInteriors(false)).toBe(ALL_INTERIORS.desktop);
+		expect(allInteriors(true)).toBe(ALL_INTERIORS.lowPower);
+		for (const t of [ALL_INTERIORS.desktop, ALL_INTERIORS.lowPower]) {
+			expect(t.load).toBeGreaterThan(INTERIOR_STREAM.load);
+			expect(t.drop).toBeGreaterThan(t.load);
+		}
+		expect(ALL_INTERIORS.lowPower.load).toBeLessThan(ALL_INTERIORS.desktop.load);
+	});
+
+	it('draws every held building in reach, nearest first, but the depots and the fallen', () => {
+		const s = createInteriorStream(city, ALL_INTERIORS.desktop);
+		s.focus(at.x, at.z);
+		while (s.pending) s.step(1000);
+		const reach = ALL_INTERIORS.desktop.load;
+		const all = drawnAround(s, city, at.x, at.z, reach);
+		expect(all.length).toBeGreaterThan(5);
+		expect(new Set(all)).toEqual(new Set(within(reach, at.x, at.z)));
+		const d = all.map((id) => s.lotDistance(id, at.x, at.z));
+		expect(d).toEqual([...d].sort((p, q) => p - q));
+		// A fallen building (#454) has no inside to draw.
+		s.close(all[1]!);
+		expect(drawnAround(s, city, at.x, at.z, reach)).not.toContain(all[1]);
+		// A depot (#446) keeps its own prefab.
+		const depot = {
+			...city,
+			buildings: city.buildings.map((b, id) => (id === all[0] ? { ...b, depot: true as const } : b))
+		};
+		expect(drawnAround(s, depot, at.x, at.z, reach)).not.toContain(all[0]);
 	});
 });

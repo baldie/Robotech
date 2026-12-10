@@ -111,6 +111,12 @@ describe('the experiment registry (#255)', () => {
 			expect(experimentState(e, '', {}).index, e.param).toBe(0);
 		}
 	});
+	it("offers every building's inside (#629) as the interiors kill switch's other word", () => {
+		const all = EXPERIMENTS.find((e) => e.param === 'interiors');
+		expect(all?.kind).toBe('switch');
+		expect(all?.options[1]?.value).toBe('all');
+		expect(all?.issue).toBe(629);
+	});
 	it('no longer offers what David has decided or removed', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
 		// Decided, and how the game plays now (alphabetical: add yours in its

@@ -4,6 +4,10 @@
 // (buildInteriorSteps) inside the frame's few milliseconds, then handed to the
 // GPU; a building's lobby gives way to its whole inside once that is ready, and
 // back again when the pilot moves on, so a doorway is never left empty.
+//
+// With every building inside on (#629), the buildings round about are drawn
+// whole, every floor, without their furniture (`around`, kind 'room'): the
+// same skeleton the pilot finds on walking in, which then gains its furniture.
 import type { Scene } from '@babylonjs/core/scene';
 import type { Interior } from '../../core/city/interior';
 import { fitLobbies } from '../../core/city/stream';
@@ -13,7 +17,8 @@ import { createInteriorView, type InteriorMeshes } from './interiorView';
 import type { CeilingLights } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
 
-type Kind = 'full' | 'lobby';
+type Kind = 'full' | 'lobby' | 'room';
+const KINDS: readonly Kind[] = ['full', 'lobby', 'room'];
 
 interface Slot {
 	readonly kind: Kind;
@@ -34,10 +39,18 @@ export interface InsideViews {
 		budgetMs: number,
 		now?: () => number,
 		/** The lobbies' triangles at most (#410): nearest first, one that would go over is hidden. */
-		lobbyTriangles?: number
+		lobbyTriangles?: number,
+		/** Every building inside (#629): these drawn whole, unfurnished, nearest first. */
+		around?: readonly number[]
 	): void;
 	/** Is something of this building's inside drawn (its lobby at least)? */
 	shown(id: number): boolean;
+	/**
+	 * The buildings drawn whole now (their own inside or, #629, a room's):
+	 * the ones whose windows may show it. Changes bump `version`.
+	 */
+	drawn(): ReadonlySet<number>;
+	readonly version: number;
 	/** The skeletons' triangles drawn now, and how many buildings: for the headless check. */
 	stats(): { triangles: number; buildings: number };
 	dispose(): void;
@@ -61,7 +74,9 @@ export function createInsideViews(
 		lights?: CeilingLights | null;
 	} = {}
 ): InsideViews {
-	const slots = new Map<number, { full?: Slot; lobby?: Slot }>();
+	const slots = new Map<number, { full?: Slot; lobby?: Slot; room?: Slot }>();
+	const whole = new Set<number>();
+	let version = 0;
 
 	function start(id: number, kind: Kind, inside: Interior): Slot {
 		const b = world.layout.buildings[id]!;
@@ -107,34 +122,53 @@ export function createInsideViews(
 
 	const hidden = new Set<number>();
 
-	function build(current: number, lobbies: readonly number[], budgetMs: number, now: () => number) {
-		// Let go of what is no longer wanted: a building's other kind only once its own is drawn.
+	function build(
+		current: number,
+		lobbies: readonly number[],
+		around: readonly number[],
+		budgetMs: number,
+		now: () => number
+	) {
+		const wanted = (id: number): Kind | null =>
+			id === current
+				? 'full'
+				: lobbies.includes(id)
+					? 'lobby'
+					: around.includes(id)
+						? 'room'
+						: null;
+		// Let go of what is no longer wanted: a building's other kinds only once its own is drawn.
 		for (const [id, s] of slots) {
-			const want: Kind | null = id === current ? 'full' : lobbies.includes(id) ? 'lobby' : null;
+			let want = wanted(id);
+			// A room is wanted where the whole inside is drawn already: it stays, furnished.
+			if (want === 'room' && ready(s.full)) want = 'full';
 			if (!want) {
-				drop(s.full);
-				drop(s.lobby);
+				for (const k of KINDS) drop(s[k]);
 				slots.delete(id);
 				continue;
 			}
-			const other = want === 'full' ? 'lobby' : 'full';
-			if (s[other] && (ready(s[want]) || !ready(s[other]))) {
-				drop(s[other]);
-				delete s[other];
+			for (const other of KINDS) {
+				if (other === want || !s[other]) continue;
+				if (ready(s[want]) || !ready(s[other])) {
+					drop(s[other]);
+					delete s[other];
+				}
 			}
 		}
-		// What to build, the current building first, then the lobbies nearest first.
+		// What to build, the current building first, then the lobbies nearest first, then the rooms.
 		const order: [number, Kind][] = [];
 		if (current >= 0) order.push([current, 'full']);
 		for (const id of lobbies) if (id !== current) order.push([id, 'lobby']);
+		for (const id of around) if (id !== current && !lobbies.includes(id)) order.push([id, 'room']);
 		const t0 = now();
 		let slices = 0;
 		for (const [id, kind] of order) {
 			let s = slots.get(id);
 			if (!s) slots.set(id, (s = {}));
+			if (kind === 'room' && ready(s.full)) continue;
 			let slot = s[kind];
 			if (!slot) {
-				// A lobby waits for the stream to hold its building; the current one is built now if it must be.
+				// A lobby or a room waits for the stream to hold its building; the current one is built now if it must be.
 				const inside = kind === 'full' ? world.interior(id) : world.interiors.peek(id);
 				if (!inside) continue;
 				slot = s[kind] = start(id, kind, inside);
@@ -145,18 +179,42 @@ export function createInsideViews(
 				advance(id, slot);
 				slices++;
 			}
-			// The other kind goes as soon as this one is drawn.
-			const other = kind === 'full' ? 'lobby' : 'full';
-			if (s[other] && slot.meshes) {
-				drop(s[other]);
-				delete s[other];
-			}
+			// The other kinds go as soon as this one is drawn.
+			for (const other of KINDS)
+				if (other !== kind && s[other] && slot.meshes) {
+					drop(s[other]);
+					delete s[other];
+				}
 		}
 	}
 
+	/** Which buildings are drawn whole: their windows can be seen through (#629). */
+	function settle() {
+		let changed = false;
+		for (const id of whole)
+			if (!ready(slots.get(id)?.full) && !ready(slots.get(id)?.room)) {
+				whole.delete(id);
+				changed = true;
+			}
+		for (const [id, s] of slots)
+			if ((ready(s.full) || ready(s.room)) && !whole.has(id)) {
+				whole.add(id);
+				changed = true;
+			}
+		if (changed) version++;
+	}
+
 	return {
-		frame(current, lobbies, budgetMs, now = () => performance.now(), lobbyTriangles = Infinity) {
-			build(current, lobbies, budgetMs, now);
+		frame(
+			current,
+			lobbies,
+			budgetMs,
+			now = () => performance.now(),
+			lobbyTriangles = Infinity,
+			around = []
+		) {
+			build(current, lobbies, around, budgetMs, now);
+			settle();
 			// The lobbies drawn, nearest first, within their share of the budget.
 			const meshesOf = (id: number) => (id === current ? null : slots.get(id)?.lobby?.meshes);
 			const on = fitLobbies(lobbies, (id) => meshesOf(id)?.stats.triangles, lobbyTriangles);
@@ -171,27 +229,29 @@ export function createInsideViews(
 		},
 		shown: (id) => {
 			const s = slots.get(id);
-			return ready(s?.full) || (ready(s?.lobby) && !hidden.has(id));
+			return ready(s?.full) || ready(s?.room) || (ready(s?.lobby) && !hidden.has(id));
+		},
+		drawn: () => whole,
+		get version() {
+			return version;
 		},
 
 		stats() {
 			let triangles = 0,
 				buildings = 0;
 			for (const s of slots.values()) {
-				const m = s.full?.meshes ?? s.lobby?.meshes;
+				const m = s.full?.meshes ?? s.room?.meshes ?? s.lobby?.meshes;
 				if (!m) continue;
 				buildings++;
-				triangles +=
-					(s.full?.meshes?.stats.triangles ?? 0) + (s.lobby?.meshes?.stats.triangles ?? 0);
+				for (const k of KINDS) triangles += s[k]?.meshes?.stats.triangles ?? 0;
 			}
 			return { triangles, buildings };
 		},
 		dispose() {
-			for (const s of slots.values()) {
-				drop(s.full);
-				drop(s.lobby);
-			}
+			for (const s of slots.values()) for (const k of KINDS) drop(s[k]);
 			slots.clear();
+			whole.clear();
+			version++;
 		}
 	};
 }

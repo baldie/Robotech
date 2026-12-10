@@ -97,6 +97,15 @@ export function pickInteriors(search: string): boolean {
 }
 
 /**
+ * Every building's inside (#629), an Experimental switch (`?interiors=all`):
+ * the insides streamed well beyond the pilot, on foot and from the Veritech,
+ * each drawn whole and seen through its windows. Off, the stream is #410's.
+ */
+export function pickAllInteriors(search: string): boolean {
+	return new URLSearchParams(search).get('interiors')?.trim().toLowerCase() === 'all';
+}
+
+/**
  * Sci-fi shutters in the street doors (#420), shut until a pilot on foot comes
  * to them. Standard: David asked for them (2026-12-09). `?shutters=off` is a
  * debug kill switch: the doorways as #410 left them. (`doors` already names
