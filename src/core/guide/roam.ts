@@ -68,6 +68,7 @@ import {
 	type Noise
 } from './alert';
 import { CREAK_IDLE, stepCreak, turnRate, type Creak } from './creak';
+import type { MindState } from '../mind/learned';
 
 export const ROAM = {
 	/**
@@ -256,6 +257,17 @@ export interface RoamRules {
 	 * null for #411's intruder, who always knows where you are.
 	 */
 	readonly alert?: AlertTuning | null;
+	/**
+	 * Learned enemies (#627, Options > Experimental, core/mind/learned): asked
+	 * first each step; a foe it answers null for (anything but a Regult on its
+	 * legs, or the mind not loaded yet) roams by these rules. Absent or null: off.
+	 */
+	readonly learned?: LearnedRules | null;
+}
+
+/** A learned mind for the foes it drives (#627, core/mind/learned createLearned). */
+export interface LearnedRules {
+	step(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: number): RoamStep | null;
 }
 
 /** `?roam=off` keeps the city intruder on its route (a debug kill switch); else it roams. */
@@ -327,6 +339,8 @@ export interface Roam {
 	readonly alert?: Alert;
 	/** Its eyes on your parked Veritech (#451); absent while there is none to see. */
 	readonly parked?: Sighting;
+	/** Its learned mind's body and memory (#627); absent while the rules drive it. */
+	readonly mind?: MindState;
 }
 
 /**
@@ -702,7 +716,7 @@ function landing(w: RoamWorld, muzzle: Vec3, aim: Vec3): Vec3 {
  * stops: it flies `past` metres beyond, and lands on the first building in
  * its way, or the ground, or flies on out of sight.
  */
-function through(w: RoamWorld, muzzle: Vec3, aim: Vec3, past: number): Vec3 {
+export function through(w: RoamWorld, muzzle: Vec3, aim: Vec3, past: number): Vec3 {
 	const dir = unit(sub(aim, muzzle));
 	let reach = length(sub(aim, muzzle)) + past;
 	// The ground.
@@ -729,6 +743,9 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	const roam0 = lead.roam!;
 	if (isDown(lead.health))
 		return { lead: { ...lead, before: lead.position, moving: false }, shots: [], blasts: [] };
+	// Learned enemies (#627): its mind first, if it drives this one.
+	const learned = rules.learned?.step(lead, rules, quarry, dtMs);
+	if (learned) return learned;
 	const { world: w, tuning: t } = rules;
 	const rnd = generator(roam0.seed);
 	const r = () => rnd.next();
