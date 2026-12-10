@@ -4,6 +4,8 @@
 // answer the throttle, a file that will not decode. Mix balance is David's
 // (constitution §6, §7); nothing here is a target for it.
 
+import { ALARM_PLAYS } from '../../src/core/audio/film';
+
 /** One stretch of the master bus, linear full scale (1 = 0 dBFS). */
 export interface Level {
 	readonly rms: number;
@@ -180,8 +182,11 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 	}
 	if (m.kick === null) problems.push('The catapult stroke was never heard');
 	if (m.film) {
-		if (m.film.alarms !== null && m.film.alarms !== 1) {
-			problems.push(`The SDF-1 alarm sounded ${m.film.alarms} times in one launch, not once`);
+		// Sounded once, which is ALARM_PLAYS plays of the clip: twice running since #390.
+		if (m.film.alarms !== null && m.film.alarms !== ALARM_PLAYS) {
+			problems.push(
+				`The SDF-1 alarm played ${m.film.alarms} times in one launch, not ${ALARM_PLAYS} (once, twice running)`
+			);
 		}
 		if (m.film.ignitions < 1) problems.push("Boost never played the afterburner's ignition");
 	}
@@ -307,9 +312,14 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 		lengths.set(name, [...(lengths.get(name) ?? []), decoded.duration]);
 	}
 	for (const name of [...Object.keys(m.loops), ...oneShots]) {
-		const found = Object.keys(m.files).filter((f) => f.startsWith(name + '.'));
-		if (found.length < 2)
-			problems.push(`${name}: expected an .ogg and an .m4a, found ${found.length}`);
+		const found = codecsFound(name, m.files);
+		if (found.length < CODECS.length) {
+			const missing = CODECS.filter((codec) => !found.includes(codec)).map((c) => `.${c}`);
+			problems.push(
+				`${name}: expected an .ogg and an .m4a, found ${found.length}` +
+					(found.length ? ` (no ${missing.join(', ')})` : '')
+			);
+		}
 		const ds = lengths.get(name) ?? [];
 		if (ds.length > 1 && Math.max(...ds) - Math.min(...ds) > DURATION_SLACK_S) {
 			problems.push(
@@ -318,6 +328,23 @@ export function judgeAudio(m: AudioMeasurements): AudioVerdict {
 		}
 	}
 	return { problems, notes };
+}
+
+/** The codecs every sound ships in (tools/audio): Vorbis, and AAC for Safari. */
+const CODECS = ['ogg', 'm4a'] as const;
+
+/**
+ * Which of a sound's two codecs the check decoded (#570). The files are keyed
+ * by the plain names the game's probes give them (`door_1.ogg`), never by the
+ * hashed URL Vite builds, so the match is exact: `afterburner` must not take
+ * `afterburner_loop.ogg`, nor a stray `door_1.wav` stand in for the .m4a. A
+ * file that did not decode still counts as found; that is its own problem.
+ */
+export function codecsFound(
+	name: string,
+	files: Readonly<Record<string, unknown>>
+): ('ogg' | 'm4a')[] {
+	return CODECS.filter((codec) => Object.hasOwn(files, `${name}.${codec}`));
 }
 
 function judgeShield(s: ShieldMeasurements, problems: string[]): void {

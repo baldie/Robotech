@@ -8,9 +8,10 @@
 // context and probe (window.__robotechShield), must run after the launch press;
 // a third page, started on a close pass that grazes the hull, must hear a hit
 // and a mute that silences it. David's film clips (#310) ride the engine's bus:
-// the SDF-1's alarm must sound once on the deck and boost must play the
-// afterburner's ignition. Every encoded loop and one-shot, both
-// codecs, is also decoded in a blank page. It catches
+// the SDF-1's alarm must sound once on the deck (twice running, #390) and
+// boost must play the afterburner's ignition. Every encoded loop and
+// one-shot, both codecs, is also decoded in a blank page, the sounds the
+// game loads only in the city among them (#570). It catches
 // broken audio, never judges good audio; tools/release/audio-judge.ts says
 // what broken means.
 //
@@ -62,6 +63,8 @@ interface Probe {
 	whooshes?(): { count: number; gain: number };
 	/** How often each film use played (#310); absent with ?film=off. */
 	film?(): { alarm: number; boost: number };
+	/** The sounds the game loads only where needed (#570); absent from builds before it. */
+	lazyFiles?(): Promise<Record<string, string>>;
 	holdPeak(layer?: 'whoosh'): Promise<boolean>;
 	heldPeak(layer?: 'whoosh'): (Level & NonNullable<Phase['held']>) | null;
 }
@@ -227,10 +230,14 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 	// The shield's hit (#241) has its own context and probe; ?shield=off has neither.
 	const fromShield = on('shield') ? await shieldState(page) : undefined;
 	const shield = fromShield?.shield;
-	const files = engineFiles && { ...engineFiles, ...fromShield?.files };
+	// The city's, the car alarms', glass, footsteps and doors (#570): loaded only
+	// where they play, which this flight never reaches, so asked for by name.
+	const lazyFiles = (await probe('lazyFiles?.()')) as Record<string, string> | undefined;
+	const files = engineFiles && { ...engineFiles, ...fromShield?.files, ...lazyFiles };
 	// The launch is over: the catapult fired on its stroke, once (#168).
 	const catapults = (await probe('catapults?.()')) as number | undefined;
-	// And the SDF-1's alarm sounded on the deck, once (#310); with ?intro=0 there was no deck.
+	// And the SDF-1's alarm sounded on the deck, once, twice running (#310, #390);
+	// with ?intro=0 there was no deck.
 	const filmOn = on('film') && (await page.evaluate('!!globalThis.__robotechAudio?.film'));
 	const deck = search.get('intro') !== '0';
 	const alarms = filmOn && deck ? ((await probe('film().alarm')) as number) : null;
