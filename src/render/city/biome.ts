@@ -12,7 +12,6 @@ import {
 } from '../../core/city/biome';
 import { pickRuins, ruinedWorld } from '../../core/city/ruin';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
-import { pickRubbleLook } from './rubble';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
@@ -228,8 +227,7 @@ export function loadCityBiome(
 	const shell = createCity(scene, shellLayout(layout), {
 		lowPower,
 		look,
-		ruins: ruinsOn,
-		rubbleLook: pickRubbleLook(search)
+		ruins: ruinsOn
 	});
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
 	const evacuation: Evacuation = evacuate(layout, { lowPower }, dressCity(layout, { lowPower }));

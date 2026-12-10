@@ -33,7 +33,7 @@ import {
 import { BARRIER, PYLON } from '../../core/city/biome';
 import { ownersOf, rubbleShape } from '../../core/city/ruin';
 import { DEPOT } from '../../core/depot/depots';
-import { rubble, RUBBLE_LOOKS, type RubbleLookId } from './rubble';
+import { rubble } from './rubble';
 import { groundSlabs } from '../../core/city/ground';
 import { PLANTER_TOP } from '../../core/city/dressing';
 import { BEACON_POST, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
@@ -61,8 +61,6 @@ export interface BuildOptions {
 	 * until it falls (render/city/ruinView.ts). Off, the city is as ever.
 	 */
 	readonly ruins?: boolean;
-	/** The rubble's look (#454's materials card): A unless asked. */
-	readonly rubbleLook?: RubbleLookId;
 }
 
 /** A run of a tile's index buffer: `start` and `count` are indices, three a triangle. */
@@ -176,7 +174,7 @@ function tileOf(x: number, z: number): number {
 
 export function buildCity(
 	layout: CityLayout,
-	{ lowPower, palette: colours = PALETTE, ruins: withRuins = false, rubbleLook = 'a' }: BuildOptions
+	{ lowPower, palette: colours = PALETTE, ruins: withRuins = false }: BuildOptions
 ): CityGeometry {
 	palette = colours.map(rgb);
 	const tiles = Array.from({ length: TILES_X * TILES_Z }, () => new Geo());
@@ -272,13 +270,7 @@ export function buildCity(
 			if (!body) return;
 			const b = layout.buildings[id]!;
 			const heap = new Geo();
-			rubble(
-				heap,
-				rubbleShape(layout, id),
-				palette[b.parts[0]!.color]!,
-				body.count / 3,
-				RUBBLE_LOOKS[rubbleLook]
-			);
+			rubble(heap, rubbleShape(layout, id), palette[b.parts[0]!.color]!, body.count / 3);
 			r.rubble = tiles[body.tile]!.adopt(heap);
 		});
 	return {
