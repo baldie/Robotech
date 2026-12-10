@@ -2039,6 +2039,11 @@ function foot(
 		const pilot = code.createPilot({ x: warp.x, y: warp.y, z: warp.z }, warp.facing);
 		return { pilot, before: pilot, event: null };
 	}
+	// A lift car moving (#634): the pilot stands in it as it rides the shaft.
+	if (intent?.ride !== undefined) {
+		const pilot = code.ridePilot(run.foot, intent, intent.ride, STEP_MS, tuning);
+		return { pilot, before: run.foot, event: null };
+	}
 	const at = run.foot.position;
 	let solids = code.machineSolids(craft, mode, guardian.tuning);
 	// A spare on its lift (#451) rises through where the pilot stands: its legs

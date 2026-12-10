@@ -41,6 +41,8 @@ export interface LiftButtonsView {
 	/** The panel on the wall showing `face`, or put away (null). */
 	frame(panel: ButtonPanel | null, face: ButtonFace | null): void;
 	readonly triangles: number;
+	/** The rendering group it draws in: WORLD_GROUP, or CAR_GROUP while a lift car rides (#634). */
+	group(id: number): void;
 	dispose(): void;
 }
 
@@ -145,6 +147,9 @@ export function createLiftButtonsView(scene: Scene): LiftButtonsView {
 			mesh.updateVerticesData(VertexBuffer.PositionKind, positions);
 			mesh.updateVerticesData(VertexBuffer.UVKind, uvs);
 			mesh.setEnabled(true);
+		},
+		group(id) {
+			mesh.renderingGroupId = id;
 		},
 		dispose() {
 			mesh.dispose();

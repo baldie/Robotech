@@ -5,6 +5,7 @@ import {
 	createPilot,
 	lookFrom,
 	PILOT,
+	ridePilot,
 	STAND_STILL,
 	stepPilot,
 	strideLengthAt,
@@ -279,5 +280,28 @@ describe('the cycle keeps pace with the feet (#521)', () => {
 			3
 		);
 		expect(strideLengthAt(0, PILOT, walk.gait)).toBeLessThan(0.7);
+	});
+});
+
+describe('riding a lift car (#634)', () => {
+	it('stands on the car’s floor wherever it is, still, looking round, and never walks or jumps off', () => {
+		let pilot: Pilot = { ...createPilot({ x: 3, y: 0, z: 4 }, 1), vx: 2, vz: 1, gait: 0.8 };
+		const pushing: FootIntent = {
+			forward: 1,
+			right: 1,
+			turn: 0.1,
+			tilt: 0.05,
+			sprint: true,
+			jump: true,
+			crouch: true
+		};
+		for (let i = 0; i < 60; i++) pilot = ridePilot(pilot, pushing, 0.1 * i, STEP_MS, PILOT);
+		expect(pilot.position).toEqual({ x: 3, y: 5.9, z: 4 });
+		expect(pilot).toMatchObject({ vx: 0, vz: 0, vy: 0, grounded: true, facing: 1 });
+		expect(pilot.gait).toBeLessThan(0.05);
+		expect(pilot.crouch ?? 0).toBe(0);
+		// The look turns with the mouse; the pitch keeps to its limits.
+		expect(pilot.yaw).toBeCloseTo(createPilot({ x: 0, y: 0, z: 0 }, 1 + 6).yaw - 2 * Math.PI, 6);
+		expect(pilot.pitch).toBe(PILOT.pitchMax);
 	});
 });
