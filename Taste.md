@@ -25,7 +25,7 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 | silhouettes | 5 | 0 | 0 |
 | ui | 10 | 5 | 1 |
 | colour-lighting | 10 | 0 | 0 |
-| audio | 4 | 3 | 0 |
+| audio | 5 | 3 | 0 |
 | pacing | 6 | 0 | 0 |
 
 No category is at the limit. Recount with
@@ -208,6 +208,8 @@ still get cards.
 
 ## audio
 
+- **[#564](https://github.com/baldie/Robotech/issues/564) The sound of a round landing on the street: A, Concrete (`concrete_damage`).** Matched the recommendation, which was what shipped. No note. The street now has one sound, the same as a round on a wall; a lawn plays it duller and softer, a tree `small_tree_damage`. The Experimental choice (Impact sound: street) and the small-debris variant are gone (#584); `?impactsfx=off` stays as the debug kill switch. `CITY_USES` in `src/core/audio/city.ts`.
+  *Rule (agent inference):* one material, one sound: concrete hit by a round sounds the same whether it is a wall or the street.
 - **[#524](https://github.com/baldie/Robotech/issues/524) Minmei's cassette's song: C, his own recording.** Recommendation was A (the synth-pop placeholder); David supplied `minmei_song_1` in the coordinator session, 2026-12-09, credited as Battle Stations is (#569). Both placeholders and their Experimental choice are gone. It loops from the stereo, folded to mono, streamed (fetched when the tape is picked up, never at boot). The mix is a *guess, not yet seen by David*: about -22 LUFS beside the stereo (3 dB over the placeholder), half at 70 m, gone by 900 m as before; the music ducks to 0.2 (-14 dB) beside the stereo and back with distance (not on iOS, which fixes an element's volume). It is on the Sound mute, as the stereo is in the world. `SONG_VOICE` in `src/core/audio/cassetteSong.ts`, `src/ui/cassetteAudio.ts`.
   *Rule (agent inference):* as with the car alarms, when David has a file, use it over any synthesised stand-in.
 - **[#469](https://github.com/baldie/Robotech/issues/469) The spotted sting: Heartbeat, paired with Plain marks, a combination the card did not offer.** Recommendation was the Drop (option A, with Tag marks). Relayed by Tower from David in chat, 2026-12-09. Shipped as the only sting (Drop and Stab are gone): two low heartbeats (a 110 to 55 Hz thump, twice, then twice again 0.32 s later) under a thin, quiet, clashing shimmer (E7 over D#6, triangle, swelling and gone in 0.9 s), still a synthesised placeholder. `src/ui/sting.ts`.

@@ -161,17 +161,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'On foot: find the tape in a record store, play it on a stereo across the city, and the Zentraedi in earshot stand transfixed',
 		issue: 450
-	}),
-	// `?impactclip=debris` (core/audio/city pickImpactClip): the sound of a round on the street, for the #564 card.
-	choice({
-		param: 'impactclip',
-		label: 'Impact sound: street',
-		about: 'Which of your recordings plays where a round lands on the street or a lawn',
-		issue: 564,
-		options: [
-			{ value: 'concrete', label: 'A: Concrete' },
-			{ value: 'debris', label: 'B: Small debris' }
-		]
 	})
 ];
 
