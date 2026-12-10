@@ -140,6 +140,7 @@ import { createLockReticle } from './ui/hud/lockReticle';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { createMeterBars, pickDumbfireTicks } from './ui/hud/meterBars';
+import { createPickupWord, pickPickupWord } from './ui/hud/pickupWord';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
 import type { BayView } from './render/city/bayView';
@@ -391,6 +392,19 @@ function watchProtoculture(protoculture: Protoculture | null) {
 	});
 }
 watchProtoculture(city?.foot?.protoculture ?? null);
+// The pickup word (#488): PROTOCULTURE flies into the meters, and the bars
+// gain their tick as it lands; with Run meters off it fades where it is. On
+// the collected event, so a headless capture can raise it. `?pickupword=off`;
+// Options > Experimental > Pickup word picks its motion (the card).
+const pickupMotion = pickPickupWord(search);
+if (pickupMotion) {
+	const pickupWord = createPickupWord(document.body, prefersReducedMotion, pickupMotion);
+	const meters = document.querySelector<HTMLElement>('#meters');
+	document.addEventListener('robotech:collected', () => {
+		const lands = pickupWord.show('Protoculture', meters);
+		if (lands !== null) meterHud.holdGrowth(lands);
+	});
+}
 /**
  * The rules inside Macross City, however the fighter got there (#215): the
  * city's collision, its ground under the gear, gravity, and the ceiling it
