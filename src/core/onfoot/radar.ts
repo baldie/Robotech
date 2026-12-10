@@ -11,8 +11,24 @@
  * range but within `rim` show as a dim pip on its edge, so there is always a
  * way to go.
  *
- * In the Veritech: no scope, only the blip, repeating while a building that
- * still hides one is within `craftRange`, faster as it nears.
+ * In the Veritech: no scope, only the blip, once as a building that still
+ * hides one comes within `craftRange`.
+ *
+ * The blip is sparing (#654). David, 2026-12-10: "theres too much protoculture
+ * spread around the city causing the radar to constantly be going off." It
+ * sounds for a new contact only: the first ping to reach a building's
+ * protoculture (or the tape) blips, and that building is then heard until the
+ * pilot is `forget` metres past the scope's range from it. Two blips are never
+ * nearer than `quiet`, and the ping goes out from the pilot, so a ping finding
+ * several new contacts at once sounds the nearest. The scope still lights every
+ * contact on every ping: the eye has it all, the ear only what is new.
+ *
+ * The enemy is on it too (#654: "the enemy should appear on the radar"): each
+ * standing foe a red-pink wedge (loot FOE_LOOK, the colour of the HUD's
+ * spotted `!`), on the scope within range and a pip on its edge out to
+ * `foeRim`. Its height never makes it a chevron (a pod's body rides 13 m over
+ * the street), and it never blips: the blip is for what is hidden.
+ * `?radarfoes=off` is the debug kill switch.
  *
  * Placing a building's pickups exactly takes hundreds of milliseconds
  * (city/protoculture pickupsFor), so the radar never asks for it: it uses the
@@ -23,7 +39,7 @@
  * city's code, so the HUD can import it without pulling the city into the boot.
  */
 import type { CityLayout } from '../city/layout';
-import type { LootKind, LootPoint } from './loot';
+import type { LootPoint, RadarKind } from './loot';
 import type { Protoculture } from './protoculture';
 
 /*
@@ -31,12 +47,20 @@ import type { Protoculture } from './protoculture';
  * rhythm. David chose the pulse look on the card (#434, A). 60 m is the street and the buildings either side of it, deep lots
  * included (a 58 m lot's far pickups were off a 40 m scope from the kerb); a
  * ping every 2 s is calm (the HUD blinks no faster than once a second, theme.css).
+ *
+ * Taste call (taste:pacing, #654; a guess, not yet seen by David): the blip
+ * for new contacts only, never two within 8 s, a contact heard until the pilot
+ * is 20 m past range from it; the rim out to 150 m, as the thinner protoculture
+ * (city/protoculture PROTOCULTURE_SPREAD) leaves the nearest up to about 140 m
+ * off; foes on the edge out to 400 m.
  */
 export const RADAR = {
 	/** The scope's radius on foot (m, on plan). */
 	range: 60,
 	/** Buildings out to here show as pips on the scope's edge (m, on plan). */
-	rim: 120,
+	rim: 150,
+	/** Foes out to here show as pips on the scope's edge (m, on plan). */
+	foeRim: 400,
 	/** Milliseconds from one ping to the next. */
 	period: 2000,
 	/** Milliseconds the pulse ring takes to reach the edge. */
@@ -45,9 +69,10 @@ export const RADAR = {
 	storey: 1.5,
 	/** In the Veritech: a building nearer than this blips (m). */
 	craftRange: 60,
-	/** The blip's interval there, at `craftRange` and at the building (ms). */
-	craftSlow: 2400,
-	craftFast: 450,
+	/** The least time from one blip to the next (ms), on foot or in the Veritech. */
+	quiet: 8000,
+	/** A heard contact is new again once the pilot is this far past the range from it (m). */
+	forget: 20,
 	/** Buildings guessed a frame: each is an interior build, about 3 ms. */
 	budget: 1
 } as const;
@@ -64,16 +89,23 @@ export interface Contact {
 	readonly rim: boolean;
 	/** 1 the moment a ping reaches it, fading to 0 over a period. */
 	readonly lit: number;
-	/** What it is (#556): its colour and shape on the scope. */
-	readonly kind: LootKind;
+	/** What it is (#556): its colour and shape on the scope; `foe` an enemy (#654). */
+	readonly kind: RadarKind;
 }
 
 export interface RadarFrame {
 	readonly contacts: readonly Contact[];
 	/** Where the ping is: 0 to 1 through the period. */
 	readonly phase: number;
-	/** A ping reached a pickup this frame: play the blip. */
+	/** A ping reached a new contact this frame, and the radar has been quiet long enough: play the blip. */
 	readonly blip: boolean;
+}
+
+/** A standing foe, where it is: its body. */
+export interface FoeAt {
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
 }
 
 /** A point to find: a placed pickup, or a guess at the lot's middle. */
@@ -85,15 +117,23 @@ export interface Target {
 	readonly z: number;
 	readonly guess: boolean;
 	/** What it is (#556): protoculture unless said. */
-	readonly kind?: LootKind;
+	readonly kind?: RadarKind;
 }
 
 export interface Radar {
-	/** On foot: the pilot's feet at `at`, looking along `yaw` (forward is sin, cos). */
-	foot(at: { x: number; y: number; z: number }, yaw: number, dtMs: number): RadarFrame;
+	/**
+	 * On foot: the pilot's feet at `at`, looking along `yaw` (forward is sin,
+	 * cos); `foes` the enemies standing (#654), none if left out.
+	 */
+	foot(
+		at: { x: number; y: number; z: number },
+		yaw: number,
+		dtMs: number,
+		foes?: readonly FoeAt[]
+	): RadarFrame;
 	/** In the Veritech at `at`: true when the blip should play this frame. */
 	craft(at: { x: number; y: number; z: number }, dtMs: number): boolean;
-	/** Back in the machine, out of it, or a restart: the ping and the cadence start over. */
+	/** Back in the machine, out of it, or a restart: the ping starts over, and every contact is new again. */
 	rest(): void;
 	/** How many buildings have been guessed: for a test. */
 	readonly guessed: number;
@@ -110,18 +150,22 @@ function toLot(l: { x0: number; x1: number; z0: number; z1: number }, x: number,
 	return Math.hypot(Math.max(l.x0 - x, 0, x - l.x1), Math.max(l.z0 - z, 0, z - l.z1));
 }
 
-/** The kinds whose ping sounds the blip (#415): what is hidden. The rest only light (#556). */
-const sounds = (kind: LootKind) => kind === 'protoculture' || kind === 'cassette';
+/** The kinds whose ping sounds the blip (#415): what is hidden. The rest only light (#556), foes too (#654). */
+const sounds = (kind: RadarKind) => kind === 'protoculture' || kind === 'cassette';
+
+/** What a sounding contact is heard as (#654): its building, so a guess that becomes placed is not new. */
+const heardAs = (t: Target, kind: RadarKind) =>
+	t.building >= 0 ? `${kind}@${t.building}` : `${kind}:${t.id}`;
 
 /** The point in the ping's period at which the ring reaches a contact, 0 to 1: nearer first. */
 export function pingAt(right: number, ahead: number): number {
 	return (Math.min(1, Math.hypot(right, ahead)) * RADAR.travel) / RADAR.period;
 }
 
-/** The blip's interval in the Veritech, `metres` from the nearest hiding building. */
-export function craftInterval(metres: number): number {
-	const f = Math.min(1, Math.max(0, metres / RADAR.craftRange));
-	return RADAR.craftFast + (RADAR.craftSlow - RADAR.craftFast) * f;
+/** The enemy on the scope (#654): standard; `?radarfoes=off` is the debug kill switch. */
+export function pickRadarFoes(search: string): boolean {
+	const raw = new URLSearchParams(search).get('radarfoes')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 export function createRadar(
@@ -145,8 +189,19 @@ export function createRadar(
 	const guesses = new Map<number, Target[]>();
 	/** Milliseconds since each contact was last pinged. */
 	const since = new Map<string, number>();
+	/** The contacts already blipped for (#654), by `heardAs`. */
+	const heard = new Set<string>();
 	let clock = 0;
-	let cadence: number | null = null;
+	/** Milliseconds since the last blip. */
+	let hush = Infinity;
+
+	/** May a new contact blip now? If so it is heard, and the radar goes quiet. */
+	function announce(key: string): boolean {
+		if (heard.has(key) || hush < RADAR.quiet) return false;
+		heard.add(key);
+		hush = 0;
+		return true;
+	}
 
 	function guess(id: number): Target[] {
 		const l = world.layout.buildings[id]!.lot;
@@ -203,11 +258,12 @@ export function createRadar(
 		},
 		rest() {
 			clock = 0;
-			cadence = null;
+			hush = Infinity;
 			since.clear();
+			heard.clear();
 		},
-		foot(at, yaw, dtMs) {
-			cadence = null;
+		foot(at, yaw, dtMs, foes = []) {
+			hush += Math.max(0, dtMs);
 			const before = clock;
 			clock += Math.max(0, dtMs);
 			const wraps = Math.floor(clock / RADAR.period) > Math.floor(before / RADAR.period);
@@ -236,14 +292,32 @@ export function createRadar(
 				if (!b || Math.abs(t.y - at.y) < Math.abs(b.y - at.y)) best.set(t.building, t);
 			}
 			all.push(...best.values());
+			foes.forEach((f, i) =>
+				all.push({
+					id: `foe.${i}`,
+					building: -1,
+					x: f.x,
+					y: f.y,
+					z: f.z,
+					guess: false,
+					kind: 'foe'
+				})
+			);
 			const contacts: Contact[] = [];
 			let blip = false;
 			const seen = new Set<string>();
-			for (const t of all) {
+			/** The heard contacts still near enough to stay heard. */
+			const near = new Set<string>();
+			// Nearest first, so a ping that finds two new contacts in one frame names the nearer.
+			const order = all
+				.map((t) => ({ t, d: Math.hypot(t.x - at.x, t.z - at.z) }))
+				.sort((a, b) => a.d - b.d);
+			for (const { t, d } of order) {
+				const kind = t.kind ?? 'protoculture';
+				const foe = kind === 'foe';
 				const dx = t.x - at.x,
 					dz = t.z - at.z;
-				const d = Math.hypot(dx, dz);
-				if (d > RADAR.rim) continue;
+				if (d > (foe ? RADAR.foeRim : RADAR.rim)) continue;
 				let right = (dx * fwdZ - dz * fwdX) / RADAR.range;
 				let ahead = (dx * fwdX + dz * fwdZ) / RADAR.range;
 				const rim = d > RADAR.range;
@@ -252,43 +326,46 @@ export function createRadar(
 					ahead /= d / RADAR.range;
 				}
 				const dy = t.y - at.y;
-				const level = dy > RADAR.storey ? 1 : dy < -RADAR.storey ? -1 : 0;
+				const level = foe ? 0 : dy > RADAR.storey ? 1 : dy < -RADAR.storey ? -1 : 0;
 				const id = t.guess ? `${t.building}.guess` : t.id;
 				seen.add(id);
+				const key = sounds(kind) ? heardAs(t, kind) : null;
+				if (key && d <= RADAR.range + RADAR.forget) near.add(key);
 				let ms = (since.get(id) ?? Infinity) + Math.max(0, dtMs);
-				const kind = t.kind ?? 'protoculture';
 				if (!rim && passed(pingAt(right, ahead))) {
 					ms = 0;
-					if (sounds(kind)) blip = true;
+					if (key && announce(key)) blip = true;
 				}
 				since.set(id, ms);
 				const lit = rim ? 0 : Math.max(0, 1 - ms / RADAR.period);
 				contacts.push({ id, right, ahead, level, rim, lit, kind });
 			}
 			for (const id of [...since.keys()]) if (!seen.has(id)) since.delete(id);
+			for (const key of [...heard]) if (!near.has(key)) heard.delete(key);
 			return { contacts, phase: to, blip };
 		},
 		craft(at, dtMs) {
 			clock = 0;
 			since.clear();
-			let nearest = Infinity;
-			for (const t of targets(at.x, at.z, RADAR.craftRange)) {
+			hush += Math.max(0, dtMs);
+			const reach = RADAR.craftRange + RADAR.forget;
+			/** The nearest building not yet heard, within range; and every one near enough to stay heard. */
+			let fresh: string | null = null,
+				freshD = Infinity;
+			const near = new Set<string>();
+			for (const t of targets(at.x, at.z, reach)) {
 				const l = world.layout.buildings[t.building]!.lot;
-				nearest = Math.min(nearest, Math.hypot(toLot(l, at.x, at.z), at.y - t.y));
+				const d = Math.hypot(toLot(l, at.x, at.z), at.y - t.y);
+				if (d > reach) continue;
+				const key = heardAs(t, t.kind ?? 'protoculture');
+				near.add(key);
+				if (d <= RADAR.craftRange && !heard.has(key) && d < freshD) {
+					freshD = d;
+					fresh = key;
+				}
 			}
-			if (nearest > RADAR.craftRange) {
-				cadence = null;
-				return false;
-			}
-			// Coming into range blips at once; then on the interval for the distance.
-			if (cadence === null) {
-				cadence = 0;
-				return true;
-			}
-			cadence += Math.max(0, dtMs);
-			if (cadence < craftInterval(nearest)) return false;
-			cadence = 0;
-			return true;
+			for (const key of [...heard]) if (!near.has(key)) heard.delete(key);
+			return fresh !== null && announce(fresh);
 		}
 	};
 }
