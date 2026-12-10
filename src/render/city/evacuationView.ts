@@ -15,6 +15,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Evacuation } from '../../core/city/evacuation';
 import { WORLD_GROUP } from '../groups';
 import { seeded } from '../../core/breach/random';
+import { claimFx } from '../../core/city/fxBudget';
 import { evacuationSmoke } from '../../core/smoke/column';
 import { OVERDRAW_BUDGET, stepSmoke } from '../../core/smoke/system';
 import { CITY_SMOKE_LOOK, createSmokeView } from '../smokeView';
@@ -87,6 +88,8 @@ export function createEvacuationView(
 
 	// The smoke and the fires: one pool, one draw call, the same puffs every visit.
 	const smoke = evacuationSmoke(evac.smokes, { lowPower, rnd: seeded(402) });
+	// Its share of the city's effects slice (#519).
+	claimFx('evacuationSmoke', lowPower, 2 * smoke.system.capacity);
 	const view = createSmokeView(scene, 'Evacuation smoke', smoke.system.capacity, {
 		...CITY_SMOKE_LOOK,
 		key: look.key,

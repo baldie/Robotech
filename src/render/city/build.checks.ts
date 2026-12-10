@@ -6,6 +6,7 @@
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
 import { macrossCity } from '../../core/city/levels';
+import { HEAVIEST_CITY } from '../../core/city/fxBudget';
 import { buildCity, triangleCounts } from './build';
 
 const total = (g: ReturnType<typeof buildCity>) =>
@@ -34,5 +35,9 @@ export function budgetChecks(seeds: readonly number[]) {
 		}
 		expect(worstFull).toBeLessThan(450_000);
 		expect(worstLite).toBeLessThan(300_000);
+		// The figure the whole line is summed from (core/city/fxBudget, #519): a
+		// heavier city eats the glass's, the lobbies' or the effects' room.
+		expect(worstFull).toBeLessThanOrEqual(HEAVIEST_CITY.desktop);
+		expect(worstLite).toBeLessThanOrEqual(HEAVIEST_CITY.lowPower);
 	});
 }
