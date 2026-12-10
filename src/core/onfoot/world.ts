@@ -1,7 +1,9 @@
 /**
  * What the pilot on foot (#222) stands on and runs into, in Macross City:
  * the city's own collision (core/city/biome cityProxies: buildings, cars,
- * terraces, stairs, the hold), with one change. At a building's door its solid
+ * terraces, stairs, the hold) and the raised ground the machines' collision
+ * leaves out (core/city/ground footGround, #592: the sidewalks, the lawns, the
+ * median), with one change. At a building's door its solid
  * shell gives way to its inside (core/city/interior): the outer walls with the
  * street doors cut through, the floors, the inner walls and the stair core, so
  * the pilot walks in through a door and up the stairs.
@@ -12,6 +14,7 @@
  */
 import type { Box } from '../collision/proxy';
 import type { Interior } from '../city/interior';
+import { footGround } from '../city/ground';
 import type { CityLayout } from '../city/layout';
 import {
 	createInteriorStream,
@@ -60,13 +63,14 @@ function extent(b: Box) {
 /**
  * `proxies` is `cityProxies(layout)`, whose first boxes are the buildings'
  * parts, building by building, part by part: those are the shells an inside
- * replaces.
+ * replaces. The raised ground goes on after them.
  */
 export function createFootWorld(
 	layout: CityLayout,
-	proxies: readonly Box[],
+	cityBoxes: readonly Box[],
 	options: { readonly offices?: boolean; readonly stream?: StreamTuning } = {}
 ): FootWorld {
+	const proxies: readonly Box[] = [...cityBoxes, ...footGround(layout)];
 	const interiors = createInteriorStream(layout, options.stream ?? INTERIOR_STREAM);
 	// The index of each building's first part among the proxies.
 	const first: number[] = [];

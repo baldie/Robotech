@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cityProxies } from '../city/biome';
+import { KERB } from '../city/ground';
 import { levelsOf, macrossCity, TERRACE_RISE } from '../city/levels';
 import { createFootWorld } from './world';
 import { createPilot, PILOT } from './pilot';
@@ -50,7 +51,8 @@ describe('the city on foot (#222)', () => {
 			const down = [...up].reverse().slice(1).concat([street]);
 			const back = walkTo(climbed.pilot, down, world, PILOT);
 			expect(back.reached).toBe(down.length);
-			expect(back.pilot.position.y).toBeCloseTo(0, 3);
+			// Out on the sidewalk, up at the kerb (#592).
+			expect(back.pilot.position.y).toBeCloseTo(KERB, 3);
 			expect(back.lowest).toBeGreaterThanOrEqual(-1e-9);
 		});
 	}
