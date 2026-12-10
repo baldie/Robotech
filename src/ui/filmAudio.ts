@@ -275,7 +275,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			clip: given,
 			gain: fixed,
 			at,
-			duration
+			duration,
+			lowpass
 		}: {
 			/** When to start, context time; now if absent or past. */
 			at?: number;
@@ -289,6 +290,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			pan?: number;
 			to?: AudioNode | null;
 			clip?: FilmClip;
+			/** A low-pass corner (Hz) the clip plays through (a pod's heavy step, #647); absent, none. */
+			lowpass?: number;
 		} = {}
 	): Voice | null {
 		const spec = FILM_USES[use];
@@ -312,7 +315,17 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		const fadeOut = Math.max(t + FILM_FADE_IN_S, t + seconds - FILM_FADE_OUT_S);
 		env.gain.setValueAtTime(gain, fadeOut);
 		env.gain.linearRampToValueAtTime(0, t + seconds);
-		source.connect(env);
+		const filter =
+			lowpass !== undefined && lowpass > 0 && typeof ctx.createBiquadFilter === 'function'
+				? ctx.createBiquadFilter()
+				: null;
+		if (filter) {
+			filter.type = 'lowpass';
+			filter.frequency.value = lowpass!;
+			filter.Q.value = Math.SQRT1_2;
+			source.connect(filter);
+			filter.connect(env);
+		} else source.connect(env);
 		const panner =
 			pan !== 0 && typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
 		if (panner) {
@@ -324,6 +337,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		live.add(voice);
 		source.onended = () => {
 			source.disconnect();
+			filter?.disconnect();
 			env.disconnect();
 			panner?.disconnect();
 			live.delete(voice);
@@ -486,7 +500,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 					pan: play.pan,
 					rate: play.rate,
 					offset: play.offset,
-					...(play.duration === undefined ? {} : { duration: play.duration })
+					...(play.duration === undefined ? {} : { duration: play.duration }),
+					...(play.lowpass === undefined ? {} : { lowpass: play.lowpass })
 				});
 				if (voice) foeVoices.set(voice, { kind: play.kind, gain: play.gain });
 			}

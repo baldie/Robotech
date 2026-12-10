@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CITY_DISTANCE } from './city';
-import { FILM_CLIPS, FILM_USES, PLAYER_GUN, filmGain } from './film';
+import { FILM_CLIPS, FILM_USES, LANDING_RATE, PLAYER_GUN, filmGain } from './film';
 import {
 	FOE_GUN,
 	FOE_SOUND,
@@ -9,6 +9,8 @@ import {
 	foeFalloff,
 	hearFoes,
 	pickFoeSound,
+	pickPodStep,
+	POD_STEP,
 	type FoeHeard
 } from './foes';
 import type { Ear } from './intruder';
@@ -138,5 +140,40 @@ describe('a battle pod’s feet (#448)', () => {
 		expect(near[0]!.offset).toBeGreaterThan(0);
 		expect(near[0]!.pan).toBeGreaterThan(0);
 		expect(hearFoes(FOE_SOUND_IDLE, 0, [step(FOE_SOUND.step.farthest + 1)], ear).plays).toEqual([]);
+	});
+});
+
+describe('a battle pod’s step is lower and heavier than the Guardian’s (#647, #611 B)', () => {
+	const step: FoeHeard = { kind: 'step', at: { x: 0, y: 0, z: 0 } };
+	const pod = () => hearFoes(FOE_SOUND_IDLE, 0, [step], ear, 1, still).plays[0]!;
+	const plain = () => hearFoes(FOE_SOUND_IDLE, 0, [step], ear, 1, still, null).plays[0]!;
+
+	it('plays slower than the player’s stride, and slower than the player’s landing', () => {
+		// The Guardian's stride plays at 1, its landing at LANDING_RATE (ui/filmAudio footfall).
+		expect(POD_STEP.rate).toBeGreaterThanOrEqual(0.7);
+		expect(POD_STEP.rate).toBeLessThanOrEqual(0.8);
+		expect(POD_STEP.rate).toBeLessThan(LANDING_RATE);
+		expect(pod().rate).toBeCloseTo(POD_STEP.rate, 9);
+		expect(plain().rate).toBeCloseTo(1, 9);
+	});
+
+	it('is low-passed, and a little louder, where the player’s step is neither', () => {
+		expect(pod().lowpass).toBe(POD_STEP.lowpassHz);
+		expect(plain().lowpass).toBeUndefined();
+		const boost = 10 ** (POD_STEP.gainDb / 20);
+		expect(pod().gain).toBeCloseTo(plain().gain * boost, 9);
+		expect(POD_STEP.gainDb).toBeGreaterThan(0);
+		expect(POD_STEP.gainDb).toBeLessThanOrEqual(4);
+	});
+
+	it('leaves the foes’ guns and joints alone', () => {
+		const out = hearFoes(FOE_SOUND_IDLE, 0, [gun(0, 30), turn(5)], ear, 1, still).plays;
+		for (const p of out) expect(p.lowpass).toBeUndefined();
+	});
+
+	it('?podstep=off is the kill switch: the plain footstep', () => {
+		expect(pickPodStep('?podstep=off')).toBeNull();
+		expect(pickPodStep('')).toBe(POD_STEP);
+		expect(pickPodStep('?podstep=on')).toBe(POD_STEP);
 	});
 });

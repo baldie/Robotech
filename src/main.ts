@@ -99,7 +99,13 @@ import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
 import { intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
-import { FOE_SOUND_IDLE, hearFoes, pickFoeSound, type FoeHeard } from './core/audio/foes';
+import {
+	FOE_SOUND_IDLE,
+	hearFoes,
+	pickFoeSound,
+	pickPodStep,
+	type FoeHeard
+} from './core/audio/foes';
 import { clearTrail, createTrail, dropCrumb } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
 import { createSmokeView } from './render/smoke';
@@ -1191,6 +1197,8 @@ let earAt: Vec3 | null = null;
  * the last frame, heard at the frame. `?foesound=off` (debug) silences them.
  */
 const foeSoundLevel = pickFoeSound(search);
+/** A battle pod's step, lower and heavier than the Guardian's (#647); `?podstep=off` plays it plain. */
+const podStep = pickPodStep(search);
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
 const foeEvents = { heard: 0, played: 0, nearest: Infinity };
@@ -2286,7 +2294,15 @@ engine.runRenderLoop(() => {
 	);
 	// The city foes' guns and joints (#482), heard from the camera.
 	if (foeHeard.length) {
-		const heard = hearFoes(foeSound, performance.now(), foeHeard, camera, foeSoundLevel ?? 0);
+		const heard = hearFoes(
+			foeSound,
+			performance.now(),
+			foeHeard,
+			camera,
+			foeSoundLevel ?? 0,
+			Math.random,
+			podStep
+		);
 		foeSound = heard.state;
 		foeEvents.heard += foeHeard.length;
 		for (const h of foeHeard)
