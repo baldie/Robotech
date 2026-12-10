@@ -12,6 +12,7 @@ import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
 import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
+import { pickPodWalk } from '../core/foes/podGait';
 import { pickPods } from '../core/foes/pods';
 import { loadBattle } from './battle';
 import { pickHulls } from './battle/fleet';
@@ -255,6 +256,8 @@ export async function createScene(
 		foeBurn: foeBurnAlways(search),
 		// The battle pods (#448, standard since #619): which model each foe wears.
 		pods: pickPods(search),
+		// ...walking on their legs (#653); `?podwalk=off` (a kill switch) floats them on their bob.
+		podWalk: pickPodWalk(search) !== null,
 		// The breach on the SDF-1 shown (#589).
 		portal: sdf1Layout(pickSdf1(search)).breach
 	});

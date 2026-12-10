@@ -1963,7 +1963,14 @@ function aimed(
 ): InputIntent {
 	if (!sight || !guardian.aim || !gunReady(mode)) return intent;
 	const turn = edgeTurn(sight.point, sight.limits);
-	return turn === 0 ? intent : { ...intent, yaw: clamp(intent.yaw + turn, -1, 1) };
+	if (turn === 0) return intent;
+	const g = intent.ground;
+	return {
+		...intent,
+		yaw: clamp(intent.yaw + turn, -1, 1),
+		// Strafing (#657): the mouse turns the machine there too.
+		...(g ? { ground: { ...g, turn: clamp(g.turn + turn, -1, 1) } } : {})
+	};
 }
 
 /**
@@ -2118,7 +2125,15 @@ function weighed(intent: InputIntent, speed: number, weight: number, rules: RunR
 		yaw: intent.yaw * weight,
 		roll: intent.roll * weight,
 		throttle: held + (intent.throttle - held) * weight,
-		boost: intent.boost && weight >= 0.5
+		boost: intent.boost && weight >= 0.5,
+		...(intent.ground
+			? {
+					ground: {
+						turn: intent.ground.turn * weight,
+						strafe: intent.ground.strafe * weight
+					}
+				}
+			: {})
 	};
 }
 

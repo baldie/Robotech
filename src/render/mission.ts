@@ -31,6 +31,7 @@ import {
 	type PodTuning
 } from '../core/foes/pods';
 import { loadPodModel } from './foeModels';
+import { rigCopy, rigPod, type PodRigView } from './podRig';
 import type { CraftBurner, Exhaust } from './exhaust';
 import { FOE_THRUST, foeThrust } from '../core/exhaust/foeThrust';
 
@@ -158,6 +159,8 @@ export interface MissionViewOptions {
 	readonly foeBurn?: boolean;
 	/** The battle pods (#448, core/foes/pods): which model each foe wears; absent or null, the power armour. */
 	readonly pods?: PodTuning | null;
+	/** A pod with legs walks on them (#653, core/foes/podGait; default true). False (`?podwalk=off`): it floats on its bob. */
+	readonly podWalk?: boolean;
 	/** Where the breach is: the SDF-1 shown's (#589); the standard ship's if absent. */
 	readonly portal?: Breach;
 }
@@ -174,6 +177,7 @@ export function createMissionView(
 		intruder = true,
 		foeBurn = true,
 		pods = null,
+		podWalk = true,
 		portal = NEW_SDF1_LAYOUT.breach
 	}: MissionViewOptions = {}
 ): MissionView {
@@ -203,6 +207,8 @@ export function createMissionView(
 		start(): void;
 	}
 	const dresses = new Map<FoeModelId, Dress>();
+	/** Each pod model's legs (#653), by the node it hangs from: the intruder's dress, or an escort's copy. */
+	const legs = new Map<TransformNode, PodRigView>();
 	function dressOf(id: FoeModelId): Dress {
 		const dress = dresses.get(id);
 		if (dress) return dress;
@@ -228,6 +234,8 @@ export function createMissionView(
 							})
 						: loadPodModel(scene, spec.source.item, node);
 				loading.then((meshes) => {
+					// Its legs (#653): skinned now, before its shaders compile below.
+					if (podWalk && spec.rig) legs.set(node, rigPod(scene, node, meshes, spec.rig));
 					tagWorld(meshes);
 					onMeshes?.(meshes);
 					// Compile its shaders now, while it is still hidden, so the first
@@ -313,6 +321,8 @@ export function createMissionView(
 				doNotInstantiate: FOE_LOOKS[id].source.kind === 'kit'
 			});
 			if (copy) {
+				const copied = rigCopy(source.node, copy as TransformNode);
+				if (copied) legs.set(copy as TransformNode, copied);
 				const meshes = copy.getChildMeshes(false);
 				tagWorld(meshes);
 				onMeshes?.(meshes);
@@ -348,6 +358,10 @@ export function createMissionView(
 		if (!hang) return;
 		hang.position.y = -stand + (look?.lift ?? 0);
 		hang.rotation.z = look?.roll ?? 0;
+		const rig = legs.get(hang);
+		if (!rig) return;
+		if (look?.legs) rig.pose(look.legs);
+		else rig.rest();
 	}
 
 	const world = new Vector3();

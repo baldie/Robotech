@@ -4,7 +4,13 @@ import { createTiltCentre } from '../../core/input/tiltCentre';
 import { keyPitch, wheelThrottle } from '../../core/input/desktop';
 import type { InputDevice, InputIntent } from '../../core/input/intent';
 import { isPhone } from './phone';
-import { defaultTouchTuning, touchCommands, type TouchScheme } from '../../core/input/touch';
+import { addGround, keyGround, padGround, type GroundSteer } from '../../core/input/strafe';
+import {
+	defaultTouchTuning,
+	touchCommands,
+	type TouchCommands,
+	type TouchScheme
+} from '../../core/input/touch';
 import {
 	footLook,
 	footStick,
@@ -31,10 +37,14 @@ function readPad(pad: Gamepad, invertPitch: boolean, armed = false): Commands {
 	const pitch = stick(pad.axes[PAD_AXES.pitch] ?? 0);
 	const button = (action: 'rollLeft' | 'rollRight' | 'throttleUp' | 'throttleDown') =>
 		Math.max(0, ...PAD[action].map((index) => pad.buttons[index]?.value ?? 0));
+	const yaw = stick(pad.axes[PAD_AXES.yaw]);
+	const roll = button('rollRight') - button('rollLeft');
 	return {
-		yaw: stick(pad.axes[PAD_AXES.yaw]),
+		yaw,
 		pitch: invertPitch ? -pitch : pitch,
-		roll: button('rollRight') - button('rollLeft'),
+		roll,
+		// Guardian and Battloid (#657): the left stick's x strafes, the right's turns.
+		ground: padGround({ leftX: yaw, rightX: stick(pad.axes[PAD_AXES.lookX]), shoulders: roll }),
 		// The gun pod armed (#220), the right trigger fires it and leaves the throttle be.
 		throttleRate: (armed ? 0 : button('throttleUp')) - button('throttleDown'),
 		boost: PAD.boost.some((index) => pad.buttons[index]?.pressed ?? false)
@@ -49,7 +59,14 @@ const padFires = (pad: Gamepad, fighter = false) =>
 	(fighter ? PAD.fighterFire : PAD.fire).some((index) => (pad.buttons[index]?.value ?? 0) > 0.5);
 
 function active(command: Commands) {
-	return !!(command.yaw || command.pitch || command.roll || command.throttleRate || command.boost);
+	return !!(
+		command.yaw ||
+		command.pitch ||
+		command.roll ||
+		command.throttleRate ||
+		command.boost ||
+		command.ground?.turn
+	);
 }
 
 // Compare with the last deliberate position so stick jitter cannot steal control.
@@ -58,7 +75,8 @@ function moved(a: Commands, b: Commands) {
 		a.boost !== b.boost ||
 		(['yaw', 'pitch', 'roll', 'throttleRate'] as const).some(
 			(key) => Math.abs(a[key] - b[key]) > 0.025
-		)
+		) ||
+		Math.abs((a.ground?.turn ?? 0) - (b.ground?.turn ?? 0)) > 0.025
 	);
 }
 
@@ -95,6 +113,11 @@ export interface FlightInputOptions {
 	foot?: boolean;
 	/** The mouse looks on foot, pointer locked (#397); false with `?mouseaim=off`. Default on. */
 	mouseLook?: boolean;
+	/**
+	 * Strafing in Guardian and Battloid (#657, core/input/strafe): the step's
+	 * intent carries the ground reading. False with `?strafe=off`. Default on.
+	 */
+	strafe?: boolean;
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
@@ -102,6 +125,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let invertPitch = opts.invertPitch ?? false;
 	let invertWheel = opts.invertWheel ?? false;
 	let guardian = opts.guardian ?? false;
+	const strafe = opts.strafe ?? true;
 	const transformKey = (code: string) =>
 		guardian && (KEYS.transform as readonly string[]).includes(code);
 	const touchTuning = { ...defaultTouchTuning };
@@ -642,7 +666,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 
 	const down = (action: KeyAction) => KEYS[action].some((code) => keys.has(code));
 	const held = (action: KeyAction) => Number(down(action));
-	function touchNow(): Commands {
+	function touchNow(): TouchCommands {
 		const box = canvas.getBoundingClientRect();
 		const radius = Math.max(1, Math.min(box.width, box.height) * touchTuning.radiusFraction);
 		// Tilt that is wanted and not yet known impossible holds level until it has
@@ -742,7 +766,17 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		};
 		throttle = Math.max(0, Math.min(1, throttle + (commands.throttleRate * dtMs) / 2000));
 		const { pitch, yaw, roll, boost } = commands;
-		return { pitch, yaw, roll, boost, throttle };
+		if (!strafe) return { pitch, yaw, roll, boost, throttle };
+		// Guardian and Battloid (#657): the same devices, read for the ground.
+		const keysGround = keyGround({
+			left: down('rollLeft'),
+			right: down('rollRight'),
+			turnLeft: down('yawLeft'),
+			turnRight: down('yawRight')
+		});
+		const ground: GroundSteer =
+			padCommands?.ground ?? (steer ? addGround(keysGround, steer.ground) : keysGround);
+		return { pitch, yaw, roll, boost, throttle, ground };
 	}
 	return {
 		pollFrame,

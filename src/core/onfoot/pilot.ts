@@ -2,8 +2,8 @@
  * On foot (#222): the pilot out of the Veritech in Macross City, at human
  * scale, moved with shooter controls. W/S/A/D (the left stick, the left thumb)
  * run relative to where the camera looks; the mouse (the right stick, the
- * right thumb) turns the look. The body turns to face the way it runs, and
- * nothing rolls: no roll on foot, by the issue.
+ * right thumb) turns the look. The body turns to face the look as it moves
+ * (#657), so A/D strafe; nothing rolls: no roll on foot, by the issue.
  *
  * The pilot is an upright cylinder against the city's boxes: walls, cars,
  * terraces, stairs and the floors, walls and stairs of a building's inside
@@ -37,8 +37,14 @@ export interface PilotTuning {
 	sprint: number;
 	/** Seconds to reach a new speed on the ground. */
 	response: number;
-	/** Radians a second the body turns to face the way it runs. */
+	/** Radians a second the body turns to face the way it runs (or the look, `faceLook`). */
 	turnRate: number;
+	/**
+	 * Strafing (#657): moving, the body turns to face the look, so the sideways
+	 * keys and stick side-step and S backs off (pilotRig steps each way). False
+	 * (`?strafe=off`): it turns to face the way it runs, as before.
+	 */
+	faceLook: boolean;
 	/** A ledge this high (m) is stepped onto rather than walked into. */
 	stepUp: number;
 	/** Down a step this deep (m) it keeps its feet rather than falling. */
@@ -87,6 +93,7 @@ export const PILOT: PilotTuning = {
 	sprint: 8.5,
 	response: 0.1,
 	turnRate: 12,
+	faceLook: true,
 	stepUp: 0.45,
 	stepDown: 0.5,
 	ledge: 2,
@@ -230,10 +237,11 @@ export function stepPilot(
 	let vx = approach(pilot.vx, wantX, dtMs, response);
 	let vz = approach(pilot.vz, wantZ, dtMs, response);
 
-	// The body turns to face the way it is told to run.
+	// The body turns to face the look as it moves (#657), or with `?strafe=off`
+	// the way it is told to run.
 	let facing = pilot.facing;
 	if (Math.min(1, push) > 0.1) {
-		const toward = Math.atan2(wantX, wantZ);
+		const toward = tuning.faceLook ? yaw : Math.atan2(wantX, wantZ);
 		const gap = turnBetween(facing, toward);
 		const most = tuning.turnRate * dt;
 		facing += clamp(gap, -most, most);
