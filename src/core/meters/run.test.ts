@@ -144,7 +144,7 @@ describe('the run meters (#442)', () => {
 		expect(rested.meters!.gun.level).toBe(METERS.gun.base);
 	});
 
-	it('fire one dumbfire a press with the bay holding them, and spend one (#445)', () => {
+	it('fire one dumbfire a press with the bay holding it, and spend the bay (#445, #582)', () => {
 		const r = rules();
 		const run = createRun(r, 'deck');
 		const loaded = { ...run, meters: { ...run.meters!, bay: 'dumbfire' as const } };
@@ -159,7 +159,8 @@ describe('the run meters (#442)', () => {
 		}
 		expect(launched).toBe(1);
 		expect(load).toBe('dumbfire');
-		expect(cur.meters!.missiles.level).toBe(METERS.missiles.base - 1);
+		// A dumbfire is the whole bay (#582): one shot empties it.
+		expect(cur.meters!.missiles.level).toBe(0);
 	});
 
 	it('catch the player who fires a dumbfire into a wall too close (#445)', () => {
@@ -276,7 +277,7 @@ describe('the supplies (#443)', () => {
 		const run = { ...landed(r), meters: baseMeters(METERS) };
 		const dumb = stepRun({ ...run, supplies: [near(run, 'dumbfire')] }, stand(), r).run;
 		expect(dumb.meters!.bay).toBe('dumbfire');
-		expect(dumb.meters!.missiles.level).toBe(SUPPLIES.fill.dumbfire);
+		expect(dumb.meters!.missiles.level).toBe(METERS.missiles.base);
 		expect(dumb.supplies).toEqual([]);
 		const back = stepRun({ ...dumb, supplies: [near(dumb, 'missiles')] }, stand(), r).run;
 		expect(back.meters!.bay).toBe('salvo');

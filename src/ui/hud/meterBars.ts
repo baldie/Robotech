@@ -10,11 +10,11 @@
  *
  * Each tick is a span, lit or not; a bar at or under a third reads low (amber),
  * an empty one ghosts. The missiles' row carries what the bay holds as
- * `data-bay` (#445): a dumbfire's ticks light paper white, not phosphor, with
- * no word to say why (David: the player learns the swap by doing it). For the
- * #445 card, `?dumbticks=green` (Options > Experimental > Dumbfire ticks)
- * leaves them phosphor, as a salvo's. Written only when a bar's lit count or max changes, so
- * a steady frame touches no DOM.
+ * `data-bay` (#445): a dumbfire's ticks light phosphor, as a salvo's, and one
+ * outline rings them all, since the dumbfire is the whole bay and goes as one
+ * shot (David on #504: "the 3 of them circled to indicate they are spent as
+ * 1"). No word says why: the player learns the swap by doing it. Written only
+ * when a bar's lit count or max changes, so a steady frame touches no DOM.
  */
 import { litTicks, type Bar, type MeterBars } from '../../core/meters/meters';
 
@@ -61,15 +61,10 @@ interface Row {
  * instruments' panel), hidden until the first `update` with bars, and returns
  * their per-frame writer.
  */
-/** `?dumbticks=green`: a dumbfire's ticks as a salvo's; else white (what ships). */
-export function pickDumbfireTicks(search: string): boolean {
-	return new URLSearchParams(search).get('dumbticks')?.trim().toLowerCase() !== 'green';
-}
-
 export function createMeterBars(
 	doc: Doc,
 	root: El,
-	{ markBay = true, now = () => performance.now() }: { markBay?: boolean; now?: () => number } = {}
+	{ now = () => performance.now() }: { now?: () => number } = {}
 ) {
 	root.className = 'meters';
 	root.hidden = true;
@@ -135,8 +130,7 @@ export function createMeterBars(
 			const held = now() < heldUntil;
 			for (const { key } of METER_ROWS) draw(rows.get(key)!, bars[key], held);
 			const bay = rows.get('missiles')!.row;
-			const mark = markBay ? bars.bay : 'salvo';
-			if (bay.dataset['bay'] !== mark) bay.dataset['bay'] = mark;
+			if (bay.dataset['bay'] !== bars.bay) bay.dataset['bay'] = bars.bay;
 		},
 		/**
 		 * For `ms`, no bar grows past the ticks it shows: protoculture's new tick

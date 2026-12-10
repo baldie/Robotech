@@ -124,17 +124,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Fuel that burns only in Fighter, counted missiles (or a rare dumbfire) and a gun pod that recharges, as tick bars in the city',
 		issue: 442
 	}),
-	// `?dumbticks=green` (ui/hud/meterBars pickDumbfireTicks): a dumbfire's ticks on the bar, for the #445 card.
-	choice({
-		param: 'dumbticks',
-		label: 'Dumbfire ticks',
-		about: 'With Run meters on: the missile bar when the bay holds dumbfires',
-		issue: 445,
-		options: [
-			{ value: 'white', label: 'A: White' },
-			{ value: 'green', label: 'B: Green, as salvos' }
-		]
-	}),
 	// `?buildings=on` (core/city/ruin pickRuins, render/city/ruinView): buildings take damage and come down.
 	toggle({
 		param: 'buildings',

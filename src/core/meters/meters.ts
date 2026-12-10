@@ -169,9 +169,13 @@ export const fuelEmpty = (m: Meters): boolean => m.fuel.level <= 0;
 /** A round is in the bay: a salvo, or a dumbfire, whichever it holds. */
 export const salvoLoaded = (m: Meters): boolean => m.missiles.level >= 1;
 
-/** One round gone: a salvo, or a dumbfire. */
+/**
+ * One round gone: a salvo, or the dumbfire. A dumbfire is the whole bay
+ * (#582, David: its ticks "spent as 1"), so firing it empties every tick.
+ */
 export function spendSalvo(m: Meters): Meters {
-	return { ...m, missiles: { ...m.missiles, level: Math.max(0, m.missiles.level - 1) } };
+	const level = m.bay === 'dumbfire' ? 0 : Math.max(0, m.missiles.level - 1);
+	return { ...m, missiles: { ...m.missiles, level } };
 }
 
 /**
@@ -179,10 +183,13 @@ export function spendSalvo(m: Meters): Meters {
  * it, never past its max; the other kind empties the bay and loads `ticks`
  * of its own in their place (David: one kind or the other, never both, and
  * nothing says so). The bar's max stays: it is the bay's, not the kind's.
+ * A dumbfire fills the whole bay whatever `ticks` says (#582): one shot, every
+ * tick.
  */
 export function loadBay(m: Meters, kind: Bay, ticks: number): Meters {
-	if (kind === m.bay) return { ...m, missiles: fillBar(m.missiles, ticks) };
-	return { ...m, bay: kind, missiles: fillBar({ ...m.missiles, level: 0 }, ticks) };
+	const n = kind === 'dumbfire' ? m.missiles.max : ticks;
+	if (kind === m.bay) return { ...m, missiles: fillBar(m.missiles, n) };
+	return { ...m, bay: kind, missiles: fillBar({ ...m.missiles, level: 0 }, n) };
 }
 
 /** The gun pod has at least a round in it. */
@@ -252,7 +259,11 @@ export interface MeterBars {
 export function meterBars(m: Meters, charge: number, capacity: number): MeterBars {
 	return {
 		fuel: m.fuel,
-		missiles: m.missiles,
+		// A dumbfire is the whole bay (#582): every tick while it is loaded, none once fired.
+		missiles:
+			m.bay === 'dumbfire'
+				? { level: salvoLoaded(m) ? m.missiles.max : 0, max: m.missiles.max }
+				: m.missiles,
 		bay: m.bay,
 		shield: { level: charge * capacity, max: capacity },
 		gun: m.gun
