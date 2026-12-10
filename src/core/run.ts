@@ -91,13 +91,21 @@ import {
 	type SlipstreamTuning
 } from './mission/slipstream';
 import type { IntruderAi } from './mission/tactics';
-import type { Path } from './mission/path';
+import { pointAt, type Path } from './mission/path';
+import { entryLead } from './guide/entry';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { noises, type Noise } from './guide/alert';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
-import { createHealth, DAMAGE, hitMany, type Health, type HitEvent } from './combat/damage';
+import {
+	createHealth,
+	DAMAGE,
+	hitMany,
+	type Health,
+	type HitEvent,
+	type Tier
+} from './combat/damage';
 import {
 	createMissiles,
 	missilesReady,
@@ -449,6 +457,11 @@ export interface RunStep {
 	 * tracers and the street hit, and the shells that burst.
 	 */
 	readonly intruderFire?: { readonly shots: readonly RoamShot[]; readonly blasts: readonly Vec3[] };
+	/**
+	 * Where each city foe that started a sharp turn this step is (#482,
+	 * guide/creak): the lead and the wave's escorts, for the actuator.
+	 */
+	readonly foeTurns?: readonly Vec3[];
 	/** The city intruder went up an alert state this step (#449): heard you, or spotted you. */
 	readonly alerted?: 'heard' | 'spotted';
 	/** The supplies picked up this step (#443), each already in its bar. */
@@ -537,7 +550,12 @@ export function createRun(
 		lead:
 			arriving && rules.lead
 				? openingLead(
-						createLead(rules.lead, arriving.arrival, waving ? firstTier(rules.waves!) : undefined),
+						arrivingLead(
+							rules,
+							arriving.arrival,
+							from,
+							waving ? firstTier(rules.waves!) : undefined
+						),
 						waving ? rules.waves! : null
 					)
 				: null,
@@ -562,6 +580,22 @@ export function createRun(
 function laidOut(rules: RunRules): readonly Supply[] {
 	const all = rules.supplies!.place();
 	return rules.shield ? all : all.filter((s) => s.kind !== 'shield');
+}
+
+/**
+ * The city's intruder as the run comes down into it. Loose in the city (#411),
+ * it has gone on ahead (#499, guide/entry): out of lock range, out of sight
+ * and earshot, found in a few blocks. The test start (#392, `'chase'`) and
+ * `?roam=off` keep #226's lead-in, on the route `LEAD.ahead` metres on.
+ */
+function arrivingLead(
+	rules: RunRules,
+	arrival: Arrival,
+	from: 'title' | 'deck' | 'arrival' | 'chase',
+	tier: Tier | undefined
+): Lead {
+	if (from !== 'arrival' || !rules.roam) return createLead(rules.lead!, arrival, tier);
+	return entryLead(rules.roam, pointAt(arrival.path, arrival.path.total), tier);
 }
 
 /** A run opening past the first wave (#447, `?wave=`, capture and debug): its intruder already down. */
@@ -653,11 +687,13 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	const quarry = quarryOf(run, rules.spare?.tuning);
 	const shots: RoamShot[] = [...(step.intruderFire?.shots ?? [])];
 	const blasts: Vec3[] = [...(step.intruderFire?.blasts ?? [])];
+	const turns: Vec3[] = [...(step.foeTurns ?? [])];
 	let onParked = false;
 	const escorts = run.waves.escorts.map((foe, k) => {
 		const moved = stepFoe(foe, rules, quarry, run.waves!.index * 8 + k + 1);
 		shots.push(...moved.shots);
 		blasts.push(...moved.blasts);
+		if (moved.creaked) turns.push(moved.lead.position);
 		onParked ||= !!moved.onParked;
 		return moved.lead;
 	});
@@ -665,7 +701,8 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 		{
 			...step,
 			run: { ...run, waves: { ...run.waves, escorts } },
-			...(shots.length || blasts.length ? { intruderFire: { shots, blasts } } : {})
+			...(shots.length || blasts.length ? { intruderFire: { shots, blasts } } : {}),
+			...(turns.length ? { foeTurns: turns } : {})
 		},
 		onParked
 	);
@@ -693,6 +730,7 @@ function stepFoe(
 	shots: readonly RoamShot[];
 	blasts: readonly Vec3[];
 	onParked?: boolean;
+	creaked?: boolean;
 	raised?: RunStep['alerted'] | null;
 } {
 	if (foe.drop) {
@@ -1138,7 +1176,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 				...body,
 				run: { ...run, lead: out.lead },
 				...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
-				...(out.raised ? { alerted: out.raised } : {})
+				...(out.raised ? { alerted: out.raised } : {}),
+				...(out.creaked ? { foeTurns: [out.lead.position] } : {})
 			},
 			out.onParked
 		);
@@ -1161,7 +1200,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			...body,
 			run: { ...run, lead: out.lead },
 			...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
-			...(out.raised ? { alerted: out.raised } : {})
+			...(out.raised ? { alerted: out.raised } : {}),
+			...(out.creaked ? { foeTurns: [out.lead.position] } : {})
 		},
 		out.onParked
 	);

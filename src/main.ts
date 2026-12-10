@@ -64,6 +64,7 @@ import { chainSfx, createShieldAudio } from './ui/shieldAudio';
 import { startMusic } from './ui/music';
 import { createEngineAudio } from './ui/engineAudio';
 import { intruderVoice, pickRolloff, voiceAt } from './core/audio/intruder';
+import { FOE_SOUND_IDLE, hearFoes, pickFoeSound, type FoeHeard } from './core/audio/foes';
 import { clearTrail, createTrail, dropCrumb } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
 import { createSmokeView } from './render/smoke';
@@ -106,7 +107,8 @@ import {
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
-import { pickCarAlarm } from './core/audio/carAlarm';
+import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
+import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import type { StepAudio } from './ui/stepAudio';
 import type { DoorAudio } from './ui/doorAudio';
 import type { Vec3 } from './core/math';
@@ -871,6 +873,14 @@ let cityAudio: CityAudio | null = null;
 let cityAudioAsked = false;
 let cityClock = 0;
 let earAt: Vec3 | null = null;
+/**
+ * The city foes' guns and joints (#482, core/audio/foes): what they did since
+ * the last frame, heard at the frame. `?foesound=off` (debug) silences them.
+ */
+const foeSoundLevel = pickFoeSound(search);
+const foeHeard: FoeHeard[] = [];
+let foeSound = FOE_SOUND_IDLE;
+const foeEvents = { heard: 0, played: 0, nearest: Infinity };
 /** Car alarms (#430): on in Options, and their voices, fetched the first time a city has alarms. */
 const carAlarmsOn = pickCarAlarm(search);
 let carAlarmAudio: CarAlarmAudio | null = null;
@@ -896,6 +906,12 @@ function breakGlass(hit: CityHit, step: ReturnType<typeof stepRun>) {
 	if (now.boost) hit('burner', now.craft.position);
 	for (const shot of step.gun?.shots ?? [])
 		if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs);
+	// A car on a round's line takes it (#479): from the muzzle, where the tracer starts.
+	const street = breakablesNow();
+	const muzzle = street && step.gun?.shots.length ? (game.muzzle() ?? earAt) : null;
+	if (street && muzzle)
+		for (const shot of step.gun!.shots)
+			if (shot.lands !== 'target') street.shoot(muzzle, shot.to, shot.travelMs);
 	for (const burst of step.missiles?.bursts ?? [])
 		if (burst.dumb) hit('dumbfire', burst.at);
 		else if (!burst.onTarget) hit('missile', burst.at);
@@ -1206,6 +1222,9 @@ engine.runRenderLoop(() => {
 		// Running over a car, tree, light or sign breaks it and slows, never stops (#413).
 		const street = breakablesNow();
 		if (street) run = breakThroughStreet(street, prev, run);
+		// A foe turning sharply (#482): its actuator.
+		if (foeSoundLevel !== null)
+			for (const at of step.foeTurns ?? []) foeHeard.push({ kind: 'actuator', at });
 		// The city intruder's fire (#411): its tracers, and where it lands the
 		// street takes it as it takes the player's: glass, props, the buildings' sound.
 		// It spotted you (#449): the sting.
@@ -1233,8 +1252,14 @@ engine.runRenderLoop(() => {
 		if (step.intruderFire) {
 			const { shots, blasts } = step.intruderFire;
 			if (shots.length) intruderGunView.fire(shots, shots[0]!.from);
-			for (const shot of shots)
+			// Each burst's first round starts its sound, at the foe that fired it (#482).
+			if (foeSoundLevel !== null)
+				for (const shot of shots) if (shot.opens) foeHeard.push({ kind: 'gun', at: shot.from });
+			for (const shot of shots) {
 				if (shot.kind === 'pulse') streetHit?.('round', shot.to, 1, shot.travelMs);
+				// Its fire blows up cars as the player's does (#479).
+				if (streetHit) street?.shoot(shot.from, shot.to, shot.travelMs);
+			}
 			if (blasts.length) {
 				missileView.burst(blasts.map((at) => ({ at, onTarget: false })));
 				engineSound.film.missileBurst();
@@ -1499,7 +1524,12 @@ engine.runRenderLoop(() => {
 	game.mission.escorts(
 		(run.waves?.escorts ?? [])
 			.filter((foe) => leadAlive(foe))
-			.map((foe) => ({ before: foe.before, now: foe.position, orientation: foe.orientation })),
+			.map((foe) => ({
+				before: foe.before,
+				now: foe.position,
+				orientation: foe.orientation,
+				moving: foe.moving
+			})),
 		alpha
 	);
 	// Plain hull until the breach is torn open (#390); with ?wounded=off it is always there, as before.
@@ -1653,6 +1683,23 @@ engine.runRenderLoop(() => {
 			? voiceAt(leadAt, camera, intruderRolloff)
 			: intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
 	);
+	// The city foes' guns and joints (#482), heard from the camera.
+	if (foeHeard.length) {
+		const heard = hearFoes(foeSound, performance.now(), foeHeard, camera, foeSoundLevel ?? 0);
+		foeSound = heard.state;
+		foeEvents.heard += foeHeard.length;
+		for (const h of foeHeard)
+			foeEvents.nearest = Math.min(
+				foeEvents.nearest,
+				Math.round(Math.hypot(h.at.x - camera.eye.x, h.at.y - camera.eye.y, h.at.z - camera.eye.z))
+			);
+		foeEvents.played += heard.plays.length;
+		foeHeard.length = 0;
+		if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
+		// What the foes did, what was heard of it and the nearest (m), for a headless check.
+		document.body.dataset['foeSound'] =
+			`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
+	}
 	const view = graze.frame(
 		shakeView(catapultShudder(run.intro, accumulator.carry, shudder), eye),
 		fxDt
@@ -1717,6 +1764,20 @@ engine.runRenderLoop(() => {
 	const breakables = breakablesNow();
 	if (breakables) {
 		cityAudio?.hear(breakables.frame(frozen || paused ? 0 : fxDt, view.eye));
+		// A car going up (#479): the star, the bang from where it stood, and the blast on the street round it.
+		const blasts = breakables.takeBlasts();
+		if (blasts.length) {
+			missileView.burst(blasts.map((at) => ({ at, onTarget: false })));
+			const streetHit = cityHit();
+			for (const at of blasts) {
+				const heard = alarmVoice(at, camera);
+				engineSound.film.carBlast(
+					blastFalloff(Math.hypot(at.x - view.eye.x, at.y - view.eye.y, at.z - view.eye.z)),
+					heard.pan
+				);
+				streetHit?.('missile', at, CAR_BLAST.knockStrength);
+			}
+		}
 		// A headless check's hand on the props (tools): dev and test builds only.
 		if (import.meta.env.MODE !== 'production')
 			(globalThis as { __robotechBreakables?: BreakablesKit }).__robotechBreakables = breakables;
