@@ -1,0 +1,344 @@
+/**
+ * Minmei's cassette (#450, the roguelike loop, PR #429's design note). Straight
+ * out of the show, where Minmei's songs stun the Zentraedi:
+ *
+ * - A cassette lies in a **record store**, and a **stereo** stands in a
+ *   separate electronics shop, far across the city (#439 `spread`). Both are
+ *   shop units of ordinary generated buildings, found on foot, never spotted:
+ *   the record store has its signs only up close (render/city/cassetteView).
+ * - **Carrying it is protoculture** (#444): one tick on every bar. **Playing
+ *   it costs that tick** (David).
+ * - Played, it **loops until the stereo is destroyed** (David), no timer.
+ *   Every Zentraedi in earshot (#449's `heard`) is **transfixed**: it turns,
+ *   looks up, drifts slowly to the music and holds there, guns quiet, until
+ *   attacked. A quick cutscene watches the nearest from behind.
+ * - **A hit wakes only the one hit** (the note's open question 3; its
+ *   recommendation, shipped as a logged guess).
+ * - **The boss only staggers** (David): it reels for a few seconds, then
+ *   shakes it off and comes back angrier, spotting you at once with its guns
+ *   cool. Its escorts stay held.
+ * - **The stereo is destroyed** by a Zentraedi blowing up beside it, by a
+ *   dumbfire's big blast, or with its building (`wreckBuilding`: buildings
+ *   stand today, #10, so nothing calls it yet). The song cuts out, and every
+ *   held Zentraedi wakes.
+ *
+ * Off unless Options > Experimental > Minmei's cassette (`?cassette=on`).
+ * Engine-free and seeded. Every number in CASSETTE is a guess (taste:pacing),
+ * not yet seen by David.
+ */
+import type { Lead } from '../guide/lead';
+import { heard, type Noise } from '../guide/alert';
+import { clamp, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
+import { lookRotation } from '../mission/sequencer';
+import type { CassetteSites } from './sites';
+
+export const CASSETTE = {
+	/** The record store keeps this much clear ground from the stereo's lot (m): a walk across the city. */
+	apart: 550,
+	/** Metres in through the shop door the tape lies, and the stereo stands. */
+	tapeIn: 2.2,
+	stereoIn: 2.6,
+	/** On foot, within this on plan (m) of the tape or the stereo, the context press takes or plays. */
+	reach: 2.2,
+	/** And this far over or under the pilot's feet (m): not from the floor above. */
+	sameFloor: 1.5,
+	/**
+	 * Its earshot (m, #449): the loudest sound in the city (the note), past
+	 * the afterburner's 850.
+	 */
+	earshot: 900,
+	/** A held Zentraedi stands over the street before the shop, this high (m), and this far apart. */
+	holdHeight: 44,
+	holdSpread: 26,
+	/** ...out from the door this far (m): the middle of the street. */
+	holdOut: 14,
+	/** It turns to the sound (ms), looks up (ms), then drifts to it this fast (m/s). */
+	turnMs: 1200,
+	lookMs: 900,
+	walk: 9,
+	/** Rising over the roofs between, m/s, and the margin over them (m). */
+	climb: 10,
+	overRoofs: 12,
+	/** The cutscene (ms): from behind the nearest held one. */
+	cutsceneMs: 4800,
+	/** ...this far behind it and this high over it (m). */
+	cutBack: 38,
+	cutUp: 9,
+	/** The boss reels this long (ms), then comes back angrier. */
+	staggerMs: 3500,
+	/** Its head shakes this far (radians) this fast (Hz) while it reels. */
+	reel: 0.35,
+	reelHz: 2.2,
+	/** A Zentraedi blowing up within this (m) of the stereo takes it out. */
+	foeBlast: 80,
+	/** A dumbfire bursting within this (m) does (core/missile/dumbfire's 48 m blast, and a little). */
+	dumbBlast: 55
+} as const;
+
+export type CassetteTuning = typeof CASSETTE;
+
+/** `?cassette=on` (Options > Experimental, #450): Minmei's cassette is in the city. Off by default. */
+export function cassetteEnabled(search: string): boolean {
+	return new URLSearchParams(search).get('cassette')?.trim().toLowerCase() === 'on';
+}
+
+/** Where the tape is this run: on its shelf, in the pilot's hand, in the stereo, or the stereo destroyed. */
+export type CassettePhase = 'shelf' | 'carried' | 'playing' | 'silent';
+
+export interface Cassette {
+	readonly phase: CassettePhase;
+	/** The run's clock when it started to play; null before. */
+	readonly playedAt: number | null;
+	/** The cutscene's subject (an index into the run's foes: 0 the lead), and where the eye stands. */
+	readonly shot: { readonly foe: number; readonly eye: Vec3 } | null;
+}
+
+export function createCassette(): Cassette {
+	return { phase: 'shelf', playedAt: null, shot: null };
+}
+
+/** What the context press does now (the Get out slot, #222): take the tape, play it, or nothing. */
+export type CassetteOffer = 'take' | 'play' | null;
+
+const within = (pilot: Vec3, at: Vec3, t: CassetteTuning) =>
+	Math.hypot(pilot.x - at.x, pilot.z - at.z) <= t.reach && Math.abs(pilot.y - at.y) <= t.sameFloor;
+
+/** The pilot's feet at `pilot` (null in the machine): what a press does. */
+export function cassetteOffer(
+	c: Cassette | null | undefined,
+	s: CassetteSites | null | undefined,
+	pilot: Vec3 | null,
+	t: CassetteTuning = CASSETTE
+): CassetteOffer {
+	if (!c || !s || !pilot) return null;
+	if (c.phase === 'shelf' && within(pilot, s.store.at, t)) return 'take';
+	if (c.phase === 'carried' && within(pilot, s.stereo.at, t)) return 'play';
+	return null;
+}
+
+/** The cutscene is on at `clock`. */
+export function cutsceneOn(
+	c: Cassette | null | undefined,
+	clock: number,
+	t: CassetteTuning = CASSETTE
+) {
+	return !!c?.shot && c.playedAt !== null && clock - c.playedAt < t.cutsceneMs;
+}
+
+// --- Held -------------------------------------------------------------------
+
+/**
+ * A Zentraedi the song holds. `held`: turning, looking up, drifting to the
+ * music, then standing there. `reeling`: the boss, clutching its head.
+ * `woken`: attacked, shaken off, or the stereo gone; the song never holds it
+ * again this run.
+ */
+export interface Transfix {
+	readonly state: 'held' | 'reeling' | 'woken';
+	/** Ms in this state. */
+	readonly ms: number;
+	/** Where it drifts to and stands, and the height it crosses the roofs at. */
+	readonly hold: Vec3;
+	readonly cruise: number;
+	/** Where it faced when it heard it: it turns from here. */
+	readonly from: Quat;
+}
+
+/** Still in the song's hold: held, or the boss reeling. */
+export const spellbound = (lead: Lead | null | undefined): boolean =>
+	!!lead?.transfix && lead.transfix.state !== 'woken';
+
+/** The song, as #449's ears hear it: a noise at the stereo, `earshot` round. */
+export const song = (s: CassetteSites, t: CassetteTuning = CASSETTE): Noise => ({
+	at: s.stereo.at,
+	reach: t.earshot
+});
+
+/** Whether a Zentraedi at `at` hears the song. */
+export const hearsSong = (at: Vec3, s: CassetteSites, t: CassetteTuning = CASSETTE): boolean =>
+	heard(at, [song(s, t)]) !== null;
+
+/**
+ * Where held Zentraedi stand: over the street before the stereo's shop,
+ * `holdOut` out from the door at `holdHeight`, each `holdSpread` along the
+ * street from the last (`slot` 0, 1, 2...: centre, one side, the other).
+ */
+export function holdPoint(s: CassetteSites, slot: number, t: CassetteTuning = CASSETTE): Vec3 {
+	const { door, out } = s.stereo;
+	const mx = (door.a[0] + door.b[0]) / 2;
+	const mz = (door.a[1] + door.b[1]) / 2;
+	const side = slot === 0 ? 0 : (slot % 2 === 1 ? 1 : -1) * Math.ceil(slot / 2) * t.holdSpread;
+	return {
+		x: mx + out.x * t.holdOut - out.z * side,
+		y: t.holdHeight,
+		z: mz + out.z * t.holdOut + out.x * side
+	};
+}
+
+/** The roofs a straight line on plan from `a` to `b` crosses: the highest, from `tops(x, z)`. */
+function highestBetween(a: Vec3, b: Vec3, tops: (x: number, z: number) => number): number {
+	const d = Math.hypot(b.x - a.x, b.z - a.z);
+	const n = Math.max(1, Math.ceil(d / 16));
+	let top = 0;
+	for (let k = 0; k <= n; k++) {
+		const f = k / n;
+		top = Math.max(top, tops(a.x + (b.x - a.x) * f, a.z + (b.z - a.z) * f));
+	}
+	return top;
+}
+
+/**
+ * The song takes `lead`: it will stand at `hold`, crossing the roofs between
+ * at `cruise`. A boss reels instead. `tops(x, z)` is the roof height there
+ * (0 over the street).
+ */
+export function transfix(
+	lead: Lead,
+	hold: Vec3,
+	tops: (x: number, z: number) => number,
+	t: CassetteTuning = CASSETTE
+): Lead {
+	if (lead.transfix) return lead;
+	const cruise = Math.max(
+		hold.y,
+		lead.position.y,
+		highestBetween(lead.position, hold, tops) + t.overRoofs
+	);
+	return {
+		...lead,
+		before: lead.position,
+		moving: false,
+		transfix: {
+			state: lead.role === 'boss' ? 'reeling' : 'held',
+			ms: 0,
+			hold,
+			cruise,
+			from: lead.orientation
+		}
+	};
+}
+
+/** Attacked, shaken off or the song gone: it is itself again, and the song never holds it again. */
+export function wake(lead: Lead): Lead {
+	if (!lead.transfix || lead.transfix.state === 'woken') return lead;
+	return { ...lead, transfix: { ...lead.transfix, state: 'woken', ms: 0 } };
+}
+
+const flat = (v: Vec3): Vec3 => {
+	const l = Math.hypot(v.x, v.z);
+	return l > 1e-6 ? { x: v.x / l, y: 0, z: v.z / l } : { x: 0, y: 0, z: 1 };
+};
+
+/**
+ * One fixed step of a held Zentraedi: it turns to the sound, looks up, then
+ * rises over the roofs between if it must, drifts to its spot, and settles
+ * there facing the shop. A boss reels where it is for `staggerMs`; then it is
+ * `woken` (the caller makes it angrier: core/run). Its guns are quiet.
+ */
+export function stepHeld(
+	lead: Lead,
+	stereo: Vec3,
+	dtMs: number,
+	t: CassetteTuning = CASSETTE
+): Lead {
+	const tf = lead.transfix!;
+	const ms = tf.ms + dtMs;
+	const p = lead.position;
+	const toSong = flat(sub(stereo, p));
+	if (tf.state === 'reeling') {
+		if (ms >= t.staggerMs) return wake({ ...lead, before: p });
+		// Clutching its head: a shake, side to side, under a stoop.
+		const shake = Math.sin((ms / 1000) * t.reelHz * 2 * Math.PI) * t.reel;
+		const fwd = rotateVector(tf.from, { x: 0, y: 0, z: 1 });
+		const f = flat(fwd);
+		const c = Math.cos(shake),
+			s = Math.sin(shake);
+		const look = { x: f.x * c - f.z * s, y: -0.35, z: f.x * s + f.z * c };
+		return {
+			...lead,
+			before: p,
+			moving: false,
+			orientation: lookRotation(look),
+			transfix: { ...tf, ms }
+		};
+	}
+	if (tf.state !== 'held') return lead;
+	const base = { ...lead, before: p, transfix: { ...tf, ms } };
+	// Turning to the sound...
+	if (ms < t.turnMs) {
+		const k = clamp(ms / t.turnMs, 0, 1);
+		const eased = k * k * (3 - 2 * k);
+		return { ...base, moving: false, orientation: slerp(tf.from, lookRotation(toSong), eased) };
+	}
+	// ...and looking up, as if it heard something.
+	if (ms < t.turnMs + t.lookMs) {
+		const k = (ms - t.turnMs) / t.lookMs;
+		const up = Math.sin(k * Math.PI) * 0.45;
+		return { ...base, moving: false, orientation: lookRotation({ ...toSong, y: up }) };
+	}
+	// Then slowly to the music: over the roofs if they stand between, then down to its spot.
+	const step = (t.walk * dtMs) / 1000;
+	const rise = (t.climb * dtMs) / 1000;
+	const away = Math.hypot(tf.hold.x - p.x, tf.hold.z - p.z);
+	let next: Vec3;
+	if (away > 0.05 && p.y < tf.cruise - 0.05) {
+		next = { ...p, y: Math.min(tf.cruise, p.y + rise) };
+	} else if (away > 0.05) {
+		const k = Math.min(1, step / away);
+		next = { x: p.x + (tf.hold.x - p.x) * k, y: p.y, z: p.z + (tf.hold.z - p.z) * k };
+	} else {
+		const dy = tf.hold.y - p.y;
+		next = { ...tf.hold, y: p.y + Math.sign(dy) * Math.min(Math.abs(dy), rise) };
+	}
+	const moving = length(sub(next, p)) > 1e-4;
+	const facing = flat(sub(stereo, next));
+	return {
+		...base,
+		position: next,
+		moving,
+		orientation: slerp(lead.orientation, lookRotation(facing), Math.min(1, dtMs / 250))
+	};
+}
+
+/** The cutscene's eye: behind the Zentraedi, as it faced when it heard the song, and over it. */
+export function shotEye(lead: Lead, t: CassetteTuning = CASSETTE): Vec3 {
+	const back = flat(rotateVector(lead.orientation, { x: 0, y: 0, z: 1 }));
+	return {
+		x: lead.position.x - back.x * t.cutBack,
+		y: lead.position.y + t.cutUp,
+		z: lead.position.z - back.z * t.cutBack
+	};
+}
+
+/**
+ * Whether what blew up this step takes the stereo with it: a Zentraedi
+ * destroyed within `foeBlast` (`killed`), or a dumbfire burst within
+ * `dumbBlast` (`dumbs`).
+ */
+export function stereoBlown(
+	stereo: Vec3,
+	killed: readonly Vec3[],
+	dumbs: readonly Vec3[],
+	t: CassetteTuning = CASSETTE
+): boolean {
+	const near = (at: Vec3, r: number) => length(sub(at, stereo)) <= r;
+	return killed.some((k) => near(k, t.foeBlast)) || dumbs.some((d) => near(d, t.dumbBlast));
+}
+
+/** The stereo's building was wrecked (David): the song cuts out with it (core/run buildingFell, #454). */
+export function wreckBuilding(c: Cassette, s: CassetteSites, building: number): Cassette {
+	return c.phase === 'playing' && s.stereo.building === building ? { ...c, phase: 'silent' } : c;
+}
+
+/**
+ * The cutscene's camera (#450): from `eye`, on the Zentraedi at `foe` (drawn
+ * between steps), looking a little over it, as it turns and goes to the music.
+ */
+export function shotView(
+	eye: Vec3,
+	foe: Vec3
+): { eye: Vec3; target: Vec3; up: Vec3; boomOrientation: Quat } {
+	const target = { x: foe.x, y: foe.y + 4, z: foe.z };
+	const d = sub(target, eye);
+	return { eye, target, up: { x: 0, y: 1, z: 0 }, boomOrientation: lookRotation(d) };
+}

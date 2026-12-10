@@ -12,6 +12,7 @@ import {
 	canReplay,
 	catapultFired,
 	collectProtoculture,
+	buildingFell,
 	controlHandedOver,
 	createRun,
 	doorsShut,
@@ -44,6 +45,16 @@ import { ACTIONS, type Behaviour } from './core/ai/utility';
 import { CITY_ACTIONS } from './core/ai/behaviour';
 import { roamEnabled, roamRules, roamWhim, roamWorld, type RoamRules } from './core/guide/roam';
 import { ALERT, alertEnabled } from './core/guide/alert';
+import {
+	CASSETTE,
+	cassetteEnabled,
+	cassetteOffer,
+	cutsceneOn,
+	shotView
+} from './core/cassette/cassette';
+import { pickSongStyle } from './core/audio/cassetteSong';
+import type { CassetteAudio } from './ui/cassetteAudio';
+import type { CassetteView } from './render/city/cassetteView';
 import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
 import { pickIntruderAi } from './core/mission/tactics';
 import { arrivalCamera, arrivalCover, type CeilingBreach } from './core/arrival/arrival';
@@ -89,7 +100,7 @@ import { createTargetMarker } from './ui/hud/targetMarker';
 import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
-import { bindExitButton } from './ui/hud/exitButton';
+import { bindExitButton, type ExitOffer } from './ui/hud/exitButton';
 import { bindLiftPanel } from './ui/hud/liftPanel';
 import type { FootStage } from './render/city/footStage';
 import type { SupplyView } from './render/city/supplyView';
@@ -117,6 +128,7 @@ import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import type { StepAudio } from './ui/stepAudio';
 import type { DoorAudio } from './ui/doorAudio';
 import type { Vec3 } from './core/math';
+import type { Ear } from './core/audio/intruder';
 import { buildingEvent } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
 import type { Protoculture } from './core/onfoot/protoculture';
@@ -462,6 +474,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 				? { tuning: guardianCode.foot.PILOT, world: city.foot.world, code: guardianCode.foot }
 				: null,
 		death,
+		// Minmei's cassette (#450): on foot only, so with on foot's rules.
+		cassette: cassetteRules(city, !!(guardianTuning && guardianCode?.foot && city.foot)),
 		// The parked Veritech and its spare (#451): the bays worked out the first time one is lost.
 		spare: spareTuning
 			? {
@@ -474,6 +488,12 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 			: null
 	};
 }
+/** Minmei's cassette's rules in `city` (#450): null with it off, on foot off, or no two shops far enough apart. */
+function cassetteRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['cassette']> | null {
+	if (!cassetteOn || !afoot) return null;
+	const sites = city.cassette.sites();
+	return sites ? { sites, tops: city.cassette.tops, tuning: CASSETTE } : null;
+}
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
 const aiEdit = aiEditEnabled(search);
@@ -483,6 +503,9 @@ const roaming = roamEnabled(search);
 // The Zentraedi hear you (#449, Options > Experimental): a ? when it hears you,
 // a ! and a sting when it spots you. Off, it is #411's, who always knows.
 const hearing = alertEnabled(search);
+// Minmei's cassette (#450, Options > Experimental): found at a record store,
+// played on a stereo across the city; the Zentraedi in earshot stand transfixed.
+const cassetteOn = cassetteEnabled(search);
 const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
 /** The city intruder's rules in `city`, the live table in them; null with ?roam=off. */
 function roamFor(city: CityBiome): RoamRules | null {
@@ -1090,6 +1113,8 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 		pilot.y < top
 	)
 		run = { ...run, death: pilotKilled(run.death, run.clock, pilot) };
+	// The stereo's building (#450): its song cuts out with it.
+	run = buildingFell(run, rules, e.building);
 	document.body.dataset['fallen'] = String(Number(document.body.dataset['fallen'] ?? 0) + 1);
 }
 type Steer = (pilot: Pilot | null) => FootIntent | null;
@@ -1101,11 +1126,62 @@ function footSteer(pilot: Pilot | null): FootIntent | null {
 	if (import.meta.env.MODE === 'production') return null;
 	return (globalThis as { __robotechFootSteer?: Steer }).__robotechFootSteer?.(pilot) ?? null;
 }
+/** Minmei's cassette's cutscene (#450): its camera while it runs, else null. */
+function cassetteShot(alpha: number) {
+	const c = run.cassette;
+	if (!c?.shot || !cutsceneOn(c, run.clock)) return null;
+	const foe = c.shot.foe === 0 ? run.lead : (run.waves?.escorts[c.shot.foe - 1] ?? null);
+	if (!foe) return null;
+	const at = {
+		x: foe.before.x + (foe.position.x - foe.before.x) * alpha,
+		y: foe.before.y + (foe.position.y - foe.before.y) * alpha,
+		z: foe.before.z + (foe.position.z - foe.before.z) * alpha
+	};
+	return shotView(c.shot.eye, at);
+}
+let cassetteView: CassetteView | null = null;
+let cassetteAudio: CassetteAudio | null = null;
+let cassetteAudioAsked = false;
+const tapeMark = document.querySelector<HTMLElement>('#tape');
+/** Minmei's cassette (#450), each frame: the tape, the stereo and the signs, the song, the tape in hand. */
+function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
+	const c = run.cassette;
+	const kit = (arrivalCity?.city ?? city)?.cassette ?? null;
+	const sites = rules.cassette?.sites ?? null;
+	kit?.show(c && sites ? c.phase : null);
+	if (!c || !kit || !sites) {
+		if (tapeMark && !tapeMark.hidden) tapeMark.hidden = true;
+		return;
+	}
+	cassetteView ??= kit.view();
+	cassetteView?.frame(c.phase, eye);
+	// What it drew, for a headless check.
+	const drawn = cassetteView?.stats();
+	const said = drawn ? `${drawn.drawCalls}:${drawn.triangles}` : '';
+	if (document.body.dataset['cassetteDrawn'] !== said)
+		document.body.dataset['cassetteDrawn'] = said;
+	const carried = c.phase === 'carried';
+	if (tapeMark && tapeMark.hidden === carried) tapeMark.hidden = !carried;
+	if (!cassetteAudioAsked && c.phase === 'playing') {
+		cassetteAudioAsked = true;
+		void import('./ui/cassetteAudio')
+			.then(({ createCassetteAudio }) => {
+				cassetteAudio = createCassetteAudio(engineSound, pickSongStyle(search));
+			})
+			.catch((error: unknown) => console.error("Minmei's cassette could not load", error));
+	}
+	cassetteAudio?.frame(sites.stereo.at, live && c.phase === 'playing', ear);
+}
 /** The Get out / Get in button (#222): which, if either, the run allows now. */
-function exitOffer(): 'out' | 'in' | null {
+function exitOffer(): ExitOffer {
 	const kit = rules.foot;
 	const guardian = rules.guardian;
 	if (!kit || !guardian || !run.mode) return null;
+	// Minmei's cassette (#450): beside the tape or the stereo, the one context button is its.
+	const tape = rules.cassette
+		? cassetteOffer(run.cassette, rules.cassette.sites, run.foot?.position ?? null)
+		: null;
+	if (tape) return cutsceneOn(run.cassette, run.clock) ? null : tape;
 	if (run.foot)
 		return kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning) ? 'in' : null;
 	if (run.arrival?.phase === 'descent') return null;
@@ -1364,6 +1440,11 @@ engine.runRenderLoop(() => {
 			input.recentre();
 		}
 		run = step.run;
+		// Minmei's cassette (#450): taken, the pickup chime; put on, or the stereo gone, for a headless check.
+		if (step.cassette) {
+			if (step.cassette.taken) shieldSound.chime();
+			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
+		}
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
 			shieldSound.chime();
@@ -1625,6 +1706,8 @@ engine.runRenderLoop(() => {
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning) ?? null;
 	const pilotNow = run.foot && run.footBefore ? lerpPilot(run.footBefore, run.foot, alpha) : null;
 	const footView = footStage?.frame(pilotNow, dt) ?? null;
+	// Minmei's cassette put on (#450): the cutscene's eye, behind the Zentraedi it took.
+	const tapeShot = cassetteShot(alpha);
 	// The shutters that started up or down this frame (#420).
 	for (const sound of footStage?.sounds ?? []) doorAudio?.play(sound.kind, sound.d);
 	// The lift's panel at its doors, and the ride's dip to black (#465).
@@ -1979,6 +2062,11 @@ engine.runRenderLoop(() => {
 			camera,
 			!!alarms && inCity && ended === null && !paused
 		);
+	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat.
+	{
+		const seen = tapeShot ?? (seat === null ? footView : null) ?? camera;
+		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
+	}
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
 	// The supplies lying about the city (#443), made the first time a run has some.
 	const suppliesNow = (arrivalCity?.city ?? city)?.supplies ?? null;
@@ -2009,7 +2097,7 @@ engine.runRenderLoop(() => {
 			// ?kit= (#436): a free eye on a kit's items.
 			city?.interior?.view(dt) ??
 				city?.kitViewer?.view(dt) ??
-				(seat === null ? footView : null) ??
+				(seat === null ? (tapeShot ?? footView) : null) ??
 				view,
 			thrust,
 			run.gear && gearPose(run.gear.extension),

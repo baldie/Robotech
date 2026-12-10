@@ -10,6 +10,7 @@ import {
 	defaultShieldTuning,
 	hitStrength,
 	knockNose,
+	lowerShield,
 	pickShield,
 	raiseShield,
 	restoreShield,
@@ -374,5 +375,18 @@ describe('raiseShield: protoculture (#444)', () => {
 		const before = (1 - shieldFraction(shield, mid, health)) * health.capacity;
 		const raised = raiseShield(shield, 1, mid, health);
 		expect((1 - shieldFraction(raised, mid, health)) * 6).toBeCloseTo(before, 9);
+	});
+});
+
+describe("lowerShield: Minmei's cassette put on (#450)", () => {
+	it('takes back the tick protoculture gave, never below the base, what was drained still drained', () => {
+		const raised = raiseShield(createShield(), 1, 0, health);
+		const { shield, last } = pelt(2, 500, raised);
+		const lowered = lowerShield(shield, 1, last, health);
+		expect(shieldCapacity(lowered, health)).toBe(health.capacity);
+		// Two hits down of five.
+		expect(shieldFraction(lowered, last, health)).toBeCloseTo(3 / 5, 9);
+		// At the base it goes no lower.
+		expect(lowerShield(createShield(), 1, 0, health)).toEqual(createShield());
 	});
 });

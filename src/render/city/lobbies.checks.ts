@@ -19,6 +19,7 @@ import { LIFTS } from '../../core/city/lifts';
 import { cityLine, FX_BUDGET, HEAVIEST_CITY, LINE } from '../../core/city/fxBudget';
 import { worstTriangles } from '../../core/city/glass';
 import { buildInterior } from './interior';
+import { CASSETTE_TRIANGLES } from './cassetteView';
 
 /**
  * The shutters' triangles (#420) and the lift's doors, car and lamp (#465),
@@ -26,7 +27,9 @@ import { buildInterior } from './interior';
  */
 const shutterTriangles = (lowPower: boolean) =>
 	(lowPower ? SHUTTERS.maxLowPower : SHUTTERS.max) * SHUTTERS.triangles +
-	LIFTS.slots * LIFTS.trianglesPerSlot;
+	LIFTS.slots * LIFTS.trianglesPerSlot +
+	// Minmei's cassette (#450), with its toggle on: the tape, stereo and signs, near.
+	CASSETTE_TRIANGLES;
 
 /**
  * What the lobbies round the pilot (#410) cost, on the heaviest cities of

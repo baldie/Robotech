@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'vitest';
+import { ceilingBreach } from '../arrival/ceiling';
+import { cityProxies } from '../city/biome';
+import { cityLayout } from '../city/layout';
+import { defaultGrazeTuning, type Graze } from '../collision/graze';
+import { defaultShieldTuning, shieldCapacity } from '../collision/shield';
+import { box } from '../collision/proxy';
+import { createArcadeModel } from '../flight/arcade';
+import { defaultTuning } from '../flight/model';
+import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
+import { ALERT } from '../guide/alert';
+import { roamRules, roamWorld, startRoam } from '../guide/roam';
+import { boulevardZ, leadRoute } from '../guide/route';
+import { METERS } from '../meters/meters';
+import { lookRotation } from '../mission/sequencer';
+import { defaultMissionTuning } from '../mission/sequencer';
+import * as onFootCode from '../onfoot';
+import { PILOT } from '../onfoot';
+import { STEP_MS } from '../loop';
+import {
+	buildingFell,
+	createRun,
+	silenceStereo,
+	stepRun,
+	type Run,
+	type RunInput,
+	type RunRules
+} from '../run';
+import type { Vec3 } from '../math';
+import { CASSETTE, holdPoint } from './cassette';
+import type { CassetteSites, Shop } from './sites';
+
+const passThrough: Graze = (_, after) => ({ state: after, contact: null });
+const layout = cityLayout(7);
+const breach = ceilingBreach(layout);
+const route = leadRoute(breach, boulevardZ(layout, breach));
+const boulevard = layout.streets.find((s) => s.median > 0)!.at;
+const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
+const world = roamWorld(layout, cityProxies(layout));
+
+const shop = (building: number, at: Vec3): Shop => ({
+	building,
+	door: {
+		a: [at.x - 1, at.z + 2.6],
+		b: [at.x + 1, at.z + 2.6],
+		out: [0, 1],
+		y0: 0,
+		y1: 2.4,
+		shop: true,
+		street: true
+	},
+	at,
+	out: { x: 0, z: 1 }
+});
+// Fakes: the tape beside where the pilot stands, the stereo a short walk on.
+const sites: CassetteSites = {
+	store: shop(1, { x: 20, y: 0, z: boulevard - 30 }),
+	stereo: shop(2, { x: 60, y: 0, z: boulevard - 30 })
+};
+
+const r: RunRules = {
+	fly: createArcadeModel(defaultTuning),
+	hull: { sealed: passThrough, open: passThrough },
+	flight: { ...defaultTuning },
+	graze: { ...defaultGrazeTuning },
+	mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+	intro: null,
+	arrival: breach,
+	lead: route,
+	roam: roamRules(world, undefined, null, ALERT),
+	guardian: {
+		tuning: { ...defaultGuardianTuning },
+		ground: [street],
+		step: stepGuardian,
+		aim: (craft) => ({ origin: craft.position, direction: { x: 0, y: 0, z: 1 } })
+	},
+	foot: { tuning: PILOT, world: { near: () => [street] }, code: onFootCode },
+	shield: defaultShieldTuning,
+	meters: METERS,
+	cassette: { sites, tops: () => 0, tuning: CASSETTE }
+};
+
+/** Parked on the boulevard, the pilot out at `at`, the intruder loose `away` metres up the street. */
+function standing(at: Vec3, away = 300, over: Partial<Run> = {}): Run {
+	const run = createRun(r, 'chase', 150);
+	const lead = startRoam(
+		{ ...run.lead!, position: { x: away, y: 48, z: boulevard }, travelled: route.total },
+		r.roam!
+	);
+	const craft = {
+		position: { x: 0, y: defaultGuardianTuning.parkFootHeight, z: boulevard + 8 },
+		orientation: lookRotation({ x: 1, y: 0, z: 0 }),
+		speed: 0
+	};
+	return {
+		...run,
+		arrival: { ...run.arrival!, phase: 'flight' },
+		craft,
+		craftBefore: craft,
+		mode: {
+			form: 'guardian',
+			progress: 1,
+			stand: 0,
+			vy: 0,
+			grounded: true,
+			stride: 0,
+			gait: 0,
+			park: 1,
+			canopy: 1
+		},
+		foot: onFootCode.createPilot(at, 0),
+		footBefore: null,
+		lead,
+		...over
+	} as Run;
+}
+
+const press = (on: number[]): RunInput => {
+	let step = -1;
+	return {
+		launch: () => false,
+		intent: () => {
+			step++;
+			return { pitch: 0, yaw: 0, roll: 0, throttle: 0, boost: false };
+		},
+		exit: () => on.includes(step),
+		foot: () => onFootCode.STAND_STILL
+	};
+};
+
+function go(run: Run, input: RunInput, n: number) {
+	const seen = { taken: 0, played: 0, silenced: 0, boarded: 0, fired: 0 };
+	for (let i = 0; i < n; i++) {
+		const s = stepRun(run, input, r);
+		run = s.run;
+		if (s.cassette?.taken) seen.taken++;
+		if (s.cassette?.played) seen.played++;
+		if (s.cassette?.silenced) seen.silenced++;
+		if (s.foot?.boarded) seen.boarded++;
+		if (s.intruderFire?.shots.length) seen.fired++;
+	}
+	return { run, seen };
+}
+
+describe("Minmei's cassette in a run (#450)", () => {
+	it('starts on its shelf every run, and not at all with it off', () => {
+		expect(createRun(r, 'chase', 150).cassette).toMatchObject({ phase: 'shelf' });
+		expect(createRun({ ...r, cassette: null }, 'chase', 150).cassette).toBeUndefined();
+	});
+
+	it('is taken with the context press beside it: a tick on every bar, as protoculture', () => {
+		const run = standing(sites.store.at);
+		const base = run.meters!;
+		const { run: after, seen } = go(run, press([0]), 2);
+		expect(seen.taken).toBe(1);
+		expect(after.cassette!.phase).toBe('carried');
+		expect(after.meters!.fuel.max).toBe(base.fuel.max + 1);
+		expect(after.meters!.missiles.max).toBe(base.missiles.max + 1);
+		expect(after.meters!.gun.max).toBe(base.gun.max + 1);
+		expect(shieldCapacity(after.shield, defaultShieldTuning)).toBe(
+			defaultShieldTuning.capacity + 1
+		);
+		// Still on foot: the press was the tape's, not Get in.
+		expect(after.foot).not.toBeNull();
+	});
+
+	it('is played on the stereo: the tick spent, and the Zentraedi in earshot transfixed, the cutscene on it', () => {
+		let run = go(standing(sites.store.at), press([0]), 2).run;
+		run = { ...run, foot: onFootCode.createPilot(sites.stereo.at, 0) };
+		const { run: on, seen } = go(run, press([0]), 1);
+		expect(seen.played).toBe(1);
+		expect(on.cassette).toMatchObject({ phase: 'playing', playedAt: run.clock + STEP_MS });
+		expect(on.meters!.fuel.max).toBe(METERS.fuel.base);
+		expect(shieldCapacity(on.shield, defaultShieldTuning)).toBe(defaultShieldTuning.capacity);
+		expect(on.lead!.transfix!.state).toBe('held');
+		expect(on.cassette!.shot!.foe).toBe(0);
+		// The cutscene: the pilot stands still and the press does nothing.
+		const walking: RunInput = {
+			...press([0, 5]),
+			foot: () => ({ ...onFootCode.STAND_STILL, forward: 1 })
+		};
+		const watched = go(on, walking, 30).run;
+		expect(watched.foot!.position.x).toBeCloseTo(on.foot!.position.x, 5);
+		expect(watched.foot!.position.z).toBeCloseTo(on.foot!.position.z, 5);
+		// Held, it never fires, and comes to stand before the shop.
+		const later = go(on, press([]), (40_000 / STEP_MS) | 0);
+		expect(later.seen.fired).toBe(0);
+		const hold = holdPoint(sites, 0);
+		expect(later.run.lead!.position.x).toBeCloseTo(hold.x, 1);
+		expect(later.run.lead!.position.z).toBeCloseTo(hold.z, 1);
+		expect(later.run.cassette!.phase).toBe('playing');
+	});
+
+	it('leaves a Zentraedi out of earshot be, and takes it when it comes within', () => {
+		let run = standing(sites.stereo.at, sites.stereo.at.x + CASSETTE.earshot + 300, {
+			cassette: { phase: 'carried', playedAt: null, shot: null }
+		});
+		run = go(run, press([0]), 1).run;
+		expect(run.cassette!.phase).toBe('playing');
+		expect(run.lead!.transfix).toBeUndefined();
+		expect(run.cassette!.shot).toBeNull();
+		run = { ...run, lead: { ...run.lead!, position: { x: 400, y: 48, z: boulevard } } };
+		run = go(run, press([]), 1).run;
+		expect(run.lead!.transfix!.state).toBe('held');
+	});
+
+	it('only staggers the boss, which comes back angrier: it has you, its guns cool', () => {
+		let run = standing(sites.stereo.at, 300, {
+			cassette: { phase: 'carried', playedAt: null, shot: null }
+		});
+		run = { ...run, lead: { ...run.lead!, role: 'boss' } };
+		run = go(run, press([0]), 1).run;
+		expect(run.lead!.transfix!.state).toBe('reeling');
+		run = go(run, press([]), Math.ceil(CASSETTE.staggerMs / STEP_MS) + 1).run;
+		expect(run.lead!.transfix!.state).toBe('woken');
+		expect(run.lead!.roam!.alert!.state).toBe('spotted');
+		expect(run.lead!.roam!.ammo).toBe(1);
+		// And the song never holds it again.
+		run = go(run, press([]), 10).run;
+		expect(run.lead!.transfix!.state).toBe('woken');
+	});
+
+	it('goes silent with the stereo, and every held Zentraedi wakes', () => {
+		let run = standing(sites.stereo.at, 300, {
+			cassette: { phase: 'carried', playedAt: null, shot: null }
+		});
+		run = go(run, press([0]), 2).run;
+		expect(run.lead!.transfix!.state).toBe('held');
+		const blown = silenceStereo(run);
+		expect(blown.cassette!.phase).toBe('silent');
+		expect(blown.lead!.transfix!.state).toBe('woken');
+		// It fires again, and the song never holds it again.
+		const after = go(blown, press([]), 10).run;
+		expect(after.lead!.transfix!.state).toBe('woken');
+		expect(silenceStereo(after)).toBe(after);
+	});
+
+	it('goes silent when the stereo’s building comes down, and only then (#454)', () => {
+		let run = standing(sites.stereo.at, 300, {
+			cassette: { phase: 'carried', playedAt: null, shot: null }
+		});
+		run = go(run, press([0]), 2).run;
+		expect(run.lead!.transfix!.state).toBe('held');
+		expect(buildingFell(run, r, sites.store.building)).toBe(run);
+		const fallen = buildingFell(run, r, sites.stereo.building);
+		expect(fallen.cassette!.phase).toBe('silent');
+		expect(fallen.lead!.transfix!.state).toBe('woken');
+		expect(buildingFell(fallen, r, sites.stereo.building)).toBe(fallen);
+	});
+});
