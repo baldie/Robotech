@@ -186,6 +186,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Dent a car in Macross City and its alarm goes off for 8 s; hit it again to choke it off',
 		issue: 430
+	}),
+	// `?buildings=on` (core/city/ruin pickRuins, render/city/ruinView): buildings take damage and come down.
+	toggle({
+		param: 'buildings',
+		on: 'on',
+		label: 'Building destruction',
+		about:
+			'Macross City buildings take damage by size: badly hurt, every window goes and smoke pours out; finished off, they rumble, then fall into burning rubble',
+		issue: 454
 	})
 ];
 

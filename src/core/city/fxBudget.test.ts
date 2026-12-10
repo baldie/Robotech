@@ -17,6 +17,7 @@ import {
 } from './fxBudget';
 import { macrossCity } from './levels';
 import { TreeFires } from './treeFire';
+import { ruinCede, ruinSmokeCapacity } from '../smoke/ruinSmoke';
 
 /** Each pool as it is built in play, its most triangles at once: two a puff. */
 const built: Record<FxPool, (lowPower: boolean) => number> = {
@@ -26,7 +27,9 @@ const built: Record<FxPool, (lowPower: boolean) => number> = {
 		return 2 * SMOKE_RANGE[tier][1] * (COLUMN_CAP[tier] + FIRE_CAP[tier]);
 	},
 	carFires: (lowPower) => 2 * createCarFires({ lowPower, rnd: seeded(1) }).capacity,
-	treeFires: (lowPower) => 2 * new TreeFires(lowPower, seeded(1)).capacity
+	treeFires: (lowPower) => 2 * new TreeFires(lowPower, seeded(1)).capacity,
+	// What the slice holds of the ruins' pool: the rest is ceded broken glass (#454).
+	buildingRuins: (lowPower) => 2 * (ruinSmokeCapacity(lowPower) - ruinCede(lowPower))
 };
 
 describe('the effects’ slice of the city’s line (#519)', () => {

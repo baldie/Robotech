@@ -23,11 +23,18 @@ export interface HullTile {
 	readonly indices: Uint32Array;
 	/** Axis-aligned bounds of the tile's hull: min x, y, z then max x, y, z. */
 	readonly bounds: readonly [number, number, number, number, number, number];
+	/** Each building's run of `indices` (#454: a fallen one casts no shadow). */
+	readonly buildings: readonly {
+		readonly id: number;
+		readonly start: number;
+		readonly count: number;
+	}[];
 }
 
 class Soup {
 	readonly p: number[] = [];
 	readonly i: number[] = [];
+	readonly owned: { id: number; start: number; count: number }[] = [];
 	readonly b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
 	vertex(x: number, y: number, z: number): number {
 		const b = this.b;
@@ -63,7 +70,8 @@ class Soup {
 		return {
 			positions: Float32Array.from(this.p),
 			indices: Uint32Array.from(this.i),
-			bounds: this.b as unknown as HullTile['bounds']
+			bounds: this.b as unknown as HullTile['bounds'],
+			buildings: this.owned
 		};
 	}
 }
@@ -118,13 +126,15 @@ export function shadowHulls(layout: CityLayout): HullTile[] {
 	const at = (x: number, z: number) => tiles[tileIndex(x, z)]!;
 	const mid = (r: Rect) => at((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2);
 
-	for (const b of layout.buildings) {
+	layout.buildings.forEach((b, id) => {
 		const soup = mid(b.lot);
+		const start = soup.i.length;
 		for (const p of b.parts) {
 			const top = topOf(p);
 			if (top > p.y0) soup.prism(ringOf(p), p.y0, top);
 		}
-	}
+		if (soup.i.length > start) soup.owned.push({ id, start, count: soup.i.length - start });
+	});
 	for (const b of layout.bridges) mid(b).prism(rectRing(b.x0, b.x1, b.z0, b.z1), b.y - 1.2, b.y);
 	const hw = layout.highway;
 	if (hw) {

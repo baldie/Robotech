@@ -210,6 +210,36 @@ export class Panes {
 		return e.walls;
 	}
 
+	/**
+	 * Every pane of one building (#454: badly hurt, all its glass goes at once),
+	 * low first, so a capped share still takes the shopfronts and the storeys
+	 * over the street.
+	 */
+	ofBuilding(building: number): Pane[] {
+		const out: { pane: Pane; distance: number }[] = [];
+		const seen = new Set<Entry>();
+		for (const list of this.grid.values())
+			for (const e of list) {
+				if (e.building !== building || seen.has(e)) continue;
+				seen.add(e);
+				this.wallsOf(e).forEach((w) => {
+					const f = w.facet;
+					const mid = w.length / 2;
+					const at = {
+						x: f.a[0] + w.along[0] * mid + f.out[0],
+						y: (e.p.y0 + e.p.y1) / 2,
+						z: f.a[1] + w.along[1] * mid + f.out[1]
+					};
+					const reach = Math.hypot(mid, (e.p.y1 - e.p.y0) / 2) + PANE_MAX + 2;
+					const one: { pane: Pane; distance: number }[] = [];
+					this.wallsNear(e, at, reach, one);
+					out.push(...one.filter((o) => o.pane.id.startsWith(`${e.building}.${e.part}.`)));
+				});
+			}
+		const unique = new Map(out.map((o) => [o.pane.id, o.pane]));
+		return [...unique.values()].sort((a, b) => a.y - b.y || (a.id < b.id ? -1 : 1));
+	}
+
 	/** Every pane any of whose glass lies within `reach` of `at`, nearest first. */
 	near(at: Vec3, reach: number): { pane: Pane; distance: number }[] {
 		const seen = new Set<Entry>();
@@ -310,6 +340,12 @@ export class Panes {
 
 export interface GlassOptions {
 	readonly lowPower: boolean;
+	/**
+	 * Panes of the cap given over to something else counted in the same line
+	 * (#454: the falling buildings' dust and fire, two triangles a puff as a
+	 * pane is two), so the glass's share of the budget is unchanged.
+	 */
+	readonly cede?: number;
 }
 
 /** How far a cause reaches at `strength` (0..1). */
@@ -326,16 +362,18 @@ export function reachOf(cause: GlassCause, strength = 1): number {
 export class Glass {
 	readonly panes: Panes;
 	private readonly broken = new Set<string>();
+	/** Buildings fallen (#454): their glass is gone with them, and breaks no more. */
+	private readonly fallen = new Set<number>();
 	private pending: Pending[] = [];
 	private readonly perHit: number;
 	private readonly blastPerHit: number;
 	private readonly max: number;
 
-	constructor(layout: CityLayout, { lowPower }: GlassOptions) {
+	constructor(layout: CityLayout, { lowPower, cede = 0 }: GlassOptions) {
 		this.panes = new Panes(layout);
 		this.perHit = lowPower ? GLASS.perHit.lowPower : GLASS.perHit.desktop;
 		this.blastPerHit = lowPower ? GLASS.blastPerHit.lowPower : GLASS.blastPerHit.desktop;
-		this.max = lowPower ? GLASS.maxBroken.lowPower : GLASS.maxBroken.desktop;
+		this.max = (lowPower ? GLASS.maxBroken.lowPower : GLASS.maxBroken.desktop) - cede;
 	}
 
 	/** Panes broken, or about to break. */
@@ -361,6 +399,7 @@ export class Glass {
 		for (const { pane, distance } of this.panes.near(at, reach)) {
 			if (n >= most || this.broken.size >= this.max) break;
 			if (this.broken.has(pane.id)) continue;
+			if (this.fallen.size && this.fallen.has(buildingOf(pane))) continue;
 			this.broken.add(pane.id);
 			const jitter = pane.seed * GLASS.jitterMs;
 			// Never sooner than the pane before it: nearest first, always.
@@ -371,6 +410,42 @@ export class Glass {
 		}
 		if (n) this.pending.sort((a, b) => a.at - b.at);
 		return n;
+	}
+
+	/**
+	 * A building badly hurt (#454): all its glass goes at once, up to `most`
+	 * panes (the run's cap still holds), rippling up from the street from
+	 * `now`. Returns how many it set going.
+	 */
+	shatter(building: number, now: number, most: number): number {
+		if (this.fallen.has(building)) return 0;
+		const all = this.panes.ofBuilding(building).filter((p) => !this.broken.has(p.id));
+		// Evenly through them, the street's first, when there are more than it may take.
+		const step = Math.max(1, all.length / Math.max(1, most));
+		const y0 = all[0]?.y ?? 0;
+		let n = 0;
+		for (let k = 0; k < all.length && n < most; k += step) {
+			if (this.broken.size >= this.max) break;
+			const pane = all[Math.floor(k)]!;
+			this.broken.add(pane.id);
+			const t = now + ((pane.y - y0) / GLASS.rippleSpeed) * 1000 + pane.seed * GLASS.jitterMs * 4;
+			this.pending.push({ at: t, brk: { pane, force: GLASS.force.missile, distance: 0 } });
+			n++;
+		}
+		if (n) this.pending.sort((a, b) => a.at - b.at);
+		return n;
+	}
+
+	/**
+	 * A building fallen (#454): its glass goes with it. Its broken panes leave
+	 * the count (the rubble covers them), what was about to break does not, and
+	 * no hit breaks its glass again this run.
+	 */
+	fell(building: number): void {
+		this.fallen.add(building);
+		const prefix = `${building}.`;
+		for (const id of [...this.broken]) if (id.startsWith(prefix)) this.broken.delete(id);
+		this.pending = this.pending.filter((p) => buildingOf(p.brk.pane) !== building);
 	}
 
 	/** The breaks whose time has come by `now`, in the order they go. */
@@ -386,9 +461,13 @@ export class Glass {
 	/** A new run: every pane whole again. */
 	reset(): void {
 		this.broken.clear();
+		this.fallen.clear();
 		this.pending = [];
 	}
 }
+
+/** The building a pane is in: its id starts with the building's index. */
+const buildingOf = (pane: Pick<Pane, 'id'>): number => Number.parseInt(pane.id, 10);
 
 const NONE: Break[] = [];
 

@@ -31,6 +31,8 @@ import {
 	type RGB
 } from './geometry';
 import { BARRIER, PYLON } from '../../core/city/biome';
+import { ownersOf, rubbleShape } from '../../core/city/ruin';
+import { rubble, RUBBLE_LOOKS, type RubbleLookId } from './rubble';
 import { PLANTER_TOP } from '../../core/city/dressing';
 import { BEACON_POST, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
 import { CORE, HEADHOUSE, HEADHOUSE_DOOR, roofAccess, type Rect } from '../../core/city/stairFrame';
@@ -52,6 +54,32 @@ export interface BuildOptions {
 	readonly lowPower: boolean;
 	/** The buildings' colours, '#rrggbb', indexed like core's PALETTE. */
 	readonly palette?: readonly string[];
+	/**
+	 * Building destruction (#454): note which triangles each building owns,
+	 * and bake each one's rubble into its tile's vertices, drawn by no triangle
+	 * until it falls (render/city/ruinView.ts). Off, the city is as ever.
+	 */
+	readonly ruins?: boolean;
+	/** The rubble's look (#454's materials card): A unless asked. */
+	readonly rubbleLook?: RubbleLookId;
+}
+
+/** A run of a tile's index buffer: `start` and `count` are indices, three a triangle. */
+export interface IndexRange {
+	readonly tile: number;
+	readonly start: number;
+	readonly count: number;
+}
+
+/** What goes when a building falls (#454), and what takes its place. */
+export interface BuildingRuin {
+	/** Every range it owns: the first is its body, the rest its roof's dressing, awnings, boards, walkways. */
+	readonly ranges: IndexRange[];
+	/**
+	 * Its rubble's triangles, as indices into its body's tile's vertices: never
+	 * more than its body's own, so they are written into the body's range.
+	 */
+	rubble: Uint32Array;
 }
 
 export const TILES_X = 4;
@@ -68,6 +96,11 @@ export interface CityGeometry {
 	readonly signs: readonly Sign[];
 	/** The tallest towers' red warning lights (#337), blinked by beacons.ts. */
 	readonly beacons: readonly Beacon[];
+	/** With `ruins` (#454): each building's ranges and rubble, by building index. */
+	readonly ruins?: readonly BuildingRuin[];
+	/** With `ruins`: the building each sign (as `signs`) and beacon (as `beacons`) goes with, or -1. */
+	readonly signOwners?: readonly number[];
+	readonly beaconOwners?: readonly number[];
 }
 
 export interface Beacon {
@@ -142,50 +175,119 @@ function tileOf(x: number, z: number): number {
 
 export function buildCity(
 	layout: CityLayout,
-	{ lowPower, palette: colours = PALETTE }: BuildOptions
+	{ lowPower, palette: colours = PALETTE, ruins: withRuins = false, rubbleLook = 'a' }: BuildOptions
 ): CityGeometry {
 	palette = colours.map(rgb);
 	const tiles = Array.from({ length: TILES_X * TILES_Z }, () => new Geo());
 	const tile = (x: number, z: number) => tiles[tileOf(x, z)]!;
 	const hold = new Geo();
 	const markings = new Geo();
+	// Building destruction (#454): which triangles go with which building.
+	const ruins: BuildingRuin[] | null = withRuins
+		? layout.buildings.map(() => ({ ranges: [], rubble: new Uint32Array(0) }))
+		: null;
+	const owners = withRuins ? ownersOf(layout) : null;
+	/** Draws `draw` into the tile at (x, z), noting its triangles as `ids`' own. */
+	const owned = (x: number, z: number, ids: readonly number[], draw: (g: Geo) => void) => {
+		const t = tileOf(x, z);
+		const g = tiles[t]!;
+		const start = g.indices.length;
+		draw(g);
+		const count = g.indices.length - start;
+		if (ruins && count) for (const id of ids) ruins[id]!.ranges.push({ tile: t, start, count });
+	};
+	const nearest = (ids: number[], x: number, z: number) => {
+		if (ids.length < 2) return ids;
+		const d = (id: number) => {
+			const l = layout.buildings[id]!.lot;
+			return Math.hypot(Math.max(l.x0 - x, 0, x - l.x1), Math.max(l.z0 - z, 0, z - l.z1));
+		};
+		return [ids.reduce((a, b) => (d(b) < d(a) ? b : a))];
+	};
+	const NONE: number[] = [];
 
 	ground(layout, tile, hold);
 	const shared = sharedCornices(layout.buildings);
 	layout.buildings.forEach((b, i) =>
-		building(
-			tile((b.lot.x0 + b.lot.x1) / 2, (b.lot.z0 + b.lot.z1) / 2),
-			b,
-			i,
-			// The roof under a stair's headhouse is left open (#409): from inside it, the stair goes on down.
-			roofAccess(layout.seed, i, b)?.house ?? null,
-			shared
+		owned((b.lot.x0 + b.lot.x1) / 2, (b.lot.z0 + b.lot.z1) / 2, [i], (g) =>
+			building(
+				g,
+				b,
+				i,
+				// The roof under a stair's headhouse is left open (#409): from inside it, the stair goes on down.
+				roofAccess(layout.seed, i, b)?.house ?? null,
+				shared
+			)
 		)
 	);
 	let lamps = 0;
 	const beacons: Beacon[] = [];
+	const beaconOwners: number[] = [];
 	for (const p of layout.props) {
+		const mine = owners ? owners.roof(p.x, p.y, p.z) : NONE;
 		if (p.kind === 'beacon') {
-			if (p.color === 1) post(tile(p.x, p.z), p);
+			if (p.color === 1) owned(p.x, p.z, mine, (g) => post(g, p));
 			beacons.push({ x: p.x, y: p.y + p.height, z: p.z, phase: p.size });
+			beaconOwners.push(mine[0] ?? -1);
 			continue;
 		}
 		if (lowPower && LOW_POWER_SKIPS.has(p.kind)) continue;
 		// Every other street lamp on low power: they are the commonest prop.
 		if (lowPower && p.kind === 'lamp' && lamps++ % 2) continue;
-		prop(tile(p.x, p.z), p, lowPower);
+		owned(p.x, p.z, mine, (g) => prop(g, p, lowPower));
 	}
-	for (const b of layout.bridges) bridge(tile((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2), b);
+	for (const b of layout.bridges)
+		owned((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, owners ? owners.against(b, b.y, 1.5) : NONE, (g) =>
+			bridge(g, b)
+		);
 	if (layout.highway) highway(tile, layout.highway);
 	for (const g of layout.gantries) gantry(tile((g.x0 + g.x1) / 2, (g.z0 + g.z1) / 2), g);
 	levels(layout, tile, hold);
-	for (const a of layout.awnings) awning(tile(a.x, a.z), a, lowPower);
-	for (const s of layout.signs) board(tile(s.x, s.z), s);
+	for (const a of layout.awnings) {
+		const at = { x0: a.x, x1: a.x, z0: a.z, z1: a.z };
+		const mine = owners ? nearest(owners.against(at, a.y, 1.5), a.x, a.z) : NONE;
+		owned(a.x, a.z, mine, (g) => awning(g, a, lowPower));
+	}
+	const signOwners: number[] = [];
+	for (const s of layout.signs) {
+		const at = { x0: s.x, x1: s.x, z0: s.z, z1: s.z };
+		const mine = owners
+			? s.roof
+				? owners.roof(s.x, s.y, s.z)
+				: nearest(owners.against(at, s.y, 1.5), s.x, s.z)
+			: NONE;
+		signOwners.push(mine[0] ?? -1);
+		owned(s.x, s.z, mine, (g) => board(g, s));
+	}
 	lanes(layout, markings);
 	deckLanes(layout, markings);
 	holdShell(layout, hold);
 	for (const g of [...tiles, hold, markings]) g.place = IDENTITY;
-	return { tiles, hold, markings, signs: layout.signs, beacons };
+	// Each building's rubble (#454): its vertices baked into its body's tile, its
+	// triangles kept aside, within the body's own count.
+	if (ruins)
+		ruins.forEach((r, id) => {
+			const body = r.ranges[0];
+			if (!body) return;
+			const b = layout.buildings[id]!;
+			const heap = new Geo();
+			rubble(
+				heap,
+				rubbleShape(layout, id),
+				palette[b.parts[0]!.color]!,
+				body.count / 3,
+				RUBBLE_LOOKS[rubbleLook]
+			);
+			r.rubble = tiles[body.tile]!.adopt(heap);
+		});
+	return {
+		tiles,
+		hold,
+		markings,
+		signs: layout.signs,
+		beacons,
+		...(ruins ? { ruins, signOwners, beaconOwners } : {})
+	};
 }
 
 const LOW_POWER_SKIPS = new Set<Prop['kind']>([

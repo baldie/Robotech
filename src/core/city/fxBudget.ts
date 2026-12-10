@@ -59,7 +59,21 @@ export const FX_SHARES = {
 	/** Three fires at once, 52 puffs each (one, 26 puffs, on low power). */
 	carFires: { desktop: 312, lowPower: 52, issue: 479, what: 'Car fires' },
 	/** Six burning trees, 42 puffs each (three, 22 puffs, on low power). */
-	treeFires: { desktop: 504, lowPower: 132, issue: 480, what: 'Burning trees' }
+	treeFires: { desktop: 504, lowPower: 132, issue: 480, what: 'Burning trees' },
+	/**
+	 * Buildings coming down (#454): window smoke, rumble dust, the collapse's
+	 * burst and the rubble's fire, one pool of 540 puffs (105 on low power).
+	 * Low power fits whole. On a desktop the slice had 480 to spare, about 384
+	 * of it going to #483's bullet holes: this takes the 96 left (48 puffs) and
+	 * the other 492 puffs come out of the broken glass's cap
+	 * (core/city/glass GlassOptions.cede, render/city/ruinView ruinCede).
+	 */
+	buildingRuins: {
+		desktop: 96,
+		lowPower: 210,
+		issue: 454,
+		what: 'Falling buildings: smoke, dust and fire'
+	}
 } as const satisfies Record<string, FxShare>;
 
 export type FxPool = keyof typeof FX_SHARES;

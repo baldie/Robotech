@@ -78,6 +78,14 @@ export interface InteriorStream extends Interiors {
 	lotDistance(id: number, x: number, z: number): number;
 	/** The longest slice so far, ms: what a frame can be asked to absorb. */
 	readonly worstSliceMs: number;
+	/**
+	 * A building fallen (#454): rubble has no inside. Let go of it, never
+	 * build it again, and offer none of its doors, until `reopen` (a new run).
+	 */
+	close(id: number): void;
+	isClosed(id: number): boolean;
+	/** A new run: every building stands, and can be entered, again. */
+	reopen(): void;
 }
 
 interface Job {
@@ -94,6 +102,8 @@ export function createInteriorStream(
 	const jobs = new Map<number, Job>();
 	/** Held, or queued, within `drop` of the focus: never evicted for `keep`. */
 	const pinned = new Set<number>();
+	/** Fallen (#454): no inside, no doors. */
+	const closed = new Set<number>();
 	let focus: { x: number; z: number } | null = null;
 	let built = 0;
 	let worstSliceMs = 0;
@@ -166,6 +176,7 @@ export function createInteriorStream(
 				return;
 			}
 			lots.forEach((_, id) => {
+				if (closed.has(id)) return;
 				const d = lotDistance(id, x, z);
 				if (d <= tuning.drop && (held.has(id) || jobs.has(id))) pinned.add(id);
 				if (d <= tuning.load) {
@@ -207,6 +218,16 @@ export function createInteriorStream(
 				}
 			}
 			return slices;
+		},
+		close(id) {
+			closed.add(id);
+			held.delete(id);
+			jobs.delete(id);
+			pinned.delete(id);
+		},
+		isClosed: (id) => closed.has(id),
+		reopen() {
+			closed.clear();
 		},
 		has: (id) => held.has(id),
 		peek: (id) => held.get(id) ?? null,

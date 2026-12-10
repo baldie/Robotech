@@ -1,0 +1,612 @@
+/**
+ * Buildings that come down (#454, Options > Experimental > Building
+ * destruction). David, 2026-12-09: buildings "take damage by size", burn and
+ * smoke when badly hurt, and come down into rubble when finished off, "and
+ * they all kind of get the same treatment."
+ *
+ * #10's model A: nothing is simulated as physics. Every building has a
+ * toughness by its size and goes through the same stages:
+ *
+ *   standing  hits break its glass and scorch it (#363, #414), as before;
+ *   wounded   at WOUNDED of its toughness left, all its glass goes at once
+ *             and smoke pours from the empty windows;
+ *   rumbling  finished off, it rumbles and sheds dust for RUMBLE_S, the same
+ *             for every building, so the player learns how long they have;
+ *   fallen    under a big inked dust burst it is swapped for a pile of rubble
+ *             on its own footprint, which burns, then smokes, then goes quiet,
+ *             and stays for the run.
+ *
+ * Engine-free: the toughness, the hits, the clock and the rubble's shape as
+ * plain numbers. render/city/ruinView.ts draws it; main.ts wires the hits.
+ *
+ * `health` is what #193's scorer reads to bring a building down on a player
+ * inside it; the scorer itself is not built here.
+ */
+import { seeded } from '../breach/random';
+import { box, type Box } from '../collision/proxy';
+import type { Vec3 } from '../math';
+import type { Building, CityLayout, Rect } from './layout';
+import type { FootWorld } from '../onfoot/world';
+
+/** What hit it: the glass's causes that do a building harm. */
+export type RuinCause = 'round' | 'missile' | 'dumbfire' | 'slam';
+
+/**
+ * The tuning, one place. Pacing guesses, not yet seen by David (Taste.md):
+ * a corner shop falls to three or four missiles or a few seconds of the gun;
+ * a high-rise takes a long, deliberate effort.
+ */
+export const RUIN = {
+	/**
+	 * Toughness: `hpScale` times its volume (m³) to the `hpPower`, within `hp`.
+	 * Macross City's smallest shop comes out about 60 (three missiles), the
+	 * median building about 180, the biggest tower about 800.
+	 */
+	hpScale: 0.26,
+	hpPower: 0.615,
+	hp: [40, 900] as const,
+	/** What one of each does at the wall it lands on. A round at 20 a second; strength scales a slam. */
+	damage: { round: 1, missile: 22, dumbfire: 260, slam: 12 } satisfies Record<RuinCause, number>,
+	/**
+	 * Metres from the hit to a building's nearest wall it still harms: full
+	 * within the first, falling to none at the second. A round only what it hits.
+	 */
+	reach: {
+		round: [1.5, 1.5],
+		missile: [3, 9],
+		dumbfire: [12, 70],
+		slam: [3, 3]
+	} satisfies Record<RuinCause, readonly [number, number]>,
+	/** Share of its toughness left when it is badly hurt: every window goes, smoke pours out. */
+	wounded: 0.45,
+	/** Seconds it rumbles and sheds dust before it comes down: the same for every building. */
+	rumbleS: 4,
+	/** Seconds the rubble burns, then (to `smokeS`) only smokes, then is quiet for the run. */
+	burnS: 45,
+	smokeS: 120,
+	/** The pile's height: this share of the building's, plus `pileBase`, within `pile`. */
+	pileShare: 0.06,
+	pileBase: 1.5,
+	pile: [2.5, 7] as const,
+	/** The pilot's terraces up the pile (#454: a ruin can be walked over): under their step-up (0.45). */
+	terrace: 0.4,
+	/** What a craft lands on: this share of the pile's height. */
+	craftShare: 0.6
+} as const;
+
+export type RuinStage = 'standing' | 'wounded' | 'rumbling' | 'fallen';
+
+/** After it falls: the pile burns, then only smokes, then is quiet. */
+export type RubblePhase = 'burning' | 'smoking' | 'quiet';
+
+/** What #193's scorer reads: how much a building has left, and where it is in its fall. */
+export interface RuinHealth {
+	readonly hp: number;
+	readonly max: number;
+	readonly stage: RuinStage;
+}
+
+/** Something that changed this step. */
+export interface RuinEvent {
+	readonly kind: 'wounded' | 'rumble' | 'fall';
+	readonly building: number;
+}
+
+/** A building's volume, m³: every part's plan by its height (a cylinder's ellipse). */
+export function volumeOf(b: Building): number {
+	let v = 0;
+	for (const p of b.parts) {
+		const area = (p.x1 - p.x0) * (p.z1 - p.z0) * (p.shape === 'cylinder' ? Math.PI / 4 : 1);
+		v += area * Math.max(0, p.y1 - p.y0);
+	}
+	return v;
+}
+
+/** A building's toughness: by its size, a shop's tens to a tower's hundreds. */
+export function toughness(b: Building): number {
+	const [lo, hi] = RUIN.hp;
+	return Math.round(Math.min(hi, Math.max(lo, RUIN.hpScale * volumeOf(b) ** RUIN.hpPower)));
+}
+
+/** Its plan: every part's rect together. */
+export function footprintOf(b: Building): Rect {
+	let x0 = Infinity,
+		x1 = -Infinity,
+		z0 = Infinity,
+		z1 = -Infinity;
+	for (const p of b.parts) {
+		x0 = Math.min(x0, p.x0);
+		x1 = Math.max(x1, p.x1);
+		z0 = Math.min(z0, p.z0);
+		z1 = Math.max(z1, p.z1);
+	}
+	return { x0, x1, z0, z1 };
+}
+
+const groundOf = (b: Building) => Math.min(...b.parts.map((p) => p.y0));
+const topOf = (b: Building) => Math.max(...b.parts.map((p) => p.y1));
+
+/**
+ * The pile a building leaves (#454): on its own footprint, its top slumped
+ * one way, and where its fires sit. One treatment for every building, varied
+ * by its seed so two wrecks never match.
+ */
+export interface RubbleShape {
+	/** The pile's foot: the building's footprint. */
+	readonly foot: Rect;
+	readonly ground: number;
+	/** Its peak over the ground. */
+	readonly height: number;
+	/** Where its crest sits (the slump), and its half-size there. */
+	readonly crest: {
+		readonly x: number;
+		readonly z: number;
+		readonly hx: number;
+		readonly hz: number;
+	};
+	/** Where it burns: on the pile, a few metres apart. */
+	readonly fires: readonly Vec3[];
+	/** 0..1, for the rest of the shape's detail. */
+	readonly seed: number;
+}
+
+/** The seed a building's ruin is varied by: its city's and its own index. */
+export const ruinSeed = (citySeed: number, id: number): number =>
+	((citySeed * 7919 + id * 104729 + 454) >>> 0) % 2147483647;
+
+export function rubbleShape(layout: CityLayout, id: number): RubbleShape {
+	const b = layout.buildings[id]!;
+	const rnd = seeded(ruinSeed(layout.seed, id));
+	const foot = footprintOf(b);
+	const ground = groundOf(b);
+	const tall = topOf(b) - ground;
+	const [lo, hi] = RUIN.pile;
+	const height =
+		Math.min(hi, Math.max(lo, RUIN.pileBase + RUIN.pileShare * tall)) * (0.85 + 0.3 * rnd());
+	const w = foot.x1 - foot.x0,
+		d = foot.z1 - foot.z0;
+	// The crest: a third to a half of the foot, slumped toward one side.
+	const share = 0.3 + 0.2 * rnd();
+	const hx = (w * share) / 2,
+		hz = (d * share) / 2;
+	const slump = rnd() * Math.PI * 2;
+	const room = (1 - share) * 0.45;
+	const x = (foot.x0 + foot.x1) / 2 + Math.cos(slump) * w * room * rnd();
+	const z = (foot.z0 + foot.z1) / 2 + Math.sin(slump) * d * room * rnd();
+	const crest = { x, z, hx, hz };
+	// Two or three fires, a big pile three: on its upper slopes.
+	const n = w * d > 900 ? 3 : 2;
+	const fires: Vec3[] = [];
+	for (let i = 0; i < n; i++) {
+		const a = (i / n) * Math.PI * 2 + rnd() * 1.2;
+		const k = 0.3 + 0.5 * rnd();
+		fires.push({
+			x: x + Math.cos(a) * hx * (1 + k),
+			y: ground + height * (0.85 - 0.35 * k),
+			z: z + Math.sin(a) * hz * (1 + k)
+		});
+	}
+	return { foot, ground, height, crest, fires, seed: rnd() };
+}
+
+/**
+ * Points just off a building's walls, for its smoke and dust (#454): `n` of
+ * them, seeded, between `lo` and `hi` of each part's height (0 its foot, 1 its
+ * top), `off` metres out of the wall.
+ */
+export function wallSpots(
+	layout: CityLayout,
+	id: number,
+	n: number,
+	lo: number,
+	hi: number,
+	off: number,
+	salt = 0
+): Vec3[] {
+	const b = layout.buildings[id]!;
+	const rnd = seeded(ruinSeed(layout.seed, id) + 31 * (salt + 1));
+	// Parts by their wall area, so a tower's shaft gets most of them.
+	const weights = b.parts.map((p) => (p.x1 - p.x0 + p.z1 - p.z0) * (p.y1 - p.y0));
+	const total = weights.reduce((a, w) => a + w, 0) || 1;
+	const out: Vec3[] = [];
+	for (let i = 0; i < n; i++) {
+		let pick = rnd() * total;
+		let k = 0;
+		while (k < b.parts.length - 1 && pick > weights[k]!) pick -= weights[k++]!;
+		const p = b.parts[k]!;
+		const side = Math.floor(rnd() * 4);
+		const u = rnd();
+		const y = p.y0 + (p.y1 - p.y0) * (lo + (hi - lo) * rnd());
+		const x = side < 2 ? p.x0 + (p.x1 - p.x0) * u : side === 2 ? p.x0 - off : p.x1 + off;
+		const z = side >= 2 ? p.z0 + (p.z1 - p.z0) * u : side === 0 ? p.z0 - off : p.z1 + off;
+		out.push({ x, y, z });
+	}
+	return out;
+}
+
+/** Points over the pile's footprint, for the collapse's dust burst: a grid of about `n`. */
+export function burstSpots(shape: RubbleShape, n: number): Vec3[] {
+	const { foot, ground, height } = shape;
+	const w = foot.x1 - foot.x0,
+		d = foot.z1 - foot.z0;
+	const across = Math.max(1, Math.round(Math.sqrt((n * w) / Math.max(d, 1))));
+	const along = Math.max(1, Math.ceil(n / across));
+	const out: Vec3[] = [];
+	for (let i = 0; i < across; i++)
+		for (let j = 0; j < along; j++)
+			out.push({
+				x: foot.x0 + (w * (i + 0.5)) / across,
+				y: ground + height * 0.5,
+				z: foot.z0 + (d * (j + 0.5)) / along
+			});
+	return out;
+}
+
+/** The pile's plan at `share` (0 its foot, 1 its crest) of the way up. */
+export function pileRectAt(shape: RubbleShape, share: number): Rect {
+	const { foot, crest } = shape;
+	const k = Math.min(1, Math.max(0, share));
+	const lerp = (a: number, b: number) => a + (b - a) * k;
+	return {
+		x0: lerp(foot.x0, crest.x - crest.hx),
+		x1: lerp(foot.x1, crest.x + crest.hx),
+		z0: lerp(foot.z0, crest.z - crest.hz),
+		z1: lerp(foot.z1, crest.z + crest.hz)
+	};
+}
+
+/**
+ * The pile as the pilot meets it (#454: a ruin can be walked over): terraces
+ * each RUIN.terrace taller and narrower than the one below, each under the
+ * pilot's step-up, from the foot to the crest.
+ */
+export function terraceBoxes(shape: RubbleShape): Box[] {
+	const n = Math.max(1, Math.round(shape.height / RUIN.terrace));
+	const out: Box[] = [];
+	for (let i = 1; i <= n; i++) {
+		const top = (shape.height * i) / n;
+		const r = pileRectAt(shape, (i - 0.5) / n);
+		out.push(
+			box(
+				{ x: (r.x0 + r.x1) / 2, y: shape.ground + top / 2, z: (r.z0 + r.z1) / 2 },
+				{ x: (r.x1 - r.x0) / 2, y: top / 2, z: (r.z1 - r.z0) / 2 }
+			)
+		);
+	}
+	return out;
+}
+
+/**
+ * The building's collision boxes, brought down to the pile (in place: the
+ * same objects every graze and sweep already holds). `boxes` is a
+ * `cityProxies` list, whose first boxes are the buildings' parts in order.
+ * Returns what it changed, to put back on a new run.
+ */
+export function collapseBoxes(
+	layout: CityLayout,
+	boxes: readonly Box[],
+	id: number,
+	shape: RubbleShape
+): { box: Box; center: Vec3; half: Vec3 }[] {
+	let first = 0;
+	for (let i = 0; i < id; i++) first += layout.buildings[i]!.parts.length;
+	const b = layout.buildings[id]!;
+	const tall = shape.height * RUIN.craftShare;
+	const was: { box: Box; center: Vec3; half: Vec3 }[] = [];
+	b.parts.forEach((p, k) => {
+		const bx = boxes[first + k];
+		if (!bx) return;
+		was.push({ box: bx, center: { ...bx.center }, half: { ...bx.half } });
+		bx.center = { x: (p.x0 + p.x1) / 2, y: shape.ground + tall / 2, z: (p.z0 + p.z1) / 2 };
+		bx.half = { x: (p.x1 - p.x0) / 2, y: tall / 2, z: (p.z1 - p.z0) / 2 };
+	});
+	return was;
+}
+
+/** Puts back what collapseBoxes changed. */
+export function restoreBoxes(was: readonly { box: Box; center: Vec3; half: Vec3 }[]): void {
+	for (const w of was) {
+		w.box.center = { ...w.center };
+		w.box.half = { ...w.half };
+	}
+}
+
+/**
+ * What else goes down with a building (#454), for the renderer: the buildings
+ * a thing at (x, y, z) belongs to. On its roof (inside its plan, up off its
+ * ground): its roof's dressing, its headhouse, its beacon. Against its walls,
+ * within `margin` on plan and under its top: its awnings and signs. A walkway
+ * between two belongs to both, and goes with either.
+ */
+export function ownersOf(layout: CityLayout) {
+	const plans = layout.buildings.map((b) => ({
+		f: footprintOf(b),
+		ground: groundOf(b),
+		top: topOf(b)
+	}));
+	const grid = new Map<number, number[]>();
+	plans.forEach(({ f }, id) => {
+		for (let cx = Math.floor(f.x0 / CELL); cx <= Math.floor(f.x1 / CELL); cx++)
+			for (let cz = Math.floor(f.z0 / CELL); cz <= Math.floor(f.z1 / CELL); cz++) {
+				const k = key(cx, cz);
+				const list = grid.get(k);
+				if (list) list.push(id);
+				else grid.set(k, [id]);
+			}
+	});
+	const candidates = (r: Rect, margin: number) => {
+		const out = new Set<number>();
+		for (
+			let cx = Math.floor((r.x0 - margin) / CELL);
+			cx <= Math.floor((r.x1 + margin) / CELL);
+			cx++
+		)
+			for (
+				let cz = Math.floor((r.z0 - margin) / CELL);
+				cz <= Math.floor((r.z1 + margin) / CELL);
+				cz++
+			)
+				for (const id of grid.get(key(cx, cz)) ?? []) out.add(id);
+		return [...out];
+	};
+	const gap = (a: Rect, b: Rect) =>
+		Math.hypot(Math.max(a.x0 - b.x1, 0, b.x0 - a.x1), Math.max(a.z0 - b.z1, 0, b.z0 - a.z1));
+	return {
+		/** On a roof: the building whose plan holds (x, z), if (x, y, z) is up off its ground. */
+		roof(x: number, y: number, z: number): number[] {
+			const at = { x0: x, x1: x, z0: z, z1: z };
+			return candidates(at, 0).filter((id) => {
+				const p = plans[id]!;
+				return gap(p.f, at) === 0 && y >= p.ground + 1.5 && y <= p.top + 30;
+			});
+		},
+		/** Against its walls: every building within `margin` on plan of `r`, `y` under its top. */
+		against(r: Rect, y: number, margin: number): number[] {
+			return candidates(r, margin).filter((id) => {
+				const p = plans[id]!;
+				return gap(p.f, r) <= margin && y <= p.top + 1 && y >= p.ground - 1;
+			});
+		}
+	};
+}
+
+/**
+ * The foot world with the fallen buildings' rubble (#454): a fallen
+ * building's shell boxes (brought down to the craft's pile by collapseBoxes)
+ * give way to the pilot's terraces up its pile, so a ruin can be walked
+ * over. `terraces` maps each fallen building to its terraces; `shells` to its
+ * part boxes as the foot world holds them.
+ */
+export function ruinedWorld(
+	world: FootWorld,
+	terraces: ReadonlyMap<number, readonly Box[]>,
+	shells: ReadonlySet<Box>
+): FootWorld {
+	const out: Box[] = [];
+	return {
+		...world,
+		near(x, z, reach, y0, y1) {
+			const all = world.near(x, z, reach, y0, y1);
+			if (!terraces.size) return all;
+			out.length = 0;
+			for (const b of all) if (!shells.has(b)) out.push(b);
+			for (const boxes of terraces.values())
+				for (const b of boxes)
+					if (
+						Math.abs(b.center.x - x) <= b.half.x + reach &&
+						Math.abs(b.center.z - z) <= b.half.z + reach &&
+						b.center.y - b.half.y <= y1 &&
+						b.center.y + b.half.y >= y0
+					)
+						out.push(b);
+			return out;
+		}
+	};
+}
+
+/** The part boxes of building `id` in a `cityProxies` list (its parts come first, in order). */
+export function partBoxes(layout: CityLayout, boxes: readonly Box[], id: number): Box[] {
+	let first = 0;
+	for (let i = 0; i < id; i++) first += layout.buildings[i]!.parts.length;
+	return boxes.slice(first, first + layout.buildings[id]!.parts.length);
+}
+
+/** Grid cell (m) for finding the buildings near a hit. */
+const CELL = 48;
+
+interface Pending {
+	readonly at: number;
+	readonly building: number;
+	readonly damage: number;
+}
+
+/**
+ * The run's buildings: what each has left, and its stage. Times are seconds
+ * on the caller's clock (main.ts: the frame's, frozen while paused).
+ */
+export class Ruins {
+	readonly max: readonly number[];
+	private readonly hp: number[];
+	/** When it started to rumble, and fell; -Infinity for not yet. */
+	private readonly rumbleAt: number[];
+	private readonly fallAt: number[];
+	private readonly wound: boolean[];
+	private readonly grid = new Map<number, number[]>();
+	private pending: Pending[] = [];
+	private events: RuinEvent[] = [];
+
+	constructor(readonly layout: CityLayout) {
+		this.max = layout.buildings.map(toughness);
+		this.hp = [...this.max];
+		this.rumbleAt = this.max.map(() => -Infinity);
+		this.fallAt = this.max.map(() => -Infinity);
+		this.wound = this.max.map(() => false);
+		layout.buildings.forEach((b, id) => {
+			const f = footprintOf(b);
+			for (let cx = Math.floor(f.x0 / CELL); cx <= Math.floor(f.x1 / CELL); cx++)
+				for (let cz = Math.floor(f.z0 / CELL); cz <= Math.floor(f.z1 / CELL); cz++) {
+					const k = key(cx, cz);
+					const list = this.grid.get(k);
+					if (list) list.push(id);
+					else this.grid.set(k, [id]);
+				}
+		});
+	}
+
+	/** Metres from `at` to the nearest of the building's parts (0 inside one). */
+	distance(id: number, at: Vec3): number {
+		let best = Infinity;
+		for (const p of this.layout.buildings[id]!.parts) {
+			const dx = Math.max(p.x0 - at.x, 0, at.x - p.x1);
+			const dz = Math.max(p.z0 - at.z, 0, at.z - p.z1);
+			const dy = Math.max(p.y0 - at.y, 0, at.y - p.y1);
+			best = Math.min(best, Math.hypot(dx, dy, dz));
+		}
+		return best;
+	}
+
+	/** The buildings within `reach` m of `at`, with how far each is. */
+	near(at: Vec3, reach: number): { id: number; d: number }[] {
+		const out: { id: number; d: number }[] = [];
+		const seen = new Set<number>();
+		for (let cx = Math.floor((at.x - reach) / CELL); cx <= Math.floor((at.x + reach) / CELL); cx++)
+			for (
+				let cz = Math.floor((at.z - reach) / CELL);
+				cz <= Math.floor((at.z + reach) / CELL);
+				cz++
+			)
+				for (const id of this.grid.get(key(cx, cz)) ?? []) {
+					if (seen.has(id)) continue;
+					seen.add(id);
+					const d = this.distance(id, at);
+					if (d <= reach) out.push({ id, d });
+				}
+		return out.sort((a, b) => a.d - b.d || a.id - b.id);
+	}
+
+	/**
+	 * A hit at `at` at `now`, landing `delayS` later (a round's flight): harms
+	 * the building it lands on, or for a blast every building in reach, less
+	 * with distance. Returns the buildings it will harm.
+	 */
+	hit(cause: RuinCause, at: Vec3, now: number, strength = 1, delayS = 0): number[] {
+		const [full, none] = RUIN.reach[cause];
+		const k = cause === 'slam' ? Math.min(1, Math.max(0, strength)) : 1;
+		const base = RUIN.damage[cause] * k;
+		if (base <= 0) return [];
+		const near = this.near(at, none);
+		// A round, a slam: the one building it lands on, never the one across the street.
+		const hit = cause === 'round' || cause === 'slam' ? near.slice(0, 1) : near;
+		const out: number[] = [];
+		for (const { id, d } of hit) {
+			if (this.rumbleAt[id]! > -Infinity) continue;
+			const fall = none > full ? Math.min(1, Math.max(0, (none - d) / (none - full))) : 1;
+			const damage = base * fall;
+			if (damage <= 0) continue;
+			this.pending.push({ at: now + delayS, building: id, damage });
+			out.push(id);
+		}
+		return out;
+	}
+
+	/** Lands what is due by `now` and moves every building on through its stages. */
+	step(now: number): readonly RuinEvent[] {
+		this.events = [];
+		if (this.pending.length) {
+			const keep: Pending[] = [];
+			for (const p of this.pending) {
+				if (p.at > now) {
+					keep.push(p);
+					continue;
+				}
+				this.harm(p.building, p.damage, now);
+			}
+			this.pending = keep;
+		}
+		this.rumbleAt.forEach((t, id) => {
+			if (t > -Infinity && this.fallAt[id] === -Infinity && now - t >= RUIN.rumbleS) {
+				this.fallAt[id] = t + RUIN.rumbleS;
+				this.events.push({ kind: 'fall', building: id });
+			}
+		});
+		return this.events;
+	}
+
+	private harm(id: number, damage: number, now: number) {
+		if (this.rumbleAt[id]! > -Infinity) return;
+		const max = this.max[id]!;
+		const hp = Math.max(0, this.hp[id]! - damage);
+		this.hp[id] = hp;
+		if (!this.wound[id] && hp <= max * RUIN.wounded) {
+			this.wound[id] = true;
+			this.events.push({ kind: 'wounded', building: id });
+		}
+		if (hp <= 0) {
+			this.rumbleAt[id] = now;
+			this.events.push({ kind: 'rumble', building: id });
+		}
+	}
+
+	stage(id: number): RuinStage {
+		if (this.fallAt[id]! > -Infinity) return 'fallen';
+		if (this.rumbleAt[id]! > -Infinity) return 'rumbling';
+		return this.wound[id] ? 'wounded' : 'standing';
+	}
+
+	/** #193's read: what a building has left, and its stage. */
+	health(id: number): RuinHealth {
+		return { hp: this.hp[id]!, max: this.max[id]!, stage: this.stage(id) };
+	}
+
+	/** Whether it stands: neither fallen nor coming down. */
+	standing(id: number): boolean {
+		return this.rumbleAt[id] === -Infinity;
+	}
+
+	fallen(id: number): boolean {
+		return this.fallAt[id]! > -Infinity;
+	}
+
+	/** Seconds into its rumble (0 to RUMBLE_S), or null when not rumbling. */
+	rumbling(id: number, now: number): number | null {
+		const t = this.rumbleAt[id]!;
+		return t > -Infinity && this.fallAt[id] === -Infinity ? now - t : null;
+	}
+
+	/** Its pile now: burning, smoking, or quiet; null while it stands. */
+	phase(id: number, now: number): RubblePhase | null {
+		const t = this.fallAt[id]!;
+		if (t === -Infinity) return null;
+		const s = now - t;
+		return s < RUIN.burnS ? 'burning' : s < RUIN.smokeS ? 'smoking' : 'quiet';
+	}
+
+	/** The buildings fallen so far. */
+	fallenIds(): number[] {
+		const out: number[] = [];
+		this.fallAt.forEach((t, id) => {
+			if (t > -Infinity) out.push(id);
+		});
+		return out;
+	}
+
+	/** A new run: the city stands again (the layout is the run's, the damage is not). */
+	reset(): void {
+		this.max.forEach((m, id) => {
+			this.hp[id] = m;
+			this.rumbleAt[id] = -Infinity;
+			this.fallAt[id] = -Infinity;
+			this.wound[id] = false;
+		});
+		this.pending = [];
+		this.events = [];
+	}
+}
+
+const key = (cx: number, cz: number) => (cx + 2048) * 4096 + (cz + 2048);
+
+/** `?buildings=on` (Options > Experimental > Building destruction, #454): off by default. */
+export function pickRuins(search: string): boolean {
+	const raw = new URLSearchParams(search).get('buildings')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
