@@ -17,13 +17,15 @@
  * - havoc: it stops and shoots up a building that fronts its street, in
  *   bursts with pauses: its pulse guns, and once a spell its impact cannons.
  *   Its guns heat (`ammo` falls); cool again, it does it again;
- * - wary: a Veritech close by, or one aiming at it, and it backs off down the
- *   streets, holding its fire;
+ * - wary: badly hurt, it breaks off from a Veritech it has spotted, backing
+ *   off down the streets and holding its fire;
  * - hunt: a pilot on foot in the open, close enough, and in the mood (`whim`),
  *   and it comes after them: it stops square on first (the telegraph), then
  *   walks its fire in from wide, burst by burst, with room between bursts to
- *   run for a door or the Veritech. A pilot under a roof, back in the machine
- *   or far off, and it gives up.
+ *   run for a door or the Veritech. A pilot under a roof or far off, and it
+ *   gives up. A Veritech it has spotted, it charges whatever its mood (#585):
+ *   faster, holding further off, climbing toward a Fighter, and walking its
+ *   fire in the same way, from where it last had the machine.
  *
  * Canon.md: it is a Female Power Armor; its guns are the suit's two tri-barrel
  * laser pulse guns and two impact cannon. Without death (#441) nothing it
@@ -128,6 +130,15 @@ export const ROAM = {
 	nearest: 3.5,
 	/** A burst walks in this far, toward the pilot, metres. */
 	walk: 8,
+
+	/**
+	 * Hunting a Veritech it has spotted (#585): it charges at this ground
+	 * speed (m/s), without the stop it makes for a pilot on foot, holds this
+	 * far off (m), climbs toward a Fighter up to this height (m), and its
+	 * rounds fly this far past where they were aimed (m), as rounds at
+	 * something in the air must.
+	 */
+	charge: { speed: 46, stalk: 170, ceiling: 160, past: 300 },
 
 	/** Its mood: a new one every this many ms, least and most, eased in over `whimTau` s. */
 	whimMs: [6000, 12000] as const,
@@ -477,6 +488,8 @@ export function senseRoam(lead: Lead, roam: Roam, quarry: Quarry, w: RoamWorld):
 		!!quarry.wreck ||
 		(quarry.afoot && (!alert || alert.state === 'spotted') && !sheltered(w, quarry.position));
 	const looking = !!alert && alert.state !== 'unaware';
+	// It has you (#585): spotted, or #411's, who always knows; or the parked machine, found.
+	const spotted = !!quarry.wreck || !alert || alert.state === 'spotted';
 	return {
 		distance,
 		threat: quarry.afoot ? 0 : curve(AIM, aim) * curve(RANGE, distance),
@@ -487,6 +500,7 @@ export function senseRoam(lead: Lead, roam: Roam, quarry: Quarry, w: RoamWorld):
 		foe: 1,
 		armed: quarry.afoot ? 0 : 1,
 		exposed: exposed ? 1 : 0,
+		spotted: spotted ? 1 : 0,
 		// Spotted on foot, it charges, whatever its mood.
 		// So does the parked Veritech, once it has seen it (#451).
 		whim: quarry.wreck || (alert?.state === 'spotted' && quarry.afoot) ? 1 : roam.whim,
@@ -661,6 +675,33 @@ function landing(w: RoamWorld, muzzle: Vec3, aim: Vec3): Vec3 {
 	return { x: muzzle.x + dir.x * best, y: muzzle.y + dir.y * best, z: muzzle.z + dir.z * best };
 }
 
+/**
+ * Where a round aimed at `aim`, at a machine that may be in the air (#585),
+ * stops: it flies `past` metres beyond, and lands on the first building in
+ * its way, or the ground, or flies on out of sight.
+ */
+function through(w: RoamWorld, muzzle: Vec3, aim: Vec3, past: number): Vec3 {
+	const dir = unit(sub(aim, muzzle));
+	let reach = length(sub(aim, muzzle)) + past;
+	// The ground.
+	if (dir.y < -1e-6) reach = Math.min(reach, muzzle.y / -dir.y);
+	// The buildings near the line: a sample every half cell, each building once.
+	const seen = new Set<number>();
+	const samples = Math.ceil(reach / (GRID / 2));
+	let best = reach;
+	for (let k = 0; k <= samples; k++) {
+		const f = (k / samples) * reach;
+		if (f > best + GRID) break;
+		for (const b of buildingsNear(w, muzzle.x + dir.x * f, muzzle.z + dir.z * f)) {
+			if (seen.has(b)) continue;
+			seen.add(b);
+			const d = raycast(w.buildings[b]!.boxes, muzzle, dir, best);
+			if (d !== null && d < best) best = d;
+		}
+	}
+	return { x: muzzle.x + dir.x * best, y: muzzle.y + dir.y * best, z: muzzle.z + dir.z * best };
+}
+
 /** One fixed step of the intruder at large. `lead.roam` must be set (startRoam). */
 export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: number): RoamStep {
 	const roam0 = lead.roam!;
@@ -718,10 +759,17 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	// not the pilot in the open, and then the machine.
 	const known = !roamNow.alert || roamNow.alert.state === 'spotted';
 	const pilotOpen = quarry.afoot && known && !sheltered(w, quarry.position);
+	// The machine it has spotted it goes for where it last had it (#585):
+	// while it sees or hears it, that is where it is.
+	const machineAt = !quarry.afoot && roamNow.alert?.state === 'spotted' ? roamNow.alert.at : null;
 	const prey: Quarry =
 		parked?.spotted && quarry.parked && !pilotOpen
 			? { position: quarry.parked, afoot: true, forward: null, wreck: true }
-			: quarry;
+			: machineAt
+				? { ...quarry, position: machineAt }
+				: quarry;
+	// A charge at the machine, not a hunt for a pilot (#585).
+	const charging = !prey.afoot;
 	const brain = stepBrain(
 		roamNow.brain,
 		dtMs,
@@ -754,7 +802,8 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 		Math.abs(lead.position.z - target.z) < w.zw[node.j]! / 2;
 	const climbFirst = joining && lead.position.y < t.clear && !onLine;
 	let speed = t.speed[action];
-	if (action === 'hunt' && (gap < t.stalk || roam0.actionMs < t.telegraphMs)) speed = 0;
+	if (action === 'hunt' && charging) speed = gap < t.charge.stalk ? 0 : t.charge.speed;
+	else if (action === 'hunt' && (gap < t.stalk || roam0.actionMs < t.telegraphMs)) speed = 0;
 	if (action === 'wary' && gap > t.standoff * 1.3) speed = t.speed.wander;
 	if (climbFirst) speed = 0;
 	const toward = { x: target.x - lead.position.x, y: 0, z: target.z - lead.position.z };
@@ -770,7 +819,11 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	const step = Math.min(dl, t.accel * dt);
 	const vx = roam0.velocity.x + (dl > 1e-9 ? (dv.x / dl) * step : 0);
 	const vz = roam0.velocity.z + (dl > 1e-9 ? (dv.z / dl) * step : 0);
-	const height = climbFirst ? t.clear + 10 : t.height[action];
+	const height = climbFirst
+		? t.clear + 10
+		: action === 'hunt' && charging
+			? clamp(prey.position.y, t.height.hunt, t.charge.ceiling)
+			: t.height[action];
 	const vy = clamp((height - lead.position.y) / 0.8, -t.climb, t.climb);
 	const position = {
 		x: lead.position.x + vx * dt,
@@ -906,9 +959,12 @@ function fire(
 	if (spent && ammo >= 1) spent = false;
 	waitMs -= dtMs;
 	const muzzle = muzzleOf(position, orientation);
-	// Only a hunt asks whether the pilot is in the open.
+	// Only a hunt asks whether the pilot is in the open, or the machine spotted (#585).
+	const machine = !quarry.afoot;
 	const exposed =
-		action === 'hunt' && (!!quarry.wreck || (quarry.afoot && !sheltered(w, quarry.position)));
+		action === 'hunt' &&
+		(!!quarry.wreck ||
+			(machine ? !roam.alert || roam.alert.state === 'spotted' : !sheltered(w, quarry.position)));
 
 	if (firing && waitMs <= 0 && left === 0) {
 		// A new burst: where it walks.
@@ -961,7 +1017,12 @@ function fire(
 	if (left > 0 && waitMs <= 0 && aimFrom && aimTo && (action === 'havoc' || exposed)) {
 		const k = 1 - (left - 1) / Math.max(1, t.burstRounds - 1);
 		const aim = lerp3(aimFrom, aimTo, k);
-		const to = action === 'havoc' ? aim : landing(w, muzzle, aim);
+		const to =
+			action === 'havoc'
+				? aim
+				: machine
+					? through(w, muzzle, aim, t.charge.past)
+					: landing(w, muzzle, aim);
 		const travelMs = (length(sub(to, muzzle)) / t.roundSpeed) * 1000;
 		shots.push({
 			from: muzzle,
