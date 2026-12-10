@@ -3,7 +3,15 @@ import { pushOut } from './collision/proxy';
 import { hullProxies } from './collision/sdf1b';
 import { rotateVector } from './math';
 import { sdf1Layout } from './mission/breach';
-import { SPAWN_POSITION, pickSpawn, shipPoint } from './sdf1';
+import {
+	SDF1_TONE,
+	SDF1_TONE_MAX,
+	SPAWN_POSITION,
+	pickSdf1Tone,
+	pickSpawn,
+	shipPoint,
+	tonesSdf1Material
+} from './sdf1';
 
 describe('pickSpawn (?at=, a debug pose for ?intro=0)', () => {
 	it('defaults to the free-flight spawn, facing +Z', () => {
@@ -78,5 +86,33 @@ describe('pickSpawn (?at=, a debug pose for ?intro=0)', () => {
 		const a = pickSpawn('');
 		a.position.x = 1;
 		expect(pickSpawn('').position).toEqual(SPAWN_POSITION);
+	});
+});
+
+describe('pickSdf1Tone (#636: the new SDF-1 lifted out of near-black)', () => {
+	it('lifts the hull by default', () => {
+		expect(pickSdf1Tone('')).toBe(SDF1_TONE);
+		expect(SDF1_TONE).toBeGreaterThan(1);
+	});
+	it('leaves the paint as baked with ?sdf1tone=off', () => {
+		expect(pickSdf1Tone('?sdf1tone=off')).toBe(1);
+		expect(pickSdf1Tone('?sdf1tone=OFF')).toBe(1);
+	});
+	it('takes a number for tuning, within reason', () => {
+		expect(pickSdf1Tone('?sdf1tone=2.5')).toBe(2.5);
+		expect(pickSdf1Tone('?sdf1tone=99')).toBe(SDF1_TONE_MAX);
+		expect(pickSdf1Tone('?sdf1tone=0.2')).toBe(1);
+		expect(pickSdf1Tone('?sdf1tone=junk')).toBe(SDF1_TONE);
+	});
+});
+
+describe('tonesSdf1Material (which of its 13 materials the lift touches)', () => {
+	it('lifts the painted maps and the grey parts', () => {
+		for (const name of ['body map', 'leg map', 'Leg parts', 'white blok', 'metal'])
+			expect(tonesSdf1Material(name)).toBe(true);
+	});
+	it('keeps the black, the glass and the engine glow as they are', () => {
+		for (const name of ['black', 'glass', 'black engine'])
+			expect(tonesSdf1Material(name)).toBe(false);
 	});
 });

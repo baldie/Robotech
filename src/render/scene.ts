@@ -58,7 +58,15 @@ import type { GearPose } from '../core/gear/gear';
 import { createGearView, type GearView } from './gear';
 import type { createTransformView, TransformView } from './transform';
 import type { Gait } from '../core/guardian/guardian';
-import { CAMERA_NEAR, NEW_SDF1_ID, pickSdf1, SDF1_POSITION, SDF1_SCALE } from '../core/sdf1';
+import {
+	CAMERA_NEAR,
+	NEW_SDF1_ID,
+	pickSdf1,
+	pickSdf1Tone,
+	SDF1_POSITION,
+	SDF1_SCALE,
+	tonesSdf1Material
+} from '../core/sdf1';
 import { sdf1Layout } from '../core/mission/breach';
 import { loadSealedModel, SEALED_BYTES } from './sealedModel';
 
@@ -411,6 +419,18 @@ export async function createScene(
 			if (material instanceof PBRMaterial && !material.metallicTexture) {
 				material.metallic = material.name === '1016' ? 0.067 : 0;
 				material.roughness = 0.35;
+			}
+		}
+	}
+	// The new SDF-1's camo paint reads near black in space (#636): lift its albedo
+	// to a mid-grey, pattern and blue legs kept (`?sdf1tone=off` for the paint as baked).
+	if (newCarrier) {
+		const tone = pickSdf1Tone(search);
+		if (tone !== 1) {
+			for (const material of newCarrier.materials) {
+				if (material instanceof PBRMaterial && tonesSdf1Material(material.name)) {
+					material.albedoColor.scaleInPlace(tone);
+				}
 			}
 		}
 	}
