@@ -36,7 +36,6 @@ import { SHADOW_UNIFORMS } from './shadowShader';
 import type { CityLook } from './looks';
 import { decalDepth } from '../decalDepth';
 import { IndexEditor } from './indexEditor';
-import type { RubbleLookId } from './rubble';
 
 export interface CityView {
 	readonly meshes: readonly Mesh[];
@@ -82,8 +81,6 @@ export interface CityOptions {
 	readonly look: CityLook;
 	/** Building destruction (#454, Options > Experimental): off, the city is drawn as ever. */
 	readonly ruins?: boolean;
-	/** Its rubble's look (#454's materials card). */
-	readonly rubbleLook?: RubbleLookId;
 }
 
 const uniforms = [
@@ -195,13 +192,12 @@ export function toMesh(geo: Geo, name: string, scene: Scene, editable = false): 
 export function createCity(
 	scene: Scene,
 	layout: CityLayout,
-	{ lowPower, look, ruins: withRuins = false, rubbleLook = 'a' }: CityOptions
+	{ lowPower, look, ruins: withRuins = false }: CityOptions
 ): CityView {
 	const geometry = buildCity(layout, {
 		lowPower,
 		palette: look.palette,
-		ruins: withRuins,
-		rubbleLook
+		ruins: withRuins
 	});
 	const material = cityMaterial(scene, 'City', look, { shaded: true });
 	const paint = cityMaterial(scene, 'City paint', look, { shaded: true });

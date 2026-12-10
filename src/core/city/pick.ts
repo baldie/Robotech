@@ -158,6 +158,15 @@ export function pickGlass(search: string): boolean {
 }
 
 /**
+ * How a broken pane looks (#565): cracked into irregular shards, standard.
+ * `?panes=round` is the kill switch: #363's star-shaped hole.
+ */
+export function pickPanes(search: string): 'shards' | 'round' {
+	const raw = new URLSearchParams(search).get('panes')?.trim().toLowerCase();
+	return raw === 'round' ? 'round' : 'shards';
+}
+
+/**
  * City breakables (#224): Macross City's cars crumple and its poles, signs and
  * trees topple when a mech comes close. Standard since David kept them
  * (2026-12-09). `?breakables=off` is a debug kill switch (capture, tests).

@@ -46,7 +46,16 @@ export function createInsideViews(
 	scene: Scene,
 	world: FootWorld,
 	look: CityLook,
-	{ offices = false, sliced = true }: { offices?: boolean; sliced?: boolean } = {}
+	{
+		offices = false,
+		sliced = true,
+		wrecks = false
+	}: {
+		offices?: boolean;
+		sliced?: boolean;
+		/** With Building destruction on (#531): a badly hurt building's offices are wrecked. */
+		wrecks?: boolean;
+	} = {}
 ): InsideViews {
 	const slots = new Map<number, { full?: Slot; lobby?: Slot }>();
 
@@ -74,7 +83,8 @@ export function createInsideViews(
 			offices,
 			leaves: false,
 			geometry: r.value,
-			furnish: slot.kind === 'full'
+			furnish: slot.kind === 'full',
+			...(wrecks ? { wrecked: () => world.interiors.isWrecked(id) } : {})
 		});
 		return true;
 	}

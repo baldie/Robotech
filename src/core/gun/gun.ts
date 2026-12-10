@@ -12,15 +12,20 @@
  * intruder (a hit for the damage model, core/combat/damage), or nowhere past
  * `range`.
  *
- * Only in Guardian or Battloid, fully down on its legs (`gunReady`): never in
- * Fighter, never mid-transform.
+ * Only in Guardian or Battloid, fully down on its legs, or in Fighter all the
+ * way folded (#547, `gunReady`): never mid-transform. In Fighter the pod rides
+ * under the fuselage (Canon.md) and fires straight down the nose (`fighterAim`),
+ * never where the mouse points (#360): the pilot aims the whole aircraft, the
+ * rounds carry its speed, and the cone that finds the intruder is a round one
+ * about the nose, not the walker's wide one about a level line.
  *
  * Engine-free, on the run's fixed steps. Every number in GUN past the rate is
  * a taste guess (pacing), in this one place.
  */
 import { raycast, type Box } from '../collision/proxy';
+import type { FlightState } from '../flight/model';
 import type { ModeState } from '../guardian/mode';
-import { dot, length, sub, type Vec3 } from '../math';
+import { add, dot, length, rotateVector, sub, type Vec3 } from '../math';
 
 export const GUN = {
 	/** Canon (Canon.md, the GU-11): 1,200 rounds a minute, one every 50 ms. */
@@ -35,9 +40,25 @@ export const GUN = {
 	assistPitchDeg: 40,
 	/** The Queadluun-Rau's hit sphere, metres (it is about 17 m tall, Canon.md). */
 	targetRadius: 7,
+	/**
+	 * In Fighter (#547), the cone round the nose that finds the intruder,
+	 * degrees off it any way: the pilot points the whole aircraft, so it is
+	 * the walker's side-to-side width, not its tall one. Taste guess (pacing).
+	 */
+	fighterAssistDeg: 4,
 	/** The camera's jolt per round (core/collision/shake, metres of aim): the kick. */
 	kick: 0.05
 } as const;
+
+/**
+ * Where the pod's muzzle rides in Fighter (#547), metres in the craft's own
+ * frame: right of the centreline, below the pivot, ahead of it. Canon.md puts
+ * the pod under the central fuselage; this is where the hero rig's own clip
+ * holds it at the Fighter end (its gun bone, plus render/scene MUZZLE_REACH
+ * along the nose), measured headless, so the core's line starts where the
+ * tracer is drawn from.
+ */
+export const FIGHTER_MUZZLE = { right: 2.7, up: -0.4, ahead: 2.2 } as const;
 
 export type GunTuning = typeof GUN;
 
@@ -45,6 +66,13 @@ export type GunTuning = typeof GUN;
 export interface Aim {
 	readonly origin: Vec3;
 	readonly direction: Vec3;
+	/** M/s the round inherits along its line from what fires it (#547: a fighter's speed). */
+	readonly carry?: number;
+	/**
+	 * A round cone this many degrees about the line finds the intruder (#547,
+	 * Fighter's), in place of the walker's wide one about a level line.
+	 */
+	readonly assistDeg?: number;
 }
 
 /** A round in flight. */
@@ -91,9 +119,35 @@ export function createGun(): GunState {
 	return { waitMs: 0, rounds: [], fired: 0 };
 }
 
-/** The gun fires only from Guardian or Battloid, on its legs: never Fighter, never mid-transform. */
-export function gunReady(mode: ModeState | null): boolean {
-	return !!mode && mode.form !== 'fighter' && mode.progress >= 1;
+/**
+ * The gun fires from Guardian or Battloid on its legs, and, with `fighter`
+ * (#547; `?fightergun=off` for none), from Fighter all the way folded: never
+ * mid-transform, either way.
+ */
+export function gunReady(mode: ModeState | null, fighter = false): boolean {
+	if (!mode) return false;
+	if (mode.form === 'fighter') return fighter && mode.progress <= 0;
+	return mode.progress >= 1;
+}
+
+/** The pod's muzzle in Fighter (#547), world space: `FIGHTER_MUZZLE` on the craft. */
+export function fighterMuzzle(pose: FlightState): Vec3 {
+	const { right, up, ahead } = FIGHTER_MUZZLE;
+	return add(pose.position, rotateVector(pose.orientation, { x: right, y: up, z: ahead }));
+}
+
+/**
+ * The gun's line in Fighter (#547): from the pod's muzzle straight down the
+ * nose, boresighted, pitch and roll and all. The round carries the craft's
+ * speed; the cone round the nose finds the intruder.
+ */
+export function fighterAim(pose: FlightState, t: GunTuning = GUN): Aim {
+	return {
+		origin: fighterMuzzle(pose),
+		direction: rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
+		carry: Math.max(0, pose.speed),
+		assistDeg: t.fighterAssistDeg
+	};
 }
 
 /** Ms between rounds. */
@@ -102,6 +156,7 @@ export const roundInterval = (t: GunTuning = GUN) => 60000 / t.roundsPerMinute;
 /** Where `aim` would land a round now: the target, the world, or nothing in range. */
 export function aimAt(aim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
 	const { origin, direction } = aim;
+	const speed = t.roundSpeed + (aim.carry ?? 0);
 	const wall = raycast(world.boxes, origin, direction, t.range);
 	const target = world.target;
 	if (target) {
@@ -112,7 +167,11 @@ export function aimAt(aim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
 			// Straight on: the line passes through the sphere.
 			const miss = Math.sqrt(Math.max(0, distance * distance - along * along));
 			const direct = along > 0 && miss <= t.targetRadius;
-			if (direct || inCone(direction, to, distance, t)) {
+			const assisted =
+				aim.assistDeg === undefined
+					? inCone(direction, to, distance, t)
+					: inRound(direction, to, distance, aim.assistDeg, t);
+			if (direct || assisted) {
 				const unit = { x: to.x / distance, y: to.y / distance, z: to.z / distance };
 				const reach = Math.max(0, distance - t.targetRadius);
 				// Unless a building stands in the way.
@@ -123,7 +182,7 @@ export function aimAt(aim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
 						y: origin.y + unit.y * reach,
 						z: origin.z + unit.z * reach
 					};
-					return { to: at, travelMs: (reach / t.roundSpeed) * 1000, lands: 'target' };
+					return { to: at, travelMs: (reach / speed) * 1000, lands: 'target' };
 				}
 			}
 		}
@@ -135,9 +194,18 @@ export function aimAt(aim: Aim, world: GunWorld, t: GunTuning = GUN): Shot {
 			y: origin.y + direction.y * reach,
 			z: origin.z + direction.z * reach
 		},
-		travelMs: (reach / t.roundSpeed) * 1000,
+		travelMs: (reach / speed) * 1000,
 		lands: wall === null ? 'none' : 'world'
 	};
+}
+
+/** Whether `to` (at `distance`) is within `deg` of `direction` any way round (#547). */
+function inRound(direction: Vec3, to: Vec3, distance: number, deg: number, t: GunTuning): boolean {
+	if (distance > t.range) return false;
+	const cos = dot(direction, to) / distance;
+	// The sphere's own width widens the cone at short range.
+	const slack = Math.atan(t.targetRadius / distance);
+	return Math.acos(Math.max(-1, Math.min(1, cos))) <= (deg * Math.PI) / 180 + slack;
 }
 
 /** Whether `to` (at `distance`) is inside the cone round the level line `direction`. */

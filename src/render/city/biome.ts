@@ -12,7 +12,6 @@ import {
 } from '../../core/city/biome';
 import { pickRuins, ruinedWorld } from '../../core/city/ruin';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
-import { pickRubbleLook } from './rubble';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
@@ -23,6 +22,7 @@ import {
 	pickCityShadows,
 	pickFoot,
 	pickGlass,
+	pickPanes,
 	pickInteriors,
 	pickLifts,
 	pickShutters,
@@ -240,8 +240,7 @@ export function loadCityBiome(
 	const shell = createCity(scene, shellLayout(layout), {
 		lowPower,
 		look,
-		ruins: ruinsOn,
-		rubbleLook: pickRubbleLook(search)
+		ruins: ruinsOn
 	});
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
 	const evacuation: Evacuation = evacuate(layout, { lowPower }, dressCity(layout, { lowPower }));
@@ -265,7 +264,12 @@ export function loadCityBiome(
 		: null;
 	// The ruins' smoke is carved out of the glass's cap (#454, #519): the line holds.
 	const glass = pickGlass(search)
-		? createGlassKit(scene, layout, look, { lowPower, cede: ruinsOn ? ruinPuffs(lowPower) : 0 })
+		? createGlassKit(scene, layout, look, {
+				lowPower,
+				cede: ruinsOn ? ruinPuffs(lowPower) : 0,
+				// Cracked into shards (#565); `?panes=round` is #363's star-shaped hole.
+				panes: pickPanes(search)
+			})
 		: null;
 	// Car alarms (#430, standard since #545, `?caralarm=off`): a dented car's alarm goes off.
 	// Cars blow up under fire (#479): standard, `?carblast=off` the kill switch.
@@ -325,7 +329,8 @@ export function loadCityBiome(
 					terraces,
 					shells,
 					footBoxes: footProxies,
-					shadows: rig
+					shadows: rig,
+					protoculture: () => foot?.protoculture ?? null
 				})
 			: null;
 	const view: CityView = {
@@ -355,6 +360,7 @@ export function loadCityBiome(
 				standing,
 				lowPower,
 				cassette.targets,
+				ruinsOn,
 				loot.radar
 			)
 		: null;
@@ -527,6 +533,8 @@ function footKit(
 	standing: (world: FootWorld) => FootWorld,
 	lowPower: boolean,
 	cassette: () => readonly RadarTarget[] = () => [],
+	/** Building destruction (#454): a badly hurt building's offices are wrecked (#531). */
+	wrecks = false,
 	/** The other pickups on the radar (#556): the supplies and the toolkits. */
 	loot: () => readonly LootPoint[] = () => []
 ): NonNullable<CityBiome['foot']> {
@@ -562,7 +570,8 @@ function footKit(
 				// So do the depots' fittings and the toolkit (#446), with Repair on.
 				reserve:
 					(cassetteEnabled(search) ? CASSETTE_TRIANGLES : 0) +
-					(pickRepair(search) ? DEPOT_TRIANGLES : 0)
+					(pickRepair(search) ? DEPOT_TRIANGLES : 0),
+				wrecks
 			})
 	};
 }

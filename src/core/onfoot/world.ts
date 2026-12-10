@@ -128,11 +128,15 @@ export function createFootWorld(
 	const hollow = (inside: Interior) => new Set(inside.floors.map((f) => f.part));
 
 	// Office interiors (#374): each floor's furniture, built the first time it is near.
+	// A badly hurt building's are its wreck (#531): kept apart, so the change is seen at once.
 	const furniture = new WeakMap<Interior, (readonly Box[] | undefined)[]>();
+	const wreckage = new WeakMap<Interior, (readonly Box[] | undefined)[]>();
 	const furnitureOf = (inside: Interior, k: number): readonly Box[] => {
-		let floors = furniture.get(inside);
-		if (!floors) furniture.set(inside, (floors = []));
-		return (floors[k] ??= furnitureBoxes(inside, k));
+		const wrecked = interiors.isWrecked(inside.id);
+		const cache = wrecked ? wreckage : furniture;
+		let floors = cache.get(inside);
+		if (!floors) cache.set(inside, (floors = []));
+		return (floors[k] ??= furnitureBoxes(inside, k, wrecked));
 	};
 
 	const out: Box[] = [];

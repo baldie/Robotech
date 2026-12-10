@@ -204,7 +204,23 @@ describe("Minmei's cassette (#450)", () => {
 		const playing = { ...createCassette(), phase: 'playing' as const, playedAt: 0 };
 		expect(wreckBuilding(playing, sites, sites.stereo.building).phase).toBe('silent');
 		expect(wreckBuilding(playing, sites, sites.store.building)).toBe(playing);
-		expect(wreckBuilding(createCassette(), sites, sites.stereo.building).phase).toBe('shelf');
+	});
+
+	it('loses the song for the run when either shop falls first (#531)', () => {
+		const shelf = createCassette();
+		const carried = { ...shelf, phase: 'carried' as const };
+		// The record store down before the tape is found: buried with it.
+		expect(wreckBuilding(shelf, sites, sites.store.building).phase).toBe('silent');
+		// Once it is in hand, the store can fall.
+		expect(wreckBuilding(carried, sites, sites.store.building)).toBe(carried);
+		// The stereo down before it is played: nothing to play it on.
+		expect(wreckBuilding(shelf, sites, sites.stereo.building).phase).toBe('silent');
+		expect(wreckBuilding(carried, sites, sites.stereo.building).phase).toBe('silent');
+		// Any other building: nothing.
+		const other = [0, 1, 2].find((b) => b !== sites.store.building && b !== sites.stereo.building)!;
+		expect(wreckBuilding(shelf, sites, other)).toBe(shelf);
+		const silent = { ...shelf, phase: 'silent' as const };
+		expect(wreckBuilding(silent, sites, sites.stereo.building)).toBe(silent);
 	});
 
 	it('runs the cutscene from behind the Zentraedi, for its few seconds only', () => {
