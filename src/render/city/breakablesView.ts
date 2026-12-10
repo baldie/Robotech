@@ -71,8 +71,8 @@ export interface BreakablesKit {
 	/** Props broken or breaking now, by kind of placement counted in the city. */
 	stats(): { broken: number; moving: number; burning: number };
 	/**
-	 * Car alarms (#430, Options > Experimental): a car's goes off as it starts
-	 * to crumple, and a second hit on it finishes it. Null with the toggle off.
+	 * Car alarms (#430, standard since #545): a car's goes off as it starts
+	 * to crumple, and a second hit on it finishes it. Null with `?caralarm=off`.
 	 */
 	readonly alarms: CarAlarms<Placement> | null;
 	/** Cars blown up this run (#479); 0 with the blasts off. */

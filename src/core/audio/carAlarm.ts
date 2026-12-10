@@ -203,10 +203,10 @@ export function alarmGain(clip: AlarmClip): number {
 export const ALARM_CHOKE = { seconds: 0.3, pitchTo: 0.35 } as const;
 
 /**
- * Options > Experimental > Car alarms (#430): on or off. `?caralarm=on` is
- * its word, the debug alias.
+ * Car alarms (#430): standard since David kept them (#545). `?caralarm=off`
+ * is the kill switch.
  */
 export function pickCarAlarm(search: string): boolean {
 	const raw = new URLSearchParams(search).get('caralarm')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
