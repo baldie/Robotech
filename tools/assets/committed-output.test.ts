@@ -45,14 +45,15 @@ async function skinJointCounts(entry: ManifestEntry): Promise<number[]> {
  * only 256, so a minimum-spec device could draw nothing at all. Babylon keeps
  * bone matrices in a texture by default (`useTextureToStoreBoneMatrices`), but
  * the reason the defect is **dormant** rather than live is that the game loads
- * `slice` variants and the only skinned one is the pilot's (#421), at 23 joints.
+ * `slice` variants and the only skinned ones are the pilot's (#421, and David's
+ * TRELLIS pilot that replaces it, #649), at 23 joints.
  *
  * That is an assumption, not a law, so it is pinned here. What must not happen
  * is that a big skinned `slice` goes by unnoticed, because it moves a dormant
  * adverse-condition defect onto the critical path.
  */
 describe('the committed slice variants', () => {
-	it('carry no skin big enough to wake it: only the pilot, at 23 joints (#421)', async () => {
+	it('carry no skin big enough to wake it: only the pilots, at 23 joints (#421, #649)', async () => {
 		// The pilot on foot is skinned on purpose: its joints are posed from the
 		// run cycle. 23 joints is about 92 uniform vectors, well inside the 256
 		// WebGL2 guarantees, and Babylon keeps them in a texture by default.
@@ -64,10 +65,10 @@ describe('the committed slice variants', () => {
 			for (const n of counts) expect(n, `${entry.id}/slice`).toBeLessThanOrEqual(32);
 			if (counts.length) skinned[`${entry.id}/slice`] = counts;
 		}
-		expect(skinned).toEqual({ 'pilot/slice': [23] });
+		expect(skinned).toEqual({ 'pilot/slice': [23], 'pilot-trellis/slice': [23] });
 	});
 
-	it('are not the only variants, and the skins are the pilot’s and vermillion/rig', async () => {
+	it('are not the only variants, and the skins are the pilots’ and vermillion/rig', async () => {
 		// The other half of the claim. Without it, the test above would also pass
 		// on a day when nothing is skinned because nothing is rigged any more, and
 		// this guard would be watching nothing.
@@ -76,7 +77,7 @@ describe('the committed slice variants', () => {
 		for (const entry of entries) {
 			if ((await skinJointCounts(entry)).length > 0) skinned.push(`${entry.id}/${entry.variant}`);
 		}
-		expect(skinned.sort()).toEqual(['pilot/slice', 'vermillion/rig']);
+		expect(skinned.sort()).toEqual(['pilot-trellis/slice', 'pilot/slice', 'vermillion/rig']);
 	});
 
 	it('are what the game loads, so no skinned model reaches a player (issue #6)', async () => {
