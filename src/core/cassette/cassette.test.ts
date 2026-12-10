@@ -22,7 +22,8 @@ import {
 	wake,
 	wreckBuilding
 } from './cassette';
-import { cassetteSites, type CassetteSites, type Shop } from './sites';
+import { cassetteSites, OWN_DESK_TOP, type CassetteSites, type Shop } from './sites';
+import { checkSites } from './sites.checks';
 
 const shop = (building: number, at: Vec3, out = { x: 0, z: 1 }): Shop => ({
 	building,
@@ -36,7 +37,10 @@ const shop = (building: number, at: Vec3, out = { x: 0, z: 1 }): Shop => ({
 		street: true
 	},
 	at,
-	out
+	out,
+	sign: 'RECORDS',
+	top: OWN_DESK_TOP,
+	yaw: Math.atan2(out.x, out.z)
 });
 const sites: CassetteSites = {
 	store: shop(3, { x: -400, y: 0, z: 0 }),
@@ -86,6 +90,25 @@ describe("Minmei's cassette (#450)", () => {
 			});
 			expect(cassetteSites(macrossCity(seed))).toEqual(s);
 		}
+	});
+
+	it('puts the disc in a RECORDS or MUSIC shop and the stereo in a RADIO or ELECTRONICS one, each on a desktop (#655)', () => {
+		for (const seed of [1, 7, 23]) {
+			const layout = macrossCity(seed);
+			checkSites(layout, cassetteSites(layout)!, `seed ${seed}`);
+		}
+	});
+
+	it('falls back to any two shops far apart only in a city with no such signs', () => {
+		const layout = macrossCity(7);
+		const unsigned = {
+			...layout,
+			signs: layout.signs.map((g) => (g.roof ? g : { ...g, label: 'CAFE' }))
+		};
+		const s = cassetteSites(unsigned)!;
+		expect(s).not.toBeNull();
+		expect(s.store.sign).toBeNull();
+		expect(s.stereo.sign).toBeNull();
 	});
 
 	it('offers the take beside the tape, and the play beside the stereo once carried', () => {
