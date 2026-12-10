@@ -3,7 +3,7 @@ import { facetsOf, interiorFor } from '../../core/city/interior';
 import type { Part } from '../../core/city/layout';
 import { cityLayout } from '../../core/city/layout';
 import { Geo, P, type FaceStyle } from './geometry';
-import { buildInterior, solidPieces } from './interior';
+import { buildInterior, LIGHT_VERTICES, solidPieces } from './interior';
 import { ITEM_TRIANGLES } from '../../core/city/kits';
 
 const city = cityLayout(1);
@@ -157,4 +157,23 @@ describe('facetsOf and the facade geometry (#217)', () => {
 				).toBe(true);
 			}
 		});
+});
+
+describe('buildInterior lights (#626)', () => {
+	it("says where every floor's ceiling lights are, so one can be put out in place", () => {
+		const inside = interiorFor(city, 5);
+		const { solid, lights } = buildInterior(inside, city.buildings[5]!);
+		const withLights = inside.floors.filter((f) => f.lights.length).length;
+		expect(lights.length).toBe(withLights);
+		for (const run of lights) {
+			expect(run.count).toBe(inside.floors[run.floor]!.lights.length);
+			for (let v = run.start; v < run.start + run.count * LIGHT_VERTICES; v++)
+				expect(solid.faces[v * 4 + 2]).toBe(P.light);
+			// And the ceiling light's own height, just under its floor's ceiling.
+			expect(solid.positions[run.start * 3 + 1]).toBeCloseTo(
+				inside.floors[run.floor]!.ceiling - 0.02,
+				4
+			);
+		}
+	});
 });

@@ -12,6 +12,7 @@ import {
 } from '../../core/city/biome';
 import { pickRuins, ruinedWorld } from '../../core/city/ruin';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
+import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
@@ -365,7 +366,9 @@ export function loadCityBiome(
 				lowPower,
 				cassette.targets,
 				ruinsOn,
-				loot.radar
+				loot.radar,
+				// Ceiling lights out with the harm (#626): standard, `?lightsout=off` the kill switch.
+				ruins && pickLightsOut(search) ? new CeilingLights(layout.seed, ruins.ruins) : null
 			)
 		: null;
 	return {
@@ -544,7 +547,9 @@ function footKit(
 	/** Building destruction (#454): a badly hurt building's offices are wrecked (#531). */
 	wrecks = false,
 	/** The other pickups on the radar (#556): the supplies and the toolkits. */
-	loot: () => readonly LootPoint[] = () => []
+	loot: () => readonly LootPoint[] = () => [],
+	/** A hurt building's ceiling lights going out (#626): null with it or destruction off. */
+	lights: CeilingLights | null = null
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
 	// The insides streamed round the pilot (#410), unless `?interiors=off`.
@@ -579,7 +584,8 @@ function footKit(
 				reserve:
 					(cassetteEnabled(search) ? CASSETTE_TRIANGLES : 0) +
 					(pickRepair(search) ? DEPOT_TRIANGLES : 0),
-				wrecks
+				wrecks,
+				lights
 			})
 	};
 }
