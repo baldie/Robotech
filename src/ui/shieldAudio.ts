@@ -5,7 +5,7 @@ import blipAac from '../../assets/audio/sfx/radar_blip.m4a?url';
 import { BLIP, CHIME, shieldHitGain, WARNING } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { preferPlaybackSession } from './audioSession';
-import { playSting, type StingKind } from './sting';
+import { playSting } from './sting';
 
 /** The shield's hit sound (#190), driven by the same launch press and mute as the engine. */
 export interface ShieldAudio extends Sfx {
@@ -18,7 +18,7 @@ export interface ShieldAudio extends Sfx {
 	/** The protoculture radar's blip (#415): David's radar_blip, once. */
 	blip(): void;
 	/** A Zentraedi has spotted you (#449): the sting, synthesised (ui/sting). */
-	sting(kind: StingKind): void;
+	sting(): void;
 	/** Cuts whatever is still sounding: a restart (#232 review). */
 	stop(): void;
 }
@@ -278,10 +278,10 @@ export function createShieldAudio(
 				tone.stop(at + CHIME.ring + 0.02);
 			});
 		},
-		sting(kind) {
+		sting() {
 			// Synthesised like the warning: no decode; muted, it is not started at all.
 			if (!ctx || !master || muted) return;
-			playSting(ctx, master, ctx.currentTime, kind);
+			playSting(ctx, master, ctx.currentTime);
 		},
 		blip() {
 			// David's file, at its own level; before it is ready, or muted, nothing.

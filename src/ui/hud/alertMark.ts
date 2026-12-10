@@ -5,24 +5,12 @@
  * the world, and only while it is on screen: no edge arrow, no other HUD.
  *
  * Kept apart from the HUD's bars and markers: its own element, its own rules.
- * The look is in src/ui/theme.css; two to choose between for the card
- * (taste:ui), in Options > Experimental > Alert marks:
- * - badge (A, the guess): the glyph in an inked tag with a point, like a
- *   speech bubble: it reads at range on any facade;
- * - plain (B): the glyph alone, ink-outlined, amber ? and red !; the ! thins
- *   out at range.
+ * The look, in src/ui/theme.css, is David's pick on #469: Plain, the glyph
+ * alone, ink-outlined, amber ? and red-pink !. The ! is drawn wide and heavy
+ * so a bare stroke still reads at range.
  */
 import type { Awareness } from '../../core/guide/alert';
 import type { Projected } from './targetMarker';
-
-export type AlertLook = 'plain' | 'badge';
-
-/** `?alertmark=plain` (Options > Experimental, #449); the tag otherwise. */
-export function pickAlertLook(search: string): AlertLook {
-	return new URLSearchParams(search).get('alertmark')?.trim().toLowerCase() === 'plain'
-		? 'plain'
-		: 'badge';
-}
 
 /** How long the ! stays up once it has spotted you, ms: then the charge speaks for itself. */
 export const SPOTTED_SHOW_MS = 2600;
@@ -34,12 +22,15 @@ export function alertGlyph(state: Awareness | null, msInState: number): '?' | '!
 	return null;
 }
 
-export function createAlertMark(parent: HTMLElement, look: AlertLook) {
+export function createAlertMark(parent: HTMLElement) {
 	const mark = document.createElement('div');
 	mark.id = 'alert-mark';
-	mark.className = look;
 	mark.setAttribute('aria-hidden', 'true');
 	mark.hidden = true;
+	// The glyph sits in its own box, so the ! can be widened without touching
+	// the mark's placement or its pop.
+	const face = document.createElement('span');
+	mark.append(face);
 	parent.append(mark);
 	let shown: string | null = null;
 	let left = '',
@@ -56,7 +47,7 @@ export function createAlertMark(parent: HTMLElement, look: AlertLook) {
 			}
 			if (glyph !== shown) {
 				shown = glyph;
-				mark.textContent = glyph;
+				face.textContent = glyph;
 				mark.dataset['glyph'] = glyph === '!' ? 'spotted' : 'heard';
 				// Pops in afresh each time it changes.
 				mark.classList.remove('pop');

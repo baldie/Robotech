@@ -90,6 +90,11 @@ button {
 	flex-wrap: wrap;
 	gap: 0.4rem;
 }
+/* On foot (#495): speed and throttle are the Veritech's, and on a phone the
+   row sat over the pilot's legs. */
+#instruments > #gauge[hidden] {
+	display: none;
+}
 #instruments .throttle {
 	margin-left: 0.8rem;
 	display: inline-flex;
