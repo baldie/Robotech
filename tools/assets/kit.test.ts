@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
 	INDOOR_KITS,
+	PICKUP_KITS,
 	VIEWER_KITS,
 	ITEM_SIZES,
 	ITEM_TRIANGLES,
@@ -57,7 +58,11 @@ describe('the prop kits (#318)', () => {
 		for (const k of KITS) {
 			expect(k.source.startsWith('assets/private/')).toBe(k.private);
 			const licence = readFileSync(join(OUT, k.id, 'license.txt'), 'utf8');
-			expect(/SKETCHFAB Standard|Standard Unity Asset Store EULA/.test(licence)).toBe(k.private);
+			// A licence that forbids redistributing the source keeps it private;
+			// a private CC-BY kit (the pickups, #539) is one too heavy for git.
+			if (/SKETCHFAB Standard|Standard Unity Asset Store EULA/.test(licence))
+				expect(k.private, k.id).toBe(true);
+			else if (k.private) expect(PICKUP_KITS, k.id).toContain(k.id);
 		}
 	});
 
@@ -94,11 +99,24 @@ describe('the prop kits (#318)', () => {
 	it('ship small: no texture over its kit size, and 300 KB for them all', () => {
 		// The viewer's kits (#436) are drawn in no run, and indoors only the office.
 		const street = committed.filter(
-			(e) => !INDOOR_KITS.includes(e.id as KitId) && !VIEWER_KITS.includes(e.id as KitId)
+			(e) =>
+				!INDOOR_KITS.includes(e.id as KitId) &&
+				!VIEWER_KITS.includes(e.id as KitId) &&
+				!PICKUP_KITS.includes(e.id as KitId)
 		);
 		const total = street.reduce((n, e) => n + e.bytes, 0);
 		expect(total).toBeLessThan(300_000);
 		for (const e of street) expect(statSync(join(OUT, e.id, KIT_FILE)).size).toBeLessThan(80_000);
+	});
+
+	it('ship the pickups small (#539): 160 KB for the five, one texture and a few hundred triangles each', () => {
+		const pickups = committed.filter((e) => PICKUP_KITS.includes(e.id as KitId));
+		expect(pickups.map((e) => e.id).sort()).toEqual([...PICKUP_KITS].sort());
+		expect(pickups.reduce((n, e) => n + e.bytes, 0)).toBeLessThan(160_000);
+		for (const e of pickups) {
+			expect(statSync(join(OUT, e.id, KIT_FILE)).size, e.id).toBeLessThan(60_000);
+			for (const item of e.items) expect(item.triangles, `${e.id}/${item.id}`).toBeLessThan(1000);
+		}
 	});
 
 	it('load the office kit only indoors, and keep it under 450 KB (#317)', () => {

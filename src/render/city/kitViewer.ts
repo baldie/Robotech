@@ -9,7 +9,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../../core/camera/chase';
 import { freeEyeLooking, freeView, stepFreeEye, type FreeEye } from '../../core/camera/free';
-import type { KitId } from '../../core/city/kits';
+import { ITEM_SIZES, type KitId } from '../../core/city/kits';
 import { kitLineup } from '../../core/city/kitViewer';
 import type { CityLayout } from '../../core/city/layout';
 import { InstanceSet, loadKit } from './kitView';
@@ -43,6 +43,14 @@ export interface KitViewer {
 const TURN = 1.6;
 /** Every item in the row is drawn, wherever the eye flies. */
 const VIEWER_REACH = 2000;
+/**
+ * The camera's near plane while viewing a kit of small things (m), so one as
+ * small as the tape (#539) can be looked at up close. Only for those: the
+ * city's shell is drawn for the game's own near plane, and misdraws under this.
+ */
+const VIEWER_NEAR = 0.05;
+/** A kit whose items are all under this tall (m) is viewed with VIEWER_NEAR. */
+const SMALL_KIT = 0.5;
 
 export function startKitViewer(
 	scene: Scene,
@@ -51,10 +59,12 @@ export function startKitViewer(
 	kit: KitId
 ): KitViewer {
 	const lineup = kitLineup(layout, kit);
+	const small = lineup.placements.every((p) => (ITEM_SIZES[p.item]?.[1] ?? Infinity) < SMALL_KIT);
 	let eye: FreeEye = freeEyeLooking(lineup.eye, lineup.target);
 	let set: InstanceSet | null = null;
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
+	let near: { camera: NonNullable<Scene['activeCamera']>; minZ: number } | null = null;
 	const ready = loadKit(scene, kit).then((items) => {
 		if (disposed) return;
 		set = new InstanceSet(scene, items, lineup.placements, {
@@ -67,6 +77,10 @@ export function startKitViewer(
 		observer = scene.onBeforeRenderObservable.add(() => {
 			const camera = scene.activeCamera;
 			if (!camera || !set) return;
+			if (small && camera.minZ !== VIEWER_NEAR) {
+				near ??= { camera, minZ: camera.minZ };
+				camera.minZ = VIEWER_NEAR;
+			}
 			at.copyFrom(camera.globalPosition);
 			set.setEye(at);
 			set.updateFixed(at);
@@ -132,6 +146,7 @@ export function startKitViewer(
 		dispose() {
 			disposed = true;
 			if (observer) scene.onBeforeRenderObservable.remove(observer);
+			if (near) near.camera.minZ = near.minZ;
 			set?.dispose();
 			set = null;
 			win?.removeEventListener('keydown', down, true);

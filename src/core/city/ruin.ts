@@ -425,8 +425,12 @@ interface Pending {
  * on the caller's clock (main.ts: the frame's, frozen while paused).
  */
 export class Ruins {
+	/** Each building's toughness: by its size (`base`), or more once toughened. */
 	readonly max: readonly number[];
+	/** Each building's toughness by its size alone: what a new run starts from. */
+	readonly base: readonly number[];
 	private readonly hp: number[];
+	private readonly tough: boolean[];
 	/** When it started to rumble, and fell; -Infinity for not yet. */
 	private readonly rumbleAt: number[];
 	private readonly fallAt: number[];
@@ -436,8 +440,10 @@ export class Ruins {
 	private events: RuinEvent[] = [];
 
 	constructor(readonly layout: CityLayout) {
-		this.max = layout.buildings.map(toughness);
+		this.base = layout.buildings.map(toughness);
+		this.max = [...this.base];
 		this.hp = [...this.max];
+		this.tough = this.max.map(() => false);
 		this.rumbleAt = this.max.map(() => -Infinity);
 		this.fallAt = this.max.map(() => -Infinity);
 		this.wound = this.max.map(() => false);
@@ -558,6 +564,23 @@ export class Ruins {
 		return { hp: this.hp[id]!, max: this.max[id]!, stage: this.stage(id) };
 	}
 
+	/**
+	 * Makes building `id` `k` times as tough (#446, David: the last depot
+	 * standing takes 1.5 times the hits). What it has left scales the same,
+	 * so its damage stays the same share. A new run puts it back.
+	 */
+	toughen(id: number, k: number): void {
+		if (!this.standing(id)) return;
+		(this.max as number[])[id] = this.max[id]! * k;
+		this.hp[id] = this.hp[id]! * k;
+		this.tough[id] = true;
+	}
+
+	/** Whether `toughen` has been at it this run. */
+	toughened(id: number): boolean {
+		return this.tough[id]!;
+	}
+
 	/** Whether it stands: neither fallen nor coming down. */
 	standing(id: number): boolean {
 		return this.rumbleAt[id] === -Infinity;
@@ -592,8 +615,10 @@ export class Ruins {
 
 	/** A new run: the city stands again (the layout is the run's, the damage is not). */
 	reset(): void {
-		this.max.forEach((m, id) => {
+		this.base.forEach((m, id) => {
+			(this.max as number[])[id] = m;
 			this.hp[id] = m;
+			this.tough[id] = false;
 			this.rumbleAt[id] = -Infinity;
 			this.fallAt[id] = -Infinity;
 			this.wound[id] = false;
