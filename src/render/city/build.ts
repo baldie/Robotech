@@ -151,13 +151,15 @@ export function buildCity(
 	const markings = new Geo();
 
 	ground(layout, tile, hold);
+	const shared = sharedCornices(layout.buildings);
 	layout.buildings.forEach((b, i) =>
 		building(
 			tile((b.lot.x0 + b.lot.x1) / 2, (b.lot.z0 + b.lot.z1) / 2),
 			b,
 			i,
 			// The roof under a stair's headhouse is left open (#409): from inside it, the stair goes on down.
-			roofAccess(layout.seed, i, b)?.house ?? null
+			roofAccess(layout.seed, i, b)?.house ?? null,
+			shared
 		)
 	);
 	let lamps = 0;
@@ -314,7 +316,13 @@ function partStyle(p: Part, seed: number, top: boolean, ground: number): [FaceSt
 	return [walls, roof];
 }
 
-function building(g: Geo, b: Building, index: number, hole: Rect | null) {
+function building(
+	g: Geo,
+	b: Building,
+	index: number,
+	hole: Rect | null,
+	shared: ReadonlyMap<Part, CorniceSides> = new Map()
+) {
 	const seed = (((index * 0.61803398875) % 1) + 1) % 1;
 	b.parts.forEach((p, i) => {
 		// A soffit reads as shadowed: the wall's colour, darker, plain and unlined.
@@ -381,7 +389,7 @@ function building(g: Geo, b: Building, index: number, hole: Rect | null) {
 				bottom: under !== null,
 				...(under ? { under } : {})
 			});
-			if (capped(p)) cornice(g, p, seed, roof, open);
+			if (capped(p)) cornice(g, p, seed, roof, open, shared.get(p));
 			else if (open) roofAround(g, p, p.y1, open, roof);
 		}
 	});
@@ -419,12 +427,75 @@ export const CORNICE = { out: 0.55, depth: 0.95, min: 6 } as const;
 /** Whether a part wears a cornice: every box part of `CORNICE.min` or more. Exported for a test. */
 export const capped = (p: Part) => p.shape === 'box' && p.y1 - p.y0 >= CORNICE.min;
 
-function cornice(g: Geo, p: Part, seed: number, roof: FaceStyle, hole: Rect | null = null) {
-	const cap = face(scaleRGB(palette[p.color]!, 0.84), P.plain, { seed });
+/** Which sides of a part's cornice stand flush instead of carried out: true, flush. */
+export interface CorniceSides {
+	readonly x0: boolean;
+	readonly x1: boolean;
+	readonly z0: boolean;
+	readonly z1: boolean;
+}
+
+const SIDES = ['x0', 'x1', 'z0', 'z1'] as const;
+
+/**
+ * Where two buildings stand wall to wall at one height, a cornice carried out
+ * 0.55 m over the party wall lay on the other's roof, or on its cornice, the
+ * two tops and the two fronts in one plane, and the roofs flashed along the
+ * join as the camera moved (#486). There it stands flush, and the join is the wall's.
+ * The parts whose cornices have such a side, and which sides.
+ */
+export function sharedCornices(buildings: readonly Building[]): Map<Part, CorniceSides> {
+	const caps: { p: Part; b: number }[] = [];
+	// Every part, with how far its top reaches out: a cornice's, or its own walls.
+	const tops: { p: Part; b: number; e: number }[] = [];
 	const e = CORNICE.out;
-	const r = { x0: p.x0 - e, x1: p.x1 + e, z0: p.z0 - e, z1: p.z1 + e };
+	buildings.forEach((b, i) => {
+		for (const p of b.parts) {
+			if (capped(p)) caps.push({ p, b: i });
+			tops.push({ p, b: i, e: capped(p) ? e : 0 });
+		}
+	});
+	const out = new Map<Part, CorniceSides>();
+	for (const { p, b } of caps) {
+		const flush = { x0: false, x1: false, z0: false, z1: false };
+		for (const side of SIDES) {
+			// The strip this side's overhang covers.
+			const strip = {
+				x0: side === 'x0' ? p.x0 - e : side === 'x1' ? p.x1 : p.x0 - e,
+				x1: side === 'x1' ? p.x1 + e : side === 'x0' ? p.x0 : p.x1 + e,
+				z0: side === 'z0' ? p.z0 - e : side === 'z1' ? p.z1 : p.z0 - e,
+				z1: side === 'z1' ? p.z1 + e : side === 'z0' ? p.z0 : p.z1 + e
+			};
+			flush[side] = tops.some(
+				(q) =>
+					q.b !== b &&
+					Math.abs(q.p.y1 - p.y1) < CORNICE.depth &&
+					Math.min(strip.x1, q.p.x1 + q.e) - Math.max(strip.x0, q.p.x0 - q.e) > 1e-3 &&
+					Math.min(strip.z1, q.p.z1 + q.e) - Math.max(strip.z0, q.p.z0 - q.e) > 1e-3
+			);
+		}
+		if (SIDES.some((s) => flush[s])) out.set(p, flush);
+	}
+	return out;
+}
+
+function cornice(
+	g: Geo,
+	p: Part,
+	seed: number,
+	roof: FaceStyle,
+	hole: Rect | null = null,
+	flush?: CorniceSides
+) {
+	const cap = face(scaleRGB(palette[p.color]!, 0.84), P.plain, { seed });
+	const e = (side: keyof CorniceSides) => (flush?.[side] ? 0 : CORNICE.out);
+	const r = { x0: p.x0 - e('x0'), x1: p.x1 + e('x1'), z0: p.z0 - e('z0'), z1: p.z1 + e('z1') };
 	// Under a headhouse (#409) the carried-out roof leaves the stair core's footprint open.
-	g.box(r.x0, r.x1, p.y1 - CORNICE.depth, p.y1, r.z0, r.z1, cap, roof, { top: !hole });
+	g.box(r.x0, r.x1, p.y1 - CORNICE.depth, p.y1, r.z0, r.z1, cap, roof, {
+		top: !hole,
+		// A flush side is the wall's own plane, against the neighbour's: never drawn.
+		skip: SIDES.filter((side) => flush?.[side])
+	});
 	if (hole) roofAround(g, r, p.y1, hole, roof);
 }
 
@@ -906,25 +977,40 @@ function lanes(layout: CityLayout, g: Geo) {
 				);
 		};
 		const half = s.width / 2;
+		// No two marks on one patch of road (#486): one mesh, one plane, so where
+		// two overlap the depth buffer cannot choose and the overlap flickers.
+		// On the boulevard the zebra fills the first 5.5 m of a run and the arrow
+		// sits on the lane line 7-13 m in, so the dashes start past both, and the
+		// stop line stands behind the zebra rather than across it.
+		const zebra = s.median > 0;
 		for (const [a, b] of runs) {
+			const marked = b - a > 40;
+			const clear = zebra ? (marked ? 14 : 6) : 4;
 			if (s.median > 0) {
 				const lane = (half - s.median / 2) / 2 + s.median / 2;
 				for (const side of [-1, 1])
-					for (let d = a + 4; d + 6 < b; d += 12)
+					for (let d = a + clear; d + 6 < b - clear; d += 12)
 						put(d, d + 6, side * lane - 0.15, side * lane + 0.15, white);
 			} else {
 				for (let d = a + 4; d + 6 < b; d += 12) put(d, d + 6, -0.15, 0.15, yellow);
 			}
 			// Stop lines and arrows at each end, in the lane that drives toward it.
-			if (b - a > 40) {
+			if (marked) {
 				const laneMid = s.median > 0 ? (half + s.median / 2) / 2 : half / 2;
+				const stop = zebra ? 6 : 0.6;
 				for (const [end, dir, side] of [
 					[b, 1, 1],
 					[a, -1, -1]
 				] as const) {
 					const lo = side * (s.median > 0 ? s.median / 2 : 0.4);
 					const hi = side * (half - 0.6);
-					put(end - dir * 1.2, end - dir * 0.6, Math.min(lo, hi), Math.max(lo, hi), white);
+					put(
+						end - dir * (stop + 0.6),
+						end - dir * stop,
+						Math.min(lo, hi),
+						Math.max(lo, hi),
+						white
+					);
 					arrow(g, s, end - dir * 10, dir, side * laneMid, white, y);
 				}
 			}
@@ -1060,7 +1146,8 @@ function holdShell(layout: CityLayout, g: Geo) {
 	for (const x of pilasters()) {
 		g.box(x - 5, x + 5, ceiling - girderDepth, ceiling, z0, z1, girder, girder, {
 			top: false,
-			bottom: true
+			bottom: true,
+			skip: ['z0', 'z1']
 		});
 		for (const z of [z0, z1]) {
 			const inward = z === z0 ? 1 : -1;
@@ -1074,20 +1161,26 @@ function holdShell(layout: CityLayout, g: Geo) {
 				Math.max(z, z + inward * d),
 				girder,
 				girder,
-				{ top: false }
+				// Not the face against the wall: hidden, and in the wall's plane (#486).
+				{ top: false, skip: [z === z0 ? 'z0' : 'z1'] }
 			);
 		}
 	}
 	for (let z = z0 + 175; z < z1 - 20; z += 350) {
 		g.box(x0, x1, ceiling - girderDepth * 0.5, ceiling, z - 3, z + 3, girder, girder, {
 			top: false,
-			bottom: true
+			bottom: true,
+			skip: ['x0', 'x1']
 		});
 	}
 	// The window wall: a sill, then mullions and transoms with the glass between.
 	const ww = layout.windowWall;
 	const frame = face(C.frame, P.plain);
-	g.box(ww.x - WINDOW_DEPTH, ww.x, 0, ww.sill, z0, z1, face(C.wall, P.plating), frame);
+	// The frame's faces on the hold's edges look out of it, never seen, each in
+	// another's plane (#486): left out.
+	g.box(ww.x - WINDOW_DEPTH, ww.x, 0, ww.sill, z0, z1, face(C.wall, P.plating), frame, {
+		skip: ['z0', 'z1', 'x1']
+	});
 	for (const z of [z0, ...ww.columns, z1]) {
 		const w = z === z0 || z === z1 ? 8 : 3;
 		g.box(
@@ -1099,14 +1192,18 @@ function holdShell(layout: CityLayout, g: Geo) {
 			Math.min(z1, z + w / 2),
 			frame,
 			frame,
-			{ bottom: true }
+			{ bottom: true, skip: z === z0 ? ['z0', 'x1'] : z === z1 ? ['z1', 'x1'] : ['x1'] }
 		);
 	}
 	for (const y of ww.rows)
-		g.box(ww.x - 5, ww.x, y - 1.5, y + 1.5, z0, z1, frame, frame, { bottom: true });
+		g.box(ww.x - 5, ww.x, y - 1.5, y + 1.5, z0, z1, frame, frame, {
+			bottom: true,
+			skip: ['z0', 'z1', 'x1']
+		});
 	g.box(ww.x - 8, ww.x, ceiling - 10, ceiling, z0, z1, girder, girder, {
 		top: false,
-		bottom: true
+		bottom: true,
+		skip: ['z0', 'z1', 'x1']
 	});
 }
 
@@ -1200,7 +1297,11 @@ function terrace(g: Geo, t: Terrace, ramps: readonly Ramp[], overpasses: readonl
 		}
 		gaps.sort((p, q) => p[0] - q[0]);
 		let at = lo;
-		const run = (a: number, b: number) => {
+		const run = (from: number, to: number) => {
+			// The rails along z stop short of the corners, which the rails along x
+			// fill: overlapped, the two corner posts' faces lay in one plane (#486).
+			const a = alongX ? from : Math.max(from, t.z0 + w);
+			const b = alongX ? to : Math.min(to, t.z1 - w);
 			if (b - a < 0.5) return;
 			const inward = s[1] === '0' ? 1 : -1;
 			const c0 = Math.min(edge, edge + inward * w),
@@ -1369,7 +1470,8 @@ function tram(tile: (x: number, z: number) => Geo, hold: Geo, t: Tram) {
 			g.box(s.x0, s.x1, y - 1, y + TRAM.floor, z0, z1, deck, face(C.paving, P.paving), {
 				bottom: true
 			});
-			const pz = side > 0 ? z1 - 0.4 : z0;
+			// Inside the low wall, not flush with its face: there the two lay in one plane (#486).
+			const pz = side > 0 ? z1 - 0.7 : z0 + 0.3;
 			for (let x = s.x0 + 3; x < s.x1 - 2; x += 13)
 				g.box(x, x + 0.4, y + TRAM.floor, y + TRAM.canopy, pz, pz + 0.4, post, post, {
 					top: false

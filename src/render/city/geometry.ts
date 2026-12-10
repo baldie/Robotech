@@ -5,6 +5,23 @@
 // (u, v) in metres, the height its bottom edge stands at, and a pattern.
 import { cellsAround } from '../../core/city/stairFrame';
 
+/**
+ * A face's seed reaches the fragment shader as a varying: interpolated, so
+ * never quite the value every corner carries, and off by a different hair at
+ * every pixel as the camera moves. The shader hashes it through a sine, which
+ * turns that hair into a different panel, tint or glint at every pixel: the
+ * hold's plated walls and the windows flashed as the camera moved (#486). So
+ * seeds are whole steps of 1/SEED_STEPS here, exact in a float, and the shader
+ * rounds back to the step before it hashes (shader.ts faceSeed).
+ */
+export const SEED_STEPS = 65536;
+
+/** `seed` as the shader will read it: on a whole step, in [0, 1). */
+export function steadySeed(seed: number): number {
+	const k = Math.round((seed - Math.floor(seed)) * SEED_STEPS) % SEED_STEPS;
+	return k / SEED_STEPS;
+}
+
 /** An axis-aligned rectangle on plan: a hole in a roof (#409). */
 export interface PlanRect {
 	readonly x0: number;
@@ -78,6 +95,12 @@ export interface BoxFaces {
 	readonly top?: boolean;
 	readonly bottom?: boolean;
 	readonly sides?: boolean;
+	/**
+	 * Sides left out, by the edge they stand on: one against a wall or a
+	 * neighbour is never seen, and drawn it lies in that wall's plane and
+	 * fights it for the depth buffer (#486).
+	 */
+	readonly skip?: readonly ('x0' | 'x1' | 'z0' | 'z1')[];
 	/** The bottom's own look (a soffit): plain and unlined. Default: the side style. */
 	readonly under?: FaceStyle;
 }
@@ -292,12 +315,16 @@ export class Geo {
 		top: FaceStyle = side,
 		faces: BoxFaces = {}
 	) {
-		const { top: t = true, bottom = false, sides = true, under = side } = faces;
+		const { top: t = true, bottom = false, sides = true, skip = [], under = side } = faces;
 		if (sides) {
-			this.quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], side); // -z
-			this.quad([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], side); // +x
-			this.quad([x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1], side); // +z
-			this.quad([x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], side); // -x
+			if (!skip.includes('z0'))
+				this.quad([x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], side); // -z
+			if (!skip.includes('x1'))
+				this.quad([x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0], side); // +x
+			if (!skip.includes('z1'))
+				this.quad([x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1], side); // +z
+			if (!skip.includes('x0'))
+				this.quad([x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1], side); // -x
 		}
 		if (t) this.quad([x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1], top);
 		if (bottom) this.quad([x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0], under);
@@ -640,7 +667,7 @@ export class Geo {
 		this.nrm.push3(n[0], n[1], n[2]);
 		this.col.push4(style.color[0], style.color[1], style.color[2], 1);
 		this.uv.push2(uv[0], uv[1]);
-		this.uv2.push2(base - (style.ground ?? 0), style.seed ?? 0);
+		this.uv2.push2(base - (style.ground ?? 0), steadySeed(style.seed ?? 0));
 		const flags = (style.shops ? 1 : 0) + (style.ink === false ? 2 : 0) + (style.moving ? 4 : 0);
 		this.fac.push4(w, h, style.pattern, flags);
 	}

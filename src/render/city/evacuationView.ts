@@ -22,6 +22,7 @@ import { propGeometry, type Soup } from './evacuationGeometry';
 import { inkGeometry } from './ink';
 import { propMaterial } from './kitView';
 import type { CityLook } from './looks';
+import { decalDepth } from '../decalDepth';
 
 export interface EvacuationView {
 	readonly meshes: readonly Mesh[];
@@ -74,7 +75,7 @@ export function createEvacuationView(
 		return m;
 	};
 	const ground = material('Evacuation things', true);
-	ground.zOffset = -2;
+	decalDepth(ground);
 
 	const meshes: Mesh[] = [];
 	const props = toMesh(scene, 'Evacuation things', propGeometry(evac), 40);
