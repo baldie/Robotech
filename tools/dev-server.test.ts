@@ -17,20 +17,25 @@ import {
 	listenersOn
 } from './dev-server.mjs';
 
-/** A node process that listens on `port`, with `marker` on its command line. */
-function holder(port: number, marker: string): ChildProcess {
+/**
+ * A node process that listens on `port`, with `marker` on its command line,
+ * once it says it is listening (#472). Polling `netstat` for it instead spawned
+ * a process every 100 ms, and on a busy machine each spawn took a second or
+ * more: most of what made this file slow.
+ */
+async function holder(port: number, marker: string, spawned: ChildProcess[]) {
 	// The marker is passed as an argv entry, so it lands on the command line
 	// verbatim - which is exactly what `belongsToThisRepo` reads.
-	const code = `const net=require('net');net.createServer().listen(${port},'127.0.0.1');setInterval(()=>{},1000);`;
-	return spawn(process.execPath, ['-e', code, marker], { stdio: 'ignore' });
-}
-
-async function waitForListener(port: number, want: boolean): Promise<boolean> {
-	for (let i = 0; i < 100; i++) {
-		if (listenersOn(port).length > 0 === want) return true;
-		await new Promise((r) => setTimeout(r, 100));
-	}
-	return false;
+	const code = `require('net').createServer().listen(${port},'127.0.0.1',()=>console.log('listening'));setInterval(()=>{},1000);`;
+	const child = spawn(process.execPath, ['-e', code, marker], {
+		stdio: ['ignore', 'pipe', 'ignore']
+	});
+	spawned.push(child);
+	await new Promise<void>((resolve, reject) => {
+		child.stdout!.once('data', () => resolve());
+		child.once('exit', (status) => reject(new Error(`holder exited (${status}) unheard`)));
+	});
+	return child;
 }
 
 async function freePortNumber(): Promise<number> {
@@ -67,9 +72,7 @@ describe('dev-server port guard', () => {
 
 	it('refuses a node holding the port whose command line is not this repo', async () => {
 		const port = await freePortNumber();
-		const child = holder(port, 'some-other-vite-project');
-		spawned.push(child);
-		expect(await waitForListener(port, true)).toBe(true);
+		const child = await holder(port, 'some-other-vite-project', spawned);
 
 		const log = silentLog();
 		expect(freePort(port, log)).toBe(false);
@@ -81,14 +84,12 @@ describe('dev-server port guard', () => {
 
 	it('kills a node holding the port whose command line is this repo', async () => {
 		const port = await freePortNumber();
-		const child = holder(port, ROOT);
-		spawned.push(child);
-		expect(await waitForListener(port, true)).toBe(true);
+		const child = await holder(port, ROOT, spawned);
 
 		const log = silentLog();
 		const freed = freePort(port, log);
 		expect(freed, log.lines.join('\n')).toBe(true);
-		expect(log.lines.join('\n')).toMatch(/freeing port/);
+		expect(log.lines.join('\n')).toContain(`freeing port ${port} from stale node PID ${child.pid}`);
 		expect(listenersOn(port)).toHaveLength(0);
 	});
 

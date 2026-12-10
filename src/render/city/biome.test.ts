@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { defaultGrazeTuning } from '../../core/collision/graze';
@@ -7,6 +7,21 @@ import { dressCity } from '../../core/city/dressing';
 import { evacuate } from '../../core/city/evacuation';
 import { macrossCity } from '../../core/city/levels';
 import { loadCityBiome } from './biome';
+
+// Every test loads city 3, and the layout takes a second or more to make: make it
+// once (#472). The last test holds that nothing a load does changes the shared one.
+vi.mock('../../core/city/levels', async (importOriginal) => {
+	const real = await importOriginal<typeof import('../../core/city/levels')>();
+	const made = new Map<number, ReturnType<typeof real.macrossCity>>();
+	return {
+		...real,
+		macrossCity: (seed: number) => {
+			if (!made.has(seed)) made.set(seed, real.macrossCity(seed));
+			return made.get(seed)!;
+		},
+		freshMacrossCity: real.macrossCity
+	};
+});
 
 describe('loadCityBiome', () => {
 	it('hands back the boxes it collides with, for the graze debug overlay', () => {
@@ -117,5 +132,12 @@ describe('loadCityBiome', () => {
 		});
 		expect(await city.interior!.ready).toBeNull();
 		expect(city.interior!.view(16)).toBeNull();
+	});
+
+	it('changes no layout: the city 3 every test shares is still as made', async () => {
+		const levels = (await import('../../core/city/levels')) as unknown as {
+			freshMacrossCity: typeof macrossCity;
+		};
+		expect(macrossCity(3)).toEqual(levels.freshMacrossCity(3));
 	});
 });

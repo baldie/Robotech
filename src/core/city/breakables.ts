@@ -19,7 +19,16 @@ import { itemSize, type ItemRef } from './kits';
  */
 
 /** What broke it: the glass's causes (glass.ts GlassCause), the same triggers. */
-export type BreakCause = 'slam' | 'scrape' | 'burner' | 'stomp' | 'landing' | 'round' | 'missile';
+export type BreakCause =
+	| 'slam'
+	| 'scrape'
+	| 'burner'
+	| 'stomp'
+	| 'landing'
+	| 'round'
+	| 'missile'
+	/** The dumbfire's blast (#445). */
+	| 'dumbfire';
 
 /** How a prop breaks. */
 export type BreakKind = 'car' | 'pole' | 'tree';
@@ -58,7 +67,8 @@ export const BREAKABLES = {
 			stomp: [3.5, 5],
 			landing: [5, 10],
 			round: [0, 0],
-			missile: [6, 8]
+			missile: [6, 8],
+			dumbfire: [22, 26]
 		},
 		pole: {
 			slam: [5, 10],
@@ -67,7 +77,8 @@ export const BREAKABLES = {
 			stomp: [4, 6],
 			landing: [8, 14],
 			round: [0.9, 0.9],
-			missile: [10, 12]
+			missile: [10, 12],
+			dumbfire: [30, 36]
 		},
 		tree: {
 			slam: [4, 8],
@@ -76,7 +87,8 @@ export const BREAKABLES = {
 			stomp: [3, 5],
 			landing: [6, 10],
 			round: [0, 0],
-			missile: [8, 10]
+			missile: [8, 10],
+			dumbfire: [26, 30]
 		}
 	} satisfies Record<BreakKind, Record<BreakCause, readonly [number, number]>>,
 	/** The break runs outward from the hit at this speed, m/s. */
@@ -85,6 +97,8 @@ export const BREAKABLES = {
 	jitterMs: 90,
 	/** Props one hit may break, nearest first; always at least the nearest. */
 	perHit: { desktop: 24, lowPower: 10 },
+	/** ...and one dumbfire's blast (#445): the street round it flattened. */
+	blastPerHit: { desktop: 80, lowPower: 30 },
 	car: {
 		/** Its height left, as a share of its own: dented, about half (David, #387: not pancaked). */
 		flat: [0.45, 0.55],
@@ -171,6 +185,7 @@ export class Breakables {
 	private unheard: Pending[] = [];
 	private readonly random = seeded(224);
 	private readonly perHit: number;
+	private readonly blastPerHit: number;
 	/** Breakable placements the city holds, by kind. */
 	readonly total: Readonly<Record<BreakKind, number>>;
 	/** The lowest a car stands and the highest one reaches, metres: what a round must pass between to hit one (#479). */
@@ -178,6 +193,7 @@ export class Breakables {
 
 	constructor(placements: readonly Placement[], { lowPower }: BreakablesOptions) {
 		this.perHit = lowPower ? BREAKABLES.perHit.lowPower : BREAKABLES.perHit.desktop;
+		this.blastPerHit = lowPower ? BREAKABLES.blastPerHit.lowPower : BREAKABLES.blastPerHit.desktop;
 		const total = { car: 0, pole: 0, tree: 0 };
 		let bottom = Infinity,
 			top = -Infinity;
@@ -447,8 +463,9 @@ export class Breakables {
 	hit(cause: BreakCause, at: Vec3, now: number, strength = 1, delayMs = 0): number {
 		let n = 0;
 		let last = -Infinity;
+		const most = cause === 'dumbfire' ? this.blastPerHit : this.perHit;
 		for (const { placement, distance } of this.near(cause, at, strength)) {
-			if (n >= this.perHit) break;
+			if (n >= most) break;
 			const jitter = this.random() * BREAKABLES.jitterMs;
 			// Never sooner than the one before it: nearest first, always.
 			const start = Math.max(

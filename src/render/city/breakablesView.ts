@@ -99,10 +99,14 @@ export function createBreakablesKit(
 			if (alarms?.sounding)
 				for (const p of core.brokenCarsNear(at, CAR_ALARM.finishReach[cause]))
 					alarms.strike(p, now + delayMs);
-			// A missile on a car hurts it (#479).
+			// A missile on a car hurts it (#479); the dumbfire's blast blows it.
 			if (damage && cause === 'missile')
 				for (const p of core.carsNear(at, CAR_BLAST.missileReach))
 					damage.shoot(p, now + delayMs, CAR_BLAST.missileDamage);
+			// The dumbfire's blast (#445) blows the cars it lands among.
+			if (damage && cause === 'dumbfire')
+				for (const p of core.carsNear(at, CAR_BLAST.dumbfireReach))
+					damage.shoot(p, now + delayMs, CAR_BLAST.hp);
 			return core.hit(cause, at, now, strength, delayMs);
 		},
 		shoot(from, to, delayMs = 0) {

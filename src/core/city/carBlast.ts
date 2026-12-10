@@ -21,6 +21,8 @@ export const CAR_BLAST = {
 	 */
 	missileReach: 3,
 	missileDamage: 10,
+	/** The dumbfire's blast (#445) this near a car blows it outright. */
+	dumbfireReach: 8,
 	/**
 	 * The blast hurts the street round it as a missile burst of this strength
 	 * does (core/city/breakables reachOf): its neighbours dent, the glass

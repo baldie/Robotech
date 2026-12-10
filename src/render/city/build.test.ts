@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { cityLayout, overhangs } from '../../core/city/layout';
 import { levelsOf, macrossCity } from '../../core/city/levels';
 import { buildCity, capped, TILES_X, TILES_Z, triangleCounts } from './build';
+import { budgetChecks } from './build.checks';
 
 const layout = cityLayout(5);
 const full = buildCity(layout, { lowPower: false });
@@ -20,28 +21,9 @@ describe('buildCity', () => {
 		expect(total(lite)).toBeLessThan(300_000);
 	});
 
-	it('holds the budget at the worst of seeds 0-39, levels on, and the city at 16 draw calls', () => {
-		let worstFull = 0,
-			worstLite = 0;
-		// Measured over seeds 0-39 with the levels on (#297), the varied roofs (#337) and the
-		// cornices (#419, 8 triangles a box part) and the headhouses and roof rails of #409,
-		// which only add: 29 is the heaviest city on both (436,079 full, 231,343 low power);
-		// 11 the next (434,259 and 230,069), then 2 full (429,309) and 27 low power (229,538).
-		// Re-measure if a round adds geometry.
-		for (const seed of [29, 27, 11]) {
-			const l = macrossCity(seed);
-			const f = buildCity(l, { lowPower: false });
-			const w = buildCity(l, { lowPower: true });
-			worstFull = Math.max(worstFull, total(f));
-			worstLite = Math.max(worstLite, total(w));
-			// One draw call per tile, the hold (the tram's train rides in it), the lane paint, the window glass and the signs.
-			expect(f.tiles.filter((t) => t.indices.length).length + 3 + (f.signs.length ? 1 : 0)).toBe(
-				16
-			);
-		}
-		expect(worstFull).toBeLessThan(450_000);
-		expect(worstLite).toBeLessThan(300_000);
-	});
+	// Seed 29, the heaviest on both lines; 27 and 11 too in build.sweep.test.ts,
+	// which `npm run ci` and CI run (#472).
+	budgetChecks([29]);
 
 	it('keeps every vertex attribute in step', () => {
 		for (const g of [...full.tiles, full.hold, full.markings]) {
