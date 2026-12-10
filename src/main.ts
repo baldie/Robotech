@@ -131,11 +131,12 @@ import { leadAlive } from './core/guide/lead';
 import { createGunView, INTRUDER_GUN_LOOK } from './render/gun';
 import { createMissileView } from './render/missiles';
 import { MISSILE } from './core/missile/missile';
+import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton } from './ui/hud/missileButton';
 import { createLockReticle } from './ui/hud/lockReticle';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
-import { createMeterBars } from './ui/hud/meterBars';
+import { createMeterBars, pickDumbfireTicks } from './ui/hud/meterBars';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
 import type { BayView } from './render/city/bayView';
@@ -227,7 +228,9 @@ const instruments = mountInstruments(document);
 const meterTuning = pickMeters(search);
 /** A fresh seed for each run's supplies (#443): they move every run, the city does not. */
 const supplySeed = () => Math.floor(Math.random() * 2 ** 31);
-const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
+const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!, {
+	markBay: pickDumbfireTicks(search)
+});
 const fps = mountFps(document, search);
 // Touch flight (#76): tilt steers by default on phones and tablets, the
 // touch-first devices isPhone() matches (#182), and drag elsewhere;
@@ -893,7 +896,9 @@ function breakGlass(hit: CityHit, step: ReturnType<typeof stepRun>) {
 	if (now.boost) hit('burner', now.craft.position);
 	for (const shot of step.gun?.shots ?? [])
 		if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs);
-	for (const burst of step.missiles?.bursts ?? []) if (!burst.onTarget) hit('missile', burst.at);
+	for (const burst of step.missiles?.bursts ?? [])
+		if (burst.dumb) hit('dumbfire', burst.at);
+		else if (!burst.onTarget) hit('missile', burst.at);
 }
 /**
  * Running over the street's breakables (#413): whatever the craft (in any
@@ -1255,6 +1260,19 @@ engine.runRenderLoop(() => {
 			if (step.missiles.bursts.length) {
 				missileView.burst(step.missiles.bursts);
 				engineSound.film.missileBurst();
+			}
+			// A dumbfire (#445): one big blast, the heaviest boom, and a shake by how near it was.
+			for (const burst of step.missiles.bursts) {
+				if (!burst.dumb) continue;
+				missileView.burst(blastPoints(burst.at).map((at) => ({ at, onTarget: true })));
+				gunView.kill(burst.at);
+				engineSound.film.kill();
+				const ear = run.foot?.position ?? run.craft.position;
+				const d = Math.hypot(burst.at.x - ear.x, burst.at.y - ear.y, burst.at.z - ear.z);
+				graze.jolt(shieldTuning.downShake * Math.max(0.2, 1.5 - d / 120));
+				document.body.dataset['dumbfire'] = String(
+					Number(document.body.dataset['dumbfire'] ?? 0) + 1
+				);
 			}
 			if (step.missiles.events.includes('killed') && (step.missiles.killedAt ?? run.lead)) {
 				gunView.kill(step.missiles.killedAt ?? run.lead!.position);
@@ -1852,7 +1870,7 @@ engine.runRenderLoop(() => {
 	);
 	if (run.meters) {
 		const { fuel, missiles: bay, gun } = run.meters;
-		const said = `${fuel.level.toFixed(2)}:${bay.level}:${gun.level.toFixed(2)}`;
+		const said = `${fuel.level.toFixed(2)}:${bay.level}:${gun.level.toFixed(2)}:${run.meters.bay}`;
 		if (document.body.dataset['meters'] !== said) document.body.dataset['meters'] = said;
 	}
 	instruments.update({

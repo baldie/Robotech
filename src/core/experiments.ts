@@ -139,8 +139,30 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		on: 'on',
 		label: 'Run meters',
 		about:
-			'Fuel that burns only in Fighter, counted missiles and a gun pod that recharges, as tick bars in the city',
+			'Fuel that burns only in Fighter, counted missiles (or a rare dumbfire) and a gun pod that recharges, as tick bars in the city',
 		issue: 442
+	}),
+	// `?dumbcrate=crate` (render/city/supplyView pickDumbfireCrate): the dumbfire crate's look, for the #445 card.
+	choice({
+		param: 'dumbcrate',
+		label: 'Dumbfire crate',
+		about: 'With Run meters on: how the rare dumbfire crate looks at the roadside',
+		issue: 445,
+		options: [
+			{ value: 'tube', label: 'A: One big round' },
+			{ value: 'crate', label: 'B: Red-banded crate' }
+		]
+	}),
+	// `?dumbticks=green` (ui/hud/meterBars pickDumbfireTicks): a dumbfire's ticks on the bar, for the #445 card.
+	choice({
+		param: 'dumbticks',
+		label: 'Dumbfire ticks',
+		about: 'With Run meters on: the missile bar when the bay holds dumbfires',
+		issue: 445,
+		options: [
+			{ value: 'white', label: 'A: White' },
+			{ value: 'green', label: 'B: Green, as salvos' }
+		]
 	}),
 	// `?caralarm=on` (core/audio/carAlarm pickCarAlarm, ui/carAlarmAudio): a dented
 	// car's alarm, David's own recordings (his verdict D on #470).

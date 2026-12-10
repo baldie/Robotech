@@ -162,13 +162,15 @@ export function placeBay(
 /**
  * What the spare comes up with (David): the protoculture ticks kept (every
  * bar's max as it was), but nearly empty: base fuel, the gun pod charged, no
- * missiles. The toolkit (#446) is not carried over either.
+ * missiles, the bay back on what a run starts with. The toolkit (#446) is not carried over either.
  */
 export function spareMeters(m: Meters, t: MeterTuning): Meters {
 	const base = baseMeters(t);
 	return {
 		fuel: { max: m.fuel.max, level: Math.min(m.fuel.max, base.fuel.level) },
 		missiles: { max: m.missiles.max, level: 0 },
+		// Empty, so it holds what a new machine starts with (#445).
+		bay: base.bay,
 		gun: { max: m.gun.max, level: m.gun.max },
 		gunIdleMs: Infinity
 	};
