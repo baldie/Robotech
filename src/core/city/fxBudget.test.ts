@@ -18,6 +18,7 @@ import {
 import { macrossCity } from './levels';
 import { TreeFires } from './treeFire';
 import { ruinCede, ruinSmokeCapacity } from '../smoke/ruinSmoke';
+import { HOLE_CAP, HOLE_CAP_LOW_POWER } from '../gun/holes';
 
 /** Each pool as it is built in play, its most triangles at once: two a puff. */
 const built: Record<FxPool, (lowPower: boolean) => number> = {
@@ -28,6 +29,7 @@ const built: Record<FxPool, (lowPower: boolean) => number> = {
 	},
 	carFires: (lowPower) => 2 * createCarFires({ lowPower, rnd: seeded(1) }).capacity,
 	treeFires: (lowPower) => 2 * new TreeFires(lowPower, seeded(1)).capacity,
+	bulletHoles: (lowPower) => 2 * (lowPower ? HOLE_CAP_LOW_POWER : HOLE_CAP),
 	// What the slice holds of the ruins' pool: the rest is ceded broken glass (#454).
 	buildingRuins: (lowPower) => 2 * (ruinSmokeCapacity(lowPower) - ruinCede(lowPower))
 };

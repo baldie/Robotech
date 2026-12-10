@@ -60,12 +60,14 @@ export const FX_SHARES = {
 	carFires: { desktop: 312, lowPower: 52, issue: 479, what: 'Car fires' },
 	/** Six burning trees, 42 puffs each (three, 22 puffs, on low power). */
 	treeFires: { desktop: 504, lowPower: 132, issue: 480, what: 'Burning trees' },
+	/** One decal a round, a ring of 192 (64 on low power): core/gun/holes HOLE_CAP. */
+	bulletHoles: { desktop: 384, lowPower: 128, issue: 483, what: 'Bullet holes' },
 	/**
 	 * Buildings coming down (#454): window smoke, rumble dust, the collapse's
 	 * burst and the rubble's fire, one pool of 540 puffs (105 on low power).
-	 * Low power fits whole. On a desktop the slice had 480 to spare, about 384
-	 * of it going to #483's bullet holes: this takes the 96 left (48 puffs) and
-	 * the other 492 puffs come out of the broken glass's cap
+	 * Low power fits whole (210 of the 528 left after #483's bullet holes). On
+	 * a desktop the bullet holes leave 96: this takes them (48 puffs) and the
+	 * other 492 puffs come out of the broken glass's cap
 	 * (core/city/glass GlassOptions.cede, render/city/ruinView ruinCede).
 	 */
 	buildingRuins: {
