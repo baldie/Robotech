@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { checkSealedOutput } from './sealed';
 
 /**
  * Decisions/0006 commits the processed output instead of building it on deploy,
@@ -31,6 +32,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 			`assets: public/assets or public/decoders differs from what is committed:\n${drift.join('\n')}`
 		);
 		console.error('assets: re-run `npm run assets` and commit the result (see Decisions/0006).');
+		process.exitCode = 1;
+	}
+	// A sealed model (#280) cannot be rebuilt here, its source being private: its
+	// committed blob is held to sealed.json instead, and nothing readable may sit beside it.
+	const sealed = await checkSealedOutput(join(repoRoot, 'public/assets'));
+	if (sealed.length > 0) {
+		console.error(`assets: public/assets/sealed does not match sealed.json:\n${sealed.join('\n')}`);
+		console.error(
+			'assets: re-bake it where its source is (assets/private.md) and commit the result.'
+		);
 		process.exitCode = 1;
 	}
 }
