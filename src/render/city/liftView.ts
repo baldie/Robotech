@@ -71,6 +71,8 @@ export interface LiftView {
 	/** What the indicators drew last: the characters' cells, for a headless check. */
 	readonly shown: readonly number[];
 	readonly triangles: number;
+	/** The rendering group it draws in: WORLD_GROUP, or CAR_GROUP while a lift car rides (#634). */
+	group(id: number): void;
 	dispose(): void;
 }
 
@@ -238,6 +240,9 @@ export function createLiftView(scene: Scene, slots: number): LiftView {
 			mesh.updateVerticesData(VertexBuffer.ColorKind, colors);
 			mesh.updateVerticesData(VertexBuffer.UVKind, uvs);
 			mesh.setEnabled(true);
+		},
+		group(id) {
+			mesh.renderingGroupId = id;
 		},
 		dispose() {
 			mesh.dispose();

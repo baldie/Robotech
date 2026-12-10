@@ -7,6 +7,7 @@ export {
 	createPilot,
 	lookFrom,
 	PILOT,
+	ridePilot,
 	STAND_STILL,
 	stepPilot,
 	type FootIntent,

@@ -16,6 +16,8 @@ import {
 	LIFTS,
 	toDoors,
 	travelSeconds,
+	rideAt,
+	rideSeconds,
 	type Lift
 } from './lifts';
 import { walkTo } from '../onfoot/walk';
@@ -193,12 +195,12 @@ describe('the lifts (#465)', () => {
 	});
 });
 
-describe('a ride (#465)', () => {
+describe('a ride, ?liftride=off: the dip to black (#465)', () => {
 	const { lift } = lifts.find((l) => l.inside.roof)!;
 	const roof = lift.stops.length - 1;
 
 	it('closes the doors, travels, goes to black, moves the pilot once, and comes back on the new floor', () => {
-		const ride = createLiftRide();
+		const ride = createLiftRide({ moving: false });
 		expect(ride.go(lift, 0, roof)).toBe(true);
 		expect(ride.riding).toBe(true);
 		// Mid-ride, another press does nothing.
@@ -225,7 +227,7 @@ describe('a ride (#465)', () => {
 	});
 
 	it('never loses the move to a long frame', () => {
-		const ride = createLiftRide();
+		const ride = createLiftRide({ moving: false });
 		ride.go(lift, roof, 0);
 		const f = ride.step(60_000);
 		expect(f.warp).toMatchObject({ y: lift.stops[0]!.y });
@@ -233,7 +235,7 @@ describe('a ride (#465)', () => {
 	});
 
 	it('goes nowhere to the floor it is on, and stops dead on a reset', () => {
-		const ride = createLiftRide();
+		const ride = createLiftRide({ moving: false });
 		expect(ride.go(lift, 1, 1)).toBe(false);
 		ride.go(lift, 1, 2);
 		ride.step(100);
@@ -243,7 +245,7 @@ describe('a ride (#465)', () => {
 	});
 
 	it('shows the floor the car is at, a floor at a time as it travels, on the clear screen (#571)', () => {
-		const ride = createLiftRide();
+		const ride = createLiftRide({ moving: false });
 		const to = Math.min(roof, 6);
 		ride.go(lift, 0, to);
 		const frames = [];
@@ -265,7 +267,7 @@ describe('a ride (#465)', () => {
 		).toBe(true);
 		expect(frames.at(-1)!.floor).toBe(-1);
 		// Down counts down.
-		const down = createLiftRide();
+		const down = createLiftRide({ moving: false });
 		down.go(lift, to, 0);
 		const floors: number[] = [];
 		for (let t = 0; t < 8000; t += 16) {
@@ -278,5 +280,97 @@ describe('a ride (#465)', () => {
 	it('is never long, however tall the tower', () => {
 		expect(travelSeconds(1)).toBeCloseTo(LIFTS.perFloor, 9);
 		expect(travelSeconds(44)).toBe(LIFTS.travel);
+	});
+});
+
+describe('a ride in real time (#634)', () => {
+	const { lift } = lifts.find((l) => l.inside.roof)!;
+	const roof = lift.stops.length - 1;
+
+	it('eases in and out at a lift’s speed, from rest to rest, and lands on the metre', () => {
+		for (const d of [4, 12, 40, 160, -4, -60]) {
+			const T = rideSeconds(d);
+			expect(rideAt(d, 0)).toBeCloseTo(0, 12);
+			expect(rideAt(d, T)).toBeCloseTo(d, 9);
+			expect(rideAt(d, T + 5)).toBeCloseTo(d, 9);
+			const dt = 0.01;
+			let last = 0;
+			let fastest = 0;
+			let v0 = 0;
+			for (let t = dt; t <= T + 1e-9; t += dt) {
+				const x = rideAt(d, t);
+				const v = (x - last) / dt;
+				// Always on toward the floor picked, never back.
+				expect(v * Math.sign(d)).toBeGreaterThanOrEqual(-1e-9);
+				// Never faster than a lift goes, never a jolt harder than it pulls.
+				fastest = Math.max(fastest, Math.abs(v));
+				expect(Math.abs(v - v0) / dt).toBeLessThanOrEqual(LIFTS.accel * 1.05);
+				v0 = v;
+				last = x;
+			}
+			expect(fastest).toBeLessThanOrEqual(LIFTS.speed + 1e-6);
+			// It starts and stops gently: slow in the first and last tenth of a second.
+			expect(Math.abs(rideAt(d, 0.1))).toBeLessThan(0.1);
+			expect(Math.abs(d - rideAt(d, T - 0.1))).toBeLessThan(0.1);
+		}
+		// A floor is a few seconds; the tallest tower is a long ride, but a ride.
+		expect(rideSeconds(4)).toBeGreaterThan(1.5);
+		expect(rideSeconds(4)).toBeLessThan(3);
+		expect(rideSeconds(170)).toBeLessThan(30);
+	});
+
+	it('closes the doors, carries the pilot up the shaft counting the floors, and stops on the one picked', () => {
+		const ride = createLiftRide();
+		expect(ride.go(lift, 0, roof)).toBe(true);
+		expect(ride.go(lift, 0, 1)).toBe(false);
+		const frames = [];
+		for (let t = 0; t < 40_000 && ride.riding; t += 16) frames.push(ride.step(16));
+		const last = frames.at(-1)!;
+		expect(ride.riding).toBe(false);
+		// No dip, no jump: the car is somewhere on every frame, and the doors held shut till the end.
+		expect(frames.every((f) => f.fade === 0 && f.warp === null)).toBe(true);
+		expect(frames.every((f) => f.car !== null)).toBe(true);
+		expect(frames.slice(0, -1).every((f) => f.held)).toBe(true);
+		const shut = frames.filter((f) => f.phase === 'shut');
+		expect(shut.length * 16).toBeCloseTo(LIFTS.shut * 1000, -2);
+		expect(shut.every((f) => f.car === lift.stops[0]!.y && f.floor === 0)).toBe(true);
+		// Up, never back, at most the lift's speed a frame.
+		const ys = frames.map((f) => f.car!);
+		for (let i = 1; i < ys.length; i++) {
+			expect(ys[i]!).toBeGreaterThanOrEqual(ys[i - 1]! - 1e-9);
+			expect(ys[i]! - ys[i - 1]!).toBeLessThanOrEqual(LIFTS.speed * 0.016 + 1e-6);
+		}
+		// The box counts every stop once, in order: a storey a lift skips is never shown (#633).
+		const travel = frames.filter((f) => f.phase === 'travel');
+		const seen = travel.map((f) => f.floor).filter((v, i, a) => i === 0 || a[i - 1] !== v);
+		expect(seen).toEqual(lift.stops.map((_, i) => i));
+		expect((shut.length + travel.length) * 16).toBeCloseTo(
+			(LIFTS.shut + rideSeconds(lift.stops[roof]!.y - lift.stops[0]!.y)) * 1000,
+			-2
+		);
+		// Arrived: on the roof's floor to the millimetre, the doors free to open; then nothing.
+		expect(last).toMatchObject({ phase: 'idle', held: false, car: lift.stops[roof]!.y });
+		expect(ride.step(16)).toMatchObject({ phase: 'idle', car: null, floor: -1 });
+		// Down counts down.
+		const down = createLiftRide();
+		down.go(lift, roof, 0);
+		const floors: number[] = [];
+		while (down.riding) {
+			const f = down.step(16);
+			if (f.phase !== 'idle' && floors.at(-1) !== f.floor) floors.push(f.floor);
+		}
+		expect(floors).toEqual(lift.stops.map((_, i) => roof - i));
+	});
+
+	it('never loses the landing to a long frame, and stops dead on a reset', () => {
+		const ride = createLiftRide();
+		ride.go(lift, roof, 0);
+		expect(ride.step(60_000)).toMatchObject({ phase: 'idle', car: lift.stops[0]!.y });
+		expect(ride.riding).toBe(false);
+		ride.go(lift, 0, 2);
+		ride.step(1000);
+		ride.reset();
+		expect(ride.riding).toBe(false);
+		expect(ride.step(16).car).toBeNull();
 	});
 });

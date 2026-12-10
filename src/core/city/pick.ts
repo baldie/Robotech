@@ -118,6 +118,17 @@ export function pickLifts(search: string): boolean {
 }
 
 /**
+ * The lift in real time (#634): the pilot hidden in the car, the camera at
+ * their eyes so the buttons show, and the car carrying them up or down the
+ * shaft. Standard: David asked for it (2026-12-10). `?liftride=off` is a
+ * debug kill switch: #465's dip to black, the camera over the shoulder.
+ */
+export function pickLiftRide(search: string): boolean {
+	const raw = new URLSearchParams(search).get('liftride')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
  * Cast shadows and contact shading in Macross City (#334): standard since
  * David kept them (2026-12-09). `?cityshadows=off` is a debug kill switch,
  * for a phone's frame time or a bug report.

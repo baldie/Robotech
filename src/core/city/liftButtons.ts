@@ -50,8 +50,8 @@ export interface ButtonPanel {
 	readonly height: number;
 }
 
-/** The panel on the car's wall at stop `at`'s floor. */
-export function buttonPanel(lift: Lift, at: number): ButtonPanel {
+/** The panel on the car's wall at stop `at`'s floor, or with the car's floor at `y` as it rides (#634). */
+export function buttonPanel(lift: Lift, at: number, y = lift.stops[at]!.y): ButtonPanel {
 	const s = lift.stops[at]!;
 	const n = lift.stops.length;
 	const cols = buttonColumns(n);
@@ -72,7 +72,7 @@ export function buttonPanel(lift: Lift, at: number): ButtonPanel {
 		rows,
 		centre: [
 			mx + right[0] * side - ox * back,
-			s.y + LIFT_BUTTONS.foot + height / 2,
+			y + LIFT_BUTTONS.foot + height / 2,
 			mz + right[1] * side - oz * back
 		],
 		right,

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { box } from '../collision/proxy';
 import { STEP_MS } from '../loop';
-import { boomClear, doorLeaves, footCamera, SHOULDER } from './camera';
-import { createPilot, PILOT } from './pilot';
+import { blendViews, boomClear, carCamera, doorLeaves, footCamera, SHOULDER } from './camera';
+import { createPilot, lookFrom, PILOT } from './pilot';
 
 describe('the camera on foot (#222)', () => {
 	it('orbits round the pilot as the look tilts, and never into the ground (#397)', () => {
@@ -53,5 +53,35 @@ describe('the camera on foot (#222)', () => {
 		const v = footCamera(pilot, null, STEP_MS, PILOT, leaf);
 		expect(v.eye.z).toBeGreaterThan(0);
 		expect(boomClear({ x: 0, y: 1, z: 5 }, { x: 0, y: 1, z: 6 }, leaf, 0.2)).toBe(1);
+	});
+});
+
+describe('the camera in a lift car (#634)', () => {
+	it('looks from the pilot’s own eyes, along the look, so the reticle is the line the buttons take', () => {
+		const pilot = { ...createPilot({ x: 2, y: 30, z: -1 }, 0.7), pitch: -0.3 };
+		const view = carCamera(pilot, PILOT);
+		const { head, dir } = lookFrom(pilot, PILOT);
+		expect(view.eye).toEqual(head);
+		const d = {
+			x: view.target.x - view.eye.x,
+			y: view.target.y - view.eye.y,
+			z: view.target.z - view.eye.z
+		};
+		const l = Math.hypot(d.x, d.y, d.z);
+		expect(d.x / l).toBeCloseTo(dir.x, 9);
+		expect(d.y / l).toBeCloseTo(dir.y, 9);
+		expect(d.z / l).toBeCloseTo(dir.z, 9);
+		expect(view.floor).toBe(30);
+	});
+
+	it('swings between the shoulder and the eyes without a cut', () => {
+		const pilot = createPilot({ x: 0, y: 0, z: 0 }, 0);
+		const out = footCamera(pilot, null, STEP_MS, PILOT, []);
+		const inn = carCamera(pilot, PILOT);
+		expect(blendViews(out, inn, 0)).toEqual(out);
+		expect(blendViews(out, inn, 1).eye).toEqual(inn.eye);
+		const half = blendViews(out, inn, 0.5);
+		expect(half.eye.x).toBeCloseTo((out.eye.x + inn.eye.x) / 2, 9);
+		expect(half.target.z).toBeCloseTo((out.target.z + inn.target.z) / 2, 9);
 	});
 });
