@@ -21,6 +21,9 @@ export function budgetChecks(seeds: readonly number[]) {
 		// cornices (#419, 8 triangles a box part) and the headhouses and roof rails of #409,
 		// which only add: 29 is the heaviest city on both (436,079 full, 231,343 low power);
 		// 11 the next (434,259 and 230,069), then 2 full (429,309) and 27 low power (229,538).
+		// With #664's avenue and superblocks (the standard) 11 is the heaviest (425,290 full,
+		// 220,608 low power): lighter, the buildings it clears outweighing its paint and
+		// trees; the figures above stay the budget, the grid city's (`?avenue=off`).
 		// Re-measure if a round adds geometry.
 		for (const seed of seeds) {
 			const l = macrossCity(seed);

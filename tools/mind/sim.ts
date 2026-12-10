@@ -35,6 +35,7 @@ import {
 	type Sound
 } from '../../src/core/mind/regult';
 import { clearLine, groundAt, thingsNear, type MindWorld } from '../../src/core/mind/world';
+import { edgeKey } from '../../src/core/city/ways';
 
 /** The drives' weights: the whole of what it is rewarded for. */
 export const DRIVES = {
@@ -143,7 +144,8 @@ function neighbours(w: MindWorld, i: number, j: number): [number, number][] {
 	if (i < w.xs.length - 1) out.push([i + 1, j]);
 	if (j > 0) out.push([i, j - 1]);
 	if (j < w.zs.length - 1) out.push([i, j + 1]);
-	return out;
+	// Never down a run a superblock built over (#664).
+	return out.filter(([a, b]) => !w.closed.has(edgeKey(i, j, a, b)));
 }
 
 function placeQuarry(w: MindWorld, rnd: () => number, from: { x: number; z: number }): Mover {

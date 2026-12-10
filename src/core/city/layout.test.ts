@@ -7,9 +7,12 @@ import {
 	GUARDIAN_HEIGHT,
 	ROOF_LABELS,
 	SIDEWALK,
+	avenueClear,
+	AVENUE_WAY,
 	type CityLayout,
 	type Rect
 } from './layout';
+import { hitsWay, locate, onAnyWay, segments, wayLength } from './ways';
 
 const city = cityLayout(1);
 const other = cityLayout(2);
@@ -17,12 +20,27 @@ const other = cityLayout(2);
 const overlaps = (a: Rect, b: Rect, slack = 0) =>
 	a.x0 < b.x1 - slack && b.x0 < a.x1 - slack && a.z0 < b.z1 - slack && b.z0 < a.z1 - slack;
 
+/** The grid's roads, less the pieces a superblock closed (#664). */
 function roadRects(layout: CityLayout): Rect[] {
-	return layout.streets.map((s) =>
-		s.axis === 'x'
-			? { x0: s.from, x1: s.to, z0: s.at - s.width / 2, z1: s.at + s.width / 2 }
-			: { x0: s.at - s.width / 2, x1: s.at + s.width / 2, z0: s.from, z1: s.to }
-	);
+	const out: Rect[] = [];
+	for (const s of layout.streets) {
+		const closed = (layout.superblocks ?? [])
+			.flatMap((m) => m.closed)
+			.filter((c) => (s.axis === 'z' ? s.at > c.x0 && s.at < c.x1 : s.at > c.z0 && s.at < c.z1))
+			.map((c): [number, number] => (s.axis === 'z' ? [c.z0, c.z1] : [c.x0, c.x1]))
+			.sort((a, b) => a[0] - b[0]);
+		let from = s.from;
+		for (const [a, b] of [...closed, [s.to, s.to] as [number, number]]) {
+			if (a > from)
+				out.push(
+					s.axis === 'x'
+						? { x0: from, x1: a, z0: s.at - s.width / 2, z1: s.at + s.width / 2 }
+						: { x0: s.at - s.width / 2, x1: s.at + s.width / 2, z0: from, z1: a }
+				);
+			from = Math.max(from, b);
+		}
+	}
+	return out;
 }
 
 function topOf(layout: CityLayout): number {
@@ -62,6 +80,8 @@ describe('cityLayout', () => {
 		for (const b of city.buildings) {
 			for (const p of b.parts) {
 				expect(roads.some((r) => overlaps(p, r, 0.01))).toBe(false);
+				// Nor on the avenue's road or its sidewalks (#664).
+				for (const w of city.ways ?? []) expect(hitsWay(w, p, avenueClear(w) - 0.01)).toBe(false);
 				expect(p.x0).toBeGreaterThanOrEqual(CITY.x0);
 				expect(p.x1).toBeLessThanOrEqual(CITY.x1 - CITY.esplanade);
 				expect(p.z0).toBeGreaterThanOrEqual(CITY.z0);
@@ -122,6 +142,7 @@ describe('cityLayout', () => {
 		for (const p of city.props.filter((q) => q.kind === 'lamp' || q.kind === 'hydrant')) {
 			const spot = { x0: p.x - 0.1, x1: p.x + 0.1, z0: p.z - 0.1, z1: p.z + 0.1 };
 			expect(roads.some((r) => overlaps(spot, r))).toBe(false);
+			expect(onAnyWay(city, p.x, p.z)).toBe(false);
 		}
 	});
 
@@ -304,5 +325,125 @@ describe('awnings, lobbies, roofs and cars (#243)', () => {
 	it('leaves more than one shape of car in the streets', () => {
 		for (const kind of ['car', 'sedan', 'van'])
 			expect(city.props.filter((p) => p.kind === kind).length, kind).toBeGreaterThan(10);
+	});
+});
+
+describe('the diagonal avenue and the superblocks (#664)', () => {
+	const seeds = [1, 2, 7, 42, 1234];
+	const cities = seeds.map((seed) => ({
+		seed,
+		on: cityLayout(seed),
+		off: cityLayout(seed, { avenue: false })
+	}));
+
+	it('cuts one wide avenue across the grid at about 30 degrees, a new line each seed', () => {
+		const headings = new Set<number>();
+		for (const { on } of cities) {
+			expect(on.ways).toHaveLength(1);
+			const w = on.ways![0]!;
+			const boulevard = on.streets.find((s) => s.median > 0)!;
+			// The widest street, four lanes each way and a planted median.
+			for (const s of on.streets) expect(w.width).toBeGreaterThanOrEqual(s.width);
+			expect(w.width).toBeGreaterThanOrEqual(boulevard.width);
+			expect(w.lanes).toBe(4);
+			expect(w.median).toBeGreaterThan(0);
+			const [seg] = segments(w);
+			const angle = (Math.atan2(Math.abs(seg!.uz), Math.abs(seg!.ux)) * 180) / Math.PI;
+			expect(angle).toBeGreaterThanOrEqual(AVENUE_WAY.angle[0] - 1e-6);
+			expect(angle).toBeLessThanOrEqual(AVENUE_WAY.angle[1] + 1e-6);
+			headings.add(Math.round(seg!.ax) * 1000 + Math.round(seg!.az));
+			// It runs most of the hold's length, and ends on the esplanade by the window wall.
+			expect(wayLength(w)).toBeGreaterThan(1500);
+			expect(w.path.at(-1)!.x).toBeGreaterThan(CITY.x1 - CITY.esplanade - 40);
+		}
+		expect(headings.size).toBe(seeds.length);
+	});
+
+	it('crosses the boulevard once, in the middle third, at an open square', () => {
+		for (const { on } of cities) {
+			const w = on.ways![0]!;
+			const boulevard = on.streets.find((s) => s.median > 0)!;
+			const sq = on.square!;
+			expect(Math.abs(sq.z - boulevard.at)).toBeLessThan(1e-6);
+			expect(Math.abs(locate(w, sq.x, sq.z)!.across)).toBeLessThan(1e-6);
+			expect(Math.abs(sq.x)).toBeLessThanOrEqual(400);
+			// Nothing builds in the square.
+			for (const b of on.buildings) {
+				const l = b.lot;
+				const dx = Math.max(l.x0 - sq.x, 0, sq.x - l.x1),
+					dz = Math.max(l.z0 - sq.z, 0, sq.z - l.z1);
+				expect(Math.hypot(dx, dz)).toBeGreaterThanOrEqual(sq.radius);
+			}
+			// The median opens across every crossing.
+			for (const [a, b] of w.medianRuns)
+				for (const [c0, c1] of w.crossings) expect(b <= c0 || a >= c1).toBe(true);
+		}
+	});
+
+	it('merges two or three superblocks, off the boulevard, the avenue and the perimeter', () => {
+		for (const { on } of cities) {
+			const supers = on.superblocks!;
+			expect(supers.length).toBeGreaterThanOrEqual(AVENUE_WAY.superblocks[0]);
+			expect(supers.length).toBeLessThanOrEqual(AVENUE_WAY.superblocks[1]);
+			const boulevard = on.streets.find((s) => s.median > 0)!;
+			for (const m of supers) {
+				expect(m.closed.length).toBeGreaterThanOrEqual(1);
+				expect(
+					m.z1 < boulevard.at - boulevard.width / 2 || m.z0 > boulevard.at + boulevard.width / 2
+				).toBe(true);
+				expect(hitsWay(on.ways![0]!, m, avenueClear(on.ways![0]!))).toBe(false);
+				// Every closed piece is a cross street's, between the superblock's own kerbs.
+				for (const c of m.closed) {
+					expect(
+						on.streets.some((s) => s.axis === 'z' && Math.abs(s.at - (c.x0 + c.x1) / 2) < 1e-6)
+					).toBe(true);
+					expect(c.z0).toBeCloseTo(m.z0, 6);
+					expect(c.z1).toBeCloseTo(m.z1, 6);
+				}
+				// Nothing of the grid's street is left in a closed piece: no car, no lamp.
+				const street = new Set(['car', 'sedan', 'van', 'lamp', 'hydrant', 'signal']);
+				for (const p of on.props)
+					if (p.y === 0 && street.has(p.kind))
+						expect(
+							m.closed.some(
+								(c) => p.x > c.x0 + 2 && p.x < c.x1 - 2 && p.z > c.z0 + 2 && p.z < c.z1 - 2
+							)
+						).toBe(false);
+			}
+		}
+	});
+
+	it('is the same city with the avenue off, and the plain grid of before', () => {
+		for (const { on, off } of cities) {
+			expect(off.ways).toEqual([]);
+			expect(off.superblocks).toEqual([]);
+			expect(off.square).toBeNull();
+			expect(off.streets).toEqual(on.streets);
+			// Every building the avenue and the superblocks leave alone stands as it was.
+			const key = (b: (typeof on.buildings)[number]) => JSON.stringify(b.parts);
+			const kept = new Set(on.buildings.map(key));
+			const w = on.ways![0]!;
+			const away = off.buildings.filter(
+				(b) =>
+					!hitsWay(w, b.lot, avenueClear(w) + 1) &&
+					!on.superblocks!.some((m) => overlaps(m, b.lot)) &&
+					Math.hypot(
+						(b.lot.x0 + b.lot.x1) / 2 - on.square!.x,
+						(b.lot.z0 + b.lot.z1) / 2 - on.square!.z
+					) >
+						on.square!.radius + 80
+			);
+			expect(away.length).toBeGreaterThan(off.buildings.length * 0.6);
+			for (const b of away) expect(kept.has(key(b))).toBe(true);
+		}
+	});
+
+	it('cuts the lots along it back to front a street, a roof leaning toward it now and then', () => {
+		for (const { on } of cities) {
+			const w = on.ways![0]!;
+			const near = on.buildings.filter((b) => hitsWay(w, b.lot, avenueClear(w) + 20));
+			expect(near.length).toBeGreaterThan(10);
+			expect(near.some((b) => b.archetype === 'wedge')).toBe(true);
+		}
 	});
 });

@@ -2,6 +2,7 @@ import { seeded } from '../breach/random';
 import type { Levels } from './levels';
 import { roofDressing, type RoofMemory } from './roofs';
 import { withTallLobbies } from './tallLobby';
+import { hitsWay, locate, onWay, pointAt, segments, wayLength } from './ways';
 
 /**
  * Macross City inside the SDF-1 (#216): the shell the interior biome stands
@@ -75,6 +76,53 @@ export interface Street {
 	readonly median: number;
 	readonly from: number;
 	readonly to: number;
+}
+
+/** A point on plan. */
+export interface WayPoint {
+	readonly x: number;
+	readonly z: number;
+}
+
+/**
+ * A street off the grid (#664, core/city/ways): its centre line a polyline,
+ * any heading, so a straight avenue is two points and a curve is many. The
+ * grid's streets cross it where their lines meet its road (`crossings`), as
+ * a grid street crosses another; its median is planted between them.
+ */
+export interface Way {
+	/** `avenue`: the city's diagonal main drag (#664). */
+	readonly kind: 'avenue';
+	/** The centre line, start to end. */
+	readonly path: readonly WayPoint[];
+	/** Kerb to kerb. */
+	readonly width: number;
+	/** The planted median's width; 0 for none. */
+	readonly median: number;
+	/** Lanes each way. */
+	readonly lanes: number;
+	/** Where the grid's streets cross its road: [from, to] metres along the centre line, in order. */
+	readonly crossings: readonly (readonly [number, number])[];
+	/** Where the median is planted: [from, to] along the centre line, open across the crossings. */
+	readonly medianRuns: readonly (readonly [number, number])[];
+}
+
+/**
+ * Blocks merged into one (#664): the cross streets between them built over
+ * (`closed`, each from kerb to kerb), the streets that met them ending in a T.
+ * The rect is the merged ground, kerb to kerb, sidewalks and all.
+ */
+export interface Superblock extends Rect {
+	/** `hall`: one big building; `court`: buildings round a shared courtyard; `park`: a park. */
+	readonly kind: 'hall' | 'court' | 'park';
+	readonly closed: readonly Rect[];
+}
+
+/** The open square where the avenue crosses the boulevard (#664): its middle and its reach. */
+export interface Square {
+	readonly x: number;
+	readonly z: number;
+	readonly radius: number;
 }
 
 export type Facade = 'plain' | 'ribbon' | 'grid' | 'fins' | 'curtain' | 'panel' | 'banded';
@@ -306,6 +354,17 @@ export interface CityLayout {
 	readonly awnings: readonly Awning[];
 	/** Terraces, ramps, cuts and the tram (#297): only with the Options toggle on (levels.ts). */
 	readonly levels?: Levels;
+	/** The streets off the grid (#664): the diagonal avenue. Empty or absent with `?avenue=off`. */
+	readonly ways?: readonly Way[];
+	/** Merged blocks (#664). Empty or absent with `?avenue=off`. */
+	readonly superblocks?: readonly Superblock[];
+	/** Where the avenue crosses the boulevard (#664), or null. */
+	readonly square?: Square | null;
+}
+
+/** How the city is laid out: `avenue` false is the plain grid of before #664 (`?avenue=off`). */
+export interface CityOptions {
+	readonly avenue?: boolean;
 }
 
 /**
@@ -465,7 +524,17 @@ const FACADES: readonly Facade[] = [
 	'curtain'
 ];
 
-function building(rnd: Rnd, lot: Rect, onStreet: boolean, corner = false): Building {
+/**
+ * `wedge`: a lot the avenue cut (#664) leans its roof down toward it, the
+ * side named: the flatiron's tip, in the city's own wedge (taste guess).
+ */
+function building(
+	rnd: Rnd,
+	lot: Rect,
+	onStreet: boolean,
+	corner = false,
+	wedge?: 'x0' | 'x1' | 'z0' | 'z1'
+): Building {
 	const w = lot.x1 - lot.x0;
 	const d = lot.z1 - lot.z0;
 	const cx = (lot.x0 + lot.x1) / 2;
@@ -479,7 +548,18 @@ function building(rnd: Rnd, lot: Rect, onStreet: boolean, corner = false): Build
 	let archetype: Archetype;
 	const roll = rnd();
 	const square = Math.min(w, d) / Math.max(w, d);
-	if (corner && rnd() < 0.12 && square > 0.75 && Math.min(w, d) >= 20 && h <= 100) {
+	if (wedge && h <= 90) {
+		archetype = 'wedge';
+		const run = wedge[0] === 'x' ? w : d;
+		const drop = Math.min(h * 0.4, run * range(rnd, 0.3, 0.6));
+		parts.push(
+			partOf(lot, 0, h, rnd() < 0.5 ? 'curtain' : facade, color, {
+				shape: 'wedge',
+				shops,
+				slope: { side: wedge, drop }
+			})
+		);
+	} else if (corner && rnd() < 0.12 && square > 0.75 && Math.min(w, d) >= 20 && h <= 100) {
 		// The round glass lobby of city_street_3.jpg: two storeys of glass drum on
 		// the corner, the block standing over it and overhanging its curve.
 		archetype = 'lobby';
@@ -726,7 +806,7 @@ function cars(rnd: Rnd, props: Prop[], s: Street) {
 	}
 }
 
-export function cityLayout(seed: number): CityLayout {
+export function cityLayout(seed: number, options: CityOptions = {}): CityLayout {
 	const rnd = seeded(seed);
 	const blockEnd = CITY.x1 - CITY.esplanade;
 	// Along x: the long blocks; across: shorter ones, and the boulevard nearest the middle.
@@ -756,8 +836,23 @@ export function cityLayout(seed: number): CityLayout {
 			to: CITY.z1
 		}))
 	];
-	const road = highway(rnd, zLines, xLines, mid);
+	const grid = highway(rnd, zLines, xLines, mid);
+	// The diagonal avenue and the superblocks (#664), on a stream of their own:
+	// every draw the grid's city took is still taken, in order, so with them
+	// off (`?avenue=off`) this is the city of before, and with them on it is
+	// that city cut, not another one.
+	const shape =
+		options.avenue === false ? null : cityShape(seed, streets, zLines, xLines, mid, grid);
+	const ways = shape ? [shape.avenue] : [];
+	const square = shape?.square ?? null;
+	const supers = shape?.superblocks ?? [];
+	// The highway's columns never stand in the avenue: its deck spans it.
+	const road =
+		grid && ways.length
+			? { ...grid, pylons: grid.pylons.filter((p) => !ways.some((w) => onWay(w, p.x, p.z, 4))) }
+			: grid;
 	const underDeck = (r: Rect) => !!road && road.spans.some((s) => hitsSpan(s, road.width + 6, r));
+	const side = seeded((seed ^ 0x664b10c5) >>> 0);
 
 	const buildings: Building[] = [];
 	const open: Open[] = [];
@@ -765,6 +860,21 @@ export function cityLayout(seed: number): CityLayout {
 	const signs: Sign[] = [];
 	const awnings: Awning[] = [];
 	const roofMemory: RoofMemory = [];
+	// What the grid's draws made where the avenue or a superblock now stands: drawn, then dropped.
+	const lost = {
+		open: [] as Open[],
+		props: [] as Prop[],
+		signs: [] as Sign[],
+		awnings: [] as Awning[]
+	};
+	/** A building kept: its roof, its signs. */
+	const keep = (r: Rnd, b: Building, ground: Rect, spend: boolean) => {
+		buildings.push(b);
+		if (spend) spendRoofDraws(r, b);
+		props.push(...roofDressing(seed, buildings.length - 1, b, MAX_TOP, roofMemory, PALETTE.length));
+		if (b.parts[0]!.shops) shopSigns(r, b, ground, signs, awnings);
+		if (r() < 0.12) roofSign(r, b, ground, signs);
+	};
 	for (let i = 0; i + 1 < xLines.length; i++) {
 		for (let j = 0; j + 1 < zLines.length; j++) {
 			const block: Rect = {
@@ -773,18 +883,24 @@ export function cityLayout(seed: number): CityLayout {
 				z0: zLines[j]!.at + zLines[j]!.width / 2,
 				z1: zLines[j + 1]!.at - zLines[j + 1]!.width / 2
 			};
+			// A superblock's blocks: the grid's draws spent, nothing kept (its own is laid below).
+			const merged = supers.some((m) => within(block, m));
+			const into = merged ? lost : { open, props, signs, awnings };
 			// Sidewalk dressing on all four sides.
 			const leafy = rnd() < 0.45;
-			frontage(rnd, props, 'x', block.x0, block.x1, block.z0, -1, leafy);
-			frontage(rnd, props, 'x', block.x0, block.x1, block.z1, 1, leafy);
-			frontage(rnd, props, 'z', block.z0, block.z1, block.x0, -1, false);
-			frontage(rnd, props, 'z', block.z0, block.z1, block.x1, 1, false);
+			frontage(rnd, into.props, 'x', block.x0, block.x1, block.z0, -1, leafy);
+			frontage(rnd, into.props, 'x', block.x0, block.x1, block.z1, 1, leafy);
+			frontage(rnd, into.props, 'z', block.z0, block.z1, block.x0, -1, false);
+			frontage(rnd, into.props, 'z', block.z0, block.z1, block.x1, 1, false);
 			const ground = inset(block, SIDEWALK);
 			const kind = rnd();
+			// A park or plaza the avenue runs through is paving now, its trees either side.
+			const cut = (r: Rect) =>
+				merged || ways.some((w) => hitsWay(w, r, w.width / 2)) || inSquare(square, r);
 			if (kind < 0.06) {
-				open.push({ ...ground, kind: 'park' });
+				(cut(ground) ? lost : into).open.push({ ...ground, kind: 'park' });
 				for (let t = 0; t < 14; t++) {
-					props.push({
+					into.props.push({
 						kind: 'tree',
 						x: range(rnd, ground.x0 + 4, ground.x1 - 4),
 						z: range(rnd, ground.z0 + 4, ground.z1 - 4),
@@ -798,9 +914,9 @@ export function cityLayout(seed: number): CityLayout {
 				continue;
 			}
 			if (kind < 0.09) {
-				open.push({ ...ground, kind: 'plaza' });
+				(cut(ground) ? lost : into).open.push({ ...ground, kind: 'plaza' });
 				for (let t = 0; t < 6; t++) {
-					props.push({
+					into.props.push({
 						kind: 'planter',
 						x: range(rnd, ground.x0 + 5, ground.x1 - 5),
 						z: range(rnd, ground.z0 + 5, ground.z1 - 5),
@@ -823,21 +939,34 @@ export function cityLayout(seed: number): CityLayout {
 					const lot = { x0, x1, z0, z1 };
 					// The highway's curve sweeps over a corner block: nothing builds under it.
 					if (underDeck(lot)) continue;
-					const corner =
-						(x0 <= ground.x0 + 0.01 || x1 >= ground.x1 - 0.01) &&
-						(z0 <= ground.z0 + 0.01 || z1 >= ground.z1 - 0.01);
-					const b = building(rnd, lot, true, corner);
-					buildings.push(b);
+					const isCorner = (l: Rect) =>
+						(l.x0 <= ground.x0 + 0.01 || l.x1 >= ground.x1 - 0.01) &&
+						(l.z0 <= ground.z0 + 0.01 || l.z1 >= ground.z1 - 0.01);
+					const b = building(rnd, lot, true, isCorner(lot));
+					const fate = merged ? null : lotFate(ways, square, lot, ground);
+					if (fate === 'keep') {
+						keep(rnd, b, ground, true);
+						continue;
+					}
+					// The grid's draws for this lot, kept nowhere.
 					spendRoofDraws(rnd, b);
-					props.push(
-						...roofDressing(seed, buildings.length - 1, b, MAX_TOP, roofMemory, PALETTE.length)
-					);
-					if (b.parts[0]!.shops) shopSigns(rnd, b, ground, signs, awnings);
-					if (rnd() < 0.12) roofSign(rnd, b, ground, signs);
+					if (b.parts[0]!.shops) shopSigns(rnd, b, ground, lost.signs, lost.awnings);
+					if (rnd() < 0.12) roofSign(rnd, b, ground, lost.signs);
+					if (merged) continue;
+					// Cut back off the avenue: what stands now, from the avenue's own stream.
+					if (fate) {
+						const lean = side() < 0.5 ? fate.side : undefined;
+						keep(side, building(side, fate.lot, true, isCorner(fate.lot), lean), ground, false);
+					}
+					pocket(side, props, ways, square, lot, fate ? fate.lot : null);
 				}
 			}
 		}
 	}
+	// The superblocks' own: their street clutter is added after the grid's is cleared off them.
+	const superProps: Prop[] = [];
+	for (const m of supers)
+		for (const b of superblock(side, m, superProps, open)) keep(side, b, inset(m, SIDEWALK), false);
 	// Every street gets its abandoned cars; the boulevard's median its trees.
 	for (const s of streets) {
 		cars(rnd, props, s);
@@ -900,24 +1029,575 @@ export function cityLayout(seed: number): CityLayout {
 	const gantries = signalGantries(
 		streets,
 		streets.find((s) => s.median > 0)!
-	).filter((g) => !underDeck(g));
+	).filter((g) => !underDeck(g) && !ways.some((w) => hitsWay(w, g, w.width / 2 + 2)));
 	// Clear the highway's columns of street clutter, and its deck of walkways.
 	const clear = (p: Prop) =>
 		p.y > 0 || !road || road.pylons.every((y) => Math.hypot(p.x - y.x, p.z - y.z) > 5);
+	// Off the avenue's road and out of the superblocks: the grid's street clutter
+	// and cars stood there. The avenue's own and the superblocks' come after.
+	const offShape = (p: Prop) =>
+		p.y > 0 ||
+		(!ways.some((w) => onWay(w, p.x, p.z, 1.5)) &&
+			!supers.some((m) =>
+				p.kind === 'signal'
+					? m.closed.some((c) => inRect(c, p.x, p.z, 1.6))
+					: inRect(m, p.x, p.z, -0.01)
+			));
+	const kept = [...props.filter(clear).filter(offShape), ...superProps.filter(clear)];
+	if (shape) kept.push(...avenueProps(side, shape.avenue, square, streets, buildings));
 	// Its double-height lobbies (#633), each building's own draw: nothing above moves.
 	return withTallLobbies({
 		seed,
 		streets,
 		buildings,
 		open,
-		props: props.filter(clear),
+		props: kept,
 		bridges: bridges(rnd, buildings, streets).filter((b) => !underDeck(b)),
 		signs,
 		windowWall: windowWall(),
 		highway: road,
 		gantries,
-		awnings
+		awnings,
+		ways,
+		superblocks: supers,
+		square
 	});
+}
+
+/**
+ * The diagonal avenue and the superblocks (#664). David, 2026-12-10: a wide
+ * avenue with lots of lanes that cuts across the grid at an angle from one
+ * place to another, like Broadway, and some sections that span several
+ * blocks instead of following the grid. Taste guesses, not yet seen by David
+ * (Taste.md): its width, angle, lanes, the square and the superblocks' share.
+ */
+export const AVENUE_WAY = {
+	/** Kerb to kerb: the city's widest street, over the boulevard's 52 m. */
+	width: 64,
+	median: 10,
+	/** Four lanes each way: 27 m of carriageway each side of the median. */
+	lanes: 4,
+	/** Its angle off the hold's long axis, degrees: a corner-to-corner line is about 30. */
+	angle: [26, 33] as const,
+	/** Where it crosses the boulevard, x: the middle third of the hold. */
+	cross: [-400, 400] as const,
+	/** The square at that crossing: no lot builds this near its middle (m). */
+	square: 58,
+	/** A lot cut back off it keeps at least this much each way (m), or is left open. */
+	minLot: 20,
+	/** Superblocks a city: two or three. */
+	superblocks: [2, 3] as const
+} as const;
+
+/** How near the avenue's centre line no building stands: its road and a sidewalk. */
+export const avenueClear = (w: Way) => w.width / 2 + SIDEWALK;
+
+const inRect = (r: Rect, x: number, z: number, pad = 0) =>
+	x >= r.x0 - pad && x <= r.x1 + pad && z >= r.z0 - pad && z <= r.z1 + pad;
+const within = (a: Rect, b: Rect) =>
+	a.x0 >= b.x0 - 0.01 && a.x1 <= b.x1 + 0.01 && a.z0 >= b.z0 - 0.01 && a.z1 <= b.z1 + 0.01;
+const overlapsRect = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
+/** How far a rect comes to a point, on plan: 0 inside. */
+const rectDistance = (r: Rect, x: number, z: number) =>
+	Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
+const inSquare = (sq: Square | null, r: Rect) => !!sq && rectDistance(r, sq.x, sq.z) < sq.radius;
+
+/** Is (x, z) on a grid street's road, `pad` metres more either side? */
+export function inStreet(streets: readonly Street[], x: number, z: number, pad = 0): boolean {
+	return streets.some((s) => {
+		const [along, across] = s.axis === 'x' ? [x, z] : [z, x];
+		return Math.abs(across - s.at) <= s.width / 2 + pad && along >= s.from && along <= s.to;
+	});
+}
+
+interface Line {
+	at: number;
+	width: number;
+}
+
+/** The avenue, its square and the superblocks of a city, from its own stream. */
+function cityShape(
+	seed: number,
+	streets: readonly Street[],
+	zLines: readonly Line[],
+	xLines: readonly Line[],
+	mid: Line,
+	road: Highway | null
+): { avenue: Way; square: Square; superblocks: Superblock[] } {
+	const rnd = seeded((seed ^ 0x664a7e01) >>> 0);
+	const blockEnd = CITY.x1 - CITY.esplanade;
+	const { width, median, lanes } = AVENUE_WAY;
+	const tan = Math.tan((range(rnd, ...AVENUE_WAY.angle) * Math.PI) / 180);
+	// Rising toward +z down the hold, or falling: which long wall it leaves from.
+	const dir = rnd() < 0.5 ? 1 : -1;
+	const zb = mid.at;
+	// It ends on the esplanade, clear of the long wall's perimeter street.
+	const reach = CITY.z1 - PERIMETER - 40;
+	const lo = blockEnd - (reach - dir * zb) / tan;
+	const xc = Math.min(
+		range(rnd, Math.max(AVENUE_WAY.cross[0], lo), Math.max(AVENUE_WAY.cross[1], lo)),
+		blockEnd - 300
+	);
+	const uz = (dir * tan) / Math.hypot(1, tan);
+	const zAt = (x: number) => zb + dir * tan * (x - xc);
+	// Its end: its square end's far corner on the esplanade's edge.
+	const ex = blockEnd - (width / 2) * Math.abs(uz);
+	// Its start: back up the line to the long wall or the end wall, whichever it meets first.
+	const zWall = dir > 0 ? CITY.z0 : CITY.z1;
+	const sx = Math.max(xc + (zWall - zb) / (dir * tan), CITY.x0);
+	const avenueLine: Way = {
+		kind: 'avenue',
+		path: [
+			{ x: sx, z: zAt(sx) },
+			{ x: ex, z: zAt(ex) }
+		],
+		width,
+		median,
+		lanes,
+		crossings: [],
+		medianRuns: []
+	};
+	const crossings = gridCrossings(avenueLine, streets);
+	const total = wayLength(avenueLine);
+	// The median: planted between the crossings, 6 m back from each, and from either end.
+	const runs: [number, number][] = [];
+	let at = 6;
+	for (const [a, b] of crossings) {
+		if (a - 6 > at + 8) runs.push([at, a - 6]);
+		at = Math.max(at, b + 6);
+	}
+	if (total - 6 > at + 8) runs.push([at, total - 6]);
+	const avenue: Way = { ...avenueLine, crossings, medianRuns: runs };
+	const square: Square = { x: xc, z: zb, radius: AVENUE_WAY.square };
+	return { avenue, square, superblocks: pickSuperblocks(rnd, zLines, xLines, mid, avenue, road) };
+}
+
+/** Where the grid's streets cross a way's road: [from, to] along its centre line, merged, in order. */
+function gridCrossings(way: Way, streets: readonly Street[]): [number, number][] {
+	const out: [number, number][] = [];
+	const total = wayLength(way);
+	for (const st of streets) {
+		for (const s of segments(way)) {
+			const vals: number[] = [];
+			for (const line of [st.at - st.width / 2, st.at + st.width / 2])
+				for (const o of [-way.width / 2, way.width / 2]) {
+					// The edge at offset o meets the street's kerb line at t.
+					const t =
+						st.axis === 'z'
+							? Math.abs(s.ux) < 1e-6
+								? NaN
+								: (line - s.ax - s.uz * o) / s.ux
+							: Math.abs(s.uz) < 1e-6
+								? NaN
+								: (line - s.az + s.ux * o) / s.uz;
+					if (Number.isFinite(t)) vals.push(s.start + t);
+				}
+			if (vals.length < 4) continue;
+			const a = Math.max(0, Math.min(...vals)),
+				b = Math.min(total, Math.max(...vals));
+			if (b <= a) continue;
+			// Only where the street reaches: its middle along the street is inside its run.
+			const m = pointAt(way, (a + b) / 2);
+			const along = st.axis === 'x' ? m.x : m.z;
+			if (along < st.from - 1 || along > st.to + 1) continue;
+			out.push([a, b]);
+		}
+	}
+	out.sort((p, q) => p[0] - q[0]);
+	const merged: [number, number][] = [];
+	for (const g of out) {
+		const last = merged.at(-1);
+		if (last && g[0] <= last[1]) last[1] = Math.max(last[1], g[1]);
+		else merged.push([g[0], g[1]]);
+	}
+	return merged;
+}
+
+/**
+ * Two or three superblocks: two or three neighbouring blocks in a row along x,
+ * merged across the cross streets between them. Off the perimeter, the
+ * boulevard (neither street along them is it), the avenue, the highway, and
+ * each other. Only cross streets close, never a street along x, so the tram's
+ * street (core/city/levels, a street along x) is never one.
+ */
+function pickSuperblocks(
+	rnd: Rnd,
+	zLines: readonly Line[],
+	xLines: readonly Line[],
+	mid: Line,
+	avenue: Way,
+	road: Highway | null
+): Superblock[] {
+	const blockAt = (i: number, j: number): Rect => ({
+		x0: xLines[i]!.at + xLines[i]!.width / 2,
+		x1: xLines[i + 1]!.at - xLines[i + 1]!.width / 2,
+		z0: zLines[j]!.at + zLines[j]!.width / 2,
+		z1: zLines[j + 1]!.at - zLines[j + 1]!.width / 2
+	});
+	const grow = (r: Rect, by: number): Rect => ({
+		x0: r.x0 - by,
+		x1: r.x1 + by,
+		z0: r.z0 - by,
+		z1: r.z1 + by
+	});
+	const nearRoad = (r: Rect) =>
+		!!road &&
+		(road.spans.some((s) => hitsSpan(s, road.width + 40, r)) ||
+			road.pylons.some((p) => inRect(r, p.x, p.z, 20)));
+	const want =
+		AVENUE_WAY.superblocks[0] +
+		Math.floor(rnd() * (AVENUE_WAY.superblocks[1] - AVENUE_WAY.superblocks[0] + 1));
+	const out: Superblock[] = [];
+	for (let tries = 0; tries < 80 && out.length < want; tries++) {
+		const n = rnd() < 0.3 ? 3 : 2;
+		const i = 1 + Math.floor(rnd() * Math.max(1, xLines.length - 3 - n));
+		const j = 1 + Math.floor(rnd() * Math.max(1, zLines.length - 3));
+		if (i + n > xLines.length - 2 || j + 1 > zLines.length - 2) continue;
+		if (zLines[j] === mid || zLines[j + 1] === mid) continue;
+		const cells = Array.from({ length: n }, (_, k) => blockAt(i + k, j));
+		const all: Rect = {
+			x0: cells[0]!.x0,
+			x1: cells.at(-1)!.x1,
+			z0: cells[0]!.z0,
+			z1: cells[0]!.z1
+		};
+		// A row of three of the long blocks is a convention centre too far: keep it under 380 m.
+		if (all.x1 - all.x0 > 380) continue;
+		if (hitsWay(avenue, grow(all, 30), avenueClear(avenue))) continue;
+		if (nearRoad(all)) continue;
+		if (out.some((m) => overlapsRect(grow(m, 60), all))) continue;
+		const closed: Rect[] = [];
+		for (let k = 1; k < n; k++) {
+			const l = xLines[i + k]!;
+			closed.push({ x0: l.at - l.width / 2, x1: l.at + l.width / 2, z0: all.z0, z1: all.z1 });
+		}
+		const roll = rnd();
+		const kind: Superblock['kind'] = roll < 0.4 ? 'hall' : roll < 0.75 ? 'court' : 'park';
+		out.push({ ...all, kind, closed });
+	}
+	return out;
+}
+
+type Side = 'x0' | 'x1' | 'z0' | 'z1';
+
+/**
+ * What becomes of a grid lot near the avenue: kept as it was, cut back to
+ * stand clear of the avenue's road and sidewalk (keeping a side on its
+ * block's edge, so it still fronts a street and has its street door), or
+ * left open (null) when what is left is too small or it is the square's.
+ */
+function lotFate(
+	ways: readonly Way[],
+	square: Square | null,
+	lot: Rect,
+	ground: Rect
+): 'keep' | { lot: Rect; side: Side } | null {
+	if (inSquare(square, lot)) return null;
+	const hit = ways.find((w) => hitsWay(w, lot, avenueClear(w)));
+	if (!hit) return 'keep';
+	const min = AVENUE_WAY.minLot;
+	let r: Rect = lot;
+	let side: Side | null = null;
+	for (let pass = 0; pass < 3 && hitsWay(hit, r, avenueClear(hit) - 0.01); pass++) {
+		const c = locate(hit, (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2);
+		if (!c) return null;
+		const s = c.segment;
+		const H = avenueClear(hit);
+		const sign = c.across >= 0 ? 1 : -1;
+		// f = sign * across = fx x + fz z + f0, wanted >= H at every corner.
+		const fx = sign * s.uz,
+			fz = -sign * s.ux,
+			f0 = -sign * (s.ax * s.uz - s.az * s.ux);
+		const options: { r: Rect; side: Side }[] = [];
+		if (Math.abs(fz) > 1e-6) {
+			const bound = (x: number) => (H - f0 - fx * x) / fz;
+			const b = fz > 0 ? Math.max(bound(r.x0), bound(r.x1)) : Math.min(bound(r.x0), bound(r.x1));
+			if (fz > 0) options.push({ r: { ...r, z0: Math.max(r.z0, b) }, side: 'z0' });
+			else options.push({ r: { ...r, z1: Math.min(r.z1, b) }, side: 'z1' });
+		}
+		if (Math.abs(fx) > 1e-6) {
+			const bound = (z: number) => (H - f0 - fz * z) / fx;
+			const b = fx > 0 ? Math.max(bound(r.z0), bound(r.z1)) : Math.min(bound(r.z0), bound(r.z1));
+			if (fx > 0) options.push({ r: { ...r, x0: Math.max(r.x0, b) }, side: 'x0' });
+			else options.push({ r: { ...r, x1: Math.min(r.x1, b) }, side: 'x1' });
+		}
+		const fronts = (q: Rect) =>
+			Math.abs(q.x0 - ground.x0) < 0.01 ||
+			Math.abs(q.x1 - ground.x1) < 0.01 ||
+			Math.abs(q.z0 - ground.z0) < 0.01 ||
+			Math.abs(q.z1 - ground.z1) < 0.01;
+		const good = options.filter(
+			(o) => o.r.x1 - o.r.x0 >= min && o.r.z1 - o.r.z0 >= min && fronts(o.r)
+		);
+		if (!good.length) return null;
+		const best = good.reduce((p, q) =>
+			(q.r.x1 - q.r.x0) * (q.r.z1 - q.r.z0) > (p.r.x1 - p.r.x0) * (p.r.z1 - p.r.z0) ? q : p
+		);
+		r = best.r;
+		side = best.side;
+	}
+	if (hitsWay(hit, r, avenueClear(hit) - 0.01) || !side) return null;
+	return { lot: r, side };
+}
+
+/**
+ * The paving a cut or dropped lot left beside the avenue, or the square's
+ * corner: a tree, a planter or a bench, so a sliver reads as a pocket plaza
+ * or a planted island rather than a hole in the block.
+ */
+function pocket(
+	rnd: Rnd,
+	props: Prop[],
+	ways: readonly Way[],
+	square: Square | null,
+	lot: Rect,
+	built: Rect | null
+) {
+	const roadside = (x: number, z: number) =>
+		ways.some((w) => onWay(w, x, z, 4)) || (square && Math.hypot(x - square.x, z - square.z) < 18);
+	for (let x = lot.x0 + 6; x < lot.x1 - 4; x += 13)
+		for (let z = lot.z0 + 6; z < lot.z1 - 4; z += 13) {
+			if (built && inRect(built, x, z, 4)) continue;
+			if (roadside(x, z) || rnd() < 0.35) continue;
+			// Planters, their trees the kits' (dressing plantedTrees): lighter than the shell's own.
+			const roll = rnd();
+			if (roll < 0.8)
+				props.push({
+					kind: 'planter',
+					x,
+					y: 0,
+					z,
+					yaw: 0,
+					size: range(rnd, 1, 1.4),
+					height: 9,
+					color: 2
+				});
+			else
+				props.push({
+					kind: 'bench',
+					x,
+					y: 0,
+					z,
+					yaw: rnd() < 0.5 ? 0 : Math.PI / 2,
+					size: 1,
+					height: 1,
+					color: 9
+				});
+		}
+}
+
+/**
+ * What fills a superblock: one big building (a civic hall, a department
+ * store, a convention hall), buildings round a shared courtyard, or a park.
+ * Its sidewalks are dressed round its outside; the closed streets are gone.
+ */
+function superblock(rnd: Rnd, m: Superblock, props: Prop[], open: Open[]): Building[] {
+	const leafy = rnd() < 0.6;
+	frontage(rnd, props, 'x', m.x0, m.x1, m.z0, -1, leafy);
+	frontage(rnd, props, 'x', m.x0, m.x1, m.z1, 1, leafy);
+	frontage(rnd, props, 'z', m.z0, m.z1, m.x0, -1, false);
+	frontage(rnd, props, 'z', m.z0, m.z1, m.x1, 1, false);
+	const ground = inset(m, SIDEWALK);
+	const w = ground.x1 - ground.x0,
+		d = ground.z1 - ground.z0;
+	const tree = (x: number, z: number, size: number) =>
+		props.push({ kind: 'tree', x, y: 0, z, yaw: rnd() * 6.28, size, height: 13, color: 10 });
+	if (m.kind === 'park') {
+		open.push({ ...ground, kind: 'park' });
+		const n = Math.round((w * d) / 900);
+		for (let t = 0; t < n; t++)
+			tree(
+				range(rnd, ground.x0 + 4, ground.x1 - 4),
+				range(rnd, ground.z0 + 4, ground.z1 - 4),
+				range(rnd, 0.9, 1.6)
+			);
+		return [];
+	}
+	const color = Math.floor(rnd() * PALETTE.length);
+	const accent = (color + 3) % PALETTE.length;
+	if (m.kind === 'hall') {
+		// The hall on its forecourt: a plaza at either end where the streets used to run.
+		// Never more than 150 m long: a hall, not a hangar, and an inside the city can build.
+		const court = Math.max(Math.min(range(rnd, 18, 40), (w - 80) / 2), (w - 150) / 2);
+		const lot: Rect = {
+			x0: ground.x0 + court,
+			x1: ground.x1 - court,
+			z0: ground.z0,
+			z1: ground.z1
+		};
+		const h = storeys(range(rnd, 16, 36));
+		const parts: Part[] = [
+			partOf(lot, 0, h, pick(rnd, ['banded', 'panel', 'ribbon'] as const), color, { shops: true })
+		];
+		// A department store's or a hall's top: a set-back storey, now and then.
+		if (rnd() < 0.5)
+			parts.push(
+				partOf(inset(lot, range(rnd, 8, 16)), h, h + storeys(range(rnd, 4, 9)), 'plain', accent)
+			);
+		const roof: Roof = pick(rnd, ['glass', 'plant', 'garden', 'dome'] as const);
+		const xs: number[] = [];
+		for (let x = ground.x0 + 9; x < lot.x0 - 6; x += 18) xs.push(x, ground.x1 - (x - ground.x0));
+		for (const x of xs)
+			for (let z = ground.z0 + 10; z < ground.z1 - 8; z += 18)
+				props.push({ kind: 'planter', x, y: 0, z, yaw: 0, size: 1.2, height: 9, color: 2 });
+		return [{ lot, archetype: 'block', roof, parts, parapet: rnd() < 0.6 }];
+	}
+	// Round a courtyard: a ring of buildings on the block's edges, gaps to walk in through.
+	const depth = Math.min(range(rnd, 24, 32), d / 3);
+	const out: Building[] = [];
+	const add = (lot: Rect) => {
+		if (lot.x1 - lot.x0 < 20 || lot.z1 - lot.z0 < 20) return;
+		out.push(building(rnd, lot, true, false));
+	};
+	for (const [z0, z1] of [
+		[ground.z0, ground.z0 + depth],
+		[ground.z1 - depth, ground.z1]
+	] as const)
+		for (const [x0, x1] of split(rnd, ground.x0, ground.x1, 22, range(rnd, 30, 50))) {
+			// Now and then a lot left out: a way into the courtyard.
+			if (rnd() < 0.15) continue;
+			add({ x0, x1, z0, z1 });
+		}
+	const inner: Rect = {
+		x0: ground.x0,
+		x1: ground.x1,
+		z0: ground.z0 + depth,
+		z1: ground.z1 - depth
+	};
+	if (inner.z1 - inner.z0 >= 20)
+		for (const [x0, x1] of [
+			[ground.x0, ground.x0 + depth],
+			[ground.x1 - depth, ground.x1]
+		] as const)
+			add({ x0, x1, z0: inner.z0 + 4, z1: inner.z1 - 4 });
+	const yard = inset({ ...inner, x0: inner.x0 + depth, x1: inner.x1 - depth }, 4);
+	if (yard.x1 - yard.x0 > 12 && yard.z1 - yard.z0 > 12) {
+		open.push({ ...yard, kind: 'plaza' });
+		const n = Math.max(2, Math.round(((yard.x1 - yard.x0) * (yard.z1 - yard.z0)) / 900));
+		for (let t = 0; t < n; t++)
+			tree(
+				range(rnd, yard.x0 + 4, yard.x1 - 4),
+				range(rnd, yard.z0 + 4, yard.z1 - 4),
+				range(rnd, 0.9, 1.3)
+			);
+	}
+	return out;
+}
+
+/**
+ * The avenue's street clutter, from its own stream: its stopped cars, its
+ * median's trees, lamps and trees down both sidewalks where there is
+ * sidewalk, and the square's planters and benches.
+ */
+function avenueProps(
+	rnd: Rnd,
+	way: Way,
+	square: Square | null,
+	streets: readonly Street[],
+	buildings: readonly Building[]
+): Prop[] {
+	const out: Prop[] = [];
+	const total = wayLength(way);
+	const inCrossing = (t: number, pad: number) =>
+		way.crossings.some(([a, b]) => t > a - pad && t < b + pad);
+	const free = (x: number, z: number, r: number) =>
+		x > CITY.x0 + 6 &&
+		x < CITY.x1 - CITY.esplanade &&
+		z > CITY.z0 + 6 &&
+		z < CITY.z1 - 6 &&
+		!inStreet(streets, x, z, r) &&
+		!buildings.some((b) => inRect(b.lot, x, z, r));
+	// Cars, stopped in its lanes.
+	const carriage = (way.width - way.median) / 2;
+	const n = Math.floor((total / 60) * range(rnd, 0.6, 1.2));
+	for (let i = 0; i < n; i++) {
+		const t = range(rnd, 20, total - 20);
+		if (inCrossing(t, 2)) continue;
+		const side = rnd() < 0.5 ? -1 : 1;
+		const o = side * (way.median / 2 + range(rnd, 2.5, carriage - 2.5));
+		const p = pointAt(way, t, o);
+		const shape = rnd();
+		const kind: PropKind = shape < 0.6 ? 'car' : shape < 0.85 ? 'sedan' : 'van';
+		// Driving on the right: the +x side of its heading runs with it.
+		const yaw = p.yaw + (side > 0 ? 0 : Math.PI) + range(rnd, -0.35, 0.35);
+		out.push({
+			kind,
+			x: p.x,
+			y: 0,
+			z: p.z,
+			yaw,
+			size: 1,
+			height: kind === 'van' ? 2.5 : kind === 'sedan' ? 1.3 : 1.6,
+			color: Math.floor(rnd() * PALETTE.length)
+		});
+	}
+	// The median's trees, down its planted runs.
+	for (const [a, b] of way.medianRuns)
+		for (let t = a + 6; t < b - 4; t += 20) {
+			const p = pointAt(way, t);
+			out.push({
+				kind: 'tree',
+				x: p.x,
+				y: 0,
+				z: p.z,
+				yaw: rnd() * 6.28,
+				size: range(rnd, 0.9, 1.2),
+				height: 10,
+				color: 10
+			});
+		}
+	// Its sidewalks: lamps at the kerb, trees behind them, where there is sidewalk.
+	for (const side of [-1, 1]) {
+		for (let t = 10; t < total - 6; t += 30) {
+			const p = pointAt(way, t, side * (way.width / 2 + 1.2));
+			if (!free(p.x, p.z, 1)) continue;
+			out.push({
+				kind: 'lamp',
+				x: p.x,
+				y: 0,
+				z: p.z,
+				yaw: p.yaw + Math.PI / 2,
+				size: 1,
+				height: 7.5,
+				color: 9
+			});
+		}
+		for (let t = 19; t < total - 6; t += 36) {
+			const p = pointAt(way, t, side * (way.width / 2 + 2.6));
+			if (!free(p.x, p.z, 2)) continue;
+			out.push({
+				kind: 'tree',
+				x: p.x,
+				y: 0,
+				z: p.z,
+				yaw: rnd() * 6.28,
+				size: range(rnd, 0.85, 1.2),
+				height: 9,
+				color: 10
+			});
+		}
+	}
+	// The square's corners: planters and benches round its edge.
+	if (square)
+		for (let k = 0; k < 28; k++) {
+			const a = (k / 28) * Math.PI * 2;
+			const r = square.radius * range(rnd, 0.7, 1);
+			const x = square.x + Math.cos(a) * r,
+				z = square.z + Math.sin(a) * r;
+			if (!free(x, z, 3) || onWay(way, x, z, 3)) continue;
+			const bench = rnd() < 0.35;
+			out.push({
+				kind: bench ? 'bench' : 'planter',
+				x,
+				y: 0,
+				z,
+				yaw: bench ? a : 0,
+				size: bench ? 1 : range(rnd, 1.1, 1.5),
+				height: bench ? 1 : 9,
+				color: bench ? 9 : 2
+			});
+		}
+	return out;
 }
 
 const HIGHWAY = { width: 14, y: 27, depth: 2.4, radius: 70, piece: 48, pylonStep: 46 } as const;

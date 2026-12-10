@@ -6,10 +6,9 @@
  * the city, so a space run never downloads it.
  */
 import type { Scene } from '@babylonjs/core/scene';
-import { box } from '../../core/collision/proxy';
 import { cityProxies } from '../../core/city/biome';
 import { claimFx } from '../../core/city/fxBudget';
-import { groundSlabs } from '../../core/city/ground';
+import { groundSlabs, slabBoxes } from '../../core/city/ground';
 import type { CityLayout } from '../../core/city/layout';
 import { groundSurface } from '../../core/city/surface';
 import { scorchSurfaces } from '../../core/exhaust/scorch';
@@ -46,12 +45,8 @@ export function createHoleKit(
 	const cap = lowPower ? HOLE_CAP_LOW_POWER : HOLE_CAP;
 	const pool = createHolePool(cap);
 	// The city's boxes without its cars, and the raised ground over the road.
-	const slabs = groundSlabs(layout).map((g) =>
-		box(
-			{ x: (g.x0 + g.x1) / 2, y: (g.y0 + g.y1) / 2, z: (g.z0 + g.z1) / 2 },
-			{ x: (g.x1 - g.x0) / 2, y: (g.y1 - g.y0) / 2, z: (g.z1 - g.z0) / 2 }
-		)
-	);
+	// A cut slab (#664) as its strips, so no hole lies over the avenue's road.
+	const slabs = groundSlabs(layout).flatMap((g) => slabBoxes(g));
 	const surfaces = scorchSurfaces([...cityProxies(layout, [], { cars: false }), ...slabs]);
 	const ground = (at: Vec3) => groundSurface(layout, at);
 	// Two triangles a mark, every slot full: its share of the effects' slice (#519).

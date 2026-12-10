@@ -99,7 +99,15 @@ describe.each(['wall', 'ceiling'] as const)(
 				expect(ENTRY.clear).toBeGreaterThan(MISSILE.lockRange * 1.15);
 				expect(w.xs).toContain(spot.x);
 				expect(w.zs).toContain(spot.z);
-				expect(clearLine(w, end, spot)).toBe(false);
+				// Hidden, wherever an intersection that far is: the avenue's open line
+				// (#664) can lay a whole far end bare, and then it waits in the open.
+				const hides = w.xs.some((x) =>
+					w.zs.some((z) => {
+						const at = { x, y: spot.y, z };
+						return length(sub(at, end)) >= ENTRY.clear && !clearLine(w, end, at);
+					})
+				);
+				expect(clearLine(w, end, spot), `seed ${seed}`).toBe(!hides);
 			}
 		});
 

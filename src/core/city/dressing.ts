@@ -28,6 +28,7 @@ import {
 	type Street
 } from './layout';
 import { groundAt, levelsOf, OVERPASS } from './levels';
+import { locate, openRoad } from './ways';
 
 export interface Placement {
 	readonly item: ItemRef;
@@ -178,6 +179,15 @@ export function towardStreet(
 	layout: CityLayout,
 	p: Pick<Prop, 'x' | 'z' | 'yaw'>
 ): readonly [number, number] {
+	// Beside the avenue's road (#664): toward its middle, square to its heading.
+	for (const w of layout.ways ?? []) {
+		const at = locate(w, p.x, p.z);
+		if (!at || at.beyond) continue;
+		const gap = Math.abs(at.across) - w.width / 2;
+		if (gap < -0.5 || gap > SIDEWALK + 0.5) continue;
+		const sg = at.across > 0 ? -1 : 1;
+		return [sg * at.segment.uz, -sg * at.segment.ux];
+	}
 	// Kerb props are laid along their street: yaw 0 along x, pi/2 along z.
 	const alongX = Math.abs(Math.sin(p.yaw)) < 0.5;
 	let best = Infinity;
@@ -300,7 +310,11 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 			if (p.kind !== 'lamp' || p.y !== groundAt(layout, p.x, p.z)) continue;
 			const dir = towardStreet(layout, p);
 			// Along the kerb, and in from it toward the shopfronts.
-			const along: [number, number] = [Math.abs(dir[1]), Math.abs(dir[0])];
+			// The avenue's kerb (#664) is turned: along it is square to `dir`.
+			const turned = Math.abs(dir[0]) > 1e-9 && Math.abs(dir[1]) > 1e-9;
+			const along: [number, number] = turned
+				? [-dir[1], dir[0]]
+				: [Math.abs(dir[1]), Math.abs(dir[0])];
 			const spot = (a: number, inFromKerb: number): [number, number] => [
 				p.x + along[0] * a - dir[0] * (inFromKerb - 1.2),
 				p.z + along[1] * a - dir[1] * (inFromKerb - 1.2)
@@ -384,7 +398,10 @@ export function parkedCars(layout: CityLayout): Placement[] {
 	out.push(...stoppedCars(layout, out), ...deckCars(layout));
 	// Never across the way up (#322): drawn above, so the stream is not shifted.
 	const aprons = entryAprons(layout);
-	return out.filter((c) => !aprons.some((a) => carOverlaps(c, a)));
+	// Nor in the avenue's planted median, nor where a superblock closed a street (#664).
+	return out.filter(
+		(c) => !aprons.some((a) => carOverlaps(c, a)) && (c.y > 1 || openRoad(layout, c.x, c.z, 2.5))
+	);
 }
 
 /** How far a ramp's or a flight's foot, and its top, is kept clear of parked cars. */
