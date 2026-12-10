@@ -14,12 +14,12 @@ import { Glass } from '../city/glass';
 import type { Building, CityLayout } from '../city/layout';
 import { rotateVector } from '../math';
 import { aimLimits, clampAim, screenToAim, type Sight } from './aim';
-import { GUN, type Shot } from './gun';
+import { fighterAim, GUN, type Shot } from './gun';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
 
-function rules(battloid = false): RunRules {
+function rules(battloid = false, fighterGun = true): RunRules {
 	const tuning = battloid
 		? { ...defaultGuardianTuning, battloid: { ...defaultBattloidTuning } }
 		: { ...defaultGuardianTuning };
@@ -31,7 +31,13 @@ function rules(battloid = false): RunRules {
 		mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
 		intro: null,
 		spawn: { position: { x: 0, y: 30, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
-		guardian: { tuning, ground: [street], step: stepGuardian, aim: gunAim }
+		guardian: {
+			tuning,
+			ground: [street],
+			step: stepGuardian,
+			aim: gunAim,
+			fighterAim: fighterGun ? fighterAim : null
+		}
 	};
 }
 
@@ -75,18 +81,24 @@ function play(run: Run, input: RunInput, n: number, r: RunRules) {
 }
 
 describe('the gun pod in the run (#220)', () => {
-	it('fires nothing in Fighter mode, trigger held or not', () => {
-		const r = rules();
+	it('fires nothing in Fighter with the Fighter gun off (?fightergun=off)', () => {
+		const r = rules(false, false);
 		const out = play(createRun(r, 'deck'), pilot({ fire: () => true }), 120, r);
 		expect(out.run.mode?.form).toBe('fighter');
 		expect(out.shots).toBe(0);
 	});
 
-	it('fires nothing while the legs are still coming down', () => {
+	it('fires nothing while the legs are still coming down, nor folding back up', () => {
 		const r = rules();
 		const out = play(createRun(r, 'deck'), pilot({ transform: [0], fire: () => true }), 20, r);
+		expect(out.run.mode?.progress).toBeGreaterThan(0);
 		expect(out.run.mode?.progress).toBeLessThan(1);
 		expect(out.shots).toBe(0);
+		const landed = play(createRun(r, 'deck'), pilot({ transform: [0], fire: () => false }), 240, r);
+		const folding = play(landed.run, pilot({ transform: [0], fire: () => true }), 20, r);
+		expect(folding.run.mode?.form).toBe('fighter');
+		expect(folding.run.mode?.progress).toBeGreaterThan(0);
+		expect(folding.shots).toBe(0);
 	});
 
 	it('in Guardian, held for a second: twenty rounds', () => {
@@ -121,6 +133,39 @@ describe('the gun pod in the run (#220)', () => {
 		const out = play({ ...up.run, lead: intruder() }, pilot({ fire: () => true }), 60, r);
 		expect(out.shots).toBe(20);
 		expect(out.events.length).toBeGreaterThan(15);
+	});
+
+	it('in Fighter (#547), held for a second: twenty rounds, down the nose from the pod', () => {
+		const r = rules();
+		const start = createRun(r, 'deck');
+		let run = start;
+		const input = pilot({ fire: () => true });
+		const shots: Shot[] = [];
+		for (let k = 0; k < 60; k++) {
+			const step = stepRun(run, input, r);
+			run = step.run;
+			shots.push(...(step.gun?.shots ?? []));
+		}
+		expect(run.mode).toMatchObject({ form: 'fighter', progress: 0 });
+		expect(shots).toHaveLength(20);
+		// Level, heading +z: every round runs on along the nose, beside and below the pivot.
+		for (const s of shots) {
+			expect(s.lands).toBe('none');
+			expect(s.to.x).toBeCloseTo(fighterAim(start.craft).origin.x, 1);
+			expect(s.to.z).toBeGreaterThan(start.craft.position.z + GUN.range);
+			// Carrying the craft's speed: faster than a walker's round over the same range.
+			expect(s.travelMs).toBeLessThan((GUN.range / GUN.roundSpeed) * 1000);
+		}
+	});
+
+	it('wears the intruder down from Fighter, through the same damage model (#547)', () => {
+		const r = rules();
+		const start = createRun(r, 'deck');
+		const ahead = intruder(start.craft.position.z + 700, start.craft.position.y);
+		const out = play({ ...start, lead: ahead }, pilot({ fire: () => true }), 60, r);
+		expect(out.run.mode?.form).toBe('fighter');
+		expect(out.events[0]).toBe('hit');
+		expect(out.events.length).toBeGreaterThan(10);
 	});
 
 	it('misses an intruder off to the side: the player turns to aim', () => {

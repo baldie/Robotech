@@ -162,7 +162,10 @@ that makes a scene feel real or feel like toys, and all three of these are
   round's type or its muzzle velocity. **In this game** the gun fires at the
   canon 1,200 a minute (`GUN` in `src/core/gun/gun.ts`); its 900 m reach, the
   rounds' 1,500 m/s and the endless magazine are invented for play (the
-  200-round magazine is on `CutList.md`). Robotech says Guardian and Battloid,
+  200-round magazine is on `CutList.md`). In Fighter (#547) it fires from
+  where the game's rig holds the pod at the Fighter end of its clip, beside and
+  just under the fuselage (`FIGHTER_MUZZLE`), straight down the nose; the
+  rounds carry the aircraft's speed. Robotech says Guardian and Battloid,
   never GERWALK or Battroid (Terminology).
 
 - **The missiles: four underwing hardpoints (#221).** The VF-1 carries its

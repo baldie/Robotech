@@ -135,7 +135,7 @@ import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
-import { GUN, gunReady, type Shot } from './core/gun/gun';
+import { fighterAim, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
 	aimToScreen,
@@ -293,6 +293,8 @@ let guardianCode = guardianTuning ? await importGuardianCode() : null;
  * switch, is #360's mouse that does neither.
  */
 const mouseAim = pickMouseAim(search);
+/** The gun pod in Fighter (#547): on, unless `?fightergun=off`, a debug kill switch. */
+const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
 	foot: onFoot,
@@ -454,14 +456,16 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		// The waves (#447): the intruder you followed in is the first.
 		waves,
 		// Guardian mode (#218) stands on the city's boxes.
-		// The gun pod (#220) fires down the street seat's line.
+		// The gun pod (#220) fires down the street seat's line; in Fighter (#547)
+		// down the nose, unless `?fightergun=off` (a kill switch).
 		guardian:
 			guardianTuning && guardianCode
 				? {
 						tuning: guardianTuning,
 						ground: city.solid,
 						step: guardianCode.core.stepGuardian,
-						aim: guardianCode.view.gunAim
+						aim: guardianCode.view.gunAim,
+						fighterAim: fighterGun ? fighterAim : null
 					}
 				: null,
 		// The run's meters (#442): the loop lives in the city; the space run is as it was.
@@ -912,7 +916,7 @@ function holeShots(step: ReturnType<typeof stepRun>, landed: readonly Shot[]) {
 	if (!holes || rules === spaceRules) return;
 	const shots: HoleShot[] = [];
 	const fired = step.gun?.shots ?? [];
-	const muzzle = fired.length ? (game.muzzle() ?? earAt) : null;
+	const muzzle = fired.length ? (muzzleOf(step.run) ?? earAt) : null;
 	if (muzzle)
 		fired.forEach((s, i) => {
 			if (s.lands === 'world' && landed[i] === s)
@@ -1024,7 +1028,7 @@ function breakGlass(
 	// A car on a round's line takes it (#479): from the muzzle, where the tracer starts.
 	// A round a tree stopped (#480) never reaches the car behind it.
 	const street = breakablesNow();
-	const muzzle = street && shots.length ? (game.muzzle() ?? earAt) : null;
+	const muzzle = street && shots.length ? (muzzleOf(now) ?? earAt) : null;
 	if (street && muzzle)
 		for (const shot of shots)
 			if (shot.lands !== 'target') street.shoot(muzzle, shot.to, shot.travelMs);
@@ -1383,6 +1387,16 @@ function lens(): Lens {
 	const fov = game.scene.activeCamera?.fov ?? 0.83;
 	return { fov, aspect: h > 0 ? w / h : 1, vertical: w >= h };
 }
+/**
+ * Where the player's rounds leave (#220): the pod's muzzle as last drawn. In
+ * Fighter (#547) the core's own, on the craft this step: at flight speed the
+ * drawn bone is a frame behind, metres back along the line.
+ */
+function muzzleOf(now: Run): Vec3 | null {
+	return now.mode?.form === 'fighter' && rules.guardian?.fighterAim
+		? fighterMuzzle(now.craft)
+		: game.muzzle();
+}
 /** The mouse's sight, clamped, when the gun is ready and the mouse is what the player uses. */
 function sightNow(): Sight | null {
 	if (!mouseAim || !rules.guardian?.aim || run.foot || !gunReady(run.mode)) return null;
@@ -1457,7 +1471,7 @@ engine.runRenderLoop(() => {
 		const street = breakablesNow();
 		const gunShots =
 			step.gun?.shots.length && street
-				? street.shootTrees(game.muzzle() ?? run.craft.position, step.gun.shots)
+				? street.shootTrees(muzzleOf(step.run) ?? step.run.craft.position, step.gun.shots)
 				: (step.gun?.shots ?? []);
 		const streetHit = cityHit();
 		if (streetHit) breakGlass(streetHit, step, gunShots);
@@ -1513,7 +1527,7 @@ engine.runRenderLoop(() => {
 		// the camera; the one that brings the intruder down blooms where it fell.
 		if (step.gun) {
 			if (gunShots.length) {
-				gunView.fire(gunShots, game.muzzle());
+				gunView.fire(gunShots, muzzleOf(step.run));
 				thud = kick(thud, GUN.kick * gunShots.length);
 			}
 			if (step.gun.events.includes('killed') && (step.gun.killedAt ?? run.lead)) {
@@ -1871,11 +1885,12 @@ engine.runRenderLoop(() => {
 	engineSound.update(thrust, dt);
 	// Boost's ignition and the battle's distant fire (#310).
 	engineSound.film.frame(run.boost, dt);
-	// The gun pod (#220): ready in Guardian or Battloid on its legs. The pad's
-	// trigger is the gun's then, its button shows, and the fire sounds while held.
-	// MIA (#441): the run is over as far as the buttons go.
+	// The gun pod (#220): ready in Guardian or Battloid on its legs, and in
+	// Fighter folded (#547). The pad's trigger is the walker's gun then (in
+	// Fighter it stays the throttle, and B fires), its button shows, and the
+	// fire sounds while held. MIA (#441): the run is over as far as the buttons go.
 	const armed =
-		gunReady(run.mode) &&
+		gunReady(run.mode, !!rules.guardian?.fighterAim) &&
 		!!rules.guardian?.aim &&
 		ended === null &&
 		down === null &&
@@ -1884,7 +1899,7 @@ engine.runRenderLoop(() => {
 	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
 	if (guardianOffered && transformButton.hidden !== !!run.foot) transformButton.hidden = !!run.foot;
 	exitButton.show(paused || ended !== null || down !== null ? null : exitOffer());
-	input.setArmed(armed);
+	input.setArmed(armed, run.mode?.form === 'fighter');
 	fire.show(armed);
 	// The mouse's gun reticle (#397): the OS cursor hides over the canvas while
 	// it aims, and the model turns toward it, a little.

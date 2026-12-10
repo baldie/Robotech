@@ -40,8 +40,12 @@ function readPad(pad: Gamepad, invertPitch: boolean, armed = false): Commands {
 	};
 }
 
-/** The pad's trigger for the gun pod (#220): the right trigger, past half. */
-const padFires = (pad: Gamepad) => PAD.fire.some((index) => (pad.buttons[index]?.value ?? 0) > 0.5);
+/**
+ * The pad's trigger for the gun pod (#220): the right trigger, past half. In
+ * Fighter (#547) the right trigger is the throttle, so B fires.
+ */
+const padFires = (pad: Gamepad, fighter = false) =>
+	(fighter ? PAD.fighterFire : PAD.fire).some((index) => (pad.buttons[index]?.value ?? 0) > 0.5);
 
 function active(command: Commands) {
 	return !!(command.yaw || command.pitch || command.roll || command.throttleRate || command.boost);
@@ -189,6 +193,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// on-screen Fire button, or the active pad's right trigger while it is armed.
 	const fireKey = (code: string) => guardian && (KEYS.fire as readonly string[]).includes(code);
 	let armed = false;
+	/** Armed in Fighter (#547): the right trigger stays the throttle, and B fires. */
+	let armedFighter = false;
 	let mouseFire = false;
 	let buttonFire = false;
 	let padFire = false;
@@ -502,7 +508,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		const connected = new Map<number, Commands>();
 		for (const pad of pads) {
 			if (!pad?.connected || pad.mapping !== 'standard') continue;
-			const commands = readPad(pad, invertPitch, armed);
+			const commands = readPad(pad, invertPitch, armed && !armedFighter);
 			connected.set(pad.index, commands);
 			const transform =
 				guardian && PAD.transform.some((index) => pad.buttons[index]?.pressed ?? false);
@@ -512,8 +518,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				padTransformHeld.add(pad.index);
 			} else if (!transform && padTransformHeld.delete(pad.index)) pressUp(`pad${pad.index}`);
 			// The pad's B gets out and back in (#222): once a press.
+			// Armed in Fighter (#547) B is the gun's; there is no getting out of a fighter anyway.
 			const exit =
-				footOn && guardian && PAD.exit.some((index) => pad.buttons[index]?.pressed ?? false);
+				footOn &&
+				guardian &&
+				!(armed && armedFighter) &&
+				PAD.exit.some((index) => pad.buttons[index]?.pressed ?? false);
 			if (exit && !padExitHeld.has(pad.index)) {
 				if (!awaitRelease && !padTaken) exitPending = true;
 				padExitHeld.add(pad.index);
@@ -590,7 +600,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			armed &&
 			pads.some(
 				(pad) =>
-					!!pad?.connected && pad.mapping === 'standard' && !blocked.has(pad.index) && padFires(pad)
+					!!pad?.connected &&
+					pad.mapping === 'standard' &&
+					!blocked.has(pad.index) &&
+					padFires(pad, armedFighter)
 			);
 	}
 
@@ -715,10 +728,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		/**
 		 * Whether the gun pod is ready (#220, core/gun gunReady): main.ts says so
 		 * each frame. While it is, the pad's right trigger fires instead of
-		 * opening the throttle, which a walker does not use.
+		 * opening the throttle, which a walker does not use. In Fighter (#547)
+		 * the throttle keeps it, and B fires.
 		 */
-		setArmed(on: boolean) {
+		setArmed(on: boolean, fighter = false) {
 			armed = on;
+			armedFighter = fighter;
 		},
 		/** The on-screen Fire button (#220): a finger or mouse down on it, and up. */
 		pressFire(down: boolean) {
