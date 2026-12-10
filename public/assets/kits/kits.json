@@ -1,5 +1,39 @@
 [
 	{
+		"id": "boombox",
+		"source": "assets/private/boombox/scene.gltf",
+		"private": true,
+		"sourceHash": "d02266a8dc70d6c8",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 11204,
+		"sourceTriangles": 1545,
+		"triangles": 503,
+		"primitives": 2,
+		"items": [
+			{
+				"id": "boombox",
+				"triangles": 398,
+				"size": [
+					1.395,
+					1.014,
+					0.468
+				]
+			},
+			{
+				"id": "display",
+				"triangles": 105,
+				"size": [
+					0.892,
+					0.173,
+					0
+				]
+			}
+		]
+	},
+	{
 		"id": "boxes",
 		"source": "assets/source/props/free_pack_-_boxes/scene.gltf",
 		"private": false,
@@ -197,6 +231,56 @@
 		]
 	},
 	{
+		"id": "dumbfire",
+		"source": "assets/private/missile_box_large/scene.gltf",
+		"private": true,
+		"sourceHash": "82417249329b6919",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 43568,
+		"sourceTriangles": 11339,
+		"triangles": 995,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "dumbfire",
+				"triangles": 995,
+				"size": [
+					3.6,
+					3.202,
+					2.077
+				]
+			}
+		]
+	},
+	{
+		"id": "fuel",
+		"source": "assets/private/fuel_tank/scene.gltf",
+		"private": true,
+		"sourceHash": "5c463f38020a52d5",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 28956,
+		"sourceTriangles": 5586,
+		"triangles": 355,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "fuel",
+				"triangles": 355,
+				"size": [
+					3.2,
+					2.936,
+					1.665
+				]
+			}
+		]
+	},
+	{
 		"id": "furniture",
 		"source": "assets/source/props/home_furniture/scene.gltf",
 		"private": false,
@@ -350,6 +434,31 @@
 					0.63,
 					3.827,
 					0.671
+				]
+			}
+		]
+	},
+	{
+		"id": "missiles",
+		"source": "assets/private/missile_box_small/scene.gltf",
+		"private": true,
+		"sourceHash": "40b192b7ee14c891",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 14632,
+		"sourceTriangles": 92,
+		"triangles": 92,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "missiles",
+				"triangles": 92,
+				"size": [
+					2.8,
+					1.344,
+					2.454
 				]
 			}
 		]
@@ -1305,6 +1414,31 @@
 					2.065,
 					1.888,
 					4.7
+				]
+			}
+		]
+	},
+	{
+		"id": "tape",
+		"source": "assets/private/minmei_disc/scene.gltf",
+		"private": true,
+		"sourceHash": "8ee94c4336e181da",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 5920,
+		"sourceTriangles": 524,
+		"triangles": 153,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "tape",
+				"triangles": 153,
+				"size": [
+					0.15,
+					0.024,
+					0.124
 				]
 			}
 		]

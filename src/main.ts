@@ -13,6 +13,7 @@ import {
 	catapultFired,
 	collectProtoculture,
 	buildingFell,
+	repairNow,
 	controlHandedOver,
 	createRun,
 	doorsShut,
@@ -101,6 +102,10 @@ import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButto
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
 import { bindExitButton, type ExitOffer } from './ui/hud/exitButton';
+import { bindRepairRing } from './ui/hud/repairRing';
+import { pickRepair, toughenLastDepot } from './core/depot/depots';
+import { REPAIR, repairFill } from './core/depot/repair';
+import type { DepotView } from './render/city/depotView';
 import { bindLiftPanel } from './ui/hud/liftPanel';
 import type { FootStage } from './render/city/footStage';
 import type { SupplyView } from './render/city/supplyView';
@@ -147,6 +152,7 @@ import {
 	type Sight
 } from './core/gun/aim';
 import { leadAlive } from './core/guide/lead';
+import { LOOK, pickLookTilt } from './core/guardian/look';
 import { createGunView, INTRUDER_GUN_LOOK } from './render/gun';
 import { createMissileView } from './render/missiles';
 import { MISSILE } from './core/missile/missile';
@@ -293,6 +299,10 @@ let guardianCode = guardianTuning ? await importGuardianCode() : null;
  * switch, is #360's mouse that does neither.
  */
 const mouseAim = pickMouseAim(search);
+/** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
+const lookTilt = pickLookTilt(search);
+/** The street seat's tilt a step back (#546), to draw it between steps. */
+let lookBefore = 0;
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
 	foot: onFoot,
@@ -317,7 +327,7 @@ const death = pickDeath(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, Options > Experimental > Spare Veritech): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
-// The waves (#447, Options > Experimental > Waves): in the city, three waves
+// The waves (#447, standard since #545, `?waves=off` the kill switch): in the city, three waves
 // through the ceiling breach, a boss on the third, victory after it.
 const waves = pickWaves(search);
 const shieldTuning = { ...defaultShieldTuning };
@@ -461,7 +471,9 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						tuning: guardianTuning,
 						ground: city.solid,
 						step: guardianCode.core.stepGuardian,
-						aim: guardianCode.view.gunAim
+						aim: guardianCode.view.gunAim,
+						// Looking up and down (#546): the view and the gun's line tilt.
+						look: lookTilt ? LOOK : null
 					}
 				: null,
 		// The run's meters (#442): the loop lives in the city; the space run is as it was.
@@ -476,6 +488,14 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		death,
 		// Minmei's cassette (#450): on foot only, so with on foot's rules.
 		cassette: cassetteRules(city, !!(guardianTuning && guardianCode?.foot && city.foot)),
+		// Repair (#446): a depot's toolkit, taken on foot, held to mend the hull.
+		repair:
+			repairOn && guardianTuning && guardianCode?.foot && city.foot && city.depots.list.length
+				? {
+						racks: city.depots.list.map((d) => ({ building: d.building, at: d.rack })),
+						tuning: REPAIR
+					}
+				: null,
 		// The parked Veritech and its spare (#451): the bays worked out the first time one is lost.
 		spare: spareTuning
 			? {
@@ -500,12 +520,15 @@ const aiEdit = aiEditEnabled(search);
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
-// The Zentraedi hear you (#449, Options > Experimental): a ? when it hears you,
+// The Zentraedi hear you (#449, standard since #545, `?hear=off`): a ? when it hears you,
 // a ! and a sting when it spots you. Off, it is #411's, who always knows.
 const hearing = alertEnabled(search);
 // Minmei's cassette (#450, Options > Experimental): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
+// Repair (#446, Options > Experimental): UN Spacy depots stand in the city; a
+// toolkit from one, carried back on foot, mends the hull while a button is held.
+const repairOn = pickRepair(search);
 const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
 /** The city intruder's rules in `city`, the live table in them; null with ?roam=off. */
 function roamFor(city: CityBiome): RoamRules | null {
@@ -665,8 +688,10 @@ const runInput: RunInput = {
 	battloid: () => input.consumeBattloid(),
 	fire: () => input.firing,
 	aim: () => sightNow(),
+	look: () => input.lookTilt,
 	missile: () => input.consumeMissile(),
 	exit: () => input.consumeExit(),
+	exitHeld: () => input.exitHeld(),
 	foot: () => {
 		const intent = footSteer(run.foot) ?? input.sampleFoot(STEP_MS);
 		// A lift's ride (#465) holds the pilot still, then moves them once under the black.
@@ -1139,6 +1164,37 @@ function cassetteShot(alpha: number) {
 	};
 	return shotView(c.shot.eye, at);
 }
+let depotView: DepotView | null = null;
+const toolkitMark = document.querySelector<HTMLElement>('#toolkit');
+const repairRing = bindRepairRing(document.querySelector<SVGElement>('#repair-ring'));
+/** The depots' buildings (#446), for the last one's rule. */
+function depotIds(): number[] {
+	return rules.repair?.racks.map((r) => r.building) ?? [];
+}
+/** Repair (#446), each frame: the depots' fittings, the toolkit carried, the radial. */
+function depotFrame(eye: Vec3, live: boolean) {
+	const kit = (arrivalCity?.city ?? city)?.depots ?? null;
+	const r = run.repair;
+	if (!kit || !r || !rules.repair) {
+		if (toolkitMark && !toolkitMark.hidden) toolkitMark.hidden = true;
+		repairRing.show(null);
+		return;
+	}
+	depotView ??= kit.view();
+	const ruins = ruinsNow()?.ruins ?? null;
+	const pilot = run.foot;
+	depotView?.frame(
+		(id) => !(ruins?.fallen(id) ?? false) && !r.gone.includes(id),
+		pilot && r.toolkit ? { ...pilot.position, facing: pilot.facing } : null,
+		eye
+	);
+	if (toolkitMark && toolkitMark.hidden === r.toolkit) toolkitMark.hidden = !r.toolkit;
+	repairRing.show(
+		live && repairNow(run, rules) === 'repair' ? repairFill(r, rules.repair.tuning) : null
+	);
+	const said = `${r.toolkit ? 'kit' : ''}:${Math.round(repairFill(r, rules.repair.tuning) * 100)}`;
+	if (document.body.dataset['toolkit'] !== said) document.body.dataset['toolkit'] = said;
+}
 let cassetteView: CassetteView | null = null;
 let cassetteAudio: CassetteAudio | null = null;
 let cassetteAudioAsked = false;
@@ -1154,8 +1210,9 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 		return;
 	}
 	cassetteView ??= kit.view();
-	// The record store fallen (#531): its signs go with it.
-	cassetteView?.frame(c.phase, eye, !!ruinsNow()?.ruins.fallen(sites.store.building));
+	// A shop's building fallen (#531): its fittings and signs go with it.
+	const ruins = ruinsNow();
+	cassetteView?.frame(c.phase, eye, ruins ? (id) => ruins.ruins.fallen(id) : undefined);
 	// What it drew, for a headless check.
 	const drawn = cassetteView?.stats();
 	const said = drawn ? `${drawn.drawCalls}:${drawn.triangles}` : '';
@@ -1183,6 +1240,9 @@ function exitOffer(): ExitOffer {
 		? cassetteOffer(run.cassette, rules.cassette.sites, run.foot?.position ?? null)
 		: null;
 	if (tape) return cutsceneOn(run.cassette, run.clock) ? null : tape;
+	// Repair (#446): beside a depot's rack, take a toolkit; beside the damaged Veritech, hold.
+	const fix = repairNow(run, rules);
+	if (fix) return fix;
 	if (run.foot)
 		return kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning) ? 'in' : null;
 	if (run.arrival?.phase === 'descent') return null;
@@ -1430,6 +1490,7 @@ engine.runRenderLoop(() => {
 	for (let i = 0; i < accumulator.steps; i++) {
 		const step = stepRun(run, runInput, rules);
 		const prev = run;
+		lookBefore = run.look ?? 0;
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
 		if (catapultFired(run, step.run)) engineSound.catapult();
 		if (doorsShut(run, step.run)) engineSound.doors();
@@ -1445,6 +1506,11 @@ engine.runRenderLoop(() => {
 		if (step.cassette) {
 			if (step.cassette.taken) shieldSound.chime();
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
+		}
+		// Repair (#446): a toolkit taken, the pickup chime; the hull mended, the chime again.
+		if (step.repair) {
+			shieldSound.chime();
+			document.body.dataset['repair'] = step.repair.repaired ? 'repaired' : 'kit';
 		}
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
@@ -1742,7 +1808,13 @@ engine.runRenderLoop(() => {
 		run.mode && guardianCode
 			? shakeView(
 					thud,
-					guardianCode.view.streetView(camera, pose, run.mode.progress, run.mode.stand)
+					guardianCode.view.streetView(
+						camera,
+						pose,
+						run.mode.progress,
+						run.mode.stand,
+						lookBefore + ((run.look ?? 0) - lookBefore) * alpha
+					)
 				)
 			: camera;
 	const eye =
@@ -2041,6 +2113,8 @@ engine.runRenderLoop(() => {
 		// The pilot's feet (#531): inside a badly hurt building, smoke pools under the ceiling round them.
 		const feet = run.foot?.position ?? null;
 		for (const e of ruins.frame(frozen || paused ? 0 : fxDt, feet)) ruinEvent(ruins, e, view.eye);
+		// David (#446): the last depot standing takes 1.5 times the hits. Once a run.
+		if (rules.repair) toughenLastDepot(ruins.ruins, depotIds());
 		if (import.meta.env.MODE !== 'production') {
 			(globalThis as { __robotechRuins?: RuinKit }).__robotechRuins = ruins;
 			// Where the machine stands, for a headless check to pick a building in view.
@@ -2048,7 +2122,7 @@ engine.runRenderLoop(() => {
 		}
 	}
 	cityAudio?.frame(cityClock, inCity, ended !== null);
-	// Car alarms (#430, Options > Experimental > Car alarms): heard from the camera.
+	// Car alarms (#430, standard since #545, `?caralarm=off`): heard from the camera.
 	const alarms = breakables?.alarms;
 	if (alarms && carAlarmsOn && !carAlarmAudioAsked) {
 		carAlarmAudioAsked = true;
@@ -2069,6 +2143,7 @@ engine.runRenderLoop(() => {
 	{
 		const seen = tapeShot ?? (seat === null ? footView : null) ?? camera;
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
+		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 	}
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
 	// The supplies lying about the city (#443), made the first time a run has some.

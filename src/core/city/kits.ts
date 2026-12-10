@@ -15,7 +15,12 @@ export const KIT_IDS = [
 	'boxes',
 	'furniture',
 	'office',
-	'sd_macross'
+	'sd_macross',
+	'tape',
+	'boombox',
+	'fuel',
+	'missiles',
+	'dumbfire'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -31,6 +36,12 @@ export const INDOOR_KITS: readonly KitId[] = ['office'];
  * viewer (render/city/kitViewer.ts, `?kit=<id>`). Outside every frame budget.
  */
 export const VIEWER_KITS: readonly KitId[] = ['sd_macross'];
+
+/**
+ * The pickups' kits (#539): Minmei's tape and its stereo, and the run's
+ * supplies. Fetched when a run lays them out, never with the street's.
+ */
+export const PICKUP_KITS: readonly KitId[] = ['tape', 'boombox', 'fuel', 'missiles', 'dumbfire'];
 
 /** Where the game fetches a kit from. */
 export function kitUrl(id: KitId): string {
@@ -191,7 +202,13 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'office/wall-c-1': [0.55, 3.7, 0.296],
 	'sd_macross/regult': [8.155, 18.67, 8.686],
 	'sd_macross/glaug': [10.795, 16.55, 17.187],
-	'sd_macross/miriya': [10.202, 16.75, 8.773]
+	'sd_macross/miriya': [10.202, 16.75, 8.773],
+	'tape/tape': [0.15, 0.024, 0.124],
+	'boombox/boombox': [1.395, 1.014, 0.468],
+	'boombox/display': [0.892, 0.173, 0],
+	'fuel/fuel': [3.2, 2.936, 1.665],
+	'missiles/missiles': [2.8, 1.344, 2.454],
+	'dumbfire/dumbfire': [3.6, 3.202, 2.077]
 };
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
@@ -334,7 +351,13 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'office/wall-c-1': 16,
 	'sd_macross/regult': 6580,
 	'sd_macross/glaug': 7836,
-	'sd_macross/miriya': 6270
+	'sd_macross/miriya': 6270,
+	'tape/tape': 153,
+	'boombox/boombox': 398,
+	'boombox/display': 105,
+	'fuel/fuel': 355,
+	'missiles/missiles': 92,
+	'dumbfire/dumbfire': 995
 };
 
 /**

@@ -97,15 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?hear=on` (core/guide/alert, core/guide/roam): the city's Zentraedi hear and spot you.
-	toggle({
-		param: 'hear',
-		on: 'on',
-		label: 'Zentraedi hear you',
-		about:
-			'The city intruder only knows what it hears or sees: a ? when it hears you, a ! and a sting when it spots you',
-		issue: 449
-	}),
 	// `?death=on` (core/death/death pickDeath, ui/hud/mia): hull hits, MIA and the retry, in the city.
 	toggle({
 		param: 'death',
@@ -123,15 +114,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'With Death on: a Zentraedi that sees your parked Veritech wrecks it, and one spare rises from bay doors across the city',
 		issue: 451
-	}),
-	// `?waves=on` (core/waves, core/run, ui/hud/waveHud): the roguelike loop's waves.
-	toggle({
-		param: 'waves',
-		on: 'on',
-		label: 'Waves',
-		about:
-			'Three waves through the ceiling breach, a quiet spell between, a boss on the third; beat it and the run is won',
-		issue: 447
 	}),
 	// `?meters=on` (core/meters, core/run, ui/hud/meterBars): the roguelike loop's meters.
 	toggle({
@@ -155,17 +137,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'smooth', label: 'B: Smooth glide' }
 		]
 	}),
-	// `?dumbcrate=crate` (render/city/supplyView pickDumbfireCrate): the dumbfire crate's look, for the #445 card.
-	choice({
-		param: 'dumbcrate',
-		label: 'Dumbfire crate',
-		about: 'With Run meters on: how the rare dumbfire crate looks at the roadside',
-		issue: 445,
-		options: [
-			{ value: 'tube', label: 'A: One big round' },
-			{ value: 'crate', label: 'B: Red-banded crate' }
-		]
-	}),
 	// `?dumbticks=green` (ui/hud/meterBars pickDumbfireTicks): a dumbfire's ticks on the bar, for the #445 card.
 	choice({
 		param: 'dumbticks',
@@ -177,16 +148,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'green', label: 'B: Green, as salvos' }
 		]
 	}),
-	// `?caralarm=on` (core/audio/carAlarm pickCarAlarm, ui/carAlarmAudio): a dented
-	// car's alarm, David's own recordings (his verdict D on #470).
-	toggle({
-		param: 'caralarm',
-		on: 'on',
-		label: 'Car alarms',
-		about:
-			'Dent a car in Macross City and its alarm goes off for 8 s; hit it again to choke it off',
-		issue: 430
-	}),
 	// `?buildings=on` (core/city/ruin pickRuins, render/city/ruinView): buildings take damage and come down.
 	toggle({
 		param: 'buildings',
@@ -195,6 +156,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Macross City buildings take damage by size: badly hurt, every window goes and smoke pours out; finished off, they rumble, then fall into burning rubble',
 		issue: 454
+	}),
+	// `?repair=on` (core/depot/depots pickRepair, core/depot/repair, render/city/depotView): the depots and the repair.
+	toggle({
+		param: 'repair',
+		on: 'on',
+		label: 'Repair',
+		about:
+			'With Death on: UN Spacy depots stand in the city. Get out, take a toolkit from one, and hold the button beside the Veritech to mend its hull',
+		issue: 446
 	}),
 	// `?rubble=b` (render/city/rubble pickRubbleLook): what a fallen building's rubble looks like, for the #537 card.
 	choice({
