@@ -89,7 +89,9 @@ export const FILM_USES = {
 	 */
 	foeGun: { clips: ['machine_gun', 'machine_gun_fire'], lufs: -18 },
 	/** A city foe's joints as it turns sharply (#482, guide/creak): the transform's actuator, at the foe. */
-	foeActuator: { clips: ['actuator'], lufs: -22 }
+	foeActuator: { clips: ['actuator'], lufs: -22 },
+	/** A battle pod's foot coming down, or landing (#448): the mech footstep, at the pod. */
+	foeStep: { clips: ['mech_footstep'], lufs: -23 }
 } as const satisfies Record<string, FilmUse>;
 
 /**

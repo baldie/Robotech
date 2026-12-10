@@ -1,0 +1,139 @@
+/**
+ * The battle pods (#448, decision #489 A): with Options > Experimental >
+ * Battle pods on, the intruder you chase in space and follow into Macross
+ * City is a Zentraedi tactical battlepod (the Regult, Canon.md), the wave
+ * fodder with it; the officer's battlepod (the Glaug) leads wave two; and the
+ * Female Power Armor the game used before is wave three's boss.
+ *
+ * - **Models by role.** Which model a foe wears is `FOE_MODELS[role]`, a
+ *   table: David's own pod model replaces the SD figure (#436's kit) by
+ *   changing one row, with nothing else to touch.
+ * - **Walkers.** A pod flies on its thrusters in space and on the way in
+ *   (the database: "maneuver in space combat"), and once loose in the city it
+ *   walks the streets and jumps on them (guide/roam's `walker`): its body
+ *   rides `stand` metres over the street on its legs.
+ *
+ * Off (today), every foe is the Female Power Armor and none walks.
+ * Engine-free. Taste calls (taste:silhouettes, taste:pacing): the stand
+ * heights and the gait are guesses, not yet seen by David.
+ */
+import type { Lead, Walker } from '../guide/lead';
+import type { Role } from '../waves/waves';
+
+/** A foe's look: the Female Power Armor (craft `queadluun`), or an SD kit figure (#436). */
+export type FoeModelId = 'queadluun' | 'regult' | 'glaug';
+
+export interface FoeModel {
+	/** Where it comes from: the craft's own model, or an item of the `sd_macross` kit. */
+	readonly source: { readonly kind: 'craft' } | { readonly kind: 'kit'; readonly item: string };
+	/**
+	 * Walkers only: its body's centre over its soles, metres. The model is
+	 * hung this far below the foe's position, so the position is its body
+	 * (what the marker, the lock and the guns aim at).
+	 */
+	readonly stand: number | null;
+}
+
+export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
+	queadluun: { source: { kind: 'craft' }, stand: null },
+	// 18.67 m to the top of its launchers (Canon.md): the egg rides about 13 m up.
+	regult: { source: { kind: 'kit', item: 'regult' }, stand: 13 },
+	// 16.55 m: its hull sits lower on the same legs.
+	glaug: { source: { kind: 'kit', item: 'glaug' }, stand: 10.5 }
+};
+
+/** The model each wave role wears with the pods on (#448). David's own pod model replaces a row. */
+export const FOE_MODELS: Readonly<Record<Role, FoeModelId>> = {
+	tactical: 'regult',
+	officer: 'glaug',
+	boss: 'queadluun'
+};
+
+/** The role of the intruder you chase in space and follow in: the first wave's lead. */
+export const INTRUDER_ROLE: Role = 'tactical';
+
+/** What the pods are, when on. */
+export interface PodTuning {
+	readonly models: Readonly<Record<Role, FoeModelId>>;
+}
+
+export const PODS: PodTuning = { models: FOE_MODELS };
+
+/** Options > Experimental > Battle pods (`?pods=on`); null off, today's power armour everywhere. */
+export function pickPods(search: string): PodTuning | null {
+	const raw = new URLSearchParams(search).get('pods')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true' ? PODS : null;
+}
+
+/** The model a foe wears: by its role with the pods on, else the power armour. */
+export function foeModel(role: Role | undefined, pods: PodTuning | null | undefined): FoeModelId {
+	if (!pods) return 'queadluun';
+	return pods.models[role ?? INTRUDER_ROLE];
+}
+
+/** The model the space chase's intruder wears: the one you then follow in. */
+export function intruderModel(pods: PodTuning | null | undefined): FoeModelId {
+	return foeModel(INTRUDER_ROLE, pods);
+}
+
+/**
+ * A foe turned loose in the city (guide/roam startRoam): a walker if its
+ * model walks. Already one, or flying, it is returned as it is.
+ */
+export function asWalker(lead: Lead, pods: PodTuning | null | undefined): Lead {
+	if (!pods || lead.walker) return lead;
+	const stand = FOE_LOOKS[foeModel(lead.role, pods)].stand;
+	if (stand === null) return lead;
+	return {
+		...lead,
+		role: lead.role ?? INTRUDER_ROLE,
+		walker: { stand, grounded: false, stride: 0, hopMs: 0 }
+	};
+}
+
+/** How a walker's stride shows (render): its body's bob and sway, from metres walked. */
+export const GAIT = {
+	/** Metres a stride: one foot down each. */
+	stride: 9,
+	/** Its body lifts this much between footfalls, metres. */
+	bob: 0.9,
+	/** ...and rocks this far side to side, radians. */
+	sway: 0.05
+} as const;
+
+/** Its body's lift (m) and roll (rad) at `stride` metres walked; still in the air. */
+export function gaitPose(walker: Walker | null | undefined): { lift: number; roll: number } {
+	if (!walker || !walker.grounded) return { lift: 0, roll: 0 };
+	const k = (walker.stride / GAIT.stride) * Math.PI;
+	return { lift: Math.abs(Math.sin(k)) * GAIT.bob, roll: Math.cos(k) * GAIT.sway };
+}
+
+/** A walker on its feet has its thrusters at rest: its flight loop this much as loud (#147). */
+export const WALKING_VOICE = 0.2;
+
+/**
+ * A foe's model and its stride, as drawn (#448): which it wears, and a
+ * walker's bob (m) and sway (rad) this frame. A walker on its legs in the
+ * city stays upright whatever its flight said, and burns no thrusters.
+ */
+export interface FoeLook {
+	readonly model: FoeModelId;
+	readonly lift: number;
+	readonly roll: number;
+	/** On its legs: upright, thrusters out. */
+	readonly walking: boolean;
+}
+
+/** How to draw `foe` (render/mission): its role's model, and its stride if it walks. */
+export function foeLook(foe: Lead, pods: PodTuning | null | undefined): FoeLook {
+	const { lift, roll } = gaitPose(foe.walker);
+	return { model: foeModel(foe.role, pods), lift, roll, walking: !!foe.walker?.grounded };
+}
+
+/** The intruder's flight loop (#147) for a walker: hushed on its feet, full in a jump or a drop. */
+export function podVoice<V extends { readonly gain: number }>(
+	voice: V,
+	walker: Walker | null | undefined
+): V {
+	return walker?.grounded ? { ...voice, gain: voice.gain * WALKING_VOICE } : voice;
+}

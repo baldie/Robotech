@@ -24,11 +24,11 @@
 import type { Vec3 } from '../math';
 import { ROAM } from '../guide/roam';
 import { CITY_DISTANCE } from './city';
-import { FILM_USES, filmGain, type FilmClip } from './film';
+import { FILM_USES, filmGain, FOOTSTEP_OFFSET, type FilmClip } from './film';
 import { pickLevel } from './engine';
 import { voiceAt, type Ear } from './intruder';
 
-export type FoeSoundKind = 'gun' | 'actuator';
+export type FoeSoundKind = 'gun' | 'actuator' | 'step';
 
 /** Something a foe did that is heard: a burst opened, or a turn started, at `at`. */
 export interface FoeHeard {
@@ -64,6 +64,12 @@ export const FOE_SOUND = {
 		voices: { desktop: 2, lowPower: 1 },
 		/** Across every foe, turns closer together than this (ms) are one (each foe has its own gap, guide/creak). */
 		gapMs: 250
+	},
+	/** A battle pod's footfall (#448): heavy, but it does not carry like gunfire. */
+	step: {
+		farthest: 500,
+		voices: { desktop: 2, lowPower: 1 },
+		gapMs: 120
 	}
 } as const;
 
@@ -88,7 +94,7 @@ export interface FoeSoundState {
 
 export const FOE_SOUND_IDLE: FoeSoundState = {
 	gunTurn: 0,
-	lastMs: { gun: -Infinity, actuator: -Infinity }
+	lastMs: { gun: -Infinity, actuator: -Infinity, step: -Infinity }
 };
 
 /** 0-1: the city's law (core/audio/city), and nothing past `farthest`. */
@@ -126,8 +132,17 @@ export function hearFoes(
 		if (fall <= 0 || nowMs - lastMs[h.kind] < spec.gapMs) continue;
 		lastMs[h.kind] = nowMs;
 		const take =
-			h.kind === 'gun' ? FOE_GUN[gunTurn++ % FOE_GUN.length]! : { clip: 'actuator' as const };
-		const use = h.kind === 'gun' ? FILM_USES.foeGun : FILM_USES.foeActuator;
+			h.kind === 'gun'
+				? FOE_GUN[gunTurn++ % FOE_GUN.length]!
+				: h.kind === 'step'
+					? { clip: 'mech_footstep' as const, from: FOOTSTEP_OFFSET }
+					: { clip: 'actuator' as const };
+		const use =
+			h.kind === 'gun'
+				? FILM_USES.foeGun
+				: h.kind === 'step'
+					? FILM_USES.foeStep
+					: FILM_USES.foeActuator;
 		const far = Math.min(1, d / 200);
 		plays.push({
 			kind: h.kind,

@@ -163,6 +163,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'On foot: find the tape in a record store, play it on a stereo across the city, and the Zentraedi in earshot stand transfixed',
 		issue: 450
 	}),
+	// `?pods=on` (core/foes/pods pickPods, guide/roam walker, render/mission): the battle pods.
+	toggle({
+		param: 'pods',
+		on: 'on',
+		label: 'Battle pods',
+		about:
+			"The intruder you follow in is a Zentraedi tactical battlepod that walks and jumps the streets; an officer's pod leads wave two, and the Female Power Armor is wave three's boss",
+		issue: 448
+	}),
 	// `?sdf1=new` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b): the CGTrader SDF-1.
 	toggle({
 		param: 'sdf1',

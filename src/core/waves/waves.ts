@@ -21,10 +21,10 @@
  * Who comes is data: `LINEUP`, a table of slots, wave by wave. David's lineup
  * and order are tactical battle pods first, then an officer's pod with two of
  * them, then the boss (the Female Power Armor the game uses today) with two
- * officer's pods. Until David's pod models land (#448) every slot is today's
- * intruder, at its slot's damage tier; #448 swaps the models in by role, with
- * no change here. Canon.md has no pod entries yet, so the roles are named
- * for what they are, not Regult or Glaug.
+ * officer's pods. Each slot is today's intruder at its slot's damage tier,
+ * unless Options > Experimental > Battle pods (#448, core/foes/pods) dresses
+ * the roles by its table: the tactical and officer's battlepods (Canon.md),
+ * walking the streets, and the power armour for the boss.
  *
  * The first foe of the wave is `run.lead` (the one the marker, the lock and
  * its voice follow); the rest are `escorts`. When the lead falls with an

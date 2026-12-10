@@ -80,6 +80,23 @@ export interface Lead {
 	 * or woken and never held again. Absent or null: it never heard it.
 	 */
 	readonly transfix?: Transfix | null;
+	/**
+	 * A battle pod on its legs in the city (#448, core/foes/pods asWalker):
+	 * guide/roam keeps it on the street and makes it jump. Absent or null: it flies.
+	 */
+	readonly walker?: Walker | null;
+}
+
+/** A walker's legs (#448): where it stands, whether it is on them, how far it has walked. */
+export interface Walker {
+	/** Its body's centre over its soles, metres: `position.y` on the street. */
+	readonly stand: number;
+	/** On its feet; false in a jump or a drop. */
+	readonly grounded: boolean;
+	/** Metres walked, for its stride: the footfalls and the bob. */
+	readonly stride: number;
+	/** Ms to its next jump, counted while it walks. */
+	readonly hopMs: number;
 }
 
 /** A wave's arrival through the way in (#447, core/waves stepDrop): the wall's doors (#594) or the torn ceiling. */

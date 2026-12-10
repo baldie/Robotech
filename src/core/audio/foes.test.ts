@@ -128,3 +128,15 @@ describe('pickFoeSound', () => {
 		expect(pickFoeSound('')).toBe(1);
 	});
 });
+
+describe('a battle pod’s feet (#448)', () => {
+	it('plays the mech footstep at the pod, from where the foot lands, and not past its range', () => {
+		const step = (x: number): FoeHeard => ({ kind: 'step', at: { x, y: 0, z: 0 } });
+		const near = hearFoes(FOE_SOUND_IDLE, 0, [step(40)], ear, 1, still).plays;
+		expect(near).toHaveLength(1);
+		expect(near[0]!.clip).toBe('mech_footstep');
+		expect(near[0]!.offset).toBeGreaterThan(0);
+		expect(near[0]!.pan).toBeGreaterThan(0);
+		expect(hearFoes(FOE_SOUND_IDLE, 0, [step(FOE_SOUND.step.farthest + 1)], ear).plays).toEqual([]);
+	});
+});

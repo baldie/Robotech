@@ -459,6 +459,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			}
 		},
 		foes(plays, lowPower) {
+			// A pod's footfall (#448) asks for the footstep, as the Veritech's own feet do.
+			if (plays.some((p) => p.kind === 'step')) wantFootsteps();
 			for (const play of plays) {
 				const mine = [...foeVoices].filter(([, v]) => v.kind === play.kind);
 				const cap = FOE_SOUND[play.kind].voices[lowPower ? 'lowPower' : 'desktop'];
@@ -473,7 +475,9 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 					foeVoices.delete(quietest);
 					fade(quietest, 0.04);
 				}
-				const voice = playUse(play.kind === 'gun' ? 'foeGun' : 'foeActuator', {
+				const use =
+					play.kind === 'gun' ? 'foeGun' : play.kind === 'step' ? 'foeStep' : 'foeActuator';
+				const voice = playUse(use, {
 					clip: play.clip,
 					gain: play.gain,
 					pan: play.pan,
