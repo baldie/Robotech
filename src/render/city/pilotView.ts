@@ -1,16 +1,20 @@
-// The pilot on foot (#222, #421): David's helmeted pilot (assets/source/pilot),
-// an original generic UN Spacy-style pilot, not a canon character (Canon.md).
-// 1.78 m to the top of the helmet, human scale beside a 14 m Battloid.
+// The pilot on foot (#222, #421, #649): David's own pilot, made with TRELLIS
+// (assets/source/pilot-trellis, rigged by tools/pilot/rig.ts), an original
+// generic UN Spacy-style pilot, not a canon character (Canon.md). 1.80 m to
+// the top of the helmet, human scale beside a 14 m Battloid. `?pilot=old`
+// (core/onfoot/pilotModel) draws #421's instead (assets/source/pilot).
 //
 // Loaded once, the first time on foot is built, and drawn in the city's look:
 // the props' cel shader (propShader.ts: the city's key light in bands, its
-// haze, ink on every crease) with the skin added, three draws (pilotGeometry:
-// the body, and `accent` and `squadron` on their own for a player's colours).
+// haze, ink on every crease) with the skin added (pilotGeometry). David's
+// pilot is one draw, its texture an atlas; the old one is three, the body
+// and `accent` and `squadron` on their own for a player's colours.
 // The rig has no clips: core/onfoot/pilotRig poses its joints from the run
 // cycle, the crouch, the crouch-walk and the jump, and keeps a foot on the floor.
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { Constants } from '@babylonjs/core/Engines/constants';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Color3, Quaternion, Vector3 } from '@babylonjs/core/Maths/math';
@@ -23,7 +27,8 @@ import '@babylonjs/core/Shaders/ShadersInclude/bonesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/bonesVertex';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { PILOT_JOINTS, PILOT_REST, pilotBody, type PilotJoint } from '../../core/onfoot/pilotRig';
-import { GAME_VARIANT, PILOT_FILE, PILOT_MODEL, variantRoot } from '../gameAssets';
+import type { PilotModel } from '../../core/onfoot/pilotModel';
+import { GAME_VARIANT, PILOT_FILE, PILOT_MODELS, variantRoot } from '../gameAssets';
 import { WORLD_GROUP } from '../groups';
 import type { CityLook } from './looks';
 import { pilotParts, toDisplay, type PilotPrimitive, type PilotSlot } from './pilotGeometry';
@@ -65,6 +70,7 @@ precision highp float;
 attribute vec3 position;
 attribute vec3 normal;
 attribute vec4 color;
+attribute vec2 uv;
 attribute vec3 bary;
 #include<bonesDeclaration>
 uniform mat4 world;
@@ -82,7 +88,7 @@ void main() {
 	vec4 p = finalWorld * vec4(position, 1.0);
 	vPos = p.xyz;
 	vNormal = normalize(mat3(finalWorld) * normal);
-	vUV = vec2(0.5);
+	vUV = uv;
 	vColor = vec4(color.rgb * tint, color.a);
 	vBary = bary;
 	vFade = vec2(1.0);
@@ -94,14 +100,14 @@ function pilotMaterial(
 	name: string,
 	look: CityLook,
 	tint: readonly [number, number, number],
-	white: RawTexture
+	map: BaseTexture
 ): ShaderMaterial {
 	const m = new ShaderMaterial(
 		name,
 		scene,
 		{ vertexSource: PILOT_VERTEX, fragmentSource: propFragment('off') },
 		{
-			attributes: ['position', 'normal', 'color', 'bary'],
+			attributes: ['position', 'normal', 'color', 'uv', 'bary'],
 			uniforms: [
 				'world',
 				'viewProjection',
@@ -116,7 +122,7 @@ function pilotMaterial(
 			samplers: ['map']
 		}
 	);
-	m.setTexture('map', white);
+	m.setTexture('map', map);
 	m.setColor3('tint', new Color3(...tint));
 	m.setVector3('key', new Vector3(...look.key).normalize());
 	m.setVector3('haze', new Vector3(...look.haze));
@@ -129,50 +135,66 @@ function pilotMaterial(
 	return m;
 }
 
-/** The model's primitives as plain arrays, colours in display values. */
-function primitives(container: AssetContainer): { prims: PilotPrimitive[]; from: AbstractMesh[] } {
+/**
+ * The model's primitives as plain arrays, colours in display values, and the
+ * texture they share, if any (#649: David's pilot is one atlas).
+ */
+function primitives(container: AssetContainer): {
+	prims: PilotPrimitive[];
+	from: AbstractMesh[];
+	map: BaseTexture | null;
+} {
 	const prims: PilotPrimitive[] = [];
 	const from: AbstractMesh[] = [];
+	let map: BaseTexture | null = null;
 	for (const mesh of container.meshes) {
 		const positions = mesh.getVerticesData('position');
 		const indices = mesh.getIndices();
 		const joints = mesh.getVerticesData('matricesIndices');
 		const weights = mesh.getVerticesData('matricesWeights');
 		if (!positions || !indices || !joints || !weights || !mesh.material) continue;
-		const base = (mesh.material as { albedoColor?: Color3 }).albedoColor ?? Color3.White();
+		const material = mesh.material as { albedoColor?: Color3; albedoTexture?: BaseTexture | null };
+		const base = material.albedoColor ?? Color3.White();
+		map ??= material.albedoTexture ?? null;
 		prims.push({
 			material: mesh.material.name,
 			color: [toDisplay(base.r), toDisplay(base.g), toDisplay(base.b)],
 			positions,
 			indices,
 			joints,
-			weights
+			weights,
+			uvs: material.albedoTexture ? mesh.getVerticesData('uv') : null
 		});
 		from.push(mesh);
 	}
-	return { prims, from };
+	return { prims, from, map };
 }
 
 /** A load started ahead of the first time on foot (`preloadPilot`), not yet taken. */
-const preloads = new WeakMap<Scene, Promise<AssetContainer>>();
+const preloads = new WeakMap<Scene, { model: PilotModel; load: Promise<AssetContainer> }>();
 
-const loadPilot = (scene: Scene) =>
-	LoadAssetContainerAsync(`${variantRoot(PILOT_MODEL, GAME_VARIANT)}${PILOT_FILE}`, scene);
+const loadPilot = (scene: Scene, model: PilotModel) =>
+	LoadAssetContainerAsync(`${variantRoot(PILOT_MODELS[model], GAME_VARIANT)}${PILOT_FILE}`, scene);
 
 /**
- * Starts fetching the pilot with the city (71 KB), so it is in by the time the
- * pilot gets out. The next `createPilotView` on the scene takes it; one after
- * that loads its own (each view disposes what it took).
+ * Starts fetching the pilot with the city (140 KB; the old one 71 KB), so it
+ * is in by the time the pilot gets out. The next `createPilotView` on the
+ * scene takes it; one after that loads its own (each view disposes what it
+ * took). The same `model` as the views', or a view loads its own.
  */
-export function preloadPilot(scene: Scene): void {
+export function preloadPilot(scene: Scene, model: PilotModel = 'trellis'): void {
 	if (preloads.has(scene)) return;
-	const load = loadPilot(scene);
+	const load = loadPilot(scene, model);
 	// Nobody may ever take it: a failure is reported when it is taken.
 	load.catch(() => undefined);
-	preloads.set(scene, load);
+	preloads.set(scene, { model, load });
 }
 
-export function createPilotView(scene: Scene, look: CityLook): PilotView {
+export function createPilotView(
+	scene: Scene,
+	look: CityLook,
+	model: PilotModel = 'trellis'
+): PilotView {
 	const root = new TransformNode('Pilot', scene);
 	root.rotationQuaternion = Quaternion.Identity();
 	root.setEnabled(false);
@@ -186,8 +208,16 @@ export function createPilotView(scene: Scene, look: CityLook): PilotView {
 
 	function build(loaded: AssetContainer) {
 		container = loaded;
-		white = RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene, false);
-		const { prims, from } = primitives(loaded);
+		const { prims, from, map } = primitives(loaded);
+		const texture =
+			map ??
+			(white = RawTexture.CreateRGBATexture(
+				new Uint8Array([255, 255, 255, 255]),
+				1,
+				1,
+				scene,
+				false
+			));
 		const skeleton = from[0]?.skeleton ?? null;
 		const parent = from[0]?.parent ?? null;
 		for (const part of pilotParts(prims)) {
@@ -196,6 +226,7 @@ export function createPilotView(scene: Scene, look: CityLook): PilotView {
 			data.positions = part.positions;
 			data.normals = part.normals;
 			data.colors = part.colors;
+			data.uvs = part.uvs;
 			data.indices = part.indices;
 			data.applyToMesh(mesh, false);
 			mesh.setVerticesData('bary', part.bary, false, 3);
@@ -208,7 +239,7 @@ export function createPilotView(scene: Scene, look: CityLook): PilotView {
 			mesh.isPickable = false;
 			// Skinned, its bounds are the bind pose's: never culled by them.
 			mesh.alwaysSelectAsActiveMesh = true;
-			const material = pilotMaterial(scene, `Pilot ${part.slot}`, look, part.tint, white);
+			const material = pilotMaterial(scene, `Pilot ${part.slot}`, look, part.tint, texture);
 			mesh.material = material;
 			materials.set(part.slot, material);
 			meshes.push(mesh);
@@ -234,8 +265,11 @@ export function createPilotView(scene: Scene, look: CityLook): PilotView {
 		apply(wanted);
 	}
 
-	const load = preloads.get(scene) ?? loadPilot(scene);
+	const preloaded = preloads.get(scene);
 	preloads.delete(scene);
+	if (preloaded && preloaded.model !== model)
+		void preloaded.load.then((c) => c.dispose()).catch(() => undefined);
+	const load = preloaded?.model === model ? preloaded.load : loadPilot(scene, model);
 	const ready = load
 		.then((loaded) => (disposed ? loaded.dispose() : build(loaded)))
 		.catch((error: unknown) => console.error('The pilot could not load', error));

@@ -21,8 +21,8 @@ import { box } from '../collision/proxy';
 import { createPilot, PILOT, stepPilot, strideLengthAt, type FootIntent } from './pilot';
 
 /** The shipped model's glTF JSON: the chunk after the GLB header, no decoding needed. */
-function shippedModel() {
-	const glb = readFileSync('public/assets/pilot/slice/pilot.glb');
+function shippedModel(model = 'pilot') {
+	const glb = readFileSync(`public/assets/${model}/slice/pilot.glb`);
 	const length = glb.readUInt32LE(12);
 	return JSON.parse(glb.subarray(20, 20 + length).toString('utf8')) as {
 		nodes: { name?: string; translation?: number[]; rotation?: number[]; children?: number[] }[];
@@ -57,6 +57,34 @@ describe("the pilot's rig (#421)", () => {
 			expect(rest.parent, name).toBe(
 				parent && PILOT_JOINTS.includes(parent.name as never) ? parent.name : null
 			);
+		}
+	});
+
+	it('is David’s TRELLIS pilot’s too (#649): the legs and spine to the millimetre, its own arms', () => {
+		const model = shippedModel('pilot-trellis');
+		const skin = model.skins[0]!.joints.map((j) => model.nodes[j]!.name);
+		expect(skin).toEqual([...PILOT_JOINTS]);
+		const arm = /^(upper_arm|lower_arm|hand|fingers_1|fingers_2|thumb)_/;
+		for (const index of model.skins[0]!.joints) {
+			const node = model.nodes[index]!;
+			const name = node.name as keyof typeof PILOT_REST;
+			const [x, y, z] = node.translation ?? [0, 0, 0];
+			expect(node.rotation ?? [0, 0, 0, 1], name).toEqual([0, 0, 0, 1]);
+			const parent = model.nodes.find((n) => n.children?.includes(index));
+			expect(PILOT_REST[name].parent, name).toBe(
+				parent && PILOT_JOINTS.includes(parent.name as never) ? parent.name : null
+			);
+			if (arm.test(name)) {
+				// Out along its own side in the T-pose, as the poses are written for.
+				if (/^(lower_arm|hand)_/.test(name)) {
+					expect(Math.sign(x!), name).toBe(name.endsWith('_L') ? 1 : -1);
+					expect(Math.abs(y!) + Math.abs(z!), name).toBeLessThan(1e-6);
+				}
+				continue;
+			}
+			expect(x, name).toBeCloseTo(PILOT_REST[name].at.x, 5);
+			expect(y, name).toBeCloseTo(PILOT_REST[name].at.y, 5);
+			expect(z, name).toBeCloseTo(PILOT_REST[name].at.z, 5);
 		}
 	});
 

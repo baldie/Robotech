@@ -60,6 +60,7 @@ import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, FRAME_MS, type FootStage } from './footStage';
 import { createAllInsides } from './allInsides';
 import { preloadPilot } from './pilotView';
+import { pickPilotModel } from '../../core/onfoot/pilotModel';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
 import { CITY_SMOKE_LOOK } from '../smokeView';
@@ -589,7 +590,8 @@ function footKit(
 		: null;
 	const budget = lowPower ? FRAME_MS.lowPower : FRAME_MS.desktop;
 	// The pilot's model (#421), fetched with the city so it is in before anyone gets out.
-	preloadPilot(scene);
+	const pilot = pickPilotModel(search);
+	preloadPilot(scene, pilot);
 	const protoculture = pickProtoculture(search)
 		? createProtoculture(world, { offices: pickOffices(search) })
 		: null;
@@ -603,6 +605,7 @@ function footKit(
 		stage: (tuning) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),
+				pilot,
 				stream,
 				shutters: pickShutters(search),
 				lifts: pickLifts(search),

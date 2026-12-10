@@ -10,6 +10,7 @@
  * baked, skinless `slice` variants.
  */
 import { CRAFTS, PLAYER_CRAFT } from '../core/craft';
+import type { PilotModel } from '../core/onfoot/pilotModel';
 
 /** The SDF-1. */
 export const CARRIER_MODEL = 'sdf1';
@@ -21,10 +22,15 @@ export const FLEET_MODEL = 'flagship';
 export const HERO_FLEET_MODEL = 'nupetiet';
 export const GAME_VARIANT = 'slice';
 /**
- * The pilot on foot (#421): David's helmeted pilot, skinned (23 joints), loaded
- * by render/city/pilotView in the city only, the first time on foot is built.
+ * The pilot on foot, skinned (23 joints), loaded by render/city/pilotView in
+ * the city only, the first time on foot is built: David's TRELLIS pilot
+ * (#649), or with `?pilot=old` (core/onfoot/pilotModel) the one it replaced
+ * (#421).
  */
-export const PILOT_MODEL = 'pilot';
+export const PILOT_MODELS: Readonly<Record<PilotModel, string>> = {
+	trellis: 'pilot-trellis',
+	old: 'pilot'
+};
 /** Its file: the pipeline keeps the source's name, a .glb. */
 export const PILOT_FILE = 'pilot.glb';
 /** The hero with the whole transform, Guardian and Battloid (#218, #219), loaded instead of its slice in the city. */

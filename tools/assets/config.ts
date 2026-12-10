@@ -443,6 +443,31 @@ export const MODELS: ModelConfig[] = [
 		}
 	},
 	{
+		// The pilot on foot (#649): David's own model, made with TRELLIS, rigged
+		// by tools/pilot/rig.ts to the same 23 joints as the pilot above, which it
+		// replaces (`?pilot=old` brings that one back). Bound standing, arms down,
+		// so its longest side is its height, 1.797 m, kept as made. One material
+		// on a 1024 atlas; never joined or baked, the skin is the point.
+		id: 'pilot-trellis',
+		source: 'assets/source/pilot-trellis/pilot.glb',
+		realWorldLength: 1.797,
+		longestAxis: 'y',
+		variants: {
+			slice: {
+				targetTriangles: null,
+				maxTriangles: 15_000,
+				// Standing on its soles, as the source is.
+				pivot: 'base',
+				maxTextureSize: 1024,
+				keepMaps: ['baseColor'],
+				join: false,
+				bakePose: false,
+				compress: 'draco',
+				textureCompress: 'webp'
+			}
+		}
+	},
+	{
 		id: 'veritech',
 		source: 'assets/source/veritech/scene.gltf',
 		realWorldLength: 14.23,
