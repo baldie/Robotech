@@ -3,6 +3,7 @@ import { cityLayout } from './layout';
 import { gap } from './placement';
 import { pickupGuess, PROTOCULTURE_SPREAD, protocultureCounts } from './protoculture';
 import { pickupChecks, pickupSample } from './protoculture.checks';
+import { pickProtoculture } from './pick';
 
 const city = cityLayout(1);
 describe('pickupFloors (#415)', () => {
@@ -66,4 +67,15 @@ describe('protocultureCounts (#439, rule 1)', () => {
 // which `npm run ci` and CI run (#472).
 describe('pickups, a sample of the city', () => {
 	pickupChecks({ city, ids: pickupSample(city, 48, 16), minHolding: 6, offices: 1, revisits: 6 });
+});
+
+describe('pickProtoculture (#361): standard since David kept it', () => {
+	it('is on by default, and `?protoculture=off` is a kill switch', () => {
+		expect(pickProtoculture('')).toBe(true);
+		expect(pickProtoculture('?biome=city')).toBe(true);
+		expect(pickProtoculture('?protoculture=on')).toBe(true);
+		expect(pickProtoculture('?protoculture=off')).toBe(false);
+		expect(pickProtoculture('?protoculture=0')).toBe(false);
+		expect(pickProtoculture('?protoculture=false')).toBe(false);
+	});
 });

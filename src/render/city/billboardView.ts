@@ -1,6 +1,6 @@
 // The Miss Macross billboard (#271): the board on a roof by the boulevard and its
-// posters at street level (core/city/billboard places them). Behind Options >
-// Experimental > Miss Macross billboard; nothing here is built otherwise.
+// posters at street level (core/city/billboard places them). Standard since
+// David kept it (2026-12-09); `?billboard=off` builds none of it.
 //
 // All of it is one 512 px canvas texture drawn in code, in the shop signs'
 // inked pastel style: lettering and an abstract sunburst, no character, no
