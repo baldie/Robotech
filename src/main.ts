@@ -157,6 +157,7 @@ import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { createMeterBars, pickDumbfireTicks } from './ui/hud/meterBars';
 import { createPickupWord, pickPickupWord } from './ui/hud/pickupWord';
+import { createTapeMark, pickTapeHud, tapeForced, tapeShown } from './ui/hud/tapeMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
 import type { BayView } from './render/city/bayView';
@@ -414,8 +415,10 @@ watchProtoculture(city?.foot?.protoculture ?? null);
 // the collected event, so a headless capture can raise it. `?pickupword=off`;
 // Options > Experimental > Pickup word picks its motion (the card).
 const pickupMotion = pickPickupWord(search);
-if (pickupMotion) {
-	const pickupWord = createPickupWord(document.body, prefersReducedMotion, pickupMotion);
+const pickupWord = pickupMotion
+	? createPickupWord(document.body, prefersReducedMotion, pickupMotion)
+	: null;
+if (pickupWord) {
 	const meters = document.querySelector<HTMLElement>('#meters');
 	document.addEventListener('robotech:collected', () => {
 		const lands = pickupWord.show('Protoculture', meters);
@@ -1142,7 +1145,15 @@ function cassetteShot(alpha: number) {
 let cassetteView: CassetteView | null = null;
 let cassetteAudio: CassetteAudio | null = null;
 let cassetteAudioAsked = false;
-const tapeMark = document.querySelector<HTMLElement>('#tape');
+// Minmei's tape in the HUD (#548): a row in the panel while it is carried.
+// `?tapehud=off` is its kill switch; Options > Experimental > Minmei's cassette: tape in the HUD
+// picks its look (the card); `?tapeshow=1` shows it for a capture.
+const tapeLook = pickTapeHud(search);
+const tapeMark = createTapeMark(
+	tapeLook ? document.querySelector<HTMLElement>('#tape') : null,
+	tapeLook ?? 'row'
+);
+const tapeShow = tapeForced(search);
 /** Minmei's cassette (#450), each frame: the tape, the stereo and the signs, the song, the tape in hand. */
 function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const c = run.cassette;
@@ -1150,7 +1161,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const sites = rules.cassette?.sites ?? null;
 	kit?.show(c && sites ? c.phase : null);
 	if (!c || !kit || !sites) {
-		if (tapeMark && !tapeMark.hidden) tapeMark.hidden = true;
+		tapeMark.update(tapeShown(null, { ended: msSinceEnd(run) !== null, forced: tapeShow }));
 		return;
 	}
 	cassetteView ??= kit.view();
@@ -1160,8 +1171,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const said = drawn ? `${drawn.drawCalls}:${drawn.triangles}` : '';
 	if (document.body.dataset['cassetteDrawn'] !== said)
 		document.body.dataset['cassetteDrawn'] = said;
-	const carried = c.phase === 'carried';
-	if (tapeMark && tapeMark.hidden === carried) tapeMark.hidden = !carried;
+	tapeMark.update(tapeShown(c.phase, { ended: msSinceEnd(run) !== null, forced: tapeShow }));
 	if (!cassetteAudioAsked && c.phase === 'playing') {
 		cassetteAudioAsked = true;
 		void import('./ui/cassetteAudio')
@@ -1442,7 +1452,12 @@ engine.runRenderLoop(() => {
 		run = step.run;
 		// Minmei's cassette (#450): taken, the pickup chime; put on, or the stereo gone, for a headless check.
 		if (step.cassette) {
-			if (step.cassette.taken) shieldSound.chime();
+			if (step.cassette.taken) {
+				shieldSound.chime();
+				// Its name flies into the tape's row in the panel (#548), shown at once to land in.
+				tapeMark.update(true);
+				if (tapeMark.shown()) pickupWord?.show("Minmei's tape", document.querySelector('#tape'));
+			}
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.

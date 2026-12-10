@@ -189,10 +189,18 @@
 			<!-- The run's meters (#442, Options > Experimental > Run meters): tick bars
 			     for fuel, missiles, shield and the gun pod, filled by src/ui/hud/meterBars.ts. -->
 			<div id="meters" hidden></div>
-			<!-- Minmei's cassette (#450, Options > Experimental): the tape in the pilot's
-			     hand, shown while it is carried. Text only, no likeness. -->
-			<div id="tape" role="img" aria-label="Carrying a cassette" hidden>
-				<span class="label">MINMEI</span>
+			<!-- Minmei's tape (#450, #548): shown while the pilot carries it, by
+			     src/ui/hud/tapeMark.ts. A drawn cassette and a name, no likeness. -->
+			<div id="tape" role="img" aria-label="Carrying Minmei's tape" hidden>
+				<span class="label">Tape</span>
+				<svg class="glyph" viewBox="0 0 26 16" aria-hidden="true">
+					<rect x="1" y="1" width="24" height="14" rx="1.5" />
+					<rect x="5" y="3.5" width="16" height="6" rx="1" />
+					<circle cx="9" cy="6.5" r="1.6" />
+					<circle cx="17" cy="6.5" r="1.6" />
+					<path d="M6.5 15 8.5 11.5h9l2 3.5" />
+				</svg>
+				<span class="name">Minmei</span>
 			</div>
 			<!-- Speed and throttle: the Veritech's, so hidden on foot (#495). -->
 			<div id="gauge">

@@ -656,22 +656,43 @@ nav,
 	height: 0.62rem;
 }
 
-/* Minmei's cassette (#450): the tape in hand, a small cassette shell drawn in
-   CSS under the meters, a cream label with plain lettering and two reels. */
+/* Minmei's tape (#450, #548): while the pilot carries it, a row under the
+   meters like theirs: its label in the meters' label column, a line-drawn
+   cassette and the name. The look is in ./ui/theme.css. */
 #instruments > #tape {
-	position: relative;
-	width: 4.2rem;
-	height: 2.6rem;
+	align-items: center;
+	gap: 0.4rem;
 	margin-bottom: var(--ui-space-1);
-	border-radius: 0.3rem;
-	background: #3a3540;
-	border: 2px solid #1d1a22;
 	pointer-events: none;
 }
 #instruments > #tape[hidden] {
 	display: none;
 }
 #tape .label {
+	min-width: 2.8rem;
+}
+#tape .glyph {
+	display: block;
+	width: 1.95rem;
+	height: 1.2rem;
+	flex: none;
+}
+
+/* The card's B (#548, Options > Experimental > Minmei's cassette: tape in the HUD): #450's first
+   mark, a small cassette shell drawn in CSS, a cream label and two reels. */
+#instruments > #tape[data-look='shell'] {
+	position: relative;
+	width: 4.2rem;
+	height: 2.6rem;
+	border-radius: 0.3rem;
+	background: #3a3540;
+	border: 2px solid #1d1a22;
+}
+#instruments > #tape[data-look='shell'] .label,
+#instruments > #tape[data-look='shell'] .glyph {
+	display: none;
+}
+#instruments > #tape[data-look='shell'] .name {
 	position: absolute;
 	left: 0.3rem;
 	right: 0.3rem;
@@ -685,9 +706,10 @@ nav,
 	letter-spacing: 0.08em;
 	line-height: 1rem;
 	text-align: center;
+	text-transform: uppercase;
 }
-#tape::before,
-#tape::after {
+#tape[data-look='shell']::before,
+#tape[data-look='shell']::after {
 	content: '';
 	position: absolute;
 	bottom: 0.35rem;
@@ -697,10 +719,10 @@ nav,
 	background: #8f8a96;
 	border: 2px solid #1d1a22;
 }
-#tape::before {
+#tape[data-look='shell']::before {
 	left: 0.8rem;
 }
-#tape::after {
+#tape[data-look='shell']::after {
 	right: 0.8rem;
 }
 
