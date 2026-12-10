@@ -382,9 +382,11 @@ function watchProtoculture(protoculture: Protoculture | null) {
 watchProtoculture(city?.foot?.protoculture ?? null);
 // The pickup word (#488): PROTOCULTURE flies into the meters, and the bars
 // gain their tick as it lands; with Run meters off it fades where it is. On
-// the collected event, so a headless capture can raise it. `?pickupword=off`.
-if (pickPickupWord(search)) {
-	const pickupWord = createPickupWord(document.body, prefersReducedMotion);
+// the collected event, so a headless capture can raise it. `?pickupword=off`;
+// Options > Experimental > Pickup word picks its motion (the card).
+const pickupMotion = pickPickupWord(search);
+if (pickupMotion) {
+	const pickupWord = createPickupWord(document.body, prefersReducedMotion, pickupMotion);
 	const meters = document.querySelector<HTMLElement>('#meters');
 	document.addEventListener('robotech:collected', () => {
 		const lands = pickupWord.show('Protoculture', meters);

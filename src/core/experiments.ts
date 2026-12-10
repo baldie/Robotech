@@ -156,6 +156,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Fuel that burns only in Fighter, counted missiles and a gun pod that recharges, as tick bars in the city',
 		issue: 442
 	}),
+	// `?pickupword=smooth` (ui/hud/pickupWord pickPickupWord): how the pickup word
+	// flies into the meters, the #505 card. `?pickupword=off` is its kill switch.
+	choice({
+		param: 'pickupword',
+		label: 'Pickup word',
+		about:
+			'How PROTOCULTURE moves into the meters when you pick it up (with Run meters on). Pick its motion',
+		issue: 505,
+		options: [
+			{ value: 'twos', label: 'A: On twos' },
+			{ value: 'smooth', label: 'B: Smooth glide' }
+		]
+	}),
 	// `?caralarm=whoop|twotone|horn` (core/audio/carAlarm pickCarAlarm, ui/carAlarmAudio):
 	// a dented car's alarm, and the #430 card's three placeholder sounds.
 	choice({

@@ -30,9 +30,20 @@ export const PICKUP_WORD = {
 	}
 };
 
-/** The word is on unless `?pickupword=off` (#488). */
-export function pickPickupWord(search: string): boolean {
-	return new URLSearchParams(search).get('pickupword')?.trim().toLowerCase() !== 'off';
+/**
+ * How the word moves: on twos (stepped, the Cel cockpit's motion; the guess)
+ * or a smooth glide, the card's B.
+ */
+export type PickupMotion = 'twos' | 'smooth';
+
+/**
+ * The word's motion (Options > Experimental > Pickup word, the card): on twos
+ * unless `?pickupword=smooth`; null for `?pickupword=off`, the kill switch.
+ */
+export function pickPickupWord(search: string): PickupMotion | null {
+	const raw = new URLSearchParams(search).get('pickupword')?.trim().toLowerCase();
+	if (raw === 'off') return null;
+	return raw === 'smooth' ? 'smooth' : 'twos';
 }
 
 /** A box on screen, px: what getBoundingClientRect gives. */
@@ -67,6 +78,7 @@ const at = (dx: number, dy: number, scale: number) =>
 export function pickupWordFlight(
 	offset: { dx: number; dy: number },
 	reducedMotion: boolean,
+	motion: PickupMotion = 'twos',
 	t = PICKUP_WORD
 ): { keyframes: Frame[]; duration: number; landsAtMs: number | null } {
 	const total = t.totalMs;
@@ -85,13 +97,30 @@ export function pickupWordFlight(
 			]
 		};
 	}
+	const smooth = motion === 'smooth';
 	return {
 		duration: total,
 		landsAtMs: total,
 		keyframes: [
-			{ offset: 0, opacity: 0, transform: at(0, 0, 1.35), easing: 'steps(2, end)' },
-			{ offset: shown, opacity: 1, transform: at(0, 0, 1), easing: 'steps(1, end)' },
-			{ offset: held, opacity: 1, transform: at(0, 0, 1), easing: `steps(${t.flySteps}, end)` },
+			{
+				offset: 0,
+				opacity: 0,
+				transform: at(0, 0, 1.35),
+				easing: smooth ? 'ease-out' : 'steps(2, end)'
+			},
+			{
+				offset: shown,
+				opacity: 1,
+				transform: at(0, 0, 1),
+				easing: smooth ? 'linear' : 'steps(1, end)'
+			},
+			{
+				offset: held,
+				opacity: 1,
+				transform: at(0, 0, 1),
+				// Smooth, it gathers speed into the bars.
+				easing: smooth ? 'cubic-bezier(0.55, 0, 0.9, 0.45)' : `steps(${t.flySteps}, end)`
+			},
 			{ offset: 1, opacity: 0, transform: at(offset.dx, offset.dy, t.landScale) }
 		]
 	};
@@ -109,7 +138,11 @@ function onScreen(el: HTMLElement | null): el is HTMLElement {
  * to show one. `reducedMotion` is read at each show, so a change to the
  * system setting applies to the next pickup.
  */
-export function createPickupWord(parent: HTMLElement, reducedMotion: () => boolean) {
+export function createPickupWord(
+	parent: HTMLElement,
+	reducedMotion: () => boolean,
+	motion: PickupMotion = 'twos'
+) {
 	const word = document.createElement('div');
 	word.id = 'pickup-word';
 	// A screen reader hears what was picked up.
@@ -143,7 +176,7 @@ export function createPickupWord(parent: HTMLElement, reducedMotion: () => boole
 				word.getBoundingClientRect(),
 				target?.getBoundingClientRect() ?? null
 			);
-			const plan = pickupWordFlight(offset, reducedMotion());
+			const plan = pickupWordFlight(offset, reducedMotion(), motion);
 			flight = word.animate(plan.keyframes, { duration: plan.duration, fill: 'forwards' });
 			const done = flight;
 			done.onfinish = () => {

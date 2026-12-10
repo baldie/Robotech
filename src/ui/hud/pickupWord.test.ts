@@ -2,13 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { PICKUP_WORD, pickPickupWord, pickupWordFlight, flightOffset } from './pickupWord';
 
 describe('pickPickupWord (#488)', () => {
-	it('is on as standard', () => {
-		expect(pickPickupWord('')).toBe(true);
-		expect(pickPickupWord('?meters=on')).toBe(true);
+	it('is on as standard, on twos', () => {
+		expect(pickPickupWord('')).toBe('twos');
+		expect(pickPickupWord('?meters=on')).toBe('twos');
+		expect(pickPickupWord('?pickupword=nonsense')).toBe('twos');
+	});
+	it('glides smoothly for the card’s B', () => {
+		expect(pickPickupWord('?pickupword=smooth')).toBe('smooth');
 	});
 	it('?pickupword=off is the kill switch', () => {
-		expect(pickPickupWord('?pickupword=off')).toBe(false);
-		expect(pickPickupWord('?pickupword= OFF ')).toBe(false);
+		expect(pickPickupWord('?pickupword=off')).toBeNull();
+		expect(pickPickupWord('?pickupword= OFF ')).toBeNull();
 	});
 });
 
@@ -56,6 +60,16 @@ describe('pickupWordFlight', () => {
 	it('moves on twos: every step is stepped, never eased', () => {
 		const { keyframes } = pickupWordFlight(offset, false);
 		for (const k of keyframes.slice(0, -1)) expect(k.easing).toMatch(/^steps\(/);
+	});
+
+	it('smooth, it eases instead, along the same path', () => {
+		const twos = pickupWordFlight(offset, false);
+		const smooth = pickupWordFlight(offset, false, 'smooth');
+		for (const k of smooth.keyframes.slice(0, -1)) expect(k.easing).not.toMatch(/^steps\(/);
+		expect(smooth.keyframes.map((k) => k.transform)).toEqual(
+			twos.keyframes.map((k) => k.transform)
+		);
+		expect(smooth.landsAtMs).toBe(twos.landsAtMs);
 	});
 
 	it('under reduced motion it only fades, in place, and lands nowhere', () => {
