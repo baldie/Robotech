@@ -26,6 +26,7 @@ import {
 	type XZ
 } from '../../core/city/interior';
 import { PALETTE, type Building } from '../../core/city/layout';
+import type { Lift } from '../../core/city/lifts';
 import { Geo, P, rgb, scaleRGB, type FaceStyle, type Pattern, type RGB } from './geometry';
 
 export interface InteriorGeometry {
@@ -855,4 +856,69 @@ function inset(poly: readonly XZ[], d: number): XZ[] {
 		const l = Math.hypot(x - cx, z - cz) || 1;
 		return [x - ((x - cx) / l) * d, z - ((z - cz) / l) * d] as XZ;
 	});
+}
+
+/**
+ * A lift's car on its own (#634), for the moments it rides between floors:
+ * its floor, its ceiling and its four walls' inner faces in the shaft's own
+ * steel, the doorway in the door wall with its reveals, out to where the
+ * leaves stand. Built at the car's floor, y 0, to be moved up and down the
+ * shaft; `height` is its ceiling over the floor, `plan` the floor's plan for
+ * its colour, as the slab under the car is drawn on the floor it left.
+ */
+export function liftCarGeometry(lift: Lift, height: number, plan: string): Geo {
+	const g = new Geo();
+	const steel = face(C.car, P.plain);
+	const { car } = lift;
+	const { door } = lift.stops[0]!;
+	const mid: XZ = [(car[0][0] + car[2][0]) / 2, (car[0][1] + car[2][1]) / 2];
+	g.flat(car, 0, true, face(FLOORS[plan] ?? C.spine, P.roof));
+	g.flat(car, height, false, face(C.ceiling, P.plain));
+	/** A face from p to q, y0 to y1, turned to face the car's middle. */
+	const inward = (p: XZ, q: XZ, y0: number, y1: number, style: FaceStyle = steel) => {
+		const u = sub(q, p);
+		const m: XZ = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+		const toMid = sub(mid, m);
+		// The quad's normal is (u.z, -u.x): turned round if that is away from the middle.
+		const [a, b] = u[1] * toMid[0] - u[0] * toMid[1] >= 0 ? [p, q] : [q, p];
+		g.quad([a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]], style);
+	};
+	const dm: XZ = [(door.a[0] + door.b[0]) / 2, (door.a[1] + door.b[1]) / 2];
+	const head = door.y1 - door.y0;
+	for (let i = 0; i < 4; i++) {
+		const p = car[i]!,
+			q = car[(i + 1) % 4]!;
+		const u = sub(q, p);
+		const l = len(u);
+		// The door wall: the one whose line the doorway's middle stands off by the wall's thickness.
+		const off = Math.abs((dm[0] - p[0]) * u[1] - (dm[1] - p[1]) * u[0]) / l;
+		if (Math.abs(off - CORE_WALL) > 0.05) {
+			inward(p, q, 0, height);
+			continue;
+		}
+		// Along the wall, the doorway's edges (the door's a and b, projected), in order from p.
+		const along = (x: XZ) => ((x[0] - p[0]) * u[0] + (x[1] - p[1]) * u[1]) / l;
+		const at = (s: number): XZ => [p[0] + (u[0] * s) / l, p[1] + (u[1] * s) / l];
+		const [s0, s1] = [along(door.a), along(door.b)].sort((x, y) => x - y) as [number, number];
+		inward(p, at(s0), 0, height);
+		inward(at(s1), q, 0, height);
+		inward(at(s0), at(s1), head, height);
+		// The reveals, through the wall to the leaves: the jambs and the head's soffit.
+		const out: XZ = [door.out[0] * CORE_WALL, door.out[1] * CORE_WALL];
+		const through = (x: XZ): XZ => [x[0] + out[0], x[1] + out[1]];
+		const jamb = (s: number, toward: number) => {
+			const e = at(s),
+				f = through(e);
+			// Facing into the doorway: toward its middle along the wall.
+			const n: XZ = [(u[0] / l) * toward, (u[1] / l) * toward];
+			const [a, b] = out[1] * n[0] - out[0] * n[1] >= 0 ? [e, f] : [f, e];
+			g.quad([a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], head, b[1]], [a[0], head, a[1]], steel);
+		};
+		jamb(s0, 1);
+		jamb(s1, -1);
+		const e0 = at(s0),
+			e1 = at(s1);
+		g.flat([e0, e1, through(e1), through(e0)], head, false, steel);
+	}
+	return g;
 }

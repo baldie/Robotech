@@ -15,6 +15,13 @@
  */
 export const BACKDROP_GROUP = 0;
 export const WORLD_GROUP = 1;
+/**
+ * A lift's car riding its shaft (#634), with its doors, the box over them and
+ * the buttons: drawn after the world, its depth cleared, so the floors' slabs
+ * the car passes through never show inside it. The camera is in the shut car
+ * while anything is in here, so the car covers everything the world drew.
+ */
+export const CAR_GROUP = 2;
 
 /**
  * Puts a loaded model's meshes in WORLD_GROUP. Source meshes go first, then

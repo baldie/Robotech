@@ -31,7 +31,7 @@ export const DUMBFIRE = {
 	hardpoint: { x: 0, y: -1.3, z: -0.4 },
 	/** Metres: the intruder inside this takes the blast... */
 	radius: 48,
-	/** ...this many missiles' worth at the middle (core/combat/damage DAMAGE.missile each)... */
+	/** ...this many hits at the middle (core/combat/damage DAMAGE.dumbfire each: a missile's weight before #638)... */
 	hitsAtCentre: 8,
 	/** ...falling to this many at the edge. */
 	hitsAtEdge: 3,

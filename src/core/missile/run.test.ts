@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
-import { createHealth, DAMAGE, TIERS } from '../combat/damage';
+import { createHealth, DAMAGE, TIERS, type Tier } from '../combat/damage';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
 import { defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
@@ -43,7 +43,7 @@ function rules(): RunRules {
 }
 
 /** The intruder hanging still ahead, up the street: +z is the craft's heading. */
-const intruder = (z = 800, y = 60): Lead => {
+const intruder = (tier: Tier = 'leader', z = 800, y = 60): Lead => {
 	const at = { x: 0, y, z };
 	return {
 		travelled: 0,
@@ -51,7 +51,7 @@ const intruder = (z = 800, y = 60): Lead => {
 		before: at,
 		orientation: { x: 0, y: 0, z: 0, w: 1 },
 		moving: false,
-		health: createHealth('leader')
+		health: createHealth(tier)
 	};
 };
 
@@ -83,7 +83,7 @@ function play(run: Run, input: RunInput, n: number, r: RunRules) {
 describe('the missiles in the run (#221)', () => {
 	it('lock the intruder ahead and land the swarm on it, through the damage model', () => {
 		const r = rules();
-		const run = { ...createRun(r, 'deck'), lead: intruder() };
+		const run = { ...createRun(r, 'deck'), lead: intruder('heavy') };
 		// Held on the nose for a second: locked. Then the press.
 		const locked = play(run, pilot({ missile: [] }), 60, r);
 		expect(locked.run.missiles?.lock.locked).toBe(true);
@@ -91,10 +91,11 @@ describe('the missiles in the run (#221)', () => {
 		expect(out.salvos).toBe(1);
 		expect(out.launched).toBe(MISSILE.salvo);
 		expect(out.events[0]).toBe('hit');
-		// Twelve missiles of six: the leader's sixty hits, so the tenth brings it down.
+		// Twelve missiles of three (#638): an officer's pod's eighteen, so the sixth brings it down.
+		// (The boss, sixty, takes twenty: a salvo and most of a second.)
 		expect(out.events).toContain('smoking');
 		expect(out.events).toContain('killed');
-		expect(out.events.length).toBe(TIERS.leader / DAMAGE.missile);
+		expect(out.events.length).toBe(TIERS.heavy / DAMAGE.missile);
 		expect(out.run.lead!.health.left).toBe(0);
 	});
 

@@ -31,6 +31,7 @@ import {
 	type LockToneState
 } from '../core/audio/missile';
 import { engineMix, pickEngineLevel } from '../core/audio/engine';
+import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { pickFilmLevel, type FilmUseName } from '../core/audio/film';
 import { pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
@@ -76,6 +77,11 @@ export interface EngineAudio extends Sfx {
 	 * no sound at all.
 	 */
 	bus(): { readonly ctx: AudioContext; readonly out: AudioNode } | null;
+	/**
+	 * MIA (#637, core/audio/miaHush): true fades every sound on the master out
+	 * in about 150 ms, the killing blow's explosion aside; false brings them back.
+	 */
+	hush(hushed: boolean): void;
 }
 
 /** One window of the master bus, linear full scale (1 = 0 dBFS). */
@@ -258,7 +264,8 @@ const silent: EngineAudio = {
 	glint() {},
 	missileLaunch() {},
 	lockTone() {},
-	bus: () => null
+	bus: () => null,
+	hush() {}
 };
 
 /** An encoded file, in both codecs. */
@@ -396,6 +403,10 @@ export function createEngineAudio(
 	/** The thrust the params were last set from; NaN before the graph plays. */
 	let applied = NaN;
 	let muted = false;
+	/** MIA (#637): the master is down, with the mute. */
+	let hushed = false;
+	/** The killing blow's own fader (#637): past the hush, under the mute. */
+	let own: GainNode | null = null;
 	let refused = false;
 
 	function loop(
@@ -416,7 +427,7 @@ export function createEngineAudio(
 
 	function build(c: AudioContext) {
 		const master = c.createGain();
-		master.gain.value = muted ? 0 : 1;
+		master.gain.value = masterLevel(muted, hushed);
 		master.connect(c.destination);
 		const jet = c.createGain();
 		const burner = c.createGain();
@@ -452,7 +463,11 @@ export function createEngineAudio(
 		whoosh.connect(master);
 		graph = { master, jet, burner, intruder, pan, catapult, ambience, whoosh };
 		// The film clips (#310): on the master, the battle's distant fire through the ambience's low-pass.
-		film?.attach(c, master, ambienceIn);
+		// The killing blow (#637) plays on past the MIA hush: on a fader of its own, under the mute.
+		own = c.createGain();
+		own.gain.value = muted ? 0 : 1;
+		own.connect(c.destination);
+		film?.attach(c, master, ambienceIn, own);
 		const out = new Map<Layer, AudioNode>([
 			[JET, jet],
 			[BURNER, burner],
@@ -708,7 +723,20 @@ export function createEngineAudio(
 		},
 		setMuted(value) {
 			muted = value;
-			if (ctx && graph) graph.master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.02);
+			if (!ctx || !graph) return;
+			graph.master.gain.setTargetAtTime(masterLevel(muted, hushed), ctx.currentTime, 0.02);
+			own?.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.02);
+		},
+		hush(value) {
+			if (value === hushed) return;
+			hushed = value;
+			if (ctx && graph) {
+				graph.master.gain.setTargetAtTime(
+					masterLevel(muted, hushed),
+					ctx.currentTime,
+					MIA_HUSH_TAU
+				);
+			}
 		},
 		update(target, dtMs) {
 			thrust = stepThrust(thrust, target, dtMs, SPOOL_SECONDS);

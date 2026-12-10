@@ -130,7 +130,8 @@ describe('the experiment registry (#255)', () => {
 		// protoculture (#361), the alert marks and spotted sting (#469), the
 		// dumbfire crate's look (#445, replaced by David's model in #539), and
 		// death, the spare, the run meters, building destruction and the battle
-		// pods (#619), and Minmei's cassette (#623).
+		// pods (#619), Minmei's cassette (#623), and the gun fire look (#608 A,
+		// Kanada kept, #638).
 		for (const decided of [
 			'alertmark',
 			'autopilot',
@@ -150,6 +151,7 @@ describe('the experiment registry (#255)', () => {
 			'foot',
 			'glass',
 			'glint',
+			'gunfx',
 			'guardian',
 			'herolite',
 			'impact',
@@ -213,6 +215,13 @@ describe('stored experiments', () => {
 		expect(experimentSearch('', five, EXPERIMENTS)).toBe('');
 		for (const param of Object.keys(five))
 			expect(EXPERIMENTS.some((e) => e.param === param)).toBe(false);
+	});
+	it('ignores a stored Gun fire look: Kanada is standard (#608 A, #638), clean only by link', () => {
+		const old = { gunfx: 'kanada' };
+		expect(loadExperiments(memory(JSON.stringify(old)), EXPERIMENTS)).toEqual({});
+		expect(loadExperiments(memory(JSON.stringify({ gunfx: 'clean' })), EXPERIMENTS)).toEqual({});
+		expect(experimentSearch('', { gunfx: 'clean' }, EXPERIMENTS)).toBe('');
+		expect(EXPERIMENTS.some((e) => e.param === 'gunfx')).toBe(false);
 	});
 	it("ignores a stored Minmei's cassette switch: standard now (#623)", () => {
 		const old = { cassette: 'on' };

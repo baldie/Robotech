@@ -6,14 +6,17 @@ import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import loops from '../../assets/audio/sfx/loops.json';
 import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
 import { ALARM_PLAYS } from '../core/audio/film';
+import { MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { AMBIENCE_GAIN, AMBIENCE_LOWPASS_HZ, WHOOSH_GAIN } from '../core/audio/ambience';
 
 /** An AudioParam that remembers where it was last told to go. */
 class FakeParam {
 	value = 0;
 	target: number | null = null;
-	setTargetAtTime(target: number) {
+	tau: number | null = null;
+	setTargetAtTime(target: number, ...rest: [number?, number?]) {
 		this.target = target;
+		this.tau = rest[1] ?? null;
 	}
 	/** setValueAtTime and linearRampToValueAtTime, in order: [kind, value, when]. */
 	events: [string, number, number][] = [];
@@ -1030,6 +1033,60 @@ describe('space ambience (#228)', () => {
 		expect(ambience().connected).toContain(ctx().analysers[0]);
 		probe().level('ambience');
 		expect(ctx().analysers).toHaveLength(1);
+	});
+});
+
+describe('the MIA hush (#637)', () => {
+	it('glides the master, and every sound on its bus, to nothing in about 150 ms, and back', async () => {
+		const { audio, nodes } = setup();
+		audio.resume();
+		await settle();
+		audio.hush(true);
+		expect(nodes().master.gain.target).toBe(0);
+		expect(nodes().master.gain.tau).toBeCloseTo(MIA_HUSH_TAU);
+		audio.hush(false);
+		expect(nodes().master.gain.target).toBe(1);
+		expect(nodes().master.gain.tau).toBeCloseTo(MIA_HUSH_TAU);
+	});
+
+	it('hands the bus out as the master, so the city, the alarms and the song are hushed with it', async () => {
+		const { audio, nodes } = setup();
+		audio.resume();
+		await settle();
+		expect(audio.bus()?.out).toBe(nodes().master);
+	});
+
+	it('keeps the mute: unhushed while muted stays silent, and a hush before the graph builds holds', async () => {
+		const { audio, nodes } = setup();
+		audio.hush(true);
+		audio.resume();
+		await settle();
+		expect(nodes().master.gain.value).toBe(0);
+		audio.setMuted(true);
+		audio.hush(false);
+		expect(nodes().master.gain.target).toBe(0);
+		audio.setMuted(false);
+		expect(nodes().master.gain.target).toBe(1);
+	});
+
+	it('plays the killing blow past the hush, on its own gain under the one mute', async () => {
+		const { audio, ctx, nodes } = setup('?film=0', {}, false);
+		audio.resume();
+		await settle();
+		await settle();
+		ctx().currentTime = 4;
+		audio.film.kill();
+		const shot = ctx().sources.find((s) => s.started?.[0] === 4 && !s.loop);
+		expect(shot).toBeDefined();
+		const env = shot!.connected[0] as FakeGain;
+		const own = env.connected[0] as FakeGain;
+		expect(own).not.toBe(nodes().master);
+		expect(own.connected).toEqual([ctx().destination]);
+		expect(own.gain.value).toBe(1);
+		audio.hush(true);
+		expect(own.gain.target).toBeNull();
+		audio.setMuted(true);
+		expect(own.gain.target).toBe(0);
 	});
 });
 

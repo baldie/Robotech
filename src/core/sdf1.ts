@@ -121,3 +121,31 @@ export function pickSdf1(search: string): Sdf1Model {
 
 /** The sealed model id of the new SDF-1 (tools/assets/sealed.ts SEALED). */
 export const NEW_SDF1_ID = 'sdf1b';
+
+/**
+ * How much the new SDF-1's paint is lifted (#636), a multiply on its albedo in
+ * linear light. Its camo-grey maps average about 55/255 in sRGB, which reads near
+ * black in space; this brings the hull to a mid-grey and keeps the pattern and the
+ * blue legs, since a multiply only scales them. A guess, not yet seen by David.
+ */
+export const SDF1_TONE = 2.5;
+/** The most a tuning link may lift it: past this the light panels burn out. */
+export const SDF1_TONE_MAX = 6;
+
+/** The lift the link asks for: `?sdf1tone=off` (the kill switch) for the paint as baked, a number to tune. */
+export function pickSdf1Tone(search: string): number {
+	const word = new URLSearchParams(search).get('sdf1tone')?.trim().toLowerCase();
+	if (word === undefined || word === '') return SDF1_TONE;
+	if (word === 'off') return 1;
+	const value = Number(word);
+	if (!Number.isFinite(value)) return SDF1_TONE;
+	return Math.min(SDF1_TONE_MAX, Math.max(1, value));
+}
+
+/** The new SDF-1's materials left as they are: the black, the canopy glass and the engine glow. */
+const UNTONED = new Set(['black', 'glass', 'black engine']);
+
+/** Whether the lift applies to the new SDF-1's material of this name. */
+export function tonesSdf1Material(name: string): boolean {
+	return !UNTONED.has(name);
+}

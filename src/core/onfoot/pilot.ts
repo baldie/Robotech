@@ -125,6 +125,12 @@ export interface FootIntent {
 	 * facing `facing`, instead of stepping. Absent: no ride.
 	 */
 	warp?: { readonly x: number; readonly y: number; readonly z: number; readonly facing: number };
+	/**
+	 * A lift car's floor this step (#634), consumed: the pilot stands on it
+	 * where they are, wherever the car is in its shaft, and only looks round.
+	 * Absent: no car moving.
+	 */
+	ride?: number;
 }
 
 export const STAND_STILL: FootIntent = { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };
@@ -306,6 +312,33 @@ export function stepPilot(
 		footfall,
 		landed,
 		jumped
+	};
+}
+
+/**
+ * One step standing in a moving lift car (#634): on its floor at `y`, where
+ * they stood, still. The look turns; nothing else in the intent counts, so
+ * the pilot cannot walk out of the car or jump through its ceiling while it moves.
+ */
+export function ridePilot(
+	pilot: Pilot,
+	intent: FootIntent,
+	y: number,
+	dtMs: number,
+	tuning: PilotTuning
+): Pilot {
+	return {
+		position: { x: pilot.position.x, y, z: pilot.position.z },
+		facing: pilot.facing,
+		yaw: wrap(pilot.yaw + intent.turn),
+		pitch: clamp(pilot.pitch + intent.tilt, tuning.pitchMin, tuning.pitchMax),
+		vx: 0,
+		vz: 0,
+		vy: 0,
+		grounded: true,
+		stride: pilot.stride,
+		gait: approach(pilot.gait, 0, dtMs, 0.12),
+		crouch: approach(pilot.crouch ?? 0, 0, dtMs, tuning.crouchTime / 3)
 	};
 }
 

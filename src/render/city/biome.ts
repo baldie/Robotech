@@ -27,6 +27,7 @@ import {
 	pickAllInteriors,
 	pickInteriors,
 	pickLifts,
+	pickLiftRide,
 	pickShutters,
 	pickOffices,
 	pickProtoculture,
@@ -601,6 +602,7 @@ function footKit(
 				stream,
 				shutters: pickShutters(search),
 				lifts: pickLifts(search),
+				liftRide: pickLiftRide(search),
 				lowPower,
 				// Minmei's cassette (#450) draws near the pilot: its triangles come out of the lobbies'.
 				// So do the depots' fittings and the toolkit (#446), with Repair on.

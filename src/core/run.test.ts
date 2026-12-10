@@ -1037,6 +1037,25 @@ describe('on foot in the run (#222)', () => {
 		expect(s.run.footBefore).toBe(s.run.foot);
 	});
 
+	it('rides a lift car: on its floor as it rises, in mid air or not, never walking off or falling (#634)', () => {
+		const r = footRules();
+		let { run } = go(createRun(r, 'deck'), player({ e: [0] }), 60 * 8, r);
+		run = go(run, player({ g: [0], walk: [10, 40] }), 60, r).run;
+		const start = run.foot!.position;
+		let y = start.y;
+		const input: RunInput = {
+			...player({}),
+			foot: () => ({ ...onFootCode.STAND_STILL, forward: 1, jump: true, ride: y })
+		};
+		for (let i = 0; i < 120; i++) {
+			y += 0.1;
+			run = stepRun(run, input, r).run;
+			expect(run.foot!.position).toEqual({ x: start.x, y, z: start.z });
+			expect(run.foot!.grounded).toBe(true);
+		}
+		expect(run.footBefore!.position.y).toBeCloseTo(y - 0.1, 9);
+	});
+
 	it('never gets out in flight', () => {
 		const r = footRules();
 		const { run, events } = go(createRun(r, 'deck'), player({ g: [5, 30] }), 60, r);

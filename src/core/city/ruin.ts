@@ -35,7 +35,8 @@ export type RuinCause = 'round' | 'missile' | 'dumbfire' | 'slam';
 /**
  * The tuning, one place. Pacing guesses, not yet seen by David (Taste.md):
  * a corner shop falls to three or four missiles or a few seconds of the gun;
- * a high-rise takes a long, deliberate effort.
+ * a high-rise takes a long, deliberate effort. (At full weight: the Veritech's
+ * own since #638 take twice the missiles and eight times the rounds.)
  */
 export const RUIN = {
 	/**
@@ -46,7 +47,12 @@ export const RUIN = {
 	hpScale: 0.26,
 	hpPower: 0.615,
 	hp: [40, 900] as const,
-	/** What one of each does at the wall it lands on. A round at 20 a second; strength scales a slam. */
+	/**
+	 * What one of each does at the wall it lands on, at full weight (the
+	 * Zentraedi's fire, the dumbfire, a slam). A round at 20 a second; strength
+	 * scales a slam. The Veritech's own rounds and missiles land at
+	 * core/combat/damage VERITECH's share of these (#638): 1/8 and 1/2.
+	 */
 	damage: { round: 1, missile: 22, dumbfire: 260, slam: 12 } satisfies Record<RuinCause, number>,
 	/**
 	 * Metres from the hit to a building's nearest wall it still harms: full
@@ -599,12 +605,14 @@ export class Ruins {
 	/**
 	 * A hit at `at` at `now`, landing `delayS` later (a round's flight): harms
 	 * the building it lands on, or for a blast every building in reach, less
-	 * with distance. Returns the buildings it will harm.
+	 * with distance. `weight` scales its damage: the Veritech's own rounds and
+	 * missiles land at core/combat/damage VERITECH's share (#638), anything
+	 * else at 1. Returns the buildings it will harm.
 	 */
-	hit(cause: RuinCause, at: Vec3, now: number, strength = 1, delayS = 0): number[] {
+	hit(cause: RuinCause, at: Vec3, now: number, strength = 1, delayS = 0, weight = 1): number[] {
 		const [full, none] = RUIN.reach[cause];
 		const k = cause === 'slam' ? Math.min(1, Math.max(0, strength)) : 1;
-		const base = RUIN.damage[cause] * k;
+		const base = RUIN.damage[cause] * k * Math.max(0, weight);
 		if (base <= 0) return [];
 		const near = this.near(at, none);
 		// A round, a slam: the one building it lands on, never the one across the street.
