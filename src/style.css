@@ -511,6 +511,72 @@ nav,
 	}
 }
 
+/* The lift's panel (#465): at a lift's doors, right of centre and left of the
+   thumb column, so neither the exit button nor the look thumb's corner is
+   under it. The street at the bottom, the roof at the top; at most six rows,
+   the tallest towers spread across columns (ui/hud/liftPanel). */
+#lift {
+	position: fixed;
+	top: 50%;
+	right: calc(max(1rem, env(safe-area-inset-right)) + 7.5rem);
+	transform: translateY(-50%);
+	z-index: 2;
+	padding: var(--ui-space-2);
+	background: color-mix(in srgb, var(--ui-fill) 82%, transparent);
+	border: var(--ui-line) solid var(--ui-frame);
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+}
+#lift[hidden] {
+	display: none;
+}
+#lift .lift-floors {
+	display: grid;
+	grid-template-columns: repeat(var(--lift-cols, 2), var(--ui-target));
+	gap: var(--ui-space-1);
+}
+#lift button {
+	width: var(--ui-target);
+	height: var(--ui-target);
+	padding: 0;
+	font-size: var(--ui-step-0);
+	font-weight: var(--ui-weight);
+	font-variant-numeric: tabular-nums;
+	color: var(--ui-amber);
+	touch-action: none;
+}
+#lift button[aria-current] {
+	color: var(--ui-fill);
+	background: var(--ui-phos);
+	border-color: var(--ui-phos);
+}
+@media (hover: hover) {
+	#lift button:not([aria-current]):hover {
+		background: var(--ui-fill-hover);
+	}
+}
+@media (max-height: 420px) {
+	#lift button {
+		width: 38px;
+		height: 38px;
+	}
+	#lift .lift-floors {
+		grid-template-columns: repeat(var(--lift-cols, 2), 38px);
+	}
+}
+/* The ride's dip to black (#465): main.ts sets its opacity. */
+#lift-fade {
+	position: fixed;
+	inset: 0;
+	background: #000;
+	opacity: 0;
+	pointer-events: none;
+	z-index: 1;
+}
+
 /* The protoculture radar (#415): on foot, top left under the frame rate, clear
    of the thumb buttons along the bottom of a phone. Never takes a touch. */
 #radar {

@@ -1302,6 +1302,12 @@ function foot(
 		if (!pilot) return { pilot: null, before: null, event: null };
 		return { pilot, before: pilot, event: { exited: true, boarded: false, footfall: false } };
 	}
+	// A lift's ride (#465): set down on the floor picked, standing, under the black.
+	const warp = intent?.warp;
+	if (warp) {
+		const pilot = code.createPilot({ x: warp.x, y: warp.y, z: warp.z }, warp.facing);
+		return { pilot, before: pilot, event: null };
+	}
 	const at = run.foot.position;
 	const boxes = [
 		...world.near(at.x, at.z, 2.5, at.y - 3, at.y + tuning.height + 3),

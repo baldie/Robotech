@@ -98,6 +98,16 @@ export function pickShutters(search: string): boolean {
 }
 
 /**
+ * Lifts in the buildings 28 m and up (#465): their doors on every floor and
+ * the roof, a panel at them, a ride. Standard: David asked for them
+ * (2026-12-09). `?elevators=off` is a debug kill switch: the cores as #409 left them.
+ */
+export function pickLifts(search: string): boolean {
+	const raw = new URLSearchParams(search).get('elevators')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
  * Cast shadows and contact shading in Macross City (#334): standard since
  * David kept them (2026-12-09). `?cityshadows=off` is a debug kill switch,
  * for a phone's frame time or a bug report.
