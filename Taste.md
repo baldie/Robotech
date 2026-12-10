@@ -23,9 +23,9 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 |---|---|---|---|
 | materials | 7 | 4 | 0 |
 | silhouettes | 5 | 0 | 0 |
-| ui | 8 | 4 | 0 |
+| ui | 9 | 5 | 0 |
 | colour-lighting | 10 | 0 | 0 |
-| audio | 3 | 2 | 0 |
+| audio | 4 | 3 | 0 |
 | pacing | 6 | 0 | 0 |
 
 No category is at the limit. Recount with
@@ -111,6 +111,8 @@ still get cards.
 
 ## ui
 
+- **[#469](https://github.com/baldie/Robotech/issues/469) The ? and ! over a Zentraedi, and the spotted sting: Plain marks + Heartbeat sting, a combination the card did not offer.** Recommendation was A (Tag marks, Drop sting). David chose in chat, relayed on the card by Tower, 2026-12-09; the card bundled two choices, so his pick had no letter. Shipped as the only look (Options > Experimental > Alert marks and Spotted sting removed, the Zentraedi hear you toggle kept): the glyph alone, ink-outlined, amber ? and red-pink !, no tag. The plain ! was a hairline at range on the card, so it is now drawn heavier (weight 900) and stretched 1.9 times wide, a fixed size on screen: an agent's fix, not yet seen by David. `src/ui/hud/alertMark.ts`, `#alert-mark` in `src/ui/theme.css`. The sting is under audio.
+  *Rule (agent inference):* a mark over the scene stays bare and ink-outlined like the target marker and lock, even where a container shape would read better; fix legibility in the glyph itself, not with a new shape.
 - **[#434](https://github.com/baldie/Robotech/issues/434) The on-foot protoculture radar's look: A, Pulse.** Matched the recommendation (the shipped guess, #415). No note. Standard since; the Radar look toggle and the sweep and panel looks are gone.
   *Rule (agent inference):* HUD instruments stay quiet: one thin ring going out beats a constantly moving sweep, and a round phosphor scope beats another cut-corner panel. Prefer motion that also tells you something (nearer pickups blip first).
 - **[#378](https://github.com/baldie/Robotech/issues/378) AI behaviour editor's look: A, Keep it as it is.** No note. The AI behaviour editor toggle stays: it is a tool, and the card was only about its look.
@@ -190,6 +192,8 @@ still get cards.
 
 ## audio
 
+- **[#469](https://github.com/baldie/Robotech/issues/469) The spotted sting: Heartbeat, paired with Plain marks, a combination the card did not offer.** Recommendation was the Drop (option A, with Tag marks). Relayed by Tower from David in chat, 2026-12-09. Shipped as the only sting (Drop and Stab are gone): two low heartbeats (a 110 to 55 Hz thump, twice, then twice again 0.32 s later) under a thin, quiet, clashing shimmer (E7 over D#6, triangle, swelling and gone in 0.9 s), still a synthesised placeholder. `src/ui/sting.ts`.
+  *Rule (agent inference):* "heart dropping" means bodily dread, not a musical gesture that depicts falling; he takes the felt cue over the literal one.
 - **[#470](https://github.com/baldie/Robotech/issues/470) Car alarm sound (#430): D, his own wav.** Recommendation was A (the synthesised 80s whoop); David supplied two recordings of his own instead, and the three placeholders (whoop, two-tone, horn) are gone. Each car sounds one of the two, fixed by where it stands; each is looped as whole cycles of its warble with a 60 ms crossfade. The choke on finishing a car off is now his alarm winding down (pitch to 0.35, level to nothing over 0.3 s), not a synth bleat: *guess, not yet seen by David*. Level (-27 LUFS at the car), falloff, two voices and the 8 s run unchanged. Still off by default, Options > Experimental > Car alarms.
   *Rule (agent inference):* for a real-world sound, a real recording beats a synthesised stand-in, however recognisable the synth; when David has a file, use it.
 - **[#268](https://github.com/baldie/Robotech/issues/268) The glint's "shing": kept by David, 2026-12-09, in session.** Kept with the glint, as it is: a 2.4 to 5.2 kHz sine sweep, 1.2 s, still a synthesised placeholder. No card.

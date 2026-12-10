@@ -678,6 +678,7 @@ function stepFoe(
 	shots: readonly RoamShot[];
 	blasts: readonly Vec3[];
 	onParked?: boolean;
+	raised?: RunStep['alerted'] | null;
 } {
 	if (foe.drop) {
 		const lead = stepDrop(foe, STEP_MS, rules.waves!);
@@ -1073,7 +1074,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			{
 				...body,
 				run: { ...run, lead: out.lead },
-				...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {})
+				...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
+				...(out.raised ? { alerted: out.raised } : {})
 			},
 			out.onParked
 		);
