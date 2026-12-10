@@ -5,16 +5,30 @@
 // No mesh, no material, no draw call of its own: a broken prop is the same
 // instance with another matrix, so the city's triangle and draw-call budget is
 // exactly what it was (the heaviest city is 430,726 of 450,000 on a desktop,
-// 224,173 of 300,000 on low power, render/city/build.test). The prop shader is
-// not touched, so a prop nothing has broken is drawn as it always was.
+// 224,173 of 300,000 on low power, render/city/build.test). A prop nothing has
+// broken or burnt is drawn as it always was.
+//
+// Burning trees (#480): a tree the gun pod shoots down, or a missile fells,
+// burns where it lies. Its flames and smoke are one pooled soft-smoke mesh
+// (core/city/treeFire, render/smokeView): one draw call while anything burns,
+// none otherwise, at most 2 x the pool's capacity in triangles (504 on a
+// desktop, 156 on low power). Its char is a per-instance attribute of the
+// trees' own instances (propShader.ts CHAR): no mesh, no draw call.
+import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
-import { Breakables, writeBroken, type BreakCause } from '../../core/city/breakables';
+import { Breakables, trunkLine, writeBroken, type BreakCause } from '../../core/city/breakables';
+import { charAt, TREE_FIRE, TreeFires } from '../../core/city/treeFire';
+import { OVERDRAW_BUDGET } from '../../core/smoke/system';
+import { seeded } from '../../core/breach/random';
+import type { Shot } from '../../core/gun/gun';
+import { createSmokeView, type SmokeLook, type SmokeView } from '../smokeView';
 import { itemSize } from '../../core/city/kits';
 import { massOf, type Body } from '../../core/city/breakThrough';
 import { treeEvent, type CityHeard } from '../../core/audio/city';
 import { CAR_ALARM, CarAlarms } from '../../core/audio/carAlarm';
 import { CAR_BLAST, CarDamage } from '../../core/city/carBlast';
 import type { Vec3 } from '../../core/math';
+import type { Box } from '../../core/collision/proxy';
 import type { CityProps } from './props';
 import { CHARRED } from './kitView';
 import type { CarFireView } from './carFireView';
@@ -38,14 +52,22 @@ export interface BreakablesKit {
 	 * for core/city/breakThrough to slow it by.
 	 */
 	through(from: Vec3, to: Vec3, body: Body): number[];
+	/**
+	 * The gun pod's rounds this step, fired from `from` (#480): each that strikes
+	 * a standing tree on its way lands on the tree instead, and wears it down;
+	 * enough, and it falls away from the gun, burning. The rest pass unchanged.
+	 */
+	shootTrees(from: Vec3, shots: readonly Shot[]): readonly Shot[];
 	/** Every frame: `dtMs` of game time (0 while paused). Moves what is moving. */
 	frame(dtMs: number, eye?: Vec3): CityHeard[];
 	/** Whether a prop is down, or set going (#412: its pilot box goes with it). */
 	isDown(p: Placement): boolean;
+	/** The fallen trees at rest near (x, z), as boxes for the pilot on foot (#485). */
+	lyingNear(x: number, z: number, reach: number): readonly Box[];
 	/** A new run: every prop standing again. */
 	reset(): void;
 	/** Props broken or breaking now, by kind of placement counted in the city. */
-	stats(): { broken: number; moving: number };
+	stats(): { broken: number; moving: number; burning: number };
 	/**
 	 * Car alarms (#430, Options > Experimental): a car's goes off as it starts
 	 * to crumple, and a second hit on it finishes it. Null with the toggle off.
@@ -55,20 +77,29 @@ export interface BreakablesKit {
 	readonly wrecks: number;
 }
 
+/** Burning trees (#480): where their smoke is drawn, and how. Null, nothing burns. */
+export interface TreeFireView {
+	readonly scene: Scene;
+	readonly look: SmokeLook;
+}
+
 export function createBreakablesKit(
 	props: CityProps,
 	{
 		lowPower,
 		alarms: alarmsOn = false,
+		fire = null,
 		blast = null
 	}: {
 		lowPower: boolean;
 		alarms?: boolean;
+		/** Burning trees (#480): their smoke, or null with `?treefire=off`. */
+		fire?: TreeFireView | null;
 		/** Cars blow up under fire (#479): their fires, or null with `?carblast=off`. */
 		blast?: CarFireView | null;
 	}
 ): BreakablesKit {
-	const core = new Breakables(props.placements, { lowPower });
+	const core = new Breakables(props.placements, { lowPower, treeFire: !!fire });
 	const alarms = alarmsOn ? new CarAlarms<Placement>(lowPower) : null;
 	const damage = blast ? new CarDamage<Placement>() : null;
 	const charred = new Set<Placement>();
@@ -80,6 +111,24 @@ export function createBreakablesKit(
 		const s = core.stateOf(p);
 		return s ? writeBroken(out, at, p, s, now) : false;
 	});
+	// Burning trees (#480): the pool, its one mesh (with the city's props), and the char.
+	const fires = fire ? new TreeFires<Placement>(lowPower, seeded(480)) : null;
+	let smoke: SmokeView | null = null;
+	if (fire && fires) {
+		smoke = createSmokeView(fire.scene, 'Burning trees', fires.capacity, fire.look);
+		smoke.mesh.parent = props.root;
+		props.setCharrer((p) => {
+			const s = core.stateOf(p);
+			return s?.burning ? charAt((now - s.at) / 1000) : 0;
+		});
+	}
+	const budget = lowPower ? OVERDRAW_BUDGET.lowPower : OVERDRAW_BUDGET.desktop;
+	/** Trees still blackening: written again each frame until they are charred through. */
+	const charring = new Set<Placement>();
+	const trunk = (p: Placement) => {
+		const s = core.stateOf(p);
+		return s ? trunkLine(p, s, now) : null;
+	};
 	if (blast) props.setTinter((p) => (charred.size && charred.has(p) ? CHARRED : null));
 
 	/** A car going up (#479): crumpled if it was whole, charred, burning, its alarm choked. */
@@ -129,6 +178,18 @@ export function createBreakablesKit(
 				if (core.knock(p, from, now)) masses.push(massOf(p.item, p.scale));
 			return masses;
 		},
+		shootTrees(from, shots) {
+			if (!fires) return shots;
+			let out: Shot[] | null = null;
+			shots.forEach((shot, i) => {
+				if (shot.lands === 'target') return;
+				const strike = core.shoot(from, shot.to, now, shot.travelMs);
+				if (!strike) return;
+				out ??= [...shots];
+				out[i] = { to: strike.at, travelMs: shot.travelMs * strike.t, lands: 'world' };
+			});
+			return out ?? shots;
+		},
 		frame(dtMs, eye) {
 			now += dtMs;
 			// The rounds and missiles that have landed on cars (#479): a hit's clang, or a blast.
@@ -144,6 +205,19 @@ export function createBreakablesKit(
 			blast?.frame(dtMs);
 			const items = core.moving(now);
 			moving = items.size;
+			if (fires && smoke) {
+				for (const { placement: p, state } of core.ignited(now)) {
+					fires.ignite(p, state.at / 1000);
+					charring.add(p);
+				}
+				for (const p of charring) {
+					items.add(p.item);
+					const s = core.stateOf(p);
+					if (!s || (now - s.at) / 1000 >= TREE_FIRE.charS) charring.delete(p);
+				}
+				fires.frame(now / 1000, dtMs / 1000, trunk);
+				smoke.frame(fires.system, now / 1000, budget);
+			}
 			if (items.size) props.refresh(items);
 			// What began to break this frame, for the sound (#225): a car crumpling,
 			// a tree (large or small by its height) or a pole, sign or bin toppling.
@@ -165,11 +239,14 @@ export function createBreakablesKit(
 			return heard;
 		},
 		isDown: (p) => core.isBroken(p),
+		lyingNear: (x, z, reach) => core.lyingNear(x, z, reach, now),
 		reset() {
 			const items = new Set(props.placements.filter((p) => core.isBroken(p)).map((p) => p.item));
 			for (const p of charred) items.add(p.item);
 			core.reset();
 			alarms?.reset();
+			fires?.clear();
+			charring.clear();
 			damage?.reset();
 			charred.clear();
 			blasts = [];
@@ -179,7 +256,7 @@ export function createBreakablesKit(
 			if (items.size) props.refresh(items);
 		},
 		stats() {
-			return { broken: core.count, moving };
+			return { broken: core.count, moving, burning: fires?.lit ?? 0 };
 		},
 		alarms,
 		get wrecks() {
