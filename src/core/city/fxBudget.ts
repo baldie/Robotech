@@ -1,0 +1,121 @@
+/**
+ * The city's triangle line, whole (#519), and the effects' slice of it.
+ *
+ * Every frame in Macross City stays under 450,000 triangles on a desktop and
+ * 300,000 on low power. What fills that line, at its worst:
+ *
+ * - the city itself, on its heaviest seed (render/city/build.checks measures it);
+ * - the broken glass at its cap (core/city/glass `worstTriangles`);
+ * - the lobbies round the pilot, with the shutters and lifts (core/city/stream `LOBBIES`);
+ * - the transient effects: every pooled puff, decal or piece of debris that
+ *   comes and goes in play (`FX_BUDGET`, below).
+ *
+ * `CITY_LINE` sums them; lobbies.checks.ts and fxBudget.test.ts hold the sum
+ * under the line on both tiers.
+ *
+ * The effects' slice is counted, not guessed: every pool has a share in
+ * `FX_SHARES`, the shares together fit `FX_BUDGET`, and each pool claims its
+ * share when it is built (`claimFx`), which throws if the pool has grown past
+ * it. A new pool adds one line to `FX_SHARES` (its most triangles on each
+ * tier, and its issue) and one `claimFx` call where it is built; the test
+ * then fails if the slice cannot hold it.
+ *
+ * The slice is funded by the glass's glitter (#519): its cap on a desktop
+ * went from 3,200 flakes to 1,200, the pavement keeping the last few hits'
+ * glitter instead of the last dozen. Low power had room under its line, and
+ * keeps its glitter.
+ */
+import { LOBBIES } from './stream';
+import { worstTriangles } from './glass';
+
+/** Triangles, on each tier. */
+export interface Tiers {
+	readonly desktop: number;
+	readonly lowPower: number;
+}
+
+/** The effects' slice of the line: every pool's share together stays under it. */
+export const FX_BUDGET: Tiers = { desktop: 2_000, lowPower: 1_000 };
+
+/** A pool that draws from the slice: its most triangles at once, and where it came from. */
+export interface FxShare extends Tiers {
+	readonly issue: number;
+	/** What it is, as the PR and the budget table name it. */
+	readonly what: string;
+}
+
+/**
+ * Each pool's share. Two triangles a puff, a flake or a decal; a pool's
+ * share is the most it can draw at once, every slot full.
+ */
+export const FX_SHARES = {
+	/** Four columns and their fires at most, 72 + 16 puffs each (2 and 32 + 8 on low power). */
+	evacuationSmoke: {
+		desktop: 704,
+		lowPower: 160,
+		issue: 402,
+		what: 'Evacuation smoke and fires'
+	},
+	/** Three fires at once, 52 puffs each (one, 26 puffs, on low power). */
+	carFires: { desktop: 312, lowPower: 52, issue: 479, what: 'Car fires' },
+	/** Six burning trees, 42 puffs each (three, 22 puffs, on low power). */
+	treeFires: { desktop: 504, lowPower: 132, issue: 480, what: 'Burning trees' }
+} as const satisfies Record<string, FxShare>;
+
+export type FxPool = keyof typeof FX_SHARES;
+
+const tier = (lowPower: boolean) => (lowPower ? 'lowPower' : 'desktop');
+
+/** A pool's share on this tier. */
+export function fxShare(pool: FxPool, lowPower: boolean): number {
+	return FX_SHARES[pool][tier(lowPower)];
+}
+
+/** Every pool's share on this tier, together. */
+export function fxSpent(lowPower: boolean): number {
+	let n = 0;
+	for (const s of Object.values(FX_SHARES) as FxShare[]) n += s[tier(lowPower)];
+	return n;
+}
+
+/** What is left of the slice on this tier, for the next pool. */
+export function fxSpare(lowPower: boolean): number {
+	return FX_BUDGET[tier(lowPower)] - fxSpent(lowPower);
+}
+
+/**
+ * A pool, built, claims its share: `triangles` is the most it can draw at
+ * once. Throws if that is past its share, so a pool grown in a tuning pass
+ * fails its first test rather than the frame.
+ */
+export function claimFx(pool: FxPool, lowPower: boolean, triangles: number): number {
+	const share = fxShare(pool, lowPower);
+	if (triangles > share)
+		throw new Error(
+			`${FX_SHARES[pool].what} would draw ${triangles} triangles, past its share of ${share} (core/city/fxBudget, #519)`
+		);
+	return triangles;
+}
+
+/** The lines themselves: a frame in the city stays under these. */
+export const LINE: Tiers = { desktop: 450_000, lowPower: 300_000 };
+
+/**
+ * The heaviest city of seeds 0-39, levels on (#297): seed 29 on both tiers.
+ * render/city/build.checks measures it and fails if a round adds geometry
+ * past it: re-measure, and see what still fits.
+ */
+export const HEAVIEST_CITY: Tiers = { desktop: 436_079, lowPower: 231_343 };
+
+/** Everything the line holds at its worst, by what holds it. */
+export function cityLine(lowPower: boolean) {
+	const t = tier(lowPower);
+	const parts = {
+		city: HEAVIEST_CITY[t],
+		glass: worstTriangles(lowPower),
+		lobbies: LOBBIES.triangles[t],
+		effects: FX_BUDGET[t]
+	};
+	const total = parts.city + parts.glass + parts.lobbies + parts.effects;
+	return { parts, total, line: LINE[t], headroom: LINE[t] - total };
+}
