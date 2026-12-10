@@ -169,6 +169,7 @@ import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
+import { pickRadarFoes } from './core/onfoot/radar';
 import { lootOfSupply, pickRadarLoot, type LootPoint } from './core/onfoot/loot';
 import type { LootBeams } from './render/city/lootBeams';
 import { fighterAim, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
@@ -393,6 +394,8 @@ const shieldSound = createShieldAudio(shieldOn);
 // building that hides one. Standard with Protoculture (`?protoculture=off` drops it). The pulse look (#434, A).
 // Every pickup on it in its own colour and shape (#556); `?radarloot=off` keeps the amber of #415.
 const radarHud = createRadarHud(document, () => shieldSound.blip(), pickRadarLoot(search));
+// The enemy on the scope (#654): standard; `?radarfoes=off` is the debug kill switch.
+const radarFoes = pickRadarFoes(search);
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(search);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
@@ -2067,7 +2070,10 @@ engine.runRenderLoop(() => {
 		cityNow?.foot ?? null,
 		pilotNow,
 		run.autopilot || ended !== null ? null : run.craft.position,
-		paused ? 0 : dt
+		paused ? 0 : dt,
+		radarFoes && pilotNow
+			? [run.lead, ...(run.waves?.escorts ?? [])].flatMap((f) => (leadAlive(f) ? [f.position] : []))
+			: []
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, fxDt, 0.18);
