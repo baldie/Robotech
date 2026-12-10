@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { defaultGrazeTuning } from '../../core/collision/graze';
@@ -7,6 +7,21 @@ import { dressCity } from '../../core/city/dressing';
 import { evacuate } from '../../core/city/evacuation';
 import { macrossCity } from '../../core/city/levels';
 import { loadCityBiome } from './biome';
+
+// Every test loads city 3, and the layout takes a second or more to make: make it
+// once (#472). The last test holds that nothing a load does changes the shared one.
+vi.mock('../../core/city/levels', async (importOriginal) => {
+	const real = await importOriginal<typeof import('../../core/city/levels')>();
+	const made = new Map<number, ReturnType<typeof real.macrossCity>>();
+	return {
+		...real,
+		macrossCity: (seed: number) => {
+			if (!made.has(seed)) made.set(seed, real.macrossCity(seed));
+			return made.get(seed)!;
+		},
+		freshMacrossCity: real.macrossCity
+	};
+});
 
 describe('loadCityBiome', () => {
 	it('hands back the boxes it collides with, for the graze debug overlay', () => {
@@ -84,24 +99,40 @@ describe('loadCityBiome', () => {
 			graze: defaultGrazeTuning
 		});
 		expect(city.breakables).not.toBeNull();
-		// A broken prop is a prop's own instance posed again: the one mesh more is
-		// the burning trees' pooled smoke (#480), hidden while nothing burns.
-		expect(scene.meshes.length - before - plainMeshes).toBe(plainMeshes + 1);
+		// A broken prop is a prop's own instance posed again: the car fires' mesh (#479), in
+		// the city's list, and the burning trees' (#480), both hidden until something burns.
+		expect(scene.meshes.length - before - plainMeshes).toBe(plainMeshes + 2);
+		const fires = scene.meshes.find((m) => m.name === 'Car fires')!;
+		expect(fires.isVisible).toBe(false);
+		expect(city.view.meshes.includes(fires as never)).toBe(true);
+		expect(city.breakables!.stats()).toEqual({ broken: 0, moving: 0, burning: 0 });
 		const smoke = scene.meshes.find((m) => m.name === 'Burning trees')!;
 		expect(smoke.isVisible).toBe(false);
-		expect(city.breakables!.stats()).toEqual({ broken: 0, moving: 0, burning: 0 });
 		city.breakables!.frame(16);
 		expect(city.breakables!.hit('stomp', { x: 0, y: 0, z: 0 })).toBeGreaterThanOrEqual(0);
 		city.breakables!.reset();
 		expect(city.breakables!.stats().broken).toBe(0);
-		// `?treefire=off` (#480, debug): no smoke mesh, nothing burns.
+		// `?treefire=off` (#480, debug): no burning trees' mesh (the car fires' stays), nothing burns.
 		const count = scene.meshes.length;
 		const unlit = loadCityBiome(scene, '?cityseed=3&treefire=off', {
 			lowPower: true,
 			graze: defaultGrazeTuning
 		});
-		expect(scene.meshes.length - count).toBe(plainMeshes);
+		expect(scene.meshes.length - count).toBe(plainMeshes + 1);
+		expect(scene.meshes.filter((m) => m.name === 'Burning trees')).toHaveLength(1);
 		expect(unlit.breakables!.stats().burning).toBe(0);
+	});
+
+	it('builds no car fires with ?carblast=off (#479): the cars never blow', () => {
+		const scene = new Scene(new NullEngine());
+		const city = loadCityBiome(scene, '?cityseed=3&breakables=on&carblast=off', {
+			lowPower: true,
+			graze: defaultGrazeTuning
+		});
+		expect(scene.meshes.some((m) => m.name === 'Car fires')).toBe(false);
+		city.breakables!.shoot({ x: 0, y: 30, z: 0 }, { x: 0, y: -1, z: 0 });
+		city.breakables!.frame(16);
+		expect(city.breakables!.wrecks).toBe(0);
 	});
 
 	it('loads nothing for a building that is not there', async () => {
@@ -112,5 +143,12 @@ describe('loadCityBiome', () => {
 		});
 		expect(await city.interior!.ready).toBeNull();
 		expect(city.interior!.view(16)).toBeNull();
+	});
+
+	it('changes no layout: the city 3 every test shares is still as made', async () => {
+		const levels = (await import('../../core/city/levels')) as unknown as {
+			freshMacrossCity: typeof macrossCity;
+		};
+		expect(macrossCity(3)).toEqual(levels.freshMacrossCity(3));
 	});
 });

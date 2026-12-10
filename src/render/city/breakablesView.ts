@@ -26,13 +26,26 @@ import { itemSize } from '../../core/city/kits';
 import { massOf, type Body } from '../../core/city/breakThrough';
 import { treeEvent, type CityHeard } from '../../core/audio/city';
 import { CAR_ALARM, CarAlarms } from '../../core/audio/carAlarm';
+import { CAR_BLAST, CarDamage } from '../../core/city/carBlast';
 import type { Vec3 } from '../../core/math';
 import type { Box } from '../../core/collision/proxy';
 import type { CityProps } from './props';
+import { CHARRED } from './kitView';
+import type { CarFireView } from './carFireView';
 
 export interface BreakablesKit {
 	/** Something hit near the street: breaks the props in reach, rippling out, from `delayMs` on. */
 	hit(cause: BreakCause, at: Vec3, strength?: number, delayMs?: number): number;
+	/**
+	 * A round going from `from` to `to`, landing `delayMs` on (#479): the first
+	 * car on its line takes it. Nothing with the blasts off.
+	 */
+	shoot(from: Vec3, to: Vec3, delayMs?: number): void;
+	/**
+	 * The cars that blew up since the last call (#479), once each: where each
+	 * stood, for the blast's star, its sound and what it does to the street.
+	 */
+	takeBlasts(): Vec3[];
 	/**
 	 * A mover's `body` going from `from` to `to` (#413): knocks over every whole
 	 * prop it runs into and returns their masses (kg), in the order it met them,
@@ -44,7 +57,7 @@ export interface BreakablesKit {
 	 * a standing tree on its way lands on the tree instead, and wears it down;
 	 * enough, and it falls away from the gun, burning. The rest pass unchanged.
 	 */
-	shoot(from: Vec3, shots: readonly Shot[]): readonly Shot[];
+	shootTrees(from: Vec3, shots: readonly Shot[]): readonly Shot[];
 	/** Every frame: `dtMs` of game time (0 while paused). Moves what is moving. */
 	frame(dtMs: number, eye?: Vec3): CityHeard[];
 	/** Whether a prop is down, or set going (#412: its pilot box goes with it). */
@@ -60,6 +73,8 @@ export interface BreakablesKit {
 	 * to crumple, and a second hit on it finishes it. Null with the toggle off.
 	 */
 	readonly alarms: CarAlarms<Placement> | null;
+	/** Cars blown up this run (#479); 0 with the blasts off. */
+	readonly wrecks: number;
 }
 
 /** Burning trees (#480): where their smoke is drawn, and how. Null, nothing burns. */
@@ -73,11 +88,22 @@ export function createBreakablesKit(
 	{
 		lowPower,
 		alarms: alarmsOn = false,
-		fire = null
-	}: { lowPower: boolean; alarms?: boolean; fire?: TreeFireView | null }
+		fire = null,
+		blast = null
+	}: {
+		lowPower: boolean;
+		alarms?: boolean;
+		/** Burning trees (#480): their smoke, or null with `?treefire=off`. */
+		fire?: TreeFireView | null;
+		/** Cars blow up under fire (#479): their fires, or null with `?carblast=off`. */
+		blast?: CarFireView | null;
+	}
 ): BreakablesKit {
 	const core = new Breakables(props.placements, { lowPower, treeFire: !!fire });
 	const alarms = alarmsOn ? new CarAlarms<Placement>(lowPower) : null;
+	const damage = blast ? new CarDamage<Placement>() : null;
+	const charred = new Set<Placement>();
+	let blasts: Vec3[] = [];
 	let now = 0;
 	let moving = 0;
 	props.setPoser((p: Placement, out, at) => {
@@ -103,13 +129,45 @@ export function createBreakablesKit(
 		const s = core.stateOf(p);
 		return s ? trunkLine(p, s, now) : null;
 	};
+	if (blast) props.setTinter((p) => (charred.size && charred.has(p) ? CHARRED : null));
+
+	/** A car going up (#479): crumpled if it was whole, charred, burning, its alarm choked. */
+	function blowUp(p: Placement) {
+		alarms?.blow(p);
+		// Knocked from below: it crumples where it stands, any way at all.
+		core.knock(p, { x: p.x, y: p.y - 1, z: p.z }, now);
+		charred.add(p);
+		props.refresh(new Set([p.item]));
+		blast?.ignite(p);
+		blasts.push({ x: p.x, y: p.y + 1, z: p.z });
+	}
+
 	return {
 		hit(cause, at, strength = 1, delayMs = 0) {
 			// A dented car this lands on, its alarm going: finished off (#430).
 			if (alarms?.sounding)
 				for (const p of core.brokenCarsNear(at, CAR_ALARM.finishReach[cause]))
 					alarms.strike(p, now + delayMs);
+			// A missile on a car hurts it (#479); the dumbfire's blast blows it.
+			if (damage && cause === 'missile')
+				for (const p of core.carsNear(at, CAR_BLAST.missileReach))
+					damage.shoot(p, now + delayMs, CAR_BLAST.missileDamage);
+			// The dumbfire's blast (#445) blows the cars it lands among.
+			if (damage && cause === 'dumbfire')
+				for (const p of core.carsNear(at, CAR_BLAST.dumbfireReach))
+					damage.shoot(p, now + delayMs, CAR_BLAST.hp);
 			return core.hit(cause, at, now, strength, delayMs);
+		},
+		shoot(from, to, delayMs = 0) {
+			if (!damage) return;
+			const car = core.carOnLine(from, to, CAR_BLAST.pad);
+			// It lands on the car a share of the way along its flight.
+			if (car && !damage.isWreck(car.placement)) damage.shoot(car.placement, now + delayMs * car.t);
+		},
+		takeBlasts() {
+			const out = blasts;
+			blasts = [];
+			return out;
 		},
 		through(from, to, body) {
 			// Walked or flown back onto a dented car whose alarm is going (#430).
@@ -120,7 +178,7 @@ export function createBreakablesKit(
 				if (core.knock(p, from, now)) masses.push(massOf(p.item, p.scale));
 			return masses;
 		},
-		shoot(from, shots) {
+		shootTrees(from, shots) {
 			if (!fires) return shots;
 			let out: Shot[] | null = null;
 			shots.forEach((shot, i) => {
@@ -134,6 +192,17 @@ export function createBreakablesKit(
 		},
 		frame(dtMs, eye) {
 			now += dtMs;
+			// The rounds and missiles that have landed on cars (#479): a hit's clang, or a blast.
+			const heard: CityHeard[] = [];
+			for (const { key: p, kind } of damage?.frame(now) ?? []) {
+				if (kind === 'blast') blowUp(p);
+				else if (eye)
+					heard.push({
+						event: 'carHit',
+						distance: Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z)
+					});
+			}
+			blast?.frame(dtMs);
 			const items = core.moving(now);
 			moving = items.size;
 			if (fires && smoke) {
@@ -152,7 +221,6 @@ export function createBreakablesKit(
 			if (items.size) props.refresh(items);
 			// What began to break this frame, for the sound (#225): a car crumpling,
 			// a tree (large or small by its height) or a pole, sign or bin toppling.
-			const heard: CityHeard[] = [];
 			for (const { placement: p, kind } of core.started(now)) {
 				if (kind === 'car')
 					alarms?.start(p, { x: p.x, y: p.y + CAR_ALARM.height * p.scale, z: p.z }, now);
@@ -174,10 +242,15 @@ export function createBreakablesKit(
 		lyingNear: (x, z, reach) => core.lyingNear(x, z, reach, now),
 		reset() {
 			const items = new Set(props.placements.filter((p) => core.isBroken(p)).map((p) => p.item));
+			for (const p of charred) items.add(p.item);
 			core.reset();
 			alarms?.reset();
 			fires?.clear();
 			charring.clear();
+			damage?.reset();
+			charred.clear();
+			blasts = [];
+			blast?.reset();
 			moving = 0;
 			// Stood up at once: written again without a state.
 			if (items.size) props.refresh(items);
@@ -185,6 +258,9 @@ export function createBreakablesKit(
 		stats() {
 			return { broken: core.count, moving, burning: fires?.lit ?? 0 };
 		},
-		alarms
+		alarms,
+		get wrecks() {
+			return damage?.wrecked ?? 0;
+		}
 	};
 }

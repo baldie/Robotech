@@ -69,6 +69,8 @@ export interface ShutterNear {
 	readonly dy: number;
 	/** Cut open in the facade this frame: drawn whatever the count, never faded. */
 	readonly cut: boolean;
+	/** Held shut whoever is near: a lift's doors as it leaves (#465). */
+	readonly shut?: boolean;
 }
 
 /** A shutter to draw: how far up it is (0 shut, 1 open, eased) and how opaque. */
@@ -110,7 +112,13 @@ export interface Shutters {
 	reset(): void;
 }
 
-export function createShutters(): Shutters {
+/** Where shutters open and close (m on plan): the street doors' by default; a lift's nearer (#465). */
+export interface ShutterReach {
+	readonly open: number;
+	readonly close: number;
+}
+
+export function createShutters(reach: ShutterReach = SHUTTERS): Shutters {
 	/** Per door: how far up (0..1, linear in time) and whether it is going up. */
 	const state = new Map<string, { open: number; up: boolean }>();
 	return {
@@ -123,7 +131,7 @@ export function createShutters(): Shutters {
 				let s = state.get(n.key);
 				if (!s) state.set(n.key, (s = { open: 0, up: false }));
 				const level = n.dy <= SHUTTERS.height;
-				const up = level && (n.d <= SHUTTERS.open || (s.up && n.d <= SHUTTERS.close));
+				const up = level && !n.shut && (n.d <= reach.open || (s.up && n.d <= reach.close));
 				if (up !== s.up) sounds.push({ kind: up ? 'open' : 'close', door: n.door, d: n.d });
 				s.up = up;
 				s.open = Math.min(1, Math.max(0, s.open + (up ? rate : -rate)));

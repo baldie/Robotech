@@ -1,88 +1,35 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning } from '../collision/graze';
 import { createShield, defaultShieldTuning } from '../collision/shield';
-import { createArcadeModel } from '../flight/arcade';
-import { defaultGravity } from '../flight/gravity';
-import { defaultTuning } from '../flight/model';
-import { defaultBattloidTuning, defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import type { InputIntent } from '../input/intent';
-import { defaultIntroTuning } from '../intro/launch';
-import { defaultMissionTuning, lookRotation } from '../mission/sequencer';
-import { ceilingBreach } from '../arrival/ceiling';
-import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
-import type { Vec3 } from '../math';
-import { cityProxies, createCityGraze } from './biome';
-import { CITY, cityLayout, WINDOW_DEPTH } from './layout';
+import { lookRotation } from '../mission/sequencer';
+import { createRun, stepRun } from '../run';
+import {
+	battloid,
+	battloidDashes,
+	battloidPresses,
+	boost,
+	boulevard,
+	breach,
+	cityRules,
+	graze,
+	guardianDashes,
+	guardianPresses,
+	pilot,
+	pose,
+	roof,
+	standing,
+	start,
+	steps,
+	WALLS,
+	within,
+	z1
+} from './hold.checks';
 
 /**
  * The hold is a sealed box (#295): the street, the ceiling and the four walls
  * hold every form at top speed, at any angle, through the arrival too.
  */
-const layout = cityLayout(7);
-const proxies = cityProxies(layout);
-const graze = createCityGraze(layout, defaultGrazeTuning);
-const breach = ceilingBreach(layout);
-
-function cityRules(over: Partial<RunRules> = {}): RunRules {
-	return {
-		fly: createArcadeModel(defaultTuning),
-		hull: { sealed: graze, open: graze },
-		flight: { ...defaultTuning },
-		graze: { ...defaultGrazeTuning },
-		mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
-		intro: { ...defaultIntroTuning },
-		gravity: { ...defaultGravity },
-		guardian: { tuning: { ...defaultGuardianTuning }, ground: proxies, step: stepGuardian },
-		...over
-	};
-}
-
-const pose = (position: Vec3, nose: Vec3) => ({ position, orientation: lookRotation(nose) });
-
-/** A pilot holding `intent`, pressing transform on the steps listed. */
-function pilot(
-	intent: InputIntent | ((step: number) => InputIntent),
-	presses: number[] = []
-): RunInput {
-	let step = 0;
-	return {
-		launch: () => false,
-		intent: () => (typeof intent === 'function' ? intent(step) : intent),
-		transform: () => presses.includes(step++)
-	};
-}
-
-const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
-const roof = ceiling - girderDepth;
-const end = x1 - WINDOW_DEPTH;
-
-/** Steps the run, failing on the first step that leaves the hold. */
-function within(run: Run, input: RunInput, r: RunRules, n: number): Run {
-	for (let i = 0; i < n; i++) {
-		run = stepRun(run, input, r).run;
-		if (run.arrival && run.arrival.phase === 'descent') continue;
-		const p = run.craft.position;
-		const where = `step ${i}: ${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)}`;
-		expect(p.y, `under the street, ${where}`).toBeGreaterThan(0);
-		expect(p.y, `above the ceiling, ${where}`).toBeLessThan(roof);
-		expect(p.x, `through the far wall, ${where}`).toBeGreaterThan(x0);
-		expect(p.x, `through the window wall, ${where}`).toBeLessThan(end);
-		expect(p.z, `through a side wall, ${where}`).toBeGreaterThan(z0);
-		expect(p.z, `through a side wall, ${where}`).toBeLessThan(z1);
-	}
-	return run;
-}
-
-const boost = (pitch: number): InputIntent => ({
-	pitch,
-	yaw: 0,
-	roll: 0,
-	throttle: 1,
-	boost: true
-});
-const start = (r: RunRules) => createRun(r, 'title');
-const boulevard = layout.streets.find((s) => s.median > 0)!.at;
-
 describe('the hold is sealed (#295)', () => {
 	const down = { x: 0.3, y: -1, z: 0 };
 	const up = { x: 0.3, y: 1, z: 0 };
@@ -110,18 +57,9 @@ describe('the hold is sealed (#295)', () => {
 		});
 	}
 
-	it('holds a Guardian transformed in a full-boost dive, whenever the press: it lands on the street', () => {
-		const r = cityRules({
-			intro: null,
-			spawn: pose({ x: -900, y: 300, z: boulevard }, { x: 0.15, y: -1, z: 0 })
-		});
-		// Falling about 5 m a step: presses a step apart land the feet at every phase of one.
-		for (let press = 30; press < 58; press++) {
-			const run = within(start(r), pilot(boost(0), [press]), r, 60 * 3);
-			expect(run.mode?.grounded, `press at step ${press}`).toBe(true);
-			expect(run.craft.position.y).toBeCloseTo(defaultGuardianTuning.footHeight, 3);
-		}
-	});
+	// A sample of the presses and the walls; every one is in hold.sweep.test.ts,
+	// which `npm run ci` and CI run (#472).
+	guardianPresses(steps(30, 58, 4));
 
 	it('holds a Guardian transformed nose-down against the street', () => {
 		const r = cityRules({
@@ -134,17 +72,7 @@ describe('the hold is sealed (#295)', () => {
 		}
 	});
 
-	for (const [name, nose] of [
-		['far wall', { x: -1, y: 0, z: 0 }],
-		['window wall', { x: 1, y: 0, z: 0 }],
-		['side wall', { x: 0, y: 0, z: 1 }],
-		['other side wall', { x: 0, y: 0, z: -1 }]
-	] as const) {
-		it(`holds a Guardian hovering at a dash into the ${name}`, () => {
-			const r = cityRules({ intro: null, spawn: pose({ x: 0, y: roof - 40, z: 0 }, nose) });
-			within(start(r), pilot(boost(0), [0]), r, 60 * 40);
-		});
-	}
+	guardianDashes(WALLS.filter(([name]) => name === 'window wall'));
 
 	it('holds a Guardian dropped from the ceiling: it lands on the street', () => {
 		const r = cityRules({
@@ -233,51 +161,8 @@ describe('the hold is sealed (#295)', () => {
 });
 
 describe('the hold holds Battloid too (#219, on the same swept probe)', () => {
-	const battloid = (over: Partial<RunRules> = {}) =>
-		cityRules({
-			guardian: {
-				tuning: { ...defaultGuardianTuning, battloid: { ...defaultBattloidTuning } },
-				ground: proxies,
-				step: stepGuardian
-			},
-			...over
-		});
-	/** Holding `intent`, holding the transform (E, #315) on the steps listed. */
-	const standing = (intent: InputIntent, stands: number[], presses: number[] = []): RunInput => {
-		let step = 0;
-		let standStep = 0;
-		return {
-			launch: () => false,
-			intent: () => intent,
-			transform: () => presses.includes(step++),
-			hold: () => stands.includes(standStep++)
-		};
-	};
-
-	it('stands up out of a full-boost dive, whenever the press: it lands on the street in Battloid', () => {
-		const r = battloid({
-			intro: null,
-			spawn: pose({ x: -900, y: 300, z: boulevard }, { x: 0.15, y: -1, z: 0 })
-		});
-		for (let press = 30; press < 58; press += 3) {
-			const run = within(start(r), standing(boost(0), [press]), r, 60 * 4);
-			expect(run.mode, `press at step ${press}`).toMatchObject({
-				form: 'battloid',
-				grounded: true
-			});
-			expect(run.craft.position.y).toBeCloseTo(defaultBattloidTuning.footHeight, 3);
-		}
-	});
-
-	for (const [name, nose] of [
-		['far wall', { x: -1, y: 0, z: 0 }],
-		['side wall', { x: 0, y: 0, z: 1 }]
-	] as const) {
-		it(`holds a Battloid hovering at a dash into the ${name}`, () => {
-			const r = battloid({ intro: null, spawn: pose({ x: 0, y: roof - 40, z: 0 }, nose) });
-			within(start(r), standing(boost(0), [0]), r, 60 * 40);
-		});
-	}
+	battloidPresses(steps(30, 58, 9));
+	battloidDashes(WALLS.filter(([name]) => name === 'far wall'));
 
 	it('holds a Battloid taking off into the ceiling', () => {
 		const r = battloid({

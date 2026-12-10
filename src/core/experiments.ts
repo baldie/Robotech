@@ -115,6 +115,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Shields down, a few hits destroy the Veritech; on foot one hit is enough. MIA, then straight back in through the breach',
 		issue: 441
 	}),
+	// `?spare=on` (core/spare, core/guide/roam, render/city/bayView): the parked Veritech can be lost.
+	toggle({
+		param: 'spare',
+		on: 'on',
+		label: 'Spare Veritech',
+		about:
+			'With Death on: a Zentraedi that sees your parked Veritech wrecks it, and one spare rises from bay doors across the city',
+		issue: 451
+	}),
 	// `?waves=on` (core/waves, core/run, ui/hud/waveHud): the roguelike loop's waves.
 	toggle({
 		param: 'waves',
@@ -132,6 +141,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Fuel that burns only in Fighter, counted missiles (or a rare dumbfire) and a gun pod that recharges, as tick bars in the city',
 		issue: 442
+	}),
+	// `?pickupword=smooth` (ui/hud/pickupWord pickPickupWord): how the pickup word
+	// flies into the meters, the #505 card. `?pickupword=off` is its kill switch.
+	choice({
+		param: 'pickupword',
+		label: 'Pickup word',
+		about:
+			'How PROTOCULTURE moves into the meters when you pick it up (with Run meters on). Pick its motion',
+		issue: 505,
+		options: [
+			{ value: 'twos', label: 'A: On twos' },
+			{ value: 'smooth', label: 'B: Smooth glide' }
+		]
 	}),
 	// `?dumbcrate=crate` (render/city/supplyView pickDumbfireCrate): the dumbfire crate's look, for the #445 card.
 	choice({

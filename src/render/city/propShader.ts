@@ -81,8 +81,12 @@ export const PROP_VERTEX = propVertex('off');
  */
 export const PROP_LIT_CAP = 0.88;
 
-/** A charred tree's colour (#480), before the bands: near black, a touch warm. Taste call (colour-lighting). */
-export const CHARCOAL = [0.1, 0.085, 0.075] as const;
+/**
+ * A burnt-out car (#479): what is left of its glass, tyres and trim (a share
+ * of their colour), and its body's char. Taste call (materials): a guess.
+ */
+export const CHAR_SOOT = 0.3;
+export const CHAR_BODY = [0.1, 0.092, 0.095] as const;
 
 export const propFragment = (mode: ShadeMode): string => /* glsl */ `
 #extension GL_OES_standard_derivatives : enable
@@ -127,11 +131,14 @@ void main() {
 	vec3 albedo = texture2D(map, vUV).rgb * vColor.rgb;
 #ifdef CAR_TINT
 	// A car's body paint (#358): the tint replaces the pack's swatch; glass, tyres and lights are body 0.
-	albedo = mix(albedo, vPaint.rgb, vPaint.a);
+	// A burnt-out wreck (#479, render/city/kitView CHARRED, a negative red): soot
+	// over everything, the body charred near black.
+	if (vPaint.r < 0.0) albedo = mix(albedo * ${CHAR_SOOT.toFixed(2)}, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}), vPaint.a);
+	else albedo = mix(albedo, vPaint.rgb, vPaint.a);
 #endif
 #ifdef CHAR
-	// A burnt tree (#480): charcoal, a little of the bark's own shading left in it.
-	albedo = mix(albedo, vec3(${CHARCOAL.map((c) => c.toFixed(3)).join(', ')}) + albedo * 0.08, vChar);
+	// A burnt tree (#480): the burnt-out car's char (#479), a little of the bark's own shading left in it.
+	albedo = mix(albedo, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}) + albedo * 0.08, vChar);
 #endif
 	vec3 color = albedo;
 	if (vColor.a > 0.5) {

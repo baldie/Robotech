@@ -22,7 +22,8 @@ import {
 	proceduralSource,
 	type Charrer,
 	type KitItems,
-	type Poser
+	type Poser,
+	type Tinter
 } from './kitView';
 import { lampGeometry } from './build';
 import type { ItemRef } from '../../core/city/kits';
@@ -41,6 +42,8 @@ export interface CityProps {
 	setPoser(poser: Poser | null): void;
 	/** Burnt trees (#480): how charred each tree is; `refresh` writes it again. */
 	setCharrer(charrer: Charrer | null): void;
+	/** Burnt-out cars (#479): the tint a car is drawn with in place of its paint. */
+	setTinter(tinter: Tinter | null): void;
 	refresh(items: ReadonlySet<ItemRef>): void;
 	dispose(): void;
 }
@@ -74,6 +77,7 @@ export function createCityProps(
 	let set: InstanceSet | null = null;
 	let poser: Poser | null = null;
 	let charrer: Charrer | null = null;
+	let tinter: Tinter | null = null;
 	const gathered = new Vector3(Infinity, 0, 0);
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
@@ -96,6 +100,7 @@ export function createCityProps(
 			});
 			set.setPoser(poser);
 			set.setCharrer(charrer);
+			set.setTinter(tinter);
 			const eye = new Vector3();
 			observer = scene.onBeforeRenderObservable.add(() => {
 				const camera = scene.activeCamera;
@@ -127,6 +132,10 @@ export function createCityProps(
 		setCharrer(next) {
 			charrer = next;
 			set?.setCharrer(next);
+		},
+		setTinter(next) {
+			tinter = next;
+			set?.setTinter(next);
 		},
 		refresh(items) {
 			if (set && Number.isFinite(gathered.x)) set.updateFixed(gathered, items);
