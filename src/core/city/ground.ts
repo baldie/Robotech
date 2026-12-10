@@ -3,9 +3,11 @@
  * up at the kerb, the parks' lawns and the boulevard's planted median, as
  * render/city/build draws them over the road. The collision proxies have only
  * the road under them, so anything that must lie on the ground a player sees
- * (a bullet hole) needs these too. Engine-free; build.ts lays its ground from
- * this list, so the two cannot drift.
+ * (a bullet hole) needs these too, and the pilot on foot stands on them
+ * (`footGround`, #592). Engine-free; build.ts lays its ground from this list,
+ * so the two cannot drift.
  */
+import { box, type Box } from '../collision/proxy';
 import { CITY, type CityLayout } from './layout';
 import { groundAt, levelsOf } from './levels';
 
@@ -15,6 +17,14 @@ export const KERB = 0.25;
 export const LAWN = 0.35;
 /** The median's planter, from the road. */
 export const MEDIAN_TOP = 0.6;
+/**
+ * The median's hidden step for the pilot on foot (#592): the planter stands
+ * MEDIAN_TOP straight up from the road, over the pilot's step-up (0.45 m), so
+ * its rim this wide (m) is a step this high, inside the planter, and the pilot
+ * steps up onto it the way it steps up a kerb. Wider than the pilot's radius
+ * (0.3 m), so its middle comes over the step before the planter's top stops it.
+ */
+export const MEDIAN_STEP = { width: 0.4, top: 0.3 } as const;
 /** A median is laid in pieces this long, from 6 m in at either end of its street. */
 const MEDIAN_PIECE = 300;
 
@@ -114,6 +124,34 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 			z1: zb,
 			at: [from + 1, (za + zb) / 2]
 		});
+	}
+	return out;
+}
+
+const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Box =>
+	box(
+		{ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2 },
+		{ x: (x1 - x0) / 2, y: (y1 - y0) / 2, z: (z1 - z0) / 2 }
+	);
+
+/**
+ * What the pilot on foot stands on of the raised ground (#592): every slab as
+ * a box, so the feet are on the sidewalk, the lawn and the median's grass, not
+ * on the road under them. The median is two: the planter at its rim, MEDIAN_STEP
+ * high, and its middle at MEDIAN_TOP, so it is stepped onto, never a wall.
+ * Only the pilot's: the machines' collision (core/city/biome cityProxies) is
+ * unchanged.
+ */
+export function footGround(layout: CityLayout): Box[] {
+	const out: Box[] = [];
+	for (const g of groundSlabs(layout)) {
+		if (g.kind !== 'median') {
+			out.push(span(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1));
+			continue;
+		}
+		const w = MEDIAN_STEP.width;
+		out.push(span(g.x0, g.x1, g.y0, g.y0 + MEDIAN_STEP.top, g.z0, g.z1));
+		out.push(span(g.x0 + w, g.x1 - w, g.y0, g.y1, g.z0 + w, g.z1 - w));
 	}
 	return out;
 }
