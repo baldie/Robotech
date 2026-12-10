@@ -17,6 +17,7 @@ export const KIT_IDS = [
 	'office',
 	'sd_macross',
 	'tape',
+	'doll',
 	'boombox',
 	'fuel',
 	'missiles',
@@ -41,7 +42,14 @@ export const VIEWER_KITS: readonly KitId[] = ['sd_macross'];
  * The pickups' kits (#539): Minmei's tape and its stereo, and the run's
  * supplies. Fetched when a run lays them out, never with the street's.
  */
-export const PICKUP_KITS: readonly KitId[] = ['tape', 'boombox', 'fuel', 'missiles', 'dumbfire'];
+export const PICKUP_KITS: readonly KitId[] = [
+	'tape',
+	'boombox',
+	'fuel',
+	'missiles',
+	'dumbfire',
+	'doll'
+];
 
 /** Where the game fetches a kit from. */
 export function kitUrl(id: KitId): string {
@@ -64,6 +72,7 @@ export const CARS = {
  * public/assets/kits/kits.json.
  */
 export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, number]>> = {
+	'doll/doll': [0.345, 0.447, 0.205],
 	'boxes/open': [1.117, 0.457, 0.649],
 	'boxes/carton': [0.876, 0.455, 0.335],
 	'boxes/crate': [0.589, 0.455, 0.723],
@@ -213,6 +222,7 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
 export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
+	'doll/doll': 978,
 	'boxes/open': 396,
 	'boxes/carton': 350,
 	'boxes/crate': 76,
