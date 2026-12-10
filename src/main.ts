@@ -95,6 +95,8 @@ import type { FootStage } from './render/city/footStage';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
 import type { ScorchKit } from './render/city/scorchKit';
+import type { HoleKit } from './render/city/holeKit';
+import { pickBulletHoles, type HoleShot } from './core/gun/holes';
 import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
 import {
@@ -839,6 +841,53 @@ function scorchFrame(inCity: boolean, dtMs: number) {
 	if (import.meta.env.MODE !== 'production')
 		(globalThis as { __robotechScorch?: ScorchKit }).__robotechScorch = scorch;
 }
+/**
+ * Bullet holes (#483): where the gun pod's rounds and the city intruder's
+ * pulses strike the city, a hole (or a scuff in grass). Fetched the first time
+ * the run is in the city; on unless `?bulletholes=off` (debug). Its clock is
+ * seconds of play.
+ */
+let holes: HoleKit | null = null;
+let holesAsked = false;
+let holesClock = 0;
+const holesOn = pickBulletHoles(search);
+function holesFrame(inCity: boolean, dtMs: number) {
+	const kit = arrivalCity?.city ?? city;
+	if (!holesOn || !kit) return;
+	if (!holesAsked && inCity) {
+		holesAsked = true;
+		void import('./render/city/holeKit')
+			.then(({ createHoleKit }) => {
+				holes = createHoleKit(game.scene, kit.layout, { lowPower: isLowPower() });
+			})
+			.catch((error: unknown) => console.error('Bullet holes could not load', error));
+	}
+	if (!holes) return;
+	holesClock += dtMs / 1000;
+	holes.frame(holesClock);
+	// A headless check's hand on the holes (tools): dev and test builds only.
+	if (import.meta.env.MODE !== 'production')
+		(globalThis as { __robotechHoles?: HoleKit }).__robotechHoles = holes;
+}
+/**
+ * The rounds of this step that land on the city lay their holes when they get
+ * there. `landed` is the player's rounds after the trees took theirs (#480):
+ * a round a tree stopped leaves no hole.
+ */
+function holeShots(step: ReturnType<typeof stepRun>, landed: readonly Shot[]) {
+	if (!holes || rules === spaceRules) return;
+	const shots: HoleShot[] = [];
+	const fired = step.gun?.shots ?? [];
+	const muzzle = fired.length ? (game.muzzle() ?? earAt) : null;
+	if (muzzle)
+		fired.forEach((s, i) => {
+			if (s.lands === 'world' && landed[i] === s)
+				shots.push({ from: muzzle, to: s.to, travelMs: s.travelMs });
+		});
+	for (const s of step.intruderFire?.shots ?? [])
+		if (s.kind === 'pulse' && s.lands === 'world') shots.push(s);
+	holes.shoot(shots, holesClock);
+}
 type CityHit = (
 	cause: Parameters<GlassKit['hit']>[0],
 	at: Parameters<GlassKit['hit']>[1],
@@ -1034,6 +1083,7 @@ function reset(again = false) {
 	attackMs = 0;
 	seekingSpare = spareStaged(search) && !!run.hangar?.bay;
 	scorch?.clear();
+	holes?.clear();
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
 	(arrivalCity?.city ?? city)?.glass?.reset();
@@ -1258,6 +1308,8 @@ engine.runRenderLoop(() => {
 				: (step.gun?.shots ?? []);
 		const streetHit = cityHit();
 		if (streetHit) breakGlass(streetHit, step, gunShots);
+		// Bullet holes (#483): where this step's rounds will land; not those a tree stopped.
+		holeShots(step, gunShots);
 		// Running over a car, tree, light or sign breaks it and slows, never stops (#413).
 		if (street) run = breakThroughStreet(street, prev, run);
 		// A foe turning sharply (#482): its actuator.
@@ -1902,6 +1954,8 @@ engine.runRenderLoop(() => {
 	frame();
 	// Scorch marks (#414): the jets just drawn scorch what they reach.
 	scorchFrame(inCity, frozen || paused ? 0 : fxDt);
+	// Bullet holes (#483): drawn on the same clock.
+	holesFrame(inCity, frozen || paused ? 0 : fxDt);
 	{
 		const on =
 			ended === null &&
