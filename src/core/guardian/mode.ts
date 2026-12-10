@@ -18,6 +18,8 @@ export interface GuardianTuning {
 	reverseSpeed: number;
 	/** Boost on the ground: the thrusters skate it, feet planted. */
 	dashSpeed: number;
+	/** Sideways (#657): A/D, the left stick's x, the first thumb's, this fast at full. */
+	strafeSpeed: number;
 	/** Degrees per second, from the turn and the roll inputs alike. */
 	turnRate: number;
 	/** Seconds to reach a new ground speed: the weight. */
@@ -81,6 +83,7 @@ export interface BattloidTuning {
 	walkSpeed: number;
 	reverseSpeed: number;
 	dashSpeed: number;
+	strafeSpeed: number;
 	turnRate: number;
 	groundResponse: number;
 	stepUp: number;
@@ -97,6 +100,7 @@ export const defaultBattloidTuning: BattloidTuning = {
 	walkSpeed: 15,
 	reverseSpeed: 7,
 	dashSpeed: 40,
+	strafeSpeed: 9,
 	turnRate: 95,
 	groundResponse: 0.6,
 	stepUp: 1.6,
@@ -113,6 +117,7 @@ export const defaultGuardianTuning: GuardianTuning = {
 	walkSpeed: 26,
 	reverseSpeed: 10,
 	dashSpeed: 55,
+	strafeSpeed: 14,
 	turnRate: 80,
 	groundResponse: 0.45,
 	airResponse: 0.9,
@@ -158,6 +163,7 @@ export function tuningAt(t: GuardianTuning, stand: number, park = 0): GuardianTu
 		walkSpeed: mix('walkSpeed'),
 		reverseSpeed: mix('reverseSpeed'),
 		dashSpeed: mix('dashSpeed'),
+		strafeSpeed: mix('strafeSpeed'),
 		turnRate: mix('turnRate'),
 		groundResponse: mix('groundResponse'),
 		stepUp: mix('stepUp'),
@@ -194,6 +200,8 @@ export interface ModeState {
 	readonly stand: number;
 	/** Vertical speed, m/s, while this steps the craft. */
 	readonly vy: number;
+	/** Sideways speed (#657), m/s, right positive, against the heading. Absent reads as 0. */
+	readonly side?: number;
 	/** Feet on something. */
 	readonly grounded: boolean;
 	/** Footfalls so far, fractional: the walk cycle's phase. */

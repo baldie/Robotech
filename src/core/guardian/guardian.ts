@@ -25,6 +25,7 @@ import type { Box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import { heightAbove } from '../gear/gear';
 import type { InputIntent } from '../input/intent';
+import { groundInput } from '../input/strafe';
 import { approach, clamp, multiply, rotateVector, slerp, smoothstep, type Quat } from '../math';
 import { tuningAt, type GuardianTuning, type ModeState } from './mode';
 
@@ -108,7 +109,7 @@ export function stepGuardian(
 	// Parked (#398): stopped, or the pilot out, a settled Guardian puts its feet
 	// down; anything else that moves it (a stick, a turn, boost, a fall) lifts
 	// them again. The fold or the stand waits for the legs to come back up.
-	const park = stepPark(mode, craft.speed, intent, dt, tuning, out);
+	const park = stepPark(mode, Math.hypot(craft.speed, mode.side ?? 0), intent, dt, tuning, out);
 	const unparking = mode.park > 0 && mode.form !== 'guardian';
 	if (unparking) {
 		// Legs first.
@@ -120,13 +121,17 @@ export function stepGuardian(
 	const t = tuningAt(tuning, stand, park);
 	const was = tuningAt(tuning, mode.stand, mode.park);
 
-	// Heading: both turn inputs steer; nothing rolls.
-	const turn = clamp(intent.yaw + intent.roll, -1, 1) * ((t.turnRate * Math.PI) / 180) * dt;
+	// Heading: the turn inputs steer; nothing rolls. With strafing (#657, the
+	// default) A/D, the left stick's x and the first thumb's move it sideways
+	// instead (core/input/strafe); `?strafe=off`: the yaw and the roll both turn.
+	const steer = groundInput(intent);
+	const turn = steer.turn * ((t.turnRate * Math.PI) / 180) * dt;
 	const psi = heading(craft.orientation) + turn;
 	const flat = level(psi);
 
 	// The speed along the heading, and the vertical one.
 	let speed = craft.speed;
+	let side = mode.side ?? 0;
 	let vy = mode.vy;
 	const forward = rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
 	if (mode.progress === 0 && toGuardian) {
@@ -140,6 +145,7 @@ export function stepGuardian(
 		const target = Math.max(world.minSpeed * 1.2, speed);
 		speed = approach(speed, target, dtMs, t.transformSeconds / 4);
 		vy = approach(vy, t.takeoffClimb, dtMs, t.transformSeconds / 4);
+		side = approach(side, 0, dtMs, t.transformSeconds / 4);
 		const lift = ((1 - progress) * t.takeoffPitch * Math.PI) / 180;
 		orientation = slerp(craft.orientation, pitchUp(flat, lift), -Math.expm1(-dt / 0.08));
 	} else {
@@ -150,6 +156,9 @@ export function stepGuardian(
 		const drive = clamp(-intent.pitch, -1, 1);
 		const target = dash ? t.dashSpeed : drive >= 0 ? drive * t.walkSpeed : drive * t.reverseSpeed;
 		speed = approach(speed, target, dtMs, mode.grounded ? t.groundResponse : t.airResponse);
+		// Sideways against the heading (#657): its own, slower walk.
+		const sideways = steer.strafe * t.strafeSpeed;
+		side = approach(side, sideways, dtMs, mode.grounded ? t.groundResponse : t.airResponse);
 		vy -= t.gravity * dt;
 		if (intent.boost && !mode.grounded) vy += t.hoverThrust * dt;
 		orientation =
@@ -159,6 +168,7 @@ export function stepGuardian(
 	}
 
 	const ahead = rotateVector(flat, { x: 0, y: 0, z: 1 });
+	const right = rotateVector(flat, { x: 1, y: 0, z: 0 });
 	// Crouching on its feet (#219): the pivot comes down with the legs, so the
 	// soles stay on the street rather than the machine dropping onto it.
 	const crouch = mode.grounded ? Math.max(0, was.footHeight - t.footHeight) : 0;
@@ -166,9 +176,9 @@ export function stepGuardian(
 		orientation,
 		speed,
 		position: {
-			x: craft.position.x + ahead.x * speed * dt,
+			x: craft.position.x + (ahead.x * speed + right.x * side) * dt,
 			y: craft.position.y + vy * dt - crouch,
-			z: craft.position.z + ahead.z * speed * dt
+			z: craft.position.z + (ahead.z * speed + right.z * side) * dt
 		}
 	};
 	// The graze's sphere rides above a step's height: it stops what the body
@@ -210,7 +220,7 @@ export function stepGuardian(
 
 	// The walk cycle: stride from distance and from turning on the spot.
 	const walking = isGrounded && !taking && !(intent.boost && isGrounded);
-	const pace = Math.abs(speed) + (Math.abs(turn) / dt) * t.turnStride;
+	const pace = Math.hypot(speed, side) + (Math.abs(turn) / dt) * t.turnStride;
 	const cadence = walking ? Math.min(pace / t.strideLength, t.maxCadence) : 0;
 	const stride = mode.stride + cadence * dt;
 	const footfall = walking && pace > 0.5 && Math.floor(stride) > Math.floor(mode.stride);
@@ -222,6 +232,7 @@ export function stepGuardian(
 			progress,
 			stand,
 			vy,
+			...(side !== 0 || mode.side !== undefined ? { side } : {}),
 			grounded: isGrounded,
 			stride,
 			gait: approach(mode.gait, gaitTarget, dtMs, 0.2),
@@ -249,8 +260,12 @@ export function wantsPark(
 	if (mode.form !== 'guardian' || mode.progress < 1 || mode.stand > 0 || !mode.grounded)
 		return false;
 	if (out) return true;
+	const steer = groundInput(intent);
 	const held =
-		Math.abs(intent.pitch) > 0.05 || Math.abs(intent.yaw + intent.roll) > 0.05 || intent.boost;
+		Math.abs(intent.pitch) > 0.05 ||
+		Math.abs(steer.turn) > 0.05 ||
+		Math.abs(steer.strafe) > 0.05 ||
+		intent.boost;
 	return !held && Math.abs(speed) < tuning.parkSpeed;
 }
 

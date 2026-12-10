@@ -23,11 +23,17 @@ const run = (forward = 1, right = 0, sprint = false): FootIntent => ({
 	sprint
 });
 
-function go(pilot: Pilot, intent: FootIntent, seconds: number, boxes: readonly Box[] = [floor]) {
+function go(
+	pilot: Pilot,
+	intent: FootIntent,
+	seconds: number,
+	boxes: readonly Box[] = [floor],
+	tuning = PILOT
+) {
 	let footfalls = 0;
 	let lowest = Infinity;
 	for (let t = 0; t < seconds * 1000; t += STEP_MS) {
-		const step = stepPilot(pilot, intent, STEP_MS, PILOT, boxes);
+		const step = stepPilot(pilot, intent, STEP_MS, tuning, boxes);
 		pilot = step.pilot;
 		if (step.footfall) footfalls++;
 		lowest = Math.min(lowest, pilot.position.y);
@@ -48,13 +54,33 @@ describe('the pilot on foot (#222)', () => {
 		expect(sprint.pilot.position.z).toBeGreaterThan(jog.pilot.position.z * 1.4);
 	});
 
-	it('strafes across the look and turns the body to the way it runs', () => {
+	it('strafes across the look on A/D, the body still facing the look (#657)', () => {
 		const out = go(createPilot({ x: 0, y: 0, z: 0 }, 0), run(0, 1), 1);
 		// Right of +z is +x.
 		expect(out.pilot.position.x).toBeGreaterThan(3);
 		expect(Math.abs(out.pilot.position.z)).toBeLessThan(1e-6);
-		expect(out.pilot.facing).toBeCloseTo(Math.PI / 2, 3);
+		expect(out.pilot.facing).toBeCloseTo(0, 6);
 		// The look stays where it was.
+		expect(out.pilot.yaw).toBeCloseTo(0, 6);
+		// Backing off, it keeps facing the look too.
+		const back = go(createPilot({ x: 0, y: 0, z: 0 }, 0), run(-1, 0), 1);
+		expect(back.pilot.position.z).toBeLessThan(-3);
+		expect(back.pilot.facing).toBeCloseTo(0, 6);
+	});
+
+	it('turns the body round to face the look once it moves (#657)', () => {
+		// Set down facing +x, the look along +z: running forward swings it to the look.
+		const start = { ...createPilot({ x: 0, y: 0, z: 0 }, Math.PI / 2), yaw: 0 };
+		expect(go(start, run(0, 1), 1).pilot.facing).toBeCloseTo(0, 3);
+		// Standing still, it stays as it was.
+		expect(go(start, STAND_STILL, 1).pilot.facing).toBeCloseTo(Math.PI / 2, 6);
+	});
+
+	it('with ?strafe=off, turns the body to the way it runs, as before', () => {
+		const old = { ...PILOT, faceLook: false };
+		const out = go(createPilot({ x: 0, y: 0, z: 0 }, 0), run(0, 1), 1, [floor], old);
+		expect(out.pilot.position.x).toBeGreaterThan(3);
+		expect(out.pilot.facing).toBeCloseTo(Math.PI / 2, 3);
 		expect(out.pilot.yaw).toBeCloseTo(0, 6);
 	});
 

@@ -192,6 +192,19 @@ export function controlRows(
 					pad: `Hold ${padOf('transform')}`,
 					touch: 'Hold the Transform button'
 				},
+				// On their legs A/D strafe (#657, core/input/strafe); the arrows, the mouse and the right stick turn.
+				{
+					action: 'Guardian / Battloid: strafe',
+					keys: `${keyOf('rollLeft')} / ${keyOf('rollRight')}`,
+					pad: 'Left stick left / right',
+					touch: tilt ? '—' : 'First finger left / right'
+				},
+				{
+					action: 'Guardian / Battloid: turn',
+					keys: `${keyOf('yawLeft')} ${keyOf('yawRight')} · mouse to the edge`,
+					pad: `Right stick · ${padOf('rollLeft')} / ${padOf('rollRight')}`,
+					touch: tilt ? 'Tilt left / right' : 'Second finger left / right'
+				},
 				// The gun pod (#220): Guardian and Battloid, on their legs; Fighter (#547) too.
 				{
 					action: 'Fire',
@@ -241,6 +254,7 @@ export function controlRows(
 			: [];
 	return [
 		{
+			// In the fighter; Guardian and Battloid have their own rows (#657).
 			action: 'Turn',
 			keys: `${keyOf('yawLeft')} ${keyOf('yawRight')}`,
 			pad: 'Left stick',

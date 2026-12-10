@@ -15,6 +15,7 @@
  * Engine-free: the DOM wiring is `src/render/devices/flightInput.ts`.
  */
 import { clamp } from '../math';
+import { touchGround, type GroundSteer } from './strafe';
 
 export type TouchScheme = 'tilt' | 'drag';
 
@@ -136,6 +137,12 @@ export interface TouchCommands {
 	roll: number;
 	throttleRate: number;
 	boost: boolean;
+	/**
+	 * The same fingers in Guardian and Battloid (#657, core/input/strafe): drag,
+	 * the first finger's sideways strafes and the second's turns; tilt, the
+	 * bank turns.
+	 */
+	ground: GroundSteer;
 }
 
 export function touchCommands(input: TouchInput, tuning: TouchTuning): TouchCommands {
@@ -147,17 +154,21 @@ export function touchCommands(input: TouchInput, tuning: TouchTuning): TouchComm
 			yaw: input.tilt.yaw,
 			roll: 0,
 			boost: fingers.length === 1,
-			throttleRate: brake ? -1 : clamp((0.5 - input.throttle) * tuning.cruiseReturn, -1, 1)
+			throttleRate: brake ? -1 : clamp((0.5 - input.throttle) * tuning.cruiseReturn, -1, 1),
+			ground: touchGround({ tilt: true, steerX: input.tilt.yaw, leverX: 0 })
 		};
 	}
 	const steer = fingers.find((f) => f.role === 'steer');
 	const lever = fingers.find((f) => f.role === 'lever');
 	const travel = lever ? -lever.dy / radius : 0;
+	const yaw = steer ? axis(steer.dx / radius, tuning.dragDeadzone, 1) : 0;
+	const leverX = lever ? axis(lever.dx / radius, tuning.dragDeadzone, 1) : 0;
 	return {
 		pitch: steer ? axis(-steer.dy / radius, tuning.dragDeadzone, 1) : 0,
-		yaw: steer ? axis(steer.dx / radius, tuning.dragDeadzone, 1) : 0,
+		yaw,
 		roll: 0,
 		throttleRate: axis(travel, tuning.dragDeadzone, 1),
-		boost: travel >= tuning.boostGate
+		boost: travel >= tuning.boostGate,
+		ground: touchGround({ tilt: false, steerX: yaw, leverX })
 	};
 }
