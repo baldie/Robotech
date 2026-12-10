@@ -848,7 +848,7 @@ export function planOfficeFloor(
 	for (const w of site.walls) {
 		const d = sub(w.b, w.a);
 		const l = len(d);
-		if (l < 1.5 || w.kind === 'core') continue;
+		if (l < 1.5 || w.kind === 'lift') continue;
 		const u: XZ = [d[0] / l, d[1] / l];
 		const left: XZ = [-u[1], u[0]];
 		for (const n of [left, [-left[0], -left[1]] as XZ]) {

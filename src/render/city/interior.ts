@@ -236,15 +236,14 @@ function perimeter(
 	for (const p of w.glass) panel(glass, at(p.u0, 0.06), at(p.u1, 0.06), p.y0, p.y1, inward, pane);
 }
 
-/** Where a floor's walls may draw: its ceiling, and the stair core's well with its full height. */
+/** Where a floor's walls may draw: up to its ceiling, and which side of a shaft or headhouse. */
 interface WallSpan {
-	/** The floor's ceiling: a face toward the rooms stops here, the rest is in the slab. */
+	/** The floor's ceiling: a face stops here, the rest is in the slab. */
 	readonly ceiling: number;
-	/** The stair core's walls on plan, and the well's foot and head. */
-	readonly core: Rect;
-	readonly well: { readonly y0: number; readonly y1: number };
-	/** Only the faces into the well: the headhouse's walls (#409), whose outsides the city draws. */
-	readonly inwardOnly?: boolean;
+	/** The lift's shaft (#465) on plan: no face of its walls into it is ever seen. */
+	readonly shaft?: Rect | null;
+	/** Only the faces into this: the headhouse's walls (#409), whose outsides the city draws. */
+	readonly inwardOnly?: Rect;
 }
 
 /** One upright face of an inside wall, waiting for its ink frame. */
@@ -314,9 +313,8 @@ function drawWallFaces(g: Geo, faces: readonly WallFace[]) {
  * A wall's run from a to b between its doorways, a lintel over each. Its
  * long faces go to `faces`, pieces of one surface for the ink however many
  * the doors cut them into, and its ends only where nothing abuts them: the
- * jambs up to the door head and the wall's own ends (#408). A core wall's
- * faces into the stair well stack storey on storey into one surface from the
- * well's foot to its head; every other face stops at the floor's ceiling.
+ * jambs up to the door head and the wall's own ends (#408). Every face stops
+ * at the floor's ceiling; a lift shaft's faces into the shaft are left out.
  */
 function partition(g: Geo, faces: WallFace[], w: Partition, style: FaceStyle, span: WallSpan) {
 	const l = len(sub(w.b, w.a));
@@ -328,25 +326,20 @@ function partition(g: Geo, faces: WallFace[], w: Partition, style: FaceStyle, sp
 		w.a[0] + dir[0] * m + across[0] * s,
 		w.a[1] + dir[1] * m + across[1] * s
 	];
-	const c = span.core;
-	const inWell = (p: XZ, facing: XZ) => {
-		if (w.kind !== 'core') return false;
+	const into = (r: Rect | null | undefined, p: XZ, facing: XZ) => {
+		if (!r) return false;
 		const x = p[0] + facing[0] * 0.05,
 			z = p[1] + facing[1] * 0.05;
-		return x > c.x0 && x < c.x1 && z > c.z0 && z < c.z1;
+		return x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1;
 	};
-	/** A face from p to q, y0 to y1: into the well it inks the well's height, else the floor's. */
+	/** A face from p to q, y0 to y1, inked between the floor and its ceiling. */
 	const face = (p: XZ, q: XZ, y0: number, y1: number, facing: XZ, own = false) => {
 		const mid: XZ = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-		const well = inWell(mid, facing);
-		if (span.inwardOnly && !well) return;
-		const top = well ? y1 : Math.min(y1, span.ceiling);
+		if (w.kind === 'lift' && into(span.shaft, mid, facing)) return;
+		if (span.inwardOnly && !into(span.inwardOnly, mid, facing)) return;
+		const top = Math.min(y1, span.ceiling);
 		if (top - y0 <= 1e-3) return;
-		const [v0, v1] = well
-			? [span.well.y0, span.well.y1]
-			: own
-				? [y0, top]
-				: [w.y0, Math.min(w.y1, span.ceiling)];
+		const [v0, v1] = own ? [y0, top] : [w.y0, Math.min(w.y1, span.ceiling)];
 		faces.push({ p, q, y0, y1: top, facing, style, v0, v1 });
 	};
 	interface Piece {
@@ -418,7 +411,12 @@ function partition(g: Geo, faces: WallFace[], w: Partition, style: FaceStyle, sp
 	}
 }
 
-function flight(g: Geo, f: Flight) {
+/**
+ * A flight: its risers and treads, the soffit under it, and out in a room
+ * (#409, #533) its sides: under each tread, or in a lobby seen from the street
+ * (`lite`, #410) one stringer a side, a riser's depth over the nosings.
+ */
+function flight(g: Geo, f: Flight, lite = false) {
 	const d = sub(f.to, f.from);
 	const run = len(d);
 	const dir: XZ = [d[0] / run, d[1] / run];
@@ -481,6 +479,24 @@ function flight(g: Geo, f: Flight) {
 	if (!f.open) return;
 	const string = face(C.riser, P.plain, { ink: false });
 	const under = (m: number) => f.y0 - SLAB + ((f.y1 - f.y0) * m) / run;
+	if (lite) {
+		for (const s of [-1, 1] as const) {
+			const p = point(0, s),
+				q = point(run, s);
+			faced(
+				g,
+				[
+					[p[0], under(0), p[1]],
+					[q[0], under(run), q[1]],
+					[q[0], f.y1, q[1]],
+					[p[0], f.y0 + rise, p[1]]
+				],
+				[side[0] * s, 0, side[1] * s],
+				string
+			);
+		}
+		return;
+	}
 	for (const s of [-1, 1] as const)
 		for (let i = 0; i < treads; i++) {
 			const m0 = i * tread,
@@ -560,20 +576,11 @@ export function* buildInteriorSteps(
 	const ceiling = face(C.ceiling, P.plain);
 	const light = face(C.light, P.light, { ink: false });
 	const column = face(C.column, P.plain);
-	// The stair well, foot to head: its walls are one surface for the ink (#408).
-	const top = inside.floors.at(-1);
-	const well = {
-		y0: inside.floors[0]?.y ?? 0,
-		y1: Math.max(
-			top?.ceiling ?? 0,
-			inside.roof?.ceiling ?? 0,
-			...(top?.walls ?? []).filter((w) => w.kind === 'core').map((w) => w.y1)
-		)
-	};
+	const rim = face(C.soffit, P.plain);
 	for (let k = 0; k < inside.floors.length; k++) {
 		const f = inside.floors[k]!;
 		if (wanted && !wanted.has(k)) continue;
-		// The core in the building's own colour, a little deeper: it reads as the way up.
+		// The lift's shaft in the building's own colour, a little deeper, as the old core was.
 		const core = face(scaleRGB(colours[building.parts[f.part]!.color] ?? C.wall, 0.92), P.plain);
 		const floorFace = face(FLOORS[f.plan] ?? C.spine, P.roof);
 		const surface = inset(f.outline, 0.02);
@@ -584,54 +591,89 @@ export function* buildInteriorSteps(
 			solid.flat(piece, f.y, true, floorFace);
 		for (const piece of slabPieces(surface, [f.ceilingHole, ...below]))
 			solid.flat(piece, f.ceiling, false, ceiling);
-		for (const h of above) holeRim(solid, h, f.y, face(C.soffit, P.plain));
+		for (const h of above) holeRim(solid, h, f.y, rim);
+		// The stair's hole (#533): open, so its slab's edge shows all round.
+		if (f.floorHole) holeRim(solid, f.floorHole, f.y, rim);
 		for (const r of f.lights) lightPanel(solid, r, f.ceiling - 0.02, light);
 		for (const w of f.perimeter) perimeter(solid, glass, w, wall, f.ceiling, lite);
 		const faces: WallFace[] = [];
 		for (const w of f.walls)
-			partition(solid, faces, w, w.kind === 'core' ? core : w.kind === 'spine' ? spine : part, {
+			partition(solid, faces, w, w.kind === 'lift' ? core : w.kind === 'spine' ? spine : part, {
 				ceiling: f.ceiling,
-				core: inside.stair.core,
-				well
+				shaft: inside.stair.shaft
 			});
 		drawWallFaces(solid, faces);
 		for (const [x, z] of f.columns)
 			solid.box(x - 0.3, x + 0.3, f.y, f.ceiling, z - 0.3, z + 0.3, column, column, { top: false });
 		yield;
 	}
-	const levelIn = (y: number) =>
-		!wanted ||
-		inside.floors.some((f, k) => wanted.has(k) && y >= f.y - 0.01 && y <= f.ceiling + 0.4);
-	for (const fl of inside.stair.flights) if (levelIn(fl.y0)) flight(solid, fl);
-	for (const l of inside.stair.landings) if (levelIn(l.y - 0.1)) landing(solid, l);
-	for (const r of inside.stair.rails) if (levelIn(r.y0 - 0.1)) rail(solid, r);
+	// Each part of the stair is drawn with the floor it stands on (#533): a
+	// flight with the floor at its foot, a rail with the floor or flight under
+	// it, the roof's with the top floor; a turn's landing with the floor below.
+	const floorOf = (y: number) => {
+		let k = 0;
+		inside.floors.forEach((f, i) => {
+			if (y >= f.y - 0.01) k = i;
+		});
+		return k;
+	};
+	const levelIn = (y: number) => !wanted || wanted.has(floorOf(y));
+	for (const fl of inside.stair.flights) if (levelIn(fl.y0)) flight(solid, fl, lite);
+	for (const l of inside.stair.landings) if (levelIn(l.y)) landing(solid, l);
+	for (const r of inside.stair.rails) if (levelIn(r.y0)) rail(solid, r);
 	for (const w of inside.wells) if (!wanted || wanted.has(w.lower)) openWell(solid, w);
 	const roof = inside.roof;
-	if (roof && levelIn(roof.y - 0.1)) {
+	if (roof && levelIn(roof.y)) {
 		const k = inside.floors.length - 1;
 		const top = inside.floors[k]!;
 		const core = face(scaleRGB(colours[building.parts[top.part]!.color] ?? C.wall, 0.92), P.plain);
-		headhouse(solid, roof, core, face(C.ceiling, P.plain), {
-			ceiling: roof.ceiling,
-			core: inside.stair.core,
-			well,
-			inwardOnly: true
-		});
+		headhouse(
+			solid,
+			roof,
+			top.ceilingHole ?? inside.stair.hole,
+			core,
+			face(C.ceiling, P.plain),
+			face(FLOORS.open!, P.roof),
+			rim,
+			{
+				ceiling: roof.ceiling,
+				shaft: inside.stair.shaft,
+				inwardOnly: roof.house
+			}
+		);
 	}
 	if (leaves && (!wanted || wanted.has(0))) for (const d of inside.doors) streetDoor(solid, d);
 	return { solid, glass };
 }
 
 /**
- * The headhouse from inside (#409): the core's walls on up from the roof, only
- * their faces into the well (the city draws the outside), and its ceiling.
+ * The headhouse from inside (#409): its walls' faces into it (the city draws
+ * the outside), its ceiling, and its floor round the stair's hole (#533): the
+ * city leaves the roof open under the headhouse.
  */
-function headhouse(g: Geo, roof: RoofExit, wall: FaceStyle, ceiling: FaceStyle, span: WallSpan) {
+function headhouse(
+	g: Geo,
+	roof: RoofExit,
+	hole: Rect,
+	wall: FaceStyle,
+	ceiling: FaceStyle,
+	floor: FaceStyle,
+	rim: FaceStyle,
+	span: WallSpan
+) {
 	const faces: WallFace[] = [];
 	for (const w of roof.walls) partition(g, faces, w, wall, span);
 	drawWallFaces(g, faces);
 	const t = CORE_WALL;
 	const h = roof.house;
+	const inner: XZ[] = [
+		[h.x0 + t, h.z0 + t],
+		[h.x1 - t, h.z0 + t],
+		[h.x1 - t, h.z1 - t],
+		[h.x0 + t, h.z1 - t]
+	];
+	for (const piece of weld(minusRects(inner, [hole]))) g.flat(piece, roof.y, true, floor);
+	holeRim(g, hole, roof.y, rim);
 	g.flat(
 		[
 			[h.x0 + t, h.z0 + t],

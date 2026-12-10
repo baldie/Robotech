@@ -56,3 +56,29 @@ export function walkTo(
 	}
 	return { pilot, reached, lowest, steps };
 }
+
+/**
+ * The way up one flight of a building's open stair (#533), as a player walks
+ * it: from the spine in front of the stair (`door`), along it to the landing
+ * at the flight's foot, up the flight, and on onto the landing past its head.
+ */
+export function upFlight(
+	door: readonly [number, number],
+	f: { readonly from: readonly [number, number]; readonly to: readonly [number, number] }
+): Waypoint[] {
+	const l = Math.hypot(f.to[0] - f.from[0], f.to[1] - f.from[1]);
+	const u = [(f.to[0] - f.from[0]) / l, (f.to[1] - f.from[1]) / l] as const;
+	const v = [door[0] - f.from[0], door[1] - f.from[1]] as const;
+	const along = v[0] * u[0] + v[1] * u[1];
+	// Out from the flight's line to the spine's.
+	const perp = [v[0] - u[0] * along, v[1] - u[1] * along] as const;
+	const landing = { x: f.from[0] - u[0] * 0.8, z: f.from[1] - u[1] * 0.8 };
+	return [
+		{ x: door[0], z: door[1] },
+		{ x: landing.x + perp[0], z: landing.z + perp[1] },
+		landing,
+		{ x: f.from[0], z: f.from[1] },
+		{ x: f.to[0], z: f.to[1] },
+		{ x: f.to[0] + u[0] * 0.8, z: f.to[1] + u[1] * 0.8 }
+	];
+}

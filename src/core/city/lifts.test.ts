@@ -6,7 +6,7 @@ import { cityProxies } from './biome';
 import { interiorFor, type Interior } from './interior';
 import { macrossCity } from './levels';
 import { createLiftRide, hasLift, liftFor, LIFTS, stopAt, toDoors, type Lift } from './lifts';
-import { CORE } from './stairFrame';
+import { walkTo } from '../onfoot/walk';
 import { createFootWorld } from '../onfoot/world';
 import { createPilot, PILOT, STAND_STILL, stepPilot } from '../onfoot/pilot';
 import { STEP_MS } from '../loop';
@@ -46,33 +46,65 @@ describe('the lifts (#465)', () => {
 		expect(lifts.filter((l) => l.inside.roof).length).toBeGreaterThan(lifts.length / 3);
 	});
 
-	it('puts the doors on the core’s front face, beside the stair door and clear of it', () => {
+	it('puts the doors on its own shaft at the stair’s near end, onto the landing (#533)', () => {
 		for (const { inside, lift } of lifts) {
+			const shaft = inside.stair.shaft;
+			expect(shaft, `building ${inside.id}`).not.toBeNull();
 			const core = inside.stair.core;
 			const s = lift.stops[0]!;
 			const { a, b, out } = s.door;
-			// Both sides on the core's outline, on the face whose normal is `out`.
+			expect(Math.hypot(out[0], out[1])).toBeCloseTo(1, 9);
+			// Both sides on the shaft's outline, on the face whose normal is `out`: away from the shaft.
 			for (const p of [a, b]) {
-				const onX = Math.abs(p[0] - core.x0) < 1e-6 || Math.abs(p[0] - core.x1) < 1e-6;
-				const onZ = Math.abs(p[1] - core.z0) < 1e-6 || Math.abs(p[1] - core.z1) < 1e-6;
+				const onX = Math.abs(p[0] - shaft!.x0) < 1e-6 || Math.abs(p[0] - shaft!.x1) < 1e-6;
+				const onZ = Math.abs(p[1] - shaft!.z0) < 1e-6 || Math.abs(p[1] - shaft!.z1) < 1e-6;
 				expect(onX || onZ).toBe(true);
 			}
-			expect(Math.hypot(out[0], out[1])).toBeCloseTo(1, 9);
-			// The stair's door is in front of the same face, its middle the core's.
-			const stairDoor = inside.stair.door;
 			const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as const;
-			const toStair = [stairDoor[0] - m[0], stairDoor[1] - m[1]] as const;
-			// Out from the same face: the stair's door is level with the lift's, along it, not behind.
-			const across = toStair[0] * out[0] + toStair[1] * out[1];
-			expect(across).toBeCloseTo(0.8, 6);
-			const along = Math.hypot(toStair[0] - across * out[0], toStair[1] - across * out[1]);
-			expect(along).toBeCloseTo((LIFTS.a0 + LIFTS.a1) / 2, 6);
-			// Clear of the stair door's 1.2 m and inside the core's 3.4 m.
-			expect(LIFTS.a0).toBeGreaterThan(0.6 + 0.1);
-			expect(LIFTS.a1).toBeLessThan(CORE.a - 0.1);
-			expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeCloseTo(LIFTS.a1 - LIFTS.a0, 9);
+			const c = [(shaft!.x0 + shaft!.x1) / 2, (shaft!.z0 + shaft!.z1) / 2] as const;
+			expect((m[0] - c[0]) * out[0] + (m[1] - c[1]) * out[1]).toBeGreaterThan(0);
+			expect(Math.hypot(b[0] - a[0], b[1] - a[1])).toBeCloseTo(LIFTS.width, 9);
+			// The shaft and where you stand before it are the stair's footprint, off the hole.
+			const inCore = (x: number, z: number) =>
+				x >= core.x0 - 1e-6 && x <= core.x1 + 1e-6 && z >= core.z0 - 1e-6 && z <= core.z1 + 1e-6;
+			expect(inCore(shaft!.x0, shaft!.z0) && inCore(shaft!.x1, shaft!.z1)).toBe(true);
+			expect(inCore(s.stand[0], s.stand[1])).toBe(true);
+			const h = inside.stair.hole;
+			expect(
+				s.stand[0] > h.x0 - 0.5 && s.stand[0] < h.x1 + 0.5 && s.stand[1] > h.z0 && s.stand[1] < h.z1
+			).toBe(false);
 		}
 	});
+
+	it('is walked to from the spine, on every floor and on the roof', () => {
+		const world = createFootWorld(layout, cityProxies(layout));
+		let walked = 0;
+		for (const { inside, lift } of lifts.filter((_, i) => i % 10 === 0)) {
+			for (const s of lift.stops) {
+				const start = createPilot({ x: inside.stair.door[0], y: s.y, z: inside.stair.door[1] }, 0);
+				// On the roof, from inside the headhouse's door.
+				const from =
+					s.label === 'R' && inside.roof
+						? createPilot(
+								{
+									x: (inside.roof.door.a[0] + inside.roof.door.b[0]) / 2 - inside.roof.door.out[0],
+									y: s.y,
+									z: (inside.roof.door.a[1] + inside.roof.door.b[1]) / 2 - inside.roof.door.out[1]
+								},
+								0
+							)
+						: start;
+				const to = walkTo(from, [{ x: s.stand[0], z: s.stand[1], within: 0.3 }], world, PILOT, {
+					seconds: 10
+				});
+				const where = `building ${lift.id} stop ${s.label}`;
+				expect(to.reached, where).toBe(1);
+				expect(to.pilot.position.y, where).toBeCloseTo(s.y, 3);
+				walked++;
+			}
+		}
+		expect(walked).toBeGreaterThan(30);
+	}, 60_000);
 
 	it('sets a pilot down in front of the doors, on the floor, in clear air, on every stop', () => {
 		const world = createFootWorld(layout, cityProxies(layout));
