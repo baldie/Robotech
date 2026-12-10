@@ -191,9 +191,18 @@ import {
 	riseOf,
 	rising,
 	spareMeters,
+	untouched,
 	type Hangar,
 	type SpareTuning
 } from './spare/spare';
+import {
+	levelAt,
+	parkedWheels,
+	runwayHeading,
+	stepRoll,
+	TAKEOFF,
+	type Wheels
+} from './spare/takeoff';
 import { seeded } from './breach/random';
 import {
 	createWaves,
@@ -475,6 +484,11 @@ export interface Run {
 	readonly look?: number;
 	/** The toolkit and the hold this run (#446); absent or null without its rules. */
 	readonly repair?: Repair | null;
+	/**
+	 * The spare on its wheels in the street (#674, spare/takeoff): a Fighter,
+	 * gear down, until it lifts off or transforms. Absent or null otherwise.
+	 */
+	readonly wheels?: Wheels | null;
 }
 
 /**
@@ -1192,8 +1206,8 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 	if (run.foot) {
 		if (fireKillsPilot(shots, blasts, run.foot.position, tuning))
 			death = pilotKilled(death, run.clock, run.foot.position);
-		else if (run.hangar && (shots.length || blasts.length)) {
-			// The parked Veritech (#451): its shield, then its hull, as if the pilot were in it.
+		else if (run.hangar && !untouched(run.hangar) && (shots.length || blasts.length)) {
+			// The parked Veritech (#451); never the spare before it is first boarded (#674): its shield, then its hull, as if the pilot were in it.
 			const blow = fireOnMachine(shots, blasts, run.craft.position, tuning);
 			if (blow.damage > 0 && blow.from) {
 				let down = true;
@@ -1266,9 +1280,8 @@ const PARKED_AIM_DROP = 4;
 
 /**
  * The parked Veritech destroyed at `lost` with a spare left (#451): the bay
- * doors open across the city and the spare comes up them, parked, canopy
- * open, a sound hull and a full shield, nearly empty (spare/spare
- * spareMeters). Null if the city has nowhere for a bay.
+ * doors open across the city and the spare comes up them (`raiseSpare`).
+ * Null if the city has nowhere for a bay.
  */
 function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 	const spare = rules.spare;
@@ -1282,10 +1295,54 @@ function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 	const probe = { x: at.x, y: at.y + 3, z: at.z };
 	const drop = heightAbove(guardian.ground, probe);
 	const top = Number.isFinite(drop) ? probe.y - drop : at.y;
-	const bay = { at: { x: at.x, y: top, z: at.z }, atMs: run.clock };
+	return raiseSpare(run, { x: at.x, y: top, z: at.z }, run.clock, lost, rules);
+}
+
+/**
+ * Whether something too tall to roll over stands at (x, z) (#674): ground
+ * more than a kerb's height over the street at `street`.
+ */
+function blockedOver(ground: readonly Box[], street: number): (x: number, z: number) => boolean {
+	const high = street + 500;
+	return (x, z) => {
+		const drop = heightAbove(ground, { x, y: high, z });
+		return Number.isFinite(drop) && high - drop > street + 1.5;
+	};
+}
+
+/** The pivot's height over the street of the machine waiting at a bay: on its wheels, or its feet. */
+function standHeight(run: Run, rules: RunRules): number {
+	return run.wheels ? TAKEOFF.rideHeight : (rules.guardian?.tuning.parkFootHeight ?? 0);
+}
+
+/**
+ * The spare coming up the bay at `at` (the street's top there), the doors
+ * opening at `atMs` (#451): parked, canopy open, a sound hull and a full
+ * shield, nearly empty (spare/spare spareMeters). It waits (#674, unless
+ * `?sparewait=off`): a Fighter on its wheels, its nose down the longest clear
+ * run of street, and out of the Zentradi's world until first boarded.
+ * Otherwise it stands in Guardian as #451 had it. `lost` is where the last
+ * machine went down: its wreck. Exported for main.ts's `?spare=bay` capture.
+ */
+export function raiseSpare(
+	run: Run,
+	at: Vec3,
+	atMs: number,
+	lost: Vec3 | null,
+	rules: RunRules
+): Run {
+	const spare = rules.spare;
+	const guardian = rules.guardian;
+	if (!spare || !guardian || !run.hangar || !run.mode) return run;
+	const waits = spare.tuning.waits;
+	const bay = { at: { ...at }, atMs };
+	const stand = waits ? TAKEOFF.rideHeight : guardian.tuning.parkFootHeight;
 	const craft = {
 		...run.craft,
-		position: { x: at.x, y: top + guardian.tuning.parkFootHeight - spare.tuning.depth, z: at.z },
+		position: { x: at.x, y: at.y + stand - spare.tuning.depth, z: at.z },
+		orientation: waits
+			? levelAt(runwayHeading(at, blockedOver(guardian.ground, at.y)))
+			: run.craft.orientation,
 		speed: 0
 	};
 	return {
@@ -1294,16 +1351,20 @@ function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 		craftBefore: craft,
 		mode: {
 			...run.mode,
-			form: 'guardian',
-			progress: 1,
+			form: waits ? 'fighter' : 'guardian',
+			progress: waits ? 0 : 1,
 			stand: 0,
 			vy: 0,
-			grounded: true,
+			side: 0,
+			grounded: !waits,
 			stride: 0,
 			gait: 0,
-			park: 1,
+			park: waits ? 0 : 1,
 			canopy: 1
 		},
+		wheels: waits ? parkedWheels() : null,
+		// Its gear down under it on the lift (#229).
+		gear: waits && run.gear ? { down: true, extension: 1 } : run.gear,
 		// A full shield, as big as protoculture has made it this run (#444).
 		shield:
 			run.shield.capacity === undefined
@@ -1316,9 +1377,43 @@ function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 		hangar: {
 			spares: run.hangar.spares - 1,
 			bay,
-			wreck: { at: lost, atMs: run.clock },
-			firedAt: -Infinity
+			wreck: lost ? { at: lost, atMs } : run.hangar.wreck,
+			firedAt: -Infinity,
+			...(waits ? { untouched: true } : {})
 		}
+	};
+}
+
+/**
+ * The spare on its wheels this step (#674, spare/takeoff): held where it is
+ * while the pilot is out, else the roll; the canopy swings open or shut.
+ */
+function onWheels(
+	mode: ModeState,
+	craft: FlightState,
+	wheels: Wheels,
+	intent: InputIntent,
+	out: boolean,
+	guardian: NonNullable<RunRules['guardian']>
+): {
+	step: { mode: ModeState; craft: FlightState; footfall: false; landed: null };
+	wheels: Wheels;
+	airborne: boolean;
+} {
+	const street = craft.position.y - TAKEOFF.rideHeight;
+	const roll = out
+		? null
+		: stepRoll(craft, wheels, intent, STEP_MS, blockedOver(guardian.ground, street));
+	const swing = (out ? STEP_MS : -STEP_MS) / 1000 / guardian.tuning.canopySeconds;
+	return {
+		step: {
+			mode: { ...mode, grounded: false, canopy: clamp(mode.canopy + swing, 0, 1) },
+			craft: roll ? roll.craft : { ...craft, speed: 0 },
+			footfall: false,
+			landed: null
+		},
+		wheels: roll?.wheels ?? wheels,
+		airborne: roll?.airborne ?? false
 	};
 }
 
@@ -1328,12 +1423,13 @@ function onLift(run: Run, rules: RunRules): FlightState | null {
 	const spare = rules.spare;
 	if (!bay || !spare || !rules.guardian) return null;
 	const lift = riseOf(bay, run.clock, spare.tuning);
-	if (lift.up) return null;
+	// Guardian steps itself onto its feet once up; a fighter on its wheels (#674) is held on the deck.
+	if (lift.up && !run.wheels) return null;
 	return {
 		...run.craft,
 		position: {
 			x: bay.at.x,
-			y: bay.at.y + rules.guardian.tuning.parkFootHeight - lift.sink,
+			y: bay.at.y + standHeight(run, rules) - lift.sink,
 			z: bay.at.z
 		},
 		speed: 0
@@ -1474,14 +1570,16 @@ export function leadInOver(run: Run, path: Path): boolean {
 /**
  * The player as the city intruder reads them: the pilot on foot, else the
  * machine. With the spare's rules (#451), the pilot out, the parked machine
- * is there to be found too, unless it is still coming up its shaft.
+ * is there to be found too, unless it is still coming up its shaft, or is a
+ * spare nobody has climbed into yet (#674).
  */
 export function quarryOf(run: Run, spare?: SpareTuning): Quarry {
 	const noise = run.noise ? { noise: run.noise } : {};
 	if (run.foot) {
 		const c = run.craft.position;
+		// Not the spare before the pilot has first climbed in (#674): it is not in their world.
 		const parked =
-			run.hangar && !rising(run.hangar, run.clock, spare)
+			run.hangar && !rising(run.hangar, run.clock, spare) && !untouched(run.hangar)
 				? { parked: { x: c.x, y: c.y - PARKED_AIM_DROP, z: c.z } }
 				: {};
 		return { position: run.foot.position, afoot: true, forward: null, ...noise, ...parked };
@@ -1819,30 +1917,56 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// falls, and no press takes it back into the air until it has fuel.
 	if (mode && guardian && live && run.meters && fuelEmpty(run.meters) && mode.form === 'fighter')
 		mode = { ...mode, form: 'guardian' };
-	if (guardian && mode && live && grounded(mode)) {
+	// The spare on its wheels (#674): a press to Guardian (or the tank run dry)
+	// stands it up off them, its soles on the street, and it is Guardian's.
+	let wheels = run.wheels ?? null;
+	if (wheels && mode && guardian && mode.form !== 'fighter') {
+		const street = craft.position.y - TAKEOFF.rideHeight;
+		const y = street + guardian.tuning.footHeight;
+		craft = { ...craft, position: { ...craft.position, y } };
+		mode = { ...mode, grounded: true, vy: 0 };
+		wheels = null;
+	}
+	const wheeled = !!wheels && !!mode && !grounded(mode);
+	if (guardian && mode && live && (grounded(mode) || wheeled)) {
 		// Parked, it stands where it was left (#222); a spare rides its lift up (#451).
 		const lifted = out ? onLift({ ...run, clock }, rules) : null;
+		const rolled =
+			!lifted && wheels && wheeled ? onWheels(mode, craft, wheels, intent, out, guardian) : null;
+		if (rolled) wheels = rolled.wheels;
+		const airborne = rolled?.airborne ?? false;
 		const step = lifted
 			? { mode, craft: lifted, footfall: false, landed: null }
-			: guardian.step(
-					mode,
-					craft,
-					out ? PARKED : aimed(intent, mode, sight, guardian),
-					STEP_MS,
-					guardian.tuning,
-					{
-						graze: rules.hull.sealed,
-						grazeRadius: rules.graze.radius,
-						ground: guardian.ground,
-						minSpeed: rules.flight.minSpeed
-					},
-					out
-				);
+			: rolled
+				? rolled.step
+				: guardian.step(
+						mode,
+						craft,
+						out ? PARKED : aimed(intent, mode, sight, guardian),
+						STEP_MS,
+						guardian.tuning,
+						{
+							graze: rules.hull.sealed,
+							grazeRadius: rules.graze.radius,
+							ground: guardian.ground,
+							minSpeed: rules.flight.minSpeed
+						},
+						out
+					);
 		mode = step.mode;
 		const onFoot = foot(run, mode, step.craft, exitPress, footIntent, rules);
+		// Climbed in (#674): the spare is in their world from now on, and its
+		// brakes hold until the pilot opens the throttle past where they found it.
+		let hangar = run.hangar;
+		if (onFoot.event?.boarded) {
+			if (hangar?.untouched) hangar = { ...hangar, untouched: false };
+			if (wheels) wheels = { ...wheels, throttle: read.throttle };
+		}
 		const stepped: RunStep = {
 			run: {
 				...run,
+				hangar,
+				...(run.wheels !== undefined || wheels ? { wheels: airborne ? null : wheels } : {}),
 				foot: onFoot.pilot,
 				footBefore: onFoot.before,
 				craftBefore: run.craft,
@@ -1865,7 +1989,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 				// Standing, it carries its own weight: no wing sink to carry back into flight.
 				fall: 0,
 				mode,
-				gear: nextGear(run.gear, step.craft, run.mission, rules, mode),
+				// On its wheels, the gear stays down under it (#674), on the lift too.
+				gear:
+					wheeled && run.gear && !airborne
+						? { down: true, extension: 1 }
+						: nextGear(run.gear, step.craft, run.mission, rules, mode),
 				clock
 			},
 			contact: null,

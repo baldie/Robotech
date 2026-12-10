@@ -22,6 +22,7 @@ import {
 	missileReady,
 	missileTarget,
 	msSinceEnd,
+	raiseSpare,
 	runThrust,
 	stepRun,
 	suspendRun,
@@ -209,6 +210,7 @@ import { KIT_NAME, kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { supplySeeds } from './core/city/supplies';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
+import { TAKEOFF } from './core/spare/takeoff';
 import type { BayView } from './render/city/bayView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
 import { mountFps } from './ui/hud/fps';
@@ -871,31 +873,15 @@ function stageSpare(r: Run): Run {
 		)
 			at = b;
 	if (!at) return r;
-	const craft = {
-		position: { x: at.x, y: at.y + g.tuning.parkFootHeight - spare.tuning.depth, z: at.z },
-		orientation: r.craft.orientation,
-		speed: 0
-	};
 	seekingSpare = true;
 	const pilot = rules.foot.code.createPilot({ x: at.x - 28, y: at.y, z: at.z + 6 }, Math.PI / 2);
+	// As a lost machine's spare comes up (#451, #674), the doors opening in 4 s.
+	const up = raiseSpare(r, at, r.clock + 4000, null, rules);
 	return {
-		...r,
+		...up,
 		arrival: r.arrival && { ...r.arrival, phase: 'flight' },
-		craft,
-		craftBefore: craft,
-		mode: {
-			...r.mode,
-			form: 'guardian',
-			progress: 1,
-			stand: 0,
-			vy: 0,
-			grounded: true,
-			park: 1,
-			canopy: 1
-		},
 		foot: pilot,
-		footBefore: pilot,
-		hangar: { ...r.hangar, spares: 0, bay: { at, atMs: r.clock + 4000 } }
+		footBefore: pilot
 	};
 }
 /** MIA (#441): one press goes again once the stamp has landed. */
@@ -1271,7 +1257,12 @@ function breakThroughStreet(kit: BreakablesKit, prev: Run, now: Run): Run {
 	let next = now;
 	if (!now.foot && !now.autopilot) {
 		const legs = now.mode && now.mode.progress > 0.5 && rules.guardian;
-		const body = legs ? legsBody(rules.guardian!.tuning.footHeight) : FIGHTER_BODY;
+		// On its wheels (#674) the fighter reaches down to the street.
+		const body = legs
+			? legsBody(rules.guardian!.tuning.footHeight)
+			: now.wheels
+				? { ...FIGHTER_BODY, below: TAKEOFF.rideHeight }
+				: FIGHTER_BODY;
 		const masses = kit.through(prev.craft.position, now.craft.position, body);
 		if (masses.length) {
 			const speed = now.craft.speed;

@@ -53,6 +53,7 @@ import {
 	leadInOver,
 	doorsShut,
 	msSinceEnd,
+	quarryOf,
 	runThrust,
 	stepRun,
 	suspendRun,
@@ -63,6 +64,7 @@ import {
 import { SLIPSTREAM } from './mission/slipstream';
 import { createDeath, DEATH, deadlyRoam } from './death/death';
 import { riseOf, SPARE } from './spare/spare';
+import { TAKEOFF } from './spare/takeoff';
 import { bayCandidates } from './spare/bays';
 import { startRoam } from './guide/roam';
 import { baseMeters, METERS } from './meters/meters';
@@ -1405,7 +1407,8 @@ describe('the parked Veritech and its spare (#451)', () => {
 		foot: { tuning: PILOT, world: { near: () => [street] }, code: onFootCode },
 		death: DEATH,
 		meters: METERS,
-		spare: { tuning: SPARE, bays: bayCandidates(layout), seed: 5 }
+		spare: { tuning: SPARE, bays: bayCandidates(layout), seed: 5 },
+		gear: { tuning: { ...defaultGearTuning }, ground: { sealed: [street], open: [street] } }
 	});
 	const still: RunInput = {
 		launch: () => false,
@@ -1453,10 +1456,17 @@ describe('the parked Veritech and its spare (#451)', () => {
 			hangar: { ...run.hangar!, spares }
 		} as Run;
 	}
-	function until(run: Run, done: (s: ReturnType<typeof stepRun>) => boolean, seconds = 60) {
+	/** The spare as #451 had it, standing in Guardian and a target once up: `?sparewait=off`. */
+	const standing: RunRules = { ...r, spare: { ...r.spare!, tuning: { ...SPARE, waits: false } } };
+	function until(
+		run: Run,
+		done: (s: ReturnType<typeof stepRun>) => boolean,
+		seconds = 60,
+		rr: RunRules = r
+	) {
 		const seen = { fired: -1, hit: -1 };
 		for (let i = 0; i < (seconds * 1000) / STEP_MS; i++) {
-			const s = stepRun(run, still, r);
+			const s = stepRun(run, still, rr);
 			run = s.run;
 			if (s.parked?.fired && seen.fired < 0) seen.fired = i;
 			if (s.parked?.hit && seen.hit < 0) seen.hit = i;
@@ -1475,7 +1485,8 @@ describe('the parked Veritech and its spare (#451)', () => {
 		// Protoculture has raised the shield to 7 hits this run (#444).
 		const start = { ...parked(1), shield: { ...createShield(), capacity: 7 } };
 		const before = start.craft.position;
-		const { run, step, seen } = until(start, (s) => !!s.parked?.lost);
+		// As #451 had it: `?sparewait=off` (#674's kill switch), the spare stands in Guardian.
+		const { run, step, seen } = until(start, (s) => !!s.parked?.lost, 60, standing);
 		// It fired at the machine before a round of it landed.
 		expect(seen.fired).toBeGreaterThanOrEqual(0);
 		expect(seen.hit).toBeGreaterThanOrEqual(seen.fired);
@@ -1505,15 +1516,16 @@ describe('the parked Veritech and its spare (#451)', () => {
 			foot: onFootCode.createPilot({ ...bay.at, x: bay.at.x + 6 }, 0)
 		};
 		const press = { ...still, exit: () => true };
-		while (riseOf(bay, up.clock + STEP_MS).sink > 0.5) up = stepRun(up, still, r).run;
+		while (riseOf(bay, up.clock + STEP_MS).sink > 0.5) up = stepRun(up, still, standing).run;
 		expect(riseOf(bay, up.clock + STEP_MS).up).toBe(false);
-		expect(stepRun(up, press, r).foot?.boarded ?? false).toBe(false);
+		expect(stepRun(up, press, standing).foot?.boarded ?? false).toBe(false);
 		// Up, it stands on the street, and they climb in.
-		up = steps(up, still, 60, r);
+		up = steps(up, still, 60, standing);
+		expect(up.mode!.form).toBe('guardian');
 		expect(up.craft.position.y).toBeCloseTo(bay.at.y + defaultGuardianTuning.parkFootHeight, 3);
 		// Not carried up on its nose (#523): still on the street beside it.
 		expect(up.foot!.position.y).toBeCloseTo(bay.at.y, 3);
-		expect(stepRun(up, press, r).foot?.boarded).toBe(true);
+		expect(stepRun(up, press, standing).foot?.boarded).toBe(true);
 	});
 
 	it('with no spare left, losing it ends the run in MIA', () => {
@@ -1521,6 +1533,158 @@ describe('the parked Veritech and its spare (#451)', () => {
 		expect(step.death?.mia).toBe(true);
 		expect(run.death.mia).not.toBeNull();
 		expect(run.hangar!.bay).toBeNull();
+	});
+
+	describe('the spare waits on its wheels until the pilot climbs in (#674)', () => {
+		/** The first machine lost, and the spare all the way up its bay; the pilot still indoors. */
+		function upSpare(): Run {
+			let run = until(parked(1), (s) => !!s.parked?.lost).run;
+			const bay = run.hangar!.bay!;
+			while (!riseOf(bay, run.clock).up) run = stepRun(run, still, r).run;
+			return steps(run, still, 30, r);
+		}
+		const spareUp = upSpare();
+		const bay = spareUp.hangar!.bay!;
+		const right = (run: Run) => rotateVector(run.craft.orientation, { x: 1, y: 0, z: 0 });
+		const ahead = (run: Run) => rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
+		/** The pilot beside its cockpit, on the street. */
+		function beside(run: Run): Run {
+			const side = right(run);
+			const at = {
+				x: run.craft.position.x - side.x * 3.6,
+				y: bay.at.y,
+				z: run.craft.position.z - side.z * 3.6
+			};
+			const pilot = onFootCode.createPilot(at, 0);
+			return { ...run, foot: pilot, footBefore: pilot };
+		}
+		const flying = (throttle: number, over: Partial<RunInput> = {}): RunInput => ({
+			...still,
+			intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle, boost: false }),
+			...over
+		});
+		/** Climbed in, with the throttle where the pilot left it. */
+		function boarded(throttle = 0.5): Run {
+			const s = stepRun(beside(spareUp), flying(throttle, { exit: () => true }), r);
+			expect(s.foot?.boarded).toBe(true);
+			return s.run;
+		}
+
+		it('comes up as a Fighter on its gear, canopy open, nose square down the street', () => {
+			const run = spareUp;
+			expect(run.mode).toMatchObject({ form: 'fighter', progress: 0, stand: 0, canopy: 1 });
+			expect(run.wheels).toEqual({ rolling: false, throttle: null });
+			expect(run.craft.position.y).toBeCloseTo(bay.at.y + TAKEOFF.rideHeight, 6);
+			expect(run.craft.position.x).toBeCloseTo(bay.at.x, 6);
+			expect(run.craft.speed).toBe(0);
+			expect(run.gear).toEqual({ down: true, extension: 1 });
+			// Square on the bay, so it fits the opening on the way up.
+			const f = ahead(run);
+			expect(Math.abs(f.y)).toBeLessThan(1e-9);
+			expect(Math.max(Math.abs(f.x), Math.abs(f.z))).toBeCloseTo(1, 9);
+			expect(run.hangar!.untouched).toBe(true);
+		});
+
+		it('is no target before the pilot first climbs in: nothing sees it, fires on it or hurts it', () => {
+			// The intruder loose in plain sight of it, 150 m down its runway.
+			const f = ahead(spareUp);
+			const lead = startRoam(
+				{
+					...spareUp.lead!,
+					position: {
+						x: bay.at.x + f.x * 150,
+						y: 48,
+						z: bay.at.z + f.z * 150
+					},
+					orientation: lookRotation({ x: -f.x, y: 0, z: -f.z })
+				},
+				r.roam!
+			);
+			let run: Run = {
+				...spareUp,
+				lead: { ...lead, roam: { ...lead.roam!, whim: 0.2, whimTarget: 0.2, whimMs: 1e9 } }
+			};
+			// The control: were it in their world, they would find it and open fire.
+			const seen = until(
+				{ ...run, hangar: { ...run.hangar!, untouched: false } },
+				(s) => !!s.parked?.fired,
+				40
+			);
+			expect(seen.step.parked!.fired).toBe(true);
+			expect(quarryOf(run, SPARE).parked).toBeUndefined();
+			for (let i = 0; i < (40 * 1000) / STEP_MS; i++) {
+				const s = stepRun(run, still, r);
+				run = s.run;
+				expect(s.parked).toBeUndefined();
+			}
+			expect(run.death.hits).toBe(0);
+			expect(run.death.mia).toBeNull();
+			expect(run.shield.spent).toBe(0);
+			expect(run.hangar!.firedAt).toBe(-Infinity);
+			expect(run.craft.position).toEqual(spareUp.craft.position);
+		});
+
+		it('once boarded it is an ordinary Veritech: parked again, it can be found', () => {
+			let run = boarded();
+			expect(run.hangar!.untouched).toBe(false);
+			expect(run.foot).toBeNull();
+			// To Guardian on the spot, settled, and out again.
+			run = stepRun(run, flying(0.5, { transform: () => true }), r).run;
+			run = steps(run, flying(0.5), 120, r);
+			expect(run.mode).toMatchObject({ form: 'guardian', progress: 1, grounded: true });
+			const out = stepRun(run, flying(0.5, { exit: () => true }), r);
+			expect(out.foot?.exited).toBe(true);
+			expect(quarryOf(out.run, SPARE).parked).toBeDefined();
+		});
+
+		it('holds on its brakes, then takes off down the street at the throttle', () => {
+			let run = boarded(0.5);
+			expect(run.wheels).toEqual({ rolling: false, throttle: 0.5 });
+			const start = run.craft.position;
+			// The canopy shuts; it sits until asked.
+			run = steps(run, flying(0.5), 60, r);
+			expect(run.craft.position).toEqual(start);
+			expect(run.mode!.canopy).toBe(0);
+			// Throttle up: it rolls, and lifts off.
+			let rolled = 0;
+			let n = 0;
+			while (run.wheels && n++ < 400) {
+				run = stepRun(run, flying(0.8), r).run;
+				rolled = Math.hypot(run.craft.position.x - start.x, run.craft.position.z - start.z);
+				if (run.wheels) expect(run.craft.position.y).toBeCloseTo(start.y, 9);
+			}
+			expect(run.wheels).toBeNull();
+			expect(n * STEP_MS).toBeLessThan(5000);
+			expect(rolled).toBeGreaterThan(60);
+			expect(rolled).toBeLessThan(200);
+			// Down its runway, and flying: climbing out at flying speed.
+			const f = ahead(spareUp);
+			const along = (run.craft.position.x - start.x) * f.x + (run.craft.position.z - start.z) * f.z;
+			expect(along).toBeCloseTo(rolled, 3);
+			expect(run.craft.speed).toBeGreaterThanOrEqual(TAKEOFF.rotate);
+			run = steps(run, flying(0.8), 120, r);
+			expect(run.craft.position.y).toBeGreaterThan(start.y + 20);
+			expect(run.mode!.form).toBe('fighter');
+		});
+
+		it('boost starts the roll too, and a press to Guardian stands it on its feet', () => {
+			const run = steps(
+				boarded(),
+				flying(0.5, { intent: () => ({ ...flying(0.5).intent(), boost: true }) }),
+				20,
+				r
+			);
+			expect(run.wheels!.rolling).toBe(true);
+			expect(run.craft.speed).toBeGreaterThan(0);
+			let g = stepRun(boarded(), flying(0.5, { transform: () => true }), r).run;
+			expect(g.wheels).toBeNull();
+			g = steps(g, flying(0.5), 120, r);
+			expect(g.mode).toMatchObject({ form: 'guardian', progress: 1, grounded: true });
+			const foot = defaultGuardianTuning.footHeight;
+			const sole =
+				g.craft.position.y - (g.mode!.park > 0 ? defaultGuardianTuning.parkFootHeight : foot);
+			expect(sole).toBeCloseTo(bay.at.y, 1);
+		});
 	});
 });
 
