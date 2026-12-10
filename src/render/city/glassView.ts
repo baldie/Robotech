@@ -18,7 +18,8 @@
 // of them, each frame they fall. Nothing is allocated per break or per frame.
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import { Vector3 } from '@babylonjs/core/Maths/math';
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
+import { Vector3, type Vector4 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Heard } from '../../core/audio/glass';
@@ -37,6 +38,7 @@ import { SEED_STEPS, steadySeed } from './geometry';
 import type { CityLook } from './looks';
 import { decalDepth } from '../decalDepth';
 import { FAR, SHARD_POINTS, SHARDS } from '../../core/city/shards';
+import { SEE_INWARD } from '../../core/city/seeMask';
 
 /** Metres either side of a crack's line, before the pixel's own blur. */
 const CRACK_HALF_WIDTH = 0.008;
@@ -94,6 +96,31 @@ export function paneFace(
 	return building === insideOf && insideOf !== NO_INSIDE ? 'room' : null;
 }
 
+/**
+ * Whether a broken pane's hole shows the room behind it, from the street
+ * (#651), the CPU's copy of the shader's isOpen, for the tests: yes exactly
+ * where the wall's own glass does, a lot marked on the city's plan of insides
+ * drawn (every building inside, #629; `seen`, read `SEE_INWARD` in from the
+ * wall as the city's shader reads it to leave that glass clear). Then the
+ * hole draws nothing: no glass, the room. Anywhere else the wall's glass is
+ * painted, opaque, whatever is drawn behind it (an inside entered is seen
+ * from in it, where the hole is open already: paneFace), so the hole is
+ * painted too, a painted room's dark: cleared, it would show the painted
+ * glass behind it, a hole that was never broken.
+ */
+export function holeOpen(
+	pane: Pick<Pane, 'x' | 'z' | 'out'>,
+	seen?: (x: number, z: number) => boolean
+): boolean {
+	if (!seen) return false;
+	const back = SEE_INWARD + GLASS_LOOK.lift;
+	// The overlay lies `lift` proud of the wall: back to the wall, then in.
+	return seen(
+		pane.x + pane.out[0] * GLASS_LOOK.lift - pane.out[0] * back,
+		pane.z + pane.out[1] * GLASS_LOOK.lift - pane.out[1] * back
+	);
+}
+
 /** The building a pane is in: its id starts with the building's index (core/city/glass Panes). */
 export function buildingOfPane(pane: Pick<Pane, 'id'>): number {
 	const n = Number.parseInt(pane.id, 10);
@@ -115,10 +142,14 @@ varying vec3 vPos;
 varying vec2 vUV;
 varying vec4 vPane;
 varying float vRoom;
+varying vec2 vInward;
 void main(void) {
 	vPos = position;
 	vUV = uv;
 	vPane = pane;
+	// Where the city's shader reads the plan of insides drawn for the wall's
+	// own glass (#651, holeOpen): the hole is open where that glass is clear.
+	vInward = position.xz - side.xy * ${glslFloat(SEE_INWARD + GLASS_LOOK.lift)};
 	// Which face the eye sees (#438, paneFace): side is the pane's out of its
 	// wall on the ground, and its building. From behind the wall only the room's
 	// face of the building whose inside is drawn; else nothing, as its wall.
@@ -139,6 +170,26 @@ void main(void) {
 }`;
 
 /**
+ * Whether a broken pane's hole is open (#651), in GLSL: with every building
+ * inside on (#629), its lot marked on the city's plan of insides drawn
+ * (`SEE`, the same texture by which the city's shader leaves the wall's
+ * glass clear); never without it. Mirrors holeOpen.
+ */
+const OPEN_DECL = /* glsl */ `
+varying vec2 vInward;
+#ifdef SEE
+uniform sampler2D seeMask;
+uniform vec4 seeRect;
+#endif
+float isOpen() {
+#ifdef SEE
+	return step(0.5, texture2D(seeMask, (vInward - seeRect.xy) * seeRect.zw).r);
+#else
+	return 0.0;
+#endif
+}`;
+
+/**
  * A broken pane as #363 drew it, kept behind `?panes=round` (#565's kill
  * switch). vUV is metres from its lower left, vPane its size, its look
  * (0..3) and seed. The hole is a star round where it was struck: in every
@@ -154,7 +205,7 @@ precision highp float;
 varying vec3 vPos;
 varying vec2 vUV;
 varying vec4 vPane;
-varying float vRoom;
+varying float vRoom;${OPEN_DECL}
 uniform vec3 eye;
 uniform vec3 haze;
 uniform vec3 hazeRange;
@@ -221,7 +272,9 @@ void main(void) {
 	vec3 color;
 	if (hole > 0.0) {
 		// From the room the hole is open: the street shows through it, as through the room's own glass.
-		if (vRoom > 0.5) discard;
+		// From the street too, where the wall's glass is clear for the rooms behind it (#651): no glass, the room.
+		if (vRoom > 0.5 || isOpen() > 0.5) discard;
+		// Else the wall's glass round it is painted, and so is the room through it.
 		color = mix(insideFloor, inside, smoothstep(0.0, 1.0, vUV.y / size.y));
 	} else {
 		// The glass left: its broken rim and its cracks; elsewhere the city's own glass shows.
@@ -268,7 +321,7 @@ precision highp float;
 varying vec3 vPos;
 varying vec2 vUV;
 varying vec4 vPane;
-varying float vRoom;
+varying float vRoom;${OPEN_DECL}
 uniform vec3 eye;
 uniform vec3 haze;
 uniform vec3 hazeRange;
@@ -365,7 +418,9 @@ void main(void) {
 	vec3 color;
 	if (hole > 0.0) {
 		// From the room the hole is open: the street shows through it, as through the room's own glass.
-		if (vRoom > 0.5) discard;
+		// From the street too, where the wall's glass is clear for the rooms behind it (#651): no glass, the room.
+		if (vRoom > 0.5 || isOpen() > 0.5) discard;
+		// Else the wall's glass round it is painted, and so is the room through it.
 		color = mix(insideFloor, inside, smoothstep(0.0, 1.0, vUV.y / size.y));
 	} else {
 		// The glass left: its broken rim and its cracks; elsewhere the city's own glass shows.
@@ -488,7 +543,8 @@ function material(
 	name: string,
 	fragment: string,
 	attributes: string[],
-	uniforms: string[]
+	uniforms: string[],
+	{ samplers = [], defines = [] }: { samplers?: string[]; defines?: string[] } = {}
 ): ShaderMaterial {
 	const m = new ShaderMaterial(
 		name,
@@ -497,7 +553,12 @@ function material(
 			vertexSource: attributes.includes('pane') ? OVERLAY_VERTEX : FLAKE_VERTEX,
 			fragmentSource: fragment
 		},
-		{ attributes, uniforms: ['viewProjection', 'eye', 'haze', 'hazeRange', ...uniforms] }
+		{
+			attributes,
+			uniforms: ['viewProjection', 'eye', 'haze', 'hazeRange', ...uniforms],
+			samplers,
+			defines
+		}
 	);
 	m.backFaceCulling = false;
 	return m;
@@ -551,8 +612,19 @@ export function createGlassKit(
 	{
 		lowPower,
 		cede = 0,
-		panes: paneLook = 'shards'
-	}: { lowPower: boolean; cede?: number; panes?: 'shards' | 'round' }
+		panes: paneLook = 'shards',
+		see = null
+	}: {
+		lowPower: boolean;
+		cede?: number;
+		panes?: 'shards' | 'round';
+		/**
+		 * Every building inside (#629, #651): the city's plan of the lots whose
+		 * rooms are drawn, and its rect (CityView.seen). A broken pane there is
+		 * open, the room behind it, as the wall's glass round it is clear.
+		 */
+		see?: { readonly texture: BaseTexture; readonly rect: Vector4 } | null;
+	}
 ): GlassKit {
 	const glass = new Glass(layout, { lowPower, cede });
 	const debris = new Debris({ lowPower });
@@ -578,8 +650,23 @@ export function createGlassKit(
 		'City broken glass',
 		paneLook === 'round' ? ROUND_FRAGMENT : CRACKED_FRAGMENT,
 		['position', 'uv', 'pane', 'side'],
-		['insideOf', 'ink', 'inside', 'insideFloor', 'rimColor', 'crackColor', 'inkColor', 'rimWidth']
+		[
+			'insideOf',
+			'ink',
+			'inside',
+			'insideFloor',
+			'rimColor',
+			'crackColor',
+			'inkColor',
+			'rimWidth',
+			...(see ? ['seeRect'] : [])
+		],
+		see ? { samplers: ['seeMask'], defines: ['#define SEE'] } : {}
 	);
+	if (see) {
+		paneMaterial.setTexture('seeMask', see.texture);
+		paneMaterial.setVector4('seeRect', see.rect);
+	}
 	paneMaterial.setVector3('ink', new Vector3(look.ink, look.inkWidth, look.inkFade));
 	paneMaterial.setVector3('inside', new Vector3(...GLASS_LOOK.inside));
 	paneMaterial.setVector3('insideFloor', new Vector3(...GLASS_LOOK.insideFloor));
