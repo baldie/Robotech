@@ -106,18 +106,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'UN Spacy depots stand in the city. Get out, take a repair kit from one (one at a time), and hold the button beside the Veritech to mend its hull',
 		issue: 446
 	}),
-	// `?gunfx=clean` (core/gun/fx pickGunFx, render/gun): #220's even tracers back.
-	choice({
-		param: 'gunfx',
-		label: 'Gun fire look',
-		about:
-			'Kanada: hand-drawn, ragged bolts and spiky flares that redraw as they crackle. Clean: the even tracers and stars from before',
-		issue: 588,
-		options: [
-			{ value: 'kanada', label: 'Kanada' },
-			{ value: 'clean', label: 'Clean' }
-		]
-	}),
 	// `?sdf1=old` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b, mission/breach
 	// sdf1Layout): the new CGTrader SDF-1 is the standard since #595 (verdict B); this
 	// brings back the old one, the kill switch, until it is deleted.

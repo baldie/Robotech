@@ -5,7 +5,7 @@
  * pops. No numbers on screen: the world shows the hit (#220).
  *
  * The seam for the weapons and the AI: the gun (#220) and the missiles (#221)
- * call hitTarget with DAMAGE.round or DAMAGE.missile and draw the event it
+ * call hitTarget with DAMAGE.round or DAMAGE.missile (the dumbfire DAMAGE.dumbfire) and draw the event it
  * returns (hit flash, smoke, pop); the city's breakables (#224) use the
  * `breakable` tier; the enemy AI (#192) scores healthFraction and isSmoking.
  * The player's own health is the shield (core/collision/shield).
@@ -14,10 +14,28 @@
  * by feel (Taste.md, pacing).
  */
 
-/** What one hit takes off, by weapon. */
-export const DAMAGE = { round: 1, missile: 6 } as const;
+/**
+ * The Veritech's own weapons, as a share of what they did before #638 (David,
+ * 2026-12-10: "the guns should be nerfed by a factor of 8. the missiles should
+ * be nerfed by a factor of 2"). The one place each cut lives: the foes take it
+ * through DAMAGE, the buildings (core/city/ruin) and the cars (core/city/carBlast)
+ * through the player's hits in main. The Zentraedi's fire and the dumbfire keep
+ * their full weight.
+ */
+export const VERITECH = { round: 1 / 8, missile: 1 / 2 } as const;
 
-/** Hits to kill, by tier: a grunt (pod class) is a half-second burst or one missile. */
+/**
+ * What one hit takes off a foe, by weapon: before #638 a round was 1 and a
+ * missile 6. A dumbfire's blast counts in hits of `dumbfire` each
+ * (core/missile/dumbfire blastHits), today's missile weight, uncut.
+ */
+export const DAMAGE = {
+	round: 1 * VERITECH.round,
+	missile: 6 * VERITECH.missile,
+	dumbfire: 6
+} as const;
+
+/** Hits to kill, by tier: a grunt (pod class) took a half-second burst or one missile before #638; now 48 rounds or two. */
 export const TIERS = { grunt: 6, heavy: 18, leader: 60, breakable: 1 } as const;
 
 export type Tier = keyof typeof TIERS;

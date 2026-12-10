@@ -37,12 +37,13 @@ import type { CarFireView } from './carFireView';
 
 export interface BreakablesKit {
 	/** Something hit near the street: breaks the props in reach, rippling out, from `delayMs` on. */
-	hit(cause: BreakCause, at: Vec3, strength?: number, delayMs?: number): number;
+	hit(cause: BreakCause, at: Vec3, strength?: number, delayMs?: number, weight?: number): number;
 	/**
 	 * A round going from `from` to `to`, landing `delayMs` on (#479): the first
-	 * car on its line takes it. Nothing with the blasts off.
+	 * car on its line takes `weight` of a round (the Veritech's, #638: 1/8).
+	 * Nothing with the blasts off.
 	 */
-	shoot(from: Vec3, to: Vec3, delayMs?: number): void;
+	shoot(from: Vec3, to: Vec3, delayMs?: number, weight?: number): void;
 	/**
 	 * The cars that blew up since the last call (#479), once each: where each
 	 * stood, for the blast's star, its sound and what it does to the street.
@@ -147,7 +148,7 @@ export function createBreakablesKit(
 	}
 
 	return {
-		hit(cause, at, strength = 1, delayMs = 0) {
+		hit(cause, at, strength = 1, delayMs = 0, weight = 1) {
 			// A dented car this lands on, its alarm going: finished off (#430).
 			if (alarms?.sounding)
 				for (const p of core.brokenCarsNear(at, CAR_ALARM.finishReach[cause]))
@@ -155,18 +156,19 @@ export function createBreakablesKit(
 			// A missile on a car hurts it (#479); the dumbfire's blast blows it.
 			if (damage && cause === 'missile')
 				for (const p of core.carsNear(at, CAR_BLAST.missileReach))
-					damage.shoot(p, now + delayMs, CAR_BLAST.missileDamage);
+					damage.shoot(p, now + delayMs, CAR_BLAST.missileDamage * weight);
 			// The dumbfire's blast (#445) blows the cars it lands among.
 			if (damage && cause === 'dumbfire')
 				for (const p of core.carsNear(at, CAR_BLAST.dumbfireReach))
 					damage.shoot(p, now + delayMs, CAR_BLAST.hp);
 			return core.hit(cause, at, now, strength, delayMs);
 		},
-		shoot(from, to, delayMs = 0) {
+		shoot(from, to, delayMs = 0, weight = 1) {
 			if (!damage) return;
 			const car = core.carOnLine(from, to, CAR_BLAST.pad);
 			// It lands on the car a share of the way along its flight.
-			if (car && !damage.isWreck(car.placement)) damage.shoot(car.placement, now + delayMs * car.t);
+			if (car && !damage.isWreck(car.placement))
+				damage.shoot(car.placement, now + delayMs * car.t, weight);
 		},
 		takeBlasts() {
 			const out = blasts;
