@@ -15,9 +15,9 @@
 // the city, by fading out.
 //
 // Its triangles: two a mark, HOLE_CAP at most (384; 128 on low power), drawn
-// only while a mark shows. They are not in the city's 450,000 line: like the
-// smoke and car-fire pools (core/smoke/carFire) and the scorch (#414), it is a
-// transient pool under a hard cap of two triangles an element, at most 400.
+// only while a mark shows. They are counted in the effects' slice of the
+// city's 450,000 line (core/city/fxBudget, #519): render/city/holeKit claims
+// the 'bulletHoles' share, as the smoke and fire pools claim theirs.
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math';

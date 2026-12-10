@@ -8,6 +8,7 @@
 import type { Scene } from '@babylonjs/core/scene';
 import { box } from '../../core/collision/proxy';
 import { cityProxies } from '../../core/city/biome';
+import { claimFx } from '../../core/city/fxBudget';
 import { groundSlabs } from '../../core/city/ground';
 import type { CityLayout } from '../../core/city/layout';
 import { groundSurface } from '../../core/city/surface';
@@ -53,6 +54,8 @@ export function createHoleKit(
 	);
 	const surfaces = scorchSurfaces([...cityProxies(layout, [], { cars: false }), ...slabs]);
 	const ground = (at: Vec3) => groundSurface(layout, at);
+	// Two triangles a mark, every slot full: its share of the effects' slice (#519).
+	claimFx('bulletHoles', lowPower, 2 * cap);
 	const view = createHoleView(scene, cap, { ...HOLE_LOOK, hazeRange: CITY_LOOK.hazeRange });
 	return {
 		pool,
