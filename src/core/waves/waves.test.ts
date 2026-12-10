@@ -50,10 +50,11 @@ describe('the waves (#447)', () => {
 		expect(firstTier(WAVES)).toBe('grunt');
 	});
 
-	it('is on only with its switch', () => {
+	it('is on by default (#545); ?waves=off is the kill switch', () => {
+		expect(pickWaves('')).toBe(WAVES);
 		expect(pickWaves('?waves=on')).toBe(WAVES);
-		expect(pickWaves('')).toBeNull();
 		expect(pickWaves('?waves=off')).toBeNull();
+		expect(pickWaves('?waves=0')).toBeNull();
 	});
 
 	it('holds the wave while any foe in it stands, and hands a fallen lead on to an escort', () => {
@@ -154,10 +155,10 @@ describe('a foe breaking in through the ceiling (#447)', () => {
 
 describe('opening on a later wave (#447, capture and debug)', () => {
 	it('reads ?wave=2 or 3 with the waves on, and opens rumbling before it', () => {
-		expect(pickWaves('?waves=on&wave=3')!.start).toBe(2);
-		expect(pickWaves('?waves=on&wave=1')).toBe(WAVES);
-		expect(pickWaves('?waves=on&wave=9')).toBe(WAVES);
-		expect(pickWaves('?wave=3')).toBeNull();
+		expect(pickWaves('?wave=3')!.start).toBe(2);
+		expect(pickWaves('?wave=1')).toBe(WAVES);
+		expect(pickWaves('?wave=9')).toBe(WAVES);
+		expect(pickWaves('?waves=off&wave=3')).toBeNull();
 		expect(createWaves({ ...WAVES, start: 2 })).toMatchObject({ index: 1, phase: 'rumble' });
 		expect(createWaves(WAVES)).toMatchObject({ index: 0, phase: 'fighting' });
 	});

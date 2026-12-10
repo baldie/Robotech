@@ -1,0 +1,11 @@
+Model Information:
+* title:	Ammo Box
+* source:	https://sketchfab.com/3d-models/ammo-box-7475f0e755674ae8b00c1c741709952f
+* author:	nikita_panchenko (https://sketchfab.com/nikita_panchenko)
+
+Model License:
+* license type:	CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+* requirements:	Author must be credited. Commercial use is allowed.
+
+If you use this 3D model in your project be sure to copy paste this credit wherever you share it:
+This work is based on "Ammo Box" (https://sketchfab.com/3d-models/ammo-box-7475f0e755674ae8b00c1c741709952f) by nikita_panchenko (https://sketchfab.com/nikita_panchenko) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)

@@ -1,20 +1,19 @@
 // The run's supplies on screen (#443): UN Spacy hardware dropped at the
-// roadside, made here in code, plain on purpose (taste: materials, a guess
-// not yet seen by David, logged in Taste.md). Olive drab and grey, as the
-// military reads in the show against the city's pastels, each kind told by
-// its shape and one stencil colour:
+// roadside. Fuel, the guided salvo's crate and the dumbfire's are David's
+// models (#539, CC-BY-4.0, CREDITS.md), baked as the `fuel`, `missiles` and
+// `dumbfire` kits, each at the size of the stand-in it replaced, and drawn in
+// the city's inked cel shader (kitView.ts). The shield is still made here in
+// code, plain on purpose (taste: materials, a guess not yet seen by David):
+// a squat grey case, a UN blue band round it and a white panel on top.
 //
-// - fuel: a long tank on two skids, red bands (flammable);
-// - missiles: a long ammo crate, yellow bands (ordnance);
-// - dumbfire (#445): one big round in an open cradle, a long olive tube with
-//   a red nose band and yellow bands, so it reads as a single heavy missile
-//   and not a crate of small ones;
-// - shield: a squat grey case, a UN blue band round it and a white panel on top.
+// The code models stay as stand-ins: every kind is drawn as one until its kit
+// is in (or if it never comes), each told by its shape and one stencil colour:
+// fuel a long tank on skids with red bands, missiles a long crate with yellow
+// bands, the dumbfire one big round in an open cradle.
 //
 // Flat faces in the city's light bands, ink on the outline edges only (never
 // a quad's diagonal), haze with distance. Thin instances: one draw call a
-// kind, a few hundred triangles in all, rewritten only when the run's list
-// changes (laid out, or one picked up).
+// kind, rewritten only when the run's list changes (laid out, or one picked up).
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -27,7 +26,9 @@ import { SUPPLY_KINDS, type Supply, type SupplyKind } from '../../core/meters/su
 import { WORLD_GROUP } from '../groups';
 import { rgb, type RGB } from './geometry';
 import type { CityLook } from './looks';
-import { instanceMatrix } from './kitView';
+import { InstanceSet, instanceMatrix, loadKit } from './kitView';
+import type { Placement } from '../../core/city/dressing';
+import type { ItemRef, KitId } from '../../core/city/kits';
 
 /** The look, in one place (taste: materials, a guess not yet seen by David). Metres. */
 export const SUPPLY_LOOK = {
@@ -44,19 +45,20 @@ export const SUPPLY_LOOK = {
 	ink: [0.13, 0.14, 0.11]
 } as const;
 
-/**
- * The dumbfire crate's look, for the #445 card (Options > Experimental >
- * Dumbfire crate): `tube`, one big round in an open cradle (what ships), or
- * `crate`, the salvo crate's shape banded red instead of yellow.
- */
-export type DumbfireCrateLook = 'tube' | 'crate';
+/** The kinds drawn from David's models (#539): each kind's kit, one item named as the kit. */
+export const SUPPLY_KITS: Readonly<Partial<Record<SupplyKind, KitId>>> = {
+	fuel: 'fuel',
+	missiles: 'missiles',
+	dumbfire: 'dumbfire'
+};
 
-/** `?dumbcrate=crate`, else the tube that ships. */
-export function pickDumbfireCrate(search: string): DumbfireCrateLook {
-	return new URLSearchParams(search).get('dumbcrate')?.trim().toLowerCase() === 'crate'
-		? 'crate'
-		: 'tube';
-}
+/** Metres within which a supply's model is drawn: they are spotted from the air. */
+export const SUPPLY_REACH = 500;
+
+const itemOf = (kind: SupplyKind): ItemRef | null => {
+	const kit = SUPPLY_KITS[kind];
+	return kit ? `${kit}/${kit}` : null;
+};
 
 /** The most of one kind the view holds. */
 const SLOTS = 24;
@@ -151,8 +153,8 @@ export function geometry(): Geometry & {
 	return Object.assign(g, { tri, quad, box, tank });
 }
 
-/** One kind's model, its local origin on the ground, long along x. */
-function model(kind: SupplyKind, dumbfire: DumbfireCrateLook = 'tube'): Geometry {
+/** One kind's code model (the stand-in, or the shield's own), its local origin on the ground, long along x. */
+function model(kind: SupplyKind): Geometry {
 	const g = geometry();
 	const L = SUPPLY_LOOK;
 	if (kind === 'fuel') {
@@ -166,8 +168,8 @@ function model(kind: SupplyKind, dumbfire: DumbfireCrateLook = 'tube'): Geometry
 		}
 		// The filler on top.
 		g.box([0.5, cy + r + 0.08, 0], [0.16, 0.1, 0.16], L.greyDark);
-	} else if (kind === 'missiles' || (kind === 'dumbfire' && dumbfire === 'crate')) {
-		const band = kind === 'missiles' ? L.yellow : L.red;
+	} else if (kind === 'missiles') {
+		const band = L.yellow;
 		// A crate 2.8 m long, on runners, banded yellow at both ends.
 		g.box([0, 0.75, 0], [1.4, 0.6, 0.58], L.olive);
 		for (const x of [-1.0, 1.0]) g.box([x, 0.75, 0], [0.1, 0.62, 0.6], band);
@@ -290,11 +292,12 @@ export interface SupplyView {
 export function createSupplyView(
 	scene: Scene,
 	look: CityLook,
-	dumbfire: DumbfireCrateLook = 'tube'
+	/** Load the supplies' kits (false in the engine-free tests: the stand-ins stay). */
+	kits = true
 ): SupplyView {
 	const mat = material(scene, look);
-	const kinds = SUPPLY_KINDS.map((kind) => {
-		const g = model(kind, dumbfire);
+	const codeModels = SUPPLY_KINDS.map((kind) => {
+		const g = model(kind);
 		const mesh = new Mesh(`Supplies: ${kind}`, scene);
 		const data = new VertexData();
 		data.positions = g.positions;
@@ -314,35 +317,81 @@ export function createSupplyView(
 		return { kind, mesh, buffer, triangles: g.positions.length / 9 };
 	});
 	let shown: readonly Supply[] | null = null;
+	// David's models (#539), once their kits are in: the kinds they draw.
+	let set: InstanceSet | null = null;
+	let modelled = new Set<SupplyKind>();
+	let disposed = false;
 	const at = new Vector3();
+	const placements = (supplies: readonly Supply[] | null): Placement[] =>
+		(supplies ?? []).flatMap((s) => {
+			const item = modelled.has(s.kind) ? itemOf(s.kind) : null;
+			return item ? [{ item, x: s.x, y: s.y, z: s.z, yaw: s.yaw, scale: 1, prop: -1 }] : [];
+		});
+	const lay = (supplies: readonly Supply[] | null) => {
+		for (const k of codeModels) {
+			let n = 0;
+			if (!modelled.has(k.kind))
+				for (const s of supplies ?? [])
+					if (s.kind === k.kind && n < SLOTS)
+						instanceMatrix(k.buffer, n++, s.x, s.y, s.z, s.yaw, 1);
+			k.mesh.thinInstanceCount = n;
+			k.mesh.setEnabled(n > 0);
+			k.mesh.thinInstanceBufferUpdated('matrix');
+		}
+		set?.replace(placements(supplies));
+	};
+	if (kits) {
+		const kinds = SUPPLY_KINDS.filter((k) => SUPPLY_KITS[k]);
+		void Promise.all(kinds.map((k) => loadKit(scene, SUPPLY_KITS[k]!)))
+			.then((loaded) => {
+				if (disposed) return;
+				const items = new Map(loaded.flatMap((m) => [...m]));
+				const ready = kinds.filter((k) => items.has(itemOf(k)!));
+				// One placement of each, so the set holds every item; the run's list replaces them.
+				set = new InstanceSet(
+					scene,
+					items,
+					ready.map((k) => ({ item: itemOf(k)!, x: 0, y: 0, z: 0, yaw: 0, scale: 1, prop: -1 })),
+					{ name: 'Supplies', look, parent: null, reach: () => SUPPLY_REACH }
+				);
+				modelled = new Set(ready);
+				lay(shown);
+			})
+			.catch((e: unknown) => console.warn('Supplies: their models did not load', e));
+	}
 	return {
 		frame(supplies, eye) {
 			if (supplies !== shown) {
 				shown = supplies;
-				for (const k of kinds) {
-					let n = 0;
-					for (const s of supplies ?? [])
-						if (s.kind === k.kind && n < SLOTS)
-							instanceMatrix(k.buffer, n++, s.x, s.y, s.z, s.yaw, 1);
-					k.mesh.thinInstanceCount = n;
-					k.mesh.setEnabled(n > 0);
-					k.mesh.thinInstanceBufferUpdated('matrix');
+				lay(supplies);
+			}
+			if (supplies?.length) {
+				at.set(eye.x, eye.y, eye.z);
+				mat.setVector3('eye', at);
+				if (set) {
+					set.setEye(at);
+					set.updateFixed(at);
 				}
 			}
-			if (supplies?.length) mat.setVector3('eye', at.set(eye.x, eye.y, eye.z));
 		},
 		stats() {
 			let drawCalls = 0,
 				triangles = 0;
-			for (const k of kinds)
+			for (const k of codeModels)
 				if (k.mesh.isEnabled()) {
 					drawCalls++;
 					triangles += k.triangles * k.mesh.thinInstanceCount;
 				}
-			return { drawCalls, triangles };
+			const kit = set && shown?.length ? set.stats() : null;
+			return {
+				drawCalls: drawCalls + (kit?.drawCalls ?? 0),
+				triangles: triangles + (kit?.triangles ?? 0)
+			};
 		},
 		dispose() {
-			for (const k of kinds) k.mesh.dispose();
+			disposed = true;
+			for (const k of codeModels) k.mesh.dispose();
+			set?.dispose();
 			mat.dispose();
 		}
 	};

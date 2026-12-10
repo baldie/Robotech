@@ -7,6 +7,7 @@ import { CITY, overhangs, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } f
 import { breakKindOf, TRUNK } from './breakables';
 import { dressCity, deckCars, parkedCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
+import { depotsOf } from '../depot/depots';
 import { missMacross } from './billboard';
 import { itemSize } from './kits';
 import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
@@ -45,6 +46,27 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		return back
 			? { position: { x: x + 380, y: 16, z: lane }, orientation: { x: 0, y: -half, z: 0, w: half } }
 			: { position: { x, y: 16, z: lane }, orientation };
+	}
+	if (at === 'depot' || at === 'depotair') {
+		// Capture poses (#446, with Repair on): the first depot's front from across the
+		// street at a Guardian's eye, or from the air, looking down at its roof mark.
+		const d = depotsOf(layout)[0];
+		if (d) {
+			const cx = (d.foot.x0 + d.foot.x1) / 2,
+				cz = (d.foot.z0 + d.foot.z1) / 2;
+			const air = at === 'depotair';
+			const from = air ? 70 : 24;
+			const height = d.ground + (air ? 85 : 9);
+			const front = d.doors[Math.floor(d.doors.length / 2)]!;
+			const tx = air ? cx : front.x,
+				tz = air ? cz : front.z;
+			const yaw = Math.atan2(-d.out.x, -d.out.z);
+			const pitch = Math.atan2(height - (air ? d.ground + 9 : d.ground + 4), from);
+			return {
+				position: { x: tx + d.out.x * from, y: height, z: tz + d.out.z * from },
+				orientation: aim(yaw, pitch)
+			};
+		}
 	}
 	if (at === 'smoke' || at === 'fire' || at === 'jam' || at === 'left') {
 		// Capture poses (#336, with the evacuation signs on): a column and its fire from 150 m off and a little above;

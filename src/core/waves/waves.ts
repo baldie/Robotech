@@ -27,7 +27,7 @@
  * its voice follow); the rest are `escorts`. When the lead falls with an
  * escort still up, that escort steps up to lead.
  *
- * Options > Experimental > Waves (`?waves=on`) until David has played it.
+ * Standard since David kept it (#545); `?waves=off` is the kill switch.
  * Engine-free; core/run.ts keeps the state and steps the foes. Taste call
  * (taste:pacing): every number in WAVES is a guess, not yet seen by David.
  */
@@ -313,10 +313,11 @@ export function canGoAgain(waves: Waves | null, tuning: WaveTuning | null | unde
 	return ms !== null && ms >= tuning!.promptMs;
 }
 
-/** `?waves=on` (Options > Experimental > Waves, #447): the tuning, else null (one intruder, as before). */
+/** The waves (#447, standard since #545): the tuning; null with `?waves=off` (one intruder, as before). */
 export function pickWaves(search: string): WaveTuning | null {
 	const params = new URLSearchParams(search);
-	if (params.get('waves')?.trim().toLowerCase() !== 'on') return null;
+	const raw = params.get('waves')?.trim().toLowerCase();
+	if (raw === 'off' || raw === '0' || raw === 'false') return null;
 	// `?wave=2` or `3` opens on that wave, for capture and debug.
 	const wave = Math.floor(Number(params.get('wave')));
 	return wave >= 2 && wave <= WAVES.lineup.length ? { ...WAVES, start: wave - 1 } : WAVES;

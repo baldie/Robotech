@@ -78,10 +78,11 @@ describe('the noise the player makes (#449)', () => {
 		expect(heard(ear, undefined)).toBeNull();
 	});
 
-	it('is off unless the Options toggle puts hear=on in the link', () => {
-		expect(alertEnabled('')).toBe(false);
+	it('is on by default (#545); ?hear=off is the kill switch', () => {
+		expect(alertEnabled('')).toBe(true);
 		expect(alertEnabled('?hear=on')).toBe(true);
 		expect(alertEnabled('?hear=off')).toBe(false);
+		expect(alertEnabled('?hear=0')).toBe(false);
 	});
 });
 

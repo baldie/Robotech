@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { chaseCamera } from '../camera/chase';
 import type { FlightState } from '../flight/model';
+import type { Vec3 } from '../math';
 import { defaultGuardianTuning } from './guardian';
 import {
 	footfallThud,
@@ -127,6 +128,48 @@ describe('the gun’s line (#220)', () => {
 			// The camera's own line, flattened, is the same: the middle of the screen.
 			const look = { x: view.target.x - view.eye.x, z: view.target.z - view.eye.z };
 			expect(Math.atan2(look.z, look.x)).toBeCloseTo(Math.atan2(aim.direction.z, aim.direction.x));
+		}
+	});
+});
+
+describe('looking up and down (#546)', () => {
+	const pitchOf = (v: { x: number; y: number; z: number }) => Math.atan2(v.y, Math.hypot(v.x, v.z));
+	const lookOf = (view: { eye: Vec3; target: Vec3 }) => ({
+		x: view.target.x - view.eye.x,
+		y: view.target.y - view.eye.y,
+		z: view.target.z - view.eye.z
+	});
+
+	it('tilts the camera about its eye: the eye never moves', () => {
+		for (const stand of [0, 1]) {
+			const level = streetView(chase, pose, 1, stand);
+			const up = streetView(chase, pose, 1, stand, 0.5);
+			expect(up.eye).toEqual(level.eye);
+			expect(pitchOf(lookOf(up))).toBeCloseTo(pitchOf(lookOf(level)) + 0.5, 9);
+		}
+	});
+
+	it('leaves the fighter’s chase alone', () => {
+		expect(streetView(chase, pose, 0, 0, 0.5)).toEqual(chase);
+	});
+
+	it('tilts the gun’s level line by the same angle, still down the heading', () => {
+		const aim = gunAim(pose, 0, null, 0.4);
+		expect(pitchOf(aim.direction)).toBeCloseTo(0.4, 9);
+		expect(aim.direction.z).toBeCloseTo(0, 9);
+		expect(Math.hypot(aim.direction.x, aim.direction.y, aim.direction.z)).toBeCloseTo(1, 9);
+		expect(gunAim(pose, 0, null, -0.3).direction.y).toBeLessThan(0);
+	});
+
+	it('sends the reticle’s ray out of the tilted camera: the middle of the screen is its line', () => {
+		for (const stand of [0, 1]) {
+			const view = streetView(chase, pose, 1, stand, 0.6);
+			const aim = gunAim(pose, stand, { x: 0, y: 0 }, 0.6);
+			expect(aim.origin).toEqual(view.eye);
+			expect(pitchOf(aim.direction)).toBeCloseTo(pitchOf(lookOf(view)), 9);
+			// A reticle above the middle aims higher still: up at the roofs.
+			const high = gunAim(pose, stand, { x: 0, y: 0.3 }, 0.6);
+			expect(pitchOf(high.direction)).toBeGreaterThan(pitchOf(aim.direction));
 		}
 	});
 });

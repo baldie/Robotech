@@ -12,11 +12,13 @@
 // **Licences.** The repo is public. A `private` kit is a Sketchfab Standard
 // pack, whose licence allows its use in a game but not redistribution of the
 // raw asset: its source lives in the git-ignored `assets/private/` and only the
-// baked output is committed. Where that source is absent (CI, a fresh clone)
+// baked output is committed (so too the pickups' CC-BY packs, #539, too heavy
+// for git). Where that source is absent (CI, a fresh clone)
 // the pipeline keeps the committed output as it is instead of failing; see
 // `tools/assets/kit.ts` and `assets/private.md`. A kit that is not private must
 // have its source, as every other asset must.
 import type { KitId } from '../../src/core/city/kits';
+import { repaintTape } from './tape';
 
 /** What a source material becomes, by its name in the pack. */
 export interface MaterialStyle {
@@ -65,6 +67,18 @@ export interface KitItem {
 	 * (`carHull` in kit.ts), as a simplified car loses its wheels (#330).
 	 */
 	readonly hull?: boolean;
+	/**
+	 * Centred and scaled by these nodes' bounds rather than its own, so a part
+	 * cut from a prop (the boombox's display, #539) keeps its place on the prop
+	 * cut from the same nodes. Same names as `nodes`.
+	 */
+	readonly frame?: readonly string[];
+	/**
+	 * Simplified whole, not part by part: a dense prop of hundreds of UV
+	 * islands (the pickups' crates, #539), where every island's floor of
+	 * triangles alone overruns `maxTriangles`.
+	 */
+	readonly whole?: boolean;
 }
 
 export interface KitConfig {
@@ -74,8 +88,17 @@ export interface KitConfig {
 	 * one glb per prop (each item names its `file`).
 	 */
 	readonly source: string;
-	/** Its licence forbids redistributing the source: never committed (see the header). */
+	/**
+	 * Its source is never committed (see the header): its licence forbids
+	 * redistributing it (Sketchfab Standard, an Asset Store EULA), or it is a
+	 * CC-BY download too heavy to keep in git (the pickups, #539).
+	 */
 	readonly private: boolean;
+	/**
+	 * Repaints its base colour texture at full size, before it is shrunk and
+	 * restyled (the tape's MINMEI label, #539). Takes and returns a PNG.
+	 */
+	readonly repaint?: (png: Uint8Array) => Promise<Uint8Array>;
 	/**
 	 * The credit shipped beside the kit as license.txt, for a pack that has no
 	 * licence file of its own (an Asset Store pack). Without it the source's own
@@ -610,5 +633,107 @@ export const KITS: readonly KitConfig[] = [
 		// The figures' own flat colours, unlifted: they are not the city's props.
 		pastel: 0,
 		saturation: 1
+	},
+	// The city's pickups (#539): David's five CC-BY-4.0 downloads from Sketchfab
+	// (CREDITS.md), each replacing a stand-in once made in code, and each at that
+	// stand-in's size. Their sources sit in the git-ignored assets/private/, as
+	// the Standard packs' do: their textures alone run to 50 MB. Each is cut to
+	// a few hundred triangles at most, one texture, one draw call; fetched only
+	// when a run lays its pickups out (PICKUP_KITS).
+	//
+	// Minmei's tape (#450): "Holotape" by C.U.V, re-lettered MINMEI and tinted
+	// (tools/assets/tape.ts), half again a real tape's size.
+	{
+		id: 'tape',
+		source: 'assets/private/minmei_disc/scene.gltf',
+		private: true,
+		scale: 1,
+		items: [{ id: 'tape', nodes: ['Holotape_Holotape_0'], length: 0.15, maxTriangles: 160 }],
+		repaint: repaintTape,
+		maxTextureSize: 256,
+		...SOFT
+	},
+	// The stereo the tape plays on (#450): "Boombox" by vaedskalw, as wide as
+	// the deck and speakers it replaces. Its green display (the pack's text,
+	// lit) is its own item, drawn only while the tape plays.
+	{
+		id: 'boombox',
+		source: 'assets/private/boombox/scene.gltf',
+		private: true,
+		scale: 1,
+		items: [
+			{ id: 'boombox', nodes: ['Object_4'], length: 1.4, yaw: -90, maxTriangles: 400 },
+			{ id: 'display', nodes: ['Object_6'], frame: ['Object_4'], length: 1.4, yaw: -90 }
+		],
+		maxTextureSize: 256,
+		...SOFT,
+		// The pack's black outline shell: the city inks its own.
+		materials: { OutLine: { drop: true } }
+	},
+	// The fuel supply (#443): "Ammo Box" by nikita_panchenko, the stand-in tank's length.
+	{
+		id: 'fuel',
+		source: 'assets/private/fuel_tank/scene.gltf',
+		private: true,
+		scale: 1,
+		items: [
+			{
+				id: 'fuel',
+				nodes: [
+					'pPlane2_1001_0',
+					'pCube6_1001_0',
+					'pCube7_1001_0',
+					'polySurface5_1001_0',
+					'polySurface3 polySurface1 pCube1_1001_0'
+				],
+				length: 3.2,
+				maxTriangles: 360,
+				whole: true
+			}
+		],
+		maxTextureSize: 512,
+		...SOFT
+	},
+	// The guided salvo's crate (#443): "Ammo Box" by danbanana, the stand-in crate's length.
+	{
+		id: 'missiles',
+		source: 'assets/private/missile_box_small/scene.gltf',
+		private: true,
+		scale: 1,
+		items: [{ id: 'missiles', nodes: ['pCube1_lambert2_0'], length: 2.8 }],
+		maxTextureSize: 256,
+		...SOFT,
+		// Its emissive map is black: not a lamp.
+		materials: { lambert2: { lit: false } }
+	},
+	// The rare dumbfire's crate (#445): "Sci-Fi Ammo Box AMW-019" by BlackMike,
+	// the stand-in round's length.
+	{
+		id: 'dumbfire',
+		source: 'assets/private/missile_box_large/scene.gltf',
+		private: true,
+		scale: 1,
+		items: [
+			{
+				id: 'dumbfire',
+				nodes: [
+					'back-box_low.001_UVTex.001_0',
+					'front-box_low.001_UVTex.001_0',
+					'side-box_low.001_UVTex.001_0',
+					'hand-back_low.001_UVTex.001_0',
+					'front-panel_low.001_UVTex.001_0',
+					'hand-front_low.001_UVTex.001_0',
+					'tap_low.001_UVTex.001_0',
+					'hand-side_low.001_UVTex.001_0',
+					'piepes_low.001_UVTex.001_0',
+					'chekers_low.001_UVTex.001_0'
+				],
+				length: 3.6,
+				maxTriangles: 1000,
+				whole: true
+			}
+		],
+		maxTextureSize: 512,
+		...SOFT
 	}
 ];
