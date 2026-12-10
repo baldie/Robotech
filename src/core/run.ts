@@ -262,6 +262,12 @@ export interface RunRules {
 		readonly aim?:
 			((craft: FlightState, stand: number, point: AimPoint | null, tilt?: number) => Aim) | null;
 		/**
+		 * The same pod in Fighter (#547, core/gun fighterAim): from its muzzle
+		 * straight down the nose, never tilted (#546 is the walker's view).
+		 * Absent or null (`?fightergun=off`): Fighter holds its fire, as before.
+		 */
+		readonly fighterAim?: ((craft: FlightState) => Aim) | null;
+		/**
 		 * Looking up and down (#546, guardian/look): the street seat's tilt.
 		 * Absent or null (`?looktilt=off`): the view stays level.
 		 */
@@ -1643,9 +1649,9 @@ export function missileTarget(run: Run): Vec3 | null {
 
 /**
  * The gun pod (#220), after the craft and the intruder have moved: the
- * trigger, read every step so a held one never banks up, fires only in
- * Guardian or Battloid on its legs, and the rounds that land on the intruder
- * wear its health down.
+ * trigger, read every step so a held one never banks up, fires in Guardian
+ * or Battloid on its legs, or in Fighter folded (#547, down the nose), and the
+ * rounds that land on the intruder wear its health down.
  */
 function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | null): RunStep {
 	const trigger = input.fire?.() ?? false;
@@ -1654,8 +1660,13 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	if (!run.gun || !aim || !rules.guardian) return step;
 	// With the meters (#442) it fires while it has charge.
 	const charged = !run.meters || gunCharged(run.meters, rules.meters ?? undefined);
-	const ready = gunReady(run.mode) && flying(run.mission) && !run.foot && charged;
-	const line = ready ? aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0) : null;
+	const fighterAim = rules.guardian.fighterAim;
+	const ready = gunReady(run.mode, !!fighterAim) && flying(run.mission) && !run.foot && charged;
+	const line = !ready
+		? null
+		: run.mode!.form === 'fighter'
+			? fighterAim!(run.craft)
+			: aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0);
 	// The foe nearest the gun's line (#447: a wave has several); without waves, the lead.
 	const foe = run.lead
 		? pickFoe(run, line?.origin ?? run.craft.position, line?.direction ?? forwardOf(run.craft))

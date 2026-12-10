@@ -5,6 +5,9 @@ import { STEP_MS } from '../loop';
 import {
 	aimAt,
 	createGun,
+	FIGHTER_MUZZLE,
+	fighterAim,
+	fighterMuzzle,
 	GUN,
 	gunReady,
 	roundInterval,
@@ -63,21 +66,78 @@ describe('the gun pod fires at the canon rate (#220)', () => {
 	});
 });
 
-describe('only in Guardian or Battloid, on its legs', () => {
+describe('when it is ready', () => {
 	const at = (form: ModeState['form'], progress: number): ModeState => ({
 		...createMode(),
 		form,
 		progress
 	});
-	it('never in Fighter, nor mid-transform, nor heading back to Fighter', () => {
-		expect(gunReady(null)).toBe(false);
-		expect(gunReady(createMode())).toBe(false);
-		expect(gunReady(at('guardian', 0.5))).toBe(false);
-		expect(gunReady(at('fighter', 1))).toBe(false);
+	it('never mid-transform, either way, nor without a mode', () => {
+		for (const fighter of [false, true]) {
+			expect(gunReady(null, fighter)).toBe(false);
+			expect(gunReady(at('guardian', 0), fighter)).toBe(false);
+			expect(gunReady(at('guardian', 0.5), fighter)).toBe(false);
+			expect(gunReady(at('fighter', 0.5), fighter)).toBe(false);
+			expect(gunReady(at('fighter', 1), fighter)).toBe(false);
+		}
 	});
 	it('in Guardian and in Battloid, legs down', () => {
 		expect(gunReady(at('guardian', 1))).toBe(true);
 		expect(gunReady(at('battloid', 1))).toBe(true);
+	});
+	it('in Fighter all the way folded, with the Fighter gun on (#547)', () => {
+		expect(gunReady(createMode(), true)).toBe(true);
+		// ?fightergun=off, and the mouse's sight, which only the walker reads (#360).
+		expect(gunReady(createMode())).toBe(false);
+	});
+});
+
+describe('in Fighter (#547)', () => {
+	// Heading +x, yawed a quarter turn; and the same pitched 30 degrees nose up.
+	const s = Math.SQRT1_2;
+	const east = {
+		position: { x: 100, y: 200, z: 50 },
+		orientation: { x: 0, y: s, z: 0, w: s },
+		speed: 300
+	};
+	it('fires from the pod beside the fuselage, below and ahead of the pivot', () => {
+		const m = fighterMuzzle(east);
+		expect(m.x).toBeCloseTo(100 + FIGHTER_MUZZLE.ahead);
+		expect(m.y).toBeCloseTo(200 + FIGHTER_MUZZLE.up);
+		// Its right, heading +x, is -z.
+		expect(m.z).toBeCloseTo(50 - FIGHTER_MUZZLE.right);
+		expect(FIGHTER_MUZZLE.up).toBeLessThan(0);
+	});
+	it('straight down the nose, pitched with it, carrying the craft’s speed', () => {
+		const a = (30 * Math.PI) / 180;
+		// Nose up 30 degrees: about -x in this frame tips +z up.
+		const up = { x: -Math.sin(a / 2), y: 0, z: 0, w: Math.cos(a / 2) };
+		const aim = fighterAim({ ...east, orientation: { x: 0, y: 0, z: 0, w: 1 } });
+		expect(aim.direction).toEqual({ x: 0, y: 0, z: 1 });
+		expect(aim.carry).toBe(300);
+		const pitched = fighterAim({ ...east, orientation: up });
+		expect(pitched.direction.y).toBeCloseTo(Math.sin(a));
+		expect(pitched.direction.z).toBeCloseTo(Math.cos(a));
+	});
+	it('the round arrives sooner for the speed it carries', () => {
+		const wall = box({ x: 0, y: 10, z: 600 }, { x: 50, y: 50, z: 5 });
+		const still = aimAt(ahead, { boxes: [wall], target: null });
+		const fast = aimAt({ ...ahead, carry: 500 }, { boxes: [wall], target: null });
+		expect(fast.to).toEqual(still.to);
+		expect(fast.travelMs).toBeCloseTo((595 / (GUN.roundSpeed + 500)) * 1000);
+	});
+	it('finds the intruder only in a round cone about the nose, not the walker’s tall one', () => {
+		const nose = { ...ahead, assistDeg: GUN.fighterAssistDeg };
+		// 20 degrees above the line at 400 m: the walker's cone takes it, the nose's does not.
+		const high = { x: 0, y: 10 + 400 * Math.tan((20 * Math.PI) / 180), z: 400 };
+		expect(aimAt(ahead, { boxes: [], target: high }).lands).toBe('target');
+		expect(aimAt(nose, { boxes: [], target: high }).lands).toBe('none');
+		// 3 degrees off, up or to the side: found.
+		const off = 400 * Math.tan((3 * Math.PI) / 180);
+		expect(aimAt(nose, { boxes: [], target: { x: 0, y: 10 + off, z: 400 } }).lands).toBe('target');
+		expect(aimAt(nose, { boxes: [], target: { x: off, y: 10, z: 400 } }).lands).toBe('target');
+		// Behind: never.
+		expect(aimAt(nose, { boxes: [], target: { x: 0, y: 10, z: -400 } }).lands).toBe('none');
 	});
 });
 
