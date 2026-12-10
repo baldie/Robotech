@@ -76,6 +76,8 @@ import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassett
 import type { CassettePhase } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
 import { cassetteEnabled } from '../../core/cassette/cassette';
+import { depotsOf, pickRepair, withDepots, type Depot } from '../../core/depot/depots';
+import { createDepotView, DEPOT_TRIANGLES, type DepotView } from './depotView';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -167,6 +169,16 @@ export interface CityBiome {
 		tops(x: number, z: number): number;
 		view(): CassetteView | null;
 	};
+	/**
+	 * The UN Spacy depots (#446, with Options > Experimental > Repair): each
+	 * in an ordinary building's place, its rack where a toolkit is taken, and
+	 * what draws their doors, racks, roof marks and the carried toolkit, made
+	 * the first time it is asked for. None with Repair off.
+	 */
+	readonly depots: {
+		readonly list: readonly Depot[];
+		view(): DepotView | null;
+	};
 }
 
 /**
@@ -196,7 +208,9 @@ export function loadCityBiome(
 ): CityBiome {
 	// A new city every visit unless `?cityseed=` pins one.
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
-	const layout = macrossCity(seed);
+	// Repair (#446): a few buildings become UN Spacy depots. Off, the city is as it was.
+	const repairOn = pickRepair(search);
+	const layout = repairOn ? withDepots(macrossCity(seed)) : macrossCity(seed);
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
@@ -334,6 +348,7 @@ export function loadCityBiome(
 		ruins,
 		supplies: suppliesKit(scene, layout, footProxies, look, search),
 		cassette,
+		depots: depotKit(scene, layout, look),
 		spare: spareKit(
 			scene,
 			layout,
@@ -361,6 +376,20 @@ function spareKit(
 	return {
 		bays: () => (bays ??= bayCandidates(layout, clutter)),
 		view: () => (view ??= createBayView(scene, look))
+	};
+}
+
+/** The depots (#446): where they stand, and their fittings, built the first time a run asks. */
+function depotKit(scene: Scene, layout: CityLayout, look: CityLook): CityBiome['depots'] {
+	const list = depotsOf(layout);
+	let view: DepotView | null | undefined;
+	const tops = list.map((d) => Math.max(...layout.buildings[d.building]!.parts.map((p) => p.y1)));
+	return {
+		list,
+		view: () =>
+			view === undefined
+				? (view = list.length ? createDepotView(scene, list, tops, look) : null)
+				: view
 	};
 }
 
@@ -467,7 +496,10 @@ function footKit(
 				lifts: pickLifts(search),
 				lowPower,
 				// Minmei's cassette (#450) draws near the pilot: its triangles come out of the lobbies'.
-				reserve: cassetteEnabled(search) ? CASSETTE_TRIANGLES : 0
+				// So do the depots' fittings and the toolkit (#446), with Repair on.
+				reserve:
+					(cassetteEnabled(search) ? CASSETTE_TRIANGLES : 0) +
+					(pickRepair(search) ? DEPOT_TRIANGLES : 0)
 			})
 	};
 }

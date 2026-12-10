@@ -1,0 +1,285 @@
+/**
+ * UN Spacy depots (#446, moved here from #439): squat concrete sheds with
+ * roll-up doors, olive and grey, a UN Spacy-style mark on the roof so they
+ * read from the air. A pilot on foot takes a toolkit from one to repair the
+ * Veritech (core/depot/repair).
+ *
+ * A depot takes an ordinary building's place: `withDepots` swaps a few of the
+ * city's buildings for depots on their own footprints, so it adds no lot, no
+ * street and no collision the city did not have. The buildings it picks are
+ * spread over the city (#439 `spread`) along its wide streets, the boulevard
+ * and the avenues, where the fighting goes; and only buildings that cost more
+ * to draw than a depot does (render/city/depot.test proves the city is never
+ * heavier for them).
+ *
+ * Depots are ordinary buildings to #454's destruction (`Ruins`), toughness by
+ * size. David (2026-12-10): when only one is left standing, it takes 1.5
+ * times the hits (`toughenLastDepot`). A depot that falls is gone for the run.
+ *
+ * Only with Options > Experimental > Repair (`?repair=on`): with it off the
+ * city is laid out exactly as before. Engine-free and seeded.
+ */
+import { seeded } from '../breach/random';
+import type { Vec3 } from '../math';
+import { SIDEWALK, type Building, type CityLayout, type Rect } from '../city/layout';
+import { spread } from '../city/placement';
+import type { Ruins } from '../city/ruin';
+
+export const DEPOT = {
+	/** At most this many depots in the city... */
+	max: 4,
+	/** ...no two closer than this, wall to wall (m): a walk, never next door. */
+	spacing: 260,
+	/** Its height over its ground (m): squat, two storeys of shed. */
+	height: 9,
+	/** The streets that count as where fights go: this wide or wider (the avenues, the boulevard). */
+	street: 32,
+	/** Its front, along the street, at least this long (m): room for a door and the rack. */
+	front: 18,
+	/**
+	 * The depot's shell, in triangles (render/city/build depotBody): only a
+	 * building that costs at least this to draw becomes one (`drawnAtLeast`).
+	 */
+	shell: 18,
+	/** A roll-up door: wide, tall, and the room between two (m). */
+	door: { width: 4.6, height: 4.8, pitch: 7 },
+	/** The most roll-up doors along its front. */
+	doors: 3,
+	/** The toolkit rack stands this far out of the front wall (m), on the sidewalk. */
+	rackOut: 1.6,
+	/** David (#446): the last depot standing takes this many times the hits. */
+	lastToughness: 1.5
+} as const;
+
+export type DepotTuning = typeof DEPOT;
+
+export type Side = 'x0' | 'x1' | 'z0' | 'z1';
+
+/** One depot: its building, its front on the street, its doors, and where the toolkits wait. */
+export interface Depot {
+	readonly building: number;
+	/** Its walls on plan. */
+	readonly foot: Rect;
+	/** Its floor: the street's, or the terrace it stands on. */
+	readonly ground: number;
+	/** The side on the widest street, and the unit out of it. */
+	readonly front: Side;
+	readonly out: { readonly x: number; readonly z: number };
+	/** The roll-up doors' middles along the front, at the wall, on the ground. */
+	readonly doors: readonly Vec3[];
+	/** The toolkit rack on the sidewalk before the front: where the pilot takes one. */
+	readonly rack: Vec3;
+}
+
+/** `?repair=on` (Options > Experimental > Repair, #446): the depots and the repair. Off by default. */
+export function pickRepair(search: string): boolean {
+	return new URLSearchParams(search).get('repair')?.trim().toLowerCase() === 'on';
+}
+
+const OUT: Record<Side, { x: number; z: number }> = {
+	x0: { x: -1, z: 0 },
+	x1: { x: 1, z: 0 },
+	z0: { x: 0, z: -1 },
+	z1: { x: 0, z: 1 }
+};
+
+/** A building's walls on plan: every part's rect together. */
+export function footOf(b: Building): Rect {
+	let x0 = Infinity,
+		x1 = -Infinity,
+		z0 = Infinity,
+		z1 = -Infinity;
+	for (const p of b.parts) {
+		x0 = Math.min(x0, p.x0);
+		x1 = Math.max(x1, p.x1);
+		z0 = Math.min(z0, p.z0);
+		z1 = Math.max(z1, p.z1);
+	}
+	return { x0, x1, z0, z1 };
+}
+
+/**
+ * The widest street a building's lot faces, and the side it faces it on: a
+ * lot side on its block's edge, the sidewalk between it and the street. Null
+ * for a lot inside its block.
+ */
+export function frontOf(layout: CityLayout, b: Building): { side: Side; width: number } | null {
+	const l = b.lot;
+	let best: { side: Side; width: number } | null = null;
+	for (const s of layout.streets) {
+		const half = s.width / 2;
+		const sides: [Side, number, number, number][] =
+			s.axis === 'x'
+				? [
+						['z0', l.z0 - (s.at + half), l.x0, l.x1],
+						['z1', s.at - half - l.z1, l.x0, l.x1]
+					]
+				: [
+						['x0', l.x0 - (s.at + half), l.z0, l.z1],
+						['x1', s.at - half - l.x1, l.z0, l.z1]
+					];
+		for (const [side, gap, a, b2] of sides) {
+			if (Math.abs(gap - SIDEWALK) > 0.75) continue;
+			if (a < s.from || b2 > s.to) continue;
+			if (!best || s.width > best.width) best = { side, width: s.width };
+		}
+	}
+	return best;
+}
+
+const groundOf = (b: Building) => Math.min(...b.parts.map((p) => p.y0));
+const tallOf = (b: Building) => Math.max(...b.parts.map((p) => p.y1)) - groundOf(b);
+const along = (side: Side, f: Rect) => (side === 'x0' || side === 'x1' ? f.z1 - f.z0 : f.x1 - f.x0);
+
+/**
+ * The fewest triangles a building's shell is drawn with (render/city/build
+ * `building`), counted low: a box part's four walls and its top (its
+ * cornice's sides may all stand flush against neighbours, undrawn); a
+ * chamfered box's eight walls; a wedge's four and its slope. depot.test measures it.
+ */
+export function drawnAtLeast(b: Building): number {
+	let n = 0;
+	for (const p of b.parts) {
+		// A cornice's side against a neighbour's at its height is never drawn (#486): count none.
+		if (p.shape === 'box') n += 10;
+		else if (p.shape === 'chamfer') n += 16;
+		else if (p.shape === 'wedge') n += 10;
+		else n += 32;
+	}
+	return n;
+}
+
+/**
+ * The buildings that may become depots: on a wide street, a long enough
+ * front, and costlier to draw than a depot's shell.
+ */
+export function depotCandidates(layout: CityLayout, t: DepotTuning = DEPOT): number[] {
+	const out: number[] = [];
+	layout.buildings.forEach((b, id) => {
+		if (b.depot) return;
+		if (drawnAtLeast(b) < t.shell) return;
+		if (b.parts.some((p) => p.shape === 'cylinder')) return;
+		const front = frontOf(layout, b);
+		if (!front || front.width < t.street) return;
+		if (along(front.side, footOf(b)) < t.front) return;
+		out.push(id);
+	});
+	return out;
+}
+
+/** The city's depots for its seed (#439 `spread`): the same city, the same picks. */
+export function pickDepots(layout: CityLayout, t: DepotTuning = DEPOT): number[] {
+	const rnd = seeded(((layout.seed * 37 + 446) ^ 0x68e31da4) >>> 0);
+	const lot = (id: number) => layout.buildings[id]!.lot;
+	return spread(depotCandidates(layout, t), lot, rnd, { spacing: t.spacing, max: t.max });
+}
+
+/** A depot in a building's place: one squat box on its footprint, at its ground. */
+function depotBuilding(b: Building, t: DepotTuning): Building {
+	const f = footOf(b);
+	const y0 = groundOf(b);
+	return {
+		lot: b.lot,
+		archetype: 'block',
+		roof: 'bare',
+		parapet: false,
+		depot: true,
+		parts: [
+			{
+				...f,
+				shape: 'box',
+				y0,
+				y1: y0 + t.height,
+				facade: 'plain',
+				color: b.parts[0]!.color,
+				shops: false
+			}
+		]
+	};
+}
+
+const within = (r: Rect, x: number, z: number, margin: number) =>
+	x >= r.x0 - margin && x <= r.x1 + margin && z >= r.z0 - margin && z <= r.z1 + margin;
+const touches = (a: Rect, b: Rect, margin: number) =>
+	a.x0 - margin < b.x1 && b.x0 - margin < a.x1 && a.z0 - margin < b.z1 && b.z0 - margin < a.z1;
+
+/**
+ * The city with `ids` (default `pickDepots`) made depots: each a squat box on
+ * its building's footprint. What stood on the old building's roof or hung
+ * off its walls goes with it: its roof's dressing, its shop signs and
+ * awnings, the walkways to it. Everything else is the city as it was.
+ */
+export function withDepots(
+	layout: CityLayout,
+	ids: readonly number[] = pickDepots(layout),
+	t: DepotTuning = DEPOT
+): CityLayout {
+	if (!ids.length) return layout;
+	const chosen = new Set(ids);
+	const old = ids.map((id) => {
+		const b = layout.buildings[id]!;
+		return { foot: footOf(b), ground: groundOf(b), top: groundOf(b) + tallOf(b) };
+	});
+	// Up off its ground over its footprint: the roof's dressing, its headhouse, its roof sign.
+	const onRoof = (x: number, y: number, z: number) =>
+		old.some((o) => within(o.foot, x, z, 0.5) && y > o.ground + 1);
+	// Against its walls: a shop sign, an awning.
+	const onWall = (x: number, y: number, z: number) =>
+		old.some((o) => within(o.foot, x, z, 1.6) && y >= o.ground - 1 && y <= o.top + 1);
+	return {
+		...layout,
+		buildings: layout.buildings.map((b, id) => (chosen.has(id) ? depotBuilding(b, t) : b)),
+		props: layout.props.filter((p) => !onRoof(p.x, p.y, p.z)),
+		signs: layout.signs.filter((s) => !onRoof(s.x, s.y, s.z) && !onWall(s.x, s.y, s.z)),
+		awnings: layout.awnings.filter((a) => !onWall(a.x, a.y, a.z)),
+		bridges: layout.bridges.filter((br) => !old.some((o) => touches(br, o.foot, 1.5)))
+	};
+}
+
+/** The depots of a city `withDepots` made, in building order. */
+export function depotsOf(layout: CityLayout, t: DepotTuning = DEPOT): Depot[] {
+	const out: Depot[] = [];
+	layout.buildings.forEach((b, building) => {
+		if (!b.depot) return;
+		const foot = footOf(b);
+		const ground = groundOf(b);
+		const front = frontOf(layout, b)?.side ?? 'z1';
+		const o = OUT[front];
+		const wall = { x: front === 'x0' ? foot.x0 : foot.x1, z: front === 'z0' ? foot.z0 : foot.z1 };
+		// Along the front: x on a z side, z on an x side.
+		const onZ = front === 'z0' || front === 'z1';
+		const a0 = onZ ? foot.x0 : foot.z0;
+		const len = along(front, foot);
+		const n = Math.max(1, Math.min(t.doors, Math.floor((len - 4) / t.door.pitch)));
+		const at = (u: number): Vec3 =>
+			onZ ? { x: a0 + u, y: ground, z: wall.z } : { x: wall.x, y: ground, z: a0 + u };
+		const doors = Array.from({ length: n }, (_, i) =>
+			at(len / 2 + (i - (n - 1) / 2) * t.door.pitch)
+		);
+		// The rack: out on the sidewalk, beside the middle door, toward the front's end.
+		const mid = len / 2 + (n % 2 ? t.door.pitch / 2 : 0);
+		const base = at(Math.min(len - 2, mid));
+		const rack = { x: base.x + o.x * t.rackOut, y: ground, z: base.z + o.z * t.rackOut };
+		out.push({ building, foot, ground, front, out: o, doors, rack });
+	});
+	return out;
+}
+
+/**
+ * David's rule (#446): when only one depot is left standing, it takes
+ * `lastToughness` times the hits, its damage kept as a share (Ruins.toughen).
+ * Call it whenever a building stops standing; returns the depot it
+ * toughened, or null. Once only: the last is the last.
+ */
+export function toughenLastDepot(
+	ruins: Pick<Ruins, 'standing' | 'toughen' | 'toughened'>,
+	depots: readonly number[],
+	t: DepotTuning = DEPOT
+): number | null {
+	const left = depots.filter((id) => ruins.standing(id));
+	if (left.length !== 1) return null;
+	const last = left[0]!;
+	if (ruins.toughened(last)) return null;
+	ruins.toughen(last, t.lastToughness);
+	return last;
+}

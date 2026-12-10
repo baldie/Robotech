@@ -13,6 +13,7 @@ import {
 	catapultFired,
 	collectProtoculture,
 	buildingFell,
+	repairNow,
 	controlHandedOver,
 	createRun,
 	doorsShut,
@@ -101,6 +102,10 @@ import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButto
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
 import { bindExitButton, type ExitOffer } from './ui/hud/exitButton';
+import { bindRepairRing } from './ui/hud/repairRing';
+import { pickRepair, toughenLastDepot } from './core/depot/depots';
+import { REPAIR, repairFill } from './core/depot/repair';
+import type { DepotView } from './render/city/depotView';
 import { bindLiftPanel } from './ui/hud/liftPanel';
 import type { FootStage } from './render/city/footStage';
 import type { SupplyView } from './render/city/supplyView';
@@ -476,6 +481,14 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		death,
 		// Minmei's cassette (#450): on foot only, so with on foot's rules.
 		cassette: cassetteRules(city, !!(guardianTuning && guardianCode?.foot && city.foot)),
+		// Repair (#446): a depot's toolkit, taken on foot, held to mend the hull.
+		repair:
+			repairOn && guardianTuning && guardianCode?.foot && city.foot && city.depots.list.length
+				? {
+						racks: city.depots.list.map((d) => ({ building: d.building, at: d.rack })),
+						tuning: REPAIR
+					}
+				: null,
 		// The parked Veritech and its spare (#451): the bays worked out the first time one is lost.
 		spare: spareTuning
 			? {
@@ -506,6 +519,9 @@ const hearing = alertEnabled(search);
 // Minmei's cassette (#450, Options > Experimental): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
+// Repair (#446, Options > Experimental): UN Spacy depots stand in the city; a
+// toolkit from one, carried back on foot, mends the hull while a button is held.
+const repairOn = pickRepair(search);
 const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
 /** The city intruder's rules in `city`, the live table in them; null with ?roam=off. */
 function roamFor(city: CityBiome): RoamRules | null {
@@ -667,6 +683,7 @@ const runInput: RunInput = {
 	aim: () => sightNow(),
 	missile: () => input.consumeMissile(),
 	exit: () => input.consumeExit(),
+	exitHeld: () => input.exitHeld(),
 	foot: () => {
 		const intent = footSteer(run.foot) ?? input.sampleFoot(STEP_MS);
 		// A lift's ride (#465) holds the pilot still, then moves them once under the black.
@@ -1139,6 +1156,37 @@ function cassetteShot(alpha: number) {
 	};
 	return shotView(c.shot.eye, at);
 }
+let depotView: DepotView | null = null;
+const toolkitMark = document.querySelector<HTMLElement>('#toolkit');
+const repairRing = bindRepairRing(document.querySelector<SVGElement>('#repair-ring'));
+/** The depots' buildings (#446), for the last one's rule. */
+function depotIds(): number[] {
+	return rules.repair?.racks.map((r) => r.building) ?? [];
+}
+/** Repair (#446), each frame: the depots' fittings, the toolkit carried, the radial. */
+function depotFrame(eye: Vec3, live: boolean) {
+	const kit = (arrivalCity?.city ?? city)?.depots ?? null;
+	const r = run.repair;
+	if (!kit || !r || !rules.repair) {
+		if (toolkitMark && !toolkitMark.hidden) toolkitMark.hidden = true;
+		repairRing.show(null);
+		return;
+	}
+	depotView ??= kit.view();
+	const ruins = ruinsNow()?.ruins ?? null;
+	const pilot = run.foot;
+	depotView?.frame(
+		(id) => !(ruins?.fallen(id) ?? false) && !r.gone.includes(id),
+		pilot && r.toolkit ? { ...pilot.position, facing: pilot.facing } : null,
+		eye
+	);
+	if (toolkitMark && toolkitMark.hidden === r.toolkit) toolkitMark.hidden = !r.toolkit;
+	repairRing.show(
+		live && repairNow(run, rules) === 'repair' ? repairFill(r, rules.repair.tuning) : null
+	);
+	const said = `${r.toolkit ? 'kit' : ''}:${Math.round(repairFill(r, rules.repair.tuning) * 100)}`;
+	if (document.body.dataset['toolkit'] !== said) document.body.dataset['toolkit'] = said;
+}
 let cassetteView: CassetteView | null = null;
 let cassetteAudio: CassetteAudio | null = null;
 let cassetteAudioAsked = false;
@@ -1182,6 +1230,9 @@ function exitOffer(): ExitOffer {
 		? cassetteOffer(run.cassette, rules.cassette.sites, run.foot?.position ?? null)
 		: null;
 	if (tape) return cutsceneOn(run.cassette, run.clock) ? null : tape;
+	// Repair (#446): beside a depot's rack, take a toolkit; beside the damaged Veritech, hold.
+	const fix = repairNow(run, rules);
+	if (fix) return fix;
 	if (run.foot)
 		return kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning) ? 'in' : null;
 	if (run.arrival?.phase === 'descent') return null;
@@ -1444,6 +1495,11 @@ engine.runRenderLoop(() => {
 		if (step.cassette) {
 			if (step.cassette.taken) shieldSound.chime();
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
+		}
+		// Repair (#446): a toolkit taken, the pickup chime; the hull mended, the chime again.
+		if (step.repair) {
+			shieldSound.chime();
+			document.body.dataset['repair'] = step.repair.repaired ? 'repaired' : 'kit';
 		}
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
@@ -2038,6 +2094,8 @@ engine.runRenderLoop(() => {
 	const ruins = ruinsNow();
 	if (ruins) {
 		for (const e of ruins.frame(frozen || paused ? 0 : fxDt)) ruinEvent(ruins, e, view.eye);
+		// David (#446): the last depot standing takes 1.5 times the hits. Once a run.
+		if (rules.repair) toughenLastDepot(ruins.ruins, depotIds());
 		if (import.meta.env.MODE !== 'production') {
 			(globalThis as { __robotechRuins?: RuinKit }).__robotechRuins = ruins;
 			// Where the machine stands, for a headless check to pick a building in view.
@@ -2066,6 +2124,7 @@ engine.runRenderLoop(() => {
 	{
 		const seen = tapeShot ?? (seat === null ? footView : null) ?? camera;
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
+		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 	}
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
 	// The supplies lying about the city (#443), made the first time a run has some.
