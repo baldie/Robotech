@@ -13,11 +13,11 @@ describe('config', () => {
 	});
 
 	// Free-flying craft rotate about their middle; a base pivot would swing them
-	// about their feet. The pilot (#421) is the one who stands: on its soles.
-	it('pivots every variant about its centre, but the pilot on its feet', () => {
+	// about their feet. The pilot (#421, #649) is the one who stands: on its soles.
+	it('pivots every variant about its centre, but the pilots on their feet', () => {
 		for (const m of MODELS) {
 			for (const v of Object.values(m.variants))
-				expect(v.pivot, m.id).toBe(m.id === 'pilot' ? 'base' : 'centre');
+				expect(v.pivot, m.id).toBe(m.id.startsWith('pilot') ? 'base' : 'centre');
 		}
 	});
 

@@ -3,7 +3,8 @@ import { facetsOf, interiorFor } from '../../core/city/interior';
 import type { Part } from '../../core/city/layout';
 import { cityLayout } from '../../core/city/layout';
 import { Geo, P, type FaceStyle } from './geometry';
-import { buildInterior, LIGHT_VERTICES, solidPieces } from './interior';
+import { buildInterior, LIGHT_VERTICES, paneStyle, solidPieces } from './interior';
+import { PANE_LOOK, streetPaneAlpha } from './interiorView';
 import { ITEM_TRIANGLES } from '../../core/city/kits';
 
 const city = cityLayout(1);
@@ -175,5 +176,30 @@ describe('buildInterior lights (#626)', () => {
 				4
 			);
 		}
+	});
+});
+
+describe('the panes seen from the street (#650)', () => {
+	it('stand in for the glass the city painted: its tint, translucent, never clear', () => {
+		// Head on: enough tint to read as glass, little enough that the rooms read through it.
+		expect(streetPaneAlpha(1)).toBe(PANE_LOOK.street);
+		expect(streetPaneAlpha(1)).toBeGreaterThanOrEqual(0.3);
+		expect(streetPaneAlpha(1)).toBeLessThanOrEqual(0.5);
+		// More reflection, so more opaque, as the eye slants along the wall; never past solid.
+		expect(streetPaneAlpha(0.3)).toBeGreaterThan(streetPaneAlpha(0.8));
+		expect(streetPaneAlpha(0)).toBe(PANE_LOOK.edge);
+		expect(PANE_LOOK.edge).toBeLessThanOrEqual(1);
+		// From the room, as #217 drew it.
+		expect(PANE_LOOK.room).toBe(0.16);
+	});
+
+	it("say which glass they stand in for: the shopfronts' on a shop floor, else the facade's", () => {
+		const shop = city.buildings.find((b) => b.parts[0]!.shops)!;
+		expect(paneStyle(shop, 0, 0).shops).toBe(true);
+		expect(paneStyle(shop, 0, 1).shops).toBe(false);
+		const curtain = city.buildings.find((b) => b.parts.some((p) => p.facade === 'curtain'))!;
+		const part = curtain.parts.findIndex((p) => p.facade === 'curtain');
+		expect(paneStyle(curtain, part, 3).pattern).toBe(P.curtain);
+		expect(paneStyle(curtain, part, 3).ink).toBe(false);
 	});
 });
