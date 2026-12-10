@@ -27,7 +27,7 @@ import { box, type Box } from './proxy';
  * between the hips (1019-1022), the leg fins (1023, 1024) — lies inside a
  * neighbouring proxy and is not modelled separately.
  */
-function span(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Box {
+export function span(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Box {
 	return box(
 		shipPoint({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2 }),
 		shipPoint({ x: (x1 - x0) / 2, y: (y1 - y0) / 2, z: (z1 - z0) / 2 })

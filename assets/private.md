@@ -75,6 +75,13 @@ committed: `npm run assets` imports the FBX losslessly into
 `public/assets/sealed/sdf1b/model.bin`, recorded in
 `public/assets/sealed/sealed.json`. Only those two files are committed.
 
+The bake poses it (#281): attack mode from its own clip, the carriers swung
+level ahead, canon size, its left deck on today's, flattened and joined by
+material (`pose` in `tools/assets/sealed.ts`, `tools/assets/sealedPose.ts`).
+A re-bake also writes the pose's collision boxes into `sealed.json`; copy them
+into `src/core/collision/sdf1b.ts` (`tools/assets/sdf1b-pose.test.ts` fails
+until they match).
+
 To re-bake: copy David's purchase (`assets/source/sdf1_b/` in his main
 checkout: `SDF-1 fbx/`, `SDF-1 obj/`, `maps/`) into
 `assets/private/sdf1_cgtrader/`, keeping its folders, then follow the steps

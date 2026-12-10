@@ -62,6 +62,14 @@ export const SHOTS: VisualShot[] = [
 		steps: [{ frame: 5, press: ['Space'] }],
 		frame: 23
 	},
+	{
+		name: 'spawn-new-sdf1',
+		seconds: 26,
+		about:
+			'The spawn pose with the new SDF-1 (#282, Options > Experimental > New SDF-1): the CGTrader model, sealed',
+		query: 'intro=0&sdf1=new',
+		frame: 30
+	},
 	// Macross City (#216, `?biome=city`), one pinned city (#244). Three poses,
 	// because each shows what the others cannot: the roofs and the hold's
 	// ceiling, the street-level facades and clutter, and the window wall with

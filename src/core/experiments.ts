@@ -172,6 +172,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'concrete', label: 'A: Concrete' },
 			{ value: 'debris', label: 'B: Small debris' }
 		]
+	}),
+	// `?sdf1=new` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b): the CGTrader SDF-1.
+	toggle({
+		param: 'sdf1',
+		on: 'new',
+		label: 'New SDF-1',
+		about:
+			'Your CGTrader SDF-1 in attack mode, at canon size, its left carrier holding the deck you launch from',
+		issue: 282
 	})
 ];
 

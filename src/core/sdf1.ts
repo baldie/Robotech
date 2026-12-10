@@ -98,3 +98,19 @@ export function pickSpawn(search: string): SpawnPose {
 	}
 	return { position: { ...SPAWN_POSITION }, orientation: { x: 0, y: 0, z: 0, w: 1 } };
 }
+
+/**
+ * Which SDF-1 the space scene shows (#282): today's (the Sketchfab model by
+ * Hakuru15) or David's CGTrader purchase, posed in attack mode with its left
+ * carrier's deck on today's deck (#281), sealed (core/sealed.ts). Options ->
+ * Experimental -> New SDF-1, which stands for `?sdf1=new`.
+ */
+export type Sdf1Model = 'today' | 'new';
+
+/** The SDF-1 the link asks for: `?sdf1=new` for the CGTrader model, anything else today's. */
+export function pickSdf1(search: string): Sdf1Model {
+	return new URLSearchParams(search).get('sdf1')?.trim().toLowerCase() === 'new' ? 'new' : 'today';
+}
+
+/** The sealed model id of the new SDF-1 (tools/assets/sealed.ts SEALED). */
+export const NEW_SDF1_ID = 'sdf1b';

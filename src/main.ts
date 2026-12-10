@@ -4,8 +4,8 @@ import { advance, createAccumulator, frameDelta, STEP_MS } from './core/loop';
 import { defaultTuning } from './core/flight/model';
 import { createArcadeModel } from './core/flight/arcade';
 import { createGraze, defaultGrazeTuning } from './core/collision/graze';
-import { sdf1Proxies, sdf1SealedProxies } from './core/collision/sdf1';
-import { pickSpawn } from './core/sdf1';
+import { hullProxies } from './core/collision/sdf1b';
+import { pickSdf1, pickSpawn } from './core/sdf1';
 import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chase';
 import { leanOrientation, stepLean } from './core/camera/roll';
 import {
@@ -568,11 +568,13 @@ let liveIntruderAi = pickIntruderAi(search);
 if (aiEdit && liveIntruderAi) {
 	liveIntruderAi = { ...liveIntruderAi, behaviour: pickBehaviour(search, browserStore()) };
 }
+// Today's SDF-1 or the new one (#282, Options > Experimental > New SDF-1).
+const hull = hullProxies(pickSdf1(search));
 const spaceRules: RunRules = {
 	fly: createArcadeModel(flightTuning),
 	hull: {
-		sealed: createGraze(sdf1SealedProxies, grazeTuning),
-		open: createGraze(sdf1Proxies, grazeTuning)
+		sealed: createGraze(hull.sealed, grazeTuning),
+		open: createGraze(hull.open, grazeTuning)
 	},
 	flight: flightTuning,
 	graze: grazeTuning,
@@ -731,7 +733,7 @@ const gunView = createGunView(game.scene);
 const intruderGunView = createGunView(game.scene, INTRUDER_GUN_LOOK);
 // The missiles' smoke, heads and bursts (#221): two draw calls, pooled.
 const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
-const graze = createGrazeFeedback(game.scene, city ? city.proxies : sdf1Proxies, grazeTuning);
+const graze = createGrazeFeedback(game.scene, city ? city.proxies : hull.open, grazeTuning);
 game.mission.onGlint(() => engineSound.glint());
 // The SDF-1's pinpoint barrier (#265, kept by David 2026-12-09): space only.
 const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower() });
