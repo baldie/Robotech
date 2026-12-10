@@ -96,6 +96,7 @@ import { pointAt, type Path } from './mission/path';
 import { entryLead } from './guide/entry';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
+import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { noises, type Noise } from './guide/alert';
 import {
 	createCassette,
@@ -256,9 +257,15 @@ export interface RunRules {
 		/**
 		 * The gun pod's line (#220, guardian/view gunAim): from the street
 		 * seat's eye, level, down the street; with the mouse's aim (#397), through
-		 * the reticle. Absent: no gun.
+		 * the reticle. Tilted `tilt` radians up as the view is (#546). Absent: no gun.
 		 */
-		readonly aim?: ((craft: FlightState, stand: number, point: AimPoint | null) => Aim) | null;
+		readonly aim?:
+			((craft: FlightState, stand: number, point: AimPoint | null, tilt?: number) => Aim) | null;
+		/**
+		 * Looking up and down (#546, guardian/look): the street seat's tilt.
+		 * Absent or null (`?looktilt=off`): the view stays level.
+		 */
+		readonly look?: LookTuning | null;
 	} | null;
 	/** Weight (#215): the city's, unless `?gravity=off`. Absent or null in space. */
 	readonly gravity?: GravityTuning | null;
@@ -309,7 +316,7 @@ export interface RunRules {
 	 */
 	readonly meters?: MeterTuning | null;
 	/**
-	 * The waves (#447, Options > Experimental > Waves; the city, with the
+	 * The waves (#447, standard since #545, `?waves=off`; the city, with the
 	 * intruder leading the arrival): three waves, the next through the ceiling
 	 * breach, a boss on the third, victory after it (core/waves). Absent or
 	 * null: the one intruder, as before.
@@ -439,6 +446,11 @@ export interface Run {
 	readonly hangar: Hangar | null;
 	/** Minmei's cassette this run (#450); absent or null without its rules. */
 	readonly cassette?: Cassette | null;
+	/**
+	 * The street seat's look up or down (#546, guardian/look), radians, up
+	 * positive; absent reads as level. The camera and the gun's line tilt by it.
+	 */
+	readonly look?: number;
 	/** The toolkit and the hold this run (#446); absent or null without its rules. */
 	readonly repair?: Repair | null;
 }
@@ -464,6 +476,11 @@ export interface RunInput {
 	 * consumed; only Guardian or Battloid with the gun ready use it.
 	 */
 	aim?(): Sight | null;
+	/**
+	 * The look's tilt from a stick (#546, the pad's right stick in Guardian
+	 * and Battloid), -1..1, up positive; held, not consumed. Absent reads as none.
+	 */
+	look?(): number;
 	/** The missiles' press (#221), consumed; absent reads as never pressed. */
 	missile?(): boolean;
 	/** Get out or back in (#222), consumed; absent reads as never pressed. */
@@ -712,7 +729,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (run.death.mia || victorious(run.waves, rules.waves))
 		return { run: frozen(run, input), contact: null, hit: null };
 	const sight = input.aim?.() ?? null;
-	const body = stepBody(run, input, rules, sight);
+	const body = looked(stepBody(run, input, rules, sight), input, rules, sight);
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
 	const step = stepEscorts(led, rules);
 	const done = advanceWaves(
@@ -1635,7 +1652,7 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	// With the meters (#442) it fires while it has charge.
 	const charged = !run.meters || gunCharged(run.meters, rules.meters ?? undefined);
 	const ready = gunReady(run.mode) && flying(run.mission) && !run.foot && charged;
-	const line = ready ? aim(run.craft, run.mode!.stand, sight?.point ?? null) : null;
+	const line = ready ? aim(run.craft, run.mode!.stand, sight?.point ?? null, run.look ?? 0) : null;
 	// The foe nearest the gun's line (#447: a wave has several); without waves, the lead.
 	const foe = run.lead
 		? pickFoe(run, line?.origin ?? run.craft.position, line?.direction ?? forwardOf(run.craft))
@@ -1894,6 +1911,28 @@ function aimed(
 	if (!sight || !guardian.aim || !gunReady(mode)) return intent;
 	const turn = edgeTurn(sight.point, sight.limits);
 	return turn === 0 ? intent : { ...intent, yaw: clamp(intent.yaw + turn, -1, 1) };
+}
+
+/**
+ * The street seat's look up or down after this step (#546, guardian/look):
+ * the stick, and the mouse's reticle near the top or bottom of its cone with
+ * the gun ready, tilt it in Guardian and Battloid. Back in the fighter it
+ * eases level; with the pilot out, the parked machine's view holds.
+ */
+function looked(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | null): RunStep {
+	// Read every step, so nothing banks up.
+	const stick = input.look?.() ?? 0;
+	const tuning = rules.guardian?.look;
+	const { run } = step;
+	const now = run.look ?? 0;
+	if (!tuning || !run.mode || run.foot) return step;
+	let next: number;
+	if (run.mode.form === 'fighter') next = relaxLook(now, STEP_MS, tuning);
+	else {
+		const edge = sight && gunReady(run.mode) ? edgeTilt(sight.point, sight.limits, tuning) : 0;
+		next = stepLook(now, clamp(stick + edge, -1, 1), STEP_MS, tuning);
+	}
+	return next === now ? step : { ...step, run: { ...run, look: next } };
 }
 
 /**

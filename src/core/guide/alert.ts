@@ -19,8 +19,8 @@
  * where it was made: the intruder hears it inside that. Every number in
  * ALERT is a guess (taste:pacing), not yet seen by David.
  *
- * Engine-free and deterministic. Off (Options > Experimental, `?hear=off` the
- * default), guide/roam steps none of this and the intruder is #411's.
+ * Engine-free and deterministic. Standard since David kept it (#545); with
+ * `?hear=off`, guide/roam steps none of this and the intruder is #411's.
  */
 import { raycast } from '../collision/proxy';
 import { dot, length, rotateVector, sub, type Quat, type Vec3 } from '../math';
@@ -93,9 +93,10 @@ export function createAlert(): Alert {
 	return { state: 'unaware', at: null, ms: 0, unseenMs: 0, seeMs: 0, lookMs: 0, sees: false };
 }
 
-/** `?hear=on` (Options > Experimental, #449): the Zentraedi hear and spot you. Off by default. */
+/** The Zentraedi hear and spot you (#449): standard since #545. `?hear=off` is the kill switch. */
 export function alertEnabled(search: string): boolean {
-	return new URLSearchParams(search).get('hear')?.trim().toLowerCase() === 'on';
+	const raw = new URLSearchParams(search).get('hear')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /** What the player did in one step, as the noise reads it. */

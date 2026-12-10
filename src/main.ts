@@ -152,12 +152,14 @@ import {
 	type Sight
 } from './core/gun/aim';
 import { leadAlive } from './core/guide/lead';
+import { LOOK, pickLookTilt } from './core/guardian/look';
 import { createGunView, INTRUDER_GUN_LOOK } from './render/gun';
 import { createMissileView } from './render/missiles';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton } from './ui/hud/missileButton';
 import { createLockReticle } from './ui/hud/lockReticle';
+import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { createMeterBars, pickDumbfireTicks } from './ui/hud/meterBars';
@@ -299,6 +301,10 @@ let guardianCode = guardianTuning ? await importGuardianCode() : null;
  * switch, is #360's mouse that does neither.
  */
 const mouseAim = pickMouseAim(search);
+/** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
+const lookTilt = pickLookTilt(search);
+/** The street seat's tilt a step back (#546), to draw it between steps. */
+let lookBefore = 0;
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
 	foot: onFoot,
@@ -323,7 +329,7 @@ const death = pickDeath(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, Options > Experimental > Spare Veritech): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
-// The waves (#447, Options > Experimental > Waves): in the city, three waves
+// The waves (#447, standard since #545, `?waves=off` the kill switch): in the city, three waves
 // through the ceiling breach, a boss on the third, victory after it.
 const waves = pickWaves(search);
 const shieldTuning = { ...defaultShieldTuning };
@@ -469,7 +475,9 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						tuning: guardianTuning,
 						ground: city.solid,
 						step: guardianCode.core.stepGuardian,
-						aim: guardianCode.view.gunAim
+						aim: guardianCode.view.gunAim,
+						// Looking up and down (#546): the view and the gun's line tilt.
+						look: lookTilt ? LOOK : null
 					}
 				: null,
 		// The run's meters (#442): the loop lives in the city; the space run is as it was.
@@ -516,7 +524,7 @@ const aiEdit = aiEditEnabled(search);
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
-// The Zentraedi hear you (#449, Options > Experimental): a ? when it hears you,
+// The Zentraedi hear you (#449, standard since #545, `?hear=off`): a ? when it hears you,
 // a ! and a sting when it spots you. Off, it is #411's, who always knows.
 const hearing = alertEnabled(search);
 // Minmei's cassette (#450, Options > Experimental): found at a record store,
@@ -684,6 +692,7 @@ const runInput: RunInput = {
 	battloid: () => input.consumeBattloid(),
 	fire: () => input.firing,
 	aim: () => sightNow(),
+	look: () => input.lookTilt,
 	missile: () => input.consumeMissile(),
 	exit: () => input.consumeExit(),
 	exitHeld: () => input.exitHeld(),
@@ -810,6 +819,9 @@ let accumulator = createAccumulator();
 let discardDelta = true;
 const marker = createTargetMarker(document.body);
 const lockReticle = createLockReticle(document.body);
+// The Veritech's telemetry (#552): the meters, the marker and the lock are the
+// cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
+const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
 const alertMark = createAlertMark(document.body);
 const machineMarker = createMachineMark(document.body);
 /**
@@ -1490,6 +1502,7 @@ engine.runRenderLoop(() => {
 	for (let i = 0; i < accumulator.steps; i++) {
 		const step = stepRun(run, runInput, rules);
 		const prev = run;
+		lookBefore = run.look ?? 0;
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
 		if (catapultFired(run, step.run)) engineSound.catapult();
 		if (doorsShut(run, step.run)) engineSound.doors();
@@ -1812,7 +1825,13 @@ engine.runRenderLoop(() => {
 		run.mode && guardianCode
 			? shakeView(
 					thud,
-					guardianCode.view.streetView(camera, pose, run.mode.progress, run.mode.stand)
+					guardianCode.view.streetView(
+						camera,
+						pose,
+						run.mode.progress,
+						run.mode.stand,
+						lookBefore + ((run.look ?? 0) - lookBefore) * alpha
+					)
 				)
 			: camera;
 	const eye =
@@ -2118,7 +2137,7 @@ engine.runRenderLoop(() => {
 		}
 	}
 	cityAudio?.frame(cityClock, inCity, ended !== null);
-	// Car alarms (#430, Options > Experimental > Car alarms): heard from the camera.
+	// Car alarms (#430, standard since #545, `?caralarm=off`): heard from the camera.
 	const alarms = breakables?.alarms;
 	if (alarms && carAlarmsOn && !carAlarmAudioAsked) {
 		carAlarmAudioAsked = true;
@@ -2216,7 +2235,10 @@ engine.runRenderLoop(() => {
 			: null;
 		speedLines.frame(on, ahead && !ahead.behind ? ahead : null);
 	}
-	marker.update(lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission));
+	const sensors = telemetry.update(!!run.foot);
+	marker.update(
+		!sensors ? null : lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission)
+	);
 	// The ? or ! over its head (#449), while it is on screen.
 	const alertNow = lead?.roam?.alert;
 	const glyph = alertNow ? alertGlyph(alertNow.state, alertNow.ms) : null;
@@ -2231,7 +2253,7 @@ engine.runRenderLoop(() => {
 			: null;
 	machineMarker.update(machine, machine ? game.project(pose.position) : null);
 	// The lock (#221) round the intruder, where it is drawn.
-	const lockAt = launchable ? missileTarget(run) : null;
+	const lockAt = launchable && sensors ? missileTarget(run) : null;
 	// On a wave's escort (#447), where it is; on the lead, where it was drawn.
 	const lockOnLead = !!lockAt && !!run.lead && lockAt === run.lead.position;
 	lockReticle.update(
@@ -2240,7 +2262,7 @@ engine.runRenderLoop(() => {
 				? game.mission.intruderTarget()
 				: game.mission.project(lockAt)
 			: null,
-		launchable ? (missiles?.lock ?? null) : null,
+		launchable && sensors ? (missiles?.lock ?? null) : null,
 		lockAt ? length(sub(lockAt, run.craft.position)) : null
 	);
 	miaScreen.update(down, input.device, retryDue());
@@ -2263,7 +2285,7 @@ engine.runRenderLoop(() => {
 	});
 	// The run's meters (#442): the bars while the run goes on; the shield's from its own state.
 	meterHud.update(
-		run.meters && ended === null
+		run.meters && ended === null && sensors
 			? meterBars(
 					run.meters,
 					rules.shield ? shieldFraction(run.shield, fxClock, rules.shield) : 1,
