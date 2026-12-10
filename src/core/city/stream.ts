@@ -43,6 +43,41 @@ export const INTERIOR_STREAM: StreamTuning = { load: 45, drop: 70, keep: 6 };
 /** `?interiors=off` (#410): nothing ahead of need, the last six kept, as before. */
 export const NO_STREAM: StreamTuning = { load: 0, drop: 0, keep: 6 };
 
+/**
+ * Every building's inside (#629, the Experimental switch): built out to where
+ * a window still reads from the street (the haze starts at 90 m), and let go
+ * a little past it. Low power reaches less far: fewer insides held and drawn.
+ * Pacing guess, not yet seen by David; the PR measures what it costs.
+ */
+export const ALL_INTERIORS = {
+	desktop: { load: 150, drop: 180, keep: 6 },
+	lowPower: { load: 90, drop: 110, keep: 6 }
+} as const satisfies Record<string, StreamTuning>;
+
+export const allInteriors = (lowPower: boolean): StreamTuning =>
+	lowPower ? ALL_INTERIORS.lowPower : ALL_INTERIORS.desktop;
+
+/**
+ * Of the held buildings, those whose whole inside is drawn with every building
+ * inside on (#629): within `reach` of (x, z), nearest first; never a depot
+ * (#446, its own prefab), and never a fallen one (the stream holds none).
+ */
+export function drawnAround(
+	stream: Pick<InteriorStream, 'held' | 'lotDistance'>,
+	layout: CityLayout,
+	x: number,
+	z: number,
+	reach: number
+): number[] {
+	return stream
+		.held()
+		.filter((id) => !layout.buildings[id]?.depot)
+		.map((id) => ({ id, d: stream.lotDistance(id, x, z) }))
+		.filter((n) => n.d <= reach)
+		.sort((p, q) => p.d - q.d || p.id - q.id)
+		.map((n) => n.id);
+}
+
 /** A street door of a held building, `d` metres on plan from where it was asked. */
 export interface NearDoor {
 	readonly id: number;

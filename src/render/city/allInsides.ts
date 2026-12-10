@@ -1,0 +1,104 @@
+// Every building inside (#629, an Experimental switch): the insides of all the
+// buildings round about, each drawn whole behind its windows, which the city
+// leaves clear for them (CityView.seeInto). One set for the whole visit,
+// shared by the pilot on foot (footStage) and the Veritech (main.ts), so
+// getting out or back in never rebuilds what is already there.
+//
+// What is drawn is what the stream holds (core/city/stream ALL_INTERIORS):
+// built a slice at a time within the frame's few milliseconds, nearest first.
+// A window shows its rooms only once they are drawn; until then it is painted,
+// as ever, so a building still being built never shows a hole.
+import type { Scene } from '@babylonjs/core/scene';
+import { drawnAround, type StreamTuning } from '../../core/city/stream';
+import type { FootWorld } from '../../core/onfoot/world';
+import type { CityView } from './index';
+import { createInsideViews, type InsideViews } from './insideViews';
+import type { CityLook } from './looks';
+
+/**
+ * Above this height (m) the Veritech stops bringing insides in: from high over
+ * the city a window is a few pixels. What is held stays drawn until it is left
+ * behind. Pacing guess, not yet seen by David.
+ */
+export const ALL_HIGH = 160;
+
+export interface AllInsides {
+	readonly views: InsideViews;
+	/**
+	 * This frame, from (x, y, z): the stream focused there (below ALL_HIGH),
+	 * a slice of building, and every held inside in reach drawn whole;
+	 * `current` furnished (the pilot's building), `lobbies` as #410's.
+	 */
+	frame(
+		x: number,
+		y: number,
+		z: number,
+		budgetMs: number,
+		current?: number,
+		lobbies?: readonly number[],
+		lobbyTriangles?: number
+	): void;
+	/**
+	 * What is drawn and held now, for a headless check:
+	 * `buildings,triangles,held,pending,mean ms,worst ms` (the last two: this
+	 * code's own time a frame, over the last 120 frames).
+	 */
+	said(): string;
+	/** Nothing drawn, every window painted: the city left behind. Reusable. */
+	clear(): void;
+	dispose(): void;
+}
+
+export function createAllInsides(
+	scene: Scene,
+	world: FootWorld,
+	city: CityView,
+	look: CityLook,
+	tuning: StreamTuning,
+	{ offices = false, wrecks = false }: { offices?: boolean; wrecks?: boolean } = {}
+): AllInsides {
+	const views = createInsideViews(scene, world, look, { offices, sliced: true, wrecks });
+	let seen = -1;
+	/** The milliseconds spent here over the last frames, for a headless check. */
+	const spent: number[] = [];
+	const tell = () => {
+		if (views.version === seen) return;
+		seen = views.version;
+		city.seeInto?.(views.drawn());
+	};
+	return {
+		views,
+		frame(x, y, z, budgetMs, current = -1, lobbies = [], lobbyTriangles = Infinity) {
+			const t0 = performance.now();
+			if (y < ALL_HIGH) world.interiors.focus(x, z);
+			world.interiors.step(budgetMs / 2);
+			const around = drawnAround(world.interiors, world.layout, x, z, tuning.drop);
+			views.frame(
+				current,
+				lobbies,
+				Math.max(budgetMs - (performance.now() - t0), 0),
+				undefined,
+				lobbyTriangles,
+				around
+			);
+			tell();
+			spent.push(performance.now() - t0);
+			if (spent.length > 120) spent.shift();
+		},
+		said() {
+			const { buildings, triangles } = views.stats();
+			const mean = spent.length ? spent.reduce((a, b) => a + b, 0) / spent.length : 0;
+			const worst = spent.length ? Math.max(...spent) : 0;
+			return `${buildings},${triangles},${world.interiors.size},${world.interiors.pending},${mean.toFixed(2)},${worst.toFixed(1)}`;
+		},
+		clear() {
+			views.frame(-1, [], 0);
+			world.interiors.unfocus();
+			tell();
+		},
+		dispose() {
+			views.dispose();
+			tell();
+		}
+	};
+}

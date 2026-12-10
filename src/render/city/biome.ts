@@ -23,6 +23,7 @@ import {
 	pickFoot,
 	pickGlass,
 	pickPanes,
+	pickAllInteriors,
 	pickInteriors,
 	pickLifts,
 	pickShutters,
@@ -47,12 +48,13 @@ import { pickKitViewer } from '../../core/city/kitViewer';
 import type { KitId } from '../../core/city/kits';
 import { CITY_LOOK, type CityLook } from './looks';
 import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
-import { INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
+import { allInteriors, INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
 import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
 import type { PilotTuning } from '../../core/onfoot/pilot';
-import { createFootStage, type FootStage } from './footStage';
+import { createFootStage, FRAME_MS, type FootStage } from './footStage';
+import { createAllInsides } from './allInsides';
 import { preloadPilot } from './pilotView';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
@@ -121,6 +123,17 @@ export interface CityBiome {
 		/** The protoculture radar (#415), with the pickups: a scope that pings a ring going out. */
 		radar(): Radar | null;
 		stage(tuning: PilotTuning): FootStage;
+		/**
+		 * Every building inside (#629): the insides round the Veritech while the
+		 * pilot is in it, from (x, y, z), this frame. Absent with the switch off.
+		 */
+		readonly around?: {
+			frame(x: number, y: number, z: number): void;
+			/** The city left behind (back to space): nothing drawn. */
+			clear(): void;
+			/** What is drawn and held, for a headless check (allInsides). */
+			said(): string;
+		};
 	} | null;
 	/**
 	 * Breaking glass (#363): the windows and shopfronts that shatter, and the
@@ -240,7 +253,9 @@ export function loadCityBiome(
 	const shell = createCity(scene, shellLayout(layout), {
 		lowPower,
 		look,
-		ruins: ruinsOn
+		ruins: ruinsOn,
+		// Every building inside (#629): windows that show the rooms behind them.
+		see: pickAllInteriors(search)
 	});
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
 	const evacuation: Evacuation = evacuate(layout, { lowPower }, dressCity(layout, { lowPower }));
@@ -545,12 +560,22 @@ function footKit(
 	// Office interiors (#374) are furniture to run into as well as to see.
 	// The insides streamed round the pilot (#410), unless `?interiors=off`.
 	const stream = pickInteriors(search);
+	// Every building inside (#629): streamed far wider, and drawn whole round the Veritech too.
+	const allOn = stream && pickAllInteriors(search);
+	const tuning = allOn ? allInteriors(lowPower) : stream ? INTERIOR_STREAM : NO_STREAM;
 	const world = standing(
 		createFootWorld(layout, proxies, {
 			offices: pickOffices(search),
-			stream: stream ? INTERIOR_STREAM : NO_STREAM
+			stream: tuning
 		})
 	);
+	const all = allOn
+		? createAllInsides(scene, world, view, CITY_LOOK, tuning, {
+				offices: pickOffices(search),
+				wrecks
+			})
+		: null;
+	const budget = lowPower ? FRAME_MS.lowPower : FRAME_MS.desktop;
 	// The pilot's model (#421), fetched with the city so it is in before anyone gets out.
 	preloadPilot(scene);
 	const protoculture = pickProtoculture(search)
@@ -575,8 +600,18 @@ function footKit(
 				reserve:
 					(cassetteEnabled(search) ? CASSETTE_TRIANGLES : 0) +
 					(pickRepair(search) ? DEPOT_TRIANGLES : 0),
-				wrecks
-			})
+				wrecks,
+				all
+			}),
+		...(all
+			? {
+					around: {
+						frame: (x: number, y: number, z: number) => all.frame(x, y, z, budget),
+						clear: () => all.clear(),
+						said: () => all.said()
+					}
+				}
+			: {})
 	};
 }
 

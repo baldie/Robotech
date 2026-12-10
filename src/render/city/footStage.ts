@@ -43,6 +43,7 @@ import { createLiftButtonsView } from './liftButtonsView';
 import { aimedButton, buttonPanel } from '../../core/city/liftButtons';
 import { DOOR_CUTS } from './index';
 import { createInsideViews } from './insideViews';
+import type { AllInsides } from './allInsides';
 import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { createPilotView, type PilotView } from './pilotView';
@@ -82,6 +83,11 @@ export interface FootStageOptions {
 	readonly reserve?: number;
 	/** Building destruction (#454, #531): a badly hurt building's offices are wrecked. */
 	readonly wrecks?: boolean;
+	/**
+	 * Every building inside (#629): the insides round about, shared with the
+	 * Veritech, drawn here while the pilot is out. Absent, #410's as ever.
+	 */
+	readonly all?: AllInsides | null;
 }
 
 export interface FootStage {
@@ -130,7 +136,8 @@ export function createFootStage(
 		lifts = true,
 		lowPower = false,
 		reserve = 0,
-		wrecks = false
+		wrecks = false,
+		all = null
 	}: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
@@ -142,7 +149,8 @@ export function createFootStage(
 	/** Which way the legs step against the facing (#541), turned round no faster than they can follow. */
 	let travel = 0;
 
-	const views = createInsideViews(scene, world, look, { offices, sliced: stream, wrecks });
+	const views =
+		all?.views ?? createInsideViews(scene, world, look, { offices, sliced: stream, wrecks });
 	const budget = lowPower ? FRAME_MS.lowPower : FRAME_MS.desktop;
 	let lobbies: number[] = [];
 	let pickupView: PickupView | null = null;
@@ -206,8 +214,11 @@ export function createFootStage(
 		pickupView?.frame([], 0, eye, right, up);
 		building = -1;
 		lobbies = [];
-		views.frame(-1, [], 0);
-		world.interiors.unfocus();
+		// Every building inside (#629): the Veritech's frame carries them on.
+		if (!all) {
+			views.frame(-1, [], 0);
+			world.interiors.unfocus();
+		}
 		if (city.doors) city.doors([]);
 		else city.door?.(null);
 		doors?.reset();
@@ -297,29 +308,42 @@ export function createFootStage(
 				moving,
 				travel
 			});
-			// Stream the insides round the pilot (#410): what is near is built ahead, a slice at a time.
-			const t0 = performance.now();
-			world.interiors.focus(x, z);
-			world.interiors.step(budget / 2);
-			// The building the pilot is in, else the one whose door is near.
-			const door = nearestDoor(x, y, z);
-			const on = world.at(x, z);
-			building = on.length ? (door && on.includes(door.id) ? door.id : on[0]!) : (door?.id ?? -1);
-			// And the lobbies of the buildings round about, their street doors open (#410).
-			lobbies = stream ? pickLobbies(world.interiors, x, y, z, building, lobbies, lowPower) : [];
-			views.frame(
-				building,
-				lobbies,
-				Math.max(budget - (performance.now() - t0), 0),
-				undefined,
-				// The shutters' triangles come out of the lobbies' (#420): together, under the line.
+			// The shutters' triangles come out of the lobbies' (#420): together, under the line.
+			const lobbyCap =
 				(lowPower ? LOBBIES.triangles.lowPower : LOBBIES.triangles.desktop) -
-					(shutterView?.triangles ?? 0) -
-					(liftLeaves?.triangles ?? 0) -
-					(liftView?.triangles ?? 0) -
-					(buttonsView?.triangles ?? 0) -
-					reserve
-			);
+				(shutterView?.triangles ?? 0) -
+				(liftLeaves?.triangles ?? 0) -
+				(liftView?.triangles ?? 0) -
+				(buttonsView?.triangles ?? 0) -
+				reserve;
+			let door: { id: number; door: StreetDoor } | null;
+			if (all) {
+				// Every building inside (#629): the one the pilot is at furnished, the rest drawn whole round it.
+				door = nearestDoor(x, y, z);
+				const on = world.at(x, z);
+				building = on.length ? (door && on.includes(door.id) ? door.id : on[0]!) : (door?.id ?? -1);
+				// The lobbies picked as #410's only for their doors, cut open below: their buildings are drawn whole.
+				lobbies = stream ? pickLobbies(world.interiors, x, y, z, building, lobbies, lowPower) : [];
+				all.frame(x, y, z, budget, building, [], lobbyCap);
+			} else {
+				// Stream the insides round the pilot (#410): what is near is built ahead, a slice at a time.
+				const t0 = performance.now();
+				world.interiors.focus(x, z);
+				world.interiors.step(budget / 2);
+				// The building the pilot is in, else the one whose door is near.
+				door = nearestDoor(x, y, z);
+				const on = world.at(x, z);
+				building = on.length ? (door && on.includes(door.id) ? door.id : on[0]!) : (door?.id ?? -1);
+				// And the lobbies of the buildings round about, their street doors open (#410).
+				lobbies = stream ? pickLobbies(world.interiors, x, y, z, building, lobbies, lowPower) : [];
+				views.frame(
+					building,
+					lobbies,
+					Math.max(budget - (performance.now() - t0), 0),
+					undefined,
+					lobbyCap
+				);
+			}
 			const at = door && door.id === building && views.shown(building) ? door.door : null;
 			const cuts = pickCuts(
 				world.interiors,
@@ -426,7 +450,8 @@ export function createFootStage(
 		},
 		dispose() {
 			putAway();
-			views.dispose();
+			if (all) all.clear();
+			else views.dispose();
 			shutterView?.dispose();
 			liftLeaves?.dispose();
 			liftView?.dispose();

@@ -222,6 +222,13 @@ uniform vec3 glassTint;
 uniform vec3 curtainTint;
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
 uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}
+#ifdef SEE
+// Every building inside (#629): the plan of the lots whose insides are drawn
+// (core/city/seeMask), its corner (x, z) and 1 / its size in metres. A window
+// over a drawn lot is left clear, for the rooms behind it.
+uniform sampler2D seeMask;
+uniform vec4 seeRect;
+#endif
 #ifdef HOLE
 // Open street doors (#222, #410), cut out of the facade near the pilot, up to
 // HOLES of them: xyz a door's centre, w its hf width (0, an unused slot);
@@ -328,6 +335,12 @@ void main() {
 		albedo = mix(albedo, vec3(0.55, 0.37, 0.27), shopRim);
 		plateInk = max(plateInk, clamp(shopOuter - ${shopFrameExpression(FRAME - FRAME_INK)}, 0.0, 1.0) * 0.85);
 	}
+#ifdef SEE
+	if (wall && glass > 0.5) {
+		vec2 inward = vPos.xz - normalize(n.xz + vec2(1e-6)) * SEE_INWARD;
+		if (texture2D(seeMask, (inward - seeRect.xy) * seeRect.zw).r > 0.5) discard;
+	}
+#endif
 	if (pattern > 17.5 && pattern < 18.5) {
 		glass = 1.0;
 	}
