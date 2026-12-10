@@ -589,8 +589,23 @@ export class Geo {
 		}
 	}
 
-	/** A smooth low-poly blob (an icosahedron, optionally split once): foliage. */
-	blob(cx: number, cy: number, cz: number, r: number, ry: number, style: FaceStyle, detail = 0) {
+	/**
+	 * A smooth low-poly blob (an icosahedron, optionally split once): foliage,
+	 * and a roof's dome. `floor`, in the frame's own height, is as low as it
+	 * reaches: whatever of it would hang below is pressed flat onto that height,
+	 * and what lies wholly there is left out (#628: a dome's ball hung through
+	 * the roof into the top floor's office).
+	 */
+	blob(
+		cx: number,
+		cy: number,
+		cz: number,
+		r: number,
+		ry: number,
+		style: FaceStyle,
+		detail = 0,
+		floor = -Infinity
+	) {
 		const t = (1 + Math.sqrt(5)) / 2;
 		let verts: V3[] = [
 			[-1, t, 0],
@@ -653,12 +668,14 @@ export class Geo {
 		}
 		const start = this.vertexCount;
 		const flat = { ...style, ink: false };
+		const pressed = verts.map((v) => cy + v[1] * ry <= floor);
 		for (const v of verts) {
-			const p = this.toWorld([cx + v[0] * r, cy + v[1] * ry, cz + v[2] * r]);
+			const p = this.toWorld([cx + v[0] * r, Math.max(cy + v[1] * ry, floor), cz + v[2] * r]);
 			this.push(p, this.turn(v), flat, [v[0] * r, v[1] * ry], 0, 0, p[1]);
 		}
 		// The icosahedron above winds clockwise seen from outside: swap to match quads.
-		for (const [a, b, c] of tris) this.tri(start + a, start + c, start + b);
+		for (const [a, b, c] of tris)
+			if (!(pressed[a] && pressed[b] && pressed[c])) this.tri(start + a, start + c, start + b);
 	}
 
 	/**
