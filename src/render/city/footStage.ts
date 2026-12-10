@@ -43,6 +43,7 @@ import { createLiftButtonsView } from './liftButtonsView';
 import { aimedButton, buttonPanel } from '../../core/city/liftButtons';
 import { DOOR_CUTS } from './index';
 import { createInsideViews } from './insideViews';
+import type { CeilingLights } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { createPilotView, type PilotView } from './pilotView';
@@ -82,6 +83,8 @@ export interface FootStageOptions {
 	readonly reserve?: number;
 	/** Building destruction (#454, #531): a badly hurt building's offices are wrecked. */
 	readonly wrecks?: boolean;
+	/** Building destruction (#626): a hurt building's ceiling lights go out. Null, never. */
+	readonly lights?: CeilingLights | null;
 }
 
 export interface FootStage {
@@ -130,7 +133,8 @@ export function createFootStage(
 		lifts = true,
 		lowPower = false,
 		reserve = 0,
-		wrecks = false
+		wrecks = false,
+		lights = null
 	}: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
@@ -142,7 +146,12 @@ export function createFootStage(
 	/** Which way the legs step against the facing (#541), turned round no faster than they can follow. */
 	let travel = 0;
 
-	const views = createInsideViews(scene, world, look, { offices, sliced: stream, wrecks });
+	const views = createInsideViews(scene, world, look, {
+		offices,
+		sliced: stream,
+		wrecks,
+		lights
+	});
 	const budget = lowPower ? FRAME_MS.lowPower : FRAME_MS.desktop;
 	let lobbies: number[] = [];
 	let pickupView: PickupView | null = null;

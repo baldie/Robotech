@@ -14,12 +14,15 @@ import {
 	interiorViewpoint,
 	type InteriorAim,
 	pickInteriorView,
+	type Interior,
 	type InteriorView,
 	type Interiors
 } from '../../core/city/interior';
+import { CeilingLights, type LightSource } from '../../core/city/ceilingLights';
+import { RUIN } from '../../core/city/ruin';
 import type { CityLayout } from '../../core/city/layout';
 import { pickOffices } from '../../core/city/pick';
-import { createInteriorView, type InteriorMeshes } from './interiorView';
+import { createInteriorView, type InteriorLights, type InteriorMeshes } from './interiorView';
 import type { CityLook } from './looks';
 
 export interface InteriorDebug {
@@ -54,15 +57,21 @@ export function startInteriorDebug(
 	scene: Scene,
 	layout: CityLayout,
 	look: CityLook,
-	pick: InteriorView & { readonly offices?: boolean; readonly wrecked?: boolean }
+	pick: InteriorView & {
+		readonly offices?: boolean;
+		readonly wrecked?: boolean;
+		readonly harm?: number;
+	}
 ): InteriorDebug {
 	const interiors = createInteriors(layout);
 	const inside = interiors.interiorFor(pick.building);
 	const building = layout.buildings[pick.building]!;
+	const lights = pick.harm ? harmedLights(layout, inside, pick) : undefined;
 	const meshes = createInteriorView(scene, inside, building, look, {
 		offices: pick.offices ?? false,
 		// `?wreck=on` (capture only, #531): the building's offices as a badly hurt one's.
-		...(pick.wrecked ? { wrecked: () => true } : {})
+		...(pick.wrecked ? { wrecked: () => true } : {}),
+		...(lights ? { lights } : {})
 	});
 	// The chase seat clips at 2.5 m (core/sdf1 CAMERA_NEAR), wider than a stair
 	// core: in here the eye needs to see a wall at arm's length.
@@ -156,6 +165,37 @@ export function startInteriorDebug(
 	};
 }
 
+/**
+ * `?harm=<0-1>` (capture only, #626): the building's ceiling lights as that
+ * share of its toughness gone leaves them, hit once at the far end of the
+ * floor in view. 0.55 or more is wounded: every light out.
+ */
+function harmedLights(
+	layout: CityLayout,
+	inside: Interior,
+	pick: InteriorView & { readonly harm?: number }
+): InteriorLights {
+	const share = Math.min(1, Math.max(0, pick.harm ?? 0));
+	const max = 100;
+	const v = interiorViewpoint(inside, Math.min(pick.floor, inside.floors.length - 1), pick.aim);
+	const source: LightSource = {
+		run: 0,
+		health: () => ({
+			hp: max * (1 - share),
+			max,
+			stage: share >= 1 - RUIN.wounded ? 'wounded' : 'standing'
+		}),
+		hits: () => [v.target]
+	};
+	const lights = new CeilingLights(layout.seed, source);
+	const id = pick.building;
+	return {
+		update: () => lights.update(id, inside),
+		state: (k, j) => lights.state(id, k, j),
+		phase: (k, j) => lights.phase(id, k, j)
+	};
+}
+
 /** What the URL asks for, if it names a building that exists: the entry point biome.ts loads on demand. */
 export function startInteriorFromSearch(
 	scene: Scene,
@@ -168,7 +208,8 @@ export function startInteriorFromSearch(
 		? startInteriorDebug(scene, layout, look, {
 				...pick,
 				offices: pickOffices(search),
-				wrecked: new URLSearchParams(search).get('wreck')?.trim().toLowerCase() === 'on'
+				wrecked: new URLSearchParams(search).get('wreck')?.trim().toLowerCase() === 'on',
+				harm: Number(new URLSearchParams(search).get('harm') ?? 0) || 0
 			})
 		: null;
 }

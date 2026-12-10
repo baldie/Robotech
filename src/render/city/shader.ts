@@ -220,6 +220,8 @@ uniform vec3 bands;
 uniform float pixel;
 uniform vec3 glassTint;
 uniform vec3 curtainTint;
+// Seconds, wrapped: what a hurt building's sputtering ceiling lights (#626) flicker on.
+uniform float clock;
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
 uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}
 #ifdef HOLE
@@ -370,6 +372,18 @@ void main() {
 		albedo *= 1.0 - 0.25 * pulse(uv.y, 0.0, 0.12, 0.35, fw.y);
 	} else if (pattern > 16.5 && pattern < 17.5) {
 		emissive = true;
+	} else if (pattern > 20.5 && pattern < 21.5) {
+		// A sputtering light (#626): lit, but now and then a burst of quick
+		// blinks, its phase (the face's width) keeping it out of step with the rest.
+		float phase = vFace.x;
+		float t = clock + phase * 23.0;
+		float burst = step(0.7, hash(vec2(floor(t / 1.3), phase * 97.0)));
+		float blink = step(0.45, hash(vec2(floor(t * 14.0), phase * 53.0 + 1.0)));
+		emissive = burst * blink < 0.5;
+		if (!emissive) albedo = vec3(0.42, 0.42, 0.4);
+	} else if (pattern > 21.5 && pattern < 22.5) {
+		// A light gone out (#626): a dead grey panel, shaded like the ceiling round it.
+		albedo = vec3(0.36, 0.36, 0.35);
 	} else if (pattern > 18.5 && pattern < 19.5) {
 		// Foliage: two greens, a darker underside.
 		albedo *= 0.9 + 0.15 * step(0.2, n.y);
