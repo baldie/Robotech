@@ -16,7 +16,14 @@ import type { CityLayout } from '../../core/city/layout';
 import { KIT_IDS, LAMP_ITEM, type KitId } from '../../core/city/kits';
 import { WORLD_GROUP } from '../groups';
 import { CITY_PROPS_SETTLED, type SettledTarget } from '../settle';
-import { InstanceSet, loadKit, proceduralSource, type KitItems, type Poser } from './kitView';
+import {
+	InstanceSet,
+	loadKit,
+	proceduralSource,
+	type KitItems,
+	type Poser,
+	type Tinter
+} from './kitView';
 import { lampGeometry } from './build';
 import type { ItemRef } from '../../core/city/kits';
 import type { CityLook } from './looks';
@@ -32,6 +39,8 @@ export interface CityProps {
 	 * unless set; `refresh` writes the named items' instances again.
 	 */
 	setPoser(poser: Poser | null): void;
+	/** Burnt-out cars (#479): the tint a car is drawn with in place of its paint. */
+	setTinter(tinter: Tinter | null): void;
 	refresh(items: ReadonlySet<ItemRef>): void;
 	dispose(): void;
 }
@@ -64,6 +73,7 @@ export function createCityProps(
 
 	let set: InstanceSet | null = null;
 	let poser: Poser | null = null;
+	let tinter: Tinter | null = null;
 	const gathered = new Vector3(Infinity, 0, 0);
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
@@ -84,6 +94,7 @@ export function createCityProps(
 				standIns: (item) => standInsOf(item, lowPower)
 			});
 			set.setPoser(poser);
+			set.setTinter(tinter);
 			const eye = new Vector3();
 			observer = scene.onBeforeRenderObservable.add(() => {
 				const camera = scene.activeCamera;
@@ -111,6 +122,10 @@ export function createCityProps(
 		setPoser(next) {
 			poser = next;
 			set?.setPoser(next);
+		},
+		setTinter(next) {
+			tinter = next;
+			set?.setTinter(next);
 		},
 		refresh(items) {
 			if (set && Number.isFinite(gathered.x)) set.updateFixed(gathered, items);
