@@ -56,8 +56,21 @@ export interface CityView {
 	readonly ruins?: CityRuins;
 }
 
+/** A building sinking (#581): drawn on a mesh of its own, moved as it goes down. */
+export interface SinkingBuilding {
+	/** Puts it (dx, dy, dz) m from where it stood. */
+	move(dx: number, dy: number, dz: number): void;
+}
+
 /** The shell's side of a building coming down (#454). */
 export interface CityRuins {
+	/**
+	 * A building starts to come down (#581): its triangles leave the tiles,
+	 * with its dressing, awnings, boards, signs and beacons, and it is drawn
+	 * on a mesh of its own for `move` to shake and sink, until `fell`. The
+	 * frame draws no more than before: what the mesh draws, the tiles do not.
+	 */
+	sink(id: number): SinkingBuilding | null;
 	/** Swaps a building for its rubble, inside its own triangles, and takes its dressing, awnings, boards, signs and beacons with it. */
 	fell(id: number): void;
 	/** A new run: every building stands again. */
@@ -244,7 +257,11 @@ export function createCity(
 	const beacons = createBeacons(scene, geometry.beacons);
 	if (beacons) meshes.push(beacons.mesh);
 	const ruins = withRuins
-		? cityRuins(geometry, editors, signs, lettered, beacons?.mesh ?? null)
+		? cityRuins(geometry, editors, signs, lettered, beacons?.mesh ?? null, (geo, id) => {
+				const mesh = toMesh(geo, `City building ${id}, sinking`, scene);
+				mesh.material = material;
+				return mesh;
+			})
 		: undefined;
 
 	daylight.includedOnlyMeshes = [...lit, ...meshes];
@@ -386,9 +403,16 @@ function cityRuins(
 	tiles: ReadonlyMap<number, IndexEditor>,
 	signs: Mesh | null,
 	lettered: readonly number[],
-	beacons: Mesh | null
+	beacons: Mesh | null,
+	meshOf: (geo: Geo, id: number) => Mesh
 ): CityRuins {
 	const ruins = geometry.ruins ?? [];
+	// The buildings sinking now (#581), each on its own mesh.
+	const sunk = new Map<number, Mesh>();
+	const drop = (id: number) => {
+		sunk.get(id)?.dispose();
+		sunk.delete(id);
+	};
 	const quads = (mesh: Mesh | null, n: number) => {
 		if (!mesh || !n) return null;
 		const indices = new Uint32Array(n * 6);
@@ -404,22 +428,47 @@ function cityRuins(
 	const signEdit = quads(signs, lettered.length);
 	const beaconEdit = quads(beacons, geometry.beacons.length);
 	const all = [...tiles.values(), signEdit, beaconEdit].filter((e) => e !== null);
+	/** Its triangles out of the tiles, the body's `body` (its rubble, or none); its signs and beacons out too. */
+	const write = (id: number, body: ArrayLike<number>) => {
+		const r = ruins[id];
+		if (!r) return;
+		r.ranges.forEach((range, k) =>
+			tiles.get(range.tile)?.write(range.start, range.count, k === 0 ? body : [])
+		);
+		lettered.forEach((sign, q) => {
+			if (geometry.signOwners?.[sign] === id) signEdit?.write(q * 6, 6);
+		});
+		geometry.beaconOwners?.forEach((owner, q) => {
+			if (owner === id) beaconEdit?.write(q * 6, 6);
+		});
+		for (const e of all) e.flush();
+	};
 	return {
+		sink(id) {
+			if (!ruins[id] || !geometry.sinking) return null;
+			const geo = geometry.sinking(id);
+			if (!geo.indices.length) return null;
+			write(id, []);
+			drop(id);
+			const mesh = meshOf(geo, id);
+			// It moves: its world matrix follows, and it is always drawn while it sinks.
+			mesh.unfreezeWorldMatrix();
+			mesh.alwaysSelectAsActiveMesh = true;
+			sunk.set(id, mesh);
+			return {
+				move(dx, dy, dz) {
+					mesh.position.set(dx, dy, dz);
+				}
+			};
+		},
 		fell(id) {
 			const r = ruins[id];
 			if (!r) return;
-			r.ranges.forEach((range, k) =>
-				tiles.get(range.tile)?.write(range.start, range.count, k === 0 ? r.rubble : [])
-			);
-			lettered.forEach((sign, q) => {
-				if (geometry.signOwners?.[sign] === id) signEdit?.write(q * 6, 6);
-			});
-			geometry.beaconOwners?.forEach((owner, q) => {
-				if (owner === id) beaconEdit?.write(q * 6, 6);
-			});
-			for (const e of all) e.flush();
+			write(id, r.rubble);
+			drop(id);
 		},
 		reset() {
+			for (const id of [...sunk.keys()]) drop(id);
 			for (const e of all) {
 				e.restore();
 				e.flush();

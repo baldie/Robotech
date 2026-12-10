@@ -112,11 +112,11 @@ import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
 import type { ScorchKit } from './render/city/scorchKit';
 import type { HoleKit } from './render/city/holeKit';
-import { pickBulletHoles, type HoleShot } from './core/gun/holes';
+import { dropHoles, pickBulletHoles, type HoleShot } from './core/gun/holes';
 import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { RuinKit } from './render/city/ruinView';
-import { footprintOf } from './core/city/ruin';
+import { footprintOf, onBuilding } from './core/city/ruin';
 import {
 	breakThroughAll,
 	FIGHTER_BODY,
@@ -1024,7 +1024,16 @@ function holeShots(step: ReturnType<typeof stepRun>, landed: readonly Shot[]) {
 		});
 	for (const s of step.intruderFire?.shots ?? [])
 		if (s.kind === 'pulse' && s.lands === 'world') shots.push(s);
-	holes.shoot(shots, holesClock);
+	// None on a building coming down or down (#581): its walls are not there to mark.
+	const ruins = ruinsNow();
+	const down = ruins?.ruins.fallenIds() ?? [];
+	const layout = (arrivalCity?.city ?? city)?.layout;
+	holes.shoot(
+		down.length && layout
+			? shots.filter((s) => !down.some((id) => onBuilding(layout, id, s.to)))
+			: shots,
+		holesClock
+	);
 }
 type CityHit = (
 	cause: Parameters<GlassKit['hit']>[0],
@@ -1177,12 +1186,15 @@ function breakThroughStreet(kit: BreakablesKit, prev: Run, now: Run): Run {
 	return next;
 }
 /**
- * A building's stage changed (#454): its rumble is heard and felt; its fall is
- * the heaviest crash, stars over the dust, a jolt by how near, the scorch on
- * its walls gone with it, and the pilot inside it killed (with Death on).
- * The concrete clips are placeholders until David's own (#454).
+ * A building's stage changed (#454): its rumble is heard and felt, and asks
+ * for the sound of its collapse; its fall, as it starts to shudder and sink
+ * (#581), is David's building_collapse from where it stands, stars over the
+ * dust, a jolt by how near, every mark on its walls gone with them (bullet
+ * holes, scorch: none left in the air), and the pilot inside it killed (with
+ * Death on). Its settle, the swap to rubble, is the kit's alone.
  */
 function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec3) {
+	if (e.kind === 'settle') return;
 	const at = kit.centre(e.building);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 	if (e.kind === 'wounded') {
@@ -1191,12 +1203,13 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	}
 	if (e.kind === 'rumble') {
 		cityAudio?.hear([{ event: 'heavy', distance: d, force: 1 }]);
+		cityAudio?.prime('collapse');
 		graze.jolt(shieldTuning.downShake * Math.max(0, 0.6 - d / 300));
 		return;
 	}
 	const layout = (arrivalCity?.city ?? city)?.layout;
 	const b = layout?.buildings[e.building];
-	if (!b) return;
+	if (!layout || !b) return;
 	const f = footprintOf(b);
 	const flashes = [
 		at,
@@ -1205,20 +1218,14 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	];
 	missileView.burst(flashes.map((p) => ({ at: p, onTarget: true })));
 	engineSound.film.carBlast(blastFalloff(d), 0);
-	cityAudio?.hear([{ event: 'heavy', distance: d, force: 1 }]);
+	cityAudio?.hear([{ event: 'collapse', distance: d, pan: alarmVoice(at, camera).pan }]);
 	graze.jolt(shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150));
-	// Scorch on its walls goes with them.
-	const top = Math.max(...b.parts.map((p) => p.y1));
-	for (const m of scorch?.pool.marks ?? [])
-		if (
-			m.x >= f.x0 - 0.6 &&
-			m.x <= f.x1 + 0.6 &&
-			m.z >= f.z0 - 0.6 &&
-			m.z <= f.z1 + 0.6 &&
-			m.y <= top + 1
-		)
-			m.live = false;
+	// Every mark on its walls and roof goes with them (#581): nothing left in the air.
+	const on = (m: Vec3) => onBuilding(layout, e.building, m);
+	for (const m of scorch?.pool.marks ?? []) if (on(m)) m.live = false;
+	if (holes) dropHoles(holes.pool, on);
 	// Inside when it falls means death (David, #454): the rumble was the chance to get out.
+	const top = Math.max(...b.parts.map((p) => p.y1));
 	const pilot = run.foot?.position;
 	if (
 		pilot &&
