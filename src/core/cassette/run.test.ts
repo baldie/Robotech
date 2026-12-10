@@ -50,7 +50,11 @@ const shop = (building: number, at: Vec3): Shop => ({
 		street: true
 	},
 	at,
-	out: { x: 0, z: 1 }
+	out: { x: 0, z: 1 },
+	sign: 'RADIO',
+	desk: null,
+	top: 0.76,
+	yaw: 0
 });
 // Fakes: the tape beside where the pilot stands, the stereo a short walk on.
 const sites: CassetteSites = {

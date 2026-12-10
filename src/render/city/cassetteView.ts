@@ -1,12 +1,14 @@
-// Minmei's cassette on screen (#450): the tape on the record store's counter,
-// the stereo in the electronics shop, and the record store's own signs.
+// Minmei's cassette on screen (#450): the tape on a desk in the record store,
+// the stereo on one in the radio shop, and the record store's own signs.
 //
 // The tape and the stereo are David's models (#539, CC-BY-4.0, CREDITS.md):
 // the "Holotape" re-lettered MINMEI and tinted pink (tools/assets/tape.ts),
 // and the "Boombox", baked as the `tape` and `boombox` kits and drawn in the
-// city's inked cel shader (kitView.ts). Each stands on a plain wooden counter
-// made here in code, and until its kit is in (or if it never comes) a plain
-// stand-in made in code stands there instead: a cassette shell, a deck between
+// city's inked cel shader (kitView.ts). Each rests on a desk (#655): one of
+// the shop's own, when core/cassette/sites found one with room on its top, or
+// else a desk of the office pack's (`OWN_DESK`) set inside the door. Until a
+// kit is in (or if it never comes) a plain stand-in made in code stands there
+// instead: a wooden counter the desk's size, a cassette shell, a deck between
 // two speakers, in the supplies' cel look (render/city/supplyView).
 //
 // The boombox's green PLAYING display lights only while the tape plays
@@ -32,7 +34,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { CassettePhase } from '../../core/cassette/cassette';
 import type { Placement } from '../../core/city/dressing';
 import { ITEM_TRIANGLES, type ItemRef } from '../../core/city/kits';
-import type { CassetteSites, Shop } from '../../core/cassette/sites';
+import { OWN_DESK, type CassetteSites, type Shop } from '../../core/cassette/sites';
+import { itemSize } from '../../core/city/kits';
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { rgb } from './geometry';
@@ -63,10 +66,6 @@ const TAPE: ItemRef = 'tape/tape';
 const BOOMBOX: ItemRef = 'boombox/boombox';
 const DISPLAY: ItemRef = 'boombox/display';
 
-/** The counters' tops (m): the tape's stand and the stereo's counter. */
-export const TAPE_STAND_TOP = 0.9;
-export const STEREO_COUNTER_TOP = 1;
-
 /** Triangles at most, all drawn at once: for the lobbies' budget (render/city/lobbies.checks). */
 export const CASSETTE_TRIANGLES = 700;
 
@@ -75,16 +74,16 @@ export function stereoShows(phase: CassettePhase): { stereo: boolean; display: b
 	return { stereo: phase !== 'silent', display: phase === 'playing' };
 }
 
-/** What the models cost, the counters' and the signs' included (the stand-ins are smaller). */
+/**
+ * What the models cost at most, the desks' and the signs' included (the
+ * stand-ins are smaller): one shop's, as only one is ever drawn at once (they
+ * are CASSETTE.apart, 550 m, apart; each draws within CASSETTE_LOOK.near).
+ */
 export function cassetteTriangles(): number {
-	const tris = (g: { positions: number[] }) => g.positions.length / 9;
-	return (
-		tris(tapeStandGeometry()) +
-		tris(stereoCounterGeometry()) +
-		ITEM_TRIANGLES[TAPE]! +
-		ITEM_TRIANGLES[BOOMBOX]! +
-		ITEM_TRIANGLES[DISPLAY]! +
-		4
+	const desk = ITEM_TRIANGLES[OWN_DESK]!;
+	return Math.max(
+		desk + ITEM_TRIANGLES[TAPE]! + 4,
+		desk + ITEM_TRIANGLES[BOOMBOX]! + ITEM_TRIANGLES[DISPLAY]!
 	);
 }
 
@@ -104,44 +103,42 @@ function toMesh(name: string, g: Geometry, scene: Scene, mat: ShaderMaterial): M
 	return mesh;
 }
 
-/** The tape's stool-high wooden stand. */
-export function tapeStandGeometry(): Geometry {
+/** The desk's stand-in, till the office kit is in: a wooden counter its size, its top at OWN_DESK_TOP. */
+export function deskGeometry(): Geometry {
 	const g = geometry();
-	g.box([0, TAPE_STAND_TOP / 2, 0], [0.22, TAPE_STAND_TOP / 2, 0.22], CASSETTE_LOOK.wood);
+	const [w, h, d] = itemSize(OWN_DESK);
+	g.box([0, h / 2, 0], [w / 2, h / 2, d / 2], CASSETTE_LOOK.wood);
 	return g;
 }
 
 /**
- * The tape's stand-in, till its kit is in: a cassette shell lying flat on the
- * stand, half again a real tape's size (15 x 9.6 cm) so it reads at a walk's distance.
+ * The tape's stand-in, till its kit is in: a cassette shell lying flat on
+ * the desk (y 0 its top), half again a real tape's size (15 x 9.6 cm) so it
+ * reads at a walk's distance.
  */
 export function tapeShellGeometry(): Geometry {
 	const g = geometry();
 	const L = CASSETTE_LOOK;
-	const y = TAPE_STAND_TOP;
-	g.box([0, y + 0.012, 0], [0.075, 0.012, 0.048], L.shell);
-	g.box([0, y + 0.026, 0.006], [0.057, 0.003, 0.027], L.label);
-	g.box([0, y + 0.031, 0.006], [0.021, 0.003, 0.008], L.window);
+	g.box([0, 0.012, 0], [0.075, 0.012, 0.048], L.shell);
+	g.box([0, 0.026, 0.006], [0.057, 0.003, 0.027], L.label);
+	g.box([0, 0.031, 0.006], [0.021, 0.003, 0.008], L.window);
 	return g;
 }
 
-/** The stereo's wooden counter. */
-export function stereoCounterGeometry(): Geometry {
-	const g = geometry();
-	g.box([0, STEREO_COUNTER_TOP / 2, 0], [0.9, STEREO_COUNTER_TOP / 2, 0.3], CASSETTE_LOOK.wood);
-	return g;
-}
-
-/** The stereo's stand-in, till its kit is in: a silver deck between two speakers, facing +z (out of the shop). */
+/**
+ * The stereo's stand-in, till its kit is in: a silver deck between two
+ * speakers on the desk (y 0 its top), facing +z, within the boombox's own
+ * footprint so it fits wherever the model does.
+ */
 export function stereoDeckGeometry(): Geometry {
 	const g = geometry();
 	const L = CASSETTE_LOOK;
-	g.box([0, 1.12, 0], [0.32, 0.12, 0.17], L.silver);
-	g.box([0, 1.15, 0.172], [0.12, 0.04, 0.003], L.dark);
-	for (const x of [-0.65, 0.65]) {
-		g.box([x, 1.28, 0], [0.2, 0.28, 0.18], L.dark);
-		g.box([x, 1.36, 0.182], [0.11, 0.11, 0.004], L.cone);
-		g.box([x, 1.12, 0.182], [0.06, 0.05, 0.004], L.cone);
+	g.box([0, 0.12, 0], [0.32, 0.12, 0.17], L.silver);
+	g.box([0, 0.15, 0.172], [0.12, 0.04, 0.003], L.dark);
+	for (const x of [-0.47, 0.47]) {
+		g.box([x, 0.28, 0], [0.2, 0.28, 0.18], L.dark);
+		g.box([x, 0.36, 0.182], [0.11, 0.11, 0.004], L.cone);
+		g.box([x, 0.12, 0.182], [0.06, 0.05, 0.004], L.cone);
 	}
 	return g;
 }
@@ -299,13 +296,12 @@ export interface CassetteView {
 	dispose(): void;
 }
 
-const yawOut = (s: Shop) => Math.atan2(s.out.x, s.out.z);
 const near = (eye: Vec3, at: Vec3, r: number) =>
 	(eye.x - at.x) ** 2 + (eye.y - at.y) ** 2 + (eye.z - at.z) ** 2 <= r * r;
 
 /**
  * The models standing this frame, by the tape's phase and the eye: the tape
- * on its stand till it is taken, the boombox till it is destroyed, and its
+ * on its desk till it is taken, the boombox till it is destroyed, and its
  * display only while the tape plays (`stereoShows`).
  */
 export function cassettePlacements(
@@ -315,19 +311,42 @@ export function cassettePlacements(
 ): Placement[] {
 	const out: Placement[] = [];
 	const { store, stereo } = sites;
-	if (phase === 'shelf' && near(eye, store.at, CASSETTE_LOOK.near))
-		out.push(place(TAPE, store, TAPE_STAND_TOP));
+	if (phase === 'shelf' && near(eye, store.at, CASSETTE_LOOK.near)) out.push(place(TAPE, store));
 	const shows = stereoShows(phase);
 	if (shows.stereo && near(eye, stereo.at, CASSETTE_LOOK.near)) {
-		out.push(place(BOOMBOX, stereo, STEREO_COUNTER_TOP));
-		if (shows.display) out.push(place(DISPLAY, stereo, STEREO_COUNTER_TOP));
+		out.push(place(BOOMBOX, stereo));
+		if (shows.display) out.push(place(DISPLAY, stereo));
 	}
 	return out;
 }
 
-function place(item: ItemRef, shop: Shop, top: number): Placement {
+/**
+ * The desks brought in this frame: one under the tape or the stereo where
+ * the shop had none of its own with room (`Shop.desk` null), near the eye,
+ * its shop standing. It stays when the tape is taken: it is the shop's now.
+ */
+export function deskPlacements(
+	sites: CassetteSites,
+	eye: Vec3,
+	fallen: (building: number) => boolean = () => false
+): Placement[] {
+	return [sites.store, sites.stereo]
+		.filter((s) => !s.desk && !fallen(s.building) && near(eye, s.at, CASSETTE_LOOK.near))
+		.map((s) => ({
+			item: OWN_DESK,
+			x: s.at.x,
+			y: s.at.y,
+			z: s.at.z,
+			yaw: s.yaw,
+			scale: 1,
+			prop: -1
+		}));
+}
+
+/** A model on its shop's desk: `top` over the floor, square to the desk. */
+function place(item: ItemRef, shop: Shop): Placement {
 	const { x, y, z } = shop.at;
-	return { item, x, y: y + top, z, yaw: yawOut(shop), scale: 1, prop: -1 };
+	return { item, x, y: y + shop.top, z, yaw: shop.yaw, scale: 1, prop: -1 };
 }
 
 /** The models' key for a frame's placements: rebuilt only when it changes. */
@@ -341,26 +360,50 @@ export function createCassetteView(
 	kits = true
 ): CassetteView {
 	const mat = material(scene, look, 'Cassette');
-	const at3 = (m: Mesh, shop: Shop) => {
-		m.position.set(shop.at.x, shop.at.y, shop.at.z);
-		m.rotation.y = yawOut(shop);
+	// On the floor (a desk's stand-in), or `top` over it (what rests on the desk).
+	const at3 = (m: Mesh, shop: Shop, onTop: boolean) => {
+		m.position.set(shop.at.x, shop.at.y + (onTop ? shop.top : 0), shop.at.z);
+		m.rotation.y = shop.yaw;
 		return m;
 	};
-	const stand = at3(toMesh('Cassette: stand', tapeStandGeometry(), scene, mat), sites.store);
+	const stand = at3(toMesh('Cassette: desk', deskGeometry(), scene, mat), sites.store, false);
 	const counter = at3(
-		toMesh('Cassette: counter', stereoCounterGeometry(), scene, mat),
-		sites.stereo
+		toMesh('Cassette: stereo desk', deskGeometry(), scene, mat),
+		sites.stereo,
+		false
 	);
-	const shell = at3(toMesh('Cassette: tape', tapeShellGeometry(), scene, mat), sites.store);
-	const deck = at3(toMesh('Cassette: stereo', stereoDeckGeometry(), scene, mat), sites.stereo);
+	const shell = at3(toMesh('Cassette: tape', tapeShellGeometry(), scene, mat), sites.store, true);
+	const deck = at3(
+		toMesh('Cassette: stereo', stereoDeckGeometry(), scene, mat),
+		sites.stereo,
+		true
+	);
 	const signs = signMesh(scene, sites.store, look);
 	const signMat = signs?.material as ShaderMaterial | undefined;
-	const signAt = { x: sites.store.at.x, y: sites.store.door.y1, z: sites.store.at.z };
+	const { door } = sites.store;
+	const signAt = { x: (door.a[0] + door.b[0]) / 2, y: door.y1, z: (door.a[1] + door.b[1]) / 2 };
 	const meshes = [stand, counter, shell, deck, ...(signs ? [signs] : [])];
 	// David's models (#539), once their kits are in; till then the stand-ins.
 	let set: InstanceSet | null = null;
+	// The desks brought in (#655), from the office pack's kit, once it is in.
+	let desks: InstanceSet | null = null;
 	let disposed = false;
 	let shown = '';
+	let deskShown = '';
+	if (kits && !(sites.store.desk && sites.stereo.desk))
+		void loadKit(scene, 'office')
+			.then((office) => {
+				if (disposed || !office.has(OWN_DESK)) return;
+				desks = new InstanceSet(
+					scene,
+					new Map([[OWN_DESK, office.get(OWN_DESK)!]]),
+					[{ ...place(OWN_DESK, sites.store), y: sites.store.at.y }],
+					{ name: 'Cassette desks', look, parent: null, reach: () => CASSETTE_LOOK.near }
+				);
+				desks.replace([]);
+				deskShown = '';
+			})
+			.catch((e: unknown) => console.warn("Minmei's cassette: the desk did not load", e));
 	if (kits)
 		void Promise.all([loadKit(scene, 'tape'), loadKit(scene, 'boombox')])
 			.then(([tape, boombox]) => {
@@ -370,7 +413,7 @@ export function createCassetteView(
 				set = new InstanceSet(
 					scene,
 					items,
-					[TAPE, BOOMBOX, DISPLAY].map((item) => place(item, sites.store, 0)),
+					[TAPE, BOOMBOX, DISPLAY].map((item) => place(item, sites.store)),
 					{ name: 'Cassette', look, parent: null, reach: () => CASSETTE_LOOK.near }
 				);
 				set.replace([]);
@@ -385,8 +428,9 @@ export function createCassetteView(
 			const nearStore = near(eye, sites.store.at, CASSETTE_LOOK.near);
 			const nearStereo = near(eye, sites.stereo.at, CASSETTE_LOOK.near);
 			const shows = stereoShows(phase);
-			stand.setEnabled(!storeDown && nearStore);
-			counter.setEnabled(!stereoDown && nearStereo);
+			// A desk's stand-in only where one was brought in, till the kit's is.
+			stand.setEnabled(!desks && !sites.store.desk && !storeDown && nearStore);
+			counter.setEnabled(!desks && !sites.stereo.desk && !stereoDown && nearStereo);
 			shell.setEnabled(!set && phase === 'shelf' && nearStore);
 			deck.setEnabled(!set && shows.stereo && nearStereo);
 			signs?.setEnabled(!storeDown && near(eye, signAt, CASSETTE_LOOK.signNear));
@@ -403,6 +447,16 @@ export function createCassetteView(
 				set.setEye(at);
 				set.updateFixed(at);
 			}
+			if (desks) {
+				const placed = deskPlacements(sites, eye, fallen);
+				const key = placed.map((p) => `${p.x},${p.z}`).join(' ');
+				if (key !== deskShown) {
+					deskShown = key;
+					desks.replace(placed);
+				}
+				desks.setEye(at);
+				desks.updateFixed(at);
+			}
 		},
 		stats() {
 			let drawCalls = 0,
@@ -412,16 +466,17 @@ export function createCassetteView(
 					drawCalls++;
 					triangles += m.getTotalIndices() / 3;
 				}
-			const kit = set?.stats();
-			return {
-				drawCalls: drawCalls + (kit?.drawCalls ?? 0),
-				triangles: triangles + (kit?.triangles ?? 0)
-			};
+			for (const kit of [set?.stats(), desks?.stats()]) {
+				drawCalls += kit?.drawCalls ?? 0;
+				triangles += kit?.triangles ?? 0;
+			}
+			return { drawCalls, triangles };
 		},
 		dispose() {
 			disposed = true;
 			for (const m of meshes) m.dispose();
 			set?.dispose();
+			desks?.dispose();
 			mat.dispose();
 			signMat?.dispose();
 		}

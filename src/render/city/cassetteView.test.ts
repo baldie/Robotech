@@ -2,29 +2,31 @@ import { describe, expect, it } from 'vitest';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import type { CassettePhase } from '../../core/cassette/cassette';
-import type { CassetteSites, Shop } from '../../core/cassette/sites';
+import { OWN_DESK, OWN_DESK_TOP, type CassetteSites, type Shop } from '../../core/cassette/sites';
 import { ITEM_SIZES } from '../../core/city/kits';
 import {
 	CASSETTE_TRIANGLES,
-	STEREO_COUNTER_TOP,
-	TAPE_STAND_TOP,
 	cassettePlacements,
 	cassetteTriangles,
 	createCassetteView,
-	stereoCounterGeometry,
+	deskGeometry,
+	deskPlacements,
 	stereoDeckGeometry,
 	stereoShows,
-	tapeShellGeometry,
-	tapeStandGeometry
+	tapeShellGeometry
 } from './cassetteView';
 import { CITY_LOOK } from './looks';
 
-const shop = (x: number): Shop =>
+const shop = (x: number, desk: Shop['desk'] = null, top = OWN_DESK_TOP): Shop =>
 	({
-		building: 0,
+		building: x,
 		at: { x, y: 0, z: 0 },
 		out: { x: 0, z: 1 },
-		door: { a: [x - 1, 0], b: [x + 1, 0], y0: 0, y1: 3 }
+		door: { a: [x - 1, 0], b: [x + 1, 0], y0: 0, y1: 3 },
+		sign: null,
+		desk,
+		top,
+		yaw: 0.3
 	}) as unknown as Shop;
 const sites = { store: shop(0), stereo: shop(10) } as unknown as CassetteSites;
 const eye = { x: 5, y: 1.7, z: 5 };
@@ -36,28 +38,45 @@ describe("Minmei's cassette on screen (#450, #539)", () => {
 		const tris = (g: { positions: number[] }) => g.positions.length / 9;
 		// The stand-ins are cheaper than the models they stand in for.
 		expect(
-			tris(tapeStandGeometry()) +
-				tris(stereoCounterGeometry()) +
-				tris(tapeShellGeometry()) +
-				tris(stereoDeckGeometry()) +
-				4
+			2 * tris(deskGeometry()) + tris(tapeShellGeometry()) + tris(stereoDeckGeometry()) + 4
 		).toBeLessThanOrEqual(CASSETTE_TRIANGLES);
 	});
 
-	it('stands the tape and the stereo on their counters, at hand height', () => {
+	it('rests the tape and the stereo on the desktop, square to the desk (#655)', () => {
 		const top = (g: { positions: number[] }) =>
 			Math.max(...g.positions.filter((_, i) => i % 3 === 1));
 		const bottom = (g: { positions: number[] }) =>
 			Math.min(...g.positions.filter((_, i) => i % 3 === 1));
-		expect(bottom(tapeStandGeometry())).toBeCloseTo(0, 5);
-		expect(top(tapeStandGeometry())).toBeCloseTo(TAPE_STAND_TOP, 5);
-		expect(bottom(stereoCounterGeometry())).toBeCloseTo(0, 5);
-		expect(top(stereoCounterGeometry())).toBeCloseTo(STEREO_COUNTER_TOP, 5);
-		const stereoTop = STEREO_COUNTER_TOP + ITEM_SIZES['boombox/boombox']![1]!;
+		// The desk's stand-in is the desk's height; the stand-ins on it start at its top.
+		expect(bottom(deskGeometry())).toBeCloseTo(0, 5);
+		expect(top(deskGeometry())).toBeCloseTo(OWN_DESK_TOP, 5);
+		expect(OWN_DESK_TOP).toBeCloseTo(ITEM_SIZES[OWN_DESK]![1]!, 5);
+		expect(bottom(tapeShellGeometry())).toBeCloseTo(0, 5);
+		expect(bottom(stereoDeckGeometry())).toBeCloseTo(0, 5);
+		// The models rest at the desktop, `top` over the floor, turned as the desk is.
+		const placed = cassettePlacements(sites, 'shelf', eye);
+		expect(placed.map((p) => p.item)).toEqual(['tape/tape', 'boombox/boombox']);
+		for (const p of placed) {
+			expect(p.y).toBeCloseTo(OWN_DESK_TOP, 5);
+			expect(p.yaw).toBe(0.3);
+		}
+		// On a shop's own table: its top, whatever height it is.
+		const onTable = { store: shop(0, 'office/table-high', 0.98), stereo: shop(10) };
+		expect(cassettePlacements(onTable, 'shelf', eye)[0]!.y).toBeCloseTo(0.98, 5);
+		const stereoTop = OWN_DESK_TOP + ITEM_SIZES['boombox/boombox']![1]!;
 		expect(stereoTop).toBeGreaterThan(1.3);
 		expect(stereoTop).toBeLessThan(2.2);
-		for (const p of cassettePlacements(sites, 'shelf', eye))
-			expect(p.y).toBe(p.item === 'tape/tape' ? TAPE_STAND_TOP : STEREO_COUNTER_TOP);
+	});
+
+	it('brings a desk in only where the shop had none with room, and not into a fallen shop', () => {
+		expect(deskPlacements(sites, eye).map((p) => [p.item, p.x, p.y])).toEqual([
+			[OWN_DESK, 0, 0],
+			[OWN_DESK, 10, 0]
+		]);
+		const onTable = { store: shop(0, 'office/desk'), stereo: shop(10) };
+		expect(deskPlacements(onTable, eye).map((p) => p.x)).toEqual([10]);
+		expect(deskPlacements(sites, eye, (b) => b === 10).map((p) => p.x)).toEqual([0]);
+		expect(deskPlacements(sites, { x: 500, y: 2, z: 500 })).toEqual([]);
 	});
 
 	it("lights the stereo's PLAYING display only once the tape is in, and puts it out when the stereo is destroyed", () => {

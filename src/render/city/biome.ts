@@ -85,7 +85,7 @@ import { createCarFireView } from './carFireView';
 import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassette/sites';
 import type { CassettePhase } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
-import { cassetteEnabled } from '../../core/cassette/cassette';
+import { CASSETTE, cassetteEnabled } from '../../core/cassette/cassette';
 import { depotsOf, pickRepair, withDepots, type Depot } from '../../core/depot/depots';
 import { createDepotView, DEPOT_TRIANGLES, type DepotView } from './depotView';
 
@@ -247,7 +247,7 @@ export function loadCityBiome(
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
 	// Minmei's cassette (#450): placed and drawn only when a run asks; the radar reads what is left to find.
-	const cassette = cassetteKit(scene, layout, look);
+	const cassette = cassetteKit(scene, layout, look, pickOffices(search));
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
 	const depots = depotKit(scene, layout, look);
 	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
@@ -474,11 +474,18 @@ function depotKit(scene: Scene, layout: CityLayout, look: CityLook): CityBiome['
 }
 
 /** Minmei's cassette (#450): nothing is placed or built until a run asks. */
-function cassetteKit(scene: Scene, layout: CityLayout, look: CityLook): CityBiome['cassette'] {
+function cassetteKit(
+	scene: Scene,
+	layout: CityLayout,
+	look: CityLook,
+	/** Office interiors (#317): the shops' desks the tape and the stereo may rest on (#655). */
+	offices: boolean
+): CityBiome['cassette'] {
 	let sites: CassetteSites | null | undefined;
 	let view: CassetteView | null | undefined;
 	let phase: CassettePhase | null = null;
-	const placed = () => (sites === undefined ? (sites = cassetteSites(layout)) : sites);
+	const placed = () =>
+		sites === undefined ? (sites = cassetteSites(layout, CASSETTE, { offices })) : sites;
 	const target = (id: string, shop: Shop): RadarTarget => ({
 		id,
 		building: shop.building,
