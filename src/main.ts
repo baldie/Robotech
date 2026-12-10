@@ -1220,6 +1220,9 @@ engine.runRenderLoop(() => {
 	const padRestart = padReplay.pressed(pads);
 	menu.pollPads(pads);
 	overlay?.pollPads(pads);
+	// The lift panel (#517): the d-pad takes it, and while it has the pad the pilot waits.
+	liftPanel.pollPads(pads);
+	input.setPadTaken(liftPanel.padHeld);
 	if (padRestart && !paused && canReplay(run)) reset();
 	else if (padRestart && !paused && retryDue()) reset(true);
 	// MIA (#460): the killing blow plays out slowly, then the frame holds.
