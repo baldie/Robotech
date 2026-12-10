@@ -247,4 +247,13 @@ describe("Minmei's cassette in a run (#450)", () => {
 		expect(fallen.lead!.transfix!.state).toBe('woken');
 		expect(buildingFell(fallen, r, sites.stereo.building)).toBe(fallen);
 	});
+
+	it('loses the tape with the record store before it is found (#531)', () => {
+		const run = standing(sites.store.at, 300, {});
+		expect(run.cassette!.phase).toBe('shelf');
+		const lost = buildingFell(run, r, sites.store.building);
+		expect(lost.cassette!.phase).toBe('silent');
+		// Nothing more to take, and nothing to play.
+		expect(buildingFell(lost, r, sites.store.building)).toBe(lost);
+	});
 });

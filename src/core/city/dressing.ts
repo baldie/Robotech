@@ -42,6 +42,15 @@ export interface Placement {
 	readonly stretch?: number;
 	/** The layout prop it stands in for, or -1. */
 	readonly prop: number;
+	/**
+	 * Knocked over (#531): radians about its own x, after the yaw; at π/2 it lies
+	 * on its face, its top toward its front. 0 or absent stands upright.
+	 */
+	readonly tip?: number;
+	/** Metres its origin sits over `y` (#531): a piece on its side rests on its depth. */
+	readonly rise?: number;
+	/** Scorched (#531): 0 clean to 1 burnt black, by the prop shader's char. */
+	readonly char?: number;
 }
 
 /**

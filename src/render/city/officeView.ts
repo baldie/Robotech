@@ -11,7 +11,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import type { Interior } from '../../core/city/interior';
 import type { ItemRef } from '../../core/city/kits';
-import { furnishOfficeFloor, OFFICE_SLACK, officeReach } from '../../core/city/office';
+import { OFFICE_SLACK, officeReach } from '../../core/city/office';
+import { officeFloor } from '../../core/city/wreck';
 import { furnishInterior } from '../../core/city/furnish';
 import { InstanceSet, loadKit } from './kitView';
 import { furnishView } from './furnishView';
@@ -64,15 +65,25 @@ export interface OfficeView {
 	dispose(): void;
 }
 
-export function officeView(scene: Scene, inside: Interior, look: CityLook): OfficeView {
+export function officeView(
+	scene: Scene,
+	inside: Interior,
+	look: CityLook,
+	/**
+	 * With Building destruction on (#531): whether the building is badly hurt
+	 * now, its offices wrecked and scorched. Absent, never: drawn as before.
+	 */
+	wrecked?: () => boolean
+): OfficeView {
 	let set: InstanceSet | null = null;
 	let fallback: ReturnType<typeof furnishView> | null = null;
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
 	const floors = new Map<number, readonly Placement[]>();
 	const floorOf = (k: number) => floors.get(k);
+	let wreck = wrecked?.() ?? false;
 	const furnish = (k: number) => {
-		if (!floors.has(k)) floors.set(k, furnishOfficeFloor(inside, k));
+		if (!floors.has(k)) floors.set(k, officeFloor(inside, k, wreck));
 		return floors.get(k)!;
 	};
 	const ready = Promise.all([loadKit(scene, 'office'), loadKit(scene, 'vending')])
@@ -94,8 +105,11 @@ export function officeView(scene: Scene, inside: Interior, look: CityLook): Offi
 				look,
 				parent: null,
 				reach: officeReach,
-				slack: OFFICE_SLACK
+				slack: OFFICE_SLACK,
+				// Scorched in a wreck (#531): only where a building can be hurt.
+				...(wrecked ? { charrable: () => true } : {})
 			});
+			if (wrecked) set.setCharrer((p) => p.char ?? 0);
 			set.replace([]);
 			const eye = new Vector3();
 			let shown = -1;
@@ -108,6 +122,12 @@ export function officeView(scene: Scene, inside: Interior, look: CityLook): Offi
 				eye.copyFrom(camera.globalPosition);
 				set.setEye(eye);
 				const k = floorAt(inside, eye.y);
+				// Badly hurt while it is drawn (#531): every floor again, wrecked.
+				if (wrecked && wrecked() !== wreck) {
+					wreck = !wreck;
+					floors.clear();
+					shown = -1;
+				}
 				if (k !== shown) {
 					furnish(k);
 					shown = k;

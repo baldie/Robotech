@@ -7,6 +7,8 @@ import type { Building, CityLayout, Part } from '../../core/city/layout';
 import { NO_INSIDE, OVERLAY_PULL, buildingOfPane, createGlassKit, paneFace } from './glassView';
 import { SEED_STEPS } from './geometry';
 import { CITY_LOOK } from './looks';
+import { SHARD_POINTS, SHARDS } from '../../core/city/shards';
+import { pickPanes } from '../../core/city/pick';
 
 const part = (over: Partial<Part>): Part => ({
 	x0: 0,
@@ -136,15 +138,57 @@ describe('a broken pane from behind its wall (#438: it floated in the street)', 
 });
 
 describe('broken panes hold still as the camera moves (#486)', () => {
-	it('rounds the seed back to its step before any hash, and lies in front of its glass square on', () => {
+	it.each(['shards', 'round'] as const)(
+		'rounds the seed back to its step before any hash, and lies in front of its glass square on (%s)',
+		(panes) => {
+			const scene = new Scene(new NullEngine());
+			createGlassKit(scene, layout, CITY_LOOK, { lowPower: false, panes });
+			const m = scene.getMaterialByName('City broken glass') as ShaderMaterial;
+			const source = (m.shaderPath as { fragmentSource: string }).fragmentSource;
+			const uses = source.split('\n').filter((line) => line.includes('vPane.w'));
+			expect(uses).toHaveLength(1);
+			expect(uses[0]).toContain(`floor(vPane.w * ${SEED_STEPS.toFixed(1)} + 0.5)`);
+			// zOffset alone is a slope factor: nothing for a pane seen square on.
+			expect(m.zOffsetUnits).toBeLessThan(0);
+		}
+	);
+});
+
+describe('broken panes crack into shards (#565)', () => {
+	const source = (panes?: 'shards' | 'round') => {
 		const scene = new Scene(new NullEngine());
-		createGlassKit(scene, layout, CITY_LOOK, { lowPower: false });
+		createGlassKit(scene, layout, CITY_LOOK, { lowPower: false, ...(panes ? { panes } : {}) });
 		const m = scene.getMaterialByName('City broken glass') as ShaderMaterial;
-		const source = (m.shaderPath as { fragmentSource: string }).fragmentSource;
-		const uses = source.split('\n').filter((line) => line.includes('vPane.w'));
-		expect(uses).toHaveLength(1);
-		expect(uses[0]).toContain(`floor(vPane.w * ${SEED_STEPS.toFixed(1)} + 0.5)`);
-		// zOffset alone is a slope factor: nothing for a pane seen square on.
-		expect(m.zOffsetUnits).toBeLessThan(0);
+		return (m.shaderPath as { fragmentSource: string }).fragmentSource;
+	};
+
+	it('draws the crack web by default, built from core/city/shards, and the star with ?panes=round', () => {
+		const shards = source();
+		expect(shards).toContain(`const int POINTS = ${SHARD_POINTS};`);
+		expect(shards).toContain(`${SHARDS.sectors[0].toFixed(1)} + floor(h1(seed + 3.0)`);
+		for (const ring of SHARDS.rings) expect(shards).toContain(String(ring));
+		expect(shards).not.toContain('teeth');
+		const round = source('round');
+		expect(round).toContain('teeth');
+		expect(round).not.toContain('POINTS');
+	});
+
+	it('costs no triangle and no texture: still one quad a pane', () => {
+		const scene = new Scene(new NullEngine());
+		const kit = createGlassKit(scene, layout, CITY_LOOK, { lowPower: false });
+		const n = kit.hit('slam', { x: 33, y: 2, z: -1 }, 1);
+		for (let t = 0; t < 400; t += 16) kit.frame(16, { x: 40, y: 3, z: -30 });
+		expect(kit.stats().panes).toBe(n);
+		const m = scene.getMaterialByName('City broken glass') as ShaderMaterial;
+		expect(Object.keys((m as unknown as { _textures: object })._textures)).toHaveLength(0);
+		expect(scene.textures).toHaveLength(0);
+	});
+
+	it('is picked from the link: shards unless ?panes=round', () => {
+		expect(pickPanes('')).toBe('shards');
+		expect(pickPanes('?biome=city')).toBe('shards');
+		expect(pickPanes('?panes=round')).toBe('round');
+		expect(pickPanes('?panes=ROUND')).toBe('round');
+		expect(pickPanes('?panes=other')).toBe('shards');
 	});
 });
