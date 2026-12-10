@@ -74,7 +74,7 @@ import {
 	type Autopilot,
 	type AutopilotTuning
 } from './mission/autopilot';
-import { SDF1_BREACH } from './mission/breach';
+import type { Sdf1Layout } from './mission/breach';
 import { doorsSealed } from './mission/doors';
 import {
 	createMission,
@@ -242,6 +242,12 @@ export interface RunRules {
 	readonly autopilot?: AutopilotTuning | null;
 	/** `?mission=entry` starts with the breach open (sequencer pickMissionStart); free flight if absent. */
 	readonly missionStart?: MissionStart;
+	/**
+	 * The SDF-1 the mission plays on (#589, mission/breach.ts sdf1Layout): its
+	 * breach, the way in and the hull's box, matching `hull`. The standard
+	 * ship's if absent.
+	 */
+	readonly ship?: Sdf1Layout;
 	/** The tactical intruder (#192, mission/tactics; the default since #302); absent or null for the old route-running chase. */
 	readonly intruderAi?: IntruderAi | null;
 	/** Riding the intruder's thruster wake in the chase (#267, Options > Experimental > Slipstream). Absent or null: off. */
@@ -620,7 +626,7 @@ export function createRun(
 			orientation: { ...(rules.spawn?.orientation ?? { x: 0, y: 0, z: 0, w: 1 }) },
 			speed: (minSpeed + maxSpeed) / 2
 		};
-	const mission = createMission(rules.missionStart);
+	const mission = createMission(rules.missionStart, rules.ship);
 	// The waves (#447) need the city's intruder: it is the first wave.
 	const waving = !!rules.waves && !!arriving && !!rules.lead && !!rules.arrival;
 	const gear = rules.gear
@@ -1875,8 +1881,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	}
 	let autopilot = run.autopilot;
 	const pilot = rules.autopilot;
-	if (pilot && !autopilot && breachOpen(run.mission) && inBreachCone(craft, SDF1_BREACH, pilot)) {
-		autopilot = engageAutopilot(craft, SDF1_BREACH, pilot);
+	const breach = run.mission.ship.breach;
+	if (pilot && !autopilot && breachOpen(run.mission) && inBreachCone(craft, breach, pilot)) {
+		autopilot = engageAutopilot(craft, breach, pilot);
 	}
 	if (pilot && autopilot) {
 		// Scripted, through the middle of the opening: no hull to collide with.

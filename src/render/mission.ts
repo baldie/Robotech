@@ -5,7 +5,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Quat, Vec3 } from '../core/math';
-import { SDF1_BREACH } from '../core/mission/breach';
+import { NEW_SDF1_LAYOUT, type Breach } from '../core/mission/breach';
 import type { MissionState } from '../core/mission/sequencer';
 import type { Projected } from '../ui/hud/targetMarker';
 import { WORLD_GROUP, tagWorld } from './groups';
@@ -158,6 +158,8 @@ export interface MissionViewOptions {
 	readonly foeBurn?: boolean;
 	/** The battle pods (#448, core/foes/pods): which model each foe wears; absent or null, the power armour. */
 	readonly pods?: PodTuning | null;
+	/** Where the breach is: the SDF-1 shown's (#589); the standard ship's if absent. */
+	readonly portal?: Breach;
 }
 
 export function createMissionView(
@@ -171,7 +173,8 @@ export function createMissionView(
 		doors = false,
 		intruder = true,
 		foeBurn = true,
-		pods = null
+		pods = null,
+		portal = NEW_SDF1_LAYOUT.breach
 	}: MissionViewOptions = {}
 ): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
@@ -269,12 +272,13 @@ export function createMissionView(
 	// Beat 7's breach: the torn hole with the city inside (#195), or the old
 	// dark plane (`?breach=off`). The trigger is core (crossedPortal); this is
 	// only what the player sees.
-	const { center } = SDF1_BREACH;
+	const { center } = portal;
 	const breachView = createBreach(scene, breach, {
 		lowPower,
 		reducedMotion,
 		onMeshes,
-		doors
+		doors,
+		portal
 	});
 
 	// A wave's other foes (#447): a pivot each, each model it wears (#448)

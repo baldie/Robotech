@@ -107,7 +107,7 @@ import type { Path } from './core/mission/path';
 import { turnRate } from './core/audio/ambience';
 import { alarmDue, breachTorn, formChanged, gearTurned } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
-import { SDF1_BREACH } from './core/mission/breach';
+import { sdf1Layout } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker } from './ui/hud/targetMarker';
@@ -581,10 +581,13 @@ let liveIntruderAi = pickIntruderAi(search);
 if (aiEdit && liveIntruderAi) {
 	liveIntruderAi = { ...liveIntruderAi, behaviour: pickBehaviour(search, browserStore()) };
 }
-// Today's SDF-1 or the new one (#282, Options > Experimental > New SDF-1).
-const hull = hullProxies(pickSdf1(search));
+// The SDF-1: the new one (#282, standard since #595), or the old one (Options >
+// Experimental > Old SDF-1, #589). Its hull, breach and way in go together.
+const sdf1 = pickSdf1(search);
+const hull = hullProxies(sdf1);
 const spaceRules: RunRules = {
 	fly: createArcadeModel(flightTuning),
+	ship: sdf1Layout(sdf1),
 	hull: {
 		sealed: createGraze(hull.sealed, grazeTuning),
 		open: createGraze(hull.open, grazeTuning)
@@ -751,7 +754,7 @@ const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : hull.open, grazeTuning);
 game.mission.onGlint(() => engineSound.glint());
 // The SDF-1's pinpoint barrier (#265, kept by David 2026-12-09): space only.
-const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower() });
+const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower(), model: sdf1 });
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(search, prefersReducedMotion());
@@ -1931,8 +1934,9 @@ engine.runRenderLoop(() => {
 	const ended = msSinceEnd(run);
 	if (run.doors && (run.autopilot || ended !== null)) {
 		const now = run.clock - STEP_MS + alpha * STEP_MS;
-		holdAt ??= startHold(camera, pose, SDF1_BREACH, now);
-		camera = heldView(camera, SDF1_BREACH, holdAt, now);
+		const breach = run.mission.ship.breach;
+		holdAt ??= startHold(camera, pose, breach, now);
+		camera = heldView(camera, breach, holdAt, now);
 	}
 	// On foot (#222): the pilot, drawn between steps, and the shoulder camera.
 	const cityNow = arrivalCity?.city ?? city;

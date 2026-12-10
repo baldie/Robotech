@@ -51,7 +51,7 @@ import {
 	type TearMesh
 } from '../../core/breach/tear';
 import { doorPlate, doorShift } from '../../core/breach/doors';
-import { SDF1_BREACH } from '../../core/mission/breach';
+import { NEW_SDF1_LAYOUT, type Breach } from '../../core/mission/breach';
 import { WORLD_GROUP } from '../groups';
 import { createBreachEffects } from './effects';
 import { CITY_LOOK } from '../city/looks';
@@ -88,13 +88,16 @@ export interface BreachOptions {
 	readonly paint?: PaintOptions;
 	/** Builds the doors that close behind the craft (#200, `?autopilot=on`). */
 	readonly doors?: boolean;
+	/** Where the hole is: the breach of the SDF-1 shown (#589); the standard ship's if absent. */
+	readonly portal?: Breach;
 }
 
 export function createBreach(scene: Scene, look: BreachLook, options: BreachOptions): BreachView {
 	// Without a stencil buffer the city would draw unmasked, a box sticking out of
 	// the ship's back and sides (#201 review): fall back to the old plane.
 	const torn = look === 'torn' && hasStencil(scene);
-	return torn ? createTorn(scene, options) : createBox(scene);
+	const portal = options.portal ?? NEW_SDF1_LAYOUT.breach;
+	return torn ? createTorn(scene, options, portal) : createBox(scene, portal);
 }
 
 /**
@@ -110,8 +113,8 @@ function hasStencil(scene: Scene): boolean {
 }
 
 /** Beat 7's dark plane on the hull, as it was before #195. */
-function createBox(scene: Scene): BreachView {
-	const { center, normal, halfWidth, halfHeight } = SDF1_BREACH;
+function createBox(scene: Scene, breach: Breach): BreachView {
+	const { center, normal, halfWidth, halfHeight } = breach;
 	const portal = CreatePlane(
 		'Breach',
 		{ width: halfWidth * 2, height: halfHeight * 2, sideOrientation: Mesh.DOUBLESIDE },
@@ -249,12 +252,13 @@ function plainMaterial(scene: Scene, name: string, far: boolean): ShaderMaterial
 const HAZE = new Vector3(...CITY_LOOK.haze);
 
 function cityMaterial(
+	breach: Breach,
 	scene: Scene,
 	name: string,
 	map: BaseTexture,
 	haze: { near: number; far: number; amount: number }
 ): ShaderMaterial {
-	const { center, normal } = SDF1_BREACH;
+	const { center, normal } = breach;
 	const material = new ShaderMaterial(
 		name,
 		scene,
@@ -281,7 +285,11 @@ class Builder {
 	readonly uvs: number[] = [];
 	readonly colors: number[] = [];
 	readonly indices: number[] = [];
-	private readonly at = breachFrame(SDF1_BREACH).at;
+	private readonly at: ReturnType<typeof breachFrame>['at'];
+
+	constructor(breach: Breach) {
+		this.at = breachFrame(breach).at;
+	}
 
 	/** Corners (u, v, d) anticlockwise, with their texture coordinates. */
 	quad(
@@ -364,11 +372,12 @@ function block(
 
 function createTorn(
 	scene: Scene,
-	{ lowPower, reducedMotion, onMeshes, paint, doors = false }: BreachOptions
+	{ lowPower, reducedMotion, onMeshes, paint, doors = false }: BreachOptions,
+	breach: Breach
 ): BreachView {
 	const budget = breachBudget({ lowPower, reducedMotion });
 	const outline = tornOutline();
-	const frame = breachFrame(SDF1_BREACH);
+	const frame = breachFrame(breach);
 	const world = (m: Mesh) => {
 		m.renderingGroupId = WORLD_GROUP;
 		m.isPickable = false;
@@ -403,7 +412,7 @@ function createTorn(
 	const blank = placeholder(scene);
 	const hazy = { near: 300, far: back * 1.1, amount: CITY_LOOK.hazeRange[2] };
 
-	const ground = new Builder();
+	const ground = new Builder(breach);
 	const tile = 400;
 	ground.quad(
 		[
@@ -420,7 +429,7 @@ function createTorn(
 		],
 		1
 	);
-	const roofing = new Builder();
+	const roofing = new Builder(breach);
 	const plate = 300;
 	roofing.quad(
 		[
@@ -454,7 +463,7 @@ function createTorn(
 			0.6
 		);
 	}
-	const backdrop = new Builder();
+	const backdrop = new Builder(breach);
 	backdrop.quad(
 		[
 			[-halfWidth, floor, back],
@@ -471,7 +480,7 @@ function createTorn(
 		1
 	);
 	// The towers: one mesh, one draw.
-	const towers = new Builder();
+	const towers = new Builder(breach);
 	cityLayout().forEach((t, i) => {
 		const offset: [number, number] = [(i * 5) / 16, (i * 7) / 16];
 		const u0 = t.u - t.width / 2,
@@ -495,11 +504,11 @@ function createTorn(
 		backdrop.mesh('Breach backdrop', scene),
 		towers.mesh('Breach towers', scene)
 	];
-	const floorMaterial = cityMaterial(scene, 'Breach floor', blank, hazy);
-	const holdMaterial = cityMaterial(scene, 'Breach hold', blank, hazy);
+	const floorMaterial = cityMaterial(breach, scene, 'Breach floor', blank, hazy);
+	const holdMaterial = cityMaterial(breach, scene, 'Breach hold', blank, hazy);
 	// The far city carries its own haze.
-	const farMaterial = cityMaterial(scene, 'Breach backdrop', blank, { ...hazy, amount: 0 });
-	const towerMaterial = cityMaterial(scene, 'Breach towers', blank, hazy);
+	const farMaterial = cityMaterial(breach, scene, 'Breach backdrop', blank, { ...hazy, amount: 0 });
+	const towerMaterial = cityMaterial(breach, scene, 'Breach towers', blank, hazy);
 	city[0]!.material = floorMaterial;
 	city[1]!.material = holdMaterial;
 	city[2]!.material = farMaterial;
@@ -549,7 +558,7 @@ function createTorn(
 	// close. Close means the particles' range: the deck (1.9 km) is outside it.
 	const nearing = scene.onBeforeRenderObservable.add(() => {
 		const eye = scene.activeCamera?.globalPosition;
-		if (!eye || !effectsAwake(eye)) return;
+		if (!eye || !effectsAwake(eye, breach)) return;
 		painting.hurry();
 		scene.onBeforeRenderObservable.remove(nearing);
 	});
@@ -624,7 +633,7 @@ function createTorn(
 	}
 	shutTo(0);
 
-	const effects = createBreachEffects(scene, outline, budget);
+	const effects = createBreachEffects(scene, breach, outline, budget);
 
 	function tearMesh(
 		name: string,

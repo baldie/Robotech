@@ -331,7 +331,7 @@ The repo's SDF-1 model is in attack configuration — its node names are `head`,
 `torso`, `left`, `right` and `Cannon` — so the arm geometry is present in the
 source asset.
 
-**The new SDF-1 (#281, #282; Options > Experimental > New SDF-1)** is David's
+**The new SDF-1 (#281, #282; the standard since #595, the old one behind Options > Experimental > Old SDF-1)** is David's
 CGTrader purchase. Its arms are two carriers the modeller names `ARMD01` and
 `Armd02`, both with flight decks (marked 20 and 10): the *Macross* movie's ARMD
 carriers rather than the series' Prometheus and Daedalus above, which differ (the

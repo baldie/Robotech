@@ -47,6 +47,20 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 		return container;
 	}
 }));
+/** The sealed SDF-1 (#282, the standard since #589): a stand-in mesh, and the ids asked for. */
+const sealed = vi.hoisted(() => ({ asked: [] as string[] }));
+vi.mock('./sealedModel', async (original) => ({
+	...(await original<object>()),
+	loadSealedModel: async (scene: Scene, id: string) => {
+		sealed.asked.push(id);
+		const { AssetContainer } = await import('@babylonjs/core/assetContainer');
+		const container = new AssetContainer(scene);
+		const mesh = new Mesh(`sealed ${id}`, scene);
+		scene.removeMesh(mesh);
+		container.meshes.push(mesh);
+		return container;
+	}
+}));
 /** Set by a test to make the Earth's maps never arrive. */
 const earthLoad = vi.hoisted(() => ({ hang: false }));
 vi.mock('./earth', async (original) => {
@@ -69,6 +83,7 @@ afterEach(() => {
 	loader.files = undefined;
 	loader.fill = undefined;
 	earthLoad.hang = false;
+	sealed.asked.length = 0;
 	delete (globalThis as SettledTarget)[BACKDROP_SETTLED];
 	delete (globalThis as SettledTarget)[BREACH_SETTLED];
 	vi.restoreAllMocks();
@@ -83,7 +98,7 @@ describe('createScene', () => {
 		expect(game.scene.meshes.map((mesh) => mesh.name)).toEqual(
 			expect.arrayContaining([
 				'/assets/vermillion/slice/scene.gltf',
-				'/assets/sdf1/slice/scene.gltf',
+				'sealed sdf1b',
 				'Breach',
 				'stars'
 			])
@@ -289,16 +304,26 @@ describe('the city biome (#244)', () => {
 		game.scene.dispose();
 	});
 
-	it('still loads both in space', async () => {
+	it('still loads both in space: the new SDF-1 sealed, not the old one (#589)', async () => {
 		const requested: string[] = [];
 		loader.files = async (_scene, url) => void requested.push(url);
 		const game = await createScene(engine);
 		const idle = createMission();
 		game.mission.update(idle, idle, 0);
 		await game.mission.loaded;
-		expect(requested).toContain('/assets/sdf1/slice/scene.gltf');
+		expect(sealed.asked).toEqual(['sdf1b']);
+		expect(requested.some((url) => url.includes('/sdf1/'))).toBe(false);
 		// The intruder is a battle pod (#448, standard since #619), out of the SD kit.
 		expect(requested).toContain('/assets/kits/sd_macross/scene.glb');
+		game.scene.dispose();
+	});
+
+	it('loads the old SDF-1 instead with Options > Experimental > Old SDF-1 (#589)', async () => {
+		const requested: string[] = [];
+		loader.files = async (_scene, url) => void requested.push(url);
+		const game = await createScene(engine, undefined, { search: '?sdf1=old' });
+		expect(sealed.asked).toEqual([]);
+		expect(requested).toContain('/assets/sdf1/slice/scene.gltf');
 		game.scene.dispose();
 	});
 });

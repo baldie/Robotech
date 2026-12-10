@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Quat, Vec3 } from '../math';
 import { STEP_MS } from '../loop';
-import { SDF1_HULL } from './breach';
+import { NEW_SDF1_LAYOUT } from './breach';
 import {
 	ENEMY_AI_DEFAULT,
 	createTactics,
@@ -12,6 +12,8 @@ import {
 	stepTactics
 } from './tactics';
 import { tick } from '../ai/tree';
+
+const { hull: SDF1_HULL } = NEW_SDF1_LAYOUT;
 
 const level: Quat = { x: 0, y: 0, z: 0, w: 1 };
 const player = { position: { x: 0, y: 0, z: 0 }, orientation: level };

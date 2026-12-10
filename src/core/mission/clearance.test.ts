@@ -17,7 +17,7 @@ import { STEP_MS } from '../loop';
 import { add, cross, dot, length, scale, sub, type Quat, type Vec3 } from '../math';
 import { SPAWN_POSITION, shipLength } from '../sdf1';
 import { defaultAutopilotTuning, engageAutopilot, inBreachCone, stepAutopilot } from './autopilot';
-import { SDF1_BREACH } from './breach';
+import { NEW_SDF1_LAYOUT } from './breach';
 import {
 	createMission,
 	defaultMissionTuning,
@@ -27,6 +27,8 @@ import {
 	type PlayerPose
 } from './sequencer';
 import { defaultIntruderAi, type IntruderAi } from './tactics';
+
+const { breach: SDF1_BREACH } = NEW_SDF1_LAYOUT;
 
 const { center: C, normal: N, up: U } = SDF1_BREACH;
 const SIDE = cross(N, U);

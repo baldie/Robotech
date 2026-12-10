@@ -8,7 +8,7 @@ import { ParticleSystem } from '@babylonjs/core/Particles/particleSystem';
 import type { Scene } from '@babylonjs/core/scene';
 import { effectsAwake, type BreachBudget } from '../../core/breach/look';
 import { breachFrame, LIP_DEPTH, type Point2 } from '../../core/breach/tear';
-import { SDF1_BREACH } from '../../core/mission/breach';
+import type { Breach } from '../../core/mission/breach';
 import { WORLD_GROUP } from '../groups';
 
 /** A soft round sprite, `size` pixels square: white, alpha falling off from the middle. */
@@ -30,11 +30,12 @@ function puff(scene: Scene, name: string, size: number, power: number): RawTextu
 
 export function createBreachEffects(
 	scene: Scene,
+	breach: Breach,
 	outline: readonly Point2[],
 	budget: BreachBudget
 ): { enable(on: boolean): void; burst(): void } {
-	const frame = breachFrame(SDF1_BREACH);
-	const { normal, up } = SDF1_BREACH;
+	const frame = breachFrame(breach);
+	const { normal, up } = breach;
 	const n = new Vector3(normal.x, normal.y, normal.z);
 	const centre = frame.at(0, 0, 0);
 	const origin = new Vector3(centre.x, centre.y, centre.z);
@@ -133,7 +134,7 @@ export function createBreachEffects(
 	let enabled = true;
 	scene.onBeforeRenderObservable.add(() => {
 		const eye = scene.activeCamera?.globalPosition;
-		const now = enabled && !!eye && effectsAwake(eye);
+		const now = enabled && !!eye && effectsAwake(eye, breach);
 		if (now !== awake) {
 			awake = now;
 			if (awake) {

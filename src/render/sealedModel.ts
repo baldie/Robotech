@@ -1,8 +1,8 @@
 // Loads a sealed model (#280, core/sealed.ts): fetches its blob, opens it in
 // memory, and hands the bytes straight to Babylon's glTF loader. No .glb url,
 // blob url or file is ever made of the model, so there is nothing for a
-// player to save as a glTF. Not drawn anywhere in the game yet: the swap is
-// #282, behind an Options toggle.
+// player to save as a glTF. The new SDF-1 (#282) is one, the standard ship
+// since #595.
 import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { Scene } from '@babylonjs/core/scene';
@@ -13,6 +13,13 @@ import { unseal } from '../core/sealed';
 export function sealedUrl(id: string): string {
 	return `/assets/sealed/${id}/model.bin`;
 }
+
+/**
+ * What each sealed blob weighs, for the load bar (public/assets/sealed/
+ * sealed.json `bytes`, which sealedModel.test.ts holds this to): the blob is
+ * the largest file of the first load, so the bar counts it.
+ */
+export const SEALED_BYTES: Readonly<Record<string, number>> = { sdf1b: 756_540 };
 
 /** The model's GLB bytes, opened from its blob. Throws when it is missing or will not open. */
 export async function openSealedModel(

@@ -1,5 +1,5 @@
 import { length, sub, type Vec3 } from '../math';
-import { SDF1_BREACH } from '../mission/breach';
+import { NEW_SDF1_LAYOUT, type Breach } from '../mission/breach';
 import { shipLength } from '../sdf1';
 
 /**
@@ -62,6 +62,6 @@ export function breachBudget({
 export const EFFECTS_RANGE = shipLength(300);
 
 /** Whether the camera at `eye` is near enough to the breach to run its particles. */
-export function effectsAwake(eye: Vec3): boolean {
-	return length(sub(eye, SDF1_BREACH.center)) < EFFECTS_RANGE;
+export function effectsAwake(eye: Vec3, breach: Breach = NEW_SDF1_LAYOUT.breach): boolean {
+	return length(sub(eye, breach.center)) < EFFECTS_RANGE;
 }

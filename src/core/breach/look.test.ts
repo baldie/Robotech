@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SDF1_BREACH } from '../mission/breach';
+import { NEW_SDF1_LAYOUT } from '../mission/breach';
 import { add, scale } from '../math';
 import { SPAWN_POSITION } from '../sdf1';
 import { catapultX, defaultIntroTuning, PROMETHEUS_DECK } from '../intro/launch';
 import { breachBudget, effectsAwake, EFFECTS_RANGE, pickBreach } from './look';
+
+const { breach: SDF1_BREACH } = NEW_SDF1_LAYOUT;
 
 describe('pickBreach', () => {
 	it('defaults to the torn hole', () => {

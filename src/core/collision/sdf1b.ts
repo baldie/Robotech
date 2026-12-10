@@ -15,8 +15,7 @@ import { sdf1Proxies, sdf1SealedProxies, span } from './sdf1';
  *
  * The model is posed square to the axes (legs and gun booms upright, carriers
  * straight ahead), so axis-aligned part boxes hug it as closely as today's
- * hand-measured ones. There is no breach notch: the breach (mission/breach.ts)
- * still stands where today's ship has its right elbow (#282 follow-up).
+ * hand-measured ones. The breach's notch is cut from them below (#589).
  */
 export const SDF1B_SPANS: readonly (readonly [number, number, number, number, number, number])[] = [
 	[-308.1, -289.2, -77, -17.3, -69.1, -43.3],
@@ -92,14 +91,61 @@ export const SDF1B_SPANS: readonly (readonly [number, number, number, number, nu
 	[-614.4, -588.7, -647.1, -594.9, 44.2, 79.7]
 ];
 
+type Span6 = readonly [number, number, number, number, number, number];
+
+/**
+ * The breach's notch (#589), canon-size: the portal's 30 x 20 m window on the
+ * right carrier's inner flank (mission/breach.ts NEW_SDF1_LAYOUT, x -315..-285,
+ * y -136..-116, plane z -227) grown by the 7 m collision sphere, from the bay
+ * back to 16 m behind the portal plane, as the old ship's notch was. The
+ * carrier's box (inner face z -225.1, 4 m proud of the plated face at -229)
+ * would stop a craft before the plane; with the notch cut, a craft anywhere in
+ * the window reaches the plane and a few metres past it.
+ */
+const NOTCH: Span6 = [-322, -278, -143, -109, -243, Infinity];
+
+/** `box` less `hole`: up to six boxes around it, or the box itself when they do not meet. */
+export function cutSpan(box: Span6, hole: Span6): Span6[] {
+	const meets = [0, 1, 2].every(
+		(a) => box[2 * a]! < hole[2 * a + 1]! && hole[2 * a]! < box[2 * a + 1]!
+	);
+	if (!meets) return [box];
+	const out: Span6[] = [];
+	const rest = [...box] as [number, number, number, number, number, number];
+	for (const a of [0, 1, 2]) {
+		const lo = rest[2 * a]!;
+		const hi = rest[2 * a + 1]!;
+		if (hole[2 * a]! > lo) {
+			const piece = [...rest] as typeof rest;
+			piece[2 * a + 1] = hole[2 * a]!;
+			out.push(piece);
+			rest[2 * a] = hole[2 * a]!;
+		}
+		if (hole[2 * a + 1]! < hi) {
+			const piece = [...rest] as typeof rest;
+			piece[2 * a] = hole[2 * a + 1]!;
+			out.push(piece);
+			rest[2 * a + 1] = hole[2 * a + 1]!;
+		}
+	}
+	return out;
+}
+
+/** The new ship sealed: every box as the bake measured it. */
 export const sdf1bProxies: readonly Box[] = SDF1B_SPANS.map((s) => span(...s));
+
+/** The new ship with the breach open: the notch cut from every box it meets. */
+export const sdf1bOpenProxies: readonly Box[] = SDF1B_SPANS.flatMap((s) => cutSpan(s, NOTCH)).map(
+	(s) => span(...s)
+);
 
 /**
  * The hull the run collides with, for the SDF-1 shown: sealed (the breach
- * closed) and open. The new ship has no notch to close.
+ * closed) and open. The new ship's sealed hull is the bake's boxes, whose face
+ * stands proud of the portal plane, so a craft stops short of the trigger.
  */
 export function hullProxies(model: Sdf1Model): { sealed: readonly Box[]; open: readonly Box[] } {
 	return model === 'new'
-		? { sealed: sdf1bProxies, open: sdf1bProxies }
+		? { sealed: sdf1bProxies, open: sdf1bOpenProxies }
 		: { sealed: sdf1SealedProxies, open: sdf1Proxies };
 }
