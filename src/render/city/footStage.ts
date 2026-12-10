@@ -28,10 +28,11 @@ import {
 } from '../../core/city/shutters';
 import { createShutterView } from './shutterView';
 import {
+	carStop,
 	createLiftRide,
+	floorAt,
 	liftFor,
 	LIFTS,
-	stopAt,
 	toDoors,
 	type Lift,
 	type LiftWarp
@@ -94,11 +95,13 @@ export interface FootStage {
 	readonly sounds: readonly ShutterSound[];
 	/** How many shutters drew this frame: for a headless check. */
 	readonly shutters: number;
-	/** The lift panel to show (#465), or null: the pilot is at no lift's doors, or riding. */
+	/** The lift panel to show (#465), or null: the pilot is in no lift's car, or it is moving (#571). */
 	readonly lift: LiftPanel | null;
 	/** Ride to the panel's stop `index` (#465): one press. False if there is no panel or no ride. */
 	choose(index: number): boolean;
-	/** 0 clear .. 1 black: the screen's dip over a ride (#465). */
+	/** What the box over the lift's doors shows (#571): the floor the car is at, or '' with none drawn. */
+	readonly indicator: string;
+	/** 0 clear .. 1 black: the screen's dip at a ride's end (#465). */
 	readonly fade: number;
 	/**
 	 * The pilot's intent this step, through the lift (#465): standing still
@@ -157,6 +160,7 @@ export function createFootStage(
 	let riding: Lift | null = null;
 	let panel: { lift: Lift; at: number; offer: LiftPanel } | null = null;
 	let fade = 0;
+	let indicator = '';
 	let warp: LiftWarp | null = null;
 	let warped = false;
 	/** A building's lift, once its inside is held: never builds one. */
@@ -208,7 +212,8 @@ export function createFootStage(
 		warped = false;
 		liftDoors?.reset();
 		liftLeaves?.frame([]);
-		liftView?.frame([]);
+		liftView?.frame([], '');
+		indicator = '';
 		camera = null;
 		const cam = scene.activeCamera;
 		if (cam && near !== null) cam.minZ = near;
@@ -230,6 +235,9 @@ export function createFootStage(
 		},
 		get fade() {
 			return fade;
+		},
+		get indicator() {
+			return indicator;
 		},
 		choose(index) {
 			if (!panel || !ride.go(panel.lift, panel.at, index)) return false;
@@ -335,9 +343,13 @@ export function createFootStage(
 				});
 				const step = liftDoors.step(near, dtMs, LIFTS.slots);
 				liftLeaves.frame(step.drawn);
-				liftView.frame(step.drawn);
+				// The box over the doors (#571): the floor the car is at, counting as it travels.
+				const floor = !here ? -1 : ride.riding ? r.floor : floorAt(here, y);
+				indicator = step.drawn.length ? (here?.stops[floor]?.label ?? '') : '';
+				liftView.frame(step.drawn, indicator);
 				sounds = doors ? [...sounds, ...step.sounds] : step.sounds;
-				const at = here && !ride.riding ? stopAt(here, x, y, z, LIFTS.panel) : -1;
+				// The panel (#571): only in the car, and only with it stopped.
+				const at = here && !ride.riding ? carStop(here, x, y, z) : -1;
 				if (!here || at < 0) panel = null;
 				else if (panel?.lift !== here || panel.at !== at)
 					panel = { lift: here, at, offer: { labels: here.stops.map((s) => s.label), at } };

@@ -1,6 +1,6 @@
 /**
- * The lift's panel (#465): shown while the pilot stands at a lift's open
- * doors, a button for every floor and the roof, laid out as a lift's own
+ * The lift's panel (#465): shown only while the pilot stands in a lift's car
+ * and it is stopped (#571), a button for every floor and the roof, laid out as a lift's own
  * panel is, the street at the bottom and the roof at the top. One tap rides.
  * On a keyboard, with the mouse held for the look, the digits do it: a floor's
  * number, two digits for the tenth floor up (the second within TYPE_MS), and
@@ -8,7 +8,7 @@
  *
  * On a gamepad (#517) the d-pad takes the panel: a highlight starts from the
  * pilot's floor and moves with the d-pad or the left stick, A rides, and B
- * puts the panel away until the pilot comes to the doors again. While the
+ * puts the panel away until the pilot steps into the car again. While the
  * panel has the pad, the stick does not walk, A does not sprint and B does not
  * get back in (`padHeld`). Before the d-pad's first press, A and B are the
  * pilot's as ever.

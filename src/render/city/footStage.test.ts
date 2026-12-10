@@ -147,7 +147,7 @@ describe('the foot stage, streaming insides (#410)', () => {
 		stage.dispose();
 	});
 
-	it('opens a lift at the pilot, offers its floors, and rides to the roof under the black (#465)', () => {
+	it('opens a lift at the pilot, offers its floors only in the car, and rides to the roof (#465, #571)', () => {
 		const world = createFootWorld(layout, proxies, { stream: INTERIOR_STREAM });
 		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 }, doors: () => {} };
 		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null);
@@ -159,16 +159,26 @@ describe('the foot stage, streaming insides (#410)', () => {
 				if (l?.stops.at(-1)?.label === 'R') lift = l;
 			}
 		const ground = lift!.stops[0]!;
-		// Walk up the spine to the lift's doors: they open and the panel offers every stop.
-		let pilot = createPilot({ x: ground.stand[0], y: ground.y, z: ground.stand[1] }, 0);
+		const { door } = ground;
+		// On the landing at its doors: they open, the box over them shows the floor, no panel yet.
+		const m = [(door.a[0] + door.b[0]) / 2, (door.a[1] + door.b[1]) / 2] as const;
+		let pilot = createPilot(
+			{ x: m[0] + door.out[0] * 0.8, y: ground.y, z: m[1] + door.out[1] * 0.8 },
+			0
+		);
 		const heard: string[] = [];
 		for (let i = 0; i < 40; i++) {
 			stage.frame(pilot, 16);
 			heard.push(...stage.sounds.map((s) => s.kind));
 		}
 		expect(stage.building).toBe(lift!.id);
-		expect(stage.lift).toEqual({ labels: lift!.stops.map((s) => s.label), at: 0 });
 		expect(heard).toContain('open');
+		expect(stage.indicator).toBe('1');
+		expect(stage.lift).toBeNull();
+		// In the car: the panel offers every stop.
+		pilot = createPilot({ x: ground.stand[0], y: ground.y, z: ground.stand[1] }, 0);
+		for (let i = 0; i < 5; i++) stage.frame(pilot, 16);
+		expect(stage.lift).toEqual({ labels: lift!.stops.map((s) => s.label), at: 0 });
 		expect(scene.getMeshByName('Lift doors')?.isEnabled()).toBe(true);
 		expect(scene.getMeshByName('Lifts')?.isEnabled()).toBe(true);
 		// What lobbies.test takes out of the lobbies' cap for them.
@@ -179,11 +189,13 @@ describe('the foot stage, streaming insides (#410)', () => {
 		const roof = lift!.stops.length - 1;
 		expect(stage.choose(roof)).toBe(true);
 		expect(stage.lift).toBeNull();
-		// The ride: the pilot held still, the screen to black, then the move, once.
+		// The ride: the pilot held still, the panel away throughout, the box
+		// counting the floors on a clear screen, then a dip and the move, once.
 		const walking = { ...STAND_STILL, forward: 1 };
 		let moved = 0;
 		let darkest = 0;
-		for (let i = 0; i < 150; i++) {
+		const counted: string[] = [];
+		for (let i = 0; i < 500; i++) {
 			const intent = stage.intent(walking);
 			if (intent.warp) {
 				moved++;
@@ -192,17 +204,24 @@ describe('the foot stage, streaming insides (#410)', () => {
 			stage.frame(pilot, 16);
 			heard.push(...stage.sounds.map((s) => s.kind));
 			darkest = Math.max(darkest, stage.fade);
+			if (moved === 0) {
+				expect(stage.lift).toBeNull();
+				if (stage.fade === 0 && counted.at(-1) !== stage.indicator) counted.push(stage.indicator);
+			}
 		}
+		expect(counted).toEqual(lift!.stops.map((s) => s.label));
 		expect(moved).toBe(1);
 		expect(darkest).toBe(1);
 		expect(stage.fade).toBe(0);
 		expect(heard).toContain('close');
 		expect(pilot.position.y).toBe(lift!.stops[roof]!.y);
-		// On the roof, the doors open behind the pilot and the panel offers the ride down.
+		// On the roof, stopped in the car: the doors open, the box says R, the panel offers the ride down.
+		expect(stage.indicator).toBe('R');
 		expect(stage.lift?.at).toBe(roof);
 		expect(stage.intent(walking)).toBe(walking);
 		stage.frame(null, 16);
 		expect(stage.lift).toBeNull();
+		expect(stage.indicator).toBe('');
 		expect(scene.getMeshByName('Lift doors')?.isEnabled()).toBe(false);
 		stage.dispose();
 	});
