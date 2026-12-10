@@ -34,6 +34,7 @@ import { cityFragment, CITY_VERTEX, GLASS_FRAGMENT, SIGN_FRAGMENT, SIMPLE_VERTEX
 import { rigOf } from './shadowRig';
 import { SHADOW_UNIFORMS } from './shadowShader';
 import type { CityLook } from './looks';
+import { decalDepth } from '../decalDepth';
 
 export interface CityView {
 	readonly meshes: readonly Mesh[];
@@ -182,7 +183,7 @@ export function createCity(
 	const material = cityMaterial(scene, 'City', look, { shaded: true });
 	const paint = cityMaterial(scene, 'City paint', look, { shaded: true });
 	// Lane paint lies on the road: pulled forward in depth instead of lifted off it.
-	paint.zOffset = -2;
+	decalDepth(paint);
 	// Daylight for the PBR fighter, which the space lights leave dark in here.
 	// Only the world in here: not the backdrop seen through the window.
 	const lit = scene.meshes.filter((m) => m.renderingGroupId === WORLD_GROUP);
@@ -402,7 +403,7 @@ function signMesh(scene: Scene, signs: CityLayout['signs'], look: CityLook): Mes
 	m.setTexture('atlas', signAtlas(scene));
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
-	m.zOffset = -1;
+	decalDepth(m, 1);
 	mesh.material = m;
 	return mesh;
 }
