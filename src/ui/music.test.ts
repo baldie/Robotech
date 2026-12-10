@@ -11,6 +11,7 @@ class FakeAudio {
 	src = '';
 	loop = false;
 	muted = false;
+	volume = 1;
 	paused = true;
 	plays = 0;
 	currentTime = 0;
@@ -321,6 +322,34 @@ describe('startMusic', () => {
 			expect(() => music.restart()).not.toThrow();
 			expect(FakeAudio.instances[0]!.plays).toBe(plays);
 			expect(button.textContent).toBe('Music unavailable');
+		});
+	});
+
+	describe('duck (#569)', () => {
+		it("dips under Minmei's song, eased, and comes back", () => {
+			const music = startMusic(fakeButton() as unknown as HTMLButtonElement, sound(), {
+				onLaunch: true,
+				sfx: quiet
+			});
+			const audio = FakeAudio.instances[0]!;
+			music.duck(0.2);
+			expect(audio.volume).toBeCloseTo(0.95);
+			for (let i = 0; i < 40; i++) music.duck(0.2);
+			expect(audio.volume).toBe(0.2);
+			for (let i = 0; i < 40; i++) music.duck(1);
+			expect(audio.volume).toBe(1);
+		});
+
+		it('does not dip while the Sound mute silences the song', () => {
+			const soundButton = fakeButton();
+			const music = startMusic(
+				fakeButton() as unknown as HTMLButtonElement,
+				soundButton as unknown as HTMLButtonElement,
+				{ onLaunch: true, sfx: quiet }
+			);
+			soundButton.dispatchEvent(new Event('click'));
+			for (let i = 0; i < 40; i++) music.duck(0.2);
+			expect(FakeAudio.instances[0]!.volume).toBe(1);
 		});
 	});
 });
