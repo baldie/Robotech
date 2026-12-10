@@ -7,6 +7,7 @@ import type { FlightState } from '../flight/model';
 import { aimRay, type AimPoint } from '../gun/aim';
 import { clamp, rotateVector, smoothstep, type Vec3 } from '../math';
 import type { GuardianTuning } from './guardian';
+import { tiltTarget } from './look';
 
 /**
  * The street seat, relative to the craft along its heading: closer than the
@@ -32,8 +33,11 @@ const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => ({
 	z: a.z + (b.z - a.z) * t
 });
 
-/** The seat at `stand` (0 Guardian .. 1 Battloid), and the eye it puts the camera at. */
-function seatAt(pose: FlightState, stand: number) {
+/**
+ * The seat at `stand` (0 Guardian .. 1 Battloid), and the eye it puts the
+ * camera at; its target tilted `tilt` radians up about the eye (#546).
+ */
+function seatAt(pose: FlightState, stand: number, tilt = 0) {
 	const k = smoothstep(0, 1, stand);
 	const mix = (key: keyof typeof STREET_SEAT) =>
 		STREET_SEAT[key] + (BATTLOID_SEAT[key] - STREET_SEAT[key]) * k;
@@ -55,12 +59,12 @@ function seatAt(pose: FlightState, stand: number) {
 		y: p.y + seat.up,
 		z: p.z - ahead.z * seat.back + right.z * seat.side
 	};
-	const target = {
+	const level = {
 		x: p.x + ahead.x * seat.aimAhead + right.x * seat.side,
 		y: p.y + seat.aimUp,
 		z: p.z + ahead.z * seat.aimAhead + right.z * seat.side
 	};
-	return { seat, ahead, eye, target };
+	return { seat, ahead, eye, target: tiltTarget(eye, level, tilt) };
 }
 
 /**
@@ -74,32 +78,42 @@ function seatAt(pose: FlightState, stand: number) {
  * With the mouse's aim (#397, core/gun/aim) the line runs instead from the
  * same eye through the reticle, on the street seat's own camera: up, down or
  * to the side of the street. Without one, today's level line.
+ *
+ * Looking up or down (#546, core/guardian/look) tilts both: the reticle's ray
+ * leaves the tilted camera, and the line without one tilts `tilt` off level.
  */
 export function gunAim(
 	pose: FlightState,
 	stand = 0,
-	point: AimPoint | null = null
+	point: AimPoint | null = null,
+	tilt = 0
 ): { origin: Vec3; direction: Vec3 } {
-	const { ahead, eye, target } = seatAt(pose, stand);
+	const { ahead, eye, target } = seatAt(pose, stand, tilt);
 	if (point) return aimRay(eye, target, point);
-	return { origin: eye, direction: ahead };
+	if (tilt === 0) return { origin: eye, direction: ahead };
+	const c = Math.cos(tilt);
+	return {
+		origin: eye,
+		direction: { x: ahead.x * c, y: Math.sin(tilt), z: ahead.z * c }
+	};
 }
 
 /**
  * The chase view, eased toward the street seat as the transform runs (0 the
  * flight chase, 1 Guardian), and on to Battloid's as it stands (`stand`, 0
  * Guardian .. 1 Battloid, #219). In Guardian the craft is level, so its own
- * forward is the street's.
+ * forward is the street's. `tilt` looks up or down about the eye (#546).
  */
 export function streetView(
 	chase: ChaseView,
 	pose: FlightState,
 	progress: number,
-	stand = 0
+	stand = 0,
+	tilt = 0
 ): ChaseView {
 	const t = smoothstep(0, 1, progress);
 	if (t === 0) return chase;
-	const { eye, target } = seatAt(pose, stand);
+	const { eye, target } = seatAt(pose, stand, tilt);
 	return {
 		...chase,
 		eye: lerp(chase.eye, eye, t),
