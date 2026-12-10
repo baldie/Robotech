@@ -31,7 +31,8 @@ export const INPUTS: readonly Input[] = [
 	'allies',
 	'armed',
 	'exposed',
-	'whim'
+	'whim',
+	'spotted'
 ];
 const CAPABILITIES = ['thrusters', 'flying', 'boss'] as const;
 

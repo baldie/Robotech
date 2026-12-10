@@ -71,7 +71,7 @@ const loose = roamRules(roamed0);
 // Hearing and spotting (#449): the same, with their eyes and ears on, and the pilot loud.
 const hearing = roamRules(roamed0, undefined, null, ALERT);
 const boulevard = layout.streets.find((street) => street.median > 0)!.at;
-function roam(rules = loose, loud = false): { perStep: number; shots: number } {
+function roam(rules = loose, loud = false, machine = false): { perStep: number; shots: number } {
 	let shots = 0;
 	const all: Lead[] = Array.from({ length: ENEMIES }, (_, i) => {
 		const at = { x: -900 + i * 180, y: 50, z: boulevard };
@@ -95,9 +95,10 @@ function roam(rules = loose, loud = false): { perStep: number; shots: number } {
 				all[i]!,
 				rules,
 				{
-					position: pilot,
-					afoot: true,
-					forward: null,
+					// A Battloid striding down the boulevard instead (#585): they charge it.
+					position: machine ? { ...pilot, y: 9 } : pilot,
+					afoot: !machine,
+					forward: machine ? { x: 1, y: 0, z: 0 } : null,
 					...(loud ? { noise: [{ at: pilot, reach: 600 }] } : {})
 				},
 				STEP_MS
@@ -119,4 +120,13 @@ const heard = [roam(hearing, true), roam(hearing, true), roam(hearing, true)].so
 )[0]!;
 console.log(
 	`${ENEMIES} city intruders at large, hearing and looking (#449): ${(heard.perStep * 1000).toFixed(1)} µs per step`
+);
+roam(hearing, true, true);
+const charged = [
+	roam(hearing, true, true),
+	roam(hearing, true, true),
+	roam(hearing, true, true)
+].sort((a, b) => a.perStep - b.perStep)[0]!;
+console.log(
+	`${ENEMIES} city intruders charging a Veritech (#585): ${(charged.perStep * 1000).toFixed(1)} µs per step (${charged.shots} rounds a minute between them)`
 );

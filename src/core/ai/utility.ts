@@ -53,10 +53,14 @@ export interface Situation {
 	 * Veritech, 1, or on foot, 0. `exposed`: a pilot on foot out in the open,
 	 * 1, or under a roof or in the machine, 0. `whim`: its mood, 0-1, drifting
 	 * slowly, so what it does "sometimes" is a curve like any other.
+	 * `spotted` (#585): it has you, 1 (its eyes found you, #449, and it has
+	 * not lost you since), or it does not, 0: whichever you are in, so a
+	 * spotted Veritech is fought like a spotted pilot.
 	 */
 	readonly armed?: number;
 	readonly exposed?: number;
 	readonly whim?: number;
+	readonly spotted?: number;
 	readonly can: Capabilities;
 }
 

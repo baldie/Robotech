@@ -70,9 +70,10 @@ export const INTRUDER_BEHAVIOUR: Behaviour = {
 
 /**
  * The city intruder's actions (#411), once it is loose in Macross City: the
- * order breaks exact ties. `wander` roams the street grid; `havoc` hovers and
- * shoots up the buildings at hand; `wary` keeps its distance from a Veritech
- * and holds its fire; `hunt` stalks a pilot on foot.
+ * order breaks exact ties. `wander` roams the street grid (and goes to look
+ * at what it heard, #449); `havoc` hovers and shoots up the buildings at
+ * hand; `wary` breaks off from a Veritech and holds its fire; `hunt` comes
+ * after you: a pilot on foot, or the machine once it has spotted it (#585).
  */
 export const CITY_ACTIONS = ['wander', 'havoc', 'wary', 'hunt'] as const;
 export type CityAction = (typeof CITY_ACTIONS)[number];
@@ -81,9 +82,14 @@ export type CityAction = (typeof CITY_ACTIONS)[number];
  * Its rules, read by the same scorer and editable in the same editor (#286).
  *
  * Taste call (pacing), a guess not yet seen by David: it roams; with its guns
- * cool (`ammo`) it stops to shoot up a street; a Veritech inside 600 m, or
- * one aiming at it, puts it on its guard; a pilot on foot it does not fear,
- * and in the mood (`whim`) it comes after one in the open inside 520 m.
+ * cool (`ammo`) it stops to shoot up a street; a pilot on foot it does not
+ * fear, and in the mood (`whim`) it comes after one in the open inside 520 m.
+ * Spotted, it charges, on foot or in the machine (#585, David: "They're not
+ * really coming to fight unless they see me walking around on foot"): a
+ * Veritech it has spotted it fights inside 800 m, fading out by 1200 m, mood
+ * or not. Only badly hurt, under 25% and all-out by 10%, does it break off
+ * from one (`wary`). Nothing here reacts to a Veritech it has not spotted:
+ * it hears one, and goes to look (#449).
  */
 export const CITY_BEHAVIOUR: Behaviour<CityAction> = {
 	/** Roams: what it does when nothing else scores. */
@@ -93,29 +99,31 @@ export const CITY_BEHAVIOUR: Behaviour<CityAction> = {
 		weight: 0.7,
 		considerations: [{ input: 'ammo', curve: { kind: 'ramp', from: 0, to: 0.2 } }]
 	},
-	/** On its guard against a Veritech close by... */
+	/** Breaks off from a Veritech it has spotted, when it is badly hurt. */
 	wary: {
 		weight: 0.95,
 		considerations: [
 			{ input: 'armed', curve: { kind: 'ramp', from: 0, to: 1 } },
-			{ input: 'distance', curve: { kind: 'ramp', from: 600, to: 250 } }
-		],
-		/** ...or one aiming at it, wherever it is. */
-		or: {
-			weight: 0.95,
-			considerations: [
-				{ input: 'armed', curve: { kind: 'ramp', from: 0, to: 1 } },
-				{ input: 'threat', curve: { kind: 'ramp', from: 0.15, to: 0.5 } }
-			]
-		}
+			{ input: 'spotted', curve: { kind: 'ramp', from: 0, to: 1 } },
+			{ input: 'health', curve: { kind: 'ramp', from: 0.25, to: 0.1 } }
+		]
 	},
-	/** Comes after a pilot on foot in the open, close enough, when the mood takes it. */
+	/** Comes after a pilot on foot in the open, close enough, when the mood takes it... */
 	hunt: {
 		weight: 0.9,
 		considerations: [
 			{ input: 'exposed', curve: { kind: 'ramp', from: 0, to: 1 } },
 			{ input: 'distance', curve: { kind: 'ramp', from: 520, to: 260 } },
 			{ input: 'whim', curve: { kind: 'ramp', from: 0.35, to: 0.6 } }
-		]
+		],
+		/** ...or charges a Veritech it has spotted, whatever its mood (#585). */
+		or: {
+			weight: 0.9,
+			considerations: [
+				{ input: 'armed', curve: { kind: 'ramp', from: 0, to: 1 } },
+				{ input: 'spotted', curve: { kind: 'ramp', from: 0, to: 1 } },
+				{ input: 'distance', curve: { kind: 'ramp', from: 1200, to: 800 } }
+			]
+		}
 	}
 };
