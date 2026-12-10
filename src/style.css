@@ -570,6 +570,17 @@ nav,
 	background: var(--ui-phos);
 	border-color: var(--ui-phos);
 }
+/* The gamepad's highlight (#517): the menus' focus, filled white with black
+   numerals; on the pilot's own floor, a white frame round its green. */
+#lift button[data-pad] {
+	outline: 2px solid var(--ui-focus);
+	outline-offset: 2px;
+}
+#lift button[data-pad]:not([aria-current]) {
+	color: #000;
+	background: var(--ui-focus);
+	border-color: var(--ui-focus);
+}
 @media (hover: hover) {
 	#lift button:not([aria-current]):hover {
 		background: var(--ui-fill-hover);
