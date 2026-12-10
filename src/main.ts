@@ -1232,7 +1232,9 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 		return;
 	}
 	cassetteView ??= kit.view();
-	cassetteView?.frame(c.phase, eye);
+	// A shop's building fallen (#531): its fittings and signs go with it.
+	const ruins = ruinsNow();
+	cassetteView?.frame(c.phase, eye, ruins ? (id) => ruins.ruins.fallen(id) : undefined);
 	// What it drew, for a headless check.
 	const drawn = cassetteView?.stats();
 	const said = drawn ? `${drawn.drawCalls}:${drawn.triangles}` : '';
@@ -2147,7 +2149,9 @@ engine.runRenderLoop(() => {
 	// Building destruction (#454): what was hit lands, and what was finished off comes down.
 	const ruins = ruinsNow();
 	if (ruins) {
-		for (const e of ruins.frame(frozen || paused ? 0 : fxDt)) ruinEvent(ruins, e, view.eye);
+		// The pilot's feet (#531): inside a badly hurt building, smoke pools under the ceiling round them.
+		const feet = run.foot?.position ?? null;
+		for (const e of ruins.frame(frozen || paused ? 0 : fxDt, feet)) ruinEvent(ruins, e, view.eye);
 		// David (#446): the last depot standing takes 1.5 times the hits. Once a run.
 		if (rules.repair) toughenLastDepot(ruins.ruins, depotIds());
 		if (import.meta.env.MODE !== 'production') {

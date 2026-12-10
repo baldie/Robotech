@@ -11,7 +11,7 @@ import { seeded } from '../../core/breach/random';
 import { pileRectAt, type RubbleShape } from '../../core/city/ruin';
 import { Geo, P, rgb, scaleRGB, type FaceStyle, type RGB, type V3 } from './geometry';
 
-/** How the rubble is coloured. Taste call (materials): the #454 card's options. */
+/** How the rubble is coloured. David's verdict A on #537: wall-tinted concrete. */
 export interface RubbleLook {
 	/** The concrete the heap is mostly made of. */
 	readonly concrete: RGB;
@@ -25,22 +25,14 @@ export interface RubbleLook {
 	readonly edge: number;
 }
 
-export type RubbleLookId = 'a' | 'b' | 'c';
-
-export const RUBBLE_LOOKS: Readonly<Record<RubbleLookId, RubbleLook>> = {
-	/** A (shipped): a pale concrete heap with the building's colour in it, slabs of its own walls. */
-	a: { concrete: rgb('#b9b0a2'), wallShare: 0.4, heap: 0.86, slab: 1, edge: 0.72 },
-	/** B: plain grey concrete, heap and slabs alike: the building's colour gone. */
-	b: { concrete: rgb('#a9a9a6'), wallShare: 0, heap: 0.92, slab: 0, edge: 0.75 },
-	/** C: scorched: a dark, sooty heap, the slabs' colour burnt down. */
-	c: { concrete: rgb('#6b625c'), wallShare: 0.2, heap: 0.85, slab: 0.55, edge: 0.6 }
+/** A pale concrete heap with the building's colour in it, slabs of its own walls (#537, A). */
+export const RUBBLE_LOOK: RubbleLook = {
+	concrete: rgb('#b9b0a2'),
+	wallShare: 0.4,
+	heap: 0.86,
+	slab: 1,
+	edge: 0.72
 };
-
-/** `?rubble=b|c` (Options > Experimental, the #537 card): which look; A otherwise. */
-export function pickRubbleLook(search: string): RubbleLookId {
-	const raw = new URLSearchParams(search).get('rubble')?.trim().toLowerCase();
-	return raw === 'b' || raw === 'c' ? raw : 'a';
-}
 
 const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: V3, b: V3): V3 => [
@@ -113,7 +105,7 @@ export function rubble(
 	shape: RubbleShape,
 	wall: RGB,
 	budget: number,
-	look: RubbleLook = RUBBLE_LOOKS.a
+	look: RubbleLook = RUBBLE_LOOK
 ): number {
 	const start = g.triangleCount;
 	const rnd = seeded(Math.floor(shape.seed * 2 ** 31) + 1);

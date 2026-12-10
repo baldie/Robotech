@@ -121,11 +121,35 @@ export const RUBBLE_SMOKE: SmokeSpec = {
 	flame: false
 };
 
+/**
+ * Smoke under the ceiling of a badly hurt building (#531), round the pilot
+ * inside it: slow, low, dark, pooling against the slab rather than rising
+ * through it.
+ */
+export const CEILING_SMOKE: SmokeSpec = {
+	life: [5, 8],
+	size: [1.4, 2.6],
+	sizeJitter: [0.8, 1.2],
+	rise: 0.25,
+	scatter: 0.5,
+	drag: 1.2,
+	spread: 2.5,
+	wind: [0.15, 0.08],
+	spin: 0.2,
+	alpha: 0.55,
+	fadeIn: 0.15,
+	fadeOut: 0.6,
+	tone: [0.75, 0.6],
+	flame: false
+};
+
 type Tier = 'desktop' | 'lowPower';
 
 export const RUIN_SMOKE = {
 	/** Buildings smoking from their windows at once, and each one's live puffs. */
 	window: { slots: { desktop: 4, lowPower: 2 }, cap: { desktop: 28, lowPower: 12 } },
+	/** Under the ceiling round the pilot inside a badly hurt building (#531): one floor at a time. */
+	ceiling: { slots: { desktop: 1, lowPower: 1 }, cap: { desktop: 24, lowPower: 8 } },
 	/** Buildings rumbling at once. */
 	dust: { slots: { desktop: 2, lowPower: 1 }, cap: { desktop: 60, lowPower: 24 } },
 	/** Collapses in the air at once, and the puffs of each. */
@@ -144,6 +168,7 @@ export function ruinSmokeCapacity(lowPower: boolean): number {
 	const r = RUIN_SMOKE;
 	return (
 		r.window.slots[t] * r.window.cap[t] +
+		r.ceiling.slots[t] * r.ceiling.cap[t] +
 		r.dust.slots[t] * r.dust.cap[t] +
 		r.burst.slots[t] * r.burst.cap[t] +
 		r.fire.slots[t] * (r.fire.flame[t] + r.fire.smoke[t])
@@ -170,6 +195,11 @@ export interface RuinSmoke {
 	readonly capacity: number;
 	/** Badly hurt: smoke from its windows, at `spots`, from `now` (seconds). */
 	wound(building: number, spots: readonly Vec3[], now: number): void;
+	/**
+	 * The pilot is inside badly hurt `building` (#531): smoke under the
+	 * ceiling at `spots` round them, from `now`. No spots: none.
+	 */
+	haze(building: number, spots: readonly Vec3[], now: number): void;
 	/** Rumbling: dust down its walls, at `spots`. */
 	rumble(building: number, spots: readonly Vec3[], now: number): void;
 	/**
@@ -218,6 +248,7 @@ export function createRuinSmoke({
 			on: false
 		});
 	const windows = slots(r.window.slots[t], () => [steady(WINDOW_SMOKE, r.window.cap[t], 0.9)]);
+	const ceilings = slots(r.ceiling.slots[t], () => [steady(CEILING_SMOKE, r.ceiling.cap[t], 0.9)]);
 	const dust = slots(r.dust.slots[t], () => [steady(DUST_FALL, r.dust.cap[t], 0.95)]);
 	const bursts = slots(r.burst.slots[t], () => [
 		addEmitter(system, COLLAPSE_BURST, { at: origin, cap: r.burst.cap[t], on: false })
@@ -270,11 +301,22 @@ export function createRuinSmoke({
 		wound(building, spots, now) {
 			take(windows, building, spots, now);
 		},
+		haze(building, spots, now) {
+			if (!spots.length) {
+				release(ceilings, building);
+				return;
+			}
+			const slot = ceilings.find((c) => c.building === building);
+			// The same floor round the same pilot: move the spots, keep the clock.
+			if (slot) slot.spots = spots;
+			else take(ceilings, building, spots, now);
+		},
 		rumble(building, spots, now) {
 			take(dust, building, spots, now);
 		},
 		fall(building, burst, at, now) {
 			release(windows, building);
+			release(ceilings, building);
 			release(dust, building);
 			if (burst.length) {
 				const slot = take(bursts, building, [], now);
@@ -299,6 +341,7 @@ export function createRuinSmoke({
 				if (!phase || phase === 'quiet') s.building = -1;
 			}
 			hop(windows);
+			hop(ceilings);
 			hop(dust);
 			hop(fires);
 			stepSmoke(system, now, dt);
@@ -306,11 +349,11 @@ export function createRuinSmoke({
 		get busy() {
 			return (
 				system.liveCount > 0 ||
-				[...windows, ...dust, ...fires].some((s) => s.emitters.some((e) => e.on))
+				[...windows, ...ceilings, ...dust, ...fires].some((s) => s.emitters.some((e) => e.on))
 			);
 		},
 		reset() {
-			for (const s of [...windows, ...dust, ...bursts, ...fires]) {
+			for (const s of [...windows, ...ceilings, ...dust, ...bursts, ...fires]) {
 				s.building = -1;
 				s.since = -Infinity;
 				s.spots = [];

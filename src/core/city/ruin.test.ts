@@ -15,6 +15,7 @@ import {
 	wallSpots
 } from './ruin';
 import { createInteriorStream } from './stream';
+import { createFootWorld } from '../onfoot/world';
 
 const layout = macrossCity(5);
 const heights = layout.buildings.map((b) => Math.max(...b.parts.map((p) => p.y1)));
@@ -163,5 +164,26 @@ describe('a fallen building has no inside (#454)', () => {
 		expect(stream.has(0)).toBe(false);
 		stream.reopen();
 		expect(stream.isClosed(0)).toBe(false);
+	});
+
+	it('wrecks a badly hurt building’s offices, and the pilot runs into the wreck (#531)', () => {
+		const world = createFootWorld(layout, cityProxies(layout), { offices: true });
+		const p = layout.buildings[0]!.parts[0]!;
+		const x = (p.x0 + p.x1) / 2,
+			z = (p.z0 + p.z1) / 2;
+		const boxes = () =>
+			world
+				.near(x, z, 30, 0.3, 2)
+				.map((b) => `${b.center.x.toFixed(3)},${b.center.y.toFixed(3)},${b.center.z.toFixed(3)}`)
+				.sort()
+				.join(';');
+		const whole = boxes();
+		expect(world.interiors.isWrecked(0)).toBe(false);
+		world.interiors.wreck(0);
+		expect(world.interiors.isWrecked(0)).toBe(true);
+		expect(boxes()).not.toBe(whole);
+		world.interiors.reopen();
+		expect(world.interiors.isWrecked(0)).toBe(false);
+		expect(boxes()).toBe(whole);
 	});
 });
