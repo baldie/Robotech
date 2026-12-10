@@ -1,0 +1,322 @@
+/**
+ * A building coming down (#454) on the soft smoke system (#402): the smoke
+ * that pours from a badly hurt building's windows, the dust it sheds while it
+ * rumbles, the big inked dust burst that covers its swap to rubble, and the
+ * rubble burning, then only smoking. Engine-free; render/city/ruinView.ts
+ * draws the pool.
+ *
+ * One pool, one draw call while anything smokes and none after. Each kind has
+ * a fixed few slots: a building that needs one when all are taken takes the
+ * oldest's, whose puffs already in the air finish where they were.
+ *
+ * Its puffs are two triangles each. The pool is counted (#519): what fits
+ * its share of the effects' slice (core/city/fxBudget `buildingRuins`) is
+ * drawn from there, and the rest is carved out of the broken glass's cap
+ * (`ruinCede`, core/city/glass GlassOptions.cede), a pane being two
+ * triangles too. The city's line is unchanged.
+ *
+ * Taste call (colour-lighting, pacing): sizes, rates and times are guesses,
+ * not yet seen by David.
+ */
+import type { Vec3 } from '../math';
+import { fxShare } from '../city/fxBudget';
+import {
+	addEmitter,
+	createSmokeSystem,
+	spawn,
+	steadyRate,
+	stepSmoke,
+	type Emitter,
+	type SmokeSpec,
+	type SmokeSystem
+} from './system';
+
+/** Smoke pouring from the empty windows: grey, thick, leaning with the wind. */
+export const WINDOW_SMOKE: SmokeSpec = {
+	life: [3.5, 5.5],
+	size: [1.6, 6.5],
+	sizeJitter: [0.8, 1.2],
+	rise: 2.4,
+	scatter: 1.1,
+	drag: 1,
+	spread: 0.8,
+	wind: [0.7, 0.3],
+	spin: 0.35,
+	alpha: 0.78,
+	fadeIn: 0.08,
+	fadeOut: 0.55,
+	tone: [0.8, 0.45],
+	flame: false
+};
+
+/** Dust shed down the walls while it rumbles: pale, falling. */
+export const DUST_FALL: SmokeSpec = {
+	life: [1.6, 2.6],
+	size: [0.9, 3.4],
+	sizeJitter: [0.8, 1.25],
+	rise: -3,
+	scatter: 1.2,
+	drag: 0.8,
+	spread: 1.5,
+	wind: [0.2, 0.1],
+	spin: 0.4,
+	alpha: 0.72,
+	fadeIn: 0.1,
+	fadeOut: 0.5,
+	tone: [0.05, 0.15],
+	flame: false
+};
+
+/** The collapse: a big rolling burst of pale dust over the whole footprint. */
+export const COLLAPSE_BURST: SmokeSpec = {
+	life: [3, 4.6],
+	size: [4, 12],
+	sizeJitter: [0.8, 1.25],
+	rise: 3.5,
+	scatter: 9,
+	drag: 0.9,
+	spread: 2,
+	wind: [0.3, 0.12],
+	spin: 0.3,
+	alpha: 0.96,
+	fadeIn: 0.03,
+	fadeOut: 0.6,
+	tone: [0, 0.25],
+	flame: false
+};
+
+/** The rubble's flames: a few licking up out of the pile. */
+export const RUBBLE_FLAME: SmokeSpec = {
+	life: [0.5, 0.9],
+	size: [1.5, 0.5],
+	sizeJitter: [0.75, 1.2],
+	rise: 3.6,
+	scatter: 0.7,
+	drag: 0.35,
+	spread: 1.4,
+	wind: [0.3, 0.12],
+	spin: 1.2,
+	alpha: 0.6,
+	fadeIn: 0.12,
+	fadeOut: 0.45,
+	tone: [0, 1],
+	flame: true
+};
+
+/** The rubble's smoke: a dark column greying as it climbs. */
+export const RUBBLE_SMOKE: SmokeSpec = {
+	life: [5, 7.5],
+	size: [1.4, 5.4],
+	sizeJitter: [0.85, 1.2],
+	rise: 3,
+	scatter: 0.6,
+	drag: 1.2,
+	spread: 1.4,
+	wind: [0.7, 0.3],
+	spin: 0.3,
+	alpha: 0.72,
+	fadeIn: 0.06,
+	fadeOut: 0.6,
+	tone: [1, 0.4],
+	flame: false
+};
+
+type Tier = 'desktop' | 'lowPower';
+
+export const RUIN_SMOKE = {
+	/** Buildings smoking from their windows at once, and each one's live puffs. */
+	window: { slots: { desktop: 4, lowPower: 2 }, cap: { desktop: 28, lowPower: 12 } },
+	/** Buildings rumbling at once. */
+	dust: { slots: { desktop: 2, lowPower: 1 }, cap: { desktop: 60, lowPower: 24 } },
+	/** Collapses in the air at once, and the puffs of each. */
+	burst: { slots: { desktop: 2, lowPower: 1 }, cap: { desktop: 100, lowPower: 40 } },
+	/** Piles burning at once: each its flames and its smoke. */
+	fire: {
+		slots: { desktop: 3, lowPower: 1 },
+		flame: { desktop: 10, lowPower: 5 },
+		smoke: { desktop: 26, lowPower: 12 }
+	}
+} as const;
+
+/** Every puff the pool can hold: what it takes from the glass's cap. */
+export function ruinSmokeCapacity(lowPower: boolean): number {
+	const t: Tier = lowPower ? 'lowPower' : 'desktop';
+	const r = RUIN_SMOKE;
+	return (
+		r.window.slots[t] * r.window.cap[t] +
+		r.dust.slots[t] * r.dust.cap[t] +
+		r.burst.slots[t] * r.burst.cap[t] +
+		r.fire.slots[t] * (r.fire.flame[t] + r.fire.smoke[t])
+	);
+}
+
+/**
+ * Puffs of the pool the effects' slice cannot hold: the broken glass gives
+ * up this many panes for them (#454, #519).
+ */
+export function ruinCede(lowPower: boolean): number {
+	return Math.max(0, ruinSmokeCapacity(lowPower) - fxShare('buildingRuins', lowPower) / 2);
+}
+
+interface Slot {
+	readonly emitters: readonly Emitter[];
+	building: number;
+	since: number;
+	spots: readonly Vec3[];
+}
+
+export interface RuinSmoke {
+	readonly system: SmokeSystem;
+	readonly capacity: number;
+	/** Badly hurt: smoke from its windows, at `spots`, from `now` (seconds). */
+	wound(building: number, spots: readonly Vec3[], now: number): void;
+	/** Rumbling: dust down its walls, at `spots`. */
+	rumble(building: number, spots: readonly Vec3[], now: number): void;
+	/**
+	 * Down: its window smoke and dust stop, the burst goes up over `burst`,
+	 * and its pile burns at `fires`.
+	 */
+	fall(building: number, burst: readonly Vec3[], fires: readonly Vec3[], now: number): void;
+	/**
+	 * A step of `dt` seconds ending at `now`. `pile` says how a fallen
+	 * building's rubble is: burning, smoking or quiet.
+	 */
+	step(
+		now: number,
+		dt: number,
+		pile: (building: number) => 'burning' | 'smoking' | 'quiet' | null
+	): void;
+	readonly busy: boolean;
+	reset(): void;
+}
+
+export function createRuinSmoke({
+	lowPower,
+	rnd
+}: {
+	lowPower: boolean;
+	rnd: () => number;
+}): RuinSmoke {
+	const t: Tier = lowPower ? 'lowPower' : 'desktop';
+	const r = RUIN_SMOKE;
+	const capacity = ruinSmokeCapacity(lowPower);
+	const system = createSmokeSystem(capacity, rnd);
+	const origin = { x: 0, y: 0, z: 0 };
+	const avg = (s: SmokeSpec) => (s.life[0] + s.life[1]) / 2;
+	const slots = (n: number, make: () => Emitter[]): Slot[] =>
+		Array.from({ length: n }, () => ({
+			emitters: make(),
+			building: -1,
+			since: -Infinity,
+			spots: []
+		}));
+	const steady = (spec: SmokeSpec, cap: number, share: number) =>
+		addEmitter(system, spec, {
+			at: origin,
+			cap,
+			rate: steadyRate(cap, avg(spec), share),
+			on: false
+		});
+	const windows = slots(r.window.slots[t], () => [steady(WINDOW_SMOKE, r.window.cap[t], 0.9)]);
+	const dust = slots(r.dust.slots[t], () => [steady(DUST_FALL, r.dust.cap[t], 0.95)]);
+	const bursts = slots(r.burst.slots[t], () => [
+		addEmitter(system, COLLAPSE_BURST, { at: origin, cap: r.burst.cap[t], on: false })
+	]);
+	const fires = slots(r.fire.slots[t], () => [
+		steady(RUBBLE_FLAME, r.fire.flame[t], 0.85),
+		steady(RUBBLE_SMOKE, r.fire.smoke[t], 0.9)
+	]);
+
+	/** The slot this building has, or the oldest. */
+	const take = (list: Slot[], building: number, spots: readonly Vec3[], now: number): Slot => {
+		let slot = list.find((s) => s.building === building);
+		if (!slot) {
+			slot = list[0]!;
+			for (const s of list) if (s.since < slot.since) slot = s;
+		}
+		slot.building = building;
+		slot.since = now;
+		slot.spots = spots;
+		for (const e of slot.emitters) {
+			e.on = spots.length > 0;
+			e.carry = 0;
+		}
+		return slot;
+	};
+	const release = (list: Slot[], building: number) => {
+		for (const s of list)
+			if (s.building === building) {
+				s.building = -1;
+				for (const e of s.emitters) e.on = false;
+			}
+	};
+	/** Each emitter of an active slot moved to one of its spots for this step's puffs. */
+	const hop = (list: Slot[]) => {
+		for (const s of list) {
+			if (s.building < 0 || !s.spots.length) continue;
+			s.emitters.forEach((e, k) => {
+				const p = s.spots[Math.floor(rnd() * s.spots.length)]!;
+				const q = k === 0 ? p : s.spots[Math.floor(rnd() * s.spots.length)]!;
+				e.x = q.x;
+				e.y = q.y;
+				e.z = q.z;
+			});
+		}
+	};
+
+	return {
+		system,
+		capacity,
+		wound(building, spots, now) {
+			take(windows, building, spots, now);
+		},
+		rumble(building, spots, now) {
+			take(dust, building, spots, now);
+		},
+		fall(building, burst, at, now) {
+			release(windows, building);
+			release(dust, building);
+			if (burst.length) {
+				const slot = take(bursts, building, [], now);
+				const e = slot.emitters[0]!;
+				for (let i = 0; i < e.cap; i++) {
+					const p = burst[i % burst.length]!;
+					e.x = p.x;
+					e.y = p.y;
+					e.z = p.z;
+					// Rolling out over a quarter second, the first of it at once.
+					spawn(system, e, now + 0.25 * rnd() * (i / e.cap));
+				}
+			}
+			if (at.length) take(fires, building, at, now);
+		},
+		step(now, dt, pile) {
+			for (const s of fires) {
+				if (s.building < 0) continue;
+				const phase = pile(s.building);
+				s.emitters[0]!.on = phase === 'burning';
+				s.emitters[1]!.on = phase === 'burning' || phase === 'smoking';
+				if (!phase || phase === 'quiet') s.building = -1;
+			}
+			hop(windows);
+			hop(dust);
+			hop(fires);
+			stepSmoke(system, now, dt);
+		},
+		get busy() {
+			return (
+				system.liveCount > 0 ||
+				[...windows, ...dust, ...fires].some((s) => s.emitters.some((e) => e.on))
+			);
+		},
+		reset() {
+			for (const s of [...windows, ...dust, ...bursts, ...fires]) {
+				s.building = -1;
+				s.since = -Infinity;
+				s.spots = [];
+				for (const e of s.emitters) e.on = false;
+			}
+			stepSmoke(system, Number.MAX_SAFE_INTEGER / 2, 0);
+		}
+	};
+}

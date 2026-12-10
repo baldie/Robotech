@@ -564,6 +564,8 @@ export interface CityCollider {
 	/** The graze for the grid cell `p` stands in, built once and kept. */
 	near(p: Vec3): Graze;
 	readonly graze: Graze;
+	/** The boxes it sweeps, the buildings' parts first (#454 brings a fallen one's down in place). */
+	readonly proxies: readonly Box[];
 }
 
 /**
@@ -628,7 +630,7 @@ export function cityCollider(
 		const walls = hold(previous, first.state, dtMs);
 		return contain(walls.contact ? walls : first, tuning.radius);
 	};
-	return { near, graze };
+	return { near, graze, proxies };
 }
 
 /**

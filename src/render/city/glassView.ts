@@ -325,6 +325,10 @@ export interface GlassKit {
 	readonly inside: number;
 	/** A new run: every pane whole, no glass in the air or on the ground. */
 	reset(): void;
+	/** A building badly hurt (#454): all its glass at once, up to `most` panes. */
+	shatter(building: number, most: number): number;
+	/** A building fallen (#454): its broken panes go with it, and its glass breaks no more. */
+	fell(building: number): void;
 	/** Whether broken glass lies on the ground within `reach` m of `at` (#416: a footstep's crunch). */
 	underfoot(at: Vec3, reach: number): boolean;
 	/** What it draws now: panes broken, shards falling, flakes down, triangles, draw calls. */
@@ -402,11 +406,11 @@ export function createGlassKit(
 	scene: Scene,
 	layout: CityLayout,
 	look: CityLook,
-	{ lowPower }: { lowPower: boolean }
+	{ lowPower, cede = 0 }: { lowPower: boolean; cede?: number }
 ): GlassKit {
-	const glass = new Glass(layout, { lowPower });
+	const glass = new Glass(layout, { lowPower, cede });
 	const debris = new Debris({ lowPower });
-	const maxPanes = lowPower ? GLASS.maxBroken.lowPower : GLASS.maxBroken.desktop;
+	const maxPanes = (lowPower ? GLASS.maxBroken.lowPower : GLASS.maxBroken.desktop) - cede;
 	const key = new Vector3(...look.key).normalize();
 
 	// The broken panes: four corners each, written once.
@@ -678,6 +682,39 @@ export function createGlassKit(
 			writeGlitter();
 			if (debris.shards.count > 0 || shards.mesh.isVisible) writeShards();
 			return due.length ? due.map((b) => heardOf(b, eye)) : NONE;
+		},
+		shatter(building, most) {
+			return glass.shatter(building, now, most);
+		},
+		fell(building) {
+			glass.fell(building);
+			// Its panes out of the buffer: the rest close up behind them, in their order.
+			const kinds: [string, number][] = [
+				[VertexBuffer.PositionKind, 12],
+				[VertexBuffer.UVKind, 8],
+				['pane', 16],
+				['side', 12]
+			];
+			const side = panes.data['side']!;
+			let to = 0;
+			let first = -1;
+			for (let from = 0; from < paneCount; from++) {
+				if (side[from * 12 + 2] === building) {
+					if (first < 0) first = from;
+					continue;
+				}
+				if (to !== from)
+					for (const [kind, n] of kinds) {
+						const d = panes.data[kind]!;
+						d.copyWithin(to * n, from * n, from * n + n);
+					}
+				to++;
+			}
+			if (first < 0) return;
+			paneCount = to;
+			for (const [kind, n] of kinds)
+				upload(panes.mesh, kind, panes.data[kind]!, first * n, paneCount * n);
+			drawFirst(panes.mesh, paneCount, 4, 6);
 		},
 		reset() {
 			glass.reset();

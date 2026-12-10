@@ -325,7 +325,7 @@ export function stereoBlown(
 	return killed.some((k) => near(k, t.foeBlast)) || dumbs.some((d) => near(d, t.dumbBlast));
 }
 
-/** The stereo's building was wrecked (David): the song cuts out with it. Today buildings stand (#10). */
+/** The stereo's building was wrecked (David): the song cuts out with it (core/run buildingFell, #454). */
 export function wreckBuilding(c: Cassette, s: CassetteSites, building: number): Cassette {
 	return c.phase === 'playing' && s.stereo.building === building ? { ...c, phase: 'silent' } : c;
 }
