@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Radar, RadarFrame } from '../../core/onfoot/radar';
-import { createRadarHud } from './radar';
+import { LOOT_KINDS, LOOT_LOOK } from '../../core/onfoot/loot';
+import { createRadarHud, drawRadar } from './radar';
 
 /** Just enough of a document for the HUD: a canvas it cannot draw on. */
 function fakeDoc() {
@@ -27,7 +28,9 @@ function fakeDoc() {
 }
 
 const frame = (blip: boolean): RadarFrame => ({
-	contacts: [{ id: '1.0', right: 0, ahead: 0.5, level: 1, rim: false, lit: 1 }],
+	contacts: [
+		{ id: '1.0', right: 0, ahead: 0.5, level: 1, rim: false, lit: 1, kind: 'protoculture' }
+	],
 	phase: 0.1,
 	blip
 });
@@ -106,5 +109,59 @@ describe('the radar HUD (#415)', () => {
 		hud.frame({ protoculture: {} as never, radar: () => radar }, null, null, 16);
 		expect(blips).toBe(0);
 		expect(radar.rests).toBe(1);
+	});
+});
+
+/** A 2D context that records the colours filled and stroked, and draws nothing. */
+function recorder() {
+	const used = new Set<string>();
+	const g = new Proxy(
+		{},
+		{
+			get: (_, key) => (key === 'used' ? used : () => {}),
+			set: (_, key, v) => {
+				if (key === 'fillStyle' || key === 'strokeStyle') used.add(String(v));
+				return true;
+			}
+		}
+	);
+	return { g: g as CanvasRenderingContext2D, used };
+}
+
+describe('every pickup on the scope (#556)', () => {
+	const p = {
+		phos: '#8dffa8',
+		phosDim: '#6fe08c',
+		amber: '#ffb43c',
+		frame: '#2fbf5a',
+		frameDim: '#1d6b36',
+		fill: '#04150b',
+		ink: '#000'
+	};
+	const contacts = LOOT_KINDS.flatMap((kind, i) => [
+		{ id: `${kind}`, right: 0.1 * i, ahead: 0.2, level: 0 as const, rim: false, lit: 1, kind },
+		{
+			id: `${kind}.up`,
+			right: -0.1 * i,
+			ahead: 0.4,
+			level: 1 as const,
+			rim: false,
+			lit: 0.5,
+			kind
+		},
+		{ id: `${kind}.rim`, right: 0, ahead: 1, level: 0 as const, rim: true, lit: 0, kind }
+	]);
+
+	it('draws each kind in its own colour', () => {
+		const { g, used } = recorder();
+		drawRadar(g, 120, { contacts, phase: 0.2, blip: false }, p);
+		for (const k of LOOT_KINDS) expect(used, k).toContain(LOOT_LOOK[k].colour);
+	});
+
+	it('draws them all amber with the colours off', () => {
+		const { g, used } = recorder();
+		drawRadar(g, 120, { contacts, phase: 0.2, blip: false }, p, false);
+		for (const k of LOOT_KINDS)
+			if (LOOT_LOOK[k].colour !== p.amber) expect(used, k).not.toContain(LOOT_LOOK[k].colour);
 	});
 });

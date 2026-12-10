@@ -1,0 +1,125 @@
+/**
+ * Every pickup in Macross City, by kind (#556). David, 2026-12-09: "all
+ * pickup items should appear on the player's radar, but use different colors.
+ * and they should have loot beams that are not larger than 1 story (so they
+ * don't stick out of rooftops)".
+ *
+ * One list a frame of what is still to take: protoculture crystals placed in
+ * the buildings, the run's supplies at the roadside, the depots' toolkit racks,
+ * and Minmei's tape (or the stereo, while it is carried). The radar (./radar)
+ * marks each in its kind's colour and shape; render/city/lootBeams stands a
+ * beam of the same colour on each, a storey tall at most.
+ *
+ * Engine-free and free of the city's code: the HUD imports it at boot.
+ */
+import type { SupplyKind } from '../meters/supplies';
+
+export type LootKind = 'protoculture' | 'fuel' | 'ordnance' | 'shield' | 'cassette' | 'toolkit';
+
+export const LOOT_KINDS: readonly LootKind[] = [
+	'protoculture',
+	'fuel',
+	'ordnance',
+	'shield',
+	'cassette',
+	'toolkit'
+];
+
+/** A radar mark's shape on the pilot's storey: told apart by shape as well as colour. */
+export type LootShape = 'dot' | 'square' | 'diamond' | 'ring' | 'star' | 'plus';
+
+/*
+ * Taste call (taste:ui, #556; a guess not yet seen by David, Taste.md): one
+ * colour and one shape a kind, so colour is never the only cue. Bright on
+ * the scope's near-black face (CIELAB L* 49 to 100 against its 5) and on the
+ * city's greys, each with the scope's black ink round it. The stencils lead:
+ * protoculture keeps the scope's amber (#434), fuel its red band, ordnance its
+ * yellow, the shield its UN blue; Minmei's tape is pink; a toolkit white.
+ * Simulated for protanopia, deuteranopia and tritanopia (Machado 2009, full
+ * severity), no two are closer than ΔE 13 (loot.test.ts holds it), and the
+ * closest pairs (amber and yellow; yellow and white for tritanopes) differ in
+ * lightness and in shape.
+ */
+export const LOOT_LOOK: Readonly<Record<LootKind, { colour: string; shape: LootShape }>> = {
+	protoculture: { colour: '#ffb43c', shape: 'dot' },
+	fuel: { colour: '#ff4a3d', shape: 'square' },
+	ordnance: { colour: '#fff76b', shape: 'diamond' },
+	shield: { colour: '#3a8cff', shape: 'ring' },
+	cassette: { colour: '#ffa3e6', shape: 'star' },
+	toolkit: { colour: '#ffffff', shape: 'plus' }
+};
+
+/** A kind's colour as sRGB, 0 to 1 a channel, for a shader. */
+export function lootRgb(kind: LootKind): [number, number, number] {
+	const h = LOOT_LOOK[kind].colour;
+	return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
+}
+
+/** What a supply is on the radar: the guided salvo's crate and the dumbfire's are both ordnance. */
+export function lootOfSupply(kind: SupplyKind): LootKind {
+	return kind === 'missiles' || kind === 'dumbfire' ? 'ordnance' : kind;
+}
+
+/**
+ * The loot beams (#556): one thin column of light on each pickup, its kind's
+ * colour, as tall as the storey it lies on allows (render/city/lootBeams).
+ * Taste guesses (ui), not yet seen by David.
+ */
+export const LOOT_BEAMS = {
+	/** The most drawn at once, nearest the eye first: two triangles each, from the effects' slice (#519). */
+	cap: 32,
+	/** Its width (m)... */
+	width: 0.7,
+	/** ...widened this much a metre away, so a far one still reads from the air. */
+	widen: 0.004,
+	/** Beams are drawn within this of the eye (m): the supplies' own reach. */
+	reach: 500,
+	/** The eye moves this far (m) before the nearest are picked again. */
+	restep: 6
+} as const;
+
+/** The most triangles the beams ever draw: their share of the effects' slice. */
+export const lootBeamTriangles = (): number => 2 * LOOT_BEAMS.cap;
+
+/** One pickup still to take: y is the floor it lies on. */
+export interface LootPoint {
+	readonly id: string;
+	readonly kind: LootKind;
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+}
+
+const off = (search: string, key: string) => {
+	const raw = new URLSearchParams(search).get(key)?.trim().toLowerCase();
+	return raw === 'off' || raw === '0' || raw === 'false';
+};
+
+/** The loot beams (#556): standard; `?lootbeam=off` is the debug kill switch. */
+export const pickLootBeams = (search: string): boolean => !off(search, 'lootbeam');
+
+/**
+ * Every pickup on the radar in its own colour (#556): standard;
+ * `?radarloot=off` is the debug kill switch, and the scope is as it was (#415):
+ * protoculture and the cassette only, all amber.
+ */
+export const pickRadarLoot = (search: string): boolean => !off(search, 'radarloot');
+
+/**
+ * The `cap` points nearest `eye` within `reach` metres (in 3D), nearest
+ * first. The beams draw these.
+ */
+export function nearestLoot(
+	points: readonly LootPoint[],
+	eye: { x: number; y: number; z: number },
+	cap: number,
+	reach: number
+): LootPoint[] {
+	const near: { p: LootPoint; d: number }[] = [];
+	for (const p of points) {
+		const d = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
+		if (d <= reach) near.push({ p, d });
+	}
+	near.sort((a, b) => a.d - b.d);
+	return near.slice(0, cap).map((n) => n.p);
+}

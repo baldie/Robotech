@@ -19,6 +19,7 @@ import { macrossCity } from './levels';
 import { TreeFires } from './treeFire';
 import { ruinCede, ruinSmokeCapacity } from '../smoke/ruinSmoke';
 import { HOLE_CAP, HOLE_CAP_LOW_POWER } from '../gun/holes';
+import { lootBeamTriangles } from '../onfoot/loot';
 
 /** Each pool as it is built in play, its most triangles at once: two a puff. */
 const built: Record<FxPool, (lowPower: boolean) => number> = {
@@ -31,7 +32,8 @@ const built: Record<FxPool, (lowPower: boolean) => number> = {
 	treeFires: (lowPower) => 2 * new TreeFires(lowPower, seeded(1)).capacity,
 	bulletHoles: (lowPower) => 2 * (lowPower ? HOLE_CAP_LOW_POWER : HOLE_CAP),
 	// What the slice holds of the ruins' pool: the rest is ceded broken glass (#454).
-	buildingRuins: (lowPower) => 2 * (ruinSmokeCapacity(lowPower) - ruinCede(lowPower))
+	buildingRuins: (lowPower) => 2 * (ruinSmokeCapacity(lowPower) - ruinCede(lowPower)),
+	lootBeams: () => lootBeamTriangles()
 };
 
 describe('the effects’ slice of the city’s line (#519)', () => {
@@ -79,7 +81,7 @@ describe('the effects’ slice of the city’s line (#519)', () => {
 		expect(low.line).toBe(LINE.lowPower);
 		expect(desktop.total).toBeLessThan(450_000);
 		expect(low.total).toBeLessThan(300_000);
-		expect(desktop.parts).toEqual({ city: 436_079, glass: 9_912, lobbies: 2_000, effects: 2_000 });
+		expect(desktop.parts).toEqual({ city: 436_079, glass: 9_848, lobbies: 2_000, effects: 2_064 });
 		expect(low.parts).toEqual({ city: 231_343, glass: 5_256, lobbies: 4_000, effects: 1_000 });
 	});
 });
