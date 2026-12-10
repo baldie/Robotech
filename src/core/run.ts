@@ -1751,6 +1751,8 @@ export function missileReady(run: Run): boolean {
 		!onRails(run) &&
 		!onRoute(run.arrival) &&
 		!run.autopilot &&
+		// Never from the pilot on foot beside the spare on its wheels (#674).
+		!run.foot &&
 		flying(run.mission) &&
 		missilesReady(run.mode)
 	);
@@ -2314,6 +2316,13 @@ export function controlHandedOver(before: Run, after: Run): boolean {
 export function runThrust(run: Run, throttle: number, wake = 0): number {
 	// The catapult stroke runs at full burner; the deck idles at the throttle.
 	if (run.intro?.phase === 'launch') return BOOST_THRUST;
+	// The spare on its wheels (#674): cold while nobody is in it, idling on its
+	// brakes, then full throttle (or the burner on boost) down the street.
+	if (run.wheels && !grounded(run.mode)) {
+		if (run.foot) return 0;
+		if (!run.wheels.rolling) return thrustTarget(0, false);
+		return thrustTarget(1, run.boost);
+	}
 	// Guardian (#218): the takeoff is full burner as the legs fold; on its feet
 	// the engines idle under the walk, and boost is the thrusters' skate or hover.
 	if (grounded(run.mode)) {

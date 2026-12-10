@@ -51,6 +51,7 @@ import {
 	controlHandedOver,
 	createRun,
 	leadInOver,
+	missileReady,
 	doorsShut,
 	msSinceEnd,
 	quarryOf,
@@ -1583,6 +1584,9 @@ describe('the parked Veritech and its spare (#451)', () => {
 			expect(Math.abs(f.y)).toBeLessThan(1e-9);
 			expect(Math.max(Math.abs(f.x), Math.abs(f.z))).toBeCloseTo(1, 9);
 			expect(run.hangar!.untouched).toBe(true);
+			// Cold and quiet with nobody in it: no burner, and no missiles from the pilot on foot.
+			expect(runThrust(run, 0.5)).toBe(0);
+			expect(missileReady(run)).toBe(false);
 		});
 
 		it('is no target before the pilot first climbs in: nothing sees it, fires on it or hurts it', () => {
