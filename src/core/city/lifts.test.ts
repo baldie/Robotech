@@ -1,11 +1,23 @@
 // The lifts in the tall buildings (#465): which buildings have one, where its
-// doors stand on every floor and on the roof, that a pilot put down in front of
-// them stands on floor in clear air, and the ride's beats.
+// doors stand on every floor and on the roof, that a pilot walks into its car
+// and, set down in it, stands on floor in clear air, and the ride's beats:
+// the floors counted as the car travels (#571).
 import { describe, expect, it } from 'vitest';
 import { cityProxies } from './biome';
 import { interiorFor, type Interior } from './interior';
 import { macrossCity } from './levels';
-import { createLiftRide, hasLift, liftFor, LIFTS, stopAt, toDoors, type Lift } from './lifts';
+import {
+	carStop,
+	createLiftRide,
+	floorAt,
+	hasLift,
+	inCar,
+	liftFor,
+	LIFTS,
+	toDoors,
+	travelSeconds,
+	type Lift
+} from './lifts';
 import { walkTo } from '../onfoot/walk';
 import { createFootWorld } from '../onfoot/world';
 import { createPilot, PILOT, STAND_STILL, stepPilot } from '../onfoot/pilot';
@@ -69,6 +81,12 @@ describe('the lifts (#465)', () => {
 				x >= core.x0 - 1e-6 && x <= core.x1 + 1e-6 && z >= core.z0 - 1e-6 && z <= core.z1 + 1e-6;
 			expect(inCore(shaft!.x0, shaft!.z0) && inCore(shaft!.x1, shaft!.z1)).toBe(true);
 			expect(inCore(s.stand[0], s.stand[1])).toBe(true);
+			// Where the pilot rides is in the car, inside the shaft; the landing in front is not.
+			expect(inCar(lift, s.stand[0], s.stand[1])).toBe(true);
+			const inShaft = (x: number, z: number) =>
+				x > shaft!.x0 && x < shaft!.x1 && z > shaft!.z0 && z < shaft!.z1;
+			expect(inShaft(s.stand[0], s.stand[1])).toBe(true);
+			expect(inCar(lift, m[0] + out[0] * 0.6, m[1] + out[1] * 0.6)).toBe(false);
 			const h = inside.stair.hole;
 			expect(
 				s.stand[0] > h.x0 - 0.5 && s.stand[0] < h.x1 + 0.5 && s.stand[1] > h.z0 && s.stand[1] < h.z1
@@ -76,7 +94,7 @@ describe('the lifts (#465)', () => {
 		}
 	});
 
-	it('is walked to from the spine, on every floor and on the roof', () => {
+	it('is walked into through its doors from the stair, and out again, on every floor and on the roof (#571, #577)', () => {
 		const world = createFootWorld(layout, cityProxies(layout));
 		let walked = 0;
 		for (const { inside, lift } of lifts.filter((_, i) => i % 10 === 0)) {
@@ -94,19 +112,38 @@ describe('the lifts (#465)', () => {
 								0
 							)
 						: start;
-				const to = walkTo(from, [{ x: s.stand[0], z: s.stand[1], within: 0.3 }], world, PILOT, {
-					seconds: 10
-				});
+				// To the landing in front of the doors, then in.
+				const m = [(s.door.a[0] + s.door.b[0]) / 2, (s.door.a[1] + s.door.b[1]) / 2];
+				const landing = {
+					x: m[0]! + s.door.out[0] * 0.8,
+					z: m[1]! + s.door.out[1] * 0.8,
+					within: 0.3
+				};
+				const to = walkTo(
+					from,
+					[landing, { x: s.stand[0], z: s.stand[1], within: 0.3 }],
+					world,
+					PILOT,
+					{ seconds: 12 }
+				);
 				const where = `building ${lift.id} stop ${s.label}`;
-				expect(to.reached, where).toBe(1);
+				expect(to.reached, where).toBe(2);
 				expect(to.pilot.position.y, where).toBeCloseTo(s.y, 3);
+				const p = to.pilot.position;
+				expect(carStop(lift, p.x, p.y, p.z), where).toBe(lift.stops.indexOf(s));
+				// And back out onto the landing: the doorway is open both ways (#577).
+				const back = walkTo(to.pilot, [landing], world, PILOT, { seconds: 6 });
+				expect(back.reached, `${where}, out`).toBe(1);
+				const q = back.pilot.position;
+				expect(carStop(lift, q.x, q.y, q.z), `${where}, out`).toBe(-1);
+				expect(q.y, `${where}, out`).toBeCloseTo(s.y, 3);
 				walked++;
 			}
 		}
 		expect(walked).toBeGreaterThan(30);
 	}, 60_000);
 
-	it('sets a pilot down in front of the doors, on the floor, in clear air, on every stop', () => {
+	it('sets a pilot down in its car, on the floor, in clear air, on every stop', () => {
 		const world = createFootWorld(layout, cityProxies(layout));
 		let checked = 0;
 		// Every eighth: all of them (some 4,000 stops) pass too, in 13 s.
@@ -127,9 +164,9 @@ describe('the lifts (#465)', () => {
 					where
 				).toBeLessThan(0.02);
 				// And it is the stop the pilot rides from.
-				expect(
-					stopAt(lift, pilot.position.x, pilot.position.y, pilot.position.z, LIFTS.panel)
-				).toBe(lift.stops.indexOf(s));
+				expect(carStop(lift, pilot.position.x, pilot.position.y, pilot.position.z)).toBe(
+					lift.stops.indexOf(s)
+				);
 				expect(toDoors(s, s.stand[0], s.stand[1])).toBeCloseTo(LIFTS.stand, 6);
 				checked++;
 			}
@@ -137,11 +174,22 @@ describe('the lifts (#465)', () => {
 		expect(checked).toBeGreaterThan(40);
 	}, 60_000);
 
-	it('takes no stop a floor up or down, nor out of reach', () => {
+	it('takes no stop a floor up or down, nor outside the car, even at its open doors (#571)', () => {
 		const { lift } = lifts[0]!;
 		const s = lift.stops[1]!;
-		expect(stopAt(lift, s.stand[0], s.y + 4, s.stand[1], LIFTS.panel)).not.toBe(1);
-		expect(stopAt(lift, s.stand[0] + 10, s.y, s.stand[1] + 10, LIFTS.panel)).toBe(-1);
+		expect(carStop(lift, s.stand[0], s.y, s.stand[1])).toBe(1);
+		expect(carStop(lift, s.stand[0], s.y + 4, s.stand[1])).not.toBe(1);
+		expect(carStop(lift, s.stand[0] + 10, s.y, s.stand[1] + 10)).toBe(-1);
+		const m = [(s.door.a[0] + s.door.b[0]) / 2, (s.door.a[1] + s.door.b[1]) / 2] as const;
+		expect(carStop(lift, m[0] + s.door.out[0] * 0.5, s.y, m[1] + s.door.out[1] * 0.5)).toBe(-1);
+	});
+
+	it('knows the floor a pilot is on, for the box over the doors (#571)', () => {
+		const { lift } = lifts[0]!;
+		lift.stops.forEach((s, i) => {
+			expect(floorAt(lift, s.y)).toBe(i);
+			expect(floorAt(lift, s.y + 0.4)).toBe(i);
+		});
 	});
 });
 
@@ -149,14 +197,14 @@ describe('a ride (#465)', () => {
 	const { lift } = lifts.find((l) => l.inside.roof)!;
 	const roof = lift.stops.length - 1;
 
-	it('closes the doors, goes to black, moves the pilot once, and comes back on the new floor', () => {
+	it('closes the doors, travels, goes to black, moves the pilot once, and comes back on the new floor', () => {
 		const ride = createLiftRide();
 		expect(ride.go(lift, 0, roof)).toBe(true);
 		expect(ride.riding).toBe(true);
 		// Mid-ride, another press does nothing.
 		expect(ride.go(lift, 0, 1)).toBe(false);
 		const frames = [];
-		for (let t = 0; t < 3000; t += 16) frames.push(ride.step(16));
+		for (let t = 0; t < 8000; t += 16) frames.push(ride.step(16));
 		const warps = frames.filter((f) => f.warp);
 		expect(warps).toHaveLength(1);
 		const w = warps[0]!.warp!;
@@ -167,10 +215,11 @@ describe('a ride (#465)', () => {
 		const before = frames.slice(0, frames.indexOf(warps[0]!));
 		expect(before.every((f) => f.shut === 0)).toBe(true);
 		expect(before.slice(0, 20).every((f) => f.fade === 0)).toBe(true);
-		// The whole ride is short, and it ends clear.
+		// The whole ride is short, whatever the floors, and it ends clear.
 		const done = frames.findIndex((f) => f.phase === 'idle');
-		expect(done * 16).toBeLessThan(2000);
-		expect(done * 16).toBeGreaterThan(1000);
+		const beats = LIFTS.shut + travelSeconds(roof) + LIFTS.dark + LIFTS.hold + LIFTS.light;
+		expect(done * 16).toBeCloseTo(beats * 1000, -2);
+		expect(beats).toBeLessThan(6);
 		expect(frames.at(-1)).toMatchObject({ phase: 'idle', fade: 0, warp: null });
 		expect(ride.riding).toBe(false);
 	});
@@ -178,7 +227,7 @@ describe('a ride (#465)', () => {
 	it('never loses the move to a long frame', () => {
 		const ride = createLiftRide();
 		ride.go(lift, roof, 0);
-		const f = ride.step(5000);
+		const f = ride.step(60_000);
 		expect(f.warp).toMatchObject({ y: lift.stops[0]!.y });
 		expect(ride.riding).toBe(false);
 	});
@@ -191,5 +240,43 @@ describe('a ride (#465)', () => {
 		ride.reset();
 		expect(ride.riding).toBe(false);
 		expect(ride.step(2000).warp).toBeNull();
+	});
+
+	it('shows the floor the car is at, a floor at a time as it travels, on the clear screen (#571)', () => {
+		const ride = createLiftRide();
+		const to = Math.min(roof, 6);
+		ride.go(lift, 0, to);
+		const frames = [];
+		for (let t = 0; t < 8000; t += 16) frames.push(ride.step(16));
+		const riding = frames.filter((f) => f.phase !== 'idle');
+		// The doors closing: the floor it leaves.
+		expect(riding.filter((f) => f.phase === 'shut').every((f) => f.floor === 0)).toBe(true);
+		// Travelling: every floor between, once each, in order, never black.
+		const travel = riding.filter((f) => f.phase === 'travel');
+		expect(travel.length).toBeGreaterThan(0);
+		expect(travel.every((f) => f.fade === 0)).toBe(true);
+		const seen = travel.map((f) => f.floor).filter((v, i, a) => i === 0 || a[i - 1] !== v);
+		expect(seen).toEqual(Array.from({ length: to + 1 }, (_, i) => i));
+		// The travel takes a floor's time per floor.
+		expect(travel.length * 16).toBeCloseTo(travelSeconds(to) * 1000, -2);
+		// Arriving and after: the floor picked; then, still, no floor.
+		expect(
+			riding.filter((f) => f.phase === 'dark' || f.phase === 'light').every((f) => f.floor === to)
+		).toBe(true);
+		expect(frames.at(-1)!.floor).toBe(-1);
+		// Down counts down.
+		const down = createLiftRide();
+		down.go(lift, to, 0);
+		const floors: number[] = [];
+		for (let t = 0; t < 8000; t += 16) {
+			const f = down.step(16);
+			if (f.phase !== 'idle' && floors.at(-1) !== f.floor) floors.push(f.floor);
+		}
+		expect(floors).toEqual(Array.from({ length: to + 1 }, (_, i) => to - i));
+	});
+
+	it('is never long, however tall the tower', () => {
+		expect(travelSeconds(1)).toBeCloseTo(LIFTS.perFloor, 9);
+		expect(travelSeconds(44)).toBe(LIFTS.travel);
 	});
 });

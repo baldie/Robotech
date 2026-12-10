@@ -48,43 +48,6 @@ export function createPadMenu() {
 	};
 }
 
-/** A grid's intents (#517): the four ways across it, take and put away. */
-export type GridIntent = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back';
-
-/**
- * Turns polled gamepads into fresh grid intents, as `createPadMenu` does for a
- * list: the d-pad or the left stick each way, A to take, and B alone to put
- * away (Start is the menu's). Polled every frame, shown or not, so a button
- * already held (A sprinting up to it) is not read as a press.
- */
-export function createPadGrid() {
-	const held = new Set<GridIntent>();
-	return {
-		poll(pads: readonly (PadLike | null)[]): GridIntent[] {
-			const down = new Set<GridIntent>();
-			const any = (buttons: readonly number[]) =>
-				pads.some((pad) => buttons.some((i) => usable(pad) && pad.buttons[i]?.pressed));
-			if (any(PAD.confirm)) down.add('confirm');
-			if (any(PAD.exit)) down.add('back');
-			for (const way of ['up', 'down', 'left', 'right'] as const) if (any(PAD[way])) down.add(way);
-			const limit = (intent: GridIntent) => (held.has(intent) ? STICK_RELEASE : STICK_PRESS);
-			for (const pad of pads) {
-				if (!usable(pad)) continue;
-				const x = pad.axes[PAD_AXES.yaw] ?? 0;
-				const y = pad.axes[PAD_AXES.pitch] ?? 0;
-				if (y <= -limit('up')) down.add('up');
-				if (y >= limit('down')) down.add('down');
-				if (x <= -limit('left')) down.add('left');
-				if (x >= limit('right')) down.add('right');
-			}
-			const fresh = [...down].filter((intent) => !held.has(intent));
-			held.clear();
-			for (const intent of down) held.add(intent);
-			return fresh;
-		}
-	};
-}
-
 function usable(pad: PadLike | null): pad is PadLike {
 	return !!pad && pad.connected !== false && pad.mapping === 'standard';
 }

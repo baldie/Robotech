@@ -66,7 +66,9 @@ const C = {
 	glass: rgb('#9fc4d6'),
 	/** Rails (#409): a pale barred panel under a darker handrail. */
 	bars: rgb('#c9cdd0'),
-	handrail: rgb('#7d868b')
+	handrail: rgb('#7d868b'),
+	/** The lift's car (#571): the shaft's insides, a pale brushed steel, so its open doorway reads as one. */
+	car: rgb('#c4c8c6')
 } as const;
 
 /** Floor finish per plan: a lobby's stone, corridors' carpet, offices' pale vinyl. */
@@ -240,8 +242,9 @@ function perimeter(
 interface WallSpan {
 	/** The floor's ceiling: a face stops here, the rest is in the slab. */
 	readonly ceiling: number;
-	/** The lift's shaft (#465) on plan: no face of its walls into it is ever seen. */
+	/** The lift's shaft (#465) on plan: its walls' faces into it are the car's (#571), in `car`. */
 	readonly shaft?: Rect | null;
+	readonly car?: FaceStyle;
 	/** Only the faces into this: the headhouse's walls (#409), whose outsides the city draws. */
 	readonly inwardOnly?: Rect;
 }
@@ -314,7 +317,7 @@ function drawWallFaces(g: Geo, faces: readonly WallFace[]) {
  * long faces go to `faces`, pieces of one surface for the ink however many
  * the doors cut them into, and its ends only where nothing abuts them: the
  * jambs up to the door head and the wall's own ends (#408). Every face stops
- * at the floor's ceiling; a lift shaft's faces into the shaft are left out.
+ * at the floor's ceiling. A lift shaft's faces into it are the car's (#571), in its own colour.
  */
 function partition(g: Geo, faces: WallFace[], w: Partition, style: FaceStyle, span: WallSpan) {
 	const l = len(sub(w.b, w.a));
@@ -335,12 +338,12 @@ function partition(g: Geo, faces: WallFace[], w: Partition, style: FaceStyle, sp
 	/** A face from p to q, y0 to y1, inked between the floor and its ceiling. */
 	const face = (p: XZ, q: XZ, y0: number, y1: number, facing: XZ, own = false) => {
 		const mid: XZ = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
-		if (w.kind === 'lift' && into(span.shaft, mid, facing)) return;
 		if (span.inwardOnly && !into(span.inwardOnly, mid, facing)) return;
+		const look = w.kind === 'lift' && span.car && into(span.shaft, mid, facing) ? span.car : style;
 		const top = Math.min(y1, span.ceiling);
 		if (top - y0 <= 1e-3) return;
 		const [v0, v1] = own ? [y0, top] : [w.y0, Math.min(w.y1, span.ceiling)];
-		faces.push({ p, q, y0, y1: top, facing, style, v0, v1 });
+		faces.push({ p, q, y0, y1: top, facing, style: look, v0, v1 });
 	};
 	interface Piece {
 		m0: number;
@@ -573,6 +576,7 @@ export function* buildInteriorSteps(
 	const wall = face(C.wall, P.plain);
 	const part = face(C.partition, P.plain);
 	const spine = face(C.spine, P.plain);
+	const car = face(C.car, P.plain);
 	const ceiling = face(C.ceiling, P.plain);
 	const light = face(C.light, P.light, { ink: false });
 	const column = face(C.column, P.plain);
@@ -600,7 +604,8 @@ export function* buildInteriorSteps(
 		for (const w of f.walls)
 			partition(solid, faces, w, w.kind === 'lift' ? core : w.kind === 'spine' ? spine : part, {
 				ceiling: f.ceiling,
-				shaft: inside.stair.shaft
+				shaft: inside.stair.shaft,
+				car
 			});
 		drawWallFaces(solid, faces);
 		for (const [x, z] of f.columns)
@@ -638,6 +643,7 @@ export function* buildInteriorSteps(
 			{
 				ceiling: roof.ceiling,
 				shaft: inside.stair.shaft,
+				car,
 				inwardOnly: roof.house
 			}
 		);
