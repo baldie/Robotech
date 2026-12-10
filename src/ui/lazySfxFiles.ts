@@ -1,10 +1,11 @@
 // Every sound the game fetches only where it is needed, by file name (#570):
 // the city's bed and breaks, the car alarms, the glass, the footsteps and the
-// doors. Their modules load lazily in play (main.ts), so the audio check, which
+// doors, the blast doors (#658). Their modules load lazily in play (main.ts), so the audio check, which
 // never leaves space, would otherwise never learn their built URLs. Imported
 // only by the check's probe (engineAudio AudioProbe.lazyFiles).
 import { BED, CITY_URLS } from './cityAudio';
 import { ALARM_URLS } from './carAlarmAudio';
+import { BLAST_URLS } from './blastDoorAudio';
 import { DOOR_URLS } from './doorAudio';
 import { glassFiles } from './glassAudio';
 import { STEP_URLS } from './stepAudio';
@@ -28,6 +29,7 @@ export function lazySfxFiles(): Record<string, string> {
 		...ALARM_URLS,
 		...Object.fromEntries(glassFiles().map(({ name, ogg, aac }) => [name, { ogg, aac }])),
 		...STEP_URLS,
-		...DOOR_URLS
+		...DOOR_URLS,
+		...BLAST_URLS
 	});
 }
