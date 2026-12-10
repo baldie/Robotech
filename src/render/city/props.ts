@@ -20,6 +20,7 @@ import {
 	InstanceSet,
 	loadKit,
 	proceduralSource,
+	type Charrer,
 	type KitItems,
 	type Poser,
 	type Tinter
@@ -39,6 +40,8 @@ export interface CityProps {
 	 * unless set; `refresh` writes the named items' instances again.
 	 */
 	setPoser(poser: Poser | null): void;
+	/** Burnt trees (#480): how charred each tree is; `refresh` writes it again. */
+	setCharrer(charrer: Charrer | null): void;
 	/** Burnt-out cars (#479): the tint a car is drawn with in place of its paint. */
 	setTinter(tinter: Tinter | null): void;
 	refresh(items: ReadonlySet<ItemRef>): void;
@@ -73,6 +76,7 @@ export function createCityProps(
 
 	let set: InstanceSet | null = null;
 	let poser: Poser | null = null;
+	let charrer: Charrer | null = null;
 	let tinter: Tinter | null = null;
 	const gathered = new Vector3(Infinity, 0, 0);
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
@@ -91,9 +95,11 @@ export function createCityProps(
 				parent: root,
 				shaded: true,
 				reach: (item) => reachOf(item, lowPower),
-				standIns: (item) => standInsOf(item, lowPower)
+				standIns: (item) => standInsOf(item, lowPower),
+				charrable: (item) => item.startsWith('trees/')
 			});
 			set.setPoser(poser);
+			set.setCharrer(charrer);
 			set.setTinter(tinter);
 			const eye = new Vector3();
 			observer = scene.onBeforeRenderObservable.add(() => {
@@ -122,6 +128,10 @@ export function createCityProps(
 		setPoser(next) {
 			poser = next;
 			set?.setPoser(next);
+		},
+		setCharrer(next) {
+			charrer = next;
+			set?.setCharrer(next);
 		},
 		setTinter(next) {
 			tinter = next;

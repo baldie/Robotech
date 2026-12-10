@@ -15,6 +15,7 @@ import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
 import {
 	pickBreakables,
+	pickTreeFire,
 	pickCitySeed,
 	pickCityShadows,
 	pickFoot,
@@ -52,6 +53,7 @@ import { createFootStage, type FootStage } from './footStage';
 import { preloadPilot } from './pilotView';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
+import { CITY_SMOKE_LOOK } from '../smokeView';
 import {
 	clearOf,
 	lineUp,
@@ -224,11 +226,23 @@ export function loadCityBiome(
 	// Cars blow up under fire (#479): standard, `?carblast=off` the kill switch.
 	const carFires =
 		breakable && pickCarBlast(search) ? createCarFireView(scene, look, { lowPower }) : null;
+	// Shot trees fall and burn (#480; `?treefire=off`, debug): their smoke in the evacuation's look.
 	const breakables = breakable
 		? createBreakablesKit(props, {
 				lowPower,
 				alarms: pickCarAlarm(search),
-				blast: carFires
+				blast: carFires,
+				fire: pickTreeFire(search)
+					? {
+							scene,
+							look: {
+								...CITY_SMOKE_LOOK,
+								key: look.key,
+								haze: look.haze,
+								hazeRange: look.hazeRange
+							}
+						}
+					: null
 			})
 		: null;
 	const view: CityView = {
@@ -255,7 +269,14 @@ export function loadCityBiome(
 	const posts = postsByBox(props.placements);
 	const footProxies = [...proxies, ...posts.keys()];
 	const standing = (world: FootWorld) =>
-		breakables ? standingPosts(world, posts, (p) => breakables.isDown(p)) : world;
+		breakables
+			? standingPosts(
+					world,
+					posts,
+					(p) => breakables.isDown(p),
+					(x, z, reach) => breakables.lyingNear(x, z, reach)
+				)
+			: world;
 	return {
 		seed,
 		layout,

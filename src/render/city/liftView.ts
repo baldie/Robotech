@@ -13,6 +13,7 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import type { DrawnShutter } from '../../core/city/shutters';
+import { decalDepth } from '../decalDepth';
 import { WORLD_GROUP } from '../groups';
 import { SHUTTER_PROUD } from './shutterView';
 
@@ -61,6 +62,8 @@ export function createLiftView(scene: Scene, slots: number): LiftView {
 	material.diffuseColor = Color3.Black();
 	material.specularColor = Color3.Black();
 	material.backFaceCulling = false;
+	// A few centimetres off its wall: past a kilometre that is under a depth step (#486).
+	decalDepth(material);
 	mesh.material = material;
 
 	const paint = (q: number, k: number, c: readonly number[]) => {

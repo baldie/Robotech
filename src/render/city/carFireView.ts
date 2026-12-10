@@ -3,6 +3,7 @@
 // One mesh, one draw call while anything burns, hidden (no draw call) after.
 import type { Scene } from '@babylonjs/core/scene';
 import { seeded } from '../../core/breach/random';
+import { claimFx } from '../../core/city/fxBudget';
 import { createCarFires } from '../../core/smoke/carFire';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import { CITY_SMOKE_LOOK, createSmokeView, type SmokeLook } from '../smokeView';
@@ -39,6 +40,8 @@ export function createCarFireView(
 	{ lowPower }: { lowPower: boolean }
 ): CarFireView {
 	const fires = createCarFires({ lowPower, rnd: seeded(479) });
+	// Its share of the city's effects slice (#519).
+	const triangles = claimFx('carFires', lowPower, 2 * fires.capacity);
 	const view = createSmokeView(scene, 'Car fires', fires.capacity, {
 		...CAR_SMOKE_LOOK,
 		key: look.key,
@@ -49,7 +52,7 @@ export function createCarFireView(
 	let seconds = 0;
 	return {
 		meshes: [view.mesh],
-		triangles: 2 * fires.capacity,
+		triangles,
 		ignite(at) {
 			fires.ignite(at, seconds);
 		},

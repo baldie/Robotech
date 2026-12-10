@@ -185,7 +185,8 @@ export function propMaterial(
 	reach: number,
 	near = 0,
 	carPaint = false,
-	shaded = false
+	shaded = false,
+	charred = false
 ): ShaderMaterial {
 	const rig = shaded ? rigOf(scene) : null;
 	const mode = rig?.mode ?? 'off';
@@ -194,10 +195,16 @@ export function propMaterial(
 		scene,
 		{ vertexSource: propVertex(mode), fragmentSource: propFragment(mode) },
 		{
-			attributes: carPaint
-				? ['position', 'normal', 'uv', 'color', 'bary', 'body', 'tint']
-				: ['position', 'normal', 'uv', 'color', 'bary'],
-			defines: carPaint ? ['#define CAR_TINT'] : [],
+			attributes: [
+				'position',
+				'normal',
+				'uv',
+				'color',
+				'bary',
+				...(carPaint ? ['body', 'tint'] : []),
+				...(charred ? ['burnt'] : [])
+			],
+			defines: [...(carPaint ? ['#define CAR_TINT'] : []), ...(charred ? ['#define CHAR'] : [])],
 			uniforms: [
 				'world',
 				'viewProjection',
@@ -263,6 +270,8 @@ export function instanceMatrix(
  */
 export type Poser = (p: Placement, out: Float32Array, at: number) => boolean;
 
+/** Burnt trees (#480): how charred a placement is, 0 to 1. */
+export type Charrer = (p: Placement) => number;
 /**
  * A car's tint in place of its paint (#479): CHARRED for a burnt-out wreck,
  * null (the common case) for its own colour.
@@ -293,6 +302,8 @@ interface Group {
 	buffer: Float32Array;
 	/** Car colours (#358): one tint (rgb) per instance, in the matrices' order; null off. */
 	tints: Float32Array | null;
+	/** Burnt trees (#480): one char (0-1) per instance, in the matrices' order; null for items that never burn. */
+	chars: Float32Array | null;
 	count: number;
 }
 
@@ -311,6 +322,8 @@ export interface InstanceSetOptions {
 	readonly standIns?: (item: ItemRef) => readonly StandIn[];
 	/** Metres past its reach an item is still uploaded, so the eye can move between uploads (default GATHER_SLACK). */
 	readonly slack?: number;
+	/** Items that can burn (#480): their instances carry a char. None by default. */
+	readonly charrable?: (item: ItemRef) => boolean;
 }
 
 /**
@@ -324,6 +337,7 @@ export class InstanceSet {
 	private readonly slack: number;
 	private readonly casters: Caster[] = [];
 	private poser: Poser | null = null;
+	private charrer: Charrer | null = null;
 	private tinter: Tinter | null = null;
 
 	constructor(
@@ -353,6 +367,7 @@ export class InstanceSet {
 			const buffer = new Float32Array(Math.max(1, fixed.length) * 16);
 			const paint = isCarItem(drawn);
 			const tints = paint ? new Float32Array(Math.max(1, fixed.length) * 3) : null;
+			const chars = options.charrable?.(item) ? new Float32Array(Math.max(1, fixed.length)) : null;
 			const meshes = source.parts.map(({ mesh, map }, k) => {
 				const m = mesh.clone(`${options.name} ${drawn} ${k}`, options.parent ?? null);
 				const material = propMaterial(
@@ -363,7 +378,8 @@ export class InstanceSet {
 					reach,
 					near,
 					paint,
-					options.shaded
+					options.shaded,
+					!!chars
 				);
 				this.materials.push(material);
 				m.material = material;
@@ -373,11 +389,12 @@ export class InstanceSet {
 				m.doNotSyncBoundingInfo = true;
 				m.thinInstanceSetBuffer('matrix', buffer, 16, false);
 				if (tints) m.thinInstanceSetBuffer('tint', tints, 3, false);
+				if (chars) m.thinInstanceSetBuffer('burnt', chars, 1, false);
 				m.thinInstanceCount = 0;
 				m.setEnabled(false);
 				return m;
 			});
-			this.groups.push({ item, reach, near, meshes, fixed, buffer, tints, count: 0 });
+			this.groups.push({ item, reach, near, meshes, fixed, buffer, tints, chars, count: 0 });
 		}
 		const rig = options.shaded ? rigOf(scene) : null;
 		if (!rig) return;
@@ -432,6 +449,10 @@ export class InstanceSet {
 					g.tints = new Float32Array(g.fixed.length * 2 * 3);
 					for (const m of g.meshes) m.thinInstanceSetBuffer('tint', g.tints, 3, false);
 				}
+				if (g.chars) {
+					g.chars = new Float32Array(g.fixed.length * 2);
+					for (const m of g.meshes) m.thinInstanceSetBuffer('burnt', g.chars, 1, false);
+				}
 			}
 		}
 	}
@@ -439,6 +460,11 @@ export class InstanceSet {
 	/** Breakable props (#224): a placement the poser writes is drawn with its matrix. None set, no change. */
 	setPoser(poser: Poser | null): void {
 		this.poser = poser;
+	}
+
+	/** Burnt trees (#480): a charrable placement is drawn as charred as this says. None set, none is. */
+	setCharrer(charrer: Charrer | null): void {
+		this.charrer = charrer;
 	}
 
 	/** Burnt-out cars (#479): a car the tinter names is drawn with that tint. None set, no change. */
@@ -452,6 +478,7 @@ export class InstanceSet {
 	 */
 	updateFixed(eye: Vector3, only?: ReadonlySet<ItemRef>): void {
 		const poser = this.poser;
+		const charrer = this.charrer;
 		for (const g of this.groups) {
 			if (only && !only.has(g.item)) continue;
 			let n = 0;
@@ -465,6 +492,7 @@ export class InstanceSet {
 				const d2 = dx * dx + dy * dy + dz * dz;
 				if (d2 > r2 || d2 < n2) continue;
 				if (g.tints) g.tints.set(this.tinter?.(p) ?? carTint(p), n * 3);
+				if (g.chars) g.chars[n] = charrer ? charrer(p) : 0;
 				if (!poser || !poser(p, g.buffer, n))
 					instanceMatrix(g.buffer, n, p.x, p.y, p.z, p.yaw, p.scale, p.stretch);
 				n++;
@@ -474,6 +502,7 @@ export class InstanceSet {
 				m.thinInstanceCount = n;
 				m.thinInstanceBufferUpdated('matrix');
 				if (g.tints) m.thinInstanceBufferUpdated('tint');
+				if (g.chars) m.thinInstanceBufferUpdated('burnt');
 				m.setEnabled(n > 0);
 			}
 		}

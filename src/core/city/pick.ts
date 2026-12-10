@@ -168,6 +168,16 @@ export function pickBreakables(search: string): boolean {
 }
 
 /**
+ * Shot trees (#480): a tree the gun pod's rounds wear down falls and burns, and
+ * one a missile fells burns too. Standard; `?treefire=off` is a debug kill
+ * switch (capture, tests): rounds pass by the trees and nothing burns.
+ */
+export function pickTreeFire(search: string): boolean {
+	const raw = new URLSearchParams(search).get('treefire')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
  * The mission rules for a biome. The city has no mission yet: it stays in
  * free flight for good, and `?mission=entry` and the autopilot (#200), which
  * aim at the SDF-1's breach, are ignored there; an entry-phase run in the city

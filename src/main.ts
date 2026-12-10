@@ -130,7 +130,7 @@ import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
-import { GUN, gunReady } from './core/gun/gun';
+import { GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
 	aimToScreen,
@@ -940,7 +940,11 @@ let glassClock = 0;
 /** A contact at least this fast (m/s) into a wall is a slam; slower, a scrape. */
 const GLASS_SLAM_SPEED = 12;
 /** Everything that breaks glass or props this step: a slam or scrape, the lit burner, a foot, a round, a missile. */
-function breakGlass(hit: CityHit, step: ReturnType<typeof stepRun>) {
+function breakGlass(
+	hit: CityHit,
+	step: ReturnType<typeof stepRun>,
+	shots: readonly Shot[] = step.gun?.shots ?? []
+) {
 	const now = step.run;
 	if (now.foot) return;
 	if (step.contact) {
@@ -952,13 +956,13 @@ function breakGlass(hit: CityHit, step: ReturnType<typeof stepRun>) {
 		);
 	}
 	if (now.boost) hit('burner', now.craft.position);
-	for (const shot of step.gun?.shots ?? [])
-		if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs);
+	for (const shot of shots) if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs);
 	// A car on a round's line takes it (#479): from the muzzle, where the tracer starts.
+	// A round a tree stopped (#480) never reaches the car behind it.
 	const street = breakablesNow();
-	const muzzle = street && step.gun?.shots.length ? (game.muzzle() ?? earAt) : null;
+	const muzzle = street && shots.length ? (game.muzzle() ?? earAt) : null;
 	if (street && muzzle)
-		for (const shot of step.gun!.shots)
+		for (const shot of shots)
 			if (shot.lands !== 'target') street.shoot(muzzle, shot.to, shot.travelMs);
 	for (const burst of step.missiles?.bursts ?? [])
 		if (burst.dumb) hit('dumbfire', burst.at);
@@ -1289,6 +1293,9 @@ engine.runRenderLoop(() => {
 	const padRestart = padReplay.pressed(pads);
 	menu.pollPads(pads);
 	overlay?.pollPads(pads);
+	// The lift panel (#517): the d-pad takes it, and while it has the pad the pilot waits.
+	liftPanel.pollPads(pads);
+	input.setPadTaken(liftPanel.padHeld);
 	if (padRestart && !paused && canReplay(run)) reset();
 	else if (padRestart && !paused && retryDue()) reset(true);
 	// MIA (#460): the killing blow plays out slowly, then the frame holds.
@@ -1321,10 +1328,15 @@ engine.runRenderLoop(() => {
 		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
 		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed))
 			pilotStep(run.foot.position, step.foot.landed);
-		const streetHit = cityHit();
-		if (streetHit) breakGlass(streetHit, step);
-		// Running over a car, tree, light or sign breaks it and slows, never stops (#413).
+		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
 		const street = breakablesNow();
+		const gunShots =
+			step.gun?.shots.length && street
+				? street.shootTrees(game.muzzle() ?? run.craft.position, step.gun.shots)
+				: (step.gun?.shots ?? []);
+		const streetHit = cityHit();
+		if (streetHit) breakGlass(streetHit, step, gunShots);
+		// Running over a car, tree, light or sign breaks it and slows, never stops (#413).
 		if (street) run = breakThroughStreet(street, prev, run);
 		// A foe turning sharply (#482): its actuator.
 		if (foeSoundLevel !== null)
@@ -1373,9 +1385,9 @@ engine.runRenderLoop(() => {
 		// The gun pod (#220): the rounds go out from the muzzle, each one kicks
 		// the camera; the one that brings the intruder down blooms where it fell.
 		if (step.gun) {
-			if (step.gun.shots.length) {
-				gunView.fire(step.gun.shots, game.muzzle());
-				thud = kick(thud, GUN.kick * step.gun.shots.length);
+			if (gunShots.length) {
+				gunView.fire(gunShots, game.muzzle());
+				thud = kick(thud, GUN.kick * gunShots.length);
 			}
 			if (step.gun.events.includes('killed') && (step.gun.killedAt ?? run.lead)) {
 				gunView.kill(step.gun.killedAt ?? run.lead!.position);

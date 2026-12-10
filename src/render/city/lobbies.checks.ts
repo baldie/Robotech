@@ -16,6 +16,8 @@ import {
 } from '../../core/city/stream';
 import { SHUTTERS } from '../../core/city/shutters';
 import { LIFTS } from '../../core/city/lifts';
+import { cityLine, FX_BUDGET, HEAVIEST_CITY, LINE } from '../../core/city/fxBudget';
+import { worstTriangles } from '../../core/city/glass';
 import { buildInterior } from './interior';
 import { CASSETTE_TRIANGLES } from './cassetteView';
 
@@ -81,29 +83,31 @@ function worstLobbies(seed: number, lowPower: boolean, stride: number) {
 
 /** Registers the budget tests, the pilot at every `stride`th street door. */
 export function lobbyBudgets(stride: number) {
-	// render/city/build.test: the heaviest of seeds 0-39 is 436,079 (desktop) and 231,343 (low power);
-	// core/city/glass.test: the broken glass at its cap is 11,912 and 5,256. All three at once.
-	it('fit under the desktop line with the broken glass at its cap, on the heaviest city', () => {
+	// The heaviest city (render/city/build.checks), the broken glass at its cap
+	// (core/city/glass) and the effects' slice (core/city/fxBudget, #519): all at once.
+	it('fit under the desktop line with the glass and the effects at their caps, on the heaviest city', () => {
 		const desktop = worstLobbies(29, false, stride);
 		expect(desktop.lobbies).toBeLessThanOrEqual(LOBBIES.max);
 		// The shutters (#420) come out of the same cap: lobbies and shutters together under it.
 		const shutters = shutterTriangles(false);
 		expect(desktop.triangles + shutters).toBeLessThanOrEqual(LOBBIES.triangles.desktop);
-		expect(436_079 + 11_912 + desktop.triangles + shutters).toBeLessThan(450_000);
-		// The cap's own room: 450,000 less the city and the glass.
-		expect(436_079 + 11_912 + LOBBIES.triangles.desktop).toBeLessThan(450_000);
+		const rest = HEAVIEST_CITY.desktop + worstTriangles(false) + FX_BUDGET.desktop;
+		expect(rest + desktop.triangles + shutters).toBeLessThan(LINE.desktop);
+		// The cap's own room: the line less the city, the glass and the effects.
+		expect(cityLine(false).total).toBeLessThan(LINE.desktop);
 		console.info(
 			`lobbies, desktop: ${desktop.triangles} (${desktop.lobbies}) + shutters ${shutters}`
 		);
 	}, 120_000);
 
-	it('fit under the low-power line with the broken glass at its cap, on the heaviest city', () => {
+	it('fit under the low-power line with the glass and the effects at their caps, on the heaviest city', () => {
 		const low = worstLobbies(11, true, stride);
 		expect(low.lobbies).toBeLessThanOrEqual(LOBBIES.maxLowPower);
 		const shutters = shutterTriangles(true);
 		expect(low.triangles + shutters).toBeLessThanOrEqual(LOBBIES.triangles.lowPower);
-		expect(231_343 + 5_256 + low.triangles + shutters).toBeLessThan(300_000);
-		expect(231_343 + 5_256 + LOBBIES.triangles.lowPower).toBeLessThan(300_000);
+		const rest = HEAVIEST_CITY.lowPower + worstTriangles(true) + FX_BUDGET.lowPower;
+		expect(rest + low.triangles + shutters).toBeLessThan(LINE.lowPower);
+		expect(cityLine(true).total).toBeLessThan(LINE.lowPower);
 		console.info(`lobbies, low power: ${low.triangles} (${low.lobbies}) + shutters ${shutters}`);
 	}, 120_000);
 }

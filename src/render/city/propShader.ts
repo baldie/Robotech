@@ -5,6 +5,7 @@
 // distance like the city's. Lit parts (a red light, a screen; vertex alpha 0)
 // skip the bands. A car's body vertices (core/city/carPaint) take the car's own
 // tint, a per-instance attribute, when the Car colours experiment is on (#358).
+// A tree takes a per-instance char (#480): 0 as it grows, 1 burnt black.
 //
 // Thin-instanced: one draw call per item and texture, every instance its own
 // matrix. An instance past `reach` metres from the eye dissolves over the last
@@ -28,6 +29,9 @@ attribute vec3 bary;
 attribute float body;
 attribute vec3 tint;
 #endif
+#ifdef CHAR
+attribute float burnt;
+#endif
 #include<instancesDeclaration>
 uniform mat4 viewProjection;
 uniform vec3 eye;
@@ -41,6 +45,9 @@ varying vec3 vBary;
 varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
 #ifdef CAR_TINT
 varying vec4 vPaint;
+#endif
+#ifdef CHAR
+varying float vChar;
 #endif
 void main() {
 #include<instancesVertex>
@@ -56,6 +63,9 @@ void main() {
 	vBary = bary;${mode !== 'off' ? '\n\tvBase = (p.y - origin.y) / length(finalWorld[1].xyz);' : ''}
 #ifdef CAR_TINT
 	vPaint = vec4(tint, body);
+#endif
+#ifdef CHAR
+	vChar = burnt;
 #endif
 	gl_Position = viewProjection * p;
 }`;
@@ -90,6 +100,9 @@ varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
 #ifdef CAR_TINT
 varying vec4 vPaint;
 #endif
+#ifdef CHAR
+varying float vChar;
+#endif
 uniform sampler2D map;
 uniform vec3 eye;
 uniform vec3 key;
@@ -122,6 +135,10 @@ void main() {
 	// over everything, the body charred near black.
 	if (vPaint.r < 0.0) albedo = mix(albedo * ${CHAR_SOOT.toFixed(2)}, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}), vPaint.a);
 	else albedo = mix(albedo, vPaint.rgb, vPaint.a);
+#endif
+#ifdef CHAR
+	// A burnt tree (#480): the burnt-out car's char (#479), a little of the bark's own shading left in it.
+	albedo = mix(albedo, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}) + albedo * 0.08, vChar);
 #endif
 	vec3 color = albedo;
 	if (vColor.a > 0.5) {

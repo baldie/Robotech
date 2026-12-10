@@ -215,4 +215,43 @@ describe('one kind of street object, one behaviour (#412)', () => {
 		street.reset();
 		expect(runAt(0)).toBeLessThan(10);
 	});
+
+	it('a fallen tree lies across the way where it fell, once it is down (#485)', () => {
+		const floor = makeBox({ x: 0, y: -1, z: 0 }, { x: 200, y: 1, z: 200 });
+		const tree: Placement = { item: 'trees/fir', x: 0, y: 0, z: 10, yaw: 0, scale: 1, prop: -1 };
+		const posts = postsByBox([tree]);
+		const world = { near: () => [floor, ...posts.keys()] } as unknown as FootWorld;
+		const street = new Breakables([tree], { lowPower: false });
+		let now = 0;
+		const foot = standingPosts(
+			world,
+			posts,
+			(p) => street.isBroken(p),
+			(x, z, reach) => street.lyingNear(x, z, reach, now)
+		);
+		const runAt = (x: number) => {
+			let pilot = createPilot({ x, y: 0, z: 0 }, 0);
+			const go = { forward: 1, right: 0, turn: 0, tilt: 0, sprint: false };
+			for (let t = 0; t < 4000; t += STEP_MS) {
+				const p = pilot.position;
+				pilot = stepPilot(pilot, go, STEP_MS, PILOT, foot.near(p.x, p.z, 3, p.y, p.y + 2)).pilot;
+			}
+			return pilot.position.z;
+		};
+		// Knocked from the west, it falls east, across the street at z = 10.
+		street.knock(tree, { x: -5, y: 2, z: 10 }, 0);
+		const s = street.stateOf(tree)!;
+		// Falling, nothing is in the way yet: its stump is gone.
+		expect(runAt(5)).toBeGreaterThan(14);
+		now = s.at + s.durMs;
+		// Down, its trunk stops the pilot short of it, along its length...
+		expect(runAt(3)).toBeLessThan(10);
+		expect(runAt(6)).toBeLessThan(10);
+		// ...and the pilot walks on past its foot and its top.
+		expect(runAt(-2)).toBeGreaterThan(14);
+		expect(runAt(14)).toBeGreaterThan(14);
+		// A new run: no log.
+		street.reset();
+		expect(street.lyingNear(3, 10, 3, now)).toEqual([]);
+	});
 });
