@@ -91,13 +91,21 @@ import {
 	type SlipstreamTuning
 } from './mission/slipstream';
 import type { IntruderAi } from './mission/tactics';
-import type { Path } from './mission/path';
+import { pointAt, type Path } from './mission/path';
+import { entryLead } from './guide/entry';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { noises, type Noise } from './guide/alert';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
-import { createHealth, DAMAGE, hitMany, type Health, type HitEvent } from './combat/damage';
+import {
+	createHealth,
+	DAMAGE,
+	hitMany,
+	type Health,
+	type HitEvent,
+	type Tier
+} from './combat/damage';
 import {
 	createMissiles,
 	missilesReady,
@@ -537,7 +545,12 @@ export function createRun(
 		lead:
 			arriving && rules.lead
 				? openingLead(
-						createLead(rules.lead, arriving.arrival, waving ? firstTier(rules.waves!) : undefined),
+						arrivingLead(
+							rules,
+							arriving.arrival,
+							from,
+							waving ? firstTier(rules.waves!) : undefined
+						),
 						waving ? rules.waves! : null
 					)
 				: null,
@@ -562,6 +575,22 @@ export function createRun(
 function laidOut(rules: RunRules): readonly Supply[] {
 	const all = rules.supplies!.place();
 	return rules.shield ? all : all.filter((s) => s.kind !== 'shield');
+}
+
+/**
+ * The city's intruder as the run comes down into it. Loose in the city (#411),
+ * it has gone on ahead (#499, guide/entry): out of lock range, out of sight
+ * and earshot, found in a few blocks. The test start (#392, `'chase'`) and
+ * `?roam=off` keep #226's lead-in, on the route `LEAD.ahead` metres on.
+ */
+function arrivingLead(
+	rules: RunRules,
+	arrival: Arrival,
+	from: 'title' | 'deck' | 'arrival' | 'chase',
+	tier: Tier | undefined
+): Lead {
+	if (from !== 'arrival' || !rules.roam) return createLead(rules.lead!, arrival, tier);
+	return entryLead(rules.roam, pointAt(arrival.path, arrival.path.total), tier);
 }
 
 /** A run opening past the first wave (#447, `?wave=`, capture and debug): its intruder already down. */
