@@ -26,7 +26,7 @@
  */
 import { seeded } from '../breach/random';
 import type { Building, CityLayout } from './layout';
-import { CORE_WALL, LIFT_DOOR, type Interior } from './interior';
+import { CAR_HEIGHT, CORE_WALL, LIFT_DOOR, type Interior } from './interior';
 import type { ShutterDoor } from './shutters';
 import {
 	chooseFrame,
@@ -139,7 +139,13 @@ export function liftFor(layout: CityLayout, inside: Interior): Lift | null {
 		facing,
 		ceiling
 	});
-	const stops = inside.floors.map((f) => stop(String(f.level + 1), f.y, f.ceiling));
+	// Numbered up from the street, one a floor it stops at: over a double-height
+	// lobby (#633) the floor above it is 2, not the storey it stands on.
+	// The car's ceiling is the floor's, but never more than a storey up: in a
+	// double-height lobby the car is a car, not the lobby's height.
+	const stops = inside.floors.map((f, k) =>
+		stop(String(k + 1), f.y, Math.min(f.ceiling, f.y + CAR_HEIGHT))
+	);
 	if (inside.roof) stops.push(stop('R', inside.roof.y, inside.roof.ceiling));
 	const a0 = STAIR_PLAN.shaft.a0 + CORE_WALL,
 		a1 = face - CORE_WALL,

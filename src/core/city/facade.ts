@@ -56,6 +56,18 @@ const SHOP: Glazing = {
 	across: { period: 6, a: 0.4, b: 5.6 },
 	up: { period: 100, a: 0.3, b: 3.3 }
 };
+/**
+ * A double-height lobby's two storeys (#633, core/city/tallLobby): one tall
+ * pane a bay, from a low sill to the first storey's window heads, across the
+ * facade's own bays (a plain facade takes the punched windows'). Not on a
+ * shop part, whose shopfronts and windows stand as they are.
+ */
+const LOBBY_TOP = 8;
+const LOBBY_UP: Band = { period: 100, a: 0.6, b: 7 };
+const lobbyAcross = (facade: Facade): Band =>
+	facade === 'plain' ? GLAZING.grid.across : GLAZING[facade].across;
+const LOBBY_GLAZING = (facade: Facade): Glazing => ({ across: lobbyAcross(facade), up: LOBBY_UP });
+
 /** The shader glazes nothing under this, or the shops' fascia line... */
 const FIRST_GLASS = 4.2;
 /** ...nor in the last stretch under the face's top. */
@@ -117,6 +129,23 @@ export function frameExpression(facade: (typeof GLAZED)[number], by: number): st
 export function glassGate(): string {
 	return `step(${glsl(FIRST_GLASS)}, y) * (1.0 - step(vExtra.x + vFace.y - ${glsl(TOP_MARGIN)}, y))`;
 }
+/** Where a double-height lobby's tall panes take over from the facade's own windows (#633): GLSL. */
+export function lobbyGate(): string {
+	return `y < ${glsl(LOBBY_TOP)}`;
+}
+/** A double-height lobby's tall panes for a facade (#633): GLSL. */
+export function lobbyExpression(facade: Facade): string {
+	return expression(LOBBY_GLAZING(facade));
+}
+/** Those panes grown by `by` metres all round: their frames, GLSL. */
+export function lobbyFrameExpression(facade: Facade, by: number): string {
+	const g = LOBBY_GLAZING(facade);
+	const side = (x: string, w: string, band: Band) => {
+		const grown = grownBand(band, by);
+		return grown === 'all' ? '1.0' : pulseOf(x, w, grown);
+	};
+	return `${side('uv.x', 'fw.x', g.across)} * ${side('y', 'fy', g.up)}`;
+}
 /** Where the shopfronts may be: GLSL. */
 export function shopGate(): string {
 	return `y < ${glsl(SHOP_TOP)}`;
@@ -140,15 +169,21 @@ const inBand = (x: number, band: Band) => {
 	return band.gap ? !pulse : pulse;
 };
 
-/** Is the facade glass at (u, y)? `faceTop`: the world height of the face's top edge. */
+/**
+ * Is the facade glass at (u, y)? `faceTop`: the world height of the face's top
+ * edge. `lobby`: the face is a double-height lobby's (#633).
+ */
 export function facadeGlass(
 	facade: Facade,
 	shops: boolean,
 	u: number,
 	y: number,
-	faceTop: number
+	faceTop: number,
+	lobby = false
 ): boolean {
 	if (shops && y < SHOP_TOP && inBand(u, SHOP.across) && inBand(y, SHOP.up)) return true;
+	if (lobby && !shops && y < LOBBY_TOP)
+		return y < faceTop - TOP_MARGIN && inBand(u, lobbyAcross(facade)) && inBand(y, LOBBY_UP);
 	if (facade === 'plain') return false;
 	if (y < FIRST_GLASS || y >= faceTop - TOP_MARGIN) return false;
 	const g = GLAZING[facade];
@@ -177,7 +212,8 @@ function spans(gappy: Band, from: number, to: number): [number, number][] {
 
 /**
  * The facade's panes within one stretch of wall: u from `u0` to `u1`, y from
- * `y0` to `y1` (a storey, floor to ceiling). Left to right, then up.
+ * `y0` to `y1` (a storey, floor to ceiling). Left to right, then up. `lobby`:
+ * the face is a double-height lobby's (#633), its two storeys one tall pane a bay.
  */
 export function windowRects(
 	facade: Facade,
@@ -186,7 +222,8 @@ export function windowRects(
 	u1: number,
 	y0: number,
 	y1: number,
-	faceTop: number
+	faceTop: number,
+	lobby = false
 ): GlassRect[] {
 	const out: GlassRect[] = [];
 	const grid = (g: Glazing, lo: number, hi: number) => {
@@ -195,8 +232,14 @@ export function windowRects(
 			for (const [ua, ub] of spans(g.across, u0, u1)) out.push({ u0: ua, u1: ub, y0: ya, y1: yb });
 	};
 	if (shops) grid(SHOP, y0, Math.min(y1, SHOP_TOP));
+	const tall = lobby && !shops;
+	if (tall) grid(LOBBY_GLAZING(facade), y0, Math.min(y1, LOBBY_TOP, faceTop - TOP_MARGIN));
 	if (facade !== 'plain')
-		grid(GLAZING[facade], Math.max(y0, FIRST_GLASS), Math.min(y1, faceTop - TOP_MARGIN));
+		grid(
+			GLAZING[facade],
+			Math.max(y0, tall ? LOBBY_TOP : FIRST_GLASS),
+			Math.min(y1, faceTop - TOP_MARGIN)
+		);
 	return out;
 }
 

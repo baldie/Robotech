@@ -117,6 +117,16 @@ export function pickShutters(search: string): boolean {
 }
 
 /**
+ * Double-height ground floors in some buildings (#633, core/city/tallLobby):
+ * standard, David asked for them (2026-12-10). `?atrium=off` is a debug kill
+ * switch: every ground floor one storey, its facade glazed as its storeys above.
+ */
+export function pickTallLobbies(search: string): boolean {
+	const raw = new URLSearchParams(search).get('atrium')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
  * Lifts in the buildings 28 m and up (#465): their doors on every floor and
  * the roof, a panel at them, a ride. Standard: David asked for them
  * (2026-12-09). `?elevators=off` is a debug kill switch: the cores as #409 left them.

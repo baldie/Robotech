@@ -8,6 +8,7 @@
 // the building. From inside, the city's own walls are back faces and cull
 // away, so a window cut here looks straight out at the street.
 import {
+	CAR_HEIGHT,
 	CORE_WALL,
 	SKIN,
 	SLAB,
@@ -628,6 +629,18 @@ export function* buildInteriorSteps(
 				car
 			});
 		drawWallFaces(solid, faces);
+		// In a double-height lobby (#633) the stopped car keeps a car's ceiling, not the lobby's.
+		const shaft = inside.stair.shaft;
+		if (shaft && f.walls.some((w) => w.kind === 'lift') && f.ceiling - f.y > CAR_HEIGHT + 0.01) {
+			const t = CORE_WALL;
+			const inner: XZ[] = [
+				[shaft.x0 + t, shaft.z0 + t],
+				[shaft.x1 - t, shaft.z0 + t],
+				[shaft.x1 - t, shaft.z1 - t],
+				[shaft.x0 + t, shaft.z1 - t]
+			];
+			solid.flat(inner, f.y + CAR_HEIGHT, false, ceiling);
+		}
 		for (const [x, z] of f.columns)
 			solid.box(x - 0.3, x + 0.3, f.y, f.ceiling, z - 0.3, z + 0.3, column, column, { top: false });
 		yield;

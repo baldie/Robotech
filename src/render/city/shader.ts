@@ -15,6 +15,9 @@ import {
 	frameExpression,
 	glassExpression,
 	glassGate,
+	lobbyExpression,
+	lobbyFrameExpression,
+	lobbyGate,
 	shopExpression,
 	shopFrameExpression,
 	shopGate
@@ -157,6 +160,40 @@ const FACADE_TRIM = /* glsl */ `
 			}
 `;
 
+/** Pattern by pattern (0-6), a double-height lobby's tall panes (#633): a plain facade takes the grid's bays. */
+type Glazed = Parameters<typeof lobbyExpression>[0];
+const LOBBY_PATTERNS: readonly (readonly [number, Glazed])[] = [
+	[1, 'ribbon'],
+	[2, 'grid'],
+	[3, 'fins'],
+	[4, 'curtain'],
+	[5, 'panel'],
+	[6, 'banded']
+];
+const byPattern = (of: (facade: Glazed) => string) =>
+	`(${LOBBY_PATTERNS.map(([n, facade]) => `pattern > ${n - 0.5} && pattern < ${n + 0.5} ? ${of(facade)} : `).join('')}${of('plain')})`;
+/** Its frames: none on the curtain wall, as on its storeys above. */
+const lobbyFrameOf = (by: number) =>
+	`(pattern > 3.5 && pattern < 4.5 ? 0.0 : ${byPattern((facade) => lobbyFrameExpression(facade, by))})`;
+
+/**
+ * A double-height lobby's two storeys (#633, core/city/tallLobby): tall panes
+ * in the facade's own bays, framed and inked like its windows above.
+ */
+const LOBBY_GLASS = /* glsl */ `
+		if (pattern > 3.5 && pattern < 4.5) glassColor = curtainTint;
+		glass = ${byPattern(lobbyExpression)};
+		// A few panes catch the light differently: one tint the height of each.
+		vec2 cell = vec2(floor(uv.x / 3.2), 0.0);
+		glassColor *= 0.88 + 0.24 * hash(cell + faceSeed * 91.0);
+		float outer = ${lobbyFrameOf(FRAME)};
+		float rim = clamp(outer - glass, 0.0, 1.0);
+		float line = clamp(outer - ${lobbyFrameOf(FRAME - FRAME_INK)}, 0.0, 1.0);
+		albedo = mix(albedo, albedo * 0.86, rim);
+		plateInk = max(plateInk, line * 0.85);
+		glassColor = mix(glassColor, vColor * vec3(0.5, 0.56, 0.7), 0.42);
+`;
+
 export const CITY_VERTEX = /* glsl */ `
 precision highp float;
 attribute vec3 position;
@@ -180,7 +217,7 @@ varying vec2 vExtra;
 varying vec4 vFace;
 void main() {
 	vec3 at = position;
-	if (face.w > 3.5) at.x += tram;
+	if (mod(floor(face.w / 4.0 + 0.01), 2.0) > 0.5) at.x += tram;
 	vec4 p = world * vec4(at, 1.0);
 	vPos = p.xyz;
 	// Interpolated small, so a pixel's error stays a fraction of its own size at any distance.
@@ -273,6 +310,7 @@ void main() {
 	float flags = floor(vFace.w + 0.5);
 	bool shops = mod(flags, 2.0) > 0.5;
 	bool noInk = mod(floor(flags / 2.0 + 0.01), 2.0) > 0.5;
+	bool tallLobby = mod(floor(flags / 8.0 + 0.01), 2.0) > 0.5;
 	vec2 uv = vUV;
 	// Back on its whole step (geometry.ts steadySeed): the interpolated seed is
 	// off by a hair that moves with the camera, and every hash below would
@@ -293,7 +331,11 @@ void main() {
 	float wear = texture2D(asphalt, vPos.xz / ${f(ASPHALT_WEAR)} + vec2(0.37, 0.61)).g;
 	float broad = texture2D(asphalt, vPos.xz / ${f(ASPHALT_BROAD)} + vec2(0.71, 0.13)).b;
 
-	if (wall && pattern >= 1.0 && pattern <= 6.0) {
+	// A double-height lobby's two storeys (#633): its own tall panes, not the facade's windows.
+	bool lobbyGlass = wall && tallLobby && !shops && ${lobbyGate()};
+	if (lobbyGlass) {
+		${LOBBY_GLASS}
+	} else if (wall && pattern >= 1.0 && pattern <= 6.0) {
 		if (pattern < 1.5) {
 			// Ribbon windows: a dark band along every storey.
 			glass = ${glassExpression('ribbon')};

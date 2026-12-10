@@ -4,7 +4,8 @@
 // the floors counted as the car travels (#571).
 import { describe, expect, it } from 'vitest';
 import { cityProxies } from './biome';
-import { interiorFor, type Interior } from './interior';
+import { CAR_HEIGHT, interiorFor, STOREY, type Interior } from './interior';
+import { hasTallLobby } from './tallLobby';
 import { macrossCity } from './levels';
 import {
 	carStop,
@@ -360,6 +361,40 @@ describe('a ride in real time (#634)', () => {
 			if (f.phase !== 'idle' && floors.at(-1) !== f.floor) floors.push(f.floor);
 		}
 		expect(floors).toEqual(lift.stops.map((_, i) => roof - i));
+	});
+
+	it('rides up through a double-height lobby (#633): stops 1, 2, 3 from the street, no storey counted that is not there', () => {
+		const tall = lifts.find(
+			({ inside }) => hasTallLobby(layout.buildings[inside.id]!) && inside.floors.length >= 4
+		);
+		expect(tall).toBeDefined();
+		const { inside, lift } = tall!;
+		const [lobby, next] = inside.floors;
+		// The lobby is two storeys tall; the next stop is the floor over it, numbered 2.
+		expect(lobby!.ceiling - lobby!.y).toBeGreaterThan(2 * STOREY - 1);
+		expect(lift.stops.filter((s) => s.label !== 'R').map((s) => s.label)).toEqual(
+			inside.floors.map((_, k) => String(k + 1))
+		);
+		expect(lift.stops[1]!.y).toBe(next!.y);
+		// The car is a car in the lobby too, not the lobby's height (render/city/liftCarView).
+		for (const s of lift.stops) expect(s.ceiling - s.y).toBeLessThanOrEqual(CAR_HEIGHT + 1e-9);
+		expect(lift.stops[0]!.ceiling - lift.stops[0]!.y).toBeCloseTo(CAR_HEIGHT, 9);
+		// Up from the street to the third stop: the box reads 1, 2, 3 and nothing else.
+		const ride = createLiftRide();
+		expect(ride.go(lift, 0, 2)).toBe(true);
+		const shown: string[] = [];
+		let car = 0;
+		while (ride.riding) {
+			const f = ride.step(16);
+			if (f.car !== null) car = f.car;
+			if (f.phase === 'idle') break;
+			const label = lift.stops[f.floor]!.label;
+			if (shown.at(-1) !== label) shown.push(label);
+			// Nearest stop all the way: through the lobby's 8 m the box stays on 1 until halfway, then 2.
+			expect(f.floor).toBe(floorAt(lift, f.car!));
+		}
+		expect(shown).toEqual(['1', '2', '3']);
+		expect(car).toBeCloseTo(inside.floors[2]!.y, 6);
 	});
 
 	it('never loses the landing to a long frame, and stops dead on a reset', () => {

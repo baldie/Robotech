@@ -32,8 +32,10 @@ import {
 	pickOffices,
 	pickProtoculture,
 	pickBillboard,
+	pickTallLobbies,
 	wantsInterior
 } from '../../core/city/pick';
+import { withoutTallLobbies } from '../../core/city/tallLobby';
 import type { ChaseView } from '../../core/camera/chase';
 import type { SpawnPose } from '../../core/sdf1';
 import { dressCity, shellLayout } from '../../core/city/dressing';
@@ -238,7 +240,9 @@ export function loadCityBiome(
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
 	// Repair (#446): a few buildings become UN Spacy depots. Off, the city is as it was.
 	const repairOn = pickRepair(search);
-	const layout = repairOn ? withDepots(macrossCity(seed)) : macrossCity(seed);
+	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.
+	const city = pickTallLobbies(search) ? macrossCity(seed) : withoutTallLobbies(macrossCity(seed));
+	const layout = repairOn ? withDepots(city) : city;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
