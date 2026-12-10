@@ -159,6 +159,7 @@ import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton } from './ui/hud/missileButton';
 import { createLockReticle } from './ui/hud/lockReticle';
+import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { createMeterBars, pickDumbfireTicks } from './ui/hud/meterBars';
@@ -815,6 +816,9 @@ let accumulator = createAccumulator();
 let discardDelta = true;
 const marker = createTargetMarker(document.body);
 const lockReticle = createLockReticle(document.body);
+// The Veritech's telemetry (#552): the meters, the marker and the lock are the
+// cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
+const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
 const alertMark = createAlertMark(document.body);
 const machineMarker = createMachineMark(document.body);
 /**
@@ -2216,7 +2220,10 @@ engine.runRenderLoop(() => {
 			: null;
 		speedLines.frame(on, ahead && !ahead.behind ? ahead : null);
 	}
-	marker.update(lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission));
+	const sensors = telemetry.update(!!run.foot);
+	marker.update(
+		!sensors ? null : lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission)
+	);
 	// The ? or ! over its head (#449), while it is on screen.
 	const alertNow = lead?.roam?.alert;
 	const glyph = alertNow ? alertGlyph(alertNow.state, alertNow.ms) : null;
@@ -2231,7 +2238,7 @@ engine.runRenderLoop(() => {
 			: null;
 	machineMarker.update(machine, machine ? game.project(pose.position) : null);
 	// The lock (#221) round the intruder, where it is drawn.
-	const lockAt = launchable ? missileTarget(run) : null;
+	const lockAt = launchable && sensors ? missileTarget(run) : null;
 	// On a wave's escort (#447), where it is; on the lead, where it was drawn.
 	const lockOnLead = !!lockAt && !!run.lead && lockAt === run.lead.position;
 	lockReticle.update(
@@ -2240,7 +2247,7 @@ engine.runRenderLoop(() => {
 				? game.mission.intruderTarget()
 				: game.mission.project(lockAt)
 			: null,
-		launchable ? (missiles?.lock ?? null) : null,
+		launchable && sensors ? (missiles?.lock ?? null) : null,
 		lockAt ? length(sub(lockAt, run.craft.position)) : null
 	);
 	miaScreen.update(down, input.device, retryDue());
@@ -2263,7 +2270,7 @@ engine.runRenderLoop(() => {
 	});
 	// The run's meters (#442): the bars while the run goes on; the shield's from its own state.
 	meterHud.update(
-		run.meters && ended === null
+		run.meters && ended === null && sensors
 			? meterBars(
 					run.meters,
 					rules.shield ? shieldFraction(run.shield, fxClock, rules.shield) : 1,
