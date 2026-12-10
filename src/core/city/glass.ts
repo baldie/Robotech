@@ -4,6 +4,7 @@ import { windowRects } from './facade';
 import { facetsOf, type Facet } from './interior';
 import { wallTopAt } from './stairFrame';
 import { SIDEWALK, type CityLayout, type Part } from './layout';
+import { hasTallLobby } from './tallLobby';
 
 /**
  * Breaking glass (#363): Macross City's windows burst when a mech comes close.
@@ -166,6 +167,8 @@ interface Entry {
 	readonly p: Part;
 	/** The building's street: the shader's heights count from it. */
 	readonly ground: number;
+	/** A double-height lobby's ground part (#633): its two storeys one tall pane a bay. */
+	readonly lobby: boolean;
 	walls?: readonly Wall[];
 }
 
@@ -182,8 +185,9 @@ export class Panes {
 		layout.buildings.forEach((b, building) => {
 			const ground = b.parts[0]?.y0 ?? 0;
 			b.parts.forEach((p, part) => {
-				if (p.facade === 'plain' && !p.shops) return;
-				const entry: Entry = { building, part, p, ground };
+				const lobby = part === 0 && hasTallLobby(b);
+				if (p.facade === 'plain' && !p.shops && !lobby) return;
+				const entry: Entry = { building, part, p, ground, lobby };
 				for (let cx = Math.floor(p.x0 / CELL); cx <= Math.floor(p.x1 / CELL); cx++)
 					for (let cz = Math.floor(p.z0 / CELL); cz <= Math.floor(p.z1 / CELL); cz++) {
 						const key = this.key(cx, cz);
@@ -271,7 +275,7 @@ export class Panes {
 		reach: number,
 		out: { pane: Pane; distance: number }[]
 	): void {
-		const { p, ground } = e;
+		const { p, ground, lobby } = e;
 		this.wallsOf(e).forEach((w, wi) => {
 			const f = w.facet;
 			const rx = at.x - f.a[0],
@@ -295,7 +299,8 @@ export class Panes {
 				f.u0 + m1 * f.uScale,
 				y0,
 				y1,
-				f.faceTop - ground
+				f.faceTop - ground,
+				lobby
 			);
 			for (const r of rects) {
 				const a = (r.u0 - f.u0) / f.uScale,

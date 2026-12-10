@@ -54,9 +54,11 @@ describe('the foot stage, streaming insides (#410)', () => {
 		engine.dispose();
 	});
 
+	// Drawn: a lobby over the triangles' cap is built but hidden (insideViews fitLobbies).
 	const interiors = () =>
 		new Set(
 			scene.meshes
+				.filter((m) => m.isEnabled())
 				.map((m) => /^Interior (\d+)$/.exec(m.name)?.[1])
 				.filter((s): s is string => !!s)
 				.map(Number)

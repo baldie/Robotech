@@ -95,6 +95,8 @@ export interface FaceStyle {
 	readonly ground?: number;
 	/** Rides the tram's offset along x (#297): the shader moves it, the mesh stays put. */
 	readonly moving?: boolean;
+	/** A double-height lobby's walls (#633): its two lowest storeys glazed as one tall pane a bay. */
+	readonly lobby?: boolean;
 }
 
 /** Which faces of a box to emit. */
@@ -200,7 +202,7 @@ export class Geo {
 	get uv2s(): Float32Array {
 		return this.uv2.view();
 	}
-	/** Face width, height (metres), pattern, flags (1 = shops, 2 = no ink, 4 = rides the tram). */
+	/** Face width, height (metres), pattern, flags (1 = shops, 2 = no ink, 4 = rides the tram, 8 = a tall lobby's). */
 	get faces(): Float32Array {
 		return this.fac.view();
 	}
@@ -719,7 +721,11 @@ export class Geo {
 		this.col.push4(style.color[0], style.color[1], style.color[2], 1);
 		this.uv.push2(uv[0], uv[1]);
 		this.uv2.push2(base - (style.ground ?? 0), steadySeed(style.seed ?? 0));
-		const flags = (style.shops ? 1 : 0) + (style.ink === false ? 2 : 0) + (style.moving ? 4 : 0);
+		const flags =
+			(style.shops ? 1 : 0) +
+			(style.ink === false ? 2 : 0) +
+			(style.moving ? 4 : 0) +
+			(style.lobby ? 8 : 0);
 		this.fac.push4(w, h, style.pattern, flags);
 	}
 

@@ -34,6 +34,7 @@ import {
 	type RoofAccess,
 	type XZ
 } from './stairFrame';
+import { hasTallLobby } from './tallLobby';
 
 export {
 	cellsAround,
@@ -79,6 +80,11 @@ export const STREET_DOOR = { width: 2.4, height: 2.7 } as const;
 export const INNER_DOOR = { width: 1, height: 2.2 } as const;
 /** The lift's doorway (#465), centred in its shaft's inner end: cut through, into the car (#571). */
 export const LIFT_DOOR = { width: 0.86, height: 2.2 } as const;
+/**
+ * The lift's car at its tallest (#634, #633): a storey less its slab. Over a
+ * double-height lobby the car keeps this ceiling, not the lobby's.
+ */
+export const CAR_HEIGHT = STOREY - SLAB;
 
 export type Plan = 'lobby' | 'shops' | 'open' | 'corridor' | 'offices' | 'hall';
 
@@ -704,24 +710,28 @@ function addWorldWall(
 
 /**
  * A facet's holes on one floor: the facade's panes (facade.ts) and, on the
- * ground floor, its street doors. A door inside a shopfront pane takes the
- * pane's middle; the rest stays glass.
+ * ground floor, its street doors. A door inside a shopfront pane (or across
+ * a double-height lobby's tall ones, #633) takes the panes' middle; the rest
+ * stays glass.
  */
 function perimeterWall(
 	f: Facet,
 	part: Part,
 	y0: number,
 	y1: number,
-	doors: readonly Span[]
+	doors: readonly Span[],
+	lobby: boolean
 ): PerimeterWall {
 	const l = len(sub(f.b, f.a));
 	const toM = (u: number) => (u - f.u0) / f.uScale;
-	const panes = windowRects(part.facade, part.shops, f.u0, f.u0 + l * f.uScale, y0, y1, f.faceTop)
+	const top = f.u0 + l * f.uScale;
+	const panes = windowRects(part.facade, part.shops, f.u0, top, y0, y1, f.faceTop, lobby)
 		.map((r) => ({ u0: toM(r.u0), u1: toM(r.u1), y0: r.y0, y1: r.y1 }))
 		.filter((r) => r.u1 - r.u0 > 0.05 && r.y1 - r.y0 > 0.05);
 	const holes: Span[] = [];
 	const glass: Span[] = [];
 	const overlaps = (p: Span, d: Span) => p.u0 < d.u1 && d.u0 < p.u1 && p.y0 < d.y1 && d.y0 < p.y1;
+	const done = new Set<Span>();
 	for (const p of panes) {
 		const door = doors.find((d) => overlaps(p, d));
 		if (!door) {
@@ -729,12 +739,16 @@ function perimeterWall(
 			glass.push(p);
 			continue;
 		}
-		// The pane and the door together make one hole, as tall as either.
+		if (done.has(door)) continue;
+		done.add(door);
+		// The door and the panes it takes (one in a shopfront bay; in a double-height
+		// lobby's tall glass, #633, as many as it spans) make one hole, as tall as any.
+		const group = panes.filter((q) => overlaps(q, door));
 		const hole = {
-			u0: Math.min(p.u0, door.u0),
-			u1: Math.max(p.u1, door.u1),
-			y0: Math.min(p.y0, door.y0),
-			y1: Math.max(p.y1, door.y1)
+			u0: Math.min(door.u0, ...group.map((q) => q.u0)),
+			u1: Math.max(door.u1, ...group.map((q) => q.u1)),
+			y0: Math.min(door.y0, ...group.map((q) => q.y0)),
+			y1: Math.max(door.y1, ...group.map((q) => q.y1))
 		};
 		holes.push(hole);
 		if (door.u0 > hole.u0) glass.push({ ...hole, u1: door.u0 });
@@ -1398,9 +1412,14 @@ function* interiorOf(
 	const plans: Plan[] = [];
 	let doors: { facet: number; span: Span; shop: boolean }[] = [];
 	const built: Omit<Floor, 'boxes'>[] = [];
-	// A double-height lobby now and then: the first storey's floor left out.
-	const doubleLobby = slots.length >= 5 && rnd() < 0.35;
+	// A double-height lobby (#633): the first storey's floor left out, where the
+	// city chose one (core/city/tallLobby), so its facade, glass and lift agree.
+	// The coin #217 tossed for it here is still drawn, so every plan after it
+	// stays as it was; it decides nothing now.
+	if (slots.length >= 5) rnd();
+	const doubleLobby = hasTallLobby(b) && slots[1]?.level === 1 && slots[1].part === slots[0]!.part;
 	const skipped = doubleLobby ? slots.splice(1, 1)[0]! : null;
+	const tallGlass = hasTallLobby(b);
 	let run: Plan | null = null;
 	let lastPart = -1;
 	let streetDoors: StreetDoor[] = [];
@@ -1447,7 +1466,9 @@ function* interiorOf(
 				b.parts[slot.part]!,
 				slot.y,
 				ceiling,
-				doorSpans.filter((d) => d.facet === fi).map((d) => d.span)
+				doorSpans.filter((d) => d.facet === fi).map((d) => d.span),
+				// Its tall panes (#633) where the city's shader paints them: the ground part's.
+				tallGlass && slot.part === 0
 			)
 		);
 		built.push({

@@ -1,6 +1,7 @@
 import { seeded } from '../breach/random';
 import type { Levels } from './levels';
 import { roofDressing, type RoofMemory } from './roofs';
+import { withTallLobbies } from './tallLobby';
 
 /**
  * Macross City inside the SDF-1 (#216): the shell the interior biome stands
@@ -141,6 +142,13 @@ export interface Building {
 	 * > Repair on; absent on every ordinary building.
 	 */
 	readonly depot?: true;
+	/**
+	 * A double-height ground floor (#633, core/city/tallLobby): its lobby's
+	 * ceiling two storeys up, the floor between left out, the two storeys
+	 * glazed as one from outside. Chosen with the city (cityLayout); absent
+	 * on every other building and with `?atrium=off`.
+	 */
+	readonly tallLobby?: true;
 }
 
 export type PropKind =
@@ -896,7 +904,8 @@ export function cityLayout(seed: number): CityLayout {
 	// Clear the highway's columns of street clutter, and its deck of walkways.
 	const clear = (p: Prop) =>
 		p.y > 0 || !road || road.pylons.every((y) => Math.hypot(p.x - y.x, p.z - y.z) > 5);
-	return {
+	// Its double-height lobbies (#633), each building's own draw: nothing above moves.
+	return withTallLobbies({
 		seed,
 		streets,
 		buildings,
@@ -908,7 +917,7 @@ export function cityLayout(seed: number): CityLayout {
 		highway: road,
 		gantries,
 		awnings
-	};
+	});
 }
 
 const HIGHWAY = { width: 14, y: 27, depth: 2.4, radius: 70, piece: 48, pylonStep: 46 } as const;
