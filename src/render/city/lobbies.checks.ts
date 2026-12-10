@@ -16,6 +16,7 @@ import {
 } from '../../core/city/stream';
 import { SHUTTERS } from '../../core/city/shutters';
 import { LIFTS } from '../../core/city/lifts';
+import { LIFT_BUTTON_TRIANGLES } from './liftButtonsView';
 import { cityLine, FX_BUDGET, HEAVIEST_CITY, LINE } from '../../core/city/fxBudget';
 import { worstTriangles } from '../../core/city/glass';
 import { buildInterior } from './interior';
@@ -23,12 +24,14 @@ import { CASSETTE_TRIANGLES } from './cassetteView';
 import { DEPOT_TRIANGLES } from './depotView';
 
 /**
- * The shutters' triangles (#420) and the lift's doors, car and lamp (#465),
- * drawn with the lobbies and taken out of their cap.
+ * The shutters' triangles (#420) and the lift's doors and floor indicators
+ * (#465, #571) and its buttons on the car's wall (#577), drawn with the
+ * lobbies and taken out of their cap.
  */
 const shutterTriangles = (lowPower: boolean) =>
 	(lowPower ? SHUTTERS.maxLowPower : SHUTTERS.max) * SHUTTERS.triangles +
 	LIFTS.slots * LIFTS.trianglesPerSlot +
+	LIFT_BUTTON_TRIANGLES +
 	// Minmei's cassette (#450), with its toggle on: the tape, stereo and signs, near.
 	CASSETTE_TRIANGLES +
 	// The depots' doors, racks and roof marks and the carried toolkit (#446), with Repair on.

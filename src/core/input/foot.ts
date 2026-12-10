@@ -94,3 +94,20 @@ export function lockOnFoot(
 export function lockOnClick(onFoot: boolean, enabled: boolean, locked: boolean): boolean {
 	return onFoot && enabled && !locked;
 }
+
+/** A touch on foot shorter and stiller than this is a tap (#577): a use press, not a look. */
+export const TAP = { ms: 250, px: 12 } as const;
+
+/** Was the finger that landed at (x0, y0) at `t0` and is now at (x, y) a tap, let go at `now`? */
+export function isTap(
+	f: {
+		readonly x0: number;
+		readonly y0: number;
+		readonly x: number;
+		readonly y: number;
+		readonly t0: number;
+	},
+	now: number
+): boolean {
+	return now - f.t0 <= TAP.ms && Math.hypot(f.x - f.x0, f.y - f.y0) <= TAP.px;
+}

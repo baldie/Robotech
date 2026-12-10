@@ -124,17 +124,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Fuel that burns only in Fighter, counted missiles (or a rare dumbfire) and a gun pod that recharges, as tick bars in the city',
 		issue: 442
 	}),
-	// `?dumbticks=green` (ui/hud/meterBars pickDumbfireTicks): a dumbfire's ticks on the bar, for the #445 card.
-	choice({
-		param: 'dumbticks',
-		label: 'Dumbfire ticks',
-		about: 'With Run meters on: the missile bar when the bay holds dumbfires',
-		issue: 445,
-		options: [
-			{ value: 'white', label: 'A: White' },
-			{ value: 'green', label: 'B: Green, as salvos' }
-		]
-	}),
 	// `?buildings=on` (core/city/ruin pickRuins, render/city/ruinView): buildings take damage and come down.
 	toggle({
 		param: 'buildings',
@@ -161,17 +150,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'On foot: find the tape in a record store, play it on a stereo across the city, and the Zentraedi in earshot stand transfixed',
 		issue: 450
-	}),
-	// `?impactclip=debris` (core/audio/city pickImpactClip): the sound of a round on the street, for the #564 card.
-	choice({
-		param: 'impactclip',
-		label: 'Impact sound: street',
-		about: 'Which of your recordings plays where a round lands on the street or a lawn',
-		issue: 564,
-		options: [
-			{ value: 'concrete', label: 'A: Concrete' },
-			{ value: 'debris', label: 'B: Small debris' }
-		]
 	}),
 	// `?sdf1=new` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b): the CGTrader SDF-1.
 	toggle({

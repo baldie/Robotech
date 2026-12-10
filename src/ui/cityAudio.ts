@@ -28,15 +28,12 @@ import {
 	CITY_BED_FADE_OUT_S,
 	CITY_IDLE,
 	CITY_LIMITS,
-	CITY_USES,
 	CITY_VOICES,
 	cityBedTarget,
 	stepCity,
 	type CityClass,
 	type CityClip,
-	type CityEvent,
 	type CityHeard,
-	type CityUse,
 	type CityState
 } from '../core/audio/city';
 import type { EngineAudio } from './engineAudio';
@@ -80,16 +77,7 @@ interface Voice {
  */
 export function createCityAudio(
 	engine: Pick<EngineAudio, 'bus'>,
-	{
-		lowPower,
-		random = Math.random,
-		uses = CITY_USES
-	}: {
-		lowPower: boolean;
-		random?: () => number;
-		/** Which clip each event plays (core/audio/city cityUses). */
-		uses?: Readonly<Record<CityEvent, CityUse>>;
-	}
+	{ lowPower, random = Math.random }: { lowPower: boolean; random?: () => number }
 ): CityAudio {
 	const cap = lowPower ? CITY_VOICES.lowPower : CITY_VOICES.desktop;
 	let state: CityState = CITY_IDLE;
@@ -154,7 +142,7 @@ export function createCityAudio(
 	}
 
 	function sound(bus: { ctx: AudioContext; out: AudioNode }, heard: readonly CityHeard[]) {
-		const step = stepCity(state, clock, heard, random, uses);
+		const step = stepCity(state, clock, heard, random);
 		state = step.state;
 		for (const play of step.plays) {
 			const buffer = buffers.get(play.clip);

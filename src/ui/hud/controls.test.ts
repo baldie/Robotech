@@ -44,5 +44,9 @@ describe('the on-foot reminder (#222)', () => {
 			'Left stick run · Right stick look · A sprint · X jump · B get in'
 		);
 		expect(footHint('touch')).toBe('Left thumb run · right thumb look');
+		// In a stopped lift's car (#577): how to press a floor's button.
+		expect(footHint('mouse', true)).toBe('Aim at a floor · Click or Q to go');
+		expect(footHint('gamepad', true)).toBe('Right stick aim at a floor · RT go');
+		expect(footHint('touch', true)).toBe('Look at a floor · tap to go');
 	});
 });
