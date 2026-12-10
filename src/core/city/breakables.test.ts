@@ -5,9 +5,12 @@ import {
 	breakKindOf,
 	fallAngle,
 	reachOf,
+	treeHealth,
+	trunkLine,
 	writeBroken,
 	type BrokenState
 } from './breakables';
+import { itemSize } from './kits';
 import type { Placement } from './dressing';
 import type { ItemRef } from './kits';
 import { pickBreakables } from './pick';
@@ -295,5 +298,164 @@ describe('a dented car hit again (#430)', () => {
 		expect(b.crossed(from, to, legs, true)).toEqual([car]);
 		// Starting on top of it is standing on it, not walking onto it again.
 		expect(b.crossed({ x: 0, y: 4, z: 0 }, { x: 0.3, y: 4, z: 0 }, legs, true)).toEqual([]);
+	});
+});
+
+describe('a felled tree lies flat (#485)', () => {
+	it('comes all the way down, whatever felled it, away from the hit, with its boughs on the street', () => {
+		const offenders: string[] = [];
+		for (const item of ['trees/pine', 'trees/fir', 'trees/spruce', 'trees/sapling'] as const)
+			for (const cause of ['slam', 'stomp', 'landing', 'missile'] as const) {
+				const tree = at(item, 0, 0, { yaw: 0.7, scale: 1.1 });
+				const b = new Breakables([tree], { lowPower: false });
+				b.hit(cause, { x: -2, y: 1, z: 1 }, 0);
+				const s = b.stateOf(tree);
+				if (!s) {
+					offenders.push(`${item} ${cause}: did not fall`);
+					continue;
+				}
+				const m = mat(tree, s, s.at + s.durMs);
+				const up = Math.hypot(m[4]!, m[5]!, m[6]!);
+				// Its trunk within 5 degrees of the street.
+				if (m[5]! / up > Math.sin((5 * Math.PI) / 180))
+					offenders.push(`${item} ${cause}: trunk at ${Math.asin(m[5]! / up)} rad`);
+				// Away from the hit: the hit is to the -x, +z side.
+				if (m[4]! * 2 - m[6]! < 0) offenders.push(`${item} ${cause}: fell toward the hit`);
+				// Low: the trunk's foot rides no higher than the crushed crown's half-width.
+				const [w, , d] = itemSize(item);
+				const lift = m[13]!;
+				if (lift <= 0 || lift > Math.min(w, d) * 0.5 * 1.1 * BREAKABLES.tree.crush)
+					offenders.push(`${item} ${cause}: lifted ${lift}`);
+				// The crown crushed against the street: the axis that ends up vertical is shorter.
+				const vertical = [m[0]!, m[1]!, m[2]!, m[8]!, m[9]!, m[10]!];
+				const tallest = Math.max(Math.abs(vertical[1]!), Math.abs(vertical[4]!));
+				if (tallest > 1.1 * BREAKABLES.tree.crush + 0.05)
+					offenders.push(`${item} ${cause}: crown not crushed ${tallest}`);
+			}
+		expect(offenders).toEqual([]);
+	});
+
+	it('crushes only as it lands: upright and mid-fall it keeps its shape', () => {
+		const tree = at('trees/fir', 0, 0, { yaw: 0 });
+		const b = new Breakables([tree], { lowPower: false });
+		b.hit('stomp', { x: 0, y: 0, z: -2 }, 0);
+		const s = b.stateOf(tree)!;
+		const m0 = mat(tree, s, s.at);
+		expect(m0[5]).toBeCloseTo(1, 6);
+		expect(Math.hypot(m0[0]!, m0[1]!, m0[2]!)).toBeCloseTo(1, 6);
+		expect(Math.hypot(m0[8]!, m0[9]!, m0[10]!)).toBeCloseTo(1, 6);
+		const mid = mat(tree, s, s.at + s.durMs * 0.4);
+		expect(Math.hypot(mid[8]!, mid[9]!, mid[10]!)).toBeCloseTo(1, 6);
+	});
+
+	it('gives its trunk line on the ground once it lies, upright before', () => {
+		const tree = at('trees/pine', 5, 5, { yaw: 0 });
+		const b = new Breakables([tree], { lowPower: false });
+		b.hit('stomp', { x: 5, y: 0, z: 3 }, 100);
+		const s = b.stateOf(tree)!;
+		const before = trunkLine(tree, s, 0);
+		expect(before.top.y).toBeCloseTo(itemSize('trees/pine')[1], 3);
+		const { foot, top } = trunkLine(tree, s, s.at + s.durMs);
+		expect(Math.abs(top.y - foot.y)).toBeLessThan(1);
+		expect(Math.hypot(top.x - foot.x, top.z - foot.z)).toBeGreaterThan(7);
+		// Away from the hit at z = 3: toward +z.
+		expect(top.z).toBeGreaterThan(foot.z + 6);
+	});
+});
+
+describe('shot trees (#480)', () => {
+	const grove = () => [
+		at('trees/fir', 0, 20),
+		at('trees/sapling', 0, 40),
+		at('lights/signal', 3, 20),
+		at('car3/puma', 0, 60)
+	];
+	const gun = { x: 0, y: 4, z: 0 };
+
+	it('needs more rounds for a taller tree, within bounds', () => {
+		expect(treeHealth(4.5)).toBeLessThan(treeHealth(9.4));
+		expect(treeHealth(1)).toBe(5);
+		expect(treeHealth(40)).toBe(12);
+	});
+
+	it('takes rounds on the first tree in the line, then fells it, burning, away from the gun', () => {
+		const trees = grove();
+		const fir = trees[0]!;
+		const b = new Breakables(trees, { lowPower: false });
+		const hp = treeHealth(itemSize('trees/fir')[1]);
+		const to = { x: 0, y: 4, z: 100 };
+		for (let i = 1; i < hp; i++) {
+			const strike = b.shoot(gun, to, i * 50, 20);
+			expect(strike?.placement).toBe(fir);
+			expect(strike?.felled).toBe(false);
+			// It stops at the near side of the tree.
+			expect(strike!.at.z).toBeGreaterThan(17);
+			expect(strike!.at.z).toBeLessThan(20);
+		}
+		expect(b.isBroken(fir)).toBe(false);
+		expect(b.woundsOf(fir)).toBe(hp - 1);
+		const last = b.shoot(gun, to, 1000, 20)!;
+		expect(last.felled).toBe(true);
+		const s = b.stateOf(fir)!;
+		expect(s.burning).toBe(true);
+		expect(s.kind).toBe('tree');
+		// It falls as the round lands, away from the gun (toward +z).
+		expect(s.at).toBe(1020);
+		expect(s.dirZ).toBeGreaterThan(Math.cos(BREAKABLES.tree.wander) - 1e-6);
+		// Down, the next round goes on through to the sapling behind.
+		expect(b.shoot(gun, to, 1100)?.placement).toBe(trees[1]);
+	});
+
+	it('is told of each fire once, when the tree begins to fall', () => {
+		const trees = grove();
+		const b = new Breakables(trees, { lowPower: false });
+		for (let i = 0; i < 20; i++) b.shoot(gun, { x: 0, y: 4, z: 30 }, 0, 40);
+		expect(b.ignited(10)).toEqual([]);
+		const lit = b.ignited(40);
+		expect(lit.map((l) => l.placement)).toEqual([trees[0]]);
+		expect(b.ignited(5000)).toEqual([]);
+		expect([...b.burning()].map(([p]) => p)).toEqual([trees[0]]);
+	});
+
+	it('misses a round that passes over, beside or short of a tree', () => {
+		const b = new Breakables(grove(), { lowPower: false });
+		expect(b.shoot(gun, { x: 0, y: 60, z: 60 }, 0)?.placement.item).not.toBe('trees/fir');
+		expect(b.shoot({ x: 10, y: 2, z: 0 }, { x: 10, y: 2, z: 100 }, 0)).toBeNull();
+		expect(b.shoot(gun, { x: 0, y: 4, z: 10 }, 0)).toBeNull();
+	});
+
+	it('sets the trees a missile fells alight, never those a foot or a slam fells', () => {
+		const trees = grove();
+		const b = new Breakables(trees, { lowPower: false });
+		b.hit('stomp', { x: 0, y: 0, z: 18 }, 0);
+		expect(b.stateOf(trees[0]!)?.burning).toBe(false);
+		b.hit('missile', { x: 0, y: 2, z: 38 }, 0);
+		expect(b.stateOf(trees[1]!)?.burning).toBe(true);
+		// Only trees burn: the car and the pole a missile breaks do not.
+		const more = grove();
+		const c = new Breakables(more, { lowPower: false });
+		c.hit('missile', { x: 1, y: 1, z: 20 }, 0);
+		expect(c.stateOf(more[0]!)?.burning).toBe(true);
+		expect(c.stateOf(more[2]!)?.kind).toBe('pole');
+		expect(c.stateOf(more[2]!)?.burning).toBe(false);
+	});
+
+	it('with ?treefire=off, rounds pass and missiles fell trees unburnt, as before', () => {
+		const trees = grove();
+		const b = new Breakables(trees, { lowPower: false, treeFire: false });
+		expect(b.shoot(gun, { x: 0, y: 4, z: 100 }, 0)).toBeNull();
+		b.hit('missile', { x: 0, y: 2, z: 38 }, 0);
+		expect(b.stateOf(trees[1]!)?.burning).toBe(false);
+		expect(b.ignited(100)).toEqual([]);
+	});
+
+	it('forgets wounds and fires on a new run', () => {
+		const trees = grove();
+		const b = new Breakables(trees, { lowPower: false });
+		b.shoot(gun, { x: 0, y: 4, z: 100 }, 0);
+		expect(b.woundsOf(trees[0]!)).toBe(1);
+		b.reset();
+		expect(b.woundsOf(trees[0]!)).toBe(0);
+		expect([...b.burning()]).toEqual([]);
 	});
 });

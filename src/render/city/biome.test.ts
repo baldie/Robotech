@@ -84,13 +84,24 @@ describe('loadCityBiome', () => {
 			graze: defaultGrazeTuning
 		});
 		expect(city.breakables).not.toBeNull();
-		// A broken prop is a prop's own instance posed again: not one mesh more.
-		expect(scene.meshes.length - before - plainMeshes).toBe(plainMeshes);
-		expect(city.breakables!.stats()).toEqual({ broken: 0, moving: 0 });
+		// A broken prop is a prop's own instance posed again: the one mesh more is
+		// the burning trees' pooled smoke (#480), hidden while nothing burns.
+		expect(scene.meshes.length - before - plainMeshes).toBe(plainMeshes + 1);
+		const smoke = scene.meshes.find((m) => m.name === 'Burning trees')!;
+		expect(smoke.isVisible).toBe(false);
+		expect(city.breakables!.stats()).toEqual({ broken: 0, moving: 0, burning: 0 });
 		city.breakables!.frame(16);
 		expect(city.breakables!.hit('stomp', { x: 0, y: 0, z: 0 })).toBeGreaterThanOrEqual(0);
 		city.breakables!.reset();
 		expect(city.breakables!.stats().broken).toBe(0);
+		// `?treefire=off` (#480, debug): no smoke mesh, nothing burns.
+		const count = scene.meshes.length;
+		const unlit = loadCityBiome(scene, '?cityseed=3&treefire=off', {
+			lowPower: true,
+			graze: defaultGrazeTuning
+		});
+		expect(scene.meshes.length - count).toBe(plainMeshes);
+		expect(unlit.breakables!.stats().burning).toBe(0);
 	});
 
 	it('loads nothing for a building that is not there', async () => {

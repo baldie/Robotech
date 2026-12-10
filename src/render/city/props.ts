@@ -16,7 +16,14 @@ import type { CityLayout } from '../../core/city/layout';
 import { KIT_IDS, LAMP_ITEM, type KitId } from '../../core/city/kits';
 import { WORLD_GROUP } from '../groups';
 import { CITY_PROPS_SETTLED, type SettledTarget } from '../settle';
-import { InstanceSet, loadKit, proceduralSource, type KitItems, type Poser } from './kitView';
+import {
+	InstanceSet,
+	loadKit,
+	proceduralSource,
+	type Charrer,
+	type KitItems,
+	type Poser
+} from './kitView';
 import { lampGeometry } from './build';
 import type { ItemRef } from '../../core/city/kits';
 import type { CityLook } from './looks';
@@ -32,6 +39,8 @@ export interface CityProps {
 	 * unless set; `refresh` writes the named items' instances again.
 	 */
 	setPoser(poser: Poser | null): void;
+	/** Burnt trees (#480): how charred each tree is; `refresh` writes it again. */
+	setCharrer(charrer: Charrer | null): void;
 	refresh(items: ReadonlySet<ItemRef>): void;
 	dispose(): void;
 }
@@ -64,6 +73,7 @@ export function createCityProps(
 
 	let set: InstanceSet | null = null;
 	let poser: Poser | null = null;
+	let charrer: Charrer | null = null;
 	const gathered = new Vector3(Infinity, 0, 0);
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
@@ -81,9 +91,11 @@ export function createCityProps(
 				parent: root,
 				shaded: true,
 				reach: (item) => reachOf(item, lowPower),
-				standIns: (item) => standInsOf(item, lowPower)
+				standIns: (item) => standInsOf(item, lowPower),
+				charrable: (item) => item.startsWith('trees/')
 			});
 			set.setPoser(poser);
+			set.setCharrer(charrer);
 			const eye = new Vector3();
 			observer = scene.onBeforeRenderObservable.add(() => {
 				const camera = scene.activeCamera;
@@ -111,6 +123,10 @@ export function createCityProps(
 		setPoser(next) {
 			poser = next;
 			set?.setPoser(next);
+		},
+		setCharrer(next) {
+			charrer = next;
+			set?.setCharrer(next);
 		},
 		refresh(items) {
 			if (set && Number.isFinite(gathered.x)) set.updateFixed(gathered, items);

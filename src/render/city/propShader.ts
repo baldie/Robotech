@@ -5,6 +5,7 @@
 // distance like the city's. Lit parts (a red light, a screen; vertex alpha 0)
 // skip the bands. A car's body vertices (core/city/carPaint) take the car's own
 // tint, a per-instance attribute, when the Car colours experiment is on (#358).
+// A tree takes a per-instance char (#480): 0 as it grows, 1 burnt black.
 //
 // Thin-instanced: one draw call per item and texture, every instance its own
 // matrix. An instance past `reach` metres from the eye dissolves over the last
@@ -28,6 +29,9 @@ attribute vec3 bary;
 attribute float body;
 attribute vec3 tint;
 #endif
+#ifdef CHAR
+attribute float burnt;
+#endif
 #include<instancesDeclaration>
 uniform mat4 viewProjection;
 uniform vec3 eye;
@@ -41,6 +45,9 @@ varying vec3 vBary;
 varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
 #ifdef CAR_TINT
 varying vec4 vPaint;
+#endif
+#ifdef CHAR
+varying float vChar;
 #endif
 void main() {
 #include<instancesVertex>
@@ -57,6 +64,9 @@ void main() {
 #ifdef CAR_TINT
 	vPaint = vec4(tint, body);
 #endif
+#ifdef CHAR
+	vChar = burnt;
+#endif
 	gl_Position = viewProjection * p;
 }`;
 
@@ -71,6 +81,9 @@ export const PROP_VERTEX = propVertex('off');
  */
 export const PROP_LIT_CAP = 0.88;
 
+/** A charred tree's colour (#480), before the bands: near black, a touch warm. Taste call (colour-lighting). */
+export const CHARCOAL = [0.1, 0.085, 0.075] as const;
+
 export const propFragment = (mode: ShadeMode): string => /* glsl */ `
 #extension GL_OES_standard_derivatives : enable
 precision highp float;
@@ -82,6 +95,9 @@ varying vec3 vBary;
 varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
 #ifdef CAR_TINT
 varying vec4 vPaint;
+#endif
+#ifdef CHAR
+varying float vChar;
 #endif
 uniform sampler2D map;
 uniform vec3 eye;
@@ -112,6 +128,10 @@ void main() {
 #ifdef CAR_TINT
 	// A car's body paint (#358): the tint replaces the pack's swatch; glass, tyres and lights are body 0.
 	albedo = mix(albedo, vPaint.rgb, vPaint.a);
+#endif
+#ifdef CHAR
+	// A burnt tree (#480): charcoal, a little of the bark's own shading left in it.
+	albedo = mix(albedo, vec3(${CHARCOAL.map((c) => c.toFixed(3)).join(', ')}) + albedo * 0.08, vChar);
 #endif
 	vec3 color = albedo;
 	if (vColor.a > 0.5) {

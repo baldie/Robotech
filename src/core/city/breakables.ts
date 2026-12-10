@@ -1,12 +1,15 @@
 import { seeded } from '../breach/random';
+import type { Box } from '../collision/proxy';
 import type { Vec3 } from '../math';
 import type { Placement } from './dressing';
 import { itemSize, type ItemRef } from './kits';
 
 /**
  * Breakable street props (#224): Macross City's cars crumple underfoot and its
- * poles, signs and trees topple away from the hit, dented and leaning rather than
- * flattened (David, #387), then stay that way for the run. #10's model A: a prop is swapped for a broken pose under an effect (a
+ * poles and signs topple away from the hit, dented and leaning rather than
+ * flattened (David, #387); a tree comes all the way down and lies flat (David,
+ * #485), and one shot down or caught in a missile's burst burns (#480). Each
+ * stays that way for the run. #10's model A: a prop is swapped for a broken pose under an effect (a
  * squash, a fall with a bounce); nothing is simulated. Engine-free: which props
  * a hit breaks, in what order, and the matrix each broken prop is drawn with.
  * render/city/breakablesView.ts hands those matrices to the prop instances
@@ -104,12 +107,44 @@ export const BREAKABLES = {
 		durMs: [600, 1000]
 	},
 	tree: {
-		angle: [0.65, 0.85],
+		/**
+		 * How far it comes down (rad): all the way, flat on the street (David,
+		 * #485), a hair short of square so its tip never digs in.
+		 */
+		angle: [1.5, 1.55],
 		wander: 0.35,
 		/** 110 ms per metre of tree, within these bounds. */
-		durMs: [900, 1300]
+		durMs: [900, 1300],
+		/**
+		 * Lying down, its crown is crushed to this share of its width against the
+		 * street, and the trunk rides this share of the crown's half-width up, so
+		 * the boughs rest on the ground rather than holding it up at a slant.
+		 */
+		crush: 0.6,
+		lift: 0.55
 	}
 } as const;
+
+/**
+ * Shot trees (#480): rounds that strike a standing tree wear it down; when it
+ * runs out it falls away from the shot, burning. The tuning, one place; every
+ * number is a guess (taste:pacing).
+ */
+export const TREE_HEALTH = {
+	/** Rounds to fell a tree: this many a metre of its height, within these bounds. */
+	perMetre: 1.1,
+	min: 5,
+	max: 12,
+	/** A round strikes a tree within this share of its half-width of its trunk line. */
+	girth: 0.6
+} as const;
+
+/** Rounds it takes to fell a tree this tall (m, scale included). */
+export function treeHealth(heightM: number): number {
+	return Math.round(
+		Math.min(Math.max(heightM * TREE_HEALTH.perMetre, TREE_HEALTH.min), TREE_HEALTH.max)
+	);
+}
 
 /** Radians of a prop's fall, then its bounce, as shares of the whole. */
 const FALL = 0.8;
@@ -129,6 +164,8 @@ export interface BrokenState {
 	readonly spread: number;
 	readonly roll: number;
 	readonly pitch: number;
+	/** A tree set on fire (#480): shot down, or caught in a missile's burst. */
+	readonly burning: boolean;
 }
 
 interface Pending {
@@ -138,6 +175,18 @@ interface Pending {
 
 export interface BreakablesOptions {
 	readonly lowPower: boolean;
+	/** Shot trees fall and burn, and a missile sets the trees it fells alight (#480); `?treefire=off` is false. */
+	readonly treeFire?: boolean;
+}
+
+/** Where a round struck a tree, and which. */
+export interface TreeStrike {
+	readonly placement: Placement;
+	/** Share of the way from the segment's start to its end. */
+	readonly t: number;
+	readonly at: Vec3;
+	/** Whether this round felled it. */
+	readonly felled: boolean;
 }
 
 /** Grid cell for the prop lookup, metres. */
@@ -169,12 +218,20 @@ export class Breakables {
 	private live: Pending[] = [];
 	/** Props set going whose start the ear has not been told yet (#225). */
 	private unheard: Pending[] = [];
+	/** Props set burning whose fire the eye has not been told yet (#480). */
+	private unlit: Pending[] = [];
+	/** Rounds each standing tree has taken (#480). */
+	private readonly wounds = new Map<Placement, number>();
+	/** Fallen trees' boxes (#485), made once each comes to rest. */
+	private readonly lying = new Map<Placement, Box>();
 	private readonly random = seeded(224);
 	private readonly perHit: number;
+	private readonly treeFire: boolean;
 	/** Breakable placements the city holds, by kind. */
 	readonly total: Readonly<Record<BreakKind, number>>;
 
-	constructor(placements: readonly Placement[], { lowPower }: BreakablesOptions) {
+	constructor(placements: readonly Placement[], { lowPower, treeFire = true }: BreakablesOptions) {
+		this.treeFire = treeFire;
 		this.perHit = lowPower ? BREAKABLES.perHit.lowPower : BREAKABLES.perHit.desktop;
 		const total = { car: 0, pole: 0, tree: 0 };
 		for (const p of placements) {
@@ -334,13 +391,104 @@ export class Breakables {
 	 * Breaks one prop now, knocked from `from` (#413): it falls or crumples away
 	 * from it, as a hit there would break it. False if it was already broken.
 	 */
-	knock(p: Placement, from: Vec3, now: number): boolean {
+	knock(p: Placement, from: Vec3, now: number, burning = false): boolean {
 		if (this.states.has(p) || !breakKindOf(p.item)) return false;
-		const state = this.stateFor(p, from, now);
-		this.states.set(p, state);
-		this.live.push({ placement: p, state });
-		this.unheard.push({ placement: p, state });
+		this.set(p, this.stateFor(p, from, now, burning));
 		return true;
+	}
+
+	private set(placement: Placement, state: BrokenState): void {
+		this.states.set(placement, state);
+		this.wounds.delete(placement);
+		this.live.push({ placement, state });
+		this.unheard.push({ placement, state });
+		if (state.burning) this.unlit.push({ placement, state });
+	}
+
+	/**
+	 * A round from `from` that lands at `to` (#480): the first standing tree it
+	 * strikes on the way, if any, takes it. Enough rounds and the tree falls
+	 * away from the shooter, burning, as the round lands (`now + travelMs`).
+	 * Null if it struck no tree, or tree fire is off.
+	 */
+	shoot(from: Vec3, to: Vec3, now: number, travelMs = 0): TreeStrike | null {
+		if (!this.treeFire) return null;
+		const dx = to.x - from.x,
+			dy = to.y - from.y,
+			dz = to.z - from.z;
+		const flat = Math.hypot(dx, dz);
+		if (flat < 1e-6) return null;
+		// The cells along the line, and their neighbours: a crown may reach over a cell's edge.
+		const cells = new Set<number>();
+		const steps = Math.ceil(flat / (CELL / 2));
+		for (let i = 0; i <= steps; i++) {
+			const cx = Math.floor((from.x + (dx * i) / steps) / CELL);
+			const cz = Math.floor((from.z + (dz * i) / steps) / CELL);
+			for (let a = -1; a <= 1; a++)
+				for (let b = -1; b <= 1; b++) cells.add(this.key(cx + a, cz + b));
+		}
+		let best: { placement: Placement; t: number } | null = null;
+		for (const key of cells)
+			for (const p of this.grid.get(key) ?? []) {
+				if (this.states.has(p) || breakKindOf(p.item) !== 'tree') continue;
+				const [w, h, d] = itemSize(p.item);
+				const r = Math.max(TRUNK, Math.min(w, d) * 0.5 * TREE_HEALTH.girth) * p.scale;
+				// Where the line (in plan) first comes within r of the trunk's line.
+				const fx = from.x - p.x,
+					fz = from.z - p.z;
+				const a = dx * dx + dz * dz;
+				const b = 2 * (fx * dx + fz * dz);
+				const c = fx * fx + fz * fz - r * r;
+				const disc = b * b - 4 * a * c;
+				if (disc < 0) continue;
+				const sq = Math.sqrt(disc);
+				const t0 = (-b - sq) / (2 * a),
+					t1 = (-b + sq) / (2 * a);
+				if (t1 < 0 || t0 > 1) continue;
+				// Its height at the way in and the way out: it must pass between foot and top.
+				const top = p.y + h * p.scale;
+				const ta = Math.max(t0, 0),
+					tb = Math.min(t1, 1);
+				const ya = from.y + dy * ta,
+					yb = from.y + dy * tb;
+				if (Math.max(ya, yb) < p.y || Math.min(ya, yb) > top) continue;
+				// Where it enters the tree's height, if not at the way in.
+				let t = ta;
+				if (ya > top || ya < p.y) {
+					const edge = ya > top ? top : p.y;
+					t = Math.abs(dy) > 1e-9 ? ta + ((edge - ya) / (yb - ya)) * (tb - ta) : ta;
+				}
+				if (!best || t < best.t) best = { placement: p, t };
+			}
+		if (!best) return null;
+		const p = best.placement;
+		const at = { x: from.x + dx * best.t, y: from.y + dy * best.t, z: from.z + dz * best.t };
+		const taken = (this.wounds.get(p) ?? 0) + 1;
+		const felled = taken >= treeHealth(itemSize(p.item)[1] * p.scale);
+		if (felled) this.set(p, this.stateFor(p, from, now + Math.max(0, travelMs), true));
+		else this.wounds.set(p, taken);
+		return { placement: p, t: best.t, at, felled };
+	}
+
+	/**
+	 * The fallen trees at rest by `now` whose trunks lie within `reach` of
+	 * (x, z) (#485): each one's box (lyingBox), for the pilot on foot.
+	 */
+	lyingNear(x: number, z: number, reach: number, now: number): Box[] {
+		const out: Box[] = [];
+		for (const [p, s] of this.states) {
+			if (s.kind !== 'tree' || now < s.at + s.durMs) continue;
+			let b = this.lying.get(p);
+			if (!b) this.lying.set(p, (b = lyingBox(p, s)));
+			const span = Math.hypot(b.half.x, b.half.z) + reach;
+			if (Math.abs(b.center.x - x) <= span && Math.abs(b.center.z - z) <= span) out.push(b);
+		}
+		return out;
+	}
+
+	/** Rounds a standing tree has taken (#480). */
+	woundsOf(p: Placement): number {
+		return this.wounds.get(p) ?? 0;
 	}
 
 	/**
@@ -359,16 +507,16 @@ export class Breakables {
 				now + delayMs + (distance / BREAKABLES.rippleSpeed) * 1000 + jitter
 			);
 			last = start;
-			const state = this.stateFor(placement, at, start);
-			this.states.set(placement, state);
-			this.live.push({ placement, state });
-			this.unheard.push({ placement, state });
+			// A missile's burst sets the trees it fells alight (#480).
+			const burning =
+				this.treeFire && cause === 'missile' && breakKindOf(placement.item) === 'tree';
+			this.set(placement, this.stateFor(placement, at, start, burning));
 			n++;
 		}
 		return n;
 	}
 
-	private stateFor(p: Placement, at: Vec3, start: number): BrokenState {
+	private stateFor(p: Placement, at: Vec3, start: number, burning = false): BrokenState {
 		const r = this.random;
 		const kind = breakKindOf(p.item)!;
 		const height = itemSize(p.item)[1] * p.scale;
@@ -395,7 +543,8 @@ export class Breakables {
 			flat: 1,
 			spread: 1,
 			roll: 0,
-			pitch: 0
+			pitch: 0,
+			burning
 		};
 		if (kind === 'car') {
 			const c = BREAKABLES.car;
@@ -440,11 +589,29 @@ export class Breakables {
 	}
 
 	/**
+	 * The trees whose fire starts by `now` and the eye has not been told of,
+	 * once each, in the order they caught (#480).
+	 */
+	ignited(now: number): { placement: Placement; state: BrokenState }[] {
+		if (!this.unlit.length) return [];
+		const due: Pending[] = [];
+		const keep: Pending[] = [];
+		for (const p of this.unlit) (now >= p.state.at ? due : keep).push(p);
+		this.unlit = keep;
+		return due.sort((a, b) => a.state.at - b.state.at);
+	}
+
+	/** Every prop set burning, and its state (#480): the charring is a function of the clock. */
+	*burning(): IterableIterator<[Placement, BrokenState]> {
+		for (const entry of this.states) if (entry[1].burning) yield entry;
+	}
+
+	/**
 	 * Which items need their instances written again at `now`: any with a prop
 	 * starting or still moving. An item comes up once more the frame its last
 	 * prop comes to rest; after that, a broken prop costs nothing per frame.
 	 */
-	moving(now: number): ReadonlySet<ItemRef> {
+	moving(now: number): Set<ItemRef> {
 		const items = new Set<ItemRef>();
 		if (!this.live.length) return items;
 		const keep: Pending[] = [];
@@ -463,8 +630,11 @@ export class Breakables {
 	/** A new run: every prop standing again. */
 	reset(): void {
 		this.states.clear();
+		this.wounds.clear();
+		this.lying.clear();
 		this.live = [];
 		this.unheard = [];
+		this.unlit = [];
 	}
 }
 
@@ -545,19 +715,27 @@ export function writeBroken(
 		}
 	} else {
 		const theta = fallAngle(s.angle, u);
-		// The width keeps it off the ground it lies on.
 		const [w, , d] = itemSize(p.item);
-		lift = Math.min(w, d) * 0.3 * p.scale * Math.sin(theta);
+		// A tree lies flat (#485): coming down, its crown crushes against the
+		// street on the side it falls to, and the trunk rides up on the boughs.
+		// A pole keeps its lean (#387); its width keeps it off the ground.
+		const tree = s.kind === 'tree';
+		const down = tree ? clamp01((theta / s.angle - 0.75) / 0.25) : 0;
+		const crush = 1 - (1 - BREAKABLES.tree.crush) * down * down;
+		lift = tree
+			? Math.min(w, d) * 0.5 * BREAKABLES.tree.lift * crush * p.scale * Math.sin(theta)
+			: Math.min(w, d) * 0.3 * p.scale * Math.sin(theta);
 		// Axis up x direction: leans the top toward the direction.
 		const axis: V3 = [s.dirZ, 0, -s.dirX];
-		// Yaw first (the item's own facing), then the fall about its foot.
+		// Yaw first (the item's own facing), then the crush along the fall, then the fall about its foot.
 		const c = Math.cos(p.yaw),
 			sn = Math.sin(p.yaw);
 		for (let i = 0; i < 3; i++) {
 			const v = e[i]!;
 			// Babylon's yaw, as instanceMatrix: x goes to (cos, 0, -sin), z to (sin, 0, cos).
 			const yawed: V3 = [v[0] * c + v[2] * sn, v[1], -v[0] * sn + v[2] * c];
-			e[i] = turn(yawed, axis, theta);
+			const along = (yawed[0] * s.dirX + yawed[2] * s.dirZ) * (crush - 1);
+			e[i] = turn([yawed[0] + along * s.dirX, yawed[1], yawed[2] + along * s.dirZ], axis, theta);
 		}
 		out.set([...e[0]!, 0, ...e[1]!, 0, ...e[2]!, 0, p.x, p.y + lift, p.z, 1], at * 16);
 		return true;
@@ -568,4 +746,41 @@ export function writeBroken(
 	const rows = e.map((v): V3 => [v[0] * c + v[2] * sn, v[1], -v[0] * sn + v[2] * c]);
 	out.set([...rows[0]!, 0, ...rows[1]!, 0, ...rows[2]!, 0, p.x, p.y + lift, p.z, 1], at * 16);
 	return true;
+}
+
+/**
+ * A fallen tree's trunk line at `now` (#480): its foot and its top, in the
+ * world, as writeBroken poses it. Where its fire burns.
+ */
+export function trunkLine(p: Placement, s: BrokenState, now: number): { foot: Vec3; top: Vec3 } {
+	const m = new Float32Array(16);
+	if (!writeBroken(m, 0, p, s, now)) {
+		const h = itemSize(p.item)[1] * p.scale;
+		return { foot: { x: p.x, y: p.y, z: p.z }, top: { x: p.x, y: p.y + h, z: p.z } };
+	}
+	const h = itemSize(p.item)[1];
+	const foot = { x: m[12]!, y: m[13]!, z: m[14]! };
+	return { foot, top: { x: foot.x + m[4]! * h, y: foot.y + m[5]! * h, z: foot.z + m[6]! * h } };
+}
+
+/**
+ * A fallen tree's box for the pilot on foot (#485): its trunk where it lies at
+ * rest, from the street to the top of the trunk, as wide as the trunk and a
+ * little more. A person climbs over a log, never through it; the crushed
+ * boughs either side are walked through.
+ */
+export function lyingBox(p: Placement, s: BrokenState): Box {
+	const { foot, top } = trunkLine(p, s, s.at + s.durMs * 2);
+	const dx = top.x - foot.x,
+		dz = top.z - foot.z;
+	const len = Math.hypot(dx, dz) * 0.9;
+	const r = TRUNK * p.scale;
+	const hy = Math.max(foot.y - p.y + r, 0.3) / 2;
+	const yaw = Math.atan2(dx, dz);
+	const k = len / 2 / Math.max(Math.hypot(dx, dz), 1e-6);
+	return {
+		center: { x: foot.x + dx * k, y: p.y + hy, z: foot.z + dz * k },
+		half: { x: r * 1.2, y: hy, z: len / 2 },
+		orientation: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }
+	};
 }
