@@ -1154,7 +1154,8 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 		return;
 	}
 	cassetteView ??= kit.view();
-	cassetteView?.frame(c.phase, eye);
+	// The record store fallen (#531): its signs go with it.
+	cassetteView?.frame(c.phase, eye, !!ruinsNow()?.ruins.fallen(sites.store.building));
 	// What it drew, for a headless check.
 	const drawn = cassetteView?.stats();
 	const said = drawn ? `${drawn.drawCalls}:${drawn.triangles}` : '';
@@ -2037,7 +2038,9 @@ engine.runRenderLoop(() => {
 	// Building destruction (#454): what was hit lands, and what was finished off comes down.
 	const ruins = ruinsNow();
 	if (ruins) {
-		for (const e of ruins.frame(frozen || paused ? 0 : fxDt)) ruinEvent(ruins, e, view.eye);
+		// The pilot's feet (#531): inside a badly hurt building, smoke pools under the ceiling round them.
+		const feet = run.foot?.position ?? null;
+		for (const e of ruins.frame(frozen || paused ? 0 : fxDt, feet)) ruinEvent(ruins, e, view.eye);
 		if (import.meta.env.MODE !== 'production') {
 			(globalThis as { __robotechRuins?: RuinKit }).__robotechRuins = ruins;
 			// Where the machine stands, for a headless check to pick a building in view.

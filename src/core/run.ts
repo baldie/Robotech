@@ -701,13 +701,16 @@ type CassetteRules = NonNullable<RunRules['cassette']>;
 
 /**
  * A building came down (#454): with the stereo's, the song cuts out
- * (core/cassette wreckBuilding), as a blast beside it would.
+ * (core/cassette wreckBuilding), as a blast beside it would. Either shop's
+ * before the song is played (#531): there will be none this run.
  */
 export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 	const c = run.cassette;
 	const sites = rules.cassette?.sites;
 	if (!c || !sites) return run;
-	return wreckBuilding(c, sites, building) === c ? run : silenceStereo(run);
+	const next = wreckBuilding(c, sites, building);
+	if (next === c) return run;
+	return c.phase === 'playing' ? silenceStereo(run) : { ...run, cassette: next };
 }
 
 /**

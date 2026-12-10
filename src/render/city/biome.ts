@@ -297,7 +297,8 @@ export function loadCityBiome(
 					terraces,
 					shells,
 					footBoxes: footProxies,
-					shadows: rig
+					shadows: rig,
+					protoculture: () => foot?.protoculture ?? null
 				})
 			: null;
 	const view: CityView = {
@@ -317,7 +318,17 @@ export function loadCityBiome(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
 	foot = pickFoot(search)
-		? footKit(scene, layout, footProxies, view, search, standing, lowPower, cassette.targets)
+		? footKit(
+				scene,
+				layout,
+				footProxies,
+				view,
+				search,
+				standing,
+				lowPower,
+				cassette.targets,
+				ruinsOn
+			)
 		: null;
 	return {
 		seed,
@@ -443,7 +454,9 @@ function footKit(
 	search: string,
 	standing: (world: FootWorld) => FootWorld,
 	lowPower: boolean,
-	cassette: () => readonly RadarTarget[] = () => []
+	cassette: () => readonly RadarTarget[] = () => [],
+	/** Building destruction (#454): a badly hurt building's offices are wrecked (#531). */
+	wrecks = false
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
 	// The insides streamed round the pilot (#410), unless `?interiors=off`.
@@ -474,7 +487,8 @@ function footKit(
 				lifts: pickLifts(search),
 				lowPower,
 				// Minmei's cassette (#450) draws near the pilot: its triangles come out of the lobbies'.
-				reserve: cassetteEnabled(search) ? CASSETTE_TRIANGLES : 0
+				reserve: cassetteEnabled(search) ? CASSETTE_TRIANGLES : 0,
+				wrecks
 			})
 	};
 }

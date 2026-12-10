@@ -236,8 +236,11 @@ function signMesh(scene: Scene, store: Shop, look: CityLook): Mesh | null {
 }
 
 export interface CassetteView {
-	/** This frame: where the tape is (the shelf shows it), and the eye. */
-	frame(phase: CassettePhase, eye: Vec3): void;
+	/**
+	 * This frame: where the tape is (the shelf shows it), and the eye.
+	 * `storeDown`: the record store's building has fallen (#531), its signs with it.
+	 */
+	frame(phase: CassettePhase, eye: Vec3, storeDown?: boolean): void;
 	/** Draw calls and triangles this frame, for the budget. */
 	stats(): { drawCalls: number; triangles: number };
 	dispose(): void;
@@ -265,10 +268,10 @@ export function createCassetteView(
 	const meshes = [tape, stereo, ...(signs ? [signs] : [])];
 	const at = new Vector3();
 	return {
-		frame(phase, eye) {
+		frame(phase, eye, storeDown = false) {
 			tape.setEnabled(phase === 'shelf' && near(eye, sites.store.at, CASSETTE_LOOK.near));
 			stereo.setEnabled(phase !== 'silent' && near(eye, sites.stereo.at, CASSETTE_LOOK.near));
-			signs?.setEnabled(near(eye, signAt, CASSETTE_LOOK.signNear));
+			signs?.setEnabled(!storeDown && near(eye, signAt, CASSETTE_LOOK.signNear));
 			at.set(eye.x, eye.y, eye.z);
 			mat.setVector3('eye', at);
 			signMat?.setVector3('eye', at);
