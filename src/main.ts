@@ -152,6 +152,7 @@ import {
 	type Sight
 } from './core/gun/aim';
 import { leadAlive } from './core/guide/lead';
+import { LOOK, pickLookTilt } from './core/guardian/look';
 import { createGunView, INTRUDER_GUN_LOOK } from './render/gun';
 import { createMissileView } from './render/missiles';
 import { MISSILE } from './core/missile/missile';
@@ -298,6 +299,10 @@ let guardianCode = guardianTuning ? await importGuardianCode() : null;
  * switch, is #360's mouse that does neither.
  */
 const mouseAim = pickMouseAim(search);
+/** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
+const lookTilt = pickLookTilt(search);
+/** The street seat's tilt a step back (#546), to draw it between steps. */
+let lookBefore = 0;
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
 	foot: onFoot,
@@ -466,7 +471,9 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						tuning: guardianTuning,
 						ground: city.solid,
 						step: guardianCode.core.stepGuardian,
-						aim: guardianCode.view.gunAim
+						aim: guardianCode.view.gunAim,
+						// Looking up and down (#546): the view and the gun's line tilt.
+						look: lookTilt ? LOOK : null
 					}
 				: null,
 		// The run's meters (#442): the loop lives in the city; the space run is as it was.
@@ -681,6 +688,7 @@ const runInput: RunInput = {
 	battloid: () => input.consumeBattloid(),
 	fire: () => input.firing,
 	aim: () => sightNow(),
+	look: () => input.lookTilt,
 	missile: () => input.consumeMissile(),
 	exit: () => input.consumeExit(),
 	exitHeld: () => input.exitHeld(),
@@ -1480,6 +1488,7 @@ engine.runRenderLoop(() => {
 	for (let i = 0; i < accumulator.steps; i++) {
 		const step = stepRun(run, runInput, rules);
 		const prev = run;
+		lookBefore = run.look ?? 0;
 		// The kick: the sound's hit lands on the shudder's jolt (#168).
 		if (catapultFired(run, step.run)) engineSound.catapult();
 		if (doorsShut(run, step.run)) engineSound.doors();
@@ -1797,7 +1806,13 @@ engine.runRenderLoop(() => {
 		run.mode && guardianCode
 			? shakeView(
 					thud,
-					guardianCode.view.streetView(camera, pose, run.mode.progress, run.mode.stand)
+					guardianCode.view.streetView(
+						camera,
+						pose,
+						run.mode.progress,
+						run.mode.stand,
+						lookBefore + ((run.look ?? 0) - lookBefore) * alpha
+					)
 				)
 			: camera;
 	const eye =
