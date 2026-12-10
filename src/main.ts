@@ -804,6 +804,7 @@ let earAt: Vec3 | null = null;
 const foeSoundLevel = pickFoeSound(search);
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
+const foeEvents = { heard: 0, played: 0, nearest: Infinity };
 /** Car alarms (#430): the sound picked in Options, and its voices, fetched the first time a city has alarms. */
 const carAlarmLook = pickCarAlarm(search);
 let carAlarmAudio: CarAlarmAudio | null = null;
@@ -1548,8 +1549,18 @@ engine.runRenderLoop(() => {
 	if (foeHeard.length) {
 		const heard = hearFoes(foeSound, performance.now(), foeHeard, camera, foeSoundLevel ?? 0);
 		foeSound = heard.state;
+		foeEvents.heard += foeHeard.length;
+		for (const h of foeHeard)
+			foeEvents.nearest = Math.min(
+				foeEvents.nearest,
+				Math.round(Math.hypot(h.at.x - camera.eye.x, h.at.y - camera.eye.y, h.at.z - camera.eye.z))
+			);
+		foeEvents.played += heard.plays.length;
 		foeHeard.length = 0;
 		if (heard.plays.length) engineSound.film.foes(heard.plays, isLowPower());
+		// What the foes did, what was heard of it and the nearest (m), for a headless check.
+		document.body.dataset['foeSound'] =
+			`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
 	}
 	const view = graze.frame(
 		shakeView(catapultShudder(run.intro, accumulator.carry, shudder), eye),
