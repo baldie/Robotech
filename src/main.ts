@@ -243,6 +243,7 @@ import { createMia } from './ui/hud/mia';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
+import { pickPodWalk } from './core/foes/podGait';
 import { foeLook, pickPods, podVoice } from './core/foes/pods';
 import {
 	canRetry,
@@ -395,6 +396,8 @@ const spareTuning = death ? pickSpare(search) : null;
 const waves = pickWaves(search);
 // The battle pods (#448, standard since #619, `?pods=off`): the intruder and the fodder walk.
 const pods = pickPods(search);
+// ...on their legs (#653, standard), `?podwalk=off` the kill switch: they float on their bob.
+const podWalk = pickPodWalk(search);
 const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
 // The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
@@ -2136,7 +2139,7 @@ engine.runRenderLoop(() => {
 			lead.orientation,
 			alpha,
 			lead.moving,
-			foeLook(lead, pods)
+			foeLook(lead, pods, podWalk, alpha)
 		);
 	else game.mission.update(run.missionBefore, run.mission, alpha);
 	// The wave's other foes (#447), each a copy of the intruder's model.
@@ -2148,7 +2151,7 @@ engine.runRenderLoop(() => {
 				now: foe.position,
 				orientation: foe.orientation,
 				moving: foe.moving,
-				look: foeLook(foe, pods)
+				look: foeLook(foe, pods, podWalk, alpha)
 			})),
 		alpha
 	);

@@ -1,0 +1,138 @@
+// A battle pod's legs (#653, core/foes/podGait): #436's SD figure has no
+// skeleton, so this gives it one at load. Each vertex is bound whole to one
+// part (core boneOf: the body, or a side's thigh, shank or foot), and the
+// parts turn about their joints on the pod's own x axis. Skinned on the GPU:
+// the pod's draw calls stay what they were, and a frame costs six bone turns
+// a pod. Copies (the wave's escorts) share the weights and get their own skeleton.
+import { Bone } from '@babylonjs/core/Bones/bone';
+import { Skeleton } from '@babylonjs/core/Bones/skeleton';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
+import { Matrix, Quaternion } from '@babylonjs/core/Maths/math.vector';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import type { Geometry } from '@babylonjs/core/Meshes/geometry';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Scene } from '@babylonjs/core/scene';
+import { BONES, boneOf, type PodPose, type PodRig } from '../core/foes/podGait';
+
+/** A pod's posable legs. */
+export interface PodRigView {
+	/** Turns its parts to `pose` (core podPose). */
+	pose(pose: PodPose): void;
+	/** Back to the figure as modelled (flying, or the walk off). */
+	rest(): void;
+}
+
+/** Metres a foot may travel from where it was modelled. */
+const REACH = 4;
+
+const rigs = new WeakMap<TransformNode, { skeleton: Skeleton; rig: PodRig }>();
+const weighted = new WeakSet<Geometry>();
+
+function isMesh(m: AbstractMesh): m is Mesh {
+	return 'geometry' in m;
+}
+
+/** Binds each vertex of `mesh`'s geometry to its part (once per geometry: copies share it). */
+function weigh(mesh: Mesh, rig: PodRig): boolean {
+	const geometry = mesh.geometry;
+	if (!geometry) return false;
+	if (weighted.has(geometry)) return true;
+	const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
+	if (!positions) return false;
+	const n = positions.length / 3;
+	const indices = new Float32Array(n * 4);
+	const weights = new Float32Array(n * 4);
+	for (let i = 0; i < n; i++) {
+		indices[i * 4] = boneOf(rig, positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!);
+		weights[i * 4] = 1;
+	}
+	mesh.setVerticesData(VertexBuffer.MatricesIndicesKind, indices, false);
+	mesh.setVerticesData(VertexBuffer.MatricesWeightsKind, weights, false);
+	weighted.add(geometry);
+	return true;
+}
+
+/**
+ * Rigs a pod model hung under `node` (loadPodModel's meshes): a skeleton of
+ * BONES at `rig`'s joints. Its meshes are in the model's own space (soles at
+ * 0, front +z), which is where the rig's joints are measured.
+ */
+export function rigPod(
+	scene: Scene,
+	node: TransformNode,
+	meshes: readonly AbstractMesh[],
+	rig: PodRig
+): PodRigView {
+	const skeleton = new Skeleton(`${node.name} legs`, `${node.name} legs`, scene);
+	const { hip, knee, ankle } = rig.leg;
+	const body = new Bone(BONES[0], skeleton, null, Matrix.Identity());
+	for (const side of [1, 4]) {
+		const thigh = new Bone(BONES[side]!, skeleton, body, Matrix.Translation(0, hip.y, hip.z));
+		const shank = new Bone(
+			BONES[side + 1]!,
+			skeleton,
+			thigh,
+			Matrix.Translation(0, knee.y - hip.y, knee.z - hip.z)
+		);
+		new Bone(
+			BONES[side + 2]!,
+			skeleton,
+			shank,
+			Matrix.Translation(0, ankle.y - knee.y, ankle.z - knee.z)
+		);
+	}
+	for (const mesh of meshes) {
+		if (!isMesh(mesh) || !mesh.getTotalVertices()) continue;
+		if (!weigh(mesh, rig)) continue;
+		mesh.skeleton = skeleton;
+		mesh.numBoneInfluencers = 1;
+		// A stride carries a foot 4 m fore or aft of where it was modelled: room
+		// for it, so a leg is not culled at the screen's edge (the box is not
+		// skinned). Copies clone this box.
+		const box = mesh.getBoundingInfo();
+		const min = box.minimum.clone();
+		const max = box.maximum.clone();
+		min.z -= REACH;
+		max.z += REACH;
+		max.y += REACH;
+		mesh.setBoundingInfo(new BoundingInfo(min, max));
+	}
+	rigs.set(node, { skeleton, rig });
+	return view(skeleton);
+}
+
+/**
+ * The legs of `copy`, a clone of a rigged pod's node (`source`): its own
+ * skeleton, so each escort walks on its own. Null if `source` has no legs.
+ */
+export function rigCopy(source: TransformNode, copy: TransformNode): PodRigView | null {
+	const from = rigs.get(source);
+	if (!from) return null;
+	const skeleton = from.skeleton.clone(`${copy.name} legs`, `${copy.name} legs`);
+	for (const mesh of copy.getChildMeshes(false)) if (mesh.skeleton) mesh.skeleton = skeleton;
+	rigs.set(copy, { skeleton, rig: from.rig });
+	return view(skeleton);
+}
+
+const turn = new Quaternion();
+
+function view(skeleton: Skeleton): PodRigView {
+	const parts = skeleton.bones.slice(1);
+	const last = new Float32Array(6).fill(NaN);
+	function set(i: number, t: number) {
+		if (last[i] === t) return;
+		last[i] = t;
+		turn.set(Math.sin(t / 2), 0, 0, Math.cos(t / 2));
+		parts[i]!.setRotationQuaternion(turn);
+	}
+	return {
+		pose(pose) {
+			for (let i = 0; i < 6; i++) set(i, pose.turns[i]!);
+		},
+		rest() {
+			for (let i = 0; i < 6; i++) set(i, 0);
+		}
+	};
+}

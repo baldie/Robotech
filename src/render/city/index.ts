@@ -60,6 +60,11 @@ export interface CityView {
 	 * for their rooms drawn behind. Only with `see` on; absent otherwise.
 	 */
 	seeInto?(ids: ReadonlySet<number>): void;
+	/**
+	 * The plan `seeInto` marks, as the shader reads it (#651): for the broken
+	 * glass, whose holes open onto the same rooms. Only with `see` on.
+	 */
+	readonly seen?: { readonly texture: RawTexture; readonly rect: Vector4 };
 }
 
 /** A building sinking (#581): drawn on a mesh of its own, moved as it goes down. */
@@ -377,7 +382,8 @@ export function createCity(
 			? {
 					seeInto(ids: ReadonlySet<number>) {
 						if (see.mask.set(ids)) see.texture.update(see.mask.data);
-					}
+					},
+					seen: { texture: see.texture, rect: see.rect }
 				}
 			: {})
 	};

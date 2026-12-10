@@ -4,7 +4,18 @@ import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Scene } from '@babylonjs/core/scene';
 import { GLASS } from '../../core/city/glass';
 import type { Building, CityLayout, Part } from '../../core/city/layout';
-import { NO_INSIDE, OVERLAY_PULL, buildingOfPane, createGlassKit, paneFace } from './glassView';
+import { Vector4 } from '@babylonjs/core/Maths/math';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import {
+	GLASS_LOOK,
+	NO_INSIDE,
+	OVERLAY_PULL,
+	buildingOfPane,
+	createGlassKit,
+	holeOpen,
+	paneFace
+} from './glassView';
+import { createSeeMask, SEE_INWARD } from '../../core/city/seeMask';
 import { SEED_STEPS } from './geometry';
 import { CITY_LOOK } from './looks';
 import { SHARD_POINTS, SHARDS } from '../../core/city/shards';
@@ -191,4 +202,73 @@ describe('broken panes crack into shards (#565)', () => {
 		expect(pickPanes('?panes=ROUND')).toBe('round');
 		expect(pickPanes('?panes=other')).toBe('shards');
 	});
+});
+
+describe('a broken pane is a hole onto the room behind it (#651: it was an opaque dark grey)', () => {
+	// The test building's street face is z = 0, its out -z.
+	const pane = { x: 33, z: 0, out: [0, -1] as const };
+
+	it('is open where the wall glass round it is clear: its lot on the plan of insides drawn', () => {
+		const mask = createSeeMask(layout);
+		const seen = (x: number, z: number) => mask.at(x, z) > 127;
+		// Every building inside on, this building not drawn yet: its glass is painted, so is the hole.
+		expect(holeOpen(pane, seen)).toBe(false);
+		mask.set(new Set([0]));
+		expect(holeOpen(pane, seen)).toBe(true);
+		mask.set(new Set());
+		expect(holeOpen(pane, seen)).toBe(false);
+	});
+
+	it('is painted where the wall glass is painted: every building inside off', () => {
+		expect(holeOpen(pane)).toBe(false);
+	});
+
+	const source = (panes: 'shards' | 'round', see: boolean) => {
+		const scene = new Scene(new NullEngine());
+		const plan = see
+			? {
+					texture: RawTexture.CreateLuminanceTexture(new Uint8Array(4), 2, 2, scene),
+					rect: new Vector4(0, 0, 0.5, 0.5)
+				}
+			: null;
+		createGlassKit(scene, layout, CITY_LOOK, { lowPower: false, panes, see: plan });
+		const m = scene.getMaterialByName('City broken glass') as ShaderMaterial;
+		const shader = m.shaderPath as { vertexSource: string; fragmentSource: string };
+		return {
+			...shader,
+			defines: m.options.defines,
+			textures: Object.keys((m as unknown as { _textures: object })._textures)
+		};
+	};
+
+	it.each(['shards', 'round'] as const)(
+		'draws nothing in the hole once it is open, from the street as from the room (%s)',
+		(panes) => {
+			const { fragmentSource, vertexSource } = source(panes, true);
+			// The hole's branch: the room's face, or an open hole, discards before any colour.
+			const hole = fragmentSource.slice(fragmentSource.indexOf('if (hole > 0.0)'));
+			const branch = hole.slice(0, hole.indexOf('} else {'));
+			expect(branch).toMatch(/if \(vRoom > 0\.5 \|\| isOpen\(\) > 0\.5\) discard;/);
+			expect(branch.indexOf('discard')).toBeLessThan(branch.indexOf('color ='));
+			// Read where the city's shader reads it for the wall's glass, from the wall the overlay lies proud of.
+			expect(vertexSource).toContain(
+				`vInward = position.xz - side.xy * ${SEE_INWARD + GLASS_LOOK.lift};`
+			);
+		}
+	);
+
+	it.each(['shards', 'round'] as const)(
+		'reads the plan of insides drawn when every building inside is on, and only then (%s)',
+		(panes) => {
+			const off = source(panes, false);
+			expect(off.defines).not.toContain('#define SEE');
+			expect(off.textures).toHaveLength(0);
+			const on = source(panes, true);
+			expect(on.defines).toContain('#define SEE');
+			expect(on.textures).toEqual(['seeMask']);
+			expect(on.fragmentSource).toContain(
+				'step(0.5, texture2D(seeMask, (vInward - seeRect.xy) * seeRect.zw).r)'
+			);
+		}
+	);
 });
