@@ -11,6 +11,12 @@
 //           the deps, or any file the pipeline or those tests import changed.
 //           The rest of tools/assets' tests are cheap and run in ci:fast.
 //
+// Never skipped: the sweeps (`*.sweep.test.ts`, #472), the exhaustive cases
+// behind a ci:fast test's sample. They read only the game's own code, so they
+// run on every PR, right after ci:fast. A test that bakes real models is a
+// `.bake` test, never a `.sweep` one. The checks a test and its sweep share
+// (`*.checks.ts`) count as tests: no part of the game.
+//
 // Anything that is not a pull request (a push to main) runs everything, and so
 // does a change to the gate itself or a diff this cannot read. A skipped tier
 // still reports success, so a required check is never left missing.
@@ -44,7 +50,8 @@ const DEPS = [/^package(-lock)?\.json$/, /^tsconfig[^/]*\.json$/];
 
 const VISUAL = [
 	...DEPS,
-	/^src\/(?!.*\.test\.ts$)/,
+	// A test, or the checks two test files share (`*.checks.ts`, #472), is no part of the game.
+	/^src\/(?!.*\.(test|checks)\.ts$)/,
 	/^public\//,
 	/^index\.html$/,
 	/^vite\.config\.ts$/,
@@ -128,7 +135,7 @@ export function repoScope(root: string): { visual: Set<string>; assets: Set<stri
 			return null;
 		}
 	};
-	const notTest = (f: string) => !f.endsWith('.test.ts');
+	const notTest = (f: string) => !f.endsWith('.test.ts') && !f.endsWith('.checks.ts');
 	const game = [
 		...walk(root, 'src').filter(notTest),
 		...walk(root, 'tools/visual').filter(notTest),
