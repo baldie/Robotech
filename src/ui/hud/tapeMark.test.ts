@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createTapeMark, pickTapeHud, tapeForced, tapeShown } from './tapeMark';
 
 describe('pickTapeHud (#548)', () => {
@@ -97,5 +99,24 @@ describe('createTapeMark', () => {
 		expect(mark.shown()).toBe(false);
 		mark.update(true);
 		expect(mark.shown()).toBe(true);
+	});
+});
+
+describe('on foot (#552): the tape is the pilot’s, not the Veritech’s telemetry', () => {
+	it('shows while carried whether in the machine or out: nothing about the pilot hides it', () => {
+		// tapeShown reads only the tape's phase and the run's end, never `foot`.
+		expect(tapeShown('carried')).toBe(true);
+		expect(tapeShown.length).toBeLessThanOrEqual(2);
+	});
+	it('no telemetry rule hides it or boots it up', () => {
+		const css = ['../../style.css', '../theme.css']
+			.map((f) => readFileSync(fileURLToPath(new URL(f, import.meta.url)), 'utf8'))
+			.join('\n');
+		const telemetryRules = css
+			.split('}')
+			.filter((rule) => rule.includes('data-telemetry'))
+			.join('}');
+		expect(telemetryRules).toContain('#meters');
+		expect(telemetryRules).not.toContain('#tape');
 	});
 });
