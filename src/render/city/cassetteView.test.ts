@@ -17,14 +17,13 @@ import {
 } from './cassetteView';
 import { CITY_LOOK } from './looks';
 
-const shop = (x: number, desk: Shop['desk'] = null, top = OWN_DESK_TOP): Shop =>
+const shop = (x: number, top = OWN_DESK_TOP): Shop =>
 	({
 		building: x,
 		at: { x, y: 0, z: 0 },
 		out: { x: 0, z: 1 },
 		door: { a: [x - 1, 0], b: [x + 1, 0], y0: 0, y1: 3 },
 		sign: null,
-		desk,
 		top,
 		yaw: 0.3
 	}) as unknown as Shop;
@@ -60,21 +59,19 @@ describe("Minmei's cassette on screen (#450, #539)", () => {
 			expect(p.y).toBeCloseTo(OWN_DESK_TOP, 5);
 			expect(p.yaw).toBe(0.3);
 		}
-		// On a shop's own table: its top, whatever height it is.
-		const onTable = { store: shop(0, 'office/table-high', 0.98), stereo: shop(10) };
-		expect(cassettePlacements(onTable, 'shelf', eye)[0]!.y).toBeCloseTo(0.98, 5);
+		// At its shop's `top`, whatever height that is.
+		const higher = { store: shop(0, 0.98), stereo: shop(10) };
+		expect(cassettePlacements(higher, 'shelf', eye)[0]!.y).toBeCloseTo(0.98, 5);
 		const stereoTop = OWN_DESK_TOP + ITEM_SIZES['boombox/boombox']![1]!;
 		expect(stereoTop).toBeGreaterThan(1.3);
 		expect(stereoTop).toBeLessThan(2.2);
 	});
 
-	it('brings a desk in only where the shop had none with room, and not into a fallen shop', () => {
+	it('stands a desk under each, near the eye, and none in a fallen shop', () => {
 		expect(deskPlacements(sites, eye).map((p) => [p.item, p.x, p.y])).toEqual([
 			[OWN_DESK, 0, 0],
 			[OWN_DESK, 10, 0]
 		]);
-		const onTable = { store: shop(0, 'office/desk'), stereo: shop(10) };
-		expect(deskPlacements(onTable, eye).map((p) => p.x)).toEqual([10]);
 		expect(deskPlacements(sites, eye, (b) => b === 10).map((p) => p.x)).toEqual([0]);
 		expect(deskPlacements(sites, { x: 500, y: 2, z: 500 })).toEqual([]);
 	});

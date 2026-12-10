@@ -4,10 +4,8 @@
 // The tape and the stereo are David's models (#539, CC-BY-4.0, CREDITS.md):
 // the "Holotape" re-lettered MINMEI and tinted pink (tools/assets/tape.ts),
 // and the "Boombox", baked as the `tape` and `boombox` kits and drawn in the
-// city's inked cel shader (kitView.ts). Each rests on a desk (#655): one of
-// the shop's own, when core/cassette/sites found one with room on its top, or
-// else a desk of the office pack's (`OWN_DESK`) set inside the door. Until a
-// kit is in (or if it never comes) a plain stand-in made in code stands there
+// city's inked cel shader (kitView.ts). Each rests on a desk of the office
+// pack's (`OWN_DESK`, #655) set inside the shop's door. Until a kit is in (or if it never comes) a plain stand-in made in code stands there
 // instead: a wooden counter the desk's size, a cassette shell, a deck between
 // two speakers, in the supplies' cel look (render/city/supplyView).
 //
@@ -321,9 +319,9 @@ export function cassettePlacements(
 }
 
 /**
- * The desks brought in this frame: one under the tape or the stereo where
- * the shop had none of its own with room (`Shop.desk` null), near the eye,
- * its shop standing. It stays when the tape is taken: it is the shop's now.
+ * The desks this frame: one under the tape and one under the stereo, near
+ * the eye, its shop standing. It stays when the tape is taken: it is the
+ * shop's now.
  */
 export function deskPlacements(
 	sites: CassetteSites,
@@ -331,7 +329,7 @@ export function deskPlacements(
 	fallen: (building: number) => boolean = () => false
 ): Placement[] {
 	return [sites.store, sites.stereo]
-		.filter((s) => !s.desk && !fallen(s.building) && near(eye, s.at, CASSETTE_LOOK.near))
+		.filter((s) => !fallen(s.building) && near(eye, s.at, CASSETTE_LOOK.near))
 		.map((s) => ({
 			item: OWN_DESK,
 			x: s.at.x,
@@ -390,7 +388,7 @@ export function createCassetteView(
 	let disposed = false;
 	let shown = '';
 	let deskShown = '';
-	if (kits && !(sites.store.desk && sites.stereo.desk))
+	if (kits)
 		void loadKit(scene, 'office')
 			.then((office) => {
 				if (disposed || !office.has(OWN_DESK)) return;
@@ -435,9 +433,9 @@ export function createCassetteView(
 			const nearStore = near(eye, sites.store.at, CASSETTE_LOOK.near);
 			const nearStereo = near(eye, sites.stereo.at, CASSETTE_LOOK.near);
 			const shows = stereoShows(phase);
-			// A desk's stand-in only where one was brought in, till the kit's is.
-			stand.setEnabled(!desks && !sites.store.desk && !storeDown && nearStore);
-			counter.setEnabled(!desks && !sites.stereo.desk && !stereoDown && nearStereo);
+			// The desks' stand-ins till the office kit's desk is in.
+			stand.setEnabled(!desks && !storeDown && nearStore);
+			counter.setEnabled(!desks && !stereoDown && nearStereo);
 			shell.setEnabled(!set && phase === 'shelf' && nearStore);
 			deck.setEnabled(!set && shows.stereo && nearStereo);
 			signs?.setEnabled(!storeDown && near(eye, signAt, CASSETTE_LOOK.signNear));

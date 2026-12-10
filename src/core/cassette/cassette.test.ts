@@ -39,8 +39,7 @@ const shop = (building: number, at: Vec3, out = { x: 0, z: 1 }): Shop => ({
 	at,
 	out,
 	sign: 'RECORDS',
-	desk: null,
-	top: 0.76,
+	top: OWN_DESK_TOP,
 	yaw: Math.atan2(out.x, out.z)
 });
 const sites: CassetteSites = {
@@ -94,23 +93,10 @@ describe("Minmei's cassette (#450)", () => {
 	});
 
 	it('puts the disc in a RECORDS or MUSIC shop and the stereo in a RADIO or ELECTRONICS one, each on a desktop (#655)', () => {
-		const seen = new Set<string | null>();
 		for (const seed of [1, 7, 23]) {
 			const layout = macrossCity(seed);
-			const s = cassetteSites(layout)!;
-			checkSites(layout, s, `seed ${seed}`);
-			seen.add(s.store.desk);
+			checkSites(layout, cassetteSites(layout)!, `seed ${seed}`);
 		}
-		// Seed 1's record store has a desk of its own with room; seed 7's has none, so one is brought in.
-		expect(seen.has('office/desk')).toBe(true);
-		expect(seen.has(null)).toBe(true);
-		// Office interiors off: no shop desks drawn, so the desk brought in, in the same shops.
-		const layout = macrossCity(1);
-		const plain = cassetteSites(layout, CASSETTE, { offices: false })!;
-		const furnished = cassetteSites(layout)!;
-		expect(plain.store.building).toBe(furnished.store.building);
-		expect(plain.store.desk).toBeNull();
-		expect(plain.store.top).toBeCloseTo(OWN_DESK_TOP, 5);
 	});
 
 	it('falls back to any two shops far apart only in a city with no such signs', () => {

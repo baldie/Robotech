@@ -2434,8 +2434,7 @@ engine.runRenderLoop(() => {
 	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat;
 	// in ?interior='s debug look (#217), its free eye (held still: a step of 0).
 	{
-		const seen =
-			city?.interior?.view(0) ?? tapeShot ?? (seat === null ? footView : null) ?? camera;
+		const seen = city?.interior?.view(0) ?? tapeShot ?? (seat === null ? footView : null) ?? camera;
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 	}
