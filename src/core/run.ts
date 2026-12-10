@@ -113,22 +113,32 @@ import {
 	type Burst,
 	type MissileState
 } from './missile/missile';
+import { backblast as backblastOn, blastHits, blastKillsPilot } from './missile/dumbfire';
 import {
 	baseMeters,
 	burnFuel,
 	fillBar,
 	fuelEmpty,
 	gunCharged,
+	loadBay,
 	PROTOCULTURE_TICKS,
 	raiseBars,
 	salvoLoaded,
 	spendRounds,
 	spendSalvo,
 	stepGunCharge,
+	type Bay,
 	type Meters,
 	type MeterTuning
 } from './meters/meters';
-import { reaches, SUPPLIES, supplyWanted, type Supply, type SupplyTuning } from './meters/supplies';
+import {
+	bayOf,
+	reaches,
+	SUPPLIES,
+	supplyWanted,
+	type Supply,
+	type SupplyTuning
+} from './meters/supplies';
 import { SPAWN_POSITION, type SpawnPose } from './sdf1';
 import type * as OnFootCode from './onfoot';
 import type { FootIntent, FootSurroundings, Pilot, PilotTuning } from './onfoot';
@@ -141,6 +151,16 @@ import {
 	type DeathState,
 	type DeathTuning
 } from './death/death';
+import {
+	createHangar,
+	placeBay,
+	riseOf,
+	rising,
+	spareMeters,
+	type Hangar,
+	type SpareTuning
+} from './spare/spare';
+import { seeded } from './breach/random';
 import {
 	createWaves,
 	engaged,
@@ -272,6 +292,18 @@ export interface RunRules {
 		readonly place: () => readonly Supply[];
 		readonly tuning?: SupplyTuning;
 	} | null;
+	/**
+	 * The parked Veritech and its one spare (#451, Options > Experimental >
+	 * Spare Veritech, with death): the intruder can find the parked machine and
+	 * destroy it, and a spare rises from bay doors across the city. `bays` are
+	 * where one can open (spare/bays bayCandidates), `seed` the run's pick.
+	 * Absent or null: the parked machine takes nothing, as before.
+	 */
+	readonly spare?: {
+		readonly tuning: SpareTuning;
+		readonly bays: readonly Vec3[];
+		readonly seed: number;
+	} | null;
 }
 
 export interface Run {
@@ -351,6 +383,8 @@ export interface Run {
 	readonly waves: Waves | null;
 	/** The supplies still lying about the city this run (#443); null without them. */
 	readonly supplies: readonly Supply[] | null;
+	/** The spare and the bay it rose from (#451); null without the spare's rules. */
+	readonly hangar: Hangar | null;
 }
 
 /**
@@ -411,6 +445,8 @@ export interface RunStep {
 	readonly missiles?: {
 		readonly launched: number;
 		readonly salvo: boolean;
+		/** What the press sent (#445): a salvo, or a dumbfire. */
+		readonly load: Bay;
 		readonly bursts: readonly Burst[];
 		readonly events: readonly HitEvent[];
 		/** Where the foe they brought down was (#447). */
@@ -435,6 +471,16 @@ export interface RunStep {
 	};
 	/** Death this step (#441): a hit landed on the bare hull, and whether it was the killing blow. */
 	readonly death?: { readonly hull: boolean; readonly mia: boolean };
+	/**
+	 * The parked Veritech this step (#451): the intruder fired on it, a round
+	 * or shell hit it, or it was destroyed (`lost`: where; the spare's bay
+	 * opens in `run.hangar` unless that was the last machine, and MIA).
+	 */
+	readonly parked?: {
+		readonly fired: boolean;
+		readonly hit: boolean;
+		readonly lost: Vec3 | null;
+	};
 	/** The waves this step (#447): the rumble, the breach, a wave cleared, the win. */
 	readonly waves?: WaveEvents;
 }
@@ -519,7 +565,9 @@ export function createRun(
 		// Every run starts at the first wave, a retry too.
 		waves: waving ? createWaves(rules.waves!) : null,
 		// Supplies move every run (#443): laid out afresh, a retry too.
-		supplies: rules.meters && rules.supplies ? laidOut(rules) : null
+		supplies: rules.meters && rules.supplies ? laidOut(rules) : null,
+		// A spare in the bays every run (#451), a retry too.
+		hangar: rules.spare && rules.death ? createHangar(rules.spare.tuning) : null
 	};
 }
 
@@ -593,7 +641,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
 	const step = stepEscorts(led, rules);
 	const done = advanceWaves(
-		scavenge(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
+		scavenge(
+			backblast(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
+			rules
+		),
 		rules
 	);
 	return rules.roam?.alert ? { ...done, run: { ...done.run, noise: racket(done, rules) } } : done;
@@ -628,19 +679,35 @@ function racket(step: RunStep, rules: RunRules): Noise[] {
 function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!run.waves?.escorts.length || !rules.waves) return step;
-	const quarry = quarryOf(run);
+	const quarry = quarryOf(run, rules.spare?.tuning);
 	const shots: RoamShot[] = [...(step.intruderFire?.shots ?? [])];
 	const blasts: Vec3[] = [...(step.intruderFire?.blasts ?? [])];
+	let onParked = false;
 	const escorts = run.waves.escorts.map((foe, k) => {
 		const moved = stepFoe(foe, rules, quarry, run.waves!.index * 8 + k + 1);
 		shots.push(...moved.shots);
 		blasts.push(...moved.blasts);
+		onParked ||= !!moved.onParked;
 		return moved.lead;
 	});
+	return firedOnParked(
+		{
+			...step,
+			run: { ...run, waves: { ...run.waves, escorts } },
+			...(shots.length || blasts.length ? { intruderFire: { shots, blasts } } : {})
+		},
+		onParked
+	);
+}
+
+/** A foe fired on the parked Veritech this step (#451): the alert holds from here. */
+function firedOnParked(step: RunStep, onParked: boolean | undefined): RunStep {
+	const { run } = step;
+	if (!onParked || !run.hangar) return step;
 	return {
 		...step,
-		run: { ...run, waves: { ...run.waves, escorts } },
-		...(shots.length || blasts.length ? { intruderFire: { shots, blasts } } : {})
+		run: { ...run, hangar: { ...run.hangar, firedAt: run.clock } },
+		parked: { fired: true, hit: false, lost: null }
 	};
 }
 
@@ -650,7 +717,13 @@ function stepFoe(
 	rules: RunRules,
 	quarry: Quarry,
 	salt: number
-): { lead: Lead; shots: readonly RoamShot[]; blasts: readonly Vec3[] } {
+): {
+	lead: Lead;
+	shots: readonly RoamShot[];
+	blasts: readonly Vec3[];
+	onParked?: boolean;
+	raised?: RunStep['alerted'] | null;
+} {
 	if (foe.drop) {
 		const lead = stepDrop(foe, STEP_MS, rules.waves!);
 		// Levelled out under the hole: it takes to the streets.
@@ -780,9 +853,45 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 	if (hit?.down) death = hullStruck(death, run.clock, run.craft.position, tuning);
 	const shots = step.intruderFire?.shots ?? [];
 	const blasts = step.intruderFire?.blasts ?? [];
+	let parked = step.parked ?? null;
 	if (run.foot) {
 		if (fireKillsPilot(shots, blasts, run.foot.position, tuning))
 			death = pilotKilled(death, run.clock, run.foot.position);
+		else if (run.hangar && (shots.length || blasts.length)) {
+			// The parked Veritech (#451): its shield, then its hull, as if the pilot were in it.
+			const blow = fireOnMachine(shots, blasts, run.craft.position, tuning);
+			if (blow.damage > 0 && blow.from) {
+				let down = true;
+				if (rules.shield) {
+					const struck = strikeShield(
+						run.shield,
+						{
+							strength: Math.min(1, 0.4 + blow.damage / 2),
+							direction: blow.from,
+							damage: blow.damage
+						},
+						run.clock,
+						rules.shield
+					);
+					run = { ...run, shield: struck.shield };
+					down = struck.hit.down;
+				}
+				let lost: Vec3 | null = null;
+				if (down) {
+					const struck = hullStruck(death, run.clock, run.craft.position, tuning);
+					if (struck.mia && !death.mia) {
+						lost = { ...run.craft.position };
+						const spare = (run.hangar?.spares ?? 0) > 0 ? spareUp(run, lost, rules) : null;
+						// The spare rises; with none left (or nowhere for it), the run ends.
+						if (spare) {
+							run = spare;
+							death = spare.death;
+						} else death = struck;
+					} else death = struck;
+				}
+				parked = { fired: parked?.fired ?? false, hit: true, lost };
+			}
+		}
 	} else if (shots.length || blasts.length) {
 		const blow = fireOnMachine(shots, blasts, run.craft.position, tuning);
 		if (blow.damage > 0 && blow.from) {
@@ -812,7 +921,133 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 		...step,
 		run: { ...run, death },
 		hit,
-		...(hull || mia ? { death: { hull, mia } } : {})
+		...(hull || mia ? { death: { hull, mia } } : {}),
+		...(parked ? { parked } : {})
+	};
+}
+
+/** Where the intruder aims at a parked Veritech (#451): this far under its middle, on its legs. */
+const PARKED_AIM_DROP = 4;
+
+/**
+ * The parked Veritech destroyed at `lost` with a spare left (#451): the bay
+ * doors open across the city and the spare comes up them, parked, canopy
+ * open, a sound hull and a full shield, nearly empty (spare/spare
+ * spareMeters). Null if the city has nowhere for a bay.
+ */
+function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
+	const spare = rules.spare;
+	const guardian = rules.guardian;
+	if (!spare || !guardian || !run.hangar || !run.mode) return null;
+	const rnd = seeded((spare.seed ^ Math.floor(run.clock)) >>> 0);
+	const intruder = leadAlive(run.lead) ? run.lead.position : null;
+	const at = placeBay(spare.bays, lost, intruder, rnd, spare.tuning);
+	if (!at) return null;
+	// The street's top under the bay: a step up from below finds it.
+	const probe = { x: at.x, y: at.y + 3, z: at.z };
+	const drop = heightAbove(guardian.ground, probe);
+	const top = Number.isFinite(drop) ? probe.y - drop : at.y;
+	const bay = { at: { x: at.x, y: top, z: at.z }, atMs: run.clock };
+	const craft = {
+		...run.craft,
+		position: { x: at.x, y: top + guardian.tuning.parkFootHeight - spare.tuning.depth, z: at.z },
+		speed: 0
+	};
+	return {
+		...run,
+		craft,
+		craftBefore: craft,
+		mode: {
+			...run.mode,
+			form: 'guardian',
+			progress: 1,
+			stand: 0,
+			vy: 0,
+			grounded: true,
+			stride: 0,
+			gait: 0,
+			park: 1,
+			canopy: 1
+		},
+		// A full shield, as big as protoculture has made it this run (#444).
+		shield:
+			run.shield.capacity === undefined
+				? createShield()
+				: { ...createShield(), capacity: run.shield.capacity },
+		death: createDeath(),
+		meters: run.meters && rules.meters ? spareMeters(run.meters, rules.meters) : run.meters,
+		hangar: {
+			spares: run.hangar.spares - 1,
+			bay,
+			wreck: { at: lost, atMs: run.clock },
+			firedAt: -Infinity
+		}
+	};
+}
+
+/** The spare coming up its shaft (#451): held on the lift, `sink` under where it will stand. */
+function onLift(run: Run, rules: RunRules): FlightState | null {
+	const bay = run.hangar?.bay;
+	const spare = rules.spare;
+	if (!bay || !spare || !rules.guardian) return null;
+	const lift = riseOf(bay, run.clock, spare.tuning);
+	if (lift.up) return null;
+	return {
+		...run.craft,
+		position: {
+			x: bay.at.x,
+			y: bay.at.y + rules.guardian.tuning.parkFootHeight - lift.sink,
+			z: bay.at.z
+		},
+		speed: 0
+	};
+}
+
+/**
+ * A dumbfire caught the player in its blast (#445, David: "can hurt you if you
+ * fire it too close"). On the machine it drains the shield by how near it
+ * burst, and point blank (`throughRadius`) or with the shield already down it
+ * reaches the hull too; on foot, inside `footRadius`, the pilot is killed.
+ * The shield takes it whenever there is one; the hull and the pilot only with
+ * death on (#441), as the intruder's own fire.
+ */
+function backblast(step: RunStep, rules: RunRules): RunStep {
+	const blasts = step.missiles?.bursts.filter((b) => b.dumb) ?? [];
+	if (!blasts.length) return step;
+	let { run, hit } = step;
+	let death = run.death;
+	const tuning = rules.death;
+	for (const { at } of blasts) {
+		if (run.foot) {
+			if (tuning && blastKillsPilot(at, run.foot.position))
+				death = pilotKilled(death, run.clock, run.foot.position);
+			continue;
+		}
+		const blow = backblastOn(at, run.craft.position);
+		if (!blow) continue;
+		let hull = blow.through;
+		if (rules.shield) {
+			const struck = strikeShield(
+				run.shield,
+				{ strength: Math.min(1, 0.5 + blow.damage / 4), direction: blow.from, damage: blow.damage },
+				run.clock,
+				rules.shield
+			);
+			run = { ...run, shield: struck.shield };
+			hit = struck.hit;
+			hull ||= struck.hit.down;
+		} else hull = true;
+		if (hull && tuning) death = hullStruck(death, run.clock, run.craft.position, tuning);
+	}
+	if (death === run.death && hit === step.hit && run === step.run) return step;
+	const hull = death.hits > step.run.death.hits;
+	const mia = !!death.mia && !step.run.death.mia;
+	const was = step.death;
+	return {
+		...step,
+		run: { ...run, death },
+		hit,
+		...(hull || mia || was ? { death: { hull: hull || !!was?.hull, mia: mia || !!was?.mia } } : {})
 	};
 }
 
@@ -844,8 +1079,8 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 		if (!supplyWanted(s.kind, meters, charge)) continue;
 		const fill = tuning.fill[s.kind];
 		if (s.kind === 'fuel') meters = { ...meters, fuel: fillBar(meters.fuel, fill) };
-		else if (s.kind === 'missiles')
-			meters = { ...meters, missiles: fillBar(meters.missiles, fill) };
+		else if (s.kind === 'missiles' || s.kind === 'dumbfire')
+			meters = loadBay(meters, bayOf(s.kind), fill);
 		else if (rules.shield) shield = restoreShield(shield, fill, run.clock, rules.shield);
 		(taken ??= []).push(s);
 	}
@@ -884,10 +1119,21 @@ export function leadInOver(run: Run, path: Path): boolean {
 	return landed || lead.travelled >= path.total - 1;
 }
 
-/** The player as the city intruder reads them: the pilot on foot, else the machine. */
-export function quarryOf(run: Run): Quarry {
+/**
+ * The player as the city intruder reads them: the pilot on foot, else the
+ * machine. With the spare's rules (#451), the pilot out, the parked machine
+ * is there to be found too, unless it is still coming up its shaft.
+ */
+export function quarryOf(run: Run, spare?: SpareTuning): Quarry {
 	const noise = run.noise ? { noise: run.noise } : {};
-	if (run.foot) return { position: run.foot.position, afoot: true, forward: null, ...noise };
+	if (run.foot) {
+		const c = run.craft.position;
+		const parked =
+			run.hangar && !rising(run.hangar, run.clock, spare)
+				? { parked: { x: c.x, y: c.y - PARKED_AIM_DROP, z: c.z } }
+				: {};
+		return { position: run.foot.position, afoot: true, forward: null, ...noise, ...parked };
+	}
 	return {
 		position: run.craft.position,
 		afoot: false,
@@ -909,13 +1155,22 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	const roam = rules.roam;
 	// A wave's lead (#447) breaking in through the ceiling, or loose: never on the route again.
 	if (rules.waves && (lead.drop || (run.waves && run.waves.index > 0))) {
-		const out = stepFoe(lead, rules, quarryOf(run), run.waves ? run.waves.index * 8 : 0);
+		const out = stepFoe(
+			lead,
+			rules,
+			quarryOf(run, rules.spare?.tuning),
+			run.waves ? run.waves.index * 8 : 0
+		);
 		const fired = out.shots.length || out.blasts.length;
-		return {
-			...body,
-			run: { ...run, lead: out.lead },
-			...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {})
-		};
+		return firedOnParked(
+			{
+				...body,
+				run: { ...run, lead: out.lead },
+				...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
+				...(out.raised ? { alerted: out.raised } : {})
+			},
+			out.onParked
+		);
 	}
 	if (!roam || !leadAlive(lead) || (!lead.roam && !leadInOver(run, path))) {
 		return {
@@ -923,14 +1178,22 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			run: { ...run, lead: stepLead(lead, path, run.craft, run.arrival, STEP_MS) }
 		};
 	}
-	const out = stepRoam(lead.roam ? lead : startRoam(lead, roam), roam, quarryOf(run), STEP_MS);
+	const out = stepRoam(
+		lead.roam ? lead : startRoam(lead, roam),
+		roam,
+		quarryOf(run, rules.spare?.tuning),
+		STEP_MS
+	);
 	const fired = out.shots.length || out.blasts.length;
-	return {
-		...body,
-		run: { ...run, lead: out.lead },
-		...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
-		...(out.raised ? { alerted: out.raised } : {})
-	};
+	return firedOnParked(
+		{
+			...body,
+			run: { ...run, lead: out.lead },
+			...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
+			...(out.raised ? { alerted: out.raised } : {})
+		},
+		out.onParked
+	);
 }
 
 /**
@@ -950,26 +1213,49 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	const target = run.lead ? (foe === null ? null : foesOf(run)[foe]!.position) : missileTarget(run);
 	// Counted (#442): a press with no salvo left in the bay does nothing.
 	const loaded = !run.meters || salvoLoaded(run.meters);
+	// What the bay holds (#445): salvos, or a dumbfire.
+	const load: Bay = run.meters?.bay ?? 'salvo';
 	const shot = stepMissiles(
 		run.missiles,
 		press && loaded,
 		ready,
 		run.craft,
-		{ boxes: rules.missiles.boxes, target },
+		{ boxes: rules.missiles.boxes, target, load },
 		STEP_MS
 	);
 	let hitRun = run;
 	let { intruderHealth } = run;
 	let events: readonly HitEvent[] = [];
 	let killedAt: Vec3 | null = null;
-	if (shot.hits) {
-		if (foe !== null) {
-			const struck = hitFoe(run, foe, shot.hits, DAMAGE.missile);
-			hitRun = struck.run;
-			events = struck.events;
-			if (events.includes('killed')) killedAt = struck.at;
-		} else if (!run.lead)
-			({ health: intruderHealth, events } = hitMany(intruderHealth, shot.hits, DAMAGE.missile, 1));
+	const strike = (i: number, n: number) => {
+		const struck = hitFoe(hitRun, i, n, DAMAGE.missile);
+		hitRun = struck.run;
+		events = events.length ? [...events, ...struck.events] : struck.events;
+		if (struck.events.includes('killed')) killedAt ??= struck.at;
+	};
+	const wear = (n: number) => {
+		const worn = hitMany(intruderHealth, n, DAMAGE.missile, 1);
+		intruderHealth = worn.health;
+		events = events.length ? [...events, ...worn.events] : worn.events;
+	};
+	// A dumbfire's burst on the target is its blast's, below, not a swarm hit.
+	const swarmHits = shot.hits - shot.bursts.filter((b) => b.dumb && b.onTarget).length;
+	if (swarmHits) {
+		if (foe !== null) strike(foe, swarmHits);
+		else if (!run.lead) wear(swarmHits);
+	}
+	// A dumbfire's blast (#445): its own damage on every foe inside its radius, on target or not.
+	for (const b of shot.bursts) {
+		if (!b.dumb) continue;
+		if (run.lead)
+			foesOf(hitRun).forEach((f, i) => {
+				const n = f ? blastHits(b.at, f.position) : 0;
+				if (n) strike(i, n);
+			});
+		else {
+			const n = blastHits(b.at, target);
+			if (n) wear(n);
+		}
 	}
 	if (!shot.launched && !shot.bursts.length && !shot.salvo) return step;
 	const meters = shot.salvo && run.meters ? spendSalvo(run.meters) : run.meters;
@@ -982,6 +1268,7 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 		missiles: {
 			launched: shot.launched,
 			salvo: shot.salvo,
+			load,
 			bursts: shot.bursts,
 			events,
 			...(killedAt ? { killedAt } : {})
@@ -1149,21 +1436,24 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	if (mode && guardian && live && run.meters && fuelEmpty(run.meters) && mode.form === 'fighter')
 		mode = { ...mode, form: 'guardian' };
 	if (guardian && mode && live && grounded(mode)) {
-		// Parked, it stands where it was left (#222).
-		const step = guardian.step(
-			mode,
-			craft,
-			out ? PARKED : aimed(intent, mode, sight, guardian),
-			STEP_MS,
-			guardian.tuning,
-			{
-				graze: rules.hull.sealed,
-				grazeRadius: rules.graze.radius,
-				ground: guardian.ground,
-				minSpeed: rules.flight.minSpeed
-			},
-			out
-		);
+		// Parked, it stands where it was left (#222); a spare rides its lift up (#451).
+		const lifted = out ? onLift({ ...run, clock }, rules) : null;
+		const step = lifted
+			? { mode, craft: lifted, footfall: false, landed: null }
+			: guardian.step(
+					mode,
+					craft,
+					out ? PARKED : aimed(intent, mode, sight, guardian),
+					STEP_MS,
+					guardian.tuning,
+					{
+						graze: rules.hull.sealed,
+						grazeRadius: rules.graze.radius,
+						ground: guardian.ground,
+						minSpeed: rules.flight.minSpeed
+					},
+					out
+				);
 		mode = step.mode;
 		const onFoot = foot(run, mode, step.craft, exitPress, footIntent, rules);
 		return {
@@ -1337,7 +1627,12 @@ function foot(
 		code.machineBox(craft, mode, guardian.tuning)
 	];
 	const step = code.stepPilot(run.foot, intent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
-	if (press && code.canBoard(step.pilot, craft, mode, guardian.tuning))
+	// Not while a spare is still on its lift (#451).
+	if (
+		press &&
+		code.canBoard(step.pilot, craft, mode, guardian.tuning) &&
+		!rising(run.hangar, run.clock, rules.spare?.tuning)
+	)
 		return { pilot: null, before: null, event: { exited: false, boarded: true, footfall: false } };
 	return {
 		pilot: step.pilot,

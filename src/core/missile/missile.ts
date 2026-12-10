@@ -22,6 +22,10 @@
  *   one that meets a building bursts there; one that runs out of motor after
  *   `lifeMs` bursts in the air.
  *
+ * - **The dumbfire** (#445): with the bay holding one, a press sends a single
+ *   unguided missile straight down the nose instead (core/missile/dumbfire):
+ *   no lock, no weave, a wide fuse, and a burst flagged `dumb` for the big blast.
+ *
  * Pooled: `createMissiles` makes every slot once and the step rewrites them
  * in place, so a salvo allocates nothing per missile. Engine-free, on the
  * run's fixed steps. Every number in MISSILE is a taste guess (pacing), in
@@ -31,6 +35,7 @@ import { raycast, type Box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import { grounded, type ModeState } from '../guardian/mode';
 import { rotateVector, type Quat, type Vec3 } from '../math';
+import { DUMBFIRE } from './dumbfire';
 
 export const MISSILE = {
 	/** Missiles a press: three from each of the four hardpoints' pods. */
@@ -106,6 +111,8 @@ export interface Missile {
 	readonly checked: Vec3;
 	/** Homing on the target (fired locked), or flying on down `course`. */
 	homing: boolean;
+	/** A dumbfire (#445): straight down `course`, no weave, its own flight and fuse. */
+	dumb: boolean;
 	/** The unguided course: the nose's line as it fired. */
 	readonly course: Vec3;
 	/** Its corkscrew: turns a second, where it starts, and which way. */
@@ -130,6 +137,8 @@ export interface MissileState {
 	rippleMs: number;
 	/** Whether the salvo going out homes: it was locked when the press came. */
 	salvoHoming: boolean;
+	/** Whether what is going out is a dumbfire (#445). */
+	salvoDumb: boolean;
 	/** Counts, for the HUD, a headless check and the trails. */
 	salvos: number;
 	launched: number;
@@ -141,6 +150,8 @@ export interface MissileState {
 export interface Burst {
 	readonly at: Vec3;
 	readonly onTarget: boolean;
+	/** A dumbfire's (#445): the big blast. */
+	readonly dumb?: boolean;
 }
 
 export interface MissileStep {
@@ -159,6 +170,8 @@ export interface MissileWorld {
 	readonly boxes: readonly Box[];
 	/** The one thing to lock and hit (the intruder's centre), or null. */
 	readonly target: Vec3 | null;
+	/** What a press sends (#445): a salvo (the default), or one dumbfire, which never locks. */
+	readonly load?: 'salvo' | 'dumbfire';
 }
 
 const vec = (): Vec3 => ({ x: 0, y: 0, z: 0 });
@@ -174,6 +187,7 @@ export function createMissiles(slots = MISSILE_SLOTS): MissileState {
 			velocity: vec(),
 			checked: vec(),
 			homing: false,
+			dumb: false,
 			course: vec(),
 			weaveRate: 0,
 			weavePhase: 0,
@@ -184,6 +198,7 @@ export function createMissiles(slots = MISSILE_SLOTS): MissileState {
 		queued: 0,
 		rippleMs: 0,
 		salvoHoming: false,
+		salvoDumb: false,
 		salvos: 0,
 		launched: 0,
 		hits: 0,
@@ -249,14 +264,17 @@ export function stepMissiles(
 	dtMs: number,
 	t: MissileTuning = MISSILE
 ): MissileStep {
-	state.lock = stepLock(state.lock, craft, world.target, ready, dtMs, t);
+	const dumb = world.load === 'dumbfire';
+	// A dumbfire never locks: the seeker sleeps while the bay holds one.
+	state.lock = stepLock(state.lock, craft, world.target, ready && !dumb, dtMs, t);
 	let salvo = false;
 	if (press && ready && state.reloadMs <= 0 && state.queued === 0) {
 		salvo = true;
 		state.salvos++;
-		state.queued = t.salvo;
+		state.queued = dumb ? 1 : t.salvo;
 		state.rippleMs = 0;
-		state.salvoHoming = state.lock.locked && world.target !== null;
+		state.salvoDumb = dumb;
+		state.salvoHoming = !dumb && state.lock.locked && world.target !== null;
 	}
 	// Leaving the fighter mid-ripple, the rest stay on their rails.
 	if (!ready) state.queued = 0;
@@ -264,7 +282,8 @@ export function stepMissiles(
 	if (state.queued > 0) {
 		state.rippleMs -= dtMs;
 		while (state.queued > 0 && state.rippleMs <= 1e-6) {
-			launch(state, craft, t.salvo - state.queued, t);
+			if (state.salvoDumb) launchDumb(state, craft);
+			else launch(state, craft, t.salvo - state.queued, t);
 			state.queued--;
 			state.rippleMs += t.rippleMs;
 			launched++;
@@ -314,9 +333,38 @@ function launch(state: MissileState, craft: FlightState, index: number, t: Missi
 	m.age = 0;
 	m.steps = 0;
 	m.homing = state.salvoHoming;
+	m.dumb = false;
 	const [lo, hi] = t.weaveTurns;
 	m.weaveRate = (lo + (hi - lo) * rnd()) * (rnd() < 0.5 ? -1 : 1);
 	m.weavePhase = rnd() * Math.PI * 2;
+}
+
+/** A dumbfire leaves the centreline, straight down the nose: no fan, no weave (#445). */
+function launchDumb(state: MissileState, craft: FlightState): void {
+	const m = state.slots[state.next]!;
+	state.next = (state.next + 1) % state.slots.length;
+	state.launched++;
+	const q = craft.orientation;
+	const p = DUMBFIRE.hardpoint;
+	rotateInto(spot, q, p.x, p.y, p.z);
+	m.position.x = craft.position.x + spot.x;
+	m.position.y = craft.position.y + spot.y;
+	m.position.z = craft.position.z + spot.z;
+	copyInto(m.before, m.position);
+	copyInto(m.checked, m.position);
+	rotateInto(m.course, q, 0, 0, 1);
+	const speed = Math.max(0, craft.speed) + DUMBFIRE.launchSpeed;
+	m.velocity.x = m.course.x * speed;
+	m.velocity.y = m.course.y * speed;
+	m.velocity.z = m.course.z * speed;
+	m.live = true;
+	m.gen++;
+	m.age = 0;
+	m.steps = 0;
+	m.homing = false;
+	m.dumb = true;
+	m.weaveRate = 0;
+	m.weavePhase = 0;
 }
 
 /** Mulberry32 (core/breach/random) on one module seed: no closure per missile. */
@@ -359,7 +407,15 @@ function fly(m: Missile, world: MissileWorld, dtMs: number, t: MissileTuning): B
 	copyInto(m.before, m.position);
 	const target = world.target;
 	let speed = Math.hypot(m.velocity.x, m.velocity.y, m.velocity.z);
-	if (m.age > t.dropMs) {
+	const dumb = m.dumb;
+	const lifeMs = dumb ? DUMBFIRE.lifeMs : t.lifeMs;
+	if (dumb) {
+		// Straight down its course: the motor only speeds it up.
+		if (m.age > DUMBFIRE.dropMs) speed = Math.min(DUMBFIRE.topSpeed, speed + DUMBFIRE.accel * dt);
+		m.velocity.x = m.course.x * speed;
+		m.velocity.y = m.course.y * speed;
+		m.velocity.z = m.course.z * speed;
+	} else if (m.age > t.dropMs) {
 		speed = Math.min(t.topSpeed, speed + t.accel * dt);
 		// Where it wants to go: the target, or on down its course.
 		let near = 1;
@@ -385,10 +441,13 @@ function fly(m: Missile, world: MissileWorld, dtMs: number, t: MissileTuning): B
 	m.position.y += m.velocity.y * dt;
 	m.position.z += m.velocity.z * dt;
 	// On the target: the closest it came this step, within the fuse.
-	if (target && closest(m.before, m.position, target) <= t.fuse) {
+	if (target && closest(m.before, m.position, target) <= (dumb ? DUMBFIRE.fuse : t.fuse)) {
+		if (dumb) return { at: nearest(m.before, m.position, target), onTarget: true, dumb };
 		return { at: { x: target.x, y: target.y, z: target.z }, onTarget: true };
 	}
-	if (world.boxes.length && (m.steps % t.checkSteps === 0 || m.age >= t.lifeMs)) {
+	// A dumbfire looks every step: it must not pass through a wall to burst behind it.
+	const look = dumb || m.steps % t.checkSteps === 0 || m.age >= lifeMs;
+	if (world.boxes.length && look) {
 		want.x = m.position.x - m.checked.x;
 		want.y = m.position.y - m.checked.y;
 		want.z = m.position.z - m.checked.z;
@@ -397,19 +456,20 @@ function fly(m: Missile, world: MissileWorld, dtMs: number, t: MissileTuning): B
 			unit(want);
 			const hit = raycast(world.boxes, m.checked, want, reach);
 			if (hit !== null) {
-				return {
-					at: {
-						x: m.checked.x + want.x * hit,
-						y: m.checked.y + want.y * hit,
-						z: m.checked.z + want.z * hit
-					},
-					onTarget: false
+				const at = {
+					x: m.checked.x + want.x * hit,
+					y: m.checked.y + want.y * hit,
+					z: m.checked.z + want.z * hit
 				};
+				return dumb ? { at, onTarget: false, dumb } : { at, onTarget: false };
 			}
 		}
 		copyInto(m.checked, m.position);
 	}
-	if (m.age >= t.lifeMs) return { at: { ...m.position }, onTarget: false };
+	if (m.age >= lifeMs)
+		return dumb
+			? { at: { ...m.position }, onTarget: false, dumb }
+			: { at: { ...m.position }, onTarget: false };
 	return null;
 }
 
@@ -465,6 +525,17 @@ function turnToward(velocity: Vec3, to: Vec3, maxAngle: number, speed: number): 
 	velocity.z = (fz / k) * speed;
 }
 
+/** The point on the segment a→b nearest `p`. */
+function nearest(a: Vec3, b: Vec3, p: Vec3): Vec3 {
+	const abx = b.x - a.x,
+		aby = b.y - a.y,
+		abz = b.z - a.z;
+	const len2 = abx * abx + aby * aby + abz * abz;
+	let k = len2 > 1e-12 ? ((p.x - a.x) * abx + (p.y - a.y) * aby + (p.z - a.z) * abz) / len2 : 0;
+	k = Math.max(0, Math.min(1, k));
+	return { x: a.x + abx * k, y: a.y + aby * k, z: a.z + abz * k };
+}
+
 /** The closest the segment a→b comes to `p`, metres. */
 function closest(a: Vec3, b: Vec3, p: Vec3): number {
 	const abx = b.x - a.x,
@@ -483,4 +554,5 @@ export function resetMissiles(state: MissileState): void {
 	state.reloadMs = 0;
 	state.queued = 0;
 	state.rippleMs = 0;
+	state.salvoDumb = false;
 }

@@ -21,7 +21,16 @@ import { SIDEWALK, type CityLayout, type Part } from './layout';
  */
 
 /** What broke the glass. */
-export type GlassCause = 'slam' | 'scrape' | 'burner' | 'stomp' | 'landing' | 'round' | 'missile';
+export type GlassCause =
+	| 'slam'
+	| 'scrape'
+	| 'burner'
+	| 'stomp'
+	| 'landing'
+	| 'round'
+	| 'missile'
+	/** The dumbfire's blast (#445): glass for blocks around. */
+	| 'dumbfire';
 
 /** The tuning, one place. Taste call (materials, pacing): every number here is a guess. */
 export const GLASS = {
@@ -37,7 +46,8 @@ export const GLASS = {
 		stomp: [6, 9],
 		landing: [9, 16],
 		round: [0.6, 0.6],
-		missile: [12, 14]
+		missile: [12, 14],
+		dumbfire: [60, 72]
 	} satisfies Record<GlassCause, readonly [number, number]>,
 	/** How hard each cause throws its glass out (scales the shards' speed). */
 	force: {
@@ -47,10 +57,17 @@ export const GLASS = {
 		stomp: 0.7,
 		landing: 1,
 		round: 0.6,
-		missile: 1.2
+		missile: 1.2,
+		dumbfire: 1.5
 	} satisfies Record<GlassCause, number>,
 	/** Panes one hit may break, nearest first. */
 	perHit: { desktop: 28, lowPower: 16 },
+	/**
+	 * ...and one dumbfire's blast (#445), the storm that is its payoff. Still
+	 * under `maxBroken`, which holds the budget: a run's two dumbfires take
+	 * at most a fifth of it on a desktop, the same on low power.
+	 */
+	blastPerHit: { desktop: 420, lowPower: 200 },
 	/**
 	 * Panes the run may hold broken: past this the glass holds. Two triangles
 	 * each, never culled, so this is the budget's line (render/city/build.test:
@@ -307,11 +324,13 @@ export class Glass {
 	private readonly broken = new Set<string>();
 	private pending: Pending[] = [];
 	private readonly perHit: number;
+	private readonly blastPerHit: number;
 	private readonly max: number;
 
 	constructor(layout: CityLayout, { lowPower }: GlassOptions) {
 		this.panes = new Panes(layout);
 		this.perHit = lowPower ? GLASS.perHit.lowPower : GLASS.perHit.desktop;
+		this.blastPerHit = lowPower ? GLASS.blastPerHit.lowPower : GLASS.blastPerHit.desktop;
 		this.max = lowPower ? GLASS.maxBroken.lowPower : GLASS.maxBroken.desktop;
 	}
 
@@ -334,8 +353,9 @@ export class Glass {
 		const force = GLASS.force[cause] * (0.6 + 0.4 * Math.min(Math.max(strength, 0), 1));
 		let n = 0;
 		let last = -Infinity;
+		const most = cause === 'dumbfire' ? this.blastPerHit : this.perHit;
 		for (const { pane, distance } of this.panes.near(at, reach)) {
-			if (n >= this.perHit || this.broken.size >= this.max) break;
+			if (n >= most || this.broken.size >= this.max) break;
 			if (this.broken.has(pane.id)) continue;
 			this.broken.add(pane.id);
 			const jitter = pane.seed * GLASS.jitterMs;
