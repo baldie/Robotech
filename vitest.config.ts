@@ -27,6 +27,20 @@ export default defineConfig({
 		// still short enough that a genuine hang fails rather than hangs CI.
 		testTimeout: 30_000,
 
-		include: ['src/**/*.test.ts', 'tools/**/*.test.ts']
+		include: ['src/**/*.test.ts', 'tools/**/*.test.ts'],
+
+		// Keep each file's transformed code on disk between runs (#506), so the
+		// edit loop re-transforms only what changed. Measured on the fast suite
+		// in back-to-back pairs on a loaded 28-core machine: summed transform
+		// 60-114 s down to 10-21 s, wall 38-61 s down to 29-46 s. Entries are
+		// keyed by file content, Vitest version and config, so a stale entry
+		// cannot be served; `npx vitest --clearCache` empties it. It lives in
+		// node_modules/.experimental-vitest-cache, per checkout.
+		//
+		// Tried and rejected: `isolate: false` for src/core (no measurable win:
+		// the "import" figure is mostly test files' own top-level work, which
+		// sharing modules across files does not save), and pre-bundling Babylon with
+		// `deps.optimizer.ssr` (the tools/assets Babylon tests then fail).
+		experimental: { fsModuleCache: true }
 	}
 });

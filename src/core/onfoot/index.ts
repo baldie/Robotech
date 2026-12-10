@@ -13,4 +13,11 @@ export {
 	type Pilot,
 	type PilotTuning
 } from './pilot';
-export { canBoard, canExit, exitPilot, machineBox, type FootSurroundings } from './exit';
+export {
+	canBoard,
+	canExit,
+	exitPilot,
+	machineBox,
+	machineSolids,
+	type FootSurroundings
+} from './exit';

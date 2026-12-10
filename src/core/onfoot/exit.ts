@@ -5,15 +5,19 @@
  * from beside the parked machine.
  *
  * The parked machine stays the run's craft, in the run's own form
- * (core/run, #332): it is a solid the pilot walks round, and the pilot climbs
- * back into the form it left.
+ * (core/run, #332): solids fitted to it the pilot walks round, under its
+ * nose and between its legs (./shape, #523), and the pilot climbs back into
+ * the form it left.
  */
 import type { Box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import { tuningAt, type GuardianTuning, type ModeState } from '../guardian/mode';
 import { heightAbove } from '../gear/gear';
 import { rotateVector } from '../math';
+import { headingOf, machineBox, machineSolids } from './shape';
 import { createPilot, pushClear, type Pilot, type PilotTuning } from './pilot';
+
+export { headingOf, machineBox, machineSolids };
 
 /** Slower than this (m/s) the machine counts as standing still. */
 export const STILL = 1;
@@ -30,32 +34,9 @@ export function canExit(mode: ModeState | null, craft: FlightState): boolean {
 	return Math.abs(craft.speed) < STILL;
 }
 
-/** The heading of a level craft (radians: 0 faces +z, turning toward +x). */
-export function headingOf(craft: FlightState): number {
-	const f = rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
-	return Math.atan2(f.x, f.z);
-}
-
 /** Where its soles are. */
 export function soleOf(craft: FlightState, mode: ModeState, tuning: GuardianTuning): number {
 	return craft.position.y - tuningAt(tuning, mode.stand, mode.park).footHeight;
-}
-
-/**
- * The parked machine as the pilot meets it: one box round its legs and body,
- * turned to its heading. Guardian is long and low, Battloid tall and narrow.
- */
-export function machineBox(craft: FlightState, mode: ModeState, tuning: GuardianTuning): Box {
-	const t = tuningAt(tuning, mode.stand, mode.park);
-	const sole = craft.position.y - t.footHeight;
-	const top = craft.position.y + 2 + mode.stand;
-	const psi = headingOf(craft);
-	const half = { x: 2.4, y: (top - sole) / 2, z: 4.2 - 1.8 * mode.stand };
-	return {
-		center: { x: craft.position.x, y: (sole + top) / 2, z: craft.position.z },
-		half,
-		orientation: { x: 0, y: Math.sin(psi / 2), z: 0, w: Math.cos(psi / 2) }
-	};
 }
 
 /** Where on plan (in the machine's own frame, metres) the pilot is set down, best first: its left, its right, then round. */
@@ -88,13 +69,13 @@ export function exitPilot(
 ): Pilot | null {
 	const psi = headingOf(craft);
 	const sole = soleOf(craft, mode, tuning);
-	const body = machineBox(craft, mode, tuning);
+	const body = machineSolids(craft, mode, tuning);
 	const c = Math.cos(psi),
 		s = Math.sin(psi);
 	for (const [lx, lz] of SPOTS) {
 		const x = craft.position.x + c * lx + s * lz;
 		const z = craft.position.z - s * lx + c * lz;
-		const boxes = [...world.near(x, z, 3, sole - 2, sole + pilot.height + 2), body];
+		const boxes = [...world.near(x, z, 3, sole - 2, sole + pilot.height + 2), ...body];
 		// Ground within a step of the machine's soles.
 		const probe = { x, y: sole + pilot.stepUp, z };
 		const ground = probe.y - heightAbove(boxes, probe);

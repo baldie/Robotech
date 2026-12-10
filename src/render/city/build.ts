@@ -31,11 +31,11 @@ import {
 	type RGB
 } from './geometry';
 import { BARRIER, PYLON } from '../../core/city/biome';
+import { groundSlabs } from '../../core/city/ground';
 import { PLANTER_TOP } from '../../core/city/dressing';
 import { BEACON_POST, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
 import { CORE, HEADHOUSE, HEADHOUSE_DOOR, roofAccess, type Rect } from '../../core/city/stairFrame';
 import {
-	groundAt,
 	levelsOf,
 	OVERPASS,
 	TRAIN_LENGTH,
@@ -231,58 +231,12 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 		[x0, 0, z1],
 		face(C.road, P.road, { ink: false })
 	);
-	const kerb = 0.25;
-	const along = layout.streets.filter((s) => s.axis === 'x').sort((a, b) => a.at - b.at);
-	const across = layout.streets.filter((s) => s.axis === 'z').sort((a, b) => a.at - b.at);
-	for (let i = 0; i + 1 < across.length; i++) {
-		for (let k = 0; k + 1 < along.length; k++) {
-			const bx0 = across[i]!.at + across[i]!.width / 2;
-			const bx1 = across[i + 1]!.at - across[i + 1]!.width / 2;
-			const bz0 = along[k]!.at + along[k]!.width / 2;
-			const bz1 = along[k + 1]!.at - along[k + 1]!.width / 2;
-			// A raised block is its terrace or deck (levels, below).
-			if (groundAt(layout, (bx0 + bx1) / 2, (bz0 + bz1) / 2) > 0 && raisedBlock(layout, bx0, bz0))
-				continue;
-			tile((bx0 + bx1) / 2, (bz0 + bz1) / 2).box(
-				bx0,
-				bx1,
-				0,
-				kerb,
-				bz0,
-				bz1,
-				face(C.paving, P.paving)
-			);
-		}
-	}
-	for (const o of layout.open) {
-		const g = tile((o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2);
-		// On a terrace or a deck: the lawn on its top.
-		const y = groundAt(layout, (o.x0 + o.x1) / 2, (o.z0 + o.z1) / 2) || kerb;
-		if (o.kind === 'park')
-			g.box(o.x0, o.x1, y, y + 0.35, o.z0, o.z1, face(C.planter, P.plain), face(C.grass, P.grass));
-	}
-	for (const s of layout.streets.filter((m) => m.median > 0)) {
-		for (let x = s.from; x < s.to; x += 300) {
-			const end = Math.min(s.to, x + 300);
-			tile((x + end) / 2, s.at).box(
-				x + 6,
-				end - 6,
-				0,
-				0.6,
-				s.at - s.median / 2,
-				s.at + s.median / 2,
-				face(C.planter, P.plain),
-				face(C.grass, P.grass)
-			);
-		}
-	}
-	// The esplanade by the window wall.
-	const end = across.at(-1)!;
-	const from = end.at + end.width / 2;
-	for (let k = 0; k < 3; k++) {
-		const za = z0 + ((z1 - z0) * k) / 3,
-			zb = z0 + ((z1 - z0) * (k + 1)) / 3;
-		tile(from + 1, (za + zb) / 2).box(from, x1, 0, kerb, za, zb, face(C.paving, P.paving));
+	// The paving, the lawns, the median and the esplanade (core/city/ground: the bullet holes lie on them too).
+	for (const g of groundSlabs(layout)) {
+		const t = tile(g.at[0], g.at[1]);
+		if (g.kind === 'paving') t.box(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1, face(C.paving, P.paving));
+		else
+			t.box(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1, face(C.planter, P.plain), face(C.grass, P.grass));
 	}
 }
 
@@ -1237,13 +1191,6 @@ export function triangleCounts(geometry: CityGeometry): {
 }
 
 export { SIDEWALK };
-
-/** Is the block whose corner is (x0, z0) a terrace or a deck, sidewalks and all? */
-function raisedBlock(layout: CityLayout, x0: number, z0: number): boolean {
-	return levelsOf(layout).terraces.some(
-		(t) => Math.abs(t.x0 - x0) < 0.01 && Math.abs(t.z0 - z0) < 0.01
-	);
-}
 
 const L = {
 	/** Retaining walls: a warm pale stone, plated in panels. */

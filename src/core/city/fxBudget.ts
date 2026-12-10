@@ -59,7 +59,9 @@ export const FX_SHARES = {
 	/** Three fires at once, 52 puffs each (one, 26 puffs, on low power). */
 	carFires: { desktop: 312, lowPower: 52, issue: 479, what: 'Car fires' },
 	/** Six burning trees, 42 puffs each (three, 22 puffs, on low power). */
-	treeFires: { desktop: 504, lowPower: 132, issue: 480, what: 'Burning trees' }
+	treeFires: { desktop: 504, lowPower: 132, issue: 480, what: 'Burning trees' },
+	/** One decal a round, a ring of 192 (64 on low power): core/gun/holes HOLE_CAP. */
+	bulletHoles: { desktop: 384, lowPower: 128, issue: 483, what: 'Bullet holes' }
 } as const satisfies Record<string, FxShare>;
 
 export type FxPool = keyof typeof FX_SHARES;
