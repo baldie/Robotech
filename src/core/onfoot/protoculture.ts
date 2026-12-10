@@ -31,7 +31,14 @@ export interface Protoculture {
 	on(event: 'collected', listener: (e: Collected) => void): () => void;
 	/** The ids picked up this run. */
 	readonly collected: ReadonlySet<string>;
-	/** A new run, or a restart pass: they are all back. */
+	/**
+	 * A building fell (#531): these of its pickups lie out on its rubble now
+	 * (core/city/ruinContents scatterPickups), to be seen and picked up there.
+	 */
+	scatter(pickups: readonly Pickup[]): void;
+	/** Those on the rubble still to collect within `reach` m on plan of (x, z), nearest first. */
+	loose(x: number, z: number, reach: number): Pickup[];
+	/** A new run, or a restart pass: they are all back, and the buildings stand. */
 	reset(): void;
 }
 
@@ -42,6 +49,8 @@ export function createProtoculture(
 	const built = new Map<number, readonly Pickup[]>();
 	const collected = new Set<string>();
 	const listeners = new Set<(e: Collected) => void>();
+	/** Out on the rubble (#531). */
+	const thrown: Pickup[] = [];
 	const inBuilding = (id: number) => {
 		let list = built.get(id);
 		if (!list) built.set(id, (list = pickupsFor(world.layout, world.interior(id), options)));
@@ -60,6 +69,12 @@ export function createProtoculture(
 					collected.add(p.id);
 					got.push(p);
 				}
+			for (const p of thrown) {
+				if (collected.has(p.id) || Math.abs(y - p.y) > SAME_FLOOR) continue;
+				if (Math.hypot(x - p.x, z - p.z) > REACH) continue;
+				collected.add(p.id);
+				got.push(p);
+			}
 			for (const p of got) for (const l of listeners) l({ id: p.id, kind: p.kind });
 			return got;
 		},
@@ -68,8 +83,19 @@ export function createProtoculture(
 			return () => listeners.delete(listener);
 		},
 		collected,
+		scatter(pickups) {
+			for (const p of pickups) if (!thrown.some((t) => t.id === p.id)) thrown.push(p);
+		},
+		loose(x, z, reach) {
+			return thrown
+				.map((p) => ({ p, d: Math.hypot(p.x - x, p.z - z) }))
+				.filter(({ p, d }) => d <= reach && !collected.has(p.id))
+				.sort((a, b) => a.d - b.d)
+				.map(({ p }) => p);
+		},
 		reset() {
 			collected.clear();
+			thrown.length = 0;
 		}
 	};
 }

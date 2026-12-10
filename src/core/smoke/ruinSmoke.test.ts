@@ -56,6 +56,28 @@ describe('the ruins’ smoke (#454)', () => {
 	});
 });
 
+describe('the smoke under a hurt building’s ceiling (#531)', () => {
+	it('pools round the pilot while they are inside, and stops when they leave or it falls', () => {
+		const smoke = createRuinSmoke({ lowPower: false, rnd: seeded(2) });
+		const spots = [{ x: 0, y: 3, z: 0 }];
+		smoke.haze(7, spots, 0);
+		for (let t = 0.1; t <= 4; t += 0.1) smoke.step(t, 0.1, () => null);
+		const live = smoke.system.liveCount;
+		expect(live).toBeGreaterThan(3);
+		expect(live).toBeLessThanOrEqual(RUIN_SMOKE.ceiling.cap.desktop);
+		// The pilot walks out: no more is born.
+		smoke.haze(7, [], 4);
+		for (let t = 4.1; t <= 20; t += 0.1) smoke.step(t, 0.1, () => null);
+		expect(smoke.system.liveCount).toBe(0);
+		expect(smoke.busy).toBe(false);
+		// Back in, then it falls: its haze goes with it.
+		smoke.haze(7, spots, 20);
+		smoke.fall(7, [], [], 21);
+		for (let t = 21.1; t <= 40; t += 0.1) smoke.step(t, 0.1, () => null);
+		expect(smoke.system.liveCount).toBe(0);
+	});
+});
+
 describe('glass of a building badly hurt, then fallen (#454)', () => {
 	it('all goes at once, up to the share it may take; then is gone with the building', () => {
 		const layout = macrossCity(5);

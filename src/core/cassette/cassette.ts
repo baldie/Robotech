@@ -18,9 +18,10 @@
  *   shakes it off and comes back angrier, spotting you at once with its guns
  *   cool. Its escorts stay held.
  * - **The stereo is destroyed** by a Zentraedi blowing up beside it, by a
- *   dumbfire's big blast, or with its building (`wreckBuilding`: buildings
- *   stand today, #10, so nothing calls it yet). The song cuts out, and every
- *   held Zentraedi wakes.
+ *   dumbfire's big blast, or with its building (`wreckBuilding`, with
+ *   Building destruction on, #454). The song cuts out, and every held
+ *   Zentraedi wakes. Either shop falling before the song is played loses it
+ *   for the run (#531).
  *
  * Off unless Options > Experimental > Minmei's cassette (`?cassette=on`).
  * Engine-free and seeded. Every number in CASSETTE is a guess (taste:pacing),
@@ -325,9 +326,17 @@ export function stereoBlown(
 	return killed.some((k) => near(k, t.foeBlast)) || dumbs.some((d) => near(d, t.dumbBlast));
 }
 
-/** The stereo's building was wrecked (David): the song cuts out with it (core/run buildingFell, #454). */
+/**
+ * A building came down (core/run buildingFell, #454): the stereo's cuts the
+ * song out with it (David), or (#531) leaves the tape nothing to play on;
+ * the record store's, with the tape still on its shelf, buries it. Either
+ * way there is no song this run, and nothing for the boss to stagger at.
+ */
 export function wreckBuilding(c: Cassette, s: CassetteSites, building: number): Cassette {
-	return c.phase === 'playing' && s.stereo.building === building ? { ...c, phase: 'silent' } : c;
+	if (c.phase === 'silent') return c;
+	const stereo = s.stereo.building === building;
+	const store = s.store.building === building && c.phase === 'shelf';
+	return stereo || store ? { ...c, phase: 'silent' } : c;
 }
 
 /**

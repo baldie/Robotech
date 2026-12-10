@@ -288,8 +288,12 @@ function signMesh(scene: Scene, store: Shop, look: CityLook): Mesh | null {
 }
 
 export interface CassetteView {
-	/** This frame: where the tape is (the shelf shows it), and the eye. */
-	frame(phase: CassettePhase, eye: Vec3): void;
+	/**
+	 * This frame: where the tape is (the shelf shows it), and the eye.
+	 * `fallen`: whether a building has come down (#531): a shop's fittings and
+	 * signs go with it.
+	 */
+	frame(phase: CassettePhase, eye: Vec3, fallen?: (building: number) => boolean): void;
 	/** Draw calls and triangles this frame, for the budget. */
 	stats(): { drawCalls: number; triangles: number };
 	dispose(): void;
@@ -375,15 +379,17 @@ export function createCassetteView(
 			.catch((e: unknown) => console.warn("Minmei's cassette: its models did not load", e));
 	const at = new Vector3();
 	return {
-		frame(phase, eye) {
+		frame(phase, eye, fallen) {
+			const storeDown = fallen?.(sites.store.building) ?? false;
+			const stereoDown = fallen?.(sites.stereo.building) ?? false;
 			const nearStore = near(eye, sites.store.at, CASSETTE_LOOK.near);
 			const nearStereo = near(eye, sites.stereo.at, CASSETTE_LOOK.near);
 			const shows = stereoShows(phase);
-			stand.setEnabled(nearStore);
-			counter.setEnabled(nearStereo);
+			stand.setEnabled(!storeDown && nearStore);
+			counter.setEnabled(!stereoDown && nearStereo);
 			shell.setEnabled(!set && phase === 'shelf' && nearStore);
 			deck.setEnabled(!set && shows.stereo && nearStereo);
-			signs?.setEnabled(near(eye, signAt, CASSETTE_LOOK.signNear));
+			signs?.setEnabled(!storeDown && near(eye, signAt, CASSETTE_LOOK.signNear));
 			at.set(eye.x, eye.y, eye.z);
 			mat.setVector3('eye', at);
 			signMat?.setVector3('eye', at);

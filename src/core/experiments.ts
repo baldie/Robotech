@@ -153,18 +153,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'With Death on: UN Spacy depots stand in the city. Get out, take a toolkit from one, and hold the button beside the Veritech to mend its hull',
 		issue: 446
 	}),
-	// `?rubble=b` (render/city/rubble pickRubbleLook): what a fallen building's rubble looks like, for the #537 card.
-	choice({
-		param: 'rubble',
-		label: 'Building destruction: rubble',
-		about: 'With Building destruction on: the material of a fallen building’s rubble pile',
-		issue: 537,
-		options: [
-			{ value: 'a', label: 'A: Wall-tinted concrete' },
-			{ value: 'b', label: 'B: Plain grey concrete' },
-			{ value: 'c', label: 'C: Scorched dark' }
-		]
-	}),
 	// `?cassette=on` (core/cassette, render/city/cassetteView, ui/cassetteAudio): Minmei's cassette.
 	toggle({
 		param: 'cassette',

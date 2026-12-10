@@ -84,7 +84,13 @@ export interface InteriorStream extends Interiors {
 	 */
 	close(id: number): void;
 	isClosed(id: number): boolean;
-	/** A new run: every building stands, and can be entered, again. */
+	/**
+	 * A building badly hurt (#531): its offices are wrecked from now on
+	 * (core/city/wreck), until `reopen` (a new run).
+	 */
+	wreck(id: number): void;
+	isWrecked(id: number): boolean;
+	/** A new run: every building stands, whole, and can be entered, again. */
 	reopen(): void;
 }
 
@@ -104,6 +110,8 @@ export function createInteriorStream(
 	const pinned = new Set<number>();
 	/** Fallen (#454): no inside, no doors. */
 	const closed = new Set<number>();
+	/** Badly hurt (#531): wrecked inside. */
+	const wrecked = new Set<number>();
 	let focus: { x: number; z: number } | null = null;
 	let built = 0;
 	let worstSliceMs = 0;
@@ -226,8 +234,13 @@ export function createInteriorStream(
 			pinned.delete(id);
 		},
 		isClosed: (id) => closed.has(id),
+		wreck(id) {
+			wrecked.add(id);
+		},
+		isWrecked: (id) => wrecked.has(id),
 		reopen() {
 			closed.clear();
+			wrecked.clear();
 		},
 		has: (id) => held.has(id),
 		peek: (id) => held.get(id) ?? null,

@@ -42,7 +42,7 @@ import { createLiftView } from './liftView';
 import { DOOR_CUTS } from './index';
 import { createInsideViews } from './insideViews';
 import type { CityLook } from './looks';
-import { createPickupView, type PickupView } from './pickupView';
+import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { createPilotView, type PilotView } from './pilotView';
 import { easeMoving, easeTravel } from '../../core/onfoot/pilotRig';
 
@@ -60,6 +60,9 @@ const AIR_EASE = 0.08;
  */
 export const FRAME_MS = { desktop: 3, lowPower: 2 } as const;
 
+/** Protoculture out on a fallen building's rubble (#531) is drawn within this (m) of the pilot. */
+const LOOSE_REACH = 40;
+
 export interface FootStageOptions {
 	readonly offices?: boolean;
 	/** Stream the insides and open the neighbours' doors (#410): `?interiors=off` is false. */
@@ -75,6 +78,8 @@ export interface FootStageOptions {
 	 * render/city/cassetteView CASSETTE_TRIANGLES) when it is on. 0 if absent.
 	 */
 	readonly reserve?: number;
+	/** Building destruction (#454, #531): a badly hurt building's offices are wrecked. */
+	readonly wrecks?: boolean;
 }
 
 /** The lift panel to offer (#465): the stops' buttons, and the one the pilot is at. */
@@ -124,7 +129,8 @@ export function createFootStage(
 		shutters = true,
 		lifts = true,
 		lowPower = false,
-		reserve = 0
+		reserve = 0,
+		wrecks = false
 	}: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
@@ -136,7 +142,7 @@ export function createFootStage(
 	/** Which way the legs step against the facing (#541), turned round no faster than they can follow. */
 	let travel = 0;
 
-	const views = createInsideViews(scene, world, look, { offices, sliced: stream });
+	const views = createInsideViews(scene, world, look, { offices, sliced: stream, wrecks });
 	const budget = lowPower ? FRAME_MS.lowPower : FRAME_MS.desktop;
 	let lobbies: number[] = [];
 	let pickupView: PickupView | null = null;
@@ -375,7 +381,16 @@ export function createFootStage(
 				right.set(view[0]!, view[4]!, view[8]!);
 				up.set(view[1]!, view[5]!, view[9]!);
 				eye.copyFrom(cam.globalPosition);
-				pickupView.frame(building >= 0 ? protoculture.left(building) : [], dtMs, eye, right, up);
+				// And what a fallen building threw onto its rubble (#531), nearest first, as the slots allow.
+				const own = building >= 0 ? protoculture.left(building) : [];
+				const loose = protoculture.loose(x, z, LOOSE_REACH);
+				pickupView.frame(
+					loose.length ? [...own, ...loose].slice(0, PICKUP_SLOTS) : own,
+					dtMs,
+					eye,
+					right,
+					up
+				);
 			}
 			return camera;
 		},
