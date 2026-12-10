@@ -56,7 +56,16 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      # A runner's apt index is sometimes stale or mid-sync, and apt then
+      # cannot find the font packages (#645): refresh it and retry.
+      - name: Install Playwright (Chromium and OS deps)
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get update && npx playwright install --with-deps chromium && exit 0
+            echo "::warning::Playwright install failed (attempt $attempt of 3)"
+            [ "$attempt" -lt 3 ] && sleep $((attempt * 20))
+          done
+          exit 1
       - run: npx tsx tools/release/run.ts
         env:
           STATUS_SHA: ${{ github.event.sha }}

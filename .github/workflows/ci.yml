@@ -91,8 +91,17 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-shell-${{ runner.os }}-${{ steps.pw.outputs.version }}
       # Only the headless shell: it is what `chromium.launch()` runs headless.
-      - if: steps.scope.outputs.visual == 'true'
-        run: npx playwright install --with-deps --only-shell chromium
+      # A runner's apt index is sometimes stale or mid-sync, and apt then
+      # cannot find the font packages (#645): refresh it and retry.
+      - name: Install Playwright (headless shell and OS deps)
+        if: steps.scope.outputs.visual == 'true'
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get update && npx playwright install --with-deps --only-shell chromium && exit 0
+            echo "::warning::Playwright install failed (attempt $attempt of 3)"
+            [ "$attempt" -lt 3 ] && sleep $((attempt * 20))
+          done
+          exit 1
       - if: steps.scope.outputs.visual == 'true'
         run: npm run build
       - if: steps.scope.outputs.visual == 'true'
