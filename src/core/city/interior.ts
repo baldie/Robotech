@@ -13,6 +13,9 @@ import {
 	HEADHOUSE,
 	HEADHOUSE_DOOR,
 	inset,
+	ROOF_ACCESS_FROM,
+	STAIR,
+	STAIR_PLAN,
 	insideConvex,
 	interiorSeed,
 	len,
@@ -70,6 +73,7 @@ export const LIFT = 0.05;
 /** The ground floor's top: over the sidewalk's kerb (0.25). */
 export const GROUND = 0.3;
 export const PARTITION = 0.15;
+/** The lift shaft's walls and the headhouse's (#465, #409). */
 export const CORE_WALL = 0.2;
 export const STREET_DOOR = { width: 2.4, height: 2.7 } as const;
 export const INNER_DOOR = { width: 1, height: 2.2 } as const;
@@ -105,7 +109,8 @@ export interface Gap {
 
 /** A wall inside: its centre line from a to b, floor to ceiling, with doorways. */
 export interface Partition {
-	readonly kind: 'partition' | 'spine' | 'core' | 'unit';
+	/** `lift`: the lift's shaft (#465); `house`: the headhouse on the roof (#409). The stair has no walls (#533). */
+	readonly kind: 'partition' | 'spine' | 'unit' | 'lift' | 'house';
 	readonly a: XZ;
 	readonly b: XZ;
 	readonly y0: number;
@@ -146,7 +151,7 @@ export interface Flight {
 	readonly y1: number;
 	/** Risers. */
 	readonly steps: number;
-	/** Out in a room (an open well, #409), not between the core's walls: its sides are drawn. */
+	/** Out in the room, its sides drawn (#409, #533): every flight now. */
 	readonly open?: boolean;
 }
 
@@ -154,19 +159,32 @@ export interface Landing extends Rect {
 	readonly y: number;
 }
 
+/**
+ * The open stair (#533): no walls, rails round its hole, one straight flight a
+ * storey (STAIR_PLAN in stairFrame). It replaced the walled core of #217.
+ */
 export interface Stair {
-	/** The core's outer walls, on plan. */
+	/** Its footprint on plan: the hole, the landings either end, the lift's shaft and the margins. Plans keep off it. */
 	readonly core: Rect;
-	/** Where you stand outside the core's door, on plan. */
+	/** Where you stand on the spine in front of it, on plan: every floor has floor there. */
 	readonly door: XZ;
 	/** Floor tops it reaches, one per storey from the street (a double-height lobby's gap included). */
 	readonly levels: readonly number[];
-	/** Two per storey: up to the half landing, then on up. */
+	/** One per storey, the front lane going +a and the back lane -a by turns: the last always +a. */
 	readonly flights: readonly Flight[];
-	/** Half landings, and a landing inside the core's door on every storey above the street, SLAB deep. */
+	/** Where a flight turns with no floor there: the middle of a double-height lobby. */
 	readonly landings: readonly Landing[];
-	/** The guard at the top landing, where no flight goes on up beside it (#409). */
+	/** Round the hole on every floor but where the flights come and go, beside every flight, round the landings. */
 	readonly rails: readonly Rail[];
+	/** The flights' run, both lanes: the stair's well. */
+	readonly hole: Rect;
+	/**
+	 * The hole in each floor it comes up to (and the roof's), by the floor's top:
+	 * over the lane coming up, the flight going on up standing on the floor beside it.
+	 */
+	readonly holes: readonly { readonly y: number; readonly rect: Rect }[];
+	/** The lift's shaft (#465) on plan, or null in a building without one. */
+	readonly shaft: Rect | null;
 	readonly boxes: readonly Box[];
 }
 
@@ -202,8 +220,8 @@ export interface OpenWell {
 }
 
 /**
- * Where the enclosed stair comes out on the roof (#409): a headhouse over the
- * core with a door onto the roof, and a parapet or rail round the edge.
+ * Where the stair comes out on the roof (#409): a headhouse over the
+ * stair with a door onto the roof, and a parapet or rail round the edge.
  * The headhouse's outside is the city's (roofs.ts, a 'headhouse' prop); this
  * is its inside and what a pilot on the roof stands on and runs into.
  */
@@ -213,7 +231,7 @@ export interface RoofExit {
 	/** The headhouse's outer walls on plan, and its ceiling inside. */
 	readonly house: Rect;
 	readonly ceiling: number;
-	/** Its walls, the door in the front one; the spine between the flights goes on up too. */
+	/** Its walls, the door in the far end one, and the lift shaft's inner wall. */
 	readonly walls: readonly Partition[];
 	/** The door, on the headhouse's outer face. */
 	readonly door: StreetDoor;
@@ -378,13 +396,13 @@ function bounds(poly: readonly XZ[]) {
 	return { a0: Math.min(...as), a1: Math.max(...as), b0: Math.min(...bs), b1: Math.max(...bs) };
 }
 
-/** True if a local point sits in the core or in front of its door. */
+/** True if a local point sits on the stair's footprint (CORE) or the spine in front of it. */
 const nearCore = (p: XZ, pad: number) =>
 	Math.abs(p[0]) < CORE.a + pad && p[1] > SPINE.b0 - pad && p[1] < CORE.b1 + pad;
 
 /**
  * An inside wall along local a->b (axis-aligned), clipped to the floor and
- * cut where it would cross the stair core, with doorways centred at `doors`
+ * cut where it would cross the stair's footprint, with doorways centred at `doors`
  * (local distance from a).
  */
 function addWall(
@@ -399,7 +417,7 @@ function addWall(
 	if (!t) return;
 	const total = len(sub(b, a));
 	let pieces: [number, number][] = [[t[0] * total, t[1] * total]];
-	// Cut out the core: its own walls stand there.
+	// Cut out the stair's footprint: it stands open onto the spine (#533).
 	const alongA = Math.abs(a[1] - b[1]) < 1e-9;
 	const cross = alongA ? a[1] : a[0];
 	const [lo, hi] = alongA ? [-CORE.a, CORE.a] : [CORE.b0, CORE.b1];
@@ -431,7 +449,7 @@ function addWall(
 			b: toWorld(ctx.frame, lerp(a, b, q / total)),
 			y0: ctx.y,
 			y1: ctx.ceiling,
-			thickness: kind === 'core' ? CORE_WALL : PARTITION,
+			thickness: PARTITION,
 			gaps
 		});
 	}
@@ -457,7 +475,7 @@ function roomBand(ctx: PlanContext, side: -1 | 1, wallB: number, far: number) {
 	const cuts: number[] = [];
 	let a = a0 + range(ctx.rnd, 3.5, 6);
 	while (a < a1 - 3) {
-		// The near band's rooms keep clear of the core: one room wraps it.
+		// The near band's rooms keep clear of the stair: one room wraps it.
 		if (!(side === 1 && Math.abs(a) < CORE.a + 2.6)) cuts.push(a);
 		a += range(ctx.rnd, 4, 6.5);
 	}
@@ -468,7 +486,7 @@ function roomBand(ctx: PlanContext, side: -1 | 1, wallB: number, far: number) {
 			r = edges[i + 1]!;
 		if (r - l < 2) continue;
 		let d = (l + r) / 2;
-		// Not into the back of the core.
+		// Not into the back of the stair.
 		if (side === 1 && Math.abs(d) < CORE.a + 0.8)
 			d = l < -CORE.a - 1.4 ? (l + -CORE.a) / 2 : (CORE.a + r) / 2;
 		doors.push(d - a0);
@@ -727,91 +745,150 @@ function perimeterWall(
 
 // ---------------------------------------------------------------- stairs
 
-const TREAD = 0.28;
-const RISERS = 10;
-const LANDING_NEAR = 1.4;
-const INNER = { a: CORE.a - CORE_WALL, b0: CORE.b0 + CORE_WALL, b1: CORE.b1 - CORE_WALL };
+const TREAD = STAIR.tread;
+/** An open well's flights (#409) go half a storey each, round a half landing. */
+const WELL_RISERS = 10;
 
-function stairOf(frame: Frame, levels: readonly number[]): Stair {
-	const run = TREAD * (RISERS - 1);
-	const foot = INNER.b0 + LANDING_NEAR;
-	const flightW = INNER.a - 0.1;
+/** A rail stands this far off the edge it guards. */
+const RAIL_OFF = 0.06;
+
+/** A plan rectangle in the frame, in the world. */
+const planRect = (frame: Frame, r: { a0: number; a1: number; b0: number; b1: number }) =>
+	rectToWorld(frame, r.a0, r.a1, r.b0, r.b1);
+
+/** How many flights a level's gap takes: one a storey. */
+const flightsIn = (y0: number, y1: number) => Math.max(1, Math.round((y1 - y0) / STOREY));
+
+/**
+ * The open stair (#533), from the street to the top floor or on up to the
+ * roof: one straight flight a storey, by turns up the front lane (+a) and
+ * the back one (-a), counted from the top so the last always comes up the
+ * front lane to the far landing, where the headhouse's door is. At a level
+ * with no floor (a double-height lobby's missing one) the flights turn on a
+ * landing of their own.
+ *
+ * Each floor it comes up to has a hole over the lane coming up, the next
+ * flight standing on the floor beside it. Rails: both sides of every flight,
+ * sloping with it; on every floor, across the dead end (where no flight comes
+ * or goes) and along the hole's outer side, where the flight falls away; at
+ * the top, where none goes on up, along its inner side too, so the floor
+ * beside the hole is a way round it (in the headhouse, to the lift).
+ */
+function stairOf(
+	frame: Frame,
+	levels: readonly number[],
+	floorYs: readonly number[],
+	lift: boolean,
+	roofLevel: boolean
+): Stair {
+	const P = STAIR_PLAN;
+	const H = P.hole;
 	const flights: Flight[] = [];
 	const landings: Landing[] = [];
+	const rails: Rail[] = [];
+	const holes: { y: number; rect: Rect }[] = [];
 	const boxes: Box[] = [];
-	const midA = (INNER.a + 0.1) / 2;
+	const at = (a: number, b: number) => toWorld(frame, [a, b]);
+	const level = (a0: number, b0: number, a1: number, b1: number, y: number): Rail => ({
+		a: at(a0, b0),
+		b: at(a1, b1),
+		y0: y,
+		y1: y,
+		height: RAIL
+	});
+	const total = levels.slice(1).reduce((n, y, k) => n + flightsIn(levels[k]!, y), 0);
+	/** Flight j goes +a up the front lane, or -a up the back one: the last always +a. */
+	const up = (j: number) => (total - 1 - j) % 2 === 0;
+	const laneOf = (j: number) => (up(j) ? P.front : P.back);
+	let j = 0;
 	for (let k = 0; k + 1 < levels.length; k++) {
 		const y0 = levels[k]!,
 			y1 = levels[k + 1]!;
-		const half = (y0 + y1) / 2;
-		// Up the -a side, away from the door; back down the +a side.
-		const legs: [number, number, number, number, number][] = [
-			[-midA, foot, foot + run, y0, half],
-			[midA, foot + run, foot, half, y1]
-		];
-		for (const [a, b0, b1, ya, yb] of legs) {
-			flights.push({
-				from: toWorld(frame, [a, b0]),
-				to: toWorld(frame, [a, b1]),
-				width: flightW,
+		const n = flightsIn(y0, y1);
+		for (let s = 0; s < n; s++, j++) {
+			const ya = y0 + ((y1 - y0) * s) / n,
+				yb = y0 + ((y1 - y0) * (s + 1)) / n;
+			const lane = laneOf(j);
+			const mb = (lane.b0 + lane.b1) / 2;
+			const [fa, ta] = up(j) ? [H.a0, H.a1] : [H.a1, H.a0];
+			const f: Flight = {
+				from: at(fa, mb),
+				to: at(ta, mb),
+				width: STAIR.lane,
 				y0: ya,
 				y1: yb,
-				steps: RISERS
-			});
-			const r = (yb - ya) / RISERS;
-			const dir = Math.sign(b1 - b0);
-			for (let i = 0; i < RISERS - 1; i++) {
-				const s0 = b0 + dir * i * TREAD,
-					s1 = b0 + dir * (i + 1) * TREAD;
-				boxes.push(
-					rectBox(
-						rectToWorld(
-							frame,
-							a - flightW / 2,
-							a + flightW / 2,
-							Math.min(s0, s1),
-							Math.max(s0, s1)
-						),
-						ya - 0.2,
-						ya + (i + 1) * r
-					)
-				);
-			}
+				steps: STAIR.risers,
+				open: true
+			};
+			flights.push(f);
+			boxes.push(...stepBoxes(f, [-1, 1]));
+			// Beside it, sloping with it: foot on the first tread, up to the head.
+			const rise = (yb - ya) / STAIR.risers;
+			for (const b of [lane.b0 + RAIL_OFF, lane.b1 - RAIL_OFF])
+				rails.push({ a: at(fa, b), b: at(ta, b), y0: ya + rise, y1: yb, height: RAIL });
 		}
-		const landing = rectToWorld(frame, -INNER.a, INNER.a, foot + run, INNER.b1);
-		landings.push({ ...landing, y: half });
-		boxes.push(rectBox(landing, half - SLAB, half));
-		// Every storey lands inside the core's door, a slab as deep as the floor's: its
-		// edge closes the stair hole's open side, and the flights' soffits run into it (#311).
-		const near = rectToWorld(frame, -INNER.a, INNER.a, INNER.b0, foot);
-		landings.push({ ...near, y: y1 });
-		boxes.push(rectBox(near, y1 - SLAB, y1));
+		const into = j - 1;
+		if (!floorYs.some((y) => Math.abs(y - y1) < 1e-6)) {
+			// No floor here: a landing of its own at the end it turns at, its three open sides railed.
+			const end = up(into) ? P.far : P.near;
+			const r = planRect(frame, { a0: end.a0, a1: end.a1, b0: H.b0, b1: H.b1 });
+			landings.push({ ...r, y: y1 });
+			boxes.push(rectBox(r, y1 - SLAB, y1));
+			const outer = up(into) ? end.a1 - RAIL_OFF : end.a0 + RAIL_OFF;
+			const inner = up(into) ? end.a0 : end.a1;
+			for (const r of [
+				level(inner, H.b0 + RAIL_OFF, outer, H.b0 + RAIL_OFF, y1),
+				level(outer, H.b0 + RAIL_OFF, outer, H.b1 - RAIL_OFF, y1),
+				level(outer, H.b1 - RAIL_OFF, inner, H.b1 - RAIL_OFF, y1)
+			]) {
+				rails.push(r);
+				boxes.push(...railBoxes(r));
+			}
+			continue;
+		}
+		// The floor this gap comes up to: a hole in it over the lane coming up, railed round.
+		const goesOn = j < total;
+		const inUp = up(into);
+		const lane = laneOf(into);
+		holes.push({ y: y1, rect: planRect(frame, { a0: H.a0, a1: H.a1, b0: lane.b0, b1: lane.b1 }) });
+		const roof = !goesOn && y1 === levels.at(-1) && roofLevel;
+		const active = inUp ? H.a1 : H.a0;
+		const dead = inUp ? H.a0 - RAIL_OFF : H.a1 + RAIL_OFF;
+		const outer = inUp ? lane.b0 - RAIL_OFF : lane.b1 + RAIL_OFF;
+		const inner = inUp ? lane.b1 + RAIL_OFF : lane.b0 - RAIL_OFF;
+		const round: Rail[] = [
+			// The dead end: across the hole, and on across the lane going on up,
+			// under its head, where the floor runs on under the flight.
+			goesOn
+				? level(dead, H.b0 - RAIL_OFF, dead, H.b1 + RAIL_OFF, y1)
+				: level(dead, outer, dead, inner, y1)
+		];
+		// The hole's outer side, where the flight falls away (on the roof the headhouse's wall stands there).
+		if (!roof) round.push(level(dead, outer, active, outer, y1));
+		// Its inner side at the top, where no flight goes on up beside it: the floor runs on there.
+		if (!goesOn) round.push(level(dead, inner, active, inner, y1));
+		for (const r of round) {
+			rails.push(r);
+			boxes.push(...railBoxes(r));
+		}
 	}
-	// At the top no flight goes on up the -a side: past the landing's edge there
-	// is only the drop to the flight below, so a rail runs across it to the spine (#409).
-	const rails: Rail[] = [];
-	if (levels.length > 1) {
-		const y = levels.at(-1)!;
-		const rail: Rail = {
-			a: toWorld(frame, [-INNER.a, foot]),
-			b: toWorld(frame, [-CORE_WALL / 2, foot]),
-			y0: y,
-			y1: y,
-			height: RAIL
-		};
-		rails.push(rail);
-		boxes.push(...railBoxes(rail));
-	}
+	const mid = (P.near.a0 + CORE.a) / 2;
 	return {
 		core: rectToWorld(frame, -CORE.a, CORE.a, CORE.b0, CORE.b1),
-		door: toWorld(frame, [0, CORE.b0 - 0.8]),
+		door: at(mid, CORE.b0 - 0.8),
 		levels,
 		flights,
 		landings,
 		rails,
+		hole: stairHole(frame),
+		holes,
+		shaft: lift ? planRect(frame, { ...P.shaft, b0: CORE.b0, b1: CORE.b1 }) : null,
 		boxes
 	};
 }
+
+/** Does building `b` (on its own ground) have a lift (#465)? lifts.ts `hasLift`, without the import. */
+const liftIn = (b: Building) => b.parts.at(-1)!.y1 - b.parts[0]!.y0 >= ROOF_ACCESS_FROM - 1e-6;
 
 /** A guard rail's height over what it stands on, and its bar's thickness. */
 export const RAIL = 1.05;
@@ -822,10 +899,17 @@ function railBoxes(r: Rail): Box[] {
 	return [wallBox(r.a, r.b, RAIL_THICK, Math.min(r.y0, r.y1), Math.max(r.y0, r.y1) + r.height)];
 }
 
+/** How high one slice of a flight's walking surface rises (#533): fine enough to climb as a ramp. */
+export const SLICE = 0.04;
+
 /**
- * A flight's steps as boxes, tread by tread, each from under the flight's
- * foot up to its own top; and, on an open flight, a rail's worth of wall over
- * each tread along the sides `rails` names (-1 and 1: either edge).
+ * A flight's collision. What a foot stands on is a ramp (#533), from half a
+ * tread before the foot, through the risers' middles, up to the head's edge,
+ * in slices SLICE high, each from under the flight's foot up to its own top:
+ * a pilot climbs it a few centimetres a step, not a riser at a jolt, and
+ * stands within a riser of the tread drawn. On an open flight, a
+ * rail's worth of wall over each tread along the sides `rails` names (-1 and
+ * 1: either edge).
  */
 function stepBoxes(f: Flight, rails: readonly (-1 | 1)[] = []): Box[] {
 	const d = sub(f.to, f.from);
@@ -838,23 +922,33 @@ function stepBoxes(f: Flight, rails: readonly (-1 | 1)[] = []): Box[] {
 		f.from[0] + dir[0] * m + side[0] * s,
 		f.from[1] + dir[1] * m + side[1] * s
 	];
+	const rect = (m0: number, m1: number): Rect => {
+		const p = at(m0, -f.width / 2),
+			q = at(m1, f.width / 2);
+		return {
+			x0: Math.min(p[0], q[0]),
+			x1: Math.max(p[0], q[0]),
+			z0: Math.min(p[1], q[1]),
+			z1: Math.max(p[1], q[1])
+		};
+	};
 	const out: Box[] = [];
-	for (let i = 0; i < f.steps - 1; i++) {
-		const top = f.y0 + (i + 1) * rise;
-		const p = at(i * tread, -f.width / 2),
-			q = at((i + 1) * tread, f.width / 2);
+	const bottom = Math.min(f.y0, f.y1) - 0.2;
+	const n = Math.max(1, Math.ceil((f.y1 - f.y0) / SLICE));
+	// From the floor half a tread before the foot, where the line through the risers'
+	// middles starts, to the head's edge at the top: the floor above begins there.
+	const m0 = -tread / 2,
+		m1 = run;
+	for (let i = 0; i < n; i++)
 		out.push(
 			rectBox(
-				{
-					x0: Math.min(p[0], q[0]),
-					x1: Math.max(p[0], q[0]),
-					z0: Math.min(p[1], q[1]),
-					z1: Math.max(p[1], q[1])
-				},
-				Math.min(f.y0, f.y1) - 0.2,
-				top
+				rect(m0 + ((m1 - m0) * i) / n, m0 + ((m1 - m0) * (i + 1)) / n),
+				bottom,
+				f.y0 + ((f.y1 - f.y0) * (i + 0.5)) / n
 			)
 		);
+	for (let i = 0; i < f.steps - 1; i++) {
+		const top = f.y0 + (i + 1) * rise;
 		for (const s of rails)
 			out.push(
 				wallBox(
@@ -870,36 +964,28 @@ function stepBoxes(f: Flight, rails: readonly (-1 | 1)[] = []): Box[] {
 }
 
 /**
- * The core's walls on one floor, the door at the bottom onto the spine, and
- * the wall between the flights. Front and back run the core's full width and
- * the sides stand between them, so each corner is filled once (#311). They
- * rise from the floor to `top`, the floor above's top where there is one: the
- * stair hole takes the slab away inside the core, and a wall that stopped at
- * the ceiling would leave a band open onto the rooms at every storey.
+ * The lift's shaft (#465) on one floor: front and back run its full length,
+ * the ends stand between them, so each corner is filled once (#311). Floor to
+ * ceiling: the slab runs on over it. Its doors are #420's shutters, drawn on
+ * the inner end's face, onto the near landing.
  */
-function coreWalls(frame: Frame, y0: number, top: number): Partition[] {
-	const w = (a: XZ, b: XZ, gaps: Gap[] = []): Partition => ({
-		kind: 'core',
+function liftWalls(frame: Frame, y0: number, y1: number): Partition[] {
+	const w = (a: XZ, b: XZ): Partition => ({
+		kind: 'lift',
 		a: toWorld(frame, a),
 		b: toWorld(frame, b),
 		y0,
-		y1: top,
+		y1,
 		thickness: CORE_WALL,
-		gaps
+		gaps: []
 	});
 	const t = CORE_WALL / 2;
-	const door = 1.2;
+	const { a0, a1 } = STAIR_PLAN.shaft;
 	return [
-		w(
-			[-CORE.a, CORE.b0 + t],
-			[CORE.a, CORE.b0 + t],
-			[{ from: CORE.a - door / 2, to: CORE.a + door / 2, top: y0 + INNER_DOOR.height }]
-		),
-		w([-CORE.a, CORE.b1 - t], [CORE.a, CORE.b1 - t]),
-		w([-CORE.a + t, INNER.b0], [-CORE.a + t, INNER.b1]),
-		w([CORE.a - t, INNER.b0], [CORE.a - t, INNER.b1]),
-		// Between the flights, up the well: the stair's own spine.
-		w([0, INNER.b0 + LANDING_NEAR], [0, INNER.b0 + LANDING_NEAR + TREAD * (RISERS - 1)])
+		w([a0, CORE.b0 + t], [a1, CORE.b0 + t]),
+		w([a0, CORE.b1 - t], [a1, CORE.b1 - t]),
+		w([a0 + t, CORE.b0 + 2 * t], [a0 + t, CORE.b1 - 2 * t]),
+		w([a1 - t, CORE.b0 + 2 * t], [a1 - t, CORE.b1 - 2 * t])
 	];
 }
 
@@ -1004,9 +1090,9 @@ export function joinWalls(walls: readonly Partition[]): Partition[] {
 	});
 }
 
-/** The hole a floor leaves inside the core: the flights, and the landing at the door the stair brings. */
+/** The hole a floor leaves for the stair (#533): the flights' run, both lanes. */
 function stairHole(frame: Frame): Rect {
-	return rectToWorld(frame, -INNER.a, INNER.a, INNER.b0, INNER.b1);
+	return planRect(frame, STAIR_PLAN.hole);
 }
 
 // ---------------------------------------------------------------- collision
@@ -1226,6 +1312,7 @@ function raised(inside: Interior, dy: number): Interior {
 			flights: inside.stair.flights.map(flightUp),
 			landings: inside.stair.landings.map((l) => ({ ...l, y: l.y + dy })),
 			rails: inside.stair.rails.map(railUp),
+			holes: inside.stair.holes.map((h) => ({ ...h, y: h.y + dy })),
 			boxes: inside.stair.boxes.map(boxUp)
 		},
 		doors: inside.doors.map((d) => ({ ...d, y0: d.y0 + dy, y1: d.y1 + dy })),
@@ -1291,6 +1378,8 @@ function* interiorOf(
 		access && topSlot && Math.abs(roofY - (b.parts.at(-1)!.y1 + LIFT)) < 1e-6 ? access : null;
 	if (exit) levels.push(roofY);
 
+	// A lift in the tall buildings (#465): its shaft at the stair's near end.
+	const lift = liftIn(b) && slots.length >= 2;
 	// Plans, ground first: its street doors shape what fits behind them.
 	const plans: Plan[] = [];
 	let doors: { facet: number; span: Span; shop: boolean }[] = [];
@@ -1334,9 +1423,8 @@ function* interiorOf(
 			else planHall(ctx);
 		}
 		lastPart = slot.part;
-		// The core rises to the next floor's top, through the slab the stair hole leaves
-		// open; at the top, to the roof's where the stair goes on up into its headhouse.
-		walls.push(...coreWalls(frame, slot.y, slots[i + 1]?.y ?? (exit ? roofY : ceiling)));
+		// The lift's shaft (#465), floor to ceiling on every floor; the stair has no walls (#533).
+		if (lift) walls.push(...liftWalls(frame, slot.y, ceiling));
 		plans.push(plan);
 		const doorSpans = i === 0 ? doors : [];
 		const perimeter = facets.map((f, fi) =>
@@ -1355,7 +1443,7 @@ function* interiorOf(
 			ceiling,
 			plan,
 			outline,
-			floorHole: i > 0 ? stairHole(frame) : null,
+			floorHole: null,
 			ceilingHole: null,
 			perimeter,
 			walls: joinWalls(walls),
@@ -1381,13 +1469,23 @@ function* interiorOf(
 	}
 	// Open wells (#409), from their own stream so the plans above stay as they were.
 	const wells = openWells(seeded((seed ^ 0x2c1b3c6d) >>> 0), frame, built, streetDoors);
-	// Every floor but the top has the stair going on up through its ceiling, and the top too where it goes on to the roof.
+	// The stair (#533), and the hole it leaves in each floor it comes up to.
+	const stair = stairOf(
+		frame,
+		levels,
+		[...built.map((f) => f.y), ...(exit ? [roofY] : [])],
+		lift,
+		!!exit
+	);
+	const holeAt = (y: number | undefined) =>
+		y === undefined ? null : (stair.holes.find((h) => Math.abs(h.y - y) < 1e-6)?.rect ?? null);
 	const floorsNoBoxes = built.map((f, k) => {
 		const taken = wells.filter((w) => w.lower === k || w.upper === k).map((w) => w.footprint);
 		const under = wells.filter((w) => w.lower === k).map((w) => grow(w.hole, 0.4));
 		return {
 			...f,
-			ceilingHole: k < built.length - 1 || exit ? stairHole(frame) : null,
+			floorHole: k > 0 ? holeAt(f.y) : null,
+			ceilingHole: holeAt(built[k + 1]?.y ?? (exit ? roofY : undefined)),
 			// A well clears the columns it would stand on and the lights in its hole.
 			columns: f.columns.filter(([x, z]) => !taken.some((r) => inRect(grow(r, 0.4), x, z))),
 			lights: f.lights.filter((l) => !under.some((r) => overlapRect(r, l)))
@@ -1406,8 +1504,7 @@ function* interiorOf(
 		// Every few floors' collision, a slice (#410).
 		if (k % 4 === 3) yield null;
 	}
-	const stair = stairOf(frame, levels);
-	const roof = exit ? roofExit(frame, exit, b, roofY) : null;
+	const roof = exit ? roofExit(frame, exit, b, roofY, lift) : null;
 	return { id, seed, floors, stair, doors: streetDoors, wells, roof };
 }
 
@@ -1424,15 +1521,22 @@ const overlapRect = (p: Rect, q: Rect) => p.x0 < q.x1 && q.x0 < p.x1 && p.z0 < q
 // ---------------------------------------------------------------- the roof
 
 /**
- * The headhouse over the stair and the roof round it (#409): the core's walls
- * go on up from the roof to the headhouse's ceiling, the door in the front
- * one onto the apron roofs.ts keeps clear, and the edge is the building's
+ * The headhouse over the stair and the roof round it (#409): walls round the
+ * stair's whole footprint from the roof to the headhouse's ceiling, the door
+ * in the far end, straight on from the last flight (#533), onto the apron
+ * roofs.ts keeps clear; the lift's shaft inside it. The edge is the building's
  * parapet or the rail roofs.ts stands round a roof without one.
  */
-function roofExit(frame: Frame, access: RoofAccess, b: Building, y: number): RoofExit {
+function roofExit(
+	frame: Frame,
+	access: RoofAccess,
+	b: Building,
+	y: number,
+	lift: boolean
+): RoofExit {
 	const top = b.parts.at(-1)!;
 	const ceiling = top.y1 + HEADHOUSE - SLAB;
-	const walls = coreWalls(frame, y, ceiling);
+	const walls = houseWalls(frame, y, ceiling, lift);
 	const boxes: Box[] = [];
 	for (const w of walls)
 		boxes.push(...wallBoxesWithGaps(w.a, w.b, w.thickness, w.y0, w.y1, w.gaps));
@@ -1452,14 +1556,15 @@ function roofExit(frame: Frame, access: RoofAccess, b: Building, y: number): Roo
 		for (const r of edgeRails(top))
 			boxes.push(wallBox(r.a, r.b, 0.2, top.y1, top.y1 + RAIL_HEIGHT + 0.15));
 	const half = HEADHOUSE_DOOR.width / 2;
+	const mid = (CORE.b0 + CORE.b1) / 2;
 	return {
 		y,
 		house: access.house,
 		ceiling,
 		walls,
 		door: {
-			a: toWorld(frame, [-half, CORE.b0]),
-			b: toWorld(frame, [half, CORE.b0]),
+			a: toWorld(frame, [CORE.a, mid - half]),
+			b: toWorld(frame, [CORE.a, mid + half]),
 			out: access.out,
 			y0: y,
 			y1: y + HEADHOUSE_DOOR.height,
@@ -1469,6 +1574,43 @@ function roofExit(frame: Frame, access: RoofAccess, b: Building, y: number): Roo
 		edge,
 		boxes
 	};
+}
+
+/**
+ * The headhouse's walls (#409, #533): front and back the footprint's length,
+ * the ends between them, the door in the far one; and the lift shaft's inner
+ * end, where it rides up into the headhouse.
+ */
+function houseWalls(frame: Frame, y0: number, y1: number, lift: boolean): Partition[] {
+	const t = CORE_WALL / 2;
+	const mid = (CORE.b0 + CORE.b1) / 2;
+	const w = (a: XZ, b: XZ, gaps: Gap[] = []): Partition => ({
+		kind: 'house',
+		a: toWorld(frame, a),
+		b: toWorld(frame, b),
+		y0,
+		y1,
+		thickness: CORE_WALL,
+		gaps
+	});
+	const end0 = CORE.b0 + 2 * t,
+		end1 = CORE.b1 - 2 * t;
+	const half = HEADHOUSE_DOOR.width / 2;
+	const out = [
+		w([-CORE.a, CORE.b0 + t], [CORE.a, CORE.b0 + t]),
+		w([-CORE.a, CORE.b1 - t], [CORE.a, CORE.b1 - t]),
+		w([-CORE.a + t, end0], [-CORE.a + t, end1]),
+		w(
+			[CORE.a - t, end0],
+			[CORE.a - t, end1],
+			[{ from: mid - half - end0, to: mid + half - end0, top: y0 + HEADHOUSE_DOOR.height }]
+		)
+	];
+	if (lift) {
+		const a = STAIR_PLAN.shaft.a1 - t;
+		out.push({ ...w([a, end0], [a, end1]), kind: 'lift' });
+	}
+	return out;
 }
 
 // ---------------------------------------------------------------- open wells
@@ -1503,7 +1645,7 @@ function openWells(
 		const j = Math.floor(rnd() * (i + 1));
 		[pairs[i], pairs[j]] = [pairs[j]!, pairs[i]!];
 	}
-	const run = TREAD * (RISERS - 1);
+	const run = TREAD * (WELL_RISERS - 1);
 	const H = WELL.flight + WELL.gap / 2;
 	const used = new Set<number>();
 	for (const k of pairs) {
@@ -1612,15 +1754,23 @@ function openWell(
 	y1: number,
 	footprint: Rect
 ): OpenWell {
-	const run = TREAD * (RISERS - 1);
+	const run = TREAD * (WELL_RISERS - 1);
 	const { flight: W, gap: G, landing: D } = WELL;
 	const H = W + G / 2;
 	const half = (y0 + y1) / 2;
-	const rise = (y1 - y0) / (2 * RISERS);
+	const rise = (y1 - y0) / (2 * WELL_RISERS);
 	const mid = G / 2 + W / 2;
 	const flights: Flight[] = [
-		{ from: at(0, -mid), to: at(run, -mid), width: W, y0, y1: half, steps: RISERS, open: true },
-		{ from: at(run, mid), to: at(0, mid), width: W, y0: half, y1, steps: RISERS, open: true }
+		{
+			from: at(0, -mid),
+			to: at(run, -mid),
+			width: W,
+			y0,
+			y1: half,
+			steps: WELL_RISERS,
+			open: true
+		},
+		{ from: at(run, mid), to: at(0, mid), width: W, y0: half, y1, steps: WELL_RISERS, open: true }
 	];
 	const boxes: Box[] = flights.flatMap((f) => stepBoxes(f, [-1, 1]));
 	const landingRect = rect(run, run + D, -H, H);
@@ -1750,7 +1900,7 @@ const AIMS: readonly InteriorAim[] = [
 export interface InteriorView {
 	readonly building: number;
 	readonly floor: number;
-	/** Where the camera starts: inside a street door, outside the core's door, or in the stairwell. */
+	/** Where the camera starts: inside a street door, on the spine before the stair, or on its landing. */
 	readonly aim: InteriorAim;
 }
 
@@ -1811,8 +1961,8 @@ export interface Viewpoint {
 /**
  * Where the debug camera starts. `street`: on the sidewalk facing the first
  * street door. `door`: just inside the ground floor's first
- * street door, looking in. `core`: outside the stair core's door, looking
- * down the spine to the far end of the floor. `stair`: on the landing inside the core, looking up the first flight.
+ * street door, looking in. `core`: on the spine in front of the stair, looking
+ * down the spine to the far end of the floor. `stair`: on the landing at a flight's foot, looking up it.
  */
 export function interiorViewpoint(
 	inside: Interior,
@@ -1888,13 +2038,15 @@ export function interiorViewpoint(
 		return { eye, target: { x: eye.x + o[0] * 60, y: roof.y - 8, z: eye.z + o[1] * 60 } };
 	}
 	if (aim === 'stair') {
-		// On the landing, looking up the first flight.
+		// On the landing at the foot of the flight up from this floor (the last one, at the top), looking up it.
 		const flights = inside.stair.flights;
-		const up = flights[Math.min(floor.level, flights.length / 2 - 1) * 2];
+		const up =
+			flights.find((f) => Math.abs(f.y0 - floor.y) < 0.01) ??
+			[...flights].reverse().find((f) => f.y0 <= floor.y + 0.01);
 		if (up) {
 			const d = sub(up.to, up.from);
 			const l = len(d);
-			// Back against the core's front wall, in line with the first flight.
+			// Back on the landing, in line with the flight.
 			const eye = {
 				x: up.from[0] - (d[0] / l) * 1.15,
 				y: up.y0 + 1.65,

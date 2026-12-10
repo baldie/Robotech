@@ -1,7 +1,8 @@
 // The stairwell and wall joints (#311): David climbed a stair and, looking back
 // down from the upper hall, saw the walls stop short of the floors, wall ends
 // that did not meet, a flight's edge through a gap and gaps at the landings.
-// These hold the geometry to the rules, on buildings picked to cover every plan and shape.
+// These hold the geometry to the rules, on buildings picked to cover every plan
+// and shape; since #533 the stair is open, and its holes railed.
 import { describe, expect, it } from 'vitest';
 import type { Box } from '../collision/proxy';
 import { interiorFor, type Interior, type Partition, type Rect } from './interior';
@@ -75,14 +76,52 @@ describe('the stairwell and the walls round it (#311)', () => {
 				}
 	});
 
-	it('runs the core walls through each slab to the floor above: no band open between storeys', () => {
-		for (const inside of sample)
+	it('rails every floor’s hole but where its flights come and go (#533)', () => {
+		for (const inside of sample) {
+			const { stair } = inside;
 			inside.floors.forEach((f, k) => {
-				const next = inside.floors[k + 1];
-				if (!next) return;
-				for (const w of f.walls.filter((w) => w.kind === 'core'))
-					expect(w.y1, where(inside, f.level)).toBeGreaterThanOrEqual(next.y - 1e-6);
+				const h = f.floorHole;
+				if (!h) return;
+				// The flight up through this hole, and whether one goes on up from here.
+				const into = stair.flights.find((fl) => Math.abs(fl.y1 - f.y) < 1e-6)!;
+				const goesOn = stair.flights.some((fl) => Math.abs(fl.y0 - f.y) < 1e-6);
+				const alongX = Math.abs(into.to[1] - into.from[1]) < 1e-6;
+				const y = f.y + 0.5;
+				/** Does a line from the floor into the hole meet a rail (or a flight) at knee height? */
+				const guarded = (p: readonly [number, number], q: readonly [number, number]) => {
+					for (let t = 0; t <= 1; t += 0.02) {
+						const x = p[0] + (q[0] - p[0]) * t,
+							z = p[1] + (q[1] - p[1]) * t;
+						if (stair.boxes.some((b) => inBox(b, { x, y, z }))) return true;
+					}
+					return false;
+				};
+				const edges: { p: [number, number]; q: [number, number] }[] = [];
+				const lo = alongX ? [h.x0, h.x1] : [h.z0, h.z1];
+				const head = alongX ? into.to[0] : into.to[1];
+				const deadAt = Math.abs(head - lo[0]!) < Math.abs(head - lo[1]!) ? lo[1]! : lo[0]!;
+				const sideLo = alongX ? h.z0 : h.x0,
+					sideHi = alongX ? h.z1 : h.x1;
+				const pt = (u: number, v: number): [number, number] => (alongX ? [u, v] : [v, u]);
+				const dir = deadAt === lo[0] ? -1 : 1;
+				// Across the dead end.
+				for (const v of [0.2, 0.5, 0.8].map((t) => sideLo + (sideHi - sideLo) * t))
+					edges.push({ p: pt(deadAt + dir * 0.35, v), q: pt(deadAt - dir * 0.35, v) });
+				// Along both sides (one is the flight going on up's, where one does).
+				for (const u of [0.2, 0.5, 0.8].map((t) => lo[0]! + (lo[1]! - lo[0]!) * t))
+					for (const [edge, out] of [
+						[sideLo, -1],
+						[sideHi, 1]
+					] as const)
+						edges.push({ p: pt(u, edge + out * 0.35), q: pt(u, edge - out * 0.35) });
+				for (const e of edges)
+					expect(
+						guarded(e.p, e.q),
+						`${where(inside, f.level)}: open into the hole from ${e.p[0].toFixed(2)}, ${e.p[1].toFixed(2)}${goesOn ? '' : ' (top)'}`
+					).toBe(true);
+				void k;
 			});
+		}
 	});
 
 	it('never doubles two walls up on one spot', () => {
@@ -236,10 +275,12 @@ describe('the stairwell and the walls round it (#311)', () => {
 			}
 	});
 
-	it('gives the core walls collision as tall as the walls drawn', () => {
+	it('gives the lift shaft’s walls collision as tall as the walls drawn', () => {
+		let walls = 0;
 		for (const inside of sample)
 			for (const f of inside.floors)
-				for (const w of f.walls.filter((w) => w.kind === 'core')) {
+				for (const w of f.walls.filter((w) => w.kind === 'lift')) {
+					walls++;
 					const l = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
 					// Clear of the door: 0.3 m in from the wall's first end.
 					const t = 0.3 / l;
@@ -247,8 +288,9 @@ describe('the stairwell and the walls round it (#311)', () => {
 					for (const y of [w.y0 + 0.05, w.y1 - 0.05])
 						expect(
 							f.boxes.some((b) => inBox(b, { x: p.x, y, z: p.z })),
-							`${where(inside, f.level)}: core wall at ${y.toFixed(2)}`
+							`${where(inside, f.level)}: lift wall at ${y.toFixed(2)}`
 						).toBe(true);
 				}
+		expect(walls).toBeGreaterThan(0);
 	});
 });
