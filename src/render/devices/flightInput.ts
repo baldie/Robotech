@@ -9,6 +9,7 @@ import {
 	footLook,
 	footStick,
 	FOOT_INPUT,
+	isTap,
 	lockOnClick,
 	lockOnFoot,
 	type FootIntent
@@ -128,6 +129,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			x: number;
 			y: number;
 			role: 'steer' | 'lever' | 'extra' | 'move' | 'look';
+			/** When it landed (ms): a short still touch on the look half is a use press (#577). */
+			t0: number;
 		}
 	>();
 	// On foot (#222): the mouse's travel and the look thumb's, gathered between steps.
@@ -163,11 +166,12 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let jumpPending = false;
 	let padCrouch = false;
 	const padJumpHeld = new Set<number>();
+	// The use press on foot (#577): the gun's Q and RT, the mouse's left button, a tap.
+	let usePending = false;
+	const padUseHeld = new Set<number>();
 	const footKey = (code: string) =>
-		foot && ([...KEYS.jump, ...KEYS.crouch] as readonly string[]).includes(code);
+		foot && ([...KEYS.jump, ...KEYS.crouch, ...KEYS.fire] as readonly string[]).includes(code);
 	const padExitHeld = new Set<number>();
-	// The lift panel has the pad (#517): its stick, A, B and X are the panel's.
-	let padTaken = false;
 	const footOn = opts.foot ?? false;
 	const exitKey = (code: string) =>
 		footOn && guardian && (KEYS.exit as readonly string[]).includes(code);
@@ -258,6 +262,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			canvas.focus({ preventScroll: true });
 			// On foot (#397): a click locks the pointer, and the mouse looks.
 			if (event.pointerType === 'mouse' && lockOnClick(foot, mouseLook, locked())) requestLock();
+			// On foot with the look held (#577): the left button presses what the reticle is on.
+			if (
+				event.pointerType === 'mouse' &&
+				event.button === 0 &&
+				foot &&
+				!lockOnClick(foot, mouseLook, locked())
+			)
+				usePending = true;
 			// The mouse's left button holds the gun's trigger (#220), where Guardian is.
 			if (event.pointerType === 'mouse' && event.button === 0 && guardian) mouseFire = true;
 			// Its right button launches the missiles (#221).
@@ -281,7 +293,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 					: !taken.has('lever')
 						? 'lever'
 						: 'extra';
-			fingers.set(event.pointerId, { x0: x, y0: y, x, y, role });
+			fingers.set(event.pointerId, { x0: x, y0: y, x, y, role, t0: performance.now() });
 		},
 		options
 	);
@@ -301,6 +313,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		options
 	);
 	const lift = (event: PointerEvent) => {
+		const finger = fingers.get(event.pointerId);
+		// On foot, a tap on the look half presses what the reticle is on (#577).
+		if (finger && foot && finger.role === 'look' && isTap(finger, performance.now()))
+			usePending = true;
 		if (fingers.delete(event.pointerId)) lastTouchMs = performance.now();
 	};
 	canvas.addEventListener('pointerup', lift, options);
@@ -469,6 +485,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (!event.repeat) {
 				keys.add(event.code);
 				if (foot && (KEYS.jump as readonly string[]).includes(event.code)) jumpPending = true;
+				if (foot && (KEYS.fire as readonly string[]).includes(event.code)) usePending = true;
 				if (exitKey(event.code)) exitPending = true;
 				if (transformKey(event.code)) pressDown('key');
 				if (missileKey(event.code)) missilePending = true;
@@ -531,7 +548,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				!(armed && armedFighter) &&
 				PAD.exit.some((index) => pad.buttons[index]?.pressed ?? false);
 			if (exit && !padExitHeld.has(pad.index)) {
-				if (!awaitRelease && !padTaken) exitPending = true;
+				if (!awaitRelease) exitPending = true;
 				padExitHeld.add(pad.index);
 			} else if (!exit) padExitHeld.delete(pad.index);
 			// The pad's X launches the missiles (#221): once a press.
@@ -578,13 +595,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		const pad = foot ? pads.find((p) => p?.connected && p.mapping === 'standard') : null;
 		if (pad) {
 			const axis = (i: number) => stick(pad.axes[i] ?? 0);
-			padMove = padTaken
-				? { x: 0, y: 0, sprint: false }
-				: {
-						x: axis(PAD_AXES.yaw),
-						y: -axis(PAD_AXES.pitch),
-						sprint: PAD.boost.some((index) => pad.buttons[index]?.pressed ?? false)
-					};
+			padMove = {
+				x: axis(PAD_AXES.yaw),
+				y: -axis(PAD_AXES.pitch),
+				sprint: PAD.boost.some((index) => pad.buttons[index]?.pressed ?? false)
+			};
 			padLook = { x: axis(PAD_AXES.lookX), y: axis(PAD_AXES.lookY) };
 			if (padMove.x || padMove.y || padLook.x || padLook.y) {
 				activePad = pad.index;
@@ -592,15 +607,21 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			// X jumps, once a press; LB held crouches (#416).
 			const jump = PAD.jump.some((index) => pad.buttons[index]?.pressed ?? false);
 			if (jump && !padJumpHeld.has(pad.index)) {
-				if (!padTaken) jumpPending = true;
+				jumpPending = true;
 				padJumpHeld.add(pad.index);
 			} else if (!jump) padJumpHeld.delete(pad.index);
 			padCrouch = PAD.crouch.some((index) => pad.buttons[index]?.pressed ?? false);
+			const use = PAD.fire.some((index) => (pad.buttons[index]?.value ?? 0) > 0.5);
+			if (use && !padUseHeld.has(pad.index)) {
+				usePending = true;
+				padUseHeld.add(pad.index);
+			} else if (!use) padUseHeld.delete(pad.index);
 		} else {
 			padMove = { x: 0, y: 0, sprint: false };
 			padLook = { x: 0, y: 0 };
 			padCrouch = false;
 			padJumpHeld.clear();
+			padUseHeld.clear();
 		}
 		// In the machine, Guardian and Battloid (#546): the right stick tilts the view.
 		const looker =
@@ -659,12 +680,18 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		jumpPending = false;
 		return pressed;
 	}
+	function consumeUse() {
+		const pressed = usePending;
+		usePending = false;
+		return pressed;
+	}
 	/** The on-foot stick and look for one step (#222), the look's travel consumed. */
 	function sampleFoot(dtMs: number): FootIntent {
 		if (!foot) {
 			lookX = lookY = 0;
 			mouseX = mouseY = 0;
 			jumpPending = false;
+			usePending = false;
 			return { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };
 		}
 		const box = canvas.getBoundingClientRect();
@@ -694,6 +721,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			tilt: look.tilt,
 			sprint: down('boost') || padMove.sprint || !!touch?.sprint,
 			jump: consumeJump(),
+			use: consumeUse(),
 			crouch: down('crouch') || padCrouch
 		};
 	}
@@ -795,7 +823,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		 */
 		exitHeld(): boolean {
 			if (!footOn || !guardian) return false;
-			if (buttonExitHeld || (padExitHeld.size > 0 && !padTaken)) return true;
+			if (buttonExitHeld || padExitHeld.size > 0) return true;
 			return (KEYS.exit as readonly string[]).some((code) => keys.has(code));
 		},
 		/**
@@ -813,14 +841,6 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			fingers.clear();
 			lookX = lookY = 0;
 			mouseFire = false;
-		},
-		/**
-		 * The lift panel has the pad (#517): on foot, its left stick does not
-		 * run, A does not sprint, X does not jump and B does not get back in.
-		 * A button pressed for the panel and still held after is not a press.
-		 */
-		setPadTaken(on: boolean) {
-			padTaken = on;
 		},
 		get onFoot() {
 			return foot;

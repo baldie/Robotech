@@ -28,16 +28,19 @@ import {
 } from '../../core/city/shutters';
 import { createShutterView } from './shutterView';
 import {
+	carStop,
 	createLiftRide,
+	floorAt,
 	liftFor,
 	LIFTS,
-	stopAt,
 	toDoors,
 	type Lift,
 	type LiftWarp
 } from '../../core/city/lifts';
 import { STAND_STILL, type FootIntent } from '../../core/onfoot/pilot';
 import { createLiftView } from './liftView';
+import { createLiftButtonsView } from './liftButtonsView';
+import { aimedButton, buttonPanel } from '../../core/city/liftButtons';
 import { DOOR_CUTS } from './index';
 import { createInsideViews } from './insideViews';
 import type { CityLook } from './looks';
@@ -81,12 +84,6 @@ export interface FootStageOptions {
 	readonly wrecks?: boolean;
 }
 
-/** The lift panel to offer (#465): the stops' buttons, and the one the pilot is at. */
-export interface LiftPanel {
-	readonly labels: readonly string[];
-	readonly at: number;
-}
-
 export interface FootStage {
 	/**
 	 * This frame: the pilot drawn at `pilot` (between steps), or null with the
@@ -99,14 +96,20 @@ export interface FootStage {
 	readonly sounds: readonly ShutterSound[];
 	/** How many shutters drew this frame: for a headless check. */
 	readonly shutters: number;
-	/** The lift panel to show (#465), or null: the pilot is at no lift's doors, or riding. */
-	readonly lift: LiftPanel | null;
-	/** Ride to the panel's stop `index` (#465): one press. False if there is no panel or no ride. */
-	choose(index: number): boolean;
-	/** 0 clear .. 1 black: the screen's dip over a ride (#465). */
+	/**
+	 * The lift car the pilot stands in, stopped (#571): its stop, or -1. Only
+	 * then do the buttons on its wall take the reticle and the use press (#577).
+	 */
+	readonly inCar: number;
+	/** The button on the car's wall the reticle rests on (#577): its stop, or -1. */
+	readonly aimed: number;
+	/** What the box over the lift's doors shows (#571): the floor the car is at, or '' with none drawn. */
+	readonly indicator: string;
+	/** 0 clear .. 1 black: the screen's dip at a ride's end (#465). */
 	readonly fade: number;
 	/**
-	 * The pilot's intent this step, through the lift (#465): standing still
+	 * The pilot's intent this step, through the lift (#465): a use press with
+	 * the reticle on another floor's button rides there (#577); standing still
 	 * while it rides, and once, under the black, the move to the new floor.
 	 */
 	intent(intent: FootIntent): FootIntent;
@@ -161,8 +164,12 @@ export function createFootStage(
 	const ride = createLiftRide();
 	const liftOf = new Map<number, Lift | null>();
 	let riding: Lift | null = null;
-	let panel: { lift: Lift; at: number; offer: LiftPanel } | null = null;
+	/** The car the pilot stands in, stopped, and the button aimed at (#571, #577). */
+	let car: { lift: Lift; at: number } | null = null;
+	let aimed = -1;
+	const buttonsView = lifts ? createLiftButtonsView(scene) : null;
 	let fade = 0;
+	let indicator = '';
 	let warp: LiftWarp | null = null;
 	let warped = false;
 	/** A building's lift, once its inside is held: never builds one. */
@@ -208,13 +215,16 @@ export function createFootStage(
 		sounds = [];
 		ride.reset();
 		riding = null;
-		panel = null;
+		car = null;
+		aimed = -1;
+		buttonsView?.frame(null, null);
 		fade = 0;
 		warp = null;
 		warped = false;
 		liftDoors?.reset();
 		liftLeaves?.frame([]);
-		liftView?.frame([]);
+		liftView?.frame([], '');
+		indicator = '';
 		camera = null;
 		const cam = scene.activeCamera;
 		if (cam && near !== null) cam.minZ = near;
@@ -231,19 +241,26 @@ export function createFootStage(
 		get shutters() {
 			return shutterView?.drawn ?? 0;
 		},
-		get lift() {
-			return panel?.offer ?? null;
+		get inCar() {
+			return car?.at ?? -1;
+		},
+		get aimed() {
+			return aimed;
 		},
 		get fade() {
 			return fade;
 		},
-		choose(index) {
-			if (!panel || !ride.go(panel.lift, panel.at, index)) return false;
-			riding = panel.lift;
-			panel = null;
-			return true;
+		get indicator() {
+			return indicator;
 		},
 		intent(intent) {
+			// A press on a button (#577): ride to its floor. Not the car's own.
+			if (intent.use && car && aimed >= 0 && ride.go(car.lift, car.at, aimed)) {
+				riding = car.lift;
+				car = null;
+				aimed = -1;
+				return STAND_STILL;
+			}
 			if (warp) {
 				const to = warp;
 				warp = null;
@@ -300,6 +317,7 @@ export function createFootStage(
 					(shutterView?.triangles ?? 0) -
 					(liftLeaves?.triangles ?? 0) -
 					(liftView?.triangles ?? 0) -
+					(buttonsView?.triangles ?? 0) -
 					reserve
 			);
 			const at = door && door.id === building && views.shown(building) ? door.door : null;
@@ -325,6 +343,8 @@ export function createFootStage(
 				sounds = step.sounds;
 			}
 			// The lift (#465): the building's, its doors on the pilot's floor, the ride's beats.
+			let liftHere: { lift: Lift; floor: number } | null = null;
+			car = null;
 			if (liftDoors && liftLeaves && liftView) {
 				const r = ride.step(dtMs);
 				fade = r.fade;
@@ -341,12 +361,15 @@ export function createFootStage(
 				});
 				const step = liftDoors.step(near, dtMs, LIFTS.slots);
 				liftLeaves.frame(step.drawn);
-				liftView.frame(step.drawn);
+				// The box over the doors (#571): the floor the car is at, counting as it travels.
+				const floor = !here ? -1 : ride.riding ? r.floor : floorAt(here, y);
+				indicator = step.drawn.length ? (here?.stops[floor]?.label ?? '') : '';
+				liftView.frame(step.drawn, indicator);
 				sounds = doors ? [...sounds, ...step.sounds] : step.sounds;
-				const at = here && !ride.riding ? stopAt(here, x, y, z, LIFTS.panel) : -1;
-				if (!here || at < 0) panel = null;
-				else if (panel?.lift !== here || panel.at !== at)
-					panel = { lift: here, at, offer: { labels: here.stops.map((s) => s.label), at } };
+				// In the car, stopped (#571): the buttons take the reticle.
+				const at = here && !ride.riding ? carStop(here, x, y, z) : -1;
+				car = here && at >= 0 ? { lift: here, at } : null;
+				liftHere = step.drawn.length && here && floor >= 0 ? { lift: here, floor } : null;
 			}
 			// The camera, against the walls and the doors' leaves.
 			const leaves: Box[] = [];
@@ -361,6 +384,25 @@ export function createFootStage(
 			if (warped) camera = null;
 			warped = false;
 			camera = footCamera(pilot, camera, dtMs, tuning, boxes);
+			// The buttons on the car's wall (#577), on the floor the car is at, and the one the reticle is on.
+			if (buttonsView) {
+				const panel = liftHere ? buttonPanel(liftHere.lift, liftHere.floor) : null;
+				const { eye, target } = camera;
+				const dir = { x: target.x - eye.x, y: target.y - eye.y, z: target.z - eye.z };
+				aimed = panel && car ? aimedButton(panel, eye, dir) : -1;
+				if (aimed === car?.at) aimed = -1;
+				buttonsView.frame(
+					panel,
+					panel && liftHere
+						? {
+								labels: liftHere.lift.stops.map((s) => s.label),
+								here: liftHere.floor,
+								aimed,
+								moving: ride.riding
+							}
+						: null
+				);
+			}
 			if (protoculture && cam) {
 				// Protoculture (#361): picked up within reach; the building's own are drawn.
 				pickupView ??= createPickupView(scene, look);
@@ -388,6 +430,7 @@ export function createFootStage(
 			shutterView?.dispose();
 			liftLeaves?.dispose();
 			liftView?.dispose();
+			buttonsView?.dispose();
 			pilotView?.dispose();
 			pilotView = null;
 			pickupView?.dispose();

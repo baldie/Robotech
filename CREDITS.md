@@ -38,6 +38,20 @@ work is shared. These are the attribution lines the authors supplied, verbatim.
 
 > This work is based on "SDF-1 Macross" (https://sketchfab.com/3d-models/sdf-1-macross-356197246a82412dba845143d95685c8) by Hakuru15 (https://sketchfab.com/Hakuru15) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
+### SDF-1 (CGTrader purchase, #280)
+
+`public/assets/sealed/sdf1b/` — CGTrader Royalty Free licence
+
+"Macross SDF-1 Low-poly" (https://www.cgtrader.com/3d-models/space/spaceship/macross-sdf-1),
+bought by David on CGTrader (#230). Its Royalty Free licence
+(https://www.cgtrader.com/pages/terms-and-conditions) requires no credit; it is
+credited anyway. Terms 21A.2-21A.3 allow the model in a game only "contained
+inside a proprietary format", with reasonable measures to stop a player
+extracting it, and 21A.6 forbids redistributing it. So its sources stay out of
+the repo (`assets/private.md`), and the game ships it only encrypted, in a
+format of its own that it opens in memory (`src/core/sealed.ts`), never as a
+glTF. Not drawn in the game yet (#282).
+
 ### Queadluun-Rau power armour
 
 `assets/source/meltrandi` — CC-BY-4.0. Used in the author's own paint, not recoloured (#277).

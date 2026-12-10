@@ -2,8 +2,16 @@ import { keyOf, padOf } from '../../core/input/bindings';
 import type { InputDevice } from '../../core/input/intent';
 import type { TouchScheme } from '../../core/input/touch';
 
-/** The reminder on foot (#222): run, look, sprint, and the way back in. */
-export function footHint(device: InputDevice): string {
+/**
+ * The reminder on foot (#222): run, look, sprint, and the way back in. In a
+ * stopped lift's car (#577), how to press a floor's button on its wall.
+ */
+export function footHint(device: InputDevice, lift = false): string {
+	if (lift) {
+		if (device === 'gamepad') return `Right stick aim at a floor · ${padOf('fire')} go`;
+		if (device === 'touch') return 'Look at a floor · tap to go';
+		return `Aim at a floor · Click or ${keyOf('fire')} to go`;
+	}
 	if (device === 'gamepad')
 		return `Left stick run · Right stick look · ${padOf('boost')} sprint · ${padOf('jump')} jump · ${padOf('exit')} get in`;
 	if (device === 'touch') return 'Left thumb run · right thumb look';
