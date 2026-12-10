@@ -184,6 +184,7 @@ import {
 } from './core/gun/aim';
 import { leadAlive } from './core/guide/lead';
 import { LOOK, pickLookTilt } from './core/guardian/look';
+import { pickStrafe } from './core/input/strafe';
 import { createGunView, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
@@ -350,12 +351,19 @@ const mouseAim = pickMouseAim(search);
 const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
 /** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
 const lookTilt = pickLookTilt(search);
+/**
+ * Strafing on the ground (#657): A/D, the left stick's x and the first thumb
+ * move Guardian, Battloid and the pilot sideways. On; `?strafe=off`, a debug
+ * kill switch, brings back the old turning.
+ */
+const strafe = pickStrafe(search);
 /** The street seat's tilt a step back (#546), to draw it between steps. */
 let lookBefore = 0;
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
 	foot: onFoot,
 	mouseLook: mouseAim,
+	strafe,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
@@ -548,7 +556,11 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		// On foot (#222): out of Guardian or Battloid standing still, into the city at human scale.
 		foot:
 			guardianTuning && guardianCode?.foot && city.foot
-				? { tuning: guardianCode.foot.PILOT, world: city.foot.world, code: guardianCode.foot }
+				? {
+						tuning: { ...guardianCode.foot.PILOT, faceLook: strafe },
+						world: city.foot.world,
+						code: guardianCode.foot
+					}
 				: null,
 		death,
 		// Minmei's cassette (#450): on foot only, so with on foot's rules.

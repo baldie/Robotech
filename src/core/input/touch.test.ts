@@ -82,7 +82,14 @@ describe('touchCommands, drag scheme', () => {
 		touchCommands({ scheme: 'drag', fingers, radius: R, tilt: null, throttle }, tuning);
 
 	it('does nothing with no finger down, and keeps the throttle where it is', () => {
-		expect(drag([], 0.8)).toEqual({ pitch: 0, yaw: 0, roll: 0, throttleRate: 0, boost: false });
+		expect(drag([], 0.8)).toEqual({
+			pitch: 0,
+			yaw: 0,
+			roll: 0,
+			throttleRate: 0,
+			boost: false,
+			ground: { turn: 0, strafe: 0 }
+		});
 	});
 
 	it('steers by the first finger offset from where it landed: up is nose up, like the mouse', () => {

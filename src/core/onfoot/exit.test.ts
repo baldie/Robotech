@@ -34,6 +34,8 @@ describe('getting out and back in (#222)', () => {
 		expect(canExit({ ...battloid, stand: 0.5 }, parked(battloid))).toBe(false);
 		expect(canExit({ ...guardian, grounded: false }, parked(guardian))).toBe(false);
 		expect(canExit(guardian, parked(guardian, 6))).toBe(false);
+		// Nor while it strafes (#657).
+		expect(canExit({ ...guardian, side: 6 }, parked(guardian))).toBe(false);
 		// Headed back to the fighter: it is taking off.
 		expect(canExit({ ...guardian, form: 'fighter' }, parked(guardian))).toBe(false);
 	});
