@@ -65,14 +65,17 @@ function toMesh(name: string, g: Geometry, scene: Scene, mat: ShaderMaterial): M
 	return mesh;
 }
 
-/** The tape on a small counter: a cassette shell 10 x 6.4 cm, lying flat, on a stool-high stand. */
+/**
+ * The tape on a small counter: a cassette shell lying flat on a stool-high
+ * stand, half again a real tape's size (15 x 9.6 cm) so it reads at a walk's distance.
+ */
 export function tapeGeometry(): Geometry {
 	const g = geometry();
 	const L = CASSETTE_LOOK;
 	g.box([0, 0.45, 0], [0.22, 0.45, 0.22], L.wood);
-	g.box([0, 0.915, 0], [0.05, 0.007, 0.032], L.shell);
-	g.box([0, 0.923, 0.004], [0.038, 0.002, 0.018], L.label);
-	g.box([0, 0.926, 0.004], [0.014, 0.002, 0.005], L.window);
+	g.box([0, 0.912, 0], [0.075, 0.012, 0.048], L.shell);
+	g.box([0, 0.926, 0.006], [0.057, 0.003, 0.027], L.label);
+	g.box([0, 0.931, 0.006], [0.021, 0.003, 0.008], L.window);
 	return g;
 }
 
@@ -184,7 +187,8 @@ function signMesh(scene: Scene, store: Shop, look: CityLook): Mesh | null {
 			[-1, 1]
 		] as const) {
 			positions.push(cx + sx * u * (w / 2), cy + v * (h / 2), cz + sz * u * (w / 2));
-			uvs.push(u < 0 ? 0 : 1, v < 0 ? v0 : v1);
+			// Seen from the street, -1 along the facade is the viewer's right.
+			uvs.push(u < 0 ? 1 : 0, v < 0 ? v0 : v1);
 			colors.push(0.95, 0.95, 0.95, 1);
 		}
 		indices.push(n, n + 1, n + 2, n, n + 2, n + 3);
@@ -195,10 +199,10 @@ function signMesh(scene: Scene, store: Shop, look: CityLook): Mesh | null {
 	const side = Math.hypot(door.b[0] - door.a[0], door.b[1] - door.a[1]) / 2 + 0.9;
 	plate(
 		mx + out.x * 1.6 + sx * side,
-		door.y0 + 0.55,
+		door.y0 + 0.65,
 		mz + out.z * 1.6 + sz * side,
-		1.0,
-		0.5,
+		1.3,
+		0.65,
 		0,
 		0.5
 	);

@@ -1029,6 +1029,11 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	}
 	cassetteView ??= kit.view();
 	cassetteView?.frame(c.phase, eye);
+	// What it drew, for a headless check.
+	const drawn = cassetteView?.stats();
+	const said = drawn ? `${drawn.drawCalls}:${drawn.triangles}` : '';
+	if (document.body.dataset['cassetteDrawn'] !== said)
+		document.body.dataset['cassetteDrawn'] = said;
 	const carried = c.phase === 'carried';
 	if (tapeMark && tapeMark.hidden === carried) tapeMark.hidden = !carried;
 	if (!cassetteAudioAsked && c.phase === 'playing') {
@@ -1908,7 +1913,11 @@ engine.runRenderLoop(() => {
 			camera,
 			!!alarms && inCity && ended === null && !paused
 		);
-	cassetteFrame(view.eye, camera, inCity && ended === null && !paused);
+	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat.
+	{
+		const seen = tapeShot ?? (seat === null ? footView : null) ?? camera;
+		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
+	}
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
 	// The supplies lying about the city (#443), made the first time a run has some.
 	const suppliesNow = (arrivalCity?.city ?? city)?.supplies ?? null;
