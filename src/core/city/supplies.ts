@@ -17,6 +17,9 @@ import {
 import { point, spread } from './placement';
 import type { CityLayout, Rect } from './layout';
 import { groundAt, levelsOf } from './levels';
+import { onLegs } from './reach';
+import { ceilingBreach } from '../arrival/ceiling';
+import type { CassetteSites } from '../cassette/sites';
 
 /** Something in the way of a spot: true if a thing `room` metres round (x, z) would hit it. */
 export type Blocked = (x: number, z: number, room: number) => boolean;
@@ -103,35 +106,108 @@ function roadside(layout: CityLayout, t: SupplyTuning): Spot[] {
 }
 
 /**
- * This run's supplies in `layout`: each kind's count, at the roadside, clear
- * of what `blocked` says is in the way, none within `spacing` of another
- * (#439's `spread`, rule 5: spread evenly). The kinds are dealt out over the
- * picks in a shuffled order, taking turns, so each kind covers the city.
+ * Where fights are likely in Macross City (#439 rule 5), on plan: under the
+ * ceiling breach, where the waves tear in (core/waves), and, with the
+ * cassette on, before the stereo's shop, where the held Zentraedi stand
+ * (cassette `holdPoint`), and the record store. Not the arrival's run: the
+ * intruder starts out past a lock's reach (guide/entry, rule 3).
+ */
+export function likelyFights(
+	layout: CityLayout,
+	cassette: CassetteSites | null
+): { x: number; z: number }[] {
+	const { hole } = ceilingBreach(layout);
+	const out = [{ x: hole.x, z: hole.z }];
+	if (cassette)
+		for (const shop of [cassette.stereo, cassette.store])
+			out.push({ x: shop.at.x + shop.out.x * 20, z: shop.at.z + shop.out.z * 20 });
+	return out;
+}
+
+/** Where a run's fights are likely, and its UN Spacy caches (#446 places them), on plan. */
+export interface SupplyPlaces {
+	/** Rule 5: each gets a supply within `SUPPLIES.nearFight`. */
+	readonly fights?: readonly { readonly x: number; readonly z: number }[];
+	/** Rule 5: a missile crate at the roadside within `SUPPLIES.atCache` of each. */
+	readonly caches?: readonly { readonly x: number; readonly z: number }[];
+}
+
+/**
+ * This run's supplies in `layout` (#439 rule 5): each kind's count, at the
+ * roadside, clear of what `blocked` says is in the way, none within `spacing`
+ * of another (`spread`: spread evenly), and one within `nearFight` of each of
+ * `places.fights`. A missile crate goes by each of `places.caches` first;
+ * the rest of the kinds are dealt out over the picks in a shuffled order,
+ * taking turns, so each kind covers the city.
  *
- * Rule 5's "some near likely fights" and rule 6's dead ends wait on there
- * being fights placed and dead ends to avoid: the street grid has none, and
- * every kerb is reachable on foot or on legs (rule 7).
+ * Every spot is at a kerb, so never in an office (a missile crate least of
+ * all), never up a dead end (rule 6: every street runs junction to junction),
+ * and on the street, which every form walks (rule 7, city/reach).
  */
 export function placeSupplies(
 	layout: CityLayout,
 	blocked: Blocked,
 	seed: number,
-	t: SupplyTuning = SUPPLIES
+	t: SupplyTuning = SUPPLIES,
+	places: SupplyPlaces = {}
 ): Supply[] {
 	const rnd = seeded(seed);
-	const spots = roadside(layout, t).filter((s) => !blocked(s.x, s.z, t.room));
+	const spots = roadside(layout, t)
+		.filter((s) => !blocked(s.x, s.z, t.room))
+		.filter((s) => onLegs(layout, s.x, s.z));
+	const at = (s: Spot) => point(s.x, s.z);
 	const total = SUPPLY_KINDS.reduce((n, k) => n + t.count[k], 0);
-	const picks = spread(spots, (s) => point(s.x, s.z), rnd, { spacing: t.spacing, max: total });
-	for (let i = picks.length - 1; i > 0; i--) {
-		const j = Math.floor(rnd() * (i + 1));
-		[picks[i], picks[j]] = [picks[j]!, picks[i]!];
+	// Rule 5: the caches' missile crates first, one by each, at most the missiles there are.
+	const cached: Spot[] = [];
+	for (const c of (places.caches ?? []).slice(0, t.count.missiles)) {
+		const [pick] = spread(spots, at, rnd, {
+			spacing: 0,
+			max: 1,
+			near: [{ area: point(c.x, c.z), within: t.atCache }],
+			where: (s) =>
+				Math.hypot(s.x - c.x, s.z - c.z) <= t.atCache &&
+				cached.every((o) => Math.hypot(o.x - s.x, o.z - s.z) >= t.spacing / 2)
+		});
+		if (pick) cached.push(pick);
 	}
-	const kinds: SupplyKind[] = [];
-	const want = { ...t.count };
-	while (kinds.length < total) for (const k of SUPPLY_KINDS) if (want[k]-- > 0) kinds.push(k);
-	return picks.map((spot, id) => ({
+	const picks = spread(spots, at, rnd, {
+		spacing: t.spacing,
+		max: total - cached.length,
+		even: t.even,
+		keepFrom: cached.map((c) => ({ area: at(c), distance: t.spacing })),
+		near: (places.fights ?? []).map((f) => ({ area: point(f.x, f.z), within: t.nearFight }))
+	});
+	// The kinds dealt out taking turns, each turn's pick the free spot farthest
+	// from its own kind's: so each kind covers the city, not only all of them.
+	const want = { ...t.count, missiles: t.count.missiles - cached.length };
+	const free = picks.slice();
+	const mine: Record<SupplyKind, Spot[]> = {
+		fuel: [],
+		missiles: [...cached],
+		dumbfire: [],
+		shield: []
+	};
+	const all: [Spot, SupplyKind][] = cached.map((s): [Spot, SupplyKind] => [s, 'missiles']);
+	const order = SUPPLY_KINDS.slice();
+	for (let i = order.length - 1; i > 0; i--) {
+		const j = Math.floor(rnd() * (i + 1));
+		[order[i], order[j]] = [order[j]!, order[i]!];
+	}
+	while (free.length && order.some((k) => want[k] > 0))
+		for (const k of order) {
+			if (want[k] <= 0 || !free.length) continue;
+			const far = (s: Spot) =>
+				Math.min(Infinity, ...mine[k].map((o) => Math.hypot(o.x - s.x, o.z - s.z)));
+			let best = Math.floor(rnd() * free.length);
+			for (let i = 0; i < free.length; i++) if (far(free[i]!) > far(free[best]!)) best = i;
+			const [spot] = free.splice(best, 1);
+			mine[k].push(spot!);
+			all.push([spot!, k]);
+			want[k]--;
+		}
+	return all.map(([spot, kind], id) => ({
 		id,
-		kind: kinds[id]!,
+		kind,
 		x: spot.x,
 		y: groundAt(layout, spot.x, spot.z),
 		z: spot.z,
