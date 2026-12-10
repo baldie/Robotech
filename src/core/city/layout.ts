@@ -135,6 +135,12 @@ export interface Building {
 	readonly parts: readonly Part[];
 	/** A raised rim round the top roof. */
 	readonly parapet: boolean;
+	/**
+	 * A UN Spacy depot (#446, core/depot/depots withDepots): squat concrete,
+	 * roll-up doors, drawn as its own prefab. Only with Options > Experimental
+	 * > Repair on; absent on every ordinary building.
+	 */
+	readonly depot?: true;
 }
 
 export type PropKind =

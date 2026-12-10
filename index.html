@@ -185,6 +185,12 @@
 		<!-- The frame rate (#167), averaged over half a second by src/ui/hud/fps.ts.
 		     ?fps=off hides it. -->
 		<p id="fps" aria-hidden="true"><span class="label">FPS</span> <b id="fps-value">--</b></p>
+		<!-- Repair (#446): the plain radial that fills while the button is held
+		     beside the Veritech (src/ui/hud/repairRing.ts). A symbol, no words. -->
+		<svg id="repair-ring" viewBox="0 0 100 100" role="img" aria-label="Repairing" hidden>
+			<circle class="track" cx="50" cy="50" r="40" />
+			<circle class="fill" cx="50" cy="50" r="40" pathLength="100" />
+		</svg>
 		<aside id="instruments" aria-label="Flight instruments">
 			<!-- The run's meters (#442, Options > Experimental > Run meters): tick bars
 			     for fuel, missiles, shield and the gun pod, filled by src/ui/hud/meterBars.ts. -->
@@ -194,6 +200,9 @@
 			<div id="tape" role="img" aria-label="Carrying a cassette" hidden>
 				<span class="label">MINMEI</span>
 			</div>
+			<!-- Repair (#446, Options > Experimental): the toolkit in the pilot's hand,
+			     shown while one is carried. A shape, never a menu. -->
+			<div id="toolkit" role="img" aria-label="Carrying a toolkit" hidden></div>
 			<!-- Speed and throttle: the Veritech's, so hidden on foot (#495). -->
 			<div id="gauge">
 				<span class="label">Speed</span>
