@@ -430,11 +430,10 @@ function watchProtoculture(protoculture: Protoculture | null) {
 watchProtoculture(city?.foot?.protoculture ?? null);
 // The pickup word (#488): PROTOCULTURE flies into the meters, and the bars
 // gain their tick as it lands; with Run meters off it fades where it is. On
-// the collected event, so a headless capture can raise it. `?pickupword=off`;
-// Options > Experimental > Pickup word picks its motion (the card).
-const pickupMotion = pickPickupWord(search);
-const pickupWord = pickupMotion
-	? createPickupWord(document.body, prefersReducedMotion, pickupMotion)
+// the collected event, so a headless capture can raise it. On twos (#505 A);
+// `?pickupword=off` is its kill switch. Minmei's disc's word uses it too (#548).
+const pickupWord = pickPickupWord(search)
+	? createPickupWord(document.body, prefersReducedMotion)
 	: null;
 if (pickupWord) {
 	const meters = document.querySelector<HTMLElement>('#meters');
