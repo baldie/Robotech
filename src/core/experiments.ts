@@ -172,14 +172,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"The intruder you follow in is a Zentraedi tactical battlepod that walks and jumps the streets; an officer's pod leads wave two, and the Female Power Armor is wave three's boss",
 		issue: 448
 	}),
-	// `?sdf1=new` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b): the CGTrader SDF-1.
+	// `?sdf1=old` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b, mission/breach
+	// sdf1Layout): the new CGTrader SDF-1 is the standard since #595 (verdict B); this
+	// brings back the old one, the kill switch, until it is deleted.
 	toggle({
 		param: 'sdf1',
-		on: 'new',
-		label: 'New SDF-1',
+		on: 'old',
+		label: 'Old SDF-1',
 		about:
-			'Your CGTrader SDF-1 in attack mode, at canon size, its left carrier holding the deck you launch from',
-		issue: 282
+			'The SDF-1 from before the CGTrader model: its panelled hull, and the breach on its right elbow',
+		issue: 589
 	})
 ];
 

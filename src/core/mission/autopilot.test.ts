@@ -21,9 +21,11 @@ import {
 	stepAutopilot,
 	type Autopilot
 } from './autopilot';
-import { SDF1_BREACH, crossedPortal } from './breach';
+import { NEW_SDF1_LAYOUT, crossedPortal } from './breach';
 import { pointAt, tangentAt } from './path';
 import { lookRotation } from './sequencer';
+
+const { breach: SDF1_BREACH } = NEW_SDF1_LAYOUT;
 
 const tuning = defaultAutopilotTuning;
 const { center: C, normal: N, up: U } = SDF1_BREACH;

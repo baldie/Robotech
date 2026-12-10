@@ -7,9 +7,11 @@ import { Scene } from '@babylonjs/core/scene';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { SDF1_BREACH } from '../../core/mission/breach';
+import { NEW_SDF1_LAYOUT } from '../../core/mission/breach';
 import { WORLD_GROUP } from '../groups';
 import { breachRank, createBreach } from './index';
+
+const { breach: SDF1_BREACH } = NEW_SDF1_LAYOUT;
 
 let engine: NullEngine;
 let scene: Scene;

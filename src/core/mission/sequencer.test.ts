@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { add, cross, dot, rotateVector, scale, sub, type Quat, type Vec3 } from '../math';
 import { STEP_MS } from '../loop';
 import { shipLength, shipPoint, SPAWN_POSITION } from '../sdf1';
-import { SDF1_BREACH, SDF1_HULL, SDF1_WAY_IN, SDF1_WAY_IN_LENGTH, crossedPortal } from './breach';
+import { NEW_SDF1_LAYOUT, OLD_SDF1_LAYOUT, crossedPortal } from './breach';
 import {
 	CONTACT_MS,
 	createMission,
@@ -19,6 +19,14 @@ import {
 	type PlayerPose
 } from './sequencer';
 import { defaultIntruderAi, outsideHull, type IntruderAi } from './tactics';
+
+// The standard ship's (#589); the old one's own run is at the end.
+const {
+	breach: SDF1_BREACH,
+	hull: SDF1_HULL,
+	wayIn: SDF1_WAY_IN,
+	wayInLength: SDF1_WAY_IN_LENGTH
+} = NEW_SDF1_LAYOUT;
 
 const level: Quat = { x: 0, y: 0, z: 0, w: 1 };
 const spawn: PlayerPose = { position: SPAWN_POSITION, orientation: level };
@@ -67,7 +75,7 @@ function chaseToTheEnd(
 	let state = start;
 	let pose = spawn;
 	const states: MissionState[] = [];
-	const { center, normal } = SDF1_BREACH;
+	const { center, normal } = start.ship.breach;
 	for (let i = 0; i < 60 * 600 && state.phase !== 'ended'; i++) {
 		const entered = state.phase === 'entry';
 		if (state.intruder && !entered) {
@@ -443,7 +451,7 @@ describe('the tactical intruder (#192)', () => {
 			const p = s.intruder!.position;
 			// Before its run-in it is clear of the hull's box.
 			if (s.tactics && s.breachAt - s.travelled > ai.homeRun) {
-				expect(outsideHull(p, 0)).toEqual(p);
+				expect(outsideHull(SDF1_HULL, p, 0)).toEqual(p);
 			}
 			const before = states[i - 1]!.intruder!.orientation;
 			const turn = Math.abs(q.x * before.x + q.y * before.y + q.z * before.z + q.w * before.w);
@@ -648,5 +656,22 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 			const primed = stepMission(s, before, STEP_MS, tuning, ai, 1, true);
 			expect(stepMission(primed, after, STEP_MS, tuning, ai, 1, true).phase).toBe('ended');
 		});
+	});
+});
+
+describe('on the old SDF-1 (#589, Options > Experimental > Old SDF-1)', () => {
+	const old = OLD_SDF1_LAYOUT;
+	it.each([
+		['the route', null],
+		['the tactical intruder', defaultIntruderAi]
+	] as const)('%s runs for the old breach and goes in there', (_, ai) => {
+		const { states, final } = chaseToTheEnd(createMission('free-flight', old), ai, fickle);
+		expect(final.phase).toBe('ended');
+		const entered = states.findIndex((s) => s.phase === 'entry');
+		expect(entered).toBeGreaterThan(-1);
+		expect(distance(states[entered]!.intruder!.position, old.breach.center)).toBeLessThan(10);
+		// Its way in is the old one's, down to the last point.
+		const route = intruderRoute(spawn, old);
+		expect(route.slice(-(old.wayIn.length + 2), -2)).toEqual(old.wayIn);
 	});
 });

@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { crossedPortal, SDF1_BREACH } from '../mission/breach';
+import { NEW_SDF1_LAYOUT, crossedPortal } from '../mission/breach';
 import { add, dot, sub } from '../math';
 import { shipLength } from '../sdf1';
 import { breachFrame, flange, HOLE_DEPTH, LIP_DEPTH, PROUD, shards, tornOutline } from './tear';
+
+const { breach: SDF1_BREACH } = NEW_SDF1_LAYOUT;
 
 /** The elbow's face, behind the portal plane (mission/breach.ts, #391). */
 const HULL_FACE = shipLength(2);

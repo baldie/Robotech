@@ -51,8 +51,10 @@ describe('collision wiring', () => {
 		// #57 review: an always-open notch let a craft push 8 m into the chest
 		// before the intruder had gone in. run.test.ts tests when each is used;
 		// sdf1.test.ts pins both proxy sets.
-		// The hull is the SDF-1 shown (#282): core/collision/sdf1b.ts hullProxies.
-		expect(source).toContain('const hull = hullProxies(pickSdf1(search));');
+		// The hull is the SDF-1 shown (#282): core/collision/sdf1b.ts hullProxies,
+		// and the mission's breach and way in are the same ship's (#589).
+		expect(source).toContain('const hull = hullProxies(sdf1);');
+		expect(source).toContain('ship: sdf1Layout(sdf1),');
 		expect(source).toContain('sealed: createGraze(hull.sealed, grazeTuning)');
 		expect(source).toContain('open: createGraze(hull.open, grazeTuning)');
 		expect(source.match(/input\.sampleStep\(/g)).toHaveLength(1);
