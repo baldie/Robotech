@@ -4,12 +4,15 @@
 import type { Scene } from '@babylonjs/core/scene';
 import type { Graze, GrazeTuning } from '../../core/collision/graze';
 import {
+	cityCollider,
 	cityProxies,
 	citySpawn,
-	createCityGraze,
 	postsByBox,
 	standingPosts
 } from '../../core/city/biome';
+import { pickRuins, ruinedWorld } from '../../core/city/ruin';
+import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
+import { pickRubbleLook } from './rubble';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
@@ -58,10 +61,11 @@ import {
 	clearOf,
 	lineUp,
 	placeSupplies,
+	likelyFights,
 	wantsLineUp,
 	type Blocked
 } from '../../core/city/supplies';
-import type { Supply } from '../../core/meters/supplies';
+import { SUPPLIES, type Supply } from '../../core/meters/supplies';
 import { createSupplyView, type SupplyView } from './supplyView';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
@@ -125,6 +129,12 @@ export interface CityBiome {
 	 * the debug kill switch `?breakables=off`: nothing is created and the props are drawn as ever.
 	 */
 	readonly breakables: BreakablesKit | null;
+	/**
+	 * Building destruction (#454, Options > Experimental > Building
+	 * destruction): what each building has left, its fall, its rubble. Null
+	 * when off: the city is built and drawn exactly as without it.
+	 */
+	readonly ruins: RuinKit | null;
 	/**
 	 * The run's supplies (#443, with Options > Experimental > Run meters):
 	 * where a run's lie for `seed`, clear of the street's cars and posts, and
@@ -197,9 +207,13 @@ export function loadCityBiome(
 	// City breakables (#224): whether the street's props break. They are instances
 	// either way (#412): the shell never bakes a street object a kit draws.
 	const breakable = pickBreakables(search);
+	// Building destruction (#454): off by default, behind Options > Experimental.
+	const ruinsOn = pickRuins(search);
 	const shell = createCity(scene, shellLayout(layout), {
 		lowPower,
-		look
+		look,
+		ruins: ruinsOn,
+		rubbleLook: pickRubbleLook(search)
 	});
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
 	const evacuation: Evacuation = evacuate(layout, { lowPower }, dressCity(layout, { lowPower }));
@@ -221,7 +235,10 @@ export function loadCityBiome(
 	const billboard = pickBillboard(search)
 		? createBillboardView(scene, missMacross(layout), look)
 		: null;
-	const glass = pickGlass(search) ? createGlassKit(scene, layout, look, { lowPower }) : null;
+	// The ruins' smoke is carved out of the glass's cap (#454, #519): the line holds.
+	const glass = pickGlass(search)
+		? createGlassKit(scene, layout, look, { lowPower, cede: ruinsOn ? ruinPuffs(lowPower) : 0 })
+		: null;
 	// Car alarms (#430, Options > Experimental > Car alarms): a dented car's alarm goes off.
 	// Cars blow up under fire (#479): standard, `?carblast=off` the kill switch.
 	const carFires =
@@ -245,6 +262,44 @@ export function loadCityBiome(
 					: null
 			})
 		: null;
+	const proxies = cityProxies(layout, evacuation.cars);
+	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
+	const solidOptions = { cars: !breakable };
+	const solid = breakable ? cityProxies(layout, evacuation.cars, solidOptions) : proxies;
+	const collider = cityCollider(layout, graze, evacuation.cars, solidOptions);
+	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
+	// them, while it stands. Once it is down, its box goes with it.
+	const posts = postsByBox(props.placements);
+	const footProxies = [...proxies, ...posts.keys()];
+	// A fallen building's rubble (#454): the pilot's terraces up it, filled as buildings fall.
+	const terraces = new Map<number, readonly Box[]>();
+	const shells = new Set<Box>();
+	const standing = (world: FootWorld) => {
+		const up = breakables
+			? standingPosts(
+					world,
+					posts,
+					(p) => breakables.isDown(p),
+					(x, z, reach) => breakables.lyingNear(x, z, reach)
+				)
+			: world;
+		return ruinsOn ? ruinedWorld(up, terraces, shells) : up;
+	};
+	let foot: CityBiome['foot'] = null;
+	const ruins =
+		ruinsOn && shell.ruins
+			? createRuinKit(scene, layout, look, {
+					lowPower,
+					city: shell.ruins,
+					glass,
+					boxes: [...new Set([proxies, solid, collider.proxies])],
+					stream: () => foot?.world.interiors ?? null,
+					terraces,
+					shells,
+					footBoxes: footProxies,
+					shadows: rig
+				})
+			: null;
 	const view: CityView = {
 		...shell,
 		meshes: [
@@ -254,45 +309,31 @@ export function loadCityBiome(
 			...(billboard?.meshes ?? []),
 			...(rig?.meshes ?? []),
 			...(glass?.meshes ?? []),
-			...(carFires?.meshes ?? [])
+			...(carFires?.meshes ?? []),
+			...(ruins?.meshes ?? [])
 		]
 	};
 	console.info(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
-	const proxies = cityProxies(layout, evacuation.cars);
-	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
-	const solidOptions = { cars: !breakable };
-	const solid = breakable ? cityProxies(layout, evacuation.cars, solidOptions) : proxies;
-	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
-	// them, while it stands. Once it is down, its box goes with it.
-	const posts = postsByBox(props.placements);
-	const footProxies = [...proxies, ...posts.keys()];
-	const standing = (world: FootWorld) =>
-		breakables
-			? standingPosts(
-					world,
-					posts,
-					(p) => breakables.isDown(p),
-					(x, z, reach) => breakables.lyingNear(x, z, reach)
-				)
-			: world;
+	foot = pickFoot(search)
+		? footKit(scene, layout, footProxies, view, search, standing, lowPower, cassette.targets)
+		: null;
 	return {
 		seed,
 		layout,
 		spawn: citySpawn(layout, search),
-		graze: createCityGraze(layout, graze, evacuation.cars, solidOptions),
+		graze: collider.graze,
 		proxies,
 		solid,
 		view,
 		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,
 		kitViewer: kitViewerHandle(scene, pickKitViewer(search), layout),
-		foot: pickFoot(search)
-			? footKit(scene, layout, footProxies, view, search, standing, lowPower, cassette.targets)
-			: null,
+		foot,
 		glass,
 		breakables,
-		supplies: suppliesKit(scene, layout, footProxies, look, search),
+		ruins,
+		supplies: suppliesKit(scene, layout, footProxies, look, search, cassette.sites),
 		cassette,
 		spare: spareKit(
 			scene,
@@ -375,14 +416,20 @@ function suppliesKit(
 	layout: CityLayout,
 	proxies: readonly Box[],
 	look: CityLook,
-	search: string
+	search: string,
+	sites: () => CassetteSites | null
 ): CityBiome['supplies'] {
 	let blocked: Blocked | null = null;
 	let view: SupplyView | null = null;
 	// `?supplies=lineup` (capture only): one of each ahead of the spawn.
 	const lined = wantsLineUp(search) ? lineUp(layout, citySpawn(layout, search)) : null;
 	return {
-		place: (seed) => lined ?? placeSupplies(layout, (blocked ??= clearOf(proxies)), seed),
+		place: (seed) =>
+			lined ??
+			placeSupplies(layout, (blocked ??= clearOf(proxies)), seed, SUPPLIES, {
+				// #439 rule 5: some by the breach the waves drop through, and by the cassette's shops.
+				fights: likelyFights(layout, cassetteEnabled(search) ? sites() : null)
+			}),
 		view: () => (view ??= createSupplyView(scene, look))
 	};
 }

@@ -12,6 +12,7 @@ import {
 	canReplay,
 	catapultFired,
 	collectProtoculture,
+	buildingFell,
 	controlHandedOver,
 	createRun,
 	doorsShut,
@@ -109,6 +110,8 @@ import type { HoleKit } from './render/city/holeKit';
 import { pickBulletHoles, type HoleShot } from './core/gun/holes';
 import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
+import type { RuinKit } from './render/city/ruinView';
+import { footprintOf } from './core/city/ruin';
 import {
 	breakThroughAll,
 	FIGHTER_BODY,
@@ -198,7 +201,8 @@ import {
 	miaInk,
 	miaSimScale,
 	msSinceMia,
-	pickDeath
+	pickDeath,
+	pilotKilled
 } from './core/death/death';
 import { createInkPanel } from './render/inkPanel';
 import { createFrameClock } from './render/frameClock';
@@ -834,6 +838,14 @@ function breakablesNow(): BreakablesKit | null {
 	return (arrivalCity?.city ?? city)?.breakables ?? null;
 }
 /**
+ * Building destruction (#454, Options > Experimental): the city's buildings'
+ * damage and fall while the run is in the city with the toggle on, else null.
+ */
+function ruinsNow(): RuinKit | null {
+	if (rules === spaceRules) return null;
+	return (arrivalCity?.city ?? city)?.ruins ?? null;
+}
+/**
  * Scorch marks (#414): what the afterburners and the transform's burst reach
  * in the city. Fetched the first time the run is in the city; on unless
  * `?scorch=off` (debug). Its clock is seconds of play.
@@ -943,10 +955,13 @@ function cityHit(): CityHit | null {
 	if (!kit) return null;
 	const glass = glassNow();
 	const props = breakablesNow();
+	const ruins = ruinsNow();
 	const parts = buildingParts(kit.layout);
 	return (cause, at, strength, delayMs) => {
 		glass?.hit(cause, at, strength, delayMs);
 		props?.hit(cause, at, strength, delayMs);
+		// Buildings take it too (#454): rounds, missiles, the dumbfire, a slam; the player's and the foe's.
+		ruins?.hit(cause, at, strength, delayMs);
 		// The concrete, the roof and the heavy slam (#225): always on, no toggle.
 		if (!cityAudio || cause === 'burner') return;
 		const surface = surfaceAt(parts, at);
@@ -1043,6 +1058,64 @@ function breakThroughStreet(kit: BreakablesKit, prev: Run, now: Run): Run {
 			next = { ...next, lead: slowLead(now.lead, rules.lead, breakThroughAll(masses, 1)) };
 	}
 	return next;
+}
+/**
+ * A building's stage changed (#454): its rumble is heard and felt; its fall is
+ * the heaviest crash, stars over the dust, a jolt by how near, the scorch on
+ * its walls gone with it, and the pilot inside it killed (with Death on).
+ * The concrete clips are placeholders until David's own (#454).
+ */
+function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec3) {
+	const at = kit.centre(e.building);
+	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
+	if (e.kind === 'wounded') {
+		cityAudio?.hear([{ event: 'heavy', distance: d, force: 0.7 }]);
+		return;
+	}
+	if (e.kind === 'rumble') {
+		cityAudio?.hear([{ event: 'heavy', distance: d, force: 1 }]);
+		graze.jolt(shieldTuning.downShake * Math.max(0, 0.6 - d / 300));
+		return;
+	}
+	const layout = (arrivalCity?.city ?? city)?.layout;
+	const b = layout?.buildings[e.building];
+	if (!b) return;
+	const f = footprintOf(b);
+	const flashes = [
+		at,
+		{ x: f.x0 + (f.x1 - f.x0) * 0.25, y: at.y * 0.6, z: f.z0 + (f.z1 - f.z0) * 0.3 },
+		{ x: f.x0 + (f.x1 - f.x0) * 0.75, y: at.y * 0.6, z: f.z0 + (f.z1 - f.z0) * 0.7 }
+	];
+	missileView.burst(flashes.map((p) => ({ at: p, onTarget: true })));
+	engineSound.film.carBlast(blastFalloff(d), 0);
+	cityAudio?.hear([{ event: 'heavy', distance: d, force: 1 }]);
+	graze.jolt(shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150));
+	// Scorch on its walls goes with them.
+	const top = Math.max(...b.parts.map((p) => p.y1));
+	for (const m of scorch?.pool.marks ?? [])
+		if (
+			m.x >= f.x0 - 0.6 &&
+			m.x <= f.x1 + 0.6 &&
+			m.z >= f.z0 - 0.6 &&
+			m.z <= f.z1 + 0.6 &&
+			m.y <= top + 1
+		)
+			m.live = false;
+	// Inside when it falls means death (David, #454): the rumble was the chance to get out.
+	const pilot = run.foot?.position;
+	if (
+		pilot &&
+		rules.death &&
+		pilot.x >= f.x0 &&
+		pilot.x <= f.x1 &&
+		pilot.z >= f.z0 &&
+		pilot.z <= f.z1 &&
+		pilot.y < top
+	)
+		run = { ...run, death: pilotKilled(run.death, run.clock, pilot) };
+	// The stereo's building (#450): its song cuts out with it.
+	run = buildingFell(run, rules, e.building);
+	document.body.dataset['fallen'] = String(Number(document.body.dataset['fallen'] ?? 0) + 1);
 }
 type Steer = (pilot: Pilot | null) => FootIntent | null;
 /**
@@ -1162,6 +1235,8 @@ function reset(again = false) {
 	(arrivalCity?.city ?? city)?.glass?.reset();
 	// City breakables (#224): and every car and pole stands again.
 	(arrivalCity?.city ?? city)?.breakables?.reset();
+	// Building destruction (#454): and every building stands again.
+	(arrivalCity?.city ?? city)?.ruins?.reset();
 	input.setFoot(false);
 	// Protoculture (#361): a new run, they are all back.
 	(arrivalCity?.city ?? city)?.foot?.protoculture?.reset();
@@ -1958,6 +2033,16 @@ engine.runRenderLoop(() => {
 		// A headless check's hand on the props (tools): dev and test builds only.
 		if (import.meta.env.MODE !== 'production')
 			(globalThis as { __robotechBreakables?: BreakablesKit }).__robotechBreakables = breakables;
+	}
+	// Building destruction (#454): what was hit lands, and what was finished off comes down.
+	const ruins = ruinsNow();
+	if (ruins) {
+		for (const e of ruins.frame(frozen || paused ? 0 : fxDt)) ruinEvent(ruins, e, view.eye);
+		if (import.meta.env.MODE !== 'production') {
+			(globalThis as { __robotechRuins?: RuinKit }).__robotechRuins = ruins;
+			// Where the machine stands, for a headless check to pick a building in view.
+			(globalThis as { __robotechCraft?: Vec3 }).__robotechCraft = run.craft.position;
+		}
 	}
 	cityAudio?.frame(cityClock, inCity, ended !== null);
 	// Car alarms (#430, Options > Experimental > Car alarms): heard from the camera.

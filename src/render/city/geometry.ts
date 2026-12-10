@@ -654,6 +654,33 @@ export class Geo {
 		for (const [a, b, c] of tris) this.tri(start + a, start + c, start + b);
 	}
 
+	/**
+	 * Takes `other`'s vertices on, but none of its triangles (#454: a ruin's
+	 * rubble waits in its tile's vertices until it falls). Returns its
+	 * triangles' indices, moved to point at them here.
+	 */
+	adopt(other: Geo): Uint32Array {
+		const base = this.vertexCount;
+		const n = other.vertexCount;
+		const pos = other.positions,
+			nrm = other.normals,
+			col = other.colors,
+			uv = other.uvs,
+			uv2 = other.uv2s,
+			fac = other.faces;
+		for (let i = 0; i < n; i++) {
+			this.pos.push3(pos[i * 3]!, pos[i * 3 + 1]!, pos[i * 3 + 2]!);
+			this.nrm.push3(nrm[i * 3]!, nrm[i * 3 + 1]!, nrm[i * 3 + 2]!);
+			this.col.push4(col[i * 4]!, col[i * 4 + 1]!, col[i * 4 + 2]!, col[i * 4 + 3]!);
+			this.uv.push2(uv[i * 2]!, uv[i * 2 + 1]!);
+			this.uv2.push2(uv2[i * 2]!, uv2[i * 2 + 1]!);
+			this.fac.push4(fac[i * 4]!, fac[i * 4 + 1]!, fac[i * 4 + 2]!, fac[i * 4 + 3]!);
+		}
+		const out = new Uint32Array(other.indices.length);
+		other.indices.forEach((k, i) => (out[i] = k + base));
+		return out;
+	}
+
 	private push(
 		p: V3,
 		n: V3,

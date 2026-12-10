@@ -109,6 +109,7 @@ import {
 	stereoBlown,
 	transfix,
 	wake,
+	wreckBuilding,
 	type Cassette,
 	type CassetteOffer,
 	type CassetteTuning
@@ -697,6 +698,17 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 }
 
 type CassetteRules = NonNullable<RunRules['cassette']>;
+
+/**
+ * A building came down (#454): with the stereo's, the song cuts out
+ * (core/cassette wreckBuilding), as a blast beside it would.
+ */
+export function buildingFell(run: Run, rules: RunRules, building: number): Run {
+	const c = run.cassette;
+	const sites = rules.cassette?.sites;
+	if (!c || !sites) return run;
+	return wreckBuilding(c, sites, building) === c ? run : silenceStereo(run);
+}
 
 /**
  * The stereo destroyed (#450): beside a Zentraedi blowing up, by a dumbfire,

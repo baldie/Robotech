@@ -53,6 +53,7 @@ import {
 	type ShadeMode
 } from './shadowShader';
 import { shadowHulls, type HullTile } from './shadowHull';
+import { IndexEditor } from './indexEditor';
 import {
 	boxInSquare,
 	cascadesFor,
@@ -96,6 +97,10 @@ export interface ShadowRig {
 	/** Lets meshes cast: thin-instanced stand-ins, drawn by the shadow passes and never by the cameras. */
 	cast(meshes: readonly Mesh[]): void;
 	stats(): RigStats;
+	/** A building fallen (#454): its hull casts no more, until `stand`. */
+	fell(id: number): void;
+	/** A new run: every building casts again. */
+	stand(): void;
 	dispose(): void;
 }
 
@@ -175,6 +180,7 @@ export function createShadowRig(
 	casterMaterials.push(propCaster);
 
 	const tiles: { mesh: Mesh; bounds: HullTile['bounds'] }[] = [];
+	const hullRuns: { id: number; start: number; count: number; editor: IndexEditor }[] = [];
 	let hullTriangles = 0;
 	if (cascades.length) {
 		for (const [i, tile] of shadowHulls(layout).entries()) {
@@ -183,7 +189,11 @@ export function createShadowRig(
 			vertices.positions = tile.positions;
 			vertices.indices = tile.indices;
 			vertices.applyToMesh(mesh, false);
+			// Rewritten as buildings fall (#454): a dynamic index buffer, and its copy.
+			mesh.setIndices(tile.indices, tile.positions.length / 3, true);
 			mesh.geometry?.clearCachedData();
+			const editor = new IndexEditor(mesh, tile.indices);
+			for (const b of tile.buildings) hullRuns.push({ ...b, editor });
 			mesh.material = hullMaterial;
 			// Drawn by the shadow passes only: the cameras' layer mask never matches.
 			mesh.layerMask = HIDDEN_FROM_CAMERAS;
@@ -345,6 +355,21 @@ export function createShadowRig(
 			}
 		},
 		stats: () => ({ cascades: cascades.length, passes, hullTriangles }),
+		fell(id) {
+			const touched = new Set<IndexEditor>();
+			for (const r of hullRuns)
+				if (r.id === id) {
+					r.editor.write(r.start, r.count);
+					touched.add(r.editor);
+				}
+			for (const e of touched) e.flush();
+		},
+		stand() {
+			for (const r of hullRuns) {
+				r.editor.restore();
+				r.editor.flush();
+			}
+		},
 		dispose() {
 			scene.onBeforeRenderObservable.remove(frame);
 			setAttached(false);

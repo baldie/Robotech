@@ -55,6 +55,12 @@ export interface PilotTuning {
 	pitchMax: number;
 	/** Metres per footfall at a jog: the run cycle's length. */
 	strideLength: number;
+	/**
+	 * Metres per footfall at the slowest walk (#541): the stride grows with the
+	 * pace to `strideLength` at a jog, so a slow walk takes short steps rather
+	 * than a jog's long ones slowly. pilotRig's stand matches it.
+	 */
+	walkStrideLength: number;
 	/** m/s up at the jump's push (#416): about a metre's hop. */
 	jumpSpeed: number;
 	/** Metres, feet to the top of the helmet, crouched (#416). */
@@ -63,6 +69,12 @@ export interface PilotTuning {
 	crouchSpeed: number;
 	/** Seconds to go down or come back up. */
 	crouchTime: number;
+	/**
+	 * Metres per footfall crouched (#521): short, quick steps, the cycle
+	 * running faster per metre so the planted foot keeps pace with the ground.
+	 * pilotRig's crouch-walk swings its legs to match (pilotRig.test.ts).
+	 */
+	crouchStrideLength: number;
 	/** A landing this fast (m/s down) or harder is heard as one (#416 footsteps). */
 	landSpeed: number;
 }
@@ -82,10 +94,12 @@ export const PILOT: PilotTuning = {
 	pitchMin: -1.38,
 	pitchMax: 1.38,
 	strideLength: 1.5,
+	walkStrideLength: 0.6,
 	jumpSpeed: 4.6,
 	crouchHeight: 1.15,
 	crouchSpeed: 2.2,
 	crouchTime: 0.12,
+	crouchStrideLength: 0.6,
 	landSpeed: 3
 };
 
@@ -267,10 +281,12 @@ export function stepPilot(
 	}
 
 	const pace = Math.hypot(vx, vz);
-	const cadence = grounded ? pace / tuning.strideLength : 0;
+	const gaitTarget = grounded ? Math.min(1, pace / tuning.jog) : 0.3;
+	const gait = approach(pilot.gait, gaitTarget, dtMs, 0.12);
+	// Over the stride the rig is stepping at this gait, so the planted foot keeps pace (#541).
+	const cadence = grounded ? pace / strideLengthAt(crouch, tuning, gait) : 0;
 	const stride = pilot.stride + cadence * dt;
 	const footfall = grounded && pace > 0.5 && Math.floor(stride) > Math.floor(pilot.stride);
-	const gaitTarget = grounded ? Math.min(1, pace / tuning.jog) : 0.3;
 	return {
 		pilot: {
 			position,
@@ -282,7 +298,7 @@ export function stepPilot(
 			vy,
 			grounded,
 			stride,
-			gait: approach(pilot.gait, gaitTarget, dtMs, 0.12),
+			gait,
 			crouch
 		},
 		footfall,
@@ -352,6 +368,18 @@ export function pushClear(
 		}
 		if (!moved) break;
 	}
+}
+
+/**
+ * Metres per footfall at `gait` (0 standing .. 1 at a jog), `crouch` of the
+ * way down: standing, the walk's short step growing to the jog's (#541);
+ * crouched, the crouch's (#521).
+ */
+export function strideLengthAt(crouch: number, tuning: PilotTuning, gait = 1): number {
+	const stand =
+		tuning.walkStrideLength +
+		(tuning.strideLength - tuning.walkStrideLength) * clamp(gait, 0, 1) ** 2;
+	return stand + (tuning.crouchStrideLength - stand) * clamp(crouch, 0, 1);
 }
 
 /** Feet to the top of the helmet, `crouch` of the way down (#416). */

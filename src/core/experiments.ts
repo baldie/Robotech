@@ -176,6 +176,27 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Dent a car in Macross City and its alarm goes off for 8 s; hit it again to choke it off',
 		issue: 430
 	}),
+	// `?buildings=on` (core/city/ruin pickRuins, render/city/ruinView): buildings take damage and come down.
+	toggle({
+		param: 'buildings',
+		on: 'on',
+		label: 'Building destruction',
+		about:
+			'Macross City buildings take damage by size: badly hurt, every window goes and smoke pours out; finished off, they rumble, then fall into burning rubble',
+		issue: 454
+	}),
+	// `?rubble=b` (render/city/rubble pickRubbleLook): what a fallen building's rubble looks like, for the #537 card.
+	choice({
+		param: 'rubble',
+		label: 'Building destruction: rubble',
+		about: 'With Building destruction on: the material of a fallen building’s rubble pile',
+		issue: 537,
+		options: [
+			{ value: 'a', label: 'A: Wall-tinted concrete' },
+			{ value: 'b', label: 'B: Plain grey concrete' },
+			{ value: 'c', label: 'C: Scorched dark' }
+		]
+	}),
 	// `?cassette=on` (core/cassette, render/city/cassetteView, ui/cassetteAudio): Minmei's cassette.
 	toggle({
 		param: 'cassette',

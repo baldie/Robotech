@@ -43,6 +43,12 @@ export const SUPPLIES = {
 	fill: { fuel: 5, missiles: 2, dumbfire: 1, shield: 5 } as Record<SupplyKind, number>,
 	/** No two closer than this on plan, of any kind (m): spread, never heaped. */
 	spacing: 110,
+	/** Each spot the best of this many tries, farthest from the rest (#439 rule 5: spread evenly, no wide hole). */
+	even: 24,
+	/** One lies within this of each place a fight is likely (m, #439 rule 5): the breach, the cassette's shops. */
+	nearFight: 150,
+	/** A missile crate lies at the roadside within this of each UN Spacy cache (m, #439 rule 5, #446). */
+	atCache: 40,
 	/** How far out from the kerb into the road they sit (m): the parking lane. */
 	kerb: 2.5,
 	/** And how far from a crossing street's edge (m): never in the junction. */
