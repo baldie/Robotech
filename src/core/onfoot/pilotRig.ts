@@ -113,6 +113,13 @@ export interface PilotBodyInput {
 	 * ahead, pi/2 to its left, pi behind. Absent reads as ahead.
 	 */
 	readonly travel?: number;
+	/**
+	 * The ground speed (m/s), eased by the stage (`easePace`): how far the body
+	 * leans in from the hips on its feet (#659, `leanAt`). Absent, it is read
+	 * from the gait (a jog's pace at 1); 0 stands it upright at any gait, as
+	 * `?pilotlean=off` does.
+	 */
+	readonly pace?: number;
 }
 
 /**
@@ -149,6 +156,48 @@ export function easeTravel(
 	const most = (TRAVEL_TURN * dtMs) / 1000;
 	const next = travel + clamp(turn, -most, most);
 	return next - 2 * Math.PI * Math.round(next / (2 * Math.PI));
+}
+
+/**
+ * The lean in from the hips on its feet (#659), radians forward, by ground
+ * speed (m/s): a little at a walk, more at a jog (./pilot jog), most at a
+ * sprint (./pilot sprint), none standing. On top of the spine's own lean with
+ * the gait. The legs are turned back by as much, so the feet stay where the
+ * stride puts them; the head turns back by `head` of it, the gaze kept level.
+ * A silhouette guess (Taste.md).
+ */
+export const PILOT_LEAN = {
+	walk: { pace: 1.3, pitch: 0.22 },
+	jog: { pace: 5.2, pitch: 0.34 },
+	sprint: { pace: 8.5, pitch: 0.46 },
+	head: 0.75,
+	/** Seconds the stage's pace eases over (`easePace`): a step or so to lean into a sprint. */
+	ease: 0.2
+} as const;
+
+/** The lean from the hips (radians) at a ground speed of `pace` m/s (#659). */
+export function leanAt(pace: number): number {
+	const { walk, jog, sprint } = PILOT_LEAN;
+	const v = Math.max(0, pace);
+	if (v <= walk.pace) return (walk.pitch * v) / walk.pace;
+	if (v <= jog.pace)
+		return walk.pitch + ((jog.pitch - walk.pitch) * (v - walk.pace)) / (jog.pace - walk.pace);
+	const t = Math.min(1, (v - jog.pace) / (sprint.pace - jog.pace));
+	return jog.pitch + (sprint.pitch - jog.pitch) * t;
+}
+
+/** The stage's `pace` (PilotBodyInput) eased a frame on toward the ground speed (m/s). */
+export function easePace(pace: number, vx: number, vz: number, dtMs: number): number {
+	return approach(pace, Math.hypot(vx, vz), dtMs, PILOT_LEAN.ease);
+}
+
+/**
+ * The lean from the hips (#659) is standard; `?pilotlean=off` is the debug
+ * kill switch, the body upright from the hips as #649 shipped it.
+ */
+export function pickPilotLean(search: string): boolean {
+	const raw = new URLSearchParams(search).get('pilotlean')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /** How much of each pose the body is in: they sum to one. */
@@ -228,6 +277,8 @@ const about = (axis: 'x' | 'y' | 'z', angle: number): Quat => {
  * T-pose, `swing` carries a hanging arm forward, `curl` closes the fingers.
  */
 interface Angles {
+	/** The lean in from the hips (#659): the hips pitched forward, the legs turned back by as much. */
+	pitch: number;
 	lean: number;
 	twist: number;
 	thighL: number;
@@ -290,7 +341,13 @@ export function standStrideLength(gait: number): number {
  * (`gap`). Sideways, the leading foot steps out and the trailing one closes,
  * so the feet never cross. The arms swing against the legs.
  */
-function standing(stride: number, gait: number, travel: number, moving?: number): Angles {
+function standing(
+	stride: number,
+	gait: number,
+	travel: number,
+	moving: number | undefined,
+	pace: number
+): Angles {
 	const w = STAND_WALK;
 	const g = clamp(gait, 0, 1);
 	const c = Math.cos(Math.PI * stride);
@@ -328,6 +385,7 @@ function standing(stride: number, gait: number, travel: number, moving?: number)
 	const left = reach(outL, down - lift * L.up, (span / 2) * f * L.along);
 	const right = reach(-outR, down - lift * R.up, (span / 2) * f * R.along);
 	return {
+		pitch: leanAt(pace),
 		lean: 0.16 * g,
 		twist: 0.14 * g * c * f,
 		thighL: left.thigh,
@@ -425,6 +483,7 @@ function crouchWalking(stride: number, travel: number): Angles {
 	const left = reach(outL, down - w.lift * L.up, w.ahead + (w.stride / 2) * f * L.along);
 	const right = reach(-outR, down - w.lift * R.up, w.ahead + (w.stride / 2) * f * R.along);
 	return {
+		pitch: 0,
 		lean: 0.6,
 		// No twist: the hips' turn would drag the planted foot round.
 		twist: 0,
@@ -451,6 +510,7 @@ function crouchWalking(stride: number, travel: number): Angles {
  * in over it. The hips come down until the knee and the front foot touch.
  */
 const KNEEL: Angles = {
+	pitch: 0,
 	lean: 0.38,
 	twist: 0,
 	thighL: 1.7,
@@ -473,6 +533,7 @@ const KNEEL: Angles = {
 
 /** In the air (#416): the knees tucked, one ahead, the arms out a little for balance. */
 const AIRBORNE: Angles = {
+	pitch: 0,
 	lean: 0.1,
 	twist: 0,
 	thighL: 0.85,
@@ -526,14 +587,22 @@ function rotations(a: Angles): Partial<Record<PilotJoint, Quat>> {
 	const armL = multiply(about('x', -a.swingL), about('z', -a.drop));
 	const armR = multiply(about('x', -a.swingR), about('z', a.drop));
 	return {
-		// The hips never turn: they would drag the planted foot round (#541).
-		hips: IDENTITY,
+		// The hips never turn about the up axis: they would drag the planted foot
+		// round (#541). They pitch forward (#659), and the thighs turn back by as
+		// much, so the legs reach where the stride puts them.
+		hips: about('x', a.pitch),
 		spine: about('x', a.lean * 0.6),
 		chest: multiply(about('y', 0.5 * a.twist), about('x', a.lean * 0.4)),
-		neck: about('x', a.nod * 0.5 - a.lean * 0.4),
-		head: about('x', a.nod * 0.5 - a.lean * 0.3),
-		upper_leg_L: multiply(about('z', a.splayL), about('x', -a.thighL)),
-		upper_leg_R: multiply(about('z', a.splayR), about('x', -a.thighR)),
+		neck: about('x', a.nod * 0.5 - a.lean * 0.4 - a.pitch * PILOT_LEAN.head * 0.5),
+		head: about('x', a.nod * 0.5 - a.lean * 0.3 - a.pitch * PILOT_LEAN.head * 0.5),
+		upper_leg_L: multiply(
+			about('x', -a.pitch),
+			multiply(about('z', a.splayL), about('x', -a.thighL))
+		),
+		upper_leg_R: multiply(
+			about('x', -a.pitch),
+			multiply(about('z', a.splayR), about('x', -a.thighR))
+		),
 		lower_leg_L: about('x', a.kneeL),
 		lower_leg_R: about('x', a.kneeR),
 		// Rolled back against the thigh's splay, so a side-step keeps the sole flat.
@@ -605,8 +674,9 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 	const air = clamp(input.air, 0, 1);
 	const w = poseWeights(input);
 	const travel = input.travel ?? 0;
+	const pace = input.pace ?? clamp(input.gait, 0, 1) * PILOT_LEAN.jog.pace;
 	const parts: [Angles, number][] = [
-		[standing(input.stride, input.gait, travel, input.moving), w.stand]
+		[standing(input.stride, input.gait, travel, input.moving, pace), w.stand]
 	];
 	if (w.kneel > 0) parts.push([KNEEL, w.kneel]);
 	if (w.crouchWalk > 0) parts.push([crouchWalking(input.stride, travel), w.crouchWalk]);

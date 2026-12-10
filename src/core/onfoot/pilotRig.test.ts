@@ -10,7 +10,11 @@ import {
 	STAND_WALK,
 	standStrideLength,
 	easeMoving,
+	easePace,
 	easeTravel,
+	leanAt,
+	pickPilotLean,
+	PILOT_LEAN,
 	TRAVEL_TURN,
 	MOVING,
 	poseWeights,
@@ -18,6 +22,7 @@ import {
 	type PilotBodyInput
 } from './pilotRig';
 import { box } from '../collision/proxy';
+import { multiply, rotateVector } from '../math';
 import { createPilot, PILOT, stepPilot, strideLengthAt, type FootIntent } from './pilot';
 
 /** The shipped model's glTF JSON: the chunk after the GLB header, no decoding needed. */
@@ -233,6 +238,7 @@ const standFrames = (pace: number, extra: Partial<PilotBodyInput> = {}, seconds 
 	return Array.from({ length: Math.round(seconds * 60) + 1 }, (_, i) => ({
 		...STAND,
 		gait,
+		pace,
 		stride: 0.1 + i * perFrame,
 		...extra
 	}));
@@ -557,7 +563,7 @@ describe('the pilot walks and runs without skating (#541)', () => {
 			let moving = from > MOVING.pace ? 1 : 0;
 			let stride = 0.3;
 			return Array.from({ length: 61 }, () => {
-				const frame = { ...STAND, gait, moving, stride, ...extra };
+				const frame = { ...STAND, gait, moving, stride, pace, ...extra };
 				pace += (to - pace) * (1 - Math.exp(-1 / 60 / 0.1));
 				moving = easeMoving(moving, 0, pace, 1000 / 60);
 				gait += (Math.min(1, pace / PILOT.jog) - gait) * (1 - Math.exp(-1 / 60 / 0.12));
@@ -642,14 +648,23 @@ describe('the pilot walks and runs without skating (#541)', () => {
 				let pilot = createPilot({ x: 0, y: 0, z: 0 }, 0);
 				let moving = 0;
 				let travel = 0;
+				let lean = 0;
 				let was: ReturnType<typeof jointPositions> | null = null;
 				let worst = 0;
 				for (let i = 0; i < 150; i++) {
 					pilot = stepPilot(pilot, i < 60 ? from : to, 1000 / 60, PILOT, [floor]).pilot;
 					moving = easeMoving(moving, pilot.vx, pilot.vz, 1000 / 60);
 					travel = easeTravel(travel, pilot.vx, pilot.vz, pilot.facing, 1000 / 60);
+					lean = easePace(lean, pilot.vx, pilot.vz, 1000 / 60);
 					const at = jointPositions(
-						pilotBody({ ...STAND, stride: pilot.stride, gait: pilot.gait, moving, travel })
+						pilotBody({
+							...STAND,
+							stride: pilot.stride,
+							gait: pilot.gait,
+							moving,
+							travel,
+							pace: lean
+						})
 					);
 					if (was && i > 30)
 						for (const j of PILOT_JOINTS)
@@ -662,5 +677,129 @@ describe('the pilot walks and runs without skating (#541)', () => {
 				expect(worst, `${pace} ${JSON.stringify([from, to])}`).toBeLessThan(0.12);
 			}
 		}
+	});
+});
+
+describe('the pilot leans in walking and running (#659)', () => {
+	/** The torso's lean forward from upright (radians), the hips to the neck. */
+	const torso = (input: PilotBodyInput) => {
+		const at = jointPositions(pilotBody(input));
+		return Math.atan2(at.neck.z - at.hips.z, at.neck.y - at.hips.y);
+	};
+	/** Where the helmet looks (radians): + down, - up, 0 level. */
+	const gaze = (input: PilotBodyInput) => {
+		const { joints } = pilotBody(input);
+		let q = { x: 0, y: 0, z: 0, w: 1 };
+		for (const j of ['hips', 'spine', 'chest', 'neck', 'head'] as const)
+			q = multiply(q, joints[j] ?? { x: 0, y: 0, z: 0, w: 1 });
+		const ahead = rotateVector(q, { x: 0, y: 0, z: 1 });
+		return Math.atan2(-ahead.y, ahead.z);
+	};
+	const mean = (frames: PilotBodyInput[], f: (i: PilotBodyInput) => number) =>
+		frames.reduce((sum, i) => sum + f(i), 0) / frames.length;
+	const WALK = PILOT_LEAN.walk.pace;
+
+	it('leans more the faster it goes: none standing, a little walking, more at a jog, most sprinting', () => {
+		expect(leanAt(0)).toBe(0);
+		for (let v = 0; v < PILOT.sprint; v += 0.1) expect(leanAt(v + 0.1)).toBeGreaterThan(leanAt(v));
+		expect(leanAt(PILOT.sprint * 2)).toBe(leanAt(PILOT.sprint));
+		expect(PILOT_LEAN.jog.pace).toBe(PILOT.jog);
+		expect(PILOT_LEAN.sprint.pace).toBe(PILOT.sprint);
+		// The body, over a cycle: each pace leans in further than the last, and further than upright.
+		const leans = [WALK, PILOT.jog, PILOT.sprint].map((pace) => mean(standFrames(pace), torso));
+		const upright = [WALK, PILOT.jog, PILOT.sprint].map((pace) =>
+			mean(standFrames(pace, { pace: 0 }), torso)
+		);
+		expect(leans[0]).toBeLessThan(leans[1]!);
+		expect(leans[1]).toBeLessThan(leans[2]!);
+		for (let i = 0; i < 3; i++) expect(leans[i]! - upright[i]!).toBeGreaterThan(0.15);
+		// Walking a little: under 20 degrees all told; sprinting, under 40.
+		expect(leans[0]).toBeLessThan(0.35);
+		expect(leans[2]).toBeLessThan(0.7);
+	});
+
+	it('stands upright standing still, the hips not turned at all', () => {
+		const still = pilotBody({ ...STAND, stride: 0.5, moving: 0, pace: 0 });
+		expect(still.joints.hips).toEqual({ x: 0, y: 0, z: 0, w: 1 });
+		expect(Math.abs(torso({ ...STAND, pace: 0 }))).toBeLessThan(1e-9);
+		// Absent the stage's pace, it reads the gait: standing, none.
+		expect(Math.abs(torso(STAND))).toBeLessThan(1e-9);
+	});
+
+	it('eases back upright as it stops, without a pop', () => {
+		const frame = 1000 / 60;
+		let pace = PILOT.sprint;
+		const seen: number[] = [];
+		for (let i = 0; i < 90; i++) seen.push((pace = easePace(pace, 0, 0, frame)));
+		for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeLessThan(seen[i - 1]!);
+		expect(PILOT.sprint - seen[0]!).toBeLessThan(1.5);
+		expect(seen.at(-1)!).toBeLessThan(0.05);
+		expect(leanAt(seen.at(-1)!)).toBeLessThan(0.01);
+		// In play, through ./pilot and the stage's easing: a sprint to a stop ends upright.
+		const floor = box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 });
+		const sprint: FootIntent = { forward: 1, right: 0, turn: 0, tilt: 0, sprint: true };
+		const stop: FootIntent = { ...sprint, forward: 0, sprint: false };
+		let pilot = createPilot({ x: 0, y: 0, z: 0 }, 0);
+		let moving = 0;
+		let lean = 0;
+		let most = 0;
+		let was = 0;
+		let jump = 0;
+		for (let i = 0; i < 180; i++) {
+			pilot = stepPilot(pilot, i < 90 ? sprint : stop, frame, PILOT, [floor]).pilot;
+			moving = easeMoving(moving, pilot.vx, pilot.vz, frame);
+			lean = easePace(lean, pilot.vx, pilot.vz, frame);
+			const pitch = torso({ ...STAND, stride: pilot.stride, gait: pilot.gait, moving, pace: lean });
+			most = Math.max(most, pitch);
+			if (i > 0) jump = Math.max(jump, Math.abs(pitch - was));
+			was = pitch;
+		}
+		expect(most).toBeGreaterThan(0.4);
+		expect(Math.abs(was)).toBeLessThan(0.02);
+		// Under 5 degrees a frame, even launching into a sprint from a standstill.
+		expect(jump).toBeLessThan(0.08);
+	});
+
+	it('keeps the gaze level: the head turns back against the lean', () => {
+		for (const pace of [WALK, PILOT.jog, PILOT.sprint]) {
+			const frames = standFrames(pace);
+			expect(Math.abs(mean(frames, gaze)), `${pace}`).toBeLessThan(0.1);
+			expect(mean(frames, gaze), `${pace}`).toBeLessThan(mean(frames, torso) / 3);
+		}
+	});
+
+	it('keeps the feet planted leaning in: the legs reach where the stride puts them', () => {
+		for (const pace of [WALK, PILOT.jog, PILOT.sprint]) {
+			const length = strideLengthAt(0, PILOT, Math.min(1, pace / PILOT.jog));
+			expect(plantedDrift(standFrames(pace), 'z', length), `${pace}`).toBeLessThan(0.01);
+			const back = plantedTravel(standFrames(pace), 'z') / -length;
+			expect(back, `${pace}`).toBeGreaterThan(0.85);
+			expect(back, `${pace}`).toBeLessThan(1.15);
+			// And the feet are where they were upright, give or take the hip joint's swing.
+			for (const input of standFrames(pace, {}, 0.5)) {
+				const leaning = jointPositions(pilotBody(input));
+				const upright = jointPositions(pilotBody({ ...input, pace: 0 }));
+				for (const side of ['foot_L', 'foot_R'] as const)
+					expect(Math.abs(leaning[side].z - upright[side].z), `${pace}`).toBeLessThan(0.03);
+			}
+		}
+	});
+
+	it('leaves the kneel, the crouch-walk and the jump as they were', () => {
+		const poses: PilotBodyInput[] = [
+			{ ...STAND, crouch: 1, moving: 0 },
+			...crouchFrames().slice(0, 30),
+			{ ...STAND, gait: 0.5, air: 1, vy: 4, moving: 1 },
+			{ ...STAND, gait: 0.5, air: 1, vy: -4, moving: 1 }
+		];
+		for (const input of poses)
+			expect(pilotBody({ ...input, pace: PILOT.sprint })).toEqual(pilotBody({ ...input, pace: 0 }));
+	});
+
+	it('is standard, with ?pilotlean=off the debug kill switch', () => {
+		expect(pickPilotLean('')).toBe(true);
+		expect(pickPilotLean('?pilotlean=on')).toBe(true);
+		expect(pickPilotLean('?pilotlean=off')).toBe(false);
+		expect(pickPilotLean('?pilotlean=0')).toBe(false);
 	});
 });
