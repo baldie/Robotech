@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
-import { TIERS } from '../combat/damage';
+import { DAMAGE, TIERS, type Tier } from '../combat/damage';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
 import { defaultBattloidTuning, defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
@@ -43,7 +43,7 @@ function rules(battloid = false, fighterGun = true): RunRules {
 }
 
 /** The intruder hanging still ahead, up the street: +z is the craft's heading. */
-const intruder = (z = 300, y = 40): Lead => {
+const intruder = (tier: Tier = 'leader', z = 300, y = 40): Lead => {
 	const at = { x: 0, y, z };
 	return {
 		travelled: 0,
@@ -51,7 +51,7 @@ const intruder = (z = 300, y = 40): Lead => {
 		before: at,
 		orientation: { x: 0, y: 0, z: 0, w: 1 },
 		moving: false,
-		health: createHealth('leader')
+		health: createHealth(tier)
 	};
 };
 
@@ -110,15 +110,15 @@ describe('the gun pod in the run (#220)', () => {
 		expect(out.shots).toBe(20);
 	});
 
-	it('wears the intruder down to its kill, through the damage model, in Guardian', () => {
+	it('wears a grunt down to its kill, through the damage model, in Guardian (48 rounds, #638)', () => {
 		const r = rules();
 		const landed = play(createRun(r, 'deck'), pilot({ transform: [0], fire: () => false }), 240, r);
-		const armed = { ...landed.run, lead: intruder() };
+		const armed = { ...landed.run, lead: intruder('grunt') };
 		const out = play(armed, pilot({ fire: () => true }), 60 * 4, r);
 		expect(out.events[0]).toBe('hit');
 		expect(out.events).toContain('smoking');
 		expect(out.events.filter((e) => e === 'killed')).toHaveLength(1);
-		expect(out.events).toHaveLength(TIERS.leader);
+		expect(out.events).toHaveLength(TIERS.grunt / DAMAGE.round);
 		expect(leadAlive(out.run.lead)).toBe(false);
 	});
 
@@ -162,7 +162,7 @@ describe('the gun pod in the run (#220)', () => {
 	it('wears the intruder down from Fighter, through the same damage model (#547)', () => {
 		const r = rules();
 		const start = createRun(r, 'deck');
-		const ahead = intruder(start.craft.position.z + 700, start.craft.position.y);
+		const ahead = intruder('leader', start.craft.position.z + 700, start.craft.position.y);
 		const out = play({ ...start, lead: ahead }, pilot({ fire: () => true }), 60, r);
 		expect(out.run.mode?.form).toBe('fighter');
 		expect(out.events[0]).toBe('hit');
@@ -181,7 +181,7 @@ describe('the gun pod in the run (#220)', () => {
 	it('reaches no further than its range', () => {
 		const r = rules();
 		const landed = play(createRun(r, 'deck'), pilot({ transform: [0], fire: () => false }), 240, r);
-		const far = intruder(GUN.range + 200);
+		const far = intruder('leader', GUN.range + 200);
 		const out = play({ ...landed.run, lead: far }, pilot({ fire: () => true }), 120, r);
 		expect(out.events).toEqual([]);
 	});

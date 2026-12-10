@@ -9,14 +9,14 @@
  * small strong shape a beat, then releases into a big ragged flare.
  *
  * Engine-free: this writes outlines into caller-owned arrays (no allocation per
- * shot or per frame); render/gun lays them into its two meshes. Taste call
- * (colour-lighting): a guess, not yet seen by David. `?gunfx=clean` (Options >
- * Experimental > Gun fire look) brings back #220's even tracers.
+ * shot or per frame); render/gun lays them into its two meshes. Standard: David
+ * kept it (#608 A, #638). `?gunfx=clean` is the debug kill switch: #220's even
+ * tracers back.
  */
 
 export type GunFx = 'kanada' | 'clean';
 
-/** Kanada unless the link (or the Options pick) says `gunfx=clean`. */
+/** Kanada unless the link says `gunfx=clean` (the kill switch). */
 export function pickGunFx(search: string): GunFx {
 	return new URLSearchParams(search).get('gunfx')?.trim().toLowerCase() === 'clean'
 		? 'clean'

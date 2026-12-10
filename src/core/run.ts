@@ -1589,14 +1589,14 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	let { intruderHealth } = run;
 	let events: readonly HitEvent[] = [];
 	let killedAt: Vec3 | null = null;
-	const strike = (i: number, n: number) => {
-		const struck = hitFoe(hitRun, i, n, DAMAGE.missile);
+	const strike = (i: number, n: number, damage: number = DAMAGE.missile) => {
+		const struck = hitFoe(hitRun, i, n, damage);
 		hitRun = struck.run;
 		events = events.length ? [...events, ...struck.events] : struck.events;
 		if (struck.events.includes('killed')) killedAt ??= struck.at;
 	};
-	const wear = (n: number) => {
-		const worn = hitMany(intruderHealth, n, DAMAGE.missile, 1);
+	const wear = (n: number, damage: number = DAMAGE.missile) => {
+		const worn = hitMany(intruderHealth, n, damage, 1);
 		intruderHealth = worn.health;
 		events = events.length ? [...events, ...worn.events] : worn.events;
 	};
@@ -1612,11 +1612,11 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 		if (run.lead)
 			foesOf(hitRun).forEach((f, i) => {
 				const n = f ? blastHits(b.at, f.position) : 0;
-				if (n) strike(i, n);
+				if (n) strike(i, n, DAMAGE.dumbfire);
 			});
 		else {
 			const n = blastHits(b.at, target);
-			if (n) wear(n);
+			if (n) wear(n, DAMAGE.dumbfire);
 		}
 	}
 	if (!shot.launched && !shot.bursts.length && !shot.salvo) return step;

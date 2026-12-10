@@ -152,6 +152,7 @@ import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
+import { VERITECH } from './core/combat/damage';
 import type { StepAudio } from './ui/stepAudio';
 import type { DoorAudio } from './ui/doorAudio';
 import type { Vec3 } from './core/math';
@@ -790,7 +791,7 @@ const runInput: RunInput = {
 	}
 };
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
-// Drawn the Kanada way (#588) unless `?gunfx=clean` (Options > Experimental).
+// Drawn the Kanada way (#588) (standard, #608 A) unless `?gunfx=clean`, the kill switch.
 const gunFx = { fx: pickGunFx(search), reducedMotion: prefersReducedMotion };
 const gunView = createGunView(game.scene, GUN_LOOK, gunFx);
 // The city intruder's guns (#411): its own tracers, in its own colours.
@@ -1115,7 +1116,9 @@ type CityHit = (
 	strength?: number,
 	delayMs?: number,
 	/** A round a tree stopped (#480): it sounds on the tree (#561). */
-	onTree?: boolean
+	onTree?: boolean,
+	/** Its share of full damage on buildings and cars: the Veritech's own at VERITECH's (#638). */
+	weight?: number
 ) => void;
 /**
  * What a hit on the street does: breaks its glass (#363) and its props (#224)
@@ -1146,11 +1149,11 @@ function cityHit(): CityHit | null {
 	const props = breakablesNow();
 	const ruins = ruinsNow();
 	const parts = buildingParts(kit.layout);
-	return (cause, at, strength, delayMs, onTree = false) => {
+	return (cause, at, strength, delayMs, onTree = false, weight = 1) => {
 		glass?.hit(cause, at, strength, delayMs);
-		props?.hit(cause, at, strength, delayMs);
+		props?.hit(cause, at, strength, delayMs, weight);
 		// Buildings take it too (#454): rounds, missiles, the dumbfire, a slam; the player's and the foe's.
-		ruins?.hit(cause, at, strength, delayMs);
+		ruins?.hit(cause, at, strength, delayMs, weight);
 		// The concrete, the roof and the heavy slam (#225): always on, no toggle.
 		// And where a round lands off the buildings (#561), the player's or the foe's:
 		// the street, a lawn, a tree, from its side of the ear.
@@ -1219,7 +1222,8 @@ function breakGlass(
 	// A round a tree stopped (#480) is a new shot in place of the gun's: it sounds on the tree (#561).
 	const fired = step.gun?.shots ?? [];
 	shots.forEach((shot, i) => {
-		if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs, shot !== fired[i]);
+		if (shot.lands === 'world')
+			hit('round', shot.to, 1, shot.travelMs, shot !== fired[i], VERITECH.round);
 	});
 	// A car on a round's line takes it (#479): from the muzzle, where the tracer starts.
 	// A round a tree stopped (#480) never reaches the car behind it.
@@ -1227,10 +1231,11 @@ function breakGlass(
 	const muzzle = street && shots.length ? (muzzleOf(now) ?? earAt) : null;
 	if (street && muzzle)
 		for (const shot of shots)
-			if (shot.lands !== 'target') street.shoot(muzzle, shot.to, shot.travelMs);
+			if (shot.lands !== 'target') street.shoot(muzzle, shot.to, shot.travelMs, VERITECH.round);
 	for (const burst of step.missiles?.bursts ?? [])
 		if (burst.dumb) hit('dumbfire', burst.at);
-		else if (!burst.onTarget) hit('missile', burst.at);
+		// The Veritech's rounds and missiles at their share of full damage (#638); the dumbfire whole.
+		else if (!burst.onTarget) hit('missile', burst.at, 1, 0, false, VERITECH.missile);
 }
 /**
  * Running over the street's breakables (#413): whatever the craft (in any

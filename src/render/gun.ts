@@ -2,7 +2,7 @@
 // glow sprites. Since #588 it is drawn the Kanada way by default (core/gun/fx):
 // each bolt its own length with ragged sides, lopsided spiky bursts redrawn on
 // an irregular clock of ones and twos, and a kill that holds, then releases.
-// `?gunfx=clean` (Options > Experimental > Gun fire look) is #220's look: Each round is a tracer, a long amber dash with a pale core,
+// `?gunfx=clean` (the kill switch since #608 A) is #220's look: Each round is a tracer, a long amber dash with a pale core,
 // that flies from the pod's muzzle to where core/gun says it lands; the
 // muzzle flashes a jagged star on every round; where a round lands, a smaller
 // star pops for a few frames (white-hot and red-rimmed on the intruder), and
