@@ -82,10 +82,15 @@ export interface Lead {
 	readonly transfix?: Transfix | null;
 }
 
-/** A wave's arrival through the torn ceiling (#447, core/waves stepDrop). */
+/** A wave's arrival through the way in (#447, core/waves stepDrop): the wall's doors (#594) or the torn ceiling. */
 export interface Drop {
-	/** Ms it still waits above the ceiling before it falls through. */
+	/** Ms it still waits above the ceiling, or behind the wall's doors, before it comes through. */
 	readonly delayMs: number;
+	/**
+	 * Through the wall (#594): where it flies level to first, through the
+	 * doors and into the hold, before it heads down for `to`. Absent or null: straight for `to`.
+	 */
+	readonly via?: Vec3 | null;
 	/** Where it levels out under the hole and joins the city's streets. */
 	readonly to: Vec3;
 	/** Its fall, m/s down (eases off near `to`). */

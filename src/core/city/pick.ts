@@ -66,6 +66,15 @@ export function wantsChase(search: string): boolean {
 }
 
 /**
+ * `?at=doors` (#594, capture and debug only): the chase start, but the
+ * fighter held still over the roofs and turned back to the doors high on the
+ * end wall, to watch a wave come in through them (with `?wave=2`).
+ */
+export function wantsDoors(search: string): boolean {
+	return new URLSearchParams(search).get('at')?.trim().toLowerCase() === 'doors';
+}
+
+/**
  * Office interiors (#317): the buildings furnished from David's office pack.
  * Standard since David kept them (2026-12-09). `?office=off` is a debug kill
  * switch (capture, tests).

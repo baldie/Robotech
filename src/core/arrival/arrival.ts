@@ -5,7 +5,10 @@
  *   (doors shut, black) -> descent -> handover -> flight
  *
  * Under the black the city loads (main.ts). The black then lifts on a camera
- * in Macross City looking up at the torn ceiling. The fighter comes down
+ * in Macross City looking up at the way in: since #594 the doors high on the
+ * hold's end wall, which the fighter flies out of level, still the flight from
+ * outside, before gravity bends it down (arrival/wall); with `?entry=ceiling`
+ * the torn ceiling, as below. The fighter comes down
  * through the hole on rails, seen from below; the camera swings round it into
  * the chase seat as it levels out over the roofs, the way the launch intro
  * swings from showing the ship to the seat (core/intro/launch). Then gravity
@@ -34,15 +37,28 @@ import {
 import { pointAt, sampledPath, tangentAt, type Path } from '../mission/path';
 import { lookRotation } from '../mission/sequencer';
 
-/** The torn hole in Macross City's ceiling the fighter comes in through (arrival/ceiling). */
+/**
+ * The way into Macross City the fighter comes in through, and every wave
+ * after it: the opening high on the hold's -x end wall, shut by doors between
+ * waves (#594, arrival/wall), or, with `?entry=ceiling`, the torn hole in the
+ * ceiling it was before (#215, arrival/ceiling).
+ */
 export interface CeilingBreach {
-	/** Its centre, on the ceiling plate's underside. */
+	/** Which it is; absent, the ceiling's hole. */
+	readonly kind?: 'ceiling' | 'wall';
+	/** Its centre, on the ceiling plate's underside or on the end wall's face. */
 	readonly hole: Vec3;
-	/** Half its size along x and z: the torn edge wanders inside this. */
-	readonly half: { readonly x: number; readonly z: number };
+	/**
+	 * Half its size on each axis: the ceiling's along x and z (y 0), the wall's
+	 * along y and z (x 0). The torn edge wanders about this.
+	 */
+	readonly half: { readonly x: number; readonly y?: number; readonly z: number };
 	/** Unit, horizontal: the way the fighter leaves it, toward the window wall. */
 	readonly heading: Vec3;
 }
+
+/** Whether the way in is the opening high on the end wall (#594). */
+export const throughWall = (breach: CeilingBreach): boolean => breach.kind === 'wall';
 
 /**
  * Taste call (taste:pacing), every number a guess, cheap to change. Distances
@@ -70,7 +86,18 @@ export const ARRIVAL = {
 	/** Route span over which the aim moves from the hole onto the fighter. */
 	aim: [60, 140] as const,
 	/** Route span over which the camera swings round into the chase seat. */
-	pivot: [230, 410] as const
+	pivot: [230, 410] as const,
+	/**
+	 * Through the wall (#594): level through the opening and `glide` metres on,
+	 * still the flight from outside; then gravity bends the nose down, at most
+	 * `dive` degrees, and it eases out level over the roofs by the route's end.
+	 * The camera watches from further down the hold and less far below.
+	 */
+	wall: {
+		glide: 40,
+		dive: 28,
+		vantage: { ahead: 160, side: 55, below: 75 }
+	}
 } as const;
 
 export type ArrivalPhase = 'descent' | 'handover' | 'flight';
@@ -94,16 +121,32 @@ function diveAt(s: number): number {
 	return dive * (1 - smoothstep(ARRIVAL.lead, ARRIVAL.length, s));
 }
 
+/**
+ * Through the wall (#594): level through the opening and on, then the nose
+ * falls as gravity takes it, steepest past halfway, and comes back up level.
+ */
+function wallDiveAt(s: number): number {
+	const from = ARRIVAL.lead + ARRIVAL.wall.glide;
+	const t = clamp((s - from) / (ARRIVAL.length - from), 0, 1);
+	return ((ARRIVAL.wall.dive * Math.PI) / 180) * Math.sin(Math.PI * t) ** 1.5;
+}
+
 const ROUTE_STEP = 2;
 
-/** The route down: from above the ceiling, through the hole's centre, out level over the roofs. */
+/**
+ * The route down: from above the ceiling, through the hole's centre, out
+ * level over the roofs; or from behind the end wall, level through the
+ * opening's centre, then down in an arc and out level over the roofs (#594).
+ */
 export function arrivalRoute(breach: CeilingBreach): Path {
 	const h = breach.heading;
+	const dive = throughWall(breach) ? wallDiveAt : diveAt;
 	const along = (s: number) => {
-		const a = diveAt(s);
+		const a = dive(s);
 		return add(scale(h, Math.cos(a)), { x: 0, y: -Math.sin(a), z: 0 });
 	};
-	// Backwards from the hole to the start: the dive is steady over the lead.
+	// Backwards from the hole to the start: the dive is steady over the lead
+	// (level, through the wall).
 	const start = sub(breach.hole, scale(along(0), ARRIVAL.lead));
 	const samples: Vec3[] = [start];
 	let p = start;
@@ -209,7 +252,11 @@ const UP: Vec3 = { x: 0, y: 1, z: 0 };
 /** Where the camera stands to watch the fighter come in. */
 export function vantage(breach: CeilingBreach): Vec3 {
 	const side = cross(UP, breach.heading);
-	const { ahead, side: across, below } = ARRIVAL.vantage;
+	const {
+		ahead,
+		side: across,
+		below
+	} = throughWall(breach) ? ARRIVAL.wall.vantage : ARRIVAL.vantage;
 	return add(add(add(breach.hole, scale(breach.heading, ahead)), scale(side, across)), {
 		x: 0,
 		y: -below,

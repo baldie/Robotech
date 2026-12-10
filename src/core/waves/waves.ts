@@ -9,9 +9,12 @@
  *
  * - A wave ends only when every Zentraedi in it is destroyed (David).
  * - The quiet after it is the breath: the time to scavenge, repair and lay
- *   traps. Then the ceiling rumbles (the warning), and explosions tear
- *   through it as the next wave breaks in, one foe after another through the
- *   hole, falling until they level out under it and take to the streets.
+ *   traps. Then the hold rumbles (the warning), the doors high on the end
+ *   wall open (#594, arrival/doors), and the next wave comes through them one
+ *   foe after another, flying in level, then down until they level out over
+ *   the roofs and take to the streets; the doors shut behind the last. With
+ *   `?entry=ceiling` it is the ceiling's hole as before: explosions tear
+ *   through it, and they fall through until they level out under it.
  * - The meters carry over between waves (David, "for now"): they live on the
  *   run, which this never resets.
  *
@@ -31,11 +34,12 @@
  * Engine-free; core/run.ts keeps the state and steps the foes. Taste call
  * (taste:pacing): every number in WAVES is a guess, not yet seen by David.
  */
-import type { CeilingBreach } from '../arrival/arrival';
+import { throughWall, type CeilingBreach } from '../arrival/arrival';
+import { DOORS } from '../arrival/doors';
 import { createHealth, isDown, type Tier } from '../combat/damage';
 import type { Lead } from '../guide/lead';
 import { ROAM } from '../guide/roam';
-import { clamp, type Quat, type Vec3 } from '../math';
+import { clamp, sub, type Quat, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
 
 export type Role = 'tactical' | 'officer' | 'boss';
@@ -80,6 +84,12 @@ export const WAVES = {
 	settle: ROAM.clear + 15,
 	/** Their lines of fall stand this far from the hole's centre, metres. */
 	spread: 0.5,
+	/**
+	 * Through the wall (#594): they wait `above` metres behind it, fly level
+	 * `through` metres into the hold, then down to `settle` `reach` metres
+	 * out from the wall.
+	 */
+	wall: { through: 70, reach: 220 },
 	/** After the boss falls the world goes on this long before the victory stamp freezes it, ms. */
 	victoryMs: 1600,
 	/** ...and a press goes again this long after that, ms. */
@@ -144,6 +154,7 @@ const standing = (lead: Lead | null): boolean => !!lead && !isDown(lead.health);
 /**
  * Foe `k` of a wave, waiting above the hole to fall through after `delayMs`.
  * Its line of fall stands off the hole's centre so a wave does not stack.
+ * Through the wall (#594): waiting behind it, then in level and down.
  */
 export function dropFoe(
 	slot: Slot,
@@ -152,6 +163,7 @@ export function dropFoe(
 	delayMs: number,
 	tuning: WaveTuning
 ): Lead {
+	if (throughWall(breach)) return wallFoe(slot, k, breach, delayMs, tuning);
 	const turn = k * 2.399963; // the golden angle: each next one round the hole from the last
 	const r = k === 0 ? 0 : tuning.spread;
 	const off = {
@@ -175,6 +187,44 @@ export function dropFoe(
 		health: createHealth(slot.tier),
 		role: slot.role,
 		drop: { delayMs, to, speed: 0 }
+	};
+}
+
+/** Foe `k` of a wave, waiting behind the end wall's doors (#594). */
+function wallFoe(
+	slot: Slot,
+	k: number,
+	breach: CeilingBreach,
+	delayMs: number,
+	tuning: WaveTuning
+): Lead {
+	const turn = k * 2.399963;
+	const r = k === 0 ? 0 : tuning.spread;
+	const h = breach.heading;
+	// Off the opening's centre in its own plane: across it (z) and up it (y).
+	const across = Math.cos(turn) * r * breach.half.z;
+	const up = Math.sin(turn) * r * (breach.half.y ?? 0);
+	const at = (ahead: number, y: number) => ({
+		x: breach.hole.x + h.x * ahead - h.z * across,
+		y,
+		z: breach.hole.z + h.z * ahead + h.x * across
+	});
+	const y = breach.hole.y + up;
+	const behind = at(-tuning.above, y);
+	return {
+		travelled: 0,
+		position: behind,
+		before: behind,
+		orientation: lookRotation(unit({ x: h.x, y: -0.12, z: h.z })),
+		moving: false,
+		health: createHealth(slot.tier),
+		role: slot.role,
+		drop: {
+			delayMs,
+			via: at(tuning.wall.through, y),
+			to: at(tuning.wall.reach, tuning.settle),
+			speed: 0
+		}
 	};
 }
 
@@ -205,6 +255,35 @@ export function stepDrop(lead: Lead, dtMs: number, tuning: WaveTuning): Lead {
 		};
 	}
 	const dt = dtMs / 1000;
+	// Through the wall (#594): level through the opening to `via` first, at full speed.
+	if (drop.via) {
+		const v = sub(drop.via, lead.position);
+		const gap = Math.hypot(v.x, v.y, v.z);
+		const move = tuning.fall * dt;
+		if (move >= gap) {
+			// Through: nose down the way it now goes, down to the streets.
+			return {
+				...lead,
+				before: lead.position,
+				position: { ...drop.via },
+				orientation: lookRotation(unit(sub(drop.to, drop.via))),
+				moving: true,
+				drop: { ...drop, via: null, speed: tuning.fall }
+			};
+		}
+		const k = move / gap;
+		return {
+			...lead,
+			before: lead.position,
+			position: {
+				x: lead.position.x + v.x * k,
+				y: lead.position.y + v.y * k,
+				z: lead.position.z + v.z * k
+			},
+			moving: true,
+			drop: { ...drop, speed: tuning.fall }
+		};
+	}
 	const d = {
 		x: drop.to.x - lead.position.x,
 		y: drop.to.y - lead.position.y,
@@ -285,7 +364,11 @@ export function stepWaves(
 	if (phaseMs < tuning.rumbleMs) return { waves: { ...waves, phaseMs }, lead, events: NO_EVENTS };
 	const index = waves.index + 1;
 	const slots = tuning.lineup[index] ?? [];
-	const foes = slots.map((slot, k) => dropFoe(slot, k, breach, k * tuning.staggerMs, tuning));
+	// Through the wall (#594) the first waits for the doors to open.
+	const doors = throughWall(breach) ? DOORS.openMs : 0;
+	const foes = slots.map((slot, k) =>
+		dropFoe(slot, k, breach, doors + k * tuning.staggerMs, tuning)
+	);
 	return {
 		waves: { index, phase: 'fighting', phaseMs: 0, escorts: foes.slice(1) },
 		lead: foes[0] ?? null,

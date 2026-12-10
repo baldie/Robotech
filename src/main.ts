@@ -31,7 +31,14 @@ import {
 } from './core/run';
 import { createFlightInput } from './render/devices/flightInput';
 import { isLowPower, isPhone } from './render/devices/phone';
-import { gearRules, missionRules, pickBiome, pickFoot, wantsChase } from './core/city/pick';
+import {
+	gearRules,
+	missionRules,
+	pickBiome,
+	pickFoot,
+	wantsChase,
+	wantsDoors
+} from './core/city/pick';
 import {
 	aiEditEnabled,
 	CITY_BEHAVIOUR_KEY,
@@ -58,7 +65,13 @@ import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
 import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
 import { pickIntruderAi } from './core/mission/tactics';
-import { arrivalCamera, arrivalCover, type CeilingBreach } from './core/arrival/arrival';
+import {
+	arrivalCamera,
+	arrivalCover,
+	throughWall,
+	type CeilingBreach
+} from './core/arrival/arrival';
+import { doorsWanted } from './core/arrival/doors';
 import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
 import type { ArrivalCity } from './render/arrival';
@@ -223,6 +236,7 @@ import {
 import { createInkPanel } from './render/inkPanel';
 import { createFrameClock } from './render/frameClock';
 import { length, rotateVector, sub } from './core/math';
+import { lookRotation } from './core/mission/sequencer';
 import { SLIPSTREAM, stretchedBy, wakeShiver } from './core/mission/slipstream';
 import { speedLinesActive } from './core/feel/speedLines';
 import { createSpeedLines } from './ui/hud/speedLines';
@@ -342,7 +356,7 @@ const death = pickDeath(search);
 // (#451, Options > Experimental > Spare Veritech): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
 // The waves (#447, standard since #545, `?waves=off` the kill switch): in the city, three waves
-// through the ceiling breach, a boss on the third, victory after it.
+// through the doors high on the end wall (#594), a boss on the third, victory after it.
 const waves = pickWaves(search);
 const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
@@ -396,11 +410,13 @@ const game = await createScene(engine, overlay?.progress, {
 }).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
 const grazeTuning = { ...defaultGrazeTuning };
 // The city's code is its own chunk, fetched only here (render/city/biome.ts).
-// `?biome=city&at=arrival` (#215) opens on the arrival through the ceiling, to
+// `?biome=city&at=arrival` (#215) opens on the arrival through the wall (#594), to
 // look at it without flying the space run first.
 // `?at=chase` (#392, Options > Experimental > Start in) opens the same city with
 // the arrival already over: the craft level, the intruder ahead, the chase live.
-const startChase = wantsChase(search);
+// `?at=doors` (#594, capture and debug): the same, the fighter held still facing the end wall's doors.
+const startDoors = wantsDoors(search);
+const startChase = wantsChase(search) || startDoors;
 const startArriving =
 	biome === 'city' && (new URLSearchParams(search).get('at') === 'arrival' || startChase);
 const cityOptions = { lowPower: isLowPower(), graze: grazeTuning };
@@ -458,13 +474,14 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		...spaceRules,
 		// Looking round a building's inside (#217; its switch, ?interior= or ?at=inside): the fighter waits where it spawned.
 		// So does the kit viewer (#436, ?kit=).
-		fly: city.interior || city.kitViewer ? (state) => state : spaceRules.fly,
+		// So does `?at=doors` (#594), to watch the doors.
+		fly: city.interior || city.kitViewer || startDoors ? (state) => state : spaceRules.fly,
 		hull: { sealed: city.graze, open: city.graze },
 		intro: null,
 		spawn: city.spawn,
 		...missionRules('city', search),
 		// The waiting fighter must not sink while the eye looks round (#217).
-		...(city.interior || city.kitViewer ? { gravity: null } : {}),
+		...(city.interior || city.kitViewer || startDoors ? { gravity: null } : {}),
 		gear: gearRules(search, city.solid),
 		// The missiles (#221) burst on the city's boxes.
 		missiles: { boxes: city.proxies },
@@ -823,9 +840,21 @@ const victoryScreen = createVictory(document.body, () => {
 });
 let holeShown: boolean | null = null;
 const frame = createReadySignal(window);
+/** `?at=doors` (#594, capture): the fighter where the arrival ends, turned back to the way in. */
+function facingDoors(r: Run): Run {
+	const way = rules.arrival;
+	if (!startDoors || !way) return r;
+	const to = sub(way.hole, r.craft.position);
+	const n = length(to) || 1;
+	const craft = {
+		...r.craft,
+		orientation: lookRotation({ x: to.x / n, y: to.y / n, z: to.z / n })
+	};
+	return { ...r, craft, craftBefore: craft };
+}
 let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
-if (startArriving) run = createRun(rules, startChase ? 'chase' : 'arrival', 150);
+if (startArriving) run = facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150));
 run = stageSpare(run);
 let camera: ChaseView | null = null;
 /** The camera let go of the fighter for the arrival (#200, #343), set as the hold starts. */
@@ -1352,7 +1381,7 @@ function reset(again = false) {
 		back
 			? createRun(rules, 'arrival', entrySpeed)
 			: startArriving
-				? createRun(rules, startChase ? 'chase' : 'arrival', 150)
+				? facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150))
 				: createRun(rules, 'deck')
 	);
 	thud = createShake();
@@ -1771,14 +1800,18 @@ engine.runRenderLoop(() => {
 			engineSound.film.breachTorn();
 			game.mission.breachBurst();
 		}
-		// The waves (#447): the ceiling's rumble warns, then it breaks as the next wave tears in.
+		// The waves (#447): the hold's rumble warns, then the next wave comes in: through
+		// the doors high on the end wall (#594), which open for it (above); or, with
+		// `?entry=ceiling`, tearing through the ceiling.
 		if (step.waves && rules.arrival) {
 			const { hole, half } = rules.arrival;
 			if (step.waves.rumble) {
 				engineSound.film.alarm();
 				graze.jolt(shieldTuning.downShake * 0.35);
 			}
-			if (step.waves.breach !== null) {
+			if (step.waves.breach !== null && throughWall(rules.arrival)) {
+				graze.jolt(shieldTuning.downShake * 0.2);
+			} else if (step.waves.breach !== null) {
 				const below = (u: number, v: number) => ({
 					x: hole.x + u * half.x,
 					y: hole.y - 6,
@@ -1948,6 +1981,13 @@ engine.runRenderLoop(() => {
 					seatDist
 				);
 	arrivalCity?.frame(run.arrival);
+	// The doors high on the end wall (#594): open for whatever is still to come
+	// through, shut behind it; open at once under the arrival's black.
+	if (arrivalCity && rules.arrival) {
+		const foes = [run.lead, ...(run.waves?.escorts ?? [])];
+		const want = doorsWanted(rules.arrival, run.arrival, run.craft.position, foes);
+		arrivalCity.doors(want, dt, !!run.arrival && arrivalCover(run.arrival) >= 1);
+	}
 	// The HUD rides the descent hidden and powers up at the handover, as it
 	// does off the catapult (ui/intro.css, #180).
 	const arrivalHud = run.arrival && (run.arrival.phase === 'descent' ? 'launch' : 'flight');

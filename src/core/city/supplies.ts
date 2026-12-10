@@ -18,7 +18,9 @@ import { point, spread } from './placement';
 import type { CityLayout, Rect } from './layout';
 import { groundAt, levelsOf } from './levels';
 import { onLegs } from './reach';
+import type { CeilingBreach } from '../arrival/arrival';
 import { ceilingBreach } from '../arrival/ceiling';
+import { landing } from '../arrival/wall';
 import type { CassetteSites } from '../cassette/sites';
 
 /** Something in the way of a spot: true if a thing `room` metres round (x, z) would hit it. */
@@ -106,18 +108,19 @@ function roadside(layout: CityLayout, t: SupplyTuning): Spot[] {
 }
 
 /**
- * Where fights are likely in Macross City (#439 rule 5), on plan: under the
- * ceiling breach, where the waves tear in (core/waves), and, with the
+ * Where fights are likely in Macross City (#439 rule 5), on plan: where the
+ * waves come down into the streets from the way in (core/waves: under the
+ * ceiling's hole, or out from the wall's doors, #594), and, with the
  * cassette on, before the stereo's shop, where the held Zentraedi stand
  * (cassette `holdPoint`), and the record store. Not the arrival's run: the
  * intruder starts out past a lock's reach (guide/entry, rule 3).
  */
 export function likelyFights(
 	layout: CityLayout,
-	cassette: CassetteSites | null
+	cassette: CassetteSites | null,
+	breach: CeilingBreach = ceilingBreach(layout)
 ): { x: number; z: number }[] {
-	const { hole } = ceilingBreach(layout);
-	const out = [{ x: hole.x, z: hole.z }];
+	const out = [landing(breach)];
 	if (cassette)
 		for (const shop of [cassette.stereo, cassette.store])
 			out.push({ x: shop.at.x + shop.out.x * 20, z: shop.at.z + shop.out.z * 20 });

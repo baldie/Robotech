@@ -9,7 +9,7 @@
  */
 import { seeded } from '../breach/random';
 import type { Vec3 } from '../math';
-import { ARRIVAL, type Arrival, type CeilingBreach } from './arrival';
+import { ARRIVAL, throughWall, type Arrival, type CeilingBreach } from './arrival';
 
 /** m/s². The city's gravity is normal (Canon.md): plain Earth gravity. */
 export const G = 9.81;
@@ -30,8 +30,13 @@ export interface Debris {
 	readonly size: number;
 }
 
-/** The pieces that come loose, seeded so they are the same every run. */
+/**
+ * The pieces that come loose, seeded so they are the same every run. None
+ * through the wall's doors (#594): the fighter flies through an open door,
+ * it does not break one.
+ */
 export function looseDebris(breach: CeilingBreach): Debris[] {
+	if (throughWall(breach)) return [];
 	const rnd = seeded(215);
 	const out: Debris[] = [];
 	for (let i = 0; i < COUNT; i++) {
