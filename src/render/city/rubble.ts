@@ -36,7 +36,7 @@ export const RUBBLE_LOOKS: Readonly<Record<RubbleLookId, RubbleLook>> = {
 	c: { concrete: rgb('#6b625c'), wallShare: 0.2, heap: 0.85, slab: 0.55, edge: 0.6 }
 };
 
-/** `?rubble=b|c` (capture and the Options choice, #454): which look; A otherwise. */
+/** `?rubble=b|c` (Options > Experimental, the #537 card): which look; A otherwise. */
 export function pickRubbleLook(search: string): RubbleLookId {
 	const raw = new URLSearchParams(search).get('rubble')?.trim().toLowerCase();
 	return raw === 'b' || raw === 'c' ? raw : 'a';
