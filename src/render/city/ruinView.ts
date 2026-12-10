@@ -64,7 +64,7 @@ export interface RuinKit {
 	/** Puffs at most: two triangles each, taken from the glass's cap (`cede`). */
 	readonly puffs: number;
 	/** A hit in the city: harms the building it lands on, or those a blast reaches. */
-	hit(cause: string, at: Vec3, strength?: number, delayMs?: number): void;
+	hit(cause: string, at: Vec3, strength?: number, delayMs?: number, weight?: number): void;
 	/**
 	 * Every frame, `dtMs` of game time (0 while paused): what changed. `pilot`
 	 * is the pilot's feet on foot, else null: inside a badly hurt building,
@@ -253,9 +253,9 @@ export function createRuinKit(
 		ruins,
 		meshes: [view.mesh],
 		puffs: smoke.capacity,
-		hit(cause, at, strength = 1, delayMs = 0) {
+		hit(cause, at, strength = 1, delayMs = 0, weight = 1) {
 			if (!CAUSES.has(cause)) return;
-			ruins.hit(cause as RuinCause, at, seconds, strength, delayMs / 1000);
+			ruins.hit(cause as RuinCause, at, seconds, strength, delayMs / 1000, weight);
 		},
 		frame(dtMs, pilot) {
 			const dt = dtMs / 1000;

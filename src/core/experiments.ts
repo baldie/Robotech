@@ -106,17 +106,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'UN Spacy depots stand in the city. Get out, take a repair kit from one (one at a time), and hold the button beside the Veritech to mend its hull',
 		issue: 446
 	}),
-	// `?gunfx=clean` (core/gun/fx pickGunFx, render/gun): #220's even tracers back.
-	choice({
-		param: 'gunfx',
-		label: 'Gun fire look',
+	// `?learned=on` (core/mind/enabled, core/mind/learned, guide/roam LearnedRules): the
+	// Regults on their legs in the city driven by a small net trained headless (tools/mind).
+	toggle({
+		param: 'learned',
+		on: 'on',
+		label: 'Learned enemies',
 		about:
-			'Kanada: hand-drawn, ragged bolts and spiky flares that redraw as they crackle. Clean: the even tracers and stars from before',
-		issue: 588,
-		options: [
-			{ value: 'kanada', label: 'Kanada' },
-			{ value: 'clean', label: 'Clean' }
-		]
+			'The Regult battle pods think with a small neural net trained in the city, not hand-written rules. Their eyes, ears and legs are built; what they do with them was learned',
+		issue: 627
 	}),
 	// `?sdf1=old` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b, mission/breach
 	// sdf1Layout): the new CGTrader SDF-1 is the standard since #595 (verdict B); this

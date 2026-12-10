@@ -1,0 +1,295 @@
+/**
+ * The world as the learned enemies' senses read it (#627): what is solid,
+ * and what things are. Never what to do with them: there are no behaviour
+ * tags here, only a category each thing can be seen as.
+ *
+ * Built once from a city layout, the same in the game and in the headless
+ * training sim (tools/mind), so a mind trained in one reads the other the
+ * same way. Buildings are their parts' boxes (a cylinder or a wedge as the
+ * box round it: the tracer's simplification). Cars, trees and Miss Macross's
+ * billboard are upright columns. The pilot and the Veritech are added each
+ * look, as `actors`.
+ *
+ * Engine-free and deterministic.
+ */
+import { missMacross } from '../city/billboard';
+import { parkedCars, plantedTrees } from '../city/dressing';
+import { CITY, type CityLayout } from '../city/layout';
+
+/**
+ * What a thing can be seen as. The issue's list (#627) also has roof, truck,
+ * scorch and wreck: the tracer leaves them out (a van is a car, a roof is a
+ * building, scorches and wrecks are not in the core's static world yet).
+ */
+export const CATEGORIES = ['building', 'car', 'tree', 'billboard', 'pilot', 'veritech'] as const;
+export type Category = (typeof CATEGORIES)[number];
+
+export interface Solid {
+	readonly x0: number;
+	readonly x1: number;
+	readonly z0: number;
+	readonly z1: number;
+	readonly y0: number;
+	readonly y1: number;
+}
+
+/** An upright thing: its foot, its height, its radius and what it is. */
+export interface Thing {
+	readonly x: number;
+	readonly y: number;
+	readonly z: number;
+	readonly height: number;
+	readonly radius: number;
+	readonly category: Category;
+	/** Its index in `things`, for a car's alarm (once each). */
+	readonly id: number;
+}
+
+export interface MindWorld {
+	readonly solids: readonly Solid[];
+	readonly things: readonly Thing[];
+	readonly bounds: {
+		readonly x0: number;
+		readonly x1: number;
+		readonly z0: number;
+		readonly z1: number;
+	};
+	/** Solids and things by `CELL` m cell. */
+	readonly solidCells: ReadonlyMap<number, readonly number[]>;
+	readonly thingCells: ReadonlyMap<number, readonly number[]>;
+	/** The street grid's intersections, for the sim's scripted movers and spawns. */
+	readonly xs: readonly number[];
+	readonly zs: readonly number[];
+	/** Scratch stamps, so a ray visits each solid once without a Set. */
+	readonly stamp: Uint32Array;
+	stampNow: number;
+}
+
+export const CELL = 32;
+const key = (cx: number, cz: number) => (cx + 2048) * 4096 + (cz + 2048);
+const cellOf = (v: number) => Math.floor(v / CELL);
+
+function index<T>(
+	list: readonly T[],
+	span: (t: T) => [number, number, number, number]
+): Map<number, number[]> {
+	const cells = new Map<number, number[]>();
+	list.forEach((t, k) => {
+		const [x0, x1, z0, z1] = span(t);
+		for (let cx = cellOf(x0); cx <= cellOf(x1); cx++)
+			for (let cz = cellOf(z0); cz <= cellOf(z1); cz++) {
+				const at = key(cx, cz);
+				const l = cells.get(at);
+				if (l) l.push(k);
+				else cells.set(at, [k]);
+			}
+	});
+	return cells;
+}
+
+export function mindWorld(layout: CityLayout): MindWorld {
+	const solids: Solid[] = [];
+	for (const b of layout.buildings)
+		for (const p of b.parts)
+			solids.push({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: p.y0, y1: p.y1 });
+	const things: Thing[] = [];
+	const add = (t: Omit<Thing, 'id'>) => things.push({ ...t, id: things.length });
+	for (const c of parkedCars(layout))
+		add({ x: c.x, y: c.y, z: c.z, height: 1.6, radius: 2.5, category: 'car' });
+	for (const p of layout.props)
+		if (p.kind === 'tree')
+			add({ x: p.x, y: p.y, z: p.z, height: 8 * p.size, radius: 3, category: 'tree' });
+	for (const t of plantedTrees(layout))
+		add({ x: t.x, y: t.y, z: t.z, height: 8, radius: 3, category: 'tree' });
+	const board = missMacross(layout).billboard;
+	if (board)
+		add({
+			x: board.x,
+			y: board.y,
+			z: board.z,
+			height: board.height + 3,
+			radius: board.width / 2,
+			category: 'billboard'
+		});
+	const xs = layout.streets
+		.filter((s) => s.axis === 'z')
+		.map((s) => s.at)
+		.sort((a, b) => a - b);
+	const zs = layout.streets
+		.filter((s) => s.axis === 'x')
+		.map((s) => s.at)
+		.sort((a, b) => a - b);
+	return {
+		solids,
+		things,
+		bounds: { x0: CITY.x0 + 10, x1: CITY.x1 - 10, z0: CITY.z0 + 10, z1: CITY.z1 - 10 },
+		solidCells: index(solids, (s) => [s.x0, s.x1, s.z0, s.z1]),
+		thingCells: index(things, (t) => [
+			t.x - t.radius,
+			t.x + t.radius,
+			t.z - t.radius,
+			t.z + t.radius
+		]),
+		xs,
+		zs,
+		stamp: new Uint32Array(solids.length),
+		stampNow: 0
+	};
+}
+
+function nextStamp(w: MindWorld): number {
+	w.stampNow = (w.stampNow + 1) >>> 0;
+	if (w.stampNow === 0) {
+		w.stamp.fill(0);
+		w.stampNow = 1;
+	}
+	return w.stampNow;
+}
+
+/** The highest surface at (x, z) no higher than `feet` + a step: a roof, or the street (0). */
+export function groundAt(w: MindWorld, x: number, z: number, feet: number): number {
+	let g = 0;
+	for (const k of w.solidCells.get(key(cellOf(x), cellOf(z))) ?? []) {
+		const s = w.solids[k]!;
+		if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1 && s.y1 <= feet + 0.5 && s.y1 > g)
+			g = s.y1;
+	}
+	return g;
+}
+
+/** Whether a body `radius` round (x, z), from `feet` to `top`, overlaps anything solid it cannot step onto. */
+export function blocked(
+	w: MindWorld,
+	x: number,
+	z: number,
+	feet: number,
+	top: number,
+	radius: number
+): boolean {
+	const b = w.bounds;
+	if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) return true;
+	for (let cx = cellOf(x - radius); cx <= cellOf(x + radius); cx++)
+		for (let cz = cellOf(z - radius); cz <= cellOf(z + radius); cz++)
+			for (const k of w.solidCells.get(key(cx, cz)) ?? []) {
+				const s = w.solids[k]!;
+				if (s.y1 <= feet + 1.5 || s.y0 >= top) continue;
+				const dx = Math.max(s.x0 - x, 0, x - s.x1);
+				const dz = Math.max(s.z0 - z, 0, z - s.z1);
+				if (dx * dx + dz * dz < radius * radius) return true;
+			}
+	return false;
+}
+
+/** Where a 2D ray (ox, oz) + t (dx, dz), t >= 0, enters a rect: t, or Infinity. */
+function slab(
+	s: Solid,
+	ox: number,
+	oz: number,
+	dx: number,
+	dz: number
+): { t0: number; t1: number } | null {
+	let t0 = -Infinity;
+	let t1 = Infinity;
+	if (Math.abs(dx) < 1e-12) {
+		if (ox < s.x0 || ox > s.x1) return null;
+	} else {
+		const a = (s.x0 - ox) / dx;
+		const b = (s.x1 - ox) / dx;
+		t0 = Math.max(t0, Math.min(a, b));
+		t1 = Math.min(t1, Math.max(a, b));
+	}
+	if (Math.abs(dz) < 1e-12) {
+		if (oz < s.z0 || oz > s.z1) return null;
+	} else {
+		const a = (s.z0 - oz) / dz;
+		const b = (s.z1 - oz) / dz;
+		t0 = Math.max(t0, Math.min(a, b));
+		t1 = Math.min(t1, Math.max(a, b));
+	}
+	return t0 <= t1 && t1 >= 0 ? { t0, t1 } : null;
+}
+
+/**
+ * A level ray at height `y` from (x, z) along the unit (dx, dz): the distance
+ * to the first solid it meets, or Infinity inside `range`.
+ */
+export function castLevel(
+	w: MindWorld,
+	x: number,
+	y: number,
+	z: number,
+	dx: number,
+	dz: number,
+	range: number
+): number {
+	const stamp = nextStamp(w);
+	let best = Infinity;
+	const step = CELL / 2;
+	for (let f = 0; f <= range + step && f < best + CELL; f += step) {
+		const cx = cellOf(x + dx * f);
+		const cz = cellOf(z + dz * f);
+		for (const k of w.solidCells.get(key(cx, cz)) ?? []) {
+			if (w.stamp[k] === stamp) continue;
+			w.stamp[k] = stamp;
+			const s = w.solids[k]!;
+			if (y < s.y0 || y > s.y1) continue;
+			const hit = slab(s, x, z, dx, dz);
+			if (hit) {
+				const t = Math.max(0, hit.t0);
+				if (t < best) best = t;
+			}
+		}
+	}
+	return best <= range ? best : Infinity;
+}
+
+/** Whether the straight line from a to b passes through nothing solid. */
+export function clearLine(
+	w: MindWorld,
+	ax: number,
+	ay: number,
+	az: number,
+	bx: number,
+	by: number,
+	bz: number
+): boolean {
+	const dx = bx - ax;
+	const dz = bz - az;
+	const dy = by - ay;
+	const len = Math.hypot(dx, dz);
+	const stamp = nextStamp(w);
+	const step = CELL / 2;
+	const n = Math.max(1, Math.ceil(len / step));
+	for (let i = 0; i <= n; i++) {
+		const f = i / n;
+		const cx = cellOf(ax + dx * f);
+		const cz = cellOf(az + dz * f);
+		for (const k of w.solidCells.get(key(cx, cz)) ?? []) {
+			if (w.stamp[k] === stamp) continue;
+			w.stamp[k] = stamp;
+			const s = w.solids[k]!;
+			const hit = slab(s, ax, az, dx, dz);
+			if (!hit) continue;
+			const t0 = Math.max(0, hit.t0);
+			const t1 = Math.min(1, hit.t1);
+			if (t0 > t1) continue;
+			const h0 = ay + dy * t0;
+			const h1 = ay + dy * t1;
+			if (Math.min(h0, h1) < s.y1 && Math.max(h0, h1) > s.y0) return false;
+		}
+	}
+	return true;
+}
+
+/** Every thing within `range` of (x, z), by its cell: each may come more than once. */
+export function thingsNear(
+	w: MindWorld,
+	x: number,
+	z: number,
+	range: number,
+	visit: (t: Thing) => void
+): void {
+	for (let cx = cellOf(x - range); cx <= cellOf(x + range); cx++)
+		for (let cz = cellOf(z - range); cz <= cellOf(z + range); cz++)
+			for (const k of w.thingCells.get(key(cx, cz)) ?? []) visit(w.things[k]!);
+}

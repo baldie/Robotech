@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { BLIP, CHIME, shieldHitGain, WARNING } from '../core/audio/shield';
+import { MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { chainSfx, createShieldAudio, type ShieldAudioDeps, type ShieldProbe } from './shieldAudio';
 
 class FakeParam {
 	value = 0;
 	target: number | null = null;
+	tau: number | null = null;
 	events: [number, number][] = [];
-	setTargetAtTime(target: number) {
+	setTargetAtTime(target: number, ...rest: [number?, number?]) {
 		this.target = target;
+		this.tau = rest[1] ?? null;
 	}
 	setValueAtTime(value: number, when: number) {
 		this.events.push([value, when]);
@@ -450,5 +453,46 @@ describe('the protoculture radar blip (#415)', () => {
 		expect((voice!.source.buffer as { data: { url: string } }).data.url).toMatch(
 			/radar_blip.*m4a|m4a/
 		);
+	});
+});
+
+describe('the MIA hush (#637)', () => {
+	it('glides the master to nothing in about 150 ms, and back, under the mute', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		const master = ctx().gains[0]!;
+		audio.hush(true);
+		expect(master.gain.target).toBe(0);
+		expect(master.gain.tau).toBeCloseTo(MIA_HUSH_TAU);
+		audio.hush(false);
+		expect(master.gain.target).toBe(1);
+		audio.setMuted(true);
+		audio.hush(true);
+		audio.hush(false);
+		expect(master.gain.target).toBe(0);
+	});
+
+	it('holds a hush given before the context exists', async () => {
+		const { audio, ctx } = setup();
+		audio.hush(true);
+		audio.resume();
+		await settle();
+		expect(ctx().gains[0]!.gain.value).toBe(0);
+	});
+
+	it('starts no blip, sting, chime or warning while hushed, and a hit at no gain', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.hush(true);
+		audio.blip();
+		audio.sting();
+		audio.chime();
+		audio.warn();
+		expect(ctx().oscillators).toHaveLength(0);
+		expect(ctx().sources).toHaveLength(0);
+		audio.hit(1);
+		expect(voices(ctx())[0]!.gain.gain.value).toBe(0);
 	});
 });

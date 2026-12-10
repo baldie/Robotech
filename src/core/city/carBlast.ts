@@ -11,7 +11,11 @@
  */
 
 export const CAR_BLAST = {
-	/** Rounds a car takes before it blows: a gatling burst of a little under a second (20 a second, core/gun GUN). */
+	/**
+	 * Full-weight rounds a car takes before it blows: a gatling burst of a little
+	 * under a second (20 a second, core/gun GUN). The Veritech's own land at
+	 * core/combat/damage VERITECH's share (#638): 128 rounds, a missile 5.
+	 */
 	hp: 16,
 	/** Metres a car's box is widened by for a round: a tracer that grazes it counts. */
 	pad: 0.2,

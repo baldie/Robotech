@@ -21,6 +21,7 @@ import {
 } from './ruin';
 import { createInteriorStream } from './stream';
 import { createFootWorld } from '../onfoot/world';
+import { VERITECH } from '../combat/damage';
 
 const layout = macrossCity(5);
 const heights = layout.buildings.map((b) => Math.max(...b.parts.map((p) => p.y1)));
@@ -89,6 +90,33 @@ describe('Ruins (#454)', () => {
 		expect(ruins.health(i).hp).toBe(ruins.max[i]! - RUIN.damage.round);
 		// Out in the middle of nowhere: nothing.
 		expect(ruins.hit('round', { x: -1e5, y: 5, z: -1e5 }, 0)).toEqual([]);
+	});
+
+	it("lands the Veritech's own round at 1/8 and its missile at 1/2 (#638)", () => {
+		const ruins = new Ruins(layout);
+		const i = id(biggest);
+		ruins.hit('round', onWall(i), 0, 1, 0, VERITECH.round);
+		ruins.step(0);
+		expect(ruins.health(i).hp).toBe(ruins.max[i]! - RUIN.damage.round / 8);
+		const before = ruins.health(i).hp;
+		ruins.hit('missile', onWall(i), 0, 1, 0, VERITECH.missile);
+		ruins.step(0);
+		expect(ruins.health(i).hp).toBe(before - RUIN.damage.missile / 2);
+	});
+
+	it('still brings a mid-size building down under sustained fire from the Veritech (#638)', () => {
+		const sorted = layout.buildings.map(toughness).sort((a, b) => a - b);
+		const median = sorted[Math.floor(sorted.length / 2)]!;
+		const missiles = Math.ceil(median / (RUIN.damage.missile * VERITECH.missile));
+		const rounds = Math.ceil(median / (RUIN.damage.round * VERITECH.round));
+		// Two salvos of twelve, or under two minutes of the gun at 20 a second.
+		expect(missiles).toBeLessThanOrEqual(24);
+		expect(rounds / 20).toBeLessThan(120);
+		const ruins = new Ruins(layout);
+		const i = layout.buildings.findIndex((b) => toughness(b) === median);
+		for (let k = 0; k < rounds; k++) ruins.hit('round', onWall(i), 0, 1, 0, VERITECH.round);
+		ruins.step(0);
+		expect(ruins.health(i).hp).toBe(0);
 	});
 
 	it('lets a dumbfire harm every building in reach, the nearest most', () => {

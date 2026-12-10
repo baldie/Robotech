@@ -130,6 +130,49 @@ export function footCamera(
 }
 
 /**
+ * In a lift car (#634), where a camera over the shoulder has no room and the
+ * pilot's helmet hid the buttons: the eye is the pilot's own, at the head,
+ * looking along the look (the model is hidden), so the reticle in the
+ * screen's middle rests on what the pilot is looking at. A guess, not yet
+ * seen by David.
+ */
+export function carCamera(pilot: Pilot, tuning: PilotTuning): FootView {
+	const { head, dir } = lookFrom(pilot, tuning);
+	return {
+		eye: { ...head },
+		target: {
+			x: head.x + dir.x * SHOULDER.aim,
+			y: head.y + dir.y * SHOULDER.aim,
+			z: head.z + dir.z * SHOULDER.aim
+		},
+		up: { x: 0, y: 1, z: 0 },
+		boomOrientation: { x: 0, y: 0, z: 0, w: 1 },
+		floor: pilot.position.y
+	};
+}
+
+/** Seconds the camera takes to swing in to the eyes as the pilot steps into a car (#634), and back out. */
+export const CAR_SWING = 0.2;
+
+/** `a` and `b` mixed, `k` of the way to `b`: the swing in and out of a lift car (#634). */
+export function blendViews(a: FootView, b: FootView, k: number): FootView {
+	if (k <= 0) return a;
+	if (k >= 1) return b;
+	const mix = (p: Vec3, q: Vec3) => ({
+		x: p.x + (q.x - p.x) * k,
+		y: p.y + (q.y - p.y) * k,
+		z: p.z + (q.z - p.z) * k
+	});
+	return {
+		eye: mix(a.eye, b.eye),
+		target: mix(a.target, b.target),
+		up: { x: 0, y: 1, z: 0 },
+		boomOrientation: { x: 0, y: 0, z: 0, w: 1 },
+		floor: a.floor + (b.floor - a.floor) * k
+	};
+}
+
+/**
  * Each street door's leaf, as the camera meets it (not the pilot): a doorway
  * is closed to the eye, so it stays on the pilot's side of a facade.
  */

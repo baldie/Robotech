@@ -30,6 +30,8 @@ export interface ShutterView {
 	readonly triangles: number;
 	/** How many drew last frame: for a headless check. */
 	readonly drawn: number;
+	/** The rendering group it draws in: WORLD_GROUP, or CAR_GROUP while a lift car rides (#634). */
+	group(id: number): void;
 	dispose(): void;
 }
 
@@ -123,6 +125,9 @@ export function createShutterView(scene: Scene, slots: number, name = 'Shutters'
 			mesh.updateVerticesData(VertexBuffer.UVKind, uvs);
 			mesh.updateVerticesData(VertexBuffer.ColorKind, colors);
 			mesh.setEnabled(true);
+		},
+		group(id) {
+			mesh.renderingGroupId = id;
 		},
 		dispose() {
 			mesh.dispose();

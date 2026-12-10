@@ -80,6 +80,11 @@ export const STREET_DOOR = { width: 2.4, height: 2.7 } as const;
 export const INNER_DOOR = { width: 1, height: 2.2 } as const;
 /** The lift's doorway (#465), centred in its shaft's inner end: cut through, into the car (#571). */
 export const LIFT_DOOR = { width: 0.86, height: 2.2 } as const;
+/**
+ * The lift's car at its tallest (#634, #633): a storey less its slab. Over a
+ * double-height lobby the car keeps this ceiling, not the lobby's.
+ */
+export const CAR_HEIGHT = STOREY - SLAB;
 
 export type Plan = 'lobby' | 'shops' | 'open' | 'corridor' | 'offices' | 'hall';
 
