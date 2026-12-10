@@ -173,20 +173,29 @@ export class Breakables {
 	private readonly perHit: number;
 	/** Breakable placements the city holds, by kind. */
 	readonly total: Readonly<Record<BreakKind, number>>;
+	/** The lowest a car stands and the highest one reaches, metres: what a round must pass between to hit one (#479). */
+	private readonly cars: { bottom: number; top: number } | null;
 
 	constructor(placements: readonly Placement[], { lowPower }: BreakablesOptions) {
 		this.perHit = lowPower ? BREAKABLES.perHit.lowPower : BREAKABLES.perHit.desktop;
 		const total = { car: 0, pole: 0, tree: 0 };
+		let bottom = Infinity,
+			top = -Infinity;
 		for (const p of placements) {
 			const kind = breakKindOf(p.item);
 			if (!kind) continue;
 			total[kind]++;
+			if (kind === 'car') {
+				bottom = Math.min(bottom, p.y);
+				top = Math.max(top, p.y + itemSize(p.item)[1] * p.scale);
+			}
 			const key = this.key(Math.floor(p.x / CELL), Math.floor(p.z / CELL));
 			const list = this.grid.get(key);
 			if (list) list.push(p);
 			else this.grid.set(key, [p]);
 		}
 		this.total = total;
+		this.cars = total.car ? { bottom, top } : null;
 	}
 
 	private key(cx: number, cz: number) {
@@ -314,13 +323,22 @@ export class Breakables {
 	 * hit finishes off (#430).
 	 */
 	brokenCarsNear(at: Vec3, reach: number): Placement[] {
+		return this.states.size ? this.carsNear(at, reach, true) : [];
+	}
+
+	/**
+	 * Every car, whole or dented (with `broken`, dented only), that a hit at
+	 * `at` lands within `reach` metres of, as `brokenCarsNear` (#479: a missile
+	 * on a car hurts it).
+	 */
+	carsNear(at: Vec3, reach: number, broken = false): Placement[] {
 		const out: Placement[] = [];
-		if (!(reach > 0) || !this.states.size) return out;
+		if (!(reach > 0)) return out;
 		const pad = reach + 4;
 		for (let cx = Math.floor((at.x - pad) / CELL); cx <= Math.floor((at.x + pad) / CELL); cx++)
 			for (let cz = Math.floor((at.z - pad) / CELL); cz <= Math.floor((at.z + pad) / CELL); cz++)
 				for (const p of this.grid.get(this.key(cx, cz)) ?? []) {
-					if (!this.states.has(p) || breakKindOf(p.item) !== 'car') continue;
+					if ((broken && !this.states.has(p)) || breakKindOf(p.item) !== 'car') continue;
 					const [w, h, d] = itemSize(p.item);
 					const edge = Math.min(w, d) * 0.5 * p.scale;
 					const flat = Math.max(Math.hypot(p.x - at.x, p.z - at.z) - edge, 0);
@@ -328,6 +346,85 @@ export class Breakables {
 					if (Math.hypot(flat, dy) <= reach) out.push(p);
 				}
 		return out;
+	}
+
+	/**
+	 * The first car, whole or dented, a round going from `from` to `to` passes
+	 * through (#479), and how far along (0..1) it enters; null for none. A car
+	 * is its footprint turned to its heading, `pad` metres wider all round, as
+	 * tall as it stands now (a dented one, as low as it was squashed). Rounds
+	 * do not stop at cars (core/gun), so the line runs on to where it landed.
+	 */
+	carOnLine(from: Vec3, to: Vec3, pad = 0): { placement: Placement; t: number } | null {
+		if (!this.cars) return null;
+		const { bottom, top } = this.cars;
+		const dy = to.y - from.y;
+		// Only the stretch of the line low enough to touch a car.
+		let t0 = 0,
+			t1 = 1;
+		if (Math.abs(dy) < 1e-9) {
+			if (from.y < bottom - pad || from.y > top + pad) return null;
+		} else {
+			const a = (bottom - pad - from.y) / dy,
+				b = (top + pad - from.y) / dy;
+			t0 = Math.max(t0, Math.min(a, b));
+			t1 = Math.min(t1, Math.max(a, b));
+			if (t0 > t1) return null;
+		}
+		const dx = to.x - from.x,
+			dz = to.z - from.z;
+		const len = Math.hypot(dx, dz) * (t1 - t0);
+		const steps = Math.max(1, Math.ceil(len / (CELL / 2)));
+		const seen = new Set<number>();
+		let best: { placement: Placement; t: number } | null = null;
+		for (let i = 0; i <= steps; i++) {
+			const t = t0 + ((t1 - t0) * i) / steps;
+			const cx0 = Math.floor((from.x + dx * t) / CELL),
+				cz0 = Math.floor((from.z + dz * t) / CELL);
+			for (let cx = cx0 - 1; cx <= cx0 + 1; cx++)
+				for (let cz = cz0 - 1; cz <= cz0 + 1; cz++) {
+					const key = this.key(cx, cz);
+					if (seen.has(key)) continue;
+					seen.add(key);
+					for (const p of this.grid.get(key) ?? []) {
+						if (breakKindOf(p.item) !== 'car') continue;
+						const enter = this.enters(p, from, to, pad);
+						if (enter !== null && (!best || enter < best.t)) best = { placement: p, t: enter };
+					}
+				}
+		}
+		return best;
+	}
+
+	/** Where (0..1) the line from `from` to `to` enters car `p`'s box, or null if it misses. */
+	private enters(p: Placement, from: Vec3, to: Vec3, pad: number): number | null {
+		const [w, h, d] = itemSize(p.item);
+		const flat = this.states.get(p)?.flat ?? 1;
+		const c = Math.cos(p.yaw),
+			s = Math.sin(p.yaw);
+		// Into the car's own frame, as `crossed`.
+		const ox = from.x - p.x,
+			oz = from.z - p.z;
+		const vx = to.x - from.x,
+			vz = to.z - from.z;
+		const o = [ox * c - oz * s, from.y - p.y, ox * s + oz * c];
+		const v = [vx * c - vz * s, to.y - from.y, vx * s + vz * c];
+		const lo = [-(w / 2) * p.scale - pad, -pad, -(d / 2) * p.scale - pad];
+		const hi = [(w / 2) * p.scale + pad, h * p.scale * flat + pad, (d / 2) * p.scale + pad];
+		let near = 0,
+			far = 1;
+		for (let k = 0; k < 3; k++) {
+			if (Math.abs(v[k]!) < 1e-12) {
+				if (o[k]! < lo[k]! || o[k]! > hi[k]!) return null;
+				continue;
+			}
+			const a = (lo[k]! - o[k]!) / v[k]!,
+				b = (hi[k]! - o[k]!) / v[k]!;
+			near = Math.max(near, Math.min(a, b));
+			far = Math.min(far, Math.max(a, b));
+			if (near > far) return null;
+		}
+		return near;
 	}
 
 	/**

@@ -95,6 +95,17 @@ export class CarAlarms<K> {
 		return true;
 	}
 
+	/**
+	 * A car blows up (#479): if its alarm is going it chokes now, armed or not,
+	 * and it never goes off again this run.
+	 */
+	blow(key: K): void {
+		this.spent.add(key);
+		const i = this.live.findIndex((s) => s.key === key);
+		if (i >= 0) this.choked.push(...this.live.splice(i, 1));
+		this.strikes = this.strikes.filter((s) => s.key !== key);
+	}
+
 	/** A car is hit again at `due` (ms): if it is sounding, and armed, that finishes it. */
 	strike(key: K, due: number): void {
 		if (this.live.some((s) => s.key === key)) this.strikes.push({ key, due });

@@ -107,7 +107,8 @@ import {
 import type { GlassAudio } from './ui/glassAudio';
 import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
-import { pickCarAlarm } from './core/audio/carAlarm';
+import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
+import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import type { StepAudio } from './ui/stepAudio';
 import type { Vec3 } from './core/math';
 import { buildingEvent } from './core/audio/city';
@@ -821,6 +822,12 @@ function breakGlass(hit: CityHit, step: ReturnType<typeof stepRun>) {
 	if (now.boost) hit('burner', now.craft.position);
 	for (const shot of step.gun?.shots ?? [])
 		if (shot.lands === 'world') hit('round', shot.to, 1, shot.travelMs);
+	// A car on a round's line takes it (#479): from the muzzle, where the tracer starts.
+	const street = breakablesNow();
+	const muzzle = street && step.gun?.shots.length ? (game.muzzle() ?? earAt) : null;
+	if (street && muzzle)
+		for (const shot of step.gun!.shots)
+			if (shot.lands !== 'target') street.shoot(muzzle, shot.to, shot.travelMs);
 	for (const burst of step.missiles?.bursts ?? []) if (!burst.onTarget) hit('missile', burst.at);
 }
 /**
@@ -1132,8 +1139,11 @@ engine.runRenderLoop(() => {
 		if (step.intruderFire) {
 			const { shots, blasts } = step.intruderFire;
 			if (shots.length) intruderGunView.fire(shots, shots[0]!.from);
-			for (const shot of shots)
+			for (const shot of shots) {
 				if (shot.kind === 'pulse') streetHit?.('round', shot.to, 1, shot.travelMs);
+				// Its fire blows up cars as the player's does (#479).
+				if (streetHit) street?.shoot(shot.from, shot.to, shot.travelMs);
+			}
 			if (blasts.length) {
 				missileView.burst(blasts.map((at) => ({ at, onTarget: false })));
 				engineSound.film.missileBurst();
@@ -1581,6 +1591,20 @@ engine.runRenderLoop(() => {
 	const breakables = breakablesNow();
 	if (breakables) {
 		cityAudio?.hear(breakables.frame(frozen || paused ? 0 : fxDt, view.eye));
+		// A car going up (#479): the star, the bang from where it stood, and the blast on the street round it.
+		const blasts = breakables.takeBlasts();
+		if (blasts.length) {
+			missileView.burst(blasts.map((at) => ({ at, onTarget: false })));
+			const streetHit = cityHit();
+			for (const at of blasts) {
+				const heard = alarmVoice(at, camera);
+				engineSound.film.carBlast(
+					blastFalloff(Math.hypot(at.x - view.eye.x, at.y - view.eye.y, at.z - view.eye.z)),
+					heard.pan
+				);
+				streetHit?.('missile', at, CAR_BLAST.knockStrength);
+			}
+		}
 		// A headless check's hand on the props (tools): dev and test builds only.
 		if (import.meta.env.MODE !== 'production')
 			(globalThis as { __robotechBreakables?: BreakablesKit }).__robotechBreakables = breakables;

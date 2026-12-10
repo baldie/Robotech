@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest';
+import { CAR_BLAST, CarDamage, blastFalloff, pickCarBlast } from './carBlast';
+
+describe('cars blow up under fire (#479)', () => {
+	it('is on unless the kill switch says off', () => {
+		expect(pickCarBlast('')).toBe(true);
+		expect(pickCarBlast('?carblast=on')).toBe(true);
+		expect(pickCarBlast('?carblast=off')).toBe(false);
+		expect(pickCarBlast('?carblast=0')).toBe(false);
+	});
+
+	it('a car takes its hit points in rounds, then the next one blows it', () => {
+		const d = new CarDamage<string>(3);
+		d.shoot('a', 0);
+		d.shoot('a', 50);
+		expect(d.frame(60)).toEqual([
+			{ key: 'a', kind: 'hit', at: 0 },
+			{ key: 'a', kind: 'hit', at: 50 }
+		]);
+		expect(d.hits('a')).toBe(2);
+		expect(d.isWreck('a')).toBe(false);
+		d.shoot('a', 100);
+		expect(d.frame(100)).toEqual([{ key: 'a', kind: 'blast', at: 100 }]);
+		expect(d.isWreck('a')).toBe(true);
+		expect(d.wrecked).toBe(1);
+	});
+
+	it('counts a round only once it lands, in the order they land', () => {
+		const d = new CarDamage<string>(2);
+		d.shoot('a', 300);
+		d.shoot('b', 100);
+		expect(d.frame(50)).toEqual([]);
+		expect(d.frame(200)).toEqual([{ key: 'b', kind: 'hit', at: 100 }]);
+		expect(d.hits('a')).toBe(0);
+		expect(d.frame(300)).toEqual([{ key: 'a', kind: 'hit', at: 300 }]);
+	});
+
+	it('a wreck takes no more, and blows only once, however many rounds were in the air', () => {
+		const d = new CarDamage<string>(2);
+		for (let i = 0; i < 6; i++) d.shoot('a', i * 50);
+		const out = d.frame(1000);
+		expect(out.filter((h) => h.kind === 'blast')).toHaveLength(1);
+		expect(out).toHaveLength(2);
+		d.shoot('a', 1100);
+		expect(d.frame(2000)).toEqual([]);
+	});
+
+	it('a heavy hit counts for more: two missiles on a car blow it', () => {
+		const d = new CarDamage<string>();
+		d.shoot('a', 0, CAR_BLAST.missileDamage);
+		expect(d.frame(0)[0]!.kind).toBe('hit');
+		d.shoot('a', 10, CAR_BLAST.missileDamage);
+		expect(d.frame(10)[0]!.kind).toBe('blast');
+		// Nothing for nothing.
+		d.shoot('b', 0, 0);
+		expect(d.frame(20)).toEqual([]);
+	});
+
+	it('takes a burst of a little under a second of the gun pod', () => {
+		// 20 rounds a second (core/gun GUN): between half a second and a second on it.
+		expect(CAR_BLAST.hp / 20).toBeGreaterThanOrEqual(0.5);
+		expect(CAR_BLAST.hp / 20).toBeLessThanOrEqual(1);
+		expect(CAR_BLAST.missileDamage).toBeLessThan(CAR_BLAST.hp);
+		expect(2 * CAR_BLAST.missileDamage).toBeGreaterThanOrEqual(CAR_BLAST.hp);
+	});
+
+	it('a new run makes every car whole and drops the rounds in the air', () => {
+		const d = new CarDamage<string>(1);
+		d.shoot('a', 0);
+		d.frame(0);
+		d.shoot('b', 100);
+		d.reset();
+		expect(d.isWreck('a')).toBe(false);
+		expect(d.hits('a')).toBe(0);
+		expect(d.frame(1000)).toEqual([]);
+	});
+
+	it('is heard loud near and fading far, and not at all past its farthest', () => {
+		expect(blastFalloff(0)).toBe(1);
+		expect(blastFalloff(CAR_BLAST.halfAt)).toBeCloseTo(0.5, 9);
+		expect(blastFalloff(300)).toBeLessThan(blastFalloff(100));
+		expect(blastFalloff(CAR_BLAST.farthest)).toBe(0);
+		expect(blastFalloff(NaN)).toBe(0);
+	});
+});

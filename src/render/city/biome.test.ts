@@ -84,13 +84,29 @@ describe('loadCityBiome', () => {
 			graze: defaultGrazeTuning
 		});
 		expect(city.breakables).not.toBeNull();
-		// A broken prop is a prop's own instance posed again: not one mesh more.
-		expect(scene.meshes.length - before - plainMeshes).toBe(plainMeshes);
+		// A broken prop is a prop's own instance posed again: not one mesh more, but
+		// the car fires' one (#479), in the city's list and hidden until a car blows.
+		expect(scene.meshes.length - before - plainMeshes).toBe(plainMeshes + 1);
+		const fires = scene.meshes.find((m) => m.name === 'Car fires')!;
+		expect(fires.isVisible).toBe(false);
+		expect(city.view.meshes.includes(fires as never)).toBe(true);
 		expect(city.breakables!.stats()).toEqual({ broken: 0, moving: 0 });
 		city.breakables!.frame(16);
 		expect(city.breakables!.hit('stomp', { x: 0, y: 0, z: 0 })).toBeGreaterThanOrEqual(0);
 		city.breakables!.reset();
 		expect(city.breakables!.stats().broken).toBe(0);
+	});
+
+	it('builds no car fires with ?carblast=off (#479): the cars never blow', () => {
+		const scene = new Scene(new NullEngine());
+		const city = loadCityBiome(scene, '?cityseed=3&breakables=on&carblast=off', {
+			lowPower: true,
+			graze: defaultGrazeTuning
+		});
+		expect(scene.meshes.some((m) => m.name === 'Car fires')).toBe(false);
+		city.breakables!.shoot({ x: 0, y: 30, z: 0 }, { x: 0, y: -1, z: 0 });
+		city.breakables!.frame(16);
+		expect(city.breakables!.wrecks).toBe(0);
 	});
 
 	it('loads nothing for a building that is not there', async () => {

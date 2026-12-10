@@ -78,6 +78,23 @@ describe('CarAlarms', () => {
 		expect(a.sounding).toBe(0);
 	});
 
+	it('a car that blows up chokes at once, armed or not, and never sounds again (#479)', () => {
+		const a = new CarAlarms<string>(false);
+		a.start('car', at, 0);
+		a.strike('car', CAR_ALARM.armMs + 10);
+		a.blow('car');
+		expect(a.list()).toHaveLength(0);
+		expect(a.takeChoked().map((s) => s.key)).toEqual(['car']);
+		// The strike in the air finds nothing to finish.
+		a.frame(CAR_ALARM.armMs + 20);
+		expect(a.takeChoked()).toHaveLength(0);
+		expect(a.start('car', at, 100)).toBe(false);
+		// One that never sounded: nothing to choke, and it stays quiet after.
+		a.blow('quiet');
+		expect(a.takeChoked()).toHaveLength(0);
+		expect(a.start('quiet', at, 200)).toBe(false);
+	});
+
 	it('reset: silence, and every car may sound again', () => {
 		const a = new CarAlarms<string>(false);
 		a.start('car', at, 0);
