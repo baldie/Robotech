@@ -342,6 +342,30 @@ export async function loadInBabylon(
 	}
 }
 
+/**
+ * `loadInBabylon` for a GLB held in memory: the path a sealed model takes in
+ * the game (#280), bytes straight into the loader with no url at all.
+ */
+export async function loadGlbBytesInBabylon(
+	bytes: Uint8Array,
+	decoders: readonly DecoderName[] = ALL_DECODERS
+): Promise<LoadedScene> {
+	installFileXhr();
+	quietenBabylon();
+	await configureDecoders(decoders);
+	const engine = new NullEngine();
+	const scene = new Scene(engine);
+	try {
+		await appendSceneAsync(bytes, scene, { pluginExtension: '.glb' });
+		let vertices = 0;
+		for (const mesh of scene.meshes) vertices += mesh.getTotalVertices();
+		return { meshes: scene.meshes.length, vertices };
+	} finally {
+		scene.dispose();
+		engine.dispose();
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------

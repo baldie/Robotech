@@ -9,7 +9,12 @@
 //
 // The look is the pulse: a round scope, a ring going out from the pilot.
 // David chose it over a sweeping line and a square panel (#434, A).
-import { RADAR, type Radar, type RadarFrame } from '../../core/onfoot/radar';
+//
+// Every pickup is on it (#556), each kind in its own colour and, on the
+// pilot's storey, its own shape (core/onfoot/loot LOOT_LOOK): protoculture
+// still the amber dot. Over or under, every kind is a chevron in its colour.
+import { LOOT_LOOK, type LootKind } from '../../core/onfoot/loot';
+import { RADAR, type Contact, type Radar, type RadarFrame } from '../../core/onfoot/radar';
 import type { Protoculture } from '../../core/onfoot/protoculture';
 
 /** Steps a second: motion on twos. */
@@ -55,12 +60,72 @@ function inked(g: CanvasRenderingContext2D, p: Palette, width: number, colour: s
 	g.stroke();
 }
 
+/** A contact's colour: its kind's, or the scope's amber for all with `kinds` off (`?radarloot=off`). */
+function colourOf(k: Contact, p: Palette, kinds: boolean): string {
+	return kinds ? LOOT_LOOK[k.kind].colour : p.amber;
+}
+
+/** A mark on the pilot's storey at (x, y), `s` its scale: the kind's shape, inked. */
+function mark(
+	g: CanvasRenderingContext2D,
+	p: Palette,
+	kind: LootKind | null,
+	x: number,
+	y: number,
+	s: number,
+	u: number,
+	colour: string
+) {
+	const shape = kind ? LOOT_LOOK[kind].shape : 'dot';
+	g.beginPath();
+	if (shape === 'ring') {
+		g.arc(x, y, 3.2 * s, 0, Math.PI * 2);
+		inked(g, p, 2.2 * s, colour);
+		return;
+	}
+	if (shape === 'plus') {
+		const a = 4 * s;
+		g.moveTo(x - a, y);
+		g.lineTo(x + a, y);
+		g.moveTo(x, y - a);
+		g.lineTo(x, y + a);
+		inked(g, p, 2.4 * s, colour);
+		return;
+	}
+	if (shape === 'square') {
+		const a = 3.2 * s;
+		g.rect(x - a, y - a, 2 * a, 2 * a);
+	} else if (shape === 'diamond') {
+		const a = 4.4 * s;
+		g.moveTo(x, y - a);
+		g.lineTo(x + a, y);
+		g.lineTo(x, y + a);
+		g.lineTo(x - a, y);
+		g.closePath();
+	} else if (shape === 'star') {
+		for (let i = 0; i < 10; i++) {
+			const r = (i % 2 ? 2 : 4.8) * s;
+			const a = -Math.PI / 2 + (i * Math.PI) / 5;
+			if (i) g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+			else g.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+		}
+		g.closePath();
+	} else g.arc(x, y, 3.5 * s, 0, Math.PI * 2);
+	g.lineWidth = 3 * u;
+	g.strokeStyle = p.ink;
+	g.stroke();
+	g.fillStyle = colour;
+	g.fill();
+}
+
 /** Draws one frame of the scope on `g`, `size` CSS pixels square. Exported for a test. */
 export function drawRadar(
 	g: CanvasRenderingContext2D,
 	size: number,
 	frame: RadarFrame,
-	p: Palette
+	p: Palette,
+	/** Each kind in its own colour and shape (#556); off, all the amber dot of #415. */
+	kinds = true
 ) {
 	/** The part of the period the pulse ring takes to reach the edge. */
 	const travel = RADAR.travel / RADAR.period;
@@ -125,9 +190,10 @@ export function drawRadar(
 	g.fillStyle = p.phos;
 	g.fill();
 
-	// The contacts: amber, a dot on the pilot's storey, a chevron over or under.
+	// The contacts, in their kind's colour: its shape on the pilot's storey, a chevron over or under.
 	const reach = r - 6 * u;
 	for (const k of frame.contacts) {
+		const colour = colourOf(k, p, kinds);
 		if (k.rim) {
 			// A pip on the edge, pointing out.
 			const a = Math.atan2(-k.ahead, k.right);
@@ -142,7 +208,7 @@ export function drawRadar(
 			g.lineWidth = 2.5 * u;
 			g.strokeStyle = p.ink;
 			g.stroke();
-			g.fillStyle = p.amber;
+			g.fillStyle = colour;
 			g.fill();
 			g.globalAlpha = 1;
 			continue;
@@ -153,20 +219,14 @@ export function drawRadar(
 		const lit = Math.ceil(k.lit * 3) / 3;
 		g.globalAlpha = 0.5 + 0.5 * lit;
 		const s = (1 + 0.35 * lit) * u;
-		g.beginPath();
-		if (k.level === 0) {
-			g.arc(x, y, 3.5 * s, 0, Math.PI * 2);
-			g.lineWidth = 3 * u;
-			g.strokeStyle = p.ink;
-			g.stroke();
-			g.fillStyle = p.amber;
-			g.fill();
-		} else {
+		if (k.level === 0) mark(g, p, kinds ? k.kind : null, x, y, s, u, colour);
+		else {
 			const d = k.level; // 1 up, -1 down
+			g.beginPath();
 			g.moveTo(x - 5 * s, y + 2.5 * s * d);
 			g.lineTo(x, y - 2.5 * s * d);
 			g.lineTo(x + 5 * s, y + 2.5 * s * d);
-			inked(g, p, 2.5 * s, p.amber);
+			inked(g, p, 2.5 * s, colour);
 		}
 		g.globalAlpha = 1;
 	}
@@ -189,7 +249,12 @@ export interface RadarHud {
 	): void;
 }
 
-export function createRadarHud(doc: Document, blip: () => void): RadarHud {
+export function createRadarHud(
+	doc: Document,
+	blip: () => void,
+	/** Each kind in its own colour and shape (#556); false with `?radarloot=off`. */
+	kinds = true
+): RadarHud {
 	let canvas: HTMLCanvasElement | null = null;
 	let g: CanvasRenderingContext2D | null = null;
 	let colours: Palette | null = null;
@@ -227,14 +292,14 @@ export function createRadarHud(doc: Document, blip: () => void): RadarHud {
 			frame.contacts
 				.map(
 					(k) =>
-						`${k.right.toFixed(2)},${k.ahead.toFixed(2)},${k.level},${k.rim ? 1 : 0},${Math.ceil(k.lit * 3)}`
+						`${k.kind},${k.right.toFixed(2)},${k.ahead.toFixed(2)},${k.level},${k.rim ? 1 : 0},${Math.ceil(k.lit * 3)}`
 				)
 				.join(';');
 		if (key === shown) return;
 		shown = key;
 		if (canvas.width !== px) canvas.width = canvas.height = px;
 		g.setTransform(px / size, 0, 0, px / size, 0, 0);
-		drawRadar(g, size, { ...frame, phase }, colours);
+		drawRadar(g, size, { ...frame, phase }, colours, kinds);
 	}
 
 	return {

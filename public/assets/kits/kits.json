@@ -231,6 +231,31 @@
 		]
 	},
 	{
+		"id": "doll",
+		"source": "assets/private/doll/doll.glb",
+		"private": true,
+		"sourceHash": "730c0fecdf01f112",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 19414,
+		"sourceTriangles": 28162,
+		"triangles": 978,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "doll",
+				"triangles": 978,
+				"size": [
+					0.345,
+					0.447,
+					0.205
+				]
+			}
+		]
+	},
+	{
 		"id": "dumbfire",
 		"source": "assets/private/missile_box_large/scene.gltf",
 		"private": true,

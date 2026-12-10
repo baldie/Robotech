@@ -186,3 +186,71 @@ describe('the Veritech blip (#415)', () => {
 		expect(none.craft({ x: c.x, y: 500, z: c.z }, 16)).toBe(false);
 	});
 });
+
+describe('every pickup on the scope (#556)', () => {
+	const nothing = { known: () => [] as Pickup[], collected: new Set<string>() };
+	const at = { x: c.x, y: 0, z: c.z };
+	const fuel = { id: 'supply.0', kind: 'fuel' as const, x: c.x, y: 0, z: c.z + 20 };
+	const kit = { id: 'rack.3', kind: 'toolkit' as const, x: c.x + 90, y: 0, z: c.z };
+
+	it('marks the supplies and the toolkits by kind, the near on the scope, the far on its edge', () => {
+		const radar = create(
+			nothing,
+			world,
+			guess,
+			() => [],
+			() => [fuel, kit]
+		);
+		const f = radar.foot(at, 0, 16);
+		const byId = new Map(f.contacts.map((k) => [k.id, k]));
+		expect(byId.get('supply.0')).toMatchObject({ kind: 'fuel', rim: false, level: 0 });
+		expect(byId.get('supply.0')!.ahead).toBeCloseTo(20 / RADAR.range);
+		expect(byId.get('rack.3')).toMatchObject({ kind: 'toolkit', rim: true });
+	});
+
+	it('lights them with the ping, but only protoculture and the tape blip', () => {
+		const radar = create(
+			nothing,
+			world,
+			guess,
+			() => [],
+			() => [fuel]
+		);
+		const frames = run(radar, at, 0, 3 * RADAR.period);
+		expect(frames.some((f) => f.blip)).toBe(false);
+		expect(Math.max(...frames.map((f) => f.contacts[0]?.lit ?? 0))).toBe(1);
+
+		const tape = { ...fuel, id: 'cassette.tape', building: hiding, kind: 'cassette' as const };
+		const withTape = create(nothing, world, guess, () => [{ ...tape, guess: false }]);
+		expect(run(withTape, at, 0, RADAR.period).some((f) => f.blip)).toBe(true);
+	});
+
+	it('is protoculture by default, and gone once taken', () => {
+		const radar = createRadar(placed([pickup(0, 0, 10)]), world);
+		expect(radar.foot(at, 0, 16).contacts.find((k) => k.id === `${hiding}.0`)?.kind).toBe(
+			'protoculture'
+		);
+		let list = [fuel];
+		const taking = create(
+			nothing,
+			world,
+			guess,
+			() => [],
+			() => list
+		);
+		expect(taking.foot(at, 0, 16).contacts).toHaveLength(1);
+		list = [];
+		expect(taking.foot(at, 0, 16).contacts).toHaveLength(0);
+	});
+
+	it('never sounds them from the Veritech', () => {
+		const radar = create(
+			nothing,
+			world,
+			guess,
+			() => [],
+			() => [fuel]
+		);
+		expect(radar.craft(at, 16)).toBe(false);
+	});
+});

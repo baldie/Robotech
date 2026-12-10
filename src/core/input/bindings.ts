@@ -88,11 +88,16 @@ export const PAD = {
 	throttleDown: [6],
 	throttleUp: [7],
 	/**
-	 * The right trigger fires the gun pod (#220) while it is ready (Guardian or
-	 * Battloid on its legs), where the throttle means nothing; in Fighter it is
-	 * the throttle, as before.
+	 * The right trigger fires the gun pod (#220) while it is ready in Guardian
+	 * or Battloid on its legs, where the throttle means nothing; in Fighter it is
+	 * the throttle, as before...
 	 */
 	fire: [7],
+	/**
+	 * ...so in Fighter (#547) B fires the pod: beside X's missiles, and free
+	 * there (B gets out only standing still in Guardian or Battloid).
+	 */
+	fighterFire: [1],
 	/** X launches the missiles (#221), in the fighter. */
 	missile: [2],
 	/** B gets out and back in (#222); in play it does nothing else (it is the menu's back). */
@@ -187,11 +192,11 @@ export function controlRows(
 					pad: `Hold ${padOf('transform')}`,
 					touch: 'Hold the Transform button'
 				},
-				// The gun pod (#220): Guardian and Battloid, on their legs.
+				// The gun pod (#220): Guardian and Battloid, on their legs; Fighter (#547) too.
 				{
 					action: 'Fire',
 					keys: `Click · ${keyOf('fire')}`,
-					pad: padOf('fire'),
+					pad: `${padOf('fire')} · ${padOf('fighterFire')} in Fighter`,
 					touch: 'Hold the Fire button'
 				}
 			]

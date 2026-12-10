@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { ALARM_PLAYS } from '../../src/core/audio/film';
 import {
+	codecsFound,
 	intruderUrl,
 	judgeAudio,
 	shieldUrl,
@@ -119,7 +121,7 @@ describe('judgeAudio', () => {
 		files['afterburner_loop.ogg'] = { duration: 1.5, channels: 2, peak: 0.5, rms: 0.2 };
 		const { problems } = judgeAudio({ ...measured, files });
 		expect(problems).toContain('jet_engine_loop.m4a does not decode: EncodingError');
-		expect(problems).toContain('afterburner_loop: expected an .ogg and an .m4a, found 1');
+		expect(problems).toContain('afterburner_loop: expected an .ogg and an .m4a, found 1 (no .m4a)');
 		expect(problems).toContainEqual(
 			expect.stringMatching(/^afterburner_loop.ogg is 1.500 s, shorter/)
 		);
@@ -249,20 +251,64 @@ describe('judgeAudio', () => {
 });
 
 describe("David's film clips (#310)", () => {
-	it('passes one alarm in the launch and an ignition on boost; no deck, no alarm to count', () => {
-		expect(judgeAudio({ ...measured, film: { alarms: 1, ignitions: 1 } }).problems).toEqual([]);
+	it('passes one alarm in the launch, played twice running (#390), and an ignition on boost; no deck, no alarm to count', () => {
+		expect(ALARM_PLAYS).toBe(2);
+		expect(
+			judgeAudio({ ...measured, film: { alarms: ALARM_PLAYS, ignitions: 1 } }).problems
+		).toEqual([]);
 		expect(judgeAudio({ ...measured, film: { alarms: null, ignitions: 2 } }).problems).toEqual([]);
 	});
 
-	it('fails an alarm that never sounded, or sounded twice, and a boost with no ignition', () => {
-		for (const alarms of [0, 2]) {
+	it('fails an alarm that never sounded, sounded once, or sounded again, and a boost with no ignition', () => {
+		for (const alarms of [0, 1, 2 * ALARM_PLAYS]) {
 			expect(judgeAudio({ ...measured, film: { alarms, ignitions: 1 } }).problems).toContainEqual(
-				expect.stringMatching(/^The SDF-1 alarm sounded \d+ times/)
+				expect.stringMatching(/^The SDF-1 alarm played \d+ times in one launch/)
 			);
 		}
-		expect(judgeAudio({ ...measured, film: { alarms: 1, ignitions: 0 } }).problems).toEqual([
-			"Boost never played the afterburner's ignition"
+		expect(
+			judgeAudio({ ...measured, film: { alarms: ALARM_PLAYS, ignitions: 0 } }).problems
+		).toEqual(["Boost never played the afterburner's ignition"]);
+	});
+});
+
+describe('codecsFound: which codecs of a sound the check decoded (#570)', () => {
+	const file = { duration: 1, channels: 1, peak: 0.5, rms: 0.1 };
+	it('finds the .ogg and the .m4a by their exact names', () => {
+		expect(codecsFound('door_1', { 'door_1.ogg': file, 'door_1.m4a': file })).toEqual([
+			'ogg',
+			'm4a'
 		]);
+		expect(codecsFound('door_1', { 'door_1.m4a': file })).toEqual(['m4a']);
+		expect(codecsFound('door_1', {})).toEqual([]);
+	});
+
+	it('never takes a longer name that starts the same for the sound', () => {
+		const files = {
+			'afterburner_loop.ogg': file,
+			'afterburner_loop.m4a': file,
+			'big_explosion2.ogg': file,
+			'big_explosion2.m4a': file
+		};
+		expect(codecsFound('afterburner', files)).toEqual([]);
+		expect(codecsFound('big_explosion', files)).toEqual([]);
+	});
+
+	it('counts only the two codecs the game ships: another extension is no pair', () => {
+		expect(codecsFound('door_1', { 'door_1.ogg': file, 'door_1.wav': file })).toEqual(['ogg']);
+		expect(codecsFound('door_1', { 'door_1.ogg.bak': file, 'door_1.m4a': file })).toEqual(['m4a']);
+	});
+
+	it('counts a file that did not decode as found: the decode failure is its own problem', () => {
+		expect(
+			codecsFound('door_1', { 'door_1.ogg': { error: 'EncodingError' }, 'door_1.m4a': file })
+		).toEqual(['ogg', 'm4a']);
+	});
+
+	it('names the missing codec when only one was decoded', () => {
+		const files = { ...measured.files, 'door_1.ogg': file };
+		expect(judgeAudio({ ...measured, files, oneShots: ['door_1'] }).problems).toContain(
+			'door_1: expected an .ogg and an .m4a, found 1 (no .m4a)'
+		);
 	});
 });
 

@@ -21,6 +21,7 @@ import alarmAac from '../../assets/audio/sfx/sdf1_alarm.m4a?url';
 import { BURST_GAP_MS, BURST_RATES } from '../core/audio/missile';
 import { FOE_SOUND, admitVoice, type FoePlay, type FoeSoundKind } from '../core/audio/foes';
 import {
+	ALARM_PLAYS,
 	BATTLE_IDLE,
 	BURNER_IDLE,
 	BURNER_RELEASE_S,
@@ -79,7 +80,12 @@ export interface FilmOptions {
 	/** Whether Guardian is in this run (#218): only then is the footstep fetched (#310). */
 	readonly footsteps: boolean;
 	readonly random?: () => number;
-	/** The page's clock, ms (performance.now). */
+	/**
+	 * The clock a late alarm is timed on, ms: the run's (core/run Run.clock),
+	 * which moves at most MAX_FRAME_MS (core/loop) a frame, so a frame that
+	 * stalls the page for seconds never makes the deck beat's alarm too late
+	 * while the beat is still on (#570). The page's (performance.now) if absent.
+	 */
 	readonly now?: () => number;
 }
 
@@ -135,8 +141,9 @@ export interface FilmAudio extends FilmControls {
 }
 
 /**
- * A late alarm still plays if it is no later than this, joined where it would
- * be: it is 3.5 s long, and the deck beat it sounds over is 4 s.
+ * A late alarm still plays if it is no later than this on the run's clock,
+ * joined where it would be: it is 3.5 s long, and the deck beat it sounds
+ * over is 4 s.
  */
 const ALARM_LATE_S = 2;
 
@@ -172,7 +179,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	let ignition: Voice | null = null;
 	let battle = BATTLE_IDLE;
 	/**
-	 * An alarm asked for before it could play: when, on the page's clock (ms).
+	 * An alarm asked for before it could play: when, on `now`'s clock (ms).
 	 * Not the context's: that does not run before the launch press makes it,
 	 * nor while it starts.
 	 */
@@ -250,7 +257,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		const first = playUse('alarm', { offset: late });
 		const buffer = buffers.get('sdf1_alarm');
 		if (!first || !buffer || !ctx) return;
-		playUse('alarm', { at: ctx.currentTime + Math.max(0, buffer.duration - late) });
+		for (let i = 1; i < ALARM_PLAYS; i++)
+			playUse('alarm', { at: ctx.currentTime + Math.max(0, i * buffer.duration - late) });
 	}
 
 	/** Plays the use's next clip; null if it has not decoded yet (late is worse than none). */

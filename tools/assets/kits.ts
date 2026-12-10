@@ -644,6 +644,17 @@ export const KITS: readonly KitConfig[] = [
 	// Minmei's tape (#450): "Holotape" by C.U.V, re-lettered MINMEI and tinted
 	// (tools/assets/tape.ts), half again a real tape's size.
 	{
+		id: 'doll',
+		source: 'assets/private/doll/doll.glb',
+		private: true,
+		scale: 1,
+		items: [{ id: 'doll', nodes: ['geometry_0'], height: 0.45, maxTriangles: 980, whole: true }],
+		maxTextureSize: 256,
+		licence:
+			"Doll: David's own model, generated with Gemini.\nSource: assets/models/Powerups/doll.glb\nSupplied and authorised by David for use in Robotech.\n",
+		...SOFT
+	},
+	{
 		id: 'tape',
 		source: 'assets/private/minmei_disc/scene.gltf',
 		private: true,

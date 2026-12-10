@@ -10,6 +10,7 @@ import { copyBrowserDecoders, DECODER_DIR } from './decoders';
 import { buildEarth } from './earth';
 import { buildKits } from './kit';
 import { KITS } from './kits';
+import { buildSealed } from './sealed';
 import type { ModelConfig, VariantName } from './config';
 import { hashFile, writeManifest } from './manifest';
 import type { ManifestEntry } from './manifest';
@@ -399,6 +400,16 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 		console.log(
 			`assets: kept as committed, their source not on this machine (assets/private.md): ${kits.kept.join(', ')}`
 		);
+	// Sealed models (#280): bought under a licence that allows only an encrypted form.
+	const sealed = await buildSealed(await createIO(), REPO_ROOT, DEFAULT_OUT);
+	for (const e of sealed.entries) {
+		const how = sealed.kept.includes(e.id)
+			? 'kept as committed, its source not on this machine'
+			: 'sealed';
+		console.log(
+			`assets: ${e.id} ${how}: ${e.bytes} bytes -> public/assets/sealed/${e.id}/${e.file}`
+		);
+	}
 	const total = entries.reduce((sum, e) => sum + e.bytes, 0);
 	console.log(`assets: ${entries.length} variants, ${total} bytes -> ${DEFAULT_OUT}`);
 	// The line above is everything written, which is not the budgeted number.
@@ -416,6 +427,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 	const reports = [
 		...findings,
 		...kits.findings.map((k) => ({ id: `kits/${k.id}`, variant: 'kit', findings: k.findings })),
+		...sealed.findings.map((k) => ({
+			id: `sealed/${k.id}`,
+			variant: 'sealed',
+			findings: k.findings
+		})),
 		{ id: 'all', variant: '*', findings: budget }
 	];
 	for (const { id, variant, findings: list } of reports) {

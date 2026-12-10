@@ -1,0 +1,34 @@
+import { describe, expect, it } from 'vitest';
+import { byFileName, lazySfxFiles } from './lazySfxFiles';
+import { CITY_CLIP_NAMES, GLASS_SHATTER_NAMES } from '../core/audio/city';
+import { ALARM_CLIP_NAMES } from '../core/audio/carAlarm';
+import { STEP_CLIP_NAMES } from '../core/audio/steps';
+import { DOOR_CLIP_NAMES } from '../core/audio/doors';
+
+describe('lazySfxFiles (#570)', () => {
+	it('names both codecs of every sound the game loads only where it is needed', () => {
+		const files = lazySfxFiles();
+		const names = [
+			'city_ambiance_loop',
+			...CITY_CLIP_NAMES,
+			...ALARM_CLIP_NAMES,
+			...GLASS_SHATTER_NAMES,
+			...STEP_CLIP_NAMES,
+			...DOOR_CLIP_NAMES
+		];
+		for (const name of names) {
+			expect(files[`${name}.ogg`], `${name}.ogg`).toMatch(/\.ogg$/);
+			expect(files[`${name}.m4a`], `${name}.m4a`).toMatch(/\.m4a$/);
+		}
+		expect(Object.keys(files)).toHaveLength(2 * names.length);
+	});
+
+	it('keys each built URL by the plain name the judge matches, leaving out a codec it lacks', () => {
+		expect(
+			byFileName({ door_1: { ogg: '/b/door_1-Ab12.ogg', aac: '/b/door_1-Cd34.m4a' } })
+		).toEqual({ 'door_1.ogg': '/b/door_1-Ab12.ogg', 'door_1.m4a': '/b/door_1-Cd34.m4a' });
+		expect(byFileName({ glass_shatter_1: { ogg: '/g.ogg', aac: null } })).toEqual({
+			'glass_shatter_1.ogg': '/g.ogg'
+		});
+	});
+});

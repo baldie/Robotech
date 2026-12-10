@@ -4,6 +4,7 @@ import type { Part } from '../../core/city/layout';
 import { cityLayout } from '../../core/city/layout';
 import { Geo, P, type FaceStyle } from './geometry';
 import { buildInterior, solidPieces } from './interior';
+import { ITEM_TRIANGLES } from '../../core/city/kits';
 
 const city = cityLayout(1);
 
@@ -75,7 +76,9 @@ describe('buildInterior', () => {
 		// The city is ~380k triangles; one building's whole inside, all floors at
 		// once, stays under a quarter of that (seed 1's 42-storey tower is ~68k;
 		// the median building ~6k). `floors` draws fewer when that matters.
-		expect(worst).toBeLessThan(95_000);
+		// Include all three dolls, their glints and four overlapping collection bursts.
+		const pickups = 3 * ITEM_TRIANGLES['doll/doll']! + (3 + 4) * 16;
+		expect(worst + pickups).toBeLessThan(95_000);
 	});
 
 	it('can draw just the floors asked for', () => {

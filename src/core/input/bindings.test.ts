@@ -108,6 +108,9 @@ describe('the gun pod’s trigger (#220)', () => {
 	it('is Q, the mouse’s left button and the right trigger, and nothing else’s', () => {
 		expect(KEYS.fire).toEqual(['KeyQ']);
 		expect(PAD.fire).toEqual([7]);
+		// In Fighter (#547) the right trigger is the throttle: B, free there, fires.
+		expect(PAD.fighterFire).toEqual([1]);
+		expect(PAD.exit).toEqual([1]);
 		for (const [action, codes] of Object.entries(KEYS))
 			if (action !== 'fire') expect(codes).not.toContain('KeyQ');
 		// Q is not a flight key: the device layer takes it only where Guardian is.
@@ -118,7 +121,7 @@ describe('the gun pod’s trigger (#220)', () => {
 		expect(controlRows('drag', false, true).find((r) => r.action === 'Fire')).toEqual({
 			action: 'Fire',
 			keys: 'Click · Q',
-			pad: 'RT',
+			pad: 'RT · B in Fighter',
 			touch: 'Hold the Fire button'
 		});
 	});

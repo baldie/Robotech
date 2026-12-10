@@ -819,6 +819,27 @@ describe('the gun pod’s trigger (#220)', () => {
 		expect(input.firing).toBe(false);
 	});
 
+	it('armed in Fighter (#547): the right trigger stays the throttle, and B fires', () => {
+		const p = pad(0);
+		pads = [p];
+		input.setArmed(true, true);
+		p.buttons[7] = { pressed: true, value: 1 };
+		input.pollFrame();
+		expect(input.firing).toBe(false);
+		const before = input.throttle;
+		input.sampleStep(500);
+		expect(input.throttle).toBeGreaterThan(before);
+		p.buttons[7] = { pressed: false, value: 0 };
+		p.buttons[1] = { pressed: true, value: 1 };
+		input.pollFrame();
+		expect(input.firing).toBe(true);
+		// B is the gun's here, never a get-out press banked for later.
+		expect(input.consumeExit()).toBe(false);
+		input.setArmed(false);
+		input.pollFrame();
+		expect(input.firing).toBe(false);
+	});
+
 	it('lets go when focus leaves, and when Guardian goes', () => {
 		emit(canvas, 'keydown', { code: 'KeyQ' });
 		mouse('pointerdown');

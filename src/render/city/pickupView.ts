@@ -1,14 +1,10 @@
-// Protoculture pickups on screen (#361): a small crystal, made here in code
-// (an original placeholder; core/city/protoculture's kinds can later name a
-// baked model instead) in the city's cel look: a few flat light bands, ink on
-// every edge, a pale pastel glow colour, haze with distance. It turns slowly
-// and bobs softly, both in the vertex shader off one clock, so the matrices
-// never change while it waits; a small flat cel star glints beside it, so it
-// reads across a room, and a brief star bursts where one is picked up. No
-// bloom, no sprites.
+// Protoculture pickups (#361, #576): David's Gemini doll in the city's cel
+// look, thin-instanced with a slow turn and soft bob. The original crystal
+// stays visible until the kit loads, or if it fails. The glint and collection
+// burst keep their original shaders. No bloom, no sprites.
 //
-// Thin instances: three draw calls however many, a few dozen triangles. Only
-// the pickups of the building whose inside is drawn are ever handed in.
+// Three draw calls with the single-part doll, glints and bursts. At most three
+// pickups (the current building's or nearby rubble's) are handed in.
 import { Vector2, Vector3 } from '@babylonjs/core/Maths/math';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -20,7 +16,8 @@ import { PICKUP_KINDS, type Pickup } from '../../core/city/protoculture';
 import { WORLD_GROUP } from '../groups';
 import { rgb } from './geometry';
 import type { CityLook } from './looks';
-import { instanceMatrix } from './kitView';
+import { InstanceSet, instanceMatrix, loadKit } from './kitView';
+import type { Placement } from '../../core/city/dressing';
 
 /** The look, in one place (taste: colour-lighting, a guess not yet seen by David). Metres and ms. */
 export const PICKUP_LOOK = {
@@ -370,12 +367,43 @@ export function createPickupView(scene: Scene, look: CityLook): PickupView {
 	const live: { x: number; y: number; z: number; age: number }[] = [];
 	let shown = '';
 	let time = 0;
+	let dolls: InstanceSet | null = null;
+	let disposed = false;
+	void loadKit(scene, 'doll')
+		.then((items) => {
+			if (disposed || !items.has('doll/doll')) return;
+			dolls = new InstanceSet(
+				scene,
+				items,
+				[{ item: 'doll/doll', x: 0, y: 0, z: 0, yaw: 0, scale: 1, prop: -1 }],
+				{ name: 'Protoculture', look, parent: null, reach: () => 1000 }
+			);
+			dolls.setPoser((p, buffer, slot) => {
+				// Match the crystal's slow turn and five-centimetre bob.
+				const seed = Math.sin(p.x * 12.9898 + p.z * 78.233) * 43758.5453;
+				const phase = (seed - Math.floor(seed)) * 6.2831;
+				instanceMatrix(
+					buffer,
+					slot,
+					p.x,
+					p.y + Math.sin(time * 1.7 + phase) * 0.05,
+					p.z,
+					time * 0.9 + phase,
+					1
+				);
+				return true;
+			});
+			// Force the fallback and placements to refresh even if IDs stay unchanged.
+			shown = '\0';
+		})
+		.catch((e: unknown) => console.warn('Protoculture: doll model did not load', e));
 
 	const draw = (b: Instanced, count: number) => {
 		b.set(count);
 	};
 	return {
 		frame(pickups, dtMs, eye, right, up) {
+			if (disposed) return;
 			time += dtMs / 1000;
 			const key = pickups.map((p) => p.id).join();
 			if (key !== shown) {
@@ -385,9 +413,22 @@ export function createPickupView(scene: Scene, look: CityLook): PickupView {
 					instanceMatrix(crystals.buffer, i, p.x, y, p.z, 0, 1);
 					instanceMatrix(glints.buffer, i, p.x, y + HEIGHT * 0.5, p.z, 0, PICKUP_LOOK.glintRadius);
 				});
-				draw(crystals, pickups.length);
+				draw(crystals, dolls ? 0 : pickups.length);
 				draw(glints, pickups.length);
+				dolls?.replace(
+					pickups.map((p): Placement => ({
+						item: 'doll/doll',
+						x: p.x,
+						y: p.y + PICKUP_LOOK.hover,
+						z: p.z,
+						yaw: 0,
+						scale: 1,
+						prop: -1
+					}))
+				);
 			}
+			dolls?.setEye(eye);
+			dolls?.updateFixed(eye);
 			for (let i = live.length - 1; i >= 0; i--) {
 				live[i]!.age += dtMs;
 				if (live[i]!.age >= PICKUP_LOOK.burstMs) live.splice(i, 1);
@@ -427,9 +468,15 @@ export function createPickupView(scene: Scene, look: CityLook): PickupView {
 					drawCalls++;
 					triangles += per * b.mesh.thinInstanceCount;
 				}
-			return { drawCalls, triangles };
+			const kit = dolls?.stats();
+			return {
+				drawCalls: drawCalls + (kit?.drawCalls ?? 0),
+				triangles: triangles + (kit?.triangles ?? 0)
+			};
 		},
 		dispose() {
+			disposed = true;
+			dolls?.dispose();
 			for (const b of [crystals, glints, bursts]) b.mesh.dispose();
 			for (const m of mats) m.dispose();
 		}

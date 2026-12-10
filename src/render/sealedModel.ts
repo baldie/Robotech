@@ -1,0 +1,31 @@
+// Loads a sealed model (#280, core/sealed.ts): fetches its blob, opens it in
+// memory, and hands the bytes straight to Babylon's glTF loader. No .glb url,
+// blob url or file is ever made of the model, so there is nothing for a
+// player to save as a glTF. Not drawn anywhere in the game yet: the swap is
+// #282, behind an Options toggle.
+import type { AssetContainer } from '@babylonjs/core/assetContainer';
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
+import type { Scene } from '@babylonjs/core/scene';
+import '@babylonjs/loaders/glTF/2.0';
+import { unseal } from '../core/sealed';
+
+/** The blob's url, as `npm run assets` writes it (tools/assets/sealed.ts). */
+export function sealedUrl(id: string): string {
+	return `/assets/sealed/${id}/model.bin`;
+}
+
+/** The model's GLB bytes, opened from its blob. Throws when it is missing or will not open. */
+export async function openSealedModel(
+	id: string,
+	fetcher: (url: string) => Promise<Response> = (url) => fetch(url)
+): Promise<Uint8Array> {
+	const response = await fetcher(sealedUrl(id));
+	if (!response.ok) throw new Error(`${id}: ${sealedUrl(id)} answered ${response.status}`);
+	return unseal(new Uint8Array(await response.arrayBuffer()), id);
+}
+
+/** The model, loaded into an asset container (not yet added to the scene). */
+export async function loadSealedModel(scene: Scene, id: string): Promise<AssetContainer> {
+	const glb = await openSealedModel(id);
+	return LoadAssetContainerAsync(glb, scene, { pluginExtension: '.glb', name: id });
+}

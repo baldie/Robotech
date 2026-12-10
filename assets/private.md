@@ -58,6 +58,30 @@ The tape's label is lettered by the bake (`tools/assets/tape.ts`, through
 sharp's SVG renderer), so a re-bake on a machine with other fonts can differ
 by a few texels.
 
+## The CGTrader SDF-1 (#280): sealed, never readable
+
+| Model | Folder | Source |
+|---|---|---|
+| `sdf1b` | `assets/private/sdf1_cgtrader/` | "Macross SDF-1 Low-poly", bought by David on CGTrader (#230): https://www.cgtrader.com/3d-models/space/spaceship/macross-sdf-1 |
+
+Under CGTrader's **Royalty Free** licence (terms 21A.2-21A.3, 21A.6): inside a
+game only "in a proprietary format", with reasonable measures (encryption, the
+terms' own example) against a player extracting it; never redistributed. David
+chose that route on #492. So unlike the kits, not even a baked glTF is
+committed: `npm run assets` imports the FBX losslessly into
+`assets/private/sdf1_cgtrader/lossless.glb` (FBX2glTF, fetched once into
+`assets/private/.tools/`), bakes a runtime model from it and seals it
+(`tools/assets/sealed.ts`, `src/core/sealed.ts`) into
+`public/assets/sealed/sdf1b/model.bin`, recorded in
+`public/assets/sealed/sealed.json`. Only those two files are committed.
+
+To re-bake: copy David's purchase (`assets/source/sdf1_b/` in his main
+checkout: `SDF-1 fbx/`, `SDF-1 obj/`, `maps/`) into
+`assets/private/sdf1_cgtrader/`, keeping its folders, then follow the steps
+below. Without the source, `npm run assets` keeps the committed blob only if
+its size and hash match `sealed.json`, and `assets:verify` checks the same and
+fails on any readable glTF in `public/assets/sealed/`.
+
 ## Re-baking them
 
 1. Unzip each pack's glTF download (David's copies are in

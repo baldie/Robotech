@@ -53,7 +53,7 @@ import {
 	cutsceneOn,
 	shotView
 } from './core/cassette/cassette';
-import { pickSongStyle } from './core/audio/cassetteSong';
+import { musicDuck } from './core/audio/cassetteSong';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
 import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
@@ -145,7 +145,9 @@ import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
-import { GUN, gunReady, type Shot } from './core/gun/gun';
+import { lootOfSupply, pickRadarLoot, type LootPoint } from './core/onfoot/loot';
+import type { LootBeams } from './render/city/lootBeams';
+import { fighterAim, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
 	aimToScreen,
@@ -313,6 +315,8 @@ let guardianCode = guardianTuning ? await importGuardianCode() : null;
  * switch, is #360's mouse that does neither.
  */
 const mouseAim = pickMouseAim(search);
+/** The gun pod in Fighter (#547): on, unless `?fightergun=off`, a debug kill switch. */
+const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
 /** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
 const lookTilt = pickLookTilt(search);
 /** The street seat's tilt a step back (#546), to draw it between steps. */
@@ -330,7 +334,11 @@ const input = createFlightInput(canvas, {
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(search);
 // Guardian's footsteps (#310) are fetched only where Guardian is.
-const engineSound = createEngineAudio(search, undefined, { footsteps: !!guardianTuning });
+// A late alarm is timed on the run's clock (#570): `run` is made below, before any alarm.
+const engineSound = createEngineAudio(search, undefined, {
+	footsteps: !!guardianTuning,
+	now: () => run.clock
+});
 // The graze shield (#190): a bubble and a hit sound on every graze; ?shield=off for
 // neither. It is the player's health too (#227): it drains, refills, and with it
 // down a hit lands hard. ?shield=off turns that off with it.
@@ -348,7 +356,8 @@ const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
 // The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
 // building that hides one. Standard with Protoculture (`?protoculture=off` drops it). The pulse look (#434, A).
-const radarHud = createRadarHud(document, () => shieldSound.blip());
+// Every pickup on it in its own colour and shape (#556); `?radarloot=off` keeps the amber of #415.
+const radarHud = createRadarHud(document, () => shieldSound.blip(), pickRadarLoot(search));
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(search);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
@@ -479,7 +488,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		// The waves (#447): the intruder you followed in is the first.
 		waves,
 		// Guardian mode (#218) stands on the city's boxes.
-		// The gun pod (#220) fires down the street seat's line.
+		// The gun pod (#220) fires down the street seat's line; in Fighter (#547)
+		// down the nose, unless `?fightergun=off` (a kill switch).
 		guardian:
 			guardianTuning && guardianCode
 				? {
@@ -487,6 +497,7 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						ground: city.solid,
 						step: guardianCode.core.stepGuardian,
 						aim: guardianCode.view.gunAim,
+						fighterAim: fighterGun ? fighterAim : null,
 						// Looking up and down (#546): the view and the gun's line tilt.
 						look: lookTilt ? LOOK : null
 					}
@@ -860,6 +871,55 @@ const liftFade = document.querySelector<HTMLElement>('#lift-fade')!;
 let liftFadeShown = 0;
 /** The supplies' view (#443): the city's, once a run has supplies in it. */
 let supplyView: SupplyView | null = null;
+/** The loot beams (#556), made the first time the run is in the city. */
+let lootBeams: LootBeams | null = null;
+/** Every pickup still to take (#556), and what it was gathered from. */
+let lootPoints: readonly LootPoint[] = [];
+let lootSaid = '';
+let lootAt = -Infinity;
+/**
+ * Every pickup still to take in the city (#556), for the radar and the
+ * beams: the protoculture placed so far, the run's supplies, the depots'
+ * toolkits (none while one is carried), and Minmei's tape, or the stereo
+ * while it is carried. Gathered again when a pickup is taken, else twice a
+ * second (a building's protoculture is placed as the pilot reaches it).
+ */
+function lootFrame(eye: Vec3, inCity: boolean) {
+	const kit = arrivalCity?.city ?? city ?? null;
+	if (!kit || !inCity) {
+		lootBeams?.frame([], eye);
+		return;
+	}
+	const proto = kit.foot?.protoculture ?? null;
+	const r = run.repair;
+	const said = `${run.supplies?.length ?? -1}|${r?.toolkit}|${r?.gone.length}|${proto?.collected.size}|${run.cassette?.phase}`;
+	const now = performance.now();
+	if (said !== lootSaid || now - lootAt > 500) {
+		lootSaid = said;
+		lootAt = now;
+		const points: LootPoint[] = [];
+		if (proto)
+			for (let id = 0; id < kit.layout.buildings.length; id++)
+				for (const p of proto.known(id) ?? [])
+					if (!proto.collected.has(p.id))
+						points.push({ id: p.id, kind: 'protoculture', x: p.x, y: p.y, z: p.z });
+		for (const s of run.supplies ?? [])
+			points.push({ id: `supply.${s.id}`, kind: lootOfSupply(s.kind), x: s.x, y: s.y, z: s.z });
+		if (r && !r.toolkit)
+			for (const k of rules.repair?.racks ?? [])
+				if (!r.gone.includes(k.building))
+					points.push({ id: `rack.${k.building}`, kind: 'toolkit', ...k.at });
+		for (const t of kit.cassette.targets())
+			points.push({ id: t.id, kind: 'cassette', x: t.x, y: t.y, z: t.z });
+		const key = points.map((p) => p.id).join(' ');
+		if (key !== lootPoints.map((p) => p.id).join(' ')) lootPoints = points;
+	}
+	kit.loot.show(lootPoints);
+	lootBeams = kit.loot.beams();
+	lootBeams?.frame(lootPoints, eye);
+	const count = String(lootPoints.length);
+	if (document.body.dataset['loot'] !== count) document.body.dataset['loot'] = count;
+}
 /**
  * Breaking glass (#363, Options > Experimental): the city's glass while the
  * run is in the city with the toggle on, else null.
@@ -951,7 +1011,7 @@ function holeShots(step: ReturnType<typeof stepRun>, landed: readonly Shot[]) {
 	if (!holes || rules === spaceRules) return;
 	const shots: HoleShot[] = [];
 	const fired = step.gun?.shots ?? [];
-	const muzzle = fired.length ? (game.muzzle() ?? earAt) : null;
+	const muzzle = fired.length ? (muzzleOf(step.run) ?? earAt) : null;
 	if (muzzle)
 		fired.forEach((s, i) => {
 			if (s.lands === 'world' && landed[i] === s)
@@ -1076,7 +1136,7 @@ function breakGlass(
 	// A car on a round's line takes it (#479): from the muzzle, where the tracer starts.
 	// A round a tree stopped (#480) never reaches the car behind it.
 	const street = breakablesNow();
-	const muzzle = street && shots.length ? (game.muzzle() ?? earAt) : null;
+	const muzzle = street && shots.length ? (muzzleOf(now) ?? earAt) : null;
 	if (street && muzzle)
 		for (const shot of shots)
 			if (shot.lands !== 'target') street.shoot(muzzle, shot.to, shot.travelMs);
@@ -1241,6 +1301,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	kit?.show(c && sites ? c.phase : null);
 	if (!c || !kit || !sites) {
 		discMark.update(discShown(null, { ended: msSinceEnd(run) !== null, forced: discShow }));
+		soundtrack.duck(1);
 		return;
 	}
 	cassetteView ??= kit.view();
@@ -1253,15 +1314,18 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	if (document.body.dataset['cassetteDrawn'] !== said)
 		document.body.dataset['cassetteDrawn'] = said;
 	discMark.update(discShown(c.phase, { ended: msSinceEnd(run) !== null, forced: discShow }));
-	if (!cassetteAudioAsked && c.phase === 'playing') {
+	// David's recording (#569): fetched once the tape is picked up, never at boot.
+	if (!cassetteAudioAsked && (c.phase === 'carried' || c.phase === 'playing')) {
 		cassetteAudioAsked = true;
 		void import('./ui/cassetteAudio')
 			.then(({ createCassetteAudio }) => {
-				cassetteAudio = createCassetteAudio(engineSound, pickSongStyle(search));
+				cassetteAudio = createCassetteAudio(engineSound);
 			})
 			.catch((error: unknown) => console.error("Minmei's cassette could not load", error));
 	}
-	cassetteAudio?.frame(sites.stereo.at, live && c.phase === 'playing', ear);
+	const heard = cassetteAudio?.frame(sites.stereo.at, live && c.phase === 'playing', ear) ?? 0;
+	// The soundtrack dips under the song near the stereo.
+	soundtrack.duck(musicDuck(heard));
 }
 /** The Get out / Get in button (#222): which, if either, the run allows now. */
 function exitOffer(): ExitOffer {
@@ -1310,6 +1374,8 @@ function reset(again = false) {
 	shieldSound.stop();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
 	soundtrack.restart();
+	// And Minmei's song from its top, when the tape goes in again (#569).
+	cassetteAudio?.rewind();
 	// The doors' slam must not play on into the new run (#234 review).
 	engineSound.stopDoors();
 	engineSound.film.stop();
@@ -1477,6 +1543,16 @@ function lens(): Lens {
 	const fov = game.scene.activeCamera?.fov ?? 0.83;
 	return { fov, aspect: h > 0 ? w / h : 1, vertical: w >= h };
 }
+/**
+ * Where the player's rounds leave (#220): the pod's muzzle as last drawn. In
+ * Fighter (#547) the core's own, on the craft this step: at flight speed the
+ * drawn bone is a frame behind, metres back along the line.
+ */
+function muzzleOf(now: Run): Vec3 | null {
+	return now.mode?.form === 'fighter' && rules.guardian?.fighterAim
+		? fighterMuzzle(now.craft)
+		: game.muzzle();
+}
 /** The mouse's sight, clamped, when the gun is ready and the mouse is what the player uses. */
 function sightNow(): Sight | null {
 	if (!mouseAim || !rules.guardian?.aim || run.foot || !gunReady(run.mode)) return null;
@@ -1560,7 +1636,7 @@ engine.runRenderLoop(() => {
 		const street = breakablesNow();
 		const gunShots =
 			step.gun?.shots.length && street
-				? street.shootTrees(game.muzzle() ?? run.craft.position, step.gun.shots)
+				? street.shootTrees(muzzleOf(step.run) ?? step.run.craft.position, step.gun.shots)
 				: (step.gun?.shots ?? []);
 		const streetHit = cityHit();
 		if (streetHit) breakGlass(streetHit, step, gunShots);
@@ -1630,7 +1706,7 @@ engine.runRenderLoop(() => {
 		// the camera; the one that brings the intruder down blooms where it fell.
 		if (step.gun) {
 			if (gunShots.length) {
-				gunView.fire(gunShots, game.muzzle());
+				gunView.fire(gunShots, muzzleOf(step.run));
 				thud = kick(thud, GUN.kick * gunShots.length);
 			}
 			if (step.gun.events.includes('killed') && (step.gun.killedAt ?? run.lead)) {
@@ -1996,11 +2072,12 @@ engine.runRenderLoop(() => {
 	engineSound.update(thrust, dt);
 	// Boost's ignition and the battle's distant fire (#310).
 	engineSound.film.frame(run.boost, dt);
-	// The gun pod (#220): ready in Guardian or Battloid on its legs. The pad's
-	// trigger is the gun's then, its button shows, and the fire sounds while held.
-	// MIA (#441): the run is over as far as the buttons go.
+	// The gun pod (#220): ready in Guardian or Battloid on its legs, and in
+	// Fighter folded (#547). The pad's trigger is the walker's gun then (in
+	// Fighter it stays the throttle, and B fires), its button shows, and the
+	// fire sounds while held. MIA (#441): the run is over as far as the buttons go.
 	const armed =
-		gunReady(run.mode) &&
+		gunReady(run.mode, !!rules.guardian?.fighterAim) &&
 		!!rules.guardian?.aim &&
 		ended === null &&
 		down === null &&
@@ -2009,7 +2086,7 @@ engine.runRenderLoop(() => {
 	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
 	if (guardianOffered && transformButton.hidden !== !!run.foot) transformButton.hidden = !!run.foot;
 	exitButton.show(paused || ended !== null || down !== null ? null : exitOffer());
-	input.setArmed(armed);
+	input.setArmed(armed, run.mode?.form === 'fighter');
 	fire.show(armed);
 	// The mouse's gun reticle (#397): the OS cursor hides over the canvas while
 	// it aims, and the model turns toward it, a little.
@@ -2205,6 +2282,8 @@ engine.runRenderLoop(() => {
 	const suppliesNow = (arrivalCity?.city ?? city)?.supplies ?? null;
 	if (suppliesNow && run.supplies) supplyView = suppliesNow.view();
 	supplyView?.frame(run.supplies, view.eye);
+	// Every pickup's loot beam (#556), and the list the radar marks.
+	lootFrame(view.eye, inCity);
 	if (run.supplies) {
 		const said = String(run.supplies.length);
 		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;

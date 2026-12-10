@@ -322,14 +322,21 @@ nav,
 #battloid:not([hidden]) ~ #fire {
 	--thumb-slot: 2;
 }
-/* The missiles (#221) are the fighter's, the gun the walker's: the two never
-   show together, so Missiles takes Fire's slot. In space, with no Transform
-   button, it is the foot of the column. */
+/* The missiles (#221) are the fighter's: out of it they hide, so Missiles takes
+   Fire's slot. In Fighter the gun fires too (#547) and Missiles sits one slot
+   over Fire. In space, with no Transform button or gun, it is the foot of the
+   column. */
 #transform[hidden] ~ #missile {
 	--thumb-slot: 0;
 }
 #battloid:not([hidden]) ~ #missile {
 	--thumb-slot: 2;
+}
+#fire:not([hidden]) ~ #missile {
+	--thumb-slot: 2;
+}
+#battloid:not([hidden]) ~ #fire:not([hidden]) ~ #missile {
+	--thumb-slot: 3;
 }
 #battloid,
 #fire,

@@ -1,0 +1,205 @@
+[
+	{
+		"id": "sdf1b",
+		"title": "Macross SDF-1 Low-poly (CGTrader)",
+		"source": "assets/private/sdf1_cgtrader/SDF-1 fbx/SDF-1.FBX",
+		"sourceHash": "f10a7a786c528530",
+		"file": "model.bin",
+		"bytes": 1190428,
+		"hash": "7c000ef221f5feb7",
+		"plainBytes": 1190392,
+		"plainHash": "d1466b0031dc96e5",
+		"obj": {
+			"triangles": 37220,
+			"objects": 124
+		},
+		"lossless": {
+			"nodes": 139,
+			"meshes": 124,
+			"primitives": 124,
+			"triangles": 37228,
+			"vertices": 69972,
+			"materials": 13,
+			"textures": [
+				{
+					"name": "body map light.jpg",
+					"size": [
+						4000,
+						2000
+					],
+					"bytes": 1758199
+				},
+				{
+					"name": "body map light.jpg",
+					"size": [
+						4000,
+						2000
+					],
+					"bytes": 1758199
+				},
+				{
+					"name": "chest n thigh map.jpg",
+					"size": [
+						4000,
+						2000
+					],
+					"bytes": 1833664
+				},
+				{
+					"name": "Leg parts.jpg",
+					"size": [
+						4000,
+						2000
+					],
+					"bytes": 1301276
+				},
+				{
+					"name": "ARMD n ARM.jpg",
+					"size": [
+						4000,
+						2000
+					],
+					"bytes": 1638983
+				},
+				{
+					"name": "ARMD1.jpg",
+					"size": [
+						4000,
+						2000
+					],
+					"bytes": 1563715
+				},
+				{
+					"name": "SDF turret map.jpg",
+					"size": [
+						4000,
+						2000
+					],
+					"bytes": 1808864
+				},
+				{
+					"name": "gun map1.jpg",
+					"size": [
+						4000,
+						2000
+					],
+					"bytes": 1734755
+				},
+				{
+					"name": "Leg map.jpg",
+					"size": [
+						4000,
+						2000
+					],
+					"bytes": 1598363
+				},
+				{
+					"name": "Map #17",
+					"size": [
+						1,
+						1
+					],
+					"bytes": 70
+				}
+			],
+			"animations": [
+				{
+					"name": "Take 001",
+					"channels": 34,
+					"seconds": 24.67
+				}
+			],
+			"size": [
+				67.98,
+				39.16,
+				161.41
+			]
+		},
+		"runtime": {
+			"nodes": 137,
+			"meshes": 124,
+			"primitives": 124,
+			"triangles": 37228,
+			"vertices": 69972,
+			"materials": 13,
+			"textures": [
+				{
+					"name": "body map light.jpg",
+					"size": [
+						2048,
+						1024
+					],
+					"bytes": 78328
+				},
+				{
+					"name": "chest n thigh map.jpg",
+					"size": [
+						2048,
+						1024
+					],
+					"bytes": 45636
+				},
+				{
+					"name": "Leg parts.jpg",
+					"size": [
+						2048,
+						1024
+					],
+					"bytes": 53518
+				},
+				{
+					"name": "ARMD n ARM.jpg",
+					"size": [
+						2048,
+						1024
+					],
+					"bytes": 80726
+				},
+				{
+					"name": "ARMD1.jpg",
+					"size": [
+						2048,
+						1024
+					],
+					"bytes": 59908
+				},
+				{
+					"name": "SDF turret map.jpg",
+					"size": [
+						2048,
+						1024
+					],
+					"bytes": 95664
+				},
+				{
+					"name": "gun map1.jpg",
+					"size": [
+						2048,
+						1024
+					],
+					"bytes": 86114
+				},
+				{
+					"name": "Leg map.jpg",
+					"size": [
+						2048,
+						1024
+					],
+					"bytes": 36306
+				}
+			],
+			"animations": [
+				{
+					"name": "Take 001",
+					"channels": 32,
+					"seconds": 24.67
+				}
+			],
+			"size": [
+				67.98,
+				39.16,
+				161.41
+			]
+		}
+	}
+]
