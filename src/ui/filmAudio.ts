@@ -133,9 +133,10 @@ export interface FilmAudio extends FilmControls {
 	/**
 	 * Inside the engine's graph build: from here clips play into `out` (the
 	 * engine's master, after which the mute sits), the battle's distant fire
-	 * into `far` (the ambience's low-pass, so it is as far off as the bed).
+	 * into `far` (the ambience's low-pass, so it is as far off as the bed),
+	 * the killing blow into `own` (#637: past the MIA hush), else into `out`.
 	 */
-	attach(ctx: AudioContext, out: AudioNode, far: AudioNode): void;
+	attach(ctx: AudioContext, out: AudioNode, far: AudioNode, own?: AudioNode): void;
 	/** How many times each use has started a clip, for the audio check. */
 	plays(): Readonly<Record<FilmUseName, number>>;
 }
@@ -175,6 +176,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	let ctx: AudioContext | null = null;
 	let out: AudioNode | null = null;
 	let far: AudioNode | null = null;
+	let own: AudioNode | null = null;
 	let burner = BURNER_IDLE;
 	let ignition: Voice | null = null;
 	let battle = BATTLE_IDLE;
@@ -351,10 +353,11 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	}
 
 	return {
-		attach(c, master, ambience) {
+		attach(c, master, ambience, blow) {
 			ctx = c;
 			out = master;
 			far = ambience;
+			own = blow ?? null;
 			for (const clip of FILM_CLIP_NAMES) {
 				if (clip === 'mech_footstep') continue;
 				decodeClip(c, clip).catch((error: unknown) =>
@@ -410,7 +413,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			});
 		},
 		kill() {
-			playUse('kill');
+			playUse('kill', { to: own ?? out });
 		},
 		breachTorn() {
 			playUse('breachBlast');
