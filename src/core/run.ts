@@ -1641,7 +1641,7 @@ function foot(
 	const at = run.foot.position;
 	const boxes = [
 		...world.near(at.x, at.z, 2.5, at.y - 3, at.y + tuning.height + 3),
-		code.machineBox(craft, mode, guardian.tuning)
+		...code.machineSolids(craft, mode, guardian.tuning)
 	];
 	const step = code.stepPilot(run.foot, intent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
 	// Not while a spare is still on its lift (#451).
