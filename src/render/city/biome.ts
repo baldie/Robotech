@@ -60,7 +60,7 @@ import {
 	type Blocked
 } from '../../core/city/supplies';
 import type { Supply } from '../../core/meters/supplies';
-import { createSupplyView, type SupplyView } from './supplyView';
+import { createSupplyView, pickDumbfireCrate, type SupplyView } from './supplyView';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 
 export interface CityBiome {
@@ -187,7 +187,7 @@ export function loadCityBiome(
 	const glass = pickGlass(search) ? createGlassKit(scene, layout, look, { lowPower }) : null;
 	// Car alarms (#430, Options > Experimental > Car alarms): a dented car's alarm goes off.
 	const breakables = breakable
-		? createBreakablesKit(props, { lowPower, alarms: pickCarAlarm(search) !== null })
+		? createBreakablesKit(props, { lowPower, alarms: pickCarAlarm(search) })
 		: null;
 	const view: CityView = {
 		...shell,
@@ -246,7 +246,7 @@ function suppliesKit(
 	const lined = wantsLineUp(search) ? lineUp(layout, citySpawn(layout, search)) : null;
 	return {
 		place: (seed) => lined ?? placeSupplies(layout, (blocked ??= clearOf(proxies)), seed),
-		view: () => (view ??= createSupplyView(scene, look))
+		view: () => (view ??= createSupplyView(scene, look, pickDumbfireCrate(search)))
 	};
 }
 
