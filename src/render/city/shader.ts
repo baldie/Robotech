@@ -20,6 +20,7 @@ import {
 	shopGate
 } from '../../core/city/facade';
 import { ASPHALT_BROAD, ASPHALT_FINE, ASPHALT_WEAR } from './asphalt';
+import { SEED_STEPS } from './geometry';
 import { CONTACT_DECL, shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
 
 /** GLSL float literal. */
@@ -49,7 +50,7 @@ const PLATED_WALL = /* glsl */ `
 		vec3 sAxis = normalize(cross(n, vec3(0.0, 1.0, 0.0)));
 		vec2 mpp = pixel * away / sqrt(max(vec2(1.0 - dot(seen, sAxis) * dot(seen, sAxis), 1.0 - seen.y * seen.y), 0.02));
 		float px = max(mpp.x, mpp.y);
-		float wallSeed = vExtra.y * 53.0 + (alongX ? 7.0 : 0.0);
+		float wallSeed = faceSeed * 53.0 + (alongX ? 7.0 : 0.0);
 		// Columns: a 48 m run cut at 16, 24 or 32 m. Rows: a 96 m run cut at 32, 48 or 64 m.
 		float sup = floor(s / 48.0);
 		float split = 16.0 + 8.0 * floor(hash(vec2(sup, wallSeed)) * 2.999);
@@ -264,6 +265,10 @@ void main() {
 	bool shops = mod(flags, 2.0) > 0.5;
 	bool noInk = mod(floor(flags / 2.0 + 0.01), 2.0) > 0.5;
 	vec2 uv = vUV;
+	// Back on its whole step (geometry.ts steadySeed): the interpolated seed is
+	// off by a hair that moves with the camera, and every hash below would
+	// turn that hair into a different panel or tint at every pixel (#486).
+	float faceSeed = floor(vExtra.y * ${SEED_STEPS.toFixed(1)} + 0.5) / ${SEED_STEPS.toFixed(1)};
 	vec2 fw = fwidth(uv);
 	float y = vExtra.x + uv.y;
 	float fy = fw.y;
@@ -307,7 +312,7 @@ void main() {
 		glass *= ${glassGate()};
 		// A few panes catch the light differently, per building.
 		vec2 cell = floor(vec2(uv.x / 3.2, y / 4.0));
-		glassColor *= 0.88 + 0.24 * hash(cell + vExtra.y * 91.0);
+		glassColor *= 0.88 + 0.24 * hash(cell + faceSeed * 91.0);
 		${FACADE_TRIM}
 	}
 	if (wall && shops && ${shopGate()}) {
@@ -328,7 +333,7 @@ void main() {
 	}
 	if (glass > 0.0) {
 		// Cel glass: a slanting band of glint across each facade, like the stills.
-		float s = fract((uv.x + y * 0.7) / 23.0 + vExtra.y);
+		float s = fract((uv.x + y * 0.7) / 23.0 + faceSeed);
 		float glint = pulse(s * 23.0, 2.0, 3.4, 23.0, max(fw.x, fy)) + 0.6 * pulse(s * 23.0, 4.2, 4.9, 23.0, max(fw.x, fy));
 		vec3 g = mix(glassColor, vec3(0.92, 0.97, 1.0), 0.55 * glint);
 		albedo = mix(albedo, g, glass);

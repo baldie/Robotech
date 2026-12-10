@@ -33,7 +33,9 @@ import {
 import type { CityLayout } from '../../core/city/layout';
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
+import { SEED_STEPS, steadySeed } from './geometry';
 import type { CityLook } from './looks';
+import { decalDepth } from '../decalDepth';
 
 /** The look, one place. Taste call (materials, David's category): every value a guess. */
 export const GLASS_LOOK = {
@@ -169,7 +171,10 @@ float toFrame(vec2 c, vec2 dir, vec2 size) {
 void main(void) {
 	vec2 size = vPane.xy;
 	float look = floor(vPane.z + 0.5);
-	float seed = vPane.w * 97.0;
+	// Back on its whole step first (geometry.ts steadySeed): interpolated, the
+	// seed is off by a hair that moves with the camera, and every h1 below
+	// would turn it into a different hole at every pixel (#486).
+	float seed = floor(vPane.w * ${glslFloat(SEED_STEPS)} + 0.5) * (97.0 / ${glslFloat(SEED_STEPS)});
 	vec2 c = size * vec2(0.3 + 0.4 * h1(seed + 1.0), 0.35 + 0.3 * h1(seed + 2.0));
 	float teeth = 7.0 + floor(h1(seed + 3.0) * 5.0);
 	float valley = 0.9;
@@ -435,7 +440,7 @@ export function createGlassKit(
 	let insideOf = NO_INSIDE;
 	paneMaterial.setFloat('insideOf', insideOf);
 	// Pulled toward the eye in depth as well as lifted: never fights its wall.
-	paneMaterial.zOffset = -2;
+	decalDepth(paneMaterial);
 	panes.mesh.material = paneMaterial;
 	let paneCount = 0;
 
@@ -483,7 +488,7 @@ export function createGlassKit(
 	flakeMaterial.setVector3('tint', new Vector3(...GLASS_LOOK.glitter));
 	flakeMaterial.setFloat('sparkle', GLASS_LOOK.sparkle);
 	// Lies on the pavement: pulled forward in depth, like the lane paint.
-	flakeMaterial.zOffset = -2;
+	decalDepth(flakeMaterial);
 	flakes.mesh.material = flakeMaterial;
 
 	const materials = [paneMaterial, shardMaterial, flakeMaterial];
@@ -522,7 +527,7 @@ export function createGlassKit(
 			const i = slot * 4 + k;
 			pos.set([cx + ax * u, pane.y + v, cz + az * u], i * 3);
 			uv.set([u + hw, v + hh], i * 2);
-			info.set([pane.width, pane.height, pane.variant, pane.seed], i * 4);
+			info.set([pane.width, pane.height, pane.variant, steadySeed(pane.seed)], i * 4);
 			side.set([ox, oz, building], i * 3);
 		});
 	}

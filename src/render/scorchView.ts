@@ -28,6 +28,7 @@ import {
 	type ScorchPool
 } from '../core/exhaust/scorch';
 import { WORLD_GROUP } from './groups';
+import { decalDepth } from './decalDepth';
 
 type RGB = readonly [number, number, number];
 
@@ -155,7 +156,7 @@ export function createScorchView(scene: Scene, capacity: number, look: ScorchLoo
 	material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
 	material.disableDepthWrite = true;
 	material.backFaceCulling = false;
-	material.zOffset = -2;
+	decalDepth(material);
 	const v3 = (c: RGB) => new Vector3(c[0], c[1], c[2]);
 	material.setVector3('soot', v3(look.soot));
 	material.setFloat('opacity', look.opacity);

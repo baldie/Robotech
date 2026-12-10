@@ -103,6 +103,9 @@ export const PAD = {
 	back: [1, 9],
 	up: [12],
 	down: [13],
+	/** The d-pad across: a lift panel's columns (#517). */
+	left: [14],
+	right: [15],
 	replay: [0, 9],
 	launch: [0, 9]
 } as const satisfies Record<string, readonly number[]>;
@@ -220,6 +223,13 @@ export function controlRows(
 						keys: `${keyOf('jump')} / hold ${keyOf('crouch')}`,
 						pad: `${padOf('jump')} / hold ${padOf('crouch')}`,
 						touch: '—'
+					},
+					// The lift's panel (#465), on a pad too (#517).
+					{
+						action: 'On foot: lift',
+						keys: 'Click a floor · its number, 0 the roof',
+						pad: `D-pad, then ${padOf('confirm')} rides · ${padOf('exit')} puts it away`,
+						touch: 'Tap a floor'
 					}
 				]
 			: [];
