@@ -140,6 +140,8 @@ import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
+import { lootOfSupply, pickRadarLoot, type LootPoint } from './core/onfoot/loot';
+import type { LootBeams } from './render/city/lootBeams';
 import { GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
@@ -329,7 +331,8 @@ const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
 // The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
 // building that hides one. Standard with Protoculture (`?protoculture=off` drops it). The pulse look (#434, A).
-const radarHud = createRadarHud(document, () => shieldSound.blip());
+// Every pickup on it in its own colour and shape (#556); `?radarloot=off` keeps the amber of #415.
+const radarHud = createRadarHud(document, () => shieldSound.blip(), pickRadarLoot(search));
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(search);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
@@ -838,6 +841,55 @@ const liftFade = document.querySelector<HTMLElement>('#lift-fade')!;
 let liftFadeShown = 0;
 /** The supplies' view (#443): the city's, once a run has supplies in it. */
 let supplyView: SupplyView | null = null;
+/** The loot beams (#556), made the first time the run is in the city. */
+let lootBeams: LootBeams | null = null;
+/** Every pickup still to take (#556), and what it was gathered from. */
+let lootPoints: readonly LootPoint[] = [];
+let lootSaid = '';
+let lootAt = -Infinity;
+/**
+ * Every pickup still to take in the city (#556), for the radar and the
+ * beams: the protoculture placed so far, the run's supplies, the depots'
+ * toolkits (none while one is carried), and Minmei's tape, or the stereo
+ * while it is carried. Gathered again when a pickup is taken, else twice a
+ * second (a building's protoculture is placed as the pilot reaches it).
+ */
+function lootFrame(eye: Vec3, inCity: boolean) {
+	const kit = arrivalCity?.city ?? city ?? null;
+	if (!kit || !inCity) {
+		lootBeams?.frame([], eye);
+		return;
+	}
+	const proto = kit.foot?.protoculture ?? null;
+	const r = run.repair;
+	const said = `${run.supplies?.length ?? -1}|${r?.toolkit}|${r?.gone.length}|${proto?.collected.size}|${run.cassette?.phase}`;
+	const now = performance.now();
+	if (said !== lootSaid || now - lootAt > 500) {
+		lootSaid = said;
+		lootAt = now;
+		const points: LootPoint[] = [];
+		if (proto)
+			for (let id = 0; id < kit.layout.buildings.length; id++)
+				for (const p of proto.known(id) ?? [])
+					if (!proto.collected.has(p.id))
+						points.push({ id: p.id, kind: 'protoculture', x: p.x, y: p.y, z: p.z });
+		for (const s of run.supplies ?? [])
+			points.push({ id: `supply.${s.id}`, kind: lootOfSupply(s.kind), x: s.x, y: s.y, z: s.z });
+		if (r && !r.toolkit)
+			for (const k of rules.repair?.racks ?? [])
+				if (!r.gone.includes(k.building))
+					points.push({ id: `rack.${k.building}`, kind: 'toolkit', ...k.at });
+		for (const t of kit.cassette.targets())
+			points.push({ id: t.id, kind: 'cassette', x: t.x, y: t.y, z: t.z });
+		const key = points.map((p) => p.id).join(' ');
+		if (key !== lootPoints.map((p) => p.id).join(' ')) lootPoints = points;
+	}
+	kit.loot.show(lootPoints);
+	lootBeams = kit.loot.beams();
+	lootBeams?.frame(lootPoints, eye);
+	const count = String(lootPoints.length);
+	if (document.body.dataset['loot'] !== count) document.body.dataset['loot'] = count;
+}
 /**
  * Breaking glass (#363, Options > Experimental): the city's glass while the
  * run is in the city with the toggle on, else null.
@@ -2131,6 +2183,8 @@ engine.runRenderLoop(() => {
 	const suppliesNow = (arrivalCity?.city ?? city)?.supplies ?? null;
 	if (suppliesNow && run.supplies) supplyView = suppliesNow.view();
 	supplyView?.frame(run.supplies, view.eye);
+	// Every pickup's loot beam (#556), and the list the radar marks.
+	lootFrame(view.eye, inCity);
 	if (run.supplies) {
 		const said = String(run.supplies.length);
 		if (document.body.dataset['supplies'] !== said) document.body.dataset['supplies'] = said;

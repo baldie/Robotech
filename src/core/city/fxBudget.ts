@@ -23,7 +23,9 @@
  * The slice is funded by the glass's glitter (#519): its cap on a desktop
  * went from 3,200 flakes to 1,200, the pavement keeping the last few hits'
  * glitter instead of the last dozen. Low power had room under its line, and
- * keeps its glitter.
+ * keeps its glitter. The loot beams (#556) took 64 more flakes of it on a
+ * desktop (1,200 to 1,136), so the slice grew by as much and the line's
+ * total is unchanged; low power's beams fit in its room.
  */
 import { LOBBIES } from './stream';
 import { worstTriangles } from './glass';
@@ -35,7 +37,7 @@ export interface Tiers {
 }
 
 /** The effects' slice of the line: every pool's share together stays under it. */
-export const FX_BUDGET: Tiers = { desktop: 2_000, lowPower: 1_000 };
+export const FX_BUDGET: Tiers = { desktop: 2_064, lowPower: 1_000 };
 
 /** A pool that draws from the slice: its most triangles at once, and where it came from. */
 export interface FxShare extends Tiers {
@@ -75,7 +77,12 @@ export const FX_SHARES = {
 		lowPower: 210,
 		issue: 454,
 		what: 'Falling buildings: smoke, dust and fire'
-	}
+	},
+	/**
+	 * A beam on each pickup, the 32 nearest (core/onfoot/loot LOOT_BEAMS),
+	 * two triangles each. On a desktop, paid by 64 flakes of the glass's glitter.
+	 */
+	lootBeams: { desktop: 64, lowPower: 64, issue: 556, what: 'Loot beams' }
 } as const satisfies Record<string, FxShare>;
 
 export type FxPool = keyof typeof FX_SHARES;

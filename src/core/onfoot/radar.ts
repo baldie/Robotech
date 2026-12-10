@@ -23,6 +23,7 @@
  * city's code, so the HUD can import it without pulling the city into the boot.
  */
 import type { CityLayout } from '../city/layout';
+import type { LootKind, LootPoint } from './loot';
 import type { Protoculture } from './protoculture';
 
 /*
@@ -63,6 +64,8 @@ export interface Contact {
 	readonly rim: boolean;
 	/** 1 the moment a ping reaches it, fading to 0 over a period. */
 	readonly lit: number;
+	/** What it is (#556): its colour and shape on the scope. */
+	readonly kind: LootKind;
 }
 
 export interface RadarFrame {
@@ -81,6 +84,8 @@ export interface Target {
 	readonly y: number;
 	readonly z: number;
 	readonly guess: boolean;
+	/** What it is (#556): protoculture unless said. */
+	readonly kind?: LootKind;
 }
 
 export interface Radar {
@@ -105,6 +110,9 @@ function toLot(l: { x0: number; x1: number; z0: number; z1: number }, x: number,
 	return Math.hypot(Math.max(l.x0 - x, 0, x - l.x1), Math.max(l.z0 - z, 0, z - l.z1));
 }
 
+/** The kinds whose ping sounds the blip (#415): what is hidden. The rest only light (#556). */
+const sounds = (kind: LootKind) => kind === 'protoculture' || kind === 'cassette';
+
 /** The point in the ping's period at which the ring reaches a contact, 0 to 1: nearer first. */
 export function pingAt(right: number, ahead: number): number {
 	return (Math.min(1, Math.hypot(right, ahead)) * RADAR.travel) / RADAR.period;
@@ -125,7 +133,14 @@ export function createRadar(
 	 * More to find, placed (#450): Minmei's cassette on its shelf, and the
 	 * stereo while it is carried. None if absent.
 	 */
-	extra: () => readonly Target[] = () => []
+	extra: () => readonly Target[] = () => [],
+	/**
+	 * The rest of the pickups (#556): the run's supplies and the depots'
+	 * toolkits. On the scope in their own colours, lit by the ping but never
+	 * blipping (the blip is protoculture's and the tape's), and never heard
+	 * from the Veritech.
+	 */
+	loot: () => readonly LootPoint[] = () => []
 ): Radar {
 	const guesses = new Map<number, Target[]>();
 	/** Milliseconds since each contact was last pinged. */
@@ -206,6 +221,9 @@ export function createRadar(
 			const fwdX = Math.sin(yaw),
 				fwdZ = Math.cos(yaw);
 			const ts = targets(at.x, at.z, RADAR.rim);
+			for (const p of loot())
+				if (Math.hypot(p.x - at.x, p.z - at.z) <= RADAR.rim)
+					ts.push({ ...p, building: -1, guess: false });
 			// One contact per guessed building: the floor nearest the pilot's.
 			const best = new Map<number, Target>();
 			const all: Target[] = [];
@@ -238,13 +256,14 @@ export function createRadar(
 				const id = t.guess ? `${t.building}.guess` : t.id;
 				seen.add(id);
 				let ms = (since.get(id) ?? Infinity) + Math.max(0, dtMs);
+				const kind = t.kind ?? 'protoculture';
 				if (!rim && passed(pingAt(right, ahead))) {
 					ms = 0;
-					blip = true;
+					if (sounds(kind)) blip = true;
 				}
 				since.set(id, ms);
 				const lit = rim ? 0 : Math.max(0, 1 - ms / RADAR.period);
-				contacts.push({ id, right, ahead, level, rim, lit });
+				contacts.push({ id, right, ahead, level, rim, lit, kind });
 			}
 			for (const id of [...since.keys()]) if (!seen.has(id)) since.delete(id);
 			return { contacts, phase: to, blip };

@@ -67,6 +67,8 @@ import {
 } from '../../core/city/supplies';
 import { SUPPLIES, type Supply } from '../../core/meters/supplies';
 import { createSupplyView, type SupplyView } from './supplyView';
+import { createLootBeams, type LootBeams } from './lootBeams';
+import { pickLootBeams, pickRadarLoot, type LootPoint } from '../../core/onfoot/loot';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
 import type { Vec3 } from '../../core/math';
@@ -179,6 +181,16 @@ export interface CityBiome {
 	readonly depots: {
 		readonly list: readonly Depot[];
 		view(): DepotView | null;
+	};
+	/**
+	 * Every pickup still to take (#556), handed in by the run each frame
+	 * (main.ts): the radar marks the supplies and the toolkits from it, and
+	 * the loot beams stand on all of them.
+	 */
+	readonly loot: {
+		show(points: readonly LootPoint[]): void;
+		/** The beams, made the first time; null with `?lootbeam=off`. */
+		beams(): LootBeams | null;
 	};
 }
 
@@ -332,8 +344,19 @@ export function loadCityBiome(
 	console.info(
 		`Macross City, seed ${seed}: ${layout.buildings.length} buildings, ${Math.round(view.stats.triangles / 1000)}k triangles in ${view.stats.meshes} meshes`
 	);
+	const loot = lootKit(scene, look, search, lowPower);
 	foot = pickFoot(search)
-		? footKit(scene, layout, footProxies, view, search, standing, lowPower, cassette.targets)
+		? footKit(
+				scene,
+				layout,
+				footProxies,
+				view,
+				search,
+				standing,
+				lowPower,
+				cassette.targets,
+				loot.radar
+			)
 		: null;
 	return {
 		seed,
@@ -352,6 +375,7 @@ export function loadCityBiome(
 		supplies: suppliesKit(scene, layout, footProxies, look, search, cassette.sites, depots.list),
 		cassette,
 		depots,
+		loot: { show: loot.show, beams: loot.beams },
 		spare: spareKit(
 			scene,
 			layout,
@@ -364,6 +388,30 @@ export function loadCityBiome(
 			],
 			look
 		)
+	};
+}
+
+/**
+ * Every pickup still to take (#556): what the run hands in, what the radar
+ * reads of it (the kinds it does not find itself: the supplies and the
+ * toolkits; none with `?radarloot=off`), and the beams.
+ */
+function lootKit(scene: Scene, look: CityLook, search: string, lowPower: boolean) {
+	const marked = pickRadarLoot(search);
+	const beamsOn = pickLootBeams(search);
+	let points: readonly LootPoint[] = [];
+	let forRadar: readonly LootPoint[] = [];
+	let beams: LootBeams | null = null;
+	return {
+		show(now: readonly LootPoint[]) {
+			if (now === points) return;
+			points = now;
+			forRadar = marked
+				? now.filter((p) => p.kind !== 'protoculture' && p.kind !== 'cassette')
+				: [];
+		},
+		radar: () => forRadar,
+		beams: () => (beamsOn ? (beams ??= createLootBeams(scene, look, lowPower)) : null)
 	};
 }
 
@@ -408,7 +456,8 @@ function cassetteKit(scene: Scene, layout: CityLayout, look: CityLook): CityBiom
 		x: shop.at.x,
 		y: shop.at.y,
 		z: shop.at.z,
-		guess: false
+		guess: false,
+		kind: 'cassette'
 	});
 	return {
 		sites: placed,
@@ -477,7 +526,9 @@ function footKit(
 	search: string,
 	standing: (world: FootWorld) => FootWorld,
 	lowPower: boolean,
-	cassette: () => readonly RadarTarget[] = () => []
+	cassette: () => readonly RadarTarget[] = () => [],
+	/** The other pickups on the radar (#556): the supplies and the toolkits. */
+	loot: () => readonly LootPoint[] = () => []
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
 	// The insides streamed round the pilot (#410), unless `?interiors=off`.
@@ -498,7 +549,7 @@ function footKit(
 		protoculture,
 		radar: () =>
 			protoculture
-				? createRadar(protoculture, world, (id) => pickupGuess(layout, id), cassette)
+				? createRadar(protoculture, world, (id) => pickupGuess(layout, id), cassette, loot)
 				: null,
 		stage: (tuning) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
