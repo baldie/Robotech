@@ -78,6 +78,7 @@ import { cityEntry, pickEntry } from '../../core/arrival/wall';
 import { createSupplyView, type SupplyView } from './supplyView';
 import { createLootBeams, type LootBeams } from './lootBeams';
 import { pickLootBeams, pickRadarLoot, type LootPoint } from '../../core/onfoot/loot';
+import { pickPilotLean } from '../../core/onfoot/pilotRig';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
 import type { Vec3 } from '../../core/math';
@@ -293,7 +294,9 @@ export function loadCityBiome(
 				lowPower,
 				cede: ruinsOn ? ruinPuffs(lowPower) : 0,
 				// Cracked into shards (#565); `?panes=round` is #363's star-shaped hole.
-				panes: pickPanes(search)
+				panes: pickPanes(search),
+				// Every building inside (#629): a hole opens onto the rooms drawn behind it (#651).
+				see: shell.seen ?? null
 			})
 		: null;
 	// Car alarms (#430, standard since #545, `?caralarm=off`): a dented car's alarm goes off.
@@ -613,6 +616,7 @@ function footKit(
 				shutters: pickShutters(search),
 				lifts: pickLifts(search),
 				liftRide: pickLiftRide(search),
+				pilotLean: pickPilotLean(search),
 				lowPower,
 				// Minmei's cassette (#450) draws near the pilot: its triangles come out of the lobbies'.
 				// So do the depots' fittings and the toolkit (#446), with Repair on.

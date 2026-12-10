@@ -161,6 +161,7 @@ import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { VERITECH } from './core/combat/damage';
 import type { StepAudio } from './ui/stepAudio';
 import type { DoorAudio } from './ui/doorAudio';
+import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
@@ -241,8 +242,10 @@ import {
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
+import { pickBlastDoors } from './core/audio/blastDoors';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
+import { pickPodWalk } from './core/foes/podGait';
 import { foeLook, pickPods, podVoice } from './core/foes/pods';
 import {
 	canRetry,
@@ -387,6 +390,8 @@ const shieldOn = pickShield(search);
 const death = pickDeath(search);
 // MIA silences every environmental sound (#637, standard): `?miahush=off` is its kill switch.
 const miaHushOn = pickMiaHush(search);
+// The blast doors on the end wall sound as they open (#658, standard): `?doorsfx=off` is its kill switch.
+const blastDoorsOn = pickBlastDoors(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, standard since #619, `?spare=off`): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
@@ -395,6 +400,8 @@ const spareTuning = death ? pickSpare(search) : null;
 const waves = pickWaves(search);
 // The battle pods (#448, standard since #619, `?pods=off`): the intruder and the fodder walk.
 const pods = pickPods(search);
+// ...on their legs (#653, standard), `?podwalk=off` the kill switch: they float on their bob.
+const podWalk = pickPodWalk(search);
 const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
 // The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
@@ -1150,6 +1157,9 @@ let stepAudio: StepAudio | null = null;
 let stepAudioAsked = false;
 /** The shutters' sounds (#420), fetched with the footsteps. */
 let doorAudio: DoorAudio | null = null;
+/** The blast doors' sound (#658), loaded with the first doors. */
+let blastDoorAudio: BlastDoorAudio | null = null;
+let blastDoorAsked = false;
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /** A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing. */
@@ -2110,7 +2120,19 @@ engine.runRenderLoop(() => {
 	if (arrivalCity && rules.arrival) {
 		const foes = [run.lead, ...(run.waves?.escorts ?? [])];
 		const want = doorsWanted(rules.arrival, run.arrival, run.craft.position, foes);
-		arrivalCity.doors(want, dt, !!run.arrival && arrivalCover(run.arrival) >= 1);
+		const open = arrivalCity.doors(want, dt, !!run.arrival && arrivalCover(run.arrival) >= 1);
+		// David's blast doors (#658): heard from the doorway as they open, on the engine's bus.
+		if (open !== null && blastDoorsOn) {
+			if (!blastDoorAsked) {
+				blastDoorAsked = true;
+				void import('./ui/blastDoorAudio')
+					.then(({ createBlastDoorAudio }) => {
+						blastDoorAudio = createBlastDoorAudio(engineSound);
+					})
+					.catch((error: unknown) => console.error('Blast door sound could not load', error));
+			}
+			blastDoorAudio?.frame(open, rules.arrival.hole, eye);
+		}
 	}
 	// The HUD rides the descent hidden and powers up at the handover, as it
 	// does off the catapult (ui/intro.css, #180).
@@ -2136,7 +2158,7 @@ engine.runRenderLoop(() => {
 			lead.orientation,
 			alpha,
 			lead.moving,
-			foeLook(lead, pods)
+			foeLook(lead, pods, podWalk, alpha)
 		);
 	else game.mission.update(run.missionBefore, run.mission, alpha);
 	// The wave's other foes (#447), each a copy of the intruder's model.
@@ -2148,7 +2170,7 @@ engine.runRenderLoop(() => {
 				now: foe.position,
 				orientation: foe.orientation,
 				moving: foe.moving,
-				look: foeLook(foe, pods)
+				look: foeLook(foe, pods, podWalk, alpha)
 			})),
 		alpha
 	);

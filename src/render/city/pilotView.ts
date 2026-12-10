@@ -53,6 +53,8 @@ export interface PilotPose {
 	readonly moving?: number;
 	/** Which way it moves against the way it faces (#521, pilotRig travelOf): 0 ahead. */
 	readonly travel?: number;
+	/** The ground speed (m/s), eased: the lean in from the hips (#659, pilotRig leanAt). 0 upright. */
+	readonly pace?: number;
 }
 
 export interface PilotView {
@@ -293,7 +295,8 @@ export function createPilotView(
 			air: pose.air ?? 0,
 			vy: pose.vy ?? 0,
 			...(pose.moving === undefined ? {} : { moving: pose.moving }),
-			travel: pose.travel ?? 0
+			travel: pose.travel ?? 0,
+			pace: pose.pace ?? 0
 		});
 		for (const name of PILOT_JOINTS) {
 			const node = joints[name];

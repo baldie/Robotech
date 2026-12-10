@@ -19,6 +19,15 @@
  */
 import type { Lead, Walker } from '../guide/lead';
 import type { Role } from '../waves/waves';
+import {
+	createPodPose,
+	podPose,
+	REGULT_RIG,
+	strideAt,
+	type PodPose,
+	type PodRig,
+	type PodWalk
+} from './podGait';
 
 /** A foe's look: the Female Power Armor (craft `queadluun`), or an SD kit figure (#436). */
 export type FoeModelId = 'queadluun' | 'regult' | 'glaug';
@@ -32,14 +41,17 @@ export interface FoeModel {
 	 * (what the marker, the lock and the guns aim at).
 	 */
 	readonly stand: number | null;
+	/** Its legs, if they walk (#653, core/foes/podGait); null, it floats on its bob. */
+	readonly rig: PodRig | null;
 }
 
 export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
-	queadluun: { source: { kind: 'craft' }, stand: null },
+	queadluun: { source: { kind: 'craft' }, stand: null, rig: null },
 	// 18.67 m to the top of its launchers (Canon.md): the egg rides about 13 m up.
-	regult: { source: { kind: 'kit', item: 'regult' }, stand: 13 },
-	// 16.55 m: its hull sits lower on the same legs.
-	glaug: { source: { kind: 'kit', item: 'glaug' }, stand: 10.5 }
+	regult: { source: { kind: 'kit', item: 'regult' }, stand: 13, rig: REGULT_RIG },
+	// 16.55 m: its hull sits lower on the same legs. Its legs are not cut yet
+	// (its arms hang beside them): it floats on its bob.
+	glaug: { source: { kind: 'kit', item: 'glaug' }, stand: 10.5, rig: null }
 };
 
 /** The model each wave role wears with the pods on (#448). David's own pod model replaces a row. */
@@ -91,7 +103,11 @@ export function asWalker(lead: Lead, pods: PodTuning | null | undefined): Lead {
 	};
 }
 
-/** How a walker's stride shows (render): its body's bob and sway, from metres walked. */
+/**
+ * A walker's stride: a footfall (and its sound) every `stride` metres walked;
+ * the Regult's legs step on it (#653, core/foes/podGait). A model without
+ * legs, or the walk off (`?podwalk=off`), shows it as this bob and sway.
+ */
 export const GAIT = {
 	/** Metres a stride: one foot down each. */
 	stride: 9,
@@ -122,12 +138,42 @@ export interface FoeLook {
 	readonly roll: number;
 	/** On its legs: upright, thrusters out. */
 	readonly walking: boolean;
+	/**
+	 * Its legs' turns (#653, core/foes/podGait), for a model with a rig and the
+	 * walk on; absent, its legs stay as modelled (flying, or `?podwalk=off`).
+	 */
+	readonly legs?: PodPose;
 }
 
-/** How to draw `foe` (render/mission): its role's model, and its stride if it walks. */
-export function foeLook(foe: Lead, pods: PodTuning | null | undefined): FoeLook {
+/**
+ * How to draw `foe` (render/mission): its role's model, and its stride if it
+ * walks. With `walk` (#653) a model with legs walks on them, `alpha` of the
+ * way through the sim step so a planted foot holds still at any frame rate.
+ */
+export function foeLook(
+	foe: Lead,
+	pods: PodTuning | null | undefined,
+	walk: PodWalk | null = null,
+	alpha = 1
+): FoeLook {
+	const model = foeModel(foe.role, pods);
+	const walking = !!foe.walker?.grounded;
+	const rig = FOE_LOOKS[model].rig;
+	if (walk && rig && foe.walker) {
+		const v = foe.roam?.velocity;
+		const legs = podPose(
+			rig,
+			walk,
+			foe.walker.grounded,
+			strideAt(foe.walker, foe.before, foe.position, alpha),
+			v ? Math.hypot(v.x, v.z) : 0,
+			GAIT.stride,
+			createPodPose()
+		);
+		return { model, lift: legs.lift, roll: legs.roll, walking, legs };
+	}
 	const { lift, roll } = gaitPose(foe.walker);
-	return { model: foeModel(foe.role, pods), lift, roll, walking: !!foe.walker?.grounded };
+	return { model, lift, roll, walking };
 }
 
 /** The intruder's flight loop (#147) for a walker: hushed on its feet, full in a jump or a drop. */
