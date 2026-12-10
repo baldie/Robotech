@@ -136,6 +136,13 @@ export interface AudioProbe {
 	whooshes(): { readonly count: number; readonly gain: number };
 	/** How many times each film use has started a clip (#310); absent with `?film=off`. */
 	film?(): Readonly<Record<FilmUseName, number>>;
+	/**
+	 * Built URLs of every sound the game loads only where it is needed (the
+	 * city's, the car alarms, glass, footsteps and doors), by file name, so the
+	 * check can decode them without flying there (#570). Loads their modules
+	 * when called, never before: the game's own lazy loading is untouched.
+	 */
+	lazyFiles(): Promise<Readonly<Record<string, string>>>;
 }
 
 export interface HeldPeak extends AudioLevel {
@@ -305,11 +312,13 @@ const GLINT_SOUND = { fromHz: 2400, toHz: 5200, sweep: 0.25, seconds: 1.2, gain:
  * `?engine=off` turns the engine off, `?engine=<dB>` trims it;
  * `?intruder=`, `?ambience=`, `?whoosh=` and `?film=` do the same for theirs.
  * `footsteps`: whether Guardian is in this run, so its feet are fetched (#310).
+ * `now`: the run's clock, ms, which a late alarm is timed on (#570); the
+ * page's by default.
  */
 export function createEngineAudio(
 	search: string,
 	deps: EngineAudioDeps | null = browserDeps(),
-	{ footsteps = false }: { footsteps?: boolean } = {}
+	{ footsteps = false, now }: { footsteps?: boolean; now?: () => number } = {}
 ): EngineAudio {
 	const level = pickEngineLevel(search);
 	const intruderLevel = pickIntruderLevel(search);
@@ -326,7 +335,10 @@ export function createEngineAudio(
 	const film =
 		filmLevel === null
 			? null
-			: createFilmAudio({ load, ogg }, { level: filmLevel, ambience: ambienceLevel, footsteps });
+			: createFilmAudio(
+					{ load, ogg },
+					{ level: filmLevel, ambience: ambienceLevel, footsteps, ...(now ? { now } : {}) }
+				);
 	const layers = [
 		...(level === null ? [] : [JET, BURNER]),
 		...(intruderLevel === null ? [] : [INTRUDER]),
@@ -581,6 +593,7 @@ export function createEngineAudio(
 			'whoosh.m4a': whooshAac,
 			...(film ? filmFiles() : {})
 		},
+		lazyFiles: () => import('./lazySfxFiles').then((m) => m.lazySfxFiles()),
 		state: () => (refused ? 'refused' : (ctx?.state ?? 'none')),
 		codec: () => playing,
 		params: () =>

@@ -323,7 +323,11 @@ const input = createFlightInput(canvas, {
 // Beats 1-3 (load, deck, launch) open the run (#65); ?intro=0 skips to free flight.
 const intro = introEnabled(search);
 // Guardian's footsteps (#310) are fetched only where Guardian is.
-const engineSound = createEngineAudio(search, undefined, { footsteps: !!guardianTuning });
+// A late alarm is timed on the run's clock (#570): `run` is made below, before any alarm.
+const engineSound = createEngineAudio(search, undefined, {
+	footsteps: !!guardianTuning,
+	now: () => run.clock
+});
 // The graze shield (#190): a bubble and a hit sound on every graze; ?shield=off for
 // neither. It is the player's health too (#227): it drains, refills, and with it
 // down a hit lands hard. ?shield=off turns that off with it.

@@ -236,6 +236,12 @@ export function scheduleBattle(
 	};
 }
 
+/**
+ * How many times the SDF-1's alarm clip plays each time the alarm sounds: it
+ * always sounds twice running (David, #390). The audio check counts plays.
+ */
+export const ALARM_PLAYS = 2;
+
 /** What alarmDue reads of a run (core/run Run). */
 interface AlarmView {
 	readonly intro?: { readonly phase: string } | null;

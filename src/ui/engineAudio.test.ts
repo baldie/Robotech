@@ -5,6 +5,7 @@ import { INTRUDER_GAIN } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import loops from '../../assets/audio/sfx/loops.json';
 import { CATAPULT_GAIN, CATAPULT_OFFSET, DOORS_RATE } from '../core/audio/catapult';
+import { ALARM_PLAYS } from '../core/audio/film';
 import { AMBIENCE_GAIN, AMBIENCE_LOWPASS_HZ, WHOOSH_GAIN } from '../core/audio/ambience';
 
 /** An AudioParam that remembers where it was last told to go. */
@@ -1051,9 +1052,39 @@ describe('the film clips on the engine’s bus (#310)', () => {
 		const { audio, probe } = setup('?film=0', {}, false);
 		expect(Object.keys(probe().files)).toContain('sdf1_alarm.m4a');
 		expect(Object.keys(probe().files)).toContain('mech_footstep.ogg');
+		// The sounds loaded only where needed, on request (#570).
+		expect(Object.keys(await probe().lazyFiles())).toContain('city_ambiance_loop.m4a');
 		audio.resume();
 		await settle();
 		expect(probe().film?.().footfall).toBe(0);
+	});
+
+	it('times a late alarm on the clock it is given, the run’s, not the page’s (#570)', async () => {
+		// A frame that stalls the page for seconds moves the run on only a
+		// fraction of that: the deck beat is still on, so its alarm still sounds.
+		const deps = (): EngineAudioDeps => ({
+			createContext: () => new FakeContext() as unknown as AudioContext,
+			load: (url) => Promise.resolve(Object.assign(new ArrayBuffer(8), { url })),
+			ogg: true,
+			doc: Object.assign(new EventTarget(), { hidden: false }),
+			expose: (p) => (probe = p)
+		});
+		let probe: AudioProbe | null = null;
+		const alarmsAfter = async (runMs: number) => {
+			const clock = { ms: 0 };
+			const audio = createEngineAudio('?ambience=off&whoosh=off&film=0', deps(), {
+				now: () => clock.ms
+			});
+			audio.film.alarm();
+			clock.ms = runMs;
+			audio.resume();
+			await settle();
+			await settle();
+			audio.film.frame(false, 16);
+			return probe!.film?.().alarm;
+		};
+		expect(await alarmsAfter(500)).toBe(ALARM_PLAYS);
+		expect(await alarmsAfter(5000)).toBe(0);
 	});
 
 	it('is a silent seam, never throwing, with ?film=off', () => {

@@ -53,7 +53,8 @@ export const CITY_URLS: Readonly<Record<CityClip, { ogg: string; aac: string }>>
 	small_generic_damage: { ogg: genericOgg, aac: genericAac },
 	small_tree_damage: { ogg: smallTreeOgg, aac: smallTreeAac }
 };
-const BED = { ogg: bedOgg, aac: bedAac, at: loops.city_ambiance_loop };
+/** The city's bed (#225): both codecs, and where its loop sits. */
+export const BED = { ogg: bedOgg, aac: bedAac, at: loops.city_ambiance_loop };
 
 /** Seconds a voice let go for a newer one fades over, so it never clicks. */
 const STEAL_FADE_S = 0.04;
