@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Scene } from '@babylonjs/core/scene';
 import { GLASS } from '../../core/city/glass';
 import type { Building, CityLayout, Part } from '../../core/city/layout';
 import { NO_INSIDE, OVERLAY_PULL, buildingOfPane, createGlassKit, paneFace } from './glassView';
+import { SEED_STEPS } from './geometry';
 import { CITY_LOOK } from './looks';
 
 const part = (over: Partial<Part>): Part => ({
@@ -130,5 +132,19 @@ describe('a broken pane from behind its wall (#438: it floated in the street)', 
 		expect(kit.inside).toBe(0);
 		kit.frame(16, behind);
 		expect(kit.inside).toBe(NO_INSIDE);
+	});
+});
+
+describe('broken panes hold still as the camera moves (#486)', () => {
+	it('rounds the seed back to its step before any hash, and lies in front of its glass square on', () => {
+		const scene = new Scene(new NullEngine());
+		createGlassKit(scene, layout, CITY_LOOK, { lowPower: false });
+		const m = scene.getMaterialByName('City broken glass') as ShaderMaterial;
+		const source = (m.shaderPath as { fragmentSource: string }).fragmentSource;
+		const uses = source.split('\n').filter((line) => line.includes('vPane.w'));
+		expect(uses).toHaveLength(1);
+		expect(uses[0]).toContain(`floor(vPane.w * ${SEED_STEPS.toFixed(1)} + 0.5)`);
+		// zOffset alone is a slope factor: nothing for a pane seen square on.
+		expect(m.zOffsetUnits).toBeLessThan(0);
 	});
 });

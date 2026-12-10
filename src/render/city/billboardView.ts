@@ -15,6 +15,7 @@ import { Geo } from './geometry';
 import { toMesh } from './index';
 import { SIMPLE_VERTEX } from './shader';
 import type { CityLook } from './looks';
+import { decalDepth } from '../decalDepth';
 
 /** The texture's side: the board's art in the top half, two posters below. */
 export const ART_SIZE = 512;
@@ -86,7 +87,7 @@ export function createBillboardView(
 	m.setTexture('art', artTexture(scene));
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
-	m.zOffset = -1;
+	decalDepth(m, 1);
 	mesh.material = m;
 	const eye = new Vector3();
 	mesh.onBeforeRenderObservable.add(() => {
