@@ -23,7 +23,7 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 |---|---|---|---|
 | materials | 7 | 4 | 0 |
 | silhouettes | 5 | 0 | 0 |
-| ui | 9 | 5 | 0 |
+| ui | 9 | 5 | 1 |
 | colour-lighting | 10 | 0 | 0 |
 | audio | 4 | 3 | 0 |
 | pacing | 6 | 0 | 0 |
@@ -137,6 +137,7 @@ still get cards.
 - **[#316](https://github.com/baldie/Robotech/issues/316) The intruder's call: C, No call.** Recommendation was A (ping and ring). No note.
   *Rule (agent inference):* the marker, the wake and the thing's own sound are enough; do not add a nag for a lost player.
 
+- *Guess, not yet seen by David* ([#488](https://github.com/baldie/Robotech/issues/488), the pickup word; card [#505](https://github.com/baldie/Robotech/issues/505) on its motion). David asked for it: PROTOCULTURE pops up at 40% height in amber capitals, ink-outlined like the victory stamp (`clamp(1.6rem, 5vmin, 2.8rem)`, weight 800, 0.14 em tracking). It holds 0.48 s, then flies 0.6 s into the run meters, shrinking to 0.3 and fading out. The bars hold back the new tick until it lands, then flash white for 360 ms. 1.2 s in all, on twos (A on the card; B is a smooth glide). With Run meters off it fades in place. Under reduced motion it's a plain fade, with no flight and no flash. `?pickupword=off` kills it. `src/ui/hud/pickupWord.ts`, `src/ui/theme.css`.
 - *Guess, not yet seen by David* ([#222](https://github.com/baldie/Robotech/issues/222), on foot). One button, in the phone's thumb column one slot above whatever shows there: **Get out** while Guardian or Battloid stands still on its feet, **Get in** while the pilot is beside the parked machine; on foot it is the column's only button (Transform, Battloid and Fire go). G and the pad's B do the same. On touch nothing else is drawn: a thumb landing on the left half of the screen is an invisible stick from where it landed, pushed past 1.6 deflections it sprints; a thumb on the right half drags the look. Card to come with the feel, once it is live. `src/ui/hud/exitButton.ts`, `src/core/input/foot.ts`.
 
 ## colour-lighting
