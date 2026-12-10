@@ -128,6 +128,7 @@ import {
 	type RepairOffer,
 	type RepairTuning
 } from './depot/repair';
+import { asWalker, INTRUDER_ROLE, type PodTuning } from './foes/pods';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import {
@@ -331,6 +332,12 @@ export interface RunRules {
 	 * null: the one intruder, as before.
 	 */
 	readonly waves?: WaveTuning | null;
+	/**
+	 * The battle pods (#448, Options > Experimental, `?pods=on`, core/foes/pods):
+	 * the intruder and the wave fodder are battlepods that walk the streets.
+	 * Absent or null: every foe the flying power armour, as before.
+	 */
+	readonly pods?: PodTuning | null;
 	/**
 	 * The supplies lying about the city (#443), with the meters only: `place`
 	 * lays out a run's, new spots each time it is called (core/meters/supplies).
@@ -546,6 +553,8 @@ export interface RunStep {
 	 * guide/creak): the lead and the wave's escorts, for the actuator.
 	 */
 	readonly foeTurns?: readonly Vec3[];
+	/** Where each walking pod's foot came down this step, or it landed (#448): for its footfall. */
+	readonly foeSteps?: readonly Vec3[];
 	/** The city intruder went up an alert state this step (#449): heard you, or spotted you. */
 	readonly alerted?: 'heard' | 'spotted';
 	/** The supplies picked up this step (#443), each already in its bar. */
@@ -641,14 +650,17 @@ export function createRun(
 		mode: rules.guardian ? createMode() : null,
 		lead:
 			arriving && rules.lead
-				? openingLead(
-						arrivingLead(
-							rules,
-							arriving.arrival,
-							from,
-							waving ? firstTier(rules.waves!) : undefined
+				? podLead(
+						openingLead(
+							arrivingLead(
+								rules,
+								arriving.arrival,
+								from,
+								waving ? firstTier(rules.waves!) : undefined
+							),
+							waving ? rules.waves! : null
 						),
-						waving ? rules.waves! : null
+						rules.pods
 					)
 				: null,
 		gun: rules.guardian?.aim ? createGun() : null,
@@ -692,6 +704,16 @@ function arrivingLead(
 ): Lead {
 	if (from !== 'arrival' || !rules.roam) return createLead(rules.lead!, arrival, tier);
 	return entryLead(rules.roam, pointAt(arrival.path, arrival.path.total), tier);
+}
+
+/**
+ * The first wave's lead with the pods on (#448): the tactical battlepod you
+ * followed in, a walker once loose. Off, as it was.
+ */
+function podLead(lead: Lead, pods: PodTuning | null | undefined): Lead {
+	if (!pods) return lead;
+	const pod = { ...lead, role: lead.role ?? INTRUDER_ROLE };
+	return pod.roam ? asWalker(pod, pods) : pod;
 }
 
 /** A run opening past the first wave (#447, `?wave=`, capture and debug): its intruder already down. */
@@ -977,12 +999,14 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	const shots: RoamShot[] = [...(step.intruderFire?.shots ?? [])];
 	const blasts: Vec3[] = [...(step.intruderFire?.blasts ?? [])];
 	const turns: Vec3[] = [...(step.foeTurns ?? [])];
+	const steps: Vec3[] = [...(step.foeSteps ?? [])];
 	let onParked = false;
 	const escorts = run.waves.escorts.map((foe, k) => {
 		const moved = stepFoe(foe, rules, quarry, run.waves!.index * 8 + k + 1);
 		shots.push(...moved.shots);
 		blasts.push(...moved.blasts);
 		if (moved.creaked) turns.push(moved.lead.position);
+		if (moved.stepped) steps.push(moved.lead.position);
 		onParked ||= !!moved.onParked;
 		return moved.lead;
 	});
@@ -991,7 +1015,8 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 			...step,
 			run: { ...run, waves: { ...run.waves, escorts } },
 			...(shots.length || blasts.length ? { intruderFire: { shots, blasts } } : {}),
-			...(turns.length ? { foeTurns: turns } : {})
+			...(turns.length ? { foeTurns: turns } : {}),
+			...(steps.length ? { foeSteps: steps } : {})
 		},
 		onParked
 	);
@@ -1020,12 +1045,14 @@ function stepFoe(
 	blasts: readonly Vec3[];
 	onParked?: boolean;
 	creaked?: boolean;
+	stepped?: 'step' | 'land' | null;
 	raised?: RunStep['alerted'] | null;
 } {
 	if (foe.drop) {
 		const lead = stepDrop(foe, STEP_MS, rules.waves!);
 		// Levelled out under the hole: it takes to the streets.
-		const loose = !lead.drop && rules.roam ? startRoam(lead, rules.roam, salt) : lead;
+		const loose =
+			!lead.drop && rules.roam ? asWalker(startRoam(lead, rules.roam, salt), rules.pods) : lead;
 		return { lead: loose, shots: [], blasts: [] };
 	}
 	if (spellbound(foe) && rules.cassette && leadAlive(foe))
@@ -1493,7 +1520,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 				run: { ...run, lead: out.lead },
 				...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
 				...(out.raised ? { alerted: out.raised } : {}),
-				...(out.creaked ? { foeTurns: [out.lead.position] } : {})
+				...(out.creaked ? { foeTurns: [out.lead.position] } : {}),
+				...(out.stepped ? { foeSteps: [out.lead.position] } : {})
 			},
 			out.onParked
 		);
@@ -1505,7 +1533,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 		};
 	}
 	const out = stepRoam(
-		lead.roam ? lead : startRoam(lead, roam),
+		lead.roam ? lead : asWalker(startRoam(lead, roam), rules.pods),
 		roam,
 		quarryOf(run, rules.spare?.tuning),
 		STEP_MS
@@ -1517,7 +1545,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			run: { ...run, lead: out.lead },
 			...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
 			...(out.raised ? { alerted: out.raised } : {}),
-			...(out.creaked ? { foeTurns: [out.lead.position] } : {})
+			...(out.creaked ? { foeTurns: [out.lead.position] } : {}),
+			...(out.stepped ? { foeSteps: [out.lead.position] } : {})
 		},
 		out.onParked
 	);

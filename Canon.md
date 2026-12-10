@@ -227,6 +227,42 @@ that makes a scene feel real or feel like toys, and all three of these are
   Miriya's own Female Power Armor is **red**, which sets it apart from her
   squad's. Robotech reuses the Macross footage, where Milia's is red. [likely]
 
+- **Tactical Battlepod (Regult) (#448).** Robotech's own database calls it
+  "Battlepod, Tactical", also "Regult" or "Esbeliben Regult": "the standard
+  Zentraedi infantry mecha that is most frequently encountered", the
+  Zentraedi's fodder, crewed by **one Zentraedi pilot**. It **walks** on its
+  reverse-jointed legs, which "allow it to advance or jump quickly past most
+  obstacles", and "can utilize its multiple thrusters to navigate challenging
+  surface terrain or maneuver in space combat": it fights in space and on the
+  ground. Armour "was sacrificed for mobility", so it takes fire badly.
+  Robotech gives 17.4 m, 37 t and a top ground speed of **282 km/h**. Guns:
+  two quadruple-barrelled medium beam cannons on the front, two light cannons
+  underneath, two light pulse beam cannons on top. [solid]
+  <https://robotech.com/roboverse/mecha/battlepod-tactical>. The Macross
+  Compendium agrees on one pilot, the walking legs, short jumps on thrusters
+  in the soles and propulsion rockets on the sides of the body.
+  <https://macross.anime.net/wiki/Regult>
+
+- **Officer's Battlepod (Glaug) (#448).** Robotech: "Battlepod, Officer's",
+  also Roiquonmi Glaug, a "Zentraedi Field Command Mecha" with **one pilot**,
+  "issued to most higher officers" who lead Regult forces in the field, "both
+  a capable ground fighter and an effective space fighter", its "four main
+  engines and numerous smaller engines" making it nimble in space. Top ground
+  speed 281 km/h. Guns: a heavy beam cannon on top, six short-range 150 mm
+  missiles on the cockpit's flanks, two quadruple-barrelled medium beam
+  cannons, two medium and two light cannons. [solid]
+  <https://robotech.com/roboverse/mecha/battlepod-officers>. The Macross
+  Compendium gives it the Regult's reverse-jointed legs and more thrust.
+  <https://macross.anime.net/wiki/Glaug>
+
+  **In this game (#448, Options > Experimental > Battle pods):** the intruder
+  you chase in space and follow into Macross City is a tactical battlepod. It
+  flies the space chase and the way in on its thrusters, as the database
+  allows, and once loose in the city it walks the streets and jumps on them.
+  The officer's battlepod walks the same way. Their guns in the game are still
+  the city intruder's bursts and paired shells (`guide/roam`), not yet their
+  own canon loadout. The Female Power Armor is wave three's boss.
+
 For reference, that puts the SDF-1 at roughly **85×** the length of a Veritech
 in Fighter mode. A Veritech alongside it is a speck, and the game should sell
 that rather than quietly fudge it.

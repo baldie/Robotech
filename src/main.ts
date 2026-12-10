@@ -222,6 +222,7 @@ import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
+import { foeLook, pickPods, podVoice } from './core/foes/pods';
 import {
 	canRetry,
 	deadlyRoam,
@@ -359,6 +360,8 @@ const spareTuning = death ? pickSpare(search) : null;
 // The waves (#447, standard since #545, `?waves=off` the kill switch): in the city, three waves
 // through the doors high on the end wall (#594), a boss on the third, victory after it.
 const waves = pickWaves(search);
+// The battle pods (#448, Options > Experimental > Battle pods): the intruder and the fodder walk.
+const pods = pickPods(search);
 const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
 // The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
@@ -497,6 +500,7 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		},
 		// The waves (#447): the intruder you followed in is the first.
 		waves,
+		pods,
 		// Guardian mode (#218) stands on the city's boxes.
 		// The gun pod (#220) fires down the street seat's line; in Fighter (#547)
 		// down the nose, unless `?fightergun=off` (a kill switch).
@@ -1680,6 +1684,8 @@ engine.runRenderLoop(() => {
 		// A foe turning sharply (#482): its actuator.
 		if (foeSoundLevel !== null)
 			for (const at of step.foeTurns ?? []) foeHeard.push({ kind: 'actuator', at });
+		// A battle pod's feet (#448): each footfall and each landing, at the pod.
+		for (const at of step.foeSteps ?? []) foeHeard.push({ kind: 'step', at });
 		// The city intruder's fire (#411): its tracers, and where it lands the
 		// street takes it as it takes the player's: glass, props, the buildings' sound.
 		// It spotted you (#449): the sting.
@@ -2015,7 +2021,15 @@ engine.runRenderLoop(() => {
 		y: lead.before.y + (lead.position.y - lead.before.y) * alpha,
 		z: lead.before.z + (lead.position.z - lead.before.z) * alpha
 	};
-	if (lead) game.mission.lead(lead.before, lead.position, lead.orientation, alpha, lead.moving);
+	if (lead)
+		game.mission.lead(
+			lead.before,
+			lead.position,
+			lead.orientation,
+			alpha,
+			lead.moving,
+			foeLook(lead, pods)
+		);
 	else game.mission.update(run.missionBefore, run.mission, alpha);
 	// The wave's other foes (#447), each a copy of the intruder's model.
 	game.mission.escorts(
@@ -2025,7 +2039,8 @@ engine.runRenderLoop(() => {
 				before: foe.before,
 				now: foe.position,
 				orientation: foe.orientation,
-				moving: foe.moving
+				moving: foe.moving,
+				look: foeLook(foe, pods)
 			})),
 		alpha
 	);
@@ -2178,7 +2193,7 @@ engine.runRenderLoop(() => {
 	// Heard from the camera, where the player's eye is (#145).
 	engineSound.intruder(
 		leadAt
-			? voiceAt(leadAt, camera, intruderRolloff)
+			? podVoice(voiceAt(leadAt, camera, intruderRolloff), lead?.walker)
 			: intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
 	);
 	// The city foes' guns and joints (#482), heard from the camera.

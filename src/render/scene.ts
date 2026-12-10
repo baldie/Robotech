@@ -12,6 +12,7 @@ import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
 import manifest from '../../public/assets/manifest.json';
 import { createMissionView, type MissionView } from './mission';
+import { pickPods } from '../core/foes/pods';
 import { loadBattle } from './battle';
 import { pickHulls } from './battle/fleet';
 import { createMotes, NO_MOTES, prefersReducedMotion, type Motes } from './motes';
@@ -242,7 +243,9 @@ export async function createScene(
 			biome !== 'city' ||
 			['arrival', 'chase'].includes(new URLSearchParams(search).get('at') ?? ''),
 		// City foes burn full in the air (#481); `?foeburn=off` (debug) only while they move.
-		foeBurn: foeBurnAlways(search)
+		foeBurn: foeBurnAlways(search),
+		// The battle pods (#448, Options > Experimental): which model each foe wears.
+		pods: pickPods(search)
 	});
 	// The breach's meshes, made just now: hidden with the hull inside the city.
 	// Not the intruder's thrusters: it may lead the way into the city (#226).

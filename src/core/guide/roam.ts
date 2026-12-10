@@ -56,7 +56,8 @@ import { raycast, type Box } from '../collision/proxy';
 import { healthFraction, isDown } from '../combat/damage';
 import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
-import type { Lead } from './lead';
+import type { Lead, Walker } from './lead';
+import { GAIT } from '../foes/pods';
 import {
 	ALERT,
 	createAlert,
@@ -142,7 +143,26 @@ export const ROAM = {
 
 	/** Its mood: a new one every this many ms, least and most, eased in over `whimTau` s. */
 	whimMs: [6000, 12000] as const,
-	whimTau: 2
+	whimTau: 2,
+
+	/**
+	 * A battle pod on its legs (#448, Lead `walker`): it keeps the street,
+	 * `stand` metres up, and jumps on its sole thrusters now and then (the
+	 * database: its legs "advance or jump quickly past most obstacles").
+	 * Ground speeds by action and charging (m/s), well under the 282 km/h top
+	 * (Canon.md); the fall's pull and its fastest fall (its thrusters brake
+	 * it, m/s², m/s); a jump's lift (m/s); ms between jumps while it walks,
+	 * and while it backs off or charges.
+	 */
+	legs: {
+		speed: { wander: 24, havoc: 0, wary: 40, hunt: 16 } satisfies Record<CityAction, number>,
+		charge: 36,
+		gravity: 24,
+		fall: 50,
+		hop: 26,
+		hopMs: [5000, 11000] as const,
+		urgentHopMs: [1800, 4000] as const
+	}
 } as const;
 
 /** `nearest` is a number, not 3.5: death (#441) walks the hunt's fire all the way in. */
@@ -366,6 +386,8 @@ export interface RoamStep {
 	readonly creaked?: boolean;
 	/** It fired on the parked Veritech this step (#451): the alert. */
 	readonly onParked?: boolean;
+	/** A walker's foot came down this step (#448), or it landed from a jump or a drop. */
+	readonly stepped?: 'step' | 'land' | null;
 }
 
 /** A seeded generator over a state number, mulberry32. */
@@ -801,10 +823,12 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 		Math.abs(lead.position.x - target.x) < w.xw[node.i]! / 2 ||
 		Math.abs(lead.position.z - target.z) < w.zw[node.j]! / 2;
 	const climbFirst = joining && lead.position.y < t.clear && !onLine;
-	let speed = t.speed[action];
-	if (action === 'hunt' && charging) speed = gap < t.charge.stalk ? 0 : t.charge.speed;
+	const pace = lead.walker ? t.legs.speed : t.speed;
+	let speed = pace[action];
+	if (action === 'hunt' && charging)
+		speed = gap < t.charge.stalk ? 0 : lead.walker ? t.legs.charge : t.charge.speed;
 	else if (action === 'hunt' && (gap < t.stalk || roam0.actionMs < t.telegraphMs)) speed = 0;
-	if (action === 'wary' && gap > t.standoff * 1.3) speed = t.speed.wander;
+	if (action === 'wary' && gap > t.standoff * 1.3) speed = pace.wander;
 	if (climbFirst) speed = 0;
 	const toward = { x: target.x - lead.position.x, y: 0, z: target.z - lead.position.z };
 	const dist = Math.hypot(toward.x, toward.z);
@@ -819,15 +843,35 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	const step = Math.min(dl, t.accel * dt);
 	const vx = roam0.velocity.x + (dl > 1e-9 ? (dv.x / dl) * step : 0);
 	const vz = roam0.velocity.z + (dl > 1e-9 ? (dv.z / dl) * step : 0);
-	const height = climbFirst
-		? t.clear + 10
-		: action === 'hunt' && charging
-			? clamp(prey.position.y, t.height.hunt, t.charge.ceiling)
-			: t.height[action];
-	const vy = clamp((height - lead.position.y) / 0.8, -t.climb, t.climb);
+	const walker = lead.walker;
+	let vy: number;
+	let legs: Walk | null = null;
+	if (walker && !(joining && !onLine)) {
+		legs = stride(
+			walker,
+			roam0.velocity.y,
+			lead.position.y,
+			Math.hypot(vx, vz),
+			action,
+			charging,
+			t,
+			dt,
+			r
+		);
+		vy = legs.vy;
+	} else {
+		const height = climbFirst
+			? t.clear + 10
+			: walker
+				? Math.max(lead.position.y, t.clear + 10)
+				: action === 'hunt' && charging
+					? clamp(prey.position.y, t.height.hunt, t.charge.ceiling)
+					: t.height[action];
+		vy = clamp((height - lead.position.y) / 0.8, -t.climb, t.climb);
+	}
 	const position = {
 		x: lead.position.x + vx * dt,
-		y: lead.position.y + vy * dt,
+		y: legs ? legs.y : lead.position.y + vy * dt,
 		z: lead.position.z + vz * dt
 	};
 	const velocity = { x: vx, y: vy, z: vz };
@@ -841,9 +885,12 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	// It turns to the sound, or to where it had you (#449).
 	else if (action === 'wander' && roamNow.alert?.at) look = sub(roamNow.alert.at, position);
 	else if (ground > 3) look = { x: vx, y: 0, z: vz };
-	const facing = look
-		? lookRotation(unit({ x: look.x, y: look.y * 0.3, z: look.z }))
-		: lead.orientation;
+	// A walker stays upright on its legs: it turns, it never pitches (#448).
+	const tilt = walker ? 0 : 0.3;
+	const facing =
+		look && (!walker || Math.hypot(look.x, look.z) > 1e-6)
+			? lookRotation(unit({ x: look.x, y: look.y * tilt, z: look.z }))
+			: lead.orientation;
 	const orientation: Quat = slerp(lead.orientation, facing, 1 - decay(dtMs, t.turnTau));
 
 	// Its guns.
@@ -872,15 +919,80 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 			before: lead.position,
 			position,
 			orientation,
-			moving: Math.hypot(vx, vy, vz) > 3,
-			roam
+			moving: legs ? !legs.walker.grounded : Math.hypot(vx, vy, vz) > 3,
+			roam,
+			...(walker ? { walker: legs ? legs.walker : { ...walker, grounded: false } } : {})
 		},
 		shots: fired.shots,
 		blasts: fired.blasts,
 		...(aware?.raised ? { raised: aware.raised } : {}),
 		...(creak.sounds ? { creaked: true } : {}),
-		...(onParked ? { onParked } : {})
+		...(onParked ? { onParked } : {}),
+		...(legs?.stepped ? { stepped: legs.stepped } : {})
 	};
+}
+
+/** A walker's step on its legs (#448): its height, its rise or fall, its stride. */
+interface Walk {
+	readonly y: number;
+	readonly vy: number;
+	readonly walker: Walker;
+	readonly stepped: 'step' | 'land' | null;
+}
+
+/**
+ * One step of a walker's legs: on the street it walks, counting its stride
+ * and now and then jumping; in the air (a jump, or a drop off the roofs) it
+ * falls, its thrusters braking it, till its soles meet the street.
+ */
+function stride(
+	was: Walker,
+	vy0: number,
+	y0: number,
+	ground: number,
+	action: CityAction,
+	charging: boolean,
+	t: RoamTuning,
+	dt: number,
+	r: () => number
+): Walk {
+	const w = t.legs;
+	const floor = was.stand;
+	const urgent = action === 'wary' || (action === 'hunt' && charging);
+	const gap = urgent ? w.urgentHopMs : w.hopMs;
+	if (was.grounded) {
+		const walked = was.stride + ground * dt;
+		let hopMs = Math.min(was.hopMs, gap[1]) - dt * 1000;
+		const step = Math.floor(walked / GAIT.stride) > Math.floor(was.stride / GAIT.stride);
+		if (hopMs <= 0 && ground > 2) {
+			hopMs = gap[0] + r() * (gap[1] - gap[0]);
+			return {
+				y: y0 + w.hop * dt,
+				vy: w.hop,
+				walker: { ...was, grounded: false, stride: walked, hopMs },
+				stepped: null
+			};
+		}
+		if (hopMs < 0) hopMs = 0;
+		return {
+			y: floor,
+			vy: 0,
+			walker: { ...was, grounded: true, stride: walked, hopMs },
+			stepped: step ? 'step' : null
+		};
+	}
+	const vy = Math.max(-w.fall, vy0 - w.gravity * dt);
+	const y = y0 + vy * dt;
+	if (y <= floor) {
+		const hopMs = gap[0] + r() * (gap[1] - gap[0]);
+		return {
+			y: floor,
+			vy: 0,
+			walker: { ...was, grounded: true, hopMs },
+			stepped: 'land'
+		};
+	}
+	return { y, vy, walker: { ...was, grounded: false }, stepped: null };
 }
 
 /** The roam with no sighting of a parked machine. */

@@ -23,6 +23,14 @@ import {
 import { createBreach } from './breach';
 import { DEFAULT_BREACH, type BreachLook } from '../core/breach/look';
 import { CRAFTS, INTRUDER_CRAFT } from '../core/craft';
+import {
+	FOE_LOOKS,
+	intruderModel,
+	type FoeLook,
+	type FoeModelId,
+	type PodTuning
+} from '../core/foes/pods';
+import { loadPodModel } from './foeModels';
 import type { CraftBurner, Exhaust } from './exhaust';
 import { FOE_THRUST, foeThrust } from '../core/exhaust/foeThrust';
 
@@ -36,7 +44,14 @@ export interface MissionView {
 	 * Poses the intruder leading the way into the city (#226, core/guide/lead)
 	 * between two sim steps; null hides it. Instead of `update` while it leads.
 	 */
-	lead(before: Vec3, now: Vec3, orientation: Quat, alpha: number, moving: boolean): void;
+	lead(
+		before: Vec3,
+		now: Vec3,
+		orientation: Quat,
+		alpha: number,
+		moving: boolean,
+		look?: FoeLook
+	): void;
 	/** The intruder where it was last drawn, for the HUD marker; null while it is hidden. */
 	intruderTarget(): Projected | null;
 	/**
@@ -76,6 +91,8 @@ export interface EscortPose {
 	readonly orientation: Quat;
 	/** Whether it moved this step: on the ground, its thrusters burn full, else low (#481). */
 	readonly moving: boolean;
+	/** Which model it wears and how its stride carries it (#448); absent, the intruder's own. */
+	readonly look?: FoeLook;
 }
 
 /** Where the glint sits on the intruder's pivot, metres: over the head, toward the camera side. */
@@ -139,6 +156,8 @@ export interface MissionViewOptions {
 	 * while it moves, as before.
 	 */
 	readonly foeBurn?: boolean;
+	/** The battle pods (#448, core/foes/pods): which model each foe wears; absent or null, the power armour. */
+	readonly pods?: PodTuning | null;
 }
 
 export function createMissionView(
@@ -151,7 +170,8 @@ export function createMissionView(
 		reducedMotion = false,
 		doors = false,
 		intruder = true,
-		foeBurn = true
+		foeBurn = true,
+		pods = null
 	}: MissionViewOptions = {}
 ): MissionView {
 	const pivot = new TransformNode('Intruder pivot', scene);
@@ -167,37 +187,84 @@ export function createMissionView(
 	const burner =
 		exhaust?.look &&
 		exhaust.craft(INTRUDER_CRAFT, pivot, craft.nozzles, exhaust.look[INTRUDER_CRAFT]);
-	// The Queadluun-Rau (Canon.md), processed into public/assets as its craft's model.
-	// It is not needed until contact, so it stays out of the initial download:
-	// 3.1 MB that would otherwise sit between the click and the first frame.
-	// Until it arrives the pivot still moves, so the HUD marker still works.
-	let startLoad: () => void = () => undefined;
-	const loaded = new Promise<void>((resolve, reject) => {
-		if (!intruder) return;
-		startLoad = () => {
-			startLoad = () => undefined;
-			ImportMeshAsync(`${modelRoot(craft.model)}scene.gltf`, scene).then((result) => {
-				result.meshes[0]!.parent = align;
-				tagWorld(result.meshes);
-				onMeshes?.(result.meshes);
-				// Compile its shaders now, while it is still hidden, so the first
-				// frame of contact does not stall on them (#56 review). Babylon
-				// caches the compiled effects, so the real draw reuses them.
-				const compiling = result.meshes.flatMap((mesh) =>
-					mesh.material ? [mesh.material.forceCompilationAsync(mesh).catch(() => undefined)] : []
-				);
-				// The plume's shader too: it was built hidden with the pivot.
-				if (burner) compiling.push(burner.compiled);
-				void Promise.all(compiling).then(() => resolve());
-			}, reject);
-		};
-	});
-
-	// A failed load must not surface as an unhandled rejection (a page error that
-	// fails the release boot check). The marker still tracks the pivot without it.
-	loaded.catch((error: unknown) => {
-		console.warn('The Queadluun-Rau did not load; the HUD marker still tracks it.', error);
-	});
+	// Each model a foe may wear (#448): a node under the pivot, loaded on first
+	// wear. The Queadluun-Rau (Canon.md) is the craft's own model; the pods
+	// (core/foes/pods) are SD figures from #436's kit, hung so their body is
+	// at the pivot.
+	interface Dress {
+		readonly node: TransformNode;
+		/** A walker's hang: its soles `stand` below the pivot. */
+		readonly stand: number;
+		loaded: boolean;
+		readonly ready: Promise<void>;
+		start(): void;
+	}
+	const dresses = new Map<FoeModelId, Dress>();
+	function dressOf(id: FoeModelId): Dress {
+		const dress = dresses.get(id);
+		if (dress) return dress;
+		const spec = FOE_LOOKS[id];
+		const node = spec.source.kind === 'craft' ? align : new TransformNode(`Intruder ${id}`, scene);
+		if (node !== align) {
+			node.parent = pivot;
+			node.rotationQuaternion = Quaternion.Identity();
+			node.setEnabled(false);
+		}
+		const stand = spec.stand ?? 0;
+		node.position.y = -stand;
+		let begin: () => void = () => undefined;
+		const ready = new Promise<void>((resolve, reject) => {
+			if (!intruder) return;
+			begin = () => {
+				begin = () => undefined;
+				const loading =
+					spec.source.kind === 'craft'
+						? ImportMeshAsync(`${modelRoot(craft.model)}scene.gltf`, scene).then((result) => {
+								result.meshes[0]!.parent = align;
+								return result.meshes;
+							})
+						: loadPodModel(scene, spec.source.item, node);
+				loading.then((meshes) => {
+					tagWorld(meshes);
+					onMeshes?.(meshes);
+					// Compile its shaders now, while it is still hidden, so the first
+					// frame of contact does not stall on them (#56 review). Babylon
+					// caches the compiled effects, so the real draw reuses them.
+					const compiling = meshes.flatMap((mesh) =>
+						mesh.material ? [mesh.material.forceCompilationAsync(mesh).catch(() => undefined)] : []
+					);
+					// The plume's shader too: it was built hidden with the pivot.
+					if (burner && spec.source.kind === 'craft') compiling.push(burner.compiled);
+					void Promise.all(compiling).then(() => {
+						made.loaded = true;
+						resolve();
+					});
+				}, reject);
+			};
+		});
+		// A failed load must not surface as an unhandled rejection (a page error
+		// that fails the release boot check). The marker still tracks the pivot.
+		ready.catch((error: unknown) => {
+			console.warn(`The intruder's ${id} did not load; the HUD marker still tracks it.`, error);
+		});
+		const made: Dress = { node, stand, loaded: false, ready, start: () => begin() };
+		dresses.set(id, made);
+		return made;
+	}
+	/** The model the space chase's intruder wears: the one you then follow in (#448). */
+	const spaceModel = intruderModel(pods);
+	const loaded = dressOf(spaceModel).ready;
+	let worn: FoeModelId | null = null;
+	/** Puts the intruder in `id`, loading it the first time. */
+	function wear(id: FoeModelId) {
+		const dress = dressOf(id);
+		dress.start();
+		if (worn === id) return;
+		worn = id;
+		for (const [k, d] of dresses) d.node.setEnabled(k === id);
+		// The power armour's thrusters are the craft's; a pod's are not drawn (#448).
+		burner?.mesh.setEnabled(FOE_LOOKS[id].source.kind === 'craft');
+	}
 
 	// Beat 7's breach: the torn hole with the city inside (#195), or the old
 	// dark plane (`?breach=off`). The trigger is core (crossedPortal); this is
@@ -210,21 +277,18 @@ export function createMissionView(
 		doors
 	});
 
-	// A wave's other foes (#447): a pivot each, the intruder's model instanced
-	// onto it once loaded (one draw call per part, shared with the intruder).
-	let modelReady = false;
-	loaded.then(
-		() => void (modelReady = true),
-		() => undefined
-	);
+	// A wave's other foes (#447): a pivot each, each model it wears (#448)
+	// instanced off the intruder's once loaded (one draw call per part, shared
+	// with the intruder).
 	// Each has its own thrusters (#481), made with its pivot and pooled with it:
 	// one small plume mesh and one draw call a foe, at most a wave's escorts.
 	const escortPivots: {
 		pivot: TransformNode;
-		dressed: boolean;
+		dressed: Map<FoeModelId, TransformNode>;
+		worn: FoeModelId | null;
 		burner: CraftBurner | null;
 	}[] = [];
-	function escortPivot(i: number) {
+	function escortPivot(i: number, id: FoeModelId) {
 		while (escortPivots.length <= i) {
 			const k = escortPivots.length;
 			const node = new TransformNode(`Escort pivot ${k}`, scene);
@@ -233,17 +297,53 @@ export function createMissionView(
 			const plume =
 				exhaust?.look &&
 				exhaust.craft(`Escort ${k}`, node, craft.nozzles, exhaust.look[INTRUDER_CRAFT]);
-			escortPivots.push({ pivot: node, dressed: false, burner: plume || null });
+			escortPivots.push({ pivot: node, dressed: new Map(), worn: null, burner: plume || null });
 		}
 		const escort = escortPivots[i]!;
-		if (modelReady && !escort.dressed) {
-			escort.dressed = true;
-			const copy = align.instantiateHierarchy(escort.pivot);
-			const meshes = copy?.getChildMeshes(false) ?? [];
-			tagWorld(meshes);
-			onMeshes?.(meshes);
+		const source = dressOf(id);
+		source.start();
+		if (source.loaded && !escort.dressed.has(id)) {
+			// A pod's copy is a clone, not instances: its template under the
+			// intruder's pivot is hidden while the intruder wears another model.
+			const copy = source.node.instantiateHierarchy(escort.pivot, {
+				doNotInstantiate: FOE_LOOKS[id].source.kind === 'kit'
+			});
+			if (copy) {
+				const meshes = copy.getChildMeshes(false);
+				tagWorld(meshes);
+				onMeshes?.(meshes);
+				escort.dressed.set(id, copy as TransformNode);
+				escort.worn = null;
+			}
+		}
+		if (escort.worn !== id && escort.dressed.has(id)) {
+			escort.worn = id;
+			for (const [k, n] of escort.dressed) n.setEnabled(k === id);
+			escort.burner?.mesh.setEnabled(FOE_LOOKS[id].source.kind === 'craft');
 		}
 		return escort;
+	}
+
+	/** A pod on its legs (#448): upright whatever its flight said, bobbing with its stride. */
+	function carry(
+		node: TransformNode,
+		hang: TransformNode | undefined,
+		stand: number,
+		look?: FoeLook
+	) {
+		const q = node.rotationQuaternion!;
+		if (look && FOE_LOOKS[look.model].stand !== null) {
+			// Yaw only: the forward, flattened.
+			const fx = 2 * (q.x * q.z + q.w * q.y);
+			const fz = 1 - 2 * (q.x * q.x + q.y * q.y);
+			if (Math.hypot(fx, fz) > 1e-6) {
+				const yaw = Math.atan2(fx, fz);
+				q.set(0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2));
+			}
+		}
+		if (!hang) return;
+		hang.position.y = -stand + (look?.lift ?? 0);
+		hang.rotation.z = look?.roll ?? 0;
 	}
 
 	const world = new Vector3();
@@ -299,23 +399,30 @@ export function createMissionView(
 		breachOpen: (on) => breachView.open(on),
 		breachBurst: () => breachView.burst(),
 		intruder: pivot,
-		lead(before, now, orientation, alpha, moving) {
-			startLoad();
+		lead(before, now, orientation, alpha, moving, look) {
+			wear(look?.model ?? 'queadluun');
 			pivot.setEnabled(true);
 			// In the city (#481): full in the air, moving or hovering.
-			pose(before, now, orientation, alpha, foeThrust(moving, now.y, foeBurn));
+			pose(before, now, orientation, alpha, look?.walking ? 0 : foeThrust(moving, now.y, foeBurn));
+			if (look && FOE_LOOKS[look.model].stand !== null) {
+				const dress = dressOf(look.model);
+				carry(pivot, dress.node, dress.stand, look);
+			}
 		},
 		intruderTarget() {
 			return pivot.isEnabled(false) ? project(pivot.position) : null;
 		},
 		escorts(foes, alpha) {
-			if (foes.length) startLoad();
 			const dtMs = scene.getEngine().getDeltaTime();
 			foes.forEach((foe, i) => {
-				const escort = escortPivot(i);
+				const model = foe.look?.model ?? 'queadluun';
+				const escort = escortPivot(i, model);
 				const node = escort.pivot;
 				node.setEnabled(true);
-				escort.burner?.drive(foeThrust(foe.moving, foe.now.y, foeBurn), dtMs);
+				escort.burner?.drive(
+					foe.look?.walking ? 0 : foeThrust(foe.moving, foe.now.y, foeBurn),
+					dtMs
+				);
 				node.position.set(
 					foe.before.x + (foe.now.x - foe.before.x) * alpha,
 					foe.before.y + (foe.now.y - foe.before.y) * alpha,
@@ -323,13 +430,15 @@ export function createMissionView(
 				);
 				const q = foe.orientation;
 				node.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+				if (foe.look && FOE_LOOKS[model].stand !== null)
+					carry(node, escort.dressed.get(model), FOE_LOOKS[model].stand ?? 0, foe.look);
 			});
 			for (let i = foes.length; i < escortPivots.length; i++)
 				escortPivots[i]!.pivot.setEnabled(false);
 		},
 		project,
 		update(previous, current, alpha) {
-			startLoad();
+			wear(spaceModel);
 			const now = current.intruder;
 			pivot.setEnabled(!!now?.visible);
 			if (!now?.visible) {

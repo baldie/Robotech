@@ -17,6 +17,7 @@ import type { InputIntent } from '../input/intent';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, missileTarget, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { WAVES, type WaveEvents } from './waves';
+import { PODS } from '../foes/pods';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -105,6 +106,31 @@ describe('the waves in a run (#447)', () => {
 		expect(
 			Math.hypot(a!.x - b!.x, a!.z - b!.z) + Math.hypot(b!.x - c!.x, b!.z - c!.z)
 		).toBeGreaterThan(5);
+	});
+
+	it('with the battle pods on (#448), the pods walk the streets once loose, the boss still flies', () => {
+		const r = rules({ pods: PODS });
+		let run = createRun(r, 'arrival', 150);
+		// The intruder you followed in: a tactical pod, loose (#499) and on its legs.
+		expect(run.lead!.role).toBe('tactical');
+		expect(run.lead!.walker).toBeTruthy();
+		run = { ...run, lead: down(run.lead!) };
+		run = until(run, r, (now) => now.waves!.index === 1).run;
+		const loose = until(
+			run,
+			r,
+			(now) => !now.lead!.drop && now.waves!.escorts.every((e) => !e.drop),
+			60 * 15
+		).run;
+		// Down on the street a while later: the officer's pod and its two tactical pods.
+		const later = until(loose, r, () => false, 60 * 12).run;
+		for (const foe of [later.lead!, ...later.waves!.escorts]) {
+			expect(foe.walker).toBeTruthy();
+			expect(foe.position.y).toBeLessThan(foe.walker!.stand + 20);
+		}
+		// Off, nobody walks.
+		const off = createRun(rules(), 'arrival', 150);
+		expect(off.lead!.walker).toBeUndefined();
 	});
 
 	it('aims the missiles at the foe off the nose, an escort as well as the lead', () => {
