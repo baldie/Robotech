@@ -316,7 +316,7 @@ export interface RunRules {
 	 */
 	readonly meters?: MeterTuning | null;
 	/**
-	 * The waves (#447, Options > Experimental > Waves; the city, with the
+	 * The waves (#447, standard since #545, `?waves=off`; the city, with the
 	 * intruder leading the arrival): three waves, the next through the ceiling
 	 * breach, a boss on the third, victory after it (core/waves). Absent or
 	 * null: the one intruder, as before.

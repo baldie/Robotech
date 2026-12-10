@@ -327,7 +327,7 @@ const death = pickDeath(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, Options > Experimental > Spare Veritech): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
-// The waves (#447, Options > Experimental > Waves): in the city, three waves
+// The waves (#447, standard since #545, `?waves=off` the kill switch): in the city, three waves
 // through the ceiling breach, a boss on the third, victory after it.
 const waves = pickWaves(search);
 const shieldTuning = { ...defaultShieldTuning };
@@ -520,7 +520,7 @@ const aiEdit = aiEditEnabled(search);
 // The city intruder at large (#411): its table, the editor's edits with it on.
 let liveCityBehaviour = pickCityBehaviour(search, browserStore());
 const roaming = roamEnabled(search);
-// The Zentraedi hear you (#449, Options > Experimental): a ? when it hears you,
+// The Zentraedi hear you (#449, standard since #545, `?hear=off`): a ? when it hears you,
 // a ! and a sting when it spots you. Off, it is #411's, who always knows.
 const hearing = alertEnabled(search);
 // Minmei's cassette (#450, Options > Experimental): found at a record store,
@@ -2118,7 +2118,7 @@ engine.runRenderLoop(() => {
 		}
 	}
 	cityAudio?.frame(cityClock, inCity, ended !== null);
-	// Car alarms (#430, Options > Experimental > Car alarms): heard from the camera.
+	// Car alarms (#430, standard since #545, `?caralarm=off`): heard from the camera.
 	const alarms = breakables?.alarms;
 	if (alarms && carAlarmsOn && !carAlarmAudioAsked) {
 		carAlarmAudioAsked = true;
