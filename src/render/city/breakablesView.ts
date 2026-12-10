@@ -12,12 +12,14 @@
 // burns where it lies. Its flames and smoke are one pooled soft-smoke mesh
 // (core/city/treeFire, render/smokeView): one draw call while anything burns,
 // none otherwise, at most 2 x the pool's capacity in triangles (504 on a
-// desktop, 156 on low power). Its char is a per-instance attribute of the
+// desktop, 132 on low power), its share of the effects slice
+// (core/city/fxBudget, #519). Its char is a per-instance attribute of the
 // trees' own instances (propShader.ts CHAR): no mesh, no draw call.
 import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import { Breakables, trunkLine, writeBroken, type BreakCause } from '../../core/city/breakables';
 import { charAt, TREE_FIRE, TreeFires } from '../../core/city/treeFire';
+import { claimFx } from '../../core/city/fxBudget';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
 import { seeded } from '../../core/breach/random';
 import type { Shot } from '../../core/gun/gun';
@@ -115,6 +117,8 @@ export function createBreakablesKit(
 	const fires = fire ? new TreeFires<Placement>(lowPower, seeded(480)) : null;
 	let smoke: SmokeView | null = null;
 	if (fire && fires) {
+		// Its share of the city's effects slice (#519).
+		claimFx('treeFires', lowPower, 2 * fires.capacity);
 		smoke = createSmokeView(fire.scene, 'Burning trees', fires.capacity, fire.look);
 		smoke.mesh.parent = props.root;
 		props.setCharrer((p) => {

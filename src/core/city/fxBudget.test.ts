@@ -1,0 +1,82 @@
+import { describe, expect, it } from 'vitest';
+import { seeded } from '../breach/random';
+import { createCarFires } from '../smoke/carFire';
+import { COLUMN_CAP, evacuationSmoke, FIRE_CAP } from '../smoke/column';
+import { dressCity } from './dressing';
+import { evacuate, SMOKE_RANGE } from './evacuation';
+import {
+	claimFx,
+	cityLine,
+	FX_BUDGET,
+	FX_SHARES,
+	fxShare,
+	fxSpare,
+	fxSpent,
+	LINE,
+	type FxPool
+} from './fxBudget';
+import { macrossCity } from './levels';
+import { TreeFires } from './treeFire';
+import { HOLE_CAP, HOLE_CAP_LOW_POWER } from '../gun/holes';
+
+/** Each pool as it is built in play, its most triangles at once: two a puff. */
+const built: Record<FxPool, (lowPower: boolean) => number> = {
+	evacuationSmoke: (lowPower) => {
+		// The most columns an evacuation lays, every one at its cap.
+		const tier = lowPower ? 'lowPower' : 'desktop';
+		return 2 * SMOKE_RANGE[tier][1] * (COLUMN_CAP[tier] + FIRE_CAP[tier]);
+	},
+	carFires: (lowPower) => 2 * createCarFires({ lowPower, rnd: seeded(1) }).capacity,
+	treeFires: (lowPower) => 2 * new TreeFires(lowPower, seeded(1)).capacity,
+	bulletHoles: (lowPower) => 2 * (lowPower ? HOLE_CAP_LOW_POWER : HOLE_CAP)
+};
+
+describe('the effects’ slice of the city’s line (#519)', () => {
+	for (const lowPower of [false, true]) {
+		const tier = lowPower ? 'low power' : 'desktop';
+
+		it(`fits every pool's share, together, on ${tier}`, () => {
+			expect(fxSpent(lowPower)).toBeLessThanOrEqual(
+				lowPower ? FX_BUDGET.lowPower : FX_BUDGET.desktop
+			);
+			expect(fxSpare(lowPower)).toBeGreaterThanOrEqual(0);
+		});
+
+		it(`holds every pool, built as in play, to its share on ${tier}`, () => {
+			for (const pool of Object.keys(FX_SHARES) as FxPool[]) {
+				const n = built[pool](lowPower);
+				expect(n, pool).toBeGreaterThan(0);
+				expect(n, pool).toBeLessThanOrEqual(fxShare(pool, lowPower));
+				expect(claimFx(pool, lowPower, n)).toBe(n);
+			}
+		});
+	}
+
+	it('counts a real evacuation’s pool inside its share', () => {
+		for (const lowPower of [false, true]) {
+			const layout = macrossCity(11);
+			const evac = evacuate(layout, { lowPower }, dressCity(layout, { lowPower }));
+			const smoke = evacuationSmoke(evac.smokes, { lowPower, rnd: seeded(402) });
+			expect(2 * smoke.system.capacity).toBeLessThanOrEqual(fxShare('evacuationSmoke', lowPower));
+		}
+	});
+
+	it('refuses a pool grown past its share', () => {
+		expect(() => claimFx('carFires', false, fxShare('carFires', false) + 2)).toThrow(
+			/past its share/
+		);
+	});
+
+	// The whole line at its worst: the heaviest city, the glass at its cap, the
+	// lobbies at theirs and every effect pool full, all in one frame.
+	it('keeps the full stacked worst case under both lines', () => {
+		const desktop = cityLine(false);
+		const low = cityLine(true);
+		expect(desktop.line).toBe(LINE.desktop);
+		expect(low.line).toBe(LINE.lowPower);
+		expect(desktop.total).toBeLessThan(450_000);
+		expect(low.total).toBeLessThan(300_000);
+		expect(desktop.parts).toEqual({ city: 436_079, glass: 9_912, lobbies: 2_000, effects: 2_000 });
+		expect(low.parts).toEqual({ city: 231_343, glass: 5_256, lobbies: 4_000, effects: 1_000 });
+	});
+});

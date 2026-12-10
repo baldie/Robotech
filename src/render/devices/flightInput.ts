@@ -158,6 +158,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	const footKey = (code: string) =>
 		foot && ([...KEYS.jump, ...KEYS.crouch] as readonly string[]).includes(code);
 	const padExitHeld = new Set<number>();
+	// The lift panel has the pad (#517): its stick, A, B and X are the panel's.
+	let padTaken = false;
 	const footOn = opts.foot ?? false;
 	const exitKey = (code: string) =>
 		footOn && guardian && (KEYS.exit as readonly string[]).includes(code);
@@ -513,7 +515,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			const exit =
 				footOn && guardian && PAD.exit.some((index) => pad.buttons[index]?.pressed ?? false);
 			if (exit && !padExitHeld.has(pad.index)) {
-				if (!awaitRelease) exitPending = true;
+				if (!awaitRelease && !padTaken) exitPending = true;
 				padExitHeld.add(pad.index);
 			} else if (!exit) padExitHeld.delete(pad.index);
 			// The pad's X launches the missiles (#221): once a press.
@@ -560,11 +562,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		const pad = foot ? pads.find((p) => p?.connected && p.mapping === 'standard') : null;
 		if (pad) {
 			const axis = (i: number) => stick(pad.axes[i] ?? 0);
-			padMove = {
-				x: axis(PAD_AXES.yaw),
-				y: -axis(PAD_AXES.pitch),
-				sprint: PAD.boost.some((index) => pad.buttons[index]?.pressed ?? false)
-			};
+			padMove = padTaken
+				? { x: 0, y: 0, sprint: false }
+				: {
+						x: axis(PAD_AXES.yaw),
+						y: -axis(PAD_AXES.pitch),
+						sprint: PAD.boost.some((index) => pad.buttons[index]?.pressed ?? false)
+					};
 			padLook = { x: axis(PAD_AXES.lookX), y: axis(PAD_AXES.lookY) };
 			if (padMove.x || padMove.y || padLook.x || padLook.y) {
 				activePad = pad.index;
@@ -572,7 +576,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			// X jumps, once a press; LB held crouches (#416).
 			const jump = PAD.jump.some((index) => pad.buttons[index]?.pressed ?? false);
 			if (jump && !padJumpHeld.has(pad.index)) {
-				jumpPending = true;
+				if (!padTaken) jumpPending = true;
 				padJumpHeld.add(pad.index);
 			} else if (!jump) padJumpHeld.delete(pad.index);
 			padCrouch = PAD.crouch.some((index) => pad.buttons[index]?.pressed ?? false);
@@ -769,6 +773,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			fingers.clear();
 			lookX = lookY = 0;
 			mouseFire = false;
+		},
+		/**
+		 * The lift panel has the pad (#517): on foot, its left stick does not
+		 * run, A does not sprint, X does not jump and B does not get back in.
+		 * A button pressed for the panel and still held after is not a press.
+		 */
+		setPadTaken(on: boolean) {
+			padTaken = on;
 		},
 		get onFoot() {
 			return foot;

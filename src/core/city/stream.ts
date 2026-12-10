@@ -253,8 +253,9 @@ export const LOBBIES = {
 	maxLowPower: 2,
 	/**
 	 * The lobbies' triangles at most, drawn together. The desktop's is what the
-	 * heaviest city (436,079) and the broken glass at its cap (11,912) leave
-	 * under the 450,000 line; low power has room to spare, and keeps it.
+	 * heaviest city (436,079), the broken glass at its cap (9,912) and the
+	 * effects' slice (2,000, core/city/fxBudget, #519) leave under the 450,000
+	 * line; low power has room to spare, and keeps it.
 	 * The street doors' shutters (#420) come out of it: a frame's lobbies
 	 * and shutters together stay under it.
 	 */

@@ -1490,6 +1490,8 @@ describe('the parked Veritech and its spare (#451)', () => {
 		// Up, it stands on the street, and they climb in.
 		up = steps(up, still, 60, r);
 		expect(up.craft.position.y).toBeCloseTo(bay.at.y + defaultGuardianTuning.parkFootHeight, 3);
+		// Not carried up on its nose (#523): still on the street beside it.
+		expect(up.foot!.position.y).toBeCloseTo(bay.at.y, 3);
 		expect(stepRun(up, press, r).foot?.boarded).toBe(true);
 	});
 

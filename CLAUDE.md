@@ -58,6 +58,14 @@ put the exhaustive case in a `*.sweep.test.ts` beside it (share the checks, as
 `src/core/city/interior.checks.ts` does). ci:fast leaves sweeps out; `npm test`,
 `npm run ci` and CI's `ci` job run them on every PR, whatever changed.
 
+Vitest's summary line counts a test file's own top-level code, including
+`describe` bodies, as `import`, so a high `import` figure usually means a file
+builds cities at load, not that Babylon is slow (#506). To see which files,
+add `--experimental.importDurations.print`. Transformed modules are cached on
+disk between runs (`experimental.fsModuleCache`, in
+`node_modules/.experimental-vitest-cache`). The cache is keyed by file
+content; if it ever seems stale, run `npx vitest --clearCache`.
+
 **Never pass `--port`.** Both ports are pinned with `strictPort` in
 `vite.config.ts`, so a run either gets its own port or fails. That is
 deliberate: a new port is a new origin, and a new origin costs David a browser
