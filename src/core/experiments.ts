@@ -186,6 +186,27 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Dent a car in Macross City and its alarm goes off for 8 s; hit it again to choke it off',
 		issue: 430
+	}),
+	// `?cassette=on` (core/cassette, render/city/cassetteView, ui/cassetteAudio): Minmei's cassette.
+	toggle({
+		param: 'cassette',
+		on: 'on',
+		label: "Minmei's cassette",
+		about:
+			'On foot: find the tape in a record store, play it on a stereo across the city, and the Zentraedi in earshot stand transfixed',
+		issue: 450
+	}),
+	// `?cassettesong=ballad` (core/audio/cassetteSong pickSongStyle): how the tape's
+	// placeholder song sounds, for the #524 audio card.
+	choice({
+		param: 'cassettesong',
+		label: "Minmei's cassette: song",
+		about: "With Minmei's cassette on: how the placeholder song on the tape sounds",
+		issue: 524,
+		options: [
+			{ value: 'pop', label: 'A: Synth-pop' },
+			{ value: 'ballad', label: 'B: Slow ballad' }
+		]
 	})
 ];
 

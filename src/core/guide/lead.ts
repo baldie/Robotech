@@ -33,6 +33,7 @@ import { pointAt, tangentAt, type Path } from '../mission/path';
 import { lookRotation } from '../mission/sequencer';
 import type { Roam } from './roam';
 import type { Role } from '../waves/waves';
+import type { Transfix } from '../cassette/cassette';
 
 export const LEAD = {
 	/** Metres in front of the player on the way down, along the same route. */
@@ -74,6 +75,11 @@ export interface Lead {
 	readonly drop?: Drop | null;
 	/** Its slot's role in a wave (#447, core/waves); absent for the intruder of a run without waves. */
 	readonly role?: Role;
+	/**
+	 * Minmei's song has it (#450, core/cassette): held, reeling (the boss),
+	 * or woken and never held again. Absent or null: it never heard it.
+	 */
+	readonly transfix?: Transfix | null;
 }
 
 /** A wave's arrival through the torn ceiling (#447, core/waves stepDrop). */

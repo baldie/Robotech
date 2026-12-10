@@ -656,6 +656,54 @@ nav,
 	height: 0.62rem;
 }
 
+/* Minmei's cassette (#450): the tape in hand, a small cassette shell drawn in
+   CSS under the meters, a cream label with plain lettering and two reels. */
+#instruments > #tape {
+	position: relative;
+	width: 4.2rem;
+	height: 2.6rem;
+	margin-bottom: var(--ui-space-1);
+	border-radius: 0.3rem;
+	background: #3a3540;
+	border: 2px solid #1d1a22;
+	pointer-events: none;
+}
+#instruments > #tape[hidden] {
+	display: none;
+}
+#tape .label {
+	position: absolute;
+	left: 0.3rem;
+	right: 0.3rem;
+	top: 0.25rem;
+	height: 1rem;
+	border-radius: 0.15rem;
+	background: #f2e6c9;
+	color: #2b2333;
+	font-size: 0.6rem;
+	font-weight: bold;
+	letter-spacing: 0.08em;
+	line-height: 1rem;
+	text-align: center;
+}
+#tape::before,
+#tape::after {
+	content: '';
+	position: absolute;
+	bottom: 0.35rem;
+	width: 0.7rem;
+	height: 0.7rem;
+	border-radius: 50%;
+	background: #8f8a96;
+	border: 2px solid #1d1a22;
+}
+#tape::before {
+	left: 0.8rem;
+}
+#tape::after {
+	right: 0.8rem;
+}
+
 /* The waves (#447): a pip a wave, top centre, clear of the radar and the
    thumb column; never takes a touch. The victory stamp lies over the frozen
    scene like the MIA screen's, and a tap on it goes again. */

@@ -315,3 +315,27 @@ export function knockNose(orientation: Quat, direction: Vec3, angle: number): Qu
 export function pickShield(search: string): boolean {
 	return new URLSearchParams(search).get('shield')?.trim().toLowerCase() !== 'off';
 }
+
+/**
+ * Minmei's cassette put on (#450): the shield holds `hits` fewer full hits,
+ * never fewer than the tuning's: the tick carrying it gave, taken back.
+ */
+export function lowerShield(
+	shield: ShieldState,
+	hits: number,
+	atMs: number,
+	tuning: ShieldTuning
+): ShieldState {
+	const was = shieldCapacity(shield, tuning);
+	const capacity = Math.max(tuning.capacity, was - hits);
+	if (!(hits > 0) || capacity === was) return shield;
+	const now = spentAt(shield, atMs, tuning);
+	const refilling = atMs - shield.hitAt - tuning.regenDelayMs > 0;
+	// What was drained stays drained, so the bar is one tick shorter and one emptier.
+	return {
+		...shield,
+		spent: Math.min(capacity, refilling ? now : shield.spent),
+		hitAt: refilling && now > 0 ? atMs - tuning.regenDelayMs : shield.hitAt,
+		capacity
+	};
+}

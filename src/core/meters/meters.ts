@@ -125,6 +125,24 @@ export function raiseBars(m: Meters, ticks = PROTOCULTURE_TICKS): Meters {
 	};
 }
 
+/**
+ * Minmei's cassette put on (#450): the tick carrying it gave, taken back off
+ * every bar's max (David: "playing it costs the ticks it gave"), never below
+ * the base. What was in it goes with it.
+ */
+export function lowerBars(m: Meters, ticks = PROTOCULTURE_TICKS, t: MeterTuning = METERS): Meters {
+	const lower = (bar: Bar, base: number): Bar => {
+		const max = Math.max(base, bar.max - ticks);
+		return { level: Math.min(bar.level, max), max };
+	};
+	return {
+		...m,
+		fuel: lower(m.fuel, t.fuel.base),
+		missiles: lower(m.missiles, t.missiles.base),
+		gun: lower(m.gun, t.gun.base)
+	};
+}
+
 /** Ticks to draw lit: one lit while any of it is left, so a bar reads empty only when it is. */
 export function litTicks(bar: Bar): number {
 	return Math.max(0, Math.min(bar.max, Math.ceil(bar.level - 1e-6)));

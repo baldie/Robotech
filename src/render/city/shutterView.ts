@@ -1,9 +1,11 @@
-// The shutters in the street doors (#420): one mesh of `slots` quads, one draw
-// call, each quad a doorway's shutter standing just proud of the facade. Its
-// foot rises as it opens and the face goes up with it (the panel slides up
-// into the lintel), so an open one is a strip of hazard band under the head.
-// Unused slots fold to nothing. Unlit, as flat as the city's cel bands, and
-// seen from both sides: from a lobby too. Reused by #465's lift doors.
+// The doors in the street doorways (#420, #529): one mesh of `slots` pairs of
+// quads, one draw call, each pair a doorway's two leaves standing just proud
+// of the facade. As it opens each leaf slides sideways from the centre seam
+// into the wall, the jamb clipping it (core/city/shutters doorLeaves): the
+// quad narrows toward its jamb and its face slides with it, so nothing pokes
+// past the doorway and an open door is nothing at all. Unused slots fold to
+// nothing. Unlit, as flat as the city's cel bands, and seen from both sides:
+// from a lobby too. Reused by #465's lift doors.
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
@@ -13,7 +15,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import type { DrawnShutter } from '../../core/city/shutters';
+import { doorLeaves, type DrawnShutter } from '../../core/city/shutters';
 import { decalDepth } from '../decalDepth';
 import { WORLD_GROUP } from '../groups';
 import { SHUTTER_TEXELS, shutterTexels } from './shutterTexture';
@@ -32,12 +34,13 @@ export interface ShutterView {
 }
 
 export function createShutterView(scene: Scene, slots: number, name = 'Shutters'): ShutterView {
-	const positions = new Float32Array(slots * 4 * 3);
-	const uvs = new Float32Array(slots * 4 * 2);
-	const colors = new Float32Array(slots * 4 * 4).fill(1);
+	const quads = slots * 2;
+	const positions = new Float32Array(quads * 4 * 3);
+	const uvs = new Float32Array(quads * 4 * 2);
+	const colors = new Float32Array(quads * 4 * 4).fill(1);
 	const indices: number[] = [];
-	for (let s = 0; s < slots; s++) {
-		const i = s * 4;
+	for (let q = 0; q < quads; q++) {
+		const i = q * 4;
 		indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
 	}
 	const mesh = new Mesh(name, scene);
@@ -65,7 +68,7 @@ export function createShutterView(scene: Scene, slots: number, name = 'Shutters'
 		false,
 		Texture.TRILINEAR_SAMPLINGMODE
 	);
-	texture.name = 'Shutter face';
+	texture.name = 'Door leaf';
 	texture.hasAlpha = true;
 	texture.wrapU = texture.wrapV = Texture.CLAMP_ADDRESSMODE;
 	const material = new StandardMaterial('Shutters', scene);
@@ -83,7 +86,7 @@ export function createShutterView(scene: Scene, slots: number, name = 'Shutters'
 
 	let drawn = 0;
 	return {
-		triangles: slots * 2,
+		triangles: quads * 2,
 		get drawn() {
 			return drawn;
 		},
@@ -98,18 +101,23 @@ export function createShutterView(scene: Scene, slots: number, name = 'Shutters'
 				const { door, open, alpha } = shutters[s]!;
 				const ox = door.out[0] * SHUTTER_PROUD,
 					oz = door.out[1] * SHUTTER_PROUD;
-				const ax = door.a[0] + ox,
-					az = door.a[1] + oz,
-					bx = door.b[0] + ox,
-					bz = door.b[1] + oz;
-				const foot = door.y0 + (door.y1 - door.y0) * open;
-				const p = s * 12;
-				positions.set([ax, foot, az, bx, foot, bz, bx, door.y1, bz, ax, door.y1, az], p);
-				// The panel's foot (v 0) at the foot; up the face, what is still showing.
-				const t = s * 8;
-				uvs.set([0, 0, 1, 0, 1, 1 - open, 0, 1 - open], t);
-				const c = s * 16;
-				for (let k = 0; k < 4; k++) colors[c + k * 4 + 3] = alpha;
+				const dx = door.b[0] - door.a[0],
+					dz = door.b[1] - door.a[1];
+				const leaves = doorLeaves(open);
+				for (let l = 0; l < 2; l++) {
+					const { from, to, uFrom, uTo } = leaves[l]!;
+					const x0 = door.a[0] + dx * from + ox,
+						z0 = door.a[1] + dz * from + oz,
+						x1 = door.a[0] + dx * to + ox,
+						z1 = door.a[1] + dz * to + oz;
+					const q = s * 2 + l;
+					positions.set(
+						[x0, door.y0, z0, x1, door.y0, z1, x1, door.y1, z1, x0, door.y1, z0],
+						q * 12
+					);
+					uvs.set([uFrom, 0, uTo, 0, uTo, 1, uFrom, 1], q * 8);
+					for (let k = 0; k < 4; k++) colors[q * 16 + k * 4 + 3] = alpha;
+				}
 			}
 			mesh.updateVerticesData(VertexBuffer.PositionKind, positions);
 			mesh.updateVerticesData(VertexBuffer.UVKind, uvs);

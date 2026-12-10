@@ -1,7 +1,8 @@
 /**
  * The on-screen Get out / Get in button (#222): a tap gets the pilot out of
  * Guardian or Battloid standing still, or back in from beside it, as G and
- * the pad's B do. Like the thumb column's other buttons (#324) it never takes
+ * the pad's B do. On foot it is the one context button: beside Minmei's
+ * cassette it takes it, beside the stereo it plays it (#450). Like the thumb column's other buttons (#324) it never takes
  * focus (the game clears its input when focus leaves the canvas), brings up
  * no callout, keeps its pointer, and lets it go when hidden.
  *
@@ -12,9 +13,15 @@ export interface ExitPresses {
 	pressExit(): void;
 }
 
-export type ExitOffer = 'out' | 'in' | null;
+/** `take` and `play`: Minmei's cassette (#450), on the same slot on foot. */
+export type ExitOffer = 'out' | 'in' | 'take' | 'play' | null;
 
-const LABEL: Record<'out' | 'in', string> = { out: 'Get out', in: 'Get in' };
+const LABEL: Record<NonNullable<ExitOffer>, string> = {
+	out: 'Get out',
+	in: 'Get in',
+	take: 'Take tape',
+	play: 'Play tape'
+};
 /** The thumb column below it, in order (index.html). */
 const COLUMN = ['transform', 'battloid', 'fire'];
 
