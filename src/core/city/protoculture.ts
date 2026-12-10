@@ -26,6 +26,7 @@ import {
 } from './interior';
 import type { CityLayout } from './layout';
 import { spread } from './placement';
+import { deadEndLot, lotOnLegs } from './reach';
 
 /**
  * What a pickup can be. `model` is the baked model it is drawn from, by name;
@@ -289,7 +290,8 @@ const counts = new WeakMap<CityLayout, ReadonlyMap<number, number>>();
  * The city's protoculture (#439, rule 1): how many pickups each building
  * holds, by building id; a building left out holds none. The buildings are
  * spread so their lots keep `PROTOCULTURE_SPREAD.spacing` apart, so no two
- * pickups in different buildings are nearer than that. The same for the same
+ * pickups in different buildings are nearer than that; none up a dead end
+ * (rule 6), and every one reached on legs (rule 7, city/reach). The same for the same
  * city seed; worked out once a layout.
  */
 export function protocultureCounts(layout: CityLayout): ReadonlyMap<number, number> {
@@ -297,7 +299,12 @@ export function protocultureCounts(layout: CityLayout): ReadonlyMap<number, numb
 	if (out) return out;
 	const rnd = seeded(((layout.seed * 31 + 439) ^ 0x5bd1e995) >>> 0);
 	const ids = layout.buildings.map((_, i) => i);
-	const holders = spread(ids, (i) => layout.buildings[i]!.lot, rnd, PROTOCULTURE_SPREAD);
+	const lot = (i: number) => layout.buildings[i]!.lot;
+	const holders = spread(ids, lot, rnd, {
+		...PROTOCULTURE_SPREAD,
+		// Rules 6 and 7: the city's best pickups, never up a dead end, and reached on legs.
+		where: (i) => lotOnLegs(layout, lot(i)) && !deadEndLot(layout, lot(i))
+	});
 	out = new Map(holders.map((i) => [i, countFor(rnd())]));
 	counts.set(layout, out);
 	return out;

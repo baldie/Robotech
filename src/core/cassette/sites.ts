@@ -5,6 +5,7 @@ import { seeded } from '../breach/random';
 import type { CityLayout, Rect } from '../city/layout';
 import { streetDoorsOf, type StreetDoor } from '../city/interior';
 import { spread } from '../city/placement';
+import { lotOnLegs } from '../city/reach';
 import type { Vec3 } from '../math';
 import { CASSETTE, type CassetteTuning } from './cassette';
 
@@ -66,13 +67,16 @@ export function cassetteSites(
 		}
 		return null;
 	};
-	const stereo = first(spread(ids, lot, rnd, { spacing: 120, max: 12 }));
+	// Rule 7: both reached on legs (city/reach), so a spare that is nearly empty can still finish.
+	const legs = (i: number) => lotOnLegs(layout, lot(i));
+	const stereo = first(spread(ids, lot, rnd, { spacing: 120, max: 12, where: legs }));
 	let out: CassetteSites | null = null;
 	if (stereo) {
 		const store = first(
 			spread(ids, lot, rnd, {
 				spacing: 120,
 				max: 12,
+				where: legs,
 				keepFrom: [{ area: lot(stereo.id), distance: t.apart }]
 			})
 		);
