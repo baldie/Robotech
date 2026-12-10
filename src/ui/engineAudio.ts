@@ -234,6 +234,7 @@ const silentFilm: FilmControls = {
 	missileBurst() {},
 	carBlast() {},
 	gun() {},
+	foes() {},
 	stop() {}
 };
 

@@ -81,7 +81,15 @@ export const FILM_USES = {
 	 * The player's gun pod (#220), held: sustained fire, over the engine and the
 	 * footsteps, under the music's peaks. Takes in turn (PLAYER_GUN).
 	 */
-	playerGun: { clips: ['gunfire', 'machine_gun_fire'], lufs: -19 }
+	playerGun: { clips: ['gunfire', 'machine_gun_fire'], lufs: -19 },
+	/**
+	 * A city foe's pulse guns (#482), one burst at a time, at the foe: at its
+	 * level within CITY_DISTANCE.halfAt, falling off with distance as the
+	 * city's sounds do (core/audio/foes). Takes in turn (FOE_GUN).
+	 */
+	foeGun: { clips: ['machine_gun', 'machine_gun_fire'], lufs: -18 },
+	/** A city foe's joints as it turns sharply (#482, guide/creak): the transform's actuator, at the foe. */
+	foeActuator: { clips: ['actuator'], lufs: -22 }
 } as const satisfies Record<string, FilmUse>;
 
 /**

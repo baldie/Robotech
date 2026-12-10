@@ -305,6 +305,51 @@ describe('createFilmAudio (#310)', () => {
 		});
 	});
 
+	describe('the city foes (#482)', () => {
+		const play = (gain: number, kind: 'gun' | 'actuator' = 'gun') => ({
+			kind,
+			clip: (kind === 'gun' ? 'machine_gun' : 'actuator') as FilmClip,
+			gain,
+			pan: 0.3,
+			rate: 1,
+			offset: kind === 'gun' ? 0.2 : 0,
+			...(kind === 'gun' ? { duration: 0.75 } : {})
+		});
+
+		it('plays a burst at the foe: its take, its gain and its side', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.foes([play(0.1)], false);
+			expect(played()).toEqual(['machine_gun']);
+			expect(ctx.sources[0]!.started).toEqual([0, 0.2]);
+		});
+
+		it('caps the voices: a louder burst lets the quietest go, a quieter one is dropped', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.foes([play(0.1), play(0.2), play(0.3)], false);
+			expect(played()).toHaveLength(3);
+			film.foes([play(0.05)], false);
+			expect(played()).toHaveLength(3);
+			film.foes([play(0.4)], false);
+			expect(played()).toHaveLength(4);
+			expect(ctx.sources[0]!.stoppedAt).not.toBeNull();
+			expect(ctx.sources[1]!.stoppedAt).toBeNull();
+			// A low-power device holds fewer.
+			const low = setup({ ambience: null });
+			await low.attach();
+			low.film.foes([play(0.1), play(0.2), play(0.3)], true);
+			expect(low.ctx.sources.filter((s) => s.stoppedAt === null)).toHaveLength(2);
+		});
+
+		it('counts the actuator apart from the guns', async () => {
+			const { film, attach, played } = setup({ ambience: null });
+			await attach();
+			film.foes([play(0.3), play(0.3), play(0.3), play(0.01, 'actuator')], false);
+			expect(played()).toContain('actuator');
+		});
+	});
+
 	it('lets everything still sounding fall away on a restart', async () => {
 		const { film, ctx, attach } = setup({ ambience: null });
 		await attach();
