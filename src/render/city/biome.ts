@@ -59,8 +59,13 @@ import {
 	type Blocked
 } from '../../core/city/supplies';
 import type { Supply } from '../../core/meters/supplies';
-import { createSupplyView, type SupplyView } from './supplyView';
+import { createSupplyView, pickDumbfireCrate, type SupplyView } from './supplyView';
+import { createBayView, type BayView } from './bayView';
+import { bayCandidates } from '../../core/spare/bays';
+import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
+import { pickCarBlast } from '../../core/city/carBlast';
+import { createCarFireView } from './carFireView';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -121,6 +126,15 @@ export interface CityBiome {
 	readonly supplies: {
 		place(seed: number): readonly Supply[];
 		view(): SupplyView;
+	};
+	/**
+	 * The spare's bays (#451, with Options > Experimental > Spare Veritech):
+	 * the intersections clear of the street's cars, debris and dressing, and
+	 * what draws the bay doors, each worked out the first time it is asked for.
+	 */
+	readonly spare: {
+		bays(): readonly Vec3[];
+		view(): BayView;
 	};
 }
 
@@ -185,8 +199,15 @@ export function loadCityBiome(
 		: null;
 	const glass = pickGlass(search) ? createGlassKit(scene, layout, look, { lowPower }) : null;
 	// Car alarms (#430, Options > Experimental > Car alarms): a dented car's alarm goes off.
+	// Cars blow up under fire (#479): standard, `?carblast=off` the kill switch.
+	const carFires =
+		breakable && pickCarBlast(search) ? createCarFireView(scene, look, { lowPower }) : null;
 	const breakables = breakable
-		? createBreakablesKit(props, { lowPower, alarms: pickCarAlarm(search) })
+		? createBreakablesKit(props, {
+				lowPower,
+				alarms: pickCarAlarm(search),
+				blast: carFires
+			})
 		: null;
 	const view: CityView = {
 		...shell,
@@ -196,7 +217,8 @@ export function loadCityBiome(
 			...signs.meshes,
 			...(billboard?.meshes ?? []),
 			...(rig?.meshes ?? []),
-			...(glass?.meshes ?? [])
+			...(glass?.meshes ?? []),
+			...(carFires?.meshes ?? [])
 		]
 	};
 	console.info(
@@ -227,7 +249,34 @@ export function loadCityBiome(
 			: null,
 		glass,
 		breakables,
-		supplies: suppliesKit(scene, layout, footProxies, look, search)
+		supplies: suppliesKit(scene, layout, footProxies, look, search),
+		spare: spareKit(
+			scene,
+			layout,
+			[
+				...evacuation.cars,
+				...evacuation.things,
+				...evacuation.debris,
+				...evacuation.smokes,
+				...props.placements
+			],
+			look
+		)
+	};
+}
+
+/** The spare's bays and their doors (#451): nothing is worked out until a run asks. */
+function spareKit(
+	scene: Scene,
+	layout: CityLayout,
+	clutter: readonly { readonly x: number; readonly z: number }[],
+	look: CityLook
+): CityBiome['spare'] {
+	let bays: readonly Vec3[] | null = null;
+	let view: BayView | null = null;
+	return {
+		bays: () => (bays ??= bayCandidates(layout, clutter)),
+		view: () => (view ??= createBayView(scene, look))
 	};
 }
 
@@ -245,7 +294,7 @@ function suppliesKit(
 	const lined = wantsLineUp(search) ? lineUp(layout, citySpawn(layout, search)) : null;
 	return {
 		place: (seed) => lined ?? placeSupplies(layout, (blocked ??= clearOf(proxies)), seed),
-		view: () => (view ??= createSupplyView(scene, look))
+		view: () => (view ??= createSupplyView(scene, look, pickDumbfireCrate(search)))
 	};
 }
 

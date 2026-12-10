@@ -4,8 +4,9 @@
 //
 // What it leaves to `npm run ci` (and to CI, which runs it on every PR): the
 // tests that bake real models (`*.bake.test.ts`, `npm run test:bake`), the
-// asset pipeline and its drift check, the build, credits:verify, and the
-// visual check. Run the full `npm run ci` before you push.
+// exhaustive sweeps behind a fast test's sample (`*.sweep.test.ts`, `npm run
+// test:sweep`, #472), the asset pipeline and its drift check, the build,
+// credits:verify, and the visual check. Run the full `npm run ci` before you push.
 //
 // Plain node, no loader: each tool is started by its own bin with this node, so
 // nothing goes through a shell. Output is held per task and printed when the
@@ -46,12 +47,14 @@ const TASKS = [
 		'.'
 	],
 	[
-		'tests (no asset bakes)',
+		'tests (no bakes or sweeps)',
 		'tools/vitest.mjs',
 		'run',
 		'--passWithNoTests',
 		'--exclude',
-		'**/*.bake.test.ts'
+		'**/*.bake.test.ts',
+		'--exclude',
+		'**/*.sweep.test.ts'
 	]
 ];
 

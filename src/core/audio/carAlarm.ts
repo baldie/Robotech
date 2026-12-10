@@ -34,7 +34,8 @@ export const CAR_ALARM = {
 		stomp: 1.5,
 		landing: 3,
 		round: 1,
-		missile: 4
+		missile: 4,
+		dumbfire: 22
 	} satisfies Record<BreakCause, number>,
 	/** Where on the car it sounds, metres above its base. */
 	height: 1,
@@ -87,6 +88,17 @@ export class CarAlarms<K> {
 		while (this.live.length >= this.cap) this.live.shift();
 		this.live.push({ key, at, since: now });
 		return true;
+	}
+
+	/**
+	 * A car blows up (#479): if its alarm is going it chokes now, armed or not,
+	 * and it never goes off again this run.
+	 */
+	blow(key: K): void {
+		this.spent.add(key);
+		const i = this.live.findIndex((s) => s.key === key);
+		if (i >= 0) this.choked.push(...this.live.splice(i, 1));
+		this.strikes = this.strikes.filter((s) => s.key !== key);
 	}
 
 	/** A car is hit again at `due` (ms): if it is sounding, and armed, that finishes it. */

@@ -50,6 +50,8 @@ describe('scopeFor', () => {
 				'docs/superpowers/specs/x.md',
 				'Taste.md',
 				'src/core/run.test.ts',
+				'src/core/city/interior.sweep.test.ts',
+				'src/core/city/interior.checks.ts',
 				'tools/autonomy/nudge.ts',
 				'.github/workflows/nudge.yml'
 			])

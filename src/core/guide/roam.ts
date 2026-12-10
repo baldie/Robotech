@@ -55,7 +55,15 @@ import { healthFraction, isDown } from '../combat/damage';
 import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
 import { lookRotation } from '../mission/sequencer';
 import type { Lead } from './lead';
-import { createAlert, stepAlert, type Alert, type AlertTuning, type Noise } from './alert';
+import {
+	ALERT,
+	createAlert,
+	sees,
+	stepAlert,
+	type Alert,
+	type AlertTuning,
+	type Noise
+} from './alert';
 
 export const ROAM = {
 	/**
@@ -283,6 +291,23 @@ export interface Roam {
 	readonly shells: readonly { readonly leftMs: number; readonly at: Vec3 }[];
 	/** What it knows of you (#449); absent while its rules have no `alert`. */
 	readonly alert?: Alert;
+	/** Its eyes on your parked Veritech (#451); absent while there is none to see. */
+	readonly parked?: Sighting;
+}
+
+/**
+ * The parked Veritech, as its eyes have it (#451). It makes no noise
+ * (David), so only seeing it counts: the same eyes and the same `spotMs` as
+ * spotting you (#449). Once spotted it stays spotted: it does not move.
+ */
+export interface Sighting {
+	/** Where the machine it looks at stands. */
+	readonly at: Vec3;
+	/** Ms it has seen it without a break. */
+	readonly seeMs: number;
+	/** Ms to its next look. */
+	readonly lookMs: number;
+	readonly spotted: boolean;
 }
 
 /** Where the player is, as it reads them. */
@@ -295,6 +320,14 @@ export interface Quarry {
 	readonly forward: Vec3 | null;
 	/** What the player made heard last step (#449, guide/alert noises); absent for none. */
 	readonly noise?: readonly Noise[];
+	/**
+	 * The parked Veritech while the pilot is out (#451): where to aim at it,
+	 * low on its legs. Absent or null: none it may find (Spare Veritech off, or
+	 * the pilot in it).
+	 */
+	readonly parked?: Vec3 | null;
+	/** This quarry is the parked machine itself, spotted (#451): it charges it, whatever its mood. */
+	readonly wreck?: boolean;
 }
 
 /** A round or a shell it fired this step: from its guns to where it lands, for the tracers and the street. */
@@ -313,6 +346,8 @@ export interface RoamStep {
 	readonly blasts: readonly Vec3[];
 	/** It went up an alert state this step (#449): heard you (the ?) or spotted you (the ! and the sting). */
 	readonly raised?: 'heard' | 'spotted' | null;
+	/** It fired on the parked Veritech this step (#451): the alert. */
+	readonly onParked?: boolean;
 }
 
 /** A seeded generator over a state number, mulberry32. */
@@ -432,7 +467,8 @@ export function senseRoam(lead: Lead, roam: Roam, quarry: Quarry, w: RoamWorld):
 	// Hearing you (#449), it knows only what it has seen: no hunt till it has
 	// spotted you, and no stopping to shoot up a street while it looks for you.
 	const exposed =
-		quarry.afoot && (!alert || alert.state === 'spotted') && !sheltered(w, quarry.position);
+		!!quarry.wreck ||
+		(quarry.afoot && (!alert || alert.state === 'spotted') && !sheltered(w, quarry.position));
 	const looking = !!alert && alert.state !== 'unaware';
 	return {
 		distance,
@@ -445,7 +481,8 @@ export function senseRoam(lead: Lead, roam: Roam, quarry: Quarry, w: RoamWorld):
 		armed: quarry.afoot ? 0 : 1,
 		exposed: exposed ? 1 : 0,
 		// Spotted on foot, it charges, whatever its mood.
-		whim: alert?.state === 'spotted' && quarry.afoot ? 1 : roam.whim,
+		// So does the parked Veritech, once it has seen it (#451).
+		whim: quarry.wreck || (alert?.state === 'spotted' && quarry.afoot) ? 1 : roam.whim,
 		// The Female Power Armor flies on thrusters (Canon.md); it is not a boss.
 		can: { thrusters: true, flying: true, boss: false }
 	};
@@ -648,28 +685,51 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 			dtMs,
 			rules.alert
 		);
-	const roamNow: Roam = {
+	// ...and of your parked Veritech (#451), which only its eyes can find.
+	const parked = quarry.parked
+		? sightParked(
+				roam0.parked,
+				w,
+				lead.position,
+				lead.orientation,
+				quarry.parked,
+				dtMs,
+				rules.alert ?? ALERT
+			)
+		: undefined;
+	let roamNow: Roam = {
 		...roam0,
 		whim,
 		whimTarget,
 		whimMs,
 		...(aware ? { alert: aware.alert } : {})
 	};
+	// A sighting holds only while there is a parked machine to see.
+	if (parked) roamNow = { ...roamNow, parked };
+	else if (roamNow.parked) roamNow = withoutSighting(roamNow);
+	// What it goes for: the pilot, unless it has found the parked machine and
+	// not the pilot in the open, and then the machine.
+	const known = !roamNow.alert || roamNow.alert.state === 'spotted';
+	const pilotOpen = quarry.afoot && known && !sheltered(w, quarry.position);
+	const prey: Quarry =
+		parked?.spotted && quarry.parked && !pilotOpen
+			? { position: quarry.parked, afoot: true, forward: null, wreck: true }
+			: quarry;
 	const brain = stepBrain(
 		roamNow.brain,
 		dtMs,
-		() => senseRoam(lead, roamNow, quarry, w),
+		() => senseRoam(lead, roamNow, prey, w),
 		roamTree(rules.behaviour),
 		rules.brain
 	);
 	const action: CityAction = brain.action ?? 'wander';
 	const changed = action !== (roam0.brain.action ?? 'wander');
 	const decided = brain.decisions !== roam0.brain.decisions;
-	const gap = flat(lead.position, quarry.position);
+	const gap = flat(lead.position, prey.position);
 
 	// Where it goes: along the streets, intersection to intersection.
 	let { node, from, joined } = roamNow;
-	const rank = ranker(action, w, quarry, gap, t, roamNow.alert);
+	const rank = ranker(action, w, prey, gap, t, prey.wreck ? undefined : roamNow.alert);
 	// On a decision, a hunt or a back-off may turn it round mid-street.
 	if (decided && joined && rank && rank(from) > rank(node)) [node, from] = [from, node];
 	const goal = at(w, node);
@@ -716,7 +776,7 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	const actionMs = changed ? 0 : roam0.actionMs + dtMs;
 	const ground = Math.hypot(vx, vz);
 	let look: Vec3 | null = null;
-	if (action === 'hunt') look = sub(quarry.position, position);
+	if (action === 'hunt') look = sub(prey.position, position);
 	else if (action === 'havoc' && roam0.aimFrom) look = sub(roam0.aimFrom, position);
 	// It turns to the sound, or to where it had you (#449).
 	else if (action === 'wander' && roamNow.alert?.at) look = sub(roamNow.alert.at, position);
@@ -733,12 +793,13 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 		changed,
 		position,
 		orientation,
-		quarry,
+		prey,
 		rules,
 		dtMs,
 		r
 	);
 	const roam: Roam = { ...fired.roam, velocity, seed: rnd.state };
+	const onParked = !!prey.wreck && fired.shots.length > 0;
 	return {
 		lead: {
 			...lead,
@@ -750,8 +811,44 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 		},
 		shots: fired.shots,
 		blasts: fired.blasts,
-		...(aware?.raised ? { raised: aware.raised } : {})
+		...(aware?.raised ? { raised: aware.raised } : {}),
+		...(onParked ? { onParked } : {})
 	};
+}
+
+/** The roam with no sighting of a parked machine. */
+function withoutSighting(roam: Roam): Roam {
+	const out: { -readonly [K in keyof Roam]?: Roam[K] } = { ...roam };
+	delete out.parked;
+	return out as Roam;
+}
+
+/**
+ * One step of its eyes on the parked Veritech (#451): a look every `lookMs`,
+ * spotted after `spotMs` of seeing it, as it spots you (#449). A machine
+ * parked somewhere new is a new sighting.
+ */
+export function sightParked(
+	was: Sighting | undefined,
+	w: RoamWorld,
+	eye: Vec3,
+	orientation: Quat,
+	at: Vec3,
+	dtMs: number,
+	t: AlertTuning = ALERT
+): Sighting {
+	const fresh = !was || length(sub(was.at, at)) > 2;
+	const prev: Sighting = fresh ? { at, seeMs: 0, lookMs: 0, spotted: false } : was;
+	if (prev.spotted) return prev;
+	let lookMs = prev.lookMs - dtMs;
+	let seeMs = prev.seeMs;
+	if (lookMs <= 0) {
+		const seen = sees(w, eye, orientation, { position: at, afoot: false }, t);
+		seeMs = seen ? seeMs + t.lookMs : 0;
+		lookMs += t.lookMs;
+		if (lookMs <= 0) lookMs = t.lookMs;
+	}
+	return { at, seeMs, lookMs, spotted: seeMs >= t.spotMs };
 }
 
 /** The muzzle: forward of its centre, where its arms are. */
@@ -796,7 +893,8 @@ function fire(
 	waitMs -= dtMs;
 	const muzzle = muzzleOf(position, orientation);
 	// Only a hunt asks whether the pilot is in the open.
-	const exposed = action === 'hunt' && quarry.afoot && !sheltered(w, quarry.position);
+	const exposed =
+		action === 'hunt' && (!!quarry.wreck || (quarry.afoot && !sheltered(w, quarry.position)));
 
 	if (firing && waitMs <= 0 && left === 0) {
 		// A new burst: where it walks.

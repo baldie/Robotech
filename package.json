@@ -18,6 +18,7 @@
 		"test": "node tools/vitest.mjs run --passWithNoTests",
 		"test:watch": "node tools/vitest.mjs",
 		"test:bake": "node tools/vitest.mjs run .bake.test.ts",
+		"test:sweep": "node tools/vitest.mjs run .sweep.test.ts",
 		"credits:verify": "tsx tools/check-credits.ts",
 		"audio:sfx": "tsx tools/audio/encode-sfx.ts",
 		"ci:fast": "node tools/ci/fast.mjs",

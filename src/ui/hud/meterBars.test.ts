@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { baseMeters, meterBars, type MeterBars } from '../../core/meters/meters';
-import { barState, createMeterBars } from './meterBars';
+import { barState, createMeterBars, pickDumbfireTicks } from './meterBars';
 
 interface Fake {
 	tag: string;
@@ -98,6 +98,23 @@ describe('the meter bars (#442)', () => {
 		expect(ticksOf(root, 'missiles')).toMatchObject({ total: 4, lit: 4 });
 	});
 
+	it('marks what the bay holds on the missiles row, unless the ticks stay green (#445)', () => {
+		const { doc, el } = fakeDoc();
+		const root = el();
+		const hud = createMeterBars(doc, root as unknown as HTMLElement);
+		hud.update(bars());
+		expect(ticksOf(root, 'missiles').row.dataset['bay']).toBe('salvo');
+		hud.update(bars({ bay: 'dumbfire' }));
+		expect(ticksOf(root, 'missiles').row.dataset['bay']).toBe('dumbfire');
+		const green = el();
+		createMeterBars(doc, green as unknown as HTMLElement, { markBay: false }).update(
+			bars({ bay: 'dumbfire' })
+		);
+		expect(ticksOf(green, 'missiles').row.dataset['bay']).toBe('salvo');
+		expect(pickDumbfireTicks('')).toBe(true);
+		expect(pickDumbfireTicks('?dumbticks=green')).toBe(false);
+	});
+
 	it('makes no new elements on a steady frame', () => {
 		const { doc, made } = fakeDoc();
 		const hud = createMeterBars(doc, doc.createElement('div'));
@@ -119,7 +136,7 @@ describe('holdGrowth (#488)', () => {
 		const { doc, el } = fakeDoc();
 		const root = el();
 		let t = 1000;
-		const hud = createMeterBars(doc, root as unknown as HTMLElement, () => t);
+		const hud = createMeterBars(doc, root as unknown as HTMLElement, { now: () => t });
 		hud.update(bars({ missiles: { level: 3, max: 3 } }));
 		hud.holdGrowth(1200);
 		hud.update(bars({ missiles: { level: 4, max: 4 } }));
@@ -135,7 +152,7 @@ describe('holdGrowth (#488)', () => {
 	it('still lets a held bar drain', () => {
 		const { doc, el } = fakeDoc();
 		const root = el();
-		const hud = createMeterBars(doc, root as unknown as HTMLElement, () => 0);
+		const hud = createMeterBars(doc, root as unknown as HTMLElement, { now: () => 0 });
 		hud.update(bars({ fuel: { level: 10, max: 10 } }));
 		hud.holdGrowth(500);
 		hud.update(bars({ fuel: { level: 2, max: 11 } }));

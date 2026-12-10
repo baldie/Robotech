@@ -1,0 +1,38 @@
+// The city's triangle budget at its heaviest seeds (#297), shared by two test
+// files (#472): build.test.ts checks seed 29, the heaviest on both lines, in
+// ci:fast; build.sweep.test.ts the three heaviest, in `npm test`, `npm run ci`
+// and CI's `ci` job.
+//
+// Not a test file itself: it only registers tests when one of those calls it.
+import { expect, it } from 'vitest';
+import { macrossCity } from '../../core/city/levels';
+import { buildCity, triangleCounts } from './build';
+
+const total = (g: ReturnType<typeof buildCity>) =>
+	Object.values(triangleCounts(g)).reduce((a, b) => a + b, 0);
+
+/** Registers the budget test over `seeds`. */
+export function budgetChecks(seeds: readonly number[]) {
+	it('holds the budget at the worst of seeds 0-39, levels on, and the city at 16 draw calls', () => {
+		let worstFull = 0,
+			worstLite = 0;
+		// Measured over seeds 0-39 with the levels on (#297), the varied roofs (#337) and the
+		// cornices (#419, 8 triangles a box part) and the headhouses and roof rails of #409,
+		// which only add: 29 is the heaviest city on both (436,079 full, 231,343 low power);
+		// 11 the next (434,259 and 230,069), then 2 full (429,309) and 27 low power (229,538).
+		// Re-measure if a round adds geometry.
+		for (const seed of seeds) {
+			const l = macrossCity(seed);
+			const f = buildCity(l, { lowPower: false });
+			const w = buildCity(l, { lowPower: true });
+			worstFull = Math.max(worstFull, total(f));
+			worstLite = Math.max(worstLite, total(w));
+			// One draw call per tile, the hold (the tram's train rides in it), the lane paint, the window glass and the signs.
+			expect(f.tiles.filter((t) => t.indices.length).length + 3 + (f.signs.length ? 1 : 0)).toBe(
+				16
+			);
+		}
+		expect(worstFull).toBeLessThan(450_000);
+		expect(worstLite).toBeLessThan(300_000);
+	});
+}

@@ -263,6 +263,18 @@ export function instanceMatrix(
  */
 export type Poser = (p: Placement, out: Float32Array, at: number) => boolean;
 
+/**
+ * A car's tint in place of its paint (#479): CHARRED for a burnt-out wreck,
+ * null (the common case) for its own colour.
+ */
+export type Tinter = (p: Placement) => readonly [number, number, number] | null;
+
+/**
+ * The tint that marks a car burnt out (#479): a negative red, which no paint
+ * has, tells the prop shader to char the whole car (propShader CAR_TINT).
+ */
+export const CHARRED: readonly [number, number, number] = [-1, 0, 0];
+
 /** The shadow's own instances of an item (#334): its coarsest stand-in, within a shorter reach. */
 interface Caster {
 	readonly reach: number;
@@ -312,6 +324,7 @@ export class InstanceSet {
 	private readonly slack: number;
 	private readonly casters: Caster[] = [];
 	private poser: Poser | null = null;
+	private tinter: Tinter | null = null;
 
 	constructor(
 		scene: Scene,
@@ -428,6 +441,11 @@ export class InstanceSet {
 		this.poser = poser;
 	}
 
+	/** Burnt-out cars (#479): a car the tinter names is drawn with that tint. None set, no change. */
+	setTinter(tinter: Tinter | null): void {
+		this.tinter = tinter;
+	}
+
 	/**
 	 * Uploads the fixed instances within reach of `eye`; with `only`, just the
 	 * items named (a broken prop moving, #224).
@@ -446,7 +464,7 @@ export class InstanceSet {
 					dz = p.z - eye.z;
 				const d2 = dx * dx + dy * dy + dz * dz;
 				if (d2 > r2 || d2 < n2) continue;
-				if (g.tints) g.tints.set(carTint(p), n * 3);
+				if (g.tints) g.tints.set(this.tinter?.(p) ?? carTint(p), n * 3);
 				if (!poser || !poser(p, g.buffer, n))
 					instanceMatrix(g.buffer, n, p.x, p.y, p.z, p.yaw, p.scale, p.stretch);
 				n++;
