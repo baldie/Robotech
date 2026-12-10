@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Radar, RadarFrame } from '../../core/onfoot/radar';
-import { FOE_LOOK, LOOT_KINDS, LOOT_LOOK } from '../../core/onfoot/loot';
+import { FOE_LOOK, LOOT_KINDS, LOOT_LOOK, SPARE_LOOK } from '../../core/onfoot/loot';
 import { createRadarHud, drawRadar } from './radar';
 
 /** Just enough of a document for the HUD: a canvas it cannot draw on. */
@@ -226,5 +226,29 @@ describe('the enemy on the scope (#654)', () => {
 		const { g, used } = recorder();
 		drawRadar(g, 120, { contacts: foes, phase: 0.2, blip: false }, p, false);
 		expect(used).toContain(FOE_LOOK.colour);
+	});
+
+	const spare = (rim: boolean) => ({
+		id: 'spare',
+		right: rim ? 1 : 0.3,
+		ahead: 0,
+		level: 0 as const,
+		rim,
+		lit: 0,
+		kind: 'spare' as const
+	});
+
+	it('draws the spare Veritech (#676) in its own colour, on the scope and on its edge', () => {
+		for (const rim of [false, true]) {
+			const { g, used } = recorder();
+			drawRadar(g, 120, { contacts: [spare(rim)], phase: 0.2, blip: false }, p);
+			expect(used, rim ? 'rim' : 'scope').toContain(SPARE_LOOK.colour);
+		}
+	});
+
+	it('keeps the spare its colour with the pickups all amber', () => {
+		const { g, used } = recorder();
+		drawRadar(g, 120, { contacts: [spare(true)], phase: 0.2, blip: false }, p, false);
+		expect(used).toContain(SPARE_LOOK.colour);
 	});
 });

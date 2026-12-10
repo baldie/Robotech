@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	FOE_LOOK,
+	SPARE_LOOK,
 	LOOT_KINDS,
 	LOOT_LOOK,
 	lootOfSupply,
@@ -89,6 +90,22 @@ describe('the pickups by kind (#556)', () => {
 				).toBeGreaterThan(13);
 			}
 		expect(lab(FOE_LOOK.colour, CVD.none)[0] - lab('#04150b', CVD.none)[0]).toBeGreaterThan(40);
+	});
+
+	it('gives the spare Veritech (#676) a shape of its own, and a colour apart from every pickup and the foe with every vision', () => {
+		const shapes = [...LOOT_KINDS.map((k) => LOOT_LOOK[k].shape), FOE_LOOK.shape];
+		expect(shapes).not.toContain(SPARE_LOOK.shape);
+		const others = [...LOOT_KINDS.map((k) => [k, LOOT_LOOK[k].colour]), ['foe', FOE_LOOK.colour]];
+		for (const [name, m] of Object.entries(CVD))
+			for (const [k, colour] of others) {
+				const p = lab(SPARE_LOOK.colour, m),
+					q = lab(colour!, m);
+				expect(
+					Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]),
+					`${name}: spare / ${k}`
+				).toBeGreaterThan(13);
+			}
+		expect(lab(SPARE_LOOK.colour, CVD.none)[0] - lab('#04150b', CVD.none)[0]).toBeGreaterThan(40);
 	});
 
 	it('counts both missile crates as ordnance', () => {

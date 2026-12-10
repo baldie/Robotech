@@ -3,7 +3,14 @@ import { interiorFor } from '../city/interior';
 import { cityLayout } from '../city/layout';
 import type { Pickup } from '../city/protoculture';
 import { pickupFloors, pickupGuess } from '../city/protoculture';
-import { createRadar as create, pickRadarFoes, pingAt, RADAR, type RadarFrame } from './radar';
+import {
+	createRadar as create,
+	pickRadarFoes,
+	pickSpareRadar,
+	pingAt,
+	RADAR,
+	type RadarFrame
+} from './radar';
 
 const city = cityLayout(1);
 const lotHolds = (id: number, x: number, z: number, m: number) => {
@@ -300,6 +307,64 @@ describe('the enemy on the scope (#654)', () => {
 		expect(pickRadarFoes('?radarfoes=off')).toBe(false);
 		expect(pickRadarFoes('?radarfoes=0')).toBe(false);
 		expect(pickRadarFoes('?radarfoes=on')).toBe(true);
+	});
+});
+
+describe('the spare Veritech on the scope (#676)', () => {
+	const nothing = { known: () => [] as Pickup[], collected: new Set<string>() };
+	const at = { x: c.x, y: 0, z: c.z };
+	const spareOf = (f: RadarFrame) => f.contacts.filter((k) => k.kind === 'spare');
+
+	it('holds the spare on the edge in its direction however far its bay is', () => {
+		const radar = create(nothing, world, guess);
+		for (const d of [RADAR.range + 1, 450, 800, 2000]) {
+			const s = spareOf(radar.foot(at, 0, 16, [], { x: c.x + d, y: -12, z: c.z }));
+			expect(s, `${d} m`).toHaveLength(1);
+			expect(s[0]).toMatchObject({ id: 'spare', rim: true, level: 0 });
+			expect(s[0]!.right).toBeCloseTo(1);
+			expect(s[0]!.ahead).toBeCloseTo(0);
+		}
+	});
+
+	it('turns with the pilot: a spare behind is at the bottom of the edge', () => {
+		const radar = create(nothing, world, guess);
+		const s = spareOf(radar.foot(at, 0, 16, [], { x: c.x, y: 0, z: c.z - 600 }))[0]!;
+		expect(s.ahead).toBeCloseTo(-1);
+		expect(s.right).toBeCloseTo(0);
+	});
+
+	it('is on the scope itself within range, never a chevron, and never blips', () => {
+		const radar = create(nothing, world, guess);
+		const frames: RadarFrame[] = [];
+		for (let t = 0; t < RADAR.period * 6; t += 16)
+			frames.push(radar.foot(at, 0, 16, [], { x: c.x, y: 20, z: c.z + 30 }));
+		const s = frames.map((f) => spareOf(f)[0]!);
+		expect(s.every((k) => !k.rim && k.level === 0)).toBe(true);
+		expect(s[0]!.ahead).toBeCloseTo(30 / RADAR.range);
+		expect(frames.some((f) => f.blip)).toBe(false);
+	});
+
+	it('never blips while walking in from far off to the cockpit', () => {
+		const radar = create(nothing, world, guess);
+		const bay = { x: c.x + 700, y: -8, z: c.z };
+		let blips = 0;
+		for (let x = c.x; x < bay.x; x += 0.1)
+			if (radar.foot({ x, y: 0, z: c.z }, Math.PI / 2, 16, [], bay).blip) blips++;
+		expect(blips).toBe(0);
+	});
+
+	it('is gone once none is handed in: the pilot has boarded', () => {
+		const radar = create(nothing, world, guess);
+		expect(spareOf(radar.foot(at, 0, 16, [], { x: c.x + 500, y: 0, z: c.z }))).toHaveLength(1);
+		expect(spareOf(radar.foot(at, 0, 16, [], null))).toHaveLength(0);
+		expect(spareOf(radar.foot(at, 0, 16))).toHaveLength(0);
+	});
+
+	it('ships standard, with ?spareradar=off the kill switch', () => {
+		expect(pickSpareRadar('')).toBe(true);
+		expect(pickSpareRadar('?spareradar=off')).toBe(false);
+		expect(pickSpareRadar('?spareradar=0')).toBe(false);
+		expect(pickSpareRadar('?spareradar=on')).toBe(true);
 	});
 });
 
