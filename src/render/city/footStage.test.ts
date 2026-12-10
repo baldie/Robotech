@@ -9,7 +9,8 @@ import { macrossCity } from '../../core/city/levels';
 import type { StreetDoor } from '../../core/city/interior';
 import { INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
 import { SHUTTERS } from '../../core/city/shutters';
-import { createPilot, PILOT } from '../../core/onfoot/pilot';
+import { createPilot, PILOT, STAND_STILL } from '../../core/onfoot/pilot';
+import { hasLift, liftFor, LIFTS, type Lift } from '../../core/city/lifts';
 import { createFootWorld } from '../../core/onfoot/world';
 import { createFootStage } from './footStage';
 import type { CityView, DoorCut } from './index';
@@ -143,6 +144,81 @@ describe('the foot stage, streaming insides (#410)', () => {
 		stage.frame(null, 16);
 		expect(stage.shutters).toBe(0);
 		expect(scene.getMeshByName('Shutters')?.isEnabled()).toBe(false);
+		stage.dispose();
+	});
+
+	it('opens a lift at the pilot, offers its floors, and rides to the roof under the black (#465)', () => {
+		const world = createFootWorld(layout, proxies, { stream: INTERIOR_STREAM });
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 }, doors: () => {} };
+		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null);
+		// A tall building with a way out onto its roof.
+		let lift: Lift | null = null;
+		for (let id = 0; id < layout.buildings.length && !lift; id++)
+			if (hasLift(layout.buildings[id]!)) {
+				const l = liftFor(layout, world.interior(id));
+				if (l?.stops.at(-1)?.label === 'R') lift = l;
+			}
+		const ground = lift!.stops[0]!;
+		// Walk up the spine to the lift's doors: they open and the panel offers every stop.
+		let pilot = createPilot({ x: ground.stand[0], y: ground.y, z: ground.stand[1] }, 0);
+		const heard: string[] = [];
+		for (let i = 0; i < 40; i++) {
+			stage.frame(pilot, 16);
+			heard.push(...stage.sounds.map((s) => s.kind));
+		}
+		expect(stage.building).toBe(lift!.id);
+		expect(stage.lift).toEqual({ labels: lift!.stops.map((s) => s.label), at: 0 });
+		expect(heard).toContain('open');
+		expect(scene.getMeshByName('Lift doors')?.isEnabled()).toBe(true);
+		expect(scene.getMeshByName('Lifts')?.isEnabled()).toBe(true);
+		// What lobbies.test takes out of the lobbies' cap for them.
+		const tris = (name: string) => scene.getMeshByName(name)!.getTotalIndices() / 3;
+		expect(tris('Lift doors') + tris('Lifts')).toBe(LIFTS.slots * LIFTS.trianglesPerSlot);
+		// Not the floor it is on; then the roof.
+		expect(stage.choose(0)).toBe(false);
+		const roof = lift!.stops.length - 1;
+		expect(stage.choose(roof)).toBe(true);
+		expect(stage.lift).toBeNull();
+		// The ride: the pilot held still, the screen to black, then the move, once.
+		const walking = { ...STAND_STILL, forward: 1 };
+		let moved = 0;
+		let darkest = 0;
+		for (let i = 0; i < 150; i++) {
+			const intent = stage.intent(walking);
+			if (intent.warp) {
+				moved++;
+				pilot = createPilot(intent.warp, intent.warp.facing);
+			} else if (stage.fade > 0 || i < 10) expect(intent.forward).toBe(0);
+			stage.frame(pilot, 16);
+			heard.push(...stage.sounds.map((s) => s.kind));
+			darkest = Math.max(darkest, stage.fade);
+		}
+		expect(moved).toBe(1);
+		expect(darkest).toBe(1);
+		expect(stage.fade).toBe(0);
+		expect(heard).toContain('close');
+		expect(pilot.position.y).toBe(lift!.stops[roof]!.y);
+		// On the roof, the doors open behind the pilot and the panel offers the ride down.
+		expect(stage.lift?.at).toBe(roof);
+		expect(stage.intent(walking)).toBe(walking);
+		stage.frame(null, 16);
+		expect(stage.lift).toBeNull();
+		expect(scene.getMeshByName('Lift doors')?.isEnabled()).toBe(false);
+		stage.dispose();
+	});
+
+	it('with ?elevators=off has no lift, and leaves the pilot’s stick alone', () => {
+		const world = createFootWorld(layout, proxies, { stream: INTERIOR_STREAM });
+		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 }, doors: () => {} };
+		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, { lifts: false });
+		let id = 0;
+		while (!hasLift(layout.buildings[id]!)) id++;
+		const s = liftFor(layout, world.interior(id))!.stops[0]!;
+		const pilot = createPilot({ x: s.stand[0], y: s.y, z: s.stand[1] }, 0);
+		for (let i = 0; i < 20; i++) stage.frame(pilot, 16);
+		expect(stage.lift).toBeNull();
+		expect(stage.choose(1)).toBe(false);
+		expect(scene.getMeshByName('Lift doors')).toBeNull();
 		stage.dispose();
 	});
 

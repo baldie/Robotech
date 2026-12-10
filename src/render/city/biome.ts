@@ -20,6 +20,7 @@ import {
 	pickFoot,
 	pickGlass,
 	pickInteriors,
+	pickLifts,
 	pickShutters,
 	pickOffices,
 	pickProtoculture,
@@ -332,6 +333,7 @@ function footKit(
 				offices: pickOffices(search),
 				stream,
 				shutters: pickShutters(search),
+				lifts: pickLifts(search),
 				lowPower
 			})
 	};

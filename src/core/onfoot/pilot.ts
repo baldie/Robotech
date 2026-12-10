@@ -104,6 +104,11 @@ export interface FootIntent {
 	jump?: boolean;
 	/** Crouch held (#416); absent reads as standing. */
 	crouch?: boolean;
+	/**
+	 * A lift's ride (#465), consumed: the pilot is set down here, standing,
+	 * facing `facing`, instead of stepping. Absent: no ride.
+	 */
+	warp?: { readonly x: number; readonly y: number; readonly z: number; readonly facing: number };
 }
 
 export const STAND_STILL: FootIntent = { forward: 0, right: 0, turn: 0, tilt: 0, sprint: false };

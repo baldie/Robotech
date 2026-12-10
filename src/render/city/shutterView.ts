@@ -30,7 +30,7 @@ export interface ShutterView {
 	dispose(): void;
 }
 
-export function createShutterView(scene: Scene, slots: number): ShutterView {
+export function createShutterView(scene: Scene, slots: number, name = 'Shutters'): ShutterView {
 	const positions = new Float32Array(slots * 4 * 3);
 	const uvs = new Float32Array(slots * 4 * 2);
 	const colors = new Float32Array(slots * 4 * 4).fill(1);
@@ -39,7 +39,7 @@ export function createShutterView(scene: Scene, slots: number): ShutterView {
 		const i = s * 4;
 		indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
 	}
-	const mesh = new Mesh('Shutters', scene);
+	const mesh = new Mesh(name, scene);
 	const data = new VertexData();
 	data.positions = positions;
 	data.uvs = uvs;
