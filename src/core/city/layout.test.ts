@@ -13,6 +13,7 @@ import {
 	type Rect
 } from './layout';
 import { hitsWay, locate, onAnyWay, segments, wayLength } from './ways';
+import { avenueFaults, gridFaults } from './ways.checks';
 
 const city = cityLayout(1);
 const other = cityLayout(2);
@@ -435,6 +436,13 @@ describe('the diagonal avenue and the superblocks (#664)', () => {
 			);
 			expect(away.length).toBeGreaterThan(off.buildings.length * 0.6);
 			for (const b of away) expect(kept.has(key(b))).toBe(true);
+		}
+	});
+
+	it('passes the street-shape checks the sweep runs on every seed', () => {
+		for (const { seed, on } of cities) {
+			expect(avenueFaults(seed, on)).toEqual([]);
+			expect(gridFaults(seed, on)).toEqual([]);
 		}
 	});
 

@@ -594,7 +594,11 @@ agents must treat it as settled rather than reinventing it.
 - **Macross City's size and layout (#216).** Canon gives no dimensions for
   the city or the hold. The game's hold is 2.4 km by 1.4 km with the ceiling
   440 m up (inside the 5x ship of Decisions/0014), a seeded street grid
-  around one planted boulevard, and one end of the hold a window wall onto
+  around one planted boulevard, cut by one seeded diagonal avenue (#664:
+  about 30 degrees off the long axis, four lanes each way with a planted
+  median, the widest street, crossing the boulevard at an open square and
+  ending on the esplanade) and broken by two or three superblocks (a hall, a
+  court of buildings round a plaza, or a park), and one end of the hold a window wall onto
   space, through which the battle shows. Street props are scaled to the
   mecha: streets at least two Guardians (11.3 m) wide, walkways high enough
   for one beneath. The shop names other than the White Dragon are invented.

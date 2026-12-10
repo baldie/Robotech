@@ -8,6 +8,7 @@ import { breakKindOf, TRUNK } from './breakables';
 import { dressCity, deckCars, parkedCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
 import { depotsOf } from '../depot/depots';
+import { pointAt } from './ways';
 import { missMacross } from './billboard';
 import { itemSize } from './kits';
 import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
@@ -289,7 +290,17 @@ function aim(yaw: number, pitch: number): SpawnPose['orientation'] {
  * blocks (robotech_com_macross_city_streets.jpg). Debug only.
  */
 function lookPose(layout: CityLayout, at: string | undefined): SpawnPose | undefined {
-	if (!at || !['canyon', 'lobby', 'vanish', 'lookup', 'aerial'].includes(at)) return undefined;
+	if (!at || !['canyon', 'lobby', 'vanish', 'lookup', 'aerial', 'overview', 'avenue'].includes(at))
+		return undefined;
+	// #664's: `overview` high over the -x end, looking down the hold over the roofs; `avenue` a fighter's
+	// height down the diagonal avenue toward the window wall.
+	if (at === 'overview')
+		return { position: { x: -1150, y: 260, z: 0 }, orientation: aim(Math.PI / 2, -0.42) };
+	const way = layout.ways?.[0];
+	if (at === 'avenue' && way) {
+		const p = pointAt(way, 140);
+		return { position: { x: p.x, y: 16, z: p.z }, orientation: aim(p.yaw, 0.02) };
+	}
 	const plain = layout.streets.filter((s) => s.median === 0 && s.width < 30 && s.to - s.from > 300);
 	// The plain street nearest the middle of the city, and the longest one.
 	const middle = [...plain].sort((a, b) => Math.abs(a.at) - Math.abs(b.at))[0];
