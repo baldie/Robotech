@@ -36,6 +36,10 @@ import { WORLD_GROUP } from '../groups';
 import { SEED_STEPS, steadySeed } from './geometry';
 import type { CityLook } from './looks';
 import { decalDepth } from '../decalDepth';
+import { FAR, SHARD_POINTS, SHARDS } from '../../core/city/shards';
+
+/** Metres either side of a crack's line, before the pixel's own blur. */
+const CRACK_HALF_WIDTH = 0.008;
 
 /** The look, one place. Taste call (materials, David's category): every value a guess. */
 export const GLASS_LOOK = {
@@ -135,7 +139,8 @@ void main(void) {
 }`;
 
 /**
- * A broken pane. vUV is metres from its lower left, vPane its size, its look
+ * A broken pane as #363 drew it, kept behind `?panes=round` (#565's kill
+ * switch). vUV is metres from its lower left, vPane its size, its look
  * (0..3) and seed. The hole is a star round where it was struck: in every
  * direction it reaches some share of the way to the frame, deep between the
  * teeth and shallow at their tips, so jagged glass hangs from every side.
@@ -143,7 +148,7 @@ void main(void) {
  * of the pane left and cracked. 2: struck low, a few long daggers hanging.
  * 3: blown out, but one corner's sheet still standing, cracked off.
  */
-const OVERLAY_FRAGMENT = /* glsl */ `
+const ROUND_FRAGMENT = /* glsl */ `
 #extension GL_OES_standard_derivatives : enable
 precision highp float;
 varying vec3 vPos;
@@ -229,6 +234,143 @@ void main(void) {
 			float ring = abs(r - (valley + 0.22) * edge);
 			crack = max(crack, (1.0 - smoothstep(0.5 * px, 1.5 * px, ring - 0.01)) * near);
 		}
+		if (rim < 0.5 && crack < 0.5 && -hole > ink.y * px) discard;
+		color = rim > 0.5 ? rimColor : crackColor;
+	}
+	// Ink along the hole's edge, a pixel or two wide at any range.
+	float line = 1.0 - smoothstep(ink.y * 0.5, ink.y, abs(hole) / px);
+	color = mix(color, inkColor, line * reach);
+	float h = smoothstep(hazeRange.x, hazeRange.y, dist) * hazeRange.z;
+	gl_FragColor = vec4(mix(color, haze, h), 1.0);
+}`;
+
+const gf = glslFloat;
+/** The chance a shard is gone, by look and ring (core/city/shards SHARDS.gone), as GLSL. */
+const goneChance = SHARDS.gone
+	.map(
+		(rings, look) =>
+			`if (look < ${gf(look + 0.5)}) return ring < 0.5 ? ${gf(rings[1]!)} : (ring < 1.5 ? ${gf(rings[2]!)} : ${gf(rings[3]!)});`
+	)
+	.join('\n\t');
+
+/**
+ * A broken pane, cracked into shards (#565): core/city/shards, per pixel. vUV
+ * is metres from its lower left, vPane its size, its look (0..3) and seed.
+ * The pane's crack web is rebuilt from those (the same hashes, the same
+ * numbers as shardWeb), the pixel finds its shard (the nearest point), and
+ * then how far it is to the nearest crack and to the hole's edge (the line
+ * halfway to each other point). The shading is #363's: the room through the
+ * hole, a bright rim of broken glass round it, white cracks, the ink edge.
+ */
+const CRACKED_FRAGMENT = /* glsl */ `
+#extension GL_OES_standard_derivatives : enable
+precision highp float;
+varying vec3 vPos;
+varying vec2 vUV;
+varying vec4 vPane;
+varying float vRoom;
+uniform vec3 eye;
+uniform vec3 haze;
+uniform vec3 hazeRange;
+uniform vec3 ink;
+uniform vec3 inside;
+uniform vec3 insideFloor;
+uniform vec3 rimColor;
+uniform vec3 crackColor;
+uniform vec3 inkColor;
+uniform float rimWidth;
+const float TAU = 6.2831853;
+const int POINTS = ${SHARD_POINTS};
+const float PER = ${gf(SHARDS.sectors[1])};
+float h1(float n) { return fract(sin(n * 127.1 + 311.7) * 43758.5453); }
+float toFrame(vec2 c, vec2 dir, vec2 size) {
+	float tx = dir.x > 1e-4 ? (size.x - c.x) / dir.x : (dir.x < -1e-4 ? -c.x / dir.x : 1e5);
+	float ty = dir.y > 1e-4 ? (size.y - c.y) / dir.y : (dir.y < -1e-4 ? -c.y / dir.y : 1e5);
+	return min(tx, ty);
+}
+float goneChance(float look, float ring) {
+	${goneChance}
+	return 0.0;
+}
+void main(void) {
+	vec2 size = vPane.xy;
+	float look = floor(vPane.z + 0.5);
+	// Back on its whole step first (geometry.ts steadySeed, #486): the same web at every pixel.
+	float seed = floor(vPane.w * ${gf(SEED_STEPS)} + 0.5) * (97.0 / ${gf(SEED_STEPS)});
+	// The web (shards.ts shardWeb): the strike, and rings of points round it.
+	vec2 c = size * vec2(0.3 + 0.4 * h1(seed + 1.0), 0.35 + 0.3 * h1(seed + 2.0));
+	if (look > 1.5 && look < 2.5) c.y = size.y * 0.28;
+	float sectors = ${gf(SHARDS.sectors[0])} + floor(h1(seed + 3.0) * ${gf(SHARDS.sectors[1] - SHARDS.sectors[0] + 1)});
+	float spin = h1(seed + 4.0) * TAU;
+	vec2 corner = vec2(step(0.5, h1(seed + 5.0)), step(0.5, h1(seed + 6.0))) * size;
+	float sheet = ${gf(SHARDS.sheet[0])} + ${gf(SHARDS.sheet[1])} * h1(seed + 7.0);
+	vec2 pts[POINTS];
+	float gone[POINTS];
+	pts[0] = c;
+	gone[0] = 1.0;
+	for (int k = 1; k < POINTS; k++) {
+		float kf = float(k);
+		float ring = floor((kf - 1.0) / PER);
+		float s = kf - 1.0 - ring * PER;
+		if (s >= sectors) {
+			pts[k] = vec2(${gf(FAR)});
+			gone[k] = 0.0;
+			continue;
+		}
+		float a = spin + (s + 0.5 * mod(ring, 2.0) + ${gf(SHARDS.turn)} * (h1(seed + 11.0 + kf * 1.37) - 0.5)) / sectors * TAU;
+		vec2 dir = vec2(cos(a), sin(a));
+		float share = ring < 0.5 ? ${gf(SHARDS.rings[0])} : (ring < 1.5 ? ${gf(SHARDS.rings[1])} : ${gf(SHARDS.rings[2])});
+		vec2 p = c + dir * toFrame(c, dir, size) * min(${gf(SHARDS.inside)}, share * (${gf(1 - SHARDS.spread / 2)} + ${gf(SHARDS.spread)} * h1(seed + 23.0 + kf * 2.11)));
+		float chance = goneChance(look, ring);
+		if (look > 1.5 && look < 2.5 && ring > ${gf(SHARDS.rings.length - 1.5)} && dir.y > ${gf(SHARDS.dagger.rise)}) chance = ${gf(SHARDS.dagger.gone)};
+		if (look > 2.5) {
+			vec2 q = abs(p - corner) / size;
+			if (q.x + q.y < sheet) chance = 0.0;
+		}
+		pts[k] = p;
+		gone[k] = h1(seed + 37.0 + kf * 3.73) < chance ? 1.0 : 0.0;
+	}
+	// The pixel's shard: the nearest point.
+	vec2 a = c;
+	float ga = 1.0;
+	float best = 1e12;
+	for (int k = 0; k < POINTS; k++) {
+		vec2 e = vUV - pts[k];
+		float d = dot(e, e);
+		if (d < best) {
+			best = d;
+			a = pts[k];
+			ga = gone[k];
+		}
+	}
+	// Metres to the nearest crack, and to the hole's edge.
+	float edge = 1e5;
+	float crackAt = 1e5;
+	for (int k = 0; k < POINTS; k++) {
+		vec2 n = pts[k] - a;
+		float l = length(n);
+		if (l < 1e-6) continue;
+		float d = dot((a + pts[k]) * 0.5 - vUV, n) / l;
+		crackAt = min(crackAt, d);
+		if (abs(gone[k] - ga) > 0.5) edge = min(edge, d);
+	}
+	// Metres into the hole: positive inside it, negative in the glass left.
+	float hole = ga > 0.5 ? edge : -edge;
+	vec2 fw = fwidth(vUV);
+	float px = max(max(fw.x, fw.y), 1e-4);
+	// Rim and cracks only while they can be a pixel wide without speckling.
+	float near = 1.0 - smoothstep(0.05, 0.12, px);
+	float dist = length(vPos - eye);
+	float reach = ink.x * (1.0 - smoothstep(ink.z * 0.4, ink.z, dist));
+	vec3 color;
+	if (hole > 0.0) {
+		// From the room the hole is open: the street shows through it, as through the room's own glass.
+		if (vRoom > 0.5) discard;
+		color = mix(insideFloor, inside, smoothstep(0.0, 1.0, vUV.y / size.y));
+	} else {
+		// The glass left: its broken rim and its cracks; elsewhere the city's own glass shows.
+		float rim = (1.0 - smoothstep(rimWidth, rimWidth + px, -hole)) * near;
+		float crack = (1.0 - smoothstep(0.5 * px, 1.5 * px, crackAt - ${gf(CRACK_HALF_WIDTH)})) * near;
 		if (rim < 0.5 && crack < 0.5 && -hole > ink.y * px) discard;
 		color = rim > 0.5 ? rimColor : crackColor;
 	}
@@ -406,7 +548,11 @@ export function createGlassKit(
 	scene: Scene,
 	layout: CityLayout,
 	look: CityLook,
-	{ lowPower, cede = 0 }: { lowPower: boolean; cede?: number }
+	{
+		lowPower,
+		cede = 0,
+		panes: paneLook = 'shards'
+	}: { lowPower: boolean; cede?: number; panes?: 'shards' | 'round' }
 ): GlassKit {
 	const glass = new Glass(layout, { lowPower, cede });
 	const debris = new Debris({ lowPower });
@@ -430,7 +576,7 @@ export function createGlassKit(
 	const paneMaterial = material(
 		scene,
 		'City broken glass',
-		OVERLAY_FRAGMENT,
+		paneLook === 'round' ? ROUND_FRAGMENT : CRACKED_FRAGMENT,
 		['position', 'uv', 'pane', 'side'],
 		['insideOf', 'ink', 'inside', 'insideFloor', 'rimColor', 'crackColor', 'inkColor', 'rimWidth']
 	);

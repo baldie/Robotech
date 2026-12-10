@@ -146,7 +146,7 @@ import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
-import { GUN, gunReady, type Shot } from './core/gun/gun';
+import { fighterAim, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
 	aimToScreen,
@@ -170,6 +170,14 @@ import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { createMeterBars, pickDumbfireTicks } from './ui/hud/meterBars';
 import { createPickupWord, pickPickupWord } from './ui/hud/pickupWord';
+import {
+	DISC_NAME,
+	createDiscMark,
+	discForced,
+	discShown,
+	pickDiscHud,
+	trackPanelHeight
+} from './ui/hud/discMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
 import type { BayView } from './render/city/bayView';
@@ -306,6 +314,8 @@ let guardianCode = guardianTuning ? await importGuardianCode() : null;
  * switch, is #360's mouse that does neither.
  */
 const mouseAim = pickMouseAim(search);
+/** The gun pod in Fighter (#547): on, unless `?fightergun=off`, a debug kill switch. */
+const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
 /** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
 const lookTilt = pickLookTilt(search);
 /** The street seat's tilt a step back (#546), to draw it between steps. */
@@ -429,9 +439,11 @@ watchProtoculture(city?.foot?.protoculture ?? null);
 // The pickup word (#488): PROTOCULTURE flies into the meters, and the bars
 // gain their tick as it lands; with Run meters off it fades where it is. On
 // the collected event, so a headless capture can raise it. On twos (#505 A);
-// `?pickupword=off` is its kill switch.
-if (pickPickupWord(search)) {
-	const pickupWord = createPickupWord(document.body, prefersReducedMotion);
+// `?pickupword=off` is its kill switch. Minmei's disc's word uses it too (#548).
+const pickupWord = pickPickupWord(search)
+	? createPickupWord(document.body, prefersReducedMotion)
+	: null;
+if (pickupWord) {
 	const meters = document.querySelector<HTMLElement>('#meters');
 	document.addEventListener('robotech:collected', () => {
 		const lands = pickupWord.show('Protoculture', meters);
@@ -470,7 +482,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		// The waves (#447): the intruder you followed in is the first.
 		waves,
 		// Guardian mode (#218) stands on the city's boxes.
-		// The gun pod (#220) fires down the street seat's line.
+		// The gun pod (#220) fires down the street seat's line; in Fighter (#547)
+		// down the nose, unless `?fightergun=off` (a kill switch).
 		guardian:
 			guardianTuning && guardianCode
 				? {
@@ -478,6 +491,7 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						ground: city.solid,
 						step: guardianCode.core.stepGuardian,
 						aim: guardianCode.view.gunAim,
+						fighterAim: fighterGun ? fighterAim : null,
 						// Looking up and down (#546): the view and the gun's line tilt.
 						look: lookTilt ? LOOK : null
 					}
@@ -946,7 +960,7 @@ function holeShots(step: ReturnType<typeof stepRun>, landed: readonly Shot[]) {
 	if (!holes || rules === spaceRules) return;
 	const shots: HoleShot[] = [];
 	const fired = step.gun?.shots ?? [];
-	const muzzle = fired.length ? (game.muzzle() ?? earAt) : null;
+	const muzzle = fired.length ? (muzzleOf(step.run) ?? earAt) : null;
 	if (muzzle)
 		fired.forEach((s, i) => {
 			if (s.lands === 'world' && landed[i] === s)
@@ -1071,7 +1085,7 @@ function breakGlass(
 	// A car on a round's line takes it (#479): from the muzzle, where the tracer starts.
 	// A round a tree stopped (#480) never reaches the car behind it.
 	const street = breakablesNow();
-	const muzzle = street && shots.length ? (game.muzzle() ?? earAt) : null;
+	const muzzle = street && shots.length ? (muzzleOf(now) ?? earAt) : null;
 	if (street && muzzle)
 		for (const shot of shots)
 			if (shot.lands !== 'target') street.shoot(muzzle, shot.to, shot.travelMs);
@@ -1220,7 +1234,14 @@ function depotFrame(eye: Vec3, live: boolean) {
 let cassetteView: CassetteView | null = null;
 let cassetteAudio: CassetteAudio | null = null;
 let cassetteAudioAsked = false;
-const tapeMark = document.querySelector<HTMLElement>('#tape');
+// Minmei's disc (#548, #555): while it is carried, its drawing and name just
+// above the instruments' panel, on foot too. `?dischud=off` is its kill
+// switch; `?discshow=1` shows it for a capture.
+const discEl = pickDiscHud(search) ? document.querySelector<HTMLElement>('#disc') : null;
+const discMark = createDiscMark(discEl);
+const discShow = discForced(search);
+const instrumentsPanel = document.querySelector<HTMLElement>('#instruments');
+if (discEl && instrumentsPanel) trackPanelHeight(instrumentsPanel, document.documentElement);
 /** Minmei's cassette (#450), each frame: the tape, the stereo and the signs, the song, the tape in hand. */
 function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const c = run.cassette;
@@ -1228,7 +1249,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const sites = rules.cassette?.sites ?? null;
 	kit?.show(c && sites ? c.phase : null);
 	if (!c || !kit || !sites) {
-		if (tapeMark && !tapeMark.hidden) tapeMark.hidden = true;
+		discMark.update(discShown(null, { ended: msSinceEnd(run) !== null, forced: discShow }));
 		soundtrack.duck(1);
 		return;
 	}
@@ -1241,10 +1262,9 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const said = drawn ? `${drawn.drawCalls}:${drawn.triangles}` : '';
 	if (document.body.dataset['cassetteDrawn'] !== said)
 		document.body.dataset['cassetteDrawn'] = said;
-	const carried = c.phase === 'carried';
-	if (tapeMark && tapeMark.hidden === carried) tapeMark.hidden = !carried;
+	discMark.update(discShown(c.phase, { ended: msSinceEnd(run) !== null, forced: discShow }));
 	// David's recording (#569): fetched once the tape is picked up, never at boot.
-	if (!cassetteAudioAsked && (carried || c.phase === 'playing')) {
+	if (!cassetteAudioAsked && (c.phase === 'carried' || c.phase === 'playing')) {
 		cassetteAudioAsked = true;
 		void import('./ui/cassetteAudio')
 			.then(({ createCassetteAudio }) => {
@@ -1472,6 +1492,16 @@ function lens(): Lens {
 	const fov = game.scene.activeCamera?.fov ?? 0.83;
 	return { fov, aspect: h > 0 ? w / h : 1, vertical: w >= h };
 }
+/**
+ * Where the player's rounds leave (#220): the pod's muzzle as last drawn. In
+ * Fighter (#547) the core's own, on the craft this step: at flight speed the
+ * drawn bone is a frame behind, metres back along the line.
+ */
+function muzzleOf(now: Run): Vec3 | null {
+	return now.mode?.form === 'fighter' && rules.guardian?.fighterAim
+		? fighterMuzzle(now.craft)
+		: game.muzzle();
+}
 /** The mouse's sight, clamped, when the gun is ready and the mouse is what the player uses. */
 function sightNow(): Sight | null {
 	if (!mouseAim || !rules.guardian?.aim || run.foot || !gunReady(run.mode)) return null;
@@ -1532,7 +1562,13 @@ engine.runRenderLoop(() => {
 		run = step.run;
 		// Minmei's cassette (#450): taken, the pickup chime; put on, or the stereo gone, for a headless check.
 		if (step.cassette) {
-			if (step.cassette.taken) shieldSound.chime();
+			if (step.cassette.taken) {
+				shieldSound.chime();
+				// MINMEI'S DISC flies onto the disc's mark over the panel (#548), shown at once
+				// to land on: on foot too, where the meters it would fly to are gone (#552).
+				discMark.update(true);
+				if (discMark.shown()) pickupWord?.show(DISC_NAME, discEl);
+			}
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
 		// Repair (#446): a toolkit taken, the pickup chime; the hull mended, the chime again.
@@ -1552,7 +1588,7 @@ engine.runRenderLoop(() => {
 		const street = breakablesNow();
 		const gunShots =
 			step.gun?.shots.length && street
-				? street.shootTrees(game.muzzle() ?? run.craft.position, step.gun.shots)
+				? street.shootTrees(muzzleOf(step.run) ?? step.run.craft.position, step.gun.shots)
 				: (step.gun?.shots ?? []);
 		const streetHit = cityHit();
 		if (streetHit) breakGlass(streetHit, step, gunShots);
@@ -1622,7 +1658,7 @@ engine.runRenderLoop(() => {
 		// the camera; the one that brings the intruder down blooms where it fell.
 		if (step.gun) {
 			if (gunShots.length) {
-				gunView.fire(gunShots, game.muzzle());
+				gunView.fire(gunShots, muzzleOf(step.run));
 				thud = kick(thud, GUN.kick * gunShots.length);
 			}
 			if (step.gun.events.includes('killed') && (step.gun.killedAt ?? run.lead)) {
@@ -1986,11 +2022,12 @@ engine.runRenderLoop(() => {
 	engineSound.update(thrust, dt);
 	// Boost's ignition and the battle's distant fire (#310).
 	engineSound.film.frame(run.boost, dt);
-	// The gun pod (#220): ready in Guardian or Battloid on its legs. The pad's
-	// trigger is the gun's then, its button shows, and the fire sounds while held.
-	// MIA (#441): the run is over as far as the buttons go.
+	// The gun pod (#220): ready in Guardian or Battloid on its legs, and in
+	// Fighter folded (#547). The pad's trigger is the walker's gun then (in
+	// Fighter it stays the throttle, and B fires), its button shows, and the
+	// fire sounds while held. MIA (#441): the run is over as far as the buttons go.
 	const armed =
-		gunReady(run.mode) &&
+		gunReady(run.mode, !!rules.guardian?.fighterAim) &&
 		!!rules.guardian?.aim &&
 		ended === null &&
 		down === null &&
@@ -1999,7 +2036,7 @@ engine.runRenderLoop(() => {
 	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
 	if (guardianOffered && transformButton.hidden !== !!run.foot) transformButton.hidden = !!run.foot;
 	exitButton.show(paused || ended !== null || down !== null ? null : exitOffer());
-	input.setArmed(armed);
+	input.setArmed(armed, run.mode?.form === 'fighter');
 	fire.show(armed);
 	// The mouse's gun reticle (#397): the OS cursor hides over the canvas while
 	// it aims, and the model turns toward it, a little.

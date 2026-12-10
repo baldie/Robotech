@@ -322,14 +322,21 @@ nav,
 #battloid:not([hidden]) ~ #fire {
 	--thumb-slot: 2;
 }
-/* The missiles (#221) are the fighter's, the gun the walker's: the two never
-   show together, so Missiles takes Fire's slot. In space, with no Transform
-   button, it is the foot of the column. */
+/* The missiles (#221) are the fighter's: out of it they hide, so Missiles takes
+   Fire's slot. In Fighter the gun fires too (#547) and Missiles sits one slot
+   over Fire. In space, with no Transform button or gun, it is the foot of the
+   column. */
 #transform[hidden] ~ #missile {
 	--thumb-slot: 0;
 }
 #battloid:not([hidden]) ~ #missile {
 	--thumb-slot: 2;
+}
+#fire:not([hidden]) ~ #missile {
+	--thumb-slot: 2;
+}
+#battloid:not([hidden]) ~ #fire:not([hidden]) ~ #missile {
+	--thumb-slot: 3;
 }
 #battloid,
 #fire,
@@ -656,106 +663,32 @@ nav,
 	height: 0.62rem;
 }
 
-/* Minmei's cassette (#450): the tape in hand, a small cassette shell drawn in
-   CSS under the meters, a cream label with plain lettering and two reels. */
-#instruments > #tape {
-	position: relative;
-	width: 4.2rem;
-	height: 2.6rem;
-	margin-bottom: var(--ui-space-1);
-	border-radius: 0.3rem;
-	background: #3a3540;
-	border: 2px solid #1d1a22;
-	pointer-events: none;
-}
-#instruments > #tape[hidden] {
-	display: none;
-}
-#tape .label {
-	position: absolute;
-	left: 0.3rem;
-	right: 0.3rem;
-	top: 0.25rem;
-	height: 1rem;
-	border-radius: 0.15rem;
-	background: #f2e6c9;
-	color: #2b2333;
-	font-size: 0.6rem;
-	font-weight: bold;
-	letter-spacing: 0.08em;
-	line-height: 1rem;
-	text-align: center;
-}
-#tape::before,
-#tape::after {
-	content: '';
-	position: absolute;
-	bottom: 0.35rem;
-	width: 0.7rem;
-	height: 0.7rem;
-	border-radius: 50%;
-	background: #8f8a96;
-	border: 2px solid #1d1a22;
-}
-#tape::before {
-	left: 0.8rem;
-}
-#tape::after {
-	right: 0.8rem;
-}
-
-/* Repair (#446): the toolkit carried, a red box with its handle, by the tape;
-   and the plain radial that fills while the button is held beside the
-   Veritech, over the middle of the screen, never taking a touch. */
-#instruments > #toolkit {
-	position: relative;
-	width: 3rem;
-	height: 1.7rem;
-	margin: 0.6rem 0 var(--ui-space-1);
-	border-radius: 0.2rem;
-	background: #b8452f;
-	border: 2px solid #3a1a14;
-	pointer-events: none;
-}
-#instruments > #toolkit[hidden] {
-	display: none;
-}
-#toolkit::before {
-	content: '';
-	position: absolute;
-	left: 0.8rem;
-	right: 0.8rem;
-	top: -0.65rem;
-	height: 0.45rem;
-	border: 2px solid #3a1a14;
-	border-bottom: none;
-	border-radius: 0.2rem 0.2rem 0 0;
-}
-#repair-ring {
+/* Minmei's disc (#548, #555): just above the instruments' panel, on its left
+   edge, over the scene. The panel's height is kept in --instruments-height by
+   src/ui/hud/discMark.ts, so it stands on the panel however tall that is.
+   Never takes a touch. The look is in ./ui/theme.css. */
+#disc {
 	position: fixed;
-	left: 50%;
-	top: 50%;
-	width: 5.5rem;
-	height: 5.5rem;
-	transform: translate(-50%, -50%) rotate(-90deg);
+	left: max(1rem, env(safe-area-inset-left));
+	bottom: calc(
+		max(1.1rem, env(safe-area-inset-bottom)) + var(--instruments-height, 5.5rem) + 0.35rem
+	);
+	display: flex;
+	align-items: center;
+	gap: 0.45rem;
 	pointer-events: none;
+	z-index: 1;
 }
-#repair-ring[hidden] {
+#disc[hidden] {
 	display: none;
 }
-#repair-ring circle {
-	fill: none;
-	stroke-width: 9;
+#disc .art {
+	display: block;
+	width: 3.6rem;
+	height: 2.77rem;
+	flex: none;
 }
-#repair-ring .track {
-	stroke: rgba(20, 22, 18, 0.45);
-}
-#repair-ring .fill {
-	stroke: #eeeee6;
-	stroke-dasharray: 100;
-	stroke-dashoffset: 100;
-}
-body.ended #repair-ring {
+body.ended #disc {
 	visibility: hidden;
 }
 
