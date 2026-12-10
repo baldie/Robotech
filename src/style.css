@@ -518,7 +518,7 @@ nav,
 
 /* The lift's panel (#465): at a lift's doors, right of centre and left of the
    thumb column, so neither the exit button nor the look thumb's corner is
-   under it. The street at the bottom, the roof at the top; at most six rows,
+   under it. The street at the bottom, the roof at the top; at most five rows,
    the tallest towers spread across columns (ui/hud/liftPanel). */
 #lift {
 	position: fixed;

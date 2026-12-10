@@ -14,7 +14,7 @@ import type { LiftPanel } from '../../render/city/footStage';
 /** Milliseconds a first digit waits for a second, where a floor's number could go on. */
 export const TYPE_MS = 650;
 /** Rows at most: a phone on its side has room for this many, with the columns spread across. */
-export const MAX_ROWS = 6;
+export const MAX_ROWS = 5;
 
 /** The panel's grid: as few columns as keep it to MAX_ROWS rows, and never fewer than 2. */
 export function panelColumns(n: number): number {
@@ -128,6 +128,8 @@ export function bindLiftPanel(
 					const label = panel.labels[i] === 'R' ? 'Roof' : `Floor ${panel.labels[i]}`;
 					b.setAttribute('aria-label', label);
 					if (i === panel.at) b.setAttribute('aria-current', 'true');
+					// Each row starts at the left: a short top row leaves its gap at the right.
+					if (i % cols === 0) b.style.gridColumnStart = '1';
 					return b;
 				})
 			);
