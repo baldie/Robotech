@@ -42,9 +42,9 @@ describe('the prop kits (#318)', () => {
 		expect(committed.map((e) => e.id).sort()).toEqual([...KIT_IDS].sort());
 		for (const e of committed) {
 			expect(existsSync(join(OUT, e.id, KIT_FILE))).toBe(true);
-			expect(readFileSync(join(OUT, e.id, 'license.txt'), 'utf8')).toMatch(
-				/sketchfab\.com|assetstore\.unity\.com/
-			);
+			const credit = readFileSync(join(OUT, e.id, 'license.txt'), 'utf8');
+			if (e.id === 'doll') expect(credit).toContain("David's own model, generated with Gemini");
+			else expect(credit).toMatch(/sketchfab\.com|assetstore\.unity\.com/);
 		}
 	});
 
@@ -91,7 +91,7 @@ describe('the prop kits (#318)', () => {
 		const credits = readFileSync(join(REPO_ROOT, 'CREDITS.md'), 'utf8');
 		for (const k of KITS) {
 			const licence = readFileSync(join(OUT, k.id, 'license.txt'), 'utf8');
-			const source = /source:\s*(\S+)/.exec(licence)![1]!;
+			const source = /source:\s*(\S+)/i.exec(licence)![1]!;
 			expect(credits, k.id).toContain(source);
 		}
 	});

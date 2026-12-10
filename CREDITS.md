@@ -215,3 +215,9 @@ designs owned by Harmony Gold, Big West and Studio Nue. The CC licences above
 are granted by the people who modelled them and cover their meshes only — they do not and cannot
 grant rights to the designs themselves. This project is non-commercial for
 exactly that reason. See `Decisions/0003-hosting-and-domain.md`.
+
+## David's generated models
+
+| Asset | Author | Permission | Source |
+|---|---|---|---|
+| Protoculture doll (`public/assets/kits/doll/scene.glb`) | David, generated with Gemini | David's own model, supplied and authorised for use in Robotech | `assets/models/Powerups/doll.glb`; privately staged for baking, simplified and resized for the game |

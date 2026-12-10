@@ -32,12 +32,11 @@ import { deadEndLot, lotOnLegs } from './reach';
  * What a pickup can be. `model` is the baked model it is drawn from, by name;
  * null is the code-made crystal (render/city/pickupView).
  *
- * TODO(#361): David's assets/models/Powerups/doll.glb has no recorded source or
- * licence, so it is not baked and no kind points at it. When he answers, bake
- * it into a kit and add a kind here whose `model` names it.
+ * David's Gemini-generated doll now replaces the crystal visually; the crystal
+ * remains its loading fallback. Keep the kind's identity for existing runs.
  */
 export const PICKUP_KINDS = {
-	crystal: { label: 'Protoculture crystal', height: 0.6, model: null }
+	crystal: { label: 'Protoculture crystal', height: 0.6, model: 'doll/doll' }
 } as const satisfies Readonly<
 	Record<string, { label: string; height: number; model: string | null }>
 >;
