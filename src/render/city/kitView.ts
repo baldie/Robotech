@@ -357,6 +357,13 @@ export interface InstanceSetOptions {
 	readonly slack?: number;
 	/** Items that can burn (#480): their instances carry a char. None by default. */
 	readonly charrable?: (item: ItemRef) => boolean;
+	/**
+	 * Its own vertex buffers for every item (#655): set when another set may
+	 * draw the same item at once (the cassette's desk beside the offices').
+	 * A clone shares its source's geometry, and the thin instances' matrices
+	 * live on the geometry: two sets of one item would draw each other's.
+	 */
+	readonly ownGeometry?: boolean;
 }
 
 /**
@@ -403,6 +410,7 @@ export class InstanceSet {
 			const chars = options.charrable?.(item) ? new Float32Array(Math.max(1, fixed.length)) : null;
 			const meshes = source.parts.map(({ mesh, map }, k) => {
 				const m = mesh.clone(`${options.name} ${drawn} ${k}`, options.parent ?? null);
+				if (options.ownGeometry) m.makeGeometryUnique();
 				const material = propMaterial(
 					scene,
 					`${options.name} ${drawn} ${k}`,

@@ -151,6 +151,8 @@ function footprintOf(p: Placement, m = 0): Footprint {
 /** Metres: the farthest from the door a desk is looked for, and the clear room round a model on it. */
 const DESK_NEAR = 9;
 const CLEAR = 0.03;
+/** ...and the room kept round it from what is already on the desk, so it reads on its own (m). */
+const KEEP_OFF = 0.05;
 /** The pilot's body on plan (m): what a spot to stand on keeps clear of furniture. */
 const BODY = 0.35;
 
@@ -217,7 +219,7 @@ function onDesk(
 		for (const [a, b] of spots) {
 			const c: XZ = [p.x + ux[0] * a + uz[0] * b, p.z + ux[1] * a + uz[1] * b];
 			const fp: Footprint = { c, u: ux, hw: iw / 2, hd: id / 2 };
-			if (onTop.some((q) => overlaps(fp, footprintOf(q), CLEAR))) continue;
+			if (onTop.some((q) => overlaps(fp, footprintOf(q), KEEP_OFF))) continue;
 			if (!reachable(c, inDoor, standing, seen, t)) break;
 			return { x: c[0], z: c[1], top, yaw: p.yaw + toDoor, desk: p.item };
 		}

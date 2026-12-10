@@ -398,7 +398,14 @@ export function createCassetteView(
 					scene,
 					new Map([[OWN_DESK, office.get(OWN_DESK)!]]),
 					[{ ...place(OWN_DESK, sites.store), y: sites.store.at.y }],
-					{ name: 'Cassette desks', look, parent: null, reach: () => CASSETTE_LOOK.near }
+					{
+						name: 'Cassette desks',
+						look,
+						parent: null,
+						reach: () => CASSETTE_LOOK.near,
+						// The office furniture's InstanceSet draws the same desk: its own buffers.
+						ownGeometry: true
+					}
 				);
 				desks.replace([]);
 				deskShown = '';
