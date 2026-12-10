@@ -283,8 +283,33 @@ export function furnishFloor(inside: Interior, floor: Floor, rnd: () => number):
 	return out;
 }
 
-/** Every floor of a building, furnished. */
+/**
+ * Every floor of a building, furnished. The view, the pickups (#361) and the
+ * checks all ask for the same building's: it is furnished once a building
+ * (#675), and the list is shared, so treat it as read-only.
+ */
 export function furnishInterior(inside: Interior): Placement[] {
-	const rnd = seeded(inside.seed * 31 + 318);
-	return inside.floors.flatMap((floor) => furnishFloor(inside, floor, rnd));
+	const steps = furnishInteriorSteps(inside);
+	for (;;) {
+		const r = steps.next();
+		if (r.done) return r.value;
+	}
 }
+
+/** `furnishInterior` a floor a `next()` (#675), for work spread over frames. The same list. */
+export function* furnishInteriorSteps(inside: Interior): Generator<void, Placement[], void> {
+	const done = furnished.get(inside);
+	if (done) return done;
+	const rnd = seeded(inside.seed * 31 + 318);
+	const out: Placement[] = [];
+	for (const floor of inside.floors) {
+		out.push(...furnishFloor(inside, floor, rnd));
+		yield;
+	}
+	// Another caller may have finished it meanwhile: theirs is the one kept, the same.
+	const kept = furnished.get(inside);
+	if (kept) return kept;
+	furnished.set(inside, out);
+	return out;
+}
+const furnished = new WeakMap<Interior, Placement[]>();

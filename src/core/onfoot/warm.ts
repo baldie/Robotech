@@ -1,0 +1,74 @@
+/**
+ * Work done ahead of the pilot on foot (#675), so walking into a building
+ * never stalls on it. On walking in, the building's offices on the pilot's
+ * floor (#317: drawn, and walked into, core/onfoot/world) and its
+ * protoculture (#361) were worked out there and then, all at once: on a
+ * phone, a frame of several hundred milliseconds. Here the buildings the
+ * stream holds near the pilot have them worked out a slice a frame, nearest
+ * first, in what is left of the frame's few milliseconds once the insides are
+ * streamed. The same offices and the same pickups: only when they are worked out changes.
+ * Engine-free.
+ */
+import type { Interior } from '../city/interior';
+import { furnishOfficeFloor, officePlanned } from '../city/office';
+import type { InteriorStream } from '../city/stream';
+import type { Protoculture } from './protoculture';
+
+/** Metres on plan from the pilot to a held building's lot, within which its work is done ahead. */
+export const WARM_REACH = 30;
+
+/**
+ * The floors whose offices the pilot at `y` would walk into (core/onfoot/world
+ * `near`, asked for 2 m under the feet to 5 m over): those first, the one
+ * under the feet first of all.
+ */
+function floorsAt(inside: Interior, y: number): number[] {
+	return inside.floors
+		.map((f, k) => ({ k, f }))
+		.filter(({ f }) => f.y - 0.5 <= y + 5 && f.ceiling + 0.5 >= y - 2)
+		.sort((p, q) => Math.abs(p.f.y - y) - Math.abs(q.f.y - y) || p.k - q.k)
+		.map(({ k }) => k);
+}
+
+/**
+ * One frame's work ahead from the pilot's feet at (x, y, z), within
+ * `budgetMs`: at least one slice if any is waiting and the budget is not
+ * spent. Returns the slices run.
+ */
+export function warmAround(
+	stream: Pick<InteriorStream, 'held' | 'peek' | 'lotDistance'>,
+	protoculture: Pick<Protoculture, 'warm' | 'known'> | null,
+	x: number,
+	y: number,
+	z: number,
+	budgetMs: number,
+	{ offices = false, now = () => performance.now() }: { offices?: boolean; now?: () => number } = {}
+): number {
+	if (budgetMs <= 0 || (!offices && !protoculture)) return 0;
+	const near = stream
+		.held()
+		.map((id) => ({ id, d: stream.lotDistance(id, x, z) }))
+		.filter((n) => n.d <= WARM_REACH)
+		.sort((p, q) => p.d - q.d || p.id - q.id);
+	const t0 = now();
+	let slices = 0;
+	const spent = () => slices > 0 && now() - t0 >= budgetMs;
+	for (const { id } of near) {
+		const inside = stream.peek(id);
+		if (!inside) continue;
+		if (offices)
+			for (const k of floorsAt(inside, y)) {
+				if (officePlanned(inside, k)) continue;
+				if (spent()) return slices;
+				furnishOfficeFloor(inside, k);
+				slices++;
+			}
+		if (protoculture && !protoculture.known(id)) {
+			if (spent()) return slices;
+			const left = Math.max(budgetMs - (now() - t0), 0);
+			protoculture.warm(id, inside, left, now);
+			slices++;
+		}
+	}
+	return slices;
+}

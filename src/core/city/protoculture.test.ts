@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { cityLayout } from './layout';
 import { gap } from './placement';
-import { pickupGuess, PROTOCULTURE_SPREAD, protocultureCounts } from './protoculture';
+import { pickupGuess, PROTOCULTURE_SPREAD, protocultureCounts, spotsOn } from './protoculture';
+import { interiorFor } from './interior';
+import { furnishInterior } from './furnish';
+import { furnishOfficeFloor } from './office';
 import { pickupChecks, pickupSample } from './protoculture.checks';
 import { pickProtoculture } from './pick';
 
@@ -77,5 +80,32 @@ describe('pickProtoculture (#361): standard since David kept it', () => {
 		expect(pickProtoculture('?protoculture=off')).toBe(false);
 		expect(pickProtoculture('?protoculture=0')).toBe(false);
 		expect(pickProtoculture('?protoculture=false')).toBe(false);
+	});
+});
+
+describe('spotsOn, looking only near each cell (#675)', () => {
+	// A fingerprint of every spot on every floor of a few buildings, taken from
+	// the brute-force spotsOn before #675 made it look only at the walls and
+	// furniture near each cell: the same spots, to the bit.
+	// Fixed buildings, whatever holds protoculture: spots are worked out for any floor.
+	const ids = [12, 80, 150, 300];
+	const fingerprint = () => {
+		let n = 0,
+			sum = 0;
+		for (const id of ids) {
+			const inside = interiorFor(city, id);
+			const plain = furnishInterior(inside);
+			inside.floors.forEach((_, k) => {
+				for (const [x, z] of spotsOn(inside, k, [...plain, ...furnishOfficeFloor(inside, k)])) {
+					n++;
+					sum = (sum * 31 + Math.round(x * 1000) * 7 + Math.round(z * 1000)) % 1_000_000_007;
+				}
+			});
+		}
+		return { n, sum };
+	};
+
+	it('finds the same spots as before', () => {
+		expect(fingerprint()).toEqual({ n: 89191, sum: -721299550 });
 	});
 });

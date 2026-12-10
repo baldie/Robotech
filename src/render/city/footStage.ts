@@ -60,6 +60,7 @@ import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { createPilotView, type PilotView } from './pilotView';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
 import { easeMoving, easeTravel } from '../../core/onfoot/pilotRig';
+import { warmAround } from '../../core/onfoot/warm';
 
 /** Within this (m, on plan) of a street door, its building's inside is drawn and the door cut open. */
 const DOOR_REACH = 14;
@@ -377,6 +378,7 @@ export function createFootStage(
 				(buttonsView?.triangles ?? 0) -
 				reserve;
 			let door: { id: number; door: StreetDoor } | null;
+			const t0 = performance.now();
 			if (all) {
 				// Every building inside (#629): the one the pilot is at furnished, the rest drawn whole round it.
 				door = nearestDoor(x, y, z);
@@ -387,7 +389,6 @@ export function createFootStage(
 				all.frame(x, y, z, budget, building, [], lobbyCap);
 			} else {
 				// Stream the insides round the pilot (#410): what is near is built ahead, a slice at a time.
-				const t0 = performance.now();
 				world.interiors.focus(x, z);
 				world.interiors.step(budget / 2);
 				// The building the pilot is in, else the one whose door is near.
@@ -404,6 +405,11 @@ export function createFootStage(
 					lobbyCap
 				);
 			}
+			// What is left of the frame's few milliseconds: the offices and protoculture of the
+			// buildings near, worked out ahead, so walking into one never stalls on them (#675).
+			warmAround(world.interiors, protoculture, x, y, z, budget - (performance.now() - t0), {
+				offices
+			});
 			const at = door && door.id === building && views.shown(building) ? door.door : null;
 			const cuts = pickCuts(
 				world.interiors,

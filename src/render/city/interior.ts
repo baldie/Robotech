@@ -591,8 +591,8 @@ export function buildInterior(
 }
 
 /**
- * `buildInterior` a slice at a time (#410): one floor a `next()`, then the
- * stairs, so a tower's inside can be laid out over several frames. Draining
+ * `buildInterior` a slice at a time (#410): a floor in three `next()`s (#675),
+ * then the stairs in two, so a tower's inside can be laid out over several frames. Draining
  * it gives the same arrays as `buildInterior`.
  */
 export function* buildInteriorSteps(
@@ -633,8 +633,13 @@ export function* buildInteriorSteps(
 		const start = solid.vertexCount;
 		for (const r of f.lights) lightPanel(solid, r, f.ceiling - 0.02, light);
 		if (f.lights.length) lights.push({ floor: k, start, count: f.lights.length });
+		// A floor in three slices (#675): its slabs, its outer walls and panes,
+		// then its partitions. A tower's big floor as one slice took tens of
+		// milliseconds on a phone, a hitch on its own.
+		yield;
 		const pane = paneStyle(building, f.part, f.level);
 		for (const w of f.perimeter) perimeter(solid, glass, w, wall, f.ceiling, lite, pane);
+		yield;
 		const faces: WallFace[] = [];
 		for (const w of f.walls)
 			partition(solid, faces, w, w.kind === 'lift' ? core : w.kind === 'spine' ? spine : part, {
@@ -671,6 +676,7 @@ export function* buildInteriorSteps(
 	};
 	const levelIn = (y: number) => !wanted || wanted.has(floorOf(y));
 	for (const fl of inside.stair.flights) if (levelIn(fl.y0)) flight(solid, fl, lite);
+	yield;
 	for (const l of inside.stair.landings) if (levelIn(l.y)) landing(solid, l);
 	for (const r of inside.stair.rails) if (levelIn(r.y0)) rail(solid, r);
 	for (const w of inside.wells) if (!wanted || wanted.has(w.lower)) openWell(solid, w);
