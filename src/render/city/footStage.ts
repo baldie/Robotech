@@ -43,7 +43,7 @@ import { createInsideViews } from './insideViews';
 import type { CityLook } from './looks';
 import { createPickupView, type PickupView } from './pickupView';
 import { createPilotView, type PilotView } from './pilotView';
-import { easeMoving, travelOf } from '../../core/onfoot/pilotRig';
+import { easeMoving, easeTravel } from '../../core/onfoot/pilotRig';
 
 /** Within this (m, on plan) of a street door, its building's inside is drawn and the door cut open. */
 const DOOR_REACH = 14;
@@ -130,6 +130,8 @@ export function createFootStage(
 	let air = 0;
 	/** 0 still .. 1 moving on the ground (#521), eased so a kneel never pops into the crouch-walk. */
 	let moving = 0;
+	/** Which way the legs step against the facing (#541), turned round no faster than they can follow. */
+	let travel = 0;
 
 	const views = createInsideViews(scene, world, look, { offices, sliced: stream });
 	const budget = lowPower ? FRAME_MS.lowPower : FRAME_MS.desktop;
@@ -187,6 +189,7 @@ export function createFootStage(
 		pilotView?.show(null);
 		air = 0;
 		moving = 0;
+		travel = 0;
 		pickupView?.frame([], 0, eye, right, up);
 		building = -1;
 		lobbies = [];
@@ -257,6 +260,7 @@ export function createFootStage(
 			const { x, y, z } = pilot.position;
 			air = approach(air, pilot.grounded ? 0 : 1, dtMs, AIR_EASE);
 			moving = easeMoving(moving, pilot.vx, pilot.vz, dtMs);
+			travel = easeTravel(travel, pilot.vx, pilot.vz, pilot.facing, dtMs);
 			pilotView.show({
 				x,
 				y,
@@ -268,7 +272,7 @@ export function createFootStage(
 				air,
 				vy: pilot.vy,
 				moving,
-				travel: travelOf(pilot.vx, pilot.vz, pilot.facing)
+				travel
 			});
 			// Stream the insides round the pilot (#410): what is near is built ahead, a slice at a time.
 			const t0 = performance.now();

@@ -7,12 +7,18 @@ import {
 	PILOT_REST,
 	pilotBody,
 	CROUCH_WALK,
+	STAND_WALK,
+	standStrideLength,
 	easeMoving,
+	easeTravel,
+	TRAVEL_TURN,
+	MOVING,
 	poseWeights,
 	travelOf,
 	type PilotBodyInput
 } from './pilotRig';
-import { PILOT, strideLengthAt } from './pilot';
+import { box } from '../collision/proxy';
+import { createPilot, PILOT, stepPilot, strideLengthAt, type FootIntent } from './pilot';
 
 /** The shipped model's glTF JSON: the chunk after the GLB header, no decoding needed. */
 function shippedModel() {
@@ -67,17 +73,26 @@ describe("the pilot's rig (#421)", () => {
 		expect(jointPositions(pose).foot_L.y).toBeCloseTo(PILOT_REST.hips.at.y - 0.06 - 0.4 - 0.44, 3);
 	});
 
-	it('keeps a foot on the floor through the whole run, neither sunk nor floating', () => {
-		for (const input of runFrames())
+	it('keeps a foot on the floor walking, and at a run is never under it nor far off it', () => {
+		for (const input of standFrames(1.2))
 			expect(lowest(input), `stride ${input.stride}`).toBeCloseTo(0, 6);
+		let flight = 0;
+		for (const input of runFrames()) {
+			const low = lowest(input);
+			expect(low, `stride ${input.stride}`).toBeGreaterThan(-1e-6);
+			// Both feet up between footfalls (#541): a run's flight, a hand's breadth or so.
+			expect(low, `stride ${input.stride}`).toBeLessThan(0.16);
+			if (low > 0.01) flight++;
+		}
+		expect(flight).toBeGreaterThan(5);
 	});
 
 	it('runs: the legs and arms swing against each other, the body bobs a little', () => {
 		const ahead = jointPositions(pilotBody({ ...STAND, gait: 1, stride: 0 }));
 		const behind = jointPositions(pilotBody({ ...STAND, gait: 1, stride: 1 }));
-		expect(ahead.foot_L.z).toBeGreaterThan(0.3);
-		expect(ahead.foot_R.z).toBeLessThan(-0.3);
-		expect(behind.foot_L.z).toBeLessThan(-0.3);
+		expect(ahead.foot_L.z).toBeGreaterThan(0.25);
+		expect(ahead.foot_R.z).toBeLessThan(-0.25);
+		expect(behind.foot_L.z).toBeLessThan(-0.25);
 		// The left hand goes back as the left foot comes forward.
 		expect(ahead.hand_L.z).toBeLessThan(ahead.hand_R.z);
 		const hips = runFrames().map((i) => jointPositions(pilotBody(i)).hips.y);
@@ -180,6 +195,21 @@ describe("the pilot's rig (#421)", () => {
 	});
 });
 
+/**
+ * On its feet at `pace` (m/s), 60 frames a second (#541): the gait and the cycle as ./pilot
+ * steps them at that pace held.
+ */
+const standFrames = (pace: number, extra: Partial<PilotBodyInput> = {}, seconds = 2) => {
+	const gait = Math.min(1, pace / PILOT.jog);
+	const perFrame = pace / strideLengthAt(0, PILOT, gait) / 60;
+	return Array.from({ length: Math.round(seconds * 60) + 1 }, (_, i) => ({
+		...STAND,
+		gait,
+		stride: 0.1 + i * perFrame,
+		...extra
+	}));
+};
+
 /** Crouched and moving at the crouch's pace (#521): gait is pace over the jog, as ./pilot sets it. */
 const CROUCH_GAIT = PILOT.crouchSpeed / PILOT.jog;
 const crouchFrames = (extra: Partial<PilotBodyInput> = {}, from = 0, footfalls = 2) =>
@@ -205,6 +235,10 @@ function plantedTravel(frames: PilotBodyInput[], axis: 'x' | 'z'): number {
 		const points = contactPoints(pilotBody(input));
 		let low = 0;
 		for (let i = 1; i < points.length; i++) if (points[i]!.y < points[low]!.y) low = i;
+		if (points[low]!.y > 1e-4) {
+			was = null;
+			continue;
+		}
 		const foot = low < 3 ? 0 : 3;
 		const at = points[foot]![axis];
 		if (was && was.foot === foot) {
@@ -227,6 +261,11 @@ function plantedDrift(frames: PilotBodyInput[], axis: 'x' | 'z', perFootfall: nu
 		const points = contactPoints(pilotBody(input));
 		let low = 0;
 		for (let i = 1; i < points.length; i++) if (points[i]!.y < points[low]!.y - 1e-9) low = i;
+		// Both feet up, a run's flight (#541): nothing on the floor to skate.
+		if (points[low]!.y > 1e-4) {
+			was = null;
+			continue;
+		}
 		const foot = low < 3 ? 0 : 3;
 		const at = points[foot]![axis] + input.stride * perFootfall;
 		if (was && was.foot === foot) worst = Math.max(worst, Math.abs(at - was.at));
@@ -425,5 +464,175 @@ describe('the pilot crouch-walks (#521)', () => {
 		expect(travelOf(2, 0, Math.PI / 2)).toBeCloseTo(0, 9);
 		// Standing still reads as ahead.
 		expect(travelOf(0.01, -0.01, 1)).toBe(0);
+	});
+});
+
+describe('the pilot walks and runs without skating (#541)', () => {
+	/** From a slow walk to a jog, and a sprint (whose gait is a jog's). */
+	const PACES = [0.5, 0.9, 1.4, 2.2, 3.2, 4.2, PILOT.jog, PILOT.sprint];
+
+	it("matches the stand's stride to ./pilot, so the legs and the ground agree", () => {
+		expect(STAND_WALK.walkStride).toBe(PILOT.walkStrideLength);
+		expect(STAND_WALK.runStride).toBe(PILOT.strideLength);
+		for (let g = 0; g <= 1; g += 0.05)
+			expect(standStrideLength(g)).toBeCloseTo(strideLengthAt(0, PILOT, g), 9);
+	});
+
+	it('plants its feet at every pace: the foot on the floor stays put, ahead, behind and sideways', () => {
+		for (const pace of PACES) {
+			const length = strideLengthAt(0, PILOT, Math.min(1, pace / PILOT.jog));
+			const frames = (travel: number) => standFrames(pace, { travel });
+			expect(plantedDrift(frames(0), 'z', length), `${pace} ahead`).toBeLessThan(0.01);
+			expect(plantedDrift(frames(Math.PI), 'z', -length), `${pace} back`).toBeLessThan(0.01);
+			expect(plantedDrift(frames(Math.PI / 2), 'x', length), `${pace} left`).toBeLessThan(0.01);
+			expect(plantedDrift(frames(-Math.PI / 2), 'x', -length), `${pace} right`).toBeLessThan(0.01);
+			expect(
+				plantedDrift(frames(Math.PI / 4), 'z', length * Math.SQRT1_2),
+				`${pace} diagonal`
+			).toBeLessThan(0.01);
+			// And it really steps: the planted foot goes back a stride per footfall as the body goes on.
+			const back = plantedTravel(frames(0), 'z');
+			expect(back / -length, `${pace}`).toBeGreaterThan(0.85);
+			expect(back / -length, `${pace}`).toBeLessThan(1.15);
+		}
+	});
+
+	it('steps short walking slowly and long at a run, and stands tall walking', () => {
+		const reachOf = (pace: number) => {
+			const feet = standFrames(pace).map((i) => jointPositions(pilotBody(i)).foot_L.z);
+			return Math.max(...feet) - Math.min(...feet);
+		};
+		expect(reachOf(0.9)).toBeLessThan(reachOf(PILOT.jog));
+		const restHips = jointPositions(pilotBody(STAND)).hips.y;
+		for (const input of standFrames(1.4))
+			expect(jointPositions(pilotBody(input)).hips.y).toBeGreaterThan(restHips - 0.1);
+		// Still, it stands as the model does: the feet together under the hips.
+		const still = jointPositions(pilotBody({ ...STAND, stride: 0.5 }));
+		expect(Math.abs(still.foot_L.z)).toBeLessThan(1e-3);
+		expect(Math.abs(still.foot_R.z)).toBeLessThan(1e-3);
+	});
+
+	it('side-steps walking: the feet go across, and never cross', () => {
+		for (const travel of [Math.PI / 2, -Math.PI / 2])
+			for (const input of standFrames(1.2, { travel })) {
+				const at = jointPositions(pilotBody(input));
+				expect(at.foot_L.x - at.foot_R.x, `${travel} ${input.stride}`).toBeGreaterThan(0.1);
+			}
+	});
+
+	it('moves without popping: walking, running, starting, stopping, speeding up and turning', () => {
+		// ./pilot's gait eases over 0.12 s, the stage's `moving` from the ground speed; the cycle
+		// goes on at the pace over the stride at that gait.
+		const eased = (from: number, to: number, extra: Partial<PilotBodyInput> = {}) => {
+			let pace = from;
+			let gait = Math.min(1, from / PILOT.jog);
+			let moving = from > MOVING.pace ? 1 : 0;
+			let stride = 0.3;
+			return Array.from({ length: 61 }, () => {
+				const frame = { ...STAND, gait, moving, stride, ...extra };
+				pace += (to - pace) * (1 - Math.exp(-1 / 60 / 0.1));
+				moving = easeMoving(moving, 0, pace, 1000 / 60);
+				gait += (Math.min(1, pace / PILOT.jog) - gait) * (1 - Math.exp(-1 / 60 / 0.12));
+				stride += pace / strideLengthAt(0, PILOT, gait) / 60;
+				return frame;
+			});
+		};
+		const walk = standFrames(1.2);
+		const runs: PilotBodyInput[][] = [
+			...PACES.slice(0, -1).map((pace) => standFrames(pace)),
+			...PACES.slice(0, -1).map((pace) => standFrames(pace, { travel: Math.PI / 2 })),
+			eased(0, 1.2),
+			eased(1.2, 0),
+			eased(0, PILOT.jog),
+			eased(PILOT.jog, 0),
+			eased(1.2, PILOT.jog),
+			eased(PILOT.jog, 1.2),
+			eased(0, 1.2, { travel: Math.PI }),
+			// Turning round at a walk and a run, as fast as the stage turns the travel (easeTravel).
+			...[1.2, PILOT.jog].map((pace) => {
+				const frames = Math.ceil((Math.PI / TRAVEL_TURN) * 60);
+				return standFrames(pace, {}, frames / 60).map((input, i) => ({
+					...input,
+					travel: (Math.PI * i) / frames
+				}));
+			}),
+			// Into the crouch and up again walking, and off the ground from a walk.
+			walk.slice(0, 11).map((input, i) => ({ ...input, crouch: i / 10, moving: 1 })),
+			walk.slice(0, 11).map((input, i) => ({ ...input, crouch: 1 - i / 10, moving: 1 })),
+			walk.slice(0, 12).map((input, i) => ({
+				...input,
+				air: 1 - Math.exp(-i / 4.8),
+				vy: 4.6 - i * 0.16
+			}))
+		];
+		for (const frames of runs) {
+			let worst = 0;
+			for (let i = 1; i < frames.length; i++) {
+				const a = jointPositions(pilotBody(frames[i - 1]!));
+				const b = jointPositions(pilotBody(frames[i]!));
+				for (const j of PILOT_JOINTS)
+					worst = Math.max(worst, Math.hypot(a[j].x - b[j].x, a[j].y - b[j].y, a[j].z - b[j].z));
+			}
+			expect(worst, JSON.stringify(frames[0])).toBeLessThan(0.12);
+		}
+	});
+
+	it('turns the travel round no faster than the legs can follow', () => {
+		const frame = 1000 / 60;
+		// Ahead to behind: through a side-step, at TRAVEL_TURN.
+		let travel = 0;
+		const seen: number[] = [];
+		for (let i = 0; i < 40; i++) seen.push((travel = easeTravel(travel, 0, -2, 0, frame)));
+		expect(Math.abs(seen[0]!)).toBeCloseTo((TRAVEL_TURN * frame) / 1000, 9);
+		expect(Math.abs(seen.at(-1)!)).toBeCloseTo(Math.PI, 9);
+		// Across the back without going the long way round.
+		expect(easeTravel(3, 0, -2, 0.2, frame)).toBeGreaterThan(3);
+		expect(easeTravel(-3, 0, -2, -0.2, frame)).toBeLessThan(-3);
+		// A wider turn than a frame allows is capped; a small one it follows at once.
+		expect(easeTravel(0, -2, 2, 0, frame)).toBeCloseTo((TRAVEL_TURN * frame) / 1000, 9);
+		expect(easeTravel(0.1, 0, 2, 0, frame)).toBe(0);
+	});
+
+	it('never pops in play: walking and jogging off, stopping, reversing and strafing', () => {
+		const floor = box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 });
+		const stick = (forward: number, right = 0): FootIntent => ({
+			forward,
+			right,
+			turn: 0,
+			tilt: 0,
+			sprint: false
+		});
+		for (const pace of [0.25, 1]) {
+			for (const [from, to] of [
+				[stick(0), stick(pace)],
+				[stick(pace), stick(0)],
+				[stick(pace), stick(-pace)],
+				[stick(pace), stick(0, pace)],
+				[stick(pace), stick(pace * Math.SQRT1_2, -pace * Math.SQRT1_2)]
+			] as const) {
+				// As render/city/footStage steps it: the pilot, then the stage's easing, then the body.
+				let pilot = createPilot({ x: 0, y: 0, z: 0 }, 0);
+				let moving = 0;
+				let travel = 0;
+				let was: ReturnType<typeof jointPositions> | null = null;
+				let worst = 0;
+				for (let i = 0; i < 150; i++) {
+					pilot = stepPilot(pilot, i < 60 ? from : to, 1000 / 60, PILOT, [floor]).pilot;
+					moving = easeMoving(moving, pilot.vx, pilot.vz, 1000 / 60);
+					travel = easeTravel(travel, pilot.vx, pilot.vz, pilot.facing, 1000 / 60);
+					const at = jointPositions(
+						pilotBody({ ...STAND, stride: pilot.stride, gait: pilot.gait, moving, travel })
+					);
+					if (was && i > 30)
+						for (const j of PILOT_JOINTS)
+							worst = Math.max(
+								worst,
+								Math.hypot(at[j].x - was[j].x, at[j].y - was[j].y, at[j].z - was[j].z)
+							);
+					was = at;
+				}
+				expect(worst, `${pace} ${JSON.stringify([from, to])}`).toBeLessThan(0.12);
+			}
+		}
 	});
 });
