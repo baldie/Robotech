@@ -290,7 +290,9 @@ export function loadCityBiome(
 				lowPower,
 				cede: ruinsOn ? ruinPuffs(lowPower) : 0,
 				// Cracked into shards (#565); `?panes=round` is #363's star-shaped hole.
-				panes: pickPanes(search)
+				panes: pickPanes(search),
+				// Every building inside (#629): a hole opens onto the rooms drawn behind it (#651).
+				see: shell.seen ?? null
 			})
 		: null;
 	// Car alarms (#430, standard since #545, `?caralarm=off`): a dented car's alarm goes off.
