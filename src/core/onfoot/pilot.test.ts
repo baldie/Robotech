@@ -234,6 +234,7 @@ describe('jump and crouch (#416)', () => {
 describe('the cycle keeps pace with the feet (#521)', () => {
 	it('shortens the stride crouched, so the legs cycle faster per metre', () => {
 		expect(strideLengthAt(0, PILOT)).toBe(PILOT.strideLength);
+		expect(strideLengthAt(0, PILOT, 1)).toBe(PILOT.strideLength);
 		expect(strideLengthAt(1, PILOT)).toBe(PILOT.crouchStrideLength);
 		expect(PILOT.crouchStrideLength).toBeLessThan(PILOT.strideLength * 0.6);
 		expect(strideLengthAt(0.5, PILOT)).toBeCloseTo(
@@ -244,12 +245,13 @@ describe('the cycle keeps pace with the feet (#521)', () => {
 
 	it('advances the cycle by the metres covered over the stride length, standing or crouched', () => {
 		const start = createPilot({ x: 0, y: 0, z: 0 }, 0);
-		const jog = go(start, run(), 2).pilot;
+		const warm = go(start, run(), 1).pilot;
+		const jog = go(warm, run(), 1).pilot;
 		const down = go(start, { ...STAND_STILL, crouch: true }, 0.5).pilot;
 		const sneak = go(down, { ...run(), crouch: true }, 2).pilot;
 		const metres = (p: Pilot, from: Pilot) =>
 			Math.hypot(p.position.x - from.position.x, p.position.z - from.position.z);
-		expect(jog.stride / metres(jog, start)).toBeCloseTo(1 / PILOT.strideLength, 1);
+		expect((jog.stride - warm.stride) / metres(jog, warm)).toBeCloseTo(1 / PILOT.strideLength, 2);
 		expect((sneak.stride - down.stride) / metres(sneak, down)).toBeCloseTo(
 			1 / PILOT.crouchStrideLength,
 			1
@@ -257,5 +259,25 @@ describe('the cycle keeps pace with the feet (#521)', () => {
 		// Backing up counts the same: the rig turns the cycle round (pilotRig travel).
 		const back = go(down, { ...run(-1), crouch: true }, 0.2).pilot;
 		expect(back.stride).toBeGreaterThan(down.stride);
+	});
+
+	it('steps short walking slowly and long at a jog, the stride growing with the pace (#541)', () => {
+		expect(strideLengthAt(0, PILOT, 0)).toBe(PILOT.walkStrideLength);
+		let last = 0;
+		for (let g = 0; g <= 1; g += 0.05) {
+			const length = strideLengthAt(0, PILOT, g);
+			expect(length).toBeGreaterThan(last);
+			last = length;
+		}
+		// At a slow walk the cycle counts the walk's stride, not the jog's.
+		const start = createPilot({ x: 0, y: 0, z: 0 }, 0);
+		const warm = go(start, run(0.2), 1).pilot;
+		const walk = go(warm, run(0.2), 1).pilot;
+		const metres = Math.hypot(walk.position.x - warm.position.x, walk.position.z - warm.position.z);
+		expect((walk.stride - warm.stride) / metres).toBeCloseTo(
+			1 / strideLengthAt(0, PILOT, walk.gait),
+			3
+		);
+		expect(strideLengthAt(0, PILOT, walk.gait)).toBeLessThan(0.7);
 	});
 });
