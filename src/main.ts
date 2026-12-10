@@ -170,6 +170,14 @@ import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { createMeterBars, pickDumbfireTicks } from './ui/hud/meterBars';
 import { createPickupWord, pickPickupWord } from './ui/hud/pickupWord';
+import {
+	DISC_NAME,
+	createDiscMark,
+	discForced,
+	discShown,
+	pickDiscHud,
+	trackPanelHeight
+} from './ui/hud/discMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
 import type { BayView } from './render/city/bayView';
@@ -429,9 +437,11 @@ watchProtoculture(city?.foot?.protoculture ?? null);
 // The pickup word (#488): PROTOCULTURE flies into the meters, and the bars
 // gain their tick as it lands; with Run meters off it fades where it is. On
 // the collected event, so a headless capture can raise it. On twos (#505 A);
-// `?pickupword=off` is its kill switch.
-if (pickPickupWord(search)) {
-	const pickupWord = createPickupWord(document.body, prefersReducedMotion);
+// `?pickupword=off` is its kill switch. Minmei's disc's word uses it too (#548).
+const pickupWord = pickPickupWord(search)
+	? createPickupWord(document.body, prefersReducedMotion)
+	: null;
+if (pickupWord) {
 	const meters = document.querySelector<HTMLElement>('#meters');
 	document.addEventListener('robotech:collected', () => {
 		const lands = pickupWord.show('Protoculture', meters);
@@ -1220,7 +1230,14 @@ function depotFrame(eye: Vec3, live: boolean) {
 let cassetteView: CassetteView | null = null;
 let cassetteAudio: CassetteAudio | null = null;
 let cassetteAudioAsked = false;
-const tapeMark = document.querySelector<HTMLElement>('#tape');
+// Minmei's disc (#548, #555): while it is carried, its drawing and name just
+// above the instruments' panel, on foot too. `?dischud=off` is its kill
+// switch; `?discshow=1` shows it for a capture.
+const discEl = pickDiscHud(search) ? document.querySelector<HTMLElement>('#disc') : null;
+const discMark = createDiscMark(discEl);
+const discShow = discForced(search);
+const instrumentsPanel = document.querySelector<HTMLElement>('#instruments');
+if (discEl && instrumentsPanel) trackPanelHeight(instrumentsPanel, document.documentElement);
 /** Minmei's cassette (#450), each frame: the tape, the stereo and the signs, the song, the tape in hand. */
 function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const c = run.cassette;
@@ -1228,7 +1245,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const sites = rules.cassette?.sites ?? null;
 	kit?.show(c && sites ? c.phase : null);
 	if (!c || !kit || !sites) {
-		if (tapeMark && !tapeMark.hidden) tapeMark.hidden = true;
+		discMark.update(discShown(null, { ended: msSinceEnd(run) !== null, forced: discShow }));
 		return;
 	}
 	cassetteView ??= kit.view();
@@ -1240,8 +1257,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const said = drawn ? `${drawn.drawCalls}:${drawn.triangles}` : '';
 	if (document.body.dataset['cassetteDrawn'] !== said)
 		document.body.dataset['cassetteDrawn'] = said;
-	const carried = c.phase === 'carried';
-	if (tapeMark && tapeMark.hidden === carried) tapeMark.hidden = !carried;
+	discMark.update(discShown(c.phase, { ended: msSinceEnd(run) !== null, forced: discShow }));
 	if (!cassetteAudioAsked && c.phase === 'playing') {
 		cassetteAudioAsked = true;
 		void import('./ui/cassetteAudio')
@@ -1526,7 +1542,13 @@ engine.runRenderLoop(() => {
 		run = step.run;
 		// Minmei's cassette (#450): taken, the pickup chime; put on, or the stereo gone, for a headless check.
 		if (step.cassette) {
-			if (step.cassette.taken) shieldSound.chime();
+			if (step.cassette.taken) {
+				shieldSound.chime();
+				// MINMEI'S DISC flies onto the disc's mark over the panel (#548), shown at once
+				// to land on: on foot too, where the meters it would fly to are gone (#552).
+				discMark.update(true);
+				if (discMark.shown()) pickupWord?.show(DISC_NAME, discEl);
+			}
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
 		// Repair (#446): a toolkit taken, the pickup chime; the hull mended, the chime again.
