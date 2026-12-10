@@ -20,6 +20,8 @@ import genericOgg from '../../assets/audio/sfx/small_generic_damage.ogg?url';
 import genericAac from '../../assets/audio/sfx/small_generic_damage.m4a?url';
 import smallTreeOgg from '../../assets/audio/sfx/small_tree_damage.ogg?url';
 import smallTreeAac from '../../assets/audio/sfx/small_tree_damage.m4a?url';
+import collapseOgg from '../../assets/audio/sfx/building_collapse.ogg?url';
+import collapseAac from '../../assets/audio/sfx/building_collapse.m4a?url';
 import bedOgg from '../../assets/audio/sfx/city_ambiance_loop.ogg?url';
 import bedAac from '../../assets/audio/sfx/city_ambiance_loop.m4a?url';
 import loops from '../../assets/audio/sfx/loops.json';
@@ -28,11 +30,13 @@ import {
 	CITY_BED_FADE_OUT_S,
 	CITY_IDLE,
 	CITY_LIMITS,
+	CITY_USES,
 	CITY_VOICES,
 	cityBedTarget,
 	stepCity,
 	type CityClass,
 	type CityClip,
+	type CityEvent,
 	type CityHeard,
 	type CityState
 } from '../core/audio/city';
@@ -48,8 +52,15 @@ export const CITY_URLS: Readonly<Record<CityClip, { ogg: string; aac: string }>>
 	roof_damage: { ogg: roofOgg, aac: roofAac },
 	generic_damage_2: { ogg: generic2Ogg, aac: generic2Aac },
 	small_generic_damage: { ogg: genericOgg, aac: genericAac },
-	small_tree_damage: { ogg: smallTreeOgg, aac: smallTreeAac }
+	small_tree_damage: { ogg: smallTreeOgg, aac: smallTreeAac },
+	building_collapse: { ogg: collapseOgg, aac: collapseAac }
 };
+/**
+ * Clips fetched only once something asks for them (`prime`, or the first
+ * time one is heard): a building coming down (#581) is heard only with
+ * Options > Experimental > Building destruction on, so nobody else pays for it.
+ */
+export const CITY_LAZY: ReadonlySet<CityClip> = new Set<CityClip>(['building_collapse']);
 /** The city's bed (#225): both codecs, and where its loop sits. */
 export const BED = { ogg: bedOgg, aac: bedAac, at: loops.city_ambiance_loop };
 
@@ -61,6 +72,11 @@ export interface CityAudio {
 	hear(heard: readonly CityHeard[], delayMs?: number): void;
 	/** Every frame: the game clock (ms), and whether the run is in the city, and over. */
 	frame(now: number, inCity: boolean, ended: boolean): void;
+	/**
+	 * Fetches an event's clips ahead of it (a lazy one, CITY_LAZY): a building
+	 * rumbling (#581) asks for its collapse, which comes RUIN.rumbleS later.
+	 */
+	prime(event: CityEvent): void;
 }
 
 interface Voice {
@@ -104,13 +120,30 @@ export function createCityAudio(
 		);
 	}
 
+	/** The lazy clips asked for, and those fetched on this context. */
+	const wanted = new Set<CityClip>();
+	const asked = new Set<CityClip>();
+	function fetchClip(ctx: AudioContext, clip: CityClip) {
+		if (asked.has(clip)) return;
+		asked.add(clip);
+		decode(ctx, CITY_URLS[clip])
+			.then((buffer) => buffers.set(clip, buffer))
+			.catch((error: unknown) => console.warn(`City sound ${clip} unavailable:`, error));
+	}
+	function want(event: CityEvent) {
+		for (const clip of CITY_USES[event].clips) {
+			if (!CITY_LAZY.has(clip)) continue;
+			wanted.add(clip);
+			if (made) fetchClip(made, clip);
+		}
+	}
+
 	function load(ctx: AudioContext) {
 		if (made === ctx) return;
 		made = ctx;
+		asked.clear();
 		for (const clip of Object.keys(CITY_URLS) as CityClip[])
-			decode(ctx, CITY_URLS[clip])
-				.then((buffer) => buffers.set(clip, buffer))
-				.catch((error: unknown) => console.warn(`City sound ${clip} unavailable:`, error));
+			if (!CITY_LAZY.has(clip) || wanted.has(clip)) fetchClip(ctx, clip);
 		decode(ctx, BED)
 			.then((buffer) => (bed = buffer))
 			.catch((error: unknown) => console.warn('City bed unavailable:', error));
@@ -214,8 +247,12 @@ export function createCityAudio(
 
 	return {
 		hear(heard, delayMs = 0) {
-			for (const h of heard) waiting.push({ due: clock + Math.max(0, delayMs), heard: h });
+			for (const h of heard) {
+				want(h.event);
+				waiting.push({ due: clock + Math.max(0, delayMs), heard: h });
+			}
 		},
+		prime: want,
 		frame(now, inCity, ended) {
 			clock = now;
 			const bus = engine.bus();

@@ -12,9 +12,10 @@
  *             and smoke pours from the empty windows;
  *   rumbling  finished off, it rumbles and sheds dust for RUMBLE_S, the same
  *             for every building, so the player learns how long they have;
- *   fallen    under a big inked dust burst it is swapped for a pile of rubble
- *             on its own footprint, which burns, then smokes, then goes quiet,
- *             and stays for the run.
+ *   fallen    it shudders and sinks into the ground for SINK_S (#581) under
+ *             a rolling dust burst, its collision coming down with it; then
+ *             it is swapped for a pile of rubble on its own footprint, which
+ *             burns, then smokes, then goes quiet, and stays for the run.
  *
  * Engine-free: the toughness, the hits, the clock and the rubble's shape as
  * plain numbers. render/city/ruinView.ts draws it; main.ts wires the hits.
@@ -61,6 +62,21 @@ export const RUIN = {
 	wounded: 0.45,
 	/** Seconds it rumbles and sheds dust before it comes down: the same for every building. */
 	rumbleS: 4,
+	/**
+	 * Coming down (#581, David: "it should shudder as it slowly sinks into
+	 * the ground"): seconds it takes to sink, the same for every building,
+	 * slow at first and gathering pace (its drop goes as the square of the
+	 * time), until its top is `sinkPast` m under the ground. David's
+	 * building_collapse sound is 3.5 s, loudest 1 to 1.75 s in.
+	 */
+	sinkS: 3.5,
+	sinkPast: 12,
+	/**
+	 * Its shudder as it sinks: a small, fast shake on plan, `base` m plus
+	 * `perM` of its height (at most `most`), dying away over `decayS`, at
+	 * `hz` across and along. Pacing guesses, not yet seen by David (Taste.md).
+	 */
+	shudder: { base: 0.22, perM: 0.0025, most: 0.6, decayS: 1.4, hz: [9.3, 11.7] as const },
 	/** Seconds the rubble burns, then (to `smokeS`) only smokes, then is quiet for the run. */
 	burnS: 45,
 	smokeS: 120,
@@ -88,7 +104,8 @@ export interface RuinHealth {
 
 /** Something that changed this step. */
 export interface RuinEvent {
-	readonly kind: 'wounded' | 'rumble' | 'fall';
+	/** `fall` starts it sinking (#581); `settle`, SINK_S later, it is rubble. */
+	readonly kind: 'wounded' | 'rumble' | 'fall' | 'settle';
 	readonly building: number;
 }
 
@@ -276,10 +293,51 @@ export function terraceBoxes(shape: RubbleShape): Box[] {
 	return out;
 }
 
+/** A collision box as it was, to put back on a new run. */
+export interface SavedBox {
+	readonly box: Box;
+	readonly center: Vec3;
+	readonly half: Vec3;
+}
+
 /**
- * The building's collision boxes, brought down to the pile (in place: the
- * same objects every graze and sweep already holds). `boxes` is a
- * `cityProxies` list, whose first boxes are the buildings' parts in order.
+ * The building's collision boxes as they stand, to put back on a new run.
+ * `boxes` is a `cityProxies` list, whose first boxes are the buildings' parts
+ * in order.
+ */
+export function saveBoxes(layout: CityLayout, boxes: readonly Box[], id: number): SavedBox[] {
+	return partBoxes(layout, boxes, id)
+		.filter((bx) => bx !== undefined)
+		.map((bx) => ({ box: bx, center: { ...bx.center }, half: { ...bx.half } }));
+}
+
+/**
+ * The building's collision boxes `drop` m down into the ground as it sinks
+ * (#581), in place (the same objects every graze and sweep already holds):
+ * each part as far down as the building, but never under the pile the craft
+ * lands on (RUIN.craftShare of it). Infinity is the pile itself.
+ */
+export function sinkBoxes(
+	layout: CityLayout,
+	boxes: readonly Box[],
+	id: number,
+	shape: RubbleShape,
+	drop: number
+): void {
+	const floor = shape.ground + shape.height * RUIN.craftShare;
+	const parts = layout.buildings[id]!.parts;
+	partBoxes(layout, boxes, id).forEach((bx, k) => {
+		const p = parts[k];
+		if (!bx || !p) return;
+		const top = Math.max(floor, p.y1 - drop);
+		const bottom = Math.min(top, Math.max(shape.ground, p.y0 - drop));
+		bx.center = { x: (p.x0 + p.x1) / 2, y: (top + bottom) / 2, z: (p.z0 + p.z1) / 2 };
+		bx.half = { x: (p.x1 - p.x0) / 2, y: (top - bottom) / 2, z: (p.z1 - p.z0) / 2 };
+	});
+}
+
+/**
+ * The building's collision boxes, brought down to the pile (in place).
  * Returns what it changed, to put back on a new run.
  */
 export function collapseBoxes(
@@ -287,24 +345,59 @@ export function collapseBoxes(
 	boxes: readonly Box[],
 	id: number,
 	shape: RubbleShape
-): { box: Box; center: Vec3; half: Vec3 }[] {
-	let first = 0;
-	for (let i = 0; i < id; i++) first += layout.buildings[i]!.parts.length;
-	const b = layout.buildings[id]!;
-	const tall = shape.height * RUIN.craftShare;
-	const was: { box: Box; center: Vec3; half: Vec3 }[] = [];
-	b.parts.forEach((p, k) => {
-		const bx = boxes[first + k];
-		if (!bx) return;
-		was.push({ box: bx, center: { ...bx.center }, half: { ...bx.half } });
-		bx.center = { x: (p.x0 + p.x1) / 2, y: shape.ground + tall / 2, z: (p.z0 + p.z1) / 2 };
-		bx.half = { x: (p.x1 - p.x0) / 2, y: tall / 2, z: (p.z1 - p.z0) / 2 };
-	});
+): SavedBox[] {
+	const was = saveBoxes(layout, boxes, id);
+	sinkBoxes(layout, boxes, id, shape, Infinity);
 	return was;
 }
 
-/** Puts back what collapseBoxes changed. */
-export function restoreBoxes(was: readonly { box: Box; center: Vec3; half: Vec3 }[]): void {
+/**
+ * Where a building is `t` seconds into coming down (#581): `drop` m into the
+ * ground, and shuddering (dx, dz) on plan. `tall` is its height, `seed` 0..1
+ * its own (RubbleShape seed), so two never shake in step.
+ */
+export function sinkPose(
+	t: number,
+	tall: number,
+	seed: number
+): { drop: number; dx: number; dz: number } {
+	const k = Math.min(1, Math.max(0, t / RUIN.sinkS));
+	const s = RUIN.shudder;
+	const amp =
+		Math.min(s.most, s.base + s.perM * tall) *
+		Math.exp(-Math.max(0, t) / s.decayS) *
+		(k < 1 ? 1 : 0);
+	const a = seed * Math.PI * 2;
+	return {
+		drop: (tall + RUIN.sinkPast) * k * k,
+		dx: amp * Math.sin(2 * Math.PI * s.hz[0] * t + a),
+		dz: amp * Math.sin(2 * Math.PI * s.hz[1] * t + a * 1.7 + 1)
+	};
+}
+
+/** A building's height, ground to top. */
+export const heightOf = (b: Building): number => topOf(b) - groundOf(b);
+
+/**
+ * Whether a mark at `at` (a bullet hole, a scorch, #581) is on building `id`:
+ * on its walls or its roof, within `margin` m of its plan and up to a metre
+ * over its top. Such marks go when it comes down, so none is left in the air.
+ */
+export function onBuilding(layout: CityLayout, id: number, at: Vec3, margin = 0.6): boolean {
+	const b = layout.buildings[id]!;
+	const f = footprintOf(b);
+	return (
+		at.x >= f.x0 - margin &&
+		at.x <= f.x1 + margin &&
+		at.z >= f.z0 - margin &&
+		at.z <= f.z1 + margin &&
+		at.y >= groundOf(b) - 0.5 &&
+		at.y <= topOf(b) + 1
+	);
+}
+
+/** Puts back what collapseBoxes or sinkBoxes changed. */
+export function restoreBoxes(was: readonly SavedBox[]): void {
 	for (const w of was) {
 		w.box.center = { ...w.center };
 		w.box.half = { ...w.half };
@@ -434,6 +527,8 @@ export class Ruins {
 	/** When it started to rumble, and fell; -Infinity for not yet. */
 	private readonly rumbleAt: number[];
 	private readonly fallAt: number[];
+	/** Whether its sink is over and it is rubble (#581). */
+	private readonly settled: boolean[];
 	private readonly wound: boolean[];
 	private readonly grid = new Map<number, number[]>();
 	private pending: Pending[] = [];
@@ -446,6 +541,7 @@ export class Ruins {
 		this.tough = this.max.map(() => false);
 		this.rumbleAt = this.max.map(() => -Infinity);
 		this.fallAt = this.max.map(() => -Infinity);
+		this.settled = this.max.map(() => false);
 		this.wound = this.max.map(() => false);
 		layout.buildings.forEach((b, id) => {
 			const f = footprintOf(b);
@@ -535,6 +631,12 @@ export class Ruins {
 				this.events.push({ kind: 'fall', building: id });
 			}
 		});
+		this.fallAt.forEach((t, id) => {
+			if (t > -Infinity && !this.settled[id] && now - t >= RUIN.sinkS) {
+				this.settled[id] = true;
+				this.events.push({ kind: 'settle', building: id });
+			}
+		});
 		return this.events;
 	}
 
@@ -596,6 +698,12 @@ export class Ruins {
 		return t > -Infinity && this.fallAt[id] === -Infinity ? now - t : null;
 	}
 
+	/** Seconds into its sink (0 to RUIN.sinkS), or null when not sinking (#581). */
+	sinking(id: number, now: number): number | null {
+		const t = this.fallAt[id]!;
+		return t > -Infinity && !this.settled[id] ? now - t : null;
+	}
+
 	/** Its pile now: burning, smoking, or quiet; null while it stands. */
 	phase(id: number, now: number): RubblePhase | null {
 		const t = this.fallAt[id]!;
@@ -621,6 +729,7 @@ export class Ruins {
 			this.tough[id] = false;
 			this.rumbleAt[id] = -Infinity;
 			this.fallAt[id] = -Infinity;
+			this.settled[id] = false;
 			this.wound[id] = false;
 		});
 		this.pending = [];

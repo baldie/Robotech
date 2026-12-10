@@ -56,6 +56,46 @@ describe('the ruins’ smoke (#454)', () => {
 	});
 });
 
+describe('the collapse’s dust as a building sinks (#581)', () => {
+	it('is double what it was, half at once and the rest rolling out as it sinks, the most at its end', () => {
+		expect(RUIN_SMOKE.burst.cap).toEqual({ desktop: 200, lowPower: 80 });
+		for (const lowPower of [false, true]) {
+			const cap = RUIN_SMOKE.burst.cap[lowPower ? 'lowPower' : 'desktop'];
+			const smoke = createRuinSmoke({ lowPower, rnd: seeded(2) });
+			const spots = [
+				{ x: 0, y: 2, z: 0 },
+				{ x: 10, y: 2, z: 0 }
+			];
+			const born = () => smoke.system.births;
+			smoke.fall(3, spots, [], 0, 3.5);
+			expect(born()).toBe(cap / 2);
+			expect(smoke.busy).toBe(true);
+			smoke.step(1.75, 1.75, () => 'burning');
+			const half = born() - cap / 2;
+			expect(half).toBeGreaterThan(0);
+			// Weighted to the end, where the rubble is swapped in under it.
+			expect(half).toBeLessThan(cap / 4);
+			smoke.step(3.5, 1.75, () => 'burning');
+			expect(born()).toBe(cap);
+			smoke.step(3.6, 0.1, () => 'burning');
+			expect(born()).toBe(cap);
+		}
+	});
+
+	it('lights the pile only once it has sunk', () => {
+		const smoke = createRuinSmoke({ lowPower: false, rnd: seeded(3) });
+		const spots = [{ x: 0, y: 2, z: 0 }];
+		smoke.fall(3, spots, [], 0, 3.5);
+		smoke.step(3.5, 3.5, () => 'burning');
+		const before = smoke.system.births;
+		smoke.step(4, 0.5, () => 'burning');
+		expect(smoke.system.births).toBe(before);
+		smoke.burn(3, spots, 4);
+		smoke.step(5, 1, () => 'burning');
+		expect(smoke.system.births).toBeGreaterThan(before);
+	});
+});
+
 describe('the smoke under a hurt building’s ceiling (#531)', () => {
 	it('pools round the pilot while they are inside, and stops when they leave or it falls', () => {
 		const smoke = createRuinSmoke({ lowPower: false, rnd: seeded(2) });

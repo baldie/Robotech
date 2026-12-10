@@ -28,7 +28,12 @@ export const CITY_CLIPS = {
 	roof_damage: { lufs: -18.2, seconds: 3.0 },
 	generic_damage_2: { lufs: -16.2, seconds: 3.2 },
 	small_generic_damage: { lufs: -16.1, seconds: 0.88 },
-	small_tree_damage: { lufs: -13.0, seconds: 3.08 }
+	small_tree_damage: { lufs: -13.0, seconds: 3.08 },
+	/**
+	 * A building coming down (#581): David's own, -6.3 LUFS and +0.5 dBTP as
+	 * supplied, loud from the start, peaking 1 to 1.75 s in, gone by 2.75 s.
+	 */
+	building_collapse: { lufs: -10.5, seconds: 3.48 }
 } as const;
 export type CityClip = keyof typeof CITY_CLIPS;
 export const CITY_CLIP_NAMES = Object.keys(CITY_CLIPS) as CityClip[];
@@ -58,7 +63,8 @@ export type CityEvent =
 	| 'roof'
 	| 'ground'
 	| 'grass'
-	| 'treeHit';
+	| 'treeHit'
+	| 'collapse';
 
 /**
  * How an event sounds: its clips, its level at the ear (LUFS, before
@@ -70,6 +76,12 @@ export interface CityUse {
 	readonly lufs: number;
 	readonly rate?: number;
 	readonly vary?: number;
+	/**
+	 * Metres at which it is at half its level, and past which it is not heard:
+	 * CITY_DISTANCE's unless given. A building coming down carries further.
+	 */
+	readonly halfAt?: number;
+	readonly farthest?: number;
 }
 
 /**
@@ -97,7 +109,12 @@ export const CITY_USES = {
 	 */
 	ground: { clips: ['concrete_damage'], lufs: -24, vary: 0.15 },
 	grass: { clips: ['concrete_damage'], lufs: -28, rate: 0.78, vary: 0.15 },
-	treeHit: { clips: ['small_tree_damage'], lufs: -28, vary: 0.15 }
+	treeHit: { clips: ['small_tree_damage'], lufs: -28, vary: 0.15 },
+	/**
+	 * A building sinking into the ground (#581), from where it stands: the
+	 * loudest thing in the city, heard across it. Taste call (audio), a guess.
+	 */
+	collapse: { clips: ['building_collapse'], lufs: -20, halfAt: 120, farthest: 900 }
 } as const satisfies Record<CityEvent, CityUse>;
 
 /**
@@ -106,7 +123,16 @@ export const CITY_USES = {
  * share a class, so the pair alternating never doubles up.
  */
 export type CityClass =
-	'car' | 'carHit' | 'tree' | 'prop' | 'wall' | 'heavy' | 'roof' | 'ground' | 'treeHit';
+	| 'car'
+	| 'carHit'
+	| 'tree'
+	| 'prop'
+	| 'wall'
+	| 'heavy'
+	| 'roof'
+	| 'ground'
+	| 'treeHit'
+	| 'collapse';
 export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	car: 'car',
 	carHit: 'carHit',
@@ -118,7 +144,8 @@ export const CITY_CLASS: Readonly<Record<CityEvent, CityClass>> = {
 	roof: 'roof',
 	ground: 'ground',
 	grass: 'ground',
-	treeHit: 'treeHit'
+	treeHit: 'treeHit',
+	collapse: 'collapse'
 };
 export const CITY_LIMITS: Readonly<
 	Record<CityClass, { gapMs: number; voices: { desktop: number; lowPower: number } }>
@@ -134,7 +161,9 @@ export const CITY_LIMITS: Readonly<
 	roof: { gapMs: 300, voices: { desktop: 2, lowPower: 1 } },
 	// The foe's burst walking in (#561), a round every 60 ms or so: most are heard, never a wash.
 	ground: { gapMs: 110, voices: { desktop: 3, lowPower: 2 } },
-	treeHit: { gapMs: 200, voices: { desktop: 2, lowPower: 1 } }
+	treeHit: { gapMs: 200, voices: { desktop: 2, lowPower: 1 } },
+	// Two buildings coming down at once are both heard; one sound a building.
+	collapse: { gapMs: 300, voices: { desktop: 2, lowPower: 1 } }
 };
 /** Voices sounding at once, across every class. */
 export const CITY_VOICES = { desktop: 10, lowPower: 5 } as const;
@@ -206,10 +235,10 @@ export function stepCity(
 	let lastAt = state.lastAt;
 	let lastClip = state.lastClip;
 	for (const h of heard) {
-		if (!(h.distance <= CITY_DISTANCE.farthest)) continue;
+		const use: CityUse = CITY_USES[h.event];
+		if (!(h.distance <= (use.farthest ?? CITY_DISTANCE.farthest))) continue;
 		const cls = CITY_CLASS[h.event];
 		if (now - (lastAt[cls] ?? -Infinity) < CITY_LIMITS[cls].gapMs) continue;
-		const use: CityUse = CITY_USES[h.event];
 		// Two takes or more of one sound: at random, never the same one twice in a row
 		// (two takes, the cars, therefore alternate).
 		const n = use.clips.length;
@@ -220,7 +249,8 @@ export function stepCity(
 		lastClip = { ...lastClip, [h.event]: turn };
 		lastAt = { ...lastAt, [cls]: now };
 		const force = Math.min(1, Math.max(0, h.force ?? 1));
-		const near = CITY_DISTANCE.halfAt / (CITY_DISTANCE.halfAt + Math.max(0, h.distance));
+		const halfAt = use.halfAt ?? CITY_DISTANCE.halfAt;
+		const near = halfAt / (halfAt + Math.max(0, h.distance));
 		const far = Math.min(1, h.distance / 200);
 		const rate =
 			(use.rate ?? 1) *

@@ -111,6 +111,21 @@ export function clearHoles(pool: HolePool): void {
 	pool.laid = 0;
 }
 
+/**
+ * Takes away every mark `gone` says, at once (#581: those on a building
+ * coming down, so none is left in the air). The ring turns on as ever: the
+ * slot is the next round's when its turn comes. Returns how many went.
+ */
+export function dropHoles(pool: HolePool, gone: (mark: Hole) => boolean): number {
+	let n = 0;
+	for (const m of pool.marks)
+		if (m.born > -Infinity && gone(m)) {
+			m.born = -Infinity;
+			n++;
+		}
+	return n;
+}
+
 /** A fixed, well-spread sequence in 0..1 (the golden ratio's). */
 const golden = (n: number) => (n * 0.6180339887498949) % 1;
 /** Another, unrelated to it (the plastic number's), for the scatter's radius. */

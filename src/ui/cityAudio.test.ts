@@ -109,6 +109,25 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the city’s sounds on the engine’s bus (#225)', () => {
+	it('fetches a building’s collapse only once asked for, ahead of it (#581)', async () => {
+		const w = world();
+		w.audio.frame(0, true, false);
+		await settle();
+		const fetched = () => vi.mocked(fetch).mock.calls.map((c) => String(c[0]));
+		expect(fetched()).not.toContain(CITY_URLS.building_collapse.ogg);
+		expect(fetched()).toContain(CITY_URLS.heavy_concrete_damage.ogg);
+		// A building rumbles: its collapse is fetched, and plays when it comes down.
+		w.audio.prime('collapse');
+		await settle();
+		expect(fetched().filter((u) => u === CITY_URLS.building_collapse.ogg)).toHaveLength(1);
+		w.audio.hear([{ event: 'collapse', distance: 300, pan: 0.5 }]);
+		w.audio.frame(10, true, false);
+		expect(w.clips()).toEqual(['building_collapse']);
+		w.audio.prime('collapse');
+		await settle();
+		expect(fetched().filter((u) => u === CITY_URLS.building_collapse.ogg)).toHaveLength(1);
+	});
+
 	it('stays silent, and queues nothing, until the bus exists', async () => {
 		const w = world();
 		w.setBus(null);

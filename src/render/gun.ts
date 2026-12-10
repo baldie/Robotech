@@ -1,5 +1,8 @@
 // The gun pod's fire (#220), drawn as the show draws it: flat cel shapes, no
-// glow sprites. Each round is a tracer, a long amber dash with a pale core,
+// glow sprites. Since #588 it is drawn the Kanada way by default (core/gun/fx):
+// each bolt its own length with ragged sides, lopsided spiky bursts redrawn on
+// an irregular clock of ones and twos, and a kill that holds, then releases.
+// `?gunfx=clean` (Options > Experimental > Gun fire look) is #220's look: Each round is a tracer, a long amber dash with a pale core,
 // that flies from the pod's muzzle to where core/gun says it lands; the
 // muzzle flashes a jagged star on every round; where a round lands, a smaller
 // star pops for a few frames (white-hot and red-rimmed on the intruder), and
@@ -16,6 +19,21 @@ import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import type { Shot } from '../core/gun/gun';
+import {
+	BOLT_CORE,
+	BOLT_RIM,
+	BURST_POINTS,
+	BURSTS,
+	boltOutline,
+	burstOutline,
+	createDrawingClock,
+	KANADA,
+	killPhase,
+	noise,
+	tickDrawing,
+	type BurstShape,
+	type GunFx
+} from '../core/gun/fx';
 import type { Vec3 } from '../core/math';
 import { WORLD_GROUP } from './groups';
 
@@ -52,8 +70,8 @@ export const GUN_LOOK = {
 
 /** Tracer slots: 20 a second for up to 0.6 s of flight, and some over. */
 export const TRACER_SLOTS = 28;
-/** Star slots: the muzzle, the kill, and impacts. */
-const IMPACT_SLOTS = 16;
+/** Star slots: the muzzle, the kill, and impacts (a slot lives 0.1 s; 20 rounds a second land 2). */
+const IMPACT_SLOTS = 12;
 const STAR_SLOTS = 2 + IMPACT_SLOTS;
 const MUZZLE = 0;
 const KILL = 1;
@@ -75,7 +93,6 @@ const STAR_CORE = 0.52;
 /** How far (m) a core sits in front of its rim, toward the eye. */
 const LIFT = 0.04;
 
-const PER_DASH = DASH.length * 2;
 const PER_STAR = (1 + STAR.length) * 2;
 
 const VERTEX = /* glsl */ `
@@ -138,6 +155,10 @@ interface Tracer {
 	lands: Shot['lands'];
 	/** Drawn at least once: a round faster than a slow frame still shows, at its end. */
 	shown: boolean;
+	/** Kanada (#588): the round's own seed, and its length and width against the look's. */
+	seed: number;
+	lengthK: number;
+	widthK: number;
 }
 
 interface Star {
@@ -151,9 +172,13 @@ interface Star {
 	turn: number;
 	/** Popped since the last frame: it shows on this one before it ages. */
 	fresh: boolean;
+	/** Kanada (#588): its seed, and how it is drawn. */
+	seed: number;
+	shape: BurstShape;
 }
 
 const vec = (): Vec3 => ({ x: 0, y: 0, z: 0 });
+const lerp = ([lo, hi]: readonly [number, number], n: number) => lo + (hi - lo) * n;
 const WORLD_UP: Vec3 = { x: 0, y: 1, z: 0 };
 const copy = (into: Vec3, from: Vec3) => {
 	into.x = from.x;
@@ -199,19 +224,49 @@ export const INTRUDER_GUN_LOOK: GunLook = {
 	impactCore: [1, 0.97, 0.98]
 };
 
-export function createGunView(scene: Scene, look: GunLook = GUN_LOOK): GunView {
-	const material = flatMaterial(scene);
+export interface GunViewOptions {
+	/** How it is drawn (#588): Kanada, the default, or #220's clean look. */
+	readonly fx?: GunFx;
+	/** prefers-reduced-motion, asked each frame: the drawings then change on twos and threes. */
+	readonly reducedMotion?: () => boolean;
+}
 
-	// Tracers: per slot, a rim hexagon then a core hexagon, fanned from their first point.
-	const dashIndices = new Uint16Array(TRACER_SLOTS * 2 * (DASH.length - 2) * 3);
+/** Triangles the view draws with every slot full: the tracers' mesh, and the stars'. */
+export function gunTriangles(fx: GunFx = 'kanada'): { tracers: number; stars: number } {
+	const rim = fx === 'kanada' ? BOLT_RIM : DASH.length;
+	const core = fx === 'kanada' ? BOLT_CORE : DASH.length;
+	return { tracers: TRACER_SLOTS * (rim - 2 + core - 2), stars: STAR_SLOTS * 2 * STAR.length };
+}
+
+export function createGunView(
+	scene: Scene,
+	look: GunLook = GUN_LOOK,
+	options: GunViewOptions = {}
+): GunView {
+	const material = flatMaterial(scene);
+	const kanada = (options.fx ?? 'kanada') === 'kanada';
+	const reducedMotion = options.reducedMotion ?? (() => false);
+	const clock = createDrawingClock();
+	/** Scratch outlines, rewritten in place. */
+	const bolt = new Float32Array((BOLT_RIM + BOLT_CORE) * 2);
+	const burst = new Float32Array(BURST_POINTS * 2);
+	let rounds = 0;
+	let pops = 0;
+	let muzzleSeed = 0;
+
+	// Tracers: per slot, a rim outline then a core outline, each fanned from its first point.
+	const dashRim = kanada ? BOLT_RIM : DASH.length;
+	const dashCore = kanada ? BOLT_CORE : DASH.length;
+	const PER_DASH = dashRim + dashCore;
+	const dashIndices = new Uint16Array(TRACER_SLOTS * (dashRim - 2 + dashCore - 2) * 3);
 	const dashColors = new Float32Array(TRACER_SLOTS * PER_DASH * 3);
 	for (let s = 0, k = 0; s < TRACER_SLOTS; s++) {
 		for (let layer = 0; layer < 2; layer++) {
-			const base = s * PER_DASH + layer * DASH.length;
-			for (let i = 1; i < DASH.length - 1; i++, k += 3)
-				dashIndices.set([base, base + i, base + i + 1], k);
+			const n = layer === 0 ? dashRim : dashCore;
+			const base = s * PER_DASH + layer * dashRim;
+			for (let i = 1; i < n - 1; i++, k += 3) dashIndices.set([base, base + i, base + i + 1], k);
 			const c = layer === 0 ? look.tracerRim : look.tracerCore;
-			for (let v = 0; v < DASH.length; v++) dashColors.set(c, (base + v) * 3);
+			for (let v = 0; v < n; v++) dashColors.set(c, (base + v) * 3);
 		}
 	}
 	const dashes = buildMesh(
@@ -250,7 +305,10 @@ export function createGunView(scene: Scene, look: GunLook = GUN_LOOK): GunView {
 		age: 0,
 		flight: 1,
 		lands: 'none',
-		shown: false
+		shown: false,
+		seed: 0,
+		lengthK: 1,
+		widthK: 1
 	}));
 	const flashes: Star[] = Array.from({ length: STAR_SLOTS }, () => ({
 		live: false,
@@ -260,7 +318,9 @@ export function createGunView(scene: Scene, look: GunLook = GUN_LOOK): GunView {
 		radius: 1,
 		grows: false,
 		turn: 0,
-		fresh: false
+		fresh: false,
+		seed: 0,
+		shape: BURSTS.impact
 	}));
 	let nextTracer = 0;
 	let nextImpact = 0;
@@ -280,8 +340,17 @@ export function createGunView(scene: Scene, look: GunLook = GUN_LOOK): GunView {
 	paint(MUZZLE, look.flashRim, look.flashCore);
 	paint(KILL, look.killRim, look.killCore);
 
-	function pop(slot: number, at: Vec3, radius: number, life: number, grows: boolean) {
+	function pop(
+		slot: number,
+		at: Vec3,
+		radius: number,
+		life: number,
+		grows: boolean,
+		shape: BurstShape = BURSTS.impact
+	) {
 		const star = flashes[slot]!;
+		star.seed = ++pops;
+		star.shape = shape;
 		star.live = true;
 		copy(star.at, at);
 		star.age = 0;
@@ -347,7 +416,7 @@ export function createGunView(scene: Scene, look: GunLook = GUN_LOOK): GunView {
 		const total = Math.hypot(dir.x, dir.y, dir.z);
 		if (!unit(dir, dir)) return false;
 		// Never longer than it has flown: it leaves the muzzle, not behind it.
-		const length = Math.min(look.tracerLength, total * k);
+		const length = Math.min(look.tracerLength * t.lengthK, total * k);
 		if (length < 0.5) return false;
 		tail.x = head.x - dir.x * length;
 		tail.y = head.y - dir.y * length;
@@ -363,8 +432,25 @@ export function createGunView(scene: Scene, look: GunLook = GUN_LOOK): GunView {
 		cross(side, dir, toward);
 		if (!unit(side, side)) return false;
 		unit(toward, toward);
-		const width = Math.max(look.tracerWidth, distance * pixel * look.tracerMinPixels);
+		const width = Math.max(
+			look.tracerWidth * t.widthK,
+			distance * pixel * look.tracerMinPixels * t.widthK
+		);
 		const base = slot * PER_DASH;
+		if (kanada) {
+			// A new drawing of this round whenever the clock turns over.
+			boltOutline(bolt, (noise(t.seed, clock.drawing) * 0x7fffffff) | 0);
+			for (let v = 0; v < PER_DASH; v++) {
+				const u = bolt[v * 2]! * length;
+				const w = bolt[v * 2 + 1]! * width;
+				const lift = v < dashRim ? 0 : LIFT;
+				const o = (base + v) * 3;
+				p[o] = mx + dir.x * u + side.x * w + toward.x * lift;
+				p[o + 1] = my + dir.y * u + side.y * w + toward.y * lift;
+				p[o + 2] = mz + dir.z * u + side.z * w + toward.z * lift;
+			}
+			return true;
+		}
 		for (let layer = 0; layer < 2; layer++) {
 			const along = layer === 0 ? 1 : DASH_CORE.along;
 			const across = layer === 0 ? 1 : DASH_CORE.across;
@@ -377,6 +463,51 @@ export function createGunView(scene: Scene, look: GunLook = GUN_LOOK): GunView {
 				p[o] = mx + dir.x * u + side.x * w + toward.x * lift;
 				p[o + 1] = my + dir.y * u + side.y * w + toward.y * lift;
 				p[o + 2] = mz + dir.z * u + side.z * w + toward.z * lift;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * A Kanada burst (#588), across the view `drawStar` set up: the muzzle one
+	 * drawing a round (held now and then), an impact redrawn as the clock turns,
+	 * and the kill held, then released and redrawn.
+	 */
+	function drawBurst(slot: number, s: Star): boolean {
+		const p = stars.positions;
+		let radius = s.radius;
+		let seed: number;
+		let shape = s.shape;
+		let thin = false;
+		if (slot === MUZZLE) seed = muzzleSeed;
+		else if (s.grows) {
+			const kill = killPhase(s.age, s.life);
+			radius *= kill.radius;
+			thin = kill.thin;
+			shape = kill.phase === 'hold' ? BURSTS.hold : BURSTS.release;
+			seed = kill.phase === 'hold' ? s.seed : (noise(s.seed, clock.drawing) * 0x7fffffff) | 0;
+		} else seed = (noise(s.seed, clock.drawing) * 0x7fffffff) | 0;
+		burstOutline(burst, seed, shape);
+		const base = slot * PER_STAR;
+		for (let layer = 0; layer < 2; layer++) {
+			const lift = layer * LIFT * 4;
+			const centre = (base + layer * (1 + STAR.length)) * 3;
+			p[centre] = s.at.x + toward.x * lift;
+			p[centre + 1] = s.at.y + toward.y * lift;
+			p[centre + 2] = s.at.z + toward.z * lift;
+			for (let i = 0; i < BURST_POINTS; i++) {
+				const a = burst[i * 2]!;
+				const valley = i % 2 === 1;
+				let r = burst[i * 2 + 1]! * radius;
+				// Burning out: the body thins to its spikes.
+				if (thin && valley) r *= 0.55;
+				if (layer === 1) r *= valley ? KANADA.coreValley : KANADA.coreSpike;
+				const cx = Math.cos(a) * r;
+				const cy = Math.sin(a) * r;
+				const o = centre + (1 + i) * 3;
+				p[o] = s.at.x + right.x * cx + up.x * cy + toward.x * lift;
+				p[o + 1] = s.at.y + right.y * cx + up.y * cy + toward.y * lift;
+				p[o + 2] = s.at.z + right.z * cx + up.z * cy + toward.z * lift;
 			}
 		}
 		return true;
@@ -396,6 +527,7 @@ export function createGunView(scene: Scene, look: GunLook = GUN_LOOK): GunView {
 			right.z = 0;
 		}
 		cross(up, toward, right);
+		if (kanada) return drawBurst(slot, s);
 		const k = s.age / s.life;
 		// Held on twos, like the cels: the kill steps out in four sizes.
 		const grow = s.grows ? 0.25 + 0.75 * (Math.floor(k * 4 + 1) / 4) : 1;
@@ -438,13 +570,22 @@ export function createGunView(scene: Scene, look: GunLook = GUN_LOOK): GunView {
 				t.flight = Math.max(1, shot.travelMs);
 				t.lands = shot.lands;
 				t.shown = false;
+				// Kanada (#588): this round's own length, width and drawings.
+				t.seed = ++rounds;
+				t.lengthK = kanada ? lerp(KANADA.boltLength, noise(rounds, 1)) : 1;
+				t.widthK = kanada ? lerp(KANADA.boltWidth, noise(rounds, 2)) : 1;
 			}
-			if (muzzle) pop(MUZZLE, muzzle, look.flashRadius, look.flashMs, false);
+			if (muzzle) {
+				pop(MUZZLE, muzzle, look.flashRadius, look.flashMs, false, BURSTS.muzzle);
+				// A new drawing of the flare each round, but now and then the last one again: twos.
+				if (noise(rounds, 3) >= KANADA.muzzleHolds) muzzleSeed = rounds;
+			}
 		},
 		kill(at) {
 			pop(KILL, at, look.killRadius, look.killMs, true);
 		},
 		frame(dtMs, eye, pixel) {
+			if (kanada) tickDrawing(clock, dtMs, reducedMotion());
 			let anyDash = false;
 			for (let i = 0; i < TRACER_SLOTS; i++) {
 				const t = tracers[i]!;

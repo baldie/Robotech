@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { box } from '../collision/proxy';
 import { scorchSurfaces } from '../exhaust/scorch';
+import { cityProxies } from '../city/biome';
+import { macrossCity } from '../city/levels';
+import { onBuilding } from '../city/ruin';
 import {
 	clearHoles,
 	createHolePool,
+	dropHoles,
 	HOLE_CAP,
 	HOLE_CAP_LOW_POWER,
 	HOLE_LIFE,
@@ -204,5 +208,51 @@ describe('?bulletholes', () => {
 		expect(pickBulletHoles('?bulletholes=on')).toBe(true);
 		expect(pickBulletHoles('?bulletholes=off')).toBe(false);
 		expect(pickBulletHoles('?bulletholes=OFF ')).toBe(false);
+	});
+});
+
+describe('bullet holes on a building coming down (#581)', () => {
+	it('go with it, every one, so none is left in the air; the next building keeps its own', () => {
+		const layout = macrossCity(5);
+		const walls = scorchSurfaces(cityProxies(layout, [], { cars: false }));
+		const pool = createHolePool(HOLE_CAP);
+		// Rounds at two buildings' walls, all the way up, and onto their roofs.
+		const shoot = (id: number) => {
+			for (const p of layout.buildings[id]!.parts)
+				for (let k = 0; k < 12; k++) {
+					const y = p.y0 + ((p.y1 - p.y0) * (k + 0.5)) / 12;
+					const x = (p.x0 + p.x1) / 2;
+					layHole(pool, walls, { x, y, z: p.z0 - 30 }, { x, y, z: p.z0 }, 0, concrete);
+					const top = { x, y: p.y1, z: (p.z0 + p.z1) / 2 };
+					layHole(pool, walls, { ...top, y: p.y1 + 30 }, top, 0, concrete);
+				}
+		};
+		const fallen = 4,
+			standing = 9;
+		shoot(fallen);
+		shoot(standing);
+		const on = (id: number) => (m: { x: number; y: number; z: number }) =>
+			onBuilding(layout, id, m);
+		const drawn = (id: number) => {
+			const out = new Float32Array(HOLE_CAP * HOLE_STRIDE);
+			const n = writeHoles(pool, 1, out);
+			let k = 0;
+			for (let i = 0; i < n; i++) {
+				const o = i * HOLE_STRIDE;
+				if (on(id)({ x: out[o]!, y: out[o + 1]!, z: out[o + 2]! })) k++;
+			}
+			return k;
+		};
+		expect(drawn(fallen)).toBeGreaterThan(10);
+		const kept = drawn(standing);
+		expect(kept).toBeGreaterThan(10);
+
+		const gone = dropHoles(pool, on(fallen));
+		expect(gone).toBeGreaterThan(10);
+		expect(drawn(fallen)).toBe(0);
+		expect(pool.marks.filter(on(fallen)).every((m) => holeLook(1 - m.born).fade === 0)).toBe(true);
+		expect(drawn(standing)).toBe(kept);
+		// The ring turns on: the next round takes a slot as ever.
+		expect(liveHoles(pool, 1)).toBe(kept);
 	});
 });
