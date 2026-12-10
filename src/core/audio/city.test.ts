@@ -14,6 +14,8 @@ import {
 	cityBedTarget,
 	cityGain,
 	impactEvent,
+	cityUses,
+	pickImpactClip,
 	pickImpactSound,
 	stepCity,
 	treeEvent,
@@ -289,5 +291,23 @@ describe('the kill switch (#561)', () => {
 		expect(pickImpactSound('?impactsfx=on')).toBe(true);
 		expect(pickImpactSound('?impactsfx=off')).toBe(false);
 		expect(pickImpactSound('?impactsfx=0')).toBe(false);
+	});
+});
+
+describe('the street’s clip, the #564 card', () => {
+	it('is concrete unless ?impactclip=debris', () => {
+		expect(pickImpactClip('')).toBe('concrete');
+		expect(pickImpactClip('?impactclip=debris')).toBe('debris');
+		expect(cityUses('concrete')).toBe(CITY_USES);
+	});
+
+	it('plays small_generic_damage on the street and the lawn for B, and nothing else changes', () => {
+		const uses = cityUses('debris');
+		const play = (event: CityEvent) =>
+			stepCity(CITY_IDLE, 0, [{ event, distance: 5 }], flat, uses).plays[0]!.clip;
+		expect(play('ground')).toBe('small_generic_damage');
+		expect(play('grass')).toBe('small_generic_damage');
+		expect(play('wall')).toBe('concrete_damage');
+		expect(play('treeHit')).toBe('small_tree_damage');
 	});
 });

@@ -134,7 +134,13 @@ import type { StepAudio } from './ui/stepAudio';
 import type { DoorAudio } from './ui/doorAudio';
 import type { Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
-import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
+import {
+	buildingEvent,
+	cityUses,
+	impactEvent,
+	pickImpactClip,
+	pickImpactSound
+} from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
@@ -2088,7 +2094,10 @@ engine.runRenderLoop(() => {
 		cityAudioAsked = true;
 		void import('./ui/cityAudio')
 			.then(({ createCityAudio }) => {
-				cityAudio = createCityAudio(engineSound, { lowPower: isLowPower() });
+				cityAudio = createCityAudio(engineSound, {
+					lowPower: isLowPower(),
+					uses: cityUses(pickImpactClip(search))
+				});
 			})
 			.catch((error: unknown) => console.error('City sounds could not load', error));
 	}
