@@ -155,17 +155,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'smooth', label: 'B: Smooth glide' }
 		]
 	}),
-	// `?dumbcrate=crate` (render/city/supplyView pickDumbfireCrate): the dumbfire crate's look, for the #445 card.
-	choice({
-		param: 'dumbcrate',
-		label: 'Dumbfire crate',
-		about: 'With Run meters on: how the rare dumbfire crate looks at the roadside',
-		issue: 445,
-		options: [
-			{ value: 'tube', label: 'A: One big round' },
-			{ value: 'crate', label: 'B: Red-banded crate' }
-		]
-	}),
 	// `?dumbticks=green` (ui/hud/meterBars pickDumbfireTicks): a dumbfire's ticks on the bar, for the #445 card.
 	choice({
 		param: 'dumbticks',
@@ -195,6 +184,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Macross City buildings take damage by size: badly hurt, every window goes and smoke pours out; finished off, they rumble, then fall into burning rubble',
 		issue: 454
+	}),
+	// `?repair=on` (core/depot/depots pickRepair, core/depot/repair, render/city/depotView): the depots and the repair.
+	toggle({
+		param: 'repair',
+		on: 'on',
+		label: 'Repair',
+		about:
+			'With Death on: UN Spacy depots stand in the city. Get out, take a toolkit from one, and hold the button beside the Veritech to mend its hull',
+		issue: 446
 	}),
 	// `?rubble=b` (render/city/rubble pickRubbleLook): what a fallen building's rubble looks like, for the #537 card.
 	choice({

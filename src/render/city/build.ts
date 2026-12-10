@@ -32,6 +32,7 @@ import {
 } from './geometry';
 import { BARRIER, PYLON } from '../../core/city/biome';
 import { ownersOf, rubbleShape } from '../../core/city/ruin';
+import { DEPOT } from '../../core/depot/depots';
 import { rubble, RUBBLE_LOOKS, type RubbleLookId } from './rubble';
 import { groundSlabs } from '../../core/city/ground';
 import { PLANTER_TOP } from '../../core/city/dressing';
@@ -380,6 +381,10 @@ function building(
 	shared: ReadonlyMap<Part, CorniceSides> = new Map()
 ) {
 	const seed = (((index * 0.61803398875) % 1) + 1) % 1;
+	if (b.depot) {
+		depotBody(g, b.parts[0]!, seed);
+		return;
+	}
 	b.parts.forEach((p, i) => {
 		// A soffit reads as shadowed: the wall's colour, darker, plain and unlined.
 		const under = overhangs(b.parts, i)
@@ -461,6 +466,33 @@ function building(
 		g.box(t.x1 - w, t.x1, y0, y1, t.z0 + w, t.z1 - w, rim);
 	}
 	if (b.roof === 'pad') helipadH(g, b.parts.at(-1)!);
+}
+
+/**
+ * The depot's colours (#446): olive-painted concrete under a grey concrete
+ * coping, the run's supplies' olive and grey (render/city/supplyView), so UN
+ * Spacy hardware reads as one family. Taste: materials, a guess not yet seen by David.
+ */
+export const DEPOT_BODY = { wall: rgb('#626b3f'), coping: rgb('#9a9f9b'), roof: rgb('#8d918c') };
+/** The grey coping band round the top of the depot's walls: this deep (m). */
+const DEPOT_COPING = 0.8;
+
+/**
+ * A UN Spacy depot's shell (#446): squat olive walls under a grey coping
+ * band and a concrete roof. Its walls, the band and the roof: 18 triangles,
+ * never more than the building it stands in for (core/depot/depots picks
+ * only those that cost more; depot.test.ts measures it). Its doors, rack and
+ * roof mark are render/city/depotView's, counted in the lobbies' cap.
+ */
+export const DEPOT_BODY_TRIANGLES = DEPOT.shell;
+
+function depotBody(g: Geo, p: Part, seed: number) {
+	const wall = face(DEPOT_BODY.wall, P.plain, { seed });
+	const coping = face(DEPOT_BODY.coping, P.plain, { seed });
+	const roof = face(DEPOT_BODY.roof, P.roof, { seed });
+	const top = p.y1 - DEPOT_COPING;
+	g.box(p.x0, p.x1, p.y0, top, p.z0, p.z1, wall, wall, { top: false });
+	g.box(p.x0, p.x1, top, p.y1, p.z0, p.z1, coping, roof);
 }
 
 /**
@@ -851,11 +883,11 @@ function prop(g: Geo, p: Prop, lowPower: boolean) {
 			break;
 		}
 		case 'headhouse': {
-			// The stair's headhouse (#409): the core's own footprint, in the building's colour a
-			// shade deeper, like its parapet; a pale flat top, and the door the stair comes out of
-			// (the pilot's door cut opens it). Sized in metres, its door toward +z.
-			const hx = CORE.a,
-				hz = (CORE.b1 - CORE.b0) / 2;
+			// The stair's headhouse (#409): the open stair's own footprint (#533), in the building's
+			// colour a shade deeper, like its parapet; a pale flat top, and the door the stair comes
+			// out of in its far end (the pilot's door cut opens it). Sized in metres, its door toward +z.
+			const hx = (CORE.b1 - CORE.b0) / 2,
+				hz = CORE.a;
 			g.box(
 				-hx,
 				hx,

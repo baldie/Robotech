@@ -115,6 +115,18 @@ import {
 	type CassetteTuning
 } from './cassette/cassette';
 import type { CassetteSites } from './cassette/sites';
+import {
+	createRepair,
+	depotFell,
+	holdRepair,
+	repairOffer,
+	spareRepair,
+	takeToolkit,
+	type Rack,
+	type Repair,
+	type RepairOffer,
+	type RepairTuning
+} from './depot/repair';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import {
@@ -341,6 +353,15 @@ export interface RunRules {
 		readonly tops: (x: number, z: number) => number;
 		readonly tuning: CassetteTuning;
 	} | null;
+	/**
+	 * Repair (#446, Options > Experimental > Repair; the city, on foot): the
+	 * depots' toolkit racks and the hold's tuning (core/depot/repair). Absent
+	 * or null: hull damage stays for the run, as before.
+	 */
+	readonly repair?: {
+		readonly racks: readonly Rack[];
+		readonly tuning: RepairTuning;
+	} | null;
 }
 
 export interface Run {
@@ -424,6 +445,8 @@ export interface Run {
 	readonly hangar: Hangar | null;
 	/** Minmei's cassette this run (#450); absent or null without its rules. */
 	readonly cassette?: Cassette | null;
+	/** The toolkit and the hold this run (#446); absent or null without its rules. */
+	readonly repair?: Repair | null;
 }
 
 /**
@@ -451,6 +474,8 @@ export interface RunInput {
 	missile?(): boolean;
 	/** Get out or back in (#222), consumed; absent reads as never pressed. */
 	exit?(): boolean;
+	/** The same button held down now (#446: hold to repair), not consumed; absent reads as never held. */
+	exitHeld?(): boolean;
 	/** The on-foot stick and look this step (#222), consumed; absent stands still. */
 	foot?(): FootIntent;
 }
@@ -533,6 +558,8 @@ export interface RunStep {
 		readonly played: boolean;
 		readonly silenced: boolean;
 	};
+	/** Repair this step (#446): a toolkit taken from a rack, or the hull repaired. */
+	readonly repair?: { readonly taken: boolean; readonly repaired: boolean };
 }
 
 /**
@@ -619,7 +646,9 @@ export function createRun(
 		// A spare in the bays every run (#451), a retry too.
 		hangar: rules.spare && rules.death ? createHangar(rules.spare.tuning) : null,
 		// The tape back on its shelf every run (#450), a retry too.
-		...(rules.cassette ? { cassette: createCassette() } : {})
+		...(rules.cassette ? { cassette: createCassette() } : {}),
+		// No toolkit, and every depot standing, every run (#446), a retry too.
+		...(rules.repair ? { repair: createRepair() } : {})
 	};
 }
 
@@ -710,6 +739,13 @@ type CassetteRules = NonNullable<RunRules['cassette']>;
  * (core/cassette wreckBuilding), as a blast beside it would.
  */
 export function buildingFell(run: Run, rules: RunRules, building: number): Run {
+	// A depot's rack goes with it, for the run (#446).
+	const r = run.repair;
+	const racks = rules.repair?.racks;
+	if (r && racks) {
+		const fallen = depotFell(r, racks, building);
+		if (fallen !== r) run = { ...run, repair: fallen };
+	}
 	const c = run.cassette;
 	const sites = rules.cassette?.sites;
 	if (!c || !sites) return run;
@@ -836,6 +872,53 @@ function useTape(step: RunStep, offer: CassetteOffer, rules: RunRules): RunStep 
 		rules
 	);
 	return { ...step, run: playing, cassette: { taken: false, played: true, silenced: false } };
+}
+
+/** What the context button does for repair now (#446): take a toolkit, hold to repair, or nothing. */
+export function repairNow(run: Run, rules: RunRules): RepairOffer {
+	const r = rules.repair;
+	if (!r || !run.repair || run.death.mia) return null;
+	return repairOffer(
+		run.repair,
+		r.racks,
+		run.foot?.position ?? null,
+		run.craft.position,
+		run.death.hits,
+		r.tuning
+	);
+}
+
+/**
+ * The context button on foot for repair (#446): a press at a rack takes a
+ * toolkit; held beside the damaged Veritech the radial fills, and full, the
+ * toolkit is spent and every hull hit is gone (the #441 warnings with them).
+ */
+function useRepair(
+	step: RunStep,
+	fix: RepairOffer,
+	pressed: boolean,
+	holding: boolean,
+	rules: RunRules
+): RunStep {
+	const { run } = step;
+	const r = run.repair;
+	if (!r || !rules.repair) return step;
+	if (fix === 'kit') {
+		if (!pressed) return step;
+		return {
+			...step,
+			run: { ...run, repair: takeToolkit(r) },
+			repair: { taken: true, repaired: false }
+		};
+	}
+	const held = holdRepair(r, fix, holding, STEP_MS, rules.repair.tuning);
+	if (held.repair === r) return step;
+	if (!held.done) return { ...step, run: { ...run, repair: held.repair } };
+	return {
+		...step,
+		run: { ...run, repair: held.repair, death: { ...run.death, hits: 0, hitAt: -Infinity } },
+		repair: { taken: false, repaired: true }
+	};
 }
 
 /** What the player made heard this step (#449): the pilot, or the machine and its weapons. */
@@ -1172,6 +1255,8 @@ function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 				: { ...createShield(), capacity: run.shield.capacity },
 		death: createDeath(),
 		meters: run.meters && rules.meters ? spareMeters(run.meters, rules.meters) : run.meters,
+		// Nearly empty (David): no toolkit comes up with it (#446).
+		...(run.repair ? { repair: spareRepair(run.repair) } : {}),
 		hangar: {
 			spares: run.hangar.spares - 1,
 			bay,
@@ -1635,7 +1720,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			)
 		: null;
 	const watching = cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning);
-	const exitPress = pressed && !offer && !watching;
+	// Repair (#446): beside a depot's rack the press takes a toolkit; beside a
+	// damaged Veritech with one, the button is held to repair it, never Get in.
+	const fix = offer ? null : repairNow(run, rules);
+	const holding = input.exitHeld?.() ?? false;
+	const exitPress = pressed && !offer && !fix && !watching;
 	const footIntent = watching ? null : walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
 	const clock = run.clock + STEP_MS;
@@ -1726,7 +1815,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			guardian: { footfall: step.footfall, landed: step.landed },
 			...(onFoot.event ? { foot: onFoot.event } : {})
 		};
-		return pressed && offer && !watching && onFoot.pilot ? useTape(stepped, offer, rules) : stepped;
+		const taped =
+			pressed && offer && !watching && onFoot.pilot ? useTape(stepped, offer, rules) : stepped;
+		return fix && !watching && onFoot.pilot
+			? useRepair(taped, fix, pressed, holding, rules)
+			: taped;
 	}
 	let autopilot = run.autopilot;
 	const pilot = rules.autopilot;

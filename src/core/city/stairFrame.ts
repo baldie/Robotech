@@ -277,8 +277,15 @@ export const SKIN = 0.35;
 
 /**
  * The building's own plan frame: `a` along its longer side, `b` across, the
- * stair core at the origin. The core is 3.4 m along `a` by 5.6 m across; its
- * door faces -b onto a 2.4 m spine every plan keeps clear.
+ * stair at the origin. Its footprint (`CORE`) faces -b onto a 2.4 m spine
+ * every plan keeps clear.
+ *
+ * The stair is open (#533, after #409's open wells): no walls round it, rails
+ * round its hole. Along `a`, from -a: the lift's shaft (#465), a landing, one
+ * straight flight a storey up the middle, and a landing; across `b`, two lanes,
+ * the flights going +a up the front one and -a up the back one, storey about,
+ * so a climb never doubles back inside a storey. Each landing is the floor's
+ * own slab, open to the spine along its front edge.
  */
 export interface Frame {
 	readonly axis: 'x' | 'z';
@@ -287,8 +294,55 @@ export interface Frame {
 	readonly s: 1 | -1;
 }
 
-export const CORE = { a: 1.7, b0: -1.6, b1: 4 } as const;
+/** The open stair's parts (#533): metres. Wider than the old core's 1.4 m flights. */
+export const STAIR = {
+	/** A lane's width: one flight's. */
+	lane: 1.6,
+	/** Between the two lanes: the flights' inner rails. */
+	gap: 0.2,
+	/** Floor kept round the hole, front and back and past the far landing: where its rails stand, and the headhouse's walls (#409). */
+	margin: 0.2,
+	/** A landing's depth along `a`, either end of the flights. */
+	landing: 1.5,
+	/** The lift's shaft (#465), at the -a end, walls included. */
+	liftBay: 1.9,
+	tread: 0.28,
+	/** Risers in a storey's flight. */
+	risers: 20
+} as const;
+
+/** A flight's run on plan: one storey, straight. */
+export const RUN = STAIR.tread * (STAIR.risers - 1);
+const HALF_A = (STAIR.liftBay + 2 * STAIR.landing + RUN + STAIR.margin) / 2;
+/** The stair's footprint: the hole, its landings, the lift and the margins round them. */
+export const CORE = {
+	a: HALF_A,
+	b0: -1.6,
+	b1: -1.6 + 2 * STAIR.margin + 2 * STAIR.lane + STAIR.gap
+} as const;
 export const SPINE = { b0: -4, b1: -1.6 } as const;
+
+/** Where the stair's parts stand along `a` and across `b`, in the frame. */
+export const STAIR_PLAN = (() => {
+	const shaft = { a0: -HALF_A, a1: -HALF_A + STAIR.liftBay };
+	const near = { a0: shaft.a1, a1: shaft.a1 + STAIR.landing };
+	const flights = { a0: near.a1, a1: near.a1 + RUN };
+	const far = { a0: flights.a1, a1: flights.a1 + STAIR.landing };
+	const front = { b0: CORE.b0 + STAIR.margin, b1: CORE.b0 + STAIR.margin + STAIR.lane };
+	const back = { b0: front.b1 + STAIR.gap, b1: front.b1 + STAIR.gap + STAIR.lane };
+	return {
+		shaft,
+		/** The landing at the lift's end, and the far one: the end the stair comes out at on the roof. */
+		near,
+		far,
+		/** The flights' run: the hole in every floor they climb through, with the lanes. */
+		flights,
+		front,
+		back,
+		/** The hole: the flights' run across both lanes. */
+		hole: { a0: flights.a0, a1: flights.a1, b0: front.b0, b1: back.b1 }
+	} as const;
+})();
 
 export function toWorld(f: Frame, p: XZ): XZ {
 	return f.axis === 'x' ? [f.ca + p[0], f.cb + f.s * p[1]] : [f.cb + f.s * p[1], f.ca + p[0]];
@@ -367,7 +421,7 @@ export function chooseFrame(b: Building, rnd: () => number): { frame: Frame; par
 
 /** The headhouse over the stair (#409): its walls' height over the roof, slab included. */
 export const HEADHOUSE = 3.3;
-/** The headhouse door, centred in its front wall. */
+/** The headhouse door, centred in its far end wall, where the last flight comes up (#533). */
 export const HEADHOUSE_DOOR = { width: 1.2, height: 2.2 } as const;
 /**
  * Only roofs this high (m over the building's own ground) are worth the climb:
@@ -409,7 +463,8 @@ export function accessFor(b: Building, frame: Frame, parts: readonly number[]): 
 	if (top.y1 - b.parts[0]!.y0 < ROOF_ACCESS_FROM - 1e-6) return null;
 	const roof = inset(partOutline(top), 0.9);
 	if (roof.length < 3) return null;
-	const apron = rectToWorld(frame, -CORE.a, CORE.a, CORE.b0 - APRON, CORE.b0);
+	// The door is in the far end, straight on from the last flight (#533): the apron is past it.
+	const apron = rectToWorld(frame, CORE.a, CORE.a + APRON, CORE.b0, CORE.b1);
 	const house = rectToWorld(frame, -CORE.a, CORE.a, CORE.b0, CORE.b1);
 	for (const r of [apron, house])
 		for (const p of [
@@ -419,8 +474,9 @@ export function accessFor(b: Building, frame: Frame, parts: readonly number[]): 
 			[r.x0, r.z1]
 		] as XZ[])
 			if (!insideConvex(roof, p)) return null;
-	const door = toWorld(frame, [0, CORE.b0]);
-	const ahead = toWorld(frame, [0, CORE.b0 - 1]);
+	const mid = (CORE.b0 + CORE.b1) / 2;
+	const door = toWorld(frame, [CORE.a, mid]);
+	const ahead = toWorld(frame, [CORE.a + 1, mid]);
 	return { house, apron, door, out: sub(ahead, door), y: top.y1 };
 }
 

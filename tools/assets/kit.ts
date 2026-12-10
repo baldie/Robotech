@@ -206,6 +206,33 @@ async function readFolderSource(
 	return { doc, files };
 }
 
+/** The world bounds of an item's `frame` nodes (the prop a part is cut from). */
+function frameBounds(
+	item: KitItem,
+	byName: ReadonlyMap<string, Node>
+): { min: number[]; max: number[] } {
+	const min = [Infinity, Infinity, Infinity];
+	const max = [-Infinity, -Infinity, -Infinity];
+	const v: number[] = [];
+	for (const name of item.frame ?? []) {
+		const node = byName.get(item.file ? fileNode(item.file, name) : name);
+		if (!node) throw new Error(`${item.id}: no frame node named '${name}'`);
+		const m = node.getWorldMatrix();
+		for (const p of node.getMesh()!.listPrimitives()) {
+			const pos = p.getAttribute('POSITION')!;
+			for (let i = 0; i < pos.getCount(); i++) {
+				pos.getElement(i, v);
+				for (let k = 0; k < 3; k++) {
+					const w = m[k]! * v[0]! + m[4 + k]! * v[1]! + m[8 + k]! * v[2]! + m[12 + k]!;
+					min[k] = Math.min(min[k]!, w);
+					max[k] = Math.max(max[k]!, w);
+				}
+			}
+		}
+	}
+	return { min, max };
+}
+
 /**
  * Bakes `kit` from its source document in place: afterwards the scene holds
  * one node per item and nothing else. Pure graph work, no I/O; textures are
@@ -301,7 +328,7 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 			}
 		}
 		if (prims.length === 0) throw new Error(`${kit.id}/${item.id}: nothing left to draw`);
-		const { min, max } = boundsOf(prims);
+		const { min, max } = item.frame ? frameBounds(item, byName) : boundsOf(prims);
 		const dx = max[0]! - min[0]!,
 			dy = max[1]! - min[1]!,
 			dz = max[2]! - min[2]!;
@@ -343,6 +370,31 @@ async function simplifyItems(doc: Document, kit: KitConfig): Promise<void> {
 		const total = prims.reduce((n, p) => n + getGLPrimitiveCount(p), 0);
 		if (total <= max) continue;
 		// A 24-triangle tree only has to hold its outline at a few pixels.
+		// A dense prop of many UV islands (#539): whole, its seams free to collapse.
+		if (kit.items.find((i) => i.id === mesh.getName())?.whole) {
+			for (const p of prims) {
+				const positions = p.getAttribute('POSITION')!.getArray() as Float32Array;
+				const indices = Uint32Array.from(p.getIndices()!.getArray()!);
+				const uvs = p.getAttribute('TEXCOORD_0')!.getArray() as Float32Array;
+				const target = Math.floor((getGLPrimitiveCount(p) * max) / total) * 3;
+				// Weighted by UV, so a collapse across a seam does not smear the texture.
+				const [kept] = MeshoptSimplifier.simplifyWithAttributes(
+					indices,
+					positions,
+					3,
+					Float32Array.from(uvs),
+					2,
+					[WHOLE_UV_WEIGHT, WHOLE_UV_WEIGHT],
+					null,
+					target,
+					1,
+					['Permissive', 'Prune']
+				);
+				p.getIndices()!.setArray(kept);
+				compactPrimitive(p);
+			}
+			continue;
+		}
 		if (max < 100) {
 			for (const p of prims)
 				simplifyPrimitive(p, { simplifier: MeshoptSimplifier, ratio: max / total, error: 1 });
@@ -694,6 +746,9 @@ async function hullItems(doc: Document, kit: KitConfig): Promise<void> {
 	}
 }
 
+/** How much a whole simplify (#539) weighs a vertex's UV against its place. */
+const WHOLE_UV_WEIGHT = 4;
+
 /** A stand-in drops parts under this share of its item's size (a handle, an aerial). */
 export const MIN_PART = 0.03;
 /** And keeps at least this many triangles of every other part, however small. */
@@ -913,6 +968,12 @@ export async function bakeKit(
 	await doc.transform(joinPrimitives({ keepMeshes: true, keepNamed: true }));
 	dropDuplicateTriangles(doc);
 	for (const m of doc.getRoot().listMaterials()) m.setAlphaMode('OPAQUE');
+	if (kit.repaint)
+		for (const m of doc.getRoot().listMaterials()) {
+			const texture = m.getBaseColorTexture();
+			const image = texture?.getImage();
+			if (texture && image) texture.setImage(await kit.repaint(image)).setMimeType('image/png');
+		}
 	await resizeTextures(doc, kit.maxTextureSize);
 	await restyleTextures(doc, kit);
 	// A pack's palette atlas kept exact (#330).

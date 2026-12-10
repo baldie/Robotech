@@ -1,8 +1,8 @@
-// The stairwell as drawn (#311): look out of the well from inside it, at
-// every slab line, and the first face you see must be the well's own side,
-// the slab's edge or a flight: never a room beyond through a gap.
+// The stairwell as drawn (#311, #533): look out of a floor's stair hole from
+// inside it, at the slab's line, and the first face you see must be the
+// slab's edge or the stair: never a room beyond through a gap.
 import { describe, expect, it } from 'vitest';
-import { interiorFor, type Interior } from '../../core/city/interior';
+import { interiorFor } from '../../core/city/interior';
 import { cityLayout } from '../../core/city/layout';
 import type { Geo } from './geometry';
 import { buildInterior } from './interior';
@@ -49,72 +49,43 @@ function firstHit(g: Geo, o: V, d: V): { t: number; p: V } | null {
 		: { t: best, p: [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best] };
 }
 
-/** The stair's own frame: `a` across the flights, `b` from the core's door to its back wall; b = 0 at the hole's near edge. */
-function frameOf(inside: Interior) {
-	const c = inside.stair.core;
-	const mid = [(c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2] as const;
-	const door = inside.stair.door;
-	const l = Math.hypot(mid[0] - door[0], mid[1] - door[1]);
-	const bd = [(mid[0] - door[0]) / l, (mid[1] - door[1]) / l] as const;
-	const origin = [mid[0] - bd[0] * 1.2, mid[1] - bd[1] * 1.2] as const;
-	const ad = [-bd[1], bd[0]] as const;
-	const world = (a: number, b: number, y: number): V => [
-		origin[0] + ad[0] * a + bd[0] * b,
-		y,
-		origin[1] + ad[1] * a + bd[1] * b
-	];
-	const dir = (a: number, b: number): V => {
-		const m = Math.hypot(a, b);
-		return [(ad[0] * a + bd[0] * b) / m, 0, (ad[1] * a + bd[1] * b) / m];
-	};
-	const local = (p: V) => {
-		const x = p[0] - origin[0],
-			z = p[2] - origin[1];
-		return { a: x * ad[0] + z * ad[1], b: x * bd[0] + z * bd[1] };
-	};
-	return { world, dir, local };
-}
-
 // The building Options -> Experimental -> Inside a building opens (city seed 1),
-// its lower floors only: every storey's well is built the same way, and
+// its lower floors only: every storey's hole is built the same way, and
 // src/core/city/stairwell.test.ts holds the rules on more buildings.
 const seed = 1;
 const id = 90;
 const FLOORS = [0, 1, 2, 3];
 
-describe('the stairwell as drawn (#311)', () => {
-	it('shows only the well, the slab edge or the stair when you look out of it at a slab line', () => {
+describe('the open stair as drawn (#533)', () => {
+	it('closes every hole’s edge with the slab’s: no gap between storeys to see through', () => {
 		const city = cityLayout(seed);
 		const inside = interiorFor(city, id);
 		const g = buildInterior(inside, city.buildings[id]!, { floors: FLOORS }).solid;
-		const { world, dir, local } = frameOf(inside);
 		for (let k = 1; k <= FLOORS.at(-1)!; k++) {
-			const y0 = inside.floors[k]!.y;
-			for (const y of [y0 - 0.27, y0 - 0.15, y0 - 0.03]) {
-				const at = `seed ${seed} building ${id}, ${(y0 - y).toFixed(2)} m under floor ${k}`;
-				// Over the half landing below: out to both sides and the back.
-				const o = world(0, 3.2, y);
-				for (const [da, db] of [
-					[1, 0],
-					[-1, 0],
-					[0, 1],
-					[1, 1],
-					[-1, 1]
-				] as const) {
-					const hit = firstHit(g, o, dir(da, db));
-					expect(hit, `${at}: nothing towards ${da},${db}`).not.toBeNull();
-					const p = local(hit!.p);
-					expect(Math.abs(p.a), `${at}: out past the side towards ${da},${db}`).toBeLessThan(
-						1.5 + 0.02
-					);
-					expect(p.b, `${at}: out past the back towards ${da},${db}`).toBeLessThan(3.8 + 0.02);
-				}
-				// Back towards the door, over each flight: the slab's edge or the flight's top.
-				for (const a of [-0.8, 0.8]) {
-					const hit = firstHit(g, world(a, 1.2, y), dir(0, -1));
-					expect(hit, `${at}: nothing towards the door`).not.toBeNull();
-					expect(local(hit!.p).b, `${at}: into the slab at a ${a}`).toBeGreaterThan(-0.02);
-				}
+			const f = inside.floors[k]!;
+			const h = f.floorHole!;
+			const cx = (h.x0 + h.x1) / 2,
+				cz = (h.z0 + h.z1) / 2;
+			for (const y of [f.y - 0.27, f.y - 0.15, f.y - 0.03]) {
+				const at = `seed ${seed} building ${id}, ${(f.y - y).toFixed(2)} m under floor ${k}`;
+				// Out across the lane, both ways, from along its length: the slab's edge.
+				const across: readonly [number, number] = h.x1 - h.x0 < h.z1 - h.z0 ? [1, 0] : [0, 1];
+				const along: readonly [number, number] = [across[1], across[0]];
+				const half = (Math.abs(along[0]) * (h.x1 - h.x0) + Math.abs(along[1]) * (h.z1 - h.z0)) / 2;
+				for (const t of [-0.6, -0.2, 0.2, 0.6])
+					for (const s of [-1, 1]) {
+						const o: V = [cx + along[0] * half * t, y, cz + along[1] * half * t];
+						const hit = firstHit(g, o, [across[0] * s, 0, across[1] * s]);
+						expect(hit, `${at}: nothing out of the hole`).not.toBeNull();
+						const p = hit!.p;
+						expect(
+							p[0] >= h.x0 - 0.02 &&
+								p[0] <= h.x1 + 0.02 &&
+								p[2] >= h.z0 - 0.02 &&
+								p[2] <= h.z1 + 0.02,
+							`${at}: seen through past the hole's edge at ${p[0].toFixed(2)}, ${p[2].toFixed(2)}`
+						).toBe(true);
+					}
 			}
 		}
 	});
