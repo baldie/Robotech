@@ -63,6 +63,12 @@ export interface PilotTuning {
 	crouchSpeed: number;
 	/** Seconds to go down or come back up. */
 	crouchTime: number;
+	/**
+	 * Metres per footfall crouched (#521): short, quick steps, the cycle
+	 * running faster per metre so the planted foot keeps pace with the ground.
+	 * pilotRig's crouch-walk swings its legs to match (pilotRig.test.ts).
+	 */
+	crouchStrideLength: number;
 	/** A landing this fast (m/s down) or harder is heard as one (#416 footsteps). */
 	landSpeed: number;
 }
@@ -86,6 +92,7 @@ export const PILOT: PilotTuning = {
 	crouchHeight: 1.15,
 	crouchSpeed: 2.2,
 	crouchTime: 0.12,
+	crouchStrideLength: 0.6,
 	landSpeed: 3
 };
 
@@ -267,7 +274,7 @@ export function stepPilot(
 	}
 
 	const pace = Math.hypot(vx, vz);
-	const cadence = grounded ? pace / tuning.strideLength : 0;
+	const cadence = grounded ? pace / strideLengthAt(crouch, tuning) : 0;
 	const stride = pilot.stride + cadence * dt;
 	const footfall = grounded && pace > 0.5 && Math.floor(stride) > Math.floor(pilot.stride);
 	const gaitTarget = grounded ? Math.min(1, pace / tuning.jog) : 0.3;
@@ -352,6 +359,13 @@ export function pushClear(
 		}
 		if (!moved) break;
 	}
+}
+
+/** Metres per footfall, `crouch` of the way down (#521): the run's, shortening to the crouch's. */
+export function strideLengthAt(crouch: number, tuning: PilotTuning): number {
+	return (
+		tuning.strideLength + (tuning.crouchStrideLength - tuning.strideLength) * clamp(crouch, 0, 1)
+	);
 }
 
 /** Feet to the top of the helmet, `crouch` of the way down (#416). */

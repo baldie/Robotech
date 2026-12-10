@@ -6,8 +6,13 @@ import {
 	PILOT_JOINTS,
 	PILOT_REST,
 	pilotBody,
+	CROUCH_WALK,
+	easeMoving,
+	poseWeights,
+	travelOf,
 	type PilotBodyInput
 } from './pilotRig';
+import { PILOT, strideLengthAt } from './pilot';
 
 /** The shipped model's glTF JSON: the chunk after the GLB header, no decoding needed. */
 function shippedModel() {
@@ -172,5 +177,253 @@ describe("the pilot's rig (#421)", () => {
 		// Falling, the legs reach back down for the ground.
 		const down = jointPositions(pilotBody({ ...STAND, air: 1, vy: -5 }));
 		expect(down.foot_L.y).toBeLessThan(at.foot_L.y);
+	});
+});
+
+/** Crouched and moving at the crouch's pace (#521): gait is pace over the jog, as ./pilot sets it. */
+const CROUCH_GAIT = PILOT.crouchSpeed / PILOT.jog;
+const crouchFrames = (extra: Partial<PilotBodyInput> = {}, from = 0, footfalls = 2) =>
+	Array.from({ length: Math.round(footfalls * 60) + 1 }, (_, i) => ({
+		...STAND,
+		crouch: 1,
+		gait: CROUCH_GAIT,
+		moving: 1,
+		stride: from + i / 60,
+		...extra
+	}));
+
+/**
+ * How far the foot on the floor slides back under the body per footfall (m, along the model's
+ * `axis`): the lowest foot from one sample to the next while it stays the lowest. Walking without
+ * skating, that is the stride length the body moves per footfall (./pilot strideLengthAt).
+ */
+function plantedTravel(frames: PilotBodyInput[], axis: 'x' | 'z'): number {
+	let moved = 0;
+	let span = 0;
+	let was: { foot: number; at: number; stride: number } | null = null;
+	for (const input of frames) {
+		const points = contactPoints(pilotBody(input));
+		let low = 0;
+		for (let i = 1; i < points.length; i++) if (points[i]!.y < points[low]!.y) low = i;
+		const foot = low < 3 ? 0 : 3;
+		const at = points[foot]![axis];
+		if (was && was.foot === foot) {
+			moved += at - was.at;
+			span += input.stride - was.stride;
+		}
+		was = { foot, at, stride: input.stride };
+	}
+	return moved / span;
+}
+
+/**
+ * The most the planted foot moves over the ground (m) while it stays planted: the body going on
+ * `perFootfall` metres a footfall along the model's `axis`. Zero is a foot that never skates.
+ */
+function plantedDrift(frames: PilotBodyInput[], axis: 'x' | 'z', perFootfall: number): number {
+	let worst = 0;
+	let was: { foot: number; at: number } | null = null;
+	for (const input of frames) {
+		const points = contactPoints(pilotBody(input));
+		let low = 0;
+		for (let i = 1; i < points.length; i++) if (points[i]!.y < points[low]!.y - 1e-9) low = i;
+		const foot = low < 3 ? 0 : 3;
+		const at = points[foot]![axis] + input.stride * perFootfall;
+		if (was && was.foot === foot) worst = Math.max(worst, Math.abs(at - was.at));
+		else was = { foot, at };
+	}
+	return worst;
+}
+
+describe('the pilot crouch-walks (#521)', () => {
+	it('picks its pose from crouch, pace and air: stand, kneel, crouch-walk or jump', () => {
+		expect(poseWeights({ ...STAND })).toEqual({ stand: 1, kneel: 0, crouchWalk: 0, air: 0 });
+		expect(poseWeights({ ...STAND, gait: 1 })).toEqual({
+			stand: 1,
+			kneel: 0,
+			crouchWalk: 0,
+			air: 0
+		});
+		expect(poseWeights({ ...STAND, crouch: 1 })).toEqual({
+			stand: 0,
+			kneel: 1,
+			crouchWalk: 0,
+			air: 0
+		});
+		expect(poseWeights({ ...STAND, crouch: 1, gait: CROUCH_GAIT })).toEqual({
+			stand: 0,
+			kneel: 0,
+			crouchWalk: 1,
+			air: 0
+		});
+		expect(poseWeights({ ...STAND, crouch: 1, gait: CROUCH_GAIT, air: 1 }).air).toBe(1);
+		// The stage's eased `moving` decides it when given: from the ground speed, not the gait.
+		expect(poseWeights({ ...STAND, crouch: 1, gait: 0, moving: 1 }).crouchWalk).toBe(1);
+		expect(poseWeights({ ...STAND, crouch: 1, gait: CROUCH_GAIT, moving: 0 }).kneel).toBe(1);
+		expect(poseWeights({ ...STAND, crouch: 1, moving: 0.25 })).toEqual({
+			stand: 0,
+			kneel: 0.75,
+			crouchWalk: 0.25,
+			air: 0
+		});
+		// Every blend sums to one, and the walk grows with the pace, never jumping in.
+		let last = 0;
+		for (let g = 0; g <= 0.5; g += 0.01) {
+			for (const crouch of [0, 0.3, 1])
+				for (const air of [0, 0.5]) {
+					const w = poseWeights({ ...STAND, gait: g, crouch, air });
+					expect(w.stand + w.kneel + w.crouchWalk + w.air).toBeCloseTo(1, 9);
+				}
+			const walk = poseWeights({ ...STAND, crouch: 1, gait: g }).crouchWalk;
+			expect(walk).toBeGreaterThanOrEqual(last);
+			expect(walk - last).toBeLessThan(0.2);
+			last = walk;
+		}
+	});
+
+	it('moves its legs crouched, rather than sliding along on one knee', () => {
+		const frames = crouchFrames();
+		const feet = frames.map((i) => jointPositions(pilotBody(i)).foot_L.z);
+		expect(Math.max(...feet) - Math.min(...feet)).toBeGreaterThan(0.3);
+		// Both feet under the body, no knee on the floor: the knees' contacts stay up.
+		for (const input of frames) {
+			const c = contactPoints(pilotBody(input));
+			expect(Math.min(c[2]!.y, c[5]!.y), `stride ${input.stride}`).toBeGreaterThan(0.1);
+		}
+	});
+
+	it('keeps a foot on the floor and the head down through the crouch-walk', () => {
+		const standingHead = jointPositions(pilotBody(STAND)).head.y;
+		for (const input of crouchFrames()) {
+			expect(lowest(input), `stride ${input.stride}`).toBeCloseTo(0, 6);
+			expect(jointPositions(pilotBody(input)).head.y).toBeLessThan(standingHead - 0.4);
+		}
+	});
+
+	it('plants its feet: the foot on the floor goes back a stride per footfall, no skating', () => {
+		const stride = strideLengthAt(1, PILOT);
+		const ahead = plantedTravel(crouchFrames(), 'z');
+		expect(ahead / -stride).toBeGreaterThan(0.85);
+		expect(ahead / -stride).toBeLessThan(1.15);
+		// At every moment, not just on average: planted, the foot stays put on the ground.
+		expect(plantedDrift(crouchFrames(), 'z', stride)).toBeLessThan(0.01);
+		expect(plantedDrift(crouchFrames({ travel: Math.PI }), 'z', -stride)).toBeLessThan(0.01);
+		expect(plantedDrift(crouchFrames({ travel: Math.PI / 2 }), 'x', stride)).toBeLessThan(0.01);
+		// Backing up, the cycle turns round: the planted foot goes forward under the body.
+		const back = plantedTravel(crouchFrames({ travel: Math.PI }), 'z');
+		expect(back / stride).toBeGreaterThan(0.85);
+		expect(back / stride).toBeLessThan(1.15);
+	});
+
+	it('side-steps when it moves sideways: the feet go across, and never cross', () => {
+		for (const [travel, sign] of [
+			[Math.PI / 2, -1],
+			[-Math.PI / 2, 1]
+		] as const) {
+			for (const frames of [crouchFrames({ travel }), runFrames({ travel })]) {
+				// The planted foot goes the other way to the travel, along the model's x (its left).
+				expect(Math.sign(plantedTravel(frames, 'x'))).toBe(sign);
+				for (const input of frames) {
+					const at = jointPositions(pilotBody(input));
+					expect(at.foot_L.x - at.foot_R.x, `${travel} ${input.stride}`).toBeGreaterThan(0.1);
+				}
+			}
+		}
+	});
+
+	it('goes in and out of the crouch-walk without popping, starting, stopping and turning', () => {
+		const ramp = (n: number, f: (t: number) => Partial<PilotBodyInput>) =>
+			Array.from({ length: n + 1 }, (_, i) => ({ ...STAND, ...f(i / n) }));
+		// Half a second at 60 frames, the stage easing `moving` and ./pilot the gait (over 0.12 s).
+		const eased = (go: boolean, pace: number) => {
+			let moving = go ? 0 : 1;
+			let gait = go ? 0 : CROUCH_GAIT;
+			let stride = 0.3;
+			return Array.from({ length: 31 }, () => {
+				const frame = { ...STAND, crouch: 1, gait, moving, stride };
+				moving = easeMoving(moving, 0, go ? pace : 0, 1000 / 60);
+				gait += ((go ? CROUCH_GAIT : 0) - gait) * (1 - Math.exp(-1 / 60 / 0.12));
+				stride += (gait * PILOT.jog) / strideLengthAt(1, PILOT) / 60;
+				return frame;
+			});
+		};
+		const start = eased(true, PILOT.crouchSpeed);
+		const stop = eased(false, 0);
+		const runs: PilotBodyInput[][] = [
+			crouchFrames(),
+			crouchFrames({ travel: Math.PI }),
+			// From kneeling, off at a crouch, and stopping again: `moving` eased by the stage.
+			start,
+			stop,
+			// Down into the crouch at a run, and back up.
+			ramp(10, (t) => ({
+				crouch: t,
+				gait: 1 - (1 - CROUCH_GAIT) * t,
+				moving: 1,
+				stride: 0.3 + t * 0.4
+			})),
+			ramp(10, (t) => ({
+				crouch: 1 - t,
+				gait: CROUCH_GAIT + (1 - CROUCH_GAIT) * t,
+				moving: 1,
+				stride: 0.3 + t * 0.4
+			})),
+			// Turning round to back off: the body turns at 12 rad/s (./pilot), a quarter second.
+			ramp(16, (t) => ({
+				crouch: 1,
+				gait: CROUCH_GAIT,
+				moving: 1,
+				travel: Math.PI * t,
+				stride: 0.2 + t * 0.9
+			}))
+		];
+		for (const frames of runs) {
+			let worst = 0;
+			for (let i = 1; i < frames.length; i++) {
+				const a = jointPositions(pilotBody(frames[i - 1]!));
+				const b = jointPositions(pilotBody(frames[i]!));
+				for (const j of PILOT_JOINTS)
+					worst = Math.max(worst, Math.hypot(a[j].x - b[j].x, a[j].y - b[j].y, a[j].z - b[j].z));
+			}
+			expect(worst, JSON.stringify(frames[0])).toBeLessThan(0.12);
+		}
+	});
+
+	it('keeps the hands clear of the body crouch-walking', () => {
+		for (const input of [...crouchFrames(), ...crouchFrames({ travel: Math.PI / 2 })]) {
+			const at = jointPositions(pilotBody(input));
+			for (const side of ['L', 'R'] as const) {
+				expect(at[`hand_${side}`].y).toBeLessThan(at[`upper_arm_${side}`].y);
+				expect(Math.abs(at[`hand_${side}`].x - at.hips.x)).toBeGreaterThan(0.22);
+			}
+		}
+	});
+
+	it('eases into moving from the ground speed, a kneel to a walk over about a fifth of a second', () => {
+		let moving = 0;
+		const frames: number[] = [];
+		for (let i = 0; i < 12; i++)
+			frames.push((moving = easeMoving(moving, 0, PILOT.crouchSpeed, 1000 / 60)));
+		expect(frames[0]).toBeLessThan(0.3);
+		expect(frames[11]).toBeGreaterThan(0.9);
+		// Shuffling under the threshold, or stopped, it settles back to still.
+		expect(easeMoving(1, 0.1, 0.1, 1000)).toBeLessThan(1e-6);
+		expect(easeMoving(0, 0.5, 0, 1000)).toBeGreaterThan(1 - 1e-6);
+	});
+
+	it("matches the crouch's stride to ./pilot, so the legs and the ground agree", () => {
+		expect(CROUCH_WALK.stride).toBe(PILOT.crouchStrideLength);
+	});
+
+	it('reads the way it moves against the way it faces', () => {
+		// Facing +z (heading 0): ahead, behind, and to its left, which is the world's -x.
+		expect(travelOf(0, 2, 0)).toBeCloseTo(0, 9);
+		expect(Math.abs(travelOf(0, -2, 0))).toBeCloseTo(Math.PI, 9);
+		expect(travelOf(-2, 0, 0)).toBeCloseTo(Math.PI / 2, 9);
+		expect(travelOf(2, 0, 0)).toBeCloseTo(-Math.PI / 2, 9);
+		// Facing +x (heading pi/2), moving +x is ahead.
+		expect(travelOf(2, 0, Math.PI / 2)).toBeCloseTo(0, 9);
+		// Standing still reads as ahead.
+		expect(travelOf(0.01, -0.01, 1)).toBe(0);
 	});
 });
