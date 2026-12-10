@@ -857,3 +857,39 @@ body.impact #scene {
 		animation: none;
 	}
 }
+/* The Veritech's telemetry booting up (#552, ui/hud/telemetry): back in the
+   cockpit, the meters, the marker and the lock flicker on, a cold CRT taking
+   a few tries to catch, on the steps the rest of the HUD moves on. On foot
+   main.ts hides them. Reduced motion: they are simply there. */
+body[data-telemetry='boot'] #meters,
+body[data-telemetry='boot'] #target,
+body[data-telemetry='boot'] #lock {
+	animation: telemetry-boot 600ms steps(1, end) both;
+}
+@keyframes telemetry-boot {
+	0% {
+		opacity: 0;
+	}
+	12% {
+		opacity: 0.7;
+	}
+	22% {
+		opacity: 0;
+	}
+	40% {
+		opacity: 0.9;
+	}
+	52% {
+		opacity: 0.3;
+	}
+	68% {
+		opacity: 1;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	body[data-telemetry='boot'] #meters,
+	body[data-telemetry='boot'] #target,
+	body[data-telemetry='boot'] #lock {
+		animation: none;
+	}
+}
