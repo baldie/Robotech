@@ -187,18 +187,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'On foot: find the tape in a record store, play it on a stereo across the city, and the Zentraedi in earshot stand transfixed',
 		issue: 450
 	}),
-	// `?tapehud=shell` (ui/hud/tapeMark pickTapeHud): how the tape shows in the HUD
-	// while carried, for the #555 card. `?tapehud=off` is its kill switch.
-	choice({
-		param: 'tapehud',
-		label: "Minmei's cassette: tape in the HUD",
-		about: "With Minmei's cassette on: how the tape shows in the instruments while you carry it",
-		issue: 555,
-		options: [
-			{ value: 'row', label: 'A: Phosphor row' },
-			{ value: 'shell', label: 'B: Cassette shell' }
-		]
-	}),
 	// `?cassettesong=ballad` (core/audio/cassetteSong pickSongStyle): how the tape's
 	// placeholder song sounds, for the #524 audio card.
 	choice({

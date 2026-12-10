@@ -164,7 +164,14 @@ import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { createMeterBars, pickDumbfireTicks } from './ui/hud/meterBars';
 import { createPickupWord, pickPickupWord } from './ui/hud/pickupWord';
-import { createTapeMark, pickTapeHud, tapeForced, tapeShown } from './ui/hud/tapeMark';
+import {
+	DISC_NAME,
+	createDiscMark,
+	discForced,
+	discShown,
+	pickDiscHud,
+	trackPanelHeight
+} from './ui/hud/discMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
 import type { BayView } from './render/city/bayView';
@@ -1205,15 +1212,14 @@ function depotFrame(eye: Vec3, live: boolean) {
 let cassetteView: CassetteView | null = null;
 let cassetteAudio: CassetteAudio | null = null;
 let cassetteAudioAsked = false;
-// Minmei's tape in the HUD (#548): a row in the panel while it is carried.
-// `?tapehud=off` is its kill switch; Options > Experimental > Minmei's cassette: tape in the HUD
-// picks its look (the card); `?tapeshow=1` shows it for a capture.
-const tapeLook = pickTapeHud(search);
-const tapeMark = createTapeMark(
-	tapeLook ? document.querySelector<HTMLElement>('#tape') : null,
-	tapeLook ?? 'row'
-);
-const tapeShow = tapeForced(search);
+// Minmei's disc (#548, #555): while it is carried, its drawing and name just
+// above the instruments' panel, on foot too. `?dischud=off` is its kill
+// switch; `?discshow=1` shows it for a capture.
+const discEl = pickDiscHud(search) ? document.querySelector<HTMLElement>('#disc') : null;
+const discMark = createDiscMark(discEl);
+const discShow = discForced(search);
+const instrumentsPanel = document.querySelector<HTMLElement>('#instruments');
+if (discEl && instrumentsPanel) trackPanelHeight(instrumentsPanel, document.documentElement);
 /** Minmei's cassette (#450), each frame: the tape, the stereo and the signs, the song, the tape in hand. */
 function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const c = run.cassette;
@@ -1221,7 +1227,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const sites = rules.cassette?.sites ?? null;
 	kit?.show(c && sites ? c.phase : null);
 	if (!c || !kit || !sites) {
-		tapeMark.update(tapeShown(null, { ended: msSinceEnd(run) !== null, forced: tapeShow }));
+		discMark.update(discShown(null, { ended: msSinceEnd(run) !== null, forced: discShow }));
 		return;
 	}
 	cassetteView ??= kit.view();
@@ -1231,7 +1237,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	const said = drawn ? `${drawn.drawCalls}:${drawn.triangles}` : '';
 	if (document.body.dataset['cassetteDrawn'] !== said)
 		document.body.dataset['cassetteDrawn'] = said;
-	tapeMark.update(tapeShown(c.phase, { ended: msSinceEnd(run) !== null, forced: tapeShow }));
+	discMark.update(discShown(c.phase, { ended: msSinceEnd(run) !== null, forced: discShow }));
 	if (!cassetteAudioAsked && c.phase === 'playing') {
 		cassetteAudioAsked = true;
 		void import('./ui/cassetteAudio')
@@ -1518,9 +1524,10 @@ engine.runRenderLoop(() => {
 		if (step.cassette) {
 			if (step.cassette.taken) {
 				shieldSound.chime();
-				// Its name flies into the tape's row in the panel (#548), shown at once to land in.
-				tapeMark.update(true);
-				if (tapeMark.shown()) pickupWord?.show("Minmei's tape", document.querySelector('#tape'));
+				// MINMEI'S DISC flies onto the disc's mark over the panel (#548), shown at once
+				// to land on: on foot too, where the meters it would fly to are gone (#552).
+				discMark.update(true);
+				if (discMark.shown()) pickupWord?.show(DISC_NAME, discEl);
 			}
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
