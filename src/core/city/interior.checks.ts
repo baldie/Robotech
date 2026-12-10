@@ -95,18 +95,31 @@ export function interiorChecks({ city, ids, other, squareFloors, minProbes }: In
 		expect(Math.max(...counts)).toBeGreaterThanOrEqual(15);
 	});
 
-	it('runs a stair from the ground floor to the top one, a flight pair per storey', () => {
+	it('runs a stair from the ground floor to the top one, one straight flight a storey (#533)', () => {
 		for (const inside of all) {
 			const { stair, floors } = inside;
 			expect(stair.levels[0]).toBe(GROUND);
 			// On up to the roof where it comes out there (#409).
 			expect(stair.levels.at(-1)).toBeCloseTo(inside.roof?.y ?? floors.at(-1)!.y, 6);
-			expect(stair.flights).toHaveLength((stair.levels.length - 1) * 2);
+			expect(stair.flights).toHaveLength(stair.levels.length - 1);
 			for (const f of stair.flights) {
 				const rise = (f.y1 - f.y0) / f.steps;
 				expect(rise).toBeGreaterThan(0.15);
 				expect(rise).toBeLessThan(0.21);
+				// Wider than the old core's 1.4 m, and open: its sides drawn, rails along them.
+				expect(f.width).toBeGreaterThanOrEqual(1.6);
+				expect(f.open).toBe(true);
 			}
+			// Each flight goes on from where the last came up, the other way: no flight
+			// turns back on itself part way up a storey.
+			stair.flights.forEach((f, k) => {
+				const next = stair.flights[k + 1];
+				if (!next) return;
+				expect(next.y0).toBeCloseTo(f.y1, 9);
+				const d0 = [f.to[0] - f.from[0], f.to[1] - f.from[1]];
+				const d1 = [next.to[0] - next.from[0], next.to[1] - next.from[1]];
+				expect(d0[0]! * d1[0]! + d0[1]! * d1[1]!).toBeLessThan(0);
+			});
 			// The core stands inside every floor it serves.
 			for (const f of floors) {
 				const sides = halfPlanes(f.outline);
@@ -120,15 +133,39 @@ export function interiorChecks({ city, ids, other, squareFloors, minProbes }: In
 		}
 	});
 
-	it('opens a hole over the stair in every floor it climbs to, and a door into the core on each', () => {
+	it('opens a hole over the stair in every floor it climbs to, and walls no core round it (#533)', () => {
 		for (const inside of all) {
+			const { stair } = inside;
+			const c = stair.core;
+			const shaft = stair.shaft;
+			const onStair = (x: number, z: number) =>
+				x > c.x0 + 1e-6 && x < c.x1 - 1e-6 && z > c.z0 + 1e-6 && z < c.z1 - 1e-6;
+			const inShaft = (x: number, z: number) =>
+				!!shaft &&
+				x >= shaft.x0 - 1e-6 &&
+				x <= shaft.x1 + 1e-6 &&
+				z >= shaft.z0 - 1e-6 &&
+				z <= shaft.z1 + 1e-6;
 			inside.floors.forEach((f, k) => {
 				if (k > 0) expect(f.floorHole).not.toBeNull();
 				if (k < inside.floors.length - 1) expect(f.ceilingHole).not.toBeNull();
-				const core = f.walls.filter((w) => w.kind === 'core');
-				expect(core).toHaveLength(5);
-				expect(core.flatMap((w) => w.gaps)).toHaveLength(1);
+				// No wall on the stair's footprint but the lift's shaft: the flights are open.
+				for (const w of f.walls) {
+					for (const t of [0.1, 0.5, 0.9]) {
+						const x = w.a[0] + (w.b[0] - w.a[0]) * t,
+							z = w.a[1] + (w.b[1] - w.a[1]) * t;
+						if (onStair(x, z))
+							expect(
+								w.kind === 'lift' && inShaft(x, z),
+								`building ${inside.id} floor ${f.level}: a ${w.kind} wall on the stair`
+							).toBe(true);
+					}
+				}
+				// The open side faces the spine: the stair's front, where its door is, is clear.
+				expect(onStair(stair.door[0], stair.door[1])).toBe(false);
 			});
+			// Railed: beside every flight, and round the hole on every floor above the street.
+			expect(stair.rails.length).toBeGreaterThanOrEqual(stair.flights.length * 3);
 		}
 	});
 
@@ -212,9 +249,10 @@ export function interiorChecks({ city, ids, other, squareFloors, minProbes }: In
 				const under = f.boxes.some((b) => inBox(b, probe));
 				expect(under || f.boxes.some((b) => inBox(b, { x: cx, y: f.y - 0.05, z: cz }))).toBe(true);
 			}
-			// Every flight's middle step has a box under its tread.
+			// Every flight's middle has a box under it.
 			for (const fl of stair.flights) {
-				const mid = 0.5;
+				// Off the middle: there two of the ramp's slices (#533) meet, edge to edge.
+				const mid = 0.47;
 				const p = {
 					x: fl.from[0] + (fl.to[0] - fl.from[0]) * mid,
 					y: fl.y0 + (fl.y1 - fl.y0) * mid - 0.05,

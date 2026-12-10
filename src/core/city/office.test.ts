@@ -447,7 +447,9 @@ describe('office interiors (#317)', () => {
 						const atColumn = floor.columns.some(
 							(c) => Math.max(Math.abs(c[0] - end[0]), Math.abs(c[1] - end[1])) < 0.33
 						);
-						if (!atDoor && !atWall && !atColumn)
+						// A wall's own free end: the spine's, open onto the stair (#533).
+						const atEnd = s < 0.02 || s > ol - 0.02;
+						if (!atDoor && !atWall && !atColumn && !atEnd)
 							bad.push(
 								`${id}/${k} ${p.item} ends ${s.toFixed(2)} m along a ${ol.toFixed(2)} m wall`
 							);

@@ -97,6 +97,17 @@ function frontLines(at: number, width: number) {
 }
 
 function placeBillboard(layout: CityLayout, at: number, width: number): WallBoard | null {
+	// Machinery 4 m behind its legs is too near; on a city with no roof that clear
+	// (the headhouses grew with the open stairs, #533, and the props moved round them), 3 m.
+	return placeBillboardClear(layout, at, width, 4) ?? placeBillboardClear(layout, at, width, 3);
+}
+
+function placeBillboardClear(
+	layout: CityLayout,
+	at: number,
+	width: number,
+	behind: number
+): WallBoard | null {
 	const { south, north } = frontLines(at, width);
 	const { width: w, height: h, legs, back, inset } = BILLBOARD;
 	const found: WallBoard[] = [];
@@ -124,7 +135,7 @@ function placeBillboard(layout: CityLayout, at: number, width: number): WallBoar
 		};
 		if (board.x < BILLBOARD.minX) return;
 		if (shade(layout, i, board) > y) return;
-		if (cluttered(layout, top, board)) return;
+		if (cluttered(layout, top, board, behind)) return;
 		if (blocked(layout, board)) return;
 		found.push(board);
 	});
@@ -155,7 +166,12 @@ function shade(layout: CityLayout, self: number, b: WallBoard): number {
 }
 
 /** Its roof already has a sign, or machinery where its legs stand. */
-function cluttered(layout: CityLayout, top: Rect & { y1: number }, b: WallBoard): boolean {
+function cluttered(
+	layout: CityLayout,
+	top: Rect & { y1: number },
+	b: WallBoard,
+	behind: number
+): boolean {
 	const z0 = b.z - b.width / 2 - 1,
 		z1 = b.z + b.width / 2 + 1;
 	const onRoof = (x: number, z: number) => x >= top.x0 && x <= top.x1 && z >= top.z0 && z <= top.z1;
@@ -164,7 +180,7 @@ function cluttered(layout: CityLayout, top: Rect & { y1: number }, b: WallBoard)
 		(p) =>
 			Math.abs(p.y - top.y1) < 0.01 &&
 			p.kind !== 'rail' &&
-			p.x < b.x + 4 &&
+			p.x < b.x + behind &&
 			p.x > top.x0 - 1 &&
 			p.z > z0 - 2 &&
 			p.z < z1 + 2

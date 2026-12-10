@@ -3,11 +3,11 @@ import { cityProxies } from '../city/biome';
 import { levelsOf, macrossCity, TERRACE_RISE } from '../city/levels';
 import { createFootWorld } from './world';
 import { createPilot, PILOT } from './pilot';
-import { walkTo, type Waypoint } from './walk';
+import { upFlight, walkTo, type Waypoint } from './walk';
 
 /**
  * The pilot walks the city as a player would (#222): in through a street door,
- * up the stair core to the next floor, back down and out, and up a flight of
+ * up the stair to the next floor, back down and out, and up a flight of
  * the city's stairs onto a terrace, never through a floor.
  */
 const layout = macrossCity(1);
@@ -36,20 +36,10 @@ describe('the city on foot (#222)', () => {
 			const m = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2] as const;
 			const street = { x: m[0] + d.out[0] * 4, z: m[1] + d.out[1] * 4 };
 			const st = inside.stair;
-			const [f0, f1] = st.flights as [(typeof st.flights)[0], (typeof st.flights)[0]];
-			const inDoor = {
-				x: st.door[0] * 0.4 + f0.from[0] * 0.6,
-				z: st.door[1] * 0.4 + f0.from[1] * 0.6
-			};
+			// The open stair (#533): along the spine to its foot's landing, up the one flight.
 			const up: Waypoint[] = [
 				{ x: m[0] - d.out[0] * 1.5, z: m[1] - d.out[1] * 1.5 },
-				{ x: st.door[0], z: st.door[1] },
-				inDoor,
-				{ x: f0.from[0], z: f0.from[1] },
-				{ x: f0.to[0], z: f0.to[1] },
-				{ x: f1.from[0], z: f1.from[1] },
-				{ x: f1.to[0], z: f1.to[1] },
-				inDoor
+				...upFlight(st.door, st.flights[0]!)
 			];
 			const start = createPilot({ x: street.x, y: 0, z: street.z }, 0);
 			const climbed = walkTo(start, up, world, PILOT);

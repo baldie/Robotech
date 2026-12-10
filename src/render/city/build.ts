@@ -883,11 +883,11 @@ function prop(g: Geo, p: Prop, lowPower: boolean) {
 			break;
 		}
 		case 'headhouse': {
-			// The stair's headhouse (#409): the core's own footprint, in the building's colour a
-			// shade deeper, like its parapet; a pale flat top, and the door the stair comes out of
-			// (the pilot's door cut opens it). Sized in metres, its door toward +z.
-			const hx = CORE.a,
-				hz = (CORE.b1 - CORE.b0) / 2;
+			// The stair's headhouse (#409): the open stair's own footprint (#533), in the building's
+			// colour a shade deeper, like its parapet; a pale flat top, and the door the stair comes
+			// out of in its far end (the pilot's door cut opens it). Sized in metres, its door toward +z.
+			const hx = (CORE.b1 - CORE.b0) / 2,
+				hz = CORE.a;
 			g.box(
 				-hx,
 				hx,
