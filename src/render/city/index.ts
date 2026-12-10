@@ -116,7 +116,8 @@ const uniforms = [
 	'glassTint',
 	'curtainTint',
 	'tram',
-	'pixel'
+	'pixel',
+	'clock'
 ];
 
 /** One asphalt texture a scene, made in code (asphalt.ts): every city material shares it. */
@@ -198,6 +199,7 @@ export function cityMaterial(
 	m.setVector3('curtainTint', new Vector3(...look.curtain));
 	m.setFloat('tram', 0);
 	m.setFloat('pixel', 0.0015);
+	m.setFloat('clock', 0);
 	return m;
 }
 
@@ -231,7 +233,14 @@ function seePlan(scene: Scene, layout: CityLayout): SeePlan {
 	return { mask, texture, rect };
 }
 
-export function toMesh(geo: Geo, name: string, scene: Scene, editable = false): Mesh {
+export function toMesh(
+	geo: Geo,
+	name: string,
+	scene: Scene,
+	editable = false,
+	/** Its faces' patterns rewritten in place later (#626, the ceiling lights): a dynamic face buffer. */
+	liveFaces = false
+): Mesh {
 	const mesh = new Mesh(name, scene);
 	const data = new VertexData();
 	data.positions = geo.positions;
@@ -243,7 +252,7 @@ export function toMesh(geo: Geo, name: string, scene: Scene, editable = false): 
 	data.applyToMesh(mesh, false);
 	// Its triangles rewritten in place later (#454, IndexEditor): a dynamic index buffer.
 	if (editable) mesh.setIndices(geo.indices, geo.vertexCount, true);
-	if (geo.faces.length) mesh.setVerticesData('face', geo.faces, false, 4);
+	if (geo.faces.length) mesh.setVerticesData('face', geo.faces, liveFaces, 4);
 	// On the GPU now: let go of the CPU copies. Babylon keeps a non-updatable
 	// buffer's data for life otherwise, tens of megabytes for a whole city.
 	mesh.geometry?.clearCachedData();

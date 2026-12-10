@@ -340,6 +340,22 @@ export function lampGeometry(): Geo {
 	return g;
 }
 
+/**
+ * One prop or sign board alone, in world metres, as the shell draws it: for the
+ * check that what stands on a roof stays above that roof (#628).
+ */
+export function propGeometry(p: Prop, lowPower = false): Geo {
+	const g = new Geo();
+	if (p.kind === 'beacon') post(g, p);
+	else prop(g, p, lowPower);
+	return g;
+}
+export function boardGeometry(s: Sign): Geo {
+	const g = new Geo();
+	board(g, s);
+	return g;
+}
+
 /** A warning light's own post, on a tower's corner. */
 function post(g: Geo, p: Prop) {
 	g.place = { x: p.x, y: p.y, z: p.z, yaw: 0, size: 1 };
@@ -810,12 +826,14 @@ function prop(g: Geo, p: Prop, lowPower: boolean) {
 			break;
 		}
 		case 'dome': {
-			// Sized in metres already: undo the prop scale. A drum, then the dome on it.
+			// Sized in metres already: undo the prop scale. A drum, then the dome on it:
+			// the ball's lower half pressed flat on the roof, never through it into the
+			// top floor (#628).
 			const r = p.size;
 			g.place = { ...g.place, size: 1 };
 			const drum = face(C.dome, P.plain);
 			g.cylinder(0, 0, r * 1.04, r * 1.04, 0, 1.5, 12, drum, null);
-			g.blob(0, 1.5, 0, r, r * 0.75, face(body, P.plain), lowPower ? 0 : 1);
+			g.blob(0, 1.5, 0, r, r * 0.75, face(body, P.plain), lowPower ? 0 : 1, 0);
 			break;
 		}
 		case 'bench':

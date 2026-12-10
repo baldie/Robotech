@@ -31,7 +31,23 @@ import { Geo, P, rgb, scaleRGB, type FaceStyle, type Pattern, type RGB } from '.
 export interface InteriorGeometry {
 	readonly solid: Geo;
 	readonly glass: Geo;
+	/**
+	 * Where each drawn floor's ceiling lights are in `solid` (#626): floor
+	 * `floor`'s lights in order, LIGHT_VERTICES vertices each from `start`,
+	 * so a light can be put out in place.
+	 */
+	readonly lights: readonly LightRun[];
 }
+
+/** One floor's ceiling lights in the solid mesh (#626). */
+export interface LightRun {
+	readonly floor: number;
+	readonly start: number;
+	readonly count: number;
+}
+
+/** Vertices in one ceiling light's panel. */
+export const LIGHT_VERTICES = 4;
 
 export interface InteriorOptions {
 	/** The buildings' colours, '#rrggbb', indexed like core's PALETTE. */
@@ -571,6 +587,7 @@ export function* buildInteriorSteps(
 ): Generator<void, InteriorGeometry, void> {
 	const solid = new Geo();
 	const glass = new Geo();
+	const lights: LightRun[] = [];
 	const colours = palette.map(rgb);
 	const wanted = floors ? new Set(floors) : null;
 	const wall = face(C.wall, P.plain);
@@ -598,7 +615,9 @@ export function* buildInteriorSteps(
 		for (const h of above) holeRim(solid, h, f.y, rim);
 		// The stair's hole (#533): open, so its slab's edge shows all round.
 		if (f.floorHole) holeRim(solid, f.floorHole, f.y, rim);
+		const start = solid.vertexCount;
 		for (const r of f.lights) lightPanel(solid, r, f.ceiling - 0.02, light);
+		if (f.lights.length) lights.push({ floor: k, start, count: f.lights.length });
 		for (const w of f.perimeter) perimeter(solid, glass, w, wall, f.ceiling, lite);
 		const faces: WallFace[] = [];
 		for (const w of f.walls)
@@ -649,7 +668,7 @@ export function* buildInteriorSteps(
 		);
 	}
 	if (leaves && (!wanted || wanted.has(0))) for (const d of inside.doors) streetDoor(solid, d);
-	return { solid, glass };
+	return { solid, glass, lights };
 }
 
 /**

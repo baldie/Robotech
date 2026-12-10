@@ -14,6 +14,7 @@ import { fitLobbies } from '../../core/city/stream';
 import type { FootWorld } from '../../core/onfoot/world';
 import { buildInteriorSteps, type InteriorGeometry } from './interior';
 import { createInteriorView, type InteriorMeshes } from './interiorView';
+import type { CeilingLights } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
 
 type Kind = 'full' | 'lobby' | 'room';
@@ -62,12 +63,15 @@ export function createInsideViews(
 	{
 		offices = false,
 		sliced = true,
-		wrecks = false
+		wrecks = false,
+		lights = null
 	}: {
 		offices?: boolean;
 		sliced?: boolean;
 		/** With Building destruction on (#531): a badly hurt building's offices are wrecked. */
 		wrecks?: boolean;
+		/** With Building destruction on (#626): a hurt building's ceiling lights go out. */
+		lights?: CeilingLights | null;
 	} = {}
 ): InsideViews {
 	const slots = new Map<number, { full?: Slot; lobby?: Slot; room?: Slot }>();
@@ -99,7 +103,16 @@ export function createInsideViews(
 			leaves: false,
 			geometry: r.value,
 			furnish: slot.kind === 'full',
-			...(wrecks ? { wrecked: () => world.interiors.isWrecked(id) } : {})
+			...(wrecks ? { wrecked: () => world.interiors.isWrecked(id) } : {}),
+			...(lights
+				? {
+						lights: {
+							update: () => lights.update(id, slot.inside),
+							state: (k: number, j: number) => lights.state(id, k, j),
+							phase: (k: number, j: number) => lights.phase(id, k, j)
+						}
+					}
+				: {})
 		});
 		return true;
 	}

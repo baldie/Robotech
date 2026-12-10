@@ -44,6 +44,7 @@ import { aimedButton, buttonPanel } from '../../core/city/liftButtons';
 import { DOOR_CUTS } from './index';
 import { createInsideViews } from './insideViews';
 import type { AllInsides } from './allInsides';
+import type { CeilingLights } from '../../core/city/ceilingLights';
 import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { createPilotView, type PilotView } from './pilotView';
@@ -88,6 +89,8 @@ export interface FootStageOptions {
 	 * Veritech, drawn here while the pilot is out. Absent, #410's as ever.
 	 */
 	readonly all?: AllInsides | null;
+	/** Building destruction (#626): a hurt building's ceiling lights go out. Null, never. */
+	readonly lights?: CeilingLights | null;
 }
 
 export interface FootStage {
@@ -137,7 +140,8 @@ export function createFootStage(
 		lowPower = false,
 		reserve = 0,
 		wrecks = false,
-		all = null
+		all = null,
+		lights = null
 	}: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
@@ -150,7 +154,13 @@ export function createFootStage(
 	let travel = 0;
 
 	const views =
-		all?.views ?? createInsideViews(scene, world, look, { offices, sliced: stream, wrecks });
+		all?.views ??
+		createInsideViews(scene, world, look, {
+			offices,
+			sliced: stream,
+			wrecks,
+			lights
+		});
 	const budget = lowPower ? FRAME_MS.lowPower : FRAME_MS.desktop;
 	let lobbies: number[] = [];
 	let pickupView: PickupView | null = null;

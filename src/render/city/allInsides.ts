@@ -14,6 +14,7 @@ import type { FootWorld } from '../../core/onfoot/world';
 import type { CityView } from './index';
 import { createInsideViews, type InsideViews } from './insideViews';
 import type { CityLook } from './looks';
+import type { CeilingLights } from '../../core/city/ceilingLights';
 
 /**
  * Above this height (m) the Veritech stops bringing insides in: from high over
@@ -55,9 +56,13 @@ export function createAllInsides(
 	city: CityView,
 	look: CityLook,
 	tuning: StreamTuning,
-	{ offices = false, wrecks = false }: { offices?: boolean; wrecks?: boolean } = {}
+	{
+		offices = false,
+		wrecks = false,
+		lights = null
+	}: { offices?: boolean; wrecks?: boolean; lights?: CeilingLights | null } = {}
 ): AllInsides {
-	const views = createInsideViews(scene, world, look, { offices, sliced: true, wrecks });
+	const views = createInsideViews(scene, world, look, { offices, sliced: true, wrecks, lights });
 	let seen = -1;
 	/** The milliseconds spent here over the last frames, for a headless check. */
 	const spent: number[] = [];
