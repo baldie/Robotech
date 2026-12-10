@@ -32,7 +32,7 @@ const shutterTriangles = (lowPower: boolean) =>
 	(lowPower ? SHUTTERS.maxLowPower : SHUTTERS.max) * SHUTTERS.triangles +
 	LIFTS.slots * LIFTS.trianglesPerSlot +
 	LIFT_BUTTON_TRIANGLES +
-	// Minmei's cassette (#450), with its toggle on: the tape, stereo and signs, near.
+	// Minmei's cassette (#450, standard since #623): the tape, stereo and signs, near.
 	CASSETTE_TRIANGLES +
 	// The depots' doors, racks and roof marks and the carried toolkit (#446), with Repair on.
 	DEPOT_TRIANGLES;

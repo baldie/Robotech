@@ -366,7 +366,7 @@ export interface RunRules {
 		readonly seed: number;
 	} | null;
 	/**
-	 * Minmei's cassette (#450, Options > Experimental > Minmei's cassette; the
+	 * Minmei's cassette (#450, standard since #623, `?cassette=off`; the
 	 * city, on foot): where the record store and the stereo are, the roof
 	 * height at a point on plan (the held cross over them), and the tuning.
 	 * Absent or null: no cassette.

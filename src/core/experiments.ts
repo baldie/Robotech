@@ -118,15 +118,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'clean', label: 'Clean' }
 		]
 	}),
-	// `?cassette=on` (core/cassette, render/city/cassetteView, ui/cassetteAudio): Minmei's cassette.
-	toggle({
-		param: 'cassette',
-		on: 'on',
-		label: "Minmei's cassette",
-		about:
-			'On foot: find the tape in a record store, play it on a stereo across the city, and the Zentraedi in earshot stand transfixed',
-		issue: 450
-	}),
 	// `?sdf1=old` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b, mission/breach
 	// sdf1Layout): the new CGTrader SDF-1 is the standard since #595 (verdict B); this
 	// brings back the old one, the kill switch, until it is deleted.
