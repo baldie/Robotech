@@ -24,7 +24,17 @@ export interface Music {
 	 * gesture still waits, so it starts from the top when it gets one.
 	 */
 	restart(): void;
+	/**
+	 * Every frame: the volume (0-1) the music dips to under a song in the
+	 * world, Minmei's cassette from the stereo (#569). Eased, so it never
+	 * jumps; ignored while the Sound mute silences that song. (iOS fixes an
+	 * element's volume, so there it does not dip.)
+	 */
+	duck(volume: number): void;
 }
+
+/** Most the music's volume moves per `duck` call: about 0.3 s end to end at 60 fps. */
+const DUCK_STEP = 0.05;
 
 type Store = Parameters<typeof loadMute>[0];
 
@@ -104,5 +114,12 @@ export function startMusic(
 		if (musicBroken) return;
 		music.currentTime = 0;
 	}
-	return { play, restart };
+	function duck(volume: number) {
+		const target = mutes.sound ? 1 : Math.min(1, Math.max(0, volume));
+		const now = music.volume;
+		if (now === target) return;
+		music.volume =
+			Math.abs(target - now) <= DUCK_STEP ? target : now + Math.sign(target - now) * DUCK_STEP;
+	}
+	return { play, restart, duck };
 }

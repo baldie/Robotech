@@ -53,7 +53,7 @@ import {
 	cutsceneOn,
 	shotView
 } from './core/cassette/cassette';
-import { pickSongStyle } from './core/audio/cassetteSong';
+import { musicDuck } from './core/audio/cassetteSong';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
 import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
@@ -1210,6 +1210,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	kit?.show(c && sites ? c.phase : null);
 	if (!c || !kit || !sites) {
 		if (tapeMark && !tapeMark.hidden) tapeMark.hidden = true;
+		soundtrack.duck(1);
 		return;
 	}
 	cassetteView ??= kit.view();
@@ -1221,15 +1222,18 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 		document.body.dataset['cassetteDrawn'] = said;
 	const carried = c.phase === 'carried';
 	if (tapeMark && tapeMark.hidden === carried) tapeMark.hidden = !carried;
-	if (!cassetteAudioAsked && c.phase === 'playing') {
+	// David's recording (#569): fetched once the tape is picked up, never at boot.
+	if (!cassetteAudioAsked && (carried || c.phase === 'playing')) {
 		cassetteAudioAsked = true;
 		void import('./ui/cassetteAudio')
 			.then(({ createCassetteAudio }) => {
-				cassetteAudio = createCassetteAudio(engineSound, pickSongStyle(search));
+				cassetteAudio = createCassetteAudio(engineSound);
 			})
 			.catch((error: unknown) => console.error("Minmei's cassette could not load", error));
 	}
-	cassetteAudio?.frame(sites.stereo.at, live && c.phase === 'playing', ear);
+	const heard = cassetteAudio?.frame(sites.stereo.at, live && c.phase === 'playing', ear) ?? 0;
+	// The soundtrack dips under the song near the stereo.
+	soundtrack.duck(musicDuck(heard));
 }
 /** The Get out / Get in button (#222): which, if either, the run allows now. */
 function exitOffer(): ExitOffer {
@@ -1278,6 +1282,8 @@ function reset(again = false) {
 	shieldSound.stop();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
 	soundtrack.restart();
+	// And Minmei's song from its top, when the tape goes in again (#569).
+	cassetteAudio?.rewind();
 	// The doors' slam must not play on into the new run (#234 review).
 	engineSound.stopDoors();
 	engineSound.film.stop();
