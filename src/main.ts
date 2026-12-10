@@ -184,6 +184,7 @@ import {
 } from './core/gun/aim';
 import { leadAlive } from './core/guide/lead';
 import { LOOK, pickLookTilt } from './core/guardian/look';
+import { pickStrafe } from './core/input/strafe';
 import { createGunView, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
 import { pickGunFx } from './core/gun/fx';
 import { createMissileView } from './render/missiles';
@@ -242,6 +243,7 @@ import { createMia } from './ui/hud/mia';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
+import { pickPodWalk } from './core/foes/podGait';
 import { foeLook, pickPods, podVoice } from './core/foes/pods';
 import {
 	canRetry,
@@ -350,12 +352,19 @@ const mouseAim = pickMouseAim(search);
 const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
 /** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
 const lookTilt = pickLookTilt(search);
+/**
+ * Strafing on the ground (#657): A/D, the left stick's x and the first thumb
+ * move Guardian, Battloid and the pilot sideways. On; `?strafe=off`, a debug
+ * kill switch, brings back the old turning.
+ */
+const strafe = pickStrafe(search);
 /** The street seat's tilt a step back (#546), to draw it between steps. */
 let lookBefore = 0;
 const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
 	foot: onFoot,
 	mouseLook: mouseAim,
+	strafe,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
 });
@@ -387,6 +396,8 @@ const spareTuning = death ? pickSpare(search) : null;
 const waves = pickWaves(search);
 // The battle pods (#448, standard since #619, `?pods=off`): the intruder and the fodder walk.
 const pods = pickPods(search);
+// ...on their legs (#653, standard), `?podwalk=off` the kill switch: they float on their bob.
+const podWalk = pickPodWalk(search);
 const shieldTuning = { ...defaultShieldTuning };
 const shieldSound = createShieldAudio(shieldOn);
 // The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
@@ -548,7 +559,11 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		// On foot (#222): out of Guardian or Battloid standing still, into the city at human scale.
 		foot:
 			guardianTuning && guardianCode?.foot && city.foot
-				? { tuning: guardianCode.foot.PILOT, world: city.foot.world, code: guardianCode.foot }
+				? {
+						tuning: { ...guardianCode.foot.PILOT, faceLook: strafe },
+						world: city.foot.world,
+						code: guardianCode.foot
+					}
 				: null,
 		death,
 		// Minmei's cassette (#450): on foot only, so with on foot's rules.
@@ -2124,7 +2139,7 @@ engine.runRenderLoop(() => {
 			lead.orientation,
 			alpha,
 			lead.moving,
-			foeLook(lead, pods)
+			foeLook(lead, pods, podWalk, alpha)
 		);
 	else game.mission.update(run.missionBefore, run.mission, alpha);
 	// The wave's other foes (#447), each a copy of the intruder's model.
@@ -2136,7 +2151,7 @@ engine.runRenderLoop(() => {
 				now: foe.position,
 				orientation: foe.orientation,
 				moving: foe.moving,
-				look: foeLook(foe, pods)
+				look: foeLook(foe, pods, podWalk, alpha)
 			})),
 		alpha
 	);

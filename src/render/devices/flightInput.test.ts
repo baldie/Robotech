@@ -139,7 +139,14 @@ it('accumulates throttle only on steps, and clears held flight keys when focus l
 	emit(canvas, 'wheel', { deltaX: 0, deltaY: -200, deltaMode: 0 });
 	emit(canvas, 'blur');
 	page.activeElement = new EventTarget();
-	expect(input.sampleStep(400)).toEqual({ throttle: 0.6, pitch: 0, yaw: 0, roll: 0, boost: false });
+	expect(input.sampleStep(400)).toEqual({
+		throttle: 0.6,
+		pitch: 0,
+		yaw: 0,
+		roll: 0,
+		boost: false,
+		ground: { turn: 0, strafe: 0 }
+	});
 	emit(canvas, 'mousemove', { clientX: 220, clientY: 80 });
 	expect(input.sampleStep(16).yaw).toBe(0);
 	input.reset();
@@ -1069,5 +1076,46 @@ describe('the right stick looks up and down in the machine (#546)', () => {
 		input.setFoot(true);
 		input.pollFrame();
 		expect(input.lookTilt).toBe(0);
+	});
+});
+
+describe('strafing on the ground (#657)', () => {
+	it("reads D as the fighter's roll and the walker's strafe, never its turn", () => {
+		emit(canvas, 'keydown', { code: 'KeyD' });
+		expect(input.sampleStep(16)).toMatchObject({ roll: 1, ground: { turn: 0, strafe: 1 } });
+		emit(canvas, 'keyup', { code: 'KeyD' });
+		emit(canvas, 'keydown', { code: 'KeyA' });
+		expect(input.sampleStep(16)).toMatchObject({ roll: -1, ground: { turn: 0, strafe: -1 } });
+		// The arrows turn.
+		emit(canvas, 'keydown', { code: 'ArrowRight' });
+		expect(input.sampleStep(16)).toMatchObject({ yaw: 1, ground: { turn: 1, strafe: -1 } });
+	});
+
+	it("strafes on the pad's left stick and turns on its right stick", () => {
+		const p = pad(0, 1);
+		pads = [p];
+		input.pollFrame();
+		expect(input.sampleStep(16)).toMatchObject({ yaw: 1, ground: { turn: 0, strafe: 1 } });
+		p.axes = [0, 0, -1, 0];
+		input.pollFrame();
+		expect(input.sampleStep(16)).toMatchObject({ yaw: 0, ground: { turn: -1, strafe: 0 } });
+	});
+
+	it('drag: the first finger strafes and the second turns', () => {
+		touch('pointerdown', 1, 100, 60);
+		touch('pointermove', 1, 115, 60);
+		expect(input.sampleStep(16)).toMatchObject({ yaw: 1, ground: { turn: 0, strafe: 1 } });
+		touch('pointerdown', 2, 180, 60);
+		touch('pointermove', 2, 165, 60);
+		expect(input.sampleStep(16)).toMatchObject({ ground: { turn: -1, strafe: 1 } });
+	});
+
+	it('with ?strafe=off reads no ground, so A and D turn the machine as before', () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { strafe: false });
+		emit(canvas, 'keydown', { code: 'KeyD' });
+		const step = input.sampleStep(16);
+		expect(step.roll).toBe(1);
+		expect(step.ground).toBeUndefined();
 	});
 });
