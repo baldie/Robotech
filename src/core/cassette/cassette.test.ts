@@ -57,10 +57,13 @@ const run = (lead: Lead, ms: number) => {
 };
 
 describe("Minmei's cassette (#450)", () => {
-	it('is off unless Options > Experimental turns it on', () => {
-		expect(cassetteEnabled('')).toBe(false);
+	it('is on by default (#623); ?cassette=off is the kill switch', () => {
+		expect(cassetteEnabled('')).toBe(true);
 		expect(cassetteEnabled('?cassette=on')).toBe(true);
 		expect(cassetteEnabled('?cassette=off')).toBe(false);
+		expect(cassetteEnabled('?cassette= OFF ')).toBe(false);
+		expect(cassetteEnabled('?cassette=0')).toBe(false);
+		expect(cassetteEnabled('?cassette=false')).toBe(false);
 	});
 
 	it('puts the record store and the stereo in two shops far apart, the same every time (#439)', () => {

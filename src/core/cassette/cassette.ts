@@ -23,7 +23,7 @@
  *   Zentraedi wakes. Either shop falling before the song is played loses it
  *   for the run (#531).
  *
- * Off unless Options > Experimental > Minmei's cassette (`?cassette=on`).
+ * Standard since David kept it (#606, #623); `?cassette=off` is the kill switch.
  * Engine-free and seeded. Every number in CASSETTE is a guess (taste:pacing),
  * not yet seen by David.
  */
@@ -78,9 +78,10 @@ export const CASSETTE = {
 
 export type CassetteTuning = typeof CASSETTE;
 
-/** `?cassette=on` (Options > Experimental, #450): Minmei's cassette is in the city. Off by default. */
+/** Minmei's cassette is in the city (#450, standard since #623); false with `?cassette=off`, `0` or `false`. */
 export function cassetteEnabled(search: string): boolean {
-	return new URLSearchParams(search).get('cassette')?.trim().toLowerCase() === 'on';
+	const word = new URLSearchParams(search).get('cassette')?.trim().toLowerCase();
+	return word !== 'off' && word !== '0' && word !== 'false';
 }
 
 /** Where the tape is this run: on its shelf, in the pilot's hand, in the stereo, or the stereo destroyed. */

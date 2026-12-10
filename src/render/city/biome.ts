@@ -158,8 +158,8 @@ export interface CityBiome {
 		view(): BayView;
 	};
 	/**
-	 * Minmei's cassette (#450, with Options > Experimental > Minmei's
-	 * cassette): where the record store and the stereo are, the roof height at
+	 * Minmei's cassette (#450, standard since #623, `?cassette=off`):
+	 * where the record store and the stereo are, the roof height at
 	 * a point on plan (0 over the street), and what draws them, each worked
 	 * out the first time it is asked for.
 	 */

@@ -124,7 +124,7 @@ describe('the experiment registry (#255)', () => {
 		// protoculture (#361), the alert marks and spotted sting (#469), the
 		// dumbfire crate's look (#445, replaced by David's model in #539), and
 		// death, the spare, the run meters, building destruction and the battle
-		// pods (#619).
+		// pods (#619), and Minmei's cassette (#623).
 		for (const decided of [
 			'alertmark',
 			'autopilot',
@@ -135,6 +135,7 @@ describe('the experiment registry (#255)', () => {
 			'breakables',
 			'buildings',
 			'carcolours',
+			'cassette',
 			'death',
 			'dumbcrate',
 			'enemy',
@@ -206,6 +207,12 @@ describe('stored experiments', () => {
 		expect(experimentSearch('', five, EXPERIMENTS)).toBe('');
 		for (const param of Object.keys(five))
 			expect(EXPERIMENTS.some((e) => e.param === param)).toBe(false);
+	});
+	it("ignores a stored Minmei's cassette switch: standard now (#623)", () => {
+		const old = { cassette: 'on' };
+		expect(loadExperiments(memory(JSON.stringify(old)), EXPERIMENTS)).toEqual({});
+		expect(experimentSearch('', old, EXPERIMENTS)).toBe('');
+		expect(EXPERIMENTS.some((e) => e.param === 'cassette')).toBe(false);
 	});
 	it('reads a corrupt, blocked or missing store as empty, and never throws', () => {
 		expect(loadExperiments(memory('{nope'), registry)).toEqual({});
