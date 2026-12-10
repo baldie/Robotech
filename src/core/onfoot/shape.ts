@@ -13,6 +13,13 @@ import type { Box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import { tuningAt, type GuardianTuning, type ModeState } from '../guardian/mode';
 import { rotateVector } from '../math';
+import { TAKEOFF } from '../spare/takeoff';
+
+/**
+ * The VF-1 Fighter as the pilot meets it on its wheels (#674): its fuselage,
+ * 14.2 m long; the top over the pivot. A guess off the model's size.
+ */
+export const WHEELED_BODY = { halfWidth: 1.8, halfLength: 7.1, top: 1.6 } as const;
 
 /** The heading of a level craft (radians: 0 faces +z, turning toward +x). */
 export function headingOf(craft: FlightState): number {
@@ -27,11 +34,16 @@ export function headingOf(craft: FlightState): number {
  * fitted parts instead (machineSolids, #523).
  */
 export function machineBox(craft: FlightState, mode: ModeState, tuning: GuardianTuning): Box {
-	const t = tuningAt(tuning, mode.stand, mode.park);
-	const sole = craft.position.y - t.footHeight;
-	const top = craft.position.y + 2 + mode.stand;
 	const psi = headingOf(craft);
-	const half = { x: 2.4, y: (top - sole) / 2, z: 4.2 - 1.8 * mode.stand };
+	// The spare waiting on its wheels (#674): the fuselage, its pivot
+	// `rideHeight` over the street. The wings stand clear over the pilot's head.
+	const wheels = mode.form === 'fighter' && mode.progress === 0 && mode.stand === 0;
+	const t = tuningAt(tuning, mode.stand, mode.park);
+	const sole = craft.position.y - (wheels ? TAKEOFF.rideHeight : t.footHeight);
+	const top = craft.position.y + (wheels ? WHEELED_BODY.top : 2 + mode.stand);
+	const half = wheels
+		? { x: WHEELED_BODY.halfWidth, y: (top - sole) / 2, z: WHEELED_BODY.halfLength }
+		: { x: 2.4, y: (top - sole) / 2, z: 4.2 - 1.8 * mode.stand };
 	return {
 		center: { x: craft.position.x, y: (sole + top) / 2, z: craft.position.z },
 		half,
