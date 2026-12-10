@@ -11,16 +11,23 @@
  */
 export interface ExitPresses {
 	pressExit(): void;
+	/** Held down, or let go (#446: hold to repair); absent, a press is all it is. */
+	holdExit?(on: boolean): void;
 }
 
-/** `take` and `play`: Minmei's cassette (#450), on the same slot on foot. */
-export type ExitOffer = 'out' | 'in' | 'take' | 'play' | null;
+/**
+ * `take` and `play`: Minmei's cassette (#450), on the same slot on foot.
+ * `kit` and `repair`: a depot's toolkit, and the hold that repairs (#446).
+ */
+export type ExitOffer = 'out' | 'in' | 'take' | 'play' | 'kit' | 'repair' | null;
 
 const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	out: 'Get out',
 	in: 'Get in',
 	take: 'Take tape',
-	play: 'Play tape'
+	play: 'Play tape',
+	kit: 'Take toolkit',
+	repair: 'Hold: repair'
 };
 /** The thumb column below it, in order (index.html). */
 const COLUMN = ['transform', 'battloid', 'fire'];
@@ -31,8 +38,10 @@ export function bindExitButton(button: HTMLElement, input: ExitPresses) {
 		event.preventDefault();
 		button.setPointerCapture?.(event.pointerId);
 		input.pressExit();
+		input.holdExit?.(true);
 	});
 	const release = (event: Event) => {
+		input.holdExit?.(false);
 		const id = (event as PointerEvent).pointerId;
 		if (id !== undefined && button.hasPointerCapture?.(id)) button.releasePointerCapture?.(id);
 	};
@@ -49,6 +58,7 @@ export function bindExitButton(button: HTMLElement, input: ExitPresses) {
 	});
 	button.addEventListener('lostpointercapture', () => {
 		pointer = null;
+		input.holdExit?.(false);
 	});
 	let shown: ExitOffer = null;
 	let slot = -1;
@@ -59,6 +69,7 @@ export function bindExitButton(button: HTMLElement, input: ExitPresses) {
 				shown = offer;
 				button.hidden = !offer;
 				if (offer) button.textContent = LABEL[offer];
+				if (!offer) input.holdExit?.(false);
 				if (!offer && pointer !== null) {
 					button.releasePointerCapture?.(pointer);
 					pointer = null;

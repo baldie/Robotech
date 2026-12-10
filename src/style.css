@@ -704,6 +704,61 @@ nav,
 	right: 0.8rem;
 }
 
+/* Repair (#446): the toolkit carried, a red box with its handle, by the tape;
+   and the plain radial that fills while the button is held beside the
+   Veritech, over the middle of the screen, never taking a touch. */
+#instruments > #toolkit {
+	position: relative;
+	width: 3rem;
+	height: 1.7rem;
+	margin: 0.6rem 0 var(--ui-space-1);
+	border-radius: 0.2rem;
+	background: #b8452f;
+	border: 2px solid #3a1a14;
+	pointer-events: none;
+}
+#instruments > #toolkit[hidden] {
+	display: none;
+}
+#toolkit::before {
+	content: '';
+	position: absolute;
+	left: 0.8rem;
+	right: 0.8rem;
+	top: -0.65rem;
+	height: 0.45rem;
+	border: 2px solid #3a1a14;
+	border-bottom: none;
+	border-radius: 0.2rem 0.2rem 0 0;
+}
+#repair-ring {
+	position: fixed;
+	left: 50%;
+	top: 50%;
+	width: 5.5rem;
+	height: 5.5rem;
+	transform: translate(-50%, -50%) rotate(-90deg);
+	pointer-events: none;
+}
+#repair-ring[hidden] {
+	display: none;
+}
+#repair-ring circle {
+	fill: none;
+	stroke-width: 9;
+}
+#repair-ring .track {
+	stroke: rgba(20, 22, 18, 0.45);
+}
+#repair-ring .fill {
+	stroke: #eeeee6;
+	stroke-dasharray: 100;
+	stroke-dashoffset: 100;
+}
+body.ended #repair-ring {
+	visibility: hidden;
+}
+
 /* The waves (#447): a pip a wave, top centre, clear of the radar and the
    thumb column; never takes a touch. The victory stamp lies over the frozen
    scene like the MIA screen's, and a tap on it goes again. */
