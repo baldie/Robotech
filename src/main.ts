@@ -90,6 +90,7 @@ import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButto
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
 import { bindExitButton } from './ui/hud/exitButton';
+import { bindLiftPanel } from './ui/hud/liftPanel';
 import type { FootStage } from './render/city/footStage';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
@@ -624,7 +625,11 @@ const runInput: RunInput = {
 	aim: () => sightNow(),
 	missile: () => input.consumeMissile(),
 	exit: () => input.consumeExit(),
-	foot: () => footSteer(run.foot) ?? input.sampleFoot(STEP_MS)
+	foot: () => {
+		const intent = footSteer(run.foot) ?? input.sampleFoot(STEP_MS);
+		// A lift's ride (#465) holds the pilot still, then moves them once under the black.
+		return footStage?.intent(intent) ?? intent;
+	}
 };
 // The gun pod's tracers, muzzle flash and impacts (#220): two draw calls, pooled.
 const gunView = createGunView(game.scene);
@@ -765,6 +770,13 @@ const padReplay = createPadReplay();
  * out in a city; put away with it.
  */
 let footStage: FootStage | null = null;
+// The lifts (#465): the floor panel at a lift's doors, and the dip to black over a ride.
+const liftPanel = bindLiftPanel(
+	document.querySelector<HTMLElement>('#lift')!,
+	(index) => footStage?.choose(index) ?? false
+);
+const liftFade = document.querySelector<HTMLElement>('#lift-fade')!;
+let liftFadeShown = 0;
 /** The supplies' view (#443): the city's, once a run has supplies in it. */
 let supplyView: SupplyView | null = null;
 /**
@@ -1465,6 +1477,13 @@ engine.runRenderLoop(() => {
 	const footView = footStage?.frame(pilotNow, dt) ?? null;
 	// The shutters that started up or down this frame (#420).
 	for (const sound of footStage?.sounds ?? []) doorAudio?.play(sound.kind, sound.d);
+	// The lift's panel at its doors, and the ride's dip to black (#465).
+	liftPanel.show(paused ? null : (footStage?.lift ?? null), performance.now());
+	const fadeNow = Math.round((footStage?.fade ?? 0) * 100) / 100;
+	if (fadeNow !== liftFadeShown) {
+		liftFadeShown = fadeNow;
+		liftFade.style.opacity = String(fadeNow);
+	}
 	// The insides round a Veritech standing on the street (#410), built ahead a
 	// slice a frame, so the pilot getting out never waits on one.
 	if (!run.foot && run.mode && run.mode.form !== 'fighter' && run.mode.grounded && cityNow?.foot) {

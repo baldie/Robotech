@@ -15,11 +15,16 @@ import {
 	type NearDoor
 } from '../../core/city/stream';
 import { SHUTTERS } from '../../core/city/shutters';
+import { LIFTS } from '../../core/city/lifts';
 import { buildInterior } from './interior';
 
-/** The shutters' triangles (#420), drawn with the lobbies and taken out of their cap. */
+/**
+ * The shutters' triangles (#420) and the lift's doors, car and lamp (#465),
+ * drawn with the lobbies and taken out of their cap.
+ */
 const shutterTriangles = (lowPower: boolean) =>
-	(lowPower ? SHUTTERS.maxLowPower : SHUTTERS.max) * SHUTTERS.triangles;
+	(lowPower ? SHUTTERS.maxLowPower : SHUTTERS.max) * SHUTTERS.triangles +
+	LIFTS.slots * LIFTS.trianglesPerSlot;
 
 /**
  * What the lobbies round the pilot (#410) cost, on the heaviest cities of

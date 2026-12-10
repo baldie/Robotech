@@ -3,7 +3,8 @@
 // street doors, or step onto its lot, and let go when they leave), the
 // lobbies of the buildings round them with their street doors standing open
 // (#410), those doors cut open in the facade, the shutters in the street doors
-// that go up as the pilot comes to them (#420), and a near clip at human scale.
+// that go up as the pilot comes to them (#420), the lifts in the tall
+// buildings and their rides (#465), and a near clip at human scale.
 // The insides are streamed round the pilot (core/city/stream) and laid out a
 // slice at a time inside FRAME_MS, so walking down a street never hitches.
 import { Vector3 } from '@babylonjs/core/Maths/math';
@@ -26,6 +27,17 @@ import {
 	type ShutterSound
 } from '../../core/city/shutters';
 import { createShutterView } from './shutterView';
+import {
+	createLiftRide,
+	liftFor,
+	LIFTS,
+	stopAt,
+	toDoors,
+	type Lift,
+	type LiftWarp
+} from '../../core/city/lifts';
+import { STAND_STILL, type FootIntent } from '../../core/onfoot/pilot';
+import { createLiftView } from './liftView';
 import { DOOR_CUTS } from './index';
 import { createInsideViews } from './insideViews';
 import type { CityLook } from './looks';
@@ -52,7 +64,15 @@ export interface FootStageOptions {
 	readonly stream?: boolean;
 	/** Shutters in the street doors (#420): `?shutters=off` is false, the doorways as #410 left them. */
 	readonly shutters?: boolean;
+	/** Lifts in the tall buildings (#465): `?elevators=off` is false. */
+	readonly lifts?: boolean;
 	readonly lowPower?: boolean;
+}
+
+/** The lift panel to offer (#465): the stops' buttons, and the one the pilot is at. */
+export interface LiftPanel {
+	readonly labels: readonly string[];
+	readonly at: number;
 }
 
 export interface FootStage {
@@ -67,6 +87,17 @@ export interface FootStage {
 	readonly sounds: readonly ShutterSound[];
 	/** How many shutters drew this frame: for a headless check. */
 	readonly shutters: number;
+	/** The lift panel to show (#465), or null: the pilot is at no lift's doors, or riding. */
+	readonly lift: LiftPanel | null;
+	/** Ride to the panel's stop `index` (#465): one press. False if there is no panel or no ride. */
+	choose(index: number): boolean;
+	/** 0 clear .. 1 black: the screen's dip over a ride (#465). */
+	readonly fade: number;
+	/**
+	 * The pilot's intent this step, through the lift (#465): standing still
+	 * while it rides, and once, under the black, the move to the new floor.
+	 */
+	intent(intent: FootIntent): FootIntent;
 	dispose(): void;
 }
 
@@ -77,7 +108,13 @@ export function createFootStage(
 	look: CityLook,
 	tuning: PilotTuning,
 	protoculture: Protoculture | null = null,
-	{ offices = false, stream = true, shutters = true, lowPower = false }: FootStageOptions = {}
+	{
+		offices = false,
+		stream = true,
+		shutters = true,
+		lifts = true,
+		lowPower = false
+	}: FootStageOptions = {}
 ): FootStage {
 	// Made with the stage, so the model is in by the time the pilot gets out (#421).
 	let pilotView: PilotView | null = createPilotView(scene, look);
@@ -99,6 +136,27 @@ export function createFootStage(
 	const doors = shutters ? createShutters() : null;
 	const shutterView = shutters ? createShutterView(scene, shutterMax) : null;
 	let sounds: readonly ShutterSound[] = [];
+	// The lifts (#465): their doors are shutters with a nearer reach, drawn with the car and lamp.
+	const liftDoors = lifts ? createShutters({ open: LIFTS.open, close: LIFTS.close }) : null;
+	const liftLeaves = lifts ? createShutterView(scene, LIFTS.slots, 'Lift doors') : null;
+	const liftView = lifts ? createLiftView(scene, LIFTS.slots) : null;
+	const ride = createLiftRide();
+	const liftOf = new Map<number, Lift | null>();
+	let riding: Lift | null = null;
+	let panel: { lift: Lift; at: number; offer: LiftPanel } | null = null;
+	let fade = 0;
+	let warp: LiftWarp | null = null;
+	let warped = false;
+	/** A building's lift, once its inside is held: never builds one. */
+	function lift(id: number): Lift | null {
+		if (!liftDoors || id < 0) return null;
+		if (liftOf.has(id)) return liftOf.get(id)!;
+		const inside = world.interiors.peek(id);
+		if (!inside) return null;
+		const l = liftFor(world.layout, inside);
+		liftOf.set(id, l);
+		return l;
+	}
 
 	function nearestDoor(x: number, y: number, z: number): { id: number; door: StreetDoor } | null {
 		let best: { id: number; door: StreetDoor; d: number } | null = null;
@@ -128,6 +186,15 @@ export function createFootStage(
 		doors?.reset();
 		shutterView?.frame([]);
 		sounds = [];
+		ride.reset();
+		riding = null;
+		panel = null;
+		fade = 0;
+		warp = null;
+		warped = false;
+		liftDoors?.reset();
+		liftLeaves?.frame([]);
+		liftView?.frame([]);
 		camera = null;
 		const cam = scene.activeCamera;
 		if (cam && near !== null) cam.minZ = near;
@@ -143,6 +210,27 @@ export function createFootStage(
 		},
 		get shutters() {
 			return shutterView?.drawn ?? 0;
+		},
+		get lift() {
+			return panel?.offer ?? null;
+		},
+		get fade() {
+			return fade;
+		},
+		choose(index) {
+			if (!panel || !ride.go(panel.lift, panel.at, index)) return false;
+			riding = panel.lift;
+			panel = null;
+			return true;
+		},
+		intent(intent) {
+			if (warp) {
+				const to = warp;
+				warp = null;
+				warped = true;
+				return { ...STAND_STILL, warp: to };
+			}
+			return ride.riding ? STAND_STILL : intent;
 		},
 		frame(pilot, dtMs) {
 			if (!pilot) {
@@ -185,7 +273,9 @@ export function createFootStage(
 				undefined,
 				// The shutters' triangles come out of the lobbies' (#420): together, under the line.
 				(lowPower ? LOBBIES.triangles.lowPower : LOBBIES.triangles.desktop) -
-					(shutterView?.triangles ?? 0)
+					(shutterView?.triangles ?? 0) -
+					(liftLeaves?.triangles ?? 0) -
+					(liftView?.triangles ?? 0)
 			);
 			const at = door && door.id === building && views.shown(building) ? door.door : null;
 			const cuts = pickCuts(
@@ -209,6 +299,30 @@ export function createFootStage(
 				shutterView.frame(step.drawn);
 				sounds = step.sounds;
 			}
+			// The lift (#465): the building's, its doors on the pilot's floor, the ride's beats.
+			if (liftDoors && liftLeaves && liftView) {
+				const r = ride.step(dtMs);
+				fade = r.fade;
+				if (r.warp) warp = r.warp;
+				const here = ride.riding ? riding : lift(building);
+				if (!ride.riding) riding = null;
+				const near: ShutterNear[] = [];
+				here?.stops.forEach((s, i) => {
+					const dy = Math.abs(s.y - y);
+					const d = toDoors(s, x, z);
+					if (dy > SHUTTERS.height || d > LOBBIES.close) return;
+					const key = shutterKey(s.door);
+					near.push({ key, door: s.door, d, dy, cut: true, shut: i === r.shut });
+				});
+				const step = liftDoors.step(near, dtMs, LIFTS.slots);
+				liftLeaves.frame(step.drawn);
+				liftView.frame(step.drawn);
+				sounds = doors ? [...sounds, ...step.sounds] : step.sounds;
+				const at = here && !ride.riding ? stopAt(here, x, y, z, LIFTS.panel) : -1;
+				if (!here || at < 0) panel = null;
+				else if (panel?.lift !== here || panel.at !== at)
+					panel = { lift: here, at, offer: { labels: here.stops.map((s) => s.label), at } };
+			}
 			// The camera, against the walls and the doors' leaves.
 			const leaves: Box[] = [];
 			for (const id of world.at(x, z, 4)) {
@@ -218,6 +332,9 @@ export function createFootStage(
 				);
 			}
 			const boxes = [...world.near(x, z, 4, y - 2, y + 5), ...leaves];
+			// A ride's move (#465) is a cut: the camera starts again behind the pilot.
+			if (warped) camera = null;
+			warped = false;
 			camera = footCamera(pilot, camera, dtMs, tuning, boxes);
 			if (protoculture && cam) {
 				// Protoculture (#361): picked up within reach; the building's own are drawn.
@@ -235,6 +352,8 @@ export function createFootStage(
 			putAway();
 			views.dispose();
 			shutterView?.dispose();
+			liftLeaves?.dispose();
+			liftView?.dispose();
 			pilotView?.dispose();
 			pilotView = null;
 			pickupView?.dispose();

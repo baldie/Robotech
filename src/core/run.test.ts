@@ -1018,6 +1018,23 @@ describe('on foot in the run (#222)', () => {
 		expect(off.craft.position.y).toBeGreaterThan(parked.y + 5);
 	});
 
+	it('rides a lift: set down where it says, standing, with nothing to tween across (#465)', () => {
+		const r = footRules();
+		let { run } = go(createRun(r, 'deck'), player({ e: [0] }), 60 * 8, r);
+		run = go(run, player({ g: [0], walk: [10, 40] }), 60, r).run;
+		expect(run.foot).not.toBeNull();
+		const warp = { x: 12, y: 0, z: -7, facing: 1.2 };
+		const input: RunInput = {
+			...player({}),
+			foot: () => ({ ...onFootCode.STAND_STILL, warp })
+		};
+		const s = stepRun(run, input, r);
+		expect(s.run.foot!.position).toEqual({ x: 12, y: 0, z: -7 });
+		expect(s.run.foot!.facing).toBe(1.2);
+		expect(s.run.foot!.vx).toBe(0);
+		expect(s.run.footBefore).toBe(s.run.foot);
+	});
+
 	it('never gets out in flight', () => {
 		const r = footRules();
 		const { run, events } = go(createRun(r, 'deck'), player({ g: [5, 30] }), 60, r);

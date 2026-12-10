@@ -110,4 +110,14 @@ describe('sci-fi shutters (#420)', () => {
 		expect(shutterKey(door(3))).toBe(shutterKey({ ...door(3) }));
 		expect(shutterKey(door(3))).not.toBe(shutterKey(door(4)));
 	});
+
+	it('take a nearer reach, and stay shut while held, for a lift’s doors (#465)', () => {
+		const s = createShutters({ open: 2, close: 3 });
+		expect(run(s, [near(0, 2.5)], 60).last.drawn[0]!.open).toBe(0);
+		expect(run(s, [near(0, 1.8)], 60).last.drawn[0]!.open).toBe(1);
+		// Held shut with the pilot right there: it comes down, and says so once.
+		const held = run(s, [near(0, 0.9, { shut: true })], 60);
+		expect(held.last.drawn[0]!.open).toBe(0);
+		expect(held.sounds.map((x) => x.kind)).toEqual(['close']);
+	});
 });
