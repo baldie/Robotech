@@ -52,7 +52,7 @@ describe('reach targets (#701)', () => {
 		const ground = got.find((t) => t.id === `${h.id}.0`);
 		expect(ground).toBeDefined();
 		expect(ground!.kind).toBe('protoculture');
-		expect(ground!.hand.y).toBeCloseTo(h.inside.floors[0]!.y + REACH_AT.sill, 5);
+		expect(ground!.hand.y).toBeCloseTo(h.inside.floors[0]!.y + REACH_AT.head, 5);
 		// In past the facade: a little further from the machine than the wall is.
 		const wall = nearestOnOutline(h.inside.floors[0]!.outline, h.from.x, h.from.z)!;
 		const toWall = Math.hypot(wall[0] - h.from.x, wall[1] - h.from.z);

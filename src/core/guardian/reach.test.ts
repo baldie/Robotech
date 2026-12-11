@@ -30,7 +30,9 @@ import {
 	defaultReachTuning,
 	pickReach,
 	reachArm,
+	reachLean,
 	reachMs,
+	REACH_AT,
 	reachOffer,
 	stepReach,
 	type ReachTarget
@@ -159,6 +161,40 @@ describe('the reach, step by step (#701)', () => {
 		expect(at(t.extendMs + t.gripMs / 2)).toBe(1);
 		expect(at(reachMs(t))).toBe(0);
 		expect(reachArm(null, t)).toBe(0);
+	});
+});
+
+describe('leaning in after the hand (#701)', () => {
+	const s = t.shoulder;
+	/** An opening at the shoulder's own height stood: the arm reaches straight out, its full length. */
+	const level = s.stand;
+	const full = s.ahead + t.armLength;
+	const r = (z: number, ms: number, y = level) => ({
+		target: target(0, y, z),
+		ms,
+		got: false,
+		low: false,
+		soles: 0
+	});
+	it('leans what the arm falls short by, eased with the arm, never past its most', () => {
+		expect(reachLean(r(full - 1, t.extendMs), at, nose, t)).toBe(0);
+		expect(reachLean(r(full + 2, t.extendMs), at, nose, t)).toBeCloseTo(2, 5);
+		expect(reachLean(r(full + 2, 0), at, nose, t)).toBe(0);
+		expect(reachLean(r(full + 50, t.extendMs), at, nose, t)).toBe(t.lean);
+		expect(reachLean(null, at, nose, t)).toBe(0);
+	});
+
+	it('leans further for an opening well under the shoulder: the arm reaches down, not out', () => {
+		expect(reachLean(r(full, t.extendMs, level - 3), at, nose, t)).toBeGreaterThan(0.5);
+	});
+
+	it('kneeling, arm and lean together reach a doorway past the graze', () => {
+		// The graze keeps the pivot 7 m off a wall; the hand goes 0.8 m in past it.
+		const drop = s.kneel - REACH_AT.head;
+		const out = s.ahead + Math.sqrt(t.armLength ** 2 - drop ** 2);
+		// The fist (about 1.2 m) is in the opening once its middle is half a metre past the facade.
+		expect(out + t.lean).toBeGreaterThanOrEqual(7.5);
+		expect(REACH_AT.head).toBeLessThan(t.kneelBelow);
 	});
 });
 

@@ -658,11 +658,13 @@ export function createRun(
 	const intro =
 		rules.intro && !arriving ? createIntro(from === 'title' ? 'title' : 'deck', rules.intro) : null;
 	const { minSpeed, maxSpeed } = rules.flight;
+	const stood = !!rules.spawn?.stood && !!rules.guardian && !arriving && !intro;
 	const craft = arriving?.craft ??
 		intro?.craft ?? {
 			position: { ...(rules.spawn?.position ?? SPAWN_POSITION) },
 			orientation: { ...(rules.spawn?.orientation ?? { x: 0, y: 0, z: 0, w: 1 }) },
-			speed: (minSpeed + maxSpeed) / 2
+			// A capture pose stood as a Battloid (#701) starts still.
+			speed: stood ? 0 : (minSpeed + maxSpeed) / 2
 		};
 	const mission = createMission(rules.missionStart, rules.ship);
 	// The waves (#447) need the city's intruder: it is the first wave.
@@ -691,7 +693,11 @@ export function createRun(
 		gear,
 		shield: createShield(),
 		clock: 0,
-		mode: rules.guardian ? createMode() : null,
+		mode: rules.guardian
+			? stood
+				? { ...createMode(), form: 'battloid', progress: 1, stand: 1, grounded: true }
+				: createMode()
+			: null,
 		lead:
 			arriving && rules.lead
 				? podLead(
@@ -1652,7 +1658,7 @@ export function coverNow(run: Run, rules: RunRules): CoverOffer {
 
 /**
  * Minmei's tape (#450) on its shelf, as a Battloid reaches in for it (#701):
- * through the record store's door, the hand at a doorway's sill height.
+ * through the record store's door, the hand at the doorway's head.
  */
 function tapeTarget(run: Run, rules: RunRules): ReachTarget | null {
 	const c = run.cassette;
@@ -1665,7 +1671,7 @@ function tapeTarget(run: Run, rules: RunRules): ReachTarget | null {
 		through: 'door',
 		hand: {
 			x: (a[0] + b[0]) / 2 - out[0] * REACH_AT.inset,
-			y: y0 + REACH_AT.sill,
+			y: y0 + REACH_AT.head,
 			z: (a[1] + b[1]) / 2 - out[1] * REACH_AT.inset
 		},
 		building: store.building

@@ -145,7 +145,7 @@ export function createReachFinder(
 					id: pid,
 					kind: 'protoculture',
 					through,
-					hand: { x: hand[0], y: f.y + at.sill, z: hand[1] },
+					hand: { x: hand[0], y: f.y + (floor === 0 ? at.head : at.sill), z: hand[1] },
 					building: id
 				});
 			}

@@ -49,6 +49,12 @@ export const CAMERA_NEAR = 0.5 * SDF1_SCALE;
 export interface SpawnPose {
 	position: Vec3;
 	orientation: Quat;
+	/**
+	 * A capture pose's machine already stood up as a Battloid on its feet
+	 * (#701, `?at=reach`), the pivot at `position`, still: with Guardian on,
+	 * the run starts so. Absent: a fighter in flight, as ever.
+	 */
+	stood?: boolean;
 }
 
 /**

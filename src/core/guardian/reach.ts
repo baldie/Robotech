@@ -25,8 +25,21 @@ import { canKneel, moving } from './cover';
 import type { ModeState } from './mode';
 
 export interface ReachTuning {
-	/** How far (m, level) from the pivot the hand's target may be: the shoulder's side and the arm's length. */
+	/**
+	 * How far (m, level) from the pivot the hand's target may be. The graze
+	 * keeps the pivot 7 m off a wall (collision/graze), so an opening 0.8 m in
+	 * past the facade is at least 7.8 m off.
+	 */
 	readonly arm: number;
+	/**
+	 * The left arm, off the `battloid` asset (render/transform's reach): the
+	 * shoulder this far ahead of the pivot (m) and this high over the soles
+	 * stood and kneeling, and shoulder to knuckles this long.
+	 */
+	readonly shoulder: { readonly ahead: number; readonly stand: number; readonly kneel: number };
+	readonly armLength: number;
+	/** The most the body leans in after it (m along the nose), past what the arm reaches. */
+	readonly lean: number;
 	/** The hand's target this high over the soles at least, and at most (m): the street to the third floor's sill. */
 	readonly low: number;
 	readonly high: number;
@@ -41,10 +54,13 @@ export interface ReachTuning {
 }
 
 export const defaultReachTuning: ReachTuning = {
-	arm: 10,
+	arm: 9.5,
+	shoulder: { ahead: 0.8, stand: 10.6, kneel: 6.9 },
+	armLength: 4.3,
+	lean: 5.5,
 	low: 0,
 	high: 13,
-	kneelBelow: 6.5,
+	kneelBelow: 8.5,
 	facing: 50,
 	extendMs: 700,
 	gripMs: 250,
@@ -56,8 +72,14 @@ export const defaultReachTuning: ReachTuning = {
  * calls (pacing, silhouettes): guesses, not yet seen by David.
  */
 export const REACH_AT = {
-	/** The hand goes this high over a floor (m): a window's middle, a doorway's. */
-	sill: 1.2,
+	/** The hand goes this high over an upper floor (m): a window's middle. */
+	sill: 2,
+	/**
+	 * And over the ground floor (m): the head of a doorway or a shopfront. A
+	 * kneeling Battloid's shoulder is near 7 m up and its arm 4.3 m long: lower
+	 * than this it could only reach straight down, never in.
+	 */
+	head: 3,
 	/** And this far in past the facade (m): into the opening, not against the glass. */
 	inset: 0.8,
 	/** A street door within this (m) of the nearest point of the ground floor is the way in. */
@@ -94,6 +116,8 @@ export interface ReachState {
 	readonly got: boolean;
 	/** Down on one knee for it (the opening is low). */
 	readonly low: boolean;
+	/** The street under it when it began (m): how far down the opening is. Absent reads as the opening's own height less `kneelBelow`. */
+	readonly soles?: number;
 }
 
 /** The hand's target `hand` is low enough that it kneels to reach it. */
@@ -178,7 +202,8 @@ export function stepReach(
 			target: input.press,
 			ms: 0,
 			got: false,
-			low: reachesLow(input.press.hand.y, input.soles, tuning)
+			low: reachesLow(input.press.hand.y, input.soles, tuning),
+			soles: input.soles
 		};
 	if (!reach) return { mode, grabbed: null };
 	if (moving(input.intent) || input.firing || !canKneel(mode) || mode.cover) {
@@ -195,6 +220,31 @@ export function stepReach(
 
 /** Whether it wants to be down on one knee for the reach: a low one, under way. */
 export const reachKneels = (mode: ModeState): boolean => !!mode.reach?.low;
+
+/**
+ * How far the body leans in after the hand (#701), metres along the nose: what
+ * the arm alone falls short of the opening by, up to `lean`, eased with the
+ * arm. A machine whose pivot is at `at`, facing `forward`.
+ */
+export function reachLean(
+	reach: ReachState | null | undefined,
+	at: Vec3,
+	forward: Vec3,
+	tuning: ReachTuning
+): number {
+	if (!reach) return 0;
+	const flat = Math.hypot(forward.x, forward.z);
+	if (flat < 1e-6) return 0;
+	const { hand } = reach.target;
+	const ahead = ((hand.x - at.x) * forward.x + (hand.z - at.z) * forward.z) / flat;
+	// How far ahead the fist gets at the opening's height with the body still.
+	const soles = reach.soles ?? hand.y - tuning.kneelBelow;
+	const s = tuning.shoulder;
+	const drop = soles + (reach.low ? s.kneel : s.stand) - hand.y;
+	const out = s.ahead + Math.sqrt(Math.max(0, tuning.armLength ** 2 - drop ** 2));
+	const short = Math.min(Math.max(ahead - out, 0), tuning.lean);
+	return short * reachArm(reach, tuning);
+}
 
 /**
  * How far out the arm is (#701), 0 at its side .. 1 at the opening: eased

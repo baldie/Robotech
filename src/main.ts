@@ -243,7 +243,7 @@ import {
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
 import { pickGuardian } from './core/guardian/mode';
-import { reachArm } from './core/guardian/reach';
+import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
@@ -2598,7 +2598,13 @@ engine.runRenderLoop(() => {
 						run.mode.reach && rules.guardian.tuning.reach
 							? {
 									amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
-									target: run.mode.reach.target.hand
+									target: run.mode.reach.target.hand,
+									lean: reachLean(
+										run.mode.reach,
+										pose.position,
+										rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
+										rules.guardian.tuning.reach
+									)
 								}
 							: null,
 					canopy: run.mode.canopy,
@@ -2621,6 +2627,10 @@ engine.runRenderLoop(() => {
 		const fist = game.fist();
 		const said = fist ? `${fist.x.toFixed(1)},${fist.y.toFixed(1)},${fist.z.toFixed(1)}` : '';
 		if ((document.body.dataset['fist'] ?? '') !== said) document.body.dataset['fist'] = said;
+		const hand = run.mode?.reach?.target.hand;
+		const aimed = hand ? `${hand.x.toFixed(1)},${hand.y.toFixed(1)},${hand.z.toFixed(1)}` : '';
+		if ((document.body.dataset['reachHand'] ?? '') !== aimed)
+			document.body.dataset['reachHand'] = aimed;
 	}
 	// Scorch marks (#414): the jets just drawn scorch what they reach.
 	scorchFrame(inCity, frozen || paused ? 0 : fxDt);

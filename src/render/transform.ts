@@ -12,6 +12,7 @@
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Node } from '@babylonjs/core/node';
 import type { Gait } from '../core/guardian/guardian';
 
 import {
@@ -29,6 +30,8 @@ export { BATTLOID_CLIP, BATTLOID_MARKS, FIST, GUARDIAN_CLIP, KNEEL, STANCE };
 export interface ArmReach {
 	readonly amount: number;
 	readonly target: { readonly x: number; readonly y: number; readonly z: number };
+	/** Metres the body leans in along the nose after the hand (render/scene moves the model). */
+	readonly lean: number;
 }
 
 export interface TransformView {
@@ -268,7 +271,11 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		const { upper, fore, hand } = arm;
 		const parent = upper?.node.parent as TransformNode | null | undefined;
 		if (!upper || !fore || !hand || !parent) return;
-		parent.computeWorldMatrix(true).invertToRef(inv);
+		// Its lean (render/scene) moved a node above it this frame: work the chain down afresh.
+		const chain: TransformNode[] = [];
+		for (let n: Node | null = parent; n; n = n.parent) chain.unshift(n as TransformNode);
+		for (const n of chain) n.computeWorldMatrix(true);
+		parent.getWorldMatrix().invertToRef(inv);
 		Vector3.TransformCoordinatesFromFloatsToRef(
 			reach.target.x,
 			reach.target.y,

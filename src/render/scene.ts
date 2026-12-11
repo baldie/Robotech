@@ -530,6 +530,8 @@ export async function createScene(
 				const lit = b.thrust > 0.001 || (form?.plume ?? 0) > 0;
 				if (b.mesh.isEnabled() !== lit) b.mesh.setEnabled(lit);
 			}
+			// Leaning in after the hand (#701): the model along the nose, the pivot where it was.
+			aircraftHeading.position.z = form?.reach?.lean ?? 0;
 			if (transform && (progress > 0 || posed > 0)) {
 				const gait = form?.gait ?? AT_REST;
 				transform.pose(

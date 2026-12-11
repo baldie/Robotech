@@ -313,17 +313,19 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		}
 	}
 	if (at === 'reach') {
-		// Capture pose (#701): across the street from the record store's door, at
-		// a Guardian's height, facing it, for a Battloid to walk up and reach in.
+		// Capture pose (#701): a Battloid stood on the pavement before the record
+		// store's door, facing it, with the tape in reach.
 		const store = cassetteSites(layout)?.store;
 		if (store) {
 			const { a, b, out, y0 } = store.door;
-			const from = 16;
+			const from = 7.5;
 			const x = (a[0] + b[0]) / 2 + out[0] * from;
 			const z = (a[1] + b[1]) / 2 + out[1] * from;
 			return {
-				position: { x, y: y0 + 14, z },
-				orientation: aim(Math.atan2(-out[0], -out[1]), 0)
+				// The pivot over the pavement at the door, stood as a Battloid (11.37 m, guardian/mode).
+				position: { x, y: y0 + 11.37, z },
+				orientation: aim(Math.atan2(-out[0], -out[1]), 0),
+				stood: true
 			};
 		}
 	}
