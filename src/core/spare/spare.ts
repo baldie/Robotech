@@ -23,7 +23,9 @@
  */
 import { gap, point, spread } from '../city/placement';
 import { baseMeters, type MeterTuning, type Meters } from '../meters/meters';
+import type { Box } from '../collision/proxy';
 import type { Vec3 } from '../math';
+import { blockedOver, runway, TAKEOFF } from './takeoff';
 
 export const SPARE = {
 	/** Spares a run: one (David). */
@@ -192,6 +194,42 @@ export function placeBay(
 			best = c;
 		}
 	}
+	return best;
+}
+
+/**
+ * The bay for the spare (#792): `placeBay`'s pick, unless no side of it gives
+ * the takeoff its clear run of street (spare/takeoff `clearRun`), when that
+ * pad is struck off and the next pick is tried. Every pad short of it, the
+ * one with the longest run.
+ */
+export function bayWithRunway(
+	bays: readonly Vec3[],
+	lost: Vec3,
+	intruder: Vec3 | null,
+	rnd: () => number,
+	ground: readonly Box[],
+	tuning: SpareTuning = SPARE
+): Vec3 | null {
+	const runOf = new Map<Vec3, number>();
+	const runAt = (c: Vec3) => {
+		let r = runOf.get(c);
+		if (r === undefined) {
+			r = runway(c, blockedOver(ground, c.y)).run;
+			runOf.set(c, r);
+		}
+		return r;
+	};
+	let pool = bays;
+	for (;;) {
+		const pick = placeBay(pool, lost, intruder, rnd, tuning);
+		if (!pick) break;
+		if (runAt(pick) >= TAKEOFF.clearRun) return pick;
+		pool = pool.filter((c) => c !== pick);
+		if (!pool.length) break;
+	}
+	let best: Vec3 | null = null;
+	for (const c of bays) if (!best || runAt(c) > runAt(best)) best = c;
 	return best;
 }
 
