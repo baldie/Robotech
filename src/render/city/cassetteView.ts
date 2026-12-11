@@ -32,6 +32,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { CassettePhase } from '../../core/cassette/cassette';
 import type { Placement } from '../../core/city/dressing';
 import { ITEM_TRIANGLES, type ItemRef } from '../../core/city/kits';
+import type { StoreSign } from '../../core/cassette/signs';
 import { OWN_DESK, type CassetteSites, type Shop } from '../../core/cassette/sites';
 import { itemSize } from '../../core/city/kits';
 import type { Vec3 } from '../../core/math';
@@ -53,6 +54,14 @@ export const CASSETTE_LOOK = {
 	dark: rgb('#2c2a30'),
 	cone: rgb('#55525c'),
 	wood: rgb('#8a6a4a'),
+	/**
+	 * The boombox at half its kit's size (David, #748: "about 2x larger than
+	 * it should be"): 0.70 m long and 0.51 m tall on the desk, a real
+	 * boombox's size beside the 1.66 m desk and the pilot. The display, cut
+	 * from the same model, scales with it about the same point; the stand-in
+	 * deck too.
+	 */
+	boombox: 0.5,
 	/** The record store's signs draw only this near the eye (m)... */
 	signNear: 40,
 	/** ...and the tape and stereo this near. */
@@ -126,17 +135,22 @@ export function tapeShellGeometry(): Geometry {
 /**
  * The stereo's stand-in, till its kit is in: a silver deck between two
  * speakers on the desk (y 0 its top), facing +z, within the boombox's own
- * footprint so it fits wherever the model does.
+ * footprint so it fits wherever the model does (at its scale, #748).
  */
 export function stereoDeckGeometry(): Geometry {
 	const g = geometry();
 	const L = CASSETTE_LOOK;
-	g.box([0, 0.12, 0], [0.32, 0.12, 0.17], L.silver);
-	g.box([0, 0.15, 0.172], [0.12, 0.04, 0.003], L.dark);
+	const k = L.boombox;
+	type Box = ReturnType<typeof geometry>['box'];
+	type P = Parameters<Box>[0];
+	const box = ([cx, cy, cz]: P, [hx, hy, hz]: P, col: Parameters<Box>[2]) =>
+		g.box([cx * k, cy * k, cz * k], [hx * k, hy * k, hz * k], col);
+	box([0, 0.12, 0], [0.32, 0.12, 0.17], L.silver);
+	box([0, 0.15, 0.172], [0.12, 0.04, 0.003], L.dark);
 	for (const x of [-0.47, 0.47]) {
-		g.box([x, 0.28, 0], [0.2, 0.28, 0.18], L.dark);
-		g.box([x, 0.36, 0.182], [0.11, 0.11, 0.004], L.cone);
-		g.box([x, 0.12, 0.182], [0.06, 0.05, 0.004], L.cone);
+		box([x, 0.28, 0], [0.2, 0.28, 0.18], L.dark);
+		box([x, 0.36, 0.182], [0.11, 0.11, 0.004], L.cone);
+		box([x, 0.12, 0.182], [0.06, 0.05, 0.004], L.cone);
 	}
 	return g;
 }
@@ -157,7 +171,7 @@ void main() {
 	gl_FragColor = vec4(mix(c, haze, h), 1.0);
 }`;
 
-/** The signs' art: a hanging plate, RECORDS & TAPES, and a pavement board, TAPES. Lettering and a disc only. */
+/** The signs' art: a hanging plate, RECORDS & DISCS, and a plaque beside the door, DISCS. Lettering and a disc only. */
 export function drawSigns(ctx: CanvasRenderingContext2D): void {
 	const W = 256;
 	ctx.clearRect(0, 0, W, W);
@@ -187,8 +201,8 @@ export function drawSigns(ctx: CanvasRenderingContext2D): void {
 		ctx.font = 'bold 30px "Trebuchet MS", "Arial Rounded MT Bold", sans-serif';
 		words.forEach((w, i) => ctx.fillText(w, 166, y + 64 + (i - (words.length - 1) / 2) * 34));
 	};
-	panel(0, '#f3aec0', '#d23c6c', ['RECORDS', '& TAPES']);
-	panel(128, '#c4bbef', '#4b3f8f', ['TAPES']);
+	panel(0, '#f3aec0', '#d23c6c', ['RECORDS', '& DISCS']);
+	panel(128, '#c4bbef', '#4b3f8f', ['DISCS']);
 }
 
 function signTexture(scene: Scene): DynamicTexture {
@@ -203,12 +217,16 @@ function signTexture(scene: Scene): DynamicTexture {
 	return texture;
 }
 
-/** The record store's two signs, in world space: a plate over the door, a board on the pavement. */
-function signMesh(scene: Scene, store: Shop, look: CityLook): Mesh | null {
+/** The record store's two signs (core/cassette/signs places them): a plate over the door, a plaque on the face beside it. */
+function signMesh(
+	scene: Scene,
+	store: Shop,
+	signs: readonly StoreSign[],
+	look: CityLook
+): Mesh | null {
 	if (typeof document === 'undefined' && typeof OffscreenCanvas === 'undefined') return null;
-	const { door, out } = store;
-	const mx = (door.a[0] + door.b[0]) / 2,
-		mz = (door.a[1] + door.b[1]) / 2;
+	if (!signs.length) return null;
+	const { out } = store;
 	// Along the facade, left to right seen from the street.
 	const sx = out.z,
 		sz = -out.x;
@@ -216,16 +234,9 @@ function signMesh(scene: Scene, store: Shop, look: CityLook): Mesh | null {
 	const uvs: number[] = [];
 	const colors: number[] = [];
 	const indices: number[] = [];
-	// A quad facing `out`, centred (cx, cy, cz), w x h, the texture's v0..v1 band.
-	const plate = (
-		cx: number,
-		cy: number,
-		cz: number,
-		w: number,
-		h: number,
-		v0: number,
-		v1: number
-	) => {
+	// A quad facing `out`, centred (x, y, z), w x h, the texture's v0..v1 band.
+	// DynamicTexture's v runs up from the canvas's foot: the top panel is v 0.5..1.
+	for (const { x, y, z, w, h, v0, v1 } of signs) {
 		const n = positions.length / 3;
 		for (const [u, v] of [
 			[-1, -1],
@@ -233,26 +244,13 @@ function signMesh(scene: Scene, store: Shop, look: CityLook): Mesh | null {
 			[1, 1],
 			[-1, 1]
 		] as const) {
-			positions.push(cx + sx * u * (w / 2), cy + v * (h / 2), cz + sz * u * (w / 2));
+			positions.push(x + sx * u * (w / 2), y + v * (h / 2), z + sz * u * (w / 2));
 			// Seen from the street, -1 along the facade is the viewer's right.
 			uvs.push(u < 0 ? 1 : 0, v < 0 ? v0 : v1);
 			colors.push(0.95, 0.95, 0.95, 1);
 		}
 		indices.push(n, n + 1, n + 2, n, n + 2, n + 3);
-	};
-	// DynamicTexture's v runs up from the canvas's foot: the top panel is v 0.5..1.
-	const doorTop = door.y1;
-	plate(mx + out.x * 0.12, doorTop + 0.55, mz + out.z * 0.12, 1.9, 0.95, 0.5, 1);
-	const side = Math.hypot(door.b[0] - door.a[0], door.b[1] - door.a[1]) / 2 + 0.9;
-	plate(
-		mx + out.x * 1.6 + sx * side,
-		door.y0 + 0.65,
-		mz + out.z * 1.6 + sz * side,
-		1.3,
-		0.65,
-		0,
-		0.5
-	);
+	}
 	const mesh = new Mesh('Record store signs', scene);
 	const data = new VertexData();
 	data.positions = positions;
@@ -312,8 +310,8 @@ export function cassettePlacements(
 	if (phase === 'shelf' && near(eye, store.at, CASSETTE_LOOK.near)) out.push(place(TAPE, store));
 	const shows = stereoShows(phase);
 	if (shows.stereo && near(eye, stereo.at, CASSETTE_LOOK.near)) {
-		out.push(place(BOOMBOX, stereo));
-		if (shows.display) out.push(place(DISPLAY, stereo));
+		out.push(place(BOOMBOX, stereo, CASSETTE_LOOK.boombox));
+		if (shows.display) out.push(place(DISPLAY, stereo, CASSETTE_LOOK.boombox));
 	}
 	return out;
 }
@@ -341,10 +339,10 @@ export function deskPlacements(
 		}));
 }
 
-/** A model on its shop's desk: `top` over the floor, square to the desk. */
-function place(item: ItemRef, shop: Shop): Placement {
+/** A model on its shop's desk: `top` over the floor, square to the desk, at `scale`. */
+function place(item: ItemRef, shop: Shop, scale = 1): Placement {
 	const { x, y, z } = shop.at;
-	return { item, x, y: y + shop.top, z, yaw: shop.yaw, scale: 1, prop: -1 };
+	return { item, x, y: y + shop.top, z, yaw: shop.yaw, scale, prop: -1 };
 }
 
 /** The models' key for a frame's placements: rebuilt only when it changes. */
@@ -355,7 +353,9 @@ export function createCassetteView(
 	sites: CassetteSites,
 	look: CityLook,
 	/** Load the tape's and boombox's kits (false in the engine-free tests: the stand-ins stay). */
-	kits = true
+	kits = true,
+	/** The record store's signs (core/cassette/signs storeSigns); none in the engine-free tests. */
+	storeSigns: readonly StoreSign[] = []
 ): CassetteView {
 	const mat = material(scene, look, 'Cassette');
 	// On the floor (a desk's stand-in), or `top` over it (what rests on the desk).
@@ -376,7 +376,7 @@ export function createCassetteView(
 		sites.stereo,
 		true
 	);
-	const signs = signMesh(scene, sites.store, look);
+	const signs = signMesh(scene, sites.store, storeSigns, look);
 	const signMat = signs?.material as ShaderMaterial | undefined;
 	const { door } = sites.store;
 	const signAt = { x: (door.a[0] + door.b[0]) / 2, y: door.y1, z: (door.a[1] + door.b[1]) / 2 };
