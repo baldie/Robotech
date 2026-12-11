@@ -16,6 +16,7 @@ import { missMacross } from '../city/billboard';
 import { parkedCars, plantedTrees } from '../city/dressing';
 import { CITY, type CityLayout } from '../city/layout';
 import { closedEdges } from '../city/ways';
+import { glazingOf, holds, intoWindow, type Glazed } from '../city/windowSight';
 
 /**
  * What a thing can be seen as. The issue's list (#627) also has roof, truck,
@@ -63,6 +64,12 @@ export interface MindWorld {
 	readonly zs: readonly number[];
 	/** The runs of street a superblock built over (#664, city/ways closedEdges). */
 	readonly closed: ReadonlySet<number>;
+	/**
+	 * Each solid's part as its eyes read its windows (#731, city/windowSight),
+	 * beside `solids`; absent with `?windowsight=off`, and every building a
+	 * solid box to sight.
+	 */
+	readonly glazing?: readonly Glazed[];
 	/** Scratch stamps, so a ray visits each solid once without a Set. */
 	readonly stamp: Uint32Array;
 	stampNow: number;
@@ -90,7 +97,7 @@ function index<T>(
 	return cells;
 }
 
-export function mindWorld(layout: CityLayout): MindWorld {
+export function mindWorld(layout: CityLayout, windows = true): MindWorld {
 	const solids: Solid[] = [];
 	for (const b of layout.buildings)
 		for (const p of b.parts)
@@ -136,6 +143,7 @@ export function mindWorld(layout: CityLayout): MindWorld {
 		xs,
 		zs,
 		closed: closedEdges(layout, xs, zs),
+		...(windows ? { glazing: glazingOf(layout).flat() } : {}),
 		stamp: new Uint32Array(solids.length),
 		stampNow: 0
 	};
@@ -283,6 +291,65 @@ export function clearLine(
 		}
 	}
 	return true;
+}
+
+/**
+ * What its eyes make of the line from a to b (#731): 0 blocked, 1 clear, 2 in
+ * through a window of the building b stands in. `clearLine`, but a part b is
+ * inside lets the line in where it is glazed, on b's storey, never through
+ * its roof or a floor. Rounds (`onTarget`) keep `clearLine`. Without the
+ * world's glazing (`?windowsight=off`) it is `clearLine`.
+ */
+export function sightLine(
+	w: MindWorld,
+	ax: number,
+	ay: number,
+	az: number,
+	bx: number,
+	by: number,
+	bz: number
+): 0 | 1 | 2 {
+	const glazing = w.glazing;
+	if (!glazing) return clearLine(w, ax, ay, az, bx, by, bz) ? 1 : 0;
+	// The part b stands in, if any: looked up once, so every other line costs what it did.
+	let home = -1;
+	for (const k of w.solidCells.get(key(cellOf(bx), cellOf(bz))) ?? []) {
+		const g = glazing[k];
+		if (g && holds(g, bx, by, bz)) home = k;
+	}
+	if (home < 0) return clearLine(w, ax, ay, az, bx, by, bz) ? 1 : 0;
+	const dx = bx - ax;
+	const dz = bz - az;
+	const dy = by - ay;
+	const len = Math.hypot(dx, dz);
+	const stamp = nextStamp(w);
+	const step = CELL / 2;
+	const n = Math.max(1, Math.ceil(len / step));
+	let through = false;
+	for (let i = 0; i <= n; i++) {
+		const f = i / n;
+		const cx = cellOf(ax + dx * f);
+		const cz = cellOf(az + dz * f);
+		for (const k of w.solidCells.get(key(cx, cz)) ?? []) {
+			if (w.stamp[k] === stamp) continue;
+			w.stamp[k] = stamp;
+			const s = w.solids[k]!;
+			if (k === home) {
+				if (!intoWindow(glazing[k]!, ax, ay, az, bx, by, bz)) return 0;
+				through = true;
+				continue;
+			}
+			const hit = slab(s, ax, az, dx, dz);
+			if (!hit) continue;
+			const t0 = Math.max(0, hit.t0);
+			const t1 = Math.min(1, hit.t1);
+			if (t0 > t1) continue;
+			const h0 = ay + dy * t0;
+			const h1 = ay + dy * t1;
+			if (Math.min(h0, h1) < s.y1 && Math.max(h0, h1) > s.y0) return 0;
+		}
+	}
+	return through ? 2 : 1;
 }
 
 /** Every thing within `range` of (x, z), by its cell: each may come more than once. */

@@ -308,6 +308,19 @@ describe('createEngineAudio', () => {
 		expect(nodes().burner.gain.target).toBeCloseTo(BURNER_GAIN, 3);
 	});
 
+	it('falls silent while the engines are shut down, and spools back up when lit (#730)', async () => {
+		const { audio, nodes } = setup();
+		audio.resume();
+		await settle();
+		for (let i = 0; i < 200; i++) audio.update(0, 16, false);
+		expect(nodes().jet.gain.target).toBe(0);
+		expect(nodes().burner.gain.target).toBe(0);
+		// Lit at idle: the note comes back to idle's level.
+		for (let i = 0; i < 200; i++) audio.update(0, 16);
+		expect(nodes().jet.gain.target).toBeCloseTo(engineMix(0).jetGain, 4);
+		expect(engineMix(0).jetGain).toBeGreaterThan(0);
+	});
+
 	it('tracks thrust before the first gesture, so the sound starts where the plume already is', async () => {
 		const { audio, nodes } = setup();
 		for (let i = 0; i < 200; i++) audio.update(1, 16);

@@ -624,6 +624,65 @@ export class Geo {
 		}
 	}
 
+	/**
+	 * `flat`, but each corner at `y(x, z)`: a plane's piece, such as a slanted
+	 * roof's underside (#714). Plain and unlined like `flat`, its normal the plane's.
+	 */
+	sloped(
+		points: readonly (readonly [number, number])[],
+		y: (x: number, z: number) => number,
+		up: boolean,
+		style: FaceStyle
+	) {
+		if (points.length < 3) return;
+		const plain = { ...style, ink: false };
+		const at = points.map(([x, z]) => this.toWorld([x, y(x, z), z]));
+		// The plane's normal from its widest corner triple, turned to face up or down.
+		let n: V3 = [0, 1, 0];
+		let best = 0;
+		for (let i = 1; i + 1 < at.length; i++) {
+			const c = crossV(sub(at[i]!, at[0]!), sub(at[i + 1]!, at[0]!));
+			const m = Math.hypot(c[0], c[1], c[2]);
+			if (m > best) {
+				best = m;
+				n = c;
+			}
+		}
+		n = norm(n);
+		if (n[1] < 0 === up) n = [-n[0], -n[1], -n[2]];
+		const start = this.vertexCount;
+		for (const p of at) this.push(p, n, plain, [p[0], p[2]], 0, 0, p[1]);
+		const [ax, az] = points[0]!;
+		const [bx, bz] = points[1]!;
+		const [cx, cz] = points[2]!;
+		const ccw = (bx - ax) * (cz - az) - (bz - az) * (cx - ax) > 0;
+		for (let i = 1; i + 1 < points.length; i++) {
+			if (ccw === up) this.tri(start, start + i, start + i + 1);
+			else this.tri(start, start + i + 1, start + i);
+		}
+	}
+
+	/**
+	 * A flat convex polygon, a quad's generalisation: corners anticlockwise seen
+	 * from the side it faces, `uvs` each corner's place on the surface (metres)
+	 * and `size` the surface's, for the ink. A wall cut off along a slanted
+	 * roof (#714) is drawn in these.
+	 */
+	poly(
+		points: readonly V3[],
+		style: FaceStyle,
+		uvs: readonly (readonly [number, number])[],
+		size: readonly [number, number]
+	) {
+		if (points.length < 3) return;
+		const w = points.map((p) => this.toWorld(p));
+		const n = norm(crossV(sub(w[w.length - 1]!, w[0]!), sub(w[1]!, w[0]!)));
+		const base = Math.min(...w.map((p) => p[1]));
+		const start = this.vertexCount;
+		w.forEach((p, i) => this.push(p, n, style, uvs[i]!, size[0], size[1], base));
+		for (let i = 1; i + 1 < w.length; i++) this.tri(start, start + i, start + i + 1);
+	}
+
 	/** A pyramid on a rectangle: skylights. */
 	pyramid(
 		x0: number,

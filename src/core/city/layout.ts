@@ -146,7 +146,34 @@ export interface Part extends Rect {
 	/** Chamfer only: how much is cut off each corner. */
 	readonly chamfer?: number;
 	/** Wedge only: the side whose top edge drops, and by how much. */
-	readonly slope?: { readonly side: 'x0' | 'x1' | 'z0' | 'z1'; readonly drop: number };
+	readonly slope?: Slope;
+}
+
+/**
+ * A wedge's slanted roof: the side whose top edge drops, and by how much.
+ * Built honestly (#714): inside, the top floor rises to the roof, its ceiling
+ * the roof's underside (core/city/interior Vault) and its walls and glass up
+ * to it, as a flat roof's underside is its top floor's ceiling.
+ * `hollow`: the old shortcut instead (`?slantroof=old`, the kill switch): the
+ * roof's one outward face over the top floor's flat ceiling, and between them
+ * nothing, open to the glass all round.
+ */
+export interface Slope {
+	readonly side: 'x0' | 'x1' | 'z0' | 'z1';
+	readonly drop: number;
+	readonly hollow?: true;
+}
+
+/** The city with every slanted roof the old shortcut (`?slantroof=old`, #714). */
+export function withHollowSlantRoofs(layout: CityLayout): CityLayout {
+	const hollow = (p: Part): Part => (p.slope ? { ...p, slope: { ...p.slope, hollow: true } } : p);
+	if (!layout.buildings.some((b) => b.parts.some((p) => p.slope))) return layout;
+	return {
+		...layout,
+		buildings: layout.buildings.map((b) =>
+			b.parts.some((p) => p.slope) ? { ...b, parts: b.parts.map(hollow) } : b
+		)
+	};
 }
 
 /**

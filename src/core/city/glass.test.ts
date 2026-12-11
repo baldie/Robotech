@@ -13,6 +13,8 @@ import {
 } from './glass';
 import { cityLayout, SIDEWALK, type Building, type CityLayout, type Part } from './layout';
 import { pickGlass } from './pick';
+import { glassDoorChecks } from './glassDoors.checks';
+import { macrossCity } from './levels';
 
 const part = (over: Partial<Part>): Part => ({
 	x0: 0,
@@ -44,7 +46,8 @@ function layout(): CityLayout {
 		parapet: false,
 		parts: [part({ x0: 200, x1: 240, y0: 6, y1: 40, facade: 'grid', shops: true })]
 	};
-	return { buildings: [shops, raised] } as unknown as CityLayout;
+	// No streets: lots with no street doors (#732), so every shopfront pane is glass to break.
+	return { buildings: [shops, raised], streets: [] } as unknown as CityLayout;
 }
 
 /** In front of the shops' -z wall, at a Guardian's knee. */
@@ -185,7 +188,8 @@ describe('the panes under a sloped roof (#437)', () => {
 		let wedges = 0;
 		for (let seed = 0; seed < 12; seed++) {
 			const city = cityLayout(seed);
-			const panes = new Panes(city);
+			// The roofs' test, not the doors' (#732, glassDoors.checks): no doors, so no ground floors planned.
+			const panes = new Panes(city, () => []);
 			city.buildings.forEach((b, bi) =>
 				b.parts.forEach((p, pi) => {
 					if (p.shape !== 'wedge' || !p.slope) return;
@@ -355,5 +359,15 @@ describe('the glitter underfoot (#416)', () => {
 		expect(g.near({ x: 10, y: 12, z: 5 }, 0.6)).toBe(false);
 		g.clear();
 		expect(g.near({ x: 10, y: 0.25, z: 5 }, 0.6)).toBe(false);
+	});
+});
+
+// #732: a door is never covered by a broken pane. A sample here; every
+// building of several cities in glassDoors.sweep.test.ts.
+describe('no broken pane over a door, a sample', () => {
+	const city = macrossCity(1);
+	glassDoorChecks({
+		cases: [{ city, ids: city.buildings.map((_, id) => id).filter((id) => id % 6 === 0) }],
+		minGlazedDoors: 5
 	});
 });
