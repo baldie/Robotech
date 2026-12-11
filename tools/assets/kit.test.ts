@@ -110,7 +110,7 @@ describe('the prop kits (#318)', () => {
 				!INDOOR_KITS.includes(e.id as KitId) &&
 				!VIEWER_KITS.includes(e.id as KitId) &&
 				!PICKUP_KITS.includes(e.id as KitId) &&
-				// The old trees are fetched only behind their kill switch (`?trees=old`, #632).
+				// The old trees are no longer fetched: the grove replaced them (#632, #750).
 				e.id !== 'trees'
 		);
 		const blob = (e: KitEntry) =>
