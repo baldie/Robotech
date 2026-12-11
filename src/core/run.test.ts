@@ -51,6 +51,7 @@ import {
 	catapultFired,
 	controlHandedOver,
 	coverNow,
+	engineLit,
 	createRun,
 	leadInOver,
 	missileReady,
@@ -1631,6 +1632,35 @@ describe('the parked Veritech and its spare (#451)', () => {
 			// Cold and quiet with nobody in it: no burner, and no missiles from the pilot on foot.
 			expect(runThrust(run, 0.5)).toBe(0);
 			expect(missileReady(run)).toBe(false);
+		});
+
+		it('waits with its engines off, and they light once the pilot climbs in (#730)', () => {
+			// Dark and silent up its bay, and on the way up.
+			expect(engineLit(spareUp, SPARE)).toBe(false);
+			expect(engineLit(beside(spareUp), SPARE)).toBe(false);
+			let rising = until(parked(1), (s) => !!s.parked?.lost).run;
+			rising = stepRun(rising, still, r).run;
+			expect(rising.wheels).toBeTruthy();
+			expect(engineLit(rising, SPARE)).toBe(false);
+			// Climbed in: lit, idling on its brakes, then down the street.
+			let run = boarded(0.5);
+			expect(engineLit(run, SPARE)).toBe(true);
+			expect(runThrust(run, 0.5)).toBe(0);
+			run = stepRun(run, flying(0.8), r).run;
+			expect(run.wheels?.rolling).toBe(true);
+			expect(engineLit(run, SPARE)).toBe(true);
+			expect(runThrust(run, 0.8)).toBeGreaterThan(0);
+			// ?sparethrust=on: idling there as #674 had it.
+			expect(engineLit(spareUp, { ...SPARE, cold: false })).toBe(true);
+			// No spare rules, no change.
+			expect(engineLit(spareUp, null)).toBe(true);
+		});
+
+		it('leaves every other machine running: the first one parked, and flying', () => {
+			const first = parked(1);
+			expect(first.foot).not.toBeNull();
+			expect(engineLit(first, SPARE)).toBe(true);
+			expect(engineLit(boarded(), SPARE)).toBe(true);
 		});
 
 		it('is no target before the pilot first climbs in: nothing sees it, fires on it or hurts it', () => {

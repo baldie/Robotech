@@ -53,7 +53,13 @@ export const SPARE = {
 	 * until the pilot first climbs in (`Hangar.untouched`). Off, it comes up
 	 * standing in Guardian, a target from the moment it is up, as #451 had it.
 	 */
-	waits: true as boolean
+	waits: true as boolean,
+	/**
+	 * Its engines cold while it waits (#730, standard; `?sparethrust=on` is the
+	 * kill switch): on its wheels with nobody in it, no flame, no pilot glow and
+	 * no engine note, until the pilot climbs in. On, it idles there as #674 had it.
+	 */
+	cold: true as boolean
 } as const;
 
 export type SpareTuning = typeof SPARE;
@@ -102,12 +108,17 @@ const offWord = (word: string | undefined) => word === 'off' || word === '0' || 
  * The spare Veritech (#451, standard since #619): the tuning; null with
  * `?spare=off`. `?spare=bay` stages the spare coming up (`spareStaged`).
  * `?sparewait=off` (#674's kill switch) brings it up as #451 had it: standing
- * in Guardian, and a target from the moment it is up.
+ * in Guardian, and a target from the moment it is up. `?sparethrust=on`
+ * (#730's kill switch) lets it idle, lit and humming, while it waits.
  */
 export function pickSpare(search: string): SpareTuning | null {
 	if (offWord(spareWord(search))) return null;
-	const wait = new URLSearchParams(search).get('sparewait')?.trim().toLowerCase();
-	return offWord(wait) ? { ...SPARE, waits: false } : SPARE;
+	const params = new URLSearchParams(search);
+	const wait = params.get('sparewait')?.trim().toLowerCase();
+	const thrust = params.get('sparethrust')?.trim().toLowerCase();
+	const lit = thrust === 'on' || thrust === '1' || thrust === 'true';
+	if (!offWord(wait) && !lit) return SPARE;
+	return { ...SPARE, ...(offWord(wait) ? { waits: false } : {}), ...(lit ? { cold: false } : {}) };
 }
 
 /**
