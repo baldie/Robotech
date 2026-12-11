@@ -205,7 +205,12 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 		name,
 		master: `${name}.wav`,
 		gainDb: -OVERHEAT_HEADROOM_DB
-	}))
+	})),
+	// The disc going into the boombox (#881), supplied by David: 0.69 s, 48 kHz
+	// stereo, peak -8 dBFS. Encoded as supplied; it plays as a film clip
+	// (core/audio/film FILM_USES.discInsert), so it is kept out of SFX_FILM's
+	// Ogg-to-AAC pass below.
+	{ name: 'boombox_disc_insert', master: 'boombox_disc_insert.wav' }
 ];
 
 /**
@@ -213,9 +218,12 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
  * own master and ships as it is, never re-encoded (a second Vorbis pass would
  * only lose quality). encode-sfx.ts encodes the AAC copy from it, `<name>.m4a`,
  * for Safari and iOS, at FILM_AAC_BITRATE: the masters are about 112 kb/s,
- * so more would only spend bytes.
+ * so more would only spend bytes. A film clip supplied as a WAV (#881's disc
+ * insert) is a one-shot instead: both its codecs are encoded from the WAV.
  */
-export const SFX_FILM: readonly FilmClip[] = FILM_CLIP_NAMES;
+export const SFX_FILM: readonly FilmClip[] = FILM_CLIP_NAMES.filter(
+	(name) => !SFX_ONESHOTS.some((shot) => shot.name === name)
+);
 export const FILM_AAC_BITRATE = '128k';
 
 /** Vorbis's long-block hop and AAC's frame: both 1024 samples. */

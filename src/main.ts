@@ -76,10 +76,11 @@ import {
 	cassetteTuning,
 	cassetteOffer,
 	cutsceneOn,
+	songOn,
 	shotView,
 	transfix
 } from './core/cassette/cassette';
-import { musicDuck } from './core/audio/cassetteSong';
+import { insertVoice, musicDuck } from './core/audio/cassetteSong';
 import { songVerbEnabled } from './core/audio/songVerb';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
@@ -1746,6 +1747,8 @@ function shopPoint(kind: ShopMarkKind, sites: CassetteSites, boards: readonly Sh
 }
 let cassetteAudio: CassetteAudio | null = null;
 let cassetteAudioAsked = false;
+/** The disc just went into the boombox (#881): its click plays at the next frame, heard from the camera. */
+let discInserted = false;
 // Minmei's disc (#548, #555): while it is carried, its drawing and name just
 // above the instruments' panel, on foot too. `?dischud=off` is its kill
 // switch; `?discshow=1` shows it for a capture.
@@ -1791,7 +1794,13 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 			})
 			.catch((error: unknown) => console.error("Minmei's cassette could not load", error));
 	}
-	const heard = cassetteAudio?.frame(sites.stereo.at, live && c.phase === 'playing', ear) ?? 0;
+	// The disc going in (#881): David's click once, at the boombox; the song starts when it ends.
+	if (discInserted) {
+		discInserted = false;
+		const click = insertVoice(sites.stereo.at, ear);
+		engineSound.film.discInsert(click.scale, click.pan);
+	}
+	const heard = cassetteAudio?.frame(sites.stereo.at, live && songOn(c, run.clock), ear) ?? 0;
 	// The soundtrack dips under the song near the stereo.
 	soundtrack.duck(musicDuck(heard));
 }
@@ -1852,6 +1861,7 @@ function reset(again = false) {
 	soundtrack.restart();
 	// And Minmei's song from its top, when the tape goes in again (#569).
 	cassetteAudio?.rewind();
+	discInserted = false;
 	// The doors' slam must not play on into the new run (#234 review).
 	engineSound.stopDoors();
 	engineSound.film.stop();
@@ -2096,6 +2106,7 @@ engine.runRenderLoop(() => {
 				discMark.update(true);
 				if (discMark.shown()) pickupWord?.show(DISC_NAME, discEl);
 			}
+			if (step.cassette.played) discInserted = true;
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
 		// A Battloid's hand closed on protoculture (#701): the city collects it, which

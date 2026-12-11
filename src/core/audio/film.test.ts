@@ -60,7 +60,7 @@ const CLEANER = [
 ];
 
 describe("David's film clips (#310)", () => {
-	it('lists the ten files he supplied, and his thirteen cleaner ones (#728), by name', () => {
+	it('lists the ten files he supplied, his thirteen cleaner ones (#728), and his disc insert (#881), by name', () => {
 		expect(Object.keys(FILM_CLIPS).sort()).toEqual(
 			[
 				'actuator',
@@ -73,7 +73,8 @@ describe("David's film clips (#310)", () => {
 				'machine_gun_fire',
 				'mech_footstep',
 				'sdf1_alarm',
-				...CLEANER
+				...CLEANER,
+				'boombox_disc_insert'
 			].sort()
 		);
 	});

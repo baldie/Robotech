@@ -55,7 +55,16 @@ export const FILM_CLIPS = {
 	single_laser_fired_1: { lufs: -8.2, peakDb: 1.6, seconds: 1.008, start: 0.1 },
 	single_laser_fired_2: { lufs: -8.6, peakDb: -0.9, seconds: 1.003, start: 0.19 },
 	veritech_gunfire: { lufs: -8.9, peakDb: 0.1, seconds: 5.016, start: 0.13 },
-	veritech_transform: { lufs: -10.1, peakDb: -0.5, seconds: 2.216, start: 0.35 }
+	veritech_transform: { lufs: -10.1, peakDb: -0.5, seconds: 2.216, start: 0.35 },
+	/*
+	 * The disc going into the boombox (#881), supplied by David as a 48 kHz
+	 * stereo WAV (assets/audio/sfx/boombox_disc_insert.wav), so unlike the
+	 * clips above its .ogg and .m4a are both encoded from it, as supplied
+	 * (tools/audio/sfx-loops SFX_ONESHOTS). Measured on the WAV the same way.
+	 * It clicks from its first sample; its tail is under -50 dB after 0.36 s.
+	 * Its length is the wait before the song (core/cassette CASSETTE.insertMs).
+	 */
+	boombox_disc_insert: { lufs: -29.7, peakDb: -8.0, seconds: 0.687 }
 } as const;
 
 export type FilmClip = keyof typeof FILM_CLIPS;
@@ -149,7 +158,16 @@ export const FILM_USES = {
 	/** A battle pod's foot coming down, or landing (#448): the mech footstep, at the pod. */
 	foeStep: { clips: ['mech_footstep_clean'], lufs: -23 },
 	/** A battle pod jumping on its sole thrusters (#728): the two jumps in turn, at the pod, a step's level. */
-	foeJump: { clips: ['mech_jump_1', 'mech_jump_2'], lufs: -22 }
+	foeJump: { clips: ['mech_jump_1', 'mech_jump_2'], lufs: -22 },
+	/**
+	 * The disc going into the boombox (#881): David's click, at the stereo.
+	 * A click is nearly all peak: -28 integrated over its whole file is about
+	 * -24 over its loudest 0.4 s, a shade under the song it leads into
+	 * (core/audio/cassetteSong, about -22 at the stereo), and peaks 6.3 dB
+	 * under full scale alone, inside the headroom every use keeps. The song
+	 * starts when it ends (core/cassette CASSETTE.insertMs).
+	 */
+	discInsert: { clips: ['boombox_disc_insert'], lufs: -28 }
 } as const satisfies Record<string, FilmUse>;
 
 export type FilmUseName = keyof typeof FILM_USES;
@@ -175,7 +193,8 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	foeCannon: { clips: [], lufs: -18 },
 	foeActuator: { clips: ['actuator'], lufs: -22 },
 	foeStep: { clips: ['mech_footstep'], lufs: -23 },
-	foeJump: { clips: [], lufs: -22 }
+	foeJump: { clips: [], lufs: -22 },
+	discInsert: { clips: [], lufs: -28 }
 };
 
 /** One stretch of a clip the gun pod chains: from and to, seconds into the file. */

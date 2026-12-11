@@ -30,7 +30,7 @@ import {
 import { length, scale, sub, type Vec3 } from '../math';
 import { createLearned, loadRegultMind } from '../mind/learned';
 import { createBody, REGULT } from '../mind/regult';
-import { CASSETTE, cutsceneOn, holdPoint } from './cassette';
+import { beatOver, CASSETTE, cutsceneOn, holdPoint, songOn } from './cassette';
 import { PODS } from '../foes/pods';
 import { WAVES } from '../waves/waves';
 import type { CassetteSites, Shop } from './sites';
@@ -85,11 +85,17 @@ const r: RunRules = {
 	foot: { tuning: PILOT, world: { near: () => [street] }, code: onFootCode },
 	shield: defaultShieldTuning,
 	meters: METERS,
-	// No beat (#748) here: these watch what the song does once it is noticed; the beat has its own below.
-	cassette: { sites, tops: () => 0, tuning: { ...CASSETTE, leadMs: 0 } }
+	// No beat (#748) and no insert click (#881) here: these watch what the song does once it is
+	// noticed; the beat and the click have their own below.
+	cassette: { sites, tops: () => 0, tuning: { ...CASSETTE, leadMs: 0, insertMs: 0 } }
 };
-/** The same, with the song's beat alone first (#748), as it ships. */
-const beat: RunRules = { ...r, cassette: { sites, tops: () => 0, tuning: CASSETTE } };
+/** The same, with the song's beat alone first (#748), but no insert click (#881). */
+const beat: RunRules = {
+	...r,
+	cassette: { sites, tops: () => 0, tuning: { ...CASSETTE, insertMs: 0 } }
+};
+/** As it ships: the disc's insert click (#881), then the song, its beat alone first. */
+const shipped: RunRules = { ...r, cassette: { sites, tops: () => 0, tuning: CASSETTE } };
 
 /** Parked on the boulevard, the pilot out at `at`, the intruder loose `away` metres up the street. */
 function standing(at: Vec3, away = 300, over: Partial<Run> = {}): Run {
@@ -235,6 +241,64 @@ describe("Minmei's cassette in a run (#450)", () => {
 		expect(cutsceneOn(run.cassette, at + CASSETTE.leadMs + CASSETTE.cutsceneMs, CASSETTE)).toBe(
 			false
 		);
+	});
+
+	it('puts the disc in with its click first: the song, and everything timed off it, start when the click ends (#881)', () => {
+		let run = standing(sites.stereo.at, 300, {
+			cassette: { phase: 'carried', playedAt: null, shot: null }
+		});
+		const before = run.clock;
+		const pressed = go(run, press([0]), 1, shipped);
+		run = pressed.run;
+		// The press: the disc is in (the tick spent, the display lit), the click plays...
+		expect(pressed.seen.played).toBe(1);
+		expect(run.cassette!.phase).toBe('playing');
+		const pressAt = before + STEP_MS;
+		expect(run.clock).toBeCloseTo(pressAt, 6);
+		// ...and the song is set to start when the click ends, its whole length on.
+		expect(CASSETTE.insertMs).toBe(687);
+		const songAt = run.cassette!.playedAt!;
+		expect(songAt - pressAt).toBeCloseTo(CASSETTE.insertMs, 6);
+		// While the click plays: no song, so nobody hears it.
+		expect(songOn(run.cassette, run.clock)).toBe(false);
+		const clickSteps = Math.ceil(CASSETTE.insertMs / STEP_MS);
+		const clicking = go(run, press([]), clickSteps - 1, shipped).run;
+		expect(clicking.clock).toBeLessThan(songAt);
+		expect(songOn(clicking.cassette, clicking.clock)).toBe(false);
+		expect(clicking.lead!.transfix).toBeUndefined();
+		// The click over: the song is on, and its beat (#748) counts from here, not the press.
+		const sung = go(clicking, press([]), 1, shipped).run;
+		expect(sung.clock).toBeGreaterThanOrEqual(songAt);
+		expect(songOn(sung.cassette, sung.clock)).toBe(true);
+		expect(beatOver(sung.cassette, pressAt + CASSETTE.leadMs, CASSETTE)).toBe(false);
+		// Nobody notices until the beat has played out after the song started...
+		const beatSteps = Math.ceil((songAt + CASSETTE.leadMs - sung.clock) / STEP_MS);
+		const waiting = go(sung, press([]), beatSteps - 1, shipped).run;
+		expect(waiting.clock - songAt).toBeLessThan(CASSETTE.leadMs);
+		expect(waiting.lead!.transfix).toBeUndefined();
+		expect(cutsceneOn(waiting.cassette, waiting.clock, CASSETTE)).toBe(false);
+		// ...then the nearest turns to it (#786's hold starts its clock now) and the cutscene is on it.
+		const heard = go(waiting, press([]), 1, shipped).run;
+		expect(heard.clock - songAt).toBeGreaterThanOrEqual(CASSETTE.leadMs - 1e-6);
+		expect(heard.clock - songAt).toBeLessThan(CASSETTE.leadMs + STEP_MS);
+		expect(heard.lead!.transfix!.state).toBe('held');
+		expect(heard.lead!.transfix!.ms).toBe(0);
+		expect(heard.cassette!.shot!.foe).toBe(0);
+		expect(cutsceneOn(heard.cassette, heard.clock, CASSETTE)).toBe(true);
+		expect(
+			cutsceneOn(heard.cassette, songAt + CASSETTE.leadMs + CASSETTE.cutsceneMs + 1, CASSETTE)
+		).toBe(false);
+	});
+
+	it('cuts the click short with the stereo: blown up before the song starts, it never plays (#881)', () => {
+		let run = standing(sites.stereo.at, 300, {
+			cassette: { phase: 'carried', playedAt: null, shot: null }
+		});
+		run = go(run, press([0]), 1, shipped).run;
+		run = buildingFell(run, shipped, sites.stereo.building);
+		expect(run.cassette!.phase).toBe('silent');
+		run = go(run, press([]), Math.ceil(CASSETTE.insertMs / STEP_MS) + 2, shipped).run;
+		expect(songOn(run.cassette, run.clock)).toBe(false);
 	});
 
 	it('leaves a Zentraedi out of earshot be, and takes it when it comes within', () => {

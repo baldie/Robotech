@@ -1079,8 +1079,10 @@ function useTape(step: RunStep, offer: CassetteOffer, rules: RunRules): RunStep 
 		);
 		return { ...step, run: carried, cassette: { taken: true, played: false, silenced: false } };
 	}
+	// The disc goes in with its click (#881); the song, and its clock, start when that ends.
+	const songAt = run.clock + (rules.cassette?.tuning.insertMs ?? 0);
 	const playing = spendProtoculture(
-		{ ...run, cassette: { ...run.cassette, phase: 'playing', playedAt: run.clock } },
+		{ ...run, cassette: { ...run.cassette, phase: 'playing', playedAt: songAt } },
 		rules
 	);
 	return { ...step, run: playing, cassette: { taken: false, played: true, silenced: false } };
