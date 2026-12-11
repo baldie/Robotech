@@ -10,6 +10,15 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 
+/**
+ * Whether to precompile at load: `?precompile=on`, the Options > Experimental
+ * switch. Off by default, because it lengthens the wait before the first frame
+ * and that is David's call (#795).
+ */
+export function pickPrecompile(search: string): boolean {
+	return new URLSearchParams(search).get('precompile') === 'on';
+}
+
 /** Whether a mesh draws its material instanced: thin instances or instances of it. */
 function instanced(mesh: AbstractMesh): boolean {
 	const m = mesh as unknown as Partial<Mesh>;

@@ -1,6 +1,6 @@
 import type { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it, vi } from 'vitest';
-import { precompile } from './precompile';
+import { pickPrecompile, precompile } from './precompile';
 
 function fake(over: { ready?: boolean; thin?: boolean; vertices?: number; material?: boolean }) {
 	const compile = vi.fn(() => Promise.resolve());
@@ -33,5 +33,13 @@ describe('precompile (#795)', () => {
 		expect(thin.compile).toHaveBeenCalledWith(thin.mesh, { useInstances: true });
 		expect(warm.compile).not.toHaveBeenCalled();
 		expect(empty.compile).not.toHaveBeenCalled();
+	});
+});
+
+describe('pickPrecompile (#795)', () => {
+	it('is off unless the link or the Experimental switch says on', () => {
+		expect(pickPrecompile('')).toBe(false);
+		expect(pickPrecompile('?precompile=off')).toBe(false);
+		expect(pickPrecompile('?biome=city&precompile=on')).toBe(true);
 	});
 });

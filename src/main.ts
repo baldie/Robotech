@@ -141,7 +141,7 @@ import {
 	tookOff
 } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
-import { precompile } from './render/precompile';
+import { pickPrecompile, precompile } from './render/precompile';
 import { NEW_SDF1_LAYOUT } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
@@ -543,7 +543,7 @@ const city =
 				.catch((error: unknown) => failLoad('The city could not load. Reload to retry.', error))
 		: null);
 // Every shader not yet compiled starts compiling under the load screen (#795).
-precompile(game.scene);
+if (pickPrecompile(search)) precompile(game.scene);
 loading.remove();
 overlay?.ready();
 // Protoculture (#361), standard with On foot: the

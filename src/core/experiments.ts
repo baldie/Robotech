@@ -138,6 +138,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"Macross City's trees from before the Lux Art Studios grove: the old pines and firs, standing in the same spots",
 		issue: 632
+	}),
+	// `?precompile=on` (render/precompile pickPrecompile, main): every material in the
+	// scene compiles before the loading screen comes off, so no shader compiles mid-play.
+	// It costs time before the first frame, which is David's call (#795).
+	toggle({
+		param: 'precompile',
+		on: 'on',
+		label: 'Precompile shaders',
+		about:
+			'Compile the shaders while the game loads: fewer hitches in the first minutes of play, but a longer wait before the first frame',
+		issue: 795
 	})
 ];
 
