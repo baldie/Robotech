@@ -202,6 +202,7 @@ import {
 	bodyYawToward,
 	clampAim,
 	pickMouseAim,
+	pickMouseTurn,
 	screenToAim,
 	type Lens,
 	type Sight
@@ -273,6 +274,7 @@ import {
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
+import { miaTurnProgress, turnToKiller } from './core/camera/miaTurn';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
@@ -290,6 +292,8 @@ import {
 	miaSimScale,
 	msSinceMia,
 	pickDeath,
+	pickMiaTurn,
+	hullStruck,
 	pilotKilled
 } from './core/death/death';
 import { createInkPanel } from './render/inkPanel';
@@ -383,6 +387,7 @@ let guardianCode = guardianTuning ? await importGuardianCode() : null;
  * switch, is #360's mouse that does neither.
  */
 const mouseAim = pickMouseAim(search);
+const mouseTurn = pickMouseTurn(search);
 /** The gun pod in Fighter (#547): on, unless `?fightergun=off`, a debug kill switch. */
 const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
 /** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
@@ -423,6 +428,8 @@ const shieldOn = pickShield(search);
 const death = pickDeath(search);
 // MIA silences every environmental sound (#637, standard): `?miahush=off` is its kill switch.
 const miaHushOn = pickMiaHush(search);
+// The MIA camera turns to face the intruder whose shot killed you (#771, standard): `?miaturn=off` is its kill switch.
+const miaTurnOn = pickMiaTurn(search);
 // The blast doors on the end wall sound as they open (#658, standard): `?doorsfx=off` is its kill switch.
 const blastDoorsOn = pickBlastDoors(search);
 // David's shield hit (#720, standard) on each hit the shield absorbs: `?shieldsfx=off` is its kill switch.
@@ -1807,7 +1814,7 @@ function sightNow(): Sight | null {
 	if (!at) return null;
 	const l = lens();
 	const limits = aimLimits(l);
-	return { point: clampAim(screenToAim(at, l), limits), limits };
+	return { point: clampAim(screenToAim(at, l), limits), limits, cone: mouseTurn };
 }
 /** Radians a pixel spans, down the middle of the screen: tracers keep a visible width. */
 function pixelAngle(): number {
@@ -2131,6 +2138,20 @@ engine.runRenderLoop(() => {
 	impactFrame.show(impact);
 	// What is still in the air when MIA (#460): slowed, then frozen with the
 	// frame; the sounds keep the real time. Alive, both are the frame's own.
+	// A headless check's hand on the trigger (tools/dev only, #771): an intruder's killing shot from `__robotechKill` metres off.
+	if (import.meta.env.MODE !== 'production' && rules.death && !run.death.mia) {
+		const kill = (globalThis as { __robotechKill?: Vec3 }).__robotechKill;
+		const body = run.foot ? run.foot.position : run.craft.position;
+		if (kill) {
+			const from = { x: body.x + kill.x, y: body.y + kill.y, z: body.z + kill.z };
+			let dead = run.death;
+			if (run.foot) dead = pilotKilled(dead, run.clock, body, from);
+			else
+				for (let i = 0; i < rules.death.hullHits; i++)
+					dead = hullStruck(dead, run.clock + i * 1e4, body, rules.death, from);
+			run = { ...run, death: dead.mia ? { ...dead, mia: { ...dead.mia, atMs: run.clock } } : dead };
+		}
+	}
 	const down = rules.death ? msSinceMia(run.death, run.clock) : null;
 	// MIA silences the world (#637): the killing blow's explosion aside, until the next run.
 	const hushed = miaHushed(miaHushOn, down);
@@ -2642,6 +2663,9 @@ engine.runRenderLoop(() => {
 	const spareKit = (arrivalCity?.city ?? city)?.spare ?? null;
 	if (bay && spareKit) bayView ??= spareKit.view();
 	bayView?.frame(bay, bay && spareTuning ? riseOf(bay, fxClock, spareTuning) : null, view.eye);
+	// MIA (#771): the seat swings about the dead machine to face whoever fired the killing shot.
+	const miaProgress = miaTurnOn ? miaTurnProgress(down, prefersReducedMotion()) : 0;
+	const miaView = <V extends ChaseView>(v: V): V => turnToKiller(v, run.death.mia, miaProgress);
 	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
 	frameClock.scaled(miaFxScale(down), () =>
 		game.render(
@@ -2656,10 +2680,12 @@ engine.runRenderLoop(() => {
 			// On foot (#222), the shoulder camera.
 			// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
 			// ?kit= (#436): a free eye on a kit's items.
-			city?.interior?.view(dt) ??
-				city?.kitViewer?.view(dt) ??
-				(seat === null ? (tapeShot ?? footView) : null) ??
-				view,
+			miaView(
+				city?.interior?.view(dt) ??
+					city?.kitViewer?.view(dt) ??
+					(seat === null ? (tapeShot ?? footView) : null) ??
+					view
+			),
 			thrust,
 			run.gear && gearPose(run.gear.extension),
 			run.mode &&
