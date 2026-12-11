@@ -286,6 +286,9 @@ still get cards.
 
 ## pacing
 
+- **[#769](https://github.com/baldie/Robotech/issues/769) The spare's takeoff line: David's verdict (#695, B, one line until you roll), the fade a guess, not yet seen by David.** No card (pacing). While the pilot sits in the waiting spare, the controls line reads "Throttle up to roll · boost to launch", the wording from the issue with the device's real bindings added (keyboard Wheel / R and Shift, pad RT and A, touch plain). It holds while the spare waits, then fades out once it rolls, reusing the phone hint's 360 ms three-step fade (`HINT_FADE_MS`), and does not return for that spare. Standard; `?takeoffhint=off` is the kill switch.
+  *Rule (agent inference, unconfirmed):* the spare's first ask of the pilot is one line, shown only until they act on it, never a tutorial or a second row.
+
 - **[#733](https://github.com/baldie/Robotech/issues/733) Learned enemies are standard: seen by David.** David, 2026-12-10, after #697's fix (PR #716): "we're keeping learned enemies - I like the way the Regult battle pod is behaving". The Regults in the city run on the learned mind (#627, with #697's roam and trigger rules) by default; the Options > Experimental entry is gone. `?learned=off` is the debug kill switch back to the hand-written rules. `learnedEnabled` in `src/core/mind/enabled.ts`.
   *Rule:* an enemy that moves on its own, with its own roam and no fixed script, reads better than a scripted one; keep the emergent mind (#627) as the default.
 
