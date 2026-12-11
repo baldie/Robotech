@@ -97,6 +97,7 @@ import type { Vec3 } from '../../core/math';
 import { pickCarAlarm } from '../../core/audio/carAlarm';
 import { pickCarBlast } from '../../core/city/carBlast';
 import { createCarFireView } from './carFireView';
+import { storeSigns } from '../../core/cassette/signs';
 import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassette/sites';
 import type { CassettePhase } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
@@ -579,7 +580,7 @@ function cassetteKit(
 		view() {
 			if (view === undefined) {
 				const s = placed();
-				view = s ? createCassetteView(scene, s, look) : null;
+				view = s ? createCassetteView(scene, s, look, true, storeSigns(layout, s.store)) : null;
 			}
 			return view;
 		},
