@@ -22,6 +22,13 @@ if (!out || variants.length < 2 || variants.length > 5) {
 	process.exit(2);
 }
 const FRAMES = Number(process.env['CARD_FRAMES'] ?? 40);
+// CARD_VIEWPORT=<w>x<h> shoots at another size, and CARD_PHONE=1 as a phone:
+// a touch screen with no hover, so the phone's HUD and thumb buttons show (#687).
+const [VW, VH] = (process.env['CARD_VIEWPORT'] ?? '1280x720').split('x').map(Number) as [
+	number,
+	number
+];
+const PHONE = process.env['CARD_PHONE'] === '1';
 
 const served = await serveDir(resolve(import.meta.dirname, '../../dist'));
 const browser = await chromium.launch({ args: CHROMIUM_ARGS });
@@ -34,7 +41,10 @@ try {
 		const query = variant.slice(0, cut),
 			caption = variant.slice(cut + 1);
 		captions.push(caption);
-		const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+		const page = await browser.newPage({
+			viewport: { width: VW, height: VH },
+			...(PHONE ? { hasTouch: true, isMobile: true, deviceScaleFactor: 2 } : {})
+		});
 		page.on('pageerror', (e) => console.error(`${query}: ${e.message}`));
 		await page.goto(`${served.url}?${cardQuery(query)}`);
 		const notReady = await waitForFrames(page, FRAMES, 180_000);
@@ -79,7 +89,7 @@ try {
 // Composed with sharp rather than a second page: a page that wide is past what
 // headless Chromium will screenshot under SwiftShader.
 const W = 960,
-	H = 540,
+	H = Math.round((W * VH) / VW),
 	BAR = 64,
 	GAP = 16;
 const escape = (t: string) =>
