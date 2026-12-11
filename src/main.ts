@@ -209,7 +209,6 @@ import { bindMissileButton } from './ui/hud/missileButton';
 import { createLockReticle } from './ui/hud/lockReticle';
 import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
-import { pickHud } from './ui/hud/hudLook';
 import { mountInstruments } from './ui/hud/instruments';
 import { createMeterBars } from './ui/hud/meterBars';
 import { createPickupWord, pickPickupWord } from './ui/hud/pickupWord';
@@ -324,9 +323,6 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const soundMute = document.querySelector<HTMLButtonElement>('#sound')!;
 const instruments = mountInstruments(document);
-// The phone's HUD (#687): compact unless Options > Experimental > Phone HUD
-// says full. ui/theme.css acts on it only on a phone on its side.
-document.documentElement.dataset['hud'] = pickHud(search);
 // The run's meters (#442, standard since #619, `?meters=off`): in the city only.
 const meterTuning = pickMeters(search);
 /**
