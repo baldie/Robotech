@@ -4,7 +4,7 @@
 # format, lint, every test but the bakes and the sweeps), then the sweeps
 # (`*.sweep.test.ts`, every PR: they read only the game's own code, #472), then
 # the asset tier (`*.bake.test.ts`, the bake and the drift check), then the
-# build and credits:verify.
+# build and credits:verify. Only the asset tier fetches Git LFS (#814).
 # `visual` screenshots the built game against tools/visual/baselines (#107),
 # split across three runners beside the gate.
 #
@@ -46,6 +46,24 @@ jobs:
       - run: npm run ci:fast
       - name: Sweeps (the exhaustive cases behind ci:fast's samples)
         run: npm run test:sweep
+      # The raw sources are in Git LFS (#814); checkout leaves them as
+      # pointers. Only this tier reads them, so only it fetches them, through
+      # a cache keyed on the set of LFS objects: a run downloads only objects
+      # no cache holds yet, which keeps the free LFS bandwidth (10 GiB a month)
+      # for real changes. A PR can restore main's cache, so a PR that adds no
+      # source downloads nothing. Nothing else in this file needs LFS.
+      - id: lfs
+        if: steps.scope.outputs.assets == 'true'
+        run: echo "key=$(git lfs ls-files --long | cut -d' ' -f1 | sort -u | sha256sum | cut -c1-32)" >> "$GITHUB_OUTPUT"
+      - if: steps.scope.outputs.assets == 'true'
+        uses: actions/cache@v6
+        with:
+          path: .git/lfs/objects
+          key: lfs-${{ steps.lfs.outputs.key }}
+          restore-keys: lfs-
+      - name: Fetch the LFS sources (only what the cache lacks)
+        if: steps.scope.outputs.assets == 'true'
+        run: git lfs pull
       - name: Asset pipeline (tests, bake, drift check)
         if: steps.scope.outputs.assets == 'true'
         run: npm run test:bake && npm run assets && npm run assets:verify

@@ -138,6 +138,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Each later wave blasts a new hole somewhere in the walls, flies in while you watch, and lands somewhere new in the city',
 		issue: 834
+	}),
+	// `?shiphits=on` (core/city/shipHits, ui/shipHitAudio, render/city/shader SHIP_DIP): every
+	// 2 to 4 minutes in the city, a hit on the hull outside: a boom, a shiver, the ceiling's lights blinking.
+	toggle({
+		param: 'shiphits',
+		on: 'on',
+		label: 'Ship hits outside',
+		about:
+			"Every few minutes in Macross City the SDF-1 takes a hit outside: a deep boom through the hull, a soft shiver, the hold's ceiling lights blinking",
+		issue: 743
 	})
 ];
 
