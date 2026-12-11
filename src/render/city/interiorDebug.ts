@@ -61,6 +61,8 @@ export function startInteriorDebug(
 		readonly offices?: boolean;
 		readonly wrecked?: boolean;
 		readonly harm?: number;
+		/** Its panes seen from the street too: the city leaves its windows clear (#629). */
+		readonly street?: boolean;
 	}
 ): InteriorDebug {
 	const interiors = createInteriors(layout);
@@ -71,7 +73,8 @@ export function startInteriorDebug(
 		offices: pick.offices ?? false,
 		// `?wreck=on` (capture only, #531): the building's offices as a badly hurt one's.
 		...(pick.wrecked ? { wrecked: () => true } : {}),
-		...(lights ? { lights } : {})
+		...(lights ? { lights } : {}),
+		street: pick.street ?? false
 	});
 	// The chase seat clips at 2.5 m (core/sdf1 CAMERA_NEAR), wider than a stair
 	// core: in here the eye needs to see a wall at arm's length.
@@ -201,12 +204,14 @@ export function startInteriorFromSearch(
 	scene: Scene,
 	search: string,
 	layout: CityLayout,
-	look: CityLook
+	look: CityLook,
+	street = false
 ): InteriorDebug | null {
 	const pick = pickInteriorView(search, layout);
 	return pick
 		? startInteriorDebug(scene, layout, look, {
 				...pick,
+				street,
 				offices: pickOffices(search),
 				wrecked: new URLSearchParams(search).get('wreck')?.trim().toLowerCase() === 'on',
 				harm: Number(new URLSearchParams(search).get('harm') ?? 0) || 0

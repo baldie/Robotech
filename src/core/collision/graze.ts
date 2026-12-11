@@ -9,7 +9,7 @@ import {
 	type Quat,
 	type Vec3
 } from '../math';
-import { bounds, clearOf, sweep, type Box } from './proxy';
+import { bounds, clearOf, shapeReach, sweep, sweepShape, type Box, type Shape } from './proxy';
 
 /**
  * Hitting the SDF-1 is a graze: the craft is pushed back to the surface and
@@ -17,7 +17,11 @@ import { bounds, clearOf, sweep, type Box } from './proxy';
  * Every value here is a starting guess, to be dialled in by feel.
  */
 export interface GrazeTuning {
-	/** Collision sphere around the fighter, in metres. VF-1 span is about 14.8 m. */
+	/**
+	 * Collision sphere around the craft, in metres. VF-1 span is about 14.8 m.
+	 * Guardian and Battloid collide in it; the fighter, in its own shape
+	 * (#721, core/collision/fighterShape), unless `?fighterbox=old`.
+	 */
 	radius: number;
 	/** How fast the nose is swung off the hull while in contact, degrees/second. */
 	deflectRate: number;
@@ -53,7 +57,16 @@ export interface GrazeResult {
 	contact: Contact | null;
 }
 
-export type Graze = (previous: FlightState, next: FlightState, dtMs: number) => GrazeResult;
+/**
+ * One flight step against the hull or the city. `shape` is the body that
+ * collides (#721, the fighter's balls); without it, the sphere of `radius`.
+ */
+export type Graze = (
+	previous: FlightState,
+	next: FlightState,
+	dtMs: number,
+	shape?: Shape | null
+) => GrazeResult;
 
 function along(v: Vec3, n: Vec3): Vec3 {
 	const d = dot(v, n);
@@ -90,27 +103,41 @@ function deflect(orientation: Quat, normal: Vec3, maxAngle: number): Quat {
  */
 export function createGraze(proxies: readonly Box[], tuning: GrazeTuning): Graze {
 	const around = bounds(proxies);
-	return (previous, next, dtMs) => {
-		if (clearOf(around, previous.position, next.position, tuning.radius)) {
+	return (previous, next, dtMs, shape) => {
+		const reach = shape ? shapeReach(shape) : tuning.radius;
+		if (clearOf(around, previous.position, next.position, reach)) {
 			return { state: next, contact: null };
 		}
-		const result = sweep(proxies, previous.position, next.position, tuning.radius);
-		if (!result.normal) return { state: next, contact: null };
-		const normal = result.normal;
+		let position: Vec3;
+		let normal: Vec3;
+		let point: Vec3;
+		if (shape) {
+			const result = sweepShape(proxies, previous.position, next.position, next.orientation, shape);
+			if (!result.normal || !result.touch) return { state: next, contact: null };
+			position = result.position;
+			normal = result.normal;
+			point = result.touch;
+		} else {
+			const result = sweep(proxies, previous.position, next.position, tuning.radius);
+			if (!result.normal) return { state: next, contact: null };
+			position = result.position;
+			normal = result.normal;
+			point = {
+				x: position.x - normal.x * tuning.radius,
+				y: position.y - normal.y * tuning.radius,
+				z: position.z - normal.z * tuning.radius
+			};
+		}
 		const forward = rotateVector(next.orientation, { x: 0, y: 0, z: 1 });
 		const maxAngle = (tuning.deflectRate * Math.PI * dtMs) / 180000;
 		return {
 			state: {
-				position: result.position,
+				position,
 				orientation: deflect(next.orientation, normal, maxAngle),
 				speed: next.speed
 			},
 			contact: {
-				point: {
-					x: result.position.x - normal.x * tuning.radius,
-					y: result.position.y - normal.y * tuning.radius,
-					z: result.position.z - normal.z * tuning.radius
-				},
+				point,
 				normal,
 				impactSpeed: Math.max(0, -dot(forward, normal)) * next.speed
 			}

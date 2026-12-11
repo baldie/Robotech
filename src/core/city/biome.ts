@@ -1,6 +1,6 @@
 import { clamp, type Vec3 } from '../math';
 import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../collision/graze';
-import { box, type Box } from '../collision/proxy';
+import { box, shapeExtent, shapeReach, type Box } from '../collision/proxy';
 import type { FootWorld } from '../onfoot/world';
 import type { SpawnPose } from '../sdf1';
 import { CITY, overhangs, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
@@ -442,6 +442,9 @@ export function breakablesSpot(layout: CityLayout): { x: number; z: number } {
 	return best;
 }
 
+/** A footbridge's deck, its walkway down to its underside, metres (render/city/build draws it). */
+export const FOOTBRIDGE_DECK = 1.2;
+
 const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Box =>
 	box(
 		{ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: (z0 + z1) / 2 },
@@ -468,7 +471,9 @@ export function cityProxies(
 	const out: Box[] = [];
 	for (const b of layout.buildings)
 		for (const p of b.parts) out.push(span(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1));
-	for (const b of layout.bridges) out.push(span(b.x0, b.x1, b.y - 1, b.y + 1.5, b.z0, b.z1));
+	// A footbridge from its deck's underside as drawn (render/city/build bridge(), #721) up over its rails.
+	for (const b of layout.bridges)
+		out.push(span(b.x0, b.x1, b.y - FOOTBRIDGE_DECK, b.y + 1.5, b.z0, b.z1));
 	out.push(...highwayBoxes(layout), ...gantryBoxes(layout), ...levelBoxes(layout));
 	if (cars) out.push(...carBoxes(layout), ...placementBoxes(extraCars));
 	const { z0, z1, ceiling } = CITY;
@@ -722,16 +727,18 @@ export function cityCollider(
 		p.z < z1 - r &&
 		p.y > r &&
 		p.y < ceiling - girderDepth - r;
-	const graze: Graze = (previous, next, dtMs) => {
+	const graze: Graze = (previous, next, dtMs, shape) => {
 		const a = previous.position;
 		const b = next.position;
+		const reach = shape ? shapeReach(shape) : tuning.radius;
 		const step = Math.hypot(b.x - a.x, b.z - a.z);
-		const solid = step < REACH - tuning.radius - 1 ? near(a) : everything;
-		const first = solid(previous, next, dtMs);
-		const r = tuning.radius + 1;
+		const solid = step < REACH - reach - 1 ? near(a) : everything;
+		const first = solid(previous, next, dtMs, shape);
+		const r = reach + 1;
 		if (clear(a, r) && clear(first.state.position, r)) return first;
-		const walls = hold(previous, first.state, dtMs);
-		return contain(walls.contact ? walls : first, tuning.radius);
+		const walls = hold(previous, first.state, dtMs, shape);
+		const result = walls.contact ? walls : first;
+		return contain(result, shape ? shapeExtent(shape, result.state.orientation) : tuning.radius);
 	};
 	return { near, graze, proxies };
 }
@@ -742,12 +749,14 @@ export function cityCollider(
  * kept. Silently: the gap is ours, so the correction is no contact of its own
  * and costs no shield; a contact the sweep found passes on unchanged.
  */
-export function contain(result: GrazeResult, radius: number): GrazeResult {
+export function contain(result: GrazeResult, radius: number | Vec3): GrazeResult {
 	const p = result.state.position;
 	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
-	const x = clamp(p.x, x0 + radius, x1 - WINDOW_DEPTH - radius);
-	const y = clamp(p.y, radius, ceiling - girderDepth - radius);
-	const z = clamp(p.z, z0 + radius, z1 - radius);
+	// A shape (#721) reaches its own way along each axis; the sphere, the same way along all.
+	const r = typeof radius === 'number' ? { x: radius, y: radius, z: radius } : radius;
+	const x = clamp(p.x, x0 + r.x, x1 - WINDOW_DEPTH - r.x);
+	const y = clamp(p.y, r.y, ceiling - girderDepth - r.y);
+	const z = clamp(p.z, z0 + r.z, z1 - r.z);
 	if (x === p.x && y === p.y && z === p.z) return result;
 	return { state: { ...result.state, position: { x, y, z } }, contact: result.contact };
 }
