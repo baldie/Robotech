@@ -6,7 +6,6 @@ import { pickArrival } from '../arrival/arrival';
 import { pickGravity } from '../flight/gravity';
 import { pickAutopilot } from '../mission/autopilot';
 import { defaultMissionTuning, pickMissionStart } from '../mission/sequencer';
-import type { TreeKit } from './dressing';
 
 /**
  * Which biome a page opens in. Every page opens on the space run, and the run
@@ -75,6 +74,16 @@ export function wantsDoors(search: string): boolean {
 }
 
 /**
+ * `?at=song` (#786, capture and debug only): the chase start, but Minmei's
+ * song already playing, the fighter held still over the street beside the
+ * stereo's shop, and the foes high over it (core/run stageSong): to watch the
+ * held come down onto their feet before the shop.
+ */
+export function wantsSong(search: string): boolean {
+	return new URLSearchParams(search).get('at')?.trim().toLowerCase() === 'song';
+}
+
+/**
  * Office interiors (#317): the buildings furnished from David's office pack.
  * Standard since David kept them (2026-12-09). `?office=off` is a debug kill
  * switch (capture, tests).
@@ -134,15 +143,6 @@ export function pickSlantRoof(search: string): 'honest' | 'old' {
 export function pickTallLobbies(search: string): boolean {
 	const raw = new URLSearchParams(search).get('atrium')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
-}
-
-/**
- * The city's trees (#632): the grove, Lux Art Studios' ten stylized trees, is
- * the standard. `?trees=old` is the kill switch, and Options > Experimental >
- * Old trees its toggle: the old pack's pines and firs, in the same spots.
- */
-export function pickTrees(search: string): TreeKit {
-	return new URLSearchParams(search).get('trees')?.trim().toLowerCase() === 'old' ? 'old' : 'grove';
 }
 
 /**

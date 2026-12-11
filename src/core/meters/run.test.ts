@@ -21,7 +21,7 @@ import {
 	shieldCapacity,
 	shieldFraction
 } from '../collision/shield';
-import { baseMeters, METERS, PROTOCULTURE_TICKS, type MeterTuning } from './meters';
+import { baseMeters, METERS, pickMeters, PROTOCULTURE_TICKS, type MeterTuning } from './meters';
 import { SUPPLIES, type Supply, type SupplyKind } from './supplies';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
@@ -137,11 +137,102 @@ describe('the run meters (#442)', () => {
 		const landed = play(createRun(r, 'deck'), pilot({ transform: [0] }), 6 * SECOND, r).run;
 		const charge = METERS.gun.base * METERS.gun.roundsPerTick;
 		const held = play(landed, pilot({ fire: () => true }), 12 * SECOND, r);
-		// Six seconds of rounds, then a sputter as each round comes back: far short of twelve seconds' worth.
+		// Six seconds of rounds, then locked (#799) until the charge is full again: far short of twelve seconds' worth.
 		expect(held.shots).toBeGreaterThanOrEqual(charge);
-		expect(held.shots).toBeLessThan(charge + 30);
+		expect(held.shots).toBeLessThan(charge + 60);
 		const rested = play(held.run, pilot({}), 5 * SECOND, r).run;
 		expect(rested.meters!.gun.level).toBe(METERS.gun.base);
+	});
+
+	describe('the gun overheat lock (#799)', () => {
+		function landedRun(r: RunRules) {
+			return play(createRun(r, 'deck'), pilot({ transform: [0] }), 6 * SECOND, r).run;
+		}
+		/** The step the loop is on, for an input that follows it. */
+		const tick = { n: 0 };
+		function cues(run: Run, input: RunInput, n: number, r: RunRules) {
+			const out: { at: number; cue: string }[] = [];
+			let shots = 0;
+			for (let k = 0; k < n; k++) {
+				tick.n = k;
+				const step = stepRun(run, input, r);
+				run = step.run;
+				shots += step.gun?.shots.length ?? 0;
+				if (step.gun?.cue) out.push({ at: k, cue: step.gun.cue });
+			}
+			return { run, out, shots };
+		}
+
+		it('sounds the overheat once as the charge runs out, and locks the gun', () => {
+			const r = rules();
+			const got = cues(landedRun(r), pilot({ fire: () => true }), 8 * SECOND, r);
+			expect(got.out[0]!.cue).toBe('overheat');
+			expect(got.out.filter((c) => c.cue === 'overheat')).toHaveLength(1);
+			expect(got.run.meters!.gunLocked).toBe(true);
+		});
+
+		it('fires nothing and says so once per press while locked, until the charge is full', () => {
+			const r = rules();
+			const landed = landedRun(r);
+			const charge = METERS.gun.base * METERS.gun.roundsPerTick;
+			const burst = cues(landed, pilot({ fire: () => true }), 7 * SECOND, r);
+			expect(burst.shots).toBe(charge);
+			// Pulse the trigger (down 2 steps, up 2) through the lock: each press is one dry cue.
+			// The input is read more than once a step, so the pulse follows the step, not the call.
+			const ticking: RunInput = { ...pilot({}), fire: () => tick.n % 4 < 2 };
+			const pulse = cues(burst.run, ticking, SECOND, r);
+			expect(pulse.shots).toBe(0);
+			const dries = pulse.out.filter((c) => c.cue === 'dry');
+			expect(dries.length).toBeGreaterThanOrEqual(10);
+			expect(dries.length).toBeLessThanOrEqual(SECOND / 4 + 1);
+			expect(pulse.run.meters!.gunLocked).toBe(true);
+		});
+
+		it('a held trigger on the lock sounds once, not every step', () => {
+			const r = rules();
+			const burst = cues(landedRun(r), pilot({ fire: () => true }), 7 * SECOND, r);
+			const held = cues(
+				{ ...burst.run, meters: { ...burst.run.meters!, gunHeld: false } },
+				pilot({ fire: () => true }),
+				SECOND / 2,
+				r
+			);
+			expect(held.out.filter((c) => c.cue === 'dry')).toHaveLength(1);
+		});
+
+		it('stays locked part-way charged, and unlocks only at full', () => {
+			const r = rules();
+			const burst = cues(landedRun(r), pilot({ fire: () => true }), 7 * SECOND, r);
+			// Rested to a few ticks: a round would be charged, yet the gun stays locked.
+			const part = cues(burst.run, pilot({ fire: () => false }), 1.5 * SECOND, r).run;
+			expect(part.meters!.gun.level).toBeGreaterThan(1);
+			expect(part.meters!.gun.level).toBeLessThan(METERS.gun.base);
+			expect(part.meters!.gunLocked).toBe(true);
+			const trigger = cues(part, pilot({ fire: () => true }), 3, r);
+			expect(trigger.shots).toBe(0);
+			expect(trigger.out.map((c) => c.cue)).toEqual(['dry']);
+			const full = cues(part, pilot({}), 5 * SECOND, r).run;
+			expect(full.meters!.gun.level).toBe(METERS.gun.base);
+			expect(full.meters!.gunLocked).toBe(false);
+			expect(cues(full, pilot({ fire: () => true }), SECOND / 4, r).shots).toBeGreaterThan(0);
+		});
+
+		it('is as it was with ?overheat=old: no lock, no cue', () => {
+			const old: MeterTuning = pickMeters('?overheat=old')!;
+			expect(old.gun.locks).toBe(false);
+			const r = rules(old);
+			const got = cues(landedRun(r), pilot({ fire: () => true }), 12 * SECOND, r);
+			expect(got.out).toEqual([]);
+			expect(got.run.meters!.gunLocked ?? false).toBe(false);
+		});
+
+		it('stays quiet when the gun cannot fire anyway: mid-transform', () => {
+			const r = rules();
+			const burst = cues(landedRun(r), pilot({ fire: () => true }), 7 * SECOND, r);
+			// Back to Fighter folding up: the gun is not ready, so a press is not told.
+			const turned = cues(burst.run, pilot({ transform: [0], fire: () => true }), 20, r);
+			expect(turned.out.filter((c) => c.cue === 'dry')).toHaveLength(0);
+		});
 	});
 
 	it('fire one dumbfire a press with the bay holding it, and spend the bay (#445, #582)', () => {

@@ -128,16 +128,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
 		issue: 690
 	}),
-	// `?trees=old` (core/city/pick pickTrees, core/city/dressing pickTree): the grove, Lux
-	// Art Studios' ten trees sealed (#632), is the standard; this brings back the old
-	// pack's pines and firs in the same spots, the kill switch until #632 is settled.
+	// `?shiphits=on` (core/city/shipHits, ui/shipHitAudio, render/city/shader SHIP_DIP): every
+	// 2 to 4 minutes in the city, a hit on the hull outside: a boom, a shiver, the ceiling's lights blinking.
 	toggle({
-		param: 'trees',
-		on: 'old',
-		label: 'Old trees',
+		param: 'shiphits',
+		on: 'on',
+		label: 'Ship hits outside',
 		about:
-			"Macross City's trees from before the Lux Art Studios grove: the old pines and firs, standing in the same spots",
-		issue: 632
+			"Every few minutes in Macross City the SDF-1 takes a hit outside: a deep boom through the hull, a soft shiver, the hold's ceiling lights blinking",
+		issue: 743
 	})
 ];
 
