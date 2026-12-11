@@ -6,6 +6,7 @@
 import { BED, CITY_URLS } from './cityAudio';
 import { ALARM_URLS } from './carAlarmAudio';
 import { BLAST_URLS } from './blastDoorAudio';
+import { REPAIR_URLS } from './repairAudio';
 import { DOOR_URLS } from './doorAudio';
 import { glassFiles } from './glassAudio';
 import { STEP_URLS } from './stepAudio';
@@ -30,6 +31,7 @@ export function lazySfxFiles(): Record<string, string> {
 		...Object.fromEntries(glassFiles().map(({ name, ogg, aac }) => [name, { ogg, aac }])),
 		...STEP_URLS,
 		...DOOR_URLS,
-		...BLAST_URLS
+		...BLAST_URLS,
+		...REPAIR_URLS
 	});
 }
