@@ -60,7 +60,9 @@ describe('doll pickups', () => {
 		expect(s.doll()).toBeDefined();
 		expect(s.scene.getMeshByName('Protoculture')!.isEnabled()).toBe(false);
 		expect(s.doll().thinInstanceCount).toBe(1);
-		expect(s.view.stats()).toEqual({ drawCalls: 2, triangles: 17 });
+		// The doll alone: no glint beside it (#655).
+		expect(s.view.stats()).toEqual({ drawCalls: 1, triangles: 1 });
+		expect(s.scene.meshes.some((m) => /glint/i.test(m.name))).toBe(false);
 		// Babylon caches thinInstanceGetWorldMatrices; inspect the uploaded matrix data instead.
 		const first = Array.from(s.doll()._thinInstanceDataStorage.matrixData!);
 		s.frame(undefined, 1000);
@@ -86,7 +88,7 @@ describe('doll pickups', () => {
 		await Promise.resolve();
 		s.frame();
 		expect(s.scene.getMeshByName('Protoculture')!.isEnabled()).toBe(true);
-		expect(s.view.stats()).toEqual({ drawCalls: 2, triangles: 28 });
+		expect(s.view.stats()).toEqual({ drawCalls: 1, triangles: 12 });
 	});
 
 	it('does not create instances if disposed while the kit loads', async () => {

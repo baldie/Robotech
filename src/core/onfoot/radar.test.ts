@@ -3,7 +3,7 @@ import { interiorFor } from '../city/interior';
 import { cityLayout } from '../city/layout';
 import type { Pickup } from '../city/protoculture';
 import { pickupFloors, pickupGuess } from '../city/protoculture';
-import { craftInterval, createRadar as create, pingAt, RADAR, type RadarFrame } from './radar';
+import { createRadar as create, pickRadarFoes, pingAt, RADAR, type RadarFrame } from './radar';
 
 const city = cityLayout(1);
 const lotHolds = (id: number, x: number, z: number, m: number) => {
@@ -88,7 +88,7 @@ describe('the on-foot scope (#415)', () => {
 		});
 	});
 
-	it('pings each pickup in range once a period, the nearer first, and blips with each', () => {
+	it('pings each pickup in range once a period, the nearer first', () => {
 		const near = pickup(0, 0, 8);
 		const far = pickup(1, 0, 32);
 		const radar = createRadar(placed([near, far]), world);
@@ -100,9 +100,6 @@ describe('the on-foot scope (#415)', () => {
 		expect(a).toHaveLength(3);
 		expect(b).toHaveLength(3);
 		expect(a[0]!).toBeLessThan(b[0]!);
-		// Two pickups, three periods: six blips at most, from these two (a guessed neighbour may add its own).
-		const blips = frames.flatMap((f, i) => (f.blip ? [i] : []));
-		for (const i of [...a, ...b]) expect(blips).toContain(i);
 	});
 
 	it('fades a contact between pings, and never faster than the ping', () => {
@@ -158,32 +155,151 @@ describe('the ping', () => {
 	});
 });
 
-describe('the Veritech blip (#415)', () => {
-	it('quickens as the hiding building nears', () => {
-		expect(craftInterval(RADAR.craftRange)).toBe(RADAR.craftSlow);
-		expect(craftInterval(0)).toBe(RADAR.craftFast);
-		expect(craftInterval(10)).toBeLessThan(craftInterval(40));
-	});
+describe('the Veritech blip (#415, sparing since #654)', () => {
+	const lot = city.buildings[hiding]!.lot;
+	const blipsAt = (
+		radar: ReturnType<typeof create>,
+		at: () => { x: number; y: number; z: number },
+		ms: number
+	) => {
+		const out: number[] = [];
+		for (let t = 0; t < ms; t += 16) if (radar.craft(at(), 16)) out.push(t);
+		return out;
+	};
 
-	it('blips at once on coming near, then on the interval, and not at all far off', () => {
+	it('blips once on coming near a hiding building, however long it stays, and not at all far off', () => {
 		const radar = createRadar(placed([pickup(0, 0, 0, 0)], new Set(), []), world);
-		const lot = city.buildings[hiding]!.lot;
 		const at = { x: lot.x1 + 20, y: 0, z: c.z };
-		const blips: number[] = [];
-		for (let t = 0; t < 6000; t += 16) if (radar.craft(at, 16)) blips.push(t);
-		expect(blips[0]).toBe(0);
-		const gap = blips[1]! - blips[0]!;
-		expect(gap).toBeGreaterThanOrEqual(craftInterval(20) - 16);
-		expect(gap).toBeLessThanOrEqual(craftInterval(20) + 32);
-
-		const close = createRadar(placed([pickup(0, 0, 0, 0)], new Set(), []), world);
-		const near: number[] = [];
-		for (let t = 0; t < 6000; t += 16)
-			if (close.craft({ x: lot.x1 + 2, y: 0, z: c.z }, 16)) near.push(t);
-		expect(near.length).toBeGreaterThan(blips.length);
+		expect(blipsAt(radar, () => at, 30000)).toEqual([0]);
 
 		const none = createRadar({ known: () => [], collected: new Set() }, world);
 		expect(none.craft({ x: c.x, y: 500, z: c.z }, 16)).toBe(false);
+	});
+
+	it('blips for it again only once the craft has been well away', () => {
+		const radar = createRadar(placed([pickup(0, 0, 0, 0)], new Set(), []), world);
+		const near = { x: lot.x1 + 20, y: 0, z: c.z };
+		// Just past the range, not past the forgetting: still heard.
+		const edge = { x: lot.x1 + RADAR.craftRange + RADAR.forget / 2, y: 0, z: c.z };
+		const away = { x: lot.x1 + RADAR.craftRange + RADAR.forget + 10, y: 0, z: c.z };
+		let at = near;
+		const step = (where: typeof near, ms: number) => {
+			at = where;
+			return blipsAt(radar, () => at, ms).length;
+		};
+		expect(step(near, 1000)).toBe(1);
+		expect(step(edge, RADAR.quiet + 1000)).toBe(0);
+		expect(step(near, 1000)).toBe(0);
+		expect(step(away, RADAR.quiet + 1000)).toBe(0);
+		expect(step(near, 1000)).toBe(1);
+	});
+});
+
+describe('a sparing blip (#654)', () => {
+	const at = { x: c.x, y: 0, z: c.z };
+
+	it('sounds for a new contact once, not with every ping', () => {
+		const radar = createRadar(placed([pickup(0, 0, 8)], new Set(), []), world);
+		const frames = run(radar, at, 0, RADAR.period * 10);
+		expect(frames.filter((f) => f.blip)).toHaveLength(1);
+		// ...though every ping still lights it.
+		expect(frames.filter((f) => mine(f)[0]!.lit === 1).length).toBeGreaterThanOrEqual(10);
+	});
+
+	it('hears a building, not a pickup: its floors are one blip, and its guess becoming placed is not new', () => {
+		const radar = createRadar(
+			placed([pickup(0, 0, 8), pickup(1, 0, 20, 3.2), pickup(2, 5, 0, 6.4)], new Set(), []),
+			world
+		);
+		expect(run(radar, at, 0, RADAR.period * 6).filter((f) => f.blip)).toHaveLength(1);
+
+		let list: Pickup[] | null = null;
+		const later = createRadar(
+			{ known: (id: number) => (id === hiding ? list : []), collected: new Set<string>() },
+			world
+		);
+		expect(run(later, at, 0, RADAR.period * 2).filter((f) => f.blip)).toHaveLength(1);
+		list = [pickup(0, 0, 8)];
+		expect(run(later, at, 0, RADAR.quiet * 2).filter((f) => f.blip)).toHaveLength(0);
+	});
+
+	it('keeps two blips at least the quiet apart, the nearer new contact first', () => {
+		const tape = (id: string, dz: number) => ({
+			id,
+			building: -1,
+			kind: 'cassette' as const,
+			x: c.x,
+			y: 0,
+			z: c.z + dz,
+			guess: false
+		});
+		const radar = create({ known: () => [], collected: new Set() }, world, guess, () => [
+			tape('far', 40),
+			tape('near', 10)
+		]);
+		const frames = run(radar, at, 0, RADAR.quiet * 2 + RADAR.period);
+		const blips = frames.flatMap((f, i) => (f.blip ? [i * 16] : []));
+		expect(blips).toHaveLength(2);
+		expect(blips[1]! - blips[0]!).toBeGreaterThanOrEqual(RADAR.quiet);
+		// The first was the near one: it was lit that frame, the far not yet.
+		const first = frames[blips[0]! / 16]!;
+		expect(first.contacts.find((k) => k.id === 'near')!.lit).toBe(1);
+		expect(first.contacts.find((k) => k.id === 'far')!.lit).toBeLessThan(1);
+	});
+
+	it('is new again once the pilot has gone well past the range, and after a rest', () => {
+		const p = pickup(0, 0, 8);
+		const radar = createRadar(placed([p], new Set(), []), world);
+		expect(run(radar, at, 0, RADAR.period).filter((f) => f.blip)).toHaveLength(1);
+		const away = { x: c.x, y: 0, z: c.z - (RADAR.range + RADAR.forget + 20) };
+		run(radar, away, 0, RADAR.quiet);
+		expect(run(radar, at, 0, RADAR.period).filter((f) => f.blip)).toHaveLength(1);
+		radar.rest();
+		expect(run(radar, at, 0, RADAR.period).filter((f) => f.blip)).toHaveLength(1);
+	});
+});
+
+describe('the enemy on the scope (#654)', () => {
+	const nothing = { known: () => [] as Pickup[], collected: new Set<string>() };
+	const at = { x: c.x, y: 0, z: c.z };
+
+	it('marks each foe standing as a foe: on the scope within range, on its edge out to foeRim', () => {
+		const radar = create(nothing, world, guess);
+		const f = radar.foot(at, 0, 16, [
+			{ x: c.x, y: 13, z: c.z + 30 },
+			{ x: c.x + 300, y: 13, z: c.z },
+			{ x: c.x, y: 13, z: c.z - RADAR.foeRim - 50 }
+		]);
+		const foes = f.contacts.filter((k) => k.kind === 'foe');
+		expect(foes).toHaveLength(2);
+		expect(foes[0]).toMatchObject({ id: 'foe.0', rim: false, level: 0 });
+		expect(foes[0]!.ahead).toBeCloseTo(30 / RADAR.range);
+		expect(foes[1]).toMatchObject({ id: 'foe.1', rim: true });
+		expect(foes[1]!.right).toBeCloseTo(1);
+	});
+
+	it('never makes a foe a chevron, however high its body rides, and never blips for one', () => {
+		const radar = create(nothing, world, guess);
+		let frames: RadarFrame[] = [];
+		for (let t = 0; t < RADAR.period * 3; t += 16)
+			frames.push(radar.foot(at, 0, 16, [{ x: c.x + 10, y: 25, z: c.z }]));
+		frames = frames.filter((f) => f.contacts.some((k) => k.kind === 'foe'));
+		expect(frames.length).toBeGreaterThan(0);
+		expect(frames.every((f) => f.contacts.find((k) => k.kind === 'foe')!.level === 0)).toBe(true);
+		expect(frames.some((f) => f.blip)).toBe(false);
+		expect(Math.max(...frames.map((f) => f.contacts.find((k) => k.kind === 'foe')!.lit))).toBe(1);
+	});
+
+	it('shows none when none are handed in', () => {
+		const radar = create(nothing, world, guess);
+		expect(radar.foot(at, 0, 16).contacts.some((k) => k.kind === 'foe')).toBe(false);
+	});
+
+	it('ships standard, with ?radarfoes=off the kill switch', () => {
+		expect(pickRadarFoes('')).toBe(true);
+		expect(pickRadarFoes('?radarfoes=off')).toBe(false);
+		expect(pickRadarFoes('?radarfoes=0')).toBe(false);
+		expect(pickRadarFoes('?radarfoes=on')).toBe(true);
 	});
 });
 

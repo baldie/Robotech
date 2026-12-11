@@ -325,10 +325,10 @@ describe('the falling glass and the glitter', () => {
 
 describe('the cost', () => {
 	it('fits the worst case under the city budget’s headroom on the heaviest city', () => {
-		// render/city/build.test: the heaviest of seeds 0-39 is 436,079 (desktop) and 231,343 (low power), with #419's cornices and #409's headhouses.
-		expect(436_079 + worstTriangles(false)).toBeLessThan(450_000);
-		expect(231_343 + worstTriangles(true)).toBeLessThan(300_000);
-		expect(worstTriangles(false)).toBe(9_848); // 64 glitter flakes to the loot beams (#556)
+		// render/city/build.test: the heaviest of seeds 0-39 is 436,175 (desktop) and 232,561 (low power), with #670's hold dressing.
+		expect(436_175 + worstTriangles(false)).toBeLessThan(450_000);
+		expect(232_561 + worstTriangles(true)).toBeLessThan(300_000);
+		expect(worstTriangles(false)).toBe(9_712); // 64 glitter flakes to the loot beams (#556), 136 to the hold (#670)
 		expect(worstTriangles(true)).toBe(5_256);
 	});
 });

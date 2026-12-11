@@ -26,6 +26,11 @@
  * keeps its glitter. The loot beams (#556) took 64 more flakes of it on a
  * desktop (1,200 to 1,136), so the slice grew by as much and the line's
  * total is unchanged; low power's beams fit in its room.
+ *
+ * The hold's dressing (#670), pipes and housings on the walls and ceiling,
+ * added about 2,700 triangles to the heaviest city on a desktop; the city had
+ * grown lighter since the last measure by most of that, and 136 flakes of the
+ * glass's glitter on a desktop (1,136 to 1,000, as low power's) paid the rest.
  */
 import { LOBBIES } from './stream';
 import { worstTriangles } from './glass';
@@ -131,7 +136,7 @@ export const LINE: Tiers = { desktop: 450_000, lowPower: 300_000 };
  * render/city/build.checks measures it and fails if a round adds geometry
  * past it: re-measure, and see what still fits.
  */
-export const HEAVIEST_CITY: Tiers = { desktop: 436_079, lowPower: 231_343 };
+export const HEAVIEST_CITY: Tiers = { desktop: 436_175, lowPower: 232_561 };
 
 /** Everything the line holds at its worst, by what holds it. */
 export function cityLine(lowPower: boolean) {

@@ -271,6 +271,12 @@ export interface Sign {
 	readonly style: number;
 	/** A billboard on legs on a roof's street edge, not a board on a shopfront. */
 	readonly roof?: boolean;
+	/**
+	 * The building whose shopfront it hangs over (an index into `buildings`):
+	 * the shop's kind, as a passer-by reads it (#655: Minmei's disc is in a
+	 * RECORDS shop, the stereo in a RADIO one). Absent on a roof's billboard.
+	 */
+	readonly building?: number;
 }
 
 /** A straight piece of the elevated highway's deck: its centre, heading and length. */
@@ -872,7 +878,7 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 		buildings.push(b);
 		if (spend) spendRoofDraws(r, b);
 		props.push(...roofDressing(seed, buildings.length - 1, b, MAX_TOP, roofMemory, PALETTE.length));
-		if (b.parts[0]!.shops) shopSigns(r, b, ground, signs, awnings);
+		if (b.parts[0]!.shops) shopSigns(r, b, buildings.length - 1, ground, signs, awnings);
 		if (r() < 0.12) roofSign(r, b, ground, signs);
 	};
 	for (let i = 0; i + 1 < xLines.length; i++) {
@@ -950,7 +956,7 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 					}
 					// The grid's draws for this lot, kept nowhere.
 					spendRoofDraws(rnd, b);
-					if (b.parts[0]!.shops) shopSigns(rnd, b, ground, lost.signs, lost.awnings);
+					if (b.parts[0]!.shops) shopSigns(rnd, b, -1, ground, lost.signs, lost.awnings);
 					if (rnd() < 0.12) roofSign(rnd, b, ground, lost.signs);
 					if (merged) continue;
 					// Cut back off the avenue: what stands now, from the avenue's own stream.
@@ -1760,7 +1766,14 @@ function signals(
 }
 
 /** A sign over the shopfronts on each side of the lot that faces a street. */
-function shopSigns(rnd: Rnd, b: Building, ground: Rect, signs: Sign[], awnings: Awning[]) {
+function shopSigns(
+	rnd: Rnd,
+	b: Building,
+	building: number,
+	ground: Rect,
+	signs: Sign[],
+	awnings: Awning[]
+) {
 	const base = b.parts[0]!;
 	const sides: { yaw: number; x: number; z: number; span: number }[] = [];
 	const cx = (base.x0 + base.x1) / 2;
@@ -1802,7 +1815,8 @@ function shopSigns(rnd: Rnd, b: Building, ground: Rect, signs: Sign[], awnings: 
 			width,
 			height: range(rnd, 1.6, 2.6),
 			label: pick(rnd, SIGN_LABELS),
-			style: 1 + Math.floor(rnd() * (SIGN_STYLES - 1))
+			style: 1 + Math.floor(rnd() * (SIGN_STYLES - 1)),
+			building
 		});
 	}
 }

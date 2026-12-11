@@ -12,7 +12,8 @@ import {
 	SPARE,
 	spareMeters,
 	spareStaged,
-	underAttack
+	underAttack,
+	untouched
 } from './spare';
 
 const layout = cityLayout(7);
@@ -31,6 +32,16 @@ describe('the parked Veritech and its spare (#451)', () => {
 		expect(pickSpare('?spare=bay')).toBe(SPARE);
 		expect(spareStaged('?spare=bay')).toBe(true);
 		expect(spareStaged('?spare=on')).toBe(false);
+	});
+
+	it('waits for its pilot by default (#674); ?sparewait=off brings it up as #451 had it', () => {
+		expect(SPARE.waits).toBe(true);
+		expect(pickSpare('?sparewait=off')).toEqual({ ...SPARE, waits: false });
+		expect(pickSpare('?sparewait=on')).toBe(SPARE);
+		expect(pickSpare('?spare=off&sparewait=off')).toBeNull();
+		expect(untouched(createHangar())).toBe(false);
+		expect(untouched({ ...createHangar(), untouched: true })).toBe(true);
+		expect(untouched(null)).toBe(false);
 	});
 
 	it('holds one spare a run, and no attack yet', () => {

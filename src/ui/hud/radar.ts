@@ -13,8 +13,18 @@
 // Every pickup is on it (#556), each kind in its own colour and, on the
 // pilot's storey, its own shape (core/onfoot/loot LOOT_LOOK): protoculture
 // still the amber dot. Over or under, every kind is a chevron in its colour.
-import { LOOT_LOOK, type LootKind } from '../../core/onfoot/loot';
-import { RADAR, type Contact, type Radar, type RadarFrame } from '../../core/onfoot/radar';
+//
+// The enemy is on it too (#654): each standing foe a red-pink wedge, never a
+// chevron, on the scope or a pip on its edge, in its colour even with the
+// pickups' colours off.
+import { radarLook, type RadarKind } from '../../core/onfoot/loot';
+import {
+	RADAR,
+	type Contact,
+	type FoeAt,
+	type Radar,
+	type RadarFrame
+} from '../../core/onfoot/radar';
 import type { Protoculture } from '../../core/onfoot/protoculture';
 
 /** Steps a second: motion on twos. */
@@ -62,21 +72,21 @@ function inked(g: CanvasRenderingContext2D, p: Palette, width: number, colour: s
 
 /** A contact's colour: its kind's, or the scope's amber for all with `kinds` off (`?radarloot=off`). */
 function colourOf(k: Contact, p: Palette, kinds: boolean): string {
-	return kinds ? LOOT_LOOK[k.kind].colour : p.amber;
+	return kinds || k.kind === 'foe' ? radarLook(k.kind).colour : p.amber;
 }
 
 /** A mark on the pilot's storey at (x, y), `s` its scale: the kind's shape, inked. */
 function mark(
 	g: CanvasRenderingContext2D,
 	p: Palette,
-	kind: LootKind | null,
+	kind: RadarKind | null,
 	x: number,
 	y: number,
 	s: number,
 	u: number,
 	colour: string
 ) {
-	const shape = kind ? LOOT_LOOK[kind].shape : 'dot';
+	const shape = kind ? radarLook(kind).shape : 'dot';
 	g.beginPath();
 	if (shape === 'ring') {
 		g.arc(x, y, 3.2 * s, 0, Math.PI * 2);
@@ -101,6 +111,14 @@ function mark(
 		g.lineTo(x + a, y);
 		g.lineTo(x, y + a);
 		g.lineTo(x - a, y);
+		g.closePath();
+	} else if (shape === 'wedge') {
+		// A foe (#654): an arrowhead pointing up the scope, larger than a pickup.
+		const a = 5.2 * s;
+		g.moveTo(x, y - a);
+		g.lineTo(x + a * 0.9, y + a * 0.75);
+		g.lineTo(x, y + a * 0.3);
+		g.lineTo(x - a * 0.9, y + a * 0.75);
 		g.closePath();
 	} else if (shape === 'star') {
 		for (let i = 0; i < 10; i++) {
@@ -219,7 +237,7 @@ export function drawRadar(
 		const lit = Math.ceil(k.lit * 3) / 3;
 		g.globalAlpha = 0.5 + 0.5 * lit;
 		const s = (1 + 0.35 * lit) * u;
-		if (k.level === 0) mark(g, p, kinds ? k.kind : null, x, y, s, u, colour);
+		if (k.level === 0) mark(g, p, kinds || k.kind === 'foe' ? k.kind : null, x, y, s, u, colour);
 		else {
 			const d = k.level; // 1 up, -1 down
 			g.beginPath();
@@ -245,7 +263,9 @@ export interface RadarHud {
 		} | null,
 		pilot: { readonly position: { x: number; y: number; z: number }; readonly yaw: number } | null,
 		craft: { x: number; y: number; z: number } | null,
-		dtMs: number
+		dtMs: number,
+		/** The enemies standing (#654); none with `?radarfoes=off`. */
+		foes?: readonly FoeAt[]
 	): void;
 }
 
@@ -303,7 +323,7 @@ export function createRadarHud(
 	}
 
 	return {
-		frame(kit, pilot, craft, dtMs) {
+		frame(kit, pilot, craft, dtMs, foes = []) {
 			const protoculture = kit?.protoculture ?? null;
 			if (!kit || !protoculture) {
 				hide();
@@ -320,11 +340,13 @@ export function createRadarHud(
 			}
 			let sound = false;
 			if (pilot) {
-				const f = r.foot(pilot.position, pilot.yaw, dtMs);
+				const f = r.foot(pilot.position, pilot.yaw, dtMs, foes);
 				sound = f.blip;
 				draw(f);
 				const said = String(f.contacts.length);
 				if (doc.body.dataset['radar'] !== said) doc.body.dataset['radar'] = said;
+				const onScope = String(f.contacts.filter((k) => k.kind === 'foe').length);
+				if (doc.body.dataset['radarFoes'] !== onScope) doc.body.dataset['radarFoes'] = onScope;
 			} else {
 				hide();
 				if (craft) sound = r.craft(craft, dtMs);

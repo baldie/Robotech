@@ -12,6 +12,7 @@ import { pointAt } from './ways';
 import { missMacross } from './billboard';
 import { itemSize } from './kits';
 import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
+import { holdDress, holdDressSolids } from './holdDress';
 
 /**
  * Where the city run starts: over the boulevard at the far end from the
@@ -26,7 +27,8 @@ import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
  * height over the roofs by the boulevard (#337), `bridge`
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
- * and `wallnear` facing the hold walls (#359), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271). `streetback` and `rooflineback` are
+ * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271). `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
@@ -242,6 +244,20 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			orientation: { x: 0, y: -half, z: 0, w: half }
 		};
 	}
+	if (at === 'holdwall') {
+		// Capture pose (#670): low on the -z wall's perimeter road, looking along the wall's dressing.
+		return {
+			position: { x: CITY.x0 + 300, y: 14, z: CITY.z0 + 24 },
+			orientation: aim(Math.PI / 2 + 0.3, -0.12)
+		};
+	}
+	if (at === 'holdceiling') {
+		// Capture pose (#670): high mid-hold, nose up toward the ceiling's bays, pipes and housings.
+		return {
+			position: { x: -500, y: 320, z: -60 },
+			orientation: aim(Math.PI / 2, -0.5)
+		};
+	}
 	if (at === 'poster') {
 		// Capture pose (#271): the first Miss Macross poster, from across its sidewalk, a little to one side.
 		const poster = missMacross(layout).posters[0];
@@ -397,7 +413,7 @@ const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: nu
 export function cityProxies(
 	layout: CityLayout,
 	extraCars: readonly Placement[] = [],
-	{ cars = true }: SolidOptions = {}
+	{ cars = true, holdDress: dressed = true }: SolidOptions = {}
 ): Box[] {
 	const out: Box[] = [];
 	for (const b of layout.buildings)
@@ -410,6 +426,10 @@ export function cityProxies(
 		out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z0, z0 + PILASTER.depth));
 		out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z1 - PILASTER.depth, z1));
 	}
+	// The hold's dressing (#670): what stands out of the walls, and what hangs below the girders.
+	if (dressed)
+		for (const e of holdDressSolids(holdDress(layout)))
+			out.push(span(e.x0, e.x1, e.y0, e.y1, e.z0, e.z1));
 	out.push(...holdSlabs());
 	return out;
 }
@@ -695,6 +715,8 @@ export function createCityGraze(
 export interface SolidOptions {
 	/** The parked and jammed cars as boxes (false while the street breaks, #413; true with `?breakables=off`). */
 	readonly cars?: boolean;
+	/** The hold's dressing (#670): standard; false with `?holddress=off`. */
+	readonly holdDress?: boolean;
 }
 
 /** A post's or a trunk's box for the pilot on foot, by kind: a tree's trunk is this tall at scale 1. */

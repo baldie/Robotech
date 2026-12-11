@@ -71,7 +71,15 @@ export const P = {
 	 */
 	lightFlicker: 21,
 	/** A ceiling light gone out (#626): a dead grey panel, no glow. */
-	lightOut: 22
+	lightOut: 22,
+	/**
+	 * A bay of the hold's ceiling (#670): plates, and the light the face's
+	 * seed picks (core/city/holdDress BAY_LIGHTS): none, strip rows, round
+	 * fixtures or big panels, spaced by the seed too.
+	 */
+	holdCeiling: 23,
+	/** Black and yellow hazard stripes, diagonal, in the face's metres (#670). */
+	hazard: 24
 } as const;
 export type Pattern = (typeof P)[keyof typeof P];
 
@@ -531,6 +539,63 @@ export class Geo {
 				this.push(p, down, soffit, [p[0] - centre[0], p[2] - centre[2]], 0, 0, p[1]);
 			}
 			for (let i = 0; i < sides; i++) this.tri(d0, d0 + 1 + i, d0 + 2 + i);
+		}
+	}
+
+	/**
+	 * A pipe from `a` to `b`, radius `r`, smooth sides and no ends (#670): it
+	 * runs into a wall, the ceiling or the street. Only the arc from `from` to
+	 * `to` (radians round its axis, from `zero`, the way 0 points) is drawn, in
+	 * `sides` steps: a pipe against a wall or under the plate never shows its back.
+	 */
+	tube(
+		a: V3,
+		b: V3,
+		r: number,
+		sides: number,
+		style: FaceStyle,
+		zero: V3,
+		from = 0,
+		to = Math.PI * 2
+	) {
+		const wa = this.toWorld(a),
+			wb = this.toWorld(b);
+		const axis = norm(sub(wb, wa));
+		const e1 = norm(this.turn(zero));
+		const e2 = crossV(axis, e1);
+		const length = Math.hypot(...sub(wb, wa));
+		const flat = { ...style, ink: false };
+		const start = this.vertexCount;
+		for (let i = 0; i <= sides; i++) {
+			const t = from + ((to - from) * i) / sides;
+			const n: V3 = [
+				e1[0] * Math.cos(t) + e2[0] * Math.sin(t),
+				e1[1] * Math.cos(t) + e2[1] * Math.sin(t),
+				e1[2] * Math.cos(t) + e2[2] * Math.sin(t)
+			];
+			const u = r * (t - from);
+			for (const [p, v] of [
+				[wa, 0],
+				[wb, length]
+			] as const)
+				this.push([p[0] + n[0] * r, p[1] + n[1] * r, p[2] + n[2] * r], n, flat, [u, v], 0, 0, p[1]);
+		}
+		const pos = this.positions;
+		const nrm = this.normals;
+		const at = (k: number): V3 => [pos[k * 3]!, pos[k * 3 + 1]!, pos[k * 3 + 2]!];
+		for (let i = 0; i < sides; i++) {
+			const p = start + i * 2;
+			// Same convention as quad(): a triangle (a, b, c) faces cross(c - a, b - a). Out, always.
+			const facing = crossV(sub(at(p + 2), at(p)), sub(at(p + 1), at(p)));
+			const out =
+				facing[0] * nrm[p * 3]! + facing[1] * nrm[p * 3 + 1]! + facing[2] * nrm[p * 3 + 2]!;
+			if (out > 0) {
+				this.tri(p, p + 1, p + 2);
+				this.tri(p + 1, p + 3, p + 2);
+			} else {
+				this.tri(p, p + 2, p + 1);
+				this.tri(p + 1, p + 2, p + 3);
+			}
 		}
 	}
 

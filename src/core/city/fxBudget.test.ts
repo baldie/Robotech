@@ -81,7 +81,7 @@ describe('the effects’ slice of the city’s line (#519)', () => {
 		expect(low.line).toBe(LINE.lowPower);
 		expect(desktop.total).toBeLessThan(450_000);
 		expect(low.total).toBeLessThan(300_000);
-		expect(desktop.parts).toEqual({ city: 436_079, glass: 9_848, lobbies: 2_000, effects: 2_064 });
-		expect(low.parts).toEqual({ city: 231_343, glass: 5_256, lobbies: 4_000, effects: 1_000 });
+		expect(desktop.parts).toEqual({ city: 436_175, glass: 9_712, lobbies: 2_000, effects: 2_064 });
+		expect(low.parts).toEqual({ city: 232_561, glass: 5_256, lobbies: 4_000, effects: 1_000 });
 	});
 });
