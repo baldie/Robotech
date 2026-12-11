@@ -1,7 +1,8 @@
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Material } from '@babylonjs/core/Materials/material';
-import { Vector3 } from '@babylonjs/core/Maths/math';
+import { Color3, Vector3 } from '@babylonjs/core/Maths/math';
+import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defaultGrazeTuning } from '../core/collision/graze';
@@ -13,7 +14,7 @@ import {
 	type ShieldState
 } from '../core/collision/shield';
 import { WORLD_GROUP } from './groups';
-import { createShieldBubble, SHIELD_RADIUS, shieldRadius, spotWindow } from './shield';
+import { createShieldBubble, SHIELD_RADIUS, SHIELD_TINTS, shieldRadius, spotWindow } from './shield';
 
 const contact = { point: { x: 0, y: 0, z: 7 }, normal: { x: 0, y: 0, z: -1 }, impactSpeed: 200 };
 const at = { x: 10, y: 20, z: 30 };
@@ -132,4 +133,55 @@ describe('the shield bubble (#190)', () => {
 		scene.render();
 		expect(compile).toHaveBeenCalledTimes(1);
 	});
+
+	it('flashes blue, then yellow, then red as hits drain it (#796)', () => {
+		const shield = createShieldBubble(scene, defaultShieldTuning, defaultGrazeTuning.radius);
+		const material = bubble().material as ShaderMaterial;
+		const paint = vi.spyOn(material, 'setColor3');
+		const tints: string[] = [];
+		let state = createShield();
+		const direction = { x: 0, y: 0, z: 1 };
+		for (let i = 0; i < 4; i++) {
+			state = strikeShield(state, { strength: 1, direction, damage: 1 }, i * 300, defaultShieldTuning)
+				.shield;
+			paint.mockClear();
+			shield.frame(at, state, i * 300);
+			const tint = paint.mock.calls.find(([name]) => name === 'tint')?.[1];
+			if (tint) tints.push(colourName(tint));
+		}
+		// Charge 0.8 stays blue, as it was; 0.6 and 0.4 yellow; 0.2 red.
+		expect(tints).toEqual(['yellow', 'red']);
+	});
+
+	it('stays blue with ?shieldtint=off (#796)', () => {
+		const shield = createShieldBubble(scene, defaultShieldTuning, defaultGrazeTuning.radius, {
+			tinted: false
+		});
+		const paint = vi.spyOn(bubble().material as ShaderMaterial, 'setColor3');
+		let state = createShield();
+		for (let i = 0; i < 4; i++) {
+			state = strikeShield(
+				state,
+				{ strength: 1, direction: { x: 0, y: 0, z: 1 }, damage: 1 },
+				i * 300,
+				defaultShieldTuning
+			).shield;
+			shield.frame(at, state, i * 300);
+		}
+		expect(paint.mock.calls.filter(([name]) => name === 'tint')).toHaveLength(0);
+	});
+
+	it('gives each band its own colour, blue as before', () => {
+		expect(SHIELD_TINTS.blue.tint).toEqual([0.3, 0.7, 1]);
+		const [b, y, r] = [SHIELD_TINTS.blue, SHIELD_TINTS.yellow, SHIELD_TINTS.red];
+		expect(colourName(Color3.FromArray([...b.tint]))).toBe('blue');
+		expect(colourName(Color3.FromArray([...y.tint]))).toBe('yellow');
+		expect(colourName(Color3.FromArray([...r.tint]))).toBe('red');
+	});
 });
+
+/** Which band a colour reads as: its strongest channels. */
+function colourName(c: { r: number; g: number; b: number }): string {
+	if (c.b > c.r) return 'blue';
+	return c.g > 0.5 ? 'yellow' : 'red';
+}

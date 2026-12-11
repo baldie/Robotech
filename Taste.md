@@ -289,6 +289,9 @@ still get cards.
 
 ## pacing
 
+- **[#796](https://github.com/baldie/Robotech/issues/796) The foes' shields hold a third of their hits-to-kill: guess, not yet seen by David.** No card (pacing). Every city foe (Regult, Glaug, the Female Power Armor boss) has a shield that takes the player's hits before its hull. It is carved out of the foe's hits-to-kill, not added to them: a third goes to the shield and two thirds stay on the hull, and a hit's overflow carries on to the hull. A foe shot without a break dies to the same 48 rounds or 2 missiles (grunt), 6 missiles (officer) or 20 missiles (boss) as before. Every hit restarts its wait, shield or hull. Left alone for 3 s, it refills over 4 s. With the shield down, hits set off small explosions on the body, a few a second. `FOE_SHIELDS` is in `src/core/combat/foeShield.ts`. `?foeshields=off` is the kill switch.
+  *Rule (guess):* a new defence on a foe should change how a fight reads, not how long it lasts; only a foe the player breaks off from gets its defence back.
+
 - **[#733](https://github.com/baldie/Robotech/issues/733) Learned enemies are standard: seen by David.** David, 2026-12-10, after #697's fix (PR #716): "we're keeping learned enemies - I like the way the Regult battle pod is behaving". The Regults in the city run on the learned mind (#627, with #697's roam and trigger rules) by default; the Options > Experimental entry is gone. `?learned=off` is the debug kill switch back to the hand-written rules. `learnedEnabled` in `src/core/mind/enabled.ts`.
   *Rule:* an enemy that moves on its own, with its own roam and no fixed script, reads better than a scripted one; keep the emergent mind (#627) as the default.
 

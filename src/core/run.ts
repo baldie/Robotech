@@ -134,17 +134,19 @@ import {
 	type RepairOffer,
 	type RepairTuning
 } from './depot/repair';
-import { asWalker, INTRUDER_ROLE, type PodTuning } from './foes/pods';
+import { asWalker, foeModel, INTRUDER_ROLE, type PodTuning } from './foes/pods';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import {
 	createHealth,
 	DAMAGE,
 	hitMany,
+	isDown,
 	type Health,
 	type HitEvent,
 	type Tier
 } from './combat/damage';
+import { armFoe, shootShielded, type FoeShieldTuning } from './combat/foeShield';
 import {
 	createMissiles,
 	missilesReady,
@@ -366,6 +368,12 @@ export interface RunRules {
 	 */
 	readonly pods?: PodTuning | null;
 	/**
+	 * The foes' shields (#796, standard, `?foeshields=off`; core/combat/foeShield):
+	 * each city foe's shield takes the player's hits before its hull, and
+	 * refills once it is left alone. Absent or null: bare foes, as before.
+	 */
+	readonly foeShields?: FoeShieldTuning | null;
+	/**
 	 * The supplies lying about the city (#443), with the meters only: `place`
 	 * lays out a run's, new spots each time it is called (core/meters/supplies).
 	 * Absent or null: none.
@@ -568,6 +576,8 @@ export interface RunStep {
 		readonly events: readonly HitEvent[];
 		/** Where the foe the rounds brought down was (#447: which one, in a wave). */
 		readonly killedAt?: Vec3;
+		/** Where a shielded foe's hull took rounds this step (#796): small explosions on its body. */
+		readonly hull?: readonly Vec3[];
 	};
 	/**
 	 * The missiles this step (#221): how many left their rails, whether a
@@ -583,6 +593,8 @@ export interface RunStep {
 		readonly events: readonly HitEvent[];
 		/** Where the foe they brought down was (#447). */
 		readonly killedAt?: Vec3;
+		/** Where a shielded foe's hull took missiles this step (#796): small explosions on its body. */
+		readonly hull?: readonly Vec3[];
 	};
 	/**
 	 * The city intruder's fire this step (#411): its rounds and shells, for the
@@ -1164,31 +1176,54 @@ function pickFoe(run: Run, origin: Vec3, direction: Vec3): number | null {
 	return best;
 }
 
-/** `hits` of `damage` on foe `i` (foesOf): the run after, what they did, and where it was. */
+/**
+ * `hits` of `damage` on foe `i` (foesOf): the run after, what they did, and
+ * where it was. With the foes' shields (#796, `shields`), the foe's shield
+ * takes them first, flaring on the side of `from`, the player's craft; `hull`
+ * is whether any reached its hull with the shield down.
+ */
 function hitFoe(
 	run: Run,
 	i: number,
 	hits: number,
-	damage: number
-): { run: Run; events: readonly HitEvent[]; at: Vec3 } {
+	damage: number,
+	shields: FoeShieldTuning | null = null,
+	pods: PodTuning | null = null
+): { run: Run; events: readonly HitEvent[]; at: Vec3; hull: boolean } {
 	// A hit wakes the one hit from Minmei's song (#450; open question 3, a guess); a boss reels on.
 	const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
+	const shoot = (foe: Lead): { lead: Lead; events: readonly HitEvent[]; hull: boolean } => {
+		if (!shields || !shields.models[foeModel(foe.role, pods)] || isDown(foe.health)) {
+			return { ...shootLead(foe, hits, damage), hull: false };
+		}
+		const shot = shootShielded(
+			armFoe(foe, shields),
+			hits,
+			damage,
+			run.craft.position,
+			run.clock,
+			shields.shield
+		);
+		return { lead: shot.foe, events: shot.events, hull: shot.hull > 0 };
+	};
 	if (i === 0) {
-		const shot = shootLead(roused(run.lead!), hits, damage);
+		const shot = shoot(roused(run.lead!));
 		return {
 			run: shot.lead === run.lead ? run : { ...run, lead: shot.lead },
 			events: shot.events,
-			at: shot.lead.position
+			at: shot.lead.position,
+			hull: shot.hull
 		};
 	}
 	const waves = run.waves!;
 	const foe = waves.escorts[i - 1]!;
-	const shot = shootLead(roused(foe), hits, damage);
+	const shot = shoot(roused(foe));
 	const escorts = waves.escorts.map((e, k) => (k === i - 1 ? shot.lead : e));
 	return {
 		run: shot.lead === foe ? run : { ...run, waves: { ...waves, escorts } },
 		events: shot.events,
-		at: foe.position
+		at: foe.position,
+		hull: shot.hull
 	};
 }
 
@@ -1856,11 +1891,13 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	let { intruderHealth } = run;
 	let events: readonly HitEvent[] = [];
 	let killedAt: Vec3 | null = null;
+	const hull: Vec3[] = [];
 	const strike = (i: number, n: number, damage: number = DAMAGE.missile) => {
-		const struck = hitFoe(hitRun, i, n, damage);
+		const struck = hitFoe(hitRun, i, n, damage, rules.foeShields ?? null, rules.pods ?? null);
 		hitRun = struck.run;
 		events = events.length ? [...events, ...struck.events] : struck.events;
 		if (struck.events.includes('killed')) killedAt ??= struck.at;
+		if (struck.hull) hull.push(struck.at);
 	};
 	const wear = (n: number, damage: number = DAMAGE.missile) => {
 		const worn = hitMany(intruderHealth, n, damage, 1);
@@ -1900,7 +1937,8 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 			load,
 			bursts: shot.bursts,
 			events,
-			...(killedAt ? { killedAt } : {})
+			...(killedAt ? { killedAt } : {}),
+			...(hull.length ? { hull } : {})
 		}
 	};
 }
@@ -1990,11 +2028,20 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	let hitRun = run;
 	let events: readonly HitEvent[] = [];
 	let killedAt: Vec3 | null = null;
+	let hull: Vec3 | null = null;
 	if (shot.hits && foe !== null) {
-		const struck = hitFoe(run, foe, shot.hits, DAMAGE.round);
+		const struck = hitFoe(
+			run,
+			foe,
+			shot.hits,
+			DAMAGE.round,
+			rules.foeShields ?? null,
+			rules.pods ?? null
+		);
 		hitRun = struck.run;
 		events = struck.events;
 		if (events.includes('killed')) killedAt = struck.at;
+		if (struck.hull) hull = struck.at;
 	}
 	// The charge drains by the rounds that went, and refills once they stop.
 	let meters = run.meters;
@@ -2010,7 +2057,12 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	return {
 		...step,
 		run: { ...hitRun, gun: shot.gun, meters },
-		gun: { shots: shot.shots, events, ...(killedAt ? { killedAt } : {}) }
+		gun: {
+			shots: shot.shots,
+			events,
+			...(killedAt ? { killedAt } : {}),
+			...(hull ? { hull: [hull] } : {})
+		}
 	};
 }
 

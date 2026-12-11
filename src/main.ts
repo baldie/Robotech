@@ -96,13 +96,17 @@ import type { ArrivalCity } from './render/arrival';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
 import { createShieldBubble } from './render/shield';
+import { createFoeShieldView, type FoeShieldDraw } from './render/foeShields';
+import { pickFoeShields } from './core/combat/foeShield';
 import { barrierFor } from './render/barrier';
 import {
 	defaultShieldTuning,
 	oldShieldTuning,
 	pickShield,
 	pickShieldRegen,
+	pickShieldTint,
 	shieldCapacity,
+	strikeShield,
 	shieldFraction
 } from './core/collision/shield';
 import { chainSfx, createShieldAudio } from './ui/shieldAudio';
@@ -278,7 +282,7 @@ import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
-import { foeLook, pickPods, podVoice } from './core/foes/pods';
+import { foeLook, foeModel, pickPods, podVoice } from './core/foes/pods';
 import {
 	canRetry,
 	deadlyRoam,
@@ -442,6 +446,12 @@ const shieldTuning = {
 	...(pickShieldRegen(search) === 'old' ? oldShieldTuning : defaultShieldTuning)
 };
 const shieldSound = createShieldAudio(shieldOn);
+// The shield flashes blue, yellow, then red as it drains (#796, standard): `?shieldtint=off`
+// keeps it blue, the kill switch. The foes' shields go by the same colours.
+const shieldTintOn = pickShieldTint(search);
+// The city foes' shields (#796, standard): they take the player's hits before the hull and
+// refill once left alone; with them down, hits burst on the body. `?foeshields=off` is the kill switch.
+const foeShields = pickFoeShields(search);
 // The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
 // building that hides one. Standard with Protoculture (`?protoculture=off` drops it). The pulse look (#434, A).
 // Every pickup on it in its own colour and shape (#556); `?radarloot=off` keeps the amber of #415.
@@ -583,6 +593,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		// The waves (#447): the intruder you followed in is the first.
 		waves,
 		pods,
+		// The foes' shields (#796).
+		foeShields,
 		// Guardian mode (#218) stands on the city's boxes.
 		// The gun pod (#220) fires down the street seat's line; in Fighter (#547)
 		// down the nose, unless `?fightergun=off` (a kill switch).
@@ -890,7 +902,32 @@ const graze = createGrazeFeedback(game.scene, city ? city.proxies : hull.open, g
 game.mission.onGlint(() => engineSound.glint());
 // The SDF-1's pinpoint barrier (#265, kept by David 2026-12-09): space only.
 const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower() });
-const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
+const shield = shieldOn
+	? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius, { tinted: shieldTintOn })
+	: null;
+// The city foes' shields (#796): the same bubble around each one a hit has lit.
+const foeShieldView = foeShields
+	? createFoeShieldView(game.scene, foeShields.shield, { tinted: shieldTintOn })
+	: null;
+// Capture only (#796's card): `?shieldprobe=1` lets a headless script land full
+// hits on the player's shield, from ahead, to shoot its colours. Never for play.
+if (new URLSearchParams(search).get('shieldprobe') === '1')
+	(globalThis as { __robotechShieldProbe?: (hits: number) => void }).__robotechShieldProbe = (
+		hits
+	) => {
+		for (let i = 0; i < hits; i++)
+			run = {
+				...run,
+				shield: strikeShield(
+					run.shield,
+					{ strength: 1, direction: rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }), damage: 1 },
+					run.clock,
+					shieldTuning
+				).shield
+			};
+	};
+/** When the last small explosion burst on a foe's bare hull (#796), on the run's clock: a few a second. */
+let hullBoomAt = -Infinity;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(search, prefersReducedMotion());
 // The intruder's wake through the city (#226): one ribbon.
@@ -1614,6 +1651,8 @@ function reset(again = false) {
 	input.reset();
 	graze.reset();
 	shield?.reset();
+	foeShieldView?.reset();
+	hullBoomAt = -Infinity;
 	barrier?.reset();
 	shieldSound.stop();
 	// Every restart path (the Restart button, R, the pad) starts the music over (#181).
@@ -1793,6 +1832,20 @@ function lens(): Lens {
  * Fighter (#547) the core's own, on the craft this step: at flight speed the
  * drawn bone is a frame behind, metres back along the line.
  */
+/**
+ * A small explosion on a foe's body (#796), its shield down: a burst's star a
+ * few metres off its centre, so a stream of rounds pocks it all over. The
+ * gun's are a few a second; a missile's always shows.
+ */
+function hullBoom(at: Vec3, atMs: number, always: boolean) {
+	if (!always && atMs - hullBoomAt < HULL_BOOM_MS) return;
+	hullBoomAt = atMs;
+	const r = () => (Math.random() - 0.5) * 2 * HULL_BOOM_SPREAD;
+	missileView.burst([{ at: { x: at.x + r(), y: at.y + r(), z: at.z + r() }, onTarget: false }]);
+}
+/** The gap between the gun's small explosions on a bare hull (#796), ms, and how far off the body's centre they pop, metres. */
+const HULL_BOOM_MS = 110;
+const HULL_BOOM_SPREAD = 3.5;
 function muzzleOf(now: Run): Vec3 | null {
 	return now.mode?.form === 'fighter' && rules.guardian?.fighterAim
 		? fighterMuzzle(now.craft)
@@ -1981,6 +2034,8 @@ engine.runRenderLoop(() => {
 				gunView.fire(gunShots, muzzleOf(step.run));
 				thud = kick(thud, GUN.kick * gunShots.length);
 			}
+			// A foe's shield down (#796): its hull takes the rounds in small explosions on its body.
+			for (const at of step.gun.hull ?? []) hullBoom(at, step.run.clock, false);
 			if (step.gun.events.includes('killed') && (step.gun.killedAt ?? run.lead)) {
 				gunView.kill(step.gun.killedAt ?? run.lead!.position);
 				engineSound.film.kill();
@@ -2007,6 +2062,7 @@ engine.runRenderLoop(() => {
 					Number(document.body.dataset['dumbfire'] ?? 0) + 1
 				);
 			}
+			for (const at of step.missiles.hull ?? []) hullBoom(at, step.run.clock, true);
 			if (step.missiles.events.includes('killed') && (step.missiles.killedAt ?? run.lead)) {
 				gunView.kill(step.missiles.killedAt ?? run.lead!.position);
 				engineSound.film.kill();
@@ -2305,6 +2361,23 @@ engine.runRenderLoop(() => {
 			foeLook(lead, pods, podWalk, alpha)
 		);
 	else game.mission.update(run.missionBefore, run.mission, alpha);
+	// The foes' shields (#796): each one a hit has lit, on its body where it is drawn.
+	if (foeShieldView) {
+		const lit: FoeShieldDraw[] = [];
+		for (const foe of [run.lead, ...(run.waves?.escorts ?? [])]) {
+			if (!foe?.shield || !leadAlive(foe)) continue;
+			lit.push({
+				position: {
+					x: foe.before.x + (foe.position.x - foe.before.x) * alpha,
+					y: foe.before.y + (foe.position.y - foe.before.y) * alpha,
+					z: foe.before.z + (foe.position.z - foe.before.z) * alpha
+				},
+				shield: foe.shield,
+				model: foeModel(foe.role, pods)
+			});
+		}
+		foeShieldView.frame(lit, run.clock);
+	}
 	// The wave's other foes (#447), each a copy of the intruder's model.
 	game.mission.escorts(
 		(run.waves?.escorts ?? [])

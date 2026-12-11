@@ -405,12 +405,18 @@ export function shieldLook(shield: ShieldState, atMs: number, tuning: ShieldTuni
 	const pulse =
 		sinceHit >= 0 && sinceHit < tuning.flareMs ? (1 - sinceHit / tuning.flareMs) ** 2 : 0;
 	const charge = shieldFraction(shield, atMs, tuning);
-	// Down, there is no bubble to light: the hit lands on the hull.
-	if (charge <= 0) return { shell: 0, flare: 0, direction: shield.direction, charge };
+	// Down, there is no bubble to light: the hit lands on the hull. The hit that
+	// broke it still flares, red, as the last thing it stops (#796: a missile
+	// empties a foe's shield in one).
+	const broke = !shield.down && pulse > 0;
+	if (charge <= 0 && !broke) return { shell: 0, flare: 0, direction: shield.direction, charge };
 	// It fades as it drains, and flickers when low.
+	// ...but breaking, it flares in full, steady: the one hit it cannot take again.
 	const glow =
-		(tuning.emptyGlow + (1 - tuning.emptyGlow) * charge) *
-		(charge < tuning.lowAt ? flicker(atMs) : 1);
+		charge <= 0
+			? 1
+			: (tuning.emptyGlow + (1 - tuning.emptyGlow) * charge) *
+				(charge < tuning.lowAt ? flicker(atMs) : 1);
 	const flare = shield.down ? 0 : shield.strength * pulse * glow;
 	const sinceTouch = atMs - shield.touchedAt - tuning.graceMs;
 	const held = sinceTouch <= 0 ? 1 : Math.max(0, 1 - sinceTouch / tuning.fadeMs);
@@ -442,6 +448,32 @@ export function knockNose(orientation: Quat, direction: Vec3, angle: number): Qu
  */
 export function pickShield(search: string): boolean {
 	return new URLSearchParams(search).get('shield')?.trim().toLowerCase() !== 'off';
+}
+
+/**
+ * The shield's colour by how full it is (#796, David: "full shields should
+ * show as blue when hit. then yellow, then red"): blue down to two thirds,
+ * yellow down to a third, red below. Cel bands, never a blend. The player's
+ * five-hit shield reads blue, yellow, yellow, red as it drains; the foes'
+ * (core/combat/foeShield) read the same. The cuts are a ui guess, not yet
+ * seen by David.
+ */
+export type ShieldTint = 'blue' | 'yellow' | 'red';
+
+export const SHIELD_TINT_BANDS = { blueAt: 2 / 3, yellowAt: 1 / 3 } as const;
+
+/** The band for a shield `charge` full (0-1, ShieldLook.charge). */
+export function shieldTint(charge: number): ShieldTint {
+	// A hair of slack: four sixths is two thirds.
+	if (charge >= SHIELD_TINT_BANDS.blueAt - 1e-9) return 'blue';
+	if (charge >= SHIELD_TINT_BANDS.yellowAt - 1e-9) return 'yellow';
+	return 'red';
+}
+
+/** `?shieldtint=off` keeps every shield today's blue (#796's kill switch); anything else, the bands. */
+export function pickShieldTint(search: string): boolean {
+	const raw = new URLSearchParams(search).get('shieldtint')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**
