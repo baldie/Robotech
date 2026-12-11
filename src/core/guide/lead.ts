@@ -34,6 +34,7 @@ import { lookRotation } from '../mission/sequencer';
 import type { Roam } from './roam';
 import type { Role } from '../waves/waves';
 import type { Transfix } from '../cassette/cassette';
+import type { Boosters } from '../mind/boosters';
 
 export const LEAD = {
 	/** Metres in front of the player on the way down, along the same route. */
@@ -97,6 +98,15 @@ export interface Walker {
 	readonly stride: number;
 	/** Ms to its next jump, counted while it walks. */
 	readonly hopMs: number;
+	/**
+	 * Its own boosters (#770, core/mind/boosters): the Glaug's longer hop and
+	 * its boost-hover. Absent or null: it hops as a Regult does.
+	 */
+	readonly boosters?: Boosters | null;
+	/** Its hover's fuel, 0-1 (#770). */
+	readonly fuel?: number;
+	/** Hovering on its boosters over something low (#770): legs tucked. */
+	readonly hovering?: boolean;
 }
 
 /** A wave's arrival through the way in (#447, core/waves stepDrop): the wall's doors (#594) or the torn ceiling. */
