@@ -7,7 +7,6 @@ import { pickArrival } from '../arrival/arrival';
 import { pickGravity } from '../flight/gravity';
 import { pickAutopilot } from '../mission/autopilot';
 import { defaultMissionTuning, pickMissionStart } from '../mission/sequencer';
-import type { TreeKit } from './dressing';
 
 /**
  * Which biome a page opens in. Every page opens on the space run, and the run
@@ -135,15 +134,6 @@ export function pickSlantRoof(search: string): 'honest' | 'old' {
 export function pickTallLobbies(search: string): boolean {
 	const raw = new URLSearchParams(search).get('atrium')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
-}
-
-/**
- * The city's trees (#632): the grove, Lux Art Studios' ten stylized trees, is
- * the standard. `?trees=old` is the kill switch, and Options > Experimental >
- * Old trees its toggle: the old pack's pines and firs, in the same spots.
- */
-export function pickTrees(search: string): TreeKit {
-	return new URLSearchParams(search).get('trees')?.trim().toLowerCase() === 'old' ? 'old' : 'grove';
 }
 
 /**
