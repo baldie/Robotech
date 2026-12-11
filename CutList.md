@@ -48,6 +48,7 @@ appended past that heading stop rendering as a table.
 | 2026-12-10 | Locked doors, opened with a key or a Veritech blast (#191) | David dropped it, #615 B: locked doors would slow the quick on-foot detour. Every door opens. | No |
 | 2026-12-10 | The Glaug's thruster moves (#663): longer boosted hops than a Regult's, and a short boost-hover over an obstacle or a drop, feet tucked and plumes lit | #663 gives the Glaug its legs. Where it goes and when it jumps is `guide/roam`'s behaviour, shared with the Regult; a hover is a new move there, not a leg pose. Its feet already tuck in a jump or a drop. | Later |
 | 2026-12-10 | The opt-in LLM leader enemy (#194): a spike where one Zentraedi leader's orders come from a language model running in the browser | David dropped it, #617 B: not worth the download and the playing-within-seconds bar for the current appetite. | No |
+| 2026-12-10 | The full-size HUD on phones, the "Phone HUD" Experimental choice (#687, #718) | David chose A on #699: the compact phone HUD that already ships. The choice, its `?hud=full` branch and its tests are gone; tablets and portrait keep today's HUD. | No |
 
 ## Back in scope
 
