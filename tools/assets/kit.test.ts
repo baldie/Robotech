@@ -50,7 +50,7 @@ describe('the prop kits (#318)', () => {
 			const credit = readFileSync(join(OUT, e.id, 'license.txt'), 'utf8');
 			if (e.id === 'doll') expect(credit).toContain("David's own model, generated with Gemini");
 			else if (e.sealed) expect(credit).toContain('LUX ART STUDIOS');
-			else expect(credit).toMatch(/sketchfab\.com|assetstore\.unity\.com/);
+			else expect(credit).toMatch(/sketchfab\.com|assetstore\.unity\.com|fab\.com\/listings/);
 		}
 	});
 

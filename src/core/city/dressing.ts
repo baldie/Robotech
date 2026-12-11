@@ -179,7 +179,6 @@ class Clearance {
 /** Clearance radii of the props the shell still draws, by kind. */
 const SHELL_RADIUS: Partial<Record<PropKind, number>> = {
 	lamp: 0.6,
-	hydrant: 0.6,
 	planter: 3.4
 };
 

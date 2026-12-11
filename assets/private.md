@@ -58,6 +58,17 @@ The tape's label is lettered by the bake (`tools/assets/tape.ts`, through
 sharp's SVG renderer), so a re-bake on a machine with other fonts can differ
 by a few texels.
 
+## The repair kit (#756)
+
+| Kit | Folder | Source |
+|---|---|---|
+| `repairkit` | `assets/private/repair_kit/repair_kit.glb` | "Toolbox Photoscan LOWPOLY" by sixonetwo, `repair_kit.glb` in David's `Downloads/`: https://www.fab.com/listings/7d2a83fa-17c9-4be1-bc3f-578d0c4549c8 |
+
+**CC-BY-4.0** per David (#758; the public listing shows no licence), credited
+in `CREDITS.md`. Kept here like the pickups: only the baked kit is committed.
+Its credit is written from `tools/assets/kits.ts`, as the download has no
+licence file.
+
 ## The CGTrader SDF-1 (#280): sealed, never readable
 
 | Model | Folder | Source |
