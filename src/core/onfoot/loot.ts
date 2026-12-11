@@ -146,6 +146,27 @@ export interface LootPoint {
 	readonly x: number;
 	readonly y: number;
 	readonly z: number;
+	/**
+	 * Used where it stands, never picked up (#896): the stereo in the radio
+	 * shop. It stays a target, but no beam stands on it: a beam says "pick me up".
+	 */
+	readonly inPlace?: boolean;
+}
+
+/**
+ * Whether a beam stands on it (#896, David: "remove loot beam for boombox -
+ * the player cannot pick the boombox up, so it sends the wrong signal"):
+ * every pickup, never what is used in place.
+ */
+export const takesBeam = (p: LootPoint): boolean => !p.inPlace;
+
+/**
+ * Minmei's errand as loot (#556, #690): the tape, a pickup, or the stereo it
+ * goes into, used in place (#896), so the stereo gets no beam.
+ */
+export function cassetteLoot(t: { id: string; x: number; y: number; z: number }): LootPoint {
+	const p: LootPoint = { id: t.id, kind: 'cassette', x: t.x, y: t.y, z: t.z };
+	return t.id === 'cassette.stereo' ? { ...p, inPlace: true } : p;
 }
 
 const off = (search: string, key: string) => {
@@ -213,7 +234,7 @@ export const pickRadarLoot = (search: string): boolean => !off(search, 'radarloo
 
 /**
  * The `cap` points nearest `eye` within `reach` metres (in 3D), nearest
- * first. The beams draw these.
+ * first, of those that take a beam (`takesBeam`, #896). The beams draw these.
  */
 export function nearestLoot(
 	points: readonly LootPoint[],
@@ -223,6 +244,7 @@ export function nearestLoot(
 ): LootPoint[] {
 	const near: { p: LootPoint; d: number }[] = [];
 	for (const p of points) {
+		if (!takesBeam(p)) continue;
 		const d = Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z);
 		if (d <= reach) near.push({ p, d });
 	}
