@@ -15,7 +15,7 @@ import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
 import { pickHoldDress } from '../../core/city/holdDress';
 import type { Box } from '../../core/collision/proxy';
-import type { CityLayout } from '../../core/city/layout';
+import { withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
 import {
 	pickBreakables,
@@ -34,6 +34,7 @@ import {
 	pickProtoculture,
 	pickBillboard,
 	pickTallLobbies,
+	pickSlantRoof,
 	pickAvenue,
 	pickTrees,
 	wantsInterior
@@ -248,7 +249,9 @@ export function loadCityBiome(
 	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.
 	// The diagonal avenue and the superblocks (#664): standard; `?avenue=off` is the plain grid.
 	const laid = macrossCity(seed, { avenue: pickAvenue(search) });
-	const city = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
+	const lobbied = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
+	// Slanted roofs built honestly (#714): standard; `?slantroof=old` the old shortcut.
+	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;
 	const layout = repairOn ? withDepots(city) : city;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
@@ -414,7 +417,7 @@ export function loadCityBiome(
 		proxies,
 		solid,
 		view,
-		interior: wantsInterior(search) ? interiorHandle(scene, search, layout) : null,
+		interior: wantsInterior(search) ? interiorHandle(scene, search, layout, shell.seeInto) : null,
 		kitViewer: kitViewerHandle(scene, pickKitViewer(search), layout),
 		foot,
 		glass,
@@ -675,12 +678,19 @@ function kitViewerHandle(
 	};
 }
 
-function interiorHandle(scene: Scene, search: string, layout: CityLayout): InteriorHandle {
+function interiorHandle(
+	scene: Scene,
+	search: string,
+	layout: CityLayout,
+	/** With Every building inside (#629): its windows left clear, as that leaves a drawn one's. */
+	seeInto?: (ids: ReadonlySet<number>) => void
+): InteriorHandle {
 	let debug: InteriorDebug | null = null;
 	let disposed = false;
 	const ready = import('./interiorDebug').then(({ startInteriorFromSearch }) => {
 		if (disposed) return null;
-		debug = startInteriorFromSearch(scene, search, layout, CITY_LOOK);
+		debug = startInteriorFromSearch(scene, search, layout, CITY_LOOK, !!seeInto);
+		if (debug) seeInto?.(new Set([debug.building]));
 		return debug;
 	});
 	return {
