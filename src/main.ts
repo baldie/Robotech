@@ -20,6 +20,7 @@ import {
 	doorsShut,
 	contactMade,
 	coverNow,
+	reachNow,
 	intruderWounded,
 	missileReady,
 	missileTarget,
@@ -90,6 +91,7 @@ import {
 import { doorsWanted } from './core/arrival/doors';
 import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
+import type { ReachFinder } from './core/guardian/reachTargets';
 import type { ArrivalCity } from './render/arrival';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
@@ -251,6 +253,7 @@ import {
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
 import { pickGuardian } from './core/guardian/mode';
+import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
@@ -608,6 +611,9 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		death,
 		// Minmei's cassette (#450): on foot only, so with on foot's rules.
 		cassette: cassetteRules(city, !!(guardianTuning && guardianCode?.foot && city.foot)),
+		// Battloid reaches in (#701): the city's protoculture, through its windows
+		// and doors and off its rubble. Minmei's tape is the run's own.
+		reach: guardianTuning?.reach ? reachRules(city) : null,
 		// Repair (#446): a depot's toolkit, taken on foot, held to mend the hull.
 		repair:
 			repairOn && guardianTuning && guardianCode?.foot && city.foot && city.depots.list.length
@@ -627,6 +633,18 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 				}
 			: null
 	};
+}
+/** The city's half of reaching in (#701): its finder, or null with no protoculture. */
+function reachRules(city: CityBiome): NonNullable<RunRules['reach']> | null {
+	const targets = reachFinder(city);
+	return targets ? { targets } : null;
+}
+/** What a Battloid can reach in for in `city` (#701, core/guardian/reachTargets): one finder a city. */
+const reachFinders = new WeakMap<CityBiome, ReachFinder | null>();
+function reachFinder(city: CityBiome): ReachFinder | null {
+	if (!reachFinders.has(city))
+		reachFinders.set(city, city.foot?.reach((id) => city.ruins?.ruins.fallen(id) ?? false) ?? null);
+	return reachFinders.get(city) ?? null;
 }
 /** Minmei's cassette's rules in `city` (#450): null with it off, on foot off, or no two shops far enough apart. */
 function cassetteRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['cassette']> | null {
@@ -1522,8 +1540,13 @@ function exitOffer(): ExitOffer {
 	if (run.foot)
 		return kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning) ? 'in' : null;
 	if (run.arrival?.phase === 'descent') return null;
+	// Reaching in (#701): while the hand is out, the button rests.
+	if (run.mode.reach) return null;
 	// Cover (#689): a Battloid facing a wall takes it; in it, the button stands it up.
 	const cover = coverNow(run, rules);
+	if (cover === 'rise') return cover;
+	// A pickup in front (#701) wins over the wall it is behind: facing picks.
+	if (reachNow(run, rules)) return 'reach';
 	if (cover) return cover;
 	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
 }
@@ -1800,6 +1823,13 @@ engine.runRenderLoop(() => {
 				if (discMark.shown()) pickupWord?.show(DISC_NAME, discEl);
 			}
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
+		}
+		// A Battloid's hand closed on protoculture (#701): the city collects it, which
+		// chimes and flies its word as on foot. The tape was taken in the step (above).
+		if (step.reached) {
+			if (step.reached.kind === 'protoculture')
+				(arrivalCity?.city ?? city)?.foot?.protoculture?.take(step.reached.id);
+			document.body.dataset['reached'] = step.reached.id;
 		}
 		// Repair (#446): a repair kit taken, the pickup chime; the hull mended, the chime again.
 		if (step.repair) {
@@ -2592,6 +2622,20 @@ engine.runRenderLoop(() => {
 					stand: run.mode.stand,
 					park: run.mode.park,
 					crouch: run.mode.crouch ?? 0,
+					// The left hand out to the opening (#701).
+					reach:
+						run.mode.reach && rules.guardian.tuning.reach
+							? {
+									amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
+									target: run.mode.reach.target.hand,
+									lean: reachLean(
+										run.mode.reach,
+										pose.position,
+										rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
+										rules.guardian.tuning.reach
+									)
+								}
+							: null,
 					canopy: run.mode.canopy,
 					out: !!run.foot,
 					plume: guardianCode.core.footThrust(
@@ -2608,6 +2652,16 @@ engine.runRenderLoop(() => {
 		)
 	);
 	frame();
+	{
+		// Where Battloid's left fist is while it reaches in (#701), for a headless check.
+		const fist = game.fist();
+		const said = fist ? `${fist.x.toFixed(1)},${fist.y.toFixed(1)},${fist.z.toFixed(1)}` : '';
+		if ((document.body.dataset['fist'] ?? '') !== said) document.body.dataset['fist'] = said;
+		const hand = run.mode?.reach?.target.hand;
+		const aimed = hand ? `${hand.x.toFixed(1)},${hand.y.toFixed(1)},${hand.z.toFixed(1)}` : '';
+		if ((document.body.dataset['reachHand'] ?? '') !== aimed)
+			document.body.dataset['reachHand'] = aimed;
+	}
 	// Scorch marks (#414): the jets just drawn scorch what they reach.
 	scorchFrame(inCity, frozen || paused ? 0 : fxDt);
 	// Bullet holes (#483): drawn on the same clock.

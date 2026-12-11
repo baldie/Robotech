@@ -53,7 +53,7 @@ import type { FlightState } from '../core/flight/model';
 import type { Vec3 } from '../core/math';
 import type { GearPose } from '../core/gear/gear';
 import { createGearView, type GearView } from './gear';
-import type { createTransformView, TransformView } from './transform';
+import type { ArmReach, createTransformView, TransformView } from './transform';
 import type { Gait } from '../core/guardian/guardian';
 import {
 	CAMERA_NEAR,
@@ -99,6 +99,8 @@ export interface GameScene {
 			readonly park?: number;
 			/** 0..1 (#689): Battloid down on one knee in cover. */
 			readonly crouch?: number;
+			/** Battloid's left hand reaching in (#701, render/transform ArmReach); absent or null: at its side. */
+			readonly reach?: ArmReach | null;
 			/** 0..1 (#398): the canopy's swing. */
 			readonly canopy?: number;
 			/** The pilot is out on foot: the seat is empty. */
@@ -127,6 +129,8 @@ export interface GameScene {
 	 * pod's bone (the slice). The same object every call: copy what you keep.
 	 */
 	muzzle(): Vec3 | null;
+	/** Where Battloid's left fist is while it reaches in (#701), else null: for a headless check. */
+	fist(): Vec3 | null;
 	/**
 	 * The hot jets of the player's craft as last drawn, world space, for the
 	 * scorch marks (#414): the fighter's burners while lit, Guardian's feet.
@@ -457,6 +461,7 @@ export async function createScene(
 				old?.dispose(false, true);
 			};
 		},
+		fist: () => transform?.fist() ?? null,
 		muzzle() {
 			if (!gunBone) return null;
 			const world = gunBone.getWorldMatrix();
@@ -505,9 +510,18 @@ export async function createScene(
 				const lit = b.thrust > 0.001 || (form?.plume ?? 0) > 0;
 				if (b.mesh.isEnabled() !== lit) b.mesh.setEnabled(lit);
 			}
+			// Leaning in after the hand (#701): the model along the nose, the pivot where it was.
+			aircraftHeading.position.z = form?.reach?.lean ?? 0;
 			if (transform && (progress > 0 || posed > 0)) {
 				const gait = form?.gait ?? AT_REST;
-				transform.pose(progress, gait, form?.stand ?? 0, form?.park ?? 0, form?.crouch ?? 0);
+				transform.pose(
+					progress,
+					gait,
+					form?.stand ?? 0,
+					form?.park ?? 0,
+					form?.crouch ?? 0,
+					form?.reach ?? null
+				);
 				aircraftHeading.position.y = gait.bob;
 			}
 			posed = progress;

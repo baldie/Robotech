@@ -44,3 +44,16 @@ describe('protoculture collection', () => {
 		expect(p.step(first.x, first.y, first.z)).toHaveLength(1);
 	});
 });
+
+describe('protoculture taken from outside (#701, a Battloid reaching in)', () => {
+	it('take collects it by id, fires once, and walking up later finds it gone', () => {
+		const p = createProtoculture(world);
+		const events: Collected[] = [];
+		p.on('collected', (e) => events.push(e));
+		expect(p.take(first.id)).toBe(true);
+		expect(p.take(first.id)).toBe(false);
+		expect(events).toEqual([{ id: first.id, kind: 'crystal' }]);
+		expect(p.step(first.x, first.y, first.z)).toEqual([]);
+		expect(p.left(id).map((c) => c.id)).not.toContain(first.id);
+	});
+});
