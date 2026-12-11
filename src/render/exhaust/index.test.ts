@@ -60,3 +60,56 @@ it('hands the material one shape table and updates it in place, so a frame alloc
 		engine.dispose();
 	}
 });
+
+it('drives a foe’s feet on their own thrust, and the player’s with the craft’s (#785)', () => {
+	const setArray4 = vi.spyOn(ShaderMaterial.prototype, 'setArray4');
+	const engine = new NullEngine();
+	const scene = new Scene(engine);
+	// The shape table: four groups (main, boost, vernier, foot) of eight vec4s; x of the first is the body's length.
+	const length = (table: number[], group: number) => table[group * 8 * 4]!;
+	const MAIN = 0,
+		FOOT = 3;
+	try {
+		const exhaust = createExhaust(scene, BURNER);
+		const foe = exhaust.craft(
+			'Intruder',
+			new TransformNode('foe', scene),
+			CRAFTS.queadluun.nozzles,
+			BURNER.queadluun
+		);
+		const foeTable = setArray4.mock.calls[0]![1];
+		foe.drive(0.75, 1000);
+		// Airborne at full main thrust, but the feet have not been asked: as the player's, they follow it.
+		expect(length(foeTable, FOOT)).toBeGreaterThan(0);
+		foe.driveFeet(0, 1000);
+		expect(foe.feet).toBeCloseTo(0, 3);
+		expect(length(foeTable, FOOT)).toBeCloseTo(0, 1);
+		const main = length(foeTable, MAIN);
+		foe.driveFeet(1, 1000);
+		expect(foe.feet).toBeGreaterThan(0.95);
+		expect(length(foeTable, FOOT)).toBeGreaterThan(0);
+		expect(length(foeTable, MAIN)).toBe(main);
+		expect(foe.thrust).toBeCloseTo(0.75, 2);
+
+		const player = exhaust.craft(
+			'Guardian feet',
+			new TransformNode('leg', scene),
+			[
+				{
+					position: { x: 0, y: 0, z: 0 },
+					direction: { x: 0, y: 0, z: 1 },
+					radius: 1,
+					group: 'foot'
+				}
+			],
+			BURNER.veritech
+		);
+		const playerTable = setArray4.mock.calls[1]![1];
+		player.drive(1, 1000);
+		expect(player.feet).toBe(player.thrust);
+		expect(length(playerTable, FOOT)).toBeGreaterThan(0);
+	} finally {
+		scene.dispose();
+		engine.dispose();
+	}
+});

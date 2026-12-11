@@ -5,6 +5,7 @@ import type { CassettePhase } from '../../core/cassette/cassette';
 import { OWN_DESK, OWN_DESK_TOP, type CassetteSites, type Shop } from '../../core/cassette/sites';
 import { ITEM_SIZES } from '../../core/city/kits';
 import {
+	CASSETTE_LOOK,
 	CASSETTE_TRIANGLES,
 	cassettePlacements,
 	cassetteTriangles,
@@ -62,9 +63,37 @@ describe("Minmei's cassette on screen (#450, #539)", () => {
 		// At its shop's `top`, whatever height that is.
 		const higher = { store: shop(0, 0.98), stereo: shop(10) };
 		expect(cassettePlacements(higher, 'shelf', eye)[0]!.y).toBeCloseTo(0.98, 5);
-		const stereoTop = OWN_DESK_TOP + ITEM_SIZES['boombox/boombox']![1]!;
-		expect(stereoTop).toBeGreaterThan(1.3);
-		expect(stereoTop).toBeLessThan(2.2);
+	});
+
+	it('draws the boombox at half its kit, a real one’s size on the desk, its display with it (#748)', () => {
+		expect(CASSETTE_LOOK.boombox).toBe(0.5);
+		const placed = cassettePlacements(sites, 'playing', eye);
+		const box = placed.find((p) => p.item === 'boombox/boombox')!;
+		const display = placed.find((p) => p.item === 'boombox/display')!;
+		// The display scales with the box about the same point, so it stays on its face.
+		expect(box.scale).toBe(CASSETTE_LOOK.boombox);
+		expect(display.scale).toBe(box.scale);
+		expect([display.x, display.y, display.z, display.yaw]).toEqual([box.x, box.y, box.z, box.yaw]);
+		// The tape on its own desk is not scaled.
+		expect(cassettePlacements(sites, 'shelf', eye)[0]!.scale).toBe(1);
+		// About 0.7 m long and 0.5 m tall: a real boombox, its top at a standing pilot's chest.
+		const size = ITEM_SIZES['boombox/boombox']!;
+		const [w, h, d] = [0, 1, 2].map((i) => size[i]! * box.scale) as [number, number, number];
+		expect(w).toBeGreaterThan(0.55);
+		expect(w).toBeLessThan(0.8);
+		expect(h).toBeGreaterThan(0.4);
+		expect(h).toBeLessThan(0.6);
+		expect(w).toBeLessThan(ITEM_SIZES[OWN_DESK]![0]!);
+		expect(d).toBeLessThan(ITEM_SIZES[OWN_DESK]![2]!);
+		const stereoTop = OWN_DESK_TOP + h;
+		expect(stereoTop).toBeGreaterThan(1.1);
+		expect(stereoTop).toBeLessThan(1.4);
+		// The stand-in deck is halved with it, and stays inside the model's footprint.
+		const g = stereoDeckGeometry();
+		const xs = g.positions.filter((_, i) => i % 3 === 0);
+		const ys = g.positions.filter((_, i) => i % 3 === 1);
+		expect(Math.max(...xs) - Math.min(...xs)).toBeLessThanOrEqual(w + 1e-6);
+		expect(Math.max(...ys)).toBeLessThanOrEqual(h + 1e-6);
 	});
 
 	it('stands a desk under each, near the eye, and none in a fallen shop', () => {

@@ -53,6 +53,14 @@ export const CASSETTE_LOOK = {
 	dark: rgb('#2c2a30'),
 	cone: rgb('#55525c'),
 	wood: rgb('#8a6a4a'),
+	/**
+	 * The boombox at half its kit's size (David, #748: "about 2x larger than
+	 * it should be"): 0.70 m long and 0.51 m tall on the desk, a real
+	 * boombox's size beside the 1.66 m desk and the pilot. The display, cut
+	 * from the same model, scales with it about the same point; the stand-in
+	 * deck too.
+	 */
+	boombox: 0.5,
 	/** The record store's signs draw only this near the eye (m)... */
 	signNear: 40,
 	/** ...and the tape and stereo this near. */
@@ -126,17 +134,22 @@ export function tapeShellGeometry(): Geometry {
 /**
  * The stereo's stand-in, till its kit is in: a silver deck between two
  * speakers on the desk (y 0 its top), facing +z, within the boombox's own
- * footprint so it fits wherever the model does.
+ * footprint so it fits wherever the model does (at its scale, #748).
  */
 export function stereoDeckGeometry(): Geometry {
 	const g = geometry();
 	const L = CASSETTE_LOOK;
-	g.box([0, 0.12, 0], [0.32, 0.12, 0.17], L.silver);
-	g.box([0, 0.15, 0.172], [0.12, 0.04, 0.003], L.dark);
+	const k = L.boombox;
+	type Box = ReturnType<typeof geometry>['box'];
+	type P = Parameters<Box>[0];
+	const box = ([cx, cy, cz]: P, [hx, hy, hz]: P, col: Parameters<Box>[2]) =>
+		g.box([cx * k, cy * k, cz * k], [hx * k, hy * k, hz * k], col);
+	box([0, 0.12, 0], [0.32, 0.12, 0.17], L.silver);
+	box([0, 0.15, 0.172], [0.12, 0.04, 0.003], L.dark);
 	for (const x of [-0.47, 0.47]) {
-		g.box([x, 0.28, 0], [0.2, 0.28, 0.18], L.dark);
-		g.box([x, 0.36, 0.182], [0.11, 0.11, 0.004], L.cone);
-		g.box([x, 0.12, 0.182], [0.06, 0.05, 0.004], L.cone);
+		box([x, 0.28, 0], [0.2, 0.28, 0.18], L.dark);
+		box([x, 0.36, 0.182], [0.11, 0.11, 0.004], L.cone);
+		box([x, 0.12, 0.182], [0.06, 0.05, 0.004], L.cone);
 	}
 	return g;
 }
@@ -312,8 +325,8 @@ export function cassettePlacements(
 	if (phase === 'shelf' && near(eye, store.at, CASSETTE_LOOK.near)) out.push(place(TAPE, store));
 	const shows = stereoShows(phase);
 	if (shows.stereo && near(eye, stereo.at, CASSETTE_LOOK.near)) {
-		out.push(place(BOOMBOX, stereo));
-		if (shows.display) out.push(place(DISPLAY, stereo));
+		out.push(place(BOOMBOX, stereo, CASSETTE_LOOK.boombox));
+		if (shows.display) out.push(place(DISPLAY, stereo, CASSETTE_LOOK.boombox));
 	}
 	return out;
 }
@@ -341,10 +354,10 @@ export function deskPlacements(
 		}));
 }
 
-/** A model on its shop's desk: `top` over the floor, square to the desk. */
-function place(item: ItemRef, shop: Shop): Placement {
+/** A model on its shop's desk: `top` over the floor, square to the desk, at `scale`. */
+function place(item: ItemRef, shop: Shop, scale = 1): Placement {
 	const { x, y, z } = shop.at;
-	return { item, x, y: y + shop.top, z, yaw: shop.yaw, scale: 1, prop: -1 };
+	return { item, x, y: y + shop.top, z, yaw: shop.yaw, scale, prop: -1 };
 }
 
 /** The models' key for a frame's placements: rebuilt only when it changes. */
