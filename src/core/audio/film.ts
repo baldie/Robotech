@@ -9,6 +9,10 @@
  * David chose the sounds and their places; the levels are ours.
  * `?film=off` silences all ten and `?film=<dB>` trims them (debug and the
  * audio check, never the way to play).
+ *
+ * David's cleaner effects (#728) replace the film's where they fit, and give
+ * a few events their first sound (FILM_USES). `?newsfx=off` plays the
+ * previous sounds instead (PREVIOUS_SFX), a kill switch.
  */
 import { pickLevel } from './engine';
 
@@ -28,11 +32,46 @@ export const FILM_CLIPS = {
 	machine_gun: { lufs: -8.2, peakDb: -1.6, seconds: 1.701 },
 	machine_gun_fire: { lufs: -9.2, peakDb: -2.8, seconds: 2.12 },
 	mech_footstep: { lufs: -18.1, peakDb: -7.3, seconds: 1.001 },
-	sdf1_alarm: { lufs: -14.1, peakDb: -6.2, seconds: 3.505 }
+	sdf1_alarm: { lufs: -14.1, peakDb: -6.2, seconds: 3.505 },
+	/*
+	 * David's cleaner effects (#728), his own files, 44.1 kHz stereo Ogg Vorbis
+	 * like the film's, measured the same way. Several open on a moment of
+	 * silence (some on a faint click before it), so each says where its sound
+	 * starts (`start`, s) and, where the file runs on into a second sound,
+	 * where to stop (`end`, s): every play takes that stretch unless told
+	 * otherwise. mech_footstep.ogg ships as mech_footstep_clean, beside the
+	 * film's footstep it replaces.
+	 */
+	building_explosion: { lufs: -10.3, peakDb: 0.3, seconds: 4.015, start: 0.07 },
+	exiting_veritech: { lufs: -14.8, peakDb: -4.3, seconds: 2.005 },
+	explosion: { lufs: -11.5, peakDb: -0.9, seconds: 2.504, start: 0.47 },
+	heavy_laser_beam: { lufs: -10.8, peakDb: -0.9, seconds: 3.012, start: 0.22 },
+	mech_footstep_clean: { lufs: -22.2, peakDb: -10.6, seconds: 1.523, start: 0.68 },
+	mech_gun_movement: { lufs: -14.8, peakDb: -5.0, seconds: 1.721, start: 0.08 },
+	/** A jump (0.34-2.16 s), then a second, shorter one the file runs on into. */
+	mech_jump_1: { lufs: -11.0, peakDb: -0.1, seconds: 3.008, start: 0.34, end: 2.16 },
+	mech_jump_2: { lufs: -7.0, peakDb: -0.9, seconds: 1.517 },
+	mech_takeoff: { lufs: -15.6, peakDb: -4.5, seconds: 4.205, start: 0.53 },
+	single_laser_fired_1: { lufs: -8.2, peakDb: 1.6, seconds: 1.008, start: 0.1 },
+	single_laser_fired_2: { lufs: -8.6, peakDb: -0.9, seconds: 1.003, start: 0.19 },
+	veritech_gunfire: { lufs: -8.9, peakDb: 0.1, seconds: 5.016, start: 0.13 },
+	veritech_transform: { lufs: -10.1, peakDb: -0.5, seconds: 2.216, start: 0.35 }
 } as const;
 
 export type FilmClip = keyof typeof FILM_CLIPS;
 export const FILM_CLIP_NAMES = Object.keys(FILM_CLIPS) as FilmClip[];
+
+/** Where `clip`'s sound starts (s): past any silence it opens on. */
+export function clipStart(clip: FilmClip): number {
+	const c: { readonly seconds: number; readonly start?: number } = FILM_CLIPS[clip];
+	return c.start ?? 0;
+}
+
+/** Where `clip`'s sound ends (s): its own end, unless the file runs on into another. */
+export function clipEnd(clip: FilmClip): number {
+	const c: { readonly end?: number; readonly seconds: number } = FILM_CLIPS[clip];
+	return c.end ?? c.seconds;
+}
 
 /** A place a clip plays: which clips take turns there, and how loud it lands (LUFS). */
 export interface FilmUse {
@@ -45,7 +84,9 @@ export interface FilmUse {
  * the music -14.8 LUFS, the jet about -24 at half throttle, the afterburner
  * loop about -19 at full boost, the catapult's kick about -23, the battle bed
  * about -41 with its loudest second near -34. The film clips were mastered
- * hot (-7 to -13 LUFS), so every gain here turns them down.
+ * hot (-7 to -13 LUFS), so every gain here turns them down. David's cleaner
+ * effects (#728) take each replaced sound's level, so the mix holds; the
+ * events they give a first sound sit beside their neighbours (Taste.md).
  */
 export const FILM_USES = {
 	/** Boost lighting (afterburner, afterburner2 in turn): a roar over the burner loop, then the loop carries it. */
@@ -53,77 +94,125 @@ export const FILM_USES = {
 	/** The SDF-1's alarm: heard from the cockpit, well under the music. */
 	alarm: { clips: ['sdf1_alarm'], lufs: -25 },
 	/** Guardian and Battloid transforms: the joints driving, about level with the jet. */
-	transform: { clips: ['actuator'], lufs: -22 },
-	/** The landing gear going up or down: the same actuator, smaller. */
+	transform: { clips: ['veritech_transform'], lufs: -22 },
+	/** The landing gear going up or down: the film's actuator, smaller. */
 	gear: { clips: ['actuator'], lufs: -28 },
+	/**
+	 * Back to Fighter from Guardian or Battloid (#728): the takeoff's thrust,
+	 * under the transform, about level with boost's ignition.
+	 */
+	takeoff: { clips: ['mech_takeoff'], lufs: -21 },
+	/** The pilot climbing out of the Veritech (#728): near, about a shutter door's level. */
+	exit: { clips: ['exiting_veritech'], lufs: -24 },
 	/** A Guardian or Battloid foot at full strength (core/guardian/view footfallThudAt): the catapult kick's level. */
-	footfall: { clips: ['mech_footstep'], lufs: -21 },
+	footfall: { clips: ['mech_footstep_clean'], lufs: -21 },
 	/** Distant guns in the battle ambience, before its gain and low-pass. */
 	battleGun: { clips: ['gunfire', 'machine_gun', 'machine_gun_fire'], lufs: -37 },
 	/** Distant explosions in the battle ambience: a thump over the bed, never over the engine. */
 	battleBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -33 },
 	/** The seam for a hit that destroys (core/combat/damage 'killed'): near, over the engine. */
-	kill: { clips: ['big_explosion', 'big_explosion2'], lufs: -19 },
-	/** The SDF-1's breach torn open (#390): the big explosion, near and heavy, over the engine. */
-	breachBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -18 },
+	kill: { clips: ['explosion'], lufs: -19 },
+	/** The SDF-1's breach torn open (#390): the explosion, near and heavy, over the engine. */
+	breachBlast: { clips: ['explosion'], lufs: -18 },
 	/**
-	 * A missile bursting (#221): the same explosions, small and quick (played
+	 * A missile bursting (#221): the same explosion, small and quick (played
 	 * sped up, core/audio/missile BURST_RATES), under the kill. Many land
 	 * together; ones closer than BURST_GAP_MS share one.
 	 */
-	missileBurst: { clips: ['big_explosion', 'big_explosion2'], lufs: -25 },
+	missileBurst: { clips: ['explosion'], lufs: -25 },
 	/**
-	 * A car going up (#479): the same explosions, at full speed, as loud at the
+	 * A car going up (#479): the same explosion, at full speed, as loud at the
 	 * car as a kill, falling off with distance (core/city/carBlast blastFalloff).
 	 */
-	carBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -20 },
+	carBlast: { clips: ['explosion'], lufs: -20 },
+	/**
+	 * A building's fall (#581), as it starts to sink: its explosion, at a car's
+	 * level, falling off the same way. David's building_collapse plays with it
+	 * (core/audio/city).
+	 */
+	buildingBlast: { clips: ['building_explosion'], lufs: -20 },
 	/**
 	 * The player's gun pod (#220), held: sustained fire, over the engine and the
 	 * footsteps, under the music's peaks. Takes in turn (PLAYER_GUN).
 	 */
-	playerGun: { clips: ['gunfire', 'machine_gun_fire'], lufs: -19 },
+	playerGun: { clips: ['veritech_gunfire'], lufs: -19 },
 	/**
 	 * A city foe's pulse guns (#482), one burst at a time, at the foe: at its
 	 * level within CITY_DISTANCE.halfAt, falling off with distance as the
 	 * city's sounds do (core/audio/foes). Takes in turn (FOE_GUN).
 	 */
-	foeGun: { clips: ['machine_gun', 'machine_gun_fire'], lufs: -18 },
-	/** A city foe's joints as it turns sharply (#482, guide/creak): the transform's actuator, at the foe. */
-	foeActuator: { clips: ['actuator'], lufs: -22 },
+	foeGun: { clips: ['single_laser_fired_1', 'single_laser_fired_2'], lufs: -18 },
+	/** A city foe's impact cannon firing its pair (#728): the heavy beam, at the foe, at its guns' level. */
+	foeCannon: { clips: ['heavy_laser_beam'], lufs: -18 },
+	/** A city foe's joints as it turns sharply or swings its aim (#482, guide/creak): at the foe. */
+	foeActuator: { clips: ['mech_gun_movement'], lufs: -22 },
 	/** A battle pod's foot coming down, or landing (#448): the mech footstep, at the pod. */
-	foeStep: { clips: ['mech_footstep'], lufs: -23 }
+	foeStep: { clips: ['mech_footstep_clean'], lufs: -23 },
+	/** A battle pod jumping on its sole thrusters (#728): the two jumps in turn, at the pod, a step's level. */
+	foeJump: { clips: ['mech_jump_1', 'mech_jump_2'], lufs: -22 }
 } as const satisfies Record<string, FilmUse>;
 
+export type FilmUseName = keyof typeof FILM_USES;
+
 /**
- * The gun pod's sound (#220), while the trigger is held: the film's sustained
- * fire, one take chained into the next a little before it ends, so a long
- * burst never stops; let go and it falls away fast, so a tap is a short
- * "brrt". Each take is the steady stretch of its clip (envelopes measured with
- * ffmpeg): gunfire's opens on its first round with no lead-in, so the sound
- * starts with the trigger, and its tail thins after about 1.05 s;
- * machine_gun_fire opens on 50 ms of room and runs steady to about 1.95 s.
- * machine_gun's 0.2 s lead-in stays with the distant battle. Taste call
+ * The sounds before #728, for `?newsfx=off`: each replaced use's film clips
+ * at the same level, and nothing where David's set gave an event its first
+ * sound. A building's fall played the car's explosion.
+ */
+export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
+	...FILM_USES,
+	transform: { clips: ['actuator'], lufs: -22 },
+	takeoff: { clips: [], lufs: -21 },
+	exit: { clips: [], lufs: -24 },
+	footfall: { clips: ['mech_footstep'], lufs: -21 },
+	kill: { clips: ['big_explosion', 'big_explosion2'], lufs: -19 },
+	breachBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -18 },
+	missileBurst: { clips: ['big_explosion', 'big_explosion2'], lufs: -25 },
+	carBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -20 },
+	buildingBlast: { clips: ['big_explosion', 'big_explosion2'], lufs: -20 },
+	playerGun: { clips: ['gunfire', 'machine_gun_fire'], lufs: -19 },
+	foeGun: { clips: ['machine_gun', 'machine_gun_fire'], lufs: -18 },
+	foeCannon: { clips: [], lufs: -18 },
+	foeActuator: { clips: ['actuator'], lufs: -22 },
+	foeStep: { clips: ['mech_footstep'], lufs: -23 },
+	foeJump: { clips: [], lufs: -22 }
+};
+
+/** One stretch of a clip the gun pod chains: from and to, seconds into the file. */
+export interface GunTake {
+	readonly clip: FilmClip;
+	readonly from: number;
+	readonly to: number;
+}
+
+/**
+ * The gun pod's sound (#220), while the trigger is held: sustained fire, one
+ * take chained into the next a little before it ends, so a long burst never
+ * stops; let go and it falls away fast, so a tap is a short "brrt". David's
+ * veritech_gunfire (#728) is one steady take, from its first round 0.13 s in
+ * to just short of the file's hard end, chained into itself. Taste call
  * (taste:audio).
  */
 export const PLAYER_GUN = {
-	takes: [
-		{ clip: 'gunfire', from: 0, to: 1.05 },
-		{ clip: 'machine_gun_fire', from: 0.05, to: 1.95 }
-	],
+	takes: [{ clip: 'veritech_gunfire', from: 0.13, to: 4.95 }] as readonly GunTake[],
 	/** Seconds the next take starts before this one ends. */
 	overlapS: 0.06,
 	/** Seconds the fire falls away over once the trigger lets go. */
 	releaseS: 0.07,
 	/** How far ahead (s) the next take is scheduled, so a slow frame never leaves a gap. */
 	leadS: 0.15
-} as const satisfies {
-	takes: readonly { clip: FilmClip; from: number; to: number }[];
-	overlapS: number;
-	releaseS: number;
-	leadS: number;
-};
+} as const;
 
-export type FilmUseName = keyof typeof FILM_USES;
+/**
+ * The film's gun takes before #728 (envelopes measured with ffmpeg): gunfire's
+ * opens on its first round with no lead-in, and its tail thins after about
+ * 1.05 s; machine_gun_fire opens on 50 ms of room and runs steady to about
+ * 1.95 s. machine_gun's 0.2 s lead-in stays with the distant battle.
+ */
+export const PREVIOUS_GUN_TAKES: readonly GunTake[] = [
+	{ clip: 'gunfire', from: 0, to: 1.05 },
+	{ clip: 'machine_gun_fire', from: 0.05, to: 1.95 }
+];
 
 /** The linear gain that lands `clip` at `lufs`. */
 export function filmGain(clip: FilmClip, lufs: number): number {
@@ -140,13 +229,56 @@ export const FILM_FADE_IN_S = 0.005;
 export const FILM_FADE_OUT_S = 0.04;
 
 /**
- * Where a footfall starts in mech_footstep.ogg, seconds: the clip opens on
- * about 0.3 s of the film's room before the foot lands, which would put the
- * thud a third of a second behind the camera's jolt.
+ * Where a footfall starts in the film's mech_footstep.ogg, seconds: the clip
+ * opens on about 0.3 s of the film's room before the foot lands, which would
+ * put the thud a third of a second behind the camera's jolt. David's
+ * mech_footstep_clean (#728) says its own (clipStart).
  */
 export const FOOTSTEP_OFFSET = 0.28;
 /** A landing plays the footstep slower: heavier, and lower, than a stride. */
 export const LANDING_RATE = 0.85;
+
+/**
+ * Which effects play (#728): every use's clips, the gun pod's takes, and the
+ * footstep with where its thud starts. NEW_SFX is David's cleaner set, what
+ * ships; PREVIOUS_SFX what played before it.
+ */
+export interface FilmSet {
+	readonly fresh: boolean;
+	readonly uses: Readonly<Record<FilmUseName, FilmUse>>;
+	readonly gunTakes: readonly GunTake[];
+	readonly footstep: { readonly clip: FilmClip; readonly from: number };
+}
+
+export const NEW_SFX: FilmSet = {
+	fresh: true,
+	uses: FILM_USES,
+	gunTakes: PLAYER_GUN.takes,
+	footstep: { clip: 'mech_footstep_clean', from: clipStart('mech_footstep_clean') }
+};
+
+export const PREVIOUS_SFX: FilmSet = {
+	fresh: false,
+	uses: PREVIOUS_FILM_USES,
+	gunTakes: PREVIOUS_GUN_TAKES,
+	footstep: { clip: 'mech_footstep', from: FOOTSTEP_OFFSET }
+};
+
+/** Reads `newsfx=off` (#728, a kill switch): the previous sounds; anything else, David's new set. */
+export function pickFilmSet(search: string): FilmSet {
+	return new URLSearchParams(search).get('newsfx')?.trim().toLowerCase() === 'off'
+		? PREVIOUS_SFX
+		: NEW_SFX;
+}
+
+/** Every clip a set plays: what the film's sound fetches. */
+export function setClips(set: FilmSet): FilmClip[] {
+	const all = new Set<FilmClip>();
+	for (const use of Object.values(set.uses)) for (const clip of use.clips) all.add(clip);
+	for (const take of set.gunTakes) all.add(take.clip);
+	all.add(set.footstep.clip);
+	return FILM_CLIP_NAMES.filter((clip) => all.has(clip));
+}
 
 /** Reads `film=off` (null) or `film=<dB>` (a trim); anything else is unity. */
 export function pickFilmLevel(search: string): number | null {
@@ -277,6 +409,17 @@ export function formChanged(
 	after: { readonly form: string } | null
 ): boolean {
 	return !!before && !!after && before.form !== after.form;
+}
+
+/**
+ * Whether a press sent Guardian or Battloid back to Fighter between two steps
+ * (#728): the takeoff that hands back to the flight model (core/guardian).
+ */
+export function tookOff(
+	before: { readonly form: string } | null,
+	after: { readonly form: string } | null
+): boolean {
+	return formChanged(before, after) && after!.form === 'fighter';
 }
 
 /** Whether the landing gear (core/gear) started to move between two steps. */

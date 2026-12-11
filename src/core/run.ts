@@ -581,6 +581,8 @@ export interface RunStep {
 	readonly foeTurns?: readonly Vec3[];
 	/** Where each walking pod's foot came down this step, or it landed (#448): for its footfall. */
 	readonly foeSteps?: readonly Vec3[];
+	/** Where each walking pod pushed off into a jump this step (#728): for its thrusters. */
+	readonly foeJumps?: readonly Vec3[];
 	/** The city intruder went up an alert state this step (#449): heard you, or spotted you. */
 	readonly alerted?: 'heard' | 'spotted';
 	/** The supplies picked up this step (#443), each already in its bar. */
@@ -1029,6 +1031,7 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	const blasts: Vec3[] = [...(step.intruderFire?.blasts ?? [])];
 	const turns: Vec3[] = [...(step.foeTurns ?? [])];
 	const steps: Vec3[] = [...(step.foeSteps ?? [])];
+	const jumps: Vec3[] = [...(step.foeJumps ?? [])];
 	let onParked = false;
 	const escorts = run.waves.escorts.map((foe, k) => {
 		const moved = stepFoe(foe, rules, quarry, run.waves!.index * 8 + k + 1);
@@ -1036,6 +1039,7 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 		blasts.push(...moved.blasts);
 		if (moved.creaked) turns.push(moved.lead.position);
 		if (moved.stepped) steps.push(moved.lead.position);
+		if (moved.jumped) jumps.push(moved.lead.position);
 		onParked ||= !!moved.onParked;
 		return moved.lead;
 	});
@@ -1045,7 +1049,8 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 			run: { ...run, waves: { ...run.waves, escorts } },
 			...(shots.length || blasts.length ? { intruderFire: { shots, blasts } } : {}),
 			...(turns.length ? { foeTurns: turns } : {}),
-			...(steps.length ? { foeSteps: steps } : {})
+			...(steps.length ? { foeSteps: steps } : {}),
+			...(jumps.length ? { foeJumps: jumps } : {})
 		},
 		onParked
 	);
@@ -1075,6 +1080,7 @@ function stepFoe(
 	onParked?: boolean;
 	creaked?: boolean;
 	stepped?: 'step' | 'land' | null;
+	jumped?: boolean;
 	raised?: RunStep['alerted'] | null;
 } {
 	if (foe.drop) {
@@ -1697,7 +1703,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 				...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
 				...(out.raised ? { alerted: out.raised } : {}),
 				...(out.creaked ? { foeTurns: [out.lead.position] } : {}),
-				...(out.stepped ? { foeSteps: [out.lead.position] } : {})
+				...(out.stepped ? { foeSteps: [out.lead.position] } : {}),
+				...(out.jumped ? { foeJumps: [out.lead.position] } : {})
 			},
 			out.onParked
 		);
@@ -1722,7 +1729,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
 			...(out.raised ? { alerted: out.raised } : {}),
 			...(out.creaked ? { foeTurns: [out.lead.position] } : {}),
-			...(out.stepped ? { foeSteps: [out.lead.position] } : {})
+			...(out.stepped ? { foeSteps: [out.lead.position] } : {}),
+			...(out.jumped ? { foeJumps: [out.lead.position] } : {})
 		},
 		out.onParked
 	);
