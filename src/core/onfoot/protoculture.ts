@@ -5,7 +5,8 @@
  * run starts over (`reset`). Nothing counts them: no meter, no effect.
  * Engine-free.
  */
-import { pickupsFor, type Pickup, type PickupKind } from '../city/protoculture';
+import type { Interior } from '../city/interior';
+import { pickupsSteps, type Pickup, type PickupKind } from '../city/protoculture';
 import type { FootWorld } from './world';
 
 /** Metres on plan within which the pilot picks one up. */
@@ -23,6 +24,12 @@ export interface Protoculture {
 	in(building: number): readonly Pickup[];
 	/** A building's pickups if they are placed already, else null: never places them (#415). */
 	known(building: number): readonly Pickup[] | null;
+	/**
+	 * Places a building's pickups ahead of need, a slice at a time (#675),
+	 * until `budgetMs` is spent by `now`: at least one slice. True once they
+	 * are placed. `inside` is the building's, held already: never builds it.
+	 */
+	warm(building: number, inside: Interior, budgetMs: number, now?: () => number): boolean;
 	/** The pickups in a building still to collect. */
 	left(building: number): Pickup[];
 	/** The pilot (feet at x, y, z) is here: collects what is within reach, and returns it. */
@@ -51,14 +58,39 @@ export function createProtoculture(
 	const listeners = new Set<(e: Collected) => void>();
 	/** Out on the rubble (#531). */
 	const thrown: Pickup[] = [];
+	/** Placed in part, ahead of need (#675): finished where they are wanted. */
+	const placing = new Map<number, Generator<void, Pickup[], void>>();
 	const inBuilding = (id: number) => {
 		let list = built.get(id);
-		if (!list) built.set(id, (list = pickupsFor(world.layout, world.interior(id), options)));
+		if (!list) {
+			const steps = placing.get(id) ?? pickupsSteps(world.layout, world.interior(id), options);
+			placing.delete(id);
+			for (let r = steps.next(); ; r = steps.next())
+				if (r.done) {
+					built.set(id, (list = r.value));
+					break;
+				}
+		}
 		return list;
 	};
 	return {
 		in: inBuilding,
 		known: (id) => built.get(id) ?? null,
+		warm(id, inside, budgetMs, now = () => performance.now()) {
+			if (built.has(id)) return true;
+			let steps = placing.get(id);
+			if (!steps) placing.set(id, (steps = pickupsSteps(world.layout, inside, options)));
+			const t0 = now();
+			do {
+				const r = steps.next();
+				if (r.done) {
+					placing.delete(id);
+					built.set(id, r.value);
+					return true;
+				}
+			} while (now() - t0 < budgetMs);
+			return false;
+		},
 		left: (id) => inBuilding(id).filter((p) => !collected.has(p.id)),
 		step(x, y, z) {
 			const got: Pickup[] = [];
