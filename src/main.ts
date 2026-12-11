@@ -90,6 +90,7 @@ import {
 	type CeilingBreach
 } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
+import { pickRaids, raidView, shutterWanted } from './core/waves/raid';
 import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
 import type { ReachFinder } from './core/guardian/reachTargets';
@@ -346,6 +347,9 @@ const meterTuning = pickMeters(search);
  * does not. From the city seed when `?cityseed=` pins one (#619).
  */
 const supplySeed = supplySeeds(search);
+// Raids (#834, Options > Experimental > Wave cutscenes): later waves blast new
+// holes and land somewhere new, in a cutscene; the first lands somewhere new too.
+const raidsOn = pickRaids(search);
 const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
 const fps = mountFps(document, search);
 // Touch flight (#76): tilt steers by default on phones and tablets, the
@@ -591,6 +595,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		},
 		// The waves (#447): the intruder you followed in is the first.
 		waves,
+		// Raids (#834): a fresh seed every run, a retry too (`?cityseed=` fixes it for capture).
+		raid: raidsOn && breach && arrivalCity ? { hall: arrivalCity.hall, seed: supplySeed } : null,
 		pods,
 		// Guardian mode (#218) stands on the city's boxes.
 		// The gun pod (#220) fires down the street seat's line; in Fighter (#547)
@@ -1446,6 +1452,22 @@ function cassetteShot(alpha: number) {
 	};
 	return shotView(c.shot.eye, at);
 }
+/**
+ * A raid's cutscene (#834): its camera while it runs, else null. It watches
+ * the new hole, then follows the wave's lead down (core/waves/raid raidView).
+ */
+function raidShot(alpha: number) {
+	const scene = run.raid?.scene;
+	const hole = scene && run.raid!.holes[scene.hole];
+	if (!scene || !hole) return null;
+	const lead = run.lead && {
+		x: run.lead.before.x + (run.lead.position.x - run.lead.before.x) * alpha,
+		y: run.lead.before.y + (run.lead.position.y - run.lead.before.y) * alpha,
+		z: run.lead.before.z + (run.lead.position.z - run.lead.before.z) * alpha
+	};
+	const { eye, target } = raidView(hole, scene.to, lead, scene.ms + alpha * STEP_MS);
+	return shotView(eye, { x: target.x, y: target.y - 4, z: target.z });
+}
 let depotView: DepotView | null = null;
 // The repair kit (#620): while one is carried, its drawing and name in the
 // disc's row over the panel, on foot too. `?kithud=off` is its kill switch;
@@ -2074,7 +2096,25 @@ engine.runRenderLoop(() => {
 				engineSound.film.alarm();
 				graze.jolt(shieldTuning.downShake * 0.35);
 			}
-			if (step.waves.breach !== null && throughWall(rules.arrival)) {
+			const blasted = run.raid?.scene && run.raid.holes[run.raid.scene.hole];
+			if (step.waves.breach !== null && blasted && blasted !== prev.raid?.holes.at(-1)) {
+				// A raid (#834): a wall tears open in an explosion somewhere new.
+				const { hole: at, half: size, heading: h } = blasted;
+				const on = (u: number, v: number) => ({
+					x: at.x + h.x * 8 - h.z * u * size.z,
+					y: at.y + v * (size.y ?? 0),
+					z: at.z + h.z * 8 + h.x * u * size.z
+				});
+				gunView.kill(on(0, 0));
+				missileView.burst(
+					[on(-0.7, 0.3), on(0.6, -0.4), on(0.1, 0.8), on(-0.3, -0.7), on(0.8, 0.5)].map((p) => ({
+						at: p,
+						onTarget: true
+					}))
+				);
+				engineSound.film.breachTorn();
+				graze.jolt(shieldTuning.downShake);
+			} else if (step.waves.breach !== null && throughWall(rules.arrival)) {
 				graze.jolt(shieldTuning.downShake * 0.2);
 			} else if (step.waves.breach !== null) {
 				const below = (u: number, v: number) => ({
@@ -2213,6 +2253,8 @@ engine.runRenderLoop(() => {
 	const footView = footStage?.frame(pilotNow, dt) ?? null;
 	// Minmei's cassette put on (#450): the cutscene's eye, behind the Zentraedi it took.
 	const tapeShot = cassetteShot(alpha);
+	// A raid's cutscene (#834): its eye, wherever the player is.
+	const raidEye = raidShot(alpha);
 	// The shutters that started up or down this frame (#420).
 	for (const sound of footStage?.sounds ?? []) doorAudio?.play(sound.kind, sound.d);
 	// The ride's dip to black (#465).
@@ -2305,6 +2347,13 @@ engine.runRenderLoop(() => {
 			}
 			blastDoorAudio?.frame(open, rules.arrival.hole, eye);
 		}
+		// A raid's holes (#834): torn open, space through them, shutters shut behind each wave.
+		const holes = run.raid?.holes ?? [];
+		arrivalCity.holes(
+			holes,
+			holes.map((_, i) => shutterWanted(holes, i, foes)),
+			dt
+		);
 	}
 	// The HUD rides the descent hidden and powers up at the handover, as it
 	// does off the catapult (ui/intro.css, #180).
@@ -2643,7 +2692,8 @@ engine.runRenderLoop(() => {
 	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat;
 	// in ?interior='s debug look (#217), its free eye (held still: a step of 0).
 	{
-		const seen = city?.interior?.view(0) ?? tapeShot ?? (seat === null ? footView : null) ?? camera;
+		const seen =
+			city?.interior?.view(0) ?? raidEye ?? tapeShot ?? (seat === null ? footView : null) ?? camera;
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 	}
@@ -2683,6 +2733,7 @@ engine.runRenderLoop(() => {
 			miaView(
 				city?.interior?.view(dt) ??
 					city?.kitViewer?.view(dt) ??
+					raidEye ??
 					(seat === null ? (tapeShot ?? footView) : null) ??
 					view
 			),

@@ -31,6 +31,7 @@ import {
 	finishArrival,
 	onRoute,
 	stepArrival,
+	throughWall,
 	type Arrival,
 	type CeilingBreach
 } from './arrival/arrival';
@@ -97,7 +98,7 @@ import {
 } from './mission/slipstream';
 import type { IntruderAi } from './mission/tactics';
 import { pointAt, type Path } from './mission/path';
-import { entryLead } from './guide/entry';
+import { ENTRY, entryLead } from './guide/entry';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
@@ -226,6 +227,18 @@ import {
 	type WaveTuning
 } from './waves/waves';
 import { clamp, dot, length, rotateVector, sub, type Vec3 } from './math';
+import {
+	createRaid,
+	pickHole,
+	pickLanding,
+	raidBlast,
+	raidEntrySpot,
+	raidWatching,
+	stepRaid,
+	RAID,
+	type Raid,
+	type RaidRules
+} from './waves/raid';
 
 export interface RunRules {
 	readonly fly: FlightModel;
@@ -362,6 +375,13 @@ export interface RunRules {
 	 */
 	readonly waves?: WaveTuning | null;
 	/**
+	 * Raids (#834, Options > Experimental > Wave cutscenes, core/waves/raid),
+	 * with the waves through the wall's doors: the first wave's intruder gone
+	 * to a random spot, every later wave blasting a new hole in a wall and
+	 * landing somewhere new, in a cutscene. Absent or null: as before.
+	 */
+	readonly raid?: RaidRules | null;
+	/**
 	 * The battle pods (#448, standard since #619, `?pods=off`, core/foes/pods):
 	 * the intruder and the wave fodder are battlepods that walk the streets.
 	 * Absent or null: every foe the flying power armour, as before.
@@ -494,6 +514,8 @@ export interface Run {
 	 * beyond `lead`. Null with them off, or in a run without the city's intruder.
 	 */
 	readonly waves: Waves | null;
+	/** The raids this run (#834): its seed, the holes blasted, the cutscene. Absent or null without them. */
+	readonly raid?: Raid | null;
 	/** The supplies still lying about the city this run (#443); null without them. */
 	readonly supplies: readonly Supply[] | null;
 	/** The spare and the bay it rose from (#451); null without the spare's rules. */
@@ -680,6 +702,9 @@ export function createRun(
 	const mission = createMission(rules.missionStart, rules.ship);
 	// The waves (#447) need the city's intruder: it is the first wave.
 	const waving = !!rules.waves && !!arriving && !!rules.lead && !!rules.arrival;
+	// Raids (#834): through the wall's doors only; a fresh seed every run, a retry too.
+	const raid =
+		waving && rules.raid && throughWall(rules.arrival!) ? createRaid(rules.raid.seed()) : null;
 	const gear = rules.gear
 		? createGear(
 				craft.speed,
@@ -717,7 +742,8 @@ export function createRun(
 								rules,
 								arriving.arrival,
 								from,
-								waving ? firstTier(rules.waves!) : undefined
+								waving ? firstTier(rules.waves!) : undefined,
+								raid
 							),
 							waving ? rules.waves! : null
 						),
@@ -734,6 +760,7 @@ export function createRun(
 		meters: rules.meters ? baseMeters(rules.meters) : null,
 		// Every run starts at the first wave, a retry too.
 		waves: waving ? createWaves(rules.waves!) : null,
+		...(raid ? { raid } : {}),
 		// Supplies move every run (#443): laid out afresh, a retry too.
 		supplies: rules.meters && rules.supplies ? laidOut(rules) : null,
 		// A spare in the bays every run (#451), a retry too.
@@ -761,10 +788,16 @@ function arrivingLead(
 	rules: RunRules,
 	arrival: Arrival,
 	from: 'title' | 'deck' | 'arrival' | 'chase',
-	tier: Tier | undefined
+	tier: Tier | undefined,
+	raid: Raid | null = null
 ): Lead {
 	if (from !== 'arrival' || !rules.roam) return createLead(rules.lead!, arrival, tier);
-	return entryLead(rules.roam, pointAt(arrival.path, arrival.path.total), tier);
+	const end = pointAt(arrival.path, arrival.path.total);
+	// Raids (#834): gone on to a random spot, not the same one every run.
+	const spot = raid
+		? raidEntrySpot(rules.roam.world, end, ENTRY.clear, ENTRY.height, raid.seed)
+		: null;
+	return entryLead(rules.roam, end, tier, ENTRY, spot);
 }
 
 /**
@@ -820,6 +853,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// MIA (#441), or the victory stamp down (#447): the world holds still.
 	if (run.death.mia || victorious(run.waves, rules.waves))
 		return { run: frozen(run, input), contact: null, hit: null };
+	// A raid's cutscene (#834): the player held, the wave flying in, guns quiet.
+	if (rules.raid && raidWatching(run.raid)) return watchRaid(run, input, rules);
 	const sight = input.aim?.() ?? null;
 	const body = looked(stepBody(run, input, rules, sight), input, rules, sight);
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
@@ -1101,6 +1136,29 @@ function firedOnParked(step: RunStep, onParked: boolean | undefined): RunStep {
 	};
 }
 
+/**
+ * A step of a raid's cutscene (#834): every press dropped and the player's
+ * machine held where it is, as MIA holds it, so nothing can hit it; the
+ * wave's foes fly on in and down, and those down already wait, guns quiet.
+ */
+function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
+	const still = frozen(run, input);
+	const fly = (foe: Lead | null, salt: number): Lead | null => {
+		if (!foe?.drop) return foe && { ...foe, before: foe.position, moving: false };
+		const lead = stepDrop(foe, STEP_MS, rules.waves!);
+		return !lead.drop && rules.roam
+			? asWalker(startRoam(lead, rules.roam, salt), rules.pods)
+			: lead;
+	};
+	const index = run.waves?.index ?? 0;
+	const lead = fly(run.lead, index * 8);
+	const waves = still.waves && {
+		...still.waves,
+		escorts: run.waves!.escorts.map((e, k) => fly(e, index * 8 + k + 1)!)
+	};
+	return advanceWaves({ run: { ...still, lead, waves }, contact: null, hit: null }, rules);
+}
+
 /** One wave foe's step: its fall through the ceiling, then loose in the city (`salt` sets it apart). */
 function stepFoe(
 	foe: Lead,
@@ -1135,12 +1193,53 @@ function stepFoe(
 function advanceWaves(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!run.waves || !rules.waves || !rules.arrival || run.death.mia) return step;
-	const out = stepWaves(run.waves, run.lead, rules.arrival, STEP_MS, rules.waves);
+	// Raids (#834): the cutscene runs on until the wave is down; the next breaks in elsewhere.
+	const raid = run.raid && rules.raid ? raidStep(run, rules) : null;
+	const before = raid?.raid ?? null;
+	const out = stepWaves(run.waves, run.lead, rules.arrival, STEP_MS, rules.waves, raid?.next);
+	const after = raid?.blasted() ?? before;
 	return {
 		...step,
-		run: { ...run, waves: out.waves, lead: out.lead },
+		run: { ...run, waves: out.waves, lead: out.lead, ...(after ? { raid: after } : {}) },
 		...(out.events === NO_EVENTS ? {} : { waves: out.events })
 	};
+}
+
+/**
+ * A raid's step (#834, core/waves/raid): the cutscene on a step, and the
+ * break-in for stepWaves should the rumble end now: a new hole, and where
+ * the wave lands. `blasted` is the raid after it, the hole kept.
+ */
+function raidStep(run: Run, rules: RunRules) {
+	const t = rules.raid!.tuning ?? RAID;
+	const foes = [run.lead, ...(run.waves?.escorts ?? [])];
+	const raid = stepRaid(run.raid!, foes, STEP_MS, t);
+	let blasted: Raid | null = null;
+	const next = (index: number, count: number) => {
+		const hole = pickHole(rules.raid!.hall, rules.arrival!, raid.holes, raid.seed, index, t);
+		const player = run.foot?.position ?? run.craft.position;
+		const avoid = [...(rules.repair?.racks.map((r) => r.at) ?? []), ...(rules.spare?.bays ?? [])];
+		const to = rules.roam
+			? pickLanding(
+					rules.roam.world,
+					hole.hole,
+					player,
+					avoid,
+					raid.seed,
+					index,
+					count,
+					rules.waves!.settle,
+					t
+				)
+			: [];
+		blasted = raidBlast(raid, hole, to[0] ?? hole.hole);
+		return {
+			breach: hole,
+			entry: { hole: raid.holes.length, to, pace: t.pace },
+			delayMs: t.blastMs
+		};
+	};
+	return { raid, next, blasted: () => blasted };
 }
 
 /**

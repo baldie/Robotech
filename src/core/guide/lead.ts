@@ -122,6 +122,13 @@ export interface Drop {
 	readonly to: Vec3;
 	/** Its fall, m/s down (eases off near `to`). */
 	readonly speed: number;
+	/**
+	 * A raid (#834, core/waves/raid): the blasted hole it comes through, an
+	 * index into the run's holes. Absent: the doors, or the ceiling's hole.
+	 */
+	readonly hole?: number;
+	/** Its flight in, m/s, in place of the waves' `fall` (#834). Absent: `fall`. */
+	readonly pace?: number;
 }
 
 /** Its tier in the damage model: an ace's mount (core/combat/damage TIERS). */

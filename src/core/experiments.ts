@@ -138,6 +138,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"Macross City's trees from before the Lux Art Studios grove: the old pines and firs, standing in the same spots",
 		issue: 632
+	}),
+	// `?raids=on` (core/waves/raid pickRaids, render/arrival raidHole): each later wave
+	// blasts a new hole in a wall and lands somewhere new in a cutscene; the first lands
+	// somewhere new too. Off, every wave comes through the doors as #594 has it.
+	toggle({
+		param: 'raids',
+		on: 'on',
+		label: 'Wave cutscenes',
+		about:
+			'Each later wave blasts a new hole somewhere in the walls, flies in while you watch, and lands somewhere new in the city',
+		issue: 834
 	})
 ];
 
