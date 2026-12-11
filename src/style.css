@@ -210,6 +210,16 @@ body.ended .shop-mark {
 body.ended #alert-mark {
 	visibility: hidden;
 }
+/* The pink note over a Zentraedi the song holds (#761, ui/hud/songMark):
+   over its head, like the ? and !. */
+.song-mark {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -100%);
+}
+body.ended .song-mark {
+	visibility: hidden;
+}
 #door-flash,
 #cut,
 #impact-frame {
