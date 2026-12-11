@@ -101,7 +101,8 @@ import { entryLead } from './guide/entry';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
-import { coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
+import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
+import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import { clearLine, noises, type Noise } from './guide/alert';
 import {
 	createCassette,
@@ -263,7 +264,7 @@ export interface RunRules {
 	/** `?mission=entry` starts with the breach open (sequencer pickMissionStart); free flight if absent. */
 	readonly missionStart?: MissionStart;
 	/**
-	 * The SDF-1 the mission plays on (#589, mission/breach.ts sdf1Layout): its
+	 * The SDF-1 the mission plays on (#589, mission/breach.ts NEW_SDF1_LAYOUT): its
 	 * breach, the way in and the hull's box, matching `hull`. The standard
 	 * ship's if absent.
 	 */
@@ -401,6 +402,15 @@ export interface RunRules {
 	 * depots' toolkit racks and the hold's tuning (core/depot/repair). Absent
 	 * or null: hull damage stays for the run, as before.
 	 */
+	/**
+	 * Battloid reaches in (#701, guardian/reach): what a machine at `at` could
+	 * reach in for within `radius` m, the city's protoculture in its buildings
+	 * and on its rubble (guardian/reachTargets createReachFinder). Minmei's
+	 * tape is the run's own. Absent or null: only the tape.
+	 */
+	readonly reach?: {
+		readonly targets: (at: Vec3, radius: number) => readonly ReachTarget[];
+	} | null;
 	readonly repair?: {
 		readonly racks: readonly Rack[];
 		readonly tuning: RepairTuning;
@@ -586,6 +596,8 @@ export interface RunStep {
 	readonly foeTurns?: readonly Vec3[];
 	/** Where each walking pod's foot came down this step, or it landed (#448): for its footfall. */
 	readonly foeSteps?: readonly Vec3[];
+	/** Where each walking pod pushed off into a jump this step (#728): for its thrusters. */
+	readonly foeJumps?: readonly Vec3[];
 	/** The city intruder went up an alert state this step (#449): heard you, or spotted you. */
 	readonly alerted?: 'heard' | 'spotted';
 	/** The supplies picked up this step (#443), each already in its bar. */
@@ -622,6 +634,12 @@ export interface RunStep {
 	};
 	/** Repair this step (#446): a toolkit taken from a rack, or the hull repaired. */
 	readonly repair?: { readonly taken: boolean; readonly repaired: boolean };
+	/**
+	 * A Battloid's hand closed on a pickup this step (#701, guardian/reach):
+	 * the tape is taken here (`cassette`); protoculture is the city's to
+	 * collect (main.ts, core/onfoot/protoculture `take`).
+	 */
+	readonly reached?: ReachTarget;
 }
 
 /**
@@ -647,11 +665,13 @@ export function createRun(
 	const intro =
 		rules.intro && !arriving ? createIntro(from === 'title' ? 'title' : 'deck', rules.intro) : null;
 	const { minSpeed, maxSpeed } = rules.flight;
+	const stood = !!rules.spawn?.stood && !!rules.guardian && !arriving && !intro;
 	const craft = arriving?.craft ??
 		intro?.craft ?? {
 			position: { ...(rules.spawn?.position ?? SPAWN_POSITION) },
 			orientation: { ...(rules.spawn?.orientation ?? { x: 0, y: 0, z: 0, w: 1 }) },
-			speed: (minSpeed + maxSpeed) / 2
+			// A capture pose stood as a Battloid (#701) starts still.
+			speed: stood ? 0 : (minSpeed + maxSpeed) / 2
 		};
 	const mission = createMission(rules.missionStart, rules.ship);
 	// The waves (#447) need the city's intruder: it is the first wave.
@@ -680,7 +700,11 @@ export function createRun(
 		gear,
 		shield: createShield(),
 		clock: 0,
-		mode: rules.guardian ? createMode() : null,
+		mode: rules.guardian
+			? stood
+				? { ...createMode(), form: 'battloid', progress: 1, stand: 1, grounded: true }
+				: createMode()
+			: null,
 		lead:
 			arriving && rules.lead
 				? podLead(
@@ -1034,6 +1058,7 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	const blasts: Vec3[] = [...(step.intruderFire?.blasts ?? [])];
 	const turns: Vec3[] = [...(step.foeTurns ?? [])];
 	const steps: Vec3[] = [...(step.foeSteps ?? [])];
+	const jumps: Vec3[] = [...(step.foeJumps ?? [])];
 	let onParked = false;
 	const escorts = run.waves.escorts.map((foe, k) => {
 		const moved = stepFoe(foe, rules, quarry, run.waves!.index * 8 + k + 1);
@@ -1041,6 +1066,7 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 		blasts.push(...moved.blasts);
 		if (moved.creaked) turns.push(moved.lead.position);
 		if (moved.stepped) steps.push(moved.lead.position);
+		if (moved.jumped) jumps.push(moved.lead.position);
 		onParked ||= !!moved.onParked;
 		return moved.lead;
 	});
@@ -1050,7 +1076,8 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 			run: { ...run, waves: { ...run.waves, escorts } },
 			...(shots.length || blasts.length ? { intruderFire: { shots, blasts } } : {}),
 			...(turns.length ? { foeTurns: turns } : {}),
-			...(steps.length ? { foeSteps: steps } : {})
+			...(steps.length ? { foeSteps: steps } : {}),
+			...(jumps.length ? { foeJumps: jumps } : {})
 		},
 		onParked
 	);
@@ -1080,6 +1107,7 @@ function stepFoe(
 	onParked?: boolean;
 	creaked?: boolean;
 	stepped?: 'step' | 'land' | null;
+	jumped?: boolean;
 	raised?: RunStep['alerted'] | null;
 } {
 	if (foe.drop) {
@@ -1639,6 +1667,68 @@ export function coverNow(run: Run, rules: RunRules): CoverOffer {
 	);
 }
 
+/**
+ * Minmei's tape (#450) on its shelf, as a Battloid reaches in for it (#701):
+ * through the record store's door, the hand at the doorway's head.
+ */
+function tapeTarget(run: Run, rules: RunRules): ReachTarget | null {
+	const c = run.cassette;
+	const store = rules.cassette?.sites.store;
+	if (!c || !store || c.phase !== 'shelf') return null;
+	const { a, b, out, y0 } = store.door;
+	return {
+		id: 'tape',
+		kind: 'tape',
+		through: 'door',
+		hand: {
+			x: (a[0] + b[0]) / 2 - out[0] * REACH_AT.inset,
+			y: y0 + REACH_AT.head,
+			z: (a[1] + b[1]) / 2 - out[1] * REACH_AT.inset
+		},
+		building: store.building
+	};
+}
+
+/**
+ * What the context button reaches in for now (#701, guardian/reach): the
+ * pickup most nearly in front of a Battloid on its feet, behind a window, a
+ * door or on rubble within the arm; or nothing. main.ts shows *Reach in* on
+ * the button; the step acts on the press.
+ */
+export function reachNow(run: Run, rules: RunRules): ReachTarget | null {
+	const guardian = rules.guardian;
+	const tuning = guardian?.tuning.reach;
+	if (!guardian || !tuning || !run.mode || run.foot || !canKneel(run.mode)) return null;
+	if (run.mode.cover || run.mode.reach) return null;
+	const mode = run.mode;
+	const at = run.craft.position;
+	const soles =
+		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
+	const tape = tapeTarget(run, rules);
+	const city = rules.reach?.targets(at, tuning.arm) ?? [];
+	const targets = tape ? [...city, tape] : city;
+	if (!targets.length) return null;
+	return reachOffer(
+		mode,
+		at,
+		soles,
+		rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }),
+		targets,
+		tuning
+	);
+}
+
+/**
+ * The hand closed on it (#701): the tape is taken as on foot (#450, its tick
+ * on every bar, #444); protoculture is reported for the city to collect.
+ */
+function reachedOut(step: RunStep, target: ReachTarget, rules: RunRules): RunStep {
+	const { run } = step;
+	if (target.kind === 'tape' && run.cassette?.phase === 'shelf')
+		return { ...useTape(step, 'take', rules), reached: target };
+	return { ...step, reached: target };
+}
+
 /** In cover (#689): a Battloid down on its knee behind something. For the shield's recharge (#692). */
 export function runInCover(run: Run): boolean {
 	return !run.foot && inCover(run.mode);
@@ -1702,7 +1792,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 				...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
 				...(out.raised ? { alerted: out.raised } : {}),
 				...(out.creaked ? { foeTurns: [out.lead.position] } : {}),
-				...(out.stepped ? { foeSteps: [out.lead.position] } : {})
+				...(out.stepped ? { foeSteps: [out.lead.position] } : {}),
+				...(out.jumped ? { foeJumps: [out.lead.position] } : {})
 			},
 			out.onParked
 		);
@@ -1727,7 +1818,8 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
 			...(out.raised ? { alerted: out.raised } : {}),
 			...(out.creaked ? { foeTurns: [out.lead.position] } : {}),
-			...(out.stepped ? { foeSteps: [out.lead.position] } : {})
+			...(out.stepped ? { foeSteps: [out.lead.position] } : {}),
+			...(out.jumped ? { foeJumps: [out.lead.position] } : {})
 		},
 		out.onParked
 	);
@@ -1960,8 +2052,14 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const fix = offer ? null : repairNow(run, rules);
 	const holding = input.exitHeld?.() ?? false;
 	// Cover (#689): a Battloid facing a wall takes it, and stands up out of it, on the same button.
-	const cover = offer || fix ? null : coverNow(run, rules);
-	const exitPress = pressed && !offer && !fix && !cover && !watching;
+	const covering = offer || fix ? null : coverNow(run, rules);
+	// Reaching in (#701): in cover the button stands it up; otherwise a pickup
+	// in front wins over the wall it is behind. While it reaches, the button rests.
+	const reaching = !!run.mode?.reach;
+	const reach = offer || fix || covering === 'rise' || reaching ? null : reachNow(run, rules);
+	const cover = reach || reaching ? null : covering;
+	const exitPress = pressed && !offer && !fix && !cover && !reach && !reaching && !watching;
+	const firing = input.fire?.() ?? false;
 	const footIntent = watching ? null : walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
 	const clock = run.clock + STEP_MS;
@@ -2012,10 +2110,22 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	if (mode && guardian?.tuning.cover && live && !out)
 		mode = stepCover(
 			mode,
-			{ press: pressed ? cover : null, firing: input.fire?.() ?? false, intent },
+			{ press: pressed ? cover : null, firing, intent },
 			STEP_MS,
 			guardian.tuning.cover
 		);
+	// Reaching in (#701): the press, the hand closing on it, and moving or firing cutting it short.
+	let grabbed: ReachTarget | null = null;
+	if (mode && guardian?.tuning.reach && live && !out) {
+		const t = tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0);
+		const soles = craft.position.y - t.footHeight;
+		({ mode, grabbed } = stepReach(
+			mode,
+			{ press: pressed ? reach : null, firing, intent, soles },
+			STEP_MS,
+			guardian.tuning.reach
+		));
+	}
 	const wheeled = !!wheels && !!mode && !grounded(mode);
 	if (guardian && mode && live && (grounded(mode) || wheeled)) {
 		// Parked, it stands where it was left (#222); a spare rides its lift up (#451).
@@ -2090,8 +2200,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			guardian: { footfall: step.footfall, landed: step.landed },
 			...(onFoot.event ? { foot: onFoot.event } : {})
 		};
+		const handed = grabbed ? reachedOut(stepped, grabbed, rules) : stepped;
 		const taped =
-			pressed && offer && !watching && onFoot.pilot ? useTape(stepped, offer, rules) : stepped;
+			pressed && offer && !watching && onFoot.pilot ? useTape(handed, offer, rules) : handed;
 		return fix && !watching && onFoot.pilot
 			? useRepair(taped, fix, pressed, holding, rules)
 			: taped;

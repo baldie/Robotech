@@ -605,6 +605,65 @@ nav,
 	height: 0.62rem;
 }
 
+/* Repair (#446): the plain ring, kept as `?repairhud=old`'s (#754). Its rules
+   were lost in #548's merge, which left it unstyled below the screen. */
+#repair-ring {
+	position: fixed;
+	left: 50%;
+	top: 50%;
+	width: 5.5rem;
+	height: 5.5rem;
+	transform: translate(-50%, -50%) rotate(-90deg);
+	pointer-events: none;
+}
+#repair-ring[hidden] {
+	display: none;
+}
+#repair-ring circle {
+	fill: none;
+	stroke-width: 9;
+}
+#repair-ring .track {
+	stroke: rgba(20, 22, 18, 0.45);
+}
+#repair-ring .fill {
+	stroke: #eeeee6;
+	stroke-dasharray: 100;
+	stroke-dashoffset: 100;
+}
+body.ended #repair-ring {
+	visibility: hidden;
+}
+/* The repair radial (#754): in the centre of the screen, round the Use key's
+   letter, the same size at every HUD size and never under a thumb (the column
+   is at the edge). Never takes a touch. The look is in ./ui/theme.css. */
+#repair-radial {
+	position: fixed;
+	left: 50%;
+	top: 50%;
+	width: clamp(4.75rem, 13vmin, 6.5rem);
+	height: clamp(4.75rem, 13vmin, 6.5rem);
+	transform: translate(-50%, -50%);
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+	z-index: 1;
+}
+#repair-radial[hidden] {
+	display: none;
+}
+#repair-radial svg {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	/* Twelve o'clock, then clockwise: the circle's stroke starts at three. */
+	transform: rotate(-90deg);
+}
+body.ended #repair-radial {
+	visibility: hidden;
+}
+
 /* What the pilot carries (#548, #555, #620): Minmei's disc, then the repair
    kit, in one row just above the instruments' panel, on its left edge, over
    the scene; either alone takes the first spot. The panel's height is kept in

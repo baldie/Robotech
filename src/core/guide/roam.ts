@@ -426,6 +426,8 @@ export interface RoamStep {
 	readonly onParked?: boolean;
 	/** A walker's foot came down this step (#448), or it landed from a jump or a drop. */
 	readonly stepped?: 'step' | 'land' | null;
+	/** A walker pushed off its feet into a jump this step (#728): its thrusters' sound. */
+	readonly jumped?: boolean;
 }
 
 /** A seeded generator over a state number, mulberry32. */
@@ -989,7 +991,8 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 		...(aware?.raised ? { raised: aware.raised } : {}),
 		...(creak.sounds ? { creaked: true } : {}),
 		...(onParked ? { onParked } : {}),
-		...(legs?.stepped ? { stepped: legs.stepped } : {})
+		...(legs?.stepped ? { stepped: legs.stepped } : {}),
+		...(legs?.jumped ? { jumped: true } : {})
 	};
 }
 
@@ -999,6 +1002,8 @@ interface Walk {
 	readonly vy: number;
 	readonly walker: Walker;
 	readonly stepped: 'step' | 'land' | null;
+	/** It pushed off into a jump this step (#728). */
+	readonly jumped?: boolean;
 }
 
 /**
@@ -1031,7 +1036,8 @@ function stride(
 				y: y0 + w.hop * dt,
 				vy: w.hop,
 				walker: { ...was, grounded: false, stride: walked, hopMs },
-				stepped: null
+				stepped: null,
+				jumped: true
 			};
 		}
 		if (hopMs < 0) hopMs = 0;
