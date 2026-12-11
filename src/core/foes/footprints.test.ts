@@ -102,7 +102,9 @@ describe('a walking pod’s footfalls (#839)', () => {
 		const step = GAIT.stride;
 		const v = { velocity: { x: 0, y: 0, z: 10 } };
 		const before = lead(0, 0, walker(step * 2 - 0.5));
-		const after = lead(0, 10, walker(step * 2 + 1), 0, { roam: v as unknown as NonNullable<Lead["roam"]> });
+		const after = lead(0, 10, walker(step * 2 + 1), 0, {
+			roam: v as unknown as NonNullable<Lead['roam']>
+		});
 		const [f] = footfalls(before, after, 'regult');
 		const foot = FEET.regult!;
 		// Full gait: the foot reaches duty x step ahead of its rest place.

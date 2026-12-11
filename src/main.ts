@@ -194,7 +194,7 @@ import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
-import { VERITECH } from './core/combat/damage';
+import { createHealth, VERITECH } from './core/combat/damage';
 import type { StepAudio } from './ui/stepAudio';
 import { pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
@@ -298,7 +298,7 @@ import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
-import { foeLook, pickPods, podVoice } from './core/foes/pods';
+import { FOE_LOOKS, foeLook, foeModel, pickPods, podVoice } from './core/foes/pods';
 import {
 	canRetry,
 	deadlyRoam,
@@ -1226,6 +1226,84 @@ function footprintsFrame(inCity: boolean, dtMs: number) {
 		(globalThis as { __robotechFootprints?: FootprintKit }).__robotechFootprints = footprints;
 }
 /**
+ * A capture's hand on the prints (#839, tools): the lead, as a walking pod,
+ * walks `metres` down the street, `side` m to the machine's right, its trail
+ * ending `ahead` m before it, at 12 m/s; its feet lay their prints through
+ * foeFootfalls as play would (the older ones already fading), and it is held
+ * at the end of its trail, mid-stride, for the shot. With `height`, the
+ * machine is brought down to that height first. Returns the prints laid. Dev
+ * and `vite build --mode test` only: production never sets it.
+ */
+interface Stroll {
+	readonly ahead?: number;
+	readonly metres?: number;
+	readonly side?: number;
+	readonly height?: number;
+}
+let strollLead: Lead | null = null;
+if (import.meta.env.MODE !== 'production')
+	(globalThis as { __robotechStroll?: (o?: Stroll) => number }).__robotechStroll = ({
+		ahead = 90,
+		metres = 70,
+		side = 0,
+		height
+	} = {}) => {
+		if (!pods) return 0;
+		if (height !== undefined)
+			run = { ...run, craft: { ...run.craft, position: { ...run.craft.position, y: height } } };
+		const { position: p, orientation: q } = run.craft;
+		// No foe yet (the city before its first wave): a battle pod of its own.
+		const lead: Lead = run.lead ?? {
+			travelled: 0,
+			position: p,
+			before: p,
+			orientation: q,
+			moving: true,
+			health: createHealth('leader'),
+			role: 'tactical'
+		};
+		const stand = FOE_LOOKS[foeModel(lead.role, pods)].stand;
+		if (stand === null) return 0;
+		const f = rotateVector(q, { x: 0, y: 0, z: 1 });
+		const fl = Math.hypot(f.x, f.z) || 1;
+		const fx = f.x / fl,
+			fz = f.z / fl;
+		// The machine's right, on the street.
+		const sx = fz,
+			sz = -fx;
+		const yaw = Math.atan2(fx, fz);
+		const orientation = { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) };
+		const speed = 12;
+		const velocity = { x: fx * speed, y: 0, z: fz * speed };
+		const at = (d: number): Lead => {
+			const along = ahead - metres + d;
+			const position = {
+				x: p.x + fx * along + sx * side,
+				y: stand,
+				z: p.z + fz * along + sz * side
+			};
+			return {
+				...lead,
+				position,
+				before: position,
+				orientation,
+				moving: true,
+				drop: null,
+				transfix: null,
+				walker: { stand, grounded: true, stride: d, hopMs: 1e9 },
+				...(lead.roam ? { roam: { ...lead.roam, velocity } } : {})
+			};
+		};
+		let laid = 0;
+		for (let d = 0; d < metres; d += 0.25) {
+			const falls = foeFootfalls({ lead: at(d) }, { lead: at(d + 0.25) }, pods);
+			if (footprints && falls.length)
+				laid += footprints.lay(falls, footprintsClock - (metres - d) / speed);
+		}
+		strollLead = at(metres);
+		return laid;
+	};
+/**
  * The rounds of this step that land on the city lay their holes when they get
  * there. `landed` is the player's rounds after the trees took theirs (#480):
  * a round a tree stopped leaves no hole.
@@ -1938,6 +2016,8 @@ engine.runRenderLoop(() => {
 	// MIA (#460): the killing blow plays out slowly, then the frame holds.
 	const dying = rules.death ? msSinceMia(run.death, run.clock) : null;
 	accumulator = advance(accumulator, dt * miaSimScale(dying));
+	// A capture's stroll (#839, tools): its pod held where its trail ends.
+	if (strollLead) run = { ...run, lead: strollLead };
 	for (let i = 0; i < accumulator.steps; i++) {
 		const step = stepRun(run, runInput, rules);
 		const prev = run;
@@ -2413,6 +2493,8 @@ engine.runRenderLoop(() => {
 	if (run.intro) overlay!.update(run.intro.phase, input.device);
 	// The intruder leading the way in (#226), and its wake; else the mission's.
 	// Shot down (#220), it is gone: no model, no wake, no voice, no marker.
+	// A capture's stroll (#839, tools): drawn where its trail ends, whatever the step did.
+	if (strollLead) run = { ...run, lead: strollLead };
 	const lead = leadAlive(run.lead) ? run.lead : null;
 	const leadAt = lead && {
 		x: lead.before.x + (lead.position.x - lead.before.x) * alpha,
