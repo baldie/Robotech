@@ -22,6 +22,7 @@
  */
 import type { Graze } from '../collision/graze';
 import type { Box } from '../collision/proxy';
+import { reachOf } from '../collision/reach';
 import type { FlightState } from '../flight/model';
 import { heightAbove } from '../gear/gear';
 import type { InputIntent } from '../input/intent';
@@ -320,17 +321,6 @@ export function footThrust(
 export const FOOT_RADIUS = 3.5;
 
 /** A box's half extents along the world axes (exact for axis-aligned boxes, generous for turned ones). */
-function reach(b: Box) {
-	const along = (axis: { x: number; y: number; z: number }) => {
-		const v = rotateVector(b.orientation, axis);
-		return { x: Math.abs(v.x), y: Math.abs(v.y), z: Math.abs(v.z) };
-	};
-	const ax = along({ x: b.half.x, y: 0, z: 0 });
-	const ay = along({ x: 0, y: b.half.y, z: 0 });
-	const az = along({ x: 0, y: 0, z: b.half.z });
-	return { x: ax.x + ay.x + az.x, y: ax.y + ay.y + az.y, z: ax.z + ay.z + az.z };
-}
-
 /**
  * Pushes `p` sideways out of every box that stands taller than `above` and
  * starts below `below` (the legs' span), by the legs' reach: out along the
@@ -343,7 +333,8 @@ function footWalls(
 	below: number
 ) {
 	for (const b of boxes) {
-		const r = reach(b);
+		// Worked out once a box (#795, collision/reach): the same numbers.
+		const r = reachOf(b);
 		if (b.center.y + r.y <= above || b.center.y - r.y >= below) continue;
 		const dx = p.x - b.center.x;
 		const dz = p.z - b.center.z;
