@@ -55,6 +55,7 @@ import type { Node } from '../ai/tree';
 import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility';
 import type { CityLayout, Rect } from '../city/layout';
 import { closedEdges, edgeKey } from '../city/ways';
+import { glazingOf, type Glazed } from '../city/windowSight';
 import { raycast, type Box } from '../collision/proxy';
 import { healthFraction, isDown } from '../combat/damage';
 import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
@@ -201,6 +202,12 @@ export interface RoamWorld {
 	readonly grid: ReadonlyMap<number, readonly number[]>;
 	/** The runs of street a superblock built over (#664, city/ways closedEdges): never walked. */
 	readonly closed?: ReadonlySet<number>;
+	/**
+	 * Each building's parts as its eyes read their windows (#731, city/windowSight),
+	 * `[building][part]` beside `buildings`; absent with `?windowsight=off`, and
+	 * every building is a solid box to sight.
+	 */
+	readonly glazing?: readonly (readonly Glazed[])[];
 }
 
 const GRID = 64;
@@ -217,7 +224,7 @@ export function buildingsNear(w: RoamWorld, x: number, z: number): readonly numb
  * `proxies` is core/city/biome `cityProxies(layout)`, whose first boxes are
  * the buildings' parts, building by building, part by part.
  */
-export function roamWorld(layout: CityLayout, proxies: readonly Box[]): RoamWorld {
+export function roamWorld(layout: CityLayout, proxies: readonly Box[], windows = true): RoamWorld {
 	const along = (axis: 'x' | 'z') =>
 		layout.streets.filter((s) => s.axis === axis).sort((a, b) => a.at - b.at);
 	const zRunning = along('z');
@@ -256,7 +263,8 @@ export function roamWorld(layout: CityLayout, proxies: readonly Box[]): RoamWorl
 		zs,
 		zw: xRunning.map((s) => s.width),
 		buildings,
-		seed: layout.seed
+		seed: layout.seed,
+		...(windows ? { glazing: glazingOf(layout) } : {})
 	};
 }
 
@@ -418,6 +426,8 @@ export interface RoamStep {
 	readonly onParked?: boolean;
 	/** A walker's foot came down this step (#448), or it landed from a jump or a drop. */
 	readonly stepped?: 'step' | 'land' | null;
+	/** A walker pushed off its feet into a jump this step (#728): its thrusters' sound. */
+	readonly jumped?: boolean;
 }
 
 /** A seeded generator over a state number, mulberry32. */
@@ -966,7 +976,8 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 		...(aware?.raised ? { raised: aware.raised } : {}),
 		...(creak.sounds ? { creaked: true } : {}),
 		...(onParked ? { onParked } : {}),
-		...(legs?.stepped ? { stepped: legs.stepped } : {})
+		...(legs?.stepped ? { stepped: legs.stepped } : {}),
+		...(legs?.jumped ? { jumped: true } : {})
 	};
 }
 
@@ -976,6 +987,8 @@ interface Walk {
 	readonly vy: number;
 	readonly walker: Walker;
 	readonly stepped: 'step' | 'land' | null;
+	/** It pushed off into a jump this step (#728). */
+	readonly jumped?: boolean;
 }
 
 /**
@@ -1008,7 +1021,8 @@ function stride(
 				y: y0 + w.hop * dt,
 				vy: w.hop,
 				walker: { ...was, grounded: false, stride: walked, hopMs },
-				stepped: null
+				stepped: null,
+				jumped: true
 			};
 		}
 		if (hopMs < 0) hopMs = 0;

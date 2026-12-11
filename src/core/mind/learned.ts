@@ -135,13 +135,15 @@ const soundOf = (n: Noise, kind: Sound['kind']): Sound => ({
 /**
  * The learned minds for one city: its world as their senses read it, built
  * once, and `alarms`, where the car alarms sound now (render's CarAlarms).
+ * `windows`: its eyes see in through windows (#731); false with `?windowsight=off`.
  */
 export function createLearned(
 	net: Net,
 	layout: CityLayout,
-	alarms: () => readonly { readonly at: Vec3 }[]
+	alarms: () => readonly { readonly at: Vec3 }[],
+	windows = true
 ): LearnedRules {
-	const world = mindWorld(layout);
+	const world = mindWorld(layout, windows);
 	const scratch = createScratch();
 	return {
 		step: (lead, rules, quarry, dtMs) =>
@@ -175,8 +177,14 @@ export function stepLearned(
 	};
 	const actors = actorsOf(quarry);
 	let body = was.body;
-	if (was.ruled) {
-		// The rules walked it: its body stands where the lead does, facing where it faces.
+	// Something else moved it since the mind last did (#749): Minmei's song
+	// drew it to the stereo's shop (core/cassette), and its body stayed where
+	// the mind left it. Its body follows the lead, or waking, it snaps back.
+	const displaced =
+		!was.ruled &&
+		Math.hypot(lead.position.x - body.x, lead.position.y - body.y, lead.position.z - body.z) > 1e-6;
+	if (was.ruled || displaced) {
+		// The rules or the song moved it: its body stands where the lead does, facing where it faces.
 		const v = roam.velocity;
 		body = {
 			...body,
@@ -185,7 +193,7 @@ export function stepLearned(
 			z: lead.position.z,
 			yaw: Math.atan2(f.x, f.z),
 			head: 0,
-			speed: Math.hypot(v.x, v.z),
+			speed: displaced ? 0 : Math.hypot(v.x, v.z),
 			vy: 0,
 			grounded: lead.walker.grounded,
 			stride: lead.walker.stride

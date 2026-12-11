@@ -6,7 +6,7 @@ import { createArcadeModel } from './core/flight/arcade';
 import { createGraze, defaultGrazeTuning } from './core/collision/graze';
 import { pickFighterShape } from './core/collision/fighterShape';
 import { hullProxies } from './core/collision/sdf1b';
-import { pickSdf1, pickSpawn } from './core/sdf1';
+import { pickSpawn } from './core/sdf1';
 import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chase';
 import { leanOrientation, stepLean } from './core/camera/roll';
 import {
@@ -20,6 +20,7 @@ import {
 	doorsShut,
 	contactMade,
 	coverNow,
+	reachNow,
 	intruderWounded,
 	missileReady,
 	missileTarget,
@@ -90,6 +91,7 @@ import {
 import { doorsWanted } from './core/arrival/doors';
 import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
+import type { ReachFinder } from './core/guardian/reachTargets';
 import type { ArrivalCity } from './render/arrival';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
@@ -129,9 +131,16 @@ import {
 } from './core/smoke/puffs';
 import type { Path } from './core/mission/path';
 import { turnRate } from './core/audio/ambience';
-import { alarmDue, breachTorn, formChanged, gearTurned } from './core/audio/film';
+import {
+	alarmDue,
+	breachTorn,
+	formChanged,
+	gearTurned,
+	pickFilmSet,
+	tookOff
+} from './core/audio/film';
 import { createReadySignal } from './ui/ready';
-import { sdf1Layout } from './core/mission/breach';
+import { NEW_SDF1_LAYOUT } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker } from './ui/hud/targetMarker';
@@ -174,6 +183,7 @@ import type { Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
+import { windowSightEnabled } from './core/city/windowSight';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
@@ -243,6 +253,7 @@ import {
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
 import { pickGuardian } from './core/guardian/mode';
+import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
@@ -600,6 +611,9 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		death,
 		// Minmei's cassette (#450): on foot only, so with on foot's rules.
 		cassette: cassetteRules(city, !!(guardianTuning && guardianCode?.foot && city.foot)),
+		// Battloid reaches in (#701): the city's protoculture, through its windows
+		// and doors and off its rubble. Minmei's tape is the run's own.
+		reach: guardianTuning?.reach ? reachRules(city) : null,
 		// Repair (#446): a depot's toolkit, taken on foot, held to mend the hull.
 		repair:
 			repairOn && guardianTuning && guardianCode?.foot && city.foot && city.depots.list.length
@@ -619,6 +633,18 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 				}
 			: null
 	};
+}
+/** The city's half of reaching in (#701): its finder, or null with no protoculture. */
+function reachRules(city: CityBiome): NonNullable<RunRules['reach']> | null {
+	const targets = reachFinder(city);
+	return targets ? { targets } : null;
+}
+/** What a Battloid can reach in for in `city` (#701, core/guardian/reachTargets): one finder a city. */
+const reachFinders = new WeakMap<CityBiome, ReachFinder | null>();
+function reachFinder(city: CityBiome): ReachFinder | null {
+	if (!reachFinders.has(city))
+		reachFinders.set(city, city.foot?.reach((id) => city.ruins?.ruins.fallen(id) ?? false) ?? null);
+	return reachFinders.get(city) ?? null;
 }
 /** Minmei's cassette's rules in `city` (#450): null with it off, on foot off, or no two shops far enough apart. */
 function cassetteRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['cassette']> | null {
@@ -645,6 +671,9 @@ const repairOn = pickRepair(search);
 // small net trained in the city, through a hand-built body. Its code and weights load
 // as their own chunk, unless ?learned=off; till they have, and for every other foe, today's AI.
 const learnedOn = learnedEnabled(search);
+// Enemy sight passes through windows, never walls (#731, standard): both the rules
+// AI's eyes and the learned mind's. `?windowsight=off` is the kill switch.
+const windowSight = windowSightEnabled(search);
 let learnedKit: { net: Net; create: typeof createLearnedType } | null = null;
 if (learnedOn)
 	void import('./core/mind/learned')
@@ -661,7 +690,8 @@ function learnedFor(city: CityBiome): LearnedRules | null {
 		minds = learnedKit.create(
 			learnedKit.net,
 			city.layout,
-			() => city.breakables?.alarms?.list() ?? []
+			() => city.breakables?.alarms?.list() ?? [],
+			windowSight
 		);
 		learnedMinds.set(city, minds);
 	}
@@ -672,7 +702,7 @@ const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
 function roamFor(city: CityBiome): RoamRules | null {
 	if (!roaming) return null;
 	let world = roamWorlds.get(city);
-	if (!world) roamWorlds.set(city, (world = roamWorld(city.layout, city.proxies)));
+	if (!world) roamWorlds.set(city, (world = roamWorld(city.layout, city.proxies, windowSight)));
 	const rules = roamRules(world, liveCityBehaviour, roamWhim(search), hearing ? ALERT : null);
 	const learned = learnedFor(city);
 	return learned ? { ...rules, learned } : rules;
@@ -681,13 +711,11 @@ let liveIntruderAi = pickIntruderAi(search);
 if (aiEdit && liveIntruderAi) {
 	liveIntruderAi = { ...liveIntruderAi, behaviour: pickBehaviour(search, browserStore()) };
 }
-// The SDF-1: the new one (#282, standard since #595), or the old one (Options >
-// Experimental > Old SDF-1, #589). Its hull, breach and way in go together.
-const sdf1 = pickSdf1(search);
-const hull = hullProxies(sdf1);
+// The SDF-1 (#282, standard since #595): its hull, breach and way in go together.
+const hull = hullProxies();
 const spaceRules: RunRules = {
 	fly: createArcadeModel(flightTuning),
-	ship: sdf1Layout(sdf1),
+	ship: NEW_SDF1_LAYOUT,
 	hull: {
 		sealed: createGraze(hull.sealed, grazeTuning),
 		open: createGraze(hull.open, grazeTuning)
@@ -858,7 +886,7 @@ const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : hull.open, grazeTuning);
 game.mission.onGlint(() => engineSound.glint());
 // The SDF-1's pinpoint barrier (#265, kept by David 2026-12-09): space only.
-const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower(), model: sdf1 });
+const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower() });
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(search, prefersReducedMotion());
@@ -1239,6 +1267,8 @@ let earAt: Vec3 | null = null;
 const foeSoundLevel = pickFoeSound(search);
 /** A battle pod's step, lower and heavier than the Guardian's (#647); `?podstep=off` plays it plain. */
 const podStep = pickPodStep(search);
+/** Which effects play (#728): David's cleaner set; `?newsfx=off` the previous. */
+const filmSet = pickFilmSet(search);
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
 const foeEvents = { heard: 0, played: 0, nearest: Infinity };
@@ -1351,7 +1381,7 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 		{ x: f.x0 + (f.x1 - f.x0) * 0.75, y: at.y * 0.6, z: f.z0 + (f.z1 - f.z0) * 0.7 }
 	];
 	missileView.burst(flashes.map((p) => ({ at: p, onTarget: true })));
-	engineSound.film.carBlast(blastFalloff(d), 0);
+	engineSound.film.buildingBlast(blastFalloff(d), 0);
 	cityAudio?.hear([{ event: 'collapse', distance: d, pan: alarmVoice(at, camera).pan }]);
 	graze.jolt(shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150));
 	// Every mark on its walls and roof goes with them (#581): nothing left in the air.
@@ -1510,8 +1540,13 @@ function exitOffer(): ExitOffer {
 	if (run.foot)
 		return kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning) ? 'in' : null;
 	if (run.arrival?.phase === 'descent') return null;
+	// Reaching in (#701): while the hand is out, the button rests.
+	if (run.mode.reach) return null;
 	// Cover (#689): a Battloid facing a wall takes it; in it, the button stands it up.
 	const cover = coverNow(run, rules);
+	if (cover === 'rise') return cover;
+	// A pickup in front (#701) wins over the wall it is behind: facing picks.
+	if (reachNow(run, rules)) return 'reach';
 	if (cover) return cover;
 	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
 }
@@ -1789,6 +1824,13 @@ engine.runRenderLoop(() => {
 			}
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
+		// A Battloid's hand closed on protoculture (#701): the city collects it, which
+		// chimes and flies its word as on foot. The tape was taken in the step (above).
+		if (step.reached) {
+			if (step.reached.kind === 'protoculture')
+				(arrivalCity?.city ?? city)?.foot?.protoculture?.take(step.reached.id);
+			document.body.dataset['reached'] = step.reached.id;
+		}
 		// Repair (#446): a repair kit taken, the pickup chime; the hull mended, the chime again.
 		if (step.repair) {
 			shieldSound.chime();
@@ -1829,6 +1871,8 @@ engine.runRenderLoop(() => {
 			for (const at of step.foeTurns ?? []) foeHeard.push({ kind: 'actuator', at });
 		// A battle pod's feet (#448): each footfall and each landing, at the pod.
 		for (const at of step.foeSteps ?? []) foeHeard.push({ kind: 'step', at });
+		// A battle pod pushing off into a jump (#728): its thrusters.
+		for (const at of step.foeJumps ?? []) foeHeard.push({ kind: 'jump', at });
 		// The city intruder's fire (#411): its tracers, and where it lands the
 		// street takes it as it takes the player's: glass, props, the buildings' sound.
 		// It spotted you (#449): the sting.
@@ -1863,6 +1907,8 @@ engine.runRenderLoop(() => {
 				document.body.dataset['spare'] = run.death.mia ? 'lost' : 'rising';
 			}
 		}
+		// The pilot climbs out of the Veritech (#728).
+		if (step.foot?.exited) engineSound.film.exit();
 		if (step.foot?.boarded && seekingSpare) {
 			seekingSpare = false;
 			document.body.dataset['spare'] = 'boarded';
@@ -1872,7 +1918,11 @@ engine.runRenderLoop(() => {
 			if (shots.length) intruderGunView.fire(shots, shots[0]!.from);
 			// Each burst's first round starts its sound, at the foe that fired it (#482).
 			if (foeSoundLevel !== null)
-				for (const shot of shots) if (shot.opens) foeHeard.push({ kind: 'gun', at: shot.from });
+				for (const shot of shots) {
+					if (shot.opens) foeHeard.push({ kind: 'gun', at: shot.from });
+					// Its impact cannon's pair (#728): the heavy beam, once a pair.
+					if (shot.kind === 'cannon') foeHeard.push({ kind: 'cannon', at: shot.from });
+				}
 			for (const shot of shots) {
 				if (shot.kind === 'pulse') streetHit?.('round', shot.to, 1, shot.travelMs);
 				// Its fire blows up cars as the player's does (#479).
@@ -1949,6 +1999,8 @@ engine.runRenderLoop(() => {
 		// The film clips' triggers (#310): the transform's and the gear's actuator, the SDF-1's alarm.
 		if (formChanged(prev.mode, run.mode)) {
 			engineSound.film.transform();
+			// Back to Fighter (#728): the takeoff's thrust under the transform.
+			if (tookOff(prev.mode, run.mode)) engineSound.film.takeoff();
 			// The form the craft heads for, on the page for tests and capture (#324).
 			document.body.dataset['form'] = run.mode?.form ?? 'fighter';
 		}
@@ -2389,7 +2441,8 @@ engine.runRenderLoop(() => {
 			camera,
 			foeSoundLevel ?? 0,
 			Math.random,
-			podStep
+			podStep,
+			filmSet
 		);
 		foeSound = heard.state;
 		foeEvents.heard += foeHeard.length;
@@ -2569,6 +2622,20 @@ engine.runRenderLoop(() => {
 					stand: run.mode.stand,
 					park: run.mode.park,
 					crouch: run.mode.crouch ?? 0,
+					// The left hand out to the opening (#701).
+					reach:
+						run.mode.reach && rules.guardian.tuning.reach
+							? {
+									amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
+									target: run.mode.reach.target.hand,
+									lean: reachLean(
+										run.mode.reach,
+										pose.position,
+										rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
+										rules.guardian.tuning.reach
+									)
+								}
+							: null,
 					canopy: run.mode.canopy,
 					out: !!run.foot,
 					plume: guardianCode.core.footThrust(
@@ -2585,6 +2652,16 @@ engine.runRenderLoop(() => {
 		)
 	);
 	frame();
+	{
+		// Where Battloid's left fist is while it reaches in (#701), for a headless check.
+		const fist = game.fist();
+		const said = fist ? `${fist.x.toFixed(1)},${fist.y.toFixed(1)},${fist.z.toFixed(1)}` : '';
+		if ((document.body.dataset['fist'] ?? '') !== said) document.body.dataset['fist'] = said;
+		const hand = run.mode?.reach?.target.hand;
+		const aimed = hand ? `${hand.x.toFixed(1)},${hand.y.toFixed(1)},${hand.z.toFixed(1)}` : '';
+		if ((document.body.dataset['reachHand'] ?? '') !== aimed)
+			document.body.dataset['reachHand'] = aimed;
+	}
 	// Scorch marks (#414): the jets just drawn scorch what they reach.
 	scorchFrame(inCity, frozen || paused ? 0 : fxDt);
 	// Bullet holes (#483): drawn on the same clock.

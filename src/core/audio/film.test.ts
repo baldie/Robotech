@@ -6,14 +6,23 @@ import {
 	BURNER_GAP_MS,
 	BATTLE_IDLE,
 	FILM_CLIPS,
+	FILM_CLIP_NAMES,
 	FILM_USES,
+	NEW_SFX,
+	PREVIOUS_FILM_USES,
+	PREVIOUS_SFX,
+	clipEnd,
+	clipStart,
 	filmGain,
 	formChanged,
 	gearTurned,
 	nextVariant,
 	pickFilmLevel,
+	pickFilmSet,
 	scheduleBattle,
+	setClips,
 	stepBurner,
+	tookOff,
 	BURNER_IDLE,
 	type FilmClip
 } from './film';
@@ -30,24 +39,55 @@ function seeded(seed: number): () => number {
 	};
 }
 
+/** The new uses and the previous, for checks that hold of both. */
+const BOTH = [...Object.values(FILM_USES), ...Object.values(PREVIOUS_FILM_USES)];
+
+/** David's cleaner effects (#728), by the name each ships as. */
+const CLEANER = [
+	'building_explosion',
+	'exiting_veritech',
+	'explosion',
+	'heavy_laser_beam',
+	'mech_footstep_clean',
+	'mech_gun_movement',
+	'mech_jump_1',
+	'mech_jump_2',
+	'mech_takeoff',
+	'single_laser_fired_1',
+	'single_laser_fired_2',
+	'veritech_gunfire',
+	'veritech_transform'
+];
+
 describe("David's film clips (#310)", () => {
-	it('lists the ten files he supplied, by name', () => {
-		expect(Object.keys(FILM_CLIPS).sort()).toEqual([
-			'actuator',
-			'afterburner',
-			'afterburner2',
-			'big_explosion',
-			'big_explosion2',
-			'gunfire',
-			'machine_gun',
-			'machine_gun_fire',
-			'mech_footstep',
-			'sdf1_alarm'
-		]);
+	it('lists the ten files he supplied, and his thirteen cleaner ones (#728), by name', () => {
+		expect(Object.keys(FILM_CLIPS).sort()).toEqual(
+			[
+				'actuator',
+				'afterburner',
+				'afterburner2',
+				'big_explosion',
+				'big_explosion2',
+				'gunfire',
+				'machine_gun',
+				'machine_gun_fire',
+				'mech_footstep',
+				'sdf1_alarm',
+				...CLEANER
+			].sort()
+		);
+	});
+
+	it('starts and ends every clip inside its file', () => {
+		for (const clip of FILM_CLIP_NAMES) {
+			expect(clipStart(clip)).toBeGreaterThanOrEqual(0);
+			expect(clipEnd(clip)).toBeGreaterThan(clipStart(clip) + 0.3);
+			expect(clipEnd(clip)).toBeLessThanOrEqual(FILM_CLIPS[clip].seconds);
+		}
 	});
 
 	it('lands each use at its target loudness, whatever the clip measured', () => {
-		for (const use of Object.values(FILM_USES)) {
+		for (const use of BOTH) {
 			for (const clip of use.clips) {
 				const gain = filmGain(clip, use.lufs);
 				const heard = FILM_CLIPS[clip].lufs + 20 * Math.log10(gain);
@@ -57,7 +97,7 @@ describe("David's film clips (#310)", () => {
 	});
 
 	it('never takes a clip past full scale on its own: every gain leaves headroom', () => {
-		for (const use of Object.values(FILM_USES)) {
+		for (const use of BOTH) {
 			for (const clip of use.clips) {
 				const peak = FILM_CLIPS[clip].peakDb + 20 * Math.log10(filmGain(clip, use.lufs));
 				// The loudest use, boost's ignition, peaks about 10 dB under full scale alone.
@@ -67,7 +107,35 @@ describe("David's film clips (#310)", () => {
 	});
 
 	it('sits every use under the music (-14.8 LUFS): effects, not the score', () => {
-		for (const use of Object.values(FILM_USES)) expect(use.lufs).toBeLessThan(-17);
+		for (const use of BOTH) expect(use.lufs).toBeLessThan(-17);
+	});
+});
+
+describe('David’s cleaner effects (#728)', () => {
+	it('play wherever a film clip they replace did, at its level: the mix holds', () => {
+		for (const [name, use] of Object.entries(FILM_USES)) {
+			const was = PREVIOUS_FILM_USES[name as keyof typeof FILM_USES];
+			expect(use.lufs, name).toBe(was.lufs);
+		}
+	});
+
+	it('are all heard somewhere, and the film’s footstep is no longer fetched', () => {
+		const heard = setClips(NEW_SFX);
+		for (const clip of CLEANER) expect(heard, clip).toContain(clip);
+		expect(heard).not.toContain('mech_footstep');
+	});
+
+	it('?newsfx=off plays the previous sounds, none of the new', () => {
+		expect(pickFilmSet('?newsfx=off')).toBe(PREVIOUS_SFX);
+		expect(pickFilmSet('?newsfx=OFF')).toBe(PREVIOUS_SFX);
+		expect(pickFilmSet('')).toBe(NEW_SFX);
+		expect(pickFilmSet('?newsfx=on')).toBe(NEW_SFX);
+		const old = setClips(PREVIOUS_SFX);
+		for (const clip of CLEANER) expect(old, clip).not.toContain(clip);
+		expect(PREVIOUS_SFX.uses.transform.clips).toEqual(['actuator']);
+		expect(PREVIOUS_SFX.uses.kill.clips).toEqual(['big_explosion', 'big_explosion2']);
+		expect(PREVIOUS_SFX.uses.takeoff.clips).toEqual([]);
+		expect(PREVIOUS_SFX.footstep.clip).toBe('mech_footstep');
 	});
 });
 
@@ -174,6 +242,14 @@ describe('the triggers, between two steps', () => {
 		expect(formChanged({ form: 'guardian' }, { form: 'battloid' })).toBe(true);
 		expect(formChanged({ form: 'guardian' }, { form: 'guardian' })).toBe(false);
 		expect(formChanged(null, null)).toBe(false);
+	});
+
+	it('takes off only on a press back to Fighter (#728)', () => {
+		expect(tookOff({ form: 'guardian' }, { form: 'fighter' })).toBe(true);
+		expect(tookOff({ form: 'battloid' }, { form: 'fighter' })).toBe(true);
+		expect(tookOff({ form: 'fighter' }, { form: 'guardian' })).toBe(false);
+		expect(tookOff({ form: 'fighter' }, { form: 'fighter' })).toBe(false);
+		expect(tookOff(null, { form: 'fighter' })).toBe(false);
 	});
 
 	it('turns the actuator when the gear starts to move, either way', () => {

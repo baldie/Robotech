@@ -1,7 +1,6 @@
 import type { RunRules } from '../run';
 import type { Box } from '../collision/proxy';
 import { hullProxies } from '../collision/sdf1b';
-import { pickSdf1 } from '../sdf1';
 import { pickGear } from '../gear/gear';
 import { pickArrival } from '../arrival/arrival';
 import { pickGravity } from '../flight/gravity';
@@ -133,17 +132,6 @@ export function pickSlantRoof(search: string): 'honest' | 'old' {
  */
 export function pickTallLobbies(search: string): boolean {
 	const raw = new URLSearchParams(search).get('atrium')?.trim().toLowerCase();
-	return !(raw === 'off' || raw === '0' || raw === 'false');
-}
-
-/**
- * The diagonal avenue and the superblocks (#664, core/city/layout cityShape):
- * standard, David asked for them (2026-12-10). `?avenue=off` is the kill
- * switch, and Options > Experimental > Grid city its toggle: the plain grid
- * of before, the same seed the same blocks.
- */
-export function pickAvenue(search: string): boolean {
-	const raw = new URLSearchParams(search).get('avenue')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -289,6 +277,6 @@ export function gearRules(
 ): NonNullable<RunRules['gear']> | null {
 	const tuning = pickGear(search);
 	if (!tuning) return null;
-	const ground = cityBoxes ? { sealed: cityBoxes, open: cityBoxes } : hullProxies(pickSdf1(search));
+	const ground = cityBoxes ? { sealed: cityBoxes, open: cityBoxes } : hullProxies();
 	return { tuning, ground };
 }

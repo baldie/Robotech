@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { pushOut } from './collision/proxy';
 import { hullProxies } from './collision/sdf1b';
 import { rotateVector } from './math';
-import { sdf1Layout } from './mission/breach';
+import { NEW_SDF1_LAYOUT } from './mission/breach';
 import {
 	SDF1_TONE,
 	SDF1_TONE_MAX,
@@ -22,13 +22,10 @@ describe('pickSpawn (?at=, a debug pose for ?intro=0)', () => {
 		}
 	});
 
-	describe.each([
-		['new', ''],
-		['old', '&sdf1=old']
-	] as const)('on the %s SDF-1 (#589)', (model, link) => {
-		const SDF1_BREACH = sdf1Layout(model).breach;
+	describe('on the SDF-1 (#589)', () => {
+		const SDF1_BREACH = NEW_SDF1_LAYOUT.breach;
 		it('?at=breach starts out in front of the breach, nose on it', () => {
-			const { position, orientation } = pickSpawn(`?at=breach${link}`);
+			const { position, orientation } = pickSpawn('?at=breach');
 			const c = SDF1_BREACH.center;
 			const to = { x: c.x - position.x, y: c.y - position.y, z: c.z - position.z };
 			const range = Math.hypot(to.x, to.y, to.z);
@@ -36,14 +33,14 @@ describe('pickSpawn (?at=, a debug pose for ?intro=0)', () => {
 			const n = SDF1_BREACH.normal;
 			expect(-(to.x * n.x + to.y * n.y + to.z * n.z)).toBeGreaterThan(1000);
 			expect(range).toBeLessThan(2500);
-			expect(pushOut(hullProxies(model).sealed, position, 7 * 6)).toBeNull();
+			expect(pushOut(hullProxies().sealed, position, 7 * 6)).toBeNull();
 			const nose = rotateVector(orientation, { x: 0, y: 0, z: 1 });
 			const cos = (nose.x * to.x + nose.y * to.y + nose.z * to.z) / range;
 			expect(cos).toBeGreaterThan(0.9);
 		});
 
 		it('?at=wound sits close in front of the breach, square on and nose on it (#195)', () => {
-			const { position, orientation } = pickSpawn(`?at=wound${link}`);
+			const { position, orientation } = pickSpawn('?at=wound');
 			const c = SDF1_BREACH.center;
 			const to = { x: c.x - position.x, y: c.y - position.y, z: c.z - position.z };
 			const range = Math.hypot(to.x, to.y, to.z);
@@ -52,7 +49,7 @@ describe('pickSpawn (?at=, a debug pose for ?intro=0)', () => {
 			expect(range).toBeLessThan(1500);
 			const n = SDF1_BREACH.normal;
 			expect(-(to.x * n.x + to.y * n.y + to.z * n.z) / range).toBeGreaterThan(0.99);
-			expect(pushOut(hullProxies(model).sealed, position, 7 * 6)).toBeNull();
+			expect(pushOut(hullProxies().sealed, position, 7 * 6)).toBeNull();
 			const nose = rotateVector(orientation, { x: 0, y: 0, z: 1 });
 			const cos = (nose.x * to.x + nose.y * to.y + nose.z * to.z) / range;
 			expect(cos).toBeGreaterThan(0.97);
