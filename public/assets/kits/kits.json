@@ -412,6 +412,292 @@
 		]
 	},
 	{
+		"id": "grove",
+		"source": "assets/private/lux_vegetation/grove.glb",
+		"private": true,
+		"sourceHash": "b32c262191ba0b26",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 623,
+		"sourceTriangles": 8799,
+		"triangles": 8799,
+		"primitives": 30,
+		"items": [
+			{
+				"id": "a",
+				"triangles": 739,
+				"size": [
+					4.885,
+					8.126,
+					4.838
+				]
+			},
+			{
+				"id": "a.mid",
+				"triangles": 128,
+				"size": [
+					4.756,
+					8.125,
+					4.471
+				]
+			},
+			{
+				"id": "a.far",
+				"triangles": 22,
+				"size": [
+					4.305,
+					7.524,
+					3.659
+				]
+			},
+			{
+				"id": "b",
+				"triangles": 740,
+				"size": [
+					5.624,
+					8.669,
+					6.482
+				]
+			},
+			{
+				"id": "b.mid",
+				"triangles": 128,
+				"size": [
+					5.502,
+					8.669,
+					6.044
+				]
+			},
+			{
+				"id": "b.far",
+				"triangles": 22,
+				"size": [
+					4.702,
+					8.039,
+					4.916
+				]
+			},
+			{
+				"id": "c",
+				"triangles": 740,
+				"size": [
+					6.882,
+					9.404,
+					5.275
+				]
+			},
+			{
+				"id": "c.mid",
+				"triangles": 128,
+				"size": [
+					6.72,
+					9.404,
+					4.883
+				]
+			},
+			{
+				"id": "c.far",
+				"triangles": 22,
+				"size": [
+					5.886,
+					8.99,
+					4.406
+				]
+			},
+			{
+				"id": "d",
+				"triangles": 740,
+				"size": [
+					5.918,
+					7.382,
+					4.435
+				]
+			},
+			{
+				"id": "d.mid",
+				"triangles": 128,
+				"size": [
+					5.773,
+					7.382,
+					4.058
+				]
+			},
+			{
+				"id": "d.far",
+				"triangles": 22,
+				"size": [
+					5.089,
+					6.87,
+					3.761
+				]
+			},
+			{
+				"id": "e",
+				"triangles": 739,
+				"size": [
+					4.618,
+					7.841,
+					5.222
+				]
+			},
+			{
+				"id": "e.mid",
+				"triangles": 128,
+				"size": [
+					4.497,
+					7.841,
+					4.875
+				]
+			},
+			{
+				"id": "e.far",
+				"triangles": 22,
+				"size": [
+					4.201,
+					8.282,
+					4.336
+				]
+			},
+			{
+				"id": "f",
+				"triangles": 740,
+				"size": [
+					4.137,
+					6.741,
+					4.054
+				]
+			},
+			{
+				"id": "f.mid",
+				"triangles": 128,
+				"size": [
+					3.96,
+					6.741,
+					3.753
+				]
+			},
+			{
+				"id": "f.far",
+				"triangles": 22,
+				"size": [
+					3.447,
+					6.347,
+					3.396
+				]
+			},
+			{
+				"id": "g",
+				"triangles": 740,
+				"size": [
+					6.275,
+					8.477,
+					5.66
+				]
+			},
+			{
+				"id": "g.mid",
+				"triangles": 128,
+				"size": [
+					6.139,
+					8.474,
+					5.246
+				]
+			},
+			{
+				"id": "g.far",
+				"triangles": 22,
+				"size": [
+					5.09,
+					8.75,
+					4.681
+				]
+			},
+			{
+				"id": "h",
+				"triangles": 642,
+				"size": [
+					5.995,
+					9.539,
+					5.536
+				]
+			},
+			{
+				"id": "h.mid",
+				"triangles": 128,
+				"size": [
+					5.868,
+					9.484,
+					5.186
+				]
+			},
+			{
+				"id": "h.far",
+				"triangles": 22,
+				"size": [
+					5.347,
+					8.86,
+					4.554
+				]
+			},
+			{
+				"id": "i",
+				"triangles": 739,
+				"size": [
+					5.558,
+					7.897,
+					5.235
+				]
+			},
+			{
+				"id": "i.mid",
+				"triangles": 128,
+				"size": [
+					5.414,
+					7.897,
+					4.83
+				]
+			},
+			{
+				"id": "i.far",
+				"triangles": 22,
+				"size": [
+					4.037,
+					8.061,
+					3.973
+				]
+			},
+			{
+				"id": "j",
+				"triangles": 740,
+				"size": [
+					5.457,
+					10.709,
+					4.925
+				]
+			},
+			{
+				"id": "j.mid",
+				"triangles": 128,
+				"size": [
+					5.311,
+					10.709,
+					4.556
+				]
+			},
+			{
+				"id": "j.far",
+				"triangles": 22,
+				"size": [
+					4.88,
+					10.642,
+					4.222
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "lights",
 		"source": "assets/private/3d_traffic_lights_low_poy/scene.gltf",
 		"private": true,

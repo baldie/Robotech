@@ -10,6 +10,7 @@ import {
 	ITEM_SIZES,
 	ITEM_TRIANGLES,
 	KIT_IDS,
+	SEALED_KITS,
 	type ItemRef,
 	type KitId
 } from '../../src/core/city/kits';
@@ -31,19 +32,24 @@ import {
 	type KitEntry
 } from './kit';
 import { KITS } from './kits';
+import { SEALED_DIR, SEALED_FILE } from './sealed';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
 const OUT = join(REPO_ROOT, 'public/assets', KITS_DIR);
 const committed = JSON.parse(readFileSync(join(OUT, KITS_MANIFEST), 'utf8')) as KitEntry[];
+const SEALED_OUT = join(REPO_ROOT, 'public/assets', SEALED_DIR);
 
 describe('the prop kits (#318)', () => {
 	it('are the kits the game names, each committed with its credit', () => {
 		expect(KITS.map((k) => k.id).sort()).toEqual([...KIT_IDS].sort());
 		expect(committed.map((e) => e.id).sort()).toEqual([...KIT_IDS].sort());
 		for (const e of committed) {
-			expect(existsSync(join(OUT, e.id, KIT_FILE))).toBe(true);
+			// A sealed kit (#632) ships its blob in public/assets/sealed/, never a glb.
+			expect(existsSync(join(OUT, e.id, KIT_FILE))).toBe(!e.sealed);
+			if (e.sealed) expect(existsSync(join(SEALED_OUT, e.id, SEALED_FILE))).toBe(true);
 			const credit = readFileSync(join(OUT, e.id, 'license.txt'), 'utf8');
 			if (e.id === 'doll') expect(credit).toContain("David's own model, generated with Gemini");
+			else if (e.sealed) expect(credit).toContain('LUX ART STUDIOS');
 			else expect(credit).toMatch(/sketchfab\.com|assetstore\.unity\.com/);
 		}
 	});
@@ -62,6 +68,7 @@ describe('the prop kits (#318)', () => {
 			// a private CC-BY kit (the pickups, #539) is one too heavy for git.
 			if (/SKETCHFAB Standard|Standard Unity Asset Store EULA/.test(licence))
 				expect(k.private, k.id).toBe(true);
+			else if (k.sealed) expect(SEALED_KITS, k.id).toContain(k.id);
 			else if (k.private) expect(PICKUP_KITS, k.id).toContain(k.id);
 		}
 	});
@@ -102,11 +109,18 @@ describe('the prop kits (#318)', () => {
 			(e) =>
 				!INDOOR_KITS.includes(e.id as KitId) &&
 				!VIEWER_KITS.includes(e.id as KitId) &&
-				!PICKUP_KITS.includes(e.id as KitId)
+				!PICKUP_KITS.includes(e.id as KitId) &&
+				// The old trees are fetched only behind their kill switch (`?trees=old`, #632).
+				e.id !== 'trees'
 		);
-		const total = street.reduce((n, e) => n + e.bytes, 0);
+		const blob = (e: KitEntry) =>
+			e.sealed ? statSync(join(SEALED_OUT, e.id, SEALED_FILE)).size : 0;
+		const total = street.reduce((n, e) => n + e.bytes + blob(e), 0);
 		expect(total).toBeLessThan(300_000);
-		for (const e of street) expect(statSync(join(OUT, e.id, KIT_FILE)).size).toBeLessThan(80_000);
+		for (const e of street)
+			expect(
+				statSync(e.sealed ? join(SEALED_OUT, e.id, SEALED_FILE) : join(OUT, e.id, KIT_FILE)).size
+			).toBeLessThan(80_000);
 	});
 
 	it('ship the pickups small (#539): 160 KB for the five, one texture and a few hundred triangles each', () => {

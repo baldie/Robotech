@@ -19,7 +19,7 @@ export function sealedUrl(id: string): string {
  * sealed.json `bytes`, which sealedModel.test.ts holds this to): the blob is
  * the largest file of the first load, so the bar counts it.
  */
-export const SEALED_BYTES: Readonly<Record<string, number>> = { sdf1b: 756_540 };
+export const SEALED_BYTES: Readonly<Record<string, number>> = { grove: 48_408, sdf1b: 756_540 };
 
 /** The model's GLB bytes, opened from its blob. Throws when it is missing or will not open. */
 export async function openSealedModel(

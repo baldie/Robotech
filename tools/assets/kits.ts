@@ -17,7 +17,7 @@
 // the pipeline keeps the committed output as it is instead of failing; see
 // `tools/assets/kit.ts` and `assets/private.md`. A kit that is not private must
 // have its source, as every other asset must.
-import type { KitId } from '../../src/core/city/kits';
+import { GROVE_TREES, type KitId } from '../../src/core/city/kits';
 import { repaintTape } from './tape';
 
 /** What a source material becomes, by its name in the pack. */
@@ -105,6 +105,14 @@ export interface KitConfig {
 	 * license.txt is copied verbatim.
 	 */
 	readonly licence?: string;
+	/**
+	 * Sealed, not served as a glb (#632): its licence forbids making it available
+	 * in any form a player could extract (Lux Art Studios' agreement, section 2),
+	 * so its bake is encrypted as the SDF-1 is (tools/assets/sealed.ts,
+	 * src/core/sealed.ts) into public/assets/sealed/<id>/model.bin. Only the blob
+	 * and the kit's credit are committed.
+	 */
+	readonly sealed?: { readonly title: string };
 	/** Every texture stored losslessly, not just palettes (a palette sheet with painted decals). */
 	readonly lossless?: boolean;
 	/** The default `origin` of its items. */
@@ -127,6 +135,25 @@ export interface KitConfig {
 	readonly saturation: number;
 	readonly materials?: Readonly<Record<string, MaterialStyle>>;
 }
+
+/**
+ * The grove's credit (#632), shipped beside its sealed blob. The pack's own
+ * licence names no listing; the Fab one here was found by search and is not
+ * confirmed (#662).
+ */
+export const GROVE_CREDIT = `Model Information:
+* title:	Vegetation Stylized Kit (the ten trees, cut down and recoloured for the game)
+* source:	https://www.fab.com/listings/52498d47-a865-4e7e-a7ec-6a3fcbe9e5f3 (found by search, unconfirmed)
+* author:	LUX ART STUDIOS
+
+Model License:
+* license type:	LUX ART STUDIOS - ASSET LICENSE AGREEMENT (bundled with the pack)
+* requirements:	Visible credit to "LUX ART STUDIOS". No redistribution, and no form a third party
+  could extract or download separately from the game: the trees ship only sealed
+  (encrypted, public/assets/sealed/grove/model.bin), never as a readable model.
+
+Trees by LUX ART STUDIOS.
+`;
 
 /** The pastel lift and saturation most packs take: the city's own palette is about this soft. */
 const SOFT = { pastel: 0.1, saturation: 0.92 } as const;
@@ -454,6 +481,25 @@ export const KITS: readonly KitConfig[] = [
 		// deep forest green, but that was the game reading the texture as linear
 		// (kitView.ts); read as stored, they are the pack's light spring green.
 		...SOFT
+	},
+	// The grove (#632): Lux Art Studios' ten stylized trees, sealed (their licence
+	// forbids any extractable form). tools/assets/blender/grove.py cuts each from
+	// Trees.blend to the lightest old tree's cost at every reach (near, .mid,
+	// .far), stands it on its trunk's foot and brings it to the city's heights.
+	{
+		id: 'grove',
+		source: 'assets/private/lux_vegetation/grove.glb',
+		private: true,
+		sealed: { title: 'Vegetation Stylized Kit, ten trees (Lux Art Studios)' },
+		origin: 'pack',
+		scale: 1,
+		items: GROVE_TREES.flatMap((id) =>
+			['', '.mid', '.far'].map((lod) => ({ id: `${id}${lod}`, nodes: [`${id}${lod}`] }))
+		),
+		maxTextureSize: 256,
+		pastel: 0,
+		saturation: 1,
+		licence: GROVE_CREDIT
 	},
 	// PolyOne Studio's packs are modelled at about 0.45 m to the unit: a three-
 	// seat sofa 0.94 long. 2.23 puts it at 2.1 m, and the boxes beside it.

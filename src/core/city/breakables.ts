@@ -55,7 +55,7 @@ export function breakKindOf(item: ItemRef): BreakKind | null {
 	const kit = item.split('/')[0]!;
 	if (kit === 'car1' || kit === 'car2' || kit === 'car3' || kit === 'car4' || kit === 'suv')
 		return 'car';
-	if (kit === 'trees') return 'tree';
+	if (kit === 'trees' || kit === 'grove') return 'tree';
 	return POLES.has(item) ? 'pole' : null;
 }
 
