@@ -127,6 +127,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
 		issue: 690
+	}),
+	// `?shiphits=on` (core/city/shipHits, ui/shipHitAudio, render/city/shader SHIP_DIP): every
+	// 2 to 4 minutes in the city, a hit on the hull outside: a boom, a shiver, the ceiling's lights blinking.
+	toggle({
+		param: 'shiphits',
+		on: 'on',
+		label: 'Ship hits outside',
+		about:
+			"Every few minutes in Macross City the SDF-1 takes a hit outside: a deep boom through the hull, a soft shiver, the hold's ceiling lights blinking",
+		issue: 743
 	})
 ];
 
