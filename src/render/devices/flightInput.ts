@@ -107,7 +107,7 @@ export interface FlightInputOptions {
 	invertPitch?: boolean;
 	/** `?wheel=invert` (#123): natural scrolling, swipe up to open the throttle. */
 	invertWheel?: boolean;
-	/** Guardian mode is on (#218): E and the pad's Y transform. Otherwise both stay inert. */
+	/** Guardian mode is on (#218): E, X and the pad's Y transform. Otherwise both stay inert. */
 	guardian?: boolean;
 	/** On foot is on (#222, Options > Experimental): G and the pad's B get out, where Guardian is. */
 	foot?: boolean;
@@ -230,7 +230,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let mouseFire = false;
 	let buttonFire = false;
 	let padFire = false;
-	// The missiles' press (#221): X, the mouse's right button on the canvas, the
+	// The missiles' press (#221): Z, the mouse's right button on the canvas, the
 	// pad's X or the on-screen Missiles button. One salvo a press, consumed by
 	// the run, which fires it only from the fighter. Taken everywhere: there
 	// is a fighter in every run.

@@ -22,8 +22,12 @@ export const KEYS = {
 	throttleUp: ['KeyR'],
 	throttleDown: ['KeyF'],
 	boost: ['ShiftLeft', 'ShiftRight'],
-	/** The transform (#218, #315): a tap goes between Fighter and Guardian, a hold stands up to Battloid. Space stays the page's. */
-	transform: ['KeyE'],
+	/**
+	 * The transform (#218, #315): a tap goes between Fighter and Guardian, a hold
+	 * stands up to Battloid. E, and X too (#729: David asked for X; the missiles,
+	 * which held X, moved to Z). Space stays the page's.
+	 */
+	transform: ['KeyE', 'KeyX'],
 	/**
 	 * The gun pod (#220), held, in Guardian and Battloid: Q, beside E and
 	 * under the left hand with the mouse in the right (whose left button fires
@@ -31,10 +35,10 @@ export const KEYS = {
 	 */
 	fire: ['KeyQ'],
 	/**
-	 * The missiles (#221), a press, in the fighter: X, under the left hand
-	 * with Q and E; the mouse's right button does the same.
+	 * The missiles (#221), a press, in the fighter: Z, under the left hand
+	 * beside X (the transform, #729); the mouse's right button does the same.
 	 */
-	missile: ['KeyX'],
+	missile: ['KeyZ'],
 	/**
 	 * Get out of Guardian or Battloid standing still, and back in from beside
 	 * it (#222): G, free everywhere else. Like E, taken only where Guardian is.
@@ -151,6 +155,8 @@ export function keyName(code: string): string {
 
 /** The first key of an action, by name: the one a prompt shows. */
 export const keyOf = (action: KeyAction) => keyName(KEYS[action][0]);
+/** Every key of an action, by name, as the controls list shows them: `E / X`. */
+export const keysOf = (action: KeyAction) => KEYS[action].map(keyName).join(' / ');
 /** The first pad button of an action, by name. */
 export const padOf = (action: PadAction) => PAD_NAMES[PAD[action][0]]!;
 
@@ -182,13 +188,13 @@ export function controlRows(
 		? [
 				{
 					action: 'Transform',
-					keys: keyOf('transform'),
+					keys: keysOf('transform'),
 					pad: padOf('transform'),
 					touch: 'Transform button'
 				},
 				{
 					action: 'Battloid',
-					keys: `Hold ${keyOf('transform')}`,
+					keys: `Hold ${keysOf('transform')}`,
 					pad: `Hold ${padOf('transform')}`,
 					touch: 'Hold the Transform button'
 				},

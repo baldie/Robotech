@@ -118,6 +118,16 @@ export function pickShutters(search: string): boolean {
 }
 
 /**
+ * Slanted roofs built honestly (#714, core/city/layout Slope): standard, David
+ * asked for it (2026-12-10). `?slantroof=old` is the debug kill switch: the
+ * old shortcut, a one-sided roof over a top floor with a flat ceiling.
+ */
+export function pickSlantRoof(search: string): 'honest' | 'old' {
+	const raw = new URLSearchParams(search).get('slantroof')?.trim().toLowerCase();
+	return raw === 'old' || raw === 'off' ? 'old' : 'honest';
+}
+
+/**
  * Double-height ground floors in some buildings (#633, core/city/tallLobby):
  * standard, David asked for them (2026-12-10). `?atrium=off` is a debug kill
  * switch: every ground floor one storey, its facade glazed as its storeys above.

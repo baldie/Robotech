@@ -651,6 +651,81 @@ it('Q and the pad X never transform: not in Battloid mode either (#315; Q fires,
 	expect(input.consumeTransform()).toBe(false);
 });
 
+describe('X transforms like E, in every mode (#729)', () => {
+	const guarded = (opts: Parameters<typeof createFlightInput>[1] = {}) => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true, ...opts });
+	};
+
+	it('Fighter, with no Guardian: X is inert, and the page keeps the key', () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement);
+		expect(emit(canvas, 'keydown', { code: 'KeyX' }).defaultPrevented).toBe(false);
+		emit(canvas, 'keyup', { code: 'KeyX' });
+		expect(input.consumeTransform()).toBe(false);
+		expect(input.consumeHold()).toBe(false);
+		expect(input.consumeMissile()).toBe(false);
+	});
+
+	it('Fighter or Guardian: a tap is one transform press, on release, and no hold', () => {
+		guarded();
+		expect(emit(canvas, 'keydown', { code: 'KeyX' }).defaultPrevented).toBe(true);
+		input.sampleStep(100);
+		expect(input.consumeTransform()).toBe(false);
+		emit(canvas, 'keyup', { code: 'KeyX' });
+		expect(input.consumeTransform()).toBe(true);
+		expect(input.consumeTransform()).toBe(false);
+		expect(input.consumeHold()).toBe(false);
+	});
+
+	it('a hold stands up to Battloid, and its release is no tap', () => {
+		guarded();
+		emit(canvas, 'keydown', { code: 'KeyX' });
+		input.sampleStep(HOLD_MS);
+		expect(input.consumeHold()).toBe(true);
+		emit(canvas, 'keyup', { code: 'KeyX' });
+		expect(input.consumeTransform()).toBe(false);
+	});
+
+	it('Battloid: a tap on X reads as the same press the run turns back into Guardian', () => {
+		guarded();
+		emit(canvas, 'keydown', { code: 'KeyE' });
+		emit(canvas, 'keyup', { code: 'KeyE' });
+		const viaE = input.consumeTransform();
+		emit(canvas, 'keydown', { code: 'KeyX' });
+		emit(canvas, 'keyup', { code: 'KeyX' });
+		expect(input.consumeTransform()).toBe(viaE);
+	});
+
+	it('on foot: X reads exactly as E does, and is no jump, use or get-out press', () => {
+		guarded({ foot: true });
+		input.setFoot(true);
+		const read = (code: string) => {
+			emit(canvas, 'keydown', { code });
+			emit(canvas, 'keyup', { code });
+			return [
+				input.consumeTransform(),
+				input.consumeHold(),
+				input.consumeMissile(),
+				input.consumeExit()
+			];
+		};
+		expect(read('KeyX')).toEqual(read('KeyE'));
+		expect(input.consumeExit()).toBe(false);
+	});
+
+	it('key repeat does not restart the press, and E and X do not stack', () => {
+		guarded();
+		emit(canvas, 'keydown', { code: 'KeyX' });
+		input.sampleStep(200);
+		emit(canvas, 'keydown', { code: 'KeyX', repeat: true });
+		input.sampleStep(200);
+		expect(input.consumeHold()).toBe(true);
+		emit(canvas, 'keyup', { code: 'KeyX' });
+		expect(input.consumeTransform()).toBe(false);
+	});
+});
+
 describe('E taps and holds (#315)', () => {
 	beforeEach(() => {
 		input.dispose();
@@ -875,12 +950,18 @@ describe('the missiles’ press (#221)', () => {
 
 	it('X presses once, taken with or without Guardian; a repeat is no press', () => {
 		expect(input.consumeMissile()).toBe(false);
-		expect(emit(canvas, 'keydown', { code: 'KeyX' }).defaultPrevented).toBe(true);
+		expect(emit(canvas, 'keydown', { code: 'KeyZ' }).defaultPrevented).toBe(true);
 		expect(input.consumeMissile()).toBe(true);
 		expect(input.consumeMissile()).toBe(false);
-		emit(canvas, 'keydown', { code: 'KeyX', repeat: true });
+		emit(canvas, 'keydown', { code: 'KeyZ', repeat: true });
 		expect(input.consumeMissile()).toBe(false);
+		emit(canvas, 'keyup', { code: 'KeyZ' });
+	});
+
+	it('X is no missile press any more: it is the transform (#729)', () => {
+		emit(canvas, 'keydown', { code: 'KeyX' });
 		emit(canvas, 'keyup', { code: 'KeyX' });
+		expect(input.consumeMissile()).toBe(false);
 	});
 
 	it('the mouse’s right button, and the on-screen button, press it', () => {
