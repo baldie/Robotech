@@ -179,6 +179,8 @@ export function controlRows(
 	guardian = false,
 	/** On foot is on too (#222, Options > Experimental): getting out, running and looking get rows. */
 	foot = false,
+	/** Repair is on too (#446, Options > Experimental > Repair): holding the Use key to repair gets a row (#754). */
+	repair = false,
 	/** Picking up and throwing a car is on (#702, Options > Experimental): its row. */
 	throwCar = false
 ): ControlRow[] {
@@ -283,6 +285,17 @@ export function controlRows(
 						pad: `${padOf('jump')} / hold ${padOf('crouch')}`,
 						touch: '—'
 					},
+					// Repair (#446, #754): the same button, held beside the damaged Veritech with a kit.
+					...(repair
+						? [
+								{
+									action: 'On foot: repair the Veritech',
+									keys: `Hold ${keyOf('exit')} beside it with a repair kit`,
+									pad: `Hold ${padOf('exit')} beside it with a repair kit`,
+									touch: 'Hold the repair button'
+								}
+							]
+						: []),
 					// The lift's panel (#465), on a pad too (#517).
 					{
 						action: 'On foot: lift',

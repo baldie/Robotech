@@ -46,6 +46,8 @@ export interface SettingsMenuOptions {
 	guardian?: () => boolean;
 	/** On foot is on (#222): the controls list gains its rows. */
 	foot?: () => boolean;
+	/** Repair is on (#446, Options > Experimental > Repair): with on foot, the list gains its row (#754). */
+	repair?: () => boolean;
 	/** Picking up and throwing a car is on (#702): the controls list gains its row. */
 	throwCar?: () => boolean;
 	/** Tilt is on but motion is refused or missing, so drag steers. */
@@ -122,6 +124,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 				prefs.invertPitch,
 				options.guardian?.(),
 				options.foot?.(),
+				options.repair?.(),
 				options.throwCar?.()
 			)
 		);

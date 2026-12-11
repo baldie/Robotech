@@ -8,10 +8,14 @@ import grassOgg from '../../assets/audio/sfx/footsteps_grass.ogg?url';
 import grassAac from '../../assets/audio/sfx/footsteps_grass.m4a?url';
 import glassOgg from '../../assets/audio/sfx/single_footstep_on_broken_glass.ogg?url';
 import glassAac from '../../assets/audio/sfx/single_footstep_on_broken_glass.m4a?url';
+import pilotJumpOgg from '../../assets/audio/sfx/pilot_jump.ogg?url';
+import pilotJumpAac from '../../assets/audio/sfx/pilot_jump.m4a?url';
 import {
+	jumpSound,
 	STEPS_IDLE,
 	stepSound,
 	type StepClip,
+	type StepPlay,
 	type StepState,
 	type StepSurface
 } from '../core/audio/steps';
@@ -21,7 +25,8 @@ import type { EngineAudio } from './engineAudio';
 export const STEP_URLS: Readonly<Record<StepClip, { ogg: string; aac: string }>> = {
 	footsteps_concrete: { ogg: concreteOgg, aac: concreteAac },
 	footsteps_grass: { ogg: grassOgg, aac: grassAac },
-	single_footstep_on_broken_glass: { ogg: glassOgg, aac: glassAac }
+	single_footstep_on_broken_glass: { ogg: glassOgg, aac: glassAac },
+	pilot_jump: { ogg: pilotJumpOgg, aac: pilotJumpAac }
 };
 
 /** Seconds each slice fades out over at its end, so a cut never clicks. */
@@ -32,6 +37,8 @@ export interface StepAudio {
 	warm(): void;
 	/** A foot came down on `surface`; `landed` (m/s down) for a landing. */
 	step(surface: StepSurface, landed?: number): void;
+	/** The pilot pushed off the ground (#757, David's pilot_jump). */
+	jump(): void;
 }
 
 export function createStepAudio(
@@ -63,6 +70,28 @@ export function createStepAudio(
 				.catch((error: unknown) => console.warn(`Footstep ${clip} unavailable:`, error));
 	}
 
+	function voice(bus: { ctx: AudioContext; out: AudioNode }, play: StepPlay) {
+		const buffer = buffers.get(play.clip);
+		if (!buffer) return;
+		const { ctx, out } = bus;
+		const t = ctx.currentTime;
+		const source = ctx.createBufferSource();
+		source.buffer = buffer;
+		source.playbackRate.value = play.rate;
+		const gain = ctx.createGain();
+		const ring = play.duration / play.rate;
+		gain.gain.setValueAtTime(play.gain, t);
+		gain.gain.setValueAtTime(play.gain, t + Math.max(0, ring - TAIL_S));
+		gain.gain.linearRampToValueAtTime(0, t + ring);
+		source.connect(gain);
+		gain.connect(out);
+		source.onended = () => {
+			source.disconnect();
+			gain.disconnect();
+		};
+		source.start(t, play.offset, play.duration);
+	}
+
 	return {
 		warm() {
 			const bus = engine.bus();
@@ -74,26 +103,13 @@ export function createStepAudio(
 			load(bus.ctx);
 			const next = stepSound(state, surface, random, landed);
 			state = next.state;
-			const { play } = next;
-			const buffer = buffers.get(play.clip);
-			if (!buffer) return;
-			const { ctx, out } = bus;
-			const t = ctx.currentTime;
-			const source = ctx.createBufferSource();
-			source.buffer = buffer;
-			source.playbackRate.value = play.rate;
-			const gain = ctx.createGain();
-			const ring = play.duration / play.rate;
-			gain.gain.setValueAtTime(play.gain, t);
-			gain.gain.setValueAtTime(play.gain, t + Math.max(0, ring - TAIL_S));
-			gain.gain.linearRampToValueAtTime(0, t + ring);
-			source.connect(gain);
-			gain.connect(out);
-			source.onended = () => {
-				source.disconnect();
-				gain.disconnect();
-			};
-			source.start(t, play.offset, play.duration);
+			voice(bus, next.play);
+		},
+		jump() {
+			const bus = engine.bus();
+			if (!bus) return;
+			load(bus.ctx);
+			voice(bus, jumpSound(random));
 		}
 	};
 }
