@@ -13,16 +13,24 @@
 // Two meshes, two draw calls: the fittings of every depot still standing,
 // rebuilt when one falls, and the carried toolkit. Their triangles come out
 // of the lobbies' cap (render/city/lobbies.checks, footStage `reserve`).
+//
+// The toolkit itself is David's model since #756 (kit `repairkit`, core/depot
+// kitModel): one drawn at a time, in the hand or on the nearest rack, a third
+// draw call. Until it loads, or with `?repairkit=old`, the code box above.
 import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { DEPOT, type Depot } from '../../core/depot/depots';
+import { modelRack } from '../../core/depot/kitModel';
+import type { Placement } from '../../core/city/dressing';
+import { ITEM_TRIANGLES } from '../../core/city/kits';
 import type { Vec3 } from '../../core/math';
 import { WORLD_GROUP } from '../groups';
 import { rgb } from './geometry';
 import type { CityLook } from './looks';
+import { InstanceSet, loadKit } from './kitView';
 import { geometry, material, SUPPLY_LOOK, type Geometry } from './supplyView';
 
 /** The look, in one place (taste: materials, a guess not yet seen by David). Metres. */
@@ -50,8 +58,17 @@ export const DEPOT_LOOK = {
 export const DEPOT_FITTING_TRIANGLES = 3 * 8 + 2 + 12 + 14 + 18;
 /** The toolkit in the pilot's hand. */
 export const TOOLKIT_TRIANGLES = 14;
-/** Triangles at most, all drawn at once: for the lobbies' budget (render/city/lobbies.checks). */
-export const DEPOT_TRIANGLES = DEPOT.max * DEPOT_FITTING_TRIANGLES + TOOLKIT_TRIANGLES;
+/** The repair kit's model (#756): one drawn at a time, in the hand or on the nearest rack. */
+export const KIT_MODEL_TRIANGLES = ITEM_TRIANGLES['repairkit/repairkit']!;
+/**
+ * Triangles at most, all drawn at once: for the lobbies' budget (render/city/lobbies.checks).
+ * The code boxes everywhere (`?repairkit=old`, or the model not yet loaded), or
+ * the fittings without them and one kit model (#756), whichever is more.
+ */
+export const DEPOT_TRIANGLES = Math.max(
+	DEPOT.max * DEPOT_FITTING_TRIANGLES + TOOLKIT_TRIANGLES,
+	DEPOT.max * (DEPOT_FITTING_TRIANGLES - TOOLKIT_TRIANGLES) + KIT_MODEL_TRIANGLES
+);
 
 type G = ReturnType<typeof geometry>;
 type P = readonly [number, number, number];
@@ -72,8 +89,8 @@ function toolkit(g: G, x: number, y: number, z: number, ax: { x: number; z: numb
 	g.quad(a, b, [b[0], b[1] - up, b[2]], [a[0], a[1] - up, a[2]], L.handle);
 }
 
-/** One depot's fittings, in the world's frame. */
-export function fittings(g: G, d: Depot, top: number): void {
+/** One depot's fittings, in the world's frame; the rack's code toolkit unless `kit` is false (#756). */
+export function fittings(g: G, d: Depot, top: number, kit = true): void {
 	const L = DEPOT_LOOK;
 	const { out, foot } = d;
 	// Along the front, left to right seen from the street.
@@ -117,7 +134,7 @@ export function fittings(g: G, d: Depot, top: number): void {
 	// The rack: an olive crate on the sidewalk, a toolkit on it.
 	const r = d.rack;
 	g.box([r.x, r.y + 0.35, r.z], [0.45, 0.35, 0.45], L.crate);
-	toolkit(g, r.x, r.y + 0.7, r.z, s);
+	if (kit) toolkit(g, r.x, r.y + 0.7, r.z, s);
 	// The roof mark: a white ring, a blue field, a white arrowhead pointing out of the front.
 	const cx = (foot.x0 + foot.x1) / 2,
 		cz = (foot.z0 + foot.z1) / 2;
@@ -182,12 +199,17 @@ export interface Carrier {
 
 /** The toolkit hangs at the pilot's side: this far out, this high, this far ahead (m). */
 const CARRY = { side: 0.34, up: 0.42, ahead: 0.05 } as const;
+/** The rack's crate top, where its toolkit stands (m over the sidewalk). */
+const RACK_TOP = 0.7;
+const KIT_ITEM = 'repairkit/repairkit' as const;
 
 export function createDepotView(
 	scene: Scene,
 	depots: readonly Depot[],
 	tops: readonly number[],
-	look: CityLook
+	look: CityLook,
+	/** David's model (#756), or #446's code box (`?repairkit=old`). */
+	kitLook: 'model' | 'old' = 'model'
 ): DepotView {
 	const mat: ShaderMaterial = material(scene, look, 'Depots');
 	mat.zOffset = -2;
@@ -204,14 +226,44 @@ export function createDepotView(
 	kit.setEnabled(false);
 	let key = '';
 	const at = new Vector3();
+	// The kit model (#756): until it loads (or if it never does), the code boxes.
+	let model: InstanceSet | null = null;
+	let disposed = false;
+	if (kitLook === 'model')
+		void loadKit(scene, 'repairkit')
+			.then((items) => {
+				if (disposed || !items.has(KIT_ITEM)) return;
+				// Built with one placement: a set draws only the items it was built with.
+				const seed: Placement = { item: KIT_ITEM, x: 0, y: 0, z: 0, yaw: 0, scale: 1, prop: -1 };
+				model = new InstanceSet(scene, items, [seed], {
+					name: 'Depots: repair kit',
+					look,
+					parent: null,
+					reach: () => 1e6
+				});
+				kit.setEnabled(false);
+				key = '';
+			})
+			.catch((e: unknown) => console.warn('Depots: repair kit model did not load', e));
+	const racks = depots.map((d) => d.rack);
+	let up: boolean[] = depots.map(() => true);
+	const placement = (x: number, y: number, z: number, yaw: number): Placement => ({
+		item: KIT_ITEM,
+		x,
+		y,
+		z,
+		yaw,
+		scale: 1,
+		prop: -1
+	});
 	const rebuild = (standing: (building: number) => boolean) => {
-		const up = depots.map((d) => standing(d.building));
-		const next = up.map((u) => (u ? '1' : '0')).join('');
+		up = depots.map((d) => standing(d.building));
+		const next = (model ? 'm' : '') + up.map((u) => (u ? '1' : '0')).join('');
 		if (next === key) return;
 		key = next;
 		const g = geometry();
 		depots.forEach((d, i) => {
-			if (up[i]) fittings(g, d, tops[i]!);
+			if (up[i]) fittings(g, d, tops[i]!, !model);
 		});
 		if (g.positions.length) apply(fixtures, g);
 		fixtures.setEnabled(g.positions.length > 0);
@@ -219,8 +271,39 @@ export function createDepotView(
 	return {
 		frame(standing, carrier, eye) {
 			rebuild(standing);
-			kit.setEnabled(!!carrier);
-			if (carrier) {
+			at.set(eye.x, eye.y, eye.z);
+			if (model) {
+				// One kit model at a time: in the hand, else on the nearest rack in reach.
+				const shown: Placement[] = [];
+				if (carrier) {
+					const f = carrier.facing;
+					const ahead = { x: Math.sin(f), z: Math.cos(f) };
+					const side = { x: ahead.z, z: -ahead.x };
+					shown.push(
+						placement(
+							carrier.x + side.x * CARRY.side + ahead.x * CARRY.ahead,
+							carrier.y + CARRY.up,
+							carrier.z + side.z * CARRY.side + ahead.z * CARRY.ahead,
+							// Long along the way the pilot walks.
+							f - Math.PI / 2
+						)
+					);
+				} else {
+					const i = modelRack(racks, up, eye, false);
+					if (i >= 0) {
+						const d = depots[i]!;
+						// Long along the front, its face to the street.
+						shown.push(
+							placement(d.rack.x, d.rack.y + RACK_TOP, d.rack.z, Math.atan2(d.out.x, d.out.z))
+						);
+					}
+				}
+				model.replace(shown);
+				model.setEye(at);
+				model.updateFixed(at);
+			}
+			kit.setEnabled(!!carrier && !model);
+			if (carrier && !model) {
 				const f = carrier.facing;
 				const ahead = { x: Math.sin(f), z: Math.cos(f) };
 				const side = { x: ahead.z, z: -ahead.x };
@@ -232,7 +315,7 @@ export function createDepotView(
 				// Long along the way the pilot walks.
 				kit.rotation.y = f - Math.PI / 2;
 			}
-			mat.setVector3('eye', at.set(eye.x, eye.y, eye.z));
+			mat.setVector3('eye', at);
 		},
 		stats() {
 			let drawCalls = 0,
@@ -242,9 +325,16 @@ export function createDepotView(
 					drawCalls++;
 					triangles += m.getTotalIndices() / 3;
 				}
+			if (model) {
+				const s = model.stats();
+				drawCalls += s.drawCalls;
+				triangles += s.triangles;
+			}
 			return { drawCalls, triangles };
 		},
 		dispose() {
+			disposed = true;
+			model?.dispose();
 			fixtures.dispose();
 			kit.dispose();
 			mat.dispose();
