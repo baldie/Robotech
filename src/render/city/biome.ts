@@ -101,6 +101,7 @@ import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassett
 import type { CassettePhase } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
 import { cassetteEnabled } from '../../core/cassette/cassette';
+import { pickDeadRadio } from '../../core/cassette/deadRadio';
 import { pickShopBoards, shopBoards, type ShopBoard } from '../../core/cassette/boards';
 import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, withDepots, type Depot } from '../../core/depot/depots';
@@ -280,7 +281,14 @@ export function loadCityBiome(
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
 	// Minmei's cassette (#450): placed and drawn only when a run asks; the radar reads what is left to find.
-	const cassette = cassetteKit(scene, layout, look, pickNearRadar(search), pickShopBoards(search));
+	const cassette = cassetteKit(
+		scene,
+		layout,
+		look,
+		pickNearRadar(search),
+		pickShopBoards(search),
+		pickDeadRadio(search)
+	);
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
 	const depots = depotKit(scene, layout, look);
 	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
@@ -526,7 +534,9 @@ function cassetteKit(
 	/** The near radar (#690): the stereo marked from the start; false is #654's, the stereo only while the tape is carried. */
 	near: boolean,
 	/** The shops' rooftop billboards (#690). */
-	boardsOn: boolean
+	boardsOn: boolean,
+	/** The dead radio (#787): false is `?deadradio=off`. */
+	deadRadio: boolean
 ): CityBiome['cassette'] {
 	let sites: CassetteSites | null | undefined;
 	let view: CassetteView | null | undefined;
@@ -579,7 +589,7 @@ function cassetteKit(
 		view() {
 			if (view === undefined) {
 				const s = placed();
-				view = s ? createCassetteView(scene, s, look) : null;
+				view = s ? createCassetteView(scene, s, look, true, deadRadio) : null;
 			}
 			return view;
 		},
