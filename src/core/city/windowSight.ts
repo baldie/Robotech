@@ -1,0 +1,122 @@
+/**
+ * Sight through the city's windows (#731). David, 2026-12-10: "the enemy
+ * should be able to see into windows, but not through walls."
+ *
+ * Before this, every building was a solid box to the enemy's eyes, and a
+ * pilot anywhere under a roof was hidden outright. Now a sight line may end
+ * inside a building if it goes in through glass: it crosses the part's
+ * outline where the facade is glazed (facade.ts `facadeGlass`, the table the
+ * shader paints its windows from and the breaking glass breaks), below the
+ * wall's top (never in through a roof), and on the storey it ends on (never
+ * through a floor slab). Intact or broken makes no difference: glass does not
+ * stop the eye. A line that passes through a building, in one side and out
+ * the other, is still blocked: only a line that ends in a part is looked at
+ * here. The inside's own partitions are not: a pilot seen in through a
+ * window is seen across the room behind it.
+ *
+ * Sight only: rounds and cover (#689) keep their solid boxes. The two
+ * readers are guide/alert `sightLine` (the rules AI) and mind/world
+ * `sightLine` (the learned mind's eyes). Cheap: nothing here runs unless the
+ * target stands inside a part's box, and then it is a point-in-outline test
+ * and one crossing against the part's few walls (four, eight, or a drum's
+ * sixteen). `?windowsight=off` is the kill switch: every building is a solid
+ * box again, and a pilot under a roof unseen.
+ *
+ * Engine-free and deterministic.
+ */
+import { facadeGlass } from './facade';
+import { LIFT, STOREY } from './interior';
+import type { CityLayout, Part } from './layout';
+import { facetsOf, wallTopAt, type Facet } from './stairFrame';
+import { hasTallLobby } from './tallLobby';
+
+/** Whether sight passes through windows: on, unless `?windowsight=off`. */
+export function windowSightEnabled(search: string): boolean {
+	return new URLSearchParams(search).get('windowsight') !== 'off';
+}
+
+/** One part of a building as sight reads its walls. */
+export interface Glazed {
+	readonly part: Part;
+	/** The building's street: facade heights count from it (glass.ts does the same). */
+	readonly ground: number;
+	/** The building's ground part with a double-height lobby (#633): its two storeys are one. */
+	readonly lobby: boolean;
+	/** Its walls, worked out the first time a line ends inside it. */
+	facets?: readonly Facet[];
+}
+
+/** Every building's parts, in layout order: `[building][part]`. */
+export function glazingOf(layout: CityLayout): Glazed[][] {
+	return layout.buildings.map((b) => {
+		const ground = b.parts[0]?.y0 ?? 0;
+		const lobby = hasTallLobby(b);
+		return b.parts.map((part, i) => ({ part, ground, lobby: lobby && i === 0 }));
+	});
+}
+
+const noStreets = () => false;
+const facetsFor = (g: Glazed): readonly Facet[] => (g.facets ??= facetsOf(g.part, noStreets));
+
+/** Whether (x, y, z) is inside the part: within its outline, between its floor and its roof. */
+export function holds(g: Glazed, x: number, y: number, z: number): boolean {
+	const p = g.part;
+	if (x <= p.x0 || x >= p.x1 || z <= p.z0 || z >= p.z1 || y < p.y0 || y >= p.y1) return false;
+	if (p.shape === 'box') return true;
+	for (const f of facetsFor(g))
+		if ((x - f.a[0]) * f.out[0] + (z - f.a[1]) * f.out[1] > 0) return false;
+	return y < wallTopAt(p, x, z);
+}
+
+/** The storey a height is on, by the floor slabs' lines (interior.ts). */
+function storey(g: Glazed, y: number): number {
+	const k = Math.floor((y - LIFT) / STOREY);
+	// The lobby's left-out floor: its first two storeys are one room.
+	const first = Math.round(g.part.y0 / STOREY);
+	return g.lobby && k === first + 1 ? first : k;
+}
+
+/**
+ * Whether the line from `e` (outside the part) to `t` (inside it, `holds`)
+ * goes in through its glass: across a wall where the facade is glazed, under
+ * the wall's top, on the storey `t` is on.
+ */
+export function intoWindow(
+	g: Glazed,
+	ex: number,
+	ey: number,
+	ez: number,
+	tx: number,
+	ty: number,
+	tz: number
+): boolean {
+	const p = g.part;
+	for (const f of facetsFor(g)) {
+		const se = (ex - f.a[0]) * f.out[0] + (ez - f.a[1]) * f.out[1];
+		const st = (tx - f.a[0]) * f.out[0] + (tz - f.a[1]) * f.out[1];
+		if (!(se > 0 && st <= 0)) continue;
+		const k = se / (se - st);
+		const x = ex + (tx - ex) * k;
+		const z = ez + (tz - ez) * k;
+		const dx = f.b[0] - f.a[0];
+		const dz = f.b[1] - f.a[1];
+		const length = Math.hypot(dx, dz);
+		const s = ((x - f.a[0]) * dx + (z - f.a[1]) * dz) / length;
+		// Its line crosses this wall's, but beyond the wall's ends: another wall is the way in.
+		if (s < -1e-6 || s > length + 1e-6) continue;
+		const y = ey + (ty - ey) * k;
+		// In over the wall's top is in through the roof.
+		if (y < p.y0 || y >= wallTopAt(p, x, z)) return false;
+		if (storey(g, y) !== storey(g, ty)) return false;
+		return facadeGlass(
+			p.facade,
+			p.shops,
+			f.u0 + s * f.uScale,
+			y - g.ground,
+			f.faceTop - g.ground,
+			g.lobby
+		);
+	}
+	// It crosses no wall: in from above or below, through the roof or the floor.
+	return false;
+}

@@ -43,8 +43,9 @@ function rulesFor(seed: number): RoamRules {
 	let rules = cache.get(seed);
 	if (!rules) {
 		const layout = cityLayout(seed);
-		// Hearing and sight on, as in the game (#449, standard since #545).
-		rules = roamRules(roamWorld(layout, cityProxies(layout)), CITY_BEHAVIOUR, null, ALERT);
+		// Hearing and sight on, as in the game (#449, standard since #545). The player
+		// hides indoors to be absent: without window sight (#731), so no window shows them.
+		rules = roamRules(roamWorld(layout, cityProxies(layout), false), CITY_BEHAVIOUR, null, ALERT);
 		cache.set(seed, rules);
 	}
 	return rules;

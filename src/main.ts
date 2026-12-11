@@ -175,6 +175,7 @@ import type { Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
+import { windowSightEnabled } from './core/city/windowSight';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
@@ -648,6 +649,9 @@ const repairOn = pickRepair(search);
 // small net trained in the city, through a hand-built body. Its code and weights load
 // as their own chunk, unless ?learned=off; till they have, and for every other foe, today's AI.
 const learnedOn = learnedEnabled(search);
+// Enemy sight passes through windows, never walls (#731, standard): both the rules
+// AI's eyes and the learned mind's. `?windowsight=off` is the kill switch.
+const windowSight = windowSightEnabled(search);
 let learnedKit: { net: Net; create: typeof createLearnedType } | null = null;
 if (learnedOn)
 	void import('./core/mind/learned')
@@ -664,7 +668,8 @@ function learnedFor(city: CityBiome): LearnedRules | null {
 		minds = learnedKit.create(
 			learnedKit.net,
 			city.layout,
-			() => city.breakables?.alarms?.list() ?? []
+			() => city.breakables?.alarms?.list() ?? [],
+			windowSight
 		);
 		learnedMinds.set(city, minds);
 	}
@@ -675,7 +680,7 @@ const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
 function roamFor(city: CityBiome): RoamRules | null {
 	if (!roaming) return null;
 	let world = roamWorlds.get(city);
-	if (!world) roamWorlds.set(city, (world = roamWorld(city.layout, city.proxies)));
+	if (!world) roamWorlds.set(city, (world = roamWorld(city.layout, city.proxies, windowSight)));
 	const rules = roamRules(world, liveCityBehaviour, roamWhim(search), hearing ? ALERT : null);
 	const learned = learnedFor(city);
 	return learned ? { ...rules, learned } : rules;
