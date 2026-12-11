@@ -170,7 +170,9 @@ import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
 import type { ScorchKit } from './render/city/scorchKit';
 import type { HoleKit } from './render/city/holeKit';
+import type { WreckScorchKit } from './render/city/wreckScorchKit';
 import { dropHoles, pickBulletHoles, type HoleShot } from './core/gun/holes';
+import { dropWreckScorch } from './core/combat/wreckScorch';
 import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { RuinKit } from './render/city/ruinView';
@@ -288,6 +290,15 @@ import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
 import { miaTurnProgress, turnToKiller } from './core/camera/miaTurn';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
+import {
+	pickShipHits,
+	SHIP_HITS,
+	shiverAt,
+	startShipHits,
+	stepShipHits,
+	type ShipHitState
+} from './core/city/shipHits';
+import type { ShipHitAudio } from './ui/shipHitAudio';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
@@ -440,6 +451,8 @@ const shieldOn = pickShield(search);
 const death = pickDeath(search);
 // MIA silences every environmental sound (#637, standard): `?miahush=off` is its kill switch.
 const miaHushOn = pickMiaHush(search);
+// Ship hits outside (#743): Options > Experimental > "Ship hits outside" (`?shiphits=on`), off by default.
+const shipHitsOn = pickShipHits(search);
 // The MIA camera turns to face the intruder whose shot killed you (#771, standard): `?miaturn=off` is its kill switch.
 const miaTurnOn = pickMiaTurn(search);
 // The blast doors on the end wall sound as they open (#658, standard): `?doorsfx=off` is its kill switch.
@@ -1193,6 +1206,53 @@ function scorchFrame(inCity: boolean, dtMs: number) {
 		(globalThis as { __robotechScorch?: ScorchKit }).__robotechScorch = scorch;
 }
 /**
+ * Wreck scorch (#788): where a foe is brought down in the city, a big burnt
+ * smudge under it, kept for the run. Fetched the first time the run is in the
+ * city, with the jets' scorch; off with it under `?scorch=off` (debug). On
+ * the scorch's clock. `wrecksDown` is where this frame's kills were.
+ */
+let wreckScorch: WreckScorchKit | null = null;
+let wreckScorchAsked = false;
+const wrecksDown: Vec3[] = [];
+function wreckScorchFrame(inCity: boolean) {
+	const kit = arrivalCity?.city ?? city;
+	if (!scorchOn || !kit) {
+		wrecksDown.length = 0;
+		return;
+	}
+	if (!wreckScorchAsked && inCity) {
+		wreckScorchAsked = true;
+		void import('./render/city/wreckScorchKit')
+			.then(({ createWreckScorchKit }) => {
+				wreckScorch = createWreckScorchKit(game.scene, kit.layout, { lowPower: isLowPower() });
+			})
+			.catch((error: unknown) => console.error('Wreck scorch could not load', error));
+	}
+	if (wreckScorch && wrecksDown.length && rules !== spaceRules) {
+		// None on a building coming down or down (#581): its roof is not there to mark.
+		const down = ruinsNow()?.ruins.fallenIds() ?? [];
+		wreckScorch.lay(
+			down.length
+				? wrecksDown.filter(
+						(at) =>
+							!down.some((id) => {
+								const b = kit.layout.buildings[id]!;
+								const f = footprintOf(b);
+								return at.x >= f.x0 && at.x <= f.x1 && at.z >= f.z0 && at.z <= f.z1;
+							})
+					)
+				: wrecksDown,
+			scorchClock
+		);
+	}
+	wrecksDown.length = 0;
+	if (!wreckScorch) return;
+	wreckScorch.frame(scorchClock);
+	// A headless check's hand on the marks (tools): dev and test builds only.
+	if (import.meta.env.MODE !== 'production')
+		(globalThis as { __robotechWreckScorch?: WreckScorchKit }).__robotechWreckScorch = wreckScorch;
+}
+/**
  * Bullet holes (#483): where the gun pod's rounds and the city intruder's
  * pulses strike the city, a hole (or a scuff in grass). Fetched the first time
  * the run is in the city; on unless `?bulletholes=off` (debug). Its clock is
@@ -1327,6 +1387,19 @@ const impactSound = pickImpactSound(search);
 let cityClock = 0;
 let earAt: Vec3 | null = null;
 /**
+ * Ship hits outside (#743): the timer, the last building's rumble or fall
+ * (cityClock ms: none lands until it is over), the boom once asked for, and
+ * the hits so far for a headless check.
+ */
+let shipHits: ShipHitState = startShipHits(Math.random);
+let shipCollapseAt = -Infinity;
+let shipHitAudio: ShipHitAudio | null = null;
+let shipHitAudioAsked = false;
+let shipHitsFired = 0;
+let shipLightsLit = false;
+/** A headless check's hit, placed where it asks (dev and test builds). */
+let shipHitForcedAt: { x: number; z: number } | null = null;
+/**
  * The city foes' guns and joints (#482, core/audio/foes): what they did since
  * the last frame, heard at the frame. `?foesound=off` (debug) silences them.
  */
@@ -1416,6 +1489,56 @@ function breakThroughStreet(kit: BreakablesKit, prev: Run, now: Run): Run {
 	return next;
 }
 /**
+ * Ship hits outside (#743, core/city/shipHits): steps the timer by `dtMs`
+ * while `armed`; a hit that lands booms (ui/shipHitAudio) and sets the
+ * ceiling's lights blinking (render/city/shader SHIP_DIP). Returns the seconds
+ * since the last hit while its effects run, else null.
+ */
+function shipHitsFrame(armed: boolean, dtMs: number): number | null {
+	if (!shipHitsOn) return null;
+	if (armed && !shipHitAudioAsked) {
+		shipHitAudioAsked = true;
+		void import('./ui/shipHitAudio')
+			.then(({ createShipHitAudio }) => {
+				shipHitAudio = createShipHitAudio(engineSound);
+				shipHitAudio.warm();
+			})
+			.catch((error: unknown) => console.error('The ship hit sound could not load', error));
+	}
+	const blocked = cityClock - shipCollapseAt < SHIP_HITS.collapseQuietS * 1000;
+	const step = stepShipHits(shipHits, dtMs / 1000, { armed, blocked }, Math.random);
+	shipHits = step.state;
+	if (step.fired && shipHitForcedAt) {
+		shipHits = { ...shipHits, hit: { ...step.fired, ...shipHitForcedAt } };
+		shipHitForcedAt = null;
+	}
+	if (step.fired) {
+		shipHitAudio?.boom();
+		shipHitsFired++;
+		document.body.dataset['shipHits'] = String(shipHitsFired);
+	}
+	const hit = shipHits.hit;
+	if (hit || shipLightsLit) (arrivalCity?.city ?? city)?.view.shipHit?.(hit);
+	shipLightsLit = !!hit;
+	// A headless check's hand on it (tools): the next hit due now. Dev and test builds only.
+	if (import.meta.env.MODE !== 'production')
+		(
+			globalThis as { __robotechShipHit?: (at?: { x: number; z: number }) => void }
+		).__robotechShipHit = (at) => {
+			shipHits = { ...shipHits, nextS: shipHits.armedS, quietS: Infinity };
+			shipHitForcedAt = at ?? null;
+		};
+	return hit?.s ?? null;
+}
+/** The view shivers with a hit outside (#743): an angle, so a near eye shivers as a far one. */
+function shipShiver<V extends ChaseView | null>(v: V, s: number | null): V {
+	if (!v || s === null) return v;
+	const angle = shiverAt(s) * (prefersReducedMotion() ? 0.25 : 1);
+	if (angle === 0) return v;
+	const reach = Math.hypot(v.target.x - v.eye.x, v.target.y - v.eye.y, v.target.z - v.eye.z);
+	return shakeView({ amplitude: angle * reach, time: s * 1000 }, v) as V;
+}
+/**
  * A building's stage changed (#454): its rumble is heard and felt, and asks
  * for the sound of its collapse; its fall, as it starts to shudder and sink
  * (#581), is David's building_collapse from where it stands, stars over the
@@ -1425,6 +1548,8 @@ function breakThroughStreet(kit: BreakablesKit, prev: Run, now: Run): Run {
  */
 function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec3) {
 	if (e.kind === 'settle') return;
+	// A building rumbling or coming down (#581): no hit on the hull outside over it (#743).
+	if (e.kind === 'rumble' || e.kind === 'fall') shipCollapseAt = cityClock;
 	const at = kit.centre(e.building);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 	if (e.kind === 'wounded') {
@@ -1454,6 +1579,7 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	const on = (m: Vec3) => onBuilding(layout, e.building, m);
 	for (const m of scorch?.pool.marks ?? []) if (on(m)) m.live = false;
 	if (holes) dropHoles(holes.pool, on);
+	if (wreckScorch) dropWreckScorch(wreckScorch.pool, on);
 	// Inside when it falls means death (David, #454): the rumble was the chance to get out.
 	const top = Math.max(...b.parts.map((p) => p.y1));
 	const pilot = run.foot?.position;
@@ -1726,6 +1852,8 @@ function reset(again = false) {
 	seekingSpare = spareStaged(search) && !!run.hangar?.bay;
 	scorch?.clear();
 	holes?.clear();
+	wreckScorch?.clear();
+	wrecksDown.length = 0;
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
 	(arrivalCity?.city ?? city)?.glass?.reset();
@@ -2078,6 +2206,8 @@ engine.runRenderLoop(() => {
 			if (step.gun.events.includes('killed') && (step.gun.killedAt ?? run.lead)) {
 				gunView.kill(step.gun.killedAt ?? run.lead!.position);
 				engineSound.film.kill();
+				// Its wreck comes down and leaves its scorch (#788).
+				wrecksDown.push(step.gun.killedAt ?? run.lead!.position);
 			}
 		}
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
@@ -2104,6 +2234,10 @@ engine.runRenderLoop(() => {
 			if (step.missiles.events.includes('killed') && (step.missiles.killedAt ?? run.lead)) {
 				gunView.kill(step.missiles.killedAt ?? run.lead!.position);
 				engineSound.film.kill();
+				// Each wreck comes down and leaves its scorch (#788): a dumbfire may take several.
+				wrecksDown.push(
+					...(step.missiles.downed ?? [step.missiles.killedAt ?? run.lead!.position])
+				);
 			}
 		}
 		if (step.guardian && rules.guardian && guardianCode) {
@@ -2625,8 +2759,18 @@ engine.runRenderLoop(() => {
 		document.body.dataset['foeSound'] =
 			`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
 	}
+	// Ship hits outside (#743): in the city, the arrival over, the run on and the
+	// pilot alive; held while a building rumbles or comes down (#581).
+	const shipHitS = shipHitsFrame(
+		rules !== spaceRules &&
+			!!(arrivalCity?.city ?? city) &&
+			!run.arrival &&
+			ended === null &&
+			down === null,
+		frozen || paused ? 0 : fxDt
+	);
 	const view = graze.frame(
-		shakeView(catapultShudder(run.intro, accumulator.carry, shudder), eye),
+		shipShiver(shakeView(catapultShudder(run.intro, accumulator.carry, shudder), eye), shipHitS),
 		fxDt
 	);
 	gunView.frame(frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
@@ -2784,7 +2928,7 @@ engine.runRenderLoop(() => {
 			miaView(
 				city?.interior?.view(dt) ??
 					city?.kitViewer?.view(dt) ??
-					(seat === null ? (tapeShot ?? footView) : null) ??
+					(seat === null ? (tapeShot ?? shipShiver(footView, shipHitS)) : null) ??
 					view
 			),
 			thrust,
@@ -2838,6 +2982,8 @@ engine.runRenderLoop(() => {
 	}
 	// Scorch marks (#414): the jets just drawn scorch what they reach.
 	scorchFrame(inCity, frozen || paused ? 0 : fxDt);
+	// Wreck scorch (#788): where this frame's kills came down, on the same clock.
+	wreckScorchFrame(inCity);
 	// Bullet holes (#483): drawn on the same clock.
 	holesFrame(inCity, frozen || paused ? 0 : fxDt);
 	{
