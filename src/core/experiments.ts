@@ -127,17 +127,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'The Regult battle pods think with a small neural net trained in the city, not hand-written rules. Their eyes, ears and legs are built; what they do with them was learned',
 		issue: 627
 	}),
-	// `?avenue=off` (core/city/pick pickAvenue, core/city/layout cityShape): the diagonal
-	// avenue and the superblocks are the standard since #664; this brings back the plain
-	// grid, the same seed the same blocks, to compare. The kill switch until #664 is settled.
-	toggle({
-		param: 'avenue',
-		on: 'off',
-		label: 'Grid city',
-		about:
-			'Macross City as a plain grid again: no diagonal avenue across it, no superblocks. The same city otherwise, to compare',
-		issue: 664
-	}),
 	// `?trees=old` (core/city/pick pickTrees, core/city/dressing pickTree): the grove, Lux
 	// Art Studios' ten trees sealed (#632), is the standard; this brings back the old
 	// pack's pines and firs in the same spots, the kill switch until #632 is settled.
@@ -162,17 +151,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'compact', label: 'Compact' },
 			{ value: 'full', label: 'Full' }
 		]
-	}),
-	// `?sdf1=old` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b, mission/breach
-	// sdf1Layout): the new CGTrader SDF-1 is the standard since #595 (verdict B); this
-	// brings back the old one, the kill switch, until it is deleted.
-	toggle({
-		param: 'sdf1',
-		on: 'old',
-		label: 'Old SDF-1',
-		about:
-			'The SDF-1 from before the CGTrader model: its panelled hull, and the breach on its right elbow',
-		issue: 589
 	})
 ];
 

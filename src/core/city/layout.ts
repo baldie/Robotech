@@ -360,15 +360,19 @@ export interface CityLayout {
 	readonly awnings: readonly Awning[];
 	/** Terraces, ramps, cuts and the tram (#297): only with the Options toggle on (levels.ts). */
 	readonly levels?: Levels;
-	/** The streets off the grid (#664): the diagonal avenue. Empty or absent with `?avenue=off`. */
+	/** The streets off the grid (#664): the diagonal avenue. Empty or absent on the plain grid. */
 	readonly ways?: readonly Way[];
-	/** Merged blocks (#664). Empty or absent with `?avenue=off`. */
+	/** Merged blocks (#664). Empty or absent on the plain grid. */
 	readonly superblocks?: readonly Superblock[];
 	/** Where the avenue crosses the boulevard (#664), or null. */
 	readonly square?: Square | null;
 }
 
-/** How the city is laid out: `avenue` false is the plain grid of before #664 (`?avenue=off`). */
+/**
+ * How the city is laid out: `avenue` false is the plain grid of before #664.
+ * Tests only (#717): their fixtures and the check that the avenue moves none
+ * of the grid's streets (ways.checks.ts). The game always lays the avenue.
+ */
 export interface CityOptions {
 	readonly avenue?: boolean;
 }

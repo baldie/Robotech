@@ -5,7 +5,7 @@ import { Color4, Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math'
 import { ImportMeshAsync, LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import '@babylonjs/loaders/glTF/2.0/index.js';
-import { CARRIER_MODEL, GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
+import { GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
 import { setCraftMeshes } from './casters';
 import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
@@ -31,12 +31,8 @@ import { pickEarth } from './earth/looks';
 import { announceSettled, BREACH_SETTLED } from './settle';
 import { SPACE } from './sky/backdrop';
 import { createLighting } from './lighting';
-import { applyHull } from './hull';
 import { pickCanopy, tuneCanopy } from './canopy';
 import { createCockpitView, type CockpitView } from './cockpit';
-import { hullForDevice, pickHull } from './hull/looks';
-import { pickSurface, surfaceFor, surfaceForDevice } from './hull/surfaces';
-import { panelsForDevice, pickPanels } from './hull/panels';
 import { pickLighting, pickShadows } from './lighting/looks';
 import { createExhaust, type CraftBurner } from './exhaust';
 import { foeBurnAlways } from '../core/exhaust/foeThrust';
@@ -62,13 +58,12 @@ import type { Gait } from '../core/guardian/guardian';
 import {
 	CAMERA_NEAR,
 	NEW_SDF1_ID,
-	pickSdf1,
 	pickSdf1Tone,
 	SDF1_POSITION,
 	SDF1_SCALE,
 	tonesSdf1Material
 } from '../core/sdf1';
-import { sdf1Layout } from '../core/mission/breach';
+import { NEW_SDF1_LAYOUT } from '../core/mission/breach';
 import { loadSealedModel, SEALED_BYTES } from './sealedModel';
 
 /** The camera's field of view, radians: vertical on a landscape screen. */
@@ -144,7 +139,7 @@ export const MUZZLE_REACH = 4.2;
 
 /** What picks the looks. Both default from the page; tests pass their own. */
 export interface SceneOptions {
-	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?hull=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`, `?breach=`, `?autopilot=`. */
+	/** The URL query: `?light=`, `?shadows=`, `?battle=`, `?burner=`, `?shimmer=`, `?motes=`, `?earth=`, `?earthres=`, `?hulls=`, `?canopy=`, `?bloom=`, `?breach=`, `?autopilot=`. */
 	readonly search?: string;
 	/** A low-power device (devices/phone.ts isLowPower) gets the cheaper shadows and no heat shimmer or bloom. */
 	readonly lowPower?: boolean;
@@ -258,8 +253,8 @@ export async function createScene(
 		pods: pickPods(search),
 		// ...walking on their legs (#653); `?podwalk=off` (a kill switch) floats them on their bob.
 		podWalk: pickPodWalk(search) !== null,
-		// The breach on the SDF-1 shown (#589).
-		portal: sdf1Layout(pickSdf1(search)).breach
+		// The breach on the SDF-1 (#589).
+		portal: NEW_SDF1_LAYOUT.breach
 	});
 	// The breach's meshes, made just now: hidden with the hull inside the city.
 	// Not the intruder's thrusters: it may lead the way into the city (#226).
@@ -268,12 +263,10 @@ export async function createScene(
 	);
 	// The city is inside the ship: its hull is all around, never in view, so the
 	// city never downloads it (#244).
-	// The new SDF-1 (#282, the standard since #595) is sealed (core/sealed.ts): fetched,
-	// opened in memory and loaded from bytes in place of the old one, which is then not
-	// fetched. The old one stays behind Options > Experimental > Old SDF-1 (#589).
-	const newSdf1 = biome !== 'city' && pickSdf1(search) === 'new';
-	const models =
-		biome === 'city' || newSdf1 ? GAME_MODELS.filter((id) => id !== CARRIER_MODEL) : GAME_MODELS;
+	// The SDF-1 (#282, the standard since #595) is sealed (core/sealed.ts): fetched,
+	// opened in memory and loaded from bytes. The old one was retired in #717.
+	const newSdf1 = biome !== 'city';
+	const models = GAME_MODELS;
 	const craftModel = CRAFTS[PLAYER_CRAFT].model;
 	const variantOf = (id: string) => (id === craftModel ? craftVariant : GAME_VARIANT);
 	const roots = models.map((id) => variantRoot(id, variantOf(id)));
@@ -335,11 +328,7 @@ export async function createScene(
 	const hero = loaded(craft.model);
 	// Null in the city (#244), which never loads it.
 	newCarrier?.addAllToScene();
-	const carrier = newCarrier
-		? newCarrier.meshes
-		: models.includes(CARRIER_MODEL)
-			? loaded(CARRIER_MODEL).meshes
-			: null;
+	const carrier = newCarrier ? newCarrier.meshes : null;
 	// The model hangs off a node that turns it into flight; the plumes off the pivot.
 	const aircraftHeading = new TransformNode('Aircraft alignment', scene);
 	aircraftHeading.parent = fighter;
@@ -413,14 +402,12 @@ export async function createScene(
 		// glTF root already carries the loader's handedness flip in its scaling.
 		ship.position.set(SDF1_POSITION.x, SDF1_POSITION.y, SDF1_POSITION.z);
 		ship.scaling.scaleInPlace(SDF1_SCALE);
-		// The slice keeps the hull albedo but drops its metallic/roughness maps.
-		// Source maps have zero metal except a few details on 1016, and mean
-		// roughness between 0.29 and 0.38. Restore those ranges for painted armor.
-		// The new SDF-1 (#282) has no such maps either, and takes the same.
+		// The model has no metallic/roughness maps: painted armour, no metal and
+		// a mid roughness, as the old ship's maps measured (0.29 to 0.38).
 		for (const mesh of carrier) {
 			const material = mesh.material;
 			if (material instanceof PBRMaterial && !material.metallicTexture) {
-				material.metallic = material.name === '1016' ? 0.067 : 0;
+				material.metallic = 0;
 				material.roughness = 0.35;
 			}
 		}
@@ -437,16 +424,6 @@ export async function createScene(
 			}
 		}
 	}
-	// The old hull only: its panelling and paint are measured on that model's parts (#144, #183, #207).
-	if (carrier && !newCarrier) {
-		// Seams, plate tone and crisp paint (#144; `?hull=off` for the bare hull),
-		// varied by part: flight deck, panelled sides (#183; `?surface=off` for uniform),
-		// the sides, tower and booms cut into machined panels (#207; `?panels=old` for #183's).
-		const hull = hullForDevice(pickHull(search), lowPower);
-		const surface = surfaceFor(hull, surfaceForDevice(pickSurface(search), lowPower));
-		applyHull(carrier, hull, surface, panelsForDevice(pickPanels(search), lowPower));
-	}
-
 	// What showSpace(false) hid, and whether each was on, to put back as it was.
 	let hidden: Map<AbstractMesh, boolean> | null = null;
 	const projectWorld = new Vector3();

@@ -25,11 +25,10 @@ export function budgetChecks(seeds: readonly number[]) {
 		// With #664's avenue and superblocks (the standard) and the hold's dressing, 11 is the
 		// heaviest (428,208 full, 223,102 low power), then 29 (425,334 full) and 30 (222,586 low):
 		// lighter, the buildings it clears outweighing its paint and trees. The figures above
-		// stay the budget, the grid city's, which Options -> Experimental -> Grid city still
-		// builds; so each seed is checked both ways.
+		// stay the budget, the grid city's; the grid itself was retired in #717.
 		// Re-measure if a round adds geometry.
 		for (const seed of seeds)
-			for (const l of [macrossCity(seed), macrossCity(seed, { avenue: false })]) {
+			for (const l of [macrossCity(seed)]) {
 				const f = buildCity(l, { lowPower: false });
 				const w = buildCity(l, { lowPower: true });
 				worstFull = Math.max(worstFull, total(f));

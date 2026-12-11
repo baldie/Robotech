@@ -3,12 +3,10 @@ import { pushOut, sweep } from './proxy';
 import { sdf1Proxies } from './sdf1';
 import { hullProxies } from './sdf1b';
 import { defaultGrazeTuning } from './graze';
-import { OLD_SDF1_LAYOUT, sdf1Layout } from '../mission/breach';
+import { NEW_SDF1_LAYOUT } from '../mission/breach';
 import { buildPath } from '../mission/path';
 import { add, cross, dot, scale, sub } from '../math';
-import { SDF1_POSITION, SDF1_SCALE, SPAWN_POSITION, shipLength, shipPoint } from '../sdf1';
-
-const { hull: SDF1_HULL } = OLD_SDF1_LAYOUT;
+import { SDF1_SCALE, SPAWN_POSITION, shipLength, shipPoint } from '../sdf1';
 
 const r = defaultGrazeTuning.radius;
 /** A canon-size probe point, where it lands on the scaled ship. */
@@ -28,24 +26,6 @@ describe('SDF-1 proxies', () => {
 			expect(c.z - h.z).toBeGreaterThanOrEqual(lo.z);
 			expect(c.z + h.z).toBeLessThanOrEqual(hi.z);
 		}
-	});
-
-	it('fill the hull box the mission uses, to within a few canon metres on every side', () => {
-		const slack = SDF1_SCALE * 1.5;
-		const min = { x: Infinity, y: Infinity, z: Infinity };
-		const max = { x: -Infinity, y: -Infinity, z: -Infinity };
-		for (const { center: c, half: h } of sdf1Proxies) {
-			for (const a of ['x', 'y', 'z'] as const) {
-				min[a] = Math.min(min[a], c[a] - h[a]);
-				max[a] = Math.max(max[a], c[a] + h[a]);
-			}
-		}
-		for (const a of ['x', 'y', 'z'] as const) {
-			expect(Math.abs(min[a] - SDF1_HULL.min[a])).toBeLessThan(slack);
-			expect(Math.abs(max[a] - SDF1_HULL.max[a])).toBeLessThan(slack);
-		}
-		// And the model's root, where scene.ts puts it, is the hull's x centre.
-		expect((SDF1_HULL.min.x + SDF1_HULL.max.x) / 2).toBeCloseTo(SDF1_POSITION.x, -1);
 	});
 
 	it('leave the spawn and the opening fly-by clear', () => {
@@ -78,9 +58,9 @@ describe('SDF-1 proxies', () => {
 	});
 });
 
-describe.each(['old', 'new'] as const)('the %s SDF-1 at its breach (#391, #589)', (model) => {
-	const { sealed, open } = hullProxies(model);
-	const { breach: SDF1_BREACH, wayIn: SDF1_WAY_IN } = sdf1Layout(model);
+describe('the SDF-1 at its breach (#589)', () => {
+	const { sealed, open } = hullProxies();
+	const { breach: SDF1_BREACH, wayIn: SDF1_WAY_IN } = NEW_SDF1_LAYOUT;
 	// A point in the breach's frame: `out` along its normal, `v` up, `u` across.
 	const { center: c, normal: n, up, halfWidth: w, halfHeight: h } = SDF1_BREACH;
 	const side = cross(n, up);
@@ -131,7 +111,7 @@ describe.each(['old', 'new'] as const)('the %s SDF-1 at its breach (#391, #589)'
 	});
 
 	it('fills the hull box the mission uses', () => {
-		const { hull } = sdf1Layout(model);
+		const { hull } = NEW_SDF1_LAYOUT;
 		const min = { x: Infinity, y: Infinity, z: Infinity };
 		const max = { x: -Infinity, y: -Infinity, z: -Infinity };
 		for (const { center: c, half: h } of sealed) {

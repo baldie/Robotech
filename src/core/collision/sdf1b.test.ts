@@ -1,23 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { gearRules } from '../city/pick';
-import { pickSdf1, SDF1_SCALE } from '../sdf1';
+import { SDF1_SCALE } from '../sdf1';
 import { PROMETHEUS_DECK } from '../intro/launch';
-import { sdf1Proxies, sdf1SealedProxies } from './sdf1';
 import { cutSpan, hullProxies, sdf1bOpenProxies, sdf1bProxies, SDF1B_SPANS } from './sdf1b';
 
 describe('which SDF-1 the run collides with (#282)', () => {
-	it('is the new one unless the link (or Options > Experimental > Old SDF-1) says sdf1=old', () => {
-		expect(pickSdf1('')).toBe('new');
-		expect(pickSdf1('?sdf1=new')).toBe('new');
-		expect(pickSdf1('?sdf1=old')).toBe('old');
-		expect(pickSdf1('?sdf1=OLD')).toBe('old');
-		expect(hullProxies('old')).toEqual({ sealed: sdf1SealedProxies, open: sdf1Proxies });
-		expect(hullProxies('new')).toEqual({ sealed: sdf1bProxies, open: sdf1bOpenProxies });
+	it('is the new one', () => {
+		expect(hullProxies()).toEqual({ sealed: sdf1bProxies, open: sdf1bOpenProxies });
 	});
 
 	it('lands the landing gear on the hull shown', () => {
 		expect(gearRules('', null)?.ground.open).toBe(sdf1bOpenProxies);
-		expect(gearRules('?sdf1=old', null)?.ground.open).toBe(sdf1Proxies);
 	});
 
 	it('has the new ship’s boxes scaled as today’s, nothing ahead of the bow and none over the runway', () => {
