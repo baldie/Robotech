@@ -86,28 +86,19 @@ describe('pickProtoculture (#361): standard since David kept it', () => {
 });
 
 describe('spotsOn, looking only near each cell (#675)', () => {
-	// A fingerprint of every spot on every floor of a few buildings, taken from
-	// the brute-force spotsOn before #675 made it look only at the walls and
-	// furniture near each cell: the same spots, to the bit.
-	// Fixed buildings, whatever holds protoculture: spots are worked out for any floor.
-	const ids = [12, 80, 150, 300];
-	const fingerprint = () => {
-		let n = 0,
-			sum = 0;
-		for (const id of ids) {
-			const inside = interiorFor(city, id);
-			const plain = furnishInterior(inside);
-			inside.floors.forEach((_, k) => {
-				for (const [x, z] of spotsOn(inside, k, [...plain, ...furnishOfficeFloor(inside, k)])) {
-					n++;
-					sum = (sum * 31 + Math.round(x * 1000) * 7 + Math.round(z * 1000)) % 1_000_000_007;
-				}
-			});
-		}
-		return { n, sum };
-	};
-
-	it('finds the same spots as before', () => {
-		expect(fingerprint()).toEqual({ n: 89191, sum: -721299550 });
+	// The quick way (each cell checks only the walls and furniture near it)
+	// against the old one (every wall and piece), on every floor of a few
+	// fixed buildings: the same spots, to the bit, whatever the city's layout.
+	it.each([12, 80, 150, 300])('finds the same spots as checking everything, building %i', (id) => {
+		const inside = interiorFor(city, id);
+		const plain = furnishInterior(inside);
+		let n = 0;
+		inside.floors.forEach((_, k) => {
+			const furniture = [...plain, ...furnishOfficeFloor(inside, k)];
+			const quick = spotsOn(inside, k, furniture);
+			expect(quick).toEqual(spotsOn(inside, k, furniture, true));
+			n += quick.length;
+		});
+		expect(n).toBeGreaterThan(0);
 	});
 });

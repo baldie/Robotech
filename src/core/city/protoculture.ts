@@ -213,9 +213,15 @@ function nearBuckets(
 /**
  * The spots on one floor a pickup could stand on: reachable on foot, clear of
  * everything, away from doors and stairs. Sorted by position, so the same
- * floor gives the same list.
+ * floor gives the same list. `everyOne` checks each cell against every wall
+ * and piece, as before #675: the reference the tests hold the quick way to.
  */
-export function spotsOn(inside: Interior, k: number, furniture: readonly Placement[]): XZ[] {
+export function spotsOn(
+	inside: Interior,
+	k: number,
+	furniture: readonly Placement[],
+	everyOne = false
+): XZ[] {
 	const floor = inside.floors[k]!;
 	const walls = wallsOf(floor);
 	const stuff = pieces(furniture.filter((p) => p.y >= floor.y - 0.01 && p.y < floor.ceiling));
@@ -244,7 +250,7 @@ export function spotsOn(inside: Interior, k: number, furniture: readonly Placeme
 	// The same test on fewer candidates: the same spots, many times quicker.
 	const near = nearBuckets(walls, stuff, x0, z0, x0 + (nx - 1) * CELL, z0 + (nz - 1) * CELL);
 	const clear = (x: number, z: number, r: number) => {
-		const b = near.at(x, z);
+		const b = everyOne ? null : near.at(x, z);
 		for (const w of b ? b.walls : walls) if (wallDistance(w, x, z) < r) return false;
 		for (const s of b ? b.stuff : stuff)
 			if (Math.hypot(x - s.c[0], z - s.c[1]) < s.r + r) return false;
