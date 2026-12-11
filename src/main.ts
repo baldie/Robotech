@@ -18,6 +18,7 @@ import {
 	createRun,
 	doorsShut,
 	contactMade,
+	coverNow,
 	intruderWounded,
 	missileReady,
 	missileTarget,
@@ -1477,6 +1478,9 @@ function exitOffer(): ExitOffer {
 	if (run.foot)
 		return kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning) ? 'in' : null;
 	if (run.arrival?.phase === 'descent') return null;
+	// Cover (#689): a Battloid facing a wall takes it; in it, the button stands it up.
+	const cover = coverNow(run, rules);
+	if (cover) return cover;
 	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
 }
 /**
@@ -2529,6 +2533,7 @@ engine.runRenderLoop(() => {
 					progress: run.mode.progress,
 					stand: run.mode.stand,
 					park: run.mode.park,
+					crouch: run.mode.crouch ?? 0,
 					canopy: run.mode.canopy,
 					out: !!run.foot,
 					plume: guardianCode.core.footThrust(

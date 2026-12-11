@@ -14,9 +14,9 @@ import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Gait } from '../core/guardian/guardian';
 
-import { BATTLOID_CLIP, BATTLOID_MARKS, GUARDIAN_CLIP, STANCE } from './transformMarks';
+import { BATTLOID_CLIP, BATTLOID_MARKS, GUARDIAN_CLIP, KNEEL, STANCE } from './transformMarks';
 
-export { BATTLOID_CLIP, BATTLOID_MARKS, GUARDIAN_CLIP, STANCE };
+export { BATTLOID_CLIP, BATTLOID_MARKS, GUARDIAN_CLIP, KNEEL, STANCE };
 
 export interface TransformView {
 	/**
@@ -26,8 +26,9 @@ export interface TransformView {
 	 * clip holds, the main gear doors included, so call it after the gear view
 	 * (render/scene.ts does). `park`, 0..1 (#398), eases the legs into the
 	 * standing pose: feet down under the body, as a parked Guardian stands.
+	 * `crouch`, 0..1 (#689), takes a Battloid down onto one knee (KNEEL).
 	 */
-	pose(progress: number, gait: Gait, stand?: number, park?: number): void;
+	pose(progress: number, gait: Gait, stand?: number, park?: number, crouch?: number): void;
 }
 
 interface Track {
@@ -59,6 +60,18 @@ export function legOf(name: string): 'R' | 'L' | null {
  */
 export function belowKnee(name: string): boolean {
 	return legOf(name) !== null && !/LEG\.UPPER/.test(name);
+}
+
+/** Whether a part is a foot (#689): the lower leg's nozzle, Battloid's foot, turned at the ankle. */
+export function isFoot(name: string): boolean {
+	return /Exhaust\.LOWERx?\./.test(name);
+}
+
+/** How far down onto its knee (#689), eased 0..1: only on the Battloid pose. */
+export function kneelAmount(stand: number, crouch: number): number {
+	if (stand < 1) return 0;
+	const k = Math.max(0, Math.min(1, crouch));
+	return k * k * (3 - 2 * k);
 }
 
 /** The hip each leg swings about: the upper leg's pivot. */
@@ -126,8 +139,36 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 	const swing = new Quaternion();
 	const offset = new Vector3();
 	const centre = { R: new Vector3(), L: new Vector3() };
+	const ankleTurn = new Quaternion();
+	/**
+	 * Turns a leg part on top of the clip: the foot about itself (`ankle`),
+	 * the shin about the knee, then the whole leg about the hip, each a turn of
+	 * -value about the wing axis.
+	 */
+	const bend = (track: Track, leg: 'R' | 'L', hip: number, kneeBy: number, ankle = 0) => {
+		const { node } = track;
+		if (ankle !== 0 && isFoot(node.name)) {
+			Quaternion.RotationAxisToRef(Vector3.Right(), -ankle, ankleTurn);
+			ankleTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+		}
+		Quaternion.RotationAxisToRef(Vector3.Right(), -hip, hipTurn);
+		const c = centre[leg];
+		if (belowKnee(node.name)) {
+			// The shin turns about the knee first, then goes with the thigh.
+			Quaternion.RotationAxisToRef(Vector3.Right(), -kneeBy, kneeTurn);
+			const kn = kneeAt[leg];
+			node.position.subtractToRef(kn, offset);
+			offset.rotateByQuaternionToRef(kneeTurn, offset);
+			kn.addToRef(offset, node.position);
+			kneeTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+		}
+		node.position.subtractToRef(c, offset);
+		offset.rotateByQuaternionToRef(hipTurn, offset);
+		c.addToRef(offset, node.position);
+		hipTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+	};
 	return {
-		pose(progress, gait, stand = 0, park = 0) {
+		pose(progress, gait, stand = 0, park = 0, crouch = 0) {
 			const seconds = clipSeconds(battloid, progress, stand);
 			const frame =
 				seconds === null
@@ -141,28 +182,19 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 			}
 			// Stood on its feet (#398): eased, and only on the Guardian pose.
 			const eased = stanceAmount(stand, park);
+			// Down on one knee in cover (#689): only on the Battloid pose.
+			const kneel = kneelAmount(stand, crouch);
 			for (const track of tracks) {
 				const { node } = track;
 				const q = track.rotation?.evaluate(frame);
 				const p = track.position?.evaluate(frame);
 				if (q) node.rotationQuaternion!.copyFrom(q);
 				if (p) node.position.copyFrom(p);
-				if (eased > 0 && track.leg && hips[track.leg]) {
-					Quaternion.RotationAxisToRef(Vector3.Right(), -STANCE.hip * eased, hipTurn);
-					const c = centre[track.leg];
-					if (belowKnee(node.name)) {
-						// The shin turns about the knee first, then goes with the thigh.
-						Quaternion.RotationAxisToRef(Vector3.Right(), -STANCE.knee * eased, kneeTurn);
-						const kn = kneeAt[track.leg];
-						node.position.subtractToRef(kn, offset);
-						offset.rotateByQuaternionToRef(kneeTurn, offset);
-						kn.addToRef(offset, node.position);
-						kneeTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
-					}
-					node.position.subtractToRef(c, offset);
-					offset.rotateByQuaternionToRef(hipTurn, offset);
-					c.addToRef(offset, node.position);
-					hipTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+				if (eased > 0 && track.leg && hips[track.leg])
+					bend(track, track.leg, STANCE.hip * eased, STANCE.knee * eased);
+				if (kneel > 0 && track.leg && hips[track.leg]) {
+					const k = KNEEL[track.leg];
+					bend(track, track.leg, k.hip * kneel, k.knee * kneel, k.ankle * kneel);
 				}
 				const angle = track.leg ? (track.leg === 'R' ? gait.right : gait.left) : 0;
 				if (angle === 0 || !hips[track.leg!]) continue;

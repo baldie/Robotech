@@ -32,6 +32,7 @@ import { box, type Box } from './collision/proxy';
 import * as onFootCode from './onfoot';
 import { PILOT } from './onfoot';
 import { defaultBattloidTuning, defaultGuardianTuning, stepGuardian } from './guardian/guardian';
+import { defaultCoverTuning } from './guardian/cover';
 import { SPAWN_POSITION, pickSpawn, shipLength } from './sdf1';
 import { ARRIVAL } from './arrival/arrival';
 import { ceilingBreach } from './arrival/ceiling';
@@ -49,12 +50,14 @@ import {
 	canReplay,
 	catapultFired,
 	controlHandedOver,
+	coverNow,
 	createRun,
 	leadInOver,
 	missileReady,
 	doorsShut,
 	msSinceEnd,
 	quarryOf,
+	runInCover,
 	runThrust,
 	stepRun,
 	suspendRun,
@@ -1826,5 +1829,100 @@ describe('slipstream in the run (#267)', () => {
 		const explicit = hold(rules({ intro: null, slipstream: null }), 'chase', 600);
 		expect(explicit.craft).toEqual(run.craft);
 		expect(Object.keys(explicit)).toEqual(Object.keys(run));
+	});
+});
+
+describe('Battloid takes cover in the run (#689)', () => {
+	const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
+	const coverRules = (ground: Box[]) =>
+		rules({
+			intro: null,
+			spawn: { position: { x: 0, y: 30, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+			mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+			guardian: {
+				tuning: { ...defaultGuardianTuning },
+				ground,
+				step: stepGuardian,
+				aim: (craft) => ({ origin: craft.position, direction: { x: 0, y: 0, z: 1 } })
+			},
+			foot: { tuning: PILOT, world: { near: () => ground }, code: onFootCode }
+		});
+	/** G on the `g` steps, the stick forward on the `walk` steps, Battloid's hold on step 0. */
+	function player(script: { g?: number[]; walk?: number[]; stand?: boolean; fire?: boolean }) {
+		let step = -1;
+		let held = 0;
+		return {
+			launch: () => false,
+			intent: () => {
+				step++;
+				const pitch = script.walk?.includes(step) ? -1 : 0;
+				return { pitch, yaw: 0, roll: 0, throttle: 0.5, boost: false };
+			},
+			transform: () => false,
+			hold: () => !!script.stand && held++ === 0,
+			exit: () => script.g?.includes(step) ?? false,
+			fire: () => !!script.fire,
+			foot: () => onFootCode.STAND_STILL
+		} satisfies RunInput;
+	}
+	const go = (run: Run, input: RunInput, n: number, r: RunRules) => {
+		let exited = 0;
+		for (let i = 0; i < n; i++) {
+			const s = stepRun(run, input, r);
+			run = s.run;
+			if (s.foot?.exited) exited++;
+		}
+		return { run, exited };
+	};
+	/** A Battloid stood on the street, and a 20 m wall 8 m in front of its nose. */
+	function stood() {
+		const landed = coverRules([street]);
+		const up = go(createRun(landed, 'deck'), player({ stand: true }), 60 * 8, landed).run;
+		expect(up.mode).toMatchObject({ form: 'battloid', stand: 1, grounded: true });
+		const p = up.craft.position;
+		const wall = box({ x: p.x, y: 10, z: p.z + 10 }, { x: 30, y: 10, z: 2 });
+		const r = coverRules([street, wall]);
+		return { run: up, r };
+	}
+
+	it('facing a wall, G takes cover: it kneels instead of getting out', () => {
+		const { run, r } = stood();
+		expect(coverNow(run, r)).toBe('cover');
+		const out = go(run, player({ g: [0] }), 60, r);
+		expect(out.exited).toBe(0);
+		expect(out.run.foot).toBeNull();
+		expect(out.run.mode?.cover).toBe(true);
+		expect(out.run.craft.position.y).toBeCloseTo(defaultCoverTuning.footHeight, 3);
+		expect(runInCover(out.run)).toBe(true);
+		expect(coverNow(out.run, r)).toBe('rise');
+		// G again stands it up.
+		const up = go(out.run, player({ g: [0] }), 60, r).run;
+		expect(up.mode?.cover).toBe(false);
+		expect(up.craft.position.y).toBeCloseTo(defaultBattloidTuning.footHeight, 3);
+	});
+
+	it('moving stands it up out of cover', () => {
+		const { run, r } = stood();
+		const down = go(run, player({ g: [0] }), 60, r).run;
+		const moved = go(down, player({ walk: [0, 1, 2] }), 40, r).run;
+		expect(moved.mode?.cover).toBe(false);
+		expect(runInCover(moved)).toBe(false);
+	});
+
+	it('with no wall in front, G gets out as before', () => {
+		const r = coverRules([street]);
+		const up = go(createRun(r, 'deck'), player({ stand: true }), 60 * 8, r).run;
+		expect(coverNow(up, r)).toBeNull();
+		expect(go(up, player({ g: [0] }), 30, r).exited).toBe(1);
+	});
+
+	it('with ?crouch=off, G gets out even facing a wall', () => {
+		const { run, r } = stood();
+		const off: RunRules = {
+			...r,
+			guardian: { ...r.guardian!, tuning: { ...r.guardian!.tuning, cover: null } }
+		};
+		expect(coverNow(run, off)).toBeNull();
+		expect(go(run, player({ g: [0] }), 30, off).exited).toBe(1);
 	});
 });
