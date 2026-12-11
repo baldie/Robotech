@@ -211,6 +211,13 @@ export function controlRows(
 					keys: `Click · ${keyOf('fire')}`,
 					pad: `${padOf('fire')} · ${padOf('fighterFire')} in Fighter`,
 					touch: 'Hold the Fire button'
+				},
+				// Battloid's cover (#689, core/guardian/cover): the one context button, facing a wall.
+				{
+					action: 'Battloid: take cover / leave it',
+					keys: `${keyOf('exit')} facing a wall · move to leave`,
+					pad: `${padOf('exit')} facing a wall · move to leave`,
+					touch: 'Take cover button'
 				}
 			]
 		: [];
