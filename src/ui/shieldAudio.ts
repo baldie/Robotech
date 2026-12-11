@@ -2,6 +2,11 @@ import shieldOgg from '../../assets/audio/sfx/shield_hit.ogg?url';
 import shieldAac from '../../assets/audio/sfx/shield_hit.m4a?url';
 import blipOgg from '../../assets/audio/sfx/radar_blip.ogg?url';
 import blipAac from '../../assets/audio/sfx/radar_blip.m4a?url';
+import overheatOgg from '../../assets/audio/sfx/gun_barrel_overheat.ogg?url';
+import overheatAac from '../../assets/audio/sfx/gun_barrel_overheat.m4a?url';
+import dryOgg from '../../assets/audio/sfx/trigger_pulled_but_not_cooled.ogg?url';
+import dryAac from '../../assets/audio/sfx/trigger_pulled_but_not_cooled.m4a?url';
+import { overheatGain } from '../core/audio/overheat';
 import { BLIP, CHIME, RECHARGE, shieldHitDue, shieldHitGain, WARNING } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
@@ -24,6 +29,10 @@ export interface ShieldAudio extends Sfx {
 	recharge(): void;
 	/** The protoculture radar's blip (#415): David's radar_blip, once. */
 	blip(): void;
+	/** The gun pod ran fully out (#799): David's gun_barrel_overheat, once. */
+	overheat(): void;
+	/** The trigger pulled while the pod cools (#799): David's trigger_pulled_but_not_cooled, once. */
+	dry(): void;
 	/** A Zentraedi has spotted you (#449): the sting, synthesised (ui/sting). */
 	sting(): void;
 	/** Cuts whatever is still sounding: a restart (#232 review). */
@@ -112,6 +121,8 @@ const silent: ShieldAudio = {
 	chime() {},
 	recharge() {},
 	blip() {},
+	overheat() {},
+	dry() {},
 	sting() {},
 	stop() {},
 	hush() {}
@@ -136,6 +147,13 @@ export function createShieldAudio(
 	const blipFile = load(ogg ? blipOgg : blipAac);
 	blipFile.catch(() => {});
 	let blipBuffer: AudioBuffer | null = null;
+	// David's gun overheat sounds (#799): loaded with the hit, decoded the same way.
+	const overheatFile = load(ogg ? overheatOgg : overheatAac);
+	overheatFile.catch(() => {});
+	const dryFile = load(ogg ? dryOgg : dryAac);
+	dryFile.catch(() => {});
+	let overheatBuffer: AudioBuffer | null = null;
+	let dryBuffer: AudioBuffer | null = null;
 	let ctx: AudioContext | null = null;
 	let master: GainNode | null = null;
 	let buffer: AudioBuffer | null = null;
@@ -178,6 +196,36 @@ export function createShieldAudio(
 				blipBuffer = decoded;
 			})
 			.catch((error: unknown) => console.warn('Radar blip unavailable:', error));
+		void overheatFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() => load(ogg ? overheatAac : overheatOgg).then((data) => c.decodeAudioData(data)))
+			.then((decoded) => {
+				overheatBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Gun overheat sound unavailable:', error));
+		void dryFile
+			.then((data) => c.decodeAudioData(data))
+			.catch(() => load(ogg ? dryAac : dryOgg).then((data) => c.decodeAudioData(data)))
+			.then((decoded) => {
+				dryBuffer = decoded;
+			})
+			.catch((error: unknown) => console.warn('Trigger-click sound unavailable:', error));
+	}
+
+	/** One of David's gun-lock files, once, at its level (#799); not ready, or muted, nothing. */
+	function once(buffer: AudioBuffer | null, gain: number) {
+		if (!ctx || !master || !buffer || muted || hushed) return;
+		const voice = ctx.createGain();
+		voice.gain.value = gain;
+		voice.connect(master);
+		const source = ctx.createBufferSource();
+		source.buffer = buffer;
+		source.connect(voice);
+		source.onended = () => {
+			source.disconnect();
+			voice.disconnect();
+		};
+		source.start(ctx.currentTime);
 	}
 
 	doc.addEventListener('visibilitychange', () => {
@@ -190,7 +238,11 @@ export function createShieldAudio(
 			'shield_hit.ogg': shieldOgg,
 			'shield_hit.m4a': shieldAac,
 			'radar_blip.ogg': blipOgg,
-			'radar_blip.m4a': blipAac
+			'radar_blip.m4a': blipAac,
+			'gun_barrel_overheat.ogg': overheatOgg,
+			'gun_barrel_overheat.m4a': overheatAac,
+			'trigger_pulled_but_not_cooled.ogg': dryOgg,
+			'trigger_pulled_but_not_cooled.m4a': dryAac
 		},
 		state: () => (refused ? 'refused' : (ctx?.state ?? 'none')),
 		codec: () => codec,
@@ -315,6 +367,12 @@ export function createShieldAudio(
 		recharge() {
 			// The chime's synth again (#692): a rising triad, lower and quicker.
 			notes(RECHARGE);
+		},
+		overheat() {
+			once(overheatBuffer, overheatGain('gun_barrel_overheat'));
+		},
+		dry() {
+			once(dryBuffer, overheatGain('trigger_pulled_but_not_cooled'));
 		},
 		sting() {
 			// Synthesised like the warning: no decode; muted, it is not started at all.

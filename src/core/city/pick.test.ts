@@ -15,6 +15,7 @@ import {
 	pickShutters,
 	pickOffices,
 	wantsChase,
+	wantsSong,
 	wantsInterior
 } from './pick';
 import { defaultGravity } from '../flight/gravity';
@@ -79,6 +80,14 @@ describe('wantsChase (#392)', () => {
 		expect(wantsChase('?at=%20CHASE')).toBe(true);
 		expect(wantsChase('?at=inside')).toBe(false);
 		expect(wantsChase('')).toBe(false);
+	});
+});
+
+describe('wantsSong (#786)', () => {
+	it('is asked for by ?at=song only: capture and debug', () => {
+		expect(wantsSong('?biome=city&at=song')).toBe(true);
+		expect(wantsSong('?at=chase')).toBe(false);
+		expect(wantsSong('')).toBe(false);
 	});
 });
 
