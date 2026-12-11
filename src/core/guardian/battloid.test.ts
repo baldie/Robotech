@@ -26,6 +26,7 @@ import {
 	type GuardianWorld,
 	type ModeState
 } from './guardian';
+import { oldBattloidPace, pickGuardian } from './mode';
 
 const tuning: GuardianTuning = { ...defaultGuardianTuning, battloid: { ...defaultBattloidTuning } };
 const b = defaultBattloidTuning;
@@ -153,12 +154,12 @@ describe('standing up and crouching', () => {
 });
 
 describe('Battloid on the street', () => {
-	it('walks on the stick, slower than Guardian, and never rolls', () => {
+	it('walks on the stick, faster than Guardian (#789), and never rolls', () => {
 		const robot = run(battloid(), at(b.footHeight), { ...still, pitch: -1, roll: 1 }, 4);
 		const walker = run(guardian(), at(tuning.footHeight), { ...still, pitch: -1 }, 4);
 		expect(robot.craft.speed).toBeCloseTo(b.walkSpeed, 0);
-		expect(b.walkSpeed).toBeLessThan(tuning.walkSpeed);
-		expect(walker.craft.speed).toBeGreaterThan(robot.craft.speed);
+		expect(b.walkSpeed).toBeGreaterThan(tuning.walkSpeed);
+		expect(robot.craft.speed).toBeGreaterThan(walker.craft.speed);
 		expect(up(robot.craft.orientation).y).toBeCloseTo(1, 6);
 		expect(heading(robot.craft.orientation)).not.toBeCloseTo(heading(east), 1);
 		expect(robot.craft.position.y).toBeCloseTo(b.footHeight, 3);
@@ -183,6 +184,36 @@ describe('tuningAt', () => {
 		expect(tuningAt(tuning, 0).walkSpeed).toBe(tuning.walkSpeed);
 		expect(tuningAt(tuning, 1).walkSpeed).toBe(b.walkSpeed);
 		expect(tuningAt(tuning, 0.5).footHeight).toBeCloseTo((tuning.footHeight + b.footHeight) / 2, 6);
+	});
+});
+
+describe('Battloid pace (#789)', () => {
+	it('moves and turns faster than Guardian, every number', () => {
+		const g = defaultGuardianTuning;
+		expect(b.walkSpeed).toBeGreaterThan(g.walkSpeed * 1.2);
+		expect(b.reverseSpeed).toBeGreaterThan(g.reverseSpeed);
+		expect(b.dashSpeed).toBeGreaterThan(g.dashSpeed);
+		expect(b.strafeSpeed).toBeGreaterThan(g.strafeSpeed * 1.2);
+		expect(b.turnRate).toBeGreaterThan(g.turnRate * 1.2);
+	});
+
+	it('walks further and turns further in a second than Guardian does', () => {
+		const walk = { ...still, pitch: -1 };
+		const turn = { ...still, yaw: 1, ground: { turn: 1, strafe: 0 } };
+		const dist = (m: ModeState, h: number) => {
+			const c = run(m, at(h), walk, 3).craft;
+			return Math.hypot(c.position.x, c.position.z);
+		};
+		expect(dist(battloid(), b.footHeight)).toBeGreaterThan(dist(guardian(), tuning.footHeight));
+		const spun = (m: ModeState, h: number) =>
+			Math.abs(heading(run(m, at(h), turn, 1).craft.orientation) - heading(east));
+		expect(spun(battloid(), b.footHeight)).toBeGreaterThan(spun(guardian(), tuning.footHeight));
+	});
+
+	it('?battloidpace=old brings back the slower Battloid', () => {
+		expect(pickGuardian('', 'city')!.battloid).toEqual(defaultBattloidTuning);
+		expect(pickGuardian('?battloidpace=old', 'city')!.battloid).toEqual(oldBattloidPace);
+		expect(oldBattloidPace.walkSpeed).toBeLessThan(defaultGuardianTuning.walkSpeed);
 	});
 });
 
