@@ -138,6 +138,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Macross City as a plain grid again: no diagonal avenue across it, no superblocks. The same city otherwise, to compare',
 		issue: 664
 	}),
+	// `?nearradar=off` (core/onfoot/radar pickNearRadar, render/city/biome cassetteKit): the
+	// near radar is the standard since #690 (only the nearest 3 protoculture, the disc and
+	// the stereo always marked); this brings back the #654 radar to compare, until decided.
+	toggle({
+		param: 'nearradar',
+		on: 'off',
+		label: 'Old radar',
+		about:
+			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
+		issue: 690
+	}),
 	// `?sdf1=old` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b, mission/breach
 	// sdf1Layout): the new CGTrader SDF-1 is the standard since #595 (verdict B); this
 	// brings back the old one, the kill switch, until it is deleted.

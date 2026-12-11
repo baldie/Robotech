@@ -25,12 +25,15 @@ export const LOOT_KINDS: readonly LootKind[] = [
 	'toolkit'
 ];
 
-/** What the radar marks: a pickup by its kind, a foe (#654), or the spare Veritech waiting at its bay (#676). */
-export type RadarKind = LootKind | 'foe' | 'spare';
+/**
+ * What the radar marks: a pickup by its kind, a foe (#654), the spare
+ * Veritech waiting at its bay (#676), or the stereo in its radio shop (#690).
+ */
+export type RadarKind = LootKind | 'foe' | 'spare' | 'stereo';
 
 /** A radar mark's shape on the pilot's storey: told apart by shape as well as colour. */
 export type LootShape =
-	'dot' | 'square' | 'diamond' | 'ring' | 'star' | 'plus' | 'wedge' | 'fighter';
+	'dot' | 'square' | 'diamond' | 'ring' | 'star' | 'plus' | 'wedge' | 'fighter' | 'boombox';
 
 /*
  * Taste call (taste:ui, #556; a guess not yet seen by David, Taste.md): one
@@ -79,11 +82,30 @@ export const SPARE_LOOK: { readonly colour: string; readonly shape: LootShape } 
 	shape: 'fighter'
 };
 
-/** How the radar draws a kind (#556, #654, #676). */
+/*
+ * Taste call (taste:ui, #690; a guess, not yet seen by David): the stereo on
+ * the radar is Minmei's tape's pink (#556), the two ends of one errand, told
+ * apart by shape: the tape a star, the stereo a boombox (a body wider than
+ * tall, two speaker holes and a handle). No other mark is that shape; its
+ * colour is the tape's, so loot.test.ts holds it ΔE 13 from every other
+ * pickup, the foe and the spare, as the tape is.
+ */
+export const STEREO_LOOK: { readonly colour: string; readonly shape: LootShape } = {
+	colour: LOOT_LOOK.cassette.colour,
+	shape: 'boombox'
+};
+
+/** How the radar draws a kind (#556, #654, #676, #690). */
 export const radarLook = (
 	kind: RadarKind
 ): { readonly colour: string; readonly shape: LootShape } =>
-	kind === 'foe' ? FOE_LOOK : kind === 'spare' ? SPARE_LOOK : LOOT_LOOK[kind];
+	kind === 'foe'
+		? FOE_LOOK
+		: kind === 'spare'
+			? SPARE_LOOK
+			: kind === 'stereo'
+				? STEREO_LOOK
+				: LOOT_LOOK[kind];
 
 /** A kind's colour as sRGB, 0 to 1 a channel, for a shader. */
 export function lootRgb(kind: LootKind): [number, number, number] {

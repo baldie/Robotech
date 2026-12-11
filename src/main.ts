@@ -74,6 +74,8 @@ import {
 import { musicDuck } from './core/audio/cassetteSong';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
+import type { CassetteSites } from './core/cassette/sites';
+import type { ShopBoard } from './core/cassette/boards';
 import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
 import { pickIntruderAi } from './core/mission/tactics';
 import {
@@ -215,6 +217,13 @@ import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare'
 import { TAKEOFF } from './core/spare/takeoff';
 import type { BayView } from './render/city/bayView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
+import {
+	createShopMarks,
+	pickShopMarks,
+	shopMarkElement,
+	shopMarks,
+	type ShopMarkKind
+} from './ui/hud/shopMark';
 import { mountFps } from './ui/hud/fps';
 import { createPadReplay } from './ui/hud/replay';
 import {
@@ -944,6 +953,10 @@ const lockReticle = createLockReticle(document.body);
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
 const alertMark = createAlertMark(document.body);
 const machineMarker = createMachineMark(document.body);
+// Minmei's disc and the stereo while you fly (#690); `?shopmark=off` the debug kill switch.
+const shopMarker = createShopMarks(
+	pickShopMarks(search) ? shopMarkElement(document.body) : () => null
+);
 /**
  * First contact this pass (#221 review): the Missiles button waits for it, so
  * free flight's first seconds are as they were. It carries on into the city
@@ -1408,6 +1421,13 @@ function depotFrame(eye: Vec3, live: boolean) {
 	if (document.body.dataset['toolkit'] !== said) document.body.dataset['toolkit'] = said;
 }
 let cassetteView: CassetteView | null = null;
+/** Where a shop's mark sits while flying (#690): its billboard's middle, or over its door without one. */
+function shopPoint(kind: ShopMarkKind, sites: CassetteSites, boards: readonly ShopBoard[]): Vec3 {
+	const b = boards.find((x) => x.shop === (kind === 'disc' ? 'records' : 'radio'));
+	if (b) return { x: b.x, y: b.y + b.height / 2, z: b.z };
+	const at = (kind === 'disc' ? sites.store : sites.stereo).at;
+	return { x: at.x, y: at.y + 6, z: at.z };
+}
 let cassetteAudio: CassetteAudio | null = null;
 let cassetteAudioAsked = false;
 // Minmei's disc (#548, #555): while it is carried, its drawing and name just
@@ -1434,6 +1454,12 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	// A shop's building fallen (#531): its fittings and signs go with it.
 	const ruins = ruinsNow();
 	cassetteView?.frame(c.phase, eye, ruins ? (id) => ruins.ruins.fallen(id) : undefined);
+	// The shops' rooftop billboards (#690), each gone with its building.
+	const boards = kit.boardView();
+	boards?.frame(ruins ? (id) => ruins.ruins.fallen(id) : undefined);
+	const boardsSaid = boards ? String(boards.stats().drawCalls) : '';
+	if ((document.body.dataset['shopBoards'] ?? '') !== boardsSaid)
+		document.body.dataset['shopBoards'] = boardsSaid;
 	// What it drew, for a headless check.
 	const drawn = cassetteView?.stats();
 	const said = drawn ? `${drawn.drawCalls}:${drawn.triangles}` : '';
@@ -2568,6 +2594,25 @@ engine.runRenderLoop(() => {
 			? machineMark(!!run.foot, underAttack(run.hangar, run.clock, spareTuning), seekingSpare)
 			: null;
 	machineMarker.update(machine, machine ? game.project(pose.position) : null);
+	// Minmei's disc and the stereo while you fly (#690): over their shops' billboards.
+	const shopKit = (arrivalCity?.city ?? city)?.cassette ?? null;
+	const shopSites = rules.cassette?.sites ?? null;
+	const shopsShown =
+		shopKit && shopSites
+			? shopMarks(run.cassette?.phase, {
+					flying: !run.foot && !run.autopilot,
+					ended: ended !== null
+				})
+			: [];
+	shopMarker.update(
+		shopsShown.map((kind) => ({
+			kind,
+			at: game.project(shopPoint(kind, shopSites!, shopKit!.boards()))
+		}))
+	);
+	const shopsSaid = shopsShown.join(' ');
+	if ((document.body.dataset['shopMarks'] ?? '') !== shopsSaid)
+		document.body.dataset['shopMarks'] = shopsSaid;
 	// The lock (#221) round the intruder, where it is drawn.
 	const lockAt = launchable && sensors ? missileTarget(run) : null;
 	// On a wave's escort (#447), where it is; on the lead, where it was drawn.
