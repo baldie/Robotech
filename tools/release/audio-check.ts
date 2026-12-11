@@ -427,7 +427,7 @@ export async function measureGraze(
 	if (!(await page.evaluate('!!globalThis.__robotechShield'))) return null;
 	// ?intro=0 has no launch press: any key starts the sound, as for a player.
 	await page.locator('#scene').focus();
-	await page.keyboard.press('KeyX');
+	await page.keyboard.press('KeyZ');
 	if (!(await grazed(page, 0))) return null;
 	const hit = await watched(page, SHIELD_READS);
 	const hits = (await page.evaluate('globalThis.__robotechShield.hits()')) as number;
