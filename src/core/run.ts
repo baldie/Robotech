@@ -82,6 +82,7 @@ import type { Sdf1Layout } from './mission/breach';
 import { doorsSealed } from './mission/doors';
 import {
 	createMission,
+	lookRotation,
 	endingVisual,
 	stepMission,
 	type MissionStart,
@@ -121,8 +122,10 @@ import {
 	createCassette,
 	cassetteOffer,
 	cutsceneOn,
+	freeSpot,
 	hearsSong,
 	holdPoint,
+	standAt,
 	shotEye,
 	spellbound,
 	stepHeld,
@@ -409,6 +412,12 @@ export interface RunRules {
 	readonly cassette?: {
 		readonly sites: CassetteSites;
 		readonly tops: (x: number, z: number) => number;
+		/**
+		 * Where held Zentraedi stand on the street before the shop, best first
+		 * (#786, core/cassette/sites holdSpots): their soles. Absent, along the
+		 * street (cassette holdPoint).
+		 */
+		readonly spots?: readonly Vec3[];
 		readonly tuning: CassetteTuning;
 	} | null;
 	/**
@@ -894,6 +903,55 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 }
 
 /**
+ * `?at=song` (#786, capture and debug only): the song already playing, the
+ * fighter held still over the street beside the stereo's shop looking at it,
+ * and the wave's foes loose high over the street, to watch them come down
+ * onto their feet before the shop. The run as it is without the cassette.
+ */
+export function stageSong(run: Run, rules: RunRules): Run {
+	const c = rules.cassette;
+	if (!c || !run.lead) return run;
+	const { door, out } = c.sites.stereo;
+	const spot = c.spots?.[0] ?? holdPoint(c.sites, 0, c.tuning);
+	// Along the street, toward the middle of the city: the eye never ends up in the hold's wall.
+	const way = -out.z * spot.x + out.x * spot.z > 0 ? -1 : 1;
+	const along = { x: -out.z * way, y: 0, z: out.x * way };
+	const eye = { x: spot.x + along.x * 75, y: 32, z: spot.z + along.z * 75 };
+	const mid = { x: (door.a[0] + door.b[0]) / 2, y: 6, z: (door.a[1] + door.b[1]) / 2 };
+	const look = sub(mid, eye);
+	const n = length(look) || 1;
+	const craft = {
+		...run.craft,
+		position: eye,
+		orientation: lookRotation({ x: look.x / n, y: look.y / n, z: look.z / n }),
+		speed: 0
+	};
+	// High over the street, each its own way off: loose, on its legs if it has them.
+	const loose = (foe: Lead, k: number): Lead => {
+		const off = (k - 1) * 40;
+		const at = {
+			x: spot.x - along.x * 60 + out.x * off,
+			y: 120 + 15 * k,
+			z: spot.z - along.z * 60 + out.z * off
+		};
+		const up = { ...foe, position: at, before: at, drop: null };
+		return asWalker(rules.roam ? startRoam(up, rules.roam, k) : up, rules.pods);
+	};
+	const waves = run.waves && {
+		...run.waves,
+		escorts: run.waves.escorts.map((e, k) => loose(e, k + 1))
+	};
+	return {
+		...run,
+		craft,
+		craftBefore: craft,
+		lead: loose(run.lead, 0),
+		waves,
+		cassette: { phase: 'playing', playedAt: run.clock, shot: null }
+	};
+}
+
+/**
  * The stereo destroyed (#450): beside a Zentraedi blowing up, by a dumbfire,
  * or with its building (core/cassette wreckBuilding). The song cuts out and
  * every Zentraedi it held wakes; a boss still reeling reels on.
@@ -929,13 +987,20 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 		return { ...step, run: silenceStereo(run), cassette: { ...event, silenced: true } };
 	// The song plays alone for its beat first (#748): nobody notices it yet.
 	if (!beatOver(c, run.clock, tuning)) return step;
-	const take = (foe: Lead | null, slot: number): Lead | null => {
+	// Each the song takes stands on the street at its own spot before the shop
+	// (#786): the first no other held one stands at.
+	const taken: Vec3[] = [run.lead, ...(run.waves?.escorts ?? [])]
+		.filter((f) => f?.transfix && f.transfix.state !== 'woken')
+		.map((f) => f!.transfix!.hold);
+	const take = (foe: Lead | null): Lead | null => {
 		if (!foe || foe.transfix || foe.drop || !engaged(foe)) return foe;
 		if (!hearsSong(foe.position, sites, tuning)) return foe;
-		return transfix(foe, holdPoint(sites, slot, tuning), rules.tops, tuning);
+		const feet = freeSpot(rules.spots ?? [], taken, sites, tuning);
+		taken.push(feet);
+		return transfix(foe, standAt(foe, feet, tuning), rules.tops, tuning);
 	};
-	const lead = take(run.lead, 0);
-	const escorts = run.waves?.escorts.map((e, k) => take(e, k + 1)!) ?? null;
+	const lead = take(run.lead);
+	const escorts = run.waves?.escorts.map((e) => take(e)!) ?? null;
 	let cassette = c;
 	if (beatEnds(c, run.clock, STEP_MS, tuning)) {
 		// The cutscene's: the nearest the song took, the step its beat ends.

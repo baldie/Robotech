@@ -16,8 +16,10 @@ import {
 	createCassette,
 	cutsceneOn,
 	hearsSong,
+	freeSpot,
 	holdPoint,
 	shotEye,
+	standAt,
 	spellbound,
 	stepHeld,
 	stereoBlown,
@@ -26,7 +28,9 @@ import {
 	wreckBuilding
 } from './cassette';
 import { cassetteSites, OWN_DESK_TOP, type CassetteSites, type Shop } from './sites';
-import { checkSites } from './sites.checks';
+import { CRAFTS } from '../craft';
+import { multiply } from '../math';
+import { checkHoldSpots, checkSites } from './sites.checks';
 
 const shop = (building: number, at: Vec3, out = { x: 0, z: 1 }): Shop => ({
 	building,
@@ -139,7 +143,7 @@ describe("Minmei's cassette (#450)", () => {
 
 	it('turns a Zentraedi to the sound, looks up, then takes it slowly to its spot before the shop', () => {
 		const start = foe({ x: 600, y: 52, z: 40 }, { x: 1, y: 0, z: 0 });
-		const hold = holdPoint(sites, 0);
+		const hold = standAt(start, holdPoint(sites, 0));
 		let held = transfix(start, hold, () => 0);
 		expect(held.transfix!.state).toBe('held');
 		expect(spellbound(held)).toBe(true);
@@ -192,6 +196,72 @@ describe("Minmei's cassette (#450)", () => {
 		expect(Math.hypot(spots[1]!.x - spots[2]!.x, spots[1]!.z - spots[2]!.z)).toBeCloseTo(
 			2 * CASSETTE.holdSpread
 		);
+	});
+
+	// #786 (David): "mezmerized intruders should be standing on the ground in front of the radio".
+	const pod = (at: Vec3) =>
+		foe(at, { x: 1, y: 0, z: 0 }, { walker: { stand: 13, grounded: false, stride: 0, hopMs: 0 } });
+
+	it('brings a battle pod down from high in the air onto its feet on the street before the stereo (#786)', () => {
+		const start = pod({ x: 650, y: 140, z: 60 });
+		const feet = holdPoint(sites, 0);
+		let held = transfix(start, standAt(start, feet), () => 0);
+		held = run(held, 120_000);
+		// Its soles on the street, its body its stand over them.
+		expect(held.position.y - held.walker!.stand).toBeCloseTo(0, 3);
+		expect(held.walker!.grounded).toBe(true);
+		expect(held.moving).toBe(false);
+		// In front of the shop: out of its door, within a street's width.
+		const { out } = sites.stereo;
+		const dx = held.position.x - sites.stereo.at.x;
+		const dz = held.position.z - sites.stereo.at.z;
+		expect(dx * out.x + dz * out.z).toBeGreaterThan(5);
+		expect(Math.hypot(dx, dz)).toBeLessThan(30);
+		// Facing the shop, upright.
+		const f = rotateVector(held.orientation, { x: 0, y: 0, z: 1 });
+		expect(f.x * -out.x + f.z * -out.z).toBeGreaterThan(0.9);
+		expect(rotateVector(held.orientation, { x: 0, y: 1, z: 0 }).y).toBeGreaterThan(0.99);
+		// Still standing there long after.
+		expect(run(held, 30_000).position).toEqual(held.position);
+	});
+
+	it('walks a pod already on the street to its spot on its feet, not up into the air (#786)', () => {
+		const start = pod({ x: 380, y: 13, z: 14 });
+		const feet = holdPoint(sites, 0);
+		let held = transfix(start, standAt(start, feet), () => 0);
+		for (let t = 0; t < 60_000; t += STEP_MS) {
+			held = stepHeld(held, sites.stereo.at, STEP_MS);
+			expect(held.position.y).toBeCloseTo(13, 3);
+		}
+		expect(held.walker!.grounded).toBe(true);
+		expect(held.walker!.stride).toBeGreaterThan(50);
+	});
+
+	it('stands the power armour (pods off) upright on its feet too, never chest-down in the air (#786)', () => {
+		const start = foe({ x: 650, y: 120, z: 60 });
+		let held = transfix(start, standAt(start, holdPoint(sites, 0)), () => 0);
+		held = run(held, 120_000);
+		expect(held.position.y).toBeCloseTo(CASSETTE.armourStand, 3);
+		// The model as drawn (its alignment inside the pivot) stands up straight.
+		const drawn = multiply(held.orientation, CRAFTS.queadluun.alignment);
+		expect(rotateVector(drawn, { x: 0, y: 1, z: 0 }).y).toBeGreaterThan(0.99);
+	});
+
+	it('gives each the song takes its own spot, and none twice (#786)', () => {
+		const spots = [holdPoint(sites, 0), holdPoint(sites, 1)];
+		const first = freeSpot(spots, [], sites);
+		expect(first).toBe(spots[0]);
+		const second = freeSpot(spots, [standAt(pod(first), first)], sites);
+		expect(second).toBe(spots[1]);
+		// Past the list, along the street, still free.
+		const third = freeSpot(spots, [first, second], sites);
+		expect(Math.hypot(third.x - first.x, third.z - first.z)).toBeGreaterThan(1);
+		expect(Math.hypot(third.x - second.x, third.z - second.z)).toBeGreaterThan(1);
+	});
+
+	it('finds standing spots on the street before the real stereo, clear of the city and each other (#786)', () => {
+		const layout = macrossCity(7);
+		checkHoldSpots(layout, cassetteSites(layout)!, 'seed 7');
 	});
 
 	it('only staggers the boss: it reels where it is a few seconds, then shakes it off', () => {

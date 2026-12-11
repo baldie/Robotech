@@ -28,6 +28,7 @@ import {
 	raiseSpare,
 	runThrust,
 	engineLit,
+	stageSong,
 	stepRun,
 	suspendRun,
 	type Run,
@@ -42,7 +43,8 @@ import {
 	pickBiome,
 	pickFoot,
 	wantsChase,
-	wantsDoors
+	wantsDoors,
+	wantsSong
 } from './core/city/pick';
 import {
 	aiEditEnabled,
@@ -534,7 +536,9 @@ const grazeTuning = { ...defaultGrazeTuning };
 // `?at=chase` (#392, Options > Experimental > Start in) opens the same city with
 // the arrival already over: the craft level, the intruder ahead, the chase live.
 // `?at=doors` (#594, capture and debug): the same, the fighter held still facing the end wall's doors.
-const startDoors = wantsDoors(search);
+// `?at=song` (#786, capture and debug): the same, the song already playing and the foes high over the stereo's street.
+const startSong = wantsSong(search);
+const startDoors = wantsDoors(search) || startSong;
 const startChase = wantsChase(search) || startDoors;
 const startArriving =
 	biome === 'city' && (new URLSearchParams(search).get('at') === 'arrival' || startChase);
@@ -691,7 +695,14 @@ function reachFinder(city: CityBiome): ReachFinder | null {
 function cassetteRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['cassette']> | null {
 	if (!cassetteOn || !afoot) return null;
 	const sites = city.cassette.sites();
-	return sites ? { sites, tops: city.cassette.tops, tuning: cassetteTuning(search) } : null;
+	return sites
+		? {
+				sites,
+				tops: city.cassette.tops,
+				spots: city.cassette.spots(),
+				tuning: cassetteTuning(search)
+			}
+		: null;
 }
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
@@ -1044,6 +1055,9 @@ const frame = createReadySignal(window);
 /** `?at=doors` (#594, capture): the fighter where the arrival ends, turned back to the way in. */
 function facingDoors(r: Run): Run {
 	const way = rules.arrival;
+	if (startSong) {
+		return stageSong(r, rules);
+	}
 	if (!startDoors || !way) return r;
 	const to = sub(way.hole, r.craft.position);
 	const n = length(to) || 1;
@@ -2648,6 +2662,16 @@ engine.runRenderLoop(() => {
 				? `${roam.brain.action ?? '-'}:${loose.position.x.toFixed(0)},${loose.position.y.toFixed(0)},${loose.position.z.toFixed(0)}`
 				: '';
 		if (document.body.dataset['roam'] !== doing) document.body.dataset['roam'] = doing;
+		// The song's held (#786): each one's state and soles, `;` apart, for a headless check.
+		const held = [run.lead, ...(run.waves?.escorts ?? [])]
+			.filter((f) => f?.transfix && leadAlive(f))
+			.map((f) => {
+				const p = f!.position;
+				const soles = p.y - (f!.walker?.stand ?? CASSETTE.armourStand);
+				return `${f!.transfix!.state}:${p.x.toFixed(0)},${soles.toFixed(1)},${p.z.toFixed(0)}${f!.walker?.grounded ? ':feet' : ''}`;
+			})
+			.join(';');
+		if (document.body.dataset['song'] !== held) document.body.dataset['song'] = held;
 	}
 	const thrust = runThrust(run, input.throttle, wake);
 	// The spare waiting for its pilot is dark and silent (#730, `?sparethrust=on` lets it idle).
