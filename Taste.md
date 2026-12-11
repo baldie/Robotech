@@ -26,7 +26,7 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 | ui | 10 | 5 | 1 |
 | colour-lighting | 10 | 0 | 0 |
 | audio | 5 | 3 | 0 |
-| pacing | 6 | 0 | 0 |
+| pacing | 7 | 0 | 0 |
 
 No category is at the limit. Recount with
 `npm run gh:app -- issue list --state open --label decision --json number,labels`.
@@ -286,6 +286,9 @@ still get cards.
 - **[#720](https://github.com/baldie/Robotech/issues/720) The shield hit: the level and the rapid-fire guard a guess, not yet seen by David.** No card: the sound is David's own `shields_hit.wav`, replacing #190's placeholder, so only the mix is ours. It plays each time the shield absorbs a hit on the player (a graze, enemy fire, a backblast); a hit with the shield down plays the warning alone, never the shield. 0.36 at full strength, eased softer for a glancing hit: his file is 2 dB louder than the placeholder, so it lands where that sat at 0.45, about level with the jet loop and under the catapult. Rapid fire: a hit within 0.1 s of the last sounding one is dropped, and a new one cuts the one still ringing, so a burst reads as a rattle of strikes, never a buzz or a pile-up. `?shieldsfx=off` is the kill switch. `SHIELD_HIT_GAIN` and `SHIELD_HIT_GAP_S` in `src/core/audio/shield.ts`.
 
 ## pacing
+
+- **[#733](https://github.com/baldie/Robotech/issues/733) Learned enemies are standard: seen by David.** David, 2026-12-10, after #697's fix (PR #716): "we're keeping learned enemies - I like the way the Regult battle pod is behaving". The Regults in the city run on the learned mind (#627, with #697's roam and trigger rules) by default; the Options > Experimental entry is gone. `?learned=off` is the debug kill switch back to the hand-written rules. `learnedEnabled` in `src/core/mind/enabled.ts`.
+  *Rule:* an enemy that moves on its own, with its own roam and no fixed script, reads better than a scripted one; keep the emergent mind (#627) as the default.
 
 - **[#690](https://github.com/baldie/Robotech/issues/690) Only the nearest 3 protoculture on the radar: guess, not yet seen by David.** No card (pacing; David, 2026-12-10, said yes to "only the protoculture near you, with the disc and stereo always marked"). The scope draws the protoculture of the 3 buildings nearest the pilot that still hide some (on the scope within 60 m, or a pip on its edge out to 150 m) and no others; the blip keeps #654's sparing rules and sounds only for those 3, on foot and from the Veritech. The disc and the stereo never blip now (steady marks; see ui). Standard; Options > Experimental > Old radar (`?nearradar=off`) brings back #654's radar. `RADAR.nearest` in `src/core/onfoot/radar.ts`.
 
