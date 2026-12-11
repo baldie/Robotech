@@ -307,29 +307,10 @@ function aim(yaw: number, pitch: number): SpawnPose['orientation'] {
  * blocks (robotech_com_macross_city_streets.jpg). Debug only.
  */
 function lookPose(layout: CityLayout, at: string | undefined): SpawnPose | undefined {
-	if (
-		!at ||
-		![
-			'canyon',
-			'lobby',
-			'vanish',
-			'lookup',
-			'aerial',
-			'overview',
-			'avenue',
-			'bulge',
-			'corner'
-		].includes(at)
-	)
+	if (!at || !['canyon', 'lobby', 'vanish', 'lookup', 'aerial', 'overview', 'avenue'].includes(at))
 		return undefined;
 	// #664's: `overview` high over the -x end, looking down the hold over the roofs; `avenue` a fighter's
 	// height down the diagonal avenue toward the window wall.
-	// #672's, fixed so the straight-walled city is seen from the same spot: `bulge` high over the
-	// south wall's middle, looking down at it; `corner` high toward the -x, -z corner.
-	if (at === 'bulge')
-		return { position: { x: -35, y: 330, z: -120 }, orientation: aim(Math.PI, -0.85) };
-	if (at === 'corner')
-		return { position: { x: -760, y: 330, z: -260 }, orientation: aim((-3 * Math.PI) / 4, -0.62) };
 	if (at === 'overview')
 		return { position: { x: -1150, y: 260, z: 0 }, orientation: aim(Math.PI / 2, -0.42) };
 	const way = layout.ways?.find((w) => w.kind === 'avenue');
