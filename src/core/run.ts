@@ -40,6 +40,9 @@ import {
 	knockNose,
 	shieldFraction,
 	strikeShield,
+	holdShield,
+	refillStarts,
+	watched,
 	touchShield,
 	raiseShield,
 	lowerShield,
@@ -97,7 +100,7 @@ import { entryLead } from './guide/entry';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
-import { noises, type Noise } from './guide/alert';
+import { clearLine, noises, type Noise } from './guide/alert';
 import {
 	createCassette,
 	cassetteOffer,
@@ -587,6 +590,8 @@ export interface RunStep {
 		/** It landed from a jump or a fall this fast (m/s down) (#416); absent for none. */
 		readonly landed?: number;
 	};
+	/** The shield started to refill this step (#692): out of the fight, its cue. */
+	readonly recharge?: true;
 	/** Death this step (#441): a hit landed on the bare hull, and whether it was the killing blow. */
 	readonly death?: { readonly hull: boolean; readonly mia: boolean };
 	/**
@@ -790,7 +795,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		),
 		rules
 	);
-	const sung = rules.cassette ? song(done, rules.cassette) : done;
+	const calmed = steady(done, rules);
+	const sung = rules.cassette ? song(calmed, rules.cassette) : calmed;
 	return rules.roam?.alert ? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } } : sung;
 }
 
@@ -1217,7 +1223,8 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 						{
 							strength: Math.min(1, 0.4 + blow.damage / 2),
 							direction: blow.from,
-							damage: blow.damage
+							damage: blow.damage,
+							range: blow.range
 						},
 						run.clock,
 						rules.shield
@@ -1251,7 +1258,8 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 					{
 						strength: Math.min(1, 0.4 + blow.damage / 2),
 						direction: blow.from,
-						damage: blow.damage
+						damage: blow.damage,
+						range: blow.range
 					},
 					run.clock,
 					rules.shield
@@ -1482,6 +1490,34 @@ function backblast(step: RunStep, rules: RunRules): RunStep {
 		hit,
 		...(hull || mia || was ? { death: { hull: hull || !!was?.hull, mia: mia || !!was?.mia } } : {})
 	};
+}
+
+/**
+ * Out of the fight (#692), once everything has moved and hit: every
+ * `lookMs` a live foe within reach with a clear line on the machine holds
+ * the shield's refill, and the step the refill starts carries its cue.
+ * Without the city's streets (no roam), only hits hold it. `covered` is
+ * where cover (#689) will plug in; nothing sets it yet.
+ */
+function steady(step: RunStep, rules: RunRules): RunStep {
+	const tuning = rules.shield;
+	if (!tuning) return step;
+	let { run } = step;
+	const calm = tuning.calm;
+	const world = rules.roam?.world;
+	if (calm && world) {
+		const now = Math.floor(run.clock / calm.lookMs);
+		if (now !== Math.floor((run.clock - STEP_MS) / calm.lookMs)) {
+			const clear = (from: Vec3, to: Vec3) => clearLine(world, from, to);
+			if (watched(run.craft.position, foesOf(run), clear, calm, false)) {
+				const shield = holdShield(run.shield, run.clock, tuning);
+				if (shield !== run.shield) run = { ...run, shield };
+			}
+		}
+	}
+	const recharge = refillStarts(run.shield, run.clock - STEP_MS, run.clock, tuning);
+	if (run === step.run && !recharge) return step;
+	return { ...step, run, ...(recharge ? { recharge: true as const } : {}) };
 }
 
 /**
