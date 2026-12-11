@@ -133,6 +133,16 @@ import {
 import { clearTrail, createTrail, dropCrumb } from './core/guide/trail';
 import { createTrailView } from './render/guide/trail';
 import { createSmokeView } from './render/smoke';
+import { createBoomView } from './render/boom';
+import {
+	BOOM,
+	BOOM_LOW_POWER,
+	boomShake,
+	clearBooms,
+	createBooms,
+	pickBigBoom,
+	startBoom
+} from './core/boom/boom';
 import {
 	SMOKE,
 	SMOKE_LOW_POWER,
@@ -1061,6 +1071,31 @@ const hullSmoke = death
 			return { puffs, view: createSmokeView(game.scene, puffs) };
 		})()
 	: null;
+// The intruder's death explosion (#797, standard): a fireball rolling into
+// cel smoke, and a shake by how near it was. `?bigboom=off` is its kill switch.
+const bigBoom = pickBigBoom(search)
+	? (() => {
+			const booms = createBooms(isLowPower() ? BOOM_LOW_POWER : BOOM);
+			return { booms, view: createBoomView(game.scene, booms) };
+		})()
+	: null;
+/** Capture and test only: metres ahead of the eye to set off one boom (`?boomat=`), 0 for none. */
+let boomAt = Math.max(0, Number(new URLSearchParams(search).get('boomat')) || 0);
+/**
+ * An intruder down at `at` (#220, #221): the kill's star and its explosion, and
+ * with the big boom (#797) the fireball, its smoke and the shake.
+ */
+function intruderDown(at: Vec3) {
+	gunView.kill(at);
+	engineSound.film.kill();
+	// Intruders down so far, for a headless check.
+	document.body.dataset['downed'] = String(Number(document.body.dataset['downed'] ?? 0) + 1);
+	if (!bigBoom) return;
+	startBoom(bigBoom.booms, at, run.clock);
+	const ear = run.foot?.position ?? run.craft.position;
+	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
+	graze.jolt(boomShake(d, prefersReducedMotion()));
+}
 /** Ms since the damaged hull's last alarm and last spark (#441). */
 let alarmMs = 0;
 let sparkMs = 0;
@@ -1952,6 +1987,7 @@ function reset(again = false) {
 	intruderGunView.reset();
 	missileView.reset();
 	clearPuffs(smokePuffs);
+	if (bigBoom) clearBooms(bigBoom.booms);
 	if (hullSmoke) clearPuffs(hullSmoke.puffs);
 	alarmMs = 0;
 	sparkMs = 0;
@@ -2328,8 +2364,7 @@ engine.runRenderLoop(() => {
 			if (step.gun.cue === 'overheat') shieldSound.overheat();
 			else if (step.gun.cue === 'dry') shieldSound.dry();
 			if (step.gun.events.includes('killed') && (step.gun.killedAt ?? run.lead)) {
-				gunView.kill(step.gun.killedAt ?? run.lead!.position);
-				engineSound.film.kill();
+				intruderDown(step.gun.killedAt ?? run.lead!.position);
 				// Its wreck comes down and leaves its scorch (#788).
 				wrecksDown.push(step.gun.killedAt ?? run.lead!.position);
 			}
@@ -2356,8 +2391,7 @@ engine.runRenderLoop(() => {
 				);
 			}
 			if (step.missiles.events.includes('killed') && (step.missiles.killedAt ?? run.lead)) {
-				gunView.kill(step.missiles.killedAt ?? run.lead!.position);
-				engineSound.film.kill();
+				intruderDown(step.missiles.killedAt ?? run.lead!.position);
 				// Each wreck comes down and leaves its scorch (#788): a dumbfire may take several.
 				wrecksDown.push(
 					...(step.missiles.downed ?? [step.missiles.killedAt ?? run.lead!.position])
@@ -2923,6 +2957,22 @@ engine.runRenderLoop(() => {
 	);
 	gunView.frame(frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
+	bigBoom?.view.frame(fxClock, view.eye);
+	// Capture and test only (#797): `?boomat=<metres>` sets off one boom that far ahead of the eye.
+	if (boomAt > 0 && run.clock >= 500) {
+		const { eye: e, target: t } = view;
+		const len = Math.hypot(t.x - e.x, t.y - e.y, t.z - e.z) || 1;
+		const f = { x: (t.x - e.x) / len, y: (t.y - e.y) / len, z: (t.z - e.z) / len };
+		// A little right of the line of sight, so the craft does not hide it.
+		const side = Math.hypot(f.x, f.z) || 1;
+		const r = { x: -f.z / side, z: f.x / side };
+		intruderDown({
+			x: e.x + f.x * boomAt + r.x * boomAt * 0.3,
+			y: e.y + f.y * boomAt,
+			z: e.z + f.z * boomAt + r.z * boomAt * 0.3
+		});
+		boomAt = 0;
+	}
 	// Breaking glass (#363): what is due breaks, the glass falls, and it sounds.
 	const glass = glassNow();
 	if (glass) {
