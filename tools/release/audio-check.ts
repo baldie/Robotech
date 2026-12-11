@@ -20,9 +20,9 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { chromium, type BrowserContext, type Page } from 'playwright';
+import type { BrowserContext, Page } from 'playwright';
 import { serveDir } from '../visual/serve.ts';
-import { CHROMIUM_ARGS } from './boot-check.ts';
+import { launchChromium } from './chromium.ts';
 import {
 	KICK_SPAN_S,
 	intruderUrl,
@@ -36,6 +36,7 @@ import {
 } from './audio-judge.ts';
 import { passIntro, waitForFrames } from './frames.ts';
 import { SFX_FILM, SFX_ONESHOTS } from '../audio/sfx-loops.ts';
+import { OVERHEAT_CLIP_NAMES } from '../../src/core/audio/overheat.ts';
 
 const loopsFile = resolve(import.meta.dirname, '../../assets/audio/sfx/loops.json');
 /** Spool (0.18 s) and parameter glide, three times over, with room for a slow software renderer. */
@@ -92,6 +93,12 @@ setInterval(() => {
 `;
 /** The probe's level window: 32768 samples, 0.74 s at 44.1 kHz, with room. */
 const SHIELD_WINDOW_MS = 800;
+/** The one-shots the shield's own context plays (#720, #799): with ?shield=off they load nothing. */
+const SHIELD_BUS_SOUNDS: ReadonlySet<string> = new Set<string>([
+	'shield_hit',
+	...OVERHEAT_CLIP_NAMES
+]);
+
 /** Windows read before a phase of the shield's bus is taken: well over 0.2 s. */
 const SHIELD_READS = 6;
 /** How long a restarted close pass may take to graze, on a slow software renderer. */
@@ -336,7 +343,7 @@ export async function measureAudio(page: Page): Promise<AudioMeasurements> {
 		// ?shield=off loads no shield file and exposes no probe: nothing to decode.
 		oneShots: [
 			...SFX_ONESHOTS.map((shot) => shot.name).filter(
-				(name) => name !== 'shield_hit' || on('shield')
+				(name) => !SHIELD_BUS_SOUNDS.has(name) || on('shield')
 			),
 			// David's film clips (#310), played whole; ?film=off exposes none.
 			...(filmOn ? SFX_FILM : [])
@@ -611,7 +618,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	const arg = process.argv[2] ?? '';
 	const given = /^https?:/.test(arg) ? arg : null;
 	const served = given ? null : await serveDir(resolve(import.meta.dirname, '../../dist'));
-	const browser = await chromium.launch({ args: CHROMIUM_ARGS });
+	const browser = await launchChromium();
 	let result: AudioResult;
 	try {
 		const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });

@@ -149,7 +149,13 @@ export const FILM_USES = {
 	/** A battle pod's foot coming down, or landing (#448): the mech footstep, at the pod. */
 	foeStep: { clips: ['mech_footstep_clean'], lufs: -23 },
 	/** A battle pod jumping on its sole thrusters (#728): the two jumps in turn, at the pod, a step's level. */
-	foeJump: { clips: ['mech_jump_1', 'mech_jump_2'], lufs: -22 }
+	foeJump: { clips: ['mech_jump_1', 'mech_jump_2'], lufs: -22 },
+	/**
+	 * The Battloid's thruster hop pushing off (#742, core/guardian 'hopped'):
+	 * the pod jump's two takes in turn, at its level. Heard at the ear, so as
+	 * loud as a pod jumping right beside it. Taste call (taste:audio).
+	 */
+	hop: { clips: ['mech_jump_1', 'mech_jump_2'], lufs: -22 }
 } as const satisfies Record<string, FilmUse>;
 
 export type FilmUseName = keyof typeof FILM_USES;
@@ -175,7 +181,8 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	foeCannon: { clips: [], lufs: -18 },
 	foeActuator: { clips: ['actuator'], lufs: -22 },
 	foeStep: { clips: ['mech_footstep'], lufs: -23 },
-	foeJump: { clips: [], lufs: -22 }
+	foeJump: { clips: [], lufs: -22 },
+	hop: { clips: [], lufs: -22 }
 };
 
 /** One stretch of a clip the gun pod chains: from and to, seconds into the file. */
