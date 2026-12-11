@@ -155,6 +155,21 @@ Model License:
 Trees by LUX ART STUDIOS.
 `;
 
+/** The repair kit's credit (#756), shipped beside its kit: the Fab download has no licence file. */
+const REPAIRKIT_CREDIT = `Model Information:
+* title:	Toolbox Photoscan LOWPOLY
+* source:	https://www.fab.com/listings/7d2a83fa-17c9-4be1-bc3f-578d0c4549c8
+* author:	sixonetwo
+
+Model License:
+* license type:	CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/), per David (#758); the public listing shows none
+* requirements:	Author must be credited.
+
+Changes: rescaled to the game's repair kit, textures shrunk to 256 and restyled to the city's pastels.
+
+This work is based on "Toolbox Photoscan LOWPOLY" (https://www.fab.com/listings/7d2a83fa-17c9-4be1-bc3f-578d0c4549c8) by sixonetwo licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+`;
+
 /** The pastel lift and saturation most packs take: the city's own palette is about this soft. */
 const SOFT = { pastel: 0.1, saturation: 0.92 } as const;
 
@@ -726,6 +741,20 @@ export const KITS: readonly KitConfig[] = [
 		...SOFT,
 		// The pack's black outline shell: the city inks its own.
 		materials: { OutLine: { drop: true } }
+	},
+	// The depots' repair kit (#756, replacing #446's code box): "Toolbox
+	// Photoscan LOWPOLY" by sixonetwo on Fab, CC BY 4.0 per David (#758; the
+	// public listing shows no licence). 440 triangles as supplied, so it is only
+	// scaled to the old kit's length; its 2048 textures are shrunk.
+	{
+		id: 'repairkit',
+		source: 'assets/private/repair_kit/repair_kit.glb',
+		private: true,
+		scale: 1,
+		items: [{ id: 'repairkit', nodes: ['Object_2'], length: 0.56, maxTriangles: 220, whole: true }],
+		maxTextureSize: 256,
+		licence: REPAIRKIT_CREDIT,
+		...SOFT
 	},
 	// The fuel supply (#443): "Ammo Box" by nikita_panchenko, the stand-in tank's length.
 	{
