@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning } from '../collision/graze';
-import type { Box } from '../collision/proxy';
+import { localTop, type Box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import {
 	createMode,
@@ -270,8 +270,10 @@ function insideAny(boxes: readonly Box[], p: Vec3): boolean {
 		const lz = dx * Math.sin(yaw) + dz * Math.cos(yaw);
 		return (
 			Math.abs(lx) < b.half.x - 1e-6 &&
-			Math.abs(p.y - b.center.y) < b.half.y - 1e-6 &&
-			Math.abs(lz) < b.half.z - 1e-6
+			Math.abs(lz) < b.half.z - 1e-6 &&
+			p.y - b.center.y > -b.half.y + 1e-6 &&
+			// Under a slanted roof (#793), under the slant.
+			p.y - b.center.y < localTop(b, lx, lz) - 1e-6
 		);
 	});
 }
