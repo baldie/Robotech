@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	FOE_LOOK,
 	LOOT_KINDS,
 	LOOT_LOOK,
 	lootOfSupply,
@@ -74,6 +75,20 @@ describe('the pickups by kind (#556)', () => {
 		const face = lab('#04150b', CVD.none)[0];
 		for (const k of LOOT_KINDS)
 			expect(lab(LOOT_LOOK[k].colour, CVD.none)[0] - face, k).toBeGreaterThan(40);
+	});
+
+	it('gives the foe (#654) a shape no pickup has, and a colour apart from each with every vision', () => {
+		expect(LOOT_KINDS.map((k) => LOOT_LOOK[k].shape)).not.toContain(FOE_LOOK.shape);
+		for (const [name, m] of Object.entries(CVD))
+			for (const k of LOOT_KINDS) {
+				const p = lab(FOE_LOOK.colour, m),
+					q = lab(LOOT_LOOK[k].colour, m);
+				expect(
+					Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]),
+					`${name}: foe / ${k}`
+				).toBeGreaterThan(13);
+			}
+		expect(lab(FOE_LOOK.colour, CVD.none)[0] - lab('#04150b', CVD.none)[0]).toBeGreaterThan(40);
 	});
 
 	it('counts both missile crates as ordnance', () => {

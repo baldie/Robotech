@@ -1,3 +1,4 @@
+import { holdDress, holdDressSolids } from './holdDress';
 import { describe, expect, it } from 'vitest';
 import { rotateVector } from '../math';
 import { defaultGrazeTuning } from '../collision/graze';
@@ -118,6 +119,8 @@ describe('the city collision', () => {
 				gantries +
 				pilasters().length * 2 +
 				parkedCars(city).length +
+				// The hold's dressing (#670): what stands out of the walls and hangs deep.
+				holdDressSolids(holdDress(city)).length +
 				6
 		);
 	});

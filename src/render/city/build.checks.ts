@@ -20,6 +20,7 @@ export function budgetChecks(seeds: readonly number[]) {
 		// Measured over seeds 0-39 with the levels on (#297), the varied roofs (#337) and the
 		// cornices (#419, 8 triangles a box part) and the headhouses and roof rails of #409,
 		// which only add: 29 is the heaviest city on both (436,079 full, 231,343 low power);
+		// with the hold's dressing (#670), 436,175 and 232,561, 11 next (434,766 and 231,450);
 		// 11 the next (434,259 and 230,069), then 2 full (429,309) and 27 low power (229,538).
 		// Re-measure if a round adds geometry.
 		for (const seed of seeds) {

@@ -13,6 +13,7 @@ import {
 import { pickRuins, ruinedWorld } from '../../core/city/ruin';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
+import { pickHoldDress } from '../../core/city/holdDress';
 import type { Box } from '../../core/collision/proxy';
 import type { CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
@@ -77,6 +78,7 @@ import { cityEntry, pickEntry } from '../../core/arrival/wall';
 import { createSupplyView, type SupplyView } from './supplyView';
 import { createLootBeams, type LootBeams } from './lootBeams';
 import { pickLootBeams, pickRadarLoot, type LootPoint } from '../../core/onfoot/loot';
+import { pickPilotLean } from '../../core/onfoot/pilotRig';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
 import type { Vec3 } from '../../core/math';
@@ -257,10 +259,13 @@ export function loadCityBiome(
 	const breakable = pickBreakables(search);
 	// Building destruction (#454): standard since #619; `?buildings=off` is the kill switch.
 	const ruinsOn = pickRuins(search);
+	// The hold dressed as a ship's inside (#670): standard, `?holddress=off` the kill switch.
+	const holdDressOn = pickHoldDress(search);
 	const shell = createCity(scene, shellLayout(layout), {
 		lowPower,
 		look,
 		ruins: ruinsOn,
+		holdDress: holdDressOn,
 		// Every building inside (#629): windows that show the rooms behind them.
 		see: pickAllInteriors(search)
 	});
@@ -318,9 +323,9 @@ export function loadCityBiome(
 					: null
 			})
 		: null;
-	const proxies = cityProxies(layout, evacuation.cars);
+	const proxies = cityProxies(layout, evacuation.cars, { holdDress: holdDressOn });
 	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
-	const solidOptions = { cars: !breakable };
+	const solidOptions = { cars: !breakable, holdDress: holdDressOn };
 	const solid = breakable ? cityProxies(layout, evacuation.cars, solidOptions) : proxies;
 	const collider = cityCollider(layout, graze, evacuation.cars, solidOptions);
 	// The pilot on foot breaks nothing (#412): every car, post and trunk stops
@@ -612,6 +617,7 @@ function footKit(
 				shutters: pickShutters(search),
 				lifts: pickLifts(search),
 				liftRide: pickLiftRide(search),
+				pilotLean: pickPilotLean(search),
 				lowPower,
 				// Minmei's cassette (#450) draws near the pilot: its triangles come out of the lobbies'.
 				// So do the depots' fittings and the toolkit (#446), with Repair on.

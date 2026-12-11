@@ -25,8 +25,11 @@ export const LOOT_KINDS: readonly LootKind[] = [
 	'toolkit'
 ];
 
+/** What the radar marks (#654): a pickup by its kind, or a foe. */
+export type RadarKind = LootKind | 'foe';
+
 /** A radar mark's shape on the pilot's storey: told apart by shape as well as colour. */
-export type LootShape = 'dot' | 'square' | 'diamond' | 'ring' | 'star' | 'plus';
+export type LootShape = 'dot' | 'square' | 'diamond' | 'ring' | 'star' | 'plus' | 'wedge';
 
 /*
  * Taste call (taste:ui, #556; a guess not yet seen by David, Taste.md): one
@@ -48,6 +51,24 @@ export const LOOT_LOOK: Readonly<Record<LootKind, { colour: string; shape: LootS
 	cassette: { colour: '#ffa3e6', shape: 'star' },
 	toolkit: { colour: '#ffffff', shape: 'plus' }
 };
+
+/*
+ * Taste call (taste:ui, #654; a guess not yet seen by David): the enemy on the
+ * radar is a wedge in the red-pink of the HUD's spotted `!` (#469, theme.css),
+ * the colour the game already uses for a Zentraedi that has you. No pickup is
+ * a wedge, and loot.test.ts holds it ΔE 13 from every pickup's colour under
+ * the same three simulations.
+ */
+export const FOE_LOOK: { readonly colour: string; readonly shape: LootShape } = {
+	colour: '#ff5a6e',
+	shape: 'wedge'
+};
+
+/** How the radar draws a kind (#556, #654). */
+export const radarLook = (
+	kind: RadarKind
+): { readonly colour: string; readonly shape: LootShape } =>
+	kind === 'foe' ? FOE_LOOK : LOOT_LOOK[kind];
 
 /** A kind's colour as sRGB, 0 to 1 a channel, for a shader. */
 export function lootRgb(kind: LootKind): [number, number, number] {

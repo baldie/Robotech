@@ -59,7 +59,7 @@ import type { CityLook } from './looks';
 import { createPickupView, PICKUP_SLOTS, type PickupView } from './pickupView';
 import { createPilotView, type PilotView } from './pilotView';
 import type { PilotModel } from '../../core/onfoot/pilotModel';
-import { easeMoving, easeTravel } from '../../core/onfoot/pilotRig';
+import { easeMoving, easePace, easeTravel } from '../../core/onfoot/pilotRig';
 
 /** Within this (m, on plan) of a street door, its building's inside is drawn and the door cut open. */
 const DOOR_REACH = 14;
@@ -92,6 +92,8 @@ export interface FootStageOptions {
 	 * dip to black, the camera over the shoulder.
 	 */
 	readonly liftRide?: boolean;
+	/** The pilot leans in from the hips walking and running (#659): `?pilotlean=off` is false, upright. */
+	readonly pilotLean?: boolean;
 	readonly lowPower?: boolean;
 	/**
 	 * Triangles kept back from the lobbies' cap for what else draws only near
@@ -163,6 +165,7 @@ export function createFootStage(
 		shutters = true,
 		lifts = true,
 		liftRide = true,
+		pilotLean = true,
 		lowPower = false,
 		reserve = 0,
 		wrecks = false,
@@ -179,6 +182,8 @@ export function createFootStage(
 	let moving = 0;
 	/** Which way the legs step against the facing (#541), turned round no faster than they can follow. */
 	let travel = 0;
+	/** The ground speed (m/s), eased: how far the body leans in from the hips (#659). */
+	let pace = 0;
 
 	const views =
 		all?.views ??
@@ -258,6 +263,7 @@ export function createFootStage(
 		air = 0;
 		moving = 0;
 		travel = 0;
+		pace = 0;
 		pickupView?.frame([], 0, eye, right, up);
 		building = -1;
 		lobbies = [];
@@ -367,6 +373,7 @@ export function createFootStage(
 			air = approach(air, pilot.grounded ? 0 : 1, dtMs, AIR_EASE);
 			moving = easeMoving(moving, pilot.vx, pilot.vz, dtMs);
 			travel = easeTravel(travel, pilot.vx, pilot.vz, pilot.facing, dtMs);
+			pace = easePace(pace, pilot.vx, pilot.vz, dtMs);
 			// The shutters' triangles come out of the lobbies' (#420): together, under the line.
 			const lobbyCap =
 				(lowPower ? LOBBIES.triangles.lowPower : LOBBIES.triangles.desktop) -
@@ -501,7 +508,8 @@ export function createFootStage(
 							air,
 							vy: pilot.vy,
 							moving,
-							travel
+							travel,
+							pace: pilotLean ? pace : 0
 						}
 			);
 			// The camera, against the walls and the doors' leaves.

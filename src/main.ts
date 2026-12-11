@@ -22,6 +22,7 @@ import {
 	missileReady,
 	missileTarget,
 	msSinceEnd,
+	raiseSpare,
 	runThrust,
 	stepRun,
 	suspendRun,
@@ -170,6 +171,7 @@ import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
+import { pickRadarFoes } from './core/onfoot/radar';
 import { lootOfSupply, pickRadarLoot, type LootPoint } from './core/onfoot/loot';
 import type { LootBeams } from './render/city/lootBeams';
 import { fighterAim, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
@@ -210,6 +212,7 @@ import { KIT_NAME, kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { supplySeeds } from './core/city/supplies';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
+import { TAKEOFF } from './core/spare/takeoff';
 import type { BayView } from './render/city/bayView';
 import { createMachineMark, machineMark } from './ui/hud/machineMark';
 import { mountFps } from './ui/hud/fps';
@@ -408,6 +411,8 @@ const shieldSound = createShieldAudio(shieldOn);
 // building that hides one. Standard with Protoculture (`?protoculture=off` drops it). The pulse look (#434, A).
 // Every pickup on it in its own colour and shape (#556); `?radarloot=off` keeps the amber of #415.
 const radarHud = createRadarHud(document, () => shieldSound.blip(), pickRadarLoot(search));
+// The enemy on the scope (#654): standard; `?radarfoes=off` is the debug kill switch.
+const radarFoes = pickRadarFoes(search);
 // ?rolloff=<dB per doubling> tries another slope for the intruder's sound (#145).
 const intruderRolloff = pickRolloff(search);
 // One launch press for every sound (#190); two mutes, music and sound, both kept (#274).
@@ -875,31 +880,15 @@ function stageSpare(r: Run): Run {
 		)
 			at = b;
 	if (!at) return r;
-	const craft = {
-		position: { x: at.x, y: at.y + g.tuning.parkFootHeight - spare.tuning.depth, z: at.z },
-		orientation: r.craft.orientation,
-		speed: 0
-	};
 	seekingSpare = true;
 	const pilot = rules.foot.code.createPilot({ x: at.x - 28, y: at.y, z: at.z + 6 }, Math.PI / 2);
+	// As a lost machine's spare comes up (#451, #674), the doors opening in 4 s.
+	const up = raiseSpare(r, at, r.clock + 4000, null, rules);
 	return {
-		...r,
+		...up,
 		arrival: r.arrival && { ...r.arrival, phase: 'flight' },
-		craft,
-		craftBefore: craft,
-		mode: {
-			...r.mode,
-			form: 'guardian',
-			progress: 1,
-			stand: 0,
-			vy: 0,
-			grounded: true,
-			park: 1,
-			canopy: 1
-		},
 		foot: pilot,
-		footBefore: pilot,
-		hangar: { ...r.hangar, spares: 0, bay: { at, atMs: r.clock + 4000 } }
+		footBefore: pilot
 	};
 }
 /** MIA (#441): one press goes again once the stamp has landed. */
@@ -1278,7 +1267,12 @@ function breakThroughStreet(kit: BreakablesKit, prev: Run, now: Run): Run {
 	let next = now;
 	if (!now.foot && !now.autopilot) {
 		const legs = now.mode && now.mode.progress > 0.5 && rules.guardian;
-		const body = legs ? legsBody(rules.guardian!.tuning.footHeight) : FIGHTER_BODY;
+		// On its wheels (#674) the fighter reaches down to the street.
+		const body = legs
+			? legsBody(rules.guardian!.tuning.footHeight)
+			: now.wheels
+				? { ...FIGHTER_BODY, below: TAKEOFF.rideHeight }
+				: FIGHTER_BODY;
 		const masses = kit.through(prev.craft.position, now.craft.position, body);
 		if (masses.length) {
 			const speed = now.craft.speed;
@@ -2089,7 +2083,10 @@ engine.runRenderLoop(() => {
 		cityNow?.foot ?? null,
 		pilotNow,
 		run.autopilot || ended !== null ? null : run.craft.position,
-		paused ? 0 : dt
+		paused ? 0 : dt,
+		radarFoes && pilotNow
+			? [run.lead, ...(run.waves?.escorts ?? [])].flatMap((f) => (leadAlive(f) ? [f.position] : []))
+			: []
 	);
 	// Guardian (#218): the street seat, and its feet's jolts.
 	thud = settle(thud, fxDt, 0.18);
@@ -2465,9 +2462,10 @@ engine.runRenderLoop(() => {
 			camera,
 			!!alarms && inCity && ended === null && !paused
 		);
-	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat.
+	// From the eye that drew: on foot the pilot's shoulder, not the parked machine's seat;
+	// in ?interior='s debug look (#217), its free eye (held still: a step of 0).
 	{
-		const seen = tapeShot ?? (seat === null ? footView : null) ?? camera;
+		const seen = city?.interior?.view(0) ?? tapeShot ?? (seat === null ? footView : null) ?? camera;
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 	}
