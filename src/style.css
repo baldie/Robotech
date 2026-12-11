@@ -210,6 +210,16 @@ body.ended .shop-mark {
 body.ended #alert-mark {
 	visibility: hidden;
 }
+/* The pink note over a Zentraedi the song holds (#761, ui/hud/songMark):
+   over its head, like the ? and !. */
+.song-mark {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -100%);
+}
+body.ended .song-mark {
+	visibility: hidden;
+}
 #door-flash,
 #cut,
 #impact-frame {
@@ -302,6 +312,7 @@ nav,
 #battloid,
 #fire,
 #missile,
+#hop,
 #exit {
 	z-index: 2;
 }
@@ -347,9 +358,22 @@ nav,
 #battloid:not([hidden]) ~ #fire:not([hidden]) ~ #missile {
 	--thumb-slot: 3;
 }
+/* Battloid's Jump (#705), touch only: over Fire, in the slot the fighter's
+   Missiles leave empty on its legs. */
+#hop {
+	--thumb-slot: 1;
+}
+#battloid:not([hidden]) ~ #hop,
+#fire:not([hidden]) ~ #hop {
+	--thumb-slot: 2;
+}
+#battloid:not([hidden]) ~ #fire:not([hidden]) ~ #hop {
+	--thumb-slot: 3;
+}
 #battloid,
 #fire,
 #missile,
+#hop,
 #exit {
 	touch-action: none;
 	user-select: none;
@@ -847,7 +871,7 @@ body.ended #carried {
 		min-width: 4.4rem;
 		padding: 0 0.5rem;
 	}
-	:root:root :is(#battloid, #fire, #missile, #exit) {
+	:root:root :is(#battloid, #fire, #missile, #hop, #exit) {
 		right: var(--hud-right);
 		bottom: calc(var(--hud-bottom) + var(--thumb-slot) * (var(--hud-thumb) + 0.4rem));
 		min-height: var(--hud-thumb);
