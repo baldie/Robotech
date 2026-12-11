@@ -66,6 +66,8 @@ import {
 } from '../core/sdf1';
 import { NEW_SDF1_LAYOUT } from '../core/mission/breach';
 import { loadSealedModel, SEALED_BYTES } from './sealedModel';
+import { pickDeckDetail } from '../core/deckDetail';
+import { applyDeckDetail } from './deckDetail';
 
 /** The camera's field of view, radians: vertical on a landscape screen. */
 const FOV = 0.83;
@@ -435,6 +437,8 @@ export async function createScene(
 				}
 			}
 		}
+		// The deck the game starts on, plated at the fighter's scale (#636; `?deckdetail=off`).
+		if (pickDeckDetail(search)) applyDeckDetail(scene, newCarrier.materials);
 	}
 	// What showSpace(false) hid, and whether each was on, to put back as it was.
 	let hidden: Map<AbstractMesh, boolean> | null = null;
