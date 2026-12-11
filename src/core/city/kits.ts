@@ -22,7 +22,8 @@ export const KIT_IDS = [
 	'boombox',
 	'fuel',
 	'missiles',
-	'dumbfire'
+	'dumbfire',
+	'repairkit'
 ] as const;
 
 export type KitId = (typeof KIT_IDS)[number];
@@ -49,7 +50,8 @@ export const PICKUP_KITS: readonly KitId[] = [
 	'fuel',
 	'missiles',
 	'dumbfire',
-	'doll'
+	'doll',
+	'repairkit'
 ];
 
 /**
@@ -95,6 +97,7 @@ export const CARS = {
  */
 export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, number]>> = {
 	'doll/doll': [0.345, 0.447, 0.205],
+	'repairkit/repairkit': [0.56, 0.315, 0.277],
 	'boxes/open': [1.117, 0.457, 0.649],
 	'boxes/carton': [0.876, 0.455, 0.335],
 	'boxes/crate': [0.589, 0.455, 0.723],
@@ -275,6 +278,7 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 /** Each item's triangles, as baked: for the frame budget (budget.ts). Held to kits.json by kit.test.ts. */
 export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'doll/doll': 978,
+	'repairkit/repairkit': 220,
 	'boxes/open': 396,
 	'boxes/carton': 350,
 	'boxes/crate': 76,
