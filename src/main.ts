@@ -69,13 +69,14 @@ import type { createLearned as createLearnedType } from './core/mind/learned';
 import type { Net } from './core/mind/net';
 import { ALERT, alertEnabled } from './core/guide/alert';
 import {
-	CASSETTE,
 	cassetteEnabled,
+	cassetteTuning,
 	cassetteOffer,
 	cutsceneOn,
 	shotView
 } from './core/cassette/cassette';
 import { musicDuck } from './core/audio/cassetteSong';
+import { songVerbEnabled } from './core/audio/songVerb';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
 import type { CassetteSites } from './core/cassette/sites';
@@ -661,7 +662,7 @@ function reachFinder(city: CityBiome): ReachFinder | null {
 function cassetteRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['cassette']> | null {
 	if (!cassetteOn || !afoot) return null;
 	const sites = city.cassette.sites();
-	return sites ? { sites, tops: city.cassette.tops, tuning: CASSETTE } : null;
+	return sites ? { sites, tops: city.cassette.tops, tuning: cassetteTuning(search) } : null;
 }
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
@@ -675,6 +676,8 @@ const hearing = alertEnabled(search);
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
+// Its ghost-town reverb (#748, `?songverb=off` the kill switch): the song echoes off the empty city.
+const songVerbOn = songVerbEnabled(search);
 // Repair (#446, Options > Experimental): UN Spacy depots stand in the city; a
 // toolkit from one, carried back on foot, mends the hull while a button is held.
 const repairOn = pickRepair(search);
@@ -1433,7 +1436,7 @@ function footSteer(pilot: Pilot | null): FootIntent | null {
 /** Minmei's cassette's cutscene (#450): its camera while it runs, else null. */
 function cassetteShot(alpha: number) {
 	const c = run.cassette;
-	if (!c?.shot || !cutsceneOn(c, run.clock)) return null;
+	if (!c?.shot || !cutsceneOn(c, run.clock, rules.cassette?.tuning)) return null;
 	const foe = c.shot.foe === 0 ? run.lead : (run.waves?.escorts[c.shot.foe - 1] ?? null);
 	if (!foe) return null;
 	const at = {
@@ -1564,7 +1567,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 		cassetteAudioAsked = true;
 		void import('./ui/cassetteAudio')
 			.then(({ createCassetteAudio }) => {
-				cassetteAudio = createCassetteAudio(engineSound);
+				cassetteAudio = createCassetteAudio(engineSound, { verb: songVerbOn });
 			})
 			.catch((error: unknown) => console.error("Minmei's cassette could not load", error));
 	}
@@ -1581,7 +1584,7 @@ function exitOffer(): ExitOffer {
 	const tape = rules.cassette
 		? cassetteOffer(run.cassette, rules.cassette.sites, run.foot?.position ?? null)
 		: null;
-	if (tape) return cutsceneOn(run.cassette, run.clock) ? null : tape;
+	if (tape) return cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning) ? null : tape;
 	// Repair (#446): beside a depot's rack, take a toolkit; beside the damaged Veritech, hold.
 	const fix = repairNow(run, rules);
 	if (fix) return fix;
