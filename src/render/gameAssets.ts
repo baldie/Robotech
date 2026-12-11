@@ -1,6 +1,6 @@
 /**
  * The models the game loads, and which pipeline variant of each. Craft models
- * are named in the craft table (`src/core/craft.ts`), the carrier here:
+ * are named in the craft table (`src/core/craft.ts`):
  * `scene.ts` and `mission.ts` read these, and a test checks that neither names
  * an asset itself.
  *
@@ -12,10 +12,11 @@
 import { CRAFTS, PLAYER_CRAFT } from '../core/craft';
 import type { PilotModel } from '../core/onfoot/pilotModel';
 
-/** The SDF-1. */
-export const CARRIER_MODEL = 'sdf1';
-/** Loaded by `createScene` before the first frame: the player's craft and the carrier. */
-export const GAME_MODELS: readonly string[] = [CRAFTS[PLAYER_CRAFT].model, CARRIER_MODEL];
+/**
+ * Loaded by `createScene` before the first frame: the player's craft. The SDF-1
+ * is sealed (core/sealed.ts, render/sealedModel.ts) and loads beside it.
+ */
+export const GAME_MODELS: readonly string[] = [CRAFTS[PLAYER_CRAFT].model];
 /** The backdrop battle's Zentraedi flagship (#155), loaded by src/render/battle. */
 export const FLEET_MODEL = 'flagship';
 /** The battle's hero warships (#212): David's download, at the flagship's canon length. */

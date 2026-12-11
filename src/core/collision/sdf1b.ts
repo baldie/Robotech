@@ -1,6 +1,5 @@
-import type { Sdf1Model } from '../sdf1';
 import type { Box } from './proxy';
-import { sdf1Proxies, sdf1SealedProxies, span } from './sdf1';
+import { span } from './sdf1';
 
 /**
  * Collision proxies for the new SDF-1 (#282, the CGTrader model posed by #281),
@@ -140,12 +139,10 @@ export const sdf1bOpenProxies: readonly Box[] = SDF1B_SPANS.flatMap((s) => cutSp
 );
 
 /**
- * The hull the run collides with, for the SDF-1 shown: sealed (the breach
- * closed) and open. The new ship's sealed hull is the bake's boxes, whose face
- * stands proud of the portal plane, so a craft stops short of the trigger.
+ * The hull the run collides with: sealed (the breach closed) and open. The
+ * sealed hull is the bake's boxes, whose face stands proud of the portal
+ * plane, so a craft stops short of the trigger.
  */
-export function hullProxies(model: Sdf1Model): { sealed: readonly Box[]; open: readonly Box[] } {
-	return model === 'new'
-		? { sealed: sdf1bProxies, open: sdf1bOpenProxies }
-		: { sealed: sdf1SealedProxies, open: sdf1Proxies };
+export function hullProxies(): { sealed: readonly Box[]; open: readonly Box[] } {
+	return { sealed: sdf1bProxies, open: sdf1bOpenProxies };
 }

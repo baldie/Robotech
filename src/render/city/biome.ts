@@ -35,7 +35,6 @@ import {
 	pickBillboard,
 	pickTallLobbies,
 	pickSlantRoof,
-	pickAvenue,
 	pickTrees,
 	wantsInterior
 } from '../../core/city/pick';
@@ -105,7 +104,9 @@ import { cassetteEnabled } from '../../core/cassette/cassette';
 import { pickShopBoards, shopBoards, type ShopBoard } from '../../core/cassette/boards';
 import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, withDepots, type Depot } from '../../core/depot/depots';
+import { pickRepairKit } from '../../core/depot/kitModel';
 import { createDepotView, DEPOT_TRIANGLES, type DepotView } from './depotView';
+import { createReachFinder, type ReachFinder } from '../../core/guardian/reachTargets';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -144,6 +145,13 @@ export interface CityBiome {
 		readonly protoculture: Protoculture | null;
 		/** The protoculture radar (#415), with the pickups: a scope that pings a ring going out. */
 		radar(): Radar | null;
+		/**
+		 * What a Battloid can reach in for (#701, core/guardian/reachTargets):
+		 * the protoculture behind the windows and doors of the buildings still
+		 * standing (`fallen` says which are not), and out on the rubble. Null
+		 * with `?protoculture=off`.
+		 */
+		reach(fallen: (building: number) => boolean): ReachFinder | null;
 		stage(tuning: PilotTuning): FootStage;
 		/**
 		 * Every building inside (#629): the insides round the Veritech while the
@@ -263,8 +271,8 @@ export function loadCityBiome(
 	// Repair (#446): a few buildings become UN Spacy depots. Off, the city is as it was.
 	const repairOn = pickRepair(search);
 	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.
-	// The diagonal avenue and the superblocks (#664): standard; `?avenue=off` is the plain grid.
-	const laid = macrossCity(seed, { avenue: pickAvenue(search) });
+	// The diagonal avenue and the superblocks (#664) are the city's own.
+	const laid = macrossCity(seed);
 	const lobbied = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
 	// Slanted roofs built honestly (#714): standard; `?slantroof=old` the old shortcut.
 	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;
@@ -275,7 +283,7 @@ export function loadCityBiome(
 	// Minmei's cassette (#450): placed and drawn only when a run asks; the radar reads what is left to find.
 	const cassette = cassetteKit(scene, layout, look, pickNearRadar(search), pickShopBoards(search));
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
-	const depots = depotKit(scene, layout, look);
+	const depots = depotKit(scene, layout, look, pickRepairKit(search));
 	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
 	// City breakables (#224): whether the street's props break. They are instances
 	// either way (#412): the shell never bakes a street object a kit draws.
@@ -498,7 +506,13 @@ function spareKit(
 }
 
 /** The depots (#446): where they stand, and their fittings, built the first time a run asks. */
-function depotKit(scene: Scene, layout: CityLayout, look: CityLook): CityBiome['depots'] {
+function depotKit(
+	scene: Scene,
+	layout: CityLayout,
+	look: CityLook,
+	/** The repair kit's look (#756): David's model, or `?repairkit=old` the code box. */
+	kitLook: 'model' | 'old'
+): CityBiome['depots'] {
 	const list = depotsOf(layout);
 	let view: DepotView | null | undefined;
 	const tops = list.map((d) => Math.max(...layout.buildings[d.building]!.parts.map((p) => p.y1)));
@@ -506,7 +520,7 @@ function depotKit(scene: Scene, layout: CityLayout, look: CityLook): CityBiome['
 		list,
 		view: () =>
 			view === undefined
-				? (view = list.length ? createDepotView(scene, list, tops, look) : null)
+				? (view = list.length ? createDepotView(scene, list, tops, look, kitLook) : null)
 				: view
 	};
 }
@@ -673,6 +687,8 @@ function footKit(
 						pickNearRadar(search)
 					)
 				: null,
+		reach: (fallen) =>
+			protoculture ? createReachFinder(layout, () => protoculture, fallen) : null,
 		stage: (tuning) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),

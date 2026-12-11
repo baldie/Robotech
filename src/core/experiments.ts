@@ -117,17 +117,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Every building in Macross City shows its real rooms through its windows, on foot or from the Veritech low over the street. Watch the FPS counter',
 		issue: 629
 	}),
-	// `?avenue=off` (core/city/pick pickAvenue, core/city/layout cityShape): the diagonal
-	// avenue and the superblocks are the standard since #664; this brings back the plain
-	// grid, the same seed the same blocks, to compare. The kill switch until #664 is settled.
-	toggle({
-		param: 'avenue',
-		on: 'off',
-		label: 'Grid city',
-		about:
-			'Macross City as a plain grid again: no diagonal avenue across it, no superblocks. The same city otherwise, to compare',
-		issue: 664
-	}),
 	// `?nearradar=off` (core/onfoot/radar pickNearRadar, render/city/biome cassetteKit): the
 	// near radar is the standard since #690 (only the nearest 3 protoculture, the disc and
 	// the stereo always marked); this brings back the #654 radar to compare, until decided.
@@ -159,17 +148,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Duck into a building on foot and the battle outside goes low and dull through the walls; step back out and it snaps back',
 		issue: 719
-	}),
-	// `?sdf1=old` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b, mission/breach
-	// sdf1Layout): the new CGTrader SDF-1 is the standard since #595 (verdict B); this
-	// brings back the old one, the kill switch, until it is deleted.
-	toggle({
-		param: 'sdf1',
-		on: 'old',
-		label: 'Old SDF-1',
-		about:
-			'The SDF-1 from before the CGTrader model: its panelled hull, and the breach on its right elbow',
-		issue: 589
 	})
 ];
 

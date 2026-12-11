@@ -6,7 +6,7 @@ import { createArcadeModel } from './core/flight/arcade';
 import { createGraze, defaultGrazeTuning } from './core/collision/graze';
 import { pickFighterShape } from './core/collision/fighterShape';
 import { hullProxies } from './core/collision/sdf1b';
-import { pickSdf1, pickSpawn } from './core/sdf1';
+import { pickSpawn } from './core/sdf1';
 import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chase';
 import { leanOrientation, stepLean } from './core/camera/roll';
 import {
@@ -20,6 +20,7 @@ import {
 	doorsShut,
 	contactMade,
 	coverNow,
+	reachNow,
 	intruderWounded,
 	missileReady,
 	missileTarget,
@@ -91,6 +92,7 @@ import {
 import { doorsWanted } from './core/arrival/doors';
 import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
+import type { ReachFinder } from './core/guardian/reachTargets';
 import type { ArrivalCity } from './render/arrival';
 import { createScene } from './render/scene';
 import { createGrazeFeedback } from './render/graze';
@@ -139,7 +141,7 @@ import {
 	tookOff
 } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
-import { sdf1Layout } from './core/mission/breach';
+import { NEW_SDF1_LAYOUT } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker } from './ui/hud/targetMarker';
@@ -148,8 +150,11 @@ import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
 import { bindExitButton, type ExitOffer } from './ui/hud/exitButton';
 import { bindRepairRing } from './ui/hud/repairRing';
+import { bindRepairRadial, pickRepairHud, repairKey } from './ui/hud/repairRadial';
+import type { RepairAudio } from './ui/repairAudio';
 import { pickRepair, toughenLastDepot } from './core/depot/depots';
 import { REPAIR, repairFill } from './core/depot/repair';
+import { repairPose, wantsRepairPose } from './core/depot/pose';
 import type { DepotView } from './render/city/depotView';
 import type { FootStage } from './render/city/footStage';
 import type { SupplyView } from './render/city/supplyView';
@@ -176,6 +181,7 @@ import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { VERITECH } from './core/combat/damage';
 import type { StepAudio } from './ui/stepAudio';
+import { pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { Vec3 } from './core/math';
@@ -197,6 +203,7 @@ import {
 	bodyYawToward,
 	clampAim,
 	pickMouseAim,
+	pickMouseTurn,
 	screenToAim,
 	type Lens,
 	type Sight
@@ -252,6 +259,7 @@ import {
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
 import { pickGuardian } from './core/guardian/mode';
+import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
@@ -378,6 +386,7 @@ let guardianCode = guardianTuning ? await importGuardianCode() : null;
  * switch, is #360's mouse that does neither.
  */
 const mouseAim = pickMouseAim(search);
+const mouseTurn = pickMouseTurn(search);
 /** The gun pod in Fighter (#547): on, unless `?fightergun=off`, a debug kill switch. */
 const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
 /** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
@@ -615,6 +624,9 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		death,
 		// Minmei's cassette (#450): on foot only, so with on foot's rules.
 		cassette: cassetteRules(city, !!(guardianTuning && guardianCode?.foot && city.foot)),
+		// Battloid reaches in (#701): the city's protoculture, through its windows
+		// and doors and off its rubble. Minmei's tape is the run's own.
+		reach: guardianTuning?.reach ? reachRules(city) : null,
 		// Repair (#446): a depot's toolkit, taken on foot, held to mend the hull.
 		repair:
 			repairOn && guardianTuning && guardianCode?.foot && city.foot && city.depots.list.length
@@ -634,6 +646,18 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 				}
 			: null
 	};
+}
+/** The city's half of reaching in (#701): its finder, or null with no protoculture. */
+function reachRules(city: CityBiome): NonNullable<RunRules['reach']> | null {
+	const targets = reachFinder(city);
+	return targets ? { targets } : null;
+}
+/** What a Battloid can reach in for in `city` (#701, core/guardian/reachTargets): one finder a city. */
+const reachFinders = new WeakMap<CityBiome, ReachFinder | null>();
+function reachFinder(city: CityBiome): ReachFinder | null {
+	if (!reachFinders.has(city))
+		reachFinders.set(city, city.foot?.reach((id) => city.ruins?.ruins.fallen(id) ?? false) ?? null);
+	return reachFinders.get(city) ?? null;
 }
 /** Minmei's cassette's rules in `city` (#450): null with it off, on foot off, or no two shops far enough apart. */
 function cassetteRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['cassette']> | null {
@@ -705,13 +729,11 @@ let liveIntruderAi = pickIntruderAi(search);
 if (aiEdit && liveIntruderAi) {
 	liveIntruderAi = { ...liveIntruderAi, behaviour: pickBehaviour(search, browserStore()) };
 }
-// The SDF-1: the new one (#282, standard since #595), or the old one (Options >
-// Experimental > Old SDF-1, #589). Its hull, breach and way in go together.
-const sdf1 = pickSdf1(search);
-const hull = hullProxies(sdf1);
+// The SDF-1 (#282, standard since #595): its hull, breach and way in go together.
+const hull = hullProxies();
 const spaceRules: RunRules = {
 	fly: createArcadeModel(flightTuning),
-	ship: sdf1Layout(sdf1),
+	ship: NEW_SDF1_LAYOUT,
 	hull: {
 		sealed: createGraze(hull.sealed, grazeTuning),
 		open: createGraze(hull.open, grazeTuning)
@@ -882,7 +904,7 @@ const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : hull.open, grazeTuning);
 game.mission.onGlint(() => engineSound.glint());
 // The SDF-1's pinpoint barrier (#265, kept by David 2026-12-09): space only.
-const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower(), model: sdf1 });
+const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower() });
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(search, prefersReducedMotion());
@@ -940,6 +962,10 @@ function stageSpare(r: Run): Run {
 		footBefore: pilot
 	};
 }
+/** `?repairpose=1` with `?at=chase` (#754, capture and test only): parked, out, kit in hand, a hit to mend. */
+function stageRepair(r: Run): Run {
+	return (startChase && wantsRepairPose(search) && repairPose(r, rules)) || r;
+}
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {
 	if (menu.open) return false;
@@ -977,7 +1003,7 @@ function facingDoors(r: Run): Run {
 let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
 if (startArriving) run = facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150));
-run = stageSpare(run);
+run = stageRepair(stageSpare(run));
 let camera: ChaseView | null = null;
 /** The camera let go of the fighter for the arrival (#200, #343), set as the hold starts. */
 let holdAt: Hold | null = null;
@@ -1196,6 +1222,7 @@ type CityHit = (
  */
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
+const jumpSfxOn = pickJumpSfx(search);
 let stepAudioAsked = false;
 /** The shutters' sounds (#420), fetched with the footsteps. */
 let doorAudio: DoorAudio | null = null;
@@ -1434,7 +1461,20 @@ let depotView: DepotView | null = null;
 const kitEl = pickKitHud(search) ? document.querySelector<HTMLElement>('#kit') : null;
 const kitMark = createDiscMark(kitEl);
 const kitShow = kitForced(search);
-const repairRing = bindRepairRing(document.querySelector<SVGElement>('#repair-ring'));
+// The repair radial (#754): centred, round the Use key's letter; `?repairhud=old`
+// brings back #446's plain ring.
+const repairHud = pickRepairHud(search);
+const repairRing = bindRepairRing(
+	repairHud === 'old' ? document.querySelector<SVGElement>('#repair-ring') : null
+);
+const repairRadial = bindRepairRadial(
+	repairHud === 'radial' ? document.querySelector<HTMLElement>('#repair-radial') : null
+);
+/** David's repair sound (#754), fetched the first time a repair is on offer. */
+let repairAudio: RepairAudio | null = null;
+let repairAudioAsked = false;
+/** The hold can repair now (#754): the on-foot hint names it. */
+let repairOffered = false;
 /** The depots' buildings (#446), for the last one's rule. */
 function depotIds(): number[] {
 	return rules.repair?.racks.map((r) => r.building) ?? [];
@@ -1447,6 +1487,9 @@ function depotFrame(eye: Vec3, live: boolean) {
 	if (!kit || !r || !rules.repair) {
 		kitMark.update(kitShown(false, { ended, forced: kitShow }));
 		repairRing.show(null);
+		repairRadial.show(null);
+		repairAudio?.frame(false, 0);
+		repairOffered = false;
 		return;
 	}
 	depotView ??= kit.view();
@@ -1458,9 +1501,25 @@ function depotFrame(eye: Vec3, live: boolean) {
 		eye
 	);
 	kitMark.update(kitShown(r.toolkit, { ended, forced: kitShow }));
-	repairRing.show(
-		live && repairNow(run, rules) === 'repair' ? repairFill(r, rules.repair.tuning) : null
-	);
+	const offered = live && repairNow(run, rules) === 'repair';
+	const fill = repairFill(r, rules.repair.tuning);
+	// Held beside the damaged Veritech with a kit: the ring fills and the sound plays.
+	const held = offered && input.exitHeld();
+	repairOffered = offered;
+	repairRing.show(offered ? fill : null);
+	repairRadial.show(offered ? { fill, held, key: repairKey(input.device) } : null);
+	if (offered && !repairAudioAsked) {
+		repairAudioAsked = true;
+		void import('./ui/repairAudio')
+			.then(({ createRepairAudio }) => {
+				repairAudio = createRepairAudio(engineSound);
+				repairAudio.warm();
+			})
+			.catch((error: unknown) => console.error('Repair sound could not load', error));
+	}
+	repairAudio?.frame(held && fill < 1, r.heldMs);
+	if (document.body.dataset['repairSound'] !== String(!!repairAudio?.playing))
+		document.body.dataset['repairSound'] = String(!!repairAudio?.playing);
 	const said = `${r.toolkit ? 'kit' : ''}:${Math.round(repairFill(r, rules.repair.tuning) * 100)}`;
 	if (document.body.dataset['toolkit'] !== said) document.body.dataset['toolkit'] = said;
 }
@@ -1540,8 +1599,13 @@ function exitOffer(): ExitOffer {
 	if (run.foot)
 		return kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning) ? 'in' : null;
 	if (run.arrival?.phase === 'descent') return null;
+	// Reaching in (#701): while the hand is out, the button rests.
+	if (run.mode.reach) return null;
 	// Cover (#689): a Battloid facing a wall takes it; in it, the button stands it up.
 	const cover = coverNow(run, rules);
+	if (cover === 'rise') return cover;
+	// A pickup in front (#701) wins over the wall it is behind: facing picks.
+	if (reachNow(run, rules)) return 'reach';
 	if (cover) return cover;
 	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
 }
@@ -1558,7 +1622,7 @@ function reset(again = false) {
 		back
 			? createRun(rules, 'arrival', entrySpeed)
 			: startArriving
-				? facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150))
+				? stageRepair(facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150)))
 				: createRun(rules, 'deck')
 	);
 	thud = createShake();
@@ -1689,6 +1753,7 @@ const menu = createSettingsMenu({
 	tiltUnavailable: () => input.tiltUnavailable,
 	guardian: () => !!rules.guardian,
 	foot: () => !!rules.foot,
+	repair: () => !!rules.repair,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	experiments: {
 		registry: EXPERIMENTS,
@@ -1760,7 +1825,7 @@ function sightNow(): Sight | null {
 	if (!at) return null;
 	const l = lens();
 	const limits = aimLimits(l);
-	return { point: clampAim(screenToAim(at, l), limits), limits };
+	return { point: clampAim(screenToAim(at, l), limits), limits, cone: mouseTurn };
 }
 /** Radians a pixel spans, down the middle of the screen: tracers keep a visible width. */
 function pixelAngle(): number {
@@ -1819,6 +1884,13 @@ engine.runRenderLoop(() => {
 			}
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
+		// A Battloid's hand closed on protoculture (#701): the city collects it, which
+		// chimes and flies its word as on foot. The tape was taken in the step (above).
+		if (step.reached) {
+			if (step.reached.kind === 'protoculture')
+				(arrivalCity?.city ?? city)?.foot?.protoculture?.take(step.reached.id);
+			document.body.dataset['reached'] = step.reached.id;
+		}
 		// Repair (#446): a repair kit taken, the pickup chime; the hull mended, the chime again.
 		if (step.repair) {
 			shieldSound.chime();
@@ -1842,6 +1914,8 @@ engine.runRenderLoop(() => {
 		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
 		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed))
 			pilotStep(run.foot.position, step.foot.landed);
+		// David's pilot_jump (#757) on the push off; `?jumpsfx=off` is its kill switch.
+		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
 		const street = breakablesNow();
 		const gunShots =
@@ -2627,6 +2701,20 @@ engine.runRenderLoop(() => {
 					stand: run.mode.stand,
 					park: run.mode.park,
 					crouch: run.mode.crouch ?? 0,
+					// The left hand out to the opening (#701).
+					reach:
+						run.mode.reach && rules.guardian.tuning.reach
+							? {
+									amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
+									target: run.mode.reach.target.hand,
+									lean: reachLean(
+										run.mode.reach,
+										pose.position,
+										rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
+										rules.guardian.tuning.reach
+									)
+								}
+							: null,
 					canopy: run.mode.canopy,
 					out: !!run.foot,
 					plume: guardianCode.core.footThrust(
@@ -2643,6 +2731,16 @@ engine.runRenderLoop(() => {
 		)
 	);
 	frame();
+	{
+		// Where Battloid's left fist is while it reaches in (#701), for a headless check.
+		const fist = game.fist();
+		const said = fist ? `${fist.x.toFixed(1)},${fist.y.toFixed(1)},${fist.z.toFixed(1)}` : '';
+		if ((document.body.dataset['fist'] ?? '') !== said) document.body.dataset['fist'] = said;
+		const hand = run.mode?.reach?.target.hand;
+		const aimed = hand ? `${hand.x.toFixed(1)},${hand.y.toFixed(1)},${hand.z.toFixed(1)}` : '';
+		if ((document.body.dataset['reachHand'] ?? '') !== aimed)
+			document.body.dataset['reachHand'] = aimed;
+	}
 	// Scorch marks (#414): the jets just drawn scorch what they reach.
 	scorchFrame(inCity, frozen || paused ? 0 : fxDt);
 	// Bullet holes (#483): drawn on the same clock.
@@ -2756,6 +2854,8 @@ engine.runRenderLoop(() => {
 		guardian: !!rules.guardian,
 		foot: !!run.foot,
 		lift: !!run.foot && (footStage?.inCar ?? -1) >= 0,
+		// Beside the damaged Veritech with a kit (#754): the hint says to hold the Use key.
+		repair: !!run.foot && repairOffered,
 		form: run.mode?.form,
 		// The hint's time on a phone (#687) counts only while the HUD is up.
 		hudShown:

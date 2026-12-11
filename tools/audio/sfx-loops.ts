@@ -7,6 +7,7 @@
  */
 import { DOOR_CLIP_NAMES, DOOR_HEADROOM_DB } from '../../src/core/audio/doors';
 import { BLAST_CLIP, BLAST_HEADROOM_DB } from '../../src/core/audio/blastDoors';
+import { REPAIR_CLIP } from '../../src/core/audio/repair';
 import { STEP_CLIP_NAMES } from '../../src/core/audio/steps';
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
 import { CITY_CLIP_NAMES, CITY_HEADROOM_DB, GLASS_SHATTER_NAMES } from '../../src/core/audio/city';
@@ -190,7 +191,11 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	})),
 	// David's blast doors (#658, decision #610), his own file: 3 s, true peak
 	// -0.9 dBFS. Encoded with the doors' headroom.
-	{ name: BLAST_CLIP.name, master: `${BLAST_CLIP.name}.wav`, gainDb: -BLAST_HEADROOM_DB }
+	{ name: BLAST_CLIP.name, master: `${BLAST_CLIP.name}.wav`, gainDb: -BLAST_HEADROOM_DB },
+	// David's repair (#754), his own file: 3.28 s, 48 kHz stereo, true peak
+	// -3.2 dBFS, near silent at both ends. Encoded as supplied; the game loops
+	// it whole while the hold repairs (core/audio/repair).
+	{ name: REPAIR_CLIP.name, master: `${REPAIR_CLIP.name}.wav` }
 ];
 
 /**
