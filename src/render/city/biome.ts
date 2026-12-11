@@ -98,7 +98,7 @@ import { pickCarAlarm } from '../../core/audio/carAlarm';
 import { pickCarBlast } from '../../core/city/carBlast';
 import { createCarFireView } from './carFireView';
 import { storeSigns } from '../../core/cassette/signs';
-import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassette/sites';
+import { cassetteSites, holdSpots, type CassetteSites, type Shop } from '../../core/cassette/sites';
 import type { CassettePhase } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
 import { cassetteEnabled } from '../../core/cassette/cassette';
@@ -209,6 +209,8 @@ export interface CityBiome {
 	 */
 	readonly cassette: {
 		sites(): CassetteSites | null;
+		/** Where the song's held Zentraedi stand on the street before the stereo, best first (#786): their soles. */
+		spots(): readonly Vec3[];
 		/** Where the tape is this frame (main.ts): the radar finds the tape on its shelf, the stereo while it is carried. */
 		show(phase: CassettePhase | null): void;
 		/** What the radar has to find of it now. */
@@ -282,7 +284,15 @@ export function loadCityBiome(
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
 	// Minmei's cassette (#450): placed and drawn only when a run asks; the radar reads what is left to find.
-	const cassette = cassetteKit(scene, layout, look, pickNearRadar(search), pickShopBoards(search));
+	const cassette = cassetteKit(
+		scene,
+		layout,
+		look,
+		pickNearRadar(search),
+		pickShopBoards(search),
+		// Where held Zentraedi may stand (#786): clear of everything solid on the street.
+		() => standSolids
+	);
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
 	const depots = depotKit(scene, layout, look, pickRepairKit(search));
 	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
@@ -364,6 +374,8 @@ export function loadCityBiome(
 	// them, while it stands. Once it is down, its box goes with it.
 	const posts = postsByBox(props.placements);
 	const footProxies = [...proxies, ...posts.keys()];
+	// Everything a held Zentraedi must stand clear of (#786): the city's boxes and posts, not the hold's six slabs.
+	const standSolids: readonly Box[] = [...proxies.slice(0, -6), ...posts.keys()];
 	// A fallen building's rubble (#454): the pilot's terraces up it, filled as buildings fall.
 	const terraces = new Map<number, readonly Box[]>();
 	const shells = new Set<Box>();
@@ -528,9 +540,12 @@ function cassetteKit(
 	/** The near radar (#690): the stereo marked from the start; false is #654's, the stereo only while the tape is carried. */
 	near: boolean,
 	/** The shops' rooftop billboards (#690). */
-	boardsOn: boolean
+	boardsOn: boolean,
+	/** The city's solid boxes, the hold's slabs left out: what held Zentraedi stand clear of (#786). */
+	solids: () => readonly Box[]
 ): CityBiome['cassette'] {
 	let sites: CassetteSites | null | undefined;
+	let spots: readonly Vec3[] | undefined;
 	let view: CassetteView | null | undefined;
 	let boards: readonly ShopBoard[] | undefined;
 	let boardView: ShopBoardsView | null | undefined;
@@ -554,6 +569,13 @@ function cassetteKit(
 	});
 	return {
 		sites: placed,
+		spots() {
+			if (spots === undefined) {
+				const s = placed();
+				spots = s ? holdSpots(s, solids()) : [];
+			}
+			return spots;
+		},
 		show(now) {
 			phase = now;
 		},

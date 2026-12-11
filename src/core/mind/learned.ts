@@ -48,6 +48,7 @@ import {
 	decide,
 	cued,
 	headingOf,
+	JOINT_AT_REST,
 	move,
 	muzzleOf,
 	onTarget,
@@ -121,7 +122,9 @@ export function actorsOf(q: Quarry): Actor[] {
 		return out;
 	}
 	const p = q.position;
-	return [{ x: p.x, y: p.y - 6, z: p.z, height: 12, radius: 4, category: 'veritech' }];
+	// Kneeling behind a car it flipped (#704): the car's shelter goes with it.
+	const behind = q.behind?.length ? { behind: q.behind } : {};
+	return [{ x: p.x, y: p.y - 6, z: p.z, height: 12, radius: 4, category: 'veritech', ...behind }];
 }
 
 const soundOf = (n: Noise, kind: Sound['kind']): Sound => ({
@@ -193,6 +196,9 @@ export function stepLearned(
 			z: lead.position.z,
 			yaw: Math.atan2(f.x, f.z),
 			head: 0,
+			hips: JOINT_AT_REST,
+			neck: JOINT_AT_REST,
+			gaze: JOINT_AT_REST,
 			speed: displaced ? 0 : Math.hypot(v.x, v.z),
 			vy: 0,
 			grounded: lead.walker.grounded,

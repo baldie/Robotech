@@ -73,7 +73,7 @@ describe('the world its senses read (#627)', () => {
 	});
 
 	it('stands it on a roof it is over, and on the street elsewhere', () => {
-		const s = world.solids.find((p) => p.y0 === 0 && p.y1 > 20)!;
+		const s = world.solids.find((p) => p.y0 === 0 && p.y1 > 20 && !p.slope)!;
 		const x = (s.x0 + s.x1) / 2;
 		const z = (s.z0 + s.z1) / 2;
 		expect(groundAt(world, x, z, s.y1 + 2)).toBeGreaterThanOrEqual(s.y1);

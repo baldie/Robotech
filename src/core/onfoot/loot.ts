@@ -217,6 +217,54 @@ export const pickSharpBeam = (search: string): boolean =>
 	new URLSearchParams(search).get('beam')?.trim().toLowerCase() !== 'old';
 
 /**
+ * Every item's beam (#840, David: "all items should have a loot beam"):
+ * standard, and the protoculture a fallen building threw onto its rubble
+ * (#531) gets one too, where before only the floors it was placed on did,
+ * standing in the air over the pile. `?beams=all-off` is the debug kill
+ * switch: the set before.
+ */
+export const pickEveryBeam = (search: string): boolean =>
+	new URLSearchParams(search).get('beams')?.trim().toLowerCase() !== 'all-off';
+
+/** The protoculture a run reads for the beams (core/onfoot/protoculture). */
+export interface ProtocultureSource {
+	known(building: number): readonly { id: string; x: number; y: number; z: number }[] | null;
+	loose(
+		x: number,
+		z: number,
+		reach: number
+	): readonly { id: string; x: number; y: number; z: number }[];
+	readonly collected: ReadonlySet<string>;
+}
+
+/**
+ * The protoculture still to take, as loot: what is placed in the `buildings`
+ * standing and, with `every` (#840), what lies on the rubble of those that
+ * fell (`fallen`), never what the fall buried. Without `every`, the set before
+ * #840: every placed floor, fallen or not.
+ */
+export function protoculturePoints(
+	proto: ProtocultureSource,
+	buildings: number,
+	fallen: (building: number) => boolean,
+	every: boolean
+): LootPoint[] {
+	const points: LootPoint[] = [];
+	const seen = new Set<string>();
+	const add = (p: { id: string; x: number; y: number; z: number }) => {
+		if (proto.collected.has(p.id) || seen.has(p.id)) return;
+		seen.add(p.id);
+		points.push({ id: p.id, kind: 'protoculture', x: p.x, y: p.y, z: p.z });
+	};
+	for (let id = 0; id < buildings; id++) {
+		if (every && fallen(id)) continue;
+		for (const p of proto.known(id) ?? []) add(p);
+	}
+	if (every) for (const p of proto.loose(0, 0, Infinity)) add(p);
+	return points;
+}
+
+/**
  * Every pickup on the radar in its own colour (#556): standard;
  * `?radarloot=off` is the debug kill switch, and the scope is as it was (#415):
  * protoculture and the cassette only, all amber.
