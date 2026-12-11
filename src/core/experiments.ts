@@ -137,6 +137,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"Every few minutes in Macross City the SDF-1 takes a hit outside: a deep boom through the hull, a soft shiver, the hold's ceiling lights blinking",
 		issue: 743
+	}),
+	// `?ceilingdust=on` (core/onfoot/ceilingDust, render/city/ceilingDustView): on foot indoors,
+	// dust sifts from the ceiling with each shake (#791's footfalls and hits, #743, #581).
+	toggle({
+		param: 'ceilingdust',
+		on: 'on',
+		label: 'Ceiling dust',
+		about:
+			'On foot inside a building, fine dust sifts from the ceiling when it shakes: a pod stomping past, a round on the walls, a hit on the ship, the rumble before it falls',
+		issue: 806
 	})
 ];
 

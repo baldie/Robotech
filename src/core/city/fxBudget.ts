@@ -35,6 +35,11 @@
  * The wreck scorch (#788), a big burnt smudge where each foe comes down, took
  * 48 more flakes of it on a desktop (1,000 to 952), so the slice grew by as
  * much and the line's total is unchanged; low power's 24 fit in its room.
+ *
+ * The ceiling dust (#806), a few trickles indoors when the building shakes,
+ * took 16 more flakes of it on a desktop (952 to 936): the glitter lies out on
+ * the pavement, out of sight from inside, where the dust falls. The slice grew
+ * by as much and the line's total is unchanged; low power's 12 fit in its room.
  */
 import { LOBBIES } from './stream';
 import { worstTriangles } from './glass';
@@ -46,7 +51,7 @@ export interface Tiers {
 }
 
 /** The effects' slice of the line: every pool's share together stays under it. */
-export const FX_BUDGET: Tiers = { desktop: 2_112, lowPower: 1_000 };
+export const FX_BUDGET: Tiers = { desktop: 2_144, lowPower: 1_000 };
 
 /** A pool that draws from the slice: its most triangles at once, and where it came from. */
 export interface FxShare extends Tiers {
@@ -100,7 +105,13 @@ export const FX_SHARES = {
 	 * core/combat/wreckScorch WRECK_SCORCH_CAP. On a desktop, paid by 48 flakes
 	 * of the glass's glitter.
 	 */
-	wreckScorch: { desktop: 48, lowPower: 24, issue: 788, what: 'Wreck scorch' }
+	wreckScorch: { desktop: 48, lowPower: 24, issue: 788, what: 'Wreck scorch' },
+	/**
+	 * Dust sifting from the ceiling round the pilot indoors, 16 puffs (6 on
+	 * low power): core/onfoot/ceilingDust CEILING_DUST.puffs. On a desktop,
+	 * paid by 16 flakes of the glass's glitter.
+	 */
+	ceilingDust: { desktop: 32, lowPower: 12, issue: 806, what: 'Ceiling dust' }
 } as const satisfies Record<string, FxShare>;
 
 export type FxPool = keyof typeof FX_SHARES;

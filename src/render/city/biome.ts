@@ -68,6 +68,8 @@ import { createFootStage, FRAME_MS, type FootStage } from './footStage';
 import { createAllInsides } from './allInsides';
 import { preloadPilot } from './pilotView';
 import { pickPilotModel } from '../../core/onfoot/pilotModel';
+import { pickCeilingDust } from '../../core/onfoot/ceilingDust';
+import { createCeilingDustView, type CeilingDustView } from './ceilingDustView';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
 import { CITY_SMOKE_LOOK } from '../smokeView';
@@ -182,6 +184,12 @@ export interface CityBiome {
 	 * left, its fall, its rubble. Null with `?buildings=off`: the city is built and drawn exactly as without it.
 	 */
 	readonly ruins: RuinKit | null;
+	/**
+	 * Ceiling dust (#806, Options > Experimental > Ceiling dust): trickles from
+	 * the ceiling round the pilot indoors when the building shakes. Null unless
+	 * it is on and the pilot can walk.
+	 */
+	readonly ceilingDust: CeilingDustView | null;
 	/**
 	 * The run's supplies (#443, with the run meters, standard since #619):
 	 * where a run's lie for `seed`, clear of the street's cars and posts, and
@@ -405,6 +413,14 @@ export function loadCityBiome(
 					protoculture: () => foot?.protoculture ?? null
 				})
 			: null;
+	// Ceiling dust (#806): only where the pilot can walk indoors.
+	const ceilingDust =
+		pickCeilingDust(search) && pickFoot(search)
+			? createCeilingDustView(scene, layout, look, {
+					lowPower,
+					inside: (id) => foot?.world.interiors?.peek(id) ?? null
+				})
+			: null;
 	const view: CityView = {
 		...shell,
 		meshes: [
@@ -415,7 +431,8 @@ export function loadCityBiome(
 			...(rig?.meshes ?? []),
 			...(glass?.meshes ?? []),
 			...(carFires?.meshes ?? []),
-			...(ruins?.meshes ?? [])
+			...(ruins?.meshes ?? []),
+			...(ceilingDust?.meshes ?? [])
 		]
 	};
 	console.info(
@@ -452,6 +469,7 @@ export function loadCityBiome(
 		glass,
 		breakables,
 		ruins,
+		ceilingDust,
 		supplies: suppliesKit(scene, layout, footProxies, look, search, cassette.sites, depots.list),
 		cassette,
 		depots,
