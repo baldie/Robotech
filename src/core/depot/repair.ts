@@ -28,7 +28,11 @@ export const REPAIR = {
 	rackReach: 2.4,
 	/** ...and this far over or under the pilot's feet (m): from the sidewalk, not a roof. */
 	sameFloor: 1.6,
-	/** Within this of the Veritech's middle on plan (m), the hold repairs it: beside its feet. */
+	/**
+	 * Within this of the Veritech's middle on plan (m), the hold repairs it:
+	 * beside its feet, and from every spot the pilot could get back in from
+	 * (onfoot/exit BOARD_REACH round its box; checked in depot/run.test, #754).
+	 */
 	craftReach: 9
 } as const;
 

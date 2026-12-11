@@ -105,6 +105,7 @@ import { cassetteEnabled } from '../../core/cassette/cassette';
 import { pickShopBoards, shopBoards, type ShopBoard } from '../../core/cassette/boards';
 import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, withDepots, type Depot } from '../../core/depot/depots';
+import { pickRepairKit } from '../../core/depot/kitModel';
 import { createDepotView, DEPOT_TRIANGLES, type DepotView } from './depotView';
 import { createReachFinder, type ReachFinder } from '../../core/guardian/reachTargets';
 
@@ -283,7 +284,7 @@ export function loadCityBiome(
 	// Minmei's cassette (#450): placed and drawn only when a run asks; the radar reads what is left to find.
 	const cassette = cassetteKit(scene, layout, look, pickNearRadar(search), pickShopBoards(search));
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
-	const depots = depotKit(scene, layout, look);
+	const depots = depotKit(scene, layout, look, pickRepairKit(search));
 	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
 	// City breakables (#224): whether the street's props break. They are instances
 	// either way (#412): the shell never bakes a street object a kit draws.
@@ -506,7 +507,13 @@ function spareKit(
 }
 
 /** The depots (#446): where they stand, and their fittings, built the first time a run asks. */
-function depotKit(scene: Scene, layout: CityLayout, look: CityLook): CityBiome['depots'] {
+function depotKit(
+	scene: Scene,
+	layout: CityLayout,
+	look: CityLook,
+	/** The repair kit's look (#756): David's model, or `?repairkit=old` the code box. */
+	kitLook: 'model' | 'old'
+): CityBiome['depots'] {
 	const list = depotsOf(layout);
 	let view: DepotView | null | undefined;
 	const tops = list.map((d) => Math.max(...layout.buildings[d.building]!.parts.map((p) => p.y1)));
@@ -514,7 +521,7 @@ function depotKit(scene: Scene, layout: CityLayout, look: CityLook): CityBiome['
 		list,
 		view: () =>
 			view === undefined
-				? (view = list.length ? createDepotView(scene, list, tops, look) : null)
+				? (view = list.length ? createDepotView(scene, list, tops, look, kitLook) : null)
 				: view
 	};
 }

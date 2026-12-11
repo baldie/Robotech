@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	AIM_CONE,
+	AIM_CONE_OLD,
 	aimLimits,
 	aimRay,
 	aimToScreen,
@@ -8,6 +9,7 @@ import {
 	clampAim,
 	edgeTurn,
 	pickMouseAim,
+	pickMouseTurn,
 	screenToAim,
 	type Lens
 } from './aim';
@@ -95,9 +97,9 @@ describe('aimRay (#397)', () => {
 
 describe('the body turns after the aim (#397)', () => {
 	const limits = aimLimits(wide);
-	it('is still in the middle half of the cone', () => {
+	it('is still in the middle third of the cone', () => {
 		expect(edgeTurn({ x: 0, y: 0 }, limits)).toBe(0);
-		const half = Math.tan(Math.atan(limits.x) * 0.5);
+		const half = Math.tan(Math.atan(limits.x) * 0.35);
 		expect(edgeTurn({ x: half * 0.99, y: 0 }, limits)).toBe(0);
 		expect(edgeTurn({ x: -half * 0.99, y: 0.3 }, limits)).toBe(0);
 	});
@@ -112,6 +114,29 @@ describe('the body turns after the aim (#397)', () => {
 		expect(c).toBeGreaterThan(b);
 		expect(c).toBeCloseTo(AIM_CONE.edgeTurn, 9);
 		expect(edgeTurn({ x: -limits.x, y: 0 }, limits)).toBeCloseTo(-AIM_CONE.edgeTurn, 9);
+	});
+
+	it('turns at the full rate at the edge, and starts at 0.35 of the way (#768)', () => {
+		expect(AIM_CONE.edgeTurn).toBe(1);
+		expect(AIM_CONE.edgeStart).toBe(0.35);
+		const at = (share: number) => Math.tan(Math.atan(limits.x) * share);
+		expect(edgeTurn({ x: limits.x, y: 0 }, limits)).toBeCloseTo(1, 9);
+		expect(edgeTurn({ x: -limits.x, y: 0 }, limits)).toBeCloseTo(-1, 9);
+		expect(edgeTurn({ x: at(0.34), y: 0 }, limits)).toBe(0);
+		expect(edgeTurn({ x: at(0.4), y: 0 }, limits)).toBeGreaterThan(0);
+		// The old zone (0.5) was still at rest here.
+		expect(edgeTurn({ x: at(0.4), y: 0 }, limits, AIM_CONE_OLD)).toBe(0);
+	});
+
+	it('?mouseturn=old brings back the 0.4 cap and the zone from 0.5 (#768)', () => {
+		expect(pickMouseTurn('')).toBe(AIM_CONE);
+		expect(pickMouseTurn('?mouseturn=old')).toBe(AIM_CONE_OLD);
+		expect(AIM_CONE_OLD.edgeTurn).toBe(0.4);
+		expect(AIM_CONE_OLD.edgeStart).toBe(0.5);
+		expect(edgeTurn({ x: limits.x, y: 0 }, limits, pickMouseTurn('?mouseturn=old'))).toBeCloseTo(
+			0.4,
+			9
+		);
 	});
 
 	it('turns the model toward the aim, smoothed and limited', () => {
