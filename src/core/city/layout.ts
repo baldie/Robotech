@@ -228,7 +228,6 @@ export interface Building {
 
 export type PropKind =
 	| 'lamp'
-	| 'hydrant'
 	| 'crate'
 	| 'canister'
 	| 'tree'
@@ -762,7 +761,7 @@ function spendRoofDraws(rnd: Rnd, b: Building) {
 	}
 }
 
-/** Kerb-side clutter along one side of one block: lamps, hydrant, trees, crates, cars. */
+/** Kerb-side clutter along one side of one block: lamps, trees, crates, cars. */
 function frontage(
 	rnd: Rnd,
 	props: Prop[],
@@ -791,7 +790,8 @@ function frontage(
 	};
 	const lampStep = range(rnd, 26, 34);
 	for (let s = from + 6; s < to - 4; s += lampStep) put('lamp', s, 1.2, { height: 7.5 });
-	if (rnd() < 0.8) put('hydrant', range(rnd, from + 4, to - 4), 1.6, { height: 1 });
+	// The hand-made hydrants are gone (#755); both draws stay so nothing else moves.
+	if (rnd() < 0.8) range(rnd, from + 4, to - 4);
 	if (trees)
 		for (let s = from + 12; s < to - 8; s += 18)
 			put('tree', s, 2.6, { height: 9, size: range(rnd, 0.85, 1.2) });
