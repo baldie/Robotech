@@ -7,7 +7,8 @@
  * - **Eyes** in a cone on its pod, `REGULT.rays` sectors across `cone`
  *   degrees: each reports how near the nearest thing in it is, and what it
  *   is (a category, core/mind/world). Higher, it sees over more roofs, and
- *   further: its sight grows with its height over the street.
+ *   further: its sight grows with its height over the street. It sees the
+ *   pilot and the Veritech in through windows, never through walls (#731).
  * - **Two turn rates.** The pod (eyes and guns) swings fast, up to
  *   `headLimit` either side of its legs; the legs (where it walks) turn
  *   slowly. Looking before turning is cheap; turning to look is not.
@@ -37,6 +38,7 @@ import {
 	CATEGORIES,
 	clearLine,
 	groundAt,
+	sightLine,
 	thingsNear,
 	type Category,
 	type MindWorld,
@@ -243,9 +245,21 @@ export function look(
 		const c = CATEGORIES.indexOf(t.category);
 		// Nearer than what it has of that kind, and short of the wall its level look met.
 		let nearer = false;
-		for (let i = lo; i <= hi; i++) if (d < best[i * C + c]! && d < wall[i]!) nearer = true;
-		if (!nearer) return;
-		if (!clearLine(w, b.x, eye, b.z, t.x, t.y + t.height * 0.7, t.z)) return;
+		// ...or nearer of its kind but past that wall: a pilot in at a window (#731).
+		let inside = false;
+		for (let i = lo; i <= hi; i++)
+			if (d < best[i * C + c]!) {
+				if (d < wall[i]!) nearer = true;
+				else inside = true;
+			}
+		if (actor && w.glazing) {
+			if (!nearer && !inside) return;
+			const line = sightLine(w, b.x, eye, b.z, t.x, t.y + t.height * 0.7, t.z);
+			if (line === 0 || (!nearer && line !== 2)) return;
+		} else {
+			if (!nearer) return;
+			if (!clearLine(w, b.x, eye, b.z, t.x, t.y + t.height * 0.7, t.z)) return;
+		}
 		for (let i = lo; i <= hi; i++) if (d < best[i * C + c]!) best[i * C + c] = d;
 		if (actor && d < sawAt) {
 			sawAt = d;

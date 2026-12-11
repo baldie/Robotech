@@ -55,6 +55,7 @@ import type { Node } from '../ai/tree';
 import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility';
 import type { CityLayout, Rect } from '../city/layout';
 import { closedEdges, edgeKey } from '../city/ways';
+import { glazingOf, type Glazed } from '../city/windowSight';
 import { raycast, type Box } from '../collision/proxy';
 import { healthFraction, isDown } from '../combat/damage';
 import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
@@ -201,6 +202,12 @@ export interface RoamWorld {
 	readonly grid: ReadonlyMap<number, readonly number[]>;
 	/** The runs of street a superblock built over (#664, city/ways closedEdges): never walked. */
 	readonly closed?: ReadonlySet<number>;
+	/**
+	 * Each building's parts as its eyes read their windows (#731, city/windowSight),
+	 * `[building][part]` beside `buildings`; absent with `?windowsight=off`, and
+	 * every building is a solid box to sight.
+	 */
+	readonly glazing?: readonly (readonly Glazed[])[];
 }
 
 const GRID = 64;
@@ -217,7 +224,7 @@ export function buildingsNear(w: RoamWorld, x: number, z: number): readonly numb
  * `proxies` is core/city/biome `cityProxies(layout)`, whose first boxes are
  * the buildings' parts, building by building, part by part.
  */
-export function roamWorld(layout: CityLayout, proxies: readonly Box[]): RoamWorld {
+export function roamWorld(layout: CityLayout, proxies: readonly Box[], windows = true): RoamWorld {
 	const along = (axis: 'x' | 'z') =>
 		layout.streets.filter((s) => s.axis === axis).sort((a, b) => a.at - b.at);
 	const zRunning = along('z');
@@ -256,7 +263,8 @@ export function roamWorld(layout: CityLayout, proxies: readonly Box[]): RoamWorl
 		zs,
 		zw: xRunning.map((s) => s.width),
 		buildings,
-		seed: layout.seed
+		seed: layout.seed,
+		...(windows ? { glazing: glazingOf(layout) } : {})
 	};
 }
 
