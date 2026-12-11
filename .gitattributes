@@ -81,3 +81,10 @@ assets/source/**/*.blend filter=lfs diff=lfs merge=lfs -text
 assets/source/**/*.obj   filter=lfs diff=lfs merge=lfs -text
 assets/source/**/*.wav   filter=lfs diff=lfs merge=lfs -text
 assets/audio/**/*.wav    filter=lfs diff=lfs merge=lfs -text
+
+# Append-only logs that parallel PRs all add to (#795 profiling, 2026-12-11).
+# A local `git merge origin/main` keeps both sides' lines instead of stopping
+# on a conflict. GitHub's own merge button ignores this, so a PR still needs a
+# merge of main, but that merge no longer needs a hand.
+Taste.md    merge=union
+CutList.md  merge=union
