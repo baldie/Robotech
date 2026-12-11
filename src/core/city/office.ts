@@ -783,6 +783,10 @@ export function furnishOfficeFloor(inside: Interior, k: number, forceUse?: RoomU
 }
 const planned = new WeakMap<Interior, Map<number, Placement[]>>();
 
+/** Is this floor's office planned already (#675)? Then `furnishOfficeFloor` costs nothing. */
+export const officePlanned = (inside: Interior, k: number): boolean =>
+	planned.get(inside)?.has(k) ?? false;
+
 /** One floor of offices: its placements and the groups stamped. */
 export function planOfficeFloor(
 	inside: Interior,

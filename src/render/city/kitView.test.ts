@@ -1,6 +1,13 @@
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { Mesh } from '@babylonjs/core/Meshes/mesh';
+import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
+import { Scene } from '@babylonjs/core/scene';
 import { describe, expect, it } from 'vitest';
-import { instanceMatrix, placementMatrix } from './kitView';
+import type { ItemRef } from '../../core/city/kits';
+import { InstanceSet, instanceMatrix, placementMatrix, type KitItems } from './kitView';
+import { CITY_LOOK } from './looks';
 
 describe('instanceMatrix', () => {
 	const place = (yaw: number, scale: number, stretch?: number) => {
@@ -63,5 +70,49 @@ describe('instanceMatrix', () => {
 		instanceMatrix(a, 0, 1, 2, 3, 0.4, 1.5, 1.2);
 		instanceMatrix(b, 0, 1, 2, 3, 0.4, 1.5, 1.2, 0);
 		expect([...a]).toEqual([...b]);
+	});
+});
+
+describe('InstanceSet made again and again (#675)', () => {
+	const setup = () => {
+		const scene = new Scene(new NullEngine());
+		const map = RawTexture.CreateRGBATexture(new Uint8Array([255, 255, 255, 255]), 1, 1, scene);
+		const box = CreateBox('source', { size: 1 }, scene);
+		box.setEnabled(false);
+		const item = 'office/desk' as ItemRef;
+		const sources: KitItems = new Map([
+			[item, { parts: [{ mesh: box as Mesh, map }], triangles: 12 }]
+		]);
+		const make = () =>
+			new InstanceSet(scene, sources, [{ item, x: 1, y: 0, z: 2, yaw: 0, scale: 1, prop: -1 }], {
+				name: 'Test',
+				look: CITY_LOOK,
+				parent: null,
+				reach: () => 100
+			});
+		return { scene, box, make };
+	};
+
+	it('shares one material between sets of the same settings, and frees it with the last', () => {
+		const { scene, make } = setup();
+		const before = scene.materials.length;
+		const a = make();
+		const b = make();
+		expect(scene.materials.length).toBe(before + 1);
+		a.dispose();
+		expect(scene.materials.length).toBe(before + 1);
+		b.dispose();
+		expect(scene.materials.length).toBe(before);
+		make();
+		expect(scene.materials.length).toBe(before + 1);
+	});
+
+	it('draws the source’s own geometry, shared, as a clone would', () => {
+		const { scene, box, make } = setup();
+		make().updateFixed(new Vector3(0, 0, 0));
+		const drawn = scene.meshes.filter((m) => m !== box && m.isEnabled());
+		expect(drawn).toHaveLength(1);
+		expect((drawn[0] as Mesh).geometry).toBe(box.geometry);
+		expect((drawn[0] as Mesh).thinInstanceCount).toBe(1);
 	});
 });

@@ -40,7 +40,10 @@ export interface LegRig {
 
 /** How a model's mesh is cut into its parts, and where its joints are. Metres, model space. */
 export interface PodRig {
+	/** Side A's leg (+x); side B's too, unless `legB`. */
 	readonly leg: LegRig;
+	/** Side B's leg (-x), where the figure does not stand mirrored (#663, the Glaug). */
+	readonly legB?: LegRig;
 	/** Closer to the centre line than this (|x|), it is the body. */
 	readonly core: number;
 	/** At or above this height, the body (the hip ball and its axle; the thigh turns inside the ball). */
@@ -53,6 +56,33 @@ export interface PodRig {
 	readonly sole: number;
 	readonly toeZ: number;
 	readonly toeY: number;
+	/**
+	 * What stays with the body wherever it hangs (#663: the Glaug's arms, which
+	 * hang beside its legs, and the pelvis between them). Boxes in model space.
+	 */
+	readonly keep?: readonly RigBox[];
+	/**
+	 * Bind each separate piece of the figure whole, by its centre (#663, the
+	 * Glaug, built of separate pieces), rather than each vertex by where it sits.
+	 * A piece is never torn across a cut, so a knee or a fin moves in one.
+	 */
+	readonly whole?: boolean;
+}
+
+/** A box in a model's own space. Metres. */
+export interface RigBox {
+	readonly x: readonly [number, number];
+	readonly y: readonly [number, number];
+	readonly z: readonly [number, number];
+}
+
+function inBox(b: RigBox, x: number, y: number, z: number): boolean {
+	return x >= b.x[0] && x <= b.x[1] && y >= b.y[0] && y <= b.y[1] && z >= b.z[0] && z <= b.z[1];
+}
+
+/** Side `side`'s leg: A (0, +x) or B (1, -x). */
+export function legOf(rig: PodRig, side: 0 | 1): LegRig {
+	return side === 1 && rig.legB ? rig.legB : rig.leg;
 }
 
 /**
@@ -75,6 +105,46 @@ export const REGULT_RIG: PodRig = {
 	toeY: 2.7
 };
 
+/**
+ * The Glaug's legs (#663), read off #436's figure (16.55 m to its head): the
+ * thigh a block hung under the rear of the hull, its top 10.2 m up; the knee
+ * a pair of discs 6.2 m up and 2.8 m back; the shank a long wedge down and
+ * forward to the ankle at the top of the foot, 2.4 m up. The figure is not
+ * mirrored: its pelvis sits 0.7 m to its left (-x) of the hull's centre line,
+ * and its left foot stands lower and further forward, so each side has its
+ * own joints. Its arms hang beside its legs, from the shoulders down to the
+ * gun hands forward of its knees, so the figure is cut piece by piece
+ * (`whole`), and the arms and the pelvis are kept with the body (`keep`).
+ */
+export const GLAUG_RIG: PodRig = {
+	leg: {
+		hip: { y: 10.2, z: -2.6 },
+		knee: { y: 6.2, z: -2.8 },
+		ankle: { y: 2.4, z: -0.2 }
+	},
+	legB: {
+		hip: { y: 10.05, z: -2.55 },
+		knee: { y: 6.05, z: -2.65 },
+		ankle: { y: 2.05, z: 0.2 }
+	},
+	core: 0,
+	hipCut: 10,
+	kneeCut: 7.3,
+	front: 2,
+	sole: 2.6,
+	// No toe above the sole: the hooks over its toes sit under `sole`.
+	toeZ: Infinity,
+	toeY: 0,
+	keep: [
+		// The arms: shoulder, elbow, forearm and gun hand, all forward of the knees.
+		{ x: [0.8, 6], y: [5, 11], z: [-1.2, 8] },
+		{ x: [-6, -0.8], y: [5, 11], z: [-1.2, 8] },
+		// The pelvis and the nozzles under the hull, between the thighs.
+		{ x: [-1.95, 0.6], y: [8, 10], z: [-4, 3] }
+	],
+	whole: true
+};
+
 /** The parts, as bone indices: the body, then each side's thigh, shank and foot. */
 export const BONES = ['body', 'thighA', 'shankA', 'footA', 'thighB', 'shankB', 'footB'] as const;
 
@@ -85,11 +155,73 @@ export const BONES = ['body', 'thighA', 'shankA', 'footA', 'thighB', 'shankB', '
 export function boneOf(rig: PodRig, x: number, y: number, z: number): number {
 	const ax = Math.abs(x);
 	if (ax < rig.core || y >= rig.hipCut) return 0;
+	if (rig.keep?.some((b) => inBox(b, x, y, z))) return 0;
 	const side = x > 0 ? 1 : 4;
 	if (y < rig.sole || (z > rig.toeZ && y < rig.toeY)) return side + 2;
 	if (z > rig.front) return 0;
 	if (y >= rig.kneeCut) return side;
 	return side + 1;
+}
+
+/**
+ * Each vertex's part (an index into BONES), for a mesh's `positions` (x, y, z
+ * a vertex) and its triangles' `indices`. By where each vertex sits; or, with
+ * `rig.whole`, by the centre of its piece's box, a piece being the triangles
+ * joined at a shared corner (shared by place: a flat-shaded mesh splits its
+ * vertices by face).
+ */
+export function bonesOf(
+	rig: PodRig,
+	positions: ArrayLike<number>,
+	indices: ArrayLike<number> | null
+): Uint8Array {
+	const n = Math.floor(positions.length / 3);
+	const out = new Uint8Array(n);
+	if (!rig.whole || !indices) {
+		for (let i = 0; i < n; i++)
+			out[i] = boneOf(rig, positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!);
+		return out;
+	}
+	// One id per place (to the millimetre), then pieces by union-find over triangles.
+	const place = new Map<string, number>();
+	const at = new Int32Array(n);
+	for (let i = 0; i < n; i++) {
+		const [x, y, z] = [0, 1, 2].map((k) => Math.round(positions[i * 3 + k]! * 1000));
+		const key = `${x},${y},${z}`;
+		let id = place.get(key);
+		if (id === undefined) place.set(key, (id = place.size));
+		at[i] = id;
+	}
+	const up = Int32Array.from({ length: place.size }, (_, i) => i);
+	const root = (i: number): number => {
+		while (up[i] !== i) i = up[i] = up[up[i]!]!;
+		return i;
+	};
+	for (let t = 0; t + 2 < indices.length; t += 3) {
+		const a = root(at[indices[t]!]!);
+		up[root(at[indices[t + 1]!]!)] = a;
+		up[root(at[indices[t + 2]!]!)] = root(a);
+	}
+	// Each piece's box, then its part by the box's centre.
+	const box = new Map<number, Float64Array>();
+	for (let i = 0; i < n; i++) {
+		const r = root(at[i]!);
+		let b = box.get(r);
+		if (!b)
+			box.set(
+				r,
+				(b = Float64Array.of(Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity))
+			);
+		for (let k = 0; k < 3; k++) {
+			b[k] = Math.min(b[k]!, positions[i * 3 + k]!);
+			b[k + 3] = Math.max(b[k + 3]!, positions[i * 3 + k]!);
+		}
+	}
+	const part = new Map<number, number>();
+	for (const [r, b] of box)
+		part.set(r, boneOf(rig, (b[0]! + b[3]!) / 2, (b[1]! + b[4]!) / 2, (b[2]! + b[5]!) / 2));
+	for (let i = 0; i < n; i++) out[i] = part.get(root(at[i]!))!;
+	return out;
 }
 
 /** How a pod walks (#653). Taste calls (pacing, silhouettes): guesses, not yet seen by David. */
@@ -110,6 +242,11 @@ export interface PodWalk {
 	readonly idle: number;
 	/** In a jump or a drop: its feet tucked this far up and forward, metres. */
 	readonly tuck: YZ;
+	/**
+	 * Its stance centred this far behind where its feet stand at rest, metres
+	 * (#663): legs that stand near straight reach further back than forward.
+	 */
+	readonly back: number;
 }
 
 export const POD_WALK: PodWalk = {
@@ -120,10 +257,35 @@ export const POD_WALK: PodWalk = {
 	bob: 0.7,
 	sway: 0.04,
 	idle: 4,
-	tuck: { y: 1.6, z: 1.2 }
+	tuck: { y: 1.6, z: 1.2 },
+	back: 0
 };
 
-/** `?podwalk=off` (a kill switch): null, the pods float on their old bob. Anything else: POD_WALK. */
+/**
+ * The Glaug's walk (#663): the officer's pod on the Regult's legs (Canon.md),
+ * heavier on its feet: it lifts its feet barely clear and hardly bobs, so it
+ * plods where the Regult bounds. Its legs stand near straight, too short for
+ * the Regult's long stance: each foot holds the street for 30% of a cycle,
+ * and its stance is centred 2 m behind where its feet stand at rest, so it
+ * leans into its stride and a planted foot never runs out of leg. Guesses
+ * (pacing, silhouettes), not yet seen by David.
+ */
+export const GLAUG_WALK: PodWalk = {
+	duty: 0.3,
+	lift: 1,
+	toe: 0.25,
+	sink: 0.3,
+	bob: 0.3,
+	sway: 0.05,
+	idle: 4,
+	tuck: { y: 1.4, z: 1 },
+	back: 2
+};
+
+/**
+ * `?podwalk=off` (a kill switch): null, the pods float on their old bob.
+ * Anything else: POD_WALK, and each model with its own walk walks on that.
+ */
 export function pickPodWalk(search: string): PodWalk | null {
 	const raw = new URLSearchParams(search).get('podwalk')?.trim().toLowerCase();
 	return raw === 'off' || raw === '0' || raw === 'false' ? null : POD_WALK;
@@ -160,7 +322,7 @@ export function footAt(phase: number, step: number, walk: PodWalk, out: FootAt):
 	const reach = walk.duty * step;
 	if (phase < walk.duty) {
 		out.dy = 0;
-		out.dz = reach - phase * 2 * step;
+		out.dz = reach - phase * 2 * step - walk.back;
 		out.pitch = 0;
 		return out;
 	}
@@ -241,12 +403,13 @@ export function podPose(
 	step: number,
 	out: PodPose
 ): PodPose {
-	const { leg } = rig;
 	if (!grounded) {
 		out.lift = 0;
 		out.roll = 0;
-		for (let side = 0; side < 2; side++)
+		for (const side of [0, 1] as const) {
+			const leg = legOf(rig, side);
 			solveLeg(leg, leg.ankle.y + walk.tuck.y, leg.ankle.z + walk.tuck.z, 0, out.turns, side * 3);
+		}
 		return out;
 	}
 	const w = gaitWeight(speed, walk);
@@ -257,6 +420,7 @@ export function podPose(
 	out.roll = w * walk.sway * Math.cos((Math.PI * stride) / step);
 	for (let s = 0; s < 2; s++) {
 		const side = s as 0 | 1;
+		const leg = legOf(rig, side);
 		footAt(legPhase(stride, step, side), step, walk, foot);
 		// The street is fixed; the body moved by `lift`, so the target moves against it.
 		solveLeg(
