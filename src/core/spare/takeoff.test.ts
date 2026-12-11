@@ -110,6 +110,8 @@ describe('the takeoff line (#769)', () => {
 		expect(pickTakeoffHint('?takeoffhint=off')).toBe(false);
 		expect(pickTakeoffHint('?takeoffhint=0')).toBe(false);
 	});
+});
+
 describe('the spare faces a clear street (#792)', () => {
 	it('is not blinded by the hold ceiling: a point in the open street is not blocked', () => {
 		const ceiling = {
