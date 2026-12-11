@@ -178,8 +178,14 @@ export function stepLearned(
 	};
 	const actors = actorsOf(quarry);
 	let body = was.body;
-	if (was.ruled) {
-		// The rules walked it: its body stands where the lead does, facing where it faces.
+	// Something else moved it since the mind last did (#749): Minmei's song
+	// drew it to the stereo's shop (core/cassette), and its body stayed where
+	// the mind left it. Its body follows the lead, or waking, it snaps back.
+	const displaced =
+		!was.ruled &&
+		Math.hypot(lead.position.x - body.x, lead.position.y - body.y, lead.position.z - body.z) > 1e-6;
+	if (was.ruled || displaced) {
+		// The rules or the song moved it: its body stands where the lead does, facing where it faces.
 		const v = roam.velocity;
 		body = {
 			...body,
@@ -191,7 +197,7 @@ export function stepLearned(
 			hips: JOINT_AT_REST,
 			neck: JOINT_AT_REST,
 			gaze: JOINT_AT_REST,
-			speed: Math.hypot(v.x, v.z),
+			speed: displaced ? 0 : Math.hypot(v.x, v.z),
 			vy: 0,
 			grounded: lead.walker.grounded,
 			stride: lead.walker.stride

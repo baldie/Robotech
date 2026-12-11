@@ -22,6 +22,8 @@ export interface Readings {
 	foot?: boolean;
 	/** On foot in a stopped lift's car (#577): the hint says how to press its buttons. */
 	lift?: boolean;
+	/** On foot beside the damaged Veritech with a repair kit (#754): the hint says hold to repair. */
+	repair?: boolean;
 	/** The Veritech's form (#687): a change brings the hint back on a phone. */
 	form?: string | undefined;
 	/**
@@ -92,13 +94,13 @@ export function createInstruments(elements: {
 				if (reticle.style.left !== left) reticle.style.left = left;
 				if (reticle.style.top !== top) reticle.style.top = top;
 			}
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
 					controls,
 					now.foot
-						? footHint(now.device, now.lift)
+						? footHint(now.device, now.lift, now.repair)
 						: controlsHint(now.device, now.scheme, now.tiltUnavailable, now.guardian)
 				);
 			}
