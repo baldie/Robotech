@@ -73,7 +73,8 @@ import {
 	cassetteTuning,
 	cassetteOffer,
 	cutsceneOn,
-	shotView
+	shotView,
+	transfix
 } from './core/cassette/cassette';
 import { musicDuck } from './core/audio/cassetteSong';
 import { songVerbEnabled } from './core/audio/songVerb';
@@ -82,6 +83,13 @@ import type { CassetteView } from './render/city/cassetteView';
 import type { CassetteSites } from './core/cassette/sites';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
+import {
+	createSongMarks,
+	pickSongNote,
+	SONG_NOTE_OVER,
+	songMarkElement,
+	songNoted
+} from './ui/hud/songMark';
 import { pickIntruderAi } from './core/mission/tactics';
 import {
 	arrivalCamera,
@@ -208,7 +216,7 @@ import {
 	type Lens,
 	type Sight
 } from './core/gun/aim';
-import { leadAlive } from './core/guide/lead';
+import { leadAlive, type Lead } from './core/guide/lead';
 import { LOOK, pickLookTilt } from './core/guardian/look';
 import { pickStrafe } from './core/input/strafe';
 import { createGunView, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
@@ -1012,6 +1020,9 @@ const lockReticle = createLockReticle(document.body);
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
 const alertMark = createAlertMark(document.body);
+// The pink note over every Zentraedi Minmei's song holds (#761); `?songnote=off` the kill switch.
+const songNoteOn = pickSongNote(search);
+const songMarks = createSongMarks(songMarkElement(document.body));
 const machineMarker = createMachineMark(document.body);
 // Minmei's disc and the stereo while you fly (#690); `?shopmark=off` the debug kill switch.
 const shopMarker = createShopMarks(
@@ -1433,6 +1444,39 @@ function footSteer(pilot: Pilot | null): FootIntent | null {
 	if (import.meta.env.MODE === 'production') return null;
 	return (globalThis as { __robotechFootSteer?: Steer }).__robotechFootSteer?.(pilot) ?? null;
 }
+/**
+ * A capture's hand on the song (#761, tools): every foe held by Minmei's
+ * song, where it stands or, given `ahead` (m), lined up that far before the
+ * machine, for a shot of its note. Dev and `vite build --mode test` only:
+ * production never sets it.
+ */
+if (import.meta.env.MODE !== 'production')
+	(globalThis as { __robotechTransfix?: (ahead?: number) => number }).__robotechTransfix = (
+		ahead
+	) => {
+		const { position: p, orientation: q } = run.craft;
+		const fwd = rotateVector(q, { x: 0, y: 0, z: 1 });
+		const side = rotateVector(q, { x: 1, y: 0, z: 0 });
+		let k = 0;
+		const hold = (foe: Lead) => {
+			const off = (k++ - 1) * 30;
+			const at =
+				ahead === undefined
+					? foe.position
+					: {
+							x: p.x + fwd.x * ahead + side.x * off,
+							y: p.y + fwd.y * ahead - 10,
+							z: p.z + fwd.z * ahead + side.z * off
+						};
+			return transfix({ ...foe, transfix: null, position: at, before: at }, at, () => 0, CASSETTE);
+		};
+		run = {
+			...run,
+			lead: run.lead && hold(run.lead),
+			waves: run.waves && { ...run.waves, escorts: run.waves.escorts.map(hold) }
+		};
+		return [run.lead, ...(run.waves?.escorts ?? [])].filter(songNoted).length;
+	};
 /** Minmei's cassette's cutscene (#450): its camera while it runs, else null. */
 function cassetteShot(alpha: number) {
 	const c = run.cassette;
@@ -2759,8 +2803,24 @@ engine.runRenderLoop(() => {
 	marker.update(
 		!sensors ? null : lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission)
 	);
-	// The ? or ! over its head (#449), while it is on screen.
-	const alertNow = lead?.roam?.alert;
+	// The pink note over each Zentraedi the song holds (#761), till it wakes.
+	const noted = songNoteOn ? [run.lead, ...(run.waves?.escorts ?? [])].filter(songNoted) : [];
+	songMarks.update(
+		ended !== null
+			? []
+			: noted.map((foe) =>
+					game.project({
+						x: foe.before.x + (foe.position.x - foe.before.x) * alpha,
+						y: foe.before.y + (foe.position.y - foe.before.y) * alpha + SONG_NOTE_OVER,
+						z: foe.before.z + (foe.position.z - foe.before.z) * alpha
+					})
+				)
+	);
+	const notesSaid = String(songMarks.shown());
+	if (document.body.dataset['songNotes'] !== notesSaid)
+		document.body.dataset['songNotes'] = notesSaid;
+	// The ? or ! over its head (#449), while it is on screen; the note instead while the song holds it.
+	const alertNow = lead && !noted.includes(lead) ? lead.roam?.alert : undefined;
 	const glyph = alertNow ? alertGlyph(alertNow.state, alertNow.ms) : null;
 	alertMark.update(
 		glyph,

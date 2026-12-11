@@ -626,6 +626,33 @@ nav button:focus-visible::before,
 		animation: none;
 	}
 }
+/* The note over a Zentraedi Minmei's song holds (#761): an eighth note drawn
+   in SVG, never the emoji font, the cassette's pink (#ffa3e6) ink-outlined
+   like the shop marks (#690). A fixed size on screen whatever the range. It
+   bobs and sways gently to the song, on twos (#505: 12 steps a second); still with reduced motion. A guess for a
+   taste:ui card. */
+.song-mark > span {
+	display: block;
+	width: 2.6rem;
+	height: 2.6rem;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg stroke='%23000' stroke-width='4' stroke-linejoin='round' fill='%23000'%3E%3Cellipse cx='11' cy='24' rx='6.2' ry='4.6' transform='rotate(-22 11 24)'/%3E%3Cpath d='M15 23V4h3c0 4 8 6 8 13 0 2-1 4-2 5 1-5-3-8-6-9v10z'/%3E%3C/g%3E%3Cg fill='%23ffa3e6'%3E%3Cellipse cx='11' cy='24' rx='6.2' ry='4.6' transform='rotate(-22 11 24)'/%3E%3Cpath d='M15 23V4h3c0 4 8 6 8 13 0 2-1 4-2 5 1-5-3-8-6-9v10z'/%3E%3C/g%3E%3C/svg%3E")
+		center / contain no-repeat;
+	transform-origin: 50% 100%;
+	animation: song-bob 1.6s steps(19, jump-none) infinite alternate;
+}
+@keyframes song-bob {
+	from {
+		transform: translateY(0) rotate(-8deg);
+	}
+	to {
+		transform: translateY(-0.35rem) rotate(8deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.song-mark > span {
+		animation: none;
+	}
+}
 /* The missiles' lock (#221): a diamond round the marker, ink-outlined, its
    centre open so the intruder shows through (David, 2026-12-09: the doubled
    solid diamond hid it at range). Amber and dashed while it builds; locked,
