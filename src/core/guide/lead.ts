@@ -35,6 +35,7 @@ import type { Roam } from './roam';
 import type { Role } from '../waves/waves';
 import type { Transfix } from '../cassette/cassette';
 import type { Boosters } from '../mind/boosters';
+import type { Gaze } from '../foes/lookAround';
 
 export const LEAD = {
 	/** Metres in front of the player on the way down, along the same route. */
@@ -86,6 +87,11 @@ export interface Lead {
 	 * guide/roam keeps it on the street and makes it jump. Absent or null: it flies.
 	 */
 	readonly walker?: Walker | null;
+	/**
+	 * A walker's look around (#805, core/foes/lookAround): its body's turn on
+	 * its hips, drawn only. Absent or null: in line with its facing.
+	 */
+	readonly gaze?: Gaze | null;
 }
 
 /** A walker's legs (#448): where it stands, whether it is on them, how far it has walked. */

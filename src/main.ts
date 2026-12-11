@@ -281,6 +281,7 @@ import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
+import { pickLookAround } from './core/foes/lookAround';
 import { foeLook, pickPods, podVoice } from './core/foes/pods';
 import {
 	canRetry,
@@ -444,6 +445,8 @@ const waves = pickWaves(search);
 const pods = pickPods(search);
 // ...on their legs (#653, standard), `?podwalk=off` the kill switch: they float on their bob.
 const podWalk = pickPodWalk(search);
+// ...and look around on them (#805, standard), `?lookaround=off` the kill switch: the body stays in line.
+const lookAround = pickLookAround(search);
 // The shield comes back out of the fight (#692, standard): `?shieldregen=old` is #235's
 // every-hit-restarts-the-wait, the kill switch.
 const shieldTuning = {
@@ -591,6 +594,7 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		// The waves (#447): the intruder you followed in is the first.
 		waves,
 		pods,
+		lookAround,
 		// Guardian mode (#218) stands on the city's boxes.
 		// The gun pod (#220) fires down the street seat's line; in Fighter (#547)
 		// down the nose, unless `?fightergun=off` (a kill switch).

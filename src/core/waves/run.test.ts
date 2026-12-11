@@ -18,6 +18,7 @@ import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, missileTarget, stepRun, type Run, type RunInput, type RunRules } from '../run';
 import { WAVES, type WaveEvents } from './waves';
 import { PODS } from '../foes/pods';
+import { LOOK_AROUND } from '../foes/lookAround';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -131,6 +132,19 @@ describe('the waves in a run (#447)', () => {
 		// Off, nobody walks.
 		const off = createRun(rules(), 'arrival', 150);
 		expect(off.lead!.walker).toBeUndefined();
+	});
+
+	it('with the pods looking around (#805), a walker carries its gaze, within its arc', () => {
+		const r = rules({ pods: PODS, lookAround: LOOK_AROUND });
+		const run = until(createRun(r, 'arrival', 150), r, () => false, 60 * 3).run;
+		const gaze = run.lead!.gaze;
+		expect(gaze).toBeTruthy();
+		expect(Math.abs(gaze!.yaw)).toBeLessThanOrEqual(LOOK_AROUND.alertArc);
+		// Off: none, the body in line.
+		const off = rules({ pods: PODS });
+		expect(
+			until(createRun(off, 'arrival', 150), off, () => false, 30).run.lead!.gaze
+		).toBeUndefined();
 	});
 
 	it('aims the missiles at the foe off the nose, an escort as well as the lead', () => {
