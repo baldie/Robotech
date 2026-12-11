@@ -145,4 +145,12 @@ describe('the foot nozzles (#398)', () => {
 		expect(boost.length).toBeGreaterThan(walk.length);
 		expect(boost.brightness).toBeGreaterThan(walk.brightness);
 	});
+
+	it('flare as long as the look’s footLength says, the other nozzles unchanged (#785)', () => {
+		const look = { ...BURNER.veritech, footLength: BURNER.veritech.length * 2 };
+		expect(plumeShape(1, 'foot', look).length).toBeCloseTo(
+			2 * plumeShape(1, 'foot', BURNER.veritech).length
+		);
+		expect(plumeShape(1, 'main', look).length).toBe(plumeShape(1, 'main', BURNER.veritech).length);
+	});
 });

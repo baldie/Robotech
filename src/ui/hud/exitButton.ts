@@ -57,7 +57,7 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	throw: 'Throw'
 };
 /** The thumb column below it, in order (index.html). */
-const COLUMN = ['transform', 'battloid', 'fire'];
+const COLUMN = ['transform', 'battloid', 'fire', 'hop'];
 
 export function bindExitButton(button: HTMLElement, input: ExitPresses) {
 	const cancel = (event: Event) => event.preventDefault();
