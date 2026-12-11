@@ -50,7 +50,7 @@ describe('controlRows (#128)', () => {
 		const pitch = rows[1]!;
 		expect(pitch.keys).toBe('W / S · ↑ ↓');
 		expect(rows[2]).toMatchObject({ keys: 'A / D', pad: 'LB / RB' });
-		expect(rows[5]).toMatchObject({ keys: 'Right click · X', pad: 'X', touch: 'Missiles button' });
+		expect(rows[5]).toMatchObject({ keys: 'Right click · Z', pad: 'X', touch: 'Missiles button' });
 		expect(rows[6]).toMatchObject({ keys: 'Esc', pad: 'Start', touch: 'Menu button' });
 		for (const row of rows) for (const cell of Object.values(row)) expect(cell).not.toBe('');
 	});
@@ -65,17 +65,18 @@ describe('controlRows (#128)', () => {
 
 describe('the transform (#218)', () => {
 	it('is E on the keyboard and Y on the pad, outside the always-on flight keys', () => {
-		expect(KEYS.transform).toEqual(['KeyE']);
+		expect(KEYS.transform).toEqual(['KeyE', 'KeyX']);
 		expect(PAD.transform).toEqual([3]);
 		// Taken only with Guardian on (render/devices/flightInput).
 		expect(FLIGHT_KEYS.has('KeyE')).toBe(false);
+		expect(FLIGHT_KEYS.has('KeyX')).toBe(false);
 	});
 	it('gets a row in the controls list only where it works', () => {
 		expect(controlRows('drag', false).map((r) => r.action)).not.toContain('Transform');
 		const rows = controlRows('tilt', false, true);
 		expect(rows.find((r) => r.action === 'Transform')).toEqual({
 			action: 'Transform',
-			keys: 'E',
+			keys: 'E / X',
 			pad: 'Y',
 			touch: 'Transform button'
 		});
@@ -97,7 +98,7 @@ describe('the hold (#315)', () => {
 		expect(controlRows('drag', false).map((r) => r.action)).not.toContain('Battloid');
 		expect(controlRows('drag', false, true).find((r) => r.action === 'Battloid')).toEqual({
 			action: 'Battloid',
-			keys: 'Hold E',
+			keys: 'Hold E / X',
 			pad: 'Hold Y',
 			touch: 'Hold the Transform button'
 		});
@@ -128,11 +129,12 @@ describe('the gun pod’s trigger (#220)', () => {
 });
 
 describe('the missiles (#221)', () => {
-	it('are X, and the pad’s X, clashing with no other key or button', () => {
-		expect(KEYS.missile).toEqual(['KeyX']);
+	it('are Z (X went to the transform, #729), and the pad’s X, clashing with no other key or button', () => {
+		expect(KEYS.missile).toEqual(['KeyZ']);
 		expect(PAD.missile).toEqual([2]);
 		for (const [action, codes] of Object.entries(KEYS))
-			if (action !== 'missile') expect(codes).not.toContain('KeyX');
+			if (action !== 'missile') expect(codes).not.toContain('KeyZ');
+		expect(KEYS.missile).not.toContain('KeyX');
 		// The jump (#416) shares X: it is taken only on foot, where there are no missiles.
 		for (const [action, buttons] of Object.entries(PAD))
 			if (action !== 'missile' && action !== 'jump') expect(buttons).not.toContain(2);
