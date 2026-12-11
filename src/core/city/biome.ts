@@ -3,7 +3,7 @@ import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../
 import { box, shapeExtent, shapeReach, type Box } from '../collision/proxy';
 import type { FootWorld } from '../onfoot/world';
 import type { SpawnPose } from '../sdf1';
-import { CITY, overhangs, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
+import { CITY, overhangs, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout, type Part } from './layout';
 import { breakKindOf, TRUNK } from './breakables';
 import { dressCity, deckCars, parkedCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
@@ -452,8 +452,25 @@ const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: nu
 	);
 
 /**
- * Collision boxes for the city: every building part (a cylinder or a wedge by
- * its bounding box), the walkways, the highway and the signal gantries (#243),
+ * A building part's collision box: its rect from y0 to y1, a cylinder or a
+ * chamfer by its bounding box. A wedge's box keeps its slant (#793), so the
+ * air over a slanted roof is air to rounds, marks, landings and the sweep,
+ * not the top storey of a flat-roofed box.
+ */
+export function partBox(p: Part): Box {
+	const b = span(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1);
+	if (p.shape === 'wedge' && p.slope && p.slope.drop > 0)
+		b.slope = {
+			axis: p.slope.side[0] === 'x' ? 'x' : 'z',
+			sign: p.slope.side[1] === '0' ? -1 : 1,
+			drop: Math.min(p.slope.drop, p.y1 - p.y0)
+		};
+	return b;
+}
+
+/**
+ * Collision boxes for the city: every building part (partBox: a cylinder or
+ * a chamfer by its bounding box, a wedge with its slanted roof), the walkways, the highway and the signal gantries (#243),
  * the pilasters down the long walls, and last the hold's six slabs (street,
  * ceiling at the girders' underside, the walls; the window end's stands at the
  * frame's face). The abandoned cars, street and deck alike (#322), are boxes
@@ -469,8 +486,7 @@ export function cityProxies(
 	{ cars = true, holdDress: dressed = true }: SolidOptions = {}
 ): Box[] {
 	const out: Box[] = [];
-	for (const b of layout.buildings)
-		for (const p of b.parts) out.push(span(p.x0, p.x1, p.y0, p.y1, p.z0, p.z1));
+	for (const b of layout.buildings) for (const p of b.parts) out.push(partBox(p));
 	// A footbridge from its deck's underside as drawn (render/city/build bridge(), #721) up over its rails.
 	for (const b of layout.bridges)
 		out.push(span(b.x0, b.x1, b.y - FOOTBRIDGE_DECK, b.y + 1.5, b.z0, b.z1));
