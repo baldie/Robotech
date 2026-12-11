@@ -69,7 +69,7 @@ content; if it ever seems stale, run `npx vitest --clearCache`.
 **Git LFS** (#814). The raw sources (binaries under `assets/source/`, the
 `assets/audio/**/*.wav` masters) are LFS files; `.gitattributes` lists them.
 The free tier allows 10 GiB of download a month and one full pull costs about
-190 MB, so **skip LFS by default**: clone with `GIT_LFS_SKIP_SMUDGE=1 git clone …`
+180 MB, so **skip LFS by default**: clone with `GIT_LFS_SKIP_SMUDGE=1 git clone …`
 (and `GIT_LFS_SKIP_SMUDGE=1 git worktree add …` in a clone without the
 objects). `npm run build`, `npm run ci:fast` and the visual check read no LFS
 file. Before a bake, `npm run assets`, `npm test` or `npm run ci`, pull what
