@@ -42,6 +42,8 @@ export interface CoverTuning {
 	readonly facing: number;
 	/** Cover stands at least this tall over the soles, metres: enough to hide a knee and a chest. */
 	readonly minHeight: number;
+	/** And at least this wide one way, metres: a lamp post or a signal pole is not cover; a pylon is. */
+	readonly minWidth: number;
 }
 
 export const defaultCoverTuning: CoverTuning = {
@@ -51,7 +53,8 @@ export const defaultCoverTuning: CoverTuning = {
 	peekMs: 600,
 	reach: 11,
 	facing: 80,
-	minHeight: 6
+	minHeight: 6,
+	minWidth: 2.5
 };
 
 /** `?crouch=off` (#689): the kill switch. Cover is on unless it says off. */
@@ -76,7 +79,7 @@ function extent(b: Box): Vec3 {
  * Whether something solid to take cover behind stands in front of a machine
  * whose pivot is at `at`, soles at `soles`, facing `forward` (level, unit):
  * a box standing on its street (from no higher than a step over the soles),
- * at least `minHeight` tall over them, its nearest face inside `reach` and
+ * at least `minHeight` tall over them and `minWidth` across, its nearest face inside `reach` and
  * inside `facing` degrees of the nose.
  */
 export function coverAhead(
@@ -90,6 +93,7 @@ export function coverAhead(
 	for (const b of boxes) {
 		const r = extent(b);
 		if (b.center.y + r.y < soles + tuning.minHeight || b.center.y - r.y > soles + 2) continue;
+		if (2 * Math.max(r.x, r.z) < tuning.minWidth) continue;
 		// The nearest point of its footprint.
 		const nx = Math.max(b.center.x - r.x, Math.min(at.x, b.center.x + r.x));
 		const nz = Math.max(b.center.z - r.z, Math.min(at.z, b.center.z + r.z));

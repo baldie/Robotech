@@ -105,6 +105,10 @@ describe('what counts as cover (#689)', () => {
 		expect(coverAhead([street, wall], at, 0, { x: -1, z: 0 }, c)).toBe(false);
 		expect(coverAhead([street, wall], { ...at, x: -20 }, 0, { x: 1, z: 0 }, c)).toBe(false);
 	});
+	it('not a lamp post: too thin to hide behind', () => {
+		const post: Box = box({ x: 6, y: 5, z: 0 }, { x: 0.2, y: 5, z: 0.2 });
+		expect(coverAhead([street, post], at, 0, { x: 1, z: 0 }, c)).toBe(false);
+	});
 	it('not a parked car: it is a tenth of a kneeling Battloid', () => {
 		expect(coverAhead([street, car], at, 0, { x: 1, z: 0 }, c)).toBe(false);
 	});
