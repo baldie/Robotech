@@ -111,4 +111,19 @@ describe('repoScope', () => {
 		const fromSrc = [...s.assets].filter((f) => f.startsWith('src/'));
 		expect(fromSrc.length).toBeGreaterThan(0);
 	});
+
+	it('counts a .bake test outside tools/assets, and what it imports, as the asset tier (#814)', () => {
+		const s = repoScope(ROOT);
+		for (const f of [
+			'src/render/earth/looks.bake.test.ts',
+			'src/render/earth/opening.checks.ts',
+			'tools/audio/sfx-loops.bake.test.ts',
+			'src/core/audio/catapult.ts',
+			'tools/flagship/generate.bake.test.ts',
+			'tools/flagship/generate.ts'
+		])
+			expect(s.assets.has(f), f).toBe(true);
+		// A plain test is still no part of it.
+		expect(s.assets.has('src/render/earth/looks.test.ts')).toBe(false);
+	});
 });

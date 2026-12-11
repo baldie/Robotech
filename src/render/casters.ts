@@ -25,3 +25,16 @@ export function setCraftMeshes(scene: Scene, meshes: readonly AbstractMesh[]): v
 export function craftMeshes(scene: Scene): Readonly<Entry> | undefined {
 	return craft.get(scene);
 }
+
+const hidden = new WeakMap<Scene, Set<AbstractMesh>>();
+
+/**
+ * Meshes only a shadow pass draws (#795, lighting/standIn.ts): no camera draws
+ * them (their layer mask), and the canopy's background pass, which takes every
+ * mesh, leaves them out (canopy.ts).
+ */
+export function shadowOnly(scene: Scene): Set<AbstractMesh> {
+	let set = hidden.get(scene);
+	if (!set) hidden.set(scene, (set = new Set()));
+	return set;
+}

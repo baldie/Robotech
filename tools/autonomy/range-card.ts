@@ -14,9 +14,8 @@
 // Serves ./dist on a free port, so run `npm run build` first.
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
 import sharp, { type OverlayOptions } from 'sharp';
-import { CHROMIUM_ARGS } from '../release/boot-check.ts';
+import { launchChromium } from '../release/chromium.ts';
 import { capture, type Shot } from '../visual/capture.ts';
 import { serveDir } from '../visual/serve.ts';
 
@@ -37,7 +36,7 @@ const keep = process.env['RANGE_CARD_SHOTS'];
 if (keep) mkdirSync(keep, { recursive: true });
 
 const served = await serveDir(resolve(import.meta.dirname, '../../dist'));
-const browser = await chromium.launch({ args: CHROMIUM_ARGS });
+const browser = await launchChromium();
 const rows: { caption: string; shots: (Buffer | null)[] }[] = [];
 try {
 	for (const [v, variant] of variants.entries()) {

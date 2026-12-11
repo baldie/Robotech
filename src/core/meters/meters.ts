@@ -60,7 +60,12 @@ export const METERS = {
 		/** Ms off the trigger before it starts to refill. */
 		refillDelayMs: 600,
 		/** Ticks a second it then refills: empty to full in about three seconds. */
-		refillPerSecond: 3.5
+		refillPerSecond: 3.5,
+		/**
+		 * #799: run fully out, the pod locks until the charge is full again
+		 * (`?overheat=old` turns it off: it fires again at a round's charge).
+		 */
+		locks: true as boolean
 	}
 };
 
@@ -79,6 +84,10 @@ export interface Meters {
 	readonly gun: Bar;
 	/** Ms since the gun pod last fired: its refill waits for `refillDelayMs`. */
 	readonly gunIdleMs: number;
+	/** #799: the pod ran fully out and waits for a full charge; absent reads as not locked. */
+	readonly gunLocked?: boolean;
+	/** The trigger was held last step, so a press is told from a hold; absent reads as up. */
+	readonly gunHeld?: boolean;
 }
 
 const full = (ticks: number): Bar => ({ level: ticks, max: ticks });
@@ -194,7 +203,39 @@ export function loadBay(m: Meters, kind: Bay, ticks: number): Meters {
 
 /** The gun pod has at least a round in it. */
 export function gunCharged(m: Meters, t: MeterTuning = METERS): boolean {
-	return m.gun.level >= 1 / t.gun.roundsPerTick - 1e-9;
+	return !m.gunLocked && m.gun.level >= 1 / t.gun.roundsPerTick - 1e-9;
+}
+
+/** What the gun's lock asks the game to sound this step (#799). */
+export type GunCue = 'overheat' | 'dry' | null;
+
+/**
+ * The gun's overheat lock (#799), after the step's rounds are spent and its
+ * charge stepped. Fully out (it fired this step and cannot fire another round):
+ * it locks and cues 'overheat'. Locked, it unlocks once the charge is full,
+ * and a fresh trigger press while `armed` (the gun otherwise able to fire)
+ * cues 'dry' and fires nothing. `held` is tracked every step.
+ */
+export function stepGunLock(
+	m: Meters,
+	trigger: boolean,
+	fired: number,
+	armed: boolean,
+	t: MeterTuning = METERS
+): { meters: Meters; cue: GunCue } {
+	const pressed = trigger && !m.gunHeld;
+	let locked = !!m.gunLocked;
+	let cue: GunCue = null;
+	if (!t.gun.locks) locked = false;
+	else if (locked) {
+		if (m.gun.level >= m.gun.max - 1e-9) locked = false;
+		else if (pressed && armed) cue = 'dry';
+	} else if (fired > 0 && !gunCharged(m, t)) {
+		locked = true;
+		cue = 'overheat';
+	}
+	const same = locked === !!m.gunLocked && trigger === !!m.gunHeld;
+	return { meters: same ? m : { ...m, gunLocked: locked, gunHeld: trigger }, cue };
 }
 
 /** `rounds` fired: the charge drains, and its refill waits again. */
@@ -238,8 +279,13 @@ export function pickMeters(search: string): MeterTuning | null {
 	return {
 		fuel: { ...METERS.fuel },
 		missiles: { ...METERS.missiles, ...(dumb ? { start: 'dumbfire' as Bay } : {}) },
-		gun: { ...METERS.gun }
+		gun: { ...METERS.gun, locks: !pickOverheatOld(params) }
 	};
+}
+
+/** `?overheat=old` (#799): the gun as it was, no overheat lock and no sounds for it. */
+function pickOverheatOld(params: URLSearchParams): boolean {
+	return params.get('overheat')?.trim().toLowerCase() === 'old';
 }
 
 /** Every bar the HUD draws (#442), the shield's read from core/collision/shield. */

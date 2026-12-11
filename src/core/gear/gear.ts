@@ -11,7 +11,7 @@
  * `articulate`), named as `GEAR_PARTS` below. As authored, the gear is down and
  * every door is shut, so "down" turns only the doors and "up" only the legs.
  */
-import type { Box } from '../collision/proxy';
+import { localTop, type Box } from '../collision/proxy';
 import { clamp, rotateVector, smoothstep, type Quat, type Vec3 } from '../math';
 
 export interface GearTuning {
@@ -62,7 +62,8 @@ export function pickGear(search: string): GearTuning | null {
  * sitting on it. An axis-aligned box counts by its extent; one turned about +y
  * only (the highway's spans and barriers) by its true footprint, so a narrow
  * barrier does not claim the road beside it. Any other tilt counts by its
- * world-aligned extent, which is generous.
+ * world-aligned extent, which is generous. A sloped box (#793, a slanted
+ * roof) is ground at its slant, not at the top of its box.
  */
 export function heightAbove(boxes: readonly Box[], p: Vec3): number {
 	let best = Infinity;
@@ -76,7 +77,8 @@ export function heightAbove(boxes: readonly Box[], p: Vec3): number {
 			const lx = dx * Math.cos(yaw) - dz * Math.sin(yaw);
 			const lz = dx * Math.sin(yaw) + dz * Math.cos(yaw);
 			if (Math.abs(lx) > b.half.x || Math.abs(lz) > b.half.z) continue;
-			const top = b.center.y + b.half.y;
+			// Under a slanted roof (#793), the slant where it stands.
+			const top = b.center.y + localTop(b, lx, lz);
 			if (p.y < top) continue;
 			best = Math.min(best, p.y - top);
 			continue;

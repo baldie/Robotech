@@ -120,6 +120,26 @@ export interface PilotBodyInput {
 	 * `?pilotlean=off` does.
 	 */
 	readonly pace?: number;
+	/**
+	 * 0 empty-handed .. 1 carrying the repair kit in the right hand (#862):
+	 * that arm hangs nearly straight with the weight, out a little to clear the
+	 * box, its swing damped and its fingers closed on the handle. Absent reads
+	 * as 0, as `?carrypose=off` has it.
+	 */
+	readonly carry?: number;
+}
+
+/**
+ * The right arm carrying the kit (#862): how much of the walk's swing it
+ * keeps, the elbow and the drop from the T-pose it holds (radians), the
+ * fingers' curl round the handle.
+ */
+export const CARRY_ARM = { swing: 0.3, elbow: 0.12, drop: 1.12, curl: 1.3 } as const;
+
+/** `?carrypose=off`: the kit drawn beside the pilot as #446 had it, the arm as ever. Else on. */
+export function pickCarryPose(search: string): boolean {
+	const raw = new URLSearchParams(search).get('carrypose')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**
@@ -581,11 +601,17 @@ function blend(parts: readonly (readonly [Angles, number])[]): Angles {
 	return out;
 }
 
-/** The joints' rotations from the angles. */
-function rotations(a: Angles): Partial<Record<PilotJoint, Quat>> {
+/** The joints' rotations from the angles; the right arm carrying the kit by `carry` (#862). */
+function rotations(a: Angles, carry = 0): Partial<Record<PilotJoint, Quat>> {
+	const k = clamp(carry, 0, 1);
+	const mix = (from: number, to: number) => from + (to - from) * k;
+	const swingR = a.swingR * mix(1, CARRY_ARM.swing);
+	const dropR = mix(a.drop, CARRY_ARM.drop);
+	const elbowR = mix(a.elbow, CARRY_ARM.elbow);
+	const curlR = mix(a.curl, CARRY_ARM.curl);
 	// Down from the T-pose first, then swung forward about the shoulder's x.
 	const armL = multiply(about('x', -a.swingL), about('z', -a.drop));
-	const armR = multiply(about('x', -a.swingR), about('z', a.drop));
+	const armR = multiply(about('x', -swingR), about('z', dropR));
 	return {
 		// The hips never turn about the up axis: they would drag the planted foot
 		// round (#541). They pitch forward (#659), and the thighs turn back by as
@@ -612,15 +638,15 @@ function rotations(a: Angles): Partial<Record<PilotJoint, Quat>> {
 		upper_arm_R: armR,
 		// The forearm along the upper arm's x: about its y, it folds forward.
 		lower_arm_L: about('y', -a.elbow),
-		lower_arm_R: about('y', a.elbow),
+		lower_arm_R: about('y', elbowR),
 		hand_L: about('z', -0.15),
 		hand_R: about('z', 0.15),
 		fingers_1_L: about('z', -a.curl),
 		fingers_2_L: about('z', -a.curl * 1.2),
 		thumb_L: about('y', -a.curl * 0.6),
-		fingers_1_R: about('z', a.curl),
-		fingers_2_R: about('z', a.curl * 1.2),
-		thumb_R: about('y', a.curl * 0.6)
+		fingers_1_R: about('z', curlR),
+		fingers_2_R: about('z', curlR * 1.2),
+		thumb_R: about('y', curlR * 0.6)
 	};
 }
 
@@ -685,7 +711,7 @@ export function pilotBody(input: PilotBodyInput): PilotBodyPose {
 		parts.push([mixAngles(LANDING, AIRBORNE, rising), w.air]);
 	}
 	const angles = blend(parts);
-	const joints = rotations(angles);
+	const joints = rotations(angles, input.carry ?? 0);
 	const lowest = Math.min(...contactPoints({ joints, lift: { x: 0, y: 0, z: 0 } }).map((p) => p.y));
 	// A run's flight (#541) rides up off the floor; the weights already carry the ground's share.
 	return { joints, lift: { x: 0, y: -lowest * (1 - air) + angles.gap, z: 0 } };

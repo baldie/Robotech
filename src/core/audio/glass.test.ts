@@ -70,3 +70,30 @@ describe('the shatters at once (#225)', () => {
 		expect(SHATTER.voices).toEqual({ desktop: 3, lowPower: 2 });
 	});
 });
+
+describe('glass in the building the pilot hides in (#719)', () => {
+	it('plays clear when the nearest break is inside it, else as ever', () => {
+		const inside = stepShatter(
+			SHATTER_IDLE,
+			0,
+			[
+				{ distance: 4, shop: false, inside: true },
+				{ distance: 30, shop: false }
+			],
+			4,
+			() => 0
+		);
+		expect(inside.play?.inside).toBe(true);
+		const outside = stepShatter(
+			SHATTER_IDLE,
+			0,
+			[
+				{ distance: 4, shop: false },
+				{ distance: 30, shop: false, inside: true }
+			],
+			4,
+			() => 0
+		);
+		expect(outside.play).not.toHaveProperty('inside');
+	});
+});

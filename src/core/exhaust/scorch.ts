@@ -12,7 +12,7 @@
  *
  * Every number here is a taste guess (colour-lighting, ship-and-log, #414).
  */
-import type { Box } from '../collision/proxy';
+import { slopePlane, underSlope, type Box } from '../collision/proxy';
 import type { Form } from '../guardian/mode';
 import { clamp, cross, dot, rotateVector, smoothstep, type Vec3 } from '../math';
 import type { NozzleGroup } from './nozzles';
@@ -175,7 +175,10 @@ export interface SurfaceHit {
 	readonly point: Vec3;
 	/** The face's outward normal, unit. */
 	readonly normal: Vec3;
-	/** The box it hit, and which of its local axes the face is across (0 x, 1 y, 2 z). */
+	/**
+	 * The box it hit, and which of its local axes the face is across (0 x, 1 y,
+	 * 2 z), or 3 for a sloped box's slanted top (#793).
+	 */
 	readonly box: Box;
 	readonly axis: number;
 }
@@ -263,6 +266,17 @@ export function castSurface(
 				break;
 			}
 		}
+		// A sloped box (#793): the air over its slant is no part of it.
+		const plane = missed ? null : slopePlane(b);
+		if (plane) {
+			const [lo, hi] = underSlope(plane, o, d);
+			if (lo > near) {
+				near = lo;
+				axis = 3;
+			}
+			far = Math.min(far, hi);
+			missed = near > far;
+		}
 		// Inside (near < 0) or behind: not a face it reaches.
 		if (missed || near < 0 || near >= nearest) continue;
 		nearest = near;
@@ -272,8 +286,9 @@ export function castSurface(
 	}
 	if (hitBox < 0) return null;
 	const b = boxes[hitBox]!;
-	const local = { x: 0, y: 0, z: 0 };
-	local[AXES[hitAxis]!] = hitSign;
+	let local = { x: 0, y: 0, z: 0 };
+	if (hitAxis === 3) local = slopePlane(b)!.normal;
+	else local[AXES[hitAxis]!] = hitSign;
 	return {
 		distance: nearest,
 		point: {
@@ -348,26 +363,67 @@ export function fitFace(s: Scorching): Scorching {
 	const { box: b, axis } = s.hit;
 	const n = s.hit.normal;
 	const across = cross(n, s.along);
+	const plane = slopePlane(b);
+	// The face's own axes: each a world direction in it, its half-size along
+	// it, and where its middle is along it from the box's centre.
+	const faceAxes: { u: Vec3; half: number; mid: number }[] = [];
+	const unit = (key: (typeof AXES)[number]) => {
+		const v = { x: 0, y: 0, z: 0 };
+		v[key] = 1;
+		return v;
+	};
+	if (axis === 3 && plane && b.slope) {
+		// The slanted top (#793): across the slant, the full box; down it, the
+		// stretch of the plane's line inside the box's section.
+		const a = b.slope.axis;
+		const ridge = a === 'x' ? 'z' : 'x';
+		faceAxes.push({ u: rotateVector(b.orientation, unit(ridge)), half: b.half[ridge], mid: 0 });
+		const na = plane.normal[a],
+			ny = plane.normal.y;
+		// Down the slant: (ny, -na) in (a, y); the line is offset * normal + t * that.
+		const pa = na * plane.offset,
+			py = ny * plane.offset;
+		let lo = -Infinity,
+			hi = Infinity;
+		const bound = (p0: number, dv: number, h: number) => {
+			if (Math.abs(dv) < 1e-12) return;
+			const t0 = (-h - p0) / dv,
+				t1 = (h - p0) / dv;
+			lo = Math.max(lo, Math.min(t0, t1));
+			hi = Math.min(hi, Math.max(t0, t1));
+		};
+		bound(pa, ny, b.half[a]);
+		bound(py, -na, b.half.y);
+		const down = { x: 0, y: -na, z: 0 };
+		down[a] = ny;
+		if (hi >= lo)
+			faceAxes.push({
+				u: rotateVector(b.orientation, down),
+				half: (hi - lo) / 2,
+				mid: (hi + lo) / 2
+			});
+	} else
+		for (let a = 0; a < 3; a++) {
+			if (a === axis) continue;
+			const key = AXES[a]!;
+			faceAxes.push({ u: rotateVector(b.orientation, unit(key)), half: b.half[key], mid: 0 });
+		}
+	// The mark's reach along an in-face direction u.
+	const reachAlong = (u: Vec3) =>
+		Math.abs(dot(s.along, u)) * s.size * s.stretch + Math.abs(dot(across, u)) * s.size;
 	let k = 1;
 	const offsets: { u: Vec3; half: number; at: number; reach: number }[] = [];
-	for (let a = 0; a < 3; a++) {
-		if (a === axis) continue;
-		const key = AXES[a]!;
-		const unitLocal = { x: 0, y: 0, z: 0 };
-		unitLocal[key] = 1;
-		const u = rotateVector(b.orientation, unitLocal);
-		const half = b.half[key];
-		// The mark's reach along the face's axis u.
-		const reach =
-			Math.abs(dot(s.along, u)) * s.size * s.stretch + Math.abs(dot(across, u)) * s.size;
-		const at = dot(
-			{
-				x: s.hit.point.x - b.center.x,
-				y: s.hit.point.y - b.center.y,
-				z: s.hit.point.z - b.center.z
-			},
-			u
-		);
+	for (const { u, half, mid } of faceAxes) {
+		const reach = reachAlong(u);
+		const at =
+			dot(
+				{
+					x: s.hit.point.x - b.center.x,
+					y: s.hit.point.y - b.center.y,
+					z: s.hit.point.z - b.center.z
+				},
+				u
+			) - mid;
 		if (reach > half) k = Math.min(k, half / reach);
 		offsets.push({ u, half, at, reach });
 	}
@@ -378,6 +434,15 @@ export function fitFace(s: Scorching): Scorching {
 		x += o.u.x * (at - o.at);
 		y += o.u.y * (at - o.at);
 		z += o.u.z * (at - o.at);
+	}
+	// A wall under a slant (#793): kept under it, slid straight down its face.
+	if (plane && axis !== 3 && axis !== 1) {
+		const nw = rotateVector(b.orientation, plane.normal);
+		const over =
+			dot({ x: x - b.center.x, y: y - b.center.y, z: z - b.center.z }, nw) +
+			reachAlong(nw) * k -
+			plane.offset;
+		if (over > 0 && nw.y > 1e-6) y -= over / nw.y;
 	}
 	if (k === 1 && x === s.hit.point.x && y === s.hit.point.y && z === s.hit.point.z) return s;
 	return { ...s, size: s.size * k, hit: { ...s.hit, point: { x, y, z } } };
