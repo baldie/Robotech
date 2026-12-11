@@ -9,6 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMission, type MissionState } from '../core/mission/sequencer';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { createMissionView } from './mission';
+import { createExhaust } from './exhaust';
+import { BURNER } from '../core/exhaust/plume';
+import { FOOT_JETS } from '../core/exhaust/footJets';
 
 // A stand-in intruder: a root with one textured part, as the glTF loader gives it.
 vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
@@ -100,6 +103,68 @@ describe('mission view', () => {
 			frame(flight);
 			frame(at('contact', 200));
 			expect(fired()).toBe(2);
+		});
+	});
+
+	describe('the foot jets (#785)', () => {
+		const still = { x: 0, y: 0, z: 0, w: 1 };
+		function setup(footJets = true) {
+			const scene = new Scene(engine);
+			vi.spyOn(engine, 'getDeltaTime').mockReturnValue(1000);
+			const exhaust = createExhaust(scene, BURNER);
+			const view = createMissionView(scene, { exhaust, footJets, pods: null });
+			const intruder = exhaust.burners[0]!;
+			/** Leads the intruder from `from` to `to` metres up, for a frame. */
+			const lead = (from: number, to: number) =>
+				view.lead({ x: 0, y: from, z: 0 }, { x: 0, y: to, z: 0 }, still, 1, false);
+			return { view, exhaust, intruder, lead };
+		}
+		const high = FOOT_JETS.liftedAbove + 30;
+
+		it('lights the feet of a hovering intruder well off the ground', () => {
+			const { intruder, lead } = setup();
+			lead(high, high);
+			expect(intruder.feet).toBeCloseTo(FOOT_JETS.hover, 2);
+		});
+
+		it('burns them harder climbing than dropping', () => {
+			const { intruder, lead } = setup();
+			lead(high, high + 0.2);
+			const climbing = intruder.feet;
+			lead(high, high - 0.2);
+			expect(intruder.feet).toBeLessThan(climbing);
+		});
+
+		it('puts them out near the street', () => {
+			const { intruder, lead } = setup();
+			lead(high, high);
+			lead(FOOT_JETS.groundedBelow - 2, FOOT_JETS.groundedBelow - 2);
+			expect(intruder.feet).toBeCloseTo(0, 2);
+		});
+
+		it('lights an escort’s feet too', () => {
+			const { view, exhaust } = setup();
+			view.escorts(
+				[
+					{
+						before: { x: 0, y: high, z: 0 },
+						now: { x: 0, y: high, z: 0 },
+						orientation: still,
+						moving: false
+					}
+				],
+				1
+			);
+			const escort = exhaust.burners[1]!;
+			expect(escort.mesh.name).toBe('Escort 0 afterburners');
+			expect(escort.feet).toBeCloseTo(FOOT_JETS.hover, 2);
+		});
+
+		it('with ?footjets=off, leaves the soles on the main thrust, as before', () => {
+			const { intruder, lead } = setup(false);
+			lead(FOOT_JETS.groundedBelow - 2, FOOT_JETS.groundedBelow - 2);
+			expect(intruder.feet).toBe(intruder.thrust);
+			expect(intruder.thrust).toBeGreaterThan(0);
 		});
 	});
 });
