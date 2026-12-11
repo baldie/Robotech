@@ -106,3 +106,12 @@ it("reads Take cover and Leave cover for Battloid's cover (#689), and a tap pres
 	exit.show('rise');
 	expect(button.textContent).toBe('Leave cover');
 });
+
+it("reads Reach in for Battloid's reach (#701), and a tap presses it", () => {
+	const { exit, button, emit, presses } = setup();
+	exit.show('reach');
+	expect(button.hidden).toBe(false);
+	expect(button.textContent).toBe('Reach in');
+	emit('pointerdown');
+	expect(presses()).toBe(1);
+});

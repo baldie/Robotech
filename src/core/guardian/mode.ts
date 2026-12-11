@@ -8,6 +8,7 @@ import type { Biome } from '../city/pick';
 import { smoothstep } from '../math';
 import { defaultCoverTuning, pickCrouch, type CoverTuning } from './cover';
 import { defaultHopTuning, pickHop, type HopTuning } from './hop';
+import { defaultReachTuning, pickReach, type ReachState, type ReachTuning } from './reach';
 
 export interface GuardianTuning {
 	/** Seconds for the whole transform, either way. */
@@ -74,6 +75,8 @@ export interface GuardianTuning {
 	cover?: CoverTuning | null;
 	/** Battloid's thruster hop (#705, ./hop); absent or null with `?hop=off`. */
 	hop?: HopTuning | null;
+	/** Battloid reaches in (#701, ./reach); absent or null with `?reach=off`. */
+	reach?: ReachTuning | null;
 }
 
 /**
@@ -152,7 +155,8 @@ export const defaultGuardianTuning: GuardianTuning = {
 	canopySeconds: 0.9,
 	battloid: defaultBattloidTuning,
 	cover: defaultCoverTuning,
-	hop: defaultHopTuning
+	hop: defaultHopTuning,
+	reach: defaultReachTuning
 };
 
 /**
@@ -202,10 +206,12 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 	const raw = new URLSearchParams(search).get('guardian')?.trim().toLowerCase();
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
 	// Cover (#689) and the hop (#705): standard, `?crouch=off` and `?hop=off` the kill switches.
+	// Reaching in (#701): standard, `?reach=off` the kill switch.
 	return {
 		...defaultGuardianTuning,
 		cover: pickCrouch(search) ? defaultCoverTuning : null,
-		hop: pickHop(search) ? defaultHopTuning : null
+		hop: pickHop(search) ? defaultHopTuning : null,
+		reach: pickReach(search) ? defaultReachTuning : null
 	};
 }
 
@@ -246,6 +252,8 @@ export interface ModeState {
 	readonly peekMs?: number;
 	/** Seconds left in the hop's burn (#705, ./hop). Absent reads as 0. */
 	readonly hop?: number;
+	/** A reach in through a window, a door or into rubble, under way (#701, ./reach). Absent: none. */
+	readonly reach?: ReachState;
 }
 
 export function createMode(): ModeState {

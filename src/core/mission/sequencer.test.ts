@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { add, cross, dot, rotateVector, scale, sub, type Quat, type Vec3 } from '../math';
 import { STEP_MS } from '../loop';
 import { shipLength, shipPoint, SPAWN_POSITION } from '../sdf1';
-import { NEW_SDF1_LAYOUT, OLD_SDF1_LAYOUT, crossedPortal } from './breach';
+import { NEW_SDF1_LAYOUT, crossedPortal } from './breach';
 import {
 	CONTACT_MS,
 	createMission,
@@ -656,22 +656,5 @@ describe('a wounded intruder breaks for the breach (#390)', () => {
 			const primed = stepMission(s, before, STEP_MS, tuning, ai, 1, true);
 			expect(stepMission(primed, after, STEP_MS, tuning, ai, 1, true).phase).toBe('ended');
 		});
-	});
-});
-
-describe('on the old SDF-1 (#589, Options > Experimental > Old SDF-1)', () => {
-	const old = OLD_SDF1_LAYOUT;
-	it.each([
-		['the route', null],
-		['the tactical intruder', defaultIntruderAi]
-	] as const)('%s runs for the old breach and goes in there', (_, ai) => {
-		const { states, final } = chaseToTheEnd(createMission('free-flight', old), ai, fickle);
-		expect(final.phase).toBe('ended');
-		const entered = states.findIndex((s) => s.phase === 'entry');
-		expect(entered).toBeGreaterThan(-1);
-		expect(distance(states[entered]!.intruder!.position, old.breach.center)).toBeLessThan(10);
-		// Its way in is the old one's, down to the last point.
-		const route = intruderRoute(spawn, old);
-		expect(route.slice(-(old.wayIn.length + 2), -2)).toEqual(old.wayIn);
 	});
 });

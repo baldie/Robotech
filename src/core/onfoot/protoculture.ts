@@ -34,6 +34,12 @@ export interface Protoculture {
 	left(building: number): Pickup[];
 	/** The pilot (feet at x, y, z) is here: collects what is within reach, and returns it. */
 	step(x: number, y: number, z: number): Pickup[];
+	/**
+	 * Taken by its id from outside the building (#701): a Battloid's hand
+	 * through a window or a door, or off the rubble. Collected, and its
+	 * `collected` event fired; false if it was collected already.
+	 */
+	take(id: string): boolean;
 	/** Called on every `collected` event; returns the way to stop listening. */
 	on(event: 'collected', listener: (e: Collected) => void): () => void;
 	/** The ids picked up this run. */
@@ -109,6 +115,16 @@ export function createProtoculture(
 			}
 			for (const p of got) for (const l of listeners) l({ id: p.id, kind: p.kind });
 			return got;
+		},
+		take(id) {
+			if (collected.has(id)) return false;
+			collected.add(id);
+			const kind =
+				thrown.find((p) => p.id === id)?.kind ??
+				[...built.values()].flat().find((p) => p.id === id)?.kind ??
+				'crystal';
+			for (const l of listeners) l({ id, kind });
+			return true;
 		},
 		on(_, listener) {
 			listeners.add(listener);
