@@ -25,7 +25,7 @@ which `.gitignore` keeps out of git, and only the baked kits the game serves
 Under the **Standard Unity Asset Store EULA**: use inside a built product, no
 redistribution of the assets themselves. David exported every prefab to glb
 with UnityGLTF, keeping the pack's folders (`Ceiling/`, `Floor/`, `Group/`,
-`Prop/`, `Wall/`); his copy is in `assets/models/office/`, also git-ignored.
+`Prop/`, `Wall/`); his copy is in `assets/models/Office/`, also git-ignored.
 To re-bake, copy those five folders into `assets/private/office_interiors/`
 (the pack has no licence file: its credit is written from
 `tools/assets/kits.ts`), then follow the steps below.
