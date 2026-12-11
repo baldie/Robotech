@@ -11,6 +11,7 @@
 //   npm run perf:city -- --poses street,spare --reps 5 --seconds 3
 //   npm run perf:city -- --query cityshadows=off     (every pose, one switch more)
 //   npm run perf:city -- --json out.json --breakdown
+//   npm run perf:city -- --dist C:/Users/David/Robotech-perf-dist   (another build)
 //   npm run perf:city -- --phone           (#675's phone path: Pixel 7, CPU 4x slower)
 //   npm run perf:city -- --headed          (if headless will not take the GPU)
 //
@@ -207,6 +208,8 @@ interface Options {
 	json: string | null;
 	shots: string | null;
 	url: string | null;
+	/** The build to serve when no `--url`: `dist` by default. */
+	dist: string;
 	/** CPU slowdown (Chrome's throttling), 1 for none. */
 	cpu: number;
 	/** Emulate a Pixel 7 (and 4x CPU unless `--cpu` says otherwise). */
@@ -237,6 +240,7 @@ function parse(argv: readonly string[]): Options {
 		json: arg('json') ?? null,
 		shots: arg('shots') ?? null,
 		url: arg('url') ?? null,
+		dist: arg('dist') ?? 'dist',
 		cpu: Number(arg('cpu') ?? (argv.includes('--phone') ? 4 : 1)),
 		phone: argv.includes('--phone')
 	};
@@ -245,7 +249,7 @@ function parse(argv: readonly string[]): Options {
 const f1 = (x: number) => x.toFixed(1);
 
 export async function benchCity(opts: Options): Promise<{ gpu: string; results: PoseResult[] }> {
-	const served = opts.url ? null : await serveDir('dist');
+	const served = opts.url ? null : await serveDir(opts.dist);
 	const base = opts.url ?? served!.url;
 	const browser = await chromium.launch({ headless: opts.headless, args: GPU_ARGS });
 	try {
