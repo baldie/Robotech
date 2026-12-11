@@ -20,6 +20,8 @@ import { WAVES, type WaveEvents } from './waves';
 import { foeLook, PODS } from '../foes/pods';
 import { POD_WALK } from '../foes/podGait';
 import { LOOK_AROUND, pickLookAround } from '../foes/lookAround';
+import { rotateVector, type Vec3 } from '../math';
+import { METERS } from '../meters/meters';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -181,6 +183,49 @@ describe('the waves in a run (#447)', () => {
 			craft: { ...run.craft, orientation: { x: cy * sp, y: sy * cp, z: -sy * sp, w: cy * cp } }
 		};
 		expect(missileTarget(aimed)).toEqual(escort.position);
+	});
+
+	it('says where every foe a dumbfire brings down was, for each wreck’s scorch (#788)', () => {
+		const r = rules({ meters: METERS });
+		let run = createRun(r, 'chase', 150);
+		run = { ...run, lead: down(run.lead!) };
+		run = until(run, r, (now) => now.waves!.index === 1).run;
+		run = until(
+			run,
+			r,
+			(now) => !now.lead!.drop && now.waves!.escorts.every((e) => !e.drop),
+			60 * 15
+		).run;
+		// The three of the wave bunched 200 m off the nose, each one hit from down.
+		const ahead = rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
+		const at = (k: number) => ({
+			x: run.craft.position.x + ahead.x * 200 + k * 4,
+			y: run.craft.position.y + ahead.y * 200,
+			z: run.craft.position.z + ahead.z * 200
+		});
+		const nearlyDown = (foe: Lead, k: number): Lead => ({
+			...foe,
+			position: at(k),
+			before: at(k),
+			health: { ...foe.health, left: 1 }
+		});
+		let cur: Run = {
+			...run,
+			lead: nearlyDown(run.lead!, 0),
+			waves: { ...run.waves!, escorts: run.waves!.escorts.map((e, i) => nearlyDown(e, i + 1)) },
+			meters: { ...run.meters!, bay: 'dumbfire' }
+		};
+		let downed: readonly Vec3[] = [];
+		for (let k = 0; k < 120 && !downed.length; k++) {
+			const step = stepRun(cur, { ...pilot, missile: () => k === 0 }, r);
+			cur = step.run;
+			downed = step.missiles?.downed ?? [];
+		}
+		expect(downed).toHaveLength(3);
+		// Each where it was hit: in the bunch, give or take their few steps on.
+		for (const p of downed)
+			expect(Math.hypot(p.x - at(1).x, p.y - at(1).y, p.z - at(1).z)).toBeLessThan(60);
+		expect(new Set(downed.map((p) => `${p.x},${p.z}`)).size).toBe(3);
 	});
 
 	it('ends in victory after the boss, the world held under the stamp', () => {

@@ -137,6 +137,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'A Zentraedi pod standing in the street turns its body left and right on planted feet, and snaps toward a noise or toward you',
 		issue: 805
+	}),
+	// `?shiphits=on` (core/city/shipHits, ui/shipHitAudio, render/city/shader SHIP_DIP): every
+	// 2 to 4 minutes in the city, a hit on the hull outside: a boom, a shiver, the ceiling's lights blinking.
+	toggle({
+		param: 'shiphits',
+		on: 'on',
+		label: 'Ship hits outside',
+		about:
+			"Every few minutes in Macross City the SDF-1 takes a hit outside: a deep boom through the hull, a soft shiver, the hold's ceiling lights blinking",
+		issue: 743
 	})
 ];
 

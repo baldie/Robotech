@@ -1,5 +1,6 @@
 import type { Vec3 } from '../math';
 import type { CityLayout, Part } from './layout';
+import { wallTopAt } from './stairFrame';
 import { inMedian } from './ways';
 import type { StepSurface } from '../audio/steps';
 import type { Surface } from '../audio/city';
@@ -13,7 +14,8 @@ const ROOF_BAND = 0.6;
  * Whether `at` lies on a building's wall or roof (#225), or on neither:
  * the nearest of `parts` within SURFACE_REACH, the roof if the point is over
  * its footprint at its top, else the wall. Boxes only, as the collision
- * proxies are; a cylinder or wedge is its rect.
+ * proxies are; a cylinder is its rect, a wedge its rect under its slanted roof
+ * (#793), the slant its roof.
  */
 export function surfaceAt(parts: readonly Part[], at: Vec3): Surface | null {
 	let best = SURFACE_REACH;
@@ -21,11 +23,12 @@ export function surfaceAt(parts: readonly Part[], at: Vec3): Surface | null {
 	for (const p of parts) {
 		const dx = Math.max(p.x0 - at.x, 0, at.x - p.x1);
 		const dz = Math.max(p.z0 - at.z, 0, at.z - p.z1);
-		const dy = Math.max(p.y0 - at.y, 0, at.y - p.y1);
+		const top = wallTopAt(p, at.x, at.z);
+		const dy = Math.max(p.y0 - at.y, 0, at.y - top);
 		const d = Math.hypot(dx, dy, dz);
 		if (d > best) continue;
 		best = d;
-		found = dx === 0 && dz === 0 && at.y >= p.y1 - ROOF_BAND ? 'roof' : 'wall';
+		found = dx === 0 && dz === 0 && at.y >= top - ROOF_BAND ? 'roof' : 'wall';
 	}
 	return found;
 }

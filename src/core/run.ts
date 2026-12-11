@@ -82,6 +82,7 @@ import type { Sdf1Layout } from './mission/breach';
 import { doorsSealed } from './mission/doors';
 import {
 	createMission,
+	lookRotation,
 	endingVisual,
 	stepMission,
 	type MissionStart,
@@ -101,7 +102,18 @@ import { entryLead } from './guide/entry';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
-import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
+import { canKneel, coverFacing, inCover, stepCover, type CoverOffer } from './guardian/cover';
+import {
+	cancelFlip,
+	carToFlip,
+	flippedAhead,
+	flipSettled,
+	shelteredFrom,
+	shelters,
+	type CarFlip,
+	type FlipTuning
+} from './guardian/flipCar';
+import type { Placement } from './city/dressing';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import { clearLine, noises, type Noise } from './guide/alert';
 import {
@@ -110,8 +122,10 @@ import {
 	createCassette,
 	cassetteOffer,
 	cutsceneOn,
+	freeSpot,
 	hearsSong,
 	holdPoint,
+	standAt,
 	shotEye,
 	spellbound,
 	stepHeld,
@@ -170,6 +184,7 @@ import {
 	spendRounds,
 	spendSalvo,
 	stepGunCharge,
+	stepGunLock,
 	type Bay,
 	type Meters,
 	type MeterTuning
@@ -404,6 +419,12 @@ export interface RunRules {
 	readonly cassette?: {
 		readonly sites: CassetteSites;
 		readonly tops: (x: number, z: number) => number;
+		/**
+		 * Where held Zentraedi stand on the street before the shop, best first
+		 * (#786, core/cassette/sites holdSpots): their soles. Absent, along the
+		 * street (cassette holdPoint).
+		 */
+		readonly spots?: readonly Vec3[];
 		readonly tuning: CassetteTuning;
 	} | null;
 	/**
@@ -423,6 +444,15 @@ export interface RunRules {
 	readonly repair?: {
 		readonly racks: readonly Rack[];
 		readonly tuning: RepairTuning;
+	} | null;
+	/**
+	 * The city's parked cars (#704, core/city/dressing parkedCars), which a
+	 * Battloid flips onto their sides for cover (guardian/flipCar). Absent or
+	 * null (`?flipcar=off`, or no city): no car is ever flipped.
+	 */
+	readonly cars?: {
+		readonly placements: readonly Placement[];
+		readonly tuning: FlipTuning;
 	} | null;
 }
 
@@ -482,6 +512,12 @@ export interface Run {
 	 * machine stays parked in its form (`mode`) and is still the craft.
 	 */
 	readonly foot: Pilot | null;
+	/**
+	 * The cars flipped this run, or being flipped (#704, guardian/flipCar),
+	 * and the one the machine is flipping now. Absent: none.
+	 */
+	readonly flips?: readonly CarFlip[];
+	readonly flipping?: number | null;
 	/** The pilot a step back, to draw them between steps. */
 	readonly footBefore: Pilot | null;
 	/**
@@ -582,6 +618,8 @@ export interface RunStep {
 		readonly events: readonly HitEvent[];
 		/** Where the foe the rounds brought down was (#447: which one, in a wave). */
 		readonly killedAt?: Vec3;
+		/** The overheat lock's sound this step (#799): the pod ran out, or a press met it locked. */
+		readonly cue?: 'overheat' | 'dry';
 	};
 	/**
 	 * The missiles this step (#221): how many left their rails, whether a
@@ -597,6 +635,8 @@ export interface RunStep {
 		readonly events: readonly HitEvent[];
 		/** Where the foe they brought down was (#447). */
 		readonly killedAt?: Vec3;
+		/** Where every foe they brought down was, a dumbfire's blast taking several (#788). */
+		readonly downed?: readonly Vec3[];
 	};
 	/**
 	 * The city intruder's fire this step (#411): its rounds and shells, for the
@@ -872,6 +912,55 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 }
 
 /**
+ * `?at=song` (#786, capture and debug only): the song already playing, the
+ * fighter held still over the street beside the stereo's shop looking at it,
+ * and the wave's foes loose high over the street, to watch them come down
+ * onto their feet before the shop. The run as it is without the cassette.
+ */
+export function stageSong(run: Run, rules: RunRules): Run {
+	const c = rules.cassette;
+	if (!c || !run.lead) return run;
+	const { door, out } = c.sites.stereo;
+	const spot = c.spots?.[0] ?? holdPoint(c.sites, 0, c.tuning);
+	// Along the street, toward the middle of the city: the eye never ends up in the hold's wall.
+	const way = -out.z * spot.x + out.x * spot.z > 0 ? -1 : 1;
+	const along = { x: -out.z * way, y: 0, z: out.x * way };
+	const eye = { x: spot.x + along.x * 75, y: 32, z: spot.z + along.z * 75 };
+	const mid = { x: (door.a[0] + door.b[0]) / 2, y: 6, z: (door.a[1] + door.b[1]) / 2 };
+	const look = sub(mid, eye);
+	const n = length(look) || 1;
+	const craft = {
+		...run.craft,
+		position: eye,
+		orientation: lookRotation({ x: look.x / n, y: look.y / n, z: look.z / n }),
+		speed: 0
+	};
+	// High over the street, each its own way off: loose, on its legs if it has them.
+	const loose = (foe: Lead, k: number): Lead => {
+		const off = (k - 1) * 40;
+		const at = {
+			x: spot.x - along.x * 60 + out.x * off,
+			y: 120 + 15 * k,
+			z: spot.z - along.z * 60 + out.z * off
+		};
+		const up = { ...foe, position: at, before: at, drop: null };
+		return asWalker(rules.roam ? startRoam(up, rules.roam, k) : up, rules.pods);
+	};
+	const waves = run.waves && {
+		...run.waves,
+		escorts: run.waves.escorts.map((e, k) => loose(e, k + 1))
+	};
+	return {
+		...run,
+		craft,
+		craftBefore: craft,
+		lead: loose(run.lead, 0),
+		waves,
+		cassette: { phase: 'playing', playedAt: run.clock, shot: null }
+	};
+}
+
+/**
  * The stereo destroyed (#450): beside a Zentraedi blowing up, by a dumbfire,
  * or with its building (core/cassette wreckBuilding). The song cuts out and
  * every Zentraedi it held wakes; a boss still reeling reels on.
@@ -907,13 +996,20 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 		return { ...step, run: silenceStereo(run), cassette: { ...event, silenced: true } };
 	// The song plays alone for its beat first (#748): nobody notices it yet.
 	if (!beatOver(c, run.clock, tuning)) return step;
-	const take = (foe: Lead | null, slot: number): Lead | null => {
+	// Each the song takes stands on the street at its own spot before the shop
+	// (#786): the first no other held one stands at.
+	const taken: Vec3[] = [run.lead, ...(run.waves?.escorts ?? [])]
+		.filter((f) => f?.transfix && f.transfix.state !== 'woken')
+		.map((f) => f!.transfix!.hold);
+	const take = (foe: Lead | null): Lead | null => {
 		if (!foe || foe.transfix || foe.drop || !engaged(foe)) return foe;
 		if (!hearsSong(foe.position, sites, tuning)) return foe;
-		return transfix(foe, holdPoint(sites, slot, tuning), rules.tops, tuning);
+		const feet = freeSpot(rules.spots ?? [], taken, sites, tuning);
+		taken.push(feet);
+		return transfix(foe, standAt(foe, feet, tuning), rules.tops, tuning);
 	};
-	const lead = take(run.lead, 0);
-	const escorts = run.waves?.escorts.map((e, k) => take(e, k + 1)!) ?? null;
+	const lead = take(run.lead);
+	const escorts = run.waves?.escorts.map((e) => take(e)!) ?? null;
 	let cassette = c;
 	if (beatEnds(c, run.clock, STEP_MS, tuning)) {
 		// The cutscene's: the nearest the song took, the step its beat ends.
@@ -1072,7 +1168,7 @@ function racket(step: RunStep, rules: RunRules): Noise[] {
 function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!run.waves?.escorts.length || !rules.waves) return step;
-	const quarry = quarryOf(run, rules.spare?.tuning);
+	const quarry = quarryOf(run, rules.spare?.tuning, runShelters(run, rules));
 	const shots: RoamShot[] = [...(step.intruderFire?.shots ?? [])];
 	const blasts: Vec3[] = [...(step.intruderFire?.blasts ?? [])];
 	const turns: Vec3[] = [...(step.foeTurns ?? [])];
@@ -1410,7 +1506,12 @@ function kneeling(run: Run, rules: RunRules): Kneeling | null {
 	if ((run.mode?.crouch ?? 0) < 0.5 || !run.mode?.cover) return null;
 	const world = rules.roam?.world;
 	const body = run.craft.position;
-	return { clear: (from) => !world || clearLine(world, from, body) };
+	// Behind a car it flipped (#704): its shelter stops what crosses it on the way in.
+	const behind = runShelters(run, rules);
+	return {
+		clear: (from) => (!world || clearLine(world, from, body)) && !shelteredFrom(behind, from, body),
+		...(behind.length ? { behind: (from: Vec3) => shelteredFrom(behind, from, body) } : {})
+	};
 }
 
 /** Where the intruder aims at a parked Veritech (#451): this far under its middle, on its legs. */
@@ -1723,22 +1824,107 @@ export function leadInOver(run: Run, path: Path): boolean {
 
 /**
  * What the context button does about cover now (#689, guardian/cover): take
- * it, with a wall in front of a Battloid on its feet; stand up out of it; or
- * nothing. main.ts shows it on the button; the step acts on the press.
+ * it, with a wall (or a car it has flipped, #704) in front of a Battloid on
+ * its feet; stand up out of it; flip the car in front onto its side (#704,
+ * guardian/flipCar); or nothing. With a wall and a car both in reach, the one
+ * faced more squarely wins (David). main.ts shows it on the button; the step
+ * acts on the press.
  */
 export function coverNow(run: Run, rules: RunRules): CoverOffer {
 	const guardian = rules.guardian;
-	if (!guardian?.tuning.cover || !run.mode || run.foot) return null;
+	const cover = guardian?.tuning.cover;
+	if (!cover || !run.mode || run.foot) return null;
 	const mode = run.mode;
-	const t = tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0);
-	return coverOffer(
-		mode,
-		run.craft.position,
-		rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }),
+	if (!canKneel(mode)) return null;
+	if (mode.cover) return 'rise';
+	const at = run.craft.position;
+	const forward = rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
+	const flat = Math.hypot(forward.x, forward.z);
+	if (flat < 1e-6) return null;
+	const soles =
+		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
+	const wall = coverFacing(
 		guardian.ground,
-		t.footHeight,
-		guardian.tuning.cover
+		at,
+		soles,
+		{ x: forward.x / flat, z: forward.z / flat },
+		cover
 	);
+	const cars = rules.cars;
+	if (!cars) return wall !== null ? 'cover' : null;
+	const flips = run.flips ?? [];
+	const lying = flippedAhead(cars.placements, flips, run.clock, at, soles, forward, cars.tuning);
+	const best = wall === null ? lying : lying === null ? wall : Math.max(wall, lying);
+	const car = carToFlip(cars.placements, flips, at, soles, forward, cars.tuning);
+	if (car && (best === null || car.cos > best)) return 'flip';
+	return best !== null ? 'cover' : null;
+}
+
+/** The car a press of Use flips now (#704), if that is what it does. */
+function flipNow(run: Run, rules: RunRules): { car: number; side: 1 | -1 } | null {
+	const cars = rules.cars;
+	const guardian = rules.guardian;
+	if (!cars || !guardian || !run.mode || coverNow(run, rules) !== 'flip') return null;
+	const mode = run.mode;
+	const at = run.craft.position;
+	const soles =
+		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
+	const forward = rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
+	return carToFlip(cars.placements, run.flips ?? [], at, soles, forward, cars.tuning);
+}
+
+/**
+ * The cars' flips after a step (#704): a press on a car starts one, the
+ * machine braced on its knee beside it; leaving the knee (moving, firing,
+ * Use again) cancels it, and before it has tipped the car drops back; a
+ * flip that has run its course lets the machine go, kneeling behind it.
+ * A car back on its wheels is forgotten.
+ */
+function stepFlips(
+	run: Run,
+	mode: ModeState | null,
+	start: { car: number; side: 1 | -1 } | null,
+	clock: number,
+	rules: RunRules
+): Pick<Run, 'flips' | 'flipping'> | null {
+	const cars = rules.cars;
+	if (!cars || (!start && !run.flips?.length)) return null;
+	const t = cars.tuning;
+	let flips = run.flips ?? [];
+	let flipping = run.flipping ?? null;
+	if (start && mode?.cover) {
+		flips = [...flips, { car: start.car, side: start.side, at: clock }];
+		flipping = start.car;
+	} else if (flipping !== null) {
+		const i = flips.findIndex((f) => f.car === flipping);
+		const f = flips[i];
+		if (!f) flipping = null;
+		else if (!mode?.cover || (mode.peekMs ?? 0) > 0 || mode.form !== 'battloid') {
+			const next = cancelFlip(f, clock, t);
+			if (next !== f) flips = flips.map((x, k) => (k === i ? next : x));
+			flipping = null;
+		} else if (flipSettled(f, clock, t)) flipping = null;
+	}
+	const kept = flips.filter((f) => f.back === undefined || !flipSettled(f, clock, t));
+	if (kept.length !== flips.length) flips = kept;
+	if (flips === run.flips && flipping === (run.flipping ?? null)) return null;
+	return { flips, flipping };
+}
+
+/**
+ * The shelters of the cars flipped near a machine kneeling in cover (#704):
+ * what a line in from a foe must not cross. None standing, or with no cars.
+ */
+export function runShelters(run: Run, rules: RunRules): Box[] {
+	const cars = rules.cars;
+	const guardian = rules.guardian;
+	if (!cars || !guardian || !run.flips?.length || run.foot || !run.mode) return [];
+	const mode = run.mode;
+	if ((mode.crouch ?? 0) < 0.5 || !mode.cover) return [];
+	const at = run.craft.position;
+	const soles =
+		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
+	return shelters(cars.placements, run.flips, run.clock, at, soles, cars.tuning);
 }
 
 /**
@@ -1814,7 +2000,7 @@ export function runInCover(run: Run): boolean {
  * is there to be found too, unless it is still coming up its shaft, or is a
  * spare nobody has climbed into yet (#674).
  */
-export function quarryOf(run: Run, spare?: SpareTuning): Quarry {
+export function quarryOf(run: Run, spare?: SpareTuning, behind: readonly Box[] = []): Quarry {
 	const noise = run.noise ? { noise: run.noise } : {};
 	if (run.foot) {
 		const c = run.craft.position;
@@ -1829,7 +2015,9 @@ export function quarryOf(run: Run, spare?: SpareTuning): Quarry {
 		position: run.craft.position,
 		afoot: false,
 		forward: rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }),
-		...noise
+		...noise,
+		// Kneeling behind a car it flipped (#704): the car's shelter.
+		...(behind.length ? { behind } : {})
 	};
 }
 
@@ -1848,14 +2036,17 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	if (spellbound(lead) && rules.cassette && leadAlive(lead))
 		return {
 			...body,
-			run: { ...run, lead: held(lead, rules, quarryOf(run, rules.spare?.tuning)) }
+			run: {
+				...run,
+				lead: held(lead, rules, quarryOf(run, rules.spare?.tuning, runShelters(run, rules)))
+			}
 		};
 	// A wave's lead (#447) breaking in through the ceiling, or loose: never on the route again.
 	if (rules.waves && (lead.drop || (run.waves && run.waves.index > 0))) {
 		const out = stepFoe(
 			lead,
 			rules,
-			quarryOf(run, rules.spare?.tuning),
+			quarryOf(run, rules.spare?.tuning, runShelters(run, rules)),
 			run.waves ? run.waves.index * 8 : 0
 		);
 		const fired = out.shots.length || out.blasts.length;
@@ -1882,7 +2073,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 		stepRoam(
 			lead.roam ? lead : asWalker(startRoam(lead, roam), rules.pods),
 			roam,
-			quarryOf(run, rules.spare?.tuning),
+			quarryOf(run, rules.spare?.tuning, runShelters(run, rules)),
 			STEP_MS
 		),
 		lead,
@@ -1935,11 +2126,15 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	let { intruderHealth } = run;
 	let events: readonly HitEvent[] = [];
 	let killedAt: Vec3 | null = null;
+	const downed: Vec3[] = [];
 	const strike = (i: number, n: number, damage: number = DAMAGE.missile) => {
 		const struck = hitFoe(hitRun, i, n, damage);
 		hitRun = struck.run;
 		events = events.length ? [...events, ...struck.events] : struck.events;
-		if (struck.events.includes('killed')) killedAt ??= struck.at;
+		if (struck.events.includes('killed')) {
+			killedAt ??= struck.at;
+			downed.push(struck.at);
+		}
 	};
 	const wear = (n: number, damage: number = DAMAGE.missile) => {
 		const worn = hitMany(intruderHealth, n, damage, 1);
@@ -1979,7 +2174,8 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 			load,
 			bursts: shot.bursts,
 			events,
-			...(killedAt ? { killedAt } : {})
+			...(killedAt ? { killedAt } : {}),
+			...(downed.length ? { downed } : {})
 		}
 	};
 }
@@ -2077,6 +2273,7 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	}
 	// The charge drains by the rounds that went, and refills once they stop.
 	let meters = run.meters;
+	let cue: 'overheat' | 'dry' | null = null;
 	if (meters && rules.meters) {
 		const fired = shot.shots.length;
 		meters = stepGunCharge(
@@ -2085,11 +2282,26 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 			STEP_MS,
 			rules.meters
 		);
+		// Fully out it locks until full (#799); a press on the lock is told.
+		const locked = stepGunLock(
+			meters,
+			trigger,
+			fired,
+			gunReady(run.mode, !!fighterAim) && flying(run.mission) && !run.foot,
+			rules.meters
+		);
+		meters = locked.meters;
+		cue = locked.cue;
 	}
 	return {
 		...step,
 		run: { ...hitRun, gun: shot.gun, meters },
-		gun: { shots: shot.shots, events, ...(killedAt ? { killedAt } : {}) }
+		gun: {
+			shots: shot.shots,
+			events,
+			...(killedAt ? { killedAt } : {}),
+			...(cue ? { cue } : {})
+		}
 	};
 }
 
@@ -2185,6 +2397,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		mode = { ...mode, grounded: true, vy: 0 };
 		wheels = null;
 	}
+	// Flipping a car (#704): the car Use takes, read before the press kneels it.
+	const flipStart = pressed && cover === 'flip' && live && !out ? flipNow(run, rules) : null;
 	// Into cover or out of it (#689): the press, moving, and firing up out of it.
 	if (mode && guardian?.tuning.cover && live && !out)
 		mode = stepCover(
@@ -2240,9 +2454,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			if (hangar?.untouched) hangar = { ...hangar, untouched: false };
 			if (wheels) wheels = { ...wheels, throttle: read.throttle };
 		}
+		const flipState = stepFlips(run, mode, flipStart, clock, rules);
 		const stepped: RunStep = {
 			run: {
 				...run,
+				...flipState,
 				hangar,
 				...(run.wheels !== undefined || wheels ? { wheels: airborne ? null : wheels } : {}),
 				foot: onFoot.pilot,
