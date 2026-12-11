@@ -439,6 +439,17 @@ describe('createFilmAudio (#310)', () => {
 			expect(film.plays().exit).toBe(1);
 		});
 
+		it('hops on the two jumps in turn, each from its first sound (#742)', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.hop();
+			film.hop();
+			film.hop();
+			expect(played()).toEqual(['mech_jump_1', 'mech_jump_2', 'mech_jump_1']);
+			expect(ctx.sources[0]!.started).toEqual([0, clipStart('mech_jump_1')]);
+			expect(film.plays().hop).toBe(3);
+		});
+
 		it('blows a building up with its own explosion, by its distance and side', async () => {
 			const { film, ctx, attach, played } = setup({ ambience: null });
 			await attach();

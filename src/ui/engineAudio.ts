@@ -245,6 +245,7 @@ const silentFilm: FilmControls = {
 	transform() {},
 	takeoff() {},
 	exit() {},
+	hop() {},
 	gear() {},
 	wantFootsteps() {},
 	footfall() {},

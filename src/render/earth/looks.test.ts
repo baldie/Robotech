@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises';
-import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { introCamera, createIntro } from '../../core/intro/launch';
 import { SDF1_POSITION } from '../../core/sdf1';
@@ -7,6 +5,7 @@ import { STAR_MARGIN } from '../battle';
 import { STAR_RADIUS } from '../sky';
 import { normalize, type Vec3 } from '../vec3';
 import { EARTH_SHELL, EARTH_FRAGMENT } from './index';
+import { openingFrame } from './opening.checks';
 import { redRows } from './clouds';
 import {
 	CLOUD_BAND_WIDTH,
@@ -295,61 +294,9 @@ describe('the 8K window (#170: crop to what can ever be on screen)', () => {
 });
 
 describe('the surface reads under the clouds (#170: "only the cloud cover shows")', () => {
-	// The opening frame, as scene.ts frames it: 0.83 rad of vertical field, 16:9.
-	const view = introCamera(createIntro())!;
-	const eye: Vec3 = [view.eye.x, view.eye.y, view.eye.z];
-	const forward = normalize([
-		view.target.x - eye[0],
-		view.target.y - eye[1],
-		view.target.z - eye[2]
-	]);
-	const right = normalize([forward[2], 0, -forward[0]]);
-	const up: Vec3 = [
-		forward[1] * right[2] - forward[2] * right[1],
-		forward[2] * right[0] - forward[0] * right[2],
-		forward[0] * right[1] - forward[1] * right[0]
-	];
-	const tanY = Math.tan(0.83 / 2),
-		tanX = tanY * (16 / 9);
-	const frameRays: Vec3[] = [];
-	for (let j = 0; j < 36; j++) {
-		for (let i = 0; i < 64; i++) {
-			const x = ((i + 0.5) / 64) * 2 - 1,
-				y = ((j + 0.5) / 36) * 2 - 1;
-			frameRays.push(
-				normalize(
-					[0, 1, 2].map(
-						(k) => forward[k]! + right[k]! * x * tanX + up[k]! * y * tanY
-					) as unknown as Vec3
-				)
-			);
-		}
-	}
-	const look = EARTHS[DEFAULT_EARTH]!;
-	const frame = earthFrame(look);
-	const hits = frameRays
-		.map((ray) => ({ ray, n: traceEarth(look, ray) }))
-		.filter((h): h is { ray: Vec3; n: Vec3 } => h.n !== null);
-
-	it('puts both land and open sea in the opening frame, not only ocean', async () => {
-		// The source specular map: white over water, black over land.
-		const { data, info } = await sharp(
-			await readFile('assets/source/earth/2k_earth_specular_map.tif')
-		)
-			.greyscale()
-			.raw()
-			.toBuffer({ resolveWithObject: true });
-		const water = hits.map(({ n }) => {
-			const [u, v] = globeUv(toGlobe(frame, n));
-			const x = Math.min(info.width - 1, Math.floor(u * info.width));
-			const y = Math.min(info.height - 1, Math.floor((1 - v) * info.height));
-			return data[y * info.width + x]! > 128;
-		});
-		expect(hits.length).toBeGreaterThan(frameRays.length / 4);
-		const land = water.filter((w) => !w).length / water.length;
-		expect(land).toBeGreaterThan(0.15);
-		expect(land).toBeLessThan(0.85);
-	});
+	// The opening frame (opening.checks.ts). The land-and-sea check reads the
+	// source map, an LFS file, so it lives in looks.bake.test.ts (#814).
+	const { hits } = openingFrame();
 
 	it('keeps the haze thin where the ground faces the viewer, and thick at the limb', () => {
 		// The shader draws with these exact numbers, in this formula.

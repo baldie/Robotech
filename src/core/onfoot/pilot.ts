@@ -16,7 +16,7 @@
  * guess (pacing, ship-and-log, Taste.md): quick and light after the machine.
  */
 import { G } from '../arrival/debris';
-import type { Box } from '../collision/proxy';
+import { localTop, type Box } from '../collision/proxy';
 import { heightAbove } from '../gear/gear';
 import { approach, clamp, rotateVector, type Quat, type Vec3 } from '../math';
 
@@ -387,6 +387,8 @@ export function pushClear(
 			if (b.center.y + hy <= above || b.center.y - hy >= below) continue;
 			const inv = conjugate(b.orientation);
 			const local = rotateVector(inv, { x: p.x - b.center.x, y: 0, z: p.z - b.center.z });
+			// A slanted roof (#793): its top where the pilot meets it, not its box's.
+			if (b.slope && b.center.y + localTop(b, local.x, local.z) <= above) continue;
 			const cx = clamp(local.x, -b.half.x, b.half.x);
 			const cz = clamp(local.z, -b.half.z, b.half.z);
 			const dx = local.x - cx;

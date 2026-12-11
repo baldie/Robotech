@@ -1,14 +1,8 @@
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Document } from '@gltf-transform/core';
-import type { NodeIO } from '@gltf-transform/core';
 import { getBounds } from '@gltf-transform/functions';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { MODELS } from './config';
 import { centrePivot, measureLongestAxis, normaliseScale } from './scale';
-import { createIO } from './run';
-
-const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
 /** A single box mesh spanning min..max, parented under a node offset from the origin. */
 function boxDoc(min: [number, number, number], max: [number, number, number]): Document {
@@ -44,20 +38,7 @@ describe('normaliseScale', () => {
 		expect(await normaliseScale(doc, 50)).toBeCloseTo(5, 6);
 	});
 
-	it('leaves the Veritech correctly tiny against the SDF-1', async () => {
-		const io: NodeIO = await createIO();
-		const lengths = new Map(MODELS.map((m) => [m.id, m.realWorldLength]));
-		const measured: number[] = [];
-		for (const id of ['veritech', 'sdf1']) {
-			const doc = await io.read(join(REPO_ROOT, 'assets/source', id, 'scene.gltf'));
-			await normaliseScale(doc, lengths.get(id)!);
-			measured.push(measureLongestAxis(doc));
-		}
-		const ratio = measured[1]! / measured[0]!;
-		expect(ratio).toBeCloseTo(1210 / 14.23, 0);
-		expect(ratio).toBeGreaterThan(80);
-		expect(ratio).toBeLessThan(90);
-	});
+	// Against the real Veritech and SDF-1 sources (Git LFS): scale.bake.test.ts (#814).
 });
 
 describe('centrePivot', () => {
