@@ -115,6 +115,8 @@ export interface CityOptions {
 	readonly see?: boolean;
 	/** The hold dressed as a ship's inside (#670): standard; false with `?holddress=off`. */
 	readonly holdDress?: boolean;
+	/** A door where each bridge meets a building (#866): standard; false with `?bridgedoors=off`. */
+	readonly bridgeDoors?: boolean;
 }
 
 const uniforms = [
@@ -286,14 +288,16 @@ export function createCity(
 		look,
 		ruins: withRuins = false,
 		see: seeOn = false,
-		holdDress: dressed = true
+		holdDress: dressed = true,
+		bridgeDoors = true
 	}: CityOptions
 ): CityView {
 	const geometry = buildCity(layout, {
 		lowPower,
 		palette: look.palette,
 		ruins: withRuins,
-		holdDress: dressed
+		holdDress: dressed,
+		bridgeDoors
 	});
 	const see = seeOn ? seePlan(scene, layout) : null;
 	const material = cityMaterial(scene, 'City', look, { shaded: true, see });

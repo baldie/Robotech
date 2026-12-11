@@ -14,6 +14,7 @@ import { pickRuins, ruinedWorld } from '../../core/city/ruin';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
 import { pickHoldDress } from '../../core/city/holdDress';
+import { pickBridgeDoors } from '../../core/city/bridgeDoor';
 import type { Box } from '../../core/collision/proxy';
 import { withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
@@ -307,6 +308,8 @@ export function loadCityBiome(
 		look,
 		ruins: ruinsOn,
 		holdDress: holdDressOn,
+		// A door where each bridge meets a building (#866): standard, `?bridgedoors=off` the kill switch.
+		bridgeDoors: pickBridgeDoors(search),
 		// Every building inside (#629): windows that show the rooms behind them.
 		see: pickAllInteriors(search)
 	});
