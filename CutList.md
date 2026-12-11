@@ -76,6 +76,7 @@ Cuts David has since put back in scope, kept so the line's history stays readabl
 | 2026-12-10 | True triangular (flatiron) footprints on the diagonal avenue's cut lots, and enemies routing along the avenue (#664) | Every building, interior, lift and stairwell is built on a rectangular footprint; a triangular one reaches all of them. Cut lots are cut back square with a plaza and lean a wedge roof to the avenue instead. Roamers and the learned mind still walk the grid graph: they cross the avenue at the grid's crossings but never take it as a shortcut, which keeps the trained mind's world the one it learned. | If it earns it |
 | 2026-12-10 | Minmei's disc and the boombox resting on one of the shop's own desks or tables (#655) | Each rests on the office pack's desk set inside the shop's door instead. In 40 seeded cities not one desk or table on a shop's floor had a bare top (the pack's groups set screens, papers and phones on all of them), and the pack keeps its own origins, so a free spot among them cannot be trusted: the first try put the disc under a laptop riser. | If the pack's items get footprint offsets |
 | 2026-12-10 | The hand-made fire hydrants on Macross City's kerbs (#755) | David: they look terrible. Placement, mesh, clearance radii and the test counts are gone; the layout still draws the hydrant's two random numbers so no other prop moves. | If a better hydrant model turns up |
+| 2026-12-11 | The shield's recharge chime (#692) | David's verdict on #706: B, silent. The bubble shows the refill. | No |
 
 ## Status key
 

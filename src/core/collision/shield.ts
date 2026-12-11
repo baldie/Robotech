@@ -278,21 +278,6 @@ export function holdShield(shield: ShieldState, atMs: number, tuning: ShieldTuni
 	return { ...shield, spent: spentAt(shield, atMs, tuning), calmAt: atMs };
 }
 
-/**
- * Whether the refill starts in (`fromMs`, `toMs`] (#692): the moment for
- * its cue. Only a shield with something to refill starts.
- */
-export function refillStarts(
-	shield: ShieldState,
-	fromMs: number,
-	toMs: number,
-	tuning: ShieldTuning
-): boolean {
-	if (!(shield.spent > 1e-9)) return false;
-	const start = waitFrom(shield) + tuning.regenDelayMs;
-	return start > fromMs && start <= toMs;
-}
-
 /** A foe, as the fight reads it: where it is. */
 export interface Watcher {
 	readonly position: Vec3;

@@ -1947,11 +1947,6 @@ engine.runRenderLoop(() => {
 			}
 			document.body.dataset['repair'] = step.repair.repaired ? 'repaired' : 'kit';
 		}
-		// The shield starts to refill, out of the fight (#692): its cue, and a mark for a headless check.
-		if (step.recharge) {
-			shieldSound.recharge();
-			document.body.dataset['recharge'] = String(run.clock);
-		}
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
 			shieldSound.chime();

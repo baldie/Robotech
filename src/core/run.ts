@@ -41,7 +41,6 @@ import {
 	shieldFraction,
 	strikeShield,
 	holdShield,
-	refillStarts,
 	watched,
 	touchShield,
 	raiseShield,
@@ -624,8 +623,6 @@ export interface RunStep {
 		/** It pushed off the ground this step (#757, #416): the jump's sound; absent for none. */
 		readonly jumped?: true;
 	};
-	/** The shield started to refill this step (#692): out of the fight, its cue. */
-	readonly recharge?: true;
 	/** Death this step (#441): a hit landed on the bare hull, and whether it was the killing blow. */
 	readonly death?: { readonly hull: boolean; readonly mia: boolean };
 	/**
@@ -1633,9 +1630,7 @@ function steady(step: RunStep, rules: RunRules): RunStep {
 			}
 		}
 	}
-	const recharge = refillStarts(run.shield, run.clock - STEP_MS, run.clock, tuning);
-	if (run === step.run && !recharge) return step;
-	return { ...step, run, ...(recharge ? { recharge: true as const } : {}) };
+	return run === step.run ? step : { ...step, run };
 }
 
 /**

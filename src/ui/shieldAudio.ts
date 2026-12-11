@@ -2,7 +2,7 @@ import shieldOgg from '../../assets/audio/sfx/shield_hit.ogg?url';
 import shieldAac from '../../assets/audio/sfx/shield_hit.m4a?url';
 import blipOgg from '../../assets/audio/sfx/radar_blip.ogg?url';
 import blipAac from '../../assets/audio/sfx/radar_blip.m4a?url';
-import { BLIP, CHIME, RECHARGE, shieldHitDue, shieldHitGain, WARNING } from '../core/audio/shield';
+import { BLIP, CHIME, shieldHitDue, shieldHitGain, WARNING } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { preferPlaybackSession } from './audioSession';
@@ -20,8 +20,6 @@ export interface ShieldAudio extends Sfx {
 	warn(): void;
 	/** A protoculture pickup (#361): a short two-note chime. */
 	chime(): void;
-	/** The shield starts to refill, out of the fight (#692): the chime's synth, a rising triad. */
-	recharge(): void;
 	/** The protoculture radar's blip (#415): David's radar_blip, once. */
 	blip(): void;
 	/** A Zentraedi has spotted you (#449): the sting, synthesised (ui/sting). */
@@ -110,7 +108,6 @@ const silent: ShieldAudio = {
 	hit() {},
 	warn() {},
 	chime() {},
-	recharge() {},
 	blip() {},
 	sting() {},
 	stop() {},
@@ -219,7 +216,7 @@ export function createShieldAudio(
 		}
 	});
 
-	/** Soft sine notes, one after another (the pickup chime, the recharge cue): synthesised, no file. */
+	/** Soft sine notes, one after another (the pickup chime): synthesised, no file. */
 	function notes(spec: {
 		readonly notes: readonly number[];
 		gain: number;
@@ -311,10 +308,6 @@ export function createShieldAudio(
 		chime() {
 			// Synthesised like the warning, so no new audio file: two soft sine notes, a fifth apart.
 			notes(CHIME);
-		},
-		recharge() {
-			// The chime's synth again (#692): a rising triad, lower and quicker.
-			notes(RECHARGE);
 		},
 		sting() {
 			// Synthesised like the warning: no decode; muted, it is not started at all.

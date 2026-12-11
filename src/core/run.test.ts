@@ -1388,38 +1388,31 @@ describe('the intruder leading the arrival in (#226)', () => {
 				roam: roamRules(roamWorld(layout, cityProxies(layout))),
 				shield: defaultShieldTuning
 			});
-			/** Steps `seconds`, the craft held `place(run)` each step; the recharge cues' clocks. */
+			/** Steps `seconds`, the craft held `place(run)` each step. */
 			const hold = (place: (run: Run) => Run['craft']['position'], seconds: number) => {
 				let run = createRun(armed, 'chase', 150);
 				run = {
 					...run,
 					shield: { ...createShield(), spent: 3, hitAt: run.clock, calmAt: run.clock }
 				};
-				const from = run.clock;
-				const cues: number[] = [];
 				for (let i = 0; i < 60 * seconds; i++) {
 					const s = stepRun(
 						{ ...run, craft: { ...run.craft, position: place(run) } },
 						pilot,
 						armed
 					);
-					if (s.recharge) cues.push(s.run.clock - from);
 					run = s.run;
 				}
-				return { run, cues };
+				return run;
 			};
 
-			it('comes back 2.5 s after the last hit with no foe in reach, and cues it once', () => {
-				const { run, cues } = hold((r) => add(r.lead!.position, { x: 0, y: 1500, z: 0 }), 5);
-				expect(cues).toHaveLength(1);
-				expect(cues[0]).toBeGreaterThanOrEqual(defaultShieldTuning.regenDelayMs);
-				expect(cues[0]).toBeLessThan(defaultShieldTuning.regenDelayMs + 2 * STEP_MS);
+			it('comes back 2.5 s after the last hit with no foe in reach, silently (#706 B)', () => {
+				const run = hold((r) => add(r.lead!.position, { x: 0, y: 1500, z: 0 }), 5);
 				expect(shieldFraction(run.shield, run.clock, defaultShieldTuning)).toBeGreaterThan(0.4);
 			});
 
 			it('holds while a foe has a clear line on the machine, close above it', () => {
-				const { run, cues } = hold((r) => add(r.lead!.position, { x: 0, y: 60, z: 0 }), 5);
-				expect(cues).toHaveLength(0);
+				const run = hold((r) => add(r.lead!.position, { x: 0, y: 60, z: 0 }), 5);
 				expect(shieldFraction(run.shield, run.clock, defaultShieldTuning)).toBeCloseTo(0.4, 9);
 			});
 		});
