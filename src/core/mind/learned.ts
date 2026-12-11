@@ -121,7 +121,9 @@ export function actorsOf(q: Quarry): Actor[] {
 		return out;
 	}
 	const p = q.position;
-	return [{ x: p.x, y: p.y - 6, z: p.z, height: 12, radius: 4, category: 'veritech' }];
+	// Kneeling behind a car it flipped (#704): the car's shelter goes with it.
+	const behind = q.behind?.length ? { behind: q.behind } : {};
+	return [{ x: p.x, y: p.y - 6, z: p.z, height: 12, radius: 4, category: 'veritech', ...behind }];
 }
 
 const soundOf = (n: Noise, kind: Sound['kind']): Sound => ({

@@ -254,6 +254,7 @@ import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
 import { pickGuardian } from './core/guardian/mode';
 import { reachArm, reachLean } from './core/guardian/reach';
+import { defaultFlipTuning, flipAngle, flipped, pickFlipCar } from './core/guardian/flipCar';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
@@ -614,6 +615,11 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		// Battloid reaches in (#701): the city's protoculture, through its windows
 		// and doors and off its rubble. Minmei's tape is the run's own.
 		reach: guardianTuning?.reach ? reachRules(city) : null,
+		// Flipping a car for cover (#704, standard, `?flipcar=off`): the street's cars, as the breakables draw them.
+		cars:
+			flipCarOn && guardianTuning?.cover && city.breakables
+				? { placements: city.breakables.cars, tuning: defaultFlipTuning }
+				: null,
 		// Repair (#446): a depot's toolkit, taken on foot, held to mend the hull.
 		repair:
 			repairOn && guardianTuning && guardianCode?.foot && city.foot && city.depots.list.length
@@ -667,6 +673,32 @@ const cassetteOn = cassetteEnabled(search);
 // Repair (#446, Options > Experimental): UN Spacy depots stand in the city; a
 // toolkit from one, carried back on foot, mends the hull while a button is held.
 const repairOn = pickRepair(search);
+// A Battloid flips a car onto its side for cover (#704, standard; `?flipcar=off` the kill switch).
+const flipCarOn = pickFlipCar(search);
+/** The flipped cars that have landed on their sides, once each: the slam (#704). */
+const flipsLanded = new Set<number>();
+/**
+ * The cars a Battloid has flipped (#704), rolled as the run has them now, for
+ * the breakables to draw; and the slam, once, as each lands on its side.
+ */
+function drawFlips(breakables: BreakablesKit, eye: Vec3) {
+	const cars = rules.cars;
+	const rolls = new Map<number, { side: 1 | -1; angle: number }>();
+	const flips = cars ? (run.flips ?? []) : [];
+	for (const f of flips)
+		rolls.set(f.car, { side: f.side, angle: flipAngle(f, run.clock, cars!.tuning) });
+	breakables.flips(rolls);
+	for (const car of flipsLanded) if (!rolls.has(car)) flipsLanded.delete(car);
+	for (const f of flips) {
+		if (flipsLanded.has(f.car) || !flipped(f, run.clock, cars!.tuning)) continue;
+		flipsLanded.add(f.car);
+		const p = cars!.placements[f.car];
+		if (p)
+			cityAudio?.hear([
+				{ event: 'car', distance: Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) }
+			]);
+	}
+}
 // Learned enemies (#627, standard since #733; ?learned=off is the kill switch): a Regult on its legs is driven by a
 // small net trained in the city, through a hand-built body. Its code and weights load
 // as their own chunk, unless ?learned=off; till they have, and for every other foe, today's AI.
@@ -2522,6 +2554,8 @@ engine.runRenderLoop(() => {
 	const breakables = breakablesNow();
 	if (breakables) {
 		cityAudio?.hear(breakables.frame(frozen || paused ? 0 : fxDt, view.eye));
+		// Cars a Battloid flipped (#704): rolled as the run has them.
+		drawFlips(breakables, view.eye);
 		// A car going up (#479): the star, the bang from where it stood, and the blast on the street round it.
 		const blasts = breakables.takeBlasts();
 		if (blasts.length) {

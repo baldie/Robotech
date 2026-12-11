@@ -231,6 +231,13 @@ export function controlRows(
 					keys: `${keyOf('exit')} facing a window, door or rubble`,
 					pad: `${padOf('exit')} facing a window, door or rubble`,
 					touch: 'Reach in button'
+				},
+				// Flipping a car for cover (#704, core/guardian/flipCar): the same button, facing a car.
+				{
+					action: 'Battloid: flip a car for cover',
+					keys: `${keyOf('exit')} facing a car`,
+					pad: `${padOf('exit')} facing a car`,
+					touch: 'Flip car button'
 				}
 			]
 		: [];
