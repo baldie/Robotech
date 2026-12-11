@@ -35,7 +35,7 @@ import {
 	type Situation
 } from '../ai/utility';
 import { shipLength } from '../sdf1';
-import { NEW_SDF1_LAYOUT, OLD_SDF1_LAYOUT, type Sdf1Layout } from './breach';
+import { NEW_SDF1_LAYOUT, type Sdf1Layout } from './breach';
 import type { PlayerPose } from './sequencer';
 
 /**
@@ -93,9 +93,10 @@ export const defaultIntruderAi: IntruderAi = {
 	maxOffset: 900,
 	// 700 m (canon) short of the way in's mouth, plus the way in itself (#391):
 	// its offset is gone by half of it, before the route enters the bay between
-	// the carriers, where an offset could take it into the hull. The longer of
-	// the two ships' ways in (#589), so it holds on either.
-	homeRun: shipLength(700) + Math.max(OLD_SDF1_LAYOUT.wayInLength, NEW_SDF1_LAYOUT.wayInLength),
+	// the carriers, where an offset could take it into the hull. Plus 118 m: the
+	// retired old ship's way in was that much longer (#589, #717), and this kept
+	// the longer of the two, so the pacing stays as it was.
+	homeRun: shipLength(700 + 118) + NEW_SDF1_LAYOUT.wayInLength,
 	lateralSpeed: 170,
 	lateralAccel: 160,
 	gain: 1.2,

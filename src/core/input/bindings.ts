@@ -178,7 +178,9 @@ export function controlRows(
 	/** Guardian is there (#218): the transform, its hold (Battloid, #219, #315) and the gun (#220) get rows. */
 	guardian = false,
 	/** On foot is on too (#222, Options > Experimental): getting out, running and looking get rows. */
-	foot = false
+	foot = false,
+	/** Repair is on too (#446, Options > Experimental > Repair): holding the Use key to repair gets a row (#754). */
+	repair = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const [down, up] = invertPitch
@@ -231,6 +233,13 @@ export function controlRows(
 					keys: `${keyOf('exit')} facing a car`,
 					pad: `${padOf('exit')} facing a car`,
 					touch: 'Flip car button'
+				},
+				// Reaching in (#701): the same button, facing a window, a door or rubble with a pickup.
+				{
+					action: 'Battloid: reach in for a pickup',
+					keys: `${keyOf('exit')} facing a window, door or rubble`,
+					pad: `${padOf('exit')} facing a window, door or rubble`,
+					touch: 'Reach in button'
 				}
 			]
 		: [];
@@ -263,6 +272,17 @@ export function controlRows(
 						pad: `${padOf('jump')} / hold ${padOf('crouch')}`,
 						touch: '—'
 					},
+					// Repair (#446, #754): the same button, held beside the damaged Veritech with a kit.
+					...(repair
+						? [
+								{
+									action: 'On foot: repair the Veritech',
+									keys: `Hold ${keyOf('exit')} beside it with a repair kit`,
+									pad: `Hold ${padOf('exit')} beside it with a repair kit`,
+									touch: 'Hold the repair button'
+								}
+							]
+						: []),
 					// The lift's panel (#465), on a pad too (#517).
 					{
 						action: 'On foot: lift',

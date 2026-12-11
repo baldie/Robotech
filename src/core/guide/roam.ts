@@ -73,6 +73,7 @@ import {
 } from './alert';
 import { CREAK_IDLE, stepCreak, turnRate, type Creak } from './creak';
 import type { MindState } from '../mind/learned';
+import { airStep, lowAhead, refuel, type Boosters, type LowAt } from '../mind/boosters';
 
 export const ROAM = {
 	/**
@@ -208,12 +209,85 @@ export interface RoamWorld {
 	 * every building is a solid box to sight.
 	 */
 	readonly glazing?: readonly (readonly Glazed[])[];
+	/**
+	 * What stands low on the street (#770): the parked cars, the terraces'
+	 * retaining walls, anything solid from the street up to `LOW_TOP`, as
+	 * flat rects with their tops, for a pod that hovers over them. Absent: none.
+	 */
+	readonly lows?: Lows;
 }
+
+/** Low things by `GRID` m cell (#770): each rect, and its top. */
+export interface Lows {
+	readonly rects: readonly { x0: number; x1: number; z0: number; z1: number; top: number }[];
+	readonly grid: ReadonlyMap<number, readonly number[]>;
+}
+
+/** The tallest a thing standing on the street may be and still count as low, metres (#770). */
+export const LOW_TOP = 16;
 
 const GRID = 64;
 const GRID_PAD = 30;
 const cell = (x: number, z: number) =>
 	(Math.floor(x / GRID) + 1024) * 4096 + (Math.floor(z / GRID) + 1024);
+
+/** The low things among `boxes` (#770): standing on the street, no taller than `LOW_TOP`. */
+export function lowsOf(boxes: readonly Box[]): Lows {
+	const rects: { x0: number; x1: number; z0: number; z1: number; top: number }[] = [];
+	const grid = new Map<number, number[]>();
+	for (const b of boxes) {
+		let ex = 0;
+		let ey = 0;
+		let ez = 0;
+		for (const axis of [
+			{ x: b.half.x, y: 0, z: 0 },
+			{ x: 0, y: b.half.y, z: 0 },
+			{ x: 0, y: 0, z: b.half.z }
+		]) {
+			const v = rotateVector(b.orientation, axis);
+			ex += Math.abs(v.x);
+			ey += Math.abs(v.y);
+			ez += Math.abs(v.z);
+		}
+		const y0 = b.center.y - ey;
+		const top = b.center.y + ey;
+		if (y0 > 1 || top > LOW_TOP || top < 0.5) continue;
+		const r = {
+			x0: b.center.x - ex,
+			x1: b.center.x + ex,
+			z0: b.center.z - ez,
+			z1: b.center.z + ez,
+			top
+		};
+		const k = rects.push(r) - 1;
+		for (let x = Math.floor(r.x0 / GRID); x <= Math.floor(r.x1 / GRID); x++)
+			for (let z = Math.floor(r.z0 / GRID); z <= Math.floor(r.z1 / GRID); z++) {
+				const key = (x + 1024) * 4096 + (z + 1024);
+				const list = grid.get(key);
+				if (list) list.push(k);
+				else grid.set(key, [k]);
+			}
+	}
+	return { rects, grid };
+}
+
+/** The top of the tallest low thing within `radius` of (x, z) no taller than `low`, 0 for none (#770). */
+export function lowAt(lows: Lows | undefined, low: number): LowAt {
+	return (x, z, radius) => {
+		if (!lows) return 0;
+		let top = 0;
+		for (let cx = Math.floor((x - radius) / GRID); cx <= Math.floor((x + radius) / GRID); cx++)
+			for (let cz = Math.floor((z - radius) / GRID); cz <= Math.floor((z + radius) / GRID); cz++)
+				for (const k of lows.grid.get((cx + 1024) * 4096 + (cz + 1024)) ?? []) {
+					const r = lows.rects[k]!;
+					if (r.top <= top || r.top > low) continue;
+					const dx = Math.max(r.x0 - x, 0, x - r.x1);
+					const dz = Math.max(r.z0 - z, 0, z - r.z1);
+					if (dx * dx + dz * dz < radius * radius) top = r.top;
+				}
+		return top;
+	};
+}
 
 /** The buildings near (x, z): every one whose lot is within `GRID_PAD` of it, and maybe a few more. */
 export function buildingsNear(w: RoamWorld, x: number, z: number): readonly number[] {
@@ -264,6 +338,7 @@ export function roamWorld(layout: CityLayout, proxies: readonly Box[], windows =
 		zw: xRunning.map((s) => s.width),
 		buildings,
 		seed: layout.seed,
+		lows: lowsOf(proxies.slice(n)),
 		...(windows ? { glazing: glazingOf(layout) } : {})
 	};
 }
@@ -906,7 +981,8 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 			charging,
 			t,
 			dt,
-			r
+			r,
+			walker.boosters ? ahead(w, lead.position, vx, vz, walker.boosters) : null
 		);
 		vy = legs.vy;
 	} else {
@@ -919,10 +995,12 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 					: t.height[action];
 		vy = clamp((height - lead.position.y) / 0.8, -t.climb, t.climb);
 	}
+	// In the air on its own boosters it goes faster over the ground (#770).
+	const surge = legs && !legs.walker.grounded && walker?.boosters ? walker.boosters.surge : 1;
 	const position = {
-		x: lead.position.x + vx * dt,
+		x: lead.position.x + vx * surge * dt,
 		y: legs ? legs.y : lead.position.y + vy * dt,
-		z: lead.position.z + vz * dt
+		z: lead.position.z + vz * surge * dt
 	};
 	const velocity = { x: vx, y: vy, z: vz };
 
@@ -983,6 +1061,32 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	};
 }
 
+/**
+ * What a walker with a hover sees low on its way (#770): the top of anything
+ * low under it now (`under`) and along its line out to its hover's `look`
+ * (`ahead`), 0 for nothing.
+ */
+interface Ahead {
+	readonly under: number;
+	readonly ahead: number;
+}
+
+/** Where its legs reach round its line: a Glaug's hull is about this wide each side, metres. */
+const LEG_REACH = 4;
+
+function ahead(w: RoamWorld, at: Vec3, vx: number, vz: number, b: Boosters): Ahead | null {
+	const h = b.hover;
+	const ground = Math.hypot(vx, vz);
+	if (!h) return null;
+	const low = lowAt(w.lows, h.low);
+	const under = low(at.x, at.z, LEG_REACH);
+	if (ground < 1) return { under, ahead: under };
+	return {
+		under,
+		ahead: lowAhead(low, at.x, at.z, vx / ground, vz / ground, h.look, LEG_REACH)
+	};
+}
+
 /** A walker's step on its legs (#448): its height, its rise or fall, its stride. */
 interface Walk {
 	readonly y: number;
@@ -1007,8 +1111,11 @@ function stride(
 	charging: boolean,
 	t: RoamTuning,
 	dt: number,
-	r: () => number
+	r: () => number,
+	low: Ahead | null = null
 ): Walk {
+	if (was.boosters)
+		return boosted(was, was.boosters, vy0, y0, ground, action, charging, t, dt, r, low);
 	const w = t.legs;
 	const floor = was.stand;
 	const urgent = action === 'wary' || (action === 'hunt' && charging);
@@ -1047,6 +1154,85 @@ function stride(
 		};
 	}
 	return { y, vy, walker: { ...was, grounded: false }, stepped: null };
+}
+
+/**
+ * A walker on its own boosters (#770, core/mind/boosters): the Glaug. It
+ * walks and hops as the Regult does, its hops higher and its flight faster;
+ * and with something low on its way, a parked car or a low wall, it takes
+ * off and boost-hovers over it, legs tucked, while its fuel lasts.
+ */
+function boosted(
+	was: Walker,
+	b: Boosters,
+	vy0: number,
+	y0: number,
+	ground: number,
+	action: CityAction,
+	charging: boolean,
+	t: RoamTuning,
+	dt: number,
+	r: () => number,
+	low: Ahead | null
+): Walk {
+	const floor = was.stand;
+	const urgent = action === 'wary' || (action === 'hunt' && charging);
+	const gap = urgent ? t.legs.urgentHopMs : t.legs.hopMs;
+	const fuel = was.fuel ?? 1;
+	const h = b.hover;
+	if (was.grounded) {
+		const walked = was.stride + ground * dt;
+		let hopMs = Math.min(was.hopMs, gap[1]) - dt * 1000;
+		const step = Math.floor(walked / GAIT.stride) > Math.floor(was.stride / GAIT.stride);
+		const filled = refuel(fuel, b, dt);
+		// Something low on its way, and fuel for it: up on its boosters.
+		if (h && low && low.ahead > 0 && ground > 2 && filled >= h.ready) {
+			const lift = airStep({ feet: 0, vy: 0, fuel: filled }, low.ahead, b, dt);
+			return {
+				y: floor + lift.feet,
+				vy: lift.vy,
+				walker: { ...was, grounded: false, stride: walked, hopMs, fuel: lift.fuel, hovering: true },
+				stepped: null,
+				jumped: true
+			};
+		}
+		if (hopMs <= 0 && ground > 2) {
+			hopMs = gap[0] + r() * (gap[1] - gap[0]);
+			return {
+				y: y0 + b.hop * dt,
+				vy: b.hop,
+				walker: { ...was, grounded: false, stride: walked, hopMs, fuel: filled, hovering: false },
+				stepped: null,
+				jumped: true
+			};
+		}
+		if (hopMs < 0) hopMs = 0;
+		return {
+			y: floor,
+			vy: 0,
+			walker: { ...was, grounded: true, stride: walked, hopMs, fuel: filled, hovering: false },
+			stepped: step ? 'step' : null
+		};
+	}
+	// In the air: a hover holds over what is low under it or just ahead; else it falls.
+	const over = was.hovering && low ? Math.max(low.under, low.ahead) : null;
+	const lift = airStep({ feet: y0 - floor, vy: vy0, fuel }, over, b, dt);
+	const hovering = over !== null && over > 0 && fuel > 0;
+	if (lift.feet <= 0 && lift.vy <= 0) {
+		const hopMs = gap[0] + r() * (gap[1] - gap[0]);
+		return {
+			y: floor,
+			vy: 0,
+			walker: { ...was, grounded: true, hopMs, fuel: lift.fuel, hovering: false },
+			stepped: 'land'
+		};
+	}
+	return {
+		y: floor + lift.feet,
+		vy: lift.vy,
+		walker: { ...was, grounded: false, fuel: lift.fuel, hovering },
+		stepped: null
+	};
 }
 
 /** The roam with no sighting of a parked machine. */

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { buildPath } from '../mission/path';
-import { sdf1Layout } from '../mission/breach';
+import { NEW_SDF1_LAYOUT } from '../mission/breach';
 import { intruderRoute } from '../mission/sequencer';
 import { PROMETHEUS_DECK } from '../intro/launch';
-import { shipLength, type Sdf1Model } from '../sdf1';
+import { shipLength } from '../sdf1';
 import {
 	barrierConflicts,
 	barrierLook,
@@ -20,11 +20,11 @@ import {
 const dist = (a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }) =>
 	Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
-/** The battle-facing face the disc rides on each ship (#589), canon x of its plane. */
-const FACE_X: Record<Sdf1Model, number> = { old: -435, new: -289.5 };
+/** The battle-facing face the disc rides (#589), canon x of its plane. */
+const FACE_X = -289.5;
 
-describe.each(['new', 'old'] as const)('where the disc goes, on the %s SDF-1', (model) => {
-	const { breach: SDF1_BREACH, ...ship } = sdf1Layout(model);
+describe('where the disc goes, on the SDF-1', () => {
+	const { breach: SDF1_BREACH, ...ship } = NEW_SDF1_LAYOUT;
 	it('keeps clear of the deck lane, the breach and the intruder path, on the battle-facing hull', () => {
 		const failures: string[] = [];
 		// The intruder's real route from a few places the player may be looking from.
@@ -37,7 +37,7 @@ describe.each(['new', 'old'] as const)('where the disc goes, on the %s SDF-1', (
 		);
 		for (let n = 0; n < 400; n++) {
 			for (const lowPower of [false, true]) {
-				const ev = planBarrier(n * 7919, n, lowPower, model);
+				const ev = planBarrier(n * 7919, n, lowPower);
 				const spots = [
 					ev.point,
 					ev.rest,
@@ -48,7 +48,7 @@ describe.each(['new', 'old'] as const)('where the disc goes, on the %s SDF-1', (
 					}))
 				];
 				for (const s of spots) {
-					const hit = barrierConflicts(s, model);
+					const hit = barrierConflicts(s);
 					if (hit.length) failures.push(`${n}: ${hit.join()} at ${JSON.stringify(s)}`);
 					// Independent of the module's boxes: the deck's run, the breach's window.
 					const overDeck =
@@ -67,7 +67,7 @@ describe.each(['new', 'old'] as const)('where the disc goes, on the %s SDF-1', (
 						}
 					}
 					// On the hull's front: the chest's front face.
-					if (Math.abs(s.x - shipLength(FACE_X[model])) > 20) {
+					if (Math.abs(s.x - shipLength(FACE_X)) > 20) {
 						failures.push(`${n}: off the face ${s.x}`);
 					}
 				}
@@ -78,7 +78,7 @@ describe.each(['new', 'old'] as const)('where the disc goes, on the %s SDF-1', (
 
 	it('varies: not one fixed spot', () => {
 		const spots = new Set<string>();
-		for (let n = 0; n < 20; n++) spots.add(JSON.stringify(planBarrier(1, n, false, model).point));
+		for (let n = 0; n < 20; n++) spots.add(JSON.stringify(planBarrier(1, n, false).point));
 		expect(spots.size).toBeGreaterThan(10);
 	});
 });

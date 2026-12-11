@@ -22,7 +22,8 @@ import {
 	type RunRules
 } from '../run';
 import type { Vec3 } from '../math';
-import { REPAIR, type Rack } from './repair';
+import { REPAIR, repairOffer, type Rack } from './repair';
+import { repairPose, wantsRepairPose } from './pose';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -181,5 +182,73 @@ describe('repair in a run (#446)', () => {
 		expect(run.repair!.gone).toEqual([racks[0]!.building]);
 		const { seen } = go(run, input([0]), 2);
 		expect(seen.taken).toBe(0);
+	});
+});
+
+describe('repair, wherever David can reach it (#754)', () => {
+	const parked = standing(racks[0]!.at);
+
+	it('reaches from every spot the pilot could get back in from', () => {
+		// The machine's box, and every point a step inside the boarding reach round it.
+		const mode = parked.mode!;
+		const craft = parked.craft;
+		const g = r.guardian!.tuning;
+		let tried = 0;
+		for (let a = 0; a < 360; a += 5) {
+			for (let d = 0; d < 30; d += 0.25) {
+				const rad = (a * Math.PI) / 180;
+				const at = {
+					x: craft.position.x + Math.cos(rad) * d,
+					y: 0,
+					z: craft.position.z + Math.sin(rad) * d
+				};
+				const pilot = onFootCode.createPilot(at, 0);
+				if (!onFootCode.canBoard(pilot, craft, mode, g)) continue;
+				tried++;
+				expect(
+					repairOffer({ toolkit: true, heldMs: 0, gone: [] }, racks, at, craft.position, 1),
+					`${a} deg, ${d} m`
+				).toBe('repair');
+			}
+		}
+		expect(tried).toBeGreaterThan(100);
+	});
+
+	it('`?repairpose=1` parks it on the street, the pilot out beside it with a kit and a hit', () => {
+		expect(wantsRepairPose('?at=chase&repairpose=1')).toBe(true);
+		expect(wantsRepairPose('?at=chase')).toBe(false);
+		const posed = repairPose(createRun(r, 'chase', 150), r)!;
+		expect(posed).not.toBeNull();
+		expect(posed.foot).not.toBeNull();
+		expect(posed.mode).toMatchObject({ form: 'guardian', grounded: true, progress: 1 });
+		expect(posed.repair).toMatchObject({ toolkit: true, heldMs: 0 });
+		expect(posed.death.hits).toBe(1);
+		expect(repairNow(posed, r)).toBe('repair');
+		// Without repair there is no pose.
+		expect(
+			repairPose(createRun({ ...r, repair: null }, 'chase', 150), { ...r, repair: null })
+		).toBeNull();
+	});
+
+	it('G held from the pose repairs it, the radial filling as it goes; never gets in', () => {
+		const posed = repairPose(createRun(r, 'chase', 150), r)!;
+		const fills: number[] = [];
+		let run = posed;
+		const i = input([0], () => true);
+		let repaired = 0;
+		let boarded = 0;
+		for (let k = 0; k < steps; k++) {
+			const s = stepRun(run, i, r);
+			run = s.run;
+			if (s.repair?.repaired) repaired++;
+			if (s.foot?.boarded) boarded++;
+			fills.push(run.repair!.heldMs);
+		}
+		expect(repaired).toBe(1);
+		expect(boarded).toBe(0);
+		expect(run.death.hits).toBe(0);
+		// Rising all the way until the hold is spent.
+		const rising = fills.slice(0, fills.indexOf(0));
+		for (let k = 1; k < rising.length; k++) expect(rising[k]).toBeGreaterThan(rising[k - 1]!);
 	});
 });
