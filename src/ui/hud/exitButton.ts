@@ -19,11 +19,23 @@ export interface ExitPresses {
  * `take` and `play`: Minmei's cassette (#450), on the same slot on foot.
  * `kit` and `repair`: a depot's repair kit (#620's word), and the hold that repairs (#446).
  * `cover` and `rise`: Battloid takes cover behind what it faces, and leaves it (#689).
+ * `flip`: Battloid flips the car it faces onto its side, for cover (#704).
  * `reach`: Battloid reaches in through a window, a door or into rubble for a pickup (#701).
  * `grapple`: Battloid grabs a battle pod close in front and wrestles it down (#703).
  */
 export type ExitOffer =
-	'out' | 'in' | 'take' | 'play' | 'kit' | 'repair' | 'cover' | 'rise' | 'reach' | 'grapple' | null;
+	| 'out'
+	| 'in'
+	| 'take'
+	| 'play'
+	| 'kit'
+	| 'repair'
+	| 'cover'
+	| 'rise'
+	| 'flip'
+	| 'reach'
+	| 'grapple'
+	| null;
 
 const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	out: 'Get out',
@@ -35,6 +47,8 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	// Battloid's cover (#689), David's words for it.
 	cover: 'Take cover',
 	rise: 'Leave cover',
+	// #704, David's words for it on #689.
+	flip: 'Flip car',
 	// Battloid reaches in (#701), David's words for it.
 	reach: 'Reach in',
 	// Battloid grapples a battle pod (#703), David's word for it.
