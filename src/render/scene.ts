@@ -7,6 +7,7 @@ import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
 import { setCraftMeshes } from './casters';
+import { createCraftSnapshot, type CraftSnapshot } from './craftSnapshot';
 import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
@@ -366,6 +367,7 @@ export async function createScene(
 	const barrel = new Vector3();
 	const breech = new Vector3();
 	/** Hangs a loaded craft under the flight pivot and wires its canopy, gear and transform. */
+	let snapshot: CraftSnapshot | null = null;
 	function fit(
 		meshes: readonly AbstractMesh[],
 		nodes: readonly TransformNode[],
@@ -382,6 +384,9 @@ export async function createScene(
 		meshes[0]!.parent = aircraftHeading;
 		// Its shadow cast through one stand-in while it holds a pose (#795).
 		lighting.standIn(meshes, fighter);
+		// Drawn by material while it holds a pose (#795): a few dozen calls for its ~170 parts.
+		snapshot?.dispose();
+		snapshot = createCraftSnapshot(scene, fighter, meshes[0]! as unknown as TransformNode, meshes);
 		// With the autopilot the fighter flies on into the hold: draw it after the city.
 		if (autopilot) mission.drawOverBreach(meshes);
 		// The landing gear's pivots (#229), turned each frame from the run's gear.
