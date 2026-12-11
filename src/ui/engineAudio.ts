@@ -46,8 +46,12 @@ export interface Sfx {
 }
 
 export interface EngineAudio extends Sfx {
-	/** Every frame: the fighter's engine demand (core/exhaust thrustTarget) and the frame time. */
-	update(target: number, dtMs: number): void;
+	/**
+	 * Every frame: the fighter's engine demand (core/exhaust thrustTarget) and
+	 * the frame time. `lit` false (core/run engineLit, #730) is the engines
+	 * shut down, the note spooling to silence rather than to idle; default on.
+	 */
+	update(target: number, dtMs: number, lit?: boolean): void;
 	/** Every frame: the intruder's flight sound (core/audio/intruder intruderVoice). */
 	intruder(voice: IntruderVoice): void;
 	/** The catapult fires (core/run catapultFired, #168): plays its one-shot once. */
@@ -402,6 +406,9 @@ export function createEngineAudio(
 	let thrust = 0;
 	/** The thrust the params were last set from; NaN before the graph plays. */
 	let applied = NaN;
+	/** The engines running (#730): 1 lit, 0 shut down, eased as thrust is. */
+	let running = 1;
+	let ran = NaN;
 	let muted = false;
 	/** MIA (#637): the master is down, with the mute. */
 	let hushed = false;
@@ -562,7 +569,8 @@ export function createEngineAudio(
 	function apply(glide: number) {
 		if (!ctx || !graph) return;
 		applied = thrust;
-		const mix = engineMix(thrust, level ?? 0);
+		ran = running;
+		const mix = engineMix(thrust, (level ?? 0) * running);
 		const t = ctx.currentTime;
 		const set = (param: AudioParam | null, value: number) =>
 			glide > 0 ? param?.setTargetAtTime(value, t, glide) : param && (param.value = value);
@@ -738,9 +746,13 @@ export function createEngineAudio(
 				);
 			}
 		},
-		update(target, dtMs) {
+		update(target, dtMs, lit = true) {
 			thrust = stepThrust(thrust, target, dtMs, SPOOL_SECONDS);
-			if (!(Math.abs(thrust - applied) < SETTLED)) apply(GLIDE);
+			// Snapped home at the end, so shut down is silence, not a whisper.
+			const on = lit ? 1 : 0;
+			running = stepThrust(running, on, dtMs, SPOOL_SECONDS);
+			if (Math.abs(running - on) < SETTLED) running = on;
+			if (!(Math.abs(thrust - applied) < SETTLED) || running !== ran) apply(GLIDE);
 		},
 		intruder(next) {
 			voice = next;

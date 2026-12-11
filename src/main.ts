@@ -25,6 +25,7 @@ import {
 	msSinceEnd,
 	raiseSpare,
 	runThrust,
+	engineLit,
 	stepRun,
 	suspendRun,
 	type Run,
@@ -2306,7 +2307,9 @@ engine.runRenderLoop(() => {
 		if (document.body.dataset['roam'] !== doing) document.body.dataset['roam'] = doing;
 	}
 	const thrust = runThrust(run, input.throttle, wake);
-	engineSound.update(thrust, dt);
+	// The spare waiting for its pilot is dark and silent (#730, `?sparethrust=on` lets it idle).
+	const enginesLit = engineLit(run, spareTuning);
+	engineSound.update(thrust, dt, enginesLit);
 	// Boost's ignition and the battle's distant fire (#310).
 	engineSound.film.frame(run.boost, dt);
 	// The gun pod (#220): ready in Guardian or Battloid on its legs, and in
@@ -2574,7 +2577,8 @@ engine.runRenderLoop(() => {
 					),
 					gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
 					turn: bodyYaw
-				}
+				},
+			enginesLit
 		)
 	);
 	frame();

@@ -2416,6 +2416,19 @@ export function runThrust(run: Run, throttle: number, wake = 0): number {
 	return wake > 0 ? Math.min(BOOST_THRUST, thrust + wake * SLIPSTREAM.thrustLift) : thrust;
 }
 
+/**
+ * Whether the machine's engines run at all (#730): the flame, its pilot glow
+ * and the engine note. David (2026-12-10): "when the spare veritech is on the
+ * ground, the thrusters should be off until the player engages". So the spare
+ * on its wheels with nobody in it is dark and silent, coming up its bay and
+ * waiting there; they light the moment the pilot climbs in. Every other
+ * machine, and the spare with `spare.cold` off (`?sparethrust=on`), always runs.
+ */
+export function engineLit(run: Run, spare: { readonly cold: boolean } | null): boolean {
+	if (!spare?.cold) return true;
+	return !(run.wheels && run.foot && !grounded(run.mode));
+}
+
 /** A pause (blur, hidden tab, the menu): let go of the stick and draw the craft where it stands. */
 export function suspendRun(run: Run): Run {
 	const lead = run.lead && { ...run.lead, before: run.lead.position };
