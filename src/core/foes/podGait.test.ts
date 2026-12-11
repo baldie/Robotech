@@ -8,16 +8,22 @@ import {
 	ankleOf,
 	boneOf,
 	BONES,
+	bonesOf,
 	createPodPose,
 	footAt,
 	gaitWeight,
+	GLAUG_RIG,
+	GLAUG_WALK,
+	legOf,
 	legPhase,
 	pickPodWalk,
 	POD_WALK,
 	podPose,
 	REGULT_RIG,
 	solveLeg,
-	strideAt
+	strideAt,
+	type PodRig,
+	type PodWalk
 } from './podGait';
 import { asWalker, FOE_LOOKS, foeLook, GAIT, PODS } from './pods';
 import { cityProxies } from '../city/biome';
@@ -30,11 +36,23 @@ const step = GAIT.stride;
 const leg = REGULT_RIG.leg;
 
 /** Where side `s`'s ankle is on the street at `walked` metres, the body moving +z at `speed`. */
-function ankleOnStreet(walked: number, s: 0 | 1, speed = 20) {
-	const pose = podPose(REGULT_RIG, POD_WALK, true, walked, speed, step, createPodPose());
-	const a = ankleOf(leg, pose.turns[s * 3]!, pose.turns[s * 3 + 1]!);
+function ankleOnStreet(
+	walked: number,
+	s: 0 | 1,
+	speed = 20,
+	rig: PodRig = REGULT_RIG,
+	walk: PodWalk = POD_WALK
+) {
+	const pose = podPose(rig, walk, true, walked, speed, step, createPodPose());
+	const a = ankleOf(legOf(rig, s), pose.turns[s * 3]!, pose.turns[s * 3 + 1]!);
 	return { y: a.y + pose.lift, z: a.z + walked, pose };
 }
+
+/** Each pod that walks on its legs: its rig and its walk. */
+const WALKERS = [
+	{ name: 'Regult', rig: REGULT_RIG, walk: POD_WALK },
+	{ name: 'Glaug', rig: GLAUG_RIG, walk: GLAUG_WALK }
+] as const;
 
 describe("a battle pod's walk (#653)", () => {
 	it('ships standard, ?podwalk=off the kill switch, no Experimental toggle', () => {
@@ -92,42 +110,56 @@ describe("a battle pod's walk (#653)", () => {
 		for (const t of turns.slice(3)) expect(Math.abs(t)).toBeLessThan(1e-6);
 	});
 
-	it('never slides a planted foot: it holds its place on the street while the pod walks over it', () => {
-		for (const s of [0, 1] as const) {
-			// From its landing to just before it lifts.
-			const landed = s * step + 2 * step * 3;
-			const first = ankleOnStreet(landed, s);
-			const span = POD_WALK.duty * 2 * step;
-			for (let d = 0; d < span - 1e-3; d += span / 12) {
-				const now = ankleOnStreet(landed + d, s);
-				expect(now.z).toBeCloseTo(first.z, 3);
-				expect(now.y).toBeCloseTo(leg.ankle.y, 3);
+	it.each(WALKERS)(
+		'never slides a planted foot: it holds its place on the street while the $name walks over it',
+		({ rig, walk }) => {
+			// At a stroll, its hunting pace and its dash.
+			for (const speed of [6, 16, 40])
+				for (const s of [0, 1] as const) {
+					// From its landing to just before it lifts.
+					const landed = s * step + 2 * step * 3;
+					const first = ankleOnStreet(landed, s, speed, rig, walk);
+					const span = walk.duty * 2 * step;
+					for (let d = 0; d < span - 1e-3; d += span / 12) {
+						const now = ankleOnStreet(landed + d, s, speed, rig, walk);
+						expect(now.z).toBeCloseTo(first.z, 3);
+						expect(now.y).toBeCloseTo(legOf(rig, s).ankle.y, 3);
+					}
+				}
+		}
+	);
+
+	it.each(WALKERS)(
+		'lifts a swinging foot clear and brings it forward for the next landing ($name)',
+		({ rig, walk }) => {
+			const landed = 0;
+			const lifted = ankleOnStreet(
+				landed + walk.duty * 2 * step + 0.5 * (1 - walk.duty) * 2 * step,
+				0,
+				20,
+				rig,
+				walk
+			);
+			expect(lifted.y).toBeGreaterThan(rig.leg.ankle.y + walk.lift * 0.9);
+			const next = ankleOnStreet(2 * step, 0, 20, rig, walk);
+			expect(next.z - ankleOnStreet(landed, 0, 20, rig, walk).z).toBeCloseTo(2 * step, 3);
+		}
+	);
+
+	it.each(WALKERS)(
+		'stands idle when still: both feet planted level under it, the body settled ($name)',
+		({ rig, walk }) => {
+			for (const at of [0, 4, 11.2, 13.5]) {
+				const pose = podPose(rig, walk, true, at, 0, step, createPodPose());
+				expect(Math.abs(pose.lift)).toBe(0);
+				expect(Math.abs(pose.roll)).toBe(0);
+				for (const t of pose.turns) expect(Math.abs(t)).toBeLessThan(1e-6);
 			}
+			expect(gaitWeight(0, walk)).toBe(0);
+			expect(gaitWeight(walk.idle, walk)).toBe(1);
+			expect(gaitWeight(walk.idle / 2, walk)).toBeCloseTo(0.5, 9);
 		}
-	});
-
-	it('lifts a swinging foot clear and brings it forward for the next landing', () => {
-		const landed = 0;
-		const lifted = ankleOnStreet(
-			landed + POD_WALK.duty * 2 * step + 0.5 * (1 - POD_WALK.duty) * 2 * step,
-			0
-		);
-		expect(lifted.y).toBeGreaterThan(leg.ankle.y + POD_WALK.lift * 0.9);
-		const next = ankleOnStreet(2 * step, 0);
-		expect(next.z - ankleOnStreet(landed, 0).z).toBeCloseTo(2 * step, 3);
-	});
-
-	it('stands idle when still: both feet planted level under it, the body settled', () => {
-		for (const at of [0, 4, 11.2, 13.5]) {
-			const pose = podPose(REGULT_RIG, POD_WALK, true, at, 0, step, createPodPose());
-			expect(Math.abs(pose.lift)).toBe(0);
-			expect(Math.abs(pose.roll)).toBe(0);
-			for (const t of pose.turns) expect(Math.abs(t)).toBeLessThan(1e-6);
-		}
-		expect(gaitWeight(0, POD_WALK)).toBe(0);
-		expect(gaitWeight(POD_WALK.idle, POD_WALK)).toBe(1);
-		expect(gaitWeight(POD_WALK.idle / 2, POD_WALK)).toBeCloseTo(0.5, 9);
-	});
+	);
 
 	it('bobs: the body sinks onto each landing and rises in the float between', () => {
 		const lifts = Array.from({ length: 36 }, (_, i) => ankleOnStreet((i / 36) * step, 0).pose.lift);
@@ -139,11 +171,23 @@ describe("a battle pod's walk (#653)", () => {
 		expect(lifts.indexOf(high) / 36).toBeGreaterThan(POD_WALK.duty * 2);
 	});
 
-	it('tucks its feet in a jump', () => {
-		const pose = podPose(REGULT_RIG, POD_WALK, false, 7, 30, step, createPodPose());
-		const a = ankleOf(leg, pose.turns[0]!, pose.turns[1]!);
-		expect(a.y).toBeCloseTo(leg.ankle.y + POD_WALK.tuck.y, 3);
+	it.each(WALKERS)('tucks its feet in a jump ($name)', ({ rig, walk }) => {
+		const pose = podPose(rig, walk, false, 7, 30, step, createPodPose());
+		for (const s of [0, 1] as const) {
+			const leg = legOf(rig, s);
+			const a = ankleOf(leg, pose.turns[s * 3]!, pose.turns[s * 3 + 1]!);
+			expect(a.y).toBeCloseTo(leg.ankle.y + walk.tuck.y, 3);
+			expect(a.z).toBeCloseTo(leg.ankle.z + walk.tuck.z, 3);
+		}
 		expect(pose.lift).toBe(0);
+	});
+
+	it('walks the Glaug heavier than the Regult: a lower step and less bob, on the same footfalls', () => {
+		expect(GLAUG_WALK.bob).toBeLessThan(POD_WALK.bob);
+		expect(GLAUG_WALK.lift).toBeLessThan(POD_WALK.lift);
+		// Both step on the stride the footstep sounds on (GAIT.stride).
+		for (const k of [0, 1, 2, 3])
+			expect(legPhase(k * step, step, (k % 2) as 0 | 1)).toBeCloseTo(0, 9);
 	});
 
 	it('draws the stride between sim steps, so a planted foot holds at any frame rate', () => {
@@ -171,9 +215,76 @@ describe("a battle pod's walk (#653)", () => {
 		expect(at(1, 7.6, 3)).toBe('body');
 	});
 
-	it('only the Regult walks on its legs; it is drawn through foeLook, the walk off leaving the old bob', () => {
+	it("cuts the Glaug's figure piece by piece, its arms and guns kept with the body (#663)", () => {
+		const at = (x: number, y: number, z: number) => BONES[boneOf(GLAUG_RIG, x, y, z)];
+		// Piece centres read off #436's figure. The legs, each side:
+		expect(at(0.83, 9.16, -2.59)).toBe('thighA'); // the block under the hull
+		expect(at(1.09, 7.89, -2.89)).toBe('thighA');
+		expect(at(1.94, 6.29, -2.87)).toBe('shankA'); // the knee discs
+		expect(at(1.09, 6.16, -2.79)).toBe('shankA');
+		expect(at(2.24, 4.35, -0.84)).toBe('shankA'); // the shank's wedge
+		expect(at(3.1, 3.19, 1.73)).toBe('shankA'); // the knobs on its front
+		expect(at(3.26, 2.34, 1.78)).toBe('footA'); // the hooks over the toes
+		expect(at(3.18, 2.01, 1.38)).toBe('footA');
+		expect(at(3.25, 1.55, -0.18)).toBe('footA');
+		// Its left leg (-x) is not its right's mirror: it splays wider at the hip.
+		expect(at(-2.2, 9.04, -2.54)).toBe('thighB');
+		expect(at(-2.9, 4.14, -0.61)).toBe('shankB');
+		expect(at(-3.27, 1.29, 0.18)).toBe('footB');
+		// The arms, hanging beside the legs, stay with the body: shoulder to gun hand.
+		expect(at(1.84, 9.57, -0.07)).toBe('body');
+		expect(at(2.81, 8.59, -0.27)).toBe('body');
+		expect(at(3.1, 8.13, -0.2)).toBe('body');
+		expect(at(3.4, 7.41, 0.51)).toBe('body');
+		expect(at(3.66, 6.77, 1.37)).toBe('body');
+		expect(at(3.99, 6.1, 3.94)).toBe('body');
+		expect(at(-3.99, 6.1, 3.94)).toBe('body');
+		expect(at(3.95, 5.8, 3.03)).toBe('body');
+		// The hull's underside, its guns and the pieces on the centre line.
+		expect(at(1.42, 9.7, 4.26)).toBe('body');
+		expect(at(0.08, 9.44, -2.3)).toBe('body');
+		expect(at(-0.42, 9.08, 1.68)).toBe('body');
+		// The pelvis and the nozzles between the thighs, 0.7 m left of the hull's centre.
+		expect(at(-0.72, 9.65, -2.25)).toBe('body');
+		expect(at(-1.55, 9.38, -2.24)).toBe('body');
+	});
+
+	it('binds a piece whole (whole rigs): never torn across a cut, by its centre', () => {
+		// Two flat-shaded pieces: a tall strip across the knee cut, split by
+		// face (its shared corners repeated), and a small triangle under the sole.
+		const strip = [
+			[1.5, 5, -2.8],
+			[1.5, 8, -2.8],
+			[2, 5, -2.8],
+			[2, 5, -2.8],
+			[1.5, 8, -2.8],
+			[2, 8, -2.8]
+		];
+		const foot = [
+			[3, 0.2, 0],
+			[3.5, 0.2, 0],
+			[3, 1, 0.5]
+		];
+		const positions = [...strip, ...foot].flat();
+		const indices = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+		const whole = bonesOf(GLAUG_RIG, positions, indices);
+		// The strip's centre (6.5 m up) is under the knee cut: all of it the shank.
+		expect([...whole.slice(0, 6)]).toEqual([2, 2, 2, 2, 2, 2]);
+		expect([...whole.slice(6)]).toEqual([3, 3, 3]);
+		// By vertex (the Regult's way), the strip would tear at the cut.
+		const torn = bonesOf({ ...GLAUG_RIG, whole: false }, positions, indices);
+		expect(new Set(torn.slice(0, 6)).size).toBe(2);
+		// The Regult's own cut is by vertex, as #653 shipped it.
+		expect([...bonesOf(REGULT_RIG, positions, indices)]).toEqual(
+			[...strip, ...foot].map(([x, y, z]) => boneOf(REGULT_RIG, x!, y!, z!))
+		);
+	});
+
+	it('both pods walk on their legs, drawn through foeLook, the walk off leaving the old bob', () => {
 		expect(FOE_LOOKS.regult.rig).toBe(REGULT_RIG);
-		expect(FOE_LOOKS.glaug.rig).toBeNull();
+		expect(FOE_LOOKS.glaug.rig).toBe(GLAUG_RIG);
+		expect(FOE_LOOKS.glaug.walk).toBe(GLAUG_WALK);
+		expect(FOE_LOOKS.queadluun.rig).toBeNull();
 		const at = { x: 0, y: 13, z: 0 };
 		const pod: Lead = {
 			travelled: 0,
@@ -190,8 +301,24 @@ describe("a battle pod's walk (#653)", () => {
 		expect(walking.legs).toBeDefined();
 		expect(walking.legs!.turns.some((t) => Math.abs(t) > 0.01)).toBe(true);
 		expect(foeLook(pod, PODS, null).legs).toBeUndefined();
-		expect(foeLook({ ...pod, role: 'officer' }, PODS, POD_WALK).legs).toBeUndefined();
 		expect(foeLook(pod, null, POD_WALK).legs).toBeUndefined();
+		// The officer's pod walks too, on its own walk: lower than the Regult.
+		const officer = foeLook({ ...pod, role: 'officer' }, PODS, POD_WALK, 0.5);
+		expect(officer.model).toBe('glaug');
+		expect(officer.legs).toEqual(
+			podPose(
+				GLAUG_RIG,
+				GLAUG_WALK,
+				true,
+				3 - 0.5 * 0.4,
+				(0.4 / STEP_MS) * 1000,
+				step,
+				createPodPose()
+			)
+		);
+		expect(foeLook({ ...pod, role: 'officer' }, PODS, null).legs).toBeUndefined();
+		// The boss flies: no legs.
+		expect(foeLook({ ...pod, role: 'boss' }, PODS, POD_WALK).legs).toBeUndefined();
 	});
 
 	it('lands a foot on each footfall the roaming pod and the learned pod sound', () => {
@@ -229,6 +356,43 @@ describe("a battle pod's walk (#653)", () => {
 			expect(landed(l.walker!.stride, l.walker!.stride - was)).toBe(true);
 		}
 		expect(steps).toBeGreaterThan(5);
+		// The officer's pod (the Glaug) roams on the same stride: each footstep it
+		// sounds, one of its feet has just come down on the street.
+		let g = asWalker(
+			startRoam(
+				{
+					travelled: 0,
+					position: at,
+					before: at,
+					orientation: { x: 0, y: 0, z: 0, w: 1 },
+					moving: true,
+					health: createHealth('heavy'),
+					role: SLOTS.officer.role
+				},
+				rules
+			),
+			PODS
+		);
+		let glaugSteps = 0;
+		for (let k = 0; k < Math.round(20000 / STEP_MS); k++) {
+			const was = g.walker!.stride;
+			const out = stepRoam(g, rules, far, STEP_MS);
+			g = out.lead;
+			if (out.stepped !== 'step') continue;
+			glaugSteps++;
+			const stride = g.walker!.stride;
+			expect(landed(stride, stride - was)).toBe(true);
+			const look = foeLook(g, PODS, POD_WALK);
+			expect(look.model).toBe('glaug');
+			// The foot that landed is on the street: its ankle at its rest height.
+			const side = ([0, 1] as const).find(
+				(s) => legPhase(stride, step, s) * 2 * step <= stride - was + 1e-6
+			)!;
+			const leg = legOf(GLAUG_RIG, side);
+			const a = ankleOf(leg, look.legs!.turns[side * 3]!, look.legs!.turns[side * 3 + 1]!);
+			expect(a.y + look.legs!.lift).toBeCloseTo(leg.ankle.y, 3);
+		}
+		expect(glaugSteps).toBeGreaterThan(5);
 		// mind/regult's body (`?learned=on`), walking flat out down a street.
 		const mw = mindWorld(layout);
 		let body: RegultBody = {

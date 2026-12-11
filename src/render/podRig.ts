@@ -1,6 +1,7 @@
 // A battle pod's legs (#653, core/foes/podGait): #436's SD figure has no
 // skeleton, so this gives it one at load. Each vertex is bound whole to one
-// part (core boneOf: the body, or a side's thigh, shank or foot), and the
+// part (core bonesOf: the body, or a side's thigh, shank or foot; by where it
+// sits, or for the Glaug, #663, by the piece it is part of), and the
 // parts turn about their joints on the pod's own x axis. Skinned on the GPU:
 // the pod's draw calls stay what they were, and a frame costs six bone turns
 // a pod. Copies (the wave's escorts) share the weights and get their own skeleton.
@@ -14,7 +15,7 @@ import type { Geometry } from '@babylonjs/core/Meshes/geometry';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { BONES, boneOf, type PodPose, type PodRig } from '../core/foes/podGait';
+import { BONES, bonesOf, legOf, type PodPose, type PodRig } from '../core/foes/podGait';
 
 /** A pod's posable legs. */
 export interface PodRigView {
@@ -42,10 +43,11 @@ function weigh(mesh: Mesh, rig: PodRig): boolean {
 	const positions = mesh.getVerticesData(VertexBuffer.PositionKind);
 	if (!positions) return false;
 	const n = positions.length / 3;
+	const parts = bonesOf(rig, positions, mesh.getIndices());
 	const indices = new Float32Array(n * 4);
 	const weights = new Float32Array(n * 4);
 	for (let i = 0; i < n; i++) {
-		indices[i * 4] = boneOf(rig, positions[i * 3]!, positions[i * 3 + 1]!, positions[i * 3 + 2]!);
+		indices[i * 4] = parts[i]!;
 		weights[i * 4] = 1;
 	}
 	mesh.setVerticesData(VertexBuffer.MatricesIndicesKind, indices, false);
@@ -66,9 +68,9 @@ export function rigPod(
 	rig: PodRig
 ): PodRigView {
 	const skeleton = new Skeleton(`${node.name} legs`, `${node.name} legs`, scene);
-	const { hip, knee, ankle } = rig.leg;
 	const body = new Bone(BONES[0], skeleton, null, Matrix.Identity());
 	for (const side of [1, 4]) {
+		const { hip, knee, ankle } = legOf(rig, side === 1 ? 0 : 1);
 		const thigh = new Bone(BONES[side]!, skeleton, body, Matrix.Translation(0, hip.y, hip.z));
 		const shank = new Bone(
 			BONES[side + 1]!,
