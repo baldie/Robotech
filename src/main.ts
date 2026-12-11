@@ -260,6 +260,7 @@ import {
 	type ShopMarkKind
 } from './ui/hud/shopMark';
 import { mountFps } from './ui/hud/fps';
+import { pickPerf } from './core/perf';
 import { createPadReplay } from './ui/hud/replay';
 import {
 	consumeSkipIntroOnce,
@@ -529,6 +530,18 @@ const game = await createScene(engine, overlay?.progress, {
 	craftVariant: guardianTuning ? transformVariant(heroLite) : GAME_VARIANT,
 	transform: guardianCode?.transform.createTransformView ?? null
 }).catch((error: unknown) => failLoad('Flight models could not load. Reload to retry.', error));
+// The frame probe for the city bench (#795, `npm run perf:city`): debug only, its own chunk.
+const perfMode = pickPerf(search);
+const perf =
+	perfMode === 'off'
+		? null
+		: await import('./render/perfProbe')
+				.then(({ installPerfProbe }) => installPerfProbe(engine, game.scene, perfMode === 'hold'))
+				// A probe that fails never stops the game.
+				.catch((error: unknown) => {
+					console.warn('The frame probe could not start', error);
+					return null;
+				});
 const grazeTuning = { ...defaultGrazeTuning };
 // The city's code is its own chunk, fetched only here (render/city/biome.ts).
 // `?biome=city&at=arrival` (#215) opens on the arrival through the wall (#594), to
@@ -2055,7 +2068,8 @@ engine.runRenderLoop(() => {
 	if (document.hidden) return;
 	// A hit-stop (#263) holds everything as the paused menu does, for an instant.
 	hitStop = tickHitStop(hitStop, engine.getDeltaTime());
-	const frozen = hitStopFrozen(hitStop);
+	// The bench's hold (#795, `?perf=hold`) freezes the run as a hit-stop does.
+	const frozen = hitStopFrozen(hitStop) || !!perf?.held;
 	// Paused: the scene still draws, frozen, behind the menu.
 	const dt = frameDelta(engine.getDeltaTime(), { paused: paused || frozen, discard: discardDelta });
 	discardDelta = false;
