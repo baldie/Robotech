@@ -153,7 +153,6 @@ export function obbDistance(o: Obb, x: number, z: number): number {
 /** Radius a layout prop keeps clear, by kind: 0 for the ones that are not on the ground or are drawn elsewhere. */
 const PROP_RADIUS: Partial<Record<string, number>> = {
 	lamp: 0.7,
-	hydrant: 0.7,
 	tree: 1.6,
 	planter: 3.4,
 	bench: 1.8,

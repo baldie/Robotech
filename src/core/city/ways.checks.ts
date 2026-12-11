@@ -72,7 +72,7 @@ export function avenueFaults(seed: number, layout: CityLayout = cityLayout(seed)
 
 	// No street furniture of the grid's left in a closed street, and no car or lamp in the avenue's
 	// median or across its lanes where it would stand in the traffic.
-	const street = new Set(['car', 'sedan', 'van', 'lamp', 'hydrant', 'signal']);
+	const street = new Set(['car', 'sedan', 'van', 'lamp', 'signal']);
 	for (const p of layout.props) {
 		if (p.y !== 0) continue;
 		if (street.has(p.kind) && closedAt(layout, p.x, p.z, -2))

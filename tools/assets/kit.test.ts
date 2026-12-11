@@ -50,7 +50,7 @@ describe('the prop kits (#318)', () => {
 			const credit = readFileSync(join(OUT, e.id, 'license.txt'), 'utf8');
 			if (e.id === 'doll') expect(credit).toContain("David's own model, generated with Gemini");
 			else if (e.sealed) expect(credit).toContain('LUX ART STUDIOS');
-			else expect(credit).toMatch(/sketchfab\.com|assetstore\.unity\.com/);
+			else expect(credit).toMatch(/sketchfab\.com|assetstore\.unity\.com|fab\.com\/listings/);
 		}
 	});
 
@@ -110,7 +110,7 @@ describe('the prop kits (#318)', () => {
 				!INDOOR_KITS.includes(e.id as KitId) &&
 				!VIEWER_KITS.includes(e.id as KitId) &&
 				!PICKUP_KITS.includes(e.id as KitId) &&
-				// The old trees are fetched only behind their kill switch (`?trees=old`, #632).
+				// The old trees are no longer fetched: the grove replaced them (#632, #750).
 				e.id !== 'trees'
 		);
 		const blob = (e: KitEntry) =>

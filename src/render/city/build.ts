@@ -135,7 +135,6 @@ const C = {
 	frame: rgb('#d9ddd8'),
 	pole: rgb('#eef0ec'),
 	light: rgb('#fffbe6'),
-	hydrant: rgb('#d94a3a'),
 	glass: rgb('#5d7896'),
 	skylight: rgb('#9fd3e8'),
 	planter: rgb('#e6dcc3'),
@@ -809,10 +808,6 @@ function prop(g: Geo, p: Prop, lowPower: boolean) {
 			});
 			break;
 		}
-		case 'hydrant':
-			g.cylinder(0, 0, 0.25, 0.25, 0, 0.8, 6, face(C.hydrant, P.plain), face(C.hydrant, P.plain));
-			g.box(-0.35, 0.35, 0.45, 0.6, -0.1, 0.1, face(C.hydrant, P.plain));
-			break;
 		case 'crate':
 			g.box(-0.7, 0.7, 0, 1.4, -0.7, 0.7, face(scaleRGB(body, 0.9), P.plain));
 			break;
