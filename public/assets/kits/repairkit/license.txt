@@ -1,0 +1,12 @@
+Model Information:
+* title:	Toolbox Photoscan LOWPOLY
+* source:	https://www.fab.com/listings/7d2a83fa-17c9-4be1-bc3f-578d0c4549c8
+* author:	sixonetwo
+
+Model License:
+* license type:	CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/), per David (#758); the public listing shows none
+* requirements:	Author must be credited.
+
+Changes: rescaled to the game's repair kit, textures shrunk to 256 and restyled to the city's pastels.
+
+This work is based on "Toolbox Photoscan LOWPOLY" (https://www.fab.com/listings/7d2a83fa-17c9-4be1-bc3f-578d0c4549c8) by sixonetwo licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
