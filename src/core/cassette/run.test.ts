@@ -29,7 +29,7 @@ import {
 } from '../run';
 import { length, scale, sub, type Vec3 } from '../math';
 import { createLearned, loadRegultMind } from '../mind/learned';
-import { createBody } from '../mind/regult';
+import { createBody, REGULT } from '../mind/regult';
 import { CASSETTE, holdPoint } from './cassette';
 import { PODS } from '../foes/pods';
 import { WAVES } from '../waves/waves';
@@ -232,7 +232,9 @@ describe("Minmei's cassette in a run (#450)", () => {
 		// A Regult the learned mind walked off to look into a sound, its body
 		// still there, before the song took it to the shop.
 		const learned = createLearned(await loadRegultMind(), layout, () => []);
-		const hold = holdPoint(sites, 0);
+		// Its body where it stands on the street (#786): its soles at the spot, its stand over them.
+		const spot = holdPoint(sites, 0);
+		const hold = { ...spot, y: spot.y + REGULT.stand };
 		const rl: RunRules = {
 			...r,
 			roam: { ...r.roam!, learned },
@@ -251,7 +253,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 		const lead = {
 			...base.lead!,
 			role: 'tactical' as const,
-			walker: { stand: 8, grounded: true, stride: 0, hopMs: 0 },
+			walker: { stand: REGULT.stand, grounded: true, stride: 0, hopMs: 0 },
 			roam: {
 				...base.lead!.roam!,
 				mind: {
