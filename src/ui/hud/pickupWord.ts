@@ -55,15 +55,18 @@ export function pickAnnounce(search: string): boolean {
 }
 
 /**
- * What each supply's word says (#840): its plain name. A taste guess (ui),
- * Tower cards the wording.
+ * What each supply's word says (#840): what it refills, "+" for a top-up
+ * (David, card #853 B). Capitals come from the word's style.
  */
 export const SUPPLY_WORD: Readonly<Record<SupplyKind, string>> = {
-	fuel: 'Fuel',
-	missiles: 'Missiles',
-	dumbfire: 'Dumbfire',
-	shield: 'Shield pack'
+	fuel: '+Fuel',
+	missiles: '+Missiles',
+	dumbfire: '+1 Dumbfire',
+	shield: '+Shield'
 };
+
+/** The repair kit's word (#840, card #853 B): what it is and what it is for. */
+export const KIT_WORD = 'Repair kit: mend the hull';
 
 /** The bar a supply's word flies into: a dumbfire is the bay, the missiles' row. */
 export const supplyBar = (kind: SupplyKind): MeterKey => (kind === 'dumbfire' ? 'missiles' : kind);

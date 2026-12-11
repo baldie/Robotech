@@ -79,14 +79,15 @@ describe('every pickup announces itself (#840)', () => {
 		expect(pickAnnounce('?announce=off')).toBe(false);
 		expect(pickAnnounce('?announce= OFF ')).toBe(false);
 	});
-	it('names each supply plainly, and flies it to the bar it fills', async () => {
-		const { SUPPLY_WORD, supplyBar } = await import('./pickupWord');
+	it('says what each supply refills (card #853 B), and flies it to the bar it fills', async () => {
+		const { KIT_WORD, SUPPLY_WORD, supplyBar } = await import('./pickupWord');
 		expect(SUPPLY_WORD).toEqual({
-			fuel: 'Fuel',
-			missiles: 'Missiles',
-			dumbfire: 'Dumbfire',
-			shield: 'Shield pack'
+			fuel: '+Fuel',
+			missiles: '+Missiles',
+			dumbfire: '+1 Dumbfire',
+			shield: '+Shield'
 		});
+		expect(KIT_WORD).toBe('Repair kit: mend the hull');
 		expect(supplyBar('fuel')).toBe('fuel');
 		expect(supplyBar('missiles')).toBe('missiles');
 		// The bay is the missiles' row: a dumbfire lands there.

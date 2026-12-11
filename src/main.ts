@@ -247,6 +247,7 @@ import {
 	createPickupWord,
 	pickAnnounce,
 	pickPickupWord,
+	KIT_WORD,
 	SUPPLY_WORD,
 	supplyBar
 } from './ui/hud/pickupWord';
@@ -258,7 +259,7 @@ import {
 	pickDiscHud,
 	trackPanelHeight
 } from './ui/hud/discMark';
-import { KIT_NAME, kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
+import { kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { supplySeeds } from './core/city/supplies';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
@@ -1792,7 +1793,7 @@ const discMark = createDiscMark(discEl);
 	what
 ) => {
 	if (what === 'disc') sayMarked(DISC_NAME, discMark, discEl);
-	else if (what === 'kit') sayMarked(KIT_NAME, kitMark, kitEl);
+	else if (what === 'kit') sayMarked(KIT_WORD, kitMark, kitEl);
 	else if (announce) saySupply(what);
 };
 const discShow = discForced(search);
@@ -2155,7 +2156,7 @@ engine.runRenderLoop(() => {
 			// REPAIR KIT flies onto its mark in the disc's row (#620), shown at once to land on.
 			if (step.repair.taken) {
 				kitMark.update(true);
-				sayMarked(KIT_NAME, kitMark, kitEl);
+				sayMarked(KIT_WORD, kitMark, kitEl);
 			}
 			document.body.dataset['repair'] = step.repair.repaired ? 'repaired' : 'kit';
 		}
