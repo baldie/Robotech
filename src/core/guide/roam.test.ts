@@ -9,6 +9,7 @@ import type { Lead } from './lead';
 import { deadlyRoam, DEATH, fireKillsPilot, fireOnMachine, segmentDistance } from '../death/death';
 import { lookRotation } from '../mission/sequencer';
 import { ALERT } from './alert';
+import { DWELL_MS, HAVOC_SHARE, spread, STREETS } from './roam.checks';
 import {
 	nearestNode,
 	pickWall,
@@ -143,6 +144,23 @@ describe('the city intruder at large (#411)', () => {
 		const reach = Math.max(...settled.map((p) => Math.hypot(p.x - first.x, p.z - first.z)));
 		expect(reach).toBeGreaterThan(300);
 		expect(run.actions).toContain('wander');
+	});
+
+	describe('spreads its havoc over the city while the player is absent (#691)', () => {
+		// A sample; roam.sweep.test.ts runs every seed. Seed 11's walker, salt 1,
+		// is the one that sat on an intersection, turning round every step.
+		const cases = [
+			[7, false, 0],
+			[11, true, 1]
+		] as const;
+		for (const [seed, walker, salt] of cases)
+			it(`city ${seed}, ${walker ? 'walking' : 'flying'}: on the move between short spells`, () => {
+				const s = spread(seed, walker, salt, 5);
+				expect(s.unaware).toBe(true);
+				expect(s.dwellMs).toBeLessThanOrEqual(DWELL_MS);
+				expect(s.streets).toBeGreaterThanOrEqual(STREETS);
+				expect(s.havocShare).toBeLessThanOrEqual(HAVOC_SHARE);
+			});
 	});
 
 	it('shoots up buildings in bursts with pauses, and the cannon once a spell', () => {
