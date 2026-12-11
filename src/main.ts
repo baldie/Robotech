@@ -71,16 +71,26 @@ import { ALERT, alertEnabled } from './core/guide/alert';
 import {
 	CASSETTE,
 	cassetteEnabled,
+	cassetteTuning,
 	cassetteOffer,
 	cutsceneOn,
-	shotView
+	shotView,
+	transfix
 } from './core/cassette/cassette';
 import { musicDuck } from './core/audio/cassetteSong';
+import { songVerbEnabled } from './core/audio/songVerb';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
 import type { CassetteSites } from './core/cassette/sites';
 import type { ShopBoard } from './core/cassette/boards';
 import { alertGlyph, createAlertMark } from './ui/hud/alertMark';
+import {
+	createSongMarks,
+	pickSongNote,
+	SONG_NOTE_OVER,
+	songMarkElement,
+	songNoted
+} from './ui/hud/songMark';
 import { pickIntruderAi } from './core/mission/tactics';
 import {
 	arrivalCamera,
@@ -207,7 +217,7 @@ import {
 	type Lens,
 	type Sight
 } from './core/gun/aim';
-import { leadAlive } from './core/guide/lead';
+import { leadAlive, type Lead } from './core/guide/lead';
 import { LOOK, pickLookTilt } from './core/guardian/look';
 import { pickStrafe } from './core/input/strafe';
 import { createGunView, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
@@ -216,6 +226,7 @@ import { createMissileView } from './render/missiles';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton } from './ui/hud/missileButton';
+import { bindHopButton } from './ui/hud/hopButton';
 import { createLockReticle } from './ui/hud/lockReticle';
 import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
@@ -274,6 +285,7 @@ import {
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
+import { miaTurnProgress, turnToKiller } from './core/camera/miaTurn';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import {
 	pickShipHits,
@@ -300,6 +312,8 @@ import {
 	miaSimScale,
 	msSinceMia,
 	pickDeath,
+	pickMiaTurn,
+	hullStruck,
 	pilotKilled
 } from './core/death/death';
 import { createInkPanel } from './render/inkPanel';
@@ -436,6 +450,8 @@ const death = pickDeath(search);
 const miaHushOn = pickMiaHush(search);
 // Ship hits outside (#743): Options > Experimental > "Ship hits outside" (`?shiphits=on`), off by default.
 const shipHitsOn = pickShipHits(search);
+// The MIA camera turns to face the intruder whose shot killed you (#771, standard): `?miaturn=off` is its kill switch.
+const miaTurnOn = pickMiaTurn(search);
 // The blast doors on the end wall sound as they open (#658, standard): `?doorsfx=off` is its kill switch.
 const blastDoorsOn = pickBlastDoors(search);
 // David's shield hit (#720, standard) on each hit the shield absorbs: `?shieldsfx=off` is its kill switch.
@@ -667,7 +683,7 @@ function reachFinder(city: CityBiome): ReachFinder | null {
 function cassetteRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['cassette']> | null {
 	if (!cassetteOn || !afoot) return null;
 	const sites = city.cassette.sites();
-	return sites ? { sites, tops: city.cassette.tops, tuning: CASSETTE } : null;
+	return sites ? { sites, tops: city.cassette.tops, tuning: cassetteTuning(search) } : null;
 }
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
@@ -681,6 +697,8 @@ const hearing = alertEnabled(search);
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
+// Its ghost-town reverb (#748, `?songverb=off` the kill switch): the song echoes off the empty city.
+const songVerbOn = songVerbEnabled(search);
 // Repair (#446, Options > Experimental): UN Spacy depots stand in the city; a
 // toolkit from one, carried back on foot, mends the hull while a button is held.
 const repairOn = pickRepair(search);
@@ -792,6 +810,8 @@ const refocus = () => canvas.focus({ preventScroll: true });
 // Tap or hold (#315); on touch a tap, with Battloid its own button (#324): see ui/hud/transformButton.
 bindTransformButton(transformButton, input, refocus);
 bindBattloidButton(battloidButton, input, refocus);
+// Battloid's thruster hop (#705): Space, the pad's X, or this button on touch.
+const hopButton = bindHopButton(document.querySelector<HTMLButtonElement>('#hop')!, input, refocus);
 let guardianOffered = false;
 /** The pilot is out of the machine (#222): main.ts's copy of `run.foot`, for the buttons. */
 let pilotOut = false;
@@ -1015,6 +1035,9 @@ const lockReticle = createLockReticle(document.body);
 // cockpit's, gone on foot and booting up on the way back in (`?telemetry=always` keeps them).
 const telemetry = createTelemetry(document.body, { hide: pickTelemetry(search) });
 const alertMark = createAlertMark(document.body);
+// The pink note over every Zentraedi Minmei's song holds (#761); `?songnote=off` the kill switch.
+const songNoteOn = pickSongNote(search);
+const songMarks = createSongMarks(songMarkElement(document.body));
 const machineMarker = createMachineMark(document.body);
 // Minmei's disc and the stereo while you fly (#690); `?shopmark=off` the debug kill switch.
 const shopMarker = createShopMarks(
@@ -1501,10 +1524,43 @@ function footSteer(pilot: Pilot | null): FootIntent | null {
 	if (import.meta.env.MODE === 'production') return null;
 	return (globalThis as { __robotechFootSteer?: Steer }).__robotechFootSteer?.(pilot) ?? null;
 }
+/**
+ * A capture's hand on the song (#761, tools): every foe held by Minmei's
+ * song, where it stands or, given `ahead` (m), lined up that far before the
+ * machine, for a shot of its note. Dev and `vite build --mode test` only:
+ * production never sets it.
+ */
+if (import.meta.env.MODE !== 'production')
+	(globalThis as { __robotechTransfix?: (ahead?: number) => number }).__robotechTransfix = (
+		ahead
+	) => {
+		const { position: p, orientation: q } = run.craft;
+		const fwd = rotateVector(q, { x: 0, y: 0, z: 1 });
+		const side = rotateVector(q, { x: 1, y: 0, z: 0 });
+		let k = 0;
+		const hold = (foe: Lead) => {
+			const off = (k++ - 1) * 30;
+			const at =
+				ahead === undefined
+					? foe.position
+					: {
+							x: p.x + fwd.x * ahead + side.x * off,
+							y: p.y + fwd.y * ahead - 10,
+							z: p.z + fwd.z * ahead + side.z * off
+						};
+			return transfix({ ...foe, transfix: null, position: at, before: at }, at, () => 0, CASSETTE);
+		};
+		run = {
+			...run,
+			lead: run.lead && hold(run.lead),
+			waves: run.waves && { ...run.waves, escorts: run.waves.escorts.map(hold) }
+		};
+		return [run.lead, ...(run.waves?.escorts ?? [])].filter(songNoted).length;
+	};
 /** Minmei's cassette's cutscene (#450): its camera while it runs, else null. */
 function cassetteShot(alpha: number) {
 	const c = run.cassette;
-	if (!c?.shot || !cutsceneOn(c, run.clock)) return null;
+	if (!c?.shot || !cutsceneOn(c, run.clock, rules.cassette?.tuning)) return null;
 	const foe = c.shot.foe === 0 ? run.lead : (run.waves?.escorts[c.shot.foe - 1] ?? null);
 	if (!foe) return null;
 	const at = {
@@ -1635,7 +1691,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 		cassetteAudioAsked = true;
 		void import('./ui/cassetteAudio')
 			.then(({ createCassetteAudio }) => {
-				cassetteAudio = createCassetteAudio(engineSound);
+				cassetteAudio = createCassetteAudio(engineSound, { verb: songVerbOn });
 			})
 			.catch((error: unknown) => console.error("Minmei's cassette could not load", error));
 	}
@@ -1652,7 +1708,7 @@ function exitOffer(): ExitOffer {
 	const tape = rules.cassette
 		? cassetteOffer(run.cassette, rules.cassette.sites, run.foot?.position ?? null)
 		: null;
-	if (tape) return cutsceneOn(run.cassette, run.clock) ? null : tape;
+	if (tape) return cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning) ? null : tape;
 	// Repair (#446): beside a depot's rack, take a toolkit; beside the damaged Veritech, hold.
 	const fix = repairNow(run, rules);
 	if (fix) return fix;
@@ -2117,6 +2173,12 @@ engine.runRenderLoop(() => {
 				// David's film footstep (#310), heavier for a landing.
 				engineSound.film.footfall(hit.sound, landed !== null);
 			}
+			// Battloid's thruster hop (#705): the push off. Its takeoff sound
+			// (#728's mech_takeoff / mech_jump) hangs here; the landing's thud is above.
+			if (step.guardian.hopped) {
+				thud = kick(thud, footfallThud.shake);
+				document.body.dataset['hops'] = String(Number(document.body.dataset['hops'] ?? 0) + 1);
+			}
 		}
 		// The film clips' triggers (#310): the transform's and the gear's actuator, the SDF-1's alarm.
 		if (formChanged(prev.mode, run.mode)) {
@@ -2206,6 +2268,20 @@ engine.runRenderLoop(() => {
 	impactFrame.show(impact);
 	// What is still in the air when MIA (#460): slowed, then frozen with the
 	// frame; the sounds keep the real time. Alive, both are the frame's own.
+	// A headless check's hand on the trigger (tools/dev only, #771): an intruder's killing shot from `__robotechKill` metres off.
+	if (import.meta.env.MODE !== 'production' && rules.death && !run.death.mia) {
+		const kill = (globalThis as { __robotechKill?: Vec3 }).__robotechKill;
+		const body = run.foot ? run.foot.position : run.craft.position;
+		if (kill) {
+			const from = { x: body.x + kill.x, y: body.y + kill.y, z: body.z + kill.z };
+			let dead = run.death;
+			if (run.foot) dead = pilotKilled(dead, run.clock, body, from);
+			else
+				for (let i = 0; i < rules.death.hullHits; i++)
+					dead = hullStruck(dead, run.clock + i * 1e4, body, rules.death, from);
+			run = { ...run, death: dead.mia ? { ...dead, mia: { ...dead.mia, atMs: run.clock } } : dead };
+		}
+	}
 	const down = rules.death ? msSinceMia(run.death, run.clock) : null;
 	// MIA silences the world (#637): the killing blow's explosion aside, until the next run.
 	const hushed = miaHushed(miaHushOn, down);
@@ -2502,6 +2578,19 @@ engine.runRenderLoop(() => {
 		!run.foot;
 	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
 	if (guardianOffered && transformButton.hidden !== !!run.foot) transformButton.hidden = !!run.foot;
+	// Battloid's Jump (#705): on touch, standing up with the pilot in; before
+	// Get out, which sits over whatever of the column shows.
+	hopButton.show(
+		guardianOffered &&
+			!!rules.guardian?.tuning.hop &&
+			(isPhone() || input.device === 'touch') &&
+			run.mode?.form === 'battloid' &&
+			run.mode.stand >= 1 &&
+			!run.foot &&
+			ended === null &&
+			down === null &&
+			!paused
+	);
 	exitButton.show(paused || ended !== null || down !== null ? null : exitOffer());
 	input.setArmed(armed, run.mode?.form === 'fighter');
 	fire.show(armed);
@@ -2727,6 +2816,9 @@ engine.runRenderLoop(() => {
 	const spareKit = (arrivalCity?.city ?? city)?.spare ?? null;
 	if (bay && spareKit) bayView ??= spareKit.view();
 	bayView?.frame(bay, bay && spareTuning ? riseOf(bay, fxClock, spareTuning) : null, view.eye);
+	// MIA (#771): the seat swings about the dead machine to face whoever fired the killing shot.
+	const miaProgress = miaTurnOn ? miaTurnProgress(down, prefersReducedMotion()) : 0;
+	const miaView = <V extends ChaseView>(v: V): V => turnToKiller(v, run.death.mia, miaProgress);
 	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
 	frameClock.scaled(miaFxScale(down), () =>
 		game.render(
@@ -2741,10 +2833,12 @@ engine.runRenderLoop(() => {
 			// On foot (#222), the shoulder camera.
 			// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
 			// ?kit= (#436): a free eye on a kit's items.
-			city?.interior?.view(dt) ??
-				city?.kitViewer?.view(dt) ??
-				(seat === null ? (tapeShot ?? shipShiver(footView, shipHitS)) : null) ??
-				view,
+			miaView(
+				city?.interior?.view(dt) ??
+					city?.kitViewer?.view(dt) ??
+					(seat === null ? (tapeShot ?? shipShiver(footView, shipHitS)) : null) ??
+					view
+			),
 			thrust,
 			run.gear && gearPose(run.gear.extension),
 			run.mode &&
@@ -2818,8 +2912,24 @@ engine.runRenderLoop(() => {
 	marker.update(
 		!sensors ? null : lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission)
 	);
-	// The ? or ! over its head (#449), while it is on screen.
-	const alertNow = lead?.roam?.alert;
+	// The pink note over each Zentraedi the song holds (#761), till it wakes.
+	const noted = songNoteOn ? [run.lead, ...(run.waves?.escorts ?? [])].filter(songNoted) : [];
+	songMarks.update(
+		ended !== null
+			? []
+			: noted.map((foe) =>
+					game.project({
+						x: foe.before.x + (foe.position.x - foe.before.x) * alpha,
+						y: foe.before.y + (foe.position.y - foe.before.y) * alpha + SONG_NOTE_OVER,
+						z: foe.before.z + (foe.position.z - foe.before.z) * alpha
+					})
+				)
+	);
+	const notesSaid = String(songMarks.shown());
+	if (document.body.dataset['songNotes'] !== notesSaid)
+		document.body.dataset['songNotes'] = notesSaid;
+	// The ? or ! over its head (#449), while it is on screen; the note instead while the song holds it.
+	const alertNow = lead && !noted.includes(lead) ? lead.roam?.alert : undefined;
 	const glyph = alertNow ? alertGlyph(alertNow.state, alertNow.ms) : null;
 	alertMark.update(
 		glyph,
