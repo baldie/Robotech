@@ -53,5 +53,6 @@ export function budgetChecks(seeds: readonly number[]) {
 		// heavier city eats the glass's, the lobbies' or the effects' room.
 		expect(worstFull).toBeLessThanOrEqual(HEAVIEST_CITY.desktop);
 		expect(worstLite).toBeLessThanOrEqual(HEAVIEST_CITY.lowPower);
-	});
+		// Three cities a seed since #672 (the straight-walled grid city is still the budget's).
+	}, 90_000);
 }
