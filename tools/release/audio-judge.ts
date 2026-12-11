@@ -5,6 +5,7 @@
 // (constitution §6, §7); nothing here is a target for it.
 
 import { ALARM_PLAYS } from '../../src/core/audio/film';
+import { pickShieldSfx } from '../../src/core/audio/shield';
 
 /** One stretch of the master bus, linear full scale (1 = 0 dBFS). */
 export interface Level {
@@ -384,11 +385,13 @@ function judgeShield(s: ShieldMeasurements, problems: string[]): void {
 /**
  * Where the shield's hit (#241) is provoked: the same build started on the
  * close pass (`?intro=0&at=close`), whose spawn grazes the hull at once. Null
- * when the query turns the shield off, which is then not judged at all.
+ * when the query turns the shield off, or its hit sound (`?shieldsfx=off`,
+ * #720): neither is then judged.
  */
 export function shieldUrl(url: string): string | null {
 	const u = new URL(url);
 	if (u.searchParams.get('shield')?.trim().toLowerCase() === 'off') return null;
+	if (!pickShieldSfx(u.search)) return null;
 	u.searchParams.set('intro', '0');
 	u.searchParams.set('at', 'close');
 	return u.href;
