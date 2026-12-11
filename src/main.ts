@@ -242,6 +242,7 @@ import { createLockReticle } from './ui/hud/lockReticle';
 import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
+import { applyReticleScale, pickReticleScale } from './ui/hud/reticleSize';
 import { createMeterBars } from './ui/hud/meterBars';
 import {
 	createPickupWord,
@@ -378,6 +379,8 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const soundMute = document.querySelector<HTMLButtonElement>('#sound')!;
 const instruments = mountInstruments(document);
+// The gun reticle, twice its old size (#837); `?reticle=old` is the kill switch.
+applyReticleScale(document.querySelector<HTMLElement>('#reticle')!, pickReticleScale(search));
 // The run's meters (#442, standard since #619, `?meters=off`): in the city only.
 const meterTuning = pickMeters(search);
 /**
