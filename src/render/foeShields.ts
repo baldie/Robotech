@@ -70,7 +70,8 @@ export function createFoeShieldView(
 	return {
 		frame(foes, atMs) {
 			used.regult = used.glaug = used.queadluun = 0;
-			for (const foe of foes) bubble(foe.model, used[foe.model]++).frame(foe.position, foe.shield, atMs);
+			for (const foe of foes)
+				bubble(foe.model, used[foe.model]++).frame(foe.position, foe.shield, atMs);
 			for (const model of Object.keys(pools) as FoeModelId[]) {
 				const pool = pools[model];
 				for (let i = used[model]; i < pool.length; i++) pool[i]!.reset();

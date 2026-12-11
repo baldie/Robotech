@@ -14,7 +14,13 @@ import {
 	type ShieldState
 } from '../core/collision/shield';
 import { WORLD_GROUP } from './groups';
-import { createShieldBubble, SHIELD_RADIUS, SHIELD_TINTS, shieldRadius, spotWindow } from './shield';
+import {
+	createShieldBubble,
+	SHIELD_RADIUS,
+	SHIELD_TINTS,
+	shieldRadius,
+	spotWindow
+} from './shield';
 
 const contact = { point: { x: 0, y: 0, z: 7 }, normal: { x: 0, y: 0, z: -1 }, impactSpeed: 200 };
 const at = { x: 10, y: 20, z: 30 };
@@ -142,8 +148,12 @@ describe('the shield bubble (#190)', () => {
 		let state = createShield();
 		const direction = { x: 0, y: 0, z: 1 };
 		for (let i = 0; i < 4; i++) {
-			state = strikeShield(state, { strength: 1, direction, damage: 1 }, i * 300, defaultShieldTuning)
-				.shield;
+			state = strikeShield(
+				state,
+				{ strength: 1, direction, damage: 1 },
+				i * 300,
+				defaultShieldTuning
+			).shield;
 			paint.mockClear();
 			shield.frame(at, state, i * 300);
 			const tint = paint.mock.calls.find(([name]) => name === 'tint')?.[1];

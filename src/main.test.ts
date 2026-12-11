@@ -155,7 +155,9 @@ describe('the graze shield (#190), the player’s health (#227)', () => {
 		// The run owns the shield; the bubble draws it at the run's clock.
 		expect(source).toContain('shield?.frame(pose.position, run.shield, run.clock);');
 		expect(source).toContain('shield: shieldOn ? shieldTuning : null,');
-		expect(source).toContain('createShieldBubble(game.scene, shieldTuning, grazeTuning.radius)');
+		expect(source).toMatch(
+			/createShieldBubble\(game\.scene, shieldTuning, grazeTuning\.radius[,)]/
+		);
 		const reset = source.slice(source.indexOf('function reset('));
 		expect(reset.slice(0, reset.indexOf('}'))).toContain('shield?.reset();');
 		expect(reset.slice(0, reset.indexOf('}'))).toContain('shieldSound.stop();');

@@ -923,7 +923,11 @@ if (new URLSearchParams(search).get('shieldprobe') === '1')
 				...run,
 				shield: strikeShield(
 					run.shield,
-					{ strength: 1, direction: rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }), damage: 1 },
+					{
+						strength: 1,
+						direction: rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }),
+						damage: 1
+					},
 					run.clock,
 					shieldTuning
 				).shield
