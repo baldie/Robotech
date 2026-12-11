@@ -19,6 +19,14 @@
  *   sound.
  * - **Guns** along its pod, that heat as they fire and lock when hot.
  *
+ * One rule here is hand-coded behaviour, not a constraint (#697): **trigger
+ * discipline**. Its guns answer the fire motor only while it has a cue: it
+ * saw the pilot or the Veritech, or heard the player, in the last
+ * `cueSeconds`. With nothing seen or heard they hold. A mind trained without
+ * it learned to fire five rounds a second at nothing, and one trained with a
+ * price on every round learned never to fire at all. What it fires at, and
+ * when, with a cue, is still the mind's.
+ *
  * The same code steps it in the game (core/mind/learned) and in the headless
  * training sim (tools/mind/sim.ts). Engine-free and deterministic.
  */
@@ -75,7 +83,9 @@ export const REGULT = {
 	unlock: 0.3,
 	/** A round strikes what is within this of its line (rad), or its radius, and inside `range` m. */
 	spread: 2.5 * DEG,
-	range: 450
+	range: 450,
+	/** Trigger discipline (#697): its guns answer only this long after it saw its quarry or heard the player, seconds. */
+	cueSeconds: 4
 } as const;
 
 /** Something that moves, seen as its category: the pilot or the Veritech. */
@@ -359,6 +369,16 @@ export function decide(
 	};
 }
 
+/**
+ * Whether it has something to shoot at (#697, hand-coded): it saw the pilot
+ * or the Veritech, or heard the player (not a car alarm), in the last
+ * `REGULT.cueSeconds`.
+ */
+export function cued(b: RegultBody): boolean {
+	const fresh = (m: Memory | null) => m !== null && m.age <= REGULT.cueSeconds;
+	return fresh(b.seen) || (fresh(b.heard) && !b.heard!.alarm);
+}
+
 /** What a step of its body did. */
 export interface Moved {
 	readonly body: RegultBody;
@@ -424,7 +444,7 @@ export function move(b: RegultBody, w: MindWorld, dtMs: number): Moved {
 	let hot = b.hot && heat > R.unlock;
 	let gunMs = b.gunMs - dtMs;
 	let fired = false;
-	if (fire > 0 && !hot && gunMs <= 0) {
+	if (fire > 0 && !hot && gunMs <= 0 && cued(b)) {
 		fired = true;
 		heat += R.heatPerRound;
 		if (heat >= 1) hot = true;

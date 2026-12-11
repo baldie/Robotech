@@ -17,11 +17,12 @@
  *
  * Flags: --seed 627 --gens 600 --pairs 48 --episodes 6 --sigma 0.04
  *        --lr 0.03 --cities 1,2,3,4,5,6 --workers <cpus-2> --out <path> --log <csv>
+ *        --init <mind.json> (start from that mind's weights, not fresh ones)
  */
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { Worker } from 'node:worker_threads';
-import { encodeWeights, weightCount, type NetFile } from '../../src/core/mind/net';
+import { decodeWeights, encodeWeights, weightCount, type NetFile } from '../../src/core/mind/net';
 import { SHAPE } from '../../src/core/mind/regult';
 import { DRIVES, generator, SIM, type QuarryKind } from './sim';
 import type { Done, Job } from './worker';
@@ -42,6 +43,8 @@ const CITIES = (flags.get('cities') ?? '1,2,3,4,5,6').split(',').map(Number);
 const WORKERS = num('workers', Math.max(1, Math.min(24, availableParallelism() - 2)));
 const OUT = flags.get('out') ?? 'src/core/mind/regult-mind.json';
 const LOG = flags.get('log') ?? '';
+/** Start from a mind on disk (a NetFile) instead of fresh seeded weights: a retrain (#697). */
+const INIT = flags.get('init') ?? '';
 
 type Episodes = Job['episodes'];
 
@@ -68,7 +71,8 @@ function episodesFor(g: number, n: number, salt: number): Episodes {
 	for (let e = 0; e < n; e++)
 		out.push({
 			seed: Math.floor(rnd() * 2 ** 31),
-			quarry: e % 2 === 0 ? 'pilot' : 'veritech',
+			// The pilot, the Veritech, and no one to find (#697), in turn.
+			quarry: (['pilot', 'veritech', 'absent'] as const)[e % 3]!,
 			city: CITIES[Math.floor(rnd() * CITIES.length)]!
 		});
 	return out;
@@ -132,8 +136,9 @@ async function main() {
 	const n = weightCount(SHAPE);
 	const init = gaussian(generator(SEED));
 	const theta = new Float32Array(n);
-	// Glorot-ish: each weight from N(0, 1/fan-in); biases zero.
-	{
+	// Glorot-ish: each weight from N(0, 1/fan-in); biases zero. Or a mind on disk.
+	if (INIT) theta.set(decodeWeights((JSON.parse(readFileSync(INIT, 'utf8')) as NetFile).weights));
+	else {
 		let k = 0;
 		const { inputs, hidden, outputs } = SHAPE;
 		for (let j = 0; j < hidden; j++)
@@ -148,7 +153,7 @@ async function main() {
 	const started = Date.now();
 	let best = { fitness: -Infinity, gen: -1, weights: theta.slice(), stats: null as Done | null };
 	const log: string[] = [
-		'gen,ms,mean,best,valFitness,valHits,valKills,valCells,valSighted,valHurt,valDeaths'
+		'gen,ms,mean,best,valFitness,valHits,valKills,valCells,valSighted,valHurt,valDeaths,valWalked,valRounds'
 	];
 	console.log(
 		`ES: ${n} weights, ${PAIRS} pairs x ${EPISODES} episodes, ${GENS} gens, sigma ${SIGMA}, lr ${LR}, ${WORKERS} workers, cities ${CITIES.join(',')}`
@@ -193,11 +198,11 @@ async function main() {
 		let line = `${g},${Date.now() - started},${mean.toFixed(3)},${top.toFixed(3)}`;
 		if (g % 10 === 9 || g === GENS - 1) {
 			const val = await pool.run(theta.slice(), VALIDATION);
-			line += `,${val.fitness.toFixed(3)},${val.hits.toFixed(2)},${val.kills.toFixed(2)},${val.cells.toFixed(1)},${val.sighted.toFixed(1)},${val.hurt.toFixed(3)},${val.deaths.toFixed(2)}`;
+			line += `,${val.fitness.toFixed(3)},${val.hits.toFixed(2)},${val.kills.toFixed(2)},${val.cells.toFixed(1)},${val.sighted.toFixed(1)},${val.hurt.toFixed(3)},${val.deaths.toFixed(2)},${val.walked.toFixed(1)},${val.rounds.toFixed(0)}`;
 			if (val.fitness > best.fitness)
 				best = { fitness: val.fitness, gen: g, weights: theta.slice(), stats: val };
 			console.log(
-				`gen ${g} ${((Date.now() - started) / 1000).toFixed(0)}s mean ${mean.toFixed(2)} top ${top.toFixed(2)} | val ${val.fitness.toFixed(2)} hits ${val.hits.toFixed(2)} kills ${val.kills.toFixed(2)} cells ${val.cells.toFixed(0)} sighted ${val.sighted.toFixed(0)} hurt ${val.hurt.toFixed(2)} deaths ${val.deaths.toFixed(2)}`
+				`gen ${g} ${((Date.now() - started) / 1000).toFixed(0)}s mean ${mean.toFixed(2)} top ${top.toFixed(2)} | val ${val.fitness.toFixed(2)} hits ${val.hits.toFixed(2)} kills ${val.kills.toFixed(2)} cells ${val.cells.toFixed(0)} sighted ${val.sighted.toFixed(0)} hurt ${val.hurt.toFixed(2)} deaths ${val.deaths.toFixed(2)} walked ${val.walked.toFixed(0)} rounds ${val.rounds.toFixed(0)}`
 			);
 			save(best, Date.now() - started, g + 1);
 		}
@@ -220,9 +225,11 @@ function save(
 		shape: SHAPE,
 		weights: encodeWeights(best.weights),
 		meta: {
-			issue: 627,
+			issue: 697,
+			first: 627,
 			method: 'evolution strategy (mirrored Gaussian, centred ranks, Adam)',
 			command: 'npx tsx tools/mind/train.ts',
+			init: INIT || null,
 			seed: SEED,
 			generations: gens,
 			bestGeneration: best.gen,
@@ -233,6 +240,8 @@ function save(
 			decay: DECAY,
 			cities: CITIES,
 			episodeSeconds: SIM.seconds,
+			absentSeconds: SIM.absentSeconds,
+			quarries: ['pilot', 'veritech', 'absent'],
 			drives: DRIVES,
 			wallMinutes: Math.round(wallMs / 6000) / 10,
 			validation: best.stats
@@ -243,7 +252,9 @@ function save(
 						cells: round(best.stats.cells),
 						sighted: round(best.stats.sighted),
 						hurt: round(best.stats.hurt),
-						deaths: round(best.stats.deaths)
+						deaths: round(best.stats.deaths),
+						walked: round(best.stats.walked),
+						rounds: round(best.stats.rounds)
 					}
 				: null
 		}
