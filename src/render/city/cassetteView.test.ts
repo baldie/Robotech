@@ -114,7 +114,8 @@ describe("Minmei's cassette on screen (#450, #539)", () => {
 		expect(stereoShows('silent', { played: true })).toEqual({
 			stereo: true,
 			display: false,
-			smoke: true
+			smoke: true,
+			cracked: true
 		});
 		expect(items('shelf')).toEqual(['tape/tape', 'boombox/boombox']);
 		expect(items('carried')).toEqual(['boombox/boombox']);
@@ -152,7 +153,14 @@ describe("Minmei's cassette on screen (#450, #539)", () => {
 	});
 
 	it('keeps the old vanish with ?deadradio=off', () => {
-		const view = createCassetteView(new Scene(new NullEngine()), sites, CITY_LOOK, false, false);
+		const view = createCassetteView(
+			new Scene(new NullEngine()),
+			sites,
+			CITY_LOOK,
+			false,
+			[],
+			false
+		);
 		view.frame('playing', eye, undefined, true, 1000);
 		const before = view.stats();
 		view.frame('silent', eye, undefined, true, 2000);

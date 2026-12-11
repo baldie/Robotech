@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { seeded } from '../breach/random';
 import { sample, newSprite } from '../smoke/system';
 import {
+	crackedLevel,
+	CRACKED,
+	crackPattern,
 	createRadioSmoke,
 	DEAD_RADIO,
 	pickDeadRadio,
@@ -27,17 +30,29 @@ describe('The dead radio (#787)', () => {
 		expect(stereoLook('silent', { played: true })).toEqual({
 			stereo: true,
 			display: false,
-			smoke: true
+			smoke: true,
+			cracked: true
 		});
 	});
 
 	it('lights the display only while it plays, and smokes only once destroyed', () => {
-		expect(stereoLook('shelf')).toEqual({ stereo: true, display: false, smoke: false });
-		expect(stereoLook('carried')).toEqual({ stereo: true, display: false, smoke: false });
+		expect(stereoLook('shelf')).toEqual({
+			stereo: true,
+			display: false,
+			smoke: false,
+			cracked: false
+		});
+		expect(stereoLook('carried')).toEqual({
+			stereo: true,
+			display: false,
+			smoke: false,
+			cracked: false
+		});
 		expect(stereoLook('playing', { played: true })).toEqual({
 			stereo: true,
 			display: true,
-			smoke: false
+			smoke: false,
+			cracked: false
 		});
 	});
 
@@ -45,7 +60,8 @@ describe('The dead radio (#787)', () => {
 		expect(stereoLook('silent', { played: false })).toEqual({
 			stereo: true,
 			display: false,
-			smoke: false
+			smoke: false,
+			cracked: false
 		});
 	});
 
@@ -58,7 +74,8 @@ describe('The dead radio (#787)', () => {
 		expect(stereoLook('silent', { played: true, dead: false })).toEqual({
 			stereo: false,
 			display: false,
-			smoke: false
+			smoke: false,
+			cracked: false
 		});
 		expect(stereoLook('playing', { played: true, dead: false }).display).toBe(true);
 	});
@@ -97,5 +114,54 @@ describe('The dead radio (#787)', () => {
 		expect(smoke.busy).toBe(true);
 		smoke.frame(false, at, 0);
 		expect(smoke.busy).toBe(false);
+	});
+
+	it('cracks the display of a destroyed stereo only (#819)', () => {
+		expect(stereoLook('silent', { played: true }).cracked).toBe(true);
+		expect(stereoLook('playing', { played: true }).cracked).toBe(false);
+		expect(stereoLook('silent', { played: false }).cracked).toBe(false);
+		expect(stereoLook('silent', { played: true, fallen: true }).cracked).toBe(false);
+	});
+
+	it('stutters its letters the same way every time: from the seed and the run clock alone', () => {
+		const a = Array.from({ length: 2000 }, (_, i) => crackedLevel(i * 17));
+		const b = Array.from({ length: 2000 }, (_, i) => crackedLevel(i * 17));
+		expect(a).toEqual(b);
+		// Another seed stutters otherwise.
+		const c = Array.from({ length: 2000 }, (_, i) => crackedLevel(i * 17, 1));
+		expect(c).not.toEqual(a);
+	});
+
+	it('is dim most of the time, with brief irregular bursts of on and off', () => {
+		const step = 10;
+		const levels = Array.from({ length: (10 * 60 * 1000) / step }, (_, i) =>
+			crackedLevel(i * step)
+		);
+		const share = (f: (l: number) => boolean) => levels.filter(f).length / levels.length;
+		// Dim the most of the time; lit a small share (calm beside the smoke).
+		expect(share((l) => l === CRACKED.dim)).toBeGreaterThan(0.75);
+		const lit = share((l) => l === 1);
+		expect(lit).toBeGreaterThan(0.02);
+		expect(lit).toBeLessThan(0.15);
+		// Bursts come irregularly: the gaps between them are not all the same.
+		const starts: number[] = [];
+		for (let i = 1; i < levels.length; i++)
+			if (levels[i - 1] === CRACKED.dim && levels[i] !== CRACKED.dim) starts.push(i * step);
+		const gaps = starts.slice(1).map((t, i) => t - starts[i]!);
+		expect(new Set(gaps.map((g) => Math.round(g / 100))).size).toBeGreaterThan(5);
+		// Never brighter than it was while it played, never below dark.
+		expect(Math.max(...levels)).toBeLessThanOrEqual(1);
+		expect(Math.min(...levels)).toBeGreaterThanOrEqual(0);
+	});
+
+	it('lays the same crack pattern over the glass every run, inside the glass', () => {
+		const cracks = crackPattern();
+		expect(cracks).toEqual(crackPattern());
+		expect(cracks.length).toBeGreaterThanOrEqual(10);
+		for (const c of cracks)
+			for (const v of [c.x0, c.y0, c.x1, c.y1]) {
+				expect(v).toBeGreaterThanOrEqual(0);
+				expect(v).toBeLessThanOrEqual(1);
+			}
 	});
 });
