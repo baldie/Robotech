@@ -20,7 +20,7 @@
  * panel's look in the city shader, live, while the pilot is inside.
  */
 import type { Vec3 } from '../math';
-import type { Interior } from './interior';
+import { ceilingAt, type Interior } from './interior';
 import type { RuinHealth } from './ruin';
 import { RUIN } from './ruin';
 
@@ -117,8 +117,10 @@ export class CeilingLights {
 				if (l.out.has(key)) return;
 				const x = (r.x0 + r.x1) / 2,
 					z = (r.z0 + r.z1) / 2;
+				// Where the light hangs: under a slanted roof (#714), up its underside.
+				const y = ceilingAt(f, x, z);
 				let d = hits.length ? Infinity : 0;
-				for (const h of hits) d = Math.min(d, Math.hypot(h.x - x, h.y - f.ceiling, h.z - z));
+				for (const h of hits) d = Math.min(d, Math.hypot(h.x - x, h.y - y, h.z - z));
 				rest.push({ key, score: d + LIGHTS_OUT.spread * this.salt(id, k, j, 1) });
 			})
 		);

@@ -1,17 +1,22 @@
 /**
- * The shield hit (#190): a one-shot on every graze hit (core/collision/shield
- * touchShield), played by src/ui/shieldAudio.ts.
+ * The shield hit (#190, #720): a one-shot each time the shield absorbs a hit
+ * on the player, a graze or enemy fire (core/collision/shield touchShield,
+ * strikeShield), played by src/ui/shieldAudio.ts.
  *
- * Placeholder sound until David picks one: SpritePilot's "Shield hit", CC0.
+ * The sound is David's own, `shields_hit.wav` (#720), shipped as
+ * assets/audio/sfx/shield_hit: 0.69 s, 48 kHz stereo, a sharp strike decaying
+ * to silence; -15.9 LUFS integrated, true peak -2.4 dBFS. Encoded as supplied.
+ * It replaced SpritePilot's CC0 placeholder (-17.9 LUFS).
  */
 
 /*
- * Taste call (taste:audio). The recording measures -17.9 LUFS over its 1 s,
- * peaking at -5.5 dBFS. At 0.45 (-6.9 dB) a full-strength hit sits about level
- * with the jet loop (about -22 LUFS), under the catapult's kick (0.6), so it
- * reads as a jolt over the engine and does not bury it. `?shield=off` silences it.
+ * Taste call (taste:audio): the sound is David's; the level and the guard are
+ * guesses, cheap to change. 0.36 (-8.9 dB) lands his file where the
+ * placeholder sat at 0.45 (2 dB quieter, as his is 2 dB louder): a
+ * full-strength hit about level with the jet loop (about -22 LUFS), under the
+ * catapult's kick (0.6), a jolt over the engine that does not bury it.
  */
-export const SHIELD_HIT_GAIN = 0.45;
+export const SHIELD_HIT_GAIN = 0.36;
 
 /**
  * The gain for a hit of `strength` (0-1, core/collision/shield hitStrength).
@@ -20,6 +25,40 @@ export const SHIELD_HIT_GAIN = 0.45;
 export function shieldHitGain(strength: number): number {
 	if (!(strength > 0)) return 0;
 	return SHIELD_HIT_GAIN * Math.min(1, strength) ** 0.7;
+}
+
+/**
+ * Seconds a hit's sound holds the shield's voice before another may start
+ * (#720): enemy fire can land a hit on every fixed step (60 a second), and a
+ * strike retriggered that fast is a buzz, not hits. Within it the next hit is
+ * dropped; past it, it starts and the sounding one is cut (src/ui/shieldAudio).
+ * About a tenth of a second keeps a burst reading as a rattle of strikes.
+ */
+export const SHIELD_HIT_GAP_S = 0.1;
+
+/**
+ * Whether a hit at `now` (seconds) sounds, the last one having started at
+ * `last` (null: none yet). A clock that went back (a new context) lets it through.
+ */
+export function shieldHitDue(last: number | null, now: number): boolean {
+	if (last === null) return true;
+	const since = now - last;
+	return !(since >= 0 && since < SHIELD_HIT_GAP_S - 1e-9);
+}
+
+/**
+ * Whether a hit on the player plays the shield's sound (#720): only when the
+ * shield absorbed it. With the shield down the hull takes it, and the
+ * warning (WARNING below) sounds instead.
+ */
+export function shieldAbsorbed(hit: { readonly down: boolean }): boolean {
+	return !hit.down;
+}
+
+/** `?shieldsfx=off` (or 0, false) silences the shield's hit sound alone; anything else leaves it on. */
+export function pickShieldSfx(search: string): boolean {
+	const raw = new URLSearchParams(search).get('shieldsfx')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /*
