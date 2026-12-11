@@ -30,7 +30,7 @@ import { holdDress, holdDressSolids } from './holdDress';
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
- * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690). `streetback` and `rooflineback` are
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701). `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
@@ -51,6 +51,25 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		return back
 			? { position: { x: x + 380, y: 16, z: lane }, orientation: { x: 0, y: -half, z: 0, w: half } }
 			: { position: { x, y: 16, z: lane }, orientation };
+	}
+	if (at === 'depotrack') {
+		// Capture pose (#756, with Repair on): the first depot's rack and its repair kit,
+		// from 9 m up the street and a little above, a touch off to one side of the fighter.
+		const d = depotsOf(layout)[0];
+		if (d) {
+			const from = 9,
+				height = d.rack.y + 3.2;
+			const yaw = Math.atan2(-d.out.x, -d.out.z) + 0.35;
+			const pitch = Math.atan2(height - (d.rack.y + 0.8), from);
+			return {
+				position: {
+					x: d.rack.x - Math.sin(yaw) * from,
+					y: height,
+					z: d.rack.z - Math.cos(yaw) * from
+				},
+				orientation: aim(yaw, pitch)
+			};
+		}
 	}
 	if (at === 'depot' || at === 'depotair') {
 		// Capture poses (#446, with Repair on): the first depot's front from across the
@@ -309,6 +328,23 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 				},
 				// The turn about +y, then the dip about the turned +x.
 				orientation: { x: cy * sx, y: cx * sy, z: -sy * sx, w: cy * cx }
+			};
+		}
+	}
+	if (at === 'reach') {
+		// Capture pose (#701): a Battloid stood on the pavement before the record
+		// store's door, facing it, with the tape in reach.
+		const store = cassetteSites(layout)?.store;
+		if (store) {
+			const { a, b, out, y0 } = store.door;
+			const from = 7.5;
+			const x = (a[0] + b[0]) / 2 + out[0] * from;
+			const z = (a[1] + b[1]) / 2 + out[1] * from;
+			return {
+				// The pivot over the pavement at the door, stood as a Battloid (11.37 m, guardian/mode).
+				position: { x, y: y0 + 11.37, z },
+				orientation: aim(Math.atan2(-out[0], -out[1]), 0),
+				stood: true
 			};
 		}
 	}
