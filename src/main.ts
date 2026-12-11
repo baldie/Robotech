@@ -22,6 +22,7 @@ import {
 	coverNow,
 	reachNow,
 	intruderWounded,
+	spaceGunReady,
 	missileReady,
 	missileTarget,
 	msSinceEnd,
@@ -223,6 +224,7 @@ import {
 	bodyYawToward,
 	clampAim,
 	pickMouseAim,
+	pickMouseFire,
 	pickMouseTurn,
 	screenToAim,
 	type Lens,
@@ -430,6 +432,12 @@ let guardianCode = guardianTuning ? await importGuardianCode() : null;
  * switch, is #360's mouse that does neither.
  */
 const mouseAim = pickMouseAim(search);
+/**
+ * The gun in space (#855): the left button and Q fire the Fighter's pod down
+ * the nose there too, as in the city. `?mousefire=off`, a debug kill switch,
+ * leaves space with the missiles only.
+ */
+const mouseFire = pickMouseFire(search);
 const mouseTurn = pickMouseTurn(search);
 /** The gun pod in Fighter (#547): on, unless `?fightergun=off`, a debug kill switch. */
 const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
@@ -447,6 +455,7 @@ const input = createFlightInput(canvas, {
 	guardian: !!guardianTuning,
 	foot: onFoot,
 	mouseLook: mouseAim,
+	mouseFire,
 	strafe,
 	...startPrefs,
 	scheme: startPrefs.tilt ? 'tilt' : 'drag'
@@ -655,6 +664,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		gear: gearRules(search, city.solid),
 		// The missiles (#221) burst on the city's boxes.
 		missiles: { boxes: city.proxies },
+		// The city's gun is Guardian's (#220), which knows its boxes; never space's (#855).
+		spaceGun: null,
 		arrival: breach,
 		// The intruder leading the arrival on through the city (#226), every run.
 		lead: breach ? route : null,
@@ -869,6 +880,8 @@ const spaceRules: RunRules = {
 	gear: gearRules(search, null),
 	// The fighter's missiles (#221): in space nothing stops them but the intruder.
 	missiles: { boxes: [] },
+	// The Fighter's gun pod (#855), down the nose; `?mousefire=off` has none.
+	spaceGun: mouseFire ? fighterAim : null,
 	// Riding the intruder's wake in the chase (#267, kept by David 2026-12-09).
 	slipstream: SLIPSTREAM
 };
@@ -2089,7 +2102,8 @@ function lens(): Lens {
  * drawn bone is a frame behind, metres back along the line.
  */
 function muzzleOf(now: Run): Vec3 | null {
-	return now.mode?.form === 'fighter' && rules.guardian?.fighterAim
+	return (now.mode?.form === 'fighter' && rules.guardian?.fighterAim) ||
+		(!rules.guardian && rules.spaceGun)
 		? fighterMuzzle(now.craft)
 		: game.muzzle();
 }
@@ -2750,9 +2764,10 @@ engine.runRenderLoop(() => {
 	// Fighter folded (#547). The pad's trigger is the walker's gun then (in
 	// Fighter it stays the throttle, and B fires), its button shows, and the
 	// fire sounds while held. MIA (#441): the run is over as far as the buttons go.
+	// In space (#855) the Fighter's gun, while the missiles may fire.
 	const armed =
-		gunReady(run.mode, !!rules.guardian?.fighterAim) &&
-		!!rules.guardian?.aim &&
+		((gunReady(run.mode, !!rules.guardian?.fighterAim) && !!rules.guardian?.aim) ||
+			spaceGunReady(run, rules)) &&
 		ended === null &&
 		down === null &&
 		!paused &&
@@ -2773,8 +2788,10 @@ engine.runRenderLoop(() => {
 			!paused
 	);
 	exitButton.show(paused || ended !== null || down !== null ? null : exitOffer());
-	input.setArmed(armed, run.mode?.form === 'fighter');
-	fire.show(armed);
+	input.setArmed(armed, !run.mode || run.mode.form === 'fighter');
+	// In space (#855) the click and Q fire it; the button is for touch, once
+	// the intruder is there, as the Missiles button waits: the first screen stays as it was.
+	fire.show(armed && (!!rules.guardian || ((isPhone() || input.device === 'touch') && contact)));
 	// The mouse's gun reticle (#397): the OS cursor hides over the canvas while
 	// it aims, and the model turns toward it, a little.
 	const sight = armed ? sightNow() : null;

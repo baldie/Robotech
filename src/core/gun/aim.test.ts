@@ -9,6 +9,7 @@ import {
 	clampAim,
 	edgeTurn,
 	pickMouseAim,
+	pickMouseFire,
 	pickMouseTurn,
 	screenToAim,
 	type Lens
@@ -157,5 +158,13 @@ describe('?mouseaim=off (#397)', () => {
 		expect(pickMouseAim('')).toBe(true);
 		expect(pickMouseAim('?mouseaim=on')).toBe(true);
 		expect(pickMouseAim('?mouseaim=off')).toBe(false);
+	});
+});
+
+describe('?mousefire=off (#855)', () => {
+	it('is on unless switched off', () => {
+		expect(pickMouseFire('')).toBe(true);
+		expect(pickMouseFire('?mousefire=on')).toBe(true);
+		expect(pickMouseFire('?mousefire=off')).toBe(false);
 	});
 });
