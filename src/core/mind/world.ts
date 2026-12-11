@@ -84,10 +84,7 @@ function inside(
 		else if (g0 < 0) lo = Math.max(lo, g0 / (g0 - g1));
 		else if (g1 < 0) hi = Math.min(hi, g0 / (g0 - g1));
 	};
-	keep(
-		topAt(s, ax + dx * t0, az + dz * t0) - h0,
-		topAt(s, ax + dx * t1, az + dz * t1) - h1
-	);
+	keep(topAt(s, ax + dx * t0, az + dz * t0) - h0, topAt(s, ax + dx * t1, az + dz * t1) - h1);
 	keep(h0 - s.y0, h1 - s.y0);
 	return hi > lo;
 }
