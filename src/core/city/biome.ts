@@ -52,6 +52,25 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			? { position: { x: x + 380, y: 16, z: lane }, orientation: { x: 0, y: -half, z: 0, w: half } }
 			: { position: { x, y: 16, z: lane }, orientation };
 	}
+	if (at === 'depotrack') {
+		// Capture pose (#756, with Repair on): the first depot's rack and its repair kit,
+		// from 9 m up the street and a little above, a touch off to one side of the fighter.
+		const d = depotsOf(layout)[0];
+		if (d) {
+			const from = 9,
+				height = d.rack.y + 3.2;
+			const yaw = Math.atan2(-d.out.x, -d.out.z) + 0.35;
+			const pitch = Math.atan2(height - (d.rack.y + 0.8), from);
+			return {
+				position: {
+					x: d.rack.x - Math.sin(yaw) * from,
+					y: height,
+					z: d.rack.z - Math.cos(yaw) * from
+				},
+				orientation: aim(yaw, pitch)
+			};
+		}
+	}
 	if (at === 'depot' || at === 'depotair') {
 		// Capture poses (#446, with Repair on): the first depot's front from across the
 		// street at a Guardian's eye, or from the air, looking down at its roof mark.

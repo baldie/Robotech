@@ -206,6 +206,20 @@ lines, verbatim:
 
 > This work is based on "Sci-Fi Ammo Box AMW-019" (https://sketchfab.com/3d-models/sci-fi-ammo-box-amw-019-f3e716a683374467a8fa520c39a0d75f) by BlackMike (https://sketchfab.com/BlackMike) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
+### The depots' repair kit (#756)
+
+| Model | Author | Licence | Source |
+|---|---|---|---|
+| "Toolbox Photoscan LOWPOLY" (`public/assets/kits/repairkit/`) | sixonetwo | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); licence per David (#758), the public page lists none | https://www.fab.com/listings/7d2a83fa-17c9-4be1-bc3f-578d0c4549c8 |
+
+The game ships a **modified version**: rescaled to a 56 cm toolbox, simplified
+from 440 to 220 triangles, its 2048 textures shrunk to 256 and nudged toward
+the city's pastels, stored as WebP and Draco, and drawn in the city's inked cel
+shader. The source is kept out of git (`assets/private/repair_kit/`,
+`assets/private.md`); only the baked kit ships.
+
+> This work is based on "Toolbox Photoscan LOWPOLY" (https://www.fab.com/listings/7d2a83fa-17c9-4be1-bc3f-578d0c4549c8) by sixonetwo licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
 ## Textures
 
 | Asset | Author | Licence | Source |
