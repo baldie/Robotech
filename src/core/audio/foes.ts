@@ -24,16 +24,43 @@
  *   an enemy's step never reads as your own. `?podstep=off` plays the plain
  *   footstep (debug kill switch).
  *
+ * - Cannon and jump (#728): a foe's impact cannon firing its pair plays
+ *   David's heavy laser beam; a battle pod jumping on its sole thrusters, his
+ *   two mech jumps in turn. Both at the foe, by the same law.
+ *
+ * David's cleaner effects (#728) took over the guns (his two single laser
+ * shots, one a burst, in turn: the foes' pulse guns are lasers), the joints
+ * (mech_gun_movement) and the step (mech_footstep_clean). `?newsfx=off`
+ * (core/audio/film PREVIOUS_SFX) plays the film's, and no cannon or jump.
+ *
  * Taste call (taste:audio): the levels, ranges, caps and takes are guesses.
  */
 import type { Vec3 } from '../math';
 import { ROAM } from '../guide/roam';
 import { CITY_DISTANCE } from './city';
-import { FILM_USES, filmGain, FOOTSTEP_OFFSET, type FilmClip } from './film';
+import {
+	FILM_CLIPS,
+	NEW_SFX,
+	clipEnd,
+	clipStart,
+	filmGain,
+	type FilmClip,
+	type FilmSet,
+	type FilmUseName
+} from './film';
 import { pickLevel } from './engine';
 import { voiceAt, type Ear } from './intruder';
 
-export type FoeSoundKind = 'gun' | 'actuator' | 'step';
+export type FoeSoundKind = 'gun' | 'actuator' | 'step' | 'cannon' | 'jump';
+
+/** Which film use each kind plays (core/audio/film FILM_USES). */
+export const FOE_USE: Readonly<Record<FoeSoundKind, FilmUseName>> = {
+	gun: 'foeGun',
+	actuator: 'foeActuator',
+	step: 'foeStep',
+	cannon: 'foeCannon',
+	jump: 'foeJump'
+};
 
 /** Something a foe did that is heard: a burst opened, or a turn started, at `at`. */
 export interface FoeHeard {
@@ -44,12 +71,33 @@ export interface FoeHeard {
 /** Seconds a foe's burst lasts: its rounds (guide/roam ROAM), and a breath of tail. */
 const BURST_S = (ROAM.burstRounds * ROAM.roundMs) / 1000 + 0.05;
 
+/** One take of a clip: from (s into the file), and how long; to the clip's end if absent. */
+export interface FoeTake {
+	readonly clip: FilmClip;
+	readonly from: number;
+	readonly seconds?: number;
+}
+
+/** The whole sound of `clip`: from its start, and to its end where the file runs on past it. */
+function wholeTake(clip: FilmClip): FoeTake {
+	const from = clipStart(clip);
+	const end = clipEnd(clip);
+	return end < FILM_CLIPS[clip].seconds ? { clip, from, seconds: end - from } : { clip, from };
+}
+
 /**
- * The foes' gun takes, in turn: the steady stretch of each clip (the same
- * envelopes as core/audio/film PLAYER_GUN), one burst long. machine_gun's
- * 0.2 s lead-in is skipped, so the sound starts with the first round.
+ * The foes' gun takes, in turn (#728): David's two single laser shots, each
+ * whole from its first sound, one a burst.
  */
-export const FOE_GUN: readonly { clip: FilmClip; from: number; seconds: number }[] = [
+export const FOE_GUN: readonly FoeTake[] = NEW_SFX.uses.foeGun.clips.map(wholeTake);
+
+/**
+ * The film's gun takes before #728, for `?newsfx=off`: the steady stretch of
+ * each clip (the same envelopes as core/audio/film PREVIOUS_GUN_TAKES), one
+ * burst long. machine_gun's 0.2 s lead-in is skipped, so the sound starts
+ * with the first round.
+ */
+export const PREVIOUS_FOE_GUN: readonly FoeTake[] = [
 	{ clip: 'machine_gun', from: 0.2, seconds: BURST_S },
 	{ clip: 'machine_gun_fire', from: 0.05, seconds: BURST_S }
 ];
@@ -75,6 +123,18 @@ export const FOE_SOUND = {
 		farthest: 500,
 		voices: { desktop: 2, lowPower: 1 },
 		gapMs: 120
+	},
+	/** The impact cannon's pair (#728): it carries like gunfire; the pair is one. */
+	cannon: {
+		farthest: 900,
+		voices: { desktop: 2, lowPower: 1 },
+		gapMs: 300
+	},
+	/** A battle pod's jump (#728): its thrusters, carrying a little further than its feet. */
+	jump: {
+		farthest: 600,
+		voices: { desktop: 2, lowPower: 1 },
+		gapMs: 200
 	}
 } as const;
 
@@ -120,13 +180,22 @@ export interface FoePlay {
 export interface FoeSoundState {
 	/** Bursts sounded so far: which take is next. */
 	readonly gunTurn: number;
+	/** Jumps sounded so far (#728): which of the two is next. */
+	readonly jumpTurn?: number;
 	/** When each kind last sounded, ms. */
 	readonly lastMs: Readonly<Record<FoeSoundKind, number>>;
 }
 
 export const FOE_SOUND_IDLE: FoeSoundState = {
 	gunTurn: 0,
-	lastMs: { gun: -Infinity, actuator: -Infinity, step: -Infinity }
+	jumpTurn: 0,
+	lastMs: {
+		gun: -Infinity,
+		actuator: -Infinity,
+		step: -Infinity,
+		cannon: -Infinity,
+		jump: -Infinity
+	}
 };
 
 /** 0-1: the city's law (core/audio/city), and nothing past `farthest`. */
@@ -139,7 +208,9 @@ export function foeFalloff(distance: number, farthest: number): number {
  * Takes what the foes did at `nowMs`, heard from `ear`, and says what plays.
  * Nearest first, so a cap or a gap drops the far ones. `level` is the
  * `?foesound=` trim; `random` (0..1) jitters the pitch; `podStep` makes a
- * pod's step heavy (null with `?podstep=off`).
+ * pod's step heavy (null with `?podstep=off`); `set` is which effects play
+ * (#728, core/audio/film pickFilmSet): a kind its set has no sound for is
+ * skipped.
  */
 export function hearFoes(
 	state: FoeSoundState,
@@ -148,7 +219,8 @@ export function hearFoes(
 	ear: Ear | null,
 	level = 1,
 	random: () => number = Math.random,
-	podStep: PodStep | null = POD_STEP
+	podStep: PodStep | null = POD_STEP,
+	set: FilmSet = NEW_SFX
 ): { state: FoeSoundState; plays: FoePlay[] } {
 	if (!ear || !(level > 0) || !heard.length) return { state, plays: [] };
 	const near = heard
@@ -158,25 +230,23 @@ export function hearFoes(
 		}))
 		.sort((a, b) => a.d - b.d);
 	let { gunTurn } = state;
-	const lastMs = { ...state.lastMs };
+	let jumpTurn = state.jumpTurn ?? 0;
+	const lastMs = { ...FOE_SOUND_IDLE.lastMs, ...state.lastMs };
 	const plays: FoePlay[] = [];
 	for (const { h, d } of near) {
 		const spec = FOE_SOUND[h.kind];
 		const fall = foeFalloff(d, spec.farthest);
+		const use = set.uses[FOE_USE[h.kind]];
+		if (!use.clips.length) continue;
 		if (fall <= 0 || nowMs - lastMs[h.kind] < spec.gapMs) continue;
 		lastMs[h.kind] = nowMs;
-		const take =
+		const guns = set.fresh ? FOE_GUN : PREVIOUS_FOE_GUN;
+		const take: FoeTake =
 			h.kind === 'gun'
-				? FOE_GUN[gunTurn++ % FOE_GUN.length]!
+				? guns[gunTurn++ % guns.length]!
 				: h.kind === 'step'
-					? { clip: 'mech_footstep' as const, from: FOOTSTEP_OFFSET }
-					: { clip: 'actuator' as const };
-		const use =
-			h.kind === 'gun'
-				? FILM_USES.foeGun
-				: h.kind === 'step'
-					? FILM_USES.foeStep
-					: FILM_USES.foeActuator;
+					? set.footstep
+					: wholeTake(use.clips[h.kind === 'jump' ? jumpTurn++ % use.clips.length : 0]!);
 		const far = Math.min(1, d / 200);
 		const heavy = h.kind === 'step' ? podStep : null;
 		plays.push({
@@ -188,12 +258,12 @@ export function hearFoes(
 				(heavy?.rate ?? 1) *
 				(1 - CITY_DISTANCE.dullBy * far) *
 				(1 + (random() * 2 - 1) * CITY_DISTANCE.rateJitter),
-			offset: 'from' in take ? take.from : 0,
-			...('seconds' in take ? { duration: take.seconds } : {}),
+			offset: take.from,
+			...(take.seconds === undefined ? {} : { duration: take.seconds }),
 			...(heavy ? { lowpass: heavy.lowpassHz } : {})
 		});
 	}
-	return { state: { gunTurn, lastMs }, plays };
+	return { state: { gunTurn, jumpTurn, lastMs }, plays };
 }
 
 /**
