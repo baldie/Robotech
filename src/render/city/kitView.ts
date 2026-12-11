@@ -103,6 +103,24 @@ export function proceduralSource(
 	return { parts: [{ mesh, map: whiteTexture(scene) }], triangles: g.indices.length / 3 };
 }
 
+/** Milliseconds of a kit's inking done before it gives the frame back (#675). */
+const KIT_SLICE_MS = 4;
+
+/**
+ * Gives the event loop back for a task, so a frame can render: a message
+ * rather than a timer, which a test's fake clock (tools/visual) would hold.
+ */
+function yieldTask(): Promise<void> {
+	return new Promise((resolve) => {
+		const channel = new MessageChannel();
+		channel.port1.onmessage = () => {
+			channel.port1.close();
+			resolve();
+		};
+		channel.port2.postMessage(null);
+	});
+}
+
 /** Loads a kit once per scene; every caller shares the one promise. */
 export function loadKit(scene: Scene, id: KitId): Promise<KitItems> {
 	let perScene = loads.get(scene);
@@ -128,7 +146,15 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 	const roots: Node[] = [...container.transformNodes, ...container.meshes].filter(
 		(n) => n.parent?.name === '__root__'
 	);
+	// Inking a kit's every item (vertexData) took a few hundred milliseconds on a
+	// phone, in one go, the first time a kind of building was walked into (#675):
+	// it gives the frame back every few milliseconds instead. The same items.
+	let since = performance.now();
 	for (const node of roots) {
+		if (performance.now() - since > KIT_SLICE_MS) {
+			await yieldTask();
+			since = performance.now();
+		}
 		const prims = [node as AbstractMesh, ...node.getChildMeshes(false)].filter(
 			(m) => typeof m.getTotalVertices === 'function' && m.getTotalVertices() > 0
 		);
@@ -373,7 +399,7 @@ export interface InstanceSetOptions {
  */
 export class InstanceSet {
 	private readonly groups: Group[] = [];
-	private readonly materials: ShaderMaterial[] = [];
+	private readonly materials = new Set<ShaderMaterial>();
 	private readonly slack: number;
 	private readonly casters: Caster[] = [];
 	private poser: Poser | null = null;
@@ -409,9 +435,9 @@ export class InstanceSet {
 			const tints = paint ? new Float32Array(Math.max(1, fixed.length) * 3) : null;
 			const chars = options.charrable?.(item) ? new Float32Array(Math.max(1, fixed.length)) : null;
 			const meshes = source.parts.map(({ mesh, map }, k) => {
-				const m = mesh.clone(`${options.name} ${drawn} ${k}`, options.parent ?? null);
+				const m = shareMesh(mesh, `${options.name} ${drawn} ${k}`, options.parent ?? null);
 				if (options.ownGeometry) m.makeGeometryUnique();
-				const material = propMaterial(
+				const material = sharedMaterial(
 					scene,
 					`${options.name} ${drawn} ${k}`,
 					map,
@@ -419,10 +445,10 @@ export class InstanceSet {
 					reach,
 					near,
 					paint,
-					options.shaded,
+					!!options.shaded,
 					!!chars
 				);
-				this.materials.push(material);
+				this.materials.add(material);
 				m.material = material;
 				m.renderingGroupId = WORLD_GROUP;
 				m.isPickable = false;
@@ -452,7 +478,7 @@ export class InstanceSet {
 			if (!source) continue;
 			const buffer = new Float32Array(Math.max(1, fixed.length) * 16);
 			const meshes = source.parts.map(({ mesh }, k) => {
-				const m = mesh.clone(`${options.name} ${drawn} shadow ${k}`, options.parent ?? null);
+				const m = shareMesh(mesh, `${options.name} ${drawn} shadow ${k}`, options.parent ?? null);
 				// Its own vertex buffers: drawn by two shaders, the view's and the shadow's, a shared one mixed their instances.
 				m.makeGeometryUnique();
 				m.renderingGroupId = WORLD_GROUP;
@@ -540,9 +566,13 @@ export class InstanceSet {
 			g.count = n;
 			for (const m of g.meshes) {
 				m.thinInstanceCount = n;
-				m.thinInstanceBufferUpdated('matrix');
-				if (g.tints) m.thinInstanceBufferUpdated('tint');
-				if (g.chars) m.thinInstanceBufferUpdated('burnt');
+				// None drawn, nothing to upload (#675): an office's set has a group
+				// for every item of its kits, most of them empty on any one floor.
+				if (n > 0) {
+					m.thinInstanceBufferUpdated('matrix');
+					if (g.tints) m.thinInstanceBufferUpdated('tint');
+					if (g.chars) m.thinInstanceBufferUpdated('burnt');
+				}
 				m.setEnabled(n > 0);
 			}
 		}
@@ -566,7 +596,7 @@ export class InstanceSet {
 			}
 			for (const m of c.meshes) {
 				m.thinInstanceCount = n;
-				m.thinInstanceBufferUpdated('matrix');
+				if (n > 0) m.thinInstanceBufferUpdated('matrix');
 				m.setEnabled(n > 0);
 			}
 		}
@@ -593,6 +623,76 @@ export class InstanceSet {
 	dispose(): void {
 		for (const g of this.groups) for (const m of g.meshes) m.dispose(false, false);
 		for (const c of this.casters) for (const m of c.meshes) m.dispose(false, false);
-		for (const m of this.materials) m.dispose();
+		for (const m of this.materials) releaseMaterial(m.getScene(), m);
+		this.materials.clear();
 	}
+}
+
+/**
+ * A new mesh drawing `source`'s geometry, shared, as `source.clone` would
+ * give, without the clone's deep copy of every property (#675): an office's
+ * InstanceSet makes a few hundred, and on a phone the copies alone took
+ * hundreds of milliseconds on walking up to a building.
+ */
+function shareMesh(source: Mesh, name: string, parent: Mesh | null): Mesh {
+	const m = new Mesh(name, source.getScene(), parent);
+	source.geometry?.applyToMesh(m);
+	return m;
+}
+
+interface Shared {
+	readonly material: ShaderMaterial;
+	users: number;
+}
+const sharedMaterials = new WeakMap<Scene, Map<string, Shared>>();
+const sharedByMaterial = new WeakMap<ShaderMaterial, { key: string; shared: Shared }>();
+const lookIds = new WeakMap<CityLook, number>();
+let nextLook = 0;
+
+/**
+ * The prop material for these settings, shared by every InstanceSet that asks
+ * for the same (#675): a building's furniture made anew on each visit reuses
+ * the materials (and their compiled shaders) of the last, instead of making a
+ * few hundred more, each of which marked the whole scene's meshes dirty.
+ * The settings are all a prop material holds but its eye, which every set
+ * writes the same each frame. Released with `releaseMaterial`.
+ */
+function sharedMaterial(
+	scene: Scene,
+	name: string,
+	map: BaseTexture,
+	look: CityLook,
+	reach: number,
+	near: number,
+	carPaint: boolean,
+	shaded: boolean,
+	charred: boolean
+): ShaderMaterial {
+	let lookId = lookIds.get(look);
+	if (lookId === undefined) lookIds.set(look, (lookId = nextLook++));
+	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+carPaint}|${+shaded}|${+charred}`;
+	let byKey = sharedMaterials.get(scene);
+	if (!byKey) sharedMaterials.set(scene, (byKey = new Map()));
+	let shared = byKey.get(key);
+	if (!shared || shared.material.getScene() !== scene) {
+		const material = propMaterial(scene, name, map, look, reach, near, carPaint, shaded, charred);
+		shared = { material, users: 0 };
+		byKey.set(key, shared);
+		sharedByMaterial.set(material, { key, shared });
+	}
+	shared.users++;
+	return shared.material;
+}
+
+/** One user fewer of a shared prop material: disposed with the last. */
+function releaseMaterial(scene: Scene, material: ShaderMaterial): void {
+	const entry = sharedByMaterial.get(material);
+	if (!entry) {
+		material.dispose();
+		return;
+	}
+	if (--entry.shared.users > 0) return;
+	sharedMaterials.get(scene)?.delete(entry.key);
+	sharedByMaterial.delete(material);
+	material.dispose();
 }
