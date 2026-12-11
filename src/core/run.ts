@@ -2187,7 +2187,7 @@ function aimed(
 	guardian: NonNullable<RunRules['guardian']>
 ): InputIntent {
 	if (!sight || !guardian.aim || !gunReady(mode)) return intent;
-	const turn = edgeTurn(sight.point, sight.limits);
+	const turn = edgeTurn(sight.point, sight.limits, sight.cone);
 	if (turn === 0) return intent;
 	const g = intent.ground;
 	return {
