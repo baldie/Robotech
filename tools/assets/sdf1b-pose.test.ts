@@ -68,11 +68,11 @@ describe('the posed CGTrader SDF-1 (#281)', () => {
 	it('ships static: no clip, no hierarchy, one draw per material', () => {
 		expect(entry.runtime.animations).toEqual([]);
 		expect(entry.runtime.primitives).toBe(entry.runtime.materials);
-		expect(entry.runtime.triangles).toBe(entry.lossless.triangles);
+		expect(entry.runtime.triangles).toBe(entry.lossless!.triangles);
 	});
 
 	it('is at canon size: the cruiser (its rest pose) 1,210 m long, and no smaller than today’s ship', () => {
-		const restLongest = Math.max(...entry.lossless.size);
+		const restLongest = Math.max(...entry.lossless!.size);
 		expect(restLongest * entry.pose!.scale).toBeCloseTo(1210, 0);
 		// Today's stands 1,210 m to the tips of its gun booms (sdf1.ts proxies: y -605..605).
 		const todayHeight = Math.max(...sdf1Proxies.map((b) => b.center.y + b.half.y));

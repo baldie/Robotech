@@ -89,6 +89,36 @@ below. Without the source, `npm run assets` keeps the committed blob only if
 its size and hash match `sealed.json`, and `assets:verify` checks the same and
 fails on any readable glTF in `public/assets/sealed/`.
 
+## The Lux trees (#632): a sealed kit
+
+| Kit | Folder | Source |
+|---|---|---|
+| `grove` | `assets/private/lux_vegetation/` | LUX ART STUDIOS' "Vegetation Stylized Kit", supplied by David as `source.zip` (`Trees.blend`) and `vegetationstylizedkit.zip` (Unreal assets and `LUX ART STUDIOS - ASSET LICENSE AGREEMENT.txt`) in his `Downloads/`. Listing most likely https://www.fab.com/listings/52498d47-a865-4e7e-a7ec-6a3fcbe9e5f3 (unconfirmed) |
+
+Under the pack's own licence: visible credit to "LUX ART STUDIOS" (`CREDITS.md`),
+no redistribution, and no form "that allows third parties to extract or download
+them separately", which holds for modified versions too. David chose sealing on
+#662 (A). So it is a kit like the others in `tools/assets/kits.ts`, but `sealed`:
+`npm run assets` bakes its items and seals the result into
+`public/assets/sealed/grove/model.bin` (listed in `sealed.json`, opened in memory
+by `src/render/city/kitView.ts`); `public/assets/kits/grove/` holds only its credit.
+No glb of it is ever written to `public/`.
+
+The pack's textures are Unreal `.uasset` files, Oodle-compressed, and are not
+used: the leaves are cut out by the game's own mask (`tools/assets/leafMask.ts`)
+and coloured per tree in `tools/assets/blender/grove.py`.
+
+To re-bake:
+
+1. `unzip -j Downloads/source.zip '*Trees.blend' -d assets/private/lux_vegetation/`,
+   and copy the licence file from the other zip beside it as `license.txt`.
+2. Export the kit's source with Blender 4.2, never running the file's own scripts:
+   `blender --background --disable-autoexec --factory-startup assets/private/lux_vegetation/Trees.blend --python tools/assets/blender/grove.py -- assets/private/lux_vegetation/grove.glb`.
+   It cuts each tree to the old trees' cost (740, 128 and 24 triangles) and fails if one is over.
+3. `npm run assets`, then copy the new blob size into `SEALED_BYTES`
+   (`src/render/sealedModel.ts`) and any changed sizes into `ITEM_SIZES` and
+   `ITEM_TRIANGLES` (`src/core/city/kits.ts`); the tests say which.
+
 ## Re-baking them
 
 1. Unzip each pack's glTF download (David's copies are in

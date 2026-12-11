@@ -18,7 +18,7 @@
 // one over or swap it (#224, #225): `prop` names the layout prop it stands in
 // for, or -1 for one added here.
 import { seeded } from '../breach/random';
-import { CARS, itemSize, LAMP_ITEM, type ItemRef } from './kits';
+import { CARS, GROVE_TREES, itemSize, LAMP_ITEM, type ItemRef } from './kits';
 import {
 	SIDEWALK,
 	type CityLayout,
@@ -122,11 +122,31 @@ function keptHeapProps(layout: CityLayout): Set<number> {
 	return kept;
 }
 
+/**
+ * Which trees the city stands (#632): the grove, Lux Art Studios' ten, the
+ * standard; or the old pack's, `?trees=old` (core/city/pick pickTrees).
+ */
+export type TreeKit = 'grove' | 'old';
+
 export interface DressingOptions {
 	readonly lowPower: boolean;
+	/** The grove unless said (#632). */
+	readonly trees?: TreeKit;
 }
 
 const TREES: readonly ItemRef[] = ['trees/pine', 'trees/fir', 'trees/fir', 'trees/spruce'];
+const GROVE: readonly ItemRef[] = GROVE_TREES.map((id) => `grove/${id}` as const);
+
+/**
+ * A tree for one spot, from one draw of the stream (#632): the grove's species
+ * by it, or the old pack's. Either way it keeps the clearance the old tree the
+ * same draw picked kept, so nothing else the city places moves with the trees.
+ */
+export function pickTree(rnd: () => number, trees: TreeKit): { item: ItemRef; clearAs: ItemRef } {
+	const r = rnd();
+	const old = TREES[Math.floor(r * TREES.length)]!;
+	return { item: trees === 'old' ? old : GROVE[Math.floor(r * GROVE.length)]!, clearAs: old };
+}
 const BOXES: readonly ItemRef[] = [
 	'boxes/open',
 	'boxes/carton',
@@ -208,7 +228,10 @@ export function towardStreet(
 /** The yaw that turns an item's front (+z) to face `dir`. */
 export const facing = (dir: readonly [number, number]) => Math.atan2(dir[0], dir[1]);
 
-export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Placement[] {
+export function dressCity(
+	layout: CityLayout,
+	{ lowPower, trees = 'grove' }: DressingOptions
+): Placement[] {
 	const rnd = seeded(layout.seed * 13 + 318);
 	const out: Placement[] = [];
 	const clear = new Clearance();
@@ -220,9 +243,9 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		!ramps.some((q) => x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r) &&
 		(!tram || Math.abs(z - tram.z) > 6 + r || tram.pylons.every((px) => Math.abs(x - px) > 5 + r));
 	const heaps = keptHeapProps(layout);
-	const put = (p: Placement) => {
+	const put = (p: Placement, clearAs: ItemRef = p.item) => {
 		out.push(p);
-		clear.add(p.x, p.z, footprint(p.item, p.scale) * 0.8);
+		clear.add(p.x, p.z, footprint(clearAs, p.scale) * 0.8);
 	};
 
 	layout.props.forEach((p) => {
@@ -245,7 +268,8 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 				return;
 			}
 			case 'tree': {
-				put({ ...at, item: pick(rnd, TREES), yaw: p.yaw, scale: p.size });
+				const { item, clearAs } = pickTree(rnd, trees);
+				put({ ...at, item, yaw: p.yaw, scale: p.size }, clearAs);
 				return;
 			}
 			case 'bench': {
@@ -357,7 +381,7 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 		if (lowPower && n++ % 2) return;
 		out.push({ item: LAMP_ITEM, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.size, prop: i });
 	});
-	out.push(...plantedTrees(layout));
+	out.push(...plantedTrees(layout, trees));
 	return out;
 }
 
@@ -366,12 +390,12 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
  * each planter's soil, where the shell drew one of its own. On a stream of
  * their own, so nothing else the city places moves.
  */
-export function plantedTrees(layout: CityLayout): Placement[] {
+export function plantedTrees(layout: CityLayout, trees: TreeKit = 'grove'): Placement[] {
 	const rnd = seeded(layout.seed * 31 + 412);
 	const out: Placement[] = [];
 	layout.props.forEach((p, i) => {
 		if (p.kind !== 'planter') return;
-		const item = pick(rnd, TREES);
+		const { item } = pickTree(rnd, trees);
 		const yaw = rnd() * Math.PI * 2;
 		// As tall as the shell's own planter tree was: its crown topped out PLANTER_TREE over the soil.
 		const scale = (PLANTER_TREE * p.size) / itemSize(item)[1];

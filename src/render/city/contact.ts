@@ -6,7 +6,7 @@
 // Engine-free: contact.test.ts checks it in node.
 import { CITY, type CityLayout } from '../../core/city/layout';
 import { levelsOf } from '../../core/city/levels';
-import { itemSize, type ItemRef } from '../../core/city/kits';
+import { isTreeItem, itemSize, type ItemRef } from '../../core/city/kits';
 
 /** Metres a texel spans. The field is smooth, so bilinear reads stay clean at this size. */
 export const CONTACT_TEXEL = 2;
@@ -97,7 +97,7 @@ export function propFeet(placements: readonly Standing[]): Foot[] {
 			hx: (w * p.scale) / 2,
 			hz: (d * p.scale) / 2,
 			yaw: p.yaw,
-			round: p.item.startsWith('trees/') || w * 1.6 < d
+			round: isTreeItem(p.item) || w * 1.6 < d
 		});
 	}
 	return feet;

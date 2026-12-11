@@ -171,9 +171,14 @@ export interface SealedEntry {
 	/** The baked GLB inside it, never written to the repo. */
 	plainBytes: number;
 	plainHash: string;
-	/** The seller's OBJ, as the cross-check of the import. */
-	obj: { triangles: number; objects: number };
-	lossless: ModelStats;
+	/** The seller's OBJ, as the cross-check of the import (an FBX model only). */
+	obj?: { triangles: number; objects: number };
+	lossless?: ModelStats;
+	/**
+	 * A sealed prop kit (#632): baked by tools/assets/kit.ts from its KITS entry,
+	 * its items in kits.json, its blob held here like any sealed model's.
+	 */
+	kit?: true;
 	runtime: ModelStats;
 	/** The baked pose (#281), when the model has one. */
 	pose?: Posed;
@@ -566,12 +571,23 @@ export async function buildSealed(
 	io: NodeIO,
 	repoRoot: string,
 	outDir: string,
-	configs: readonly SealedConfig[] = SEALED
+	configs: readonly SealedConfig[] = SEALED,
+	/** The sealed prop kits (#632), as buildKits baked or kept them: listed beside the models. */
+	kits: readonly SealedEntry[] = []
 ): Promise<SealedResult> {
 	const previous = await readSealedManifest(outDir);
-	const entries: SealedEntry[] = [];
+	const entries: SealedEntry[] = [...kits];
 	const kept: string[] = [];
 	const findings: SealedResult['findings'] = [];
+	for (const k of kits) {
+		const problems = await checkSealedOutput(outDir, [k]);
+		findings.push({
+			id: k.id,
+			findings: problems
+				.filter((p) => p.startsWith(`${k.id}/`))
+				.map((detail) => ({ severity: 'fail', check: 'sealed', detail }))
+		});
+	}
 	for (const cfg of configs) {
 		const committed = previous.find((e) => e.id === cfg.id);
 		const blobPresent = !!committed && existsSync(join(outDir, SEALED_DIR, cfg.id, committed.file));
