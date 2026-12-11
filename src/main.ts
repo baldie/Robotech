@@ -102,6 +102,7 @@ import {
 } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
 import { pickRaids, raidView, shutterWanted } from './core/waves/raid';
+import { createLetterbox } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
 import type { ReachFinder } from './core/guardian/reachTargets';
@@ -377,6 +378,8 @@ const supplySeed = supplySeeds(search);
 const raidsOn = pickRaids(search);
 const meterHud = createMeterBars(document, document.querySelector<HTMLElement>('#meters')!);
 const fps = mountFps(document, search);
+// The wave cutscene's film bars, the HUD hidden under them (#834, David's C on #849).
+const letterbox = createLetterbox(document.body);
 // Touch flight (#76): tilt steers by default on phones and tablets, the
 // touch-first devices isPhone() matches (#182), and drag elsewhere;
 // the menu's switch stores the player's pick, and ?touch=tilt|drag forces it.
@@ -2506,6 +2509,7 @@ engine.runRenderLoop(() => {
 	const tapeShot = cassetteShot(alpha);
 	// A raid's cutscene (#834): its eye, wherever the player is.
 	const raidEye = raidShot(alpha);
+	letterbox.frame(raidEye !== null && ended === null);
 	// The shutters that started up or down this frame (#420).
 	for (const sound of footStage?.sounds ?? []) doorAudio?.play(sound.kind, sound.d);
 	// The ride's dip to black (#465).
