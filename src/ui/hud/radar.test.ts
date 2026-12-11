@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Radar, RadarFrame } from '../../core/onfoot/radar';
-import { FOE_LOOK, LOOT_KINDS, LOOT_LOOK, SPARE_LOOK } from '../../core/onfoot/loot';
+import { FOE_LOOK, LOOT_KINDS, LOOT_LOOK, SPARE_LOOK, STEREO_LOOK } from '../../core/onfoot/loot';
 import { createRadarHud, drawRadar } from './radar';
 
 /** Just enough of a document for the HUD: a canvas it cannot draw on. */
@@ -29,7 +29,16 @@ function fakeDoc() {
 
 const frame = (blip: boolean): RadarFrame => ({
 	contacts: [
-		{ id: '1.0', right: 0, ahead: 0.5, level: 1, rim: false, lit: 1, kind: 'protoculture' }
+		{
+			id: '1.0',
+			right: 0,
+			ahead: 0.5,
+			level: 1,
+			rim: false,
+			lit: 1,
+			kind: 'protoculture',
+			held: false
+		}
 	],
 	phase: 0.1,
 	blip
@@ -117,7 +126,8 @@ describe('the radar HUD (#415)', () => {
 			level: 0 as const,
 			rim: false,
 			lit: 1,
-			kind: 'foe' as const
+			kind: 'foe' as const,
+			held: false
 		};
 		const radar = fakeRadar({ ...frame(false), contacts: [...frame(false).contacts, foe] }, false);
 		const hud = createRadarHud(doc, () => {});
@@ -165,7 +175,16 @@ describe('every pickup on the scope (#556)', () => {
 		ink: '#000'
 	};
 	const contacts = LOOT_KINDS.flatMap((kind, i) => [
-		{ id: `${kind}`, right: 0.1 * i, ahead: 0.2, level: 0 as const, rim: false, lit: 1, kind },
+		{
+			id: `${kind}`,
+			right: 0.1 * i,
+			ahead: 0.2,
+			level: 0 as const,
+			rim: false,
+			lit: 1,
+			kind,
+			held: false
+		},
 		{
 			id: `${kind}.up`,
 			right: -0.1 * i,
@@ -173,9 +192,19 @@ describe('every pickup on the scope (#556)', () => {
 			level: 1 as const,
 			rim: false,
 			lit: 0.5,
-			kind
+			kind,
+			held: false
 		},
-		{ id: `${kind}.rim`, right: 0, ahead: 1, level: 0 as const, rim: true, lit: 0, kind }
+		{
+			id: `${kind}.rim`,
+			right: 0,
+			ahead: 1,
+			level: 0 as const,
+			rim: true,
+			lit: 0,
+			kind,
+			held: false
+		}
 	]);
 
 	it('draws each kind in its own colour', () => {
@@ -210,9 +239,19 @@ describe('the enemy on the scope (#654)', () => {
 			level: 0 as const,
 			rim: false,
 			lit: 1,
-			kind: 'foe' as const
+			kind: 'foe' as const,
+			held: false
 		},
-		{ id: 'foe.1', right: 0, ahead: 1, level: 0 as const, rim: true, lit: 0, kind: 'foe' as const }
+		{
+			id: 'foe.1',
+			right: 0,
+			ahead: 1,
+			level: 0 as const,
+			rim: true,
+			lit: 0,
+			kind: 'foe' as const,
+			held: false
+		}
 	];
 
 	it('draws a foe in its threat colour, apart from every pickup', () => {
@@ -235,7 +274,8 @@ describe('the enemy on the scope (#654)', () => {
 		level: 0 as const,
 		rim,
 		lit: 0,
-		kind: 'spare' as const
+		kind: 'spare' as const,
+		held: true
 	});
 
 	it('draws the spare Veritech (#676) in its own colour, on the scope and on its edge', () => {
@@ -250,5 +290,31 @@ describe('the enemy on the scope (#654)', () => {
 		const { g, used } = recorder();
 		drawRadar(g, 120, { contacts: [spare(true)], phase: 0.2, blip: false }, p, false);
 		expect(used).toContain(SPARE_LOOK.colour);
+	});
+
+	const steady = (kind: 'cassette' | 'stereo', rim: boolean) => ({
+		id: kind,
+		right: rim ? 1 : 0.3,
+		ahead: 0,
+		level: 0 as const,
+		rim,
+		lit: 1,
+		kind,
+		held: true
+	});
+
+	it('draws the disc and the stereo (#690) in the tape’s pink, on the scope and held on its edge, with the colours off too', () => {
+		for (const kinds of [true, false])
+			for (const rim of [false, true]) {
+				const { g, used } = recorder();
+				drawRadar(
+					g,
+					120,
+					{ contacts: [steady('cassette', rim), steady('stereo', rim)], phase: 0.2, blip: false },
+					p,
+					kinds
+				);
+				expect(used, `${rim ? 'rim' : 'scope'} ${kinds}`).toContain(STEREO_LOOK.colour);
+			}
 	});
 });

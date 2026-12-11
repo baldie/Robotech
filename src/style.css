@@ -191,6 +191,15 @@ body.ended #lock {
 body.ended #machine-mark {
 	visibility: hidden;
 }
+/* Minmei's disc and the stereo while you fly (#690, ui/hud/shopMark). */
+.shop-mark {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -50%);
+}
+body.ended .shop-mark {
+	visibility: hidden;
+}
 /* The ? and ! over a Zentraedi that heard or spotted you (#449, ui/hud/alertMark):
    its own element, over its head, apart from the HUD. */
 #alert-mark {
@@ -693,95 +702,93 @@ body.ended #carried {
 }
 
 /* The compact phone HUD (#687): on a phone on its side the game view
-   dominates, and the cockpit tucks into the corners. Off with Options >
-   Experimental > Phone HUD (<html data-hud="full">, ui/hud/hudLook.ts, whose
-   PHONE_HUD_QUERY this mirrors). Desktop never matches: it has no coarse
+   dominates, and the cockpit tucks into the corners. It is the only phone
+   HUD (the full-HUD choice was retired, #718); `:root:root` keeps the
+   specificity the rules had. Desktop never matches: it has no coarse
    pointer. The edges keep clear of the rounded corners and, at the bottom, of
    the gesture bar. The look is in ./ui/theme.css. */
 @media (pointer: coarse) and (max-height: 540px) {
-	:root:not([data-hud='full']) {
+	:root:root {
 		--hud-x: max(0.85rem, calc(env(safe-area-inset-left) + 0.35rem));
 		--hud-right: max(0.7rem, calc(env(safe-area-inset-right) + 0.35rem));
 		--hud-bottom: max(0.85rem, calc(env(safe-area-inset-bottom) + 0.35rem));
 		/* A thumb button: Android's 48 dp minimum, never under it. */
 		--hud-thumb: 48px;
 	}
-	:root:not([data-hud='full']) #instruments {
+	:root:root #instruments {
 		bottom: var(--hud-bottom);
 		left: var(--hud-x);
 		max-width: calc(100% - 2 * var(--hud-x) - 6rem);
 	}
-	:root:not([data-hud='full']) #instruments > div {
+	:root:root #instruments > div {
 		gap: 0.3rem;
 	}
-	:root:not([data-hud='full']) #instruments .throttle {
+	:root:root #instruments .throttle {
 		margin-left: 0.5rem;
 		gap: 0.3rem;
 	}
-	:root:not([data-hud='full']) #controls {
+	:root:root #controls {
 		margin: 0.1rem 0 0;
 	}
 	/* The hint wraps inside the readouts' width rather than widen the panel;
 	   alone on foot, it sets the width itself. */
-	:root:not([data-hud='full'])
-		#instruments:has(> #meters:not([hidden]), > #gauge:not([hidden]))
-		> #controls {
+	:root:root #instruments:has(> #meters:not([hidden]), > #gauge:not([hidden])) > #controls {
 		width: 0;
 		min-width: 100%;
 	}
 	/* On foot with nothing to read (#495), no empty frame is left behind. */
-	:root:not([data-hud='full'])
+	:root:root
 		#instruments:not(
 			:has(> #meters:not([hidden]), > #gauge:not([hidden]), > #controls:not([data-hint='gone']))
 		) {
 		display: none;
 	}
-	:root:not([data-hud='full']) #controls[data-hint='gone'] {
+	:root:root #controls[data-hint='gone'] {
 		display: none;
 	}
-	:root:not([data-hud='full']) #instruments > #meters {
+	:root:root #instruments > #meters {
 		gap: 0.12rem;
 		margin-bottom: 0.15rem;
 	}
-	:root:not([data-hud='full']) #meters .meter {
+	:root:root #meters .meter {
 		gap: 0.3rem;
 	}
-	:root:not([data-hud='full']) #meters .label {
+	:root:root #meters .label {
 		min-width: 2.1rem;
 	}
-	:root:not([data-hud='full']) #meters .ticks {
+	:root:root #meters .ticks {
 		gap: 1.5px;
 		max-width: 9rem;
 	}
-	:root:not([data-hud='full']) #meters .tick {
+	:root:root #meters .tick {
 		width: 0.42rem;
 		height: 0.42rem;
 	}
-	:root:not([data-hud='full']) #carried {
+	:root:root #carried {
 		left: var(--hud-x);
 		bottom: calc(var(--hud-bottom) + var(--instruments-height, 4rem) + 0.3rem);
 		gap: 0.7rem;
 	}
-	:root:not([data-hud='full']) :is(#disc, #kit) .art {
+	:root:root :is(#disc, #kit) .art {
 		width: 2.6rem;
 		height: 2rem;
 	}
 	/* RESTART PASS and MENU: small plates, each still a 44 px target. */
-	:root:not([data-hud='full']) nav {
+	:root:root nav {
 		top: max(0.5rem, env(safe-area-inset-top));
 		right: var(--hud-right);
 		gap: 0.3rem;
 	}
 	/* The thumb column: shorter and closer to the edge, every button still
 	   --hud-thumb tall. */
-	:root:not([data-hud='full']) #transform {
+	:root:root #transform {
 		bottom: var(--hud-bottom);
 		right: var(--hud-right);
 		min-height: var(--hud-thumb);
 		min-width: 4.4rem;
 		padding: 0 0.5rem;
 	}
-	:root:not([data-hud='full']) :is(#battloid, #fire, #missile, #exit) {
+	:root:root :is(#battloid, #fire, #missile, #exit) {
 		right: var(--hud-right);
 		bottom: calc(var(--hud-bottom) + var(--thumb-slot) * (var(--hud-thumb) + 0.4rem));
 		min-height: var(--hud-thumb);

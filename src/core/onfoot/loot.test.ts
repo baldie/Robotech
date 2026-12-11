@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	FOE_LOOK,
 	SPARE_LOOK,
+	STEREO_LOOK,
 	LOOT_KINDS,
 	LOOT_LOOK,
 	lootOfSupply,
@@ -106,6 +107,26 @@ describe('the pickups by kind (#556)', () => {
 				).toBeGreaterThan(13);
 			}
 		expect(lab(SPARE_LOOK.colour, CVD.none)[0] - lab('#04150b', CVD.none)[0]).toBeGreaterThan(40);
+	});
+
+	it('gives the stereo (#690) the tape’s pink in a shape no other mark has, apart from every other kind with every vision', () => {
+		const shapes = [...LOOT_KINDS.map((k) => LOOT_LOOK[k].shape), FOE_LOOK.shape, SPARE_LOOK.shape];
+		expect(shapes).not.toContain(STEREO_LOOK.shape);
+		expect(STEREO_LOOK.colour).toBe(LOOT_LOOK.cassette.colour);
+		const others = [
+			...LOOT_KINDS.filter((k) => k !== 'cassette').map((k) => [k, LOOT_LOOK[k].colour]),
+			['foe', FOE_LOOK.colour],
+			['spare', SPARE_LOOK.colour]
+		];
+		for (const [name, m] of Object.entries(CVD))
+			for (const [k, colour] of others) {
+				const p = lab(STEREO_LOOK.colour, m),
+					q = lab(colour!, m);
+				expect(
+					Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]),
+					`${name}: stereo / ${k}`
+				).toBeGreaterThan(13);
+			}
 	});
 
 	it('counts both missile crates as ordnance', () => {

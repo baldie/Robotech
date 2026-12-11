@@ -10,6 +10,8 @@ import { evacuate } from './evacuation';
 import { depotsOf } from '../depot/depots';
 import { pointAt } from './ways';
 import { missMacross } from './billboard';
+import { cassetteSites } from '../cassette/sites';
+import { shopBoard } from '../cassette/boards';
 import { itemSize } from './kits';
 import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
 import { holdDress, holdDressSolids } from './holdDress';
@@ -29,7 +31,7 @@ import { hullDepth, hullFaces, type Hull } from './hull';
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
- * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271). `streetback` and `rooflineback` are
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690). `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
@@ -279,6 +281,37 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 				position: { x: board.x - 200, y: board.y + board.height / 2 - 4, z: boulevard.at },
 				orientation
 			};
+	}
+	if (at === 'records' || at === 'radio') {
+		// Capture pose (#690): a fighter's height off the record store's (or the
+		// radio shop's) rooftop billboard, out along its facing, nose down at it.
+		const sites = cassetteSites(layout);
+		const board = sites && shopBoard(layout, at === 'records' ? sites.store : sites.stereo, at);
+		if (board) {
+			const up = 150;
+			// In front of its face, or behind it (it is lettered both sides) if in front is past the hold.
+			const ahead = (k: number) => ({
+				x: board.x + Math.sin(board.yaw) * k,
+				z: board.z + Math.cos(board.yaw) * k
+			});
+			const inside = (p: { x: number; z: number }) =>
+				p.x > CITY.x0 + 20 && p.x < CITY.x1 - 20 && p.z > CITY.z0 + 20 && p.z < CITY.z1 - 20;
+			const out = inside(ahead(170)) ? 170 : -170;
+			const turn = board.yaw + (out > 0 ? Math.PI : 0),
+				dip = Math.atan2(up, Math.abs(out));
+			const sy = Math.sin(turn / 2),
+				cy = Math.cos(turn / 2),
+				sx = Math.sin(dip / 2),
+				cx = Math.cos(dip / 2);
+			return {
+				position: {
+					...ahead(out),
+					y: board.y + board.height / 2 + up
+				},
+				// The turn about +y, then the dip about the turned +x.
+				orientation: { x: cy * sx, y: cx * sy, z: -sy * sx, w: cy * cx }
+			};
+		}
 	}
 	if (at === 'window') {
 		// Down the boulevard, the window wall filling the end of it.

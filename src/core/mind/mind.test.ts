@@ -131,6 +131,25 @@ describe('the Regult body (#627)', () => {
 		expect(look(b, world, [street(-20)], []).saw).toBeNull();
 	});
 
+	it('holds its fire with nothing seen or heard, whatever the mind asks (#697)', () => {
+		const fires = (b: RegultBody) => {
+			let n = 0;
+			b = hold(b, [0, 0, -1, -1, 1]);
+			for (let i = 0; i < 120; i++) {
+				const m = move(b, world, STEP_MS);
+				b = m.body;
+				if (m.fired) n++;
+			}
+			return n;
+		};
+		const b = settle(createBody(corner.x, REGULT.stand, corner.z, 0));
+		expect(fires(b)).toBe(0);
+		expect(fires({ ...b, heard: { x: 0, z: 0, age: 0, alarm: true } })).toBe(0);
+		expect(fires({ ...b, seen: { x: 0, z: 0, age: REGULT.cueSeconds + 1 } })).toBe(0);
+		expect(fires({ ...b, seen: { x: 0, z: 0, age: 0 } })).toBeGreaterThan(0);
+		expect(fires({ ...b, heard: { x: 0, z: 0, age: 1, alarm: false } })).toBeGreaterThan(0);
+	});
+
 	it('hears the loudest sound, and remembers it fading', () => {
 		const b = settle(createBody(corner.x, REGULT.stand, corner.z, 0));
 		const scratch = createScratch();
