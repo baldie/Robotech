@@ -21,6 +21,7 @@ import {
 	buildingFell,
 	createRun,
 	silenceStereo,
+	stageSong,
 	stepRun,
 	type Run,
 	type RunInput,
@@ -28,6 +29,8 @@ import {
 } from '../run';
 import type { Vec3 } from '../math';
 import { CASSETTE, holdPoint } from './cassette';
+import { PODS } from '../foes/pods';
+import { WAVES } from '../waves/waves';
 import type { CassetteSites, Shop } from './sites';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
@@ -258,5 +261,44 @@ describe("Minmei's cassette in a run (#450)", () => {
 		expect(lost.cassette!.phase).toBe('silent');
 		// Nothing more to take, and nothing to play.
 		expect(buildingFell(lost, r, sites.store.building)).toBe(lost);
+	});
+
+	// #786 (David): "mezmerized intruders should be standing on the ground in front of the radio, not floating in mid air".
+	it('brings every held battle pod down from high over the street onto its own spot on its feet (#786)', () => {
+		const spots = [0, 1, 2].map((k) => holdPoint(sites, k));
+		const rp: RunRules = {
+			...r,
+			pods: PODS,
+			waves: WAVES,
+			cassette: { sites, tops: () => 0, spots, tuning: CASSETTE }
+		};
+		const start = createRun(rp, 'chase', 150);
+		const escort = { ...start.lead!, role: 'tactical' as const };
+		let run = stageSong({ ...start, waves: { ...start.waves!, escorts: [escort, escort] } }, rp);
+		const foes = () => [run.lead!, ...run.waves!.escorts];
+		// High in the air when the song takes them.
+		expect(foes().every((f) => f.position.y > 100)).toBe(true);
+		for (let i = 0; i < Math.floor(90_000 / STEP_MS); i++) run = stepRun(run, press([]), rp).run;
+		const stood = foes();
+		expect(stood).toHaveLength(3);
+		for (const f of stood) {
+			expect(f.transfix?.state).toBe('held');
+			expect(f.walker?.grounded).toBe(true);
+			// Soles on the street.
+			expect(f.position.y - f.walker!.stand).toBeCloseTo(0, 3);
+			// On one of the spots before the shop.
+			expect(spots.some((p) => Math.hypot(p.x - f.position.x, p.z - f.position.z) < 0.1)).toBe(
+				true
+			);
+		}
+		// Each its own.
+		for (let i = 0; i < 3; i++)
+			for (let j = i + 1; j < 3; j++)
+				expect(
+					Math.hypot(
+						stood[i]!.position.x - stood[j]!.position.x,
+						stood[i]!.position.z - stood[j]!.position.z
+					)
+				).toBeGreaterThanOrEqual(CASSETTE.holdSpread - 0.01);
 	});
 });
