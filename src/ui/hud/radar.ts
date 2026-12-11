@@ -22,6 +22,11 @@
 // plan of its mark on screen, in a deep amber, nose up the scope. Beyond range
 // it rides the edge in its direction, its pip solid where the others' are dim,
 // so the way back to the air reads at a glance.
+//
+// And so are Minmei's disc and the stereo (#690), steady: the disc the tape's
+// pink star, the stereo a pink boombox. Held on the edge like the spare, the
+// mark just inside a solid pip, at any distance; on the scope within range,
+// always lit, never blinking with the ping.
 import { radarLook, type RadarKind } from '../../core/onfoot/loot';
 import {
 	RADAR,
@@ -75,8 +80,8 @@ function inked(g: CanvasRenderingContext2D, p: Palette, width: number, colour: s
 	g.stroke();
 }
 
-/** Kinds that keep their own look with the pickups' colours off: not pickups. */
-const own = (k: Contact) => k.kind === 'foe' || k.kind === 'spare';
+/** Kinds that keep their own look with the pickups' colours off: not pickups, and the held marks (#690). */
+const own = (k: Contact) => k.kind === 'foe' || k.kind === 'spare' || k.held;
 
 /** A contact's colour: its kind's, or the scope's amber for all with `kinds` off (`?radarloot=off`). */
 function colourOf(k: Contact, p: Palette, kinds: boolean): string {
@@ -159,6 +164,30 @@ function mark(
 		g.closePath();
 	} else if (shape === 'fighter') {
 		fighter(g, x, y, s);
+	} else if (shape === 'boombox') {
+		// The stereo (#690): a body wider than tall, a handle over it, two speaker holes in ink.
+		const w = 4.8 * s,
+			h = 2.9 * s;
+		g.rect(x - w, y - h + 0.8 * s, 2 * w, 2 * h);
+		g.moveTo(x - 2.6 * s, y - h + 0.8 * s);
+		g.lineTo(x - 2.6 * s, y - h - 1 * s);
+		g.lineTo(x + 2.6 * s, y - h - 1 * s);
+		g.lineTo(x + 2.6 * s, y - h + 0.8 * s);
+		g.lineWidth = 3 * u;
+		g.strokeStyle = p.ink;
+		g.stroke();
+		g.beginPath();
+		g.rect(x - w, y - h + 0.8 * s, 2 * w, 2 * h);
+		g.fillStyle = colour;
+		g.fill();
+		g.beginPath();
+		for (const sx of [-1, 1]) {
+			g.moveTo(x + sx * 2.5 * s + 1.4 * s, y + 0.8 * s);
+			g.arc(x + sx * 2.5 * s, y + 0.8 * s, 1.4 * s, 0, Math.PI * 2);
+		}
+		g.fillStyle = p.ink;
+		g.fill();
+		return;
 	} else if (shape === 'star') {
 		for (let i = 0; i < 10; i++) {
 			const r = (i % 2 ? 2 : 4.8) * s;
@@ -256,13 +285,13 @@ export function drawRadar(
 			const a = Math.atan2(-k.ahead, k.right);
 			const x = c + Math.cos(a) * (r - 6 * u),
 				y = c + Math.sin(a) * (r - 6 * u);
-			const spare = k.kind === 'spare';
+			const spare = k.held;
 			if (spare)
-				// The spare (#676): its plane just inside its pip, both solid.
+				// The spare (#676), the disc and the stereo (#690): the mark just inside its pip, both solid.
 				mark(
 					g,
 					p,
-					'spare',
+					k.kind,
 					c + Math.cos(a) * (r - 17 * u),
 					c + Math.sin(a) * (r - 17 * u),
 					u,
@@ -289,7 +318,7 @@ export function drawRadar(
 		const lit = Math.ceil(k.lit * 3) / 3;
 		g.globalAlpha = 0.5 + 0.5 * lit;
 		const s = (1 + 0.35 * lit) * u;
-		if (k.level === 0) mark(g, p, kinds || k.kind === 'foe' ? k.kind : null, x, y, s, u, colour);
+		if (k.level === 0) mark(g, p, kinds || own(k) ? k.kind : null, x, y, s, u, colour);
 		else {
 			const d = k.level; // 1 up, -1 down
 			g.beginPath();
@@ -406,6 +435,15 @@ export function createRadarHud(
 				const spareSaid = sp ? (sp.rim ? 'rim' : 'scope') : '';
 				if ((doc.body.dataset['radarSpare'] ?? '') !== spareSaid)
 					doc.body.dataset['radarSpare'] = spareSaid;
+				// The disc and the stereo (#690), the same way.
+				for (const [kind, key] of [
+					['cassette', 'radarDisc'],
+					['stereo', 'radarStereo']
+				] as const) {
+					const m = f.contacts.find((k) => k.kind === kind);
+					const said = m ? (m.rim ? 'rim' : 'scope') : '';
+					if ((doc.body.dataset[key] ?? '') !== said) doc.body.dataset[key] = said;
+				}
 			} else {
 				hide();
 				if (craft) sound = r.craft(craft, dtMs);
