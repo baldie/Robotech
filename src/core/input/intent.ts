@@ -15,6 +15,11 @@ export interface InputIntent {
 	 * the yaw and the roll both turn them, as before.
 	 */
 	ground?: GroundSteer;
+	/**
+	 * Battloid's thruster hop (#705, core/guardian/hop): the jump's press this
+	 * step, consumed by the run. Absent reads as none.
+	 */
+	hop?: boolean;
 }
 
 /** What the player is flying with: it picks the prompts and the HUD's reticle. */
