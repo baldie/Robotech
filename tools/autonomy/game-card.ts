@@ -9,9 +9,9 @@
 // CARD_TURN, CARD_SCRIPT and CARD_PAGE (below) bring something into frame or the HUD into the shot.
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { chromium, type Page } from 'playwright';
+import type { Page } from 'playwright';
 import sharp from 'sharp';
-import { CHROMIUM_ARGS } from '../release/boot-check.ts';
+import { launchChromium } from '../release/chromium.ts';
 import { waitForFrames } from '../release/frames.ts';
 import { serveDir } from '../visual/serve.ts';
 import { cardQuery } from './card-query.ts';
@@ -31,7 +31,7 @@ const [VW, VH] = (process.env['CARD_VIEWPORT'] ?? '1280x720').split('x').map(Num
 const PHONE = process.env['CARD_PHONE'] === '1';
 
 const served = await serveDir(resolve(import.meta.dirname, '../../dist'));
-const browser = await chromium.launch({ args: CHROMIUM_ARGS });
+const browser = await launchChromium();
 const shots: Buffer[] = [];
 const captions: string[] = [];
 // Closed whatever happens, so a failed variant never strands a Chromium.

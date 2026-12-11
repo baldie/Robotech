@@ -40,6 +40,11 @@
 | `npm run ci:fast` | **The edit loop.** Typecheck, format, lint and every test but `*.bake.test.ts` and `*.sweep.test.ts`, in parallel, with caches: ~15–20 s. No asset bake, sweep, build or visual (#287, #472) |
 | `npm run ci` | The whole gate. Run it once before you push. `.github/workflows/ci.yml` runs the same stages on every PR and push to `main` |
 
+**Chromium for the Playwright tools** (#873). Every tool launches it through
+`launchChromium()` in `tools/release/chromium.ts`: set `CHROMIUM_PATH` to use
+another browser binary; with it unset, a container's newest
+`/opt/pw-browsers/chromium*` is used only when Playwright's own is missing.
+
 **What a PR re-checks** (#287). `tools/ci/scope.ts` reads the PR's diff. The
 asset tier (`*.bake.test.ts`, `assets`, `assets:verify`) runs only when the
 pipeline, `assets/`, `public/assets/`, `public/decoders/`, the deps, or a file
@@ -201,7 +206,8 @@ the pinned issue labelled `autonomy-control`. The daily nudge posts there too.
 `gh` with a one-hour app token that never leaves the child process. Do not use
 plain `gh`, which is David's own login, and never post anything that reads as
 his verdict. `npx tsx tools/autonomy/app-token.ts --check` proves the app
-works.
+works. In a cloud session the app key comes from the `ROBOTECH_APP_PEM` env var
+(the full PEM, literal `\n` allowed) instead of `~/.robotech-runner/app.pem` (#877).
 
 **Releasing a claim without a PR:** remove `in-progress` and post
 `<!-- release: <who> run=<id> -->` with one line on why. `in-progress` with no

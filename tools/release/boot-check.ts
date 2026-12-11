@@ -6,10 +6,12 @@
 // Reads VERCEL_AUTOMATION_BYPASS_SECRET (deployment URLs sit behind Vercel
 // Authentication) and BOOT_READY_TIMEOUT_MS / BOOT_FLIGHT_MS from the env.
 import { pathToFileURL } from 'node:url';
-import { chromium } from 'playwright';
+import { launchChromium } from './chromium.ts';
 import { diagnoseUrl, unexpectedErrors } from './console.ts';
 import { describeProgress, frameCount, passIntro, pollFrames, waitForFrames } from './frames.ts';
 import { PROBE_TIMEOUT_MS, flightWait } from './intro-wait.ts';
+
+export { CHROMIUM_ARGS } from './chromium.ts';
 
 export type BootResult =
 	{ ok: true; frames: number } | { ok: false; reason: string; errors: string[] };
@@ -20,12 +22,6 @@ export interface BootOptions {
 	flightMs?: number | undefined;
 }
 
-/** Chromium no longer falls back to software WebGL by itself. */
-export const CHROMIUM_ARGS = [
-	'--use-gl=angle',
-	'--use-angle=swiftshader-webgl',
-	'--enable-unsafe-swiftshader'
-];
 const MIN_FRAMES = 30;
 
 export async function bootCheck(url: string, opts: BootOptions = {}): Promise<BootResult> {
@@ -37,7 +33,7 @@ export async function bootCheck(url: string, opts: BootOptions = {}): Promise<Bo
 		reason,
 		errors: unexpectedErrors(errors)
 	});
-	const browser = await chromium.launch({ args: CHROMIUM_ARGS });
+	const browser = await launchChromium();
 	try {
 		const context = await browser.newContext({
 			viewport: { width: 1280, height: 720 },
