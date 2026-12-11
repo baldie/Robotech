@@ -127,6 +127,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
 		issue: 690
+	}),
+	// `?hopcracks=on` (core/guardian/hopCracks pickHopCracks, render/city/crackKit): a
+	// Battloid landing a thruster hop cracks the street or roof under its feet.
+	toggle({
+		param: 'hopcracks',
+		on: 'on',
+		label: 'Hop cracks',
+		about:
+			'A Battloid landing a thruster hop cracks the street or the roof under its feet in inked lines, and the cracks stay',
+		issue: 804
 	})
 ];
 
