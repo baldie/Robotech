@@ -103,6 +103,7 @@ import {
 } from './core/arrival/arrival';
 import { doorsWanted } from './core/arrival/doors';
 import { pickRaids, raidView, shutterWanted } from './core/waves/raid';
+import { shutterSlams, slamFalloff } from './core/audio/raidShutter';
 import { createLetterbox } from './ui/hud/letterbox';
 import { createArrivalFlow } from './core/arrival/flow';
 import type { CityBiome } from './render/city/biome';
@@ -1421,6 +1422,8 @@ let doorAudio: DoorAudio | null = null;
 /** The blast doors' sound (#658), loaded with the first doors. */
 let blastDoorAudio: BlastDoorAudio | null = null;
 let blastDoorAsked = false;
+// Whether each raid hole's shutter was wanted open last frame (#834): a slam sounds as one shuts (#850).
+let shuttersOpen: readonly boolean[] = [];
 /** A broken pane's glitter this near (m) a foot crunches under it. */
 const GLASS_UNDERFOOT_M = 0.6;
 /** A foot of the pilot's came down at `at`: the floor's step, or glass's; heavier for a landing. */
@@ -2668,11 +2671,16 @@ engine.runRenderLoop(() => {
 		}
 		// A raid's holes (#834): torn open, space through them, shutters shut behind each wave.
 		const holes = run.raid?.holes ?? [];
-		arrivalCity.holes(
-			holes,
-			holes.map((_, i) => shutterWanted(holes, i, foes)),
-			dt
-		);
+		const wanted = holes.map((_, i) => shutterWanted(holes, i, foes));
+		arrivalCity.holes(holes, wanted, dt);
+		// David's airlock close (#850 C) at each hole whose shutter starts down, heard from the cutscene's eye.
+		const ear = raidEye ?? eye;
+		for (const i of shutterSlams(shuttersOpen, wanted)) {
+			const at = holes[i]!.hole;
+			const d = ear ? Math.hypot(at.x - ear.eye.x, at.y - ear.eye.y, at.z - ear.eye.z) : NaN;
+			engineSound.film.shutterSlam(slamFalloff(d), alarmVoice(at, ear).pan);
+		}
+		shuttersOpen = wanted;
 	}
 	// The HUD rides the descent hidden and powers up at the handover, as it
 	// does off the catapult (ui/intro.css, #180).

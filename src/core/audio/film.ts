@@ -55,7 +55,16 @@ export const FILM_CLIPS = {
 	single_laser_fired_1: { lufs: -8.2, peakDb: 1.6, seconds: 1.008, start: 0.1 },
 	single_laser_fired_2: { lufs: -8.6, peakDb: -0.9, seconds: 1.003, start: 0.19 },
 	veritech_gunfire: { lufs: -8.9, peakDb: 0.1, seconds: 5.016, start: 0.13 },
-	veritech_transform: { lufs: -10.1, peakDb: -0.5, seconds: 2.216, start: 0.35 }
+	veritech_transform: { lufs: -10.1, peakDb: -0.5, seconds: 2.216, start: 0.35 },
+	/*
+	 * David's airlock close (#850 C), supplied as a 48 kHz stereo WAV
+	 * (assets/audio/sfx/airlock_close.wav), so unlike the clips above its .ogg
+	 * and .m4a are both encoded from it (tools/audio/sfx-loops SFX_ONESHOTS),
+	 * cut to core/audio/raidShutter AIRLOCK_TRIM: the last of the rush, the
+	 * clang 0.65 s in, the hiss dying away. Measured on the files as shipped,
+	 * the peak the louder codec's (the AAC).
+	 */
+	airlock_close: { lufs: -16.4, peakDb: -0.9, seconds: 2.37 }
 } as const;
 
 export type FilmClip = keyof typeof FILM_CLIPS;
@@ -155,7 +164,14 @@ export const FILM_USES = {
 	 * the pod jump's two takes in turn, at its level. Heard at the ear, so as
 	 * loud as a pod jumping right beside it. Taste call (taste:audio).
 	 */
-	hop: { clips: ['mech_jump_1', 'mech_jump_2'], lufs: -22 }
+	hop: { clips: ['mech_jump_1', 'mech_jump_2'], lufs: -22 },
+	/**
+	 * A raid's emergency shutter slamming shut behind the last of a wave
+	 * (#834, card #850 C, core/audio/raidShutter): David's airlock close, at
+	 * the hole, 4 LU under the wall blast that opened it (breachBlast -18),
+	 * falling off past SHUTTER_SLAM.near. Taste call (taste:audio).
+	 */
+	shutterSlam: { clips: ['airlock_close'], lufs: -22 }
 } as const satisfies Record<string, FilmUse>;
 
 export type FilmUseName = keyof typeof FILM_USES;
@@ -182,7 +198,8 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	foeActuator: { clips: ['actuator'], lufs: -22 },
 	foeStep: { clips: ['mech_footstep'], lufs: -23 },
 	foeJump: { clips: [], lufs: -22 },
-	hop: { clips: [], lufs: -22 }
+	hop: { clips: [], lufs: -22 },
+	shutterSlam: { clips: [], lufs: -22 }
 };
 
 /** One stretch of a clip the gun pod chains: from and to, seconds into the file. */
