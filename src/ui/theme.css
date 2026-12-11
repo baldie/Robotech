@@ -495,9 +495,10 @@ nav button:focus-visible::before,
 	background: var(--ui-phos);
 	box-shadow: 0 0 0 var(--ui-ink-width) var(--ui-ink);
 }
+/* The gun reticle: its size comes from ui/hud/reticleSize (#837). */
 #reticle {
-	width: 1.4rem;
-	height: 1.4rem;
+	width: var(--reticle-size, 2.8rem);
+	height: var(--reticle-size, 2.8rem);
 	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6' stroke='%23000' stroke-width='4'/%3E%3Cpath d='M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6' stroke='%238dffa8' stroke-width='1.6'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }
@@ -623,6 +624,33 @@ nav button:focus-visible::before,
 }
 @media (prefers-reduced-motion: reduce) {
 	#alert-mark.pop {
+		animation: none;
+	}
+}
+/* The note over a Zentraedi Minmei's song holds (#761): an eighth note drawn
+   in SVG, never the emoji font, the cassette's pink (#ffa3e6) ink-outlined
+   like the shop marks (#690). A fixed size on screen whatever the range. It
+   bobs and sways gently to the song, on twos (#505: 12 steps a second); still with reduced motion. A guess for a
+   taste:ui card. */
+.song-mark > span {
+	display: block;
+	width: 2.6rem;
+	height: 2.6rem;
+	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cg stroke='%23000' stroke-width='4' stroke-linejoin='round' fill='%23000'%3E%3Cellipse cx='11' cy='24' rx='6.2' ry='4.6' transform='rotate(-22 11 24)'/%3E%3Cpath d='M15 23V4h3c0 4 8 6 8 13 0 2-1 4-2 5 1-5-3-8-6-9v10z'/%3E%3C/g%3E%3Cg fill='%23ffa3e6'%3E%3Cellipse cx='11' cy='24' rx='6.2' ry='4.6' transform='rotate(-22 11 24)'/%3E%3Cpath d='M15 23V4h3c0 4 8 6 8 13 0 2-1 4-2 5 1-5-3-8-6-9v10z'/%3E%3C/g%3E%3C/svg%3E")
+		center / contain no-repeat;
+	transform-origin: 50% 100%;
+	animation: song-bob 1.6s steps(19, jump-none) infinite alternate;
+}
+@keyframes song-bob {
+	from {
+		transform: translateY(0) rotate(-8deg);
+	}
+	to {
+		transform: translateY(-0.35rem) rotate(8deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.song-mark > span {
 		animation: none;
 	}
 }
@@ -1133,7 +1161,7 @@ body[data-telemetry='boot'] #lock {
 		background: var(--ui-focus);
 	}
 	/* The thumb buttons: spaced uppercase, a size down. */
-	:root:root :is(#transform, #battloid, #fire, #missile, #exit) {
+	:root:root :is(#transform, #battloid, #fire, #missile, #hop, #exit) {
 		font-size: var(--ui-step--1);
 		font-weight: var(--ui-weight);
 		text-transform: uppercase;

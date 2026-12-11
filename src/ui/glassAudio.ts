@@ -169,7 +169,9 @@ export function createGlassAudio(
 			state = step.state;
 			const play = step.play;
 			if (!play) return;
-			const { ctx, out } = bus;
+			const { ctx } = bus;
+			// The pilot's own building's windows stay clear; every other's is outside (#719).
+			const out = (play.inside ? bus.out : bus.outside) ?? bus.out;
 			while (playing.length >= voices) playing.shift()!.stop();
 			const source = ctx.createBufferSource();
 			source.buffer = sounds[play.variant]!;

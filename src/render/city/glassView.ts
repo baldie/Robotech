@@ -895,7 +895,9 @@ export function createGlassKit(
 
 	const heardOf = (b: Break, eye: Vec3): Heard => ({
 		distance: Math.hypot(b.pane.x - eye.x, b.pane.y - eye.y, b.pane.z - eye.z),
-		shop: b.pane.shop
+		shop: b.pane.shop,
+		// Its id opens on its building (core/city/glass Pane), for the muffle (#719).
+		building: Number.parseInt(b.pane.id, 10)
 	});
 
 	return {

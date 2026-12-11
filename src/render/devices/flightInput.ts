@@ -118,6 +118,12 @@ export interface FlightInputOptions {
 	 * intent carries the ground reading. False with `?strafe=off`. Default on.
 	 */
 	strafe?: boolean;
+	/**
+	 * The trigger outside Guardian too (#855): the left button and Q fire the
+	 * Fighter's gun in space, as they do in the city. False with
+	 * `?mousefire=off` (a debug kill switch): only where Guardian is, as before.
+	 */
+	mouseFire?: boolean;
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
@@ -125,6 +131,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let invertPitch = opts.invertPitch ?? false;
 	let invertWheel = opts.invertWheel ?? false;
 	let guardian = opts.guardian ?? false;
+	const triggerEverywhere = opts.mouseFire ?? true;
+	/** The gun's trigger is taken (#220): where Guardian is, or everywhere (#855). */
+	const triggerLive = () => guardian || triggerEverywhere;
 	const strafe = opts.strafe ?? true;
 	const transformKey = (code: string) =>
 		guardian && (KEYS.transform as readonly string[]).includes(code);
@@ -223,7 +232,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	const pressUp = (source: string) => tapHold.up(source);
 	// The gun pod's trigger (#220): Q, the mouse's left button on the canvas, the
 	// on-screen Fire button, or the active pad's right trigger while it is armed.
-	const fireKey = (code: string) => guardian && (KEYS.fire as readonly string[]).includes(code);
+	const fireKey = (code: string) =>
+		triggerLive() && (KEYS.fire as readonly string[]).includes(code);
 	let armed = false;
 	/** Armed in Fighter (#547): the right trigger stays the throttle, and B fires. */
 	let armedFighter = false;
@@ -237,6 +247,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	const missileKey = (code: string) => (KEYS.missile as readonly string[]).includes(code);
 	let missilePending = false;
 	const padMissileHeld = new Set<number>();
+	// Battloid's thruster hop (#705): the jump's own control, as on foot (#416),
+	// Space and the pad's X, where Guardian is and the pilot is in the machine;
+	// on a phone its own button. One hop a press, consumed by the step's intent.
+	const hopKey = (code: string) =>
+		guardian && !foot && (KEYS.jump as readonly string[]).includes(code);
+	let hopPending = false;
+	const padHopHeld = new Set<number>();
 
 	const flightFocused = () =>
 		!document.hidden &&
@@ -262,6 +279,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		transformPending = false;
 		battloidPending = false;
 		missilePending = false;
+		hopPending = false;
 		exitPending = false;
 		buttonExitHeld = false;
 		lookX = 0;
@@ -294,8 +312,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				!lockOnClick(foot, mouseLook, locked())
 			)
 				usePending = true;
-			// The mouse's left button holds the gun's trigger (#220), where Guardian is.
-			if (event.pointerType === 'mouse' && event.button === 0 && guardian) mouseFire = true;
+			// The mouse's left button holds the gun's trigger (#220): in the city, and
+			// in space too (#855), where the Fighter's gun fires down the nose.
+			if (event.pointerType === 'mouse' && event.button === 0 && triggerLive()) mouseFire = true;
 			// Its right button launches the missiles (#221).
 			if (event.pointerType === 'mouse' && event.button === 2) missilePending = true;
 			if (event.pointerType !== 'touch') return;
@@ -501,7 +520,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 					fireKey(event.code) ||
 					missileKey(event.code) ||
 					exitKey(event.code) ||
-					footKey(event.code)
+					footKey(event.code) ||
+					hopKey(event.code)
 				)
 			)
 				return;
@@ -513,6 +533,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				if (exitKey(event.code)) exitPending = true;
 				if (transformKey(event.code)) pressDown('key');
 				if (missileKey(event.code)) missilePending = true;
+				if (hopKey(event.code)) hopPending = true;
 				useMouse();
 			}
 		},
@@ -581,6 +602,13 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				if (!awaitRelease) missilePending = true;
 				padMissileHeld.add(pad.index);
 			} else if (!missile) padMissileHeld.delete(pad.index);
+			// The pad's X hops a Battloid (#705), once a press: the missiles' button, idle on its legs.
+			const hop =
+				guardian && !foot && PAD.jump.some((index) => pad.buttons[index]?.pressed ?? false);
+			if (hop && !padHopHeld.has(pad.index)) {
+				if (!awaitRelease) hopPending = true;
+				padHopHeld.add(pad.index);
+			} else if (!hop) padHopHeld.delete(pad.index);
 			if (awaitRelease && active(commands)) blocked.add(pad.index);
 			if (!active(commands)) blocked.delete(pad.index);
 			if (blocked.has(pad.index)) continue;
@@ -602,6 +630,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			}
 		for (const index of blocked) if (!connected.has(index)) blocked.delete(index);
 		for (const index of padMissileHeld) if (!connected.has(index)) padMissileHeld.delete(index);
+		for (const index of padHopHeld) if (!connected.has(index)) padHopHeld.delete(index);
 		for (const index of history.keys()) if (!connected.has(index)) history.delete(index);
 		if (activePad !== null && !connected.has(activePad)) {
 			activePad = null;
@@ -766,7 +795,11 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		};
 		throttle = Math.max(0, Math.min(1, throttle + (commands.throttleRate * dtMs) / 2000));
 		const { pitch, yaw, roll, boost } = commands;
-		if (!strafe) return { pitch, yaw, roll, boost, throttle };
+		// The hop's press (#705), consumed here: the run reads it from the intent.
+		const hop = hopPending && guardian && !foot;
+		hopPending = false;
+		const pressed = hop ? { hop } : {};
+		if (!strafe) return { pitch, yaw, roll, boost, throttle, ...pressed };
 		// Guardian and Battloid (#657): the same devices, read for the ground.
 		const keysGround = keyGround({
 			left: down('rollLeft'),
@@ -776,7 +809,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		});
 		const ground: GroundSteer =
 			padCommands?.ground ?? (steer ? addGround(keysGround, steer.ground) : keysGround);
-		return { pitch, yaw, roll, boost, throttle, ground };
+		return { pitch, yaw, roll, boost, throttle, ground, ...pressed };
 	}
 	return {
 		pollFrame,
@@ -820,6 +853,10 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		/** The on-screen Transform button (#218): one tap, for a keyboard click. */
 		pressTransform() {
 			transformPending = true;
+		},
+		/** The on-screen Hop button's tap (#705). */
+		pressHop() {
+			hopPending = true;
 		},
 		/** The on-screen Missiles button's tap (#221). */
 		pressMissile() {

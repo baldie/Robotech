@@ -22,6 +22,12 @@
  *   sound.
  * - **Guns** along its pod, that heat as they fire and lock when hot.
  *
+ * - **Turning joints with weight** (#790). The legs and the pod take a turn
+ *   motor through a lag and a deadband (`turnEase`, `turnDead`), and a
+ *   joint that starts a turn one way cannot swing back for `turnHoldMs`: it
+ *   holds still instead. A held turn spins up in a quarter second; a motor
+ *   flipping sign each decision (the trained mind's habit at its limits)
+ *   comes out a hold, not a left-right twitch ten times a second.
  * One rule here is hand-coded behaviour, not a constraint (#697): **trigger
  * discipline**. Its guns answer the fire motor only while it has a cue: it
  * saw the pilot or the Veritech, or heard the player, in the last
@@ -33,6 +39,7 @@
  * The same code steps it in the game (core/mind/learned) and in the headless
  * training sim (tools/mind/sim.ts). Engine-free and deterministic.
  */
+import { raycast, type Box } from '../collision/proxy';
 import { GLAUG_BOOSTERS, lowAhead, type Hover } from './boosters';
 import { runNet, type Net, type NetShape } from './net';
 import {
@@ -90,7 +97,15 @@ export const REGULT = {
 	spread: 2.5 * DEG,
 	range: 450,
 	/** Trigger discipline (#697): its guns answer only this long after it saw its quarry or heard the player, seconds. */
-	cueSeconds: 4
+	cueSeconds: 4,
+	/**
+	 * Its turning joints (#790): a turn motor eases in over `turnEase` seconds,
+	 * one eased under `turnDead` turns nothing, and a joint swings back the
+	 * other way no sooner than `turnHoldMs` after it started a turn.
+	 */
+	turnEase: 0.25,
+	turnDead: 0.3,
+	turnHoldMs: 400
 } as const;
 
 /** A pod's body as `move` steps it: the Regult's, or another pod's (#770). */
@@ -123,6 +138,8 @@ export interface Actor {
 	readonly height: number;
 	readonly radius: number;
 	readonly category: Category;
+	/** Kneeling behind cars it flipped (#704, guardian/flipCar): their shelters. Absent: none. */
+	readonly behind?: readonly Box[];
 }
 
 /** A sound in the world: where, how far it carries, and whose. */
@@ -144,6 +161,18 @@ interface Memory {
 /** The motors, each -1..1: steer the legs, swing the pod, pace, jump (thrust), fire. */
 export const MOTORS = ['steer', 'look', 'pace', 'jump', 'fire'] as const;
 
+/**
+ * A turning joint (#790): its motor as eased so far (-1..1), which way it
+ * last started turning (0 for never), and ms since.
+ */
+export interface Joint {
+	readonly eased: number;
+	readonly way: -1 | 0 | 1;
+	readonly ms: number;
+}
+
+export const JOINT_AT_REST: Joint = { eased: 0, way: 0, ms: 0 };
+
 export interface RegultBody {
 	/** Its body's centre; its soles are `stand` under. */
 	readonly x: number;
@@ -152,6 +181,11 @@ export interface RegultBody {
 	/** Where its legs face (rad about +y, 0 = +z), and its pod off that. */
 	readonly yaw: number;
 	readonly head: number;
+	/** Its legs' and its pod's turning joints (#790): what the steer and look motors move. */
+	readonly hips: Joint;
+	readonly neck: Joint;
+	/** Where its pod faces, held like a joint (`eased` unused): it steadies its eyes. */
+	readonly gaze: Joint;
 	/** Ground speed along its legs, and its rise, m/s. */
 	readonly speed: number;
 	readonly vy: number;
@@ -182,6 +216,9 @@ export function createBody(x: number, y: number, z: number, yaw: number): Regult
 		z,
 		yaw,
 		head: 0,
+		hips: JOINT_AT_REST,
+		neck: JOINT_AT_REST,
+		gaze: JOINT_AT_REST,
 		speed: 0,
 		vy: 0,
 		grounded: false,
@@ -284,6 +321,8 @@ export function look(
 			if (!nearer) return;
 			if (!clearLine(w, b.x, eye, b.z, t.x, t.y + t.height * 0.7, t.z)) return;
 		}
+		if (actor && blockedBy((t as Actor).behind, b.x, eye, b.z, t.x, t.y + t.height * 0.7, t.z))
+			return;
 		for (let i = lo; i <= hi; i++) if (d < best[i * C + c]!) best[i * C + c] = d;
 		if (actor && d < sawAt) {
 			sawAt = d;
@@ -426,6 +465,37 @@ export interface Moved {
 	readonly stepped: 'step' | 'land' | null;
 }
 
+/**
+ * A turn motor through its joint (#790): eased toward `cmd` over
+ * `REGULT.turnEase`, nothing under `REGULT.turnDead` and full at full, and
+ * held still rather than swung back within `REGULT.turnHoldMs` of starting a
+ * turn. `turn` is the share of its full rate it turns this step, -1..1.
+ */
+export function bend(
+	j: Joint,
+	cmd: number,
+	dtMs: number,
+	R: PodBody = REGULT
+): { joint: Joint; turn: number } {
+	const eased = j.eased + (cmd - j.eased) * (1 - Math.exp(-dtMs / 1000 / R.turnEase));
+	const over = Math.abs(eased) - R.turnDead;
+	const held = hold(j, over > 0 ? (Math.sign(eased) * over) / (1 - R.turnDead) : 0, dtMs, R);
+	return { joint: { ...held.joint, eased }, turn: held.turn };
+}
+
+/** A turn through a joint's hold (#790): 0 if it would swing back within `REGULT.turnHoldMs` of starting. */
+function hold(j: Joint, turn: number, dtMs: number, R: PodBody): { joint: Joint; turn: number } {
+	let way = j.way;
+	let ms = j.ms + dtMs;
+	const now = (Math.abs(turn) > 1e-9 ? Math.sign(turn) : 0) as -1 | 0 | 1;
+	if (now !== 0 && now !== way) {
+		if (way !== 0 && ms < R.turnHoldMs) return { joint: { ...j, ms }, turn: 0 };
+		way = now;
+		ms = 0;
+	}
+	return { joint: { ...j, way, ms }, turn };
+}
+
 /** The stride of its footfalls, metres (core/foes/pods GAIT). */
 const STRIDE = 9;
 
@@ -433,8 +503,15 @@ const STRIDE = 9;
 export function move(b: RegultBody, w: MindWorld, dtMs: number, R: PodBody = REGULT): Moved {
 	const dt = dtMs / 1000;
 	const [steer = 0, lookCmd = 0, pace = 0, jump = 0, fire = 0] = b.motor;
-	const yaw = wrap(b.yaw + steer * R.bodyTurn * dt);
-	const head = Math.max(-R.headLimit, Math.min(R.headLimit, b.head + lookCmd * R.headTurn * dt));
+	const hips = bend(b.hips, steer, dtMs, R);
+	const neck = bend(b.neck, lookCmd, dtMs, R);
+	const yaw = wrap(b.yaw + hips.turn * R.bodyTurn * dt);
+	const limit = (h: number) => Math.max(-R.headLimit, Math.min(R.headLimit, h));
+	let head = limit(b.head + neck.turn * R.headTurn * dt);
+	// It steadies its eyes (#790): where its pod faces swings back no sooner than its joints
+	// do. Inside the hold the pod counters what the legs turn, as far as its neck allows.
+	const gaze = hold(b.gaze, wrap(yaw - b.yaw) + head - b.head, dtMs, R);
+	if (gaze.turn === 0) head = limit(b.head - wrap(yaw - b.yaw));
 	const want = ((pace + 1) / 2) * R.top;
 	const speed =
 		b.speed +
@@ -502,6 +579,9 @@ export function move(b: RegultBody, w: MindWorld, dtMs: number, R: PodBody = REG
 			z,
 			yaw,
 			head,
+			hips: hips.joint,
+			neck: neck.joint,
+			gaze: gaze.joint,
 			speed: bumped ? speed * 0.5 : speed,
 			vy,
 			grounded,
@@ -565,7 +645,29 @@ export function onTarget(b: RegultBody, w: MindWorld, a: Actor): boolean {
 	if (d > REGULT.range) return false;
 	const off = Math.abs(wrap(Math.atan2(dx, dz) - headingOf(b)));
 	if (off > Math.max(REGULT.spread, Math.atan2(a.radius, Math.max(d, 0.1)))) return false;
-	return clearLine(w, m.x, m.y, m.z, a.x, a.y + a.height * 0.5, a.z);
+	return (
+		clearLine(w, m.x, m.y, m.z, a.x, a.y + a.height * 0.5, a.z) &&
+		!blockedBy(a.behind, m.x, m.y, m.z, a.x, a.y + a.height * 0.5, a.z)
+	);
+}
+
+/** Whether the line from a to b crosses one of the shelters (#704). */
+function blockedBy(
+	behind: readonly Box[] | undefined,
+	ax: number,
+	ay: number,
+	az: number,
+	bx: number,
+	by: number,
+	bz: number
+): boolean {
+	if (!behind?.length) return false;
+	const dx = bx - ax,
+		dy = by - ay,
+		dz = bz - az;
+	const d = Math.hypot(dx, dy, dz);
+	if (d < 1e-6) return false;
+	return raycast(behind, { x: ax, y: ay, z: az }, { x: dx / d, y: dy / d, z: dz / d }, d) !== null;
 }
 
 /** The cars a body on the street stands on now: what it crushes. */

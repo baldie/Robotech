@@ -933,9 +933,25 @@ describe('the gun pod’s trigger (#220)', () => {
 		expect(input.firing).toBe(false);
 	});
 
-	it('takes neither Q nor the click without Guardian', () => {
+	it('takes the click and Q without Guardian: the Fighter’s gun in space (#855)', () => {
 		input.dispose();
 		input = createFlightInput(canvas as unknown as HTMLCanvasElement);
+		mouse('pointerdown');
+		expect(input.firing).toBe(true);
+		mouse('pointerup', window);
+		expect(input.firing).toBe(false);
+		expect(emit(canvas, 'keydown', { code: 'KeyQ' }).defaultPrevented).toBe(true);
+		expect(input.firing).toBe(true);
+		emit(canvas, 'keyup', { code: 'KeyQ' });
+		// The right button stays the missiles'.
+		emit(canvas, 'pointerdown', { pointerType: 'mouse', button: 2 });
+		expect(input.firing).toBe(false);
+		expect(input.consumeMissile()).toBe(true);
+	});
+
+	it('takes neither Q nor the click without Guardian under ?mousefire=off (#855)', () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { mouseFire: false });
 		expect(emit(canvas, 'keydown', { code: 'KeyQ' }).defaultPrevented).toBe(false);
 		mouse('pointerdown');
 		expect(input.firing).toBe(false);
@@ -1198,5 +1214,53 @@ describe('strafing on the ground (#657)', () => {
 		const step = input.sampleStep(16);
 		expect(step.roll).toBe(1);
 		expect(step.ground).toBeUndefined();
+	});
+});
+
+describe('Battloid’s thruster hop (#705)', () => {
+	beforeEach(() => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
+	});
+
+	it('Space hops once a press, in the step’s intent; a repeat is no press', () => {
+		expect(emit(canvas, 'keydown', { code: 'Space' }).defaultPrevented).toBe(true);
+		expect(input.sampleStep(16).hop).toBe(true);
+		expect(input.sampleStep(16).hop).toBeUndefined();
+		emit(canvas, 'keydown', { code: 'Space', repeat: true });
+		expect(input.sampleStep(16).hop).toBeUndefined();
+		emit(canvas, 'keyup', { code: 'Space' });
+	});
+
+	it('leaves Space to the page without Guardian, and to the pilot’s jump on foot', () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement);
+		expect(emit(canvas, 'keydown', { code: 'Space' }).defaultPrevented).toBe(false);
+		expect(input.sampleStep(16).hop).toBeUndefined();
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
+		input.setFoot(true);
+		emit(canvas, 'keydown', { code: 'Space' });
+		input.setFoot(false);
+		expect(input.sampleStep(16).hop).toBeUndefined();
+	});
+
+	it('the pad’s X and the on-screen button hop too', () => {
+		const p = pad(0);
+		pads = [p];
+		input.pollFrame();
+		p.buttons[2] = { pressed: true, value: 1 };
+		input.pollFrame();
+		expect(input.sampleStep(16).hop).toBe(true);
+		input.pollFrame();
+		expect(input.sampleStep(16).hop).toBeUndefined();
+		input.pressHop();
+		expect(input.sampleStep(16).hop).toBe(true);
+	});
+
+	it('a reset forgets a press', () => {
+		input.pressHop();
+		input.clear();
+		expect(input.sampleStep(16).hop).toBeUndefined();
 	});
 });
