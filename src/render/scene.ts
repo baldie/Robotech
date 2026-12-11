@@ -380,6 +380,8 @@ export async function createScene(
 		tagWorld(meshes);
 		lighting.shade(meshes);
 		meshes[0]!.parent = aircraftHeading;
+		// Its shadow cast through one stand-in while it holds a pose (#795).
+		lighting.standIn(meshes, fighter);
 		// With the autopilot the fighter flies on into the hold: draw it after the city.
 		if (autopilot) mission.drawOverBreach(meshes);
 		// The landing gear's pivots (#229), turned each frame from the run's gear.
