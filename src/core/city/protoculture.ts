@@ -12,7 +12,7 @@
 // furniture, doors, stair core and the stair hole.
 import { seeded } from '../breach/random';
 import type { Box } from '../collision/proxy';
-import { furnishInterior } from './furnish';
+import { furnishInteriorSteps } from './furnish';
 import { itemSize } from './kits';
 import { furnishOfficeFloor } from './office';
 import type { Placement } from './dressing';
@@ -167,12 +167,61 @@ function pieces(placements: readonly Placement[]): Disc[] {
 	return out;
 }
 
+/** Metres a side of nearBuckets' buckets. */
+const BUCKET = 2;
+
+/**
+ * The walls and pieces that could come within the widest clearance asked
+ * (KEEP) of a point in (x0, z0)–(x1, z1), by bucket. `at` gives a point's
+ * bucket, or null outside the area (then every one is checked).
+ */
+function nearBuckets(
+	walls: readonly Wall[],
+	stuff: readonly Disc[],
+	x0: number,
+	z0: number,
+	x1: number,
+	z1: number
+) {
+	const nx = Math.floor((x1 - x0) / BUCKET) + 1,
+		nz = Math.floor((z1 - z0) / BUCKET) + 1;
+	const buckets = Array.from({ length: nx * nz }, () => ({
+		walls: [] as Wall[],
+		stuff: [] as Disc[]
+	}));
+	// A little over the widest clearance, so rounding never drops a candidate.
+	const pad = Math.max(KEEP, WALK) + 0.05;
+	const add = (c: XZ, reach: number, put: (b: (typeof buckets)[number]) => void) => {
+		const i0 = Math.max(0, Math.floor((c[0] - reach - x0) / BUCKET)),
+			i1 = Math.min(nx - 1, Math.floor((c[0] + reach - x0) / BUCKET)),
+			j0 = Math.max(0, Math.floor((c[1] - reach - z0) / BUCKET)),
+			j1 = Math.min(nz - 1, Math.floor((c[1] + reach - z0) / BUCKET));
+		for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) put(buckets[j * nx + i]!);
+	};
+	for (const w of walls) add(w.c, Math.hypot(w.hx, w.hz) + pad, (b) => b.walls.push(w));
+	for (const s of stuff) add(s.c, s.r + pad, (b) => b.stuff.push(s));
+	return {
+		at(x: number, z: number) {
+			if (x < x0 || z < z0 || x > x1 || z > z1) return null;
+			const i = Math.min(nx - 1, Math.floor((x - x0) / BUCKET)),
+				j = Math.min(nz - 1, Math.floor((z - z0) / BUCKET));
+			return buckets[j * nx + i]!;
+		}
+	};
+}
+
 /**
  * The spots on one floor a pickup could stand on: reachable on foot, clear of
  * everything, away from doors and stairs. Sorted by position, so the same
- * floor gives the same list.
+ * floor gives the same list. `everyOne` checks each cell against every wall
+ * and piece, as before #675: the reference the tests hold the quick way to.
  */
-export function spotsOn(inside: Interior, k: number, furniture: readonly Placement[]): XZ[] {
+export function spotsOn(
+	inside: Interior,
+	k: number,
+	furniture: readonly Placement[],
+	everyOne = false
+): XZ[] {
 	const floor = inside.floors[k]!;
 	const walls = wallsOf(floor);
 	const stuff = pieces(furniture.filter((p) => p.y >= floor.y - 0.01 && p.y < floor.ceiling));
@@ -181,17 +230,6 @@ export function spotsOn(inside: Interior, k: number, furniture: readonly Placeme
 	const hole = floor.floorHole;
 	// Open wells (#409): their flights, the holes and the rails round them.
 	const wells = wellFootprints(inside, k);
-	const clear = (x: number, z: number, r: number) => {
-		for (const w of walls) if (wallDistance(w, x, z) < r) return false;
-		for (const s of stuff) if (Math.hypot(x - s.c[0], z - s.c[1]) < s.r + r) return false;
-		return true;
-	};
-	const walkable = (x: number, z: number) =>
-		insidePolygon(floor.outline, [x, z]) &&
-		rectDistance(core, x, z) > WALK &&
-		(!hole || rectDistance(hole, x, z) > WALK) &&
-		wells.every((r) => rectDistance(r, x, z) > WALK) &&
-		clear(x, z, WALK);
 
 	let x0 = Infinity,
 		x1 = -Infinity,
@@ -205,6 +243,25 @@ export function spotsOn(inside: Interior, k: number, furniture: readonly Placeme
 	}
 	const nx = Math.ceil((x1 - x0) / CELL) + 1,
 		nz = Math.ceil((z1 - z0) / CELL) + 1;
+
+	// What can block a cell, by bucket (#675): each wall and piece is listed in
+	// every bucket its reach (its own size and the widest clearance asked)
+	// overlaps, so a cell checks only those near it, not the floor's every one.
+	// The same test on fewer candidates: the same spots, many times quicker.
+	const near = nearBuckets(walls, stuff, x0, z0, x0 + (nx - 1) * CELL, z0 + (nz - 1) * CELL);
+	const clear = (x: number, z: number, r: number) => {
+		const b = everyOne ? null : near.at(x, z);
+		for (const w of b ? b.walls : walls) if (wallDistance(w, x, z) < r) return false;
+		for (const s of b ? b.stuff : stuff)
+			if (Math.hypot(x - s.c[0], z - s.c[1]) < s.r + r) return false;
+		return true;
+	};
+	const walkable = (x: number, z: number) =>
+		insidePolygon(floor.outline, [x, z]) &&
+		rectDistance(core, x, z) > WALK &&
+		(!hole || rectDistance(hole, x, z) > WALK) &&
+		wells.every((r) => rectDistance(r, x, z) > WALK) &&
+		clear(x, z, WALK);
 	const at = (i: number, j: number): XZ => [x0 + i * CELL, z0 + j * CELL];
 	const open = new Uint8Array(nx * nz);
 	for (let j = 0; j < nz; j++)
@@ -367,26 +424,49 @@ export function pickupsFor(
 	inside: Interior,
 	options: PickupOptions = {}
 ): Pickup[] {
+	const steps = pickupsSteps(layout, inside, options);
+	for (;;) {
+		const r = steps.next();
+		if (r.done) return r.value;
+	}
+}
+
+/**
+ * `pickupsFor` a slice at a time (#675): a floor's furniture, a floor's
+ * offices, a floor's spots, each a `next()`, so the work can be done a little
+ * a frame ahead of the pilot instead of all at once as they walk in. The same
+ * pickups.
+ */
+export function* pickupsSteps(
+	layout: CityLayout,
+	inside: Interior,
+	options: PickupOptions = {}
+): Generator<void, Pickup[], void> {
 	const { rnd, want, order } = plan(layout, inside);
 	if (want === 0) return [];
-	const plain = furnishInterior(inside);
+	const plain = yield* furnishInteriorSteps(inside);
 	const out: Pickup[] = [];
 	for (const k of order) {
 		if (out.length >= want) break;
 		const floor = inside.floors[k]!;
-		const furniture = options.offices ? [...plain, ...furnishOfficeFloor(inside, k)] : plain;
+		let furniture = plain;
+		if (options.offices) {
+			furniture = [...plain, ...furnishOfficeFloor(inside, k)];
+			yield;
+		}
 		const spots = spotsOn(inside, k, furniture);
 		const spot = spots[Math.floor(rnd() * spots.length)];
-		if (!spot) continue;
-		out.push({
-			id: `${inside.id}.${k}`,
-			kind: 'crystal',
-			building: inside.id,
-			floor: k,
-			x: spot[0],
-			y: floor.y,
-			z: spot[1]
-		});
+		if (spot)
+			out.push({
+				id: `${inside.id}.${k}`,
+				kind: 'crystal',
+				building: inside.id,
+				floor: k,
+				x: spot[0],
+				y: floor.y,
+				z: spot[1]
+			});
+		yield;
 	}
 	return out.sort((a, b) => a.floor - b.floor);
 }

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createInteriors } from './interior';
 import { macrossCity } from './levels';
 import { furnishOfficeFloor } from './office';
-import { furnishInterior } from './furnish';
+import { furnishFloor } from './furnish';
+import { seeded } from '../breach/random';
 
 const city = macrossCity(5);
 const interiors = createInteriors(city, 64);
@@ -21,7 +22,11 @@ describe('office interiors timing (#317)', () => {
 			}
 			return Math.min(...runs);
 		};
-		const before = time(() => furnishInterior(inside));
+		// furnishInterior keeps what it worked out (#675): time the work itself, every floor.
+		const before = time(() => {
+			const rnd = seeded(inside.seed * 31 + 318);
+			for (const floor of inside.floors) furnishFloor(inside, floor, rnd);
+		});
 		let worst = 0;
 		for (let k = 0; k < inside.floors.length; k++)
 			worst = Math.max(
