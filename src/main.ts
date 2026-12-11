@@ -1421,10 +1421,11 @@ function depotFrame(eye: Vec3, live: boolean) {
 	if (document.body.dataset['toolkit'] !== said) document.body.dataset['toolkit'] = said;
 }
 let cassetteView: CassetteView | null = null;
-/** Where a shop's mark sits while flying (#690): its billboard's middle, or over its door without one. */
+/** Where a shop's mark sits while flying (#690): over its billboard, or over its door without one. */
 function shopPoint(kind: ShopMarkKind, sites: CassetteSites, boards: readonly ShopBoard[]): Vec3 {
 	const b = boards.find((x) => x.shop === (kind === 'disc' ? 'records' : 'radio'));
-	if (b) return { x: b.x, y: b.y + b.height / 2, z: b.z };
+	// Just over its top edge, clear of its lettering.
+	if (b) return { x: b.x, y: b.y + b.height + 4, z: b.z };
 	const at = (kind === 'disc' ? sites.store : sites.stereo).at;
 	return { x: at.x, y: at.y + 6, z: at.z };
 }
