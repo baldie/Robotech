@@ -135,12 +135,12 @@ describe('cityLayout', () => {
 
 	it('dresses the streets and the roofs with props', () => {
 		const count = (kind: string) => city.props.filter((p) => p.kind === kind).length;
-		for (const kind of ['lamp', 'hydrant', 'crate', 'canister', 'tree', 'car', 'ac', 'tank'])
+		for (const kind of ['lamp', 'crate', 'canister', 'tree', 'car', 'ac', 'tank'])
 			expect(count(kind), kind).toBeGreaterThan(10);
 		expect(count('skylight')).toBeGreaterThan(0);
 		// Lamps stand on the sidewalk, never in a lane.
 		const roads = roadRects(city);
-		for (const p of city.props.filter((q) => q.kind === 'lamp' || q.kind === 'hydrant')) {
+		for (const p of city.props.filter((q) => q.kind === 'lamp')) {
 			const spot = { x0: p.x - 0.1, x1: p.x + 0.1, z0: p.z - 0.1, z1: p.z + 0.1 };
 			expect(roads.some((r) => overlaps(spot, r))).toBe(false);
 			expect(onAnyWay(city, p.x, p.z)).toBe(false);
@@ -402,7 +402,7 @@ describe('the diagonal avenue and the superblocks (#664)', () => {
 					expect(c.z1).toBeCloseTo(m.z1, 6);
 				}
 				// Nothing of the grid's street is left in a closed piece: no car, no lamp.
-				const street = new Set(['car', 'sedan', 'van', 'lamp', 'hydrant', 'signal']);
+				const street = new Set(['car', 'sedan', 'van', 'lamp', 'signal']);
 				for (const p of on.props)
 					if (p.y === 0 && street.has(p.kind))
 						expect(

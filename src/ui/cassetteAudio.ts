@@ -7,9 +7,15 @@
 // element into the graph rather than decoding to a buffer (that would be some
 // 70 MB of samples on a phone). This module is imported only once the tape is
 // picked up, and its file is fetched only then: never at boot.
+//
+// The ghost town's reverb (#748) is on the song's own branch only: after its
+// level, a ConvolverNode on a generated impulse (core/audio/songVerb) and its
+// wet gain join the dry, panned song at the bus. Every other sound stays dry.
+// `?songverb=off` leaves it out.
 import ogg from '../../assets/audio/music/minmei_song_1.ogg?url';
 import aac from '../../assets/audio/music/minmei_song_1.m4a?url';
 import { songVoice } from '../core/audio/cassetteSong';
+import { SONG_VERB, songImpulse } from '../core/audio/songVerb';
 import type { Ear } from '../core/audio/intruder';
 import type { Vec3 } from '../core/math';
 import type { EngineAudio } from './engineAudio';
@@ -49,6 +55,8 @@ export interface CassetteAudioDeps {
 	 * browser refused for want of a gesture is tried again inside one.
 	 */
 	readonly onGesture?: (retry: () => void) => void;
+	/** The ghost-town reverb on the song (#748); false with `?songverb=off`. On if absent. */
+	readonly verb?: boolean;
 }
 
 function nextGesture(retry: () => void) {
@@ -63,7 +71,7 @@ function nextGesture(retry: () => void) {
 
 export function createCassetteAudio(
 	engine: Pick<EngineAudio, 'bus'>,
-	{ element = () => new Audio(), onGesture = nextGesture }: CassetteAudioDeps = {}
+	{ element = () => new Audio(), onGesture = nextGesture, verb = true }: CassetteAudioDeps = {}
 ): CassetteAudio {
 	function fetchSong(): SongElement {
 		const el = element();
@@ -97,10 +105,28 @@ export function createCassetteAudio(
 		gain.gain.value = 0;
 		const pan = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
 		source.connect(gain);
+		// The dry song, panned to the stereo's side...
+		const dry = ctx.createGain();
+		dry.gain.value = verb ? SONG_VERB.dry : 1;
 		if (pan) {
 			gain.connect(pan);
-			pan.connect(out);
-		} else gain.connect(out);
+			pan.connect(dry);
+		} else gain.connect(dry);
+		dry.connect(out);
+		// ...and the street's echo of it all round (#748), its own branch only.
+		if (verb) {
+			const [left, right] = songImpulse(ctx.sampleRate);
+			const impulse = ctx.createBuffer(2, left.length, ctx.sampleRate);
+			impulse.copyToChannel(left, 0);
+			impulse.copyToChannel(right, 1);
+			const convolver = ctx.createConvolver();
+			convolver.buffer = impulse;
+			const wet = ctx.createGain();
+			wet.gain.value = SONG_VERB.wet;
+			gain.connect(convolver);
+			convolver.connect(wet);
+			wet.connect(out);
+		}
 		route = { ctx, gain, pan };
 	}
 

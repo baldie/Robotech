@@ -425,6 +425,8 @@ describe('hull collision', () => {
 				expect(hull).toEqual([1, 2, 3].slice(0, DEATH.hullHits));
 				expect(mia).toBeGreaterThan(0);
 				expect(run.death.mia).toMatchObject({ afoot: false });
+				// A graze is nobody's shot (#771): the MIA camera has no one to turn to.
+				expect(run.death.mia!.from).toBeNull();
 				// Frozen on the killing blow: nothing moves but the clock, and every press is read.
 				const { input, reads } = player();
 				const after = stepRun(run, input, r);
@@ -1578,6 +1580,8 @@ describe('the parked Veritech and its spare (#451)', () => {
 		const { run, step } = until(parked(0), (s) => !!s.parked?.lost);
 		expect(step.death?.mia).toBe(true);
 		expect(run.death.mia).not.toBeNull();
+		// The intruder's gun that did it, for the MIA camera to turn to (#771).
+		expect(run.death.mia!.from).not.toBeNull();
 		expect(run.hangar!.bay).toBeNull();
 	});
 
@@ -1954,5 +1958,75 @@ describe('Battloid takes cover in the run (#689)', () => {
 		};
 		expect(coverNow(run, off)).toBeNull();
 		expect(go(run, player({ g: [0] }), 30, off).exited).toBe(1);
+	});
+});
+
+describe('Battloid’s thruster hop in the run (#705)', () => {
+	const street: Box = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
+	const hopRules = (hop = true) =>
+		rules({
+			intro: null,
+			spawn: { position: { x: 0, y: 30, z: 0 }, orientation: { x: 0, y: 0, z: 0, w: 1 } },
+			mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
+			guardian: {
+				tuning: { ...defaultGuardianTuning, ...(hop ? {} : { hop: null }) },
+				ground: [street],
+				step: stepGuardian
+			}
+		});
+	/** Battloid's hold on step 0, the jump's press on the `hop` steps. */
+	function player(hop: number[] = [], stand = false) {
+		let step = -1;
+		let held = 0;
+		return {
+			launch: () => false,
+			intent: () => {
+				step++;
+				return {
+					pitch: 0,
+					yaw: 0,
+					roll: 0,
+					throttle: 0.5,
+					boost: false,
+					...(hop.includes(step) ? { hop: true } : {})
+				};
+			},
+			transform: () => false,
+			hold: () => stand && held++ === 0
+		} satisfies RunInput;
+	}
+	function go(run: Run, input: RunInput, n: number, r: RunRules) {
+		let hops = 0;
+		let top = -Infinity;
+		let thud = 0;
+		for (let i = 0; i < n; i++) {
+			const s = stepRun(run, input, r);
+			run = s.run;
+			if (s.guardian?.hopped) hops++;
+			thud = Math.max(thud, s.guardian?.landed ?? 0);
+			top = Math.max(top, run.craft.position.y);
+		}
+		return { run, hops, top, thud };
+	}
+	const stood = (r: RunRules) => {
+		const up = go(createRun(r, 'deck'), player([], true), 60 * 8, r).run;
+		expect(up.mode).toMatchObject({ form: 'battloid', stand: 1, grounded: true });
+		return up;
+	};
+
+	it('a press hops a standing Battloid, and it comes down with a thud', () => {
+		const r = hopRules();
+		const out = go(stood(r), player([0]), 60 * 5, r);
+		expect(out.hops).toBe(1);
+		expect(out.top - defaultBattloidTuning.footHeight).toBeGreaterThan(10);
+		expect(out.thud).toBeGreaterThan(defaultGuardianTuning.thudSpeed);
+		expect(out.run.mode).toMatchObject({ form: 'battloid', grounded: true });
+	});
+
+	it('does nothing with `?hop=off`', () => {
+		const r = hopRules(false);
+		const out = go(stood(r), player([0]), 60 * 2, r);
+		expect(out.hops).toBe(0);
+		expect(out.top).toBeCloseTo(defaultBattloidTuning.footHeight, 3);
 	});
 });

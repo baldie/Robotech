@@ -128,17 +128,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
 		issue: 690
 	}),
-	// `?trees=old` (core/city/pick pickTrees, core/city/dressing pickTree): the grove, Lux
-	// Art Studios' ten trees sealed (#632), is the standard; this brings back the old
-	// pack's pines and firs in the same spots, the kill switch until #632 is settled.
-	toggle({
-		param: 'trees',
-		on: 'old',
-		label: 'Old trees',
-		about:
-			"Macross City's trees from before the Lux Art Studios grove: the old pines and firs, standing in the same spots",
-		issue: 632
-	}),
 	// `?muffle=on` (core/audio/muffle pickMuffle, ui/muffleAudio, ui/engineAudio's outside
 	// bus): on foot under a roof, the battle outside goes low and dull through the walls.
 	toggle({
