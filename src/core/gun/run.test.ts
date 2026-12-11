@@ -240,7 +240,7 @@ describe('aiming with the mouse (#397)', () => {
 		expect(held.craft.orientation).toEqual(run.craft.orientation);
 	});
 
-	it('at the side edge the machine turns slowly after it; the arrows still turn', () => {
+	it('at the side edge the machine turns after it at its full rate; the arrows still turn', () => {
 		const { r, run } = landed();
 		const heading = (q: Run['craft']['orientation']) => {
 			const f = rotateVector(q, { x: 0, y: 0, z: 1 });
@@ -248,9 +248,10 @@ describe('aiming with the mouse (#397)', () => {
 		};
 		const after = play(run, aiming(sightAt(1, 0), false), 60, r).run;
 		const turned = heading(after.craft.orientation) - heading(run.craft.orientation);
-		// Right, and gently: under half its own turn rate.
-		expect(turned).toBeGreaterThan(0.1);
-		expect(turned).toBeLessThan((defaultGuardianTuning.turnRate * Math.PI) / 180 / 2);
+		// Right, at its own full turn rate at most (#768: was under half).
+		const full = (defaultGuardianTuning.turnRate * Math.PI) / 180;
+		expect(turned).toBeGreaterThan(full / 2);
+		expect(turned).toBeLessThanOrEqual(full * 1.001);
 		const arrows = play(run, aiming(sightAt(0, 0), false, -1), 60, r).run;
 		expect(heading(arrows.craft.orientation)).toBeLessThan(heading(run.craft.orientation) - 0.5);
 	});

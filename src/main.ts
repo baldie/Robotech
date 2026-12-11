@@ -149,8 +149,11 @@ import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
 import { bindExitButton, type ExitOffer } from './ui/hud/exitButton';
 import { bindRepairRing } from './ui/hud/repairRing';
+import { bindRepairRadial, pickRepairHud, repairKey } from './ui/hud/repairRadial';
+import type { RepairAudio } from './ui/repairAudio';
 import { pickRepair, toughenLastDepot } from './core/depot/depots';
 import { REPAIR, repairFill } from './core/depot/repair';
+import { repairPose, wantsRepairPose } from './core/depot/pose';
 import type { DepotView } from './render/city/depotView';
 import type { FootStage } from './render/city/footStage';
 import type { SupplyView } from './render/city/supplyView';
@@ -177,6 +180,7 @@ import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { VERITECH } from './core/combat/damage';
 import type { StepAudio } from './ui/stepAudio';
+import { pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { Vec3 } from './core/math';
@@ -198,6 +202,7 @@ import {
 	bodyYawToward,
 	clampAim,
 	pickMouseAim,
+	pickMouseTurn,
 	screenToAim,
 	type Lens,
 	type Sight
@@ -380,6 +385,7 @@ let guardianCode = guardianTuning ? await importGuardianCode() : null;
  * switch, is #360's mouse that does neither.
  */
 const mouseAim = pickMouseAim(search);
+const mouseTurn = pickMouseTurn(search);
 /** The gun pod in Fighter (#547): on, unless `?fightergun=off`, a debug kill switch. */
 const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
 /** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
@@ -947,6 +953,10 @@ function stageSpare(r: Run): Run {
 		footBefore: pilot
 	};
 }
+/** `?repairpose=1` with `?at=chase` (#754, capture and test only): parked, out, kit in hand, a hit to mend. */
+function stageRepair(r: Run): Run {
+	return (startChase && wantsRepairPose(search) && repairPose(r, rules)) || r;
+}
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {
 	if (menu.open) return false;
@@ -984,7 +994,7 @@ function facingDoors(r: Run): Run {
 let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
 if (startArriving) run = facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150));
-run = stageSpare(run);
+run = stageRepair(stageSpare(run));
 let camera: ChaseView | null = null;
 /** The camera let go of the fighter for the arrival (#200, #343), set as the hold starts. */
 let holdAt: Hold | null = null;
@@ -1203,6 +1213,7 @@ type CityHit = (
  */
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
+const jumpSfxOn = pickJumpSfx(search);
 let stepAudioAsked = false;
 /** The shutters' sounds (#420), fetched with the footsteps. */
 let doorAudio: DoorAudio | null = null;
@@ -1437,7 +1448,20 @@ let depotView: DepotView | null = null;
 const kitEl = pickKitHud(search) ? document.querySelector<HTMLElement>('#kit') : null;
 const kitMark = createDiscMark(kitEl);
 const kitShow = kitForced(search);
-const repairRing = bindRepairRing(document.querySelector<SVGElement>('#repair-ring'));
+// The repair radial (#754): centred, round the Use key's letter; `?repairhud=old`
+// brings back #446's plain ring.
+const repairHud = pickRepairHud(search);
+const repairRing = bindRepairRing(
+	repairHud === 'old' ? document.querySelector<SVGElement>('#repair-ring') : null
+);
+const repairRadial = bindRepairRadial(
+	repairHud === 'radial' ? document.querySelector<HTMLElement>('#repair-radial') : null
+);
+/** David's repair sound (#754), fetched the first time a repair is on offer. */
+let repairAudio: RepairAudio | null = null;
+let repairAudioAsked = false;
+/** The hold can repair now (#754): the on-foot hint names it. */
+let repairOffered = false;
 /** The depots' buildings (#446), for the last one's rule. */
 function depotIds(): number[] {
 	return rules.repair?.racks.map((r) => r.building) ?? [];
@@ -1450,6 +1474,9 @@ function depotFrame(eye: Vec3, live: boolean) {
 	if (!kit || !r || !rules.repair) {
 		kitMark.update(kitShown(false, { ended, forced: kitShow }));
 		repairRing.show(null);
+		repairRadial.show(null);
+		repairAudio?.frame(false, 0);
+		repairOffered = false;
 		return;
 	}
 	depotView ??= kit.view();
@@ -1461,9 +1488,25 @@ function depotFrame(eye: Vec3, live: boolean) {
 		eye
 	);
 	kitMark.update(kitShown(r.toolkit, { ended, forced: kitShow }));
-	repairRing.show(
-		live && repairNow(run, rules) === 'repair' ? repairFill(r, rules.repair.tuning) : null
-	);
+	const offered = live && repairNow(run, rules) === 'repair';
+	const fill = repairFill(r, rules.repair.tuning);
+	// Held beside the damaged Veritech with a kit: the ring fills and the sound plays.
+	const held = offered && input.exitHeld();
+	repairOffered = offered;
+	repairRing.show(offered ? fill : null);
+	repairRadial.show(offered ? { fill, held, key: repairKey(input.device) } : null);
+	if (offered && !repairAudioAsked) {
+		repairAudioAsked = true;
+		void import('./ui/repairAudio')
+			.then(({ createRepairAudio }) => {
+				repairAudio = createRepairAudio(engineSound);
+				repairAudio.warm();
+			})
+			.catch((error: unknown) => console.error('Repair sound could not load', error));
+	}
+	repairAudio?.frame(held && fill < 1, r.heldMs);
+	if (document.body.dataset['repairSound'] !== String(!!repairAudio?.playing))
+		document.body.dataset['repairSound'] = String(!!repairAudio?.playing);
 	const said = `${r.toolkit ? 'kit' : ''}:${Math.round(repairFill(r, rules.repair.tuning) * 100)}`;
 	if (document.body.dataset['toolkit'] !== said) document.body.dataset['toolkit'] = said;
 }
@@ -1566,7 +1609,7 @@ function reset(again = false) {
 		back
 			? createRun(rules, 'arrival', entrySpeed)
 			: startArriving
-				? facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150))
+				? stageRepair(facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150)))
 				: createRun(rules, 'deck')
 	);
 	thud = createShake();
@@ -1697,6 +1740,7 @@ const menu = createSettingsMenu({
 	tiltUnavailable: () => input.tiltUnavailable,
 	guardian: () => !!rules.guardian,
 	foot: () => !!rules.foot,
+	repair: () => !!rules.repair,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	experiments: {
 		registry: EXPERIMENTS,
@@ -1768,7 +1812,7 @@ function sightNow(): Sight | null {
 	if (!at) return null;
 	const l = lens();
 	const limits = aimLimits(l);
-	return { point: clampAim(screenToAim(at, l), limits), limits };
+	return { point: clampAim(screenToAim(at, l), limits), limits, cone: mouseTurn };
 }
 /** Radians a pixel spans, down the middle of the screen: tracers keep a visible width. */
 function pixelAngle(): number {
@@ -1857,6 +1901,8 @@ engine.runRenderLoop(() => {
 		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
 		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed))
 			pilotStep(run.foot.position, step.foot.landed);
+		// David's pilot_jump (#757) on the push off; `?jumpsfx=off` is its kill switch.
+		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
 		const street = breakablesNow();
 		const gunShots =
@@ -2789,6 +2835,8 @@ engine.runRenderLoop(() => {
 		guardian: !!rules.guardian,
 		foot: !!run.foot,
 		lift: !!run.foot && (footStage?.inCar ?? -1) >= 0,
+		// Beside the damaged Veritech with a kit (#754): the hint says to hold the Use key.
+		repair: !!run.foot && repairOffered,
 		form: run.mode?.form,
 		// The hint's time on a phone (#687) counts only while the HUD is up.
 		hudShown:
