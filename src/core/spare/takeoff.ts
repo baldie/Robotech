@@ -21,6 +21,7 @@
 import type { FlightState } from '../flight/model';
 import type { InputIntent } from '../input/intent';
 import { groundInput } from '../input/strafe';
+import type { Box } from '../collision/proxy';
 import { clamp, multiply, rotateVector, type Quat } from '../math';
 
 export const TAKEOFF = {
@@ -43,10 +44,18 @@ export const TAKEOFF = {
 	/** A stick past this (any axis) asks to go, as does boost or the throttle opened past it. */
 	go: 0.2,
 	/** How far (m) down the street `runwayHeading` looks, and in what steps. */
-	runway: 600,
-	runwayStep: 8,
+	runway: 300,
+	runwayStep: 2,
 	/** Half the span it needs clear (m): the VF-1's 14.8 m wings, and a little. */
-	halfSpan: 8
+	halfSpan: 8,
+	/**
+	 * The run the street must give it from the bay (#792): the roll to `rotate`
+	 * (120 m, the longer of the two without boost) and a margin for the climb-out.
+	 */
+	clearRun: 200,
+	/** What stands this far (m) up over the street, past a kerb's height, is a wall to the takeoff. */
+	kerb: 1.5,
+	clearHeight: 30
 } as const;
 
 export type TakeoffTuning = typeof TAKEOFF;
@@ -109,6 +118,78 @@ export function runwayHeading(
 	blocked: (x: number, z: number) => boolean,
 	t: TakeoffTuning = TAKEOFF
 ): number {
+	return runway(at, blocked, t).heading;
+}
+
+/**
+ * Whether anything solid stands at (x, z) between `kerb` and `clearHeight`
+ * over the street at height `street` (#792): a wall, a building, a bridge
+ * deck, a girder. Not the hold's ceiling, far over a craft's head: the first
+ * cut of this probed down from 500 m and met the ceiling slab everywhere, so
+ * every point was a wall, every run was 0 m, and the heading was always +z.
+ */
+export function blockedOver(
+	boxes: readonly Box[],
+	street: number,
+	t: TakeoffTuning = TAKEOFF
+): (x: number, z: number) => boolean {
+	const lo = street + t.kerb;
+	const hi = street + t.clearHeight;
+	const near: { x0: number; x1: number; z0: number; z1: number; yaw: number; c: Box }[] = [];
+	for (const b of boxes) {
+		const q = b.orientation;
+		const flat = Math.abs(q.x) < 1e-9 && Math.abs(q.z) < 1e-9;
+		let rx: number, ry: number, rz: number;
+		if (flat) {
+			const yaw = 2 * Math.atan2(q.y, q.w);
+			const c = Math.abs(Math.cos(yaw)),
+				sn = Math.abs(Math.sin(yaw));
+			rx = c * b.half.x + sn * b.half.z;
+			ry = b.half.y;
+			rz = sn * b.half.x + c * b.half.z;
+		} else {
+			const reach = (v: { x: number; y: number; z: number }) => {
+				const r = rotateVector(q, v);
+				return { x: Math.abs(r.x), y: Math.abs(r.y), z: Math.abs(r.z) };
+			};
+			const ax = reach({ x: b.half.x, y: 0, z: 0 });
+			const ay = reach({ x: 0, y: b.half.y, z: 0 });
+			const az = reach({ x: 0, y: 0, z: b.half.z });
+			rx = ax.x + ay.x + az.x;
+			ry = ax.y + ay.y + az.y;
+			rz = ax.z + ay.z + az.z;
+		}
+		if (b.center.y + ry < lo || b.center.y - ry > hi) continue;
+		near.push({
+			x0: b.center.x - rx,
+			x1: b.center.x + rx,
+			z0: b.center.z - rz,
+			z1: b.center.z + rz,
+			yaw: flat ? 2 * Math.atan2(q.y, q.w) : NaN,
+			c: b
+		});
+	}
+	return (x, z) => {
+		for (const n of near) {
+			if (x < n.x0 || x > n.x1 || z < n.z0 || z > n.z1) continue;
+			if (Number.isNaN(n.yaw)) return true;
+			// Turned about +y only: its true footprint.
+			const dx = x - n.c.center.x,
+				dz = z - n.c.center.z;
+			const lx = dx * Math.cos(n.yaw) - dz * Math.sin(n.yaw);
+			const lz = dx * Math.sin(n.yaw) + dz * Math.cos(n.yaw);
+			if (Math.abs(lx) <= n.c.half.x && Math.abs(lz) <= n.c.half.z) return true;
+		}
+		return false;
+	};
+}
+
+/** The best of the bay's four sides: its heading, and the clear run (m) down it. */
+export function runway(
+	at: { readonly x: number; readonly z: number },
+	blocked: (x: number, z: number) => boolean,
+	t: TakeoffTuning = TAKEOFF
+): { readonly heading: number; readonly run: number } {
 	let best = 0;
 	let bestRun = -1;
 	for (const psi of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
@@ -120,7 +201,7 @@ export function runwayHeading(
 				z = at.z + fz * d;
 			// Across the span, every few metres.
 			let clear = true;
-			for (const k of [0, -1, 1, -0.5, 0.5]) {
+			for (const k of [0, -1, 1, -0.5, 0.5, -0.25, 0.25, -0.75, 0.75]) {
 				const s = k * t.halfSpan;
 				if (blocked(x + fz * s, z - fx * s)) {
 					clear = false;
@@ -135,7 +216,7 @@ export function runwayHeading(
 			best = psi;
 		}
 	}
-	return best;
+	return { heading: best, run: Math.max(bestRun, 0) };
 }
 
 export interface Roll {
