@@ -124,7 +124,7 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		on: 'on',
 		label: 'Learned enemies',
 		about:
-			'The Regult battle pods think with a small neural net trained in the city, not hand-written rules. Their eyes, ears and legs are built; what they do with them was learned',
+			'The Regult battle pods think with a small neural net trained in the city, not hand-written rules. Their eyes, ears and legs are built; what they do with them was learned. With nothing seen or heard they roam the streets by the rules, and hold their fire',
 		issue: 627
 	}),
 	// `?avenue=off` (core/city/pick pickAvenue, core/city/layout cityShape): the diagonal

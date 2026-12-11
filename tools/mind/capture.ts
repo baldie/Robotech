@@ -100,7 +100,7 @@ function svg(f: Frame, trail: readonly Frame[]): string {
 	}
 	const q = f.quarry;
 	parts.push(
-		`<circle cx="${X(q.x)}" cy="${Z(q.z)}" r="${q.kind === 'pilot' ? 4 : 7}" fill="${COLOUR[q.kind]}" stroke="#fff"/>`
+		`<circle cx="${X(q.x)}" cy="${Z(q.z)}" r="${q.kind === 'veritech' ? 7 : 4}" fill="${COLOUR[q.kind === 'veritech' ? 'veritech' : 'pilot']}" stroke="#fff"/>`
 	);
 	if (f.struck)
 		parts.push(

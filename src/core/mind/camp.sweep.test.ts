@@ -17,9 +17,9 @@ describe('the learned Regult with the player absent, five minutes (#697)', () =>
 		it(`spreads itself over city ${city} instead of camping`, () => {
 			const c = camp(city, 5, net);
 			expect(c.cells).toBeGreaterThanOrEqual(15);
-			expect(c.dwellMs).toBeLessThan(30000);
+			expect(c.dwellMs).toBeLessThan(20000);
 			expect(c.reach).toBeGreaterThan(300);
-			expect(c.rounds).toBeLessThan(1000);
+			expect(c.rounds).toBeLessThan(750);
 			expect(c.mindShare).toBeLessThan(0.05);
 		});
 });

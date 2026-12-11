@@ -24,7 +24,7 @@ describe('the learned Regult with the player absent (#697)', () => {
 	it('walks out of its block, and does not hose the street', () => {
 		const c = camp(7, 2, net);
 		expect(c.cells).toBeGreaterThanOrEqual(8);
-		expect(c.dwellMs).toBeLessThan(30000);
+		expect(c.dwellMs).toBeLessThan(20000);
 		expect(c.reach).toBeGreaterThan(300);
 		// The rules' havoc spells, not five rounds a second: about 1,400 in five minutes before.
 		expect(c.rounds).toBeLessThan(1400 * (2 / 5) * 0.75);
