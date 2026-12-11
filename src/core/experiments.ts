@@ -138,6 +138,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Macross City as a plain grid again: no diagonal avenue across it, no superblocks. The same city otherwise, to compare',
 		issue: 664
 	}),
+	// `?hud=full` (ui/hud/hudLook pickHud, main.ts <html data-hud>, ui/theme.css): the
+	// compact phone HUD is the standard since #687; this brings back the HUD as it
+	// was on a phone, to compare. Desktop is the same either way.
+	choice({
+		param: 'hud',
+		label: 'Phone HUD',
+		about:
+			'On a phone on its side: the compact cockpit tucked into the corners, or the full-size HUD from before',
+		issue: 687,
+		options: [
+			{ value: 'compact', label: 'Compact' },
+			{ value: 'full', label: 'Full' }
+		]
+	}),
 	// `?sdf1=old` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b, mission/breach
 	// sdf1Layout): the new CGTrader SDF-1 is the standard since #595 (verdict B); this
 	// brings back the old one, the kill switch, until it is deleted.

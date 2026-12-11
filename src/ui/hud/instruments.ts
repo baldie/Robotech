@@ -1,6 +1,7 @@
 import type { InputDevice } from '../../core/input/intent';
 import type { TouchScheme } from '../../core/input/touch';
 import { controlsHint, footHint } from './controls';
+import { createHintFade, type HintStage } from './hintFade';
 import { mountSegments } from './segments';
 
 /** What the HUD shows each frame. */
@@ -21,6 +22,13 @@ export interface Readings {
 	foot?: boolean;
 	/** On foot in a stopped lift's car (#577): the hint says how to press its buttons. */
 	lift?: boolean;
+	/** The Veritech's form (#687): a change brings the hint back on a phone. */
+	form?: string | undefined;
+	/**
+	 * The HUD is on screen (#687): not under the title, the launch or the end
+	 * screen. The hint's time on a phone counts only while it is. Default true.
+	 */
+	hudShown?: boolean;
 }
 
 /** As much of an element as the instruments write to. */
@@ -29,6 +37,10 @@ interface Text {
 }
 interface Shown {
 	hidden: HTMLElement['hidden'];
+}
+/** The hint's stage on a phone (#687), as `data-hint`; ui/theme.css reads it. */
+interface Staged {
+	dataset: { hint?: string };
 }
 interface Reticle {
 	hidden: HTMLElement['hidden'];
@@ -42,6 +54,9 @@ interface Reticle {
  *
  * On foot the speed and throttle row (`gauge`) is hidden (#495): it reads the
  * Veritech, not the pilot, and on a phone it sat over the pilot's legs.
+ *
+ * The controls line carries its stage (`data-hint`, #687): on a phone's
+ * compact HUD it shows at the start and on a change of controls, then fades.
  */
 export function createInstruments(elements: {
 	gauge: Shown;
@@ -49,8 +64,14 @@ export function createInstruments(elements: {
 	throttle: Text;
 	controls: Text;
 	reticle: Reticle;
+	/** Where the hint's stage goes (the #controls line itself). */
+	hint?: Staged;
+	/** ms; the hint's fade runs on it. */
+	clock?: () => number;
 }) {
-	const { gauge, speed, throttle, controls, reticle } = elements;
+	const { gauge, speed, throttle, controls, reticle, hint } = elements;
+	const clock = elements.clock ?? (() => performance.now());
+	const fade = createHintFade();
 	const show = (element: Text, text: string) => {
 		if (element.textContent !== text) element.textContent = text;
 	};
@@ -81,6 +102,14 @@ export function createInstruments(elements: {
 						: controlsHint(now.device, now.scheme, now.tiltUnavailable, now.guardian)
 				);
 			}
+			if (hint) {
+				const stage: HintStage = fade.stage(
+					`${key} ${now.form ?? ''}`,
+					now.hudShown ?? true,
+					clock()
+				);
+				if (hint.dataset.hint !== stage) hint.dataset.hint = stage;
+			}
 		}
 	};
 }
@@ -90,11 +119,13 @@ export function mountInstruments(root: ParentNode) {
 	const find = (selector: string) => root.querySelector<HTMLElement>(selector)!;
 	const speed = find('#speed');
 	mountSegments(speed);
+	const controls = find('#controls');
 	return createInstruments({
 		gauge: find('#gauge'),
 		speed,
 		throttle: find('#throttle'),
-		controls: find('#controls'),
+		controls,
+		hint: controls,
 		reticle: find('#reticle')
 	});
 }
