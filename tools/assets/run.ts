@@ -401,7 +401,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 			`assets: kept as committed, their source not on this machine (assets/private.md): ${kits.kept.join(', ')}`
 		);
 	// Sealed models (#280): bought under a licence that allows only an encrypted form.
-	const sealed = await buildSealed(await createIO(), REPO_ROOT, DEFAULT_OUT);
+	const sealed = await buildSealed(
+		await createIO(),
+		REPO_ROOT,
+		DEFAULT_OUT,
+		undefined,
+		kits.sealed
+	);
 	for (const e of sealed.entries) {
 		const how = sealed.kept.includes(e.id)
 			? 'kept as committed, its source not on this machine'

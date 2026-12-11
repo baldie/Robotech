@@ -150,6 +150,17 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Macross City with the straight hold walls of before: no rounded corners, no hull bulging in, the perimeter street straight. The same city otherwise, to compare',
 		issue: 672
 	}),
+	// `?trees=old` (core/city/pick pickTrees, core/city/dressing pickTree): the grove, Lux
+	// Art Studios' ten trees sealed (#632), is the standard; this brings back the old
+	// pack's pines and firs in the same spots, the kill switch until #632 is settled.
+	toggle({
+		param: 'trees',
+		on: 'old',
+		label: 'Old trees',
+		about:
+			"Macross City's trees from before the Lux Art Studios grove: the old pines and firs, standing in the same spots",
+		issue: 632
+	}),
 	// `?hud=full` (ui/hud/hudLook pickHud, main.ts <html data-hud>, ui/theme.css): the
 	// compact phone HUD is the standard since #687; this brings back the HUD as it
 	// was on a phone, to compare. Desktop is the same either way.

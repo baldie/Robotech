@@ -12,6 +12,7 @@ export const KIT_IDS = [
 	'street',
 	'vending',
 	'trees',
+	'grove',
 	'boxes',
 	'furniture',
 	'office',
@@ -50,6 +51,27 @@ export const PICKUP_KITS: readonly KitId[] = [
 	'dumbfire',
 	'doll'
 ];
+
+/**
+ * Kits shipped sealed (#632, core/sealed.ts): their licence forbids any form a
+ * player could extract, so the game fetches an encrypted blob and opens it in
+ * memory (render/sealedModel.ts), never a glb. Sealed under the kit's id.
+ */
+export const SEALED_KITS: readonly KitId[] = ['grove'];
+
+/**
+ * The grove's trees (#632): Lux Art Studios' ten stylized broadleaves, as
+ * tools/assets/blender/grove.py names them, each with its `.mid` and `.far`.
+ */
+export const GROVE_TREES = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'] as const;
+
+/** The kits whose items are trees: the old pack's (`?trees=old`) and the grove (#632). */
+export const TREE_KITS: readonly KitId[] = ['trees', 'grove'];
+
+/** Whether an item is a tree, of either kit: it breaks, falls, burns and sounds as one. */
+export function isTreeItem(item: string): boolean {
+	return item.startsWith('trees/') || item.startsWith('grove/');
+}
 
 /** Where the game fetches a kit from. */
 export function kitUrl(id: KitId): string {
@@ -138,6 +160,36 @@ export const ITEM_SIZES: Readonly<Record<ItemRef, readonly [number, number, numb
 	'trees/sapling': [2.048, 4.546, 1.883],
 	'trees/sapling.mid': [2.03, 4.543, 1.782],
 	'trees/sapling.far': [1.66, 2.936, 1.621],
+	'grove/a': [4.885, 8.126, 4.838],
+	'grove/a.mid': [4.756, 8.125, 4.471],
+	'grove/a.far': [4.305, 7.524, 3.659],
+	'grove/b': [5.624, 8.669, 6.482],
+	'grove/b.mid': [5.502, 8.669, 6.044],
+	'grove/b.far': [4.702, 8.039, 4.916],
+	'grove/c': [6.882, 9.404, 5.275],
+	'grove/c.mid': [6.72, 9.404, 4.883],
+	'grove/c.far': [5.886, 8.99, 4.406],
+	'grove/d': [5.918, 7.382, 4.435],
+	'grove/d.mid': [5.773, 7.382, 4.058],
+	'grove/d.far': [5.089, 6.87, 3.761],
+	'grove/e': [4.618, 7.841, 5.222],
+	'grove/e.mid': [4.497, 7.841, 4.875],
+	'grove/e.far': [4.201, 8.282, 4.336],
+	'grove/f': [4.137, 6.741, 4.054],
+	'grove/f.mid': [3.96, 6.741, 3.753],
+	'grove/f.far': [3.447, 6.347, 3.396],
+	'grove/g': [6.275, 8.477, 5.66],
+	'grove/g.mid': [6.139, 8.474, 5.246],
+	'grove/g.far': [5.09, 8.75, 4.681],
+	'grove/h': [5.995, 9.539, 5.536],
+	'grove/h.mid': [5.868, 9.484, 5.186],
+	'grove/h.far': [5.347, 8.86, 4.554],
+	'grove/i': [5.558, 7.897, 5.235],
+	'grove/i.mid': [5.414, 7.897, 4.83],
+	'grove/i.far': [4.037, 8.061, 3.973],
+	'grove/j': [5.457, 10.709, 4.925],
+	'grove/j.mid': [5.311, 10.709, 4.556],
+	'grove/j.far': [4.88, 10.642, 4.222],
 	'vending/vending': [1.206, 1.804, 0.8],
 	'office/desk': [1.663, 0.758, 0.659],
 	'office/desk-wide': [1.842, 0.772, 0.891],
@@ -288,6 +340,36 @@ export const ITEM_TRIANGLES: Readonly<Record<ItemRef, number>> = {
 	'trees/sapling': 749,
 	'trees/sapling.mid': 149,
 	'trees/sapling.far': 23,
+	'grove/a': 739,
+	'grove/a.mid': 128,
+	'grove/a.far': 22,
+	'grove/b': 740,
+	'grove/b.mid': 128,
+	'grove/b.far': 22,
+	'grove/c': 740,
+	'grove/c.mid': 128,
+	'grove/c.far': 22,
+	'grove/d': 740,
+	'grove/d.mid': 128,
+	'grove/d.far': 22,
+	'grove/e': 739,
+	'grove/e.mid': 128,
+	'grove/e.far': 22,
+	'grove/f': 740,
+	'grove/f.mid': 128,
+	'grove/f.far': 22,
+	'grove/g': 740,
+	'grove/g.mid': 128,
+	'grove/g.far': 22,
+	'grove/h': 642,
+	'grove/h.mid': 128,
+	'grove/h.far': 22,
+	'grove/i': 739,
+	'grove/i.mid': 128,
+	'grove/i.far': 22,
+	'grove/j': 740,
+	'grove/j.mid': 128,
+	'grove/j.far': 22,
 	'vending/vending': 729,
 	'office/desk': 120,
 	'office/desk-wide': 28,

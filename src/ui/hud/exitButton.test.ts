@@ -95,3 +95,14 @@ it('says when it is held and let go (#446: hold to repair), and lets go when hid
 	exit.show('kit');
 	expect(button.textContent).toBe('Take repair kit');
 });
+
+it("reads Take cover and Leave cover for Battloid's cover (#689), and a tap presses it", () => {
+	const { exit, button, emit, presses } = setup();
+	exit.show('cover');
+	expect(button.hidden).toBe(false);
+	expect(button.textContent).toBe('Take cover');
+	emit('pointerdown');
+	expect(presses()).toBe(1);
+	exit.show('rise');
+	expect(button.textContent).toBe('Leave cover');
+});

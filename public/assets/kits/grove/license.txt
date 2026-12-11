@@ -1,0 +1,12 @@
+Model Information:
+* title:	Vegetation Stylized Kit (the ten trees, cut down and recoloured for the game)
+* source:	https://www.fab.com/listings/52498d47-a865-4e7e-a7ec-6a3fcbe9e5f3 (found by search, unconfirmed)
+* author:	LUX ART STUDIOS
+
+Model License:
+* license type:	LUX ART STUDIOS - ASSET LICENSE AGREEMENT (bundled with the pack)
+* requirements:	Visible credit to "LUX ART STUDIOS". No redistribution, and no form a third party
+  could extract or download separately from the game: the trees ship only sealed
+  (encrypted, public/assets/sealed/grove/model.bin), never as a readable model.
+
+Trees by LUX ART STUDIOS.

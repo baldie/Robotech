@@ -6,6 +6,7 @@
 import { G } from '../arrival/debris';
 import type { Biome } from '../city/pick';
 import { smoothstep } from '../math';
+import { defaultCoverTuning, pickCrouch, type CoverTuning } from './cover';
 
 export interface GuardianTuning {
 	/** Seconds for the whole transform, either way. */
@@ -68,6 +69,8 @@ export interface GuardianTuning {
 	canopySeconds: number;
 	/** Battloid (#219): the third form, what changes as Guardian stands up into it. */
 	battloid: BattloidTuning;
+	/** Battloid takes cover (#689, ./cover); absent or null with `?crouch=off`. */
+	cover?: CoverTuning | null;
 }
 
 /**
@@ -138,14 +141,16 @@ export const defaultGuardianTuning: GuardianTuning = {
 	unparkSeconds: 0.5,
 	parkFootHeight: 7.9,
 	canopySeconds: 0.9,
-	battloid: defaultBattloidTuning
+	battloid: defaultBattloidTuning,
+	cover: defaultCoverTuning
 };
 
 /**
  * The tuning in force at `stand` (0 Guardian .. 1 Battloid): Battloid's
- * numbers eased in over Guardian's.
+ * numbers eased in over Guardian's. `crouch` (#689, 0..1) takes a Battloid's
+ * pivot down onto its knee.
  */
-export function tuningAt(t: GuardianTuning, stand: number, park = 0): GuardianTuning {
+export function tuningAt(t: GuardianTuning, stand: number, park = 0, crouch = 0): GuardianTuning {
 	const b = t.battloid;
 	if (stand <= 0) {
 		// Parked (#398): only the pivot's height changes, with the legs' pose.
@@ -157,9 +162,10 @@ export function tuningAt(t: GuardianTuning, stand: number, park = 0): GuardianTu
 	}
 	const k = Math.min(1, stand);
 	const mix = (key: keyof BattloidTuning) => t[key] + (b[key] - t[key]) * k;
+	const kneel = t.cover && crouch > 0 && k >= 1 ? smoothstep(0, 1, Math.min(1, crouch)) : 0;
 	return {
 		...t,
-		footHeight: mix('footHeight'),
+		footHeight: mix('footHeight') + (kneel ? (t.cover!.footHeight - b.footHeight) * kneel : 0),
 		walkSpeed: mix('walkSpeed'),
 		reverseSpeed: mix('reverseSpeed'),
 		dashSpeed: mix('dashSpeed'),
@@ -183,7 +189,9 @@ export function tuningAt(t: GuardianTuning, stand: number, park = 0): GuardianTu
 export function pickGuardian(search: string, biome: Biome): GuardianTuning | null {
 	if (biome !== 'city') return null;
 	const raw = new URLSearchParams(search).get('guardian')?.trim().toLowerCase();
-	return raw === 'off' || raw === '0' || raw === 'false' ? null : { ...defaultGuardianTuning };
+	if (raw === 'off' || raw === '0' || raw === 'false') return null;
+	// Cover (#689): standard, `?crouch=off` the kill switch.
+	return { ...defaultGuardianTuning, cover: pickCrouch(search) ? defaultCoverTuning : null };
 }
 
 export type Form = 'fighter' | 'guardian' | 'battloid';
@@ -215,6 +223,12 @@ export interface ModeState {
 	readonly park: number;
 	/** 0..1 (#398): the canopy's swing, 0 shut, 1 open, while the pilot is out. */
 	readonly canopy: number;
+	/** In cover (#689, ./cover): the player took it and has not moved since. Absent reads as false. */
+	readonly cover?: boolean;
+	/** 0..1 (#689): how far down onto its knee. Absent reads as 0. */
+	readonly crouch?: number;
+	/** Ms left up out of cover after firing from it, before it ducks back (#689). */
+	readonly peekMs?: number;
 }
 
 export function createMode(): ModeState {

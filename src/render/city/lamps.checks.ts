@@ -6,7 +6,7 @@
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
 import { dressCity, shellLayout } from '../../core/city/dressing';
-import { itemTriangles, LAMP_ITEM } from '../../core/city/kits';
+import { isTreeItem, itemTriangles, LAMP_ITEM } from '../../core/city/kits';
 import { macrossCity } from '../../core/city/levels';
 import type { CityLayout } from '../../core/city/layout';
 import { buildCity, triangleCounts } from './build';
@@ -57,7 +57,7 @@ export function lampChecks({ seeds, budgets }: LampChecks) {
 			const all = dressCity(layout, { lowPower: false });
 			const lampsAt = all.findIndex((p) => p.item === LAMP_ITEM);
 			// The lamps come after everything else, then the planters' trees: nothing before them moved.
-			if (all.slice(lampsAt).some((p) => p.item !== LAMP_ITEM && !p.item.startsWith('trees/')))
+			if (all.slice(lampsAt).some((p) => p.item !== LAMP_ITEM && !isTreeItem(p.item)))
 				bad.push(`${seed}: something placed after the lamps`);
 		}
 		expect(bad).toEqual([]);

@@ -36,6 +36,7 @@ import {
 	pickTallLobbies,
 	pickAvenue,
 	pickHullEdge,
+	pickTrees,
 	wantsInterior
 } from '../../core/city/pick';
 import { withoutTallLobbies } from '../../core/city/tallLobby';
@@ -275,9 +276,16 @@ export function loadCityBiome(
 		see: pickAllInteriors(search)
 	});
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
-	const evacuation: Evacuation = evacuate(layout, { lowPower }, dressCity(layout, { lowPower }));
+	// The trees (#632): the grove, standard; `?trees=old` the old pack's in the same spots.
+	const trees = pickTrees(search);
+	const evacuation: Evacuation = evacuate(
+		layout,
+		{ lowPower },
+		dressCity(layout, { lowPower, trees })
+	);
 	const props = createCityProps(scene, layout, {
 		lowPower,
+		trees,
 		look,
 		extra: evacuation.cars
 	});

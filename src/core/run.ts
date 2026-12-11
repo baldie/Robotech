@@ -62,6 +62,7 @@ import {
 	battloidForm,
 	holdForm,
 	tapForm,
+	tuningAt,
 	type GuardianTuning,
 	type ModeState
 } from './guardian/mode';
@@ -100,6 +101,7 @@ import { entryLead } from './guide/entry';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
+import { coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
 import { clearLine, noises, type Noise } from './guide/alert';
 import {
 	createCassette,
@@ -183,6 +185,7 @@ import {
 	createDeath,
 	fireKillsPilot,
 	fireOnMachine,
+	type Kneeling,
 	hullStruck,
 	pilotKilled,
 	type DeathState,
@@ -1249,7 +1252,7 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 			}
 		}
 	} else if (shots.length || blasts.length) {
-		const blow = fireOnMachine(shots, blasts, run.craft.position, tuning);
+		const blow = fireOnMachine(shots, blasts, run.craft.position, tuning, kneeling(run, rules));
 		if (blow.damage > 0 && blow.from) {
 			let down = true;
 			if (rules.shield) {
@@ -1281,6 +1284,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 		...(hull || mia ? { death: { hull, mia } } : {}),
 		...(parked ? { parked } : {})
 	};
+}
+
+/** Kneeling in cover (#689): what is between a burst and the machine, by the city the intruder roams. */
+function kneeling(run: Run, rules: RunRules): Kneeling | null {
+	if ((run.mode?.crouch ?? 0) < 0.5 || !run.mode?.cover) return null;
+	const world = rules.roam?.world;
+	const body = run.craft.position;
+	return { clear: (from) => !world || clearLine(world, from, body) };
 }
 
 /** Where the intruder aims at a parked Veritech (#451): this far under its middle, on its legs. */
@@ -1496,8 +1507,8 @@ function backblast(step: RunStep, rules: RunRules): RunStep {
  * Out of the fight (#692), once everything has moved and hit: every
  * `lookMs` a live foe within reach with a clear line on the machine holds
  * the shield's refill, and the step the refill starts carries its cue.
- * Without the city's streets (no roam), only hits hold it. `covered` is
- * where cover (#689) will plug in; nothing sets it yet.
+ * Without the city's streets (no roam), only hits hold it. Kneeling in
+ * cover (#689) takes every line away.
  */
 function steady(step: RunStep, rules: RunRules): RunStep {
 	const tuning = rules.shield;
@@ -1509,7 +1520,7 @@ function steady(step: RunStep, rules: RunRules): RunStep {
 		const now = Math.floor(run.clock / calm.lookMs);
 		if (now !== Math.floor((run.clock - STEP_MS) / calm.lookMs)) {
 			const clear = (from: Vec3, to: Vec3) => clearLine(world, from, to);
-			if (watched(run.craft.position, foesOf(run), clear, calm, false)) {
+			if (watched(run.craft.position, foesOf(run), clear, calm, runInCover(run))) {
 				const shield = holdShield(run.shield, run.clock, tuning);
 				if (shield !== run.shield) run = { ...run, shield };
 			}
@@ -1601,6 +1612,31 @@ export function leadInOver(run: Run, path: Path): boolean {
 	const landed =
 		!!run.foot || (!!run.mode && (run.mode.form !== 'fighter' || run.mode.progress > 0));
 	return landed || lead.travelled >= path.total - 1;
+}
+
+/**
+ * What the context button does about cover now (#689, guardian/cover): take
+ * it, with a wall in front of a Battloid on its feet; stand up out of it; or
+ * nothing. main.ts shows it on the button; the step acts on the press.
+ */
+export function coverNow(run: Run, rules: RunRules): CoverOffer {
+	const guardian = rules.guardian;
+	if (!guardian?.tuning.cover || !run.mode || run.foot) return null;
+	const mode = run.mode;
+	const t = tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0);
+	return coverOffer(
+		mode,
+		run.craft.position,
+		rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }),
+		guardian.ground,
+		t.footHeight,
+		guardian.tuning.cover
+	);
+}
+
+/** In cover (#689): a Battloid down on its knee behind something. For the shield's recharge (#692). */
+export function runInCover(run: Run): boolean {
+	return !run.foot && inCover(run.mode);
 }
 
 /**
@@ -1918,7 +1954,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// damaged Veritech with one, the button is held to repair it, never Get in.
 	const fix = offer ? null : repairNow(run, rules);
 	const holding = input.exitHeld?.() ?? false;
-	const exitPress = pressed && !offer && !fix && !watching;
+	// Cover (#689): a Battloid facing a wall takes it, and stands up out of it, on the same button.
+	const cover = offer || fix ? null : coverNow(run, rules);
+	const exitPress = pressed && !offer && !fix && !cover && !watching;
 	const footIntent = watching ? null : walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
 	const clock = run.clock + STEP_MS;
@@ -1965,6 +2003,14 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		mode = { ...mode, grounded: true, vy: 0 };
 		wheels = null;
 	}
+	// Into cover or out of it (#689): the press, moving, and firing up out of it.
+	if (mode && guardian?.tuning.cover && live && !out)
+		mode = stepCover(
+			mode,
+			{ press: pressed ? cover : null, firing: input.fire?.() ?? false, intent },
+			STEP_MS,
+			guardian.tuning.cover
+		);
 	const wheeled = !!wheels && !!mode && !grounded(mode);
 	if (guardian && mode && live && (grounded(mode) || wheeled)) {
 		// Parked, it stands where it was left (#222); a spare rides its lift up (#451).
