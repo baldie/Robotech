@@ -14,6 +14,8 @@ import {
 	easeTravel,
 	leanAt,
 	pickPilotLean,
+	pickCarryPose,
+	CARRY_ARM,
 	PILOT_LEAN,
 	TRAVEL_TURN,
 	MOVING,
@@ -801,5 +803,67 @@ describe('the pilot leans in walking and running (#659)', () => {
 		expect(pickPilotLean('?pilotlean=on')).toBe(true);
 		expect(pickPilotLean('?pilotlean=off')).toBe(false);
 		expect(pickPilotLean('?pilotlean=0')).toBe(false);
+	});
+});
+
+describe('the pilot carries the repair kit in the right fist (#862)', () => {
+	const poses = (extra: Partial<PilotBodyInput> = {}): PilotBodyInput[] => [
+		{ ...STAND, ...extra },
+		...runFrames(extra),
+		...runFrames({ gait: 0.3, ...extra }),
+		{ ...STAND, crouch: 1, ...extra },
+		{ ...STAND, crouch: 1, moving: 1, gait: 0.2, stride: 0.5, ...extra },
+		{ ...STAND, air: 1, vy: 4, ...extra },
+		{ ...STAND, air: 1, vy: -4, ...extra }
+	];
+
+	it('changes nothing empty-handed: carry 0 is the pose as ever', () => {
+		for (const input of poses())
+			expect(pilotBody({ ...input, carry: 0 })).toEqual(pilotBody(input));
+	});
+
+	it('moves only the right arm: the legs, the body and the left arm as they were', () => {
+		const arm = /_R$/;
+		for (const input of poses()) {
+			const empty = pilotBody(input);
+			const carried = pilotBody({ ...input, carry: 1 });
+			expect(carried.lift).toEqual(empty.lift);
+			for (const name of PILOT_JOINTS) {
+				if (arm.test(name) && /arm|hand|fingers|thumb/.test(name)) continue;
+				expect(carried.joints[name], name).toEqual(empty.joints[name]);
+			}
+		}
+	});
+
+	it('hangs the arm nearly straight and damps its swing at a run, the fingers closed', () => {
+		const swingOf = (input: PilotBodyInput) => jointPositions(pilotBody(input)).hand_R.z;
+		const range = (xs: number[]) => Math.max(...xs) - Math.min(...xs);
+		const empty = range(runFrames().map(swingOf));
+		const carried = range(runFrames({ carry: 1 }).map(swingOf));
+		expect(carried).toBeLessThan(empty * 0.6);
+		expect(carried).toBeGreaterThan(0.02);
+		// Straight: the hand nearly an arm's length from the shoulder.
+		const at = jointPositions(pilotBody({ ...STAND, gait: 1, carry: 1 }));
+		const s = at.upper_arm_R,
+			h = at.hand_R;
+		const reachOf = Math.hypot(h.x - s.x, h.y - s.y, h.z - s.z);
+		const arm = Math.abs(PILOT_REST.lower_arm_R.at.x) + Math.abs(PILOT_REST.hand_R.at.x);
+		expect(reachOf).toBeGreaterThan(arm * 0.98);
+		expect(CARRY_ARM.curl).toBeGreaterThan(1);
+	});
+
+	it('keeps the carrying hand out from the hip, where the box clears the leg', () => {
+		for (const input of poses({ carry: 1 })) {
+			const at = jointPositions(pilotBody(input));
+			expect(at.hips.x - at.hand_R.x, JSON.stringify(input)).toBeGreaterThan(0.3);
+			expect(at.hand_R.y, JSON.stringify(input)).toBeLessThan(at.upper_arm_R.y);
+		}
+	});
+
+	it('is standard, with ?carrypose=off the debug kill switch', () => {
+		expect(pickCarryPose('')).toBe(true);
+		expect(pickCarryPose('?carrypose=on')).toBe(true);
+		expect(pickCarryPose('?carrypose=off')).toBe(false);
+		expect(pickCarryPose('?carrypose=0')).toBe(false);
 	});
 });

@@ -164,7 +164,8 @@ import type { RepairAudio } from './ui/repairAudio';
 import { pickRepair, toughenLastDepot } from './core/depot/depots';
 import { REPAIR, repairFill } from './core/depot/repair';
 import { repairPose, wantsRepairPose } from './core/depot/pose';
-import type { DepotView } from './render/city/depotView';
+import type { Carrier, DepotView } from './render/city/depotView';
+import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
 import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
@@ -1653,6 +1654,16 @@ function cassetteShot(alpha: number) {
 	return shotView(c.shot.eye, at);
 }
 let depotView: DepotView | null = null;
+/** The kit hangs from the pilot's right fist (#862); `?carrypose=off`, at the side as #446 had it. */
+const carryPose = pickCarryPose(search);
+/** Who carries the kit this frame: from the fist the stage drew, hidden with the pilot (a lift ride). */
+function carrierNow(pilot: typeof run.foot, toolkit: boolean): Carrier | null {
+	if (!pilot || !toolkit) return null;
+	const at = { ...pilot.position, facing: pilot.facing };
+	if (!carryPose || !footStage) return at;
+	const grip = footStage.grip;
+	return grip ? { ...at, grip } : null;
+}
 // The repair kit (#620): while one is carried, its drawing and name in the
 // disc's row over the panel, on foot too. `?kithud=off` is its kill switch;
 // `?kitshow=1` shows it for a capture.
@@ -1695,7 +1706,7 @@ function depotFrame(eye: Vec3, live: boolean) {
 	const pilot = run.foot;
 	depotView?.frame(
 		(id) => !(ruins?.fallen(id) ?? false) && !r.gone.includes(id),
-		pilot && r.toolkit ? { ...pilot.position, facing: pilot.facing } : null,
+		carrierNow(pilot, r.toolkit),
 		eye
 	);
 	kitMark.update(kitShown(r.toolkit, { ended, forced: kitShow }));
@@ -2430,6 +2441,8 @@ engine.runRenderLoop(() => {
 	if (run.foot && cityNow && rules.foot)
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning) ?? null;
 	const pilotNow = run.foot && run.footBefore ? lerpPilot(run.footBefore, run.foot, alpha) : null;
+	// The repair kit in the right fist (#862): the arm takes its weight.
+	footStage?.carry(carryPose && !!run.foot && !!run.repair?.toolkit);
 	const footView = footStage?.frame(pilotNow, dt) ?? null;
 	// Minmei's cassette put on (#450): the cutscene's eye, behind the Zentraedi it took.
 	const tapeShot = cassetteShot(alpha);
