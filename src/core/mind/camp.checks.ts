@@ -73,8 +73,9 @@ function hideout(rules: RoamRules, from: Vec3, salt: number): Vec3 {
  */
 export function camp(seed: number, minutes: number, net: Net | null, salt = 0): Camp {
 	const layout = macrossCity(seed);
-	const world = roamWorld(layout, cityProxies(layout));
-	const learned: LearnedRules | null = net ? createLearned(net, layout, () => []) : null;
+	// The player hides indoors to be absent: without window sight (#731), so no window shows them.
+	const world = roamWorld(layout, cityProxies(layout), false);
+	const learned: LearnedRules | null = net ? createLearned(net, layout, () => [], false) : null;
 	const rules: RoamRules = { ...roamRules(world, undefined, null, ALERT), learned };
 	const n = world.xs.length;
 	const m = world.zs.length;
