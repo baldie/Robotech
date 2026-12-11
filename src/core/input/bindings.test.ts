@@ -175,3 +175,24 @@ describe('on foot in the controls list (#222)', () => {
 		);
 	});
 });
+
+describe('repair in the controls list (#754, card #752)', () => {
+	it('names the hold of the Use key, with Repair and on foot on', () => {
+		const row = controlRows('drag', false, true, true, true).find(
+			(r) => r.action === 'On foot: repair the Veritech'
+		);
+		expect(row).toEqual({
+			action: 'On foot: repair the Veritech',
+			keys: 'Hold G beside it with a repair kit',
+			pad: 'Hold B beside it with a repair kit',
+			touch: 'Hold the repair button'
+		});
+		// The Use key is G, never F: F is the throttle.
+		expect(KEYS.exit).toEqual(['KeyG']);
+		expect(KEYS.throttleDown).toContain('KeyF');
+		const actions = (foot: boolean, repair: boolean) =>
+			controlRows('drag', false, true, foot, repair).map((r) => r.action);
+		expect(actions(true, false)).not.toContain('On foot: repair the Veritech');
+		expect(actions(false, true)).not.toContain('On foot: repair the Veritech');
+	});
+});

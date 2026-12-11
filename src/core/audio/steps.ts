@@ -29,7 +29,10 @@ export type StepSurface = 'concrete' | 'grass' | 'glass';
 export const STEP_CLIPS = {
 	footsteps_concrete: { lufs: -28.8, seconds: 2.25 },
 	footsteps_grass: { lufs: -37.0, seconds: 3.0 },
-	single_footstep_on_broken_glass: { lufs: -27.1, seconds: 0.4865 }
+	single_footstep_on_broken_glass: { lufs: -27.1, seconds: 0.4865 },
+	// The pilot's jump (#757): David's `pilot_jump.wav`, 1 s, the push itself
+	// in its first 0.31 s; peaks -10.8 dBFS. Rides with the steps: same bus, same fetch.
+	pilot_jump: { lufs: -24.7, seconds: 1 }
 } as const;
 export type StepClip = keyof typeof STEP_CLIPS;
 export const STEP_CLIP_NAMES = Object.keys(STEP_CLIPS) as StepClip[];
@@ -123,5 +126,29 @@ export function stepSound(
 				(landed === undefined ? 1 : 1.3 + (LANDING_GAIN - 1.3) * heavy),
 			rate: jitter * (landed === undefined ? 1 : 1 - (1 - LANDING_RATE) * (0.5 + 0.5 * heavy))
 		}
+	};
+}
+
+/**
+ * Where the jump lands, in LUFS of its file at the ear (#757): level with the
+ * concrete footstep (STEP_LUFS), so the push off sounds like one of the pilot's
+ * own steps. Taste call (taste:audio), a guess, cheap to change.
+ */
+export const JUMP_LUFS = -31;
+
+/** `?jumpsfx=off` (or 0, false) silences the pilot's jump sound alone; anything else leaves it on. */
+export function pickJumpSfx(search: string): boolean {
+	const raw = new URLSearchParams(search).get('jumpsfx')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/** The pilot's jump (#757): the whole file, its pitch wandering like a step's. `random` is 0..1. */
+export function jumpSound(random: () => number): StepPlay {
+	return {
+		clip: 'pilot_jump',
+		offset: 0,
+		duration: STEP_CLIPS.pilot_jump.seconds,
+		gain: stepGain('pilot_jump', JUMP_LUFS),
+		rate: 1 + (random() * 2 - 1) * STEP_JITTER
 	};
 }

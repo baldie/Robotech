@@ -618,6 +618,8 @@ export interface RunStep {
 		readonly footfall: boolean;
 		/** It landed from a jump or a fall this fast (m/s down) (#416); absent for none. */
 		readonly landed?: number;
+		/** It pushed off the ground this step (#757, #416): the jump's sound; absent for none. */
+		readonly jumped?: true;
 	};
 	/** The shield started to refill this step (#692): out of the fight, its cue. */
 	readonly recharge?: true;
@@ -2355,7 +2357,7 @@ function aimed(
 	guardian: NonNullable<RunRules['guardian']>
 ): InputIntent {
 	if (!sight || !guardian.aim || !gunReady(mode)) return intent;
-	const turn = edgeTurn(sight.point, sight.limits);
+	const turn = edgeTurn(sight.point, sight.limits, sight.cone);
 	if (turn === 0) return intent;
 	const g = intent.ground;
 	return {
@@ -2467,12 +2469,13 @@ function foot(
 		pilot: step.pilot,
 		before: run.foot,
 		event:
-			step.footfall || step.landed
+			step.footfall || step.landed || step.jumped
 				? {
 						exited: false,
 						boarded: false,
 						footfall: step.footfall,
-						...(step.landed ? { landed: step.landed } : {})
+						...(step.landed ? { landed: step.landed } : {}),
+						...(step.jumped ? { jumped: true as const } : {})
 					}
 				: null
 	};
