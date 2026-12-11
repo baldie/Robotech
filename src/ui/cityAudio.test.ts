@@ -157,6 +157,23 @@ describe('the city’s sounds on the engine’s bus (#225)', () => {
 		expect(source.started).toBe(true);
 	});
 
+	it('plays the street into the outside bus, and a hit on the pilot’s building into the thump (#719)', async () => {
+		const w = world();
+		const outside = new Node();
+		const thump = new Node();
+		w.setBus({ ctx: w.ctx, out: w.out, outside, thump } as never);
+		w.audio.frame(0, true, false);
+		await settle();
+		w.audio.frame(1, true, false);
+		expect((w.beds()[0]!.to as Gain).to).toBe(outside);
+		w.audio.hear([{ event: 'prop', distance: 5 }]);
+		w.audio.frame(1000, true, false);
+		w.audio.hear([{ event: 'wall', distance: 5, inside: true }]);
+		w.audio.frame(2000, true, false);
+		const shots = w.sources.filter((s) => !s.loop).map((s) => (s.to as Gain).to);
+		expect(shots).toEqual([outside, thump]);
+	});
+
 	it('holds a round in flight until it lands', async () => {
 		const w = world();
 		w.audio.frame(0, true, false);
