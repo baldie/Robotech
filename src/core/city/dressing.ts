@@ -122,16 +122,8 @@ function keptHeapProps(layout: CityLayout): Set<number> {
 	return kept;
 }
 
-/**
- * Which trees the city stands (#632): the grove, Lux Art Studios' ten, the
- * standard; or the old pack's, `?trees=old` (core/city/pick pickTrees).
- */
-export type TreeKit = 'grove' | 'old';
-
 export interface DressingOptions {
 	readonly lowPower: boolean;
-	/** The grove unless said (#632). */
-	readonly trees?: TreeKit;
 }
 
 const TREES: readonly ItemRef[] = ['trees/pine', 'trees/fir', 'trees/fir', 'trees/spruce'];
@@ -139,13 +131,13 @@ const GROVE: readonly ItemRef[] = GROVE_TREES.map((id) => `grove/${id}` as const
 
 /**
  * A tree for one spot, from one draw of the stream (#632): the grove's species
- * by it, or the old pack's. Either way it keeps the clearance the old tree the
- * same draw picked kept, so nothing else the city places moves with the trees.
+ * by it. It keeps the clearance the old pack's tree the same draw picks kept, so
+ * nothing else the city places moves with the trees.
  */
-export function pickTree(rnd: () => number, trees: TreeKit): { item: ItemRef; clearAs: ItemRef } {
+export function pickTree(rnd: () => number): { item: ItemRef; clearAs: ItemRef } {
 	const r = rnd();
 	const old = TREES[Math.floor(r * TREES.length)]!;
-	return { item: trees === 'old' ? old : GROVE[Math.floor(r * GROVE.length)]!, clearAs: old };
+	return { item: GROVE[Math.floor(r * GROVE.length)]!, clearAs: old };
 }
 const BOXES: readonly ItemRef[] = [
 	'boxes/open',
@@ -187,7 +179,6 @@ class Clearance {
 /** Clearance radii of the props the shell still draws, by kind. */
 const SHELL_RADIUS: Partial<Record<PropKind, number>> = {
 	lamp: 0.6,
-	hydrant: 0.6,
 	planter: 3.4
 };
 
@@ -228,10 +219,7 @@ export function towardStreet(
 /** The yaw that turns an item's front (+z) to face `dir`. */
 export const facing = (dir: readonly [number, number]) => Math.atan2(dir[0], dir[1]);
 
-export function dressCity(
-	layout: CityLayout,
-	{ lowPower, trees = 'grove' }: DressingOptions
-): Placement[] {
+export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Placement[] {
 	const rnd = seeded(layout.seed * 13 + 318);
 	const out: Placement[] = [];
 	const clear = new Clearance();
@@ -268,7 +256,7 @@ export function dressCity(
 				return;
 			}
 			case 'tree': {
-				const { item, clearAs } = pickTree(rnd, trees);
+				const { item, clearAs } = pickTree(rnd);
 				put({ ...at, item, yaw: p.yaw, scale: p.size }, clearAs);
 				return;
 			}
@@ -381,7 +369,7 @@ export function dressCity(
 		if (lowPower && n++ % 2) return;
 		out.push({ item: LAMP_ITEM, x: p.x, y: p.y, z: p.z, yaw: p.yaw, scale: p.size, prop: i });
 	});
-	out.push(...plantedTrees(layout, trees));
+	out.push(...plantedTrees(layout));
 	return out;
 }
 
@@ -390,12 +378,12 @@ export function dressCity(
  * each planter's soil, where the shell drew one of its own. On a stream of
  * their own, so nothing else the city places moves.
  */
-export function plantedTrees(layout: CityLayout, trees: TreeKit = 'grove'): Placement[] {
+export function plantedTrees(layout: CityLayout): Placement[] {
 	const rnd = seeded(layout.seed * 31 + 412);
 	const out: Placement[] = [];
 	layout.props.forEach((p, i) => {
 		if (p.kind !== 'planter') return;
-		const { item } = pickTree(rnd, trees);
+		const { item } = pickTree(rnd);
 		const yaw = rnd() * Math.PI * 2;
 		// As tall as the shell's own planter tree was: its crown topped out PLANTER_TREE over the soil.
 		const scale = (PLANTER_TREE * p.size) / itemSize(item)[1];
