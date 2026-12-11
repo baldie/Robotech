@@ -425,6 +425,8 @@ describe('hull collision', () => {
 				expect(hull).toEqual([1, 2, 3].slice(0, DEATH.hullHits));
 				expect(mia).toBeGreaterThan(0);
 				expect(run.death.mia).toMatchObject({ afoot: false });
+				// A graze is nobody's shot (#771): the MIA camera has no one to turn to.
+				expect(run.death.mia!.from).toBeNull();
 				// Frozen on the killing blow: nothing moves but the clock, and every press is read.
 				const { input, reads } = player();
 				const after = stepRun(run, input, r);
@@ -1578,6 +1580,8 @@ describe('the parked Veritech and its spare (#451)', () => {
 		const { run, step } = until(parked(0), (s) => !!s.parked?.lost);
 		expect(step.death?.mia).toBe(true);
 		expect(run.death.mia).not.toBeNull();
+		// The intruder's gun that did it, for the MIA camera to turn to (#771).
+		expect(run.death.mia!.from).not.toBeNull();
 		expect(run.hangar!.bay).toBeNull();
 	});
 
