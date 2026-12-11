@@ -3,6 +3,8 @@ import { rotateVector, type Quat, type Vec3 } from '../math';
 /** Overlaps shallower than this (metres) are rounding, not contact. */
 const SURFACE_EPSILON = 1e-6;
 
+const dot3 = (a: Vec3, b: Vec3) => a.x * b.x + a.y * b.y + a.z * b.z;
+
 /**
  * An oriented box: a collision proxy standing in for part of a hull. The
  * renderer never sees these; they are cheap stand-ins for a mesh that would be
@@ -14,6 +16,127 @@ export interface Box {
 	half: Vec3;
 	/** Rotates box-local vectors into world space. */
 	orientation: Quat;
+	/**
+	 * A slanted top (#793): the box less the wedge of air over its sloped roof.
+	 * Absent, the box is the whole box.
+	 */
+	slope?: BoxSlope;
+}
+
+/**
+ * A box's slanted top (#793), box-local: its top falls along local `axis`
+ * (`x` or `z`), from the full top at one end to `drop` under it at the `sign`
+ * end (-1 the -half end, +1 the +half end). A building with a slanted roof
+ * (core/city/layout Slope) is one, so rounds, marks, landings and the sweep
+ * all pass through the air over the slant, as the drawn roof does. The plane
+ * is worked out from `half` each time, so a box resized in place (a ruin
+ * sinking, #581) keeps its slant under its new top.
+ */
+export interface BoxSlope {
+	readonly axis: 'x' | 'z';
+	readonly sign: -1 | 1;
+	readonly drop: number;
+}
+
+/** A sloped box's top as a plane, box-local: inside where dot(normal, p) <= offset; null for none. */
+export function slopePlane(b: Box): { normal: Vec3; offset: number } | null {
+	const s = b.slope;
+	if (!s || !(s.drop > 0)) return null;
+	const k = (s.sign * s.drop) / (2 * b.half[s.axis]);
+	const l = Math.hypot(k, 1);
+	const normal = { x: 0, y: 1 / l, z: 0 };
+	normal[s.axis] = k / l;
+	return { normal, offset: (b.half.y - s.drop / 2) / l };
+}
+
+/** A box's top over box-local (x, z): its half height, less the slant where it has one (#793). */
+export function localTop(b: Box, x: number, z: number): number {
+	const s = b.slope;
+	if (!s || !(s.drop > 0)) return b.half.y;
+	const h = b.half[s.axis];
+	const a = Math.max(-h, Math.min(h, s.axis === 'x' ? x : z));
+	return Math.max(-b.half.y, b.half.y - (s.drop * (s.sign * a + h)) / (2 * h));
+}
+
+/**
+ * Where along a box-local ray o + t d (t any sign) it is under a sloped box's
+ * plane: [from, to], either end infinite, or an empty span (from > to).
+ */
+export function underSlope(
+	plane: { normal: Vec3; offset: number },
+	o: Vec3,
+	d: Vec3
+): [number, number] {
+	const nd = dot3(plane.normal, d);
+	const gap = plane.offset - dot3(plane.normal, o);
+	if (Math.abs(nd) < 1e-12) return gap >= 0 ? [-Infinity, Infinity] : [Infinity, -Infinity];
+	const t = gap / nd;
+	return nd > 0 ? [-Infinity, t] : [t, Infinity];
+}
+
+/**
+ * The nearest point of a sloped box to box-local `p`, given that the nearest
+ * point of the whole box lies over its slant: on the slanted face, then. The
+ * box less its wedge is a prism along the axis the slant does not fall along,
+ * so that axis clamps as for any box and the other two are a point to a
+ * polygon: the box's section cut by the plane's line.
+ */
+function nearestUnderSlope(
+	b: Box,
+	p: Vec3,
+	plane: { normal: Vec3; offset: number },
+	ridge: 'x' | 'z'
+): Vec3 {
+	const a = b.slope!.axis;
+	const ha = b.half[a],
+		hy = b.half.y;
+	const na = plane.normal[a],
+		ny = plane.normal.y,
+		off = plane.offset;
+	// The section, a rectangle in (a, y), clipped to na * a + ny * y <= off.
+	const rect: [number, number][] = [
+		[-ha, -hy],
+		[ha, -hy],
+		[ha, hy],
+		[-ha, hy]
+	];
+	const poly: [number, number][] = [];
+	for (let i = 0; i < 4; i++) {
+		const [ax, ay] = rect[i]!;
+		const [bx, by] = rect[(i + 1) % 4]!;
+		const da = na * ax + ny * ay - off,
+			db = na * bx + ny * by - off;
+		if (da <= 0) poly.push([ax, ay]);
+		if (da < 0 !== db < 0 && da !== db) {
+			const t = da / (da - db);
+			poly.push([ax + (bx - ax) * t, ay + (by - ay) * t]);
+		}
+	}
+	const pa = p[a],
+		py = p.y;
+	let best = Infinity;
+	let qa = pa,
+		qy = py;
+	for (let i = 0; i < poly.length; i++) {
+		const [ax, ay] = poly[i]!;
+		const [bx, by] = poly[(i + 1) % poly.length]!;
+		const ex = bx - ax,
+			ey = by - ay;
+		const ll = ex * ex + ey * ey;
+		const t = ll > 0 ? Math.max(0, Math.min(1, ((pa - ax) * ex + (py - ay) * ey) / ll)) : 0;
+		const cx = ax + ex * t,
+			cy = ay + ey * t;
+		const d = (pa - cx) ** 2 + (py - cy) ** 2;
+		if (d < best) {
+			best = d;
+			qa = cx;
+			qy = cy;
+		}
+	}
+	const out = { x: 0, y: qy, z: 0 };
+	out[a] = qa;
+	out[ridge] = Math.max(-b.half[ridge], Math.min(b.half[ridge], p[ridge]));
+	return out;
 }
 
 export interface PushOut {
@@ -54,11 +177,15 @@ function resolve(b: Box, p: Vec3, radius: number): Vec3 {
 		y: p.y - b.center.y,
 		z: p.z - b.center.z
 	});
-	const closest = {
+	let closest = {
 		x: Math.max(-b.half.x, Math.min(b.half.x, local.x)),
 		y: Math.max(-b.half.y, Math.min(b.half.y, local.y)),
 		z: Math.max(-b.half.z, Math.min(b.half.z, local.z))
 	};
+	const plane = slopePlane(b);
+	// Over a slant (#793): the nearest point is on the slanted face.
+	if (plane && dot3(plane.normal, closest) > plane.offset)
+		closest = nearestUnderSlope(b, local, plane, b.slope!.axis === 'x' ? 'z' : 'x');
 	const away = { x: local.x - closest.x, y: local.y - closest.y, z: local.z - closest.z };
 	const distance = Math.hypot(away.x, away.y, away.z);
 	let target: Vec3;
@@ -80,6 +207,18 @@ function resolve(b: Box, p: Vec3, radius: number): Vec3 {
 		}
 		target = { ...local };
 		target[axis] = (local[axis] < 0 ? -1 : 1) * (b.half[axis] + radius);
+		// Or out through the slant, if that is nearer (#793).
+		if (plane) {
+			const under = plane.offset - dot3(plane.normal, local);
+			if (under < b.half[axis] - Math.abs(local[axis])) {
+				const n = plane.normal;
+				target = {
+					x: local.x + n.x * (under + radius),
+					y: local.y + n.y * (under + radius),
+					z: local.z + n.z * (under + radius)
+				};
+			}
+		}
 	}
 	const world = rotateVector(b.orientation, target);
 	return { x: b.center.x + world.x, y: b.center.y + world.y, z: b.center.z + world.z };
@@ -335,6 +474,13 @@ export function raycast(
 				missed = true;
 				break;
 			}
+		}
+		const plane = missed ? null : slopePlane(b);
+		if (plane) {
+			const [lo, hi] = underSlope(plane, o, d);
+			near = Math.max(near, lo);
+			far = Math.min(far, hi);
+			missed = near > far;
 		}
 		if (!missed && near <= nearest) {
 			nearest = near;

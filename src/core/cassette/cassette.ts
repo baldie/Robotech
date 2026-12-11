@@ -30,7 +30,8 @@
  */
 import type { Lead } from '../guide/lead';
 import { heard, type Noise } from '../guide/alert';
-import { clamp, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
+import { clamp, length, multiply, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
+import { CRAFTS } from '../craft';
 import { lookRotation } from '../mission/sequencer';
 import type { CassetteSites } from './sites';
 
@@ -49,11 +50,25 @@ export const CASSETTE = {
 	 * the afterburner's 850.
 	 */
 	earshot: 900,
-	/** A held Zentraedi stands over the street before the shop, this high (m), and this far apart. */
-	holdHeight: 44,
-	holdSpread: 26,
-	/** ...out from the door this far (m): the middle of the street. */
+	/**
+	 * A held Zentraedi stands on its feet on the street before the shop (#786,
+	 * David: "standing on the ground in front of the radio, not floating in
+	 * mid air"): its spot is `holdOut` out from the door (the middle of the
+	 * street), the next `holdSpread` along it (core/cassette/sites holdSpots
+	 * moves each clear of buildings, cars, posts and the others).
+	 */
+	holdSpread: 18,
 	holdOut: 14,
+	/** A spot keeps this much ground clear round it (m): a battle pod's legs. */
+	holdClear: 6,
+	/** ...this high (m): it stands under nothing. */
+	holdTall: 22,
+	/**
+	 * A foe without legs (the Female Power Armor, with the pods off) stands
+	 * upright, its body this far over its soles (m): the model's feet are at
+	 * y = -8.4 as loaded (core/craft queadluun).
+	 */
+	armourStand: 8.4,
 	/** It turns to the sound (ms), looks up (ms), then drifts to it this fast (m/s). */
 	turnMs: 1200,
 	lookMs: 900,
@@ -210,9 +225,11 @@ export const hearsSong = (at: Vec3, s: CassetteSites, t: CassetteTuning = CASSET
 	heard(at, [song(s, t)]) !== null;
 
 /**
- * Where held Zentraedi stand: over the street before the stereo's shop,
- * `holdOut` out from the door at `holdHeight`, each `holdSpread` along the
- * street from the last (`slot` 0, 1, 2...: centre, one side, the other).
+ * Where held Zentraedi stand, on plan, with no city to clear them against:
+ * on the street before the stereo's shop, `holdOut` out from the door, each
+ * `holdSpread` along the street from the last (`slot` 0, 1, 2...: centre, one
+ * side, the other). `y` is the street (0, where guide/roam keeps a walker's soles): their soles, not
+ * their bodies (`standAt`). core/cassette/sites holdSpots is the real thing.
  */
 export function holdPoint(s: CassetteSites, slot: number, t: CassetteTuning = CASSETTE): Vec3 {
 	const { door, out } = s.stereo;
@@ -221,9 +238,40 @@ export function holdPoint(s: CassetteSites, slot: number, t: CassetteTuning = CA
 	const side = slot === 0 ? 0 : (slot % 2 === 1 ? 1 : -1) * Math.ceil(slot / 2) * t.holdSpread;
 	return {
 		x: mx + out.x * t.holdOut - out.z * side,
-		y: t.holdHeight,
+		y: 0,
 		z: mz + out.z * t.holdOut + out.x * side
 	};
+}
+
+/** A foe's body over its soles, standing (m): a walker's `stand`, else the power armour's. */
+export const standOf = (lead: Lead, t: CassetteTuning = CASSETTE): number =>
+	lead.walker?.stand ?? t.armourStand;
+
+/** Where `lead`'s body is, standing on its feet at the spot `feet`. */
+export const standAt = (lead: Lead, feet: Vec3, t: CassetteTuning = CASSETTE): Vec3 => ({
+	x: feet.x,
+	y: feet.y + standOf(lead, t),
+	z: feet.z
+});
+
+/**
+ * Which of `spots` (best first) a Zentraedi the song takes now stands at: the
+ * first no other held one stands at (`taken`, their holds' soles or bodies,
+ * on plan). Past them all, `holdPoint`'s along the street.
+ */
+export function freeSpot(
+	spots: readonly Vec3[],
+	taken: readonly Vec3[],
+	s: CassetteSites,
+	t: CassetteTuning = CASSETTE
+): Vec3 {
+	const used = (p: Vec3) => taken.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < 1);
+	const free = spots.find((p) => !used(p));
+	if (free) return free;
+	for (let slot = 0; ; slot++) {
+		const p = holdPoint(s, slot, t);
+		if (!used(p)) return p;
+	}
 }
 
 /** The roofs a straight line on plan from `a` to `b` crosses: the highest, from `tops(x, z)`. */
@@ -239,8 +287,8 @@ function highestBetween(a: Vec3, b: Vec3, tops: (x: number, z: number) => number
 }
 
 /**
- * The song takes `lead`: it will stand at `hold`, crossing the roofs between
- * at `cruise`. A boss reels instead. `tops(x, z)` is the roof height there
+ * The song takes `lead`: it will stand at `hold` (its body, on its feet:
+ * `standAt`), crossing the roofs between at `cruise`. A boss reels instead. `tops(x, z)` is the roof height there
  * (0 over the street).
  */
 export function transfix(
@@ -250,10 +298,12 @@ export function transfix(
 	t: CassetteTuning = CASSETTE
 ): Lead {
 	if (lead.transfix) return lead;
+	// Over a roof, its soles clear it by `overRoofs`; over the street it keeps its height.
+	const roofs = highestBetween(lead.position, hold, tops);
 	const cruise = Math.max(
 		hold.y,
 		lead.position.y,
-		highestBetween(lead.position, hold, tops) + t.overRoofs
+		roofs > 0 ? roofs + t.overRoofs + standOf(lead, t) : 0
 	);
 	return {
 		...lead,
@@ -327,7 +377,8 @@ export function stepHeld(
 		const up = Math.sin(k * Math.PI) * 0.45;
 		return { ...base, moving: false, orientation: lookRotation({ ...toSong, y: up }) };
 	}
-	// Then slowly to the music: over the roofs if they stand between, then down to its spot.
+	// Then slowly to the music: over the roofs if they stand between, across
+	// to its spot, then down onto its feet there (#786): never held in the air.
 	const step = (t.walk * dtMs) / 1000;
 	const rise = (t.climb * dtMs) / 1000;
 	const away = Math.hypot(tf.hold.x - p.x, tf.hold.z - p.z);
@@ -343,13 +394,35 @@ export function stepHeld(
 	}
 	const moving = length(sub(next, p)) > 1e-4;
 	const facing = flat(sub(stereo, next));
+	// On its feet: at its standing height (the street's, its spot's).
+	const onFeet = Math.abs(next.y - tf.hold.y) < 1e-3;
+	const there = away <= 0.05;
+	// The power armour stands upright at its spot, undoing the pitch it flies at (core/craft).
+	const upright =
+		!lead.walker && there
+			? multiply(lookRotation(facing), conjugate(CRAFTS.queadluun.alignment))
+			: lookRotation(facing);
+	const walker = lead.walker && {
+		...lead.walker,
+		grounded: onFeet,
+		stride: lead.walker.stride + (onFeet ? Math.hypot(next.x - p.x, next.z - p.z) : 0)
+	};
+	const dt = dtMs / 1000;
+	const roam = lead.roam && {
+		...lead.roam,
+		velocity: { x: (next.x - p.x) / dt, y: (next.y - p.y) / dt, z: (next.z - p.z) / dt }
+	};
 	return {
 		...base,
 		position: next,
 		moving,
-		orientation: slerp(lead.orientation, lookRotation(facing), Math.min(1, dtMs / 250))
+		orientation: slerp(lead.orientation, upright, Math.min(1, dtMs / 250)),
+		...(walker ? { walker } : {}),
+		...(roam ? { roam } : {})
 	};
 }
+
+const conjugate = (q: Quat): Quat => ({ x: -q.x, y: -q.y, z: -q.z, w: q.w });
 
 /** The cutscene's eye: behind the Zentraedi, as it faced when it heard the song, and over it. */
 export function shotEye(lead: Lead, t: CassetteTuning = CASSETTE): Vec3 {

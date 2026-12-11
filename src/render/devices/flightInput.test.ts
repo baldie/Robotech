@@ -933,9 +933,25 @@ describe('the gun pod’s trigger (#220)', () => {
 		expect(input.firing).toBe(false);
 	});
 
-	it('takes neither Q nor the click without Guardian', () => {
+	it('takes the click and Q without Guardian: the Fighter’s gun in space (#855)', () => {
 		input.dispose();
 		input = createFlightInput(canvas as unknown as HTMLCanvasElement);
+		mouse('pointerdown');
+		expect(input.firing).toBe(true);
+		mouse('pointerup', window);
+		expect(input.firing).toBe(false);
+		expect(emit(canvas, 'keydown', { code: 'KeyQ' }).defaultPrevented).toBe(true);
+		expect(input.firing).toBe(true);
+		emit(canvas, 'keyup', { code: 'KeyQ' });
+		// The right button stays the missiles'.
+		emit(canvas, 'pointerdown', { pointerType: 'mouse', button: 2 });
+		expect(input.firing).toBe(false);
+		expect(input.consumeMissile()).toBe(true);
+	});
+
+	it('takes neither Q nor the click without Guardian under ?mousefire=off (#855)', () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { mouseFire: false });
 		expect(emit(canvas, 'keydown', { code: 'KeyQ' }).defaultPrevented).toBe(false);
 		mouse('pointerdown');
 		expect(input.firing).toBe(false);

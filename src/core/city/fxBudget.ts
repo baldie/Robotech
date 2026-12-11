@@ -32,8 +32,12 @@
  * grown lighter since the last measure by most of that, and 136 flakes of the
  * glass's glitter on a desktop (1,136 to 1,000, as low power's) paid the rest.
  *
+ * The wreck scorch (#788), a big burnt smudge where each foe comes down, took
+ * 48 more flakes of it on a desktop (1,000 to 952), so the slice grew by as
+ * much and the line's total is unchanged; low power's 24 fit in its room.
+ *
  * The hop cracks (#804), inked starbursts where a Battloid lands a thruster
- * hop, took 64 more flakes of it on a desktop (1,000 to 936), so the slice
+ * hop, took 64 more flakes of it on a desktop (952 to 888), so the slice
  * grew by as much and the line's total is unchanged; low power's 32 fit in
  * its room.
  */
@@ -47,7 +51,7 @@ export interface Tiers {
 }
 
 /** The effects' slice of the line: every pool's share together stays under it. */
-export const FX_BUDGET: Tiers = { desktop: 2_128, lowPower: 1_000 };
+export const FX_BUDGET: Tiers = { desktop: 2_176, lowPower: 1_000 };
 
 /** A pool that draws from the slice: its most triangles at once, and where it came from. */
 export interface FxShare extends Tiers {
@@ -96,6 +100,12 @@ export const FX_SHARES = {
 	 * two triangles each. On a desktop, paid by 64 flakes of the glass's glitter.
 	 */
 	lootBeams: { desktop: 64, lowPower: 64, issue: 556, what: 'Loot beams' },
+	/**
+	 * A burnt smudge where each foe came down, a ring of 24 (12 on low power):
+	 * core/combat/wreckScorch WRECK_SCORCH_CAP. On a desktop, paid by 48 flakes
+	 * of the glass's glitter.
+	 */
+	wreckScorch: { desktop: 48, lowPower: 24, issue: 788, what: 'Wreck scorch' },
 	/**
 	 * Two marks a hop landing, a ring of 32 (16 on low power):
 	 * core/guardian/hopCracks CRACK_CAP. On a desktop, paid by 64 flakes of
