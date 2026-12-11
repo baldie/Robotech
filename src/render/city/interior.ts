@@ -13,7 +13,9 @@ import {
 	SKIN,
 	SLAB,
 	cellsAround,
+	ceilingAt,
 	minusRects,
+	type Floor,
 	type Flight,
 	type Interior,
 	type Landing,
@@ -246,27 +248,138 @@ function perimeter(
 	// One ink frame for the whole wall: the openings are ringed by their reveals,
 	// not by the pieces' edges running on up to the ceiling (#408).
 	const whole: InkFrame = { u0: 0, u1: l, v0: w.y0, v1: w.y1 };
-	for (const p of solidPieces(l, w.y0, w.y1, w.holes))
-		framedPanel(g, at(p.u0), at(p.u1), p.u0, p.u1, p.y0, p.y1, inward, style, whole);
-	if (lite) return;
-	const reveal = face(C.reveal, P.plain);
-	for (const h of w.holes) {
-		const door = w.doors.some(
-			(d) => d.u0 >= h.u0 - 1e-6 && d.u1 <= h.u1 + 1e-6 && d.y0 <= h.y0 + 1e-6
-		);
-		// Jambs, head and sill: the wall's depth round each opening.
-		panel(g, at(h.u0, SKIN), at(h.u0, 0.02), h.y0, h.y1, dir, reveal);
-		panel(g, at(h.u1, SKIN), at(h.u1, 0.02), h.y0, h.y1, [-dir[0], -dir[1]], reveal);
-		const head = [at(h.u0, SKIN), at(h.u1, SKIN), at(h.u1, 0.02), at(h.u0, 0.02)] as const;
-		// A head flush with the ceiling drops a hair under it. In the ceiling's
-		// own plane it fought the ceiling, and on a chamfered tower its corners
-		// met the ceiling's cut edges part way along: T-junctions, pinholes (#428).
-		const flush = Math.abs(h.y1 - ceiling) < 1e-3;
-		g.flat(head, flush ? ceiling - HEAD_DROP : h.y1, false, reveal);
-		// A sill, but not at the floor: there the floor is the sill, and a second face would fight it.
-		if (!door && h.y0 - w.y0 > 1e-3) g.flat(head, h.y0, true, reveal);
+	// Under a slanted roof (#714) the wall's top is a line: everything stops there.
+	const slant = w.top;
+	const line = slant
+		? (u: number) => slant[0] + ((slant[1] - slant[0]) * u) / l - HEAD_DROP
+		: () => Infinity;
+	const below = (u: number, y: number) => Math.min(y, line(u));
+	for (const p of solidPieces(l, w.y0, w.y1, w.holes)) {
+		if (!slant) {
+			framedPanel(g, at(p.u0), at(p.u1), p.u0, p.u1, p.y0, p.y1, inward, style, whole);
+			continue;
+		}
+		const cut = clipUnder(p, line);
+		if (cut.length >= 3) uprightPoly(g, cut, at, inward, style, whole);
 	}
-	for (const p of w.glass) panel(glass, at(p.u0, 0.06), at(p.u1, 0.06), p.y0, p.y1, inward, pane);
+	if (!lite) {
+		const reveal = face(C.reveal, P.plain);
+		for (const h of w.holes) {
+			const door = w.doors.some(
+				(d) => d.u0 >= h.u0 - 1e-6 && d.u1 <= h.u1 + 1e-6 && d.y0 <= h.y0 + 1e-6
+			);
+			// Jambs, head and sill: the wall's depth round each opening.
+			const t0 = below(h.u0, h.y1),
+				t1 = below(h.u1, h.y1);
+			if (t0 - h.y0 > 1e-3) panel(g, at(h.u0, SKIN), at(h.u0, 0.02), h.y0, t0, dir, reveal);
+			if (t1 - h.y0 > 1e-3)
+				panel(g, at(h.u1, SKIN), at(h.u1, 0.02), h.y0, t1, [-dir[0], -dir[1]], reveal);
+			const head = [at(h.u0, SKIN), at(h.u1, SKIN), at(h.u1, 0.02), at(h.u0, 0.02)] as const;
+			// A head flush with the ceiling drops a hair under it. In the ceiling's
+			// own plane it fought the ceiling, and on a chamfered tower its corners
+			// met the ceiling's cut edges part way along: T-junctions, pinholes (#428).
+			// A pane the slanted roof cuts across has none: the roof's underside closes it.
+			const flush = Math.abs(h.y1 - ceiling) < 1e-3;
+			if (h.y1 <= Math.min(line(h.u0), line(h.u1)))
+				g.flat(head, flush ? ceiling - HEAD_DROP : h.y1, false, reveal);
+			// A sill, but not at the floor: there the floor is the sill, and a second face would fight it.
+			// Under a slant only as far along as the roof's underside is over it.
+			if (!door && h.y0 - w.y0 > 1e-3) {
+				const [s0, s1] = sillSpan(h, line);
+				if (s1 - s0 > 1e-3)
+					g.flat([at(s0, SKIN), at(s1, SKIN), at(s1, 0.02), at(s0, 0.02)], h.y0, true, reveal);
+			}
+		}
+	}
+	for (const p of w.glass) {
+		if (!slant) {
+			panel(glass, at(p.u0, 0.06), at(p.u1, 0.06), p.y0, p.y1, inward, pane);
+			continue;
+		}
+		const cut = clipUnder(p, line);
+		if (cut.length >= 3)
+			uprightPoly(glass, cut, (m) => at(m, 0.06), inward, pane, {
+				u0: p.u0,
+				u1: p.u1,
+				v0: p.y0,
+				v1: p.y1
+			});
+	}
+}
+
+/** Where along a hole its sill is under a straight line `top(u)` (#714): its whole width when no line cuts it. */
+function sillSpan(
+	h: { readonly u0: number; readonly u1: number; readonly y0: number },
+	top: (u: number) => number
+): [number, number] {
+	const a = top(h.u0) - h.y0,
+		b = top(h.u1) - h.y0;
+	if (a >= 0 && b >= 0) return [h.u0, h.u1];
+	if (a < 0 && b < 0) return [h.u0, h.u0];
+	const c = h.u0 + ((h.u1 - h.u0) * a) / (a - b);
+	return a >= 0 ? [h.u0, c] : [c, h.u1];
+}
+
+/**
+ * A rectangle on a wall (metres along it, heights) less what stands over a
+ * line `top(u)`: its corners, in order round it, as [u, y] (#714). Empty
+ * when the line runs under it all.
+ */
+export function clipUnder(
+	r: { readonly u0: number; readonly u1: number; readonly y0: number; readonly y1: number },
+	top: (u: number) => number
+): [number, number][] {
+	const ring: [number, number][] = [
+		[r.u0, r.y0],
+		[r.u1, r.y0],
+		[r.u1, r.y1],
+		[r.u0, r.y1]
+	];
+	const inside = (p: readonly [number, number]) => p[1] <= top(p[0]) + 1e-9;
+	const out: [number, number][] = [];
+	for (let i = 0; i < ring.length; i++) {
+		const a = ring[i]!,
+			b = ring[(i + 1) % ring.length]!;
+		const ia = inside(a),
+			ib = inside(b);
+		if (ia) out.push(a);
+		if (ia !== ib) {
+			// Where a-b crosses the line: the line is straight, so solve for t.
+			const fa = a[1] - top(a[0]),
+				fb = b[1] - top(b[0]);
+			const t = fa / (fa - fb);
+			out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+		}
+	}
+	// Drop corners that coincide (a line through a corner), and slivers.
+	const kept = out.filter((p, i) => {
+		const q = out[(i + 1) % out.length]!;
+		return Math.abs(p[0] - q[0]) > 1e-6 || Math.abs(p[1] - q[1]) > 1e-6;
+	});
+	return kept.length >= 3 ? kept : [];
+}
+
+/** An upright polygon on a wall ([u, y] corners, `at(u)` on plan) facing `facing`, inked round `frame`. */
+function uprightPoly(
+	g: Geo,
+	corners: readonly (readonly [number, number])[],
+	at: (u: number) => XZ,
+	facing: XZ,
+	style: FaceStyle,
+	frame: InkFrame
+) {
+	const pts = corners.map(([u, y]): V3 => {
+		const p = at(u);
+		return [p[0], y, p[1]];
+	});
+	const uvs = corners.map(([u, y]): [number, number] => [u - frame.u0, y - frame.v0]);
+	// The ring runs anticlockwise in (u, y); it faces +u x up, turned round if that is not `facing`.
+	const a = at(0),
+		b = at(1);
+	const out = (b[1] - a[1]) * facing[0] - (b[0] - a[0]) * facing[1] > 0;
+	const size: [number, number] = [frame.u1 - frame.u0, frame.v1 - frame.v0];
+	if (out) g.poly(pts, style, uvs, size);
+	else g.poly([...pts].reverse(), style, [...uvs].reverse(), size);
 }
 
 /** Where a floor's walls may draw: up to its ceiling, and which side of a shaft or headhouse. */
@@ -278,6 +391,8 @@ interface WallSpan {
 	readonly car?: FaceStyle;
 	/** Only the faces into this: the headhouse's walls (#409), whose outsides the city draws. */
 	readonly inwardOnly?: Rect;
+	/** Its top drawn too: under a vault (#714) a wall stops short of the roof, seen from over it. */
+	readonly capped?: boolean;
 }
 
 /** One upright face of an inside wall, waiting for its ink frame. */
@@ -429,6 +544,14 @@ function partition(g: Geo, faces: WallFace[], w: Partition, style: FaceStyle, sp
 					y > p.y0 + 1e-3 || against.length > 0
 				);
 		}
+		// Its top, where the roof is far over it (#714).
+		if (span.capped)
+			g.flat(
+				[at(p.m0, -t), at(p.m1, -t), at(p.m1, t), at(p.m0, t)],
+				Math.min(p.y1, span.ceiling),
+				true,
+				style
+			);
 		// A lintel's underside: the door head, inked round.
 		if (p.lintel) {
 			const a = at(p.m0, -t),
@@ -625,13 +748,16 @@ export function* buildInteriorSteps(
 		const below = inside.wells.filter((w) => w.lower === k).map((w) => w.hole);
 		for (const piece of slabPieces(surface, [f.floorHole, ...above]))
 			solid.flat(piece, f.y, true, floorFace);
+		// Under a slanted roof (#714) the ceiling is the roof's underside.
+		const roofAt = (x: number, z: number) => ceilingAt(f, x, z);
 		for (const piece of slabPieces(surface, [f.ceilingHole, ...below]))
-			solid.flat(piece, f.ceiling, false, ceiling);
+			if (f.vault) solid.sloped(piece, roofAt, false, ceiling);
+			else solid.flat(piece, f.ceiling, false, ceiling);
 		for (const h of above) holeRim(solid, h, f.y, rim);
 		// The stair's hole (#533): open, so its slab's edge shows all round.
 		if (f.floorHole) holeRim(solid, f.floorHole, f.y, rim);
 		const start = solid.vertexCount;
-		for (const r of f.lights) lightPanel(solid, r, f.ceiling - 0.02, light);
+		for (const r of f.lights) lightPanel(solid, r, f, light);
 		if (f.lights.length) lights.push({ floor: k, start, count: f.lights.length });
 		// A floor in three slices (#675): its slabs, its outer walls and panes,
 		// then its partitions. A tower's big floor as one slice took tens of
@@ -645,9 +771,30 @@ export function* buildInteriorSteps(
 			partition(solid, faces, w, w.kind === 'lift' ? core : w.kind === 'spine' ? spine : part, {
 				ceiling: f.ceiling,
 				shaft: inside.stair.shaft,
-				car
+				car,
+				// Under a vault (#714) the walls stop a storey up, the roof far over them: capped.
+				capped: !!f.vault && w.kind !== 'lift'
 			});
 		drawWallFaces(solid, faces);
+		// The lift's shaft under a vault (#714): a lid over it, its underside the car's ceiling.
+		if (f.vault && inside.stair.shaft && f.walls.some((w) => w.kind === 'lift')) {
+			const s = inside.stair.shaft;
+			const t = CORE_WALL;
+			const outer: XZ[] = [
+				[s.x0 - t / 2, s.z0 - t / 2],
+				[s.x1 + t / 2, s.z0 - t / 2],
+				[s.x1 + t / 2, s.z1 + t / 2],
+				[s.x0 - t / 2, s.z1 + t / 2]
+			];
+			solid.flat(outer, f.ceiling, true, core);
+			const inner: XZ[] = [
+				[s.x0 + t, s.z0 + t],
+				[s.x1 - t, s.z0 + t],
+				[s.x1 - t, s.z1 - t],
+				[s.x0 + t, s.z1 - t]
+			];
+			solid.flat(inner, f.ceiling - HEAD_DROP, false, ceiling);
+		}
 		// In a double-height lobby (#633) the stopped car keeps a car's ceiling, not the lobby's.
 		const shaft = inside.stair.shaft;
 		if (shaft && f.walls.some((w) => w.kind === 'lift') && f.ceiling - f.y > CAR_HEIGHT + 0.01) {
@@ -661,7 +808,11 @@ export function* buildInteriorSteps(
 			solid.flat(inner, f.y + CAR_HEIGHT, false, ceiling);
 		}
 		for (const [x, z] of f.columns)
-			solid.box(x - 0.3, x + 0.3, f.y, f.ceiling, z - 0.3, z + 0.3, column, column, { top: false });
+			if (f.vault) vaultColumn(solid, x, z, f, column);
+			else
+				solid.box(x - 0.3, x + 0.3, f.y, f.ceiling, z - 0.3, z + 0.3, column, column, {
+					top: false
+				});
 		yield;
 	}
 	// Each part of the stair is drawn with the floor it stands on (#533): a
@@ -815,18 +966,41 @@ function openWell(g: Geo, w: OpenWell) {
 	for (const r of w.rails) rail(g, r);
 }
 
-function lightPanel(g: Geo, r: Rect, y: number, style: FaceStyle) {
-	g.flat(
-		[
-			[r.x0, r.z0],
-			[r.x1, r.z0],
-			[r.x1, r.z1],
-			[r.x0, r.z1]
-		],
-		y,
-		false,
-		style
-	);
+/** A ceiling light's panel, a hair under the ceiling: up a vault's slope under a slanted roof (#714). */
+function lightPanel(g: Geo, r: Rect, f: Pick<Floor, 'ceiling' | 'vault'>, style: FaceStyle) {
+	const corners: XZ[] = [
+		[r.x0, r.z0],
+		[r.x1, r.z0],
+		[r.x1, r.z1],
+		[r.x0, r.z1]
+	];
+	if (f.vault) g.sloped(corners, (x, z) => ceilingAt(f, x, z) - 0.02, false, style);
+	else g.flat(corners, f.ceiling - 0.02, false, style);
+}
+
+/** A column up to a vault (#714): its four sides, each cut along the roof's underside over it. */
+function vaultColumn(g: Geo, x: number, z: number, f: Floor, style: FaceStyle) {
+	const h = 0.3;
+	const top = (px: number, pz: number) => ceilingAt(f, px, pz) - HEAD_DROP;
+	const ring: XZ[] = [
+		[x - h, z - h],
+		[x + h, z - h],
+		[x + h, z + h],
+		[x - h, z + h]
+	];
+	for (let i = 0; i < 4; i++) {
+		const [ax, az] = ring[i]!;
+		const [bx, bz] = ring[(i + 1) % 4]!;
+		const ta = top(ax, az),
+			tb = top(bx, bz);
+		// Wound as box()'s sides: -z, +x, +z, -x, each facing out.
+		g.quad([ax, f.y, az], [bx, f.y, bz], [bx, tb, bz], [ax, ta, az], style, [
+			[0, 0],
+			[2 * h, 0],
+			[2 * h, tb - f.y],
+			[0, ta - f.y]
+		]);
+	}
 }
 
 /**

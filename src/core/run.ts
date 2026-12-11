@@ -52,7 +52,7 @@ import {
 	type ShieldTuning
 } from './collision/shield';
 import { stepGravity, type GravityTuning } from './flight/gravity';
-import type { Box } from './collision/proxy';
+import type { Box, Shape } from './collision/proxy';
 import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
 import type { stepGuardian } from './guardian/guardian';
@@ -234,6 +234,11 @@ export interface RunRules {
 	/** The tunings are read live: the dev panel edits them in place. */
 	readonly flight: FlightTuning;
 	readonly graze: GrazeTuning;
+	/**
+	 * The fighter's collision shape (#721, core/collision/fighterShape). Absent
+	 * or null (`?fighterbox=old`), it collides in `graze`'s sphere like the other forms.
+	 */
+	readonly fighterShape?: Shape | null;
 	/**
 	 * The shield (#190), which is the player's health (#227, #235 verdict B).
 	 * Absent or null with `?shield=off`: no drain, no hits, no knock.
@@ -2104,7 +2109,7 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		const collide = breachOpen(run.mission) ? rules.hull.open : rules.hull.sealed;
 		let moved = rules.fly(craft, intent, STEP_MS);
 		if (rules.gravity) ({ craft: moved, fall } = stepGravity(moved, fall, STEP_MS, rules.gravity));
-		({ state: craft, contact } = collide(craft, moved, STEP_MS));
+		({ state: craft, contact } = collide(craft, moved, STEP_MS, rules.fighterShape));
 	} else if (pilot) {
 		// Crossed under its own control: it carries on in while the doors close.
 		craft = coast(craft, STEP_MS);

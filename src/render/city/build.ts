@@ -30,7 +30,7 @@ import {
 	type Pattern,
 	type RGB
 } from './geometry';
-import { BARRIER, pilasterHidden, PYLON } from '../../core/city/biome';
+import { BARRIER, FOOTBRIDGE_DECK, pilasterHidden, PYLON } from '../../core/city/biome';
 import { ownersOf, rubbleShape } from '../../core/city/ruin';
 import { DEPOT } from '../../core/depot/depots';
 import { rubble } from './rubble';
@@ -1081,7 +1081,9 @@ function prop(g: Geo, p: Prop, lowPower: boolean) {
 
 function bridge(g: Geo, b: CityLayout['bridges'][number]) {
 	const deck = face(C.deck, P.plain);
-	g.box(b.x0, b.x1, b.y - 1.2, b.y, b.z0, b.z1, deck, face(C.paving, P.paving), { bottom: true });
+	g.box(b.x0, b.x1, b.y - FOOTBRIDGE_DECK, b.y, b.z0, b.z1, deck, face(C.paving, P.paving), {
+		bottom: true
+	});
 	const rail = face(C.frame, P.grille);
 	if (b.axis === 'x') {
 		g.box(b.x0, b.x1, b.y, b.y + 1.2, b.z0, b.z0 + 0.3, rail);

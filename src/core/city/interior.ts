@@ -106,6 +106,13 @@ export interface PerimeterWall extends Facet {
 	readonly glass: readonly Span[];
 	/** Walk-through parts of the holes. */
 	readonly doors: readonly Span[];
+	/**
+	 * Under a slanted roof (#714): the wall's top at `a` and at `b`, a straight
+	 * line between, where the roof's underside meets it; `y1` is the higher.
+	 * Holes and glass may run past the line: the wall, its panes and their
+	 * reveals are cut off along it. Absent: the wall's top is `y1` all along.
+	 */
+	readonly top?: readonly [number, number];
 }
 
 export interface Gap {
@@ -135,8 +142,16 @@ export interface Floor {
 	readonly part: number;
 	/** Floor top. */
 	readonly y: number;
-	/** The slab above's underside, or the roof's. */
+	/**
+	 * The slab above's underside, or the roof's. Under a `vault`, the storey's
+	 * own line: where its partitions, lift shaft and columns' plan stop.
+	 */
 	readonly ceiling: number;
+	/**
+	 * The top floor under a slanted roof (#714): its ceiling is the roof's
+	 * underside, falling across the floor (`ceilingAt`). Absent on every other floor.
+	 */
+	readonly vault?: Vault;
 	readonly plan: Plan;
 	/** The building's outline at this floor, in facade order. */
 	readonly outline: readonly XZ[];
@@ -149,6 +164,45 @@ export interface Floor {
 	readonly lights: readonly Rect[];
 	/** Collision for an on-foot mover: this floor's slab, walls, columns (and ceiling where it is a roof). */
 	readonly boxes: readonly Box[];
+}
+
+/**
+ * A slanted roof's underside over the top floor (#714): a plane, level along
+ * the roof's low wall and its high wall, rising from `low` at `lowAt` to
+ * `high` at `highAt` on the `axis` it falls along. The roof slab's own
+ * thickness over it, the same as every floor's (SLAB less LIFT).
+ */
+export interface Vault {
+	readonly axis: 'x' | 'z';
+	readonly lowAt: number;
+	readonly highAt: number;
+	readonly low: number;
+	readonly high: number;
+}
+
+/** The floor's ceiling over (x, z): its vault's underside there, or its flat ceiling. */
+export function ceilingAt(f: Pick<Floor, 'ceiling' | 'vault'>, x: number, z: number): number {
+	const v = f.vault;
+	if (!v) return f.ceiling;
+	const t = ((v.axis === 'x' ? x : z) - v.lowAt) / (v.highAt - v.lowAt);
+	return v.low + (v.high - v.low) * Math.min(1, Math.max(0, t));
+}
+
+/** The underside of a part's slanted roof (#714), or null for any other part or the old shortcut. */
+export function vaultOf(p: Part): Vault | null {
+	if (p.shape !== 'wedge' || !p.slope || p.slope.hollow) return null;
+	const { side, drop } = p.slope;
+	const axis = side[0] === 'x' ? 'x' : 'z';
+	const [lo, hi] = axis === 'x' ? [p.x0, p.x1] : [p.z0, p.z1];
+	const low = side[1] === '0';
+	const under = LIFT - SLAB;
+	return {
+		axis,
+		lowAt: low ? lo : hi,
+		highAt: low ? hi : lo,
+		low: p.y1 - drop + under,
+		high: p.y1 + under
+	};
 }
 
 export interface Flight {
@@ -745,14 +799,26 @@ function perimeterWall(
 	y0: number,
 	y1: number,
 	doors: readonly Span[],
-	lobby: boolean
+	lobby: boolean,
+	/** Under a slanted roof (#714): the wall's top at a and at b. */
+	slant: readonly [number, number] | null = null
 ): PerimeterWall {
 	const l = len(sub(f.b, f.a));
 	const toM = (u: number) => (u - f.u0) / f.uScale;
 	const top = f.u0 + l * f.uScale;
+	// Under a slant, every pane the city paints below the line, as far as the line
+	// leaves room for (a pane it cuts across is cut there too, render/city/interior).
+	const under = (r: Span) =>
+		!slant ||
+		Math.max(
+			slant[0] + ((slant[1] - slant[0]) * r.u0) / l,
+			slant[0] + ((slant[1] - slant[0]) * r.u1) / l
+		) -
+			r.y0 >
+			MIN_PANE;
 	const panes = windowRects(part.facade, part.shops, f.u0, top, y0, y1, f.faceTop, lobby)
 		.map((r) => ({ u0: toM(r.u0), u1: toM(r.u1), y0: r.y0, y1: r.y1 }))
-		.filter((r) => r.u1 - r.u0 > 0.05 && r.y1 - r.y0 > 0.05);
+		.filter((r) => r.u1 - r.u0 > 0.05 && r.y1 - r.y0 > 0.05 && under(r));
 	const holes: Span[] = [];
 	const glass: Span[] = [];
 	const overlaps = (p: Span, d: Span) => p.u0 < d.u1 && d.u0 < p.u1 && p.y0 < d.y1 && d.y0 < p.y1;
@@ -781,8 +847,21 @@ function perimeterWall(
 		if (hole.y1 > door.y1) glass.push({ u0: door.u0, u1: door.u1, y0: door.y1, y1: hole.y1 });
 	}
 	for (const d of doors) if (!panes.some((p) => overlaps(p, d))) holes.push(d);
-	return { ...f, y0, y1, holes, glass, doors: [...doors] };
+	return { ...f, y0, y1, holes, glass, doors: [...doors], ...(slant ? { top: slant } : {}) };
 }
+
+/**
+ * A wall's top at its two ends under a vault (#714): where the roof's
+ * underside meets its inside face, SKIN in from the facade.
+ */
+function slantOf(f: Facet, v: Vault): [number, number] {
+	const at = (p: XZ) =>
+		ceilingAt({ ceiling: 0, vault: v }, p[0] - f.out[0] * SKIN, p[1] - f.out[1] * SKIN);
+	return [at(f.a), at(f.b)];
+}
+
+/** A pane cut down by a slanted roof to less than this (m) is left out, wall (#714). */
+const MIN_PANE = 0.2;
 
 // ---------------------------------------------------------------- stairs
 
@@ -1185,7 +1264,8 @@ function floorBoxes(
 	const bottom = floor.level === 0 ? 0 : floor.y - SLAB;
 	for (const piece of minusRects(surface, [floor.floorHole, ...wells.floor]))
 		out.push(...slabBoxes(piece, bottom, floor.y));
-	if (roof)
+	// A vault (#714) is the roof's underside, out of a jump's reach: no flat lid under it.
+	if (roof && !floor.vault)
 		for (const piece of minusRects(surface, [floor.ceilingHole, ...wells.ceiling]))
 			out.push(...slabBoxes(piece, floor.ceiling, floor.ceiling + SLAB));
 	for (const w of floor.perimeter) {
@@ -1207,7 +1287,12 @@ function floorBoxes(
 		out.push(...wallBoxesWithGaps(w.a, w.b, w.thickness, w.y0, w.y1, w.gaps));
 	for (const [x, z] of floor.columns)
 		out.push(
-			rectBox({ x0: x - 0.3, x1: x + 0.3, z0: z - 0.3, z1: z + 0.3 }, floor.y, floor.ceiling)
+			rectBox(
+				{ x0: x - 0.3, x1: x + 0.3, z0: z - 0.3, z1: z + 0.3 },
+				floor.y,
+				// Under a vault (#714), up to the roof's underside.
+				Math.max(floor.ceiling, ceilingAt(floor, x, z))
+			)
 		);
 	return out;
 }
@@ -1347,11 +1432,13 @@ function raised(inside: Interior, dy: number): Interior {
 			...f,
 			y: f.y + dy,
 			ceiling: f.ceiling + dy,
+			...(f.vault ? { vault: { ...f.vault, low: f.vault.low + dy, high: f.vault.high + dy } } : {}),
 			perimeter: f.perimeter.map((w) => ({
 				...w,
 				faceTop: w.faceTop + dy,
 				y0: w.y0 + dy,
 				y1: w.y1 + dy,
+				...(w.top ? { top: [w.top[0] + dy, w.top[1] + dy] as const } : {}),
 				holes: w.holes.map(spanUp),
 				glass: w.glass.map(spanUp),
 				doors: w.doors.map(spanUp)
@@ -1458,6 +1545,11 @@ function* interiorOf(
 		const keepClear: { p: XZ; r: number }[] = [];
 		let ceiling = slot.ceiling;
 		if (i === 0 && skipped) ceiling = skipped.ceiling;
+		// The top floor under a slanted roof (#714): its ceiling the roof's underside.
+		const vault =
+			i === slots.length - 1 && slot.part === b.parts.length - 1
+				? vaultOf(b.parts[slot.part]!)
+				: null;
 		const ctx: PlanContext = { frame, rnd, room, y: slot.y, ceiling, walls, columns, keepClear };
 		let plan: Plan;
 		if (i === 0) {
@@ -1485,22 +1577,25 @@ function* interiorOf(
 		if (lift) walls.push(...liftWalls(frame, slot.y, ceiling));
 		plans.push(plan);
 		const doorSpans = i === 0 ? doors : [];
-		const perimeter = facets.map((f, fi) =>
-			perimeterWall(
+		const perimeter = facets.map((f, fi) => {
+			const slant = vault ? slantOf(f, vault) : null;
+			return perimeterWall(
 				f,
 				b.parts[slot.part]!,
 				slot.y,
-				ceiling,
+				slant ? Math.max(...slant) : ceiling,
 				doorSpans.filter((d) => d.facet === fi).map((d) => d.span),
 				// Its tall panes (#633) where the city's shader paints them: the ground part's.
-				tallGlass && slot.part === 0
-			)
-		);
+				tallGlass && slot.part === 0,
+				slant
+			);
+		});
 		built.push({
 			level: slot.level,
 			part: slot.part,
 			y: slot.y,
 			ceiling,
+			...(vault ? { vault } : {}),
 			plan,
 			outline,
 			floorHole: null,
