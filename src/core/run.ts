@@ -196,7 +196,7 @@ import {
 } from './death/death';
 import {
 	createHangar,
-	placeBay,
+	bayWithRunway,
 	riseOf,
 	rising,
 	spareMeters,
@@ -207,6 +207,7 @@ import {
 import {
 	levelAt,
 	parkedWheels,
+	blockedOver,
 	runwayHeading,
 	stepRoll,
 	TAKEOFF,
@@ -560,7 +561,12 @@ export interface RunStep {
 	 */
 	readonly hit: ShieldHit | null;
 	/** What Guardian's feet did this step (#218), while it steps the craft. */
-	readonly guardian?: { readonly footfall: boolean; readonly landed: number | null };
+	readonly guardian?: {
+		readonly footfall: boolean;
+		readonly landed: number | null;
+		/** Battloid pushed off on a thruster hop this step (#705). Absent: no. */
+		readonly hopped?: true;
+	};
 	/**
 	 * The gun pod this step (#220): the rounds it fired, for the tracers, and
 	 * what the rounds that landed on the intruder did (core/combat/damage).
@@ -1385,25 +1391,13 @@ function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 	if (!spare || !guardian || !run.hangar || !run.mode) return null;
 	const rnd = seeded((spare.seed ^ Math.floor(run.clock)) >>> 0);
 	const intruder = leadAlive(run.lead) ? run.lead.position : null;
-	const at = placeBay(spare.bays, lost, intruder, rnd, spare.tuning);
+	const at = bayWithRunway(spare.bays, lost, intruder, rnd, guardian.ground, spare.tuning);
 	if (!at) return null;
 	// The street's top under the bay: a step up from below finds it.
 	const probe = { x: at.x, y: at.y + 3, z: at.z };
 	const drop = heightAbove(guardian.ground, probe);
 	const top = Number.isFinite(drop) ? probe.y - drop : at.y;
 	return raiseSpare(run, { x: at.x, y: top, z: at.z }, run.clock, lost, rules);
-}
-
-/**
- * Whether something too tall to roll over stands at (x, z) (#674): ground
- * more than a kerb's height over the street at `street`.
- */
-function blockedOver(ground: readonly Box[], street: number): (x: number, z: number) => boolean {
-	const high = street + 500;
-	return (x, z) => {
-		const drop = heightAbove(ground, { x, y: high, z });
-		return Number.isFinite(drop) && high - drop > street + 1.5;
-	};
 }
 
 /** The pivot's height over the street of the machine waiting at a bay: on its wheels, or its feet. */
@@ -2241,7 +2235,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			},
 			contact: null,
 			hit: null,
-			guardian: { footfall: step.footfall, landed: step.landed },
+			guardian: {
+				footfall: step.footfall,
+				landed: step.landed,
+				...('hopped' in step && step.hopped ? { hopped: true as const } : {})
+			},
 			...(onFoot.event ? { foot: onFoot.event } : {})
 		};
 		const handed = grabbed ? reachedOut(stepped, grabbed, rules) : stepped;

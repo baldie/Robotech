@@ -35,7 +35,6 @@ import {
 	pickBillboard,
 	pickTallLobbies,
 	pickSlantRoof,
-	pickTrees,
 	wantsInterior
 } from '../../core/city/pick';
 import { withoutTallLobbies } from '../../core/city/tallLobby';
@@ -98,6 +97,7 @@ import { pickCarAlarm } from '../../core/audio/carAlarm';
 import { pickHazards } from '../../core/city/hazards';
 import { pickCarBlast } from '../../core/city/carBlast';
 import { createCarFireView } from './carFireView';
+import { storeSigns } from '../../core/cassette/signs';
 import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassette/sites';
 import type { CassettePhase } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
@@ -302,16 +302,9 @@ export function loadCityBiome(
 		see: pickAllInteriors(search)
 	});
 	// Signs of the evacuation (#336, David's verdict #376): smoke, jams, things left behind.
-	// The trees (#632): the grove, standard; `?trees=old` the old pack's in the same spots.
-	const trees = pickTrees(search);
-	const evacuation: Evacuation = evacuate(
-		layout,
-		{ lowPower },
-		dressCity(layout, { lowPower, trees })
-	);
+	const evacuation: Evacuation = evacuate(layout, { lowPower }, dressCity(layout, { lowPower }));
 	const props = createCityProps(scene, layout, {
 		lowPower,
-		trees,
 		look,
 		extra: evacuation.cars
 	});
@@ -589,7 +582,7 @@ function cassetteKit(
 		view() {
 			if (view === undefined) {
 				const s = placed();
-				view = s ? createCassetteView(scene, s, look) : null;
+				view = s ? createCassetteView(scene, s, look, true, storeSigns(layout, s.store)) : null;
 			}
 			return view;
 		},

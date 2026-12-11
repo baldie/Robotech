@@ -7,6 +7,7 @@ import { G } from '../arrival/debris';
 import type { Biome } from '../city/pick';
 import { smoothstep } from '../math';
 import { defaultCoverTuning, pickCrouch, type CoverTuning } from './cover';
+import { defaultHopTuning, pickHop, type HopTuning } from './hop';
 import { defaultReachTuning, pickReach, type ReachState, type ReachTuning } from './reach';
 
 export interface GuardianTuning {
@@ -72,6 +73,8 @@ export interface GuardianTuning {
 	battloid: BattloidTuning;
 	/** Battloid takes cover (#689, ./cover); absent or null with `?crouch=off`. */
 	cover?: CoverTuning | null;
+	/** Battloid's thruster hop (#705, ./hop); absent or null with `?hop=off`. */
+	hop?: HopTuning | null;
 	/** Battloid reaches in (#701, ./reach); absent or null with `?reach=off`. */
 	reach?: ReachTuning | null;
 }
@@ -93,6 +96,11 @@ export interface BattloidTuning {
 	strafeSpeed: number;
 	turnRate: number;
 	groundResponse: number;
+	/**
+	 * Upward m/s^2 with boost held in the air (#705): none. Guardian's leg
+	 * thrusters out-lift gravity; a Battloid's only lift is its hop (./hop).
+	 */
+	hoverThrust: number;
 	stepUp: number;
 	strideLength: number;
 	maxCadence: number;
@@ -110,6 +118,7 @@ export const defaultBattloidTuning: BattloidTuning = {
 	strafeSpeed: 19,
 	turnRate: 130,
 	groundResponse: 0.6,
+	hoverThrust: 0,
 	stepUp: 1.6,
 	strideLength: 6.5,
 	maxCadence: 1.6,
@@ -128,6 +137,7 @@ export const oldBattloidPace: BattloidTuning = {
 	strafeSpeed: 9,
 	turnRate: 95,
 	groundResponse: 0.6,
+	hoverThrust: 0,
 	stepUp: 1.6,
 	strideLength: 6.5,
 	maxCadence: 1.6,
@@ -165,6 +175,7 @@ export const defaultGuardianTuning: GuardianTuning = {
 	canopySeconds: 0.9,
 	battloid: defaultBattloidTuning,
 	cover: defaultCoverTuning,
+	hop: defaultHopTuning,
 	reach: defaultReachTuning
 };
 
@@ -195,6 +206,7 @@ export function tuningAt(t: GuardianTuning, stand: number, park = 0, crouch = 0)
 		strafeSpeed: mix('strafeSpeed'),
 		turnRate: mix('turnRate'),
 		groundResponse: mix('groundResponse'),
+		hoverThrust: mix('hoverThrust'),
 		stepUp: mix('stepUp'),
 		strideLength: mix('strideLength'),
 		maxCadence: mix('maxCadence'),
@@ -213,7 +225,7 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 	if (biome !== 'city') return null;
 	const raw = new URLSearchParams(search).get('guardian')?.trim().toLowerCase();
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
-	// Cover (#689): standard, `?crouch=off` the kill switch.
+	// Cover (#689) and the hop (#705): standard, `?crouch=off` and `?hop=off` the kill switches.
 	// Reaching in (#701): standard, `?reach=off` the kill switch.
 	// Battloid's pace (#789): faster than Guardian, `?battloidpace=old` the kill switch.
 	const oldPace = new URLSearchParams(search).get('battloidpace')?.trim() === 'old';
@@ -221,6 +233,7 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 		...defaultGuardianTuning,
 		battloid: oldPace ? oldBattloidPace : defaultBattloidTuning,
 		cover: pickCrouch(search) ? defaultCoverTuning : null,
+		hop: pickHop(search) ? defaultHopTuning : null,
 		reach: pickReach(search) ? defaultReachTuning : null
 	};
 }
@@ -260,6 +273,8 @@ export interface ModeState {
 	readonly crouch?: number;
 	/** Ms left up out of cover after firing from it, before it ducks back (#689). */
 	readonly peekMs?: number;
+	/** Seconds left in the hop's burn (#705, ./hop). Absent reads as 0. */
+	readonly hop?: number;
 	/** A reach in through a window, a door or into rubble, under way (#701, ./reach). Absent: none. */
 	readonly reach?: ReachState;
 }
