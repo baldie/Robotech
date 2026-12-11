@@ -170,6 +170,13 @@ import type { GlassKit } from './render/city/glassView';
 import type { ScorchKit } from './render/city/scorchKit';
 import type { HoleKit } from './render/city/holeKit';
 import { dropHoles, pickBulletHoles, type HoleShot } from './core/gun/holes';
+import type { FootprintKit } from './render/city/footprintKit';
+import {
+	dropFootprints,
+	foeFootfalls,
+	pickFootprints,
+	type Footfall
+} from './core/foes/footprints';
 import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { RuinKit } from './render/city/ruinView';
@@ -1188,6 +1195,37 @@ function holesFrame(inCity: boolean, dtMs: number) {
 		(globalThis as { __robotechHoles?: HoleKit }).__robotechHoles = holes;
 }
 /**
+ * Footprints (#839): where each walking pod's foot comes down in the city, a
+ * print that fades out. Fetched the first time the run is in the city; on
+ * unless `?footprints=off` (debug). Its clock is seconds of play.
+ * `footfallsDown` is the feet put down since the last frame.
+ */
+let footprints: FootprintKit | null = null;
+let footprintsAsked = false;
+let footprintsClock = 0;
+const footprintsOn = pickFootprints(search);
+const footfallsDown: Footfall[] = [];
+function footprintsFrame(inCity: boolean, dtMs: number) {
+	const kit = arrivalCity?.city ?? city;
+	if (!footprintsOn || !kit) return;
+	if (!footprintsAsked && inCity) {
+		footprintsAsked = true;
+		void import('./render/city/footprintKit')
+			.then(({ createFootprintKit }) => {
+				footprints = createFootprintKit(game.scene, kit.layout, { lowPower: isLowPower() });
+			})
+			.catch((error: unknown) => console.error('Footprints could not load', error));
+	}
+	if (!footprints) return;
+	footprintsClock += dtMs / 1000;
+	if (footfallsDown.length && rules !== spaceRules) footprints.lay(footfallsDown, footprintsClock);
+	footfallsDown.length = 0;
+	footprints.frame(footprintsClock);
+	// A headless check's hand on the prints (tools): dev and test builds only.
+	if (import.meta.env.MODE !== 'production')
+		(globalThis as { __robotechFootprints?: FootprintKit }).__robotechFootprints = footprints;
+}
+/**
  * The rounds of this step that land on the city lay their holes when they get
  * there. `landed` is the player's rounds after the trees took theirs (#480):
  * a round a tree stopped leaves no hole.
@@ -1421,6 +1459,7 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	const on = (m: Vec3) => onBuilding(layout, e.building, m);
 	for (const m of scorch?.pool.marks ?? []) if (on(m)) m.live = false;
 	if (holes) dropHoles(holes.pool, on);
+	if (footprints) dropFootprints(footprints.pool, on);
 	// Inside when it falls means death (David, #454): the rumble was the chance to get out.
 	const top = Math.max(...b.parts.map((p) => p.y1));
 	const pilot = run.foot?.position;
@@ -1693,6 +1732,8 @@ function reset(again = false) {
 	seekingSpare = spareStaged(search) && !!run.hangar?.bay;
 	scorch?.clear();
 	holes?.clear();
+	footprints?.clear();
+	footfallsDown.length = 0;
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
 	(arrivalCity?.city ?? city)?.glass?.reset();
@@ -1972,6 +2013,8 @@ engine.runRenderLoop(() => {
 			for (const at of step.foeTurns ?? []) foeHeard.push({ kind: 'actuator', at });
 		// A battle pod's feet (#448): each footfall and each landing, at the pod.
 		for (const at of step.foeSteps ?? []) foeHeard.push({ kind: 'step', at });
+		// ...and where each foot came down, its print (#839).
+		if (footprints) footfallsDown.push(...foeFootfalls(prev, step.run, pods));
 		// A battle pod pushing off into a jump (#728): its thrusters.
 		for (const at of step.foeJumps ?? []) foeHeard.push({ kind: 'jump', at });
 		// The city intruder's fire (#411): its tracers, and where it lands the
@@ -2805,6 +2848,8 @@ engine.runRenderLoop(() => {
 	scorchFrame(inCity, frozen || paused ? 0 : fxDt);
 	// Bullet holes (#483): drawn on the same clock.
 	holesFrame(inCity, frozen || paused ? 0 : fxDt);
+	// Footprints (#839): this frame's footfalls, on their own clock.
+	footprintsFrame(inCity, frozen || paused ? 0 : fxDt);
 	{
 		const on =
 			ended === null &&

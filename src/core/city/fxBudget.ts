@@ -31,6 +31,10 @@
  * added about 2,700 triangles to the heaviest city on a desktop; the city had
  * grown lighter since the last measure by most of that, and 136 flakes of the
  * glass's glitter on a desktop (1,136 to 1,000, as low power's) paid the rest.
+ *
+ * The footprints (#839), the walking pods' prints in the street, took 160
+ * more flakes of it on a desktop (1,000 to 840), so the slice grew by as
+ * much and the line's total is unchanged; low power's 80 fit in its room.
  */
 import { LOBBIES } from './stream';
 import { worstTriangles } from './glass';
@@ -42,7 +46,7 @@ export interface Tiers {
 }
 
 /** The effects' slice of the line: every pool's share together stays under it. */
-export const FX_BUDGET: Tiers = { desktop: 2_064, lowPower: 1_000 };
+export const FX_BUDGET: Tiers = { desktop: 2_224, lowPower: 1_000 };
 
 /** A pool that draws from the slice: its most triangles at once, and where it came from. */
 export interface FxShare extends Tiers {
@@ -90,7 +94,13 @@ export const FX_SHARES = {
 	 * A beam on each pickup, the 32 nearest (core/onfoot/loot LOOT_BEAMS),
 	 * two triangles each. On a desktop, paid by 64 flakes of the glass's glitter.
 	 */
-	lootBeams: { desktop: 64, lowPower: 64, issue: 556, what: 'Loot beams' }
+	lootBeams: { desktop: 64, lowPower: 64, issue: 556, what: 'Loot beams' },
+	/**
+	 * A walking pod's prints in the street, a pool of 80 (40 on low power):
+	 * core/foes/footprints FOOTPRINT_CAP. On a desktop, paid by 160 flakes of
+	 * the glass's glitter.
+	 */
+	footprints: { desktop: 160, lowPower: 80, issue: 839, what: 'Footprints' }
 } as const satisfies Record<string, FxShare>;
 
 export type FxPool = keyof typeof FX_SHARES;
