@@ -295,6 +295,7 @@ import { defaultFlipTuning, flipAngle, flipped, pickFlipCar } from './core/guard
 import { reachArm, reachLean } from './core/guardian/reach';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
+import { footShakeOf, pickFootShake } from './core/onfoot/footShake';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
 import { shakeView } from './core/collision/shake';
 import { prefersReducedMotion } from './render/motes';
@@ -1032,6 +1033,8 @@ const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower(
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(search, prefersReducedMotion());
+// The ground shaking under the pilot on foot (#791): ?footshake=off; a quarter for reduced motion.
+const footShakeScale = pickFootShake(search, prefersReducedMotion());
 // The intruder's wake through the city (#226): one ribbon.
 const leadTrail = createTrail();
 const trailView = createTrailView(game.scene, leadTrail);
@@ -2224,6 +2227,17 @@ engine.runRenderLoop(() => {
 			for (const at of step.foeTurns ?? []) foeHeard.push({ kind: 'actuator', at });
 		// A battle pod's feet (#448): each footfall and each landing, at the pod.
 		for (const at of step.foeSteps ?? []) foeHeard.push({ kind: 'step', at });
+		// On foot (#791): the ground shakes under the pilot for a building near them hit
+		// and for each footfall nearby, one kick per step, never stacked on the other shakes.
+		if (run.foot && footShakeScale > 0) {
+			const fire = step.intruderFire;
+			const amp = footShakeOf(run.foot.position, {
+				hits: (fire?.shots ?? []).filter((s) => s.lands === 'world').map((s) => s.to),
+				blasts: fire?.blasts ?? [],
+				steps: step.foeSteps ?? []
+			});
+			if (amp > 0) graze.jolt(amp * footShakeScale);
+		}
 		// A battle pod pushing off into a jump (#728): its thrusters.
 		for (const at of step.foeJumps ?? []) foeHeard.push({ kind: 'jump', at });
 		// The city intruder's fire (#411): its tracers, and where it lands the
