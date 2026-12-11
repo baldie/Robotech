@@ -15,7 +15,8 @@ import {
 	type SupplyTuning
 } from '../meters/supplies';
 import { point, spread } from './placement';
-import type { CityLayout, Rect } from './layout';
+import { CITY, type CityLayout, type Rect } from './layout';
+import { onAnyWay, openRoad, pointAt, wayLength } from './ways';
 import { groundAt, levelsOf } from './levels';
 import { onLegs } from './reach';
 import type { CeilingBreach } from '../arrival/arrival';
@@ -100,7 +101,21 @@ function roadside(layout: CityLayout, t: SupplyTuning): Spot[] {
 				const x = s.axis === 'x' ? along : across;
 				const z = s.axis === 'x' ? across : along;
 				if (covered(x, z)) continue;
+				// Not out in the avenue's road where it crosses, nor in a superblock (#664).
+				if (onAnyWay(layout, x, z, 2) || !openRoad(layout, x, z, 2)) continue;
 				out.push({ x, z, yaw: s.axis === 'x' ? 0 : Math.PI / 2 });
+			}
+		}
+	}
+	// The avenue's own kerbs (#664), out of its crossings.
+	for (const w of layout.ways ?? []) {
+		const total = wayLength(w);
+		for (let along = t.step; along < total - t.step; along += t.step) {
+			if (w.crossings.some(([a, b]) => along > a - t.junction && along < b + t.junction)) continue;
+			for (const side of [-1, 1]) {
+				const p = pointAt(w, along, side * (w.width / 2 - t.kerb));
+				if (covered(p.x, p.z) || p.x > CITY.x1 - CITY.esplanade) continue;
+				out.push({ x: p.x, z: p.z, yaw: p.yaw - Math.PI / 2 });
 			}
 		}
 	}
@@ -195,6 +210,20 @@ export function placeSupplies(
 	for (let i = order.length - 1; i > 0; i--) {
 		const j = Math.floor(rnd() * (i + 1));
 		[order[i], order[j]] = [order[j]!, order[i]!];
+	}
+	// Fuel takes all its picks first: the one a run cannot do without keeps
+	// its cover however the streets fall (#664's avenue and superblocks left
+	// a far corner past rule 5's reach when it took turns with the rest).
+	const first: SupplyKind = 'fuel';
+	while (free.length && want[first] > 0) {
+		const far = (s: Spot) =>
+			Math.min(Infinity, ...mine[first].map((o) => Math.hypot(o.x - s.x, o.z - s.z)));
+		let best = Math.floor(rnd() * free.length);
+		for (let i = 0; i < free.length; i++) if (far(free[i]!) > far(free[best]!)) best = i;
+		const [spot] = free.splice(best, 1);
+		mine[first].push(spot!);
+		all.push([spot!, first]);
+		want[first]--;
 	}
 	while (free.length && order.some((k) => want[k] > 0))
 		for (const k of order) {

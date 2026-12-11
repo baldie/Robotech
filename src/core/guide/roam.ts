@@ -52,6 +52,7 @@ import { CITY_ACTIONS, CITY_BEHAVIOUR, type CityAction } from '../ai/behaviour';
 import type { Node } from '../ai/tree';
 import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility';
 import type { CityLayout, Rect } from '../city/layout';
+import { closedEdges, edgeKey } from '../city/ways';
 import { raycast, type Box } from '../collision/proxy';
 import { healthFraction, isDown } from '../combat/damage';
 import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
@@ -188,6 +189,8 @@ export interface RoamWorld {
 	readonly seed: number;
 	/** The buildings whose lot, grown by `GRID_PAD`, touches each `GRID` m cell: a lookup, not a sweep. */
 	readonly grid: ReadonlyMap<number, readonly number[]>;
+	/** The runs of street a superblock built over (#664, city/ways closedEdges): never walked. */
+	readonly closed?: ReadonlySet<number>;
 }
 
 const GRID = 64;
@@ -233,11 +236,14 @@ export function roamWorld(layout: CityLayout, proxies: readonly Box[]): RoamWorl
 				else grid.set(key, [k]);
 			}
 	});
+	const xs = zRunning.map((s) => s.at);
+	const zs = xRunning.map((s) => s.at);
 	return {
 		grid,
-		xs: zRunning.map((s) => s.at),
+		closed: closedEdges(layout, xs, zs),
+		xs,
 		xw: zRunning.map((s) => s.width),
-		zs: xRunning.map((s) => s.at),
+		zs,
 		zw: xRunning.map((s) => s.width),
 		buildings,
 		seed: layout.seed
@@ -442,7 +448,8 @@ function neighbours(w: RoamWorld, n: Node2): Node2[] {
 	if (n.i < w.xs.length - 1) out.push({ i: n.i + 1, j: n.j });
 	if (n.j > 0) out.push({ i: n.i, j: n.j - 1 });
 	if (n.j < w.zs.length - 1) out.push({ i: n.i, j: n.j + 1 });
-	return out;
+	const closed = w.closed;
+	return closed?.size ? out.filter((m) => !closed.has(edgeKey(n.i, n.j, m.i, m.j))) : out;
 }
 
 const same = (a: Node2 | null, b: Node2 | null) => !!a && !!b && a.i === b.i && a.j === b.j;

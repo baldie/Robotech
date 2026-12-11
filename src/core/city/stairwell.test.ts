@@ -13,7 +13,8 @@ import { cityLayout } from './layout';
 // 4 a stepped tower on a drum, with a double-height lobby; 28 a wedge;
 // 90 the tall shop building Options -> Experimental -> Inside a building opens.
 const BUILDINGS = [0, 2, 4, 28, 90];
-const city = cityLayout(1);
+// In the grid city (#664's avenue off), where they were picked.
+const city = cityLayout(1, { avenue: false });
 const citySeed = new Map<Interior, number>();
 const sample: Interior[] = BUILDINGS.map((id) => {
 	const inside = interiorFor(city, id);

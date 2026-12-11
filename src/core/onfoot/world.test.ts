@@ -73,7 +73,7 @@ describe('the city on foot (#222)', () => {
 	it('stops at a roof’s edge: 30 s run at it every way, still on the roof', () => {
 		// Seed 7's arrival can set Guardian down on this roof, 37.5 m up: walking
 		// off it would strand the pilot, with no way back up to board.
-		const roofLayout = macrossCity(7);
+		const roofLayout = macrossCity(7, { avenue: false });
 		const roof = createFootWorld(roofLayout, cityProxies(roofLayout));
 		const at = { x: 209.75, y: 37.5, z: 21.01 };
 		const heights: number[] = [];

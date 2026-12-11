@@ -25,6 +25,7 @@ import {
 import { itemSize, type ItemRef } from './kits';
 import { CITY, SIDEWALK, type CityLayout, type Rect, type Street } from './layout';
 import { groundAt, levelsOf } from './levels';
+import { openRoad, pointAt, wayLength } from './ways';
 
 /** The pavement's top (the kerb, render/city/build.ts ground). */
 export const PAVEMENT = 0.25;
@@ -220,7 +221,8 @@ class Obstacles {
 			if (x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r) return false;
 		for (const q of this.aprons)
 			if (x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r) return false;
-		return true;
+		// The avenue's median and a superblock's closed street are no road (#664).
+		return openRoad(this.layout, x, z, r);
 	}
 	/** Whether a car's turned footprint is on open ground, clear of every other car by `gap`. */
 	carFree(c: Obb, gap = 0.4): boolean {
@@ -242,6 +244,7 @@ class Obstacles {
 			for (const q of this.rects)
 				if (x > q.x0 - 0.3 && x < q.x1 + 0.3 && z > q.z0 - 0.3 && z < q.z1 + 0.3) return false;
 			for (const q of this.aprons) if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) return false;
+			if (!openRoad(this.layout, x, z, 0.3)) return false;
 		}
 		for (const q of this.circles) if (obbDistance(c, q.x, q.z) < q.r) return false;
 		return true;
@@ -454,6 +457,49 @@ export function evacuate(
 		}
 		jammed.push([c.x, c.z]);
 		made++;
+	}
+
+	// The avenue's (#664): a jam or two backed up from its crossings, the main drag out.
+	for (const w of layout.ways ?? []) {
+		const total = wayLength(w);
+		const want = lowPower ? 1 : 2;
+		const lane = (w.width - w.median) / 2 / w.lanes;
+		for (let tries = 0, made = 0; made < want && tries < 40 && w.crossings.length; tries++) {
+			const [c0, c1] = w.crossings[Math.floor(rnd() * w.crossings.length)]!;
+			const dir: 1 | -1 = rnd() < 0.5 ? 1 : -1;
+			// Stopped short of the crossing, in two or three of its lanes, toward it.
+			const stop = dir > 0 ? c0 - 8 : c1 + 8;
+			if (stop < 40 || stop > total - 40) continue;
+			const before = cars.length;
+			const lanes = 2 + Math.floor(rnd() * 2);
+			for (let k = 0; k < lanes; k++) {
+				const o = dir * (w.median / 2 + (k + 0.5) * lane);
+				let nose = stop - dir * range(rnd, 0, 4);
+				const n = (lowPower ? 3 : 5) - k;
+				for (let q = 0; q < n; q++) {
+					const item = jamCar(rnd);
+					const d = itemSize(item)[2];
+					const centre = nose - dir * (d / 2);
+					nose = centre - dir * (d / 2 + range(rnd, 0.5, 1.5));
+					const p = pointAt(w, centre, o + (rnd() - 0.5) * 0.8);
+					const car = carPlacement(
+						item,
+						p.x,
+						0,
+						p.z,
+						p.yaw + (dir > 0 ? 0 : Math.PI) + (rnd() - 0.5) * 0.3
+					);
+					if (!obstacles.carFree(obbOf(car))) continue;
+					obstacles.addCar(car);
+					cars.push(car);
+				}
+			}
+			if (cars.length - before < 4) {
+				cars.length = before;
+				continue;
+			}
+			made++;
+		}
 	}
 
 	// The highway's approach: a few nose to tail in one lane of the deck.
