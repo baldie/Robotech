@@ -245,7 +245,8 @@ import { createLockReticle } from './ui/hud/lockReticle';
 import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
-import { applyReticleScale, pickReticleScale } from './ui/hud/reticleSize';
+import { applyReticleScale, OLD_RETICLE_REM, pickReticleScale } from './ui/hud/reticleSize';
+import { clearOfCraft, pickClearAim, type AimRect } from './core/gun/clearCraft';
 import { createMeterBars } from './ui/hud/meterBars';
 import {
 	createPickupWord,
@@ -385,7 +386,8 @@ const music = document.querySelector<HTMLButtonElement>('#music')!;
 const soundMute = document.querySelector<HTMLButtonElement>('#sound')!;
 const instruments = mountInstruments(document);
 // The gun reticle, twice its old size (#837); `?reticle=old` is the kill switch.
-applyReticleScale(document.querySelector<HTMLElement>('#reticle')!, pickReticleScale(search));
+const reticleScale = pickReticleScale(search);
+applyReticleScale(document.querySelector<HTMLElement>('#reticle')!, reticleScale);
 // The run's meters (#442, standard since #619, `?meters=off`): in the city only.
 const meterTuning = pickMeters(search);
 /**
@@ -442,6 +444,12 @@ const mouseAim = pickMouseAim(search);
  */
 const mouseFire = pickMouseFire(search);
 const mouseTurn = pickMouseTurn(search);
+/**
+ * The mouse's reticle kept off the player's own Veritech (#891, core/gun/clearCraft):
+ * aimed onto the craft, it rides just over it. Standard; `?clearaim=off` is the kill switch.
+ */
+const clearAim = pickClearAim(search);
+const craftRects: AimRect[] = [];
 /** The gun pod in Fighter (#547): on, unless `?fightergun=off`, a debug kill switch. */
 const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
 /** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
@@ -2133,7 +2141,23 @@ function sightNow(): Sight | null {
 	if (!at) return null;
 	const l = lens();
 	const limits = aimLimits(l);
-	return { point: clampAim(screenToAim(at, l), limits), limits, cone: mouseTurn };
+	const point = clampAim(screenToAim(at, l), limits);
+	if (!clearAim) return { point, limits, cone: mouseTurn };
+	game.craftRects(craftRects);
+	return { point: clearOfCraft(point, craftRects, reticlePad(l), limits), limits, cone: mouseTurn };
+}
+/**
+ * The reticle's half width and height as aim tangents (#891), and a little
+ * more: its brackets clear the craft, not only its centre.
+ */
+let rootRem = 0;
+function reticlePad(l: Lens): { x: number; y: number } {
+	rootRem ||= parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+	const half = (OLD_RETICLE_REM * reticleScale * rootRem) / 2 + 4;
+	const w = canvas.clientWidth || 1;
+	const h = canvas.clientHeight || 1;
+	const pad = screenToAim({ x: (2 * half) / w, y: (2 * half) / h }, l);
+	return { x: Math.abs(pad.x), y: Math.abs(pad.y) };
 }
 /** Radians a pixel spans, down the middle of the screen: tracers keep a visible width. */
 function pixelAngle(): number {
