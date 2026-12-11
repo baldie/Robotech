@@ -34,6 +34,8 @@ import { loadPodModel } from './foeModels';
 import { rigCopy, rigPod, type PodRigView } from './podRig';
 import type { CraftBurner, Exhaust } from './exhaust';
 import { FOE_THRUST, foeThrust } from '../core/exhaust/foeThrust';
+import { footJetNozzles, footJetThrust } from '../core/exhaust/footJets';
+import { STEP_MS } from '../core/loop';
 
 /** What the beat sequencer puts in the world: the intruder and the breach. */
 export interface MissionView {
@@ -157,6 +159,12 @@ export interface MissionViewOptions {
 	 * while it moves, as before.
 	 */
 	readonly foeBurn?: boolean;
+	/**
+	 * A foe well off the ground burns its foot jets (#785, core/exhaust/footJets;
+	 * default true). False (`?footjets=off`): its soles burn with its main
+	 * thrust, as the verniers they were.
+	 */
+	readonly footJets?: boolean;
 	/** The battle pods (#448, core/foes/pods): which model each foe wears; absent or null, the power armour. */
 	readonly pods?: PodTuning | null;
 	/** A pod with legs walks on them (#653, core/foes/podGait; default true). False (`?podwalk=off`): it floats on its bob. */
@@ -176,6 +184,7 @@ export function createMissionView(
 		doors = false,
 		intruder = true,
 		foeBurn = true,
+		footJets = true,
 		pods = null,
 		podWalk = true,
 		portal = NEW_SDF1_LAYOUT.breach
@@ -184,6 +193,7 @@ export function createMissionView(
 	const pivot = new TransformNode('Intruder pivot', scene);
 	pivot.rotationQuaternion = Quaternion.Identity();
 	const craft = CRAFTS[INTRUDER_CRAFT];
+	const nozzles = footJetNozzles(craft.nozzles, footJets);
 	const align = new TransformNode('Intruder alignment', scene);
 	align.parent = pivot;
 	const { x, y, z, w } = craft.alignment;
@@ -192,8 +202,7 @@ export function createMissionView(
 	// Built now, not on load: it does not depend on the model, and the pivot
 	// hides it until the intruder shows.
 	const burner =
-		exhaust?.look &&
-		exhaust.craft(INTRUDER_CRAFT, pivot, craft.nozzles, exhaust.look[INTRUDER_CRAFT]);
+		exhaust?.look && exhaust.craft(INTRUDER_CRAFT, pivot, nozzles, exhaust.look[INTRUDER_CRAFT]);
 	// Each model a foe may wear (#448): a node under the pivot, loaded on first
 	// wear. The Queadluun-Rau (Canon.md) is the craft's own model; the pods
 	// (core/foes/pods) are SD figures from #436's kit, hung so their body is
@@ -307,8 +316,7 @@ export function createMissionView(
 			node.rotationQuaternion = Quaternion.Identity();
 			node.setEnabled(false);
 			const plume =
-				exhaust?.look &&
-				exhaust.craft(`Escort ${k}`, node, craft.nozzles, exhaust.look[INTRUDER_CRAFT]);
+				exhaust?.look && exhaust.craft(`Escort ${k}`, node, nozzles, exhaust.look[INTRUDER_CRAFT]);
 			escortPivots.push({ pivot: node, dressed: new Map(), worn: null, burner: plume || null });
 		}
 		const escort = escortPivots[i]!;
@@ -377,15 +385,25 @@ export function createMissionView(
 		return { x: out.x, y: out.y, behind };
 	}
 
-	/** Places the intruder between two steps, its thrusters burning at `thrust` (0-1). */
-	function pose(before: Vec3, now: Vec3, q: Quat, alpha: number, thrust: number) {
+	/**
+	 * Places the intruder between two steps, its thrusters burning at `thrust`
+	 * (0-1) and its feet at `feet` (#785).
+	 */
+	function pose(before: Vec3, now: Vec3, q: Quat, alpha: number, thrust: number, feet: number) {
 		pivot.position.set(
 			before.x + (now.x - before.x) * alpha,
 			before.y + (now.y - before.y) * alpha,
 			before.z + (now.z - before.z) * alpha
 		);
-		if (burner) burner.drive(thrust, scene.getEngine().getDeltaTime());
+		const dtMs = scene.getEngine().getDeltaTime();
+		burner?.drive(thrust, dtMs);
+		if (footJets) burner?.driveFeet(feet, dtMs);
 		pivot.rotationQuaternion!.set(q.x, q.y, q.z, q.w);
+	}
+
+	/** How hard a city foe's feet burn (#785): by its height and its climb over the last step. */
+	function feetOf(before: Vec3, now: Vec3, walking: boolean): number {
+		return footJetThrust(now.y, (now.y - before.y) / (STEP_MS / 1000), walking);
 	}
 
 	/** The glint's frame: fires it at first contact once the intruder is seen, then plays it out. */
@@ -421,7 +439,15 @@ export function createMissionView(
 			wear(look?.model ?? 'queadluun');
 			pivot.setEnabled(true);
 			// In the city (#481): full in the air, moving or hovering.
-			pose(before, now, orientation, alpha, look?.walking ? 0 : foeThrust(moving, now.y, foeBurn));
+			const walking = !!look?.walking;
+			pose(
+				before,
+				now,
+				orientation,
+				alpha,
+				walking ? 0 : foeThrust(moving, now.y, foeBurn),
+				feetOf(before, now, walking)
+			);
 			if (look && FOE_LOOKS[look.model].stand !== null) {
 				const dress = dressOf(look.model);
 				carry(pivot, dress.node, dress.stand, look);
@@ -437,10 +463,9 @@ export function createMissionView(
 				const escort = escortPivot(i, model);
 				const node = escort.pivot;
 				node.setEnabled(true);
-				escort.burner?.drive(
-					foe.look?.walking ? 0 : foeThrust(foe.moving, foe.now.y, foeBurn),
-					dtMs
-				);
+				const walking = !!foe.look?.walking;
+				escort.burner?.drive(walking ? 0 : foeThrust(foe.moving, foe.now.y, foeBurn), dtMs);
+				if (footJets) escort.burner?.driveFeet(feetOf(foe.before, foe.now, walking), dtMs);
 				node.position.set(
 					foe.before.x + (foe.now.x - foe.before.x) * alpha,
 					foe.before.y + (foe.now.y - foe.before.y) * alpha,
@@ -473,12 +498,15 @@ export function createMissionView(
 						now.position.y - previous.intruder.position.y,
 						now.position.z - previous.intruder.position.z
 					) > 0.05);
+			// In space there is no ground: the feet burn with the main thrust.
+			const thrust = moving ? FOE_THRUST.full : FOE_THRUST.idle;
 			pose(
 				previous.intruder?.position ?? now.position,
 				now.position,
 				now.orientation,
 				alpha,
-				moving ? FOE_THRUST.full : FOE_THRUST.idle
+				thrust,
+				thrust
 			);
 			stepGlintView(current);
 		},
