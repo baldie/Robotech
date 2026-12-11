@@ -26,6 +26,13 @@ export interface CraftPlume {
 	readonly length: number;
 	/** Plume width at the nozzle, in nozzle radii. */
 	readonly width: number;
+	/**
+	 * The `foot` nozzles' length at full thrust, in nozzle radii, if not
+	 * `length`: a foe's feet (#785) flare as long as the player's (#398).
+	 */
+	readonly footLength?: number;
+	/** The `foot` nozzles' colours, if not this plume's: a foe's feet (#785) in the player's. */
+	readonly foot?: Pick<CraftPlume, 'core' | 'edge' | 'diamond'>;
 }
 
 /** The afterburners of every craft in the game, by craft id. */
@@ -110,7 +117,8 @@ export function plumeShape(thrust: number, group: NozzleGroup, plume: CraftPlume
 	const lit = e > 0 || idle > 0;
 	// The feet (#398) grow out of nothing, so a parked Guardian shows no plume at all.
 	const fade = group === 'foot' ? smoothstep(0, 0.12, e) : 1;
-	const length = lit ? plume.length * (0.25 + 0.75 * e) * fade : 0;
+	const full = group === 'foot' ? (plume.footLength ?? plume.length) : plume.length;
+	const length = lit ? full * (0.25 + 0.75 * e) * fade : 0;
 	const brightness = lit ? (idle + (1 - idle) * e) * fade : 0;
 	const glow = lit ? (0.3 + 0.7 * e) * fade : 0;
 	const count = Math.min(DIAMOND_SLOTS, Math.round(plume.diamonds * smoothstep(0.2, 1, e)));

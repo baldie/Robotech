@@ -50,6 +50,13 @@ function craft(measured: Craft): Craft {
  * #90. Canon.md records what the sources give and what they do not: colour is
  * not documented for either craft, so both palettes are invented.
  */
+/** The Veritech's flame: a white-gold core, an orange body, pale blue diamonds. */
+const VERITECH_FLAME = {
+	core: [1, 0.93, 0.78],
+	edge: [1, 0.5, 0.18],
+	diamond: [0.7, 0.85, 1]
+} as const satisfies Pick<CraftPlume, 'core' | 'edge' | 'diamond'>;
+
 const TABLE = {
 	/**
 	 * The Veritech flown by main.ts (`public/assets/vermillion`, a VF-1 with
@@ -75,9 +82,7 @@ const TABLE = {
 			...pair(1.23, 1.7, 3.2, unit(0, 0, 1), 0.42, 'boost')
 		],
 		plume: {
-			core: [1, 0.93, 0.78],
-			edge: [1, 0.5, 0.18],
-			diamond: [0.7, 0.85, 1],
+			...VERITECH_FLAME,
 			diamonds: 5,
 			length: 15,
 			width: 1.1
@@ -100,7 +105,9 @@ const TABLE = {
 	 * Each sole has deep recesses (up to 3 m into the foot) around x = +-1.4..2.2,
 	 * the leg verniers, firing straight down. Pitched into flight, both point
 	 * backward. These positions are the least certain of any craft: a scan-like
-	 * mesh hides its nozzles, so check them in the game.
+	 * mesh hides its nozzles, so check them in the game. The sole nozzles are
+	 * its feet (#785): they burn on their own, while it is well off the ground
+	 * (core/exhaust/footJets), as long as the player's feet do (#398).
 	 *
 	 * It is not a jet (Canon.md): its thrusters are drawn as short, wide, cool
 	 * flares with a single weak cell rather than a long diamond train.
@@ -110,7 +117,7 @@ const TABLE = {
 		alignment: pitch(70),
 		nozzles: [
 			...pair(0.9, 1.0, -4.1, unit(0, -1, -0.35), 0.6, 'main'),
-			...pair(1.8, -8.2, -0.9, unit(0, -1, 0), 0.65, 'vernier')
+			...pair(1.8, -8.2, -0.9, unit(0, -1, 0), 0.65, 'foot')
 		],
 		plume: {
 			core: [0.92, 0.97, 1],
@@ -118,7 +125,12 @@ const TABLE = {
 			diamond: [0.75, 0.9, 1],
 			diamonds: 1,
 			length: 10,
-			width: 1.4
+			width: 1.4,
+			// The feet (#785) burn as the player's do (render/exhaust/feet, #398):
+			// as long, and in the Veritech's white-gold, which reads against the
+			// hold's pale ceiling where this cool blue is lost.
+			footLength: 20,
+			foot: VERITECH_FLAME
 		}
 	})
 } satisfies Record<string, Craft>;

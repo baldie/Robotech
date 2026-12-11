@@ -1,5 +1,5 @@
 // The two shops' rooftop billboards (#690, core/cassette/boards places them):
-// RECORDS & TAPES over Minmei's record store, RADIO & STEREO over the radio
+// RECORDS & DISCS over Minmei's record store, RADIO & STEREO over the radio
 // shop, so both are spotted from the air. `?shopboards=off` builds none.
 //
 // Drawn as the Miss Macross board is (billboardView.ts): one canvas texture
@@ -208,7 +208,7 @@ function artTexture(scene: Scene): DynamicTexture {
  * The art, all in code: each board a pastel ground in an ink frame ringed
  * with marquee bulbs, its icon at the left and its two words at the right.
  * The record store's matches its shop sign (cassetteView drawSigns): pink,
- * a record, RECORDS & TAPES in rose. The radio shop's is sky blue, a boombox,
+ * a record, RECORDS & DISCS in rose. The radio shop's is sky blue, a boombox,
  * RADIO & STEREO in navy.
  */
 export function drawBoards(ctx: CanvasRenderingContext2D): void {
@@ -220,7 +220,7 @@ export function drawBoards(ctx: CanvasRenderingContext2D): void {
 		const [x, y, w, h] = CELLS.records;
 		ground(ctx, x, y, w, h, '#f3aec0', '#ffd3df');
 		record(ctx, x + 92, y + h / 2, 62);
-		words(ctx, ['RECORDS', '& TAPES'], x + 316, y + h / 2, 300, '#d23c6c');
+		words(ctx, ['RECORDS', '& DISCS'], x + 316, y + h / 2, 300, '#d23c6c');
 		frame(ctx, x, y, w, h);
 	}
 	{

@@ -118,6 +118,8 @@ import {
 } from './guardian/grapple';
 import { clearLine, noises, type Noise } from './guide/alert';
 import {
+	beatEnds,
+	beatOver,
 	createCassette,
 	cassetteOffer,
 	cutsceneOn,
@@ -207,7 +209,7 @@ import {
 } from './death/death';
 import {
 	createHangar,
-	placeBay,
+	bayWithRunway,
 	riseOf,
 	rising,
 	spareMeters,
@@ -218,6 +220,7 @@ import {
 import {
 	levelAt,
 	parkedWheels,
+	blockedOver,
 	runwayHeading,
 	stepRoll,
 	TAKEOFF,
@@ -571,7 +574,12 @@ export interface RunStep {
 	 */
 	readonly hit: ShieldHit | null;
 	/** What Guardian's feet did this step (#218), while it steps the craft. */
-	readonly guardian?: { readonly footfall: boolean; readonly landed: number | null };
+	readonly guardian?: {
+		readonly footfall: boolean;
+		readonly landed: number | null;
+		/** Battloid pushed off on a thruster hop this step (#705). Absent: no. */
+		readonly hopped?: true;
+	};
 	/**
 	 * The gun pod this step (#220): the rounds it fired, for the tracers, and
 	 * what the rounds that landed on the intruder did (core/combat/damage).
@@ -921,8 +929,9 @@ export function silenceStereo(run: Run): Run {
 /**
  * Minmei's song (#450), last: the stereo destroyed by what blew up beside it
  * this step (the song cuts out, and every held Zentraedi wakes); else, while
- * it plays, every Zentraedi in earshot not yet held, or woken, is held. The
- * step it is put on, the nearest held is the cutscene's.
+ * it plays and once it has played alone its beat (#748), every Zentraedi in
+ * earshot not yet held, or woken, is held. The step the beat ends, the
+ * nearest held is the cutscene's.
  */
 function song(step: RunStep, rules: CassetteRules): RunStep {
 	const { run } = step;
@@ -935,6 +944,8 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	const event = step.cassette ?? { taken: false, played: false, silenced: false };
 	if (stereoBlown(stereo, killed, dumbs, tuning))
 		return { ...step, run: silenceStereo(run), cassette: { ...event, silenced: true } };
+	// The song plays alone for its beat first (#748): nobody notices it yet.
+	if (!beatOver(c, run.clock, tuning)) return step;
 	const take = (foe: Lead | null, slot: number): Lead | null => {
 		if (!foe || foe.transfix || foe.drop || !engaged(foe)) return foe;
 		if (!hearsSong(foe.position, sites, tuning)) return foe;
@@ -943,8 +954,8 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	const lead = take(run.lead, 0);
 	const escorts = run.waves?.escorts.map((e, k) => take(e, k + 1)!) ?? null;
 	let cassette = c;
-	if (step.cassette?.played) {
-		// The cutscene's: the nearest the song took.
+	if (beatEnds(c, run.clock, STEP_MS, tuning)) {
+		// The cutscene's: the nearest the song took, the step its beat ends.
 		const all = [lead, ...(escorts ?? [])];
 		let best = -1;
 		let gap = Infinity;
@@ -1428,25 +1439,13 @@ function spareUp(run: Run, lost: Vec3, rules: RunRules): Run | null {
 	if (!spare || !guardian || !run.hangar || !run.mode) return null;
 	const rnd = seeded((spare.seed ^ Math.floor(run.clock)) >>> 0);
 	const intruder = leadAlive(run.lead) ? run.lead.position : null;
-	const at = placeBay(spare.bays, lost, intruder, rnd, spare.tuning);
+	const at = bayWithRunway(spare.bays, lost, intruder, rnd, guardian.ground, spare.tuning);
 	if (!at) return null;
 	// The street's top under the bay: a step up from below finds it.
 	const probe = { x: at.x, y: at.y + 3, z: at.z };
 	const drop = heightAbove(guardian.ground, probe);
 	const top = Number.isFinite(drop) ? probe.y - drop : at.y;
 	return raiseSpare(run, { x: at.x, y: top, z: at.z }, run.clock, lost, rules);
-}
-
-/**
- * Whether something too tall to roll over stands at (x, z) (#674): ground
- * more than a kerb's height over the street at `street`.
- */
-function blockedOver(ground: readonly Box[], street: number): (x: number, z: number) => boolean {
-	const high = street + 500;
-	return (x, z) => {
-		const drop = heightAbove(ground, { x, y: high, z });
-		return Number.isFinite(drop) && high - drop > street + 1.5;
-	};
 }
 
 /** The pivot's height over the street of the machine waiting at a bay: on its wheels, or its feet. */
@@ -2447,7 +2446,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			},
 			contact: null,
 			hit: null,
-			guardian: { footfall: step.footfall, landed: step.landed },
+			guardian: {
+				footfall: step.footfall,
+				landed: step.landed,
+				...('hopped' in step && step.hopped ? { hopped: true as const } : {})
+			},
 			...(onFoot.event ? { foot: onFoot.event } : {})
 		};
 		const reachedStep = grabbed ? reachedOut(stepped, grabbed, rules) : stepped;
