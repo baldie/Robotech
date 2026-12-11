@@ -1160,7 +1160,7 @@ body[data-telemetry='boot'] #lock {
 		background: var(--ui-focus);
 	}
 	/* The thumb buttons: spaced uppercase, a size down. */
-	:root:root :is(#transform, #battloid, #fire, #missile, #exit) {
+	:root:root :is(#transform, #battloid, #fire, #missile, #hop, #exit) {
 		font-size: var(--ui-step--1);
 		font-weight: var(--ui-weight);
 		text-transform: uppercase;
