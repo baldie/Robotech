@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { box } from '../collision/proxy';
-import { sdf1Proxies, sdf1SealedProxies } from '../collision/sdf1';
 import { sdf1bOpenProxies, sdf1bProxies } from '../collision/sdf1b';
 import { heightAbove } from '../gear/gear';
 import {
@@ -55,13 +54,10 @@ describe('missionRules', () => {
 describe('gearRules', () => {
 	const ground = [box({ x: 0, y: -1, z: 0 }, { x: 500, y: 1, z: 500 })];
 
-	it('measures the space run over the SDF-1 shown: the new one, or the old one (#589)', () => {
+	it('measures the space run over the SDF-1 (#589)', () => {
 		const rules = gearRules('?', null)!;
 		expect(rules.ground.sealed).toBe(sdf1bProxies);
 		expect(rules.ground.open).toBe(sdf1bOpenProxies);
-		const old = gearRules('?sdf1=old', null)!;
-		expect(old.ground.sealed).toBe(sdf1SealedProxies);
-		expect(old.ground.open).toBe(sdf1Proxies);
 	});
 
 	it('measures the city over its own boxes, so the gear drops over streets and roofs', () => {

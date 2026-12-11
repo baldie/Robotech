@@ -247,7 +247,8 @@ export function stepGuardian(
 			canopy: clamp(mode.canopy + (out ? dt : -dt) / tuning.canopySeconds, 0, 1),
 			...(mode.cover !== undefined ? { cover: mode.cover } : {}),
 			...(crouch > 0 || mode.crouch !== undefined ? { crouch } : {}),
-			...(mode.peekMs !== undefined ? { peekMs: mode.peekMs } : {})
+			...(mode.peekMs !== undefined ? { peekMs: mode.peekMs } : {}),
+			...(mode.reach !== undefined ? { reach: mode.reach } : {})
 		},
 		craft: { ...moved, position },
 		footfall,

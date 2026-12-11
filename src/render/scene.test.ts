@@ -304,7 +304,7 @@ describe('the city biome (#244)', () => {
 		game.scene.dispose();
 	});
 
-	it('still loads both in space: the new SDF-1 sealed, not the old one (#589)', async () => {
+	it('still loads both in space: the SDF-1 sealed, never the old one (#589, #717)', async () => {
 		const requested: string[] = [];
 		loader.files = async (_scene, url) => void requested.push(url);
 		const game = await createScene(engine);
@@ -315,15 +315,6 @@ describe('the city biome (#244)', () => {
 		expect(requested.some((url) => url.includes('/sdf1/'))).toBe(false);
 		// The intruder is a battle pod (#448, standard since #619), out of the SD kit.
 		expect(requested).toContain('/assets/kits/sd_macross/scene.glb');
-		game.scene.dispose();
-	});
-
-	it('loads the old SDF-1 instead with Options > Experimental > Old SDF-1 (#589)', async () => {
-		const requested: string[] = [];
-		loader.files = async (_scene, url) => void requested.push(url);
-		const game = await createScene(engine, undefined, { search: '?sdf1=old' });
-		expect(sealed.asked).toEqual([]);
-		expect(requested).toContain('/assets/sdf1/slice/scene.gltf');
 		game.scene.dispose();
 	});
 });
