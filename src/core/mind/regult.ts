@@ -13,7 +13,9 @@
  *   `headLimit` either side of its legs; the legs (where it walks) turn
  *   slowly. Looking before turning is cheap; turning to look is not.
  * - **Jump and fuel.** Its sole thrusters lift it while fuel lasts; fuel
- *   comes back on its feet. It can land on any roof it clears.
+ *   comes back on its feet. It can land on any roof it clears. A body with a
+ *   hover (the Glaug's, `GLAUG`, #770) holds its jump over something low, a
+ *   car or a low wall, at the hover's clearance instead of climbing on.
  * - **Ears.** Every sound in the world, not only the player's: car alarms
  *   too. It hears the loudest, as loudness and a direction.
  * - **A fading memory** of where it last saw its quarry and last heard a
@@ -37,6 +39,7 @@
  * The same code steps it in the game (core/mind/learned) and in the headless
  * training sim (tools/mind/sim.ts). Engine-free and deterministic.
  */
+import { GLAUG_BOOSTERS, lowAhead, type Hover } from './boosters';
 import { runNet, type Net, type NetShape } from './net';
 import {
 	blocked,
@@ -103,6 +106,27 @@ export const REGULT = {
 	turnDead: 0.3,
 	turnHoldMs: 400
 } as const;
+
+/** A pod's body as `move` steps it: the Regult's, or another pod's (#770). */
+export type PodBody = { readonly [K in keyof typeof REGULT]: number } & {
+	/** Its boost-hover (core/mind/boosters), if it has one. */
+	readonly hover?: Hover | null;
+};
+
+/**
+ * The officer's pod (Glaug) as a body (#770): lower on the same legs
+ * (core/foes/pods FOE_LOOKS), its thrust surpassing the Regult's (Canon.md),
+ * so a jump goes higher and further on less fuel, and its boost-hover. No
+ * mind drives it yet (CutList.md, #627): this is the body one would.
+ */
+export const GLAUG: PodBody = {
+	...REGULT,
+	stand: 10.5,
+	tall: 16.55,
+	thrust: 44,
+	burn: 0.3,
+	hover: GLAUG_BOOSTERS.hover
+};
 
 /** Something that moves, seen as its category: the pilot or the Veritech. */
 export interface Actor {
@@ -442,20 +466,25 @@ export interface Moved {
  * held still rather than swung back within `REGULT.turnHoldMs` of starting a
  * turn. `turn` is the share of its full rate it turns this step, -1..1.
  */
-export function bend(j: Joint, cmd: number, dtMs: number): { joint: Joint; turn: number } {
-	const eased = j.eased + (cmd - j.eased) * (1 - Math.exp(-dtMs / 1000 / REGULT.turnEase));
-	const over = Math.abs(eased) - REGULT.turnDead;
-	const held = hold(j, over > 0 ? (Math.sign(eased) * over) / (1 - REGULT.turnDead) : 0, dtMs);
+export function bend(
+	j: Joint,
+	cmd: number,
+	dtMs: number,
+	R: PodBody = REGULT
+): { joint: Joint; turn: number } {
+	const eased = j.eased + (cmd - j.eased) * (1 - Math.exp(-dtMs / 1000 / R.turnEase));
+	const over = Math.abs(eased) - R.turnDead;
+	const held = hold(j, over > 0 ? (Math.sign(eased) * over) / (1 - R.turnDead) : 0, dtMs, R);
 	return { joint: { ...held.joint, eased }, turn: held.turn };
 }
 
 /** A turn through a joint's hold (#790): 0 if it would swing back within `REGULT.turnHoldMs` of starting. */
-function hold(j: Joint, turn: number, dtMs: number): { joint: Joint; turn: number } {
+function hold(j: Joint, turn: number, dtMs: number, R: PodBody): { joint: Joint; turn: number } {
 	let way = j.way;
 	let ms = j.ms + dtMs;
 	const now = (Math.abs(turn) > 1e-9 ? Math.sign(turn) : 0) as -1 | 0 | 1;
 	if (now !== 0 && now !== way) {
-		if (way !== 0 && ms < REGULT.turnHoldMs) return { joint: { ...j, ms }, turn: 0 };
+		if (way !== 0 && ms < R.turnHoldMs) return { joint: { ...j, ms }, turn: 0 };
 		way = now;
 		ms = 0;
 	}
@@ -466,18 +495,17 @@ function hold(j: Joint, turn: number, dtMs: number): { joint: Joint; turn: numbe
 const STRIDE = 9;
 
 /** One fixed step of its body on the motors it holds. */
-export function move(b: RegultBody, w: MindWorld, dtMs: number): Moved {
+export function move(b: RegultBody, w: MindWorld, dtMs: number, R: PodBody = REGULT): Moved {
 	const dt = dtMs / 1000;
 	const [steer = 0, lookCmd = 0, pace = 0, jump = 0, fire = 0] = b.motor;
-	const R = REGULT;
-	const hips = bend(b.hips, steer, dtMs);
-	const neck = bend(b.neck, lookCmd, dtMs);
+	const hips = bend(b.hips, steer, dtMs, R);
+	const neck = bend(b.neck, lookCmd, dtMs, R);
 	const yaw = wrap(b.yaw + hips.turn * R.bodyTurn * dt);
 	const limit = (h: number) => Math.max(-R.headLimit, Math.min(R.headLimit, h));
 	let head = limit(b.head + neck.turn * R.headTurn * dt);
 	// It steadies its eyes (#790): where its pod faces swings back no sooner than its joints
 	// do. Inside the hold the pod counters what the legs turn, as far as its neck allows.
-	const gaze = hold(b.gaze, wrap(yaw - b.yaw) + head - b.head, dtMs);
+	const gaze = hold(b.gaze, wrap(yaw - b.yaw) + head - b.head, dtMs, R);
 	if (gaze.turn === 0) head = limit(b.head - wrap(yaw - b.yaw));
 	const want = ((pace + 1) / 2) * R.top;
 	const speed =
@@ -497,7 +525,13 @@ export function move(b: RegultBody, w: MindWorld, dtMs: number): Moved {
 	let vy = b.vy;
 	let fuel = b.fuel;
 	const thrusting = jump > 0 && fuel > 0;
-	if (thrusting) {
+	// A hover (#770): over something low on its way, its thrusters hold its soles clear of it.
+	const over = thrusting && R.hover ? lowOnWay(w, x, z, yaw, R.hover, R.radius) : 0;
+	if (thrusting && R.hover && over > 0 && feet0 >= over) {
+		const want = over + R.hover.clear;
+		vy = Math.max(-R.hover.climb, Math.min(R.hover.climb, (want - feet0) / 0.25));
+		fuel = Math.max(0, fuel - R.burn * dt);
+	} else if (thrusting) {
 		vy = Math.min(R.fall, vy + (R.thrust - R.gravity) * dt);
 		fuel = Math.max(0, fuel - R.burn * dt);
 	} else vy = Math.max(-R.fall, vy - R.gravity * dt);
@@ -556,6 +590,39 @@ export function move(b: RegultBody, w: MindWorld, dtMs: number): Moved {
 		fired,
 		stepped
 	};
+}
+
+/**
+ * The top of what is low under it or on its way (#770): parked cars, and
+ * solids no taller than its hover's `low`, out to its hover's `look` along
+ * where its legs face. 0 for nothing.
+ */
+export function lowOnWay(
+	w: MindWorld,
+	x: number,
+	z: number,
+	yaw: number,
+	h: Hover,
+	radius: number
+): number {
+	const reach = radius * 0.6;
+	return lowAhead(
+		(px, pz, r) => {
+			let top = 0;
+			thingsNear(w, px, pz, r, (t) => {
+				if (t.category !== 'car' || Math.hypot(t.x - px, t.z - pz) >= r + t.radius) return;
+				top = Math.max(top, t.y + t.height);
+			});
+			const g = groundAt(w, px, pz, h.low);
+			return g > 0 ? Math.max(top, g) : top;
+		},
+		x,
+		z,
+		Math.sin(yaw),
+		Math.cos(yaw),
+		h.look,
+		reach
+	);
 }
 
 /** Where its guns are: at its pod's front. */
