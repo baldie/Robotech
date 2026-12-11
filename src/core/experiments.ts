@@ -117,16 +117,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Every building in Macross City shows its real rooms through its windows, on foot or from the Veritech low over the street. Watch the FPS counter',
 		issue: 629
 	}),
-	// `?learned=on` (core/mind/enabled, core/mind/learned, guide/roam LearnedRules): the
-	// Regults on their legs in the city driven by a small net trained headless (tools/mind).
-	toggle({
-		param: 'learned',
-		on: 'on',
-		label: 'Learned enemies',
-		about:
-			'The Regult battle pods think with a small neural net trained in the city, not hand-written rules. Their eyes, ears and legs are built; what they do with them was learned. With nothing seen or heard they roam the streets by the rules, and hold their fire',
-		issue: 627
-	}),
 	// `?avenue=off` (core/city/pick pickAvenue, core/city/layout cityShape): the diagonal
 	// avenue and the superblocks are the standard since #664; this brings back the plain
 	// grid, the same seed the same blocks, to compare. The kill switch until #664 is settled.

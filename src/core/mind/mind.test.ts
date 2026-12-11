@@ -163,9 +163,10 @@ describe('the Regult body (#627)', () => {
 });
 
 describe('learned enemies in the game (#627)', () => {
-	it('is off unless Options > Experimental turns it on', () => {
-		expect(learnedEnabled('')).toBe(false);
+	it('is standard, and ?learned=off brings the rules back (#733)', () => {
+		expect(learnedEnabled('')).toBe(true);
 		expect(learnedEnabled('?learned=on')).toBe(true);
+		expect(learnedEnabled('?learned=off')).toBe(false);
 	});
 
 	const proxies = cityProxies(layout);
