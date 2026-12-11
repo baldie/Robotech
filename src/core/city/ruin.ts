@@ -24,7 +24,7 @@
  * inside it; the scorer itself is not built here.
  */
 import { seeded } from '../breach/random';
-import { box, type Box } from '../collision/proxy';
+import { box, type Box, type BoxSlope } from '../collision/proxy';
 import type { Vec3 } from '../math';
 import type { Building, CityLayout, Rect } from './layout';
 import type { FootWorld } from '../onfoot/world';
@@ -304,6 +304,8 @@ export interface SavedBox {
 	readonly box: Box;
 	readonly center: Vec3;
 	readonly half: Vec3;
+	/** Its slanted roof (#793), which the pile does without. */
+	readonly slope?: BoxSlope;
 }
 
 /**
@@ -314,14 +316,20 @@ export interface SavedBox {
 export function saveBoxes(layout: CityLayout, boxes: readonly Box[], id: number): SavedBox[] {
 	return partBoxes(layout, boxes, id)
 		.filter((bx) => bx !== undefined)
-		.map((bx) => ({ box: bx, center: { ...bx.center }, half: { ...bx.half } }));
+		.map((bx) => ({
+			box: bx,
+			center: { ...bx.center },
+			half: { ...bx.half },
+			...(bx.slope ? { slope: bx.slope } : {})
+		}));
 }
 
 /**
  * The building's collision boxes `drop` m down into the ground as it sinks
  * (#581), in place (the same objects every graze and sweep already holds):
  * each part as far down as the building, but never under the pile the craft
- * lands on (RUIN.craftShare of it). Infinity is the pile itself.
+ * lands on (RUIN.craftShare of it). Infinity is the pile itself, level on top
+ * (a slanted roof's slant, #793, is gone with the roof; restoreBoxes puts it back).
  */
 export function sinkBoxes(
 	layout: CityLayout,
@@ -339,6 +347,8 @@ export function sinkBoxes(
 		const bottom = Math.min(top, Math.max(shape.ground, p.y0 - drop));
 		bx.center = { x: (p.x0 + p.x1) / 2, y: (top + bottom) / 2, z: (p.z0 + p.z1) / 2 };
 		bx.half = { x: (p.x1 - p.x0) / 2, y: (top - bottom) / 2, z: (p.z1 - p.z0) / 2 };
+		// The pile has no slanted roof (#793): its top is level.
+		if (drop === Infinity) delete bx.slope;
 	});
 }
 
@@ -407,6 +417,7 @@ export function restoreBoxes(was: readonly SavedBox[]): void {
 	for (const w of was) {
 		w.box.center = { ...w.center };
 		w.box.half = { ...w.half };
+		if (w.slope) w.box.slope = w.slope;
 	}
 }
 

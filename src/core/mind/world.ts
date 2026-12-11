@@ -34,6 +34,60 @@ export interface Solid {
 	readonly z1: number;
 	readonly y0: number;
 	readonly y1: number;
+	/** A slanted roof (#793): its top falls by `drop` to the `side` edge (core/city/layout Slope). */
+	readonly slope?: { readonly side: 'x0' | 'x1' | 'z0' | 'z1'; readonly drop: number };
+}
+
+/**
+ * A solid's top over (x, z), clamped to its rect: y1, less the slant under a
+ * slanted roof (#793), as core/city/stairFrame wallTopAt reads a part's.
+ */
+export function topAt(s: Solid, x: number, z: number): number {
+	const sl = s.slope;
+	if (!sl) return s.y1;
+	const k = (v: number) => Math.min(Math.max(v, 0), 1);
+	const t =
+		sl.side === 'x0'
+			? k((s.x1 - x) / (s.x1 - s.x0))
+			: sl.side === 'x1'
+				? k((x - s.x0) / (s.x1 - s.x0))
+				: sl.side === 'z0'
+					? k((s.z1 - z) / (s.z1 - s.z0))
+					: k((z - s.z0) / (s.z1 - s.z0));
+	return s.y1 - sl.drop * t;
+}
+
+/**
+ * Whether the line a + t (dx, dy, dz), over [t0, t1] where it is within the
+ * solid's rect, passes inside it: above its floor and under its top. Under a
+ * slanted roof (#793) the top is the slant, so a line through the air over it
+ * passes. Both bounds are linear in t across the rect, so it is two spans met.
+ */
+function inside(
+	s: Solid,
+	ax: number,
+	ay: number,
+	az: number,
+	dx: number,
+	dy: number,
+	dz: number,
+	t0: number,
+	t1: number
+): boolean {
+	const h0 = ay + dy * t0;
+	const h1 = ay + dy * t1;
+	if (!s.slope) return Math.min(h0, h1) < s.y1 && Math.max(h0, h1) > s.y0;
+	// g(t) > 0 on both: top - h and h - y0, each linear from its value at t0 to t1.
+	let lo = 0,
+		hi = 1;
+	const keep = (g0: number, g1: number) => {
+		if (g0 <= 0 && g1 <= 0) hi = -1;
+		else if (g0 < 0) lo = Math.max(lo, g0 / (g0 - g1));
+		else if (g1 < 0) hi = Math.min(hi, g0 / (g0 - g1));
+	};
+	keep(topAt(s, ax + dx * t0, az + dz * t0) - h0, topAt(s, ax + dx * t1, az + dz * t1) - h1);
+	keep(h0 - s.y0, h1 - s.y0);
+	return hi > lo;
 }
 
 /** An upright thing: its foot, its height, its radius and what it is. */
@@ -102,7 +156,17 @@ export function mindWorld(layout: CityLayout, windows = true): MindWorld {
 	const solids: Solid[] = [];
 	for (const b of layout.buildings)
 		for (const p of b.parts)
-			solids.push({ x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1, y0: p.y0, y1: p.y1 });
+			solids.push({
+				x0: p.x0,
+				x1: p.x1,
+				z0: p.z0,
+				z1: p.z1,
+				y0: p.y0,
+				y1: p.y1,
+				...(p.shape === 'wedge' && p.slope
+					? { slope: { side: p.slope.side, drop: p.slope.drop } }
+					: {})
+			});
 	// The hull's corners and bulges (#672), as upright slices along x, each as deep as the face is shallowest across it.
 	if (layout.hull) solids.push(...hullSolids(layout.hull));
 	const things: Thing[] = [];
@@ -193,8 +257,9 @@ export function groundAt(w: MindWorld, x: number, z: number, feet: number): numb
 	let g = 0;
 	for (const k of w.solidCells.get(key(cellOf(x), cellOf(z))) ?? []) {
 		const s = w.solids[k]!;
-		if (x >= s.x0 && x <= s.x1 && z >= s.z0 && z <= s.z1 && s.y1 <= feet + 0.5 && s.y1 > g)
-			g = s.y1;
+		if (x < s.x0 || x > s.x1 || z < s.z0 || z > s.z1) continue;
+		const top = topAt(s, x, z);
+		if (top <= feet + 0.5 && top > g) g = top;
 	}
 	return g;
 }
@@ -215,6 +280,7 @@ export function blocked(
 			for (const k of w.solidCells.get(key(cx, cz)) ?? []) {
 				const s = w.solids[k]!;
 				if (s.y1 <= feet + 1.5 || s.y0 >= top) continue;
+				if (s.slope && topAt(s, x, z) <= feet + 1.5) continue;
 				const dx = Math.max(s.x0 - x, 0, x - s.x1);
 				const dz = Math.max(s.z0 - z, 0, z - s.z1);
 				if (dx * dx + dz * dz < radius * radius) return true;
@@ -277,7 +343,14 @@ export function castLevel(
 			if (y < s.y0 || y > s.y1) continue;
 			const hit = slab(s, x, z, dx, dz);
 			if (hit) {
-				const t = Math.max(0, hit.t0);
+				let t = Math.max(0, hit.t0);
+				// Under a slanted roof (#793): where the level ray goes under the slant, if it does.
+				if (s.slope) {
+					const g0 = topAt(s, x + dx * t, z + dz * t) - y;
+					const g1 = topAt(s, x + dx * hit.t1, z + dz * hit.t1) - y;
+					if (g0 < 0 && g1 < 0) continue;
+					if (g0 < 0) t += ((hit.t1 - t) * g0) / (g0 - g1);
+				}
 				if (t < best) best = t;
 			}
 		}
@@ -315,9 +388,7 @@ export function clearLine(
 			const t0 = Math.max(0, hit.t0);
 			const t1 = Math.min(1, hit.t1);
 			if (t0 > t1) continue;
-			const h0 = ay + dy * t0;
-			const h1 = ay + dy * t1;
-			if (Math.min(h0, h1) < s.y1 && Math.max(h0, h1) > s.y0) return false;
+			if (inside(s, ax, ay, az, dx, dy, dz, t0, t1)) return false;
 		}
 	}
 	return true;
@@ -374,9 +445,7 @@ export function sightLine(
 			const t0 = Math.max(0, hit.t0);
 			const t1 = Math.min(1, hit.t1);
 			if (t0 > t1) continue;
-			const h0 = ay + dy * t0;
-			const h1 = ay + dy * t1;
-			if (Math.min(h0, h1) < s.y1 && Math.max(h0, h1) > s.y0) return 0;
+			if (inside(s, ax, ay, az, dx, dy, dz, t0, t1)) return 0;
 		}
 	}
 	return through ? 2 : 1;

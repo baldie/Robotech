@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cityProxies } from '../../core/city/biome';
 import { macrossCity } from '../../core/city/levels';
 import type { StreetDoor } from '../../core/city/interior';
-import { ALL_INTERIORS, INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
+import { ALL_INTERIORS, drawnAround, INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
 import { SHUTTERS } from '../../core/city/shutters';
 import { createPilot, lookFrom, PILOT, STAND_STILL } from '../../core/onfoot/pilot';
 import { CAR_GROUP, WORLD_GROUP } from '../groups';
@@ -27,6 +27,16 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 // The grid city (#664's avenue off): the buildings and spots below were picked in it.
 const layout = macrossCity(5, { avenue: false, hull: false });
 const proxies = cityProxies(layout);
+
+/**
+ * A clock that moves on by `tick` ms each time it is read, never by the wall
+ * (#817): what a frame's budget builds is then the same on a busy machine as
+ * on an idle one.
+ */
+function fakeClock(tick = 1) {
+	let t = 0;
+	return () => (t += tick);
+}
 
 /** A street door with the most other buildings' lots within the stream's reach. */
 function busyDoor() {
@@ -121,13 +131,20 @@ describe('the foot stage, streaming insides (#410)', () => {
 			doors: () => {},
 			seeInto: (ids) => seen.push(new Set(ids))
 		};
-		const all = createAllInsides(scene, world, city, CITY_LOOK, tuning);
+		const all = createAllInsides(scene, world, city, CITY_LOOK, tuning, { now: fakeClock() });
 		const stage = createFootStage(scene, world, city, CITY_LOOK, PILOT, null, { all });
 		const { id, door } = busyDoor();
 		const x = (door.a[0] + door.b[0]) / 2 + door.out[0] * 3,
 			z = (door.a[1] + door.b[1]) / 2 + door.out[1] * 3;
 		// From the Veritech on the street: every held inside in reach, drawn whole, built over frames.
-		for (let i = 0; i < 400 && (world.interiors.pending || i < 2); i++) all.frame(x, 10, z, 1000);
+		// Framed until the stream has nothing waiting and the views have caught up with it (#817):
+		// how many frames that takes is the clock's business, not the check's.
+		const behind = () =>
+			drawnAround(world.interiors, layout, x, z, tuning.drop).some(
+				(k) => !all.views.drawn().has(k)
+			);
+		for (let i = 0; i < 400 && (world.interiors.pending || behind() || i < 2); i++)
+			all.frame(x, 10, z, 1000);
 		all.frame(x, 10, z, 1000);
 		const near = layout.buildings
 			.map((_, k) => k)
@@ -169,7 +186,10 @@ describe('the foot stage, streaming insides (#410)', () => {
 		const tuning = ALL_INTERIORS.lowPower;
 		const world = createFootWorld(layout, proxies, { stream: tuning });
 		const city: CityView = { meshes: [], stats: { triangles: 0, meshes: 0 } };
-		const all = createAllInsides(scene, world, city, CITY_LOOK, tuning, { lowPower: true });
+		const all = createAllInsides(scene, world, city, CITY_LOOK, tuning, {
+			lowPower: true,
+			now: fakeClock()
+		});
 		const { door } = busyDoor();
 		const x = (door.a[0] + door.b[0]) / 2,
 			z = (door.a[1] + door.b[1]) / 2;

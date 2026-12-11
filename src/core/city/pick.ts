@@ -74,6 +74,16 @@ export function wantsDoors(search: string): boolean {
 }
 
 /**
+ * `?at=song` (#786, capture and debug only): the chase start, but Minmei's
+ * song already playing, the fighter held still over the street beside the
+ * stereo's shop, and the foes high over it (core/run stageSong): to watch the
+ * held come down onto their feet before the shop.
+ */
+export function wantsSong(search: string): boolean {
+	return new URLSearchParams(search).get('at')?.trim().toLowerCase() === 'song';
+}
+
+/**
  * Office interiors (#317): the buildings furnished from David's office pack.
  * Standard since David kept them (2026-12-09). `?office=off` is a debug kill
  * switch (capture, tests).
