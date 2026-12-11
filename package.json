@@ -29,7 +29,8 @@
 		"visual:update": "tsx tools/visual/run.ts --update",
 		"visual:accept": "tsx tools/visual/accept.ts",
 		"audio:check": "tsx tools/release/audio-check.ts",
-		"ai:bench": "tsx tools/ai-bench.ts"
+		"ai:bench": "tsx tools/ai-bench.ts",
+		"perf:city": "tsx tools/perf/city.ts"
 	},
 	"dependencies": {
 		"@babylonjs/core": "^9.38.1",
