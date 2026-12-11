@@ -156,8 +156,8 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// 877978, CC0), 1.31 s, an airy rush left to right, loudest 0.2-0.4 s in,
 	// peaking at -2.1 dBFS. Encoded as recorded.
 	{ name: 'whoosh', master: 'whoosh.wav' },
-	// The shield hit (#190): SpritePilot's "Shield hit" (CC0), a placeholder.
-	// 1 s mono, peaking at -5.5 dBFS. Encoded as downloaded.
+	// The shield hit (#720): David's own shields_hit.wav, replacing #190's
+	// placeholder. 0.69 s, 48 kHz stereo, true peak -2.4 dBFS. Encoded as supplied.
 	{ name: 'shield_hit', master: 'shield_hit.wav' },
 	// David's city destruction sounds (#225), his own files. Most reach full
 	// scale, and AAC overshot concrete_damage to +1.5 dBFS, so each is

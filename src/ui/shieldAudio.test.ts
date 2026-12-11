@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BLIP, CHIME, RECHARGE, shieldHitGain, WARNING } from '../core/audio/shield';
+import {
+	BLIP,
+	CHIME,
+	RECHARGE,
+	SHIELD_HIT_GAP_S,
+	shieldHitGain,
+	WARNING
+} from '../core/audio/shield';
 import { MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { chainSfx, createShieldAudio, type ShieldAudioDeps, type ShieldProbe } from './shieldAudio';
 
@@ -241,6 +248,7 @@ describe('the shield hit sound (#190)', () => {
 		audio.resume();
 		await settle();
 		audio.hit(1);
+		ctx().currentTime = 1;
 		audio.hit(0.4);
 		const [a, b] = voices(ctx());
 		expect(a!.source.started).toBe(0);
@@ -256,12 +264,29 @@ describe('the shield hit sound (#190)', () => {
 		audio.resume();
 		await settle();
 		audio.hit(1);
+		ctx().currentTime = 0.25;
 		audio.hit(1);
 		const [a, b] = voices(ctx());
 		expect(a!.gain.gain.target).toBe(0);
 		expect(b!.gain.gain.target).toBeNull();
 		a!.source.onended!();
 		expect(a!.source.disconnected && a!.gain.disconnected).toBe(true);
+	});
+
+	it('drops a hit on the heels of the last: rapid fire does not stack (#720)', async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.hit(1);
+		ctx().currentTime = 1 / 60;
+		audio.hit(1);
+		ctx().currentTime = SHIELD_HIT_GAP_S / 2;
+		audio.hit(1);
+		expect(voices(ctx())).toHaveLength(1);
+		ctx().currentTime = SHIELD_HIT_GAP_S;
+		audio.hit(1);
+		expect(voices(ctx())).toHaveLength(2);
+		expect(voices(ctx())[0]!.gain.gain.target).toBe(0);
 	});
 
 	it('cuts a sounding hit on restart, so its tail does not play over the deck (#232 review)', async () => {
@@ -302,6 +327,7 @@ describe('the shield hit sound (#190)', () => {
 		audio.setMuted(true);
 		audio.hit(1);
 		audio.setMuted(false);
+		ctx().currentTime = 1;
 		audio.hit(1);
 		const [muted, open] = voices(ctx());
 		expect(muted!.gain.gain.value).toBe(0);
@@ -398,12 +424,14 @@ describe('the shield probe for the audio check (#241)', () => {
 	});
 
 	it('counts the hits that played, not the ones dropped before the decode', async () => {
-		const { audio, probe } = probed();
+		const { audio, ctx, probe } = probed();
 		audio.resume();
 		audio.hit(1); // dropped: not decoded yet
 		await settle();
 		audio.hit(1);
 		audio.hit(0); // no strength, no sound
+		audio.hit(0.5); // dropped: on the heels of the last (#720)
+		ctx().currentTime = 1;
 		audio.hit(0.5);
 		expect(probe().hits()).toBe(2);
 	});
