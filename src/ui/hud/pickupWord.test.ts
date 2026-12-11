@@ -70,3 +70,27 @@ describe('pickupWordFlight', () => {
 		expect(Math.max(...f.keyframes.map((k) => k.opacity))).toBe(1);
 	});
 });
+
+describe('every pickup announces itself (#840)', () => {
+	it('is on as standard; ?announce=off is the kill switch', async () => {
+		const { pickAnnounce } = await import('./pickupWord');
+		expect(pickAnnounce('')).toBe(true);
+		expect(pickAnnounce('?pickupword=off')).toBe(true);
+		expect(pickAnnounce('?announce=off')).toBe(false);
+		expect(pickAnnounce('?announce= OFF ')).toBe(false);
+	});
+	it('names each supply plainly, and flies it to the bar it fills', async () => {
+		const { SUPPLY_WORD, supplyBar } = await import('./pickupWord');
+		expect(SUPPLY_WORD).toEqual({
+			fuel: 'Fuel',
+			missiles: 'Missiles',
+			dumbfire: 'Dumbfire',
+			shield: 'Shield pack'
+		});
+		expect(supplyBar('fuel')).toBe('fuel');
+		expect(supplyBar('missiles')).toBe('missiles');
+		// The bay is the missiles' row: a dumbfire lands there.
+		expect(supplyBar('dumbfire')).toBe('missiles');
+		expect(supplyBar('shield')).toBe('shield');
+	});
+});
