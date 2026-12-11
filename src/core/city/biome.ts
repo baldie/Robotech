@@ -82,7 +82,7 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 				x: side === 'x0' ? p.x0 : side === 'x1' ? p.x1 : (p.x0 + p.x1) / 2,
 				z: side === 'z0' ? p.z0 : side === 'z1' ? p.z1 : (p.z0 + p.z1) / 2
 			};
-			const from = 70;
+			const from = 110;
 			return {
 				position: {
 					x: edge.x + out.x * from,
