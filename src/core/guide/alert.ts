@@ -24,6 +24,7 @@
  */
 import { raycast, type Box } from '../collision/proxy';
 import { dot, length, rotateVector, scale, sub, type Quat, type Vec3 } from '../math';
+import { holds, intoWindow } from '../city/windowSight';
 import { buildingsNear, sheltered, type RoamWorld } from './roam';
 
 export const ALERT = {
@@ -187,6 +188,58 @@ export function clearLine(w: RoamWorld, from: Vec3, to: Vec3): boolean {
 	return true;
 }
 
+/**
+ * What its eyes make of the line from `from` to `to` (#731): `blocked`, `clear`,
+ * or `window`, in through a window of the building `to` stands in. Rounds and
+ * cover (#689) keep `clearLine`, where every building is a solid box.
+ *
+ * The same walk as `clearLine`, and the same cost, but for a building `to` is
+ * inside: there each part it is inside must be entered through glass on its
+ * storey (city/windowSight), and every other part missed. Without the city's
+ * glazing (`?windowsight=off`) it is `clearLine`.
+ */
+export function sightLine(w: RoamWorld, from: Vec3, to: Vec3): 'blocked' | 'clear' | 'window' {
+	const glazing = w.glazing;
+	if (!glazing) return clearLine(w, from, to) ? 'clear' : 'blocked';
+	const line = sub(to, from);
+	const reach = length(line);
+	if (reach < 1e-6) return 'clear';
+	const dir = { x: line.x / reach, y: line.y / reach, z: line.z / reach };
+	// The building `to` stands in, if any: looked up once, so every other line costs what it did.
+	let home = -1;
+	for (const b of buildingsNear(w, to.x, to.z))
+		for (const g of glazing[b] ?? []) if (holds(g, to.x, to.y, to.z)) home = b;
+	if (home < 0) return clearLine(w, from, to) ? 'clear' : 'blocked';
+	let through = false;
+	const seen = new Set<number>();
+	const samples = Math.ceil(reach / 32);
+	for (let k = 0; k <= samples; k++) {
+		const f = k / samples;
+		for (const b of buildingsNear(w, from.x + line.x * f, from.z + line.z * f)) {
+			if (seen.has(b)) continue;
+			seen.add(b);
+			const building = w.buildings[b]!;
+			if (Math.min(from.y, to.y) > building.top) continue;
+			if (b !== home) {
+				if (raycast(building.boxes, from, dir, reach - 0.5) !== null) return 'blocked';
+				continue;
+			}
+			const parts = glazing[b] ?? [];
+			for (let j = 0; j < parts.length; j++) {
+				const g = parts[j]!;
+				if (holds(g, to.x, to.y, to.z)) {
+					if (!intoWindow(g, from.x, from.y, from.z, to.x, to.y, to.z)) return 'blocked';
+				} else {
+					const box = building.boxes[j];
+					if (box && raycast([box], from, dir, reach - 0.5) !== null) return 'blocked';
+				}
+			}
+			through = true;
+		}
+	}
+	return through ? 'window' : 'clear';
+}
+
 /** The player, as its eyes and ears read them. */
 export interface Seen {
 	readonly position: Vec3;
@@ -211,7 +264,9 @@ export function sees(
 	const toward = sub(target, eye);
 	const d = length(toward);
 	if (d > (quarry.afoot ? t.sight.foot : t.sight.machine)) return false;
-	if (quarry.afoot && sheltered(w, quarry.position)) return false;
+	// Under a roof, only a window shows it (#731); with `?windowsight=off`, nothing does.
+	const under = quarry.afoot && sheltered(w, quarry.position);
+	if (under && !w.glazing) return false;
 	if (d > t.near) {
 		const forward = rotateVector(orientation, { x: 0, y: 0, z: 1 });
 		// Its eyes sweep level: how far round, not how far down.
@@ -229,7 +284,8 @@ export function sees(
 		raycast(quarry.behind, eye, scale(toward, 1 / d), d) !== null
 	)
 		return false;
-	return clearLine(w, eye, target);
+	const line = sightLine(w, eye, target);
+	return under ? line === 'window' : line !== 'blocked';
 }
 
 export interface AlertStep {

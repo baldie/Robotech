@@ -73,6 +73,7 @@ describe('the battle pods (#448)', () => {
 		let steps = 0;
 		let lands = 0;
 		let jumps = 0;
+		let pushes = 0;
 		let wasGrounded = false;
 		let highest = 0;
 		for (let k = 0; k < Math.round(60000 / STEP_MS); k++) {
@@ -80,6 +81,8 @@ describe('the battle pods (#448)', () => {
 			l = out.lead;
 			if (out.stepped === 'step') steps++;
 			if (out.stepped === 'land') lands++;
+			// The push off is said, for its thrusters' sound (#728).
+			if (out.jumped) pushes++;
 			const grounded = l.walker!.grounded;
 			if (wasGrounded && !grounded) jumps++;
 			wasGrounded = grounded;
@@ -91,6 +94,7 @@ describe('the battle pods (#448)', () => {
 		}
 		expect(steps).toBeGreaterThan(10);
 		expect(jumps).toBeGreaterThan(1);
+		expect(pushes).toBe(jumps);
 		expect(lands).toBeGreaterThan(jumps - 1);
 		expect(highest).toBeLessThan(stand + 20);
 	});

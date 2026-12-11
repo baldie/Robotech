@@ -26,6 +26,7 @@ import {
 	msSinceEnd,
 	raiseSpare,
 	runThrust,
+	engineLit,
 	stepRun,
 	suspendRun,
 	type Run,
@@ -128,7 +129,14 @@ import {
 } from './core/smoke/puffs';
 import type { Path } from './core/mission/path';
 import { turnRate } from './core/audio/ambience';
-import { alarmDue, breachTorn, formChanged, gearTurned } from './core/audio/film';
+import {
+	alarmDue,
+	breachTorn,
+	formChanged,
+	gearTurned,
+	pickFilmSet,
+	tookOff
+} from './core/audio/film';
 import { createReadySignal } from './ui/ready';
 import { sdf1Layout } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
@@ -173,6 +181,7 @@ import type { Vec3 } from './core/math';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
+import { windowSightEnabled } from './core/city/windowSight';
 import type { Protoculture } from './core/onfoot/protoculture';
 import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
@@ -672,10 +681,13 @@ function drawFlips(breakables: BreakablesKit, eye: Vec3) {
 			]);
 	}
 }
-// Learned enemies (#627, Options > Experimental): a Regult on its legs is driven by a
+// Learned enemies (#627, standard since #733; ?learned=off is the kill switch): a Regult on its legs is driven by a
 // small net trained in the city, through a hand-built body. Its code and weights load
-// as their own chunk only with it on; till they have, and for every other foe, today's AI.
+// as their own chunk, unless ?learned=off; till they have, and for every other foe, today's AI.
 const learnedOn = learnedEnabled(search);
+// Enemy sight passes through windows, never walls (#731, standard): both the rules
+// AI's eyes and the learned mind's. `?windowsight=off` is the kill switch.
+const windowSight = windowSightEnabled(search);
 let learnedKit: { net: Net; create: typeof createLearnedType } | null = null;
 if (learnedOn)
 	void import('./core/mind/learned')
@@ -684,7 +696,7 @@ if (learnedOn)
 		})
 		.catch((error: unknown) => console.error('Learned enemies could not load', error));
 const learnedMinds = new WeakMap<CityBiome, LearnedRules>();
-/** The learned minds for `city`, once loaded; null with the toggle off or till then. */
+/** The learned minds for `city`, once loaded; null with ?learned=off or till then. */
 function learnedFor(city: CityBiome): LearnedRules | null {
 	if (!learnedKit) return null;
 	let minds = learnedMinds.get(city);
@@ -692,7 +704,8 @@ function learnedFor(city: CityBiome): LearnedRules | null {
 		minds = learnedKit.create(
 			learnedKit.net,
 			city.layout,
-			() => city.breakables?.alarms?.list() ?? []
+			() => city.breakables?.alarms?.list() ?? [],
+			windowSight
 		);
 		learnedMinds.set(city, minds);
 	}
@@ -703,7 +716,7 @@ const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
 function roamFor(city: CityBiome): RoamRules | null {
 	if (!roaming) return null;
 	let world = roamWorlds.get(city);
-	if (!world) roamWorlds.set(city, (world = roamWorld(city.layout, city.proxies)));
+	if (!world) roamWorlds.set(city, (world = roamWorld(city.layout, city.proxies, windowSight)));
 	const rules = roamRules(world, liveCityBehaviour, roamWhim(search), hearing ? ALERT : null);
 	const learned = learnedFor(city);
 	return learned ? { ...rules, learned } : rules;
@@ -1270,6 +1283,8 @@ let earAt: Vec3 | null = null;
 const foeSoundLevel = pickFoeSound(search);
 /** A battle pod's step, lower and heavier than the Guardian's (#647); `?podstep=off` plays it plain. */
 const podStep = pickPodStep(search);
+/** Which effects play (#728): David's cleaner set; `?newsfx=off` the previous. */
+const filmSet = pickFilmSet(search);
 const foeHeard: FoeHeard[] = [];
 let foeSound = FOE_SOUND_IDLE;
 const foeEvents = { heard: 0, played: 0, nearest: Infinity };
@@ -1382,7 +1397,7 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 		{ x: f.x0 + (f.x1 - f.x0) * 0.75, y: at.y * 0.6, z: f.z0 + (f.z1 - f.z0) * 0.7 }
 	];
 	missileView.burst(flashes.map((p) => ({ at: p, onTarget: true })));
-	engineSound.film.carBlast(blastFalloff(d), 0);
+	engineSound.film.buildingBlast(blastFalloff(d), 0);
 	cityAudio?.hear([{ event: 'collapse', distance: d, pan: alarmVoice(at, camera).pan }]);
 	graze.jolt(shieldTuning.downShake * Math.max(0.15, 1.3 - d / 150));
 	// Every mark on its walls and roof goes with them (#581): nothing left in the air.
@@ -1860,6 +1875,8 @@ engine.runRenderLoop(() => {
 			for (const at of step.foeTurns ?? []) foeHeard.push({ kind: 'actuator', at });
 		// A battle pod's feet (#448): each footfall and each landing, at the pod.
 		for (const at of step.foeSteps ?? []) foeHeard.push({ kind: 'step', at });
+		// A battle pod pushing off into a jump (#728): its thrusters.
+		for (const at of step.foeJumps ?? []) foeHeard.push({ kind: 'jump', at });
 		// The city intruder's fire (#411): its tracers, and where it lands the
 		// street takes it as it takes the player's: glass, props, the buildings' sound.
 		// It spotted you (#449): the sting.
@@ -1894,6 +1911,8 @@ engine.runRenderLoop(() => {
 				document.body.dataset['spare'] = run.death.mia ? 'lost' : 'rising';
 			}
 		}
+		// The pilot climbs out of the Veritech (#728).
+		if (step.foot?.exited) engineSound.film.exit();
 		if (step.foot?.boarded && seekingSpare) {
 			seekingSpare = false;
 			document.body.dataset['spare'] = 'boarded';
@@ -1903,7 +1922,11 @@ engine.runRenderLoop(() => {
 			if (shots.length) intruderGunView.fire(shots, shots[0]!.from);
 			// Each burst's first round starts its sound, at the foe that fired it (#482).
 			if (foeSoundLevel !== null)
-				for (const shot of shots) if (shot.opens) foeHeard.push({ kind: 'gun', at: shot.from });
+				for (const shot of shots) {
+					if (shot.opens) foeHeard.push({ kind: 'gun', at: shot.from });
+					// Its impact cannon's pair (#728): the heavy beam, once a pair.
+					if (shot.kind === 'cannon') foeHeard.push({ kind: 'cannon', at: shot.from });
+				}
 			for (const shot of shots) {
 				if (shot.kind === 'pulse') streetHit?.('round', shot.to, 1, shot.travelMs);
 				// Its fire blows up cars as the player's does (#479).
@@ -1980,6 +2003,8 @@ engine.runRenderLoop(() => {
 		// The film clips' triggers (#310): the transform's and the gear's actuator, the SDF-1's alarm.
 		if (formChanged(prev.mode, run.mode)) {
 			engineSound.film.transform();
+			// Back to Fighter (#728): the takeoff's thrust under the transform.
+			if (tookOff(prev.mode, run.mode)) engineSound.film.takeoff();
 			// The form the craft heads for, on the page for tests and capture (#324).
 			document.body.dataset['form'] = run.mode?.form ?? 'fighter';
 		}
@@ -2341,7 +2366,9 @@ engine.runRenderLoop(() => {
 		if (document.body.dataset['roam'] !== doing) document.body.dataset['roam'] = doing;
 	}
 	const thrust = runThrust(run, input.throttle, wake);
-	engineSound.update(thrust, dt);
+	// The spare waiting for its pilot is dark and silent (#730, `?sparethrust=on` lets it idle).
+	const enginesLit = engineLit(run, spareTuning);
+	engineSound.update(thrust, dt, enginesLit);
 	// Boost's ignition and the battle's distant fire (#310).
 	engineSound.film.frame(run.boost, dt);
 	// The gun pod (#220): ready in Guardian or Battloid on its legs, and in
@@ -2418,7 +2445,8 @@ engine.runRenderLoop(() => {
 			camera,
 			foeSoundLevel ?? 0,
 			Math.random,
-			podStep
+			podStep,
+			filmSet
 		);
 		foeSound = heard.state;
 		foeEvents.heard += foeHeard.length;
@@ -2611,7 +2639,8 @@ engine.runRenderLoop(() => {
 					),
 					gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
 					turn: bodyYaw
-				}
+				},
+			enginesLit
 		)
 	);
 	frame();

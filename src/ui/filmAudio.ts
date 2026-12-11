@@ -18,25 +18,62 @@ import footstepOgg from '../../assets/audio/sfx/mech_footstep.ogg?url';
 import footstepAac from '../../assets/audio/sfx/mech_footstep.m4a?url';
 import alarmOgg from '../../assets/audio/sfx/sdf1_alarm.ogg?url';
 import alarmAac from '../../assets/audio/sfx/sdf1_alarm.m4a?url';
+import buildingExplosionOgg from '../../assets/audio/sfx/building_explosion.ogg?url';
+import buildingExplosionAac from '../../assets/audio/sfx/building_explosion.m4a?url';
+import exitingVeritechOgg from '../../assets/audio/sfx/exiting_veritech.ogg?url';
+import exitingVeritechAac from '../../assets/audio/sfx/exiting_veritech.m4a?url';
+import explosionOgg from '../../assets/audio/sfx/explosion.ogg?url';
+import explosionAac from '../../assets/audio/sfx/explosion.m4a?url';
+import heavyLaserBeamOgg from '../../assets/audio/sfx/heavy_laser_beam.ogg?url';
+import heavyLaserBeamAac from '../../assets/audio/sfx/heavy_laser_beam.m4a?url';
+import mechFootstepCleanOgg from '../../assets/audio/sfx/mech_footstep_clean.ogg?url';
+import mechFootstepCleanAac from '../../assets/audio/sfx/mech_footstep_clean.m4a?url';
+import mechGunMovementOgg from '../../assets/audio/sfx/mech_gun_movement.ogg?url';
+import mechGunMovementAac from '../../assets/audio/sfx/mech_gun_movement.m4a?url';
+import mechJump1Ogg from '../../assets/audio/sfx/mech_jump_1.ogg?url';
+import mechJump1Aac from '../../assets/audio/sfx/mech_jump_1.m4a?url';
+import mechJump2Ogg from '../../assets/audio/sfx/mech_jump_2.ogg?url';
+import mechJump2Aac from '../../assets/audio/sfx/mech_jump_2.m4a?url';
+import mechTakeoffOgg from '../../assets/audio/sfx/mech_takeoff.ogg?url';
+import mechTakeoffAac from '../../assets/audio/sfx/mech_takeoff.m4a?url';
+import singleLaserFired1Ogg from '../../assets/audio/sfx/single_laser_fired_1.ogg?url';
+import singleLaserFired1Aac from '../../assets/audio/sfx/single_laser_fired_1.m4a?url';
+import singleLaserFired2Ogg from '../../assets/audio/sfx/single_laser_fired_2.ogg?url';
+import singleLaserFired2Aac from '../../assets/audio/sfx/single_laser_fired_2.m4a?url';
+import veritechGunfireOgg from '../../assets/audio/sfx/veritech_gunfire.ogg?url';
+import veritechGunfireAac from '../../assets/audio/sfx/veritech_gunfire.m4a?url';
+import veritechTransformOgg from '../../assets/audio/sfx/veritech_transform.ogg?url';
+import veritechTransformAac from '../../assets/audio/sfx/veritech_transform.m4a?url';
 import { BURST_GAP_MS, BURST_RATES } from '../core/audio/missile';
-import { FOE_SOUND, admitVoice, type FoePlay, type FoeSoundKind } from '../core/audio/foes';
+import {
+	FOE_SOUND,
+	FOE_USE,
+	admitVoice,
+	type FoePlay,
+	type FoeSoundKind
+} from '../core/audio/foes';
 import {
 	ALARM_PLAYS,
 	BATTLE_IDLE,
 	BURNER_IDLE,
 	BURNER_RELEASE_S,
+	FILM_CLIPS,
 	FILM_CLIP_NAMES,
 	FILM_FADE_IN_S,
 	FILM_FADE_OUT_S,
 	FILM_USES,
-	FOOTSTEP_OFFSET,
+	NEW_SFX,
 	PLAYER_GUN,
 	LANDING_RATE,
+	clipEnd,
+	clipStart,
 	filmGain,
 	nextVariant,
 	scheduleBattle,
+	setClips,
 	stepBurner,
 	type FilmClip,
+	type FilmSet,
 	type FilmUseName
 } from '../core/audio/film';
 
@@ -52,7 +89,20 @@ export const FILM_URLS: Readonly<Record<FilmClip, { readonly ogg: string; readon
 		machine_gun: { ogg: machineGunOgg, aac: machineGunAac },
 		machine_gun_fire: { ogg: machineGunFireOgg, aac: machineGunFireAac },
 		mech_footstep: { ogg: footstepOgg, aac: footstepAac },
-		sdf1_alarm: { ogg: alarmOgg, aac: alarmAac }
+		sdf1_alarm: { ogg: alarmOgg, aac: alarmAac },
+		building_explosion: { ogg: buildingExplosionOgg, aac: buildingExplosionAac },
+		exiting_veritech: { ogg: exitingVeritechOgg, aac: exitingVeritechAac },
+		explosion: { ogg: explosionOgg, aac: explosionAac },
+		heavy_laser_beam: { ogg: heavyLaserBeamOgg, aac: heavyLaserBeamAac },
+		mech_footstep_clean: { ogg: mechFootstepCleanOgg, aac: mechFootstepCleanAac },
+		mech_gun_movement: { ogg: mechGunMovementOgg, aac: mechGunMovementAac },
+		mech_jump_1: { ogg: mechJump1Ogg, aac: mechJump1Aac },
+		mech_jump_2: { ogg: mechJump2Ogg, aac: mechJump2Aac },
+		mech_takeoff: { ogg: mechTakeoffOgg, aac: mechTakeoffAac },
+		single_laser_fired_1: { ogg: singleLaserFired1Ogg, aac: singleLaserFired1Aac },
+		single_laser_fired_2: { ogg: singleLaserFired2Ogg, aac: singleLaserFired2Aac },
+		veritech_gunfire: { ogg: veritechGunfireOgg, aac: veritechGunfireAac },
+		veritech_transform: { ogg: veritechTransformOgg, aac: veritechTransformAac }
 	};
 
 /** Every film file by name (`gunfire.ogg`, `gunfire.m4a`, ...), for the audio check to decode. */
@@ -73,12 +123,17 @@ export interface FilmDeps {
 }
 
 export interface FilmOptions {
-	/** `?film=<dB>`: a trim on all ten. */
+	/** `?film=<dB>`: a trim on every clip. */
 	readonly level: number;
 	/** The battle ambience's trim (`?ambience=`), or null when it is off: then no distant fire. */
 	readonly ambience: number | null;
 	/** Whether Guardian is in this run (#218): only then is the footstep fetched (#310). */
 	readonly footsteps: boolean;
+	/**
+	 * Which effects play (#728, core/audio/film pickFilmSet): David's cleaner
+	 * set unless `?newsfx=off`. Only its clips are fetched.
+	 */
+	readonly set?: FilmSet;
 	readonly random?: () => number;
 	/**
 	 * The clock a late alarm is timed on, ms: the run's (core/run Run.clock),
@@ -97,6 +152,10 @@ export interface FilmControls {
 	alarm(): void;
 	/** A transform press: Guardian or Battloid, either way (core/audio/film formChanged). */
 	transform(): void;
+	/** Back to Fighter from Guardian or Battloid (#728, core/audio/film tookOff): the takeoff. */
+	takeoff(): void;
+	/** The pilot gets out of the Veritech (#728). */
+	exit(): void;
 	/** The landing gear starts to move (core/audio/film gearTurned). */
 	gear(): void;
 	/**
@@ -114,6 +173,8 @@ export interface FilmControls {
 	missileBurst(): void;
 	/** A car blows up (#479): a big explosion at `scale` (0..1, its distance off) and `pan` (-1..1). */
 	carBlast(scale: number, pan: number): void;
+	/** A building's fall (#581, #728): its explosion at `scale` (0..1, its distance off) and `pan`. */
+	buildingBlast(scale: number, pan: number): void;
 	/**
 	 * The gun pod (#220), every frame: whether the trigger is held and the gun
 	 * firing. Held, the fire sustains, take after take (core/audio/film
@@ -154,17 +215,20 @@ interface Voice {
 }
 
 /**
- * David's ten film clips (#310), on the engine's context and master so the one
- * Sound mute, the hidden-tab suspend and the audio check's bus all cover them.
- * The alarm is fetched at once (it sounds on the deck, a beat after the launch
- * press); the rest when the context is made at the launch press, and the
- * footstep only where Guardian is (#310: lazy where not needed at boot).
+ * David's film clips (#310) and his cleaner effects (#728), on the engine's
+ * context and master so the one Sound mute, the hidden-tab suspend and the
+ * audio check's bus all cover them. The alarm is fetched at once (it sounds on
+ * the deck, a beat after the launch press); the rest of the set's clips when
+ * the context is made at the launch press, and the footstep only where
+ * Guardian is (#310: lazy where not needed at boot).
  */
 export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio {
 	const { load, ogg } = deps;
 	const random = options.random ?? Math.random;
 	const now = options.now ?? (() => performance.now());
 	const level = options.level;
+	const set = options.set ?? NEW_SFX;
+	const footstep = set.footstep.clip;
 	const fetched = new Map<FilmClip, Promise<ArrayBuffer>>();
 	const buffers = new Map<FilmClip, AudioBuffer>();
 	const counts = Object.fromEntries(Object.keys(FILM_USES).map((use) => [use, 0])) as Record<
@@ -203,10 +267,10 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	function startFootsteps() {
 		if (!footstepsWanted || footstepsStarted || !ctx) return;
 		footstepsStarted = true;
-		decodeClip(ctx, 'mech_footstep').catch((error: unknown) => {
+		decodeClip(ctx, footstep).catch((error: unknown) => {
 			footstepsStarted = false;
-			fetched.delete('mech_footstep');
-			console.warn('Film sound mech_footstep unavailable:', error);
+			fetched.delete(footstep);
+			console.warn(`Film sound ${footstep} unavailable:`, error);
 		});
 	}
 
@@ -269,18 +333,18 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		{
 			scale = 1,
 			rate = 1,
-			offset = 0,
+			offset: from,
 			pan = 0,
 			to = out,
 			clip: given,
 			gain: fixed,
 			at,
-			duration,
+			duration: asked,
 			lowpass
 		}: {
 			/** When to start, context time; now if absent or past. */
 			at?: number;
-			/** Seconds of the clip to play from `offset`; to its end if absent. */
+			/** Seconds of the clip to play from `offset`; to its sound's end (clipEnd) if absent. */
 			duration?: number;
 			/** A gain to play at instead of the use's, before the `?film=` trim. */
 			gain?: number;
@@ -294,11 +358,17 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			lowpass?: number;
 		} = {}
 	): Voice | null {
-		const spec = FILM_USES[use];
+		const spec = set.uses[use];
 		const turn = turns.get(use) ?? 0;
-		const clip = given ?? spec.clips[nextVariant(spec.clips, turn)]!;
+		const clip = given ?? spec.clips[nextVariant(spec.clips, turn)];
+		if (!clip) return null; // nothing plays here in this set (#728)
 		const buffer = buffers.get(clip);
 		if (!ctx || !to || !buffer || ctx.state !== 'running') return null;
+		// Past the silence a clip opens on, and short of a second sound it runs on into (#728).
+		const offset = from ?? clipStart(clip);
+		const end = clipEnd(clip);
+		const duration =
+			asked ?? (end < FILM_CLIPS[clip].seconds ? Math.max(0, end - offset) : undefined);
 		turns.set(use, turn + 1);
 		const gain = (fixed ?? filmGain(clip, spec.lufs) * scale) * level;
 		if (!(gain > 0)) return null;
@@ -372,8 +442,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			out = master;
 			far = ambience;
 			own = blow ?? null;
-			for (const clip of FILM_CLIP_NAMES) {
-				if (clip === 'mech_footstep') continue;
+			for (const clip of setClips(set)) {
+				if (clip === footstep) continue;
 				decodeClip(c, clip).catch((error: unknown) =>
 					console.warn(`Film sound ${clip} unavailable:`, error)
 				);
@@ -413,6 +483,12 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		transform() {
 			playUse('transform');
 		},
+		takeoff() {
+			playUse('takeoff');
+		},
+		exit() {
+			playUse('exit');
+		},
 		gear() {
 			playUse('gear');
 		},
@@ -422,7 +498,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			wantFootsteps();
 			playUse('footfall', {
 				scale: Math.max(0, Math.min(1, strength)),
-				offset: FOOTSTEP_OFFSET,
+				clip: footstep,
+				offset: set.footstep.from,
 				rate: landing ? LANDING_RATE : 1
 			});
 		},
@@ -448,6 +525,13 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			if (!(scale > 0)) return;
 			playUse('carBlast', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
 		},
+		buildingBlast(scale, pan) {
+			if (!(scale > 0)) return;
+			playUse('buildingBlast', {
+				scale: Math.min(1, scale),
+				pan: Math.max(-1, Math.min(1, pan))
+			});
+		},
 		gun(firing) {
 			if (!firing) {
 				for (const voice of gunVoices) fade(voice, PLAYER_GUN.releaseS);
@@ -460,7 +544,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			// A gap (the tab slept, a take did not decode) starts the fire over now.
 			if (gunNext !== null && gunNext < now - PLAYER_GUN.leadS) gunNext = null;
 			while (gunNext === null || gunNext <= now + PLAYER_GUN.leadS) {
-				const take = PLAYER_GUN.takes[gunTurn % PLAYER_GUN.takes.length]!;
+				const take = set.gunTakes[gunTurn % set.gunTakes.length]!;
 				const length = take.to - take.from;
 				const at = gunNext ?? now;
 				gunTurn++;
@@ -492,9 +576,7 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 					foeVoices.delete(quietest);
 					fade(quietest, 0.04);
 				}
-				const use =
-					play.kind === 'gun' ? 'foeGun' : play.kind === 'step' ? 'foeStep' : 'foeActuator';
-				const voice = playUse(use, {
+				const voice = playUse(FOE_USE[play.kind], {
 					clip: play.clip,
 					gain: play.gain,
 					pan: play.pan,

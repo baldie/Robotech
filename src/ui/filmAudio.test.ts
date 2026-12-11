@@ -7,9 +7,15 @@ import {
 	FILM_USES,
 	FOOTSTEP_OFFSET,
 	LANDING_RATE,
+	NEW_SFX,
 	PLAYER_GUN,
+	PREVIOUS_GUN_TAKES,
+	PREVIOUS_SFX,
+	clipStart,
 	filmGain,
-	type FilmClip
+	setClips,
+	type FilmClip,
+	type FilmSet
 } from '../core/audio/film';
 
 class Param {
@@ -82,7 +88,8 @@ const clipOf = (url: string) =>
 function setup({
 	footsteps = false,
 	ambience = 1 as number | null,
-	random = (): number => 0.5
+	random = (): number => 0.5,
+	set = undefined as FilmSet | undefined
 } = {}) {
 	const loaded: FilmClip[] = [];
 	const clock = { ms: 0 };
@@ -94,7 +101,7 @@ function setup({
 			},
 			ogg: true
 		},
-		{ level: 1, ambience, footsteps, random, now: () => clock.ms }
+		{ level: 1, ambience, footsteps, random, now: () => clock.ms, ...(set ? { set } : {}) }
 	);
 	const ctx = new Context();
 	const master = new Node();
@@ -113,26 +120,41 @@ describe('createFilmAudio (#310)', () => {
 		const space = setup();
 		expect(space.loaded).toEqual(['sdf1_alarm']);
 		await space.attach();
-		expect(space.loaded).not.toContain('mech_footstep');
-		expect(new Set(space.loaded).size).toBe(FILM_CLIP_NAMES.length - 1);
+		expect(space.loaded).not.toContain('mech_footstep_clean');
+		// Only the clips this set plays (#728): never the film's footstep it replaced.
+		expect(new Set(space.loaded)).toEqual(
+			new Set(setClips(NEW_SFX).filter((c) => c !== 'mech_footstep_clean'))
+		);
 		const city = setup({ footsteps: true });
 		await city.attach();
-		expect(city.loaded).toContain('mech_footstep');
+		expect(city.loaded).toContain('mech_footstep_clean');
+		expect(city.loaded).not.toContain('mech_footstep');
+	});
+
+	it('with ?newsfx=off fetches the previous sounds and none of David’s cleaner set (#728)', async () => {
+		const old = setup({ footsteps: true, set: PREVIOUS_SFX });
+		await old.attach();
+		expect(new Set(old.loaded)).toEqual(new Set(setClips(PREVIOUS_SFX)));
+		expect(old.loaded).toContain('mech_footstep');
+		expect(old.loaded).not.toContain('explosion');
+		old.film.footfall(1, false);
+		expect(old.played()).toEqual(['mech_footstep']);
+		expect(old.ctx.sources[0]!.started![1]).toBe(FOOTSTEP_OFFSET);
 	});
 
 	it('fetches the footstep when Guardian arrives mid-run, and a step asked while it loads is not lost for the next (#323)', async () => {
 		const run = setup({ ambience: null });
 		await run.attach();
-		expect(run.loaded).not.toContain('mech_footstep');
+		expect(run.loaded).not.toContain('mech_footstep_clean');
 		run.film.footfall(0.5, false); // too early: nothing to play, but it asks
 		expect(run.played()).toEqual([]);
 		await settle();
 		await settle();
-		expect(run.loaded).toContain('mech_footstep');
+		expect(run.loaded).toContain('mech_footstep_clean');
 		run.film.footfall(0.5, false);
 		run.film.wantFootsteps();
-		expect(run.played()).toEqual(['mech_footstep']);
-		expect(run.loaded.filter((c) => c === 'mech_footstep')).toHaveLength(1);
+		expect(run.played()).toEqual(['mech_footstep_clean']);
+		expect(run.loaded.filter((c) => c === 'mech_footstep_clean')).toHaveLength(1);
 	});
 
 	it('fades every clip in from silence to its use’s gain: they are cut hard', async () => {
@@ -145,9 +167,17 @@ describe('createFilmAudio (#310)', () => {
 		expect(env.connected).toEqual([master]);
 		expect(env.gain.events[0]).toEqual(['set', 0, 3]);
 		expect(env.gain.events[1]![0]).toBe('ramp');
-		expect(env.gain.events[1]![1]).toBeCloseTo(filmGain('actuator', FILM_USES.transform.lufs), 9);
+		expect(env.gain.events[1]![1]).toBeCloseTo(
+			filmGain('veritech_transform', FILM_USES.transform.lufs),
+			9
+		);
 		expect(env.gain.events[1]![2]).toBeCloseTo(3 + FILM_FADE_IN_S, 9);
-		expect(env.gain.events.at(-1)).toEqual(['ramp', 0, 5]);
+		// From its first sound (#728) to the end of the (2 s) buffer.
+		expect(ctx.sources[0]!.started).toEqual([3, clipStart('veritech_transform')]);
+		const end = env.gain.events.at(-1)!;
+		expect(end[0]).toBe('ramp');
+		expect(end[1]).toBe(0);
+		expect(end[2]).toBeCloseTo(3 + 2 - clipStart('veritech_transform'), 9);
 	});
 
 	it('lights boost with the two afterburner takes in turn, and cuts the roar when boost lets go', async () => {
@@ -207,7 +237,7 @@ describe('createFilmAudio (#310)', () => {
 		const { film, attach, played } = setup({ ambience: null });
 		await attach();
 		film.breachTorn();
-		expect(played()[0]).toMatch(/^big_explosion/);
+		expect(played()[0]).toBe('explosion');
 		expect(played().slice(1)).toEqual(['sdf1_alarm', 'sdf1_alarm']);
 	});
 
@@ -217,7 +247,8 @@ describe('createFilmAudio (#310)', () => {
 		film.footfall(0.5, false);
 		film.footfall(1, true);
 		const [step, land] = ctx.sources;
-		expect(step!.started![1]).toBe(FOOTSTEP_OFFSET);
+		expect(step!.buffer!.clip).toBe('mech_footstep_clean');
+		expect(step!.started![1]).toBe(clipStart('mech_footstep_clean'));
 		expect(step!.playbackRate.value).toBe(1);
 		expect(land!.playbackRate.value).toBe(LANDING_RATE);
 		const gain = (s: Source) => (s.connected[0] as Gain).gain.events[1]![1];
@@ -246,11 +277,29 @@ describe('createFilmAudio (#310)', () => {
 		await attach();
 		film.kill();
 		film.kill();
-		expect(played()).toEqual(['big_explosion', 'big_explosion2']);
+		expect(played()).toEqual(['explosion', 'explosion']);
+		expect(film.plays().kill).toBe(2);
+		const old = setup({ ambience: null, set: PREVIOUS_SFX });
+		await old.attach();
+		old.film.kill();
+		old.film.kill();
+		expect(old.played()).toEqual(['big_explosion', 'big_explosion2']);
 	});
 
 	it('pops a small quick explosion for a missile burst, one for bursts close together (#221)', async () => {
 		const { film, ctx, attach, played } = setup({ ambience: null });
+		await attach();
+		film.missileBurst();
+		film.missileBurst();
+		expect(played()).toEqual(['explosion']);
+		ctx.currentTime = 0.2;
+		film.missileBurst();
+		expect(played()).toEqual(['explosion', 'explosion']);
+		for (const source of ctx.sources) expect(source.playbackRate.value).toBeGreaterThan(1.3);
+	});
+
+	it('with ?newsfx=off, the film’s two explosions take missile bursts in turn', async () => {
+		const { film, ctx, attach, played } = setup({ ambience: null, set: PREVIOUS_SFX });
 		await attach();
 		film.missileBurst();
 		film.missileBurst();
@@ -263,31 +312,46 @@ describe('createFilmAudio (#310)', () => {
 	});
 
 	describe('the gun pod held (#220)', () => {
-		it('starts its fire at once, on the trigger, from the first round of gunfire', async () => {
+		it('starts its fire at once, on the trigger, from the first round of David’s gunfire (#728)', async () => {
 			const { film, ctx, attach, played } = setup({ ambience: null });
 			await attach();
 			film.gun(true);
-			expect(played()).toEqual(['gunfire']);
-			expect(ctx.sources[0]!.started).toEqual([0, PLAYER_GUN.takes[0].from]);
+			expect(played()).toEqual(['veritech_gunfire']);
+			expect(ctx.sources[0]!.started).toEqual([0, PLAYER_GUN.takes[0]!.from]);
 		});
 
-		it('chains take into take, overlapping, for as long as it is held', async () => {
+		it('chains the one take into itself, overlapping, for as long as it is held (#728)', async () => {
 			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			const take = PLAYER_GUN.takes[0]!;
+			const length = take.to - take.from;
+			for (let t = 0; t <= length + 1; t += 1 / 60) {
+				ctx.currentTime = t;
+				film.gun(true);
+			}
+			expect(played()).toEqual(['veritech_gunfire', 'veritech_gunfire']);
+			const [first, second] = ctx.sources;
+			expect(second!.started![0]).toBeCloseTo(length - PLAYER_GUN.overlapS);
+			expect(second!.started![1]).toBe(take.from);
+			expect(first!.stoppedAt).toBeNull();
+		});
+
+		it('with ?newsfx=off, chains the film’s takes in turn', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null, set: PREVIOUS_SFX });
 			await attach();
 			for (let t = 0; t <= 3; t += 1 / 60) {
 				ctx.currentTime = t;
 				film.gun(true);
 			}
 			expect(played()).toEqual(['gunfire', 'machine_gun_fire', 'gunfire']);
-			const [first, second] = ctx.sources;
-			const length = PLAYER_GUN.takes[0].to - PLAYER_GUN.takes[0].from;
+			const [, second] = ctx.sources;
+			const length = PREVIOUS_GUN_TAKES[0]!.to - PREVIOUS_GUN_TAKES[0]!.from;
 			expect(second!.started![0]).toBeCloseTo(length - PLAYER_GUN.overlapS);
-			expect(second!.started![1]).toBe(PLAYER_GUN.takes[1].from);
-			expect(first!.stoppedAt).toBeNull();
+			expect(second!.started![1]).toBe(PREVIOUS_GUN_TAKES[1]!.from);
 		});
 
 		it('falls away fast when let go, a scheduled take with it', async () => {
-			const { film, ctx, attach } = setup({ ambience: null });
+			const { film, ctx, attach } = setup({ ambience: null, set: PREVIOUS_SFX });
 			await attach();
 			ctx.currentTime = 0;
 			film.gun(true);
@@ -358,7 +422,67 @@ describe('createFilmAudio (#310)', () => {
 		expect(ctx.sources[0]!.stoppedAt).not.toBeNull();
 	});
 
-	it('names both codecs of all ten for the audio check', () => {
-		expect(Object.keys(filmFiles())).toHaveLength(20);
+	it('names both codecs of every clip for the audio check', () => {
+		expect(Object.keys(filmFiles())).toHaveLength(2 * FILM_CLIP_NAMES.length);
+		expect(filmFiles()).toHaveProperty('veritech_gunfire.m4a');
+	});
+
+	describe('the events David’s set gives a first sound (#728)', () => {
+		it('takes off, and gets out, from each clip’s first sound', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.takeoff();
+			film.exit();
+			expect(played()).toEqual(['mech_takeoff', 'exiting_veritech']);
+			expect(ctx.sources[0]!.started).toEqual([0, clipStart('mech_takeoff')]);
+			expect(film.plays().takeoff).toBe(1);
+			expect(film.plays().exit).toBe(1);
+		});
+
+		it('blows a building up with its own explosion, by its distance and side', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.buildingBlast(0.5, -0.4);
+			film.buildingBlast(0, 0);
+			expect(played()).toEqual(['building_explosion']);
+			const env = ctx.sources[0]!.connected[0] as Gain;
+			expect(env.gain.events[1]![1]).toBeCloseTo(
+				filmGain('building_explosion', FILM_USES.buildingBlast.lufs) * 0.5,
+				9
+			);
+			expect((env.connected[0] as Panner).pan.value).toBe(-0.4);
+		});
+
+		it('with ?newsfx=off: no takeoff, no exit, and a building’s fall is the car’s explosion', async () => {
+			const { film, attach, played } = setup({ ambience: null, set: PREVIOUS_SFX });
+			await attach();
+			film.takeoff();
+			film.exit();
+			expect(played()).toEqual([]);
+			film.buildingBlast(1, 0);
+			film.transform();
+			expect(played()).toEqual(['big_explosion', 'actuator']);
+		});
+
+		it('stops the first jump before the second sound its file runs on into', async () => {
+			const { film, ctx, attach } = setup({ ambience: null });
+			await attach();
+			film.foes(
+				[
+					{
+						kind: 'jump',
+						clip: 'mech_jump_1',
+						gain: 0.1,
+						pan: 0,
+						rate: 1,
+						offset: clipStart('mech_jump_1'),
+						duration: 1.82
+					}
+				],
+				false
+			);
+			expect(ctx.sources[0]!.buffer!.clip).toBe('mech_jump_1');
+			expect(film.plays().foeJump).toBe(1);
+		});
 	});
 });

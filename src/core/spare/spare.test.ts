@@ -44,6 +44,18 @@ describe('the parked Veritech and its spare (#451)', () => {
 		expect(untouched(null)).toBe(false);
 	});
 
+	it('waits with its engines cold by default (#730); ?sparethrust=on lets it idle as #674 had it', () => {
+		expect(SPARE.cold).toBe(true);
+		expect(pickSpare('?sparethrust=on')).toEqual({ ...SPARE, cold: false });
+		expect(pickSpare('?sparethrust=off')).toBe(SPARE);
+		expect(pickSpare('?sparewait=off&sparethrust=on')).toEqual({
+			...SPARE,
+			waits: false,
+			cold: false
+		});
+		expect(pickSpare('?spare=off&sparethrust=on')).toBeNull();
+	});
+
 	it('holds one spare a run, and no attack yet', () => {
 		const h = createHangar();
 		expect(h.spares).toBe(1);

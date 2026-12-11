@@ -43,7 +43,9 @@ const layout = {
 			parapet: false,
 			parts: [part({ shops: true }), part({ y0: 4.4, y1: 120, facade: 'curtain' })]
 		} satisfies Building
-	]
+	],
+	// No streets: a lot with no street doors (#732), so every shopfront pane is glass to break.
+	streets: []
 } as unknown as CityLayout;
 
 describe('the glass, drawn', () => {

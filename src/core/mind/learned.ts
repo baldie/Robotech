@@ -137,13 +137,15 @@ const soundOf = (n: Noise, kind: Sound['kind']): Sound => ({
 /**
  * The learned minds for one city: its world as their senses read it, built
  * once, and `alarms`, where the car alarms sound now (render's CarAlarms).
+ * `windows`: its eyes see in through windows (#731); false with `?windowsight=off`.
  */
 export function createLearned(
 	net: Net,
 	layout: CityLayout,
-	alarms: () => readonly { readonly at: Vec3 }[]
+	alarms: () => readonly { readonly at: Vec3 }[],
+	windows = true
 ): LearnedRules {
-	const world = mindWorld(layout);
+	const world = mindWorld(layout, windows);
 	const scratch = createScratch();
 	return {
 		step: (lead, rules, quarry, dtMs) =>

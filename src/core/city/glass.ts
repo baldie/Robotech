@@ -1,7 +1,7 @@
 import { seeded } from '../breach/random';
 import type { Vec3 } from '../math';
 import { windowRects } from './facade';
-import { facetsOf, type Facet } from './interior';
+import { facetsOf, streetDoorsOf, type Facet, type StreetDoor } from './interior';
 import { wallTopAt } from './stairFrame';
 import { SIDEWALK, type CityLayout, type Part } from './layout';
 import { hasTallLobby } from './tallLobby';
@@ -17,6 +17,10 @@ import { hasTallLobby } from './tallLobby';
  * cel shader paints its windows from, so a broken pane covers exactly the
  * glass that was drawn. None is listed ahead: a hit looks up the parts near it
  * in a coarse grid, then the panes on their walls within reach.
+ *
+ * A pane a door stands in is never one (#732): a shopfront's door takes its
+ * bay's pane, and a double-height lobby's its tall ones (#633), and a broken
+ * pane there would hang its cracks and its dark over the door.
  *
  * Broken stays broken for the run: `reset` (a new run) mends them all.
  */
@@ -171,6 +175,8 @@ interface Entry {
 	/** A double-height lobby's ground part (#633): its two storeys one tall pane a bay. */
 	readonly lobby: boolean;
 	walls?: readonly Wall[];
+	/** The building's doors that may stand in this part's glass, found the first time they are asked for. */
+	doors?: readonly StreetDoor[];
 }
 
 /** Grid cell for the parts' lookup, metres. */
@@ -181,8 +187,18 @@ const PANE_MAX = 8;
 /** The glass in a city: its panes found on demand. */
 export class Panes {
 	private readonly grid = new Map<number, Entry[]>();
+	private readonly doorsOf: (building: number) => readonly StreetDoor[];
 
-	constructor(layout: CityLayout) {
+	/**
+	 * `doorsOf`: a building's doors (#732), the interiors' own street doors by
+	 * default. Planning them is a ground floor's work, so it is done only for a
+	 * part whose glass reaches down to a door, the first time a hit is near it.
+	 */
+	constructor(
+		layout: CityLayout,
+		doorsOf: (building: number) => readonly StreetDoor[] = (id) => streetDoorsOf(layout, id)
+	) {
+		this.doorsOf = doorsOf;
 		layout.buildings.forEach((b, building) => {
 			const ground = b.parts[0]?.y0 ?? 0;
 			b.parts.forEach((p, part) => {
@@ -270,6 +286,19 @@ export class Panes {
 		return out.sort((a, b) => a.distance - b.distance || (a.pane.id < b.pane.id ? -1 : 1));
 	}
 
+	/**
+	 * The doors that may stand in this part's glass (#732): a street door is at
+	 * the building's foot, so only a ground part with glass that low (shopfronts,
+	 * a tall lobby) can hold one. The rest of the facade glazes nothing under 4.2 m.
+	 */
+	private doorsIn(e: Entry): readonly StreetDoor[] {
+		if (!e.doors) {
+			const low = e.p.y0 <= e.ground + 1e-6 && (e.p.shops || e.lobby);
+			e.doors = low ? this.doorsOf(e.building) : [];
+		}
+		return e.doors;
+	}
+
 	private wallsNear(
 		e: Entry,
 		at: Vec3,
@@ -277,6 +306,7 @@ export class Panes {
 		out: { pane: Pane; distance: number }[]
 	): void {
 		const { p, ground, lobby } = e;
+		const doors = this.doorsIn(e);
 		this.wallsOf(e).forEach((w, wi) => {
 			const f = w.facet;
 			const rx = at.x - f.a[0],
@@ -315,6 +345,8 @@ export class Panes {
 				const top = ground + r.y1;
 				const end = (s: number) => wallTopAt(p, f.a[0] + w.along[0] * s, f.a[1] + w.along[1] * s);
 				if (top > Math.min(end(a), end(b)) + 1e-6) continue;
+				// Never a pane a door stands in (#732): the door is its own, not glass to break.
+				if (doors.some((d) => doorIn(d, f, w.along, a, b, ground + r.y0, top))) continue;
 				const mid = (a + b) / 2;
 				const cy = ground + (r.y0 + r.y1) / 2;
 				const da = Math.max(Math.abs(m - mid) - width / 2, 0);
@@ -343,6 +375,33 @@ export class Panes {
 			}
 		});
 	}
+}
+
+/**
+ * Does door `d` stand in the glass from `a` to `b` metres along wall `f` (from
+ * its corner `a`), `y0` to `y1` high? On the wall's own plane and facing out
+ * of it, and overlapping it by more than a hair.
+ */
+function doorIn(
+	d: StreetDoor,
+	f: Facet,
+	along: readonly [number, number],
+	a: number,
+	b: number,
+	y0: number,
+	y1: number
+): boolean {
+	const eps = 1e-3;
+	if (d.y0 >= y1 - eps || d.y1 <= y0 + eps) return false;
+	if (d.out[0] * f.out[0] + d.out[1] * f.out[1] < 0.99) return false;
+	const ox = d.a[0] - f.a[0],
+		oz = d.a[1] - f.a[1];
+	if (Math.abs(ox * f.out[0] + oz * f.out[1]) > 0.1) return false;
+	const m = (q: readonly [number, number]) =>
+		(q[0] - f.a[0]) * along[0] + (q[1] - f.a[1]) * along[1];
+	const lo = Math.min(m(d.a), m(d.b)),
+		hi = Math.max(m(d.a), m(d.b));
+	return lo < b - eps && hi > a + eps;
 }
 
 export interface GlassOptions {
