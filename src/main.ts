@@ -192,6 +192,7 @@ import type { CityAudio } from './ui/cityAudio';
 import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
+import { chimeFalloff } from './core/audio/liftChime';
 import { VERITECH } from './core/combat/damage';
 import type { StepAudio } from './ui/stepAudio';
 import { pickJumpSfx } from './core/audio/steps';
@@ -2449,6 +2450,9 @@ engine.runRenderLoop(() => {
 	const tapeShot = cassetteShot(alpha);
 	// The shutters that started up or down this frame (#420).
 	for (const sound of footStage?.sounds ?? []) doorAudio?.play(sound.kind, sound.d);
+	// A lift opening on the pilot's floor (#867): David's chime, at its doors.
+	for (const chime of footStage?.chimes ?? [])
+		engineSound.film.liftChime(chimeFalloff(chime.d), alarmVoice(chime.at, footView).pan);
 	// The ride's dip to black (#465).
 	const fadeNow = Math.round((footStage?.fade ?? 0) * 100) / 100;
 	if (fadeNow !== liftFadeShown) {

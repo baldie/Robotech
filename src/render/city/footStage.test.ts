@@ -277,12 +277,19 @@ describe('the foot stage, streaming insides (#410)', () => {
 		const landing = { x: m[0] + door.out[0] * 1.2, z: m[1] + door.out[1] * 1.2 };
 		let pilot = createPilot({ x: landing.x, y: ground.y, z: landing.z }, ground.facing + Math.PI);
 		const heard: string[] = [];
+		// The arrival chime (#867): where each rang, by the floor of its doors.
+		const chimed: number[] = [];
+		const chime = () => chimed.push(...stage.chimes.map((c) => c.at.y));
 		for (let i = 0; i < 40; i++) {
 			stage.frame(pilot, 16);
 			heard.push(...stage.sounds.map((s) => s.kind));
+			chime();
 		}
 		expect(stage.building).toBe(lift!.id);
 		expect(heard).toContain('open');
+		// Called: the doors open on the pilot's floor, and it rings once, there.
+		expect(chimed).toHaveLength(1);
+		expect(chimed[0]).toBeCloseTo(ground.door.y0 + (ground.door.y1 - ground.door.y0) / 2, 6);
 		expect(stage.indicator).toBe('1');
 		expect(stage.inCar).toBe(-1);
 		expect(stage.aimed).toBe(-1);
@@ -324,6 +331,7 @@ describe('the foot stage, streaming insides (#410)', () => {
 			} else if (stage.fade > 0 || i < 10) expect(intent.forward).toBe(0);
 			stage.frame(pilot, 16);
 			heard.push(...stage.sounds.map((s) => s.kind));
+			chime();
 			darkest = Math.max(darkest, stage.fade);
 			if (moved === 0) {
 				expect(stage.inCar).toBe(-1);
@@ -337,8 +345,15 @@ describe('the foot stage, streaming insides (#410)', () => {
 		expect(darkest).toBe(1);
 		expect(heard).toContain('close');
 		expect(pilot.position.y).toBe(lift!.stops[roof]!.y);
-		for (let i = 0; i < 40; i++) stage.frame(pilot, 16);
+		for (let i = 0; i < 40; i++) {
+			stage.frame(pilot, 16);
+			chime();
+		}
 		expect(stage.fade).toBe(0);
+		// Sent to the roof: one ring more, on the roof, none on the floors between.
+		const top = lift!.stops[roof]!.door;
+		expect(chimed).toHaveLength(2);
+		expect(chimed[1]).toBeCloseTo(top.y0 + (top.y1 - top.y0) / 2, 6);
 		// On the roof, stopped in the car: the box says R, the buttons work again.
 		expect(stage.indicator).toBe('R');
 		expect(stage.inCar).toBe(roof);
@@ -375,6 +390,7 @@ describe('the foot stage, streaming insides (#410)', () => {
 		);
 		// The press: the doors close and the car rides, the pilot on its floor, going nowhere.
 		const heard: string[] = [];
+		const chimed: number[] = [];
 		const walking = { ...STAND_STILL, forward: 1, jump: true, use: true };
 		const first = stage.intent({ ...STAND_STILL, use: true });
 		expect(first.ride).toBe(ground.y);
@@ -392,6 +408,7 @@ describe('the foot stage, streaming insides (#410)', () => {
 				pilot = { ...pilot, position: { ...pilot.position, y: intent.ride } };
 			const v = stage.frame(pilot, 16)!;
 			heard.push(...stage.sounds.map((s) => s.kind));
+			chimed.push(...stage.chimes.map((c) => c.at.y));
 			expect(stage.fade).toBe(0);
 			expect(stage.aboard).toBe(true);
 			if (stage.riding === null) continue;
@@ -424,8 +441,13 @@ describe('the foot stage, streaming insides (#410)', () => {
 		for (let i = 0; i < 40; i++) {
 			stage.frame(pilot, 16);
 			heard.push(...stage.sounds.map((s) => s.kind));
+			chimed.push(...stage.chimes.map((c) => c.at.y));
 		}
 		expect(heard.lastIndexOf('open')).toBeGreaterThan(heard.indexOf('close'));
+		// The arrival chime (#867): once, at the roof's doors, never on a floor the car passed.
+		const roofDoor = lift.stops[roof]!.door;
+		expect(chimed).toHaveLength(1);
+		expect(chimed[0]).toBeCloseTo(roofDoor.y0 + (roofDoor.y1 - roofDoor.y0) / 2, 6);
 		expect(scene.getMeshByName('Lift car')!.isEnabled()).toBe(false);
 		expect(scene.getMeshByName('Lift doors')!.renderingGroupId).toBe(WORLD_GROUP);
 		expect(stage.indicator).toBe('R');
