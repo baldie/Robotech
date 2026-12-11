@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { seal, unseal } from '../../src/core/sealed';
+import { SEALED_KITS, type KitId } from '../../src/core/city/kits';
 import { loadGlbBytesInBabylon } from './babylon';
 import {
 	checkLossless,
@@ -111,7 +112,9 @@ describe('checkSealedOutput: the committed blob against its manifest', () => {
 describe('the committed sealed models', () => {
 	it('are the configured ones, and hold to their manifest', async () => {
 		const entries = await readSealedManifest(OUT);
-		expect(entries.map((e) => e.id)).toEqual(SEALED.map((c) => c.id));
+		// The SDF-1, and the sealed prop kits (#632) beside it.
+		expect(entries.map((e) => e.id)).toEqual([...SEALED.map((c) => c.id), ...SEALED_KITS].sort());
+		for (const e of entries) expect(!!e.kit, e.id).toBe(SEALED_KITS.includes(e.id as KitId));
 		expect(await checkSealedOutput(OUT)).toEqual([]);
 	});
 
@@ -130,12 +133,12 @@ describe('the committed sealed models', () => {
 	}, 60_000);
 
 	it('were imported losslessly: the triangles and parts of the seller’s OBJ', async () => {
-		for (const entry of await readSealedManifest(OUT)) {
-			expect(checkLossless(entry.lossless, entry.obj)).toEqual([]);
+		for (const entry of (await readSealedManifest(OUT)).filter((e) => !e.kit)) {
+			expect(checkLossless(entry.lossless!, entry.obj!)).toEqual([]);
 			// The runtime model keeps every triangle: textures and encoding change, and a
 			// posed model (#281) is joined by material, so its meshes are fewer.
-			expect(entry.runtime.triangles).toBe(entry.lossless.triangles);
-			if (!entry.pose) expect(entry.runtime.meshes).toBe(entry.lossless.meshes);
+			expect(entry.runtime.triangles).toBe(entry.lossless!.triangles);
+			if (!entry.pose) expect(entry.runtime.meshes).toBe(entry.lossless!.meshes);
 		}
 	});
 });
@@ -149,6 +152,12 @@ describe('what git tracks of a sealed model', () => {
 		expect(tracked.filter((f) => f.startsWith('assets/private/'))).toEqual([]);
 		expect(tracked.filter((f) => /(^|\/)SDF-1\.(fbx|max|obj|mtl)$/i.test(f))).toEqual([]);
 		expect(tracked.filter((f) => /\/lossless\.glb$/.test(f))).toEqual([]);
+		// The grove's source (#632): Lux Art Studios' Blender file, its Unreal assets, its export.
+		expect(tracked.filter((f) => /\.(blend|uasset|umap)$/i.test(f))).toEqual([]);
+		expect(tracked.filter((f) => /(^|\/)grove\.glb$/.test(f))).toEqual([]);
+		expect(
+			tracked.filter((f) => /^public\/assets\/kits\/grove\/(?!license\.txt$)/.test(f))
+		).toEqual([]);
 	});
 
 	it('is only the manifest and the sealed blobs under public/assets/sealed/', () => {

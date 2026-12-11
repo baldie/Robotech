@@ -26,7 +26,8 @@ import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { bodyWeights, carTint, isCarItem } from '../../core/city/carPaint';
 import type { Placement } from '../../core/city/dressing';
-import { kitUrl, type ItemRef, type KitId } from '../../core/city/kits';
+import { kitUrl, SEALED_KITS, type ItemRef, type KitId } from '../../core/city/kits';
+import { openSealedModel } from '../sealedModel';
 import { GATHER_SLACK, type StandIn } from '../../core/city/budget';
 import { WORLD_GROUP } from '../groups';
 import { inkGeometry } from './ink';
@@ -53,7 +54,7 @@ function whiteTexture(scene: Scene): RawTexture {
  * The fold, in degrees, past which a kit's crease is inked. Foliage folds at
  * every facet: inked at the city's 40° a pine reads as a dark scribble.
  */
-const CREASE: Partial<Record<KitId, number>> = { trees: 70 };
+const CREASE: Partial<Record<KitId, number>> = { trees: 70, grove: 70 };
 
 function vertexData(mesh: AbstractMesh, crease: number): ReturnType<typeof inkGeometry> | null {
 	const positions = mesh.getVerticesData('position');
@@ -137,8 +138,11 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 	// Textures as stored, in display values, as the prop shader reads them and
 	// the vertex colours are. An sRGB buffer would hand it linear values, and
 	// every textured kit came out darker and muddier than its pack (#330).
-	const container = await LoadAssetContainerAsync(kitUrl(id), scene, {
-		pluginOptions: { gltf: { useSRGBBuffers: false } }
+	// A sealed kit (#632) is opened in memory and handed over as bytes: no glb url.
+	const source = SEALED_KITS.includes(id) ? await openSealedModel(id) : kitUrl(id);
+	const container = await LoadAssetContainerAsync(source, scene, {
+		pluginOptions: { gltf: { useSRGBBuffers: false } },
+		...(typeof source === 'string' ? {} : { pluginExtension: '.glb', name: id })
 	});
 	const items = new Map<ItemRef, ItemSource>();
 	const kept = new Set<BaseTexture>();

@@ -148,6 +148,24 @@ required; they are credited anyway.
 | Free Lowpoly City Props Pack \| By MaHa | Low Poly Models (https://sketchfab.com/LowPolyModelsWorld) | https://sketchfab.com/3d-models/free-lowpoly-city-props-pack-by-maha-c81469186c6f442e88dc8a29fedcd082 |
 | Pixel Vendine Machine | trashbinkr (https://sketchfab.com/ChristopherKR) | https://sketchfab.com/3d-models/pixel-vendine-machine-d0f82d3f6839481d8808df3426441f9b |
 
+### Macross City's trees: trees by LUX ART STUDIOS (#632)
+
+`public/assets/sealed/grove/` — LUX ART STUDIOS Asset License Agreement
+
+**Trees by LUX ART STUDIOS.** The city's trees are the ten trees of LUX ART
+STUDIOS' "Vegetation Stylized Kit" (Vegetation_Stylized_Pack_ByLuxArtStudios),
+supplied by David. The pack's own licence names no listing. It is most likely
+https://www.fab.com/listings/52498d47-a865-4e7e-a7ec-6a3fcbe9e5f3, which was found
+by search and is **not confirmed**. The licence asks for visible credit to
+"LUX ART STUDIOS" (section 1), hence this entry. It forbids redistributing the
+assets or making them "available in any format that allows third parties to
+extract or download them separately from a project" (section 2), and that holds for
+modified versions too (section 3). So the sources stay out of the repo
+(`assets/private.md`). The trees are cut down, recoloured and given the game's own
+leaf mask in place of the pack's textures (`tools/assets/blender/grove.py`,
+`tools/assets/leafMask.ts`), then shipped only encrypted, in the same sealed format
+as the SDF-1 (`src/core/sealed.ts`), never as a readable model.
+
 ### Macross City's offices (#317)
 
 | Asset | Publisher | Licence | Source |
