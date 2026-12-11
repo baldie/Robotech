@@ -28,6 +28,7 @@ import type { InputIntent } from '../input/intent';
 import { groundInput } from '../input/strafe';
 import { approach, clamp, multiply, rotateVector, slerp, smoothstep, type Quat } from '../math';
 import { stepKneel } from './cover';
+import { canHop } from './hop';
 import { tuningAt, type GuardianTuning, type ModeState } from './mode';
 
 export {
@@ -86,6 +87,8 @@ export interface GuardianStep {
 	readonly footfall: boolean;
 	/** It landed this step, this fast (m/s down); null otherwise. Thuds above thudSpeed. */
 	readonly landed: number | null;
+	/** It pushed off on a thruster hop this step (#705): the takeoff's sound and dust. Absent: no. */
+	readonly hopped?: true;
 }
 
 export function stepGuardian(
@@ -139,6 +142,9 @@ export function stepGuardian(
 	let speed = craft.speed;
 	let side = mode.side ?? 0;
 	let vy = mode.vy;
+	const hop = tuning.hop;
+	let burn = mode.hop ?? 0;
+	let hopped = false;
 	const forward = rotateVector(craft.orientation, { x: 0, y: 0, z: 1 });
 	if (mode.progress === 0 && toGuardian) {
 		// The press, from flight: carry the flight path's climb or dive into vy.
@@ -167,6 +173,16 @@ export function stepGuardian(
 		side = approach(side, sideways, dtMs, mode.grounded ? t.groundResponse : t.airResponse);
 		vy -= t.gravity * dt;
 		if (intent.boost && !mode.grounded) vy += t.hoverThrust * dt;
+		// The thruster hop (#705, ./hop): one push from its feet, then the burn.
+		if (hop && intent.hop && !out && canHop(mode)) {
+			hopped = true;
+			vy = Math.max(vy, hop.speed);
+			burn = hop.burnSeconds;
+		}
+		if (hop && burn > 0) {
+			vy += hop.thrust * Math.min(dt, burn);
+			burn = Math.max(0, burn - dt);
+		}
 		orientation =
 			progress >= 1 && mode.progress >= 1
 				? flat
@@ -222,6 +238,8 @@ export function stepGuardian(
 		if (!mode.grounded) landed = -vy;
 		vy = 0;
 		isGrounded = true;
+		// Down on something, the burn is over: it never lifts off again on its own.
+		burn = 0;
 	}
 
 	// The walk cycle: stride from distance and from turning on the spot.
@@ -248,11 +266,13 @@ export function stepGuardian(
 			...(mode.cover !== undefined ? { cover: mode.cover } : {}),
 			...(crouch > 0 || mode.crouch !== undefined ? { crouch } : {}),
 			...(mode.peekMs !== undefined ? { peekMs: mode.peekMs } : {}),
+			...(burn > 0 || mode.hop !== undefined ? { hop: burn } : {}),
 			...(mode.reach !== undefined ? { reach: mode.reach } : {})
 		},
 		craft: { ...moved, position },
 		footfall,
-		landed
+		landed,
+		...(hopped ? { hopped: true as const } : {})
 	};
 }
 
@@ -312,6 +332,8 @@ export function footThrust(
 ): number {
 	if (out || mode.form === 'fighter') return 0;
 	const down = smoothstep(0.9, 1, mode.progress);
+	// The hop's burn (#705): the full plume while it lasts.
+	if ((mode.hop ?? 0) > 0) return down;
 	const walk = clamp(Math.abs(speed) / tuning.walkSpeed, 0, 1) * FOOT_IDLE;
 	return (boost ? 1 : walk) * down * (1 - mode.park);
 }

@@ -46,7 +46,7 @@ export const KEYS = {
 	exit: ['KeyG'],
 	/**
 	 * On foot (#416): Space jumps, C held crouches. Taken only while the pilot
-	 * is out. There the gun's Q, its right trigger and the mouse's left button
+	 * is out; in the machine Space hops a Battloid on its thrusters (#705). There the gun's Q, its right trigger and the mouse's left button
 	 * press what the reticle is on: a lift's floor button (#577).
 	 */
 	jump: ['Space'],
@@ -106,7 +106,10 @@ export const PAD = {
 	missile: [2],
 	/** B gets out and back in (#222); in play it does nothing else (it is the menu's back). */
 	exit: [1],
-	/** On foot (#416): X jumps (the missiles' button, idle out of the fighter), LB held crouches. */
+	/**
+	 * On foot (#416): X jumps (the missiles' button, idle out of the fighter),
+	 * LB held crouches. In Battloid X hops it on its thrusters (#705).
+	 */
 	jump: [2],
 	crouch: [4],
 	/** Start opens the menu in flight. */
@@ -226,6 +229,13 @@ export function controlRows(
 					keys: `${keyOf('exit')} facing a wall · move to leave`,
 					pad: `${padOf('exit')} facing a wall · move to leave`,
 					touch: 'Take cover button'
+				},
+				// Battloid's thruster hop (#705, core/guardian/hop): the jump's own control.
+				{
+					action: 'Battloid: thruster hop',
+					keys: keyOf('jump'),
+					pad: padOf('jump'),
+					touch: 'Jump button'
 				},
 				// Reaching in (#701): the same button, facing a window, a door or rubble with a pickup.
 				{
