@@ -34,6 +34,7 @@ import {
 	type ShutterNear,
 	type ShutterSound
 } from '../../core/city/shutters';
+import { liftChimes, type LiftChime } from '../../core/audio/liftChime';
 import { createShutterView } from './shutterView';
 import {
 	carStop,
@@ -127,6 +128,11 @@ export interface FootStage {
 	readonly building: number;
 	/** The shutters that started up or down this frame (#420), for their sounds. */
 	readonly sounds: readonly ShutterSound[];
+	/**
+	 * The lift doors that started opening on the pilot's floor this frame
+	 * (#867), for the arrival chime: never on a floor the car only passes.
+	 */
+	readonly chimes: readonly LiftChime[];
 	/** How many shutters drew this frame: for a headless check. */
 	readonly shutters: number;
 	/**
@@ -220,6 +226,8 @@ export function createFootStage(
 	const doors = shutters ? createShutters() : null;
 	const shutterView = shutters ? createShutterView(scene, shutterMax) : null;
 	let sounds: readonly ShutterSound[] = [];
+	/** The lift doors that started opening on the pilot's floor this frame (#867): the arrival chime. */
+	let chimes: readonly LiftChime[] = [];
 	// The lifts (#465): their doors are shutters with a nearer reach, drawn with the car and lamp.
 	const liftDoors = lifts ? createShutters({ open: LIFTS.open, close: LIFTS.close }) : null;
 	const liftLeaves = lifts ? createShutterView(scene, LIFTS.slots, 'Lift doors') : null;
@@ -291,6 +299,7 @@ export function createFootStage(
 		doors?.reset();
 		shutterView?.frame([]);
 		sounds = [];
+		chimes = [];
 		ride.reset();
 		riding = null;
 		car = null;
@@ -315,6 +324,9 @@ export function createFootStage(
 		},
 		get sounds() {
 			return sounds;
+		},
+		get chimes() {
+			return chimes;
 		},
 		get shutters() {
 			return shutterView?.drawn ?? 0;
@@ -461,6 +473,7 @@ export function createFootStage(
 			}
 			// The lift (#465): the building's, its doors on the pilot's floor, the ride's beats.
 			let liftHere: { lift: Lift; floor: number } | null = null;
+			chimes = [];
 			car = null;
 			let travelling = false;
 			aboard = false;
@@ -497,6 +510,8 @@ export function createFootStage(
 				indicator = drawn.length ? (here?.stops[floor]?.label ?? '') : '';
 				liftView.frame(drawn, indicator);
 				sounds = doors ? [...sounds, ...step.sounds] : step.sounds;
+				// Its doors opening on the pilot's floor (#867): called, or the car arrived where it was sent.
+				chimes = liftChimes(step.sounds);
 				// In the car, stopped (#571): the buttons take the reticle.
 				const at = here && !ride.riding ? carStop(here, x, y, z) : -1;
 				car = here && at >= 0 ? { lift: here, at } : null;
