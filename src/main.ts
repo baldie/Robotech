@@ -2218,6 +2218,9 @@ engine.runRenderLoop(() => {
 				gunView.fire(gunShots, muzzleOf(step.run));
 				thud = kick(thud, GUN.kick * gunShots.length);
 			}
+			// The overheat lock (#799): the pod ran out, or a press met it locked.
+			if (step.gun.cue === 'overheat') shieldSound.overheat();
+			else if (step.gun.cue === 'dry') shieldSound.dry();
 			if (step.gun.events.includes('killed') && (step.gun.killedAt ?? run.lead)) {
 				gunView.kill(step.gun.killedAt ?? run.lead!.position);
 				engineSound.film.kill();
@@ -2718,7 +2721,7 @@ engine.runRenderLoop(() => {
 	const cursorStyle = sight ? 'none' : '';
 	if (canvas.style.cursor !== cursorStyle) canvas.style.cursor = cursorStyle;
 	bodyYaw = bodyYawToward(bodyYaw, sight?.point ?? null, dt);
-	engineSound.film.gun(armed && input.firing);
+	engineSound.film.gun(armed && input.firing && !run.meters?.gunLocked);
 	// Rounds fired, and the intruder's hits left, for a headless check or a bug report.
 	if (run.gun) {
 		const said = `${run.gun.fired}:${run.lead ? run.lead.health.left : '-'}`;

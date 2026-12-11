@@ -7,6 +7,7 @@
  */
 import { DOOR_CLIP_NAMES, DOOR_HEADROOM_DB } from '../../src/core/audio/doors';
 import { BLAST_CLIP, BLAST_HEADROOM_DB } from '../../src/core/audio/blastDoors';
+import { OVERHEAT_CLIP_NAMES, OVERHEAT_HEADROOM_DB } from '../../src/core/audio/overheat';
 import { REPAIR_CLIP } from '../../src/core/audio/repair';
 import { STEP_CLIP_NAMES } from '../../src/core/audio/steps';
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
@@ -196,6 +197,15 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// -3.2 dBFS, near silent at both ends. Encoded as supplied; the game loops
 	// it whole while the hold repairs (core/audio/repair).
 	{ name: REPAIR_CLIP.name, master: `${REPAIR_CLIP.name}.wav` },
+	// David's gun overheat (#799), his own files: the barrel's overheat (2 s,
+	// true peak -1.6 dBFS) and the trigger pulled while it cools (0.49 s, true
+	// peak -0.6 dBFS). Encoded OVERHEAT_HEADROOM_DB down; core/audio/overheat
+	// gives it back.
+	...OVERHEAT_CLIP_NAMES.map((name) => ({
+		name,
+		master: `${name}.wav`,
+		gainDb: -OVERHEAT_HEADROOM_DB
+	})),
 	// David's lift arrival chime (#867), supplied by him: 2 s, 48 kHz stereo,
 	// true peak -2.8 dBFS, silent after about 1.3 s. Encoded as supplied; it
 	// plays as a film clip (core/audio/film FILM_USES.liftChime), so it is kept
