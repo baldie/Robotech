@@ -53,13 +53,22 @@ function inBox(b: Box, p: { x: number; y: number; z: number }) {
 	);
 }
 
-/** Registers the stairwell checks on `sample`, the interiors of city `seed`. */
-export function stairwellChecks(sample: readonly Interior[], seed: number): void {
+/** Registers the stairwell checks on the interiors (or a function making them), the interiors of city `seed`. */
+export function stairwellChecks(
+	pick: readonly Interior[] | (() => readonly Interior[]),
+	seed: number,
+	// A sweep's chunk may hold no lift, or no building at all; a pick must.
+	{ requireLifts = true }: { requireLifts?: boolean } = {}
+): void {
+	// A function builds the sample on first use, inside a test, so a sweep's
+	// chunks cost nothing at load (#506) and each is built once.
+	let built: readonly Interior[] | undefined;
+	const sampleOf = () => (built ??= typeof pick === 'function' ? pick() : pick);
 	const where = (inside: Interior, level: number) =>
 		`seed ${seed} building ${inside.id} level ${level}`;
 
 	it('stands every wall on its floor and runs it to the ceiling', () => {
-		for (const inside of sample)
+		for (const inside of sampleOf())
 			for (const f of inside.floors)
 				for (const w of f.walls) {
 					expect(w.y0, where(inside, f.level)).toBeCloseTo(f.y, 6);
@@ -68,7 +77,7 @@ export function stairwellChecks(sample: readonly Interior[], seed: number): void
 	});
 
 	it('rails every floor’s hole but where its flights come and go (#533)', () => {
-		for (const inside of sample) {
+		for (const inside of sampleOf()) {
 			const { stair } = inside;
 			inside.floors.forEach((f, k) => {
 				const h = f.floorHole;
@@ -116,7 +125,7 @@ export function stairwellChecks(sample: readonly Interior[], seed: number): void
 	});
 
 	it('never doubles two walls up on one spot', () => {
-		for (const inside of sample)
+		for (const inside of sampleOf())
 			for (const f of inside.floors) {
 				const rects = f.walls.map(footprint);
 				for (let i = 0; i < rects.length; i++)
@@ -134,7 +143,7 @@ export function stairwellChecks(sample: readonly Interior[], seed: number): void
 	});
 
 	it('closes every corner where two walls meet: no notch at the joint', () => {
-		for (const inside of sample)
+		for (const inside of sampleOf())
 			for (const f of inside.floors) {
 				const rects = f.walls.map(footprint);
 				for (let i = 0; i < rects.length; i++)
@@ -166,7 +175,7 @@ export function stairwellChecks(sample: readonly Interior[], seed: number): void
 	});
 
 	it('ends a wall on the wall it runs into, not short of it', () => {
-		for (const inside of sample)
+		for (const inside of sampleOf())
 			for (const f of inside.floors) {
 				const rects = f.walls.map(footprint);
 				f.walls.forEach((w, i) => {
@@ -196,7 +205,7 @@ export function stairwellChecks(sample: readonly Interior[], seed: number): void
 	});
 
 	it('starts and ends every flight on a landing or a floor', () => {
-		for (const inside of sample) {
+		for (const inside of sampleOf()) {
 			const { stair, floors, roof } = inside;
 			const standing = (x: number, z: number, y: number) =>
 				stair.landings.some(
@@ -258,7 +267,7 @@ export function stairwellChecks(sample: readonly Interior[], seed: number): void
 	});
 
 	it('never runs a flight through a wall', () => {
-		for (const inside of sample)
+		for (const inside of sampleOf())
 			for (const fl of inside.stair.flights) {
 				const hw = fl.width / 2;
 				const xs = [fl.from[0], fl.to[0]],
@@ -284,7 +293,7 @@ export function stairwellChecks(sample: readonly Interior[], seed: number): void
 
 	it('gives the lift shaft’s walls collision as tall as the walls drawn', () => {
 		let walls = 0;
-		for (const inside of sample)
+		for (const inside of sampleOf())
 			for (const f of inside.floors)
 				for (const w of f.walls.filter((w) => w.kind === 'lift')) {
 					walls++;
@@ -298,6 +307,6 @@ export function stairwellChecks(sample: readonly Interior[], seed: number): void
 							`${where(inside, f.level)}: lift wall at ${y.toFixed(2)}`
 						).toBe(true);
 				}
-		expect(walls).toBeGreaterThan(0);
+		if (requireLifts) expect(walls).toBeGreaterThan(0);
 	});
 }
