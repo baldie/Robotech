@@ -510,14 +510,16 @@ export interface GlassKit {
 	readonly meshes: readonly Mesh[];
 	/** Something hit near glass: breaks what is in reach, rippling out, from `delayMs` on. */
 	hit(cause: GlassCause, at: Vec3, strength?: number, delayMs?: number): number;
+	/** Every fixed step (#813): `dtMs` of game time (0 once MIA freezes). Breaks what is due. */
+	step(dtMs: number): void;
 	/**
-	 * Every frame: `dtMs` of game time (0 while paused), and where the ear is.
-	 * Breaks what is due, drops the glass, and draws it; returns the breaks
-	 * as heard, for the sound. `inside` is the building whose inside is drawn
+	 * Every frame, and where the ear is: draws what broke since the last
+	 * frame and drops the glass by the steps' clock; returns those breaks as
+	 * heard, for the sound. `inside` is the building whose inside is drawn
 	 * (on foot, the interior view), or NO_INSIDE: only there is a broken pane
 	 * drawn from behind its wall (#438).
 	 */
-	frame(dtMs: number, eye: Vec3, inside?: number): Heard[];
+	frame(eye: Vec3, inside?: number): Heard[];
 	/** The building whose inside the panes are drawn for now (#438), for a headless check. */
 	readonly inside: number;
 	/** A new run: every pane whole, no glass in the air or on the ground. */
@@ -735,6 +737,11 @@ export function createGlassKit(
 	}
 
 	let now = 0;
+	/** The steps' clock when last drawn, and what broke since: a frame draws those. */
+	let drawn = 0;
+	let due: Break[] = [];
+	/** How many of `due` are written already: a building's fall writes them first, to take them down with it. */
+	let written = 0;
 	// The eye the shaders face, slide toward and haze from is the camera that
 	// draws them, not the chase seat the game hands `frame`: on foot or in the
 	// interior view another camera draws (#438: a pane behind its wall must know it).
@@ -906,21 +913,32 @@ export function createGlassKit(
 		hit(cause, at, strength = 1, delayMs = 0) {
 			return glass.hit(cause, at, now, strength, delayMs);
 		},
-		frame(dtMs, eye, inside = NO_INSIDE) {
+		step(dtMs) {
 			now += dtMs;
+			const breaks = glass.due(now);
+			if (breaks.length) due = due.length ? [...due, ...breaks] : breaks;
+		},
+		frame(eye, inside = NO_INSIDE) {
+			const dtMs = now - drawn;
+			drawn = now;
 			if (inside !== insideOf) paneMaterial.setFloat('insideOf', (insideOf = inside));
-			const due = glass.due(now);
-			if (due.length) broke(due);
+			const breaks = due;
+			if (breaks.length > written) broke(written ? breaks.slice(written) : breaks);
+			due = [];
+			written = 0;
 			debris.step(dtMs);
 			writeGlitter();
 			if (debris.shards.count > 0 || shards.mesh.isVisible) writeShards();
-			return due.length ? due.map((b) => heardOf(b, eye)) : NONE;
+			return breaks.length ? breaks.map((b) => heardOf(b, eye)) : NONE;
 		},
 		shatter(building, most) {
 			return glass.shatter(building, now, most);
 		},
 		fell(building) {
 			glass.fell(building);
+			// What broke since the last frame is up first, so its panes here go too.
+			if (due.length > written) broke(due.slice(written));
+			written = due.length;
 			// Its panes out of the buffer: the rest close up behind them, in their order.
 			const kinds: [string, number][] = [
 				[VertexBuffer.PositionKind, 12],
@@ -952,6 +970,9 @@ export function createGlassKit(
 		reset() {
 			glass.reset();
 			debris.clear();
+			due = [];
+			written = 0;
+			drawn = now;
 			paneCount = 0;
 			drawFirst(panes.mesh, 0, 4, 6);
 			drawFirst(shards.mesh, 0, 3, 3);
