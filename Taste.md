@@ -423,3 +423,5 @@ constitution's sense, kept here so the record is complete.
 
 [#45](https://github.com/baldie/Robotech/issues/45) (a throwaway test of the
 verdict lock, decided A) is left out: it records no verdict on the game.
+
+- **[#799](https://github.com/baldie/Robotech/issues/799) The gun's overheat sounds: levels a guess, not yet seen by David (taste:audio).** The sounds and the rule are David's (the gun locks when its charge runs fully out, and only a full recharge frees it; each press while locked clicks once). The levels are ours: `gun_barrel_overheat` lands at -20 LUFS (file -16.5, 2 s), `trigger_pulled_but_not_cooled` at -24 LUFS (file -18.9, 0.49 s), both encoded 3 dB down for headroom and given back in the game. Tower will put it on a card. `?overheat=old` restores the gun as it was.

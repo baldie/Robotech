@@ -167,6 +167,7 @@ import {
 	spendRounds,
 	spendSalvo,
 	stepGunCharge,
+	stepGunLock,
 	type Bay,
 	type Meters,
 	type MeterTuning
@@ -568,6 +569,8 @@ export interface RunStep {
 		readonly events: readonly HitEvent[];
 		/** Where the foe the rounds brought down was (#447: which one, in a wave). */
 		readonly killedAt?: Vec3;
+		/** The overheat lock's sound this step (#799): the pod ran out, or a press met it locked. */
+		readonly cue?: 'overheat' | 'dry';
 	};
 	/**
 	 * The missiles this step (#221): how many left their rails, whether a
@@ -2000,6 +2003,7 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	}
 	// The charge drains by the rounds that went, and refills once they stop.
 	let meters = run.meters;
+	let cue: 'overheat' | 'dry' | null = null;
 	if (meters && rules.meters) {
 		const fired = shot.shots.length;
 		meters = stepGunCharge(
@@ -2008,11 +2012,26 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 			STEP_MS,
 			rules.meters
 		);
+		// Fully out it locks until full (#799); a press on the lock is told.
+		const locked = stepGunLock(
+			meters,
+			trigger,
+			fired,
+			gunReady(run.mode, !!fighterAim) && flying(run.mission) && !run.foot,
+			rules.meters
+		);
+		meters = locked.meters;
+		cue = locked.cue;
 	}
 	return {
 		...step,
 		run: { ...hitRun, gun: shot.gun, meters },
-		gun: { shots: shot.shots, events, ...(killedAt ? { killedAt } : {}) }
+		gun: {
+			shots: shot.shots,
+			events,
+			...(killedAt ? { killedAt } : {}),
+			...(cue ? { cue } : {})
+		}
 	};
 }
 
