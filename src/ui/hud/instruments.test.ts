@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { controlsHint } from './controls';
+import { HINT_FADE_MS, HINT_HOLD_MS } from './hintFade';
 import { createInstruments, type Readings } from './instruments';
 
 /** Elements that count their writes. */
@@ -98,5 +99,32 @@ describe('the flight instruments', () => {
 		expect(writes).not.toContain('gauge');
 		hud.update({ ...flying, guardian: true });
 		expect(parts.gauge.hidden).toBe(false);
+	});
+
+	it('stages the hint: up at the start and on a change of controls, then gone (#687)', () => {
+		const { parts } = elements();
+		let now = 0;
+		const hint = { dataset: {} as { hint?: string } };
+		const hud = createInstruments({ ...parts, hint, clock: () => now });
+		hud.update({ ...flying, hudShown: false });
+		now = 60_000;
+		hud.update({ ...flying, hudShown: false });
+		expect(hint.dataset.hint).toBe('shown');
+		hud.update(flying);
+		expect(hint.dataset.hint).toBe('shown');
+		now += HINT_HOLD_MS;
+		hud.update(flying);
+		expect(hint.dataset.hint).toBe('fading');
+		now += HINT_FADE_MS;
+		hud.update(flying);
+		expect(hint.dataset.hint).toBe('gone');
+		hud.update({ ...flying, foot: true });
+		expect(hint.dataset.hint).toBe('shown');
+		now += HINT_HOLD_MS + HINT_FADE_MS;
+		hud.update({ ...flying, foot: true });
+		expect(hint.dataset.hint).toBe('gone');
+		// A transform is a change of controls too.
+		hud.update({ ...flying, form: 'guardian' });
+		expect(hint.dataset.hint).toBe('shown');
 	});
 });

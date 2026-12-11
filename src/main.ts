@@ -92,7 +92,9 @@ import { createShieldBubble } from './render/shield';
 import { barrierFor } from './render/barrier';
 import {
 	defaultShieldTuning,
+	oldShieldTuning,
 	pickShield,
+	pickShieldRegen,
 	shieldCapacity,
 	shieldFraction
 } from './core/collision/shield';
@@ -197,6 +199,7 @@ import { bindMissileButton } from './ui/hud/missileButton';
 import { createLockReticle } from './ui/hud/lockReticle';
 import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
+import { pickHud } from './ui/hud/hudLook';
 import { mountInstruments } from './ui/hud/instruments';
 import { createMeterBars } from './ui/hud/meterBars';
 import { createPickupWord, pickPickupWord } from './ui/hud/pickupWord';
@@ -304,6 +307,9 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const soundMute = document.querySelector<HTMLButtonElement>('#sound')!;
 const instruments = mountInstruments(document);
+// The phone's HUD (#687): compact unless Options > Experimental > Phone HUD
+// says full. ui/theme.css acts on it only on a phone on its side.
+document.documentElement.dataset['hud'] = pickHud(search);
 // The run's meters (#442, standard since #619, `?meters=off`): in the city only.
 const meterTuning = pickMeters(search);
 /**
@@ -405,7 +411,11 @@ const waves = pickWaves(search);
 const pods = pickPods(search);
 // ...on their legs (#653, standard), `?podwalk=off` the kill switch: they float on their bob.
 const podWalk = pickPodWalk(search);
-const shieldTuning = { ...defaultShieldTuning };
+// The shield comes back out of the fight (#692, standard): `?shieldregen=old` is #235's
+// every-hit-restarts-the-wait, the kill switch.
+const shieldTuning = {
+	...(pickShieldRegen(search) === 'old' ? oldShieldTuning : defaultShieldTuning)
+};
 const shieldSound = createShieldAudio(shieldOn);
 // The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
 // building that hides one. Standard with Protoculture (`?protoculture=off` drops it). The pulse look (#434, A).
@@ -1755,6 +1765,11 @@ engine.runRenderLoop(() => {
 			}
 			document.body.dataset['repair'] = step.repair.repaired ? 'repaired' : 'kit';
 		}
+		// The shield starts to refill, out of the fight (#692): its cue, and a mark for a headless check.
+		if (step.recharge) {
+			shieldSound.recharge();
+			document.body.dataset['recharge'] = String(run.clock);
+		}
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
 			shieldSound.chime();
@@ -2624,7 +2639,11 @@ engine.runRenderLoop(() => {
 		reticle: sight ? aimToScreen(sight.point, lens()) : input.reticle,
 		guardian: !!rules.guardian,
 		foot: !!run.foot,
-		lift: !!run.foot && (footStage?.inCar ?? -1) >= 0
+		lift: !!run.foot && (footStage?.inCar ?? -1) >= 0,
+		form: run.mode?.form,
+		// The hint's time on a phone (#687) counts only while the HUD is up.
+		hudShown:
+			ended === null && !['title', 'deck', 'launch'].includes(document.body.dataset['intro'] ?? '')
 	});
 	// The raw delta, not the game's: a paused menu still draws frames (#167).
 	fps.frame(engine.getDeltaTime());

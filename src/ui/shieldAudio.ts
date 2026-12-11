@@ -2,7 +2,7 @@ import shieldOgg from '../../assets/audio/sfx/shield_hit.ogg?url';
 import shieldAac from '../../assets/audio/sfx/shield_hit.m4a?url';
 import blipOgg from '../../assets/audio/sfx/radar_blip.ogg?url';
 import blipAac from '../../assets/audio/sfx/radar_blip.m4a?url';
-import { BLIP, CHIME, shieldHitGain, WARNING } from '../core/audio/shield';
+import { BLIP, CHIME, RECHARGE, shieldHitGain, WARNING } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { preferPlaybackSession } from './audioSession';
@@ -16,6 +16,8 @@ export interface ShieldAudio extends Sfx {
 	warn(): void;
 	/** A protoculture pickup (#361): a short two-note chime. */
 	chime(): void;
+	/** The shield starts to refill, out of the fight (#692): the chime's synth, a rising triad. */
+	recharge(): void;
 	/** The protoculture radar's blip (#415): David's radar_blip, once. */
 	blip(): void;
 	/** A Zentraedi has spotted you (#449): the sting, synthesised (ui/sting). */
@@ -103,6 +105,7 @@ const silent: ShieldAudio = {
 	hit() {},
 	warn() {},
 	chime() {},
+	recharge() {},
 	blip() {},
 	sting() {},
 	stop() {},
@@ -209,6 +212,36 @@ export function createShieldAudio(
 		}
 	});
 
+	/** Soft sine notes, one after another (the pickup chime, the recharge cue): synthesised, no file. */
+	function notes(spec: {
+		readonly notes: readonly number[];
+		gain: number;
+		gap: number;
+		ring: number;
+	}) {
+		if (!ctx || !master || muted || hushed) return;
+		const t = ctx.currentTime;
+		spec.notes.forEach((hz, i) => {
+			const at = t + i * spec.gap;
+			const voice = ctx!.createGain();
+			voice.gain.value = 0;
+			voice.gain.setValueAtTime(0, at);
+			voice.gain.linearRampToValueAtTime(spec.gain, at + 0.008);
+			voice.gain.exponentialRampToValueAtTime(0.0005, at + spec.ring);
+			voice.connect(master!);
+			const tone = ctx!.createOscillator();
+			tone.type = 'sine';
+			tone.frequency.value = hz;
+			tone.connect(voice);
+			tone.onended = () => {
+				tone.disconnect();
+				voice.disconnect();
+			};
+			tone.start(at);
+			tone.stop(at + spec.ring + 0.02);
+		});
+	}
+
 	return {
 		resume() {
 			if (refused) return;
@@ -270,27 +303,11 @@ export function createShieldAudio(
 		},
 		chime() {
 			// Synthesised like the warning, so no new audio file: two soft sine notes, a fifth apart.
-			if (!ctx || !master || muted || hushed) return;
-			const t = ctx.currentTime;
-			CHIME.notes.forEach((hz, i) => {
-				const at = t + i * CHIME.gap;
-				const voice = ctx!.createGain();
-				voice.gain.value = 0;
-				voice.gain.setValueAtTime(0, at);
-				voice.gain.linearRampToValueAtTime(CHIME.gain, at + 0.008);
-				voice.gain.exponentialRampToValueAtTime(0.0005, at + CHIME.ring);
-				voice.connect(master!);
-				const tone = ctx!.createOscillator();
-				tone.type = 'sine';
-				tone.frequency.value = hz;
-				tone.connect(voice);
-				tone.onended = () => {
-					tone.disconnect();
-					voice.disconnect();
-				};
-				tone.start(at);
-				tone.stop(at + CHIME.ring + 0.02);
-			});
+			notes(CHIME);
+		},
+		recharge() {
+			// The chime's synth again (#692): a rising triad, lower and quicker.
+			notes(RECHARGE);
 		},
 		sting() {
 			// Synthesised like the warning: no decode; muted, it is not started at all.

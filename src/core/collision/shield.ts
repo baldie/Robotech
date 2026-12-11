@@ -5,8 +5,11 @@
  * bright the bubble around the fighter is.
  *
  * It is also the player's health (#227, David's #235 verdict B). Each hit
- * drains it, five full hits empty it, and it refills once about 3 s pass with
- * no hits. There is no bar: the bubble fades as it drains and flickers when
+ * drains it, five full hits empty it, and it refills once the player is out
+ * of the fight for a moment (#692, `CalmTuning`): no real hit and no foe
+ * with a clear line on them. A stray round from afar drains it but does not
+ * hold the refill off. `?shieldregen=old` is #235's rule: any hit restarts
+ * a 3 s wait. There is no bar: the bubble fades as it drains and flickers when
  * low. A hit with it down lands hard (core/run.ts knocks the nose, main.ts
  * shakes the camera and sounds a warning). With death on (#441,
  * core/death) a few such hits destroy the Veritech; off, nothing dies.
@@ -44,10 +47,15 @@ export interface ShieldTuning {
 	shellPeak: number;
 	/** Full-strength hits to empty it (#235 B: 5). A graze drains its strength, 0.35-1. */
 	capacity: number;
-	/** Quiet time after the last hit before it starts to refill, ms (#235 B: about 3 s). */
+	/** Out of the fight this long before it starts to refill, ms (#235 B: about 3 s; #692: 2.5 s). */
 	regenDelayMs: number;
-	/** How long it then takes to refill from empty, ms. */
+	/** How long it then takes to refill from empty, ms (#692: slow enough to watch the ticks come back). */
 	regenMs: number;
+	/**
+	 * What counts as being in the fight (#692); null is #235's rule
+	 * (`?shieldregen=old`): every hit, however slight, restarts the wait.
+	 */
+	calm: CalmTuning | null;
 	/** Below this fraction the bubble flickers: low. */
 	lowAt: number;
 	/** The bubble's brightness when nearly empty, against 1 when full. */
@@ -58,6 +66,32 @@ export interface ShieldTuning {
 	downKnockDeg: number;
 }
 
+/**
+ * Out of the fight (#692, David: "the player currently dies too easily
+ * still"). The refill waits while the player is in the fight: a hit that
+ * is not a stray, or a foe within `watchRange` with a clear line to them
+ * through the city. Cover (`covered`, #689's crouch, later) takes the foes'
+ * line away but not a hit. Every number is a pacing guess (Taste.md), not
+ * yet seen by David.
+ */
+export interface CalmTuning {
+	/** A blow under this many hits' worth... (one pulse round is 0.35, DEATH.roundDamage) */
+	strayDamage: number;
+	/** ...from farther than this, metres, is a stray: it drains, but does not hold the refill. */
+	strayRange: number;
+	/** A live foe this near, metres, with a clear line to the player, holds the refill. */
+	watchRange: number;
+	/** How often the foes' lines are looked along, ms: a sight line through the city is not free. */
+	lookMs: number;
+}
+
+export const defaultCalmTuning: CalmTuning = {
+	strayDamage: 0.5,
+	strayRange: 150,
+	watchRange: 400,
+	lookMs: 200
+};
+
 export const defaultShieldTuning: ShieldTuning = {
 	debounceMs: 250,
 	graceMs: 80,
@@ -66,13 +100,29 @@ export const defaultShieldTuning: ShieldTuning = {
 	hold: 0.22,
 	shellPeak: 0.55,
 	capacity: 5,
-	regenDelayMs: 3000,
-	regenMs: 1500,
+	regenDelayMs: 2500,
+	regenMs: 4000,
+	calm: defaultCalmTuning,
 	lowAt: 0.4,
 	emptyGlow: 0.35,
 	downShake: 3,
 	downKnockDeg: 6
 };
+
+/** #235's shield (`?shieldregen=old`): any hit restarts a 3 s wait, then full in 1.5 s. */
+export const oldShieldTuning: ShieldTuning = {
+	...defaultShieldTuning,
+	regenDelayMs: 3000,
+	regenMs: 1500,
+	calm: null
+};
+
+/** `?shieldregen=old` brings back #235's refill (the kill switch, #692); anything else, #692's. */
+export function pickShieldRegen(search: string): 'calm' | 'old' {
+	return new URLSearchParams(search).get('shieldregen')?.trim().toLowerCase() === 'old'
+		? 'old'
+		: 'calm';
+}
 
 export interface ShieldState {
 	/** When the craft last touched the hull, ms; -Infinity before it has. */
@@ -93,6 +143,16 @@ export interface ShieldState {
 	 * in the run's state, so a new run (createShield) starts at the base.
 	 */
 	readonly capacity?: number;
+	/**
+	 * When the fight last held the refill, ms (#692): the wait runs from here.
+	 * Absent, from the last hit (`hitAt`), as #235's every hit did.
+	 */
+	readonly calmAt?: number;
+}
+
+/** When the refill's wait started: the fight's last hold, else the last hit. */
+function waitFrom(shield: ShieldState): number {
+	return shield.calmAt ?? shield.hitAt;
 }
 
 /** Full hits `shield` holds: the tuning's, or more once protoculture raised it (#444). */
@@ -116,6 +176,11 @@ export interface Blow {
 	readonly direction: Vec3;
 	/** Hits' worth it drains: 1 is a full hit, a fifth of the shield. */
 	readonly damage: number;
+	/**
+	 * How far off it came from, metres (#692): a light blow from farther than
+	 * `CalmTuning.strayRange` is a stray. Absent: close (a graze, a backblast).
+	 */
+	readonly range?: number;
 }
 
 /** How the bubble looks at a moment. */
@@ -143,7 +208,7 @@ export function createShield(): ShieldState {
 
 /** Hits' worth drained at `atMs`, after any refill since the last hit. */
 function spentAt(shield: ShieldState, atMs: number, tuning: ShieldTuning): number {
-	const refilling = atMs - shield.hitAt - tuning.regenDelayMs;
+	const refilling = atMs - waitFrom(shield) - tuning.regenDelayMs;
 	if (!(refilling > 0) || shield.spent <= 0) return shield.spent;
 	return Math.max(0, shield.spent - (refilling * shieldCapacity(shield, tuning)) / tuning.regenMs);
 }
@@ -181,10 +246,79 @@ export function strikeShield(
 			strength: hit.strength,
 			direction: hit.direction,
 			spent: Math.min(capacity, before + Math.max(0, blow.damage)),
-			down
+			down,
+			calmAt: isStray(blow, tuning) ? carriedWait(shield, atMs, tuning) : atMs
 		},
 		hit
 	};
+}
+
+/** A light blow from afar (#692): it drains the shield but does not hold its refill. */
+export function isStray(blow: Blow, tuning: ShieldTuning): boolean {
+	const calm = tuning.calm;
+	return !!calm && blow.damage < calm.strayDamage && (blow.range ?? 0) > calm.strayRange;
+}
+
+/**
+ * The wait's start once the level is re-pinned at `atMs` without the fight
+ * holding it: still waiting, it keeps its start; already refilling, the
+ * refill carries on from the new level (the wait backdated to just done).
+ */
+function carriedWait(shield: ShieldState, atMs: number, tuning: ShieldTuning): number {
+	const from = waitFrom(shield);
+	return atMs - from - tuning.regenDelayMs > 0 ? atMs - tuning.regenDelayMs : from;
+}
+
+/**
+ * The fight holds the refill at `atMs` (#692): a foe has a clear line on the
+ * player. The wait starts again from here; what has refilled stays.
+ */
+export function holdShield(shield: ShieldState, atMs: number, tuning: ShieldTuning): ShieldState {
+	if (shield.calmAt === atMs) return shield;
+	return { ...shield, spent: spentAt(shield, atMs, tuning), calmAt: atMs };
+}
+
+/**
+ * Whether the refill starts in (`fromMs`, `toMs`] (#692): the moment for
+ * its cue. Only a shield with something to refill starts.
+ */
+export function refillStarts(
+	shield: ShieldState,
+	fromMs: number,
+	toMs: number,
+	tuning: ShieldTuning
+): boolean {
+	if (!(shield.spent > 1e-9)) return false;
+	const start = waitFrom(shield) + tuning.regenDelayMs;
+	return start > fromMs && start <= toMs;
+}
+
+/** A foe, as the fight reads it: where it is. */
+export interface Watcher {
+	readonly position: Vec3;
+}
+
+/**
+ * Whether a foe keeps the player at `at` in the fight (#692): one within
+ * `watchRange` with a clear line (`clear`, through the city) to them.
+ * `covered` (#689's crouch, any cover later) takes every line away.
+ */
+export function watched(
+	at: Vec3,
+	foes: readonly (Watcher | null)[],
+	clear: (from: Vec3, to: Vec3) => boolean,
+	calm: CalmTuning,
+	covered = false
+): boolean {
+	if (covered) return false;
+	const reach = calm.watchRange * calm.watchRange;
+	return foes.some((foe) => {
+		if (!foe) return false;
+		const dx = foe.position.x - at.x;
+		const dy = foe.position.y - at.y;
+		const dz = foe.position.z - at.z;
+		return dx * dx + dy * dy + dz * dz <= reach && clear(foe.position, at);
+	});
 }
 
 /**
@@ -201,12 +335,7 @@ export function restoreShield(
 	const now = spentAt(shield, atMs, tuning);
 	if (now <= 0 || !(hits > 0)) return shield;
 	// Under way, the refill's clock restarts here, from the level the pack leaves.
-	const refilling = atMs - shield.hitAt - tuning.regenDelayMs > 0;
-	return {
-		...shield,
-		spent: Math.max(0, now - hits),
-		hitAt: refilling ? atMs - tuning.regenDelayMs : shield.hitAt
-	};
+	return { ...shield, spent: Math.max(0, now - hits), calmAt: carriedWait(shield, atMs, tuning) };
 }
 
 /**
@@ -223,11 +352,10 @@ export function raiseShield(
 	if (!(hits > 0)) return shield;
 	const now = spentAt(shield, atMs, tuning);
 	// The refill rate follows the capacity, so pin the level reached before raising it.
-	const refilling = atMs - shield.hitAt - tuning.regenDelayMs > 0;
 	return {
 		...shield,
 		spent: now,
-		hitAt: refilling && now > 0 ? atMs - tuning.regenDelayMs : shield.hitAt,
+		calmAt: now > 0 ? carriedWait(shield, atMs, tuning) : waitFrom(shield),
 		capacity: shieldCapacity(shield, tuning) + hits
 	};
 }
@@ -330,12 +458,12 @@ export function lowerShield(
 	const capacity = Math.max(tuning.capacity, was - hits);
 	if (!(hits > 0) || capacity === was) return shield;
 	const now = spentAt(shield, atMs, tuning);
-	const refilling = atMs - shield.hitAt - tuning.regenDelayMs > 0;
+	const refilling = atMs - waitFrom(shield) - tuning.regenDelayMs > 0;
 	// What was drained stays drained, so the bar is one tick shorter and one emptier.
 	return {
 		...shield,
 		spent: Math.min(capacity, refilling ? now : shield.spent),
-		hitAt: refilling && now > 0 ? atMs - tuning.regenDelayMs : shield.hitAt,
+		calmAt: refilling && now > 0 ? atMs - tuning.regenDelayMs : waitFrom(shield),
 		capacity
 	};
 }
