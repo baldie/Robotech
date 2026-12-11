@@ -49,6 +49,16 @@ describe('the on-foot reminder (#222)', () => {
 		expect(footHint('gamepad', true)).toBe('Right stick aim at a floor · RT go');
 		expect(footHint('touch', true)).toBe('Look at a floor · tap to go');
 	});
+
+	it('beside the damaged Veritech with a kit, says to hold the Use key to repair (#754)', () => {
+		expect(footHint('mouse', false, true)).toBe(
+			'WASD run · Mouse look · Space jump · C crouch · Shift sprint · hold G repair'
+		);
+		expect(footHint('gamepad', false, true)).toBe(
+			'Left stick run · Right stick look · A sprint · X jump · hold B repair'
+		);
+		expect(footHint('touch', false, true)).toBe('Left thumb run · right thumb look');
+	});
 });
 
 describe('takeoffHint (#769)', () => {

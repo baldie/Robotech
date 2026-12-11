@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+	JUMP_LUFS,
+	jumpSound,
+	pickJumpSfx,
 	STEP_CLIPS,
 	STEP_SLICES,
 	STEPS_IDLE,
@@ -54,5 +57,24 @@ describe('the pilot’s footsteps (#416)', () => {
 		};
 		expect(at('grass')).toBeLessThan(at('concrete'));
 		expect(at('glass')).toBeGreaterThan(at('concrete'));
+	});
+});
+
+describe('the pilot’s jump (#757)', () => {
+	it('plays David’s whole file, level with the concrete footstep', () => {
+		const play = jumpSound(fixed(0.5));
+		expect(play.clip).toBe('pilot_jump');
+		expect(play.offset + play.duration).toBeLessThanOrEqual(STEP_CLIPS.pilot_jump.seconds + 1e-9);
+		const concrete = stepSound(STEPS_IDLE, 'concrete', fixed(0.5)).play;
+		const at = (p: { clip: keyof typeof STEP_CLIPS; gain: number }) =>
+			STEP_CLIPS[p.clip].lufs + 20 * Math.log10(p.gain);
+		expect(at(play)).toBeCloseTo(JUMP_LUFS, 6);
+		expect(at(play)).toBeCloseTo(at(concrete), 6);
+	});
+
+	it('is silenced by ?jumpsfx=off alone', () => {
+		expect(pickJumpSfx('')).toBe(true);
+		expect(pickJumpSfx('?jumpsfx=on')).toBe(true);
+		for (const off of ['off', '0', 'false']) expect(pickJumpSfx(`?jumpsfx=${off}`)).toBe(false);
 	});
 });

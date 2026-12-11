@@ -263,6 +263,54 @@ nav button:focus-visible::before,
 	stroke: var(--ui-ink);
 	stroke-width: 2;
 }
+/* The repair radial (#754): a round keycap over the scene, the panels' dark
+   fill and ink edge, the Use key's letter in the markers' amber; the ring round
+   it ghost green like an unlit LED block, filling phosphor clockwise as the
+   key is held. Held, the cap lights (fill-hover) and the letter goes paper
+   white, pressed. A plain ring on touch: no letter, a smaller cap. */
+#repair-radial circle {
+	fill: none;
+}
+#repair-radial .cap {
+	fill: var(--ui-fill);
+	fill-opacity: 0.82;
+	stroke: var(--ui-ink);
+	stroke-width: 2;
+}
+#repair-radial.held .cap {
+	fill: var(--ui-fill-hover);
+}
+#repair-radial .edge {
+	stroke: var(--ui-ink);
+	stroke-width: 13;
+}
+#repair-radial .track {
+	stroke: var(--ui-ghost);
+	stroke-width: 9;
+}
+#repair-radial .fill {
+	stroke: var(--ui-phos);
+	stroke-width: 9;
+	stroke-dasharray: 100;
+	stroke-dashoffset: 100;
+}
+#repair-radial .key {
+	position: relative;
+	font-family: var(--ui-font);
+	font-weight: 800;
+	font-size: clamp(1.5rem, 4.6vmin, 2.2rem);
+	line-height: 1;
+	color: var(--ui-amber);
+	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
+	paint-order: stroke fill;
+}
+#repair-radial.held .key {
+	color: var(--ui-paper);
+	transform: translateY(0.06em);
+}
+#repair-radial.plain .cap {
+	fill-opacity: 0.5;
+}
 /* The repair kit (#620): render/city/depotView's toolkit drawn flat in its own
    colours (DEPOT_LOOK: the red steel box, its handle the supplies' dark grey),
    the lid a shade lighter where the light falls on it, a grey latch on the

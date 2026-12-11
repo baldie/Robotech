@@ -25,17 +25,25 @@ export const AIM_CONE = {
 	yawDeg: 35,
 	/** Degrees up or down. A landscape screen reaches about 24 first; a portrait one is held here. */
 	pitchDeg: 30,
-	/** Past this share of the side limit the machine starts turning after the aim... */
-	edgeStart: 0.5,
-	/** ...up to this share of its turn rate at the edge (Guardian 95 deg/s, so about 38). */
-	edgeTurn: 0.4,
+	/** Past this share of the side limit the machine starts turning after the aim (#768: 0.35, was 0.5)... */
+	edgeStart: 0.35,
+	/** ...up to this share of its turn rate at the edge: the full rate, Guardian 95 deg/s (#768: was 0.4). */
+	edgeTurn: 1,
 	/** Degrees the model turns toward the aim, at most, before the machine has to turn. */
 	bodyYawDeg: 25,
 	/** Seconds: how quickly the model's turn follows the aim. */
 	bodyTau: 0.12
 } as const;
 
-export type AimCone = typeof AIM_CONE;
+export type AimCone = { readonly [K in keyof typeof AIM_CONE]: number };
+
+/** `?mouseturn=old` (#768): the edge turn as #397 shipped it, a 0.4 cap and a zone from 0.5. */
+export const AIM_CONE_OLD: AimCone = { ...AIM_CONE, edgeStart: 0.5, edgeTurn: 0.4 };
+
+/** The cone the mouse turns by: today's, or `?mouseturn=old` (#768, the debug kill switch). */
+export function pickMouseTurn(search: string): AimCone {
+	return new URLSearchParams(search).get('mouseturn')?.trim() === 'old' ? AIM_CONE_OLD : AIM_CONE;
+}
 
 /** A point on the screen as the gun sees it: tangents right and up off the view's centre. */
 export interface AimPoint {
@@ -47,6 +55,8 @@ export interface AimPoint {
 export interface Sight {
 	readonly point: AimPoint;
 	readonly limits: AimPoint;
+	/** The cone's edge-turn numbers (#768); `AIM_CONE` when absent. */
+	readonly cone?: AimCone;
 }
 
 /**

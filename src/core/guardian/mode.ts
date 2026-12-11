@@ -7,6 +7,7 @@ import { G } from '../arrival/debris';
 import type { Biome } from '../city/pick';
 import { smoothstep } from '../math';
 import { defaultCoverTuning, pickCrouch, type CoverTuning } from './cover';
+import { defaultReachTuning, pickReach, type ReachState, type ReachTuning } from './reach';
 
 export interface GuardianTuning {
 	/** Seconds for the whole transform, either way. */
@@ -71,12 +72,15 @@ export interface GuardianTuning {
 	battloid: BattloidTuning;
 	/** Battloid takes cover (#689, ./cover); absent or null with `?crouch=off`. */
 	cover?: CoverTuning | null;
+	/** Battloid reaches in (#701, ./reach); absent or null with `?reach=off`. */
+	reach?: ReachTuning | null;
 }
 
 /**
  * Battloid's own numbers (#219): what changes when Guardian stands up. Each
  * replaces Guardian's, eased in as it stands (`tuningAt`). Taste guesses
- * (silhouettes and pacing, ship-and-log): taller, slower, heavier footfalls.
+ * (silhouettes and pacing, ship-and-log): taller, heavier footfalls, but
+ * quicker on its feet than Guardian (#789): it walks, strafes and turns faster.
  */
 export interface BattloidTuning {
 	/** Seconds to stand up from Guardian, or to crouch back. */
@@ -98,6 +102,24 @@ export interface BattloidTuning {
 }
 
 export const defaultBattloidTuning: BattloidTuning = {
+	transformSeconds: 1.3,
+	footHeight: 11.37,
+	walkSpeed: 34,
+	reverseSpeed: 14,
+	dashSpeed: 70,
+	strafeSpeed: 19,
+	turnRate: 130,
+	groundResponse: 0.6,
+	stepUp: 1.6,
+	strideLength: 6.5,
+	maxCadence: 1.6,
+	turnStride: 4,
+	swing: 0.42,
+	bob: 0.5
+};
+
+/** `?battloidpace=old` (#789): Battloid as #219 shipped it, slower than Guardian. */
+export const oldBattloidPace: BattloidTuning = {
 	transformSeconds: 1.3,
 	footHeight: 11.37,
 	walkSpeed: 15,
@@ -142,7 +164,8 @@ export const defaultGuardianTuning: GuardianTuning = {
 	parkFootHeight: 7.9,
 	canopySeconds: 0.9,
 	battloid: defaultBattloidTuning,
-	cover: defaultCoverTuning
+	cover: defaultCoverTuning,
+	reach: defaultReachTuning
 };
 
 /**
@@ -191,7 +214,15 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 	const raw = new URLSearchParams(search).get('guardian')?.trim().toLowerCase();
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
 	// Cover (#689): standard, `?crouch=off` the kill switch.
-	return { ...defaultGuardianTuning, cover: pickCrouch(search) ? defaultCoverTuning : null };
+	// Reaching in (#701): standard, `?reach=off` the kill switch.
+	// Battloid's pace (#789): faster than Guardian, `?battloidpace=old` the kill switch.
+	const oldPace = new URLSearchParams(search).get('battloidpace')?.trim() === 'old';
+	return {
+		...defaultGuardianTuning,
+		battloid: oldPace ? oldBattloidPace : defaultBattloidTuning,
+		cover: pickCrouch(search) ? defaultCoverTuning : null,
+		reach: pickReach(search) ? defaultReachTuning : null
+	};
 }
 
 export type Form = 'fighter' | 'guardian' | 'battloid';
@@ -229,6 +260,8 @@ export interface ModeState {
 	readonly crouch?: number;
 	/** Ms left up out of cover after firing from it, before it ducks back (#689). */
 	readonly peekMs?: number;
+	/** A reach in through a window, a door or into rubble, under way (#701, ./reach). Absent: none. */
+	readonly reach?: ReachState;
 }
 
 export function createMode(): ModeState {

@@ -49,17 +49,21 @@ export const CAMERA_NEAR = 0.5 * SDF1_SCALE;
 export interface SpawnPose {
 	position: Vec3;
 	orientation: Quat;
+	/**
+	 * A capture pose's machine already stood up as a Battloid on its feet
+	 * (#701, `?at=reach`), the pivot at `position`, still: with Guardian on,
+	 * the run starts so. Absent: a fighter in flight, as ever.
+	 */
+	stood?: boolean;
 }
 
 /**
  * Where `?intro=0` starts. `?at=breach` is a debug pose: about 1.1 km out in
- * front of the breach (mission/breach.ts, facing +Z: on the new ship the
- * right carrier's inner flank at canon x -300, y -126, z -227, #589; on the
- * old one the right elbow's inner face at x -418, y -160, z -126, #391), nose
- * on it, for looking at the hull up close without the flight there. The old
- * ship's bay is only 255 m across at canon size, so that is as far out as a
- * square-on view goes. `?at=wound` is for the torn hole (#195): about 1 km
- * out, square on, a little above its centre so the fighter does not cover it.
+ * front of the breach (mission/breach.ts, facing +Z: the right carrier's
+ * inner flank at canon x -300, y -126, z -227, #589), nose on it, for looking
+ * at the hull up close without the flight there. `?at=wound` is for the torn
+ * hole (#195): about 1 km out, square on, a little above its centre so the
+ * fighter does not cover it.
  * `?at=flank` is another: about 1.2 km off the Prometheus's outer flank,
  * turned to face it, for the hull side-on at a middle distance (#183).
  * `?at=close` is about 150 m off the same flank, looking down its length at
@@ -68,11 +72,10 @@ export interface SpawnPose {
  */
 export function pickSpawn(search: string): SpawnPose {
 	const at = new URLSearchParams(search).get('at')?.trim().toLowerCase();
-	// The breach's canon centre on the ship shown (mission/breach.ts: #391, #589).
-	// The new ship's torso front (x -304) stands just behind the line out from its
-	// breach, so the wound's pose there is 6 m further forward, as the breach's is.
-	const old = pickSdf1(search) === 'old';
-	const breach = old ? { x: -418, y: -160, z: -126 } : { x: -300, y: -126, z: -227 };
+	// The breach's canon centre (mission/breach.ts: #589). The torso front (x -304)
+	// stands just behind the line out from it, so the wound's pose is 6 m further
+	// forward, as the breach's is.
+	const breach = { x: -300, y: -126, z: -227 };
 	if (at === 'breach') {
 		// Turned 180 degrees about +Y: the nose (+Z) points down -Z, at the breach.
 		return {
@@ -82,7 +85,7 @@ export function pickSpawn(search: string): SpawnPose {
 	}
 	if (at === 'wound') {
 		return {
-			position: shipPoint({ x: breach.x + (old ? 0 : 6), y: breach.y + 8, z: breach.z + 210 }),
+			position: shipPoint({ x: breach.x + 6, y: breach.y + 8, z: breach.z + 210 }),
 			orientation: { x: 0, y: 1, z: 0, w: 0 }
 		};
 	}
@@ -106,20 +109,12 @@ export function pickSpawn(search: string): SpawnPose {
 }
 
 /**
- * Which SDF-1 the space scene shows: David's CGTrader purchase (#282), posed in
- * attack mode with its left carrier's deck on the old deck (#281), sealed
- * (core/sealed.ts), the standard since #595 (verdict B); or the old one, the
- * Sketchfab model by Hakuru15, kept as the kill switch: Options -> Experimental
- * -> Old SDF-1, which stands for `?sdf1=old`.
+ * The sealed model id of the SDF-1 the space scene shows (tools/assets/sealed.ts
+ * SEALED): David's CGTrader purchase (#282), posed in attack mode with its left
+ * carrier's deck on the old deck (#281), sealed (core/sealed.ts). The standard
+ * since #595 (verdict B); the old one, the Sketchfab model by Hakuru15, was
+ * retired in #717.
  */
-export type Sdf1Model = 'old' | 'new';
-
-/** The SDF-1 the link asks for: `?sdf1=old` for Hakuru15's model, anything else the CGTrader one. */
-export function pickSdf1(search: string): Sdf1Model {
-	return new URLSearchParams(search).get('sdf1')?.trim().toLowerCase() === 'old' ? 'old' : 'new';
-}
-
-/** The sealed model id of the new SDF-1 (tools/assets/sealed.ts SEALED). */
 export const NEW_SDF1_ID = 'sdf1b';
 
 /**

@@ -26,8 +26,10 @@ import {
 	type RunInput,
 	type RunRules
 } from '../run';
-import type { Vec3 } from '../math';
-import { CASSETTE, holdPoint } from './cassette';
+import { length, scale, sub, type Vec3 } from '../math';
+import { createLearned, loadRegultMind } from '../mind/learned';
+import { createBody } from '../mind/regult';
+import { CASSETTE, cutsceneOn, holdPoint } from './cassette';
 import type { CassetteSites, Shop } from './sites';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
@@ -80,8 +82,11 @@ const r: RunRules = {
 	foot: { tuning: PILOT, world: { near: () => [street] }, code: onFootCode },
 	shield: defaultShieldTuning,
 	meters: METERS,
-	cassette: { sites, tops: () => 0, tuning: CASSETTE }
+	// No beat (#748) here: these watch what the song does once it is noticed; the beat has its own below.
+	cassette: { sites, tops: () => 0, tuning: { ...CASSETTE, leadMs: 0 } }
 };
+/** The same, with the song's beat alone first (#748), as it ships. */
+const beat: RunRules = { ...r, cassette: { sites, tops: () => 0, tuning: CASSETTE } };
 
 /** Parked on the boulevard, the pilot out at `at`, the intruder loose `away` metres up the street. */
 function standing(at: Vec3, away = 300, over: Partial<Run> = {}): Run {
@@ -131,10 +136,10 @@ const press = (on: number[]): RunInput => {
 	};
 };
 
-function go(run: Run, input: RunInput, n: number) {
+function go(run: Run, input: RunInput, n: number, rules: RunRules = r) {
 	const seen = { taken: 0, played: 0, silenced: 0, boarded: 0, fired: 0 };
 	for (let i = 0; i < n; i++) {
-		const s = stepRun(run, input, r);
+		const s = stepRun(run, input, rules);
 		run = s.run;
 		if (s.cassette?.taken) seen.taken++;
 		if (s.cassette?.played) seen.played++;
@@ -194,6 +199,41 @@ describe("Minmei's cassette in a run (#450)", () => {
 		expect(later.run.cassette!.phase).toBe('playing');
 	});
 
+	it('plays alone a beat before the Zentraedi notice it and the cutscene cuts to one (#748)', () => {
+		let run = standing(sites.stereo.at, 300, {
+			cassette: { phase: 'carried', playedAt: null, shot: null }
+		});
+		run = go(run, press([0]), 1, beat).run;
+		expect(run.cassette!.phase).toBe('playing');
+		const at = run.cassette!.playedAt!;
+		// The beat: the song plays, nobody has noticed, no cutscene, the pilot free to walk.
+		const steps = Math.round(CASSETTE.leadMs / STEP_MS);
+		const walking: RunInput = {
+			...press([]),
+			foot: () => ({ ...onFootCode.STAND_STILL, forward: 1 })
+		};
+		const during = go(run, walking, steps - 2, beat).run;
+		expect(during.lead!.transfix).toBeUndefined();
+		expect(during.cassette!.shot).toBeNull();
+		expect(cutsceneOn(during.cassette, during.clock, CASSETTE)).toBe(false);
+		expect(
+			Math.hypot(
+				during.foot!.position.x - run.foot!.position.x,
+				during.foot!.position.z - run.foot!.position.z
+			)
+		).toBeGreaterThan(0.5);
+		// Then, its beat out, the nearest turns to it and the cutscene is on it.
+		run = go(run, press([]), steps, beat).run;
+		expect(run.clock - at).toBeCloseTo(CASSETTE.leadMs, 3);
+		expect(run.lead!.transfix!.state).toBe('held');
+		expect(run.lead!.transfix!.ms).toBe(0);
+		expect(run.cassette!.shot!.foe).toBe(0);
+		expect(cutsceneOn(run.cassette, run.clock, CASSETTE)).toBe(true);
+		expect(cutsceneOn(run.cassette, at + CASSETTE.leadMs + CASSETTE.cutsceneMs, CASSETTE)).toBe(
+			false
+		);
+	});
+
 	it('leaves a Zentraedi out of earshot be, and takes it when it comes within', () => {
 		let run = standing(sites.stereo.at, sites.stereo.at.x + CASSETTE.earshot + 300, {
 			cassette: { phase: 'carried', playedAt: null, shot: null }
@@ -221,6 +261,59 @@ describe("Minmei's cassette in a run (#450)", () => {
 		// And the song never holds it again.
 		run = go(run, press([]), 10).run;
 		expect(run.lead!.transfix!.state).toBe('woken');
+	});
+
+	it('wakes a held Zentraedi where it stands when it is shot, its learned mind too (#749)', async () => {
+		// A Regult the learned mind walked off to look into a sound, its body
+		// still there, before the song took it to the shop.
+		const learned = createLearned(await loadRegultMind(), layout, () => []);
+		const hold = holdPoint(sites, 0);
+		const rl: RunRules = {
+			...r,
+			roam: { ...r.roam!, learned },
+			guardian: {
+				...r.guardian!,
+				aim: (craft) => ({
+					origin: craft.position,
+					direction: scale(sub(hold, craft.position), 1 / length(sub(hold, craft.position)))
+				})
+			}
+		};
+		const base = standing(sites.stereo.at, 300, {
+			cassette: { phase: 'playing', playedAt: 0, shot: null }
+		});
+		const at = base.lead!.position;
+		const lead = {
+			...base.lead!,
+			role: 'tactical' as const,
+			walker: { stand: 8, grounded: true, stride: 0, hopMs: 0 },
+			roam: {
+				...base.lead!.roam!,
+				mind: {
+					body: {
+						...createBody(at.x, at.y, at.z, 0),
+						heard: { x: at.x, z: at.z, age: 0, alarm: false }
+					},
+					quietMs: Infinity
+				}
+			}
+		};
+		let run: Run = { ...base, lead, foot: null };
+		const still: RunInput = { ...press([]), fire: () => false };
+		for (let i = 0; i < Math.floor(40_000 / STEP_MS); i++) run = stepRun(run, still, rl).run;
+		expect(run.lead!.transfix!.state).toBe('held');
+		expect(run.lead!.position.x).toBeCloseTo(hold.x, 1);
+		expect(run.lead!.position.z).toBeCloseTo(hold.z, 1);
+		// Shot: it wakes, and every step on it is a step from where it stood.
+		const firing: RunInput = { ...press([]), fire: () => true };
+		let woke = false;
+		for (let i = 0; i < 120; i++) {
+			const was = run.lead!.position;
+			run = stepRun(run, firing, rl).run;
+			woke ||= run.lead!.transfix!.state === 'woken';
+			expect(length(sub(run.lead!.position, was))).toBeLessThan(2);
+		}
+		expect(woke).toBe(true);
 	});
 
 	it('goes silent with the stereo, and every held Zentraedi wakes', () => {

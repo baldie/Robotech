@@ -22,6 +22,8 @@ export interface Readings {
 	foot?: boolean;
 	/** On foot in a stopped lift's car (#577): the hint says how to press its buttons. */
 	lift?: boolean;
+	/** On foot beside the damaged Veritech with a repair kit (#754): the hint says hold to repair. */
+	repair?: boolean;
 	/** The Veritech's form (#687): a change brings the hint back on a phone. */
 	form?: string | undefined;
 	/**
@@ -106,7 +108,7 @@ export function createInstruments(elements: {
 			waited = waiting;
 			if (outSince !== null && clock() - outSince >= HINT_FADE_MS) outSince = null;
 			const takeoff = waiting ? 'waiting' : outSince !== null ? 'out' : '';
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${takeoff ? 'takeoff' : ''}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${takeoff ? 'takeoff' : ''}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
@@ -114,7 +116,7 @@ export function createInstruments(elements: {
 					takeoff
 						? takeoffHint(now.device)
 						: now.foot
-							? footHint(now.device, now.lift)
+							? footHint(now.device, now.lift, now.repair)
 							: controlsHint(now.device, now.scheme, now.tiltUnavailable, now.guardian)
 				);
 			}
