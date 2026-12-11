@@ -60,6 +60,7 @@ import {
 	roamRules,
 	roamWhim,
 	roamWorld,
+	shelterOf,
 	type LearnedRules,
 	type RoamRules
 } from './core/guide/roam';
@@ -267,6 +268,7 @@ import {
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
+import { landsOn, pickMuffle } from './core/audio/muffle';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
@@ -416,6 +418,11 @@ const shieldOn = pickShield(search);
 const death = pickDeath(search);
 // MIA silences every environmental sound (#637, standard): `?miahush=off` is its kill switch.
 const miaHushOn = pickMiaHush(search);
+// Muffled indoors (#719, Options > Experimental, off by default): the battle outside
+// goes dull through the walls with the pilot on foot under a roof.
+const muffleOn = pickMuffle(search);
+/** The building the pilot is hiding in, as the muffle last heard it, and its city's roam world; null outdoors. */
+let muffleHome: { world: RoamRules['world']; building: number } | null = null;
 // The blast doors on the end wall sound as they open (#658, standard): `?doorsfx=off` is its kill switch.
 const blastDoorsOn = pickBlastDoors(search);
 // David's shield hit (#720, standard) on each hit the shield absorbs: `?shieldsfx=off` is its kill switch.
@@ -680,11 +687,16 @@ function learnedFor(city: CityBiome): LearnedRules | null {
 	return minds;
 }
 const roamWorlds = new WeakMap<CityBiome, RoamRules['world']>();
+/** `city` as the roam brain reads it: its streets and buildings, made once. */
+function roamWorldOf(city: CityBiome): RoamRules['world'] {
+	let world = roamWorlds.get(city);
+	if (!world) roamWorlds.set(city, (world = roamWorld(city.layout, city.proxies, windowSight)));
+	return world;
+}
 /** The city intruder's rules in `city`, the live table in them; null with ?roam=off. */
 function roamFor(city: CityBiome): RoamRules | null {
 	if (!roaming) return null;
-	let world = roamWorlds.get(city);
-	if (!world) roamWorlds.set(city, (world = roamWorld(city.layout, city.proxies, windowSight)));
+	const world = roamWorldOf(city);
 	const rules = roamRules(world, liveCityBehaviour, roamWhim(search), hearing ? ALERT : null);
 	const learned = learnedFor(city);
 	return learned ? { ...rules, learned } : rules;
@@ -1230,7 +1242,11 @@ function cityHit(): CityHit | null {
 					event,
 					distance: Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z),
 					force: strength ?? 1,
-					...(impactSound ? { pan: alarmVoice(at, camera).pan } : {})
+					...(impactSound ? { pan: alarmVoice(at, camera).pan } : {}),
+					// On the building the pilot hides in (#719): a thump through it, not muffled.
+					...(muffleHome && landsOn(muffleHome.world.buildings[muffleHome.building]!, at)
+						? { inside: true }
+						: {})
 				}
 			],
 			delayMs
@@ -2115,6 +2131,16 @@ engine.runRenderLoop(() => {
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning) ?? null;
 	const pilotNow = run.foot && run.footBefore ? lerpPilot(run.footBefore, run.foot, alpha) : null;
 	const footView = footStage?.frame(pilotNow, dt) ?? null;
+	// Muffled indoors (#719): on foot under a roof (the roam brain's check), the world outside goes dull.
+	if (muffleOn) {
+		const world = pilotNow && cityNow ? roamWorldOf(cityNow) : null;
+		const building = world && pilotNow ? shelterOf(world, pilotNow.position) : -1;
+		muffleHome = world && building >= 0 ? { world, building } : null;
+		engineSound.muffle(!!muffleHome);
+		// The building the pilot hides in, or -1, for a headless check.
+		const said = String(muffleHome?.building ?? -1);
+		if (document.body.dataset['muffle'] !== said) document.body.dataset['muffle'] = said;
+	}
 	// Minmei's cassette put on (#450): the cutscene's eye, behind the Zentraedi it took.
 	const tapeShot = cassetteShot(alpha);
 	// The shutters that started up or down this frame (#420).
@@ -2456,7 +2482,14 @@ engine.runRenderLoop(() => {
 				})
 				.catch((error: unknown) => console.error('Glass sounds could not load', error));
 		}
-		glassAudio?.frame(glassClock, heard);
+		// The panes of the building the pilot hides in break clear (#719).
+		const home = muffleHome?.building;
+		glassAudio?.frame(
+			glassClock,
+			home === undefined || !heard.length
+				? heard
+				: heard.map((h) => (h.building === home ? { ...h, inside: true } : h))
+		);
 		// A headless check's hand on the glass (tools): dev and test builds only.
 		if (import.meta.env.MODE !== 'production')
 			(globalThis as { __robotechGlass?: GlassKit }).__robotechGlass = glass;

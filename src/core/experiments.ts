@@ -150,6 +150,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			"Macross City's trees from before the Lux Art Studios grove: the old pines and firs, standing in the same spots",
 		issue: 632
 	}),
+	// `?muffle=on` (core/audio/muffle pickMuffle, ui/muffleAudio, ui/engineAudio's outside
+	// bus): on foot under a roof, the battle outside goes low and dull through the walls.
+	toggle({
+		param: 'muffle',
+		on: 'on',
+		label: 'Muffled indoors',
+		about:
+			'Duck into a building on foot and the battle outside goes low and dull through the walls; step back out and it snaps back',
+		issue: 719
+	}),
 	// `?sdf1=old` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b, mission/breach
 	// sdf1Layout): the new CGTrader SDF-1 is the standard since #595 (verdict B); this
 	// brings back the old one, the kill switch, until it is deleted.
