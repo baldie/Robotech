@@ -141,6 +141,119 @@ export function sweep(boxes: readonly Box[], from: Vec3, to: Vec3, radius: numbe
 	};
 }
 
+/** A sphere carried by a moving body, placed in the body's own frame (nose +Z, up +Y). */
+export interface Ball {
+	readonly at: Vec3;
+	readonly radius: number;
+}
+
+/** A body made of balls: the fighter's shape (#721, core/collision/fighterShape). */
+export type Shape = readonly Ball[];
+
+export interface ShapeSweep extends Sweep {
+	/** Where the shape last touched a box, on the touching ball's surface; null if it touched none. */
+	touch: Vec3 | null;
+}
+
+/** How far from the body's origin any of its balls reaches, metres. */
+export function shapeReach(shape: Shape): number {
+	let reach = 0;
+	for (const b of shape) reach = Math.max(reach, Math.hypot(b.at.x, b.at.y, b.at.z) + b.radius);
+	return reach;
+}
+
+/** How far the shape, turned by `orientation`, reaches along each world axis from its origin. */
+export function shapeExtent(shape: Shape, orientation: Quat): Vec3 {
+	const out = { x: 0, y: 0, z: 0 };
+	for (const b of shape) {
+		const at = rotateVector(orientation, b.at);
+		for (const a of AXES) out[a] = Math.max(out[a], Math.abs(at[a]) + b.radius);
+	}
+	return out;
+}
+
+/** The distance from `p` to the segment from `a` to `b`. */
+function toSegment(p: Vec3, a: Vec3, b: Vec3): number {
+	const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+	const dd = d.x * d.x + d.y * d.y + d.z * d.z;
+	const t =
+		dd > 0
+			? Math.max(0, Math.min(1, ((p.x - a.x) * d.x + (p.y - a.y) * d.y + (p.z - a.z) * d.z) / dd))
+			: 0;
+	return Math.hypot(p.x - a.x - d.x * t, p.y - a.y - d.y * t, p.z - a.z - d.z * t);
+}
+
+/**
+ * `sweep` for a body of several balls held at `orientation` (#721): the body's
+ * origin moves from `from` to `to` in substeps no longer than half its smallest
+ * ball's radius, and every ball that ends a substep inside a box pushes the
+ * whole body out with it. Only boxes the path comes within reach of are
+ * looked at: a box's bounding sphere against the path, worked out every call,
+ * so a box moved in place (a ruin sinking, #581) is never missed.
+ */
+export function sweepShape(
+	boxes: readonly Box[],
+	from: Vec3,
+	to: Vec3,
+	orientation: Quat,
+	shape: Shape
+): ShapeSweep {
+	const reach = shapeReach(shape);
+	const near = boxes.filter(
+		(b) => toSegment(b.center, from, to) < Math.hypot(b.half.x, b.half.y, b.half.z) + reach
+	);
+	if (!near.length) return { position: to, normal: null, touch: null };
+	const offsets = shape.map((b) => rotateVector(orientation, b.at));
+	let smallest = Infinity;
+	for (const b of shape) smallest = Math.min(smallest, b.radius);
+	const delta = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+	const steps = Math.max(1, Math.ceil(Math.hypot(delta.x, delta.y, delta.z) / (smallest / 2)));
+	let position = from;
+	let touch: Vec3 | null = null;
+	const pushed = { x: 0, y: 0, z: 0 };
+	for (let i = 0; i < steps; i++) {
+		const free = {
+			x: position.x + delta.x / steps,
+			y: position.y + delta.y / steps,
+			z: position.z + delta.z / steps
+		};
+		let next = free;
+		for (let pass = 0; pass < PASSES; pass++) {
+			let moved = false;
+			for (let k = 0; k < shape.length; k++) {
+				const o = offsets[k]!;
+				const r = shape[k]!.radius;
+				const ball = { x: next.x + o.x, y: next.y + o.y, z: next.z + o.z };
+				const hit = pushOut(near, ball, r);
+				if (!hit) continue;
+				moved = true;
+				next = {
+					x: next.x + hit.position.x - ball.x,
+					y: next.y + hit.position.y - ball.y,
+					z: next.z + hit.position.z - ball.z
+				};
+				touch = {
+					x: hit.position.x - hit.normal.x * r,
+					y: hit.position.y - hit.normal.y * r,
+					z: hit.position.z - hit.normal.z * r
+				};
+			}
+			if (!moved) break;
+		}
+		pushed.x += next.x - free.x;
+		pushed.y += next.y - free.y;
+		pushed.z += next.z - free.z;
+		position = next;
+	}
+	const length = Math.hypot(pushed.x, pushed.y, pushed.z);
+	if (length < SURFACE_EPSILON) return { position: to, normal: null, touch: null };
+	return {
+		position: tidy(position),
+		normal: tidy({ x: pushed.x / length, y: pushed.y / length, z: pushed.z / length }),
+		touch: touch && tidy(touch)
+	};
+}
+
 /** An axis-aligned box, world space. */
 export interface Bounds {
 	min: Vec3;

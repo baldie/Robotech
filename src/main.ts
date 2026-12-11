@@ -4,6 +4,7 @@ import { advance, createAccumulator, frameDelta, STEP_MS } from './core/loop';
 import { defaultTuning } from './core/flight/model';
 import { createArcadeModel } from './core/flight/arcade';
 import { createGraze, defaultGrazeTuning } from './core/collision/graze';
+import { pickFighterShape } from './core/collision/fighterShape';
 import { hullProxies } from './core/collision/sdf1b';
 import { pickSdf1, pickSpawn } from './core/sdf1';
 import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chase';
@@ -259,6 +260,7 @@ import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { pickBlastDoors } from './core/audio/blastDoors';
+import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
@@ -408,6 +410,8 @@ const death = pickDeath(search);
 const miaHushOn = pickMiaHush(search);
 // The blast doors on the end wall sound as they open (#658, standard): `?doorsfx=off` is its kill switch.
 const blastDoorsOn = pickBlastDoors(search);
+// David's shield hit (#720, standard) on each hit the shield absorbs: `?shieldsfx=off` is its kill switch.
+const shieldSfxOn = pickShieldSfx(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, standard since #619, `?spare=off`): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
@@ -690,6 +694,8 @@ const spaceRules: RunRules = {
 	},
 	flight: flightTuning,
 	graze: grazeTuning,
+	// The fighter in its own shape (#721); `?fighterbox=old`, the 7 m sphere again.
+	fighterShape: pickFighterShape(search),
 	shield: shieldOn ? shieldTuning : null,
 	// ?run=<metres> moves the start along the Prometheus deck (#93).
 	intro: intro ? pickIntroTuning(search) : null,
@@ -2005,7 +2011,8 @@ engine.runRenderLoop(() => {
 			break;
 		}
 		if (step.hit) {
-			shieldSound.hit(step.hit.strength);
+			// The shield absorbed it (#720): David's shield hit. Down, the hull took it: the warning alone.
+			if (shieldSfxOn && shieldAbsorbed(step.hit)) shieldSound.hit(step.hit.strength);
 			// The shield is down (#227): the hit lands hard. The run knocked the nose.
 			if (step.hit.down) {
 				graze.jolt(shieldTuning.downShake);
