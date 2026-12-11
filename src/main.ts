@@ -207,8 +207,15 @@ import type { FootIntent, Pilot } from './core/onfoot';
 import { lerpPilot } from './core/onfoot/lerp';
 import { createRadarHud } from './ui/hud/radar';
 import { pickRadarFoes, pickSpareRadar } from './core/onfoot/radar';
-import { lootOfSupply, pickRadarLoot, type LootPoint } from './core/onfoot/loot';
+import {
+	lootOfSupply,
+	pickEveryBeam,
+	pickRadarLoot,
+	protoculturePoints,
+	type LootPoint
+} from './core/onfoot/loot';
 import type { LootBeams } from './render/city/lootBeams';
+import type { SupplyKind } from './core/meters/supplies';
 import { fighterAim, fighterMuzzle, GUN, gunReady, type Shot } from './core/gun/gun';
 import {
 	aimLimits,
@@ -236,7 +243,14 @@ import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
 import { mountInstruments } from './ui/hud/instruments';
 import { createMeterBars } from './ui/hud/meterBars';
-import { createPickupWord, pickPickupWord } from './ui/hud/pickupWord';
+import {
+	createPickupWord,
+	pickAnnounce,
+	pickPickupWord,
+	KIT_WORD,
+	SUPPLY_WORD,
+	supplyBar
+} from './ui/hud/pickupWord';
 import {
 	DISC_NAME,
 	createDiscMark,
@@ -245,7 +259,7 @@ import {
 	pickDiscHud,
 	trackPanelHeight
 } from './ui/hud/discMark';
-import { KIT_NAME, kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
+import { kitForced, kitShown, pickKitHud } from './ui/hud/kitMark';
 import { meterBars, pickMeters, salvoLoaded } from './core/meters/meters';
 import { supplySeeds } from './core/city/supplies';
 import { pickSpare, riseOf, spareStaged, underAttack } from './core/spare/spare';
@@ -599,6 +613,23 @@ if (pickupWord) {
 		const lands = pickupWord.show('Protoculture', meters);
 		if (lands !== null) meterHud.holdGrowth(lands);
 	});
+}
+/** Every pickup says what it was (#840): standard; `?announce=off` is its kill switch. */
+const announce = pickAnnounce(search);
+/** A supply's word (#840), into the bar it filled: the bar's new ticks wait for it to land. */
+function saySupply(kind: SupplyKind) {
+	if (!pickupWord) return;
+	const bar = document.querySelector<HTMLElement>(`#meters [data-meter="${supplyBar(kind)}"]`);
+	const lands = pickupWord.show(SUPPLY_WORD[kind], bar);
+	if (lands !== null) meterHud.holdGrowth(lands);
+}
+/**
+ * The disc's or the repair kit's word onto its mark (#548, #620); with every
+ * pickup announced (#840), where it is when the mark is not shown.
+ */
+function sayMarked(word: string, mark: { shown(): boolean }, el: HTMLElement | null) {
+	if (mark.shown()) pickupWord?.show(word, el);
+	else if (announce) pickupWord?.show(word, null);
 }
 /**
  * The rules inside Macross City, however the fighter got there (#215): the
@@ -1134,6 +1165,8 @@ let lootBeams: LootBeams | null = null;
 /** Every pickup still to take (#556), and what it was gathered from. */
 let lootPoints: readonly LootPoint[] = [];
 let lootSaid = '';
+/** Every item's beam (#840): standard; `?beams=all-off` is the set before. */
+const everyBeam = pickEveryBeam(search);
 let lootAt = -Infinity;
 /**
  * Every pickup still to take in the city (#556), for the radar and the
@@ -1155,12 +1188,16 @@ function lootFrame(eye: Vec3, inCity: boolean) {
 	if (said !== lootSaid || now - lootAt > 500) {
 		lootSaid = said;
 		lootAt = now;
-		const points: LootPoint[] = [];
-		if (proto)
-			for (let id = 0; id < kit.layout.buildings.length; id++)
-				for (const p of proto.known(id) ?? [])
-					if (!proto.collected.has(p.id))
-						points.push({ id: p.id, kind: 'protoculture', x: p.x, y: p.y, z: p.z });
+		// The rubble's protoculture too, and none over a fallen building's floors (#840).
+		const down = kit.ruins?.ruins;
+		const points: LootPoint[] = proto
+			? protoculturePoints(
+					proto,
+					kit.layout.buildings.length,
+					(id) => down?.fallen(id) ?? false,
+					everyBeam
+				)
+			: [];
 		for (const s of run.supplies ?? [])
 			points.push({ id: `supply.${s.id}`, kind: lootOfSupply(s.kind), x: s.x, y: s.y, z: s.z });
 		if (r && !r.toolkit)
@@ -1764,6 +1801,14 @@ let cassetteAudioAsked = false;
 // switch; `?discshow=1` shows it for a capture.
 const discEl = pickDiscHud(search) ? document.querySelector<HTMLElement>('#disc') : null;
 const discMark = createDiscMark(discEl);
+// A headless capture's hand (tools only, #840): a pickup's word, raised as its pickup raises it.
+(globalThis as { __robotechSay?: (what: SupplyKind | 'disc' | 'kit') => void }).__robotechSay = (
+	what
+) => {
+	if (what === 'disc') sayMarked(DISC_NAME, discMark, discEl);
+	else if (what === 'kit') sayMarked(KIT_WORD, kitMark, kitEl);
+	else if (announce) saySupply(what);
+};
 const discShow = discForced(search);
 const instrumentsPanel = document.querySelector<HTMLElement>('#instruments');
 if ((discEl || kitEl) && instrumentsPanel)
@@ -2108,7 +2153,7 @@ engine.runRenderLoop(() => {
 				// MINMEI'S DISC flies onto the disc's mark over the panel (#548), shown at once
 				// to land on: on foot too, where the meters it would fly to are gone (#552).
 				discMark.update(true);
-				if (discMark.shown()) pickupWord?.show(DISC_NAME, discEl);
+				sayMarked(DISC_NAME, discMark, discEl);
 			}
 			document.body.dataset['cassette'] = run.cassette?.phase ?? '';
 		}
@@ -2125,7 +2170,7 @@ engine.runRenderLoop(() => {
 			// REPAIR KIT flies onto its mark in the disc's row (#620), shown at once to land on.
 			if (step.repair.taken) {
 				kitMark.update(true);
-				if (kitMark.shown()) pickupWord?.show(KIT_NAME, kitEl);
+				sayMarked(KIT_WORD, kitMark, kitEl);
 			}
 			document.body.dataset['repair'] = step.repair.repaired ? 'repaired' : 'kit';
 		}
@@ -2137,6 +2182,7 @@ engine.runRenderLoop(() => {
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {
 			shieldSound.chime();
+			if (announce) saySupply(step.supplied[step.supplied.length - 1]!.kind);
 			document.body.dataset['supplied'] = step.supplied.map((s) => `${s.kind}:${s.id}`).join(' ');
 		}
 		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
