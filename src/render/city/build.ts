@@ -34,6 +34,8 @@ import { BARRIER, PYLON } from '../../core/city/biome';
 import { ownersOf, rubbleShape } from '../../core/city/ruin';
 import { DEPOT } from '../../core/depot/depots';
 import { rubble } from './rubble';
+import { holdDress, type HoldDress } from '../../core/city/holdDress';
+import { drawHoldDress, holdCeiling } from './holdDress';
 import { groundSlabs } from '../../core/city/ground';
 import { PLANTER_TOP } from '../../core/city/dressing';
 import { BEACON_POST, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
@@ -62,6 +64,8 @@ export interface BuildOptions {
 	 * until it falls (render/city/ruinView.ts). Off, the city is as ever.
 	 */
 	readonly ruins?: boolean;
+	/** The hold dressed as a ship's inside (#670): standard; false with `?holddress=off`. */
+	readonly holdDress?: boolean;
 }
 
 /** A run of a tile's index buffer: `start` and `count` are indices, three a triangle. */
@@ -180,7 +184,12 @@ function tileOf(x: number, z: number): number {
 
 export function buildCity(
 	layout: CityLayout,
-	{ lowPower, palette: colours = PALETTE, ruins: withRuins = false }: BuildOptions
+	{
+		lowPower,
+		palette: colours = PALETTE,
+		ruins: withRuins = false,
+		holdDress: dressed = true
+	}: BuildOptions
 ): CityGeometry {
 	palette = colours.map(rgb);
 	const tiles = Array.from({ length: TILES_X * TILES_Z }, () => new Geo());
@@ -293,7 +302,7 @@ export function buildCity(
 	}
 	lanes(layout, markings);
 	deckLanes(layout, markings);
-	holdShell(layout, hold);
+	holdShell(layout, hold, dressed ? holdDress(layout) : null, lowPower);
 	for (const g of [...tiles, hold, markings]) g.place = IDENTITY;
 	// Each building's rubble (#454): its vertices baked into its body's tile, its
 	// triangles kept aside, within the body's own count.
@@ -1266,8 +1275,12 @@ function arrow(
 	}
 }
 
-/** Walls, ceiling and girders, and the window wall's sill and frame at +x. */
-function holdShell(layout: CityLayout, g: Geo) {
+/**
+ * Walls, ceiling and girders, and the window wall's sill and frame at +x.
+ * With `dress` (#670), the ceiling in bays with their lights, and what stands
+ * out of the walls and hangs from the ceiling.
+ */
+function holdShell(layout: CityLayout, g: Geo, dress: HoldDress | null, lowPower: boolean) {
 	const { x0, x1, z0, z1, ceiling, girderDepth } = CITY;
 	// One seed to each wall, so the three differ (#359).
 	const wall = (seed: number) => face(C.wall, P.holdPlate, { seed });
@@ -1277,13 +1290,15 @@ function holdShell(layout: CityLayout, g: Geo) {
 	g.quad([x1, 0, z1], [x0, 0, z1], [x0, ceiling, z1], [x1, ceiling, z1], wall(0.86));
 	// Flip the sides so they face in: built as an outside box, seen from within.
 	flipLast(g, 3);
-	g.quad(
-		[x0, ceiling, z1],
-		[x1, ceiling, z1],
-		[x1, ceiling, z0],
-		[x0, ceiling, z0],
-		face(C.ceiling, P.ceiling)
-	);
+	if (dress) holdCeiling(g, dress, C.ceiling);
+	else
+		g.quad(
+			[x0, ceiling, z1],
+			[x1, ceiling, z1],
+			[x1, ceiling, z0],
+			[x0, ceiling, z0],
+			face(C.ceiling, P.ceiling)
+		);
 	const girder = face(C.girder, P.plain);
 	// Main girders across the hold, ribs along it, pilasters down the walls.
 	for (const x of pilasters()) {
@@ -1348,6 +1363,7 @@ function holdShell(layout: CityLayout, g: Geo) {
 		bottom: true,
 		skip: ['z0', 'z1', 'x1']
 	});
+	if (dress) drawHoldDress(g, dress, lowPower);
 }
 
 /** Turns the last `n` quads to face the other way. */

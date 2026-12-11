@@ -46,7 +46,14 @@ export const SPARE = {
 	riseMs: 4200,
 	depth: 14,
 	/** The under-attack alert holds this long after the last round at the machine, ms. */
-	alertMs: 4000
+	alertMs: 4000,
+	/**
+	 * The spare waits (#674, standard; `?sparewait=off` is the kill switch):
+	 * up its bay as a Fighter on its wheels, and out of the Zentradi's world
+	 * until the pilot first climbs in (`Hangar.untouched`). Off, it comes up
+	 * standing in Guardian, a target from the moment it is up, as #451 had it.
+	 */
+	waits: true as boolean
 } as const;
 
 export type SpareTuning = typeof SPARE;
@@ -68,22 +75,39 @@ export interface Hangar {
 	readonly wreck: { readonly at: Vec3; readonly atMs: number } | null;
 	/** The run's clock when the intruder last fired on the parked machine, ms; -Infinity never. */
 	readonly firedAt: number;
+	/**
+	 * The spare is up its bay and nobody has climbed into it yet (#674): no
+	 * foe sees it, hunts it or fires on it, and nothing hurts it. The danger
+	 * is the pilot's on the way. From the first time they get in it is an
+	 * ordinary Veritech. Absent reads as false.
+	 */
+	readonly untouched?: boolean;
 }
 
 export function createHangar(t: SpareTuning = SPARE): Hangar {
 	return { spares: t.spares, bay: null, wreck: null, firedAt: -Infinity };
 }
 
+/** The spare is still out of the Zentradi's world (#674): up, or coming up, and never boarded. */
+export function untouched(h: Hangar | null): boolean {
+	return !!h?.untouched;
+}
+
 const spareWord = (search: string) =>
 	new URLSearchParams(search).get('spare')?.trim().toLowerCase();
+
+const offWord = (word: string | undefined) => word === 'off' || word === '0' || word === 'false';
 
 /**
  * The spare Veritech (#451, standard since #619): the tuning; null with
  * `?spare=off`. `?spare=bay` stages the spare coming up (`spareStaged`).
+ * `?sparewait=off` (#674's kill switch) brings it up as #451 had it: standing
+ * in Guardian, and a target from the moment it is up.
  */
 export function pickSpare(search: string): SpareTuning | null {
-	const word = spareWord(search);
-	return word === 'off' || word === '0' || word === 'false' ? null : SPARE;
+	if (offWord(spareWord(search))) return null;
+	const wait = new URLSearchParams(search).get('sparewait')?.trim().toLowerCase();
+	return offWord(wait) ? { ...SPARE, waits: false } : SPARE;
 }
 
 /**

@@ -3,6 +3,9 @@ import { cityLayout, overhangs } from '../../core/city/layout';
 import { levelsOf, macrossCity } from '../../core/city/levels';
 import { buildCity, capped, TILES_X, TILES_Z, triangleCounts } from './build';
 import { budgetChecks } from './build.checks';
+import { Geo, P } from './geometry';
+import { drawHoldDress } from './holdDress';
+import { holdDress } from '../../core/city/holdDress';
 
 const layout = cityLayout(5);
 const full = buildCity(layout, { lowPower: false });
@@ -114,6 +117,52 @@ describe('buildCity', () => {
 		let n = 0;
 		for (let i = 2; i < full.hold.faces.length; i += 4) if (full.hold.faces[i] === 20) n++;
 		expect(n).toBe(12);
+	});
+});
+
+describe('the hold dressing (#670)', () => {
+	const bare = buildCity(layout, { lowPower: false, holdDress: false });
+	const patterns = (g: typeof full.hold) => {
+		const seen = new Set<number>();
+		for (let i = 2; i < g.faces.length; i += 4) seen.add(g.faces[i]!);
+		return seen;
+	};
+
+	it('cuts the ceiling into lit bays and hangs the dressing in the hold, in its one mesh', () => {
+		expect(patterns(full.hold)).toContain(P.holdCeiling);
+		expect(patterns(full.hold)).toContain(P.hazard);
+		expect(patterns(full.hold)).not.toContain(P.ceiling);
+		expect(full.tiles.map((t) => t.triangleCount)).toEqual(bare.tiles.map((t) => t.triangleCount));
+		expect(full.hold.triangleCount - bare.hold.triangleCount).toBeGreaterThan(1500);
+	});
+
+	it('leaves the hold as it was with ?holddress=off', () => {
+		expect(patterns(bare.hold)).toContain(P.ceiling);
+		expect(patterns(bare.hold)).not.toContain(P.holdCeiling);
+		expect(bare.hold.triangleCount).toBeLessThan(full.hold.triangleCount);
+	});
+
+	it('turns every triangle of the dressing to face the way its normals do, so none is culled', () => {
+		const g = new Geo();
+		drawHoldDress(g, holdDress(layout), false);
+		const p = g.positions,
+			n = g.normals;
+		let wrong = 0;
+		for (let t = 0; t < g.indices.length; t += 3) {
+			const [i, j, k] = [g.indices[t]! * 3, g.indices[t + 1]! * 3, g.indices[t + 2]! * 3];
+			// Geo.quad's convention: a face looks along cross(c - a, b - a).
+			const u = [p[k]! - p[i]!, p[k + 1]! - p[i + 1]!, p[k + 2]! - p[i + 2]!];
+			const v = [p[j]! - p[i]!, p[j + 1]! - p[i + 1]!, p[j + 2]! - p[i + 2]!];
+			const c = [
+				u[1]! * v[2]! - u[2]! * v[1]!,
+				u[2]! * v[0]! - u[0]! * v[2]!,
+				u[0]! * v[1]! - u[1]! * v[0]!
+			];
+			const sum = [0, 1, 2].map((a) => n[i + a]! + n[j + a]! + n[k + a]!);
+			if (c[0]! * sum[0]! + c[1]! * sum[1]! + c[2]! * sum[2]! < 0) wrong++;
+		}
+		expect(g.triangleCount).toBeGreaterThan(1000);
+		expect(wrong).toBe(0);
 	});
 });
 
