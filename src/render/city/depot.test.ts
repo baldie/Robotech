@@ -10,6 +10,7 @@ import {
 	DEPOT_FITTING_TRIANGLES,
 	DEPOT_TRIANGLES,
 	fittings,
+	KIT_MODEL_TRIANGLES,
 	TOOLKIT_TRIANGLES
 } from './depotView';
 import { geometry } from './supplyView';
@@ -57,6 +58,26 @@ describe('the depots’ cost (#446)', () => {
 			}
 		}
 		expect(carriedGeometry().positions.length / 9).toBe(TOOLKIT_TRIANGLES);
-		expect(DEPOT_TRIANGLES).toBe(DEPOT.max * DEPOT_FITTING_TRIANGLES + TOOLKIT_TRIANGLES);
+		expect(DEPOT_TRIANGLES).toBeGreaterThanOrEqual(
+			DEPOT.max * DEPOT_FITTING_TRIANGLES + TOOLKIT_TRIANGLES
+		);
+	});
+
+	it('with the kit model (#756), the racks drop their code box and one model fits the same reserve', () => {
+		for (const seed of [29, 11, 7]) {
+			const city = withDepots(macrossCity(seed));
+			for (const d of depotsOf(city)) {
+				const g = geometry();
+				fittings(g, d, d.ground + DEPOT.height, false);
+				expect(g.positions.length / 9).toBeLessThanOrEqual(
+					DEPOT_FITTING_TRIANGLES - TOOLKIT_TRIANGLES
+				);
+			}
+		}
+		expect(DEPOT_TRIANGLES).toBeGreaterThanOrEqual(
+			DEPOT.max * (DEPOT_FITTING_TRIANGLES - TOOLKIT_TRIANGLES) + KIT_MODEL_TRIANGLES
+		);
+		// A small pickup: a few hundred triangles, not the source's thousands.
+		expect(KIT_MODEL_TRIANGLES).toBeLessThanOrEqual(250);
 	});
 });

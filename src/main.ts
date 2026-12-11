@@ -184,6 +184,7 @@ import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { VERITECH } from './core/combat/damage';
 import type { StepAudio } from './ui/stepAudio';
+import { pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { Vec3 } from './core/math';
@@ -205,6 +206,7 @@ import {
 	bodyYawToward,
 	clampAim,
 	pickMouseAim,
+	pickMouseTurn,
 	screenToAim,
 	type Lens,
 	type Sight
@@ -386,6 +388,7 @@ let guardianCode = guardianTuning ? await importGuardianCode() : null;
  * switch, is #360's mouse that does neither.
  */
 const mouseAim = pickMouseAim(search);
+const mouseTurn = pickMouseTurn(search);
 /** The gun pod in Fighter (#547): on, unless `?fightergun=off`, a debug kill switch. */
 const fighterGun = new URLSearchParams(search).get('fightergun') !== 'off';
 /** Looking up and down in Guardian and Battloid (#546): on, `?looktilt=off` a debug kill switch. */
@@ -1244,6 +1247,7 @@ type CityHit = (
  */
 /** The pilot's footsteps (#416), fetched the first time the pilot gets out. */
 let stepAudio: StepAudio | null = null;
+const jumpSfxOn = pickJumpSfx(search);
 let stepAudioAsked = false;
 /** The shutters' sounds (#420), fetched with the footsteps. */
 let doorAudio: DoorAudio | null = null;
@@ -1858,7 +1862,7 @@ function sightNow(): Sight | null {
 	if (!at) return null;
 	const l = lens();
 	const limits = aimLimits(l);
-	return { point: clampAim(screenToAim(at, l), limits), limits };
+	return { point: clampAim(screenToAim(at, l), limits), limits, cone: mouseTurn };
 }
 /** Radians a pixel spans, down the middle of the screen: tracers keep a visible width. */
 function pixelAngle(): number {
@@ -1947,6 +1951,8 @@ engine.runRenderLoop(() => {
 		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
 		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed))
 			pilotStep(run.foot.position, step.foot.landed);
+		// David's pilot_jump (#757) on the push off; `?jumpsfx=off` is its kill switch.
+		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
 		const street = breakablesNow();
 		const gunShots =
