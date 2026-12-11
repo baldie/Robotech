@@ -7,6 +7,7 @@ import { G } from '../arrival/debris';
 import type { Biome } from '../city/pick';
 import { smoothstep } from '../math';
 import { defaultCoverTuning, pickCrouch, type CoverTuning } from './cover';
+import { defaultHopTuning, pickHop, type HopTuning } from './hop';
 
 export interface GuardianTuning {
 	/** Seconds for the whole transform, either way. */
@@ -71,6 +72,8 @@ export interface GuardianTuning {
 	battloid: BattloidTuning;
 	/** Battloid takes cover (#689, ./cover); absent or null with `?crouch=off`. */
 	cover?: CoverTuning | null;
+	/** Battloid's thruster hop (#705, ./hop); absent or null with `?hop=off`. */
+	hop?: HopTuning | null;
 }
 
 /**
@@ -89,6 +92,11 @@ export interface BattloidTuning {
 	strafeSpeed: number;
 	turnRate: number;
 	groundResponse: number;
+	/**
+	 * Upward m/s^2 with boost held in the air (#705): none. Guardian's leg
+	 * thrusters out-lift gravity; a Battloid's only lift is its hop (./hop).
+	 */
+	hoverThrust: number;
 	stepUp: number;
 	strideLength: number;
 	maxCadence: number;
@@ -106,6 +114,7 @@ export const defaultBattloidTuning: BattloidTuning = {
 	strafeSpeed: 9,
 	turnRate: 95,
 	groundResponse: 0.6,
+	hoverThrust: 0,
 	stepUp: 1.6,
 	strideLength: 6.5,
 	maxCadence: 1.6,
@@ -142,7 +151,8 @@ export const defaultGuardianTuning: GuardianTuning = {
 	parkFootHeight: 7.9,
 	canopySeconds: 0.9,
 	battloid: defaultBattloidTuning,
-	cover: defaultCoverTuning
+	cover: defaultCoverTuning,
+	hop: defaultHopTuning
 };
 
 /**
@@ -172,6 +182,7 @@ export function tuningAt(t: GuardianTuning, stand: number, park = 0, crouch = 0)
 		strafeSpeed: mix('strafeSpeed'),
 		turnRate: mix('turnRate'),
 		groundResponse: mix('groundResponse'),
+		hoverThrust: mix('hoverThrust'),
 		stepUp: mix('stepUp'),
 		strideLength: mix('strideLength'),
 		maxCadence: mix('maxCadence'),
@@ -190,8 +201,12 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 	if (biome !== 'city') return null;
 	const raw = new URLSearchParams(search).get('guardian')?.trim().toLowerCase();
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
-	// Cover (#689): standard, `?crouch=off` the kill switch.
-	return { ...defaultGuardianTuning, cover: pickCrouch(search) ? defaultCoverTuning : null };
+	// Cover (#689) and the hop (#705): standard, `?crouch=off` and `?hop=off` the kill switches.
+	return {
+		...defaultGuardianTuning,
+		cover: pickCrouch(search) ? defaultCoverTuning : null,
+		hop: pickHop(search) ? defaultHopTuning : null
+	};
 }
 
 export type Form = 'fighter' | 'guardian' | 'battloid';
@@ -229,6 +244,8 @@ export interface ModeState {
 	readonly crouch?: number;
 	/** Ms left up out of cover after firing from it, before it ducks back (#689). */
 	readonly peekMs?: number;
+	/** Seconds left in the hop's burn (#705, ./hop). Absent reads as 0. */
+	readonly hop?: number;
 }
 
 export function createMode(): ModeState {

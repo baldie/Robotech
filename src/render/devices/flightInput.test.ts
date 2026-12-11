@@ -1119,3 +1119,51 @@ describe('strafing on the ground (#657)', () => {
 		expect(step.ground).toBeUndefined();
 	});
 });
+
+describe('Battloid’s thruster hop (#705)', () => {
+	beforeEach(() => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
+	});
+
+	it('Space hops once a press, in the step’s intent; a repeat is no press', () => {
+		expect(emit(canvas, 'keydown', { code: 'Space' }).defaultPrevented).toBe(true);
+		expect(input.sampleStep(16).hop).toBe(true);
+		expect(input.sampleStep(16).hop).toBeUndefined();
+		emit(canvas, 'keydown', { code: 'Space', repeat: true });
+		expect(input.sampleStep(16).hop).toBeUndefined();
+		emit(canvas, 'keyup', { code: 'Space' });
+	});
+
+	it('leaves Space to the page without Guardian, and to the pilot’s jump on foot', () => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement);
+		expect(emit(canvas, 'keydown', { code: 'Space' }).defaultPrevented).toBe(false);
+		expect(input.sampleStep(16).hop).toBeUndefined();
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, { guardian: true });
+		input.setFoot(true);
+		emit(canvas, 'keydown', { code: 'Space' });
+		input.setFoot(false);
+		expect(input.sampleStep(16).hop).toBeUndefined();
+	});
+
+	it('the pad’s X and the on-screen button hop too', () => {
+		const p = pad(0);
+		pads = [p];
+		input.pollFrame();
+		p.buttons[2] = { pressed: true, value: 1 };
+		input.pollFrame();
+		expect(input.sampleStep(16).hop).toBe(true);
+		input.pollFrame();
+		expect(input.sampleStep(16).hop).toBeUndefined();
+		input.pressHop();
+		expect(input.sampleStep(16).hop).toBe(true);
+	});
+
+	it('a reset forgets a press', () => {
+		input.pressHop();
+		input.clear();
+		expect(input.sampleStep(16).hop).toBeUndefined();
+	});
+});

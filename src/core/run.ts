@@ -543,7 +543,12 @@ export interface RunStep {
 	 */
 	readonly hit: ShieldHit | null;
 	/** What Guardian's feet did this step (#218), while it steps the craft. */
-	readonly guardian?: { readonly footfall: boolean; readonly landed: number | null };
+	readonly guardian?: {
+		readonly footfall: boolean;
+		readonly landed: number | null;
+		/** Battloid pushed off on a thruster hop this step (#705). Absent: no. */
+		readonly hopped?: true;
+	};
 	/**
 	 * The gun pod this step (#220): the rounds it fired, for the tracers, and
 	 * what the rounds that landed on the intruder did (core/combat/damage).
@@ -2082,7 +2087,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			},
 			contact: null,
 			hit: null,
-			guardian: { footfall: step.footfall, landed: step.landed },
+			guardian: {
+				footfall: step.footfall,
+				landed: step.landed,
+				...('hopped' in step && step.hopped ? { hopped: true as const } : {})
+			},
 			...(onFoot.event ? { foot: onFoot.event } : {})
 		};
 		const taped =
