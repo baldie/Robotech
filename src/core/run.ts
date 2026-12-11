@@ -52,7 +52,7 @@ import {
 	type ShieldTuning
 } from './collision/shield';
 import { stepGravity, type GravityTuning } from './flight/gravity';
-import type { Box, Shape } from './collision/proxy';
+import { raycast, type Box, type Shape } from './collision/proxy';
 import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
 import type { stepGuardian } from './guardian/guardian';
@@ -102,7 +102,24 @@ import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { canKneel, coverFacing, inCover, stepCover, type CoverOffer } from './guardian/cover';
-import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
+import { REACH_AT, reachLean, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
+import {
+	carToLift,
+	flightAt,
+	liftedCar,
+	liftHand,
+	liftHeld,
+	liftPhase,
+	stepLift,
+	stepThrown,
+	throwVelocity,
+	yawOf,
+	type CarPose,
+	type LetGo,
+	type LiftState,
+	type ThrownCar,
+	type ThrowTuning
+} from './guardian/throwCar';
 import {
 	cancelFlip,
 	carToFlip,
@@ -234,7 +251,7 @@ import {
 	type Waves,
 	type WaveTuning
 } from './waves/waves';
-import { clamp, dot, length, rotateVector, sub, type Vec3 } from './math';
+import { clamp, dot, length, rotateVector, smoothstep, sub, type Vec3 } from './math';
 
 export interface RunRules {
 	readonly fly: FlightModel;
@@ -435,6 +452,17 @@ export interface RunRules {
 		readonly placements: readonly Placement[];
 		readonly tuning: FlipTuning;
 	} | null;
+	/**
+	 * A Battloid picks up a car and throws it (#702, guardian/throwCar): the
+	 * city's parked cars (the same list as `cars`, by index), and which are
+	 * whole still (not dented, burnt out or knocked over). Absent or null
+	 * (Options > Experimental off, or no city): no car is ever picked up.
+	 */
+	readonly lift?: {
+		readonly cars: readonly Placement[];
+		readonly tuning: ThrowTuning;
+		readonly whole?: (car: number) => boolean;
+	} | null;
 }
 
 export interface Run {
@@ -499,6 +527,11 @@ export interface Run {
 	 */
 	readonly flips?: readonly CarFlip[];
 	readonly flipping?: number | null;
+	/**
+	 * The cars a Battloid has let go of this run (#702, guardian/throwCar):
+	 * in the air, or come down where they lie. Absent: none.
+	 */
+	readonly thrown?: readonly ThrownCar[];
 	/** The pilot a step back, to draw them between steps. */
 	readonly footBefore: Pilot | null;
 	/**
@@ -666,6 +699,18 @@ export interface RunStep {
 	 * collect (main.ts, core/onfoot/protoculture `take`).
 	 */
 	readonly reached?: ReachTarget;
+	/**
+	 * Cars thrown this step (#702, guardian/throwCar): one let go (thrown, or
+	 * dropped by a cancel), those that struck a foe and what the strike did,
+	 * and those that came down, where.
+	 */
+	readonly hurled?: {
+		readonly letGo: boolean;
+		readonly struck: readonly Vec3[];
+		readonly events: readonly HitEvent[];
+		readonly killedAt?: Vec3;
+		readonly landed: readonly { readonly car: number; readonly pose: CarPose }[];
+	};
 }
 
 /**
@@ -848,7 +893,10 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const step = stepEscorts(led, rules);
 	const done = advanceWaves(
 		scavenge(
-			backblast(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
+			backblast(
+				reckon(launch(hurl(fire(step, input, rules, sight), rules), input, rules), rules),
+				rules
+			),
 			rules
 		),
 		rules
@@ -1711,7 +1759,9 @@ export function coverNow(run: Run, rules: RunRules): CoverOffer {
 	const flips = run.flips ?? [];
 	const lying = flippedAhead(cars.placements, flips, run.clock, at, soles, forward, cars.tuning);
 	const best = wall === null ? lying : lying === null ? wall : Math.max(wall, lying);
-	const car = carToFlip(cars.placements, flips, at, soles, forward, cars.tuning);
+	const car = carToFlip(cars.placements, flips, at, soles, forward, cars.tuning, (i) =>
+		liftTaken(run, i)
+	);
 	if (car && (best === null || car.cos > best)) return 'flip';
 	return best !== null ? 'cover' : null;
 }
@@ -1726,7 +1776,9 @@ function flipNow(run: Run, rules: RunRules): { car: number; side: 1 | -1 } | nul
 	const soles =
 		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
 	const forward = rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
-	return carToFlip(cars.placements, run.flips ?? [], at, soles, forward, cars.tuning);
+	return carToFlip(cars.placements, run.flips ?? [], at, soles, forward, cars.tuning, (i) =>
+		liftTaken(run, i)
+	);
 }
 
 /**
@@ -1843,6 +1895,287 @@ function reachedOut(step: RunStep, target: ReachTarget, rules: RunRules): RunSte
 	if (target.kind === 'tape' && run.cassette?.phase === 'shelf')
 		return { ...useTape(step, 'take', rules), reached: target };
 	return { ...step, reached: target };
+}
+
+/** The mode with the lift `lift`, or none (#702). */
+function withLift(mode: ModeState, lift: LiftState | null): ModeState {
+	if (lift) return { ...mode, lift };
+	const out: { -readonly [K in keyof ModeState]: ModeState[K] } = { ...mode };
+	delete out.lift;
+	return out;
+}
+
+/**
+ * A car out of reach of the pick-up (#702): the one in the hand, or one let
+ * go already (in the air, or come down a wreck). #704's flip skips them too.
+ */
+function liftTaken(run: Run, car: number): boolean {
+	return run.mode?.lift?.car === car || !!run.thrown?.some((c) => c.car === car);
+}
+
+/** A machine's soles: its pivot less its foot height, as the kneel has it. */
+function solesOf(run: Run, guardian: NonNullable<RunRules['guardian']>): number {
+	const mode = run.mode!;
+	const t = tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0);
+	return run.craft.position.y - t.footHeight;
+}
+
+/**
+ * The car the context button picks up now (#702, guardian/throwCar): the
+ * whole car most squarely in front of a Battloid on its feet, out of cover,
+ * not reaching in and not holding one already; or null. A car flipped onto
+ * its side (#704) stays where it was left. main.ts shows *Pick up*.
+ */
+export function liftNow(run: Run, rules: RunRules): number | null {
+	const lift = rules.lift;
+	const guardian = rules.guardian;
+	if (!lift || !guardian || !run.mode || run.foot || !canKneel(run.mode)) return null;
+	const mode = run.mode;
+	if (mode.cover || mode.reach || mode.lift) return null;
+	const flipped = new Set((run.flips ?? []).map((f) => f.car));
+	return carToLift(
+		lift.cars,
+		(i) => flipped.has(i) || liftTaken(run, i) || !(lift.whole?.(i) ?? true),
+		run.craft.position,
+		solesOf(run, guardian),
+		forwardOf(run.craft),
+		lift.tuning
+	);
+}
+
+/** A car is up in the hand, waiting (#702): the button reads *Throw*, and the trigger throws it. */
+export function throwReady(run: Run, rules: RunRules): boolean {
+	const t = rules.lift?.tuning;
+	return !!t && !run.foot && liftHeld(run.mode?.lift, t);
+}
+
+/** Where a car in the hand is now (#702), for main.ts to draw and the arm to hold. */
+export function carInHand(run: Run, rules: RunRules): { car: number; pose: CarPose } | null {
+	const lift = rules.lift;
+	const guardian = rules.guardian;
+	const held = run.mode?.lift;
+	if (!lift || !guardian || !held || held.follow !== undefined) return null;
+	const p = lift.cars[held.car];
+	if (!p) return null;
+	return {
+		car: held.car,
+		pose: liftedCar(
+			held,
+			p,
+			run.craft.position,
+			solesOf(run, guardian),
+			forwardOf(run.craft),
+			lift.tuning
+		)
+	};
+}
+
+/**
+ * The left arm for a lift (#702, render/transform ArmReach): out to the car
+ * and under it, and the body leaning in after the hand while it braces, as a
+ * reach in does (#701), easing back upright as the car comes up.
+ */
+export function liftArm(
+	run: Run,
+	rules: RunRules
+): { amount: number; target: Vec3; lean: number } | null {
+	const lift = rules.lift;
+	const guardian = rules.guardian;
+	const held = run.mode?.lift;
+	if (!lift || !guardian || !held) return null;
+	const p = lift.cars[held.car];
+	if (!p) return null;
+	const t = lift.tuning;
+	const at = run.craft.position;
+	const forward = forwardOf(run.craft);
+	const soles = solesOf(run, guardian);
+	const hand = liftHand(held, p, at, soles, forward, t);
+	const phase = liftPhase(held, t);
+	const reach = guardian.tuning.reach;
+	const bent =
+		phase === 'brace'
+			? hand.amount
+			: phase === 'grip'
+				? 1
+				: phase === 'lift'
+					? 1 - smoothstep(0, t.liftMs * 0.5, held.ms - t.braceMs - t.gripMs)
+					: 0;
+	const grip =
+		bent > 0 && reach ? liftHand({ ...held, ms: t.braceMs }, p, at, soles, forward, t) : null;
+	const lean =
+		grip && reach
+			? reachLean(
+					{
+						target: {
+							id: 'car',
+							kind: 'protoculture',
+							through: 'rubble',
+							hand: grip.target,
+							building: -1
+						},
+						ms: reach.extendMs,
+						got: false,
+						low: true,
+						soles
+					},
+					at,
+					forward,
+					reach
+				) * bent
+			: 0;
+	return { amount: hand.amount, target: hand.target, lean };
+}
+
+/**
+ * Where a car thrown from `from` goes (#702): at the foe nearest the gun's
+ * line within `assistDeg` (level) and `range`, led by where it is going; else
+ * where the gun's line meets the city, or `range` down it.
+ */
+function throwTarget(run: Run, rules: RunRules, sight: Sight | null, from: Vec3): Vec3 {
+	const t = rules.lift!.tuning;
+	const guardian = rules.guardian!;
+	const line = guardian.aim?.(
+		run.craft,
+		run.mode?.stand ?? 1,
+		sight?.point ?? null,
+		run.look ?? 0
+	) ?? {
+		origin: run.craft.position,
+		direction: forwardOf(run.craft)
+	};
+	const flat = Math.hypot(line.direction.x, line.direction.z) || 1;
+	const fx = line.direction.x / flat,
+		fz = line.direction.z / flat;
+	const cone = Math.cos((t.assistDeg * Math.PI) / 180);
+	let best: Lead | null = null;
+	let bestCos = cone;
+	for (const foe of foesOf(run)) {
+		if (!foe) continue;
+		const dx = foe.position.x - from.x,
+			dz = foe.position.z - from.z;
+		const d = Math.hypot(dx, dz);
+		if (d < 1 || d > t.range) continue;
+		const cos = (dx * fx + dz * fz) / d;
+		if (cos >= bestCos) {
+			best = foe;
+			bestCos = cos;
+		}
+	}
+	if (best) {
+		const p = best.position;
+		const d = Math.hypot(p.x - from.x, p.z - from.z);
+		const s = Math.max(d / t.speed, 0.3);
+		const k = (s * 1000) / STEP_MS;
+		return {
+			x: p.x + (p.x - best.before.x) * k,
+			y: p.y + (p.y - best.before.y) * k,
+			z: p.z + (p.z - best.before.z) * k
+		};
+	}
+	// The line from the camera starts behind the machine: look for what it
+	// meets only past the hand, not a lamp post beside the lens.
+	const past = Math.max(0, dot(sub(from, line.origin), line.direction) + 3);
+	const start = {
+		x: line.origin.x + line.direction.x * past,
+		y: line.origin.y + line.direction.y * past,
+		z: line.origin.z + line.direction.z * past
+	};
+	const reach = Math.min(t.range, 90);
+	const d = past + (raycast(guardian.ground, start, line.direction, reach) ?? reach);
+	return {
+		x: line.origin.x + line.direction.x * d,
+		y: line.origin.y + line.direction.y * d,
+		z: line.origin.z + line.direction.z * d
+	};
+}
+
+/**
+ * A car let go (#702): thrown, it leaves the hand at the wind-up's end at
+ * `throwVelocity`; dropped by a cancel, it falls from where it was.
+ */
+function carLetGo(run: Run, rules: RunRules, sight: Sight | null, letGo: LetGo): ThrownCar | null {
+	const lift = rules.lift!;
+	const guardian = rules.guardian!;
+	const p = lift.cars[letGo.lift.car];
+	if (!p) return null;
+	const forward = forwardOf(run.craft);
+	const pose = liftedCar(
+		letGo.lift,
+		p,
+		run.craft.position,
+		solesOf(run, guardian),
+		forward,
+		lift.tuning
+	);
+	const v = letGo.thrown
+		? throwVelocity(pose.centre, throwTarget(run, rules, sight, pose.centre), lift.tuning)
+		: { x: 0, y: 0, z: 0 };
+	return {
+		car: letGo.lift.car,
+		from: pose.centre,
+		v,
+		at: run.clock,
+		yaw: letGo.thrown ? yawOf(forward) + Math.PI / 2 : pose.yaw,
+		spin: letGo.thrown ? lift.tuning.spin : 0
+	};
+}
+
+/**
+ * The cars in the air (#702), after the foes have moved: each strikes the
+ * first foe it passes, once, as a heavy round (`damage`), and comes down a
+ * wreck on the street or a roof. What they did is `hurled`.
+ */
+function hurl(step: RunStep, rules: RunRules): RunStep {
+	const lift = rules.lift;
+	const guardian = rules.guardian;
+	const flying = step.run.thrown?.filter((c) => !c.landed);
+	if (!lift || !guardian || !flying?.length) return step;
+	let run = step.run;
+	const struck: Vec3[] = [];
+	const landed: { car: number; pose: CarPose }[] = [];
+	let events: readonly HitEvent[] = step.hurled?.events ?? [];
+	let killedAt: Vec3 | null = null;
+	const ground = guardian.ground;
+	const world = {
+		foes: foesOf(run).map((f) => f?.position ?? null),
+		walls: ground,
+		floor: (at: Vec3) => {
+			const drop = heightAbove(ground, at);
+			return Number.isFinite(drop) ? at.y - drop : -Infinity;
+		}
+	};
+	const thrown = (run.thrown ?? []).map((c) => {
+		const p = lift.cars[c.car];
+		if (c.landed || !p) return c;
+		const out = stepThrown(c, p, run.clock, STEP_MS, world, lift.tuning);
+		if (out.struck) {
+			struck.push(out.struck.at);
+			const hit = hitFoe(run, out.struck.foe, 1, lift.tuning.damage);
+			run = hit.run;
+			events = [...events, ...hit.events];
+			if (hit.events.includes('killed')) killedAt ??= hit.at;
+		}
+		if (out.landed) landed.push({ car: c.car, pose: out.landed });
+		return out.car;
+	});
+	return {
+		...step,
+		run: { ...run, thrown },
+		hurled: {
+			letGo: step.hurled?.letGo ?? false,
+			struck,
+			events,
+			...(killedAt ? { killedAt } : {}),
+			landed
+		}
+	};
+}
+
+/** Where every car a Battloid has let go is now (#702): in the air or down, for main.ts to draw. */
+export function thrownCars(run: Run, rules: RunRules): { car: number; pose: CarPose }[] {
+	const t = rules.lift?.tuning;
+	if (!t || !run.thrown?.length) return [];
+	return run.thrown.map((c) => ({ car: c.car, pose: flightAt(c, run.clock, t) }));
 }
 
 /** In cover (#689): a Battloid down on its knee behind something. For the shield's recharge (#692). */
@@ -2089,7 +2422,13 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	// With the meters (#442) it fires while it has charge.
 	const charged = !run.meters || gunCharged(run.meters, rules.meters ?? undefined);
 	const fighterAim = rules.guardian.fighterAim;
-	const ready = gunReady(run.mode, !!fighterAim) && flying(run.mission) && !run.foot && charged;
+	// A car in the hand (#702): the trigger throws it, and the gun waits out the follow-through.
+	const ready =
+		gunReady(run.mode, !!fighterAim) &&
+		flying(run.mission) &&
+		!run.foot &&
+		charged &&
+		!run.mode?.lift;
 	const line = !ready
 		? null
 		: run.mode!.form === 'fighter'
@@ -2177,9 +2516,28 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// Reaching in (#701): in cover the button stands it up; otherwise a pickup
 	// in front wins over the wall it is behind. While it reaches, the button rests.
 	const reaching = !!run.mode?.reach;
-	const reach = offer || fix || covering === 'rise' || reaching ? null : reachNow(run, rules);
-	const cover = reach || reaching ? null : covering;
-	const exitPress = pressed && !offer && !fix && !cover && !reach && !reaching && !watching;
+	// Picking up a car (#702): with one in the hand, the button throws it once
+	// it is up and rests till then; nothing else is offered.
+	const lifting = !!run.mode?.lift;
+	const reach =
+		offer || fix || covering === 'rise' || reaching || lifting ? null : reachNow(run, rules);
+	// A car squarely in front is picked up, over a wall or a car beside it
+	// (flipped, #704); a pickup in a window (#701) wins over it.
+	const pickUp =
+		offer || fix || covering === 'rise' || reach || reaching || lifting
+			? null
+			: liftNow(run, rules);
+	const cover = reach || reaching || lifting || pickUp !== null ? null : covering;
+	const exitPress =
+		pressed &&
+		!offer &&
+		!fix &&
+		!cover &&
+		!reach &&
+		!reaching &&
+		!lifting &&
+		pickUp === null &&
+		!watching;
 	const firing = input.fire?.() ?? false;
 	const footIntent = watching ? null : walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
@@ -2249,6 +2607,26 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			guardian.tuning.reach
 		));
 	}
+	// A car picked up and thrown (#702): the press, the throw (the button or
+	// the trigger once it is up), and moving cutting it short.
+	let letGo: LetGo | null = null;
+	if (mode && rules.lift && guardian && live && !out) {
+		const was = mode.lift ?? null;
+		const lifted = stepLift(
+			was,
+			{
+				press: pressed ? pickUp : null,
+				call: (pressed && lifting) || firing,
+				firing,
+				intent,
+				able: canKneel(mode) && !mode.cover && !mode.reach
+			},
+			STEP_MS,
+			rules.lift.tuning
+		);
+		letGo = lifted.letGo;
+		if (lifted.lift !== was) mode = withLift(mode, lifted.lift);
+	}
 	const wheeled = !!wheels && !!mode && !grounded(mode);
 	if (guardian && mode && live && (grounded(mode) || wheeled)) {
 		// Parked, it stands where it was left (#222); a spare rides its lift up (#451).
@@ -2285,10 +2663,13 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			if (wheels) wheels = { ...wheels, throttle: read.throttle };
 		}
 		const flipState = stepFlips(run, mode, flipStart, clock, rules);
+		// A car let go this step (#702): thrown, or dropped by a cancel.
+		const hurled = letGo ? carLetGo(run, rules, sight, letGo) : null;
 		const stepped: RunStep = {
 			run: {
 				...run,
 				...flipState,
+				...(hurled ? { thrown: [...(run.thrown ?? []), hurled] } : {}),
 				hangar,
 				...(run.wheels !== undefined || wheels ? { wheels: airborne ? null : wheels } : {}),
 				foot: onFoot.pilot,
@@ -2323,7 +2704,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			contact: null,
 			hit: null,
 			guardian: { footfall: step.footfall, landed: step.landed },
-			...(onFoot.event ? { foot: onFoot.event } : {})
+			...(onFoot.event ? { foot: onFoot.event } : {}),
+			...(hurled ? { hurled: { letGo: true, struck: [], events: [], landed: [] } } : {})
 		};
 		const handed = grabbed ? reachedOut(stepped, grabbed, rules) : stepped;
 		const taped =

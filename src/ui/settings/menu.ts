@@ -46,6 +46,8 @@ export interface SettingsMenuOptions {
 	guardian?: () => boolean;
 	/** On foot is on (#222): the controls list gains its rows. */
 	foot?: () => boolean;
+	/** Picking up and throwing a car is on (#702): the controls list gains its row. */
+	throwCar?: () => boolean;
 	/** Tilt is on but motion is refused or missing, so drag steers. */
 	tiltUnavailable(): boolean;
 	/** Whether the menu may open now (`menuMayOpen`). */
@@ -115,7 +117,13 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 		experiments.render();
 		renderControls(
 			table,
-			controlRows(options.scheme(), prefs.invertPitch, options.guardian?.(), options.foot?.())
+			controlRows(
+				options.scheme(),
+				prefs.invertPitch,
+				options.guardian?.(),
+				options.foot?.(),
+				options.throwCar?.()
+			)
 		);
 	}
 

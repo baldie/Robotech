@@ -178,7 +178,9 @@ export function controlRows(
 	/** Guardian is there (#218): the transform, its hold (Battloid, #219, #315) and the gun (#220) get rows. */
 	guardian = false,
 	/** On foot is on too (#222, Options > Experimental): getting out, running and looking get rows. */
-	foot = false
+	foot = false,
+	/** Picking up and throwing a car is on (#702, Options > Experimental): its row. */
+	throwCar = false
 ): ControlRow[] {
 	const tilt = scheme === 'tilt';
 	const [down, up] = invertPitch
@@ -238,7 +240,18 @@ export function controlRows(
 					keys: `${keyOf('exit')} facing a car`,
 					pad: `${padOf('exit')} facing a car`,
 					touch: 'Flip car button'
-				}
+				},
+				// Picking up a car and throwing it (#702, core/guardian/throwCar): the same button, facing one squarely.
+				...(throwCar
+					? [
+							{
+								action: 'Battloid: pick up a car, throw it',
+								keys: `${keyOf('exit')} facing a car squarely · ${keyOf('exit')} or fire to throw`,
+								pad: `${padOf('exit')} facing a car squarely · ${padOf('exit')} or fire to throw`,
+								touch: 'Pick up button, then Throw'
+							}
+						]
+					: [])
 			]
 		: [];
 	const onFoot: ControlRow[] =

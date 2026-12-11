@@ -25,6 +25,7 @@ import {
 	type BreakCause
 } from '../../core/city/breakables';
 import { writeFlip } from '../../core/guardian/flipCar';
+import { writeCarPose, type CarPose } from '../../core/guardian/throwCar';
 import { charAt, TREE_FIRE, TreeFires } from '../../core/city/treeFire';
 import { claimFx } from '../../core/city/fxBudget';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
@@ -93,6 +94,12 @@ export interface BreakablesKit {
 	 * left out stands as it did. Call it every frame; it writes only changes.
 	 */
 	flips(rolls: ReadonlyMap<number, { readonly side: 1 | -1; readonly angle: number }>): void;
+	/**
+	 * The cars a Battloid has picked up or thrown (#702, core/guardian/throwCar),
+	 * by index in `cars`, posed where they are now: in the hand, in the air, or
+	 * come down a wreck. Written over anything else. Call it every frame.
+	 */
+	poses(next: ReadonlyMap<number, CarPose>): void;
 }
 
 /** Burning trees (#480): where their smoke is drawn, and how. Null, nothing burns. */
@@ -128,7 +135,17 @@ export function createBreakablesKit(
 	let rolls: ReadonlyMap<number, { readonly side: 1 | -1; readonly angle: number }> = new Map();
 	const cars = props.placements.filter((p) => breakKindOf(p.item) === 'car');
 	const carIndex = new Map(cars.map((p, i) => [p, i]));
+	// Cars picked up or thrown (#702): where each is now, by key.
+	let posed: ReadonlyMap<number, CarPose> = new Map();
 	props.setPoser((p: Placement, out, at) => {
+		if (posed.size) {
+			const i = carIndex.get(p);
+			const pose = i === undefined ? undefined : posed.get(i);
+			if (pose) {
+				writeCarPose(out, at, p, pose);
+				return true;
+			}
+		}
 		if (rolls.size) {
 			const i = carIndex.get(p);
 			const r = i === undefined ? undefined : rolls.get(i);
@@ -308,6 +325,22 @@ export function createBreakablesKit(
 					if (p) items.add(p.item);
 				}
 			rolls = next;
+			if (items.size) props.refresh(items);
+		},
+		poses(next) {
+			if (next.size === 0 && posed.size === 0) return;
+			const items = new Set<Placement['item']>();
+			for (const [i, pose] of next) {
+				if (posed.get(i) === pose) continue;
+				const p = cars[i];
+				if (p) items.add(p.item);
+			}
+			for (const i of posed.keys())
+				if (!next.has(i)) {
+					const p = cars[i];
+					if (p) items.add(p.item);
+				}
+			posed = next;
 			if (items.size) props.refresh(items);
 		},
 		get wrecks() {

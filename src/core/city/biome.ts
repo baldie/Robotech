@@ -329,6 +329,28 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			};
 		}
 	}
+	if (at === 'car') {
+		// Capture pose (#702): a Battloid stood 8 m off a parked car's side on the
+		// street, facing it, as Pick up reads. The first car with the street clear there.
+		const clear = (x: number, z: number) =>
+			!layout.buildings.some(
+				(b) => x > b.lot.x0 - 4 && x < b.lot.x1 + 4 && z > b.lot.z0 - 4 && z < b.lot.z1 + 4
+			);
+		for (const c of parkedCars(layout)) {
+			if (Math.abs(c.y) > 0.5) continue;
+			for (const side of [1, -1]) {
+				// The car's own x (Babylon's yaw): (cos, -sin).
+				const x = c.x + Math.cos(c.yaw) * side * 8;
+				const z = c.z - Math.sin(c.yaw) * side * 8;
+				if (!clear(x, z)) continue;
+				return {
+					position: { x, y: c.y + 11.37, z },
+					orientation: aim(Math.atan2(c.x - x, c.z - z), 0),
+					stood: true
+				};
+			}
+		}
+	}
 	if (at === 'window') {
 		// Down the boulevard, the window wall filling the end of it.
 		return { position: { x: CITY.x1 - CITY.esplanade - 160, y: 40, z: boulevard.at }, orientation };

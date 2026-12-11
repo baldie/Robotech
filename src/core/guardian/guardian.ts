@@ -248,7 +248,8 @@ export function stepGuardian(
 			...(mode.cover !== undefined ? { cover: mode.cover } : {}),
 			...(crouch > 0 || mode.crouch !== undefined ? { crouch } : {}),
 			...(mode.peekMs !== undefined ? { peekMs: mode.peekMs } : {}),
-			...(mode.reach !== undefined ? { reach: mode.reach } : {})
+			...(mode.reach !== undefined ? { reach: mode.reach } : {}),
+			...(mode.lift !== undefined ? { lift: mode.lift } : {})
 		},
 		craft: { ...moved, position },
 		footfall,

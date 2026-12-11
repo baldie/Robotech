@@ -228,7 +228,8 @@ function facingCos(
  * at `soles`, facing `forward`: a car on its wheels on the machine's own
  * street, its footprint within `reach` and `facing` of the nose; the one
  * faced most squarely wins. `side` rolls it away from the machine. `cos` is
- * how squarely it is faced, to weigh against a wall's cover.
+ * how squarely it is faced, to weigh against a wall's cover. A car `gone`
+ * says is not there to flip (#702: picked up, or thrown).
  */
 export function carToFlip(
 	cars: readonly Placement[],
@@ -236,14 +237,15 @@ export function carToFlip(
 	at: Vec3,
 	soles: number,
 	forward: Vec3,
-	t: FlipTuning
+	t: FlipTuning,
+	gone: (car: number) => boolean = () => false
 ): { car: number; side: 1 | -1; cos: number } | null {
 	const f = level(forward);
 	if (!f) return null;
 	const taken = new Set(flips.map((x) => x.car));
 	let best: { car: number; side: 1 | -1; cos: number } | null = null;
 	cars.forEach((p, i) => {
-		if (taken.has(i) || Math.abs(p.y - soles) > t.level) return;
+		if (taken.has(i) || Math.abs(p.y - soles) > t.level || gone(i)) return;
 		const { hx, hz } = footprint(p, 0);
 		if (Math.hypot(p.x - at.x, p.z - at.z) > t.reach + hx + hz) return;
 		const cos = facingCos(distanceTo(p, p, hx, hz, at), at, f, t.reach, t.facing);

@@ -21,6 +21,11 @@ import {
 	contactMade,
 	coverNow,
 	reachNow,
+	liftNow,
+	throwReady,
+	carInHand,
+	liftArm,
+	thrownCars,
 	intruderWounded,
 	missileReady,
 	missileTarget,
@@ -255,6 +260,7 @@ import { gearPose } from './core/gear/gear';
 import { pickGuardian } from './core/guardian/mode';
 import { reachArm, reachLean } from './core/guardian/reach';
 import { defaultFlipTuning, flipAngle, flipped, pickFlipCar } from './core/guardian/flipCar';
+import { defaultThrowTuning, pickThrowCar, type CarPose } from './core/guardian/throwCar';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
@@ -620,6 +626,8 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 			flipCarOn && guardianTuning?.cover && city.breakables
 				? { placements: city.breakables.cars, tuning: defaultFlipTuning }
 				: null,
+		// Picking up a car and throwing it (#702, Options > Experimental): the same cars, those still whole.
+		lift: throwCarOn && guardianTuning && city.breakables ? liftRules(city.breakables) : null,
 		// Repair (#446): a depot's toolkit, taken on foot, held to mend the hull.
 		repair:
 			repairOn && guardianTuning && guardianCode?.foot && city.foot && city.depots.list.length
@@ -698,6 +706,37 @@ function drawFlips(breakables: BreakablesKit, eye: Vec3) {
 				{ event: 'car', distance: Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) }
 			]);
 	}
+}
+// A Battloid picks up a car and throws it (#702, Options > Experimental, `?throwcar=on`).
+const throwCarOn = pickThrowCar(search);
+/** The city's half of throwing a car (#702): its cars, and which are whole still. */
+function liftRules(breakables: BreakablesKit): NonNullable<RunRules['lift']> {
+	const { cars } = breakables;
+	return {
+		cars,
+		tuning: defaultThrowTuning,
+		whole: (i) => {
+			const p = cars[i];
+			return !!p && !breakables.isDown(p);
+		}
+	};
+}
+/**
+ * The cars a Battloid has picked up or thrown (#702), where the run has them
+ * now: in the hand, in the air, or come down a wreck. For the breakables to draw.
+ */
+function drawLifted(breakables: BreakablesKit) {
+	if (!rules.lift) return;
+	const poses = new Map<number, CarPose>();
+	for (const { car, pose } of thrownCars(run, rules)) poses.set(car, pose);
+	const held = carInHand(run, rules);
+	if (held) poses.set(held.car, held.pose);
+	breakables.poses(poses);
+	// Where the car in the hand, and the last one let go, are: for a headless check.
+	const last = run.thrown?.at(-1);
+	const at = held?.pose.centre ?? (last ? poses.get(last.car)?.centre : undefined);
+	const said = at ? `${at.x.toFixed(1)},${at.y.toFixed(1)},${at.z.toFixed(1)}` : '';
+	if ((document.body.dataset['liftCar'] ?? '') !== said) document.body.dataset['liftCar'] = said;
 }
 // Learned enemies (#627, standard since #733; ?learned=off is the kill switch): a Regult on its legs is driven by a
 // small net trained in the city, through a hand-built body. Its code and weights load
@@ -1574,11 +1613,15 @@ function exitOffer(): ExitOffer {
 	if (run.arrival?.phase === 'descent') return null;
 	// Reaching in (#701): while the hand is out, the button rests.
 	if (run.mode.reach) return null;
+	// A car in the hand (#702): Throw once it is up; till then the button rests.
+	if (run.mode.lift) return throwReady(run, rules) ? 'throw' : null;
 	// Cover (#689): a Battloid facing a wall takes it; in it, the button stands it up.
 	const cover = coverNow(run, rules);
 	if (cover === 'rise') return cover;
 	// A pickup in front (#701) wins over the wall it is behind: facing picks.
 	if (reachNow(run, rules)) return 'reach';
+	// A car squarely in front (#702) is picked up; one beside it is flipped (#704, `cover`).
+	if (liftNow(run, rules) !== null) return 'lift';
 	if (cover) return cover;
 	return kit.code.canExit(run.mode, run.craft) ? 'out' : null;
 }
@@ -1726,6 +1769,7 @@ const menu = createSettingsMenu({
 	tiltUnavailable: () => input.tiltUnavailable,
 	guardian: () => !!rules.guardian,
 	foot: () => !!rules.foot,
+	throwCar: () => !!rules.lift,
 	canOpen: (via) => menuMayOpen(document.body.dataset['intro'], msSinceEnd(run) !== null, via),
 	experiments: {
 		registry: EXPERIMENTS,
@@ -2004,6 +2048,36 @@ engine.runRenderLoop(() => {
 				engineSound.film.kill();
 			}
 		}
+		// A car thrown (#702): a strike on a pod bursts as a heavy round does, and
+		// brings it down as a kill does; a car coming down slams and breaks what it lands on.
+		if (step.hurled) {
+			const ear = run.foot?.position ?? run.craft.position;
+			const away = (at: Vec3) => Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
+			if (step.hurled.struck.length) {
+				missileView.burst(step.hurled.struck.map((at) => ({ at, onTarget: true })));
+				engineSound.film.missileBurst();
+				for (const at of step.hurled.struck) {
+					cityAudio?.hear([{ event: 'car', distance: away(at) }]);
+					graze.jolt(shieldTuning.downShake * Math.max(0.1, 0.8 - away(at) / 150));
+				}
+			}
+			if (step.hurled.events.includes('killed') && step.hurled.killedAt) {
+				gunView.kill(step.hurled.killedAt);
+				engineSound.film.kill();
+			}
+			for (const { pose } of step.hurled.landed) {
+				const at = { ...pose.centre, y: pose.centre.y - 0.5 };
+				cityAudio?.hear([{ event: 'car', distance: away(at) }]);
+				streetHit?.('landing', at, 0.6);
+				graze.jolt(shieldTuning.downShake * Math.max(0, 0.5 - away(at) / 120));
+			}
+			const said = document.body.dataset;
+			if (step.hurled.letGo) said['carsThrown'] = String(Number(said['carsThrown'] ?? 0) + 1);
+			if (step.hurled.struck.length)
+				said['carsStruck'] = String(Number(said['carsStruck'] ?? 0) + step.hurled.struck.length);
+			if (step.hurled.landed.length)
+				said['carsDown'] = String(Number(said['carsDown'] ?? 0) + step.hurled.landed.length);
+		}
 		if (step.guardian && rules.guardian && guardianCode) {
 			const { landingThud, footfallThudAt } = guardianCode.view;
 			const footfallThud = footfallThudAt(run.mode?.stand ?? 0);
@@ -2101,7 +2175,11 @@ engine.runRenderLoop(() => {
 			if (hitStop !== before) break;
 		}
 		// The kill is a hard hit too (#220 on #263): the ink frame.
-		if (step.gun?.events.includes('killed') || step.missiles?.events.includes('killed')) {
+		if (
+			step.gun?.events.includes('killed') ||
+			step.missiles?.events.includes('killed') ||
+			step.hurled?.events.includes('killed')
+		) {
 			const before = hitStop;
 			hitStop = startHitStop(
 				hitStop,
@@ -2556,6 +2634,8 @@ engine.runRenderLoop(() => {
 		cityAudio?.hear(breakables.frame(frozen || paused ? 0 : fxDt, view.eye));
 		// Cars a Battloid flipped (#704): rolled as the run has them.
 		drawFlips(breakables, view.eye);
+		// Cars a Battloid picked up or threw (#702): in the hand, in the air, or down.
+		drawLifted(breakables);
 		// A car going up (#479): the star, the bang from where it stood, and the blast on the street round it.
 		const blasts = breakables.takeBlasts();
 		if (blasts.length) {
@@ -2658,18 +2738,21 @@ engine.runRenderLoop(() => {
 					crouch: run.mode.crouch ?? 0,
 					// The left hand out to the opening (#701).
 					reach:
-						run.mode.reach && rules.guardian.tuning.reach
-							? {
-									amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
-									target: run.mode.reach.target.hand,
-									lean: reachLean(
-										run.mode.reach,
-										pose.position,
-										rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
-										rules.guardian.tuning.reach
-									)
-								}
-							: null,
+						run.mode.lift && rules.lift
+							? // A car picked up (#702): the left hand under it.
+								liftArm(run, rules)
+							: run.mode.reach && rules.guardian.tuning.reach
+								? {
+										amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
+										target: run.mode.reach.target.hand,
+										lean: reachLean(
+											run.mode.reach,
+											pose.position,
+											rotateVector(pose.orientation, { x: 0, y: 0, z: 1 }),
+											rules.guardian.tuning.reach
+										)
+									}
+								: null,
 					canopy: run.mode.canopy,
 					out: !!run.foot,
 					plume: guardianCode.core.footThrust(

@@ -106,6 +106,15 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'UN Spacy depots stand in the city. Get out, take a repair kit from one (one at a time), and hold the button beside the Veritech to mend its hull',
 		issue: 446
 	}),
+	// `?throwcar=on` (core/guardian/throwCar pickThrowCar): Battloid picks up a car and throws it.
+	toggle({
+		param: 'throwcar',
+		on: 'on',
+		label: 'Throw cars',
+		about:
+			'Battloid: face a car squarely and Use reads Pick up; once it is up, Use or fire throws it where the gun aims. Moving drops it',
+		issue: 702
+	}),
 	// `?interiors=all` (core/city/pick pickAllInteriors, core/city/stream ALL_INTERIORS,
 	// render/city/insideViews, the city's see-through windows): every building's inside,
 	// near or far, on foot or from the Veritech. `?interiors=off` stays the debug kill switch.

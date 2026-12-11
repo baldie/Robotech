@@ -8,6 +8,7 @@ import type { Biome } from '../city/pick';
 import { smoothstep } from '../math';
 import { defaultCoverTuning, pickCrouch, type CoverTuning } from './cover';
 import { defaultReachTuning, pickReach, type ReachState, type ReachTuning } from './reach';
+import type { LiftState } from './throwCar';
 
 export interface GuardianTuning {
 	/** Seconds for the whole transform, either way. */
@@ -240,6 +241,8 @@ export interface ModeState {
 	readonly peekMs?: number;
 	/** A reach in through a window, a door or into rubble, under way (#701, ./reach). Absent: none. */
 	readonly reach?: ReachState;
+	/** A car picked up, held or thrown, under way (#702, ./throwCar). Absent: none. */
+	readonly lift?: LiftState;
 }
 
 export function createMode(): ModeState {
