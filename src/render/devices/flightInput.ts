@@ -118,6 +118,12 @@ export interface FlightInputOptions {
 	 * intent carries the ground reading. False with `?strafe=off`. Default on.
 	 */
 	strafe?: boolean;
+	/**
+	 * The trigger outside Guardian too (#855): the left button and Q fire the
+	 * Fighter's gun in space, as they do in the city. False with
+	 * `?mousefire=off` (a debug kill switch): only where Guardian is, as before.
+	 */
+	mouseFire?: boolean;
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
@@ -125,6 +131,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let invertPitch = opts.invertPitch ?? false;
 	let invertWheel = opts.invertWheel ?? false;
 	let guardian = opts.guardian ?? false;
+	const triggerEverywhere = opts.mouseFire ?? true;
+	/** The gun's trigger is taken (#220): where Guardian is, or everywhere (#855). */
+	const triggerLive = () => guardian || triggerEverywhere;
 	const strafe = opts.strafe ?? true;
 	const transformKey = (code: string) =>
 		guardian && (KEYS.transform as readonly string[]).includes(code);
@@ -223,7 +232,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	const pressUp = (source: string) => tapHold.up(source);
 	// The gun pod's trigger (#220): Q, the mouse's left button on the canvas, the
 	// on-screen Fire button, or the active pad's right trigger while it is armed.
-	const fireKey = (code: string) => guardian && (KEYS.fire as readonly string[]).includes(code);
+	const fireKey = (code: string) =>
+		triggerLive() && (KEYS.fire as readonly string[]).includes(code);
 	let armed = false;
 	/** Armed in Fighter (#547): the right trigger stays the throttle, and B fires. */
 	let armedFighter = false;
@@ -302,8 +312,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				!lockOnClick(foot, mouseLook, locked())
 			)
 				usePending = true;
-			// The mouse's left button holds the gun's trigger (#220), where Guardian is.
-			if (event.pointerType === 'mouse' && event.button === 0 && guardian) mouseFire = true;
+			// The mouse's left button holds the gun's trigger (#220): in the city, and
+			// in space too (#855), where the Fighter's gun fires down the nose.
+			if (event.pointerType === 'mouse' && event.button === 0 && triggerLive()) mouseFire = true;
 			// Its right button launches the missiles (#221).
 			if (event.pointerType === 'mouse' && event.button === 2) missilePending = true;
 			if (event.pointerType !== 'touch') return;
