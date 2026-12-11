@@ -57,6 +57,11 @@ export interface CassetteSites {
 
 const sites = new WeakMap<CityLayout, CassetteSites | null>();
 
+/** Say these are `layout`'s shops, as they were on the layout it was made from (#784). */
+export function rememberSites(layout: CityLayout, found: CassetteSites): void {
+	sites.set(layout, found);
+}
+
 /** The shopfront signs over building `id` that read one of `kinds`. */
 function signsOf(layout: CityLayout, id: number, kinds: readonly string[]): Sign[] {
 	return layout.signs.filter((s) => !s.roof && s.building === id && kinds.includes(s.label));
