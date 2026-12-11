@@ -28,3 +28,17 @@ export const BATTLOID_MARKS = { guardian: 4.9, stand: 6.5, battloid: 10.1 } as c
  * level, whatever the clip's own angles. Taste guesses (silhouettes).
  */
 export const STANCE = { hip: -0.68, knee: 1.5 } as const;
+
+/**
+ * Battloid down on one knee in cover (#689): turns on top of the clip's
+ * Battloid pose, per leg, in STANCE's convention (a turn of -value about the
+ * wing axis; negative carries the foot toward the nose). The right knee goes
+ * down to the street, its shin back along it; the left foot is planted
+ * forward, its thigh level, the foot turned back level on the street by
+ * `ankle`. core/guardian/cover's `footHeight` is the pivot over the soles in
+ * this pose, off the baked battloid asset. Taste guesses (silhouettes).
+ */
+export const KNEEL = {
+	R: { hip: 0.1, knee: 1.5, ankle: 0 },
+	L: { hip: -1.7, knee: 2.4, ankle: 0.7 }
+} as const;
