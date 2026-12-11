@@ -32,7 +32,7 @@ import {
 } from '../core/audio/missile';
 import { engineMix, pickEngineLevel } from '../core/audio/engine';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
-import { pickFilmLevel, type FilmUseName } from '../core/audio/film';
+import { pickFilmLevel, pickFilmSet, type FilmUseName } from '../core/audio/film';
 import { pickIntruderLevel, type IntruderVoice } from '../core/audio/intruder';
 import { SPOOL_SECONDS, stepThrust } from '../core/exhaust/plume';
 import { preferPlaybackSession } from './audioSession';
@@ -243,6 +243,8 @@ const silentFilm: FilmControls = {
 	frame() {},
 	alarm() {},
 	transform() {},
+	takeoff() {},
+	exit() {},
 	gear() {},
 	wantFootsteps() {},
 	footfall() {},
@@ -250,6 +252,7 @@ const silentFilm: FilmControls = {
 	breachTorn() {},
 	missileBurst() {},
 	carBlast() {},
+	buildingBlast() {},
 	gun() {},
 	foes() {},
 	stop() {}
@@ -348,7 +351,13 @@ export function createEngineAudio(
 			? null
 			: createFilmAudio(
 					{ load, ogg },
-					{ level: filmLevel, ambience: ambienceLevel, footsteps, ...(now ? { now } : {}) }
+					{
+						level: filmLevel,
+						ambience: ambienceLevel,
+						footsteps,
+						set: pickFilmSet(search),
+						...(now ? { now } : {})
+					}
 				);
 	const layers = [
 		...(level === null ? [] : [JET, BURNER]),
