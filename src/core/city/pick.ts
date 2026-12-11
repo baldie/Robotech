@@ -138,6 +138,17 @@ export function pickAvenue(search: string): boolean {
 }
 
 /**
+ * The hull at the city's edges (#672, core/city/hull): rounded corners and
+ * bulges, the perimeter street bent round them. Standard: David agreed to the
+ * curved streets (2026-12-10). `?hulledge=off` is the kill switch, and
+ * Options > Experimental > Straight hold walls its toggle: the walls of before.
+ */
+export function pickHullEdge(search: string): boolean {
+	const raw = new URLSearchParams(search).get('hulledge')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
  * Lifts in the buildings 28 m and up (#465): their doors on every floor and
  * the roof, a panel at them, a ride. Standard: David asked for them
  * (2026-12-09). `?elevators=off` is a debug kill switch: the cores as #409 left them.

@@ -20,7 +20,7 @@ import { OFFICE_GROUPS } from './officeGroups';
 import type { Placement } from './dressing';
 
 // The grid city (#664's avenue off): the buildings and spots below were picked in it.
-const city = macrossCity(5, { avenue: false });
+const city = macrossCity(5, { avenue: false, hull: false });
 const interiors = createInteriors(city, 64);
 /** A spread of buildings: small, tall, every plan. */
 const SAMPLE = [0, 1, 2, 50, 120, 361, 373, 500, 768];

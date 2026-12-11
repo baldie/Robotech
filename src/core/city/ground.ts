@@ -10,7 +10,8 @@
 import { box, type Box } from '../collision/proxy';
 import { CITY, type CityLayout, type Rect } from './layout';
 import { groundAt, levelsOf } from './levels';
-import { band, clipRect, segments, wayCrossings, type XZ } from './ways';
+import { band, clipPoly, segments, wayCrossings, type XZ } from './ways';
+import { hullPaving } from './hull';
 
 /** The top of a block's paving: a kerb's height over the road. */
 export const KERB = 0.25;
@@ -181,10 +182,25 @@ function bounds(poly: readonly XZ[]): { x0: number; x1: number; z0: number; z1: 
 /**
  * The paving of one block (or the esplanade's third): the rectangle, or where
  * a way's road crosses it (#664), what is left either side, cut on its kerbs.
+ * By the hull (#672), what stands clear of it and its bent road, cut on that
+ * road's kerb (core/city/hull hullPaving): the hull's ways are cut there, not
+ * here.
  */
 function paving(layout: CityLayout, r: Rect): GroundSlab[] {
-	const ways = layout.ways ?? [];
-	const pieces = ways.length ? clipRect(r, ways, (w) => w.width / 2, 2) : null;
+	const ways = (layout.ways ?? []).filter((w) => w.kind !== 'hull');
+	const bent = layout.hull ? hullPaving(layout.hull, r) : null;
+	const square: XZ[] = [
+		[r.x0, r.z0],
+		[r.x0, r.z1],
+		[r.x1, r.z1],
+		[r.x1, r.z0]
+	];
+	const pieces =
+		ways.length || bent
+			? (bent ?? [square]).flatMap((p) =>
+					ways.length ? clipPoly(p, ways, (w) => w.width / 2, 2) : [p]
+				)
+			: null;
 	if (!pieces || (pieces.length === 1 && pieces[0]!.length === 4 && sameRect(pieces[0]!, r)))
 		return [
 			{

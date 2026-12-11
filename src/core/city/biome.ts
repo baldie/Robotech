@@ -13,6 +13,7 @@ import { missMacross } from './billboard';
 import { itemSize } from './kits';
 import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
 import { holdDress, holdDressSolids } from './holdDress';
+import { hullDepth, hullFaces, type Hull } from './hull';
 
 /**
  * Where the city run starts: over the boulevard at the far end from the
@@ -306,13 +307,32 @@ function aim(yaw: number, pitch: number): SpawnPose['orientation'] {
  * blocks (robotech_com_macross_city_streets.jpg). Debug only.
  */
 function lookPose(layout: CityLayout, at: string | undefined): SpawnPose | undefined {
-	if (!at || !['canyon', 'lobby', 'vanish', 'lookup', 'aerial', 'overview', 'avenue'].includes(at))
+	if (
+		!at ||
+		![
+			'canyon',
+			'lobby',
+			'vanish',
+			'lookup',
+			'aerial',
+			'overview',
+			'avenue',
+			'bulge',
+			'corner'
+		].includes(at)
+	)
 		return undefined;
 	// #664's: `overview` high over the -x end, looking down the hold over the roofs; `avenue` a fighter's
 	// height down the diagonal avenue toward the window wall.
+	// #672's, fixed so the straight-walled city is seen from the same spot: `bulge` high over the
+	// south wall's middle, looking down at it; `corner` high toward the -x, -z corner.
+	if (at === 'bulge')
+		return { position: { x: -35, y: 330, z: -120 }, orientation: aim(Math.PI, -0.85) };
+	if (at === 'corner')
+		return { position: { x: -760, y: 330, z: -260 }, orientation: aim((-3 * Math.PI) / 4, -0.62) };
 	if (at === 'overview')
 		return { position: { x: -1150, y: 260, z: 0 }, orientation: aim(Math.PI / 2, -0.42) };
-	const way = layout.ways?.[0];
+	const way = layout.ways?.find((w) => w.kind === 'avenue');
 	if (at === 'avenue' && way) {
 		const p = pointAt(way, 140);
 		return { position: { x: p.x, y: 16, z: p.z }, orientation: aim(p.yaw, 0.02) };
@@ -423,9 +443,13 @@ export function cityProxies(
 	if (cars) out.push(...carBoxes(layout), ...placementBoxes(extraCars));
 	const { z0, z1, ceiling } = CITY;
 	for (const x of pilasters()) {
-		out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z0, z0 + PILASTER.depth));
-		out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z1 - PILASTER.depth, z1));
+		// Not inside the hull (#672): it stands in front of the wall there, and is solid itself.
+		if (!pilasterHidden(layout.hull, 'south', x))
+			out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z0, z0 + PILASTER.depth));
+		if (!pilasterHidden(layout.hull, 'north', x))
+			out.push(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z1 - PILASTER.depth, z1));
 	}
+	if (layout.hull) out.push(...hullBoxes(layout.hull));
 	// The hold's dressing (#670): what stands out of the walls, and what hangs below the girders.
 	if (dressed)
 		for (const e of holdDressSolids(holdDress(layout)))
@@ -578,6 +602,60 @@ export function steps(r: Ramp): Box[] {
 		const s0 = up ? a + k * run : b - (k + 1) * run;
 		const s1 = s0 + run;
 		out.push(alongX ? span(s0, s1, 0, top, r.z0, r.z1) : span(r.x0, r.x1, 0, top, s0, s1));
+	}
+	return out;
+}
+
+/** Whether the pilaster at x on a long wall stands inside the hull (#672): neither drawn nor solid. */
+export function pilasterHidden(
+	hull: Hull | null | undefined,
+	wall: 'south' | 'north',
+	x: number
+): boolean {
+	return (
+		!!hull && [x - PILASTER.half, x + PILASTER.half].some((px) => hullDepth(hull, wall, px) > 0.5)
+	);
+}
+
+/**
+ * The hull's corners and bulges (#672), solid: a box behind each piece of
+ * its face, from the street to the ceiling, turned to the piece and deep
+ * enough to reach back past the wall, so a craft at any speed grazes the face
+ * and the pieces overlap where the face bends.
+ */
+export function hullBoxes(hull: Hull): Box[] {
+	const out: Box[] = [];
+	const { ceiling } = CITY;
+	for (const f of hullFaces(hull)) {
+		const sign = f.wall === 'south' ? -1 : 1;
+		for (let i = 1; i < f.points.length; i++) {
+			const a = f.points[i - 1]!,
+				b = f.points[i]!;
+			if (a.depth < 0.01 && b.depth < 0.01) continue;
+			const l = Math.hypot(b.x - a.x, b.z - a.z);
+			const ux = (b.x - a.x) / l,
+				uz = (b.z - a.z) / l;
+			// Behind the face: away from the city, which lies to +z of the south wall's faces.
+			let nx = uz,
+				nz = -ux;
+			if (nz * sign < 0) {
+				nx = -nx;
+				nz = -nz;
+			}
+			const deep = Math.max(a.depth, b.depth) + 30;
+			const yaw = Math.atan2(ux, uz);
+			out.push(
+				box(
+					{
+						x: (a.x + b.x) / 2 + (nx * deep) / 2,
+						y: ceiling / 2,
+						z: (a.z + b.z) / 2 + (nz * deep) / 2
+					},
+					{ x: deep / 2, y: ceiling / 2, z: l / 2 + 1 },
+					{ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }
+				)
+			);
+		}
 	}
 	return out;
 }

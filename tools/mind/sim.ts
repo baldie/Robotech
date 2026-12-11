@@ -154,6 +154,8 @@ function placeQuarry(w: MindWorld, rnd: () => number, from: { x: number; z: numb
 		const j = 1 + Math.floor(rnd() * (w.zs.length - 2));
 		const p = node(w, i, j);
 		const d = Math.hypot(p.x - from.x, p.z - from.z);
+		// Never inside the hull (#672): no street out of there.
+		if (!neighbours(w, i, j).length) continue;
 		if ((d >= SIM.spawn[0] && d <= SIM.spawn[1]) || tries > 200) {
 			const [ni, nj] = neighbours(w, i, j)[0]!;
 			return { ...p, i: ni, j: nj, hp: 0, fleeMs: 0, clockMs: 0, strideMs: 0, firing: false };
@@ -168,8 +170,18 @@ export function runEpisode(net: Net, w: MindWorld, sc: Scenario, trace = false):
 	const kind = sc.quarry;
 	const tune = SIM[kind];
 	// The Regult on a street corner, facing anywhere.
-	const si = 1 + Math.floor(rnd() * (w.xs.length - 2));
-	const sj = 1 + Math.floor(rnd() * (w.zs.length - 2));
+	let si = 1 + Math.floor(rnd() * (w.xs.length - 2));
+	let sj = 1 + Math.floor(rnd() * (w.zs.length - 2));
+	// Not inside the hull (#672): the nearest corner a street leads out of.
+	if (!neighbours(w, si, sj).length) {
+		let bestD = Infinity;
+		const [i0, j0] = [si, sj];
+		for (let i = 1; i < w.xs.length - 1; i++)
+			for (let j = 1; j < w.zs.length - 1; j++) {
+				const d = Math.abs(i - i0) + Math.abs(j - j0);
+				if (d < bestD && neighbours(w, i, j).length) [bestD, si, sj] = [d, i, j];
+			}
+	}
 	const start = node(w, si, sj);
 	let body = createBody(start.x, REGULT.stand, start.z, rnd() * Math.PI * 2);
 	body = { ...body, grounded: true };

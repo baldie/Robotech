@@ -35,6 +35,7 @@ import {
 	pickBillboard,
 	pickTallLobbies,
 	pickAvenue,
+	pickHullEdge,
 	wantsInterior
 } from '../../core/city/pick';
 import { withoutTallLobbies } from '../../core/city/tallLobby';
@@ -246,7 +247,8 @@ export function loadCityBiome(
 	const repairOn = pickRepair(search);
 	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.
 	// The diagonal avenue and the superblocks (#664): standard; `?avenue=off` is the plain grid.
-	const laid = macrossCity(seed, { avenue: pickAvenue(search) });
+	// The hull's rounded corners and bulges (#672): standard; `?hulledge=off` the straight walls.
+	const laid = macrossCity(seed, { avenue: pickAvenue(search), hull: pickHullEdge(search) });
 	const city = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
 	const layout = repairOn ? withDepots(city) : city;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.

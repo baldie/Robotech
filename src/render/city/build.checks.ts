@@ -26,10 +26,18 @@ export function budgetChecks(seeds: readonly number[]) {
 		// heaviest (428,208 full, 223,102 low power), then 29 (425,334 full) and 30 (222,586 low):
 		// lighter, the buildings it clears outweighing its paint and trees. The figures above
 		// stay the budget, the grid city's, which Options -> Experimental -> Grid city still
-		// builds; so each seed is checked both ways.
+		// builds; so each seed is checked every way.
+		// With #672's hull (the standard: rounded corners, bulges, the bent street), lighter
+		// again, the hull's faces and the bent street's paint outweighed by the lots it clears:
+		// 11 the heaviest with the avenue (420,544 full, 220,328 low power), 11 without it
+		// (426,984 and 228,038). With Straight hold walls, each figure above to the triangle.
 		// Re-measure if a round adds geometry.
 		for (const seed of seeds)
-			for (const l of [macrossCity(seed), macrossCity(seed, { avenue: false })]) {
+			for (const l of [
+				macrossCity(seed),
+				macrossCity(seed, { avenue: false }),
+				macrossCity(seed, { avenue: false, hull: false })
+			]) {
 				const f = buildCity(l, { lowPower: false });
 				const w = buildCity(l, { lowPower: true });
 				worstFull = Math.max(worstFull, total(f));

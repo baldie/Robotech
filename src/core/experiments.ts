@@ -138,6 +138,18 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Macross City as a plain grid again: no diagonal avenue across it, no superblocks. The same city otherwise, to compare',
 		issue: 664
 	}),
+	// `?hulledge=off` (core/city/pick pickHullEdge, core/city/hull): the hull's rounded
+	// corners and bulges, the perimeter street bent round them, are the standard since
+	// #672; this brings back the straight walls, the same seed the same blocks. The kill
+	// switch until #672 is settled.
+	toggle({
+		param: 'hulledge',
+		on: 'off',
+		label: 'Straight hold walls',
+		about:
+			'Macross City with the straight hold walls of before: no rounded corners, no hull bulging in, the perimeter street straight. The same city otherwise, to compare',
+		issue: 672
+	}),
 	// `?sdf1=old` (core/sdf1 pickSdf1, render/scene, core/collision/sdf1b, mission/breach
 	// sdf1Layout): the new CGTrader SDF-1 is the standard since #595 (verdict B); this
 	// brings back the old one, the kill switch, until it is deleted.
