@@ -2,7 +2,7 @@ import shieldOgg from '../../assets/audio/sfx/shield_hit.ogg?url';
 import shieldAac from '../../assets/audio/sfx/shield_hit.m4a?url';
 import blipOgg from '../../assets/audio/sfx/radar_blip.ogg?url';
 import blipAac from '../../assets/audio/sfx/radar_blip.m4a?url';
-import { BLIP, CHIME, RECHARGE, shieldHitGain, WARNING } from '../core/audio/shield';
+import { BLIP, CHIME, RECHARGE, shieldHitDue, shieldHitGain, WARNING } from '../core/audio/shield';
 import type { AudioLevel, EngineAudioDeps, Sfx } from './engineAudio';
 import { masterLevel, MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { preferPlaybackSession } from './audioSession';
@@ -10,7 +10,11 @@ import { playSting } from './sting';
 
 /** The shield's hit sound (#190), driven by the same launch press and mute as the engine. */
 export interface ShieldAudio extends Sfx {
-	/** A shield hit (core/collision/shield touchShield) of `strength`, 0-1. */
+	/**
+	 * The shield absorbed a hit (core/collision/shield touchShield, strikeShield)
+	 * of `strength`, 0-1: David's shield_hit (#720). One within
+	 * SHIELD_HIT_GAP_S of the last is dropped, so rapid fire does not stack.
+	 */
 	hit(strength: number): void;
 	/** The shield is down and a hit landed (#227): two short beeps. */
 	warn(): void;
@@ -71,7 +75,8 @@ export type ShieldAudioDeps = Pick<
 
 /**
  * Seconds a sounding hit takes to fall away when the next one starts: a scrape
- * retriggers every 250 ms, and the 1 s placeholder would otherwise pile up.
+ * retriggers every 250 ms and fire faster, and the 0.7 s strike would
+ * otherwise pile up.
  */
 const CUT = 0.06;
 
@@ -140,6 +145,8 @@ export function createShieldAudio(
 	let refused = false;
 	/** The hit still sounding, to cut when the next one starts. */
 	let last: GainNode | null = null;
+	/** When the last hit started (context seconds): the guard against rapid fire (#720). */
+	let lastAt: number | null = null;
 	let codec: 'ogg' | 'aac' | null = null;
 	let hits = 0;
 	let analyser: AnalyserNode | null = null;
@@ -334,6 +341,9 @@ export function createShieldAudio(
 			if (!ctx || !master || !buffer) return;
 			const gain = shieldHitGain(strength);
 			if (gain <= 0) return;
+			// Rapid fire (#720): a hit on the heels of the last is dropped, not stacked.
+			if (!shieldHitDue(lastAt, ctx.currentTime)) return;
+			lastAt = ctx.currentTime;
 			last?.gain.setTargetAtTime(0, ctx.currentTime, CUT);
 			const voice = ctx.createGain();
 			// Muted, the voice is silent itself: Chromium does not run an idle master's

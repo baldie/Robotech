@@ -258,6 +258,7 @@ import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { pickBlastDoors } from './core/audio/blastDoors';
+import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
@@ -407,6 +408,8 @@ const death = pickDeath(search);
 const miaHushOn = pickMiaHush(search);
 // The blast doors on the end wall sound as they open (#658, standard): `?doorsfx=off` is its kill switch.
 const blastDoorsOn = pickBlastDoors(search);
+// David's shield hit (#720, standard) on each hit the shield absorbs: `?shieldsfx=off` is its kill switch.
+const shieldSfxOn = pickShieldSfx(search);
 // The parked Veritech can be found and lost, and one spare rises from bay doors
 // (#451, standard since #619, `?spare=off`): with death on only.
 const spareTuning = death ? pickSpare(search) : null;
@@ -1996,7 +1999,8 @@ engine.runRenderLoop(() => {
 			break;
 		}
 		if (step.hit) {
-			shieldSound.hit(step.hit.strength);
+			// The shield absorbed it (#720): David's shield hit. Down, the hull took it: the warning alone.
+			if (shieldSfxOn && shieldAbsorbed(step.hit)) shieldSound.hit(step.hit.strength);
 			// The shield is down (#227): the hit lands hard. The run knocked the nose.
 			if (step.hit.down) {
 				graze.jolt(shieldTuning.downShake);
