@@ -1,8 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { CITY_DISTANCE } from './city';
-import { FILM_CLIPS, FILM_USES, LANDING_RATE, PLAYER_GUN, filmGain } from './film';
+import {
+	FILM_CLIPS,
+	FILM_USES,
+	LANDING_RATE,
+	PLAYER_GUN,
+	PREVIOUS_GUN_TAKES,
+	PREVIOUS_SFX,
+	clipEnd,
+	clipStart,
+	filmGain
+} from './film';
 import {
 	FOE_GUN,
+	PREVIOUS_FOE_GUN,
 	FOE_SOUND,
 	FOE_SOUND_IDLE,
 	admitVoice,
@@ -26,13 +37,15 @@ const gun = (x: number, z = 0): FoeHeard => ({ kind: 'gun', at: { x, y: 0, z } }
 const turn = (x: number, z = 0): FoeHeard => ({ kind: 'actuator', at: { x, y: 0, z } });
 
 describe('the foes’ guns (#482)', () => {
-	it('never opens a burst the way the player’s gun pod does', () => {
+	it('never opens a burst the way the player’s gun pod does, in either set', () => {
 		const playerOpens = PLAYER_GUN.takes[0]!.clip;
 		for (const take of FOE_GUN) expect(take.clip).not.toBe(playerOpens);
 		expect(FOE_GUN.map((t) => t.clip)).toEqual(FILM_USES.foeGun.clips);
+		for (const take of PREVIOUS_FOE_GUN) expect(take.clip).not.toBe(PREVIOUS_GUN_TAKES[0]!.clip);
+		expect(PREVIOUS_FOE_GUN.map((t) => t.clip)).toEqual(PREVIOUS_SFX.uses.foeGun.clips);
 	});
 
-	it('takes the two clips in turn, burst by burst', () => {
+	it('takes David’s two laser shots in turn, burst by burst (#728)', () => {
 		let state = FOE_SOUND_IDLE;
 		const clips: string[] = [];
 		for (let i = 0; i < 4; i++) {
@@ -40,19 +53,40 @@ describe('the foes’ guns (#482)', () => {
 			state = out.state;
 			clips.push(out.plays[0]!.clip);
 		}
-		expect(clips).toEqual(['machine_gun', 'machine_gun_fire', 'machine_gun', 'machine_gun_fire']);
+		expect(clips).toEqual([
+			'single_laser_fired_1',
+			'single_laser_fired_2',
+			'single_laser_fired_1',
+			'single_laser_fired_2'
+		]);
 	});
 
-	it('plays one burst long, inside its clip', () => {
+	it('plays each laser shot whole, from its first sound', () => {
 		for (const take of FOE_GUN) {
+			expect(take.from).toBe(clipStart(take.clip));
+			expect(take.from).toBeGreaterThan(0);
+			expect(take.seconds).toBeUndefined();
+		}
+	});
+
+	it('with ?newsfx=off, the film’s machine guns in turn, one burst long, inside each clip', () => {
+		let state = FOE_SOUND_IDLE;
+		const clips: string[] = [];
+		for (let i = 0; i < 4; i++) {
+			const out = hearFoes(state, i * 1000, [gun(0, 30)], ear, 1, still, POD_STEP, PREVIOUS_SFX);
+			state = out.state;
+			clips.push(out.plays[0]!.clip);
+		}
+		expect(clips).toEqual(['machine_gun', 'machine_gun_fire', 'machine_gun', 'machine_gun_fire']);
+		for (const take of PREVIOUS_FOE_GUN) {
 			expect(take.seconds).toBeGreaterThan(0.5);
-			expect(take.from + take.seconds).toBeLessThan(FILM_CLIPS[take.clip].seconds);
+			expect(take.from + take.seconds!).toBeLessThan(FILM_CLIPS[take.clip].seconds);
 		}
 	});
 
 	it('falls off with distance by the city’s law, and is silent past its range', () => {
 		const at = (d: number) => hearFoes(FOE_SOUND_IDLE, 0, [gun(0, d)], ear, 1, still).plays;
-		const full = filmGain('machine_gun', FILM_USES.foeGun.lufs);
+		const full = filmGain('single_laser_fired_1', FILM_USES.foeGun.lufs);
 		expect(at(0)[0]!.gain).toBeCloseTo(full, 9);
 		expect(at(CITY_DISTANCE.halfAt)[0]!.gain).toBeCloseTo(full / 2, 9);
 		expect(at(400)[0]!.gain).toBeLessThan(at(100)[0]!.gain);
@@ -70,7 +104,7 @@ describe('the foes’ guns (#482)', () => {
 		const out = hearFoes(FOE_SOUND_IDLE, 0, [gun(0, 300), gun(0, 40)], ear, 1, still);
 		expect(out.plays).toHaveLength(1);
 		expect(out.plays[0]!.gain).toBeGreaterThan(
-			filmGain('machine_gun', FILM_USES.foeGun.lufs) * foeFalloff(300, 900)
+			filmGain('single_laser_fired_1', FILM_USES.foeGun.lufs) * foeFalloff(300, 900)
 		);
 	});
 
@@ -81,8 +115,16 @@ describe('the foes’ guns (#482)', () => {
 });
 
 describe('the foes’ actuator (#482)', () => {
-	it('plays the whole actuator at the foe', () => {
+	it('plays David’s gun movement whole at the foe, from its first sound (#728)', () => {
 		const p = hearFoes(FOE_SOUND_IDLE, 0, [turn(0, 20)], ear, 1, still).plays[0]!;
+		expect(p.clip).toBe('mech_gun_movement');
+		expect(p.offset).toBe(clipStart('mech_gun_movement'));
+		expect(p.duration).toBeUndefined();
+	});
+
+	it('with ?newsfx=off, the whole film actuator', () => {
+		const p = hearFoes(FOE_SOUND_IDLE, 0, [turn(0, 20)], ear, 1, still, POD_STEP, PREVIOUS_SFX)
+			.plays[0]!;
 		expect(p.clip).toBe('actuator');
 		expect(p.offset).toBe(0);
 		expect(p.duration).toBeUndefined();
@@ -136,8 +178,11 @@ describe('a battle pod’s feet (#448)', () => {
 		const step = (x: number): FoeHeard => ({ kind: 'step', at: { x, y: 0, z: 0 } });
 		const near = hearFoes(FOE_SOUND_IDLE, 0, [step(40)], ear, 1, still).plays;
 		expect(near).toHaveLength(1);
-		expect(near[0]!.clip).toBe('mech_footstep');
-		expect(near[0]!.offset).toBeGreaterThan(0);
+		expect(near[0]!.clip).toBe('mech_footstep_clean');
+		expect(near[0]!.offset).toBe(clipStart('mech_footstep_clean'));
+		const old = hearFoes(FOE_SOUND_IDLE, 0, [step(40)], ear, 1, still, POD_STEP, PREVIOUS_SFX);
+		expect(old.plays[0]!.clip).toBe('mech_footstep');
+		expect(old.plays[0]!.offset).toBeGreaterThan(0);
 		expect(near[0]!.pan).toBeGreaterThan(0);
 		expect(hearFoes(FOE_SOUND_IDLE, 0, [step(FOE_SOUND.step.farthest + 1)], ear).plays).toEqual([]);
 	});
@@ -175,5 +220,54 @@ describe('a battle pod’s step is lower and heavier than the Guardian’s (#647
 		expect(pickPodStep('?podstep=off')).toBeNull();
 		expect(pickPodStep('')).toBe(POD_STEP);
 		expect(pickPodStep('?podstep=on')).toBe(POD_STEP);
+	});
+});
+
+describe('a foe’s impact cannon and a pod’s jump (#728)', () => {
+	const cannon = (z: number): FoeHeard => ({ kind: 'cannon', at: { x: 0, y: 0, z } });
+	const jump = (z: number): FoeHeard => ({ kind: 'jump', at: { x: 0, y: 0, z } });
+
+	it('plays the heavy beam once for the cannon’s pair, from its first sound', () => {
+		const out = hearFoes(FOE_SOUND_IDLE, 0, [cannon(30), cannon(31)], ear, 1, still).plays;
+		expect(out).toHaveLength(1);
+		expect(out[0]!.clip).toBe('heavy_laser_beam');
+		expect(out[0]!.offset).toBe(clipStart('heavy_laser_beam'));
+		expect(out[0]!.gain).toBeCloseTo(
+			filmGain('heavy_laser_beam', FILM_USES.foeCannon.lufs) * foeFalloff(30, 900),
+			9
+		);
+	});
+
+	it('takes the two jumps in turn, the first stopped before the second sound in its file', () => {
+		let state = FOE_SOUND_IDLE;
+		const plays = [];
+		for (let i = 0; i < 3; i++) {
+			const out = hearFoes(state, i * 1000, [jump(20)], ear, 1, still);
+			state = out.state;
+			plays.push(out.plays[0]!);
+		}
+		expect(plays.map((p) => p.clip)).toEqual(['mech_jump_1', 'mech_jump_2', 'mech_jump_1']);
+		expect(plays[0]!.offset).toBe(clipStart('mech_jump_1'));
+		expect(plays[0]!.offset + plays[0]!.duration!).toBeCloseTo(clipEnd('mech_jump_1'), 9);
+		expect(plays[1]!.duration).toBeUndefined();
+	});
+
+	it('does not hold the guns, joints or feet back', () => {
+		const out = hearFoes(FOE_SOUND_IDLE, 0, [cannon(20), jump(20), gun(0, 20)], ear, 1, still);
+		expect(out.plays.map((p) => p.kind).sort()).toEqual(['cannon', 'gun', 'jump']);
+	});
+
+	it('is silent with ?newsfx=off: neither had a sound before', () => {
+		const out = hearFoes(
+			FOE_SOUND_IDLE,
+			0,
+			[cannon(20), jump(20)],
+			ear,
+			1,
+			still,
+			POD_STEP,
+			PREVIOUS_SFX
+		);
+		expect(out.plays).toEqual([]);
 	});
 });
