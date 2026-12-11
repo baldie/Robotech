@@ -391,8 +391,46 @@ interface WallSpan {
 	readonly car?: FaceStyle;
 	/** Only the faces into this: the headhouse's walls (#409), whose outsides the city draws. */
 	readonly inwardOnly?: Rect;
-	/** Its top drawn too: under a vault (#714) a wall stops short of the roof, seen from over it. */
-	readonly capped?: boolean;
+	/**
+	 * Its top drawn too: under a vault (#714) a wall stops short of the roof,
+	 * seen from over it. Each top goes here, to be welded with the floor's
+	 * others (`drawCaps`, #745).
+	 */
+	readonly caps?: Cap[];
+}
+
+/** A wall's top under a vault (#714), waiting to be welded to its neighbours'. */
+interface Cap {
+	readonly poly: XZ[];
+	readonly y: number;
+	readonly style: FaceStyle;
+}
+
+/**
+ * The floor's wall tops under a vault, and the lift's lid (#714), T-junction
+ * free (#745). A wall butting on another's face leaves its top's corners part
+ * way along the other's edge: pinholes along the line, open to the roof. Each
+ * such corner is added to the edge it lies on, as a floor's are (`weld`), and
+ * each top fanned from its centre, so no triangle's edge runs past one
+ * whichever of its sides others meet.
+ */
+function drawCaps(g: Geo, caps: readonly Cap[]) {
+	const byY = new Map<number, Cap[]>();
+	for (const c of caps) {
+		const k = Math.round(c.y * 1e4);
+		byY.set(k, [...(byY.get(k) ?? []), c]);
+	}
+	for (const list of byY.values()) {
+		const welded = weld(list.map((c) => c.poly));
+		list.forEach((c, i) => {
+			const poly = welded[i]!;
+			const mid: XZ = [
+				poly.reduce((s, p) => s + p[0], 0) / poly.length,
+				poly.reduce((s, p) => s + p[1], 0) / poly.length
+			];
+			g.flat([mid, ...poly, poly[0]!], c.y, true, c.style);
+		});
+	}
 }
 
 /** One upright face of an inside wall, waiting for its ink frame. */
@@ -545,13 +583,11 @@ function partition(g: Geo, faces: WallFace[], w: Partition, style: FaceStyle, sp
 				);
 		}
 		// Its top, where the roof is far over it (#714).
-		if (span.capped)
-			g.flat(
-				[at(p.m0, -t), at(p.m1, -t), at(p.m1, t), at(p.m0, t)],
-				Math.min(p.y1, span.ceiling),
-				true,
-				style
-			);
+		span.caps?.push({
+			poly: [at(p.m0, -t), at(p.m1, -t), at(p.m1, t), at(p.m0, t)],
+			y: Math.min(p.y1, span.ceiling),
+			style
+		});
 		// A lintel's underside: the door head, inked round.
 		if (p.lintel) {
 			const a = at(p.m0, -t),
@@ -767,13 +803,14 @@ export function* buildInteriorSteps(
 		for (const w of f.perimeter) perimeter(solid, glass, w, wall, f.ceiling, lite, pane);
 		yield;
 		const faces: WallFace[] = [];
+		const caps: Cap[] = [];
 		for (const w of f.walls)
 			partition(solid, faces, w, w.kind === 'lift' ? core : w.kind === 'spine' ? spine : part, {
 				ceiling: f.ceiling,
 				shaft: inside.stair.shaft,
 				car,
 				// Under a vault (#714) the walls stop a storey up, the roof far over them: capped.
-				capped: !!f.vault && w.kind !== 'lift'
+				...(f.vault && w.kind !== 'lift' ? { caps } : {})
 			});
 		drawWallFaces(solid, faces);
 		// The lift's shaft under a vault (#714): a lid over it, its underside the car's ceiling.
@@ -786,7 +823,7 @@ export function* buildInteriorSteps(
 				[s.x1 + t / 2, s.z1 + t / 2],
 				[s.x0 - t / 2, s.z1 + t / 2]
 			];
-			solid.flat(outer, f.ceiling, true, core);
+			caps.push({ poly: outer, y: f.ceiling, style: core });
 			const inner: XZ[] = [
 				[s.x0 + t, s.z0 + t],
 				[s.x1 - t, s.z0 + t],
@@ -795,6 +832,7 @@ export function* buildInteriorSteps(
 			];
 			solid.flat(inner, f.ceiling - HEAD_DROP, false, ceiling);
 		}
+		drawCaps(solid, caps);
 		// In a double-height lobby (#633) the stopped car keeps a car's ceiling, not the lobby's.
 		const shaft = inside.stair.shaft;
 		if (shaft && f.walls.some((w) => w.kind === 'lift') && f.ceiling - f.y > CAR_HEIGHT + 0.01) {
