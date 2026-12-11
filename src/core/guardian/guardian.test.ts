@@ -145,8 +145,7 @@ describe('Guardian on the ground', () => {
 		expect(Math.hypot(craft.position.x, craft.position.z)).toBeLessThan(1e-6);
 	});
 
-	it('strafes slower as Battloid (#657)', () => {
-		expect(tuning.battloid.strafeSpeed).toBeLessThan(tuning.strafeSpeed);
+	it('strafes as Battloid at its own speed (#657, #789)', () => {
 		expect(tuningAt(tuning, 1).strafeSpeed).toBe(tuning.battloid.strafeSpeed);
 	});
 

@@ -7,8 +7,11 @@ import { lookRotation } from '../mission/sequencer';
 import { STEP_MS } from '../loop';
 import { rotateVector, type Vec3 } from '../math';
 import {
+	beatEnds,
+	beatOver,
 	CASSETTE,
 	cassetteEnabled,
+	cassetteTuning,
 	cassetteOffer,
 	createCassette,
 	cutsceneOn,
@@ -255,9 +258,42 @@ describe("Minmei's cassette (#450)", () => {
 		expect(eye.z).toBeCloseTo(-CASSETTE.cutBack);
 		expect(eye.y).toBeGreaterThan(lead.position.y);
 		const c = { phase: 'playing' as const, playedAt: 1000, shot: { foe: 0, eye } };
-		expect(cutsceneOn(c, 1000)).toBe(true);
-		expect(cutsceneOn(c, 1000 + CASSETTE.cutsceneMs - 1)).toBe(true);
-		expect(cutsceneOn(c, 1000 + CASSETTE.cutsceneMs)).toBe(false);
-		expect(cutsceneOn({ ...c, shot: null }, 1000)).toBe(false);
+		// After the song's beat alone (#748), for its few seconds.
+		const from = 1000 + CASSETTE.leadMs;
+		expect(cutsceneOn(c, from - 1)).toBe(false);
+		expect(cutsceneOn(c, from)).toBe(true);
+		expect(cutsceneOn(c, from + CASSETTE.cutsceneMs - 1)).toBe(true);
+		expect(cutsceneOn(c, from + CASSETTE.cutsceneMs)).toBe(false);
+		expect(cutsceneOn({ ...c, shot: null }, from)).toBe(false);
+		// With no beat, from the moment it is put on.
+		const none = { ...CASSETTE, leadMs: 0 };
+		expect(cutsceneOn(c, 1000, none)).toBe(true);
+		expect(cutsceneOn(c, 1000 + CASSETTE.cutsceneMs, none)).toBe(false);
+	});
+
+	it('lets the song play alone a beat of 1.5 to 2.5 s before anyone notices (#748)', () => {
+		expect(CASSETTE.leadMs).toBeGreaterThanOrEqual(1500);
+		expect(CASSETTE.leadMs).toBeLessThanOrEqual(2500);
+		const c = { phase: 'playing' as const, playedAt: 1000, shot: null };
+		expect(beatOver(createCassette(), 5000)).toBe(false);
+		expect(beatOver(c, 1000 + CASSETTE.leadMs - 1)).toBe(false);
+		expect(beatOver(c, 1000 + CASSETTE.leadMs)).toBe(true);
+		// It ends in exactly one step, on the run's float clock.
+		let clock = 1000;
+		let ends = 0;
+		for (let k = 1; k < 300; k++) {
+			clock += STEP_MS;
+			if (beatEnds(c, clock, STEP_MS)) ends++;
+		}
+		expect(ends).toBe(1);
+		expect(beatEnds(c, 1000, STEP_MS, { ...CASSETTE, leadMs: 0 })).toBe(true);
+	});
+
+	it('drops the beat with ?cassettebeat=off, and keeps it otherwise', () => {
+		expect(cassetteTuning('').leadMs).toBe(CASSETTE.leadMs);
+		expect(cassetteTuning('?cassettebeat=on').leadMs).toBe(CASSETTE.leadMs);
+		for (const off of ['?cassettebeat=off', '?cassettebeat=0', '?cassettebeat=false'])
+			expect(cassetteTuning(off).leadMs).toBe(0);
+		expect(cassetteTuning('?cassettebeat=off').cutsceneMs).toBe(CASSETTE.cutsceneMs);
 	});
 });

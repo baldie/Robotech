@@ -105,6 +105,8 @@ import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './gua
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import { clearLine, noises, type Noise } from './guide/alert';
 import {
+	beatEnds,
+	beatOver,
 	createCassette,
 	cassetteOffer,
 	cutsceneOn,
@@ -882,8 +884,9 @@ export function silenceStereo(run: Run): Run {
 /**
  * Minmei's song (#450), last: the stereo destroyed by what blew up beside it
  * this step (the song cuts out, and every held Zentraedi wakes); else, while
- * it plays, every Zentraedi in earshot not yet held, or woken, is held. The
- * step it is put on, the nearest held is the cutscene's.
+ * it plays and once it has played alone its beat (#748), every Zentraedi in
+ * earshot not yet held, or woken, is held. The step the beat ends, the
+ * nearest held is the cutscene's.
  */
 function song(step: RunStep, rules: CassetteRules): RunStep {
 	const { run } = step;
@@ -896,6 +899,8 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	const event = step.cassette ?? { taken: false, played: false, silenced: false };
 	if (stereoBlown(stereo, killed, dumbs, tuning))
 		return { ...step, run: silenceStereo(run), cassette: { ...event, silenced: true } };
+	// The song plays alone for its beat first (#748): nobody notices it yet.
+	if (!beatOver(c, run.clock, tuning)) return step;
 	const take = (foe: Lead | null, slot: number): Lead | null => {
 		if (!foe || foe.transfix || foe.drop || !engaged(foe)) return foe;
 		if (!hearsSong(foe.position, sites, tuning)) return foe;
@@ -904,8 +909,8 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	const lead = take(run.lead, 0);
 	const escorts = run.waves?.escorts.map((e, k) => take(e, k + 1)!) ?? null;
 	let cassette = c;
-	if (step.cassette?.played) {
-		// The cutscene's: the nearest the song took.
+	if (beatEnds(c, run.clock, STEP_MS, tuning)) {
+		// The cutscene's: the nearest the song took, the step its beat ends.
 		const all = [lead, ...(escorts ?? [])];
 		let best = -1;
 		let gap = Infinity;
