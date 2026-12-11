@@ -127,6 +127,17 @@ export function pickTallLobbies(search: string): boolean {
 }
 
 /**
+ * The diagonal avenue and the superblocks (#664, core/city/layout cityShape):
+ * standard, David asked for them (2026-12-10). `?avenue=off` is the kill
+ * switch, and Options > Experimental > Grid city its toggle: the plain grid
+ * of before, the same seed the same blocks.
+ */
+export function pickAvenue(search: string): boolean {
+	const raw = new URLSearchParams(search).get('avenue')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
  * Lifts in the buildings 28 m and up (#465): their doors on every floor and
  * the roof, a panel at them, a ride. Standard: David asked for them
  * (2026-12-09). `?elevators=off` is a debug kill switch: the cores as #409 left them.

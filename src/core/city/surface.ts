@@ -1,5 +1,6 @@
 import type { Vec3 } from '../math';
 import type { CityLayout, Part } from './layout';
+import { inMedian } from './ways';
 import type { StepSurface } from '../audio/steps';
 import type { Surface } from '../audio/city';
 
@@ -67,6 +68,8 @@ export function groundSurface(layout: CityLayout, at: Vec3): Exclude<StepSurface
 					: { x0: s.at - half, x1: s.at + half, z0: s.from + 6, z1: s.to - 6 };
 			if (inRect(strip)) return 'grass';
 		}
+		// The avenue's median (#664), turned to its heading.
+		for (const w of layout.ways ?? []) if (inMedian(w, at.x, at.z)) return 'grass';
 	}
 	for (const b of layout.buildings) {
 		if (b.roof !== 'garden') continue;

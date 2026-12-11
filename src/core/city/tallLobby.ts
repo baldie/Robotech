@@ -59,7 +59,7 @@ export function canHaveTallLobby(b: Building): boolean {
 	const g = b.parts[0];
 	if (!g) return false;
 	if (partTop(g) - g.y0 < 2 * STOREY_HEIGHT - 1e-6) return false;
-	const storeys = Math.floor((b.parts.at(-1)!.y1 - g.y0) / STOREY_HEIGHT + 1e-9);
+	const storeys = Math.floor((partTop(b.parts.at(-1)!) - g.y0) / STOREY_HEIGHT + 1e-9);
 	if (storeys < TALL_LOBBY.minStoreys) return false;
 	return Math.min(g.x1 - g.x0, g.z1 - g.z0) >= TALL_LOBBY.minWidth;
 }
@@ -68,7 +68,7 @@ export function canHaveTallLobby(b: Building): boolean {
 export function tallLobbyChance(b: Building): number {
 	if (!canHaveTallLobby(b)) return 0;
 	const g = b.parts[0]!;
-	const storeys = Math.floor((b.parts.at(-1)!.y1 - g.y0) / STOREY_HEIGHT + 1e-9);
+	const storeys = Math.floor((partTop(b.parts.at(-1)!) - g.y0) / STOREY_HEIGHT + 1e-9);
 	const share = TALL_LOBBY.share[b.archetype];
 	return storeys <= TALL_LOBBY.lowStoreys ? share * TALL_LOBBY.lowScale : share;
 }

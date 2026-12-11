@@ -8,8 +8,9 @@
  * so the two cannot drift.
  */
 import { box, type Box } from '../collision/proxy';
-import { CITY, type CityLayout } from './layout';
+import { CITY, type CityLayout, type Rect } from './layout';
 import { groundAt, levelsOf } from './levels';
+import { band, clipRect, segments, wayCrossings, type XZ } from './ways';
 
 /** The top of a block's paving: a kerb's height over the road. */
 export const KERB = 0.25;
@@ -38,6 +39,20 @@ export interface GroundSlab {
 	readonly z1: number;
 	/** The point build.ts files it under (its tile): the middle, but the esplanade's west edge. */
 	readonly at: readonly [number, number];
+	/**
+	 * Its footprint when it is no rectangle (#664): a convex polygon, the
+	 * paving a way's road cut, or a way's median turned to its heading. The
+	 * x/z bounds are then the polygon's box.
+	 */
+	readonly poly?: readonly XZ[];
+	/** A turned rectangle's own frame (a way's median): its middle, half sizes, and yaw (local z along). */
+	readonly turned?: {
+		readonly x: number;
+		readonly z: number;
+		readonly hx: number;
+		readonly hz: number;
+		readonly yaw: number;
+	};
 }
 
 /** Whether the block whose corner is (x0, z0) is a terrace (core/city/levels): its own deck, no paving. */
@@ -54,6 +69,8 @@ function raisedBlock(layout: CityLayout, x0: number, z0: number): boolean {
  */
 export function groundSlabs(layout: CityLayout): GroundSlab[] {
 	const out: GroundSlab[] = [];
+	const supers = layout.superblocks ?? [];
+	const ways = layout.ways ?? [];
 	const along = layout.streets.filter((s) => s.axis === 'x').sort((a, b) => a.at - b.at);
 	const across = layout.streets.filter((s) => s.axis === 'z').sort((a, b) => a.at - b.at);
 	for (let i = 0; i + 1 < across.length; i++) {
@@ -65,18 +82,17 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 			// A raised block is its terrace or deck (core/city/levels).
 			if (groundAt(layout, (x0 + x1) / 2, (z0 + z1) / 2) > 0 && raisedBlock(layout, x0, z0))
 				continue;
-			out.push({
-				kind: 'paving',
-				x0,
-				x1,
-				y0: 0,
-				y1: KERB,
-				z0,
-				z1,
-				at: [(x0 + x1) / 2, (z0 + z1) / 2]
-			});
+			// A superblock's blocks are its one slab (below).
+			if (
+				supers.some(
+					(m) => x0 >= m.x0 - 0.01 && x1 <= m.x1 + 0.01 && z0 >= m.z0 - 0.01 && z1 <= m.z1 + 0.01
+				)
+			)
+				continue;
+			out.push(...paving(layout, { x0, x1, z0, z1 }));
 		}
 	}
+	for (const m of supers) out.push(...paving(layout, m));
 	for (const o of layout.open) {
 		if (o.kind !== 'park') continue;
 		// On a terrace or a deck: the lawn on its top.
@@ -93,19 +109,54 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 		});
 	}
 	for (const s of layout.streets.filter((m) => m.median > 0)) {
+		// Open where a way crosses it (#664): its road, 6 m each side.
+		const gaps = ways
+			.flatMap((w) => wayCrossings(w, s.axis, s.at, s.width / 2, 6))
+			.sort((a, b) => a[0] - b[0]);
 		for (let x = s.from; x < s.to; x += MEDIAN_PIECE) {
 			const end = Math.min(s.to, x + MEDIAN_PIECE);
-			out.push({
-				kind: 'median',
-				x0: x + 6,
-				x1: end - 6,
-				y0: 0,
-				y1: MEDIAN_TOP,
-				z0: s.at - s.median / 2,
-				z1: s.at + s.median / 2,
-				at: [(x + end) / 2, s.at]
-			});
+			let a = x + 6;
+			for (const [g0, g1] of [...gaps, [end - 6, Infinity] as [number, number]]) {
+				const b = Math.min(g0, end - 6);
+				if (b - a > 4)
+					out.push({
+						kind: 'median',
+						x0: a,
+						x1: b,
+						y0: 0,
+						y1: MEDIAN_TOP,
+						z0: s.at - s.median / 2,
+						z1: s.at + s.median / 2,
+						at: [(a + b) / 2, s.at]
+					});
+				a = Math.max(a, g1);
+			}
 		}
+	}
+	// A way's median (#664): planted down its runs, turned to its heading, piece by piece.
+	for (const w of ways) {
+		if (w.median <= 0) continue;
+		for (const [a, b] of w.medianRuns)
+			for (const seg of segments(w)) {
+				const t0 = Math.max(a, seg.start) - seg.start,
+					t1 = Math.min(b, seg.start + seg.length) - seg.start;
+				for (let t = t0; t1 - t > 4; t += MEDIAN_PIECE) {
+					const e = Math.min(t1, t + MEDIAN_PIECE);
+					const poly = band(seg, w.median / 2, t, e);
+					const mid = (t + e) / 2;
+					const x = seg.ax + seg.ux * mid,
+						z = seg.az + seg.uz * mid;
+					out.push({
+						...bounds(poly),
+						kind: 'median',
+						y0: 0,
+						y1: MEDIAN_TOP,
+						at: [x, z],
+						poly,
+						turned: { x, z, hx: w.median / 2, hz: (e - t) / 2, yaw: seg.yaw }
+					});
+				}
+			}
 	}
 	// The esplanade by the window wall.
 	const end = across.at(-1)!;
@@ -114,18 +165,120 @@ export function groundSlabs(layout: CityLayout): GroundSlab[] {
 	for (let k = 0; k < 3; k++) {
 		const za = z0 + ((z1 - z0) * k) / 3,
 			zb = z0 + ((z1 - z0) * (k + 1)) / 3;
-		out.push({
-			kind: 'paving',
-			x0: from,
-			x1,
-			y0: 0,
-			y1: KERB,
-			z0: za,
-			z1: zb,
-			at: [from + 1, (za + zb) / 2]
-		});
+		for (const g of paving(layout, { x0: from, x1, z0: za, z1: zb }))
+			out.push({ ...g, at: [Math.max(from + 1, g.x0 + 1), (g.z0 + g.z1) / 2] });
 	}
 	return out;
+}
+
+/** A polygon's bounds, as a slab's. */
+function bounds(poly: readonly XZ[]): { x0: number; x1: number; z0: number; z1: number } {
+	const xs = poly.map((p) => p[0]),
+		zs = poly.map((p) => p[1]);
+	return { x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+}
+
+/**
+ * The paving of one block (or the esplanade's third): the rectangle, or where
+ * a way's road crosses it (#664), what is left either side, cut on its kerbs.
+ */
+function paving(layout: CityLayout, r: Rect): GroundSlab[] {
+	const ways = layout.ways ?? [];
+	const pieces = ways.length ? clipRect(r, ways, (w) => w.width / 2, 2) : null;
+	if (!pieces || (pieces.length === 1 && pieces[0]!.length === 4 && sameRect(pieces[0]!, r)))
+		return [
+			{
+				kind: 'paving',
+				x0: r.x0,
+				x1: r.x1,
+				z0: r.z0,
+				z1: r.z1,
+				y0: 0,
+				y1: KERB,
+				at: [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2]
+			}
+		];
+	return pieces.map((poly) => {
+		const b = bounds(poly);
+		const cx = poly.reduce((a, p) => a + p[0], 0) / poly.length,
+			cz = poly.reduce((a, p) => a + p[1], 0) / poly.length;
+		return { kind: 'paving' as const, ...b, y0: 0, y1: KERB, at: [cx, cz] as const, poly };
+	});
+}
+
+const sameRect = (poly: readonly XZ[], r: Rect) =>
+	poly.every(
+		([x, z]) =>
+			(Math.abs(x - r.x0) < 1e-6 || Math.abs(x - r.x1) < 1e-6) &&
+			(Math.abs(z - r.z0) < 1e-6 || Math.abs(z - r.z1) < 1e-6)
+	);
+
+/** How wide (m) the strips are that stand in for a cut slab under foot: a kerb's sliver is at most this much off. */
+const STRIP = 2;
+
+/**
+ * Boxes standing in for a slab (#664): itself when it is a rectangle, its own
+ * turned box when it is a way's median, and when it is a cut polygon strips
+ * along x, each as deep as the polygon is all across it, so none pokes out
+ * over the road; the kerb is at most a strip's slant off.
+ */
+export function slabBoxes(g: GroundSlab, y0 = g.y0, y1 = g.y1, shrink = 0): Box[] {
+	if (g.turned) {
+		const t = g.turned;
+		return [
+			box(
+				{ x: t.x, y: (y0 + y1) / 2, z: t.z },
+				{ x: t.hx - shrink, y: (y1 - y0) / 2, z: t.hz - shrink },
+				{ x: 0, y: Math.sin(t.yaw / 2), z: 0, w: Math.cos(t.yaw / 2) }
+			)
+		];
+	}
+	if (!g.poly) return [span(g.x0 + shrink, g.x1 - shrink, y0, y1, g.z0 + shrink, g.z1 - shrink)];
+	const strips: [number, number, number, number][] = [];
+	const n = Math.max(1, Math.ceil((g.x1 - g.x0) / STRIP));
+	const step = (g.x1 - g.x0) / n;
+	for (let k = 0; k < n; k++) {
+		const xa = g.x0 + k * step,
+			xb = xa + step;
+		// The polygon's z extent across the strip: the narrower of its two edges' (convex).
+		const a = zRange(g.poly, xa + 1e-6),
+			b = zRange(g.poly, xb - 1e-6);
+		if (!a || !b) continue;
+		const za = Math.max(a[0], b[0]) + shrink,
+			zb = Math.min(a[1], b[1]) - shrink;
+		if (zb - za <= 0.2) continue;
+		// Where the polygon is square across, one box for the run of strips.
+		const last = strips.at(-1);
+		if (
+			last &&
+			Math.abs(last[1] - xa) < 1e-6 &&
+			Math.abs(last[2] - za) < 1e-6 &&
+			Math.abs(last[3] - zb) < 1e-6
+		)
+			last[1] = xb;
+		else strips.push([xa, xb, za, zb]);
+	}
+	return strips.map(([xa, xb, za, zb]) => span(xa, xb, y0, y1, za, zb));
+}
+
+/** Where a convex polygon spans along z at x, or null. */
+function zRange(poly: readonly XZ[], x: number): [number, number] | null {
+	let lo = Infinity,
+		hi = -Infinity;
+	for (let i = 0; i < poly.length; i++) {
+		const p = poly[i]!,
+			q = poly[(i + 1) % poly.length]!;
+		if ((p[0] - x) * (q[0] - x) > 0) continue;
+		const z =
+			Math.abs(q[0] - p[0]) < 1e-9
+				? [p[1], q[1]]
+				: [p[1] + ((x - p[0]) / (q[0] - p[0])) * (q[1] - p[1])];
+		for (const v of z) {
+			lo = Math.min(lo, v);
+			hi = Math.max(hi, v);
+		}
+	}
+	return lo <= hi ? [lo, hi] : null;
 }
 
 const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Box =>
@@ -146,12 +299,12 @@ export function footGround(layout: CityLayout): Box[] {
 	const out: Box[] = [];
 	for (const g of groundSlabs(layout)) {
 		if (g.kind !== 'median') {
-			out.push(span(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1));
+			out.push(...slabBoxes(g));
 			continue;
 		}
 		const w = MEDIAN_STEP.width;
-		out.push(span(g.x0, g.x1, g.y0, g.y0 + MEDIAN_STEP.top, g.z0, g.z1));
-		out.push(span(g.x0 + w, g.x1 - w, g.y0, g.y1, g.z0 + w, g.z1 - w));
+		out.push(...slabBoxes(g, g.y0, g.y0 + MEDIAN_STEP.top));
+		out.push(...slabBoxes(g, g.y0, g.y1, w));
 	}
 	return out;
 }

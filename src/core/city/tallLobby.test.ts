@@ -61,6 +61,27 @@ describe('which buildings have a double-height ground floor (#633)', () => {
 		expect(share('podium')).toBeGreaterThan(share('wedge'));
 	});
 
+	it('counts a wedge to its eaves, not its ridge: a stair would climb to a floor left out (#664)', () => {
+		// A 16 m wedge dropping 6.4 m is two storeys inside: no lobby to spend one on.
+		const wedge = {
+			...city.buildings.find((b) => b.archetype === 'wedge')!,
+			parts: [
+				{
+					...city.buildings.find((b) => b.archetype === 'wedge')!.parts[0]!,
+					x0: 0,
+					x1: 40,
+					z0: 0,
+					z1: 40,
+					y0: 0,
+					y1: 16,
+					shape: 'wedge' as const,
+					slope: { side: 'x1' as const, drop: 6.4 }
+				}
+			]
+		};
+		expect(canHaveTallLobby(wedge)).toBe(false);
+	});
+
 	it('is gone with the kill switch, and never on a depot', () => {
 		expect(withoutTallLobbies(city).buildings.some(hasTallLobby)).toBe(false);
 		expect(hasTallLobby({ ...tall[0]!.b, depot: true })).toBe(false);

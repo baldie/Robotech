@@ -22,18 +22,23 @@ export function budgetChecks(seeds: readonly number[]) {
 		// which only add: 29 is the heaviest city on both (436,079 full, 231,343 low power);
 		// with the hold's dressing (#670), 436,175 and 232,561, 11 next (434,766 and 231,450);
 		// 11 the next (434,259 and 230,069), then 2 full (429,309) and 27 low power (229,538).
+		// With #664's avenue and superblocks (the standard) and the hold's dressing, 11 is the
+		// heaviest (428,208 full, 223,102 low power), then 29 (425,334 full) and 30 (222,586 low):
+		// lighter, the buildings it clears outweighing its paint and trees. The figures above
+		// stay the budget, the grid city's, which Options -> Experimental -> Grid city still
+		// builds; so each seed is checked both ways.
 		// Re-measure if a round adds geometry.
-		for (const seed of seeds) {
-			const l = macrossCity(seed);
-			const f = buildCity(l, { lowPower: false });
-			const w = buildCity(l, { lowPower: true });
-			worstFull = Math.max(worstFull, total(f));
-			worstLite = Math.max(worstLite, total(w));
-			// One draw call per tile, the hold (the tram's train rides in it), the lane paint, the window glass and the signs.
-			expect(f.tiles.filter((t) => t.indices.length).length + 3 + (f.signs.length ? 1 : 0)).toBe(
-				16
-			);
-		}
+		for (const seed of seeds)
+			for (const l of [macrossCity(seed), macrossCity(seed, { avenue: false })]) {
+				const f = buildCity(l, { lowPower: false });
+				const w = buildCity(l, { lowPower: true });
+				worstFull = Math.max(worstFull, total(f));
+				worstLite = Math.max(worstLite, total(w));
+				// One draw call per tile, the hold (the tram's train rides in it), the lane paint, the window glass and the signs.
+				expect(f.tiles.filter((t) => t.indices.length).length + 3 + (f.signs.length ? 1 : 0)).toBe(
+					16
+				);
+			}
 		expect(worstFull).toBeLessThan(450_000);
 		expect(worstLite).toBeLessThan(300_000);
 		// The figure the whole line is summed from (core/city/fxBudget, #519): a

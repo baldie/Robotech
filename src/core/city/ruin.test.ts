@@ -23,7 +23,8 @@ import { createInteriorStream } from './stream';
 import { createFootWorld } from '../onfoot/world';
 import { VERITECH } from '../combat/damage';
 
-const layout = macrossCity(5);
+// The grid city (#664's avenue off): onWall's picks below were made in it.
+const layout = macrossCity(5, { avenue: false });
 const heights = layout.buildings.map((b) => Math.max(...b.parts.map((p) => p.y1)));
 const smallest = layout.buildings.reduce((a, b) => (volumeOf(b) < volumeOf(a) ? b : a));
 const biggest = layout.buildings.reduce((a, b) => (volumeOf(b) > volumeOf(a) ? b : a));
