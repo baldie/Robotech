@@ -10,7 +10,7 @@
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { Scene } from '@babylonjs/core/scene';
-import { dressCity, type Placement, type TreeKit } from '../../core/city/dressing';
+import { dressCity, type Placement } from '../../core/city/dressing';
 import { GATHER_SLACK, reachOf, standInsOf } from '../../core/city/budget';
 import type { CityLayout } from '../../core/city/layout';
 import { isTreeItem, KIT_IDS, LAMP_ITEM, type KitId } from '../../core/city/kits';
@@ -57,12 +57,9 @@ export function createCityProps(
 	{
 		lowPower,
 		look,
-		trees = 'grove',
 		extra = []
 	}: {
 		lowPower: boolean;
-		/** Which trees (#632): the grove unless said. */
-		trees?: TreeKit;
 		look: CityLook;
 		/** Cars standing beside the layout's: the evacuation's jams (#336). */
 		extra?: readonly Placement[];
@@ -72,8 +69,8 @@ export function createCityProps(
 	root.renderingGroupId = WORLD_GROUP;
 	root.isPickable = false;
 	const placements = extra.length
-		? [...dressCity(layout, { lowPower, trees }), ...extra]
-		: dressCity(layout, { lowPower, trees });
+		? [...dressCity(layout, { lowPower }), ...extra]
+		: dressCity(layout, { lowPower });
 	const kitsUsed = new Set<KitId>();
 	for (const p of placements) kitsUsed.add(p.item.split('/')[0] as KitId);
 

@@ -50,7 +50,9 @@ varying vec2 vUv;
 varying float vKind;
 varying float vBright;
 varying float vSide;
+varying float vFoot;
 void main() {
+	vFoot = slot.y > 2.5 ? 1.0 : 0.0;
 	vec4 s = shape[int(slot.y) * ${SLOTS} + int(slot.x)];
 	float r = slot.z;
 	vec3 origin = (worldView * vec4(position, 1.0)).xyz;
@@ -93,11 +95,19 @@ precision highp float;
 uniform vec3 core;
 uniform vec3 edge;
 uniform vec3 diamond;
+uniform vec3 footCore;
+uniform vec3 footEdge;
+uniform vec3 footDiamond;
 varying vec2 vUv;
 varying float vKind;
 varying float vBright;
 varying float vSide;
+varying float vFoot;
 void main() {
+	// The feet may burn in their own colours (#785): a foe's, in the player's.
+	vec3 hot = mix(core, footCore, vFoot);
+	vec3 rim = mix(edge, footEdge, vFoot);
+	vec3 cell = mix(diamond, footDiamond, vFoot);
 	vec3 colour;
 	float k;
 	if (vKind < 0.5) {
@@ -106,18 +116,18 @@ void main() {
 		float fall = pow(1.0 - v, 1.6);
 		float width = exp(-u * u * 4.0);
 		float centre = exp(-u * u * 25.0) * (1.0 - v);
-		colour = mix(edge, core, centre);
+		colour = mix(rim, hot, centre);
 		k = fall * width;
 	} else if (vKind < 1.5) {
 		float d = length(vUv);
 		k = exp(-d * d * 5.0);
-		colour = mix(edge, core, exp(-d * d * 12.0));
+		colour = mix(rim, hot, exp(-d * d * 12.0));
 	} else {
 		// Rhombus side-on, disc end-on.
 		float d = mix(length(vUv), abs(vUv.x) + abs(vUv.y), vSide);
 		k = smoothstep(1.0, 0.15, d);
 		k *= k;
-		colour = mix(diamond, vec3(1.0), 0.35 * k);
+		colour = mix(cell, vec3(1.0), 0.35 * k);
 	}
 	k *= vBright;
 	if (k <= 0.002) discard;
@@ -129,6 +139,14 @@ export interface CraftBurner {
 	/** Ease the plume toward `target` thrust (0-1, see thrustTarget). */
 	drive(target: number, dtMs: number): void;
 	readonly thrust: number;
+	/**
+	 * Eases the `foot` nozzles alone toward `target` (a foe's feet, #785,
+	 * core/exhaust/footJets). Until it is called they burn with `drive`, as the
+	 * player's feet do (#398).
+	 */
+	driveFeet(target: number, dtMs: number): void;
+	/** The feet's thrust: their own once driveFeet is called, else `thrust`. */
+	readonly feet: number;
 	readonly mesh: Mesh;
 	/**
 	 * Settles once the plume shader is compiled. It is compiled when the burner
@@ -234,9 +252,10 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 			const table: number[] = new Array<number>(GROUPS.length * SLOTS * 4).fill(0);
 			const shapes = new Map<NozzleGroup, PlumeShape>();
 			let thrust = 0;
+			let feet: number | null = null;
 			const reshape = () => {
 				GROUPS.forEach((g, i) => {
-					const shape = plumeShape(thrust, g, plume);
+					const shape = plumeShape(g === 'foot' ? (feet ?? thrust) : thrust, g, plume);
 					shapes.set(g, shape);
 					writeShape(table, i, shape);
 				});
@@ -250,7 +269,18 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 					{ vertexSource: vertex, fragmentSource: fragment },
 					{
 						attributes: ['position', 'axis', 'corner', 'slot'],
-						uniforms: ['worldView', 'projection', 'shape', 'time', 'core', 'edge', 'diamond'],
+						uniforms: [
+							'worldView',
+							'projection',
+							'shape',
+							'time',
+							'core',
+							'edge',
+							'diamond',
+							'footCore',
+							'footEdge',
+							'footDiamond'
+						],
 						needAlphaBlending: true
 					}
 				);
@@ -260,6 +290,10 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 				material.setColor3('core', toColor(plume.core));
 				material.setColor3('edge', toColor(plume.edge));
 				material.setColor3('diamond', toColor(plume.diamond));
+				const feet = plume.foot ?? plume;
+				material.setColor3('footCore', toColor(feet.core));
+				material.setColor3('footEdge', toColor(feet.edge));
+				material.setColor3('footDiamond', toColor(feet.diamond));
 				material.setArray4('shape', table);
 				mesh.material = material;
 				compiled = material.forceCompilationAsync(mesh).catch(() => undefined);
@@ -277,10 +311,20 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 				get thrust() {
 					return thrust;
 				},
+				get feet() {
+					return feet ?? thrust;
+				},
 				drive(target, dtMs) {
 					const next = stepThrust(thrust, target, dtMs, SPOOL_SECONDS);
 					if (next === thrust) return;
 					thrust = next;
+					reshape();
+				},
+				driveFeet(target, dtMs) {
+					const was = feet ?? 0;
+					const next = stepThrust(was, target, dtMs, SPOOL_SECONDS);
+					if (next === feet) return;
+					feet = next;
 					reshape();
 				},
 				project(s, into) {
@@ -325,7 +369,7 @@ export function createExhaust(scene: Scene, look: BurnerLook | null): Exhaust {
 					if (!look || !mesh.isEnabled()) return;
 					const m = parent.getWorldMatrix();
 					for (const n of nozzles) {
-						const heat = jetHeat(thrust, n.group, burst);
+						const heat = jetHeat(n.group === 'foot' ? (feet ?? thrust) : thrust, n.group, burst);
 						if (heat <= 0) continue;
 						world.set(n.position.x, n.position.y, n.position.z);
 						Vector3.TransformCoordinatesToRef(world, m, end);
