@@ -26,6 +26,7 @@ import {
 } from '../../core/city/layout';
 import { levelsOf, trainAt } from '../../core/city/levels';
 import { createSeeMask, SEE_CELL, SEE_INWARD, type SeeMask } from '../../core/city/seeMask';
+import type { ShipHit } from '../../core/city/shipHits';
 import { WORLD_GROUP } from '../groups';
 import { ASPHALT_SIZE, asphaltTexels } from './asphalt';
 import { createBeacons } from './beacons';
@@ -65,6 +66,11 @@ export interface CityView {
 	 * glass, whose holes open onto the same rooms. Only with `see` on.
 	 */
 	readonly seen?: { readonly texture: RawTexture; readonly rect: Vector4 };
+	/**
+	 * A hit on the hull outside (#743, core/city/shipHits): the ceiling's bay
+	 * lights blink in a ripple from it. Null, or a hit over, puts them back.
+	 */
+	shipHit?(hit: ShipHit | null): void;
 }
 
 /** A building sinking (#581): drawn on a mesh of its own, moved as it goes down. */
@@ -124,7 +130,8 @@ const uniforms = [
 	'curtainTint',
 	'tram',
 	'pixel',
-	'clock'
+	'clock',
+	'shipHit'
 ];
 
 /** One asphalt texture a scene, made in code (asphalt.ts): every city material shares it. */
@@ -207,6 +214,7 @@ export function cityMaterial(
 	m.setFloat('tram', 0);
 	m.setFloat('pixel', 0.0015);
 	m.setFloat('clock', 0);
+	m.setVector4('shipHit', new Vector4(0, 0, 0, 0));
 	return m;
 }
 
@@ -344,6 +352,8 @@ export function createCity(
 	const signMaterial = (signs?.material as ShaderMaterial | undefined) ?? null;
 	// The eye uniform follows the camera, for the ink's fade and the haze.
 	const eye = new Vector3();
+	// A hit on the hull outside (#743): none until one lands.
+	const shipHitNow = new Vector4(0, 0, 0, 0);
 	// The tram's train (#297) runs on the frame clock, from its first station.
 	const line = levelsOf(layout).tram;
 	const rest = line?.stations[0] ? (line.stations[0].x0 + line.stations[0].x1) / 2 : 0;
@@ -378,6 +388,11 @@ export function createCity(
 		},
 		doors,
 		...(ruins ? { ruins } : {}),
+		shipHit(hit) {
+			shipHitNow.set(hit?.x ?? 0, hit?.z ?? 0, hit?.s ?? 0, hit?.seed ?? 0);
+			material.setVector4('shipHit', shipHitNow);
+			holed?.setVector4('shipHit', shipHitNow);
+		},
 		...(see
 			? {
 					seeInto(ids: ReadonlySet<number>) {

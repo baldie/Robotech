@@ -21,7 +21,7 @@
  * city): the run reaches it through `rules.guardian.step`.
  */
 import type { Graze } from '../collision/graze';
-import type { Box } from '../collision/proxy';
+import { localTop, type Box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import { heightAbove } from '../gear/gear';
 import type { InputIntent } from '../input/intent';
@@ -366,7 +366,11 @@ function footWalls(
 ) {
 	for (const b of boxes) {
 		const r = reach(b);
-		if (b.center.y + r.y <= above || b.center.y - r.y >= below) continue;
+		// A slanted roof (#793, upright): its top where the legs meet it, not its box's.
+		const top = b.slope
+			? b.center.y + localTop(b, p.x - b.center.x, p.z - b.center.z)
+			: b.center.y + r.y;
+		if (top <= above || b.center.y - r.y >= below) continue;
 		const dx = p.x - b.center.x;
 		const dz = p.z - b.center.z;
 		const ox = r.x + FOOT_RADIUS - Math.abs(dx);

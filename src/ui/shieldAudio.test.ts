@@ -7,6 +7,7 @@ import {
 	shieldHitGain,
 	WARNING
 } from '../core/audio/shield';
+import { overheatGain } from '../core/audio/overheat';
 import { MIA_HUSH_TAU } from '../core/audio/miaHush';
 import { chainSfx, createShieldAudio, type ShieldAudioDeps, type ShieldProbe } from './shieldAudio';
 
@@ -231,7 +232,9 @@ describe('the shield hit sound (#190)', () => {
 	it('loads the Vorbis file, or AAC where the browser has no Vorbis', () => {
 		expect(setup({ ogg: true }).loaded).toEqual([
 			expect.stringContaining('shield_hit'),
-			expect.stringContaining('radar_blip')
+			expect.stringContaining('radar_blip'),
+			expect.stringContaining('gun_barrel_overheat'),
+			expect.stringContaining('trigger_pulled_but_not_cooled')
 		]);
 		expect(setup({ ogg: true }).loaded[0]).toMatch(/\.ogg/);
 		expect(setup({ ogg: false }).loaded[0]).toMatch(/\.m4a/);
@@ -380,10 +383,14 @@ describe('the shield probe for the audio check (#241)', () => {
 	it('lists both codecs of the hit, for the check to decode', () => {
 		const { probe } = probed();
 		expect(Object.keys(probe().files).sort()).toEqual([
+			'gun_barrel_overheat.m4a',
+			'gun_barrel_overheat.ogg',
 			'radar_blip.m4a',
 			'radar_blip.ogg',
 			'shield_hit.m4a',
-			'shield_hit.ogg'
+			'shield_hit.ogg',
+			'trigger_pulled_but_not_cooled.m4a',
+			'trigger_pulled_but_not_cooled.ogg'
 		]);
 		expect(probe().files['shield_hit.ogg']).toMatch(/\.ogg/);
 		expect(probe().files['shield_hit.m4a']).toMatch(/\.m4a/);
@@ -500,6 +507,42 @@ describe('the protoculture radar blip (#415)', () => {
 		expect((voice!.source.buffer as { data: { url: string } }).data.url).toMatch(
 			/radar_blip.*m4a|m4a/
 		);
+	});
+});
+
+describe("the gun's overheat sounds (#799)", () => {
+	it("plays David's overheat and dry click once each, at their levels, through the master", async () => {
+		const { audio, ctx } = setup();
+		audio.resume();
+		await settle();
+		audio.overheat();
+		audio.dry();
+		const [hot, dry] = voices(ctx());
+		expect((hot!.source.buffer as { data: { url: string } }).data.url).toMatch(
+			/gun_barrel_overheat/
+		);
+		expect((dry!.source.buffer as { data: { url: string } }).data.url).toMatch(
+			/trigger_pulled_but_not_cooled/
+		);
+		expect(hot!.gain.gain.value).toBeCloseTo(overheatGain('gun_barrel_overheat'), 9);
+		expect(dry!.gain.gain.value).toBeCloseTo(overheatGain('trigger_pulled_but_not_cooled'), 9);
+		expect(hot!.gain.connected).toContain(ctx().gains[0]!);
+	});
+
+	it('makes nothing before the press, while muted, or while hushed', async () => {
+		const { audio, made, ctx } = setup();
+		audio.overheat();
+		expect(made).toHaveLength(0);
+		audio.resume();
+		await settle();
+		audio.setMuted(true);
+		audio.overheat();
+		audio.dry();
+		audio.setMuted(false);
+		audio.hush(true);
+		audio.overheat();
+		audio.dry();
+		expect(ctx().sources).toHaveLength(0);
 	});
 });
 

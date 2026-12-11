@@ -22,6 +22,7 @@ import {
 	shopFrameExpression,
 	shopGate
 } from '../../core/city/facade';
+import { SHIP_HITS } from '../../core/city/shipHits';
 import { ASPHALT_BROAD, ASPHALT_FINE, ASPHALT_WEAR } from './asphalt';
 import { SEED_STEPS } from './geometry';
 import { CONTACT_DECL, shade, SHADOW_DECL, type ShadeMode } from './shadowShader';
@@ -173,9 +174,29 @@ const HOLD_CEILING = /* glsl */ `
 			// Big panels, a few to a bay.
 			lamp = pulse(q.x, 6.0, 46.0, 58.0 + floor(variant * 3.0) * 8.0, qw.x) * pulse(q.y, 5.0, 23.0, 34.0, qw.y);
 		}
+		lamp *= shipDip(faceSeed);
 		albedo = mix(albedo, vec3(1.0, 0.98, 0.9), lamp);
 		emissive = lamp > 0.5;
 `;
+
+const RIPPLE = SHIP_HITS.ripple;
+/**
+ * A hit on the hull outside (#743, core/city/shipHits): the ceiling's lights
+ * blink in a ripple out from where it hit. `shipHit` is xy the hit on plan, z
+ * seconds since, w its seed (0: none, as an unset uniform reads). 0 a light
+ * blinked out, 1 as it was: core/city/shipHits blinkOut, the same rule.
+ */
+const SHIP_DIP = /* glsl */ `
+float shipDip(float seed) {
+	if (shipHit.w <= 0.0) return 1.0;
+	float pick = hash(vec2(seed * 97.0 + 1.7, shipHit.w * 113.0));
+	float dist = length(vPos.xz - shipHit.xy);
+	if (pick >= ${f(RIPPLE.share)} || dist > ${f(RIPPLE.radius)}) return 1.0;
+	float t = shipHit.z - dist / ${f(RIPPLE.speed)};
+	float out1 = step(0.0, t) * (1.0 - step(${f(RIPPLE.offS)}, t));
+	float out2 = step(${f(RIPPLE.offS + RIPPLE.onS)}, t) * (1.0 - step(${f(RIPPLE.offS + RIPPLE.onS + RIPPLE.againS)}, t));
+	return 1.0 - max(out1, out2);
+}`;
 
 /** Hazard stripes (#670): a hatch's frame in black and yellow, its middle dark steel. */
 const HAZARD = /* glsl */ `
@@ -318,6 +339,8 @@ uniform vec3 glassTint;
 uniform vec3 curtainTint;
 // Seconds, wrapped: what a hurt building's sputtering ceiling lights (#626) flicker on.
 uniform float clock;
+// A hit on the hull outside (#743): xy where on plan, z seconds since, w its seed (0: none).
+uniform vec4 shipHit;
 // The road's asphalt (#331, asphalt.ts): red the fine grain, green the wear, blue the broad drift.
 uniform sampler2D asphalt;${mode === 'off' ? '' : CONTACT_DECL}${mode === 'full' ? SHADOW_DECL : ''}
 #ifdef SEE
@@ -355,6 +378,7 @@ float bar(float v, float period, float width, float fw) {
 	return mix(cover, width / period, smoothstep(0.2, 0.5, fw / period));
 }
 float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+${SHIP_DIP}
 
 void main() {
 #ifdef HOLE
@@ -473,6 +497,7 @@ void main() {
 		float lamp = pulse(vPos.x, 10.0, 46.0, 80.0, fwidth(vPos.x)) * pulse(vPos.z, 6.0, 18.0, 30.0, fwidth(vPos.z));
 		float seams = max(pulse(vPos.x, 0.0, 0.6, 20.0, fwidth(vPos.x)), pulse(vPos.z, 0.0, 0.6, 20.0, fwidth(vPos.z)));
 		albedo *= 1.0 - 0.25 * seams;
+		lamp *= shipDip(floor(vPos.x / 80.0) + floor(vPos.z / 30.0) * 0.37);
 		albedo = mix(albedo, vec3(1.0, 0.98, 0.9), lamp);
 		emissive = lamp > 0.5;
 	} else if (pattern > 13.5 && pattern < 14.5) {

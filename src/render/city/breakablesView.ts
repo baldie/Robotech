@@ -17,7 +17,14 @@
 // trees' own instances (propShader.ts CHAR): no mesh, no draw call.
 import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
-import { Breakables, trunkLine, writeBroken, type BreakCause } from '../../core/city/breakables';
+import {
+	Breakables,
+	breakKindOf,
+	trunkLine,
+	writeBroken,
+	type BreakCause
+} from '../../core/city/breakables';
+import { writeFlip } from '../../core/guardian/flipCar';
 import { charAt, TREE_FIRE, TreeFires } from '../../core/city/treeFire';
 import { claimFx } from '../../core/city/fxBudget';
 import { OVERDRAW_BUDGET } from '../../core/smoke/system';
@@ -79,6 +86,14 @@ export interface BreakablesKit {
 	readonly alarms: CarAlarms<Placement> | null;
 	/** Cars blown up this run (#479); 0 with the blasts off. */
 	readonly wrecks: number;
+	/** The city's cars (#704): the run's `cars`, which a Battloid flips by index. */
+	readonly cars: readonly Placement[];
+	/**
+	 * The cars a Battloid has flipped (#704, core/guardian/flipCar), by index
+	 * in `cars`, and how far each is rolled now: written over any dent. A car
+	 * left out stands as it did. Call it every frame; it writes only changes.
+	 */
+	flips(rolls: ReadonlyMap<number, { readonly side: 1 | -1; readonly angle: number }>): void;
 }
 
 /** Burning trees (#480): where their smoke is drawn, and how. Null, nothing burns. */
@@ -113,7 +128,19 @@ export function createBreakablesKit(
 	let blasts: Vec3[] = [];
 	let now = 0;
 	let moving = 0;
+	// Flipped cars (#704): their roll now, by key, and the placements to write them again.
+	let rolls: ReadonlyMap<number, { readonly side: 1 | -1; readonly angle: number }> = new Map();
+	const cars = props.placements.filter((p) => breakKindOf(p.item) === 'car');
+	const carIndex = new Map(cars.map((p, i) => [p, i]));
 	props.setPoser((p: Placement, out, at) => {
+		if (rolls.size) {
+			const i = carIndex.get(p);
+			const r = i === undefined ? undefined : rolls.get(i);
+			if (r && r.angle > 0) {
+				writeFlip(out, at, p, r.side, r.angle);
+				return true;
+			}
+		}
 		if (!core.count) return false;
 		const s = core.stateOf(p);
 		return s ? writeBroken(out, at, p, s, now) : false;
@@ -286,6 +313,24 @@ export function createBreakablesKit(
 			return { broken: core.count, moving, burning: fires?.lit ?? 0 };
 		},
 		alarms,
+		cars,
+		flips(next) {
+			if (next.size === 0 && rolls.size === 0) return;
+			const items = new Set<Placement['item']>();
+			for (const [i, r] of next) {
+				const was = rolls.get(i);
+				if (was && was.angle === r.angle && was.side === r.side) continue;
+				const p = cars[i];
+				if (p) items.add(p.item);
+			}
+			for (const i of rolls.keys())
+				if (!next.has(i)) {
+					const p = cars[i];
+					if (p) items.add(p.item);
+				}
+			rolls = next;
+			if (items.size) props.refresh(items);
+		},
 		get wrecks() {
 			return damage?.wrecked ?? 0;
 		}
