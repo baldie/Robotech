@@ -21,7 +21,7 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 
 | Category | Verdicts | Overrode the recommendation | Open guesses |
 |---|---|---|---|
-| materials | 7 | 4 | 0 |
+| materials | 8 | 5 | 0 |
 | silhouettes | 5 | 0 | 0 |
 | ui | 10 | 5 | 1 |
 | colour-lighting | 10 | 0 | 0 |
@@ -43,6 +43,8 @@ still get cards.
 
 ## materials
 
+- **[#808](https://github.com/baldie/Robotech/issues/808) B (David): the armour's own blue.** The foot jets an airborne intruder shows ([#785](https://github.com/baldie/Robotech/issues/785), PR #802). Recommendation was A (the player's white-gold flame, the shipped guess). Override. No note. The Female Power Armor's sole nozzles now burn in the same cool blue as its backpack (core `0.92, 0.97, 1`, body `0.35, 0.6, 1`), still as long as the player's feet (20 radii, #398), so they read against the hold's pale ceiling. When they light and how hard they burn (out with its pivot under 10 m, full from 16 m, 0.65 hovering, +0.05 per m/s climbing up to 1, down to 0.3 dropping) are still guesses, not yet seen by David. `queadluun.plume` in `src/core/craft.ts`, `FOOT_JETS` in `src/core/exhaust/footJets.ts`; `?footjets=off` the kill switch.
+  *Rule (agent inference):* a foe's thrusters keep the foe's own palette, one colour family per machine; make one read by its length and brightness, not by borrowing the player's colour.
 - **[#432](https://github.com/baldie/Robotech/issues/432) Macross City facades: A, Framed and capped.** Matched the recommendation (the shipped guess, #419). No note. Standard since; the Building facades toggle and the "as before" city (`?facades=classic`) are gone.
   *Rule (agent inference):* the city's buildings read as the show's cels through their facade detail: every pane in a thick surround a shade under its wall and inked at its edge, glass tinted to its building's hue, solid walls cut into big inked panels, shopfronts in warm wooden frames. Not dark slots in flat colour, not one navy glass everywhere.
 - **[#366](https://github.com/baldie/Robotech/issues/366) Car colours: B, Varied colours.** Matched the recommendation. No note. Standard since (David, 2026-12-09, PR "Apply David's verdicts"); the toggle is gone.
@@ -252,8 +254,6 @@ still get cards.
 - **[#531](https://github.com/baldie/Robotech/issues/531) Smoke under a badly hurt building's ceiling: guess, not yet seen by David.** No card (colour-lighting). Inside a badly hurt building, round the pilot, slow dark smoke (tone 0.75 lightening to 0.6, 1.4 m growing to 2.6 m, 5 to 8 s, rising 0.25 m/s, 55% at its densest) is born 0.9 m under the ceiling of their storey at six spots 1.5 to 6 m round them, 24 puffs at once (8 on low power), on the ruins' pool. `CEILING_SMOKE` in `src/core/smoke/ruinSmoke.ts`.
 - **[#650](https://github.com/baldie/Robotech/issues/650) The glass seen into with Every building inside on: guess, not yet seen by David.** No card (colour-lighting). His word, 2026-12-10: "the windows are missing, they should be translucent - not missing altogether." Each window the city leaves clear has the inside's own pane just behind it, now drawn from the street side too: the tint the city painted there (the facade's glass `0.36, 0.46, 0.62`, the curtain wall's `0.55, 0.76, 0.86`, the shopfronts' sea-glass `0.42, 0.62, 0.66`), 40% opaque head on so the rooms read through it, rising to 85% as the eye slants along the wall (a fresnel, power 3) where 60% of it turns to the hold's daylight haze, and the city glass's slanting cel glint band across it. From the room the pane is as #217 drew it (16%). `PANE_LOOK` in `src/render/city/interiorView.ts`.
 - *Guess, not yet seen by David* ([#670](https://github.com/baldie/Robotech/issues/670), the hold's ceiling lights and dressing colours). Each ceiling bay shows one light, by seed: none (a dark stretch, a shade darker, in bigger service panels) about a quarter of them, rows of long strips a third, round fixtures in a darker collar a quarter, big panels a fifth; spacing and offset vary by bay. The light is drawn, not cast: the city's daylight key is unchanged. Dressing in the hold's own greys a shade darker; pipes in bare steel, dark steel, ochre, a muted red, the awnings' teal and a slate blue; insulators cream; hatches black and yellow. `HOLD_CEILING` in `src/render/city/shader.ts`, colours in `src/render/city/holdDress.ts`.
-- **[#785](https://github.com/baldie/Robotech/issues/785) Airborne foes' foot jets: David's direction, the look a guess, not yet seen by David.** No card (colour-lighting). His word, in session: "whenever the intruders are high off the ground jumping or flying, their feet should show thrusters." The Female Power Armor's sole nozzles burn on their own once it is well off the street (out with its pivot under 10 m, full from 16 m), at 0.65 holding a hover, harder climbing (+0.05 per m/s, up to 1), softer dropping (down to 0.3). They burn as the player's feet do (#398): as long (20 radii) and in the Veritech's white-gold with an orange body, not the armour's own cool blue, which vanished against the hold's pale ceiling. Its backpack keeps its blue. `FOOT_JETS` in `src/core/exhaust/footJets.ts`; `?footjets=off` the kill switch.
-  *Rule (agent inference):* a thruster must read against the bright hold; same job, same flame as the player's.
 
 ## audio
 
