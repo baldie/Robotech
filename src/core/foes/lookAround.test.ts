@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STEP_MS } from '../loop';
+import { EXPERIMENTS } from '../experiments';
 import { createHealth } from '../combat/damage';
 import type { Lead } from '../guide/lead';
 import { POD_WALK } from './podGait';
@@ -113,10 +114,19 @@ describe('look around (#805)', () => {
 		expect(gazeAt(null, 0.5)).toBe(0);
 	});
 
-	it('?lookaround=off is the kill switch; standard otherwise', () => {
-		expect(pickLookAround('')).toBe(LOOK_AROUND);
+	it("is off by default (Options > Experimental, #255); on with the toggle's word", () => {
+		expect(pickLookAround('')).toBeNull();
 		expect(pickLookAround('?lookaround=off')).toBeNull();
 		expect(pickLookAround('?lookaround=0')).toBeNull();
+		expect(pickLookAround('?lookaround=on')).toBe(LOOK_AROUND);
+	});
+
+	it('is an Experimental toggle whose On is the word the picker reads', () => {
+		const entry = EXPERIMENTS.find((e) => e.param === 'lookaround')!;
+		expect(entry.kind).toBe('switch');
+		expect(entry.label).toBe('Enemies look around');
+		expect(entry.options[0]!.value).toBeNull();
+		expect(pickLookAround(`?lookaround=${entry.options[1]!.value}`)).toBe(LOOK_AROUND);
 	});
 
 	it('is drawn on a pod whose legs walk, and on no other', () => {

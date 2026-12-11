@@ -17,6 +17,7 @@
  * - **Walking, or off its feet:** the body comes back in line; legs walk.
  *
  * Silent: the actuator creak (#482) stays with the AI's sharp turns.
+ * Behind Options > Experimental, off until David has played it (#255).
  * Stepped on the fixed tick by core/run.ts; render reads `gazeAt`. Engine-free.
  * Taste calls (pacing): the arc, the holds and the rates are guesses, not yet
  * seen by David (Taste.md).
@@ -79,10 +80,14 @@ export interface GazeSense {
 	readonly alert: Alert | null | undefined;
 }
 
-/** `?lookaround=off` (a kill switch): null, the body stays in line. Standard otherwise. */
+/**
+ * Options > Experimental, "Enemies look around" (#255, #805): off by default.
+ * `?lookaround=on` (what the toggle adds to the link): LOOK_AROUND. Anything
+ * else, `?lookaround=off` included: null, the body stays in line.
+ */
 export function pickLookAround(search: string): LookAround | null {
 	const raw = new URLSearchParams(search).get('lookaround')?.trim().toLowerCase();
-	return raw === 'off' || raw === '0' || raw === 'false' ? null : LOOK_AROUND;
+	return raw === 'on' || raw === '1' || raw === 'true' ? LOOK_AROUND : null;
 }
 
 function wrap(a: number): number {

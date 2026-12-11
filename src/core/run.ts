@@ -369,7 +369,7 @@ export interface RunRules {
 	 */
 	readonly pods?: PodTuning | null;
 	/**
-	 * The pods look around (#805, standard, `?lookaround=off`, core/foes/lookAround):
+	 * The pods look around (#805, Options > Experimental, off by default, core/foes/lookAround):
 	 * a walker's body turns on its hips, drawn only. Absent or null: in line.
 	 */
 	readonly lookAround?: LookAround | null;

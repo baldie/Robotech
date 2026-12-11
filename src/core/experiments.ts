@@ -138,6 +138,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"Macross City's trees from before the Lux Art Studios grove: the old pines and firs, standing in the same spots",
 		issue: 632
+	}),
+	// `?lookaround=on` (core/foes/lookAround pickLookAround, render/podRig): a standing pod's
+	// body turns left and right on its hips, feet planted. `?lookaround=off` stays off.
+	toggle({
+		param: 'lookaround',
+		on: 'on',
+		label: 'Enemies look around',
+		about:
+			'A Zentraedi pod standing in the street turns its body left and right on planted feet, and snaps toward a noise or toward you',
+		issue: 805
 	})
 ];
 
