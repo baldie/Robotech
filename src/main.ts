@@ -267,6 +267,15 @@ import {
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
+import {
+	pickShipHits,
+	SHIP_HITS,
+	shiverAt,
+	startShipHits,
+	stepShipHits,
+	type ShipHitState
+} from './core/city/shipHits';
+import type { ShipHitAudio } from './ui/shipHitAudio';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
@@ -416,6 +425,8 @@ const shieldOn = pickShield(search);
 const death = pickDeath(search);
 // MIA silences every environmental sound (#637, standard): `?miahush=off` is its kill switch.
 const miaHushOn = pickMiaHush(search);
+// Ship hits outside (#743): Options > Experimental > "Ship hits outside" (`?shiphits=on`), off by default.
+const shipHitsOn = pickShipHits(search);
 // The blast doors on the end wall sound as they open (#658, standard): `?doorsfx=off` is its kill switch.
 const blastDoorsOn = pickBlastDoors(search);
 // David's shield hit (#720, standard) on each hit the shield absorbs: `?shieldsfx=off` is its kill switch.
@@ -1245,6 +1256,19 @@ const impactSound = pickImpactSound(search);
 let cityClock = 0;
 let earAt: Vec3 | null = null;
 /**
+ * Ship hits outside (#743): the timer, the last building's rumble or fall
+ * (cityClock ms: none lands until it is over), the boom once asked for, and
+ * the hits so far for a headless check.
+ */
+let shipHits: ShipHitState = startShipHits(Math.random);
+let shipCollapseAt = -Infinity;
+let shipHitAudio: ShipHitAudio | null = null;
+let shipHitAudioAsked = false;
+let shipHitsFired = 0;
+let shipLightsLit = false;
+/** A headless check's hit, placed where it asks (dev and test builds). */
+let shipHitForcedAt: { x: number; z: number } | null = null;
+/**
  * The city foes' guns and joints (#482, core/audio/foes): what they did since
  * the last frame, heard at the frame. `?foesound=off` (debug) silences them.
  */
@@ -1334,6 +1358,56 @@ function breakThroughStreet(kit: BreakablesKit, prev: Run, now: Run): Run {
 	return next;
 }
 /**
+ * Ship hits outside (#743, core/city/shipHits): steps the timer by `dtMs`
+ * while `armed`; a hit that lands booms (ui/shipHitAudio) and sets the
+ * ceiling's lights blinking (render/city/shader SHIP_DIP). Returns the seconds
+ * since the last hit while its effects run, else null.
+ */
+function shipHitsFrame(armed: boolean, dtMs: number): number | null {
+	if (!shipHitsOn) return null;
+	if (armed && !shipHitAudioAsked) {
+		shipHitAudioAsked = true;
+		void import('./ui/shipHitAudio')
+			.then(({ createShipHitAudio }) => {
+				shipHitAudio = createShipHitAudio(engineSound);
+				shipHitAudio.warm();
+			})
+			.catch((error: unknown) => console.error('The ship hit sound could not load', error));
+	}
+	const blocked = cityClock - shipCollapseAt < SHIP_HITS.collapseQuietS * 1000;
+	const step = stepShipHits(shipHits, dtMs / 1000, { armed, blocked }, Math.random);
+	shipHits = step.state;
+	if (step.fired && shipHitForcedAt) {
+		shipHits = { ...shipHits, hit: { ...step.fired, ...shipHitForcedAt } };
+		shipHitForcedAt = null;
+	}
+	if (step.fired) {
+		shipHitAudio?.boom();
+		shipHitsFired++;
+		document.body.dataset['shipHits'] = String(shipHitsFired);
+	}
+	const hit = shipHits.hit;
+	if (hit || shipLightsLit) (arrivalCity?.city ?? city)?.view.shipHit?.(hit);
+	shipLightsLit = !!hit;
+	// A headless check's hand on it (tools): the next hit due now. Dev and test builds only.
+	if (import.meta.env.MODE !== 'production')
+		(
+			globalThis as { __robotechShipHit?: (at?: { x: number; z: number }) => void }
+		).__robotechShipHit = (at) => {
+			shipHits = { ...shipHits, nextS: shipHits.armedS, quietS: Infinity };
+			shipHitForcedAt = at ?? null;
+		};
+	return hit?.s ?? null;
+}
+/** The view shivers with a hit outside (#743): an angle, so a near eye shivers as a far one. */
+function shipShiver<V extends ChaseView | null>(v: V, s: number | null): V {
+	if (!v || s === null) return v;
+	const angle = shiverAt(s) * (prefersReducedMotion() ? 0.25 : 1);
+	if (angle === 0) return v;
+	const reach = Math.hypot(v.target.x - v.eye.x, v.target.y - v.eye.y, v.target.z - v.eye.z);
+	return shakeView({ amplitude: angle * reach, time: s * 1000 }, v) as V;
+}
+/**
  * A building's stage changed (#454): its rumble is heard and felt, and asks
  * for the sound of its collapse; its fall, as it starts to shudder and sink
  * (#581), is David's building_collapse from where it stands, stars over the
@@ -1343,6 +1417,8 @@ function breakThroughStreet(kit: BreakablesKit, prev: Run, now: Run): Run {
  */
 function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec3) {
 	if (e.kind === 'settle') return;
+	// A building rumbling or coming down (#581): no hit on the hull outside over it (#743).
+	if (e.kind === 'rumble' || e.kind === 'fall') shipCollapseAt = cityClock;
 	const at = kit.centre(e.building);
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 	if (e.kind === 'wounded') {
@@ -2430,8 +2506,18 @@ engine.runRenderLoop(() => {
 		document.body.dataset['foeSound'] =
 			`${foeEvents.heard}:${foeEvents.played}:${foeEvents.nearest}`;
 	}
+	// Ship hits outside (#743): in the city, the arrival over, the run on and the
+	// pilot alive; held while a building rumbles or comes down (#581).
+	const shipHitS = shipHitsFrame(
+		rules !== spaceRules &&
+			!!(arrivalCity?.city ?? city) &&
+			!run.arrival &&
+			ended === null &&
+			down === null,
+		frozen || paused ? 0 : fxDt
+	);
 	const view = graze.frame(
-		shakeView(catapultShudder(run.intro, accumulator.carry, shudder), eye),
+		shipShiver(shakeView(catapultShudder(run.intro, accumulator.carry, shudder), eye), shipHitS),
 		fxDt
 	);
 	gunView.frame(frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
@@ -2583,7 +2669,7 @@ engine.runRenderLoop(() => {
 			// ?kit= (#436): a free eye on a kit's items.
 			city?.interior?.view(dt) ??
 				city?.kitViewer?.view(dt) ??
-				(seat === null ? (tapeShot ?? footView) : null) ??
+				(seat === null ? (tapeShot ?? shipShiver(footView, shipHitS)) : null) ??
 				view,
 			thrust,
 			run.gear && gearPose(run.gear.extension),
