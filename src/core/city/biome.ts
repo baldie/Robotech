@@ -348,6 +348,23 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 			};
 		}
 	}
+	if (at === 'shopfront') {
+		// Capture pose (#784): off the radio shop's pavement, 28 m out from its door, stood as a Battloid, looking at its fascia.
+		const stereo = cassetteSites(layout)?.stereo;
+		if (stereo) {
+			const { a, b, out, y0 } = stereo.door;
+			const from = 28;
+			return {
+				position: {
+					x: (a[0] + b[0]) / 2 + out[0] * from,
+					y: y0 + 11.37,
+					z: (a[1] + b[1]) / 2 + out[1] * from
+				},
+				orientation: aim(Math.atan2(-out[0], -out[1]), 0.12),
+				stood: true
+			};
+		}
+	}
 	if (at === 'window') {
 		// Down the boulevard, the window wall filling the end of it.
 		return { position: { x: CITY.x1 - CITY.esplanade - 160, y: 40, z: boulevard.at }, orientation };
