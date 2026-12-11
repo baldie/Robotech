@@ -191,6 +191,15 @@ body.ended #lock {
 body.ended #machine-mark {
 	visibility: hidden;
 }
+/* Minmei's disc and the stereo while you fly (#690, ui/hud/shopMark). */
+.shop-mark {
+	position: fixed;
+	pointer-events: none;
+	transform: translate(-50%, -50%);
+}
+body.ended .shop-mark {
+	visibility: hidden;
+}
 /* The ? and ! over a Zentraedi that heard or spotted you (#449, ui/hud/alertMark):
    its own element, over its head, apart from the HUD. */
 #alert-mark {

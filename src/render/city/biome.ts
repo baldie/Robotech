@@ -58,7 +58,12 @@ import { createFootWorld, type FootWorld } from '../../core/onfoot/world';
 import { allInteriors, INTERIOR_STREAM, NO_STREAM } from '../../core/city/stream';
 import { createProtoculture, type Protoculture } from '../../core/onfoot/protoculture';
 import { pickupGuess } from '../../core/city/protoculture';
-import { createRadar, type Radar, type Target as RadarTarget } from '../../core/onfoot/radar';
+import {
+	createRadar,
+	pickNearRadar,
+	type Radar,
+	type Target as RadarTarget
+} from '../../core/onfoot/radar';
 import type { PilotTuning } from '../../core/onfoot/pilot';
 import { createFootStage, FRAME_MS, type FootStage } from './footStage';
 import { createAllInsides } from './allInsides';
@@ -79,7 +84,12 @@ import { SUPPLIES, type Supply } from '../../core/meters/supplies';
 import { cityEntry, pickEntry } from '../../core/arrival/wall';
 import { createSupplyView, type SupplyView } from './supplyView';
 import { createLootBeams, type LootBeams } from './lootBeams';
-import { pickLootBeams, pickRadarLoot, type LootPoint } from '../../core/onfoot/loot';
+import {
+	pickLootBeams,
+	pickRadarLoot,
+	type LootPoint,
+	type RadarKind
+} from '../../core/onfoot/loot';
 import { pickPilotLean } from '../../core/onfoot/pilotRig';
 import { createBayView, type BayView } from './bayView';
 import { bayCandidates } from '../../core/spare/bays';
@@ -91,6 +101,8 @@ import { cassetteSites, type CassetteSites, type Shop } from '../../core/cassett
 import type { CassettePhase } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
 import { cassetteEnabled } from '../../core/cassette/cassette';
+import { pickShopBoards, shopBoards, type ShopBoard } from '../../core/cassette/boards';
+import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, withDepots, type Depot } from '../../core/depot/depots';
 import { createDepotView, DEPOT_TRIANGLES, type DepotView } from './depotView';
 
@@ -193,6 +205,10 @@ export interface CityBiome {
 		targets(): readonly RadarTarget[];
 		tops(x: number, z: number): number;
 		view(): CassetteView | null;
+		/** The two shops' rooftop billboards (#690): where they stand; none with `?shopboards=off`. */
+		boards(): readonly ShopBoard[];
+		/** What draws them, built the first time it is asked for. */
+		boardView(): ShopBoardsView | null;
 	};
 	/**
 	 * The UN Spacy depots (#446, with Options > Experimental > Repair): each
@@ -254,7 +270,7 @@ export function loadCityBiome(
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;
 	// Minmei's cassette (#450): placed and drawn only when a run asks; the radar reads what is left to find.
-	const cassette = cassetteKit(scene, layout, look);
+	const cassette = cassetteKit(scene, layout, look, pickNearRadar(search), pickShopBoards(search));
 	// The UN Spacy depots (#446): where they stand; their fittings built when a run asks.
 	const depots = depotKit(scene, layout, look);
 	const rig = pickCityShadows(search) ? createShadowRig(scene, layout, { lowPower, look }) : null;
@@ -493,19 +509,36 @@ function depotKit(scene: Scene, layout: CityLayout, look: CityLook): CityBiome['
 }
 
 /** Minmei's cassette (#450): nothing is placed or built until a run asks. */
-function cassetteKit(scene: Scene, layout: CityLayout, look: CityLook): CityBiome['cassette'] {
+function cassetteKit(
+	scene: Scene,
+	layout: CityLayout,
+	look: CityLook,
+	/** The near radar (#690): the stereo marked from the start; false is #654's, the stereo only while the tape is carried. */
+	near: boolean,
+	/** The shops' rooftop billboards (#690). */
+	boardsOn: boolean
+): CityBiome['cassette'] {
 	let sites: CassetteSites | null | undefined;
 	let view: CassetteView | null | undefined;
+	let boards: readonly ShopBoard[] | undefined;
+	let boardView: ShopBoardsView | null | undefined;
+	const standing = (): readonly ShopBoard[] => {
+		if (boards === undefined) {
+			const s = boardsOn ? placed() : null;
+			boards = s ? shopBoards(layout, s) : [];
+		}
+		return boards;
+	};
 	let phase: CassettePhase | null = null;
 	const placed = () => (sites === undefined ? (sites = cassetteSites(layout)) : sites);
-	const target = (id: string, shop: Shop): RadarTarget => ({
+	const target = (id: string, shop: Shop, kind: RadarKind = 'cassette'): RadarTarget => ({
 		id,
 		building: shop.building,
 		x: shop.at.x,
 		y: shop.at.y,
 		z: shop.at.z,
 		guess: false,
-		kind: 'cassette'
+		kind
 	});
 	return {
 		sites: placed,
@@ -515,6 +548,11 @@ function cassetteKit(scene: Scene, layout: CityLayout, look: CityLook): CityBiom
 		targets() {
 			const s = phase === 'shelf' || phase === 'carried' ? placed() : null;
 			if (!s) return [];
+			// The near radar (#690): the disc till it is taken, the stereo till it plays or falls.
+			if (near) {
+				const stereo = target('cassette.stereo', s.stereo, 'stereo');
+				return phase === 'shelf' ? [target('cassette.tape', s.store), stereo] : [stereo];
+			}
 			return [
 				phase === 'shelf' ? target('cassette.tape', s.store) : target('cassette.stereo', s.stereo)
 			];
@@ -534,6 +572,11 @@ function cassetteKit(scene: Scene, layout: CityLayout, look: CityLook): CityBiom
 				view = s ? createCassetteView(scene, s, look) : null;
 			}
 			return view;
+		},
+		boards: standing,
+		boardView() {
+			if (boardView === undefined) boardView = createShopBoards(scene, standing(), look);
+			return boardView;
 		}
 	};
 }
@@ -618,7 +661,14 @@ function footKit(
 		protoculture,
 		radar: () =>
 			protoculture
-				? createRadar(protoculture, world, (id) => pickupGuess(layout, id), cassette, loot)
+				? createRadar(
+						protoculture,
+						world,
+						(id) => pickupGuess(layout, id),
+						cassette,
+						loot,
+						pickNearRadar(search)
+					)
 				: null,
 		stage: (tuning) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
