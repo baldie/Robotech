@@ -37,6 +37,7 @@ import { rubble } from './rubble';
 import { holdDress, type HoldDress } from '../../core/city/holdDress';
 import { drawHoldDress, holdCeiling } from './holdDress';
 import { groundSlabs } from '../../core/city/ground';
+import { segments, wayCrossings, wayLength } from '../../core/city/ways';
 import { PLANTER_TOP } from '../../core/city/dressing';
 import { BEACON_POST, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from '../../core/city/roofs';
 import { CORE, HEADHOUSE, HEADHOUSE_DOOR, roofAccess, type Rect } from '../../core/city/stairFrame';
@@ -301,6 +302,7 @@ export function buildCity(
 		owned(s.x, s.z, mine, (g) => board(g, s));
 	}
 	lanes(layout, markings);
+	wayLanes(layout, markings);
 	deckLanes(layout, markings);
 	holdShell(layout, hold, dressed ? holdDress(layout) : null, lowPower);
 	for (const g of [...tiles, hold, markings]) g.place = IDENTITY;
@@ -387,9 +389,53 @@ function ground(layout: CityLayout, tile: (x: number, z: number) => Geo, hold: G
 	// The paving, the lawns, the median and the esplanade (core/city/ground: the bullet holes lie on them too).
 	for (const g of groundSlabs(layout)) {
 		const t = tile(g.at[0], g.at[1]);
-		if (g.kind === 'paving') t.box(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1, face(C.paving, P.paving));
-		else
-			t.box(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1, face(C.planter, P.plain), face(C.grass, P.grass));
+		const [side, top] =
+			g.kind === 'paving'
+				? [face(C.paving, P.paving), face(C.paving, P.paving)]
+				: [face(C.planter, P.plain), face(C.grass, P.grass)];
+		if (g.poly) polygonSlab(t, g.poly, g.y0, g.y1, side, top);
+		else t.box(g.x0, g.x1, g.y0, g.y1, g.z0, g.z1, side, top);
+	}
+}
+
+/**
+ * A slab whose footprint is a convex polygon (#664: paving the avenue cut,
+ * its turned median): its top as a fan, its kerbs all round. The top's
+ * pattern runs in plan metres from the polygon's corner, as a box's does.
+ */
+export function polygonSlab(
+	g: Geo,
+	poly: readonly (readonly [number, number])[],
+	y0: number,
+	y1: number,
+	side: FaceStyle,
+	top: FaceStyle
+) {
+	// Wound so the top faces up: positive on plan as (x, z) the way a box's top runs.
+	let shoelace = 0;
+	for (let i = 0; i < poly.length; i++) {
+		const p = poly[i]!,
+			q = poly[(i + 1) % poly.length]!;
+		shoelace += p[0] * q[1] - q[0] * p[1];
+	}
+	const pts = shoelace >= 0 ? poly : [...poly].reverse();
+	const x0 = Math.min(...pts.map((p) => p[0])),
+		z0 = Math.min(...pts.map((p) => p[1]));
+	const w = Math.max(...pts.map((p) => p[0])) - x0,
+		h = Math.max(...pts.map((p) => p[1])) - z0;
+	const uv = (p: readonly [number, number]): [number, number] => [p[0] - x0, p[1] - z0];
+	const v = (p: readonly [number, number], y: number): [number, number, number] => [p[0], y, p[1]];
+	const a = pts[0]!;
+	for (let i = 1; i + 1 < pts.length; i++) {
+		const b = pts[i]!,
+			c = pts[i + 1]!;
+		g.quad(v(a, y1), v(b, y1), v(c, y1), v(c, y1), top, [uv(a), uv(b), uv(c), uv(c)], [w, h]);
+	}
+	for (let i = 0; i < pts.length; i++) {
+		const p = pts[i]!,
+			q = pts[(i + 1) % pts.length]!;
+		if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.01) continue;
+		g.quad(v(p, y0), v(q, y0), v(q, y1), v(p, y1), side);
 	}
 }
 
@@ -1095,9 +1141,17 @@ function lanes(layout: CityLayout, g: Geo) {
 	const y = 0.01;
 	const crossing = (s: Street) => layout.streets.filter((c) => c.axis !== s.axis);
 	for (const s of layout.streets) {
-		const gaps = crossing(s)
-			.map((c) => [c.at - c.width / 2 - 2, c.at + c.width / 2 + 2] as const)
-			.sort((a, b) => a[0] - b[0]);
+		// Open where a street crosses, where the avenue's road does (#664), and
+		// across a superblock's closed piece of it, its ends stopped at the T.
+		const gaps = [
+			...crossing(s).map((c) => [c.at - c.width / 2 - 2, c.at + c.width / 2 + 2] as const),
+			...(layout.ways ?? []).flatMap((w) => wayCrossings(w, s.axis, s.at, s.width / 2, 2)),
+			...(layout.superblocks ?? []).flatMap((m) =>
+				m.closed
+					.filter((c) => (s.axis === 'z' ? s.at > c.x0 && s.at < c.x1 : s.at > c.z0 && s.at < c.z1))
+					.map((c) => (s.axis === 'z' ? [c.z0, c.z1] : [c.x0, c.x1]) as readonly [number, number])
+			)
+		].sort((a, b) => a[0] - b[0]);
 		// Runs between intersections.
 		const runs: [number, number][] = [];
 		let at = s.from;
@@ -1176,6 +1230,86 @@ function lanes(layout: CityLayout, g: Geo) {
 						put(edge - 2.5, edge + 2.5, o, o + 0.8, white);
 					}
 				}
+			}
+		}
+	}
+}
+
+/**
+ * The avenue's paint (#664), laid in its own frame piece by piece (the
+ * place's yaw turns its lanes onto the heading): four lanes each way, the
+ * lane lines dashed, and at every crossing of the grid a bow-tie: zebras
+ * across both carriageways, the stop lines behind them, an arrow in each
+ * lane. Nothing is painted where a grid street's road crosses, so no two
+ * marks share a patch of road (#486).
+ */
+function wayLanes(layout: CityLayout, g: Geo) {
+	const white = face(C.paint, P.plain, { ink: false });
+	const y = 0.01;
+	for (const w of layout.ways ?? []) {
+		const list = segments(w);
+		const total = wayLength(w);
+		const local: Street = {
+			axis: 'z',
+			at: 0,
+			width: w.width,
+			median: w.median,
+			from: 0,
+			to: total
+		};
+		/** Paint a strip from a to b along the way, o0..o1 across it: on the piece its middle falls in. */
+		const put = (a0: number, b0: number, o0: number, o1: number) => {
+			const [a, b] = a0 < b0 ? [a0, b0] : [b0, a0];
+			const [off0, off1] = o0 < o1 ? [o0, o1] : [o1, o0];
+			const seg = list.find((q) => (a + b) / 2 <= q.start + q.length) ?? list.at(-1)!;
+			g.place = { x: seg.ax, y: 0, z: seg.az, yaw: seg.yaw, size: 1 };
+			const ta = a - seg.start,
+				tb = b - seg.start;
+			g.quad([off1, y, ta], [off1, y, tb], [off0, y, tb], [off0, y, ta], white);
+			g.place = IDENTITY;
+		};
+		const turnArrow = (along: number, dir: number, off: number) => {
+			const seg = list.find((q) => along <= q.start + q.length) ?? list.at(-1)!;
+			g.place = { x: seg.ax, y: 0, z: seg.az, yaw: seg.yaw, size: 1 };
+			arrow(g, local, along - seg.start, dir, off, white, y);
+			g.place = IDENTITY;
+		};
+		const half = w.width / 2;
+		const lane = (half - w.median / 2) / w.lanes;
+		// Runs between the crossings.
+		const runs: [number, number][] = [];
+		let at = 0;
+		for (const [a, b] of w.crossings) {
+			if (a - 2 > at) runs.push([at, a - 2]);
+			at = Math.max(at, b + 2);
+		}
+		if (at < total) runs.push([at, total]);
+		for (const [a, b] of runs) {
+			const marked = b - a > 40;
+			const clear = marked ? 14 : 6;
+			for (const side of [-1, 1])
+				for (let k = 1; k < w.lanes; k++) {
+					const o = side * (w.median / 2 + k * lane);
+					for (let d = a + clear; d + 6 < b - clear; d += 12) put(d, d + 6, o - 0.15, o + 0.15);
+				}
+			if (!marked) continue;
+			// The bow-tie's paint at each end, in the lanes driving toward it (on the right, +x).
+			for (const [end, dir, side] of [
+				[b, 1, 1],
+				[a, -1, -1]
+			] as const) {
+				const open = w.crossings.some(
+					([c0, c1]) => Math.abs(end - c0 + 2) < 0.01 || Math.abs(end - c1 - 2) < 0.01
+				);
+				if (!open) continue;
+				// Zebras across both carriageways, the stop line behind them.
+				for (let o = -half + 1; o < half - 1; o += 1.6) {
+					if (Math.abs(o) < w.median / 2 || Math.abs(o + 0.8) < w.median / 2) continue;
+					put(end - dir * 0.5, end - dir * 5.5, o, o + 0.8);
+				}
+				put(end - dir * 6.6, end - dir * 6, side * (w.median / 2), side * (half - 0.6));
+				for (let k = 0; k < w.lanes; k++)
+					turnArrow(end - dir * 13, dir, side * (w.median / 2 + (k + 0.5) * lane));
 			}
 		}
 	}

@@ -15,6 +15,7 @@
 import { missMacross } from '../city/billboard';
 import { parkedCars, plantedTrees } from '../city/dressing';
 import { CITY, type CityLayout } from '../city/layout';
+import { closedEdges } from '../city/ways';
 
 /**
  * What a thing can be seen as. The issue's list (#627) also has roof, truck,
@@ -60,6 +61,8 @@ export interface MindWorld {
 	/** The street grid's intersections, for the sim's scripted movers and spawns. */
 	readonly xs: readonly number[];
 	readonly zs: readonly number[];
+	/** The runs of street a superblock built over (#664, city/ways closedEdges). */
+	readonly closed: ReadonlySet<number>;
 	/** Scratch stamps, so a ray visits each solid once without a Set. */
 	readonly stamp: Uint32Array;
 	stampNow: number;
@@ -132,6 +135,7 @@ export function mindWorld(layout: CityLayout): MindWorld {
 		]),
 		xs,
 		zs,
+		closed: closedEdges(layout, xs, zs),
 		stamp: new Uint32Array(solids.length),
 		stampNow: 0
 	};

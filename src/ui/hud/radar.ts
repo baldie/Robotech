@@ -17,6 +17,11 @@
 // The enemy is on it too (#654): each standing foe a red-pink wedge, never a
 // chevron, on the scope or a pip on its edge, in its colour even with the
 // pickups' colours off.
+//
+// So is the spare Veritech (#676), until the pilot is in it: the fighter's
+// plan of its mark on screen, in a deep amber, nose up the scope. Beyond range
+// it rides the edge in its direction, its pip solid where the others' are dim,
+// so the way back to the air reads at a glance.
 import { radarLook, type RadarKind } from '../../core/onfoot/loot';
 import {
 	RADAR,
@@ -70,9 +75,41 @@ function inked(g: CanvasRenderingContext2D, p: Palette, width: number, colour: s
 	g.stroke();
 }
 
+/** Kinds that keep their own look with the pickups' colours off: not pickups. */
+const own = (k: Contact) => k.kind === 'foe' || k.kind === 'spare';
+
 /** A contact's colour: its kind's, or the scope's amber for all with `kinds` off (`?radarloot=off`). */
 function colourOf(k: Contact, p: Palette, kinds: boolean): string {
-	return kinds || k.kind === 'foe' ? radarLook(k.kind).colour : p.amber;
+	return kinds || own(k) ? radarLook(k.kind).colour : p.amber;
+}
+
+/**
+ * The spare Veritech (#676): the fighter's plan of its screen mark
+ * (theme.css #machine-mark), the SVG's 48-unit path scaled about its middle.
+ */
+const FIGHTER: readonly (readonly [number, number])[] = [
+	[24, 3],
+	[29, 20],
+	[44, 32],
+	[44, 37],
+	[29, 34],
+	[27, 42],
+	[21, 42],
+	[19, 34],
+	[4, 37],
+	[4, 32],
+	[19, 20]
+];
+
+function fighter(g: CanvasRenderingContext2D, x: number, y: number, s: number) {
+	const k = 0.3 * s;
+	FIGHTER.forEach(([px, py], i) => {
+		const fx = x + (px - 24) * k,
+			fy = y + (py - 23) * k;
+		if (i) g.lineTo(fx, fy);
+		else g.moveTo(fx, fy);
+	});
+	g.closePath();
 }
 
 /** A mark on the pilot's storey at (x, y), `s` its scale: the kind's shape, inked. */
@@ -120,6 +157,8 @@ function mark(
 		g.lineTo(x, y + a * 0.3);
 		g.lineTo(x - a * 0.9, y + a * 0.75);
 		g.closePath();
+	} else if (shape === 'fighter') {
+		fighter(g, x, y, s);
 	} else if (shape === 'star') {
 		for (let i = 0; i < 10; i++) {
 			const r = (i % 2 ? 2 : 4.8) * s;
@@ -217,7 +256,20 @@ export function drawRadar(
 			const a = Math.atan2(-k.ahead, k.right);
 			const x = c + Math.cos(a) * (r - 6 * u),
 				y = c + Math.sin(a) * (r - 6 * u);
-			g.globalAlpha = 0.7;
+			const spare = k.kind === 'spare';
+			if (spare)
+				// The spare (#676): its plane just inside its pip, both solid.
+				mark(
+					g,
+					p,
+					'spare',
+					c + Math.cos(a) * (r - 17 * u),
+					c + Math.sin(a) * (r - 17 * u),
+					u,
+					u,
+					colour
+				);
+			g.globalAlpha = spare ? 1 : 0.7;
 			g.beginPath();
 			g.moveTo(x + Math.cos(a) * 5 * u, y + Math.sin(a) * 5 * u);
 			g.lineTo(x + Math.cos(a + 2.2) * 4 * u, y + Math.sin(a + 2.2) * 4 * u);
@@ -265,7 +317,9 @@ export interface RadarHud {
 		craft: { x: number; y: number; z: number } | null,
 		dtMs: number,
 		/** The enemies standing (#654); none with `?radarfoes=off`. */
-		foes?: readonly FoeAt[]
+		foes?: readonly FoeAt[],
+		/** The spare Veritech until the pilot is in it (#676); null with `?spareradar=off`. */
+		spare?: FoeAt | null
 	): void;
 }
 
@@ -323,7 +377,7 @@ export function createRadarHud(
 	}
 
 	return {
-		frame(kit, pilot, craft, dtMs, foes = []) {
+		frame(kit, pilot, craft, dtMs, foes = [], spare = null) {
 			const protoculture = kit?.protoculture ?? null;
 			if (!kit || !protoculture) {
 				hide();
@@ -340,13 +394,18 @@ export function createRadarHud(
 			}
 			let sound = false;
 			if (pilot) {
-				const f = r.foot(pilot.position, pilot.yaw, dtMs, foes);
+				const f = r.foot(pilot.position, pilot.yaw, dtMs, foes, spare);
 				sound = f.blip;
 				draw(f);
 				const said = String(f.contacts.length);
 				if (doc.body.dataset['radar'] !== said) doc.body.dataset['radar'] = said;
 				const onScope = String(f.contacts.filter((k) => k.kind === 'foe').length);
 				if (doc.body.dataset['radarFoes'] !== onScope) doc.body.dataset['radarFoes'] = onScope;
+				// The spare (#676), for a headless check: on the scope, on its edge, or none.
+				const sp = f.contacts.find((k) => k.kind === 'spare');
+				const spareSaid = sp ? (sp.rim ? 'rim' : 'scope') : '';
+				if ((doc.body.dataset['radarSpare'] ?? '') !== spareSaid)
+					doc.body.dataset['radarSpare'] = spareSaid;
 			} else {
 				hide();
 				if (craft) sound = r.craft(craft, dtMs);

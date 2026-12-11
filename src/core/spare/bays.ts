@@ -5,6 +5,7 @@
  */
 import type { CityLayout } from '../city/layout';
 import { groundAt } from '../city/levels';
+import { onAnyWay, openRoad } from '../city/ways';
 import type { Vec3 } from '../math';
 import { SPARE, type SpareTuning } from './spare';
 
@@ -29,8 +30,11 @@ export function bayCandidates(
 			const z = b.at;
 			// Both streets reach the crossing.
 			if (z < a.from || z > a.to || x < b.from || x > b.to) continue;
-			// A planted median through it is no place for a lift.
+			// A planted median through it is no place for a lift, nor the avenue's
+			// bow-tie over it, its median's ends and its lanes at a slant (#664).
 			if (a.median > 0 || b.median > 0) continue;
+			if (onAnyWay(layout, x, z, t.clearOfProps) || !openRoad(layout, x, z, t.clearOfProps))
+				continue;
 			const near = (p: { x: number; z: number }) => Math.hypot(p.x - x, p.z - z) < t.clearOfProps;
 			if (ground.some(near) || pylons.some(near) || clutter.some(near)) continue;
 			// Not on a terrace (#297): the street itself.

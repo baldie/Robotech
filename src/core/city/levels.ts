@@ -1,6 +1,8 @@
 import { seeded } from '../breach/random';
+import { hitsWay, onWay } from './ways';
 import {
 	AIRSPACE,
+	avenueClear,
 	CITY,
 	cityLayout,
 	hitsSpan,
@@ -8,6 +10,7 @@ import {
 	type Bridge,
 	type Building,
 	type CityLayout,
+	type CityOptions,
 	type Part,
 	type Prop,
 	type Rect,
@@ -137,9 +140,9 @@ export const NO_LEVELS: Levels = { terraces: [], ramps: [], overpasses: [], tram
 type Rnd = () => number;
 const range = (rnd: Rnd, a: number, b: number) => a + (b - a) * rnd();
 
-/** Macross City for `seed`: the street grid built up with its levels (#297). */
-export function macrossCity(seed: number): CityLayout {
-	return withLevels(cityLayout(seed));
+/** Macross City for `seed`: the street grid built up with its levels (#297), its avenue and superblocks (#664). */
+export function macrossCity(seed: number, options: CityOptions = {}): CityLayout {
+	return withLevels(cityLayout(seed, options));
 }
 
 /** The levels of a city: none on a flat one. */
@@ -206,8 +209,13 @@ export function withLevels(layout: CityLayout): CityLayout {
 		(hw.spans.some((s) => hitsSpan(s, hw.width + by * 2, r)) ||
 			hw.pylons.some((p) => inside(r, p.x, p.z, by)));
 
+	// Off the avenue and the superblocks (#664): its road, its sidewalks and the streets round them.
+	const shaped = (r: Rect) =>
+		(layout.ways ?? []).some((w) => hitsWay(w, grow(r, 50), avenueClear(w))) ||
+		(layout.superblocks ?? []).some((m) => overlaps(grow(m, 1), r)) ||
+		(!!layout.square && inside(r, layout.square.x, layout.square.z, layout.square.radius + 40));
 	const tram = tramLine(rnd, layout, grid);
-	const districts = pickDistricts(rnd, grid, nearHighway);
+	const districts = pickDistricts(rnd, grid, (r, by) => nearHighway(r, by) || shaped(r));
 	const terraces: Terrace[] = [];
 	const ramps: Ramp[] = [];
 	const overpasses: Overpass[] = [];
@@ -225,7 +233,7 @@ export function withLevels(layout: CityLayout): CityLayout {
 		// The whole block, sidewalks and all, as a district's: its stairs stand in the street.
 		const block = grid.blocks.find((b) => overlaps(b, o));
 		if (!block || raised.has(block)) continue;
-		if (nearHighway(block, 20)) continue;
+		if (nearHighway(block, 20) || shaped(block)) continue;
 		const sides = (['x0', 'x1', 'z0', 'z1'] as const).filter(
 			(s) => streetOn(grid, block, s).median === 0
 		);
@@ -589,7 +597,10 @@ function tramLine(rnd: Rnd, layout: CityLayout, grid: Grid): Tram | null {
 	// Out of the far wall when its run starts there; otherwise a buffer short of the highway.
 	const x0 = pick.a <= CITY.x0 ? CITY.x0 : pick.a + 30;
 	const x1 = pick.b >= blockEnd ? blockEnd + 40 : pick.b - 30;
-	const crossing = (x: number) => grid.across.some((c) => Math.abs(x - c.at) < c.width / 2 + 3);
+	// Out of a crossing, and out of the avenue's road (#664): the beam spans it.
+	const crossing = (x: number) =>
+		grid.across.some((c) => Math.abs(x - c.at) < c.width / 2 + 3) ||
+		(layout.ways ?? []).some((w) => onWay(w, x, z, 4));
 	const pylons: number[] = [];
 	for (let x = x0 + 20; x < Math.min(x1, blockEnd) - 5; x += TRAM.pylonStep) {
 		let p = x;

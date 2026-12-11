@@ -30,6 +30,13 @@
  * the street), and it never blips: the blip is for what is hidden.
  * `?radarfoes=off` is the debug kill switch.
  *
+ * The spare Veritech is on it too (#676), from when it is up at its bay until
+ * the pilot is in it: a contact on the scope within range, and held on its edge
+ * in its direction however far off it is (the bay is 450 to 800 m away), so
+ * there is always a way back into the air. Like a foe it is never a chevron and
+ * never blips: it is not new, the pilot knows it is there. `?spareradar=off` is
+ * the debug kill switch.
+ *
  * Placing a building's pickups exactly takes hundreds of milliseconds
  * (city/protoculture pickupsFor), so the radar never asks for it: it uses the
  * building's own once on foot has placed them (the building at hand), and
@@ -89,7 +96,7 @@ export interface Contact {
 	readonly rim: boolean;
 	/** 1 the moment a ping reaches it, fading to 0 over a period. */
 	readonly lit: number;
-	/** What it is (#556): its colour and shape on the scope; `foe` an enemy (#654). */
+	/** What it is (#556): its colour and shape on the scope; `foe` an enemy (#654), `spare` the spare Veritech (#676). */
 	readonly kind: RadarKind;
 }
 
@@ -123,13 +130,15 @@ export interface Target {
 export interface Radar {
 	/**
 	 * On foot: the pilot's feet at `at`, looking along `yaw` (forward is sin,
-	 * cos); `foes` the enemies standing (#654), none if left out.
+	 * cos); `foes` the enemies standing (#654), none if left out; `spare` the
+	 * spare Veritech while it waits for the pilot (#676), null once boarded.
 	 */
 	foot(
 		at: { x: number; y: number; z: number },
 		yaw: number,
 		dtMs: number,
-		foes?: readonly FoeAt[]
+		foes?: readonly FoeAt[],
+		spare?: FoeAt | null
 	): RadarFrame;
 	/** In the Veritech at `at`: true when the blip should play this frame. */
 	craft(at: { x: number; y: number; z: number }, dtMs: number): boolean;
@@ -165,6 +174,12 @@ export function pingAt(right: number, ahead: number): number {
 /** The enemy on the scope (#654): standard; `?radarfoes=off` is the debug kill switch. */
 export function pickRadarFoes(search: string): boolean {
 	const raw = new URLSearchParams(search).get('radarfoes')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/** The spare Veritech on the scope (#676): standard; `?spareradar=off` is the debug kill switch. */
+export function pickSpareRadar(search: string): boolean {
+	const raw = new URLSearchParams(search).get('spareradar')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
@@ -262,7 +277,7 @@ export function createRadar(
 			since.clear();
 			heard.clear();
 		},
-		foot(at, yaw, dtMs, foes = []) {
+		foot(at, yaw, dtMs, foes = [], spare = null) {
 			hush += Math.max(0, dtMs);
 			const before = clock;
 			clock += Math.max(0, dtMs);
@@ -303,6 +318,16 @@ export function createRadar(
 					kind: 'foe'
 				})
 			);
+			if (spare)
+				all.push({
+					id: 'spare',
+					building: -1,
+					x: spare.x,
+					y: spare.y,
+					z: spare.z,
+					guess: false,
+					kind: 'spare'
+				});
 			const contacts: Contact[] = [];
 			let blip = false;
 			const seen = new Set<string>();
@@ -315,9 +340,11 @@ export function createRadar(
 			for (const { t, d } of order) {
 				const kind = t.kind ?? 'protoculture';
 				const foe = kind === 'foe';
+				const spareIt = kind === 'spare';
 				const dx = t.x - at.x,
 					dz = t.z - at.z;
-				if (d > (foe ? RADAR.foeRim : RADAR.rim)) continue;
+				// The spare is held on the edge however far (#676).
+				if (!spareIt && d > (foe ? RADAR.foeRim : RADAR.rim)) continue;
 				let right = (dx * fwdZ - dz * fwdX) / RADAR.range;
 				let ahead = (dx * fwdX + dz * fwdZ) / RADAR.range;
 				const rim = d > RADAR.range;
@@ -326,7 +353,7 @@ export function createRadar(
 					ahead /= d / RADAR.range;
 				}
 				const dy = t.y - at.y;
-				const level = foe ? 0 : dy > RADAR.storey ? 1 : dy < -RADAR.storey ? -1 : 0;
+				const level = foe || spareIt ? 0 : dy > RADAR.storey ? 1 : dy < -RADAR.storey ? -1 : 0;
 				const id = t.guess ? `${t.building}.guess` : t.id;
 				seen.add(id);
 				const key = sounds(kind) ? heardAs(t, kind) : null;

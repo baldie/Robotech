@@ -24,7 +24,8 @@ vi.mock('@babylonjs/core/Loading/sceneLoader', async (original) => ({
 	LoadAssetContainerAsync: async (_url: string, scene: Scene) => new AssetContainer(scene)
 }));
 
-const layout = macrossCity(5);
+// The grid city (#664's avenue off): the buildings and spots below were picked in it.
+const layout = macrossCity(5, { avenue: false });
 const proxies = cityProxies(layout);
 
 /** A street door with the most other buildings' lots within the stream's reach. */

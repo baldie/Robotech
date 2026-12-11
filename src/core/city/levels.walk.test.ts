@@ -29,7 +29,8 @@ import { levelsOf, macrossCity, TERRACE_RISE, type Ramp } from './levels';
  * stop them, and the fighter's sweep holds against every new surface at full
  * boost.
  */
-const city = macrossCity(7);
+// The grid city (#664's avenue off): the buildings and spots below were picked in it.
+const city = macrossCity(7, { avenue: false });
 const lv = levelsOf(city);
 const proxies = cityProxies(city);
 const graze = createCityGraze(city, defaultGrazeTuning);
