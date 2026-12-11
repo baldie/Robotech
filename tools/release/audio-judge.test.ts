@@ -499,4 +499,8 @@ describe('shieldUrl', () => {
 		expect(shieldUrl('http://h/?shield=off')).toBeNull();
 		expect(shieldUrl('http://h/?shield=OFF')).toBeNull();
 	});
+
+	it('is null when the query turns the shield hit sound off (#720)', () => {
+		expect(shieldUrl('http://h/?shieldsfx=off')).toBeNull();
+	});
 });

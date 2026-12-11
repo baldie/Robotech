@@ -393,7 +393,7 @@ describe("a battle pod's walk (#653)", () => {
 			expect(a.y + look.legs!.lift).toBeCloseTo(leg.ankle.y, 3);
 		}
 		expect(glaugSteps).toBeGreaterThan(5);
-		// mind/regult's body (`?learned=on`), walking flat out down a street.
+		// mind/regult's body (learned enemies), walking flat out down a street.
 		const mw = mindWorld(layout);
 		let body: RegultBody = {
 			...createBody(world.xs[3]!, 13, world.zs[3]!, 0),
