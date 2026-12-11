@@ -87,7 +87,8 @@ export interface GuardianTuning {
 /**
  * Battloid's own numbers (#219): what changes when Guardian stands up. Each
  * replaces Guardian's, eased in as it stands (`tuningAt`). Taste guesses
- * (silhouettes and pacing, ship-and-log): taller, slower, heavier footfalls.
+ * (silhouettes and pacing, ship-and-log): taller, heavier footfalls, but
+ * quicker on its feet than Guardian (#789): it walks, strafes and turns faster.
  */
 export interface BattloidTuning {
 	/** Seconds to stand up from Guardian, or to crouch back. */
@@ -109,6 +110,24 @@ export interface BattloidTuning {
 }
 
 export const defaultBattloidTuning: BattloidTuning = {
+	transformSeconds: 1.3,
+	footHeight: 11.37,
+	walkSpeed: 34,
+	reverseSpeed: 14,
+	dashSpeed: 70,
+	strafeSpeed: 19,
+	turnRate: 130,
+	groundResponse: 0.6,
+	stepUp: 1.6,
+	strideLength: 6.5,
+	maxCadence: 1.6,
+	turnStride: 4,
+	swing: 0.42,
+	bob: 0.5
+};
+
+/** `?battloidpace=old` (#789): Battloid as #219 shipped it, slower than Guardian. */
+export const oldBattloidPace: BattloidTuning = {
 	transformSeconds: 1.3,
 	footHeight: 11.37,
 	walkSpeed: 15,
@@ -205,8 +224,11 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 	// Cover (#689): standard, `?crouch=off` the kill switch.
 	// Reaching in (#701): standard, `?reach=off` the kill switch.
 	// Grappling a pod (#703): Options > Experimental, `?grapple=on`.
+	// Battloid's pace (#789): faster than Guardian, `?battloidpace=old` the kill switch.
+	const oldPace = new URLSearchParams(search).get('battloidpace')?.trim() === 'old';
 	return {
 		...defaultGuardianTuning,
+		battloid: oldPace ? oldBattloidPace : defaultBattloidTuning,
 		cover: pickCrouch(search) ? defaultCoverTuning : null,
 		reach: pickReach(search) ? defaultReachTuning : null,
 		...(pickGrapple(search) ? { grapple: defaultGrappleTuning } : {})
