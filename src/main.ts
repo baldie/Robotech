@@ -2340,10 +2340,11 @@ engine.runRenderLoop(() => {
 				// David's film footstep (#310), heavier for a landing.
 				engineSound.film.footfall(hit.sound, landed !== null);
 			}
-			// Battloid's thruster hop (#705): the push off. Its takeoff sound
-			// (#728's mech_takeoff / mech_jump) hangs here; the landing's thud is above.
+			// Battloid's thruster hop (#705): the push off, on David's jump (#742);
+			// the landing's thud is above.
 			if (step.guardian.hopped) {
 				thud = kick(thud, footfallThud.shake);
+				engineSound.film.hop();
 				document.body.dataset['hops'] = String(Number(document.body.dataset['hops'] ?? 0) + 1);
 			}
 		}
