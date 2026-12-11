@@ -105,6 +105,7 @@ import { pickShopBoards, shopBoards, type ShopBoard } from '../../core/cassette/
 import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, withDepots, type Depot } from '../../core/depot/depots';
 import { createDepotView, DEPOT_TRIANGLES, type DepotView } from './depotView';
+import { createReachFinder, type ReachFinder } from '../../core/guardian/reachTargets';
 
 export interface CityBiome {
 	readonly seed: number;
@@ -143,6 +144,13 @@ export interface CityBiome {
 		readonly protoculture: Protoculture | null;
 		/** The protoculture radar (#415), with the pickups: a scope that pings a ring going out. */
 		radar(): Radar | null;
+		/**
+		 * What a Battloid can reach in for (#701, core/guardian/reachTargets):
+		 * the protoculture behind the windows and doors of the buildings still
+		 * standing (`fallen` says which are not), and out on the rubble. Null
+		 * with `?protoculture=off`.
+		 */
+		reach(fallen: (building: number) => boolean): ReachFinder | null;
 		stage(tuning: PilotTuning): FootStage;
 		/**
 		 * Every building inside (#629): the insides round the Veritech while the
@@ -670,6 +678,8 @@ function footKit(
 						pickNearRadar(search)
 					)
 				: null,
+		reach: (fallen) =>
+			protoculture ? createReachFinder(layout, () => protoculture, fallen) : null,
 		stage: (tuning) =>
 			createFootStage(scene, world, view, CITY_LOOK, tuning, protoculture, {
 				offices: pickOffices(search),

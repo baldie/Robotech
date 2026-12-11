@@ -42,3 +42,10 @@ export const KNEEL = {
 	R: { hip: 0.1, knee: 1.5, ankle: 0 },
 	L: { hip: -1.7, knee: 2.4, ankle: 0.7 }
 } as const;
+
+/**
+ * The left fist (#701): this far (the model's own units) past the wrist's
+ * pivot along the forearm, where the knuckles are. What the reach carries to
+ * the opening. A taste guess (silhouettes), measured by eye off the asset.
+ */
+export const FIST = 0.9;

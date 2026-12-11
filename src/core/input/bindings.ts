@@ -218,6 +218,13 @@ export function controlRows(
 					keys: `${keyOf('exit')} facing a wall · move to leave`,
 					pad: `${padOf('exit')} facing a wall · move to leave`,
 					touch: 'Take cover button'
+				},
+				// Reaching in (#701): the same button, facing a window, a door or rubble with a pickup.
+				{
+					action: 'Battloid: reach in for a pickup',
+					keys: `${keyOf('exit')} facing a window, door or rubble`,
+					pad: `${padOf('exit')} facing a window, door or rubble`,
+					touch: 'Reach in button'
 				}
 			]
 		: [];
