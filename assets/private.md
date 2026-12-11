@@ -6,6 +6,12 @@ redistribution of the raw files. So their sources live in `assets/private/`,
 which `.gitignore` keeps out of git, and only the baked kits the game serves
 (`public/assets/kits/<kit>/scene.glb`) are committed.
 
+**Backup (#812):** a private backup repo holds a copy of these sources: the
+original downloads, `assets/models/`, `assets/private/` and the CGTrader
+SDF-1, with a manifest of sizes and SHA-256 hashes. Checked from a fresh clone
+on 2026-12-11. Many of the folders below are not on David's disk; for those,
+the backup's copy of the original download zip is the source.
+
 | Kit | Folder | Download (Sketchfab, glTF) |
 |---|---|---|
 | `car1` | `assets/private/low_poly_car_1/` | https://sketchfab.com/3d-models/low-poly-car-1-1632e7f111964c6f90ac99a66e51113f |
