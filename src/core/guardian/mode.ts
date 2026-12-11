@@ -118,6 +118,7 @@ export const defaultBattloidTuning: BattloidTuning = {
 	strafeSpeed: 19,
 	turnRate: 130,
 	groundResponse: 0.6,
+	hoverThrust: 0,
 	stepUp: 1.6,
 	strideLength: 6.5,
 	maxCadence: 1.6,
