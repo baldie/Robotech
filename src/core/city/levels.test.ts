@@ -251,8 +251,9 @@ describe('macrossCity with levels (#297)', () => {
 
 	it('gives the collision a box for every terrace, ramp step, road bridge and the tram’s beam, pylons and stations', () => {
 		const lv = levelsOf(city);
-		const boxes = cityProxies(city);
-		const plain = cityProxies(cityLayout(7));
+		// Without the hold's dressing (#670), which differs city to city.
+		const boxes = cityProxies(city, [], { holdDress: false });
+		const plain = cityProxies(cityLayout(7), [], { holdDress: false });
 		const steps = lv.ramps.reduce((n, r) => n + Math.ceil((r.y1 - r.y0) / r.riser - 1e-9), 0);
 		const tram = lv.tram ? 1 + 2 * lv.tram.pylons.length + 3 * lv.tram.stations.length : 0;
 		const bridges = city.bridges.length - flatBridges(7);

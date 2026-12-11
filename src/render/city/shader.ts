@@ -130,6 +130,62 @@ const PLATED_WALL = /* glsl */ `
 		albedo = mix(plateAverage, albedo, lod);
 `;
 
+/**
+ * A bay of the hold's ceiling (#670): plates and seams, and the light its
+ * face's seed picks (core/city/holdDress BAY_LIGHTS, render/city/holdDress
+ * lightSeed): a dark stretch, rows of long strips, round fixtures in a grid,
+ * or big panels. The rows' spacing and offset follow the seed too, so no two
+ * bays read the same. Box-filtered like the rest: each settles to its average.
+ */
+const HOLD_CEILING = /* glsl */ `
+		float kind = floor(faceSeed * 4.0);
+		float variant = fract(faceSeed * 4.0);
+		vec2 q = vPos.xz + variant * vec2(37.0, 23.0);
+		vec2 qw = vec2(fwidth(vPos.x), fwidth(vPos.z));
+		float seams = max(pulse(q.x, 0.0, 0.6, 20.0, qw.x), pulse(q.y, 0.0, 0.6, 20.0, qw.y));
+		albedo *= 1.0 - 0.25 * seams;
+		float lamp = 0.0;
+		if (kind < 0.5) {
+			// A dark stretch: unlit plates, a shade under the rest, in bigger service panels.
+			float big = max(pulse(q.x, 0.0, 1.4, 40.0, qw.x), pulse(q.y, 0.0, 1.4, 40.0, qw.y));
+			albedo *= 0.88 * (1.0 - 0.18 * big);
+		} else if (kind < 1.5) {
+			// Strip rows: long thin lights in rows, along the hold or across it.
+			bool alongX = variant < 0.6;
+			float along = alongX ? q.x : q.y;
+			float across = alongX ? q.y : q.x;
+			float period = 14.0 + floor(fract(variant * 7.3) * 3.0) * 6.0;
+			lamp = pulse(across, 0.0, 2.2, period, alongX ? qw.y : qw.x) * pulse(along, 0.0, 34.0, 40.0, alongX ? qw.x : qw.y);
+		} else if (kind < 2.5) {
+			// Round fixtures in a grid, each in a darker collar.
+			float cell = 18.0 + floor(variant * 3.0) * 5.0;
+			float r = 2.4 + 1.8 * fract(variant * 5.1);
+			vec2 c = (fract(q / cell) - 0.5) * cell;
+			float dist = length(c);
+			float px = max(max(qw.x, qw.y), 1e-3);
+			float settle = smoothstep(0.15, 0.6, px / r);
+			float disc = clamp((r - dist) / px + 0.5, 0.0, 1.0);
+			float collar = clamp((r + 1.2 - dist) / px + 0.5, 0.0, 1.0) - disc;
+			float area = 3.14159 * r * r / (cell * cell);
+			albedo *= 1.0 - 0.35 * collar * (1.0 - settle);
+			lamp = mix(disc, area, settle);
+		} else {
+			// Big panels, a few to a bay.
+			lamp = pulse(q.x, 6.0, 46.0, 58.0 + floor(variant * 3.0) * 8.0, qw.x) * pulse(q.y, 5.0, 23.0, 34.0, qw.y);
+		}
+		albedo = mix(albedo, vec3(1.0, 0.98, 0.9), lamp);
+		emissive = lamp > 0.5;
+`;
+
+/** Hazard stripes (#670): a hatch's frame in black and yellow, its middle dark steel. */
+const HAZARD = /* glsl */ `
+		float edge = min(min(uv.x, vFace.x - uv.x), min(uv.y, vFace.y - uv.y));
+		float border = 1.0 - step(1.1, edge);
+		float stripe = bar((uv.x + uv.y) / 1.7, 1.0, 0.5, max(fw.x, fw.y) / 1.7);
+		vec3 hazard = mix(vec3(0.95, 0.74, 0.12), vec3(0.09, 0.09, 0.09), stripe);
+		albedo = mix(vec3(0.36, 0.4, 0.42), hazard, border);
+`;
+
 /** The frame's width round a pane, and its ink line's, in metres (#419). */
 const FRAME = 0.4;
 const FRAME_INK = 0.12;
@@ -443,6 +499,10 @@ void main() {
 	} else if (pattern > 21.5 && pattern < 22.5) {
 		// A light gone out (#626): a dead grey panel, shaded like the ceiling round it.
 		albedo = vec3(0.36, 0.36, 0.35);
+	} else if (pattern > 22.5 && pattern < 23.5) {
+		${HOLD_CEILING}
+	} else if (pattern > 23.5 && pattern < 24.5) {
+		${HAZARD}
 	} else if (pattern > 18.5 && pattern < 19.5) {
 		// Foliage: two greens, a darker underside.
 		albedo *= 0.9 + 0.15 * step(0.2, n.y);
@@ -456,7 +516,7 @@ void main() {
 		float k = floor(d * bands.x + 0.15) / bands.x;
 ${
 	mode !== 'off'
-		? `		float lit = mix(bands.y, bands.z, clamp(k, 0.0, 1.0));${mode === 'full' ? shade('pattern > 12.5 && pattern < 13.5') : ''}
+		? `		float lit = mix(bands.y, bands.z, clamp(k, 0.0, 1.0));${mode === 'full' ? shade('((pattern > 12.5 && pattern < 13.5) || (pattern > 22.5 && pattern < 23.5))') : ''}
 		color *= lit;
 		// Contact: a dark band where the street meets a foot, and up a wall's first storey.
 		float touch = 1.0;
