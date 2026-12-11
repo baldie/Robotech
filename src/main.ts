@@ -2532,7 +2532,9 @@ engine.runRenderLoop(() => {
 	);
 	exitButton.show(paused || ended !== null || down !== null ? null : exitOffer());
 	input.setArmed(armed, !run.mode || run.mode.form === 'fighter');
-	fire.show(armed);
+	// In space (#855) the click and Q fire it; the button is for touch, once
+	// the intruder is there, as the Missiles button waits: the first screen stays as it was.
+	fire.show(armed && (!!rules.guardian || ((isPhone() || input.device === 'touch') && contact)));
 	// The mouse's gun reticle (#397): the OS cursor hides over the canvas while
 	// it aims, and the model turns toward it, a little.
 	const sight = armed ? sightNow() : null;
