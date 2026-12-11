@@ -1,5 +1,6 @@
 import { modelRoot } from './gameAssets';
 import { Quaternion, Vector2, Vector3 } from '@babylonjs/core/Maths/math';
+import { Axis } from '@babylonjs/core/Maths/math.axis';
 import { ImportMeshAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -358,6 +359,17 @@ export function createMissionView(
 		if (!hang) return;
 		hang.position.y = -stand + (look?.lift ?? 0);
 		hang.rotation.z = look?.roll ?? 0;
+		// Tipped back about its body's centre (#703): a shove, or on its back.
+		const tilt = look?.tilt ?? 0;
+		if (tilt !== 0 || hang.position.z !== 0) {
+			hang.position.y = -stand * Math.cos(tilt) + (look?.lift ?? 0);
+			hang.position.z = stand * Math.sin(tilt);
+			Quaternion.RotationAxisToRef(
+				Axis.X,
+				-tilt,
+				(hang.rotationQuaternion ??= Quaternion.Identity())
+			);
+		}
 		const rig = legs.get(hang);
 		if (!rig) return;
 		if (look?.legs) rig.pose(look.legs);

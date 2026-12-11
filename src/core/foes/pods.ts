@@ -17,6 +17,7 @@
  * Engine-free. Taste calls (taste:silhouettes, taste:pacing): the stand
  * heights and the gait are guesses, not yet seen by David.
  */
+import { defaultGrappleTuning, gripLegs, gripPose } from '../guardian/grapple';
 import type { Lead, Walker } from '../guide/lead';
 import type { Role } from '../waves/waves';
 import {
@@ -146,6 +147,11 @@ export interface FoeLook {
 	 * walk on; absent, its legs stay as modelled (flying, or `?podwalk=off`).
 	 */
 	readonly legs?: PodPose;
+	/**
+	 * Tipped back this far (rad) about its body's centre (#703): rocked by a
+	 * Battloid's shove, or on its back. Absent: upright.
+	 */
+	readonly tilt?: number;
 }
 
 /**
@@ -163,6 +169,21 @@ export function foeLook(
 	const model = foeModel(foe.role, pods);
 	const walking = !!foe.walker?.grounded;
 	const { rig, walk: own } = FOE_LOOKS[model];
+	if (walk && rig && foe.walker && foe.grip) {
+		// In a Battloid's hands or on its back (#703): standing still, its legs knocked out.
+		const legs = podPose(
+			rig,
+			own ?? walk,
+			true,
+			foe.walker.stride,
+			0,
+			GAIT.stride,
+			createPodPose()
+		);
+		gripLegs(legs.turns, foe.grip, defaultGrappleTuning);
+		const tilt = gripPose(foe.grip, defaultGrappleTuning).tilt;
+		return { model, lift: 0, roll: 0, walking, legs, tilt };
+	}
 	if (walk && rig && foe.walker) {
 		const v = foe.roam?.velocity;
 		const legs = podPose(

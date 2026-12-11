@@ -138,6 +138,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"Macross City's trees from before the Lux Art Studios grove: the old pines and firs, standing in the same spots",
 		issue: 632
+	}),
+	// `?grapple=on` (core/guardian/grapple, core/run grappleNow): Battloid's context button
+	// reads Grapple with a battle pod close in front.
+	toggle({
+		param: 'grapple',
+		on: 'on',
+		label: 'Grapple',
+		about:
+			'In Battloid, walk up close to a battle pod and press Use (G, or B on a pad): grab it, shove it, knock its legs out',
+		issue: 703
 	})
 ];
 

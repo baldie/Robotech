@@ -34,6 +34,7 @@ import { lookRotation } from '../mission/sequencer';
 import type { Roam } from './roam';
 import type { Role } from '../waves/waves';
 import type { Transfix } from '../cassette/cassette';
+import type { Grip } from '../guardian/grapple';
 
 export const LEAD = {
 	/** Metres in front of the player on the way down, along the same route. */
@@ -85,6 +86,11 @@ export interface Lead {
 	 * guide/roam keeps it on the street and makes it jump. Absent or null: it flies.
 	 */
 	readonly walker?: Walker | null;
+	/**
+	 * In a Battloid's hands, on its back, or getting up (#703,
+	 * guardian/grapple): it can't act. Absent or null: on its own legs.
+	 */
+	readonly grip?: Grip | null;
 }
 
 /** A walker's legs (#448): where it stands, whether it is on them, how far it has walked. */

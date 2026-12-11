@@ -115,3 +115,12 @@ it("reads Reach in for Battloid's reach (#701), and a tap presses it", () => {
 	emit('pointerdown');
 	expect(presses()).toBe(1);
 });
+
+it('reads Grapple for a battle pod close in front of Battloid (#703), and a tap presses it', () => {
+	const { exit, button, emit, presses } = setup();
+	exit.show('grapple');
+	expect(button.hidden).toBe(false);
+	expect(button.textContent).toBe('Grapple');
+	emit('pointerdown');
+	expect(presses()).toBe(1);
+});

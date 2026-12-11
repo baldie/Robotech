@@ -103,6 +103,19 @@ import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
+import {
+	fellGrip,
+	grappleMs,
+	grappleOffer,
+	gripped,
+	holdGrip,
+	releaseGrip,
+	startGrip,
+	stepGrapple,
+	stepGripped,
+	type GrappleOffer,
+	type GrappleStep
+} from './guardian/grapple';
 import { clearLine, noises, type Noise } from './guide/alert';
 import {
 	createCassette,
@@ -134,7 +147,7 @@ import {
 	type RepairOffer,
 	type RepairTuning
 } from './depot/repair';
-import { asWalker, INTRUDER_ROLE, type PodTuning } from './foes/pods';
+import { asWalker, foeModel, INTRUDER_ROLE, type PodTuning } from './foes/pods';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import {
@@ -640,6 +653,17 @@ export interface RunStep {
 	 * collect (main.ts, core/onfoot/protoculture `take`).
 	 */
 	readonly reached?: ReachTarget;
+	/**
+	 * A Battloid's grapple with a battle pod this step (#703, guardian/grapple):
+	 * its hand took hold (`gripped`, where the pod is), or the sweep put it on
+	 * its back (`felled`). For the sounds and the shake (main.ts).
+	 */
+	readonly grapple?: {
+		readonly gripped?: Vec3;
+		readonly felled?: Vec3;
+	};
+	/** The grapple's step, for core/run's own `wrestled` to apply to the pod. Not for the view. */
+	readonly wrestle?: GrappleStep;
 }
 
 /**
@@ -706,20 +730,22 @@ export function createRun(
 				: createMode()
 			: null,
 		lead:
-			arriving && rules.lead
-				? podLead(
-						openingLead(
-							arrivingLead(
-								rules,
-								arriving.arrival,
-								from,
-								waving ? firstTier(rules.waves!) : undefined
+			stood && rules.spawn?.pod
+				? posedPod(rules, rules.spawn.pod)
+				: arriving && rules.lead
+					? podLead(
+							openingLead(
+								arrivingLead(
+									rules,
+									arriving.arrival,
+									from,
+									waving ? firstTier(rules.waves!) : undefined
+								),
+								waving ? rules.waves! : null
 							),
-							waving ? rules.waves! : null
-						),
-						rules.pods
-					)
-				: null,
+							rules.pods
+						)
+					: null,
 		gun: rules.guardian?.aim ? createGun() : null,
 		missiles: rules.missiles ? createMissiles() : null,
 		intruderHealth: createHealth(LEAD_TIER),
@@ -761,6 +787,25 @@ function arrivingLead(
 ): Lead {
 	if (from !== 'arrival' || !rules.roam) return createLead(rules.lead!, arrival, tier);
 	return entryLead(rules.roam, pointAt(arrival.path, arrival.path.total), tier);
+}
+
+/**
+ * A capture pose's battle pod (#703, `?at=grapple`): a Regult on its legs,
+ * its body at `at`, loose in the city. Debug and test only.
+ */
+function posedPod(rules: RunRules, at: Vec3): Lead {
+	const lead: Lead = {
+		travelled: 0,
+		position: at,
+		before: at,
+		// Facing back down the street, at the machine.
+		orientation: { x: 0, y: -Math.SQRT1_2, z: 0, w: Math.SQRT1_2 },
+		moving: false,
+		health: createHealth('grunt'),
+		role: INTRUDER_ROLE
+	};
+	const pod = asWalker(rules.roam ? startRoam(lead, rules.roam) : lead, rules.pods);
+	return pod.walker ? { ...pod, walker: { ...pod.walker, grounded: true } } : pod;
 }
 
 /**
@@ -817,7 +862,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (run.death.mia || victorious(run.waves, rules.waves))
 		return { run: frozen(run, input), contact: null, hit: null };
 	const sight = input.aim?.() ?? null;
-	const body = looked(stepBody(run, input, rules, sight), input, rules, sight);
+	const body = wrestled(looked(stepBody(run, input, rules, sight), input, rules, sight), rules);
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
 	const step = stepEscorts(led, rules);
 	const done = advanceWaves(
@@ -1117,6 +1162,9 @@ function stepFoe(
 			!lead.drop && rules.roam ? asWalker(startRoam(lead, rules.roam, salt), rules.pods) : lead;
 		return { lead: loose, shots: [], blasts: [] };
 	}
+	// In a Battloid's hands, or on its back (#703): it can't act, by its rules or its mind.
+	if (gripped(foe) && leadAlive(foe) && rules.guardian?.tuning.grapple)
+		return { lead: gripStep(foe, rules, quarry), shots: [], blasts: [] };
 	if (spellbound(foe) && rules.cassette && leadAlive(foe))
 		return { lead: held(foe, rules, quarry), shots: [], blasts: [] };
 	if (!foe.roam || !rules.roam || !leadAlive(foe))
@@ -1729,6 +1777,130 @@ function reachedOut(step: RunStep, target: ReachTarget, rules: RunRules): RunSte
 	return { ...step, reached: target };
 }
 
+/**
+ * What the context button grapples now (#703, guardian/grapple): a Regult on
+ * its legs close in front of a Battloid on its feet, with nothing between;
+ * or nothing. main.ts shows *Grapple* on the button; the step acts on the press.
+ */
+export function grappleNow(run: Run, rules: RunRules): GrappleOffer | null {
+	const guardian = rules.guardian;
+	const tuning = guardian?.tuning.grapple;
+	if (!guardian || !tuning || !run.mode || run.foot || !canKneel(run.mode)) return null;
+	const mode = run.mode;
+	const at = run.craft.position;
+	const soles =
+		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
+	return grappleOffer(
+		mode,
+		at,
+		soles,
+		rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }),
+		foesOf(run),
+		(foe) => foeModel(foe.role, rules.pods) === 'regult',
+		guardian.ground,
+		tuning
+	);
+}
+
+/**
+ * The grapple the context button offers (#703): a pod in front, unless a
+ * pickup to reach in for is nearer. The nearest thing in front is what Use takes.
+ */
+export function grappleFirst(run: Run, rules: RunRules): GrappleOffer | null {
+	const grab = grappleNow(run, rules);
+	if (!grab) return null;
+	const reach = reachNow(run, rules);
+	return !reach || grab.gap <= reachGap(run, reach) ? grab : null;
+}
+
+/** How far (m, level) a reach's hand goes from the pivot: to weigh it against a pod (#703). */
+function reachGap(run: Run, target: ReachTarget): number {
+	const at = run.craft.position;
+	return Math.hypot(target.hand.x - at.x, target.hand.z - at.z);
+}
+
+/** Foe `i` (foesOf's index: the lead, then the escorts) through `f`. */
+function withFoe(run: Run, i: number, f: (foe: Lead) => Lead): Run {
+	if (i === 0) return run.lead ? { ...run, lead: f(run.lead) } : run;
+	const waves = run.waves;
+	const foe = waves?.escorts[i - 1];
+	if (!waves || !foe) return run;
+	return {
+		...run,
+		waves: { ...waves, escorts: waves.escorts.map((e, k) => (k === i - 1 ? f(e) : e)) }
+	};
+}
+
+/**
+ * The grapple's hold on the pod (#703), after the player has moved and
+ * before the foes do: taken hold of (stopped dead, woken from Minmei's song,
+ * turned to face the machine), shoved back where the hands have it, put on
+ * its back, or let go.
+ */
+function wrestled(step: RunStep, rules: RunRules): RunStep {
+	const t = rules.guardian?.tuning.grapple;
+	const w = step.wrestle;
+	if (!w) return step;
+	const out: { -readonly [K in keyof RunStep]: RunStep[K] } = { ...step };
+	delete out.wrestle;
+	if (!t) return out;
+	let run = step.run;
+	const by = run.craft.position;
+	let gripped: Vec3 | undefined;
+	let felled: Vec3 | undefined;
+	if (w.grabbed !== null)
+		run = withFoe(run, w.grabbed, (foe) => {
+			const held = startGrip(wake(foe), by);
+			gripped = held.position;
+			return held;
+		});
+	const g = run.mode?.grapple;
+	if (g) run = withFoe(run, g.foe, (foe) => holdGrip(foe, g.ms, t));
+	if (w.felled !== null)
+		run = withFoe(run, w.felled, (foe) => {
+			const down = fellGrip(holdGrip(foe, grappleMs(t), t), t);
+			felled = down.position;
+			return down;
+		});
+	if (w.released !== null) run = withFoe(run, w.released, (foe) => releaseGrip(foe, t));
+	out.run = run;
+	if (gripped || felled)
+		out.grapple = { ...(gripped ? { gripped } : {}), ...(felled ? { felled } : {}) };
+	return out;
+}
+
+/**
+ * A pod in a Battloid's hands, on its back or getting up (#703), stepped in
+ * place of its rules and its mind. Back on its legs, it has you: it knows
+ * where you are, and its mind takes up its body where it stands.
+ */
+function gripStep(foe: Lead, rules: RunRules, quarry: Quarry): Lead {
+	const { lead, risen } = stepGripped(foe, STEP_MS, rules.guardian!.tuning.grapple!);
+	if (!risen || !lead.roam) return lead;
+	const roam = lead.roam;
+	const alert = roam.alert;
+	return {
+		...lead,
+		roam: {
+			...roam,
+			velocity: { x: 0, y: 0, z: 0 },
+			...(roam.mind ? { mind: { ...roam.mind, ruled: true } } : {}),
+			...(alert
+				? {
+						alert: {
+							...alert,
+							state: 'spotted' as const,
+							at: quarry.position,
+							ms: 0,
+							unseenMs: 0,
+							seeMs: rules.roam?.alert?.spotMs ?? alert.seeMs
+						}
+					}
+				: {})
+		}
+	};
+}
+
 /** In cover (#689): a Battloid down on its knee behind something. For the shield's recharge (#692). */
 export function runInCover(run: Run): boolean {
 	return !run.foot && inCover(run.mode);
@@ -1770,6 +1942,12 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	const run = body.run;
 	const lead = run.lead!;
 	const roam = rules.roam;
+	// In a Battloid's hands, or on its back (#703): it can't act, by its rules or its mind.
+	if (gripped(lead) && leadAlive(lead) && rules.guardian?.tuning.grapple)
+		return {
+			...body,
+			run: { ...run, lead: gripStep(lead, rules, quarryOf(run, rules.spare?.tuning)) }
+		};
 	// Minmei's song has it (#450): held where the music is, guns quiet.
 	if (spellbound(lead) && rules.cassette && leadAlive(lead))
 		return {
@@ -2056,9 +2234,25 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	// Reaching in (#701): in cover the button stands it up; otherwise a pickup
 	// in front wins over the wall it is behind. While it reaches, the button rests.
 	const reaching = !!run.mode?.reach;
-	const reach = offer || fix || covering === 'rise' || reaching ? null : reachNow(run, rules);
-	const cover = reach || reaching ? null : covering;
-	const exitPress = pressed && !offer && !fix && !cover && !reach && !reaching && !watching;
+	// Grappling a pod (#703): while the hands are on it, the button rests too.
+	const grappling = !!run.mode?.grapple;
+	const busy = !!offer || !!fix || covering === 'rise' || reaching || grappling;
+	const grab = busy ? null : grappleNow(run, rules);
+	const reachable = busy ? null : reachNow(run, rules);
+	// The nearest thing in front is what Use takes (David): a pod nearer than the pickup wins.
+	const grapple = grab && (!reachable || grab.gap <= reachGap(run, reachable)) ? grab : null;
+	const reach = grapple ? null : reachable;
+	const cover = reach || reaching || grapple || grappling ? null : covering;
+	const exitPress =
+		pressed &&
+		!offer &&
+		!fix &&
+		!cover &&
+		!reach &&
+		!reaching &&
+		!grapple &&
+		!grappling &&
+		!watching;
 	const firing = input.fire?.() ?? false;
 	const footIntent = watching ? null : walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
@@ -2125,6 +2319,23 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			STEP_MS,
 			guardian.tuning.reach
 		));
+	}
+	// Grappling (#703): the press takes hold; moving or firing lets go.
+	let wrestle: GrappleStep | null = null;
+	if (mode && guardian?.tuning.grapple && live && !out) {
+		const foes = foesOf(run);
+		const holdable = (i: number) => {
+			const foe = foes[i];
+			if (!foe) return false;
+			return foe.grip ? foe.grip.phase === 'held' : !run.mode?.grapple;
+		};
+		wrestle = stepGrapple(
+			mode,
+			{ press: pressed ? grapple : null, firing, intent, holdable },
+			STEP_MS,
+			guardian.tuning.grapple
+		);
+		mode = wrestle.mode;
 	}
 	const wheeled = !!wheels && !!mode && !grounded(mode);
 	if (guardian && mode && live && (grounded(mode) || wheeled)) {
@@ -2200,7 +2411,8 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			guardian: { footfall: step.footfall, landed: step.landed },
 			...(onFoot.event ? { foot: onFoot.event } : {})
 		};
-		const handed = grabbed ? reachedOut(stepped, grabbed, rules) : stepped;
+		const reachedStep = grabbed ? reachedOut(stepped, grabbed, rules) : stepped;
+		const handed = wrestle ? { ...reachedStep, wrestle } : reachedStep;
 		const taped =
 			pressed && offer && !watching && onFoot.pilot ? useTape(handed, offer, rules) : handed;
 		return fix && !watching && onFoot.pilot

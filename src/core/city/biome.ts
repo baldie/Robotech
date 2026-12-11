@@ -30,7 +30,7 @@ import { holdDress, holdDressSolids } from './holdDress';
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
- * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701). `streetback` and `rooflineback` are
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `grapple` a Battloid with a Regult in reach (#703). `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
@@ -328,6 +328,20 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 				stood: true
 			};
 		}
+	}
+	if (at === 'grapple') {
+		// Capture pose (#703): a Battloid stood in the boulevard's lane, a Regult
+		// on its legs 11 m off, 30 degrees off its nose so the chase camera sees past
+		// the machine to it, for the grapple. Debug and test only.
+		const lane = boulevard.at + boulevard.median / 2 + (boulevard.width - boulevard.median) / 4;
+		let x = CITY.x0 + 260;
+		while (layout.gantries.some((g) => g.x0 > x - 40 && g.x0 < x + 40)) x += 10;
+		return {
+			position: { x, y: 11.37, z: lane },
+			orientation,
+			stood: true,
+			pod: { x: x + 9.5, y: 13, z: lane - 5.5 }
+		};
 	}
 	if (at === 'window') {
 		// Down the boulevard, the window wall filling the end of it.

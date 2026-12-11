@@ -255,7 +255,8 @@ export async function createScene(
 		// only leading the arrival in (#226, `?at=arrival` on a city start).
 		intruder:
 			biome !== 'city' ||
-			['arrival', 'chase'].includes(new URLSearchParams(search).get('at') ?? ''),
+			// And the grapple's capture pose (#703), a pod in reach.
+			['arrival', 'chase', 'grapple'].includes(new URLSearchParams(search).get('at') ?? ''),
 		// City foes burn full in the air (#481); `?foeburn=off` (debug) only while they move.
 		foeBurn: foeBurnAlways(search),
 		// The battle pods (#448, standard since #619): which model each foe wears.

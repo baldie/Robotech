@@ -7,6 +7,12 @@ import { G } from '../arrival/debris';
 import type { Biome } from '../city/pick';
 import { smoothstep } from '../math';
 import { defaultCoverTuning, pickCrouch, type CoverTuning } from './cover';
+import {
+	defaultGrappleTuning,
+	pickGrapple,
+	type GrappleState,
+	type GrappleTuning
+} from './grapple';
 import { defaultReachTuning, pickReach, type ReachState, type ReachTuning } from './reach';
 
 export interface GuardianTuning {
@@ -74,6 +80,8 @@ export interface GuardianTuning {
 	cover?: CoverTuning | null;
 	/** Battloid reaches in (#701, ./reach); absent or null with `?reach=off`. */
 	reach?: ReachTuning | null;
+	/** Battloid grapples a battle pod (#703, ./grapple); absent or null unless Options > Experimental has it on. */
+	grapple?: GrappleTuning | null;
 }
 
 /**
@@ -196,10 +204,12 @@ export function pickGuardian(search: string, biome: Biome): GuardianTuning | nul
 	if (raw === 'off' || raw === '0' || raw === 'false') return null;
 	// Cover (#689): standard, `?crouch=off` the kill switch.
 	// Reaching in (#701): standard, `?reach=off` the kill switch.
+	// Grappling a pod (#703): Options > Experimental, `?grapple=on`.
 	return {
 		...defaultGuardianTuning,
 		cover: pickCrouch(search) ? defaultCoverTuning : null,
-		reach: pickReach(search) ? defaultReachTuning : null
+		reach: pickReach(search) ? defaultReachTuning : null,
+		...(pickGrapple(search) ? { grapple: defaultGrappleTuning } : {})
 	};
 }
 
@@ -240,6 +250,8 @@ export interface ModeState {
 	readonly peekMs?: number;
 	/** A reach in through a window, a door or into rubble, under way (#701, ./reach). Absent: none. */
 	readonly reach?: ReachState;
+	/** A grapple with a battle pod under way (#703, ./grapple). Absent: none. */
+	readonly grapple?: GrappleState;
 }
 
 export function createMode(): ModeState {

@@ -55,6 +55,11 @@ export interface SpawnPose {
 	 * the run starts so. Absent: a fighter in flight, as ever.
 	 */
 	stood?: boolean;
+	/**
+	 * A capture pose's battle pod (#703, `?at=grapple`): the run's intruder,
+	 * a Regult on its legs, its body here. Only with `stood`. Absent: none.
+	 */
+	pod?: Vec3;
 }
 
 /**

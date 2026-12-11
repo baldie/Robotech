@@ -20,6 +20,7 @@ import {
 	doorsShut,
 	contactMade,
 	coverNow,
+	grappleFirst,
 	reachNow,
 	intruderWounded,
 	missileReady,
@@ -179,7 +180,8 @@ import { VERITECH } from './core/combat/damage';
 import type { StepAudio } from './ui/stepAudio';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
-import type { Vec3 } from './core/math';
+import type { Quat, Vec3 } from './core/math';
+import type { ArmReach } from './render/transform';
 import type { Ear } from './core/audio/intruder';
 import { buildingEvent, impactEvent, pickImpactSound } from './core/audio/city';
 import { buildingParts, groundSurface, surfaceAt } from './core/city/surface';
@@ -202,7 +204,7 @@ import {
 	type Lens,
 	type Sight
 } from './core/gun/aim';
-import { leadAlive } from './core/guide/lead';
+import { leadAlive, type Lead } from './core/guide/lead';
 import { LOOK, pickLookTilt } from './core/guardian/look';
 import { pickStrafe } from './core/input/strafe';
 import { createGunView, GUN_LOOK, INTRUDER_GUN_LOOK } from './render/gun';
@@ -252,8 +254,10 @@ import {
 } from './core/intro/launch';
 import { catapultShudder, pickShudderScale } from './core/intro/shudder';
 import { gearPose } from './core/gear/gear';
-import { pickGuardian } from './core/guardian/mode';
-import { reachArm, reachLean } from './core/guardian/reach';
+import { pickGuardian, tuningAt as guardianTuningAt } from './core/guardian/mode';
+import type { Gait } from './core/guardian/guardian';
+import { defaultReachTuning, reachArm, reachLean } from './core/guardian/reach';
+import { grappleArm, grappleHand, grappleKick, grappleLean } from './core/guardian/grapple';
 import { createGuardianLoad } from './core/guardian/load';
 import { createShake, kick, settle } from './core/collision/shake';
 import { GAME_VARIANT, transformVariant } from './render/gameAssets';
@@ -1524,6 +1528,37 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	// The soundtrack dips under the song near the stereo.
 	soundtrack.duck(musicDuck(heard));
 }
+/** The camera's jolt as a grappled pod hits the street on its back (#703). A guess (pacing). */
+const GRAPPLE_JOLT = 0.5;
+/** The battle pod a Battloid has hold of (#703), by core/run foesOf's index. */
+function grappledFoe(): Lead | null {
+	const g = run.mode?.grapple;
+	if (!g) return null;
+	return (g.foe === 0 ? run.lead : run.waves?.escorts[g.foe - 1]) ?? null;
+}
+/** Battloid's left hand on the pod it grapples (#703), leaning in after it; null when it has none. */
+function grappleReach(at: Vec3, orientation: Quat): ArmReach | null {
+	const g = run.mode?.grapple;
+	const t = rules.guardian?.tuning.grapple;
+	const reach = rules.guardian?.tuning.reach ?? defaultReachTuning;
+	const foe = grappledFoe();
+	if (!g || !t || !foe || !rules.guardian) return null;
+	const mode = run.mode!;
+	const soles =
+		run.craft.position.y -
+		guardianTuningAt(rules.guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
+	const target = grappleHand(foe.position, at, t);
+	const amount = grappleArm(g.ms, t);
+	const forward = rotateVector(orientation, { x: 0, y: 0, z: 1 });
+	return { amount, target, lean: grappleLean(target, at, soles, forward, amount, reach) };
+}
+/** The walk's legs, and the right one kicking out the pod's legs in a grapple's sweep (#703). */
+function grappleGait(gait: Gait): Gait {
+	const g = run.mode?.grapple;
+	const t = rules.guardian?.tuning.grapple;
+	if (!g || !t) return gait;
+	return { ...gait, right: gait.right + grappleKick(g.ms, t) };
+}
 /** The Get out / Get in button (#222): which, if either, the run allows now. */
 function exitOffer(): ExitOffer {
 	const kit = rules.foot;
@@ -1542,9 +1577,13 @@ function exitOffer(): ExitOffer {
 	if (run.arrival?.phase === 'descent') return null;
 	// Reaching in (#701): while the hand is out, the button rests.
 	if (run.mode.reach) return null;
+	// Grappling a pod (#703): while the hands are on it, the button rests too.
+	if (run.mode.grapple) return null;
 	// Cover (#689): a Battloid facing a wall takes it; in it, the button stands it up.
 	const cover = coverNow(run, rules);
 	if (cover === 'rise') return cover;
+	// A battle pod close in front (#703), nearer than any pickup: Grapple.
+	if (grappleFirst(run, rules)) return 'grapple';
 	// A pickup in front (#701) wins over the wall it is behind: facing picks.
 	if (reachNow(run, rules)) return 'reach';
 	if (cover) return cover;
@@ -1873,6 +1912,14 @@ engine.runRenderLoop(() => {
 		for (const at of step.foeSteps ?? []) foeHeard.push({ kind: 'step', at });
 		// A battle pod pushing off into a jump (#728): its thrusters.
 		for (const at of step.foeJumps ?? []) foeHeard.push({ kind: 'jump', at });
+		// A Battloid grapples a pod (#703): its joints groan as the hand takes hold,
+		// and it lands on its back like a landing from a jump, with a jolt.
+		if (step.grapple?.gripped && foeSoundLevel !== null)
+			foeHeard.push({ kind: 'actuator', at: step.grapple.gripped });
+		if (step.grapple?.felled) {
+			foeHeard.push({ kind: 'step', at: step.grapple.felled });
+			thud = kick(thud, GRAPPLE_JOLT);
+		}
 		// The city intruder's fire (#411): its tracers, and where it lands the
 		// street takes it as it takes the player's: glass, props, the buildings' sound.
 		// It spotted you (#449): the sting.
@@ -2622,9 +2669,10 @@ engine.runRenderLoop(() => {
 					stand: run.mode.stand,
 					park: run.mode.park,
 					crouch: run.mode.crouch ?? 0,
-					// The left hand out to the opening (#701).
+					// The left hand out to the opening (#701), or on a battle pod (#703).
 					reach:
-						run.mode.reach && rules.guardian.tuning.reach
+						grappleReach(pose.position, pose.orientation) ??
+						(run.mode.reach && rules.guardian.tuning.reach
 							? {
 									amount: reachArm(run.mode.reach, rules.guardian.tuning.reach),
 									target: run.mode.reach.target.hand,
@@ -2635,7 +2683,7 @@ engine.runRenderLoop(() => {
 										rules.guardian.tuning.reach
 									)
 								}
-							: null,
+							: null),
 					canopy: run.mode.canopy,
 					out: !!run.foot,
 					plume: guardianCode.core.footThrust(
@@ -2645,7 +2693,7 @@ engine.runRenderLoop(() => {
 						!!run.foot,
 						rules.guardian.tuning
 					),
-					gait: guardianCode.core.gait(run.mode, rules.guardian.tuning),
+					gait: grappleGait(guardianCode.core.gait(run.mode, rules.guardian.tuning)),
 					turn: bodyYaw
 				},
 			enginesLit
