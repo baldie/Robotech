@@ -86,6 +86,7 @@ import { createSupplyView, type SupplyView } from './supplyView';
 import { createLootBeams, type LootBeams } from './lootBeams';
 import {
 	pickLootBeams,
+	pickSharpBeam,
 	pickRadarLoot,
 	type LootPoint,
 	type RadarKind
@@ -475,6 +476,7 @@ export function loadCityBiome(
 function lootKit(scene: Scene, look: CityLook, search: string, lowPower: boolean) {
 	const marked = pickRadarLoot(search);
 	const beamsOn = pickLootBeams(search);
+	const sharpBeam = pickSharpBeam(search);
 	let points: readonly LootPoint[] = [];
 	let forRadar: readonly LootPoint[] = [];
 	let beams: LootBeams | null = null;
@@ -487,7 +489,7 @@ function lootKit(scene: Scene, look: CityLook, search: string, lowPower: boolean
 				: [];
 		},
 		radar: () => forRadar,
-		beams: () => (beamsOn ? (beams ??= createLootBeams(scene, look, lowPower)) : null)
+		beams: () => (beamsOn ? (beams ??= createLootBeams(scene, look, lowPower, sharpBeam)) : null)
 	};
 }
 
