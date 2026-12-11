@@ -2,7 +2,7 @@
  * The engine loops (#92), the intruder's (#145) and the battle ambience (#228): which master each is cut from and how;
  * and the one-shots (#168, the whoosh #228), encoded whole. Shared by
  * tools/audio/encode-sfx.ts, which encodes them with ffmpeg, and by
- * sfx-loops.test.ts, which checks the committed loops.json and encoded files
+ * sfx-loops.test.ts and sfx-loops.bake.test.ts, which check the committed loops.json and encoded files
  * against this arithmetic without ffmpeg.
  */
 import { DOOR_CLIP_NAMES, DOOR_HEADROOM_DB } from '../../src/core/audio/doors';
