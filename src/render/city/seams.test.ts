@@ -56,8 +56,9 @@ const cases = [
 		return { city, id };
 	}),
 	// A slanted roof (#745): the issue's own, its top floor's wall tops under
-	// the vault (#714), where a wall butting on another met its top at a T.
-	{ city: cityLayout(1), id: 28 }
+	// the vault (#714), where a wall butting on another met its top at a T. In the
+	// straight-walled city, where it was picked (#672).
+	{ city: one, id: 28 }
 ];
 
 describe('inside a building, seams (#408)', () => {
