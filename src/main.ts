@@ -93,7 +93,9 @@ import { createShieldBubble } from './render/shield';
 import { barrierFor } from './render/barrier';
 import {
 	defaultShieldTuning,
+	oldShieldTuning,
 	pickShield,
+	pickShieldRegen,
 	shieldCapacity,
 	shieldFraction
 } from './core/collision/shield';
@@ -410,7 +412,11 @@ const waves = pickWaves(search);
 const pods = pickPods(search);
 // ...on their legs (#653, standard), `?podwalk=off` the kill switch: they float on their bob.
 const podWalk = pickPodWalk(search);
-const shieldTuning = { ...defaultShieldTuning };
+// The shield comes back out of the fight (#692, standard): `?shieldregen=old` is #235's
+// every-hit-restarts-the-wait, the kill switch.
+const shieldTuning = {
+	...(pickShieldRegen(search) === 'old' ? oldShieldTuning : defaultShieldTuning)
+};
 const shieldSound = createShieldAudio(shieldOn);
 // The protoculture radar (#415): a scope on foot, a blip in the Veritech near a
 // building that hides one. Standard with Protoculture (`?protoculture=off` drops it). The pulse look (#434, A).
@@ -1762,6 +1768,11 @@ engine.runRenderLoop(() => {
 				if (kitMark.shown()) pickupWord?.show(KIT_NAME, kitEl);
 			}
 			document.body.dataset['repair'] = step.repair.repaired ? 'repaired' : 'kit';
+		}
+		// The shield starts to refill, out of the fight (#692): its cue, and a mark for a headless check.
+		if (step.recharge) {
+			shieldSound.recharge();
+			document.body.dataset['recharge'] = String(run.clock);
 		}
 		// A supply picked up (#443): the pickup chime, and what it was for a headless check.
 		if (step.supplied?.length) {

@@ -9,8 +9,14 @@ import {
 	createShield,
 	defaultShieldTuning,
 	hitStrength,
+	holdShield,
+	isStray,
 	knockNose,
 	lowerShield,
+	oldShieldTuning,
+	pickShieldRegen,
+	refillStarts,
+	watched,
 	pickShield,
 	raiseShield,
 	restoreShield,
@@ -223,8 +229,8 @@ describe('the shield as the playerâ€™s health (#227, #235 verdict B)', () =
 		expect(shieldFraction(loud, 0, health)).toBeCloseTo(1 - 1 / health.capacity, 9);
 	});
 
-	it('holds while hits keep coming, then refills about 3 s after the last', () => {
-		expect(health.regenDelayMs).toBe(3000);
+	it('holds while hits keep coming, then refills 2.5 s after the last (#692)', () => {
+		expect(health.regenDelayMs).toBe(2500);
 		const { shield, last } = pelt(3);
 		const after = shieldFraction(shield, last, health);
 		expect(shieldFraction(shield, last + health.regenDelayMs, health)).toBe(after);
@@ -388,5 +394,144 @@ describe("lowerShield: Minmei's cassette put on (#450)", () => {
 		expect(shieldFraction(lowered, last, health)).toBeCloseTo(3 / 5, 9);
 		// At the base it goes no lower.
 		expect(lowerShield(createShield(), 1, 0, health)).toEqual(createShield());
+	});
+});
+
+describe('out of the fight, the shield comes back (#692)', () => {
+	const calm = health.calm!;
+	/** A pulse round (DEATH.roundDamage) from `range` metres off. */
+	const round = (range: number) => ({ strength: 0.5, direction: away, damage: 0.35, range });
+	/** Drains `n` full hits at t = 0. */
+	const drained = (n: number) => pelt(n, 0).shield;
+
+	it('ships the new rule; ?shieldregen=old is the kill switch back to #235', () => {
+		expect(pickShieldRegen('')).toBe('calm');
+		expect(pickShieldRegen('?shieldregen=old')).toBe('old');
+		expect(pickShieldRegen('?shieldregen=OLD ')).toBe('old');
+		expect(pickShieldRegen('?shieldregen=on')).toBe('calm');
+		expect(health.calm).not.toBeNull();
+		expect(oldShieldTuning.calm).toBeNull();
+		expect(oldShieldTuning.regenDelayMs).toBe(3000);
+		expect(oldShieldTuning.regenMs).toBe(1500);
+	});
+
+	it('fills visibly: a tick back about every 0.8 s, full from empty in 4 s', () => {
+		expect(health.regenMs).toBe(4000);
+		const shield = drained(5);
+		const start = health.regenDelayMs;
+		expect(shieldFraction(shield, start + 800, health)).toBeCloseTo(0.2, 9);
+		expect(shieldFraction(shield, start + 2000, health)).toBeCloseTo(0.5, 9);
+		expect(shieldFraction(shield, start + 4000, health)).toBe(1);
+	});
+
+	it('calls one stray round from afar a stray; a close one, a heavy one or a graze is the fight', () => {
+		expect(isStray(round(calm.strayRange + 50), health)).toBe(true);
+		expect(isStray(round(calm.strayRange - 50), health)).toBe(false);
+		expect(isStray({ ...round(600), damage: 1 }, health)).toBe(false);
+		// A graze or a backblast gives no range: it is close.
+		expect(isStray({ strength: 1, direction: away, damage: 0.35 }, health)).toBe(false);
+		// The old rule has no strays.
+		expect(isStray(round(600), oldShieldTuning)).toBe(false);
+	});
+
+	it('does not let a stray round from afar hold the refill off', () => {
+		let shield = drained(3);
+		// A stray every second, from t = 1 s: under #235 it would never come back.
+		for (let at = 1000; at <= 6000; at += 1000)
+			shield = strikeShield(shield, round(400), at, health).shield;
+		// It still drained: each round costs its 0.35.
+		expect(shield.spent).toBeGreaterThan(0);
+		// And refilled between them, from 2.5 s on: full by 10 s, 4 s after the last round.
+		expect(shieldFraction(shield, 10000, health)).toBe(1);
+		const old = (() => {
+			let s = pelt(3, 0).shield;
+			for (let at = 1000; at <= 6000; at += 1000)
+				s = strikeShield(s, round(400), at, oldShieldTuning).shield;
+			return s;
+		})();
+		expect(shieldFraction(old, 6000 + oldShieldTuning.regenDelayMs, oldShieldTuning)).toBeLessThan(
+			0.4
+		);
+	});
+
+	it('carries a refill under way on from the level a stray leaves, never resetting the wait', () => {
+		const shield = drained(5);
+		const mid = health.regenDelayMs + 2000;
+		const before = shieldFraction(shield, mid, health);
+		const struck = strikeShield(shield, round(400), mid, health).shield;
+		expect(shieldFraction(struck, mid, health)).toBeCloseTo(before - 0.35 / 5, 9);
+		// Still refilling at the same rate: 100 ms later it has climbed.
+		expect(shieldFraction(struck, mid + 100, health)).toBeGreaterThan(
+			shieldFraction(struck, mid, health)
+		);
+	});
+
+	it('a close round restarts the wait: staying under fire stays dangerous', () => {
+		const shield = drained(2);
+		const struck = strikeShield(shield, round(60), 3000, health).shield;
+		expect(shieldFraction(struck, 3000 + health.regenDelayMs, health)).toBeCloseTo(
+			shieldFraction(struck, 3000, health),
+			9
+		);
+		expect(shieldFraction(struck, 3000 + health.regenDelayMs + 400, health)).toBeGreaterThan(
+			shieldFraction(struck, 3000, health)
+		);
+	});
+
+	it('holds the refill while a foe watches, then comes back 2.5 s after the line breaks', () => {
+		let shield = drained(4);
+		// Watched from 0 to 5 s, every look.
+		for (let at = 0; at <= 5000; at += calm.lookMs) shield = holdShield(shield, at, health);
+		expect(shieldFraction(shield, 5000 + health.regenDelayMs, health)).toBeCloseTo(0.2, 9);
+		expect(shieldFraction(shield, 5000 + health.regenDelayMs + 800, health)).toBeCloseTo(0.4, 9);
+	});
+
+	it('keeps what refilled when a foe finds the player mid-refill', () => {
+		const shield = drained(5);
+		const mid = health.regenDelayMs + 1600;
+		const level = shieldFraction(shield, mid, health);
+		const held = holdShield(shield, mid, health);
+		expect(shieldFraction(held, mid, health)).toBeCloseTo(level, 9);
+		expect(shieldFraction(held, mid + health.regenDelayMs - 1, health)).toBeCloseTo(level, 9);
+		expect(holdShield(held, mid, health)).toBe(held);
+	});
+
+	it('cues the refill once, on the step it starts, and only with something to refill', () => {
+		const shield = drained(2);
+		const start = health.regenDelayMs;
+		expect(refillStarts(shield, start - STEP_MS, start, health)).toBe(true);
+		expect(refillStarts(shield, start, start + STEP_MS, health)).toBe(false);
+		expect(refillStarts(shield, start - 2 * STEP_MS, start - STEP_MS, health)).toBe(false);
+		expect(refillStarts(createShield(), start - STEP_MS, start, health)).toBe(false);
+		// Held by a foe, it waits: no cue until the line breaks.
+		const held = holdShield(shield, start - 100, health);
+		expect(refillStarts(held, start - STEP_MS, start, health)).toBe(false);
+	});
+
+	describe('a foe watching', () => {
+		const at = { x: 0, y: 0, z: 0 };
+		const open = () => true;
+		const walled = () => false;
+		const near = { position: { x: 0, y: 0, z: calm.watchRange - 10 } };
+		const far = { position: { x: 0, y: 0, z: calm.watchRange + 10 } };
+
+		it('holds it with a clear line inside the watch range', () => {
+			expect(watched(at, [near], open, calm)).toBe(true);
+		});
+
+		it('lets go behind a building, beyond the range, with no foe, or in cover', () => {
+			expect(watched(at, [near], walled, calm)).toBe(false);
+			expect(watched(at, [far], open, calm)).toBe(false);
+			expect(watched(at, [null], open, calm)).toBe(false);
+			expect(watched(at, [], open, calm)).toBe(false);
+			// #689's crouch, or any cover: the hook.
+			expect(watched(at, [near], open, calm, true)).toBe(false);
+		});
+
+		it('looks along a line only for a foe in range: the city raycast is not free', () => {
+			let looks = 0;
+			watched(at, [far, far], () => (looks++, true), calm);
+			expect(looks).toBe(0);
+		});
 	});
 });

@@ -173,6 +173,8 @@ export interface FireOn {
 	readonly damage: number;
 	/** Unit direction from `at` toward where it came from (the first that landed). */
 	readonly from: Vec3 | null;
+	/** How far off the nearest of them came from, metres (#692: a stray from afar); Infinity for none. */
+	readonly range: number;
 }
 
 /**
@@ -209,20 +211,23 @@ export function fireOnMachine(
 ): FireOn {
 	let damage = 0;
 	let from: Vec3 | null = null;
+	let range = Infinity;
 	for (const shot of shots) {
 		if (shot.kind !== 'pulse' || segmentDistance(shot.from, shot.to, at) > tuning.craftRadius)
 			continue;
 		if (kneeling && stoppedShort(shot.from, shot.to, at)) continue;
 		damage += tuning.roundDamage;
 		from ??= toward(at, shot.from);
+		range = Math.min(range, length(sub(shot.from, at)));
 	}
 	for (const blast of blasts) {
 		if (length(sub(blast, at)) > tuning.blastRadius) continue;
 		if (kneeling && !kneeling.clear(blast)) continue;
 		damage += 1;
 		from ??= toward(at, blast);
+		range = Math.min(range, length(sub(blast, at)));
 	}
-	return { damage, from };
+	return { damage, from, range };
 }
 
 /**
