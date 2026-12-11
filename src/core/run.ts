@@ -184,8 +184,8 @@ import type * as OnFootCode from './onfoot';
 import type { FootIntent, FootSurroundings, Pilot, PilotTuning } from './onfoot';
 import {
 	createDeath,
-	fireKillsPilot,
 	fireOnMachine,
+	pilotKiller,
 	type Kneeling,
 	hullStruck,
 	pilotKilled,
@@ -611,6 +611,8 @@ export interface RunStep {
 		readonly footfall: boolean;
 		/** It landed from a jump or a fall this fast (m/s down) (#416); absent for none. */
 		readonly landed?: number;
+		/** It pushed off the ground this step (#757, #416): the jump's sound; absent for none. */
+		readonly jumped?: true;
 	};
 	/** The shield started to refill this step (#692): out of the fight, its cue. */
 	readonly recharge?: true;
@@ -1248,8 +1250,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 	const blasts = step.intruderFire?.blasts ?? [];
 	let parked = step.parked ?? null;
 	if (run.foot) {
-		if (fireKillsPilot(shots, blasts, run.foot.position, tuning))
-			death = pilotKilled(death, run.clock, run.foot.position);
+		const killer = pilotKiller(shots, blasts, run.foot.position, tuning);
+		if (killer)
+			death = pilotKilled(
+				death,
+				run.clock,
+				run.foot.position,
+				killer.from ?? nearestFoe(run, run.foot.position)
+			);
 		else if (run.hangar && !untouched(run.hangar) && (shots.length || blasts.length)) {
 			// The parked Veritech (#451); never the spare before it is first boarded (#674): its shield, then its hull, as if the pilot were in it.
 			const blow = fireOnMachine(shots, blasts, run.craft.position, tuning);
@@ -1272,7 +1280,13 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 				}
 				let lost: Vec3 | null = null;
 				if (down) {
-					const struck = hullStruck(death, run.clock, run.craft.position, tuning);
+					const struck = hullStruck(
+						death,
+						run.clock,
+						run.craft.position,
+						tuning,
+						blow.source ?? nearestFoe(run, run.craft.position)
+					);
 					if (struck.mia && !death.mia) {
 						lost = { ...run.craft.position };
 						const spare = (run.hangar?.spares ?? 0) > 0 ? spareUp(run, lost, rules) : null;
@@ -1306,7 +1320,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 				hit ??= struck.hit;
 				down = struck.hit.down;
 			}
-			if (down) death = hullStruck(death, run.clock, run.craft.position, tuning);
+			if (down)
+				death = hullStruck(
+					death,
+					run.clock,
+					run.craft.position,
+					tuning,
+					blow.source ?? nearestFoe(run, run.craft.position)
+				);
 		}
 	}
 	if (death === run.death && hit === step.hit && run === step.run) return step;
@@ -1319,6 +1340,24 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 		...(hull || mia ? { death: { hull, mia } } : {}),
 		...(parked ? { parked } : {})
 	};
+}
+
+/**
+ * The nearest live intruder to `at` (#771): where a shell's gun was, since a
+ * burst only says where it landed.
+ */
+function nearestFoe(run: Run, at: Vec3): Vec3 | null {
+	let best: Vec3 | null = null;
+	let bestD = Infinity;
+	for (const foe of [run.lead, ...(run.waves?.escorts ?? [])]) {
+		if (!foe || !leadAlive(foe)) continue;
+		const d = length(sub(foe.position, at));
+		if (d < bestD) {
+			bestD = d;
+			best = foe.position;
+		}
+	}
+	return best;
 }
 
 /** Kneeling in cover (#689): what is between a burst and the machine, by the city the intruder roams. */
@@ -2297,7 +2336,7 @@ function aimed(
 	guardian: NonNullable<RunRules['guardian']>
 ): InputIntent {
 	if (!sight || !guardian.aim || !gunReady(mode)) return intent;
-	const turn = edgeTurn(sight.point, sight.limits);
+	const turn = edgeTurn(sight.point, sight.limits, sight.cone);
 	if (turn === 0) return intent;
 	const g = intent.ground;
 	return {
@@ -2409,12 +2448,13 @@ function foot(
 		pilot: step.pilot,
 		before: run.foot,
 		event:
-			step.footfall || step.landed
+			step.footfall || step.landed || step.jumped
 				? {
 						exited: false,
 						boarded: false,
 						footfall: step.footfall,
-						...(step.landed ? { landed: step.landed } : {})
+						...(step.landed ? { landed: step.landed } : {}),
+						...(step.jumped ? { jumped: true as const } : {})
 					}
 				: null
 	};

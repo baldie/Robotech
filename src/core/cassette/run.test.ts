@@ -26,7 +26,9 @@ import {
 	type RunInput,
 	type RunRules
 } from '../run';
-import type { Vec3 } from '../math';
+import { length, scale, sub, type Vec3 } from '../math';
+import { createLearned, loadRegultMind } from '../mind/learned';
+import { createBody } from '../mind/regult';
 import { CASSETTE, holdPoint } from './cassette';
 import type { CassetteSites, Shop } from './sites';
 
@@ -221,6 +223,59 @@ describe("Minmei's cassette in a run (#450)", () => {
 		// And the song never holds it again.
 		run = go(run, press([]), 10).run;
 		expect(run.lead!.transfix!.state).toBe('woken');
+	});
+
+	it('wakes a held Zentraedi where it stands when it is shot, its learned mind too (#749)', async () => {
+		// A Regult the learned mind walked off to look into a sound, its body
+		// still there, before the song took it to the shop.
+		const learned = createLearned(await loadRegultMind(), layout, () => []);
+		const hold = holdPoint(sites, 0);
+		const rl: RunRules = {
+			...r,
+			roam: { ...r.roam!, learned },
+			guardian: {
+				...r.guardian!,
+				aim: (craft) => ({
+					origin: craft.position,
+					direction: scale(sub(hold, craft.position), 1 / length(sub(hold, craft.position)))
+				})
+			}
+		};
+		const base = standing(sites.stereo.at, 300, {
+			cassette: { phase: 'playing', playedAt: 0, shot: null }
+		});
+		const at = base.lead!.position;
+		const lead = {
+			...base.lead!,
+			role: 'tactical' as const,
+			walker: { stand: 8, grounded: true, stride: 0, hopMs: 0 },
+			roam: {
+				...base.lead!.roam!,
+				mind: {
+					body: {
+						...createBody(at.x, at.y, at.z, 0),
+						heard: { x: at.x, z: at.z, age: 0, alarm: false }
+					},
+					quietMs: Infinity
+				}
+			}
+		};
+		let run: Run = { ...base, lead, foot: null };
+		const still: RunInput = { ...press([]), fire: () => false };
+		for (let i = 0; i < Math.floor(40_000 / STEP_MS); i++) run = stepRun(run, still, rl).run;
+		expect(run.lead!.transfix!.state).toBe('held');
+		expect(run.lead!.position.x).toBeCloseTo(hold.x, 1);
+		expect(run.lead!.position.z).toBeCloseTo(hold.z, 1);
+		// Shot: it wakes, and every step on it is a step from where it stood.
+		const firing: RunInput = { ...press([]), fire: () => true };
+		let woke = false;
+		for (let i = 0; i < 120; i++) {
+			const was = run.lead!.position;
+			run = stepRun(run, firing, rl).run;
+			woke ||= run.lead!.transfix!.state === 'woken';
+			expect(length(sub(run.lead!.position, was))).toBeLessThan(2);
+		}
+		expect(woke).toBe(true);
 	});
 
 	it('goes silent with the stereo, and every held Zentraedi wakes', () => {

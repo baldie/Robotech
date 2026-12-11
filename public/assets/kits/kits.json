@@ -1421,6 +1421,31 @@
 		]
 	},
 	{
+		"id": "repairkit",
+		"source": "assets/private/repair_kit/repair_kit.glb",
+		"private": true,
+		"sourceHash": "82c13a90f312aa4e",
+		"outputs": [
+			"license.txt",
+			"scene.glb"
+		],
+		"bytes": 12548,
+		"sourceTriangles": 440,
+		"triangles": 220,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "repairkit",
+				"triangles": 220,
+				"size": [
+					0.56,
+					0.315,
+					0.277
+				]
+			}
+		]
+	},
+	{
 		"id": "sd_macross",
 		"source": "assets/source/sd_macross/",
 		"private": false,
