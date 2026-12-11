@@ -136,7 +136,15 @@ describe('David’s cleaner effects (#728)', () => {
 		expect(PREVIOUS_SFX.uses.transform.clips).toEqual(['actuator']);
 		expect(PREVIOUS_SFX.uses.kill.clips).toEqual(['big_explosion', 'big_explosion2']);
 		expect(PREVIOUS_SFX.uses.takeoff.clips).toEqual([]);
+		expect(PREVIOUS_SFX.uses.hop.clips).toEqual([]);
 		expect(PREVIOUS_SFX.footstep.clip).toBe('mech_footstep');
+	});
+});
+
+describe('the Battloid thruster hop (#742)', () => {
+	it('pushes off on David’s two jumps in turn, at a battle pod’s jump level', () => {
+		expect(FILM_USES.hop.clips).toEqual(['mech_jump_1', 'mech_jump_2']);
+		expect(FILM_USES.hop.lufs).toBe(FILM_USES.foeJump.lufs);
 	});
 });
 

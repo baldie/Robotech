@@ -160,6 +160,12 @@ export const FILM_USES = {
 	/** A battle pod jumping on its sole thrusters (#728): the two jumps in turn, at the pod, a step's level. */
 	foeJump: { clips: ['mech_jump_1', 'mech_jump_2'], lufs: -22 },
 	/**
+	 * The Battloid's thruster hop pushing off (#742, core/guardian 'hopped'):
+	 * the pod jump's two takes in turn, at its level. Heard at the ear, so as
+	 * loud as a pod jumping right beside it. Taste call (taste:audio).
+	 */
+	hop: { clips: ['mech_jump_1', 'mech_jump_2'], lufs: -22 },
+	/**
 	 * The disc going into the boombox (#881): David's click, at the stereo.
 	 * A click is nearly all peak: -28 integrated over its whole file is about
 	 * -24 over its loudest 0.4 s, a shade under the song it leads into
@@ -194,6 +200,7 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	foeActuator: { clips: ['actuator'], lufs: -22 },
 	foeStep: { clips: ['mech_footstep'], lufs: -23 },
 	foeJump: { clips: [], lufs: -22 },
+	hop: { clips: [], lufs: -22 },
 	discInsert: { clips: [], lufs: -28 }
 };
 
