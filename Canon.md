@@ -252,8 +252,14 @@ that makes a scene feel real or feel like toys, and all three of these are
   missiles on the cockpit's flanks, two quadruple-barrelled medium beam
   cannons, two medium and two light cannons. [solid]
   <https://robotech.com/roboverse/mecha/battlepod-officers>. The Macross
-  Compendium gives it the Regult's reverse-jointed legs and more thrust.
-  <https://macross.anime.net/wiki/Glaug>
+  Compendium gives it the Regult's reverse-jointed legs and more thrust:
+  "Glaug relies almost exclusively on vernier thrusters for flying controls.
+  Thrust surpasses Regult and compares favorably with a variable fighter (VF)
+  in maneuverability." It gives no thrust figures and does not say where the
+  thrusters sit. [solid] <https://macross.anime.net/wiki/Glaug>
+  **In this game (#770):** that thrust is why the Glaug hops further than a
+  Regult and boost-hovers over cars and low walls. Its boosters being on its
+  back is this game's reading (David's #770), not a sourced fact.
 
   **In this game (#448, Options > Experimental > Battle pods):** the intruder
   you chase in space and follow into Macross City is a tactical battlepod. It
