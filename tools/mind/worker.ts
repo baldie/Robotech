@@ -25,6 +25,9 @@ export interface Done {
 	readonly sighted: number;
 	readonly hurt: number;
 	readonly deaths: number;
+	/** Cells its feet reached, and rounds fired (#697). */
+	readonly walked: number;
+	readonly rounds: number;
 }
 
 const worlds = new Map<number, MindWorld>();
@@ -43,6 +46,8 @@ parentPort?.on('message', (job: Job) => {
 	let sighted = 0;
 	let hurt = 0;
 	let deaths = 0;
+	let walked = 0;
+	let rounds = 0;
 	for (const e of job.episodes) {
 		const r = runEpisode(net, world(e.city), { seed: e.seed, quarry: e.quarry });
 		fitness += r.fitness;
@@ -52,6 +57,8 @@ parentPort?.on('message', (job: Job) => {
 		sighted += r.sighted;
 		hurt += r.hurt;
 		if (r.died) deaths++;
+		walked += r.walked;
+		rounds += r.rounds;
 	}
 	const n = job.episodes.length;
 	const done: Done = {
@@ -62,7 +69,9 @@ parentPort?.on('message', (job: Job) => {
 		cells: cells / n,
 		sighted: sighted / n,
 		hurt: hurt / n,
-		deaths: deaths / n
+		deaths: deaths / n,
+		walked: walked / n,
+		rounds: rounds / n
 	};
 	parentPort!.postMessage(done);
 });
