@@ -76,6 +76,17 @@ export function wantsGo(w: Wheels, intent: InputIntent, t: TakeoffTuning = TAKEO
 	);
 }
 
+/** The pilot is in and the brakes still hold (#769): the HUD asks them to throttle up. */
+export function waitingOnBrakes(w: Wheels | null | undefined): boolean {
+	return !!w && !w.rolling && w.throttle !== null;
+}
+
+/** `?takeoffhint=off` (#769's kill switch) drops the takeoff line from the HUD. */
+export function pickTakeoffHint(search: string): boolean {
+	const word = new URLSearchParams(search).get('takeoffhint')?.trim().toLowerCase();
+	return !(word === 'off' || word === '0' || word === 'false');
+}
+
 /** A level craft turned `psi` radians about +y: nose +z swung toward +x. */
 export function levelAt(psi: number): Quat {
 	return { x: 0, y: Math.sin(psi / 2), z: 0, w: Math.cos(psi / 2) };

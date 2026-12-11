@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { controlsHint, footHint } from './controls';
+import { controlsHint, footHint, takeoffHint } from './controls';
 
 describe('controlsHint', () => {
 	it('keeps the desktop (#123) and pad lines', () => {
@@ -48,5 +48,13 @@ describe('the on-foot reminder (#222)', () => {
 		expect(footHint('mouse', true)).toBe('Aim at a floor · Click or Q to go');
 		expect(footHint('gamepad', true)).toBe('Right stick aim at a floor · RT go');
 		expect(footHint('touch', true)).toBe('Look at a floor · tap to go');
+	});
+});
+
+describe('takeoffHint (#769)', () => {
+	it('names throttle up and boost for each device, from the binding table', () => {
+		expect(takeoffHint('mouse')).toBe('Throttle up (Wheel / R) to roll · Shift boost to launch');
+		expect(takeoffHint('gamepad')).toBe('RT throttle up to roll · A boost to launch');
+		expect(takeoffHint('touch')).toBe('Throttle up to roll · boost to launch');
 	});
 });

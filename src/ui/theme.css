@@ -1092,6 +1092,10 @@ body[data-telemetry='boot'] #lock {
 		letter-spacing: 0.08em;
 	}
 }
+/* The spare's takeoff line (#769) goes out on twos once it rolls, on every device. */
+:root:root #controls[data-takeoff='out'] {
+	animation: hud-hint-out 360ms steps(3, end) both;
+}
 @keyframes hud-hint-out {
 	from {
 		opacity: 1;
