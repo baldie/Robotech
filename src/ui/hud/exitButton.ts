@@ -19,8 +19,10 @@ export interface ExitPresses {
  * `take` and `play`: Minmei's cassette (#450), on the same slot on foot.
  * `kit` and `repair`: a depot's repair kit (#620's word), and the hold that repairs (#446).
  * `cover` and `rise`: Battloid takes cover behind what it faces, and leaves it (#689).
+ * `flip`: Battloid flips the car it faces onto its side, for cover (#704).
  */
-export type ExitOffer = 'out' | 'in' | 'take' | 'play' | 'kit' | 'repair' | 'cover' | 'rise' | null;
+export type ExitOffer =
+	'out' | 'in' | 'take' | 'play' | 'kit' | 'repair' | 'cover' | 'rise' | 'flip' | null;
 
 const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	out: 'Get out',
@@ -31,7 +33,9 @@ const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	repair: 'Hold: repair',
 	// Battloid's cover (#689), David's words for it.
 	cover: 'Take cover',
-	rise: 'Leave cover'
+	rise: 'Leave cover',
+	// #704, David's words for it on #689.
+	flip: 'Flip car'
 };
 /** The thumb column below it, in order (index.html). */
 const COLUMN = ['transform', 'battloid', 'fire'];

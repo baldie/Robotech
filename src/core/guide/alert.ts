@@ -22,8 +22,8 @@
  * Engine-free and deterministic. Standard since David kept it (#545); with
  * `?hear=off`, guide/roam steps none of this and the intruder is #411's.
  */
-import { raycast } from '../collision/proxy';
-import { dot, length, rotateVector, sub, type Quat, type Vec3 } from '../math';
+import { raycast, type Box } from '../collision/proxy';
+import { dot, length, rotateVector, scale, sub, type Quat, type Vec3 } from '../math';
 import { buildingsNear, sheltered, type RoamWorld } from './roam';
 
 export const ALERT = {
@@ -192,6 +192,8 @@ export interface Seen {
 	readonly position: Vec3;
 	readonly afoot: boolean;
 	readonly noise?: readonly Noise[];
+	/** The shelters of the cars it kneels behind (#704, guardian/flipCar): a line across one is blocked. */
+	readonly behind?: readonly Box[];
 }
 
 /** Whether, from `eye` facing `orientation`, it sees the player. */
@@ -220,6 +222,13 @@ export function sees(
 			if (cos < Math.cos((t.cone * Math.PI) / 180)) return false;
 		} else if (dot(forward, toward) < 0) return false;
 	}
+	// Behind a car it flipped (#704): the car's shelter, crossed on the way in, hides it.
+	if (
+		quarry.behind?.length &&
+		d > 1e-6 &&
+		raycast(quarry.behind, eye, scale(toward, 1 / d), d) !== null
+	)
+		return false;
 	return clearLine(w, eye, target);
 }
 

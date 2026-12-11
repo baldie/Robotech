@@ -30,6 +30,7 @@
  * The same code steps it in the game (core/mind/learned) and in the headless
  * training sim (tools/mind/sim.ts). Engine-free and deterministic.
  */
+import { raycast, type Box } from '../collision/proxy';
 import { runNet, type Net, type NetShape } from './net';
 import {
 	blocked,
@@ -97,6 +98,8 @@ export interface Actor {
 	readonly height: number;
 	readonly radius: number;
 	readonly category: Category;
+	/** Kneeling behind cars it flipped (#704, guardian/flipCar): their shelters. Absent: none. */
+	readonly behind?: readonly Box[];
 }
 
 /** A sound in the world: where, how far it carries, and whose. */
@@ -246,6 +249,8 @@ export function look(
 		for (let i = lo; i <= hi; i++) if (d < best[i * C + c]! && d < wall[i]!) nearer = true;
 		if (!nearer) return;
 		if (!clearLine(w, b.x, eye, b.z, t.x, t.y + t.height * 0.7, t.z)) return;
+		if (actor && blockedBy((t as Actor).behind, b.x, eye, b.z, t.x, t.y + t.height * 0.7, t.z))
+			return;
 		for (let i = lo; i <= hi; i++) if (d < best[i * C + c]!) best[i * C + c] = d;
 		if (actor && d < sawAt) {
 			sawAt = d;
@@ -489,7 +494,29 @@ export function onTarget(b: RegultBody, w: MindWorld, a: Actor): boolean {
 	if (d > REGULT.range) return false;
 	const off = Math.abs(wrap(Math.atan2(dx, dz) - headingOf(b)));
 	if (off > Math.max(REGULT.spread, Math.atan2(a.radius, Math.max(d, 0.1)))) return false;
-	return clearLine(w, m.x, m.y, m.z, a.x, a.y + a.height * 0.5, a.z);
+	return (
+		clearLine(w, m.x, m.y, m.z, a.x, a.y + a.height * 0.5, a.z) &&
+		!blockedBy(a.behind, m.x, m.y, m.z, a.x, a.y + a.height * 0.5, a.z)
+	);
+}
+
+/** Whether the line from a to b crosses one of the shelters (#704). */
+function blockedBy(
+	behind: readonly Box[] | undefined,
+	ax: number,
+	ay: number,
+	az: number,
+	bx: number,
+	by: number,
+	bz: number
+): boolean {
+	if (!behind?.length) return false;
+	const dx = bx - ax,
+		dy = by - ay,
+		dz = bz - az;
+	const d = Math.hypot(dx, dy, dz);
+	if (d < 1e-6) return false;
+	return raycast(behind, { x: ax, y: ay, z: az }, { x: dx / d, y: dy / d, z: dz / d }, d) !== null;
 }
 
 /** The cars a body on the street stands on now: what it crushes. */
