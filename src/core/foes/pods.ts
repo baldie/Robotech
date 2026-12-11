@@ -19,6 +19,7 @@
  */
 import { defaultGrappleTuning, gripLegs, gripPose } from '../guardian/grapple';
 import type { Lead, Walker } from '../guide/lead';
+import { GLAUG_BOOSTERS, type Boosters } from '../mind/boosters';
 import type { Role } from '../waves/waves';
 import {
 	createPodPose,
@@ -48,6 +49,8 @@ export interface FoeModel {
 	readonly rig: PodRig | null;
 	/** How it walks on them, if not as the Regult does (core/foes/podGait POD_WALK). */
 	readonly walk?: PodWalk;
+	/** Its own boosters (#770, core/mind/boosters), if it hops further or hovers; else a Regult's hop. */
+	readonly boosters?: Boosters;
 }
 
 export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
@@ -55,7 +58,14 @@ export const FOE_LOOKS: Readonly<Record<FoeModelId, FoeModel>> = {
 	// 18.67 m to the top of its launchers (Canon.md): the egg rides about 13 m up.
 	regult: { source: { kind: 'kit', item: 'regult' }, stand: 13, rig: REGULT_RIG },
 	// 16.55 m: its hull sits lower on the same legs, walked heavier (#663).
-	glaug: { source: { kind: 'kit', item: 'glaug' }, stand: 10.5, rig: GLAUG_RIG, walk: GLAUG_WALK }
+	// Its boosters (#770): a longer hop than a Regult's, and a hover over cars and low walls.
+	glaug: {
+		source: { kind: 'kit', item: 'glaug' },
+		stand: 10.5,
+		rig: GLAUG_RIG,
+		walk: GLAUG_WALK,
+		boosters: GLAUG_BOOSTERS
+	}
 };
 
 /** The model each wave role wears with the pods on (#448). David's own pod model replaces a row. */
@@ -71,14 +81,25 @@ export const INTRUDER_ROLE: Role = 'tactical';
 /** What the pods are, when on. */
 export interface PodTuning {
 	readonly models: Readonly<Record<Role, FoeModelId>>;
+	/**
+	 * The Glaug's boosters (#770, decision #696 A): its longer hop and its
+	 * boost-hover. False (`?glaughop=off`, the kill switch): it hops as a Regult does.
+	 */
+	readonly boosters: boolean;
 }
 
-export const PODS: PodTuning = { models: FOE_MODELS };
+export const PODS: PodTuning = { models: FOE_MODELS, boosters: true };
 
-/** The battle pods (#448, standard since #619); null with `?pods=off`, the power armour everywhere. */
+const off = (raw: string | undefined) => raw === 'off' || raw === '0' || raw === 'false';
+
+/**
+ * The battle pods (#448, standard since #619); null with `?pods=off`, the
+ * power armour everywhere. `?glaughop=off` keeps the Glaug to a Regult's hop (#770).
+ */
 export function pickPods(search: string): PodTuning | null {
-	const raw = new URLSearchParams(search).get('pods')?.trim().toLowerCase();
-	return raw === 'off' || raw === '0' || raw === 'false' ? null : PODS;
+	const q = new URLSearchParams(search);
+	if (off(q.get('pods')?.trim().toLowerCase())) return null;
+	return off(q.get('glaughop')?.trim().toLowerCase()) ? { ...PODS, boosters: false } : PODS;
 }
 
 /** The model a foe wears: by its role with the pods on, else the power armour. */
@@ -98,12 +119,18 @@ export function intruderModel(pods: PodTuning | null | undefined): FoeModelId {
  */
 export function asWalker(lead: Lead, pods: PodTuning | null | undefined): Lead {
 	if (!pods || lead.walker) return lead;
-	const stand = FOE_LOOKS[foeModel(lead.role, pods)].stand;
+	const { stand, boosters } = FOE_LOOKS[foeModel(lead.role, pods)];
 	if (stand === null) return lead;
 	return {
 		...lead,
 		role: lead.role ?? INTRUDER_ROLE,
-		walker: { stand, grounded: false, stride: 0, hopMs: 0 }
+		walker: {
+			stand,
+			grounded: false,
+			stride: 0,
+			hopMs: 0,
+			...(boosters && pods.boosters ? { boosters, fuel: 1 } : {})
+		}
 	};
 }
 
