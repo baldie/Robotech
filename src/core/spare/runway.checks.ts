@@ -15,8 +15,10 @@ import {
 	parkedWheels,
 	runway,
 	stepRoll,
-	TAKEOFF
+	TAKEOFF,
+	type Wheels
 } from './takeoff';
+import type { FlightState } from '../flight/model';
 
 /** Every point of a path along `psi` from `at` for `length` m, its wings' span across, is clear. */
 export function pathClear(
@@ -56,12 +58,12 @@ export function checkSpareRunways(seed: number, wrecks = 6): number {
 		expect(run, `seed ${seed} pad ${at.x},${at.z}`).toBeGreaterThanOrEqual(TAKEOFF.clearRun);
 		expect(pathClear(at, heading, TAKEOFF.clearRun, blocked)).toBe(true);
 		for (const boost of [false, true]) {
-			let craft = {
+			let craft: FlightState = {
 				position: { x: at.x, y: TAKEOFF.rideHeight, z: at.z },
 				orientation: levelAt(heading),
 				speed: 0
 			};
-			let wheels = { ...parkedWheels(), throttle: 0.5 };
+			let wheels: Wheels = { ...parkedWheels(), throttle: 0.5 };
 			let airborne = false;
 			for (let step = 0; step < 60 * 8 && !airborne; step++) {
 				const out = stepRoll(
