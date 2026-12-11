@@ -1,0 +1,102 @@
+/**
+ * The ground shaking under the pilot on foot (#791): a building near you hit,
+ * a walker's foot coming down. Machines keep their camera; on foot you are
+ * small, and the world should say so. Both go through the same graze shake
+ * (render/graze jolt), which keeps the stronger of overlapping kicks and never
+ * their sum, so these, the collapse rumble (#581) and the ship-hit shiver
+ * (#743) share one decaying shake and cannot stack into nausea.
+ */
+import type { Vec3 } from '../math';
+
+export interface FootShakeTuning {
+	/** Aim offset (m) of a hit on a building right beside the pilot. */
+	hit: number;
+	/** Beyond this (m) a hit on a building is not felt. */
+	hitRange: number;
+	/** An impact-cannon shell's blast weighs this much more than a pulse round. */
+	blastWeight: number;
+	/** Aim offset (m) of a footfall close by. */
+	heavy: number;
+	/** Within this (m) a footfall is heavy. */
+	heavyRange: number;
+	/** Beyond this (m) a footfall is not felt. */
+	stepRange: number;
+	/** Scale under `prefers-reduced-motion`. */
+	reducedMotion: number;
+}
+
+/**
+ * Taste call (pacing): every value is a guess, not yet seen by David. The
+ * collapse jolt is up to 3.9 m, a graze 0.25 to 2: a hit beside you is a
+ * knock (1 m), a close footfall a lurch (2.2 m), and a far one a tremor.
+ */
+export const defaultFootShake: FootShakeTuning = {
+	hit: 1,
+	hitRange: 45,
+	blastWeight: 1.5,
+	heavy: 2.2,
+	heavyRange: 12,
+	stepRange: 90,
+	reducedMotion: 0.25
+};
+
+const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+/** The shake of a building hit at `at`, felt by a pilot at `pilot`: linear fall to nothing at `hitRange`. */
+export function hitShake(
+	pilot: Vec3,
+	at: Vec3,
+	blast = false,
+	tuning: FootShakeTuning = defaultFootShake
+): number {
+	const d = dist(pilot, at);
+	if (d >= tuning.hitRange) return 0;
+	return tuning.hit * (blast ? tuning.blastWeight : 1) * (1 - d / tuning.hitRange);
+}
+
+/**
+ * The shake of a footfall at `at`: heavy within `heavyRange`, then falling off
+ * with the square of what is left of the range (about 0.9 m at 40 m, 0.4 m at 60 m).
+ */
+export function footfallShake(
+	pilot: Vec3,
+	at: Vec3,
+	tuning: FootShakeTuning = defaultFootShake
+): number {
+	const d = dist(pilot, at);
+	if (d <= tuning.heavyRange) return tuning.heavy;
+	if (d >= tuning.stepRange) return 0;
+	const left = 1 - (d - tuning.heavyRange) / (tuning.stepRange - tuning.heavyRange);
+	return tuning.heavy * left * left;
+}
+
+/** One step's strongest shake for a pilot on foot, before the reduced-motion scale. */
+export function footShakeOf(
+	pilot: Vec3,
+	events: {
+		/** Where intruder rounds landed on the world. */
+		hits: readonly Vec3[];
+		/** Where impact-cannon shells burst. */
+		blasts: readonly Vec3[];
+		/** Where walkers' feet came down. */
+		steps: readonly Vec3[];
+	},
+	tuning: FootShakeTuning = defaultFootShake
+): number {
+	let best = 0;
+	for (const at of events.hits) best = Math.max(best, hitShake(pilot, at, false, tuning));
+	for (const at of events.blasts) best = Math.max(best, hitShake(pilot, at, true, tuning));
+	for (const at of events.steps) best = Math.max(best, footfallShake(pilot, at, tuning));
+	return best;
+}
+
+/** `?footshake=off` is the kill switch; reduced motion scales it down. */
+export function pickFootShake(
+	search: string,
+	reducedMotion: boolean,
+	tuning: FootShakeTuning = defaultFootShake
+): number {
+	const raw = new URLSearchParams(search).get('footshake')?.trim().toLowerCase();
+	if (raw === 'off' || raw === '0' || raw === 'false') return 0;
+	return reducedMotion ? tuning.reducedMotion : 1;
+}
