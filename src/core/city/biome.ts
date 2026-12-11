@@ -3,7 +3,15 @@ import { createGraze, type Graze, type GrazeResult, type GrazeTuning } from '../
 import { box, shapeExtent, shapeReach, type Box } from '../collision/proxy';
 import type { FootWorld } from '../onfoot/world';
 import type { SpawnPose } from '../sdf1';
-import { CITY, overhangs, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout, type Part } from './layout';
+import {
+	CITY,
+	overhangs,
+	PILASTER,
+	pilasters,
+	WINDOW_DEPTH,
+	type CityLayout,
+	type Part
+} from './layout';
 import { breakKindOf, TRUNK } from './breakables';
 import { dressCity, deckCars, parkedCars, type Placement } from './dressing';
 import { evacuate } from './evacuation';
@@ -31,7 +39,8 @@ import { holdDress, holdDressSolids } from './holdDress';
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
  * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701). `streetback` and `rooflineback` are
- * `street` and `roofline` turned the other way (#334).
+ * `street` and `roofline` turned the other way (#334). `slant` off a slanted
+ * roof's low side, level with the air over it (#793).
  */
 export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	const asked = new URLSearchParams(search).get('at')?.trim().toLowerCase();
@@ -51,6 +60,38 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		return back
 			? { position: { x: x + 380, y: 16, z: lane }, orientation: { x: 0, y: -half, z: 0, w: half } }
 			: { position: { x, y: 16, z: lane }, orientation };
+	}
+	if (at === 'slant') {
+		// Capture pose (#793): off a slanted roof's low side, level with the air
+		// over its slant, nose at it: rounds fired from here cross that air.
+		const wedges = layout.buildings
+			.flatMap((b) => b.parts)
+			.filter((p) => p.shape === 'wedge' && p.slope && p.y1 <= 80);
+		const p = wedges.sort((a, b) => b.slope!.drop - a.slope!.drop)[0];
+		if (p) {
+			const side = p.slope!.side;
+			const out =
+				side === 'x0'
+					? { x: -1, z: 0 }
+					: side === 'x1'
+						? { x: 1, z: 0 }
+						: side === 'z0'
+							? { x: 0, z: -1 }
+							: { x: 0, z: 1 };
+			const edge = {
+				x: side === 'x0' ? p.x0 : side === 'x1' ? p.x1 : (p.x0 + p.x1) / 2,
+				z: side === 'z0' ? p.z0 : side === 'z1' ? p.z1 : (p.z0 + p.z1) / 2
+			};
+			const from = 70;
+			return {
+				position: {
+					x: edge.x + out.x * from,
+					y: p.y1 - p.slope!.drop * 0.35,
+					z: edge.z + out.z * from
+				},
+				orientation: aim(Math.atan2(-out.x, -out.z), 0.04)
+			};
+		}
 	}
 	if (at === 'depotrack') {
 		// Capture pose (#756, with Repair on): the first depot's rack and its repair kit,

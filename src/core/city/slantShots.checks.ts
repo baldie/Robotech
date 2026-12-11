@@ -62,10 +62,12 @@ function onPlan(p: Part, u: number, v: number): { x: number; z: number } {
 }
 
 /** Everything wrong with how the city's solids treat building `id`'s slanted roof. */
-export function slantShotFaults(
-	layout: CityLayout,
-	entry: { id: number; part: Part; box: Box; boxes: readonly Box[] }
-): string[] {
+export function slantShotFaults(entry: {
+	id: number;
+	part: Part;
+	box: Box;
+	boxes: readonly Box[];
+}): string[] {
 	const { id, part: p, box, boxes } = entry;
 	const faults: string[] = [];
 	const near = (a: number, b: number, tol = 1e-6) => Math.abs(a - b) <= tol;
@@ -84,9 +86,7 @@ export function slantShotFaults(
 			const top = wallTopAt(p, at.x, at.z);
 			if (p.y1 - top < 1) continue;
 			const y = (top + p.y1) / 2;
-			const start = alongX
-				? { x: p.x0 - 5, y, z: at.z }
-				: { x: at.x, y, z: p.z0 - 5 };
+			const start = alongX ? { x: p.x0 - 5, y, z: at.z } : { x: at.x, y, z: p.z0 - 5 };
 			const length = span + 10;
 			if (raycast(boxes, start, ridge, length) !== null)
 				faults.push(`building ${id}: a round at ${y.toFixed(1)} m over the slant (u ${u}) hits`);
@@ -120,7 +120,9 @@ export function slantShotFaults(
 			if (!hit || !near(hit.point.y, top, 1e-4))
 				faults.push(`building ${id}: a mark down onto the slant (u ${u}) is not on it`);
 			else if (plane && Math.abs(hit.normal.y - plane.normal.y) > 1e-9)
-				faults.push(`building ${id}: a mark on the slant (u ${u}) faces ${hit.normal.y}, not the slant`);
+				faults.push(
+					`building ${id}: a mark on the slant (u ${u}) faces ${hit.normal.y}, not the slant`
+				);
 			// A hole laid there sits on the slant, on the plan.
 			const pool = createHolePool(8);
 			const mark = layHole(pool, surfaces, from, { x: at.x, y: top, z: at.z }, 0, concrete);
@@ -173,7 +175,7 @@ export function slantShotsChecks(seeds: readonly number[], every: number): void 
 			const layout = cityOf(seed);
 			const all = slantedOf(layout);
 			expect(all.length).toBeGreaterThan(0);
-			const faults = all.filter((_, i) => i % every === 0).flatMap((e) => slantShotFaults(layout, e));
+			const faults = all.filter((_, i) => i % every === 0).flatMap((e) => slantShotFaults(e));
 			expect(faults).toEqual([]);
 		});
 		it(`city ${seed}: the enemy's eyes see across the air over a slant`, () => {
@@ -212,4 +214,3 @@ export function slantShotsChecks(seeds: readonly number[], every: number): void 
 		});
 	}
 }
-

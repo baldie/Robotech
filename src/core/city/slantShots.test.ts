@@ -11,7 +11,10 @@ import { cityOf, slantedOf, slantShotsChecks } from './slantShots.checks';
  * 20 m at x = +10. A wedge with side `x1`.
  */
 function wedge(): Box {
-	return { ...box({ x: 0, y: 15, z: 0 }, { x: 10, y: 15, z: 10 }), slope: { axis: 'x', sign: 1, drop: 10 } };
+	return {
+		...box({ x: 0, y: 15, z: 0 }, { x: 10, y: 15, z: 10 }),
+		slope: { axis: 'x', sign: 1, drop: 10 }
+	};
 }
 /** The slant's height over x. */
 const slant = (x: number) => 30 - (10 * (x + 10)) / 20;
@@ -32,9 +35,14 @@ describe('the air over a slanted roof is air (#793)', () => {
 		const b = wedge();
 		// Over the low end, 5 m under where a flat roof would be: air, end to end.
 		expect(raycast([b], { x: 8, y: 25, z: -20 }, { x: 0, y: 0, z: 1 }, 40)).toBeNull();
-		expect(castSurface(scorchSurfaces([b]), { x: 8, y: 25, z: -20 }, { x: 0, y: 0, z: 1 }, 40)).toBeNull();
+		expect(
+			castSurface(scorchSurfaces([b]), { x: 8, y: 25, z: -20 }, { x: 0, y: 0, z: 1 }, 40)
+		).toBeNull();
 		// Straight down onto it: the slant, not the old flat top.
-		expect(raycast([b], { x: 5, y: 40, z: 0 }, { x: 0, y: -1, z: 0 }, 50)).toBeCloseTo(40 - slant(5), 9);
+		expect(raycast([b], { x: 5, y: 40, z: 0 }, { x: 0, y: -1, z: 0 }, 50)).toBeCloseTo(
+			40 - slant(5),
+			9
+		);
 		const hit = castSurface(scorchSurfaces([b]), { x: 5, y: 40, z: 0 }, { x: 0, y: -1, z: 0 }, 50)!;
 		expect(hit.axis).toBe(3);
 		expect(hit.point.y).toBeCloseTo(slant(5), 9);
@@ -55,14 +63,26 @@ describe('the air over a slanted roof is air (#793)', () => {
 		const b = wedge();
 		const s = scorchSurfaces([b]);
 		const down = castSurface(s, { x: 9.9, y: 40, z: 0 }, { x: 0, y: -1, z: 0 }, 50)!;
-		const fit = fitFace({ hit: down, size: 0.5, strength: 1, along: { x: 0, y: 0, z: 1 }, stretch: 1 });
+		const fit = fitFace({
+			hit: down,
+			size: 0.5,
+			strength: 1,
+			along: { x: 0, y: 0, z: 1 },
+			stretch: 1
+		});
 		// Slid in from the low edge, still on the slant.
 		expect(fit.hit.point.x).toBeLessThan(9.6);
 		expect(fit.hit.point.y).toBeCloseTo(slant(fit.hit.point.x), 9);
 		// On the gable end, by the slant: slid down under it.
 		const side = castSurface(s, { x: 9, y: 20.4, z: -20 }, { x: 0, y: 0, z: 1 }, 40)!;
 		expect(side.axis).toBe(2);
-		const kept = fitFace({ hit: side, size: 0.5, strength: 1, along: { x: 1, y: 0, z: 0 }, stretch: 1 });
+		const kept = fitFace({
+			hit: side,
+			size: 0.5,
+			strength: 1,
+			along: { x: 1, y: 0, z: 0 },
+			stretch: 1
+		});
 		expect(kept.hit.point.y + 0.5).toBeLessThanOrEqual(slant(kept.hit.point.x + 0.5) + 1e-9);
 	});
 
