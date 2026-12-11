@@ -422,7 +422,7 @@ export interface RunRules {
 		readonly tuning: CassetteTuning;
 	} | null;
 	/**
-	 * Repair (#446, Options > Experimental > Repair; the city, on foot): the
+	 * Repair (#446, standard since #605 A; the city, on foot): the
 	 * depots' toolkit racks and the hold's tuning (core/depot/repair). Absent
 	 * or null: hull damage stays for the run, as before.
 	 */

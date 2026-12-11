@@ -46,7 +46,7 @@ export interface SettingsMenuOptions {
 	guardian?: () => boolean;
 	/** On foot is on (#222): the controls list gains its rows. */
 	foot?: () => boolean;
-	/** Repair is on (#446, Options > Experimental > Repair): with on foot, the list gains its row (#754). */
+	/** Repair is on (#446, standard since #605 A): with on foot, the list gains its row (#754). */
 	repair?: () => boolean;
 	/** Tilt is on but motion is refused or missing, so drag steers. */
 	tiltUnavailable(): boolean;
