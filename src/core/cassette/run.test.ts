@@ -262,7 +262,7 @@ describe("Minmei's cassette in a run (#450)", () => {
 		};
 		let run: Run = { ...base, lead, foot: null };
 		const still: RunInput = { ...press([]), fire: () => false };
-		for (let i = 0; (i < 40_000 / STEP_MS) | 0; i++) run = stepRun(run, still, rl).run;
+		for (let i = 0; i < Math.floor(40_000 / STEP_MS); i++) run = stepRun(run, still, rl).run;
 		expect(run.lead!.transfix!.state).toBe('held');
 		expect(run.lead!.position.x).toBeCloseTo(hold.x, 1);
 		expect(run.lead!.position.z).toBeCloseTo(hold.z, 1);
