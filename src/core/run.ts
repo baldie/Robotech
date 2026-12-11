@@ -583,6 +583,8 @@ export interface RunStep {
 		readonly events: readonly HitEvent[];
 		/** Where the foe they brought down was (#447). */
 		readonly killedAt?: Vec3;
+		/** Where every foe they brought down was, a dumbfire's blast taking several (#788). */
+		readonly downed?: readonly Vec3[];
 	};
 	/**
 	 * The city intruder's fire this step (#411): its rounds and shells, for the
@@ -1856,11 +1858,15 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	let { intruderHealth } = run;
 	let events: readonly HitEvent[] = [];
 	let killedAt: Vec3 | null = null;
+	const downed: Vec3[] = [];
 	const strike = (i: number, n: number, damage: number = DAMAGE.missile) => {
 		const struck = hitFoe(hitRun, i, n, damage);
 		hitRun = struck.run;
 		events = events.length ? [...events, ...struck.events] : struck.events;
-		if (struck.events.includes('killed')) killedAt ??= struck.at;
+		if (struck.events.includes('killed')) {
+			killedAt ??= struck.at;
+			downed.push(struck.at);
+		}
 	};
 	const wear = (n: number, damage: number = DAMAGE.missile) => {
 		const worn = hitMany(intruderHealth, n, damage, 1);
@@ -1900,7 +1906,8 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 			load,
 			bursts: shot.bursts,
 			events,
-			...(killedAt ? { killedAt } : {})
+			...(killedAt ? { killedAt } : {}),
+			...(downed.length ? { downed } : {})
 		}
 	};
 }

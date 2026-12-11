@@ -157,7 +157,9 @@ import type { SupplyView } from './render/city/supplyView';
 import type { GlassKit } from './render/city/glassView';
 import type { ScorchKit } from './render/city/scorchKit';
 import type { HoleKit } from './render/city/holeKit';
+import type { WreckScorchKit } from './render/city/wreckScorchKit';
 import { dropHoles, pickBulletHoles, type HoleShot } from './core/gun/holes';
+import { dropWreckScorch } from './core/combat/wreckScorch';
 import { pickScorch, transformBurst, type Jet } from './core/exhaust/scorch';
 import type { BreakablesKit } from './render/city/breakablesView';
 import type { RuinKit } from './render/city/ruinView';
@@ -1128,6 +1130,53 @@ function scorchFrame(inCity: boolean, dtMs: number) {
 		(globalThis as { __robotechScorch?: ScorchKit }).__robotechScorch = scorch;
 }
 /**
+ * Wreck scorch (#788): where a foe is brought down in the city, a big burnt
+ * smudge under it, kept for the run. Fetched the first time the run is in the
+ * city, with the jets' scorch; off with it under `?scorch=off` (debug). On
+ * the scorch's clock. `wrecksDown` is where this frame's kills were.
+ */
+let wreckScorch: WreckScorchKit | null = null;
+let wreckScorchAsked = false;
+const wrecksDown: Vec3[] = [];
+function wreckScorchFrame(inCity: boolean) {
+	const kit = arrivalCity?.city ?? city;
+	if (!scorchOn || !kit) {
+		wrecksDown.length = 0;
+		return;
+	}
+	if (!wreckScorchAsked && inCity) {
+		wreckScorchAsked = true;
+		void import('./render/city/wreckScorchKit')
+			.then(({ createWreckScorchKit }) => {
+				wreckScorch = createWreckScorchKit(game.scene, kit.layout, { lowPower: isLowPower() });
+			})
+			.catch((error: unknown) => console.error('Wreck scorch could not load', error));
+	}
+	if (wreckScorch && wrecksDown.length && rules !== spaceRules) {
+		// None on a building coming down or down (#581): its roof is not there to mark.
+		const down = ruinsNow()?.ruins.fallenIds() ?? [];
+		wreckScorch.lay(
+			down.length
+				? wrecksDown.filter(
+						(at) =>
+							!down.some((id) => {
+								const b = kit.layout.buildings[id]!;
+								const f = footprintOf(b);
+								return at.x >= f.x0 && at.x <= f.x1 && at.z >= f.z0 && at.z <= f.z1;
+							})
+					)
+				: wrecksDown,
+			scorchClock
+		);
+	}
+	wrecksDown.length = 0;
+	if (!wreckScorch) return;
+	wreckScorch.frame(scorchClock);
+	// A headless check's hand on the marks (tools): dev and test builds only.
+	if (import.meta.env.MODE !== 'production')
+		(globalThis as { __robotechWreckScorch?: WreckScorchKit }).__robotechWreckScorch = wreckScorch;
+}
+/**
  * Bullet holes (#483): where the gun pod's rounds and the city intruder's
  * pulses strike the city, a hole (or a scuff in grass). Fetched the first time
  * the run is in the city; on unless `?bulletholes=off` (debug). Its clock is
@@ -1388,6 +1437,7 @@ function ruinEvent(kit: RuinKit, e: { kind: string; building: number }, ear: Vec
 	const on = (m: Vec3) => onBuilding(layout, e.building, m);
 	for (const m of scorch?.pool.marks ?? []) if (on(m)) m.live = false;
 	if (holes) dropHoles(holes.pool, on);
+	if (wreckScorch) dropWreckScorch(wreckScorch.pool, on);
 	// Inside when it falls means death (David, #454): the rumble was the chance to get out.
 	const top = Math.max(...b.parts.map((p) => p.y1));
 	const pilot = run.foot?.position;
@@ -1595,6 +1645,8 @@ function reset(again = false) {
 	seekingSpare = spareStaged(search) && !!run.hangar?.bay;
 	scorch?.clear();
 	holes?.clear();
+	wreckScorch?.clear();
+	wrecksDown.length = 0;
 	footStage?.frame(null, 0);
 	// Breaking glass (#363): a new run, every pane whole.
 	(arrivalCity?.city ?? city)?.glass?.reset();
@@ -1944,6 +1996,8 @@ engine.runRenderLoop(() => {
 			if (step.gun.events.includes('killed') && (step.gun.killedAt ?? run.lead)) {
 				gunView.kill(step.gun.killedAt ?? run.lead!.position);
 				engineSound.film.kill();
+				// Its wreck comes down and leaves its scorch (#788).
+				wrecksDown.push(step.gun.killedAt ?? run.lead!.position);
 			}
 		}
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
@@ -1970,6 +2024,10 @@ engine.runRenderLoop(() => {
 			if (step.missiles.events.includes('killed') && (step.missiles.killedAt ?? run.lead)) {
 				gunView.kill(step.missiles.killedAt ?? run.lead!.position);
 				engineSound.film.kill();
+				// Each wreck comes down and leaves its scorch (#788): a dumbfire may take several.
+				wrecksDown.push(
+					...(step.missiles.downed ?? [step.missiles.killedAt ?? run.lead!.position])
+				);
 			}
 		}
 		if (step.guardian && rules.guardian && guardianCode) {
@@ -2664,6 +2722,8 @@ engine.runRenderLoop(() => {
 	}
 	// Scorch marks (#414): the jets just drawn scorch what they reach.
 	scorchFrame(inCity, frozen || paused ? 0 : fxDt);
+	// Wreck scorch (#788): where this frame's kills came down, on the same clock.
+	wreckScorchFrame(inCity);
 	// Bullet holes (#483): drawn on the same clock.
 	holesFrame(inCity, frozen || paused ? 0 : fxDt);
 	{
