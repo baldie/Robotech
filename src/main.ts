@@ -68,6 +68,7 @@ import type { createLearned as createLearnedType } from './core/mind/learned';
 import type { Net } from './core/mind/net';
 import { ALERT, alertEnabled } from './core/guide/alert';
 import {
+	CASSETTE,
 	cassetteEnabled,
 	cassetteTuning,
 	cassetteOffer,
