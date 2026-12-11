@@ -225,6 +225,7 @@ import { createMissileView } from './render/missiles';
 import { MISSILE } from './core/missile/missile';
 import { blastPoints } from './core/missile/dumbfire';
 import { bindMissileButton } from './ui/hud/missileButton';
+import { bindHopButton } from './ui/hud/hopButton';
 import { createLockReticle } from './ui/hud/lockReticle';
 import { createTelemetry, pickTelemetry } from './ui/hud/telemetry';
 import { createEnding } from './ui/hud/ending';
@@ -800,6 +801,8 @@ const refocus = () => canvas.focus({ preventScroll: true });
 // Tap or hold (#315); on touch a tap, with Battloid its own button (#324): see ui/hud/transformButton.
 bindTransformButton(transformButton, input, refocus);
 bindBattloidButton(battloidButton, input, refocus);
+// Battloid's thruster hop (#705): Space, the pad's X, or this button on touch.
+const hopButton = bindHopButton(document.querySelector<HTMLButtonElement>('#hop')!, input, refocus);
 let guardianOffered = false;
 /** The pilot is out of the machine (#222): main.ts's copy of `run.foot`, for the buttons. */
 let pilotOut = false;
@@ -2096,6 +2099,12 @@ engine.runRenderLoop(() => {
 				// David's film footstep (#310), heavier for a landing.
 				engineSound.film.footfall(hit.sound, landed !== null);
 			}
+			// Battloid's thruster hop (#705): the push off. Its takeoff sound
+			// (#728's mech_takeoff / mech_jump) hangs here; the landing's thud is above.
+			if (step.guardian.hopped) {
+				thud = kick(thud, footfallThud.shake);
+				document.body.dataset['hops'] = String(Number(document.body.dataset['hops'] ?? 0) + 1);
+			}
 		}
 		// The film clips' triggers (#310): the transform's and the gear's actuator, the SDF-1's alarm.
 		if (formChanged(prev.mode, run.mode)) {
@@ -2495,6 +2504,19 @@ engine.runRenderLoop(() => {
 		!run.foot;
 	// Out of the machine (#222): no Transform; Get out at rest on its feet, Get in beside it.
 	if (guardianOffered && transformButton.hidden !== !!run.foot) transformButton.hidden = !!run.foot;
+	// Battloid's Jump (#705): on touch, standing up with the pilot in; before
+	// Get out, which sits over whatever of the column shows.
+	hopButton.show(
+		guardianOffered &&
+			!!rules.guardian?.tuning.hop &&
+			(isPhone() || input.device === 'touch') &&
+			run.mode?.form === 'battloid' &&
+			run.mode.stand >= 1 &&
+			!run.foot &&
+			ended === null &&
+			down === null &&
+			!paused
+	);
 	exitButton.show(paused || ended !== null || down !== null ? null : exitOffer());
 	input.setArmed(armed, run.mode?.form === 'fighter');
 	fire.show(armed);
