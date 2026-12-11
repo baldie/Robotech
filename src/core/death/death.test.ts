@@ -16,6 +16,8 @@ import {
 	miaSimScale,
 	msSinceMia,
 	pickDeath,
+	pickMiaTurn,
+	pilotKiller,
 	pilotKilled,
 	segmentDistance
 } from './death';
@@ -47,7 +49,7 @@ describe('death (#441)', () => {
 		}
 		d = hullStruck(d, DEATH.hullHits * 1000, at, DEATH);
 		expect(d.hits).toBe(DEATH.hullHits);
-		expect(d.mia).toEqual({ atMs: DEATH.hullHits * 1000, afoot: false, at });
+		expect(d.mia).toEqual({ atMs: DEATH.hullHits * 1000, afoot: false, at, from: null });
 	});
 
 	it('counts hits inside the gap as one, so a single burst is not a kill', () => {
@@ -129,7 +131,7 @@ describe('the MIA timeline (#460: B)', () => {
 	});
 
 	it('holds the effects’ clock at the freeze', () => {
-		const death = { ...createDeath(), mia: { atMs: 1000, afoot: false, at } };
+		const death = { ...createDeath(), mia: { atMs: 1000, afoot: false, at, from: null } };
 		expect(miaFxClock(createDeath(), 5000)).toBe(5000);
 		expect(miaFxClock(death, 1100)).toBe(1100);
 		expect(miaFxClock(death, 9000)).toBe(1000 + t.slowMs);
@@ -147,5 +149,48 @@ describe('the MIA timeline (#460: B)', () => {
 		expect(miaPhase(t.stampMs)).toBe('stamped');
 		expect(t.stampMs).toBeGreaterThanOrEqual(t.slowMs + t.drainMs);
 		expect(DEATH.promptMs).toBeGreaterThan(t.stampMs);
+	});
+});
+
+describe('who killed you (#771)', () => {
+	const gun = { x: 80, y: 50, z: 0 };
+	it('records where the killing round was fired from, on the machine and on foot', () => {
+		let d = createDeath();
+		for (let i = 0; i < DEATH.hullHits; i++) d = hullStruck(d, i * 1000, at, DEATH, gun);
+		expect(d.mia).toMatchObject({ afoot: false, from: gun });
+		expect(pilotKilled(createDeath(), 500, at, gun).mia).toMatchObject({ afoot: true, from: gun });
+	});
+
+	it('keeps it as it was: the shooter moving or dying later changes nothing', () => {
+		const moving = { ...gun };
+		const d = pilotKilled(createDeath(), 500, at, moving);
+		moving.x = -999;
+		expect(d.mia!.from).toEqual(gun);
+	});
+
+	it('has no killer when nothing of the intruder did it', () => {
+		expect(pilotKilled(createDeath(), 500, at).mia!.from).toBeNull();
+		let d = createDeath();
+		for (let i = 0; i < DEATH.hullHits; i++) d = hullStruck(d, i * 1000, at, DEATH);
+		expect(d.mia!.from).toBeNull();
+	});
+
+	it('names the gun of the round that landed, not a shell', () => {
+		const blow = fireOnMachine([round(gun, at)], [], at, DEATH);
+		expect(blow.source).toEqual(gun);
+		expect(fireOnMachine([], [{ x: 1, y: 50, z: 0 }], at, DEATH).source).toBeNull();
+		const foot = { x: 0, y: 0, z: 0 };
+		expect(pilotKiller([round(gun, { x: 0, y: 0.9, z: 0 })], [], foot, DEATH)).toEqual({
+			from: gun
+		});
+		expect(pilotKiller([], [{ x: 1, y: 0.9, z: 0 }], foot, DEATH)).toEqual({ from: null });
+		expect(pilotKiller([round(gun, { x: 0, y: 0.9, z: 40 })], [], foot, DEATH)).toBeNull();
+	});
+
+	it('is on by default; ?miaturn=off is the kill switch', () => {
+		expect(pickMiaTurn('')).toBe(true);
+		expect(pickMiaTurn('?miaturn=off')).toBe(false);
+		expect(pickMiaTurn('?miaturn=0')).toBe(false);
+		expect(pickMiaTurn('?miaturn=on')).toBe(true);
 	});
 });
