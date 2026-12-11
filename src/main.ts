@@ -640,9 +640,9 @@ const cassetteOn = cassetteEnabled(search);
 // Repair (#446, Options > Experimental): UN Spacy depots stand in the city; a
 // toolkit from one, carried back on foot, mends the hull while a button is held.
 const repairOn = pickRepair(search);
-// Learned enemies (#627, Options > Experimental): a Regult on its legs is driven by a
+// Learned enemies (#627, standard since #733; ?learned=off is the kill switch): a Regult on its legs is driven by a
 // small net trained in the city, through a hand-built body. Its code and weights load
-// as their own chunk only with it on; till they have, and for every other foe, today's AI.
+// as their own chunk, unless ?learned=off; till they have, and for every other foe, today's AI.
 const learnedOn = learnedEnabled(search);
 let learnedKit: { net: Net; create: typeof createLearnedType } | null = null;
 if (learnedOn)
@@ -652,7 +652,7 @@ if (learnedOn)
 		})
 		.catch((error: unknown) => console.error('Learned enemies could not load', error));
 const learnedMinds = new WeakMap<CityBiome, LearnedRules>();
-/** The learned minds for `city`, once loaded; null with the toggle off or till then. */
+/** The learned minds for `city`, once loaded; null with ?learned=off or till then. */
 function learnedFor(city: CityBiome): LearnedRules | null {
 	if (!learnedKit) return null;
 	let minds = learnedMinds.get(city);

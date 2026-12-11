@@ -26,7 +26,7 @@ The constitution stops guessing in a category at three unanswered guesses. Open
 | ui | 10 | 5 | 1 |
 | colour-lighting | 10 | 0 | 0 |
 | audio | 5 | 3 | 0 |
-| pacing | 6 | 0 | 0 |
+| pacing | 7 | 0 | 0 |
 
 No category is at the limit. Recount with
 `npm run gh:app -- issue list --state open --label decision --json number,labels`.
@@ -280,6 +280,9 @@ still get cards.
 - **[#658](https://github.com/baldie/Robotech/issues/658) The blast doors' sound: the trim, level and falloff a guess, not yet seen by David.** No card: the sound is David's own `blast_doors` (decision #610), so only the fit and the mix are ours. The doors high on the end wall play it as they open, for the arrival and every wave, from the doorway (panned to its side). The 3 s file is fitted to the doors' 1.6 s travel, not stretched (a faster rate would lift heavy doors' pitch): the play starts 0.55 s in, past the latch clunk and the silence, so the grind starts with the leaves; it holds while they travel and fades over 0.5 s once they are open. Doors turning back before open cut it in 0.12 s; closing plays nothing. -30 LUFS within 60 m of the doorway (under the SDF-1 alarm's -25 that the rumble sounds first), falling as one over distance past that. On the engine's bus, so the mute and the MIA hush cover it. `?doorsfx=off` is the kill switch. `BLAST_DOORS` in `src/core/audio/blastDoors.ts`, `src/ui/blastDoorAudio.ts`.
 
 ## pacing
+
+- **[#733](https://github.com/baldie/Robotech/issues/733) Learned enemies are standard: seen by David.** David, 2026-12-10, after #697's fix (PR #716): "we're keeping learned enemies - I like the way the Regult battle pod is behaving". The Regults in the city run on the learned mind (#627, with #697's roam and trigger rules) by default; the Options > Experimental entry is gone. `?learned=off` is the debug kill switch back to the hand-written rules. `learnedEnabled` in `src/core/mind/enabled.ts`.
+  *Rule:* an enemy that moves on its own, with its own roam and no fixed script, reads better than a scripted one; keep the emergent mind (#627) as the default.
 
 - **[#690](https://github.com/baldie/Robotech/issues/690) Only the nearest 3 protoculture on the radar: guess, not yet seen by David.** No card (pacing; David, 2026-12-10, said yes to "only the protoculture near you, with the disc and stereo always marked"). The scope draws the protoculture of the 3 buildings nearest the pilot that still hide some (on the scope within 60 m, or a pip on its edge out to 150 m) and no others; the blip keeps #654's sparing rules and sounds only for those 3, on foot and from the Veritech. The disc and the stereo never blip now (steady marks; see ui). Standard; Options > Experimental > Old radar (`?nearradar=off`) brings back #654's radar. `RADAR.nearest` in `src/core/onfoot/radar.ts`.
 
