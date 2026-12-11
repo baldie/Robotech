@@ -4,29 +4,19 @@ import { seeded } from '../breach/random';
 import { dressCity, pickTree, plantedTrees } from './dressing';
 import { GROVE_TREES, isTreeItem, itemTriangles, type ItemRef } from './kits';
 import { macrossCity } from './levels';
-import { pickTrees } from './pick';
 import { standInsOf } from './budget';
 
 const OLD: readonly ItemRef[] = ['trees/pine', 'trees/fir', 'trees/spruce'];
 
-describe('pickTrees (#632)', () => {
-	it('is the grove unless the link says old', () => {
-		expect(pickTrees('')).toBe('grove');
-		expect(pickTrees('?trees=old')).toBe('old');
-		expect(pickTrees('?trees=OLD')).toBe('old');
-		expect(pickTrees('?trees=x')).toBe('grove');
-	});
-});
-
 describe('pickTree (#632)', () => {
-	it('draws once, and keeps the clearance of the old tree that draw picks', () => {
+	it('draws once, and keeps the clearance of an old pack tree', () => {
 		const a = seeded(7),
 			b = seeded(7);
 		for (let i = 0; i < 50; i++) {
-			const grove = pickTree(a, 'grove');
-			const old = pickTree(b, 'old');
-			expect(grove.clearAs).toBe(old.item);
-			expect(grove.item.startsWith('grove/')).toBe(true);
+			const t = pickTree(a);
+			expect(t.item.startsWith('grove/')).toBe(true);
+			expect(OLD).toContain(t.clearAs);
+			b();
 		}
 		expect(a()).toBe(b());
 	});
@@ -34,7 +24,7 @@ describe('pickTree (#632)', () => {
 	it('reaches every species of the ten', () => {
 		const rnd = seeded(3);
 		const seen = new Set<string>();
-		for (let i = 0; i < 400; i++) seen.add(pickTree(rnd, 'grove').item);
+		for (let i = 0; i < 400; i++) seen.add(pickTree(rnd).item);
 		expect([...seen].sort()).toEqual(GROVE_TREES.map((id) => `grove/${id}`).sort());
 	});
 });
@@ -42,17 +32,6 @@ describe('pickTree (#632)', () => {
 describe('the city with the grove (#632)', () => {
 	const layout = macrossCity(5);
 	const grove = dressCity(layout, { lowPower: false });
-	const old = dressCity(layout, { lowPower: false, trees: 'old' });
-
-	it('stands a tree everywhere the old trees stood, and moves nothing else', () => {
-		expect(grove).toHaveLength(old.length);
-		grove.forEach((p, i) => {
-			const q = old[i]!;
-			expect(isTreeItem(p.item)).toBe(isTreeItem(q.item));
-			if (!isTreeItem(p.item)) expect(p).toEqual(q);
-			else expect([p.x, p.y, p.z, p.yaw]).toEqual([q.x, q.y, q.z, q.yaw]);
-		});
-	});
 
 	it('is a mix of species, the same each time for a seed, the median and planters included', () => {
 		const trees = grove.filter((p) => isTreeItem(p.item));
