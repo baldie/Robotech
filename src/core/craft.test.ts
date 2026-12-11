@@ -105,8 +105,8 @@ describe('Female Power Armor nozzles (measured off public/assets/meltrandi, upri
 		for (const n of nozzles) expect(n.direction.z).toBeLessThan(-0.7);
 	});
 
-	it('puts the leg verniers at the feet', () => {
-		const legs = nozzles.filter((n) => n.group === 'vernier');
+	it('puts the foot nozzles at the soles (#785)', () => {
+		const legs = nozzles.filter((n) => n.group === 'foot');
 		expect(legs).toHaveLength(2);
 		for (const n of legs) expect(measured(n.position).y).toBeLessThan(-7.5);
 	});

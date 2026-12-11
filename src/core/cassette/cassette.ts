@@ -9,7 +9,8 @@
  * - **Carrying it is protoculture** (#444): one tick on every bar. **Playing
  *   it costs that tick** (David).
  * - Played, it **loops until the stereo is destroyed** (David), no timer.
- *   Every Zentraedi in earshot (#449's `heard`) is **transfixed**: it turns,
+ *   It plays **alone for a beat** first (#748, `leadMs`). Then every
+ *   Zentraedi in earshot (#449's `heard`) is **transfixed**: it turns,
  *   looks up, drifts slowly to the music and holds there, guns quiet, until
  *   attacked. A quick cutscene watches the nearest from behind.
  * - **A hit wakes only the one hit** (the note's open question 3; its
@@ -75,6 +76,12 @@ export const CASSETTE = {
 	/** Rising over the roofs between, m/s, and the margin over them (m). */
 	climb: 10,
 	overRoofs: 12,
+	/**
+	 * The song plays alone this long (ms) before any Zentraedi notices it and
+	 * the cutscene cuts to the nearest turning (#748): a beat of music over the
+	 * empty street first. `?cassettebeat=off` makes it 0.
+	 */
+	leadMs: 2000,
 	/** The cutscene (ms): from behind the nearest held one. */
 	cutsceneMs: 4800,
 	/** ...this far behind it and this high over it (m). */
@@ -91,12 +98,24 @@ export const CASSETTE = {
 	dumbBlast: 55
 } as const;
 
-export type CassetteTuning = typeof CASSETTE;
+export type CassetteTuning = { readonly [K in keyof typeof CASSETTE]: number };
+
+const switchedOff = (search: string, name: string) => {
+	const word = new URLSearchParams(search).get(name)?.trim().toLowerCase();
+	return word === 'off' || word === '0' || word === 'false';
+};
 
 /** Minmei's cassette is in the city (#450, standard since #623); false with `?cassette=off`, `0` or `false`. */
 export function cassetteEnabled(search: string): boolean {
-	const word = new URLSearchParams(search).get('cassette')?.trim().toLowerCase();
-	return word !== 'off' && word !== '0' && word !== 'false';
+	return !switchedOff(search, 'cassette');
+}
+
+/**
+ * The cassette's numbers this run: CASSETTE, with no lead-in beat (#748)
+ * under `?cassettebeat=off`, `0` or `false`: the Zentraedi notice at once.
+ */
+export function cassetteTuning(search: string): CassetteTuning {
+	return switchedOff(search, 'cassettebeat') ? { ...CASSETTE, leadMs: 0 } : CASSETTE;
 }
 
 /** Where the tape is this run: on its shelf, in the pilot's hand, in the stereo, or the stereo destroyed. */
@@ -133,13 +152,43 @@ export function cassetteOffer(
 	return null;
 }
 
-/** The cutscene is on at `clock`. */
+/** Float slack on the run's clock, a sum of 1000/60 ms steps. */
+const SLACK_MS = 1e-6;
+
+/**
+ * The song has played alone its beat by `clock` (#748): the Zentraedi in
+ * earshot notice it from now on. False before it is put on.
+ */
+export function beatOver(
+	c: Cassette | null | undefined,
+	clock: number,
+	t: CassetteTuning = CASSETTE
+): boolean {
+	return !!c && c.playedAt !== null && clock - c.playedAt >= t.leadMs - SLACK_MS;
+}
+
+/** The beat ends at the step of `stepMs` ending at `clock`: the one the cutscene picks its Zentraedi in. */
+export function beatEnds(
+	c: Cassette | null | undefined,
+	clock: number,
+	stepMs: number,
+	t: CassetteTuning = CASSETTE
+): boolean {
+	return beatOver(c, clock, t) && !beatOver(c, clock - stepMs, t);
+}
+
+/** The cutscene is on at `clock`: from the beat's end (#748), for `cutsceneMs`. */
 export function cutsceneOn(
 	c: Cassette | null | undefined,
 	clock: number,
 	t: CassetteTuning = CASSETTE
 ) {
-	return !!c?.shot && c.playedAt !== null && clock - c.playedAt < t.cutsceneMs;
+	return (
+		!!c?.shot &&
+		c.playedAt !== null &&
+		beatOver(c, clock, t) &&
+		clock - c.playedAt < t.leadMs + t.cutsceneMs
+	);
 }
 
 // --- Held -------------------------------------------------------------------
