@@ -176,26 +176,49 @@ export interface FireOn {
 }
 
 /**
+ * The machine down on its knee in cover (#689, guardian/cover): `clear` says
+ * whether nothing solid stands between a point and it.
+ */
+export interface Kneeling {
+	clear(from: Vec3): boolean;
+}
+
+/**
+ * Whether a round's line stops short of its nearest pass by `at`: it hit
+ * something on the way in (the cover) rather than flying on past.
+ */
+export function stoppedShort(from: Vec3, to: Vec3, at: Vec3): boolean {
+	const ab = sub(to, from);
+	const len2 = dot(ab, ab);
+	return len2 <= 1e-12 || dot(sub(at, from), ab) / len2 >= 1;
+}
+
+/**
  * The city intruder's rounds and shells this step (#411) against the machine
  * at `at`: a round whose line passes within `craftRadius`, a shell that bursts
- * within `blastRadius`.
+ * within `blastRadius`. Kneeling in cover (#689), a round that stopped short
+ * on the way in, on the cover, misses, and so does a shell bursting on its
+ * far side.
  */
 export function fireOnMachine(
 	shots: readonly RoamShot[],
 	blasts: readonly Vec3[],
 	at: Vec3,
-	tuning: DeathTuning
+	tuning: DeathTuning,
+	kneeling?: Kneeling | null
 ): FireOn {
 	let damage = 0;
 	let from: Vec3 | null = null;
 	for (const shot of shots) {
 		if (shot.kind !== 'pulse' || segmentDistance(shot.from, shot.to, at) > tuning.craftRadius)
 			continue;
+		if (kneeling && stoppedShort(shot.from, shot.to, at)) continue;
 		damage += tuning.roundDamage;
 		from ??= toward(at, shot.from);
 	}
 	for (const blast of blasts) {
 		if (length(sub(blast, at)) > tuning.blastRadius) continue;
+		if (kneeling && !kneeling.clear(blast)) continue;
 		damage += 1;
 		from ??= toward(at, blast);
 	}

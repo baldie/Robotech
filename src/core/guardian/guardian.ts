@@ -27,6 +27,7 @@ import { heightAbove } from '../gear/gear';
 import type { InputIntent } from '../input/intent';
 import { groundInput } from '../input/strafe';
 import { approach, clamp, multiply, rotateVector, slerp, smoothstep, type Quat } from '../math';
+import { stepKneel } from './cover';
 import { tuningAt, type GuardianTuning, type ModeState } from './mode';
 
 export {
@@ -110,16 +111,21 @@ export function stepGuardian(
 	// down; anything else that moves it (a stick, a turn, boost, a fall) lifts
 	// them again. The fold or the stand waits for the legs to come back up.
 	const park = stepPark(mode, Math.hypot(craft.speed, mode.side ?? 0), intent, dt, tuning, out);
-	const unparking = mode.park > 0 && mode.form !== 'guardian';
+	// Off its knee (#689) first too, before it crouches back to Guardian.
+	const unparking =
+		(mode.park > 0 && mode.form !== 'guardian') ||
+		((mode.crouch ?? 0) > 0 && mode.form !== 'battloid');
 	if (unparking) {
 		// Legs first.
 	} else if (mode.form === 'battloid' && progress >= 1) stand = Math.min(1, stand + standRate);
 	else if (stand > 0) stand = Math.max(0, stand - standRate);
 	else progress = clamp(progress + (toGuardian ? rate : -rate), 0, 1);
 	const taking = !toGuardian && !unparking;
+	// Down on one knee in cover (#689, ./cover), or back up: core/run sets the cover.
+	const crouch = stepKneel(mode, dt, tuning.cover);
 	// Guardian's numbers, Battloid's eased in as it stands.
-	const t = tuningAt(tuning, stand, park);
-	const was = tuningAt(tuning, mode.stand, mode.park);
+	const t = tuningAt(tuning, stand, park, crouch);
+	const was = tuningAt(tuning, mode.stand, mode.park, mode.crouch ?? 0);
 
 	// Heading: the turn inputs steer; nothing rolls. With strafing (#657, the
 	// default) A/D, the left stick's x and the first thumb's move it sideways
@@ -171,13 +177,13 @@ export function stepGuardian(
 	const right = rotateVector(flat, { x: 1, y: 0, z: 0 });
 	// Crouching on its feet (#219): the pivot comes down with the legs, so the
 	// soles stay on the street rather than the machine dropping onto it.
-	const crouch = mode.grounded ? Math.max(0, was.footHeight - t.footHeight) : 0;
+	const drop = mode.grounded ? Math.max(0, was.footHeight - t.footHeight) : 0;
 	const moved: FlightState = {
 		orientation,
 		speed,
 		position: {
 			x: craft.position.x + (ahead.x * speed + right.x * side) * dt,
-			y: craft.position.y + vy * dt - crouch,
+			y: craft.position.y + vy * dt - drop,
 			z: craft.position.z + (ahead.z * speed + right.z * side) * dt
 		}
 	};
@@ -219,7 +225,8 @@ export function stepGuardian(
 	}
 
 	// The walk cycle: stride from distance and from turning on the spot.
-	const walking = isGrounded && !taking && !(intent.boost && isGrounded);
+	// On its knee (#689) it turns on the spot without a step: the legs hold the kneel.
+	const walking = isGrounded && !taking && !(intent.boost && isGrounded) && crouch === 0;
 	const pace = Math.hypot(speed, side) + (Math.abs(turn) / dt) * t.turnStride;
 	const cadence = walking ? Math.min(pace / t.strideLength, t.maxCadence) : 0;
 	const stride = mode.stride + cadence * dt;
@@ -237,7 +244,10 @@ export function stepGuardian(
 			stride,
 			gait: approach(mode.gait, gaitTarget, dtMs, 0.2),
 			park,
-			canopy: clamp(mode.canopy + (out ? dt : -dt) / tuning.canopySeconds, 0, 1)
+			canopy: clamp(mode.canopy + (out ? dt : -dt) / tuning.canopySeconds, 0, 1),
+			...(mode.cover !== undefined ? { cover: mode.cover } : {}),
+			...(crouch > 0 || mode.crouch !== undefined ? { crouch } : {}),
+			...(mode.peekMs !== undefined ? { peekMs: mode.peekMs } : {})
 		},
 		craft: { ...moved, position },
 		footfall,

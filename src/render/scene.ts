@@ -100,6 +100,8 @@ export interface GameScene {
 			readonly turn?: number;
 			/** 0..1 (#398): the legs coming down into the standing pose. */
 			readonly park?: number;
+			/** 0..1 (#689): Battloid down on one knee in cover. */
+			readonly crouch?: number;
 			/** 0..1 (#398): the canopy's swing. */
 			readonly canopy?: number;
 			/** The pilot is out on foot: the seat is empty. */
@@ -525,7 +527,7 @@ export async function createScene(
 			}
 			if (transform && (progress > 0 || posed > 0)) {
 				const gait = form?.gait ?? AT_REST;
-				transform.pose(progress, gait, form?.stand ?? 0, form?.park ?? 0);
+				transform.pose(progress, gait, form?.stand ?? 0, form?.park ?? 0, form?.crouch ?? 0);
 				aircraftHeading.position.y = gait.bob;
 			}
 			posed = progress;
