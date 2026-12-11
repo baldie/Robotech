@@ -86,6 +86,8 @@ export interface GameScene {
 	 * `gear` poses the landing gear (#229); null leaves it as modelled (`?gear=off`).
 	 * `form` is the transform (#218): 0 Fighter .. 1 Guardian, and the walk;
 	 * `stand`, 0 Guardian .. 1 Battloid (#219), absent without Battloid.
+	 * `engines` false (core/run engineLit, #730) shuts the main engines down:
+	 * no flame and no pilot glow, as on the spare waiting for its pilot.
 	 */
 	render(
 		pose: FlightState,
@@ -108,7 +110,8 @@ export interface GameScene {
 			readonly out?: boolean;
 			/** The foot thrusters' target, 0..1 (#398, core/guardian footThrust). */
 			readonly plume?: number;
-		} | null
+		} | null,
+		engines?: boolean
 	): void;
 	/**
 	 * Shows or hides what only space has: the SDF-1's hull and its breach (#215).
@@ -509,7 +512,7 @@ export async function createScene(
 				hidden = null;
 			}
 		},
-		render(pose, chase, thrust, gear, form) {
+		render(pose, chase, thrust, gear, form, engines = true) {
 			burner?.drive(thrust, engine.getDeltaTime());
 			// The gear first: the clip then takes back the parts it holds (the main
 			// gear doors ride on the legs), so its pose wins while it transforms.
@@ -533,7 +536,7 @@ export async function createScene(
 			posed = progress;
 			// The main nozzles are the feet in Guardian: the burner catches as the legs fold.
 			if (burner) {
-				const lit = progress < 0.12;
+				const lit = progress < 0.12 && engines;
 				if (burner.mesh.isEnabled() !== lit && exhaust.look) burner.mesh.setEnabled(lit);
 			}
 			fighter.position.copyFromFloats(pose.position.x, pose.position.y, pose.position.z);

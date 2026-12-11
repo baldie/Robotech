@@ -133,8 +133,15 @@ describe('engine sound (#92)', () => {
 		);
 		const loop = source.slice(source.indexOf('const thrust ='));
 		expect(loop.slice(0, loop.indexOf('game.render('))).toContain(
-			'engineSound.update(thrust, dt);'
+			'engineSound.update(thrust, dt, enginesLit);'
 		);
+	});
+
+	it('shuts the waiting spare down, sound and flame alike, from the one verdict (#730)', () => {
+		const loop = source.slice(source.indexOf('const thrust ='));
+		expect(loop).toContain('const enginesLit = engineLit(run, spareTuning);');
+		const render = loop.slice(loop.indexOf('game.render('), loop.indexOf('frame();'));
+		expect(render).toContain('enginesLit\n');
 	});
 });
 
