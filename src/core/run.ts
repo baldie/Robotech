@@ -81,6 +81,7 @@ import type { Sdf1Layout } from './mission/breach';
 import { doorsSealed } from './mission/doors';
 import {
 	createMission,
+	lookRotation,
 	endingVisual,
 	stepMission,
 	type MissionStart,
@@ -120,8 +121,10 @@ import {
 	createCassette,
 	cassetteOffer,
 	cutsceneOn,
+	freeSpot,
 	hearsSong,
 	holdPoint,
+	standAt,
 	shotEye,
 	spellbound,
 	stepHeld,
@@ -181,6 +184,7 @@ import {
 	spendRounds,
 	spendSalvo,
 	stepGunCharge,
+	stepGunLock,
 	type Bay,
 	type Meters,
 	type MeterTuning
@@ -316,6 +320,14 @@ export interface RunRules {
 		 */
 		readonly look?: LookTuning | null;
 	} | null;
+	/**
+	 * The gun pod in space (#855, core/gun fighterAim): with no Guardian, the
+	 * Fighter's pod fires straight down the nose, and its rounds wear the
+	 * space intruder down as the missiles do, never below 1. Only where
+	 * `guardian` is absent; the city's gun is Guardian's. Absent or null
+	 * (`?mousefire=off`): no gun in space, as before.
+	 */
+	readonly spaceGun?: ((craft: FlightState) => Aim) | null;
 	/** Weight (#215): the city's, unless `?gravity=off`. Absent or null in space. */
 	readonly gravity?: GravityTuning | null;
 	/**
@@ -416,6 +428,12 @@ export interface RunRules {
 	readonly cassette?: {
 		readonly sites: CassetteSites;
 		readonly tops: (x: number, z: number) => number;
+		/**
+		 * Where held Zentraedi stand on the street before the shop, best first
+		 * (#786, core/cassette/sites holdSpots): their soles. Absent, along the
+		 * street (cassette holdPoint).
+		 */
+		readonly spots?: readonly Vec3[];
 		readonly tuning: CassetteTuning;
 	} | null;
 	/**
@@ -611,6 +629,8 @@ export interface RunStep {
 		readonly killedAt?: Vec3;
 		/** Where a shielded foe's hull took rounds this step (#796): small explosions on its body. */
 		readonly hull?: readonly Vec3[];
+		/** The overheat lock's sound this step (#799): the pod ran out, or a press met it locked. */
+		readonly cue?: 'overheat' | 'dry';
 	};
 	/**
 	 * The missiles this step (#221): how many left their rails, whether a
@@ -767,7 +787,7 @@ export function createRun(
 						rules.pods
 					)
 				: null,
-		gun: rules.guardian?.aim ? createGun() : null,
+		gun: rules.guardian?.aim || spaceGunOf(rules) ? createGun() : null,
 		missiles: rules.missiles ? createMissiles() : null,
 		intruderHealth: createHealth(LEAD_TIER),
 		foot: null,
@@ -903,6 +923,55 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
 }
 
 /**
+ * `?at=song` (#786, capture and debug only): the song already playing, the
+ * fighter held still over the street beside the stereo's shop looking at it,
+ * and the wave's foes loose high over the street, to watch them come down
+ * onto their feet before the shop. The run as it is without the cassette.
+ */
+export function stageSong(run: Run, rules: RunRules): Run {
+	const c = rules.cassette;
+	if (!c || !run.lead) return run;
+	const { door, out } = c.sites.stereo;
+	const spot = c.spots?.[0] ?? holdPoint(c.sites, 0, c.tuning);
+	// Along the street, toward the middle of the city: the eye never ends up in the hold's wall.
+	const way = -out.z * spot.x + out.x * spot.z > 0 ? -1 : 1;
+	const along = { x: -out.z * way, y: 0, z: out.x * way };
+	const eye = { x: spot.x + along.x * 75, y: 32, z: spot.z + along.z * 75 };
+	const mid = { x: (door.a[0] + door.b[0]) / 2, y: 6, z: (door.a[1] + door.b[1]) / 2 };
+	const look = sub(mid, eye);
+	const n = length(look) || 1;
+	const craft = {
+		...run.craft,
+		position: eye,
+		orientation: lookRotation({ x: look.x / n, y: look.y / n, z: look.z / n }),
+		speed: 0
+	};
+	// High over the street, each its own way off: loose, on its legs if it has them.
+	const loose = (foe: Lead, k: number): Lead => {
+		const off = (k - 1) * 40;
+		const at = {
+			x: spot.x - along.x * 60 + out.x * off,
+			y: 120 + 15 * k,
+			z: spot.z - along.z * 60 + out.z * off
+		};
+		const up = { ...foe, position: at, before: at, drop: null };
+		return asWalker(rules.roam ? startRoam(up, rules.roam, k) : up, rules.pods);
+	};
+	const waves = run.waves && {
+		...run.waves,
+		escorts: run.waves.escorts.map((e, k) => loose(e, k + 1))
+	};
+	return {
+		...run,
+		craft,
+		craftBefore: craft,
+		lead: loose(run.lead, 0),
+		waves,
+		cassette: { phase: 'playing', playedAt: run.clock, shot: null }
+	};
+}
+
+/**
  * The stereo destroyed (#450): beside a Zentraedi blowing up, by a dumbfire,
  * or with its building (core/cassette wreckBuilding). The song cuts out and
  * every Zentraedi it held wakes; a boss still reeling reels on.
@@ -938,13 +1007,20 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 		return { ...step, run: silenceStereo(run), cassette: { ...event, silenced: true } };
 	// The song plays alone for its beat first (#748): nobody notices it yet.
 	if (!beatOver(c, run.clock, tuning)) return step;
-	const take = (foe: Lead | null, slot: number): Lead | null => {
+	// Each the song takes stands on the street at its own spot before the shop
+	// (#786): the first no other held one stands at.
+	const taken: Vec3[] = [run.lead, ...(run.waves?.escorts ?? [])]
+		.filter((f) => f?.transfix && f.transfix.state !== 'woken')
+		.map((f) => f!.transfix!.hold);
+	const take = (foe: Lead | null): Lead | null => {
 		if (!foe || foe.transfix || foe.drop || !engaged(foe)) return foe;
 		if (!hearsSong(foe.position, sites, tuning)) return foe;
-		return transfix(foe, holdPoint(sites, slot, tuning), rules.tops, tuning);
+		const feet = freeSpot(rules.spots ?? [], taken, sites, tuning);
+		taken.push(feet);
+		return transfix(foe, standAt(foe, feet, tuning), rules.tops, tuning);
 	};
-	const lead = take(run.lead, 0);
-	const escorts = run.waves?.escorts.map((e, k) => take(e, k + 1)!) ?? null;
+	const lead = take(run.lead);
+	const escorts = run.waves?.escorts.map((e) => take(e)!) ?? null;
 	let cassette = c;
 	if (beatEnds(c, run.clock, STEP_MS, tuning)) {
 		// The cutscene's: the nearest the song took, the step its beat ends.
@@ -2106,11 +2182,24 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 
 /**
  * The space intruder has taken its first damaging hit (#390): its health is
- * below full. Only the missiles reach it (the gun pod's rounds only ever hit
- * the city's lead), and they never take it below 1, so it cannot die.
+ * below full. The missiles and the Fighter's gun in space (#855) reach it,
+ * and they never take it below 1, so it cannot die.
  */
 export function intruderWounded(run: Run): boolean {
 	return !run.lead && run.intruderHealth.left < run.intruderHealth.max;
+}
+
+/** Space's gun (#855): its line, where there is no Guardian; else null. */
+function spaceGunOf(rules: RunRules): ((craft: FlightState) => Aim) | null {
+	return rules.guardian ? null : (rules.spaceGun ?? null);
+}
+
+/**
+ * The gun may fire in space (#855): the rules give it, and the fighter is
+ * the player's to fly, when the missiles may fire. main.ts arms the trigger by it.
+ */
+export function spaceGunReady(run: Run, rules: RunRules): boolean {
+	return !!run.gun && !!spaceGunOf(rules) && missileReady(run);
 }
 
 /** The missiles may fire (#221): a fighter the player flies, the run going on. */
@@ -2154,6 +2243,36 @@ export function missileTarget(run: Run): Vec3 | null {
 }
 
 /**
+ * The gun pod in space (#855): the Fighter's line down the nose, nothing to
+ * strike but the space intruder, whose health its rounds wear as the
+ * missiles' do (#390), never below 1.
+ */
+function fireInSpace(
+	step: RunStep,
+	trigger: boolean,
+	aimOf: (craft: FlightState) => Aim,
+	rules: RunRules
+): RunStep {
+	const { run } = step;
+	if (!run.gun) return step;
+	const ready = spaceGunReady(run, rules);
+	const shot = stepGun(
+		run.gun,
+		trigger,
+		ready,
+		ready ? aimOf(run.craft) : null,
+		{ boxes: [], target: missileTarget(run) },
+		STEP_MS
+	);
+	const worn = shot.hits ? hitMany(run.intruderHealth, shot.hits, DAMAGE.round, 1) : null;
+	return {
+		...step,
+		run: { ...run, gun: shot.gun, ...(worn ? { intruderHealth: worn.health } : {}) },
+		gun: { shots: shot.shots, events: worn?.events ?? [] }
+	};
+}
+
+/**
  * The gun pod (#220), after the craft and the intruder have moved: the
  * trigger, read every step so a held one never banks up, fires in Guardian
  * or Battloid on its legs, or in Fighter folded (#547, down the nose), and the
@@ -2162,6 +2281,8 @@ export function missileTarget(run: Run): Vec3 | null {
 function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | null): RunStep {
 	const trigger = input.fire?.() ?? false;
 	const { run } = step;
+	const spaceAim = spaceGunOf(rules);
+	if (spaceAim) return fireInSpace(step, trigger, spaceAim, rules);
 	const aim = rules.guardian?.aim;
 	if (!run.gun || !aim || !rules.guardian) return step;
 	// With the meters (#442) it fires while it has charge.
@@ -2206,6 +2327,7 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	}
 	// The charge drains by the rounds that went, and refills once they stop.
 	let meters = run.meters;
+	let cue: 'overheat' | 'dry' | null = null;
 	if (meters && rules.meters) {
 		const fired = shot.shots.length;
 		meters = stepGunCharge(
@@ -2214,6 +2336,16 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 			STEP_MS,
 			rules.meters
 		);
+		// Fully out it locks until full (#799); a press on the lock is told.
+		const locked = stepGunLock(
+			meters,
+			trigger,
+			fired,
+			gunReady(run.mode, !!fighterAim) && flying(run.mission) && !run.foot,
+			rules.meters
+		);
+		meters = locked.meters;
+		cue = locked.cue;
 	}
 	return {
 		...step,
@@ -2222,7 +2354,8 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 			shots: shot.shots,
 			events,
 			...(killedAt ? { killedAt } : {}),
-			...(hull ? { hull: [hull] } : {})
+			...(hull ? { hull: [hull] } : {}),
+			...(cue ? { cue } : {})
 		}
 	};
 }

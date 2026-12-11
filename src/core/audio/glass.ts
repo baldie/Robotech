@@ -44,6 +44,10 @@ export interface Heard {
 	readonly distance: number;
 	/** A shopfront pane: bigger and lower. */
 	readonly shop: boolean;
+	/** The building it is a pane of (core/city/glass Pane id), when known. */
+	readonly building?: number;
+	/** A pane of the building the pilot is hiding in (#719, core/audio/muffle): heard clear. */
+	readonly inside?: boolean;
 }
 
 /** One shatter to play: which variant, its gain (0..~1.5) and its playback rate. */
@@ -51,6 +55,8 @@ export interface Shatter {
 	readonly variant: number;
 	readonly gain: number;
 	readonly rate: number;
+	/** The nearest break was `inside` (#719): present, and true, only then. */
+	readonly inside?: true;
 }
 
 export interface ShatterState {
@@ -100,6 +106,11 @@ export function stepShatter(
 		(shop ? SHATTER.shopRate : SHATTER.windowRate) * (1 + (random() * 2 - 1) * SHATTER.rateJitter);
 	return {
 		state: { lastAt: now, index, lastVariant: variant, held: [] },
-		play: { variant, gain: cascade * merged * distance, rate }
+		play: {
+			variant,
+			gain: cascade * merged * distance,
+			rate,
+			...(near.inside ? { inside: true as const } : {})
+		}
 	};
 }

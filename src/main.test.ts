@@ -183,7 +183,7 @@ describe('the settings menu pause (#128)', () => {
 describe('hit-stop and the impact frame (#263)', () => {
 	it('is always built, and freezes the sim as the pause does', () => {
 		expect(source).toContain('const impactFrame = createImpactFrame(document.body);');
-		expect(source).toContain('const frozen = hitStopFrozen(hitStop);');
+		expect(source).toMatch(/const frozen = hitStopFrozen\(hitStop\)( \|\| !!perf\?\.held)?;/);
 		expect(source).toContain('const impact = hitStopFlash(hitStop);');
 		expect(source).toContain('impactFrame.show(impact);');
 		// The bubble's flare would swallow the inked fighter: hidden for the flash only.

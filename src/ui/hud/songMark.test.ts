@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CASSETTE, stepHeld, transfix, wake } from '../../core/cassette/cassette';
+import { CASSETTE, standAt, stepHeld, transfix, wake } from '../../core/cassette/cassette';
 import { createHealth } from '../../core/combat/damage';
 import type { Lead } from '../../core/guide/lead';
 import { STEP_MS } from '../../core/loop';
@@ -16,7 +16,8 @@ const foe = (over: Partial<Lead> = {}): Lead => ({
 	health: createHealth('grunt'),
 	...over
 });
-const hold = { x: 0, y: CASSETTE.holdHeight, z: 50 };
+// Its body standing on the street before the shop (#786), its soles at y 0.
+const hold = standAt(foe(), { x: 0, y: 0, z: 50 });
 const flatRoofs = () => 0;
 const stereo = { x: 0, y: 0, z: 60 };
 

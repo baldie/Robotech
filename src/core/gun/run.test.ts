@@ -226,6 +226,58 @@ describe('the gun pod in the run (#220)', () => {
 	});
 });
 
+describe('the gun pod in space (#855)', () => {
+	/** Space's rules: no Guardian, and the Fighter's gun down the nose unless `?mousefire=off`. */
+	function space(on = true): RunRules {
+		return { ...rules(), guardian: null, spaceGun: on ? fighterAim : null };
+	}
+	/**
+	 * The space intruder hanging still ahead in the chase, 800 m off: past the
+	 * mission's wait distance (it holds there) and inside the gun's range.
+	 */
+	const chasing = (run: Run, z: number): Run => ({
+		...run,
+		mission: {
+			...run.mission,
+			phase: 'chase',
+			intruder: {
+				position: { x: run.craft.position.x, y: run.craft.position.y, z },
+				orientation: { x: 0, y: 0, z: 0, w: 1 },
+				visible: true
+			}
+		}
+	});
+
+	it('held for a second in Fighter: twenty rounds, down the nose from the pod', () => {
+		const r = space();
+		const start = createRun(r, 'deck');
+		expect(start.mode).toBeNull();
+		const out = play(start, pilot({ fire: () => true }), 60, r);
+		expect(out.shots).toBe(20);
+	});
+
+	it('fires nothing with ?mousefire=off', () => {
+		const r = space(false);
+		const out = play(createRun(r, 'deck'), pilot({ fire: () => true }), 60, r);
+		expect(out.shots).toBe(0);
+	});
+
+	it('wears the space intruder down, never below 1, as the missiles do', () => {
+		const r = space();
+		const start = createRun(r, 'deck');
+		let run = chasing(start, start.craft.position.z + 800);
+		let hits = 0;
+		const input = pilot({ fire: () => true });
+		for (let k = 0; k < 60 * 30; k++) {
+			const step = stepRun(chasing(run, run.craft.position.z + 800), input, r);
+			run = step.run;
+			hits += step.gun?.events.length ?? 0;
+		}
+		expect(hits).toBeGreaterThan(0);
+		expect(run.intruderHealth.left).toBe(1);
+	});
+});
+
 describe('aiming with the mouse (#397)', () => {
 	// A 16:9 landscape screen at the game's fov (render/scene).
 	const lens = { fov: 0.83, aspect: 16 / 9, vertical: true };

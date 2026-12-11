@@ -156,6 +156,8 @@ export interface FilmControls {
 	takeoff(): void;
 	/** The pilot gets out of the Veritech (#728). */
 	exit(): void;
+	/** The Battloid pushes off on a thruster hop (#742, core/guardian 'hopped'). */
+	hop(): void;
 	/** The landing gear starts to move (core/audio/film gearTurned). */
 	gear(): void;
 	/**
@@ -488,6 +490,9 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		},
 		exit() {
 			playUse('exit');
+		},
+		hop() {
+			playUse('hop');
 		},
 		gear() {
 			playUse('gear');

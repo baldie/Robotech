@@ -68,12 +68,19 @@ export function createAllInsides(
 		offices = false,
 		wrecks = false,
 		lights = null,
-		lowPower = false
+		lowPower = false,
+		now = () => performance.now()
 	}: {
 		offices?: boolean;
 		wrecks?: boolean;
 		lights?: CeilingLights | null;
 		lowPower?: boolean;
+		/**
+		 * The clock (ms) the frame's budget and the speed on plan are read by:
+		 * performance.now in the game; a test passes a fake one so what is built
+		 * a frame never hangs on how busy the machine is (#817).
+		 */
+		now?: () => number;
 	} = {}
 ): AllInsides {
 	/** Where the last frame was from, and when: the speed on plan. */
@@ -97,14 +104,14 @@ export function createAllInsides(
 	return {
 		views,
 		frame(x, y, z, budgetMs, current = -1, lobbies = [], lobbyTriangles = Infinity) {
-			const t0 = performance.now();
+			const t0 = now();
 			const dt = last ? (t0 - last.t) / 1000 : 0;
 			const speed = last && dt > 0 ? Math.hypot(x - last.x, z - last.z) / dt : 0;
 			last = { x, z, t: t0 };
 			const busy = lowPower && speed > ALL_FAST_LOW_POWER;
 			if (!busy) {
 				if (y < ALL_HIGH) world.interiors.focus(x, z);
-				world.interiors.step(budgetMs / 2);
+				world.interiors.step(budgetMs / 2, now);
 			}
 			const reach = drawnAround(world.interiors, world.layout, x, z, tuning.drop);
 			const drawn = views.drawn();
@@ -112,13 +119,13 @@ export function createAllInsides(
 			views.frame(
 				current,
 				lobbies,
-				Math.max(budgetMs - (performance.now() - t0), 0),
-				undefined,
+				Math.max(budgetMs - (now() - t0), 0),
+				now,
 				lobbyTriangles,
 				around
 			);
 			tell();
-			spent.push(performance.now() - t0);
+			spent.push(now() - t0);
 			if (spent.length > 120) spent.shift();
 		},
 		said() {

@@ -21,7 +21,7 @@ import {
 	footCamera,
 	type FootView
 } from '../../core/onfoot/camera';
-import { approach } from '../../core/math';
+import { approach, type Vec3 } from '../../core/math';
 import type { Pilot, PilotTuning } from '../../core/onfoot/pilot';
 import type { Protoculture } from '../../core/onfoot/protoculture';
 import type { FootWorld } from '../../core/onfoot/world';
@@ -68,6 +68,8 @@ const DOOR_REACH = 14;
 const NEAR = 0.1;
 /** Seconds for the body to go into or out of its jump (#421): quick, but no pop. */
 const AIR_EASE = 0.08;
+/** The arm takes up the kit's weight, or lets it go, over about three of these (s, #862). */
+const CARRY_EASE = 0.06;
 
 /**
  * Milliseconds a frame the insides may take to stream in (#410): the stream's
@@ -140,6 +142,13 @@ export interface FootStage {
 	readonly fade: number;
 	/** The pilot is in a lift car, hidden, the camera at their eyes (#634): for a headless check. */
 	readonly aboard: boolean;
+	/**
+	 * Carrying the repair kit (#862): the right arm takes the carry from the
+	 * next frame, eased in and out. Off by default and with `?carrypose=off`.
+	 */
+	carry(on: boolean): void;
+	/** The right fist's centre in the scene as drawn this frame (#862), or null with the pilot not drawn. */
+	readonly grip: Vec3 | null;
 	/** The car's floor as it rides its shaft (#634), or null: for a headless check. */
 	readonly riding: number | null;
 	/**
@@ -185,6 +194,9 @@ export function createFootStage(
 	let travel = 0;
 	/** The ground speed (m/s), eased: how far the body leans in from the hips (#659). */
 	let pace = 0;
+	/** 0 empty-handed .. 1 carrying the kit (#862), eased toward `carrying`. */
+	let carryK = 0;
+	let carrying = false;
 
 	const views =
 		all?.views ??
@@ -265,6 +277,7 @@ export function createFootStage(
 		moving = 0;
 		travel = 0;
 		pace = 0;
+		carryK = carrying ? 1 : 0;
 		pickupView?.frame([], 0, eye, right, up);
 		building = -1;
 		lobbies = [];
@@ -324,6 +337,12 @@ export function createFootStage(
 		get riding() {
 			return rideY;
 		},
+		carry(on) {
+			carrying = on;
+		},
+		get grip() {
+			return pilotView?.grip() ?? null;
+		},
 		intent(intent) {
 			/** Standing in the moving car (#634): on its floor, looking round, going nowhere. */
 			const held = (y: number): FootIntent => ({
@@ -372,6 +391,7 @@ export function createFootStage(
 				rideY !== null ? { ...pilot, position: { ...pilot.position, y: rideY } } : pilot;
 			const { x, y, z } = body.position;
 			air = approach(air, pilot.grounded ? 0 : 1, dtMs, AIR_EASE);
+			carryK = approach(carryK, carrying ? 1 : 0, dtMs, CARRY_EASE);
 			moving = easeMoving(moving, pilot.vx, pilot.vz, dtMs);
 			travel = easeTravel(travel, pilot.vx, pilot.vz, pilot.facing, dtMs);
 			pace = easePace(pace, pilot.vx, pilot.vz, dtMs);
@@ -515,7 +535,8 @@ export function createFootStage(
 							vy: pilot.vy,
 							moving,
 							travel,
-							pace: pilotLean ? pace : 0
+							pace: pilotLean ? pace : 0,
+							carry: carryK
 						}
 			);
 			// The camera, against the walls and the doors' leaves.

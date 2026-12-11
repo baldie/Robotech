@@ -19,6 +19,7 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
+import { shadowOnly } from './casters';
 
 export interface CanopyLook {
 	readonly id: CanopyId;
@@ -103,6 +104,11 @@ export function tuneCanopy(
 			const list = target.renderList;
 			if (list && list !== own) {
 				for (const mesh of skip) {
+					const i = list.indexOf(mesh);
+					if (i >= 0) list.splice(i, 1);
+				}
+				// Meshes only a shadow pass draws (#795): the background never had them.
+				for (const mesh of shadowOnly(scene)) {
 					const i = list.indexOf(mesh);
 					if (i >= 0) list.splice(i, 1);
 				}
