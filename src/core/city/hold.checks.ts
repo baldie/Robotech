@@ -4,6 +4,7 @@
 //
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
+import { FIGHTER_SHAPE } from '../collision/fighterShape';
 import { defaultGrazeTuning } from '../collision/graze';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultGravity } from '../flight/gravity';
@@ -33,6 +34,8 @@ export function cityRules(over: Partial<RunRules> = {}): RunRules {
 		hull: { sealed: graze, open: graze },
 		flight: { ...defaultTuning },
 		graze: { ...defaultGrazeTuning },
+		// The fighter in the shape it flies in (#721).
+		fighterShape: FIGHTER_SHAPE,
 		mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
 		intro: { ...defaultIntroTuning },
 		gravity: { ...defaultGravity },

@@ -4,6 +4,7 @@ import { advance, createAccumulator, frameDelta, STEP_MS } from './core/loop';
 import { defaultTuning } from './core/flight/model';
 import { createArcadeModel } from './core/flight/arcade';
 import { createGraze, defaultGrazeTuning } from './core/collision/graze';
+import { pickFighterShape } from './core/collision/fighterShape';
 import { hullProxies } from './core/collision/sdf1b';
 import { pickSdf1, pickSpawn } from './core/sdf1';
 import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chase';
@@ -683,6 +684,8 @@ const spaceRules: RunRules = {
 	},
 	flight: flightTuning,
 	graze: grazeTuning,
+	// The fighter in its own shape (#721); `?fighterbox=old`, the 7 m sphere again.
+	fighterShape: pickFighterShape(search),
 	shield: shieldOn ? shieldTuning : null,
 	// ?run=<metres> moves the start along the Prometheus deck (#93).
 	intro: intro ? pickIntroTuning(search) : null,
