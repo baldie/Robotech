@@ -37,6 +37,7 @@ import { createCockpitView, type CockpitView } from './cockpit';
 import { pickLighting, pickShadows } from './lighting/looks';
 import { createExhaust, type CraftBurner } from './exhaust';
 import { foeBurnAlways } from '../core/exhaust/foeThrust';
+import { footJetsOn } from '../core/exhaust/footJets';
 import { createFootBurners } from './exhaust/feet';
 import { createShimmer } from './exhaust/shimmer';
 import { createBloom } from './bloom';
@@ -253,12 +254,15 @@ export async function createScene(
 		// The doors behind the craft come with the autopilot (#200, `?autopilot=on`).
 		doors: autopilot,
 		// The city has no mission (core/city/pick.ts): the intruder shows there
-		// only leading the arrival in (#226, `?at=arrival` on a city start).
+		// only leading the arrival in (#226, `?at=arrival` on a city start), and
+		// held by the song at `?at=song` (#786).
 		intruder:
 			biome !== 'city' ||
-			['arrival', 'chase'].includes(new URLSearchParams(search).get('at') ?? ''),
+			['arrival', 'chase', 'song'].includes(new URLSearchParams(search).get('at') ?? ''),
 		// City foes burn full in the air (#481); `?foeburn=off` (debug) only while they move.
 		foeBurn: foeBurnAlways(search),
+		// ...and their feet well off the ground (#785); `?footjets=off` (a kill switch) as before.
+		footJets: footJetsOn(search),
 		// The battle pods (#448, standard since #619): which model each foe wears.
 		pods: pickPods(search),
 		// ...walking on their legs (#653); `?podwalk=off` (a kill switch) floats them on their bob.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { InputIntent } from '../input/intent';
+import { checkSpareRunways } from './runway.checks';
 import { rotateVector } from '../math';
 import {
 	headingOn,
@@ -7,6 +8,7 @@ import {
 	parkedWheels,
 	runwayHeading,
 	stepRoll,
+	blockedOver,
 	TAKEOFF,
 	wantsGo,
 	type Wheels
@@ -18,8 +20,8 @@ const boarded: Wheels = { rolling: false, throttle: 0.5 };
 
 describe('the spare on its wheels (#674)', () => {
 	it('points its nose down the longest clear run of street from the bay', () => {
-		// A wall 100 m to +z, 300 m to +x, 50 m to -z, and the street open to -x.
-		const wall = (x: number, z: number) => z > 100 || x > 300 || z < -50;
+		// A wall 100 m to +z, 200 m to +x, 50 m to -z, and the street open to -x.
+		const wall = (x: number, z: number) => z > 100 || x > 200 || z < -50;
 		expect(runwayHeading({ x: 0, z: 0 }, wall)).toBeCloseTo(-Math.PI / 2, 9);
 		// Its wings' span must be clear too: a kerb-side building 5 m off the -x line closes it.
 		const narrow = (x: number, z: number) => wall(x, z) || (x < -20 && Math.abs(z - 5) < 2);
@@ -91,4 +93,27 @@ describe('the spare on its wheels (#674)', () => {
 		}
 		expect(craft.position.z).toBeLessThan(20 - 7 + 1);
 	});
+});
+
+describe('the spare faces a clear street (#792)', () => {
+	it('is not blinded by the hold ceiling: a point in the open street is not blocked', () => {
+		const ceiling = {
+			center: { x: 0, y: 450, z: 0 },
+			half: { x: 1000, y: 10, z: 1000 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 }
+		};
+		const wall = {
+			center: { x: 100, y: 20, z: 0 },
+			half: { x: 5, y: 20, z: 50 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 }
+		};
+		const blocked = blockedOver([ceiling, wall], 0);
+		expect(blocked(0, 0)).toBe(false);
+		expect(blocked(100, 0)).toBe(true);
+		expect(runwayHeading({ x: 0, z: 0 }, blocked)).not.toBeCloseTo(Math.PI / 2, 3);
+	});
+
+	it('rolls clear down the heading it picks, on a seeded sample of cities', () => {
+		for (const seed of [1, 7]) expect(checkSpareRunways(seed, 3)).toBeGreaterThan(0);
+	}, 60_000);
 });

@@ -17,6 +17,7 @@ import {
 	spendRounds,
 	spendSalvo,
 	stepGunCharge,
+	stepGunLock,
 	type MeterTuning
 } from './meters';
 
@@ -196,5 +197,47 @@ describe("lowerBars: Minmei's cassette put on (#450)", () => {
 		const spent = { ...raised, fuel: { level: 4, max: raised.fuel.max } };
 		expect(lowerBars(spent, 1, t).fuel).toEqual({ level: 4, max: t.fuel.base });
 		expect(lowerBars(base, 1, t)).toEqual(base);
+	});
+});
+
+describe('the gun overheat lock (#799)', () => {
+	const empty = () => spendRounds(baseMeters(t), t.gun.base * t.gun.roundsPerTick, t);
+
+	it('locks and cues the overheat when a round takes the last charge', () => {
+		const out = stepGunLock(empty(), true, 1, true, t);
+		expect(out.cue).toBe('overheat');
+		expect(out.meters.gunLocked).toBe(true);
+		expect(gunCharged(out.meters, t)).toBe(false);
+	});
+
+	it('does not lock while rounds remain', () => {
+		const m = spendRounds(baseMeters(t), 10, t);
+		expect(stepGunLock(m, true, 1, true, t)).toMatchObject({ cue: null });
+	});
+
+	it('cues a dry click on each fresh press, not on a hold, and only when the gun could fire', () => {
+		let m = stepGunLock(empty(), true, 1, true, t).meters;
+		expect(stepGunLock(m, true, 0, true, t).cue).toBeNull(); // still held
+		m = stepGunLock(m, false, 0, true, t).meters;
+		const press = stepGunLock(m, true, 0, true, t);
+		expect(press.cue).toBe('dry');
+		expect(stepGunLock(press.meters, true, 0, true, t).cue).toBeNull();
+		expect(stepGunLock(m, true, 0, false, t).cue).toBeNull();
+	});
+
+	it('unlocks only when the charge is full', () => {
+		let m = stepGunLock(empty(), false, 1, true, t).meters;
+		m = { ...m, gun: { ...m.gun, level: m.gun.max - 0.5 } };
+		expect(stepGunLock(m, false, 0, true, t).meters.gunLocked).toBe(true);
+		m = { ...m, gun: { ...m.gun, level: m.gun.max } };
+		expect(stepGunLock(m, false, 0, true, t).meters.gunLocked).toBe(false);
+	});
+
+	it('is off with ?overheat=old', () => {
+		const old = pickMeters('?overheat=old')!;
+		expect(pickMeters('')!.gun.locks).toBe(true);
+		const out = stepGunLock(empty(), true, 1, true, old);
+		expect(out).toMatchObject({ cue: null });
+		expect(out.meters.gunLocked).toBe(false);
 	});
 });
