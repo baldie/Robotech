@@ -164,9 +164,13 @@ export function stepCover(
 	return { ...mode, cover, peekMs };
 }
 
-/** Whether it wants to be down on its knee: in cover and not coming up to shoot. */
+/**
+ * Whether it wants to be down on its knee: in cover and not coming up to
+ * shoot, or reaching in low (#701, ./reach: a doorway, rubble).
+ */
 export function kneelWanted(mode: ModeState): boolean {
-	return !!mode.cover && (mode.peekMs ?? 0) <= 0 && canKneel(mode);
+	const covered = !!mode.cover && (mode.peekMs ?? 0) <= 0;
+	return (covered || !!mode.reach?.low) && canKneel(mode);
 }
 
 /** The kneel's progress after `dt` seconds, 0 stood .. 1 on its knee. */

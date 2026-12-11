@@ -206,6 +206,20 @@ lines, verbatim:
 
 > This work is based on "Sci-Fi Ammo Box AMW-019" (https://sketchfab.com/3d-models/sci-fi-ammo-box-amw-019-f3e716a683374467a8fa520c39a0d75f) by BlackMike (https://sketchfab.com/BlackMike) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
 
+### The depots' repair kit (#756)
+
+| Model | Author | Licence | Source |
+|---|---|---|---|
+| "Toolbox Photoscan LOWPOLY" (`public/assets/kits/repairkit/`) | sixonetwo | CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); licence per David (#758), the public page lists none | https://www.fab.com/listings/7d2a83fa-17c9-4be1-bc3f-578d0c4549c8 |
+
+The game ships a **modified version**: rescaled to a 56 cm toolbox, simplified
+from 440 to 220 triangles, its 2048 textures shrunk to 256 and nudged toward
+the city's pastels, stored as WebP and Draco, and drawn in the city's inked cel
+shader. The source is kept out of git (`assets/private/repair_kit/`,
+`assets/private.md`); only the baked kit ships.
+
+> This work is based on "Toolbox Photoscan LOWPOLY" (https://www.fab.com/listings/7d2a83fa-17c9-4be1-bc3f-578d0c4549c8) by sixonetwo licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)
+
 ## Textures
 
 | Asset | Author | Licence | Source |
@@ -228,12 +242,14 @@ lines, verbatim:
 | Protoculture radar blip, `radar_blip.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#415); the shipped OGG and M4A are encoded from it by `npm run audio:sfx` with 4 dB of headroom |
 | Car alarms (`assets/audio/sfx/`): `car_alarm_1`, `car_alarm_2` | David (his own files) | Owned by David, no attribution required | User-supplied WAV masters (#430, #470); the shipped OGG and M4A loops are cut from them by `npm run audio:sfx`, folded to mono, with 4 dB of headroom |
 | The pilot's footsteps (`assets/audio/sfx/`): `footsteps_concrete`, `footsteps_grass`, `single_footstep_on_broken_glass` | David (his own files) | Owned by David, no attribution required | User-supplied WAV masters (#416); the shipped OGG and M4A are encoded from them by `npm run audio:sfx` |
+| The pilot's jump, `pilot_jump.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#757); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied. Played on the push off on foot; `?jumpsfx=off` silences it |
 | The shutter doors' sounds (`assets/audio/sfx/`): `door_1`, `door_2`, `door_3` | David (his own files) | Owned by David, no attribution required | User-supplied WAV masters (#420); the shipped OGG and M4A are encoded from them by `npm run audio:sfx` with 4 dB of headroom |
 | The end wall's blast doors (`assets/audio/sfx/`): `blast_doors` | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#658, decision #610); the shipped OGG and M4A are encoded from it by `npm run audio:sfx` with 4 dB of headroom |
 | Banking whoosh, `whoosh.wav` (`assets/audio/sfx/`): "Whoosh Fast Pass-By" | Qvantor | CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/), no attribution required | https://freesound.org/people/Qvantor/sounds/877978/ (#228). The master is Freesound's high-quality Ogg preview, decoded to WAV; the shipped one-shot is encoded from it by `npm run audio:sfx` |
 | Distant battle ambience, `battle_ambience.wav` (`assets/audio/sfx/`): "Multiple Explosions/Fireworks Noisy" | Rudmer_Rotteveel | CC0-1.0 (https://creativecommons.org/publicdomain/zero/1.0/), no attribution required | https://freesound.org/people/Rudmer_Rotteveel/sounds/334040/ (#228). The master is Freesound's high-quality Ogg preview, decoded to WAV; the shipped loop is folded to mono, compressed and looped from it by `npm run audio:sfx` |
 | David's cleaner effects (`assets/audio/sfx/`): `building_explosion`, `exiting_veritech`, `explosion`, `heavy_laser_beam`, `mech_footstep_clean` (supplied as `mech_footstep.ogg`), `mech_gun_movement`, `mech_jump_1`, `mech_jump_2`, `mech_takeoff`, `single_laser_fired_1`, `single_laser_fired_2`, `veritech_gunfire`, `veritech_transform` | David (his own files) | Owned by David, no attribution required | User-supplied Ogg Vorbis (#728). Each .ogg ships as supplied; its .m4a copy is encoded from it by `npm run audio:sfx`. `?newsfx=off` plays the film clips they replaced |
 | Shield hit, `shield_hit.wav` (`assets/audio/sfx/`) | David (his own file, supplied as `shields_hit.wav`) | Owned by David, no attribution required | User-supplied WAV master (#720), replacing SpritePilot's CC0 placeholder (#190); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied |
+| The repair, `repair.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#754); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied, and looped whole in the game while the hold repairs |
 
 "Unspecified" above means exactly that: nobody has established what licence
 the startup music carries, and bundling it into the deployed build (see

@@ -1,5 +1,5 @@
 import { cross, dot, length, sub, type Vec3 } from '../math';
-import { shipLength, shipPoint, type Sdf1Model } from '../sdf1';
+import { shipLength, shipPoint } from '../sdf1';
 
 /**
  * The breach the intruder runs for: a dark portal on the SDF-1's hull with a
@@ -17,12 +17,10 @@ export interface Breach {
 }
 
 /**
- * Everything the mission measures on the SDF-1 shown (#589): the breach, the
- * way in to it and the hull's box. One per model, as the collision proxies are
- * (collision/sdf1b.ts hullProxies); the run takes the one its ship is.
+ * Everything the mission measures on the SDF-1 (#589): the breach, the way in
+ * to it and the hull's box.
  */
 export interface Sdf1Layout {
-	readonly model: Sdf1Model;
 	readonly breach: Breach;
 	/**
 	 * How the breach is reached from open space (#391): in at the front between
@@ -65,7 +63,6 @@ function wayInTo(x: number, y: number, z: number): Vec3[] {
 }
 
 function layout(
-	model: Sdf1Model,
 	at: { x: number; y: number; z: number },
 	hull: { min: Vec3; max: Vec3 }
 ): Sdf1Layout {
@@ -76,43 +73,12 @@ function layout(
 		0
 	);
 	return {
-		model,
 		breach,
 		wayIn,
 		wayInLength,
 		hull: { min: shipPoint(hull.min), max: shipPoint(hull.max) }
 	};
 }
-
-/*
- * The old ship (Hakuru15's, `?sdf1=old`), placement #391: the inner face of
- * its right elbow, the light-grey joint block (material 1026) where the
- * Daedalus, held out as the right forearm, meets the upper arm. David pointed
- * at it from free flight in front of the ship: the viewer's left as seen from
- * the front, -Z in world space (the ship faces +X, so its own right is -Z).
- *
- * Measured 2026-12-09 by casting rays onto the slice model's triangles at
- * canon size, the ship at (-350, 0, 0) as in collision/sdf1.ts. The block's
- * inner face is flat at z -128 over x -440..-395, y -200..-120; beyond x -440
- * the thigh (1005) stands in front of it at z -105, and the Daedalus's own
- * inner side is at z -120..-138 from x -380 forward. The portal plane stands at
- * z -126, 2 m proud of the face, so the trigger fires before any hull proxy
- * can be reached, and faces +Z: into the open bay between the two elbows,
- * 255 m across to the Prometheus's elbow (z 127). The bay opens to the front
- * between the carriers (z -120..114), which is the way in.
- *
- * Those are canon-size figures. The ship flies at SDF1_SCALE (src/core/
- * sdf1.ts), and the breach and hull box scale with it: the portal is a hole in
- * the hull, so it is 5x wider too.
- *
- * The window is 30 x 20 m at canon size (150 x 100 m in the game), wide enough
- * to hold the whole torn hole (core/breach/tear.ts), every tooth of it.
- */
-export const OLD_SDF1_LAYOUT: Sdf1Layout = layout(
-	'old',
-	{ x: -418, y: -160, z: -126 },
-	{ min: { x: -652.6, y: -605, z: -245.1 }, max: { x: -47.4, y: 605, z: 245.1 } }
-);
 
 /*
  * The new ship (the CGTrader model, #282; the standard since #595 verdict B),
@@ -134,17 +100,16 @@ export const OLD_SDF1_LAYOUT: Sdf1Layout = layout(
  *
  * The hull's box is the posed model's bounds (public/assets/sealed/sealed.json
  * `pose.proxies` reach them to a tenth of a metre).
+ *
+ * Those are canon-size figures. The ship flies at SDF1_SCALE (src/core/
+ * sdf1.ts), and the breach and hull box scale with it: the window is 30 x 20 m
+ * at canon size (150 x 100 m in the game), wide enough to hold the whole torn
+ * hole (core/breach/tear.ts), every tooth of it.
  */
 export const NEW_SDF1_LAYOUT: Sdf1Layout = layout(
-	'new',
 	{ x: -300, y: -126, z: -227 },
 	{ min: { x: -614.4, y: -751.1, z: -388.9 }, max: { x: -47, y: 526.7, z: 268.5 } }
 );
-
-/** The layout of the SDF-1 shown. */
-export function sdf1Layout(model: Sdf1Model): Sdf1Layout {
-	return model === 'old' ? OLD_SDF1_LAYOUT : NEW_SDF1_LAYOUT;
-}
 
 /** True when the step from `from` to `to` passes inward through the opening. */
 export function crossedPortal(breach: Breach, from: Vec3, to: Vec3): boolean {

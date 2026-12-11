@@ -10,13 +10,29 @@
  * position and rotation directly rather than through a hierarchy.
  */
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
-import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type { Node } from '@babylonjs/core/node';
 import type { Gait } from '../core/guardian/guardian';
 
-import { BATTLOID_CLIP, BATTLOID_MARKS, GUARDIAN_CLIP, KNEEL, STANCE } from './transformMarks';
+import {
+	BATTLOID_CLIP,
+	BATTLOID_MARKS,
+	FIST,
+	GUARDIAN_CLIP,
+	KNEEL,
+	STANCE
+} from './transformMarks';
 
-export { BATTLOID_CLIP, BATTLOID_MARKS, GUARDIAN_CLIP, KNEEL, STANCE };
+export { BATTLOID_CLIP, BATTLOID_MARKS, FIST, GUARDIAN_CLIP, KNEEL, STANCE };
+
+/** The left hand's reach (#701): how far out (0..1) toward a point in the world. */
+export interface ArmReach {
+	readonly amount: number;
+	readonly target: { readonly x: number; readonly y: number; readonly z: number };
+	/** Metres the body leans in along the nose after the hand (render/scene moves the model). */
+	readonly lean: number;
+}
 
 export interface TransformView {
 	/**
@@ -27,8 +43,66 @@ export interface TransformView {
 	 * (render/scene.ts does). `park`, 0..1 (#398), eases the legs into the
 	 * standing pose: feet down under the body, as a parked Guardian stands.
 	 * `crouch`, 0..1 (#689), takes a Battloid down onto one knee (KNEEL).
+	 * `reach` (#701) carries a Battloid's free left hand out toward a point in
+	 * the world: a window, a doorway, a pickup on rubble.
 	 */
-	pose(progress: number, gait: Gait, stand?: number, park?: number, crouch?: number): void;
+	pose(
+		progress: number,
+		gait: Gait,
+		stand?: number,
+		park?: number,
+		crouch?: number,
+		reach?: ArmReach | null
+	): void;
+	/** Where the left fist is in the world, this pose (#701): for a headless check. */
+	fist(): Vector3 | null;
+}
+
+/**
+ * Two-bone reach (#701): the shoulder at `s`, the elbow at `e`, the fist at
+ * `f` (all in one frame), carried toward `t`. The elbow bends in the plane it
+ * already bends in, and the fist stops at the arm's length. Writes the upper
+ * arm's turn about the shoulder into `upper`, the forearm's (about the elbow,
+ * the upper arm's turn included) into `fore`, and the new elbow into `elbow`.
+ */
+export function solveReach(
+	s: Vector3,
+	e: Vector3,
+	f: Vector3,
+	t: Vector3,
+	upper: Quaternion,
+	fore: Quaternion,
+	elbow: Vector3
+): void {
+	const a = Vector3.Distance(s, e);
+	const b = Vector3.Distance(e, f);
+	const to = t.subtract(s);
+	const far = to.length();
+	if (far < 1e-6 || a < 1e-6 || b < 1e-6) {
+		upper.copyFrom(Quaternion.Identity());
+		fore.copyFrom(Quaternion.Identity());
+		elbow.copyFrom(e);
+		return;
+	}
+	const u = to.scale(1 / far);
+	const d = Math.min(Math.max(far, Math.abs(a - b) + 1e-3), a + b - 1e-3);
+	// The elbow's bend: where it points off the line to the target now.
+	const se = e.subtract(s);
+	let pole = se.subtract(u.scale(Vector3.Dot(se, u)));
+	if (pole.lengthSquared() < 1e-8) {
+		pole = Vector3.Down().subtract(u.scale(Vector3.Dot(Vector3.Down(), u)));
+		if (pole.lengthSquared() < 1e-8) pole = Vector3.Forward();
+	}
+	const v = pole.normalize();
+	const cosA = Math.min(1, Math.max(-1, (a * a + d * d - b * b) / (2 * a * d)));
+	const sinA = Math.sqrt(1 - cosA * cosA);
+	elbow.copyFrom(s.add(u.scale(cosA * a).add(v.scale(sinA * a))));
+	const fist = s.add(u.scale(d));
+	Quaternion.FromUnitVectorsToRef(se.normalize(), elbow.subtract(s).normalize(), upper);
+	const turned = f.subtract(e).rotateByQuaternionToRef(upper, new Vector3());
+	const bend = new Quaternion();
+	Quaternion.FromUnitVectorsToRef(turned.normalize(), fist.subtract(elbow).normalize(), bend);
+	bend.multiplyToRef(upper, fore);
 }
 
 interface Track {
@@ -73,6 +147,13 @@ export function kneelAmount(stand: number, crouch: number): number {
 	const k = Math.max(0, Math.min(1, crouch));
 	return k * k * (3 - 2 * k);
 }
+
+/** The free left arm (#701): the upper arm, the forearm and the hand, flat like the legs. */
+const ARM = {
+	upper: /Left Shoulder_\d+$/,
+	fore: /Left Shoulder\.001_/,
+	hand: /Wrist_STATIC\.L_/
+} as const;
 
 /** The hip each leg swings about: the upper leg's pivot. */
 const HIPS = { R: /LEG\.UPPER\.R_/, L: /LEG\.UPPER\.L_/ } as const;
@@ -167,8 +248,63 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 		c.addToRef(offset, node.position);
 		hipTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 	};
+	const armTrack = (re: RegExp) => tracks.find((t) => re.test(t.node.name));
+	const arm = { upper: armTrack(ARM.upper), fore: armTrack(ARM.fore), hand: armTrack(ARM.hand) };
+	const inv = new Matrix();
+	const goal = new Vector3();
+	const s = new Vector3();
+	const e = new Vector3();
+	const f = new Vector3();
+	const upperTurn = new Quaternion();
+	const foreTurn = new Quaternion();
+	const elbow = new Vector3();
+	let fistAt: Vector3 | null = null;
+	/** The fist's point: past the wrist along the forearm, FIST of the model's units. */
+	const fistOf = (wrist: Vector3, from: Vector3, out: Vector3) => {
+		wrist.subtractToRef(from, out);
+		const l = out.length();
+		if (l > 1e-6) out.scaleInPlace(FIST / l);
+		return out.addInPlace(wrist);
+	};
+	/** Carries the left hand out toward `reach.target` (#701), on top of whatever the clip posed. */
+	const reachOut = (reach: ArmReach) => {
+		const { upper, fore, hand } = arm;
+		const parent = upper?.node.parent as TransformNode | null | undefined;
+		if (!upper || !fore || !hand || !parent) return;
+		// Its lean (render/scene) moved a node above it this frame: work the chain down afresh.
+		const chain: TransformNode[] = [];
+		for (let n: Node | null = parent; n; n = n.parent) chain.unshift(n as TransformNode);
+		for (const n of chain) n.computeWorldMatrix(true);
+		parent.getWorldMatrix().invertToRef(inv);
+		Vector3.TransformCoordinatesFromFloatsToRef(
+			reach.target.x,
+			reach.target.y,
+			reach.target.z,
+			inv,
+			goal
+		);
+		s.copyFrom(upper.node.position);
+		e.copyFrom(fore.node.position);
+		fistOf(hand.node.position, e, f);
+		// Eased out from where the fist rests: 0 leaves the clip's arm alone.
+		const k = Math.max(0, Math.min(1, reach.amount));
+		goal.subtractInPlace(f).scaleInPlace(k).addInPlace(f);
+		solveReach(s, e, f, goal, upperTurn, foreTurn, elbow);
+		upperTurn.multiplyToRef(upper.node.rotationQuaternion!, upper.node.rotationQuaternion!);
+		for (const part of [fore, hand]) {
+			const { node } = part;
+			node.position.subtractToRef(e, offset);
+			offset.rotateByQuaternionToRef(foreTurn, offset);
+			elbow.addToRef(offset, node.position);
+			foreTurn.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
+		}
+		const tip = fistOf(hand.node.position, fore.node.position, new Vector3());
+		fistAt = Vector3.TransformCoordinates(tip, parent.getWorldMatrix());
+	};
 	return {
-		pose(progress, gait, stand = 0, park = 0, crouch = 0) {
+		fist: () => fistAt,
+		pose(progress, gait, stand = 0, park = 0, crouch = 0, reach = null) {
+			fistAt = null;
 			const seconds = clipSeconds(battloid, progress, stand);
 			const frame =
 				seconds === null
@@ -207,6 +343,8 @@ export function createTransformView(groups: readonly AnimationGroup[]): Transfor
 				c.addToRef(offset, node.position);
 				swing.multiplyToRef(node.rotationQuaternion!, node.rotationQuaternion!);
 			}
+			// Reaching in (#701): only stood up in the Battloid pose.
+			if (reach && reach.amount > 0 && stand >= 1) reachOut(reach);
 		}
 	};
 }

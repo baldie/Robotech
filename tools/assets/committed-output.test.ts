@@ -169,7 +169,8 @@ describe('the decoder urls the game configures', () => {
  * The SDF-1's window lights (#144, review of #149). 1007, 1008 and 1016 carry
  * an emissive factor of 1 and an emissive map that is black but for the cyan
  * bridge and sensor windows. Without the map the factor lights the whole
- * part, and render/hull's applyHull zeroes it, so the windows go dark too.
+ * part, and the old hull's applyHull (render/hull, retired in #717) zeroed it,
+ * so the windows went dark too. The game no longer loads this slice.
  */
 describe('the committed sdf1 slice', () => {
 	it('keeps the emissive maps that light the windows', async () => {
