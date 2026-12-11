@@ -14,9 +14,11 @@
  * editor (#286) edits like the space one:
  * - wander: it roams the street grid, intersection to intersection, at a
  *   height that clears the gantries, the highway and the skybridges;
- * - havoc: it stops and shoots up a building that fronts its street, in
+ * - havoc: it slows and shoots up the buildings that front its street, in
  *   bursts with pauses: its pulse guns, and once a spell its impact cannons.
- *   Its guns heat (`ammo` falls); cool again, it does it again;
+ *   Its guns heat (`ammo` falls); it roams on while they cool, and does it
+ *   again two or three blocks on: a spell on the way somewhere, never a camp
+ *   (#691);
  * - wary: badly hurt, it breaks off from a Veritech it has spotted, backing
  *   off down the streets and holding its fire;
  * - hunt: a pilot on foot in the open, close enough, and in the mood (`whim`),
@@ -78,8 +80,12 @@ export const ROAM = {
 	 * skybridges (28 m and under), under the taller towers either side.
 	 */
 	height: { wander: 52, havoc: 48, wary: 72, hunt: 44 } satisfies Record<CityAction, number>,
-	/** Ground speed by action, m/s: a prowl, a hover, a back-off, a stalk. */
-	speed: { wander: 32, havoc: 0, wary: 60, hunt: 20 } satisfies Record<CityAction, number>,
+	/**
+	 * Ground speed by action, m/s: a prowl, a slow drift on down its street
+	 * while it shoots (havoc is a spell on the way somewhere, #691: stopped
+	 * dead, it read as a camp), a back-off, a stalk.
+	 */
+	speed: { wander: 32, havoc: 12, wary: 60, hunt: 20 } satisfies Record<CityAction, number>,
 	/** m/s², along the street, and m/s up or down. */
 	accel: 28,
 	climb: 12,
@@ -100,9 +106,13 @@ export const ROAM = {
 
 	/** Havoc: ms between bursts, least and most. */
 	gapMs: [500, 1100] as const,
-	/** Heat a burst costs (`ammo` 0-1), and what it sheds a second: about five bursts a spell, ten seconds to cool. */
-	burstHeat: 0.21,
-	cool: 0.09,
+	/**
+	 * Heat a burst costs (`ammo` 0-1), and what it sheds a second: about four
+	 * bursts a spell (some six seconds), then some fifteen seconds to cool,
+	 * which it spends roaming: two or three blocks on before the next (#691).
+	 */
+	burstHeat: 0.26,
+	cool: 0.06,
 	/** Buildings it shoots at: this near and far, horizontally, metres. */
 	reach: [30, 200] as const,
 	/** A building fronts its street inside this of the street's edge. */
@@ -157,7 +167,7 @@ export const ROAM = {
 	 * and while it backs off or charges.
 	 */
 	legs: {
-		speed: { wander: 24, havoc: 0, wary: 40, hunt: 16 } satisfies Record<CityAction, number>,
+		speed: { wander: 24, havoc: 8, wary: 40, hunt: 16 } satisfies Record<CityAction, number>,
 		charge: 36,
 		gravity: 24,
 		fall: 50,
@@ -846,8 +856,12 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	// Where it goes: along the streets, intersection to intersection.
 	let { node, from, joined } = roamNow;
 	const rank = ranker(action, w, prey, gap, t, prey.wreck ? undefined : roamNow.alert);
-	// On a decision, a hunt or a back-off may turn it round mid-street.
-	if (decided && joined && rank && rank(from) > rank(node)) [node, from] = [from, node];
+	// On a decision, a hunt, a back-off or a sound to look into may turn it
+	// round mid-street. Its prowl back toward the player never does (#691):
+	// at the edge of the prowl, the intersection it was made to go on to from
+	// the nearest ranked worse, so it turned back, and back, and sat there.
+	const turns = action !== 'wander' || !!roamNow.alert?.at;
+	if (decided && joined && turns && rank && rank(from) > rank(node)) [node, from] = [from, node];
 	const goal = at(w, node);
 	const joining = !joined;
 	if (flat(lead.position, goal) < t.arrive) {
