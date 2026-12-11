@@ -1,5 +1,32 @@
 [
 	{
+		"id": "grove",
+		"title": "Vegetation Stylized Kit, ten trees (Lux Art Studios)",
+		"source": "assets/private/lux_vegetation/grove.glb",
+		"sourceHash": "b32c262191ba0b26",
+		"file": "model.bin",
+		"bytes": 48408,
+		"hash": "2b270811cd8a4b1f",
+		"plainBytes": 48372,
+		"plainHash": "74a7d318c508cc50",
+		"kit": true,
+		"runtime": {
+			"nodes": 30,
+			"meshes": 30,
+			"primitives": 30,
+			"triangles": 8799,
+			"vertices": 5470,
+			"materials": 1,
+			"textures": [],
+			"animations": [],
+			"size": [
+				6.88,
+				10.71,
+				6.81
+			]
+		}
+	},
+	{
 		"id": "sdf1b",
 		"title": "Macross SDF-1 Low-poly (CGTrader)",
 		"source": "assets/private/sdf1_cgtrader/SDF-1 fbx/SDF-1.FBX",

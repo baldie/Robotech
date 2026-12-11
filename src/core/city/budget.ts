@@ -22,6 +22,7 @@ const REACH: Readonly<Record<string, number>> = {
 	suv: 130,
 	lights: 90,
 	trees: 70,
+	grove: 70,
 	street: 60,
 	vending: 160,
 	boxes: 110,
@@ -38,6 +39,10 @@ export const LOW_POWER_REACH = 0.6;
  * triangle of it (#330); only these are simplified (tools/assets/kits.ts).
  */
 const CAR_HULL = [{ suffix: '.far', reach: 300 }] as const;
+const TREE_STAND_INS = [
+	{ suffix: '.mid', reach: 220 },
+	{ suffix: '.far', reach: 1100 }
+] as const;
 
 const STAND_INS: Readonly<Record<string, readonly { suffix: string; reach: number }[]>> = {
 	// A box hull past the car's own reach, so it does not pop in at 130 m (#330).
@@ -48,10 +53,9 @@ const STAND_INS: Readonly<Record<string, readonly { suffix: string; reach: numbe
 	suv: CAR_HULL,
 	lights: [{ suffix: '.far', reach: 380 }],
 	street: [{ suffix: '.far', reach: 180 }],
-	trees: [
-		{ suffix: '.mid', reach: 220 },
-		{ suffix: '.far', reach: 1100 }
-	]
+	trees: TREE_STAND_INS,
+	// The grove (#632): the same reaches, each stand-in no heavier than the old one's.
+	grove: TREE_STAND_INS
 };
 
 /** One stand-in drawn for an item: from `near` metres (where the one before fades) out to `reach`. */
@@ -109,6 +113,7 @@ export function reachOf(item: ItemRef, lowPower: boolean): number {
  */
 const CAST_REACH: Readonly<Record<string, number>> = {
 	trees: 260,
+	grove: 260,
 	car1: 90,
 	car2: 90,
 	car3: 90,
@@ -120,7 +125,7 @@ const CAST_REACH: Readonly<Record<string, number>> = {
 };
 
 /** A touch device shadows trees and the tall kit only, over a shorter reach. */
-const LOW_POWER_CASTERS: ReadonlySet<string> = new Set(['trees', 'lights', 'vending']);
+const LOW_POWER_CASTERS: ReadonlySet<string> = new Set(['trees', 'grove', 'lights', 'vending']);
 
 export function castReachOf(kit: string, lowPower: boolean): number {
 	if (lowPower && !LOW_POWER_CASTERS.has(kit)) return 0;

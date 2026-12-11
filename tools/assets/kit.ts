@@ -49,6 +49,9 @@ import sharp from 'sharp';
 import type { KitConfig, KitItem } from './kits';
 import { hashFile } from './manifest';
 import { checkCredit, checkLoadsInBabylon, type Finding } from './sanity';
+import { seal, unseal } from '../../src/core/sealed';
+import { loadGlbBytesInBabylon, messageOf } from './babylon';
+import { measure, readSealedManifest, SEALED_DIR, SEALED_FILE, type SealedEntry } from './sealed';
 import { compressGeometry, compressTextures, resizeTextures } from './stages';
 
 /** Under public/assets. */
@@ -75,6 +78,8 @@ export interface KitEntry {
 	/** Draw calls for one of each item: its primitives. */
 	primitives: number;
 	items: KitItemEntry[];
+	/** A sealed kit (#632): its blob is public/assets/sealed/<id>/model.bin, in sealed.json. */
+	sealed?: true;
 }
 
 const QUIET = new Logger(Logger.Verbosity.ERROR);
@@ -933,12 +938,17 @@ function countDocTriangles(doc: Document): number {
 		.reduce((n, m) => n + trianglesOf(m), 0);
 }
 
+/** sha-256 of bytes, first 16 hex characters, as manifest.ts hashFile. */
+function hashBytes(bytes: Uint8Array): string {
+	return createHash('sha256').update(bytes).digest('hex').slice(0, 16);
+}
+
 export async function bakeKit(
 	io: NodeIO,
 	kit: KitConfig,
 	repoRoot: string,
 	outDir: string
-): Promise<{ entry: KitEntry; findings: Finding[] }> {
+): Promise<{ entry: KitEntry; findings: Finding[]; sealed?: SealedEntry }> {
 	const sourcePath = join(repoRoot, kit.source);
 	const folder = kit.source.endsWith('/');
 	const sourceDir = folder ? sourcePath : dirname(sourcePath);
@@ -1006,20 +1016,58 @@ export async function bakeKit(
 		.getRoot()
 		.listMeshes()
 		.reduce((n, m) => n + m.listPrimitives().length, 0);
+	const runtime = kit.sealed ? await measure(doc) : null;
 	await compressGeometry(doc, 'draco');
 
 	const target = join(outDir, KITS_DIR, kit.id);
 	await rm(target, { recursive: true, force: true });
 	await mkdir(target, { recursive: true });
-	const written = join(target, KIT_FILE);
-	await io.write(written, doc);
+	const findings: Finding[] = [];
+	let sealed: SealedEntry | undefined;
+	if (kit.sealed) {
+		// Never written readable (#632): sealed in memory, as the SDF-1 is.
+		const glb = await io.writeBinary(doc);
+		try {
+			const loaded = await loadGlbBytesInBabylon(glb);
+			if (loaded.vertices === 0)
+				findings.push({
+					severity: 'fail',
+					check: 'babylon-load',
+					detail: `${kit.id} loaded with no geometry`
+				});
+		} catch (error) {
+			findings.push({ severity: 'fail', check: 'babylon-load', detail: messageOf(error) });
+		}
+		const blob = await seal(glb, kit.id);
+		const back = await unseal(blob, kit.id);
+		if (back.length !== glb.length || hashBytes(back) !== hashBytes(glb))
+			throw new Error(`${kit.id}: the sealed blob does not open to the bytes sealed`);
+		const sealedDir = join(outDir, SEALED_DIR, kit.id);
+		await rm(sealedDir, { recursive: true, force: true });
+		await mkdir(sealedDir, { recursive: true });
+		await writeFile(join(sealedDir, SEALED_FILE), blob);
+		sealed = {
+			id: kit.id,
+			title: kit.sealed.title,
+			source: kit.source,
+			sourceHash,
+			file: SEALED_FILE,
+			bytes: blob.length,
+			hash: hashBytes(blob),
+			plainBytes: glb.length,
+			plainHash: hashBytes(glb),
+			kit: true,
+			runtime: runtime!
+		};
+	} else {
+		const written = join(target, KIT_FILE);
+		await io.write(written, doc);
+		findings.push(...(await checkLoadsInBabylon(written)));
+	}
 	// An Asset Store pack has no licence file: the config's credit ships instead.
 	if (kit.licence !== undefined) await writeFile(join(target, 'license.txt'), kit.licence);
 	else await copyFile(join(sourceDir, 'license.txt'), join(target, 'license.txt'));
-	const findings: Finding[] = [
-		...(kit.licence !== undefined ? [] : await checkCredit(target, sourceDir)),
-		...(await checkLoadsInBabylon(written))
-	];
+	if (kit.licence === undefined) findings.push(...(await checkCredit(target, sourceDir)));
 	const outputs = (await readdir(target)).sort();
 	let bytes = 0;
 	for (const f of outputs) bytes += (await stat(join(target, f))).size;
@@ -1034,9 +1082,11 @@ export async function bakeKit(
 			sourceTriangles,
 			triangles,
 			primitives,
-			items
+			items,
+			...(kit.sealed ? { sealed: true as const } : {})
 		},
-		findings
+		findings,
+		...(sealed ? { sealed } : {})
 	};
 }
 
@@ -1045,6 +1095,8 @@ export interface KitsResult {
 	/** Private kits whose source was not here, kept as committed. */
 	kept: string[];
 	findings: { id: string; findings: Finding[] }[];
+	/** The sealed kits' entries for sealed.json (#632): baked here, or kept from it. */
+	sealed: SealedEntry[];
 }
 
 /** The committed kits.json, or none. */
@@ -1084,21 +1136,29 @@ export async function buildKits(
 	kits: readonly KitConfig[]
 ): Promise<KitsResult> {
 	const previous = await readKitsManifest(outDir);
+	const previousSealed = await readSealedManifest(outDir);
 	const entries: KitEntry[] = [];
 	const kept: string[] = [];
 	const findings: KitsResult['findings'] = [];
+	const sealed: SealedEntry[] = [];
 	for (const kit of kits) {
 		const committed = previous.find((e) => e.id === kit.id);
+		const sealedEntry = kit.sealed ? previousSealed.find((e) => e.id === kit.id) : undefined;
 		const outputsPresent =
-			!!committed && committed.outputs.every((f) => existsSync(join(outDir, KITS_DIR, kit.id, f)));
+			!!committed &&
+			committed.outputs.every((f) => existsSync(join(outDir, KITS_DIR, kit.id, f))) &&
+			(!kit.sealed ||
+				(!!sealedEntry && existsSync(join(outDir, SEALED_DIR, kit.id, sealedEntry.file))));
 		const plan = planKit(kit, existsSync(join(repoRoot, kit.source)), committed, outputsPresent);
 		if (plan === 'keep') {
 			entries.push(committed!);
+			if (sealedEntry) sealed.push(sealedEntry);
 			kept.push(kit.id);
 			continue;
 		}
 		const baked = await bakeKit(io, kit, repoRoot, outDir);
 		entries.push(baked.entry);
+		if (baked.sealed) sealed.push(baked.sealed);
 		findings.push({ id: kit.id, findings: baked.findings });
 	}
 	entries.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -1107,5 +1167,5 @@ export async function buildKits(
 		join(outDir, KITS_DIR, KITS_MANIFEST),
 		JSON.stringify(entries, null, '\t') + '\n'
 	);
-	return { entries, kept, findings };
+	return { entries, kept, findings, sealed };
 }
