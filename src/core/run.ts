@@ -650,6 +650,8 @@ export interface RunStep {
 	readonly alerted?: 'heard' | 'spotted';
 	/** The supplies picked up this step (#443), each already in its bar. */
 	readonly supplied?: readonly Supply[];
+	/** The supplies in reach this step but left lying, their bars full (#868): for the "full" word. */
+	readonly full?: readonly Supply[];
 	/** On foot this step (#222): got out, got back in, a footfall. */
 	readonly foot?: {
 		readonly exited: boolean;
@@ -1707,6 +1709,7 @@ function steady(step: RunStep, rules: RunRules): RunStep {
  * The supplies (#443), after everything has moved: the pilot on foot, or
  * the machine on its legs, takes one within reach whose bar is short of
  * full. It fills that bar, never past its max, and is gone for the run.
+ * One in reach whose bar is full stays, and is reported (`full`, #868).
  * Never from the fighter, and never once the run has ended.
  */
 function scavenge(step: RunStep, rules: RunRules): RunStep {
@@ -1725,10 +1728,14 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 	const tuning = rules.supplies.tuning ?? SUPPLIES;
 	let { meters, shield } = run;
 	let taken: Supply[] | null = null;
+	let full: Supply[] | null = null;
 	for (const s of run.supplies) {
 		if (!reaches(s, at, afoot, tuning)) continue;
 		const charge = rules.shield ? shieldFraction(shield, run.clock, rules.shield) : 1;
-		if (!supplyWanted(s.kind, meters, charge)) continue;
+		if (!supplyWanted(s.kind, meters, charge)) {
+			(full ??= []).push(s);
+			continue;
+		}
 		const fill = tuning.fill[s.kind];
 		if (s.kind === 'fuel') meters = { ...meters, fuel: fillBar(meters.fuel, fill) };
 		else if (s.kind === 'missiles' || s.kind === 'dumbfire')
@@ -1736,9 +1743,14 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 		else if (rules.shield) shield = restoreShield(shield, fill, run.clock, rules.shield);
 		(taken ??= []).push(s);
 	}
-	if (!taken) return step;
+	if (!taken) return full ? { ...step, full } : step;
 	const supplies = run.supplies.filter((s) => !taken.includes(s));
-	return { ...step, run: { ...run, meters, shield, supplies }, supplied: taken };
+	return {
+		...step,
+		run: { ...run, meters, shield, supplies },
+		supplied: taken,
+		...(full ? { full } : {})
+	};
 }
 
 /**
