@@ -22,7 +22,8 @@ describe("the gun's overheat sounds (#799)", () => {
 		);
 		for (const name of OVERHEAT_CLIP_NAMES) {
 			expect(OVERHEAT_LUFS[name]).toBeLessThan(-16);
-			const peak = OVERHEAT_CLIPS[name].peakDb - OVERHEAT_HEADROOM_DB + 20 * Math.log10(overheatGain(name));
+			const peak =
+				OVERHEAT_CLIPS[name].peakDb - OVERHEAT_HEADROOM_DB + 20 * Math.log10(overheatGain(name));
 			expect(peak).toBeLessThan(0);
 		}
 	});

@@ -191,7 +191,12 @@ describe('the run meters (#442)', () => {
 		it('a held trigger on the lock sounds once, not every step', () => {
 			const r = rules();
 			const burst = cues(landedRun(r), pilot({ fire: () => true }), 7 * SECOND, r);
-			const held = cues({ ...burst.run, meters: { ...burst.run.meters!, gunHeld: false } }, pilot({ fire: () => true }), SECOND / 2, r);
+			const held = cues(
+				{ ...burst.run, meters: { ...burst.run.meters!, gunHeld: false } },
+				pilot({ fire: () => true }),
+				SECOND / 2,
+				r
+			);
 			expect(held.out.filter((c) => c.cue === 'dry')).toHaveLength(1);
 		});
 
