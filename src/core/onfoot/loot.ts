@@ -25,11 +25,12 @@ export const LOOT_KINDS: readonly LootKind[] = [
 	'toolkit'
 ];
 
-/** What the radar marks (#654): a pickup by its kind, or a foe. */
-export type RadarKind = LootKind | 'foe';
+/** What the radar marks: a pickup by its kind, a foe (#654), or the spare Veritech waiting at its bay (#676). */
+export type RadarKind = LootKind | 'foe' | 'spare';
 
 /** A radar mark's shape on the pilot's storey: told apart by shape as well as colour. */
-export type LootShape = 'dot' | 'square' | 'diamond' | 'ring' | 'star' | 'plus' | 'wedge';
+export type LootShape =
+	'dot' | 'square' | 'diamond' | 'ring' | 'star' | 'plus' | 'wedge' | 'fighter';
 
 /*
  * Taste call (taste:ui, #556; a guess not yet seen by David, Taste.md): one
@@ -64,11 +65,25 @@ export const FOE_LOOK: { readonly colour: string; readonly shape: LootShape } = 
 	shape: 'wedge'
 };
 
-/** How the radar draws a kind (#556, #654). */
+/*
+ * Taste call (taste:ui, #676; a guess, not yet seen by David): the spare
+ * Veritech on the radar is the fighter's plan, the same symbol as its mark on
+ * screen (ui/hud/machineMark, theme.css), in a deep amber. The screen mark's
+ * own amber is protoculture's on the scope, so the radar's is darker and more
+ * orange: still the spare's family, but loot.test.ts holds it ΔE 13 from every
+ * pickup and the foe under the same three simulations (the nearest, about 15,
+ * is protoculture for a deuteranope, and the shape tells those two apart).
+ */
+export const SPARE_LOOK: { readonly colour: string; readonly shape: LootShape } = {
+	colour: '#e08000',
+	shape: 'fighter'
+};
+
+/** How the radar draws a kind (#556, #654, #676). */
 export const radarLook = (
 	kind: RadarKind
 ): { readonly colour: string; readonly shape: LootShape } =>
-	kind === 'foe' ? FOE_LOOK : LOOT_LOOK[kind];
+	kind === 'foe' ? FOE_LOOK : kind === 'spare' ? SPARE_LOOK : LOOT_LOOK[kind];
 
 /** A kind's colour as sRGB, 0 to 1 a channel, for a shader. */
 export function lootRgb(kind: LootKind): [number, number, number] {
