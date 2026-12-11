@@ -55,10 +55,12 @@ export function hazardsLit<K>(sounding: readonly Sounding<K>[], now: number): Se
 }
 
 /**
- * Car hazard lights (#807): standard, `?hazards=off` the kill switch. A `view`
- * switch: it changes only what a dented car shows, never the rules.
+ * Car hazard lights (#807): off until David has played them, switched on in
+ * Options > Experimental (core/experiments), whose word is `?hazards=on`.
+ * `?hazards=off`, or no word, leaves them off. A `view` switch: it changes
+ * only what a dented car shows, never the rules.
  */
 export function pickHazards(search: string): boolean {
 	const raw = new URLSearchParams(search).get('hazards')?.trim().toLowerCase();
-	return !(raw === 'off' || raw === '0' || raw === 'false');
+	return raw === 'on' || raw === '1' || raw === 'true';
 }

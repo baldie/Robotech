@@ -98,7 +98,7 @@ export function createBreakablesKit(
 	}: {
 		lowPower: boolean;
 		alarms?: boolean;
-		/** Car hazard lights (#807): a sounding car's lamps blink with its alarm; off with `?hazards=off`. */
+		/** Car hazard lights (#807): a sounding car's lamps blink with its alarm. Off unless Experimental turns it on. */
 		hazards?: boolean;
 		/** Burning trees (#480): their smoke, or null with `?treefire=off`. */
 		fire?: TreeFireView | null;

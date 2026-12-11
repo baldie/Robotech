@@ -348,7 +348,7 @@ export function loadCityBiome(
 		? createBreakablesKit(props, {
 				lowPower,
 				alarms: pickCarAlarm(search),
-				// Car hazard lights (#807): standard, `?hazards=off` the kill switch.
+				// Car hazard lights (#807): Options > Experimental, off by default (`?hazards=on`).
 				hazards: pickHazards(search),
 				blast: carFires,
 				fire: pickTreeFire(search)
