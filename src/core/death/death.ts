@@ -119,6 +119,11 @@ export interface Mia {
 	readonly afoot: boolean;
 	/** The machine, or the pilot, when it happened. */
 	readonly at: Vec3;
+	/**
+	 * Where the intruder was when its shot landed the killing blow (#771), for
+	 * the MIA camera to turn toward; null when nothing of the intruder's did it.
+	 */
+	readonly from: Vec3 | null;
 }
 
 export interface DeathState {
@@ -142,21 +147,30 @@ export function hullStruck(
 	death: DeathState,
 	clock: number,
 	at: Vec3,
-	tuning: DeathTuning
+	tuning: DeathTuning,
+	from: Vec3 | null = null
 ): DeathState {
 	if (death.mia || clock - death.hitAt < tuning.hullGapMs - 1e-6) return death;
 	const hits = Math.min(tuning.hullHits, death.hits + 1);
 	return {
 		hits,
 		hitAt: clock,
-		mia: hits >= tuning.hullHits ? { atMs: clock, afoot: false, at: { ...at } } : null
+		mia:
+			hits >= tuning.hullHits
+				? { atMs: clock, afoot: false, at: { ...at }, from: from && { ...from } }
+				: null
 	};
 }
 
 /** The pilot is hit on foot at `clock`: MIA at once. */
-export function pilotKilled(death: DeathState, clock: number, at: Vec3): DeathState {
+export function pilotKilled(
+	death: DeathState,
+	clock: number,
+	at: Vec3,
+	from: Vec3 | null = null
+): DeathState {
 	if (death.mia) return death;
-	return { ...death, mia: { atMs: clock, afoot: true, at: { ...at } } };
+	return { ...death, mia: { atMs: clock, afoot: true, at: { ...at }, from: from && { ...from } } };
 }
 
 /** Shortest distance from `p` to the segment `a`-`b`. */
@@ -175,6 +189,8 @@ export interface FireOn {
 	readonly from: Vec3 | null;
 	/** How far off the nearest of them came from, metres (#692: a stray from afar); Infinity for none. */
 	readonly range: number;
+	/** Where the first round that landed was fired from (#771); null for none, or for a shell (its gun is not in it). */
+	readonly source: Vec3 | null;
 }
 
 /**
@@ -216,6 +232,7 @@ export function fireOnMachine(
 ): FireOn {
 	let damage = 0;
 	let from: Vec3 | null = null;
+	let source: Vec3 | null = null;
 	let range = Infinity;
 	for (const shot of shots) {
 		if (shot.kind !== 'pulse' || segmentDistance(shot.from, shot.to, at) > tuning.craftRadius)
@@ -224,6 +241,7 @@ export function fireOnMachine(
 		if (kneeling?.behind?.(shot.from)) continue;
 		damage += tuning.roundDamage;
 		from ??= toward(at, shot.from);
+		source ??= shot.from;
 		range = Math.min(range, length(sub(shot.from, at)));
 	}
 	for (const blast of blasts) {
@@ -233,7 +251,7 @@ export function fireOnMachine(
 		from ??= toward(at, blast);
 		range = Math.min(range, length(sub(blast, at)));
 	}
-	return { damage, from, range };
+	return { damage, from, range, source };
 }
 
 /**
@@ -247,11 +265,25 @@ export function fireKillsPilot(
 	soles: Vec3,
 	tuning: DeathTuning
 ): boolean {
+	return pilotKiller(shots, blasts, soles, tuning) !== null;
+}
+
+/**
+ * What killed the pilot (#771): null when nothing did; else `from`, where the
+ * round that did it was fired (null for a shell: only where it burst is known).
+ */
+export function pilotKiller(
+	shots: readonly RoamShot[],
+	blasts: readonly Vec3[],
+	soles: Vec3,
+	tuning: DeathTuning
+): { readonly from: Vec3 | null } | null {
 	const middle = { x: soles.x, y: soles.y + 0.9, z: soles.z };
-	return (
-		shots.some((s) => segmentDistance(s.from, s.to, middle) <= tuning.footRadius) ||
-		blasts.some((b) => length(sub(b, middle)) <= tuning.footBlastRadius)
-	);
+	const shot = shots.find((s) => segmentDistance(s.from, s.to, middle) <= tuning.footRadius);
+	if (shot) return { from: shot.from };
+	return blasts.some((b) => length(sub(b, middle)) <= tuning.footBlastRadius)
+		? { from: null }
+		: null;
 }
 
 function toward(at: Vec3, source: Vec3): Vec3 {
@@ -278,6 +310,12 @@ export function msSinceMia(death: DeathState, clock: number): number | null {
 export function canRetry(death: DeathState, clock: number, tuning: DeathTuning): boolean {
 	const ms = msSinceMia(death, clock);
 	return ms !== null && ms >= tuning.promptMs;
+}
+
+/** The MIA camera turns to the killer (#771, standard): `?miaturn=off` is its kill switch. */
+export function pickMiaTurn(search: string): boolean {
+	const word = new URLSearchParams(search).get('miaturn')?.trim().toLowerCase();
+	return !(word === 'off' || word === '0' || word === 'false');
 }
 
 /** Death (#441, standard since #619): the tuning; null with `?death=off` (deathless, as before). */
