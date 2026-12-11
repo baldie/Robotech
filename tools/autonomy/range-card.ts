@@ -3,7 +3,7 @@
 // (tools/visual/capture.ts), so every cell is the same frame of the same pose.
 //
 //   npx tsx tools/autonomy/range-card.ts <out.png> <query>=<caption> [<query>=<caption> …]
-//   e.g. range-card.ts panels.png "panels=old=Today" "panels=a=A Machined"
+//   e.g. range-card.ts tone.png "sdf1tone=off=Baked" "sdf1tone=2.5=Lifted"
 //
 // The shots: the spawn view (`intro=0`), a close pass about 150 m off the
 // Prometheus's flank (`at=close`), and the deck shot after the launch press.

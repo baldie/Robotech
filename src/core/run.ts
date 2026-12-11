@@ -263,7 +263,7 @@ export interface RunRules {
 	/** `?mission=entry` starts with the breach open (sequencer pickMissionStart); free flight if absent. */
 	readonly missionStart?: MissionStart;
 	/**
-	 * The SDF-1 the mission plays on (#589, mission/breach.ts sdf1Layout): its
+	 * The SDF-1 the mission plays on (#589, mission/breach.ts NEW_SDF1_LAYOUT): its
 	 * breach, the way in and the hull's box, matching `hull`. The standard
 	 * ship's if absent.
 	 */

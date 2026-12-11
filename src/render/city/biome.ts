@@ -35,7 +35,6 @@ import {
 	pickBillboard,
 	pickTallLobbies,
 	pickSlantRoof,
-	pickAvenue,
 	pickTrees,
 	wantsInterior
 } from '../../core/city/pick';
@@ -263,8 +262,8 @@ export function loadCityBiome(
 	// Repair (#446): a few buildings become UN Spacy depots. Off, the city is as it was.
 	const repairOn = pickRepair(search);
 	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.
-	// The diagonal avenue and the superblocks (#664): standard; `?avenue=off` is the plain grid.
-	const laid = macrossCity(seed, { avenue: pickAvenue(search) });
+	// The diagonal avenue and the superblocks (#664) are the city's own.
+	const laid = macrossCity(seed);
 	const lobbied = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
 	// Slanted roofs built honestly (#714): standard; `?slantroof=old` the old shortcut.
 	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;

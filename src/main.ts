@@ -6,7 +6,7 @@ import { createArcadeModel } from './core/flight/arcade';
 import { createGraze, defaultGrazeTuning } from './core/collision/graze';
 import { pickFighterShape } from './core/collision/fighterShape';
 import { hullProxies } from './core/collision/sdf1b';
-import { pickSdf1, pickSpawn } from './core/sdf1';
+import { pickSpawn } from './core/sdf1';
 import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chase';
 import { leanOrientation, stepLean } from './core/camera/roll';
 import {
@@ -138,7 +138,7 @@ import {
 	tookOff
 } from './core/audio/film';
 import { createReadySignal } from './ui/ready';
-import { sdf1Layout } from './core/mission/breach';
+import { NEW_SDF1_LAYOUT } from './core/mission/breach';
 import { doorsClosed } from './core/mission/doors';
 import { heldView, startHold, type Hold } from './core/camera/hold';
 import { createTargetMarker } from './ui/hud/targetMarker';
@@ -693,13 +693,11 @@ let liveIntruderAi = pickIntruderAi(search);
 if (aiEdit && liveIntruderAi) {
 	liveIntruderAi = { ...liveIntruderAi, behaviour: pickBehaviour(search, browserStore()) };
 }
-// The SDF-1: the new one (#282, standard since #595), or the old one (Options >
-// Experimental > Old SDF-1, #589). Its hull, breach and way in go together.
-const sdf1 = pickSdf1(search);
-const hull = hullProxies(sdf1);
+// The SDF-1 (#282, standard since #595): its hull, breach and way in go together.
+const hull = hullProxies();
 const spaceRules: RunRules = {
 	fly: createArcadeModel(flightTuning),
-	ship: sdf1Layout(sdf1),
+	ship: NEW_SDF1_LAYOUT,
 	hull: {
 		sealed: createGraze(hull.sealed, grazeTuning),
 		open: createGraze(hull.open, grazeTuning)
@@ -870,7 +868,7 @@ const missileView = createMissileView(game.scene, { lowPower: isLowPower() });
 const graze = createGrazeFeedback(game.scene, city ? city.proxies : hull.open, grazeTuning);
 game.mission.onGlint(() => engineSound.glint());
 // The SDF-1's pinpoint barrier (#265, kept by David 2026-12-09): space only.
-const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower(), model: sdf1 });
+const barrier = barrierFor(game.scene, biome === 'city', { lowPower: isLowPower() });
 const shield = shieldOn ? createShieldBubble(game.scene, shieldTuning, grazeTuning.radius) : null;
 // The catapult's shudder (#168): ?shudder=<scale> or off; a quarter for reduced motion.
 const shudder = pickShudderScale(search, prefersReducedMotion());
