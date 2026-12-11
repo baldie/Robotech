@@ -69,13 +69,14 @@ import type { createLearned as createLearnedType } from './core/mind/learned';
 import type { Net } from './core/mind/net';
 import { ALERT, alertEnabled } from './core/guide/alert';
 import {
-	CASSETTE,
 	cassetteEnabled,
+	cassetteTuning,
 	cassetteOffer,
 	cutsceneOn,
 	shotView
 } from './core/cassette/cassette';
 import { musicDuck } from './core/audio/cassetteSong';
+import { songVerbEnabled } from './core/audio/songVerb';
 import type { CassetteAudio } from './ui/cassetteAudio';
 import type { CassetteView } from './render/city/cassetteView';
 import type { CassetteSites } from './core/cassette/sites';
@@ -275,6 +276,7 @@ import {
 } from './core/feel/hitstop';
 import { createImpactFrame } from './ui/hud/impactFrame';
 import { createMia } from './ui/hud/mia';
+import { miaTurnProgress, turnToKiller } from './core/camera/miaTurn';
 import { miaHushed, pickMiaHush } from './core/audio/miaHush';
 import { pickBlastDoors } from './core/audio/blastDoors';
 import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
@@ -292,6 +294,8 @@ import {
 	miaSimScale,
 	msSinceMia,
 	pickDeath,
+	pickMiaTurn,
+	hullStruck,
 	pilotKilled
 } from './core/death/death';
 import { createInkPanel } from './render/inkPanel';
@@ -426,6 +430,8 @@ const shieldOn = pickShield(search);
 const death = pickDeath(search);
 // MIA silences every environmental sound (#637, standard): `?miahush=off` is its kill switch.
 const miaHushOn = pickMiaHush(search);
+// The MIA camera turns to face the intruder whose shot killed you (#771, standard): `?miaturn=off` is its kill switch.
+const miaTurnOn = pickMiaTurn(search);
 // The blast doors on the end wall sound as they open (#658, standard): `?doorsfx=off` is its kill switch.
 const blastDoorsOn = pickBlastDoors(search);
 // David's shield hit (#720, standard) on each hit the shield absorbs: `?shieldsfx=off` is its kill switch.
@@ -657,7 +663,7 @@ function reachFinder(city: CityBiome): ReachFinder | null {
 function cassetteRules(city: CityBiome, afoot: boolean): NonNullable<RunRules['cassette']> | null {
 	if (!cassetteOn || !afoot) return null;
 	const sites = city.cassette.sites();
-	return sites ? { sites, tops: city.cassette.tops, tuning: CASSETTE } : null;
+	return sites ? { sites, tops: city.cassette.tops, tuning: cassetteTuning(search) } : null;
 }
 // The AI behaviour editor (#286, Options > Experimental): with it on, the intruder
 // flies the stored table, and edits swap it at once. Off, the shipped table, always.
@@ -671,6 +677,8 @@ const hearing = alertEnabled(search);
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
+// Its ghost-town reverb (#748, `?songverb=off` the kill switch): the song echoes off the empty city.
+const songVerbOn = songVerbEnabled(search);
 // Repair (#446, Options > Experimental): UN Spacy depots stand in the city; a
 // toolkit from one, carried back on foot, mends the hull while a button is held.
 const repairOn = pickRepair(search);
@@ -1431,7 +1439,7 @@ function footSteer(pilot: Pilot | null): FootIntent | null {
 /** Minmei's cassette's cutscene (#450): its camera while it runs, else null. */
 function cassetteShot(alpha: number) {
 	const c = run.cassette;
-	if (!c?.shot || !cutsceneOn(c, run.clock)) return null;
+	if (!c?.shot || !cutsceneOn(c, run.clock, rules.cassette?.tuning)) return null;
 	const foe = c.shot.foe === 0 ? run.lead : (run.waves?.escorts[c.shot.foe - 1] ?? null);
 	if (!foe) return null;
 	const at = {
@@ -1562,7 +1570,7 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 		cassetteAudioAsked = true;
 		void import('./ui/cassetteAudio')
 			.then(({ createCassetteAudio }) => {
-				cassetteAudio = createCassetteAudio(engineSound);
+				cassetteAudio = createCassetteAudio(engineSound, { verb: songVerbOn });
 			})
 			.catch((error: unknown) => console.error("Minmei's cassette could not load", error));
 	}
@@ -1579,7 +1587,7 @@ function exitOffer(): ExitOffer {
 	const tape = rules.cassette
 		? cassetteOffer(run.cassette, rules.cassette.sites, run.foot?.position ?? null)
 		: null;
-	if (tape) return cutsceneOn(run.cassette, run.clock) ? null : tape;
+	if (tape) return cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning) ? null : tape;
 	// Repair (#446): beside a depot's rack, take a toolkit; beside the damaged Veritech, hold.
 	const fix = repairNow(run, rules);
 	if (fix) return fix;
@@ -2144,6 +2152,20 @@ engine.runRenderLoop(() => {
 	impactFrame.show(impact);
 	// What is still in the air when MIA (#460): slowed, then frozen with the
 	// frame; the sounds keep the real time. Alive, both are the frame's own.
+	// A headless check's hand on the trigger (tools/dev only, #771): an intruder's killing shot from `__robotechKill` metres off.
+	if (import.meta.env.MODE !== 'production' && rules.death && !run.death.mia) {
+		const kill = (globalThis as { __robotechKill?: Vec3 }).__robotechKill;
+		const body = run.foot ? run.foot.position : run.craft.position;
+		if (kill) {
+			const from = { x: body.x + kill.x, y: body.y + kill.y, z: body.z + kill.z };
+			let dead = run.death;
+			if (run.foot) dead = pilotKilled(dead, run.clock, body, from);
+			else
+				for (let i = 0; i < rules.death.hullHits; i++)
+					dead = hullStruck(dead, run.clock + i * 1e4, body, rules.death, from);
+			run = { ...run, death: dead.mia ? { ...dead, mia: { ...dead.mia, atMs: run.clock } } : dead };
+		}
+	}
 	const down = rules.death ? msSinceMia(run.death, run.clock) : null;
 	// MIA silences the world (#637): the killing blow's explosion aside, until the next run.
 	const hushed = miaHushed(miaHushOn, down);
@@ -2655,6 +2677,9 @@ engine.runRenderLoop(() => {
 	const spareKit = (arrivalCity?.city ?? city)?.spare ?? null;
 	if (bay && spareKit) bayView ??= spareKit.view();
 	bayView?.frame(bay, bay && spareTuning ? riseOf(bay, fxClock, spareTuning) : null, view.eye);
+	// MIA (#771): the seat swings about the dead machine to face whoever fired the killing shot.
+	const miaProgress = miaTurnOn ? miaTurnProgress(down, prefersReducedMotion()) : 0;
+	const miaView = <V extends ChaseView>(v: V): V => turnToKiller(v, run.death.mia, miaProgress);
 	// The draw's own clocks (the city's smoke, the tram) slow and freeze with MIA (#460).
 	frameClock.scaled(miaFxScale(down), () =>
 		game.render(
@@ -2669,10 +2694,12 @@ engine.runRenderLoop(() => {
 			// On foot (#222), the shoulder camera.
 			// ?seat= (debug) keeps the machine in view with the pilot out, for a capture.
 			// ?kit= (#436): a free eye on a kit's items.
-			city?.interior?.view(dt) ??
-				city?.kitViewer?.view(dt) ??
-				(seat === null ? (tapeShot ?? footView) : null) ??
-				view,
+			miaView(
+				city?.interior?.view(dt) ??
+					city?.kitViewer?.view(dt) ??
+					(seat === null ? (tapeShot ?? footView) : null) ??
+					view
+			),
 			thrust,
 			run.gear && gearPose(run.gear.extension),
 			run.mode &&

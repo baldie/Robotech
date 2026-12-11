@@ -105,6 +105,8 @@ import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './gua
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import { clearLine, noises, type Noise } from './guide/alert';
 import {
+	beatEnds,
+	beatOver,
 	createCassette,
 	cassetteOffer,
 	cutsceneOn,
@@ -184,8 +186,8 @@ import type * as OnFootCode from './onfoot';
 import type { FootIntent, FootSurroundings, Pilot, PilotTuning } from './onfoot';
 import {
 	createDeath,
-	fireKillsPilot,
 	fireOnMachine,
+	pilotKiller,
 	type Kneeling,
 	hullStruck,
 	pilotKilled,
@@ -876,8 +878,9 @@ export function silenceStereo(run: Run): Run {
 /**
  * Minmei's song (#450), last: the stereo destroyed by what blew up beside it
  * this step (the song cuts out, and every held Zentraedi wakes); else, while
- * it plays, every Zentraedi in earshot not yet held, or woken, is held. The
- * step it is put on, the nearest held is the cutscene's.
+ * it plays and once it has played alone its beat (#748), every Zentraedi in
+ * earshot not yet held, or woken, is held. The step the beat ends, the
+ * nearest held is the cutscene's.
  */
 function song(step: RunStep, rules: CassetteRules): RunStep {
 	const { run } = step;
@@ -890,6 +893,8 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	const event = step.cassette ?? { taken: false, played: false, silenced: false };
 	if (stereoBlown(stereo, killed, dumbs, tuning))
 		return { ...step, run: silenceStereo(run), cassette: { ...event, silenced: true } };
+	// The song plays alone for its beat first (#748): nobody notices it yet.
+	if (!beatOver(c, run.clock, tuning)) return step;
 	const take = (foe: Lead | null, slot: number): Lead | null => {
 		if (!foe || foe.transfix || foe.drop || !engaged(foe)) return foe;
 		if (!hearsSong(foe.position, sites, tuning)) return foe;
@@ -898,8 +903,8 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	const lead = take(run.lead, 0);
 	const escorts = run.waves?.escorts.map((e, k) => take(e, k + 1)!) ?? null;
 	let cassette = c;
-	if (step.cassette?.played) {
-		// The cutscene's: the nearest the song took.
+	if (beatEnds(c, run.clock, STEP_MS, tuning)) {
+		// The cutscene's: the nearest the song took, the step its beat ends.
 		const all = [lead, ...(escorts ?? [])];
 		let best = -1;
 		let gap = Infinity;
@@ -1248,8 +1253,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 	const blasts = step.intruderFire?.blasts ?? [];
 	let parked = step.parked ?? null;
 	if (run.foot) {
-		if (fireKillsPilot(shots, blasts, run.foot.position, tuning))
-			death = pilotKilled(death, run.clock, run.foot.position);
+		const killer = pilotKiller(shots, blasts, run.foot.position, tuning);
+		if (killer)
+			death = pilotKilled(
+				death,
+				run.clock,
+				run.foot.position,
+				killer.from ?? nearestFoe(run, run.foot.position)
+			);
 		else if (run.hangar && !untouched(run.hangar) && (shots.length || blasts.length)) {
 			// The parked Veritech (#451); never the spare before it is first boarded (#674): its shield, then its hull, as if the pilot were in it.
 			const blow = fireOnMachine(shots, blasts, run.craft.position, tuning);
@@ -1272,7 +1283,13 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 				}
 				let lost: Vec3 | null = null;
 				if (down) {
-					const struck = hullStruck(death, run.clock, run.craft.position, tuning);
+					const struck = hullStruck(
+						death,
+						run.clock,
+						run.craft.position,
+						tuning,
+						blow.source ?? nearestFoe(run, run.craft.position)
+					);
 					if (struck.mia && !death.mia) {
 						lost = { ...run.craft.position };
 						const spare = (run.hangar?.spares ?? 0) > 0 ? spareUp(run, lost, rules) : null;
@@ -1306,7 +1323,14 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 				hit ??= struck.hit;
 				down = struck.hit.down;
 			}
-			if (down) death = hullStruck(death, run.clock, run.craft.position, tuning);
+			if (down)
+				death = hullStruck(
+					death,
+					run.clock,
+					run.craft.position,
+					tuning,
+					blow.source ?? nearestFoe(run, run.craft.position)
+				);
 		}
 	}
 	if (death === run.death && hit === step.hit && run === step.run) return step;
@@ -1319,6 +1343,24 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 		...(hull || mia ? { death: { hull, mia } } : {}),
 		...(parked ? { parked } : {})
 	};
+}
+
+/**
+ * The nearest live intruder to `at` (#771): where a shell's gun was, since a
+ * burst only says where it landed.
+ */
+function nearestFoe(run: Run, at: Vec3): Vec3 | null {
+	let best: Vec3 | null = null;
+	let bestD = Infinity;
+	for (const foe of [run.lead, ...(run.waves?.escorts ?? [])]) {
+		if (!foe || !leadAlive(foe)) continue;
+		const d = length(sub(foe.position, at));
+		if (d < bestD) {
+			bestD = d;
+			best = foe.position;
+		}
+	}
+	return best;
 }
 
 /** Kneeling in cover (#689): what is between a burst and the machine, by the city the intruder roams. */
