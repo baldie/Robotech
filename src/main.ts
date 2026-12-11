@@ -2990,6 +2990,8 @@ engine.runRenderLoop(() => {
 		cityAudio?.hear(breakables.frame(frozen || paused ? 0 : fxDt, view.eye));
 		// Cars a Battloid flipped (#704): rolled as the run has them.
 		drawFlips(breakables, view.eye);
+		// A round striking a car (#890): its spark, so every hit reads as one.
+		for (const at of breakables.takeSparks()) graze.spark(at, CAR_BLAST.sparkSize);
 		// A car going up (#479): the star, the bang from where it stood, and the blast on the street round it.
 		const blasts = breakables.takeBlasts();
 		if (blasts.length) {
