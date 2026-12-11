@@ -124,8 +124,19 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		on: 'on',
 		label: 'Learned enemies',
 		about:
-			'The Regult battle pods think with a small neural net trained in the city, not hand-written rules. Their eyes, ears and legs are built; what they do with them was learned',
+			'The Regult battle pods think with a small neural net trained in the city, not hand-written rules. Their eyes, ears and legs are built; what they do with them was learned. With nothing seen or heard they roam the streets by the rules, and hold their fire',
 		issue: 627
+	}),
+	// `?nearradar=off` (core/onfoot/radar pickNearRadar, render/city/biome cassetteKit): the
+	// near radar is the standard since #690 (only the nearest 3 protoculture, the disc and
+	// the stereo always marked); this brings back the #654 radar to compare, until decided.
+	toggle({
+		param: 'nearradar',
+		on: 'off',
+		label: 'Old radar',
+		about:
+			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
+		issue: 690
 	}),
 	// `?trees=old` (core/city/pick pickTrees, core/city/dressing pickTree): the grove, Lux
 	// Art Studios' ten trees sealed (#632), is the standard; this brings back the old
@@ -137,20 +148,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"Macross City's trees from before the Lux Art Studios grove: the old pines and firs, standing in the same spots",
 		issue: 632
-	}),
-	// `?hud=full` (ui/hud/hudLook pickHud, main.ts <html data-hud>, ui/theme.css): the
-	// compact phone HUD is the standard since #687; this brings back the HUD as it
-	// was on a phone, to compare. Desktop is the same either way.
-	choice({
-		param: 'hud',
-		label: 'Phone HUD',
-		about:
-			'On a phone on its side: the compact cockpit tucked into the corners, or the full-size HUD from before',
-		issue: 687,
-		options: [
-			{ value: 'compact', label: 'Compact' },
-			{ value: 'full', label: 'Full' }
-		]
 	})
 ];
 

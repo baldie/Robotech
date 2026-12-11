@@ -10,10 +10,15 @@
  *   and so sets its alarm off). Both walk the street grid.
  * - **Car alarms** are world sounds: a car the Regult or the Veritech crushes
  *   sounds for `CAR_ALARM.runMs` (core/audio/carAlarm) and carries `ALARM_REACH`.
+ * - **Or no one to find** (#697): the pilot hides indoors, 900 to 1,800 m
+ *   off, still and silent, for a longer episode. The game has long spells
+ *   like that, and a mind that never met one camped in a block and fired at
+ *   nothing.
  * - **The drives** (the whole reward): hunt (time with the quarry in its
  *   eyes, rounds that strike it, and a bonus for bringing it down), survive (what the Veritech's fire
- *   takes off it, and going down), and curiosity (city cells its eyes reach
- *   for the first time this episode).
+ *   takes off it, and going down), curiosity (city cells its feet reach for
+ *   the first time this episode, and a little for the cells its eyes reach),
+ *   and thrift (each round costs a little: its guns are not free, #697).
  *
  * Deterministic for a given net and scenario: a seeded generator, no clock.
  */
@@ -47,18 +52,34 @@ export const DRIVES = {
 	death: 3,
 	/** A decision with the quarry in its eyes: hunting starts with finding. */
 	sight: 0.02,
-	/** A city cell its eyes reach for the first time this episode. */
-	novel: 0.01
+	/**
+	 * A city cell its eyes reach for the first time this episode. Small: turning
+	 * on the spot sweeps new cells as well as walking does (#697).
+	 */
+	novel: 0.002,
+	/** A city cell its feet reach for the first time this episode (#697): going somewhere new. */
+	roam: 0.15,
+	/**
+	 * A round it fires, whatever it strikes (#697): a little, so it does not
+	 * hold the trigger down all the while it has a cue. At 0.01 with no trigger
+	 * discipline it learned never to fire.
+	 */
+	round: 0.002
 } as const;
 
 export const SIM = {
 	seconds: 60,
+	/** An episode with no one to find runs this long, seconds (#697). */
+	absentSeconds: 120,
+	/** With no one to find, the pilot hides indoors this far off, metres. */
+	hideout: [900, 1800] as const,
 	/** Car alarms carry this far, metres (core/audio/carAlarm fades to nothing at 600). */
 	alarmReach: 450,
 	/** The quarry starts this far off, metres. */
 	spawn: [150, 600] as const,
-	/** The curiosity grid, metres. */
+	/** The curiosity grids, metres: what its eyes reach, and where its feet go. */
 	cell: 40,
+	walkCell: 80,
 	pilot: { walk: 3.5, run: 7, sees: 220, hp: 12, fleeMs: 4000 },
 	veritech: {
 		walk: 9,
@@ -78,7 +99,8 @@ export const SIM = {
 	}
 } as const;
 
-export type QuarryKind = 'pilot' | 'veritech';
+/** The pilot on foot, the Veritech, or no one it can find: the pilot hidden indoors far off (#697). */
+export type QuarryKind = 'pilot' | 'veritech' | 'absent';
 
 export interface Scenario {
 	readonly seed: number;
@@ -102,6 +124,8 @@ export interface Episode {
 	readonly hits: number;
 	readonly kills: number;
 	readonly cells: number;
+	/** Cells its feet reached (#697). */
+	readonly walked: number;
 	/** Decisions with the quarry in its eyes. */
 	readonly sighted: number;
 	readonly hurt: number;
@@ -161,12 +185,26 @@ function placeQuarry(w: MindWorld, rnd: () => number, from: { x: number; z: numb
 	}
 }
 
+/** The pilot hidden indoors (#697): a tall building's middle, `SIM.hideout` off `from`. */
+function hideQuarry(w: MindWorld, rnd: () => number, from: { x: number; z: number }): Mover {
+	const lots = w.solids.filter((s) => {
+		if (s.y0 > 0 || s.y1 < 12 || s.x1 - s.x0 < 10 || s.z1 - s.z0 < 10) return false;
+		const d = Math.hypot((s.x0 + s.x1) / 2 - from.x, (s.z0 + s.z1) / 2 - from.z);
+		return d >= SIM.hideout[0] && d <= SIM.hideout[1];
+	});
+	const s = lots[Math.floor(rnd() * lots.length)];
+	const x = s ? (s.x0 + s.x1) / 2 : from.x + SIM.hideout[0];
+	const z = s ? (s.z0 + s.z1) / 2 : from.z;
+	return { x, z, i: 0, j: 0, hp: 0, fleeMs: 0, clockMs: 0, strideMs: 0, firing: false };
+}
+
 /** One episode of `net` in `w`. `trace` keeps a frame a decision, for the captures. */
 export function runEpisode(net: Net, w: MindWorld, sc: Scenario, trace = false): Episode {
 	const rnd = generator(sc.seed);
 	const scratch = createScratch();
 	const kind = sc.quarry;
-	const tune = SIM[kind];
+	const absent = kind === 'absent';
+	const tune = absent ? SIM.pilot : SIM[kind];
 	// The Regult on a street corner, facing anywhere.
 	const si = 1 + Math.floor(rnd() * (w.xs.length - 2));
 	const sj = 1 + Math.floor(rnd() * (w.zs.length - 2));
@@ -174,11 +212,12 @@ export function runEpisode(net: Net, w: MindWorld, sc: Scenario, trace = false):
 	let body = createBody(start.x, REGULT.stand, start.z, rnd() * Math.PI * 2);
 	body = { ...body, grounded: true };
 	let health = 1;
-	const q = placeQuarry(w, rnd, start);
+	const q = absent ? hideQuarry(w, rnd, start) : placeQuarry(w, rnd, start);
 	q.hp = tune.hp;
 	const alarms: { x: number; z: number; ms: number; id: number }[] = [];
 	const rung = new Set<number>();
 	const seenCells = new Set<number>();
+	const walkCells = new Set<number>();
 	let hits = 0;
 	let kills = 0;
 	let hurt = 0;
@@ -189,7 +228,7 @@ export function runEpisode(net: Net, w: MindWorld, sc: Scenario, trace = false):
 	let novel = 0;
 	let sighted = 0;
 	const frames: Frame[] = [];
-	const steps = Math.round((SIM.seconds * 1000) / STEP_MS);
+	const steps = Math.round(((absent ? SIM.absentSeconds : SIM.seconds) * 1000) / STEP_MS);
 	let firedSince = false;
 	let struckSince = false;
 	let hurtSince = false;
@@ -201,11 +240,11 @@ export function runEpisode(net: Net, w: MindWorld, sc: Scenario, trace = false):
 	};
 	for (let s = 0; s < steps && !died; s++) {
 		const quarryActor: Actor =
-			kind === 'pilot'
+			kind !== 'veritech'
 				? { x: q.x, y: 0, z: q.z, height: 1.8, radius: 1, category: 'pilot' }
 				: { x: q.x, y: 0, z: q.z, height: 15, radius: 4, category: 'veritech' };
 		// The quarry's sight of the Regult.
-		const quarryEye = kind === 'pilot' ? 1.6 : 12;
+		const quarryEye = kind === 'veritech' ? 12 : 1.6;
 		const gap = Math.hypot(body.x - q.x, body.z - q.z);
 		const quarrySees =
 			s % 6 === 0
@@ -242,7 +281,9 @@ export function runEpisode(net: Net, w: MindWorld, sc: Scenario, trace = false):
 					: SIM.veritech.walk;
 		const goal = node(w, q.i, q.j);
 		const toGoal = Math.hypot(goal.x - q.x, goal.z - q.z);
-		if (toGoal < 1) {
+		if (absent) {
+			// It stays put, indoors.
+		} else if (toGoal < 1) {
 			const options = neighbours(w, q.i, q.j);
 			let pick = options[Math.floor(rnd() * options.length)]!;
 			if (q.fleeMs > 0) {
@@ -326,6 +367,9 @@ export function runEpisode(net: Net, w: MindWorld, sc: Scenario, trace = false):
 		const moved = move(body, w, STEP_MS);
 		body = moved.body;
 		maxFeet = Math.max(maxFeet, feetOf(body) - groundAt(w, body.x, body.z, -1));
+		walkCells.add(
+			(Math.floor(body.x / SIM.walkCell) + 1000) * 2000 + (Math.floor(body.z / SIM.walkCell) + 1000)
+		);
 		if (moved.fired) {
 			rounds++;
 			firedSince = true;
@@ -335,7 +379,7 @@ export function runEpisode(net: Net, w: MindWorld, sc: Scenario, trace = false):
 				q.hp--;
 				if (q.hp <= 0) {
 					kills++;
-					Object.assign(q, placeQuarry(w, rnd, body));
+					Object.assign(q, absent ? hideQuarry(w, rnd, body) : placeQuarry(w, rnd, body));
 					q.hp = tune.hp;
 				}
 			}
@@ -352,12 +396,15 @@ export function runEpisode(net: Net, w: MindWorld, sc: Scenario, trace = false):
 		DRIVES.hurt * hurt -
 		(died ? DRIVES.death : 0) +
 		DRIVES.novel * novel +
+		DRIVES.roam * walkCells.size -
+		DRIVES.round * rounds +
 		DRIVES.sight * sighted;
 	return {
 		fitness,
 		hits,
 		kills,
 		cells: novel,
+		walked: walkCells.size,
 		sighted,
 		hurt,
 		died,

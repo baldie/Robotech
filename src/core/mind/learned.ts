@@ -14,6 +14,14 @@
  * What the mind does not own, the game keeps: its health (the gun and the
  * missiles wear it down as before), the ? and ! over it (guide/alert, from
  * where its pod looks), and what its rounds hit (core/run reckon).
+ *
+ * **A mix, by hand (#697).** The mind drives while it has something to go
+ * on: it saw the pilot or the Veritech, or heard the player, in the last
+ * `MIND_HOLDS_MS`. With nothing, the rules' roam (guide/roam) walks the pod
+ * from street to street, and its eyes and ears keep reading the city every
+ * decision, so the mind takes back over the moment it senses something.
+ * Trained with no one to find, the mind learned to hold its fire but not to
+ * leave its block: it camped. Hand-coded only where it games (#627's line).
  * Engine-free.
  */
 import type { CityLayout } from '../city/layout';
@@ -22,6 +30,8 @@ import { createAlert, stepAlert, type Noise } from '../guide/alert';
 import { CREAK_IDLE, stepCreak, turnRate } from '../guide/creak';
 import type { Lead } from '../guide/lead';
 import {
+	startRoam,
+	stepRoam,
 	through,
 	type LearnedRules,
 	type Quarry,
@@ -36,6 +46,7 @@ import {
 	createBody,
 	createScratch,
 	decide,
+	cued,
 	headingOf,
 	move,
 	muzzleOf,
@@ -51,6 +62,24 @@ import { mindWorld, type MindWorld } from './world';
 export interface MindState {
 	readonly body: RegultBody;
 	readonly quietMs: number;
+	/** The rules walked it last step (#697): its body follows the lead, not the other way. */
+	readonly ruled?: boolean;
+}
+
+/**
+ * The mind drives while it saw the pilot or the Veritech, or heard the
+ * player (not a car alarm), this recently, ms (#697); the rules roam it otherwise.
+ */
+export const MIND_HOLDS_MS = 20000;
+
+/** Whether it has something to go on, for the mind to drive (#697, hand-coded). */
+export function sensing(b: RegultBody): boolean {
+	const s = MIND_HOLDS_MS / 1000;
+	return (
+		cued(b) ||
+		(b.seen !== null && b.seen.age <= s) ||
+		(b.heard !== null && !b.heard.alarm && b.heard.age <= s)
+	);
 }
 
 /** The committed mind (src/core/mind/regult-mind.json), fetched as its own chunk. */
@@ -120,6 +149,12 @@ export function createLearned(
 	};
 }
 
+/** The street the rules take it up from where the mind left it: the nearest intersection's. */
+function rejoin(lead: Lead, rules: RoamRules) {
+	const fresh = startRoam(lead, rules).roam!;
+	return { node: fresh.node, from: fresh.from, joined: false };
+}
+
 /** One fixed step of a Regult by its learned mind; null for any foe it does not drive. */
 export function stepLearned(
 	lead: Lead,
@@ -140,10 +175,46 @@ export function stepLearned(
 	};
 	const actors = actorsOf(quarry);
 	let body = was.body;
+	if (was.ruled) {
+		// The rules walked it: its body stands where the lead does, facing where it faces.
+		const v = roam.velocity;
+		body = {
+			...body,
+			x: lead.position.x,
+			y: lead.position.y,
+			z: lead.position.z,
+			yaw: Math.atan2(f.x, f.z),
+			head: 0,
+			speed: Math.hypot(v.x, v.z),
+			vy: 0,
+			grounded: lead.walker.grounded,
+			stride: lead.walker.stride
+		};
+	}
 	if (body.decideMs <= 0) {
 		const sounds: Sound[] = (quarry.noise ?? []).map((n) => soundOf(n, 'player'));
 		for (const a of alarms()) sounds.push(soundOf({ at: a.at, reach: ALARM_REACH }, 'alarm'));
 		body = decide(body, net, world, actors, sounds, healthFraction(lead.health), scratch).body;
+	}
+	if (!sensing(body)) {
+		// Nothing to go on (#697): the rules roam it, from the street it is on.
+		const street = was.ruled ? roam : { ...roam, ...rejoin(lead, rules) };
+		return stepRoam(
+			{
+				...lead,
+				roam: {
+					...street,
+					mind: {
+						body: { ...body, decideMs: body.decideMs - dtMs },
+						quietMs: was.quietMs + dtMs,
+						ruled: true
+					}
+				}
+			},
+			{ ...rules, learned: null },
+			quarry,
+			dtMs
+		);
 	}
 	const moved = move(body, world, dtMs);
 	body = moved.body;
