@@ -23,7 +23,10 @@ import {
 	shieldFraction
 } from '../collision/shield';
 import { baseMeters, METERS, pickMeters, PROTOCULTURE_TICKS, type MeterTuning } from './meters';
-import { SUPPLIES, type Supply, type SupplyKind } from './supplies';
+import { SUPPLIES, SUPPLY_KINDS, type Supply, type SupplyKind } from './supplies';
+import { createPilot } from '../onfoot/pilot';
+import { deepest, shapeOf } from '../world/contact';
+import { supplyBox } from '../world/pickups';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const street = box({ x: 0, y: -30, z: 0 }, { x: 5000, y: 30, z: 5000 });
@@ -412,6 +415,53 @@ describe('the supplies (#443)', () => {
 		const run = landed(r);
 		const step = stepRun({ ...run, supplies: [near(run, 'fuel', 40)] }, stand(), r);
 		expect(step.run.supplies).toHaveLength(1);
+	});
+
+	it('is taken by the machine on its legs in every walking form, every kind (#987)', () => {
+		const r = withSupplies(() => []);
+		const guardian = landed(r);
+		let held = 0;
+		const hold: RunInput = { ...stand(), battloid: () => held++ === 0 };
+		const battloid = play(guardian, hold, 6 * SECOND, r).run;
+		for (const [run, form] of [
+			[guardian, 'guardian'],
+			[battloid, 'battloid']
+		] as const) {
+			expect(run.mode!.form, form).toBe(form);
+			const hurt = { ...run, shield: { ...createShield(), hitAt: run.clock, spent: 4 } };
+			for (const kind of SUPPLY_KINDS) {
+				const s = { ...near(hurt, kind), y: hurt.craft.position.y - 12 };
+				const step = stepRun({ ...hurt, supplies: [s] }, stand(), r);
+				expect(step.supplied, `${form} ${kind}`).toEqual([s]);
+				expect(step.run.supplies, `${form} ${kind}`).toEqual([]);
+			}
+		}
+	});
+
+	it('is solid to the pilot on foot: walked into, every kind pushes them out, taken or left full (#987)', () => {
+		const r = withSupplies(() => []);
+		const run = landed(r);
+		const hurt = { ...run, shield: { ...createShield(), hitAt: run.clock, spent: 4 } };
+		const full = { ...run, meters: baseMeters(METERS) };
+		for (const kind of SUPPLY_KINDS)
+			for (const [base, taken] of [
+				[hurt, true],
+				[full, false]
+			] as const) {
+				// Full is a bar at its max: the shield's is never full here, a dumbfire is always wanted (#445).
+				if (!taken && (kind === 'shield' || kind === 'dumbfire')) continue;
+				const at = { x: base.craft.position.x + 40, y: 0, z: base.craft.position.z };
+				const s: Supply = { id: 3, kind, ...at, yaw: 0.5 };
+				// A step into it: the pilot stands in its middle.
+				const foot = createPilot({ ...at, x: at.x + 0.2 }, 0);
+				const before = createPilot({ ...at, x: at.x + 1.2 }, 0);
+				const step = stepRun({ ...base, foot, footBefore: before, supplies: [s] }, stand(), r);
+				const label = `${kind}, ${taken ? 'wanted' : 'full'}`;
+				const p = step.run.foot!.position;
+				const pilotBox = shapeOf('pilot', p, 0);
+				expect(deepest(pilotBox, [supplyBox(s)])?.depth ?? 0, label).toBeLessThan(1e-6);
+				expect(step.run.supplies, label).toEqual(taken ? [] : [s]);
+			}
 	});
 
 	it('is never taken by the fighter flying over', () => {

@@ -13,10 +13,11 @@ import {
 } from './ceilingDust';
 
 describe('ceiling dust (#806)', () => {
-	it('is off unless asked for, with an off word', () => {
-		expect(pickCeilingDust('')).toBe(false);
+	it('is on by default (#986), with an off word', () => {
+		expect(pickCeilingDust('')).toBe(true);
 		expect(pickCeilingDust('?ceilingdust=on')).toBe(true);
 		expect(pickCeilingDust('?ceilingdust=off')).toBe(false);
+		expect(pickCeilingDust('?ceilingdust=0')).toBe(false);
 	});
 
 	it('is counted in the effects slice (#519): two triangles a puff', () => {

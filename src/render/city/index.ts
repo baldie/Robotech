@@ -72,6 +72,12 @@ export interface CityView {
 	 * lights blink in a ripple from it. Null, or a hit over, puts them back.
 	 */
 	shipHit?(hit: ShipHit | null): void;
+	/**
+	 * The tram's time (#932): from this frame the train is drawn where the run
+	 * puts it `seconds` in, so a pilot riding it stands in the car drawn. Its
+	 * own clock runs on from there between calls (and slows with MIA, #460).
+	 */
+	tramAt?(seconds: number): void;
 }
 
 /** A building sinking (#581): drawn on a mesh of its own, moved as it goes down. */
@@ -369,11 +375,17 @@ export function createCity(
 	const line = levelsOf(layout).tram;
 	const rest = line?.stations[0] ? (line.stations[0].x0 + line.stations[0].x1) / 2 : 0;
 	let seconds = 0;
+	// The train's own time (#932): the run's when it gives it, running on between.
+	let tramSeconds = 0;
+	let tramSet: number | null = null;
 	scene.onBeforeRenderObservable.add(() => {
-		seconds += Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
+		const dt = Math.min(scene.getEngine().getDeltaTime(), 250) / 1000;
+		seconds += dt;
+		tramSeconds = tramSet ?? tramSeconds + dt;
+		tramSet = null;
 		if (line) {
-			material.setFloat('tram', trainAt(line, seconds) - rest);
-			holed?.setFloat('tram', trainAt(line, seconds) - rest);
+			material.setFloat('tram', trainAt(line, tramSeconds) - rest);
+			holed?.setFloat('tram', trainAt(line, tramSeconds) - rest);
 		}
 		beacons?.setTime(seconds);
 		const camera = scene.activeCamera;
@@ -403,6 +415,9 @@ export function createCity(
 			shipHitNow.set(hit?.x ?? 0, hit?.z ?? 0, hit?.s ?? 0, hit?.seed ?? 0);
 			material.setVector4('shipHit', shipHitNow);
 			holed?.setVector4('shipHit', shipHitNow);
+		},
+		tramAt(at) {
+			tramSet = at;
 		},
 		...(see
 			? {

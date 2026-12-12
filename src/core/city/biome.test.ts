@@ -58,6 +58,16 @@ describe('citySpawn', () => {
 		expect(nose.x).toBeCloseTo(1, 6);
 	});
 
+	it("has a Guardian stood in the street pose's lane (#983)", () => {
+		const street = citySpawn(city, '?at=street');
+		const pose = citySpawn(city, '?at=guardianstreet');
+		expect(pose.stood).toBe('guardian');
+		expect(pose.position.x).toBe(street.position.x);
+		expect(pose.position.z).toBe(street.position.z);
+		expect(pose.position.y).toBeCloseTo(defaultGuardianTuning.footHeight, 6);
+		expect(pose.orientation).toEqual(street.orientation);
+	});
+
 	it('has a capture pose looking at the highway, above its deck', () => {
 		const hw = city.highway!;
 		const pose = citySpawn(city, '?at=highway');

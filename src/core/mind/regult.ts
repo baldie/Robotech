@@ -456,8 +456,6 @@ export interface Moved {
 	readonly body: RegultBody;
 	/** A round left its guns. */
 	readonly fired: boolean;
-	/** A foot came down, or it landed from the air. */
-	readonly stepped: 'step' | 'land' | null;
 }
 
 /**
@@ -490,9 +488,6 @@ function hold(j: Joint, turn: number, dtMs: number, R: PodBody): { joint: Joint;
 	}
 	return { joint: { ...j, way, ms }, turn };
 }
-
-/** The stride of its footfalls, metres (core/foes/pods GAIT). */
-const STRIDE = 9;
 
 /** One fixed step of its body on the motors it holds. */
 export function move(b: RegultBody, w: MindWorld, dtMs: number, R: PodBody = REGULT): Moved {
@@ -543,17 +538,14 @@ export function move(b: RegultBody, w: MindWorld, dtMs: number, R: PodBody = REG
 	}
 	const ground = groundAt(w, x, z, Math.max(feet0, feet));
 	let grounded = false;
-	let stepped: Moved['stepped'] = null;
 	if (feet <= ground && vy <= 0) {
 		feet = ground;
 		vy = 0;
 		grounded = true;
-		if (!b.grounded) stepped = 'land';
 	}
 	if (grounded) fuel = Math.min(1, fuel + R.refuel * dt);
 	const walked = grounded ? Math.hypot(x - b.x, z - b.z) : 0;
 	const stride = b.stride + walked;
-	if (!stepped && Math.floor(stride / STRIDE) > Math.floor(b.stride / STRIDE)) stepped = 'step';
 	// Its guns.
 	let heat = Math.max(0, b.heat - R.cool * dt);
 	let hot = b.hot && heat > R.unlock;
@@ -587,8 +579,7 @@ export function move(b: RegultBody, w: MindWorld, dtMs: number, R: PodBody = REG
 			stride,
 			decideMs: b.decideMs - dtMs
 		},
-		fired,
-		stepped
+		fired
 	};
 }
 

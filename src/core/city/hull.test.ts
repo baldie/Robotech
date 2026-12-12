@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EXPERIMENTS } from '../experiments';
+import { EXPERIMENTS, experimentSearch } from '../experiments';
 import { HULL_EDGE, hullDepth, inBand, inHull, kerbAt, makeHull } from './hull';
 import { straightFaults, hullFaults } from './hull.checks';
 import { CITY, cityLayout } from './layout';
@@ -48,10 +48,16 @@ describe('the hull at the city’s edges (#672)', () => {
 		expect(makeHull(1, { avenue: null, highway: null })).toEqual(h);
 	});
 
-	it('ships on, with an Options switch and a kill word for the straight walls', () => {
+	it('ships on, decided (#984): a kill word for the straight walls, no Options switch', () => {
 		expect(pickHullEdge('')).toBe(true);
 		expect(pickHullEdge('?hulledge=off')).toBe(false);
 		expect(cityLayout(1, { hull: false }).hull ?? null).toBeNull();
-		expect(EXPERIMENTS.some((e) => e.param === 'hulledge')).toBe(true);
+		expect(EXPERIMENTS.some((e) => e.param === 'hulledge')).toBe(false);
+		// A pick stored while it was a toggle is ignored: the rounded walls stay.
+		const search = experimentSearch('', { hulledge: 'off' });
+		expect(search).toBe('');
+		expect(pickHullEdge(search)).toBe(true);
+		// The link still turns them off.
+		expect(pickHullEdge(experimentSearch('?hulledge=off', { hulledge: 'off' }))).toBe(false);
 	});
 });

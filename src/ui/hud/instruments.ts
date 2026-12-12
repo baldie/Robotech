@@ -16,6 +16,8 @@ export interface Readings {
 	tiltUnavailable?: boolean;
 	/** The mouse reticle, in normalised screen coordinates (-1..1, y down). */
 	reticle: { x: number; y: number };
+	/** The reticle is drawn in the world this frame (#983, render/reticle): the 2D mark hides. */
+	worldReticle?: boolean;
 	/** Guardian mode is on (#218): the hint names the transform. */
 	guardian?: boolean;
 	/** The pilot is out on foot (#222): the hint is the on-foot one, and no reticle. */
@@ -98,9 +100,9 @@ export function createInstruments(elements: {
 			show(speed, String(Math.round(now.speed)));
 			show(throttle, Math.round(now.throttle * 100) + '%');
 			const pad = now.device === 'gamepad';
-			const noReticle = pad || !!now.foot;
+			const noReticle = pad || !!now.foot || !!now.worldReticle;
 			if (reticle.hidden !== noReticle) reticle.hidden = noReticle;
-			if (!pad) {
+			if (!noReticle) {
 				const left = (now.reticle.x + 1) * 50 + '%';
 				const top = (now.reticle.y + 1) * 50 + '%';
 				if (reticle.style.left !== left) reticle.style.left = left;
