@@ -3,8 +3,13 @@ import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
 import { defaultAutopilotTuning } from '../mission/autopilot';
-import { DOORS_MS } from '../mission/doors';
-import { createMission, defaultMissionTuning, type MissionState } from '../mission/sequencer';
+import { DOORS_HOLD_MS, DOORS_MS } from '../mission/doors';
+import {
+	ARRIVAL_STALL_MS,
+	createMission,
+	defaultMissionTuning,
+	type MissionState
+} from '../mission/sequencer';
 import { arrivalDue, canReplay, createRun, type Run, type RunRules } from '../run';
 import { createArrivalFlow, type ArrivalFlowDeps } from './flow';
 
@@ -130,6 +135,77 @@ describe('createArrivalFlow', () => {
 			flow.frame(due, false);
 			expect(flow.frame(due, false).run).toBe(arrived);
 			expect(load).toHaveBeenCalledTimes(2);
+		});
+		it('waits out a slow load: no replay at 12 s, and the city still comes (#904)', async () => {
+			let land: (module: string) => void = () => {};
+			const load = vi.fn(() => new Promise<string>((resolve) => (land = resolve)));
+			const d = deps({ load });
+			const flow = createArrivalFlow(d);
+			const shut = DOORS_MS + DOORS_HOLD_MS;
+			for (let ms = 10; ms < shut + ARRIVAL_STALL_MS; ms += 500) {
+				const { run } = flow.frame(after(ms), false);
+				expect(run.arrives).toBe(true);
+				expect(canReplay(run)).toBe(false);
+			}
+			expect(flow.failed).toBe(false);
+			land('module');
+			await settle();
+			const late = after(shut + ARRIVAL_STALL_MS - 100);
+			flow.frame(late, false);
+			expect(flow.frame(late, false).run).toBe(arrived);
+			expect(d.log).not.toHaveBeenCalled();
+		});
+
+		it('gives up on a load that never comes back, says so, and fetches again next time', async () => {
+			const load = vi
+				.fn<() => Promise<string>>()
+				.mockReturnValueOnce(new Promise<string>(() => {}))
+				.mockResolvedValue('module');
+			const d = deps({ load });
+			const flow = createArrivalFlow(d);
+			const stalled = after(DOORS_MS + DOORS_HOLD_MS + ARRIVAL_STALL_MS);
+			flow.frame(due, false);
+			const { run } = flow.frame(stalled, false);
+			expect(run.arrives).toBe(false);
+			expect(canReplay(run)).toBe(true);
+			expect(flow.failed).toBe(true);
+			expect(d.log).toHaveBeenCalledWith(expect.stringContaining('too long'), null);
+			flow.reset();
+			expect(flow.failed).toBe(false);
+			flow.frame(due, false);
+			await settle();
+			flow.frame(due, false);
+			expect(flow.frame(due, false).run).toBe(arrived);
+		});
+
+		it('ignores a fetch from a run that gave up when it fails later', async () => {
+			let reject: (error: Error) => void = () => {};
+			const load = vi
+				.fn<() => Promise<string>>()
+				.mockReturnValueOnce(new Promise<string>((_, no) => (reject = no)))
+				.mockResolvedValue('module');
+			const d = deps({ load });
+			const flow = createArrivalFlow(d);
+			flow.frame(after(DOORS_MS + DOORS_HOLD_MS + ARRIVAL_STALL_MS), false);
+			flow.reset();
+			flow.frame(due, false);
+			reject(new Error('late'));
+			await settle();
+			flow.frame(due, false);
+			expect(flow.frame(due, false).run).toBe(arrived);
+		});
+
+		it('reports a failed build as failed, for the prompt', async () => {
+			const d = deps({
+				build: vi.fn(() => {
+					throw new Error('no city');
+				})
+			});
+			const flow = createArrivalFlow(d);
+			flow.frame(due, false);
+			await settle();
+			flow.frame(due, false);
+			expect(flow.failed).toBe(true);
 		});
 	});
 

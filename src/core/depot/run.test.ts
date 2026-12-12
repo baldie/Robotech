@@ -23,7 +23,7 @@ import {
 } from '../run';
 import type { Vec3 } from '../math';
 import { REPAIR, repairOffer, type Rack } from './repair';
-import { repairPose, wantsRepairPose } from './pose';
+import { repairPose, repairPoseKind, wantsRepairPose } from './pose';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -87,8 +87,12 @@ function standing(at: Vec3, hits = 2, over: Partial<Run> = {}): Run {
 	} as Run;
 }
 
-/** Presses on the steps in `on`, holds through the steps in `held`. */
-const input = (on: number[], held: (step: number) => boolean = () => false): RunInput => {
+/** Presses on the steps in `on`, holds through the steps in `held`, taps (#920) on `tapped`. */
+const input = (
+	on: number[],
+	held: (step: number) => boolean = () => false,
+	tapped?: number[]
+): RunInput => {
 	let step = -1;
 	return {
 		launch: () => false,
@@ -98,6 +102,7 @@ const input = (on: number[], held: (step: number) => boolean = () => false): Run
 		},
 		exit: () => on.includes(step),
 		exitHeld: () => held(step),
+		exitTap: () => (tapped ?? []).includes(step),
 		foot: () => onFootCode.STAND_STILL
 	};
 };
@@ -214,6 +219,15 @@ describe('repair, wherever David can reach it (#754)', () => {
 		expect(tried).toBeGreaterThan(100);
 	});
 
+	it('`?repairpose=rack` (#920, capture only) stands the pilot at the first rack, no kit yet', () => {
+		expect(repairPoseKind('?at=chase&repairpose=rack')).toBe('rack');
+		expect(repairPoseKind('?at=chase&repairpose=1')).toBe('craft');
+		expect(repairPoseKind('?at=chase')).toBeNull();
+		const posed = repairPose(createRun(r, 'chase', 150), r, 'rack', { x: 0, z: 1 })!;
+		expect(posed.repair).toMatchObject({ toolkit: false });
+		expect(repairNow(posed, r)).toBe('kit');
+	});
+
 	it('`?repairpose=1` parks it on the street, the pilot out beside it with a kit and a hit', () => {
 		expect(wantsRepairPose('?at=chase&repairpose=1')).toBe(true);
 		expect(wantsRepairPose('?at=chase')).toBe(false);
@@ -250,5 +264,46 @@ describe('repair, wherever David can reach it (#754)', () => {
 		// Rising all the way until the hold is spent.
 		const rising = fills.slice(0, fills.indexOf(0));
 		for (let k = 1; k < rising.length; k++) expect(rising[k]).toBeGreaterThan(rising[k - 1]!);
+	});
+});
+
+describe('the Use beside the damaged Veritech with a kit (#920)', () => {
+	const kitted = () => {
+		const run = go(standing(racks[0]!.at), input([0]), 2).run;
+		return { ...run, foot: onFootCode.createPilot(beside(run), 0) };
+	};
+
+	it('a tap gets in, the hits and the kit kept', () => {
+		// The press goes down on step 0 and is let go a few steps later: a tap.
+		const { run, seen } = go(
+			kitted(),
+			input([0], (k) => k < 3, [3]),
+			6
+		);
+		expect(seen.boarded).toBe(1);
+		expect(seen.repaired).toBe(0);
+		expect(run.foot).toBeNull();
+		expect(run.repair!.toolkit).toBe(true);
+		expect(run.death.hits).toBe(2);
+	});
+
+	it('the press alone (no tap yet) never gets in: the hold may still come', () => {
+		const { seen } = go(kitted(), input([0]), 3);
+		expect(seen.boarded).toBe(0);
+	});
+
+	it('a tap away from it, with nothing on offer, does nothing', () => {
+		const run = go(standing(racks[0]!.at), input([0]), 2).run;
+		const far = {
+			...run,
+			foot: onFootCode.createPilot({ ...run.craft.position, x: run.craft.position.x + 80, y: 0 }, 0)
+		};
+		expect(
+			go(
+				far,
+				input([], () => false, [0]),
+				3
+			).seen.boarded
+		).toBe(0);
 	});
 });

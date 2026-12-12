@@ -15,6 +15,11 @@
  *
  * `?repairhud=old` is the kill switch: #446's ring (repairRing.ts), drawn
  * again. The markup is index.html #repair-radial, the look ui/theme.css.
+ *
+ * #920 makes it the Use prompt for every Use action (ui/hud/usePrompt): the
+ * same cap and letter, the action's words to its right (`label`), and the ring
+ * only while a hold fills (`ring`). Without those it is #754's radial, as
+ * `?usekey=old` keeps it.
  */
 import { keyOf, padOf } from '../../core/input/bindings';
 import type { InputDevice } from '../../core/input/intent';
@@ -42,6 +47,10 @@ export interface RadialView {
 	readonly held: boolean;
 	/** The letter in the middle, or null for a plain ring. */
 	readonly key: string | null;
+	/** What the press does, to the right of the cap (#920); absent, no words (#754). */
+	readonly label?: string | null;
+	/** The ring round the cap is drawn (#920: only while a hold fills); absent, always (#754). */
+	readonly ring?: boolean;
 }
 
 /** The ring's dash offset for `fill`: 100 empty, 0 full, whole percents. */
@@ -64,12 +73,14 @@ export interface RepairRadial {
 export function bindRepairRadial(el: RadialElement | null): RepairRadial {
 	const arc = el?.querySelector('.fill') as { style: CSSStyleDeclaration } | null | undefined;
 	const letter = el?.querySelector('.key') as { textContent: string | null } | null | undefined;
+	const words = el?.querySelector('.say') as
+		{ textContent: string | null; hidden: boolean } | null | undefined;
 	let said: string | null = null;
 	return {
 		show(view) {
 			if (!el) return;
 			const next = view
-				? `${radialOffset(view.fill)}:${view.held ? 1 : 0}:${view.key ?? ''}`
+				? `${radialOffset(view.fill)}:${view.held ? 1 : 0}:${view.key ?? ''}:${view.label ?? ''}:${view.ring ?? true}`
 				: null;
 			if (next === said) return;
 			said = next;
@@ -79,6 +90,12 @@ export function bindRepairRadial(el: RadialElement | null): RepairRadial {
 			el.classList.toggle('held', view.held);
 			el.classList.toggle('plain', !view.key);
 			if (letter && letter.textContent !== (view.key ?? '')) letter.textContent = view.key ?? '';
+			el.classList.toggle('bare', view.ring === false);
+			el.classList.toggle('labelled', !!view.label);
+			if (words) {
+				words.hidden = !view.label;
+				if (words.textContent !== (view.label ?? '')) words.textContent = view.label ?? '';
+			}
 		}
 	};
 }
