@@ -99,9 +99,9 @@
 				Menu
 			</button>
 		</nav>
-		<!-- Guardian mode's transform (#218): shown only in the city. E or the pad's Y
+		<!-- Guardian mode's transform (#218): shown only in the city. X or the pad's Y
 		     do the same. With Battloid on (#315) a tap is Guardian, a hold is Battloid. -->
-		<button id="transform" type="button" aria-keyshortcuts="E" hidden>Transform</button>
+		<button id="transform" type="button" aria-keyshortcuts="X" hidden>Transform</button>
 		<!-- Battloid's own button (#324): touch only, with Battloid on, in the city. A tap
 		     stands Guardian up or crouches Battloid back; from the fighter it goes through
 		     Guardian. On a phone no mode needs a long press. -->
@@ -117,11 +117,12 @@
 		     A tap hops it; Space or the pad's X do the same. -->
 		<button id="hop" type="button" aria-keyshortcuts="Space" hidden>Jump</button>
 		<!-- On foot (#222): get out of Guardian or Battloid standing still, and back in
-		     from beside it. G or the pad's B do the same. -->
+		     from beside it. G or the pad's B do the same. Only under ?usekey=old
+		     (#920): otherwise the Use prompt in the centre (#repair-radial) is it. -->
 		<button id="exit" type="button" aria-keyshortcuts="G" hidden>Get out</button>
-		<!-- The pilot's hand (#918): on foot, holding the repair kit or Minmei's tape,
-		     a tap puts it down. V or the pad's Y do the same. -->
-		<button id="drop" type="button" aria-keyshortcuts="V" hidden>Drop</button>
+		<!-- The pilot's hand (#918, #924): on foot, holding the repair kit or Minmei's
+		     tape, a tap puts it down. G or the pad's Y do the same (V under ?usekey=old). -->
+		<button id="drop" type="button" aria-keyshortcuts="G" hidden>Drop</button>
 		<!-- The ride's dip to black (#465): never takes a touch. -->
 		<div id="lift-fade" aria-hidden="true"></div>
 		<!-- The settings menu (#128): Esc, Start or the Menu button opens it and
@@ -195,15 +196,18 @@
 		</svg>
 		<!-- The repair radial (#754): in the centre, round the Use key's letter,
 		     filling clockwise while it is held (src/ui/hud/repairRadial.ts).
-		     ?repairhud=old brings back the ring above. -->
-		<div id="repair-radial" role="img" aria-label="Hold to repair" hidden>
+		     ?repairhud=old brings back the ring above. Since #920 the Use prompt
+		     for every Use action, its words in .say (src/ui/hud/usePrompt.ts);
+		     on touch it is the button. ?usekey=old keeps it the radial alone. -->
+		<div id="repair-radial" role="status" aria-live="polite" hidden>
 			<svg viewBox="0 0 100 100" aria-hidden="true">
 				<circle class="cap" cx="50" cy="50" r="34" />
 				<circle class="edge" cx="50" cy="50" r="42" />
 				<circle class="track" cx="50" cy="50" r="42" />
 				<circle class="fill" cx="50" cy="50" r="42" pathLength="100" />
 			</svg>
-			<span class="key" aria-hidden="true">G</span>
+			<span class="key" aria-hidden="true">F</span>
+			<span class="say" hidden></span>
 		</div>
 		<aside id="instruments" aria-label="Flight instruments">
 			<!-- The run's meters (#442, Options > Experimental > Run meters): tick bars

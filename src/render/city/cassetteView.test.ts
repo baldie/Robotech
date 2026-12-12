@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { Vector3 } from '@babylonjs/core/Maths/math';
 import type { CassettePhase } from '../../core/cassette/cassette';
 import { OWN_DESK, OWN_DESK_TOP, type CassetteSites, type Shop } from '../../core/cassette/sites';
 import { ITEM_SIZES } from '../../core/city/kits';
@@ -109,11 +111,61 @@ describe("Minmei's cassette on screen (#450, #539)", () => {
 		expect(stereoShows('shelf').display).toBe(false);
 		expect(stereoShows('carried').display).toBe(false);
 		expect(stereoShows('playing').display).toBe(true);
-		expect(stereoShows('silent')).toEqual({ stereo: false, display: false });
+		expect(stereoShows('silent', { played: true })).toEqual({
+			stereo: true,
+			display: false,
+			smoke: true,
+			cracked: true
+		});
 		expect(items('shelf')).toEqual(['tape/tape', 'boombox/boombox']);
 		expect(items('carried')).toEqual(['boombox/boombox']);
 		expect(items('playing')).toEqual(['boombox/boombox', 'boombox/display']);
-		expect(items('silent')).toEqual([]);
+	});
+
+	it('leaves a destroyed stereo on its desk, dark, unless its building fell (#787)', () => {
+		const at = (phase: CassettePhase, fallen = false, dead = true) =>
+			cassettePlacements(sites, phase, eye, (b) => fallen && b === 10, { played: true, dead }).map(
+				(p) => p.item
+			);
+		expect(at('silent')).toEqual(['boombox/boombox']);
+		expect(at('silent', true)).toEqual([]);
+		// `?deadradio=off`: gone, as before.
+		expect(at('silent', false, false)).toEqual([]);
+	});
+
+	it('smokes a destroyed stereo in one draw call, near, and not otherwise (#787)', () => {
+		const scene = new Scene(new NullEngine());
+		// The smoke is drawn for the eye: one at `eye`, looking at the stereo.
+		const camera = new FreeCamera('eye', new Vector3(eye.x, eye.y, eye.z), scene);
+		camera.setTarget(new Vector3(10, 1.5, 0));
+		const view = createCassetteView(scene, sites, CITY_LOOK, false);
+		view.frame('playing', eye, undefined, true, 1000);
+		const playing = view.stats();
+		let clock = 1000;
+		for (let i = 0; i < 120; i++) view.frame('silent', eye, undefined, true, (clock += 50));
+		const smoking = view.stats();
+		expect(smoking.drawCalls).toBe(playing.drawCalls + 1);
+		expect(smoking.triangles).toBeGreaterThan(playing.triangles);
+		// Its building down: nothing of the stereo, and the smoke dies away.
+		for (let i = 0; i < 200; i++) view.frame('silent', eye, (b) => b === 10, true, (clock += 50));
+		expect(view.stats().drawCalls).toBeLessThan(playing.drawCalls);
+		view.dispose();
+	});
+
+	it('keeps the old vanish with ?deadradio=off', () => {
+		const view = createCassetteView(
+			new Scene(new NullEngine()),
+			sites,
+			CITY_LOOK,
+			false,
+			[],
+			false
+		);
+		view.frame('playing', eye, undefined, true, 1000);
+		const before = view.stats();
+		view.frame('silent', eye, undefined, true, 2000);
+		expect(view.stats().triangles).toBeLessThan(before.triangles);
+		view.dispose();
 	});
 
 	it('draws nothing far from both shops', () => {
@@ -127,7 +179,8 @@ describe("Minmei's cassette on screen (#450, #539)", () => {
 		expect(before.drawCalls).toBeGreaterThan(0);
 		view.frame('playing', eye);
 		expect(view.stats()).toEqual(before);
-		view.frame('silent', eye);
+		// Destroyed, the deck stays (#787); its building down, it is gone.
+		view.frame('silent', eye, (b) => b === 10, true);
 		expect(view.stats().triangles).toBeLessThan(before.triangles);
 		view.dispose();
 	});
@@ -138,7 +191,9 @@ describe("Minmei's tape out of its shop (#918)", () => {
 
 	it('shows in the pilot’s hand while carried, and where it lies once put down', () => {
 		for (const phase of ['carried', 'dropped'] as const) {
-			const tape = cassettePlacements(sites, phase, eye, fist).find((p) => p.item === 'tape/tape');
+			const tape = cassettePlacements(sites, phase, eye, undefined, {}, fist).find(
+				(p) => p.item === 'tape/tape'
+			);
 			// Half again its size, as its stand-in (#918, core/depot/carry tapeScale).
 			expect(tape).toMatchObject({ x: fist.x, y: fist.y, z: fist.z, yaw: fist.yaw, scale: 1.5 });
 		}
@@ -146,7 +201,9 @@ describe("Minmei's tape out of its shop (#918)", () => {
 
 	it('never twice: not on the desk once taken, not loose while on the shelf or played', () => {
 		const count = (phase: CassettePhase) =>
-			cassettePlacements(sites, phase, eye, fist).filter((p) => p.item === 'tape/tape').length;
+			cassettePlacements(sites, phase, eye, undefined, {}, fist).filter(
+				(p) => p.item === 'tape/tape'
+			).length;
 		expect(count('shelf')).toBe(1);
 		expect(count('carried')).toBe(1);
 		expect(count('dropped')).toBe(1);
@@ -154,8 +211,10 @@ describe("Minmei's tape out of its shop (#918)", () => {
 		expect(count('silent')).toBe(0);
 		// Out of sight, not drawn.
 		const far = { ...fist, x: 5000 };
-		expect(cassettePlacements(sites, 'dropped', eye, far).some((p) => p.item === 'tape/tape')).toBe(
-			false
-		);
+		expect(
+			cassettePlacements(sites, 'dropped', eye, undefined, {}, far).some(
+				(p) => p.item === 'tape/tape'
+			)
+		).toBe(false);
 	});
 });

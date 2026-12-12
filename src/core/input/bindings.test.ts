@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { controlRows, FLIGHT_KEYS, KEYS, keyName, keyOf, PAD, padOf } from './bindings';
+import {
+	controlRows,
+	FLIGHT_KEYS,
+	KEYS,
+	keyName,
+	keyOf,
+	PAD,
+	padOf,
+	pickUseKey,
+	setUseKeyScheme
+} from './bindings';
 
 describe('the binding table (#99)', () => {
 	it('names keys the way a player reads them', () => {
@@ -13,7 +23,7 @@ describe('the binding table (#99)', () => {
 		expect(padOf('menu')).toBe('Start');
 	});
 	it('flies on the flight keys only: Esc, Space and Enter stay the page’s', () => {
-		for (const code of ['KeyW', 'KeyS', 'ArrowLeft', 'KeyA', 'KeyR', 'KeyF', 'ShiftLeft'])
+		for (const code of ['KeyW', 'KeyS', 'ArrowLeft', 'KeyA', 'ArrowUp', 'ArrowDown', 'ShiftLeft'])
 			expect(FLIGHT_KEYS.has(code)).toBe(true);
 		for (const code of ['Escape', 'Space', 'Enter', 'Tab'])
 			expect(FLIGHT_KEYS.has(code)).toBe(false);
@@ -48,14 +58,15 @@ describe('controlRows (#128)', () => {
 			'Menu'
 		]);
 		const pitch = rows[1]!;
-		expect(pitch.keys).toBe('W / S · ↑ ↓');
+		expect(pitch.keys).toBe('W / S');
+		expect(rows[3]).toMatchObject({ keys: 'Wheel · ↑ / ↓', pad: 'LT / RT' });
 		expect(rows[2]).toMatchObject({ keys: 'A / D', pad: 'LB / RB' });
 		expect(rows[5]).toMatchObject({ keys: 'Right click · Z', pad: 'X', touch: 'Missiles button' });
 		expect(rows[6]).toMatchObject({ keys: 'Esc', pad: 'Start', touch: 'Menu button' });
 		for (const row of rows) for (const cell of Object.values(row)) expect(cell).not.toBe('');
 	});
 	it('follows the invert toggle and the touch scheme', () => {
-		expect(controlRows('drag', true)[1]!.keys).toBe('S / W · ↓ ↑');
+		expect(controlRows('drag', true)[1]!.keys).toBe('S / W');
 		expect(controlRows('drag', false)[1]!.pad).toBe('Left stick forward / back');
 		expect(controlRows('drag', true)[1]!.pad).toBe('Left stick back / forward');
 		expect(controlRows('tilt', false)[0]!.touch).toBe('Tilt left / right');
@@ -64,8 +75,8 @@ describe('controlRows (#128)', () => {
 });
 
 describe('the transform (#218)', () => {
-	it('is E on the keyboard and Y on the pad, outside the always-on flight keys', () => {
-		expect(KEYS.transform).toEqual(['KeyE', 'KeyX']);
+	it('is X on the keyboard (E no longer, #920) and Y on the pad, outside the always-on flight keys', () => {
+		expect(KEYS.transform).toEqual(['KeyX']);
 		expect(PAD.transform).toEqual([3]);
 		// Taken only with Guardian on (render/devices/flightInput).
 		expect(FLIGHT_KEYS.has('KeyE')).toBe(false);
@@ -76,7 +87,7 @@ describe('the transform (#218)', () => {
 		const rows = controlRows('tilt', false, true);
 		expect(rows.find((r) => r.action === 'Transform')).toEqual({
 			action: 'Transform',
-			keys: 'E / X',
+			keys: 'X',
 			pad: 'Y',
 			touch: 'Transform button'
 		});
@@ -98,7 +109,7 @@ describe('the hold (#315)', () => {
 		expect(controlRows('drag', false).map((r) => r.action)).not.toContain('Battloid');
 		expect(controlRows('drag', false, true).find((r) => r.action === 'Battloid')).toEqual({
 			action: 'Battloid',
-			keys: 'Hold E / X',
+			keys: 'Hold X',
 			pad: 'Hold Y',
 			touch: 'Hold the Transform button'
 		});
@@ -168,9 +179,9 @@ describe('on foot in the controls list (#222)', () => {
 		expect(controlRows('drag', false, true, true).find((r) => r.action === 'Get out / in')).toEqual(
 			{
 				action: 'Get out / in',
-				keys: 'G',
+				keys: 'F',
 				pad: 'B',
-				touch: 'Get out button'
+				touch: 'Tap the prompt in the centre'
 			}
 		);
 	});
@@ -183,13 +194,13 @@ describe('repair in the controls list (#754, card #752)', () => {
 		);
 		expect(row).toEqual({
 			action: 'On foot: repair the Veritech',
-			keys: 'Hold G beside it with a repair kit',
+			keys: 'Hold F beside it with a repair kit',
 			pad: 'Hold B beside it with a repair kit',
-			touch: 'Hold the repair button'
+			touch: 'Hold the prompt in the centre'
 		});
-		// The Use key is G, never F: F is the throttle.
-		expect(KEYS.exit).toEqual(['KeyG']);
-		expect(KEYS.throttleDown).toContain('KeyF');
+		// The Use key is F (#920); the throttle moved to the arrows.
+		expect(KEYS.exit).toEqual(['KeyF']);
+		expect(KEYS.throttleDown).toEqual(['ArrowDown']);
 		const actions = (foot: boolean, repair: boolean) =>
 			controlRows('drag', false, true, foot, repair).map((r) => r.action);
 		expect(actions(true, false)).not.toContain('On foot: repair the Veritech');
@@ -206,9 +217,9 @@ describe('the hand in the controls list (#918)', () => {
 		expect(row(false)).toBeUndefined();
 		expect(row(true)).toEqual({
 			action: 'On foot: pick up / drop (one item in hand)',
-			keys: 'G / V',
+			keys: 'F / G',
 			pad: 'B / Y',
-			touch: 'Pick up button / Drop button'
+			touch: 'Tap the prompt in the centre / Drop button'
 		});
 	});
 
@@ -229,5 +240,71 @@ describe('the hand in the controls list (#918)', () => {
 		] as const;
 		for (const action of onFoot)
 			for (const code of KEYS[action]) expect(KEYS.drop).not.toContain(code);
+	});
+
+	it('G drops (#924), never F; under `?usekey=old`, where G uses, V drops', () => {
+		expect(KEYS.drop).toEqual(['KeyG']);
+		expect(KEYS.drop).not.toContain('KeyF');
+		try {
+			setUseKeyScheme('old');
+			expect(KEYS.exit).toEqual(['KeyG']);
+			expect(KEYS.drop).toEqual(['KeyV']);
+			const row = controlRows('drag', false, true, true, false, true).find((r) =>
+				r.action.startsWith('On foot: pick up / drop')
+			);
+			expect(row).toMatchObject({ keys: 'G / V', touch: 'Pick up button / Drop button' });
+		} finally {
+			setUseKeyScheme('new');
+		}
+		expect(KEYS.drop).toEqual(['KeyG']);
+	});
+});
+
+describe('the Use key is F (#920)', () => {
+	it('F uses, G only drops (#924), and F is no other key’s', () => {
+		expect(KEYS.exit).toEqual(['KeyF']);
+		for (const [action, codes] of Object.entries(KEYS)) {
+			if (action !== 'exit') expect(codes).not.toContain('KeyF');
+			if (action !== 'drop') expect(codes).not.toContain('KeyG');
+		}
+		// Taken only where Guardian and On foot are (the device layer), like before.
+		expect(FLIGHT_KEYS.has('KeyF')).toBe(false);
+	});
+	it('↑/↓ throttle and pitch no longer; R throttles no longer (it flies again after a run)', () => {
+		expect(KEYS.throttleUp).toEqual(['ArrowUp']);
+		expect(KEYS.throttleDown).toEqual(['ArrowDown']);
+		expect(KEYS.pitchForward).toEqual(['KeyW']);
+		expect(KEYS.pitchBack).toEqual(['KeyS']);
+		expect(FLIGHT_KEYS.has('KeyR')).toBe(false);
+		expect(KEYS.replay).toEqual(['KeyR']);
+	});
+	it('`?usekey=old` is the kill switch, read from the link', () => {
+		expect(pickUseKey('')).toBe('new');
+		expect(pickUseKey('?usekey=old')).toBe('old');
+		expect(pickUseKey('?usekey=OLD')).toBe('old');
+		expect(pickUseKey('?usekey=x')).toBe('new');
+	});
+	it('the kill switch puts back G, R/F, the arrows pitching and E, then new puts F back', () => {
+		try {
+			setUseKeyScheme('old');
+			expect(KEYS.exit).toEqual(['KeyG']);
+			expect(KEYS.throttleDown).toEqual(['KeyF']);
+			expect(KEYS.transform).toEqual(['KeyE', 'KeyX']);
+			expect(FLIGHT_KEYS.has('KeyF')).toBe(true);
+			expect(FLIGHT_KEYS.has('ArrowUp')).toBe(true);
+			const rows = controlRows('drag', false, true, true);
+			expect(rows[1]!.keys).toBe('W / S · ↑ ↓');
+			expect(rows.find((r) => r.action === 'Throttle')!.keys).toBe('Wheel · R / F');
+			expect(rows.find((r) => r.action === 'Get out / in')).toMatchObject({
+				keys: 'G',
+				touch: 'Get out button'
+			});
+		} finally {
+			setUseKeyScheme('new');
+		}
+		expect(KEYS.exit).toEqual(['KeyF']);
+		expect(FLIGHT_KEYS.has('KeyF')).toBe(false);
+		expect(FLIGHT_KEYS.has('ArrowUp')).toBe(true);
+		expect(FLIGHT_KEYS.has('KeyR')).toBe(false);
 	});
 });

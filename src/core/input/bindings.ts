@@ -11,27 +11,31 @@ import type { TouchScheme } from './touch';
 
 /** Keyboard actions, by `KeyboardEvent.code`. */
 export const KEYS = {
-	/** W pushes the stick: nose down (#128). */
-	pitchForward: ['KeyW', 'ArrowUp'],
-	pitchBack: ['KeyS', 'ArrowDown'],
+	/** W pushes the stick: nose down (#128). The arrows left it for the throttle (#920). */
+	pitchForward: ['KeyW'],
+	pitchBack: ['KeyS'],
 	yawLeft: ['ArrowLeft'],
 	yawRight: ['ArrowRight'],
 	rollLeft: ['KeyA'],
 	rollRight: ['KeyD'],
-	/** R/F hold the throttle open or closed, for players without a wheel. */
-	throttleUp: ['KeyR'],
-	throttleDown: ['KeyF'],
+	/**
+	 * ↑/↓ hold the throttle open or closed, for players without a wheel (#920,
+	 * David: "throttle up & down can be the up and down arrows"; R/F before,
+	 * and F is the Use key now). On their legs and on foot they walk and run, as W/S.
+	 */
+	throttleUp: ['ArrowUp'],
+	throttleDown: ['ArrowDown'],
 	boost: ['ShiftLeft', 'ShiftRight'],
 	/**
 	 * The transform (#218, #315): a tap goes between Fighter and Guardian, a hold
-	 * stands up to Battloid. E, and X too (#729: David asked for X; the missiles,
-	 * which held X, moved to Z). Space stays the page's.
+	 * stands up to Battloid. X (#729: David asked for X; the missiles, which held
+	 * X, moved to Z); E no longer (#920). Space stays the page's.
 	 */
-	transform: ['KeyE', 'KeyX'],
+	transform: ['KeyX'],
 	/**
-	 * The gun pod (#220), held, in Guardian and Battloid: Q, beside E and
-	 * under the left hand with the mouse in the right (whose left button fires
-	 * too). Like E, the device layer takes it only where Guardian is.
+	 * The gun pod (#220), held, in Guardian and Battloid: Q, under the left
+	 * hand with the mouse in the right (whose left button fires too). Like the
+	 * transform, the device layer takes it only where Guardian is.
 	 */
 	fire: ['KeyQ'],
 	/**
@@ -40,16 +44,19 @@ export const KEYS = {
 	 */
 	missile: ['KeyZ'],
 	/**
-	 * Get out of Guardian or Battloid standing still, and back in from beside
-	 * it (#222): G, free everywhere else. Like E, taken only where Guardian is.
+	 * The Use key (#920: F, G before): get out of Guardian or Battloid standing
+	 * still, and back in from beside it (#222), and every context action on the
+	 * same button (cover, reach, the tape, the kit, the repair's hold). Like the
+	 * transform, taken only where Guardian is.
 	 */
-	exit: ['KeyG'],
+	exit: ['KeyF'],
 	/**
-	 * Drop what the pilot holds (#918), on foot: V, free everywhere (G is the
-	 * context press that picks things up, Q the use press, E/X the transform).
-	 * Taken only while the pilot is out.
+	 * Drop what the pilot holds (#918), on foot: G (#924, David: "Let's go
+	 * with G"), beside F, the Use key that picks things up; never F, so a
+	 * stray Use press never loses the disc. Taken only while the pilot is out.
+	 * Under `?usekey=old`, where G is the Use key again, V.
 	 */
-	drop: ['KeyV'],
+	drop: ['KeyG'],
 	/**
 	 * On foot (#416): Space jumps, C held crouches. Taken only while the pilot
 	 * is out; in the machine Space hops a Battloid on its thrusters (#705). There the gun's Q, its right trigger and the mouse's left button
@@ -68,11 +75,58 @@ export const KEYS = {
 export type KeyAction = keyof typeof KEYS;
 
 /**
+ * The Use key's scheme (#920). 'new', what ships: F uses, ↑/↓ throttle, X
+ * alone transforms, and the centred prompt (ui/hud/usePrompt). 'old',
+ * `?usekey=old`'s kill switch: G uses, R/F throttle, the arrows pitch too, E
+ * transforms too, and the Get in box at the side of the thumb column.
+ */
+export type UseKeyScheme = 'new' | 'old';
+
+/** `?usekey=old` brings back G and the side box; anything else is the new scheme. */
+export function pickUseKey(search: string): UseKeyScheme {
+	return new URLSearchParams(search).get('usekey')?.trim().toLowerCase() === 'old' ? 'old' : 'new';
+}
+
+/** The keyboard before #920, for the kill switch. */
+const OLD_KEYS: Partial<Record<KeyAction, readonly string[]>> = {
+	pitchForward: ['KeyW', 'ArrowUp'],
+	pitchBack: ['KeyS', 'ArrowDown'],
+	throttleUp: ['KeyR'],
+	throttleDown: ['KeyF'],
+	transform: ['KeyE', 'KeyX'],
+	exit: ['KeyG'],
+	// #924: G drops in the new scheme; here G uses, so drop falls back to V (#918's key).
+	drop: ['KeyV']
+};
+const NEW_KEYS: Partial<Record<KeyAction, readonly string[]>> = Object.fromEntries(
+	Object.keys(OLD_KEYS).map((action) => [action, KEYS[action as KeyAction]])
+);
+
+let useKey: UseKeyScheme = 'new';
+/** The scheme in force: 'new' unless `useKeyScheme('old')` was called at boot. */
+export const useKeyScheme = (): UseKeyScheme => useKey;
+
+/**
+ * Puts a scheme in force (#920): a write to the table, as its header foresaw
+ * for remapping. main.ts calls it once at boot, before anything reads a key;
+ * tests call it and put 'new' back.
+ */
+export function setUseKeyScheme(scheme: UseKeyScheme) {
+	useKey = scheme;
+	const table = KEYS as unknown as Record<KeyAction, readonly string[]>;
+	for (const [action, codes] of Object.entries(scheme === 'old' ? OLD_KEYS : NEW_KEYS))
+		table[action as KeyAction] = codes;
+	const flight = FLIGHT_KEYS as Set<string>;
+	flight.clear();
+	for (const code of flightCodes()) flight.add(code);
+}
+
+/**
  * The keys that fly the craft: the canvas swallows these and nothing else.
  * The transform key is not one: the device layer takes it only with Guardian
- * mode on (#252 review), so without it E stays the page's.
+ * mode on (#252 review), so without it X stays the page's.
  */
-export const FLIGHT_KEYS: ReadonlySet<string> = new Set(
+const flightCodes = () =>
 	(
 		[
 			'pitchForward',
@@ -85,8 +139,8 @@ export const FLIGHT_KEYS: ReadonlySet<string> = new Set(
 			'throttleDown',
 			'boost'
 		] as const
-	).flatMap((action) => KEYS[action])
-);
+	).flatMap((action) => KEYS[action]);
+export const FLIGHT_KEYS: ReadonlySet<string> = new Set(flightCodes());
 
 /** Standard-mapping gamepad buttons (w3c.github.io/gamepad/#remapping). */
 export const PAD = {
@@ -174,6 +228,21 @@ export const keysOf = (action: KeyAction) => KEYS[action].map(keyName).join(' / 
 /** The first pad button of an action, by name. */
 export const padOf = (action: PadAction) => PAD_NAMES[PAD[action][0]]!;
 
+/** The second keys of a pitch pair, when it has them (`?usekey=old`'s arrows, #920). */
+function pitchArrows(down: KeyAction, up: KeyAction): string[] {
+	const [d, u] = [(KEYS[down] as readonly string[])[1], (KEYS[up] as readonly string[])[1]];
+	return d && u ? [`${keyName(d)} ${keyName(u)}`] : [];
+}
+
+/**
+ * On touch the Use actions are one button (#920): the prompt in the centre,
+ * tapped or held. `?usekey=old` keeps each its own side button's words.
+ */
+function useTouch(old: string, hold = false): string {
+	if (useKey === 'old') return old;
+	return hold ? 'Hold the prompt in the centre' : 'Tap the prompt in the centre';
+}
+
 /** One row of the controls list: what it does, and how on each device. */
 export interface ControlRow {
 	action: string;
@@ -241,14 +310,14 @@ export function controlRows(
 					action: 'Battloid: take cover / leave it',
 					keys: `${keyOf('exit')} facing a wall · move to leave`,
 					pad: `${padOf('exit')} facing a wall · move to leave`,
-					touch: 'Take cover button'
+					touch: useTouch('Take cover button')
 				},
 				// Flipping a car for cover (#704, core/guardian/flipCar): the same button, facing a car.
 				{
 					action: 'Battloid: flip a car for cover',
 					keys: `${keyOf('exit')} facing a car`,
 					pad: `${padOf('exit')} facing a car`,
-					touch: 'Flip car button'
+					touch: useTouch('Flip car button')
 				},
 				// Battloid's thruster hop (#705, core/guardian/hop): the jump's own control.
 				{
@@ -262,7 +331,7 @@ export function controlRows(
 					action: 'Battloid: reach in for a pickup',
 					keys: `${keyOf('exit')} facing a window, door or rubble`,
 					pad: `${padOf('exit')} facing a window, door or rubble`,
-					touch: 'Reach in button'
+					touch: useTouch('Reach in button')
 				}
 			]
 		: [];
@@ -274,7 +343,7 @@ export function controlRows(
 						action: 'Get out / in',
 						keys: keyOf('exit'),
 						pad: padOf('exit'),
-						touch: 'Get out button'
+						touch: useTouch('Get out button')
 					},
 					{
 						action: 'On foot: run',
@@ -302,7 +371,8 @@ export function controlRows(
 									action: 'On foot: repair the Veritech',
 									keys: `Hold ${keyOf('exit')} beside it with a repair kit`,
 									pad: `Hold ${padOf('exit')} beside it with a repair kit`,
-									touch: 'Hold the repair button'
+									// A tap there gets in (#920); under `?usekey=old` only the hold does anything.
+									touch: useTouch('Hold the repair button', true)
 								}
 							]
 						: []),
@@ -313,7 +383,7 @@ export function controlRows(
 									action: 'On foot: pick up / drop (one item in hand)',
 									keys: `${keyOf('exit')} / ${keyOf('drop')}`,
 									pad: `${padOf('exit')} / ${padOf('drop')}`,
-									touch: 'Pick up button / Drop button'
+									touch: `${useTouch('Pick up button')} / Drop button`
 								}
 							]
 						: []),
@@ -336,7 +406,8 @@ export function controlRows(
 		},
 		{
 			action: 'Nose down / up',
-			keys: `${keyOf(down)} / ${keyOf(up)} · ${keyName(KEYS[down][1])} ${keyName(KEYS[up][1])}`,
+			// The arrows pitch too only under `?usekey=old` (#920): they are the throttle now.
+			keys: [`${keyOf(down)} / ${keyOf(up)}`, ...pitchArrows(down, up)].join(' · '),
 			pad: invertPitch ? 'Left stick back / forward' : 'Left stick forward / back',
 			touch: tilt ? 'Tip top edge away / toward you' : 'Drag down / up'
 		},

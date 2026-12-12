@@ -16,13 +16,18 @@ import type { ModeState } from '../guardian/mode';
 import type { Run, RunRules } from '../run';
 
 export function wantsRepairPose(search: string): boolean {
-	return repairPoseHolds(search) !== null;
+	return repairPoseKind(search) !== null;
 }
 
-/** What the pose puts in the pilot's hand: `1` the kit, `tape` Minmei's tape (#918); null for no pose. */
-export function repairPoseHolds(search: string): 'kit' | 'tape' | null {
-	const word = new URLSearchParams(search).get('repairpose')?.trim().toLowerCase();
-	return word === '1' ? 'kit' : word === 'tape' ? 'tape' : null;
+/**
+ * Which pose: `1` beside the Veritech with the kit, `tape` (#918) beside it
+ * with Minmei's tape in hand instead, `rack` (#920, capture only) the pilot
+ * on the sidewalk at the first depot's rack, no kit yet, for the Use prompt's
+ * Take repair kit. Null without the switch.
+ */
+export function repairPoseKind(search: string): 'craft' | 'tape' | 'rack' | null {
+	const asked = new URLSearchParams(search).get('repairpose')?.trim().toLowerCase();
+	return asked === '1' ? 'craft' : asked === 'tape' ? 'tape' : asked === 'rack' ? 'rack' : null;
 }
 
 /** Guardian standing parked on its feet, canopy open: as it is with the pilot out. */
@@ -42,11 +47,17 @@ const PARKED: ModeState = {
  * `run` (the chase start) turned into the pose, or null when the run has no
  * repair, no on foot, no ground under the craft or nowhere beside it to stand.
  */
-export function repairPose(run: Run, rules: RunRules, holds: 'kit' | 'tape' = 'kit'): Run | null {
+export function repairPose(
+	run: Run,
+	rules: RunRules,
+	kind: 'craft' | 'tape' | 'rack' = 'craft',
+	/** For `rack`: the first depot's unit out of its front (core/depot/depots `out`). */
+	out: { x: number; z: number } = { x: 1, z: 0 }
+): Run | null {
 	const g = rules.guardian;
 	const foot = rules.foot;
 	if (!g || !foot || !rules.repair || !run.repair) return null;
-	if (holds === 'tape' && !run.cassette) return null;
+	if (kind === 'tape' && !run.cassette) return null;
 	const { x, z } = run.craft.position;
 	const drop = heightAbove(g.ground, { x, y: run.craft.position.y, z });
 	if (!Number.isFinite(drop)) return null;
@@ -58,7 +69,7 @@ export function repairPose(run: Run, rules: RunRules, holds: 'kit' | 'tape' = 'k
 	};
 	const pilot = foot.code.exitPilot(craft, PARKED, g.tuning, foot.tuning, foot.world);
 	if (!pilot) return null;
-	return {
+	const posed: Run = {
 		...run,
 		arrival: run.arrival && { ...run.arrival, phase: 'flight' },
 		craft,
@@ -69,10 +80,18 @@ export function repairPose(run: Run, rules: RunRules, holds: 'kit' | 'tape' = 'k
 		// No foe on the street: a check holding the key for 5 s is not shot (one hit kills on foot).
 		lead: null,
 		waves: null,
-		repair: { ...run.repair, toolkit: holds === 'kit', heldMs: 0 },
-		...(holds === 'tape' && run.cassette
+		repair: { ...run.repair, toolkit: kind === 'craft', heldMs: 0 },
+		...(kind === 'tape' && run.cassette
 			? { cassette: { ...run.cassette, phase: 'carried' as const } }
 			: {}),
 		death: { ...run.death, hits: 1, hitAt: run.clock }
 	};
+	if (kind !== 'rack') return posed;
+	// At the rack (#920): a step out from it toward the street, facing it.
+	const rack = rules.repair.racks[0];
+	if (!rack) return null;
+	const position = { x: rack.at.x + out.x * 1.5, y: rack.at.y, z: rack.at.z + out.z * 1.5 };
+	const facing = Math.atan2(-out.x, -out.z);
+	const there = { ...pilot, position, facing, yaw: facing, pitch: -0.15 };
+	return { ...posed, foot: there, footBefore: there };
 }

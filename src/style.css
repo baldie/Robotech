@@ -371,8 +371,13 @@ nav,
 #battloid:not([hidden]) ~ #fire:not([hidden]) ~ #hop {
 	--thumb-slot: 3;
 }
-/* The Drop button (#918), on foot: always one slot over Get out's, so the thumb finds it. */
+/* The Drop button (#918, #924), on foot: the foot of the column, where nothing
+   else of it shows on foot; under ?usekey=old always one slot over the Get out
+   box, so the thumb finds it. */
 #drop {
+	--thumb-slot: 0;
+}
+body[data-usekey='old'] #drop {
 	--thumb-slot: 1;
 }
 #battloid,
@@ -692,6 +697,31 @@ body.ended #repair-ring {
 }
 body.ended #repair-radial {
 	visibility: hidden;
+}
+/* The Use prompt (#920): the same cap, the action's words just to its right,
+   the cap staying in the centre. On touch it is the button: it takes the
+   finger, as the side box did. */
+#repair-radial .say {
+	position: absolute;
+	left: calc(100% + 0.5rem);
+	top: 50%;
+	transform: translateY(-50%);
+	white-space: nowrap;
+}
+#repair-radial .say[hidden] {
+	display: none;
+}
+#repair-radial.tap {
+	pointer-events: auto;
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	-webkit-tap-highlight-color: transparent;
+}
+/* The thumb buttons' keys (#920 item 7): "Transform (X)". Set only off touch. */
+:is(#transform, #fire, #missile, #hop, #drop)[data-key]::after {
+	content: ' (' attr(data-key) ')';
 }
 
 /* What the pilot carries (#548, #555, #620): Minmei's disc, then the repair
