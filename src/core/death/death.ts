@@ -199,11 +199,6 @@ export interface FireOn {
  */
 export interface Kneeling {
 	clear(from: Vec3): boolean;
-	/**
-	 * Behind a car it flipped (#704, guardian/flipCar): whether the car's
-	 * shelter takes a round fired from `from`. Absent: no car to hide behind.
-	 */
-	behind?(from: Vec3): boolean;
 }
 
 /**
@@ -246,7 +241,6 @@ export function fireOnMachine(
 		if (shot.kind !== 'pulse' || segmentDistance(shot.from, shot.to, at) > tuning.craftRadius)
 			continue;
 		if (kneeling && stoppedShort(shot.from, shot.to, at)) continue;
-		if (kneeling?.behind?.(shot.from)) continue;
 		if (screen?.(shot.from)) continue;
 		damage += tuning.roundDamage;
 		from ??= toward(at, shot.from);
