@@ -11,7 +11,7 @@ import {
 } from './stream';
 
 // The grid city (#664's avenue off): the buildings and spots below were picked in it.
-const city = macrossCity(5, { avenue: false });
+const city = macrossCity(5, { avenue: false, hull: false });
 // A building near the middle of the city, and where to stand: its first street door.
 const home = city.buildings.findIndex((b) => Math.abs(b.lot.x0) < 200 && Math.abs(b.lot.z0) < 200);
 const door = interiorFor(city, home).doors.find((d) => d.street)!;
@@ -118,7 +118,7 @@ describe('createInteriorStream (#410)', () => {
 		const again = s.peek(home)!;
 		expect(again).not.toBe(first);
 		expect(again).toEqual(first);
-		expect(interiorFor(macrossCity(5, { avenue: false }), home)).toEqual(first);
+		expect(interiorFor(macrossCity(5, { avenue: false, hull: false }), home)).toEqual(first);
 	});
 
 	it('builds on demand what it does not hold, and keeps a few of those', () => {

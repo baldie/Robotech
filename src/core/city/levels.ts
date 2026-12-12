@@ -2,6 +2,7 @@ import { seeded } from '../breach/random';
 import { withShopSigns } from '../cassette/shopSigns';
 import { withFlatShopRoofs } from '../cassette/shopRoofs';
 import { hitsWay, onWay } from './ways';
+import { hullCut, inBand } from './hull';
 import { wallTopAt } from './stairFrame';
 import {
 	AIRSPACE,
@@ -220,7 +221,9 @@ export function withLevels(layout: CityLayout): CityLayout {
 	const shaped = (r: Rect) =>
 		(layout.ways ?? []).some((w) => hitsWay(w, grow(r, 50), avenueClear(w))) ||
 		(layout.superblocks ?? []).some((m) => overlaps(grow(m, 1), r)) ||
-		(!!layout.square && inside(r, layout.square.x, layout.square.z, layout.square.radius + 40));
+		(!!layout.square && inside(r, layout.square.x, layout.square.z, layout.square.radius + 40)) ||
+		// Off the hull and its bent road (#672), as off the avenue.
+		(!!layout.hull && hullCut(layout.hull, grow(r, 50)) !== 'keep');
 	const tram = tramLine(rnd, layout, grid);
 	const districts = pickDistricts(rnd, grid, (r, by) => nearHighway(r, by) || shaped(r));
 	const terraces: Terrace[] = [];
@@ -596,6 +599,11 @@ function tramLine(rnd: Rnd, layout: CityLayout, grid: Grid): Tram | null {
 			const r = { x0: x - 5, x1: x + 5, z0: s.at - 12, z1: s.at + 12 };
 			const free =
 				x <= blockEnd &&
+				// Clear of the hull and its bent road (#672): where they stand, the beam cannot.
+				!(
+					layout.hull &&
+					(inBand(layout.hull, x, s.at - 12, 4) || inBand(layout.hull, x, s.at + 12, 4))
+				) &&
 				(!hw ||
 					(!hw.spans.some((sp) => hitsSpan(sp, hw.width + 16, r)) &&
 						hw.pylons.every((p) => !inside(r, p.x, p.z, 4))));

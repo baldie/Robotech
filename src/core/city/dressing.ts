@@ -29,6 +29,7 @@ import {
 } from './layout';
 import { groundAt, levelsOf, OVERPASS } from './levels';
 import { locate, openRoad } from './ways';
+import { inBand } from './hull';
 
 export interface Placement {
 	readonly item: ItemRef;
@@ -228,6 +229,8 @@ export function dressCity(layout: CityLayout, { lowPower }: DressingOptions): Pl
 	/** Ground at y, off every ramp and stair, and off the tram's pylons. */
 	const standable = (x: number, z: number, y: number, r: number) =>
 		groundAt(layout, x, z) === y &&
+		// Not in the hull, nor out on its bent road (#672).
+		!(layout.hull && inBand(layout.hull, x, z, r)) &&
 		!ramps.some((q) => x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r) &&
 		(!tram || Math.abs(z - tram.z) > 6 + r || tram.pylons.every((px) => Math.abs(x - px) > 5 + r));
 	const heaps = keptHeapProps(layout);

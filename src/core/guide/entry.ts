@@ -26,6 +26,7 @@ import { lookRotation } from '../mission/sequencer';
 import { clearLine } from './alert';
 import { LEAD_TIER, type Lead } from './lead';
 import { ROAM, startRoam, type RoamRules, type RoamWorld } from './roam';
+import { openNode } from '../city/ways';
 
 export const ENTRY = {
 	/**
@@ -51,8 +52,10 @@ export function entrySpot(w: RoamWorld, from: Vec3, t: EntryTuning = ENTRY): Vec
 	let hidden: { at: Vec3; d: number } | null = null;
 	let open: { at: Vec3; d: number } | null = null;
 	let farthest: { at: Vec3; d: number } | null = null;
-	for (const x of w.xs)
-		for (const z of w.zs) {
+	for (const [i, x] of w.xs.entries())
+		for (const [j, z] of w.zs.entries()) {
+			// Not inside the hull (#672): no street leads out of there.
+			if (!openNode(w.closed, w.xs, w.zs, i, j)) continue;
 			const at = { x, y: t.height, z };
 			const d = length(sub(at, from));
 			if (!farthest || d > farthest.d) farthest = { at, d };

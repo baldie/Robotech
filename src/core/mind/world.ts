@@ -16,6 +16,7 @@ import { missMacross } from '../city/billboard';
 import { parkedCars, plantedTrees } from '../city/dressing';
 import { CITY, type CityLayout } from '../city/layout';
 import { closedEdges } from '../city/ways';
+import { HULL_WALLS, hullDepth, type Hull } from '../city/hull';
 import { decksClear, type Decks } from '../city/decks';
 import { cityDecks } from '../world/structure';
 import { glazingOf, holds, intoWindow, type Glazed } from '../city/windowSight';
@@ -173,6 +174,8 @@ export function mindWorld(layout: CityLayout, windows = true): MindWorld {
 					? { slope: { side: p.slope.side, drop: p.slope.drop } }
 					: {})
 			});
+	// The hull's corners and bulges (#672), as upright slices along x, each as deep as the face is shallowest across it.
+	if (layout.hull) solids.push(...hullSolids(layout.hull));
 	const things: Thing[] = [];
 	const add = (t: Omit<Thing, 'id'>) => things.push({ ...t, id: things.length });
 	for (const c of parkedCars(layout))
@@ -219,6 +222,33 @@ export function mindWorld(layout: CityLayout, windows = true): MindWorld {
 		stamp: new Uint32Array(solids.length),
 		stampNow: 0
 	};
+}
+
+/**
+ * The hull (#672) as solids the Regult cannot walk into or see through:
+ * slices along x, narrow where the face is steep, each from behind the wall
+ * to the face at its shallowest across the slice, floor to ceiling.
+ */
+export function hullSolids(hull: Hull): Solid[] {
+	const out: Solid[] = [];
+	for (const wall of HULL_WALLS) {
+		let x: number = CITY.x0;
+		const end: number = CITY.x1;
+		while (x < end) {
+			let x1 = Math.min(end, x + 8);
+			// Narrower where it is steep: no more than 3 m of depth lost across a slice.
+			while (x1 - x > 0.5 && Math.abs(hullDepth(hull, wall, x1) - hullDepth(hull, wall, x)) > 3)
+				x1 = x + (x1 - x) / 2;
+			const d = Math.min(hullDepth(hull, wall, x), hullDepth(hull, wall, x1));
+			if (d > 0.5) {
+				const [z0, z1] =
+					wall === 'south' ? [CITY.z0 - 10, CITY.z0 + d] : [CITY.z1 - d, CITY.z1 + 10];
+				out.push({ x0: x, x1, z0, z1, y0: 0, y1: CITY.ceiling });
+			}
+			x = x1;
+		}
+	}
+	return out;
 }
 
 function nextStamp(w: MindWorld): number {

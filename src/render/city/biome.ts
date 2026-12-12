@@ -45,6 +45,7 @@ import {
 	pickTallLobbies,
 	pickGlassFix,
 	pickSlantRoof,
+	pickHullEdge,
 	wantsInterior
 } from '../../core/city/pick';
 import { withoutTallLobbies } from '../../core/city/tallLobby';
@@ -301,7 +302,8 @@ export function loadCityBiome(
 	const repairOn = pickRepair(search);
 	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.
 	// The diagonal avenue and the superblocks (#664) are the city's own.
-	const laid = macrossCity(seed);
+	// The hull's rounded corners and bulges (#672): standard; `?hulledge=off` the straight walls.
+	const laid = macrossCity(seed, { hull: pickHullEdge(search) });
 	const lobbied = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
 	// Slanted roofs built honestly (#714): standard; `?slantroof=old` the old shortcut.
 	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;

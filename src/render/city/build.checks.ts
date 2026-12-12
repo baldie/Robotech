@@ -26,9 +26,12 @@ export function budgetChecks(seeds: readonly number[]) {
 		// heaviest (428,208 full, 223,102 low power), then 29 (425,334 full) and 30 (222,586 low):
 		// lighter, the buildings it clears outweighing its paint and trees. The figures above
 		// stay the budget, the grid city's; the grid itself was retired in #717.
-		// Re-measure if a round adds geometry.
+		// With #672's hull (the standard: rounded corners, bulges, the bent street), lighter
+		// again, the hull's faces and the bent street's paint outweighed by the lots it clears:
+		// 11 the heaviest (420,544 full, 220,328 low power). With Straight hold walls, each
+		// figure above to the triangle. Re-measure if a round adds geometry.
 		for (const seed of seeds)
-			for (const l of [macrossCity(seed)]) {
+			for (const l of [macrossCity(seed), macrossCity(seed, { hull: false })]) {
 				const f = buildCity(l, { lowPower: false });
 				const w = buildCity(l, { lowPower: true });
 				worstFull = Math.max(worstFull, total(f));
@@ -44,5 +47,6 @@ export function budgetChecks(seeds: readonly number[]) {
 		// heavier city eats the glass's, the lobbies' or the effects' room.
 		expect(worstFull).toBeLessThanOrEqual(HEAVIEST_CITY.desktop);
 		expect(worstLite).toBeLessThanOrEqual(HEAVIEST_CITY.lowPower);
-	});
+		// Three cities a seed since #672 (the straight-walled grid city is still the budget's).
+	}, 90_000);
 }

@@ -35,6 +35,7 @@ import {
 	type XZ
 } from './stairFrame';
 import { hasTallLobby } from './tallLobby';
+import { inBand } from './hull';
 
 export {
 	cellsAround,
@@ -431,6 +432,30 @@ function streetTest(layout: CityLayout) {
 					Math.min(a[1], b[1]) < s.to
 				)
 					return true;
+			}
+		}
+		// A lot the hull cut back (#672) fronts its bent road, or the street it was
+		// cut back from, across the paving the cut left.
+		const hull = layout.hull;
+		if (hull) {
+			const mx = (a[0] + b[0]) / 2,
+				mz = (a[1] + b[1]) / 2;
+			for (let d = SIDEWALK + 0.5; d <= SIDEWALK + 24; d += 1) {
+				const x = mx + out[0] * d,
+					z = mz + out[1] * d;
+				if (inBand(hull, x, z)) return true;
+				if (
+					layout.streets.some((s) =>
+						s.axis === 'x'
+							? Math.abs(z - s.at) < s.width / 2 && x > s.from && x < s.to
+							: Math.abs(x - s.at) < s.width / 2 && z > s.from && z < s.to
+					)
+				)
+					return true;
+				if (
+					layout.buildings.some((q) => x > q.lot.x0 && x < q.lot.x1 && z > q.lot.z0 && z < q.lot.z1)
+				)
+					return false;
 			}
 		}
 		return false;

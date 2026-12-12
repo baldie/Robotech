@@ -37,9 +37,10 @@ import type { Biome } from '../city/pick';
  * one millimetre fails here.
  */
 const LAYOUTS: Record<keyof typeof GOLDEN & `${string}(${number})`, () => CityLayout> = {
-	'cityLayout(7)': () => cityLayout(7),
-	'macrossCity(7)': () => macrossCity(7),
-	'macrossCity(31)': () => macrossCity(31)
+	// Straight hold walls (#672's `?hulledge=off`): the city as main ba92434 laid it.
+	'cityLayout(7)': () => cityLayout(7, { hull: false }),
+	'macrossCity(7)': () => macrossCity(7, { hull: false }),
+	'macrossCity(31)': () => macrossCity(31, { hull: false })
 };
 
 describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {

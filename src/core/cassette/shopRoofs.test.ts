@@ -5,13 +5,14 @@ import { checkShopRoofs } from './shopRoofs.checks';
 import { cassetteSites } from './sites';
 
 describe('a shop with a rooftop billboard has a flat roof (#893)', () => {
-	// Seed 2: the radio shop is a wedge as laid out; seed 3: the record store.
+	// Seed 3: the record store is a wedge as laid out; seed 7: the radio shop.
+	// (Seed 2's radio shop was one before the hull reshaped the edges, #672.)
 	it('flattens the shop building a billboard stands on', () => {
-		for (const seed of [2, 3]) checkShopRoofs(macrossCity(seed), `seed ${seed}`);
+		for (const seed of [3, 7]) checkShopRoofs(macrossCity(seed), `seed ${seed}`);
 	});
 
 	it('leaves every other building, and the shops, as they were laid out', () => {
-		const seed = 2;
+		const seed = 3;
 		const city = macrossCity(seed);
 		const laid = withLevels(cityLayout(seed));
 		const sites = cassetteSites(city)!;

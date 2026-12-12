@@ -636,7 +636,10 @@ agents must treat it as settled rather than reinventing it.
   median, the widest street, crossing the boulevard at an open square and
   ending on the esplanade) and broken by two or three superblocks (a hall, a
   court of buildings round a plaza, or a park), and one end of the hold a window wall onto
-  space, through which the battle shows. Street props are scaled to the
+  space, through which the battle shows. The hold's corners are rounded and
+  the ship's structure bulges in from its long walls two or three times a
+  side, the perimeter street curving round each (#672, invented: the city was
+  rebuilt inside the ship, and its edges show it). Street props are scaled to the
   mecha: streets at least two Guardians (11.3 m) wide, walkways high enough
   for one beneath. The shop names other than the White Dragon are invented.
 - **Macross City's levels and tram (#297, behind Options > Experimental > City

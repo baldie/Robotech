@@ -3,6 +3,15 @@ import type { Levels } from './levels';
 import { roofDressing, type RoofMemory } from './roofs';
 import { withTallLobbies } from './tallLobby';
 import { hitsWay, locate, onWay, pointAt, segments, wayLength } from './ways';
+import {
+	HULL_EDGE,
+	hullCut,
+	hullWays as bentWays,
+	inBand,
+	inHull,
+	makeHull,
+	type Hull
+} from './hull';
 
 /**
  * Macross City inside the SDF-1 (#216): the shell the interior biome stands
@@ -91,8 +100,12 @@ export interface WayPoint {
  * a grid street crosses another; its median is planted between them.
  */
 export interface Way {
-	/** `avenue`: the city's diagonal main drag (#664). */
-	readonly kind: 'avenue';
+	/**
+	 * `avenue`: the city's diagonal main drag (#664). `hull`: the perimeter
+	 * street bent round a rounded corner or a bulge of the hull (#672,
+	 * core/city/hull), the hull on one side of it, the city on its `city` side.
+	 */
+	readonly kind: 'avenue' | 'hull';
 	/** The centre line, start to end. */
 	readonly path: readonly WayPoint[];
 	/** Kerb to kerb. */
@@ -105,6 +118,8 @@ export interface Way {
 	readonly crossings: readonly (readonly [number, number])[];
 	/** Where the median is planted: [from, to] along the centre line, open across the crossings. */
 	readonly medianRuns: readonly (readonly [number, number])[];
+	/** A hull way's (#672): the side of it the city lies on, as the sign of `across` (core/city/ways locate). */
+	readonly city?: 1 | -1;
 }
 
 /**
@@ -392,15 +407,23 @@ export interface CityLayout {
 	readonly superblocks?: readonly Superblock[];
 	/** Where the avenue crosses the boulevard (#664), or null. */
 	readonly square?: Square | null;
+	/**
+	 * The hull at the city's edges (#672, core/city/hull): rounded corners and
+	 * bulges, the perimeter street bent round them (its `hull` ways). Null or
+	 * absent with `?hulledge=off`: straight walls.
+	 */
+	readonly hull?: Hull | null;
 }
 
 /**
  * How the city is laid out: `avenue` false is the plain grid of before #664.
  * Tests only (#717): their fixtures and the check that the avenue moves none
  * of the grid's streets (ways.checks.ts). The game always lays the avenue.
+ * `hull` false the straight walls of before #672 (`?hulledge=off`).
  */
 export interface CityOptions {
 	readonly avenue?: boolean;
+	readonly hull?: boolean;
 }
 
 /**
@@ -874,20 +897,48 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 		}))
 	];
 	const grid = highway(rnd, zLines, xLines, mid);
+	// The hull at the edges (#672), on a stream of its own, kept off the avenue
+	// where it meets a wall and off the highway: made once the avenue's line is
+	// drawn, before the superblocks, which keep off it.
+	let hull = null as Hull | null;
+	const hullOf = (avenue: Way | null) =>
+		(hull = options.hull === false ? null : makeHull(seed, { avenue, highway: grid }));
 	// The diagonal avenue and the superblocks (#664), on a stream of their own:
 	// every draw the grid's city took is still taken, in order, so with them
 	// off (`?avenue=off`) this is the city of before, and with them on it is
 	// that city cut, not another one.
 	const shape =
-		options.avenue === false ? null : cityShape(seed, streets, zLines, xLines, mid, grid);
+		options.avenue === false ? null : cityShape(seed, streets, zLines, xLines, mid, grid, hullOf);
+	if (!shape) hullOf(null);
 	const ways = shape ? [shape.avenue] : [];
+	const bent = hull ? bentWays(hull, streets) : [];
+	// The hull's own: its cut lots, their pockets, its road's clutter.
+	const hullRnd = seeded((seed ^ 0x672e0a11) >>> 0);
 	const square = shape?.square ?? null;
 	const supers = shape?.superblocks ?? [];
 	// The highway's columns never stand in the avenue: its deck spans it.
+	// Nor in the hull (#672), nor its bent road.
 	const road =
-		grid && ways.length
-			? { ...grid, pylons: grid.pylons.filter((p) => !ways.some((w) => onWay(w, p.x, p.z, 4))) }
+		grid && (ways.length || hull)
+			? {
+					...grid,
+					pylons: grid.pylons.filter(
+						(p) => !ways.some((w) => onWay(w, p.x, p.z, 4)) && !(hull && inBand(hull, p.x, p.z, 4))
+					)
+				}
 			: grid;
+	const walled = (r: Rect) => !!hull && hullCut(hull, r) !== 'keep';
+	// A lot by the hull, cut back off its bent road; checked against the road as
+	// drawn, in straight pieces, and cut back further where a piece's corner reaches it.
+	const tooNear = (r: Rect) => bent.some((w) => hitsWay(w, r, w.width / 2 + SIDEWALK + 0.05));
+	const bentLot = (lot: Rect) => {
+		for (const extra of [0, 3, 8]) {
+			const got = hullCut(hull!, lot, AVENUE_WAY.minLot, extra);
+			if (!got) return null;
+			if (!tooNear(got === 'keep' ? lot : got.lot)) return got;
+		}
+		return null;
+	};
 	const underDeck = (r: Rect) => !!road && road.spans.some((s) => hitsSpan(s, road.width + 6, r));
 	const side = seeded((seed ^ 0x664b10c5) >>> 0);
 
@@ -933,7 +984,7 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 			const kind = rnd();
 			// A park or plaza the avenue runs through is paving now, its trees either side.
 			const cut = (r: Rect) =>
-				merged || ways.some((w) => hitsWay(w, r, w.width / 2)) || inSquare(square, r);
+				merged || ways.some((w) => hitsWay(w, r, w.width / 2)) || inSquare(square, r) || walled(r);
 			if (kind < 0.06) {
 				(cut(ground) ? lost : into).open.push({ ...ground, kind: 'park' });
 				for (let t = 0; t < 14; t++) {
@@ -980,6 +1031,25 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 						(l.x0 <= ground.x0 + 0.01 || l.x1 >= ground.x1 - 0.01) &&
 						(l.z0 <= ground.z0 + 0.01 || l.z1 >= ground.z1 - 0.01);
 					const b = building(rnd, lot, true, isCorner(lot));
+					// By the hull (#672): cut back behind its bent road's sidewalk, or left open.
+					const bend = hull && !merged ? bentLot(lot) : 'keep';
+					if (bend !== 'keep') {
+						spendRoofDraws(rnd, b);
+						if (b.parts[0]!.shops) shopSigns(rnd, b, -1, ground, lost.signs, lost.awnings);
+						if (rnd() < 0.12) roofSign(rnd, b, ground, lost.signs);
+						const built = bend && lotFate(ways, square, bend.lot, ground) === 'keep' ? bend : null;
+						if (built) {
+							const lean = hullRnd() < 0.25 ? built.side : undefined;
+							keep(
+								hullRnd,
+								building(hullRnd, built.lot, true, isCorner(built.lot), lean),
+								ground,
+								false
+							);
+						}
+						pocket(hullRnd, props, ways, square, lot, built ? built.lot : null, hull);
+						continue;
+					}
 					const fate = merged ? null : lotFate(ways, square, lot, ground);
 					if (fate === 'keep') {
 						keep(rnd, b, ground, true);
@@ -1080,8 +1150,14 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 					? m.closed.some((c) => inRect(c, p.x, p.z, 1.6))
 					: inRect(m, p.x, p.z, -0.01)
 			));
-	const kept = [...props.filter(clear).filter(offShape), ...superProps.filter(clear)];
-	if (shape) kept.push(...avenueProps(side, shape.avenue, square, streets, buildings));
+	// Off the hull and its bent road (#672): the grid's perimeter clutter stood there.
+	const offHull = (p: Prop) => p.y > 0 || !hull || !inBand(hull, p.x, p.z, 1.5);
+	const kept = [...props.filter(clear).filter(offShape), ...superProps.filter(clear)].filter(
+		offHull
+	);
+	if (shape)
+		kept.push(...avenueProps(side, shape.avenue, square, streets, buildings).filter(offHull));
+	if (hull) kept.push(...hullProps(hullRnd, hull, bent, streets, buildings, ways).filter(clear));
 	// Its double-height lobbies (#633), each building's own draw: nothing above moves.
 	return withTallLobbies({
 		seed,
@@ -1089,15 +1165,16 @@ export function cityLayout(seed: number, options: CityOptions = {}): CityLayout 
 		buildings,
 		open,
 		props: kept,
-		bridges: bridges(rnd, buildings, streets).filter((b) => !underDeck(b)),
+		bridges: bridges(rnd, buildings, streets).filter((b) => !underDeck(b) && !walled(b)),
 		signs,
 		windowWall: windowWall(),
 		highway: road,
 		gantries,
 		awnings,
-		ways,
+		ways: [...ways, ...bent],
 		superblocks: supers,
-		square
+		square,
+		hull
 	});
 }
 
@@ -1159,7 +1236,8 @@ function cityShape(
 	zLines: readonly Line[],
 	xLines: readonly Line[],
 	mid: Line,
-	road: Highway | null
+	road: Highway | null,
+	hullOf: (avenue: Way) => Hull | null
 ): { avenue: Way; square: Square; superblocks: Superblock[] } {
 	const rnd = seeded((seed ^ 0x664a7e01) >>> 0);
 	const blockEnd = CITY.x1 - CITY.esplanade;
@@ -1181,7 +1259,22 @@ function cityShape(
 	const ex = blockEnd - (width / 2) * Math.abs(uz);
 	// Its start: back up the line to the long wall or the end wall, whichever it meets first.
 	const zWall = dir > 0 ? CITY.z0 : CITY.z1;
-	const sx = Math.max(xc + (zWall - zb) / (dir * tan), CITY.x0);
+	let sx = Math.max(xc + (zWall - zb) / (dir * tan), CITY.x0);
+	// The hull (#672) keeps off it where it meets a wall; where a rounded corner
+	// still stands there, the avenue starts at the corner's face.
+	const hull = hullOf({
+		kind: 'avenue',
+		path: [
+			{ x: sx, z: zAt(sx) },
+			{ x: ex, z: zAt(ex) }
+		],
+		width,
+		median,
+		lanes,
+		crossings: [],
+		medianRuns: []
+	});
+	if (hull) while (sx < ex - 400 && inHull(hull, sx, zAt(sx))) sx += 1;
 	const avenueLine: Way = {
 		kind: 'avenue',
 		path: [
@@ -1206,7 +1299,11 @@ function cityShape(
 	if (total - 6 > at + 8) runs.push([at, total - 6]);
 	const avenue: Way = { ...avenueLine, crossings, medianRuns: runs };
 	const square: Square = { x: xc, z: zb, radius: AVENUE_WAY.square };
-	return { avenue, square, superblocks: pickSuperblocks(rnd, zLines, xLines, mid, avenue, road) };
+	return {
+		avenue,
+		square,
+		superblocks: pickSuperblocks(rnd, zLines, xLines, mid, avenue, road, hull)
+	};
 }
 
 /** Where the grid's streets cross a way's road: [from, to] along its centre line, merged, in order. */
@@ -1263,7 +1360,8 @@ function pickSuperblocks(
 	xLines: readonly Line[],
 	mid: Line,
 	avenue: Way,
-	road: Highway | null
+	road: Highway | null,
+	hull: Hull | null
 ): Superblock[] {
 	const blockAt = (i: number, j: number): Rect => ({
 		x0: xLines[i]!.at + xLines[i]!.width / 2,
@@ -1302,6 +1400,8 @@ function pickSuperblocks(
 		if (all.x1 - all.x0 > 380) continue;
 		if (hitsWay(avenue, grow(all, 30), avenueClear(avenue))) continue;
 		if (nearRoad(all)) continue;
+		// Off the hull and its bent road (#672), with a block's room to spare.
+		if (hull && hullCut(hull, grow(all, 40)) !== 'keep') continue;
 		if (out.some((m) => overlapsRect(grow(m, 60), all))) continue;
 		const closed: Rect[] = [];
 		for (let k = 1; k < n; k++) {
@@ -1388,10 +1488,13 @@ function pocket(
 	ways: readonly Way[],
 	square: Square | null,
 	lot: Rect,
-	built: Rect | null
+	built: Rect | null,
+	hull: Hull | null = null
 ) {
 	const roadside = (x: number, z: number) =>
-		ways.some((w) => onWay(w, x, z, 4)) || (square && Math.hypot(x - square.x, z - square.z) < 18);
+		ways.some((w) => onWay(w, x, z, 4)) ||
+		(square && Math.hypot(x - square.x, z - square.z) < 18) ||
+		(hull && inBand(hull, x, z, 4));
 	for (let x = lot.x0 + 6; x < lot.x1 - 4; x += 13)
 		for (let z = lot.z0 + 6; z < lot.z1 - 4; z += 13) {
 			if (built && inRect(built, x, z, 4)) continue;
@@ -1634,6 +1737,83 @@ function avenueProps(
 				color: bench ? 9 : 2
 			});
 		}
+	return out;
+}
+
+/**
+ * The hull's bent road's clutter (#672), from its own stream: a few cars
+ * stopped in its lanes along the curve, and lamps and trees down its one
+ * sidewalk, the city's side; the other side is the hull.
+ */
+function hullProps(
+	rnd: Rnd,
+	hull: Hull,
+	ways: readonly Way[],
+	streets: readonly Street[],
+	buildings: readonly Building[],
+	avenues: readonly Way[]
+): Prop[] {
+	const out: Prop[] = [];
+	const free = (x: number, z: number, r: number) =>
+		x > CITY.x0 + 6 &&
+		x < CITY.x1 - CITY.esplanade &&
+		!inBand(hull, x, z, 0.5) &&
+		!avenues.some((w) => onWay(w, x, z, r + 1)) &&
+		!inStreet(streets, x, z, r) &&
+		!buildings.some((b) => inRect(b.lot, x, z, r));
+	for (const way of ways) {
+		const total = wayLength(way);
+		const city = way.city ?? 1;
+		const inCrossing = (t: number, pad: number) =>
+			way.crossings.some(([a, b]) => t > a - pad && t < b + pad);
+		// Its cars, stopped in their lanes along the curve, off its leads on the grid's street.
+		const lead = HULL_EDGE.lead;
+		const n = Math.floor((total / 90) * range(rnd, 0.5, 1.1));
+		for (let i = 0; i < n; i++) {
+			const t = range(rnd, lead + 10, total - lead - 10);
+			const side = rnd() < 0.5 ? -1 : 1;
+			const o = side * range(rnd, 2.5, way.width / 2 - 2.5);
+			const shape = rnd();
+			const yawJitter = range(rnd, -0.3, 0.3);
+			const color = Math.floor(rnd() * PALETTE.length);
+			if (inCrossing(t, 3)) continue;
+			const p = pointAt(way, t, o);
+			if (inHull(hull, p.x, p.z, 2.5)) continue;
+			const kind: PropKind = shape < 0.6 ? 'car' : shape < 0.85 ? 'sedan' : 'van';
+			out.push({
+				kind,
+				x: p.x,
+				y: 0,
+				z: p.z,
+				yaw: p.yaw + (side > 0 ? 0 : Math.PI) + yawJitter,
+				size: 1,
+				height: kind === 'van' ? 2.5 : kind === 'sedan' ? 1.3 : 1.6,
+				color
+			});
+		}
+		// Its sidewalk, the city's side: lamps at the kerb, trees behind them.
+		for (let t = 10; t < total - 6; t += 30) {
+			const p = pointAt(way, t, city * (way.width / 2 + 1.2));
+			if (!free(p.x, p.z, 1)) continue;
+			out.push({
+				kind: 'lamp',
+				x: p.x,
+				y: 0,
+				z: p.z,
+				yaw: p.yaw + Math.PI / 2,
+				size: 1,
+				height: 7.5,
+				color: 9
+			});
+		}
+		for (let t = 25; t < total - 6; t += 36) {
+			const p = pointAt(way, t, city * (way.width / 2 + 2.6));
+			const size = range(rnd, 0.85, 1.2);
+			const yaw = rnd() * 6.28;
+			if (!free(p.x, p.z, 2)) continue;
+			out.push({ kind: 'tree', x: p.x, y: 0, z: p.z, yaw, size, height: 9, color: 10 });
+		}
+	}
 	return out;
 }
 

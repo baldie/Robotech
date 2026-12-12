@@ -14,7 +14,9 @@ const FINS = 2.59;
 const ALONG_Z: Quat = { x: 0, y: 0, z: 0, w: 1 };
 const ALONG_X: Quat = { x: 0, y: Math.SQRT1_2, z: 0, w: Math.SQRT1_2 };
 
-const flat = cityLayout(7);
+// With straight hold walls (#672): with the hull, seed 7's superblocks move and a building
+// stands in the 60 m run-up to its highest footbridge.
+const flat = cityLayout(7, { hull: false });
 const levelled = withLevels(flat);
 const flatGraze = cityCollider(flat, { ...defaultGrazeTuning }).graze;
 const levelGraze = cityCollider(levelled, { ...defaultGrazeTuning }).graze;

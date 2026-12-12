@@ -97,6 +97,18 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
+	// `?hulledge=off` (core/city/pick pickHullEdge, core/city/hull): the hull's rounded
+	// corners and bulges, the perimeter street bent round them, are the standard since
+	// #672; this brings back the straight walls, the same seed the same blocks. The kill
+	// switch until #672 is settled.
+	toggle({
+		param: 'hulledge',
+		on: 'off',
+		label: 'Straight hold walls',
+		about:
+			'Macross City with the straight hold walls of before: no rounded corners, no hull bulging in, the perimeter street straight. The same city otherwise, to compare',
+		issue: 672
+	}),
 	// `?nearradar=off` (core/onfoot/radar pickNearRadar, render/city/biome cassetteKit): the
 	// near radar is the standard since #690 (only the nearest 3 protoculture, the disc and
 	// the stereo always marked); this brings back the #654 radar to compare, until decided.

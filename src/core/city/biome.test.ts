@@ -5,7 +5,16 @@ import { rotateVector } from '../math';
 import { defaultGrazeTuning } from '../collision/graze';
 import { heightAbove } from '../gear/gear';
 import { defaultGuardianTuning } from '../guardian/guardian';
-import { BARRIER, carBoxes, cityCollider, cityProxies, citySpawn, createCityGraze } from './biome';
+import {
+	BARRIER,
+	carBoxes,
+	cityCollider,
+	cityProxies,
+	citySpawn,
+	createCityGraze,
+	hullBoxes,
+	pilasterHidden
+} from './biome';
 import { parkedCars } from './dressing';
 import { pickBiome, pickCitySeed } from './pick';
 import { CITY, cityLayout, pilasters, WINDOW_DEPTH } from './layout';
@@ -118,7 +127,10 @@ describe('the city collision', () => {
 				hw.pylons.length +
 				hw.spans.length * 2 +
 				gantries +
-				pilasters().length * 2 +
+				// The pilasters but those inside the hull (#672), and the hull's own boxes.
+				pilasters().filter((x) => !pilasterHidden(city.hull, 'south', x)).length +
+				pilasters().filter((x) => !pilasterHidden(city.hull, 'north', x)).length +
+				(city.hull ? hullBoxes(city.hull).length : 0) +
 				parkedCars(city).length +
 				// The hold's dressing (#670): what stands out of the walls and hangs deep.
 				holdDressSolids(holdDress(city)).length +

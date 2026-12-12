@@ -16,6 +16,8 @@ import { levelsOf } from './levels';
 import { FOOTBRIDGE_DECK } from './decks';
 import {
 	BARRIER,
+	hullBoxes,
+	pilasterHidden,
 	carBoxes,
 	CITY_BOUNDS,
 	cityWorld,
@@ -480,7 +482,7 @@ function lookPose(layout: CityLayout, at: string | undefined): SpawnPose | undef
 	// height down the diagonal avenue toward the window wall.
 	if (at === 'overview')
 		return { position: { x: -1150, y: 260, z: 0 }, orientation: aim(Math.PI / 2, -0.42) };
-	const way = layout.ways?.[0];
+	const way = layout.ways?.find((w) => w.kind === 'avenue');
 	if (at === 'avenue' && way) {
 		const p = pointAt(way, 140);
 		return { position: { x: p.x, y: 16, z: p.z }, orientation: aim(p.yaw, 0.02) };
@@ -562,7 +564,17 @@ export function breakablesSpot(layout: CityLayout): { x: number; z: number } {
 
 export { FOOTBRIDGE_DECK };
 // The city's boxes are built once, by layer, in core/world/city (#971 S1); these names stay for their readers.
-export { BARRIER, carBoxes, partBox, placementBoxes, postsByBox, PYLON, steps };
+export {
+	BARRIER,
+	carBoxes,
+	hullBoxes,
+	partBox,
+	pilasterHidden,
+	placementBoxes,
+	postsByBox,
+	PYLON,
+	steps
+};
 
 /**
  * Collision boxes for the city: every building part (partBox: a cylinder or

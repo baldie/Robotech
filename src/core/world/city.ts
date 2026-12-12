@@ -7,6 +7,7 @@ import { endDoors, endDoorSolids } from '../city/endDoors';
 import { holdDress, holdDressSolids, holdWalls } from '../city/holdDress';
 import { decksOf, type Decks } from '../city/decks';
 import { footGround } from '../city/ground';
+import { hullDepth, hullFaces, type Hull } from '../city/hull';
 import { boxBounds, type WorldBounds } from './bounds';
 import { LAYER, SOLID } from './layers';
 import { bridgeBoxes, gantryBoxes, highwayBoxes, levelBoxes, partBox, span } from './structure';
@@ -69,13 +70,18 @@ export function cityWorld(layout: CityLayout, options: CityWorldOptions = {}): C
 	const { z0, z1, ceiling } = CITY;
 	for (const x of pilasters()) {
 		const solid = (b: Box): WorldBox => ({ box: b, layers: LAYER.STRUCTURE });
-		out.push(
-			solid(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z0, z0 + PILASTER.depth))
-		);
-		out.push(
-			solid(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z1 - PILASTER.depth, z1))
-		);
+		// Not inside the hull (#672): it stands in front of the wall there, and is solid itself.
+		if (!pilasterHidden(layout.hull, 'south', x))
+			out.push(
+				solid(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z0, z0 + PILASTER.depth))
+			);
+		if (!pilasterHidden(layout.hull, 'north', x))
+			out.push(
+				solid(span(x - PILASTER.half, x + PILASTER.half, 0, ceiling, z1 - PILASTER.depth, z1))
+			);
 	}
+	if (layout.hull)
+		for (const b of hullBoxes(layout.hull)) out.push({ box: b, layers: LAYER.STRUCTURE });
 	if (dressed)
 		for (const e of holdDressSolids(holdDress(layout, { endDoors: sealed })))
 			out.push({ box: span(e.x0, e.x1, e.y0, e.y1, e.z0, e.z1), layers: LAYER.HOLD_DRESS });
@@ -197,6 +203,60 @@ export function postsByBox(placements: readonly Placement[]): Map<Box, Placement
 		const r = kind === 'tree' ? TRUNK * p.scale : Math.min(w, d) * 0.5 * p.scale;
 		const tall = kind === 'tree' ? TRUNK_HEIGHT * p.scale : h * p.scale;
 		out.set(box({ x: p.x, y: p.y + tall / 2, z: p.z }, { x: r, y: tall / 2, z: r }), p);
+	}
+	return out;
+}
+
+/** Whether the pilaster at x on a long wall stands inside the hull (#672): neither drawn nor solid. */
+export function pilasterHidden(
+	hull: Hull | null | undefined,
+	wall: 'south' | 'north',
+	x: number
+): boolean {
+	return (
+		!!hull && [x - PILASTER.half, x + PILASTER.half].some((px) => hullDepth(hull, wall, px) > 0.5)
+	);
+}
+
+/**
+ * The hull's corners and bulges (#672), solid: a box behind each piece of
+ * its face, from the street to the ceiling, turned to the piece and deep
+ * enough to reach back past the wall, so a craft at any speed grazes the face
+ * and the pieces overlap where the face bends.
+ */
+export function hullBoxes(hull: Hull): Box[] {
+	const out: Box[] = [];
+	const { ceiling } = CITY;
+	for (const f of hullFaces(hull)) {
+		const sign = f.wall === 'south' ? -1 : 1;
+		for (let i = 1; i < f.points.length; i++) {
+			const a = f.points[i - 1]!,
+				b = f.points[i]!;
+			if (a.depth < 0.01 && b.depth < 0.01) continue;
+			const l = Math.hypot(b.x - a.x, b.z - a.z);
+			const ux = (b.x - a.x) / l,
+				uz = (b.z - a.z) / l;
+			// Behind the face: away from the city, which lies to +z of the south wall's faces.
+			let nx = uz,
+				nz = -ux;
+			if (nz * sign < 0) {
+				nx = -nx;
+				nz = -nz;
+			}
+			const deep = Math.max(a.depth, b.depth) + 30;
+			const yaw = Math.atan2(ux, uz);
+			out.push(
+				box(
+					{
+						x: (a.x + b.x) / 2 + (nx * deep) / 2,
+						y: ceiling / 2,
+						z: (a.z + b.z) / 2 + (nz * deep) / 2
+					},
+					{ x: deep / 2, y: ceiling / 2, z: l / 2 + 1 },
+					{ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }
+				)
+			);
+		}
 	}
 	return out;
 }

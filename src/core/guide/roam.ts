@@ -54,7 +54,7 @@ import { CITY_ACTIONS, CITY_BEHAVIOUR, type CityAction } from '../ai/behaviour';
 import type { Node } from '../ai/tree';
 import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility';
 import type { CityLayout, Rect } from '../city/layout';
-import { closedEdges, edgeKey } from '../city/ways';
+import { closedEdges, edgeKey, openNode } from '../city/ways';
 import { glazingOf, type Glazed } from '../city/windowSight';
 import { deckHit, decksClear, type Decks } from '../city/decks';
 import { cityDecks } from '../world/structure';
@@ -583,7 +583,10 @@ const at = (w: RoamWorld, n: Node2) => ({ x: w.xs[n.i]!, z: w.zs[n.j]! });
 const flat = (a: { x: number; z: number }, b: { x: number; z: number }) =>
 	Math.hypot(a.x - b.x, a.z - b.z);
 
-/** The intersection nearest `p`. */
+/**
+ * The intersection nearest `p` with a street out of it: never one inside the
+ * hull (#672), whose every run is closed.
+ */
 export function nearestNode(w: RoamWorld, p: { x: number; z: number }): Node2 {
 	const near = (list: readonly number[], v: number) => {
 		let best = 0;
@@ -591,7 +594,19 @@ export function nearestNode(w: RoamWorld, p: { x: number; z: number }): Node2 {
 			if (Math.abs(list[k]! - v) < Math.abs(list[best]! - v)) best = k;
 		return best;
 	};
-	return { i: near(w.xs, p.x), j: near(w.zs, p.z) };
+	const n = { i: near(w.xs, p.x), j: near(w.zs, p.z) };
+	if (openNode(w.closed, w.xs, w.zs, n.i, n.j)) return n;
+	let best = n,
+		bestD = Infinity;
+	for (let i = 0; i < w.xs.length; i++)
+		for (let j = 0; j < w.zs.length; j++) {
+			const d = Math.hypot(w.xs[i]! - p.x, w.zs[j]! - p.z);
+			if (d < bestD && openNode(w.closed, w.xs, w.zs, i, j)) {
+				bestD = d;
+				best = { i, j };
+			}
+		}
+	return best;
 }
 
 function neighbours(w: RoamWorld, n: Node2): Node2[] {
