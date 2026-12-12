@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { cityProxies } from '../city/biome';
+import { cityWorld } from '../world/city';
 import { decksClear, decksOf, FOOTBRIDGE_DECK } from '../city/decks';
 import { cityLayout } from '../city/layout';
 import { levelsOf, OVERPASS, TRAM, withLevels } from '../city/levels';
 import { createHealth } from '../combat/damage';
 import { DEATH, fireOnMachine, pilotKiller } from '../death/death';
+import { LAYER } from '../world/layers';
+import { occluders } from '../world/occlusion';
 import type { Vec3 } from '../math';
 import { clearLine as mindClear, mindWorld } from '../mind/world';
 import { clearLine, sightLine } from './alert';
@@ -28,9 +30,16 @@ import {
  * reaches whoever is on the other side; nor do its eyes.
  */
 const layout = withLevels(cityLayout(7));
-const world = roamWorld(layout, cityProxies(layout));
-/** The same city as the intruder read it before #934: buildings only. */
-const bare: RoamWorld = { ...world, decks: decksOf([]) };
+const world = roamWorld(layout, cityWorld(layout));
+/** The same city as the intruder read it before #934: no decks. */
+const bare: RoamWorld = {
+	...world,
+	decks: decksOf([]),
+	occluders: occluders({
+		...world.occluders.world,
+		boxes: world.occluders.world.boxes.filter((e) => !(e.layers & LAYER.DECK))
+	})
+};
 const mind = mindWorld(layout);
 const lv = levelsOf(layout);
 
@@ -86,8 +95,8 @@ const shot = (from: Vec3, to: Vec3): RoamShot => ({
 	kind: 'pulse'
 });
 
-/** What the run asks (run.ts deckScreen): a deck between `from` and `at`. */
-const screen = (at: Vec3) => (from: Vec3) => !decksClear(world.decks, from, at);
+/** What the run asks (#971 S2): the city's occluders, decks among them. */
+const screen = (at: Vec3) => (at ? world.occluders : null);
 
 function lead(at: Vec3): Lead {
 	return {

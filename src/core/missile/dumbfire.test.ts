@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { boxOccluders } from '../world/occlusion';
 import { box } from '../collision/proxy';
 import type { FlightState } from '../flight/model';
 import { createMissiles, stepMissiles, type MissileWorld, type Burst } from './missile';
@@ -32,7 +33,11 @@ function fly(world: MissileWorld, steps: number) {
 
 describe('the dumbfire in flight (#445)', () => {
 	it('is one missile, straight down the nose, that never locks', () => {
-		const world: MissileWorld = { boxes: [], target: { x: 0, y: 0, z: 600 }, load: 'dumbfire' };
+		const world: MissileWorld = {
+			occluders: null,
+			target: { x: 0, y: 0, z: 600 },
+			load: 'dumbfire'
+		};
 		const state = createMissiles();
 		for (let i = 0; i < 120; i++) stepMissiles(state, false, true, craft, world, STEP);
 		expect(state.lock.progress).toBe(0);
@@ -47,7 +52,10 @@ describe('the dumbfire in flight (#445)', () => {
 
 	it('bursts on the wall it meets, flagged for the big blast', () => {
 		const wall = box({ x: 0, y: 0, z: 300 }, { x: 50, y: 50, z: 2 });
-		const { bursts, launched } = fly({ boxes: [wall], target: null, load: 'dumbfire' }, 120);
+		const { bursts, launched } = fly(
+			{ occluders: boxOccluders([wall]), target: null, load: 'dumbfire' },
+			120
+		);
 		expect(launched).toBe(1);
 		expect(bursts).toHaveLength(1);
 		expect(bursts[0]!.dumb).toBe(true);
@@ -56,14 +64,14 @@ describe('the dumbfire in flight (#445)', () => {
 	});
 
 	it('bursts near the intruder on its wide fuse, unguided: off the line it flies past', () => {
-		const near = fly({ boxes: [], target: { x: 12, y: 0, z: 500 }, load: 'dumbfire' }, 200);
+		const near = fly({ occluders: null, target: { x: 12, y: 0, z: 500 }, load: 'dumbfire' }, 200);
 		expect(near.bursts[0]!.onTarget).toBe(true);
-		const wide = fly({ boxes: [], target: { x: 60, y: 0, z: 500 }, load: 'dumbfire' }, 300);
+		const wide = fly({ occluders: null, target: { x: 60, y: 0, z: 500 }, load: 'dumbfire' }, 300);
 		expect(wide.bursts[0]!.onTarget).toBe(false);
 	});
 
 	it('bursts in the air when its motor is spent', () => {
-		const { bursts } = fly({ boxes: [], target: null, load: 'dumbfire' }, 260);
+		const { bursts } = fly({ occluders: null, target: null, load: 'dumbfire' }, 260);
 		expect(bursts).toHaveLength(1);
 		expect(bursts[0]!.at.z).toBeGreaterThan(800);
 	});

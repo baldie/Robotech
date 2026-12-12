@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityProxies } from '../city/biome';
+import { cityWorld } from '../world/city';
 import { cityLayout } from '../city/layout';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
@@ -22,7 +22,7 @@ import type { Lead } from './lead';
 import { roamRules, roamWorld, sheltered, startRoam, stepRoam, type Quarry } from './roam';
 
 const layout = cityLayout(7);
-const world = roamWorld(layout, cityProxies(layout));
+const world = roamWorld(layout, cityWorld(layout));
 const boulevard = layout.streets.find((s) => s.median > 0)!.at;
 
 const quiet: Racket = {

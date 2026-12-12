@@ -82,7 +82,7 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 	});
 
 	it('gives the roam brain and the learned minds the same world', () => {
-		const roam = roamWorld(layout, cityProxies(layout));
+		const roam = roamWorld(layout, cityWorld(layout));
 		expect(f(roam.buildings)).toBe(golden.roamBuildings);
 		expect(f(roam.lows)).toBe(golden.roamLows);
 		expect(f(roam.decks?.boxes)).toBe(golden.roamDecks);
@@ -138,7 +138,7 @@ describe('the space world', () => {
  */
 const LAYERS_OF: Record<Biome, readonly LayerName[]> = {
 	space: ['HULL', 'HULL_OPEN'],
-	city: ['BUILDING', 'GLASS', 'DECK', 'STRUCTURE', 'CAR', 'HOLD_DRESS', 'HOLD', 'GROUND']
+	city: ['BUILDING', 'GLASS', 'DECK', 'STRUCTURE', 'CAR', 'HOLD_DRESS', 'HOLD', 'GROUND', 'RAILS']
 };
 
 describe.each(BIOMES)('every biome: the %s world', (biome) => {

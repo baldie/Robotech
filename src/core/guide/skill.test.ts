@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { cityWorld } from '../world/city';
 import { defaultBrainTuning } from '../ai/brain';
-import { cityProxies } from '../city/biome';
 import { macrossCity } from '../city/levels';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
@@ -23,7 +23,7 @@ import {
 import { FULL, GRUNT, SKILLS, skilled, skillEnabled, skillOf } from './skill';
 
 const layout = macrossCity(7);
-const world = roamWorld(layout, cityProxies(layout));
+const world = roamWorld(layout, cityWorld(layout));
 /** The city's roam as main.ts builds it: skills standard. */
 const standard: RoamRules = { ...roamRules(world, undefined, null, ALERT), learned: null };
 /** `?skill=off`: every unit the officer's kit. */
