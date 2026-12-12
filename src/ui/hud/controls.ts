@@ -1,4 +1,4 @@
-import { keyOf, padOf, useKeyScheme } from '../../core/input/bindings';
+import { fighterKeyLabels, keyOf, padOf, useKeyScheme } from '../../core/input/bindings';
 import type { InputDevice } from '../../core/input/intent';
 import type { TouchScheme } from '../../core/input/touch';
 
@@ -37,7 +37,9 @@ export function controlsHint(
 	/** Tilt was wanted but motion is refused or missing (#182). */
 	tiltUnavailable = false,
 	/** Guardian is there (#218): name the transform and its hold (Battloid, #219, #315). Touch has its buttons. */
-	guardian = false
+	guardian = false,
+	/** The fighter's arrows roll and A/D turn (#908); false under `?fighterkeys=old`. */
+	fighterKeys = true
 ): string {
 	const stand = (key: string) => (guardian ? ` · hold ${key} Battloid` : '');
 	if (device === 'gamepad')
@@ -46,10 +48,11 @@ export function controlsHint(
 		return scheme === 'tilt'
 			? 'Tilt to steer · hold to boost · two fingers brake'
 			: `${tiltUnavailable ? 'Motion off: drag' : 'Drag'} to steer · second finger up/down throttle`;
+	const fighter = fighterKeyLabels(fighterKeys);
 	// The arrows throttle since #920; `?usekey=old` names the wheel alone, as before.
 	const throttle =
 		useKeyScheme() === 'old' ? 'Wheel' : `Wheel or ${keyOf('throttleUp')}/${keyOf('throttleDown')}`;
-	return `${keyOf('yawLeft')}/${keyOf('yawRight')} turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} pitch · ${keyOf('rollLeft')}/${keyOf('rollRight')} roll · ${throttle} throttle · ${keyOf('boost')} boost${guardian ? ` · ${keyOf('transform')} transform` : ''}${stand(keyOf('transform'))}`;
+	return `${fighter.turn} turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} pitch · ${fighter.roll} roll · ${throttle} throttle · ${keyOf('boost')} boost${guardian ? ` · ${keyOf('transform')} transform` : ''}${stand(keyOf('transform'))}`;
 }
 
 /**

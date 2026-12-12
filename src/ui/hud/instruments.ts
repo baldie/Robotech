@@ -26,6 +26,8 @@ export interface Readings {
 	repair?: boolean;
 	/** On foot with something in hand (#918): the hint names the drop key. */
 	holding?: boolean;
+	/** The fighter's keys (#908): false under `?fighterkeys=old`, when the hint names the old ones. */
+	fighterKeys?: boolean;
 	/** The Veritech's form (#687): a change brings the hint back on a phone. */
 	form?: string | undefined;
 	/**
@@ -110,7 +112,7 @@ export function createInstruments(elements: {
 			waited = waiting;
 			if (outSince !== null && clock() - outSince >= HINT_FADE_MS) outSince = null;
 			const takeoff = waiting ? 'waiting' : outSince !== null ? 'out' : '';
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${takeoff ? 'takeoff' : ''}`;
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${takeoff ? 'takeoff' : ''} ${now.fighterKeys ?? true}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
@@ -119,7 +121,13 @@ export function createInstruments(elements: {
 						? takeoffHint(now.device)
 						: now.foot
 							? footHint(now.device, now.lift, now.repair, now.holding)
-							: controlsHint(now.device, now.scheme, now.tiltUnavailable, now.guardian)
+							: controlsHint(
+									now.device,
+									now.scheme,
+									now.tiltUnavailable,
+									now.guardian,
+									now.fighterKeys ?? true
+								)
 				);
 			}
 			if (hint) {

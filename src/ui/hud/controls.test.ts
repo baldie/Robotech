@@ -4,7 +4,7 @@ import { controlsHint, footHint, takeoffHint } from './controls';
 describe('controlsHint', () => {
 	it('keeps the desktop (#123) and pad lines', () => {
 		expect(controlsHint('mouse', 'drag')).toBe(
-			'←/→ turn · W/S pitch · A/D roll · Wheel or ↑/↓ throttle · Shift boost'
+			'A/D turn · W/S pitch · ←/→ roll · Wheel or ↑/↓ throttle · Shift boost'
 		);
 		expect(controlsHint('gamepad', 'tilt')).toBe(
 			'Left stick steer · LB/RB roll · LT/RT throttle · A boost'
@@ -20,12 +20,20 @@ describe('controlsHint', () => {
 		);
 		expect(controlsHint('mouse', 'drag', true)).toBe(controlsHint('mouse', 'drag'));
 	});
+	it('names the old fighter keys under ?fighterkeys=old (#908)', () => {
+		expect(controlsHint('mouse', 'drag', false, false, false)).toBe(
+			'←/→ turn · W/S pitch · A/D roll · Wheel or ↑/↓ throttle · Shift boost'
+		);
+		expect(controlsHint('gamepad', 'drag', false, false, false)).toBe(
+			controlsHint('gamepad', 'drag')
+		);
+	});
 });
 
 describe('controlsHint with Guardian mode (#218)', () => {
 	it('adds the transform and its hold, Battloid (#219, #315), where they work', () => {
 		expect(controlsHint('mouse', 'drag', false, true)).toBe(
-			'←/→ turn · W/S pitch · A/D roll · Wheel or ↑/↓ throttle · Shift boost · X transform · hold X Battloid'
+			'A/D turn · W/S pitch · ←/→ roll · Wheel or ↑/↓ throttle · Shift boost · X transform · hold X Battloid'
 		);
 		expect(controlsHint('gamepad', 'drag', false, true)).toMatch(
 			/ · Y transform · hold Y Battloid$/
