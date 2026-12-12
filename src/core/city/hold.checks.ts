@@ -9,6 +9,7 @@ import { defaultGrazeTuning } from '../collision/graze';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultGravity } from '../flight/gravity';
 import { defaultTuning } from '../flight/model';
+import { CITY_FLOOR } from '../guardian/floor';
 import { defaultBattloidTuning, defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
 import type { InputIntent } from '../input/intent';
 import { defaultIntroTuning } from '../intro/launch';
@@ -39,7 +40,12 @@ export function cityRules(over: Partial<RunRules> = {}): RunRules {
 		mission: { ...defaultMissionTuning, freeFlightSeconds: Infinity },
 		intro: { ...defaultIntroTuning },
 		gravity: { ...defaultGravity },
-		guardian: { tuning: { ...defaultGuardianTuning }, ground: proxies, step: stepGuardian },
+		guardian: {
+			tuning: { ...defaultGuardianTuning },
+			ground: proxies,
+			step: stepGuardian,
+			floor: CITY_FLOOR
+		},
 		...over
 	};
 }
@@ -103,7 +109,8 @@ export const battloid = (over: Partial<RunRules> = {}) =>
 		guardian: {
 			tuning: { ...defaultGuardianTuning, battloid: { ...defaultBattloidTuning } },
 			ground: proxies,
-			step: stepGuardian
+			step: stepGuardian,
+			floor: CITY_FLOOR
 		},
 		...over
 	});
