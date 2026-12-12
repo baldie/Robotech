@@ -42,6 +42,8 @@ import {
 } from '../core/audio/city';
 import type { EngineAudio } from './engineAudio';
 
+type CityBus = NonNullable<ReturnType<EngineAudio['bus']>>;
+
 /** Each clip's built URLs: the OGG and its AAC twin for Safari (tools/audio/sfx-loops). */
 export const CITY_URLS: Readonly<Record<CityClip, { ogg: string; aac: string }>> = {
 	car_damage_1: { ogg: carDamage1Ogg, aac: carDamage1Aac },
@@ -174,13 +176,15 @@ export function createCityAudio(
 		v.source.stop(t + STEAL_FADE_S + 0.01);
 	}
 
-	function sound(bus: { ctx: AudioContext; out: AudioNode }, heard: readonly CityHeard[]) {
+	function sound(bus: CityBus, heard: readonly CityHeard[]) {
 		const step = stepCity(state, clock, heard, random);
 		state = step.state;
 		for (const play of step.plays) {
 			const buffer = buffers.get(play.clip);
 			if (!buffer) continue;
-			const { ctx, out } = bus;
+			const { ctx } = bus;
+			// Outside, behind the walls with the pilot indoors; on the pilot's own building, a thump (#719).
+			const out = (play.inside ? bus.thump : bus.outside) ?? bus.out;
 			const mine = voices.filter((v) => v.cls === play.cls).length;
 			if (mine >= CITY_LIMITS[play.cls].voices[lowPower ? 'lowPower' : 'desktop'])
 				steal(ctx, play.cls);
@@ -208,8 +212,10 @@ export function createCityAudio(
 		}
 	}
 
-	function keepBed(bus: { ctx: AudioContext; out: AudioNode }, target: number) {
-		const { ctx, out } = bus;
+	function keepBed(bus: CityBus, target: number) {
+		const { ctx } = bus;
+		// The city's bed is the street's: behind the walls with the pilot indoors (#719).
+		const out = bus.outside ?? bus.out;
 		if (target > 0 && bed && !bedSource) {
 			const t = ctx.currentTime;
 			// A fresh gain each time: the last bed's is still fading out and is let go with its source.

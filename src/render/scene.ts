@@ -7,6 +7,7 @@ import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup';
 import '@babylonjs/loaders/glTF/2.0/index.js';
 import { GAME_MODELS, GAME_VARIANT, variantRoot } from './gameAssets';
 import { setCraftMeshes } from './casters';
+import { createCraftSnapshot, type CraftSnapshot } from './craftSnapshot';
 import { tagWorld } from './groups';
 import { createLoadProgress, expectedBytes } from './loadProgress';
 // About 5 KB, bundled: the load bar needs each model's weight before its first byte.
@@ -52,6 +53,7 @@ import type { Biome } from '../core/city/pick';
 import { CRAFTS, PLAYER_CRAFT } from '../core/craft';
 import type { FlightState } from '../core/flight/model';
 import type { Vec3 } from '../core/math';
+import { rectOfCorners, type AimRect } from '../core/gun/clearCraft';
 import type { GearPose } from '../core/gear/gear';
 import { createGearView, type GearView } from './gear';
 import type { ArmReach, createTransformView, TransformView } from './transform';
@@ -66,6 +68,9 @@ import {
 } from '../core/sdf1';
 import { NEW_SDF1_LAYOUT } from '../core/mission/breach';
 import { loadSealedModel, SEALED_BYTES } from './sealedModel';
+import { pickDeckDetail } from '../core/deckDetail';
+import { hullDetail, pickHullTex } from '../core/hullPlating';
+import { applyDeckDetail } from './deckDetail';
 
 /** The camera's field of view, radians: vertical on a landscape screen. */
 const FOV = 0.83;
@@ -130,6 +135,12 @@ export interface GameScene {
 	 * pod's bone (the slice). The same object every call: copy what you keep.
 	 */
 	muzzle(): Vec3 | null;
+	/**
+	 * The player's craft on the screen as last drawn (#891): one rectangle per
+	 * visible part, in the aim's tangents off the view's centre (core/gun/aim),
+	 * written into `into` (cleared first), for the reticle to keep off it.
+	 */
+	craftRects(into: AimRect[]): void;
 	/** Where Battloid's left fist is while it reaches in (#701), else null: for a headless check. */
 	fist(): Vec3 | null;
 	/**
@@ -369,7 +380,10 @@ export async function createScene(
 	const muzzleAt: Vec3 = { x: 0, y: 0, z: 0 };
 	const barrel = new Vector3();
 	const breech = new Vector3();
+	// The craft's part corners in the camera's view space (#891), reused every frame.
+	const partCorners = Array.from({ length: 8 }, () => new Vector3());
 	/** Hangs a loaded craft under the flight pivot and wires its canopy, gear and transform. */
+	let snapshot: CraftSnapshot | null = null;
 	function fit(
 		meshes: readonly AbstractMesh[],
 		nodes: readonly TransformNode[],
@@ -386,6 +400,9 @@ export async function createScene(
 		meshes[0]!.parent = aircraftHeading;
 		// Its shadow cast through one stand-in while it holds a pose (#795).
 		lighting.standIn(meshes, fighter);
+		// Drawn by material while it holds a pose (#795): a few dozen calls for its ~170 parts.
+		snapshot?.dispose();
+		snapshot = createCraftSnapshot(scene, fighter, meshes[0]! as unknown as TransformNode, meshes);
 		// With the autopilot the fighter flies on into the hold: draw it after the city.
 		if (autopilot) mission.drawOverBreach(meshes);
 		// The landing gear's pivots (#229), turned each frame from the run's gear.
@@ -438,6 +455,11 @@ export async function createScene(
 				}
 			}
 		}
+		// The deck the game starts on and the hull round it, plated at the fighter's
+		// scale (#907, #636): armour plates, `?hulltex=lines|tiles` to compare, `?deckdetail=off` for none.
+		if (pickDeckDetail(search)) {
+			applyDeckDetail(scene, newCarrier.materials, hullDetail(pickHullTex(search), lowPower));
+		}
 	}
 	// What showSpace(false) hid, and whether each was on, to put back as it was.
 	let hidden: Map<AbstractMesh, boolean> | null = null;
@@ -481,6 +503,19 @@ export async function createScene(
 			muzzleAt.y = p.y + barrel.y * MUZZLE_REACH;
 			muzzleAt.z = p.z + barrel.z * MUZZLE_REACH;
 			return muzzleAt;
+		},
+		craftRects(into) {
+			into.length = 0;
+			const view = camera.getViewMatrix();
+			for (const mesh of heroMeshes) {
+				if (!mesh.isEnabled() || !mesh.isVisible || mesh.getTotalVertices() === 0) continue;
+				const box = mesh.getBoundingInfo().boundingBox.vectorsWorld;
+				if (box.length !== 8) continue;
+				for (let i = 0; i < 8; i++)
+					Vector3.TransformCoordinatesToRef(box[i]!, view, partCorners[i]!);
+				const rect = rectOfCorners(partCorners);
+				if (rect) into.push(rect);
+			}
 		},
 		jets(into, burst) {
 			burner?.jets(into, burst);

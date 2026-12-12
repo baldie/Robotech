@@ -1,14 +1,22 @@
 import { describe, expect, it } from 'vitest';
+import type { FlightState } from '../flight/model';
+import { defaultBattloidTuning, defaultGuardianTuning } from '../guardian/mode';
+import { gunner } from '../guardian/view';
 import {
+	AIM_ARC,
 	AIM_CONE,
 	AIM_CONE_OLD,
 	aimLimits,
+	arcAim,
 	aimRay,
 	aimToScreen,
 	bodyYawToward,
 	clampAim,
 	edgeTurn,
+	reachable,
+	pickAimArc,
 	pickMouseAim,
+	pickMouseFire,
 	pickMouseTurn,
 	screenToAim,
 	type Lens
@@ -157,5 +165,109 @@ describe('?mouseaim=off (#397)', () => {
 		expect(pickMouseAim('')).toBe(true);
 		expect(pickMouseAim('?mouseaim=on')).toBe(true);
 		expect(pickMouseAim('?mouseaim=off')).toBe(false);
+	});
+});
+
+describe('?mousefire=off (#855)', () => {
+	it('is on unless switched off', () => {
+		expect(pickMouseFire('')).toBe(true);
+		expect(pickMouseFire('?mousefire=on')).toBe(true);
+		expect(pickMouseFire('?mousefire=off')).toBe(false);
+	});
+});
+
+describe("the gun's arc (#929)", () => {
+	// Guardian on the street at the origin facing +z, its soles on y = 0.
+	const G = defaultGuardianTuning.footHeight;
+	const B = defaultBattloidTuning.footHeight;
+	const pose = (y: number): FlightState => ({
+		position: { x: 0, y, z: 0 },
+		orientation: { x: 0, y: 0, z: 0, w: 1 },
+		speed: 0
+	});
+	const guardianSeat = (tilt = 0) => gunner(pose(G), 0, tilt, G);
+	const battloidSeat = (tilt = 0) => gunner(pose(B), 1, tilt, B);
+	// A tall screen opens the cone's full 30 degrees down (on 16:9, looking down #546 does as much).
+	const limits = aimLimits({ fov: 0.83, aspect: 9 / 16, vertical: false });
+	const lands = (g: ReturnType<typeof gunner>, a: { x: number; y: number }) => {
+		const { direction: d } = aimRay(g.eye, g.target, a);
+		const t = (g.eye.y - g.ground) / -d.y;
+		return { x: g.eye.x + d.x * t, z: g.eye.z + d.z * t, down: d.y < 0 };
+	};
+
+	it("the high chase camera's cone reaches the street behind the machine (the bug)", () => {
+		const g = guardianSeat();
+		// On 16:9 too, looking down (#546): the bottom of the screen lands behind.
+		const tilted = guardianSeat((-25 * Math.PI) / 180);
+		const bottom16 = aimLimits(wide).y;
+		expect(lands(tilted, { x: 0, y: -bottom16 }).z).toBeLessThan(0);
+		const held16 = arcAim({ x: 0, y: -bottom16 }, aimLimits(wide), tilted);
+		expect(lands(tilted, held16).z).toBeGreaterThan(0);
+		// The eye sits above and behind; the bottom of the cone lands short of the machine.
+		expect(g.eye.z).toBeLessThan(0);
+		expect(g.eye.y).toBeGreaterThan(g.mount.y);
+		const bottom = lands(g, { x: 0, y: -limits.y });
+		expect(bottom.down).toBe(true);
+		expect(bottom.z).toBeLessThan(0);
+		expect(reachable(aimRay(g.eye, g.target, { x: 0, y: -limits.y }).direction, g)).toBe(false);
+	});
+
+	it('holds the reticle where it lands ahead of the gun, in Guardian and Battloid', () => {
+		for (const g of [guardianSeat(), battloidSeat()]) {
+			for (const x of [-limits.x, -limits.x / 2, 0, limits.x / 2, limits.x]) {
+				const held = arcAim({ x, y: -limits.y }, limits, g);
+				// It stopped on the edge: higher up the screen, same column.
+				expect(held.y).toBeGreaterThan(-limits.y);
+				expect(held.x).toBeCloseTo(x, 9);
+				const at = lands(g, held);
+				if (!at.down) continue;
+				const ahead = at.z - g.mount.z;
+				expect(ahead).toBeGreaterThan(0);
+				// No steeper than the depression limit from the mount.
+				const flat = Math.hypot(at.x - g.mount.x, ahead);
+				const below = Math.atan2(g.mount.y - g.ground, flat);
+				expect(deg(below)).toBeLessThanOrEqual(AIM_ARC.depressionDeg + 1e-3);
+				// ...and on the edge, not short of it: a touch lower is out of reach.
+				const lower = aimRay(g.eye, g.target, { x: held.x, y: held.y - 1e-3 }).direction;
+				expect(reachable(lower, g)).toBe(false);
+			}
+		}
+	});
+
+	it('leaves an aim the gun can reach alone', () => {
+		const g = guardianSeat();
+		for (const a of [
+			{ x: 0, y: 0 },
+			{ x: 0.3, y: 0.2 },
+			{ x: -limits.x, y: limits.y }
+		])
+			expect(arcAim(a, limits, g)).toEqual(a);
+	});
+
+	it('looking down (#546) brings the edge up the screen, never behind', () => {
+		const level = arcAim({ x: 0, y: -limits.y }, limits, guardianSeat());
+		const g = guardianSeat((-25 * Math.PI) / 180);
+		const down = arcAim({ x: 0, y: -limits.y }, limits, g);
+		expect(down.y).toBeGreaterThan(level.y);
+		expect(lands(g, down).z).toBeGreaterThan(0);
+	});
+
+	it('never reaches behind the mount, nor wider than the arc either side', () => {
+		const g = guardianSeat();
+		expect(reachable({ x: 0, y: 0, z: -1 }, g)).toBe(false);
+		expect(reachable({ x: 0, y: 0.2, z: -1 }, g)).toBe(false);
+		const wide = (deg: number) => {
+			const r = (deg * Math.PI) / 180;
+			return { x: Math.sin(r), y: 0, z: Math.cos(r) };
+		};
+		expect(reachable(wide(AIM_ARC.yawDeg - 1), g)).toBe(true);
+		expect(reachable(wide(AIM_ARC.yawDeg + 1), g)).toBe(false);
+		expect(reachable({ x: 0, y: 1, z: 0 }, g)).toBe(true);
+	});
+
+	it('?aimarc=off is the kill switch', () => {
+		expect(pickAimArc('')).toBe(true);
+		expect(pickAimArc('?aimarc=on')).toBe(true);
+		expect(pickAimArc('?aimarc=off')).toBe(false);
 	});
 });

@@ -128,6 +128,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
 		issue: 690
 	}),
+	// `?muffle=on` (core/audio/muffle pickMuffle, ui/muffleAudio, ui/engineAudio's outside
+	// bus): on foot under a roof, the battle outside goes low and dull through the walls.
+	toggle({
+		param: 'muffle',
+		on: 'on',
+		label: 'Muffled indoors',
+		about:
+			'Duck into a building on foot and the battle outside goes low and dull through the walls; step back out and it snaps back',
+		issue: 719
+	}),
 	// `?shiphits=on` (core/city/shipHits, ui/shipHitAudio, render/city/shader SHIP_DIP): every
 	// 2 to 4 minutes in the city, a hit on the hull outside: a boom, a shiver, the ceiling's lights blinking.
 	toggle({
@@ -137,6 +147,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"Every few minutes in Macross City the SDF-1 takes a hit outside: a deep boom through the hull, a soft shiver, the hold's ceiling lights blinking",
 		issue: 743
+	}),
+	// `?hulltex=` (core/hullPlating pickHullTex, render/deckDetail): the SDF-1's hull detail.
+	// Armour plates are the standard since #907; the #636 tiles and a calmer panel-line hull to compare.
+	choice({
+		param: 'hulltex',
+		label: 'SDF-1 hull',
+		about:
+			"The plating on the SDF-1's carriers, deck and flanks: armour plates, clean panel lines, or the old tiles",
+		issue: 907,
+		options: [
+			{ value: 'plates', label: 'Armour plates' },
+			{ value: 'lines', label: 'Panel lines' },
+			{ value: 'tiles', label: 'Old tiles' }
+		]
 	}),
 	// `?ceilingdust=on` (core/onfoot/ceilingDust, render/city/ceilingDustView): on foot indoors,
 	// dust sifts from the ceiling with each shake (#791's footfalls and hits, #743, #581).
