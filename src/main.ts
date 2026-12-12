@@ -488,12 +488,12 @@ const shieldOn = pickShield(search);
 const death = pickDeath(search);
 // MIA silences every environmental sound (#637, standard): `?miahush=off` is its kill switch.
 const miaHushOn = pickMiaHush(search);
-// Muffled indoors (#719, Options > Experimental, off by default): the battle outside
-// goes dull through the walls with the pilot on foot under a roof.
+// Muffled indoors (#719, standard since #919): the battle outside goes dull through
+// the walls with the pilot on foot under a roof. `?muffle=off` is its kill switch.
 const muffleOn = pickMuffle(search);
 /** The building the pilot is hiding in, as the muffle last heard it, and its city's roam world; null outdoors. */
 let muffleHome: { world: RoamRules['world']; building: number } | null = null;
-// Ship hits outside (#743): Options > Experimental > "Ship hits outside" (`?shiphits=on`), off by default.
+// Ship hits outside (#743, standard since #919): `?shiphits=off` is its kill switch.
 const shipHitsOn = pickShipHits(search);
 // The MIA camera turns to face the intruder whose shot killed you (#771, standard): `?miaturn=off` is its kill switch.
 const miaTurnOn = pickMiaTurn(search);

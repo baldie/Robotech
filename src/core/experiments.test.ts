@@ -74,6 +74,14 @@ describe('switches David has decided (#302)', () => {
 		// Nothing reaches the link: the stray salvo is gone, the rest need no word.
 		expect(experimentSearch('', stored)).toBe('');
 	});
+	it('drops the switches made standard in #919 (muffle, ship hits, every inside), harmlessly', () => {
+		const stored = loadExperiments(
+			memory(JSON.stringify({ muffle: 'on', shiphits: 'on', interiors: 'all' }))
+		);
+		expect(stored).toEqual({});
+		// No word reaches the link: each is on by default now.
+		expect(experimentSearch('', stored)).toBe('');
+	});
 });
 
 describe('the experiment registry (#255)', () => {
@@ -110,12 +118,6 @@ describe('the experiment registry (#255)', () => {
 			if (e.kind === 'switch') expect(e.options.map((o) => o.label)).toEqual(['Off', 'On']);
 			expect(experimentState(e, '', {}).index, e.param).toBe(0);
 		}
-	});
-	it("offers every building's inside (#629) as the interiors kill switch's other word", () => {
-		const all = EXPERIMENTS.find((e) => e.param === 'interiors');
-		expect(all?.kind).toBe('switch');
-		expect(all?.options[1]?.value).toBe('all');
-		expect(all?.issue).toBe(629);
 	});
 	it('no longer offers what David has decided or removed', () => {
 		const params = EXPERIMENTS.map((e) => e.param);
@@ -155,15 +157,18 @@ describe('the experiment registry (#255)', () => {
 			'guardian',
 			'herolite',
 			'impact',
+			'interiors',
 			'levels',
 			'meterlook',
 			'meters',
+			'muffle',
 			'office',
 			'plated',
 			'pods',
 			'protoculture',
 			'radar',
 			'scent',
+			'shiphits',
 			'slipstream',
 			'spare',
 			'speedlines',

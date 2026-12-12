@@ -106,12 +106,16 @@ export function pickInteriors(search: string): boolean {
 }
 
 /**
- * Every building's inside (#629), an Experimental switch (`?interiors=all`):
- * the insides streamed well beyond the pilot, on foot and from the Veritech,
- * each drawn whole and seen through its windows. Off, the stream is #410's.
+ * Every building's inside (#629): the insides streamed well beyond the pilot,
+ * on foot and from the Veritech, each drawn whole and seen through its windows.
+ * Standard since David kept it (#919, 2026-12-11). `?interiors=off` is the debug
+ * kill switch (no stream at all, as `pickInteriors`); `?interiors=near` keeps
+ * #410's stream round the pilot without the far insides. `?interiors=all`, the
+ * old Experimental word, still means on.
  */
 export function pickAllInteriors(search: string): boolean {
-	return new URLSearchParams(search).get('interiors')?.trim().toLowerCase() === 'all';
+	const raw = new URLSearchParams(search).get('interiors')?.trim().toLowerCase();
+	return pickInteriors(search) && raw !== 'near';
 }
 
 /**

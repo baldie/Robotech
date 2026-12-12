@@ -106,17 +106,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'UN Spacy depots stand in the city. Get out, take a repair kit from one (one at a time), and hold the button beside the Veritech to mend its hull',
 		issue: 446
 	}),
-	// `?interiors=all` (core/city/pick pickAllInteriors, core/city/stream ALL_INTERIORS,
-	// render/city/insideViews, the city's see-through windows): every building's inside,
-	// near or far, on foot or from the Veritech. `?interiors=off` stays the debug kill switch.
-	toggle({
-		param: 'interiors',
-		on: 'all',
-		label: 'Every building inside',
-		about:
-			'Every building in Macross City shows its real rooms through its windows, on foot or from the Veritech low over the street. Watch the FPS counter',
-		issue: 629
-	}),
 	// `?nearradar=off` (core/onfoot/radar pickNearRadar, render/city/biome cassetteKit): the
 	// near radar is the standard since #690 (only the nearest 3 protoculture, the disc and
 	// the stereo always marked); this brings back the #654 radar to compare, until decided.
@@ -127,26 +116,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
 		issue: 690
-	}),
-	// `?muffle=on` (core/audio/muffle pickMuffle, ui/muffleAudio, ui/engineAudio's outside
-	// bus): on foot under a roof, the battle outside goes low and dull through the walls.
-	toggle({
-		param: 'muffle',
-		on: 'on',
-		label: 'Muffled indoors',
-		about:
-			'Duck into a building on foot and the battle outside goes low and dull through the walls; step back out and it snaps back',
-		issue: 719
-	}),
-	// `?shiphits=on` (core/city/shipHits, ui/shipHitAudio, render/city/shader SHIP_DIP): every
-	// 2 to 4 minutes in the city, a hit on the hull outside: a boom, a shiver, the ceiling's lights blinking.
-	toggle({
-		param: 'shiphits',
-		on: 'on',
-		label: 'Ship hits outside',
-		about:
-			"Every few minutes in Macross City the SDF-1 takes a hit outside: a deep boom through the hull, a soft shiver, the hold's ceiling lights blinking",
-		issue: 743
 	})
 ];
 
