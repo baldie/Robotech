@@ -97,18 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?hulledge=off` (core/city/pick pickHullEdge, core/city/hull): the hull's rounded
-	// corners and bulges, the perimeter street bent round them, are the standard since
-	// #672; this brings back the straight walls, the same seed the same blocks. The kill
-	// switch until #672 is settled.
-	toggle({
-		param: 'hulledge',
-		on: 'off',
-		label: 'Straight hold walls',
-		about:
-			'Macross City with the straight hold walls of before: no rounded corners, no hull bulging in, the perimeter street straight. The same city otherwise, to compare',
-		issue: 672
-	}),
 	// `?tunnel=on` (core/city/pick pickTunnel, core/city/tunnel): a road tunnel under the
 	// boulevard, a mouth near each end of town. Off until David has walked it.
 	toggle({
@@ -160,16 +148,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'Each later wave blasts a new hole somewhere in the walls, flies in while you watch, and lands somewhere new in the city',
 		issue: 834
-	}),
-	// `?ceilingdust=on` (core/onfoot/ceilingDust, render/city/ceilingDustView): on foot indoors,
-	// dust sifts from the ceiling with each shake (#791's footfalls and hits, #743, #581).
-	toggle({
-		param: 'ceilingdust',
-		on: 'on',
-		label: 'Ceiling dust',
-		about:
-			'On foot inside a building, fine dust sifts from the ceiling when it shakes: a pod stomping past, a round on the walls, a hit on the ship, the rumble before it falls',
-		issue: 806
 	}),
 	// `?tactics=off` (core/guide/tactics tacticsEnabled): on by default, so the first option
 	// is On. The officer waits by the door you went in and calls its grunts; the boss brings

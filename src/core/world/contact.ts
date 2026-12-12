@@ -11,6 +11,8 @@ import { BATTLOID_PARTS, expandParts, GUARDIAN_PARTS, type Part } from '../onfoo
 import { pushClear } from '../onfoot/pilot';
 import { LAYER } from './layers';
 import { boxesNear, type Occluders } from './occlusion';
+import { SUPPLY_PARTS, supplyBody, type SupplyBody } from './pickups';
+import { SUPPLY_KINDS } from '../meters/supplies';
 
 /**
  * One contact step (#971 S3, the audit #965 steps 3 to 6). Every moving body
@@ -50,12 +52,19 @@ export type BodyKind =
 	| 'parked'
 	/** The pilot on foot (#222). */
 	| 'pilot'
+	/**
+	 * The pilot riding the tram (#932, onfoot/tram): carried in a car along the
+	 * beam, so it meets what the car meets and never gives way, as the train does not.
+	 */
+	| 'rider'
 	/** The space intruder of the chase (#226): flies the mission's path. */
 	| 'spaceIntruder'
 	/** An abandoned car (#322, #336): a world box until something knocks it over. */
 	| 'car'
 	/** Every city foe, by the model it wears (core/foes/pods). */
-	| FoeModelId;
+	| FoeModelId
+	/** A supply lying in the city (#443, #987), by its kind (core/world/pickups). */
+	| SupplyBody;
 
 /** Where a body's parts are measured from. */
 export type Base =
@@ -152,6 +161,14 @@ export const BODY_KINDS: { readonly [K in BodyKind]: BodySpec } = {
 		wall: { radius: 0.3, from: 0.45, to: 1.75 },
 		ball: 0.5
 	},
+	rider: {
+		mass: Infinity,
+		biomes: CITY,
+		base: 'soles',
+		parts: [{ center: { x: 0, y: 0.875, z: 0 }, half: { x: 0.3, y: 0.875, z: 0.3 } }],
+		wall: { radius: 0.3, from: 0.45, to: 1.75 },
+		ball: 0.5
+	},
 	spaceIntruder: {
 		mass: RAM.foeMass,
 		biomes: SPACE,
@@ -191,8 +208,30 @@ export const BODY_KINDS: { readonly [K in BodyKind]: BodySpec } = {
 		parts: FOE_BODIES.queadluun,
 		wall: { radius: 4.5, from: -8, to: 8 },
 		ball: 7
-	}
+	},
+	...supplies()
 };
+
+/**
+ * Every supply kind's body (#987): lying still (it never gives way), in the
+ * city, its one box round its model (core/world/pickups). A mapped type, so a
+ * new supply kind has a body the moment it has a kind.
+ */
+function supplies(): { readonly [K in SupplyBody]: BodySpec } {
+	const out = {} as Record<SupplyBody, BodySpec>;
+	for (const k of SUPPLY_KINDS) {
+		const p = SUPPLY_PARTS[k];
+		out[supplyBody(k)] = {
+			mass: Infinity,
+			biomes: CITY,
+			base: 'soles',
+			parts: [p],
+			wall: { radius: Math.hypot(p.half.x, p.half.z), from: 0, to: p.center.y + p.half.y },
+			ball: Math.hypot(p.half.x, p.half.y, p.half.z)
+		};
+	}
+	return out;
+}
 
 /** Every body kind, in a fixed order. */
 export const KINDS = Object.keys(BODY_KINDS) as BodyKind[];
@@ -237,6 +276,55 @@ const PARKED_WALK: Rule = {
 	own: 'stepPilot walks round the parked machine’s fitted parts (#523), a rising spare’s legs only (#451)'
 };
 const CAR_FOOT: Rule = { own: 'stepPilot: cars are solid to the pilot, never knocked (#412)' };
+/** The pilot riding the tram (#932) against what stays in the street or on the platform. */
+const RIDING: Rule = { pass: 'the rider is in the train, up on its beam' };
+const ONE_PILOT: Rule = { pass: 'one pilot: riding the tram, or on foot' };
+
+/** Every supply's body kind (#987). */
+const SUPPLY_BODIES: readonly SupplyBody[] = SUPPLY_KINDS.map(supplyBody);
+
+/** One rule toward every supply kind: a row's supply columns. */
+const toSupplies = (rule: Rule): { [K in SupplyBody]: Rule } =>
+	Object.fromEntries(SUPPLY_BODIES.map((k) => [k, rule])) as { [K in SupplyBody]: Rule };
+
+/**
+ * How each body meets a supply lying in the street (#987). The pilot on foot
+ * walks round it; the Veritech goes through it and takes it (run.ts
+ * scavenge: from its legs, never from the fighter), and one it leaves, its
+ * bar full, it stands in or flies over. Foes step over it and rounds go
+ * through it (occlusion MASKS has no supply): the player's, not a cover (a
+ * guess, pacing).
+ */
+const SUPPLY_MEETS = {
+	fighter: { pass: 'it flies over a supply: a refuel is a landing (#443)' },
+	walker: {
+		pass: 'it takes a supply from its legs, or stands in one it leaves full: run.ts scavenge (#443)'
+	},
+	parked: { pass: 'nobody at the stick: it takes nothing and leaves the supply lying' },
+	foe: {
+		pass: 'a foe steps over the player’s supplies; they are left for the player (#987, a guess)'
+	},
+	still: CARS_STILL
+} as const satisfies Record<string, Rule>;
+
+/** A supply's row: solid to the pilot on foot (`pilot`), the rest as SUPPLY_MEETS says. */
+const supplyRow = (pilot: Rule): Row => ({
+	fighter: SUPPLY_MEETS.fighter,
+	guardian: SUPPLY_MEETS.walker,
+	battloid: SUPPLY_MEETS.walker,
+	parked: SUPPLY_MEETS.parked,
+	pilot,
+	car: SUPPLY_MEETS.still,
+	regult: SUPPLY_MEETS.foe,
+	glaug: SUPPLY_MEETS.foe,
+	queadluun: SUPPLY_MEETS.foe,
+	...toSupplies(SUPPLY_MEETS.still),
+	world: { pass: 'it lies where city/supplies laid it, clear of walls by SUPPLIES.room' }
+});
+
+/** Every supply kind's row, the same. */
+const supplyRows = (pilot: Rule): { [K in SupplyBody]: Row } =>
+	Object.fromEntries(SUPPLY_BODIES.map((k) => [k, supplyRow(pilot)])) as { [K in SupplyBody]: Row };
 
 /** The table's rows, by kind; `row(kind)` fills the column of every kind it does not name with NEVER. */
 type Row = Partial<{ [B in BodyKind]: Rule }> & { world: WorldRule };
@@ -257,17 +345,19 @@ const MACHINE_ROW = {
 	guardian: ONE_MACHINE,
 	battloid: ONE_MACHINE,
 	parked: ONE_MACHINE,
-	pilot: OUT
+	pilot: OUT,
+	rider: OUT
 } as const;
 
 /** The rows a flown form shares: one machine, the pilot in it, cars run over (#413). */
-const flown = (world: string, foes: Rule, intruder: Rule): Row => ({
+const flown = (world: string, foes: Rule, intruder: Rule, supply: Rule): Row => ({
 	...MACHINE_ROW,
 	car: 'break',
 	regult: foes,
 	glaug: foes,
 	queadluun: foes,
 	spaceIntruder: intruder,
+	...toSupplies(supply),
 	world: { own: world }
 });
 
@@ -282,10 +372,12 @@ const foeRow = (world: WorldRule, car: Rule, machine: Rule, flier: Rule): Row =>
 	battloid: machine,
 	parked: 'push',
 	pilot: 'push',
+	rider: 'push',
 	car,
 	regult: 'push',
 	glaug: 'push',
 	queadluun: 'push',
+	...toSupplies(SUPPLY_MEETS.foe),
 	world
 });
 
@@ -295,16 +387,18 @@ const foeRow = (world: WorldRule, car: Rule, machine: Rule, flier: Rule): Row =>
  * `broken`), and the tests hold it to that.
  */
 export const CONTACT: ContactTable = table({
-	fighter: flown(GRAZE, 'ram', 'ram'),
-	guardian: flown(LEGS, 'push', 'ram'),
-	battloid: flown(LEGS, 'push', 'ram'),
+	fighter: flown(GRAZE, 'ram', 'ram', SUPPLY_MEETS.fighter),
+	guardian: flown(LEGS, 'push', 'ram', SUPPLY_MEETS.walker),
+	battloid: flown(LEGS, 'push', 'ram', SUPPLY_MEETS.walker),
 	parked: {
 		...MACHINE_ROW,
 		pilot: PARKED_WALK,
+		rider: RIDING,
 		car: CARS_STILL,
 		regult: 'push',
 		glaug: 'push',
 		queadluun: 'push',
+		...toSupplies(SUPPLY_MEETS.parked),
 		world: { own: 'guardian.step with nobody at the stick: where it was left (#222)' }
 	},
 	pilot: {
@@ -314,11 +408,29 @@ export const CONTACT: ContactTable = table({
 		battloid: OUT,
 		parked: PARKED_WALK,
 		pilot: { pass: 'one pilot' },
+		rider: ONE_PILOT,
 		car: CAR_FOOT,
 		regult: 'push',
 		glaug: 'push',
 		queadluun: 'push',
+		// Solid to the pilot on foot (#987): it walks round a supply, which never gives way.
+		...toSupplies('push'),
 		world: { own: 'stepPilot against the foot world (core/onfoot)' }
+	},
+	// The pilot in the tram (#932): a foe that meets them meets the car, and gives way.
+	rider: {
+		...MACHINE_ROW,
+		fighter: OUT,
+		guardian: OUT,
+		battloid: OUT,
+		parked: RIDING,
+		pilot: ONE_PILOT,
+		rider: { pass: 'one rider' },
+		car: RIDING,
+		regult: 'push',
+		glaug: 'push',
+		queadluun: 'push',
+		world: { own: 'onfoot/tram ridingPilot: carried in the car along the beam (#932)' }
 	},
 	spaceIntruder: {
 		fighter: 'ram',
@@ -335,15 +447,18 @@ export const CONTACT: ContactTable = table({
 		battloid: 'broken',
 		parked: CARS_STILL,
 		pilot: CAR_FOOT,
+		rider: RIDING,
 		car: CARS_STILL,
 		regult: 'broken',
 		glaug: 'broken',
 		queadluun: { pass: OVER_STREET.pass },
+		...toSupplies(SUPPLY_MEETS.still),
 		world: { pass: 'a world box itself (LAYER.CAR): it stands where it was left' }
 	},
 	regult: foeRow('stand', 'break', 'push', 'ram'),
 	glaug: foeRow('stand', 'break', 'push', 'ram'),
-	queadluun: foeRow('clear', OVER_STREET, 'push', 'ram')
+	queadluun: foeRow('clear', OVER_STREET, 'push', 'ram'),
+	...supplyRows('push')
 });
 
 const BEFORE = 'before #971 S3';
@@ -365,16 +480,20 @@ export const LEGACY_CONTACT: ContactTable = (() => {
 		battloid: walk,
 		parked: pass,
 		pilot: foot,
+		rider: pass,
 		car: pass,
 		regult: pass,
 		glaug: pass,
 		queadluun: pass,
+		...toSupplies(SUPPLY_MEETS.foe),
 		world
 	});
+	// The pilot walked through a supply before #987.
+	const through: Rule = { pass: 'before #987: the pilot walked through a supply' };
 	return table({
-		fighter: { ...flown(GRAZE, pass, 'ram'), car: 'break' },
-		guardian: flown(LEGS, walk, 'ram'),
-		battloid: flown(LEGS, walk, 'ram'),
+		fighter: { ...flown(GRAZE, pass, 'ram', SUPPLY_MEETS.fighter), car: 'break' },
+		guardian: flown(LEGS, walk, 'ram', SUPPLY_MEETS.walker),
+		battloid: flown(LEGS, walk, 'ram', SUPPLY_MEETS.walker),
 		parked: {
 			...CONTACT.parked,
 			regult: pass,
@@ -387,13 +506,22 @@ export const LEGACY_CONTACT: ContactTable = (() => {
 			regult: foot,
 			glaug: foot,
 			queadluun: foot,
+			...toSupplies(through),
 			world: CONTACT.pilot.world
+		},
+		rider: {
+			...CONTACT.rider,
+			regult: pass,
+			glaug: pass,
+			queadluun: pass,
+			world: CONTACT.rider.world
 		},
 		spaceIntruder: { ...CONTACT.spaceIntruder, world: CONTACT.spaceIntruder.world },
 		car: { ...CONTACT.car, regult: pass, glaug: pass, world: CONTACT.car.world },
 		regult: foe({ pass: BEFORE }),
 		glaug: foe({ pass: BEFORE }),
-		queadluun: foe({ pass: BEFORE })
+		queadluun: foe({ pass: BEFORE }),
+		...supplyRows(through)
 	});
 })();
 

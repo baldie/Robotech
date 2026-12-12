@@ -28,6 +28,8 @@ export interface Step {
 	press?: string[];
 	/** Keys to hold down from that frame on. */
 	down?: string[];
+	/** Moves the mouse there once that frame is reached: a fraction of the viewport's width and height (#983). */
+	mouse?: { x: number; y: number };
 }
 
 export interface Shot {
@@ -194,6 +196,10 @@ export async function capture(
 			await stepTo(page, step.frame, deadline, shot.frameMs);
 			for (const key of step.press ?? []) await page.keyboard.press(key);
 			for (const key of step.down ?? []) await page.keyboard.down(key);
+			if (step.mouse) {
+				const size = page.viewportSize() ?? { width: 1280, height: 720 };
+				await page.mouse.move(step.mouse.x * size.width, step.mouse.y * size.height);
+			}
 		}
 		await stepTo(page, shot.frame, deadline, shot.frameMs);
 		// The build line (#936) names the commit and its time, which change on

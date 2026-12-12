@@ -8,7 +8,7 @@
  *
  * #960: the on-foot shoulder camera never went through the graze's `frame`,
  * so none of this reached the view on foot until main.ts shook it with
- * `graze.shake`. The footfalls are core/run `footfalls`: every walker's,
+ * `graze.shake`. The footfalls are `step` and `land` events (core/body/gait): every walker's,
  * read off its own legs.
  */
 import type { Vec3 } from '../math';

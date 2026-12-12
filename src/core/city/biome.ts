@@ -12,7 +12,7 @@ import { pointAt } from './ways';
 import { missMacross } from './billboard';
 import { cassetteSites } from '../cassette/sites';
 import { shopBoard } from '../cassette/boards';
-import { levelsOf } from './levels';
+import { levelsOf, stairOf } from './levels';
 import { FOOTBRIDGE_DECK } from './decks';
 import {
 	BARRIER,
@@ -39,13 +39,14 @@ import type { WorldBounds } from '../world/bounds';
  * window wall, `highway` back along the elevated highway facing its curve,
  * `levels` down a street toward a road ramp and its terrace, `cut` down a cut
  * toward its road bridge, and `tram` along
- * the tram's street (#297, with the levels on), `deck` low over the
+ * the tram's street (#297, with the levels on), `tramstair` low beside the first
+ * station's stair (#932), `deck` low over the
  * highway's road at Guardian height toward the cars left on it, `roofline` a fighter's
  * height over the roofs by the boulevard (#337), `bridge`
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
- * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `enddoor` over the highway toward its closed door in the end wall (#863), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `backtohull` one with its back to the +z hull wall (#954), `guardianstreet` a Guardian stood in `street`'s lane (#983), `enddoor` over the highway toward its closed door in the end wall (#863), and with the tunnel (#671) `tunnel` and `intunnel`. `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
  * roof's low side, level with the air over it (#793).
  */
@@ -59,11 +60,15 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 	// +90 degrees about +Y: the nose (+Z) points down +X.
 	const half = Math.SQRT1_2;
 	const orientation = { x: 0, y: half, z: 0, w: half };
-	if (at === 'street') {
+	if (at === 'street' || at === 'guardianstreet') {
 		const lane = boulevard.at + boulevard.median / 2 + (boulevard.width - boulevard.median) / 4;
 		// Forward of any signal gantry overhead or just behind, which would fill the chase camera's view.
 		let x = CITY.x0 + 260;
 		while (layout.gantries.some((g) => g.x0 > x - 70 && g.x0 < x + 31)) x += 10;
+		// Capture pose (#983): Guardian stood in the same lane, the pivot its
+		// foot height (guardian/mode, 6.47 m) over the street, still.
+		if (at === 'guardianstreet')
+			return { position: { x, y: 6.47, z: lane }, orientation, stood: 'guardian' };
 		return back
 			? { position: { x: x + 380, y: 16, z: lane }, orientation: { x: 0, y: -half, z: 0, w: half } }
 			: { position: { x, y: 16, z: lane }, orientation };
@@ -315,6 +320,20 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		// Capture pose (#297): back along the tram's street, above the beam, the first station ahead.
 		const s = lv.tram.stations[0]!;
 		return { position: { x: s.x0 - 140, y: lv.tram.y + 16, z: lv.tram.z }, orientation };
+	}
+	if (at === 'tramstair' && lv.tram) {
+		// Capture pose (#932): a Battloid stood in the far lane of the tram's
+		// street, 50 m on from the first station's stair, turned to it.
+		const s = lv.tram.stations[0]!;
+		const r = stairOf(lv.tram, s).rect;
+		const cx = (r.x0 + r.x1) / 2;
+		const x = cx + s.stair.dir * 50,
+			z = lv.tram.z - s.stair.side * 9;
+		return {
+			position: { x, y: 11.37, z },
+			orientation: aim(Math.atan2(cx - x, (r.z0 + r.z1) / 2 - z), 0),
+			stood: true
+		};
 	}
 	if (at === 'roofline') {
 		// Capture pose (#337): a fighter's height over the roofs either side of the boulevard, close enough to read them.
@@ -610,9 +629,9 @@ export {
 export function cityProxies(
 	layout: CityLayout,
 	extraCars: readonly Placement[] = [],
-	{ cars = true, holdDress = true, endDoors = true }: SolidOptions = {}
+	{ cars = true, holdDress = true, endDoors = true, tramStairs = true }: SolidOptions = {}
 ): Box[] {
-	return solidBoxes(cityWorld(layout, { extraCars, holdDress, endDoors }), { cars });
+	return solidBoxes(cityWorld(layout, { extraCars, holdDress, endDoors, tramStairs }), { cars });
 }
 
 /** A box's half-size along world x and z: turned about +y only (the highway's spans). */
@@ -750,6 +769,8 @@ export interface SolidOptions {
 	readonly holdDress?: boolean;
 	/** The closed doors where the roads meet the walls (#863): standard; false with `?enddoors=off`. */
 	readonly endDoors?: boolean;
+	/** Each tram station's stair from the street (#932): standard; false only to compare with the world before it. */
+	readonly tramStairs?: boolean;
 }
 
 /** `postsByBox`'s boxes alone. */

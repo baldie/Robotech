@@ -254,7 +254,7 @@ export function createMissionView(
 						mesh.material ? [mesh.material.forceCompilationAsync(mesh).catch(() => undefined)] : []
 					);
 					// The plume's shader too: it was built hidden with the pivot.
-					if (burner && spec.source.kind === 'craft') compiling.push(burner.compiled);
+					if (burner && spec.thrusters) compiling.push(burner.compiled);
 					void Promise.all(compiling).then(() => {
 						made.loaded = true;
 						resolve();
@@ -283,7 +283,7 @@ export function createMissionView(
 		worn = id;
 		for (const [k, d] of dresses) d.node.setEnabled(k === id);
 		// The power armour's thrusters are the craft's; a pod's are not drawn (#448).
-		burner?.mesh.setEnabled(FOE_LOOKS[id].source.kind === 'craft');
+		burner?.mesh.setEnabled(FOE_LOOKS[id].thrusters);
 	}
 
 	// Beat 7's breach: the torn hole with the city inside (#195), or the old
@@ -341,7 +341,7 @@ export function createMissionView(
 		if (escort.worn !== id && escort.dressed.has(id)) {
 			escort.worn = id;
 			for (const [k, n] of escort.dressed) n.setEnabled(k === id);
-			escort.burner?.mesh.setEnabled(FOE_LOOKS[id].source.kind === 'craft');
+			escort.burner?.mesh.setEnabled(FOE_LOOKS[id].thrusters);
 		}
 		return escort;
 	}
