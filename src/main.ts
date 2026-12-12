@@ -86,6 +86,7 @@ import type { createLearned as createLearnedType } from './core/mind/learned';
 import type { Net } from './core/mind/net';
 import { ALERT, alertEnabled } from './core/guide/alert';
 import { skillEnabled } from './core/guide/skill';
+import { tacticsEnabled } from './core/guide/tactics';
 import {
 	CASSETTE,
 	cassetteEnabled,
@@ -885,6 +886,9 @@ const roaming = roamEnabled(search);
 // a ! and a sting when it spots you. Off, it is #411's, who always knows.
 const hearing = alertEnabled(search);
 const skillOn = skillEnabled(search);
+// Officer and boss tactics (#910, Options > Experimental, on by default; `?tactics=off`):
+// the officer's ambush and callout, the boss's siege, cars and sweep.
+const tacticsOn = tacticsEnabled(search);
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
 // played on a stereo across the city; the Zentraedi in earshot stand transfixed.
 const cassetteOn = cassetteEnabled(search);
@@ -958,7 +962,8 @@ function roamFor(city: CityBiome): RoamRules | null {
 		return made.rules;
 	const made0 = roamRules(roamWorldOf(city), liveCityBehaviour, whim, hearing ? ALERT : null);
 	// Instinct skill levels (#909, standard): ?skill=off gives every unit the officer's kit.
-	const base = skillOn ? made0 : { ...made0, skill: null };
+	const skilledRules = skillOn ? made0 : { ...made0, skill: null };
+	const base = tacticsOn ? skilledRules : { ...skilledRules, tactics: null };
 	const rules = learned ? { ...base, learned } : base;
 	// With death on (#441) its hunt walks all the way onto a pilot in the open.
 	const final = death ? deadlyRoam(rules) : rules;

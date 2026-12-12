@@ -166,6 +166,7 @@ import {
 import { asWalker, foeModel, GAIT, INTRUDER_ROLE, type PodTuning } from './foes/pods';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
+import { command } from './guide/tactics';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import {
 	createHealth,
@@ -990,7 +991,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		sight
 	);
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
-	const step = stepEscorts(led, rules);
+	const step = commanded(stepEscorts(led, rules), rules);
 	const done = advanceWaves(
 		scavenge(
 			backblast(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
@@ -1633,6 +1634,21 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 		},
 		onParked
 	);
+}
+
+/**
+ * The orders between the wave's foes (#910, guide/tactics), once every foe
+ * has moved: an officer's callout to the grunts near it, the boss's sweep.
+ */
+function commanded(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	const tactics = rules.roam?.tactics;
+	if (!tactics || !run.waves?.escorts.length) return step;
+	const [lead, ...escorts] = command([run.lead, ...run.waves.escorts], rules.roam!.world, tactics);
+	return {
+		...step,
+		run: { ...run, lead: lead ?? null, waves: { ...run.waves, escorts: escorts as Lead[] } }
+	};
 }
 
 /** A foe fired on the parked Veritech this step (#451): the alert holds from here. */
