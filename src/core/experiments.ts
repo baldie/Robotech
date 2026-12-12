@@ -139,6 +139,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'Each later wave blasts a new hole somewhere in the walls, flies in while you watch, and lands somewhere new in the city',
 		issue: 834
 	}),
+	// `?muffle=on` (core/audio/muffle pickMuffle, ui/muffleAudio, ui/engineAudio's outside
+	// bus): on foot under a roof, the battle outside goes low and dull through the walls.
+	toggle({
+		param: 'muffle',
+		on: 'on',
+		label: 'Muffled indoors',
+		about:
+			'Duck into a building on foot and the battle outside goes low and dull through the walls; step back out and it snaps back',
+		issue: 719
+	}),
 	// `?shiphits=on` (core/city/shipHits, ui/shipHitAudio, render/city/shader SHIP_DIP): every
 	// 2 to 4 minutes in the city, a hit on the hull outside: a boom, a shiver, the ceiling's lights blinking.
 	toggle({

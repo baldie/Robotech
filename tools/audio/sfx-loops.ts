@@ -225,7 +225,12 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// clang, so it lands as the shutter hits the bottom, to the tail's end. It
 	// plays as a film clip (core/audio/film FILM_USES.shutterSlam), so it is
 	// kept out of SFX_FILM's Ogg-to-AAC pass below.
-	{ name: 'airlock_close', master: 'airlock_close.wav', trim: AIRLOCK_TRIM }
+	{ name: 'airlock_close', master: 'airlock_close.wav', trim: AIRLOCK_TRIM },
+	// David's lift arrival chime (#867), supplied by him: 2 s, 48 kHz stereo,
+	// true peak -2.8 dBFS, silent after about 1.3 s. Encoded as supplied; it
+	// plays as a film clip (core/audio/film FILM_USES.liftChime), so it is kept
+	// out of SFX_FILM's Ogg-to-AAC pass below.
+	{ name: 'elevator_has_arrived', master: 'elevator_has_arrived.wav' }
 ];
 
 /**
@@ -234,7 +239,8 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
  * only lose quality). encode-sfx.ts encodes the AAC copy from it, `<name>.m4a`,
  * for Safari and iOS, at FILM_AAC_BITRATE: the masters are about 112 kb/s,
  * so more would only spend bytes. A film clip supplied as a WAV (#850's
- * airlock close) is a one-shot instead: both its codecs are encoded from it.
+ * airlock close, #867's lift chime) is a one-shot instead: both its codecs are
+ * encoded from the WAV.
  */
 export const SFX_FILM: readonly FilmClip[] = FILM_CLIP_NAMES.filter(
 	(name) => !SFX_ONESHOTS.some((shot) => shot.name === name)

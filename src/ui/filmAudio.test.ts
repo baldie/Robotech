@@ -486,6 +486,27 @@ describe('createFilmAudio (#310)', () => {
 			expect(off.played()).toEqual([]);
 		});
 
+		it('rings the lift’s arrival chime by its doors’ distance and side (#867)', async () => {
+			const { film, ctx, attach, played } = setup({ ambience: null });
+			await attach();
+			film.liftChime(0.5, 0.3);
+			film.liftChime(0, 0);
+			expect(played()).toEqual(['elevator_has_arrived']);
+			expect(ctx.sources[0]!.started).toEqual([0, 0]);
+			const env = ctx.sources[0]!.connected[0] as Gain;
+			expect(env.gain.events[1]![1]).toBeCloseTo(
+				filmGain('elevator_has_arrived', FILM_USES.liftChime.lufs) * 0.5,
+				9
+			);
+			expect((env.connected[0] as Panner).pan.value).toBe(0.3);
+			expect(film.plays().liftChime).toBe(1);
+			// ?newsfx=off: no chime.
+			const off = setup({ ambience: null, set: PREVIOUS_SFX });
+			await off.attach();
+			off.film.liftChime(1, 0);
+			expect(off.played()).toEqual([]);
+		});
+
 		it('with ?newsfx=off: no takeoff, no exit, and a building’s fall is the car’s explosion', async () => {
 			const { film, attach, played } = setup({ ambience: null, set: PREVIOUS_SFX });
 			await attach();

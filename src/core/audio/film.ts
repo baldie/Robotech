@@ -64,7 +64,15 @@ export const FILM_CLIPS = {
 	 * clang 0.65 s in, the hiss dying away. Measured on the files as shipped,
 	 * the peak the louder codec's (the AAC).
 	 */
-	airlock_close: { lufs: -16.4, peakDb: -0.9, seconds: 2.37 }
+	airlock_close: { lufs: -16.4, peakDb: -0.9, seconds: 2.37 },
+	/*
+	 * David's lift arrival chime (#867), supplied as a 48 kHz stereo WAV
+	 * (assets/audio/sfx/elevator_has_arrived.wav), so unlike the clips above
+	 * its .ogg and .m4a are both encoded from it, as supplied (tools/audio/
+	 * sfx-loops SFX_ONESHOTS). Measured on the WAV the same way. It rings from
+	 * its first sample and is silent after about 1.3 s.
+	 */
+	elevator_has_arrived: { lufs: -16.7, peakDb: -2.9, seconds: 2.0 }
 } as const;
 
 export type FilmClip = keyof typeof FILM_CLIPS;
@@ -171,7 +179,14 @@ export const FILM_USES = {
 	 * the hole, 4 LU under the wall blast that opened it (breachBlast -18),
 	 * falling off past SHUTTER_SLAM.near. Taste call (taste:audio).
 	 */
-	shutterSlam: { clips: ['airlock_close'], lufs: -22 }
+	shutterSlam: { clips: ['airlock_close'], lufs: -22 },
+	/**
+	 * A building lift opening on the pilot's floor (#867, core/audio/liftChime):
+	 * David's chime, at the doors, a shade under their rush (core/audio/doors
+	 * DOOR_LUFS open -25) and over the pilot's footsteps (-31), falling off
+	 * past LIFT_CHIME_NEAR as the doors' do.
+	 */
+	liftChime: { clips: ['elevator_has_arrived'], lufs: -27 }
 } as const satisfies Record<string, FilmUse>;
 
 export type FilmUseName = keyof typeof FILM_USES;
@@ -199,7 +214,8 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	foeStep: { clips: ['mech_footstep'], lufs: -23 },
 	foeJump: { clips: [], lufs: -22 },
 	hop: { clips: [], lufs: -22 },
-	shutterSlam: { clips: [], lufs: -22 }
+	shutterSlam: { clips: [], lufs: -22 },
+	liftChime: { clips: [], lufs: -27 }
 };
 
 /** One stretch of a clip the gun pod chains: from and to, seconds into the file. */
