@@ -56,7 +56,8 @@ import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility
 import type { CityLayout, Rect } from '../city/layout';
 import { closedEdges, edgeKey } from '../city/ways';
 import { glazingOf, type Glazed } from '../city/windowSight';
-import { cityDecks, deckHit, decksClear, type Decks } from '../city/decks';
+import { deckHit, decksClear, type Decks } from '../city/decks';
+import { cityDecks } from '../world/structure';
 import { raycast, type Box } from '../collision/proxy';
 import { healthFraction, isDown } from '../combat/damage';
 import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';

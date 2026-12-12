@@ -1,0 +1,47 @@
+/**
+ * The world's layers (#971 S1): what each box in a biome's one box set is.
+ * A box carries one or more of these bits, and every system that used to keep
+ * its own copy of the world reads the boxes whose bits it wants (`view`).
+ *
+ * The bits name what a thing is, never who reads it: who reads what is a
+ * mask, written once below or beside the view that uses it.
+ */
+export const LAYER = {
+	/** A building's part, as its shell stands (core/world/city partBox). */
+	BUILDING: 1 << 0,
+	/** Glazed: a part with windows that sight passes and rounds break (every part today). */
+	GLASS: 1 << 1,
+	/** A deck over the street (#934): fire and sight stop on it from either side. */
+	DECK: 1 << 2,
+	/** Built over the street: bridges, the highway's barriers and pylons, gantries, terraces, ramps, the tram, the pilasters. */
+	STRUCTURE: 1 << 3,
+	/** An abandoned car, parked or in a jam (#322, #336). */
+	CAR: 1 << 4,
+	/** A lamp post or a tree's trunk (#412): only the pilot on foot meets these. */
+	POST: 1 << 5,
+	/** The hold's dressing (#670): what stands out of its walls and hangs below its girders. */
+	HOLD_DRESS: 1 << 6,
+	/** The hold's six slabs: street, ceiling at the girders' underside, and the walls. */
+	HOLD: 1 << 7,
+	/** The raised ground the pilot stands on (#592): sidewalks, lawns, the median. */
+	GROUND: 1 << 8,
+	/** The SDF-1's hull, sealed (#282). */
+	HULL: 1 << 9,
+	/** The SDF-1's hull with the breach's notch cut open (#589). */
+	HULL_OPEN: 1 << 10
+} as const;
+
+export type LayerName = keyof typeof LAYER;
+
+/** Every layer's name, in bit order. */
+export const LAYER_NAMES = Object.keys(LAYER) as LayerName[];
+
+/**
+ * What stops a machine in the city (`cityProxies`): every building, structure,
+ * car, the hold's dressing and its slabs. Not a deck on its own (a footbridge's
+ * deck is inside its craft box), a post or the raised ground.
+ */
+export const SOLID = LAYER.BUILDING | LAYER.STRUCTURE | LAYER.CAR | LAYER.HOLD_DRESS | LAYER.HOLD;
+
+/** What the pilot on foot walks into and on: the solids, the posts and the raised ground. */
+export const FOOT = SOLID | LAYER.POST | LAYER.GROUND;
