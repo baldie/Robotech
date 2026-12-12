@@ -431,7 +431,6 @@ export const CONTACT: ContactTable = table({
 		regult: 'push',
 		glaug: 'push',
 		queadluun: 'push',
-		// A supply lies in the street or on a roof; the rider is up in the train (#932 × #987).
 		...toSupplies(RIDING),
 		world: { own: 'onfoot/tram ridingPilot: carried in the car along the beam (#932)' }
 	},
