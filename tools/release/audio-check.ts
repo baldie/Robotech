@@ -20,9 +20,9 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { chromium, type BrowserContext, type Page } from 'playwright';
+import type { BrowserContext, Page } from 'playwright';
 import { serveDir } from '../visual/serve.ts';
-import { CHROMIUM_ARGS } from './boot-check.ts';
+import { launchChromium } from './chromium.ts';
 import {
 	KICK_SPAN_S,
 	intruderUrl,
@@ -618,7 +618,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 	const arg = process.argv[2] ?? '';
 	const given = /^https?:/.test(arg) ? arg : null;
 	const served = given ? null : await serveDir(resolve(import.meta.dirname, '../../dist'));
-	const browser = await chromium.launch({ args: CHROMIUM_ARGS });
+	const browser = await launchChromium();
 	let result: AudioResult;
 	try {
 		const context = await browser.newContext({ viewport: { width: 1280, height: 720 } });

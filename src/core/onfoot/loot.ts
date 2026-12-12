@@ -133,8 +133,64 @@ export const LOOT_BEAMS = {
 	/** Beams are drawn within this of the eye (m): the supplies' own reach. */
 	reach: 500,
 	/** The eye moves this far (m) before the nearest are picked again. */
-	restep: 6
+	restep: 6,
+	/**
+	 * Up close it sharpens (#838). The beam adds its light, which over a pale
+	 * wall indoors summed past white, and the bloom spread the clipped column
+	 * into a blur. Nearer than `far` it turns from adding light to covering
+	 * what is behind it, its colour held under `peak`, so it can never be
+	 * brighter than that or the wall: nothing clips, nothing blooms, and its
+	 * hard core and bands stay crisp. Fully so within `near`; narrower too.
+	 * Taste guess (colour-lighting), not yet seen by David.
+	 */
+	sharp: {
+		/** Fully sharp within this of the eye (m)... */
+		near: 4,
+		/** ...as it always was beyond this (m), smoothly between. */
+		far: 14,
+		/** Its width when fully sharp (m). */
+		width: 0.45,
+		/** How much of what is behind the beam it covers, at its full alpha. */
+		cover: 0.8,
+		/** The brightest its colour may be, as displayed luma: under the bloom's threshold. */
+		peak: 0.88
+	}
 } as const;
+
+const smoothstep = (e0: number, e1: number, x: number): number => {
+	const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+	return t * t * (3 - 2 * t);
+};
+
+/**
+ * How sharp a beam `d` metres from the eye is (#838): 1 within
+ * `LOOT_BEAMS.sharp.near`, 0 beyond `far`, smooth between. The shader in
+ * render/city/lootBeams.ts computes the same.
+ */
+export const beamSharpness = (d: number): number =>
+	1 - smoothstep(LOOT_BEAMS.sharp.near, LOOT_BEAMS.sharp.far, d);
+
+type Rgb = readonly [number, number, number];
+
+/** Displayed luma (Rec. 709 weights) of an sRGB colour. */
+export const luma = ([r, g, b]: Rgb): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+/**
+ * The displayed frame where a beam lies (#838), as the shader and its blend
+ * (premultiplied, Porter-Duff over) make it: `rgb` the kind's colour, `a` the
+ * beam's alpha there (core or rim, band, haze), `behind` what was drawn
+ * behind it, `k` its sharpness. At `k` 0 it adds `rgb·a²`, exactly the
+ * additive blend it always had; at 1 it covers, in its colour held under
+ * `LOOT_BEAMS.sharp.peak`.
+ */
+export function beamPixel(rgb: Rgb, a: number, behind: Rgb, k: number): Rgb {
+	const { cover, peak } = LOOT_BEAMS.sharp;
+	const gain = Math.min(1, peak / Math.max(luma(rgb), 1e-3));
+	const over = a * cover;
+	return rgb.map(
+		(c, i) => c * (a * a * (1 - k) + gain * over * k) + behind[i]! * (1 - k * over)
+	) as unknown as Rgb;
+}
 
 /** The most triangles the beams ever draw: their share of the effects' slice. */
 export const lootBeamTriangles = (): number => 2 * LOOT_BEAMS.cap;
@@ -155,6 +211,58 @@ const off = (search: string, key: string) => {
 
 /** The loot beams (#556): standard; `?lootbeam=off` is the debug kill switch. */
 export const pickLootBeams = (search: string): boolean => !off(search, 'lootbeam');
+
+/** The beam sharpening up close (#838): standard; `?beam=old` is the debug kill switch. */
+export const pickSharpBeam = (search: string): boolean =>
+	new URLSearchParams(search).get('beam')?.trim().toLowerCase() !== 'old';
+
+/**
+ * Every item's beam (#840, David: "all items should have a loot beam"):
+ * standard, and the protoculture a fallen building threw onto its rubble
+ * (#531) gets one too, where before only the floors it was placed on did,
+ * standing in the air over the pile. `?beams=all-off` is the debug kill
+ * switch: the set before.
+ */
+export const pickEveryBeam = (search: string): boolean =>
+	new URLSearchParams(search).get('beams')?.trim().toLowerCase() !== 'all-off';
+
+/** The protoculture a run reads for the beams (core/onfoot/protoculture). */
+export interface ProtocultureSource {
+	known(building: number): readonly { id: string; x: number; y: number; z: number }[] | null;
+	loose(
+		x: number,
+		z: number,
+		reach: number
+	): readonly { id: string; x: number; y: number; z: number }[];
+	readonly collected: ReadonlySet<string>;
+}
+
+/**
+ * The protoculture still to take, as loot: what is placed in the `buildings`
+ * standing and, with `every` (#840), what lies on the rubble of those that
+ * fell (`fallen`), never what the fall buried. Without `every`, the set before
+ * #840: every placed floor, fallen or not.
+ */
+export function protoculturePoints(
+	proto: ProtocultureSource,
+	buildings: number,
+	fallen: (building: number) => boolean,
+	every: boolean
+): LootPoint[] {
+	const points: LootPoint[] = [];
+	const seen = new Set<string>();
+	const add = (p: { id: string; x: number; y: number; z: number }) => {
+		if (proto.collected.has(p.id) || seen.has(p.id)) return;
+		seen.add(p.id);
+		points.push({ id: p.id, kind: 'protoculture', x: p.x, y: p.y, z: p.z });
+	};
+	for (let id = 0; id < buildings; id++) {
+		if (every && fallen(id)) continue;
+		for (const p of proto.known(id) ?? []) add(p);
+	}
+	if (every) for (const p of proto.loose(0, 0, Infinity)) add(p);
+	return points;
+}
 
 /**
  * Every pickup on the radar in its own colour (#556): standard;
