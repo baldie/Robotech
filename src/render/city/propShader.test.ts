@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BLOOMS } from '../bloom/looks';
 import { PROP_BANDS } from './kitView';
 import { PROP_FRAGMENT, PROP_LIT_CAP, PROP_VERTEX, propFragment } from './propShader';
+import { HAZARDS } from '../../core/city/hazards';
 
 describe('prop shader distance fade (#353)', () => {
 	it('never scales a vertex by the fade', () => {
@@ -43,10 +44,35 @@ describe('lit surfaces stay under the bloom (#348)', () => {
 	it('caps only inside the banded branch, so a light (vertex alpha 0) still blooms', () => {
 		for (const mode of ['off', 'contact', 'full'] as const) {
 			const src = propFragment(mode);
-			const branch = src.indexOf('if (vColor.a > 0.5)');
+			expect(src).toContain('float banded = vColor.a;');
+			const branch = src.indexOf('if (banded > 0.5)');
 			const cap = src.indexOf(`vec3(${PROP_LIT_CAP.toFixed(2)})`);
 			expect(branch).toBeGreaterThan(0);
 			expect(cap).toBeGreaterThan(branch);
 		}
+	});
+});
+
+describe('car hazard lights (#807)', () => {
+	it('takes the hazard from the tint’s fourth channel, per instance', () => {
+		expect(PROP_VERTEX).toContain('attribute vec4 tint;');
+		expect(PROP_VERTEX).toContain('vHazard = tint.a;');
+	});
+
+	it('lights only a lamp (body -1) amber, unbanded, before the banded branch', () => {
+		for (const mode of ['off', 'contact', 'full'] as const) {
+			const src = propFragment(mode);
+			const amber = src.indexOf(`vec3(${HAZARDS.amber.map((v) => v.toFixed(3)).join(', ')})`);
+			expect(src).toContain('vPaint.a < -0.5 && vHazard > 0.5');
+			expect(amber).toBeGreaterThan(0);
+			expect(amber).toBeLessThan(src.indexOf('if (banded > 0.5)'));
+			// Body paint never weighs in below zero, so a lamp is never painted.
+			expect(src).toContain('max(vPaint.a, 0.0)');
+		}
+	});
+
+	it('is bright enough to read as a lamp: past the bloom threshold in its strongest channel', () => {
+		for (const look of Object.values(BLOOMS))
+			expect(Math.max(...HAZARDS.amber)).toBeGreaterThan(look.threshold);
 	});
 });

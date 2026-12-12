@@ -11,7 +11,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Placement } from '../../core/city/dressing';
 import type { Interior } from '../../core/city/interior';
 import type { ItemRef } from '../../core/city/kits';
-import { OFFICE_SLACK, officeReach } from '../../core/city/office';
+import { OFFICE_SLACK, officeReach, planOfficeWithin } from '../../core/city/office';
 import { officeFloor } from '../../core/city/wreck';
 import { furnishInterior } from '../../core/city/furnish';
 import { InstanceSet, loadKit } from './kitView';
@@ -57,6 +57,9 @@ export function visiblePlacements(
 	}
 	return out;
 }
+
+/** Milliseconds a frame for planning the floors two off the eye's (#795). */
+const AHEAD_MS = 2;
 
 export interface OfficeView {
 	readonly ready: Promise<void>;
@@ -143,8 +146,13 @@ export function officeView(
 					set.updateFixed(eye);
 					gathered.copyFrom(eye);
 				}
-				const next = ahead.shift();
+				const next = ahead[0];
+				// Two floors off, out of sight through the stair hole: planned a slice at a
+				// time (#795), so a floor's plan never takes a frame. One off, at once.
+				const sliced = next !== undefined && Math.abs(next - k) > 1;
+				if (sliced && !planOfficeWithin(inside, next, performance.now() + AHEAD_MS)) return;
 				if (next !== undefined) {
+					ahead.shift();
 					furnish(next);
 					// A neighbour shows through the stair hole: redraw with it.
 					if (Math.abs(next - k) === 1) {
