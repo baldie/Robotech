@@ -13,6 +13,7 @@ import {
 } from '../../core/city/biome';
 import { pickRuins, ruinedWorld } from '../../core/city/ruin';
 import { createRuinKit, ruinPuffs, type RuinKit } from './ruinView';
+import { createFarDoorView, type FarDoorView } from './farDoorView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
 import { pickHoldDress } from '../../core/city/holdDress';
 import type { Box } from '../../core/collision/proxy';
@@ -31,6 +32,7 @@ import {
 	pickLifts,
 	pickLiftRide,
 	pickShutters,
+	pickFarDoors,
 	pickOffices,
 	pickProtoculture,
 	pickBillboard,
@@ -394,6 +396,10 @@ export function loadCityBiome(
 		return ruinsOn ? ruinedWorld(up, terraces, shells) : up;
 	};
 	let foot: CityBiome['foot'] = null;
+	// Every building's street doors from the Veritech (#923): standard, `?fardoors=off` the kill switch.
+	const farDoors = pickFarDoors(search)
+		? createFarDoorView(scene, layout, look, { lowPower })
+		: null;
 	const ruins =
 		ruinsOn && shell.ruins
 			? createRuinKit(scene, layout, look, {
@@ -406,6 +412,7 @@ export function loadCityBiome(
 					shells,
 					footBoxes: footProxies,
 					shadows: rig,
+					doors: farDoors,
 					protoculture: () => foot?.protoculture ?? null
 				})
 			: null;
@@ -419,7 +426,8 @@ export function loadCityBiome(
 			...(rig?.meshes ?? []),
 			...(glass?.meshes ?? []),
 			...(carFires?.meshes ?? []),
-			...(ruins?.meshes ?? [])
+			...(ruins?.meshes ?? []),
+			...(farDoors ? [farDoors.mesh] : [])
 		]
 	};
 	console.info(
@@ -439,7 +447,8 @@ export function loadCityBiome(
 				ruinsOn,
 				loot.radar,
 				// Ceiling lights out with the harm (#626): standard, `?lightsout=off` the kill switch.
-				ruins && pickLightsOut(search) ? new CeilingLights(layout.seed, ruins.ruins) : null
+				ruins && pickLightsOut(search) ? new CeilingLights(layout.seed, ruins.ruins) : null,
+				farDoors
 			)
 		: null;
 	return {
@@ -665,7 +674,9 @@ function footKit(
 	/** The other pickups on the radar (#556): the supplies and the toolkits. */
 	loot: () => readonly LootPoint[] = () => [],
 	/** A hurt building's ceiling lights going out (#626): null with it or destruction off. */
-	lights: CeilingLights | null = null
+	lights: CeilingLights | null = null,
+	/** Every building's street doors from afar (#923): the near shutters take theirs over. */
+	farDoors: FarDoorView | null = null
 ): NonNullable<CityBiome['foot']> {
 	// Office interiors (#374) are furniture to run into as well as to see.
 	// The insides streamed round the pilot (#410), unless `?interiors=off`.
@@ -727,7 +738,8 @@ function footKit(
 					(pickRepair(search) ? DEPOT_TRIANGLES : 0),
 				wrecks,
 				lights,
-				all
+				all,
+				farDoors
 			}),
 		...(all
 			? {
