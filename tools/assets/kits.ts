@@ -227,6 +227,24 @@ This work is based on "Toolbox Photoscan LOWPOLY" (https://www.fab.com/listings/
 const DESTROID_HEIGHT = 22.5;
 const DESTROID_YAW = -136.6;
 
+/**
+ * The Japanese Street pack's credit (#1060), shipped beside each kit cut from
+ * it: the pack's folders carry no licence file of their own.
+ */
+const EH98_JAPANESE_CREDIT = `Model Information:
+* title:	Low Poly Japanese Street (part of the Low Poly Everything Bundle)
+* source:	https://eh98.itch.io
+* author:	EH98
+
+Model License:
+* license type:	the bundle's own licence (bought by David)
+* requirements:	Use and modify inside a product; no attribution required. The source files
+  (.blend, .fbx, .obj, .glb) are never redistributed: only this baked, recoloured cut ships.
+
+Changes: cut to single props, scaled to the game's metres, recoloured toward the city's pastels,
+Draco-compressed and drawn in the game's inked cel shader.
+`;
+
 /** The pastel lift and saturation most packs take: the city's own palette is about this soft. */
 const SOFT = { pastel: 0.1, saturation: 0.92 } as const;
 
@@ -340,7 +358,7 @@ const RIVER_INTERIOR = /^(Interior|.*_Seat|DashScreen|DashGlow)$/;
 /** An EH98 kit's credit, shipped beside it: the bundle has no licence file of its own. */
 const EH98_LICENCE = (pack: string, what: string) => `Model Information:
 * title:	${pack}, from the Low Poly Everything Bundle (${what})
-* source:	Fab (bought by David)
+* source:	https://eh98.itch.io (bought by David)
 * author:	EH98
 
 Model License:
@@ -1001,5 +1019,24 @@ export const KITS: readonly KitConfig[] = [
 		],
 		maxTextureSize: 512,
 		...SOFT
+	},
+	// Air conditioners on the apartment walls (#1060): the Japanese Street pack's
+	// ac_unit (EH98, private), 72 triangles of white plastic and steel, its fan
+	// grille facing +z. Baked at 4/3 of its 0.9 m, as the facade relief is
+	// (the city's 4 m storey to the kits' 3 m; the spec, B2), so it reads from a
+	// Veritech's height. Under fire it comes loose and falls (core/city/acUnits).
+	{
+		id: 'acunit',
+		source: `${EH98_PACKS.japanese}props/`,
+		private: true,
+		licence: EH98_JAPANESE_CREDIT,
+		// Sealed, as the grove is (#632): the bundle's licence forbids passing its
+		// models on, so the game ships no readable glb of it, only the blob.
+		sealed: { title: 'Air conditioner, from Low Poly Japanese Street (EH98)' },
+		scale: 1,
+		items: [{ id: 'unit', file: 'ac_unit.glb', length: 1.2 }],
+		maxTextureSize: 64,
+		...SOFT,
+		rules: EH98_RULES.japanese
 	}
 ];

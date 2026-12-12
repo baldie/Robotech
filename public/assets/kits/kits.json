@@ -1,5 +1,31 @@
 [
 	{
+		"id": "acunit",
+		"source": "assets/private/eh98/LowPolyJapaneseStreet_FBX_GLB_OBJ/LowPolyJapaneseStreet/props/",
+		"private": true,
+		"sourceHash": "cce1cc71cbdafb3f",
+		"configHash": "2ea1e74abcaef18e",
+		"outputs": [
+			"license.txt"
+		],
+		"bytes": 556,
+		"sourceTriangles": 72,
+		"triangles": 72,
+		"primitives": 1,
+		"items": [
+			{
+				"id": "unit",
+				"triangles": 72,
+				"size": [
+					1.2,
+					0.933,
+					0.467
+				]
+			}
+		],
+		"sealed": true
+	},
+	{
 		"id": "beacon",
 		"source": "assets/private/beacon/scene.gltf",
 		"private": true,
@@ -1535,12 +1561,12 @@
 		"source": "assets/private/eh98/RiverCity_Models_v1.1/RiverCity/models/vehicles_city/",
 		"private": true,
 		"sourceHash": "095ea378f27dfe54",
-		"configHash": "d3f639a2f21c5d60",
+		"configHash": "ccb9a4139b778ee2",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
 		],
-		"bytes": 122433,
+		"bytes": 122450,
 		"sourceTriangles": 33046,
 		"triangles": 34456,
 		"primitives": 18,

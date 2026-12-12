@@ -1,6 +1,6 @@
 Model Information:
 * title:	River City, from the Low Poly Everything Bundle (the six city cars, cut into a closed car, a car with its door open and a box hull)
-* source:	Fab (bought by David)
+* source:	https://eh98.itch.io (bought by David)
 * author:	EH98
 
 Model License:

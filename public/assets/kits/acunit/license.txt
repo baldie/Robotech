@@ -1,0 +1,12 @@
+Model Information:
+* title:	Low Poly Japanese Street (part of the Low Poly Everything Bundle)
+* source:	https://eh98.itch.io
+* author:	EH98
+
+Model License:
+* license type:	the bundle's own licence (bought by David)
+* requirements:	Use and modify inside a product; no attribution required. The source files
+  (.blend, .fbx, .obj, .glb) are never redistributed: only this baked, recoloured cut ships.
+
+Changes: cut to single props, scaled to the game's metres, recoloured toward the city's pastels,
+Draco-compressed and drawn in the game's inked cel shader.

@@ -195,6 +195,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'quake', label: 'Quake III' },
 			{ value: 'off', label: 'Classic' }
 		]
+	}),
+	// `?acunits=off` (core/city/acUnits pickAcUnits, render/city/acUnitView): the air
+	// conditioners on the low and mid-rise walls, which come loose and smash on the
+	// sidewalk when a building is badly hurt, are the standard; this takes them off.
+	choice({
+		param: 'acunits',
+		label: 'AC units',
+		about:
+			'Air conditioners under the windows of the low blocks: pour fire into one and they come loose and smash on the sidewalk. Off: bare walls',
+		issue: 1060,
+		options: [
+			{ value: 'on', label: 'Fall' },
+			{ value: 'off', label: 'Off' }
+		]
 	})
 ];
 

@@ -95,6 +95,8 @@ import { pickCeilingDust } from '../../core/onfoot/ceilingDust';
 import { createCeilingDustView, type CeilingDustView } from './ceilingDustView';
 import { createGlassKit, type GlassKit } from './glassView';
 import { createBreakablesKit, type BreakablesKit } from './breakablesView';
+import { createAcUnitView, type AcUnitView } from './acUnitView';
+import { pickAcUnits } from '../../core/city/acUnits';
 import { CITY_SMOKE_LOOK } from '../smokeView';
 import {
 	clearOf,
@@ -225,6 +227,12 @@ export interface CityBiome {
 	 * left, its fall, its rubble. Null with `?buildings=off`: the city is built and drawn exactly as without it.
 	 */
 	readonly ruins: RuinKit | null;
+	/**
+	 * Air conditioners on the walls (#1060, standard): a badly hurt building's
+	 * come loose and smash on the sidewalk. Null with `?acunits=off`, or with
+	 * the buildings' destruction off.
+	 */
+	readonly acUnits: AcUnitView | null;
 	/**
 	 * Ceiling dust (#806, standard since #986): trickles from the ceiling round
 	 * the pilot indoors when the building shakes. Null with `?ceilingdust=off`
@@ -403,6 +411,15 @@ export function loadCityBiome(
 		endDoors: endDoorsOn,
 		placements: props.placements
 	});
+	// What loose things land on (#1039): the broken glass's shards, the air conditioners (#1060).
+	const land = floorIndex(landBoxes(world));
+	// Air conditioners on the walls (#1060): standard, `?acunits=off` the kill switch. They fall
+	// when a building is badly hurt, so only with the buildings' destruction on.
+	const acUnits =
+		ruinsOn && pickAcUnits(search)
+			? createAcUnitView(scene, layout, look, { lowPower, floor: land })
+			: null;
+	if (acUnits) props.holdSettle?.(acUnits.ready);
 	// The ruins' smoke is carved out of the glass's cap (#454, #519): the line holds.
 	const glass = pickGlass(search)
 		? createGlassKit(scene, layout, look, {
@@ -413,7 +430,7 @@ export function loadCityBiome(
 				// Every building inside (#629): a hole opens onto the rooms drawn behind it (#651).
 				see: shell.seen ?? null,
 				// Its shards land on the real floor under them: steps, ramps, kerbs (#1039).
-				floor: floorIndex(landBoxes(world))
+				floor: land
 			})
 		: null;
 	// Car alarms (#430, standard since #545, `?caralarm=off`): a dented car's alarm goes off.
@@ -489,7 +506,8 @@ export function loadCityBiome(
 					footBoxes: footProxies,
 					shadows: rig,
 					doors: farDoors,
-					protoculture: () => foot?.protoculture ?? null
+					protoculture: () => foot?.protoculture ?? null,
+					acUnits
 				})
 			: null;
 	// Ceiling dust (#806): only where the pilot can walk indoors.
@@ -511,6 +529,7 @@ export function loadCityBiome(
 			...(glass?.meshes ?? []),
 			...(carFires?.meshes ?? []),
 			...(ruins?.meshes ?? []),
+			...(acUnits ? [acUnits.root] : []),
 			...(farDoors ? [farDoors.mesh] : []),
 			...(ceilingDust?.meshes ?? [])
 		]
@@ -554,6 +573,7 @@ export function loadCityBiome(
 		glass,
 		breakables,
 		ruins,
+		acUnits,
 		ceilingDust,
 		supplies: suppliesKit(scene, layout, footProxies, look, search, cassette.sites, depots.list),
 		cassette,
