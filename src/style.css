@@ -450,6 +450,39 @@ body[data-usekey='old'] #drop {
 	vertical-align: top;
 	padding: var(--ui-space-1) var(--ui-space-3) var(--ui-space-1) 0;
 }
+/* The build's panel (#936): the last builds, each PR a link a finger can hit. */
+#builds[hidden] {
+	display: none;
+}
+#builds-list {
+	list-style: none;
+	margin: var(--ui-space-2) 0 0;
+	padding: 0;
+}
+#builds-list li {
+	padding: var(--ui-space-2) 0;
+}
+#builds-list .build-head {
+	margin: 0;
+	color: var(--ui-phos-dim);
+	font-size: var(--ui-step--1);
+	font-weight: var(--ui-weight);
+	letter-spacing: var(--ui-track);
+}
+/* The build reads as David wrote it: `Build 412 · a5a0887 · Dec 12 02:41`. */
+#build-label {
+	text-transform: none;
+}
+#builds-list a {
+	display: flex;
+	align-items: center;
+	margin-top: var(--ui-space-1);
+	padding: var(--ui-space-1) var(--ui-space-3);
+	text-transform: none;
+	letter-spacing: normal;
+	font-weight: normal;
+	overflow-wrap: anywhere;
+}
 #settings .settings-actions {
 	display: flex;
 	justify-content: space-between;
@@ -587,6 +620,58 @@ body[data-usekey='old'] #drop {
 	opacity: 0;
 	pointer-events: none;
 	z-index: 1;
+}
+
+/* The wave cutscene (#834; David picked C on #849): film bars slide in top and
+   bottom and the HUD goes, and both lift when control returns. The bars are
+   transforms only, so a phone does no layout. They are thinner on a narrow
+   screen (9vw) so a portrait phone keeps most of the picture. Under reduced
+   motion --ui-dur is 0 and they simply appear. */
+#letterbox {
+	position: fixed;
+	inset: 0;
+	pointer-events: none;
+	z-index: 1;
+}
+#letterbox::before,
+#letterbox::after {
+	content: '';
+	position: absolute;
+	left: 0;
+	right: 0;
+	height: min(12vh, 9vw);
+	background: #000;
+	transform: translateY(-100%);
+	transition: transform calc(var(--ui-dur) * 3) steps(3, end);
+}
+#letterbox::before {
+	top: 0;
+}
+#letterbox::after {
+	bottom: 0;
+	transform: translateY(100%);
+}
+body[data-scene='raid'] #letterbox::before,
+body[data-scene='raid'] #letterbox::after {
+	transform: none;
+}
+/* Everything but the scene, its bars and effects, the pause menu and the debug
+   panels: the HUD, the thumb buttons and the marks, the radar too. */
+body[data-scene='raid']
+	> :not(
+		#scene,
+		#letterbox,
+		#settings,
+		#lift-fade,
+		#cut,
+		#door-flash,
+		#impact-frame,
+		#intro,
+		#tuning,
+		#ai-editor,
+		script
+	) {
+	visibility: hidden;
 }
 
 /* The protoculture radar (#415): on foot, top left under the frame rate, clear

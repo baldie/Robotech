@@ -97,15 +97,6 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'chase', label: 'City chase' }
 		]
 	}),
-	// `?repair=on` (core/depot/depots pickRepair, core/depot/repair, render/city/depotView): the depots and the repair.
-	toggle({
-		param: 'repair',
-		on: 'on',
-		label: 'Repair',
-		about:
-			'UN Spacy depots stand in the city. Get out, take a repair kit from one (one at a time), and hold the button beside the Veritech to mend its hull',
-		issue: 446
-	}),
 	// `?interiors=all` (core/city/pick pickAllInteriors, core/city/stream ALL_INTERIORS,
 	// render/city/insideViews, the city's see-through windows): every building's inside,
 	// near or far, on foot or from the Veritech. `?interiors=off` stays the debug kill switch.
@@ -128,6 +119,27 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
 		issue: 690
 	}),
+	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
+	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
+	toggle({
+		param: 'hazards',
+		on: 'on',
+		label: 'Car hazard lights',
+		about:
+			"A dented car's hazard lights blink amber with its alarm, front and back, and stop when it does",
+		issue: 807
+	}),
+	// `?raids=on` (core/waves/raid pickRaids, render/arrival raidHole): each later wave
+	// blasts a new hole in a wall and lands somewhere new in a cutscene; the first lands
+	// somewhere new too. Off, every wave comes through the doors as #594 has it.
+	toggle({
+		param: 'raids',
+		on: 'on',
+		label: 'Wave cutscenes',
+		about:
+			'Each later wave blasts a new hole somewhere in the walls, flies in while you watch, and lands somewhere new in the city',
+		issue: 834
+	}),
 	// `?muffle=on` (core/audio/muffle pickMuffle, ui/muffleAudio, ui/engineAudio's outside
 	// bus): on foot under a roof, the battle outside goes low and dull through the walls.
 	toggle({
@@ -147,6 +159,30 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			"Every few minutes in Macross City the SDF-1 takes a hit outside: a deep boom through the hull, a soft shiver, the hold's ceiling lights blinking",
 		issue: 743
+	}),
+	// `?hulltex=` (core/hullPlating pickHullTex, render/deckDetail): the SDF-1's hull detail.
+	// Armour plates are the standard since #907; the #636 tiles and a calmer panel-line hull to compare.
+	choice({
+		param: 'hulltex',
+		label: 'SDF-1 hull',
+		about:
+			"The plating on the SDF-1's carriers, deck and flanks: armour plates, clean panel lines, or the old tiles",
+		issue: 907,
+		options: [
+			{ value: 'plates', label: 'Armour plates' },
+			{ value: 'lines', label: 'Panel lines' },
+			{ value: 'tiles', label: 'Old tiles' }
+		]
+	}),
+	// `?hopcracks=on` (core/guardian/hopCracks pickHopCracks, render/city/crackKit): a
+	// Battloid landing a thruster hop cracks the street or roof under its feet.
+	toggle({
+		param: 'hopcracks',
+		on: 'on',
+		label: 'Hop cracks',
+		about:
+			'A Battloid landing a thruster hop cracks the street or the roof under its feet in inked lines, and the cracks stay',
+		issue: 804
 	})
 ];
 

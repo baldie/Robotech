@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { defaultGrazeTuning, type Graze } from '../collision/graze';
 import { box } from '../collision/proxy';
 import { DAMAGE, TIERS, type Tier } from '../combat/damage';
+import { FOE_SHIELDS } from '../combat/foeShield';
+import { shieldLook } from '../collision/shield';
 import { createArcadeModel } from '../flight/arcade';
 import { defaultTuning } from '../flight/model';
 import { defaultBattloidTuning, defaultGuardianTuning, stepGuardian } from '../guardian/guardian';
@@ -120,6 +122,43 @@ describe('the gun pod in the run (#220)', () => {
 		expect(out.events.filter((e) => e === 'killed')).toHaveLength(1);
 		expect(out.events).toHaveLength(TIERS.grunt / DAMAGE.round);
 		expect(leadAlive(out.run.lead)).toBe(false);
+	});
+
+	it("takes a shielded grunt's shield first, then its hull: still 48 rounds to the kill (#796)", () => {
+		const r = { ...rules(), foeShields: FOE_SHIELDS };
+		const landed = play(createRun(r, 'deck'), pilot({ transform: [0], fire: () => false }), 240, r);
+		let run: Run = { ...landed.run, lead: intruder('grunt') };
+		const input = pilot({ fire: () => true });
+		let hullSteps = 0;
+		let lit = false;
+		const events: string[] = [];
+		for (let k = 0; k < 60 * 4; k++) {
+			const step = stepRun(run, input, r);
+			run = step.run;
+			events.push(...(step.gun?.events ?? []).map(String));
+			if (step.gun?.hull) hullSteps++;
+			if (run.lead?.shield && shieldLook(run.lead.shield, run.clock, FOE_SHIELDS.shield).flare > 0)
+				lit = true;
+		}
+		expect(lit).toBe(true);
+		// The shield's 16 rounds raise no hull events; the hull's 32 do, the last the kill.
+		expect(events).toHaveLength(TIERS.grunt / DAMAGE.round - 16);
+		expect(events.at(-1)).toBe('killed');
+		expect(hullSteps).toBeGreaterThan(0);
+		expect(leadAlive(run.lead)).toBe(false);
+	});
+
+	it('leaves the foes bare with ?foeshields=off: no shield, no hull bursts (#796)', () => {
+		const r = rules();
+		const landed = play(createRun(r, 'deck'), pilot({ transform: [0], fire: () => false }), 240, r);
+		let run: Run = { ...landed.run, lead: intruder('grunt') };
+		const input = pilot({ fire: () => true });
+		for (let k = 0; k < 60; k++) {
+			const step = stepRun(run, input, r);
+			run = step.run;
+			expect(step.gun?.hull).toBeUndefined();
+		}
+		expect(run.lead?.shield).toBeUndefined();
 	});
 
 	it('the same gun in Battloid', () => {

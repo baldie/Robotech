@@ -106,6 +106,13 @@ export type WaveTuning = Omit<typeof WAVES, 'lineup'> & {
 	readonly start?: number;
 };
 
+/** A raid's break-in (#834): the hole blasted for the wave, its foes' entry, and the blast's wait. */
+export interface RaidBreak {
+	readonly breach: CeilingBreach;
+	readonly entry: RaidEntry;
+	readonly delayMs: number;
+}
+
 export type WavePhase = 'fighting' | 'quiet' | 'rumble' | 'won';
 
 export interface Waves {
@@ -161,9 +168,10 @@ export function dropFoe(
 	k: number,
 	breach: CeilingBreach,
 	delayMs: number,
-	tuning: WaveTuning
+	tuning: WaveTuning,
+	raid?: RaidEntry
 ): Lead {
-	if (throughWall(breach)) return wallFoe(slot, k, breach, delayMs, tuning);
+	if (throughWall(breach)) return wallFoe(slot, k, breach, delayMs, tuning, raid);
 	const turn = k * 2.399963; // the golden angle: each next one round the hole from the last
 	const r = k === 0 ? 0 : tuning.spread;
 	const off = {
@@ -190,13 +198,24 @@ export function dropFoe(
 	};
 }
 
-/** Foe `k` of a wave, waiting behind the end wall's doors (#594). */
+/**
+ * A raid's way in (#834, core/waves/raid): the blasted hole's index among the
+ * run's holes, where each foe lands (the lead first), and their pace.
+ */
+export interface RaidEntry {
+	readonly hole: number;
+	readonly to: readonly Vec3[];
+	readonly pace: number;
+}
+
+/** Foe `k` of a wave, waiting behind the end wall's doors (#594), or a raid's hole (#834). */
 function wallFoe(
 	slot: Slot,
 	k: number,
 	breach: CeilingBreach,
 	delayMs: number,
-	tuning: WaveTuning
+	tuning: WaveTuning,
+	raid?: RaidEntry
 ): Lead {
 	const turn = k * 2.399963;
 	const r = k === 0 ? 0 : tuning.spread;
@@ -222,8 +241,9 @@ function wallFoe(
 		drop: {
 			delayMs,
 			via: at(tuning.wall.through, y),
-			to: at(tuning.wall.reach, tuning.settle),
-			speed: 0
+			to: raid?.to[k] ?? at(tuning.wall.reach, tuning.settle),
+			speed: 0,
+			...(raid ? { hole: raid.hole, pace: raid.pace } : {})
 		}
 	};
 }
@@ -255,11 +275,13 @@ export function stepDrop(lead: Lead, dtMs: number, tuning: WaveTuning): Lead {
 		};
 	}
 	const dt = dtMs / 1000;
+	// A raid's foes (#834) fly in at their own pace.
+	const fall = drop.pace ?? tuning.fall;
 	// Through the wall (#594): level through the opening to `via` first, at full speed.
 	if (drop.via) {
 		const v = sub(drop.via, lead.position);
 		const gap = Math.hypot(v.x, v.y, v.z);
-		const move = tuning.fall * dt;
+		const move = fall * dt;
 		if (move >= gap) {
 			// Through: nose down the way it now goes, down to the streets.
 			return {
@@ -268,7 +290,7 @@ export function stepDrop(lead: Lead, dtMs: number, tuning: WaveTuning): Lead {
 				position: { ...drop.via },
 				orientation: lookRotation(unit(sub(drop.to, drop.via))),
 				moving: true,
-				drop: { ...drop, via: null, speed: tuning.fall }
+				drop: { ...drop, via: null, speed: fall }
 			};
 		}
 		const k = move / gap;
@@ -281,7 +303,7 @@ export function stepDrop(lead: Lead, dtMs: number, tuning: WaveTuning): Lead {
 				z: lead.position.z + v.z * k
 			},
 			moving: true,
-			drop: { ...drop, speed: tuning.fall }
+			drop: { ...drop, speed: fall }
 		};
 	}
 	const d = {
@@ -290,7 +312,7 @@ export function stepDrop(lead: Lead, dtMs: number, tuning: WaveTuning): Lead {
 		z: drop.to.z - lead.position.z
 	};
 	const left = Math.hypot(d.x, d.y, d.z);
-	const speed = Math.max(8, tuning.fall * clamp(left / tuning.ease, 0, 1));
+	const speed = Math.max(8, fall * clamp(left / tuning.ease, 0, 1));
 	const move = Math.min(left, speed * dt);
 	if (left < 1 || move >= left) {
 		return {
@@ -326,7 +348,8 @@ export function stepWaves(
 	lead: Lead | null,
 	breach: CeilingBreach,
 	dtMs: number,
-	tuning: WaveTuning
+	tuning: WaveTuning,
+	raid?: (index: number, count: number) => RaidBreak | null
 ): { waves: Waves; lead: Lead | null; events: WaveEvents } {
 	const phaseMs = waves.phaseMs + dtMs;
 	if (waves.phase === 'won') return { waves: { ...waves, phaseMs }, lead, events: NO_EVENTS };
@@ -364,10 +387,13 @@ export function stepWaves(
 	if (phaseMs < tuning.rumbleMs) return { waves: { ...waves, phaseMs }, lead, events: NO_EVENTS };
 	const index = waves.index + 1;
 	const slots = tuning.lineup[index] ?? [];
+	// A raid (#834): a new hole blasted elsewhere, the first through once the blast has cleared.
+	const blast = raid?.(index, slots.length) ?? null;
+	const way = blast?.breach ?? breach;
 	// Through the wall (#594) the first waits for the doors to open.
-	const doors = throughWall(breach) ? DOORS.openMs : 0;
+	const doors = blast ? blast.delayMs : throughWall(breach) ? DOORS.openMs : 0;
 	const foes = slots.map((slot, k) =>
-		dropFoe(slot, k, breach, doors + k * tuning.staggerMs, tuning)
+		dropFoe(slot, k, way, doors + k * tuning.staggerMs, tuning, blast?.entry)
 	);
 	return {
 		waves: { index, phase: 'fighting', phaseMs: 0, escorts: foes.slice(1) },

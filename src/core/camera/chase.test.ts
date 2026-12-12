@@ -1,5 +1,15 @@
-import { expect, it } from 'vitest';
-import { chaseCamera, interpolatePose } from './chase';
+import { describe, expect, it } from 'vitest';
+import {
+	BOOM_CLIP,
+	boxCaster,
+	chaseCamera,
+	clipBoom,
+	interpolatePose,
+	pickCamClip,
+	type BoomCast,
+	type ChaseView
+} from './chase';
+import { box, raycast } from '../collision/proxy';
 import { defaultTuning, type FlightState } from '../flight/model';
 import { rotateVector } from '../math';
 import { createArcadeModel } from '../flight/arcade';
@@ -141,4 +151,108 @@ it('rolling the world: picks up level from a scripted camera with no jump', () =
 	const view = chaseCamera(start, handoff, 1000 / 60, 0.12);
 	expect(view.eye).toEqual(handoff.eye);
 	expect(view.up).toEqual(handoff.up);
+});
+
+// The boom pulls in at walls (#864).
+describe('clipBoom', () => {
+	const from = { x: 0, y: 0, z: 0 };
+	const seat: ChaseView = {
+		eye: { x: 0, y: 0, z: -30 },
+		target: from,
+		up: { x: 0, y: 1, z: 0 },
+		boomOrientation: { x: 0, y: 0, z: 0, w: 1 }
+	};
+	const open: BoomCast = () => null;
+	// A wall across the boom line, its near face 12 m behind the craft.
+	const wall = boxCaster([box({ x: 0, y: 0, z: -14 }, { x: 50, y: 50, z: 2 })]);
+
+	it('leaves the seat alone in the open', () => {
+		const clip = clipBoom(seat, from, open, null, 16);
+		expect(clip.view).toBe(seat);
+		expect(clip.reach).toBeCloseTo(30);
+	});
+
+	it('stops the eye in front of the first wall, the margin short of it', () => {
+		const clip = clipBoom(seat, from, wall, null, 16);
+		expect(clip.view.eye.z).toBeCloseTo(-(12 - BOOM_CLIP.margin));
+		expect(clip.view.eye.x).toBeCloseTo(0);
+		expect(clip.view.target).toEqual(seat.target);
+		expect(clip.reach).toBeCloseTo(12 - BOOM_CLIP.margin);
+	});
+
+	it('pulls in at once, never a frame inside the wall', () => {
+		const clip = clipBoom(seat, from, wall, 30, 1);
+		expect(clip.reach).toBeCloseTo(12 - BOOM_CLIP.margin);
+	});
+
+	it('eases back out once the space opens, and gets all the way', () => {
+		let reach = 10;
+		const seen: number[] = [];
+		for (let i = 0; i < 300; i++) {
+			reach = clipBoom(seat, from, open, reach, 16).reach;
+			seen.push(reach);
+		}
+		expect(seen[0]).toBeGreaterThan(10);
+		expect(seen[0]).toBeLessThan(15);
+		for (let i = 1; i < seen.length; i++) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]!);
+		expect(seen.at(-1)).toBeCloseTo(30, 1);
+	});
+
+	it('never eases out past a wall that is still there', () => {
+		const clip = clipBoom(seat, from, wall, 5, 1000);
+		expect(clip.reach).toBeLessThanOrEqual(12 - BOOM_CLIP.margin + 1e-9);
+	});
+
+	it('holds still while paused', () => {
+		expect(clipBoom(seat, from, open, 10, 0).reach).toBeCloseTo(10);
+	});
+
+	it('keeps the craft readable: no nearer than the floor', () => {
+		const tight = boxCaster([box({ x: 0, y: 0, z: -3 }, { x: 50, y: 50, z: 1 })]);
+		const clip = clipBoom(seat, from, tight, null, 16);
+		expect(clip.reach).toBeCloseTo(BOOM_CLIP.nearest);
+	});
+
+	it('pulls in along the craft-to-eye line, raised seats too', () => {
+		const raised = { ...seat, eye: { x: 0, y: 8, z: -30 } };
+		const clip = clipBoom(raised, from, wall, null, 16);
+		const { x, y, z } = clip.view.eye;
+		expect(x).toBeCloseTo(0);
+		expect(y / z).toBeCloseTo(8 / -30);
+		expect(-z).toBeLessThan(12);
+	});
+});
+
+describe('boxCaster', () => {
+	it('finds what a raycast over every box finds', () => {
+		let s = 7;
+		const rnd = () => ((s = (s * 16807) % 2147483647) / 2147483647) * 2 - 1;
+		const boxes = Array.from({ length: 300 }, () =>
+			box(
+				{ x: rnd() * 600, y: rnd() * 60, z: rnd() * 600 },
+				{ x: 2 + Math.abs(rnd()) * 20, y: 2 + Math.abs(rnd()) * 20, z: 2 + Math.abs(rnd()) * 20 },
+				{ x: 0, y: Math.sin(rnd()), z: 0, w: Math.cos(rnd()) }
+			)
+		);
+		// The hold's slabs: huge, they span every cell.
+		boxes.push(box({ x: 0, y: -50, z: 0 }, { x: 2000, y: 5, z: 2000 }));
+		const cast = boxCaster(boxes);
+		for (let i = 0; i < 400; i++) {
+			const o = { x: rnd() * 600, y: rnd() * 60, z: rnd() * 600 };
+			const d = { x: rnd(), y: rnd(), z: rnd() };
+			const l = Math.hypot(d.x, d.y, d.z) || 1;
+			const dir = { x: d.x / l, y: d.y / l, z: d.z / l };
+			const want = raycast(boxes, o, dir, 40);
+			const got = cast(o, dir, 40);
+			if (want === null) expect(got).toBeNull();
+			else expect(got).toBeCloseTo(want);
+		}
+	});
+});
+
+it('pickCamClip: on unless ?camclip=off', () => {
+	expect(pickCamClip('')).toBe(true);
+	expect(pickCamClip('?camclip=off')).toBe(false);
+	expect(pickCamClip('?camclip=0')).toBe(false);
+	expect(pickCamClip('?camclip=on')).toBe(true);
 });

@@ -262,7 +262,7 @@ export function controlRows(
 	guardian = false,
 	/** On foot is on too (#222, Options > Experimental): getting out, running and looking get rows. */
 	foot = false,
-	/** Repair is on too (#446, Options > Experimental > Repair): holding the Use key to repair gets a row (#754). */
+	/** Repair is on too (#446, standard since #605 A): holding the Use key to repair gets a row (#754). */
 	repair = false,
 	/** The pilot's hand (#918, standard, `?hand=off`): picking up and dropping get a row. */
 	hand = false
@@ -311,13 +311,6 @@ export function controlRows(
 					keys: `${keyOf('exit')} facing a wall · move to leave`,
 					pad: `${padOf('exit')} facing a wall · move to leave`,
 					touch: useTouch('Take cover button')
-				},
-				// Flipping a car for cover (#704, core/guardian/flipCar): the same button, facing a car.
-				{
-					action: 'Battloid: flip a car for cover',
-					keys: `${keyOf('exit')} facing a car`,
-					pad: `${padOf('exit')} facing a car`,
-					touch: useTouch('Flip car button')
 				},
 				// Battloid's thruster hop (#705, core/guardian/hop): the jump's own control.
 				{

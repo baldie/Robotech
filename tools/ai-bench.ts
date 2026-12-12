@@ -19,6 +19,8 @@ import { createHealth } from '../src/core/combat/damage';
 import type { Lead } from '../src/core/guide/lead';
 import { roamRules, roamWorld, startRoam, stepRoam } from '../src/core/guide/roam';
 import { ALERT } from '../src/core/guide/alert';
+import { CASSETTE, stepHeld, transfix } from '../src/core/cassette/cassette';
+import { roofTops, songRoute } from '../src/core/cassette/songRun';
 
 const ENEMIES = 10;
 const STEPS = (60 * 1000) / STEP_MS;
@@ -129,4 +131,40 @@ const charged = [
 ].sort((a, b) => a.perStep - b.perStep)[0]!;
 console.log(
 	`${ENEMIES} city intruders charging a Veritech (#585): ${(charged.perStep * 1000).toFixed(1)} µs per step (${charged.shots} rounds a minute between them)`
+);
+
+// Drawn by the song (#892): ten battle pods each find their way down the
+// streets to the stereo once (core/cassette/songRun), then run it, every step.
+const roofs = roofTops(layout.buildings);
+const shopAt = { x: roamed0.xs[Math.floor(roamed0.xs.length / 2)]! + 6, y: 13, z: boulevard - 8 };
+const corners = roamed0.xs.flatMap((x) => roamed0.zs.map((z) => ({ x, y: 13, z })));
+const pods: Lead[] = Array.from({ length: ENEMIES }, (_, i) => {
+	const at = corners[(i * 37) % corners.length]!;
+	return {
+		travelled: 0,
+		position: at,
+		before: at,
+		orientation: { x: 0, y: 0, z: 0, w: 1 },
+		moving: true,
+		health: createHealth('grunt'),
+		walker: { stand: 13, grounded: true, stride: 0, hopMs: 9000 }
+	};
+});
+function songRun(): { perRoute: number; perStep: number } {
+	const REPS = 50;
+	const t0 = performance.now();
+	for (let k = 0; k < REPS; k++)
+		for (const p of pods) songRoute(roamed0, p.position, shopAt, roofs);
+	const perRoute = (performance.now() - t0) / (ENEMIES * REPS);
+	let held = pods.map((p) =>
+		transfix(p, shopAt, roofs, CASSETTE, songRoute(roamed0, p.position, shopAt, roofs))
+	);
+	const t1 = performance.now();
+	for (let s = 0; s < STEPS; s++) held = held.map((h) => stepHeld(h, shopAt, STEP_MS));
+	return { perRoute, perStep: (performance.now() - t1) / STEPS };
+}
+songRun(); // warm the JIT
+const sung = [songRun(), songRun(), songRun()].sort((a, b) => a.perStep - b.perStep)[0]!;
+console.log(
+	`${ENEMIES} pods drawn by the song (#892): ${(sung.perRoute * 1000).toFixed(0)} µs to route each, once; running, ${(sung.perStep * 1000).toFixed(1)} µs per step`
 );

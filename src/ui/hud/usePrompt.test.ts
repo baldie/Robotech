@@ -32,7 +32,6 @@ describe('the Use prompt (#920)', () => {
 			['cover', 'Take cover'],
 			['rise', 'Leave cover'],
 			['reach', 'Reach in'],
-			['flip', 'Flip car'],
 			['take', 'Take tape'],
 			['play', 'Play tape']
 		];

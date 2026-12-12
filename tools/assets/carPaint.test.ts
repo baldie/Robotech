@@ -5,7 +5,7 @@ import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import sharp from 'sharp';
-import { bodyWeights, isCarItem } from '../../src/core/city/carPaint';
+import { bodyWeights, isCarItem, lampWeights } from '../../src/core/city/carPaint';
 import type { ItemRef } from '../../src/core/city/kits';
 
 describe('bodyWeights on the baked kits', () => {
@@ -57,5 +57,49 @@ describe('bodyWeights on the baked kits', () => {
 		}
 		expect(offenders).toEqual([]);
 		expect(notes.length).toBe(10);
+	});
+
+	it('finds every near car’s lamps (#807): at both ends, small, never its body paint', async () => {
+		const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({
+			'draco3d.decoder': await draco3d.createDecoderModule()
+		});
+		const offenders: string[] = [];
+		let checked = 0;
+		for (const kit of ['car1', 'car2', 'car3', 'car4', 'suv']) {
+			const doc = await io.read(`public/assets/kits/${kit}/scene.glb`);
+			for (const node of doc.getRoot().getDefaultScene()!.listChildren()) {
+				const mesh = node.getMesh();
+				if (!mesh) continue;
+				const item = `${kit}/${mesh.getName()}` as ItemRef;
+				if (!isCarItem(item) || item.endsWith('.far')) continue;
+				checked++;
+				let lamps = 0,
+					total = 0,
+					front = 0,
+					rear = 0;
+				for (const p of mesh.listPrimitives()) {
+					const C = p.getAttribute('COLOR_0')!.getArray()!;
+					const P = p.getAttribute('POSITION')!.getArray()!;
+					const UV = p.getAttribute('TEXCOORD_0')?.getArray() ?? null;
+					const body = bodyWeights(item, UV, C);
+					const lamp = lampWeights(item, UV, C);
+					let reach = 0;
+					for (let i = 2; i < P.length; i += 3) reach = Math.max(reach, Math.abs(P[i]!));
+					for (let i = 0; i < lamp.length; i++) {
+						total++;
+						if (!lamp[i]) continue;
+						lamps++;
+						if (body[i]) offenders.push(`${item}: a lamp is body paint`);
+						const z = P[i * 3 + 2]!;
+						if (z > reach * 0.6) front++;
+						if (z < -reach * 0.6) rear++;
+					}
+				}
+				if (!front || !rear) offenders.push(`${item}: lamps front ${front}, rear ${rear}`);
+				if (lamps > total * 0.08) offenders.push(`${item}: ${lamps}/${total} tagged lamps`);
+			}
+		}
+		expect(offenders).toEqual([]);
+		expect(checked).toBe(5);
 	});
 });

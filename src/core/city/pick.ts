@@ -115,6 +115,16 @@ export function pickAllInteriors(search: string): boolean {
 }
 
 /**
+ * Glazed walls closed at both corners (#933): a face's glass stops its
+ * pattern's solid lead short of its far end, as it always did at its start.
+ * Standard; `?glassfix=off` is the debug kill switch, the old open far ends.
+ */
+export function pickGlassFix(search: string): boolean {
+	const raw = new URLSearchParams(search).get('glassfix')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/**
  * Sci-fi shutters in the street doors (#420), shut until a pilot on foot comes
  * to them. Standard: David asked for them (2026-12-09). `?shutters=off` is a
  * debug kill switch: the doorways as #410 left them. (`doors` already names
@@ -289,4 +299,14 @@ export function gearRules(
 	if (!tuning) return null;
 	const ground = cityBoxes ? { sealed: cityBoxes, open: cityBoxes } : hullProxies();
 	return { tuning, ground };
+}
+
+/**
+ * Every building's street doors seen from the Veritech (#923, core/city/farDoors):
+ * standard, David asked for it (2026-12-11). `?fardoors=off` is the debug kill
+ * switch: doors drawn only near a pilot on foot, as #420 left them.
+ */
+export function pickFarDoors(search: string): boolean {
+	const raw = new URLSearchParams(search).get('fardoors')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }

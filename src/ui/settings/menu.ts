@@ -13,13 +13,14 @@ import type { TouchScheme } from '../../core/input/touch';
 import { createMenuController, createMenuFocus, type MenuVia } from './controller';
 import { stepExperiment, type Experiment, type StoredExperiments } from '../../core/experiments';
 import { experimentRows, focusAfterHide } from './experiments';
+import { mountBuild } from './build';
 
 /**
  * The settings menu (#128), the game's first menu (#99). Esc, a pad's Start or
  * the HUD's Menu button opens it, and the game pauses while it is open. It
  * holds the invert toggles, the tilt switch on touch screens (#182), the one
- * mute button (#105), the Experimental switches (#255), the controls list and
- * the credits.
+ * mute button (#105), the Experimental switches (#255), the controls list,
+ * the build and its last merges (#936) and the credits.
  *
  * A modal <dialog>: the page behind it is inert and focus stays inside. The
  * behaviour (Esc, the pad, the close request, focus) is `controller.ts`, tested
@@ -46,7 +47,7 @@ export interface SettingsMenuOptions {
 	guardian?: () => boolean;
 	/** On foot is on (#222): the controls list gains its rows. */
 	foot?: () => boolean;
-	/** Repair is on (#446, Options > Experimental > Repair): with on foot, the list gains its row (#754). */
+	/** Repair is on (#446, standard since #605 A): with on foot, the list gains its row (#754). */
 	repair?: () => boolean;
 	/** The pilot's hand (#918): its pick up / drop row. */
 	hand?: () => boolean;
@@ -91,6 +92,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 	const { overrides, defaults } = options;
 	let saved = { ...options.saved };
 	const experiments = mountExperiments(dialog, options.experiments);
+	const build = mountBuild(dialog);
 
 	function render() {
 		const prefs = effectivePrefs(saved, overrides, defaults);
@@ -152,6 +154,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 		canOpen: options.canOpen,
 		focus: { ...focus, first: () => resume.focus() },
 		onOpen() {
+			build.fold();
 			render();
 			opener.setAttribute('aria-expanded', 'true');
 			options.onOpen();

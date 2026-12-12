@@ -16,7 +16,8 @@
  * `y` up, in tangents of the angles off the view's centre, so a ray through
  * it is simply `forward + right * x + up * y`. Engine-free.
  *
- * Every number in AIM_CONE is a taste guess (pacing), in this one place.
+ * Every number in AIM_CONE and AIM_ARC (#929, the gun's own reach, which holds
+ * the reticle off the street behind the machine) is a taste guess (pacing).
  */
 import { clamp, cross, sub, type Vec3 } from '../math';
 
@@ -167,4 +168,104 @@ export function pickMouseAim(search: string): boolean {
  */
 export function pickMouseFire(search: string): boolean {
 	return new URLSearchParams(search).get('mousefire')?.trim() !== 'off';
+}
+
+/**
+ * Where the gun pod can point (#929, David: "the player is able to shoot
+ * behind them. we should limit the reticle radius to where the gun can
+ * actually point"). The cone above is the camera's; with the chase seat high
+ * and behind, its bottom lands on the street between the camera and the
+ * machine. This arc is the machine's: measured from its gun mount and facing,
+ * it never reaches behind the mount, nor further either side than `yawDeg`,
+ * nor more than `depressionDeg` below level, which keeps the ground under and
+ * just ahead of its feet out of reach. The reticle stops at the arc's edge;
+ * to aim further the player turns or moves the machine.
+ *
+ * Both numbers are a taste guess (pacing, Taste.md).
+ */
+export const AIM_ARC = {
+	/** Degrees either side of the machine's facing the gun can point. */
+	yawDeg: 75,
+	/** Degrees below level, from the mount, the gun can point: Guardian reaches the street 6.5 m ahead, Battloid 11.4 m. */
+	depressionDeg: 45
+} as const;
+
+export type AimArc = { readonly [K in keyof typeof AIM_ARC]: number };
+
+/**
+ * The machine behind the gun, as the arc reads it: the camera the reticle's
+ * ray leaves (`eye` looking at `target`), the gun's mount, the machine's
+ * facing (flat), and the height of the ground under its feet.
+ */
+export interface Gunner {
+	readonly eye: Vec3;
+	readonly target: Vec3;
+	readonly mount: Vec3;
+	readonly facing: Vec3;
+	readonly ground: number;
+}
+
+/**
+ * Whether the gun can point where the reticle's ray lands. A ray that meets
+ * the ground lands there; one level or rising runs on far off, so only its
+ * heading counts.
+ */
+export function reachable(direction: Vec3, g: Gunner, arc: AimArc = AIM_ARC): boolean {
+	const rad = Math.PI / 180;
+	const flat = Math.hypot(g.facing.x, g.facing.z) || 1;
+	const fx = g.facing.x / flat;
+	const fz = g.facing.z / flat;
+	const within = (x: number, z: number): boolean => {
+		const ahead = x * fx + z * fz;
+		const side = Math.abs(x * fz - z * fx);
+		return ahead > 0 && Math.atan2(side, ahead) <= arc.yawDeg * rad;
+	};
+	const drop = g.eye.y - g.ground;
+	if (direction.y >= 0 || drop <= 0) {
+		const across = Math.hypot(direction.x, direction.z);
+		return across < 1e-9 ? direction.y > 0 : within(direction.x, direction.z);
+	}
+	const t = drop / -direction.y;
+	const v = {
+		x: g.eye.x + direction.x * t - g.mount.x,
+		y: g.ground - g.mount.y,
+		z: g.eye.z + direction.z * t - g.mount.z
+	};
+	if (!within(v.x, v.z)) return false;
+	return Math.atan2(v.y, Math.hypot(v.x, v.z)) >= -arc.depressionDeg * rad;
+}
+
+/**
+ * The aim held inside the gun's arc (#929): unchanged where the gun can point
+ * there; otherwise moved straight up the screen (or, if the top of the cone is
+ * out of reach too, toward its middle) to the arc's edge, so the reticle stops
+ * where the gun stops.
+ */
+export function arcAim(a: AimPoint, limits: AimPoint, g: Gunner, arc: AimArc = AIM_ARC): AimPoint {
+	const ok = (p: AimPoint) => reachable(aimRay(g.eye, g.target, p).direction, g, arc);
+	if (ok(a)) return a;
+	const anchor = [
+		{ x: a.x, y: limits.y },
+		{ x: 0, y: limits.y },
+		{ x: 0, y: 0 }
+	].find(ok);
+	if (!anchor) return a;
+	// Bisect from the unreachable aim toward the anchor: `lo` out of reach, `hi` in it.
+	let lo = 0;
+	let hi = 1;
+	const at = (k: number): AimPoint => ({
+		x: a.x + (anchor.x - a.x) * k,
+		y: a.y + (anchor.y - a.y) * k
+	});
+	for (let i = 0; i < 24; i++) {
+		const mid = (lo + hi) / 2;
+		if (ok(at(mid))) hi = mid;
+		else lo = mid;
+	}
+	return at(hi);
+}
+
+/** `?aimarc=off` (#929): the debug kill switch. The arc holds unless it says off. */
+export function pickAimArc(search: string): boolean {
+	return new URLSearchParams(search).get('aimarc')?.trim() !== 'off';
 }

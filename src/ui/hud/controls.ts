@@ -51,3 +51,15 @@ export function controlsHint(
 		useKeyScheme() === 'old' ? 'Wheel' : `Wheel or ${keyOf('throttleUp')}/${keyOf('throttleDown')}`;
 	return `${keyOf('yawLeft')}/${keyOf('yawRight')} turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} pitch · ${keyOf('rollLeft')}/${keyOf('rollRight')} roll · ${throttle} throttle · ${keyOf('boost')} boost${guardian ? ` · ${keyOf('transform')} transform` : ''}${stand(keyOf('transform'))}`;
 }
+
+/**
+ * The line for a pilot in the spare Veritech waiting on its brakes (#769,
+ * #674): throttle up to roll, boost to launch. Keys and buttons come from the
+ * binding table (#99); touch has no binding to name.
+ */
+export function takeoffHint(device: InputDevice): string {
+	if (device === 'gamepad')
+		return `${padOf('throttleUp')} throttle up to roll · ${padOf('boost')} boost to launch`;
+	if (device === 'touch') return 'Throttle up to roll · boost to launch';
+	return `Throttle up (Wheel / ${keyOf('throttleUp')}) to roll · ${keyOf('boost')} boost to launch`;
+}

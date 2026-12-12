@@ -1,7 +1,7 @@
 import type { InputDevice } from '../../core/input/intent';
 import type { TouchScheme } from '../../core/input/touch';
-import { controlsHint, footHint } from './controls';
-import { createHintFade, type HintStage } from './hintFade';
+import { controlsHint, footHint, takeoffHint } from './controls';
+import { createHintFade, HINT_FADE_MS, type HintStage } from './hintFade';
 import { mountSegments } from './segments';
 
 /** What the HUD shows each frame. */
@@ -33,6 +33,12 @@ export interface Readings {
 	 * screen. The hint's time on a phone counts only while it is. Default true.
 	 */
 	hudShown?: boolean;
+	/**
+	 * The pilot is in the spare Veritech waiting on its brakes (#769, #674):
+	 * the line asks them to throttle up, and fades once it rolls. Off with
+	 * `?takeoffhint=off`.
+	 */
+	takeoff?: boolean;
 }
 
 /** As much of an element as the instruments write to. */
@@ -44,7 +50,7 @@ interface Shown {
 }
 /** The hint's stage on a phone (#687), as `data-hint`; ui/theme.css reads it. */
 interface Staged {
-	dataset: { hint?: string };
+	dataset: { hint?: string; takeoff?: string };
 }
 interface Reticle {
 	hidden: HTMLElement['hidden'];
@@ -80,6 +86,8 @@ export function createInstruments(elements: {
 		if (element.textContent !== text) element.textContent = text;
 	};
 	let hintFor = '';
+	let waited = false;
+	let outSince: number | null = null;
 	return {
 		update(now: Readings) {
 			const out = !!now.foot;
@@ -96,23 +104,32 @@ export function createInstruments(elements: {
 				if (reticle.style.left !== left) reticle.style.left = left;
 				if (reticle.style.top !== top) reticle.style.top = top;
 			}
-			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding}`;
+			const waiting = !!now.takeoff && !now.foot;
+			// The takeoff line (#769) holds while the spare waits, then fades out once it rolls.
+			if (waited && !waiting) outSince = clock();
+			waited = waiting;
+			if (outSince !== null && clock() - outSince >= HINT_FADE_MS) outSince = null;
+			const takeoff = waiting ? 'waiting' : outSince !== null ? 'out' : '';
+			const key = `${now.device} ${now.scheme} ${!!now.tiltUnavailable} ${!!now.guardian} ${!!now.foot} ${!!now.lift} ${!!now.repair} ${!!now.holding} ${takeoff ? 'takeoff' : ''}`;
 			if (key !== hintFor) {
 				hintFor = key;
 				show(
 					controls,
-					now.foot
-						? footHint(now.device, now.lift, now.repair, now.holding)
-						: controlsHint(now.device, now.scheme, now.tiltUnavailable, now.guardian)
+					takeoff
+						? takeoffHint(now.device)
+						: now.foot
+							? footHint(now.device, now.lift, now.repair, now.holding)
+							: controlsHint(now.device, now.scheme, now.tiltUnavailable, now.guardian)
 				);
 			}
 			if (hint) {
-				const stage: HintStage = fade.stage(
-					`${key} ${now.form ?? ''}`,
-					now.hudShown ?? true,
-					clock()
-				);
+				const stage: HintStage = takeoff
+					? takeoff === 'out'
+						? 'fading'
+						: 'shown'
+					: fade.stage(`${key} ${now.form ?? ''}`, now.hudShown ?? true, clock());
 				if (hint.dataset.hint !== stage) hint.dataset.hint = stage;
+				if ((hint.dataset.takeoff ?? '') !== takeoff) hint.dataset.takeoff = takeoff;
 			}
 		}
 	};
