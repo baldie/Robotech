@@ -47,17 +47,59 @@ const COLOUR_SLACK = 0.02;
 export const isCarItem = (item: ItemRef): boolean => item in BODY;
 
 /**
- * 1 for each vertex of `item` that is body paint, else 0. `uvs` (2 a vertex)
- * and `colours` (4 a vertex) are the item's own, as baked.
+ * Car hazard lights (#807): each near car's own lamps, head, tail and
+ * indicator, found as its body paint is: the palette cells or vertex colours
+ * they are drawn with, read off the baked kits (tools/assets/carPaint.test).
+ * A far hull (#340) has none: its lamps are not modelled.
  */
-export function bodyWeights(
-	item: ItemRef,
+const LAMPS: Readonly<Record<string, BodyPaint>> = {
+	'car1/truck': {
+		size: 256,
+		cells: [
+			[72, 248],
+			[39, 248]
+		]
+	},
+	'car2/boxy': {
+		size: 8,
+		cells: [
+			[4, 5],
+			[3, 5]
+		]
+	},
+	'car3/puma': {
+		size: 8,
+		cells: [
+			[4, 5],
+			[5, 5],
+			[3, 5],
+			[0, 4]
+		]
+	},
+	'car4/coupe': {
+		size: 256,
+		cells: [
+			[104, 199],
+			[119, 200]
+		]
+	},
+	'suv/suv': {
+		colours: [
+			[0.91, 0.88, 0.16],
+			[0.89, 0.53, 0.22],
+			[0.87, 0.12, 0.18]
+		]
+	}
+};
+
+/** 1 for each vertex that `paint` names, by its palette cell or its vertex colour, else 0. */
+function tagged(
+	paint: BodyPaint | undefined,
 	uvs: ArrayLike<number> | null | undefined,
 	colours: ArrayLike<number> | null | undefined
 ): Float32Array {
 	const count = Math.floor((uvs?.length ?? colours?.length ?? 0) / (uvs ? 2 : 4));
 	const out = new Float32Array(count);
-	const paint = BODY[item];
 	if (!paint) return out;
 	for (let i = 0; i < count; i++) {
 		if (paint.cells && paint.size && uvs) {
@@ -84,6 +126,42 @@ export function bodyWeights(
 				out[i] = 1;
 		}
 	}
+	return out;
+}
+
+/**
+ * 1 for each vertex of `item` that is body paint, else 0. `uvs` (2 a vertex)
+ * and `colours` (4 a vertex) are the item's own, as baked.
+ */
+export function bodyWeights(
+	item: ItemRef,
+	uvs: ArrayLike<number> | null | undefined,
+	colours: ArrayLike<number> | null | undefined
+): Float32Array {
+	return tagged(BODY[item], uvs, colours);
+}
+
+/** 1 for each vertex of `item` that is one of its lamps (#807), else 0. As `bodyWeights`. */
+export function lampWeights(
+	item: ItemRef,
+	uvs: ArrayLike<number> | null | undefined,
+	colours: ArrayLike<number> | null | undefined
+): Float32Array {
+	return tagged(LAMPS[item], uvs, colours);
+}
+
+/**
+ * The prop shader's per-vertex `body` (render/city/propShader): 1 body paint,
+ * -1 a lamp (#807), 0 anything else (glass, tyres, trim).
+ */
+export function carVertexTags(
+	item: ItemRef,
+	uvs: ArrayLike<number> | null | undefined,
+	colours: ArrayLike<number> | null | undefined
+): Float32Array {
+	const out = bodyWeights(item, uvs, colours);
+	const lamps = lampWeights(item, uvs, colours);
+	for (let i = 0; i < out.length; i++) if (lamps[i]) out[i] = -1;
 	return out;
 }
 
