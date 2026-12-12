@@ -18,6 +18,9 @@ import { PILOT } from './onfoot';
 import { createRun, type Run, type RunRules } from './run';
 import type { Vec3 } from './math';
 import { breakThroughStreet, buildingDown, worldStepMs } from './worldStep';
+import { createHealth } from './combat/damage';
+import type { Lead } from './guide/lead';
+import { LEGACY_CONTACT } from './world/contact';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -53,6 +56,53 @@ function flying(from: Vec3, to: Vec3, speed: number, over: Partial<Run> = {}): [
 		{ ...prev, craftBefore: prev.craft, craft: { ...prev.craft, position: to }, ...over }
 	];
 }
+
+describe('walkers knock the street over (#971 S3)', () => {
+	const walker = (role: 'tactical' | 'officer', hovering = false): Lead =>
+		({
+			position: { x: 10, y: 13, z: 4 },
+			before: { x: 10, y: 13, z: 0 },
+			orientation: { x: 0, y: 0, z: 0, w: 1 },
+			role,
+			health: createHealth('grunt'),
+			roam: {} as Lead['roam'],
+			walker: { stand: 13, grounded: true, stride: 0, hopMs: 0, hovering }
+		}) as Lead;
+	const podRules: RunRules = {
+		...rules,
+		pods: { models: { tactical: 'regult', officer: 'glaug', boss: 'queadluun' }, boosters: true }
+	};
+
+	it('runs every walking pod’s legs through the street, as the table says', () => {
+		const [prev, now0] = flying({ x: 0, y: 2, z: 0 }, { x: 0, y: 2, z: 0 }, 0);
+		const now = { ...now0, lead: walker('tactical') };
+		const seen: { from: Vec3; to: Vec3; body: Body }[] = [];
+		const out = breakThroughStreet(prev, now, podRules, (from, to, body) => {
+			if (from !== prev.craft.position) seen.push({ from, to, body });
+			return [1400];
+		});
+		expect(seen).toEqual([
+			{ from: now.lead.before, to: now.lead.position, body: { reach: 3, below: 13, above: 2 } }
+		]);
+		// It loses no pace to a car.
+		expect(out.run.lead).toBe(now.lead);
+	});
+
+	it('not a Glaug hovering over them, nor any walker with the switch off', () => {
+		const [prev, now0] = flying({ x: 0, y: 2, z: 0 }, { x: 0, y: 2, z: 0 }, 0);
+		const count = (lead: Lead, r: RunRules) => {
+			let n = 0;
+			breakThroughStreet(prev, { ...now0, lead }, r, (from) => {
+				if (from !== prev.craft.position) n++;
+				return [];
+			});
+			return n;
+		};
+		expect(count(walker('officer'), podRules)).toBe(1);
+		expect(count(walker('officer', true), podRules)).toBe(0);
+		expect(count(walker('tactical'), { ...podRules, contact: LEGACY_CONTACT })).toBe(0);
+	});
+});
 
 describe('the destructible city on the fixed step (#813)', () => {
 	it('moves a step of game time each step, and none once MIA freezes the frame', () => {

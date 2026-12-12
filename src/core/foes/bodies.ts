@@ -1,7 +1,9 @@
 /**
- * The intruders' bodies as the player meets them on the ground (#953): a few
- * upright boxes per foe that follow its position and its heading, never its
- * render mesh. The pilot on foot (core/onfoot stepPilot) and the Veritech's
+ * The intruders' bodies (#953): a few upright boxes per foe that follow its
+ * position and its heading, never its render mesh. Since #971 S3 they are
+ * the foes' shapes in the contact step's registry (core/world/contact
+ * BODY_KINDS), where every body meets them; what follows is how they met
+ * the player before, still what `?contact=off` reads. The pilot on foot (core/onfoot stepPilot) and the Veritech's
  * walking forms (core/guardian stepGuardian) slide along them as along a
  * building, and a pod stepping onto either shoves it aside (they are pushed
  * out through the nearer side). The flying Fighter never sees them: its

@@ -104,6 +104,12 @@ export interface Lead {
 export interface Walker {
 	/** Its body's centre over its soles, metres: `position.y` on the street. */
 	readonly stand: number;
+	/**
+	 * The floor under its soles (#971 S3), metres: what the contact step
+	 * (core/world/contact) found under it last step, a terrace, a ramp, the
+	 * sidewalk. Absent: the street, at 0.
+	 */
+	readonly ground?: number;
 	/** On its feet; false in a jump or a drop. */
 	readonly grounded: boolean;
 	/** Metres walked, for its stride: the footfalls and the bob. */
