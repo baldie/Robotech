@@ -31,6 +31,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
+import { coplanar } from '../coplanar';
 import type { CassettePhase } from '../../core/cassette/cassette';
 import { CARRY } from '../../core/depot/carry';
 import type { Placement } from '../../core/city/dressing';
@@ -322,7 +323,7 @@ function signMesh(
 	m.setVector3('haze', new Vector3(...look.haze));
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
 	m.backFaceCulling = false;
-	m.zOffset = -1;
+	coplanar(m, 'cassetteSign');
 	mesh.material = m;
 	mesh.renderingGroupId = WORLD_GROUP;
 	mesh.isPickable = false;
@@ -522,7 +523,7 @@ function crackedMesh(scene: Scene, look: CityLook, parent: TransformNode): Mesh 
 	m.setVector3('hazeRange', new Vector3(...look.hazeRange));
 	m.setFloat('lit', 0);
 	m.backFaceCulling = false;
-	m.zOffset = -2;
+	coplanar(m, 'cassetteArt');
 	mesh.material = m;
 	mesh.parent = parent;
 	mesh.renderingGroupId = WORLD_GROUP;

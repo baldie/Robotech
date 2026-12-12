@@ -17,6 +17,7 @@ import { Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
+import { coplanar } from '../coplanar';
 import type { CeilingBreach } from '../../core/arrival/arrival';
 import { SPACE } from '../sky/backdrop';
 import { WORLD_GROUP } from '../groups';
@@ -182,6 +183,8 @@ export function spaceDiorama(
 		}
 	);
 	material.backFaceCulling = false;
+	// Behind the doors, in front of the wound's soot (#1028).
+	coplanar(material, 'doorSpace');
 	material.setVector3('centre', centre);
 	material.setVector3('axisU', across);
 	material.setVector3('axisV', up);

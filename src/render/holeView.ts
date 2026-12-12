@@ -6,7 +6,7 @@
 //
 // One mesh, one draw call: thin instances, each a mark's HOLE_STRIDE floats
 // (the matrix slot, read here as world0..world3). Lifted a centimetre or two
-// off its face and pulled forward by render/decalDepth, so it never fights the
+// off its face and pulled forward by render/coplanar, so it never fights the
 // wall or street under it; it tests depth and writes none, so marks that
 // overlap blend instead of fighting each other. Premultiplied alpha. Drawn
 // with the scorch marks, before the smoke (alphaIndex).
@@ -32,7 +32,7 @@ import {
 	writeHoles,
 	type HolePool
 } from '../core/gun/holes';
-import { decalDepth } from './decalDepth';
+import { coplanar } from './coplanar';
 import { WORLD_GROUP } from './groups';
 
 type RGB = readonly [number, number, number];
@@ -196,7 +196,7 @@ export function createHoleView(scene: Scene, capacity: number, look: HoleLook): 
 	material.alphaMode = Constants.ALPHA_PREMULTIPLIED;
 	material.disableDepthWrite = true;
 	material.backFaceCulling = false;
-	decalDepth(material);
+	coplanar(material, 'bulletHole');
 	const v3 = (c: RGB) => new Vector3(c[0], c[1], c[2]);
 	material.setVector3('pit', v3(look.pit));
 	material.setVector3('chip', v3(look.chip));
