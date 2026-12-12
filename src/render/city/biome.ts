@@ -68,6 +68,7 @@ import { createCity, type CityView } from './index';
 import { createEvacuationView } from './evacuationView';
 import { createBillboardView } from './billboardView';
 import { missMacross } from '../../core/city/billboard';
+import { pickTvs, setTvsLeftOn } from '../../core/city/tvs';
 import { createCityProps } from './props';
 import { createShadowRig } from './shadowRig';
 import type { InteriorDebug } from './interiorDebug';
@@ -318,6 +319,8 @@ export function loadCityBiome(
 	// Glass closed at both of a face's corners (#933): standard, `?glassfix=off` the old open far ends.
 	// Before anything reads a facade's panes: the shell, the insides, the breakable glass.
 	setOpenEnds(!pickGlassFix(search));
+	// TVs left on (#1059): Options > Experimental, off by default. Before any office floor is planned.
+	setTvsLeftOn(pickTvs(search));
 	// A new city every visit unless `?cityseed=` pins one.
 	const seed = pickCitySeed(search, () => Math.floor(Math.random() * 1e6));
 	// Repair (#446): a few buildings become UN Spacy depots. Off, the city is as it was.

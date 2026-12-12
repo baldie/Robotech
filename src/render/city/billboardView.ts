@@ -240,6 +240,36 @@ export function drawArt(ctx: CanvasRenderingContext2D): void {
 	}
 }
 
+/** The TV card's canvas (#1059): a TV's 16:9-ish glass. */
+export const BROADCAST_SIZE = { width: 256, height: 160 } as const;
+
+/**
+ * The Miss Macross broadcast's title card on a TV left on (#1059), in the
+ * billboard's hand: the name over a sunburst, a LIVE mark, the pageant's
+ * line on an ink band. Lettering and a sunburst only: no character, no
+ * likeness, nothing from the show.
+ */
+export function drawBroadcast(ctx: CanvasRenderingContext2D): void {
+	const { width: w, height: h } = BROADCAST_SIZE;
+	ctx.clearRect(0, 0, w, h);
+	ctx.textAlign = 'center';
+	ctx.textBaseline = 'middle';
+	ctx.lineJoin = 'round';
+	sunburst(ctx, 0, 0, w, h, w / 2, h * 1.1, CREAM, PINK, 18);
+	glow(ctx, 0, 0, w, h, w / 2, h, 'rgba(255, 214, 170, 0.75)');
+	inked(ctx, 'MISS MACROSS', w / 2, 74, w - 36, 48);
+	band(ctx, 22, 112, w - 44, 26);
+	small(ctx, 'MACROSS CITY PAGEANT  2009', w / 2, 125, w - 70, 15, CREAM);
+	// The LIVE mark, top left: a rose tab with a cream dot.
+	ctx.fillStyle = ROSE;
+	ctx.fillRect(14, 12, 58, 22);
+	ctx.fillStyle = CREAM;
+	ctx.beginPath();
+	ctx.arc(25, 23, 4.5, 0, Math.PI * 2);
+	ctx.fill();
+	small(ctx, 'LIVE', 49, 23, 34, 15, CREAM);
+}
+
 /** Rays from (cx, cy) in two alternating colours, clipped to the cell. */
 function sunburst(
 	ctx: CanvasRenderingContext2D,

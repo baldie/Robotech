@@ -17,6 +17,8 @@ import { furnishInterior } from '../../core/city/furnish';
 import { InstanceSet, loadKit } from './kitView';
 import { furnishView } from './furnishView';
 import type { CityLook } from './looks';
+import { tvsLeftOn } from '../../core/city/tvs';
+import { createTvView, type TvView } from './tvView';
 
 /**
  * Metres past an item's reach it is still uploaded, and how far the eye moves
@@ -79,6 +81,9 @@ export function officeView(
 	wrecked?: () => boolean
 ): OfficeView {
 	let set: InstanceSet | null = null;
+	// TVs left on (#1059): the break rooms' TVs come from the furniture kit, their screens lit.
+	const tvs = tvsLeftOn();
+	let screens: TvView | null = null;
 	let fallback: ReturnType<typeof furnishView> | null = null;
 	let observer: ReturnType<typeof scene.onBeforeRenderObservable.add> | null = null;
 	let disposed = false;
@@ -89,9 +94,22 @@ export function officeView(
 		if (!floors.has(k)) floors.set(k, officeFloor(inside, k, wreck));
 		return floors.get(k)!;
 	};
-	const ready = Promise.all([loadKit(scene, 'office'), loadKit(scene, 'vending')])
+	const ready = Promise.all([
+		loadKit(scene, 'office'),
+		loadKit(scene, 'vending'),
+		...(tvs ? [loadKit(scene, 'furniture')] : [])
+	])
 		.then((loaded) => {
 			if (disposed) return;
+			if (tvs) {
+				screens = createTvView(scene);
+				if (wreck) screens?.kill(false);
+			}
+			/** What the frame draws: the pieces, and the screens of the TVs among them. */
+			const show = (list: readonly Placement[]) => {
+				set?.replace(list);
+				screens?.show(list);
+			};
 			const sources = new Map(loaded.flatMap((k) => [...k]));
 			// One instance group per item the kits have, filled per floor.
 			const catalogue: Placement[] = [...sources.keys()].map((item: ItemRef) => ({
@@ -128,13 +146,16 @@ export function officeView(
 				// Badly hurt while it is drawn (#531): every floor again, wrecked.
 				if (wrecked && wrecked() !== wreck) {
 					wreck = !wreck;
+					// The power dies with it (#1059): the TVs roll, show static and go dark.
+					if (wreck) screens?.kill(true);
+					else screens?.revive();
 					floors.clear();
 					shown = -1;
 				}
 				if (k !== shown) {
 					furnish(k);
 					shown = k;
-					set.replace(visiblePlacements(inside, k, floorOf));
+					show(visiblePlacements(inside, k, floorOf));
 					set.updateFixed(eye);
 					gathered.copyFrom(eye);
 					ahead.length = 0;
@@ -156,7 +177,7 @@ export function officeView(
 					furnish(next);
 					// A neighbour shows through the stair hole: redraw with it.
 					if (Math.abs(next - k) === 1) {
-						set.replace(visiblePlacements(inside, k, floorOf));
+						show(visiblePlacements(inside, k, floorOf));
 						set.updateFixed(eye);
 					}
 				}
@@ -175,6 +196,7 @@ export function officeView(
 			disposed = true;
 			if (observer) scene.onBeforeRenderObservable.remove(observer);
 			set?.dispose();
+			screens?.dispose();
 			fallback?.dispose();
 		}
 	};
