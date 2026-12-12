@@ -50,6 +50,11 @@ export type BodyKind =
 	| 'parked'
 	/** The pilot on foot (#222). */
 	| 'pilot'
+	/**
+	 * The pilot riding the tram (#932, onfoot/tram): carried in a car along the
+	 * beam, so it meets what the car meets and never gives way, as the train does not.
+	 */
+	| 'rider'
 	/** The space intruder of the chase (#226): flies the mission's path. */
 	| 'spaceIntruder'
 	/** An abandoned car (#322, #336): a world box until something knocks it over. */
@@ -152,6 +157,14 @@ export const BODY_KINDS: { readonly [K in BodyKind]: BodySpec } = {
 		wall: { radius: 0.3, from: 0.45, to: 1.75 },
 		ball: 0.5
 	},
+	rider: {
+		mass: Infinity,
+		biomes: CITY,
+		base: 'soles',
+		parts: [{ center: { x: 0, y: 0.875, z: 0 }, half: { x: 0.3, y: 0.875, z: 0.3 } }],
+		wall: { radius: 0.3, from: 0.45, to: 1.75 },
+		ball: 0.5
+	},
 	spaceIntruder: {
 		mass: RAM.foeMass,
 		biomes: SPACE,
@@ -237,6 +250,9 @@ const PARKED_WALK: Rule = {
 	own: 'stepPilot walks round the parked machine’s fitted parts (#523), a rising spare’s legs only (#451)'
 };
 const CAR_FOOT: Rule = { own: 'stepPilot: cars are solid to the pilot, never knocked (#412)' };
+/** The pilot riding the tram (#932) against what stays in the street or on the platform. */
+const RIDING: Rule = { pass: 'the rider is in the train, up on its beam' };
+const ONE_PILOT: Rule = { pass: 'one pilot: riding the tram, or on foot' };
 
 /** The table's rows, by kind; `row(kind)` fills the column of every kind it does not name with NEVER. */
 type Row = Partial<{ [B in BodyKind]: Rule }> & { world: WorldRule };
@@ -257,7 +273,8 @@ const MACHINE_ROW = {
 	guardian: ONE_MACHINE,
 	battloid: ONE_MACHINE,
 	parked: ONE_MACHINE,
-	pilot: OUT
+	pilot: OUT,
+	rider: OUT
 } as const;
 
 /** The rows a flown form shares: one machine, the pilot in it, cars run over (#413). */
@@ -282,6 +299,7 @@ const foeRow = (world: WorldRule, car: Rule, machine: Rule, flier: Rule): Row =>
 	battloid: machine,
 	parked: 'push',
 	pilot: 'push',
+	rider: 'push',
 	car,
 	regult: 'push',
 	glaug: 'push',
@@ -301,6 +319,7 @@ export const CONTACT: ContactTable = table({
 	parked: {
 		...MACHINE_ROW,
 		pilot: PARKED_WALK,
+		rider: RIDING,
 		car: CARS_STILL,
 		regult: 'push',
 		glaug: 'push',
@@ -314,11 +333,27 @@ export const CONTACT: ContactTable = table({
 		battloid: OUT,
 		parked: PARKED_WALK,
 		pilot: { pass: 'one pilot' },
+		rider: ONE_PILOT,
 		car: CAR_FOOT,
 		regult: 'push',
 		glaug: 'push',
 		queadluun: 'push',
 		world: { own: 'stepPilot against the foot world (core/onfoot)' }
+	},
+	// The pilot in the tram (#932): a foe that meets them meets the car, and gives way.
+	rider: {
+		...MACHINE_ROW,
+		fighter: OUT,
+		guardian: OUT,
+		battloid: OUT,
+		parked: RIDING,
+		pilot: ONE_PILOT,
+		rider: { pass: 'one rider' },
+		car: RIDING,
+		regult: 'push',
+		glaug: 'push',
+		queadluun: 'push',
+		world: { own: 'onfoot/tram ridingPilot: carried in the car along the beam (#932)' }
 	},
 	spaceIntruder: {
 		fighter: 'ram',
@@ -335,6 +370,7 @@ export const CONTACT: ContactTable = table({
 		battloid: 'broken',
 		parked: CARS_STILL,
 		pilot: CAR_FOOT,
+		rider: RIDING,
 		car: CARS_STILL,
 		regult: 'broken',
 		glaug: 'broken',
@@ -365,6 +401,7 @@ export const LEGACY_CONTACT: ContactTable = (() => {
 		battloid: walk,
 		parked: pass,
 		pilot: foot,
+		rider: pass,
 		car: pass,
 		regult: pass,
 		glaug: pass,
@@ -388,6 +425,13 @@ export const LEGACY_CONTACT: ContactTable = (() => {
 			glaug: foot,
 			queadluun: foot,
 			world: CONTACT.pilot.world
+		},
+		rider: {
+			...CONTACT.rider,
+			regult: pass,
+			glaug: pass,
+			queadluun: pass,
+			world: CONTACT.rider.world
 		},
 		spaceIntruder: { ...CONTACT.spaceIntruder, world: CONTACT.spaceIntruder.world },
 		car: { ...CONTACT.car, regult: pass, glaug: pass, world: CONTACT.car.world },
