@@ -291,3 +291,12 @@ describe('the kill switch (#561)', () => {
 		expect(pickImpactSound('?impactsfx=0')).toBe(false);
 	});
 });
+
+describe('a hit on the building the pilot hides in (#719)', () => {
+	it('is marked inside, for the thump; any other is not', () => {
+		const heard = [{ event: 'wall' as const, distance: 5, inside: true }];
+		expect(stepCity(CITY_IDLE, 0, heard, () => 0).plays[0]?.inside).toBe(true);
+		const outside = stepCity(CITY_IDLE, 0, [{ event: 'wall' as const, distance: 5 }], () => 0);
+		expect(outside.plays[0]).not.toHaveProperty('inside');
+	});
+});

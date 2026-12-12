@@ -9,7 +9,10 @@
 //           assets` and `assets:verify`: runs when the pipeline, its inputs
 //           (assets/), its committed output (public/assets, public/decoders),
 //           the deps, or any file the pipeline or those tests import changed.
-//           The rest of tools/assets' tests are cheap and run in ci:fast.
+//           The rest of tools/assets' tests are cheap and run in ci:fast. The
+//           raw sources live in Git LFS (#814), so this tier is the only part
+//           of the gate that downloads them: any test that reads one is a
+//           `.bake` test, wherever it lives, and ci:fast never reads LFS.
 //
 // Never skipped: the sweeps (`*.sweep.test.ts`, #472), the exhaustive cases
 // behind a ci:fast test's sample. They read only the game's own code, so they
@@ -144,8 +147,13 @@ export function repoScope(root: string): { visual: Set<string>; assets: Set<stri
 	];
 	return {
 		visual: importClosure(game, read),
+		// Every `.bake` test, wherever it lives: the ones outside tools/assets
+		// read raw sources too (Git LFS, #814), so what they import is the tier's.
 		assets: importClosure(
-			walk(root, 'tools/assets').filter((f) => notTest(f) || f.endsWith('.bake.test.ts')),
+			[
+				...walk(root, 'tools/assets').filter(notTest),
+				...[...walk(root, 'src'), ...walk(root, 'tools')].filter((f) => f.endsWith('.bake.test.ts'))
+			],
 			read
 		)
 	};

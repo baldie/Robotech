@@ -188,6 +188,8 @@ export interface CityHeard {
 	readonly force?: number;
 	/** Left (-1) to right (1) of the ear (#561); default 0, the middle. */
 	readonly pan?: number;
+	/** On the building the pilot is hiding in (#719, core/audio/muffle): a thump, not muffled. */
+	readonly inside?: boolean;
 }
 
 /** One sound to play. */
@@ -198,6 +200,8 @@ export interface CityPlay {
 	readonly rate: number;
 	/** Left (-1) to right (1). */
 	readonly pan: number;
+	/** Heard `inside` (#719): present, and true, only then. */
+	readonly inside?: true;
 }
 
 export interface CityState {
@@ -262,7 +266,8 @@ export function stepCity(
 			cls,
 			gain: cityGain(clip, use.lufs) * near * (0.7 + 0.3 * force) * vary,
 			rate,
-			pan: Math.min(1, Math.max(-1, h.pan ?? 0))
+			pan: Math.min(1, Math.max(-1, h.pan ?? 0)),
+			...(h.inside ? { inside: true as const } : {})
 		});
 	}
 	return { state: { lastAt, lastClip }, plays };

@@ -21,9 +21,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { chromium } from 'playwright';
 import sharp from 'sharp';
-import { CHROMIUM_ARGS } from '../release/boot-check.ts';
+import { launchChromium } from '../release/chromium.ts';
 import { unexpectedErrors } from '../release/console.ts';
 import { capture } from './capture.ts';
 import { compareImages, type CompareOptions, type Image } from './compare.ts';
@@ -113,7 +112,7 @@ export async function runVisual(opts: Options): Promise<boolean> {
 	mkdirSync(BASELINES, { recursive: true });
 	mkdirSync(RESULTS, { recursive: true });
 	const served = await serveDir(dist);
-	const browser = await chromium.launch({ args: CHROMIUM_ARGS });
+	const browser = await launchChromium();
 	let ok = true;
 	try {
 		for (const shot of shots) {

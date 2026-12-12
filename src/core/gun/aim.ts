@@ -160,3 +160,11 @@ export function bodyYawToward(
 export function pickMouseAim(search: string): boolean {
 	return new URLSearchParams(search).get('mouseaim')?.trim() !== 'off';
 }
+
+/**
+ * `?mousefire=off` (#855): the debug kill switch for the gun in space. On
+ * unless it says off: the left button and Q fire the Fighter's gun there too.
+ */
+export function pickMouseFire(search: string): boolean {
+	return new URLSearchParams(search).get('mousefire')?.trim() !== 'off';
+}

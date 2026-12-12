@@ -252,6 +252,7 @@ shader. The source is kept out of git (`assets/private/repair_kit/`,
 | The repair, `repair.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#754); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied, and looped whole in the game while the hold repairs |
 | The gun's overheat, `gun_barrel_overheat.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#799); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom; plays once when the gun's charge runs out |
 | The trigger pulled while the gun cools, `trigger_pulled_but_not_cooled.wav` (`assets/audio/sfx/`) | David (his own file) | Owned by David, no attribution required | User-supplied WAV master (#799); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, 3 dB down for codec headroom; plays once per trigger press while the gun is locked |
+| Lift arrival chime, `elevator_has_arrived.wav` (`assets/audio/sfx/`) | Supplied by David; source unknown | Unknown: David has not said where it came from or under what licence (#867) | User-supplied WAV master (#867); the shipped OGG and M4A are encoded from it by `npm run audio:sfx`, as supplied. Plays when a building lift opens on the pilot's floor; `?newsfx=off` silences it |
 
 "Unspecified" above means exactly that: nobody has established what licence
 the startup music carries, and bundling it into the deployed build (see
