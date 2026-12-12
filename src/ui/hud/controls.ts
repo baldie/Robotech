@@ -1,4 +1,4 @@
-import { keyOf, padOf } from '../../core/input/bindings';
+import { keyOf, padOf, useKeyScheme } from '../../core/input/bindings';
 import type { InputDevice } from '../../core/input/intent';
 import type { TouchScheme } from '../../core/input/touch';
 
@@ -40,7 +40,10 @@ export function controlsHint(
 		return scheme === 'tilt'
 			? 'Tilt to steer · hold to boost · two fingers brake'
 			: `${tiltUnavailable ? 'Motion off: drag' : 'Drag'} to steer · second finger up/down throttle`;
-	return `${keyOf('yawLeft')}/${keyOf('yawRight')} turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} pitch · ${keyOf('rollLeft')}/${keyOf('rollRight')} roll · Wheel throttle · ${keyOf('boost')} boost${guardian ? ` · ${keyOf('transform')} transform` : ''}${stand(keyOf('transform'))}`;
+	// The arrows throttle since #920; `?usekey=old` names the wheel alone, as before.
+	const throttle =
+		useKeyScheme() === 'old' ? 'Wheel' : `Wheel or ${keyOf('throttleUp')}/${keyOf('throttleDown')}`;
+	return `${keyOf('yawLeft')}/${keyOf('yawRight')} turn · ${keyOf('pitchForward')}/${keyOf('pitchBack')} pitch · ${keyOf('rollLeft')}/${keyOf('rollRight')} roll · ${throttle} throttle · ${keyOf('boost')} boost${guardian ? ` · ${keyOf('transform')} transform` : ''}${stand(keyOf('transform'))}`;
 }
 
 /**

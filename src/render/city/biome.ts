@@ -85,6 +85,7 @@ import { createSupplyView, type SupplyView } from './supplyView';
 import { createLootBeams, type LootBeams } from './lootBeams';
 import {
 	pickLootBeams,
+	pickSharpBeam,
 	pickRadarLoot,
 	type LootPoint,
 	type RadarKind
@@ -101,6 +102,7 @@ import { cassetteSites, holdSpots, type CassetteSites, type Shop } from '../../c
 import type { CassettePhase } from '../../core/cassette/cassette';
 import { CASSETTE_TRIANGLES, createCassetteView, type CassetteView } from './cassetteView';
 import { cassetteEnabled } from '../../core/cassette/cassette';
+import { pickDeadRadio } from '../../core/cassette/deadRadio';
 import { pickShopBoards, shopBoards, type ShopBoard } from '../../core/cassette/boards';
 import { createShopBoards, type ShopBoardsView } from './shopBoards';
 import { depotsOf, pickRepair, withDepots, type Depot } from '../../core/depot/depots';
@@ -289,6 +291,7 @@ export function loadCityBiome(
 		look,
 		pickNearRadar(search),
 		pickShopBoards(search),
+		pickDeadRadio(search),
 		// Where held Zentraedi may stand (#786): clear of everything solid on the street.
 		() => standSolids
 	);
@@ -479,6 +482,7 @@ export function loadCityBiome(
 function lootKit(scene: Scene, look: CityLook, search: string, lowPower: boolean) {
 	const marked = pickRadarLoot(search);
 	const beamsOn = pickLootBeams(search);
+	const sharpBeam = pickSharpBeam(search);
 	let points: readonly LootPoint[] = [];
 	let forRadar: readonly LootPoint[] = [];
 	let beams: LootBeams | null = null;
@@ -491,7 +495,7 @@ function lootKit(scene: Scene, look: CityLook, search: string, lowPower: boolean
 				: [];
 		},
 		radar: () => forRadar,
-		beams: () => (beamsOn ? (beams ??= createLootBeams(scene, look, lowPower)) : null)
+		beams: () => (beamsOn ? (beams ??= createLootBeams(scene, look, lowPower, sharpBeam)) : null)
 	};
 }
 
@@ -539,6 +543,8 @@ function cassetteKit(
 	near: boolean,
 	/** The shops' rooftop billboards (#690). */
 	boardsOn: boolean,
+	/** The dead radio (#787): false is `?deadradio=off`. */
+	deadRadio: boolean,
 	/** The city's solid boxes, the hold's slabs left out: what held Zentraedi stand clear of (#786). */
 	solids: () => readonly Box[]
 ): CityBiome['cassette'] {
@@ -601,7 +607,9 @@ function cassetteKit(
 		view() {
 			if (view === undefined) {
 				const s = placed();
-				view = s ? createCassetteView(scene, s, look, true, storeSigns(layout, s.store)) : null;
+				view = s
+					? createCassetteView(scene, s, look, true, storeSigns(layout, s.store), deadRadio)
+					: null;
 			}
 			return view;
 		},
