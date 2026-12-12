@@ -63,6 +63,7 @@ export const OVERLAYS = {
 		on: [],
 		slope: 2
 	},
+	tvScreen: { about: 'A lit TV screen in its bezel', issue: 1059, on: [], slope: 2 },
 	cassetteSign: { about: 'Cassette site signs', issue: 1028, on: [], slope: 1 },
 	cassetteArt: { about: 'Cracked cassette art on its case', issue: 1028, on: [], slope: 2 },
 	breachWound: {
