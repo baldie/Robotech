@@ -373,6 +373,7 @@ import { pickShieldSfx, shieldAbsorbed } from './core/audio/shield';
 import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
+import { pickLookAround } from './core/foes/lookAround';
 import { foeLook, foeModel, pickPods, podVoice } from './core/foes/pods';
 import {
 	canRetry,
@@ -584,6 +585,8 @@ const takeoffHintOn = pickTakeoffHint(search);
 const pods = pickPods(search);
 // ...on their legs (#653, standard), `?podwalk=off` the kill switch: they float on their bob.
 const podWalk = pickPodWalk(search);
+// ...and look around on them (#805, Options > Experimental, off by default): the body turns on its hips.
+const lookAround = pickLookAround(search);
 // The shield comes back out of the fight (#692, standard): `?shieldregen=old` is #235's
 // every-hit-restarts-the-wait, the kill switch.
 const shieldTuning = {
@@ -779,6 +782,7 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		// Raids (#834): a fresh seed every run, a retry too (`?cityseed=` fixes it for capture).
 		raid: raidsOn && breach && arrivalCity ? { hall: arrivalCity.hall, seed: supplySeed } : null,
 		pods,
+		lookAround,
 		// The foes' shields (#796).
 		foeShields,
 		// Guardian mode (#218) stands on the city's boxes.

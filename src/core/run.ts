@@ -164,6 +164,7 @@ import {
 	type ItemKind
 } from './hand/hand';
 import { asWalker, foeModel, GAIT, INTRUDER_ROLE, type PodTuning } from './foes/pods';
+import { stepGaze, type LookAround } from './foes/lookAround';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import {
@@ -442,6 +443,11 @@ export interface RunRules {
 	 * Absent or null: every foe the flying power armour, as before.
 	 */
 	readonly pods?: PodTuning | null;
+	/**
+	 * The pods look around (#805, Options > Experimental, off by default, core/foes/lookAround):
+	 * a walker's body turns on its hips, drawn only. Absent or null: in line.
+	 */
+	readonly lookAround?: LookAround | null;
 	/**
 	 * The foes' shields (#796, standard, `?foeshields=off`; core/combat/foeShield):
 	 * each city foe's shield takes the player's hits before its hull, and
@@ -1692,7 +1698,37 @@ function stepFoe(
 	}
 	if (!foe.roam || !rules.roam || !leadAlive(foe))
 		return { lead: { ...foe, before: foe.position, moving: false }, shots: [], blasts: [] };
-	return stepRoam(foe, rules.roam, quarry, STEP_MS);
+	return gazed(stepRoam(foe, rules.roam, quarry, STEP_MS), foe, rules, salt);
+}
+
+/**
+ * A walker's look around (#805, core/foes/lookAround), after its step: its
+ * body's turn, drawn only, from where it now faces and what it knows of you.
+ * `foe` is the walker before the step, whose gaze this carries on.
+ */
+function gazed<S extends { readonly lead: Lead }>(
+	out: S,
+	foe: Lead,
+	rules: RunRules,
+	salt: number
+): S {
+	const lead = out.lead;
+	if (!rules.lookAround || !lead.walker) return out;
+	const v = lead.roam?.velocity;
+	const gaze = stepGaze(
+		foe.gaze,
+		{
+			position: lead.position,
+			orientation: lead.orientation,
+			speed: v ? Math.hypot(v.x, v.z) : 0,
+			grounded: lead.walker.grounded,
+			alert: lead.roam?.alert
+		},
+		STEP_MS,
+		rules.lookAround,
+		salt
+	);
+	return { ...out, lead: { ...lead, gaze } };
 }
 
 /** The waves (#447), last of all: a cleared wave, the quiet, the breach, the win. */
@@ -2541,11 +2577,16 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			run: { ...run, lead: stepLead(lead, path, run.craft, run.arrival, STEP_MS) }
 		};
 	}
-	const out = stepRoam(
-		lead.roam ? lead : asWalker(startRoam(lead, roam), rules.pods),
-		roam,
-		quarryOf(run, rules.spare?.tuning),
-		STEP_MS
+	const out = gazed(
+		stepRoam(
+			lead.roam ? lead : asWalker(startRoam(lead, roam), rules.pods),
+			roam,
+			quarryOf(run, rules.spare?.tuning),
+			STEP_MS
+		),
+		lead,
+		rules,
+		0
 	);
 	const fired = out.shots.length || out.blasts.length;
 	return firedOnParked(
