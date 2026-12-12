@@ -619,6 +619,9 @@ What the city shell (#216, `src/core/city/`, `?biome=city`) rests on.
     They carry only the name, "MACROSS CITY PAGEANT 2009" and "FINAL NIGHT"
     (invented), and an abstract sunburst. They show no character, no likeness
     and nothing copied from the show.
+  - **On a TV left on (#1059, Options > Experimental):** the broadcast's title
+    card in an office break room, the same name, year and sunburst with a
+    "LIVE" tab (invented). The same rule: no character, no likeness, no song.
 - **The March 2011 assault badly damages it** (see Timeline above). The
   game's city is shown intact and evacuated in a rush, before the damage.
 

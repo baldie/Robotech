@@ -27,6 +27,7 @@
 import { seeded } from '../breach/random';
 import type { Placement } from './dressing';
 import { MAX_BOX_SPOTS } from './furnish';
+import { TV_ITEM, TV_STAND, tvsLeftOn } from './tvs';
 import { itemSize, itemTriangles, type ItemRef } from './kits';
 import { OFFICE_GROUPS, type GroupTemplate } from './officeGroups';
 import {
@@ -1073,7 +1074,100 @@ function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): Offi
 				if (done) break;
 			}
 		}
+	// TVs left on (#1059, an experiment): last, so the rest of the floor is as it was.
+	if (tvsLeftOn()) out.push(...tvUnits(inside, k, site, clad.walls, uses, taken, out));
 	return { placements: out, stamps };
+}
+
+/** Walking room kept in front of a TV unit (m): somewhere to stand and watch. */
+const TV_FRONT = 1;
+
+/**
+ * One TV on a sideboard in each break room (#1059), its back to a wall,
+ * clear of the doors, the windows, and everything already on the floor
+ * (what hangs on the walls too), with walking room in front. Its own seed,
+ * so the floor's other draws are untouched.
+ */
+function tvUnits(
+	inside: Interior,
+	k: number,
+	site: FloorSite,
+	clad: ReadonlySet<Wall>,
+	uses: ReadonlyMap<string, RoomUse>,
+	taken: readonly Footprint[],
+	placed: readonly Placement[]
+): Placement[] {
+	const floor = inside.floors[k]!;
+	const y = floor.y;
+	const rnd = seeded(((inside.seed * 41 + 1059) ^ Math.imul(k + 3, 0x85ebca6b)) >>> 0);
+	const [sw, sh, sd] = itemSize(TV_STAND);
+	const [, th, td] = itemSize(TV_ITEM);
+	const out: Placement[] = [];
+	const done = new Set<string>();
+	// Everything standing or hanging on the floor now, on plan.
+	const others: Footprint[] = [
+		...taken,
+		...placed
+			.filter((p) => !p.item.startsWith('office/wall-'))
+			.map((p) => {
+				const [w, , d] = itemSize(p.item);
+				return {
+					c: [p.x, p.z] as XZ,
+					u: [Math.cos(p.yaw), -Math.sin(p.yaw)] as XZ,
+					hw: (w * p.scale) / 2,
+					hd: (d * p.scale) / 2
+				};
+			})
+	];
+	for (const w of site.walls) {
+		if (w.kind === 'lift') continue;
+		const d = sub(w.b, w.a);
+		const l = len(d);
+		if (l < sw + 1.4) continue;
+		const u: XZ = [d[0] / l, d[1] / l];
+		const left: XZ = [-u[1], u[0]];
+		for (const n of [left, [-left[0], -left[1]] as XZ]) {
+			const mid: XZ = [(w.a[0] + w.b[0]) / 2 + n[0] * 0.6, (w.a[1] + w.b[1]) / 2 + n[1] * 0.6];
+			if (!insideOutline(floor.outline, mid)) continue;
+			const half = clad.has(w) ? Math.max(w.thickness, PANEL) / 2 : w.thickness / 2;
+			for (let s = 0.7 + sw / 2 + rnd() * 0.6; s < l - 0.7 - sw / 2; s += 0.8) {
+				const spot: XZ = [w.a[0] + u[0] * s + n[0] * 1, w.a[1] + u[1] * s + n[1] * 1];
+				const room = site.roomOf(spot);
+				if (done.has(room) || uses.get(room) !== 'break') continue;
+				// Under a window only if the TV's top is under its sill.
+				if (
+					w.holes.some((h) => h.u0 < s + sw / 2 && h.u1 > s - sw / 2 && h.y0 < y + sh + th + 0.05)
+				)
+					continue;
+				const off = half + BACK_GAP + sd / 2;
+				const c: XZ = [w.a[0] + u[0] * s + n[0] * off, w.a[1] + u[1] * s + n[1] * off];
+				const f: Footprint = { c, u, hw: sw / 2, hd: sd / 2 };
+				const fc: XZ = [
+					c[0] + n[0] * (sd / 2 + TV_FRONT / 2),
+					c[1] + n[1] * (sd / 2 + TV_FRONT / 2)
+				];
+				const front: Footprint = { c: fc, u, hw: sw / 2, hd: TV_FRONT / 2 };
+				if (!site.fits(f, w) || !site.fits(front, null)) continue;
+				if (others.some((t) => overlaps(t, f, 0.05) || overlaps(t, front, 0))) continue;
+				const yaw = Math.atan2(n[0], n[1]);
+				out.push({ item: TV_STAND, x: c[0], y, z: c[1], yaw, scale: 1, prop: -1 });
+				// The set against the wall, on the sideboard's top.
+				const back = half + BACK_GAP + td / 2;
+				out.push({
+					item: TV_ITEM,
+					x: w.a[0] + u[0] * s + n[0] * back,
+					y: y + sh,
+					z: w.a[1] + u[1] * s + n[1] * back,
+					yaw,
+					scale: 1,
+					prop: -1
+				});
+				done.add(room);
+				break;
+			}
+		}
+	}
+	return out;
 }
 
 function insideOutline(poly: readonly XZ[], p: XZ): boolean {
