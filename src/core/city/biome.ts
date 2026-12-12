@@ -24,6 +24,7 @@ import { itemSize } from './kits';
 import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
 import { holdDress, holdDressSolids } from './holdDress';
 import { hullDepth, hullFaces, type Hull } from './hull';
+import { FOOTBRIDGE_DECK, highwaySlab } from './decks';
 
 /**
  * Where the city run starts: over the boulevard at the far end from the
@@ -538,8 +539,7 @@ export function breakablesSpot(layout: CityLayout): { x: number; z: number } {
 	return best;
 }
 
-/** A footbridge's deck, its walkway down to its underside, metres (render/city/build draws it). */
-export const FOOTBRIDGE_DECK = 1.2;
+export { FOOTBRIDGE_DECK };
 
 const span = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): Box =>
 	box(
@@ -631,13 +631,7 @@ function highwayBoxes(layout: CityLayout): Box[] {
 			x: s.x + across * Math.cos(s.yaw),
 			z: s.z - across * Math.sin(s.yaw)
 		});
-		out.push(
-			box(
-				{ x: s.x, y: (y0 + hw.y) / 2, z: s.z },
-				{ x: hw.width / 2, y: hw.depth / 2, z: s.length / 2 },
-				yaw
-			)
-		);
+		out.push(highwaySlab(hw, s));
 		for (const side of [-1, 1]) {
 			const c = at(side * (hw.width / 2 - BARRIER_WIDTH / 2));
 			out.push(

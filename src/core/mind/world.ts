@@ -17,6 +17,7 @@ import { parkedCars, plantedTrees } from '../city/dressing';
 import { CITY, type CityLayout } from '../city/layout';
 import { closedEdges } from '../city/ways';
 import { HULL_WALLS, hullDepth, type Hull } from '../city/hull';
+import { cityDecks, decksClear, type Decks } from '../city/decks';
 import { glazingOf, holds, intoWindow, type Glazed } from '../city/windowSight';
 
 /**
@@ -125,6 +126,11 @@ export interface MindWorld {
 	 * solid box to sight.
 	 */
 	readonly glazing?: readonly Glazed[];
+	/**
+	 * The decks over the street (#934, city/decks): they hide a line from
+	 * either side, never floors to walk or rays to sense. Absent: none.
+	 */
+	readonly decks?: Decks;
 	/** Scratch stamps, so a ray visits each solid once without a Set. */
 	readonly stamp: Uint32Array;
 	stampNow: number;
@@ -211,6 +217,7 @@ export function mindWorld(layout: CityLayout, windows = true): MindWorld {
 		zs,
 		closed: closedEdges(layout, xs, zs),
 		...(windows ? { glazing: glazingOf(layout).flat() } : {}),
+		decks: cityDecks(layout),
 		stamp: new Uint32Array(solids.length),
 		stampNow: 0
 	};
@@ -358,7 +365,20 @@ export function castLevel(
 	return best <= range ? best : Infinity;
 }
 
-/** Whether the straight line from a to b passes through nothing solid. */
+/** Whether a deck (#934) stands on the line from a to b, short of b by half a metre. */
+function deckOn(
+	w: MindWorld,
+	ax: number,
+	ay: number,
+	az: number,
+	bx: number,
+	by: number,
+	bz: number
+): boolean {
+	return !!w.decks && !decksClear(w.decks, { x: ax, y: ay, z: az }, { x: bx, y: by, z: bz }, 0.5);
+}
+
+/** Whether the straight line from a to b passes through nothing solid, building or deck (#934). */
 export function clearLine(
 	w: MindWorld,
 	ax: number,
@@ -368,6 +388,7 @@ export function clearLine(
 	by: number,
 	bz: number
 ): boolean {
+	if (deckOn(w, ax, ay, az, bx, by, bz)) return false;
 	const dx = bx - ax;
 	const dz = bz - az;
 	const dy = by - ay;
@@ -419,6 +440,7 @@ export function sightLine(
 		if (g && holds(g, bx, by, bz)) home = k;
 	}
 	if (home < 0) return clearLine(w, ax, ay, az, bx, by, bz) ? 1 : 0;
+	if (deckOn(w, ax, ay, az, bx, by, bz)) return 0;
 	const dx = bx - ax;
 	const dz = bz - az;
 	const dy = by - ay;

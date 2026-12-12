@@ -56,6 +56,7 @@ import { curve, scoreTable, type Behaviour, type Situation } from '../ai/utility
 import type { CityLayout, Rect } from '../city/layout';
 import { closedEdges, edgeKey, openNode } from '../city/ways';
 import { glazingOf, type Glazed } from '../city/windowSight';
+import { cityDecks, deckHit, decksClear, type Decks } from '../city/decks';
 import { raycast, type Box } from '../collision/proxy';
 import { healthFraction, isDown } from '../combat/damage';
 import { clamp, decay, dot, length, rotateVector, slerp, sub, type Quat, type Vec3 } from '../math';
@@ -215,6 +216,12 @@ export interface RoamWorld {
 	 * flat rects with their tops, for a pod that hovers over them. Absent: none.
 	 */
 	readonly lows?: Lows;
+	/**
+	 * The decks over the street (#934, city/decks): the bridges', the
+	 * highway's, the tram's. They stop its rounds and its looks from either
+	 * side, as a wall does. Absent: none.
+	 */
+	readonly decks?: Decks;
 }
 
 /** Low things by `GRID` m cell (#770): each rect, and its top. */
@@ -339,6 +346,7 @@ export function roamWorld(layout: CityLayout, proxies: readonly Box[], windows =
 		buildings,
 		seed: layout.seed,
 		lows: lowsOf(proxies.slice(n)),
+		decks: cityDecks(layout),
 		...(windows ? { glazing: glazingOf(layout) } : {})
 	};
 }
@@ -628,6 +636,17 @@ export function shelterOf(w: RoamWorld, p: Vec3): number {
 	return -1;
 }
 
+/**
+ * Whether a deck stands between `from` and the quarry (#934): a pilot or a
+ * machine on a bridge seen from under it, or under one seen from above. Its
+ * middle for a pilot, as the rounds read them (death/pilotKiller).
+ */
+export function deckBetween(w: RoamWorld, from: Vec3, quarry: Quarry): boolean {
+	const p = quarry.position;
+	const at = quarry.afoot ? { x: p.x, y: p.y + 0.9, z: p.z } : p;
+	return !decksClear(w.decks, from, at, 0.5);
+}
+
 /** How squarely, 0-1, a Veritech's nose is on it: inside 30 degrees, and closer is more. */
 const AIM = {
 	kind: 'ramp',
@@ -645,8 +664,9 @@ export function senseRoam(lead: Lead, roam: Roam, quarry: Quarry, w: RoamWorld):
 	// Hearing you (#449), it knows only what it has seen: no hunt till it has
 	// spotted you, and no stopping to shoot up a street while it looks for you.
 	const exposed =
-		!!quarry.wreck ||
-		(quarry.afoot && (!alert || alert.state === 'spotted') && !sheltered(w, quarry.position));
+		(!!quarry.wreck ||
+			(quarry.afoot && (!alert || alert.state === 'spotted') && !sheltered(w, quarry.position))) &&
+		!deckBetween(w, lead.position, quarry);
 	const looking = !!alert && alert.state !== 'unaware';
 	// It has you (#585): spotted, or #411's, who always knows; or the parked machine, found.
 	const spotted = !!quarry.wreck || !alert || alert.state === 'spotted';
@@ -818,7 +838,7 @@ export function pickWall(
 }
 
 /** Where a round aimed at `aim` lands: on a building in the way near it, else there. */
-function landing(w: RoamWorld, muzzle: Vec3, aim: Vec3): Vec3 {
+export function landing(w: RoamWorld, muzzle: Vec3, aim: Vec3): Vec3 {
 	const to = sub(aim, muzzle);
 	const reach = length(to);
 	const dir = unit(to);
@@ -832,6 +852,8 @@ function landing(w: RoamWorld, muzzle: Vec3, aim: Vec3): Vec3 {
 		const d = raycast(b.boxes, muzzle, dir, best);
 		if (d !== null && d < best) best = d;
 	}
+	// A deck anywhere along the line (#934): under a bridge, it stops on the underside.
+	best = w.decks ? (deckHit(w.decks, muzzle, dir, best) ?? best) : best;
 	return { x: muzzle.x + dir.x * best, y: muzzle.y + dir.y * best, z: muzzle.z + dir.z * best };
 }
 
@@ -859,6 +881,8 @@ export function through(w: RoamWorld, muzzle: Vec3, aim: Vec3, past: number): Ve
 			if (d !== null && d < best) best = d;
 		}
 	}
+	// ...or the first deck (#934).
+	best = w.decks ? (deckHit(w.decks, muzzle, dir, best) ?? best) : best;
 	return { x: muzzle.x + dir.x * best, y: muzzle.y + dir.y * best, z: muzzle.z + dir.z * best };
 }
 
@@ -1333,10 +1357,12 @@ function fire(
 	const muzzle = muzzleOf(position, orientation);
 	// Only a hunt asks whether the pilot is in the open, or the machine spotted (#585).
 	const machine = !quarry.afoot;
+	// A deck between its guns and you (#934) hides you as a roof does.
 	const exposed =
 		action === 'hunt' &&
 		(!!quarry.wreck ||
-			(machine ? !roam.alert || roam.alert.state === 'spotted' : !sheltered(w, quarry.position)));
+			(machine ? !roam.alert || roam.alert.state === 'spotted' : !sheltered(w, quarry.position))) &&
+		!deckBetween(w, muzzle, quarry);
 
 	if (firing && waitMs <= 0 && left === 0) {
 		// A new burst: where it walks.
