@@ -39,7 +39,22 @@ const SMOKE_APART = 420;
 /** Where a column's top ends: under the ceiling's girders, with room for the puffs' own height. */
 export const SMOKE_TOP = CITY.ceiling - CITY.girderDepth - 6;
 
-export type ThingKind = 'suitcase' | 'bag' | 'bike' | 'papers' | 'sign' | 'shutter';
+/**
+ * Things people left on the pavement, on the ground and clear of every wall.
+ * No roller shutter (#950): a shopfront is glass bays, sliding doors and
+ * narrow piers now (#420, #923), with no opening one could close, so one
+ * hung there floated over the glass beside the door. CutList.md.
+ */
+export type ThingKind = 'suitcase' | 'bag' | 'bike' | 'papers' | 'sign';
+
+/** Metres on plan each kind keeps clear around it. */
+export const THING_REACH: Readonly<Record<ThingKind, number>> = {
+	suitcase: 0.8,
+	bag: 0.8,
+	bike: 1.3,
+	papers: 0.8,
+	sign: 1.0
+};
 
 export interface Thing {
 	readonly kind: ThingKind;
@@ -593,9 +608,9 @@ export function evacuate(
 		['bag', 0.2],
 		['papers', 0.18],
 		['bike', 0.12],
-		['sign', 0.1],
-		['shutter', 0.12]
+		['sign', 0.1]
 	];
+	const weight = KINDS.reduce((sum, [, w]) => sum + w, 0);
 	for (const b of blocksOf(layout)) {
 		const cx = (b.x0 + b.x1) / 2,
 			cz = (b.z0 + b.z1) / 2;
@@ -608,7 +623,7 @@ export function evacuate(
 		const here: Thing[] = [];
 		const block = b.i * 100 + b.j;
 		for (let tries = 0; here.length < n && tries < 40; tries++) {
-			let r = rnd();
+			let r = rnd() * weight;
 			let kind: ThingKind = 'suitcase';
 			for (const [k, w] of KINDS) {
 				if ((r -= w) < 0) {
@@ -620,29 +635,10 @@ export function evacuate(
 			const side = Math.floor(rnd() * 4);
 			const len = side < 2 ? b.x1 - b.x0 : b.z1 - b.z0;
 			const s = range(rnd, 10, len - 10);
-			if (kind === 'shutter') {
-				const wall = shopWall(layout, b, side, s);
-				if (!wall || layout.awnings.some((a) => Math.hypot(a.x - wall.x, a.z - wall.z) < 4.5))
-					continue;
-				// Checked a step out from the wall, which is the building's edge.
-				if (!obstacles.free(wall.checkX, wall.checkZ, 0.9)) continue;
-				if (here.some((t) => Math.hypot(t.x - wall.x, t.z - wall.z) < 12)) continue;
-				here.push({
-					kind,
-					x: wall.x,
-					y: PAVEMENT,
-					z: wall.z,
-					yaw: wall.yaw,
-					variant: rnd(),
-					block
-				});
-				obstacles.addThing(wall.checkX, wall.checkZ, 0.9);
-				continue;
-			}
 			const depth = range(rnd, 1.6, kind === 'sign' ? 2.4 : SIDEWALK - 1.6);
 			const x = side < 2 ? b.x0 + s : side === 2 ? b.x0 + depth : b.x1 - depth;
 			const z = side === 0 ? b.z0 + depth : side === 1 ? b.z1 - depth : b.z0 + s;
-			const reach = kind === 'bike' ? 1.3 : kind === 'sign' ? 1.0 : 0.8;
+			const reach = THING_REACH[kind];
 			if (!obstacles.free(x, z, reach)) continue;
 			if (here.some((t) => Math.hypot(t.x - x, t.z - z) < 10)) continue;
 			here.push({ kind, x, y: PAVEMENT, z, yaw: rnd() * Math.PI * 2, variant: rnd(), block });
@@ -652,48 +648,6 @@ export function evacuate(
 	}
 
 	return { smokes, cars, things, debris };
-}
-
-/**
- * The shopfront at a block's kerb `s` metres along, if there is a plain box
- * wall to hang a shutter on: its point on the wall, the yaw that faces the
- * street, and a point a little way out from it to check for clearance.
- */
-function shopWall(
-	layout: CityLayout,
-	b: Block,
-	side: number,
-	s: number
-): { x: number; z: number; yaw: number; checkX: number; checkZ: number } | null {
-	const alongX = side < 2;
-	const kerb = side === 0 ? b.z0 : side === 1 ? b.z1 : side === 2 ? b.x0 : b.x1;
-	const inward = side === 0 || side === 2 ? 1 : -1;
-	const pos = (alongX ? b.x0 : b.z0) + s;
-	const out: readonly [number, number] = alongX ? [0, -inward] : [-inward, 0];
-	for (let d = 1.5; d <= SIDEWALK + 6; d += 0.25) {
-		const x = alongX ? pos : kerb + inward * d;
-		const z = alongX ? kerb + inward * d : pos;
-		for (const bd of layout.buildings)
-			for (const p of bd.parts) {
-				if (p.y0 !== 0 || p.shape !== 'box' || !p.shops) continue;
-				if (x < p.x0 || x > p.x1 || z < p.z0 || z > p.z1) continue;
-				// A long flat stretch of it: the wall plane is the part's own edge.
-				const lo = alongX ? p.x0 : p.z0,
-					hi = alongX ? p.x1 : p.z1;
-				if (pos - lo < 2.4 || hi - pos < 2.4) return null;
-				const face = side === 0 ? p.z0 : side === 1 ? p.z1 : side === 2 ? p.x0 : p.x1;
-				const wx = alongX ? pos : face,
-					wz = alongX ? face : pos;
-				return {
-					x: wx,
-					z: wz,
-					yaw: facing(out),
-					checkX: wx + out[0] * 1.1,
-					checkZ: wz + out[1] * 1.1
-				};
-			}
-	}
-	return null;
 }
 
 /**
