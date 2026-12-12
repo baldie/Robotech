@@ -46,13 +46,14 @@ import {
 } from '@gltf-transform/functions';
 import { MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
-import type { KitConfig, KitItem } from './kits';
+import type { KitConfig, KitItem, MaterialStyle } from './kits';
 import { hashFile } from './manifest';
 import { checkCredit, checkLoadsInBabylon, type Finding } from './sanity';
 import { seal, unseal } from '../../src/core/sealed';
 import { loadGlbBytesInBabylon, messageOf } from './babylon';
 import { measure, readSealedManifest, SEALED_DIR, SEALED_FILE, type SealedEntry } from './sealed';
 import { compressGeometry, compressTextures, resizeTextures } from './stages';
+import { SLOT_ATTRIBUTE, slotCode } from '../../src/core/city/slots';
 
 /** Under public/assets. */
 export const KITS_DIR = 'kits';
@@ -71,6 +72,13 @@ export interface KitEntry {
 	source: string;
 	private: boolean;
 	sourceHash: string;
+	/**
+	 * A hash of the kit's config in tools/assets/kits.ts as it was baked
+	 * (`kitConfigHash`). A private kit kept without its source must still match
+	 * it, so a config change on a machine without the pack fails rather than
+	 * shipping a stale bake (#1043, assets/private.md).
+	 */
+	configHash?: string;
 	outputs: string[];
 	bytes: number;
 	sourceTriangles: number;
@@ -267,6 +275,20 @@ function frameBounds(
 	return { min, max };
 }
 
+/** What the source material `name` becomes: its own entry, else the first rule it matches (#1043). */
+export function styleOf(
+	kit: Pick<KitConfig, 'materials' | 'rules'>,
+	name: string
+): MaterialStyle | undefined {
+	return kit.materials?.[name] ?? kit.rules?.find((r) => r.match.test(name))?.style;
+}
+
+/** Whether any of the kit's styles names a tint slot (#1043): only then is a second UV set baked. */
+export const isSlotted = (kit: Pick<KitConfig, 'materials' | 'rules'>): boolean =>
+	[...Object.values(kit.materials ?? {}), ...(kit.rules ?? []).map((r) => r.style)].some(
+		(m) => m.slot !== undefined
+	);
+
 /**
  * Bakes `kit` from its source document in place: afterwards the scene holds
  * one node per item and nothing else. Pure graph work, no I/O; textures are
@@ -285,6 +307,7 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 			throw new Error(`${kit.id}: no material named '${name}' in the source`);
 		}
 	}
+	const slotted = isSlotted(kit);
 	const shared = new Map<Texture | null, Material>();
 	const materialFor = (texture: Texture | null): Material => {
 		let m = shared.get(texture);
@@ -307,7 +330,7 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 			const world = node.getWorldMatrix();
 			for (const source of node.getMesh()!.listPrimitives()) {
 				const material = source.getMaterial();
-				const style = kit.materials?.[material?.getName() ?? ''];
+				const style = styleOf(kit, material?.getName() ?? '');
 				if (style?.drop) continue;
 				const p = source.clone();
 				for (const semantic of p.listSemantics()) {
@@ -355,6 +378,16 @@ export function cutItems(doc: Document, kit: KitConfig): void {
 							.setType('VEC2')
 							.setArray(new Float32Array(count * 2))
 							.setBuffer(root.listBuffers()[0]!)
+					);
+				}
+				// Tint slots (#1043): every primitive of a slotted kit carries one, 0 where none.
+				if (slotted) {
+					const code = style?.slot ? slotCode(style.slot) : 0;
+					const slots = new Float32Array(count * 2);
+					for (let i = 0; i < count; i++) slots[i * 2] = code;
+					p.setAttribute(
+						SLOT_ATTRIBUTE,
+						doc.createAccessor().setType('VEC2').setArray(slots).setBuffer(root.listBuffers()[0]!)
 					);
 				}
 				p.setMaterial(materialFor(texture));
@@ -1004,7 +1037,11 @@ export async function bakeKit(
 	cutItems(doc, kit);
 	if (kit.atlas) await atlasToVertexColours(doc, kit);
 	await hullItems(doc, kit);
-	await doc.transform(prune({ keepLeaves: false }), weld());
+	// A slotted kit's second UV set is read by no texture, so prune must be told to keep it.
+	await doc.transform(
+		prune({ keepLeaves: false, ...(isSlotted(kit) ? { keepAttributes: true } : {}) }),
+		weld()
+	);
 	// Before the join: each of the pack's parts (a wheel, a lamp) is simplified
 	// on its own scale, so a stand-in keeps its wheels (#330).
 	await simplifyItems(doc, kit);
@@ -1140,6 +1177,42 @@ export async function readKitsManifest(outDir: string): Promise<KitEntry[]> {
 }
 
 /**
+ * A stable hash of a kit's config: every field, keys sorted, so a change to its
+ * items, scale, materials or limits changes it. A function (a repaint) counts
+ * by its name only: its body lives in its own module, under its own tests.
+ */
+export function kitConfigHash(kit: KitConfig): string {
+	const canonical = (v: unknown): unknown => {
+		if (typeof v === 'function') return `fn:${(v as { name: string }).name}`;
+		if (v instanceof RegExp) return `re:${v.toString()}`;
+		if (Array.isArray(v)) return v.map(canonical);
+		if (v && typeof v === 'object')
+			return Object.fromEntries(
+				Object.keys(v)
+					.sort()
+					.filter((k) => (v as Record<string, unknown>)[k] !== undefined)
+					.map((k) => [k, canonical((v as Record<string, unknown>)[k])])
+			);
+		return v;
+	};
+	return createHash('sha256')
+		.update(JSON.stringify(canonical(kit)))
+		.digest('hex')
+		.slice(0, 16);
+}
+
+/** `entry` with its config hash set, in its fixed place after the source hash. */
+export function withConfigHash(entry: KitEntry, configHash: string): KitEntry {
+	const out: Record<string, unknown> = {};
+	for (const [k, v] of Object.entries(entry)) {
+		if (k === 'configHash') continue;
+		out[k] = v;
+		if (k === 'sourceHash') out.configHash = configHash;
+	}
+	return out as unknown as KitEntry;
+}
+
+/**
  * What to do with one kit: bake it from its source, keep its committed output
  * (a private kit without its source), or refuse. Exported for the tests.
  */
@@ -1147,7 +1220,8 @@ export function planKit(
 	kit: Pick<KitConfig, 'id' | 'private' | 'source'>,
 	sourcePresent: boolean,
 	committed: KitEntry | undefined,
-	outputsPresent: boolean
+	outputsPresent: boolean,
+	configHash?: string
 ): 'bake' | 'keep' {
 	if (sourcePresent) return 'bake';
 	if (!kit.private) {
@@ -1157,6 +1231,17 @@ export function planKit(
 		throw new Error(
 			`${kit.id}: its source ${kit.source} is not on this machine (it is never committed: ` +
 				`see assets/private.md) and no baked output is committed either`
+		);
+	}
+	// Its config changed since the bake, and without the source nothing can bake it again (#1043).
+	if (
+		configHash !== undefined &&
+		committed.configHash !== undefined &&
+		committed.configHash !== configHash
+	) {
+		throw new Error(
+			`${kit.id}: its config in tools/assets/kits.ts changed since it was baked, and its source ` +
+				`${kit.source} is not on this machine to bake it again (see assets/private.md)`
 		);
 	}
 	return 'keep';
@@ -1182,15 +1267,23 @@ export async function buildKits(
 			committed.outputs.every((f) => existsSync(join(outDir, KITS_DIR, kit.id, f))) &&
 			(!kit.sealed ||
 				(!!sealedEntry && existsSync(join(outDir, SEALED_DIR, kit.id, sealedEntry.file))));
-		const plan = planKit(kit, existsSync(join(repoRoot, kit.source)), committed, outputsPresent);
+		const configHash = kitConfigHash(kit);
+		const plan = planKit(
+			kit,
+			existsSync(join(repoRoot, kit.source)),
+			committed,
+			outputsPresent,
+			configHash
+		);
 		if (plan === 'keep') {
-			entries.push(committed!);
+			// A kit committed before config hashes (#1043) takes its config's as it stands.
+			entries.push(withConfigHash(committed!, configHash));
 			if (sealedEntry) sealed.push(sealedEntry);
 			kept.push(kit.id);
 			continue;
 		}
 		const baked = await bakeKit(io, kit, repoRoot, outDir);
-		entries.push(baked.entry);
+		entries.push(withConfigHash(baked.entry, configHash));
 		if (baked.sealed) sealed.push(baked.sealed);
 		findings.push({ id: kit.id, findings: baked.findings });
 	}

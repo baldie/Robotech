@@ -1,7 +1,17 @@
 // Car colours (#358): the tint is seeded, the mix is a street's, and only the
 // body paint of the baked kits is ever tinted.
 import { describe, expect, it } from 'vitest';
-import { PAINTS, carTint, carVertexTags, paintIndex } from './carPaint';
+import {
+	PAINTS,
+	carTint,
+	carVertexTags,
+	isCarItem,
+	isPaintedItem,
+	paintIndex,
+	paintTags
+} from './carPaint';
+import { KIT_IDS, type ItemRef } from './kits';
+import { TINTED_SLOTS } from './slots';
 
 const spots = Array.from({ length: 600 }, (_, i) => ({
 	x: ((i * 37) % 211) - 100 + (i % 7) * 0.31,
@@ -49,5 +59,27 @@ describe('carVertexTags', () => {
 		expect([...carVertexTags('car2/boxy', uvs, null)]).toEqual([1, -1, 0]);
 		// A far hull has no lamps of its own.
 		expect([...carVertexTags('suv/suv.far', null, colours)]).toEqual([1, 0, 0]);
+	});
+});
+
+describe('paintTags (#1043)', () => {
+	const uvs = [1.5 / 8, 7.5 / 8, 4.5 / 8, 5.5 / 8, 2.5 / 8, 6.5 / 8];
+	const colours = [0.66, 0.98, 0.16, 1, 0.91, 0.88, 0.16, 1, 0.1, 0.1, 0.1, 1];
+	it('gives a car exactly its carVertexTags, whatever slots it carries', () => {
+		for (const item of ['car2/boxy', 'suv/suv', 'suv/suv.far'] as ItemRef[]) {
+			const want = [...carVertexTags(item, uvs, colours)];
+			expect([...paintTags(item, uvs, colours, null, 3)!]).toEqual(want);
+			expect([...paintTags(item, uvs, colours, [4, 0, 4, 0, 4, 0], 3)!]).toEqual(want);
+		}
+	});
+
+	it('tints nothing of any kit that names no tinted slot: every kit today but the cars', () => {
+		for (const kit of KIT_IDS) {
+			const item = `${kit}/x` as ItemRef;
+			if (isCarItem(item)) continue;
+			expect(TINTED_SLOTS[kit], kit).toBeUndefined();
+			expect(isPaintedItem(item), kit).toBe(false);
+			expect(paintTags(item, uvs, colours, [1, 0, 2, 0, 3, 0], 3), kit).toBeNull();
+		}
 	});
 });

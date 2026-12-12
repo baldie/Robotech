@@ -3,10 +3,12 @@
 // and ink: on every crease and open edge the pipeline's barycentric coordinate
 // marks (ink.ts), a line a fixed number of pixels wide, fading out with
 // distance like the city's. Lit parts (a red light, a screen; vertex alpha 0)
-// skip the bands. A car's body vertices (core/city/carPaint) take the car's own
-// tint, a per-instance attribute, when the Car colours experiment is on (#358).
+// skip the bands. Slot tint (#1043): a vertex's `paint` weight says how much
+// of the instance's own tint, a per-instance attribute, replaces its colour: a
+// car's body vertices (core/city/carPaint, #358), or any kit's vertices whose
+// baked slot its kit tints (core/city/slots).
 // A tree takes a per-instance char (#480): 0 as it grows, 1 burnt black.
-// A car's lamps (body -1, core/city/carPaint carVertexTags) blink amber while
+// A car's lamps (paint -1, core/city/carPaint carVertexTags) blink amber while
 // its hazards are lit (#807), the tint's fourth channel: unbanded, as a lit part.
 //
 // Thin-instanced: one draw call per item and texture, every instance its own
@@ -28,8 +30,8 @@ attribute vec3 normal;
 attribute vec2 uv;
 attribute vec4 color;
 attribute vec3 bary;
-#ifdef CAR_TINT
-attribute float body;
+#ifdef SLOT_TINT
+attribute float paint;
 attribute vec4 tint;
 #endif
 #ifdef CHAR
@@ -46,7 +48,7 @@ varying vec2 vUV;
 varying vec4 vColor;
 varying vec3 vBary;
 varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
-#ifdef CAR_TINT
+#ifdef SLOT_TINT
 varying vec4 vPaint;
 varying float vHazard;
 #endif
@@ -65,8 +67,8 @@ void main() {
 	vUV = uv;
 	vColor = color;
 	vBary = bary;${mode !== 'off' ? '\n\tvBase = (p.y - origin.y) / length(finalWorld[1].xyz);' : ''}
-#ifdef CAR_TINT
-	vPaint = vec4(tint.rgb, body);
+#ifdef SLOT_TINT
+	vPaint = vec4(tint.rgb, paint);
 	vHazard = tint.a;
 #endif
 #ifdef CHAR
@@ -102,7 +104,7 @@ varying vec2 vUV;
 varying vec4 vColor;
 varying vec3 vBary;
 varying vec2 vFade;${mode !== 'off' ? '\nvarying float vBase;' : ''}
-#ifdef CAR_TINT
+#ifdef SLOT_TINT
 varying vec4 vPaint;
 varying float vHazard;
 #endif
@@ -136,14 +138,15 @@ void main() {
 	if (dot(n, eye - vPos) < 0.0) n = -n;
 	vec3 albedo = texture2D(map, vUV).rgb * vColor.rgb;
 	float banded = vColor.a;
-#ifdef CAR_TINT
-	// A car's body paint (#358): the tint replaces the pack's swatch; glass, tyres and lights are body 0 or less.
+#ifdef SLOT_TINT
+	// A car's body paint (#358): the tint replaces the pack's swatch; glass, tyres and lights are paint 0 or less.
+	// Any other kit's tinted slots the same way (#1043).
 	// A burnt-out wreck (#479, render/city/kitView CHARRED, a negative red): soot
 	// over everything, the body charred near black.
 	float paint = max(vPaint.a, 0.0);
 	if (vPaint.r < 0.0) albedo = mix(albedo * ${CHAR_SOOT.toFixed(2)}, vec3(${CHAR_BODY.map((v) => v.toFixed(3)).join(', ')}), paint);
 	else albedo = mix(albedo, vPaint.rgb, paint);
-	// Its hazards (#807): a lamp (body -1) lit amber, drawn as a light, unbanded.
+	// Its hazards (#807): a lamp (paint -1) lit amber, drawn as a light, unbanded.
 	if (vPaint.a < -0.5 && vHazard > 0.5) {
 		albedo = vec3(${HAZARDS.amber.map((v) => v.toFixed(3)).join(', ')});
 		banded = 0.0;
