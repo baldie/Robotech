@@ -3305,7 +3305,8 @@ engine.runRenderLoop(() => {
 	}
 	ending.update(ended, input.device, run.doors, {
 		arrives: run.arrives,
-		cover: run.arrival ? arrivalCover(run.arrival) : 0
+		cover: run.arrival ? arrivalCover(run.arrival) : 0,
+		failed: arrivalFlow.failed
 	});
 	// The run's meters (#442): the bars while the run goes on; the shield's from its own state.
 	meterHud.update(
