@@ -22,7 +22,8 @@ import { cassetteSites } from '../cassette/sites';
 import { shopBoard } from '../cassette/boards';
 import { itemSize } from './kits';
 import { levelsOf, OVERPASS, TRAM, type Ramp } from './levels';
-import { holdDress, holdDressSolids } from './holdDress';
+import { endDoors, endDoorSolids } from './endDoors';
+import { holdDress, holdDressSolids, holdWalls } from './holdDress';
 import { FOOTBRIDGE_DECK, highwaySlab } from './decks';
 
 /**
@@ -39,7 +40,7 @@ import { FOOTBRIDGE_DECK, highwaySlab } from './decks';
  * high down a cut toward its road bridge, at a fighter's height over the
  * roofs of the cut (#322, the levels on), `roofs` (the default) over the roofs, `wall`
  * and `wallnear` facing the hold walls (#359), `holdwall` low along the -z wall and
- * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864). `streetback` and `rooflineback` are
+ * `holdceiling` high, nose up at the ceiling (#670), `breakables` a street corner thick with cars and poles (#224), `billboard` down the boulevard toward the Miss Macross billboard (#271), `records` and `radio` toward the record store's and the radio shop's rooftop billboards (#690), `reach` across the street from the record store's door (#701), `backtowall` a Battloid with its back to that door (#864), `enddoor` over the highway toward its closed door in the end wall (#863). `streetback` and `rooflineback` are
  * `street` and `roofline` turned the other way (#334). `slant` off a slanted
  * roof's low side, level with the air over it (#793).
  */
@@ -217,6 +218,15 @@ export function citySpawn(layout: CityLayout, search = ''): SpawnPose {
 		const curve = hw.spans.filter((s) => Math.abs(Math.sin(2 * s.yaw)) > 0.2);
 		const mid = curve[Math.floor(curve.length / 2)] ?? hw.spans[0]!;
 		return { position: { x: mid.x - 200, y: hw.y + 30, z: hw.spans[0]!.z }, orientation };
+	}
+	if (at === 'enddoor' && hw) {
+		// Capture pose (#863): beside the highway's deck, 200 m out from the end wall, nose
+		// toward the closed door where the deck meets it, the street's door under it.
+		const first = hw.spans[0]!;
+		return {
+			position: { x: CITY.x0 + 200, y: hw.y + 8, z: first.z + 26 },
+			orientation: aim(-Math.PI / 2 + 0.08, 0.03)
+		};
 	}
 	if (at === 'deck' && hw) {
 		// Capture pose (#322): on a straight run, 60 m short of a car left on the road.
@@ -578,7 +588,7 @@ export function partBox(p: Part): Box {
 export function cityProxies(
 	layout: CityLayout,
 	extraCars: readonly Placement[] = [],
-	{ cars = true, holdDress: dressed = true }: SolidOptions = {}
+	{ cars = true, holdDress: dressed = true, endDoors: sealed = true }: SolidOptions = {}
 ): Box[] {
 	const out: Box[] = [];
 	for (const b of layout.buildings) for (const p of b.parts) out.push(partBox(p));
@@ -596,6 +606,12 @@ export function cityProxies(
 	if (dressed)
 		for (const e of holdDressSolids(holdDress(layout)))
 			out.push(span(e.x0, e.x1, e.y0, e.y1, e.z0, e.z1));
+	// The closed doors where the roads meet the walls (#863): solid like the wall they stand in.
+	if (sealed) {
+		const walls = holdWalls();
+		for (const e of endDoorSolids(walls, endDoors(layout, walls)))
+			out.push(span(e.x0, e.x1, e.y0, e.y1, e.z0, e.z1));
+	}
 	out.push(...holdSlabs());
 	return out;
 }
@@ -881,6 +897,8 @@ export interface SolidOptions {
 	readonly cars?: boolean;
 	/** The hold's dressing (#670): standard; false with `?holddress=off`. */
 	readonly holdDress?: boolean;
+	/** The closed doors where the roads meet the walls (#863): standard; false with `?enddoors=off`. */
+	readonly endDoors?: boolean;
 }
 
 /** A post's or a trunk's box for the pilot on foot, by kind: a tree's trunk is this tall at scale 1. */

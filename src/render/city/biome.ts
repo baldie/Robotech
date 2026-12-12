@@ -17,6 +17,7 @@ import { createFarDoorView, type FarDoorView } from './farDoorView';
 import { CeilingLights, pickLightsOut } from '../../core/city/ceilingLights';
 import { pickHoldDress } from '../../core/city/holdDress';
 import { pickBridgeDoors } from '../../core/city/bridgeDoor';
+import { pickEndDoors } from '../../core/city/endDoors';
 import type { Box } from '../../core/collision/proxy';
 import { withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
@@ -323,6 +324,8 @@ export function loadCityBiome(
 	const ruinsOn = pickRuins(search);
 	// The hold dressed as a ship's inside (#670): standard, `?holddress=off` the kill switch.
 	const holdDressOn = pickHoldDress(search);
+	// Closed doors where the roads meet the hold's walls (#863): standard, `?enddoors=off` the kill switch.
+	const endDoorsOn = pickEndDoors(search);
 	const shell = createCity(scene, shellLayout(layout), {
 		lowPower,
 		look,
@@ -330,6 +333,7 @@ export function loadCityBiome(
 		holdDress: holdDressOn,
 		// A door where each bridge meets a building (#866): standard, `?bridgedoors=off` the kill switch.
 		bridgeDoors: pickBridgeDoors(search),
+		endDoors: endDoorsOn,
 		// Every building inside (#629): windows that show the rooms behind them.
 		see: pickAllInteriors(search)
 	});
@@ -389,9 +393,12 @@ export function loadCityBiome(
 					: null
 			})
 		: null;
-	const proxies = cityProxies(layout, evacuation.cars, { holdDress: holdDressOn });
+	const proxies = cityProxies(layout, evacuation.cars, {
+		holdDress: holdDressOn,
+		endDoors: endDoorsOn
+	});
 	// City breakables (#413): a car breaks and slows the craft, so it is no wall to it.
-	const solidOptions = { cars: !breakable, holdDress: holdDressOn };
+	const solidOptions = { cars: !breakable, holdDress: holdDressOn, endDoors: endDoorsOn };
 	const solid = breakable ? cityProxies(layout, evacuation.cars, solidOptions) : proxies;
 	const collider = cityCollider(layout, graze, evacuation.cars, solidOptions);
 	// The pilot on foot breaks nothing (#412): every car, post and trunk stops

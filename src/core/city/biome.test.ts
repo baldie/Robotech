@@ -1,4 +1,5 @@
-import { holdDress, holdDressSolids } from './holdDress';
+import { endDoors, endDoorSolids } from './endDoors';
+import { holdDress, holdDressSolids, holdWalls } from './holdDress';
 import { describe, expect, it } from 'vitest';
 import { rotateVector } from '../math';
 import { defaultGrazeTuning } from '../collision/graze';
@@ -121,6 +122,8 @@ describe('the city collision', () => {
 				parkedCars(city).length +
 				// The hold's dressing (#670): what stands out of the walls and hangs deep.
 				holdDressSolids(holdDress(city)).length +
+				// The roads' closed doors in the walls (#863).
+				endDoorSolids(holdWalls(), endDoors(city, holdWalls())).length +
 				6
 		);
 	});

@@ -25,6 +25,7 @@ import { seeded } from '../breach/random';
 import { ceilingBreach } from '../arrival/ceiling';
 import { WALL_BREACH, wallBreach } from '../arrival/wall';
 import { CITY, PILASTER, pilasters, WINDOW_DEPTH, type CityLayout } from './layout';
+import { END_DOOR, endDoors } from './endDoors';
 import { groundAt, levelsOf } from './levels';
 
 /** The hold dressing (#670): standard, `?holddress=off` the kill switch. */
@@ -295,6 +296,15 @@ function keepClear(layout: CityLayout, walls: readonly WallRun[]): Keep[][] {
 				const z = sp.z + Math.cos(sp.yaw) * sp.length * k;
 				through(x, z, hw.width / 2 + 14, hw.y + 40);
 			}
+	// The closed doors where the streets run into the end wall (#863): no piece stands across a road.
+	for (const d of endDoors(layout, walls))
+		if (d.road !== 'highway')
+			keep[d.wall]!.push({
+				s0: d.s - d.half - END_DOOR.jamb - 2,
+				s1: d.s + d.half + END_DOOR.jamb + 2,
+				y0: 0,
+				y1: d.y1 + END_DOOR.lintel + 2
+			});
 	const tram = levelsOf(layout).tram;
 	if (tram) {
 		through(tram.x0, tram.z, 24, 80);
@@ -302,6 +312,9 @@ function keepClear(layout: CityLayout, walls: readonly WallRun[]): Keep[][] {
 	}
 	return keep;
 }
+
+/** A street's closed door and its berth reach this high over the road (#863): what climbs the wall starts above. */
+const DOOR_ABOVE = END_DOOR.streetClear + END_DOOR.lintel + 2.5;
 
 const clearOf = (keep: readonly Keep[], s0: number, s1: number, y0: number, y1: number) =>
 	keep.every((k) => s1 <= k.s0 || s0 >= k.s1 || y1 <= k.y0 || y0 >= k.y1);
@@ -442,7 +455,9 @@ export function holdDress(layout: CityLayout): HoldDress {
 				const span = rs.reduce((a, r) => a + r * 2 + 1.2, 0);
 				const s0 = between(rnd, b0 + 8, b1 - 8 - span);
 				const foot = footOf(w, s0);
-				const y0 = rnd() < 0.3 ? between(rnd, 20, 60) : foot;
+				let y0 = rnd() < 0.3 ? between(rnd, 20, 60) : foot;
+				// Over a road's closed door (#863), the bundle starts above its lintel.
+				if (!free(wi, s0, s0 + span, y0, ceiling)) y0 = Math.max(y0, foot + DOOR_ABOVE);
 				if (free(wi, s0, s0 + span, y0, ceiling)) {
 					let s = s0;
 					const tone = Math.floor(rnd() * 6) as PipeTone;
