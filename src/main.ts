@@ -8,7 +8,15 @@ import { CITY_FLOOR } from './core/guardian/floor';
 import { pickFighterShape } from './core/collision/fighterShape';
 import { hullProxies } from './core/collision/sdf1b';
 import { pickSpawn } from './core/sdf1';
-import { interpolatePose, chaseCamera, type ChaseView } from './core/camera/chase';
+import {
+	interpolatePose,
+	boxCaster,
+	chaseCamera,
+	clipBoom,
+	pickCamClip,
+	type BoomCast,
+	type ChaseView
+} from './core/camera/chase';
 import { leanOrientation, stepLean } from './core/camera/roll';
 import {
 	canReplay,
@@ -527,6 +535,8 @@ let muffleHome: { world: RoamRules['world']; building: number } | null = null;
 const shipHitsOn = pickShipHits(search);
 // The MIA camera turns to face the intruder whose shot killed you (#771, standard): `?miaturn=off` is its kill switch.
 const miaTurnOn = pickMiaTurn(search);
+// The chase camera pulls in at walls (#864, standard): `?camclip=off` is its kill switch.
+const camClipOn = pickCamClip(search);
 // The blast doors on the end wall sound as they open (#658, standard): `?doorsfx=off` is its kill switch.
 const blastDoorsOn = pickBlastDoors(search);
 // David's shield hit (#720, standard) on each hit the shield absorbs: `?shieldsfx=off` is its kill switch.
@@ -1251,6 +1261,10 @@ let run = createRun(rules, 'title');
 if (startArriving) run = facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150));
 run = stageRepair(stageSpare(run));
 let camera: ChaseView | null = null;
+/** The boom's reach last frame, craft to eye (#864); null after a cut. */
+let boomReach: number | null = null;
+/** The city's solids filed for the boom's cast (#864), made the first frame in each city. */
+let boomCast: { solid: readonly unknown[]; cast: BoomCast } | null = null;
 /** The camera let go of the fighter for the arrival (#200, #343), set as the hold starts. */
 let holdAt: Hold | null = null;
 let lean = 0;
@@ -2745,6 +2759,8 @@ engine.runRenderLoop(() => {
 	);
 	// A reset clears the chase camera: the motes take the jump as a cut (#154).
 	game.motes.frame(fxDt, camera === null);
+	// ...and the boom's pull-in (#864) takes it as a cut.
+	if (camera === null) boomReach = null;
 	// Slipstream (#267): the streaks lengthen with the wake.
 	const wake = rules.slipstream ? (run.wake ?? 0) : 0;
 	if (rules.slipstream) game.motes.stretch(stretchedBy(wake, prefersReducedMotion()));
@@ -3146,10 +3162,20 @@ engine.runRenderLoop(() => {
 			down === null,
 		frozen || paused ? 0 : fxDt
 	);
-	const view = graze.frame(
+	const shaken = graze.frame(
 		shipShiver(shakeView(catapultShudder(run.intro, accumulator.carry, shudder), eye), shipHitS),
 		fxDt
 	);
+	// The chase camera kept out of the city's walls, ceiling and decks (#864), in
+	// every form; not on the arrival's way down through the ceiling, nor on foot.
+	let view = shaken;
+	if (camClipOn && cityNow && !run.arrival && !run.intro && !run.foot) {
+		if (boomCast?.solid !== cityNow.solid)
+			boomCast = { solid: cityNow.solid, cast: boxCaster(cityNow.solid) };
+		const clip = clipBoom(shaken, pose.position, boomCast.cast, boomReach, fxDt);
+		view = clip.view;
+		boomReach = clip.reach;
+	} else boomReach = null;
 	gunView.frame(frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
 	intruderGunView.frame(frozen || paused ? 0 : fxDt, view.eye, pixelAngle());
 	bigBoom?.view.frame(fxClock, view.eye);
