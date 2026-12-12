@@ -15,11 +15,34 @@
  * boombox, ink-outlined, 1.3 rem, steady (never blinking: it is no alarm),
  * a touch see-through. The look is in src/ui/theme.css, the place style.css.
  * `?shopmark=off` is the debug kill switch.
+ *
+ * The targeting beacon (#998) is marked the same way: every kind the radar
+ * always shows (core/onfoot/loot ALWAYS_SHOWN) has its flight mark here, so
+ * it can be found from the cockpit in every form as from the scope on foot.
+ * The beacon's is the radar's mint X: on its shelf, lying where it was
+ * dropped, and planted on its roof until the strike is over. Carried, it is
+ * with the pilot, and the pilot carries it on foot only.
  */
+import type { BeaconPhase } from '../../core/beacon/beacon';
 import type { CassettePhase } from '../../core/cassette/cassette';
+import type { RadarKind } from '../../core/onfoot/loot';
 import { placeMarker, type Projected } from './targetMarker';
 
-export type ShopMarkKind = 'disc' | 'stereo';
+export type ShopMarkKind = 'disc' | 'stereo' | 'beacon';
+
+/**
+ * Each kind the radar always shows (#998), and its mark from the cockpit:
+ * none for the spare Veritech, which waits only while the pilot is out of one
+ * (from the cockpit it is never sought).
+ */
+export const FLIGHT_MARK: Readonly<Partial<Record<RadarKind, ShopMarkKind | null>>> = {
+	cassette: 'disc',
+	stereo: 'stereo',
+	beacon: 'beacon',
+	spare: null
+};
+
+export const SHOP_MARK_KINDS: readonly ShopMarkKind[] = ['disc', 'stereo', 'beacon'];
 
 /** False for `?shopmark=off`, the debug kill switch. */
 export function pickShopMarks(search: string): boolean {
@@ -27,15 +50,28 @@ export function pickShopMarks(search: string): boolean {
 	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
-/** What is marked: while flying in a run that goes on, the disc till taken, the stereo till it plays or falls. */
+/**
+ * What is marked: while flying in a run that goes on, the disc till taken, the
+ * stereo till it plays or falls, and the beacon (#998) till it is spent,
+ * unless the pilot carries it.
+ */
 export function shopMarks(
 	phase: CassettePhase | null | undefined,
-	{ flying, ended = false }: { flying: boolean; ended?: boolean }
+	{
+		flying,
+		ended = false,
+		beacon = null
+	}: { flying: boolean; ended?: boolean; beacon?: BeaconPhase | null }
 ): ShopMarkKind[] {
-	if (!flying || ended || !phase) return [];
-	if (phase === 'shelf') return ['disc', 'stereo'];
-	if (phase === 'carried' || phase === 'dropped') return ['stereo'];
-	return [];
+	if (!flying || ended) return [];
+	const out: ShopMarkKind[] =
+		phase === 'shelf'
+			? ['disc', 'stereo']
+			: phase === 'carried' || phase === 'dropped'
+				? ['stereo']
+				: [];
+	if (beacon === 'shelf' || beacon === 'dropped' || beacon === 'planted') out.push('beacon');
+	return out;
 }
 
 /** The element a mark writes to (a fake one in the tests). */
@@ -53,7 +89,7 @@ export function createShopMarks(
 		ShopMarkKind,
 		{ el: El; said: string; left: string; top: string; angle: string }
 	>();
-	for (const kind of ['disc', 'stereo'] as const) {
+	for (const kind of SHOP_MARK_KINDS) {
 		const el = make(kind);
 		if (!el) continue;
 		el.hidden = true;
@@ -83,7 +119,7 @@ export function createShopMarks(
 	};
 }
 
-/** The two marks' elements on `parent`, made in the page. */
+/** The marks' elements on `parent`, made in the page. */
 export function shopMarkElement(parent: HTMLElement) {
 	return (kind: ShopMarkKind): HTMLElement => {
 		const el = parent.ownerDocument.createElement('div');

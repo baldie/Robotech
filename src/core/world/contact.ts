@@ -314,6 +314,7 @@ const supplyRow = (pilot: Rule): Row => ({
 	battloid: SUPPLY_MEETS.walker,
 	parked: SUPPLY_MEETS.parked,
 	pilot,
+	rider: RIDING,
 	car: SUPPLY_MEETS.still,
 	regult: SUPPLY_MEETS.foe,
 	glaug: SUPPLY_MEETS.foe,
@@ -430,6 +431,8 @@ export const CONTACT: ContactTable = table({
 		regult: 'push',
 		glaug: 'push',
 		queadluun: 'push',
+		// The supplies lie in the street under the beam (#987).
+		...toSupplies(RIDING),
 		world: { own: 'onfoot/tram ridingPilot: carried in the car along the beam (#932)' }
 	},
 	spaceIntruder: {
