@@ -144,6 +144,21 @@ export interface Strike {
 	readonly landed: number;
 	/** The clock it starts back at, once the last round is down; then it walks home. */
 	readonly backAt: number | null;
+	/**
+	 * The strike as a cutscene (#1030, core/beacon/cutscene): the clock the cut
+	 * starts at, and the hatch it comes up through (`from` and `post` both its
+	 * centre). Absent: the walk-out strike of #927 (`?destroidcut=off`).
+	 */
+	readonly cut?: StrikeCut;
+}
+
+/** The cutscene's own facts (#1030): when it starts, the hatch's street, the Monster's first heading. */
+export interface StrikeCut {
+	readonly at: number;
+	/** The hatch's street on plan (radians about +y, 0 = +z). */
+	readonly yaw: number;
+	/** Which way the Monster faces as the lift brings it up, before it turns to the beacon. */
+	readonly from: number;
 }
 
 export interface Beacon {
