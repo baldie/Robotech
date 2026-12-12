@@ -475,6 +475,8 @@ export interface Quarry {
 	readonly parked?: Vec3 | null;
 	/** This quarry is the parked machine itself, spotted (#451): it charges it, whatever its mood. */
 	readonly wreck?: boolean;
+	/** Kneeling behind cars it flipped (#704): their shelters (guardian/flipCar). Absent: none. */
+	readonly behind?: readonly Box[];
 }
 
 /** A round or a shell it fired this step: from its guns to where it lands, for the tracers and the street. */
@@ -597,13 +599,18 @@ export function startRoam(lead: Lead, rules: RoamRules, salt = 0): Lead {
 
 /** Whether a pilot at `p` is under a roof: inside a building's lot, below its top. */
 export function sheltered(w: RoamWorld, p: Vec3): boolean {
+	return shelterOf(w, p) >= 0;
+}
+
+/** The building a pilot at `p` is under the roof of (as `sheltered` reads it), or -1. */
+export function shelterOf(w: RoamWorld, p: Vec3): number {
 	for (const k of buildingsNear(w, p.x, p.z)) {
 		const b = w.buildings[k]!;
 		const { lot } = b;
 		if (p.x > lot.x0 + 0.5 && p.x < lot.x1 - 0.5 && p.z > lot.z0 + 0.5 && p.z < lot.z1 - 0.5)
-			return p.y < b.top - 1;
+			return p.y < b.top - 1 ? k : -1;
 	}
-	return false;
+	return -1;
 }
 
 /** How squarely, 0-1, a Veritech's nose is on it: inside 30 degrees, and closer is more. */

@@ -311,6 +311,23 @@ nav button:focus-visible::before,
 #repair-radial.plain .cap {
 	fill-opacity: 0.5;
 }
+/* The Use prompt (#920): no ring round the cap until a hold fills it, and the
+   action's words in the HUD's own type, paper white, ink-edged like the
+   letter so they read over sky or street. */
+#repair-radial.bare :is(.edge, .track, .fill) {
+	display: none;
+}
+#repair-radial .say {
+	font-family: var(--ui-font);
+	font-weight: 800;
+	font-size: clamp(1rem, 3vmin, 1.4rem);
+	line-height: 1;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--ui-paper);
+	-webkit-text-stroke: var(--ui-ink-width) var(--ui-ink);
+	paint-order: stroke fill;
+}
 /* The repair kit (#620): render/city/depotView's toolkit drawn flat in its own
    colours (DEPOT_LOOK: the red steel box, its handle the supplies' dark grey),
    the lid a shade lighter where the light falls on it, a grey latch on the
@@ -495,9 +512,10 @@ nav button:focus-visible::before,
 	background: var(--ui-phos);
 	box-shadow: 0 0 0 var(--ui-ink-width) var(--ui-ink);
 }
+/* The gun reticle: its size comes from ui/hud/reticleSize (#837). */
 #reticle {
-	width: 1.4rem;
-	height: 1.4rem;
+	width: var(--reticle-size, 2.8rem);
+	height: var(--reticle-size, 2.8rem);
 	background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none'%3E%3Cpath d='M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6' stroke='%23000' stroke-width='4'/%3E%3Cpath d='M2 8V2h6M16 2h6v6M22 16v6h-6M8 22H2v-6' stroke='%238dffa8' stroke-width='1.6'/%3E%3C/svg%3E")
 		center / contain no-repeat;
 }

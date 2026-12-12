@@ -19,6 +19,7 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { RenderTargetTexture } from '@babylonjs/core/Materials/Textures/renderTargetTexture';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
+import { craftStandIns, shadowOnly } from './casters';
 
 export interface CanopyLook {
 	readonly id: CanopyId;
@@ -91,8 +92,17 @@ export function tuneCanopy(
 		.map((mesh) => mesh.material as PBRMaterial)
 		.filter((material, i, all) => all.indexOf(material) === i);
 	if (glass.length === 0) return () => {};
-	const own = fighter.filter((mesh) => !refracts(mesh));
+	const parts = fighter.filter((mesh) => !refracts(mesh));
+	// The fighter's own meshes, and the snapshot drawn for them while it holds a
+	// pose (#795): the target minds the layer mask, so it sees what the camera does.
+	let own = parts;
+	let standIns: AbstractMesh[] = [];
 	const observer = scene.onBeforeRenderObservable.add(() => {
+		const now = craftStandIns(scene);
+		if (now.size !== standIns.length || standIns.some((mesh) => !now.has(mesh))) {
+			standIns = [...now];
+			own = [...parts, ...standIns];
+		}
 		for (const material of glass) {
 			const target = material.subSurface.refractionTexture;
 			if (!(target instanceof RenderTargetTexture)) continue;
@@ -103,6 +113,11 @@ export function tuneCanopy(
 			const list = target.renderList;
 			if (list && list !== own) {
 				for (const mesh of skip) {
+					const i = list.indexOf(mesh);
+					if (i >= 0) list.splice(i, 1);
+				}
+				// Meshes only a shadow pass draws (#795): the background never had them.
+				for (const mesh of shadowOnly(scene)) {
 					const i = list.indexOf(mesh);
 					if (i >= 0) list.splice(i, 1);
 				}

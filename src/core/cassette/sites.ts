@@ -13,12 +13,13 @@
 // origins (tools/assets/kits `origin: 'pack'`), so a spot among them cannot
 // be trusted (a first try put the disc under a laptop riser).
 import { seeded } from '../breach/random';
-import type { CityLayout, Rect, Sign } from '../city/layout';
+import { CITY, WINDOW_DEPTH, type CityLayout, type Rect, type Sign } from '../city/layout';
 import { streetDoorsOf, type StreetDoor } from '../city/interior';
 import { itemSize, type ItemRef } from '../city/kits';
 import { spread } from '../city/placement';
 import { lotOnLegs } from '../city/reach';
-import type { Vec3 } from '../math';
+import { rotateVector, type Vec3 } from '../math';
+import type { Box } from '../collision/proxy';
 import { CASSETTE, type CassetteTuning } from './cassette';
 
 /** The signs a record store goes by (#655): RECORDS is one of the city's shop signs. */
@@ -178,4 +179,79 @@ function pickSites(layout: CityLayout, t: CassetteTuning, signed: boolean): Cass
 		store: shopAt(store.id, store.found, t.tapeIn),
 		stereo: shopAt(stereo.id, stereo.found, t.stereoIn)
 	};
+}
+
+/** How many standing spots before the stereo holdSpots finds: a wave is three at most. */
+export const HOLD_SPOTS = 6;
+
+/** Whether a column `r` round (x, z), from `y0` up `tall` metres, misses box `b`. */
+function columnClear(b: Box, x: number, z: number, y0: number, tall: number, r: number): boolean {
+	const q = b.orientation;
+	const inv = { x: -q.x, y: -q.y, z: -q.z, w: q.w };
+	// Its height, whatever way it is turned: the corners' reach up and down.
+	const up = rotateVector(q, { x: 0, y: 1, z: 0 });
+	const ax = rotateVector(q, { x: 1, y: 0, z: 0 });
+	const az = rotateVector(q, { x: 0, y: 0, z: 1 });
+	const h = Math.abs(ax.y) * b.half.x + Math.abs(up.y) * b.half.y + Math.abs(az.y) * b.half.z;
+	if (b.center.y + h <= y0 || b.center.y - h >= y0 + tall) return true;
+	// On plan, in the box's own frame: the nearest of it to the column's axis.
+	const l = rotateVector(inv, { x: x - b.center.x, y: 0, z: z - b.center.z });
+	const dx = Math.max(0, Math.abs(l.x) - b.half.x);
+	const dz = Math.max(0, Math.abs(l.z) - b.half.z);
+	return Math.hypot(dx, dz) >= r;
+}
+
+/**
+ * Where the song's held Zentraedi stand (#786): on the street before the
+ * stereo's shop, best first, their soles on the street (y 0, as guide/roam has them).
+ * The best is `holdOut` out from its door; the rest go along the street from
+ * it, then a little nearer the far kerb or the shop, `holdSpread` apart. Each
+ * keeps `holdClear` of ground round it, `holdTall` high, clear of every one of
+ * `solids` (the city's boxes: buildings, cars, posts, gantries, decks; not the
+ * hold's slabs) and of the others, inside the hold. At most HOLD_SPOTS; none
+ * if no ground near the door is clear (then cassette holdPoint).
+ */
+export function holdSpots(
+	sites: CassetteSites,
+	solids: readonly Box[],
+	t: CassetteTuning = CASSETTE
+): Vec3[] {
+	const { door, out } = sites.stereo;
+	const mx = (door.a[0] + door.b[0]) / 2;
+	const mz = (door.a[1] + door.b[1]) / 2;
+	// The street, where guide/roam keeps a walker's soles (the shop's floor is a kerb higher).
+	const y = 0;
+	const r = t.holdClear;
+	// Only the boxes near the shop's front matter.
+	const reach = t.holdOut + 6 * t.holdSpread;
+	const near = solids.filter(
+		(b) =>
+			Math.hypot(b.center.x - mx, b.center.z - mz) <=
+			reach + Math.hypot(b.half.x, b.half.y, b.half.z)
+	);
+	const inside = (x: number, z: number) =>
+		x > CITY.x0 + r && x < CITY.x1 - WINDOW_DEPTH - r && z > CITY.z0 + r && z < CITY.z1 - r;
+	const candidates: { at: Vec3; cost: number }[] = [];
+	const quarter = t.holdSpread / 4;
+	for (let o = -8; o <= 8; o++) {
+		const outward = t.holdOut + o * (quarter / 2);
+		if (outward < r) continue;
+		for (let a = -24; a <= 24; a++) {
+			const along = a * quarter;
+			const x = mx + out.x * outward - out.z * along;
+			const z = mz + out.z * outward + out.x * along;
+			// Along the street is cheap; off its middle, toward a kerb, dearer.
+			candidates.push({ at: { x, y, z }, cost: Math.abs(along) + 3 * Math.abs(o * (quarter / 2)) });
+		}
+	}
+	candidates.sort((p, q) => p.cost - q.cost);
+	const spots: Vec3[] = [];
+	for (const { at } of candidates) {
+		if (spots.length >= HOLD_SPOTS) break;
+		if (!inside(at.x, at.z)) continue;
+		if (spots.some((p) => Math.hypot(p.x - at.x, p.z - at.z) < t.holdSpread)) continue;
+		if (!near.every((b) => columnClear(b, at.x, at.z, y + 0.05, t.holdTall, r))) continue;
+		spots.push(at);
+	}
+	return spots;
 }

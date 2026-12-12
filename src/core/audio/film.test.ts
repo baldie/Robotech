@@ -60,7 +60,7 @@ const CLEANER = [
 ];
 
 describe("David's film clips (#310)", () => {
-	it('lists the ten files he supplied, and his thirteen cleaner ones (#728), by name', () => {
+	it('lists the ten files he supplied, his thirteen cleaner ones (#728), and his lift chime (#867), by name', () => {
 		expect(Object.keys(FILM_CLIPS).sort()).toEqual(
 			[
 				'actuator',
@@ -73,7 +73,8 @@ describe("David's film clips (#310)", () => {
 				'machine_gun_fire',
 				'mech_footstep',
 				'sdf1_alarm',
-				...CLEANER
+				...CLEANER,
+				'elevator_has_arrived'
 			].sort()
 		);
 	});
@@ -135,7 +136,15 @@ describe('David’s cleaner effects (#728)', () => {
 		expect(PREVIOUS_SFX.uses.transform.clips).toEqual(['actuator']);
 		expect(PREVIOUS_SFX.uses.kill.clips).toEqual(['big_explosion', 'big_explosion2']);
 		expect(PREVIOUS_SFX.uses.takeoff.clips).toEqual([]);
+		expect(PREVIOUS_SFX.uses.hop.clips).toEqual([]);
 		expect(PREVIOUS_SFX.footstep.clip).toBe('mech_footstep');
+	});
+});
+
+describe('the Battloid thruster hop (#742)', () => {
+	it('pushes off on David’s two jumps in turn, at a battle pod’s jump level', () => {
+		expect(FILM_USES.hop.clips).toEqual(['mech_jump_1', 'mech_jump_2']);
+		expect(FILM_USES.hop.lufs).toBe(FILM_USES.foeJump.lufs);
 	});
 });
 

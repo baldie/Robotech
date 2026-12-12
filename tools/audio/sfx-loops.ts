@@ -2,11 +2,12 @@
  * The engine loops (#92), the intruder's (#145) and the battle ambience (#228): which master each is cut from and how;
  * and the one-shots (#168, the whoosh #228), encoded whole. Shared by
  * tools/audio/encode-sfx.ts, which encodes them with ffmpeg, and by
- * sfx-loops.test.ts, which checks the committed loops.json and encoded files
+ * sfx-loops.test.ts and sfx-loops.bake.test.ts, which check the committed loops.json and encoded files
  * against this arithmetic without ffmpeg.
  */
 import { DOOR_CLIP_NAMES, DOOR_HEADROOM_DB } from '../../src/core/audio/doors';
 import { BLAST_CLIP, BLAST_HEADROOM_DB } from '../../src/core/audio/blastDoors';
+import { OVERHEAT_CLIP_NAMES, OVERHEAT_HEADROOM_DB } from '../../src/core/audio/overheat';
 import { REPAIR_CLIP } from '../../src/core/audio/repair';
 import { STEP_CLIP_NAMES } from '../../src/core/audio/steps';
 import { BURNER_HEADROOM_DB } from '../../src/core/audio/engine';
@@ -195,7 +196,21 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
 	// David's repair (#754), his own file: 3.28 s, 48 kHz stereo, true peak
 	// -3.2 dBFS, near silent at both ends. Encoded as supplied; the game loops
 	// it whole while the hold repairs (core/audio/repair).
-	{ name: REPAIR_CLIP.name, master: `${REPAIR_CLIP.name}.wav` }
+	{ name: REPAIR_CLIP.name, master: `${REPAIR_CLIP.name}.wav` },
+	// David's gun overheat (#799), his own files: the barrel's overheat (2 s,
+	// true peak -1.6 dBFS) and the trigger pulled while it cools (0.49 s, true
+	// peak -0.6 dBFS). Encoded OVERHEAT_HEADROOM_DB down; core/audio/overheat
+	// gives it back.
+	...OVERHEAT_CLIP_NAMES.map((name) => ({
+		name,
+		master: `${name}.wav`,
+		gainDb: -OVERHEAT_HEADROOM_DB
+	})),
+	// David's lift arrival chime (#867), supplied by him: 2 s, 48 kHz stereo,
+	// true peak -2.8 dBFS, silent after about 1.3 s. Encoded as supplied; it
+	// plays as a film clip (core/audio/film FILM_USES.liftChime), so it is kept
+	// out of SFX_FILM's Ogg-to-AAC pass below.
+	{ name: 'elevator_has_arrived', master: 'elevator_has_arrived.wav' }
 ];
 
 /**
@@ -203,9 +218,12 @@ export const SFX_ONESHOTS: readonly SfxOneShot[] = [
  * own master and ships as it is, never re-encoded (a second Vorbis pass would
  * only lose quality). encode-sfx.ts encodes the AAC copy from it, `<name>.m4a`,
  * for Safari and iOS, at FILM_AAC_BITRATE: the masters are about 112 kb/s,
- * so more would only spend bytes.
+ * so more would only spend bytes. A film clip supplied as a WAV (#867's lift
+ * chime) is a one-shot instead: both its codecs are encoded from the WAV.
  */
-export const SFX_FILM: readonly FilmClip[] = FILM_CLIP_NAMES;
+export const SFX_FILM: readonly FilmClip[] = FILM_CLIP_NAMES.filter(
+	(name) => !SFX_ONESHOTS.some((shot) => shot.name === name)
+);
 export const FILM_AAC_BITRATE = '128k';
 
 /** Vorbis's long-block hop and AAC's frame: both 1024 samples. */

@@ -10,6 +10,9 @@ import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imagePro
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { Scene } from '@babylonjs/core/scene';
 import { bakeCube } from '../cube';
+import { cascadesSampled } from './cascadeCull';
+import { createCasterStandIn, type CasterStandIn } from './standIn';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { neutralEnvironment } from '../environment';
 import { paintBackdrop } from '../sky/backdrop';
 import type { Vec3 } from '../vec3';
@@ -30,6 +33,11 @@ export interface Lighting {
 	readonly shadows: ShadowBudget | null;
 	/** Lets these meshes cast shadows and receive them. */
 	shade(meshes: readonly AbstractMesh[]): void;
+	/**
+	 * The craft's parts, hung under `root`, cast through one stand-in while
+	 * they hold a pose (#795, standIn.ts); replaces the last craft's. Shade them first.
+	 */
+	standIn(meshes: readonly AbstractMesh[], root: TransformNode): void;
 }
 
 /** Texels a face of the sky environment cube: it only has to carry broad colour. */
@@ -75,7 +83,7 @@ export function createLighting(
 		const key = new HemisphericLight('key', new Vector3(0.7, 1, -0.45), scene);
 		key.intensity = 1.1;
 		key.groundColor = new Color3(0.28, 0.31, 0.4);
-		return { look, shadows: null, shade: () => undefined };
+		return { look, shadows: null, shade: () => undefined, standIn: () => undefined };
 	}
 
 	const sun = new DirectionalLight('sun', toward(SUN_DIRECTION), scene);
@@ -105,7 +113,8 @@ export function createLighting(
 				device.shadows ?? null
 			)
 		: null;
-	if (!budget || !look.shadows) return { look, shadows: null, shade: () => undefined };
+	if (!budget || !look.shadows)
+		return { look, shadows: null, shade: () => undefined, standIn: () => undefined };
 
 	const shadows = new CascadedShadowGenerator(budget.mapSize, sun);
 	shadows.numCascades = budget.cascades;
@@ -122,6 +131,7 @@ export function createLighting(
 	shadows.bias = 0.006;
 	shadows.normalBias = 0.05;
 	shadows.setDarkness(look.shadows.darkness);
+	const casters = cullUnsampledCascades(scene, shadows);
 	return {
 		look,
 		shadows: budget,
@@ -130,6 +140,78 @@ export function createLighting(
 				shadows.addShadowCaster(mesh, false);
 				mesh.receiveShadows = true;
 			}
+		},
+		standIn(meshes, root) {
+			casters.standIn?.dispose();
+			casters.standIn = createCasterStandIn(scene, root, meshes, (mesh) =>
+				mesh.subMeshes.every((sub) => shadows.isReady(sub, false, false))
+			);
 		}
 	};
+}
+
+/**
+ * Draws no casters into a cascade no receiver in view can sample (#795,
+ * cascadeCull.ts): the same pixels, without the passes nothing reads. The
+ * receivers are this frame's active meshes that take shadows (render targets
+ * draw after the active meshes are chosen), each by its world box's deepest
+ * corner in view space.
+ */
+function cullUnsampledCascades(
+	scene: Scene,
+	shadows: CascadedShadowGenerator
+): { standIn: CasterStandIn | null } {
+	const casters: { standIn: CasterStandIn | null } = { standIn: null };
+	const map = shadows.getShadowMap();
+	if (!map) return casters;
+	// Babylon's own split, as its shaders read it (cascadedShadowGenerator _splitFrustum).
+	const csm = shadows as unknown as {
+		_viewSpaceFrustumsZ: number[];
+		_frustumLengths: number[];
+	};
+	const corner = new Vector3();
+	let frame = -1;
+	let sampled = shadows.numCascades;
+	const none: AbstractMesh[] = [];
+	// The casters with the craft's parts swapped for its stand-in, made again each frame it holds.
+	const swapped: AbstractMesh[] = [];
+	let swappedAt = -1;
+	const casterList = (): AbstractMesh[] | null => {
+		const standIn = casters.standIn?.mesh ?? null;
+		if (!standIn) return null;
+		if (swappedAt !== scene.getRenderId()) {
+			swappedAt = scene.getRenderId();
+			swapped.length = 0;
+			for (const m of map.renderList ?? []) if (!casters.standIn!.parts.has(m)) swapped.push(m);
+			swapped.push(standIn);
+		}
+		return swapped;
+	};
+	map.getCustomRenderList = (layer) => {
+		const camera = scene.activeCamera;
+		if (layer === 0 || !camera || !csm._viewSpaceFrustumsZ || !csm._frustumLengths)
+			return casterList();
+		if (scene.getRenderId() !== frame) {
+			frame = scene.getRenderId();
+			const view = camera.getViewMatrix();
+			let farthest = -Infinity;
+			const active = scene.getActiveMeshes();
+			for (let i = 0; i < active.length; i++) {
+				const mesh = active.data[i]!;
+				if (!mesh.receiveShadows) continue;
+				for (const v of mesh.getBoundingInfo().boundingBox.vectorsWorld) {
+					Vector3.TransformCoordinatesToRef(v, view, corner);
+					if (corner.z > farthest) farthest = corner.z;
+				}
+			}
+			sampled = cascadesSampled(
+				csm._viewSpaceFrustumsZ,
+				csm._frustumLengths,
+				shadows.cascadeBlendPercentage,
+				farthest
+			);
+		}
+		return layer < sampled ? casterList() : none;
+	};
+	return casters;
 }

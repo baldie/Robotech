@@ -7,8 +7,10 @@ import {
 	LOOT_LOOK,
 	lootOfSupply,
 	lootRgb,
+	cassetteLoot,
 	nearestLoot,
 	pickLootBeams,
+	takesBeam,
 	pickRadarLoot,
 	type LootPoint
 } from './loot';
@@ -161,5 +163,72 @@ describe('the pickups by kind (#556)', () => {
 			'mid',
 			'far'
 		]);
+	});
+});
+
+describe('only what can be picked up gets a beam (#896)', () => {
+	const eye = { x: 0, y: 0, z: 0 };
+	const tape = cassetteLoot({ id: 'cassette.tape', x: 10, y: 0, z: 0 });
+	const stereo = cassetteLoot({ id: 'cassette.stereo', x: 20, y: 0, z: 0 });
+
+	it('never beams the stereo, which is used in place', () => {
+		expect(takesBeam(stereo)).toBe(false);
+		expect(nearestLoot([stereo], eye, 32, 500)).toEqual([]);
+		expect(nearestLoot([tape, stereo], eye, 32, 500).map((p) => p.id)).toEqual(['cassette.tape']);
+	});
+
+	it('never beams anything marked as used in place, whatever its kind', () => {
+		for (const kind of LOOT_KINDS) {
+			const p: LootPoint = { id: `fixed.${kind}`, kind, x: 5, y: 0, z: 0, inPlace: true };
+			expect(takesBeam(p)).toBe(false);
+			expect(nearestLoot([p], eye, 32, 500)).toEqual([]);
+		}
+	});
+
+	it('keeps every pickup beamed, Minmei’s disc included', () => {
+		expect(takesBeam(tape)).toBe(true);
+		for (const kind of LOOT_KINDS)
+			expect(takesBeam({ id: kind, kind, x: 0, y: 0, z: 0 })).toBe(true);
+	});
+});
+
+describe('every pickup gets a beam (#840)', () => {
+	const pickup = (id: string, x: number) => ({ id, x, y: 0, z: 0 });
+	// Building 0 stands, building 1 has fallen: its pickups' floors are rubble now.
+	const proto = {
+		known: (b: number) =>
+			b === 0 ? [pickup('0.1', 1), pickup('0.2', 2)] : b === 1 ? [pickup('1.1', 10)] : null,
+		loose: () => [pickup('1.1', 12)],
+		collected: new Set(['0.2'])
+	};
+	const fallen = (b: number) => b === 1;
+	it('is standard; ?beams=all-off falls back to the set before', async () => {
+		const { pickEveryBeam } = await import('./loot');
+		expect(pickEveryBeam('')).toBe(true);
+		expect(pickEveryBeam('?beams=all-off')).toBe(false);
+		expect(pickEveryBeam('?lootbeam=off')).toBe(true);
+	});
+	it('stands one on the rubble’s protoculture, none on what the fall buried', async () => {
+		const { protoculturePoints } = await import('./loot');
+		const points = protoculturePoints(proto, 3, fallen, true);
+		expect(points.map((p) => [p.id, p.x])).toEqual([
+			['0.1', 1],
+			['1.1', 12]
+		]);
+		expect(points.every((p) => p.kind === 'protoculture')).toBe(true);
+	});
+	it('with every beam off, is the set before: placed floors only', async () => {
+		const { protoculturePoints } = await import('./loot');
+		const points = protoculturePoints(proto, 3, fallen, false);
+		expect(points.map((p) => [p.id, p.x])).toEqual([
+			['0.1', 1],
+			['1.1', 10]
+		]);
+	});
+	it('never stands two on one pickup', async () => {
+		const { protoculturePoints } = await import('./loot');
+		const both = { ...proto, loose: () => [pickup('0.1', 1)] };
+		const ids = protoculturePoints(both, 3, () => false, true).map((p) => p.id);
+		expect(new Set(ids).size).toBe(ids.length);
 	});
 });
