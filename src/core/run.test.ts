@@ -11,7 +11,8 @@ import { createArcadeModel } from './flight/arcade';
 import { defaultTuning, type FlightModel } from './flight/model';
 import type { InputIntent } from './input/intent';
 import { defaultIntroTuning } from './intro/launch';
-import { add, dot, scale, sub } from './math';
+import { add, dot, length, scale, sub } from './math';
+import { RAM } from './collision/ram';
 import { defaultAutopilotTuning } from './mission/autopilot';
 import { NEW_SDF1_LAYOUT } from './mission/breach';
 import { DOORS_HOLD_MS, DOORS_MS } from './mission/doors';
@@ -2033,5 +2034,99 @@ describe('Battloid’s thruster hop in the run (#705)', () => {
 		const out = go(stood(r), player([0]), 60 * 2, r);
 		expect(out.hops).toBe(0);
 		expect(out.top).toBeCloseTo(defaultBattloidTuning.footHeight, 3);
+	});
+});
+
+describe('the craft and the space intruder collide (#903)', () => {
+	const flat = { x: 0, y: 0, z: 0, w: 1 };
+	/** The chase with the intruder flying a straight line from `start` along `heading` (unit). */
+	function chaseAlong(
+		start: { x: number; y: number; z: number },
+		heading: { x: number; y: number; z: number }
+	): MissionState {
+		const path = buildPath([
+			start,
+			add(start, scale(heading, 4000)),
+			add(start, scale(heading, 8000))
+		]);
+		return {
+			...createMission(),
+			phase: 'chase',
+			path,
+			travelled: 0,
+			breachAt: path.total * 2,
+			intruder: { position: start, orientation: lookRotation(heading), visible: true }
+		};
+	}
+	const full: RunInput = {
+		launch: () => false,
+		intent: () => ({ pitch: 0, yaw: 0, roll: 0, throttle: 1, boost: false })
+	};
+	const on = () =>
+		rules({ intro: null, ram: RAM, shield: { ...defaultShieldTuning }, intruderAi: null });
+	/** n steps from a craft at the origin flying +Z at `speed`: what happened. */
+	function collide(mission: MissionState, speed: number, n: number, r = on()) {
+		let run: Run = {
+			...createRun(r, 'title'),
+			mission,
+			missionBefore: mission,
+			craft: { position: { x: 0, y: 0, z: 0 }, orientation: flat, speed }
+		};
+		run = { ...run, craftBefore: run.craft };
+		let closest = Infinity;
+		let hits = 0;
+		let rams = 0;
+		for (let i = 0; i < n; i++) {
+			const step = stepRun(run, full, r);
+			run = step.run;
+			if (step.hit) hits++;
+			if (step.ram) rams++;
+			const foe = run.mission.intruder!.position;
+			closest = Math.min(closest, length(sub(run.craft.position, foe)));
+		}
+		return { run, closest, hits, rams };
+	}
+	const reach = defaultGrazeTuning.radius + RAM.foeRadius;
+	const headOn = () => chaseAlong({ x: 0, y: 0, z: 150 }, { x: 0, y: 0, z: -1 });
+
+	it('bounces them apart head-on, never overlapping, with one hit on both shields', () => {
+		const { run, closest, hits, rams } = collide(headOn(), 200, 30);
+		expect(closest).toBeGreaterThanOrEqual(reach - 1e-6);
+		expect(hits).toBe(1);
+		expect(rams).toBe(1);
+		// The player's shield took it; the intruder's health too.
+		expect(shieldFraction(run.shield, run.clock, defaultShieldTuning)).toBeLessThan(1);
+		expect(run.intruderHealth.left).toBeLessThan(run.intruderHealth.max);
+		// Each was bounced back the way it came.
+		expect(run.ram!.craftDrift.z).toBeLessThan(0);
+		expect(run.ram!.foeOffset.z).toBeGreaterThan(0);
+	});
+
+	it('costs more the faster they close', () => {
+		const hard = collide(headOn(), 200, 30).run;
+		// Overtaking it from behind: 200 against its 110, 90 m/s closing.
+		const soft = collide(chaseAlong({ x: 0, y: 0, z: 40 }, { x: 0, y: 0, z: 1 }), 200, 60).run;
+		const lost = (r: Run) => r.intruderHealth.max - r.intruderHealth.left;
+		expect(lost(soft)).toBeGreaterThan(0);
+		expect(lost(hard)).toBeGreaterThan(lost(soft) * 2);
+		const drained = (r: Run) => 1 - shieldFraction(r.shield, r.clock, defaultShieldTuning);
+		expect(drained(hard)).toBeGreaterThan(drained(soft) * 2);
+	});
+
+	it('flies through as before without the rule', () => {
+		const { closest, rams } = collide(headOn(), 200, 30, rules({ intro: null, intruderAi: null }));
+		expect(rams).toBe(0);
+		expect(closest).toBeLessThan(reach);
+	});
+
+	it('lets the knocked intruder ease back onto its own course', () => {
+		let { run } = collide(headOn(), 200, 30);
+		let peak = 0;
+		for (let i = 0; i < 300; i++) {
+			run = stepRun(run, full, on()).run;
+			peak = Math.max(peak, length(run.ram!.foeOffset));
+		}
+		expect(peak).toBeGreaterThan(5);
+		expect(length(run.ram!.foeOffset)).toBeLessThan(peak / 10);
 	});
 });

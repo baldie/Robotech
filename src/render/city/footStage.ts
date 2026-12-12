@@ -112,6 +112,12 @@ export interface FootStageOptions {
 	 * Veritech, drawn here while the pilot is out. Absent, #410's as ever.
 	 */
 	readonly all?: AllInsides | null;
+	/**
+	 * Every building's street doors from afar (#923): each doorway a shutter
+	 * draws here is left out of them, and the shutters draw whole, never faded
+	 * in, since the far door was already there. Absent, #420's fade as ever.
+	 */
+	readonly farDoors?: { near(keys: ReadonlySet<string>): void } | null;
 	/** Building destruction (#626): a hurt building's ceiling lights go out. Null, never. */
 	readonly lights?: CeilingLights | null;
 	/** Which model the pilot is drawn with (#649): David's TRELLIS pilot, or `?pilot=old`. */
@@ -186,6 +192,7 @@ export function createFootStage(
 		reserve = 0,
 		wrecks = false,
 		all = null,
+		farDoors = null,
 		lights = null,
 		pilot: pilotModel = 'trellis'
 	}: FootStageOptions = {}
@@ -298,6 +305,7 @@ export function createFootStage(
 		else city.door?.(null);
 		doors?.reset();
 		shutterView?.frame([]);
+		farDoors?.near(new Set());
 		sounds = [];
 		chimes = [];
 		ride.reset();
@@ -468,7 +476,10 @@ export function createFootStage(
 					return { key, door: n.door, d: n.d, dy: Math.abs(n.door.y0 - y), cut: cut.has(key) };
 				});
 				const step = doors.step(near, dtMs, shutterMax);
-				shutterView.frame(step.drawn);
+				// With the far doors (#923), the near shutter takes the doorway over from the one already there.
+				const drawn = farDoors ? step.drawn.map((d) => ({ ...d, alpha: 1 })) : step.drawn;
+				shutterView.frame(drawn);
+				farDoors?.near(new Set(drawn.slice(0, shutterMax).map((d) => d.key)));
 				sounds = step.sounds;
 			}
 			// The lift (#465): the building's, its doors on the pilot's floor, the ride's beats.

@@ -59,6 +59,20 @@ describe('the loot beams (#556)', () => {
 		beams.frame(list.slice(1), eye);
 		expect(beams.stats().triangles).toBe(2);
 	});
+
+	it('stands no beam on the stereo, which cannot be picked up (#896)', () => {
+		const beams = createLootBeams(new Scene(new NullEngine()), CITY_LOOK, false);
+		const stereo: LootPoint = {
+			...point(0, 10),
+			id: 'cassette.stereo',
+			kind: 'cassette',
+			inPlace: true
+		};
+		beams.frame([stereo], eye);
+		expect(beams.stats()).toEqual({ drawCalls: 0, triangles: 0 });
+		beams.frame([stereo, point(1, 20)], eye);
+		expect(beams.stats().triangles).toBe(2);
+	});
 });
 
 describe('the loot beam up close (#838)', () => {
