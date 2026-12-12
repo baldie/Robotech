@@ -42,6 +42,7 @@ import {
 	strikeShield,
 	holdShield,
 	refillStarts,
+	hitStrength,
 	watched,
 	touchShield,
 	raiseShield,
@@ -52,6 +53,7 @@ import {
 	type ShieldTuning
 } from './collision/shield';
 import { stepGravity, type GravityTuning } from './flight/gravity';
+import { collideCraft, driftOn, ramDamage, type RamTuning } from './collision/ram';
 import type { Box, Shape } from './collision/proxy';
 import { createGear, heightAbove, stepGear, type GearState, type GearTuning } from './gear/gear';
 import { BOOST_THRUST, thrustTarget } from './exhaust/plume';
@@ -139,6 +141,7 @@ import {
 	type CassetteTuning
 } from './cassette/cassette';
 import type { CassetteSites } from './cassette/sites';
+import { songRoute, songStart, type StreetGraph } from './cassette/songRun';
 import {
 	createRepair,
 	depotFell,
@@ -151,7 +154,7 @@ import {
 	type RepairOffer,
 	type RepairTuning
 } from './depot/repair';
-import { asWalker, INTRUDER_ROLE, type PodTuning } from './foes/pods';
+import { asWalker, GAIT, INTRUDER_ROLE, type PodTuning } from './foes/pods';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import {
@@ -242,7 +245,7 @@ import {
 	type Waves,
 	type WaveTuning
 } from './waves/waves';
-import { clamp, dot, length, rotateVector, sub, type Vec3 } from './math';
+import { add, clamp, decay, dot, length, rotateVector, scale, sub, type Vec3 } from './math';
 
 export interface RunRules {
 	readonly fly: FlightModel;
@@ -292,6 +295,11 @@ export interface RunRules {
 	readonly intruderAi?: IntruderAi | null;
 	/** Riding the intruder's thruster wake in the chase (#267, Options > Experimental > Slipstream). Absent or null: off. */
 	readonly slipstream?: SlipstreamTuning | null;
+	/**
+	 * The craft and the space intruder hit and bounce off each other (#903,
+	 * collision/ram). Absent or null: they pass through, as before.
+	 */
+	readonly ram?: RamTuning | null;
 	/**
 	 * Guardian mode (#218, #251, in the city): its tuning and what it
 	 * stands on, and its step (guardian/guardian, loaded only when it is on).
@@ -434,6 +442,12 @@ export interface RunRules {
 		 */
 		readonly spots?: readonly Vec3[];
 		readonly tuning: CassetteTuning;
+		/**
+		 * The street grid a pod on its legs runs down to its spot (#892,
+		 * core/cassette/songRun), its route worked out once when the song takes
+		 * it. Absent or null (`?songrun=off`): it drifts over the roofs (#786).
+		 */
+		readonly streets?: StreetGraph | null;
 	} | null;
 	/**
 	 * Repair (#446, Options > Experimental > Repair; the city, on foot): the
@@ -515,6 +529,8 @@ export interface Run {
 	 * intruder has its own (`lead.health`).
 	 */
 	readonly intruderHealth: Health;
+	/** The bounces off the space intruder (#903, collision/ram); absent until rules.ram first steps. */
+	readonly ram?: RamState;
 	/**
 	 * The pilot out of the machine (#222); null while they are in it. The
 	 * machine stays parked in its form (`mode`) and is still the craft.
@@ -597,6 +613,12 @@ export interface RunInput {
 	exit?(): boolean;
 	/** The same button held down now (#446: hold to repair), not consumed; absent reads as never held. */
 	exitHeld?(): boolean;
+	/**
+	 * A tap of the same button (#920), consumed: let go before it became a
+	 * hold. Beside the damaged Veritech with a kit it gets in, as the hold
+	 * repairs. Absent (or `?usekey=old`) reads as never tapped.
+	 */
+	exitTap?(): boolean;
 	/** The on-foot stick and look this step (#222), consumed; absent stands still. */
 	foot?(): FootIntent;
 }
@@ -664,6 +686,8 @@ export interface RunStep {
 	readonly alerted?: 'heard' | 'spotted';
 	/** The supplies picked up this step (#443), each already in its bar. */
 	readonly supplied?: readonly Supply[];
+	/** The supplies in reach this step but left lying, their bars full (#868): for the "full" word. */
+	readonly full?: readonly Supply[];
 	/** On foot this step (#222): got out, got back in, a footfall. */
 	readonly foot?: {
 		readonly exited: boolean;
@@ -676,6 +700,15 @@ export interface RunStep {
 	};
 	/** The shield started to refill this step (#692): out of the fight, its cue. */
 	readonly recharge?: true;
+	/**
+	 * The craft hit the space intruder this step (#903): where they touched,
+	 * how hard (0-1, as a shield hit), and what it did to the intruder.
+	 */
+	readonly ram?: {
+		readonly at: Vec3;
+		readonly strength: number;
+		readonly events: readonly HitEvent[];
+	};
 	/** Death this step (#441): a hit landed on the bare hull, and whether it was the killing blow. */
 	readonly death?: { readonly hull: boolean; readonly mia: boolean };
 	/**
@@ -881,7 +914,13 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	if (run.death.mia || victorious(run.waves, rules.waves))
 		return { run: frozen(run, input), contact: null, hit: null };
 	const sight = input.aim?.() ?? null;
-	const body = looked(stepBody(run, input, rules, sight), input, rules, sight);
+	const knocked = unknock(run, rules);
+	const body = looked(
+		rammed(stepBody(knocked, input, rules, sight), run, knocked, rules),
+		input,
+		rules,
+		sight
+	);
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
 	const step = stepEscorts(led, rules);
 	const done = advanceWaves(
@@ -894,6 +933,133 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const calmed = steady(done, rules);
 	const sung = rules.cassette ? song(calmed, rules.cassette) : calmed;
 	return rules.roam?.alert ? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } } : sung;
+}
+
+/**
+ * The bounces off the space intruder (#903): when the last hit was (one
+ * contact counts once), the drift each carries off the other, and how far
+ * the intruder is knocked off its own course, easing back.
+ */
+export interface RamState {
+	readonly lastAt: number;
+	readonly craftDrift: Vec3;
+	readonly foeDrift: Vec3;
+	readonly foeOffset: Vec3;
+}
+
+const STILL: Vec3 = { x: 0, y: 0, z: 0 };
+const IDLE_RAM: RamState = {
+	lastAt: -Infinity,
+	craftDrift: STILL,
+	foeDrift: STILL,
+	foeOffset: STILL
+};
+
+/**
+ * The run with the intruder back on its own course (#903): the mission steps
+ * it from there, and `rammed` knocks it off again. The same run without a knock.
+ */
+function unknock(run: Run, rules: RunRules): Run {
+	const offset = run.ram?.foeOffset;
+	const intruder = run.mission.intruder;
+	if (!rules.ram || !offset || !intruder || offset === STILL) return run;
+	const position = sub(intruder.position, offset);
+	return { ...run, mission: { ...run.mission, intruder: { ...intruder, position } } };
+}
+
+/**
+ * The craft against the space intruder (#903, collision/ram), after both have
+ * moved: they bounce off each other split by mass, never overlapping, and a
+ * contact costs both, once a cooldown: the player's shield flashes and
+ * drains, the nose is knocked off, and the intruder takes a hit (never below
+ * 1, as the guns). Only in space: the city's intruder (`lead`) walks.
+ */
+function rammed(step: RunStep, before: Run, knocked: Run, rules: RunRules): RunStep {
+	const t = rules.ram;
+	const { run } = step;
+	if (!t || rules.lead || run.lead) return step;
+	const state = run.ram ?? IDLE_RAM;
+	const dt = STEP_MS / 1000;
+	const flown = !onRails(before) && flying(run.mission) && !run.autopilot && !run.foot;
+	let craftDrift = flown ? driftOn(state.craftDrift, STEP_MS, t) : STILL;
+	let foeDrift = driftOn(state.foeDrift, STEP_MS, t);
+	let foeOffset = add(scale(state.foeOffset, decay(STEP_MS, t.returnTau)), scale(foeDrift, dt));
+	let lastAt = state.lastAt;
+	let craft = run.craft;
+	let shield = run.shield;
+	let hit = step.hit;
+	let intruderHealth = run.intruderHealth;
+	let event: RunStep['ram'] = undefined;
+	const intruder = run.mission.intruder;
+	let foeAt = intruder ? add(intruder.position, foeOffset) : null;
+	const phase = run.mission.phase;
+	const from = before.mission.intruder?.visible ? before.mission.intruder.position : null;
+	if (flown && intruder?.visible && foeAt && from && (phase === 'contact' || phase === 'chase')) {
+		const contact = collideCraft(
+			{
+				from: before.craft.position,
+				to: craft.position,
+				mass: t.craftMass,
+				radius: rules.graze.radius
+			},
+			{ from, to: foeAt, mass: t.foeMass, radius: t.foeRadius },
+			STEP_MS,
+			t.restitution
+		);
+		if (contact) {
+			craft = { ...craft, position: add(craft.position, contact.a.push) };
+			foeAt = add(foeAt, contact.b.push);
+			foeOffset = add(foeOffset, contact.b.push);
+			craftDrift = add(craftDrift, contact.a.kick);
+			foeDrift = add(foeDrift, contact.b.kick);
+			if (contact.closing > t.minClosing && run.clock - lastAt >= t.cooldownMs - 1e-6) {
+				lastAt = run.clock;
+				const damage = ramDamage(contact.closing, t);
+				const weight = Math.min(1, contact.closing / t.fullSpeed);
+				const strength = hitStrength(contact.closing);
+				const toward = scale(contact.normal, -1);
+				let knock = t.knockDeg * weight;
+				if (rules.shield) {
+					const struck = strikeShield(
+						shield,
+						{ strength, direction: toward, damage: damage.craft },
+						run.clock,
+						rules.shield
+					);
+					shield = struck.shield;
+					if (!hit || struck.hit.strength >= hit.strength) hit = struck.hit;
+					// Down, the hull takes it hard, as off the SDF-1.
+					if (struck.hit.down) knock = Math.max(knock, rules.shield.downKnockDeg);
+				}
+				craft = {
+					...craft,
+					orientation: knockNose(craft.orientation, toward, (knock * Math.PI) / 180)
+				};
+				const worn = hitMany(intruderHealth, 1, damage.foe, 1);
+				intruderHealth = worn.health;
+				event = { at: contact.point, strength, events: worn.events };
+			}
+		}
+	}
+	const mission =
+		intruder && foeAt
+			? { ...run.mission, intruder: { ...intruder, position: foeAt } }
+			: run.mission;
+	return {
+		...step,
+		run: {
+			...run,
+			craft,
+			shield,
+			intruderHealth,
+			mission,
+			// The mission stepped from the unknocked intruder; it is drawn from the knocked one.
+			missionBefore: run.missionBefore === knocked.mission ? before.mission : run.missionBefore,
+			ram: { lastAt, craftDrift, foeDrift, foeOffset }
+		},
+		hit,
+		...(event ? { ram: event } : {})
+	};
 }
 
 type CassetteRules = NonNullable<RunRules['cassette']>;
@@ -923,7 +1089,9 @@ export function buildingFell(run: Run, rules: RunRules, building: number): Run {
  * `?at=song` (#786, capture and debug only): the song already playing, the
  * fighter held still over the street beside the stereo's shop looking at it,
  * and the wave's foes loose high over the street, to watch them come down
- * onto their feet before the shop. The run as it is without the cassette.
+ * onto their feet before the shop. With the song run on (#892), the pods
+ * stand at junctions blocks off instead, to watch them run the streets to it.
+ * The run as it is without the cassette.
  */
 export function stageSong(run: Run, rules: RunRules): Run {
 	const c = rules.cassette;
@@ -952,7 +1120,17 @@ export function stageSong(run: Run, rules: RunRules): Run {
 			z: spot.z - along.z * 60 + out.z * off
 		};
 		const up = { ...foe, position: at, before: at, drop: null };
-		return asWalker(rules.roam ? startRoam(up, rules.roam, k) : up, rules.pods);
+		const walker = asWalker(rules.roam ? startRoam(up, rules.roam, k) : up, rules.pods);
+		// Running the streets (#892): on its feet at a junction blocks off, round the buildings.
+		const from = c.streets && walker.walker ? songStart(c.streets, spot, c.tops, k) : null;
+		if (!from || !walker.walker) return walker;
+		const feet = { x: from.x, y: walker.walker.stand, z: from.z };
+		return {
+			...walker,
+			position: feet,
+			before: feet,
+			walker: { ...walker.walker, grounded: true }
+		};
 	};
 	const waves = run.waves && {
 		...run.waves,
@@ -1014,7 +1192,13 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 		if (!hearsSong(foe.position, sites, tuning)) return foe;
 		const feet = freeSpot(rules.spots ?? [], taken, sites, tuning);
 		taken.push(feet);
-		return transfix(foe, standAt(foe, feet, tuning), rules.tops, tuning);
+		const hold = standAt(foe, feet, tuning);
+		// A pod on its legs runs there down the streets (#892): its way, once.
+		const route =
+			rules.streets && foe.walker && foe.role !== 'boss'
+				? songRoute(rules.streets, foe.position, hold, rules.tops)
+				: null;
+		return transfix(foe, hold, rules.tops, tuning, route);
 	};
 	const lead = take(run.lead);
 	const escorts = run.waves?.escorts.map((e) => take(e)!) ?? null;
@@ -1045,6 +1229,12 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 			waves: run.waves && escorts ? { ...run.waves, escorts } : run.waves
 		}
 	};
+}
+
+/** A pod's foot came down between `was` and `now` (#892): a whole stride crossed, on its feet. */
+function footfell(was: Lead, now: Lead): boolean {
+	if (!was.walker || !now.walker?.grounded) return false;
+	return Math.floor(now.walker.stride / GAIT.stride) > Math.floor(was.walker.stride / GAIT.stride);
 }
 
 /**
@@ -1240,8 +1430,10 @@ function stepFoe(
 			!lead.drop && rules.roam ? asWalker(startRoam(lead, rules.roam, salt), rules.pods) : lead;
 		return { lead: loose, shots: [], blasts: [] };
 	}
-	if (spellbound(foe) && rules.cassette && leadAlive(foe))
-		return { lead: held(foe, rules, quarry), shots: [], blasts: [] };
+	if (spellbound(foe) && rules.cassette && leadAlive(foe)) {
+		const lead = held(foe, rules, quarry);
+		return { lead, shots: [], blasts: [], stepped: footfell(foe, lead) ? 'step' : null };
+	}
 	if (!foe.roam || !rules.roam || !leadAlive(foe))
 		return { lead: { ...foe, before: foe.position, moving: false }, shots: [], blasts: [] };
 	return stepRoam(foe, rules.roam, quarry, STEP_MS);
@@ -1753,6 +1945,7 @@ function steady(step: RunStep, rules: RunRules): RunStep {
  * The supplies (#443), after everything has moved: the pilot on foot, or
  * the machine on its legs, takes one within reach whose bar is short of
  * full. It fills that bar, never past its max, and is gone for the run.
+ * One in reach whose bar is full stays, and is reported (`full`, #868).
  * Never from the fighter, and never once the run has ended.
  */
 function scavenge(step: RunStep, rules: RunRules): RunStep {
@@ -1771,10 +1964,14 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 	const tuning = rules.supplies.tuning ?? SUPPLIES;
 	let { meters, shield } = run;
 	let taken: Supply[] | null = null;
+	let full: Supply[] | null = null;
 	for (const s of run.supplies) {
 		if (!reaches(s, at, afoot, tuning)) continue;
 		const charge = rules.shield ? shieldFraction(shield, run.clock, rules.shield) : 1;
-		if (!supplyWanted(s.kind, meters, charge)) continue;
+		if (!supplyWanted(s.kind, meters, charge)) {
+			(full ??= []).push(s);
+			continue;
+		}
 		const fill = tuning.fill[s.kind];
 		if (s.kind === 'fuel') meters = { ...meters, fuel: fillBar(meters.fuel, fill) };
 		else if (s.kind === 'missiles' || s.kind === 'dumbfire')
@@ -1782,9 +1979,14 @@ function scavenge(step: RunStep, rules: RunRules): RunStep {
 		else if (rules.shield) shield = restoreShield(shield, fill, run.clock, rules.shield);
 		(taken ??= []).push(s);
 	}
-	if (!taken) return step;
+	if (!taken) return full ? { ...step, full } : step;
 	const supplies = run.supplies.filter((s) => !taken.includes(s));
-	return { ...step, run: { ...run, meters, shield, supplies }, supplied: taken };
+	return {
+		...step,
+		run: { ...run, meters, shield, supplies },
+		supplied: taken,
+		...(full ? { full } : {})
+	};
 }
 
 /**
@@ -2043,14 +2245,15 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	const lead = run.lead!;
 	const roam = rules.roam;
 	// Minmei's song has it (#450): held where the music is, guns quiet.
-	if (spellbound(lead) && rules.cassette && leadAlive(lead))
+	if (spellbound(lead) && rules.cassette && leadAlive(lead)) {
+		const out = held(lead, rules, quarryOf(run, rules.spare?.tuning, runShelters(run, rules)));
 		return {
 			...body,
-			run: {
-				...run,
-				lead: held(lead, rules, quarryOf(run, rules.spare?.tuning, runShelters(run, rules)))
-			}
+			run: { ...run, lead: out },
+			// Running to it (#892), its feet land on the street like any pod's.
+			...(footfell(lead, out) ? { foeSteps: [...(body.foeSteps ?? []), out.position] } : {})
 		};
+	}
 	// A wave's lead (#447) breaking in through the ceiling, or loose: never on the route again.
 	if (rules.waves && (lead.drop || (run.waves && run.waves.index > 0))) {
 		const out = stepFoe(
@@ -2389,9 +2592,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		: null;
 	const watching = cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning);
 	// Repair (#446): beside a depot's rack the press takes a toolkit; beside a
-	// damaged Veritech with one, the button is held to repair it, never Get in.
+	// damaged Veritech with one, the button is held to repair it, and a tap
+	// gets in (#920; under `?usekey=old` nothing taps, so never Get in).
 	const fix = offer ? null : repairNow(run, rules);
 	const holding = input.exitHeld?.() ?? false;
+	const tapped = input.exitTap?.() ?? false;
 	// Cover (#689): a Battloid facing a wall takes it, and stands up out of it, on the same button.
 	const covering = offer || fix ? null : coverNow(run, rules);
 	// Reaching in (#701): in cover the button stands it up; otherwise a pickup
@@ -2399,7 +2604,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const reaching = !!run.mode?.reach;
 	const reach = offer || fix || covering === 'rise' || reaching ? null : reachNow(run, rules);
 	const cover = reach || reaching ? null : covering;
-	const exitPress = pressed && !offer && !fix && !cover && !reach && !reaching && !watching;
+	const exitPress =
+		(pressed && !offer && !fix && !cover && !reach && !reaching && !watching) ||
+		(tapped && fix === 'repair' && !watching);
 	const firing = input.fire?.() ?? false;
 	const footIntent = watching ? null : walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
@@ -2572,6 +2779,10 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	} else if (live) {
 		const collide = breachOpen(run.mission) ? rules.hull.open : rules.hull.sealed;
 		let moved = rules.fly(craft, intent, STEP_MS);
+		// A bounce off the intruder (#903) carries the craft on top of its own flight, into the hull's test.
+		const drift = run.ram?.craftDrift;
+		if (drift && rules.ram)
+			moved = { ...moved, position: add(moved.position, scale(drift, STEP_MS / 1000)) };
 		if (rules.gravity) ({ craft: moved, fall } = stepGravity(moved, fall, STEP_MS, rules.gravity));
 		({ state: craft, contact } = collide(craft, moved, STEP_MS, rules.fighterShape));
 	} else if (pilot) {

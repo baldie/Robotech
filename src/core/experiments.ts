@@ -116,6 +116,20 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
 		issue: 690
+	}),
+	// `?hulltex=` (core/hullPlating pickHullTex, render/deckDetail): the SDF-1's hull detail.
+	// Armour plates are the standard since #907; the #636 tiles and a calmer panel-line hull to compare.
+	choice({
+		param: 'hulltex',
+		label: 'SDF-1 hull',
+		about:
+			"The plating on the SDF-1's carriers, deck and flanks: armour plates, clean panel lines, or the old tiles",
+		issue: 907,
+		options: [
+			{ value: 'plates', label: 'Armour plates' },
+			{ value: 'lines', label: 'Panel lines' },
+			{ value: 'tiles', label: 'Old tiles' }
+		]
 	})
 ];
 

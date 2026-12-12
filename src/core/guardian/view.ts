@@ -4,7 +4,7 @@
  */
 import type { ChaseView } from '../camera/chase';
 import type { FlightState } from '../flight/model';
-import { aimRay, type AimPoint } from '../gun/aim';
+import { aimRay, type AimPoint, type Gunner } from '../gun/aim';
 import { clamp, rotateVector, smoothstep, type Vec3 } from '../math';
 import type { GuardianTuning } from './guardian';
 import { tiltTarget } from './look';
@@ -95,6 +95,24 @@ export function gunAim(
 	return {
 		origin: eye,
 		direction: { x: ahead.x * c, y: Math.sin(tilt), z: ahead.z * c }
+	};
+}
+
+/**
+ * The machine behind the gun (#929, core/gun/aim arcAim): the camera the
+ * reticle's ray leaves, as `gunAim` above, the gun's mount (the pivot: the
+ * pod rides at about its height, under Guardian's arms or in Battloid's
+ * hand), the machine's facing, and the ground under its soles, `footHeight`
+ * below the pivot.
+ */
+export function gunner(pose: FlightState, stand: number, tilt: number, footHeight: number): Gunner {
+	const { ahead, eye, target } = seatAt(pose, stand, tilt);
+	return {
+		eye,
+		target,
+		mount: pose.position,
+		facing: ahead,
+		ground: pose.position.y - footHeight
 	};
 }
 

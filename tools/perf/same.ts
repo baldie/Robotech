@@ -83,6 +83,17 @@ async function shoot(browser: Browser, base: string, pose: Pose, settleS: number
 		await page.goto(`${base}?${query}`, { waitUntil: 'load', timeout: 180_000 });
 		const notReady = await waitForFrames(page, 30, 180_000);
 		if (notReady) throw new Error(`${pose.name}: ${notReady}`);
+		// The Earth and the outside battle load on their own (settle.ts): wait for them,
+		// or one build's shot has the Earth and the other's not.
+		await page
+			.waitForFunction(
+				() => (globalThis as Record<string, unknown>).__robotechBackdropSettled === true,
+				null,
+				{
+					timeout: 60_000
+				}
+			)
+			.catch(() => {});
 		await page.waitForTimeout((pose.settleS ?? settleS) * 1000);
 		await page.evaluate(() =>
 			(globalThis as { __robotechPerf?: { hold(on: boolean): void } }).__robotechPerf!.hold(true)
