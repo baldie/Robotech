@@ -21,7 +21,8 @@ import {
 	groundBoxes,
 	postsOf,
 	solidBoxes,
-	standBoxes
+	standBoxes,
+	walkBoxes
 } from './city';
 import { fingerprint as f } from './fingerprint';
 import { GOLDEN } from './golden';
@@ -39,8 +40,9 @@ import type { Biome } from '../city/pick';
 const LAYOUTS: Record<keyof typeof GOLDEN & `${string}(${number})`, () => CityLayout> = {
 	// Straight hold walls (#672's `?hulledge=off`): the city as main ba92434 laid it.
 	'cityLayout(7)': () => cityLayout(7, { hull: false }),
-	'macrossCity(7)': () => macrossCity(7, { hull: false }),
-	'macrossCity(31)': () => macrossCity(31, { hull: false })
+	// Every footbridge #866 laid (#996's `landings` off): the bridges as main ba92434 had them.
+	'macrossCity(7)': () => macrossCity(7, { hull: false, landings: false }),
+	'macrossCity(31)': () => macrossCity(31, { hull: false, landings: false })
 };
 
 describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
@@ -95,7 +97,16 @@ describe.each(Object.entries(LAYOUTS))('the city world of %s', (name, make) => {
 		const proxies = solidBoxes(world);
 		const posts = view(world, LAYER.POST);
 		// render/city/biome's footProxies and standSolids, as they were composed.
-		expect(footBoxes(world)).toEqual([...proxies, ...posts]);
+		// The footbridges walkable (#996): their decks and rails for the machines' block.
+		expect(footBoxes(world)).toEqual([...walkBoxes(world), ...posts]);
+		const rails = new Set(view(world, LAYER.RAILS));
+		const ways = view(world, LAYER.FOOTWAY);
+		expect(walkBoxes(world)).toEqual(
+			world.boxes
+				.map((e) => e.box)
+				.filter((b) => (proxies.includes(b) && !rails.has(b)) || ways.includes(b))
+		);
+		expect(ways.length).toBe(layout.bridges.length * 3);
 		expect(standBoxes(world)).toEqual([...proxies.slice(0, -6), ...posts]);
 		const map = postsOf(world);
 		expect([...map.keys()]).toEqual(posts);
@@ -159,7 +170,18 @@ describe('the space world', () => {
  */
 const LAYERS_OF: Record<Biome, readonly LayerName[]> = {
 	space: ['HULL', 'HULL_OPEN'],
-	city: ['BUILDING', 'GLASS', 'DECK', 'STRUCTURE', 'CAR', 'HOLD_DRESS', 'HOLD', 'GROUND', 'RAILS']
+	city: [
+		'BUILDING',
+		'GLASS',
+		'DECK',
+		'STRUCTURE',
+		'CAR',
+		'HOLD_DRESS',
+		'HOLD',
+		'GROUND',
+		'RAILS',
+		'FOOTWAY'
+	]
 };
 
 describe.each(BIOMES)('every biome: the %s world', (biome) => {

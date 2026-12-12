@@ -4,7 +4,8 @@ import { withShopSigns } from '../cassette/shopSigns';
 import { withFlatShopRoofs } from '../cassette/shopRoofs';
 import { hitsWay, onWay } from './ways';
 import { hullCut, inBand } from './hull';
-import { wallTopAt } from './stairFrame';
+import { flatSpan, takesOpening, wallTopAt } from './stairFrame';
+import { BRIDGE_DOOR } from './bridgeDoor';
 import {
 	AIRSPACE,
 	avenueClear,
@@ -152,7 +153,7 @@ const range = (rnd: Rnd, a: number, b: number) => a + (b - a) * rnd();
  * road tunnel (#671).
  */
 export function macrossCity(seed: number, options: CityOptions = {}): CityLayout {
-	const city = withFlatShopRoofs(withShopSigns(withLevels(cityLayout(seed, options))));
+	const city = withFlatShopRoofs(withShopSigns(withLevels(cityLayout(seed, options), options)));
 	// The road tunnel (#671): after the levels, so its mouths keep off the tram and the ramps.
 	return options.tunnel ? withTunnel(city) : city;
 }
@@ -212,7 +213,10 @@ function gridOf(layout: CityLayout): Grid {
 }
 
 /** The city with its levels: terraces, ramps, decks, cuts and their bridges, footbridges, the tram. */
-export function withLevels(layout: CityLayout): CityLayout {
+export function withLevels(
+	layout: CityLayout,
+	{ landings = true }: Pick<CityOptions, 'landings'> = {}
+): CityLayout {
 	const rnd = seeded((layout.seed ^ 0x2970a5e1) >>> 0);
 	const grid = gridOf(layout);
 	const hw = layout.highway;
@@ -299,7 +303,7 @@ export function withLevels(layout: CityLayout): CityLayout {
 		const dy = lift(a.x, a.z);
 		return dy ? { ...a, y: a.y + dy } : a;
 	});
-	const bridges = footbridges(rnd, buildings, layout.streets).filter(
+	const bridges = footbridges(rnd, buildings, layout.streets, landings).filter(
 		(b) =>
 			!nearHighway(b, 2) &&
 			!(tram && b.z0 < tram.z + 8 && b.z1 > tram.z - 8 && b.x1 > tram.x0 && b.x0 < tram.x1)
@@ -524,7 +528,9 @@ function deckStairs(rnd: Rnd, deck: Rect): Ramp[] {
 function footbridges(
 	rnd: Rnd,
 	buildings: readonly Building[],
-	streets: readonly Street[]
+	streets: readonly Street[],
+	/** Only where both ends land on a floor (#996). */
+	landings = true
 ): Bridge[] {
 	const out: Bridge[] = [];
 	const deck = 1.2;
@@ -561,8 +567,21 @@ function footbridges(
 			// On a storey line, the lowest that clears.
 			const y = Math.ceil(range(rnd, low, Math.min(top, low + 12)) / 4) * 4;
 			if (y > top) continue;
-			const mid = (Math.max(pa[a0], pb[a0]) + Math.min(pa[a1], pb[a1])) / 2;
+			let mid = (Math.max(pa[a0], pb[a0]) + Math.min(pa[a1], pb[a1])) / 2;
 			const half = s.width > 30 ? 4 : 3;
+			const axis = s.axis === 'x' ? 'z' : 'x';
+			// Both doors on flat wall (#996): slid along the street off a chamfer's cut
+			// corner, as little as it takes. No draw: the stream stays as it was.
+			if (landings) {
+				const fa = flatSpan(pa, axis, pa[lo], 1),
+					fb = flatSpan(pb, axis, pb[hi], -1);
+				const m = half + BRIDGE_DOOR.jamb;
+				if (fa && fb) {
+					const l = Math.max(fa[0], fb[0]) + m,
+						h = Math.min(fa[1], fb[1]) - m;
+					if (l <= h) mid = Math.min(h, Math.max(l, mid));
+				}
+			}
 			// A wedge's wall drops with its roof (#866): the door each end needs
 			// (bridgeDoor.ts) stands under the wall's top where the bridge meets it,
 			// not only under the part's highest corner. Checked after the draws, so
@@ -574,6 +593,18 @@ function footbridges(
 					)
 				);
 			if (y > reach(pa, pa[lo]) - 3 || y > reach(pb, pb[hi]) - 3) continue;
+			// A working door at each end (#996, core/city/openings): the wall flat across the
+			// door and its frame, and a floor inside on the deck's storey line. Checked after
+			// the draws too, so the stream stays as it was and no other bridge moves.
+			const c0 = mid - half - BRIDGE_DOOR.jamb,
+				c1 = mid + half + BRIDGE_DOOR.jamb;
+			const cb = sideB.find((c) => c.parts.includes(pb))!;
+			if (
+				landings &&
+				(!takesOpening(a, a.parts.indexOf(pa), axis, pa[lo], 1, c0, c1, y) ||
+					!takesOpening(cb, cb.parts.indexOf(pb), axis, pb[hi], -1, c0, c1, y))
+			)
+				continue;
 			out.push(
 				s.axis === 'x'
 					? { axis: 'z', x0: mid - half, x1: mid + half, z0: pa.z1, z1: pb.z0, y }

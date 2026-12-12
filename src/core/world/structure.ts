@@ -36,10 +36,20 @@ export function partBox(p: Part): Box {
 	return b;
 }
 
+/** A footbridge's rails (render/city/build bridge()): along each edge of the deck. */
+export const FOOTBRIDGE_RAIL = {
+	height: 1.2,
+	thickness: 0.3,
+	/** How far the pilot's deck runs on into each wall (#996): the walls' skin, under the floor's slab. */
+	into: 0.35
+} as const;
+
 /**
  * Each footbridge: the craft's box from its deck's underside as drawn
  * (render/city/build bridge(), #721) up over its rails, and its deck alone,
- * which fire and sight stop on (#934). Every craft box first, then every deck.
+ * which fire and sight stop on (#934), then what the pilot walks (#996): the
+ * deck run on into the walls at its ends and the rails along its edges. Every
+ * craft box first, then every deck, then the pilot's.
  */
 export function bridgeBoxes(layout: CityLayout): WorldBox[] {
 	const out: WorldBox[] = [];
@@ -53,6 +63,31 @@ export function bridgeBoxes(layout: CityLayout): WorldBox[] {
 			box: span(b.x0, b.x1, b.y - FOOTBRIDGE_DECK, b.y, b.z0, b.z1),
 			layers: LAYER.DECK
 		});
+	// The pilot walks the deck between its rails (#996): each rail as render/city/build draws it,
+	// and the deck run on into each wall under the floor it meets (no seam at the doorway's sill).
+	for (const b of layout.bridges) {
+		const into = FOOTBRIDGE_RAIL.into;
+		out.push({
+			box:
+				b.axis === 'x'
+					? span(b.x0 - into, b.x1 + into, b.y - FOOTBRIDGE_DECK, b.y, b.z0, b.z1)
+					: span(b.x0, b.x1, b.y - FOOTBRIDGE_DECK, b.y, b.z0 - into, b.z1 + into),
+			layers: LAYER.FOOTWAY
+		});
+		const rail = (x0: number, x1: number, z0: number, z1: number) =>
+			out.push({
+				box: span(x0, x1, b.y, b.y + FOOTBRIDGE_RAIL.height, z0, z1),
+				layers: LAYER.FOOTWAY
+			});
+		const t = FOOTBRIDGE_RAIL.thickness;
+		if (b.axis === 'x') {
+			rail(b.x0, b.x1, b.z0, b.z0 + t);
+			rail(b.x0, b.x1, b.z1 - t, b.z1);
+		} else {
+			rail(b.x0, b.x0 + t, b.z0, b.z1);
+			rail(b.x1 - t, b.x1, b.z0, b.z1);
+		}
+	}
 	return out;
 }
 

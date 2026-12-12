@@ -35,7 +35,13 @@ export const LAYER = {
 	 * STRUCTURE too, so every old view keeps it; fire and sight pass it
 	 * (core/world/occlusion MASKS), or a pilot on the bridge would be inside a wall.
 	 */
-	RAILS: 1 << 11
+	RAILS: 1 << 11,
+	/**
+	 * A footbridge as the pilot on foot meets it (#996): its deck to walk on
+	 * and the rail along each edge. Only the pilot's view (`WALK`) reads it,
+	 * in place of the RAILS block the machines graze.
+	 */
+	FOOTWAY: 1 << 12
 } as const;
 
 export type LayerName = keyof typeof LAYER;
@@ -52,3 +58,10 @@ export const SOLID = LAYER.BUILDING | LAYER.STRUCTURE | LAYER.CAR | LAYER.HOLD_D
 
 /** What the pilot on foot walks into and on: the solids, the posts and the raised ground. */
 export const FOOT = SOLID | LAYER.POST | LAYER.GROUND;
+
+/**
+ * The solids as the pilot on foot meets them (#996): the footbridges walkable,
+ * their decks and rails (FOOTWAY) in place of the machines' RAILS block. Read
+ * with RAILS left out: `view(world, WALK, LAYER.RAILS)`.
+ */
+export const WALK = SOLID | LAYER.FOOTWAY;

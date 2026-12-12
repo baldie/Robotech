@@ -8,7 +8,7 @@
 // Not a test file itself: it only registers tests when one of those calls it.
 import { expect, it } from 'vitest';
 import { createFarDoorPlan, type FarDoor } from './farDoors';
-import { streetDoorsOf } from './interior';
+import { streetDoorsOf, walkDoor } from './interior';
 import type { CityLayout } from './layout';
 import { shutterKey } from './shutters';
 
@@ -34,10 +34,8 @@ export function farDoorChecks({ cases }: FarDoorChecks): void {
 			const mismatched: string[] = [];
 			let doors = 0;
 			for (const id of ids) {
-				const want = streetDoorsOf(city, id)
-					.filter((d) => d.street)
-					.map(shutterKey)
-					.sort();
+				// The street doors and those up a storey onto a footbridge (#996).
+				const want = streetDoorsOf(city, id).filter(walkDoor).map(shutterKey).sort();
 				const got = all
 					.filter((d) => d.id === id)
 					.map((d) => d.key)

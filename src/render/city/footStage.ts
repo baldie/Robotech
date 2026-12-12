@@ -13,7 +13,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { ChaseView } from '../../core/camera/chase';
 import { FOOT_NEAR } from '../../core/camera/hull';
 import type { Box } from '../../core/collision/proxy';
-import type { StreetDoor } from '../../core/city/interior';
+import { walkDoor, type StreetDoor } from '../../core/city/interior';
 import {
 	blendViews,
 	CAR_SWING,
@@ -282,7 +282,7 @@ export function createFootStage(
 			// The street doors, and the door out of the stair's headhouse onto the roof (#409).
 			const doors = inside.roof ? [...inside.doors, inside.roof.door] : inside.doors;
 			for (const door of doors) {
-				if ((!door.street && door !== inside.roof?.door) || Math.abs(door.y0 - y) > 3) continue;
+				if ((!walkDoor(door) && door !== inside.roof?.door) || Math.abs(door.y0 - y) > 3) continue;
 				const d = distanceToDoor(door, x, z);
 				if (d <= DOOR_REACH && (!best || d < best.d)) best = { id, door, d };
 			}
