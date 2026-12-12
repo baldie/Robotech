@@ -24,7 +24,7 @@ import { pickHoldDress } from '../../core/city/holdDress';
 import { pickBridgeDoors } from '../../core/city/bridgeDoor';
 import { pickEndDoors } from '../../core/city/endDoors';
 import type { Box } from '../../core/collision/proxy';
-import { withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
+import { withDeadEnds, withHollowSlantRoofs, type CityLayout } from '../../core/city/layout';
 import { macrossCity } from '../../core/city/levels';
 import { setOpenEnds } from '../../core/city/facade';
 import {
@@ -45,6 +45,7 @@ import {
 	pickProtoculture,
 	pickBillboard,
 	pickTallLobbies,
+	pickDeadEnds,
 	pickGlassFix,
 	pickSlantRoof,
 	pickHullEdge,
@@ -320,12 +321,14 @@ export function loadCityBiome(
 	// Double-height lobbies (#633): standard; `?atrium=off` leaves every ground floor one storey.
 	// The diagonal avenue and the superblocks (#664) are the city's own.
 	// The hull's rounded corners and bulges (#672): standard; `?hulledge=off` the straight walls.
-	// The road tunnel (#671): Options > Experimental > Tunnel, off by default.
+	// The road tunnel (#671): standard since #1027; `?tunnel=off` the kill switch.
 	const laid = macrossCity(seed, { hull: pickHullEdge(search), tunnel: pickTunnel(search) });
 	const lobbied = pickTallLobbies(search) ? laid : withoutTallLobbies(laid);
 	// Slanted roofs built honestly (#714): standard; `?slantroof=old` the old shortcut.
 	const city = pickSlantRoof(search) === 'old' ? withHollowSlantRoofs(lobbied) : lobbied;
-	const layout = repairOn ? withDepots(city) : city;
+	const repaired = repairOn ? withDepots(city) : city;
+	// No dead-end buildings (#1065): standard; `?deadends=on` the street doors only.
+	const layout = pickDeadEnds(search) ? withDeadEnds(repaired) : repaired;
 	// The shell leaves out what David's prop kits draw (#318), and the kits load after it.
 	// Building facades (#419, kept by David on #432): framed panes, tinted glass, cornices.
 	const look = CITY_LOOK;

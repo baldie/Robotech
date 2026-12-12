@@ -298,6 +298,22 @@ async function configureDecoders(decoders: readonly DecoderName[]): Promise<void
 export interface LoadedScene {
 	meshes: number;
 	vertices: number;
+	/** Per mesh by name: the distinct first components of its second UV set (tint slot codes, #1043), rounded; none if it has none. */
+	uv2: Record<string, number[]>;
+}
+
+function loaded(scene: Scene): LoadedScene {
+	let vertices = 0;
+	const uv2: Record<string, number[]> = {};
+	for (const mesh of scene.meshes) {
+		vertices += mesh.getTotalVertices();
+		const data = mesh.getVerticesData('uv2');
+		if (!data) continue;
+		const codes = new Set<number>();
+		for (let i = 0; i < data.length; i += 2) codes.add(Math.round(data[i]!));
+		uv2[mesh.name] = [...codes].sort((a, b) => a - b);
+	}
+	return { meshes: scene.meshes.length, vertices, uv2 };
 }
 
 let quietened = false;
@@ -333,9 +349,7 @@ export async function loadInBabylon(
 	const scene = new Scene(engine);
 	try {
 		await appendSceneAsync(pathToFileURL(path).href, scene);
-		let vertices = 0;
-		for (const mesh of scene.meshes) vertices += mesh.getTotalVertices();
-		return { meshes: scene.meshes.length, vertices };
+		return loaded(scene);
 	} finally {
 		scene.dispose();
 		engine.dispose();
@@ -357,9 +371,7 @@ export async function loadGlbBytesInBabylon(
 	const scene = new Scene(engine);
 	try {
 		await appendSceneAsync(bytes, scene, { pluginExtension: '.glb' });
-		let vertices = 0;
-		for (const mesh of scene.meshes) vertices += mesh.getTotalVertices();
-		return { meshes: scene.meshes.length, vertices };
+		return loaded(scene);
 	} finally {
 		scene.dispose();
 		engine.dispose();

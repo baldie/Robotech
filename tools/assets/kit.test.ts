@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -19,6 +19,7 @@ import { standInsOf } from '../../src/core/city/budget';
 import { LINE, worstFrame } from './budgetSweep';
 import {
 	carHull,
+	kitConfigHash,
 	uniqueTriangles,
 	type HullTri,
 	KIT_FILE,
@@ -33,6 +34,7 @@ import {
 	type KitEntry
 } from './kit';
 import { KITS } from './kits';
+import { EH98_PACKS, EH98_ROOT } from './eh98';
 import { SEALED_DIR, SEALED_FILE } from './sealed';
 
 const REPO_ROOT = resolve(fileURLToPath(import.meta.url), '../../..');
@@ -93,6 +95,54 @@ describe('the prop kits (#318)', () => {
 		expect(readFileSync(join(REPO_ROOT, '.gitignore'), 'utf8')).toMatch(
 			/^assets\/models\/office\/$/m
 		);
+	});
+
+	it('never track a file of the EH98 packs (#1043): their licence forbids redistributing them', () => {
+		const tracked = execFileSync('git', ['ls-files'], { cwd: REPO_ROOT, encoding: 'utf8' })
+			.split('\n')
+			.filter(Boolean);
+		expect(EH98_ROOT.startsWith('assets/private/')).toBe(true);
+		expect(tracked.filter((f) => f.startsWith(EH98_ROOT))).toEqual([]);
+		// Nor a copy of a pack's folder anywhere else.
+		const folders = [
+			...Object.values(EH98_PACKS).flatMap((p) => p.slice(EH98_ROOT.length).split('/')),
+			'CityKitGenerator',
+			'JapaneseStreetKit',
+			'LowPolyVFX_Godot4'
+		].filter(Boolean);
+		for (const folder of folders)
+			expect(
+				tracked.filter((f) => f.split('/').includes(folder)),
+				folder
+			).toEqual([]);
+		// Every kit cut from them is private.
+		for (const k of KITS.filter((k) => k.source.startsWith(EH98_ROOT)))
+			expect(k.private, k.id).toBe(true);
+		// Where the packs are on this machine, no tracked model shares a name with one of theirs.
+		const models = /\.(glb|gltf|fbx|obj|blend)$/i;
+		const walk = (dir: string): string[] =>
+			readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+				e.isDirectory()
+					? walk(join(dir, e.name))
+					: models.test(e.name)
+						? [e.name.toLowerCase()]
+						: []
+			);
+		const root = join(REPO_ROOT, EH98_ROOT);
+		if (!existsSync(root)) return;
+		const names = new Set(walk(root));
+		expect(
+			tracked.filter((f) => models.test(f) && names.has(f.split('/').pop()!.toLowerCase()))
+		).toEqual([]);
+	});
+
+	it('record the config each was baked from (#1043), so a stale private kit cannot be kept', () => {
+		for (const k of KITS) {
+			const e = committed.find((c) => c.id === k.id)!;
+			expect(e.configHash, `${k.id}: re-run npm run assets with its source present`).toBe(
+				kitConfigHash(k)
+			);
+		}
 	});
 
 	it('are credited in CREDITS.md, every one', () => {
@@ -208,6 +258,14 @@ describe('planKit', () => {
 		expect(() =>
 			planKit({ id: 'street', private: true, source: 'x' }, false, entry, false)
 		).toThrow();
+	});
+	it('refuses to keep a private kit whose config changed since its bake (#1043)', () => {
+		const kit = { id: 'street', private: true, source: 'x' } as const;
+		const baked = { ...entry, configHash: 'aaaa' };
+		expect(planKit(kit, false, baked, true, 'aaaa')).toBe('keep');
+		expect(() => planKit(kit, false, baked, true, 'bbbb')).toThrow(/config .* changed/);
+		// With the source here it simply bakes again.
+		expect(planKit(kit, true, baked, true, 'bbbb')).toBe('bake');
 	});
 	it('never excuses a kit that is not private: a missing source fails as for any asset', () => {
 		expect(() => planKit({ id: 'trees', private: false, source: 'x' }, false, entry, true)).toThrow(

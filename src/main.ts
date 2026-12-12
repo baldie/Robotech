@@ -131,6 +131,11 @@ import { hatchSites, pickHatch, type HatchSite } from './core/beacon/hatch';
 import { destroidGait } from './core/beacon/gait';
 import { beaconCutShot, beaconFireIn, beaconPose, beaconPoseKind } from './core/beacon/pose';
 import type { BeaconAudio } from './ui/beaconAudio';
+import type { TramAudio } from './ui/tramAudio';
+import { tramChimeFalloff, tramChimePan } from './core/audio/tram';
+import { tramEvent, type TramState } from './core/city/trams';
+import { tramPose, tramPoseKind } from './core/city/tramPose';
+import { TRAM, trackZ, type Track } from './core/city/levels';
 import type { BeaconShown, StrikeView } from './render/city/strikeView';
 import { beaconSite, roofParts } from './core/beacon/site';
 import type { ShopBoard } from './core/cassette/boards';
@@ -491,6 +496,7 @@ import { applyPrefs } from './ui/settings/applyPrefs';
 import { occluders, pickOcclusion, rayDistance } from './core/world/occlusion';
 import { pickContact } from './core/world/contact';
 import { spaceWorld } from './core/world/space';
+import { LAYER } from './core/world/layers';
 import { menuMayOpen } from './ui/settings/controller';
 import {
 	EXPERIMENTS,
@@ -924,8 +930,9 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 						},
 						world: city.foot.world,
 						code: guardianCode.foot,
-						// The tram (#932): boarded at a station, ridden, got off at another.
-						tram: pickTramRide(search) ? (city.layout.levels?.tram ?? null) : null
+						// The tram (#932, #1016): its cars walked into and out of; `classic`, ridden on the Use key.
+						tram: tramRide !== 'off' ? (city.layout.levels?.tram ?? null) : null,
+						tramRide: tramRide === 'classic' ? 'classic' : 'walk'
 					}
 				: null,
 		death,
@@ -1032,7 +1039,7 @@ const roaming = roamEnabled(search);
 // a ! and a sting when it spots you. Off, it is #411's, who always knows.
 const hearing = alertEnabled(search);
 const skillOn = skillEnabled(search);
-// Officer and boss tactics (#910, Options > Experimental, on by default; `?tactics=off`):
+// Officer and boss tactics (#910, standard since #1027; `?tactics=off` the kill switch):
 // the officer's ambush and callout, the boss's siege, cars and sweep.
 const tacticsOn = tacticsEnabled(search);
 // Minmei's cassette (#450, standard since #623, `?cassette=off`): found at a record store,
@@ -1046,6 +1053,8 @@ const songVerbOn = songVerbEnabled(search);
 // Repair (#446, standard since #605 A, `?repair=off`): UN Spacy depots stand in the city; a
 // toolkit from one, carried back on foot, mends the hull while a button is held.
 const repairOn = pickRepair(search);
+// The tram (#1016): walked into and out of; `?tramride=classic` the #932 ride, `off` nothing meets it.
+const tramRide = pickTramRide(search);
 // The pilot's hand (#918, standard; `?hand=off` the kill switch): one item, dropped to swap.
 const handOn = handEnabled(search);
 // The targeting beacon (#927, Options > Experimental, `?beacon=on`): planted on a roof, a Destroid's barrage.
@@ -1556,6 +1565,15 @@ function stageBeacon(r: Run): Run {
 	if (!startChase || !kind) return r;
 	return beaconPose(r, rules, kind, beaconFireIn(search), beaconCutShot(search)) || r;
 }
+/**
+ * `?trampose=inside|outside` with `?at=chase` (#1016, capture and test only):
+ * parked, out, in a train standing at the first station or on its island.
+ */
+function stageTram(r: Run): Run {
+	const kind = tramPoseKind(search);
+	if (!startChase || !kind) return r;
+	return tramPose(r, rules, kind) || r;
+}
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {
 	if (menu.open) return false;
@@ -1596,7 +1614,7 @@ function facingDoors(r: Run): Run {
 let run = createRun(rules, 'title');
 // `?at=arrival` opens, and restarts, on the arrival (#215).
 if (startArriving) run = facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150));
-run = stageBeacon(stageRepair(stageSpare(run)));
+run = stageTram(stageBeacon(stageRepair(stageSpare(run))));
 let camera: ChaseView | null = null;
 /** The boom's reach last frame, craft to eye (#864); null after a cut. */
 let boomReach: number | null = null;
@@ -2541,6 +2559,49 @@ function looseTape() {
 	const carrier = carrierNow(run.foot, true);
 	return carrier ? carriedTape(carrier) : null;
 }
+let tramAudio: TramAudio | null = null;
+let tramAudioAsked = false;
+/** The trains as last heard (#1016): each frame's against the last, for the chimes. */
+let tramHeard: readonly TramState[] = [];
+/**
+ * The trams' sounds (#1016), each frame: each moving train's running loop
+ * from where it is, and David's chime from a train arriving or, its doors
+ * starting to close, leaving.
+ */
+function tramSoundFrame(ear: Ear | null, live: boolean) {
+	const view = (arrivalCity?.city ?? city)?.view;
+	const line = (arrivalCity?.city ?? city)?.layout.levels?.tram ?? null;
+	const states = live && view?.trams ? view.trams() : [];
+	if (!line || !states.length) {
+		tramAudio?.frame([], TRAM.speed, null);
+		tramHeard = [];
+		return;
+	}
+	const heard = states.map((s, k) => ({
+		at: { x: s.x, y: line.y + 2, z: trackZ(line, k as Track) },
+		speed: s.v
+	}));
+	if (!tramAudioAsked) {
+		tramAudioAsked = true;
+		void import('./ui/tramAudio')
+			.then(({ createTramAudio }) => {
+				tramAudio = createTramAudio(engineSound);
+			})
+			.catch((error: unknown) => console.error('The tram sound could not load', error));
+	}
+	tramAudio?.frame(heard, TRAM.speed, ear);
+	// Each train's place, speed and doors, and its voices, for a headless check.
+	const said = `${states.map((s) => `${s.x.toFixed(1)}:${s.v.toFixed(2)}:${s.doors.toFixed(2)}`).join('|')}:${tramAudio?.playing ?? 0}`;
+	if (document.body.dataset['trams'] !== said) document.body.dataset['trams'] = said;
+	states.forEach((s, k) => {
+		const was = tramHeard[k];
+		if (!was || !ear || !tramEvent(was, s)) return;
+		const at = heard[k]!.at;
+		const d = Math.hypot(at.x - ear.eye.x, at.y - ear.eye.y, at.z - ear.eye.z);
+		engineSound.film.tramChime(tramChimeFalloff(d), tramChimePan(at, ear));
+	});
+	tramHeard = states;
+}
 let strikeView: StrikeView | null = null;
 /** The cutscene's rounds (#1030): times their size, and the beads trailing each, this many ms apart. Taste guess. */
 const CUT_TRACER = { size: 3, beads: 6, everyMs: 45 } as const;
@@ -2853,8 +2914,10 @@ function reset(again = false) {
 		back
 			? createRun(rules, 'arrival', entrySpeed)
 			: startArriving
-				? stageBeacon(
-						stageRepair(facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150)))
+				? stageTram(
+						stageBeacon(
+							stageRepair(facingDoors(createRun(rules, startChase ? 'chase' : 'arrival', 150)))
+						)
 					)
 				: createRun(rules, 'deck')
 	);
@@ -3733,7 +3796,18 @@ engine.runRenderLoop(() => {
 	// The train drawn on the run's clock (#932), between steps as the pilot is,
 	// so the car a rider stands in is the car drawn; under MIA its own clock slows it (#460).
 	if (cityNow && down === null)
-		cityNow.view.tramAt?.((run.clock - STEP_MS + alpha * STEP_MS) / 1000);
+		cityNow.view.tramAt?.((run.clock - STEP_MS + alpha * STEP_MS) / 1000, run.tramHolds);
+	// The trams' cars (#1016) are walls to the camera too, where they are drawn.
+	if (footStage && pilotNow && rules.foot?.tram && rules.foot.tramRide !== 'classic') {
+		const code = rules.foot.code;
+		const frame = code.tramFrame(
+			rules.foot.tram,
+			(run.clock - STEP_MS + alpha * STEP_MS) / 1000,
+			run.tramHolds ?? code.NO_HOLDS
+		);
+		const p = pilotNow.position;
+		footStage.movers(code.boxesOfMovers(frame, p.x, p.z, 6, LAYER.MOVING, p.y - 2, p.y + 5));
+	}
 	// In the tram (#932), the camera at the pilot's eyes, as in a lift car.
 	footStage?.tram(!!run.foot && !!run.tramRide);
 	const footFrame = footStage?.frame(pilotNow, dt) ?? null;
@@ -4387,6 +4461,7 @@ engine.runRenderLoop(() => {
 		cassetteFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused);
 		depotFrame(seen?.eye ?? view.eye, inCity && ended === null && !paused && down === null);
 		beaconFrame(seen?.eye ?? view.eye, seen, inCity && ended === null && !paused, alpha);
+		tramSoundFrame(seen, inCity && ended === null && !paused);
 	}
 	missileView.frame(run.missiles, alpha, frozen || paused ? 0 : fxDt, eyeNow, pixelAngle());
 	// The supplies lying about the city (#443), made the first time a run has some.

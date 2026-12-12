@@ -19,6 +19,12 @@
 // with tools/autonomy/follow-up-brief.md. The label comes off when the PR is
 // green and clean or gets a new commit.
 //
+// Last it looks for agent comments under David's name (#1064): a comment from
+// the last day by `baldie` that was posted through an app or carries an agent
+// marker, and lacks the cloud builder footer, gets the `stuck` label on its
+// issue and one note, so a builder that forgot the footer is seen within the
+// hour. Signed cloud comments are skipped: they are known, not a regression.
+//
 // Runs on plain Node 26 (erasable TypeScript, node: and globals only), as
 // tools/release/morning.ts does. Needs GH_TOKEN and GH_REPO; VERCEL_TOKEN,
 // VERCEL_ORG_ID and VERCEL_PROJECT_ID to count real deploys. Tokens are only
@@ -28,6 +34,7 @@ import { pathToFileURL } from 'node:url';
 import { BATCH_MINUTES } from '../release/batch.mjs';
 import { isQuietHour, pacificHour } from '../release/quiet-hours.mjs';
 import { countBuiltSince, vercelClient } from '../release/vercel.ts';
+import { agentMarkerIn, CLOUD_FOOTER, DAVID_ID, hasCloudFooter } from './agent-comment.ts';
 import { LABELS } from './labels.ts';
 
 /** Vercel Hobby allows 100 deploys a rolling day; David set the line at 90. */
@@ -354,6 +361,101 @@ export async function runStuckPass(deps: StuckDeps, skip: number[] = []): Promis
 	return out;
 }
 
+// --- Agent comments under David's name (#1064) ----------------------------
+
+export interface RecentComment {
+	id: number;
+	/** The issue or PR it is on. */
+	issue: number;
+	userId: number;
+	body: string;
+	/** `performed_via_github_app.slug`, null when written by hand. */
+	viaApp: string | null;
+	createdAt: string;
+	url: string;
+}
+
+/** Comments before this predate the footer rule, so they are not flagged. */
+export const FOOTER_RULE_SINCE = '2026-12-13T00:00:00Z';
+
+/**
+ * Comments from the last day under David's name that an agent wrote and did
+ * not sign with the cloud footer. Signed ones are skipped: they are the known
+ * cloud proxy, not a builder ignoring its brief.
+ */
+export function unsignedAgentComments(comments: RecentComment[], now: Date): RecentComment[] {
+	const since = Math.max(now.getTime() - DAY_MS, Date.parse(FOOTER_RULE_SINCE));
+	return comments.filter(
+		(c) =>
+			c.userId === DAVID_ID &&
+			Date.parse(c.createdAt) >= since &&
+			!hasCloudFooter(c.body) &&
+			(c.viaApp !== null || agentMarkerIn(c.body) !== null)
+	);
+}
+
+const IMPERSONATION = /<!-- as-david: (\d+) -->/g;
+
+/** The ids of the comments already noted on an issue. */
+export function notedIds(comments: { body: string }[]): number[] {
+	return comments.flatMap((c) => [...c.body.matchAll(IMPERSONATION)].map((m) => Number(m[1])));
+}
+
+export function asDavidNote(c: RecentComment): string {
+	const how = c.viaApp ? `through the \`${c.viaApp}\` app` : 'with an agent marker';
+	return [
+		`<!-- as-david: ${c.id} -->`,
+		`[This comment](${c.url}) shows as David but an agent wrote it (posted ${how}), and it lacks the cloud builder footer.`,
+		'',
+		'A claude.ai cloud session posts as `baldie` whatever token it uses (#1064). Every cloud brief must end each comment with:',
+		'',
+		`> ${CLOUD_FOOTER}`,
+		'',
+		'Labelled `stuck` so Tower sees it. Take the label off once the brief is fixed.',
+		'',
+		'---',
+		'_Merge sweep (#1064)_'
+	].join('\n');
+}
+
+export interface AsDavidDeps {
+	now(): Date;
+	log(line: string): void;
+	/** Issue and PR comments updated since then, any order. */
+	recentComments(since: Date): Promise<RecentComment[]>;
+	issueComments(n: number): Promise<{ body: string }[]>;
+	ensureLabel(): Promise<void>;
+	addLabel(n: number): Promise<void>;
+	comment(n: number, body: string): Promise<void>;
+}
+
+/** Notes each unsigned agent comment under David's name once. Returns the ids noted. */
+export async function runAsDavidPass(deps: AsDavidDeps): Promise<number[]> {
+	const now = deps.now();
+	const hits = unsignedAgentComments(
+		await deps.recentComments(new Date(now.getTime() - DAY_MS)),
+		now
+	);
+	const noted: number[] = [];
+	let labelReady = false;
+	for (const c of hits.sort((a, b) => a.id - b.id)) {
+		try {
+			if (notedIds(await deps.issueComments(c.issue)).includes(c.id)) continue;
+			if (!labelReady) {
+				await deps.ensureLabel();
+				labelReady = true;
+			}
+			await deps.addLabel(c.issue);
+			await deps.comment(c.issue, asDavidNote(c));
+			noted.push(c.id);
+			deps.log(`#${c.issue}: agent comment ${c.id} shows as David, unsigned`);
+		} catch (e) {
+			deps.log(`#${c.issue}: as-David check failed, ${(e as Error).message}`);
+		}
+	}
+	return noted;
+}
+
 export interface SweepDeps {
 	repo: string;
 	now(): Date;
@@ -436,7 +538,7 @@ export function githubDeps(
 	repo: string,
 	token: string,
 	vercel?: { token: string; teamId: string; projectId: string }
-): SweepDeps & StuckDeps {
+): SweepDeps & StuckDeps & AsDavidDeps {
 	async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
 		const res = await fetch(`https://api.github.com/repos/${repo}${path}`, {
 			method: init.method ?? 'GET',
@@ -571,6 +673,47 @@ export function githubDeps(
 			}
 			return { lastCommitAt: commit.commit.committer?.date ?? '', comments };
 		},
+		async recentComments(since) {
+			type RawComment = {
+				id: number;
+				user: { id: number } | null;
+				body?: string;
+				created_at: string;
+				html_url: string;
+				issue_url: string;
+				performed_via_github_app?: { slug: string } | null;
+			};
+			const out: RecentComment[] = [];
+			for (let page = 1; page <= 10; page++) {
+				const rows = await api<RawComment[]>(
+					`/issues/comments?since=${since.toISOString()}&sort=created&direction=desc&per_page=100&page=${page}`
+				);
+				for (const r of rows) {
+					out.push({
+						id: r.id,
+						issue: Number(/\/issues\/(\d+)$/.exec(r.issue_url)?.[1] ?? 0),
+						userId: r.user?.id ?? 0,
+						body: r.body ?? '',
+						viaApp: r.performed_via_github_app?.slug ?? null,
+						createdAt: r.created_at,
+						url: r.html_url
+					});
+				}
+				if (rows.length < 100) break;
+			}
+			return out;
+		},
+		async issueComments(n) {
+			const out: { body: string }[] = [];
+			for (let page = 1; page <= 10; page++) {
+				const rows = await api<{ body?: string }[]>(
+					`/issues/${n}/comments?per_page=100&page=${page}`
+				);
+				for (const r of rows) out.push({ body: r.body ?? '' });
+				if (rows.length < 100) break;
+			}
+			return out;
+		},
 		async ensureLabel() {
 			const def = LABELS.find((l) => l.name === STUCK_LABEL);
 			if (!def) return;
@@ -618,5 +761,10 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
 		await runStuckPass(deps, merged);
 	} catch (e) {
 		console.log(`stuck pass failed: ${(e as Error).message}`);
+	}
+	try {
+		await runAsDavidPass(deps);
+	} catch (e) {
+		console.log(`as-David pass failed: ${(e as Error).message}`);
 	}
 }

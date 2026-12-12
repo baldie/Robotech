@@ -243,6 +243,18 @@ sources are kept out of git (`assets/private/beacon/`,
 The Destroid Monster is a design owned by Harmony Gold, Big West and Studio
 Nue; the licence above covers the model, not the design.
 
+### Macross City's upgrade: the Low Poly Everything Bundle by EH98 (#1043)
+
+| Packs | Author | Licence | Source |
+|---|---|---|---|
+| Low Poly City Mega Kit, Low Poly Japanese Street, River City | EH98 | The bundle's own licence: use and modify inside a product; no attribution required; the source files never redistributed | Fab (bought by David) |
+
+Its licence asks for no credit; this says where the city's newer models come
+from. The game will ship **modified versions** only: cut into props, car and
+facade pieces, recoloured toward the city's pastels, stored as Draco and drawn
+in its inked cel shader. The packs are kept out of git
+(`assets/private/eh98/`, `assets/private.md`); only baked kits ship.
+
 ## Textures
 
 | Asset | Author | Licence | Source |

@@ -4,6 +4,7 @@
 		"source": "assets/private/beacon/scene.gltf",
 		"private": true,
 		"sourceHash": "709ab12abc226478",
+		"configHash": "873fb3c47d24db4d",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -29,6 +30,7 @@
 		"source": "assets/private/boombox/scene.gltf",
 		"private": true,
 		"sourceHash": "d02266a8dc70d6c8",
+		"configHash": "80b062fed3f661df",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -63,6 +65,7 @@
 		"source": "assets/source/props/free_pack_-_boxes/scene.gltf",
 		"private": false,
 		"sourceHash": "d4a967dcb10b6372",
+		"configHash": "8b0e9dfa69794208",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -124,6 +127,7 @@
 		"source": "assets/private/low_poly_car_1/scene.gltf",
 		"private": true,
 		"sourceHash": "7ad619742a686d89",
+		"configHash": "04ed5ed454383232",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -158,6 +162,7 @@
 		"source": "assets/private/low_poly_car_2/scene.gltf",
 		"private": true,
 		"sourceHash": "d549361256a4710d",
+		"configHash": "0d0f3baf8f220362",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -192,6 +197,7 @@
 		"source": "assets/source/props/low_poly_car_3/scene.gltf",
 		"private": false,
 		"sourceHash": "30f1ebe8d794b5fd",
+		"configHash": "0002678974a4d689",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -226,6 +232,7 @@
 		"source": "assets/private/low_poly_car_4/scene.gltf",
 		"private": true,
 		"sourceHash": "c225ceb1f3f2d00c",
+		"configHash": "f6107f249d779fc4",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -260,6 +267,7 @@
 		"source": "assets/private/destroid/scene.gltf",
 		"private": true,
 		"sourceHash": "0bd1885a40a42b65",
+		"configHash": "fe31598b0b377492",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -303,6 +311,7 @@
 		"source": "assets/private/doll/doll.glb",
 		"private": true,
 		"sourceHash": "730c0fecdf01f112",
+		"configHash": "80c003b7c14af15e",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -328,6 +337,7 @@
 		"source": "assets/private/missile_box_large/scene.gltf",
 		"private": true,
 		"sourceHash": "82417249329b6919",
+		"configHash": "fe9f48543e92021e",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -353,6 +363,7 @@
 		"source": "assets/private/fuel_tank/scene.gltf",
 		"private": true,
 		"sourceHash": "5c463f38020a52d5",
+		"configHash": "da829dc765f77dbb",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -378,6 +389,7 @@
 		"source": "assets/source/props/home_furniture/scene.gltf",
 		"private": false,
 		"sourceHash": "10f1418043f5c307",
+		"configHash": "0e642fcf14713987",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -484,6 +496,7 @@
 		"source": "assets/private/lux_vegetation/grove.glb",
 		"private": true,
 		"sourceHash": "b32c262191ba0b26",
+		"configHash": "a97d9b5394e337f4",
 		"outputs": [
 			"license.txt"
 		],
@@ -770,6 +783,7 @@
 		"source": "assets/private/3d_traffic_lights_low_poy/scene.gltf",
 		"private": true,
 		"sourceHash": "2925958c2fa286c8",
+		"configHash": "b78453e84726e55b",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -822,6 +836,7 @@
 		"source": "assets/private/missile_box_small/scene.gltf",
 		"private": true,
 		"sourceHash": "40b192b7ee14c891",
+		"configHash": "994623292bf8fb3c",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -847,6 +862,7 @@
 		"source": "assets/private/office_interiors/",
 		"private": true,
 		"sourceHash": "59558aa3cd6c423b",
+		"configHash": "e1de6a934e309f1b",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -1493,6 +1509,7 @@
 		"source": "assets/private/repair_kit/repair_kit.glb",
 		"private": true,
 		"sourceHash": "82c13a90f312aa4e",
+		"configHash": "42ada77f04c2bad5",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -1518,6 +1535,7 @@
 		"source": "assets/source/sd_macross/",
 		"private": false,
 		"sourceHash": "4290c3c2b971de4d",
+		"configHash": "c92f00327c150d60",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -1561,6 +1579,7 @@
 		"source": "assets/private/free_lowpoly_city_props_pack__by_maha/scene.gltf",
 		"private": true,
 		"sourceHash": "ba1e11d60ef51b4b",
+		"configHash": "0e6eb528a5deeeab",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -1793,6 +1812,7 @@
 		"source": "assets/private/low_poly_suv/scene.gltf",
 		"private": true,
 		"sourceHash": "e1ff79f4e11ee879",
+		"configHash": "fa7961866775d3a2",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -1827,6 +1847,7 @@
 		"source": "assets/private/minmei_disc/scene.gltf",
 		"private": true,
 		"sourceHash": "8ee94c4336e181da",
+		"configHash": "d88b897e31b7ff5e",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -1852,6 +1873,7 @@
 		"source": "assets/source/props/free_pack_-_tree/scene.gltf",
 		"private": false,
 		"sourceHash": "20d74434df0ad1c8",
+		"configHash": "50c2ba99a12e593e",
 		"outputs": [
 			"license.txt",
 			"scene.glb"
@@ -1976,6 +1998,7 @@
 		"source": "assets/private/pixel_vendine_machine/scene.gltf",
 		"private": true,
 		"sourceHash": "f205647c13b527cc",
+		"configHash": "e6b79b20c4d9e8be",
 		"outputs": [
 			"license.txt",
 			"scene.glb"

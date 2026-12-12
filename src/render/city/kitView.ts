@@ -24,7 +24,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesDeclaration';
 import '@babylonjs/core/Shaders/ShadersInclude/instancesVertex';
 import '@babylonjs/loaders/glTF/2.0/index.js';
-import { carTint, carVertexTags, isCarItem } from '../../core/city/carPaint';
+import { carTint, isPaintedItem, paintTags } from '../../core/city/carPaint';
 import type { Placement } from '../../core/city/dressing';
 import { kitUrl, SEALED_KITS, type ItemRef, type KitId } from '../../core/city/kits';
 import { openSealedModel } from '../sealedModel';
@@ -56,7 +56,10 @@ function whiteTexture(scene: Scene): RawTexture {
  */
 const CREASE: Partial<Record<KitId, number>> = { trees: 70, grove: 70 };
 
-function vertexData(mesh: AbstractMesh, crease: number): ReturnType<typeof inkGeometry> | null {
+function vertexData(
+	mesh: AbstractMesh,
+	crease: number
+): (ReturnType<typeof inkGeometry> & { readonly uv2: Float32Array | null }) | null {
 	const positions = mesh.getVerticesData('position');
 	const indices = mesh.getIndices();
 	if (!positions || !indices || indices.length < 3) return null;
@@ -69,7 +72,7 @@ function vertexData(mesh: AbstractMesh, crease: number): ReturnType<typeof inkGe
 		flipped[i + 1] = indices[i + 2]!;
 		flipped[i + 2] = indices[i + 1]!;
 	}
-	return inkGeometry(
+	const g = inkGeometry(
 		{
 			positions: mirrored,
 			indices: flipped,
@@ -78,6 +81,14 @@ function vertexData(mesh: AbstractMesh, crease: number): ReturnType<typeof inkGe
 		},
 		crease
 	);
+	// The baked slot codes (core/city/slots), one corner per vertex as inkGeometry lays them out.
+	const slots = mesh.getVerticesData('uv2');
+	let uv2: Float32Array | null = null;
+	if (slots) {
+		uv2 = new Float32Array(flipped.length * 2);
+		for (let k = 0; k < flipped.length; k++) uv2[k * 2] = slots[flipped[k]! * 2]!;
+	}
+	return { ...g, uv2 };
 }
 
 /**
@@ -176,13 +187,12 @@ async function buildKit(scene: Scene, id: KitId): Promise<KitItems> {
 			data.indices = g.indices;
 			data.applyToMesh(mesh, false);
 			mesh.setVerticesData('bary', g.bary, false, 3);
-			if (isCarItem(`${id}/${node.name}`))
-				mesh.setVerticesData(
-					'body',
-					carVertexTags(`${id}/${node.name}`, g.uvs, g.colors),
-					false,
-					1
-				);
+			// Every part of a painted item carries the weights its material reads (none tinted, all 0).
+			const ref: ItemRef = `${id}/${node.name}`;
+			const paint =
+				paintTags(ref, g.uvs, g.colors, g.uv2, g.indices.length) ??
+				(isPaintedItem(ref) ? new Float32Array(g.indices.length) : null);
+			if (paint) mesh.setVerticesData('paint', paint, false, 1);
 			mesh.setEnabled(false);
 			mesh.isPickable = false;
 			const albedo = (prim.material as { albedoTexture?: BaseTexture | null } | null)
@@ -219,7 +229,7 @@ export function propMaterial(
 	look: CityLook,
 	reach: number,
 	near = 0,
-	carPaint = false,
+	slotTint = false,
 	shaded = false,
 	charred = false
 ): ShaderMaterial {
@@ -236,10 +246,10 @@ export function propMaterial(
 				'uv',
 				'color',
 				'bary',
-				...(carPaint ? ['body', 'tint'] : []),
+				...(slotTint ? ['paint', 'tint'] : []),
 				...(charred ? ['burnt'] : [])
 			],
-			defines: [...(carPaint ? ['#define CAR_TINT'] : []), ...(charred ? ['#define CHAR'] : [])],
+			defines: [...(slotTint ? ['#define SLOT_TINT'] : []), ...(charred ? ['#define CHAR'] : [])],
 			uniforms: [
 				'world',
 				'viewProjection',
@@ -348,7 +358,7 @@ export type Tinter = (p: Placement) => readonly [number, number, number] | null;
 
 /**
  * The tint that marks a car burnt out (#479): a negative red, which no paint
- * has, tells the prop shader to char the whole car (propShader CAR_TINT).
+ * has, tells the prop shader to char the whole car (propShader SLOT_TINT).
  */
 export const CHARRED: readonly [number, number, number] = [-1, 0, 0];
 
@@ -372,8 +382,10 @@ interface Group {
 	fixed: Placement[];
 	buffer: Float32Array;
 	/**
-	 * Car colours (#358): one tint (rgb) per instance, in the matrices' order,
-	 * and (a) whether its hazards are lit (#807); null for items that are not cars.
+	 * Slot tint: one tint (rgb) per instance, in the matrices' order, and (a)
+	 * whether its hazards are lit (#807); null for items with nothing tinted.
+	 * A car's paint (#358); a kit's tinted slots (core/city/slots, #1043) take
+	 * the same tint until their slice gives them their own.
 	 */
 	tints: Float32Array | null;
 	/** Burnt trees (#480): one char (0-1) per instance, in the matrices' order; null for items that never burn. */
@@ -447,7 +459,7 @@ export class InstanceSet {
 			if (!source) continue;
 			const fixed = byItem.get(item) ?? [];
 			const buffer = new Float32Array(Math.max(1, fixed.length) * 16);
-			const paint = isCarItem(drawn);
+			const paint = isPaintedItem(drawn);
 			const tints = paint ? new Float32Array(Math.max(1, fixed.length) * 4) : null;
 			const chars = options.charrable?.(item) ? new Float32Array(Math.max(1, fixed.length)) : null;
 			const meshes = source.parts.map(({ mesh, map }, k) => {
@@ -689,18 +701,18 @@ function sharedMaterial(
 	look: CityLook,
 	reach: number,
 	near: number,
-	carPaint: boolean,
+	slotTint: boolean,
 	shaded: boolean,
 	charred: boolean
 ): ShaderMaterial {
 	let lookId = lookIds.get(look);
 	if (lookId === undefined) lookIds.set(look, (lookId = nextLook++));
-	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+carPaint}|${+shaded}|${+charred}`;
+	const key = `${map.uniqueId}|${lookId}|${reach}|${near}|${+slotTint}|${+shaded}|${+charred}`;
 	let byKey = sharedMaterials.get(scene);
 	if (!byKey) sharedMaterials.set(scene, (byKey = new Map()));
 	let shared = byKey.get(key);
 	if (!shared || shared.material.getScene() !== scene) {
-		const material = propMaterial(scene, name, map, look, reach, near, carPaint, shaded, charred);
+		const material = propMaterial(scene, name, map, look, reach, near, slotTint, shaded, charred);
 		shared = { material, users: 0 };
 		byKey.set(key, shared);
 		sharedByMaterial.set(material, { key, shared });

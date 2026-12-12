@@ -67,3 +67,27 @@ export const GOLDEN = {
 		open: '9ccff2bd:10025'
 	}
 } as const;
+
+/**
+ * What #1016 changed on purpose, over GOLDEN: its stations' stairs moved from
+ * beside the beam into the middle of the street, between the two tracks, so
+ * in macrossCity(7) the one parked car that stood where a stair now stands is
+ * gone (and with it from the jams, the undressed list, the roam's lows and
+ * cars); and the learned minds read the live tram, two beams and island
+ * platforms, where the other lists are compared with it shut (`twinTracks:
+ * false`). Every other entry still holds to the old code's. Re-taken over
+ * #971 S6's cars: each list is the same one car (and its lows) short of GOLDEN.
+ */
+export const AFTER_1016: Partial<Record<keyof typeof GOLDEN, Record<string, string>>> = {
+	'macrossCity(7)': {
+		proxies: 'dbe5c6a6:331260',
+		proxiesJam: '28bf40f7:337617',
+		undressed: 'd0ee9528:314061',
+		roamLows: '8c05cc89:75758',
+		roamCars: 'efa536c8:23711',
+		mindDecks: '68b10189:10423'
+	},
+	'macrossCity(31)': {
+		mindDecks: 'df105f7f:11792'
+	}
+};

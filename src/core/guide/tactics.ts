@@ -98,7 +98,7 @@ export const TACTICS = {
 
 export type TacticsTuning = typeof TACTICS;
 
-/** `?tactics=off` (Options > Experimental, #910): the officer and the boss as before. On otherwise. */
+/** `?tactics=off` (debug kill switch; kept by David 2026-12-12, #1027): the officer and the boss as before. On otherwise. */
 export function tacticsEnabled(search: string): boolean {
 	const raw = new URLSearchParams(search).get('tactics')?.trim().toLowerCase();
 	return !(raw === 'off' || raw === '0' || raw === 'false');

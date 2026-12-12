@@ -150,6 +150,16 @@ export function pickSlantRoof(search: string): 'honest' | 'old' {
 }
 
 /**
+ * No dead-end buildings on foot (#1065, core/city/interior): back and side
+ * doors and party-wall doorways, standard. `?deadends=on` is the debug kill
+ * switch: street doors only, as before.
+ */
+export function pickDeadEnds(search: string): boolean {
+	const raw = new URLSearchParams(search).get('deadends')?.trim().toLowerCase();
+	return raw === 'on' || raw === '1' || raw === 'true';
+}
+
+/**
  * Double-height ground floors in some buildings (#633, core/city/tallLobby):
  * standard, David asked for them (2026-12-10). `?atrium=off` is a debug kill
  * switch: every ground floor one storey, its facade glazed as its storeys above.
@@ -171,12 +181,13 @@ export function pickHullEdge(search: string): boolean {
 }
 
 /**
- * The road tunnel under the city (#671, core/city/tunnel): Options >
- * Experimental > Tunnel, off by default; `?tunnel=on` its word.
+ * The road tunnel under the city (#671, core/city/tunnel). Standard: David
+ * kept it (2026-12-12, #1027). `?tunnel=off` is the debug kill switch: the
+ * city with no tunnel.
  */
 export function pickTunnel(search: string): boolean {
 	const raw = new URLSearchParams(search).get('tunnel')?.trim().toLowerCase();
-	return raw === 'on' || raw === '1' || raw === 'true';
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
 
 /**
@@ -336,11 +347,13 @@ export function pickFarDoors(search: string): boolean {
 }
 
 /**
- * Riding the tram (#932, core/onfoot/tram): the pilot on foot boards the
- * train at a station, rides it and gets off at another. Standard;
- * `?tramride=off` is the kill switch: the train runs, nobody rides.
+ * The tram (#932, #1016): standard, `walk`, its cars are moving solids the
+ * pilot walks into and out of (core/city/trams). `?tramride=classic` is
+ * #932's ride, boarded and left on the Use key (core/onfoot/tram);
+ * `?tramride=off` the kill switch: the trains run, nothing meets them.
  */
-export function pickTramRide(search: string): boolean {
+export function pickTramRide(search: string): 'walk' | 'classic' | 'off' {
 	const raw = new URLSearchParams(search).get('tramride')?.trim().toLowerCase();
-	return !(raw === 'off' || raw === '0' || raw === 'false');
+	if (raw === 'off' || raw === '0' || raw === 'false') return 'off';
+	return raw === 'classic' ? 'classic' : 'walk';
 }

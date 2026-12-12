@@ -179,6 +179,11 @@ export interface FootStage {
 	 * the eyes, as in a lift car (#634), from the next frame.
 	 */
 	tram(on: boolean): void;
+	/**
+	 * The moving solids near the pilot this frame (#1016, core/world/movers):
+	 * the trams' cars, which the camera keeps inside as it does the walls.
+	 */
+	movers(boxes: readonly Box[]): void;
 	/** The right fist's centre in the scene as drawn this frame (#862), or null with the pilot not drawn. */
 	readonly grip: Vec3 | null;
 	/** The car's floor as it rides its shaft (#634), or null: for a headless check. */
@@ -237,6 +242,8 @@ export function createFootStage(
 	let breath: BreathState = BREATH_START;
 	let carrying = false;
 	let inTram = false;
+	/** The trams' cars near the pilot (#1016), for the camera. */
+	let moverBoxes: readonly Box[] = [];
 	/** The floor under the feet (#935, core/onfoot/shadow floorUnder): where the contact shadow lies. */
 	let floor: number | null = null;
 
@@ -303,7 +310,8 @@ export function createFootStage(
 			// The street doors, and the door out of the stair's headhouse onto the roof (#409).
 			const doors = inside.roof ? [...inside.doors, inside.roof.door] : inside.doors;
 			for (const door of doors) {
-				if ((!walkDoor(door) && door !== inside.roof?.door) || Math.abs(door.y0 - y) > 3) continue;
+				const passable = walkDoor(door) || door === inside.roof?.door || door.party !== undefined;
+				if (!passable || Math.abs(door.y0 - y) > 3) continue;
 				const d = distanceToDoor(door, x, z);
 				if (d <= DOOR_REACH && (!best || d < best.d)) best = { id, door, d };
 			}
@@ -393,6 +401,9 @@ export function createFootStage(
 		},
 		tram(on) {
 			inTram = on;
+		},
+		movers(boxes) {
+			moverBoxes = boxes;
 		},
 		carry(on) {
 			carrying = on;
@@ -515,10 +526,14 @@ export function createFootStage(
 			// The shutters in the street doors round about (#420): the cut ones always.
 			if (doors && shutterView) {
 				const cut = new Set(cuts.map(shutterKey));
-				const near: ShutterNear[] = world.interiors.doorsNear(x, z, SHUTTERS.reach).map((n) => {
-					const key = shutterKey(n.door);
-					return { key, door: n.door, d: n.d, dy: Math.abs(n.door.y0 - y), cut: cut.has(key) };
-				});
+				// A party-wall doorway (#1065) stands open: no shutter.
+				const near: ShutterNear[] = world.interiors
+					.doorsNear(x, z, SHUTTERS.reach)
+					.filter((n) => n.door.party === undefined)
+					.map((n) => {
+						const key = shutterKey(n.door);
+						return { key, door: n.door, d: n.d, dy: Math.abs(n.door.y0 - y), cut: cut.has(key) };
+					});
 				const step = doors.step(near, dtMs, shutterMax);
 				// With the far doors (#923), the near shutter takes the doorway over from the one already there.
 				const drawn = farDoors ? step.drawn.map((d) => ({ ...d, alpha: 1 })) : step.drawn;
@@ -622,7 +637,7 @@ export function createFootStage(
 					...doorLeaves(inside.roof ? [...inside.doors, inside.roof.door] : inside.doors)
 				);
 			}
-			const boxes = [...world.near(x, z, 4, y - 2, y + 5), ...leaves];
+			const boxes = [...world.near(x, z, 4, y - 2, y + 5), ...leaves, ...moverBoxes];
 			// A ride's move (#465) is a cut: the camera starts again behind the pilot.
 			if (warped) camera = null;
 			warped = false;
