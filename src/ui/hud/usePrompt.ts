@@ -17,6 +17,13 @@
  * (X)", for the keyboard or the pad; none on touch, where the button is it.
  * The Drop button (#924) is one of them: "Drop (G)", or the pad's Y.
  *
+ * Not every Use is centred (#942). David: "The center screen button treatment
+ * is reserved for those moments where its not an 'always on' kind of
+ * interaction." The centre is for an action the thing in front of you has
+ * just made possible (Get in beside the Veritech, a pickup, the repair); Get
+ * out, there whenever the Veritech stands still, is a side button with the
+ * others, "Get out (F)". `pickUse` splits them.
+ *
  * `?usekey=old` (core/input/bindings `pickUseKey`) is the kill switch: G, the
  * side box (ui/hud/exitButton) and the plain thumb buttons.
  */
@@ -68,6 +75,15 @@ export function useLabel(offer: ExitOffer, device: InputDevice = 'mouse'): strin
 	return drop ? `${LABEL[offer]} (${drop})` : LABEL[offer];
 }
 
+/**
+ * Where this frame's Use shows (#942): `centre`, the prompt in front of you,
+ * for what the thing you are near offers; `side`, the Get out button among the
+ * thumb buttons, for what your state always allows. One of them, or neither.
+ */
+export function pickUse(offer: ExitOffer): { centre: ExitOffer; side: ExitOffer } {
+	return offer === 'out' ? { centre: null, side: offer } : { centre: offer, side: null };
+}
+
 /** The offers whose hold does something (the repair, #446): the ring is theirs. */
 export const holdOffer = (offer: ExitOffer) => offer === 'repair' || offer === 'inRepair';
 
@@ -89,9 +105,9 @@ export function useView(
 
 /**
  * The thumb buttons on the right that a key or a pad button presses (#920
- * item 7), and the Drop button (#924) with them.
+ * item 7), and the Drop button (#924) and Get out (#942) with them.
  */
-export type ThumbButton = 'transform' | 'fire' | 'missile' | 'hop' | 'drop';
+export type ThumbButton = 'transform' | 'fire' | 'missile' | 'hop' | 'drop' | 'exit';
 
 /**
  * The key a thumb button stands for on this device, or null on touch.
@@ -111,6 +127,9 @@ export function buttonKey(id: ThumbButton, device: InputDevice, fighter = false)
 			return pad ? padOf('jump') : keyOf('jump');
 		case 'drop':
 			return dropGlyph(device);
+		// Get out (#942): the Use key, F, or the pad's B.
+		case 'exit':
+			return useGlyph(device);
 	}
 }
 

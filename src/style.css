@@ -805,7 +805,7 @@ body.ended #repair-radial {
 	-webkit-tap-highlight-color: transparent;
 }
 /* The thumb buttons' keys (#920 item 7): "Transform (X)". Set only off touch. */
-:is(#transform, #fire, #missile, #hop, #drop)[data-key]::after {
+:is(#transform, #fire, #missile, #hop, #drop, #exit)[data-key]::after {
 	content: ' (' attr(data-key) ')';
 }
 

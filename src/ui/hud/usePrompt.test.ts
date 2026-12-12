@@ -7,6 +7,7 @@ import { bindRepairRadial, type RadialElement } from './repairRadial';
 import {
 	buttonKey,
 	labelThumbButtons,
+	pickUse,
 	useGlyph,
 	useLabel,
 	useView,
@@ -194,6 +195,42 @@ describe('the Drop button and the hand’s prompt (#924)', () => {
 		expect(attrs.get('data-key')).toBe('G');
 		labelThumbButtons({ drop: el }, 'touch', false);
 		expect(attrs.has('data-key')).toBe(false);
-		expect(read('../../style.css')).toMatch(/#hop, #drop\)\[data-key\]::after/);
+		expect(read('../../style.css')).toMatch(/#hop, #drop, #exit\)\[data-key\]::after/);
+	});
+});
+
+describe('the centre is for what is in front of you, not what is always there (#942)', () => {
+	it('in the Veritech standing still: no centred prompt, a Get out (F) side button', () => {
+		expect(pickUse('out')).toEqual({ centre: null, side: 'out' });
+		expect(useView(pickUse('out').centre, 'mouse', false, 0)).toBeNull();
+		expect(buttonKey('exit', 'mouse')).toBe('F');
+		expect(buttonKey('exit', 'gamepad')).toBe('B');
+		expect(buttonKey('exit', 'touch')).toBeNull();
+	});
+
+	it('on foot beside the Veritech: the centred "F Get in", and no side button', () => {
+		expect(pickUse('in')).toEqual({ centre: 'in', side: null });
+		expect(useView(pickUse('in').centre, 'mouse', false, 0)).toMatchObject({
+			key: 'F',
+			label: 'Get in'
+		});
+	});
+
+	it('keeps the proximity actions centred: the repair, pickups, cover, reaching in', () => {
+		for (const offer of ['inRepair', 'repair', 'kit', 'pick', 'take', 'cover', 'reach'] as const)
+			expect(pickUse(offer)).toEqual({ centre: offer, side: null });
+		expect(pickUse(null)).toEqual({ centre: null, side: null });
+	});
+
+	it('the side button shows its key after the name, "Get out (F)"', () => {
+		const attrs = new Map<string, string>();
+		const el: KeyedElement = {
+			getAttribute: (n) => attrs.get(n) ?? null,
+			setAttribute: (n, v) => void attrs.set(n, v),
+			removeAttribute: (n) => void attrs.delete(n)
+		};
+		labelThumbButtons({ exit: el }, 'mouse', false);
+		expect(attrs.get('data-key')).toBe('F');
+		expect(read('../../style.css')).toMatch(/#drop, #exit\)\[data-key\]::after/);
 	});
 });
