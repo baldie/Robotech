@@ -12,7 +12,10 @@
  * - when it fills, one toolkit repairs all the damage (David), and the #441
  *   warning signs (alarm, sparks, smoke) clear with the hits.
  *
- * A pilot carries one toolkit at most. A depot that has fallen (#454) has no
+ * A pilot carries one toolkit at most. A rack holds one kit at a time (#925):
+ * while its kit is in a hand or lying where it was dropped (core/hand) the
+ * rack is empty, and it is stocked again when that kit is spent on a repair
+ * or a dropped one goes home. A depot that has fallen (#454) has no
  * rack: it is gone for the run. A spare Veritech (#451) comes up without one.
  *
  * Off unless Options > Experimental > Repair (`?repair=on`). Engine-free: the
@@ -49,20 +52,50 @@ export interface Repair {
 	readonly toolkit: boolean;
 	/** Ms held so far on this toolkit; kept when the hold is let go. */
 	readonly heldMs: number;
+	/**
+	 * The building of the rack the toolkit in hand came from (#925): that rack
+	 * stands empty until the kit is spent. Null or absent: from no rack (a
+	 * capture pose) or none in hand.
+	 */
+	readonly rack?: number | null;
 	/** The depots fallen this run: no rack there now. */
 	readonly gone: readonly number[];
 }
 
 export function createRepair(): Repair {
-	return { toolkit: false, heldMs: 0, gone: [] };
+	return { toolkit: false, heldMs: 0, rack: null, gone: [] };
 }
 
 /** What the context press does now: take a toolkit, hold to repair, or nothing. */
 export type RepairOffer = 'kit' | 'repair' | null;
 
 /**
+ * The standing rack within reach of the pilot's feet that still holds its
+ * kit, or null. `empty`: the racks (by building) whose kit is out, in a hand
+ * or lying in the street (#925).
+ */
+export function rackAt(
+	r: Repair,
+	racks: readonly Rack[],
+	pilot: Vec3,
+	empty: readonly number[] = [],
+	t: RepairTuning = REPAIR
+): Rack | null {
+	return (
+		racks.find(
+			(k) =>
+				!r.gone.includes(k.building) &&
+				!empty.includes(k.building) &&
+				Math.hypot(pilot.x - k.at.x, pilot.z - k.at.z) <= t.rackReach &&
+				Math.abs(pilot.y - k.at.y) <= t.sameFloor
+		) ?? null
+	);
+}
+
+/**
  * The pilot's feet at `pilot` (null in the machine), the Veritech at `craft`,
- * its hull hits `hits`: what the press, or the hold, does.
+ * its hull hits `hits`: what the press, or the hold, does. A rack whose kit
+ * is out (`empty`, #925) offers nothing.
  */
 export function repairOffer(
 	r: Repair | null | undefined,
@@ -70,25 +103,34 @@ export function repairOffer(
 	pilot: Vec3 | null,
 	craft: Vec3,
 	hits: number,
-	t: RepairTuning = REPAIR
+	t: RepairTuning = REPAIR,
+	empty: readonly number[] = []
 ): RepairOffer {
 	if (!r || !pilot) return null;
 	if (r.toolkit) {
 		if (hits <= 0) return null;
 		return Math.hypot(pilot.x - craft.x, pilot.z - craft.z) <= t.craftReach ? 'repair' : null;
 	}
-	const near = racks.some(
-		(k) =>
-			!r.gone.includes(k.building) &&
-			Math.hypot(pilot.x - k.at.x, pilot.z - k.at.z) <= t.rackReach &&
-			Math.abs(pilot.y - k.at.y) <= t.sameFloor
-	);
-	return near ? 'kit' : null;
+	return rackAt(r, racks, pilot, empty, t) ? 'kit' : null;
 }
 
-/** Took a toolkit from the rack. */
-export function takeToolkit(r: Repair): Repair {
-	return r.toolkit ? r : { ...r, toolkit: true, heldMs: 0 };
+/** Took a toolkit from the rack at `rack` (its building; #925: that rack is now empty). */
+export function takeToolkit(r: Repair, rack: number | null = null): Repair {
+	return r.toolkit ? r : { ...r, toolkit: true, heldMs: 0, rack };
+}
+
+/**
+ * The racks (by building) whose kit is out (#925): the one in hand, and each
+ * one lying dropped (`down`, the dropped kits' racks).
+ */
+export function emptyRacks(
+	r: Repair | null | undefined,
+	down: readonly (number | null | undefined)[] = []
+): number[] {
+	const out: number[] = [];
+	if (r?.toolkit && r.rack != null) out.push(r.rack);
+	for (const k of down) if (k != null && !out.includes(k)) out.push(k);
+	return out;
 }
 
 /**
@@ -105,7 +147,9 @@ export function holdRepair(
 ): { repair: Repair; done: boolean } {
 	if (offer !== 'repair' || !holding) return { repair: r, done: false };
 	const heldMs = r.heldMs + dtMs;
-	if (heldMs >= t.holdMs) return { repair: { ...r, toolkit: false, heldMs: 0 }, done: true };
+	// Spent: it goes back to its rack (#925), which offers one again.
+	if (heldMs >= t.holdMs)
+		return { repair: { ...r, toolkit: false, heldMs: 0, rack: null }, done: true };
 	return { repair: { ...r, heldMs }, done: false };
 }
 
@@ -125,5 +169,5 @@ export function depotFell(r: Repair, racks: readonly Rack[], building: number): 
  * with `?hand=off` now: the kit is the pilot's, and stays in their hand (#918).
  */
 export function spareRepair(r: Repair): Repair {
-	return r.toolkit || r.heldMs ? { ...r, toolkit: false, heldMs: 0 } : r;
+	return r.toolkit || r.heldMs ? { ...r, toolkit: false, heldMs: 0, rack: null } : r;
 }

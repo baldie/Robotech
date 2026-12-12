@@ -36,7 +36,12 @@ export const HAND = {
 	/** The face it settles on is found from this far over the soles (m): a kerb's step up. */
 	stepUp: 0.45,
 	/** ...down as far as this under them (m): dropped from a jump, it falls to the street. */
-	fall: 200
+	fall: 200,
+	/**
+	 * A repair kit left lying this long (ms) goes home to its rack (#925, #924's
+	 * comment: 90 s), and the rack offers it again.
+	 */
+	kitHomeMs: 90_000
 } as const;
 
 export type HandTuning = typeof HAND;
@@ -46,6 +51,8 @@ export type Item =
 	| {
 			readonly kind: 'kit';
 			/** Ms of repair held on it so far (core/depot/repair). */ readonly heldMs: number;
+			/** The building of the rack it came from (#925): empty while the kit is out. */
+			readonly rack?: number | null;
 	  }
 	| { readonly kind: 'tape' };
 
@@ -57,6 +64,8 @@ export interface Dropped {
 	readonly item: Item;
 	readonly at: Vec3;
 	readonly yaw: number;
+	/** The run's clock (ms) when it was put down: a kit goes home `kitHomeMs` later (#925). */
+	readonly downAt?: number;
 }
 
 export interface Hand {
@@ -78,10 +87,13 @@ export function handEnabled(search: string): boolean {
 
 /** What the pilot holds, read off the kit's and the tape's own records; null for an empty hand. */
 export function heldOf(
-	repair: { readonly toolkit: boolean; readonly heldMs: number } | null | undefined,
+	repair:
+		| { readonly toolkit: boolean; readonly heldMs: number; readonly rack?: number | null }
+		| null
+		| undefined,
 	cassette: { readonly phase: string } | null | undefined
 ): Item | null {
-	if (repair?.toolkit) return { kind: 'kit', heldMs: repair.heldMs };
+	if (repair?.toolkit) return { kind: 'kit', heldMs: repair.heldMs, rack: repair.rack ?? null };
 	if (cassette?.phase === 'carried') return { kind: 'tape' };
 	return null;
 }
@@ -125,10 +137,10 @@ export function dropSpot(p: Dropper, world: FootSurroundings, t: HandTuning = HA
 	return { ...p.position };
 }
 
-/** `item` put down at `at`, lying along `yaw`. */
-export function drop(hand: Hand, item: Item, at: Vec3, yaw: number): Hand {
+/** `item` put down at `at`, lying along `yaw`, at the run's `clock` (ms). */
+export function drop(hand: Hand, item: Item, at: Vec3, yaw: number, clock = 0): Hand {
 	return {
-		dropped: [...hand.dropped, { id: hand.next, item, at: { ...at }, yaw }],
+		dropped: [...hand.dropped, { id: hand.next, item, at: { ...at }, yaw, downAt: clock }],
 		next: hand.next + 1
 	};
 }
@@ -160,6 +172,25 @@ export function pickUp(hand: Hand, id: number): Hand {
 export function forget(hand: Hand, kind: ItemKind): Hand {
 	return hand.dropped.some((d) => d.item.kind === kind)
 		? { ...hand, dropped: hand.dropped.filter((d) => d.item.kind !== kind) }
+		: hand;
+}
+
+/** The racks (by building) of the kits lying dropped (#925): each stands empty. */
+export function droppedKitRacks(hand: Hand | null | undefined): number[] {
+	const out: number[] = [];
+	for (const d of hand?.dropped ?? [])
+		if (d.item.kind === 'kit' && d.item.rack != null) out.push(d.item.rack);
+	return out;
+}
+
+/**
+ * Every kit left lying `kitHomeMs` or longer by `clock` gone home to its rack
+ * (#925). The same hand when none has.
+ */
+export function kitsHome(hand: Hand, clock: number, t: HandTuning = HAND): Hand {
+	const home = (d: Dropped) => d.item.kind === 'kit' && clock - (d.downAt ?? 0) >= t.kitHomeMs;
+	return hand.dropped.some(home)
+		? { ...hand, dropped: hand.dropped.filter((d) => !home(d)) }
 		: hand;
 }
 

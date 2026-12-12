@@ -3,11 +3,13 @@ import { box } from '../collision/proxy';
 import {
 	createHand,
 	drop,
+	droppedKitRacks,
 	dropSpot,
 	forget,
 	HAND,
 	handEnabled,
 	heldOf,
+	kitsHome,
 	nearestDropped,
 	pickUp
 } from './hand';
@@ -25,7 +27,11 @@ describe("the pilot's hand (#918)", () => {
 	it('holds one item at most: the kit first, read off the run’s own records', () => {
 		expect(heldOf(null, null)).toBeNull();
 		expect(heldOf({ toolkit: false, heldMs: 0 }, { phase: 'shelf' })).toBeNull();
-		expect(heldOf({ toolkit: true, heldMs: 1200 }, null)).toEqual({ kind: 'kit', heldMs: 1200 });
+		expect(heldOf({ toolkit: true, heldMs: 1200 }, null)).toEqual({
+			kind: 'kit',
+			heldMs: 1200,
+			rack: null
+		});
 		expect(heldOf(null, { phase: 'carried' })).toEqual({ kind: 'tape' });
 		expect(heldOf({ toolkit: false, heldMs: 0 }, { phase: 'dropped' })).toBeNull();
 	});
@@ -91,5 +97,28 @@ describe("the pilot's hand (#918)", () => {
 		expect(hand.dropped.map((d) => d.id)).toEqual([1]);
 		expect(forget(hand, 'tape').dropped).toEqual([]);
 		expect(forget(hand, 'kit')).toBe(hand);
+	});
+});
+
+describe('a dropped kit and its rack (#925)', () => {
+	const at = { x: 0, y: 0, z: 0 };
+	it('remembers its rack, and the kit in hand carries it', () => {
+		expect(heldOf({ toolkit: true, heldMs: 0, rack: 7 }, null)).toEqual({
+			kind: 'kit',
+			heldMs: 0,
+			rack: 7
+		});
+		let h = drop(createHand(), { kind: 'kit', heldMs: 0, rack: 7 }, at, 0, 1000);
+		h = drop(h, { kind: 'tape' }, at, 0, 1000);
+		expect(droppedKitRacks(h)).toEqual([7]);
+		expect(h.dropped[0]!.downAt).toBe(1000);
+	});
+	it('goes home kitHomeMs after it was put down; the tape stays', () => {
+		let h = drop(createHand(), { kind: 'kit', heldMs: 0, rack: 7 }, at, 0, 1000);
+		h = drop(h, { kind: 'tape' }, at, 0, 1000);
+		expect(kitsHome(h, 1000 + HAND.kitHomeMs - 1)).toBe(h);
+		const home = kitsHome(h, 1000 + HAND.kitHomeMs);
+		expect(home.dropped.map((d) => d.item.kind)).toEqual(['tape']);
+		expect(droppedKitRacks(home)).toEqual([]);
 	});
 });

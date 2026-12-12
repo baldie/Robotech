@@ -142,7 +142,9 @@ import type { CassetteSites } from './cassette/sites';
 import {
 	createRepair,
 	depotFell,
+	emptyRacks,
 	holdRepair,
+	rackAt,
 	repairOffer,
 	spareRepair,
 	takeToolkit,
@@ -155,8 +157,10 @@ import {
 	createHand,
 	drop,
 	dropSpot,
+	droppedKitRacks,
 	forget,
 	heldOf,
+	kitsHome,
 	nearestDropped,
 	pickUp,
 	type Hand,
@@ -909,6 +913,8 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	// MIA (#441), or the victory stamp down (#447): the world holds still.
 	if (run.death.mia || victorious(run.waves, rules.waves))
 		return { run: frozen(run, input), contact: null, hit: null };
+	// A kit left lying too long goes home to its rack (#925).
+	run = kitsGoHome(run, rules);
 	const sight = input.aim?.() ?? null;
 	const body = looked(stepBody(run, input, rules, sight), input, rules, sight);
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
@@ -1141,10 +1147,30 @@ export function repairNow(run: Run, rules: RunRules): RepairOffer {
 		run.foot?.position ?? null,
 		run.craft.position,
 		run.death.hits,
-		r.tuning
+		r.tuning,
+		racksOut(run)
 	);
 	// The hand full (#918): no second thing taken from the rack.
 	return offer === 'kit' && heldBy(run, rules) ? null : offer;
+}
+
+/**
+ * The racks (by building) standing empty because their kit is out (#925): in
+ * the pilot's hand, or lying where it was dropped. A rack holds one kit.
+ */
+export function racksOut(run: Run): number[] {
+	return emptyRacks(run.repair, droppedKitRacks(run.hand));
+}
+
+/**
+ * The step's kits left lying `kitHomeMs` gone home to their racks (#925),
+ * whether the pilot is out or not.
+ */
+function kitsGoHome(run: Run, rules: RunRules): Run {
+	const h = rules.hand;
+	if (!h || !run.hand || !run.hand.dropped.length) return run;
+	const hand = kitsHome(run.hand, run.clock, h.tuning);
+	return hand === run.hand ? run : { ...run, hand };
 }
 
 /** What the pilot holds now (#918); null with the hand empty, or without its rules. */
@@ -1180,7 +1206,15 @@ export function handNow(run: Run, rules: RunRules): HandOffer {
 	if (c && cassetteOffer(run.cassette, c.sites, pilot, c.tuning) === 'take') return 'full';
 	const r = rules.repair;
 	if (r && run.repair && !run.repair.toolkit) {
-		const rack = repairOffer(run.repair, r.racks, pilot, run.craft.position, 0, r.tuning);
+		const rack = repairOffer(
+			run.repair,
+			r.racks,
+			pilot,
+			run.craft.position,
+			0,
+			r.tuning,
+			racksOut(run)
+		);
 		if (rack === 'kit') return 'full';
 	}
 	return null;
@@ -1217,10 +1251,11 @@ function useHand(
 	if (dropping && held && !riding) {
 		const world = rules.foot?.world ?? { near: () => [] };
 		const at = dropSpot(pilot, world, h.tuning);
-		const hand = drop(run.hand, held, at, pilot.facing - Math.PI / 2);
+		const hand = drop(run.hand, held, at, pilot.facing - Math.PI / 2, run.clock);
 		let next: Run = { ...run, hand };
+		// Its rack stays empty (#925): the kit lying here remembers it.
 		if (held.kind === 'kit' && run.repair)
-			next = { ...next, repair: { ...run.repair, toolkit: false, heldMs: 0 } };
+			next = { ...next, repair: { ...run.repair, toolkit: false, heldMs: 0, rack: null } };
 		if (held.kind === 'tape' && run.cassette)
 			next = spendProtoculture({ ...next, cassette: { ...run.cassette, phase: 'dropped' } }, rules);
 		return { ...step, run: next, hand: { dropped: held.kind } };
@@ -1233,7 +1268,11 @@ function useHand(
 	if (item.kind === 'kit' && run.repair)
 		return {
 			...step,
-			run: { ...run, hand, repair: { ...run.repair, toolkit: true, heldMs: item.heldMs } },
+			run: {
+				...run,
+				hand,
+				repair: { ...run.repair, toolkit: true, heldMs: item.heldMs, rack: item.rack ?? null }
+			},
 			repair: { taken: true, repaired: false },
 			hand: { picked: 'kit' }
 		};
@@ -1267,9 +1306,13 @@ function useRepair(
 	if (!r || !rules.repair) return step;
 	if (fix === 'kit') {
 		if (!pressed) return step;
+		const pilot = run.foot?.position;
+		const from = pilot
+			? rackAt(r, rules.repair.racks, pilot, racksOut(run), rules.repair.tuning)
+			: null;
 		return {
 			...step,
-			run: { ...run, repair: takeToolkit(r) },
+			run: { ...run, repair: takeToolkit(r, from?.building ?? null) },
 			repair: { taken: true, repaired: false }
 		};
 	}

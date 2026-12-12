@@ -14,6 +14,7 @@ import {
 	canReplay,
 	catapultFired,
 	collectProtoculture,
+	racksOut,
 	repairNow,
 	tapeNow,
 	handNow,
@@ -1267,7 +1268,8 @@ function lootFrame(eye: Vec3, inCity: boolean) {
 	}
 	const proto = kit.foot?.protoculture ?? null;
 	const r = run.repair;
-	const said = `${run.supplies?.length ?? -1}|${r?.toolkit}|${r?.gone.length}|${proto?.collected.size}|${run.cassette?.phase}`;
+	const out = racksOut(run);
+	const said = `${run.supplies?.length ?? -1}|${r?.toolkit}|${r?.gone.length}|${out.join(',')}|${proto?.collected.size}|${run.cassette?.phase}`;
 	const now = performance.now();
 	if (said !== lootSaid || now - lootAt > 500) {
 		lootSaid = said;
@@ -1286,7 +1288,7 @@ function lootFrame(eye: Vec3, inCity: boolean) {
 			points.push({ id: `supply.${s.id}`, kind: lootOfSupply(s.kind), x: s.x, y: s.y, z: s.z });
 		if (r && !r.toolkit)
 			for (const k of rules.repair?.racks ?? [])
-				if (!r.gone.includes(k.building))
+				if (!r.gone.includes(k.building) && !out.includes(k.building))
 					points.push({ id: `rack.${k.building}`, kind: 'toolkit', ...k.at });
 		for (const t of kit.cassette.targets())
 			points.push({ id: t.id, kind: 'cassette', x: t.x, y: t.y, z: t.z });
@@ -1838,11 +1840,14 @@ function depotFrame(eye: Vec3, live: boolean) {
 	depotView ??= kit.view();
 	const ruins = ruinsNow()?.ruins ?? null;
 	const pilot = run.foot;
+	// A rack holds one kit (#925): empty while its kit is in hand or lying dropped.
+	const out = racksOut(run);
 	depotView?.frame(
 		(id) => !(ruins?.fallen(id) ?? false) && !r.gone.includes(id),
 		carrierNow(pilot, r.toolkit),
 		eye,
-		lyingOf('kit')
+		lyingOf('kit'),
+		(id) => !out.includes(id)
 	);
 	kitMark.update(kitShown(r.toolkit, { ended, forced: kitShow }));
 	const offered = live && repairNow(run, rules) === 'repair';

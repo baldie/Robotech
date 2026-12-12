@@ -19,6 +19,7 @@ import {
 	handNow,
 	heldBy,
 	raiseSpare,
+	racksOut,
 	repairNow,
 	stepRun,
 	tapeNow,
@@ -147,7 +148,7 @@ describe("the pilot's hand in a run (#918)", () => {
 
 	it('holds one item at most: with the kit in hand, the tape stays on its shelf', () => {
 		let run = kitHeld();
-		expect(heldBy(run, r)).toEqual({ kind: 'kit', heldMs: 0 });
+		expect(heldBy(run, r)).toEqual({ kind: 'kit', heldMs: 0, rack: 3 });
 		run = at(run, sites.store.at);
 		expect(tapeNow(run, r)).toBeNull();
 		expect(handNow(run, r)).toBe('full');
@@ -230,7 +231,7 @@ describe("the pilot's hand in a run (#918)", () => {
 		expect(progress).toBeGreaterThan(900);
 		run = step(run, { drop: true }).run;
 		expect(run.repair!.heldMs).toBe(0);
-		expect(run.hand!.dropped[0]!.item).toEqual({ kind: 'kit', heldMs: progress });
+		expect(run.hand!.dropped[0]!.item).toEqual({ kind: 'kit', heldMs: progress, rack: 3 });
 		run = step(run, { press: true }).run;
 		expect(run.repair).toMatchObject({ toolkit: true, heldMs: progress });
 	});
@@ -274,7 +275,7 @@ describe("the pilot's hand in a run (#918)", () => {
 		run = { ...at(run, beside), death: { ...run.death, hits: 0 } };
 		const s = step(run, { press: true });
 		expect(s.foot?.boarded).toBe(true);
-		expect(heldBy(s.run, r)).toEqual({ kind: 'kit', heldMs: 0 });
+		expect(heldBy(s.run, r)).toEqual({ kind: 'kit', heldMs: 0, rack: 3 });
 	});
 
 	it('loses a dropped tape with the stereo’s building: nothing left to play it on (#531)', () => {
@@ -307,5 +308,70 @@ describe("the pilot's hand in a run (#918)", () => {
 		const s = step(posed, { drop: true });
 		expect(s.hand).toEqual({ dropped: 'tape' });
 		expect(s.run.cassette!.phase).toBe('dropped');
+	});
+});
+
+describe('a rack holds one kit at a time (#925)', () => {
+	const rack = racks[0]!;
+	/** Beside the Veritech, the button held until the kit is spent on the hull. */
+	const repaired = (run: Run): Run => {
+		run = at(run, { ...run.craft.position, x: run.craft.position.x + 3, y: 0 });
+		for (let k = 0; k < 2000 && run.repair!.toolkit; k++) run = step(run, { held: true }).run;
+		return run;
+	};
+
+	it('empties the rack its kit came from while the kit is in hand', () => {
+		const run = kitHeld();
+		expect(run.repair!.rack).toBe(rack.building);
+		expect(racksOut(run)).toEqual([rack.building]);
+	});
+
+	it('with its kit lying dropped, the rack offers nothing and the press takes nothing', () => {
+		let run = step(kitHeld(), { drop: true }).run;
+		expect(run.hand!.dropped[0]!.item).toMatchObject({ kind: 'kit', rack: rack.building });
+		expect(racksOut(run)).toEqual([rack.building]);
+		// Step off the dropped kit, still at the rack: no second kit.
+		run = at(run, { ...rack.at, x: rack.at.x - 2.3 });
+		expect(handNow(run, r)).toBeNull(); // out of the dropped kit's reach, in the rack's
+		expect(repairNow(run, r)).toBeNull();
+		const s = step(run, { press: true });
+		expect(s.run.repair!.toolkit).toBe(false);
+		expect(s.repair?.taken).toBeUndefined();
+	});
+
+	it('picking the dropped kit up keeps its rack empty, until the kit is spent on a repair', () => {
+		let run = step(kitHeld(), { drop: true }).run;
+		run = step(run, { press: true }).run;
+		expect(run.repair).toMatchObject({ toolkit: true, rack: rack.building });
+		run = repaired(run);
+		expect(run.death.hits).toBe(0);
+		expect(racksOut(run)).toEqual([]);
+		expect(repairNow(at(run, rack.at), r)).toBe('kit');
+	});
+
+	it('after a repair, the rack offers a kit again', () => {
+		const run = repaired(kitHeld());
+		expect(run.repair).toMatchObject({ toolkit: false, rack: null });
+		expect(repairNow(at(run, rack.at), r)).toBe('kit');
+	});
+
+	it('a dropped kit goes home after 90 s, and the rack offers it again', () => {
+		let run = step(kitHeld(), { drop: true }).run;
+		const downAt = run.hand!.dropped[0]!.downAt!;
+		run = at(run, { ...rack.at, x: rack.at.x + 30 });
+		// Not yet: a step short of the time.
+		run = step({ ...run, clock: downAt + HAND.kitHomeMs - 40 }).run;
+		expect(run.hand!.dropped).toHaveLength(1);
+		run = step({ ...run, clock: downAt + HAND.kitHomeMs }).run;
+		expect(run.hand!.dropped).toHaveLength(0);
+		expect(racksOut(run)).toEqual([]);
+		expect(repairNow(at(run, rack.at), r)).toBe('kit');
+	});
+
+	it('the tape lying dropped never goes home: only a kit does', () => {
+		let run = step(standing(sites.store.at), { press: true }).run;
+		run = step(run, { drop: true }).run;
+		run = step({ ...run, clock: run.clock + HAND.kitHomeMs * 2 }).run;
+		expect(run.hand!.dropped.map((d) => d.item.kind)).toEqual(['tape']);
 	});
 });

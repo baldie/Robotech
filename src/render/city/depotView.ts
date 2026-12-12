@@ -28,7 +28,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { carriedKit, type KitCarrier } from '../../core/depot/carry';
 import { DEPOT, type Depot } from '../../core/depot/depots';
-import { modelRack } from '../../core/depot/kitModel';
+import { rackKits } from '../../core/depot/kitModel';
 import type { Placement } from '../../core/city/dressing';
 import { ITEM_TRIANGLES } from '../../core/city/kits';
 import type { Vec3 } from '../../core/math';
@@ -198,7 +198,12 @@ export interface DepotView {
 		carrier: Carrier | null,
 		eye: Vec3,
 		/** The kits put down in the street (#918): the nearest within reach is drawn. */
-		dropped?: readonly LyingKit[]
+		dropped?: readonly LyingKit[],
+		/**
+		 * The depot's rack still holds its kit (#925): false while that kit is
+		 * in a hand or lying dropped. Absent: every rack is stocked.
+		 */
+		stocked?: (building: number) => boolean
 	): void;
 	/** Draw calls and triangles this frame, for the budget. */
 	stats(): { drawCalls: number; triangles: number };
@@ -286,6 +291,7 @@ export function createDepotView(
 			.catch((e: unknown) => console.warn('Depots: repair kit model did not load', e));
 	const racks = depots.map((d) => d.rack);
 	let up: boolean[] = depots.map(() => true);
+	let full: boolean[] = depots.map(() => true);
 	const placement = (x: number, y: number, z: number, yaw: number): Placement => ({
 		item: KIT_ITEM,
 		x,
@@ -295,21 +301,30 @@ export function createDepotView(
 		scale: 1,
 		prop: -1
 	});
-	const rebuild = (standing: (building: number) => boolean) => {
+	const rebuild = (
+		standing: (building: number) => boolean,
+		stocked: (building: number) => boolean,
+		carrying: boolean,
+		eye: Vec3
+	) => {
 		up = depots.map((d) => standing(d.building));
-		const next = (model ? 'm' : '') + up.map((u) => (u ? '1' : '0')).join('');
+		// A rack holds one kit (#925): none while it is carried, or lies dropped.
+		const filled = depots.map((d) => stocked(d.building));
+		const boxes = rackKits(racks, up, filled, eye, carrying, 'old');
+		full = filled;
+		const next = (model ? 'm' : '') + up.map((u, i) => (u ? (boxes[i] ? '2' : '1') : '0')).join('');
 		if (next === key) return;
 		key = next;
 		const g = geometry();
 		depots.forEach((d, i) => {
-			if (up[i]) fittings(g, d, tops[i]!, !model);
+			if (up[i]) fittings(g, d, tops[i]!, !model && boxes[i]!);
 		});
 		if (g.positions.length) apply(fixtures, g);
 		fixtures.setEnabled(g.positions.length > 0);
 	};
 	return {
-		frame(standing, carrier, eye, dropped = []) {
-			rebuild(standing);
+		frame(standing, carrier, eye, dropped = [], stocked = () => true) {
+			rebuild(standing, stocked, !!carrier, eye);
 			at.set(eye.x, eye.y, eye.z);
 			const down = nearestLying(dropped, eye);
 			if (model) {
@@ -320,7 +335,7 @@ export function createDepotView(
 					const k = carriedKit(carrier);
 					shown.push(placement(k.x, k.y, k.z, k.yaw));
 				} else {
-					const i = modelRack(racks, up, eye, false);
+					const i = rackKits(racks, up, full, eye, false, 'model').indexOf(true);
 					if (i >= 0) {
 						const d = depots[i]!;
 						// Long along the front, its face to the street.
