@@ -590,6 +590,22 @@ void main() {
 	gl_FragColor = vec4(mix(tint, vec3(1.0), glint), alpha + 0.16 * glint);
 }`;
 
+/**
+ * The trams' windows (#1016): a pale tint, seen through from either side,
+ * with a soft diagonal sheen every few metres so the pane reads as glass.
+ */
+export const TRAIN_GLASS_FRAGMENT = /* glsl */ `
+precision highp float;
+varying vec3 vPos;
+varying vec2 vUV;
+uniform vec3 tint;
+uniform float alpha;
+void main() {
+	float s = fract((vUV.x + vUV.y * 0.7 + 0.9) / 3.2);
+	float sheen = smoothstep(0.0, 0.05, s) * (1.0 - smoothstep(0.08, 0.16, s));
+	gl_FragColor = vec4(mix(tint, vec3(1.0), 0.25 + 0.5 * sheen), alpha + 0.18 * sheen);
+}`;
+
 /** The shop signs' letters: the atlas's alpha in the sign's ink, unlit, hazed. */
 export const SIGN_FRAGMENT = /* glsl */ `
 precision highp float;
