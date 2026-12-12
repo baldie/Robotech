@@ -263,7 +263,7 @@ import {
 	type Stomp
 } from './core/body/stomp';
 import type { StepAudio } from './ui/stepAudio';
-import { pickJumpSfx } from './core/audio/steps';
+import { LANDING_FULL, pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
 import type { BlastDoorAudio } from './ui/blastDoorAudio';
 import type { Vec3 } from './core/math';
@@ -878,7 +878,11 @@ function cityRules(city: CityBiome, breach: CeilingBreach | null, route: Path | 
 		foot:
 			guardianTuning && guardianCode?.foot && city.foot
 				? {
-						tuning: { ...guardianCode.foot.PILOT, faceLook: strafe },
+						// The feel (#1008): Quake III's, `?footfeel=off` the movement before it.
+						tuning: {
+							...guardianCode.foot.footTuning(guardianCode.foot.pickFootFeel(search)),
+							faceLook: strafe
+						},
 						world: city.foot.world,
 						code: guardianCode.foot,
 						// The tram (#932): boarded at a station, ridden, got off at another.
@@ -1928,6 +1932,34 @@ function pilotStep(at: Vec3, landed?: number) {
 		? 'glass'
 		: groundSurface(kit.layout, at);
 	stepAudio.step(surface, landed);
+}
+/**
+ * A landing's speed as the footstep reads it (#1008): scaled so the feel's
+ * heaviest landing (`landFull`: 12 m/s in Quake's, 8 in the classic) sounds
+ * as LANDING_FULL does. Quake's gravity lands every hop harder; a plain hop
+ * should still sound like one.
+ */
+function landingHeard(landed: number | null | undefined): number | undefined {
+	if (landed == null) return undefined;
+	const full = rules.foot?.tuning.landFull ?? LANDING_FULL;
+	return (landed * LANDING_FULL) / full;
+}
+/**
+ * The view turned every rendered frame (#1008, as Quake does): the mouse's and
+ * the look thumb's travel since the last step, on top of the step's look. The
+ * step takes the same travel when it runs, so nothing is counted twice; the
+ * body, the reticle's ray and the run still read the stepped look.
+ */
+function lookNow(pilot: Pilot): Pilot {
+	const tuning = rules.foot?.tuning;
+	if (!tuning) return pilot;
+	const look = input.pendingLook();
+	if (look.turn === 0 && look.tilt === 0) return pilot;
+	return {
+		...pilot,
+		yaw: pilot.yaw + look.turn,
+		pitch: Math.min(tuning.pitchMax, Math.max(tuning.pitchMin, pilot.pitch + look.tilt))
+	};
 }
 function cityHit(): CityHit | null {
 	if (rules === spaceRules) return null;
@@ -3067,7 +3099,7 @@ engine.runRenderLoop(() => {
 		}
 		// The pilot's feet (#416): each footfall, and a landing from a jump or a fall.
 		if (step.foot && run.foot && (step.foot.footfall || step.foot.landed))
-			pilotStep(run.foot.position, step.foot.landed);
+			pilotStep(run.foot.position, landingHeard(step.foot.landed));
 		// David's pilot_jump (#757) on the push off; `?jumpsfx=off` is its kill switch.
 		if (step.foot?.jumped && jumpSfxOn) stepAudio?.jump();
 		// Shot trees (#480): a round that strikes a standing tree lands on it, and wears it down.
@@ -3511,7 +3543,8 @@ engine.runRenderLoop(() => {
 	}
 	if (run.foot && cityNow && rules.foot)
 		footStage ??= cityNow.foot?.stage(rules.foot.tuning) ?? null;
-	const pilotNow = run.foot && run.footBefore ? lerpPilot(run.footBefore, run.foot, alpha) : null;
+	const pilotNow =
+		run.foot && run.footBefore ? lookNow(lerpPilot(run.footBefore, run.foot, alpha)) : null;
 	// The repair kit, or (#918) Minmei's tape, in the right fist (#862): the arm takes it.
 	footStage?.carry(
 		carryPose &&
