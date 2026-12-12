@@ -597,6 +597,12 @@ export interface RunInput {
 	exit?(): boolean;
 	/** The same button held down now (#446: hold to repair), not consumed; absent reads as never held. */
 	exitHeld?(): boolean;
+	/**
+	 * A tap of the same button (#920), consumed: let go before it became a
+	 * hold. Beside the damaged Veritech with a kit it gets in, as the hold
+	 * repairs. Absent (or `?usekey=old`) reads as never tapped.
+	 */
+	exitTap?(): boolean;
 	/** The on-foot stick and look this step (#222), consumed; absent stands still. */
 	foot?(): FootIntent;
 }
@@ -2389,9 +2395,11 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		: null;
 	const watching = cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning);
 	// Repair (#446): beside a depot's rack the press takes a toolkit; beside a
-	// damaged Veritech with one, the button is held to repair it, never Get in.
+	// damaged Veritech with one, the button is held to repair it, and a tap
+	// gets in (#920; under `?usekey=old` nothing taps, so never Get in).
 	const fix = offer ? null : repairNow(run, rules);
 	const holding = input.exitHeld?.() ?? false;
+	const tapped = input.exitTap?.() ?? false;
 	// Cover (#689): a Battloid facing a wall takes it, and stands up out of it, on the same button.
 	const covering = offer || fix ? null : coverNow(run, rules);
 	// Reaching in (#701): in cover the button stands it up; otherwise a pickup
@@ -2399,7 +2407,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 	const reaching = !!run.mode?.reach;
 	const reach = offer || fix || covering === 'rise' || reaching ? null : reachNow(run, rules);
 	const cover = reach || reaching ? null : covering;
-	const exitPress = pressed && !offer && !fix && !cover && !reach && !reaching && !watching;
+	const exitPress =
+		(pressed && !offer && !fix && !cover && !reach && !reaching && !watching) ||
+		(tapped && fix === 'repair' && !watching);
 	const firing = input.fire?.() ?? false;
 	const footIntent = watching ? null : walk;
 	if (onRoute(run.arrival)) return { run: descend(run, rules), contact: null, hit: null };
