@@ -27,7 +27,10 @@
 // pink star, the stereo a pink boombox. Held on the edge like the spare, the
 // mark just inside a solid pip, at any distance; on the scope within range,
 // always lit, never blinking with the ping.
-import { radarLook, type RadarKind } from '../../core/onfoot/loot';
+//
+// Every kind always shown (core/onfoot/loot ALWAYS_SHOWN, #998) is drawn that
+// way, the targeting beacon's mint X too: the held mark is one property.
+import { ALWAYS_SHOWN_KINDS, radarLook, type RadarKind } from '../../core/onfoot/loot';
 import {
 	RADAR,
 	type Contact,
@@ -36,6 +39,18 @@ import {
 	type RadarFrame
 } from '../../core/onfoot/radar';
 import type { Protoculture } from '../../core/onfoot/protoculture';
+
+/**
+ * Each kind always shown (#998) and the body's data key a headless check reads
+ * it by: the spare (#676), the disc and the stereo (#690), the beacon.
+ */
+export const ALWAYS_SHOWN_SAID: readonly (readonly [RadarKind, string])[] = ALWAYS_SHOWN_KINDS.map(
+	(kind) =>
+		[
+			kind,
+			kind === 'cassette' ? 'radarDisc' : `radar${kind[0]!.toUpperCase()}${kind.slice(1)}`
+		] as const
+);
 
 /** Steps a second: motion on twos. */
 const STEPS = 12;
@@ -440,16 +455,8 @@ export function createRadarHud(
 				if (doc.body.dataset['radar'] !== said) doc.body.dataset['radar'] = said;
 				const onScope = String(f.contacts.filter((k) => k.kind === 'foe').length);
 				if (doc.body.dataset['radarFoes'] !== onScope) doc.body.dataset['radarFoes'] = onScope;
-				// The spare (#676), for a headless check: on the scope, on its edge, or none.
-				const sp = f.contacts.find((k) => k.kind === 'spare');
-				const spareSaid = sp ? (sp.rim ? 'rim' : 'scope') : '';
-				if ((doc.body.dataset['radarSpare'] ?? '') !== spareSaid)
-					doc.body.dataset['radarSpare'] = spareSaid;
-				// The disc and the stereo (#690), the same way.
-				for (const [kind, key] of [
-					['cassette', 'radarDisc'],
-					['stereo', 'radarStereo']
-				] as const) {
+				// Each kind always shown (#998), for a headless check: on the scope, on its edge, or none.
+				for (const [kind, key] of ALWAYS_SHOWN_SAID) {
 					const m = f.contacts.find((k) => k.kind === kind);
 					const said = m ? (m.rim ? 'rim' : 'scope') : '';
 					if ((doc.body.dataset[key] ?? '') !== said) doc.body.dataset[key] = said;

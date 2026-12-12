@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createShopMarks, pickShopMarks, shopMarks, type ShopMarkKind } from './shopMark';
+import type { BeaconPhase } from '../../core/beacon/beacon';
+import { ALWAYS_SHOWN, ALWAYS_SHOWN_KINDS, type RadarKind } from '../../core/onfoot/loot';
+import {
+	createShopMarks,
+	FLIGHT_MARK,
+	pickShopMarks,
+	shopMarks,
+	type ShopMarkKind
+} from './shopMark';
 
 function fakeEl() {
 	const props = new Map<string, string>();
@@ -65,5 +73,55 @@ describe('the disc and the stereo marked while flying (#690)', () => {
 		expect(pickShopMarks('')).toBe(true);
 		expect(pickShopMarks('?shopmark=off')).toBe(false);
 		expect(pickShopMarks('?shopmark=on')).toBe(true);
+	});
+});
+
+describe('every kind the radar always shows, marked from the cockpit (#998)', () => {
+	const FORMS = ['fighter', 'guardian', 'battloid'] as const;
+
+	it('gives each a mark from the cockpit, or says why not (the spare is sought only on foot)', () => {
+		for (const kind of ALWAYS_SHOWN_KINDS)
+			expect(Object.prototype.hasOwnProperty.call(FLIGHT_MARK, kind), kind).toBe(true);
+		expect(FLIGHT_MARK.spare).toBeNull();
+		for (const kind of Object.keys(FLIGHT_MARK) as RadarKind[])
+			expect(ALWAYS_SHOWN[kind], kind).toBe(true);
+	});
+
+	it('marks each in every form, far off and out of view on the screen edge pointing its way', () => {
+		const marked = ALWAYS_SHOWN_KINDS.flatMap((k) => FLIGHT_MARK[k] ?? []);
+		expect([...marked].sort()).toEqual(['beacon', 'disc', 'stereo']);
+		for (const form of FORMS) {
+			// In the Veritech, whatever its form, the pilot is not on foot: flying.
+			const shown = shopMarks('shelf', { flying: true, beacon: 'shelf' });
+			expect(shown, form).toEqual(expect.arrayContaining(marked));
+			const els = new Map<ShopMarkKind, ReturnType<typeof fakeEl>>();
+			const marks = createShopMarks(
+				(kind) => {
+					const el = fakeEl();
+					els.set(kind, el);
+					return el;
+				},
+				() => 16 / 9
+			);
+			// Far off and behind the camera: never in view.
+			marks.update(shown.map((kind) => ({ kind, at: { x: 0.2, y: 0.1, behind: true } })));
+			for (const kind of marked) {
+				const el = els.get(kind)!;
+				expect(el.hidden, `${form} ${kind}`).toBe(false);
+				expect(el.className, `${form} ${kind}`).toBe(`shop-mark ${kind} arrow`);
+			}
+		}
+	});
+
+	it('marks the beacon on its shelf, dropped and planted, never carried or spent, never on foot', () => {
+		const beacon = (phase: BeaconPhase, flying = true) =>
+			shopMarks(null, { flying, beacon: phase }).includes('beacon');
+		expect(beacon('shelf')).toBe(true);
+		expect(beacon('dropped')).toBe(true);
+		expect(beacon('planted')).toBe(true);
+		expect(beacon('carried')).toBe(false);
+		expect(beacon('spent')).toBe(false);
+		expect(beacon('planted', false)).toBe(false);
+		expect(shopMarks(null, { flying: true, ended: true, beacon: 'planted' })).toEqual([]);
 	});
 });

@@ -431,6 +431,7 @@ export const CONTACT: ContactTable = table({
 		regult: 'push',
 		glaug: 'push',
 		queadluun: 'push',
+		// The supplies lie in the street under the beam (#987).
 		...toSupplies(RIDING),
 		world: { own: 'onfoot/tram ridingPilot: carried in the car along the beam (#932)' }
 	},
