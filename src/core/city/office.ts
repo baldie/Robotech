@@ -775,17 +775,59 @@ export interface Stamp {
 export function furnishOfficeFloor(inside: Interior, k: number, forceUse?: RoomUse): Placement[] {
 	if (forceUse) return planOfficeFloor(inside, k, forceUse).placements;
 	// The same floor is asked for by the view, the pilot's collision and the pickups (#374): plan it once.
-	let floors = planned.get(inside);
-	if (!floors) planned.set(inside, (floors = new Map()));
-	let placements = floors.get(k);
-	if (!placements) floors.set(k, (placements = planOfficeFloor(inside, k).placements));
+	let placements = planned.get(inside)?.get(k);
+	if (!placements) {
+		// Begun a slice at a time (planOfficeWithin): finished here, the same plan.
+		const plan = begun.get(inside)?.get(k) ?? officeFloorPlan(inside, k);
+		let step = plan.next();
+		while (!step.done) step = plan.next();
+		placements = keep(inside, k, step.value.placements);
+	}
 	return placements;
 }
 const planned = new WeakMap<Interior, Map<number, Placement[]>>();
+const begun = new WeakMap<Interior, Map<number, OfficePlan>>();
+type OfficePlan = Generator<void, { placements: Placement[]; stamps: Stamp[] }, void>;
+
+function keep(inside: Interior, k: number, placements: Placement[]): Placement[] {
+	let floors = planned.get(inside);
+	if (!floors) planned.set(inside, (floors = new Map()));
+	floors.set(k, placements);
+	begun.get(inside)?.delete(k);
+	return placements;
+}
 
 /** Is this floor's office planned already (#675)? Then `furnishOfficeFloor` costs nothing. */
 export const officePlanned = (inside: Interior, k: number): boolean =>
 	planned.get(inside)?.has(k) ?? false;
+
+/**
+ * Plans a floor's offices a slice at a time (#795): a wall or a section cell
+ * a slice, until `deadline` (a `now()` time) passes, at least one slice a
+ * call. True once the floor is planned; then `furnishOfficeFloor` costs
+ * nothing. The plan is the one `furnishOfficeFloor` makes at once: the same
+ * slices in the same order, from the same seed.
+ */
+export function planOfficeWithin(
+	inside: Interior,
+	k: number,
+	deadline: number,
+	now: () => number = () => performance.now()
+): boolean {
+	if (officePlanned(inside, k)) return true;
+	let floors = begun.get(inside);
+	if (!floors) begun.set(inside, (floors = new Map()));
+	let plan = floors.get(k);
+	if (!plan) floors.set(k, (plan = officeFloorPlan(inside, k)));
+	do {
+		const step = plan.next();
+		if (step.done) {
+			keep(inside, k, step.value.placements);
+			return true;
+		}
+	} while (now() < deadline);
+	return false;
+}
 
 /** One floor of offices: its placements and the groups stamped. */
 export function planOfficeFloor(
@@ -793,6 +835,14 @@ export function planOfficeFloor(
 	k: number,
 	forceUse?: RoomUse
 ): { placements: Placement[]; stamps: Stamp[] } {
+	const plan = officeFloorPlan(inside, k, forceUse);
+	let step = plan.next();
+	while (!step.done) step = plan.next();
+	return step.value;
+}
+
+/** `planOfficeFloor`, yielding between slices: after the cladding, each wall, each section cell. */
+function* officeFloorPlan(inside: Interior, k: number, forceUse?: RoomUse): OfficePlan {
 	const floor = inside.floors[k]!;
 	const rnd = seeded(((inside.seed * 31 + 317) ^ Math.imul(k + 1, 0x9e3779b1)) >>> 0);
 	const site = siteOf(inside, floor);
@@ -850,6 +900,7 @@ export function planOfficeFloor(
 
 	// Against the walls.
 	for (const w of site.walls) {
+		yield;
 		const d = sub(w.b, w.a);
 		const l = len(d);
 		if (l < 1.5 || w.kind === 'lift') continue;
@@ -974,6 +1025,7 @@ export function planOfficeFloor(
 	];
 	for (let b = b0 + 2.6 + rnd() * 0.8; b < b1 - 2.4; b += SECTION_B)
 		for (let a = a0 + 2.6 + rnd() * 0.8; a < a1 - 2.4; a += SECTION_A) {
+			yield;
 			const cell: XZ = [site.along[0] * a + site.out[0] * b, site.along[1] * a + site.out[1] * b];
 			const use = useOf(cell);
 			if (rnd() > FREE_CHANCE[use]) continue;

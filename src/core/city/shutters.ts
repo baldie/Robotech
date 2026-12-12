@@ -126,6 +126,43 @@ export function doorLeaves(open: number): readonly [LeafSpan, LeafSpan] {
 	];
 }
 
+/** Metres a door's leaves stand proud of its facade, outward: clear of the wall's own face. */
+export const SHUTTER_PROUD = 0.04;
+
+/** One quad of a leaf: four corners (x, y, z) foot, foot, head, head, and their (u, v). */
+export interface LeafQuad {
+	readonly positions: readonly number[];
+	readonly uvs: readonly number[];
+}
+
+/**
+ * A door's two leaves `open` of the way open, as drawn: each a quad standing
+ * `proud` metres off the facade, the a side's then the b side's. The near
+ * shutters (#420) and the doors seen from the Veritech (#923) both draw these,
+ * so a door is in the same place, with the same face, at any distance.
+ */
+export function leafQuads(
+	door: ShutterDoor,
+	open: number,
+	proud = SHUTTER_PROUD
+): readonly [LeafQuad, LeafQuad] {
+	const ox = door.out[0] * proud,
+		oz = door.out[1] * proud;
+	const dx = door.b[0] - door.a[0],
+		dz = door.b[1] - door.a[1];
+	const [p, q] = doorLeaves(open).map(({ from, to, uFrom, uTo }) => {
+		const x0 = door.a[0] + dx * from + ox,
+			z0 = door.a[1] + dz * from + oz,
+			x1 = door.a[0] + dx * to + ox,
+			z1 = door.a[1] + dz * to + oz;
+		return {
+			positions: [x0, door.y0, z0, x1, door.y0, z1, x1, door.y1, z1, x0, door.y1, z0],
+			uvs: [uFrom, 0, uTo, 0, uTo, 1, uFrom, 1]
+		};
+	});
+	return [p!, q!];
+}
+
 const ease = (t: number) => t * t * (3 - 2 * t);
 
 export interface Shutters {

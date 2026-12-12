@@ -4,7 +4,7 @@ import { controlsHint, footHint } from './controls';
 describe('controlsHint', () => {
 	it('keeps the desktop (#123) and pad lines', () => {
 		expect(controlsHint('mouse', 'drag')).toBe(
-			'A/D turn · W/S pitch · ←/→ roll · Wheel throttle · Shift boost'
+			'A/D turn · W/S pitch · ←/→ roll · Wheel or ↑/↓ throttle · Shift boost'
 		);
 		expect(controlsHint('gamepad', 'tilt')).toBe(
 			'Left stick steer · LB/RB roll · LT/RT throttle · A boost'
@@ -22,7 +22,7 @@ describe('controlsHint', () => {
 	});
 	it('names the old fighter keys under ?fighterkeys=old (#908)', () => {
 		expect(controlsHint('mouse', 'drag', false, false, false)).toBe(
-			'←/→ turn · W/S pitch · A/D roll · Wheel throttle · Shift boost'
+			'←/→ turn · W/S pitch · A/D roll · Wheel or ↑/↓ throttle · Shift boost'
 		);
 		expect(controlsHint('gamepad', 'drag', false, false, false)).toBe(
 			controlsHint('gamepad', 'drag')
@@ -33,7 +33,7 @@ describe('controlsHint', () => {
 describe('controlsHint with Guardian mode (#218)', () => {
 	it('adds the transform and its hold, Battloid (#219, #315), where they work', () => {
 		expect(controlsHint('mouse', 'drag', false, true)).toBe(
-			'A/D turn · W/S pitch · ←/→ roll · Wheel throttle · Shift boost · E transform · hold E Battloid'
+			'A/D turn · W/S pitch · ←/→ roll · Wheel or ↑/↓ throttle · Shift boost · X transform · hold X Battloid'
 		);
 		expect(controlsHint('gamepad', 'drag', false, true)).toMatch(
 			/ · Y transform · hold Y Battloid$/
@@ -46,7 +46,7 @@ describe('controlsHint with Guardian mode (#218)', () => {
 describe('the on-foot reminder (#222)', () => {
 	it('names the run, the look and the way back in, for each device', () => {
 		expect(footHint('mouse')).toBe(
-			'WASD run · Mouse look · Space jump · C crouch · Shift sprint · G get in'
+			'WASD run · Mouse look · Space jump · C crouch · Shift sprint · F get in'
 		);
 		expect(footHint('gamepad')).toBe(
 			'Left stick run · Right stick look · A sprint · X jump · B get in'
@@ -60,7 +60,7 @@ describe('the on-foot reminder (#222)', () => {
 
 	it('beside the damaged Veritech with a kit, says to hold the Use key to repair (#754)', () => {
 		expect(footHint('mouse', false, true)).toBe(
-			'WASD run · Mouse look · Space jump · C crouch · Shift sprint · hold G repair'
+			'WASD run · Mouse look · Space jump · C crouch · Shift sprint · hold F repair'
 		);
 		expect(footHint('gamepad', false, true)).toBe(
 			'Left stick run · Right stick look · A sprint · X jump · hold B repair'
