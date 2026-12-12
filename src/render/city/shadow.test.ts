@@ -21,7 +21,16 @@ import {
 } from './contact';
 import { propFragment, propVertex } from './propShader';
 import { cityFragment } from './shader';
-import { boxInSquare, cascadesFor, DEPTH_RANGE, lightMatrix } from './shadowMath';
+import {
+	boxInSquare,
+	cascadesFor,
+	DEPTH_RANGE,
+	lightMatrix,
+	PILOT_MAP,
+	pilotMapFor
+} from './shadowMath';
+import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
+import { CITY_LOOK } from './looks';
 import { INSET, shadowHulls } from './shadowHull';
 
 const layout = cityLayout(5);
@@ -205,5 +214,62 @@ describe('the shaders with City shadows off (#334)', () => {
 		expect(full).toContain('step(0.5, mix(mix(a, b, f.x)');
 		expect(full).not.toMatch(/smoothstep\([^)]*litIn/);
 		expect(full).toContain('shadowTone.a');
+	});
+});
+
+describe("the pilot's map (#935)", () => {
+	const apply = (m: Float32Array, p: readonly [number, number, number]) => [
+		p[0] * m[0]! + p[1] * m[4]! + p[2] * m[8]! + m[12]!,
+		p[0] * m[1]! + p[1] * m[5]! + p[2] * m[9]! + m[13]!
+	];
+
+	it('holds a 1.8 m pilot whole, arms out, from the city sun and any sun at all', () => {
+		const suns: (readonly [number, number, number])[] = [CITY_LOOK.key];
+		// Every heading, from a sun near the horizon to one overhead.
+		for (let h = 0; h < 8; h++)
+			for (const up of [0.15, 0.5, 1, 3]) {
+				const a = (h / 8) * Math.PI * 2;
+				suns.push([Math.cos(a), up, Math.sin(a)]);
+			}
+		for (const lowPower of [false, true]) {
+			const spec = pilotMapFor(lowPower);
+			for (const key of suns) {
+				const feet = [40, 12, -30] as const;
+				const m = lightMatrix(
+					new Float32Array(16),
+					key,
+					[feet[0], feet[1] + PILOT_MAP.middle, feet[2]],
+					spec
+				);
+				// The pilot's reach: arms out 0.9 m each way, from the soles to over the helmet.
+				for (const dx of [-0.9, 0.9])
+					for (const dy of [0, 1.85])
+						for (const dz of [-0.9, 0.9]) {
+							const [x, y] = apply(m, [feet[0] + dx, feet[1] + dy, feet[2] + dz]);
+							expect(Math.abs(x! - 0.5)).toBeLessThan(0.49);
+							expect(Math.abs(y! - 0.5)).toBeLessThan(0.49);
+						}
+			}
+		}
+	});
+
+	it('is small beside the cascades, and a touch device gets a smaller one still', () => {
+		const desk = pilotMapFor(false),
+			touch = pilotMapFor(true);
+		expect(touch.size).toBeLessThan(desk.size);
+		expect(desk.size).toBeLessThanOrEqual(cascadesFor(false, true)[0]!.size / 8);
+		// Finer than a cascade's texel by far: a pilot's shadow, not a smudge.
+		expect((2 * desk.half) / desk.size).toBeLessThan(0.02);
+	});
+
+	it('is read by every fully shadowed shader, and not at all with shadows off or in contact mode', () => {
+		expect(SHADOW_SAMPLERS).toContain('shadowMap2');
+		expect(SHADOW_UNIFORMS).toEqual(expect.arrayContaining(['shadowM2', 'shadowInfo2']));
+		for (const full of [cityFragment('full'), propFragment('full')]) {
+			expect(full).toContain('litIn(shadowMap2');
+			expect(full).toContain('shadowInfo2.w > 0.5');
+		}
+		for (const off of [cityFragment('contact'), propFragment('contact'), cityFragment('off')])
+			expect(off).not.toContain('shadowMap2');
 	});
 });

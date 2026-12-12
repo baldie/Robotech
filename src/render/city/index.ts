@@ -35,7 +35,7 @@ import { buildCity, SIGN_DEPTH, SIGN_INKS } from './build';
 import { Geo, rgb } from './geometry';
 import { cityFragment, CITY_VERTEX, GLASS_FRAGMENT, SIGN_FRAGMENT, SIMPLE_VERTEX } from './shader';
 import { rigOf } from './shadowRig';
-import { SHADOW_UNIFORMS } from './shadowShader';
+import { SHADOW_SAMPLERS, SHADOW_UNIFORMS } from './shadowShader';
 import type { CityLook } from './looks';
 import { decalDepth } from '../decalDepth';
 import { IndexEditor } from './indexEditor';
@@ -192,7 +192,7 @@ export function cityMaterial(
 					? ['asphalt']
 					: mode === 'contact'
 						? ['asphalt', 'contact']
-						: ['asphalt', 'contact', 'shadowMap0', 'shadowMap1']),
+						: ['asphalt', 'contact', ...SHADOW_SAMPLERS]),
 				...(see ? ['seeMask'] : [])
 			],
 			defines: [
