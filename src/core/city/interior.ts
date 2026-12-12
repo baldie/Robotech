@@ -1,6 +1,7 @@
 import { seeded } from '../breach/random';
 import { box, type Box } from '../collision/proxy';
 import type { Quat } from '../math';
+import { walkSurface, type Flight as StairFlight } from '../world/flight';
 import { SHOP_BAY, windowRects } from './facade';
 import { CITY, SIDEWALK, type Building, type CityLayout, type Part } from './layout';
 import { edgeRails, PARAPET, RAIL_HEIGHT, ROOF_DIMS } from './roofs';
@@ -205,15 +206,8 @@ export function vaultOf(p: Part): Vault | null {
 	};
 }
 
-export interface Flight {
-	/** Centre of the foot and the head of the flight, on plan. */
-	readonly from: XZ;
-	readonly to: XZ;
-	readonly width: number;
-	readonly y0: number;
-	readonly y1: number;
-	/** Risers. */
-	readonly steps: number;
+/** A building's flight: the one flight kind every stair shares (core/world/flight, #992). */
+export interface Flight extends StairFlight {
 	/** Out in the room, its sides drawn (#409, #533): every flight now. */
 	readonly open?: boolean;
 }
@@ -1070,17 +1064,12 @@ function railBoxes(r: Rail): Box[] {
 	return [wallBox(r.a, r.b, RAIL_THICK, Math.min(r.y0, r.y1), Math.max(r.y0, r.y1) + r.height)];
 }
 
-/** How high one slice of a flight's walking surface rises (#533): fine enough to climb as a ramp. */
-export const SLICE = 0.04;
-
 /**
- * A flight's collision. What a foot stands on is a ramp (#533), from half a
- * tread before the foot, through the risers' middles, up to the head's edge,
- * in slices SLICE high, each from under the flight's foot up to its own top:
- * a pilot climbs it a few centimetres a step, not a riser at a jolt, and
- * stands within a riser of the tread drawn. On an open flight, a
- * rail's worth of wall over each tread along the sides `rails` names (-1 and
- * 1: either edge).
+ * A flight's collision. What a foot stands on is the walk surface every flight
+ * shares (core/world/flight, #533, #992): a ramp of slices a few centimetres
+ * high, so a pilot climbs it smoothly, not a riser at a jolt. On an open
+ * flight, a rail's worth of wall over each tread along the sides `rails` names
+ * (-1 and 1: either edge).
  */
 function stepBoxes(f: Flight, rails: readonly (-1 | 1)[] = []): Box[] {
 	const d = sub(f.to, f.from);
@@ -1093,31 +1082,7 @@ function stepBoxes(f: Flight, rails: readonly (-1 | 1)[] = []): Box[] {
 		f.from[0] + dir[0] * m + side[0] * s,
 		f.from[1] + dir[1] * m + side[1] * s
 	];
-	const rect = (m0: number, m1: number): Rect => {
-		const p = at(m0, -f.width / 2),
-			q = at(m1, f.width / 2);
-		return {
-			x0: Math.min(p[0], q[0]),
-			x1: Math.max(p[0], q[0]),
-			z0: Math.min(p[1], q[1]),
-			z1: Math.max(p[1], q[1])
-		};
-	};
-	const out: Box[] = [];
-	const bottom = Math.min(f.y0, f.y1) - 0.2;
-	const n = Math.max(1, Math.ceil((f.y1 - f.y0) / SLICE));
-	// From the floor half a tread before the foot, where the line through the risers'
-	// middles starts, to the head's edge at the top: the floor above begins there.
-	const m0 = -tread / 2,
-		m1 = run;
-	for (let i = 0; i < n; i++)
-		out.push(
-			rectBox(
-				rect(m0 + ((m1 - m0) * i) / n, m0 + ((m1 - m0) * (i + 1)) / n),
-				bottom,
-				f.y0 + ((f.y1 - f.y0) * (i + 0.5)) / n
-			)
-		);
+	const out: Box[] = walkSurface(f);
 	for (let i = 0; i < f.steps - 1; i++) {
 		const top = f.y0 + (i + 1) * rise;
 		for (const s of rails)
