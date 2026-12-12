@@ -52,6 +52,13 @@ export const KEYS = {
 	 */
 	exit: ['KeyF'],
 	/**
+	 * Drop what the pilot holds (#918), on foot: G (#924, David: "Let's go
+	 * with G"), beside F, the Use key that picks things up; never F, so a
+	 * stray Use press never loses the disc. Taken only while the pilot is out.
+	 * Under `?usekey=old`, where G is the Use key again, V.
+	 */
+	drop: ['KeyG'],
+	/**
 	 * On foot (#416): Space jumps, C held crouches. Taken only while the pilot
 	 * is out; in the machine Space hops a Battloid on its thrusters (#705). There the gun's Q, its right trigger and the mouse's left button
 	 * press what the reticle is on: a lift's floor button (#577).
@@ -88,7 +95,9 @@ const OLD_KEYS: Partial<Record<KeyAction, readonly string[]>> = {
 	throttleUp: ['KeyR'],
 	throttleDown: ['KeyF'],
 	transform: ['KeyE', 'KeyX'],
-	exit: ['KeyG']
+	exit: ['KeyG'],
+	// #924: G drops in the new scheme; here G uses, so drop falls back to V (#918's key).
+	drop: ['KeyV']
 };
 const NEW_KEYS: Partial<Record<KeyAction, readonly string[]>> = Object.fromEntries(
 	Object.keys(OLD_KEYS).map((action) => [action, KEYS[action as KeyAction]])
@@ -158,6 +167,11 @@ export const PAD = {
 	missile: [2],
 	/** B gets out and back in (#222); in play it does nothing else (it is the menu's back). */
 	exit: [1],
+	/**
+	 * Drop what the pilot holds (#918), on foot: Y, the transform's button,
+	 * which does nothing out of the machine. In it, Y transforms as ever.
+	 */
+	drop: [3],
 	/**
 	 * On foot (#416): X jumps (the missiles' button, idle out of the fighter),
 	 * LB held crouches. In Battloid X hops it on its thrusters (#705).
@@ -262,6 +276,8 @@ export function controlRows(
 	foot = false,
 	/** Repair is on too (#446, standard since #605 A): holding the Use key to repair gets a row (#754). */
 	repair = false,
+	/** The pilot's hand (#918, standard, `?hand=off`): picking up and dropping get a row. */
+	hand = false,
 	/** The fighter's arrows roll and A/D turn (#908); false under `?fighterkeys=old`. */
 	fighterKeys = true
 ): ControlRow[] {
@@ -365,6 +381,17 @@ export function controlRows(
 									pad: `Hold ${padOf('exit')} beside it with a repair kit`,
 									// A tap there gets in (#920); under `?usekey=old` only the hold does anything.
 									touch: useTouch('Hold the repair button', true)
+								}
+							]
+						: []),
+					// The pilot's hand (#918): one item; pick up with the context press, drop to swap.
+					...(hand
+						? [
+								{
+									action: 'On foot: pick up / drop (one item in hand)',
+									keys: `${keyOf('exit')} / ${keyOf('drop')}`,
+									pad: `${padOf('exit')} / ${padOf('drop')}`,
+									touch: `${useTouch('Pick up button')} / Drop button`
 								}
 							]
 						: []),

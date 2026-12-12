@@ -1321,6 +1321,79 @@ describe("the fighter's keys (#908)", () => {
 	});
 });
 
+describe('the drop press on foot (#918)', () => {
+	beforeEach(() => {
+		input.dispose();
+		input = createFlightInput(canvas as unknown as HTMLCanvasElement, {
+			guardian: true,
+			foot: true
+		});
+	});
+
+	it('G drops once a press (#924), on foot only; in the machine G stays the page’s', () => {
+		expect(emit(canvas, 'keydown', { code: 'KeyG' }).defaultPrevented).toBe(false);
+		expect(input.consumeDrop()).toBe(false);
+		input.setFoot(true);
+		expect(emit(canvas, 'keydown', { code: 'KeyG' }).defaultPrevented).toBe(true);
+		expect(input.consumeDrop()).toBe(true);
+		expect(input.consumeDrop()).toBe(false);
+		emit(canvas, 'keydown', { code: 'KeyG', repeat: true });
+		expect(input.consumeDrop()).toBe(false);
+		emit(canvas, 'keyup', { code: 'KeyG' });
+	});
+
+	it('the pad’s Y drops on foot and does not transform; in the machine it transforms', () => {
+		input.setFoot(true);
+		const p = pad(0);
+		pads = [p];
+		input.pollFrame();
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		expect(input.consumeDrop()).toBe(true);
+		p.buttons[3] = { pressed: false, value: 0 };
+		input.pollFrame();
+		expect(input.consumeTransform()).toBe(false);
+		input.setFoot(false);
+		p.buttons[3] = { pressed: true, value: 1 };
+		input.pollFrame();
+		expect(input.consumeDrop()).toBe(false);
+	});
+
+	it('the on-screen Drop button drops; a reset or getting in forgets a press', () => {
+		input.setFoot(true);
+		input.pressDrop();
+		expect(input.consumeDrop()).toBe(true);
+		input.pressDrop();
+		input.clear();
+		expect(input.consumeDrop()).toBe(false);
+		input.pressDrop();
+		input.setFoot(false);
+		expect(input.consumeDrop()).toBe(false);
+	});
+
+	it('`?usekey=old`: G is the Use again and V drops, never both on one key', () => {
+		setUseKeyScheme('old');
+		try {
+			input.setFoot(true);
+			emit(canvas, 'keydown', { code: 'KeyG' });
+			emit(canvas, 'keyup', { code: 'KeyG' });
+			expect(input.consumeDrop()).toBe(false);
+			emit(canvas, 'keydown', { code: 'KeyV' });
+			emit(canvas, 'keyup', { code: 'KeyV' });
+			expect(input.consumeDrop()).toBe(true);
+		} finally {
+			setUseKeyScheme('new');
+		}
+	});
+
+	it('F never drops', () => {
+		input.setFoot(true);
+		emit(canvas, 'keydown', { code: 'KeyF' });
+		emit(canvas, 'keyup', { code: 'KeyF' });
+		expect(input.consumeDrop()).toBe(false);
+	});
+});
+
 describe('the Use key (#920)', () => {
 	const onFoot = () => {
 		input.dispose();

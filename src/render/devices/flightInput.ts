@@ -229,8 +229,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	// The use press on foot (#577): the gun's Q and RT, the mouse's left button, a tap.
 	let usePending = false;
 	const padUseHeld = new Set<number>();
+	// The drop press on foot (#918): G (#924; V under `?usekey=old`), the pad's Y (the transform's, idle out of the machine).
+	let dropPending = false;
+	const padDropHeld = new Set<number>();
 	const footKey = (code: string) =>
-		foot && ([...KEYS.jump, ...KEYS.crouch, ...KEYS.fire] as readonly string[]).includes(code);
+		foot &&
+		([...KEYS.jump, ...KEYS.crouch, ...KEYS.fire, ...KEYS.drop] as readonly string[]).includes(
+			code
+		);
 	const padExitHeld = new Set<number>();
 	const footOn = opts.foot ?? false;
 	const exitKey = (code: string) =>
@@ -310,6 +316,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		missilePending = false;
 		hopPending = false;
 		exitPending = false;
+		dropPending = false;
 		buttonExitHeld = false;
 		useDownMs = 0;
 		useArmed = false;
@@ -562,6 +569,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 				keys.add(event.code);
 				if (foot && (KEYS.jump as readonly string[]).includes(event.code)) jumpPending = true;
 				if (foot && (KEYS.fire as readonly string[]).includes(event.code)) usePending = true;
+				if (foot && (KEYS.drop as readonly string[]).includes(event.code)) dropPending = true;
 				if (exitKey(event.code)) useDown();
 				if (transformKey(event.code)) pressDown('key');
 				if (missileKey(event.code)) missilePending = true;
@@ -610,8 +618,17 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (!pad?.connected || pad.mapping !== 'standard') continue;
 			const commands = readPad(pad, invertPitch, armed && !armedFighter);
 			connected.set(pad.index, commands);
+			// On foot (#918) Y drops what the pilot holds: once a press, never a transform.
+			// Held on into the machine, it stays the drop's until let go.
+			const padDrop = PAD.drop.some((index) => pad.buttons[index]?.pressed ?? false);
+			if (foot && padDrop && !padDropHeld.has(pad.index)) {
+				if (!awaitRelease) dropPending = true;
+				padDropHeld.add(pad.index);
+			} else if (!padDrop) padDropHeld.delete(pad.index);
 			const transform =
-				guardian && PAD.transform.some((index) => pad.buttons[index]?.pressed ?? false);
+				guardian &&
+				!padDropHeld.has(pad.index) &&
+				PAD.transform.some((index) => pad.buttons[index]?.pressed ?? false);
 			if (transform && !padTransformHeld.has(pad.index)) {
 				// A button held through a reset needs a fresh press: it is marked held, not pressed.
 				if (!awaitRelease) pressDown(`pad${pad.index}`);
@@ -663,6 +680,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		for (const index of blocked) if (!connected.has(index)) blocked.delete(index);
 		for (const index of padMissileHeld) if (!connected.has(index)) padMissileHeld.delete(index);
 		for (const index of padHopHeld) if (!connected.has(index)) padHopHeld.delete(index);
+		for (const index of padDropHeld) if (!connected.has(index)) padDropHeld.delete(index);
 		for (const index of history.keys()) if (!connected.has(index)) history.delete(index);
 		if (activePad !== null && !connected.has(activePad)) {
 			activePad = null;
@@ -953,6 +971,16 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			exitPending = false;
 			return pressed;
 		},
+		/** A drop press since the last call (#918): G (#924), the pad's Y on foot, the Drop button. */
+		consumeDrop(): boolean {
+			const pressed = dropPending;
+			dropPending = false;
+			return pressed;
+		},
+		/** The on-screen Drop button (#918). */
+		pressDrop() {
+			dropPending = true;
+		},
 		/** The on-screen Get out / Get in button (#222). */
 		pressExit() {
 			useDown();
@@ -991,6 +1019,7 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			if (lock === 'request') requestLock();
 			else if (lock === 'release') releaseLock();
 			foot = on;
+			dropPending = false;
 			fingers.clear();
 			lookX = lookY = 0;
 			mouseFire = false;

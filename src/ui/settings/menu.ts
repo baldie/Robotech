@@ -49,6 +49,8 @@ export interface SettingsMenuOptions {
 	foot?: () => boolean;
 	/** Repair is on (#446, standard since #605 A): with on foot, the list gains its row (#754). */
 	repair?: () => boolean;
+	/** The pilot's hand (#918): its pick up / drop row. */
+	hand?: () => boolean;
 	/** The fighter's keys (#908): false under `?fighterkeys=old`, when the list names the old ones. */
 	fighterKeys?: boolean;
 	/** Tilt is on but motion is refused or missing, so drag steers. */
@@ -127,6 +129,7 @@ export function createSettingsMenu(options: SettingsMenuOptions) {
 				options.guardian?.(),
 				options.foot?.(),
 				options.repair?.(),
+				options.hand?.(),
 				options.fighterKeys ?? true
 			)
 		);

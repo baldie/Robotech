@@ -119,6 +119,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			'The radar as it was: every protoculture building in reach and blipping, the disc blipping, the stereo marked only once the disc is carried',
 		issue: 690
 	}),
+	// `?lookaround=on` (core/foes/lookAround pickLookAround, render/podRig): a standing pod's
+	// body turns left and right on its hips, feet planted. `?lookaround=off` stays off.
+	toggle({
+		param: 'lookaround',
+		on: 'on',
+		label: 'Enemies look around',
+		about:
+			'A Zentraedi pod standing in the street turns its body left and right on planted feet, and snaps toward a noise or toward you',
+		issue: 805
+	}),
 	// `?hazards=on` (core/city/hazards pickHazards, render/city/breakablesView): a dented
 	// car's lamps blink amber with its alarm. `?hazards=off` is the default, by link too.
 	toggle({
@@ -173,6 +183,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 			{ value: 'lines', label: 'Panel lines' },
 			{ value: 'tiles', label: 'Old tiles' }
 		]
+	}),
+	// `?ceilingdust=on` (core/onfoot/ceilingDust, render/city/ceilingDustView): on foot indoors,
+	// dust sifts from the ceiling with each shake (#791's footfalls and hits, #743, #581).
+	toggle({
+		param: 'ceilingdust',
+		on: 'on',
+		label: 'Ceiling dust',
+		about:
+			'On foot inside a building, fine dust sifts from the ceiling when it shakes: a pod stomping past, a round on the walls, a hit on the ship, the rumble before it falls',
+		issue: 806
 	}),
 	// `?hopcracks=on` (core/guardian/hopCracks pickHopCracks, render/city/crackKit): a
 	// Battloid landing a thruster hop cracks the street or roof under its feet.

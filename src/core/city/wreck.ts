@@ -268,16 +268,32 @@ export function officeFloor(inside: Interior, k: number, wreck: boolean): Placem
 export const HAZE = { spots: 6, near: 1.5, far: 6, under: 0.9, wall: 0.6 } as const;
 
 /**
+ * How spots are laid under a ceiling round the pilot: `HAZE`, or the ceiling
+ * dust's (#806). `facing` (radians, the pilot's look on the ground plane) and
+ * `arc` keep them within `arc` either side of it, where the eye is.
+ */
+export interface SpotsAround {
+	readonly spots: number;
+	readonly near: number;
+	readonly far: number;
+	readonly under: number;
+	readonly wall: number;
+	readonly facing?: number;
+	readonly arc?: number;
+}
+
+/**
  * Where the smoke under the ceiling is born round a pilot whose feet are at
- * `feet`, inside building `id` (#531): `HAZE.spots` points round them, under
- * the ceiling of the storey they stand on, kept inside the part they are in.
- * Empty if they are in none of its parts.
+ * `feet`, inside building `id` (#531): `at.spots` points round them (`HAZE`
+ * by default), under the ceiling of the storey they stand on, kept inside the
+ * part they are in. Empty if they are in none of its parts.
  */
 export function ceilingSpots(
 	layout: CityLayout,
 	id: number,
 	feet: Vec3,
-	rnd: () => number
+	rnd: () => number,
+	at: SpotsAround = HAZE
 ): Vec3[] {
 	const part = layout.buildings[id]?.parts.find(
 		(p) =>
@@ -290,14 +306,16 @@ export function ceilingSpots(
 	);
 	if (!part) return [];
 	const k = Math.max(0, Math.round((feet.y - LIFT) / STOREY));
-	const y = Math.min((k + 1) * STOREY + LIFT - SLAB, part.y1) - HAZE.under;
-	const m = HAZE.wall;
+	const y = Math.min((k + 1) * STOREY + LIFT - SLAB, part.y1) - at.under;
+	const m = at.wall;
 	const clamp = (v: number, a: number, b: number) =>
 		a + m > b - m ? (a + b) / 2 : Math.min(b - m, Math.max(a + m, v));
 	const out: Vec3[] = [];
-	for (let i = 0; i < HAZE.spots; i++) {
-		const a = ((i + rnd()) / HAZE.spots) * Math.PI * 2;
-		const r = HAZE.near + (HAZE.far - HAZE.near) * rnd();
+	for (let i = 0; i < at.spots; i++) {
+		const u = (i + rnd()) / at.spots;
+		const a =
+			at.facing === undefined ? u * Math.PI * 2 : at.facing + (u * 2 - 1) * (at.arc ?? Math.PI);
+		const r = at.near + (at.far - at.near) * rnd();
 		out.push({
 			x: clamp(feet.x + Math.cos(a) * r, part.x0, part.x1),
 			y,

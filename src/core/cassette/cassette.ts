@@ -9,7 +9,8 @@
  * - **Carrying it is protoculture** (#444): one tick on every bar. **Playing
  *   it costs that tick** (David).
  * - Played, it **loops until the stereo is destroyed** (David), no timer.
- *   It plays **alone for a beat** first (#748, `leadMs`). Then every
+ *   The disc goes in first with David's click (#881, `insertMs`): the song
+ *   starts when that ends. It plays **alone for a beat** first (#748, `leadMs`). Then every
  *   Zentraedi in earshot (#449's `heard`) is **transfixed**: it turns,
  *   looks up, drifts slowly to the music and holds there, guns quiet, until
  *   attacked. A battle pod on its legs runs there down the streets instead
@@ -36,6 +37,7 @@ import { clamp, length, multiply, rotateVector, slerp, sub, type Quat, type Vec3
 import { CRAFTS } from '../craft';
 import { lookRotation } from '../mission/sequencer';
 import type { CassetteSites } from './sites';
+import { FILM_CLIPS, pickFilmSet } from '../audio/film';
 import { alongRoute, routeLength } from './songRun';
 
 export const CASSETTE = {
@@ -95,6 +97,13 @@ export const CASSETTE = {
 	 * empty street first. `?cassettebeat=off` makes it 0.
 	 */
 	leadMs: 2000,
+	/**
+	 * The disc going into the boombox (#881): David's insert click plays this
+	 * long (ms, the whole clip, core/audio/film boombox_disc_insert) before the
+	 * song starts. Everything timed off the song (the beat, the hold, the
+	 * cutscene) counts from the song, not the press.
+	 */
+	insertMs: Math.round(FILM_CLIPS.boombox_disc_insert.seconds * 1000),
 	/** The cutscene (ms): from behind the nearest held one. */
 	cutsceneMs: 4800,
 	/** ...this far behind it and this high over it (m). */
@@ -126,17 +135,26 @@ export function cassetteEnabled(search: string): boolean {
 /**
  * The cassette's numbers this run: CASSETTE, with no lead-in beat (#748)
  * under `?cassettebeat=off`, `0` or `false`: the Zentraedi notice at once.
+ * Under `?newsfx=off` there is no insert click (#881), so the song starts on
+ * the press, as before it.
  */
 export function cassetteTuning(search: string): CassetteTuning {
-	return switchedOff(search, 'cassettebeat') ? { ...CASSETTE, leadMs: 0 } : CASSETTE;
+	const noBeat = switchedOff(search, 'cassettebeat');
+	const noClick = !pickFilmSet(search).fresh;
+	if (!noBeat && !noClick) return CASSETTE;
+	return { ...CASSETTE, ...(noBeat ? { leadMs: 0 } : {}), ...(noClick ? { insertMs: 0 } : {}) };
 }
 
-/** Where the tape is this run: on its shelf, in the pilot's hand, in the stereo, or the stereo destroyed. */
-export type CassettePhase = 'shelf' | 'carried' | 'playing' | 'silent';
+/** Where the tape is this run: on its shelf, in the pilot's hand, put down in the street (#918, core/hand: where), in the stereo, or the stereo destroyed. */
+export type CassettePhase = 'shelf' | 'carried' | 'dropped' | 'playing' | 'silent';
 
 export interface Cassette {
 	readonly phase: CassettePhase;
-	/** The run's clock when it started to play; null before. */
+	/**
+	 * The run's clock when the song starts: `insertMs` after the press that put
+	 * the disc in (#881), so for that long it lies ahead of the clock. Null
+	 * before the press.
+	 */
 	readonly playedAt: number | null;
 	/** The cutscene's subject (an index into the run's foes: 0 the lead), and where the eye stands. */
 	readonly shot: { readonly foe: number; readonly eye: Vec3 } | null;
@@ -167,6 +185,14 @@ export function cassetteOffer(
 
 /** Float slack on the run's clock, a sum of 1000/60 ms steps. */
 const SLACK_MS = 1e-6;
+
+/**
+ * The song is heard at `clock` (#881): the disc is in and its insert click
+ * has played out. False while the click plays, and once the stereo is gone.
+ */
+export function songOn(c: Cassette | null | undefined, clock: number): boolean {
+	return !!c && c.phase === 'playing' && c.playedAt !== null && clock >= c.playedAt - SLACK_MS;
+}
 
 /**
  * The song has played alone its beat by `clock` (#748): the Zentraedi in
