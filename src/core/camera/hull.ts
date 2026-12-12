@@ -1,0 +1,192 @@
+/**
+ * The camera kept inside the SDF-1's hold in Macross City (#954). David's
+ * screenshot: the Veritech parked by a long wall, the seat swung toward it,
+ * and a third of the frame was space and the Earth.
+ *
+ * Why the box clip of #864 let it through: the city's lens has its near plane
+ * 2.5 m out (CAMERA_NEAR), but the boom stopped only 1.5 m short of a wall,
+ * and that 1.5 m is measured along the boom, so at a grazing angle the eye
+ * sat almost on the wall. Either way the near plane sliced the hull, and the
+ * hull is drawn from inside only.
+ *
+ * So the hold is a volume, not boxes: `depth` is how far a point is inside it,
+ * to the nearest wall, floor or ceiling. The camera keeps its lens's
+ * clearance (the distance to the near plane's farthest corner, and a pad) from
+ * every face, measured square to the face, not along the boom. Bounds-driven:
+ * the shape comes from the layout's bounds and a corner radius, so a reshaped
+ * hull (#672's rounded corners) only hands in a different `HullVolume`.
+ *
+ * Engine-free. main.ts uses it in the city only, never in space; it is off
+ * with the boom clip's kill switch, `?camclip=off`.
+ */
+import type { BoomCast, ChaseView } from './chase';
+import { CITY, WINDOW_DEPTH } from '../city/layout';
+import type { Vec3 } from '../math';
+import { CAMERA_FOV, CAMERA_NEAR } from '../sdf1';
+
+/** The near clip on foot (m, render/city/footStage): a wall at arm's length must still draw. */
+export const FOOT_NEAR = 0.1;
+
+/** A closed interior: how far `p` is inside it, metres; negative outside. */
+export interface HullVolume {
+	/**
+	 * Metres from `p` to the nearest face, positive inside. Never more than
+	 * the true distance inside (the boom's march trusts it to step that far).
+	 */
+	depth(p: Vec3): number;
+}
+
+/** The hold's interior: a prism, a rounded rectangle on plan from floor to ceiling. */
+export interface HoldShape {
+	readonly x0: number;
+	readonly x1: number;
+	readonly z0: number;
+	readonly z1: number;
+	readonly floor: number;
+	readonly ceiling: number;
+	/** The plan's corner radius, metres: 0 square (today's hold), #672 rounds them. */
+	readonly corner: number;
+}
+
+/**
+ * Macross City's hold as the craft meets it (core/city/biome holdSlabs): the
+ * -x end wall, the window wall's sill and frame at +x, the long walls, the
+ * street's slab and the ceiling girders' undersides.
+ */
+export function cityHold(corner = 0): HoldShape {
+	return {
+		x0: CITY.x0,
+		x1: CITY.x1 - WINDOW_DEPTH,
+		z0: CITY.z0,
+		z1: CITY.z1,
+		floor: 0,
+		ceiling: CITY.ceiling - CITY.girderDepth,
+		corner
+	};
+}
+
+/** The hold as a volume: exact distance inside (a rounded box's), a bound outside. */
+export function holdVolume(s: HoldShape): HullVolume {
+	const cx = (s.x0 + s.x1) / 2;
+	const cz = (s.z0 + s.z1) / 2;
+	const hx = (s.x1 - s.x0) / 2;
+	const hz = (s.z1 - s.z0) / 2;
+	const r = Math.max(0, Math.min(s.corner, hx, hz));
+	return {
+		depth(p) {
+			const qx = Math.abs(p.x - cx) - (hx - r);
+			const qz = Math.abs(p.z - cz) - (hz - r);
+			const out = Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0);
+			const plan = r - out;
+			return Math.min(plan, p.y - s.floor, s.ceiling - p.y);
+		}
+	};
+}
+
+/** The widest screen the clearance allows for, width over height (or height over width). */
+export const LENS_ASPECT = 2.4;
+
+/**
+ * How far the eye must keep off a face so the near plane never reaches it:
+ * the distance to the near plane's corner at the widest screen, and `pad`.
+ * `fov` is the narrower side's field of view, radians.
+ */
+export function lensClearance(near: number, fov: number, aspect = LENS_ASPECT, pad = 0.5): number {
+	const t = Math.tan(fov / 2);
+	const a = Math.max(aspect, 1 / aspect);
+	return near * Math.sqrt(1 + t * t * (1 + a * a)) + pad;
+}
+
+/** How far the city's eye keeps off the hold's faces, metres: flying (and parked) and on foot. */
+export const HOLD_CLEARANCE = {
+	craft: lensClearance(CAMERA_NEAR, CAMERA_FOV),
+	foot: lensClearance(FOOT_NEAR, CAMERA_FOV)
+} as const;
+
+const MARCH_STEPS = 64;
+const SETTLED = 1e-4;
+
+/**
+ * A BoomCast against the hold (#954): how far along the ray the eye still
+ * keeps `clearance` off every face, marching by the volume's own depth, so it
+ * finds the first face the ray nears, wall, floor, ceiling or corner. 0 when
+ * `origin` already has less than that; null when the whole ray keeps it.
+ */
+export function hullCast(volume: HullVolume, clearance: number): BoomCast {
+	return (origin, direction, maxDistance) => {
+		let t = 0;
+		for (let i = 0; i < MARCH_STEPS; i++) {
+			const room =
+				volume.depth({
+					x: origin.x + direction.x * t,
+					y: origin.y + direction.y * t,
+					z: origin.z + direction.z * t
+				}) - clearance;
+			if (room <= SETTLED) return t;
+			t += room;
+			if (t >= maxDistance) return null;
+		}
+		return t;
+	};
+}
+
+/** The nearer of several casts' hits. */
+export function nearestCast(...casts: readonly BoomCast[]): BoomCast {
+	return (origin, direction, maxDistance) => {
+		let best: number | null = null;
+		for (const cast of casts) {
+			const hit = cast(origin, direction, best ?? maxDistance);
+			if (hit !== null && (best === null || hit < best)) best = hit;
+		}
+		return best;
+	};
+}
+
+const PUSH_STEPS = 32;
+const GRADIENT_STEP = 0.01;
+
+/** `p` moved square to the nearest face until it has `clearance` inside (a hard floor). */
+function pushIn(volume: HullVolume, p: Vec3, clearance: number): Vec3 {
+	let q = p;
+	for (let i = 0; i < PUSH_STEPS; i++) {
+		const d = volume.depth(q);
+		if (d >= clearance) return q;
+		// Square to the nearest face; where two faces meet (a square corner) the
+		// slope runs between them and a few more steps settle it.
+		const h = GRADIENT_STEP;
+		const gx = volume.depth({ ...q, x: q.x + h }) - volume.depth({ ...q, x: q.x - h });
+		const gy = volume.depth({ ...q, y: q.y + h }) - volume.depth({ ...q, y: q.y - h });
+		const gz = volume.depth({ ...q, z: q.z + h }) - volume.depth({ ...q, z: q.z - h });
+		const g = Math.hypot(gx, gy, gz);
+		if (g < 1e-12) return q;
+		const step = clearance - d + 1e-3;
+		q = { x: q.x + (gx / g) * step, y: q.y + (gy / g) * step, z: q.z + (gz / g) * step };
+	}
+	return q;
+}
+
+/**
+ * The hard guarantee (#954): the eye with `clearance` inside the hold, every
+ * frame, whatever the seat, the boom's easing or its nearest reach asked.
+ * With the eye already clear it is untouched. Otherwise it comes in along
+ * the boom, from the target toward the eye, to the first spot that keeps the
+ * clearance; when the target itself stands closer to a face than that (a
+ * machine against the wall), the eye is pushed square off the face instead.
+ * The target and up are the seat's own.
+ */
+export function keepInHull(view: ChaseView, volume: HullVolume, clearance: number): ChaseView {
+	if (volume.depth(view.eye) >= clearance) return view;
+	const from = view.target;
+	const dx = view.eye.x - from.x;
+	const dy = view.eye.y - from.y;
+	const dz = view.eye.z - from.z;
+	const full = Math.hypot(dx, dy, dz);
+	let eye: Vec3 | null = null;
+	if (full > 1e-6 && volume.depth(from) >= clearance) {
+		const direction = { x: dx / full, y: dy / full, z: dz / full };
+		const reach = hullCast(volume, clearance)(from, direction, full) ?? full;
+		const t = Math.max(0, Math.min(full, reach));
+		eye = { x: from.x + direction.x * t, y: from.y + direction.y * t, z: from.z + direction.z * t };
+	}
+	return { ...view, eye: pushIn(volume, eye ?? view.eye, clearance) };
+}

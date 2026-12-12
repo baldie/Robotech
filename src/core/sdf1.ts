@@ -46,6 +46,9 @@ export const SPAWN_POSITION: Vec3 = shipPoint({ x: 0, y: 0, z: -1150 });
  */
 export const CAMERA_NEAR = 0.5 * SDF1_SCALE;
 
+/** The camera's field of view, radians: vertical on a landscape screen, horizontal on a portrait one. */
+export const CAMERA_FOV = 0.83;
+
 export interface SpawnPose {
 	position: Vec3;
 	orientation: Quat;

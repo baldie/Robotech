@@ -164,8 +164,10 @@ import {
 	type ItemKind
 } from './hand/hand';
 import { asWalker, foeModel, footfall, INTRUDER_ROLE, type PodTuning } from './foes/pods';
+import { foeBodiesNear } from './foes/bodies';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
+import { command } from './guide/tactics';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
 import {
 	createHealth,
@@ -990,7 +992,7 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 		sight
 	);
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
-	const step = footfalls(body.run, stepEscorts(led, rules));
+	const step = footfalls(body.run, commanded(stepEscorts(led, rules), rules));
 	const done = advanceWaves(
 		scavenge(
 			backblast(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
@@ -1642,6 +1644,21 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 		},
 		onParked
 	);
+}
+
+/**
+ * The orders between the wave's foes (#910, guide/tactics), once every foe
+ * has moved: an officer's callout to the grunts near it, the boss's sweep.
+ */
+function commanded(step: RunStep, rules: RunRules): RunStep {
+	const { run } = step;
+	const tactics = rules.roam?.tactics;
+	if (!tactics || !run.waves?.escorts.length) return step;
+	const [lead, ...escorts] = command([run.lead, ...run.waves.escorts], rules.roam!.world, tactics);
+	return {
+		...step,
+		run: { ...run, lead: lead ?? null, waves: { ...run.waves, escorts: escorts as Lead[] } }
+	};
 }
 
 /** A foe fired on the parked Veritech this step (#451): the alert holds from here. */
@@ -3044,6 +3061,16 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 							ground: guardian.ground,
 							minSpeed: rules.flight.minSpeed,
 							...(guardian.floor !== undefined ? { floor: guardian.floor } : {}),
+							// The intruders' bodies (#953): its walking forms collide with them.
+							bodies: guardian.space
+								? []
+								: foeBodiesNear(
+										foesOf(run),
+										rules.pods,
+										craft.position.x,
+										craft.position.z,
+										rules.graze.radius + 5
+									),
 							// Space (#905): no gravity, no ground; the thrusters follow the view's tilt.
 							...(guardian.space ? { zeroG: { look: run.look ?? 0, tuning: guardian.space } } : {})
 						},
@@ -3299,7 +3326,12 @@ function foot(
 		const sole = Math.min(...solids.map((b) => b.center.y - b.half.y));
 		solids = solids.filter((b) => b.center.y - b.half.y <= sole + 0.01);
 	}
-	const boxes = [...world.near(at.x, at.z, 2.5, at.y - 3, at.y + tuning.height + 3), ...solids];
+	const boxes = [
+		...world.near(at.x, at.z, 2.5, at.y - 3, at.y + tuning.height + 3),
+		...solids,
+		// The intruders' bodies (#953): walked into, slid along, shoved aside by.
+		...foeBodiesNear(foesOf(run), rules.pods, at.x, at.z, 2.5)
+	];
 	const step = code.stepPilot(run.foot, intent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
 	// Not while a spare is still on its lift (#451).
 	if (
