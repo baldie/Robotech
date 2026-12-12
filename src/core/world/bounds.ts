@@ -75,3 +75,52 @@ export const OPEN_BOUNDS: WorldBounds = {
 	ceilingAt: () => Infinity,
 	castSegment: () => 1
 };
+
+/**
+ * Bounds that are either of two (#671: the hold and the tunnel's air): inside
+ * when inside either; put back into whichever is nearer. `floorAt` is the
+ * union's own floor, which neither box knows.
+ */
+export function unionBounds(
+	a: WorldBounds,
+	b: WorldBounds,
+	floorAt: (x: number, z: number) => number
+): WorldBounds {
+	const gap = (p: Vec3, q: Vec3) => (p.x - q.x) ** 2 + (p.y - q.y) ** 2 + (p.z - q.z) ** 2;
+	return {
+		inside: (p, r) => a.inside(p, r) || b.inside(p, r),
+		clamp(p, r) {
+			if (a.inside(p, r) || b.inside(p, r)) return p;
+			const pa = a.clamp(p, r),
+				pb = b.clamp(p, r);
+			if (pa === p) return p;
+			if (pb === p) return p;
+			return gap(pa, p) <= gap(pb, p) ? pa : pb;
+		},
+		floorAt,
+		ceilingAt: (x, z) => Math.max(a.ceilingAt(x, z), b.ceilingAt(x, z)),
+		castSegment(from, to, margin) {
+			// As far as either box keeps it, then on from there in the other: one hand-over.
+			let best = 0;
+			for (const [first, second] of [
+				[a, b],
+				[b, a]
+			] as const) {
+				const t = first.castSegment(from, to, margin);
+				if (t <= 0) continue;
+				let reach = t;
+				if (t < 1) {
+					const at = {
+						x: from.x + (to.x - from.x) * t,
+						y: from.y + (to.y - from.y) * t,
+						z: from.z + (to.z - from.z) * t
+					};
+					const rest = second.castSegment(at, to, margin);
+					reach = t + (1 - t) * rest;
+				}
+				best = Math.max(best, reach);
+			}
+			return best;
+		}
+	};
+}

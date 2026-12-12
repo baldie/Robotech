@@ -1,4 +1,5 @@
 import { seeded } from '../breach/random';
+import { withTunnel } from './tunnel';
 import { withShopSigns } from '../cassette/shopSigns';
 import { withFlatShopRoofs } from '../cassette/shopRoofs';
 import { hitsWay, onWay } from './ways';
@@ -147,10 +148,13 @@ const range = (rnd: Rnd, a: number, b: number) => a + (b - a) * rnd();
 /**
  * Macross City for `seed`: the street grid built up with its levels (#297), its
  * avenue and superblocks (#664), its two cassette shops signed for their trade
- * (#784) and flat-roofed under their billboards (#893).
+ * (#784) and flat-roofed under their billboards (#893), and with `tunnel` its
+ * road tunnel (#671).
  */
 export function macrossCity(seed: number, options: CityOptions = {}): CityLayout {
-	return withFlatShopRoofs(withShopSigns(withLevels(cityLayout(seed, options))));
+	const city = withFlatShopRoofs(withShopSigns(withLevels(cityLayout(seed, options))));
+	// The road tunnel (#671): after the levels, so its mouths keep off the tram and the ramps.
+	return options.tunnel ? withTunnel(city) : city;
 }
 
 /** The levels of a city: none on a flat one. */

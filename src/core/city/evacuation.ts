@@ -13,6 +13,7 @@
 // Everything is laid out on a random stream of its own (`seed * 31 + 336`), so
 // the layout's shared stream is never shifted (#337, layout.ts spendRoofDraws),
 // and the same seed always gives the same city, whatever the power.
+import { inMouth } from './tunnel';
 import { seeded } from '../breach/random';
 import {
 	ENTRY_APRON,
@@ -647,7 +648,10 @@ export function evacuate(
 		things.push(...here);
 	}
 
-	return { smokes, cars, things, debris };
+	// Nothing stands over a tunnel's mouth (#671): the street there is a trench.
+	const clear = <T extends { readonly x: number; readonly z: number }>(list: T[]) =>
+		layout.tunnel ? list.filter((p) => !inMouth(layout.tunnel, p.x, p.z, 4)) : list;
+	return { smokes: clear(smokes), cars: clear(cars), things: clear(things), debris: clear(debris) };
 }
 
 /**

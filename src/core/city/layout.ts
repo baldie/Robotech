@@ -1,5 +1,6 @@
 import { seeded } from '../breach/random';
 import type { Levels } from './levels';
+import type { Tunnel } from './tunnel';
 import { roofDressing, type RoofMemory } from './roofs';
 import { withTallLobbies } from './tallLobby';
 import { hitsWay, locate, onWay, pointAt, segments, wayLength } from './ways';
@@ -413,6 +414,11 @@ export interface CityLayout {
 	 * absent with `?hulledge=off`: straight walls.
 	 */
 	readonly hull?: Hull | null;
+	/**
+	 * The road tunnel under the boulevard (#671, core/city/tunnel): its line
+	 * and two mouths. Null or absent with the Experimental switch off.
+	 */
+	readonly tunnel?: Tunnel | null;
 }
 
 /**
@@ -424,6 +430,8 @@ export interface CityLayout {
 export interface CityOptions {
 	readonly avenue?: boolean;
 	readonly hull?: boolean;
+	/** The road tunnel (#671), placed after the levels (core/city/levels macrossCity): off by default. */
+	readonly tunnel?: boolean;
 }
 
 /**

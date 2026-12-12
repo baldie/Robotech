@@ -6,6 +6,7 @@
 import type { CityLayout } from '../city/layout';
 import { groundAt } from '../city/levels';
 import { onAnyWay, openRoad } from '../city/ways';
+import { overTunnel } from '../city/tunnel';
 import type { Vec3 } from '../math';
 import { SPARE, type SpareTuning } from './spare';
 
@@ -39,6 +40,8 @@ export function bayCandidates(
 			if (ground.some(near) || pylons.some(near) || clutter.some(near)) continue;
 			// Not on a terrace (#297): the street itself.
 			if (groundAt(layout, x, z) > 0) continue;
+			// Never over the tunnel (#671): the shaft would come up through it.
+			if (overTunnel(layout.tunnel, x, z, t.clearOfProps)) continue;
 			out.push({ x, y: 0, z });
 		}
 	return out;
