@@ -172,13 +172,14 @@ import { createTargetMarker } from './ui/hud/targetMarker';
 import { bindBattloidButton, bindTransformButton } from './ui/hud/transformButton';
 import { guardPlaySurface } from './ui/hud/playSurface';
 import { bindFireButton } from './ui/hud/fireButton';
-import { bindExitButton, type ExitOffer } from './ui/hud/exitButton';
+import { bindExitButton, bindExitPresses, type ExitOffer } from './ui/hud/exitButton';
+import { holdOffer, labelThumbButtons, useView } from './ui/hud/usePrompt';
 import { bindRepairRing } from './ui/hud/repairRing';
 import { bindRepairRadial, pickRepairHud, repairKey } from './ui/hud/repairRadial';
 import type { RepairAudio } from './ui/repairAudio';
-import { pickRepair, toughenLastDepot } from './core/depot/depots';
+import { depotsOf, pickRepair, toughenLastDepot } from './core/depot/depots';
 import { REPAIR, repairFill } from './core/depot/repair';
-import { repairPose, wantsRepairPose } from './core/depot/pose';
+import { repairPose, repairPoseKind } from './core/depot/pose';
 import type { Carrier, DepotView } from './render/city/depotView';
 import { pickCarryPose } from './core/onfoot/pilotRig';
 import type { FootStage } from './render/city/footStage';
@@ -365,7 +366,7 @@ import {
 	savePrefs,
 	urlOverrides
 } from './core/input/prefs';
-import { KEYS } from './core/input/bindings';
+import { KEYS, pickUseKey, setUseKeyScheme } from './core/input/bindings';
 import { createSettingsMenu } from './ui/settings/menu';
 import { applyPrefs } from './ui/settings/applyPrefs';
 import { menuMayOpen } from './ui/settings/controller';
@@ -388,6 +389,11 @@ const search = withSkipIntro(
 	experimentSearch(location.search, bootExperiments),
 	consumeSkipIntroOnce(sessionStore())
 );
+// The Use key is F, with its prompt in the centre (#920); `?usekey=old` puts
+// back G, R/F throttle, E and the side box. Before anything reads a key.
+const useScheme = pickUseKey(search);
+setUseKeyScheme(useScheme);
+document.body.dataset['usekey'] = useScheme;
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const music = document.querySelector<HTMLButtonElement>('#music')!;
 const soundMute = document.querySelector<HTMLButtonElement>('#sound')!;
@@ -1043,6 +1049,7 @@ const runInput: RunInput = {
 	missile: () => input.consumeMissile(),
 	exit: () => input.consumeExit(),
 	exitHeld: () => input.exitHeld(),
+	exitTap: () => input.consumeExitTap(),
 	foot: () => {
 		const intent = footSteer(run.foot) ?? input.sampleFoot(STEP_MS);
 		// A lift's ride (#465) holds the pilot still, then moves them once under the black.
@@ -1145,9 +1152,16 @@ function stageSpare(r: Run): Run {
 		footBefore: pilot
 	};
 }
-/** `?repairpose=1` with `?at=chase` (#754, capture and test only): parked, out, kit in hand, a hit to mend. */
+/**
+ * `?repairpose=1` with `?at=chase` (#754, capture and test only): parked, out,
+ * kit in hand, a hit to mend. `?repairpose=rack` (#920): out at the first depot's rack instead.
+ */
 function stageRepair(r: Run): Run {
-	return (startChase && wantsRepairPose(search) && repairPose(r, rules)) || r;
+	const kind = repairPoseKind(search);
+	if (!startChase || !kind) return r;
+	const layout = (arrivalCity?.city ?? city)?.layout;
+	const out = kind === 'rack' && layout ? depotsOf(layout)[0]?.out : undefined;
+	return repairPose(r, rules, kind, out) || r;
 }
 /** MIA (#441): one press goes again once the stamp has landed. */
 function retryDue(): boolean {
@@ -1824,9 +1838,16 @@ const repairHud = pickRepairHud(search);
 const repairRing = bindRepairRing(
 	repairHud === 'old' ? document.querySelector<SVGElement>('#repair-ring') : null
 );
+// In the new scheme (#920) the same element is the Use prompt, whatever `?repairhud` says.
+const repairRadialEl = document.querySelector<HTMLElement>('#repair-radial');
 const repairRadial = bindRepairRadial(
-	repairHud === 'radial' ? document.querySelector<HTMLElement>('#repair-radial') : null
+	repairHud === 'radial' || useScheme === 'new' ? repairRadialEl : null
 );
+// On touch the prompt is the button (#920): a tap, or a hold to repair, as the key.
+const usePresses =
+	useScheme === 'new' && repairRadialEl ? bindExitPresses(repairRadialEl, input) : null;
+/** The Use prompt was up last frame (#920): hidden, it lets go of a finger it holds. */
+let useShown = false;
 /** David's repair sound (#754), fetched the first time a repair is on offer. */
 let repairAudio: RepairAudio | null = null;
 let repairAudioAsked = false;
@@ -1844,7 +1865,7 @@ function depotFrame(eye: Vec3, live: boolean) {
 	if (!kit || !r || !rules.repair) {
 		kitMark.update(kitShown(false, { ended, forced: kitShow }));
 		repairRing.show(null);
-		repairRadial.show(null);
+		if (useScheme === 'old') repairRadial.show(null);
 		repairAudio?.frame(false, 0);
 		repairOffered = false;
 		return;
@@ -1864,7 +1885,9 @@ function depotFrame(eye: Vec3, live: boolean) {
 	const held = offered && input.exitHeld();
 	repairOffered = offered;
 	repairRing.show(offered ? fill : null);
-	repairRadial.show(offered ? { fill, held, key: repairKey(input.device) } : null);
+	// The new scheme's prompt (#920) is drawn with the other Use actions, in useFrame.
+	if (useScheme === 'old')
+		repairRadial.show(offered ? { fill, held, key: repairKey(input.device) } : null);
 	if (offered && !repairAudioAsked) {
 		repairAudioAsked = true;
 		void import('./ui/repairAudio')
@@ -1948,6 +1971,27 @@ function cassetteFrame(eye: Vec3, ear: Ear | null, live: boolean) {
 	// The soundtrack dips under the song near the stereo.
 	soundtrack.duck(musicDuck(heard));
 }
+/** The thumb buttons that show their key (#920 item 7). */
+const keyedButtons = {
+	transform: transformButton,
+	fire: fireButton,
+	missile: document.querySelector<HTMLButtonElement>('#missile'),
+	hop: document.querySelector<HTMLButtonElement>('#hop')
+};
+/**
+ * The Use prompt (#920), each frame in the new scheme: the glyph, what a press
+ * does, and the ring while the repair's hold fills; the thumb buttons' keys.
+ */
+function useFrame(offer: ExitOffer, fighter: boolean) {
+	const fill = rules.repair && run.repair ? repairFill(run.repair, rules.repair.tuning) : 0;
+	const held = holdOffer(offer) && input.exitHeld();
+	const view = useView(offer, input.device, held, fill);
+	repairRadial.show(view);
+	repairRadialEl?.classList.toggle('tap', !!view && input.device === 'touch');
+	if (useShown && !view) usePresses?.release();
+	useShown = !!view;
+	labelThumbButtons(keyedButtons, input.device, fighter);
+}
 /** The Get out / Get in button (#222): which, if either, the run allows now. */
 function exitOffer(): ExitOffer {
 	const kit = rules.foot;
@@ -1960,6 +2004,13 @@ function exitOffer(): ExitOffer {
 	if (tape) return cutsceneOn(run.cassette, run.clock, rules.cassette?.tuning) ? null : tape;
 	// Repair (#446): beside a depot's rack, take a toolkit; beside the damaged Veritech, hold.
 	const fix = repairNow(run, rules);
+	// Within reach of the seat a tap gets in, as the hold repairs (#920).
+	if (
+		fix === 'repair' &&
+		run.foot &&
+		kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning)
+	)
+		return 'inRepair';
 	if (fix) return fix;
 	if (run.foot)
 		return kit.code.canBoard(run.foot, run.craft, run.mode, guardian.tuning) ? 'in' : null;
@@ -2924,7 +2975,9 @@ engine.runRenderLoop(() => {
 			down === null &&
 			!paused
 	);
-	exitButton.show(paused || ended !== null || down !== null ? null : exitOffer());
+	const useOffer = paused || ended !== null || down !== null ? null : exitOffer();
+	if (useScheme === 'old') exitButton.show(useOffer);
+	else useFrame(useOffer, !run.mode || run.mode.form === 'fighter');
 	input.setArmed(armed, !run.mode || run.mode.form === 'fighter');
 	// In space (#855) the click and Q fire it; the button is for touch, once
 	// the intruder is there, as the Missiles button waits: the first screen stays as it was.
