@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 const ROOT = resolve(__dirname, '..');
 const ENTRIES = [
 	'tools/release/plan.ts',
+	'tools/autonomy/merge-sweep.ts',
 	'tools/autonomy/nudge.ts',
 	'tools/autonomy/verdict.ts',
 	'tools/ci/scope.ts'
@@ -33,7 +34,7 @@ function closure(entry: string): string[] {
 
 describe('scripts the workflows run with bare node', () => {
 	it('lists the workflow entries', () => {
-		const yml = ['ci', 'decision-verdict', 'nudge', 'release']
+		const yml = ['ci', 'decision-verdict', 'merge-sweep', 'nudge', 'release']
 			.map((w) => {
 				try {
 					return readFileSync(resolve(ROOT, `.github/workflows/${w}.yml`), 'utf8');

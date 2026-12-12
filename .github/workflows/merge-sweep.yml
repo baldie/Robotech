@@ -1,0 +1,56 @@
+# Tower's merge sweeper (#816): every 5 minutes, merge each open PR whose `ci`
+# and `visual` checks are green and whose mergeable_state is clean, under
+# Vercel's daily deploy cap. It used to be a bash loop on David's PC, which
+# Windows Update restarts nightly. Tower holds a PR back by marking it draft.
+# Logic and tests: tools/autonomy/merge-sweep.ts.
+#
+# Token: merges made with the default GITHUB_TOKEN start no `push` workflows,
+# so main's own CI would never run after them. The job mints a Robotech Runner
+# app token from the ROBOTECH_APP_ID and ROBOTECH_APP_PEM Actions secrets, and
+# falls back to GITHUB_TOKEN, with a warning, while those secrets are missing.
+# Neither token is ever printed.
+name: Merge sweep
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+# The GITHUB_TOKEN fallback needs these to merge; the app token carries its own.
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+
+# One sweep at a time; a late run waits instead of merging alongside another.
+concurrency:
+  group: merge-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      HAS_APP_KEY: ${{ secrets.ROBOTECH_APP_ID != '' && secrets.ROBOTECH_APP_PEM != '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            tools/autonomy
+            tools/release
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - id: app
+        if: env.HAS_APP_KEY == 'true'
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.ROBOTECH_APP_ID }}
+          private-key: ${{ secrets.ROBOTECH_APP_PEM }}
+      - if: env.HAS_APP_KEY != 'true'
+        run: echo "::warning::ROBOTECH_APP_ID / ROBOTECH_APP_PEM secrets missing; merging with GITHUB_TOKEN, so main's push CI will not run after these merges"
+      - run: node --no-warnings tools/autonomy/merge-sweep.ts
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || github.token }}
+          GH_REPO: ${{ github.repository }}

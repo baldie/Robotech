@@ -1,0 +1,213 @@
+import { describe, expect, it } from 'vitest';
+import {
+	DEPLOY_CAP,
+	MERGE_GAP_MS,
+	candidates,
+	capAllows,
+	checksGreen,
+	decide,
+	deploysInLastDay,
+	runSweep,
+	type CheckRun,
+	type MainCommit,
+	type OpenPr,
+	type SweepDeps
+} from './merge-sweep.ts';
+
+const REPO = 'baldie/Robotech';
+const pr = (number: number, over: Partial<OpenPr> = {}): OpenPr => ({
+	number,
+	draft: false,
+	headSha: `sha${number}`,
+	headRepo: REPO,
+	...over
+});
+let nextId = 1;
+const run = (name: string, conclusion: string | null, status = 'completed'): CheckRun => ({
+	id: nextId++,
+	name,
+	status,
+	conclusion
+});
+const GREEN = (): CheckRun[] => [run('ci', 'success'), run('visual', 'success')];
+
+describe('candidates', () => {
+	it('drops drafts (Tower holds a PR by marking it draft) and fork heads, oldest first', () => {
+		const got = candidates(
+			[
+				pr(9),
+				pr(3, { draft: true }),
+				pr(5, { headRepo: 'stranger/Robotech' }),
+				pr(6, { headRepo: null }),
+				pr(2)
+			],
+			REPO
+		);
+		expect(got.map((p) => p.number)).toEqual([2, 9]);
+	});
+});
+
+describe('checksGreen', () => {
+	it('needs both ci and visual to have succeeded', () => {
+		expect(checksGreen(GREEN()).green).toBe(true);
+		expect(checksGreen([run('ci', 'success')])).toEqual({
+			green: false,
+			reason: 'no visual check'
+		});
+		expect(checksGreen([run('ci', 'failure'), run('visual', 'success')]).reason).toBe('ci failure');
+		expect(checksGreen([run('ci', 'success'), run('visual', null, 'in_progress')]).reason).toBe(
+			'visual in_progress'
+		);
+	});
+	it('ignores the visual shards and other checks', () => {
+		const runs = [...GREEN(), run('visual 1/3', 'failure'), run('lock', 'skipped')];
+		expect(checksGreen(runs).green).toBe(true);
+	});
+	it('judges a re-run check by its latest run', () => {
+		expect(
+			checksGreen([run('ci', 'failure'), run('visual', 'success'), run('ci', 'success')]).green
+		).toBe(true);
+		expect(
+			checksGreen([run('ci', 'success'), run('visual', 'success'), run('ci', 'failure')]).green
+		).toBe(false);
+	});
+});
+
+/** A first-parent chain, newest first, each with a side parent like a merge. */
+function chain(dates: string[]): MainCommit[] {
+	return dates.map((date, i) => ({
+		sha: `m${i}`,
+		parents: [`m${i + 1}`, `branch${i}`],
+		date
+	}));
+}
+
+describe('deploysInLastDay', () => {
+	// 2026-07-15 20:00 UTC is 13:00 PDT.
+	const NOW = new Date('2026-07-15T20:00:00Z');
+
+	it('counts first-parent commits from 06:00 to 21:59 Pacific within 24 h', () => {
+		const commits = chain([
+			'2026-07-15T19:00:00Z', // 12:00 PDT, counts
+			'2026-07-15T13:30:00Z', // 06:30 PDT, counts
+			'2026-07-15T12:59:00Z', // 05:59 PDT, quiet
+			'2026-07-15T05:00:00Z', // 22:00 PDT the day before, quiet
+			'2026-07-15T04:59:00Z', // 21:59 PDT, counts
+			'2026-07-14T20:30:00Z', // 13:30 PDT yesterday, counts (23.5 h ago)
+			'2026-07-14T19:59:00Z' // 24 h + 1 min ago, out of the window
+		]);
+		expect(deploysInLastDay(commits, 'm0', NOW)).toBe(4);
+	});
+	it('reads the hour with daylight saving: 14:00 UTC is 06:00 PST in winter', () => {
+		const winterNow = new Date('2026-01-15T20:00:00Z');
+		expect(deploysInLastDay(chain(['2026-01-15T14:00:00Z']), 'm0', winterNow)).toBe(1);
+		expect(deploysInLastDay(chain(['2026-01-15T13:59:00Z']), 'm0', winterNow)).toBe(0);
+	});
+	it('does not count commits merged in from side branches', () => {
+		const commits = [
+			...chain(['2026-07-15T19:00:00Z']),
+			{ sha: 'branch0', parents: ['x'], date: '2026-07-15T18:00:00Z' }
+		];
+		expect(deploysInLastDay(commits, 'm0', NOW)).toBe(1);
+	});
+	it('stops at a commit it was not given', () => {
+		expect(deploysInLastDay([], 'm0', NOW)).toBe(0);
+	});
+});
+
+describe('capAllows', () => {
+	it('merges only while count + 1 stays under the cap', () => {
+		expect(capAllows(DEPLOY_CAP - 2)).toBe(true);
+		expect(capAllows(DEPLOY_CAP - 1)).toBe(false);
+		expect(capAllows(DEPLOY_CAP)).toBe(false);
+	});
+});
+
+describe('decide', () => {
+	const base = { mergeableState: 'clean', headSha: 'a', checkedSha: 'a', deploys: 0 };
+	it('merges a clean, green PR under the cap', () => {
+		expect(decide({ ...base, runs: GREEN() }).merge).toBe(true);
+	});
+	it('skips a PR whose head moved, that is not clean, or not green', () => {
+		expect(decide({ ...base, headSha: 'b', runs: GREEN() }).merge).toBe(false);
+		for (const state of ['behind', 'dirty', 'blocked', 'unstable', 'unknown']) {
+			expect(decide({ ...base, mergeableState: state, runs: GREEN() })).toEqual({
+				merge: false,
+				reason: `mergeable_state ${state}`
+			});
+		}
+		expect(decide({ ...base, runs: [run('ci', 'success')] }).merge).toBe(false);
+	});
+	it('stops the sweep at the cap', () => {
+		const v = decide({ ...base, deploys: DEPLOY_CAP - 1, runs: GREEN() });
+		expect(v).toMatchObject({ merge: false, stop: true });
+	});
+});
+
+describe('runSweep', () => {
+	function fake(over: Partial<SweepDeps> & { states?: Record<number, string> } = {}) {
+		const merges: [number, string][] = [];
+		const sleeps: number[] = [];
+		const lines: string[] = [];
+		const prs = [pr(1), pr(2), pr(3, { draft: true })];
+		const deps: SweepDeps = {
+			repo: REPO,
+			now: () => new Date('2026-07-15T20:00:00Z'),
+			sleep: async (ms) => void sleeps.push(ms),
+			log: (l) => void lines.push(l),
+			listOpenPrs: async () => prs,
+			getPr: async (n) => ({
+				headSha: `sha${n}`,
+				mergeableState: over.states?.[n] ?? 'clean',
+				draft: false
+			}),
+			checkRuns: async () => GREEN(),
+			mainCommits: async () => ({ headSha: 'm0', commits: chain(['2026-07-15T19:00:00Z']) }),
+			merge: async (n, sha) => void merges.push([n, sha]),
+			...over
+		};
+		return { deps, merges, sleeps, lines };
+	}
+
+	it('merges every ready PR pinned to its head SHA, 30 s apart, skipping drafts', async () => {
+		const f = fake();
+		expect(await runSweep(f.deps)).toEqual([1, 2]);
+		expect(f.merges).toEqual([
+			[1, 'sha1'],
+			[2, 'sha2']
+		]);
+		expect(f.sleeps).toEqual([MERGE_GAP_MS]);
+	});
+	it('skips a PR that is not clean and carries on', async () => {
+		const f = fake({ states: { 1: 'behind' } });
+		expect(await runSweep(f.deps)).toEqual([2]);
+		expect(f.sleeps).toEqual([]);
+		expect(f.lines).toContain('#1: skip, mergeable_state behind');
+	});
+	it('counts its own merges toward the cap and stops there', async () => {
+		const commits = chain(Array.from({ length: DEPLOY_CAP - 2 }, () => '2026-07-15T19:00:00Z'));
+		const f = fake({ mainCommits: async () => ({ headSha: 'm0', commits }) });
+		expect(await runSweep(f.deps)).toEqual([1]);
+		expect(f.lines.some((l) => l.startsWith('#2: skip, deploy cap'))).toBe(true);
+	});
+	it('carries on when GitHub refuses a merge', async () => {
+		const f = fake({
+			merge: async (n) => {
+				if (n === 1) throw new Error('409 Head branch was modified');
+			}
+		});
+		expect(await runSweep(f.deps)).toEqual([2]);
+	});
+	it('reads nothing more when there is nothing to sweep', async () => {
+		let read = false;
+		const f = fake({
+			listOpenPrs: async () => [pr(3, { draft: true })],
+			mainCommits: async () => {
+				read = true;
+				return { headSha: 'm0', commits: [] };
+			}
+		});
+		expect(await runSweep(f.deps)).toEqual([]);
+		expect(read).toBe(false);
+	});
+});
