@@ -104,18 +104,7 @@ import { ENTRY, entryLead } from './guide/entry';
 import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
-import { canKneel, coverFacing, inCover, stepCover, type CoverOffer } from './guardian/cover';
-import {
-	cancelFlip,
-	carToFlip,
-	flippedAhead,
-	flipSettled,
-	shelteredFrom,
-	shelters,
-	type CarFlip,
-	type FlipTuning
-} from './guardian/flipCar';
-import type { Placement } from './city/dressing';
+import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
 import { decksClear } from './city/decks';
 import { REACH_AT, reachOffer, stepReach, type ReachTarget } from './guardian/reach';
 import { nearBreach, type SpaceThrustTuning } from './guardian/space';
@@ -503,15 +492,6 @@ export interface RunRules {
 		readonly racks: readonly Rack[];
 		readonly tuning: RepairTuning;
 	} | null;
-	/**
-	 * The city's parked cars (#704, core/city/dressing parkedCars), which a
-	 * Battloid flips onto their sides for cover (guardian/flipCar). Absent or
-	 * null (`?flipcar=off`, or no city): no car is ever flipped.
-	 */
-	readonly cars?: {
-		readonly placements: readonly Placement[];
-		readonly tuning: FlipTuning;
-	} | null;
 }
 
 export interface Run {
@@ -572,12 +552,6 @@ export interface Run {
 	 * machine stays parked in its form (`mode`) and is still the craft.
 	 */
 	readonly foot: Pilot | null;
-	/**
-	 * The cars flipped this run, or being flipped (#704, guardian/flipCar),
-	 * and the one the machine is flipping now. Absent: none.
-	 */
-	readonly flips?: readonly CarFlip[];
-	readonly flipping?: number | null;
 	/** The pilot a step back, to draw them between steps. */
 	readonly footBefore: Pilot | null;
 	/**
@@ -1419,7 +1393,7 @@ function racket(step: RunStep, rules: RunRules): Noise[] {
 function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	if (!run.waves?.escorts.length || !rules.waves) return step;
-	const quarry = quarryOf(run, rules.spare?.tuning, runShelters(run, rules));
+	const quarry = quarryOf(run, rules.spare?.tuning);
 	const shots: RoamShot[] = [...(step.intruderFire?.shots ?? [])];
 	const blasts: Vec3[] = [...(step.intruderFire?.blasts ?? [])];
 	const turns: Vec3[] = [...(step.foeTurns ?? [])];
@@ -1846,12 +1820,7 @@ function kneeling(run: Run, rules: RunRules): Kneeling | null {
 	if ((run.mode?.crouch ?? 0) < 0.5 || !run.mode?.cover) return null;
 	const world = rules.roam?.world;
 	const body = run.craft.position;
-	// Behind a car it flipped (#704): its shelter stops what crosses it on the way in.
-	const behind = runShelters(run, rules);
-	return {
-		clear: (from) => (!world || clearLine(world, from, body)) && !shelteredFrom(behind, from, body),
-		...(behind.length ? { behind: (from: Vec3) => shelteredFrom(behind, from, body) } : {})
-	};
+	return { clear: (from) => !world || clearLine(world, from, body) };
 }
 
 /** Where the intruder aims at a parked Veritech (#451): this far under its middle, on its legs. */
@@ -2204,107 +2173,22 @@ export function leadInOver(run: Run, path: Path): boolean {
 
 /**
  * What the context button does about cover now (#689, guardian/cover): take
- * it, with a wall (or a car it has flipped, #704) in front of a Battloid on
- * its feet; stand up out of it; flip the car in front onto its side (#704,
- * guardian/flipCar); or nothing. With a wall and a car both in reach, the one
- * faced more squarely wins (David). main.ts shows it on the button; the step
- * acts on the press.
+ * it, with a wall in front of a Battloid on its feet; stand up out of it; or
+ * nothing. main.ts shows it on the button; the step acts on the press.
  */
 export function coverNow(run: Run, rules: RunRules): CoverOffer {
 	const guardian = rules.guardian;
-	const cover = guardian?.tuning.cover;
-	if (!cover || !run.mode || run.foot) return null;
+	if (!guardian?.tuning.cover || !run.mode || run.foot) return null;
 	const mode = run.mode;
-	if (!canKneel(mode)) return null;
-	if (mode.cover) return 'rise';
-	const at = run.craft.position;
-	const forward = rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
-	const flat = Math.hypot(forward.x, forward.z);
-	if (flat < 1e-6) return null;
-	const soles =
-		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
-	const wall = coverFacing(
+	const t = tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0);
+	return coverOffer(
+		mode,
+		run.craft.position,
+		rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }),
 		guardian.ground,
-		at,
-		soles,
-		{ x: forward.x / flat, z: forward.z / flat },
-		cover
+		t.footHeight,
+		guardian.tuning.cover
 	);
-	const cars = rules.cars;
-	if (!cars) return wall !== null ? 'cover' : null;
-	const flips = run.flips ?? [];
-	const lying = flippedAhead(cars.placements, flips, run.clock, at, soles, forward, cars.tuning);
-	const best = wall === null ? lying : lying === null ? wall : Math.max(wall, lying);
-	const car = carToFlip(cars.placements, flips, at, soles, forward, cars.tuning);
-	if (car && (best === null || car.cos > best)) return 'flip';
-	return best !== null ? 'cover' : null;
-}
-
-/** The car a press of Use flips now (#704), if that is what it does. */
-function flipNow(run: Run, rules: RunRules): { car: number; side: 1 | -1 } | null {
-	const cars = rules.cars;
-	const guardian = rules.guardian;
-	if (!cars || !guardian || !run.mode || coverNow(run, rules) !== 'flip') return null;
-	const mode = run.mode;
-	const at = run.craft.position;
-	const soles =
-		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
-	const forward = rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 });
-	return carToFlip(cars.placements, run.flips ?? [], at, soles, forward, cars.tuning);
-}
-
-/**
- * The cars' flips after a step (#704): a press on a car starts one, the
- * machine braced on its knee beside it; leaving the knee (moving, firing,
- * Use again) cancels it, and before it has tipped the car drops back; a
- * flip that has run its course lets the machine go, kneeling behind it.
- * A car back on its wheels is forgotten.
- */
-function stepFlips(
-	run: Run,
-	mode: ModeState | null,
-	start: { car: number; side: 1 | -1 } | null,
-	clock: number,
-	rules: RunRules
-): Pick<Run, 'flips' | 'flipping'> | null {
-	const cars = rules.cars;
-	if (!cars || (!start && !run.flips?.length)) return null;
-	const t = cars.tuning;
-	let flips = run.flips ?? [];
-	let flipping = run.flipping ?? null;
-	if (start && mode?.cover) {
-		flips = [...flips, { car: start.car, side: start.side, at: clock }];
-		flipping = start.car;
-	} else if (flipping !== null) {
-		const i = flips.findIndex((f) => f.car === flipping);
-		const f = flips[i];
-		if (!f) flipping = null;
-		else if (!mode?.cover || (mode.peekMs ?? 0) > 0 || mode.form !== 'battloid') {
-			const next = cancelFlip(f, clock, t);
-			if (next !== f) flips = flips.map((x, k) => (k === i ? next : x));
-			flipping = null;
-		} else if (flipSettled(f, clock, t)) flipping = null;
-	}
-	const kept = flips.filter((f) => f.back === undefined || !flipSettled(f, clock, t));
-	if (kept.length !== flips.length) flips = kept;
-	if (flips === run.flips && flipping === (run.flipping ?? null)) return null;
-	return { flips, flipping };
-}
-
-/**
- * The shelters of the cars flipped near a machine kneeling in cover (#704):
- * what a line in from a foe must not cross. None standing, or with no cars.
- */
-export function runShelters(run: Run, rules: RunRules): Box[] {
-	const cars = rules.cars;
-	const guardian = rules.guardian;
-	if (!cars || !guardian || !run.flips?.length || run.foot || !run.mode) return [];
-	const mode = run.mode;
-	if ((mode.crouch ?? 0) < 0.5 || !mode.cover) return [];
-	const at = run.craft.position;
-	const soles =
-		at.y - tuningAt(guardian.tuning, mode.stand, mode.park, mode.crouch ?? 0).footHeight;
-	return shelters(cars.placements, run.flips, run.clock, at, soles, cars.tuning);
 }
 
 /**
@@ -2380,7 +2264,7 @@ export function runInCover(run: Run): boolean {
  * is there to be found too, unless it is still coming up its shaft, or is a
  * spare nobody has climbed into yet (#674).
  */
-export function quarryOf(run: Run, spare?: SpareTuning, behind: readonly Box[] = []): Quarry {
+export function quarryOf(run: Run, spare?: SpareTuning): Quarry {
 	const noise = run.noise ? { noise: run.noise } : {};
 	if (run.foot) {
 		const c = run.craft.position;
@@ -2395,9 +2279,7 @@ export function quarryOf(run: Run, spare?: SpareTuning, behind: readonly Box[] =
 		position: run.craft.position,
 		afoot: false,
 		forward: rotateVector(run.craft.orientation, { x: 0, y: 0, z: 1 }),
-		...noise,
-		// Kneeling behind a car it flipped (#704): the car's shelter.
-		...(behind.length ? { behind } : {})
+		...noise
 	};
 }
 
@@ -2414,7 +2296,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	const roam = rules.roam;
 	// Minmei's song has it (#450): held where the music is, guns quiet.
 	if (spellbound(lead) && rules.cassette && leadAlive(lead)) {
-		const out = held(lead, rules, quarryOf(run, rules.spare?.tuning, runShelters(run, rules)));
+		const out = held(lead, rules, quarryOf(run, rules.spare?.tuning));
 		return {
 			...body,
 			run: { ...run, lead: out },
@@ -2427,7 +2309,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 		const out = stepFoe(
 			lead,
 			rules,
-			quarryOf(run, rules.spare?.tuning, runShelters(run, rules)),
+			quarryOf(run, rules.spare?.tuning),
 			run.waves ? run.waves.index * 8 : 0
 		);
 		const fired = out.shots.length || out.blasts.length;
@@ -2453,7 +2335,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	const out = stepRoam(
 		lead.roam ? lead : asWalker(startRoam(lead, roam), rules.pods),
 		roam,
-		quarryOf(run, rules.spare?.tuning, runShelters(run, rules)),
+		quarryOf(run, rules.spare?.tuning),
 		STEP_MS
 	);
 	const fired = out.shots.length || out.blasts.length;
@@ -2866,8 +2748,6 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 		mode = { ...mode, grounded: true, vy: 0 };
 		wheels = null;
 	}
-	// Flipping a car (#704): the car Use takes, read before the press kneels it.
-	const flipStart = pressed && cover === 'flip' && live && !out ? flipNow(run, rules) : null;
 	// Into cover or out of it (#689): the press, moving, and firing up out of it.
 	if (mode && guardian?.tuning.cover && live && !out)
 		mode = stepCover(
@@ -2930,11 +2810,9 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 			if (hangar?.untouched) hangar = { ...hangar, untouched: false };
 			if (wheels) wheels = { ...wheels, throttle: read.throttle };
 		}
-		const flipState = stepFlips(run, mode, flipStart, clock, rules);
 		const stepped: RunStep = {
 			run: {
 				...run,
-				...flipState,
 				hangar,
 				...(run.wheels !== undefined || wheels ? { wheels: airborne ? null : wheels } : {}),
 				foot: onFoot.pilot,
