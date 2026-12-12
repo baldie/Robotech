@@ -185,7 +185,13 @@ class FakeWorkletNode extends FakeNode {
  * The battle ambience and the whoosh (#228) are kept out of the engine's tests,
  * so those stay about the engine; their own tests pass `space: true`.
  */
-function setup(search = '', overrides: Partial<EngineAudioDeps> = {}, space = false) {
+function setup(
+	search = '',
+	overrides: Partial<EngineAudioDeps> = {},
+	space = false,
+	/** Boot with the link as given, muffle and all, as the game would. */
+	asShipped = false
+) {
 	FakeContext.made = [];
 	FakeContext.refuse = [];
 	const loaded: string[] = [];
@@ -202,10 +208,13 @@ function setup(search = '', overrides: Partial<EngineAudioDeps> = {}, space = fa
 		expose: (p) => (probe = p),
 		...overrides
 	};
-	// David's film clips (#310) have their own tests (filmAudio.test.ts).
+	// David's film clips (#310) have their own tests (filmAudio.test.ts). The
+	// muffle's outside bus (#719, standard since #919) is kept out too unless the
+	// test names it, so the graph stays the engine's; its own tests say `muffle=`.
+	const muffle = /[?&]muffle=/.test(search) || asShipped ? '' : 'muffle=off&';
 	const quiet = space
-		? `${search || '?'}${search ? '&' : ''}film=off`
-		: `${search || '?'}${search ? '&' : ''}ambience=off&whoosh=off&film=off`;
+		? `${search || '?'}${search ? '&' : ''}${muffle}film=off`
+		: `${search || '?'}${search ? '&' : ''}${muffle}ambience=off&whoosh=off&film=off`;
 	const audio = createEngineAudio(quiet, deps, { footsteps: true });
 	const ctx = () => FakeContext.made[0]!;
 	/** [master, jet, burner, intruder]: the order the graph is built in. */
@@ -1122,8 +1131,8 @@ describe('muffled indoors (#719)', () => {
 		return { input, dry, wet, shelf };
 	}
 
-	it('off (the default), builds no outside bus and plays the world into the master', async () => {
-		const { audio, ctx } = setup('', {}, true);
+	it('off (`?muffle=off`), builds no outside bus and plays the world into the master', async () => {
+		const { audio, ctx } = setup('?muffle=off', {}, true);
 		audio.resume();
 		await settle();
 		const master = ctx().gains[0]!;
@@ -1131,6 +1140,15 @@ describe('muffled indoors (#719)', () => {
 		expect(ctx().filters.some((f) => f.type === 'lowshelf')).toBe(false);
 		audio.muffle(true);
 		expect(ctx().gains.every((g) => g.gain.tau !== MUFFLE_TAU)).toBe(true);
+	});
+
+	it('on by default (#919), with no word in the link', async () => {
+		const { audio, ctx } = setup('', {}, true, true);
+		audio.resume();
+		await settle();
+		const master = ctx().gains[0]!;
+		const { input } = walls(ctx(), master);
+		expect(audio.bus()).toMatchObject({ out: master, outside: input });
 	});
 
 	it('on, plays the world through the outside bus: the engine, the intruder, the battle, the whoosh', async () => {

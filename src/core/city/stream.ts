@@ -44,7 +44,7 @@ export const INTERIOR_STREAM: StreamTuning = { load: 45, drop: 70, keep: 6 };
 export const NO_STREAM: StreamTuning = { load: 0, drop: 0, keep: 6 };
 
 /**
- * Every building's inside (#629, the Experimental switch): built out to where
+ * Every building's inside (#629, standard since #919): built out to where
  * a window still reads from the street (the haze starts at 90 m), and let go
  * a little past it. Low power reaches less far: fewer insides held and drawn.
  * Pacing guess, not yet seen by David; the PR measures what it costs.

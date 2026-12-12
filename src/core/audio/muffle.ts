@@ -10,7 +10,7 @@
  * the `thump` bus instead, a low-shelf lift: heavy and close. The shield, the
  * UI cues and the soundtrack are untouched. Machines are never indoors.
  *
- * Off by default: Options > Experimental > "Muffled indoors" (`?muffle=on`).
+ * Standard since David kept it (#919, 2026-12-11); `?muffle=off` is the kill switch.
  * The numbers are guesses for David's ear (Taste.md, audio).
  */
 
@@ -60,7 +60,8 @@ export function landsOn(b: ShelterBuilding, at: { x: number; y: number; z: numbe
 	);
 }
 
-/** `?muffle=on` turns it on (the Experimental toggle stores that word); anything else leaves it off. */
+/** Standard since David kept it (#919, 2026-12-11): `?muffle=off` is the kill switch. */
 export function pickMuffle(search: string): boolean {
-	return new URLSearchParams(search).get('muffle')?.trim().toLowerCase() === 'on';
+	const raw = new URLSearchParams(search).get('muffle')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
 }
