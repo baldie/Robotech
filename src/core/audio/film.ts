@@ -81,7 +81,15 @@ export const FILM_CLIPS = {
 	 * sfx-loops SFX_ONESHOTS). Measured on the WAV the same way. It rings from
 	 * its first sample and is silent after about 1.3 s.
 	 */
-	elevator_has_arrived: { lufs: -16.7, peakDb: -2.9, seconds: 2.0 }
+	elevator_has_arrived: { lufs: -16.7, peakDb: -2.9, seconds: 2.0 },
+	/*
+	 * David's tram chime (#1016), supplied as a 48 kHz stereo WAV
+	 * (assets/audio/sfx/arrival_and_departure_chime.wav), so its .ogg and .m4a
+	 * are both encoded from it, as supplied (tools/audio/sfx-loops
+	 * SFX_ONESHOTS). Measured on the WAV the same way: quiet as supplied, it
+	 * rings from its first moments and dies away to silence by its end.
+	 */
+	arrival_and_departure_chime: { lufs: -33.1, peakDb: -17.6, seconds: 5.0 }
 } as const;
 
 export type FilmClip = keyof typeof FILM_CLIPS;
@@ -204,7 +212,14 @@ export const FILM_USES = {
 	 * DOOR_LUFS open -25) and over the pilot's footsteps (-31), falling off
 	 * past LIFT_CHIME_NEAR as the doors' do.
 	 */
-	liftChime: { clips: ['elevator_has_arrived'], lufs: -27 }
+	liftChime: { clips: ['elevator_has_arrived'], lufs: -27 },
+	/**
+	 * A tram arriving at a station and, as its doors begin to close, leaving it
+	 * (#1016, core/audio/tram): David's chime, at the train, a shade over the
+	 * lift's (-27) as it calls the whole platform, falling off past
+	 * TRAM_SOUND.chimeNear. Taste call (taste:audio).
+	 */
+	tramChime: { clips: ['arrival_and_departure_chime'], lufs: -25 }
 } as const satisfies Record<string, FilmUse>;
 
 export type FilmUseName = keyof typeof FILM_USES;
@@ -234,7 +249,8 @@ export const PREVIOUS_FILM_USES: Readonly<Record<FilmUseName, FilmUse>> = {
 	hop: { clips: [], lufs: -22 },
 	discInsert: { clips: [], lufs: -28 },
 	shutterSlam: { clips: [], lufs: -22 },
-	liftChime: { clips: [], lufs: -27 }
+	liftChime: { clips: [], lufs: -27 },
+	tramChime: { clips: [], lufs: -25 }
 };
 
 /** One stretch of a clip the gun pod chains: from and to, seconds into the file. */

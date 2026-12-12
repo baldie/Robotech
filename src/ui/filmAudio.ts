@@ -50,6 +50,8 @@ import airlockCloseOgg from '../../assets/audio/sfx/airlock_close.ogg?url';
 import airlockCloseAac from '../../assets/audio/sfx/airlock_close.m4a?url';
 import elevatorArrivedOgg from '../../assets/audio/sfx/elevator_has_arrived.ogg?url';
 import elevatorArrivedAac from '../../assets/audio/sfx/elevator_has_arrived.m4a?url';
+import tramChimeOgg from '../../assets/audio/sfx/arrival_and_departure_chime.ogg?url';
+import tramChimeAac from '../../assets/audio/sfx/arrival_and_departure_chime.m4a?url';
 import { BURST_GAP_MS, BURST_RATES } from '../core/audio/missile';
 import {
 	FOE_SOUND,
@@ -111,7 +113,8 @@ export const FILM_URLS: Readonly<Record<FilmClip, { readonly ogg: string; readon
 		veritech_transform: { ogg: veritechTransformOgg, aac: veritechTransformAac },
 		boombox_disc_insert: { ogg: discInsertOgg, aac: discInsertAac },
 		airlock_close: { ogg: airlockCloseOgg, aac: airlockCloseAac },
-		elevator_has_arrived: { ogg: elevatorArrivedOgg, aac: elevatorArrivedAac }
+		elevator_has_arrived: { ogg: elevatorArrivedOgg, aac: elevatorArrivedAac },
+		arrival_and_departure_chime: { ogg: tramChimeOgg, aac: tramChimeAac }
 	};
 
 /** Every film file by name (`gunfire.ogg`, `gunfire.m4a`, ...), for the audio check to decode. */
@@ -202,6 +205,11 @@ export interface FilmControls {
 	 * David's chime at `scale` (0..1, the doors' distance off) and `pan`.
 	 */
 	liftChime(scale: number, pan: number): void;
+	/**
+	 * A tram arriving at a station or leaving it (#1016, core/audio/tram):
+	 * David's chime at `scale` (0..1, the train's distance off) and `pan`.
+	 */
+	tramChime(scale: number, pan: number): void;
 	/**
 	 * The gun pod (#220), every frame: whether the trigger is held and the gun
 	 * firing. Held, the fire sustains, take after take (core/audio/film
@@ -583,6 +591,10 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		liftChime(scale, pan) {
 			if (!(scale > 0)) return;
 			playUse('liftChime', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
+		},
+		tramChime(scale, pan) {
+			if (!(scale > 0)) return;
+			playUse('tramChime', { scale: Math.min(1, scale), pan: Math.max(-1, Math.min(1, pan)) });
 		},
 		gun(firing) {
 			if (!firing) {
