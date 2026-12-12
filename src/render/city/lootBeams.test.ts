@@ -3,7 +3,18 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { fxShare } from '../../core/city/fxBudget';
 import { SLAB, STOREY } from '../../core/city/interior';
-import { LOOT_BEAMS, type LootPoint } from '../../core/onfoot/loot';
+import {
+	beamPixel,
+	beamSharpness,
+	LOOT_BEAMS,
+	LOOT_KINDS,
+	lootRgb,
+	luma,
+	pickSharpBeam,
+	type LootKind,
+	type LootPoint
+} from '../../core/onfoot/loot';
+import { BLOOMS } from '../bloom/looks';
 import { CITY_LOOK } from './looks';
 import { BEAM_HEIGHT, createLootBeams } from './lootBeams';
 
@@ -47,5 +58,82 @@ describe('the loot beams (#556)', () => {
 		beams.frame(list, eye);
 		beams.frame(list.slice(1), eye);
 		expect(beams.stats().triangles).toBe(2);
+	});
+
+	it('stands no beam on the stereo, which cannot be picked up (#896)', () => {
+		const beams = createLootBeams(new Scene(new NullEngine()), CITY_LOOK, false);
+		const stereo: LootPoint = {
+			...point(0, 10),
+			id: 'cassette.stereo',
+			kind: 'cassette',
+			inPlace: true
+		};
+		beams.frame([stereo], eye);
+		expect(beams.stats()).toEqual({ drawCalls: 0, triangles: 0 });
+		beams.frame([stereo, point(1, 20)], eye);
+		expect(beams.stats().triangles).toBe(2);
+	});
+});
+
+describe('the loot beam up close (#838)', () => {
+	// David's shot: a pale wall indoors, ~0.78 displayed luma. The old additive
+	// beam summed past white over it, and the bloom spread the clip into a blur.
+	const WALL = 0.78;
+	const grey = (v: number) => [v, v, v] as const;
+	const core = 0.85; // the brightest the beam ever is: the core's lowest band
+	const shade = (kind: LootKind, d: number, wall: number, a = core) =>
+		beamPixel(lootRgb(kind), a, grey(wall), beamSharpness(d));
+	const shown = (rgb: readonly [number, number, number]) =>
+		luma(rgb.map((v) => Math.min(1, v)) as unknown as [number, number, number]);
+
+	it('is as it was at range, and fully sharp within a few metres', () => {
+		expect(beamSharpness(LOOT_BEAMS.sharp.far)).toBe(0);
+		expect(beamSharpness(200)).toBe(0);
+		expect(beamSharpness(LOOT_BEAMS.sharp.near)).toBe(1);
+		expect(beamSharpness(2)).toBe(1);
+		for (const kind of LOOT_KINDS)
+			lootRgb(kind).forEach((c, i) =>
+				expect(shade(kind, 40, WALL)[i]).toBeCloseTo(WALL + c * core * core, 6)
+			);
+	});
+
+	it('sharpens smoothly: no step from one metre to the next', () => {
+		let last = beamSharpness(0);
+		for (let d = 0; d <= 30; d += 0.05) {
+			const k = beamSharpness(d);
+			expect(k).toBeLessThanOrEqual(last + 1e-9);
+			expect(last - k).toBeLessThan(0.02);
+			last = k;
+		}
+	});
+
+	it('never lights a pale wall past the bloom threshold 2 to 4 m away, whatever the kind', () => {
+		for (const look of Object.values(BLOOMS))
+			for (const kind of LOOT_KINDS)
+				for (const d of [2, 3, 4])
+					for (const wall of [0, 0.5, WALL, 0.85])
+						expect(shown(shade(kind, d, wall))).toBeLessThan(look.threshold);
+	});
+
+	it('did blow out there before: the old additive beam passed the threshold', () => {
+		expect(shown(shade('protoculture', 40, WALL))).toBeGreaterThan(BLOOMS.b.threshold);
+	});
+
+	it('still shows its colour clearly up close', () => {
+		for (const kind of LOOT_KINDS) {
+			const near = shade(kind, 3, 0.5);
+			expect(Math.max(...near.map((v) => Math.abs(v - 0.5)))).toBeGreaterThan(0.15);
+		}
+	});
+
+	it('is narrower up close', () => {
+		expect(LOOT_BEAMS.sharp.width).toBeLessThan(LOOT_BEAMS.width);
+	});
+
+	it('is standard, with ?beam=old the kill switch', () => {
+		expect(pickSharpBeam('')).toBe(true);
+		expect(pickSharpBeam('?beam=old')).toBe(false);
+		expect(pickSharpBeam('?beam=OLD')).toBe(false);
+		expect(pickSharpBeam('?lootbeam=off')).toBe(true);
 	});
 });

@@ -76,8 +76,8 @@ function hold(mode: ModeState, craft: FlightState, seconds: number, intent = sti
 }
 
 describe('the cover input, per device (#689)', () => {
-	it('is the one context button: G, the pad B, the on-screen button', () => {
-		expect(KEYS.exit[0]).toBe('KeyG');
+	it('is the one context button: F (#920), the pad B, the centred prompt', () => {
+		expect(KEYS.exit[0]).toBe('KeyF');
 		expect(PAD.exit[0]).toBe(1);
 		const row = controlRows('drag', false, true).find((r) =>
 			r.action.startsWith('Battloid: take cover')
@@ -85,7 +85,7 @@ describe('the cover input, per device (#689)', () => {
 		expect(row).toBeDefined();
 		expect(row!.keys).toContain(keyOf('exit'));
 		expect(row!.pad).toContain(padOf('exit'));
-		expect(row!.touch).toBe('Take cover button');
+		expect(row!.touch).toBe('Tap the prompt in the centre');
 	});
 
 	it('ships standard, with ?crouch=off the kill switch', () => {

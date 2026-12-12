@@ -1,5 +1,6 @@
 import { seeded } from '../breach/random';
 import { withShopSigns } from '../cassette/shopSigns';
+import { withFlatShopRoofs } from '../cassette/shopRoofs';
 import { hitsWay, onWay } from './ways';
 import {
 	AIRSPACE,
@@ -141,9 +142,13 @@ export const NO_LEVELS: Levels = { terraces: [], ramps: [], overpasses: [], tram
 type Rnd = () => number;
 const range = (rnd: Rnd, a: number, b: number) => a + (b - a) * rnd();
 
-/** Macross City for `seed`: the street grid built up with its levels (#297), its avenue and superblocks (#664). */
+/**
+ * Macross City for `seed`: the street grid built up with its levels (#297), its
+ * avenue and superblocks (#664), its two cassette shops signed for their trade
+ * (#784) and flat-roofed under their billboards (#893).
+ */
 export function macrossCity(seed: number, options: CityOptions = {}): CityLayout {
-	return withShopSigns(withLevels(cityLayout(seed, options)));
+	return withFlatShopRoofs(withShopSigns(withLevels(cityLayout(seed, options))));
 }
 
 /** The levels of a city: none on a flat one. */

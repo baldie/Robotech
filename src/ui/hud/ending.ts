@@ -24,13 +24,17 @@ export function createEnding(parent: HTMLElement) {
 		 * `msSinceEnd` is null while the run is still going. `doors`: the ending
 		 * waits for them (#200). `arrives`: the black holds for the city instead
 		 * of offering the replay, and `cover` is the black over the arrival as it
-		 * lifts (#215).
+		 * lifts (#215). `failed`: the city could not load, and the prompt says so (#904).
 		 */
 		update(
 			msSinceEnd: number | null,
 			device: InputDevice = 'mouse',
 			doors = false,
-			{ arrives = false, cover = 0 }: { arrives?: boolean; cover?: number } = {}
+			{
+				arrives = false,
+				cover = 0,
+				failed = false
+			}: { arrives?: boolean; cover?: number; failed?: boolean } = {}
 		) {
 			const ended = msSinceEnd !== null;
 			const visual = ended
@@ -46,7 +50,7 @@ export function createEnding(parent: HTMLElement) {
 				shownEnded = ended;
 				document.body.classList.toggle('ended', ended);
 			}
-			const text = visual.prompt ? replayPrompt(device) : '';
+			const text = visual.prompt ? replayPrompt(device, failed) : '';
 			if (prompt.textContent !== text) prompt.textContent = text;
 		}
 	};
