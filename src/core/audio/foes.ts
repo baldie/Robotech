@@ -24,6 +24,11 @@
  *   an enemy's step never reads as your own. `?podstep=off` plays the plain
  *   footstep (debug kill switch).
  *
+ * - On foot (#960, David's direct call): a foe's footfall heard by the pilot
+ *   out of the machine is the film's mech_footstep itself (ONFOOT_STEP),
+ *   very loud up close, a heavy thud over the guns, falling off with
+ *   distance, its peak held under full scale. In the machine it is as above.
+ *
  * - Cannon and jump (#728): a foe's impact cannon firing its pair plays
  *   David's heavy laser beam; a battle pod jumping on its sole thrusters, his
  *   two mech jumps in turn. Both at the foe, by the same law.
@@ -40,6 +45,7 @@ import { ROAM } from '../guide/roam';
 import { CITY_DISTANCE } from './city';
 import {
 	FILM_CLIPS,
+	FOOTSTEP_OFFSET,
 	NEW_SFX,
 	clipEnd,
 	clipStart,
@@ -163,6 +169,40 @@ export function pickPodStep(search: string): PodStep | null {
 		: POD_STEP;
 }
 
+/**
+ * An intruder's footfall heard on foot (#960, David: "the footsteps should be
+ * very loud mech_footstep.ogg"): the film's mech_footstep, not David's
+ * cleaner take the machine hears, as heavy as POD_STEP makes a pod's (its rate
+ * and low-pass), and loud. Within `near` it is at `lufs`, 4 LU over a foe's
+ * guns (foeGun -18) and 7 over the Veritech's own feet (footfall -21); past
+ * it, half by `halfAt` metres more, so a pod down the street is a thud and
+ * one across the city a far knock. Its gain never takes the clip's sample
+ * peak over `peakDb`, whatever the `?foesound=` trim, so it cannot clip alone
+ * and leaves headroom for what plays with it (`npm run audio:check`).
+ * Taste: the level is David's call; the ranges are guesses.
+ */
+export const ONFOOT_STEP = {
+	take: { clip: 'mech_footstep', from: FOOTSTEP_OFFSET } as FoeTake,
+	/** Integrated loudness up close, LUFS. */
+	lufs: -14,
+	/** Within this (m) of the ear it is at full level: a foot beside you (core/onfoot/footShake heavyRange). */
+	near: 12,
+	/** Metres past `near` at which it is at half. */
+	halfAt: 30,
+	/** The clip's sample peak never goes past this, dBFS. */
+	peakDb: -3
+} as const;
+
+/** 0-1: an on-foot footfall's fall with distance (ONFOOT_STEP), nothing past `farthest`. */
+export function onFootStepFalloff(
+	distance: number,
+	farthest: number = FOE_SOUND.step.farthest
+): number {
+	if (!(distance >= 0) || distance > farthest) return 0;
+	const past = Math.max(0, distance - ONFOOT_STEP.near);
+	return ONFOOT_STEP.halfAt / (ONFOOT_STEP.halfAt + past);
+}
+
 /** One sound to play. `gain` is linear, before the `?film=` trim; `offset` and `duration` are seconds of the clip. */
 export interface FoePlay {
 	readonly kind: FoeSoundKind;
@@ -210,7 +250,8 @@ export function foeFalloff(distance: number, farthest: number): number {
  * `?foesound=` trim; `random` (0..1) jitters the pitch; `podStep` makes a
  * pod's step heavy (null with `?podstep=off`); `set` is which effects play
  * (#728, core/audio/film pickFilmSet): a kind its set has no sound for is
- * skipped.
+ * skipped. `afoot`: the pilot is out of the machine (#960), so a footfall is
+ * ONFOOT_STEP's.
  */
 export function hearFoes(
 	state: FoeSoundState,
@@ -220,7 +261,8 @@ export function hearFoes(
 	level = 1,
 	random: () => number = Math.random,
 	podStep: PodStep | null = POD_STEP,
-	set: FilmSet = NEW_SFX
+	set: FilmSet = NEW_SFX,
+	afoot = false
 ): { state: FoeSoundState; plays: FoePlay[] } {
 	if (!ear || !(level > 0) || !heard.length) return { state, plays: [] };
 	const near = heard
@@ -235,7 +277,8 @@ export function hearFoes(
 	const plays: FoePlay[] = [];
 	for (const { h, d } of near) {
 		const spec = FOE_SOUND[h.kind];
-		const fall = foeFalloff(d, spec.farthest);
+		const onFoot = afoot && h.kind === 'step';
+		const fall = onFoot ? onFootStepFalloff(d, spec.farthest) : foeFalloff(d, spec.farthest);
 		const use = set.uses[FOE_USE[h.kind]];
 		if (!use.clips.length) continue;
 		if (fall <= 0 || nowMs - lastMs[h.kind] < spec.gapMs) continue;
@@ -244,15 +287,23 @@ export function hearFoes(
 		const take: FoeTake =
 			h.kind === 'gun'
 				? guns[gunTurn++ % guns.length]!
-				: h.kind === 'step'
-					? set.footstep
-					: wholeTake(use.clips[h.kind === 'jump' ? jumpTurn++ % use.clips.length : 0]!);
+				: onFoot
+					? ONFOOT_STEP.take
+					: h.kind === 'step'
+						? set.footstep
+						: wholeTake(use.clips[h.kind === 'jump' ? jumpTurn++ % use.clips.length : 0]!);
 		const far = Math.min(1, d / 200);
 		const heavy = h.kind === 'step' ? podStep : null;
+		const gain = onFoot
+			? Math.min(
+					filmGain(take.clip, ONFOOT_STEP.lufs) * fall * level,
+					10 ** ((ONFOOT_STEP.peakDb - FILM_CLIPS[take.clip].peakDb) / 20)
+				)
+			: filmGain(take.clip, use.lufs) * fall * level * (heavy ? 10 ** (heavy.gainDb / 20) : 1);
 		plays.push({
 			kind: h.kind,
 			clip: take.clip,
-			gain: filmGain(take.clip, use.lufs) * fall * level * (heavy ? 10 ** (heavy.gainDb / 20) : 1),
+			gain,
 			pan: voiceAt(h.at, ear).pan,
 			rate:
 				(heavy?.rate ?? 1) *

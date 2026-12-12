@@ -288,17 +288,26 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 	const foeVoices = new Map<Voice, { kind: FoeSoundKind; gain: number }>();
 	/** The footstep is wanted: Guardian is in the run, from boot or since the arrival. */
 	let footstepsWanted = options.footsteps;
-	let footstepsStarted = false;
+	/**
+	 * The footsteps to fetch once wanted: the set's, and any other a step has
+	 * asked for (#960: an intruder's footfall heard on foot is the film's
+	 * mech_footstep), and those fetching or fetched.
+	 */
+	const footClips = new Set<FilmClip>([footstep]);
+	const footStarted = new Set<FilmClip>();
 
-	/** Fetches and decodes the footstep once, as soon as there is a context to decode on. */
+	/** Fetches and decodes each footstep once, as soon as there is a context to decode on. */
 	function startFootsteps() {
-		if (!footstepsWanted || footstepsStarted || !ctx) return;
-		footstepsStarted = true;
-		decodeClip(ctx, footstep).catch((error: unknown) => {
-			footstepsStarted = false;
-			fetched.delete(footstep);
-			console.warn(`Film sound ${footstep} unavailable:`, error);
-		});
+		if (!footstepsWanted || !ctx) return;
+		for (const clip of footClips) {
+			if (footStarted.has(clip)) continue;
+			footStarted.add(clip);
+			decodeClip(ctx, clip).catch((error: unknown) => {
+				footStarted.delete(clip);
+				fetched.delete(clip);
+				console.warn(`Film sound ${clip} unavailable:`, error);
+			});
+		}
 	}
 
 	function fetchClip(clip: FilmClip): Promise<ArrayBuffer> {
@@ -458,7 +467,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 		voice.source.stop(t + seconds * 2);
 	}
 
-	function wantFootsteps() {
+	function wantFootsteps(clip: FilmClip = footstep) {
+		footClips.add(clip);
 		footstepsWanted = true;
 		startFootsteps();
 	}
@@ -602,8 +612,8 @@ export function createFilmAudio(deps: FilmDeps, options: FilmOptions): FilmAudio
 			}
 		},
 		foes(plays, lowPower) {
-			// A pod's footfall (#448) asks for the footstep, as the Veritech's own feet do.
-			if (plays.some((p) => p.kind === 'step')) wantFootsteps();
+			// A pod's footfall (#448) asks for its footstep, as the Veritech's own feet do.
+			for (const p of plays) if (p.kind === 'step') wantFootsteps(p.clip);
 			for (const play of plays) {
 				const mine = [...foeVoices].filter(([, v]) => v.kind === play.kind);
 				const cap = FOE_SOUND[play.kind].voices[lowPower ? 'lowPower' : 'desktop'];
