@@ -83,6 +83,14 @@ export const RAID = {
 	vantage: { ahead: 380, side: 140, below: 150 },
 	/** Following the lead: behind it on its line, over it, metres. */
 	follow: { back: 120, up: 45, side: 35 },
+	/**
+	 * Coming down onto the street (#1033), the eye swings in behind it down
+	 * the street it lands in, so no roof stands between: back along the
+	 * street, over it, metres, by the time its feet are down.
+	 */
+	street: { back: 130, up: 50 },
+	/** ...counting from this far over the street, metres: it is all the way round once the lead is this low. */
+	low: 20,
 	/** The camera turns from the hole to the lead over this span, ms from the blast. */
 	turn: [900, 2600] as const
 } as const;
@@ -449,7 +457,8 @@ const lerp = (a: Vec3, b: Vec3, k: number): Vec3 => ({
  * The cutscene's camera at `ms` from the blast: first from down the hold,
  * off to one side and below, on the hole; then, over `turn`, round onto the
  * wave's lead at `lead` (drawn between steps), from behind it on its line to
- * its landing and over it, all the way down.
+ * its landing and over it, all the way down; and, as it comes down onto the
+ * street (#1033), round to look down that street at it.
  */
 export function raidView(
 	hole: CeilingBreach,
@@ -468,10 +477,24 @@ export function raidView(
 	};
 	if (!lead) return { eye: stand, target: hole.hole };
 	const line = { x: to.x - hole.hole.x, y: 0, z: to.z - hole.hole.z };
-	const n = Math.hypot(line.x, line.z) || 1;
-	const dir = { x: line.x / n, y: 0, z: line.z / n };
+	// Down under `to` (#1033, touching down), the eye comes round to the street's
+	// own line, nearest its flight's, and in over it: the rooftops never block the shot.
+	const low = clamp((to.y - lead.y) / Math.max(1, to.y - t.low), 0, 1);
+	const along =
+		Math.abs(line.x) >= Math.abs(line.z)
+			? { x: Math.sign(line.x) || 1, z: 0 }
+			: { x: 0, z: Math.sign(line.z) || 1 };
+	const n0 = Math.hypot(line.x, line.z) || 1;
+	const mix = {
+		x: line.x / n0 + (along.x - line.x / n0) * low,
+		z: line.z / n0 + (along.z - line.z / n0) * low
+	};
+	const n = Math.hypot(mix.x, mix.z) || 1;
+	const dir = { x: mix.x / n, y: 0, z: mix.z / n };
 	const across = { x: -dir.z, y: 0, z: dir.x };
-	const { back, up, side: aside } = t.follow;
+	const back = t.follow.back + (t.street.back - t.follow.back) * low;
+	const up = t.follow.up + (t.street.up - t.follow.up) * low;
+	const aside = t.follow.side * (1 - low);
 	const behind = {
 		x: lead.x - dir.x * back + across.x * aside,
 		y: lead.y + up,

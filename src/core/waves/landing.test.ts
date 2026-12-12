@@ -23,7 +23,8 @@ import type { InputIntent } from '../input/intent';
 import { STEP_MS } from '../loop';
 import { defaultMissionTuning } from '../mission/sequencer';
 import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../run';
-import { landingGround, pickTouchdown, RAID } from './raid';
+import { landingGround, pickTouchdown, RAID, raidView } from './raid';
+import { clear } from '../world/occlusion';
 import { LANDING, stepDrop, WAVES } from './waves';
 import { unlandable } from './landing.checks';
 
@@ -124,6 +125,21 @@ describe('wave touchdown (#1033)', () => {
 				for (const foe of all)
 					if (foeModel(foe.role, r.pods) !== 'queadluun') expect(foe.walker?.grounded).toBe(true);
 		});
+
+	it('its last shot looks down the street at the lead standing there, no roof in the way', () => {
+		for (const seed of [3, 11, 19]) {
+			const r = rules(seed, { pods: PODS, waves: { ...WAVES, start: 1 } });
+			const blast = toBlast(r);
+			const hole = blast.raid!.holes[0]!;
+			const to = blast.raid!.scene!.to;
+			const { touched } = watch(blast, r);
+			const lead = touched.get(0)!.at.position;
+			const { eye, target } = raidView(hole, to, lead, RAID.maxMs);
+			expect(clear(occ, eye, target, 'lock'), `run ${seed}`).toBe(true);
+			// On the street's own line through the crossing.
+			expect(Math.min(Math.abs(eye.x - lead.x), Math.abs(eye.z - lead.z))).toBeLessThan(1e-6);
+		}
+	});
 
 	it('lifts off into the usual roam when control returns, quickly', () => {
 		const r = rules(11, { pods: PODS, waves: { ...WAVES, start: 2 } });
