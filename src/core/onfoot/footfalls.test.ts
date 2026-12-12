@@ -21,6 +21,7 @@ import { createRun, stepRun, type Run, type RunInput, type RunRules } from '../r
 import { FOE_LOOKS, FOE_MODELS, GAIT, PODS } from '../foes/pods';
 import { WAVES, type Role } from '../waves/waves';
 import { footShakeOf } from './footShake';
+import { allFoes } from '../body/foes';
 
 const passThrough: Graze = (_, after) => ({ state: after, contact: null });
 const layout = cityLayout(7);
@@ -110,8 +111,8 @@ function onFoot(lead: (base: Lead) => Lead, escorts: (base: Lead) => Lead[] = ()
 	} as Run;
 }
 
-/** Every foe in `run`: the lead, then the wave's. */
-const foes = (run: Run) => [run.lead, ...(run.waves?.escorts ?? [])];
+/** Every foe in `run`: the lead, then the wave's (core/body/foes). */
+const foes = allFoes;
 
 /**
  * Steps `run` for `ms`, and what its foes' feet did: each footfall reported,
@@ -127,7 +128,9 @@ function walk(run: Run, ms: number) {
 		const s = stepRun(run, still, rules);
 		run = s.run;
 		const pilot = run.foot!.position;
-		const steps = s.foeSteps ?? [];
+		const steps = (s.events ?? []).flatMap((e) =>
+			e.kind === 'step' || e.kind === 'land' ? [e.at] : []
+		);
 		foes(run).forEach((foe, i) => {
 			const w = was[i]?.walker;
 			if (!foe?.walker?.grounded || !w?.grounded) return;
@@ -159,6 +162,29 @@ describe('intruder footfalls on foot (#960)', () => {
 
 	it('every kind that walks is checked: the Regult grunt and the Glaug officer', () => {
 		expect(walking).toEqual(expect.arrayContaining(['tactical', 'officer']));
+	});
+
+	it('an escort that spots the pilot reports its own alert, and its steps are its own (#971 S4)', () => {
+		let run = onFoot(
+			(base) => walker(base, 'tactical', 900, 0),
+			(base) => [walker(base, 'officer', 30, 1)]
+		);
+		const alerts: number[] = [];
+		const steps: number[] = [];
+		for (let k = 0; k < Math.floor(8000 / STEP_MS); k++) {
+			const s = stepRun(run, still, rules);
+			run = s.run;
+			for (const e of s.events ?? []) {
+				if (e.kind === 'alert' && e.level === 'spotted') alerts.push(e.who.foe);
+				if (e.kind === 'step') {
+					steps.push(e.who.foe);
+					expect(e.weight).toBe(FOE_LOOKS[e.who.model].weight);
+				}
+			}
+		}
+		// The escort (slot 1, the Glaug) spotted the pilot beside it: the sting's event.
+		expect(alerts).toContain(1);
+		expect(steps).toContain(1);
 	});
 
 	for (const role of walking) {

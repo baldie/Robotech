@@ -101,7 +101,7 @@ import {
 import type { IntruderAi } from './mission/tactics';
 import { pointAt, type Path } from './mission/path';
 import { ENTRY, entryLead } from './guide/entry';
-import { createLead, LEAD_TIER, leadAlive, shootLead, stepLead, type Lead } from './guide/lead';
+import { createLead, LEAD_TIER, leadAlive, stepLead, type Lead } from './guide/lead';
 import { edgeTurn, type AimPoint, type Sight } from './gun/aim';
 import { edgeTilt, relaxLook, stepLook, type LookTuning } from './guardian/look';
 import { canKneel, coverOffer, inCover, stepCover, type CoverOffer } from './guardian/cover';
@@ -179,7 +179,10 @@ import {
 	type BeaconTuning,
 	type RoofPart
 } from './beacon/beacon';
-import { asWalker, foeModel, footfall, INTRUDER_ROLE, type PodTuning } from './foes/pods';
+import { asWalker, foeModel, INTRUDER_ROLE, type PodTuning } from './foes/pods';
+import { allFoes, mapFoes, withFoe, withFoes } from './body/foes';
+import { hurt } from './body/hurt';
+import { fireEvent, reportBodies, type BodyEvent } from './body/report';
 import { foeBodiesNear, foeBody } from './foes/bodies';
 import { exposure, bodyTarget, ray, type Occluders } from './world/occlusion';
 import {
@@ -203,12 +206,11 @@ import {
 	createHealth,
 	DAMAGE,
 	hitMany,
-	isDown,
 	type Health,
 	type HitEvent,
 	type Tier
 } from './combat/damage';
-import { armFoe, shootShielded, type FoeShieldTuning } from './combat/foeShield';
+import type { FoeShieldTuning } from './combat/foeShield';
 import {
 	createMissiles,
 	missilesReady,
@@ -751,8 +753,6 @@ export interface RunStep {
 	readonly gun?: {
 		readonly shots: readonly Shot[];
 		readonly events: readonly HitEvent[];
-		/** Where the foe the rounds brought down was (#447: which one, in a wave). */
-		readonly killedAt?: Vec3;
 		/** Where a shielded foe's hull took rounds this step (#796): small explosions on its body. */
 		readonly hull?: readonly Vec3[];
 		/** The overheat lock's sound this step (#799): the pod ran out, or a press met it locked. */
@@ -770,12 +770,8 @@ export interface RunStep {
 		readonly load: Bay;
 		readonly bursts: readonly Burst[];
 		readonly events: readonly HitEvent[];
-		/** Where the foe they brought down was (#447). */
-		readonly killedAt?: Vec3;
 		/** Where a shielded foe's hull took missiles this step (#796): small explosions on its body. */
 		readonly hull?: readonly Vec3[];
-		/** Where every foe they brought down was, a dumbfire's blast taking several (#788). */
-		readonly downed?: readonly Vec3[];
 	};
 	/**
 	 * The city intruder's fire this step (#411): its rounds and shells, for the
@@ -787,12 +783,14 @@ export interface RunStep {
 	 * guide/creak): the lead and the wave's escorts, for the actuator.
 	 */
 	readonly foeTurns?: readonly Vec3[];
-	/** Where each walking pod's foot came down this step, or it landed (#448): for its footfall. */
-	readonly foeSteps?: readonly Vec3[];
 	/** Where each walking pod pushed off into a jump this step (#728): for its thrusters. */
 	readonly foeJumps?: readonly Vec3[];
-	/** The city intruder went up an alert state this step (#449): heard you, or spotted you. */
-	readonly alerted?: 'heard' | 'spotted';
+	/**
+	 * What every foe's body did this step (#971 S4, core/body/events): its
+	 * footfalls and landings, hits, wounds, going down, alerts and fire. The
+	 * one log audio, shake, decals and the HUD read; absent for nothing.
+	 */
+	readonly events?: readonly BodyEvent[];
 	/** The supplies picked up this step (#443), each already in its bar. */
 	readonly supplied?: readonly Supply[];
 	/** The supplies in reach this step but left lying, their bars full (#868): for the "full" word. */
@@ -855,7 +853,6 @@ export interface RunStep {
 		readonly launched?: readonly Vec3[];
 		readonly landed?: readonly Vec3[];
 		readonly events?: readonly HitEvent[];
-		readonly downed?: readonly Vec3[];
 	};
 	/**
 	 * A Battloid's hand closed on a pickup this step (#701, guardian/reach):
@@ -1063,19 +1060,15 @@ export function stepRun(run: Run, input: RunInput, rules: RunRules): RunStep {
 	const body = looked(stepBody(knocked, input, rules, sight), input, rules, sight);
 	const led = body.run.lead && rules.lead ? stepIntruder(body, rules.lead, rules) : body;
 	// Every body has moved: one contact step (#971 S3), before anything fires.
-	const escorted = footfalls(
-		body.run,
-		contactStep(commanded(stepEscorts(led, rules), rules), run, knocked, rules)
-	);
+	const escorted = contactStep(commanded(stepEscorts(led, rules), rules), run, knocked, rules);
 	// The Destroid's strike (#927), before the player's guns: its rounds land, then theirs.
 	const step = rules.beacon ? strike(escorted, rules.beacon, occludersOf(rules)) : escorted;
-	const done = advanceWaves(
-		scavenge(
-			backblast(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
-			rules
-		),
+	const fought = scavenge(
+		backblast(reckon(launch(fire(step, input, rules, sight), input, rules), rules), rules),
 		rules
 	);
+	// Every foe reports what it did (#971 S4), before the waves move on.
+	const done = advanceWaves(reported(body.run, fought, rules), rules);
 	const calmed = steady(done, rules);
 	const sung = rules.cassette ? song(calmed, rules.cassette) : calmed;
 	return rules.roam?.alert ? { ...sung, run: { ...sung.run, noise: racket(sung, rules) } } : sung;
@@ -1285,7 +1278,7 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 	let death: RunStep['death'] = step.death;
 	if (out) {
 		// Each body where the step put it.
-		const foes = [run.lead, ...(run.waves?.escorts ?? [])];
+		const foes = [...allFoes(run)];
 		let foesMoved = false;
 		refs.forEach((ref, i) => {
 			const push = out.push[i]!;
@@ -1330,12 +1323,7 @@ function contactStep(step: RunStep, before: Run, knocked: Run, rules: RunRules):
 				}
 			}
 		});
-		if (foesMoved)
-			run = {
-				...run,
-				lead: foes[0] ?? null,
-				...(run.waves ? { waves: { ...run.waves, escorts: foes.slice(1) as Lead[] } } : {})
-			};
+		if (foesMoved) run = withFoes(run, foes);
 		// A ram that closed hard enough (#903), once a cooldown: both take it, through applyHit.
 		for (const c of out.contacts) {
 			if (c.what !== 'ram' || !t || c.b === null) continue;
@@ -1489,16 +1477,10 @@ export function stageSong(run: Run, rules: RunRules): Run {
 			walker: { ...walker.walker, grounded: true }
 		};
 	};
-	const waves = run.waves && {
-		...run.waves,
-		escorts: run.waves.escorts.map((e, k) => loose(e, k + 1))
-	};
 	return {
-		...run,
+		...mapFoes(run, (f, k) => f && loose(f, k)),
 		craft,
 		craftBefore: craft,
-		lead: loose(run.lead, 0),
-		waves,
 		cassette: { phase: 'playing', playedAt: run.clock, shot: null }
 	};
 }
@@ -1511,12 +1493,7 @@ export function stageSong(run: Run, rules: RunRules): Run {
 export function silenceStereo(run: Run): Run {
 	if (run.cassette?.phase !== 'playing') return run;
 	const freed = (foe: Lead | null) => (foe?.transfix?.state === 'held' ? wake(foe) : foe);
-	return {
-		...run,
-		cassette: { ...run.cassette, phase: 'silent' },
-		lead: freed(run.lead),
-		waves: run.waves && { ...run.waves, escorts: run.waves.escorts.map((e) => freed(e)!) }
-	};
+	return { ...mapFoes(run, freed), cassette: { ...run.cassette, phase: 'silent' } };
 }
 
 /**
@@ -1532,7 +1509,7 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	if (!c || c.phase !== 'playing') return step;
 	const { sites, tuning } = rules;
 	const stereo = sites.stereo.at;
-	const killed = [step.gun?.killedAt, step.missiles?.killedAt].filter((k): k is Vec3 => !!k);
+	const killed = (step.events ?? []).flatMap((e) => (e.kind === 'down' ? [e.at] : []));
 	const dumbs = (step.missiles?.bursts ?? []).filter((b) => b.dumb).map((b) => b.at);
 	const event = step.cassette ?? { taken: false, played: false, silenced: false };
 	if (stereoBlown(stereo, killed, dumbs, tuning))
@@ -1541,7 +1518,7 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 	if (!beatOver(c, run.clock, tuning)) return step;
 	// Each the song takes stands on the street at its own spot before the shop
 	// (#786): the first no other held one stands at.
-	const taken: Vec3[] = [run.lead, ...(run.waves?.escorts ?? [])]
+	const taken: Vec3[] = allFoes(run)
 		.filter((f) => f?.transfix && f.transfix.state !== 'woken')
 		.map((f) => f!.transfix!.hold);
 	const take = (foe: Lead | null): Lead | null => {
@@ -1557,12 +1534,11 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 				: null;
 		return transfix(foe, hold, rules.tops, tuning, route);
 	};
-	const lead = take(run.lead);
-	const escorts = run.waves?.escorts.map((e) => take(e)!) ?? null;
+	const taking = mapFoes(run, take);
 	let cassette = c;
 	if (beatEnds(c, run.clock, STEP_MS, tuning)) {
 		// The cutscene's: the nearest the song took, the step its beat ends.
-		const all = [lead, ...(escorts ?? [])];
+		const all = allFoes(taking);
 		let best = -1;
 		let gap = Infinity;
 		all.forEach((foe, i) => {
@@ -1575,35 +1551,27 @@ function song(step: RunStep, rules: CassetteRules): RunStep {
 		});
 		if (best >= 0) cassette = { ...c, shot: { foe: best, eye: shotEye(all[best]!, tuning) } };
 	}
-	if (lead === run.lead && !escorts?.some((e, k) => e !== run.waves!.escorts[k]) && cassette === c)
-		return step;
+	if (taking === run && cassette === c) return step;
 	return {
 		...step,
-		run: {
-			...run,
-			lead,
-			cassette,
-			waves: run.waves && escorts ? { ...run.waves, escorts } : run.waves
-		}
+		run: { ...taking, cassette }
 	};
 }
 
 /**
- * Every walker's footfalls this step (#960): read off each foe's own legs
- * (foes/pods `footfall`), the lead and the wave's foes alike, whatever moved
- * them (its mind, the song's hold, a learned net). The one place a step
- * reports its foes' feet: nothing upstream adds them per foe, so any walker,
- * of any kind added later, is heard and felt the moment its legs move.
+ * Every foe's events this step (#971 S4, core/body/report): its feet, its
+ * health and its alert, read off each slot of `allFoes` before and after,
+ * the lead and the wave's foes alike, whatever moved them. Added to the
+ * `fire` events their guns already reported.
  */
-function footfalls(before: Run, step: RunStep): RunStep {
-	const was = [before.lead, ...(before.waves?.escorts ?? [])];
-	const now = [step.run.lead, ...(step.run.waves?.escorts ?? [])];
-	const steps: Vec3[] = [];
-	now.forEach((foe, k) => {
-		const prev = was[k];
-		if (foe && prev && footfall(prev.walker, foe.walker)) steps.push(foe.position);
-	});
-	return steps.length ? { ...step, foeSteps: steps } : step;
+function reported(before: Run, step: RunStep, rules: RunRules): RunStep {
+	return withEvents(step, reportBodies(before, step.run, rules.pods, STEP_MS));
+}
+
+/** `step` with `events` added to its log. */
+function withEvents(step: RunStep, events: readonly BodyEvent[]): RunStep {
+	if (!events.length) return step;
+	return { ...step, events: step.events ? [...step.events, ...events] : events };
 }
 
 /**
@@ -1933,7 +1901,6 @@ function strike(step: RunStep, rules: BeaconRules, occluders: Occluders | null):
 	const landing = rounds.filter((r) => r.landAt <= clock && r.landAt > clock - STEP_MS);
 	let hitRun = run;
 	let events: HitEvent[] = [];
-	const downed: Vec3[] = [];
 	for (const r of landing)
 		foesOf(hitRun).forEach((f, i) => {
 			// A wall or a deck between the burst and a foe shields it (#971 S2).
@@ -1947,7 +1914,6 @@ function strike(step: RunStep, rules: BeaconRules, occluders: Occluders | null):
 			});
 			hitRun = struck.run;
 			events = [...events, ...struck.events];
-			if (struck.events.includes('killed')) downed.push(struck.at);
 		});
 	const landed = s.landed + landing.length;
 	const backAt = s.backAt ?? (rounds.length && landed >= rounds.length ? clock + t.holdMs : null);
@@ -1961,8 +1927,7 @@ function strike(step: RunStep, rules: BeaconRules, occluders: Occluders | null):
 		...(fired ? { fired: true as const } : {}),
 		...(launched.length ? { launched } : {}),
 		...(landing.length ? { landed: landing.map((r) => r.to) } : {}),
-		...(events.length ? { events } : {}),
-		...(downed.length ? { downed } : {})
+		...(events.length ? { events } : {})
 	};
 	return {
 		...step,
@@ -2042,11 +2007,14 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	const blasts: Vec3[] = [...(step.intruderFire?.blasts ?? [])];
 	const turns: Vec3[] = [...(step.foeTurns ?? [])];
 	const jumps: Vec3[] = [...(step.foeJumps ?? [])];
+	const fired: BodyEvent[] = [];
 	let onParked = false;
 	const escorts = run.waves.escorts.map((foe, k) => {
-		const moved = stepFoe(foe, rules, quarry, run.waves!.index * 8 + k + 1, everyFoe(run));
+		const moved = stepFoe(foe, rules, quarry, run.waves!.index * 8 + k + 1, allFoes(run));
 		shots.push(...moved.shots);
 		blasts.push(...moved.blasts);
+		if (moved.shots.length || moved.blasts.length)
+			fired.push(fireEvent(moved.lead, k + 1, rules.pods));
 		if (moved.creaked) turns.push(moved.lead.position);
 		if (moved.jumped) jumps.push(moved.lead.position);
 		onParked ||= !!moved.onParked;
@@ -2054,7 +2022,7 @@ function stepEscorts(step: RunStep, rules: RunRules): RunStep {
 	});
 	return firedOnParked(
 		{
-			...step,
+			...withEvents(step, fired),
 			run: { ...run, waves: { ...run.waves, escorts } },
 			...(shots.length || blasts.length ? { intruderFire: { shots, blasts } } : {}),
 			...(turns.length ? { foeTurns: turns } : {}),
@@ -2072,7 +2040,7 @@ function commanded(step: RunStep, rules: RunRules): RunStep {
 	const { run } = step;
 	const tactics = rules.roam?.tactics;
 	if (!tactics || !run.waves?.escorts.length) return step;
-	const [lead, ...escorts] = command([run.lead, ...run.waves.escorts], rules.roam!.world, tactics);
+	const [lead, ...escorts] = command(allFoes(run), rules.roam!.world, tactics);
 	return {
 		...step,
 		run: { ...run, lead: lead ?? null, waves: { ...run.waves, escorts: escorts as Lead[] } }
@@ -2113,11 +2081,6 @@ function watchRaid(run: Run, input: RunInput, rules: RunRules): RunStep {
 	return advanceWaves({ run: { ...still, lead, waves }, contact: null, hit: null }, rules);
 }
 
-/** Every foe of the run, the lead first: down ones too (they have no body). */
-function everyFoe(run: Run): readonly (Lead | null)[] {
-	return [run.lead, ...(run.waves?.escorts ?? [])];
-}
-
 /**
  * `roam` for `self` among `others` (#971 S2): its rounds and shells stop on
  * every other foe's body (core/foes/bodies), never its own.
@@ -2148,7 +2111,6 @@ function stepFoe(
 	onParked?: boolean;
 	creaked?: boolean;
 	jumped?: boolean;
-	raised?: RunStep['alerted'] | null;
 } {
 	if (foe.drop) {
 		const lead = stepDrop(foe, STEP_MS, rules.waves!);
@@ -2224,7 +2186,7 @@ function advanceWaves(step: RunStep, rules: RunRules): RunStep {
  */
 function raidStep(run: Run, rules: RunRules) {
 	const t = rules.raid!.tuning ?? RAID;
-	const foes = [run.lead, ...(run.waves?.escorts ?? [])];
+	const foes = allFoes(run);
 	const raid = stepRaid(run.raid!, foes, STEP_MS, t);
 	let blasted: Raid | null = null;
 	const next = (index: number, count: number) => {
@@ -2259,7 +2221,7 @@ function raidStep(run: Run, rules: RunRules) {
  * Without waves, just the lead. Down ones, and those still above the ceiling, are null.
  */
 function foesOf(run: Run): readonly (Lead | null)[] {
-	return [run.lead, ...(run.waves?.escorts ?? [])].map((foe) => (engaged(foe) ? foe : null));
+	return allFoes(run).map((foe) => (engaged(foe) ? foe : null));
 }
 
 /**
@@ -2353,38 +2315,17 @@ export function applyHit(run: Run, hit: Hit, rules?: RunRules): Struck {
 	const hits = hit.hits ?? 1;
 	switch (v.kind) {
 		case 'foe': {
-			const shields = rules?.foeShields ?? null;
-			const pods = rules?.pods ?? null;
-			const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
-			const shoot = (foe: Lead): { lead: Lead; events: readonly HitEvent[]; hull: boolean } => {
-				if (!shields || !shields.models[foeModel(foe.role, pods)] || isDown(foe.health))
-					return { ...shootLead(foe, hits, hit.damage), hull: false };
-				const shot = shootShielded(
-					armFoe(foe, shields),
-					hits,
-					hit.damage,
-					run.craft.position,
-					run.clock,
-					shields.shield
-				);
-				return { lead: shot.foe, events: shot.events, hull: shot.hull > 0 };
+			const armour = {
+				shields: rules?.foeShields ?? null,
+				pods: rules?.pods ?? null,
+				from: run.craft.position,
+				atMs: run.clock
 			};
-			if (v.index === 0) {
-				const shot = shoot(roused(run.lead!));
-				return {
-					run: shot.lead === run.lead ? run : { ...run, lead: shot.lead },
-					events: shot.events,
-					at: shot.lead.position,
-					hull: shot.hull,
-					shield: null
-				};
-			}
-			const waves = run.waves!;
-			const foe = waves.escorts[v.index - 1]!;
-			const shot = shoot(roused(foe));
-			const escorts = waves.escorts.map((e, k) => (k === v.index - 1 ? shot.lead : e));
+			const roused = (foe: Lead) => (hits > 0 && foe.transfix?.state === 'held' ? wake(foe) : foe);
+			const foe = allFoes(run)[v.index]!;
+			const shot = hurt(roused(foe), hits, hit.damage, armour);
 			return {
-				run: shot.lead === foe ? run : { ...run, waves: { ...waves, escorts } },
+				run: shot.lead === foe ? run : withFoe(run, v.index, shot.lead),
 				events: shot.events,
 				at: foe.position,
 				hull: shot.hull,
@@ -2571,7 +2512,7 @@ function reckon(step: RunStep, rules: RunRules): RunStep {
 function nearestFoe(run: Run, at: Vec3): Vec3 | null {
 	let best: Vec3 | null = null;
 	let bestD = Infinity;
-	for (const foe of [run.lead, ...(run.waves?.escorts ?? [])]) {
+	for (const foe of allFoes(run)) {
 		if (!foe || !leadAlive(foe)) continue;
 		const d = length(sub(foe.position, at));
 		if (d < bestD) {
@@ -3068,7 +3009,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	// Minmei's song has it (#450): held where the music is, guns quiet.
 	if (spellbound(lead) && rules.cassette && leadAlive(lead)) {
 		const out = held(lead, rules, quarryOf(run, rules.spare?.tuning));
-		// Running to it (#892), its feet land on the street like any pod's (run `footfalls`).
+		// Running to it (#892), its feet land on the street like any pod's (core/body/gait `gaitStep`).
 		return { ...body, run: { ...run, lead: out } };
 	}
 	// A wave's lead (#447) breaking in through the ceiling, or loose: never on the route again.
@@ -3078,15 +3019,14 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 			rules,
 			quarryOf(run, rules.spare?.tuning),
 			run.waves ? run.waves.index * 8 : 0,
-			everyFoe(run)
+			allFoes(run)
 		);
 		const fired = out.shots.length || out.blasts.length;
 		return firedOnParked(
 			{
-				...body,
+				...withEvents(body, fired ? [fireEvent(out.lead, 0, rules.pods)] : []),
 				run: { ...run, lead: out.lead },
 				...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
-				...(out.raised ? { alerted: out.raised } : {}),
 				...(out.creaked ? { foeTurns: [out.lead.position] } : {}),
 				...(out.jumped ? { foeJumps: [out.lead.position] } : {})
 			},
@@ -3102,7 +3042,7 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	const out = gazed(
 		stepRoam(
 			lead.roam ? lead : asWalker(startRoam(lead, roam), rules.pods),
-			amid(roam, everyFoe(run), lead, rules),
+			amid(roam, allFoes(run), lead, rules),
 			quarryOf(run, rules.spare?.tuning),
 			STEP_MS
 		),
@@ -3113,10 +3053,9 @@ function stepIntruder(body: RunStep, path: Path, rules: RunRules): RunStep {
 	const fired = out.shots.length || out.blasts.length;
 	return firedOnParked(
 		{
-			...body,
+			...withEvents(body, fired ? [fireEvent(out.lead, 0, rules.pods)] : []),
 			run: { ...run, lead: out.lead },
 			...(fired ? { intruderFire: { shots: out.shots, blasts: out.blasts } } : {}),
-			...(out.raised ? { alerted: out.raised } : {}),
 			...(out.creaked ? { foeTurns: [out.lead.position] } : {}),
 			...(out.jumped ? { foeJumps: [out.lead.position] } : {})
 		},
@@ -3158,9 +3097,7 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 	);
 	let hitRun = run;
 	let events: readonly HitEvent[] = [];
-	let killedAt: Vec3 | null = null;
 	const hull: Vec3[] = [];
-	const downed: Vec3[] = [];
 	const add = (more: readonly HitEvent[]) => {
 		events = events.length ? [...events, ...more] : more;
 	};
@@ -3168,10 +3105,6 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 		const struck = applyHit(hitRun, { victim: { kind: 'foe', index: i }, hits: n, damage }, rules);
 		hitRun = struck.run;
 		add(struck.events);
-		if (struck.events.includes('killed')) {
-			killedAt ??= struck.at;
-			downed.push(struck.at);
-		}
 		if (struck.hull) hull.push(struck.at);
 	};
 	const wear = (n: number, damage: number = DAMAGE.missile) => {
@@ -3210,9 +3143,7 @@ function launch(step: RunStep, input: RunInput, rules: RunRules): RunStep {
 			load,
 			bursts: shot.bursts,
 			events,
-			...(killedAt ? { killedAt } : {}),
-			...(hull.length ? { hull } : {}),
-			...(downed.length ? { downed } : {})
+			...(hull.length ? { hull } : {})
 		}
 	};
 }
@@ -3375,7 +3306,6 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 	);
 	let hitRun = run;
 	let events: readonly HitEvent[] = [];
-	let killedAt: Vec3 | null = null;
 	let hull: Vec3 | null = null;
 	// Each round lands on the foe it was fired at (#971 S2), if it is still up.
 	const on = new Map<number, number>();
@@ -3389,7 +3319,6 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 		);
 		hitRun = struck.run;
 		events = events.length ? [...events, ...struck.events] : struck.events;
-		if (struck.events.includes('killed')) killedAt ??= struck.at;
 		if (struck.hull) hull ??= struck.at;
 	}
 	// The charge drains by the rounds that went, and refills once they stop.
@@ -3420,7 +3349,6 @@ function fire(step: RunStep, input: RunInput, rules: RunRules, sight: Sight | nu
 		gun: {
 			shots: shot.shots,
 			events,
-			...(killedAt ? { killedAt } : {}),
 			...(hull ? { hull: [hull] } : {}),
 			...(cue ? { cue } : {})
 		}

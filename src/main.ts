@@ -248,7 +248,17 @@ import type { CarAlarmAudio } from './ui/carAlarmAudio';
 import { alarmVoice, pickCarAlarm } from './core/audio/carAlarm';
 import { blastFalloff, CAR_BLAST } from './core/city/carBlast';
 import { chimeFalloff } from './core/audio/liftChime';
-import { VERITECH } from './core/combat/damage';
+import { isSmoking, VERITECH } from './core/combat/damage';
+import { dispatch, stings } from './core/body/events';
+import { allFoes } from './core/body/foes';
+import {
+	cockpitShake,
+	stompCracks,
+	stompGlass,
+	stompLoud,
+	stompShake,
+	type Stomp
+} from './core/body/stomp';
 import type { StepAudio } from './ui/stepAudio';
 import { pickJumpSfx } from './core/audio/steps';
 import type { DoorAudio } from './ui/doorAudio';
@@ -394,7 +404,14 @@ import { createVictory, createWaveHud } from './ui/hud/waveHud';
 import { canGoAgain, msSinceVictory, pickWaves } from './core/waves/waves';
 import { pickPodWalk } from './core/foes/podGait';
 import { pickLookAround } from './core/foes/lookAround';
-import { foeLook, foeModel, pickPods, podVoice } from './core/foes/pods';
+import {
+	FOE_LOOKS,
+	foeLook,
+	foeModel,
+	pickPods,
+	podVoice,
+	type FoeModelId
+} from './core/foes/pods';
 import {
 	canRetry,
 	deadlyRoam,
@@ -1310,6 +1327,57 @@ function intruderDown(at: Vec3) {
 	const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 	graze.jolt(boomShake(d, prefersReducedMotion()));
 }
+/** `a` to `b`, `t` of the way. */
+function between(a: Vec3, b: Vec3, t: number): Vec3 {
+	return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
+}
+/**
+ * The foe the intruder's engine loop follows (#971 S4, audit #963 gap 2): the
+ * nearest still up with an engine, the lead or an escort, so the wave keeps
+ * its sound once the lead is down. One voice (ui/engineAudio has one).
+ */
+function nearestVoiced(
+	r: Run,
+	alpha: number,
+	eye: Vec3
+): { foe: Lead; model: FoeModelId; at: Vec3 } | null {
+	let best: { foe: Lead; model: FoeModelId; at: Vec3 } | null = null;
+	let gap = Infinity;
+	for (const foe of allFoes(r)) {
+		if (!foe || !leadAlive(foe)) continue;
+		const model = foeModel(foe.role, pods);
+		if (!(FOE_LOOKS[model].voice.engine > 0)) continue;
+		const at = between(foe.before, foe.position, alpha);
+		const d = Math.hypot(at.x - eye.x, at.y - eye.y, at.z - eye.z);
+		if (d < gap) {
+			gap = d;
+			best = { foe, model, at };
+		}
+	}
+	return best;
+}
+/** A foe's hit through its shield (#971 S4): its sparks' size. Taste call (pacing): a guess. */
+const FOE_HIT_SPARK = 3;
+/**
+ * A wounded foe's smoke (#971 S4): the trail the space intruder wears (#390),
+ * from every foe at half health or less, as high on its body as its model
+ * says (FoeModel `woundSmoke`). One pool, one draw call; each foe puffs at
+ * most every `WOUND_EVERY_MS`, so several share it.
+ */
+const woundPuffs = createPuffs(isLowPower() ? HULL_SMOKE_LOW_POWER : HULL_SMOKE);
+const woundView = createSmokeView(game.scene, woundPuffs);
+const WOUND_EVERY_MS = 160;
+const woundLast: number[] = [];
+function woundPuff(model: FoeModelId, at: Vec3, index = -1) {
+	const rise = FOE_LOOKS[model].woundSmoke;
+	if (rise === null) return;
+	if (index >= 0) {
+		if (run.clock - (woundLast[index] ?? -Infinity) < WOUND_EVERY_MS) return;
+		woundLast[index] = run.clock;
+	}
+	woundPuffs.last = null;
+	emitPuff(woundPuffs, { x: at.x, y: at.y + rise, z: at.z }, run.clock);
+}
 /** Ms since the damaged hull's last alarm and last spark (#441). */
 let alarmMs = 0;
 let sparkMs = 0;
@@ -1761,6 +1829,15 @@ function hopCracks(step: { readonly hopped?: true; readonly landed: number | nul
 	document.body.dataset['hopcracks'] = String(Number(document.body.dataset['hopcracks'] ?? 0) + n);
 }
 /**
+ * A foe's heavy landing (#971 S4, core/body/stomp): the street or roof under
+ * its feet cracks, as a Battloid's hop does (#804), with the cracks on.
+ */
+function foeCracks(feet: Vec3, speed: number) {
+	if (!cracksOn || !cracks || rules === spaceRules) return;
+	const n = cracks.land({ ...feet, y: feet.y - 1 }, 0, { x: 1, y: 0, z: 0 }, speed, cracksClock);
+	document.body.dataset['foecracks'] = String(Number(document.body.dataset['foecracks'] ?? 0) + n);
+}
+/**
  * The rounds of this step that land on the city lay their holes when they get
  * there. `landed` is the player's rounds after the trees took theirs (#480):
  * a round a tree stopped leaves no hole.
@@ -2138,7 +2215,7 @@ if (import.meta.env.MODE !== 'production')
 			lead: run.lead && hold(run.lead),
 			waves: run.waves && { ...run.waves, escorts: run.waves.escorts.map(hold) }
 		};
-		return [run.lead, ...(run.waves?.escorts ?? [])].filter(songNoted).length;
+		return allFoes(run).filter(songNoted).length;
 	};
 /** Minmei's cassette's cutscene (#450): its camera while it runs, else null. */
 function cassetteShot(alpha: number) {
@@ -2320,7 +2397,7 @@ function beaconFrame(eye: Vec3, ear: Ear | null, live: boolean, alpha: number) {
 				heading: { x: next.x - at.x, y: next.y - at.y, z: next.z - at.z }
 			};
 		});
-	const foes = [run.lead, ...(run.waves?.escorts ?? [])];
+	const foes = allFoes(run);
 	const marks =
 		b.phase === 'planted'
 			? b.marked.flatMap((i) => (leadAlive(foes[i] ?? null) ? [foes[i]!.position] : []))
@@ -2919,19 +2996,69 @@ engine.runRenderLoop(() => {
 		// A foe turning sharply (#482): its actuator.
 		if (foeSoundLevel !== null)
 			for (const at of step.foeTurns ?? []) foeHeard.push({ kind: 'actuator', at });
-		// A battle pod's feet (#448): each footfall and each landing, at the pod.
-		for (const at of step.foeSteps ?? []) foeHeard.push({ kind: 'step', at });
+		// What every foe's body did (#971 S4, core/body/events): one log, a
+		// handler for each kind, by the foe's model data and never by its kind or slot.
+		const stomps: Stomp[] = [];
+		let stung = false;
+		const ear = run.foot?.position ?? run.craft.position;
+		dispatch(step.events, {
+			// A battle pod's feet (#448): each footfall, at the pod, as loud as it is heavy.
+			step: (e) => {
+				foeHeard.push({ kind: 'step', at: e.at, loud: stompLoud(e) });
+				stomps.push(e);
+			},
+			// A landing: louder by its speed; heavy, it breaks the glass round its feet,
+			// cracks the street (with the cracks on, #804) and kicks the cockpit.
+			land: (e) => {
+				foeHeard.push({ kind: 'step', at: e.at, loud: stompLoud(e) });
+				stomps.push(e);
+				const feet = { ...e.at, y: e.at.y - (FOE_LOOKS[e.who.model].stand ?? 0) + 1 };
+				const glass = stompGlass(e);
+				if (glass > 0) streetHit?.('landing', feet, glass);
+				if (stompCracks(e)) foeCracks(feet, e.speed);
+				if (!run.foot) thud = kick(thud, cockpitShake(ear, e));
+				document.body.dataset['foeLandings'] = String(
+					Number(document.body.dataset['foeLandings'] ?? 0) + 1
+				);
+			},
+			// A hit through its shield: sparks off its body.
+			hit: (e) => graze.spark(e.at, FOE_HIT_SPARK),
+			// Wounded to half: a gout of smoke now; it trails smoke from here on (below).
+			smoking: (e) => woundPuff(e.who.model, e.at),
+			// Down (#220, #221, #788): the kill's star, its explosion and its wreck's scorch,
+			// whatever brought it down.
+			down: (e) => {
+				intruderDown(e.at);
+				wrecksDown.push(e.at);
+			},
+			// It heard or spotted you (#449): the sting, once a step, as its model says.
+			alert: (e) => {
+				if (stung || !stings(FOE_LOOKS[e.who.model].sting, e.level)) return;
+				stung = true;
+				shieldSound.sting();
+			},
+			// Its guns (#482 plays their sound from the rounds): counted, for a headless check.
+			fire: () => {
+				document.body.dataset['foeFire'] = String(
+					Number(document.body.dataset['foeFire'] ?? 0) + 1
+				);
+			}
+		});
 		// On foot (#791): the ground shakes under the pilot for a building near them hit
 		// and for each footfall nearby, one kick per step, never stacked on the other shakes.
 		if (run.foot && footShakeScale > 0) {
 			const fire = step.intruderFire;
-			const amp = footShakeOf(run.foot.position, {
-				hits: (fire?.shots ?? []).filter((s) => s.lands === 'world').map((s) => s.to),
-				blasts: fire?.blasts ?? [],
-				steps: step.foeSteps ?? [],
-				// The Destroid's feet (#927), felt blocks away.
-				giants: step.beacon?.footfall ? [step.beacon.footfall] : []
-			});
+			const amp = Math.max(
+				footShakeOf(run.foot.position, {
+					hits: (fire?.shots ?? []).filter((s) => s.lands === 'world').map((s) => s.to),
+					blasts: fire?.blasts ?? [],
+					steps: [],
+					// The Destroid's feet (#927), felt blocks away.
+					giants: step.beacon?.footfall ? [step.beacon.footfall] : []
+				}),
+				// Every foe's footfall and landing, by its weight (#971 S4).
+				...stomps.map((e) => stompShake(run.foot!.position, e))
+			);
 			if (amp > 0) graze.jolt(amp * footShakeScale);
 			// And dust from the ceiling, indoors (#806): by the shake itself, not the eased view.
 			if (amp > 0) siftCeiling(amp);
@@ -2940,8 +3067,6 @@ engine.runRenderLoop(() => {
 		for (const at of step.foeJumps ?? []) foeHeard.push({ kind: 'jump', at });
 		// The city intruder's fire (#411): its tracers, and where it lands the
 		// street takes it as it takes the player's: glass, props, the buildings' sound.
-		// It spotted you (#449): the sting.
-		if (step.alerted === 'spotted') shieldSound.sting();
 		// The parked Veritech (#451): the alarm from the first round at it, sparks
 		// where it is hit, and where it is lost the kill's burst; the spare comes up.
 		if (step.parked) {
@@ -3011,11 +3136,6 @@ engine.runRenderLoop(() => {
 			// The overheat lock (#799): the pod ran out, or a press met it locked.
 			if (step.gun.cue === 'overheat') shieldSound.overheat();
 			else if (step.gun.cue === 'dry') shieldSound.dry();
-			if (step.gun.events.includes('killed') && (step.gun.killedAt ?? run.lead)) {
-				intruderDown(step.gun.killedAt ?? run.lead!.position);
-				// Its wreck comes down and leaves its scorch (#788).
-				wrecksDown.push(step.gun.killedAt ?? run.lead!.position);
-			}
 		}
 		// The missiles (#221): the salvo's rush as it leaves, a star and a small
 		// explosion for each that bursts, and the big one if they bring it down.
@@ -3039,13 +3159,6 @@ engine.runRenderLoop(() => {
 				);
 			}
 			for (const at of step.missiles.hull ?? []) hullBoom(at, step.run.clock, true);
-			if (step.missiles.events.includes('killed') && (step.missiles.killedAt ?? run.lead)) {
-				intruderDown(step.missiles.killedAt ?? run.lead!.position);
-				// Each wreck comes down and leaves its scorch (#788): a dumbfire may take several.
-				wrecksDown.push(
-					...(step.missiles.downed ?? [step.missiles.killedAt ?? run.lead!.position])
-				);
-			}
 		}
 		// The targeting beacon (#927): taken, the pickup chime; the Destroid's feet heard
 		// where they come down; its volley leaving; each round a dumbfire's blast that
@@ -3068,10 +3181,6 @@ engine.runRenderLoop(() => {
 				const ear = run.foot?.position ?? run.craft.position;
 				const d = Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z);
 				graze.jolt(shieldTuning.downShake * Math.max(0.15, 1.2 - d / 160));
-			}
-			for (const at of b.downed ?? []) {
-				intruderDown(at);
-				wrecksDown.push(at);
 			}
 		}
 		if (step.guardian && rules.guardian && guardianCode) {
@@ -3373,9 +3482,7 @@ engine.runRenderLoop(() => {
 		pilotNow,
 		run.autopilot || ended !== null ? null : run.craft.position,
 		paused ? 0 : dt,
-		radarFoes && pilotNow
-			? [run.lead, ...(run.waves?.escorts ?? [])].flatMap((f) => (leadAlive(f) ? [f.position] : []))
-			: [],
+		radarFoes && pilotNow ? allFoes(run).flatMap((f) => (leadAlive(f) ? [f.position] : [])) : [],
 		radarSpare && pilotNow && seekingSpare && run.hangar && !run.death.mia
 			? run.craft.position
 			: null
@@ -3407,7 +3514,7 @@ engine.runRenderLoop(() => {
 	// The doors high on the end wall (#594): open for whatever is still to come
 	// through, shut behind it; open at once under the arrival's black.
 	if (arrivalCity && rules.arrival) {
-		const foes = [run.lead, ...(run.waves?.escorts ?? [])];
+		const foes = allFoes(run);
 		const want = doorsWanted(rules.arrival, run.arrival, run.craft.position, foes);
 		const open = arrivalCity.doors(want, dt, !!run.arrival && arrivalCover(run.arrival) >= 1);
 		// David's blast doors (#658): heard from the doorway as they open, on the engine's bus.
@@ -3465,7 +3572,7 @@ engine.runRenderLoop(() => {
 	// The foes' shields (#796): each one a hit has lit, on its body where it is drawn.
 	if (foeShieldView) {
 		const lit: FoeShieldDraw[] = [];
-		for (const foe of [run.lead, ...(run.waves?.escorts ?? [])]) {
+		for (const foe of allFoes(run)) {
 			if (!foe?.shield || !leadAlive(foe)) continue;
 			lit.push({
 				position: {
@@ -3517,6 +3624,13 @@ engine.runRenderLoop(() => {
 		);
 	}
 	smokeView.frame(fxClock);
+	// Every wounded foe trails smoke (#971 S4), the lead and the wave's foes alike.
+	if (!paused && !frozen)
+		allFoes(run).forEach((foe, k) => {
+			if (!foe || !leadAlive(foe) || !isSmoking(foe.health)) return;
+			woundPuff(foeModel(foe.role, pods), between(foe.before, foe.position, alpha), k);
+		});
+	woundView.frame(fxClock);
 	// A damaged hull (#441), with no bar: smoke once hit, and one hit from MIA
 	// sparks too, and the cockpit alarm repeats. Not once MIA: the world holds.
 	if (hullSmoke && rules.death) {
@@ -3575,7 +3689,7 @@ engine.runRenderLoop(() => {
 				: '';
 		if (document.body.dataset['roam'] !== doing) document.body.dataset['roam'] = doing;
 		// The song's held (#786): each one's state and soles, `;` apart, for a headless check.
-		const held = [run.lead, ...(run.waves?.escorts ?? [])]
+		const held = allFoes(run)
 			.filter((f) => f?.transfix && leadAlive(f))
 			.map((f) => {
 				const p = f!.position;
@@ -3690,9 +3804,11 @@ engine.runRenderLoop(() => {
 	// Banking and turning whoosh (#228): the held roll or yaw is the turn rate (core/flight/arcade).
 	engineSound.bank(turnRate(run.roll, run.yaw), dt);
 	// Heard from the camera, where the player's eye is (#145).
+	// The nearest foe still up (#971 S4): the lead or any escort, as its model's voice says.
+	const voiced = nearestVoiced(run, alpha, camera.eye);
 	engineSound.intruder(
-		leadAt
-			? podVoice(voiceAt(leadAt, camera, intruderRolloff), lead?.walker)
+		voiced
+			? podVoice(voiceAt(voiced.at, camera, intruderRolloff), voiced.foe.walker, voiced.model)
 			: intruderVoice(run.missionBefore, run.mission, alpha, camera, intruderRolloff)
 	);
 	// The city foes' guns and joints (#482), heard from the camera: on foot (#960),
@@ -4035,7 +4151,7 @@ engine.runRenderLoop(() => {
 		!sensors ? null : lead ? game.mission.intruderTarget() : game.mission.markerTarget(run.mission)
 	);
 	// The pink note over each Zentraedi the song holds (#761), till it wakes.
-	const noted = songNoteOn ? [run.lead, ...(run.waves?.escorts ?? [])].filter(songNoted) : [];
+	const noted = songNoteOn ? allFoes(run).filter(songNoted) : [];
 	songMarks.update(
 		ended !== null
 			? []
@@ -4105,7 +4221,7 @@ engine.runRenderLoop(() => {
 			: null
 	);
 	if (run.waves) {
-		const standing = [run.lead, ...run.waves.escorts].filter((f) => leadAlive(f)).length;
+		const standing = allFoes(run).filter((f) => leadAlive(f)).length;
 		const said = `${run.waves.index}:${run.waves.phase}:${standing}`;
 		if (document.body.dataset['wave'] !== said) document.body.dataset['wave'] = said;
 	}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { strideFall } from '../body/gait';
 import { cityWorld } from '../world/city';
 import { createHealth } from '../combat/damage';
 import { STEP_MS } from '../loop';
@@ -349,9 +350,10 @@ describe("a battle pod's walk (#653)", () => {
 		let steps = 0;
 		for (let k = 0; k < Math.round(20000 / STEP_MS); k++) {
 			const was = l.walker!.stride;
+			const w0 = l.walker;
 			const out = stepRoam(l, rules, far, STEP_MS);
 			l = out.lead;
-			if (out.stepped !== 'step') continue;
+			if (strideFall(w0, l.walker) !== 'step') continue;
 			steps++;
 			expect(landed(l.walker!.stride, l.walker!.stride - was)).toBe(true);
 		}
@@ -376,9 +378,10 @@ describe("a battle pod's walk (#653)", () => {
 		let glaugSteps = 0;
 		for (let k = 0; k < Math.round(20000 / STEP_MS); k++) {
 			const was = g.walker!.stride;
+			const w0 = g.walker;
 			const out = stepRoam(g, rules, far, STEP_MS);
 			g = out.lead;
-			if (out.stepped !== 'step') continue;
+			if (strideFall(w0, g.walker) !== 'step') continue;
 			glaugSteps++;
 			const stride = g.walker!.stride;
 			expect(landed(stride, stride - was)).toBe(true);
@@ -403,8 +406,13 @@ describe("a battle pod's walk (#653)", () => {
 		for (let k = 0; k < Math.round(3000 / STEP_MS); k++) {
 			const was = body.stride;
 			const moved = move(body, mw, STEP_MS);
+			// Its legs, as a pod's (core/body/gait): the one footfall source.
+			const fell = strideFall(
+				{ stand: 13, grounded: body.grounded, stride: was, hopMs: 0 },
+				{ stand: 13, grounded: moved.body.grounded, stride: moved.body.stride, hopMs: 0 }
+			);
 			body = moved.body;
-			if (moved.stepped !== 'step') continue;
+			if (fell !== 'step') continue;
 			mindSteps++;
 			expect(landed(body.stride, body.stride - was)).toBe(true);
 		}
