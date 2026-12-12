@@ -199,13 +199,32 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	let mouseY = 0;
 	const mouseLook = opts.mouseLook ?? true;
 	const locked = () => document.pointerLockElement === canvas;
-	/** Ask for the lock (#397); a refusal (no gesture yet) waits for a click. */
+	/**
+	 * Ask for the lock (#397); a refusal (no gesture yet) waits for a click.
+	 * Raw travel (#1008): `unadjustedMovement` leaves out the OS's pointer
+	 * acceleration, so the same hand travel always turns the same, as in
+	 * Quake. A browser without it rejects with NotSupportedError, or ignores
+	 * the option; then the plain lock.
+	 */
 	function requestLock() {
+		const plain = () => {
+			try {
+				const asked = canvas.requestPointerLock?.() as unknown;
+				if (asked instanceof Promise) asked.catch(() => {});
+			} catch {
+				// No gesture yet: a click on the canvas asks again.
+			}
+		};
 		try {
-			const asked = canvas.requestPointerLock?.() as unknown;
-			if (asked instanceof Promise) asked.catch(() => {});
+			const lock = canvas.requestPointerLock as
+				((options?: { unadjustedMovement?: boolean }) => unknown) | undefined;
+			const asked = lock?.call(canvas, { unadjustedMovement: true });
+			if (asked instanceof Promise)
+				asked.catch((error: unknown) => {
+					if ((error as { name?: string } | null)?.name === 'NotSupportedError') plain();
+				});
 		} catch {
-			// No gesture yet: a click on the canvas asks again.
+			plain();
 		}
 	}
 	function releaseLock() {
@@ -801,6 +820,25 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		usePending = false;
 		return pressed;
 	}
+	/**
+	 * The look's travel gathered since the last step, not consumed (#1008):
+	 * the mouse's and the look thumb's, so the frame can turn the view every
+	 * rendered frame. The step still takes the same travel (`sampleFoot`), so
+	 * nothing is counted twice. The stick and the arrows are rates, and the
+	 * step's alone.
+	 */
+	function pendingLook(): { turn: number; tilt: number } {
+		if (!foot) return { turn: 0, tilt: 0 };
+		return footLook(
+			{
+				thumb: { x: lookX, y: lookY },
+				stick: { x: 0, y: 0 },
+				keys: { x: 0, y: 0 },
+				mouse: { x: mouseX, y: mouseY }
+			},
+			0
+		);
+	}
 	/** The on-foot stick and look for one step (#222), the look's travel consumed. */
 	function sampleFoot(dtMs: number): FootIntent {
 		if (!foot) {
@@ -1002,6 +1040,8 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		},
 		/** The on-foot step's stick and look (#222). */
 		sampleFoot,
+		/** The look's travel since the last step, for the frame (#1008); not consumed. */
+		pendingLook,
 		/** A get-out or get-in press since the last call (#222): G, the pad's B, the button. */
 		consumeExit(): boolean {
 			const pressed = exitPending;
