@@ -203,6 +203,16 @@ export const EXPERIMENTS: readonly Experiment[] = [
 		about:
 			'A Battloid landing a thruster hop cracks the street or the roof under its feet in inked lines, and the cracks stay',
 		issue: 804
+	}),
+	// `?beacon=on` (core/beacon beaconEnabled, render/city/beaconView, render/city/destroidView):
+	// one targeting beacon a run, found on foot, planted on a roof; a Destroid shells the marked.
+	toggle({
+		param: 'beacon',
+		on: 'on',
+		label: 'Targeting beacon',
+		about:
+			'One targeting beacon each run, in a shop on the radar: carry it on foot to a rooftop and plant it, and a Destroid Monster strides out and shells the Zentraedi it marks',
+		issue: 927
 	})
 ];
 

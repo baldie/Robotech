@@ -75,6 +75,16 @@ in `CREDITS.md`. Kept here like the pickups: only the baked kit is committed.
 Its credit is written from `tools/assets/kits.ts`, as the download has no
 licence file.
 
+## The targeting beacon and the Destroid (#927)
+
+Two **CC-BY-4.0** Sketchfab downloads supplied by David (credited in
+`CREDITS.md`), kept here like the pickups: only the baked kits are committed.
+
+| Kit | Folder | Zip | Source |
+|---|---|---|---|
+| `beacon` | `assets/private/beacon/` | `beacon.zip` | https://sketchfab.com/3d-models/antenna-scifi-5d0a7b65df7a428fbbef9bda02b9c8ef |
+| `destroid` | `assets/private/destroid/` | `destroid.zip` | https://sketchfab.com/3d-models/sd-macross-monster-destroid-d27a4f327c04436ca8412030c7ead69e |
+
 ## The CGTrader SDF-1 (#280): sealed, never readable
 
 | Model | Folder | Source |

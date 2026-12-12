@@ -31,7 +31,7 @@ export function repairPoseKind(search: string): 'craft' | 'tape' | 'rack' | null
 }
 
 /** Guardian standing parked on its feet, canopy open: as it is with the pilot out. */
-const PARKED: ModeState = {
+export const PARKED: ModeState = {
 	form: 'guardian',
 	progress: 1,
 	stand: 0,

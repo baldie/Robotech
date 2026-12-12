@@ -1,0 +1,168 @@
+import { describe, expect, it } from 'vitest';
+import {
+	BEACON,
+	beaconEnabled,
+	beaconOffer,
+	createBeacon,
+	destroidPose,
+	destroidPost,
+	keepOff,
+	marks,
+	plant,
+	roofUnder,
+	roundAt,
+	shellHits,
+	strikeOver,
+	volley,
+	type Beacon,
+	type BeaconSite,
+	type RoofPart
+} from './beacon';
+
+const site: BeaconSite = { building: 1, at: { x: 0, y: 0, z: 0 }, yaw: 0 };
+// A podium 12 m up, a tower on half of it to 80 m.
+const roofs: RoofPart[] = [
+	{ building: 4, x0: 100, x1: 140, z0: 0, z1: 40, y0: 0, y1: 12 },
+	{ building: 4, x0: 120, x1: 140, z0: 0, z1: 40, y0: 12, y1: 80 }
+];
+const post = { from: { x: 400, y: 0, z: 0 }, post: { x: 358, y: 0, z: 0 } };
+const carried: Beacon = { ...createBeacon(), phase: 'carried' };
+const onRoof = { x: 110, y: 12, z: 20 };
+
+describe('the targeting beacon (#927)', () => {
+	it('is off unless the experiment says `?beacon=on`', () => {
+		expect(beaconEnabled('')).toBe(false);
+		expect(beaconEnabled('?beacon=on')).toBe(true);
+		expect(beaconEnabled('?beacon=off')).toBe(false);
+	});
+
+	it('is taken from its shelf within reach, on the same floor', () => {
+		const b = createBeacon();
+		expect(beaconOffer(b, site, { x: 1.5, y: 0, z: 0 }, roofs)).toBe('take');
+		expect(beaconOffer(b, site, { x: 5, y: 0, z: 0 }, roofs)).toBeNull();
+		expect(beaconOffer(b, site, { x: 1, y: 4, z: 0 }, roofs)).toBeNull();
+		expect(beaconOffer(b, site, null, roofs)).toBeNull();
+	});
+
+	it('plants only on a rooftop: elsewhere the Use says it needs one', () => {
+		expect(beaconOffer(carried, site, onRoof, roofs)).toBe('plant');
+		expect(beaconOffer(carried, site, { x: 110, y: 0, z: 20 }, roofs)).toBe('roof');
+		// The top floor under the roof is not on it.
+		expect(beaconOffer(carried, site, { x: 110, y: 8, z: 20 }, roofs)).toBe('roof');
+		// Inside the tower's first storey, standing on the podium's top: not a roof.
+		expect(roofUnder(roofs, { x: 130, y: 12, z: 20 })).toBeNull();
+		expect(roofUnder(roofs, { x: 130, y: 80, z: 20 })?.y1).toBe(80);
+		// A roof too low to count: a canopy, a step.
+		expect(roofUnder([{ ...roofs[0]!, y1: 3 }], { x: 110, y: 3, z: 20 })).toBeNull();
+		// Off a roof, planting does nothing.
+		expect(plant(carried, { x: 110, y: 0, z: 20 }, roofs, 0, post)).toBe(carried);
+	});
+
+	it('planted, starts the strike on its way, and is never planted twice', () => {
+		const b = plant(carried, onRoof, roofs, 1000, post);
+		expect(b.phase).toBe('planted');
+		expect(b.planted).toEqual({ at: onRoof, building: 4, clock: 1000 });
+		expect(b.strike!.outAt).toBe(1000 + BEACON.arriveMs);
+		expect(b.strike!.fireAt).toBeGreaterThan(b.strike!.outAt);
+		expect(beaconOffer(b, site, onRoof, roofs)).toBeNull();
+		expect(plant(b, onRoof, roofs, 2000, post)).toBe(b);
+	});
+
+	it('marks the foes within a block or two of the beacon, and no further', () => {
+		const b = plant(carried, onRoof, roofs, 0, post);
+		const near = { x: onRoof.x + BEACON.markRadius - 1, y: 9, z: onRoof.z };
+		const far = { x: onRoof.x + BEACON.markRadius + 1, y: 9, z: onRoof.z };
+		expect(marks(b, [near, null, far, { x: 0, y: 9, z: 20 }])).toEqual([0, 3]);
+		expect(marks(createBeacon(), [near])).toEqual([]);
+		expect(BEACON.markRadius).toBeGreaterThanOrEqual(120);
+		expect(BEACON.markRadius).toBeLessThanOrEqual(300);
+	});
+
+	it('keeps every round off the player’s roof, wider than a blast reaches', () => {
+		const beacon = onRoof;
+		// Foes right under the roof.
+		const targets = [
+			{ x: 112, y: 0, z: 22 },
+			{ x: 90, y: 0, z: 30 },
+			{ x: 200, y: 0, z: 20 }
+		];
+		for (let seed = 0; seed < 40; seed++)
+			for (const r of volley(post.post, beacon, targets, 0, seed)) {
+				expect(Math.hypot(r.to.x - beacon.x, r.to.z - beacon.z)).toBeGreaterThanOrEqual(
+					BEACON.safe - 1e-6
+				);
+				// Nothing it lands on reaches the pilot on the roof.
+				expect(shellHits(r.to, beacon)).toBe(0);
+			}
+		expect(keepOff(beacon, beacon).x).toBeCloseTo(beacon.x + BEACON.safe);
+		expect(BEACON.safe).toBeGreaterThan(BEACON.blast);
+	});
+
+	it('fires perFoe rounds on each marked foe, more on the street, a few at the zone with none', () => {
+		const targets = [
+			{ x: 300, y: 0, z: 0 },
+			{ x: 0, y: 0, z: 300 }
+		];
+		const v = volley(post.post, onRoof, targets, 5000, 3);
+		expect(v).toHaveLength(BEACON.perFoe * 2 + BEACON.extra);
+		expect(v[0]!.to).toEqual(targets[0]);
+		expect(v[0]!.launchAt).toBe(5000);
+		expect(v.map((r) => r.kind).slice(0, 2)).toEqual(['shell', 'missile']);
+		expect(volley(post.post, onRoof, [], 0, 3)).toHaveLength(BEACON.empty);
+		const many = Array.from({ length: 20 }, (_, i) => ({ x: 300 + i, y: 0, z: 0 }));
+		expect(volley(post.post, onRoof, many, 0, 3)).toHaveLength(BEACON.maxRounds);
+	});
+
+	it('lands each round where it was aimed, on an arc over the roofs', () => {
+		const [r] = volley(post.post, onRoof, [{ x: 300, y: 0, z: 0 }], 0, 1);
+		expect(roundAt(r!, r!.launchAt)).toEqual(r!.from);
+		const end = roundAt(r!, r!.landAt);
+		expect(end.x).toBeCloseTo(300);
+		expect(end.y).toBeCloseTo(0);
+		expect(roundAt(r!, (r!.launchAt + r!.landAt) / 2).y).toBeGreaterThan(r!.from.y + 100);
+	});
+
+	it('hits hard enough to badly hurt the boss: three rounds on it take most of a leader’s 60', () => {
+		const at = { x: 0, y: 0, z: 0 };
+		const body = { x: 0, y: 8, z: 0 };
+		// DAMAGE.dumbfire is 6 a hit.
+		expect(shellHits(at, body) * 6).toBeGreaterThanOrEqual(25);
+		expect(shellHits(at, { x: BEACON.blast + 1, y: 0, z: 0 })).toBe(0);
+	});
+
+	it('the Destroid steps out, stands at its post to fire, then walks back out of sight', () => {
+		const b = plant(carried, onRoof, roofs, 0, post);
+		const s = b.strike!;
+		expect(destroidPose(s, onRoof, s.outAt - 1)).toBeNull();
+		const out = destroidPose(s, onRoof, s.outAt + 10)!;
+		expect(out.walking).toBe(1);
+		expect(Math.hypot(out.at.x - post.from.x, out.at.z - post.from.z)).toBeLessThan(1);
+		const there = destroidPose(s, onRoof, s.fireAt)!;
+		expect(there.at).toEqual(post.post);
+		expect(there.walking).toBe(0);
+		// It faces the beacon from its post.
+		const toward = Math.atan2(onRoof.x - post.post.x, onRoof.z - post.post.z);
+		expect(Math.cos(there.yaw - toward)).toBeGreaterThan(0.99);
+		const done = { ...s, backAt: s.fireAt + 5000 };
+		expect(strikeOver(done, done.backAt + 100)).toBe(false);
+		expect(destroidPose(done, onRoof, done.backAt + 100)!.walking).toBe(1);
+		expect(strikeOver(done, done.backAt + 60_000)).toBe(true);
+		expect(destroidPose(done, onRoof, done.backAt + 60_000)).toBeNull();
+	});
+
+	it('posts the Destroid at a junction a few blocks off, out of sight up a side street', () => {
+		const grid = { xs: [-600, -300, 0, 300, 600], zs: [-600, -300, 0, 300, 600] };
+		const beacon = { x: 0, y: 30, z: 0 };
+		const p = destroidPost(grid, beacon, () => true)!;
+		const d = Math.hypot(p.post.x - beacon.x, p.post.z - beacon.z);
+		expect(d).toBeGreaterThanOrEqual(BEACON.postMin);
+		expect(d).toBeLessThanOrEqual(BEACON.postMax);
+		// It waits further off than its post, back along the street.
+		expect(Math.hypot(p.from.x - beacon.x, p.from.z - beacon.z)).toBeGreaterThan(d);
+		expect(Math.hypot(p.from.x - p.post.x, p.from.z - p.post.z)).toBeCloseTo(BEACON.walkIn);
+		expect(destroidPost({ xs: [0], zs: [0] }, beacon, () => true)).toBeNull();
+		// Never on the outermost streets, along the hold's walls.
+		expect(Math.abs(p.post.x)).toBeLessThan(600);
+		expect(Math.abs(p.post.z)).toBeLessThan(600);
+	});
+});

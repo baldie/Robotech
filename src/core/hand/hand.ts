@@ -60,7 +60,9 @@ export type Item =
 			/** The building of the rack it came from (#925): empty while the kit is out. */
 			readonly rack?: number | null;
 	  }
-	| { readonly kind: 'tape' };
+	| { readonly kind: 'tape' }
+	/** The targeting beacon (#927): carried to a rooftop and planted there. */
+	| { readonly kind: 'beacon' };
 
 export type ItemKind = Item['kind'];
 
@@ -96,16 +98,18 @@ export function handEnabled(search: string): boolean {
 	return !(word === 'off' || word === '0' || word === 'false');
 }
 
-/** What the pilot holds, read off the kit's and the tape's own records; null for an empty hand. */
+/** What the pilot holds, read off the kit's, the tape's and the beacon's own records; null for an empty hand. */
 export function heldOf(
 	repair:
 		| { readonly toolkit: boolean; readonly heldMs: number; readonly rack?: number | null }
 		| null
 		| undefined,
-	cassette: { readonly phase: string } | null | undefined
+	cassette: { readonly phase: string } | null | undefined,
+	beacon?: { readonly phase: string } | null
 ): Item | null {
 	if (repair?.toolkit) return { kind: 'kit', heldMs: repair.heldMs, rack: repair.rack ?? null };
 	if (cassette?.phase === 'carried') return { kind: 'tape' };
+	if (beacon?.phase === 'carried') return { kind: 'beacon' };
 	return null;
 }
 

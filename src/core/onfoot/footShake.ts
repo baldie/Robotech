@@ -45,6 +45,21 @@ export const defaultFootShake: FootShakeTuning = {
 	reducedMotion: 0.25
 };
 
+/**
+ * The Destroid Monster's feet (#927): 378 t coming down, felt blocks away
+ * where a pod's step is not. Taste call (pacing): a guess, not yet seen by
+ * David: a lurch (1.6 m) beside it, a tremor on a roof 300 m off (about 0.3 m).
+ */
+export const GIANT_STEP = { heavy: 1.6, range: 520 } as const;
+
+/** The shake of the Destroid's footfall at `at`: falling off with the square of what is left of its range. */
+export function giantShake(pilot: Vec3, at: Vec3): number {
+	const d = dist(pilot, at);
+	if (d >= GIANT_STEP.range) return 0;
+	const left = 1 - d / GIANT_STEP.range;
+	return GIANT_STEP.heavy * left * left;
+}
+
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 /** The shake of a building hit at `at`, felt by a pilot at `pilot`: linear fall to nothing at `hitRange`. */
@@ -85,6 +100,8 @@ export function footShakeOf(
 		blasts: readonly Vec3[];
 		/** Where walkers' feet came down. */
 		steps: readonly Vec3[];
+		/** Where the Destroid's feet came down (#927). */
+		giants?: readonly Vec3[];
 	},
 	tuning: FootShakeTuning = defaultFootShake
 ): number {
@@ -92,6 +109,7 @@ export function footShakeOf(
 	for (const at of events.hits) best = Math.max(best, hitShake(pilot, at, false, tuning));
 	for (const at of events.blasts) best = Math.max(best, hitShake(pilot, at, true, tuning));
 	for (const at of events.steps) best = Math.max(best, footfallShake(pilot, at, tuning));
+	for (const at of events.giants ?? []) best = Math.max(best, giantShake(pilot, at));
 	return best;
 }
 
