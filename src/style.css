@@ -313,6 +313,7 @@ nav,
 #fire,
 #missile,
 #hop,
+#crouch,
 #exit,
 #drop {
 	z-index: 2;
@@ -371,6 +372,14 @@ nav,
 #battloid:not([hidden]) ~ #fire:not([hidden]) ~ #hop {
 	--thumb-slot: 3;
 }
+/* On foot on touch (#416, #971 S5): Jump is the pilot's, one slot over Drop's
+   foot of the column (shown or not, so the thumb finds it), and Crouch over it. */
+body:not([data-foot='in']) #hop {
+	--thumb-slot: 1;
+}
+#crouch {
+	--thumb-slot: 2;
+}
 /* The Drop button (#918, #924), on foot: the foot of the column, where nothing
    else of it shows on foot; under ?usekey=old always one slot over the Get out
    box, so the thumb finds it. */
@@ -384,6 +393,7 @@ body[data-usekey='old'] #drop {
 #fire,
 #missile,
 #hop,
+#crouch,
 #exit,
 #drop {
 	touch-action: none;
@@ -1002,7 +1012,7 @@ body.ended #carried {
 		min-width: 4.4rem;
 		padding: 0 0.5rem;
 	}
-	:root:root :is(#battloid, #fire, #missile, #hop, #exit, #drop) {
+	:root:root :is(#battloid, #fire, #missile, #hop, #crouch, #exit, #drop) {
 		right: var(--hud-right);
 		bottom: calc(var(--hud-bottom) + var(--thumb-slot) * (var(--hud-thumb) + 0.4rem));
 		min-height: var(--hud-thumb);
