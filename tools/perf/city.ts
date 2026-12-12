@@ -31,7 +31,7 @@ export interface Pose {
 	readonly name: string;
 	/** Added to the city's query. */
 	readonly query: string;
-	/** Seconds of play before sampling: the spare's bay takes about ten to open and lift. */
+	/** Seconds of play before sampling: the spare's bay takes about ten to open and lift, longer on a loaded machine. */
 	readonly settleS?: number;
 	/** Hold the run still (`?perf=hold`) from the first frame; off for poses that stand still anyway. */
 	readonly hold?: boolean;
@@ -56,7 +56,7 @@ export const POSES: readonly Pose[] = [
 	{ name: 'aerial', query: 'at=aerial' },
 	{ name: 'overview', query: 'at=overview' },
 	{ name: 'breakables', query: 'at=breakables' },
-	{ name: 'spare', query: 'spare=bay', settleS: 12, hold: false }
+	{ name: 'spare', query: 'spare=bay', settleS: 16, hold: false }
 ];
 
 /** GPU, never SwiftShader; no vsync or frame cap, so the interval is the frame's real cost. */

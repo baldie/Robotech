@@ -44,7 +44,7 @@ export interface Dither {
 	readonly worstAt: number;
 	/** The share of its steps the learned mind drove (#697): the run must exercise it. */
 	readonly mindShare: number;
-	/** The longest its mind kept it within `STUCK` metres of one spot, ms. */
+	/** The longest its mind (with no mind, the rules) kept it within `STUCK` metres of one spot, ms. */
 	readonly stuckMs: number;
 }
 
@@ -65,13 +65,17 @@ function quarryAt(kind: DitherQuarry, at: { x: number; z: number }, t: number): 
 	};
 }
 
-/** Lets a learned Regult hunt `kind` in city `seed` for `seconds`, and counts how it twitches. */
-export function dither(seed: number, kind: DitherQuarry, seconds: number, net: Net): Dither {
+/**
+ * Lets a Regult hunt `kind` in city `seed` for `seconds`, and counts how it
+ * twitches: driven by `net` (the learned mind, `?regultai=off`) or, null, by
+ * the rules roam the Glaug runs (#898, standard).
+ */
+export function dither(seed: number, kind: DitherQuarry, seconds: number, net: Net | null): Dither {
 	const layout = macrossCity(seed);
 	const world = roamWorld(layout, cityProxies(layout));
 	const rules = {
 		...roamRules(world, undefined, null, ALERT),
-		learned: createLearned(net, layout, () => [])
+		learned: net ? createLearned(net, layout, () => []) : null
 	};
 	const at = { x: world.xs[3]!, y: REGULT.stand, z: world.zs[3]! };
 	let lead: Lead = startRoam(
@@ -108,7 +112,8 @@ export function dither(seed: number, kind: DitherQuarry, seconds: number, net: N
 		const minding = lead.roam?.mind !== undefined && !lead.roam.mind.ruled;
 		if (minding) minded++;
 		const p = lead.position;
-		if (!minding || Math.hypot(p.x - anchor.x, p.z - anchor.z) > STUCK) {
+		// Stuck counts whoever drives it: the mind, or with no mind the rules (#898).
+		if ((net && !minding) || Math.hypot(p.x - anchor.x, p.z - anchor.z) > STUCK) {
 			anchor = p;
 			still = 0;
 		} else stuckMs = Math.max(stuckMs, (still += STEP_MS));

@@ -11,10 +11,17 @@
 // look: a hard bright core and a dimmer rim, fading upward in three flat
 // bands, never a smooth glow (taste: ui, a guess not yet seen by David).
 //
+// Up close it sharpens (#838, LOOT_BEAMS.sharp): adding its light over a pale
+// wall indoors summed past white and the bloom blurred the clip, so near the
+// eye it blends from adding to covering (premultiplied alpha, Porter-Duff
+// over): never brighter than its colour or the wall, nothing to bloom, the
+// core and bands crisp. Beyond `sharp.far` its alpha is 0 and it adds c·a²,
+// the very sum the old additive blend made. `?beam=old` keeps it adding.
+//
 // Two triangles a beam, the 32 nearest the eye: claimed from the effects'
 // slice (core/city/fxBudget, #519). Rewritten only when the pickups change or
 // the eye has moved a few metres.
-import { Vector2, Vector3 } from '@babylonjs/core/Maths/math';
+import { Vector2, Vector3, Vector4 } from '@babylonjs/core/Maths/math';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -51,9 +58,11 @@ attribute vec3 beamColor;
 uniform mat4 viewProjection;
 uniform vec3 eye;
 uniform vec3 size;
+uniform vec4 sharp;
 varying vec2 vUv;
 varying vec3 vColor;
 varying float vFar;
+varying float vSharp;
 void main() {
 #include<instancesVertex>
 	vec3 base = finalWorld[3].xyz;
@@ -61,11 +70,15 @@ void main() {
 	vec2 flat2 = toEye.xz;
 	float l = length(flat2);
 	vec2 side = l > 1e-3 ? vec2(flat2.y, -flat2.x) / l : vec2(1.0, 0.0);
-	float width = max(size.x, length(toEye) * size.y);
+	// Sharpness (#838, loot.ts beamSharpness): by the distance to the column.
+	float d = length(vec2(l, max(0.0, toEye.y - size.z)));
+	float k = sharp.w * (1.0 - smoothstep(sharp.x, sharp.y, d));
+	float width = mix(max(size.x, length(toEye) * size.y), sharp.z, k);
 	vec3 w = base + vec3(side.x, 0.0, side.y) * position.x * width + vec3(0.0, position.y * size.z, 0.0);
 	vUv = uv;
 	vColor = beamColor;
 	vFar = length(w - eye);
+	vSharp = k;
 	gl_Position = viewProjection * vec4(w, 1.0);
 }`;
 
@@ -74,15 +87,21 @@ precision highp float;
 varying vec2 vUv;
 varying vec3 vColor;
 varying float vFar;
+varying float vSharp;
 uniform vec3 hazeRange;
 uniform vec2 glow;
+uniform vec2 cover;
 void main() {
 	// Across: a hard core and a dimmer rim. Up: three flat bands, fading.
 	float across = abs(vUv.x * 2.0 - 1.0) < 0.34 ? 1.0 : glow.y;
 	float up = 1.0 - floor(vUv.y * 3.0) / 3.0;
 	float h = smoothstep(hazeRange.x, hazeRange.y, vFar) * hazeRange.z;
 	float a = across * up * glow.x * (1.0 - h);
-	gl_FragColor = vec4(vColor * a, a);
+	// Premultiplied over (loot.ts beamPixel): adds c·a² at range, covers up
+	// close in its colour held under the peak luma.
+	float gain = min(1.0, cover.y / max(dot(vColor, vec3(0.2126, 0.7152, 0.0722)), 1e-3));
+	float over = a * cover.x;
+	gl_FragColor = vec4(vColor * mix(a * a, gain * over, vSharp), vSharp * over);
 }`;
 
 export interface LootBeams {
@@ -93,7 +112,12 @@ export interface LootBeams {
 	dispose(): void;
 }
 
-export function createLootBeams(scene: Scene, look: CityLook, lowPower: boolean): LootBeams {
+export function createLootBeams(
+	scene: Scene,
+	look: CityLook,
+	lowPower: boolean,
+	sharpen = true
+): LootBeams {
 	const cap = LOOT_BEAMS.cap;
 	// Counted (#519): the most it draws, every slot full, inside its share.
 	claimFx('lootBeams', lowPower, lootBeamTriangles());
@@ -109,14 +133,18 @@ export function createLootBeams(scene: Scene, look: CityLook, lowPower: boolean)
 		{ vertexSource: VERTEX, fragmentSource: FRAGMENT },
 		{
 			attributes: ['position', 'uv', 'beamColor'],
-			uniforms: ['world', 'viewProjection', 'eye', 'size', 'hazeRange', 'glow'],
+			uniforms: ['world', 'viewProjection', 'eye', 'size', 'sharp', 'hazeRange', 'glow', 'cover'],
 			needAlphaBlending: true
 		}
 	);
-	mat.alphaMode = Constants.ALPHA_ADD;
+	// src + dst·(1 − srcα): with α 0 (at range, or `?beam=old`) the old additive sum.
+	mat.alphaMode = Constants.ALPHA_PREMULTIPLIED_PORTERDUFF;
 	mat.backFaceCulling = false;
 	mat.disableDepthWrite = true;
 	mat.setVector3('size', new Vector3(LOOT_BEAMS.width, LOOT_BEAMS.widen, BEAM_HEIGHT));
+	const { near, far, width, cover, peak } = LOOT_BEAMS.sharp;
+	mat.setVector4('sharp', new Vector4(near, far, width, sharpen ? 1 : 0));
+	mat.setVector2('cover', new Vector2(cover, peak));
 	mat.setVector3('hazeRange', new Vector3(...look.hazeRange));
 	mat.setVector2('glow', new Vector2(0.85, 0.4));
 	mesh.material = mat;

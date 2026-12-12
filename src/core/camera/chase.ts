@@ -1,4 +1,5 @@
 import type { FlightState } from '../flight/model';
+import { raycast, type Box } from '../collision/proxy';
 import { decay, dot, rotateVector, slerp, type Quat, type Vec3 } from '../math';
 
 export function interpolatePose(
@@ -79,4 +80,148 @@ export function chaseCamera(
 		up,
 		boomOrientation
 	};
+}
+
+/**
+ * How far along a ray (`direction` a unit vector) it first meets something
+ * solid, up to `maxDistance`; null if nothing. As core/collision/proxy's raycast.
+ */
+export type BoomCast = (origin: Vec3, direction: Vec3, maxDistance: number) => number | null;
+
+export interface BoomClipTuning {
+	/** How far short of the wall the eye stops, metres: the near plane stays out of it. */
+	readonly margin: number;
+	/** The eye comes no nearer the craft than this, metres, so the craft stays readable. */
+	readonly nearest: number;
+	/** How slowly the boom eases back out once the space opens, seconds (a time constant). Taste call. */
+	readonly easeOutSeconds: number;
+}
+
+/**
+ * The boom at walls (#864). The ease out is a pacing guess (Taste.md): long
+ * enough not to pump along a row of pillars, short enough to have the seat
+ * back within a second or so of leaving a canyon.
+ */
+export const BOOM_CLIP: BoomClipTuning = { margin: 1.5, nearest: 3, easeOutSeconds: 0.45 };
+
+export interface BoomClip {
+	readonly view: ChaseView;
+	/** The boom's reach this frame, craft to eye, metres: hand it back next frame. */
+	readonly reach: number;
+}
+
+/**
+ * The chase camera kept out of the city (#864): when something solid lies on
+ * the line from `from` (the craft) to the eye, the eye comes in along that
+ * line to just short of it. In at once, so it never sits inside a wall even
+ * for a frame; back out eased, so a row of pillars does not pump it. `held`
+ * is last frame's reach, null after a cut (the eye then takes the line as it
+ * is). The target and up are the seat's own.
+ */
+export function clipBoom(
+	view: ChaseView,
+	from: Vec3,
+	cast: BoomCast,
+	held: number | null,
+	dtMs: number,
+	t: BoomClipTuning = BOOM_CLIP
+): BoomClip {
+	const dx = view.eye.x - from.x;
+	const dy = view.eye.y - from.y;
+	const dz = view.eye.z - from.z;
+	const full = Math.hypot(dx, dy, dz);
+	if (full < 1e-6) return { view, reach: full };
+	const direction = { x: dx / full, y: dy / full, z: dz / full };
+	const hit = cast(from, direction, full + t.margin);
+	const floor = Math.min(t.nearest, full);
+	const allowed = hit === null ? full : Math.min(full, Math.max(floor, hit - t.margin));
+	const reach =
+		held === null || allowed <= held
+			? allowed
+			: allowed - (allowed - held) * decay(dtMs, t.easeOutSeconds);
+	if (reach >= full - 1e-9) return { view, reach: full };
+	return {
+		view: {
+			...view,
+			eye: {
+				x: from.x + direction.x * reach,
+				y: from.y + direction.y * reach,
+				z: from.z + direction.z * reach
+			}
+		},
+		reach
+	};
+}
+
+/** Grid cell for boxCaster, metres: a boom is about 32 m, so a cast reads a few cells. */
+const CAST_CELL = 50;
+/** A box wider than this many cells (the hold's slabs) is read by every cast. */
+const CAST_WIDE = 8;
+
+/**
+ * A BoomCast over fixed boxes (the city's solids). Hundreds of boxes are too
+ * many to test every frame, so they are filed once by the grid cells their
+ * footprint covers, and a cast tests only the boxes in the cells its segment
+ * crosses. A box is read live at each cast, so one sunk in place (a fallen
+ * building, #581) is seen sunk: its footprint, the filing, does not move.
+ */
+export function boxCaster(boxes: readonly Box[]): BoomCast {
+	const cells = new Map<number, Box[]>();
+	const wide: Box[] = [];
+	const key = (i: number, k: number) => (i + 32768) * 65536 + (k + 32768);
+	const AXES = ['x', 'z'] as const;
+	for (const b of boxes) {
+		const ax = rotateVector(b.orientation, { x: b.half.x, y: 0, z: 0 });
+		const ay = rotateVector(b.orientation, { x: 0, y: b.half.y, z: 0 });
+		const az = rotateVector(b.orientation, { x: 0, y: 0, z: b.half.z });
+		const [rx, rz] = AXES.map((a) => Math.abs(ax[a]) + Math.abs(ay[a]) + Math.abs(az[a])) as [
+			number,
+			number
+		];
+		const i0 = Math.floor((b.center.x - rx) / CAST_CELL);
+		const i1 = Math.floor((b.center.x + rx) / CAST_CELL);
+		const k0 = Math.floor((b.center.z - rz) / CAST_CELL);
+		const k1 = Math.floor((b.center.z + rz) / CAST_CELL);
+		if (i1 - i0 >= CAST_WIDE || k1 - k0 >= CAST_WIDE) {
+			wide.push(b);
+			continue;
+		}
+		for (let i = i0; i <= i1; i++)
+			for (let k = k0; k <= k1; k++) {
+				const at = key(i, k);
+				const list = cells.get(at);
+				if (list) list.push(b);
+				else cells.set(at, [b]);
+			}
+	}
+	const picked = new Set<Box>();
+	const candidates: Box[] = [];
+	return (origin, direction, maxDistance) => {
+		const ex = origin.x + direction.x * maxDistance;
+		const ez = origin.z + direction.z * maxDistance;
+		const i0 = Math.floor(Math.min(origin.x, ex) / CAST_CELL);
+		const i1 = Math.floor(Math.max(origin.x, ex) / CAST_CELL);
+		const k0 = Math.floor(Math.min(origin.z, ez) / CAST_CELL);
+		const k1 = Math.floor(Math.max(origin.z, ez) / CAST_CELL);
+		picked.clear();
+		candidates.length = 0;
+		for (const b of wide) candidates.push(b);
+		for (let i = i0; i <= i1; i++)
+			for (let k = k0; k <= k1; k++) {
+				const list = cells.get(key(i, k));
+				if (!list) continue;
+				for (const b of list)
+					if (!picked.has(b)) {
+						picked.add(b);
+						candidates.push(b);
+					}
+			}
+		return raycast(candidates, origin, direction, maxDistance);
+	};
+}
+
+/** The boom's pull-in (#864), standard: `?camclip=off` is its kill switch. */
+export function pickCamClip(search: string): boolean {
+	const word = new URLSearchParams(search).get('camclip')?.trim().toLowerCase();
+	return !(word === 'off' || word === '0' || word === 'false');
 }
