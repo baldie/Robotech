@@ -15,6 +15,8 @@ import { isPhone } from './phone';
 import { addGround, keyGround, padGround, type GroundSteer } from '../../core/input/strafe';
 import {
 	defaultTouchTuning,
+	formScheme,
+	tiltHandover,
 	touchCommands,
 	type TouchCommands,
 	type TouchScheme
@@ -137,6 +139,8 @@ export interface FlightInputOptions {
 	 * `?mousefire=off` (a debug kill switch): only where Guardian is, as before.
 	 */
 	mouseFire?: boolean;
+	/** `?tiltall=on` (#931, core/input/touch formScheme): tilt steers Guardian and Battloid too. Default off: Fighter only. */
+	tiltAll?: boolean;
 }
 
 export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOptions = {}) {
@@ -151,6 +155,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 	const fighterKeys = opts.fighterKeys ?? true;
 	/** In Fighter (#908), where the keys may read the other way round; set each frame by the run. */
 	let fighterKeysForm = true;
+	const tiltAll = opts.tiltAll ?? false;
+	/** The scheme the fingers steer by in this form (#931): tilt only in Fighter. */
+	const formTouch = () => formScheme(scheme, fighterKeysForm, tiltAll);
 	const transformKey = (code: string) =>
 		guardian && (KEYS.transform as readonly string[]).includes(code);
 	const touchTuning = { ...defaultTouchTuning };
@@ -751,12 +758,14 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		// Tilt that is wanted and not yet known impossible holds level until it has
 		// a reading and a centre, so the fingers do what the tilt hint says
 		// (#182 review). Once it is known impossible, drag steers.
-		const tilt = !tiltReady()
-			? null
-			: tiltCentre.stick(screenAngle(), performance.now(), touchTuning);
+		const inForm = formTouch();
+		const tilt =
+			inForm !== 'tilt' || !tiltReady()
+				? null
+				: tiltCentre.stick(screenAngle(), performance.now(), touchTuning);
 		const commands = touchCommands(
 			{
-				scheme,
+				scheme: inForm,
 				fingers: [...fingers.values()].flatMap((f) =>
 					f.role === 'move' || f.role === 'look'
 						? []
@@ -931,7 +940,16 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 		},
 		/** The Veritech is a fighter now (#908): the arrows roll and A/D yaw. Guardian, Battloid and on foot keep the table's reading. */
 		setFighter(on: boolean) {
+			const before = formTouch();
 			fighterKeysForm = on;
+			// Tilt steers only the fighter (#931): hand the fingers over cleanly.
+			const handover = tiltHandover(before, formTouch());
+			if (handover.reanchor)
+				for (const f of fingers.values()) {
+					f.x0 = f.x;
+					f.y0 = f.y;
+				}
+			if (handover.recentre) recentre();
 		},
 		/** The on-screen Fire button (#220): a finger or mouse down on it, and up. */
 		pressFire(down: boolean) {
@@ -1074,9 +1092,9 @@ export function createFlightInput(canvas: HTMLCanvasElement, opts: FlightInputOp
 			invertPitch = prefs.invertPitch;
 			invertWheel = prefs.invertWheel;
 		},
-		/** The touch scheme in force: tilt only while a usable reading exists. */
+		/** The touch scheme in force: tilt only while a usable reading exists, and only in Fighter (#931). */
 		get touchScheme(): TouchScheme {
-			return tiltReady() ? 'tilt' : 'drag';
+			return formTouch() === 'tilt' && tiltReady() ? 'tilt' : 'drag';
 		},
 		/** Tilt was wanted, but motion is refused or the sensor silent: drag steers (#182). */
 		get tiltUnavailable() {
