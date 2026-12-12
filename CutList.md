@@ -79,6 +79,9 @@ Cuts David has since put back in scope, kept so the line's history stays readabl
 | 2026-12-10 | The "Old trees" toggle and the old pack's pines and firs in the street (#632, #750) | David kept the Lux Art Studios grove ("we're keeping the new trees"). The toggle and the code path only it reached are gone; the old `trees` kit stays only as the clearance and size reference the grove's spots keep, so nothing else the city places moves. | No |
 | 2026-12-10 | The hand-made fire hydrants on Macross City's kerbs (#755) | David: they look terrible. Placement, mesh, clearance radii and the test counts are gone; the layout still draws the hydrant's two random numbers so no other prop moves. | If a better hydrant model turns up |
 | 2026-12-11 | The shield's recharge chime (#692) | David's verdict on #706: B, silent. The bubble shows the refill. | No |
+| 2026-12-11 | The Battloid picking up and throwing a car or debris (#702, #689 slice 3) | David: he doesn't want it any more. PR #818 is closed and its branch `issue-702` is kept. | No |
+| 2026-12-11 | The Battloid grappling a battle pod (#703, #689 slice 4) | David: he doesn't want it any more. PR #823 is closed and its branch `issue-703` is kept. | No |
+| 2026-12-11 | Footprints that fade behind walking pods (#839) | David: remove it. PR #857 is closed and its branch issue-839 is kept. | No |
 
 ## Status key
 

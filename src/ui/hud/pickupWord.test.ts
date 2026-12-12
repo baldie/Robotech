@@ -95,3 +95,38 @@ describe('every pickup announces itself (#840)', () => {
 		expect(supplyBar('shield')).toBe('shield');
 	});
 });
+
+describe('a full supply says so (#868)', () => {
+	it('is on as standard; ?fullmsg=off is the kill switch', async () => {
+		const { pickFullMsg } = await import('./pickupWord');
+		expect(pickFullMsg('')).toBe(true);
+		expect(pickFullMsg('?announce=off')).toBe(true);
+		expect(pickFullMsg('?fullmsg=off')).toBe(false);
+		expect(pickFullMsg('?fullmsg= OFF ')).toBe(false);
+	});
+	it('says what is full, in the pickup words’ style (card #853 B)', async () => {
+		const { FULL_WORD } = await import('./pickupWord');
+		expect(FULL_WORD).toEqual({
+			fuel: 'Fuel full',
+			missiles: 'Missile bays full',
+			dumbfire: 'Missile bays full',
+			shield: 'Shields full'
+		});
+	});
+	it('fades in place, shorter and dimmer than a pickup, on twos', async () => {
+		const { fullWordFade, FULL_WORD_LOOK } = await import('./pickupWord');
+		const { FULL_NOTICE } = await import('../../core/meters/fullNotice');
+		const f = fullWordFade();
+		expect(f.duration).toBeLessThan(PICKUP_WORD.totalMs);
+		// Gone before the next full word may show.
+		expect(f.duration).toBeLessThanOrEqual(FULL_NOTICE.gapMs);
+		expect(f.landsAtMs).toBeNull();
+		expect(new Set(f.keyframes.map((k) => k.transform)).size).toBe(1);
+		expect(f.keyframes[0]!.opacity).toBe(0);
+		expect(f.keyframes.at(-1)!.opacity).toBe(0);
+		const peak = Math.max(...f.keyframes.map((k) => k.opacity));
+		expect(peak).toBe(FULL_WORD_LOOK.opacity);
+		expect(peak).toBeLessThan(1);
+		for (const k of f.keyframes.slice(0, -1)) expect(k.easing).toMatch(/^steps\(/);
+	});
+});

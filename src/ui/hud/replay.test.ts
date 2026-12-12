@@ -41,3 +41,14 @@ describe('replayPrompt', () => {
 		expect(replayPrompt('touch')).toBe('Tap Restart pass to fly again');
 	});
 });
+
+describe('replayPrompt after a city that could not load (#904)', () => {
+	it('says what happened, then how to fly again', () => {
+		for (const device of ['mouse', 'gamepad', 'touch'] as const) {
+			const said = replayPrompt(device, true);
+			expect(said.startsWith("The city couldn't load.")).toBe(true);
+			expect(said).toContain(replayPrompt(device));
+		}
+		expect(replayPrompt('mouse')).not.toContain('city');
+	});
+});
