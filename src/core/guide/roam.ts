@@ -75,6 +75,7 @@ import {
 import { CREAK_IDLE, stepCreak, turnRate, type Creak } from './creak';
 import type { MindState } from '../mind/learned';
 import { airStep, lowAhead, refuel, type Boosters, type LowAt } from '../mind/boosters';
+import { SKILLS, skilled, type Skills } from './skill';
 
 export const ROAM = {
 	/**
@@ -180,8 +181,16 @@ export const ROAM = {
 	}
 } as const;
 
-/** `nearest` is a number, not 3.5: death (#441) walks the hunt's fire all the way in. */
-export type RoamTuning = Omit<typeof ROAM, 'nearest'> & { readonly nearest: number };
+/**
+ * `nearest` is a number, not 3.5: death (#441) walks the hunt's fire all the
+ * way in. The skill levers (#909, guide/skill) are numbers too.
+ */
+export type RoamTuning = Omit<typeof ROAM, 'nearest' | 'telegraphMs' | 'firstMiss' | 'missStep'> & {
+	readonly nearest: number;
+	readonly telegraphMs: number;
+	readonly firstMiss: number;
+	readonly missStep: number;
+};
 
 /** A building as it reads it: the lot, the roof's height, and its boxes (what rounds land on). */
 export interface RoamBuilding {
@@ -370,6 +379,12 @@ export interface RoamRules {
 	 * legs, or the mind not loaded yet) roams by these rules. Absent or null: off.
 	 */
 	readonly learned?: LearnedRules | null;
+	/**
+	 * Instinct skill levels (#909, guide/skill): how well each unit type uses
+	 * this mind, by wave role. Absent or null (`?skill=off`): every unit the
+	 * officer's full kit.
+	 */
+	readonly skill?: Skills | null;
 }
 
 /** A learned mind for the foes it drives (#627, core/mind/learned createLearned). */
@@ -395,7 +410,15 @@ export function roamRules(
 	whim: number | null = null,
 	alert: AlertTuning | null = null
 ): RoamRules {
-	return { world, behaviour, tuning: ROAM, brain: defaultBrainTuning, whim, alert };
+	return {
+		world,
+		behaviour,
+		tuning: ROAM,
+		brain: defaultBrainTuning,
+		whim,
+		alert,
+		skill: SKILLS
+	};
 }
 
 /** An intersection: `i` into `xs`, `j` into `zs`. */
@@ -579,7 +602,7 @@ export function startRoam(lead: Lead, rules: RoamRules, salt = 0): Lead {
 	return {
 		...lead,
 		roam: {
-			brain: createBrain<CityAction>(0, rules.brain),
+			brain: createBrain<CityAction>(0, skilled(rules, lead.role).rules.brain),
 			node,
 			from,
 			joined: false,
@@ -870,13 +893,16 @@ export function through(w: RoamWorld, muzzle: Vec3, aim: Vec3, past: number): Ve
 }
 
 /** One fixed step of the intruder at large. `lead.roam` must be set (startRoam). */
-export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: number): RoamStep {
+export function stepRoam(lead: Lead, given: RoamRules, quarry: Quarry, dtMs: number): RoamStep {
 	const roam0 = lead.roam!;
 	if (isDown(lead.health))
 		return { lead: { ...lead, before: lead.position, moving: false }, shots: [], blasts: [] };
 	// Learned enemies (#627): its mind first, if it drives this one.
-	const learned = rules.learned?.step(lead, rules, quarry, dtMs);
+	const learned = given.learned?.step(lead, given, quarry, dtMs);
 	if (learned) return learned;
+	// Its unit type's skill (#909, guide/skill): the one mind, used as well as it can.
+	const skill = skilled(given, lead.role);
+	const rules = skill.rules;
 	const { world: w, tuning: t } = rules;
 	const rnd = generator(roam0.seed);
 	const r = () => rnd.next();
@@ -960,7 +986,16 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 	// at the edge of the prowl, the intersection it was made to go on to from
 	// the nearest ranked worse, so it turned back, and back, and sat there.
 	const turns = action !== 'wander' || !!roamNow.alert?.at;
-	if (decided && joined && turns && rank && rank(from) > rank(node)) [node, from] = [from, node];
+	// A grunt (#909) is less tactical: often it plods on to the next intersection first.
+	if (
+		decided &&
+		joined &&
+		turns &&
+		rank &&
+		rank(from) > rank(node) &&
+		(skill.tactics >= 1 || r() < skill.tactics)
+	)
+		[node, from] = [from, node];
 	const goal = at(w, node);
 	const joining = !joined;
 	if (flat(lead.position, goal) < t.arrive) {
@@ -1058,7 +1093,8 @@ export function stepRoam(lead: Lead, rules: RoamRules, quarry: Quarry, dtMs: num
 		prey,
 		rules,
 		dtMs,
-		r
+		r,
+		skill.spread
 	);
 	// Its joints (#482): a sharp turn, a pivot or an aim swung starts the actuator.
 	const creak = stepCreak(
@@ -1297,6 +1333,21 @@ export function sightParked(
 	return { at, seeMs, lookMs, spotted: seeMs >= t.spotMs };
 }
 
+/**
+ * A round's aim `line` thrown up to `spread` metres off level, at random
+ * (#909, a grunt's aim); pushed back out to `nearest` of `q` if it falls inside.
+ */
+function scatter(line: Vec3, q: Vec3, spread: number, t: RoamTuning, r: () => number): Vec3 {
+	const a = r() * Math.PI * 2;
+	const d = Math.sqrt(r()) * spread;
+	const p = { x: line.x + Math.cos(a) * d, y: line.y, z: line.z + Math.sin(a) * d };
+	const off = Math.hypot(p.x - q.x, p.z - q.z);
+	if (off >= t.nearest) return p;
+	if (off < 1e-6) return line;
+	const k = t.nearest / off;
+	return { x: q.x + (p.x - q.x) * k, y: p.y, z: q.z + (p.z - q.z) * k };
+}
+
 /** The muzzle: forward of its centre, where its arms are. */
 function muzzleOf(position: Vec3, orientation: Quat): Vec3 {
 	const f = rotateVector(orientation, { x: 0, y: 0, z: 1 });
@@ -1312,7 +1363,8 @@ function fire(
 	quarry: Quarry,
 	rules: RoamRules,
 	dtMs: number,
-	r: () => number
+	r: () => number,
+	spread = 0
 ): { roam: Roam; shots: RoamShot[]; blasts: Vec3[] } {
 	const { world: w, tuning: t } = rules;
 	const shots: RoamShot[] = [];
@@ -1397,7 +1449,10 @@ function fire(
 	}
 	if (left > 0 && waitMs <= 0 && aimFrom && aimTo && (action === 'havoc' || exposed)) {
 		const k = 1 - (left - 1) / Math.max(1, t.burstRounds - 1);
-		const aim = lerp3(aimFrom, aimTo, k);
+		const line = lerp3(aimFrom, aimTo, k);
+		// A grunt's rounds scatter off their line (#909), never inside `nearest` of you.
+		const aim =
+			action === 'hunt' && spread > 0 ? scatter(line, quarry.position, spread, t, r) : line;
 		const to =
 			action === 'havoc'
 				? aim

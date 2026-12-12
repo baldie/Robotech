@@ -1,0 +1,178 @@
+/**
+ * Instinct skill levels (#909, #898 part 2). David and Scout, 2026-12-11 (#898):
+ * "we should have all AI use instinct, but just have different levels of rigor
+ * and smarts baked into their particular version of the instinct."
+ *
+ * Every enemy in the city runs the one mind, guide/roam (the utility brain,
+ * its tree, its eyes and ears, the street graph). What differs by unit type is
+ * how well it uses it: a `Skill` per wave role, every lever a value, so tuning
+ * is a value change and never a rewrite. Bodies stay their own (legs, gait,
+ * hop, speed, hull, guns): nothing here touches them.
+ *
+ * - Officers (the Glaug, role `officer`) and the boss: `FULL`, the kit as it
+ *   was before skills, value for value. The rules are used untouched.
+ * - Grunts (the Regult, role `tactical`): `GRUNT`, worse on every lever:
+ *   slower to react, worse aim, smaller awareness, less tactical, and quicker
+ *   to give up the chase, and then back to its patrol (#697, #790).
+ *
+ * A foe with no role (the intruder of a run without waves, the power armour
+ * with `?pods=off`) has the full kit, as before.
+ *
+ * Standard; `?skill=off` is the kill switch: every unit gets the officer's
+ * profile, today's behaviour after #906. Engine-free, deterministic: a lever
+ * that rolls (`spread`, `tactics`) rolls on the roamer's own seeded generator,
+ * and only when it is below the full kit's, so the officer's rolls are as they
+ * were. Every grunt number is a guess (taste:pacing), not yet seen by David.
+ */
+import type { BrainTuning } from '../ai/brain';
+import type { Role } from '../waves/waves';
+import type { AlertTuning } from './alert';
+import type { RoamRules, RoamTuning } from './roam';
+
+/** How well one unit type uses the mind. */
+export interface Skill {
+	/** Reaction: its brain's decisions a second (`BrainTuning.hz`). */
+	readonly hz: number;
+	/** Reaction: ms of seeing you before it has spotted you (`ALERT.spotMs`). */
+	readonly spotMs: number;
+	/** Reaction: ms it stands square on before its first burst of a hunt (`ROAM.telegraphMs`). */
+	readonly telegraphMs: number;
+
+	/** Aim: how wide of you a hunt's first burst lands, and how much closer each next (`ROAM.firstMiss`, `missStep`), metres. */
+	readonly firstMiss: number;
+	readonly missStep: number;
+	/** Aim: each round lands up to this far off its line, at random, metres; never inside `nearest`. 0: dead on its line. */
+	readonly spread: number;
+
+	/** Awareness: how far it sees, a pilot on foot and the machine (`ALERT.sight`), metres. */
+	readonly sight: { readonly foot: number; readonly machine: number };
+	/** Awareness: its eyes either side of where it faces (`ALERT.cone`), degrees. */
+	readonly cone: number;
+	/** Awareness: how far it hears, as a share of each noise's earshot (`ALERT.ear`). */
+	readonly ear: number;
+
+	/**
+	 * Giving up: ms out of sight before it has lost you and goes to look where
+	 * it had you (`ALERT.lostMs`), then ms looking there before it gives up
+	 * and patrols again (`ALERT.heardMs`). Their sum is its give-up time.
+	 */
+	readonly lostMs: number;
+	readonly heardMs: number;
+
+	/**
+	 * Tactics, 0-1: the chance that a decision to hunt, back off or look into
+	 * a sound turns it round mid-street toward its best way, rather than
+	 * plodding on to the next intersection first. The city mind has no cover
+	 * or flanking of its own yet (its `cover` sense is 0); when it does, their
+	 * levers belong here.
+	 */
+	readonly tactics: number;
+}
+
+/** The full kit: the officer's, and every unit's with `?skill=off`. ALERT, ROAM and defaultBrainTuning, value for value. */
+export const FULL: Skill = {
+	hz: 10,
+	spotMs: 300,
+	telegraphMs: 1600,
+	firstMiss: 26,
+	missStep: 5,
+	spread: 0,
+	sight: { foot: 240, machine: 650 },
+	cone: 65,
+	ear: 1,
+	lostMs: 5000,
+	heardMs: 9000,
+	tactics: 1
+};
+
+/** The grunt's: worse on every lever. Taste call (pacing), guesses not yet seen by David. */
+export const GRUNT: Skill = {
+	// It thinks a third as often, takes over twice as long to know what it saw, and dithers before it fires.
+	hz: 4,
+	spotMs: 700,
+	telegraphMs: 2400,
+	// It opens wider, walks in slower, and its rounds scatter.
+	firstMiss: 34,
+	missStep: 3,
+	spread: 5,
+	// It sees and hears about two thirds as far, round a narrower arc.
+	sight: { foot: 170, machine: 460 },
+	cone: 50,
+	ear: 0.7,
+	// It forgets you in half the time and looks where it had you for under half as long: 6.5 s to give up, not 14.
+	lostMs: 2500,
+	heardMs: 4000,
+	tactics: 0.35
+};
+
+/** Each unit type's skill: the profile its wave role runs. */
+export type Skills = Readonly<Record<Role, Skill>>;
+
+/** Standard (#909): the Regult a grunt; the Glaug and the boss the full kit. */
+export const SKILLS: Skills = { tactical: GRUNT, officer: FULL, boss: FULL };
+
+/** Instinct skill levels (#909, standard). `?skill=off` is the kill switch: every unit the officer's profile. */
+export function skillEnabled(search: string): boolean {
+	const raw = new URLSearchParams(search).get('skill')?.trim().toLowerCase();
+	return !(raw === 'off' || raw === '0' || raw === 'false');
+}
+
+/** The skill a foe of `role` runs under `rules`: the full kit with skills off, or without a role. */
+export function skillOf(rules: RoamRules, role: Role | undefined): Skill {
+	return (role && rules.skill?.[role]) || FULL;
+}
+
+/** The rules as one unit type runs them: its own reaction, aim and awareness; and its two rolling levers. */
+export interface Skilled {
+	readonly rules: RoamRules;
+	readonly spread: number;
+	readonly tactics: number;
+}
+
+const MADE = new WeakMap<RoamRules, Map<Skill, Skilled>>();
+
+/**
+ * `rules` with `role`'s skill applied. The full kit returns `rules` itself,
+ * untouched (so a tuned table, `deadlyRoam` or a test's rules are exactly
+ * as given). Made once per rules and skill: asked for by every foe every step.
+ */
+export function skilled(rules: RoamRules, role: Role | undefined): Skilled {
+	const skill = skillOf(rules, role);
+	let made = MADE.get(rules);
+	if (!made) {
+		made = new Map();
+		MADE.set(rules, made);
+	}
+	let out = made.get(skill);
+	if (!out) {
+		out = skill === FULL ? { rules, spread: 0, tactics: 1 } : apply(rules, skill);
+		made.set(skill, out);
+	}
+	return out;
+}
+
+function apply(rules: RoamRules, s: Skill): Skilled {
+	const tuning: RoamTuning = {
+		...rules.tuning,
+		telegraphMs: s.telegraphMs,
+		firstMiss: s.firstMiss,
+		missStep: s.missStep
+	};
+	const brain: BrainTuning = { ...rules.brain, hz: s.hz };
+	const alert: AlertTuning | null = rules.alert
+		? {
+				...rules.alert,
+				spotMs: s.spotMs,
+				sight: s.sight,
+				cone: s.cone,
+				ear: s.ear,
+				lostMs: s.lostMs,
+				heardMs: s.heardMs
+			}
+		: null;
+	return {
+		rules: { ...rules, tuning, brain, alert },
+		spread: s.spread,
+		tactics: s.tactics
+	};
+}
