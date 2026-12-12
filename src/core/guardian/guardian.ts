@@ -25,6 +25,7 @@ import { localTop, type Box } from '../collision/proxy';
 import { reachOf } from '../collision/reach';
 import type { FlightState } from '../flight/model';
 import { heightAbove } from '../gear/gear';
+import { pushClear } from '../onfoot/pilot';
 import type { InputIntent } from '../input/intent';
 import { groundInput } from '../input/strafe';
 import { approach, clamp, multiply, rotateVector, slerp, smoothstep, type Quat } from '../math';
@@ -92,6 +93,12 @@ export interface GuardianWorld {
 	 * it, so soles unfolded under the road stand on it. Absent: no floor.
 	 */
 	readonly floor?: number;
+	/**
+	 * The intruders' bodies near it (#953, core/foes/bodies): the legs and the
+	 * body slide along them as along a building, and a pod stepping onto it
+	 * shoves it aside. Absent: none. Never in space.
+	 */
+	readonly bodies?: readonly Box[];
 }
 
 export interface GuardianStep {
@@ -245,6 +252,21 @@ export function stepGuardian(
 	// would hit, and only sideways. Height is the feet's business, so a sphere
 	// riding up over an edge never lifts the machine (#252 review).
 	const lift = Math.max(0, world.grazeRadius + t.stepUp + 0.3 - t.footHeight);
+	// The intruders (#953) before the city: their bodies push the step aside,
+	// and the graze's sweep then still stops it at any building beyond.
+	if (world.bodies?.length && !zeroG) {
+		const p = moved.position;
+		const soles = p.y - t.footHeight;
+		pushClear(world.bodies, p, soles + t.stepUp, soles + t.footHeight * 2, FOOT_RADIUS);
+		const body = p.y + lift;
+		pushClear(
+			world.bodies,
+			p,
+			body - world.grazeRadius,
+			body + world.grazeRadius,
+			world.grazeRadius
+		);
+	}
 	const raise = (s: FlightState): FlightState => ({
 		...s,
 		position: { ...s.position, y: s.position.y + lift }

@@ -46,8 +46,8 @@ export type ExitOffer =
 const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	out: 'Get out',
 	in: 'Get in',
-	take: 'Take tape',
-	play: 'Play tape',
+	take: 'Take disc',
+	play: 'Play disc',
 	kit: 'Take repair kit',
 	repair: 'Hold: repair',
 	// The side box is `?usekey=old`'s (#920), where no tap gets in: the hold alone.

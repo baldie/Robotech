@@ -43,8 +43,8 @@ export function useGlyph(device: InputDevice): string | null {
 const LABEL: Record<NonNullable<ExitOffer>, string> = {
 	out: 'Get out',
 	in: 'Get in',
-	take: 'Take tape',
-	play: 'Play tape',
+	take: 'Take disc',
+	play: 'Play disc',
 	kit: 'Take repair kit',
 	// Beside the damaged Veritech with a kit, out of reach of its seat: the hold alone.
 	repair: 'Hold: Repair',

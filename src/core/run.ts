@@ -181,6 +181,7 @@ import {
 	type RoofPart
 } from './beacon/beacon';
 import { asWalker, foeModel, GAIT, INTRUDER_ROLE, type PodTuning } from './foes/pods';
+import { foeBodiesNear } from './foes/bodies';
 import { stepGaze, type LookAround } from './foes/lookAround';
 import { startRoam, stepRoam, type Quarry, type RoamRules, type RoamShot } from './guide/roam';
 import { createGun, gunReady, stepGun, type Aim, type GunState, type Shot } from './gun/gun';
@@ -3244,6 +3245,16 @@ function stepBody(run: Run, input: RunInput, rules: RunRules, sight: Sight | nul
 							ground: guardian.ground,
 							minSpeed: rules.flight.minSpeed,
 							...(guardian.floor !== undefined ? { floor: guardian.floor } : {}),
+							// The intruders' bodies (#953): its walking forms collide with them.
+							bodies: guardian.space
+								? []
+								: foeBodiesNear(
+										foesOf(run),
+										rules.pods,
+										craft.position.x,
+										craft.position.z,
+										rules.graze.radius + 5
+									),
 							// Space (#905): no gravity, no ground; the thrusters follow the view's tilt.
 							...(guardian.space ? { zeroG: { look: run.look ?? 0, tuning: guardian.space } } : {})
 						},
@@ -3503,7 +3514,12 @@ function foot(
 		const sole = Math.min(...solids.map((b) => b.center.y - b.half.y));
 		solids = solids.filter((b) => b.center.y - b.half.y <= sole + 0.01);
 	}
-	const boxes = [...world.near(at.x, at.z, 2.5, at.y - 3, at.y + tuning.height + 3), ...solids];
+	const boxes = [
+		...world.near(at.x, at.z, 2.5, at.y - 3, at.y + tuning.height + 3),
+		...solids,
+		// The intruders' bodies (#953): walked into, slid along, shoved aside by.
+		...foeBodiesNear(foesOf(run), rules.pods, at.x, at.z, 2.5)
+	];
 	const step = code.stepPilot(run.foot, intent ?? code.STAND_STILL, STEP_MS, tuning, boxes);
 	// Not while a spare is still on its lift (#451).
 	if (
