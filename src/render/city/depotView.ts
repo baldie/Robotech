@@ -22,6 +22,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
+import { carriedKit, type KitCarrier } from '../../core/depot/carry';
 import { DEPOT, type Depot } from '../../core/depot/depots';
 import { modelRack } from '../../core/depot/kitModel';
 import type { Placement } from '../../core/city/dressing';
@@ -189,16 +190,11 @@ export interface DepotView {
 	dispose(): void;
 }
 
-/** Where the toolkit is carried: the pilot's soles and heading (0 faces +z). */
-export interface Carrier {
-	readonly x: number;
-	readonly y: number;
-	readonly z: number;
-	readonly facing: number;
-}
-
-/** The toolkit hangs at the pilot's side: this far out, this high, this far ahead (m). */
-const CARRY = { side: 0.34, up: 0.42, ahead: 0.05 } as const;
+/**
+ * Where the toolkit is carried: the pilot's soles and heading (0 faces +z),
+ * and the right fist it hangs from (#862, core/depot/carry).
+ */
+export type Carrier = KitCarrier;
 /** The rack's crate top, where its toolkit stands (m over the sidewalk). */
 const RACK_TOP = 0.7;
 const KIT_ITEM = 'repairkit/repairkit' as const;
@@ -276,18 +272,9 @@ export function createDepotView(
 				// One kit model at a time: in the hand, else on the nearest rack in reach.
 				const shown: Placement[] = [];
 				if (carrier) {
-					const f = carrier.facing;
-					const ahead = { x: Math.sin(f), z: Math.cos(f) };
-					const side = { x: ahead.z, z: -ahead.x };
-					shown.push(
-						placement(
-							carrier.x + side.x * CARRY.side + ahead.x * CARRY.ahead,
-							carrier.y + CARRY.up,
-							carrier.z + side.z * CARRY.side + ahead.z * CARRY.ahead,
-							// Long along the way the pilot walks.
-							f - Math.PI / 2
-						)
-					);
+					// In the fist (#862), long along the way the pilot walks.
+					const k = carriedKit(carrier);
+					shown.push(placement(k.x, k.y, k.z, k.yaw));
 				} else {
 					const i = modelRack(racks, up, eye, false);
 					if (i >= 0) {
@@ -304,16 +291,9 @@ export function createDepotView(
 			}
 			kit.setEnabled(!!carrier && !model);
 			if (carrier && !model) {
-				const f = carrier.facing;
-				const ahead = { x: Math.sin(f), z: Math.cos(f) };
-				const side = { x: ahead.z, z: -ahead.x };
-				kit.position.set(
-					carrier.x + side.x * CARRY.side + ahead.x * CARRY.ahead,
-					carrier.y + CARRY.up,
-					carrier.z + side.z * CARRY.side + ahead.z * CARRY.ahead
-				);
-				// Long along the way the pilot walks.
-				kit.rotation.y = f - Math.PI / 2;
+				const k = carriedKit(carrier);
+				kit.position.set(k.x, k.y, k.z);
+				kit.rotation.y = k.yaw;
 			}
 			mat.setVector3('eye', at);
 		},

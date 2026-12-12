@@ -121,7 +121,9 @@ export function createCarAlarmAudio(engine: Pick<EngineAudio, 'bus'>): CarAlarmA
 		frame(sounding, choked, ear, live) {
 			const bus = engine.bus();
 			if (!bus) return;
-			const { ctx, out } = bus;
+			const { ctx } = bus;
+			// On the street: behind the walls with the pilot indoors (#719).
+			const out = bus.outside ?? bus.out;
 			load(ctx);
 			// A suspended context (a hidden tab) changes nothing; it picks up where it was.
 			if (ctx.state !== 'running') return;
